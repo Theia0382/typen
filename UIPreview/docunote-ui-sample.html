@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Docunote UI Preview</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            overflow: hidden;
+            background: #f0f0f0;
+        }
+
+        /* 전체 레이아웃 - 가로 모드 태블릿 */
+        .app-container {
+            display: flex;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* 좌측: 페이지 미리보기 */
+        .page-thumbnail-panel {
+            width: 120px;
+            background: #2c2c2c;
+            color: white;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            border-right: 1px solid #1a1a1a;
+        }
+
+        .thumbnail-header {
+            padding: 16px;
+            font-size: 12px;
+            font-weight: 600;
+            color: #aaa;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .thumbnail-list {
+            flex: 1;
+            padding: 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .page-thumbnail {
+            background: white;
+            aspect-ratio: 210 / 297; /* A4 비율 */
+            border-radius: 4px;
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: all 0.2s;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+            position: relative;
+        }
+
+        .page-thumbnail:hover {
+            border-color: #4a9eff;
+        }
+
+        .page-thumbnail.active {
+            border-color: #2196F3;
+            box-shadow: 0 0 0 2px rgba(33, 150, 243, 0.3);
+        }
+
+        .page-number {
+            position: absolute;
+            bottom: 4px;
+            right: 4px;
+            background: rgba(0,0,0,0.6);
+            color: white;
+            font-size: 10px;
+            padding: 2px 6px;
+            border-radius: 2px;
+        }
+
+        /* 중앙: 편집 영역 */
+        .editor-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: #e8e8e8;
+        }
+
+        .editor-toolbar {
+            height: 48px;
+            background: white;
+            border-bottom: 1px solid #ddd;
+            display: flex;
+            align-items: center;
+            padding: 0 16px;
+            gap: 12px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+        .toolbar-group {
+            display: flex;
+            gap: 4px;
+            padding: 0 8px;
+            border-right: 1px solid #e0e0e0;
+        }
+
+        .toolbar-group:last-child {
+            border-right: none;
+        }
+
+        .toolbar-button {
+            width: 32px;
+            height: 32px;
+            border: none;
+            background: transparent;
+            border-radius: 4px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #333;
+            font-size: 18px;
+            transition: background 0.2s;
+        }
+
+        .toolbar-button:hover {
+            background: #f5f5f5;
+        }
+
+        .toolbar-button.active {
+            background: #e3f2fd;
+            color: #2196F3;
+        }
+
+        .canvas-container {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            overflow: auto;
+        }
+
+        .canvas-page {
+            background: white;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            width: 800px;
+            height: 1131px; /* A4 비율 (800 * 297/210) */
+            position: relative;
+            overflow: hidden;
+        }
+
+        .canvas-content {
+            padding: 80px 60px;
+            font-size: 16px;
+            line-height: 1.6;
+            color: #333;
+        }
+
+        /* 우측: 도구 모음 */
+        .toolbar-panel {
+            width: 320px;
+            background: white;
+            border-left: 1px solid #ddd;
+            display: flex;
+            flex-direction: column;
+            box-shadow: -2px 0 8px rgba(0,0,0,0.05);
+        }
+
+        .tab-navigation {
+            display: flex;
+            border-bottom: 1px solid #e0e0e0;
+            background: #fafafa;
+        }
+
+        .tab-button {
+            flex: 1;
+            padding: 12px 8px;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+            font-size: 13px;
+            color: #666;
+            transition: all 0.2s;
+            border-bottom: 2px solid transparent;
+            font-weight: 500;
+        }
+
+        .tab-button:hover {
+            background: #f0f0f0;
+            color: #333;
+        }
+
+        .tab-button.active {
+            color: #2196F3;
+            border-bottom-color: #2196F3;
+            background: white;
+        }
+
+        .tab-content {
+            flex: 1;
+            padding: 16px;
+            overflow-y: auto;
+        }
+
+        .tool-section {
+            margin-bottom: 24px;
+        }
+
+        .tool-section-title {
+            font-size: 12px;
+            font-weight: 600;
+            color: #666;
+            margin-bottom: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .tool-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+
+        .tool-item {
+            aspect-ratio: 1;
+            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            transition: all 0.2s;
+            background: white;
+        }
+
+        .tool-item:hover {
+            border-color: #2196F3;
+            background: #f5f9ff;
+        }
+
+        .tool-item.active {
+            border-color: #2196F3;
+            background: #e3f2fd;
+        }
+
+        .tool-icon {
+            font-size: 24px;
+        }
+
+        .tool-label {
+            font-size: 11px;
+            color: #666;
+        }
+
+        .property-group {
+            margin-bottom: 16px;
+        }
+
+        .property-label {
+            font-size: 12px;
+            font-weight: 500;
+            color: #555;
+            margin-bottom: 6px;
+        }
+
+        .property-input {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 13px;
+        }
+
+        .color-picker {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .color-swatch {
+            width: 32px;
+            height: 32px;
+            border-radius: 4px;
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: all 0.2s;
+        }
+
+        .color-swatch:hover {
+            transform: scale(1.1);
+        }
+
+        .color-swatch.active {
+            border-color: #333;
+            box-shadow: 0 0 0 2px white, 0 0 0 4px #333;
+        }
+
+        /* 상태 표시 */
+        .status-bar {
+            height: 24px;
+            background: #2c2c2c;
+            color: #aaa;
+            display: flex;
+            align-items: center;
+            padding: 0 16px;
+            font-size: 11px;
+            gap: 16px;
+        }
+
+        .status-item {
+            display: flex;
+            gap: 6px;
+        }
+
+        /* 반응형 */
+        @media (max-width: 1024px) {
+            .page-thumbnail-panel {
+                width: 80px;
+            }
+            .toolbar-panel {
+                width: 280px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- 좌측: 페이지 미리보기 -->
+        <div class="page-thumbnail-panel">
+            <div class="thumbnail-header">Pages</div>
+            <div class="thumbnail-list">
+                <div class="page-thumbnail active">
+                    <div class="page-number">1</div>
+                </div>
+                <div class="page-thumbnail">
+                    <div class="page-number">2</div>
+                </div>
+                <div class="page-thumbnail">
+                    <div class="page-number">3</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 중앙: 편집 영역 -->
+        <div class="editor-area">
+            <div class="editor-toolbar">
+                <div class="toolbar-group">
+                    <button class="toolbar-button" title="실행 취소">↶</button>
+                    <button class="toolbar-button" title="다시 실행">↷</button>
+                </div>
+                <div class="toolbar-group">
+                    <button class="toolbar-button active" title="선택 도구">⌖</button>
+                    <button class="toolbar-button" title="텍스트 입력">T</button>
+                </div>
+                <div class="toolbar-group">
+                    <button class="toolbar-button" title="기본 펜">🖊️</button>
+                    <button class="toolbar-button" title="필압 펜">✍️</button>
+                    <button class="toolbar-button" title="형광펜">🖍️</button>
+                    <button class="toolbar-button" title="지우개">⌫</button>
+                </div>
+                <div class="toolbar-group">
+                    <button class="toolbar-button" title="확대">+</button>
+                    <button class="toolbar-button" title="축소">−</button>
+                    <button class="toolbar-button" title="100%">100%</button>
+                </div>
+            </div>
+
+            <div class="canvas-container">
+                <div class="canvas-page">
+                    <div class="canvas-content">
+                        <h1 style="font-size: 28px; margin-bottom: 16px;">Docunote 샘플 문서</h1>
+                        <p style="margin-bottom: 12px;">
+                            이것은 Docunote의 UI 프리뷰입니다. 텍스트 레이어와 손글씨 레이어가 결합된
+                            하이브리드 노트 앱의 인터페이스를 보여줍니다.
+                        </p>
+                        <p style="margin-bottom: 12px;">
+                            좌측에는 페이지 미리보기가 있고, 중앙에는 편집 캔버스가,
+                            우측에는 도구 모음이 배치되어 있습니다.
+                        </p>
+                        <ul style="margin-left: 24px; margin-bottom: 12px;">
+                            <li>텍스트 편집 기능</li>
+                            <li>손글씨 입력</li>
+                            <li>도형 삽입</li>
+                            <li>이미지 추가</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <div class="status-bar">
+                <div class="status-item">Page 1 of 3</div>
+                <div class="status-item">100%</div>
+                <div class="status-item">1,234 words</div>
+            </div>
+        </div>
+
+        <!-- 우측: 도구 모음 -->
+        <div class="toolbar-panel">
+            <div class="tab-navigation">
+                <button class="tab-button active" data-tab="font">글꼴 및 단락</button>
+                <button class="tab-button" data-tab="insert">삽입</button>
+                <button class="tab-button" data-tab="layout">레이아웃</button>
+            </div>
+
+            <!-- 글꼴 및 단락 탭 -->
+            <div class="tab-content" id="tab-font">
+                <div class="tool-section">
+                    <div class="tool-section-title">폰트</div>
+                    <div class="property-group">
+                        <div class="property-label">폰트 패밀리</div>
+                        <select class="property-input">
+                            <option>맑은 고딕</option>
+                            <option>나눔고딕</option>
+                            <option>Arial</option>
+                            <option>Times New Roman</option>
+                        </select>
+                    </div>
+                    <div class="property-group">
+                        <div class="property-label">폰트 크기</div>
+                        <input type="number" class="property-input" value="16" min="8" max="72">
+                    </div>
+                </div>
+
+                <div class="tool-section">
+                    <div class="tool-section-title">스타일</div>
+                    <div class="tool-grid">
+                        <div class="tool-item">
+                            <div class="tool-icon" style="font-weight: bold;">B</div>
+                            <div class="tool-label">굵게</div>
+                        </div>
+                        <div class="tool-item">
+                            <div class="tool-icon" style="font-style: italic;">I</div>
+                            <div class="tool-label">기울임</div>
+                        </div>
+                        <div class="tool-item">
+                            <div class="tool-icon" style="text-decoration: underline;">U</div>
+                            <div class="tool-label">밑줄</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="tool-section">
+                    <div class="tool-section-title">정렬</div>
+                    <div class="tool-grid">
+                        <div class="tool-item active">
+                            <div class="tool-icon">≡</div>
+                            <div class="tool-label">왼쪽</div>
+                        </div>
+                        <div class="tool-item">
+                            <div class="tool-icon">≣</div>
+                            <div class="tool-label">가운데</div>
+                        </div>
+                        <div class="tool-item">
+                            <div class="tool-icon">≡</div>
+                            <div class="tool-label">오른쪽</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="tool-section">
+                    <div class="tool-section-title">색상</div>
+                    <div class="color-picker">
+                        <div class="color-swatch active" style="background: #000000;"></div>
+                        <div class="color-swatch" style="background: #e74c3c;"></div>
+                        <div class="color-swatch" style="background: #3498db;"></div>
+                        <div class="color-swatch" style="background: #2ecc71;"></div>
+                        <div class="color-swatch" style="background: #f39c12;"></div>
+                        <div class="color-swatch" style="background: #9b59b6;"></div>
+                    </div>
+                </div>
+
+                <div class="tool-section">
+                    <div class="tool-section-title">단락</div>
+                    <div class="property-group">
+                        <div class="property-label">글머리 기호</div>
+                        <div class="tool-grid">
+                            <div class="tool-item">
+                                <div class="tool-icon">•</div>
+                                <div class="tool-label">불릿</div>
+                            </div>
+                            <div class="tool-item">
+                                <div class="tool-icon">1.</div>
+                                <div class="tool-label">번호</div>
+                            </div>
+                            <div class="tool-item">
+                                <div class="tool-icon">□</div>
+                                <div class="tool-label">체크</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="property-group">
+                        <div class="property-label">줄 간격</div>
+                        <select class="property-input">
+                            <option>1.0</option>
+                            <option>1.15</option>
+                            <option selected>1.5</option>
+                            <option>2.0</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 삽입 탭 -->
+            <div class="tab-content" id="tab-insert" style="display: none;">
+                <div class="tool-section">
+                    <div class="tool-section-title">도형</div>
+                    <div class="tool-grid">
+                        <div class="tool-item">
+                            <div class="tool-icon">―</div>
+                            <div class="tool-label">선</div>
+                        </div>
+                        <div class="tool-item">
+                            <div class="tool-icon">▢</div>
+                            <div class="tool-label">사각형</div>
+                        </div>
+                        <div class="tool-item">
+                            <div class="tool-icon">○</div>
+                            <div class="tool-label">원</div>
+                        </div>
+                        <div class="tool-item">
+                            <div class="tool-icon">△</div>
+                            <div class="tool-label">삼각형</div>
+                        </div>
+                        <div class="tool-item">
+                            <div class="tool-icon">→</div>
+                            <div class="tool-label">화살표</div>
+                        </div>
+                        <div class="tool-item">
+                            <div class="tool-icon">T</div>
+                            <div class="tool-label">텍스트상자</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="tool-section">
+                    <div class="tool-section-title">미디어</div>
+                    <div class="property-group">
+                        <button class="property-input" style="cursor: pointer; background: #f5f5f5;">
+                            📷 이미지 삽입
+                        </button>
+                    </div>
+                </div>
+
+                <div class="tool-section">
+                    <div class="tool-section-title">수식</div>
+                    <div class="property-group">
+                        <div class="property-label">수식 입력 (LaTeX)</div>
+                        <textarea class="property-input" rows="3" placeholder="예: x = \frac{-b \pm \sqrt{b^2-4ac}}{2a}"></textarea>
+                    </div>
+                    <div class="property-group">
+                        <button class="property-input" style="cursor: pointer; background: #2196F3; color: white; font-weight: 500;">
+                            수식 삽입
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 레이아웃 탭 -->
+            <div class="tab-content" id="tab-layout" style="display: none;">
+                <div class="tool-section">
+                    <div class="tool-section-title">페이지 설정</div>
+                    <div class="property-group">
+                        <div class="property-label">용지 크기</div>
+                        <select class="property-input">
+                            <option selected>A4</option>
+                            <option>Letter</option>
+                            <option>Legal</option>
+                            <option>사용자 정의</option>
+                        </select>
+                    </div>
+                    <div class="property-group">
+                        <div class="property-label">방향</div>
+                        <div class="tool-grid" style="grid-template-columns: repeat(2, 1fr);">
+                            <div class="tool-item">
+                                <div class="tool-icon">⬜</div>
+                                <div class="tool-label">세로</div>
+                            </div>
+                            <div class="tool-item active">
+                                <div class="tool-icon">▭</div>
+                                <div class="tool-label">가로</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="tool-section">
+                    <div class="tool-section-title">여백</div>
+                    <div class="property-group">
+                        <div class="property-label">위 (mm)</div>
+                        <input type="number" class="property-input" value="25" min="0" max="100">
+                    </div>
+                    <div class="property-group">
+                        <div class="property-label">아래 (mm)</div>
+                        <input type="number" class="property-input" value="25" min="0" max="100">
+                    </div>
+                    <div class="property-group">
+                        <div class="property-label">왼쪽 (mm)</div>
+                        <input type="number" class="property-input" value="30" min="0" max="100">
+                    </div>
+                    <div class="property-group">
+                        <div class="property-label">오른쪽 (mm)</div>
+                        <input type="number" class="property-input" value="30" min="0" max="100">
+                    </div>
+                </div>
+
+                <div class="tool-section">
+                    <div class="tool-section-title">섹션</div>
+                    <div class="property-group">
+                        <button class="property-input" style="cursor: pointer; background: #f5f5f5;">
+                            ➕ 새 섹션 추가
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 탭 전환
+        document.querySelectorAll('.tab-button').forEach(button => {
+            button.addEventListener('click', function() {
+                // 모든 탭 버튼 비활성화
+                document.querySelectorAll('.tab-button').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+
+                // 모든 탭 콘텐츠 숨기기
+                document.querySelectorAll('.tab-content').forEach(content => {
+                    content.style.display = 'none';
+                });
+
+                // 선택된 탭 콘텐츠 보이기
+                const tabId = 'tab-' + this.getAttribute('data-tab');
+                document.getElementById(tabId).style.display = 'block';
+            });
+        });
+
+        // 페이지 썸네일 선택
+        document.querySelectorAll('.page-thumbnail').forEach(thumbnail => {
+            thumbnail.addEventListener('click', function() {
+                document.querySelectorAll('.page-thumbnail').forEach(t => t.classList.remove('active'));
+                this.classList.add('active');
+            });
+        });
+
+        // 도구 선택
+        document.querySelectorAll('.tool-item').forEach(tool => {
+            tool.addEventListener('click', function() {
+                const parent = this.closest('.tool-grid');
+                parent.querySelectorAll('.tool-item').forEach(t => t.classList.remove('active'));
+                this.classList.add('active');
+            });
+        });
+
+        // 색상 선택
+        document.querySelectorAll('.color-swatch').forEach(swatch => {
+            swatch.addEventListener('click', function() {
+                document.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('active'));
+                this.classList.add('active');
+            });
+        });
+
+        // 툴바 버튼
+        document.querySelectorAll('.toolbar-button').forEach(button => {
+            button.addEventListener('click', function() {
+                const group = this.closest('.toolbar-group');
+                if (group) {
+                    group.querySelectorAll('.toolbar-button').forEach(b => b.classList.remove('active'));
+                }
+                this.classList.add('active');
+            });
+        });
+    </script>
+</body>
+</html>
