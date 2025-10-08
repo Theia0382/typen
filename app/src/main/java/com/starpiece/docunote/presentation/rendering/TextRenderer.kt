@@ -1,0 +1,270 @@
+package com.starpiece.docunote.presentation.rendering
+
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.util.Log
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PositionCalculator
+
+/**
+ * 텍스트 렌더러 (Run 단위)
+ *
+ * 책임:
+ * - Run의 텍스트와 서식을 Canvas에 렌더링
+ * - TextFormat → Android Paint 변환
+ * - 텍스트 크기 측정
+ *
+ * MVP Phase 1 간소화:
+ * - 기본 서식만 지원 (Bold, Italic, FontSize, FontFamily, Color)
+ * - 단순 drawText() 호출
+ * - 밑줄, 취소선 등 고급 서식 제외
+ * - Paint 객체 재사용 없음 (Phase 2에서 풀링 추가)
+ *
+ * Phase 2+ 추가:
+ * - 밑줄, 취소선
+ * - 배경색
+ * - Paint 풀링을 통한 성능 최적화
+ * - 복잡한 타이포그래피 지원
+ *
+ * 사용 예:
+ * ```kotlin
+ * val textRenderer = TextRenderer(positionCalculator)
+ * canvas.withTranslation(x, y) {
+ *     textRenderer.renderRun(canvas, run, 0f, 0f)
+ * }
+ * ```
+ *
+ * @property positionCalculator 좌표 변환기 (EMU ↔ Pixel)
+ *
+ * @see CursorRenderer
+ * @see RenderingPipeline
+ */
+class TextRenderer(
+    private val positionCalculator: PositionCalculator
+) {
+    /**
+     * Run 렌더링
+     *
+     * 지정된 위치에 Run의 텍스트를 서식과 함께 Canvas에 그립니다.
+     *
+     * @param canvas Android Canvas 객체
+     * @param run 렌더링할 Run (텍스트 + 서식)
+     * @param x 시작 X 좌표 (픽셀, 화면 좌표계)
+     * @param y 기준선(Baseline) Y 좌표 (픽셀, 화면 좌표계)
+     *
+     * MVP 간소화:
+     * - 단순 drawText() 호출
+     * - 서식은 createPaint()에서 적용
+     * - 텍스트 측정은 measureText()에서 수행
+     *
+     * Phase 2+ 개선:
+     * - StaticLayout 사용하여 복잡한 레이아웃 지원
+     * - 리가처(ligature), 커닝(kerning) 지원
+     *
+     * 참고:
+     * - y는 기준선(baseline) 좌표입니다. 텍스트는 baseline 위로 그려집니다.
+     * - 빈 텍스트는 렌더링하지 않습니다.
+     */
+    fun renderRun(
+        canvas: Canvas,
+        run: Run,
+        x: Float,
+        y: Float
+    ) {
+        // 빈 텍스트는 스킵
+        if (run.text.isEmpty()) {
+            Log.w("TextRenderer", "Skipping empty run")
+            return
+        }
+
+        // 1. 서식 적용된 Paint 생성
+        val paint = createPaint(run.format)
+
+        Log.d("TextRenderer", "renderRun() - text='${run.text}', x=$x, y=$y, textSize=${paint.textSize}, color=${paint.color}")
+
+        // 2. 텍스트 그리기
+        // drawText는 baseline 기준으로 그리므로 y 좌표는 baseline 위치
+        canvas.drawText(run.text, x, y, paint)
+    }
+
+    /**
+     * TextFormat을 Android Paint 객체로 변환
+     *
+     * Run의 서식 정보를 Canvas 렌더링에 사용할 Paint 객체로 변환합니다.
+     *
+     * @param format 텍스트 서식
+     * @return 설정된 Paint 객체
+     *
+     * MVP Phase 1 지원 속성:
+     * - fontFamily: 폰트 패밀리 이름
+     * - fontSize: Half-points 단위 (220 = 11pt)
+     * - bold: 굵게
+     * - italic: 기울임
+     * - color: ARGB 색상
+     *
+     * Phase 2 추가 속성:
+     * - underline: 밑줄
+     * - strikethrough: 취소선
+     * - backgroundColor: 배경색
+     *
+     * 주의:
+     * - MVP에서는 매번 새 Paint 객체를 생성합니다.
+     * - Phase 2에서 Paint 풀을 사용하여 GC 압력 감소 예정
+     */
+    private fun createPaint(format: TextFormat): Paint {
+        return Paint().apply {
+            // 폰트 패밀리 및 스타일 설정
+            typeface = Typeface.create(
+                format.fontFamily,
+                when {
+                    format.bold && format.italic -> Typeface.BOLD_ITALIC
+                    format.bold -> Typeface.BOLD
+                    format.italic -> Typeface.ITALIC
+                    else -> Typeface.NORMAL
+                }
+            )
+
+            // 폰트 크기 설정
+            // format.fontSize는 Half-points 단위 (22 = 11pt)
+            // Android textSize는 픽셀 단위이므로 SP(Scalable Pixels)로 변환
+            val fontSizeInPoints = format.fontSize / 2.0f
+            val dpi = (positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI()
+                ?: CoordinateSystem.DEFAULT_DPI
+            // 포인트 → 픽셀 변환: points × (DPI / 72)
+            textSize = fontSizeInPoints * (dpi / 72f)
+
+            // 색상 설정
+            color = format.color
+
+            // 안티앨리어싱 활성화 (부드러운 텍스트 렌더링)
+            isAntiAlias = true
+
+            // MVP: 밑줄은 Phase 2에서 지원
+            // if (format.underline) {
+            //     flags = flags or Paint.UNDERLINE_TEXT_FLAG
+            // }
+
+            // MVP: 취소선은 Phase 2에서 지원
+            // if (format.strikethrough) {
+            //     flags = flags or Paint.STRIKE_THRU_TEXT_FLAG
+            // }
+        }
+    }
+
+    /**
+     * Run 텍스트 크기 측정
+     *
+     * Run의 텍스트가 차지하는 화면 크기를 측정합니다.
+     * LayoutEngine에서 정확한 레이아웃 계산 시 사용됩니다.
+     *
+     * @param run 측정할 Run
+     * @param dpi 화면 DPI (픽셀 → EMU 변환용)
+     * @return 텍스트 크기 (EMU 단위)
+     *
+     * MVP 간소화:
+     * - Paint.measureText()로 너비 측정
+     * - Paint.fontMetrics로 높이 측정
+     * - 고정 DPI 사용 (Phase 3: 실제 화면 DPI 적용)
+     *
+     * Phase 2+ 개선:
+     * - StaticLayout을 사용한 정확한 측정
+     * - 줄바꿈 고려
+     * - 복잡한 타이포그래피 지원
+     *
+     * 주의:
+     * - 반환값은 EMU 단위입니다 (문서 좌표계).
+     * - 실제 렌더링 시 화면 DPI에 따라 픽셀 크기가 달라집니다.
+     */
+    fun measureText(run: Run, dpi: Float = CoordinateSystem.DEFAULT_DPI): SizeEMU {
+        // 빈 텍스트는 크기 0
+        if (run.text.isEmpty()) {
+            return SizeEMU(0, 0)
+        }
+
+        // 서식 적용된 Paint 생성
+        val paint = createPaint(run.format)
+
+        // 너비 측정 (픽셀 단위)
+        val widthPixel = paint.measureText(run.text)
+
+        // 높이 측정 (픽셀 단위)
+        // descent - ascent = 실제 문자가 차지하는 수직 공간
+        val heightPixel = paint.fontMetrics.let { metrics ->
+            metrics.descent - metrics.ascent
+        }
+
+        // 픽셀 → EMU 변환
+        val widthEMU = CoordinateSystem.pixelToEMU(widthPixel, dpi)
+        val heightEMU = CoordinateSystem.pixelToEMU(heightPixel, dpi)
+
+        return SizeEMU(widthEMU, heightEMU)
+    }
+
+    /**
+     * Run 텍스트 높이만 측정 (최적화)
+     *
+     * 레이아웃 계산 시 높이만 필요한 경우 사용합니다.
+     *
+     * @param run 측정할 Run
+     * @param dpi 화면 DPI
+     * @return 텍스트 높이 (EMU 단위)
+     */
+    fun measureHeight(run: Run, dpi: Float = CoordinateSystem.DEFAULT_DPI): Int {
+        val paint = createPaint(run.format)
+        val heightPixel = paint.fontMetrics.let { metrics ->
+            metrics.descent - metrics.ascent
+        }
+        return CoordinateSystem.pixelToEMU(heightPixel, dpi)
+    }
+
+    /**
+     * Run 텍스트 너비만 측정 (최적화)
+     *
+     * 레이아웃 계산 시 너비만 필요한 경우 사용합니다.
+     *
+     * @param run 측정할 Run
+     * @param dpi 화면 DPI
+     * @return 텍스트 너비 (EMU 단위)
+     */
+    fun measureWidth(run: Run, dpi: Float = CoordinateSystem.DEFAULT_DPI): Int {
+        if (run.text.isEmpty()) {
+            return 0
+        }
+        val paint = createPaint(run.format)
+        val widthPixel = paint.measureText(run.text)
+        return CoordinateSystem.pixelToEMU(widthPixel, dpi)
+    }
+}
+
+/**
+ * EMU 단위 크기
+ *
+ * 문서 좌표계 (EMU)에서의 크기를 표현합니다.
+ *
+ * @property width 너비 (EMU)
+ * @property height 높이 (EMU)
+ */
+data class SizeEMU(
+    val width: Int,
+    val height: Int
+) {
+    /**
+     * 빈 크기인지 확인
+     */
+    fun isEmpty(): Boolean = width <= 0 || height <= 0
+
+    /**
+     * 픽셀 단위로 변환
+     *
+     * @param dpi 화면 DPI
+     * @return 픽셀 크기 (width, height)
+     */
+    fun toPixel(dpi: Float): Pair<Float, Float> {
+        val widthPixel = CoordinateSystem.emuToPixel(width, dpi)
+        val heightPixel = CoordinateSystem.emuToPixel(height, dpi)
+        return Pair(widthPixel, heightPixel)
+    }
+}

@@ -1,0 +1,255 @@
+package com.starpiece.docunote.presentation.ui.view
+
+import android.view.View
+import android.view.ViewGroup
+import android.widget.AdapterView
+import android.widget.Button
+import android.widget.Spinner
+import com.starpiece.docunote.R
+import com.starpiece.docunote.domain.document.model.TextAlignment
+import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.editor.model.FontSize
+import com.starpiece.docunote.presentation.ui.EditorViewModel
+
+/**
+ * HOME 탭 뷰 (MVP Phase 1)
+ *
+ * 책임:
+ * - 텍스트 서식 도구 UI 관리
+ * - 도구 버튼 클릭 이벤트 처리
+ * - ViewModel 상태에 따른 버튼 상태 업데이트
+ *
+ * MVP Phase 1 도구:
+ * - Bold (토글 버튼)
+ * - Italic (토글 버튼)
+ * - 폰트 크기 (Small/Normal/Large 스피너)
+ * - 정렬 (좌/중/우 버튼)
+ *
+ * Phase 2 추가 예정:
+ * - 밑줄 (Underline)
+ * - 폰트 패밀리 선택
+ * - 텍스트 색상
+ * - 배경 색상
+ * - 글머리 기호
+ * - 줄 간격
+ *
+ * 사용 예시:
+ * ```kotlin
+ * val homeTabView = HomeTabView(tabContentView, viewModel)
+ * homeTabView.setup()
+ * ```
+ *
+ * @property tabContentView HOME 탭 컨텐츠 ViewGroup
+ * @property viewModel 편집 ViewModel
+ */
+class HomeTabView(
+    private val tabContentView: ViewGroup,
+    private val viewModel: EditorViewModel
+) {
+
+    // 스타일 버튼
+    private lateinit var btnBold: Button
+    private lateinit var btnItalic: Button
+
+    // 폰트 크기 스피너
+    private lateinit var spinnerFontSize: Spinner
+
+    // 정렬 버튼
+    private lateinit var btnAlignLeft: Button
+    private lateinit var btnAlignCenter: Button
+    private lateinit var btnAlignRight: Button
+
+    // 현재 선택된 폰트 크기 인덱스
+    private var currentFontSizeIndex: Int = 1 // Normal (기본값)
+
+    /**
+     * 설정
+     *
+     * UI 요소를 찾고 이벤트 리스너를 설정합니다.
+     */
+    fun setup() {
+        // UI 요소 찾기
+        btnBold = tabContentView.findViewById(R.id.btn_bold)
+        btnItalic = tabContentView.findViewById(R.id.btn_italic)
+        spinnerFontSize = tabContentView.findViewById(R.id.spinner_font_size)
+        btnAlignLeft = tabContentView.findViewById(R.id.btn_align_left)
+        btnAlignCenter = tabContentView.findViewById(R.id.btn_align_center)
+        btnAlignRight = tabContentView.findViewById(R.id.btn_align_right)
+
+        // 이벤트 리스너 설정
+        setupStyleButtons()
+        setupFontSizeSpinner()
+        setupAlignmentButtons()
+    }
+
+    /**
+     * 스타일 버튼 설정
+     */
+    private fun setupStyleButtons() {
+        // Bold 버튼
+        btnBold.setOnClickListener {
+            onBoldClicked()
+        }
+
+        // Italic 버튼
+        btnItalic.setOnClickListener {
+            onItalicClicked()
+        }
+    }
+
+    /**
+     * 폰트 크기 스피너 설정
+     */
+    private fun setupFontSizeSpinner() {
+        spinnerFontSize.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (position != currentFontSizeIndex) {
+                    currentFontSizeIndex = position
+                    onFontSizeChanged(position)
+                }
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) {
+                // 아무것도 하지 않음
+            }
+        }
+    }
+
+    /**
+     * 정렬 버튼 설정
+     */
+    private fun setupAlignmentButtons() {
+        btnAlignLeft.setOnClickListener {
+            onAlignmentChanged(TextAlignment.LEFT)
+        }
+
+        btnAlignCenter.setOnClickListener {
+            onAlignmentChanged(TextAlignment.CENTER)
+        }
+
+        btnAlignRight.setOnClickListener {
+            onAlignmentChanged(TextAlignment.RIGHT)
+        }
+    }
+
+    /**
+     * Bold 버튼 클릭 이벤트
+     */
+    private fun onBoldClicked() {
+        viewModel.toggleBold()
+    }
+
+    /**
+     * Italic 버튼 클릭 이벤트
+     */
+    private fun onItalicClicked() {
+        viewModel.toggleItalic()
+    }
+
+    /**
+     * 폰트 크기 변경 이벤트
+     *
+     * @param sizeIndex 폰트 크기 인덱스 (0: Small, 1: Normal, 2: Large)
+     */
+    private fun onFontSizeChanged(sizeIndex: Int) {
+        val fontSize = when (sizeIndex) {
+            0 -> FontSize.SMALL
+            1 -> FontSize.NORMAL
+            2 -> FontSize.LARGE
+            else -> FontSize.NORMAL
+        }
+        viewModel.setFontSize(fontSize)
+    }
+
+    /**
+     * 정렬 변경 이벤트
+     *
+     * @param alignment 새로운 정렬
+     */
+    private fun onAlignmentChanged(alignment: TextAlignment) {
+        viewModel.applyAlignment(alignment)
+    }
+
+    /**
+     * 서식 상태 업데이트
+     *
+     * ViewModel의 서식 상태가 변경될 때 호출됩니다.
+     * 버튼 상태를 업데이트합니다.
+     *
+     * @param format 현재 서식 상태
+     */
+    fun updateFormatState(format: SimpleTextFormat) {
+        // Bold 버튼 상태
+        if (format.isBold) {
+            btnBold.setBackgroundColor(tabContentView.context.getColor(R.color.accent_blue_light))
+            btnBold.setTextColor(tabContentView.context.getColor(R.color.accent_blue))
+        } else {
+            btnBold.setBackgroundColor(tabContentView.context.getColor(android.R.color.transparent))
+            btnBold.setTextColor(tabContentView.context.getColor(R.color.text_primary))
+        }
+
+        // Italic 버튼 상태
+        if (format.isItalic) {
+            btnItalic.setBackgroundColor(tabContentView.context.getColor(R.color.accent_blue_light))
+            btnItalic.setTextColor(tabContentView.context.getColor(R.color.accent_blue))
+        } else {
+            btnItalic.setBackgroundColor(tabContentView.context.getColor(android.R.color.transparent))
+            btnItalic.setTextColor(tabContentView.context.getColor(R.color.text_primary))
+        }
+
+        // 폰트 크기 스피너 상태
+        val fontSizeIndex = when (format.fontSize) {
+            FontSize.SMALL -> 0
+            FontSize.NORMAL -> 1
+            FontSize.LARGE -> 2
+        }
+        if (spinnerFontSize.selectedItemPosition != fontSizeIndex) {
+            spinnerFontSize.setSelection(fontSizeIndex)
+            currentFontSizeIndex = fontSizeIndex
+        }
+    }
+
+    /**
+     * 정렬 상태 업데이트
+     *
+     * ViewModel의 정렬 상태가 변경될 때 호출됩니다.
+     * 정렬 버튼 상태를 업데이트합니다.
+     *
+     * @param alignment 현재 정렬 상태
+     */
+    fun updateAlignmentState(alignment: TextAlignment) {
+        // 모든 정렬 버튼 초기화
+        val normalColor = tabContentView.context.getColor(android.R.color.transparent)
+        val normalTextColor = tabContentView.context.getColor(R.color.text_primary)
+        val activeColor = tabContentView.context.getColor(R.color.accent_blue_light)
+        val activeTextColor = tabContentView.context.getColor(R.color.accent_blue)
+
+        btnAlignLeft.setBackgroundColor(normalColor)
+        btnAlignLeft.setTextColor(normalTextColor)
+        btnAlignCenter.setBackgroundColor(normalColor)
+        btnAlignCenter.setTextColor(normalTextColor)
+        btnAlignRight.setBackgroundColor(normalColor)
+        btnAlignRight.setTextColor(normalTextColor)
+
+        // 현재 정렬 버튼 강조
+        when (alignment) {
+            TextAlignment.LEFT -> {
+                btnAlignLeft.setBackgroundColor(activeColor)
+                btnAlignLeft.setTextColor(activeTextColor)
+            }
+            TextAlignment.CENTER -> {
+                btnAlignCenter.setBackgroundColor(activeColor)
+                btnAlignCenter.setTextColor(activeTextColor)
+            }
+            TextAlignment.RIGHT -> {
+                btnAlignRight.setBackgroundColor(activeColor)
+                btnAlignRight.setTextColor(activeTextColor)
+            }
+            else -> {
+                // JUSTIFY는 MVP Phase 1에서 지원하지 않음
+                btnAlignLeft.setBackgroundColor(activeColor)
+                btnAlignLeft.setTextColor(activeTextColor)
+            }
+        }
+    }
+}

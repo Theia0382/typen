@@ -1,3 +1,52 @@
 <resources>
     <string name="app_name">Docunote</string>
+
+    <!-- UI Module Strings -->
+    <!-- Tabs -->
+    <string name="tab_home">HOME</string>
+    <string name="tab_insert">INSERT</string>
+    <string name="tab_layout">LAYOUT</string>
+
+    <!-- Toolbar buttons -->
+    <string name="btn_undo">실행 취소</string>
+    <string name="btn_redo">다시 실행</string>
+    <string name="btn_select">선택 도구</string>
+    <string name="btn_text">텍스트 입력</string>
+
+    <!-- Home tab -->
+    <string name="section_font">폰트</string>
+    <string name="section_style">스타일</string>
+    <string name="section_alignment">정렬</string>
+    <string name="section_paragraph">단락</string>
+
+    <string name="label_font_family">폰트 패밀리</string>
+    <string name="label_font_size">폰트 크기</string>
+    <string name="label_line_spacing">줄 간격</string>
+
+    <string name="tool_bold">굵게</string>
+    <string name="tool_italic">기울임</string>
+    <string name="tool_underline">밑줄</string>
+    <string name="tool_align_left">왼쪽</string>
+    <string name="tool_align_center">가운데</string>
+    <string name="tool_align_right">오른쪽</string>
+
+    <!-- Font sizes (MVP Phase 1) -->
+    <string name="font_size_small">Small</string>
+    <string name="font_size_normal">Normal</string>
+    <string name="font_size_large">Large</string>
+
+    <!-- Insert tab (Phase 2) -->
+    <string name="section_shapes">도형</string>
+    <string name="tool_line">선</string>
+
+    <!-- Layout tab (Phase 2) -->
+    <string name="section_page_settings">페이지 설정</string>
+    <string name="label_paper_size">용지 크기</string>
+
+    <!-- Thumbnail panel -->
+    <string name="thumbnail_header">Pages</string>
+
+    <!-- MVP Phase indicators -->
+    <string name="mvp_phase_2">Phase 2</string>
+    <string name="mvp_disabled">비활성</string>
 </resources>

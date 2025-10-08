@@ -1,0 +1,232 @@
+package com.starpiece.docunote.domain.layout
+
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.layout.model.RectEMU
+
+/**
+ * LayoutEngine 기본 구현 (MVP Phase 1)
+ *
+ * 책임:
+ * - Paragraph 단위 레이아웃 계산
+ * - 레이아웃 무효화 관리
+ * - Paragraph bounds 캐싱 및 조회
+ *
+ * MVP Phase 1 간소화:
+ * - 전체 문서 재계산만 지원 (증분 업데이트 없음)
+ * - 단순 수직 스택 레이아웃
+ * - Paragraph 높이 추정 (정확한 텍스트 측정 없음)
+ * - 순차 탐색만 사용 (공간 인덱싱 없음)
+ *
+ * Phase 2+ 개선 계획:
+ * - TextRenderer 통합으로 정확한 높이 측정
+ * - 증분 레이아웃 업데이트 (변경된 Paragraph만 재계산)
+ * - 공간 인덱싱 (R-Tree 등)으로 빠른 조회
+ * - 줄 바꿈 계산
+ *
+ * 사용 예:
+ * ```kotlin
+ * val layoutEngine = LayoutEngineImpl()
+ * layoutEngine.calculateLayout(document)
+ *
+ * val bounds = layoutEngine.getParagraphBounds(paragraph)
+ * println("Paragraph 위치: (${bounds.left}, ${bounds.top})")
+ * ```
+ *
+ * @see LayoutEngine
+ * @see CoordinateSystem
+ * @see RectEMU
+ */
+class LayoutEngineImpl : LayoutEngine {
+
+    /**
+     * 레이아웃 계산 결과 캐시 (Paragraph ID → 경계 영역)
+     *
+     * Key: Paragraph.id (String, UUID)
+     * Value: RectEMU (EMU 좌표계 기준 경계)
+     *
+     * MVP Phase 1: 단순 HashMap 사용
+     * Phase 3: WeakHashMap 또는 LRU 캐시로 메모리 최적화
+     */
+    private val layoutCache: MutableMap<String, RectEMU> = mutableMapOf()
+
+    /**
+     * 레이아웃 유효성 플래그
+     *
+     * true: 레이아웃 계산 완료, getParagraphBounds() 사용 가능
+     * false: 레이아웃 무효화됨, calculateLayout() 재호출 필요
+     *
+     * MVP Phase 1: 단순 boolean 플래그
+     * Phase 2: dirty Paragraph 추적으로 증분 업데이트
+     */
+    private var layoutValid: Boolean = false
+
+    /**
+     * 전체 문서 레이아웃 계산
+     *
+     * 모든 Section과 Paragraph를 순회하며 레이아웃을 계산합니다.
+     * Section의 여백(margin)을 고려하여 Paragraph의 위치를 결정합니다.
+     *
+     * 알고리즘:
+     * 1. layoutCache 초기화
+     * 2. 문서 전체 Y 좌표(globalY)를 0으로 초기화
+     * 3. 각 Section에 대해:
+     *    a. Section 내 Y 좌표(sectionY)를 marginTop으로 초기화
+     *    b. 각 Paragraph에 대해:
+     *       i.   Paragraph 높이 추정
+     *       ii.  RectEMU 계산 (marginLeft, globalY+sectionY, pageWidth-marginRight, globalY+sectionY+height)
+     *       iii. layoutCache에 저장
+     *       iv.  sectionY에 height 누적
+     *    c. globalY에 sectionY + marginBottom 누적
+     * 4. layoutValid = true
+     *
+     * 시간 복잡도: O(n), n = Paragraph 개수
+     * 공간 복잡도: O(n), layoutCache 크기
+     *
+     * MVP 제약사항:
+     * - 모든 Paragraph 재계산 (증분 업데이트 없음)
+     * - 줄 바꿈 무시 (항상 1줄로 가정)
+     * - DrawingElement 높이 무시
+     *
+     * @param document 계산할 문서
+     */
+    override fun calculateLayout(document: Document) {
+        layoutCache.clear()
+        layoutValid = false
+
+        var globalY = 0  // 문서 전체 기준 Y 좌표 (EMU)
+
+        for (section in document.sections) {
+            val marginTop = section.pageSettings.marginTop
+            val marginLeft = section.pageSettings.marginLeft
+            val marginRight = section.pageSettings.marginRight
+            val marginBottom = section.pageSettings.marginBottom
+            val pageWidth = section.pageSettings.pageWidth
+
+            // Section 시작: 상단 여백
+            var sectionY = marginTop
+
+            for (paragraph in section.paragraphs) {
+                // Paragraph 높이 계산 (간단한 추정)
+                val paragraphHeight = estimateParagraphHeight(paragraph)
+
+                // MVP: 첫 Paragraph에 추가 오프셋 적용하여 헤더 아래 충분한 공간 확보
+                val isFirstParagraph = (globalY == 0 && sectionY == marginTop)
+                val topOffset = if (isFirstParagraph) {
+                    CoordinateSystem.pointToEMU(30f) // 30pt 추가 오프셋
+                } else 0
+
+                // Paragraph 경계 계산
+                val bounds = RectEMU(
+                    left = marginLeft,
+                    top = globalY + sectionY + topOffset,
+                    right = pageWidth - marginRight,
+                    bottom = globalY + sectionY + paragraphHeight + topOffset
+                )
+
+                // 캐시에 저장 (Paragraph ID를 키로 사용)
+                layoutCache[paragraph.id] = bounds
+
+                // 다음 Paragraph 위치로 이동
+                sectionY += paragraphHeight + topOffset
+            }
+
+            // Section 끝: 하단 여백 추가
+            sectionY += marginBottom
+            globalY += sectionY
+        }
+
+        layoutValid = true
+    }
+
+    /**
+     * 특정 Paragraph 레이아웃 무효화
+     *
+     * Paragraph의 내용이나 서식이 변경되었을 때 호출됩니다.
+     * 레이아웃 재계산이 필요함을 표시합니다.
+     *
+     * MVP Phase 1: layoutValid 플래그만 false로 설정
+     * - 실제 재계산은 명시적 calculateLayout() 호출 필요
+     * - 모든 Paragraph 재계산 (특정 Paragraph만 재계산 불가)
+     *
+     * Phase 2+ 개선:
+     * - dirty Paragraph 추적
+     * - 영향받는 후속 Paragraph만 재계산
+     * - 자동 재계산 트리거
+     *
+     * @param paragraph 변경된 Paragraph
+     */
+    override fun invalidate(paragraph: Paragraph) {
+        // MVP: 플래그만 설정 (전체 재계산 필요 표시)
+        layoutValid = false
+
+        // Phase 2+: 영향받는 Paragraph 식별 및 재계산
+        // dirtyParagraphs.add(paragraph.id)
+        // markDirtyFrom(paragraph)
+    }
+
+    /**
+     * 특정 Paragraph의 경계 영역 반환
+     *
+     * 렌더링 시 Paragraph의 화면 위치를 조회하기 위해 사용됩니다.
+     *
+     * @param paragraph 조회할 Paragraph
+     * @return 문서 좌표계 기준 경계 (EMU), 레이아웃 미계산 시 빈 RectEMU
+     */
+    override fun getParagraphBounds(paragraph: Paragraph): RectEMU {
+        // 캐시에서 조회
+        return layoutCache[paragraph.id]
+            ?: RectEMU.empty()  // 레이아웃 미계산 시 빈 영역
+    }
+
+    /**
+     * 레이아웃 계산 완료 여부 확인
+     *
+     * @return true: 레이아웃 유효, false: 재계산 필요
+     */
+    override fun isLayoutValid(): Boolean = layoutValid
+
+    // ========================================================================
+    // Private Helper Methods
+    // ========================================================================
+
+    /**
+     * Paragraph 높이 추정
+     *
+     * MVP Phase 1: 단순 추정 방식
+     * - Run 중 가장 큰 폰트 크기 사용
+     * - 항상 1줄로 가정 (줄 바꿈 무시)
+     * - DrawingElement 높이 무시
+     *
+     * Phase 2+ 개선:
+     * - TextRenderer.measureText()로 정확한 측정
+     * - 줄 바꿈 계산 (pageWidth 고려)
+     * - DrawingElement 높이 포함
+     * - 줄 간격(lineSpacing) 고려
+     *
+     * @param paragraph 높이를 추정할 Paragraph
+     * @return 추정된 높이 (EMU)
+     */
+    private fun estimateParagraphHeight(paragraph: Paragraph): Int {
+        if (paragraph.runs.isEmpty()) {
+            // 빈 Paragraph: 기본 줄 높이 (14pt)
+            return CoordinateSystem.pointToEMU(14.0f)
+        }
+
+        // Run별 추정 높이 계산
+        val runHeights = paragraph.runs.map { run ->
+            val fontSize = run.format.getFontSizeInPoints()
+            CoordinateSystem.pointToEMU(fontSize)
+        }
+
+        // MVP: 가장 큰 Run 높이 사용 (줄 바꿈 무시)
+        val maxRunHeight = runHeights.maxOrNull() ?: CoordinateSystem.pointToEMU(14.0f)
+
+        // MVP: 항상 1줄로 가정
+        // Phase 2+: 실제 줄 수 계산
+        val estimatedLines = 1
+
+        return maxRunHeight * estimatedLines
+    }
+}

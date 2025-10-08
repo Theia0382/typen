@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- UI Module Dimensions (matching HTML preview) -->
+
+    <!-- Panel widths -->
+    <dimen name="thumbnail_panel_width">120dp</dimen>
+    <dimen name="toolbar_panel_width">320dp</dimen>
+
+    <!-- Heights -->
+    <dimen name="editor_toolbar_height">48dp</dimen>
+    <dimen name="status_bar_height">24dp</dimen>
+    <dimen name="tab_button_height">44dp</dimen>
+
+    <!-- Padding and margins -->
+    <dimen name="padding_tiny">4dp</dimen>
+    <dimen name="padding_small">8dp</dimen>
+    <dimen name="padding_normal">12dp</dimen>
+    <dimen name="padding_medium">16dp</dimen>
+    <dimen name="padding_large">24dp</dimen>
+
+    <!-- Canvas padding -->
+    <dimen name="canvas_padding_vertical">24dp</dimen>
+    <dimen name="canvas_padding_horizontal">24dp</dimen>
+    <dimen name="canvas_content_padding_vertical">80dp</dimen>
+    <dimen name="canvas_content_padding_horizontal">60dp</dimen>
+
+    <!-- Button sizes -->
+    <dimen name="toolbar_button_size">32dp</dimen>
+    <dimen name="tool_item_icon_size">24dp</dimen>
+
+    <!-- Border radius -->
+    <dimen name="border_radius_small">4dp</dimen>
+    <dimen name="border_radius_medium">6dp</dimen>
+
+    <!-- Border widths -->
+    <dimen name="border_width">1dp</dimen>
+    <dimen name="border_width_thick">2dp</dimen>
+
+    <!-- Elevation -->
+    <dimen name="elevation_toolbar">3dp</dimen>
+    <dimen name="elevation_canvas">12dp</dimen>
+    <dimen name="elevation_panel">8dp</dimen>
+
+    <!-- Text sizes -->
+    <dimen name="text_size_tiny">10sp</dimen>
+    <dimen name="text_size_small">11sp</dimen>
+    <dimen name="text_size_normal">13sp</dimen>
+    <dimen name="text_size_medium">16sp</dimen>
+    <dimen name="text_size_large">18sp</dimen>
+
+    <!-- Icon sizes -->
+    <dimen name="icon_size_small">18dp</dimen>
+    <dimen name="icon_size_normal">24dp</dimen>
+    <dimen name="icon_size_large">32dp</dimen>
+
+    <!-- Thumbnail -->
+    <dimen name="thumbnail_margin">12dp</dimen>
+    <dimen name="thumbnail_padding">8dp</dimen>
+
+    <!-- Tool grid -->
+    <dimen name="tool_grid_gap">8dp</dimen>
+    <dimen name="tool_section_margin">24dp</dimen>
+</resources>

@@ -1,0 +1,575 @@
+package com.starpiece.docunote.presentation.rendering
+
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.Typeface
+import android.util.Log
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.domain.layout.model.DocumentPosition
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.presentation.rendering.cache.RenderCache
+
+/**
+ * 렌더링 파이프라인 (렌더링 엔진)
+ *
+ * 책임:
+ * - 전체 문서 렌더링 조정
+ * - 무효화 관리 (변경된 Paragraph 추적)
+ * - 뷰포트 기반 부분 렌더링
+ * - 텍스트 + 커서 렌더링 통합
+ *
+ * MVP Phase 1 간소화:
+ * - 단일 레이어 (텍스트만)
+ * - LayerManager 없음
+ * - 단순 무효화 (전체 vs Paragraph 단위)
+ * - 순차 렌더링 (병렬 처리 없음)
+ *
+ * Phase 2 확장:
+ * - LayerManager 도입
+ * - 손글씨 레이어 추가
+ * - 레이어별 무효화
+ * - 60Hz 성능 목표
+ *
+ * Phase 3 최적화:
+ * - 더블 버퍼링
+ * - Bitmap 캐싱
+ * - Hardware acceleration
+ * - 120Hz 최적화
+ *
+ * 사용 예:
+ * ```kotlin
+ * val pipeline = RenderingPipeline(positionCalculator)
+ * pipeline.updateViewport(Rect(0, 0, screenWidth, screenHeight))
+ * pipeline.renderDocument(canvas, document, cursorPosition, getParagraphBounds)
+ * ```
+ *
+ * @property positionCalculator 좌표 변환기 (EMU ↔ Pixel)
+ * @property textRenderer 텍스트 렌더러 (기본값: 새 인스턴스)
+ * @property cursorRenderer 커서 렌더러 (기본값: 새 인스턴스)
+ * @property viewportManager 뷰포트 관리자 (기본값: 새 인스턴스)
+ * @property renderCache 렌더링 캐시 (기본값: 새 인스턴스)
+ *
+ * @see TextRenderer
+ * @see CursorRenderer
+ * @see ViewportManager
+ * @see RenderCache
+ */
+class RenderingPipeline(
+    private val positionCalculator: PositionCalculator,
+    private val textRenderer: TextRenderer = TextRenderer(positionCalculator),
+    private val cursorRenderer: CursorRenderer = CursorRenderer(),
+    private val viewportManager: ViewportManager = ViewportManager(),
+    private val renderCache: RenderCache = RenderCache()
+) {
+    /**
+     * 용지 배경 렌더링
+     *
+     * 회색 배경 위에 흰색 A4 용지를 렌더링합니다.
+     *
+     * @param canvas Android Canvas 객체
+     * @param document 렌더링할 문서
+     *
+     * MVP Phase 1:
+     * - 단일 섹션, 단일 페이지만 가정
+     * - 용지 중앙 정렬 (화면보다 작을 경우)
+     * - 그림자 효과 추가
+     *
+     * Phase 2+:
+     * - 다중 페이지 렌더링
+     * - 페이지 번호 표시
+     * - 페이지 간 간격 추가
+     */
+    private fun renderPageBackground(canvas: Canvas, document: Document) {
+        val section = document.sections.firstOrNull() ?: return
+        val pageSettings = section.pageSettings
+
+        // DPI 가져오기 (PositionCalculator 구현체에서)
+        val actualDPI = (positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI()
+            ?: CoordinateSystem.DEFAULT_DPI
+
+        // EMU → Pixel 변환
+        val pageWidthPx = CoordinateSystem.emuToPixel(pageSettings.pageWidth, actualDPI)
+        val pageHeightPx = CoordinateSystem.emuToPixel(pageSettings.pageHeight, actualDPI)
+
+        // 용지 시작 X 좌표 (중앙 정렬 또는 왼쪽 정렬)
+        // MVP: 왼쪽 정렬 (0px)
+        // Phase 2: 중앙 정렬 시 (canvasWidth - pageWidthPx) / 2
+        val pageLeft = 0f
+        val pageTop = 0f
+
+        // 그림자 렌더링 (용지 아래 약간 오른쪽 아래)
+        val shadowPaint = Paint().apply {
+            color = Color.parseColor("#CCCCCC")
+            style = Paint.Style.FILL
+        }
+        val shadowOffset = 4f
+        canvas.drawRect(
+            pageLeft + shadowOffset,
+            pageTop + shadowOffset,
+            pageLeft + pageWidthPx + shadowOffset,
+            pageTop + pageHeightPx + shadowOffset,
+            shadowPaint
+        )
+
+        // 흰색 용지 렌더링
+        val pagePaint = Paint().apply {
+            color = Color.WHITE
+            style = Paint.Style.FILL
+        }
+        canvas.drawRect(
+            pageLeft,
+            pageTop,
+            pageLeft + pageWidthPx,
+            pageTop + pageHeightPx,
+            pagePaint
+        )
+
+        // 용지 테두리 (선택적)
+        val borderPaint = Paint().apply {
+            color = Color.parseColor("#DDDDDD")
+            style = Paint.Style.STROKE
+            strokeWidth = 1f
+        }
+        canvas.drawRect(
+            pageLeft,
+            pageTop,
+            pageLeft + pageWidthPx,
+            pageTop + pageHeightPx,
+            borderPaint
+        )
+
+        Log.d("RenderingPipeline", "Page background rendered: ${pageWidthPx}x${pageHeightPx}px (DPI=$actualDPI)")
+    }
+
+    /**
+     * 전체 문서 렌더링
+     *
+     * 문서의 가시 영역을 렌더링합니다.
+     *
+     * @param canvas Android Canvas 객체
+     * @param document 렌더링할 문서
+     * @param cursorPosition 커서 위치 (null이면 커서 렌더링 안 함)
+     * @param getParagraphBounds Paragraph bounds 조회 함수 (LayoutEngine 대용)
+     *
+     * 플로우:
+     * 1. 용지 배경 렌더링
+     * 2. ViewportManager로 가시 영역 Paragraph 조회
+     * 3. 각 Paragraph 렌더링 (무효화된 것 또는 전체)
+     * 4. 커서 렌더링
+     * 5. 무효화 목록 초기화
+     *
+     * MVP 간소화:
+     * - 모든 가시 Paragraph 렌더링 (선택적 렌더링 없음)
+     * - 단순 순차 렌더링 (병렬 처리 없음)
+     * - 레이어 합성 없음 (텍스트만)
+     *
+     * Phase 2+:
+     * - 무효화된 Paragraph만 재렌더링
+     * - 레이어별 렌더링 (텍스트 + 손글씨)
+     * - 병렬 렌더링 (코루틴 사용)
+     *
+     * 주의:
+     * - Canvas는 이미 화면 좌표계로 설정되어 있어야 합니다.
+     * - getParagraphBounds는 LayoutEngine에서 제공되어야 합니다.
+     */
+    fun renderDocument(
+        canvas: Canvas,
+        document: Document,
+        cursorPosition: DocumentPosition? = null,
+        getParagraphBounds: (Paragraph) -> RectEMU
+    ) {
+        // 1. 용지 배경 렌더링
+        renderPageBackground(canvas, document)
+
+        // 2. 가시 영역 Paragraph 조회
+        val visibleParagraphs = viewportManager.getVisibleParagraphs(document, getParagraphBounds)
+
+        Log.d("RenderingPipeline", "renderDocument() - visibleParagraphs=${visibleParagraphs.size}")
+
+        // 3. 각 Paragraph 렌더링
+        visibleParagraphs.forEach { paragraph ->
+            val bounds = getParagraphBounds(paragraph)
+
+            Log.d("RenderingPipeline", "Paragraph bounds: $bounds, runs=${paragraph.runs.size}")
+
+            if (bounds.isEmpty()) {
+                Log.w("RenderingPipeline", "Skipping paragraph with empty bounds")
+                return@forEach
+            }
+
+            // MVP: 모든 Paragraph 렌더링 (무효화 무시)
+            // Phase 2+: if (renderCache.isInvalidated(paragraph))
+            renderParagraph(canvas, paragraph, bounds)
+        }
+
+        // 4. 커서 렌더링
+        cursorPosition?.let { position ->
+            renderCursor(canvas, position, getParagraphBounds)
+        }
+
+        // 5. 무효화 목록 초기화
+        renderCache.clear()
+    }
+
+    /**
+     * 단일 Paragraph 렌더링
+     *
+     * Paragraph의 모든 Run을 렌더링합니다.
+     *
+     * @param canvas Android Canvas 객체
+     * @param paragraph 렌더링할 Paragraph
+     * @param bounds Paragraph의 EMU 좌표 경계
+     *
+     * 플로우:
+     * 1. Paragraph bounds → 화면 좌표 변환
+     * 2. 각 Run 렌더링
+     * 3. Run 위치 누적 (다음 Run 시작 위치 계산)
+     *
+     * MVP 간소화:
+     * - 모든 Run을 한 줄로 가정 (줄바꿈 없음)
+     * - 단락 정렬 무시 (항상 왼쪽 정렬)
+     * - 들여쓰기 무시
+     *
+     * Phase 2+:
+     * - 줄바꿈 지원 (다중 라인)
+     * - 단락 정렬 (좌, 중앙, 우, 양쪽)
+     * - 들여쓰기, 여백 지원
+     *
+     * 주의:
+     * - bounds가 비어있으면 렌더링하지 않습니다.
+     * - Run이 없으면 렌더링하지 않습니다.
+     */
+    fun renderParagraph(
+        canvas: Canvas,
+        paragraph: Paragraph,
+        bounds: RectEMU
+    ) {
+        // 레이아웃 미계산 시 스킵
+        if (bounds.isEmpty()) {
+            Log.w("RenderingPipeline", "renderParagraph() - empty bounds")
+            return
+        }
+
+        // Run이 없으면 스킵
+        if (paragraph.runs.isEmpty()) {
+            Log.w("RenderingPipeline", "renderParagraph() - no runs")
+            return
+        }
+
+        // Paragraph 시작 위치를 화면 좌표로 변환
+        val topLeft = positionCalculator.documentToScreenPixel(bounds.left, bounds.top)
+
+        val firstRunText = paragraph.runs.filterIsInstance<Run>().firstOrNull()?.text ?: "(empty)"
+        Log.d("RenderingPipeline", "renderParagraph() - text='$firstRunText', boundsEMU(top=${bounds.top}, bottom=${bounds.bottom}), screenY=${topLeft.y}, runs=${paragraph.runs.size}")
+
+        // 현재 X 위치 (Run 누적)
+        var currentX = topLeft.x
+
+        // Baseline Y 좌표 계산
+        // MVP: 단순히 top + 높이의 80% 위치 (대략적인 baseline)
+        // Phase 2+: 정확한 폰트 메트릭 사용
+        val actualDPI = (positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI()
+            ?: CoordinateSystem.DEFAULT_DPI
+        val boundsHeight = CoordinateSystem.emuToPixel(bounds.height, actualDPI)
+        val baselineY = topLeft.y + boundsHeight * 0.8f
+
+        Log.d("RenderingPipeline", "Rendering at baselineY=$baselineY (boundsHeight=$boundsHeight, actualDPI=$actualDPI)")
+
+        // 각 Run 렌더링
+        paragraph.runs.forEach { element ->
+            // MVP: Run만 처리 (DrawingElement는 Phase 2)
+            if (element is Run) {
+                // Run 렌더링
+                textRenderer.renderRun(canvas, element, currentX, baselineY)
+
+                // Run 너비 측정하여 다음 Run 위치 계산
+                val runSize = textRenderer.measureText(element)
+                val runWidthPixel = CoordinateSystem.emuToPixel(
+                    runSize.width,
+                    actualDPI
+                )
+
+                currentX += runWidthPixel
+            }
+            // Phase 2: DrawingElement 처리
+            // Phase 3: ImageElement, MathElement 처리
+        }
+    }
+
+    /**
+     * 커서 렌더링
+     *
+     * 지정된 위치에 커서를 렌더링합니다.
+     *
+     * @param canvas Android Canvas 객체
+     * @param cursorPosition 커서 위치
+     * @param getParagraphBounds Paragraph bounds 조회 함수
+     *
+     * 개선 사항 (2025-10-08):
+     * - Run 레벨 정밀도 지원
+     * - 문자 단위 정확한 offset 계산
+     * - 커서 높이를 폰트 메트릭(ascent-descent)에 맞춤
+     * - Baseline 정렬로 정확한 위치 계산
+     *
+     * 주의:
+     * - Paragraph bounds가 비어있으면 렌더링하지 않습니다.
+     * - Run이 null인 경우 Paragraph 시작 위치에 기본 커서 표시
+     */
+    fun renderCursor(
+        canvas: Canvas,
+        cursorPosition: DocumentPosition,
+        getParagraphBounds: (Paragraph) -> RectEMU
+    ) {
+        val paragraph = cursorPosition.paragraph
+        val bounds = getParagraphBounds(paragraph)
+
+        // 레이아웃 미계산 시 스킵
+        if (bounds.isEmpty()) {
+            Log.w("RenderingPipeline", "renderCursor() - empty bounds")
+            return
+        }
+
+        val actualDPI = (positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI()
+            ?: CoordinateSystem.DEFAULT_DPI
+
+        // Paragraph 시작 위치 (픽셀)
+        val paragraphTopLeft = positionCalculator.documentToScreenPixel(bounds.left, bounds.top)
+
+        // Baseline Y 좌표 계산 (renderParagraph와 동일한 방식)
+        val boundsHeight = CoordinateSystem.emuToPixel(bounds.height, actualDPI)
+        val baselineY = paragraphTopLeft.y + boundsHeight * 0.8f
+
+        // 1. 커서 X 좌표 계산 (Run 레벨 + offset)
+        var cursorX = paragraphTopLeft.x
+        val targetRun = cursorPosition.run
+        val offsetInRun = cursorPosition.offset
+
+        if (targetRun != null && paragraph.runs.contains(targetRun)) {
+            // 커서가 위치한 Run까지의 모든 이전 Run 너비 누적
+            var currentX = paragraphTopLeft.x
+
+            for (run in paragraph.runs) {
+                if (run == targetRun) {
+                    // 타겟 Run 발견 - offset만큼의 텍스트 너비 추가
+                    if (run is Run) {
+                        val paint = createPaintForRun(run)
+
+                        // offsetInRun까지의 텍스트 너비 측정
+                        val textBeforeCursor = if (offsetInRun > 0 && offsetInRun <= run.text.length) {
+                            run.text.substring(0, offsetInRun)
+                        } else {
+                            ""
+                        }
+                        val widthBeforeCursor = paint.measureText(textBeforeCursor)
+                        cursorX = currentX + widthBeforeCursor
+
+                        Log.d("RenderingPipeline", "Cursor in run: text='${run.text}', offset=$offsetInRun, textBefore='$textBeforeCursor', width=$widthBeforeCursor")
+                    }
+                    break
+                }
+
+                // 이전 Run의 너비 누적
+                if (run is Run) {
+                    val runSize = textRenderer.measureText(run, actualDPI)
+                    val runWidthPixel = CoordinateSystem.emuToPixel(runSize.width, actualDPI)
+                    currentX += runWidthPixel
+                }
+            }
+        } else {
+            // Run이 null이거나 찾을 수 없는 경우: Paragraph 시작 위치
+            Log.w("RenderingPipeline", "renderCursor() - run not found or null, using paragraph start")
+        }
+
+        // 2. 커서 높이 계산 (폰트 메트릭 기반)
+        val cursorHeight = if (targetRun != null && targetRun is Run) {
+            // 타겟 Run의 폰트 메트릭 사용
+            val paint = createPaintForRun(targetRun)
+            val metrics = paint.fontMetrics
+            metrics.descent - metrics.ascent  // ascent(음수) ~ descent(양수)
+        } else {
+            // Run이 없는 경우: 기본 폰트 크기 사용
+            val defaultPaint = createPaintForRun(null)
+            val metrics = defaultPaint.fontMetrics
+            metrics.descent - metrics.ascent
+        }
+
+        // 3. 커서 Y 좌표 계산 (baseline 기준)
+        val cursorTopY = if (targetRun != null && targetRun is Run) {
+            val paint = createPaintForRun(targetRun)
+            val metrics = paint.fontMetrics
+            baselineY + metrics.ascent  // baseline에서 ascent만큼 위로 (ascent는 음수)
+        } else {
+            val defaultPaint = createPaintForRun(null)
+            val metrics = defaultPaint.fontMetrics
+            baselineY + metrics.ascent
+        }
+
+        Log.d("RenderingPipeline", "renderCursor() - x=$cursorX, y=$cursorTopY, height=$cursorHeight, baselineY=$baselineY")
+
+        // 4. 커서 렌더링
+        cursorRenderer.render(canvas, cursorX, cursorTopY, cursorHeight)
+    }
+
+    /**
+     * Run을 위한 Paint 생성 (커서 높이 계산용)
+     *
+     * TextRenderer의 createPaint()와 동일한 로직을 사용하여
+     * 커서 높이가 실제 텍스트 높이와 정확히 일치하도록 합니다.
+     *
+     * @param run 대상 Run (null이면 기본 서식 사용)
+     * @return 설정된 Paint 객체
+     */
+    private fun createPaintForRun(run: Run?): Paint {
+        val format = run?.format ?: com.starpiece.docunote.domain.document.model.TextFormat()
+
+        return Paint().apply {
+            // 폰트 패밀리 및 스타일 설정
+            typeface = Typeface.create(
+                format.fontFamily,
+                when {
+                    format.bold && format.italic -> Typeface.BOLD_ITALIC
+                    format.bold -> Typeface.BOLD
+                    format.italic -> Typeface.ITALIC
+                    else -> Typeface.NORMAL
+                }
+            )
+
+            // 폰트 크기 설정 (TextRenderer와 동일한 변환 로직)
+            val fontSizeInPoints = format.fontSize / 2.0f
+            val dpi = (positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI()
+                ?: CoordinateSystem.DEFAULT_DPI
+            textSize = fontSizeInPoints * (dpi / 72f)
+
+            isAntiAlias = true
+        }
+    }
+
+    /**
+     * 특정 Paragraph 무효화
+     *
+     * Paragraph가 변경되었음을 표시합니다.
+     * 다음 렌더링 시 해당 Paragraph를 재렌더링합니다.
+     *
+     * @param paragraph 변경된 Paragraph
+     *
+     * MVP: 무효화 추적만, 실제 재렌더링은 renderDocument() 호출 시
+     * Phase 2+: 자동 재렌더링 트리거
+     *
+     * 용도:
+     * - TextEditorEngine에서 텍스트 변경 시 호출
+     * - 서식 변경 시
+     */
+    fun invalidate(paragraph: Paragraph) {
+        renderCache.invalidate(paragraph)
+    }
+
+    /**
+     * 전체 화면 무효화
+     *
+     * 모든 Paragraph를 무효화합니다.
+     * 다음 렌더링 시 전체 문서를 재렌더링합니다.
+     *
+     * 용도:
+     * - 스크롤 시
+     * - 줌 레벨 변경 시
+     * - 화면 회전 시
+     * - 테마 변경 시
+     */
+    fun invalidateAll() {
+        renderCache.invalidateAll()
+    }
+
+    /**
+     * 뷰포트 업데이트
+     *
+     * 화면 영역을 업데이트하고 전체 화면을 무효화합니다.
+     *
+     * @param viewport 새로운 화면 영역 (픽셀 좌표)
+     *
+     * 용도:
+     * - 스크롤 시
+     * - 화면 크기 변경 시
+     *
+     * Phase 2+:
+     * - 스마트 무효화 (변경된 영역만)
+     * - 줌 레벨 적용
+     */
+    fun updateViewport(viewport: Rect) {
+        viewportManager.setViewport(viewport)
+        invalidateAll()  // 뷰포트 변경 시 전체 재렌더링
+    }
+
+    /**
+     * 커서 깜박임 시작
+     *
+     * 커서 깜박임 애니메이션을 시작합니다.
+     *
+     * 용도:
+     * - 문서 포커스 획득 시
+     * - 텍스트 입력 모드 진입 시
+     */
+    fun startCursorBlink() {
+        cursorRenderer.startBlink()
+    }
+
+    /**
+     * 커서 깜박임 중지
+     *
+     * 커서 깜박임 애니메이션을 중지합니다.
+     *
+     * 용도:
+     * - 문서 포커스 상실 시
+     * - 텍스트 선택 모드 진입 시
+     */
+    fun stopCursorBlink() {
+        cursorRenderer.stopBlink()
+    }
+
+    /**
+     * 커서 즉시 표시
+     *
+     * 깜박임 상태를 무시하고 커서를 즉시 표시합니다.
+     *
+     * 용도:
+     * - 키 입력 시
+     * - 커서 이동 시
+     */
+    fun showCursorImmediately() {
+        cursorRenderer.showImmediately()
+    }
+
+    /**
+     * 캐시 통계 조회
+     *
+     * 렌더링 캐시의 통계 정보를 반환합니다.
+     * 디버깅 및 성능 분석에 사용됩니다.
+     *
+     * @return 캐시 통계
+     */
+    fun getCacheStatistics(): com.starpiece.docunote.presentation.rendering.cache.CacheStatistics {
+        return renderCache.getStatistics()
+    }
+
+    /**
+     * 리소스 정리
+     *
+     * 렌더링 파이프라인 사용 종료 시 호출됩니다.
+     * 모든 리소스를 정리합니다.
+     *
+     * 용도:
+     * - Activity/Fragment onDestroy
+     * - ViewModel onCleared
+     * - 문서 닫기 시
+     */
+    fun cleanup() {
+        cursorRenderer.cleanup()
+        renderCache.reset()
+        viewportManager.reset()
+    }
+}

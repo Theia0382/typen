@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    중앙 편집 영역 레이아웃
+
+    구조:
+    - 상단: EditorToolbar (Phase 2, visibility=gone)
+    - 중앙: MainEditorView (실제 편집 캔버스)
+    - 하단: StatusBar (Phase 2, visibility=gone)
+
+    MVP Phase 1: MainEditorView만 표시
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/editor_area"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/background_editor">
+
+    <!-- 상단: 편집 툴바 (Phase 2) -->
+    <com.starpiece.docunote.presentation.ui.view.EditorToolbar
+        android:id="@+id/editor_toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/editor_toolbar_height"
+        android:background="@color/background_white"
+        android:elevation="@dimen/elevation_toolbar"
+        android:visibility="gone"
+        tools:visibility="visible" />
+
+    <!-- 중앙: 메인 편집 뷰 -->
+    <com.starpiece.docunote.presentation.ui.view.MainEditorView
+        android:id="@+id/main_editor_view"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@color/background_editor"
+        android:clickable="true"
+        android:focusable="true"
+        android:focusableInTouchMode="true" />
+
+    <!-- 하단: 상태바 (Phase 2) -->
+    <com.starpiece.docunote.presentation.ui.view.StatusBar
+        android:id="@+id/status_bar"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/status_bar_height"
+        android:background="@color/status_bar_background"
+        android:visibility="gone"
+        tools:visibility="visible" />
+
+</LinearLayout>

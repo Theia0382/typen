@@ -1,0 +1,372 @@
+package com.starpiece.docunote.presentation.ui.view
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Rect
+import android.util.AttributeSet
+import android.util.Log
+import android.view.MotionEvent
+import android.view.View
+import android.widget.OverScroller
+import com.starpiece.docunote.presentation.rendering.RenderingPipeline
+import com.starpiece.docunote.presentation.ui.EditorViewModel
+
+/**
+ * 메인 편집 캔버스 View (MVP Phase 1)
+ *
+ * 책임:
+ * - 문서 렌더링 (RenderingPipeline 사용)
+ * - 터치 이벤트 처리 (탭 → 커서 이동, 스크롤)
+ * - 뷰포트 관리 (스크롤 위치)
+ *
+ * MVP Phase 1 간소화:
+ * - 기본 터치 이벤트만 (탭, 세로 스크롤)
+ * - 줌 기능 없음
+ * - 제스처 감지 없음 (Phase 2: GestureDetector 사용)
+ *
+ * Phase 2 확장:
+ * - 손글씨 입력 모드
+ * - Pinch-to-zoom 제스처
+ * - 드래그 선택
+ * - GestureDetector 사용
+ *
+ * Phase 3 최적화:
+ * - 더블 버퍼링
+ * - Hardware acceleration
+ * - 120Hz 최적화
+ *
+ * 사용 예시:
+ * ```xml
+ * <com.starpiece.docunote.presentation.ui.view.MainEditorView
+ *     android:id="@+id/main_editor_view"
+ *     android:layout_width="match_parent"
+ *     android:layout_height="match_parent" />
+ * ```
+ *
+ * @property viewModel 편집 ViewModel (Activity에서 설정)
+ */
+class MainEditorView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
+) : View(context, attrs, defStyleAttr) {
+
+    /**
+     * ViewModel (Activity에서 설정)
+     */
+    var viewModel: EditorViewModel? = null
+        set(value) {
+            field = value
+            // ViewModel 변경 시 초기화
+            invalidate()
+        }
+
+    /**
+     * 렌더링 파이프라인 (Activity에서 설정)
+     */
+    var renderingPipeline: RenderingPipeline? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    /**
+     * 더블탭 콜백 (Activity에서 설정)
+     *
+     * 더블탭 시 키보드를 표시하기 위한 콜백입니다.
+     */
+    var onDoubleTapListener: (() -> Unit)? = null
+
+    // 스크롤 관리
+    private val scroller = OverScroller(context)
+    private var scrollY: Float = 0f
+    private var lastTouchY: Float = 0f
+
+    // 뷰포트 (화면 영역)
+    private val viewport: Rect = Rect(0, 0, 0, 0)
+
+    // 더블탭 감지
+    private var lastTapTime: Long = 0L
+
+    init {
+        // View 설정
+        isFocusable = true
+        isFocusableInTouchMode = true
+        isClickable = true  // 터치 이벤트를 받기 위해 필수
+    }
+
+    companion object {
+        /**
+         * 헤더 높이 (픽셀)
+         *
+         * toolbar_editor_top 레이아웃의 높이를 고려한 값입니다.
+         * 실제 측정된 툴바 높이: 96px (density 1.0 기준)
+         *
+         * MVP Phase 1: 고정값
+         * Phase 2: 실제 toolbar 높이 측정하여 동적 설정
+         */
+        private const val HEADER_HEIGHT_PX = 96f
+
+        /**
+         * 더블탭 감지 임계값 (밀리초)
+         */
+        private const val DOUBLE_TAP_THRESHOLD = 300L
+    }
+
+    /**
+     * onDraw - 문서 렌더링
+     *
+     * RenderingPipeline을 사용하여 문서를 렌더링합니다.
+     *
+     * MVP Phase 1:
+     * - 배경 흰색
+     * - 스크롤 적용 (translate)
+     * - RenderingPipeline.renderDocument() 호출
+     *
+     * Phase 2+:
+     * - 더블 버퍼링
+     * - Dirty region 추적
+     */
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+
+        // ViewModel 또는 RenderingPipeline이 없으면 빈 화면
+        val vm = viewModel ?: return
+        val pipeline = renderingPipeline ?: return
+
+        // 배경 그리기
+        canvas.drawColor(Color.parseColor("#E8E8E8")) // background_editor
+
+        // 스크롤 적용 + 헤더 오프셋
+        // 헤더 높이만큼 아래로 이동하여 텍스트가 헤더에 가려지지 않도록 함
+        canvas.save()
+        val translateY = HEADER_HEIGHT_PX - scrollY
+        Log.d("MainEditorView", "Applying canvas.translate(0f, $translateY) - HEADER=$HEADER_HEIGHT_PX, scrollY=$scrollY")
+        canvas.translate(0f, translateY)
+
+        // 문서 렌더링 (StateFlow 대신 직접 엔진에서 가져옴)
+        val document = vm.textEditorEngine.getDocument()
+        val cursorPosition = vm.cursorPosition.value
+
+        // 디버깅: 렌더링할 텍스트 확인
+        val totalText = document.sections.flatMap { it.paragraphs }
+            .flatMap { it.runs }
+            .joinToString("") { it.text }
+        val paragraphCount = document.sections.sumOf { it.paragraphs.size }
+        Log.d("MainEditorView", "onDraw() - Paragraphs=$paragraphCount, Text='$totalText'")
+
+        // RenderingPipeline에 위임
+        pipeline.renderDocument(
+            canvas = canvas,
+            document = document,
+            cursorPosition = cursorPosition,
+            getParagraphBounds = { paragraph ->
+                // LayoutEngine에서 Paragraph bounds 조회
+                // MVP: 간단한 누적 레이아웃 (LayoutEngine 대용)
+                vm.getParagraphBounds(paragraph)
+            }
+        )
+
+        canvas.restore()
+    }
+
+    /**
+     * onTouchEvent - 터치 이벤트 처리
+     *
+     * MVP Phase 1:
+     * - ACTION_DOWN: 스크롤 중단, 터치 위치 저장
+     * - ACTION_UP: 탭 이벤트 처리 (커서 이동)
+     * - ACTION_MOVE: 세로 스크롤
+     *
+     * Phase 2+:
+     * - GestureDetector 사용
+     * - Pinch-to-zoom 제스처
+     * - 드래그 선택
+     * - 손글씨 입력 모드
+     */
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        Log.d("MainEditorView", "onTouchEvent() - action=${event.action}, x=${event.x}, y=${event.y}, scrollY=$scrollY")
+
+        when (event.action) {
+            MotionEvent.ACTION_DOWN -> {
+                Log.d("MainEditorView", "ACTION_DOWN detected - x=${event.x}, y=${event.y}")
+                // 스크롤 중단
+                scroller.forceFinished(true)
+
+                // 터치 위치 저장
+                lastTouchY = event.y
+                return true
+            }
+
+            MotionEvent.ACTION_UP -> {
+                Log.d("MainEditorView", "ACTION_UP detected - x=${event.x}, y=${event.y}")
+
+                // 더블탭 감지
+                val currentTime = System.currentTimeMillis()
+                val isDoubleTap = (currentTime - lastTapTime) < DOUBLE_TAP_THRESHOLD
+                lastTapTime = currentTime
+
+                if (isDoubleTap) {
+                    // 더블탭: 키보드 표시 콜백 호출
+                    Log.d("MainEditorView", "Double-tap detected: invoking callback")
+                    onDoubleTapListener?.invoke()
+                } else {
+                    // 싱글탭: 커서 이동
+                    Log.d("MainEditorView", "Single-tap detected: moving cursor")
+                    // HEADER_HEIGHT_PX를 빼서 문서 콘텐츠 영역의 실제 좌표로 변환
+                    // onDraw()에서 canvas.translate(0f, HEADER_HEIGHT_PX - scrollY)로 렌더링하므로
+                    // 터치 좌표도 동일한 오프셋을 고려해야 함
+                    val adjustedY = event.y + scrollY - HEADER_HEIGHT_PX
+                    Log.d("MainEditorView", "Adjusted coordinates - x=${event.x}, adjustedY=$adjustedY (scrollY=$scrollY, HEADER=$HEADER_HEIGHT_PX)")
+                    handleTap(event.x, adjustedY)
+                }
+
+                performClick() // 접근성 지원
+                return true
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                Log.d("MainEditorView", "ACTION_MOVE detected - pointerCount=${event.pointerCount}")
+                // 세로 스크롤 (단일 터치만)
+                if (event.pointerCount == 1) {
+                    val deltaY = event.y - lastTouchY
+                    handleScroll(deltaY)
+                    lastTouchY = event.y
+                    return true
+                }
+            }
+        }
+
+        Log.d("MainEditorView", "onTouchEvent() returning super")
+        return super.onTouchEvent(event)
+    }
+
+    /**
+     * performClick - 접근성 지원
+     */
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
+    }
+
+    /**
+     * 탭 이벤트 처리
+     *
+     * 터치한 위치로 커서를 이동합니다.
+     *
+     * Phase 2: 명시적 invalidate() 호출로 즉각적인 UI 업데이트 보장
+     *
+     * @param screenX 화면 X 좌표 (픽셀)
+     * @param screenY 화면 Y 좌표 (픽셀, 스크롤 오프셋 적용됨)
+     */
+    private fun handleTap(screenX: Float, screenY: Float) {
+        Log.d("MainEditorView", "handleTap() called at ($screenX, $screenY)")
+        viewModel?.setCursorByScreenTouch(screenX, screenY)
+        // 명시적 UI 업데이트 (ViewModel의 triggerRender()와 별개로 즉시 반영)
+        invalidate()
+    }
+
+    /**
+     * 스크롤 처리
+     *
+     * 스크롤 위치를 업데이트하고 화면을 다시 그립니다.
+     *
+     * @param deltaY Y 방향 이동량 (픽셀)
+     */
+    private fun handleScroll(deltaY: Float) {
+        // 스크롤 위치 업데이트
+        scrollY -= deltaY
+        scrollY = scrollY.coerceIn(0f, getMaxScrollY())
+
+        // 뷰포트 업데이트
+        updateViewport()
+
+        // 재렌더링
+        invalidate()
+    }
+
+    /**
+     * 최대 스크롤 Y 계산
+     *
+     * MVP Phase 1: 임시 고정 값 (10000픽셀)
+     * Phase 2+: LayoutEngine에서 문서 전체 높이 조회
+     *
+     * @return 최대 스크롤 Y 좌표 (픽셀)
+     */
+    private fun getMaxScrollY(): Float {
+        // MVP: 임시 값
+        // Phase 2: viewModel.layoutEngine.getDocumentHeight()
+        return 10000f
+    }
+
+    /**
+     * 뷰포트 업데이트
+     *
+     * 현재 화면 영역을 RenderingPipeline에 알립니다.
+     * RenderingPipeline은 이를 사용하여 가시 영역만 렌더링합니다.
+     */
+    private fun updateViewport() {
+        viewport.set(
+            0,
+            scrollY.toInt(),
+            width,
+            scrollY.toInt() + height
+        )
+        renderingPipeline?.updateViewport(viewport)
+    }
+
+    /**
+     * onSizeChanged - 화면 크기 변경
+     *
+     * 화면 크기가 변경될 때 (회전, 멀티윈도우 등) 뷰포트를 업데이트합니다.
+     */
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        updateViewport()
+    }
+
+    /**
+     * onAttachedToWindow - View가 Window에 attach될 때
+     *
+     * 초기 뷰포트를 설정합니다.
+     */
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        updateViewport()
+    }
+
+    /**
+     * onDetachedFromWindow - View가 Window에서 detach될 때
+     *
+     * 리소스 정리가 필요한 경우 여기서 수행합니다.
+     */
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        // MVP Phase 1: 정리할 리소스 없음
+        // Phase 2+: 애니메이션, 타이머 등 정리
+    }
+
+    /**
+     * 특정 위치로 스크롤 (프로그래밍 방식)
+     *
+     * @param y 스크롤할 Y 좌표 (픽셀)
+     */
+    fun scrollToY(y: Float) {
+        scrollY = y.coerceIn(0f, getMaxScrollY())
+        updateViewport()
+        invalidate()
+    }
+
+    /**
+     * 부드러운 스크롤 (Phase 2)
+     *
+     * @param y 스크롤할 Y 좌표 (픽셀)
+     * @param duration 애니메이션 시간 (밀리초)
+     */
+    fun smoothScrollToY(y: Float, duration: Int = 250) {
+        // Phase 2: OverScroller 사용한 부드러운 스크롤
+        // MVP: 즉시 스크롤
+        scrollToY(y)
+    }
+}
