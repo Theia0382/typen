@@ -10,6 +10,7 @@
     <dimen name="editor_toolbar_height">48dp</dimen>
     <dimen name="status_bar_height">24dp</dimen>
     <dimen name="tab_button_height">44dp</dimen>
+    <dimen name="header_height">96dp</dimen> <!-- Total header height including toolbar and status bar -->
 
     <!-- Padding and margins -->
     <dimen name="padding_tiny">4dp</dimen>

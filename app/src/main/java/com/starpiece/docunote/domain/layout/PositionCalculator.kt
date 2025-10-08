@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
+import com.starpiece.docunote.domain.layout.LayoutConstants
 import com.starpiece.docunote.domain.layout.model.*
 
 /**
@@ -239,6 +240,16 @@ class PositionCalculatorImpl(
      * @return 해당 Section 또는 null
      */
     private fun findSectionAt(emuY: Int): Section? {
+        // 문서에 Section이 없는 경우
+        if (document.sections.isEmpty()) {
+            return null
+        }
+
+        // Y 좌표가 첫 번째 Section보다 위인 경우: 첫 번째 Section 반환
+        if (emuY < 0) {
+            return document.sections.firstOrNull()
+        }
+
         var currentY = 0
         for (section in document.sections) {
             val sectionHeight = calculateSectionHeight(section)
@@ -247,7 +258,10 @@ class PositionCalculatorImpl(
             }
             currentY += sectionHeight
         }
-        return null
+
+        // 모든 Section을 벗어난 경우: 마지막 Section 반환
+        // (문서 끝 아래를 터치한 경우, 마지막 Section의 마지막 Paragraph를 찾기 위함)
+        return document.sections.lastOrNull()
     }
 
     /**
@@ -264,15 +278,21 @@ class PositionCalculatorImpl(
 
         Log.d("PositionCalculator", "findParagraphAt() - globalEmuY=$globalEmuY, sectionStartY=$sectionStartY")
 
+        // Section에 Paragraph가 없는 경우
+        if (section.paragraphs.isEmpty()) {
+            Log.d("PositionCalculator", "  → Section is empty, returning null")
+            return null
+        }
+
         // LayoutEngine에서 계산된 bounds와 동일한 좌표계 사용
         // globalY 기준으로 비교 (sectionStartY 고려)
         var currentY = sectionStartY + section.pageSettings.marginTop
 
         for ((index, paragraph) in section.paragraphs.withIndex()) {
-            // 첫 Paragraph에 30pt 오프셋 적용 (LayoutEngine과 동일)
+            // 첫 Paragraph에 오프셋 적용 (LayoutEngine과 동일)
             val isFirstParagraph = (sectionStartY == 0 && index == 0)
             val topOffset = if (isFirstParagraph) {
-                CoordinateSystem.pointToEMU(30f) // 30pt 추가 오프셋
+                CoordinateSystem.pointToEMU(LayoutConstants.FIRST_PARAGRAPH_OFFSET_PT)
             } else 0
 
             val paragraphHeight = estimateParagraphHeight(paragraph)
@@ -282,6 +302,12 @@ class PositionCalculatorImpl(
             val firstRunText = paragraph.runs.filterIsInstance<Run>().firstOrNull()?.text ?: "(empty)"
             Log.d("PositionCalculator", "  Paragraph[$index] text='$firstRunText', top=$paragraphTop EMU, bottom=$paragraphBottom EMU, height=$paragraphHeight EMU, offset=$topOffset EMU")
 
+            // 첫 번째 Paragraph인 경우, Y 좌표가 top보다 작으면 첫 줄 위를 터치한 것으로 간주
+            if (index == 0 && globalEmuY < paragraphTop) {
+                Log.d("PositionCalculator", "  → Y coordinate above first paragraph, returning first paragraph")
+                return paragraph
+            }
+
             // globalEmuY와 비교 (relativeY 아님 - 이미 글로벌 좌표)
             if (globalEmuY >= paragraphTop && globalEmuY < paragraphBottom) {
                 Log.d("PositionCalculator", "  → Found! Paragraph[$index] (globalEmuY=$globalEmuY)")
@@ -290,8 +316,11 @@ class PositionCalculatorImpl(
 
             currentY += paragraphHeight + topOffset
         }
-        Log.d("PositionCalculator", "  → Not found, returning null")
-        return null
+
+        // 모든 Paragraph를 벗어난 경우: 마지막 Paragraph 반환
+        // (문서 끝 아래를 터치한 경우, 마지막 줄 끝에 커서를 위치시키기 위함)
+        Log.d("PositionCalculator", "  → Y coordinate beyond all paragraphs, returning last paragraph")
+        return section.paragraphs.lastOrNull()
     }
 
     /**
@@ -336,7 +365,7 @@ class PositionCalculatorImpl(
     private fun estimateParagraphHeight(paragraph: Paragraph): Int {
         if (paragraph.runs.isEmpty()) {
             // 빈 Paragraph: 기본 줄 높이
-            return CoordinateSystem.pointToEMU(14.0f)  // 14pt 기본 폰트
+            return CoordinateSystem.pointToEMU(LayoutConstants.DEFAULT_LINE_HEIGHT_PT)
         }
 
         // Run별 추정 높이 계산
@@ -346,7 +375,7 @@ class PositionCalculatorImpl(
         }
 
         // MVP: 가장 큰 Run 높이 사용 (줄 바꿈 무시)
-        val maxRunHeight = runHeights.maxOrNull() ?: CoordinateSystem.pointToEMU(14.0f)
+        val maxRunHeight = runHeights.maxOrNull() ?: CoordinateSystem.pointToEMU(LayoutConstants.DEFAULT_LINE_HEIGHT_PT)
 
         // MVP: 항상 1줄로 가정
         return maxRunHeight
@@ -491,7 +520,7 @@ class PositionCalculatorImpl(
      * (LayoutEngine이 의존성으로 없으므로 직접 계산)
      *
      * 주의: LayoutEngineImpl과 동일한 로직을 사용하여 일관성 유지
-     * - 첫 Paragraph에 30pt 추가 오프셋 적용 (헤더 아래 공간 확보)
+     * - 첫 Paragraph에 추가 오프셋 적용 (헤더 아래 공간 확보)
      *
      * @param paragraph 대상 Paragraph
      * @return Paragraph 경계 영역 (EMU)
@@ -520,7 +549,7 @@ class PositionCalculatorImpl(
             // 각 Paragraph의 첫 번째 여부 확인하여 오프셋 적용
             val isPrevFirst = (sectionStartY == 0 && section.paragraphs.firstOrNull() == p)
             val prevOffset = if (isPrevFirst) {
-                CoordinateSystem.pointToEMU(30f) // 30pt 추가 오프셋
+                CoordinateSystem.pointToEMU(LayoutConstants.FIRST_PARAGRAPH_OFFSET_PT)
             } else 0
 
             paragraphY += prevHeight + prevOffset
@@ -528,7 +557,7 @@ class PositionCalculatorImpl(
 
         // 현재 Paragraph에 오프셋 적용
         val topOffset = if (isFirstInDocument) {
-            CoordinateSystem.pointToEMU(30f) // 30pt 추가 오프셋
+            CoordinateSystem.pointToEMU(LayoutConstants.FIRST_PARAGRAPH_OFFSET_PT)
         } else 0
 
         // Paragraph 높이
@@ -587,8 +616,8 @@ class PositionCalculatorImpl(
             // format.fontSize는 Half-points 단위 (22 = 11pt)
             val fontSizeInPoints = format.fontSize / 2.0f
             val dpi = getDPI()
-            // 포인트 → 픽셀 변환: points × (DPI / 72)
-            textSize = fontSizeInPoints * (dpi / 72f)
+            // 포인트 → 픽셀 변환: points × (DPI / POINTS_PER_INCH)
+            textSize = fontSizeInPoints * (dpi / CoordinateSystem.POINTS_PER_INCH)
 
             // 안티앨리어싱 활성화
             isAntiAlias = true

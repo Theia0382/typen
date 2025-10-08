@@ -82,7 +82,7 @@ import kotlinx.coroutines.launch
 class EditorViewModel(
     val textEditorEngine: TextEditorEngine, // public: MainEditorView에서 Document 접근 필요
     val renderingPipeline: RenderingPipeline, // public: MainEditorView에서 접근 필요
-    private val layoutEngine: LayoutEngine,
+    val layoutEngine: LayoutEngine, // public: MainEditorView에서 getDocumentHeight() 접근 필요
     private val positionCalculator: PositionCalculator,
     private val cursorManager: CursorManager
 ) : ViewModel() {

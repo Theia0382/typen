@@ -59,4 +59,21 @@ interface LayoutEngine {
      * @return 모든 요소의 레이아웃이 계산되었으면 true
      */
     fun isLayoutValid(): Boolean
+
+    /**
+     * 문서 전체 높이 가져오기
+     *
+     * 모든 Paragraph의 bounds를 합산하여 문서의 실제 높이를 반환합니다.
+     * 이 값은 스크롤 최대값 계산에 사용됩니다.
+     *
+     * 계산 방식:
+     * - 모든 Paragraph의 bounds.bottom 값 중 최댓값
+     * - FIRST_PARAGRAPH_OFFSET_PT 포함
+     *
+     * MVP Phase 1: calculateLayout() 호출 후에만 정확한 값 반환
+     * Phase 2+: 동적으로 갱신 (Paragraph 추가/삭제 시 자동 계산)
+     *
+     * @return 문서 전체 높이 (EMU 단위), 레이아웃 미계산 시 0
+     */
+    fun getDocumentHeight(): Int
 }

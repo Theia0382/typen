@@ -114,7 +114,7 @@ class LayoutEngineImpl : LayoutEngine {
                 // MVP: 첫 Paragraph에 추가 오프셋 적용하여 헤더 아래 충분한 공간 확보
                 val isFirstParagraph = (globalY == 0 && sectionY == marginTop)
                 val topOffset = if (isFirstParagraph) {
-                    CoordinateSystem.pointToEMU(30f) // 30pt 추가 오프셋
+                    CoordinateSystem.pointToEMU(LayoutConstants.FIRST_PARAGRAPH_OFFSET_PT)
                 } else 0
 
                 // Paragraph 경계 계산
@@ -187,6 +187,36 @@ class LayoutEngineImpl : LayoutEngine {
      */
     override fun isLayoutValid(): Boolean = layoutValid
 
+    /**
+     * 문서 전체 높이 가져오기
+     *
+     * 모든 Paragraph의 bounds를 합산하여 문서의 실제 높이를 반환합니다.
+     * MainEditorView의 getMaxScrollY() 계산에 사용됩니다.
+     *
+     * 계산 방식:
+     * 1. layoutCache에서 모든 Paragraph의 bounds 조회
+     * 2. bounds.bottom 값 중 최댓값을 찾음
+     * 3. FIRST_PARAGRAPH_OFFSET_PT가 이미 bounds에 포함되어 있음
+     *
+     * MVP Phase 1 제약사항:
+     * - calculateLayout() 호출 전에는 0 반환
+     * - 실시간 갱신 없음 (전체 재계산 필요)
+     *
+     * Phase 2+ 개선:
+     * - 캐시된 문서 높이 유지 (매번 재계산 방지)
+     * - Paragraph 추가/삭제 시 증분 업데이트
+     *
+     * @return 문서 전체 높이 (EMU 단위), 레이아웃 미계산 시 0
+     */
+    override fun getDocumentHeight(): Int {
+        if (layoutCache.isEmpty()) {
+            return 0
+        }
+
+        // 모든 Paragraph bounds의 bottom 값 중 최댓값 찾기
+        return layoutCache.values.maxOfOrNull { it.bottom } ?: 0
+    }
+
     // ========================================================================
     // Private Helper Methods
     // ========================================================================
@@ -210,8 +240,8 @@ class LayoutEngineImpl : LayoutEngine {
      */
     private fun estimateParagraphHeight(paragraph: Paragraph): Int {
         if (paragraph.runs.isEmpty()) {
-            // 빈 Paragraph: 기본 줄 높이 (14pt)
-            return CoordinateSystem.pointToEMU(14.0f)
+            // 빈 Paragraph: 기본 줄 높이
+            return CoordinateSystem.pointToEMU(LayoutConstants.DEFAULT_LINE_HEIGHT_PT)
         }
 
         // Run별 추정 높이 계산
@@ -221,7 +251,7 @@ class LayoutEngineImpl : LayoutEngine {
         }
 
         // MVP: 가장 큰 Run 높이 사용 (줄 바꿈 무시)
-        val maxRunHeight = runHeights.maxOrNull() ?: CoordinateSystem.pointToEMU(14.0f)
+        val maxRunHeight = runHeights.maxOrNull() ?: CoordinateSystem.pointToEMU(LayoutConstants.DEFAULT_FONT_SIZE_PT)
 
         // MVP: 항상 1줄로 가정
         // Phase 2+: 실제 줄 수 계산

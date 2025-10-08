@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Double tap time threshold in milliseconds -->
+    <integer name="double_tap_threshold_ms">300</integer>
+</resources>

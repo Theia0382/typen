@@ -13,6 +13,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -110,22 +111,22 @@ class EditorActivity : AppCompatActivity() {
     }
 
     /**
-     * 시스템 UI 설정 (상태바 검은색, 아이콘 밝은색)
+     * 시스템 UI 설정 (상태바 다크 그레이, 아이콘 밝은색)
      *
-     * 디버깅 목적으로 상태바를 검은색으로 설정하여 UI 요소와의 겹침을 시각적으로 확인
+     * 디버깅 목적으로 상태바를 다크 그레이로 설정하여 UI 요소와의 겹침을 시각적으로 확인
      *
      * 주의: setContentView() 이후에 호출해야 window.insetsController가 null이 아님
      */
     private fun setupSystemUI() {
-        // 상태바 검은색으로 설정 (강제 적용)
+        // 상태바 색상 설정 (colors.xml 리소스 사용)
         @Suppress("DEPRECATION")
-        window.statusBarColor = Color.BLACK
+        window.statusBarColor = ContextCompat.getColor(this, R.color.status_bar_background)
 
-        // 네비게이션바도 검은색으로 설정 (일관성)
+        // 네비게이션바 색상 설정 (상태바와 동일한 색상으로 일관성 유지)
         @Suppress("DEPRECATION")
-        window.navigationBarColor = Color.BLACK
+        window.navigationBarColor = ContextCompat.getColor(this, R.color.status_bar_background)
 
-        Log.d("EditorActivity", "Status bar color set to: ${window.statusBarColor} (BLACK=${Color.BLACK})")
+        Log.d("EditorActivity", "Status bar color set to: ${window.statusBarColor} (from R.color.status_bar_background)")
         Log.d("EditorActivity", "Navigation bar color set to: ${window.navigationBarColor}")
 
         // 상태바 아이콘을 밝은 색(흰색)으로 표시 (검은 배경에 적합)

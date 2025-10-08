@@ -27,6 +27,21 @@ object CoordinateSystem {
     // 1 point = 12,700 EMU
     const val EMU_PER_PT: Int = 12_700
 
+    /**
+     * 타이포그래피 단위: 1 inch = 72 points (Adobe/DTP 표준)
+     *
+     * Microsoft Word와 Adobe InDesign 등에서 사용하는 표준 타이포그래피 단위입니다.
+     * EMU 변환 시 중간 단위로 사용됩니다.
+     *
+     * 예: 14 points 폰트 크기 = 14/72 inch = 약 4.94mm
+     *
+     * 용도:
+     * - 폰트 크기를 픽셀로 변환 시 표준 기준값
+     * - Points → Inch → EMU 변환 체인의 중간 단위
+     * - PositionCalculator에서 타이포그래피 계산에 사용
+     */
+    const val POINTS_PER_INCH = 72f
+
     // 기본 DPI (Android 기본값)
     const val DEFAULT_DPI: Float = 160f
 
@@ -158,6 +173,36 @@ object CoordinateSystem {
      */
     fun emuToCm(emu: Int): Float {
         return emu.toFloat() / EMU_PER_CM.toFloat()
+    }
+
+    /**
+     * Points를 픽셀로 변환합니다.
+     *
+     * 타이포그래피 포인트 단위를 화면 픽셀 단위로 변환합니다.
+     * 폰트 크기 렌더링 시 사용됩니다.
+     *
+     * 공식: pixel = points × (DPI / POINTS_PER_INCH)
+     *
+     * @param points 폰트 크기 등의 points 단위 값 (예: 14.0 for 14pt 폰트)
+     * @param dpi 화면 DPI
+     * @return 픽셀 단위 값 (Float)
+     *
+     * 예시:
+     * - pointsToPixels(14f, 160f) → 31.11 px (14pt 폰트의 픽셀 크기)
+     * - pointsToPixels(14f, 320f) → 62.22 px (고밀도 화면)
+     * - pointsToPixels(12f, 160f) → 26.67 px (12pt 폰트)
+     *
+     * 변환 체인:
+     * 1. points → inches: points / POINTS_PER_INCH
+     * 2. inches → pixels: inches × dpi
+     * 결합: pixels = points × (dpi / POINTS_PER_INCH)
+     */
+    fun pointsToPixels(points: Float, dpi: Float): Float {
+        // DPI 유효성 검증
+        val validDpi = validateDPI(dpi)
+
+        // 변환 공식 적용
+        return points * validDpi / POINTS_PER_INCH
     }
 
     /**

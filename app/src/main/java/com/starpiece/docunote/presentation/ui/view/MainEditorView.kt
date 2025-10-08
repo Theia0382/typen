@@ -9,6 +9,8 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.widget.OverScroller
+import androidx.core.content.ContextCompat
+import com.starpiece.docunote.R
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.ui.EditorViewModel
 
@@ -89,29 +91,41 @@ class MainEditorView @JvmOverloads constructor(
     // 더블탭 감지
     private var lastTapTime: Long = 0L
 
+    /**
+     * 헤더 높이 (픽셀)
+     *
+     * toolbar_editor_top 레이아웃의 높이를 고려한 값입니다.
+     * dimens.xml의 header_height 리소스에서 동적으로 로드합니다.
+     *
+     * 이전 방식: 하드코딩된 96f (density 1.0 기준, 다른 DPI에서 부정확)
+     * 현재 방식: resources.getDimension(R.dimen.header_height)으로 DPI 독립적
+     */
+    private val headerHeightPx: Float by lazy {
+        resources.getDimension(R.dimen.header_height)
+    }
+
+    /**
+     * 더블탭 감지 임계값 (밀리초)
+     *
+     * integers.xml의 double_tap_threshold_ms 리소스에서 동적으로 로드합니다.
+     *
+     * 이전 방식: 하드코딩된 300L (변경 시 코드 수정 필요)
+     * 현재 방식: resources.getInteger(R.integer.double_tap_threshold_ms)로 리소스 관리
+     *
+     * lazy 델리게이트 사용 이유:
+     * - Context(resources)가 초기화되기 전에 접근하는 것을 방지
+     * - Thread-safe 보장
+     * - 첫 사용 시점에만 리소스 로드
+     */
+    private val doubleTapThresholdMs: Long by lazy {
+        context.resources.getInteger(R.integer.double_tap_threshold_ms).toLong()
+    }
+
     init {
         // View 설정
         isFocusable = true
         isFocusableInTouchMode = true
         isClickable = true  // 터치 이벤트를 받기 위해 필수
-    }
-
-    companion object {
-        /**
-         * 헤더 높이 (픽셀)
-         *
-         * toolbar_editor_top 레이아웃의 높이를 고려한 값입니다.
-         * 실제 측정된 툴바 높이: 96px (density 1.0 기준)
-         *
-         * MVP Phase 1: 고정값
-         * Phase 2: 실제 toolbar 높이 측정하여 동적 설정
-         */
-        private const val HEADER_HEIGHT_PX = 96f
-
-        /**
-         * 더블탭 감지 임계값 (밀리초)
-         */
-        private const val DOUBLE_TAP_THRESHOLD = 300L
     }
 
     /**
@@ -136,13 +150,13 @@ class MainEditorView @JvmOverloads constructor(
         val pipeline = renderingPipeline ?: return
 
         // 배경 그리기
-        canvas.drawColor(Color.parseColor("#E8E8E8")) // background_editor
+        canvas.drawColor(ContextCompat.getColor(context, R.color.background_editor))
 
         // 스크롤 적용 + 헤더 오프셋
         // 헤더 높이만큼 아래로 이동하여 텍스트가 헤더에 가려지지 않도록 함
         canvas.save()
-        val translateY = HEADER_HEIGHT_PX - scrollY
-        Log.d("MainEditorView", "Applying canvas.translate(0f, $translateY) - HEADER=$HEADER_HEIGHT_PX, scrollY=$scrollY")
+        val translateY = headerHeightPx - scrollY
+        Log.d("MainEditorView", "Applying canvas.translate(0f, $translateY) - HEADER=$headerHeightPx, scrollY=$scrollY")
         canvas.translate(0f, translateY)
 
         // 문서 렌더링 (StateFlow 대신 직접 엔진에서 가져옴)
@@ -204,7 +218,7 @@ class MainEditorView @JvmOverloads constructor(
 
                 // 더블탭 감지
                 val currentTime = System.currentTimeMillis()
-                val isDoubleTap = (currentTime - lastTapTime) < DOUBLE_TAP_THRESHOLD
+                val isDoubleTap = (currentTime - lastTapTime) < doubleTapThresholdMs
                 lastTapTime = currentTime
 
                 if (isDoubleTap) {
@@ -214,11 +228,11 @@ class MainEditorView @JvmOverloads constructor(
                 } else {
                     // 싱글탭: 커서 이동
                     Log.d("MainEditorView", "Single-tap detected: moving cursor")
-                    // HEADER_HEIGHT_PX를 빼서 문서 콘텐츠 영역의 실제 좌표로 변환
-                    // onDraw()에서 canvas.translate(0f, HEADER_HEIGHT_PX - scrollY)로 렌더링하므로
+                    // headerHeightPx를 빼서 문서 콘텐츠 영역의 실제 좌표로 변환
+                    // onDraw()에서 canvas.translate(0f, headerHeightPx - scrollY)로 렌더링하므로
                     // 터치 좌표도 동일한 오프셋을 고려해야 함
-                    val adjustedY = event.y + scrollY - HEADER_HEIGHT_PX
-                    Log.d("MainEditorView", "Adjusted coordinates - x=${event.x}, adjustedY=$adjustedY (scrollY=$scrollY, HEADER=$HEADER_HEIGHT_PX)")
+                    val adjustedY = event.y + scrollY - headerHeightPx
+                    Log.d("MainEditorView", "Adjusted coordinates - x=${event.x}, adjustedY=$adjustedY (scrollY=$scrollY, HEADER=$headerHeightPx)")
                     handleTap(event.x, adjustedY)
                 }
 
@@ -289,15 +303,49 @@ class MainEditorView @JvmOverloads constructor(
     /**
      * 최대 스크롤 Y 계산
      *
-     * MVP Phase 1: 임시 고정 값 (10000픽셀)
-     * Phase 2+: LayoutEngine에서 문서 전체 높이 조회
+     * LayoutEngine에서 문서 전체 높이를 조회하여 동적으로 계산합니다.
+     * 스크롤 가능한 최대값은 (문서 높이 - 화면 높이 + 헤더 높이)입니다.
      *
-     * @return 최대 스크롤 Y 좌표 (픽셀)
+     * 계산 로직:
+     * 1. LayoutEngine.getDocumentHeight()로 문서 높이(EMU) 조회
+     * 2. CoordinateSystem.emuToPixel()로 픽셀 단위로 변환
+     * 3. 화면 높이를 초과하는 부분만 스크롤 가능
+     * 4. 헤더 높이를 더해 헤더 영역도 고려
+     *
+     * 이전 문제점 (보고서 line 75-78):
+     * - 10000f 매직 넘버 하드코딩
+     * - 실제 문서 높이와 무관한 임의값
+     * - 짧은 문서에서도 과도한 스크롤 허용
+     *
+     * 개선 효과:
+     * - 문서 길이에 맞는 정확한 스크롤 범위
+     * - Paragraph 추가/삭제 시 자동 업데이트
+     * - 사용자 경험 향상
+     *
+     * @return 최대 스크롤 Y 좌표 (픽셀), 음수가 아님
      */
     private fun getMaxScrollY(): Float {
-        // MVP: 임시 값
-        // Phase 2: viewModel.layoutEngine.getDocumentHeight()
-        return 10000f
+        val vm = viewModel ?: return 0f
+        val layoutEngine = vm.layoutEngine
+
+        // LayoutEngine이 초기화되지 않은 경우 fallback
+        if (layoutEngine == null || !layoutEngine.isLayoutValid()) {
+            return 10000f // 임시 fallback 값
+        }
+
+        // 문서 전체 높이 (EMU → 픽셀)
+        val documentHeightEmu = layoutEngine.getDocumentHeight()
+        val dpi = resources.displayMetrics.densityDpi.toFloat()
+        val documentHeightPx = com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel(documentHeightEmu, dpi)
+
+        // 스크롤 가능한 최대값 계산
+        // (문서 높이 - 화면 높이 + 헤더 높이)
+        // 헤더 높이를 더하는 이유: onDraw()에서 canvas.translate(headerHeightPx, ...)로
+        // 헤더만큼 아래로 이동하므로, 스크롤 범위도 그만큼 증가
+        val maxScroll = documentHeightPx - height + headerHeightPx
+
+        // 음수 방지 (문서가 화면보다 짧은 경우)
+        return maxScroll.coerceAtLeast(0f)
     }
 
     /**

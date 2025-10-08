@@ -137,31 +137,27 @@ class ToolbarPanel(
      * 현재 활성 탭의 버튼을 강조 표시합니다.
      */
     private fun updateTabButtonStates() {
-        // HOME 탭
-        if (currentTab == ToolbarTab.HOME) {
-            btnHomeTab.setTextColor(panelView.context.getColor(R.color.accent_blue))
-            btnHomeTab.setBackgroundColor(panelView.context.getColor(R.color.background_white))
-        } else {
-            btnHomeTab.setTextColor(panelView.context.getColor(R.color.text_secondary))
-            btnHomeTab.setBackgroundColor(panelView.context.getColor(android.R.color.transparent))
-        }
+        setTabButtonState(btnHomeTab, currentTab == ToolbarTab.HOME)
+        setTabButtonState(btnInsertTab, currentTab == ToolbarTab.INSERT)
+        setTabButtonState(btnLayoutTab, currentTab == ToolbarTab.LAYOUT)
+    }
 
-        // INSERT 탭 (Phase 2에서 활성화)
-        if (currentTab == ToolbarTab.INSERT) {
-            btnInsertTab.setTextColor(panelView.context.getColor(R.color.accent_blue))
-            btnInsertTab.setBackgroundColor(panelView.context.getColor(R.color.background_white))
+    /**
+     * 탭 버튼의 상태를 설정합니다.
+     *
+     * 활성/비활성 상태에 따라 텍스트 색상과 배경색을 변경합니다.
+     *
+     * @param button 대상 버튼
+     * @param isActive 활성 상태 여부
+     */
+    private fun setTabButtonState(button: Button, isActive: Boolean) {
+        val context = panelView.context
+        if (isActive) {
+            button.setTextColor(context.getColor(R.color.accent_blue))
+            button.setBackgroundColor(context.getColor(R.color.background_white))
         } else {
-            btnInsertTab.setTextColor(panelView.context.getColor(R.color.text_secondary))
-            btnInsertTab.setBackgroundColor(panelView.context.getColor(android.R.color.transparent))
-        }
-
-        // LAYOUT 탭 (Phase 2에서 활성화)
-        if (currentTab == ToolbarTab.LAYOUT) {
-            btnLayoutTab.setTextColor(panelView.context.getColor(R.color.accent_blue))
-            btnLayoutTab.setBackgroundColor(panelView.context.getColor(R.color.background_white))
-        } else {
-            btnLayoutTab.setTextColor(panelView.context.getColor(R.color.text_secondary))
-            btnLayoutTab.setBackgroundColor(panelView.context.getColor(android.R.color.transparent))
+            button.setTextColor(context.getColor(R.color.text_secondary))
+            button.setBackgroundColor(context.getColor(android.R.color.transparent))
         }
     }
 
