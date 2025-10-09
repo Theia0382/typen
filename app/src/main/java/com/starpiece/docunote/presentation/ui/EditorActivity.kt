@@ -15,7 +15,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.starpiece.docunote.DocunoteApplication
 import com.starpiece.docunote.R
-import com.starpiece.docunote.presentation.ui.input.InvisibleIMEEditText
+import com.starpiece.docunote.presentation.ui.input.InputHandlerManager
 import com.starpiece.docunote.presentation.ui.view.MainEditorView
 import com.starpiece.docunote.presentation.ui.view.PageThumbnailPanel
 import com.starpiece.docunote.presentation.ui.view.EditorToolbar
@@ -90,8 +90,8 @@ class EditorActivity : AppCompatActivity() {
     private lateinit var editorToolbar: EditorToolbar
     private lateinit var statusBar: StatusBar
 
-    // 키보드 입력 관리 (InvisibleIMEEditText)
-    private var imeEditText: InvisibleIMEEditText? = null
+    // 입력 핸들러 관리 (InputHandlerManager)
+    private lateinit var inputHandlerManager: InputHandlerManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -149,13 +149,10 @@ class EditorActivity : AppCompatActivity() {
             Log.d("EditorActivity", "State restored - scrollY=$scrollY")
         }
 
-        // 키보드 상태 복원 (약간의 딜레이 필요)
+        // 키보드 상태 복원 (Phase 2: InputHandlerManager 통합 후 구현)
         if (savedState.getBoolean(KEY_KEYBOARD_VISIBLE, false)) {
-            imeEditText?.postDelayed({
-                imeEditText?.requestFocus()
-                showKeyboard()
-                Log.d("EditorActivity", "State restored - keyboard shown")
-            }, 100)
+            // TODO: InputHandlerManager.showKeyboard() 구현 후 사용
+            Log.d("EditorActivity", "State restored - keyboard restore pending")
         }
     }
 
@@ -279,56 +276,29 @@ class EditorActivity : AppCompatActivity() {
     }
 
     /**
-     * 키보드 입력 설정 (InvisibleIMEEditText 사용)
+     * 키보드 입력 설정 (InputHandlerManager 사용)
      *
-     * MVP Phase 1: InvisibleIMEEditText로 입력 처리 로직 캡슐화
-     * Phase 2: 하드웨어 키보드 직접 처리
+     * MVP Phase 1: TextInputHandler로 입력 처리
+     * Phase 2: HandwritingInputHandler 추가
+     * Phase 3: ShapeDrawingHandler 추가
      *
      * 개선 효과:
-     * - 입력 로직 분리로 Activity 코드 간소화 (229줄 → 30줄)
-     * - 메모리 누수 방지 (cleanup() 메서드)
-     * - 테스트 가능성 향상 (IMECallbacks 인터페이스)
+     * - Strategy Pattern으로 입력 모드 전환 지원
+     * - 새 모드 추가 시 기존 코드 변경 없음 (Open/Closed Principle)
+     * - 테스트 가능성 향상 (InputHandler 인터페이스)
      */
     internal fun setupKeyboardInput() {
-        // InvisibleIMEEditText 생성
-        imeEditText = InvisibleIMEEditText(this, object : InvisibleIMEEditText.IMECallbacks {
-            override fun onTextCommitted(text: String) = viewModel.insertText(text)
-            override fun onComposingText(text: String) = viewModel.setComposingText(text)
-            override fun onBackspace() = viewModel.deleteText()
-            override fun onForwardDelete() = viewModel.deleteForward()
-            override fun onEnter() = viewModel.createNewParagraph()
-            override fun onArrowKey(direction: InvisibleIMEEditText.ArrowDirection) {
-                when (direction) {
-                    InvisibleIMEEditText.ArrowDirection.LEFT -> viewModel.moveCursorLeft()
-                    InvisibleIMEEditText.ArrowDirection.RIGHT -> viewModel.moveCursorRight()
-                    InvisibleIMEEditText.ArrowDirection.UP -> viewModel.moveCursorUp()
-                    InvisibleIMEEditText.ArrowDirection.DOWN -> viewModel.moveCursorDown()
-                }
-            }
-        })
-
-        // 루트 레이아웃에 추가 (1x1 픽셀, 화면 왼쪽 상단)
+        // InputHandlerManager로 입력 처리 위임
         val rootLayout = findViewById<ViewGroup>(android.R.id.content)
-        val layoutParams = ViewGroup.MarginLayoutParams(1, 1)
-        rootLayout.addView(imeEditText, layoutParams)
-
-        // Z-order 조정 (가장 뒤로)
-        imeEditText?.z = -100f
+        inputHandlerManager = InputHandlerManager(this, viewModel, rootLayout)
+        inputHandlerManager.setup()
 
         // MainEditorView 더블탭 콜백 설정
         // - 싱글탭: MainEditorView.handleTap()이 커서 이동 처리
         // - 더블탭: 키보드 표시
         mainEditorView.onDoubleTapListener = {
             Log.d("EditorActivity", "Double-tap callback: showing keyboard")
-            imeEditText?.requestFocus()
             showKeyboard()
-        }
-
-        // 초기 포커스 (딜레이를 두어 레이아웃 완료 후 포커스 요청)
-        imeEditText?.post {
-            imeEditText?.requestFocus()
-            val hasFocus = imeEditText?.hasFocus() ?: false
-            Log.d("EditorActivity", "Initial focus requested: hasFocus=$hasFocus")
         }
     }
 
@@ -336,7 +306,12 @@ class EditorActivity : AppCompatActivity() {
      * 키보드 표시
      */
     private fun showKeyboard() {
+        // TextInputHandler의 InvisibleIMEEditText를 통해 표시
+        val rootLayout = findViewById<ViewGroup>(android.R.id.content)
+        val imeEditText = rootLayout.findViewWithTag<View>("InvisibleIMEEditText")
+
         imeEditText?.let { editText ->
+            editText.requestFocus()
             val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
             imm.showSoftInput(editText, InputMethodManager.SHOW_IMPLICIT)
         }
@@ -346,6 +321,9 @@ class EditorActivity : AppCompatActivity() {
      * 키보드 숨기기
      */
     private fun hideKeyboard() {
+        val rootLayout = findViewById<ViewGroup>(android.R.id.content)
+        val imeEditText = rootLayout.findViewWithTag<View>("InvisibleIMEEditText")
+
         imeEditText?.let { editText ->
             val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
             imm.hideSoftInputFromWindow(editText.windowToken, 0)
@@ -405,6 +383,8 @@ class EditorActivity : AppCompatActivity() {
         outState.putFloat(KEY_SCROLL_Y, mainEditorView.getCurrentScrollY())
 
         // 키보드 가시성 저장
+        val rootLayout = findViewById<ViewGroup>(android.R.id.content)
+        val imeEditText = rootLayout.findViewWithTag<View>("InvisibleIMEEditText")
         outState.putBoolean(KEY_KEYBOARD_VISIBLE, imeEditText?.hasFocus() == true)
 
         Log.d("EditorActivity", "State saved - scrollY=${mainEditorView.getCurrentScrollY()}, keyboardVisible=${imeEditText?.hasFocus()}")
@@ -416,24 +396,18 @@ class EditorActivity : AppCompatActivity() {
      * 모든 리스너와 리소스를 해제하여 메모리 누수를 방지합니다.
      *
      * 해제 대상:
-     * - InvisibleIMEEditText 리스너 (TextWatcher, KeyListener, FocusListener)
+     * - InputHandlerManager (모든 InputHandler 정리)
      * - MainEditorView 콜백 (onDoubleTapListener)
-     * - InvisibleIMEEditText View 제거
      */
     override fun onDestroy() {
         super.onDestroy()
 
         Log.d("EditorActivity", "onDestroy() called - cleaning up resources")
 
-        // InvisibleIMEEditText 리소스 정리
-        imeEditText?.cleanup()
+        // InputHandlerManager 정리
+        inputHandlerManager.cleanup()
 
-        // View 제거
-        val rootLayout = findViewById<ViewGroup>(android.R.id.content)
-        rootLayout?.removeView(imeEditText)
-
-        // 참조 해제
-        imeEditText = null
+        // MainEditorView 콜백 해제
         mainEditorView.onDoubleTapListener = null
 
         Log.d("EditorActivity", "onDestroy() complete - all resources released")
