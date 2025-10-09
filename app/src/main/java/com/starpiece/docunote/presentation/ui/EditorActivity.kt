@@ -15,7 +15,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.starpiece.docunote.DocunoteApplication
 import com.starpiece.docunote.R
+import android.view.KeyEvent
 import com.starpiece.docunote.presentation.ui.input.InputHandlerManager
+import com.starpiece.docunote.presentation.ui.input.KeyboardShortcutManager
 import com.starpiece.docunote.presentation.ui.view.MainEditorView
 import com.starpiece.docunote.presentation.ui.view.PageThumbnailPanel
 import com.starpiece.docunote.presentation.ui.view.EditorToolbar
@@ -93,6 +95,9 @@ class EditorActivity : AppCompatActivity() {
     // 입력 핸들러 관리 (InputHandlerManager)
     private lateinit var inputHandlerManager: InputHandlerManager
 
+    // 키보드 단축키 관리 (Phase 2)
+    private lateinit var keyboardShortcutManager: KeyboardShortcutManager
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -119,6 +124,9 @@ class EditorActivity : AppCompatActivity() {
 
         // 키보드 입력 설정 (mainEditorView가 할당된 후에 호출)
         setupKeyboardInput()
+
+        // 키보드 단축키 설정 (Phase 2 준비)
+        setupKeyboardShortcuts()
 
         // Back 버튼 처리 설정
         setupBackPressHandler()
@@ -330,6 +338,18 @@ class EditorActivity : AppCompatActivity() {
     }
 
     /**
+     * 키보드 단축키 설정 (Phase 2 준비)
+     *
+     * KeyboardShortcutManager를 초기화합니다.
+     * Phase 1: 스켈레톤만 구현 (로그만 출력)
+     * Phase 2: 실제 단축키 활성화
+     */
+    internal fun setupKeyboardShortcuts() {
+        keyboardShortcutManager = KeyboardShortcutManager(this, viewModel)
+        Log.d("EditorActivity", "KeyboardShortcutManager initialized (Phase 2 준비)")
+    }
+
+    /**
      * 키보드 표시
      */
     private fun showKeyboard() {
@@ -355,6 +375,25 @@ class EditorActivity : AppCompatActivity() {
             val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
             imm.hideSoftInputFromWindow(editText.windowToken, 0)
         }
+    }
+
+    /**
+     * 키 이벤트 인터셉트 (Phase 2)
+     *
+     * 하드웨어 키보드 단축키를 처리합니다.
+     * Phase 1: 스켈레톤만 존재, 실제 단축키는 Phase 2에서 활성화
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // Phase 1: KeyboardShortcutManager가 처리하지 않음 (항상 false 반환)
+        // Phase 2: KeyboardShortcutManager로 단축키 처리
+        if (::keyboardShortcutManager.isInitialized) {
+            if (keyboardShortcutManager.handleKeyEvent(event)) {
+                return true
+            }
+        }
+
+        // 기본 처리
+        return super.dispatchKeyEvent(event)
     }
 
     /**
