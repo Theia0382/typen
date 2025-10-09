@@ -82,7 +82,8 @@ class EditorActivity : AppCompatActivity() {
         )
     }
 
-    // Views
+    // Views (ComponentInitializer 패턴으로 초기화)
+    private lateinit var views: com.starpiece.docunote.presentation.ui.init.EditorViews
     private lateinit var mainEditorView: MainEditorView
     private lateinit var toolbarPanel: ToolbarPanel
     private lateinit var pageThumbnailPanel: PageThumbnailPanel
@@ -100,34 +101,34 @@ class EditorActivity : AppCompatActivity() {
 
         setContentView(R.layout.activity_editor)
 
-        // 시스템 UI 설정 (상태바 검은색 + WindowInsets 처리)
-        setupSystemUI()
+        // ComponentInitializer 패턴을 사용한 초기화
+        // 주의: setupKeyboardInput()이 mainEditorView에 접근하므로,
+        // ComponentInitializer.initialize() 호출 전에 임시로 할당할 수 없음
+        // 따라서 ComponentInitializer는 setupInputHandlers()를 호출하지 않고,
+        // EditorActivity.onCreate()에서 views 할당 후 직접 호출해야 함
+        val result = com.starpiece.docunote.presentation.ui.init.EditorComponentInitializer(this)
+            .initializeWithoutInputHandlers(savedInstanceState)
 
-        // WindowInsets 적용 (상태바 영역 침범 방지)
-        setupWindowInsets()
+        // 초기화 결과 저장
+        views = result.views
+        mainEditorView = views.mainEditorView
+        toolbarPanel = views.toolbarPanel
+        pageThumbnailPanel = views.pageThumbnailPanel
+        editorToolbar = views.editorToolbar
+        statusBar = views.statusBar
 
-        // Views 초기화
-        setupViews()
+        // 키보드 입력 설정 (mainEditorView가 할당된 후에 호출)
+        setupKeyboardInput()
 
-        // ViewModel 연결
-        connectViewModel()
+        // Back 버튼 처리 설정
+        setupBackPressHandler()
 
         // StateFlow 구독
         observeViewModel()
 
-        // 키보드 입력 설정 (InvisibleIMEEditText 사용)
-        setupKeyboardInput()
-
-        // Back 버튼 처리 (Modern API)
-        setupBackPressHandler()
-
-        // 초기 문서 로드 (또는 새 문서 생성)
+        // 초기 문서 로드 (새 Activity 시작 시에만)
         if (savedInstanceState == null) {
-            // Intent로 전달된 액션 확인 (테스트용)
             handleIntentAction()
-        } else {
-            // 상태 복원 (Configuration change 대응)
-            restoreInstanceState(savedInstanceState)
         }
     }
 
@@ -140,7 +141,7 @@ class EditorActivity : AppCompatActivity() {
      *
      * @param savedState 저장된 Bundle
      */
-    private fun restoreInstanceState(savedState: Bundle) {
+    internal fun restoreInstanceState(savedState: Bundle) {
         // 스크롤 위치 복원 (layout 완료 후 실행)
         val scrollY = savedState.getFloat(KEY_SCROLL_Y, 0f)
         mainEditorView.post {
@@ -223,7 +224,7 @@ class EditorActivity : AppCompatActivity() {
      *
      * 주의: setContentView() 이후에 호출해야 window.insetsController가 null이 아님
      */
-    private fun setupSystemUI() {
+    internal fun setupSystemUI() {
         // 상태바 색상 설정 (colors.xml 리소스 사용)
         window.statusBarColor = ContextCompat.getColor(this, R.color.status_bar_background)
 
@@ -241,66 +242,6 @@ class EditorActivity : AppCompatActivity() {
         }
 
         Log.d("EditorActivity", "System UI configuration complete: dark bars with light icons")
-    }
-
-    /**
-     * WindowInsets 적용 (상태바 영역 침범 방지)
-     *
-     * 시스템 상태바 높이만큼 패딩을 적용하여 UI 요소가 상태바 영역을 침범하지 않도록 함
-     */
-    private fun setupWindowInsets() {
-        val rootLayout = findViewById<View>(R.id.root_layout)
-
-        ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { view, insets ->
-            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-
-            Log.d("EditorActivity", "WindowInsets applied - top: ${systemBars.top}px, " +
-                "bottom: ${systemBars.bottom}px, left: ${systemBars.left}px, right: ${systemBars.right}px")
-
-            // 상태바 및 네비게이션바 높이만큼 패딩 적용
-            view.setPadding(
-                systemBars.left,
-                systemBars.top,    // 상태바 높이
-                systemBars.right,
-                systemBars.bottom  // 네비게이션바 높이
-            )
-
-            insets
-        }
-    }
-
-    /**
-     * Views 초기화
-     */
-    private fun setupViews() {
-        // 중앙 편집 영역
-        mainEditorView = findViewById(R.id.main_editor_view)
-
-        // 우측 도구 패널
-        val toolbarPanelView = findViewById<ViewGroup>(R.id.toolbar_panel)
-        toolbarPanel = ToolbarPanel(toolbarPanelView, viewModel)
-        toolbarPanel.setupTabs()  // HOME 탭만 설정 (MVP)
-
-        // 좌측 페이지 썸네일 (Phase 2)
-        pageThumbnailPanel = findViewById(R.id.page_thumbnail_panel)
-        // MVP: visibility="gone"이 XML에 설정되어 있음
-
-        // 중앙 상단 편집 툴바 (Phase 2)
-        editorToolbar = findViewById(R.id.editor_toolbar)
-        // MVP: visibility="gone"이 XML에 설정되어 있음
-
-        // 하단 상태바 (Phase 2)
-        statusBar = findViewById(R.id.status_bar)
-        // MVP: visibility="gone"이 XML에 설정되어 있음
-    }
-
-    /**
-     * ViewModel 연결
-     */
-    private fun connectViewModel() {
-        // MainEditorView에 ViewModel과 RenderingPipeline 연결
-        mainEditorView.viewModel = viewModel
-        mainEditorView.renderingPipeline = viewModel.renderingPipeline
     }
 
     /**
@@ -348,7 +289,7 @@ class EditorActivity : AppCompatActivity() {
      * - 메모리 누수 방지 (cleanup() 메서드)
      * - 테스트 가능성 향상 (IMECallbacks 인터페이스)
      */
-    private fun setupKeyboardInput() {
+    internal fun setupKeyboardInput() {
         // InvisibleIMEEditText 생성
         imeEditText = InvisibleIMEEditText(this, object : InvisibleIMEEditText.IMECallbacks {
             override fun onTextCommitted(text: String) = viewModel.insertText(text)
@@ -420,7 +361,7 @@ class EditorActivity : AppCompatActivity() {
      * MVP Phase 1: 바로 종료
      * Phase 2: 저장 여부 확인 다이얼로그 추가
      */
-    private fun setupBackPressHandler() {
+    internal fun setupBackPressHandler() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 // MVP Phase 1: 바로 종료
