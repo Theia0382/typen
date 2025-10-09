@@ -559,6 +559,25 @@ class EditorViewModel(
     }
 
     /**
+     * Paragraph의 Baseline Y 좌표 조회
+     *
+     * 방안 B 구현 (보고서 섹션 5.2):
+     * - RenderingPipeline의 baseline 캐시에서 값 조회
+     * - MainEditorView의 getCursorScreenPosition()에서 사용
+     * - Composing text 위치 계산 정확도 향상
+     *
+     * @param paragraph 조회할 Paragraph
+     * @return Baseline Y 좌표 (픽셀), 캐시에 없으면 null
+     *
+     * 주의:
+     * - 반드시 문서 렌더링 후에 호출
+     * - null 반환 시 fallback 로직 필요
+     */
+    fun getBaselineY(paragraph: Paragraph): Float? {
+        return renderingPipeline.getBaselineY(paragraph)
+    }
+
+    /**
      * 현재 커서 위치 업데이트
      */
     private fun updateCursorPosition() {

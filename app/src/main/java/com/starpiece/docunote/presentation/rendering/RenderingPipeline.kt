@@ -68,6 +68,19 @@ class RenderingPipeline(
     private val renderCache: RenderCache = RenderCache()
 ) {
     /**
+     * Baseline Y 좌표 캐시
+     *
+     * 방안 B 구현 (보고서 섹션 5.2):
+     * - renderParagraph()에서 계산한 baseline 값을 저장
+     * - getCursorScreenPosition()에서 재사용하여 계산 일관성 보장
+     * - 문서 변경 시 자동 초기화
+     *
+     * Key: Paragraph 인스턴스
+     * Value: Baseline Y 좌표 (픽셀)
+     */
+    private val baselineCache = mutableMapOf<Paragraph, Float>()
+
+    /**
      * 용지 배경 렌더링
      *
      * 회색 배경 위에 흰색 A4 용지를 렌더링합니다.
@@ -279,7 +292,10 @@ class RenderingPipeline(
         val boundsHeight = CoordinateSystem.emuToPixel(bounds.height, actualDPI)
         val baselineY = topLeft.y + boundsHeight * 0.8f
 
-        Log.d("RenderingPipeline", "Rendering at baselineY=$baselineY (boundsHeight=$boundsHeight, actualDPI=$actualDPI)")
+        // Baseline 캐시에 저장 (방안 B)
+        baselineCache[paragraph] = baselineY
+
+        Log.d("RenderingPipeline", "Rendering at baselineY=$baselineY (boundsHeight=$boundsHeight, actualDPI=$actualDPI) - cached")
 
         // 각 Run 렌더링
         paragraph.runs.forEach { element ->
@@ -457,6 +473,24 @@ class RenderingPipeline(
     }
 
     /**
+     * Paragraph의 Baseline Y 좌표 조회
+     *
+     * 방안 B 구현 (보고서 섹션 5.2):
+     * - renderParagraph()에서 계산한 baseline을 반환
+     * - 계산 일관성 보장으로 composing text 위치 정확도 향상
+     *
+     * @param paragraph 조회할 Paragraph
+     * @return Baseline Y 좌표 (픽셀), 캐시에 없으면 null
+     *
+     * 주의:
+     * - 반드시 renderDocument() 호출 후에 사용
+     * - 캐시에 없으면 null 반환 (레이아웃 미계산 또는 가시 영역 밖)
+     */
+    fun getBaselineY(paragraph: Paragraph): Float? {
+        return baselineCache[paragraph]
+    }
+
+    /**
      * 특정 Paragraph 무효화
      *
      * Paragraph가 변경되었음을 표시합니다.
@@ -473,6 +507,8 @@ class RenderingPipeline(
      */
     fun invalidate(paragraph: Paragraph) {
         renderCache.invalidate(paragraph)
+        // Paragraph 무효화 시 baseline 캐시도 제거
+        baselineCache.remove(paragraph)
     }
 
     /**
@@ -489,6 +525,8 @@ class RenderingPipeline(
      */
     fun invalidateAll() {
         renderCache.invalidateAll()
+        // 전체 무효화 시 baseline 캐시도 전체 초기화
+        baselineCache.clear()
     }
 
     /**
