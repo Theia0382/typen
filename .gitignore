@@ -1,3 +1,4 @@
+!.*
 *.iml
 .gradle
 /local.properties
@@ -13,5 +14,6 @@
 .externalNativeBuild
 .cxx
 local.properties
-.claude
-ClAUDE.md
+/.claude
+/CLAUDE.md
+/Tests

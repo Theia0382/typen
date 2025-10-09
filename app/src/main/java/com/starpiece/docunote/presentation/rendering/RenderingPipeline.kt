@@ -285,6 +285,12 @@ class RenderingPipeline(
         paragraph.runs.forEach { element ->
             // MVP: Run만 처리 (DrawingElement는 Phase 2)
             if (element is Run) {
+                // 빈 Run은 스킵 (DELETE로 생성된 빈 Run 처리)
+                if (element.text.isEmpty()) {
+                    Log.d("RenderingPipeline", "Skipping empty Run at currentX=$currentX")
+                    return@forEach
+                }
+
                 // Run 렌더링
                 textRenderer.renderRun(canvas, element, currentX, baselineY)
 

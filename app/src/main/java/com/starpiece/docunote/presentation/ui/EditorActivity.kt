@@ -8,6 +8,9 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsetsController
+import android.text.InputType
+import android.text.Spannable
+import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -105,8 +108,62 @@ class EditorActivity : AppCompatActivity() {
 
         // 초기 문서 로드 (또는 새 문서 생성)
         if (savedInstanceState == null) {
-            // MVP: 새 빈 문서 생성
-            viewModel.createNewDocument()
+            // Intent로 전달된 액션 확인 (테스트용)
+            handleIntentAction()
+        }
+    }
+
+    /**
+     * Intent로 전달된 액션 처리 (E2E 테스트용)
+     *
+     * 사용 예시:
+     * - 저장: adb shell am start -n com.starpiece.docunote/.presentation.ui.EditorActivity --es action save --es path /sdcard/test.json
+     * - 불러오기: adb shell am start -n com.starpiece.docunote/.presentation.ui.EditorActivity --es action load --es path /sdcard/test.json
+     *
+     * MVP Phase 1: 간단한 테스트용 구현
+     * Phase 2: UI를 통한 파일 선택 다이얼로그
+     */
+    private fun handleIntentAction() {
+        val action = intent.getStringExtra("action")
+        val path = intent.getStringExtra("path")
+
+        when (action) {
+            "save" -> {
+                if (path != null) {
+                    lifecycleScope.launch {
+                        try {
+                            viewModel.saveDocument(path)
+                            Log.i("EditorActivity", "✅ Document saved successfully to: $path")
+                        } catch (e: Exception) {
+                            Log.e("EditorActivity", "❌ Failed to save document", e)
+                        }
+                    }
+                } else {
+                    Log.e("EditorActivity", "❌ Save action requires 'path' extra")
+                    viewModel.createNewDocument()
+                }
+            }
+            "load" -> {
+                if (path != null) {
+                    lifecycleScope.launch {
+                        try {
+                            viewModel.loadDocument(path)
+                            Log.i("EditorActivity", "✅ Document loaded successfully from: $path")
+                        } catch (e: Exception) {
+                            Log.e("EditorActivity", "❌ Failed to load document", e)
+                            // 실패 시 빈 문서 생성
+                            viewModel.createNewDocument()
+                        }
+                    }
+                } else {
+                    Log.e("EditorActivity", "❌ Load action requires 'path' extra")
+                    viewModel.createNewDocument()
+                }
+            }
+            else -> {
+                // 액션이 없으면 새 문서 생성
+                viewModel.createNewDocument()
+            }
         }
     }
 
@@ -257,6 +314,17 @@ class EditorActivity : AppCompatActivity() {
      *
      * MVP Phase 1: 소프트 키보드 입력을 받기 위한 숨김 EditText 사용
      * Phase 2: 하드웨어 키보드 직접 처리
+     *
+     * 한글 IME 처리:
+     * - composing 중(ㄱ, 가 조합 중)에는 EditText에만 표시
+     * - composition 완료 시(완성된 글자)만 ViewModel에 전달
+     * - 백스페이스: composing 중이면 EditText 자체 처리, 완료 시 ViewModel 호출
+     *
+     * 엔터 후 회색 화면 문제 해결:
+     * - EditText가 화면에 나타나는 문제 방지
+     * - visibility = GONE (INVISIBLE이 아님)
+     * - 배경 투명, 단일 줄 강제, 선택 불가, 화면 밖 배치
+     * - 포커스 변경 시에도 GONE 유지
      */
     private fun setupKeyboardInput() {
         // 숨김 EditText 생성 (소프트 키보드 입력용)
@@ -267,20 +335,100 @@ class EditorActivity : AppCompatActivity() {
             isClickable = false  // 클릭 이벤트 차단
             isEnabled = true  // 키보드 입력은 받아야 함
 
+            // 단일 줄 모드 강제 (엔터 시 크기 변화 방지)
+            setSingleLine(true)
+            maxLines = 1
+
             // IME 옵션 설정
-            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_NONE
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+
+            // 배경 제거 (투명) - 회색 화면 방지
+            background = null
+            setBackgroundColor(Color.TRANSPARENT)
+
+            // 선택 불가능 (선택 핸들 방지)
+            isLongClickable = false
+            setTextIsSelectable(false)
+
+            // 초기에는 VISIBLE로 설정 (포커스 획득 위해)
+            // 포커스 획득 후 INVISIBLE로 변경
+            visibility = View.VISIBLE
+
+            // 완전히 투명하게 (보이지는 않음)
+            alpha = 0f
+
+            // 텍스트 색상도 투명 (만약을 위해)
+            setTextColor(Color.TRANSPARENT)
+            setHintTextColor(Color.TRANSPARENT)
+
+            // 포커스 변경 리스너 (항상 투명 유지)
+            setOnFocusChangeListener { view, hasFocus ->
+                Log.d("EditorActivity", "hiddenEditText focus changed: $hasFocus, visibility=${view.visibility}")
+                // 투명도 유지
+                if (view.alpha != 0f) {
+                    Log.d("EditorActivity", "WARNING: alpha changed to ${view.alpha}, forcing 0f")
+                    view.alpha = 0f
+                }
+                // 배경 강제 제거 (안전장치)
+                view.background = null
+            }
 
             // 텍스트 변경 리스너
             addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                private var lastComposingText: CharSequence? = null
+
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
+                    // composing 상태 저장 (한글 조합 중인지 확인)
+                    if (s is Spannable) {
+                        val composingStart = BaseInputConnection.getComposingSpanStart(s)
+                        val composingEnd = BaseInputConnection.getComposingSpanEnd(s)
+                        if (composingStart >= 0 && composingEnd >= 0) {
+                            lastComposingText = s.subSequence(composingStart, composingEnd)
+                            Log.d("EditorActivity", "beforeTextChanged: composing='$lastComposingText' (start=$composingStart, end=$composingEnd)")
+                        } else {
+                            lastComposingText = null
+                        }
+                    }
+
+                    // 디버깅: EditText 전체 내용 출력
+                    Log.d("EditorActivity", "beforeTextChanged: EditText full text='$s' (length=${s?.length})")
+                }
 
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                    // 입력된 텍스트를 ViewModel에 전달
                     s?.let { text ->
-                        if (text.isNotEmpty()) {
+                        // 디버깅: EditText 전체 내용 출력
+                        Log.d("EditorActivity", "onTextChanged: EditText full text='$text' (length=${text.length}, start=$start, before=$before, count=$count)")
+
+                        // composing 상태 확인 (한글 조합 중)
+                        val isComposing = if (text is Spannable) {
+                            val composingStart = BaseInputConnection.getComposingSpanStart(text)
+                            val composingEnd = BaseInputConnection.getComposingSpanEnd(text)
+                            val hasComposing = composingStart >= 0 && composingEnd >= 0
+
+                            if (hasComposing) {
+                                val composingText = text.subSequence(composingStart, composingEnd).toString()
+                                Log.d("EditorActivity", "onTextChanged: COMPOSING RANGE - start=$composingStart, end=$composingEnd, text='$composingText'")
+                                // ViewModel에 composing 텍스트 전달 (실시간 표시)
+                                viewModel.setComposingText(composingText)
+                            } else {
+                                // 조합 종료
+                                Log.d("EditorActivity", "onTextChanged: NO COMPOSING (composingStart=$composingStart, composingEnd=$composingEnd)")
+                                viewModel.setComposingText("")
+                            }
+
+                            hasComposing
+                        } else {
+                            Log.d("EditorActivity", "onTextChanged: text is NOT Spannable")
+                            viewModel.setComposingText("")
+                            false
+                        }
+
+                        // composing이 아니고, 새 텍스트가 추가된 경우만 처리
+                        if (!isComposing && count > 0 && text.isNotEmpty()) {
                             val newText = text.substring(start, start + count)
                             if (newText.isNotEmpty()) {
-                                Log.d("EditorActivity", "Text input detected: '$newText' (start=$start, count=$count)")
+                                Log.d("EditorActivity", "Text committed: '$newText' (start=$start, count=$count)")
                                 viewModel.insertText(newText)
                             }
                         }
@@ -288,19 +436,57 @@ class EditorActivity : AppCompatActivity() {
                 }
 
                 override fun afterTextChanged(s: android.text.Editable?) {
-                    // EditText 내용 클리어 (다음 입력 준비)
-                    s?.clear()
+                    s?.let { editable ->
+                        // composing 상태 확인
+                        val composingStart = BaseInputConnection.getComposingSpanStart(editable)
+                        val composingEnd = BaseInputConnection.getComposingSpanEnd(editable)
+                        val isComposing = composingStart >= 0 && composingEnd >= 0
+
+                        // 디버깅: EditText 전체 내용 및 composing 상태 출력
+                        Log.d("EditorActivity", "afterTextChanged: EditText='$editable' (length=${editable.length}), isComposing=$isComposing (start=$composingStart, end=$composingEnd)")
+
+                        // composing이 아니면 EditText 내용 클리어 (다음 입력 준비)
+                        if (!isComposing && editable.isNotEmpty()) {
+                            Log.d("EditorActivity", "afterTextChanged: clearing EditText (no composition)")
+                            editable.clear()
+                        } else if (isComposing) {
+                            Log.d("EditorActivity", "afterTextChanged: keeping composing text (composition in progress)")
+                        }
+                    }
                 }
             })
 
-            // 키 이벤트 리스너 (백스페이스, 엔터, 화살표 등)
-            setOnKeyListener { _, keyCode, event ->
+            // 키 이벤트 리스너 (백스페이스, Delete, 엔터, 화살표 등)
+            setOnKeyListener { view, keyCode, event ->
                 if (event.action == KeyEvent.ACTION_DOWN) {
                     when (keyCode) {
                         KeyEvent.KEYCODE_DEL -> {
-                            // Backspace 키
-                            Log.d("EditorActivity", "Backspace key detected")
-                            viewModel.deleteText()
+                            // Backspace 키 (커서 앞 삭제)
+                            // composing 중이면 EditText가 자체 처리 (ㄱ → 삭제)
+                            // composing이 아니면 ViewModel 호출 (완성된 글자 삭제)
+                            val editText = view as? EditText
+                            val isComposing = editText?.text?.let { text ->
+                                if (text is Spannable) {
+                                    val composingStart = BaseInputConnection.getComposingSpanStart(text)
+                                    composingStart >= 0
+                                } else {
+                                    false
+                                }
+                            } ?: false
+
+                            if (isComposing) {
+                                Log.d("EditorActivity", "Backspace during composition: let EditText handle it")
+                                false  // EditText가 처리하도록 함
+                            } else {
+                                Log.d("EditorActivity", "Backspace key: deleting committed text")
+                                viewModel.deleteText()
+                                true
+                            }
+                        }
+                        KeyEvent.KEYCODE_FORWARD_DEL -> {
+                            // Delete 키 (커서 뒤 삭제)
+                            Log.d("EditorActivity", "Delete key detected")
+                            viewModel.deleteForward()
                             true
                         }
                         KeyEvent.KEYCODE_ENTER -> {
@@ -338,10 +524,18 @@ class EditorActivity : AppCompatActivity() {
             }
         }
 
-        // 루트 레이아웃에 추가 (크기를 1x1로 설정하여 터치 이벤트를 차단)
+        // 루트 레이아웃에 추가 (1x1 픽셀, 화면 왼쪽 상단)
+        // 주의: 0x0 크기나 화면 밖 배치는 Android가 포커스를 거부함
         val rootLayout = findViewById<ViewGroup>(android.R.id.content)
-        val layoutParams = ViewGroup.LayoutParams(1, 1)  // 1x1 픽셀 크기
+        val layoutParams = ViewGroup.MarginLayoutParams(1, 1).apply {
+            // 화면 왼쪽 상단 구석 (보이지 않지만 포커스는 가능)
+            leftMargin = 0
+            topMargin = 0
+        }
         rootLayout.addView(hiddenEditText, layoutParams)
+
+        // Z-order 조정 (가장 뒤로)
+        hiddenEditText?.z = -100f
 
         // MainEditorView 더블탭 콜백 설정
         // - 싱글탭: MainEditorView.handleTap()이 커서 이동 처리
@@ -352,8 +546,15 @@ class EditorActivity : AppCompatActivity() {
             showKeyboard()
         }
 
-        // 초기 포커스
-        hiddenEditText?.requestFocus()
+        // 초기 포커스 (딜레이를 두어 레이아웃 완료 후 포커스 요청)
+        hiddenEditText?.post {
+            hiddenEditText?.requestFocus()
+            val hasFocus = hiddenEditText?.hasFocus() ?: false
+            Log.d("EditorActivity", "Initial focus requested: hasFocus=$hasFocus")
+            if (!hasFocus) {
+                Log.e("EditorActivity", "ERROR: Failed to get focus on hiddenEditText")
+            }
+        }
     }
 
     /**
@@ -392,6 +593,131 @@ class EditorActivity : AppCompatActivity() {
         super.onResume()
         // 키보드 표시 (선택적)
         // showKeyboard()
+    }
+
+    /**
+     * 하드웨어 키 이벤트 처리 (adb shell input keyevent용)
+     *
+     * 이 메서드는 하드웨어 키보드 및 adb shell input keyevent로부터 전달되는
+     * 키 이벤트를 가장 먼저 받습니다.
+     *
+     * setOnKeyListener는 EditText에만 적용되어 소프트 키보드 입력만 받지만,
+     * dispatchKeyEvent는 Activity 레벨에서 모든 키 이벤트를 받습니다.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        Log.d("EditorActivity", "=== dispatchKeyEvent called ===")
+        Log.d("EditorActivity", "  keyCode: ${event.keyCode}, action: ${event.action}, " +
+            "actionString: ${if (event.action == KeyEvent.ACTION_DOWN) "DOWN" else "UP"}")
+
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_ENTER -> {
+                    Log.d("EditorActivity", "=== ENTER KEY PRESSED (dispatchKeyEvent) ===")
+                    Log.d("EditorActivity", "hiddenEditText: $hiddenEditText")
+                    hiddenEditText?.let { editText ->
+                        Log.d("EditorActivity", "  - width: ${editText.width}, height: ${editText.height}")
+                        Log.d("EditorActivity", "  - x: ${editText.x}, y: ${editText.y}")
+                        Log.d("EditorActivity", "  - visibility: ${editText.visibility} (0=VISIBLE, 4=INVISIBLE, 8=GONE)")
+                        Log.d("EditorActivity", "  - alpha: ${editText.alpha}")
+                        Log.d("EditorActivity", "  - hasFocus: ${editText.hasFocus()}")
+                        Log.d("EditorActivity", "  - text: '${editText.text}'")
+                        Log.d("EditorActivity", "  - background: ${editText.background}")
+                        Log.d("EditorActivity", "  - isShown: ${editText.isShown}")
+                    }
+
+                    viewModel.createNewParagraph()
+
+                    Log.d("EditorActivity", "=== AFTER createNewParagraph ===")
+                    hiddenEditText?.let { editText ->
+                        Log.d("EditorActivity", "  - width: ${editText.width}, height: ${editText.height}")
+                        Log.d("EditorActivity", "  - visibility: ${editText.visibility} (0=VISIBLE, 4=INVISIBLE, 8=GONE)")
+                        Log.d("EditorActivity", "  - hasFocus: ${editText.hasFocus()}")
+
+                        // 엔터 후 EditText 상태 강제 복원 (투명 유지)
+                        editText.post {
+                            // VISIBLE 유지 (포커스를 받으려면 VISIBLE이어야 함)
+                            if (editText.visibility != View.VISIBLE) {
+                                Log.d("EditorActivity", "  - WARNING: visibility changed to ${editText.visibility}, forcing VISIBLE")
+                                editText.visibility = View.VISIBLE
+                            }
+                            // 투명도 강제 설정 (보이지는 않음)
+                            if (editText.alpha != 0f) {
+                                Log.d("EditorActivity", "  - WARNING: alpha changed to ${editText.alpha}, forcing 0f")
+                                editText.alpha = 0f
+                            }
+                            // 배경 제거 (회색 화면 방지)
+                            if (editText.background != null) {
+                                Log.d("EditorActivity", "  - WARNING: background is not null, removing")
+                                editText.background = null
+                            }
+                            // 포커스 강제 복원 (중요!)
+                            editText.requestFocus()
+                            editText.postDelayed({
+                                if (!editText.hasFocus()) {
+                                    Log.e("EditorActivity", "  - ERROR: Focus restoration failed after Enter!")
+                                    editText.requestFocus()
+                                } else {
+                                    Log.d("EditorActivity", "  - Focus successfully restored")
+                                }
+                            }, 50)
+                            Log.d("EditorActivity", "  - Post-fix: visibility=${editText.visibility}, alpha=${editText.alpha}, hasFocus=${editText.hasFocus()}, background=${editText.background}")
+                        }
+                    }
+
+                    return true  // 이벤트 소비
+                }
+                KeyEvent.KEYCODE_DEL -> {
+                    Log.d("EditorActivity", "Backspace key (dispatchKeyEvent)")
+                    // composing 중이면 EditText가 처리하도록 super 호출
+                    val editText = hiddenEditText
+                    val isComposing = editText?.text?.let { text ->
+                        if (text is Spannable) {
+                            val composingStart = BaseInputConnection.getComposingSpanStart(text)
+                            composingStart >= 0
+                        } else {
+                            false
+                        }
+                    } ?: false
+
+                    if (isComposing) {
+                        Log.d("EditorActivity", "  - composing active, let EditText handle it")
+                        return super.dispatchKeyEvent(event)
+                    } else {
+                        Log.d("EditorActivity", "  - no composing, delete committed text")
+                        viewModel.deleteText()
+                        return true
+                    }
+                }
+                KeyEvent.KEYCODE_FORWARD_DEL -> {
+                    Log.d("EditorActivity", "Delete key (dispatchKeyEvent)")
+                    viewModel.deleteForward()
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    Log.d("EditorActivity", "Left arrow (dispatchKeyEvent)")
+                    viewModel.moveCursorLeft()
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    Log.d("EditorActivity", "Right arrow (dispatchKeyEvent)")
+                    viewModel.moveCursorRight()
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    Log.d("EditorActivity", "Up arrow (dispatchKeyEvent)")
+                    viewModel.moveCursorUp()
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    Log.d("EditorActivity", "Down arrow (dispatchKeyEvent)")
+                    viewModel.moveCursorDown()
+                    return true
+                }
+            }
+        }
+
+        // 처리하지 않은 키는 상위로 전달 (EditText의 setOnKeyListener가 받음)
+        return super.dispatchKeyEvent(event)
     }
 
     /**

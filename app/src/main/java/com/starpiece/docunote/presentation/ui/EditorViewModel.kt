@@ -84,7 +84,8 @@ class EditorViewModel(
     val renderingPipeline: RenderingPipeline, // public: MainEditorView에서 접근 필요
     val layoutEngine: LayoutEngine, // public: MainEditorView에서 getDocumentHeight() 접근 필요
     private val positionCalculator: PositionCalculator,
-    private val cursorManager: CursorManager
+    private val cursorManager: CursorManager,
+    private val documentRepository: com.starpiece.docunote.domain.document.repository.DocumentRepository // 추가
 ) : ViewModel() {
 
     // 문서 상태
@@ -109,6 +110,10 @@ class EditorViewModel(
     // 렌더링 트리거 (UI에 화면 다시 그리기 신호)
     private val _renderTrigger = MutableSharedFlow<Unit>()
     val renderTrigger: SharedFlow<Unit> = _renderTrigger.asSharedFlow()
+
+    // Composing 텍스트 상태 (한글 조합 중인 텍스트)
+    private val _composingText = MutableStateFlow("")
+    val composingText: StateFlow<String> = _composingText.asStateFlow()
 
     init {
         // 커서 깜빡임 시작
@@ -140,6 +145,62 @@ class EditorViewModel(
     }
 
     /**
+     * 문서 저장
+     *
+     * 현재 편집 중인 문서를 지정된 경로에 저장합니다.
+     *
+     * MVP Phase 1:
+     * - JSON 형식으로 저장
+     * - 동기식 저장 (UI 차단)
+     *
+     * Phase 2:
+     * - 비동기 저장 (Progress Dialog)
+     * - 자동 저장 (Auto-save)
+     * - .docx 형식 지원
+     *
+     * @param path 저장할 파일 경로 (절대 경로)
+     * @throws com.starpiece.docunote.domain.exception.InvalidDocumentException 문서 검증 실패
+     * @throws com.starpiece.docunote.domain.exception.SerializationException 직렬화 실패
+     * @throws com.starpiece.docunote.domain.exception.IOException 파일 쓰기 실패
+     */
+    suspend fun saveDocument(path: String) {
+        val document = textEditorEngine.getDocument()
+        documentRepository.saveDocument(document, path)
+        Log.d("EditorViewModel", "Document saved to: $path")
+    }
+
+    /**
+     * 문서 불러오기
+     *
+     * 지정된 경로의 파일에서 문서를 로드하고 편집기에 표시합니다.
+     *
+     * MVP Phase 1:
+     * - JSON 형식에서 로드
+     * - 커서를 문서 시작으로 이동
+     * - 레이아웃 재계산
+     *
+     * Phase 2:
+     * - 이전 커서 위치 복원
+     * - 최근 문서 목록 업데이트
+     * - .docx 형식 지원
+     *
+     * @param path 불러올 파일 경로 (절대 경로)
+     * @throws com.starpiece.docunote.domain.exception.FileNotFoundException 파일이 존재하지 않는 경우
+     * @throws com.starpiece.docunote.domain.exception.InvalidDocumentException 문서 검증 실패
+     * @throws com.starpiece.docunote.domain.exception.DeserializationException 역직렬화 실패
+     * @throws com.starpiece.docunote.domain.exception.IOException 파일 읽기 실패
+     */
+    suspend fun loadDocument(path: String) {
+        val document = documentRepository.loadDocument(path)
+        (textEditorEngine as? TextEditorEngineImpl)?.setDocument(document)
+        updateCursorPosition()
+        layoutEngine.calculateLayout(document)
+        _document.value = document
+        triggerRender()
+        Log.d("EditorViewModel", "Document loaded from: $path")
+    }
+
+    /**
      * 텍스트 입력
      *
      * @param text 삽입할 텍스트
@@ -165,7 +226,7 @@ class EditorViewModel(
     }
 
     /**
-     * 텍스트 삭제
+     * 텍스트 삭제 (Backspace)
      *
      * @param direction 삭제 방향 (기본값: BACKWARD)
      */
@@ -175,6 +236,21 @@ class EditorViewModel(
             updateCursorPosition()
             // StateFlow 업데이트는 참조 동일성 문제로 제거
             // _document.value = textEditorEngine.getDocument()
+            layoutEngine.calculateLayout(textEditorEngine.getDocument())
+            triggerRender()
+        }
+    }
+
+    /**
+     * 커서 뒤 텍스트 삭제 (Delete 키)
+     *
+     * DeleteDirection.FORWARD를 사용하여 커서 뒤의 문자를 삭제합니다.
+     */
+    fun deleteForward() {
+        viewModelScope.launch {
+            Log.d("EditorViewModel", "deleteForward() called")
+            textEditorEngine.deleteText(DeleteDirection.FORWARD)
+            updateCursorPosition()
             layoutEngine.calculateLayout(textEditorEngine.getDocument())
             triggerRender()
         }
@@ -449,6 +525,22 @@ class EditorViewModel(
     }
 
     /**
+     * Composing 텍스트 설정 (한글 조합 중인 텍스트)
+     *
+     * IME에서 한글 조합 중일 때 호출됩니다.
+     * 예: "ㄱ" → "가" → "갑" 조합 과정을 실시간으로 화면에 표시
+     *
+     * @param text 조합 중인 텍스트 (빈 문자열이면 조합 종료)
+     */
+    fun setComposingText(text: String) {
+        _composingText.value = text
+        // 렌더링 트리거 (composing 텍스트 표시용)
+        viewModelScope.launch {
+            _renderTrigger.emit(Unit)
+        }
+    }
+
+    /**
      * 렌더링 트리거
      *
      * UI에 화면을 다시 그리도록 신호를 보냅니다.
@@ -513,12 +605,21 @@ class EditorViewModelFactory(
             // RenderingPipeline 생성
             val renderingPipeline = RenderingPipeline(positionCalculator)
 
+            // DocumentRepository 생성 (E2E 테스트용)
+            val fileManager = com.starpiece.docunote.data.file.LocalFileManager(context)
+            val serializer = com.starpiece.docunote.data.serializer.JsonDocumentSerializer()
+            val documentRepository = com.starpiece.docunote.data.repository.LocalDocumentRepository(
+                fileManager = fileManager,
+                serializer = serializer
+            )
+
             return EditorViewModel(
                 textEditorEngine = textEditorEngine,
                 renderingPipeline = renderingPipeline,
                 layoutEngine = layoutEngine,
                 positionCalculator = positionCalculator,
-                cursorManager = cursorManager
+                cursorManager = cursorManager,
+                documentRepository = documentRepository
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

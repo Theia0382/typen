@@ -182,7 +182,153 @@ class MainEditorView @JvmOverloads constructor(
             }
         )
 
+        // Composing 텍스트 렌더링 (한글 조합 중)
+        renderComposingText(canvas, vm)
+
         canvas.restore()
+    }
+
+    /**
+     * Composing 텍스트 렌더링 (한글 조합 중인 텍스트)
+     *
+     * IME에서 한글 조합 중일 때 커서 위치에 실시간으로 표시합니다.
+     * 예: "ㄱ" → "가" → "갑" 조합 과정을 밑줄과 함께 표시
+     *
+     * @param canvas 렌더링 대상 Canvas
+     * @param vm EditorViewModel
+     */
+    private fun renderComposingText(canvas: Canvas, vm: EditorViewModel) {
+        val composingText = vm.composingText.value
+        if (composingText.isEmpty()) {
+            return
+        }
+
+        val cursorPos = vm.cursorPosition.value ?: return
+
+        // 커서 위치의 화면 좌표 계산
+        val cursorScreenPos = getCursorScreenPosition(cursorPos, vm) ?: return
+        val x = cursorScreenPos.x
+        val y = cursorScreenPos.y
+
+        Log.d("MainEditorView", "Composing text BEFORE render: '$composingText', cursorPos=(run='${cursorPos.run?.text}', offset=${cursorPos.offset})")
+        Log.d("MainEditorView", "Composing text screen position: x=$x, y=$y")
+
+        // Composing 텍스트 렌더링용 Paint
+        val paint = android.graphics.Paint().apply {
+            textSize = 48f  // MVP: 기본 크기 (Phase 2: Run의 fontSize 사용)
+            color = Color.BLACK
+            isAntiAlias = true
+        }
+
+        // 텍스트 렌더링
+        canvas.drawText(composingText, x, y, paint)
+
+        // 밑줄 표시 (조합 중임을 나타냄 - MS Word 스타일)
+        val textWidth = paint.measureText(composingText)
+        val underlinePaint = android.graphics.Paint().apply {
+            color = Color.BLACK
+            strokeWidth = 2f
+        }
+        canvas.drawLine(x, y + 5f, x + textWidth, y + 5f, underlinePaint)
+
+        Log.d("MainEditorView", "Composing text rendered: '$composingText' at ($x, $y), textWidth=$textWidth")
+    }
+
+    /**
+     * 커서의 화면 좌표 계산
+     *
+     * DocumentPosition으로부터 화면 픽셀 좌표를 계산합니다.
+     *
+     * @param cursorPos 커서의 DocumentPosition
+     * @param vm EditorViewModel
+     * @return 화면 좌표 (ScreenCoordinate) 또는 null
+     */
+    private fun getCursorScreenPosition(
+        cursorPos: com.starpiece.docunote.domain.layout.model.DocumentPosition,
+        vm: EditorViewModel
+    ): com.starpiece.docunote.domain.layout.model.ScreenCoordinate? {
+        // Paragraph bounds 조회 (EMU 좌표)
+        val paragraphBounds = vm.getParagraphBounds(cursorPos.paragraph)
+        if (paragraphBounds.isEmpty()) {
+            Log.w("MainEditorView", "getCursorScreenPosition: paragraph bounds is empty")
+            return null
+        }
+
+        // Paragraph 시작 위치 (EMU → 픽셀)
+        val dpi = resources.displayMetrics.densityDpi.toFloat()
+        val paragraphStartX = com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel(
+            paragraphBounds.left, dpi
+        )
+        val paragraphStartY = com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel(
+            paragraphBounds.top, dpi
+        )
+
+        Log.d("MainEditorView", "getCursorScreenPosition: paragraphStartX=$paragraphStartX, paragraphStartY=$paragraphStartY (bounds EMU: left=${paragraphBounds.left}, top=${paragraphBounds.top})")
+
+        // 🔧 수정: Paragraph의 모든 Run 폭을 누적 계산
+        // 이전 문제: targetRun만 계산 → 커서 이전 Run들의 폭이 누락됨
+        // 예: "한"글|  → "한"(44.0px) + "글"(44.0px) = 88.0px 위치에 커서
+        var accumulatedWidth = 0f
+        val targetRun = cursorPos.run
+
+        // Paragraph의 모든 Run을 순회하며 폭 계산
+        for (run in cursorPos.paragraph.runs) {
+            val paint = createPaintForRun(run)
+
+            if (run === targetRun) {
+                // 커서가 이 Run 내부에 있음 → offset까지만 계산
+                if (cursorPos.offset > 0 && cursorPos.offset <= run.text.length) {
+                    val textBeforeCursor = run.text.substring(0, cursorPos.offset)
+                    val textWidth = paint.measureText(textBeforeCursor)
+                    accumulatedWidth += textWidth
+                    Log.d("MainEditorView", "getCursorScreenPosition: targetRun='${run.text}', offset=${cursorPos.offset}, textBeforeCursor='$textBeforeCursor', width=$textWidth")
+                } else {
+                    Log.d("MainEditorView", "getCursorScreenPosition: targetRun='${run.text}', offset=${cursorPos.offset}, no text before cursor")
+                }
+                break  // 여기서 종료 (커서 이후 Run은 계산 안 함)
+            } else {
+                // 커서 이전 Run → 전체 폭 누적
+                val runWidth = paint.measureText(run.text)
+                accumulatedWidth += runWidth
+                Log.d("MainEditorView", "getCursorScreenPosition: processing previous Run='${run.text}', width=$runWidth, accumulated=$accumulatedWidth")
+            }
+        }
+
+        val finalX = paragraphStartX + accumulatedWidth
+        val finalY = paragraphStartY
+
+        Log.d("MainEditorView", "getCursorScreenPosition: FINAL position - x=$finalX (paragraphStart=$paragraphStartX + accumulated=$accumulatedWidth), y=$finalY")
+
+        return com.starpiece.docunote.domain.layout.model.ScreenCoordinate(
+            x = finalX,
+            y = finalY
+        )
+    }
+
+    /**
+     * Run의 서식을 적용한 Paint 객체 생성
+     *
+     * @param run 대상 Run
+     * @return 서식이 적용된 Paint 객체
+     */
+    private fun createPaintForRun(run: com.starpiece.docunote.domain.document.model.Run): android.graphics.Paint {
+        val format = run.format
+        return android.graphics.Paint().apply {
+            typeface = android.graphics.Typeface.create(
+                format.fontFamily,
+                when {
+                    format.bold && format.italic -> android.graphics.Typeface.BOLD_ITALIC
+                    format.bold -> android.graphics.Typeface.BOLD
+                    format.italic -> android.graphics.Typeface.ITALIC
+                    else -> android.graphics.Typeface.NORMAL
+                }
+            )
+
+            val fontSizeInPoints = format.fontSize / 2.0f
+            val dpi = resources.displayMetrics.densityDpi.toFloat()
+            textSize = fontSizeInPoints * (dpi / com.starpiece.docunote.domain.layout.CoordinateSystem.POINTS_PER_INCH)
+            isAntiAlias = true
+        }
     }
 
     /**
