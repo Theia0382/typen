@@ -564,20 +564,27 @@ class EditorViewModel(
  *
  * ViewModel 생성을 위한 Factory 클래스입니다.
  *
- * MVP Phase 1: 기본 의존성 주입 없이 직접 생성
+ * Clean Architecture 준수:
+ * - DocumentRepository를 외부에서 주입받음 (Domain Layer 인터페이스)
+ * - Presentation Layer → Domain Layer 의존성만 유지
+ * - Data Layer 직접 생성하지 않음 (DI 준비)
+ *
+ * MVP Phase 1: 수동 DI (Application에서 주입)
  * Phase 2: Hilt/Koin 등 DI 프레임워크 사용
  *
- * @property context Application Context
+ * @property context Application Context (화면 밀도 계산용)
+ * @property documentRepository 문서 저장소 (Domain Layer 인터페이스)
  */
 class EditorViewModelFactory(
-    private val context: Context
+    private val context: Context,
+    private val documentRepository: com.starpiece.docunote.domain.document.repository.DocumentRepository
 ) : ViewModelProvider.Factory {
 
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(EditorViewModel::class.java)) {
-            // MVP Phase 1: 의존성 직접 생성
-            // Phase 2: DI 컨테이너에서 주입
+            // MVP Phase 1: 의존성 직접 생성 (DocumentRepository 제외)
+            // Phase 2: DI 컨테이너에서 모든 의존성 주입
 
             // 빈 문서 생성
             val document = Document.createEmpty()
@@ -605,21 +612,14 @@ class EditorViewModelFactory(
             // RenderingPipeline 생성
             val renderingPipeline = RenderingPipeline(positionCalculator)
 
-            // DocumentRepository 생성 (E2E 테스트용)
-            val fileManager = com.starpiece.docunote.data.file.LocalFileManager(context)
-            val serializer = com.starpiece.docunote.data.serializer.JsonDocumentSerializer()
-            val documentRepository = com.starpiece.docunote.data.repository.LocalDocumentRepository(
-                fileManager = fileManager,
-                serializer = serializer
-            )
-
+            // DocumentRepository는 주입받음 (Clean Architecture 준수)
             return EditorViewModel(
                 textEditorEngine = textEditorEngine,
                 renderingPipeline = renderingPipeline,
                 layoutEngine = layoutEngine,
                 positionCalculator = positionCalculator,
                 cursorManager = cursorManager,
-                documentRepository = documentRepository
+                documentRepository = documentRepository  // 외부에서 주입
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

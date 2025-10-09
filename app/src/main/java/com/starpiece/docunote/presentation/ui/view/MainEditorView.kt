@@ -542,6 +542,15 @@ class MainEditorView @JvmOverloads constructor(
     }
 
     /**
+     * 현재 스크롤 Y 좌표 조회
+     *
+     * Configuration change 시 상태 복원을 위해 사용됩니다.
+     *
+     * @return 현재 스크롤 Y 좌표 (픽셀)
+     */
+    fun getCurrentScrollY(): Float = scrollY
+
+    /**
      * 특정 위치로 스크롤 (프로그래밍 방식)
      *
      * @param y 스크롤할 Y 좌표 (픽셀)
