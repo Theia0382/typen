@@ -32,7 +32,12 @@ import kotlinx.coroutines.launch
  * - 3단 레이아웃 UI 컴포넌트 생명주기 관리
  * - ViewModel 초기화 및 연결
  * - StateFlow 구독 및 UI 업데이트
- * - 키보드 입력 처리 (InvisibleIMEEditText 사용)
+ * - EditorView 인터페이스 구현 (MVP Pattern)
+ *
+ * MVP Pattern:
+ * - EditorView 인터페이스 구현 (View 책임)
+ * - EditorPresenter를 통한 비즈니스 로직 위임
+ * - Activity는 순수한 UI 업데이트만 담당
  *
  * MVP Phase 1 간소화:
  * - 단일 Activity (멀티 액티비티 없음)
@@ -67,7 +72,7 @@ import kotlinx.coroutines.launch
  * </activity>
  * ```
  */
-class EditorActivity : AppCompatActivity() {
+class EditorActivity : AppCompatActivity(), EditorView {
 
     // 상태 복원 키 (Configuration change 대응)
     private companion object {
@@ -98,6 +103,9 @@ class EditorActivity : AppCompatActivity() {
     // 키보드 단축키 관리 (Phase 2)
     private lateinit var keyboardShortcutManager: KeyboardShortcutManager
 
+    // MVP Presenter
+    private lateinit var presenter: EditorPresenter
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -121,6 +129,10 @@ class EditorActivity : AppCompatActivity() {
         pageThumbnailPanel = views.pageThumbnailPanel
         editorToolbar = views.editorToolbar
         statusBar = views.statusBar
+
+        // Presenter 생성 (ViewModel 초기화 후)
+        presenter = EditorPresenter(this, viewModel)
+        Log.d("EditorActivity", "EditorPresenter created")
 
         // 키보드 입력 설정 (mainEditorView가 할당된 후에 호출)
         setupKeyboardInput()
@@ -349,11 +361,53 @@ class EditorActivity : AppCompatActivity() {
         Log.d("EditorActivity", "KeyboardShortcutManager initialized (Phase 2 준비)")
     }
 
+    // ========================================
+    // EditorView 인터페이스 구현 (MVP Pattern)
+    // ========================================
+
+    /**
+     * 문서 렌더링
+     *
+     * MainEditorView.invalidate()를 호출하여 화면을 다시 그립니다.
+     */
+    override fun renderDocument() {
+        mainEditorView.invalidate()
+    }
+
+    /**
+     * 툴바 상태 업데이트 (Phase 2)
+     *
+     * 현재 커서 위치의 서식과 정렬 상태를 툴바에 반영합니다.
+     */
+    override fun updateToolbar(format: com.starpiece.docunote.domain.editor.model.SimpleTextFormat, alignment: com.starpiece.docunote.domain.document.model.TextAlignment) {
+        // Phase 2: toolbarPanel 활성화 시 구현
+        // toolbarPanel.updateFormatState(format)
+        // toolbarPanel.updateAlignmentState(alignment)
+    }
+
+    /**
+     * Undo/Redo 버튼 상태 업데이트 (Phase 2)
+     */
+    override fun updateUndoRedoButtons(canUndo: Boolean, canRedo: Boolean) {
+        // Phase 2: editorToolbar 활성화 시 구현
+        // editorToolbar.setUndoEnabled(canUndo)
+        // editorToolbar.setRedoEnabled(canRedo)
+    }
+
+    /**
+     * 페이지 정보 업데이트 (Phase 2)
+     */
+    override fun updatePageInfo(current: Int, total: Int) {
+        // Phase 2: statusBar 활성화 시 구현
+        // statusBar.setPageInfo(current, total)
+    }
+
     /**
      * 키보드 표시
+     *
+     * InvisibleIMEEditText에 포커스를 주고 소프트 키보드를 표시합니다.
      */
-    private fun showKeyboard() {
-        // TextInputHandler의 InvisibleIMEEditText를 통해 표시
+    override fun showKeyboard() {
         val rootLayout = findViewById<ViewGroup>(android.R.id.content)
         val imeEditText = rootLayout.findViewWithTag<View>("InvisibleIMEEditText")
 
@@ -366,8 +420,10 @@ class EditorActivity : AppCompatActivity() {
 
     /**
      * 키보드 숨기기
+     *
+     * InvisibleIMEEditText에서 포커스를 제거하고 소프트 키보드를 숨깁니다.
      */
-    private fun hideKeyboard() {
+    override fun hideKeyboard() {
         val rootLayout = findViewById<ViewGroup>(android.R.id.content)
         val imeEditText = rootLayout.findViewWithTag<View>("InvisibleIMEEditText")
 
@@ -375,6 +431,24 @@ class EditorActivity : AppCompatActivity() {
             val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
             imm.hideSoftInputFromWindow(editText.windowToken, 0)
         }
+    }
+
+    /**
+     * 저장 중 표시 (Phase 2)
+     */
+    override fun showSaving() {
+        // Phase 2: statusBar 활성화 시 구현
+        // statusBar.showSaving()
+        Log.d("EditorActivity", "Saving document...")
+    }
+
+    /**
+     * 에러 메시지 표시 (Phase 2)
+     */
+    override fun showError(message: String) {
+        // Phase 2: statusBar 활성화 시 구현
+        // statusBar.showError(message)
+        Log.e("EditorActivity", "Error: $message")
     }
 
     /**
