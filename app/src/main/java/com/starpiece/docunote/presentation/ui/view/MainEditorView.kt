@@ -159,9 +159,9 @@ class MainEditorView @JvmOverloads constructor(
         Log.d("MainEditorView", "Applying canvas.translate(0f, $translateY) - HEADER=$headerHeightPx, scrollY=$scrollY")
         canvas.translate(0f, translateY)
 
-        // 문서 렌더링 (StateFlow 대신 직접 엔진에서 가져옴)
+        // 문서 렌더링 (ViewState에서 가져옴)
         val document = vm.textEditorEngine.getDocument()
-        val cursorPosition = vm.cursorPosition.value
+        val cursorPosition = vm.viewState.value.cursorPosition
 
         // 디버깅: 렌더링할 텍스트 확인
         val totalText = document.sections.flatMap { it.paragraphs }
@@ -198,12 +198,12 @@ class MainEditorView @JvmOverloads constructor(
      * @param vm EditorViewModel
      */
     private fun renderComposingText(canvas: Canvas, vm: EditorViewModel) {
-        val composingText = vm.composingText.value
+        val composingText = vm.viewState.value.composingText
         if (composingText.isEmpty()) {
             return
         }
 
-        val cursorPos = vm.cursorPosition.value ?: return
+        val cursorPos = vm.viewState.value.cursorPosition ?: return
 
         // 커서 위치의 화면 좌표 계산
         val cursorScreenPos = getCursorScreenPosition(cursorPos, vm) ?: return

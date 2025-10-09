@@ -23,12 +23,12 @@ import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
-import kotlinx.coroutines.flow.MutableSharedFlow
+import com.starpiece.docunote.presentation.ui.state.EditorViewState
+import com.starpiece.docunote.presentation.ui.input.InputMode
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -95,34 +95,38 @@ class EditorViewModel(
     // 커서 위치 상태 (내부용 - CursorPosition)
     private val _cursorPosition = MutableStateFlow<CursorPosition?>(null)
 
-    // 렌더링용 커서 위치 (DocumentPosition)
-    val cursorPosition: StateFlow<DocumentPosition?> = MutableStateFlow<DocumentPosition?>(null)
-    private val _cursorPositionForRendering = cursorPosition as MutableStateFlow<DocumentPosition?>
+    // 통합 ViewState (개별 StateFlow → 단일 ViewState)
+    private val _viewState = MutableStateFlow(
+        EditorViewState(
+            renderVersion = 0,
+            currentFormat = SimpleTextFormat(),
+            currentAlignment = TextAlignment.LEFT,
+            cursorPosition = null,
+            inputMode = InputMode.TextInput,
+            composingText = ""
+        )
+    )
+    val viewState: StateFlow<EditorViewState> = _viewState.asStateFlow()
 
-    // 현재 서식 상태 (다음 입력에 적용)
-    private val _currentFormat = MutableStateFlow(SimpleTextFormat())
-    val currentFormat: StateFlow<SimpleTextFormat> = _currentFormat.asStateFlow()
-
-    // 현재 정렬 상태
-    private val _currentAlignment = MutableStateFlow(TextAlignment.LEFT)
-    val currentAlignment: StateFlow<TextAlignment> = _currentAlignment.asStateFlow()
-
-    // 렌더링 트리거 (UI에 화면 다시 그리기 신호)
-    private val _renderTrigger = MutableSharedFlow<Unit>()
-    val renderTrigger: SharedFlow<Unit> = _renderTrigger.asSharedFlow()
-
-    // Composing 텍스트 상태 (한글 조합 중인 텍스트)
-    private val _composingText = MutableStateFlow("")
-    val composingText: StateFlow<String> = _composingText.asStateFlow()
+    /**
+     * ViewState 업데이트 헬퍼 메서드
+     *
+     * StateFlow.update {}를 사용하여 불필요한 상태 복사 방지
+     */
+    private fun updateViewState(block: EditorViewState.() -> EditorViewState) {
+        _viewState.update(block)
+    }
 
     init {
         // 커서 깜빡임 시작
         cursorManager.showCursor()
 
-        // 커서 깜빡임 시 렌더링 트리거
+        // 커서 깜빡임 시 렌더링 트리거 (ViewState 업데이트)
         cursorManager.setRenderCallback {
             viewModelScope.launch {
-                _renderTrigger.emit(Unit)
+                updateViewState {
+                    copy(renderVersion = renderVersion + 1)
+                }
             }
         }
 
@@ -140,7 +144,9 @@ class EditorViewModel(
         updateCursorPosition()
         viewModelScope.launch {
             _document.value = textEditorEngine.getCursorPosition().section.parentDocument ?: Document()
-            triggerRender()
+            updateViewState {
+                copy(renderVersion = renderVersion + 1)
+            }
         }
     }
 
@@ -196,7 +202,9 @@ class EditorViewModel(
         updateCursorPosition()
         layoutEngine.calculateLayout(document)
         _document.value = document
-        triggerRender()
+        updateViewState {
+            copy(renderVersion = renderVersion + 1)
+        }
         Log.d("EditorViewModel", "Document loaded from: $path")
     }
 
@@ -221,7 +229,12 @@ class EditorViewModel(
             Log.d("EditorViewModel", "After insertText: Paragraphs=$paragraphCount, TotalText='$totalText'")
 
             layoutEngine.calculateLayout(textEditorEngine.getDocument())
-            triggerRender()
+            updateViewState {
+                copy(
+                    renderVersion = renderVersion + 1,
+                    documentModified = true
+                )
+            }
         }
     }
 
@@ -237,7 +250,12 @@ class EditorViewModel(
             // StateFlow 업데이트는 참조 동일성 문제로 제거
             // _document.value = textEditorEngine.getDocument()
             layoutEngine.calculateLayout(textEditorEngine.getDocument())
-            triggerRender()
+            updateViewState {
+                copy(
+                    renderVersion = renderVersion + 1,
+                    documentModified = true
+                )
+            }
         }
     }
 
@@ -252,7 +270,12 @@ class EditorViewModel(
             textEditorEngine.deleteText(DeleteDirection.FORWARD)
             updateCursorPosition()
             layoutEngine.calculateLayout(textEditorEngine.getDocument())
-            triggerRender()
+            updateViewState {
+                copy(
+                    renderVersion = renderVersion + 1,
+                    documentModified = true
+                )
+            }
         }
     }
 
@@ -275,7 +298,9 @@ class EditorViewModel(
             updateCursorPosition()
 
             Log.d("EditorViewModel", "Cursor position updated, triggering render")
-            triggerRender()
+            updateViewState {
+                copy(renderVersion = renderVersion + 1)
+            }
         }
     }
 
@@ -288,7 +313,9 @@ class EditorViewModel(
             textEditorEngine.moveCursor(com.starpiece.docunote.domain.editor.model.CursorDirection.LEFT)
             updateCursorPosition()
             Log.d("EditorViewModel", "Cursor moved left: ${_cursorPosition.value}")
-            triggerRender()
+            updateViewState {
+                copy(renderVersion = renderVersion + 1)
+            }
         }
     }
 
@@ -301,7 +328,9 @@ class EditorViewModel(
             textEditorEngine.moveCursor(com.starpiece.docunote.domain.editor.model.CursorDirection.RIGHT)
             updateCursorPosition()
             Log.d("EditorViewModel", "Cursor moved right: ${_cursorPosition.value}")
-            triggerRender()
+            updateViewState {
+                copy(renderVersion = renderVersion + 1)
+            }
         }
     }
 
@@ -355,7 +384,9 @@ class EditorViewModel(
             updateCursorPosition()
 
             Log.d("EditorViewModel", "moveCursorUp: Moved to paragraph index ${currentParaIndex - 1}")
-            triggerRender()
+            updateViewState {
+                copy(renderVersion = renderVersion + 1)
+            }
         }
     }
 
@@ -409,7 +440,9 @@ class EditorViewModel(
             updateCursorPosition()
 
             Log.d("EditorViewModel", "moveCursorDown: Moved to paragraph index ${currentParaIndex + 1}")
-            triggerRender()
+            updateViewState {
+                copy(renderVersion = renderVersion + 1)
+            }
         }
     }
 
@@ -424,7 +457,12 @@ class EditorViewModel(
     fun applyFormat(format: SimpleTextFormat) {
         viewModelScope.launch {
             textEditorEngine.applyFormat(format)
-            _currentFormat.value = format
+            updateViewState {
+                copy(
+                    currentFormat = format,
+                    renderVersion = renderVersion + 1
+                )
+            }
         }
     }
 
@@ -432,7 +470,8 @@ class EditorViewModel(
      * Bold 토글
      */
     fun toggleBold() {
-        val newFormat = _currentFormat.value.copy(isBold = !_currentFormat.value.isBold)
+        val currentFormat = _viewState.value.currentFormat
+        val newFormat = currentFormat.copy(isBold = !currentFormat.isBold)
         applyFormat(newFormat)
     }
 
@@ -440,7 +479,8 @@ class EditorViewModel(
      * Italic 토글
      */
     fun toggleItalic() {
-        val newFormat = _currentFormat.value.copy(isItalic = !_currentFormat.value.isItalic)
+        val currentFormat = _viewState.value.currentFormat
+        val newFormat = currentFormat.copy(isItalic = !currentFormat.isItalic)
         applyFormat(newFormat)
     }
 
@@ -450,7 +490,8 @@ class EditorViewModel(
      * @param fontSize 폰트 크기
      */
     fun setFontSize(fontSize: FontSize) {
-        val newFormat = _currentFormat.value.copy(fontSize = fontSize)
+        val currentFormat = _viewState.value.currentFormat
+        val newFormat = currentFormat.copy(fontSize = fontSize)
         applyFormat(newFormat)
     }
 
@@ -465,11 +506,16 @@ class EditorViewModel(
     fun applyAlignment(alignment: TextAlignment) {
         viewModelScope.launch {
             textEditorEngine.applyAlignment(alignment)
-            _currentAlignment.value = alignment
             // StateFlow 업데이트는 참조 동일성 문제로 제거
             // _document.value = textEditorEngine.getDocument()
             layoutEngine.calculateLayout(textEditorEngine.getDocument())
-            triggerRender()
+            updateViewState {
+                copy(
+                    currentAlignment = alignment,
+                    renderVersion = renderVersion + 1,
+                    documentModified = true
+                )
+            }
         }
     }
 
@@ -488,7 +534,12 @@ class EditorViewModel(
             Log.d("EditorViewModel", "After createNewParagraph: Paragraphs=$paragraphCount")
 
             layoutEngine.calculateLayout(textEditorEngine.getDocument())
-            triggerRender()
+            updateViewState {
+                copy(
+                    renderVersion = renderVersion + 1,
+                    documentModified = true
+                )
+            }
         }
     }
 
@@ -515,13 +566,17 @@ class EditorViewModel(
         _cursorPosition.value = position
         cursorManager.updatePosition(position)
 
-        // CursorPosition을 DocumentPosition으로 변환
-        _cursorPositionForRendering.value = DocumentPosition(
+        // CursorPosition을 DocumentPosition으로 변환하여 ViewState 업데이트
+        val documentPosition = DocumentPosition(
             section = position.section,
             paragraph = position.paragraph,
             run = position.run,
             offset = position.offset
         )
+
+        updateViewState {
+            copy(cursorPosition = documentPosition)
+        }
     }
 
     /**
@@ -533,20 +588,12 @@ class EditorViewModel(
      * @param text 조합 중인 텍스트 (빈 문자열이면 조합 종료)
      */
     fun setComposingText(text: String) {
-        _composingText.value = text
-        // 렌더링 트리거 (composing 텍스트 표시용)
-        viewModelScope.launch {
-            _renderTrigger.emit(Unit)
+        updateViewState {
+            copy(
+                composingText = text,
+                renderVersion = renderVersion + 1
+            )
         }
-    }
-
-    /**
-     * 렌더링 트리거
-     *
-     * UI에 화면을 다시 그리도록 신호를 보냅니다.
-     */
-    private suspend fun triggerRender() {
-        _renderTrigger.emit(Unit)
     }
 
     /**

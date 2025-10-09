@@ -243,34 +243,61 @@ class EditorActivity : AppCompatActivity() {
 
     /**
      * ViewModel StateFlow 구독
+     *
+     * ViewState 통합 패턴 (Section 6 해결방안 2.3):
+     * - 개별 StateFlow 4개 → 단일 EditorViewState 1개로 통합
+     * - 4개 lifecycleScope.launch → 1개 collect로 간소화
+     * - updateUI() 메서드로 모든 UI 업데이트 중앙화
      */
     private fun observeViewModel() {
-        // 렌더링 트리거 구독
+        // 단일 collect로 모든 상태 감시
         lifecycleScope.launch {
-            viewModel.renderTrigger.collect {
-                mainEditorView.invalidate()  // View 재렌더링
+            viewModel.viewState.collect { state ->
+                updateUI(state)
             }
         }
+    }
 
-        // 현재 서식 상태 구독
-        lifecycleScope.launch {
-            viewModel.currentFormat.collect { format ->
-                toolbarPanel.updateFormatState(format)
-            }
+    /**
+     * UI 업데이트 (단일 진입점)
+     *
+     * EditorViewState의 모든 변경사항을 UI에 반영합니다.
+     * Phase 2/3에서 상태가 추가되어도 이 메서드만 수정하면 됩니다.
+     *
+     * @param state 현재 EditorViewState
+     */
+    private fun updateUI(state: com.starpiece.docunote.presentation.ui.state.EditorViewState) {
+        // 렌더링 (renderVersion이 변경되면 재렌더링)
+        if (state.renderVersion > 0) {
+            mainEditorView.invalidate()
         }
 
-        // 현재 정렬 상태 구독
-        lifecycleScope.launch {
-            viewModel.currentAlignment.collect { alignment ->
-                toolbarPanel.updateAlignmentState(alignment)
-            }
-        }
+        // Phase 2: 툴바 상태 업데이트
+        toolbarPanel.updateFormatState(state.currentFormat)
+        toolbarPanel.updateAlignmentState(state.currentAlignment)
 
-        // 커서 위치 구독 (Phase 2: 커서 표시 최적화)
-        lifecycleScope.launch {
-            viewModel.cursorPosition.collect { position ->
-                // MVP: 전체 화면 재렌더링
-                mainEditorView.invalidate()
+        // Phase 2: Undo/Redo 버튼
+        // editorToolbar.setUndoEnabled(state.canUndo)
+        // editorToolbar.setRedoEnabled(state.canRedo)
+
+        // Phase 2: 페이지 정보
+        // statusBar.setPageInfo(state.currentPage, state.totalPages)
+
+        // Phase 2: 줌 레벨
+        // mainEditorView.setZoom(state.zoomLevel)
+
+        // 저장 상태
+        when (state.savingState) {
+            com.starpiece.docunote.presentation.ui.state.EditorViewState.SavingState.Idle -> {
+                // 정상 상태
+            }
+            com.starpiece.docunote.presentation.ui.state.EditorViewState.SavingState.Saving -> {
+                // Phase 2: statusBar.showSaving()
+                Log.d("EditorActivity", "Saving document...")
+            }
+            is com.starpiece.docunote.presentation.ui.state.EditorViewState.SavingState.Error -> {
+                // Phase 2: statusBar.showError(state.savingState.message)
+                Log.e("EditorActivity", "Save error: ${state.savingState.message}")
             }
         }
     }
