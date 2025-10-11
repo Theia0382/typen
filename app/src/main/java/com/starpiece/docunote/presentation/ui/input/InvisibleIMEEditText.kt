@@ -6,6 +6,7 @@ import android.text.Editable
 import android.text.InputType
 import android.text.Spannable
 import android.text.TextWatcher
+import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.BaseInputConnection
@@ -122,6 +123,10 @@ class InvisibleIMEEditText(
         LEFT, RIGHT, UP, DOWN
     }
 
+    companion object {
+        private const val TAG = "InvisibleIMEEditText"
+    }
+
     // 리스너 참조 (메모리 누수 방지를 위해 저장)
     private val textWatcher: TextWatcher
     private val keyListener: OnKeyListener
@@ -189,40 +194,47 @@ class InvisibleIMEEditText(
     }
 
     /**
-     * TextWatcher 생성 (한글 IME 처리 포함)
+     * TextWatcher 생성 (옵션 A: 간결한 선택적 삭제 방식)
+     *
+     * 옵션 A 특징:
+     * - afterTextChanged만 사용 (beforeTextChanged, onTextChanged 사용 안 함)
+     * - composing 시작 위치를 기준으로 확정 텍스트와 조합 텍스트 분리
+     * - editable.delete(0, composingStart)로 선택적 삭제
+     * - isEmpty() 체크로 재귀 방지
      */
     private fun createTextWatcher() = object : TextWatcher {
-        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
-            // 변경 전 상태는 사용하지 않음
+        override fun beforeTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+            // 사용 안 함
         }
 
         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-            val text = s ?: return
-
-            // Composing 상태 확인 (한글 조합 중)
-            val composingText = extractComposingText(text)
-            if (composingText != null) {
-                callbacks.onComposingText(composingText)
-                return
-            }
-
-            // Composing이 아니면 조합 종료
-            callbacks.onComposingText("")
-
-            // 커밋된 텍스트 처리
-            if (count > 0 && text.isNotEmpty()) {
-                val newText = text.substring(start, start + count)
-                if (newText.isNotEmpty()) {
-                    callbacks.onTextCommitted(newText)
-                }
-            }
+            // 사용 안 함
         }
 
         override fun afterTextChanged(s: Editable?) {
             s?.let { editable ->
-                // Composing이 아니면 EditText 내용 클리어 (다음 입력 준비)
-                if (!editable.isComposing()) {
-                    editable.clear()
+                // 빈 상태면 즉시 종료 (재귀 방지)
+                if (editable.isEmpty()) {
+                    Log.d(TAG, "afterTextChanged: isEmpty=true, 재귀 종료")
+                    return
+                }
+
+                // composing 시작 위치 (composing 없으면 editable.length)
+                val composingStart = getComposingStart(editable)
+                Log.d(TAG, "afterTextChanged: editable='$editable', composingStart=$composingStart")
+
+                // composing 텍스트 콜백
+                extractComposingText(editable)?.let { composingText ->
+                    Log.d(TAG, "composing text: '$composingText'")
+                    callbacks.onComposingText(composingText)
+                }
+
+                // 확정된 텍스트 처리 (0부터 composingStart까지)
+                if (composingStart > 0) {
+                    val committedText = editable.subSequence(0, composingStart).toString()
+                    Log.d(TAG, "committed text: '$committedText' (deleting 0..$composingStart)")
+                    callbacks.onTextCommitted(committedText)
+                    editable.delete(0, composingStart)
                 }
             }
         }
@@ -272,6 +284,23 @@ class InvisibleIMEEditText(
             }
             else -> false
         }
+    }
+
+    /**
+     * composing이 시작되는 위치를 반환합니다.
+     * composing이 없으면 editable.length를 반환합니다.
+     *
+     * @param text EditText 텍스트
+     * @return composing 시작 위치 (composing 없으면 text.length)
+     */
+    private fun getComposingStart(text: CharSequence): Int {
+        if (text !is Spannable) return text.length
+
+        val start = BaseInputConnection.getComposingSpanStart(text)
+        val end = BaseInputConnection.getComposingSpanEnd(text)
+
+        // composing이 유효하면 시작 위치, 아니면 텍스트 끝
+        return if (start >= 0 && end > start) start else text.length
     }
 
     /**
