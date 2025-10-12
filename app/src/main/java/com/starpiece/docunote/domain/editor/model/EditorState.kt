@@ -5,14 +5,19 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
 
 /**
- * 커서 위치 정보
+ * 커서 위치 정보 (Paragraph 기반)
+ *
+ * Phase 1.5 변경 사항:
+ * - Run 필드 제거 → Run은 내부 저장 구조일 뿐, 커서는 Paragraph 전체 텍스트 기준
+ * - offset 의미 변경 → Run 내 offset → Paragraph 전체 offset
+ *
+ * 업계 표준 부합:
+ * - MS Word: Character Position (CP) - 문서 전체 절대 오프셋
+ * - Google Docs: Absolute Index - 단일 텍스트 버퍼 인덱스
  *
  * 텍스트 편집 중 현재 커서의 위치를 나타냅니다.
- * Document → Section → Paragraph → Run → offset 계층 구조를 반영합니다.
- *
- * MVP Phase 1 간소화:
- * - Run 레벨 정밀도 지원
- * - offset은 Run 내 문자 위치 (0-based)
+ * Document → Section → Paragraph 계층 구조를 반영하며,
+ * Run은 내부 구현 세부사항으로 숨겨집니다.
  *
  * Phase 2 추가:
  * - 선택 영역 지원 (start, end 위치)
@@ -20,57 +25,44 @@ import com.starpiece.docunote.domain.document.model.Section
  *
  * @property section 커서가 위치한 Section
  * @property paragraph 커서가 위치한 Paragraph
- * @property run 커서가 위치한 Run (null 가능: Paragraph가 비어있는 경우)
- * @property offset Run 내 문자 오프셋 (0-based, 0 = Run 시작, run.text.length = Run 끝)
+ * @property offset Paragraph 전체 텍스트의 오프셋 (0 ~ paragraph.getTextLength())
  *
  * 사용 예시:
  * ```kotlin
+ * // "Hello World" (Run1: "Hello ", Run2: "World")
  * val cursorPosition = CursorPosition(
  *     section = document.sections.first(),
  *     paragraph = document.sections.first().paragraphs.first(),
- *     run = paragraph.runs.first(),
- *     offset = 5 // "Hello|" (| 는 커서)
+ *     offset = 6 // "Hello |World" (| 는 커서, Paragraph 전체 기준)
  * )
  * ```
  */
 data class CursorPosition(
     val section: Section,
     val paragraph: Paragraph,
-    val run: Run?,
-    val offset: Int
+    val offset: Int  // Paragraph 기준 절대 오프셋
 ) {
     /**
-     * 커서 위치가 유효한지 검증
+     * 커서 위치 유효성 검증
      *
-     * MVP: offset이 0 이상이면 유효
-     * Phase 2: Run이 null이 아니면 offset <= run.text.length 검증
+     * offset이 Paragraph 텍스트 길이 범위 내에 있는지 확인합니다.
+     * 끝점(length)은 유효합니다 (커서가 텍스트 끝에 있을 수 있음).
      *
-     * @return 유효하면 true
+     * @return 유효하면 true, 그렇지 않으면 false
      */
     fun isValid(): Boolean {
-        if (offset < 0) return false
-        if (run != null && offset > run.text.length) return false
-        return true
+        return offset >= 0 && offset <= paragraph.getTextLength()
     }
 
     /**
-     * Paragraph 시작 위치인지 확인
-     *
-     * @return Paragraph 시작이면 true
+     * Paragraph 시작점 여부
      */
-    fun isAtParagraphStart(): Boolean {
-        return offset == 0 && (run == null || run == paragraph.runs.firstOrNull())
-    }
+    fun isAtParagraphStart(): Boolean = offset == 0
 
     /**
-     * Paragraph 끝 위치인지 확인
-     *
-     * @return Paragraph 끝이면 true
+     * Paragraph 끝점 여부
      */
-    fun isAtParagraphEnd(): Boolean {
-        val lastRun = paragraph.runs.lastOrNull() ?: return true
-        return run == lastRun && offset == run.text.length
-    }
+    fun isAtParagraphEnd(): Boolean = offset == paragraph.getTextLength()
 }
 
 /**

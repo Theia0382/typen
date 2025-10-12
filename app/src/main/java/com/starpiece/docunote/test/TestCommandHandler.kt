@@ -251,8 +251,13 @@ class TestCommandHandler private constructor(
             appendLine("========== Cursor Position ==========")
             appendLine("Section: ${document.sections.indexOf(cursorPos.section)}")
             appendLine("Paragraph: ${cursorPos.section.paragraphs.indexOf(cursorPos.paragraph)}")
-            appendLine("Run: ${cursorPos.run?.let { cursorPos.paragraph.runs.indexOf(it) } ?: -1}")
-            appendLine("Offset: ${cursorPos.offset}")
+            // Phase 1.5: Paragraph offset으로 변경 (Run은 내부 구현)
+            appendLine("Offset (Paragraph): ${cursorPos.offset}")
+
+            // 디버그용: Run 정보 표시 (내부 매핑 결과)
+            val (run, runOffset) = cursorPos.paragraph.mapToRun(cursorPos.offset)
+            appendLine("  -> Run: ${run?.let { cursorPos.paragraph.runs.indexOf(it) } ?: -1}")
+            appendLine("  -> Offset (Run): $runOffset")
 
             appendLine("========== View State ==========")
             appendLine("Current Format:")

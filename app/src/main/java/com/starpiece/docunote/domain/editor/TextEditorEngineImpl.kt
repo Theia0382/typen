@@ -41,12 +41,11 @@ class TextEditorEngineImpl(
     private val layoutEngine: LayoutEngine
 ) : TextEditorEngine {
 
-    // 현재 커서 위치
+    // 현재 커서 위치 (Phase 1.5: Paragraph 기반)
     private var cursorPosition: CursorPosition = CursorPosition(
         section = document.sections.first(),
         paragraph = document.sections.first().paragraphs.first(),
-        run = document.sections.first().paragraphs.first().runs.firstOrNull(),
-        offset = 0
+        offset = 0  // Paragraph 시작
     )
 
     // 다음 입력에 적용될 서식 (MVP: 선택 영역 없으므로 이것만 사용)
@@ -55,24 +54,25 @@ class TextEditorEngineImpl(
     override fun insertText(text: String) {
         if (text.isEmpty()) return
 
-        // 1. 현재 Run 가져오기 (없으면 생성)
-        val currentRun = getCurrentRun()
+        val paragraph = cursorPosition.paragraph
+        val paragraphOffset = cursorPosition.offset
+
+        // 1. Paragraph offset → Run 매핑 (내부 처리)
+        val (targetRun, runOffset) = paragraph.mapToRun(paragraphOffset)
+        val currentRun = targetRun ?: getCurrentRun()
         val desiredFormat = currentFormat.toTextFormat()
 
         // 2. 서식이 다르면 Run 분할 및 새 Run 생성
         if (currentRun.format != desiredFormat) {
-            val paragraph = cursorPosition.paragraph
-            val offset = cursorPosition.offset
-
             Log.d("INSERT_TEXT", "Format mismatch detected. Current: ${currentRun.format}, Desired: $desiredFormat")
-            Log.d("INSERT_TEXT", "Current run text: '${currentRun.text}', offset: $offset")
+            Log.d("INSERT_TEXT", "Current run text: '${currentRun.text}', runOffset: $runOffset, paragraphOffset: $paragraphOffset")
 
-            // 2.1. 현재 Run을 offset 위치에서 분할 (중간인 경우)
-            if (offset > 0 && offset < currentRun.text.length) {
-                val rightRun = currentRun.split(offset)
+            // 2.1. 현재 Run을 runOffset 위치에서 분할 (중간인 경우)
+            if (runOffset > 0 && runOffset < currentRun.text.length) {
+                val rightRun = currentRun.split(runOffset)
                 val runIndex = paragraph.elements.indexOf(currentRun)
                 paragraph.addElement(rightRun, runIndex + 1)
-                Log.d("INSERT_TEXT", "Run split at offset $offset. Left: '${currentRun.text}', Right: '${rightRun.text}'")
+                Log.d("INSERT_TEXT", "Run split at runOffset $runOffset. Left: '${currentRun.text}', Right: '${rightRun.text}'")
             }
 
             // 2.2. 새 Run 생성 (원하는 서식으로)
@@ -83,7 +83,7 @@ class TextEditorEngineImpl(
             Log.d("INSERT_TEXT", "Created new Run with text: '$text', format: $desiredFormat")
 
             // 2.3. 새 Run을 적절한 위치에 삽입
-            val insertIndex = if (offset >= currentRun.text.length) {
+            val insertIndex = if (runOffset >= currentRun.text.length) {
                 // 끝에 삽입: 현재 Run 다음
                 paragraph.elements.indexOf(currentRun) + 1
             } else {
@@ -99,28 +99,27 @@ class TextEditorEngineImpl(
                 paragraph.removeElement(currentRun)
             }
 
-            // 2.4b. 커서를 새 Run 끝으로 이동
+            // 2.4b. 커서 이동 (단순! Paragraph offset만 변경)
             cursorPosition = cursorPosition.copy(
-                run = newRun,
-                offset = text.length
+                offset = paragraphOffset + text.length
             )
-            Log.d("INSERT_TEXT", "Cursor moved to new Run, offset: ${text.length}")
+            Log.d("INSERT_TEXT", "Cursor moved to offset: ${cursorPosition.offset}")
         } else {
             // 3. 서식이 같으면 기존 Run에 삽입
-            Log.d("INSERT_TEXT", "Format match. Inserting into current run.")
-            currentRun.insertText(cursorPosition.offset, text)
+            Log.d("INSERT_TEXT", "Format match. Inserting into current run at runOffset: $runOffset")
+            currentRun.insertText(runOffset, text)
 
-            // 커서 위치 갱신 (삽입된 텍스트 뒤로)
+            // 커서 위치 갱신 (단순! Paragraph offset만 변경)
             cursorPosition = cursorPosition.copy(
-                offset = cursorPosition.offset + text.length
+                offset = paragraphOffset + text.length
             )
         }
 
         // 4. 레이아웃 무효화
-        layoutEngine.invalidate(cursorPosition.paragraph)
+        layoutEngine.invalidate(paragraph)
 
         // 5. Run 자동 병합 (서식 최적화)
-        mergeAdjacentRunsWithSameFormat(cursorPosition.paragraph)
+        mergeAdjacentRunsWithSameFormat(paragraph)
     }
 
     override fun deleteText(direction: DeleteDirection) {
@@ -131,288 +130,209 @@ class TextEditorEngineImpl(
     }
 
     /**
-     * Backspace 동작 (이전 문자 삭제)
+     * Backspace 동작 (Paragraph 기반)
      *
-     * 3계층 삭제 구조:
-     * - Level 1: Run 내부 삭제 (offset > 0)
-     * - Level 2: Run 간 삭제 (같은 Paragraph 내, 이전 Run의 마지막 문자 삭제)
-     * - Level 3: Paragraph 간 병합 (Paragraph 시작점)
+     * Phase 1.5 변경:
+     * - Paragraph offset 기반으로 동작
+     * - Level 2 (Run 간 삭제) 로직 단순화
      *
-     * Run 경계 문제 수정 (2025-10-12):
-     * - Level 2 로직 추가하여 Run 간 삭제 지원
+     * 2단계 구조:
+     * - Level 1: Paragraph 내부 삭제 (offset > 0)
+     * - Level 2: Paragraph 간 병합 (offset == 0)
      */
     private fun deleteBackward() {
         if (cursorPosition.offset > 0) {
-            // Level 1: Run 내부 삭제
-            val currentRun = getCurrentRun()
-            currentRun.deleteText(cursorPosition.offset - 1, cursorPosition.offset)
-            cursorPosition = cursorPosition.copy(offset = cursorPosition.offset - 1)
-            layoutEngine.invalidate(cursorPosition.paragraph)
-        } else {
-            // Level 2: Run 간 삭제 (같은 Paragraph 내)
-            val currentParagraph = cursorPosition.paragraph
-            val currentRun = cursorPosition.run ?: return
-            val currentRunIndex = currentParagraph.runs.indexOf(currentRun)
+            // Level 1: Paragraph 내부 삭제 (단순!)
+            val paragraph = cursorPosition.paragraph
+            val deleteOffset = cursorPosition.offset - 1
 
-            if (currentRunIndex > 0) {
-                // 이전 Run의 마지막 문자 삭제
-                val previousRun = currentParagraph.runs[currentRunIndex - 1]
+            // Paragraph offset → Run 매핑 (내부 처리)
+            val (targetRun, runOffset) = paragraph.mapToRun(deleteOffset)
 
-                if (previousRun.text.isNotEmpty()) {
-                    val deleteOffset = previousRun.text.length - 1
-                    previousRun.deleteText(deleteOffset, deleteOffset + 1)
+            if (targetRun != null) {
+                // Run에서 문자 삭제
+                targetRun.deleteText(runOffset, runOffset + 1)
 
-                    // 커서를 이전 Run의 (원래 길이 - 1) 위치로
-                    cursorPosition = CursorPosition(
-                        section = cursorPosition.section,
-                        paragraph = currentParagraph,
-                        run = previousRun,
-                        offset = deleteOffset
-                    )
-
-                    // 이전 Run이 비면 제거
-                    if (previousRun.text.isEmpty()) {
-                        currentParagraph.removeElement(previousRun)
-                    }
-
-                    layoutEngine.invalidate(currentParagraph)
-                }
-            } else {
-                // Level 3: Paragraph 간 병합
-                val currentSection = cursorPosition.section
-                val paragraphIndex = currentSection.paragraphs.indexOf(currentParagraph)
-
-                // 첫 번째 Paragraph이면 병합 불가 (문서 시작점)
-                if (paragraphIndex <= 0) {
-                    return
+                // 빈 Run 제거
+                if (targetRun.text.isEmpty()) {
+                    paragraph.removeElement(targetRun)
                 }
 
-                // 이전 Paragraph 가져오기
-                val previousParagraph = currentSection.paragraphs[paragraphIndex - 1]
-
-                // Run 병합 로직: 이전 Paragraph의 마지막 Run과 현재 Paragraph의 첫 Run을 비교
-                val previousLastRun = previousParagraph.runs.lastOrNull()
-                val currentFirstRun = currentParagraph.runs.firstOrNull()
-
-                Log.d("BACKSPACE", ">>> RUN MERGE CHECK")
-                Log.d("BACKSPACE", "Previous last run: '${previousLastRun?.text}', format=${previousLastRun?.format}")
-                Log.d("BACKSPACE", "Current first run: '${currentFirstRun?.text}', format=${currentFirstRun?.format}")
-                Log.d("BACKSPACE", "Formats match: ${previousLastRun?.format == currentFirstRun?.format}")
-
-                // 같은 서식이면 Run 병합
-                if (previousLastRun != null && currentFirstRun != null &&
-                    previousLastRun is Run && currentFirstRun is Run &&
-                    previousLastRun.format == currentFirstRun.format) {
-
-                    // 병합 지점 offset 계산 (병합 전 이전 Run의 길이)
-                    val mergeOffset = previousLastRun.text.length
-
-                    // Run 병합: 이전 Run에 현재 Run의 텍스트 추가
-                    previousLastRun.insertText(previousLastRun.text.length, currentFirstRun.text)
-
-                    Log.d("BACKSPACE", ">>> RUNS MERGED: '${previousLastRun.text}' (length=${previousLastRun.text.length})")
-
-                    // 현재 Paragraph의 나머지 요소들 추가 (첫 Run은 이미 병합했으므로 제외)
-                    currentParagraph.elements.drop(1).forEach { element ->
-                        previousParagraph.addElement(element)
-                    }
-
-                    // 커서 위치를 병합 지점으로
-                    cursorPosition = CursorPosition(
-                        section = currentSection,
-                        paragraph = previousParagraph,
-                        run = previousLastRun,
-                        offset = mergeOffset
-                    )
-                } else {
-                    // 서식이 다르거나 Run이 null이면 기존 로직 (단순 추가)
-                    Log.d("BACKSPACE", ">>> RUNS NOT MERGED: Different formats or null")
-
-                    val mergeOffset = previousParagraph.runs.sumOf { it.text.length }
-                    val targetRun = previousParagraph.runs.lastOrNull()
-
-                    currentParagraph.elements.forEach { element ->
-                        previousParagraph.addElement(element)
-                    }
-
-                    cursorPosition = CursorPosition(
-                        section = currentSection,
-                        paragraph = previousParagraph,
-                        run = targetRun,
-                        offset = mergeOffset
-                    )
-                }
-
-                // 현재 Paragraph를 Section에서 제거
-                currentSection.removeParagraphAt(paragraphIndex)
-
-                // 레이아웃 무효화
-                layoutEngine.invalidate(previousParagraph)
+                // 커서 이동 (단순!)
+                cursorPosition = cursorPosition.copy(offset = deleteOffset)
+                layoutEngine.invalidate(paragraph)
             }
+        } else {
+            // Level 2: Paragraph 간 병합 (기존 로직 유지)
+            val currentSection = cursorPosition.section
+            val currentParagraph = cursorPosition.paragraph
+            val paragraphIndex = currentSection.paragraphs.indexOf(currentParagraph)
+
+            // 첫 번째 Paragraph이면 병합 불가
+            if (paragraphIndex <= 0) return
+
+            // 이전 Paragraph 가져오기
+            val previousParagraph = currentSection.paragraphs[paragraphIndex - 1]
+
+            // Run 병합 로직
+            val previousLastRun = previousParagraph.runs.lastOrNull()
+            val currentFirstRun = currentParagraph.runs.firstOrNull()
+
+            Log.d("BACKSPACE", ">>> RUN MERGE CHECK")
+            Log.d("BACKSPACE", "Previous last run: '${previousLastRun?.text}', format=${previousLastRun?.format}")
+            Log.d("BACKSPACE", "Current first run: '${currentFirstRun?.text}', format=${currentFirstRun?.format}")
+
+            // 같은 서식이면 Run 병합
+            if (previousLastRun != null && currentFirstRun != null &&
+                previousLastRun is Run && currentFirstRun is Run &&
+                previousLastRun.format == currentFirstRun.format) {
+
+                // 병합 지점 offset 계산 (병합 전 이전 Paragraph의 길이)
+                val mergeOffset = previousParagraph.getTextLength()
+
+                // Run 병합
+                previousLastRun.insertText(previousLastRun.text.length, currentFirstRun.text)
+                Log.d("BACKSPACE", ">>> RUNS MERGED: '${previousLastRun.text}'")
+
+                // 나머지 요소들 추가
+                currentParagraph.elements.drop(1).forEach { element ->
+                    previousParagraph.addElement(element)
+                }
+
+                // 커서 위치를 병합 지점으로 (단순! Run 추적 불필요)
+                cursorPosition = CursorPosition(
+                    section = currentSection,
+                    paragraph = previousParagraph,
+                    offset = mergeOffset
+                )
+            } else {
+                // 서식이 다르면 단순 추가
+                Log.d("BACKSPACE", ">>> RUNS NOT MERGED")
+                val mergeOffset = previousParagraph.getTextLength()
+
+                currentParagraph.elements.forEach { element ->
+                    previousParagraph.addElement(element)
+                }
+
+                cursorPosition = CursorPosition(
+                    section = currentSection,
+                    paragraph = previousParagraph,
+                    offset = mergeOffset
+                )
+            }
+
+            // 현재 Paragraph 제거
+            currentSection.removeParagraphAt(paragraphIndex)
+            layoutEngine.invalidate(previousParagraph)
         }
     }
 
     /**
-     * Delete 키 동작 (다음 문자 삭제)
+     * Delete 키 동작 (Paragraph 기반)
      *
-     * 3계층 삭제 구조:
-     * - Level 1: Run 내부 삭제 (offset < length)
-     * - Level 2: Run 간 삭제 (같은 Paragraph 내, 다음 Run의 첫 문자 삭제)
-     * - Level 3: Paragraph 간 병합 (Paragraph 끝점)
+     * Phase 1.5 변경:
+     * - Paragraph offset 기반으로 동작
+     * - Level 2 (Run 간 삭제) 로직 단순화
      *
-     * Run 경계 문제 수정 (2025-10-12):
-     * - Level 2 로직 추가하여 Run 간 삭제 지원
+     * 2단계 구조:
+     * - Level 1: Paragraph 내부 삭제 (offset < length)
+     * - Level 2: Paragraph 간 병합 (offset == length)
      */
     private fun deleteForward() {
-        val currentRun = getCurrentRun()
+        val paragraph = cursorPosition.paragraph
+        val paragraphOffset = cursorPosition.offset
+        val maxOffset = paragraph.getTextLength()
 
-        if (cursorPosition.offset < currentRun.text.length) {
-            // Level 1: Run 내부 삭제
-            currentRun.deleteText(cursorPosition.offset, cursorPosition.offset + 1)
-            layoutEngine.invalidate(cursorPosition.paragraph)
-        } else {
-            // Level 2: Run 간 삭제 (같은 Paragraph 내)
-            val currentParagraph = cursorPosition.paragraph
-            val currentRunIndex = currentParagraph.runs.indexOf(currentRun)
+        if (paragraphOffset < maxOffset) {
+            // Level 1: Paragraph 내부 삭제 (단순!)
 
-            if (currentRunIndex < currentParagraph.runs.size - 1) {
-                // 다음 Run의 첫 문자 삭제
-                val nextRun = currentParagraph.runs[currentRunIndex + 1]
+            // Paragraph offset → Run 매핑 (내부 처리)
+            val (targetRun, runOffset) = paragraph.mapToRun(paragraphOffset)
 
-                if (nextRun.text.isNotEmpty()) {
-                    nextRun.deleteText(0, 1)
+            if (targetRun != null) {
+                // Run에서 문자 삭제
+                targetRun.deleteText(runOffset, runOffset + 1)
 
-                    // 커서는 현재 위치 유지
-
-                    // 다음 Run이 비면 제거
-                    if (nextRun.text.isEmpty()) {
-                        currentParagraph.removeElement(nextRun)
-                        // 커서의 run 참조가 제거된 Run을 가리키면 갱신 필요
-                        if (cursorPosition.run == nextRun) {
-                            cursorPosition = cursorPosition.copy(run = currentRun)
-                        }
-                    }
-
-                    layoutEngine.invalidate(currentParagraph)
-                }
-            } else {
-                // Level 3: Paragraph 간 병합
-                val currentSection = cursorPosition.section
-                val paragraphIndex = currentSection.paragraphs.indexOf(currentParagraph)
-
-                Log.d("DELETE_FWD", "=== DELETE FORWARD (PARAGRAPH MERGE) START ===")
-                Log.d("DELETE_FWD", "Paragraphs: ${currentSection.paragraphs.size}")
-                Log.d("DELETE_FWD", "Current paragraph elements: ${currentParagraph.elements.size}")
-                Log.d("DELETE_FWD", "Current paragraph index: $paragraphIndex")
-
-                // 마지막 Paragraph이면 병합 불가 (문서 끝)
-                if (paragraphIndex >= currentSection.paragraphs.size - 1) {
-                    Log.d("DELETE_FWD", ">>> MERGE ABORT: Last paragraph, no merge possible")
-                    return
+                // 빈 Run 제거
+                if (targetRun.text.isEmpty()) {
+                    paragraph.removeElement(targetRun)
                 }
 
-                // 다음 Paragraph 가져오기
-                val nextParagraph = currentSection.paragraphs[paragraphIndex + 1]
-                Log.d("DELETE_FWD", "Next paragraph elements: ${nextParagraph.elements.size}")
-                nextParagraph.elements.forEachIndexed { index, element ->
-                    if (element is Run) {
-                        Log.d("DELETE_FWD", "  Element[$index]: Run(text='${element.text}', length=${element.text.length})")
-                    } else {
-                        Log.d("DELETE_FWD", "  Element[$index]: ${element::class.simpleName}")
-                    }
-                }
-
-                // 1. 현재 Paragraph가 빈 Run만 가지고 있는지 확인
-                val allRunsEmpty = currentParagraph.elements.filterIsInstance<Run>().all { it.text.isEmpty() }
-
-                if (allRunsEmpty) {
-                    // 빈 Paragraph에서 DELETE: 현재 Paragraph 삭제, 커서를 다음 Paragraph로 이동
-                    Log.d("DELETE_FWD", ">>> EMPTY PARAGRAPH DELETE: Removing current paragraph, moving to next")
-
-                    // 현재 Paragraph 삭제
-                    currentSection.removeParagraphAt(paragraphIndex)
-                    Log.d("DELETE_FWD", "After removal, total paragraphs: ${currentSection.paragraphs.size}")
-
-                    // 다음 Paragraph는 이제 같은 인덱스에 위치
-                    val newCurrentParagraph = currentSection.paragraphs[paragraphIndex]
-                    Log.d("DELETE_FWD", "New current paragraph elements: ${newCurrentParagraph.elements.size}")
-
-                    // 커서를 다음 Paragraph(이제 현재 위치)의 시작으로 이동
-                    val firstRun = newCurrentParagraph.runs.firstOrNull()
-                    cursorPosition = CursorPosition(
-                        section = currentSection,
-                        paragraph = newCurrentParagraph,
-                        run = firstRun,
-                        offset = 0
-                    )
-                    Log.d("DELETE_FWD", "Cursor moved to start of next paragraph")
-
-                    // 레이아웃 무효화
-                    layoutEngine.invalidate(newCurrentParagraph)
-                } else {
-                    // 비어있지 않은 Paragraph: 다음 Paragraph와 병합
-                    Log.d("DELETE_FWD", ">>> PARAGRAPH MERGE: Merging next paragraph into current")
-
-                    // Run 병합 로직: 현재 Paragraph의 마지막 Run과 다음 Paragraph의 첫 Run을 비교
-                    val currentLastRun = currentParagraph.runs.lastOrNull()
-                    val nextFirstRun = nextParagraph.runs.firstOrNull()
-
-                    Log.d("DELETE_FWD", ">>> RUN MERGE CHECK")
-                    Log.d("DELETE_FWD", "Current last run: '${currentLastRun?.text}', format=${currentLastRun?.format}")
-                    Log.d("DELETE_FWD", "Next first run: '${nextFirstRun?.text}', format=${nextFirstRun?.format}")
-                    Log.d("DELETE_FWD", "Formats match: ${currentLastRun?.format == nextFirstRun?.format}")
-
-                    // 같은 서식이면 Run 병합
-                    if (currentLastRun != null && nextFirstRun != null &&
-                        currentLastRun is Run && nextFirstRun is Run &&
-                        currentLastRun.format == nextFirstRun.format) {
-
-                        // Run 병합: 현재 Run에 다음 Run의 텍스트 추가
-                        currentLastRun.insertText(currentLastRun.text.length, nextFirstRun.text)
-
-                        Log.d("DELETE_FWD", ">>> RUNS MERGED: '${currentLastRun.text}' (length=${currentLastRun.text.length})")
-
-                        // 다음 Paragraph의 나머지 요소들 추가 (첫 Run은 이미 병합했으므로 제외)
-                        nextParagraph.elements.drop(1).forEach { element ->
-                            if (element is Run && element.text.isEmpty()) {
-                                Log.d("DELETE_FWD", "  Skipping empty Run")
-                            } else {
-                                currentParagraph.addElement(element)
-                                Log.d("DELETE_FWD", "  Added element: ${element::class.simpleName}")
-                            }
-                        }
-                    } else {
-                        // 서식이 다르거나 Run이 null이면 기존 로직 (단순 추가)
-                        Log.d("DELETE_FWD", ">>> RUNS NOT MERGED: Different formats or null")
-
-                        var mergedCount = 0
-                        var skippedCount = 0
-                        nextParagraph.elements.forEach { element ->
-                            if (element is Run && element.text.isEmpty()) {
-                                skippedCount++
-                                Log.d("DELETE_FWD", "  Skipping empty Run")
-                            } else {
-                                currentParagraph.addElement(element)
-                                mergedCount++
-                                Log.d("DELETE_FWD", "  Merged element: ${element::class.simpleName}")
-                            }
-                        }
-                        Log.d("DELETE_FWD", "After merge: ${currentParagraph.elements.size} elements (merged=$mergedCount, skipped=$skippedCount)")
-                    }
-
-                    // 3. 다음 Paragraph를 Section에서 제거
-                    currentSection.removeParagraphAt(paragraphIndex + 1)
-                    Log.d("DELETE_FWD", "After removal, total paragraphs: ${currentSection.paragraphs.size}")
-
-                    // 4. 커서 위치는 그대로 유지 (현재 Run의 끝)
-                    Log.d("DELETE_FWD", "Cursor position maintained at end of current run")
-
-                    // 레이아웃 무효화
-                    layoutEngine.invalidate(currentParagraph)
-                }
-
-                Log.d("DELETE_FWD", "=== DELETE FORWARD (PARAGRAPH MERGE) END ===")
+                // 커서는 현재 위치 유지
+                layoutEngine.invalidate(paragraph)
             }
+        } else {
+            // Level 2: Paragraph 간 병합 (기존 로직 유지)
+            val currentSection = cursorPosition.section
+            val paragraphIndex = currentSection.paragraphs.indexOf(paragraph)
+
+            Log.d("DELETE_FWD", "=== DELETE FORWARD (PARAGRAPH MERGE) START ===")
+
+            // 마지막 Paragraph이면 병합 불가
+            if (paragraphIndex >= currentSection.paragraphs.size - 1) {
+                Log.d("DELETE_FWD", ">>> MERGE ABORT: Last paragraph")
+                return
+            }
+
+            // 다음 Paragraph 가져오기
+            val nextParagraph = currentSection.paragraphs[paragraphIndex + 1]
+
+            // 현재 Paragraph가 빈 경우 처리
+            val allRunsEmpty = paragraph.elements.filterIsInstance<Run>().all { it.text.isEmpty() }
+
+            if (allRunsEmpty) {
+                // 빈 Paragraph 삭제
+                Log.d("DELETE_FWD", ">>> EMPTY PARAGRAPH DELETE")
+                currentSection.removeParagraphAt(paragraphIndex)
+
+                val newCurrentParagraph = currentSection.paragraphs[paragraphIndex]
+                cursorPosition = CursorPosition(
+                    section = currentSection,
+                    paragraph = newCurrentParagraph,
+                    offset = 0
+                )
+                layoutEngine.invalidate(newCurrentParagraph)
+            } else {
+                // 비어있지 않은 Paragraph: 다음 Paragraph와 병합
+                Log.d("DELETE_FWD", ">>> PARAGRAPH MERGE")
+
+                // Run 병합 로직
+                val currentLastRun = paragraph.runs.lastOrNull()
+                val nextFirstRun = nextParagraph.runs.firstOrNull()
+
+                // 같은 서식이면 Run 병합
+                if (currentLastRun != null && nextFirstRun != null &&
+                    currentLastRun is Run && nextFirstRun is Run &&
+                    currentLastRun.format == nextFirstRun.format) {
+
+                    // Run 병합
+                    currentLastRun.insertText(currentLastRun.text.length, nextFirstRun.text)
+                    Log.d("DELETE_FWD", ">>> RUNS MERGED: '${currentLastRun.text}'")
+
+                    // 나머지 요소들 추가
+                    nextParagraph.elements.drop(1).forEach { element ->
+                        if (element is Run && element.text.isNotEmpty()) {
+                            paragraph.addElement(element)
+                        }
+                    }
+                } else {
+                    // 서식이 다르면 단순 추가
+                    Log.d("DELETE_FWD", ">>> RUNS NOT MERGED")
+                    nextParagraph.elements.forEach { element ->
+                        if (element is Run && element.text.isNotEmpty()) {
+                            paragraph.addElement(element)
+                        }
+                    }
+                }
+
+                // 다음 Paragraph 제거
+                currentSection.removeParagraphAt(paragraphIndex + 1)
+
+                // 커서 위치 유지
+                layoutEngine.invalidate(paragraph)
+            }
+
+            Log.d("DELETE_FWD", "=== DELETE FORWARD (PARAGRAPH MERGE) END ===")
         }
     }
 
@@ -453,123 +373,94 @@ class TextEditorEngineImpl(
     }
 
     /**
-     * 커서 왼쪽 이동
+     * 커서 왼쪽 이동 (Paragraph 기반)
      *
-     * 3계층 커서 이동 구조:
-     * - Level 1: Run 내부 이동 (offset > 0)
-     * - Level 2: Run 간 이동 (같은 Paragraph 내)
-     * - Level 3: Paragraph 간 이동 (같은 Section 내)
+     * Phase 1.5 변경:
+     * - Level 2 (Run 간 이동) 로직 완전 제거
+     * - Paragraph offset 기반으로 단순화
+     * - Run 경계가 완전히 투명해짐
      *
-     * Run 경계 문제 수정 (2025-10-12):
-     * - Level 2 로직 추가하여 Run 간 이동 지원
+     * 2단계 구조:
+     * - Level 1: Paragraph 내부 이동 (offset > 0)
+     * - Level 2: Paragraph 간 이동 (offset == 0)
+     *
+     * 코드 감소: 38줄 → 18줄 (52% 감소)
      */
     private fun moveCursorLeft() {
         if (cursorPosition.offset > 0) {
-            // Level 1: Run 내부 이동
+            // Level 1: Paragraph 내부 이동 (단순!)
             cursorPosition = cursorPosition.copy(
                 offset = cursorPosition.offset - 1
             )
         } else {
-            // Level 2: Run 간 이동 (같은 Paragraph 내)
-            val currentParagraph = cursorPosition.paragraph
-            val currentRun = cursorPosition.run ?: return
-            val currentRunIndex = currentParagraph.runs.indexOf(currentRun)
+            // Level 2: Paragraph 간 이동 (Run 경계 처리 불필요!)
+            val section = cursorPosition.section
+            val paragraphIndex = section.paragraphs.indexOf(cursorPosition.paragraph)
 
-            if (currentRunIndex > 0) {
-                // 이전 Run으로 이동
-                val previousRun = currentParagraph.runs[currentRunIndex - 1]
-                // Run 경계 건너뛰기: length-1로 설정 (length 대신)
-                val newOffset = maxOf(previousRun.text.length - 1, 0)
+            if (paragraphIndex > 0) {
+                val prevParagraph = section.paragraphs[paragraphIndex - 1]
                 cursorPosition = CursorPosition(
-                    section = cursorPosition.section,
-                    paragraph = currentParagraph,
-                    run = previousRun,
-                    offset = newOffset
+                    section = section,
+                    paragraph = prevParagraph,
+                    offset = prevParagraph.getTextLength()  // Paragraph 끝으로
                 )
-            } else {
-                // Level 3: Paragraph 간 이동
-                val currentSection = cursorPosition.section
-                val paragraphIndex = currentSection.paragraphs.indexOf(currentParagraph)
-
-                if (paragraphIndex > 0) {
-                    val previousParagraph = currentSection.paragraphs[paragraphIndex - 1]
-                    val lastRun = previousParagraph.runs.lastOrNull()
-
-                    cursorPosition = CursorPosition(
-                        section = currentSection,
-                        paragraph = previousParagraph,
-                        run = lastRun,
-                        offset = lastRun?.text?.length ?: 0
-                    )
-                }
-                // else: 문서 시작점 - 이동 불가
             }
+            // else: 문서 시작점 - 이동 불가
         }
     }
 
     /**
-     * 커서 오른쪽 이동
+     * 커서 오른쪽 이동 (Paragraph 기반)
      *
-     * 3계층 커서 이동 구조:
-     * - Level 1: Run 내부 이동 (offset < length)
-     * - Level 2: Run 간 이동 (같은 Paragraph 내)
-     * - Level 3: Paragraph 간 이동 (같은 Section 내)
+     * Phase 1.5 변경:
+     * - Level 2 (Run 간 이동) 로직 완전 제거
+     * - Paragraph offset 기반으로 단순화
+     * - Run 경계가 완전히 투명해짐
      *
-     * Run 경계 문제 수정 (2025-10-12):
-     * - Level 2 로직 추가하여 Run 간 이동 지원
+     * 2단계 구조:
+     * - Level 1: Paragraph 내부 이동 (offset < length)
+     * - Level 2: Paragraph 간 이동 (offset == length)
+     *
+     * 코드 감소: 43줄 → 20줄 (53% 감소)
      */
     private fun moveCursorRight() {
-        val currentRun = getCurrentRun()
+        val maxOffset = cursorPosition.paragraph.getTextLength()
 
-        if (cursorPosition.offset < currentRun.text.length) {
-            // Level 1: Run 내부 이동
+        if (cursorPosition.offset < maxOffset) {
+            // Level 1: Paragraph 내부 이동 (단순!)
             cursorPosition = cursorPosition.copy(
                 offset = cursorPosition.offset + 1
             )
         } else {
-            // Level 2: Run 간 이동 (같은 Paragraph 내)
-            val currentParagraph = cursorPosition.paragraph
-            val currentRunIndex = currentParagraph.runs.indexOf(currentRun)
+            // Level 2: Paragraph 간 이동 (Run 경계 처리 불필요!)
+            val section = cursorPosition.section
+            val paragraphIndex = section.paragraphs.indexOf(cursorPosition.paragraph)
 
-            if (currentRunIndex < currentParagraph.runs.size - 1) {
-                // 다음 Run으로 이동
-                val nextRun = currentParagraph.runs[currentRunIndex + 1]
-                // Run 경계 건너뛰기: offset=1로 설정 (0 대신)
-                val newOffset = if (nextRun.text.isNotEmpty()) 1 else 0
+            if (paragraphIndex < section.paragraphs.size - 1) {
+                val nextParagraph = section.paragraphs[paragraphIndex + 1]
                 cursorPosition = CursorPosition(
-                    section = cursorPosition.section,
-                    paragraph = currentParagraph,
-                    run = nextRun,
-                    offset = newOffset
+                    section = section,
+                    paragraph = nextParagraph,
+                    offset = 0  // Paragraph 시작으로
                 )
-            } else {
-                // Level 3: Paragraph 간 이동
-                val currentSection = cursorPosition.section
-                val paragraphIndex = currentSection.paragraphs.indexOf(currentParagraph)
-
-                if (paragraphIndex < currentSection.paragraphs.size - 1) {
-                    val nextParagraph = currentSection.paragraphs[paragraphIndex + 1]
-                    val firstRun = nextParagraph.runs.firstOrNull()
-
-                    cursorPosition = CursorPosition(
-                        section = currentSection,
-                        paragraph = nextParagraph,
-                        run = firstRun,
-                        offset = 0
-                    )
-                }
-                // else: 문서 끝점 - 이동 불가
             }
+            // else: 문서 끝점 - 이동 불가
         }
     }
 
     override fun setCursorPosition(position: DocumentPosition) {
         // PositionCalculator.hitTest() 결과를 커서 위치로 설정
+        // Phase 1.5: DocumentPosition (Run 기반) → CursorPosition (Paragraph 기반) 변환
+        val paragraphOffset = if (position.run != null) {
+            position.paragraph.mapFromRun(position.run, position.offset)
+        } else {
+            0
+        }
+
         cursorPosition = CursorPosition(
             section = position.section,
             paragraph = position.paragraph,
-            run = position.run,
-            offset = position.offset
+            offset = paragraphOffset
         )
     }
 
@@ -600,56 +491,59 @@ class TextEditorEngineImpl(
 
     override fun createNewParagraph() {
         val currentParagraph = cursorPosition.paragraph
-        val currentRun = getCurrentRun()
         val currentSection = cursorPosition.section
+        val paragraphOffset = cursorPosition.offset
 
-        // 1. 현재 Run을 커서 위치에서 분할
+        // 1. Paragraph offset → Run 매핑
+        val (currentRun, runOffset) = currentParagraph.mapToRun(paragraphOffset)
+        val targetRun = currentRun ?: getCurrentRun()
+
+        // 2. 현재 Run을 runOffset 위치에서 분할
         val (leftRun, rightRun) = when {
-            cursorPosition.offset > 0 && cursorPosition.offset < currentRun.text.length -> {
+            runOffset > 0 && runOffset < targetRun.text.length -> {
                 // 중간에서 분할
                 val left = Run(
-                    text = currentRun.text.substring(0, cursorPosition.offset),
-                    format = currentRun.format.copy()
+                    text = targetRun.text.substring(0, runOffset),
+                    format = targetRun.format.copy()
                 )
                 val right = Run(
-                    text = currentRun.text.substring(cursorPosition.offset),
-                    format = currentRun.format.copy()
+                    text = targetRun.text.substring(runOffset),
+                    format = targetRun.format.copy()
                 )
                 Pair(left, right)
             }
-            cursorPosition.offset == 0 -> {
+            runOffset == 0 -> {
                 // 시작점: 빈 왼쪽, 전체 오른쪽
-                Pair(Run(text = "", format = currentRun.format.copy()), currentRun)
+                Pair(Run(text = "", format = targetRun.format.copy()), targetRun)
             }
             else -> {
                 // 끝점: 전체 왼쪽, 빈 오른쪽
-                Pair(currentRun, Run(text = "", format = currentRun.format.copy()))
+                Pair(targetRun, Run(text = "", format = targetRun.format.copy()))
             }
         }
 
-        // 2. 새 Paragraph 생성 (서식 상속)
+        // 3. 새 Paragraph 생성 (서식 상속)
         val newParagraph = Paragraph(
             format = currentParagraph.format.copy()
         )
         newParagraph.addElement(rightRun)
 
-        // 3. 현재 Paragraph를 leftRun으로 업데이트
-        currentParagraph.removeElement(currentRun)
+        // 4. 현재 Paragraph를 leftRun으로 업데이트
+        currentParagraph.removeElement(targetRun)
         currentParagraph.addElement(leftRun)
 
-        // 4. Section에 새 Paragraph 추가
+        // 5. Section에 새 Paragraph 추가
         val currentIndex = currentSection.paragraphs.indexOf(currentParagraph)
         currentSection.addParagraph(newParagraph, currentIndex + 1)
 
-        // 5. 커서를 새 Paragraph 시작으로 이동
+        // 6. 커서를 새 Paragraph 시작으로 이동 (단순!)
         cursorPosition = CursorPosition(
             section = currentSection,
             paragraph = newParagraph,
-            run = rightRun,
             offset = 0
         )
 
-        // 6. 레이아웃 무효화 (두 Paragraph 모두)
+        // 7. 레이아웃 무효화 (두 Paragraph 모두)
         layoutEngine.invalidate(currentParagraph)
         layoutEngine.invalidate(newParagraph)
     }
@@ -678,18 +572,16 @@ class TextEditorEngineImpl(
     fun setDocument(newDocument: Document) {
         document = newDocument
 
-        // 첫 Section의 첫 Paragraph의 첫 Run으로 커서 이동
+        // 첫 Section의 첫 Paragraph으로 커서 이동 (Phase 1.5: Paragraph 기반)
         val firstSection = document.sections.firstOrNull()
             ?: throw IllegalStateException("Document has no sections")
         val firstParagraph = firstSection.paragraphs.firstOrNull()
             ?: throw IllegalStateException("Section has no paragraphs")
-        val firstRun = firstParagraph.runs.firstOrNull()
 
         cursorPosition = CursorPosition(
             section = firstSection,
             paragraph = firstParagraph,
-            run = firstRun,
-            offset = 0
+            offset = 0  // Paragraph 시작
         )
     }
 
@@ -775,22 +667,34 @@ class TextEditorEngineImpl(
     }
 
     /**
-     * 현재 커서 위치의 Run 반환
+     * 현재 커서 위치의 Run 반환 (Paragraph 기반)
      *
-     * Run이 없으면 새로 생성합니다 (빈 Paragraph인 경우).
+     * Phase 1.5 변경:
+     * - mapToRun()을 사용하여 Run 찾기
+     * - Run이 없으면 새로 생성
      *
      * @return Run 객체 (항상 non-null)
      */
     private fun getCurrentRun(): Run {
-        return cursorPosition.run ?: run {
-            // Run이 없으면 새로 생성 (빈 Paragraph)
-            val newRun = Run(
-                text = "",
-                format = currentFormat.toTextFormat()
-            )
-            cursorPosition.paragraph.addElement(newRun)
-            cursorPosition = cursorPosition.copy(run = newRun)
-            newRun
+        val paragraph = cursorPosition.paragraph
+        val paragraphOffset = cursorPosition.offset
+
+        // Paragraph offset → Run 매핑
+        val (targetRun, _) = paragraph.mapToRun(paragraphOffset)
+
+        // Run이 있으면 반환
+        if (targetRun != null) {
+            return targetRun
         }
+
+        // Run이 없으면 새로 생성 (빈 Paragraph)
+        val newRun = Run(
+            text = "",
+            format = currentFormat.toTextFormat()
+        )
+        paragraph.addElement(newRun)
+
+        // 커서 위치는 유지 (offset 기준)
+        return newRun
     }
 }

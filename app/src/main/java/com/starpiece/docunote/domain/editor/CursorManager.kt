@@ -80,6 +80,9 @@ class CursorManager {
      *
      * 위치가 변경되면 즉시 표시하고 깜빡임을 재시작합니다.
      *
+     * Phase 1.5 변경:
+     * - CursorPosition이 Paragraph 기반으로 단순화됨 (run 필드 제거)
+     *
      * @param position 새 커서 위치
      */
     fun updatePosition(position: CursorPosition) {
@@ -87,6 +90,13 @@ class CursorManager {
         isVisible = true // 위치 변경 시 즉시 표시
         restartBlinking()
     }
+
+    /**
+     * 현재 커서 위치 반환
+     *
+     * @return 현재 커서 위치 또는 null
+     */
+    fun getPosition(): CursorPosition? = cursorPosition
 
     /**
      * 깜빡임 시작

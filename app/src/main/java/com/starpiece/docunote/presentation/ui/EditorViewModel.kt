@@ -585,12 +585,13 @@ class EditorViewModel(
         _cursorPosition.value = position
         cursorManager.updatePosition(position)
 
-        // CursorPosition을 DocumentPosition으로 변환하여 ViewState 업데이트
+        // Phase 1.5: CursorPosition (Paragraph 기반) → DocumentPosition (Run 기반) 변환
+        val (run, runOffset) = position.paragraph.mapToRun(position.offset)
         val documentPosition = DocumentPosition(
             section = position.section,
             paragraph = position.paragraph,
-            run = position.run,
-            offset = position.offset
+            run = run,
+            offset = runOffset
         )
 
         updateViewState {
