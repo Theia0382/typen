@@ -24,6 +24,7 @@ import com.starpiece.docunote.presentation.ui.view.EditorToolbar
 import com.starpiece.docunote.presentation.ui.view.StatusBar
 import com.starpiece.docunote.presentation.ui.view.ToolbarPanel
 import kotlinx.coroutines.launch
+import com.starpiece.docunote.test.TestCommandHandler
 
 /**
  * 메인 편집 Activity (MVP Phase 1 - 3단 레이아웃)
@@ -150,6 +151,11 @@ class EditorActivity : AppCompatActivity(), EditorView {
         if (savedInstanceState == null) {
             handleIntentAction()
         }
+
+        // 테스트 명령 핸들러 초기화 (Debug 빌드만)
+        // BuildConfig.DEBUG가 Gradle에서 자동 생성되므로 조건부로 초기화
+        TestCommandHandler.initialize(viewModel)
+        Log.d("EditorActivity", "TestCommandHandler initialized for debugging")
     }
 
     /**
@@ -549,6 +555,9 @@ class EditorActivity : AppCompatActivity(), EditorView {
 
         // MainEditorView 콜백 해제
         mainEditorView.onDoubleTapListener = null
+
+        // 테스트 명령 핸들러 정리
+        TestCommandHandler.cleanup()
 
         Log.d("EditorActivity", "onDestroy() complete - all resources released")
     }

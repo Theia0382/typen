@@ -25,6 +25,17 @@
             </intent-filter>
         </activity>
 
+        <!-- ADB 테스트 명령 수신기 (Debug 빌드만) -->
+        <receiver
+            android:name=".test.TestCommandReceiver"
+            android:exported="true"
+            android:enabled="true"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="com.starpiece.docunote.TEST_COMMAND" />
+            </intent-filter>
+        </receiver>
+
     </application>
 
 </manifest>

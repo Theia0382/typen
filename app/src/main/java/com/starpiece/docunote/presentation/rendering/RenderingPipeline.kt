@@ -68,6 +68,19 @@ class RenderingPipeline(
     private val renderCache: RenderCache = RenderCache()
 ) {
     /**
+     * 실제 화면 DPI (멤버 변수화)
+     *
+     * Section 6.2 개선:
+     * - DPI 계산을 한 번만 수행하여 성능 향상
+     * - 모든 메서드에서 일관된 DPI 값 사용
+     * - lazy 초기화로 PositionCalculator 접근 최소화
+     */
+    private val actualDPI: Float by lazy {
+        (positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI()
+            ?: CoordinateSystem.DEFAULT_DPI
+    }
+
+    /**
      * Baseline Y 좌표 캐시
      *
      * 방안 B 구현 (보고서 섹션 5.2):
@@ -102,11 +115,7 @@ class RenderingPipeline(
         val section = document.sections.firstOrNull() ?: return
         val pageSettings = section.pageSettings
 
-        // DPI 가져오기 (PositionCalculator 구현체에서)
-        val actualDPI = (positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI()
-            ?: CoordinateSystem.DEFAULT_DPI
-
-        // EMU → Pixel 변환
+        // EMU → Pixel 변환 (actualDPI 멤버 변수 사용)
         val pageWidthPx = CoordinateSystem.emuToPixel(pageSettings.pageWidth, actualDPI)
         val pageHeightPx = CoordinateSystem.emuToPixel(pageSettings.pageHeight, actualDPI)
 
@@ -284,11 +293,9 @@ class RenderingPipeline(
         // 현재 X 위치 (Run 누적)
         var currentX = topLeft.x
 
-        // Baseline Y 좌표 계산
+        // Baseline Y 좌표 계산 (actualDPI 멤버 변수 사용)
         // MVP: 단순히 top + 높이의 80% 위치 (대략적인 baseline)
         // Phase 2+: 정확한 폰트 메트릭 사용
-        val actualDPI = (positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI()
-            ?: CoordinateSystem.DEFAULT_DPI
         val boundsHeight = CoordinateSystem.emuToPixel(bounds.height, actualDPI)
         val baselineY = topLeft.y + boundsHeight * 0.8f
 
@@ -311,7 +318,8 @@ class RenderingPipeline(
                 textRenderer.renderRun(canvas, element, currentX, baselineY)
 
                 // Run 너비 측정하여 다음 Run 위치 계산
-                val runSize = textRenderer.measureText(element)
+                // 🔧 FIX: actualDPI를 전달하여 DPI 불일치 해결
+                val runSize = textRenderer.measureText(element, actualDPI)
                 val runWidthPixel = CoordinateSystem.emuToPixel(
                     runSize.width,
                     actualDPI
@@ -357,13 +365,10 @@ class RenderingPipeline(
             return
         }
 
-        val actualDPI = (positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI()
-            ?: CoordinateSystem.DEFAULT_DPI
-
         // Paragraph 시작 위치 (픽셀)
         val paragraphTopLeft = positionCalculator.documentToScreenPixel(bounds.left, bounds.top)
 
-        // Baseline Y 좌표 계산 (renderParagraph와 동일한 방식)
+        // Baseline Y 좌표 계산 (renderParagraph와 동일한 방식, actualDPI 멤버 변수 사용)
         val boundsHeight = CoordinateSystem.emuToPixel(bounds.height, actualDPI)
         val baselineY = paragraphTopLeft.y + boundsHeight * 0.8f
 
@@ -462,11 +467,9 @@ class RenderingPipeline(
                 }
             )
 
-            // 폰트 크기 설정 (TextRenderer와 동일한 변환 로직)
+            // 폰트 크기 설정 (TextRenderer와 동일한 변환 로직, actualDPI 멤버 변수 사용)
             val fontSizeInPoints = format.fontSize / 2.0f
-            val dpi = (positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI()
-                ?: CoordinateSystem.DEFAULT_DPI
-            textSize = fontSizeInPoints * (dpi / 72f)
+            textSize = fontSizeInPoints * (actualDPI / 72f)
 
             isAntiAlias = true
         }

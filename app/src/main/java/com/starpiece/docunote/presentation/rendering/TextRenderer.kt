@@ -161,7 +161,7 @@ class TextRenderer(
      * LayoutEngine에서 정확한 레이아웃 계산 시 사용됩니다.
      *
      * @param run 측정할 Run
-     * @param dpi 화면 DPI (픽셀 → EMU 변환용)
+     * @param dpi 화면 DPI (픽셀 → EMU 변환용, 필수)
      * @return 텍스트 크기 (EMU 단위)
      *
      * MVP 간소화:
@@ -177,8 +177,9 @@ class TextRenderer(
      * 주의:
      * - 반환값은 EMU 단위입니다 (문서 좌표계).
      * - 실제 렌더링 시 화면 DPI에 따라 픽셀 크기가 달라집니다.
+     * - DPI 파라미터 누락 방지를 위해 기본값 제거됨 (Section 6.1)
      */
-    fun measureText(run: Run, dpi: Float = CoordinateSystem.DEFAULT_DPI): SizeEMU {
+    fun measureText(run: Run, dpi: Float): SizeEMU {
         // 빈 텍스트는 크기 0
         if (run.text.isEmpty()) {
             return SizeEMU(0, 0)
@@ -209,10 +210,13 @@ class TextRenderer(
      * 레이아웃 계산 시 높이만 필요한 경우 사용합니다.
      *
      * @param run 측정할 Run
-     * @param dpi 화면 DPI
+     * @param dpi 화면 DPI (필수)
      * @return 텍스트 높이 (EMU 단위)
+     *
+     * 주의:
+     * - DPI 파라미터 누락 방지를 위해 기본값 제거됨 (Section 6.1)
      */
-    fun measureHeight(run: Run, dpi: Float = CoordinateSystem.DEFAULT_DPI): Int {
+    fun measureHeight(run: Run, dpi: Float): Int {
         val paint = createPaint(run.format)
         val heightPixel = paint.fontMetrics.let { metrics ->
             metrics.descent - metrics.ascent
@@ -226,10 +230,13 @@ class TextRenderer(
      * 레이아웃 계산 시 너비만 필요한 경우 사용합니다.
      *
      * @param run 측정할 Run
-     * @param dpi 화면 DPI
+     * @param dpi 화면 DPI (필수)
      * @return 텍스트 너비 (EMU 단위)
+     *
+     * 주의:
+     * - DPI 파라미터 누락 방지를 위해 기본값 제거됨 (Section 6.1)
      */
-    fun measureWidth(run: Run, dpi: Float = CoordinateSystem.DEFAULT_DPI): Int {
+    fun measureWidth(run: Run, dpi: Float): Int {
         if (run.text.isEmpty()) {
             return 0
         }

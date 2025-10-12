@@ -57,17 +57,70 @@ class TextEditorEngineImpl(
 
         // 1. 현재 Run 가져오기 (없으면 생성)
         val currentRun = getCurrentRun()
+        val desiredFormat = currentFormat.toTextFormat()
 
-        // 2. Run에 텍스트 삽입
-        currentRun.insertText(cursorPosition.offset, text)
+        // 2. 서식이 다르면 Run 분할 및 새 Run 생성
+        if (currentRun.format != desiredFormat) {
+            val paragraph = cursorPosition.paragraph
+            val offset = cursorPosition.offset
 
-        // 3. 커서 위치 갱신 (삽입된 텍스트 뒤로)
-        cursorPosition = cursorPosition.copy(
-            offset = cursorPosition.offset + text.length
-        )
+            Log.d("INSERT_TEXT", "Format mismatch detected. Current: ${currentRun.format}, Desired: $desiredFormat")
+            Log.d("INSERT_TEXT", "Current run text: '${currentRun.text}', offset: $offset")
+
+            // 2.1. 현재 Run을 offset 위치에서 분할 (중간인 경우)
+            if (offset > 0 && offset < currentRun.text.length) {
+                val rightRun = currentRun.split(offset)
+                val runIndex = paragraph.elements.indexOf(currentRun)
+                paragraph.addElement(rightRun, runIndex + 1)
+                Log.d("INSERT_TEXT", "Run split at offset $offset. Left: '${currentRun.text}', Right: '${rightRun.text}'")
+            }
+
+            // 2.2. 새 Run 생성 (원하는 서식으로)
+            val newRun = Run(
+                text = text,
+                format = desiredFormat
+            )
+            Log.d("INSERT_TEXT", "Created new Run with text: '$text', format: $desiredFormat")
+
+            // 2.3. 새 Run을 적절한 위치에 삽입
+            val insertIndex = if (offset >= currentRun.text.length) {
+                // 끝에 삽입: 현재 Run 다음
+                paragraph.elements.indexOf(currentRun) + 1
+            } else {
+                // 시작이나 중간에 삽입: 현재 Run 위치
+                paragraph.elements.indexOf(currentRun)
+            }
+            paragraph.addElement(newRun, insertIndex)
+            Log.d("INSERT_TEXT", "Inserted new Run at index $insertIndex")
+
+            // 2.4a. 빈 Run 정리 (서식 변경으로 인한 빈 Run 제거)
+            if (currentRun.text.isEmpty()) {
+                Log.d("INSERT_TEXT", "Removing empty currentRun after format change")
+                paragraph.removeElement(currentRun)
+            }
+
+            // 2.4b. 커서를 새 Run 끝으로 이동
+            cursorPosition = cursorPosition.copy(
+                run = newRun,
+                offset = text.length
+            )
+            Log.d("INSERT_TEXT", "Cursor moved to new Run, offset: ${text.length}")
+        } else {
+            // 3. 서식이 같으면 기존 Run에 삽입
+            Log.d("INSERT_TEXT", "Format match. Inserting into current run.")
+            currentRun.insertText(cursorPosition.offset, text)
+
+            // 커서 위치 갱신 (삽입된 텍스트 뒤로)
+            cursorPosition = cursorPosition.copy(
+                offset = cursorPosition.offset + text.length
+            )
+        }
 
         // 4. 레이아웃 무효화
         layoutEngine.invalidate(cursorPosition.paragraph)
+
+        // 5. Run 자동 병합 (서식 최적화)
+        mergeAdjacentRunsWithSameFormat(cursorPosition.paragraph)
     }
 
     override fun deleteText(direction: DeleteDirection) {
@@ -577,6 +630,78 @@ class TextEditorEngineImpl(
     }
 
     // --- Private Helper Methods ---
+
+    /**
+     * 동일한 서식을 가진 인접한 Run들을 자동으로 병합
+     *
+     * 텍스트 입력 시 서식이 같은 Run이 여러 개 생성될 수 있습니다.
+     * 이 메서드는 인접한 Run들을 순회하며 서식이 동일하면 자동으로 병합하여
+     * 메모리 효율성과 렌더링 성능을 향상시킵니다.
+     *
+     * MVP Phase 1 (보고서 섹션 7.2):
+     * - Paragraph 내 모든 Run 순회
+     * - 인접한 두 Run의 서식 비교 (format == nextFormat)
+     * - 서식이 같으면 Run.mergeWith() 호출하여 병합
+     * - 병합된 Run을 Paragraph에서 제거
+     * - 연속 병합 지원 (같은 인덱스에서 다음 Run 재비교)
+     *
+     * Phase 2 확장:
+     * - 빈 Run 제거 최적화
+     * - 병합 통계 수집 (성능 분석용)
+     *
+     * 사용 예시:
+     * ```kotlin
+     * // Bold 서식으로 "Hello" 입력 → Run1(bold, "Hello")
+     * // Bold 서식으로 " " 입력 → Run2(bold, " ")
+     * // Bold 서식으로 "World" 입력 → Run3(bold, "World")
+     * mergeAdjacentRunsWithSameFormat(paragraph)
+     * // 결과: Run1(bold, "Hello World") - 3개가 1개로 병합
+     * ```
+     *
+     * @param paragraph 병합 대상 Paragraph
+     */
+    private fun mergeAdjacentRunsWithSameFormat(paragraph: Paragraph) {
+        val runs = paragraph.runs.toMutableList()
+        var i = 0
+        var mergeCount = 0 // 병합 횟수 추적 (디버깅용)
+
+        Log.d("RUN_MERGE", ">>> RUN MERGE START: ${runs.size} runs")
+
+        while (i < runs.size - 1) {
+            val currentRun = runs[i]
+            val nextRun = runs[i + 1]
+
+            Log.d("RUN_MERGE", "Comparing Run[$i] (text='${currentRun.text}', format=${currentRun.format}) with Run[${i+1}] (text='${nextRun.text}', format=${nextRun.format})")
+
+            // 서식이 같으면 병합
+            if (currentRun.format == nextRun.format) {
+                Log.d("RUN_MERGE", "  ✓ Formats match! Merging...")
+
+                // 병합 전 텍스트 길이 기록
+                val beforeLength = currentRun.text.length
+
+                // Run 병합: currentRun에 nextRun의 텍스트 추가
+                currentRun.mergeWith(nextRun)
+
+                // Paragraph에서 nextRun 제거
+                paragraph.removeElement(nextRun)
+
+                // runs 리스트에서도 제거 (로컬 복사본)
+                runs.removeAt(i + 1)
+
+                mergeCount++
+                Log.d("RUN_MERGE", "  Merged: '${currentRun.text}' (length: $beforeLength → ${currentRun.text.length})")
+                Log.d("RUN_MERGE", "  Remaining runs: ${runs.size}")
+
+                // i는 증가시키지 않음 (같은 위치에서 다음 Run과도 비교)
+            } else {
+                Log.d("RUN_MERGE", "  ✗ Formats differ. Moving to next pair.")
+                i++
+            }
+        }
+
+        Log.d("RUN_MERGE", ">>> RUN MERGE END: ${runs.size} runs (merged $mergeCount times)")
+    }
 
     /**
      * 현재 커서 위치의 Paragraph 반환
