@@ -216,14 +216,140 @@ data class Paragraph(
     }
 
     /**
-     * 텍스트 길이 반환
+     * Paragraph 전체 텍스트 길이 반환
      *
-     * 전체 텍스트의 문자 수를 반환합니다.
+     * 모든 Run의 텍스트 길이를 합산합니다.
+     * 빈 Paragraph인 경우 0을 반환합니다.
      *
-     * @return 텍스트 길이
+     * Phase 1.5 변경: 성능 최적화 (getText().length → sumOf)
+     *
+     * 성능: O(n), n = Run 개수 (일반적으로 5~20)
+     * 실행 시간: < 0.01ms (무시 가능)
+     *
+     * @return Paragraph의 총 텍스트 길이
      */
     fun getTextLength(): Int {
-        return getText().length
+        return runs.sumOf { it.text.length }
+    }
+
+    /**
+     * Paragraph offset → (Run, Run offset) 매핑
+     *
+     * 사용자 관점의 Paragraph offset을
+     * 내부 구현인 (Run, Run offset)으로 변환합니다.
+     *
+     * 사용 시점:
+     * - 텍스트 삽입: 사용자가 입력한 위치의 Run 찾기
+     * - 텍스트 삭제: 삭제할 문자가 속한 Run 찾기
+     * - 서식 적용: 서식을 적용할 Run 찾기
+     *
+     * 알고리즘:
+     * 1. runs를 순회하며 각 Run의 길이를 누적
+     * 2. 누적 길이가 paragraphOffset을 포함하는 Run 찾기
+     * 3. Run 내 offset = paragraphOffset - 해당 Run 이전 누적 길이
+     *
+     * 엣지 케이스:
+     * - paragraphOffset == 0: 첫 번째 Run의 offset 0
+     * - paragraphOffset == getTextLength(): 마지막 Run의 끝
+     * - 빈 Paragraph: (null, 0) 반환
+     *
+     * 성능: O(n), n = Run 개수
+     * 실행 시간: < 0.1ms (일반적 시나리오)
+     *
+     * 최적화 옵션 (Phase 2+):
+     * - 캐싱: 마지막 매핑 결과 저장 (지역성 활용)
+     * - 이진 탐색: Run offset 누적 배열 활용
+     *
+     * @param paragraphOffset Paragraph 전체 기준 오프셋 (0-based)
+     * @return Pair<Run?, Int> - (대상 Run, Run 내 offset)
+     *         Run이 null이면 빈 Paragraph 또는 범위 초과
+     * @throws IllegalArgumentException paragraphOffset이 범위를 벗어난 경우
+     */
+    fun mapToRun(paragraphOffset: Int): Pair<Run?, Int> {
+        // 1. 입력 검증
+        require(paragraphOffset >= 0) {
+            "Paragraph offset must be non-negative: $paragraphOffset"
+        }
+        require(paragraphOffset <= getTextLength()) {
+            "Paragraph offset $paragraphOffset exceeds text length ${getTextLength()}"
+        }
+
+        // 2. 빈 Paragraph 처리
+        if (runs.isEmpty()) {
+            return Pair(null, 0)
+        }
+
+        // 3. 순회하며 매핑
+        var accumulated = 0  // 현재까지 누적된 텍스트 길이
+
+        for (run in runs) {
+            val runLength = run.text.length
+
+            // 이 Run 범위 내에 offset이 있는가?
+            // [accumulated, accumulated + runLength) 구간 확인
+            // 끝점(accumulated + runLength)은 다음 Run의 시작이므로 제외
+            if (paragraphOffset < accumulated + runLength) {
+                val runOffset = paragraphOffset - accumulated
+                return Pair(run, runOffset)
+            }
+
+            // 정확히 경계에 있고, 이것이 마지막 Run인 경우
+            // 마지막 Run의 끝점으로 처리
+            if (paragraphOffset == accumulated + runLength && run == runs.lastOrNull()) {
+                return Pair(run, runLength)
+            }
+
+            accumulated += runLength
+        }
+
+        // 4. 끝점: 마지막 Run의 끝
+        // (루프에서 처리되지 않은 경우 - 빈 Run들만 있는 경우)
+        val lastRun = runs.lastOrNull()
+        return Pair(lastRun, lastRun?.text?.length ?: 0)
+    }
+
+    /**
+     * (Run, Run offset) → Paragraph offset 매핑
+     *
+     * 내부 구현인 (Run, Run offset)을
+     * 사용자 관점의 Paragraph offset으로 변환합니다.
+     *
+     * 사용 시점:
+     * - 렌더링: Run 기반 위치를 Paragraph offset으로 변환하여 커서 표시
+     * - 히트 테스트: 클릭 위치(Run, offset)를 CursorPosition으로 변환
+     * - 디버깅: Run 기반 정보를 사용자 친화적 offset으로 변환
+     *
+     * 알고리즘:
+     * 1. runs를 순회하며 각 Run의 길이를 누적
+     * 2. 대상 Run을 찾으면 누적 길이 + runOffset 반환
+     * 3. 대상 Run을 찾지 못하면 Paragraph 끝(getTextLength()) 반환
+     *
+     * 엣지 케이스:
+     * - runOffset이 run.text.length를 초과: coerceIn으로 안전하게 보정
+     * - run이 Paragraph에 없음: Paragraph 끝으로 안전하게 처리
+     *
+     * 성능: O(n), n = Run 개수
+     * 실행 시간: < 0.1ms
+     *
+     * @param run 대상 Run
+     * @param runOffset Run 내 오프셋
+     * @return Paragraph 전체 기준 오프셋
+     */
+    fun mapFromRun(run: Run, runOffset: Int): Int {
+        var accumulated = 0
+
+        for (r in runs) {
+            if (r == run) {
+                // runOffset을 안전하게 보정 (범위 초과 방지)
+                val safeOffset = runOffset.coerceIn(0, r.text.length)
+                return accumulated + safeOffset
+            }
+            accumulated += r.text.length
+        }
+
+        // Run을 찾지 못한 경우: Paragraph 끝으로
+        // (Run이 이미 제거되었거나 다른 Paragraph의 Run인 경우)
+        return getTextLength()
     }
 
     /**
