@@ -213,20 +213,19 @@ class InvisibleIMEEditText(
 
         override fun afterTextChanged(s: Editable?) {
             s?.let { editable ->
-                // 빈 상태면 즉시 종료 (재귀 방지)
-                if (editable.isEmpty()) {
-                    Log.d(TAG, "afterTextChanged: isEmpty=true, 재귀 종료")
-                    return
-                }
-
                 // composing 시작 위치 (composing 없으면 editable.length)
                 val composingStart = getComposingStart(editable)
                 Log.d(TAG, "afterTextChanged: editable='$editable', composingStart=$composingStart")
 
-                // composing 텍스트 콜백
-                extractComposingText(editable)?.let { composingText ->
+                // composing 텍스트 콜백 (조합 중일 때만)
+                val composingText = extractComposingText(editable)
+                if (composingText != null && composingText.isNotEmpty()) {
                     Log.d(TAG, "composing text: '$composingText'")
                     callbacks.onComposingText(composingText)
+                } else {
+                    // composing 종료 시 명시적으로 빈 문자열 전달
+                    Log.d(TAG, "composing text cleared (empty string)")
+                    callbacks.onComposingText("")
                 }
 
                 // 확정된 텍스트 처리 (0부터 composingStart까지)
