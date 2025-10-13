@@ -62,7 +62,7 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  */
 class RenderingPipeline(
     private val positionCalculator: PositionCalculator,
-    private val textRenderer: TextRenderer = TextRenderer(positionCalculator),
+    internal val textRenderer: TextRenderer = TextRenderer(positionCalculator),
     private val cursorRenderer: CursorRenderer = CursorRenderer(),
     private val viewportManager: ViewportManager = ViewportManager(),
     private val renderCache: RenderCache = RenderCache()

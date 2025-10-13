@@ -192,7 +192,7 @@ class MainEditorView @JvmOverloads constructor(
      * Composing 텍스트 렌더링 (한글 조합 중인 텍스트)
      *
      * IME에서 한글 조합 중일 때 커서 위치에 실시간으로 표시합니다.
-     * 예: "ㄱ" → "가" → "갑" 조합 과정을 밑줄과 함께 표시
+     * Phase 1.5: TextRenderer에 위임하여 관심사 분리
      *
      * @param canvas 렌더링 대상 Canvas
      * @param vm EditorViewModel
@@ -205,33 +205,26 @@ class MainEditorView @JvmOverloads constructor(
 
         val cursorPos = vm.viewState.value.cursorPosition ?: return
 
-        // 커서 위치의 화면 좌표 계산
+        // 커서 위치의 화면 좌표 계산 (MainEditorView의 책임)
         val cursorScreenPos = getCursorScreenPosition(cursorPos, vm) ?: return
-        val x = cursorScreenPos.x
-        val y = cursorScreenPos.y
 
         Log.d("MainEditorView", "Composing text BEFORE render: '$composingText', cursorPos=(run='${cursorPos.run?.text}', offset=${cursorPos.offset})")
-        Log.d("MainEditorView", "Composing text screen position: x=$x, y=$y")
+        Log.d("MainEditorView", "Composing text screen position: x=${cursorScreenPos.x}, y=${cursorScreenPos.y}")
 
-        // Composing 텍스트 렌더링용 Paint
-        val paint = android.graphics.Paint().apply {
-            textSize = 48f  // MVP: 기본 크기 (Phase 2: Run의 fontSize 사용)
-            color = Color.BLACK
-            isAntiAlias = true
-        }
+        // ✅ TextRenderer에 위임 (올바른 책임 분리)
+        val textRenderer = renderingPipeline?.textRenderer ?: return
+        val currentFormat = vm.viewState.value.currentFormat
 
-        // 텍스트 렌더링
-        canvas.drawText(composingText, x, y, paint)
+        textRenderer.renderComposingText(
+            canvas = canvas,
+            text = composingText,
+            format = currentFormat,
+            x = cursorScreenPos.x,
+            y = cursorScreenPos.y,
+            showUnderline = true  // MS Word 스타일 밑줄
+        )
 
-        // 밑줄 표시 (조합 중임을 나타냄 - MS Word 스타일)
-        val textWidth = paint.measureText(composingText)
-        val underlinePaint = android.graphics.Paint().apply {
-            color = Color.BLACK
-            strokeWidth = 2f
-        }
-        canvas.drawLine(x, y + 5f, x + textWidth, y + 5f, underlinePaint)
-
-        Log.d("MainEditorView", "Composing text rendered: '$composingText' at ($x, $y), textWidth=$textWidth")
+        Log.d("MainEditorView", "Composing text rendered via TextRenderer")
     }
 
     /**

@@ -244,6 +244,79 @@ class TextRenderer(
         val widthPixel = paint.measureText(run.text)
         return CoordinateSystem.pixelToEMU(widthPixel, dpi)
     }
+
+    /**
+     * Composing 텍스트 렌더링 (IME 조합 중)
+     *
+     * 한글, 중국어, 일본어 등 IME에서 조합 중인 텍스트를
+     * 현재 서식을 반영하여 Canvas에 렌더링합니다.
+     *
+     * @param canvas Android Canvas 객체
+     * @param text Composing 텍스트 (예: "ㄱ", "가", "갑")
+     * @param format 적용할 서식 (SimpleTextFormat)
+     * @param x 시작 X 좌표 (픽셀, 화면 좌표계)
+     * @param y 기준선 Y 좌표 (픽셀, 화면 좌표계)
+     * @param showUnderline 밑줄 표시 여부 (조합 중 시각적 피드백, 기본 true)
+     */
+    fun renderComposingText(
+        canvas: Canvas,
+        text: String,
+        format: com.starpiece.docunote.domain.editor.model.SimpleTextFormat,
+        x: Float,
+        y: Float,
+        showUnderline: Boolean = true
+    ) {
+        // 1. 빈 텍스트는 스킵
+        if (text.isEmpty()) {
+            Log.w("TextRenderer", "Skipping empty composing text")
+            return
+        }
+
+        // 2. SimpleTextFormat → TextFormat 변환
+        val textFormat = simpleFormatToTextFormat(format)
+
+        // 3. 기존 createPaint() 재사용
+        val paint = createPaint(textFormat)
+
+        Log.d("TextRenderer", "renderComposingText() - text='$text', x=$x, y=$y, bold=${format.isBold}, italic=${format.isItalic}, fontSize=${format.fontSize}")
+
+        // 4. 텍스트 렌더링
+        canvas.drawText(text, x, y, paint)
+
+        // 5. 밑줄 표시 (조합 중임을 나타냄 - MS Word 스타일)
+        if (showUnderline) {
+            val textWidth = paint.measureText(text)
+            val underlinePaint = Paint().apply {
+                color = paint.color  // 텍스트와 동일한 색상
+                strokeWidth = 2f
+                isAntiAlias = true
+            }
+            canvas.drawLine(x, y + 5f, x + textWidth, y + 5f, underlinePaint)
+
+            Log.d("TextRenderer", "Composing underline drawn: width=$textWidth")
+        }
+    }
+
+    /**
+     * SimpleTextFormat을 TextFormat으로 변환
+     *
+     * Presentation 레이어의 SimpleTextFormat을 Domain 레이어의 TextFormat으로 변환합니다.
+     */
+    private fun simpleFormatToTextFormat(
+        format: com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+    ): TextFormat {
+        return TextFormat(
+            fontFamily = "sans-serif",  // SimpleTextFormat에 없으므로 기본값
+            fontSize = when (format.fontSize) {
+                com.starpiece.docunote.domain.editor.model.FontSize.SMALL -> 24   // 12pt
+                com.starpiece.docunote.domain.editor.model.FontSize.NORMAL -> 28  // 14pt
+                com.starpiece.docunote.domain.editor.model.FontSize.LARGE -> 36   // 18pt
+            },
+            bold = format.isBold,
+            italic = format.isItalic
+            // color는 SimpleTextFormat에 없으므로 TextFormat의 기본값 사용
+        )
+    }
 }
 
 /**
