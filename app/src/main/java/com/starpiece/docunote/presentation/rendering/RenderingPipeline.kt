@@ -63,7 +63,7 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
 class RenderingPipeline(
     private val positionCalculator: PositionCalculator,
     internal val textRenderer: TextRenderer = TextRenderer(positionCalculator),
-    private val cursorRenderer: CursorRenderer = CursorRenderer(),
+    internal val cursorRenderer: CursorRenderer = CursorRenderer(),
     private val viewportManager: ViewportManager = ViewportManager(),
     private val renderCache: RenderCache = RenderCache()
 ) {
@@ -236,6 +236,78 @@ class RenderingPipeline(
         }
 
         // 5. 무효화 목록 초기화
+        renderCache.clear()
+    }
+
+    /**
+     * Document 텍스트만 렌더링 (커서 제외)
+     *
+     * 하이브리드 패턴 (Phase 1.5):
+     * - Document의 영속적 콘텐츠만 렌더링
+     * - IME 관련 일시적 UI 상태(커서, Composing 텍스트)는 MainEditorView에서 처리
+     * - 이를 통해 렌더링 순서를 완전히 제어 가능
+     *
+     * 책임:
+     * - 영속적인 문서 콘텐츠 렌더링
+     * - 용지 배경, Paragraph, Run 렌더링
+     * - Baseline 캐싱
+     *
+     * 제외:
+     * - 일시적 UI 상태 (커서, Composing 텍스트)
+     *
+     * @param canvas 렌더링 대상 Canvas
+     * @param document 렌더링할 Document
+     * @param getParagraphBounds Paragraph의 EMU 좌표 조회 함수
+     *
+     * 플로우:
+     * 1. 용지 배경 렌더링
+     * 2. 가시 영역 Paragraph 조회
+     * 3. 각 Paragraph 렌더링 (baseline 캐싱 포함)
+     * 4. 무효화 목록 초기화
+     *
+     * 사용 예:
+     * ```kotlin
+     * override fun onDraw(canvas: Canvas) {
+     *     // 1. Document 렌더링 (Pipeline 위임)
+     *     pipeline.renderDocumentOnly(canvas, document) { p -> vm.getParagraphBounds(p) }
+     *
+     *     // 2. IME 상태 렌더링 (View 제어)
+     *     renderIMEState(canvas, vm)
+     * }
+     * ```
+     *
+     * Phase 1.5 개선 목표:
+     * - UX 일관성: Composing 텍스트가 항상 커서 앞에 표시
+     * - 코드 일관성: Document vs IME 책임 분리 명확화
+     * - 확장성: Selection, 툴팁 등 추가 시 패턴 유지
+     */
+    fun renderDocumentOnly(
+        canvas: Canvas,
+        document: Document,
+        getParagraphBounds: (Paragraph) -> RectEMU
+    ) {
+        // 1. 용지 배경 렌더링
+        renderPageBackground(canvas, document)
+
+        // 2. 가시 영역 Paragraph 조회
+        val visibleParagraphs = viewportManager.getVisibleParagraphs(document, getParagraphBounds)
+
+        Log.d("RenderingPipeline", "renderDocumentOnly() - visibleParagraphs=${visibleParagraphs.size}")
+
+        // 3. 각 Paragraph 렌더링
+        visibleParagraphs.forEach { paragraph ->
+            val bounds = getParagraphBounds(paragraph)
+
+            if (bounds.isEmpty()) {
+                Log.w("RenderingPipeline", "renderDocumentOnly() - skipping paragraph with empty bounds")
+                return@forEach
+            }
+
+            // Paragraph 렌더링 (baseline 캐싱 포함)
+            renderParagraph(canvas, paragraph, bounds)
+        }
+
+        // 4. 무효화 목록 초기화
         renderCache.clear()
     }
 
