@@ -1,12 +1,16 @@
 package com.starpiece.docunote.presentation.ui
 
+import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -25,6 +29,8 @@ import com.starpiece.docunote.presentation.ui.view.StatusBar
 import com.starpiece.docunote.presentation.ui.view.ToolbarPanel
 import kotlinx.coroutines.launch
 import com.starpiece.docunote.test.TestCommandHandler
+import java.text.SimpleDateFormat
+import java.util.*
 
 /**
  * 메인 편집 Activity (MVP Phase 1 - 3단 레이아웃)
@@ -79,6 +85,7 @@ class EditorActivity : AppCompatActivity(), EditorView {
     private companion object {
         const val KEY_SCROLL_Y = "scrollY"
         const val KEY_KEYBOARD_VISIBLE = "keyboardVisible"
+        const val TAG = "EditorActivity"
     }
 
     // ViewModel (Jetpack ViewModel) - DocumentRepository 주입
@@ -106,6 +113,22 @@ class EditorActivity : AppCompatActivity(), EditorView {
 
     // MVP Presenter
     private lateinit var presenter: EditorPresenter
+
+    // SAF Launchers (Storage Access Framework)
+    private val saveDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        uri?.let { handleSaveResult(it) }
+    }
+
+    private val openDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let { handleLoadResult(it) }
+    }
+
+    // Progress Dialog
+    private var progressDialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -560,5 +583,149 @@ class EditorActivity : AppCompatActivity(), EditorView {
         TestCommandHandler.cleanup()
 
         Log.d("EditorActivity", "onDestroy() complete - all resources released")
+    }
+
+    // ========================================
+    // 저장/불러오기 기능 (MVP Phase 1 마무리)
+    // ========================================
+
+    /**
+     * 저장 다이얼로그 표시
+     *
+     * HomeTabView에서 호출됩니다.
+     * Storage Access Framework를 사용하여 파일 저장 위치를 선택합니다.
+     */
+    fun saveDocument() {
+        val defaultFileName = generateDefaultFileName()
+        saveDocumentLauncher.launch(defaultFileName)
+    }
+
+    /**
+     * 불러오기 다이얼로그 표시
+     *
+     * HomeTabView에서 호출됩니다.
+     * Storage Access Framework를 사용하여 파일을 선택합니다.
+     */
+    fun loadDocument() {
+        openDocumentLauncher.launch(arrayOf("application/json"))
+    }
+
+    /**
+     * 저장 결과 처리
+     *
+     * SAF CREATE_DOCUMENT intent의 결과를 처리합니다.
+     *
+     * @param uri 저장 위치 URI
+     */
+    private fun handleSaveResult(uri: Uri) {
+        progressDialog = showProgressDialog("문서를 저장하는 중...")
+
+        lifecycleScope.launch {
+            val result = viewModel.saveDocumentToUri(uri, applicationContext)
+
+            hideProgressDialog(progressDialog)
+
+            result.fold(
+                onSuccess = {
+                    showToast("문서가 저장되었습니다")
+                    Log.i(TAG, "Document saved successfully to URI: $uri")
+                },
+                onFailure = { e ->
+                    val errorMessage = when (e) {
+                        is IllegalStateException -> "문서 저장 실패: 유효하지 않은 문서 구조"
+                        is java.io.IOException -> "문서 저장 실패: 파일 쓰기 오류"
+                        is SecurityException -> "파일 접근 권한이 없습니다"
+                        else -> "문서 저장 실패: ${e.message}"
+                    }
+                    showToast(errorMessage)
+                    Log.e(TAG, "Save failed", e)
+                }
+            )
+        }
+    }
+
+    /**
+     * 불러오기 결과 처리
+     *
+     * SAF OPEN_DOCUMENT intent의 결과를 처리합니다.
+     *
+     * @param uri 불러올 파일 URI
+     */
+    private fun handleLoadResult(uri: Uri) {
+        progressDialog = showProgressDialog("문서를 불러오는 중...")
+
+        lifecycleScope.launch {
+            val result = viewModel.loadDocumentFromUri(uri, applicationContext)
+
+            hideProgressDialog(progressDialog)
+
+            result.fold(
+                onSuccess = { doc ->
+                    showToast("문서를 불러왔습니다")
+                    mainEditorView.invalidate() // 렌더링 트리거
+                    Log.i(TAG, "Document loaded successfully from URI: $uri")
+                },
+                onFailure = { e ->
+                    val errorMessage = when (e) {
+                        is java.io.FileNotFoundException -> "파일을 찾을 수 없습니다"
+                        is IllegalStateException -> "손상된 문서 파일입니다"
+                        is java.io.IOException -> "문서 불러오기 실패: 파일 읽기 오류"
+                        is SecurityException -> "파일 접근 권한이 없습니다"
+                        else -> "문서 불러오기 실패: ${e.message}"
+                    }
+                    showToast(errorMessage)
+                    Log.e(TAG, "Load failed", e)
+                }
+            )
+        }
+    }
+
+    /**
+     * 기본 파일명 생성
+     *
+     * 형식: docunote_YYYYMMDD_HHmmss.json
+     * 예: docunote_20251013_153000.json
+     *
+     * @return 기본 파일명
+     */
+    private fun generateDefaultFileName(): String {
+        val dateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
+        val timestamp = dateFormat.format(Date())
+        return "docunote_$timestamp.json"
+    }
+
+    /**
+     * Progress Dialog 표시
+     *
+     * 저장/불러오기 중 진행 상태를 표시합니다.
+     *
+     * @param message 표시할 메시지
+     * @return AlertDialog 인스턴스
+     */
+    private fun showProgressDialog(message: String): AlertDialog {
+        val dialog = AlertDialog.Builder(this)
+            .setMessage(message)
+            .setCancelable(false)
+            .create()
+        dialog.show()
+        return dialog
+    }
+
+    /**
+     * Progress Dialog 숨기기
+     *
+     * @param dialog 숨길 Dialog 인스턴스
+     */
+    private fun hideProgressDialog(dialog: AlertDialog?) {
+        dialog?.dismiss()
+    }
+
+    /**
+     * Toast 메시지 표시
+     *
+     * @param message 표시할 메시지
+     */
+    private fun showToast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 }

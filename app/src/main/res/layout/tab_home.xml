@@ -144,6 +144,50 @@
 
         </LinearLayout>
 
+        <!-- 문서 섹션 -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/section_document"
+            android:textSize="@dimen/text_size_small"
+            android:textColor="@color/text_secondary"
+            android:textStyle="bold"
+            android:letterSpacing="0.05"
+            android:layout_marginBottom="@dimen/padding_normal" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginBottom="@dimen/tool_section_margin">
+
+            <!-- 저장 버튼 -->
+            <Button
+                android:id="@+id/btn_save"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="64dp"
+                android:layout_weight="1"
+                android:layout_marginEnd="@dimen/padding_small"
+                android:text="@string/btn_save"
+                android:textSize="@dimen/text_size_normal"
+                android:background="@android:drawable/btn_default"
+                android:textColor="@color/text_primary" />
+
+            <!-- 불러오기 버튼 -->
+            <Button
+                android:id="@+id/btn_load"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="64dp"
+                android:layout_weight="1"
+                android:text="@string/btn_load"
+                android:textSize="@dimen/text_size_normal"
+                android:background="@android:drawable/btn_default"
+                android:textColor="@color/text_primary" />
+
+        </LinearLayout>
+
     </LinearLayout>
 
 </ScrollView>

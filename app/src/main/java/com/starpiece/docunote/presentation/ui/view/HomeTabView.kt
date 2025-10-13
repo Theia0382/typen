@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.ui.view
 
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
@@ -59,6 +60,10 @@ class HomeTabView(
     private lateinit var btnAlignCenter: Button
     private lateinit var btnAlignRight: Button
 
+    // 문서 버튼
+    private lateinit var btnSave: Button
+    private lateinit var btnLoad: Button
+
     // 현재 선택된 폰트 크기 인덱스
     private var currentFontSizeIndex: Int = 1 // Normal (기본값)
 
@@ -75,11 +80,14 @@ class HomeTabView(
         btnAlignLeft = tabContentView.findViewById(R.id.btn_align_left)
         btnAlignCenter = tabContentView.findViewById(R.id.btn_align_center)
         btnAlignRight = tabContentView.findViewById(R.id.btn_align_right)
+        btnSave = tabContentView.findViewById(R.id.btn_save)
+        btnLoad = tabContentView.findViewById(R.id.btn_load)
 
         // 이벤트 리스너 설정
         setupStyleButtons()
         setupFontSizeSpinner()
         setupAlignmentButtons()
+        setupDocumentButtons()
     }
 
     /**
@@ -133,6 +141,19 @@ class HomeTabView(
     }
 
     /**
+     * 문서 버튼 설정 (저장/불러오기)
+     */
+    private fun setupDocumentButtons() {
+        btnSave.setOnClickListener {
+            onSaveClicked()
+        }
+
+        btnLoad.setOnClickListener {
+            onLoadClicked()
+        }
+    }
+
+    /**
      * Bold 버튼 클릭 이벤트
      */
     private fun onBoldClicked() {
@@ -168,6 +189,32 @@ class HomeTabView(
      */
     private fun onAlignmentChanged(alignment: TextAlignment) {
         viewModel.applyAlignment(alignment)
+    }
+
+    /**
+     * 저장 버튼 클릭 이벤트
+     *
+     * EditorActivity의 saveDocument()를 호출하여 SAF를 통해 저장합니다.
+     */
+    private fun onSaveClicked() {
+        Log.d("HomeTabView", "Save button clicked")
+
+        // MainActivity의 saveDocument() 호출
+        val activity = tabContentView.context as? com.starpiece.docunote.presentation.ui.EditorActivity
+        activity?.saveDocument() ?: Log.e("HomeTabView", "Activity is not EditorActivity")
+    }
+
+    /**
+     * 불러오기 버튼 클릭 이벤트
+     *
+     * EditorActivity의 loadDocument()를 호출하여 SAF를 통해 불러옵니다.
+     */
+    private fun onLoadClicked() {
+        Log.d("HomeTabView", "Load button clicked")
+
+        // MainActivity의 loadDocument() 호출
+        val activity = tabContentView.context as? com.starpiece.docunote.presentation.ui.EditorActivity
+        activity?.loadDocument() ?: Log.e("HomeTabView", "Activity is not EditorActivity")
     }
 
     /**

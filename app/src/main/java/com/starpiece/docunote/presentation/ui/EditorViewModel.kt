@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.ui
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -25,11 +26,15 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.ui.state.EditorViewState
 import com.starpiece.docunote.presentation.ui.input.InputMode
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import com.starpiece.docunote.data.serializer.JsonDocumentSerializer
 
 /**
  * 편집 ViewModel (MVP Phase 1)
@@ -206,6 +211,147 @@ class EditorViewModel(
             copy(renderVersion = renderVersion + 1)
         }
         Log.d("EditorViewModel", "Document loaded from: $path")
+    }
+
+    /**
+     * URI를 통해 문서 저장 (SAF 지원)
+     *
+     * Storage Access Framework를 통해 사용자가 선택한 위치에 문서를 저장합니다.
+     * URI를 ContentResolver를 통해 OutputStream으로 변환하여 저장합니다.
+     *
+     * @param uri 저장 위치 URI (SAF CREATE_DOCUMENT 결과)
+     * @param context Context (ContentResolver 접근용)
+     * @return Result<Unit> 성공/실패 결과
+     *
+     * 사용 예시:
+     * ```kotlin
+     * viewModelScope.launch {
+     *     val result = viewModel.saveDocumentToUri(uri, context)
+     *     result.fold(
+     *         onSuccess = { showToast("저장 완료") },
+     *         onFailure = { e -> showToast("저장 실패: ${e.message}") }
+     *     )
+     * }
+     * ```
+     */
+    suspend fun saveDocumentToUri(uri: Uri, context: Context): Result<Unit> {
+        return withContext(Dispatchers.IO) {
+            try {
+                val document = textEditorEngine.getDocument()
+
+                // 문서 검증
+                if (!document.validate()) {
+                    throw IllegalStateException("Cannot save invalid document")
+                }
+
+                // ContentResolver를 통해 URI에 쓰기
+                context.contentResolver.openOutputStream(uri)?.use { outputStream ->
+                    // JsonDocumentSerializer를 사용하여 직렬화
+                    val serializer = JsonDocumentSerializer()
+                    val data = serializer.serialize(document)
+                    outputStream.write(data)
+                    outputStream.flush()
+                } ?: throw IOException("Failed to open output stream for URI: $uri")
+
+                Log.d(TAG, "Document saved to URI: $uri")
+                Result.success(Unit)
+
+            } catch (e: IllegalStateException) {
+                Log.e(TAG, "Invalid document: ${e.message}", e)
+                Result.failure(e)
+            } catch (e: IOException) {
+                Log.e(TAG, "IO error: ${e.message}", e)
+                Result.failure(e)
+            } catch (e: SecurityException) {
+                Log.e(TAG, "Security error: ${e.message}", e)
+                Result.failure(e)
+            } catch (e: Exception) {
+                Log.e(TAG, "Unexpected error: ${e.message}", e)
+                Result.failure(IOException("Failed to save document", e))
+            }
+        }
+    }
+
+    /**
+     * URI를 통해 문서 불러오기 (SAF 지원)
+     *
+     * Storage Access Framework를 통해 사용자가 선택한 파일을 불러옵니다.
+     * URI를 ContentResolver를 통해 InputStream으로 변환하여 읽습니다.
+     *
+     * @param uri 불러올 파일 URI (SAF OPEN_DOCUMENT 결과)
+     * @param context Context (ContentResolver 접근용)
+     * @return Result<Document> 불러온 Document 또는 에러
+     *
+     * 사용 예시:
+     * ```kotlin
+     * viewModelScope.launch {
+     *     val result = viewModel.loadDocumentFromUri(uri, context)
+     *     result.fold(
+     *         onSuccess = { doc ->
+     *             showToast("불러오기 완료")
+     *             // 문서는 이미 ViewModel에 설정됨
+     *         },
+     *         onFailure = { e -> showToast("불러오기 실패: ${e.message}") }
+     *     )
+     * }
+     * ```
+     */
+    suspend fun loadDocumentFromUri(uri: Uri, context: Context): Result<Document> {
+        return withContext(Dispatchers.IO) {
+            try {
+                // ContentResolver를 통해 URI에서 읽기
+                val data = context.contentResolver.openInputStream(uri)?.use { inputStream ->
+                    inputStream.readBytes()
+                } ?: throw IOException("Failed to open input stream for URI: $uri")
+
+                // JsonDocumentSerializer를 사용하여 역직렬화
+                val serializer = JsonDocumentSerializer()
+                val document = serializer.deserialize(data)
+
+                // 문서 검증
+                if (!document.validate()) {
+                    throw IllegalStateException("Loaded document is invalid")
+                }
+
+                // Document를 TextEditorEngine에 설정
+                (textEditorEngine as? TextEditorEngineImpl)?.setDocument(document)
+
+                // 커서 위치 초기화 (문서 시작으로)
+                updateCursorPosition()
+
+                // 레이아웃 재계산
+                layoutEngine.calculateLayout(document)
+
+                // ViewState 업데이트 (렌더링 트리거)
+                _document.value = document
+                updateViewState {
+                    copy(renderVersion = renderVersion + 1)
+                }
+
+                Log.d(TAG, "Document loaded from URI: $uri")
+                Result.success(document)
+
+            } catch (e: java.io.FileNotFoundException) {
+                Log.e(TAG, "File not found: ${e.message}", e)
+                Result.failure(e)
+            } catch (e: IllegalStateException) {
+                Log.e(TAG, "Invalid document: ${e.message}", e)
+                Result.failure(e)
+            } catch (e: IOException) {
+                Log.e(TAG, "IO error: ${e.message}", e)
+                Result.failure(e)
+            } catch (e: SecurityException) {
+                Log.e(TAG, "Security error: ${e.message}", e)
+                Result.failure(e)
+            } catch (e: Exception) {
+                Log.e(TAG, "Unexpected error: ${e.message}", e)
+                Result.failure(IOException("Failed to load document", e))
+            }
+        }
+    }
+
+    companion object {
+        private const val TAG = "EditorViewModel"
     }
 
     /**
