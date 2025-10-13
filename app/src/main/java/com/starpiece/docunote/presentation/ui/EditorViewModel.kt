@@ -357,12 +357,24 @@ class EditorViewModel(
     /**
      * 텍스트 입력
      *
+     * Phase 1.5 개선:
+     * - 줄바꿈 문자('\n') 감지 시 createNewParagraph() 호출
+     * - 멀티라인 EditText에서 Enter 키가 '\n'으로 입력되는 경우 처리
+     *
      * @param text 삽입할 텍스트
      */
     fun insertText(text: String) {
         viewModelScope.launch {
             Log.d("EditorViewModel", "insertText() called with: '$text'")
 
+            // 줄바꿈 문자 감지 (멀티라인 EditText에서 Enter 키 입력)
+            if (text == "\n") {
+                Log.d("EditorViewModel", "Newline detected, calling createNewParagraph()")
+                createNewParagraph()
+                return@launch
+            }
+
+            // 일반 텍스트 입력
             textEditorEngine.insertText(text)
             updateCursorPosition()
 

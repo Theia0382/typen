@@ -148,6 +148,10 @@ class InvisibleIMEEditText(
      * 외관 설정 (투명 EditText)
      *
      * 화면에 보이지 않도록 투명도, 배경, 색상을 설정합니다.
+     *
+     * Phase 1.5 개선:
+     * - 멀티라인 모드로 Enter 키 줄바꿈 지원
+     * - 시각적 단일 줄 유지 (setHorizontallyScrolling)
      */
     private fun setupAppearance() {
         // 완전히 투명하게
@@ -161,9 +165,14 @@ class InvisibleIMEEditText(
         isFocusable = true
         isClickable = false
 
-        // 단일 줄 모드 강제 (엔터 시 크기 변화 방지)
-        setSingleLine(true)
-        maxLines = 1
+        // 멀티라인 모드 (Enter 키 줄바꿈 지원)
+        // setSingleLine(true) + maxLines = 1 제거 → Enter가 IME Action으로 트리거되는 문제 해결
+        setSingleLine(false)
+        // maxLines 명시 제거 (사용자 요청)
+
+        // 시각적 단일 줄 유지 (가로 스크롤)
+        // 멀티라인이지만 화면에서는 한 줄처럼 보임 (투명 EditText이므로 실제로는 보이지 않음)
+        setHorizontallyScrolling(true)
 
         // 선택 및 롱 클릭 방지
         isLongClickable = false
@@ -171,12 +180,26 @@ class InvisibleIMEEditText(
     }
 
     /**
-     * IME 설정 (한글 입력 최적화)
+     * IME 설정 (한글 입력 최적화 + Enter 키 줄바꿈 지원)
+     *
+     * Phase 1.5 개선:
+     * - IME_FLAG_NO_FULLSCREEN 추가 (가로 모드 전체 화면 방지, dimming 방지)
+     * - TYPE_TEXT_FLAG_MULTI_LINE 추가 (Enter 키 줄바꿈)
+     * - TYPE_TEXT_FLAG_NO_SUGGESTIONS 제거 (자동완성 유지, 사용자 요청)
      */
     private fun setupIME() {
         // IME 동작 최적화
-        imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_NONE
-        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        // - IME_FLAG_NO_EXTRACT_UI: Extract UI 비활성화 (전체 화면 키보드 모드 방지)
+        // - IME_FLAG_NO_FULLSCREEN: 풀스크린 모드 비활성화 (가로 모드에서 화면 회색빛 방지)
+        // - IME_ACTION_NONE: IME 액션 없음 (Enter가 줄바꿈으로 동작)
+        imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or
+                     EditorInfo.IME_FLAG_NO_FULLSCREEN or
+                     EditorInfo.IME_ACTION_NONE
+
+        // 멀티라인 모드로 Enter 키 줄바꿈 지원
+        // TYPE_TEXT_FLAG_NO_SUGGESTIONS 제거: 자동완성 유지 (사용자 요청)
+        inputType = InputType.TYPE_CLASS_TEXT or
+                    InputType.TYPE_TEXT_FLAG_MULTI_LINE
     }
 
     /**
