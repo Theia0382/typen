@@ -182,15 +182,16 @@ data class EditorState(
  * MVP에서는 최소한의 서식만 지원합니다:
  * - Bold (굵게)
  * - Italic (기울임)
+ * - Underline (밑줄)
  * - Font Size (폰트 크기: Small/Normal/Large)
  *
  * Phase 2 추가:
- * - Underline (밑줄)
  * - Color (색상)
  * - Font Family (폰트)
  *
  * @property isBold 굵게 여부
  * @property isItalic 기울임 여부
+ * @property isUnderline 밑줄 여부
  * @property fontSize 폰트 크기
  *
  * 사용 예시:
@@ -198,6 +199,7 @@ data class EditorState(
  * val format = SimpleTextFormat(
  *     isBold = true,
  *     isItalic = false,
+ *     isUnderline = false,
  *     fontSize = FontSize.NORMAL
  * )
  * textEditorEngine.applyFormat(format)
@@ -206,6 +208,7 @@ data class EditorState(
 data class SimpleTextFormat(
     val isBold: Boolean = false,
     val isItalic: Boolean = false,
+    val isUnderline: Boolean = false,
     val fontSize: FontSize = FontSize.NORMAL
 ) {
     /**
@@ -231,6 +234,7 @@ data class SimpleTextFormat(
         return com.starpiece.docunote.domain.document.model.TextFormat(
             bold = isBold,
             italic = isItalic,
+            underline = isUnderline,
             fontSize = (fontSize.toPoints() * 2).toInt() // half-points 변환
         )
     }
@@ -246,6 +250,7 @@ data class SimpleTextFormat(
             return SimpleTextFormat(
                 isBold = textFormat.bold,
                 isItalic = textFormat.italic,
+                isUnderline = textFormat.underline,
                 fontSize = FontSize.fromPoints(textFormat.fontSize / 2.0f)
             )
         }

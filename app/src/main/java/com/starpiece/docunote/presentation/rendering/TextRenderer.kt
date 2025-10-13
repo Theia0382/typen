@@ -103,10 +103,10 @@ class TextRenderer(
      * - fontSize: Half-points 단위 (220 = 11pt)
      * - bold: 굵게
      * - italic: 기울임
+     * - underline: 밑줄
      * - color: ARGB 색상
      *
      * Phase 2 추가 속성:
-     * - underline: 밑줄
      * - strikethrough: 취소선
      * - backgroundColor: 배경색
      *
@@ -142,10 +142,8 @@ class TextRenderer(
             // 안티앨리어싱 활성화 (부드러운 텍스트 렌더링)
             isAntiAlias = true
 
-            // MVP: 밑줄은 Phase 2에서 지원
-            // if (format.underline) {
-            //     flags = flags or Paint.UNDERLINE_TEXT_FLAG
-            // }
+            // 밑줄 설정
+            isUnderlineText = format.underline
 
             // MVP: 취소선은 Phase 2에서 지원
             // if (format.strikethrough) {
@@ -441,7 +439,8 @@ class TextRenderer(
                 com.starpiece.docunote.domain.editor.model.FontSize.LARGE -> 36   // 18pt
             },
             bold = format.isBold,
-            italic = format.isItalic
+            italic = format.isItalic,
+            underline = format.isUnderline
             // color는 SimpleTextFormat에 없으므로 TextFormat의 기본값 사용
         )
     }

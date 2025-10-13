@@ -3,13 +3,13 @@
     HOME 탭 레이아웃 (MVP Phase 1)
 
     도구:
-    - 스타일: Bold, Italic (토글 버튼)
+    - 스타일: Bold, Italic, Underline (토글 버튼)
     - 폰트 크기: Small/Normal/Large (스피너)
     - 정렬: 좌/중/우 (버튼 그룹)
 
     간소화:
     - 폰트 패밀리 선택 없음 (시스템 기본 폰트)
-    - 밑줄, 색상, 단락 도구 없음 (Phase 2)
+    - 색상, 단락 도구 없음 (Phase 2)
 -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -59,9 +59,22 @@
                 android:layout_width="0dp"
                 android:layout_height="64dp"
                 android:layout_weight="1"
+                android:layout_marginEnd="@dimen/padding_small"
                 android:text="I"
                 android:textSize="@dimen/text_size_large"
                 android:textStyle="italic"
+                android:background="@android:drawable/btn_default"
+                android:textColor="@color/text_primary" />
+
+            <!-- Underline 버튼 -->
+            <Button
+                android:id="@+id/btn_underline"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_height="64dp"
+                android:layout_weight="1"
+                android:text="U"
+                android:textSize="@dimen/text_size_large"
                 android:background="@android:drawable/btn_default"
                 android:textColor="@color/text_primary" />
 

@@ -23,11 +23,11 @@ import com.starpiece.docunote.presentation.ui.EditorViewModel
  * MVP Phase 1 도구:
  * - Bold (토글 버튼)
  * - Italic (토글 버튼)
+ * - Underline (토글 버튼)
  * - 폰트 크기 (Small/Normal/Large 스피너)
  * - 정렬 (좌/중/우 버튼)
  *
  * Phase 2 추가 예정:
- * - 밑줄 (Underline)
  * - 폰트 패밀리 선택
  * - 텍스트 색상
  * - 배경 색상
@@ -51,6 +51,7 @@ class HomeTabView(
     // 스타일 버튼
     private lateinit var btnBold: Button
     private lateinit var btnItalic: Button
+    private lateinit var btnUnderline: Button
 
     // 폰트 크기 스피너
     private lateinit var spinnerFontSize: Spinner
@@ -76,6 +77,7 @@ class HomeTabView(
         // UI 요소 찾기
         btnBold = tabContentView.findViewById(R.id.btn_bold)
         btnItalic = tabContentView.findViewById(R.id.btn_italic)
+        btnUnderline = tabContentView.findViewById(R.id.btn_underline)
         spinnerFontSize = tabContentView.findViewById(R.id.spinner_font_size)
         btnAlignLeft = tabContentView.findViewById(R.id.btn_align_left)
         btnAlignCenter = tabContentView.findViewById(R.id.btn_align_center)
@@ -102,6 +104,11 @@ class HomeTabView(
         // Italic 버튼
         btnItalic.setOnClickListener {
             onItalicClicked()
+        }
+
+        // Underline 버튼
+        btnUnderline.setOnClickListener {
+            onUnderlineClicked()
         }
     }
 
@@ -165,6 +172,13 @@ class HomeTabView(
      */
     private fun onItalicClicked() {
         viewModel.toggleItalic()
+    }
+
+    /**
+     * Underline 버튼 클릭 이벤트
+     */
+    private fun onUnderlineClicked() {
+        viewModel.toggleUnderline()
     }
 
     /**
@@ -242,6 +256,15 @@ class HomeTabView(
         } else {
             btnItalic.setBackgroundColor(tabContentView.context.getColor(android.R.color.transparent))
             btnItalic.setTextColor(tabContentView.context.getColor(R.color.text_primary))
+        }
+
+        // Underline 버튼 상태
+        if (format.isUnderline) {
+            btnUnderline.setBackgroundColor(tabContentView.context.getColor(R.color.accent_blue_light))
+            btnUnderline.setTextColor(tabContentView.context.getColor(R.color.accent_blue))
+        } else {
+            btnUnderline.setBackgroundColor(tabContentView.context.getColor(android.R.color.transparent))
+            btnUnderline.setTextColor(tabContentView.context.getColor(R.color.text_primary))
         }
 
         // 폰트 크기 스피너 상태

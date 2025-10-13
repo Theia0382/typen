@@ -643,6 +643,15 @@ class EditorViewModel(
     }
 
     /**
+     * Underline 토글
+     */
+    fun toggleUnderline() {
+        val currentFormat = _viewState.value.currentFormat
+        val newFormat = currentFormat.copy(isUnderline = !currentFormat.isUnderline)
+        applyFormat(newFormat)
+    }
+
+    /**
      * 폰트 크기 설정
      *
      * @param fontSize 폰트 크기
