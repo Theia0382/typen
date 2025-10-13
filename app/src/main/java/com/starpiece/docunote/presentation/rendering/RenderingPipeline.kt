@@ -240,6 +240,47 @@ class RenderingPipeline(
     }
 
     /**
+     * Paragraph의 baseline Y 좌표 계산
+     *
+     * Paragraph의 경계 영역으로부터 baseline 위치를 계산합니다.
+     * - 내부: renderParagraph()에서 캐싱 전 계산
+     * - 외부: composing text 위치 계산 시 fallback
+     *
+     * @param paragraph 대상 Paragraph (현재 미사용, Phase 2+에서 Run 기반 계산 시 필요)
+     * @param bounds Paragraph의 EMU 좌표 경계
+     * @return Baseline Y 좌표 (픽셀)
+     *
+     * MVP Phase 1 구현:
+     * - 근사 계산: top + height * 0.8f
+     * - Paragraph bounds 높이의 80% 지점
+     * - 정확도: ±5% (실제 폰트 메트릭과 차이 있음)
+     *
+     * Phase 2+ 개선 방향:
+     * - 정확한 폰트 메트릭(Paint.fontMetrics) 사용
+     * - baseline = top + (-ascent)
+     * - Run별 서로 다른 폰트 크기 고려
+     * - 줄바꿈 시 각 줄의 baseline 개별 계산
+     *
+     * 주의사항:
+     * - bounds가 비어있으면 0f 반환 (호출자가 bounds 검증 권장)
+     * - actualDPI 멤버 변수 사용 (DPI 일관성 보장)
+     */
+    fun calculateBaselineY(paragraph: Paragraph, bounds: RectEMU): Float {
+        if (bounds.isEmpty()) {
+            Log.w("RenderingPipeline", "calculateBaselineY: empty bounds")
+            return 0f
+        }
+
+        val topLeft = positionCalculator.documentToScreenPixel(bounds.left, bounds.top)
+        val boundsHeight = CoordinateSystem.emuToPixel(bounds.height, actualDPI)
+        val baselineY = topLeft.y + boundsHeight * 0.8f
+
+        Log.d("RenderingPipeline", "calculateBaselineY() called - baselineY=$baselineY (top=${topLeft.y}, height=$boundsHeight)")
+
+        return baselineY
+    }
+
+    /**
      * 단일 Paragraph 렌더링
      *
      * Paragraph의 모든 Run을 렌더링합니다.
@@ -278,9 +319,15 @@ class RenderingPipeline(
             return
         }
 
-        // Run이 없으면 스킵
+        // ✅ 방안 C: calculateBaselineY() 메서드 사용
+        val baselineY = calculateBaselineY(paragraph, bounds)
+
+        // Baseline 캐시에 저장 (빈 Paragraph도 포함)
+        baselineCache[paragraph] = baselineY
+
+        // Run이 없으면 렌더링 스킵 (baseline은 이미 캐시됨)
         if (paragraph.runs.isEmpty()) {
-            Log.w("RenderingPipeline", "renderParagraph() - no runs")
+            Log.d("RenderingPipeline", "renderParagraph() - no runs, baseline cached: $baselineY")
             return
         }
 
@@ -288,21 +335,10 @@ class RenderingPipeline(
         val topLeft = positionCalculator.documentToScreenPixel(bounds.left, bounds.top)
 
         val firstRunText = paragraph.runs.filterIsInstance<Run>().firstOrNull()?.text ?: "(empty)"
-        Log.d("RenderingPipeline", "renderParagraph() - text='$firstRunText', boundsEMU(top=${bounds.top}, bottom=${bounds.bottom}), screenY=${topLeft.y}, runs=${paragraph.runs.size}")
+        Log.d("RenderingPipeline", "renderParagraph() - text='$firstRunText', boundsEMU(top=${bounds.top}, bottom=${bounds.bottom}), screenY=${topLeft.y}, baselineY=$baselineY, runs=${paragraph.runs.size}")
 
         // 현재 X 위치 (Run 누적)
         var currentX = topLeft.x
-
-        // Baseline Y 좌표 계산 (actualDPI 멤버 변수 사용)
-        // MVP: 단순히 top + 높이의 80% 위치 (대략적인 baseline)
-        // Phase 2+: 정확한 폰트 메트릭 사용
-        val boundsHeight = CoordinateSystem.emuToPixel(bounds.height, actualDPI)
-        val baselineY = topLeft.y + boundsHeight * 0.8f
-
-        // Baseline 캐시에 저장 (방안 B)
-        baselineCache[paragraph] = baselineY
-
-        Log.d("RenderingPipeline", "Rendering at baselineY=$baselineY (boundsHeight=$boundsHeight, actualDPI=$actualDPI) - cached")
 
         // 각 Run 렌더링
         paragraph.runs.forEach { element ->

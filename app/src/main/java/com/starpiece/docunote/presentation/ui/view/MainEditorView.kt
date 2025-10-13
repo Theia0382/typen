@@ -253,18 +253,13 @@ class MainEditorView @JvmOverloads constructor(
             paragraphBounds.left, dpi
         )
 
-        // 🔧 방안 B: RenderingPipeline의 baseline 캐시에서 Y 좌표 조회
-        val baselineY = vm.getBaselineY(cursorPos.paragraph)
-        if (baselineY == null) {
-            Log.w("MainEditorView", "getCursorScreenPosition: baseline not found in cache, using fallback")
-            // Fallback: Paragraph top 사용
-            val paragraphStartY = com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel(paragraphBounds.top, dpi)
-            Log.d("MainEditorView", "getCursorScreenPosition: using fallback Y=$paragraphStartY")
+        // ✅ 방안 C: RenderingPipeline의 baseline 계산 메서드 사용
+        val finalBaselineY = vm.getBaselineY(cursorPos.paragraph) ?: run {
+            Log.w("MainEditorView", "getCursorScreenPosition: baseline not found in cache, calculating")
+            vm.calculateBaselineY(cursorPos.paragraph)
         }
 
-        val finalBaselineY = baselineY ?: com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel(paragraphBounds.top, dpi)
-
-        Log.d("MainEditorView", "getCursorScreenPosition: paragraphStartX=$paragraphStartX, baselineY=$finalBaselineY (from cache=${baselineY != null})")
+        Log.d("MainEditorView", "getCursorScreenPosition: paragraphStartX=$paragraphStartX, baselineY=$finalBaselineY (from cache=${vm.getBaselineY(cursorPos.paragraph) != null})")
 
         // 🔧 수정: Paragraph의 모든 Run 폭을 누적 계산
         // 이전 문제: targetRun만 계산 → 커서 이전 Run들의 폭이 누락됨

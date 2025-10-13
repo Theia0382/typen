@@ -578,6 +578,31 @@ class EditorViewModel(
     }
 
     /**
+     * Paragraph의 Baseline Y 좌표 계산 (fallback용)
+     *
+     * 방안 C 구현:
+     * - RenderingPipeline의 baseline 계산 로직을 사용하여
+     *   캐시에 없을 때 baseline을 계산합니다.
+     * - MainEditorView의 getCursorScreenPosition()에서 사용됩니다.
+     *
+     * @param paragraph 조회할 Paragraph
+     * @return Baseline Y 좌표 (픽셀)
+     *
+     * 사용 시나리오:
+     * 1. 빈 Paragraph에서 첫 입력 시 (renderParagraph 미호출)
+     * 2. 캐시 무효화 후 입력 시
+     * 3. 레이아웃 변경 직후 입력 시
+     *
+     * 주의:
+     * - RenderingPipeline.calculateBaselineY()와 동일한 로직 사용
+     * - 로직 중복 없음 (Single Source of Truth 유지)
+     */
+    fun calculateBaselineY(paragraph: Paragraph): Float {
+        val bounds = getParagraphBounds(paragraph)
+        return renderingPipeline.calculateBaselineY(paragraph, bounds)
+    }
+
+    /**
      * 현재 커서 위치 업데이트
      */
     private fun updateCursorPosition() {
