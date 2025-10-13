@@ -269,6 +269,12 @@ class MainEditorView @JvmOverloads constructor(
     /**
      * 커서 렌더링 (Composing 텍스트 너비 반영)
      *
+     * 방안 B 완성 (Clean Architecture 완벽 준수):
+     * - 커서 높이 계산: TextRenderer.measureHeightPixel()
+     * - 커서 Y 좌표 계산: TextRenderer.measureAscentPixel()
+     * - MainEditorView는 좌표 조합만 책임
+     * - 빈 Paragraph에서도 currentFormat 정확히 반영
+     *
      * 하이브리드 패턴 (Phase 1.5):
      * - Composing 텍스트가 있으면 그 뒤에 커서 표시
      * - Composing 텍스트가 없으면 기존 위치에 커서 표시
@@ -285,57 +291,35 @@ class MainEditorView @JvmOverloads constructor(
         vm: EditorViewModel
     ) {
         val pipeline = renderingPipeline ?: return
+        val textRenderer = pipeline.textRenderer
         val cursorScreenPos = getCursorScreenPosition(cursorPos, vm) ?: return
 
         // Composing 텍스트 너비만큼 X 좌표 shift
         val adjustedX = cursorScreenPos.x + composingOffset
 
-        // 커서 높이 계산 (현재 폰트 크기 기반)
         val targetRun = cursorPos.run
-        val cursorHeight = if (targetRun != null && targetRun is com.starpiece.docunote.domain.document.model.Run) {
-            val paint = createPaintForRun(targetRun)
-            val metrics = paint.fontMetrics
-            metrics.descent - metrics.ascent
+
+        // ✅ 커서 높이 계산 (TextRenderer에 위임)
+        val cursorHeight = if (targetRun != null && targetRun is com.starpiece.docunote.domain.document.model.Run && targetRun.text.isNotEmpty()) {
+            textRenderer.measureHeightPixel(targetRun)
         } else {
-            // Run이 없는 경우: 기본 폰트 크기 사용
-            val defaultFormat = com.starpiece.docunote.domain.document.model.TextFormat()
-            val defaultPaint = android.graphics.Paint().apply {
-                typeface = android.graphics.Typeface.create(
-                    defaultFormat.fontFamily,
-                    android.graphics.Typeface.NORMAL
-                )
-                val fontSizeInPoints = defaultFormat.fontSize / 2.0f
-                val dpi = resources.displayMetrics.densityDpi.toFloat()
-                textSize = fontSizeInPoints * (dpi / com.starpiece.docunote.domain.layout.CoordinateSystem.POINTS_PER_INCH)
-            }
-            val metrics = defaultPaint.fontMetrics
-            metrics.descent - metrics.ascent
+            // 빈 Paragraph: currentFormat 사용
+            textRenderer.measureHeightPixel(vm.viewState.value.currentFormat)
         }
 
-        // 커서 Y 좌표 계산 (baseline 기준)
-        val cursorTopY = if (targetRun != null && targetRun is com.starpiece.docunote.domain.document.model.Run) {
-            val paint = createPaintForRun(targetRun)
-            val metrics = paint.fontMetrics
-            cursorScreenPos.y + metrics.ascent
+        // ✅ 커서 Y 좌표 계산 (TextRenderer에 위임 - 방안 B 완성!)
+        val ascent = if (targetRun != null && targetRun is com.starpiece.docunote.domain.document.model.Run && targetRun.text.isNotEmpty()) {
+            textRenderer.measureAscentPixel(targetRun)
         } else {
-            val defaultFormat = com.starpiece.docunote.domain.document.model.TextFormat()
-            val defaultPaint = android.graphics.Paint().apply {
-                typeface = android.graphics.Typeface.create(
-                    defaultFormat.fontFamily,
-                    android.graphics.Typeface.NORMAL
-                )
-                val fontSizeInPoints = defaultFormat.fontSize / 2.0f
-                val dpi = resources.displayMetrics.densityDpi.toFloat()
-                textSize = fontSizeInPoints * (dpi / com.starpiece.docunote.domain.layout.CoordinateSystem.POINTS_PER_INCH)
-            }
-            val metrics = defaultPaint.fontMetrics
-            cursorScreenPos.y + metrics.ascent
+            // 빈 Paragraph: currentFormat 사용 ✅
+            textRenderer.measureAscentPixel(vm.viewState.value.currentFormat)
         }
+        val cursorTopY = cursorScreenPos.y + ascent
 
         // 커서 렌더링
         pipeline.cursorRenderer.render(canvas, adjustedX, cursorTopY, cursorHeight)
 
-        Log.d(TAG, "Cursor rendered at x=$adjustedX (base=${cursorScreenPos.x} + offset=$composingOffset)")
+        Log.d(TAG, "Cursor rendered: height=$cursorHeight, topY=$cursorTopY (baseline=${cursorScreenPos.y} + ascent=$ascent), x=$adjustedX")
     }
 
     /**

@@ -246,6 +246,134 @@ class TextRenderer(
     }
 
     /**
+     * SimpleTextFormat의 텍스트 높이 측정 (픽셀)
+     *
+     * 주로 빈 Paragraph에서 커서 높이를 계산할 때 사용됩니다.
+     * currentFormat을 기반으로 커서 크기를 정확히 반영합니다.
+     *
+     * @param format SimpleTextFormat (현재 편집 서식)
+     * @return 텍스트 높이 (픽셀, descent - ascent)
+     *
+     * MVP Phase 1:
+     * - SimpleTextFormat → TextFormat 변환
+     * - 기존 createPaint() 재사용
+     * - fontMetrics로 높이 계산
+     *
+     * Phase 2+:
+     * - 정확한 폰트 메트릭 적용 (leading 포함)
+     * - 캐싱 최적화
+     *
+     * 사용 예:
+     * ```kotlin
+     * val cursorHeight = textRenderer.measureHeightPixel(vm.currentFormat)
+     * ```
+     *
+     * 참고:
+     * - 기존 measureHeight(run, dpi)는 EMU 반환 (LayoutEngine용)
+     * - 이 메서드는 픽셀 반환 (렌더링용)
+     * - Run이 없는 경우(빈 Paragraph, Composing 텍스트)에 사용
+     */
+    fun measureHeightPixel(format: com.starpiece.docunote.domain.editor.model.SimpleTextFormat): Float {
+        // 1. SimpleTextFormat → TextFormat 변환 (기존 메서드 재사용)
+        val textFormat = simpleFormatToTextFormat(format)
+
+        // 2. Paint 생성 (기존 메서드 재사용)
+        val paint = createPaint(textFormat)
+
+        // 3. 폰트 메트릭으로 높이 계산
+        val metrics = paint.fontMetrics
+        val height = metrics.descent - metrics.ascent
+
+        Log.d("TextRenderer", "measureHeightPixel(SimpleTextFormat) - fontSize=${format.fontSize}, height=$height")
+
+        return height
+    }
+
+    /**
+     * Run의 텍스트 높이 측정 (픽셀)
+     *
+     * 오버로드: Run을 받아 직접 높이를 픽셀로 반환합니다.
+     * 커서가 Run 위에 있을 때 사용합니다.
+     *
+     * @param run 측정할 Run
+     * @return 텍스트 높이 (픽셀, Float)
+     *
+     * 사용 예:
+     * ```kotlin
+     * val cursorHeight = textRenderer.measureHeightPixel(targetRun)
+     * ```
+     */
+    fun measureHeightPixel(run: Run): Float {
+        val paint = createPaint(run.format)
+        val metrics = paint.fontMetrics
+        val height = metrics.descent - metrics.ascent
+
+        Log.d("TextRenderer", "measureHeightPixel(Run) - text='${run.text}', fontSize=${run.format.fontSize}, height=$height")
+
+        return height
+    }
+
+    /**
+     * SimpleTextFormat으로부터 텍스트 ascent를 계산합니다 (픽셀).
+     *
+     * 주로 빈 Paragraph에서 커서의 top Y 좌표를 계산할 때 사용됩니다.
+     * baseline + ascent = top (ascent는 음수)
+     *
+     * @param format SimpleTextFormat (현재 편집 서식)
+     * @return 텍스트 ascent (픽셀, 음수)
+     *
+     * MVP Phase 1:
+     * - SimpleTextFormat → TextFormat 변환
+     * - 기존 createPaint() 재사용
+     * - fontMetrics.ascent 반환
+     *
+     * Phase 2+:
+     * - 정확한 폰트 메트릭 적용
+     * - 캐싱 최적화
+     *
+     * 사용 예:
+     * ```kotlin
+     * val ascent = textRenderer.measureAscentPixel(vm.currentFormat)
+     * val cursorTopY = baselineY + ascent
+     * ```
+     */
+    fun measureAscentPixel(format: com.starpiece.docunote.domain.editor.model.SimpleTextFormat): Float {
+        // SimpleTextFormat → TextFormat 변환 (기존 로직 재사용)
+        val textFormat = simpleFormatToTextFormat(format)
+
+        // Paint 생성 (기존 createPaint() 재사용)
+        val paint = createPaint(textFormat)
+
+        // fontMetrics에서 ascent 추출 (음수 값)
+        val ascent = paint.fontMetrics.ascent
+
+        Log.d("TextRenderer", "measureAscentPixel(SimpleTextFormat) - fontSize=${format.fontSize}, ascent=$ascent")
+
+        return ascent
+    }
+
+    /**
+     * Run의 서식으로부터 텍스트 ascent를 계산합니다 (픽셀).
+     *
+     * @param run Run 객체
+     * @return 텍스트 ascent (픽셀, 음수)
+     *
+     * 사용 예:
+     * ```kotlin
+     * val ascent = textRenderer.measureAscentPixel(targetRun)
+     * val cursorTopY = baselineY + ascent
+     * ```
+     */
+    fun measureAscentPixel(run: Run): Float {
+        val paint = createPaint(run.format)
+        val ascent = paint.fontMetrics.ascent
+
+        Log.d("TextRenderer", "measureAscentPixel(Run) - text='${run.text}', fontSize=${run.format.fontSize}, ascent=$ascent")
+
+        return ascent
+    }
+
+    /**
      * Composing 텍스트 렌더링 (IME 조합 중)
      *
      * 한글, 중국어, 일본어 등 IME에서 조합 중인 텍스트를
