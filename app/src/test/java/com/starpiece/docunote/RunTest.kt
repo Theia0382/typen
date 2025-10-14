@@ -51,15 +51,15 @@ class RunTest {
     fun `format copy creates independent instance`() {
         // Arrange
         val originalFormat = TextFormat(bold = true)
-        val copiedFormat = originalFormat.copy()
 
-        // Act - Modify copy (TextFormat properties are mutable)
-        copiedFormat.bold = false
-        copiedFormat.italic = true
+        // Act - Create modified copy
+        val copiedFormat = originalFormat.copy(bold = false, italic = true)
 
-        // Assert - Modifications applied
+        // Assert - Copy has different values
         assertFalse(copiedFormat.bold)
         assertTrue(copiedFormat.italic)
+        assertTrue(originalFormat.bold)
+        assertFalse(originalFormat.italic)
     }
 
     @Test
@@ -367,7 +367,7 @@ class RunTest {
         val newRun = run.split(5)
 
         // Modify new run's format
-        newRun.format.italic = true
+        newRun.format = newRun.format.copy(italic = true)
 
         // Assert - Original format should be unchanged
         assertFalse(originalFormat.italic)
@@ -709,11 +709,8 @@ class RunTest {
         // Arrange
         val run = Run(text = "Test", format = TextFormat())
 
-        // Act - Get format and modify it
-        val format = run.format
-        format.bold = true
-        format.italic = true
-        format.fontSize = 24
+        // Act - Create new format and assign it
+        run.format = run.format.copy(bold = true, italic = true, fontSize = 24)
 
         // Assert
         assertTrue(run.format.bold)

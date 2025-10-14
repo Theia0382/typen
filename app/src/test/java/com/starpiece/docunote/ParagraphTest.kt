@@ -163,7 +163,7 @@ class ParagraphTest {
         assertEquals(run2, removed)
         assertEquals(2, paragraph.elements.size)
         assertEquals("FirstThird", paragraph.getText())
-        assertNull(removed.parentParagraph)
+        assertNull((removed as Run).parentParagraph)
     }
 
     @Test

@@ -1,8 +1,5 @@
-package com.starpiece.docunote.domain.model
+package com.starpiece.docunote.domain.document.model
 
-import com.starpiece.docunote.domain.document.model.Paragraph
-import com.starpiece.docunote.domain.document.model.Run
-import com.starpiece.docunote.domain.document.model.TextFormat
 import org.junit.Test
 import org.junit.Assert.*
 

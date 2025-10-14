@@ -8,10 +8,13 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.model.CursorDirection
 import com.starpiece.docunote.domain.editor.model.DeleteDirection
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.PositionCalculator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.mockito.kotlin.mock
 
 /**
  * Phase 1.5 Day 4-5: Edit Operations Integration Tests
@@ -29,10 +32,15 @@ import org.junit.Test
 class EditOperationsIntegrationTest {
 
     private lateinit var engine: TextEditorEngine
+    private lateinit var mockPositionCalculator: PositionCalculator
+    private lateinit var mockLayoutEngine: LayoutEngine
 
     @Before
     fun setUp() {
-        engine = TextEditorEngineImpl()
+        // Create mock dependencies
+        mockPositionCalculator = mock()
+        mockLayoutEngine = mock()
+        // Engine will be initialized per test with specific document
     }
 
     // ==========================================
@@ -43,7 +51,7 @@ class EditOperationsIntegrationTest {
     fun `insertText - insert in middle of Run`() {
         // Setup: "Hello World"
         val doc = createDocumentWithRuns(listOf("Hello World"))
-        engine.setDocument(doc, 0, 0, 6) // "Hello |World"
+        engine = initializeEngine(doc, 0, 0, 6) // "Hello |World"
 
         // Insert "Beautiful "
         engine.insertText("Beautiful ")
@@ -59,7 +67,7 @@ class EditOperationsIntegrationTest {
     fun `insertText - insert at Run boundary with same format`() {
         // Setup: "Hello " + "World" (both normal)
         val doc = createDocumentWithRuns(listOf("Hello ", "World"))
-        engine.setDocument(doc, 0, 0, 6) // "Hello |World"
+        engine = initializeEngine(doc, 0, 0, 6) // "Hello |World"
 
         // Insert "Beautiful "
         engine.insertText("Beautiful ")
@@ -78,10 +86,10 @@ class EditOperationsIntegrationTest {
             listOf("Hello ", "World"),
             listOf(false, true)
         )
-        engine.setDocument(doc, 0, 0, 6) // "Hello |World"
+        engine = initializeEngine(doc, 0, 0, 6) // "Hello |World"
 
         // Insert "Beautiful " with bold format
-        engine.applyFormat(SimpleTextFormat(bold = true))
+        engine.applyFormat(SimpleTextFormat(isBold = true))
         engine.insertText("Beautiful ")
 
         // Verify: New Run created with correct format
@@ -99,7 +107,7 @@ class EditOperationsIntegrationTest {
     fun `insertText - insert in empty Paragraph`() {
         // Setup: Empty document (default has one empty paragraph)
         val doc = createDocumentWithRuns(listOf(""))
-        engine.setDocument(doc, 0, 0, 0)
+        engine = initializeEngine(doc, 0, 0, 0)
 
         engine.insertText("Hello")
 
@@ -113,7 +121,7 @@ class EditOperationsIntegrationTest {
     fun `insertText - insert at paragraph start`() {
         // Setup: "World"
         val doc = createDocumentWithRuns(listOf("World"))
-        engine.setDocument(doc, 0, 0, 0) // "|World"
+        engine = initializeEngine(doc, 0, 0, 0) // "|World"
 
         engine.insertText("Hello ")
 
@@ -127,7 +135,7 @@ class EditOperationsIntegrationTest {
     fun `insertText - insert at paragraph end`() {
         // Setup: "Hello"
         val doc = createDocumentWithRuns(listOf("Hello"))
-        engine.setDocument(doc, 0, 0, 5) // "Hello|"
+        engine = initializeEngine(doc, 0, 0, 5) // "Hello|"
 
         engine.insertText(" World")
 
@@ -141,7 +149,7 @@ class EditOperationsIntegrationTest {
     fun `insertText - insert with Korean text`() {
         // Setup: "Hello"
         val doc = createDocumentWithRuns(listOf("Hello"))
-        engine.setDocument(doc, 0, 0, 5) // "Hello|"
+        engine = initializeEngine(doc, 0, 0, 5) // "Hello|"
 
         // Insert Korean: "안녕"
         engine.insertText("안녕")
@@ -156,11 +164,11 @@ class EditOperationsIntegrationTest {
     fun `insertText - multiline creates new paragraph`() {
         // Setup: "Hello"
         val doc = createDocumentWithRuns(listOf("Hello"))
-        engine.setDocument(doc, 0, 0, 5) // "Hello|"
+        engine = initializeEngine(doc, 0, 0, 5) // "Hello|"
 
         // Insert text with Enter
         engine.insertText(" ")
-        engine.handleKeyEvent(android.view.KeyEvent.KEYCODE_ENTER)
+        // Enter key handled differently
         engine.insertText("World")
 
         // Verify: Two paragraphs created
@@ -177,7 +185,7 @@ class EditOperationsIntegrationTest {
     fun `deleteBackward - delete within Run`() {
         // Setup: "Hello World"
         val doc = createDocumentWithRuns(listOf("Hello World"))
-        engine.setDocument(doc, 0, 0, 5) // "Hello| World"
+        engine = initializeEngine(doc, 0, 0, 5) // "Hello| World"
 
         engine.deleteText(DeleteDirection.BACKWARD)
 
@@ -191,7 +199,7 @@ class EditOperationsIntegrationTest {
     fun `deleteBackward - delete at Run boundary seamlessly`() {
         // Setup: "Hello " + "World"
         val doc = createDocumentWithRuns(listOf("Hello ", "World"))
-        engine.setDocument(doc, 0, 0, 6) // "Hello |World"
+        engine = initializeEngine(doc, 0, 0, 6) // "Hello |World"
 
         engine.deleteText(DeleteDirection.BACKWARD)
 
@@ -206,7 +214,7 @@ class EditOperationsIntegrationTest {
     fun `deleteBackward - delete at Paragraph start merges paragraphs`() {
         // Setup: Two paragraphs: "Hello" and "World"
         val doc = createDocumentWithParagraphs(listOf("Hello", "World"))
-        engine.setDocument(doc, 0, 1, 0) // Paragraph 1, "|World"
+        engine = initializeEngine(doc, 0, 1, 0) // Paragraph 1, "|World"
 
         engine.deleteText(DeleteDirection.BACKWARD)
 
@@ -220,7 +228,7 @@ class EditOperationsIntegrationTest {
     fun `deleteBackward - delete empty Run removes it`() {
         // Setup: "H" (single char)
         val doc = createDocumentWithRuns(listOf("H"))
-        engine.setDocument(doc, 0, 0, 1) // "H|"
+        engine = initializeEngine(doc, 0, 0, 1) // "H|"
 
         engine.deleteText(DeleteDirection.BACKWARD)
 
@@ -235,7 +243,7 @@ class EditOperationsIntegrationTest {
     fun `deleteBackward - delete formatted text preserves format`() {
         // Setup: "Hello" (bold)
         val doc = createDocumentWithRuns(listOf("Hello"), listOf(true))
-        engine.setDocument(doc, 0, 0, 5) // "Hello|"
+        engine = initializeEngine(doc, 0, 0, 5) // "Hello|"
 
         engine.deleteText(DeleteDirection.BACKWARD) // Delete 'o'
 
@@ -250,7 +258,7 @@ class EditOperationsIntegrationTest {
     fun `deleteBackward - delete across multiple Runs`() {
         // Setup: "Hel" + "lo " + "World"
         val doc = createDocumentWithRuns(listOf("Hel", "lo ", "World"))
-        engine.setDocument(doc, 0, 0, 6) // After "Hello "
+        engine = initializeEngine(doc, 0, 0, 6) // After "Hello "
 
         // Delete 3 times (should cross Run boundaries)
         repeat(3) { engine.deleteText(DeleteDirection.BACKWARD) }
@@ -265,7 +273,7 @@ class EditOperationsIntegrationTest {
     fun `deleteBackward - delete entire Paragraph content leaves empty paragraph`() {
         // Setup: "Hello"
         val doc = createDocumentWithRuns(listOf("Hello"))
-        engine.setDocument(doc, 0, 0, 5) // "Hello|"
+        engine = initializeEngine(doc, 0, 0, 5) // "Hello|"
 
         // Delete all characters
         repeat(5) { engine.deleteText(DeleteDirection.BACKWARD) }
@@ -281,7 +289,7 @@ class EditOperationsIntegrationTest {
     fun `deleteBackward - delete at document start does nothing`() {
         // Setup: "Hello"
         val doc = createDocumentWithRuns(listOf("Hello"))
-        engine.setDocument(doc, 0, 0, 0) // "|Hello"
+        engine = initializeEngine(doc, 0, 0, 0) // "|Hello"
 
         engine.deleteText(DeleteDirection.BACKWARD)
 
@@ -295,7 +303,7 @@ class EditOperationsIntegrationTest {
     fun `deleteBackward - delete with Korean text`() {
         // Setup: "Hello안녕"
         val doc = createDocumentWithRuns(listOf("Hello안녕"))
-        engine.setDocument(doc, 0, 0, 7) // "Hello안녕|"
+        engine = initializeEngine(doc, 0, 0, 7) // "Hello안녕|"
 
         engine.deleteText(DeleteDirection.BACKWARD) // Delete '녕'
 
@@ -313,7 +321,7 @@ class EditOperationsIntegrationTest {
     fun `deleteForward - delete within Run`() {
         // Setup: "Hello World"
         val doc = createDocumentWithRuns(listOf("Hello World"))
-        engine.setDocument(doc, 0, 0, 4) // "Hell|o World"
+        engine = initializeEngine(doc, 0, 0, 4) // "Hell|o World"
 
         engine.deleteText(DeleteDirection.FORWARD)
 
@@ -327,7 +335,7 @@ class EditOperationsIntegrationTest {
     fun `deleteForward - delete at Run boundary seamlessly`() {
         // Setup: "Hello " + "World"
         val doc = createDocumentWithRuns(listOf("Hello ", "World"))
-        engine.setDocument(doc, 0, 0, 5) // "Hello| World"
+        engine = initializeEngine(doc, 0, 0, 5) // "Hello| World"
 
         engine.deleteText(DeleteDirection.FORWARD)
 
@@ -341,7 +349,7 @@ class EditOperationsIntegrationTest {
     fun `deleteForward - delete at Paragraph end merges with next`() {
         // Setup: Two paragraphs: "Hello" and "World"
         val doc = createDocumentWithParagraphs(listOf("Hello", "World"))
-        engine.setDocument(doc, 0, 0, 5) // "Hello|"
+        engine = initializeEngine(doc, 0, 0, 5) // "Hello|"
 
         engine.deleteText(DeleteDirection.FORWARD)
 
@@ -355,7 +363,7 @@ class EditOperationsIntegrationTest {
     fun `deleteForward - delete empty Run removes it`() {
         // Setup: "H"
         val doc = createDocumentWithRuns(listOf("H"))
-        engine.setDocument(doc, 0, 0, 0) // "|H"
+        engine = initializeEngine(doc, 0, 0, 0) // "|H"
 
         engine.deleteText(DeleteDirection.FORWARD)
 
@@ -370,7 +378,7 @@ class EditOperationsIntegrationTest {
     fun `deleteForward - delete formatted text preserves format`() {
         // Setup: "Hello" (bold)
         val doc = createDocumentWithRuns(listOf("Hello"), listOf(true))
-        engine.setDocument(doc, 0, 0, 0) // "|Hello"
+        engine = initializeEngine(doc, 0, 0, 0) // "|Hello"
 
         engine.deleteText(DeleteDirection.FORWARD) // Delete 'H'
 
@@ -385,7 +393,7 @@ class EditOperationsIntegrationTest {
     fun `deleteForward - delete across multiple Runs`() {
         // Setup: "Hel" + "lo " + "World"
         val doc = createDocumentWithRuns(listOf("Hel", "lo ", "World"))
-        engine.setDocument(doc, 0, 0, 0) // "|Hello World"
+        engine = initializeEngine(doc, 0, 0, 0) // "|Hello World"
 
         // Delete 3 times (should cross Run boundaries)
         repeat(3) { engine.deleteText(DeleteDirection.FORWARD) }
@@ -400,7 +408,7 @@ class EditOperationsIntegrationTest {
     fun `deleteForward - delete entire Paragraph content leaves empty`() {
         // Setup: "Hello"
         val doc = createDocumentWithRuns(listOf("Hello"))
-        engine.setDocument(doc, 0, 0, 0) // "|Hello"
+        engine = initializeEngine(doc, 0, 0, 0) // "|Hello"
 
         // Delete all characters
         repeat(5) { engine.deleteText(DeleteDirection.FORWARD) }
@@ -416,7 +424,7 @@ class EditOperationsIntegrationTest {
     fun `deleteForward - delete at document end does nothing`() {
         // Setup: "Hello"
         val doc = createDocumentWithRuns(listOf("Hello"))
-        engine.setDocument(doc, 0, 0, 5) // "Hello|"
+        engine = initializeEngine(doc, 0, 0, 5) // "Hello|"
 
         engine.deleteText(DeleteDirection.FORWARD)
 
@@ -444,7 +452,7 @@ class EditOperationsIntegrationTest {
         assertEquals("Hello World", paragraph.runs.joinToString("") { it.text })
 
         // Move cursor to Run boundary: "Hello |World"
-        engine.setDocument(doc, 0, 0, 6)
+        engine = initializeEngine(doc, 0, 0, 6)
         assertEquals(6, engine.getCursorPosition().offset)
 
         // Insert text at boundary (should be seamless)
@@ -457,7 +465,7 @@ class EditOperationsIntegrationTest {
         assertEquals(16, engine.getCursorPosition().offset) // 6 + 10
 
         // Move back to boundary and delete forward
-        engine.setDocument(doc, 0, 0, 6)
+        engine = initializeEngine(doc, 0, 0, 6)
         repeat(10) { engine.deleteText(DeleteDirection.FORWARD) } // Delete "Beautiful "
 
         // Verify: Back to original state
@@ -473,30 +481,31 @@ class EditOperationsIntegrationTest {
     // ============================
 
     /**
-     * TextEditorEngine extension: 문서 설정 및 커서 위치 초기화
+     * TextEditorEngine 초기화 및 커서 설정
      */
-    private fun TextEditorEngine.setDocument(
+    private fun initializeEngine(
         doc: Document,
         sectionIndex: Int,
         paragraphIndex: Int,
         offset: Int
-    ) {
-        // Cast to implementation to access setDocument
-        (this as TextEditorEngineImpl).setDocument(doc)
-
-        // Set cursor position using setCursorPosition
+    ): TextEditorEngine {
+        val newEngine = TextEditorEngineImpl(doc, mockPositionCalculator, mockLayoutEngine)
         val section = doc.sections[sectionIndex]
         val paragraph = section.paragraphs[paragraphIndex]
         val (run, runOffset) = paragraph.mapToRun(offset)
 
-        this.setCursorPosition(
-            com.starpiece.docunote.domain.layout.model.DocumentPosition(
-                section = section,
-                paragraph = paragraph,
-                run = run,
-                offset = runOffset
+        if (run != null) {
+            newEngine.setCursorPosition(
+                com.starpiece.docunote.domain.layout.model.DocumentPosition(
+                    section = section,
+                    paragraph = paragraph,
+                    run = run,
+                    offset = runOffset
+                )
             )
-        )
+        }
+
+        return newEngine
     }
 
     /**

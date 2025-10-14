@@ -5,10 +5,15 @@ import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.editor.model.CursorDirection
 import com.starpiece.docunote.domain.editor.model.CursorPosition
+import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.PositionCalculator
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
+import org.mockito.kotlin.mock
 
 /**
  * Phase 1.5 Day 2-3 통합 테스트
@@ -25,10 +30,16 @@ import org.junit.Test
 class CursorMovementIntegrationTest {
 
     private lateinit var textEditorEngine: TextEditorEngine
+    private lateinit var mockPositionCalculator: PositionCalculator
+    private lateinit var mockLayoutEngine: LayoutEngine
 
     @Before
     fun setUp() {
-        textEditorEngine = TextEditorEngineImpl()
+        // Create mock dependencies
+        mockPositionCalculator = mock()
+        mockLayoutEngine = mock()
+
+        // Engine will be initialized per test with specific document
     }
 
     /**
@@ -41,10 +52,10 @@ class CursorMovementIntegrationTest {
     fun `test cursor left movement within single run`() {
         // Given: "Hello" (단일 Run)
         val doc = createDocumentWithRuns(listOf("Hello"))
-        textEditorEngine.setDocument(doc, 0, 0, 5) // "Hello|"
+        textEditorEngine = initializeEngine(doc, 0, 0, 5) // "Hello|"
 
         // When
-        textEditorEngine.moveCursorLeft()
+        textEditorEngine.moveCursor(CursorDirection.LEFT)
 
         // Then
         val position = textEditorEngine.getCursorPosition()
@@ -62,10 +73,10 @@ class CursorMovementIntegrationTest {
     fun `test cursor right movement within single run`() {
         // Given: "Hello" (단일 Run)
         val doc = createDocumentWithRuns(listOf("Hello"))
-        textEditorEngine.setDocument(doc, 0, 0, 0) // "|Hello"
+        textEditorEngine = initializeEngine(doc, 0, 0, 0) // "|Hello"
 
         // When
-        textEditorEngine.moveCursorRight()
+        textEditorEngine.moveCursor(CursorDirection.RIGHT)
 
         // Then
         val position = textEditorEngine.getCursorPosition()
@@ -90,10 +101,10 @@ class CursorMovementIntegrationTest {
             listOf("Hello ", "World"),
             listOf(false, true) // 두 번째 Run만 bold
         )
-        textEditorEngine.setDocument(doc, 0, 0, 6) // "Hello |World"
+        textEditorEngine = initializeEngine(doc, 0, 0, 6) // "Hello |World"
 
         // When
-        textEditorEngine.moveCursorLeft()
+        textEditorEngine.moveCursor(CursorDirection.LEFT)
 
         // Then
         val position = textEditorEngine.getCursorPosition()
@@ -122,10 +133,10 @@ class CursorMovementIntegrationTest {
             listOf("Hello ", "World"),
             listOf(false, true)
         )
-        textEditorEngine.setDocument(doc, 0, 0, 5) // "Hello| World"
+        textEditorEngine = initializeEngine(doc, 0, 0, 5) // "Hello| World"
 
         // When
-        textEditorEngine.moveCursorRight()
+        textEditorEngine.moveCursor(CursorDirection.RIGHT)
 
         // Then
         val position = textEditorEngine.getCursorPosition()
@@ -159,26 +170,26 @@ class CursorMovementIntegrationTest {
                 TextFormat(bold = false, italic = true)
             )
         )
-        textEditorEngine.setDocument(doc, 0, 0, 1) // "A|BCD"
+        textEditorEngine = initializeEngine(doc, 0, 0, 1) // "A|BCD"
 
         // When & Then
-        textEditorEngine.moveCursorRight()
+        textEditorEngine.moveCursor(CursorDirection.RIGHT)
         assertEquals(2, textEditorEngine.getCursorPosition().offset) // "AB|CD"
 
-        textEditorEngine.moveCursorRight()
+        textEditorEngine.moveCursor(CursorDirection.RIGHT)
         assertEquals(3, textEditorEngine.getCursorPosition().offset) // "ABC|D"
 
-        textEditorEngine.moveCursorRight()
+        textEditorEngine.moveCursor(CursorDirection.RIGHT)
         assertEquals(4, textEditorEngine.getCursorPosition().offset) // "ABCD|"
 
         // Backward movement
-        textEditorEngine.moveCursorLeft()
+        textEditorEngine.moveCursor(CursorDirection.LEFT)
         assertEquals(3, textEditorEngine.getCursorPosition().offset) // "ABC|D"
 
-        textEditorEngine.moveCursorLeft()
+        textEditorEngine.moveCursor(CursorDirection.LEFT)
         assertEquals(2, textEditorEngine.getCursorPosition().offset) // "AB|CD"
 
-        textEditorEngine.moveCursorLeft()
+        textEditorEngine.moveCursor(CursorDirection.LEFT)
         assertEquals(1, textEditorEngine.getCursorPosition().offset) // "A|BCD"
     }
 
@@ -199,10 +210,10 @@ class CursorMovementIntegrationTest {
     fun `test cursor left movement across paragraphs - Level 2`() {
         // Given: 2 Paragraphs
         val doc = createDocumentWithParagraphs(listOf("Hello", "World"))
-        textEditorEngine.setDocument(doc, 0, 1, 0) // Paragraph 1, offset 0: "|World"
+        textEditorEngine = initializeEngine(doc, 0, 1, 0) // Paragraph 1, offset 0: "|World"
 
         // When
-        textEditorEngine.moveCursorLeft()
+        textEditorEngine.moveCursor(CursorDirection.LEFT)
 
         // Then
         val position = textEditorEngine.getCursorPosition()
@@ -228,10 +239,10 @@ class CursorMovementIntegrationTest {
     fun `test cursor right movement across paragraphs - Level 2`() {
         // Given: 2 Paragraphs
         val doc = createDocumentWithParagraphs(listOf("Hello", "World"))
-        textEditorEngine.setDocument(doc, 0, 0, 5) // Paragraph 0, offset 5: "Hello|"
+        textEditorEngine = initializeEngine(doc, 0, 0, 5) // Paragraph 0, offset 5: "Hello|"
 
         // When
-        textEditorEngine.moveCursorRight()
+        textEditorEngine.moveCursor(CursorDirection.RIGHT)
 
         // Then
         val position = textEditorEngine.getCursorPosition()
@@ -252,12 +263,12 @@ class CursorMovementIntegrationTest {
     fun `test cursor left movement at document start - no change`() {
         // Given: Single Paragraph at start
         val doc = createDocumentWithRuns(listOf("Hello"))
-        textEditorEngine.setDocument(doc, 0, 0, 0) // "|Hello"
+        textEditorEngine = initializeEngine(doc, 0, 0, 0) // "|Hello"
 
         val initialPosition = textEditorEngine.getCursorPosition()
 
         // When
-        textEditorEngine.moveCursorLeft()
+        textEditorEngine.moveCursor(CursorDirection.LEFT)
 
         // Then
         val finalPosition = textEditorEngine.getCursorPosition()
@@ -278,12 +289,12 @@ class CursorMovementIntegrationTest {
     fun `test cursor right movement at document end - no change`() {
         // Given: Single Paragraph at end
         val doc = createDocumentWithRuns(listOf("Hello"))
-        textEditorEngine.setDocument(doc, 0, 0, 5) // "Hello|"
+        textEditorEngine = initializeEngine(doc, 0, 0, 5) // "Hello|"
 
         val initialPosition = textEditorEngine.getCursorPosition()
 
         // When
-        textEditorEngine.moveCursorRight()
+        textEditorEngine.moveCursor(CursorDirection.RIGHT)
 
         // Then
         val finalPosition = textEditorEngine.getCursorPosition()
@@ -304,10 +315,10 @@ class CursorMovementIntegrationTest {
     fun `test cursor movement with empty run in middle`() {
         // Given: 3 Runs, 중간이 빈 문자열
         val doc = createDocumentWithRuns(listOf("Hello", "", "World"))
-        textEditorEngine.setDocument(doc, 0, 0, 5) // "Hello|"
+        textEditorEngine = initializeEngine(doc, 0, 0, 5) // "Hello|"
 
         // When
-        textEditorEngine.moveCursorRight()
+        textEditorEngine.moveCursor(CursorDirection.RIGHT)
 
         // Then
         val position = textEditorEngine.getCursorPosition()
@@ -330,15 +341,15 @@ class CursorMovementIntegrationTest {
     fun `test cursor movement through empty paragraph`() {
         // Given: 3 Paragraphs (중간이 빈 Paragraph)
         val doc = createDocumentWithParagraphs(listOf("Hello", "", "World"))
-        textEditorEngine.setDocument(doc, 0, 0, 5) // Paragraph 0, offset 5
+        textEditorEngine = initializeEngine(doc, 0, 0, 5) // Paragraph 0, offset 5
 
         // When & Then
-        textEditorEngine.moveCursorRight()
+        textEditorEngine.moveCursor(CursorDirection.RIGHT)
         var position = textEditorEngine.getCursorPosition()
         assertEquals(0, position.offset) // Paragraph 1 시작
         assertEquals("", position.paragraph.getText())
 
-        textEditorEngine.moveCursorRight()
+        textEditorEngine.moveCursor(CursorDirection.RIGHT)
         position = textEditorEngine.getCursorPosition()
         assertEquals(0, position.offset) // Paragraph 2 시작
         assertEquals("World", position.paragraph.getText())
@@ -356,10 +367,10 @@ class CursorMovementIntegrationTest {
     fun `test cursor movement with Korean text`() {
         // Given: "안녕" + "하세요" (2 Runs)
         val doc = createDocumentWithRuns(listOf("안녕", "하세요"))
-        textEditorEngine.setDocument(doc, 0, 0, 2) // "안녕|하세요"
+        textEditorEngine = initializeEngine(doc, 0, 0, 2) // "안녕|하세요"
 
         // When
-        textEditorEngine.moveCursorRight()
+        textEditorEngine.moveCursor(CursorDirection.RIGHT)
 
         // Then
         val position = textEditorEngine.getCursorPosition()
@@ -383,10 +394,10 @@ class CursorMovementIntegrationTest {
     fun `test cursor movement with special characters`() {
         // Given: "Hello\n" + "World" (개행 포함)
         val doc = createDocumentWithRuns(listOf("Hello\n", "World"))
-        textEditorEngine.setDocument(doc, 0, 0, 6) // "Hello\n|World"
+        textEditorEngine = initializeEngine(doc, 0, 0, 6) // "Hello\n|World"
 
         // When
-        textEditorEngine.moveCursorLeft()
+        textEditorEngine.moveCursor(CursorDirection.LEFT)
 
         // Then
         val position = textEditorEngine.getCursorPosition()
@@ -409,27 +420,27 @@ class CursorMovementIntegrationTest {
     fun `test cursor movement across multiple paragraphs`() {
         // Given: 3 Paragraphs
         val doc = createDocumentWithParagraphs(listOf("A", "B", "C"))
-        textEditorEngine.setDocument(doc, 0, 0, 1) // "A|"
+        textEditorEngine = initializeEngine(doc, 0, 0, 1) // "A|"
 
         val section = doc.sections.first()
 
         // When & Then
-        textEditorEngine.moveCursorRight()
+        textEditorEngine.moveCursor(CursorDirection.RIGHT)
         var position = textEditorEngine.getCursorPosition()
         assertEquals(section.paragraphs[1], position.paragraph)
         assertEquals(0, position.offset) // "|B"
 
-        textEditorEngine.moveCursorRight()
+        textEditorEngine.moveCursor(CursorDirection.RIGHT)
         position = textEditorEngine.getCursorPosition()
         assertEquals(section.paragraphs[1], position.paragraph)
         assertEquals(1, position.offset) // "B|"
 
-        textEditorEngine.moveCursorRight()
+        textEditorEngine.moveCursor(CursorDirection.RIGHT)
         position = textEditorEngine.getCursorPosition()
         assertEquals(section.paragraphs[2], position.paragraph)
         assertEquals(0, position.offset) // "|C"
 
-        textEditorEngine.moveCursorRight()
+        textEditorEngine.moveCursor(CursorDirection.RIGHT)
         position = textEditorEngine.getCursorPosition()
         assertEquals(section.paragraphs[2], position.paragraph)
         assertEquals(1, position.offset) // "C|"
@@ -447,12 +458,12 @@ class CursorMovementIntegrationTest {
     fun `test cursor position maintained after formatting change`() {
         // Given: "Hello" (단일 Run)
         val doc = createDocumentWithRuns(listOf("Hello"))
-        textEditorEngine.setDocument(doc, 0, 0, 3) // "Hel|lo"
+        textEditorEngine = initializeEngine(doc, 0, 0, 3) // "Hel|lo"
 
         val initialOffset = textEditorEngine.getCursorPosition().offset
 
         // When: Bold 적용 (Run 분할 발생)
-        textEditorEngine.toggleBold()
+        textEditorEngine.applyFormat(SimpleTextFormat(isBold = true))
 
         // Then: Paragraph offset 유지
         val finalPosition = textEditorEngine.getCursorPosition()
@@ -473,11 +484,11 @@ class CursorMovementIntegrationTest {
         // Given: 10개 Run, 각 10자 (총 100자)
         val runs = (0 until 10).map { "Text$it-123" } // 각 10자
         val doc = createDocumentWithRuns(runs)
-        textEditorEngine.setDocument(doc, 0, 0, 50) // 중간 위치
+        textEditorEngine = initializeEngine(doc, 0, 0, 50) // 중간 위치
 
         // When: 10칸 오른쪽 이동
         repeat(10) {
-            textEditorEngine.moveCursorRight()
+            textEditorEngine.moveCursor(CursorDirection.RIGHT)
         }
 
         // Then
@@ -486,7 +497,7 @@ class CursorMovementIntegrationTest {
 
         // Backward 10칸
         repeat(10) {
-            textEditorEngine.moveCursorLeft()
+            textEditorEngine.moveCursor(CursorDirection.LEFT)
         }
 
         val finalPosition = textEditorEngine.getCursorPosition()
@@ -506,19 +517,19 @@ class CursorMovementIntegrationTest {
         val doc = createDocumentWithRuns(listOf("Hello"))
 
         // Test start
-        textEditorEngine.setDocument(doc, 0, 0, 0)
+        textEditorEngine = initializeEngine(doc, 0, 0, 0)
         var position = textEditorEngine.getCursorPosition()
         assertTrue(position.isAtParagraphStart())
         assertFalse(position.isAtParagraphEnd())
 
         // Test middle
-        textEditorEngine.setDocument(doc, 0, 0, 3)
+        textEditorEngine = initializeEngine(doc, 0, 0, 3)
         position = textEditorEngine.getCursorPosition()
         assertFalse(position.isAtParagraphStart())
         assertFalse(position.isAtParagraphEnd())
 
         // Test end
-        textEditorEngine.setDocument(doc, 0, 0, 5)
+        textEditorEngine = initializeEngine(doc, 0, 0, 5)
         position = textEditorEngine.getCursorPosition()
         assertFalse(position.isAtParagraphStart())
         assertTrue(position.isAtParagraphEnd())
@@ -527,6 +538,40 @@ class CursorMovementIntegrationTest {
     // ============================
     // Helper Methods
     // ============================
+
+    /**
+     * TextEditorEngine 초기화 및 커서 설정
+     *
+     * @param doc Document
+     * @param sectionIndex Section 인덱스
+     * @param paragraphIndex Paragraph 인덱스
+     * @param offset 커서 offset
+     * @return TextEditorEngine
+     */
+    private fun initializeEngine(
+        doc: Document,
+        sectionIndex: Int,
+        paragraphIndex: Int,
+        offset: Int
+    ): TextEditorEngine {
+        val engine = TextEditorEngineImpl(doc, mockPositionCalculator, mockLayoutEngine)
+        val section = doc.sections[sectionIndex]
+        val paragraph = section.paragraphs[paragraphIndex]
+        val (run, runOffset) = paragraph.mapToRun(offset)
+
+        if (run != null) {
+            engine.setCursorPosition(
+                com.starpiece.docunote.domain.layout.model.DocumentPosition(
+                    section = section,
+                    paragraph = paragraph,
+                    run = run,
+                    offset = runOffset
+                )
+            )
+        }
+
+        return engine
+    }
 
     /**
      * Run 목록으로 Document 생성
