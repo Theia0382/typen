@@ -11,7 +11,7 @@ import android.util.Log
  * ADB를 통해 앱 테스트를 자동화하기 위한 BroadcastReceiver입니다.
  * Debug 빌드에서만 동작하며, Release 빌드에서는 자동으로 비활성화됩니다.
  *
- * 지원 명령어:
+ * 지원 명령어 (텍스트 편집):
  * - insert_text: 텍스트 입력
  * - apply_bold: Bold 토글
  * - apply_italic: Italic 토글
@@ -25,6 +25,13 @@ import android.util.Log
  * - delete_forward: 텍스트 삭제 (Delete)
  * - set_alignment: 정렬 변경
  * - get_state: 현재 상태 조회
+ *
+ * 지원 명령어 (손글씨 모듈 - Phase 2+):
+ * - set_input_mode: 입력 모드 전환 (TEXT/HANDWRITING)
+ * - set_pen_config: 펜 설정 변경 (타입, 색상, 굵기)
+ * - draw_stroke: 손글씨 스트로크 그리기 (제한적)
+ * - get_handwriting_state: 손글씨 상태 조회
+ * - switch_to_draw_tab: DRAW 탭 전환 (제한적)
  *
  * 사용 예시:
  * ```bash
@@ -187,6 +194,39 @@ class TestCommandReceiver : BroadcastReceiver() {
                 "get_state" -> {
                     val state = handler.getState()
                     Log.i(TAG, "✅ get_state executed:\n$state")
+                }
+                "set_input_mode" -> {
+                    val mode = intent.getStringExtra("mode")
+                    if (mode != null) {
+                        handler.setInputMode(mode)
+                        Log.i(TAG, "✅ set_input_mode executed: $mode")
+                    } else {
+                        Log.e(TAG, "❌ set_input_mode requires 'mode' parameter (TEXT or HANDWRITING)")
+                    }
+                }
+                "set_pen_config" -> {
+                    val penType = intent.getStringExtra("pen_type") ?: "NORMAL"
+                    val color = intent.getStringExtra("color") ?: "#000000"
+                    val width = intent.getStringExtra("width") ?: "2.0"
+                    handler.setPenConfig(penType, color, width)
+                    Log.i(TAG, "✅ set_pen_config executed: type=$penType, color=$color, width=$width")
+                }
+                "draw_stroke" -> {
+                    val path = intent.getStringExtra("path")
+                    if (path != null) {
+                        handler.drawStroke(path)
+                        Log.i(TAG, "✅ draw_stroke executed (limited): path=$path")
+                    } else {
+                        Log.e(TAG, "❌ draw_stroke requires 'path' parameter")
+                    }
+                }
+                "get_handwriting_state" -> {
+                    val state = handler.getHandwritingState()
+                    Log.i(TAG, "✅ get_handwriting_state executed:\n$state")
+                }
+                "switch_to_draw_tab" -> {
+                    handler.switchToDrawTab()
+                    Log.i(TAG, "✅ switch_to_draw_tab executed (limited)")
                 }
                 else -> {
                     Log.e(TAG, "❌ Unknown command: $command")

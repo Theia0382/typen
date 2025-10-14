@@ -1,7 +1,7 @@
 # Docunote ADB 테스트 인터페이스 매뉴얼
 
-**문서 버전**: 1.0
-**작성일**: 2025-10-12
+**문서 버전**: 1.1
+**작성일**: 2025-10-14
 **대상**: 개발자, QA 엔지니어, 자동화 테스터
 
 ---
@@ -14,8 +14,9 @@ Docunote ADB 테스트 인터페이스는 Android Debug Bridge(ADB)를 통해 Do
 
 **주요 기능**:
 - 텍스트 편집 작업 자동화 (입력, 삭제, 서식 적용)
+- 손글씨 입력 제어 (모드 전환, 펜 설정, 스트로크 그리기)
 - 커서 이동 및 문서 네비게이션
-- 내부 상태 조회 (Document 구조, Run 정보, 커서 위치)
+- 내부 상태 조회 (Document 구조, Run 정보, 커서 위치, 손글씨 상태)
 - 자동화된 회귀 테스트 지원
 - 스크린샷 기반 시각적 검증
 
@@ -438,6 +439,227 @@ Length: 32 characters
 ```bash
 adb logcat -s TEST_COMMAND:* | grep -A 50 "Document State"
 ```
+
+---
+
+### 3.6 손글씨 입력 명령어
+
+#### 3.6.1 set_input_mode - 입력 모드 전환
+
+**설명**: 텍스트 입력 모드와 손글씨 입력 모드를 전환합니다.
+
+**파라미터**:
+- `mode` (필수): 입력 모드 (TEXT, HANDWRITING)
+
+**예시**:
+```bash
+# 손글씨 모드로 전환
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "set_input_mode" --es mode "HANDWRITING"
+
+# 텍스트 모드로 전환
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "set_input_mode" --es mode "TEXT"
+```
+
+**동작**:
+- `TEXT`: 키보드 입력 모드 활성화 (기본값)
+- `HANDWRITING`: 손글씨 입력 모드 활성화
+- 모드 전환 시 UI 상태 및 입력 핸들러 자동 전환
+
+**예상 로그**:
+```
+TEST_COMMAND: Command received: set_input_mode
+TEST_COMMAND: Input mode switched to: HANDWRITING
+HANDWRITING_INPUT: HandwritingInputHandler activated
+```
+
+**주의사항**:
+- 손글씨 모드에서는 키보드 입력이 비활성화됨
+- 텍스트 모드로 전환 전까지 손글씨 도구만 사용 가능
+
+---
+
+#### 3.6.2 set_pen_config - 펜 설정 변경
+
+**설명**: 펜 타입, 색상, 굵기를 설정합니다.
+
+**파라미터**:
+- `penType` (선택): 펜 타입 (PEN, PRESSURE_PEN, HIGHLIGHTER, ERASER) - 기본값: PEN
+- `color` (선택): 펜 색상 (HEX 코드, 예: #FF0000) - 기본값: #000000 (검정)
+- `thickness` (선택): 펜 굵기 (1.0 ~ 10.0) - 기본값: 2.0
+
+**예시**:
+```bash
+# 일반 펜 (검정색, 2.0pt)
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "set_pen_config" \
+  --es penType "PEN" --es color "#000000" --es thickness "2.0"
+
+# 압력 감지 펜 (파란색, 3.0pt)
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "set_pen_config" \
+  --es penType "PRESSURE_PEN" --es color "#0000FF" --es thickness "3.0"
+
+# 형광펜 (노란색, 5.0pt)
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "set_pen_config" \
+  --es penType "HIGHLIGHTER" --es color "#FFFF00" --es thickness "5.0"
+
+# 지우개 (4.0pt)
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "set_pen_config" \
+  --es penType "ERASER" --es thickness "4.0"
+```
+
+**펜 타입 설명**:
+- `PEN`: 일반 펜 (고정 굵기)
+- `PRESSURE_PEN`: 압력 감지 펜 (압력에 따라 굵기 변화)
+- `HIGHLIGHTER`: 형광펜 (반투명)
+- `ERASER`: 지우개 (스트로크 삭제)
+
+**색상 형식**:
+- HEX 코드 형식: `#RRGGBB` (예: `#FF0000` = 빨강)
+- 대소문자 구분 없음
+
+**예상 로그**:
+```
+TEST_COMMAND: Command received: set_pen_config
+HANDWRITING_INPUT: Pen config updated - Type: PRESSURE_PEN, Color: #0000FF, Thickness: 3.0
+```
+
+---
+
+#### 3.6.3 draw_stroke - 스트로크 그리기
+
+**설명**: 지정된 좌표 경로로 손글씨 스트로크를 그립니다.
+
+**파라미터**:
+- `points` (필수): 좌표 배열 (JSON 형식: `[{"x":100,"y":200,"pressure":0.5},...]`)
+
+**예시**:
+```bash
+# 단순 선 그리기 (압력 없음)
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "draw_stroke" \
+  --es points '[{"x":100,"y":200,"pressure":1.0},{"x":200,"y":200,"pressure":1.0}]'
+
+# 곡선 그리기 (압력 변화)
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "draw_stroke" \
+  --es points '[{"x":100,"y":100,"pressure":0.3},{"x":150,"y":150,"pressure":0.7},{"x":200,"y":100,"pressure":0.5}]'
+```
+
+**좌표 형식**:
+- `x`: X 좌표 (픽셀, 0 ~ 화면 너비)
+- `y`: Y 좌표 (픽셀, 0 ~ 화면 높이)
+- `pressure`: 압력 값 (0.0 ~ 1.0, 선택) - 기본값: 1.0
+
+**동작**:
+1. 좌표 배열을 파싱하여 Path 생성
+2. 현재 펜 설정 (타입, 색상, 굵기) 적용
+3. StrokeEngine에서 스트로크 생성
+4. DrawingElement로 변환하여 Document에 추가
+5. 화면 렌더링 업데이트
+
+**예상 로그**:
+```
+TEST_COMMAND: Command received: draw_stroke
+HANDWRITING_INPUT: Processing stroke with 3 points
+STROKE_ENGINE: Stroke created - ID: stroke_1234, Points: 3
+DRAWING_ELEMENT: DrawingElement added to paragraph 0
+MainEditorView: Render requested (version: 150)
+```
+
+**주의사항**:
+- 최소 2개 이상의 좌표 필요
+- 좌표는 화면 좌표계 기준 (텍스트 레이아웃 위치 고려 필요)
+- JSON 형식 오류 시 명령 무시
+
+---
+
+#### 3.6.4 get_handwriting_state - 손글씨 상태 조회
+
+**설명**: 현재 손글씨 모듈의 상태를 로그로 출력합니다.
+
+**파라미터**: 없음
+
+**예시**:
+```bash
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "get_handwriting_state"
+```
+
+**출력 내용**:
+1. **Input Mode**: 현재 입력 모드 (TEXT / HANDWRITING)
+2. **Pen Config**: 펜 타입, 색상, 굵기
+3. **Current Tab**: 현재 활성화된 UI 탭
+4. **Strokes Count**: 문서의 총 스트로크 수
+5. **Last Stroke Info**: 마지막 스트로크 정보 (ID, 좌표 수, 경계)
+
+**출력 예시**:
+```
+========== Handwriting State ==========
+Input Mode: HANDWRITING
+Pen Configuration:
+  Type: PRESSURE_PEN
+  Color: #0000FF
+  Thickness: 3.0
+Current Tab: DRAW
+Total Strokes: 5
+Last Stroke:
+  ID: stroke_1234
+  Points: 12
+  Bounds: (100, 150) - (250, 300)
+  Paragraph: 0
+  Element Index: 2
+========================================
+```
+
+**로그 확인**:
+```bash
+adb logcat -s TEST_COMMAND:* HANDWRITING_INPUT:* | grep -A 15 "Handwriting State"
+```
+
+---
+
+#### 3.6.5 switch_to_draw_tab - DRAW 탭 전환
+
+**설명**: UI를 DRAW 탭으로 전환하여 손글씨 도구를 활성화합니다.
+
+**파라미터**: 없음
+
+**예시**:
+```bash
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "switch_to_draw_tab"
+```
+
+**동작**:
+1. UI 탭을 DRAW로 전환
+2. 손글씨 도구 패널 표시
+3. 입력 모드를 HANDWRITING으로 자동 전환 (이미 HANDWRITING이 아닌 경우)
+
+**예상 로그**:
+```
+TEST_COMMAND: Command received: switch_to_draw_tab
+EditorViewModel: Switched to DRAW tab
+HANDWRITING_INPUT: Input mode set to HANDWRITING
+```
+
+**주의사항**:
+- DRAW 탭 전환 시 자동으로 손글씨 모드 활성화
+- TEXT 탭으로 전환하려면 별도 명령 필요 (현재 버전에서는 `set_input_mode` 사용)
 
 ---
 
@@ -887,6 +1109,250 @@ echo "Screenshot saved: ./screenshots/${SCREENSHOT_NAME}"
 
 ---
 
+### 5.4 손글씨 테스트 시나리오
+
+#### 시나리오 8: 기본 손글씨 입력
+
+**목적**: 손글씨 모드 전환 및 기본 스트로크 그리기 검증
+
+**단계**:
+1. 앱 실행
+2. DRAW 탭으로 전환
+3. 손글씨 모드 활성화 확인
+4. 단순 선 스트로크 그리기 (수평선)
+5. 상태 조회 → 스트로크 생성 확인
+6. 스크린샷 캡처
+
+**예상 결과**:
+- 입력 모드: HANDWRITING
+- 스트로크 1개 생성
+- DrawingElement가 현재 Paragraph에 추가됨
+- 화면에 검정색 선 표시
+
+**스크립트**:
+```bash
+#!/bin/bash
+
+# 앱 실행
+adb shell am start -n com.starpiece.docunote/.presentation.ui.EditorActivity
+sleep 2
+
+# DRAW 탭 전환
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "switch_to_draw_tab"
+sleep 1
+
+# 펜 설정 (기본 펜, 검정, 2.0pt)
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "set_pen_config" \
+  --es penType "PEN" --es color "#000000" --es thickness "2.0"
+sleep 0.5
+
+# 수평선 그리기
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "draw_stroke" \
+  --es points '[{"x":100,"y":300,"pressure":1.0},{"x":400,"y":300,"pressure":1.0}]'
+sleep 1
+
+# 손글씨 상태 조회
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "get_handwriting_state"
+sleep 1
+
+# 스크린샷 캡처
+adb shell screencap -p /sdcard/handwriting_basic.png
+adb pull /sdcard/handwriting_basic.png ./screenshots/
+adb shell rm /sdcard/handwriting_basic.png
+```
+
+**스크립트 위치**: `/workspaces/Docunote/Tests/scripts/test_scenario_8_basic_handwriting.sh`
+
+---
+
+#### 시나리오 9: 펜 타입 및 색상 변경
+
+**목적**: 다양한 펜 설정 변경 및 적용 검증
+
+**단계**:
+1. 앱 실행
+2. 손글씨 모드 활성화
+3. 일반 펜 (검정) → 선 그리기
+4. 압력 펜 (파란색) → 곡선 그리기
+5. 형광펜 (노란색) → 넓은 선 그리기
+6. 상태 조회 → 3개 스트로크 확인
+7. 스크린샷 캡처
+
+**예상 결과**:
+- 3개의 스트로크, 각각 다른 색상 및 타입
+- 스트로크 1: 검정색 일반 선
+- 스트로크 2: 파란색 곡선 (압력 적용)
+- 스트로크 3: 노란색 형광펜 (반투명)
+
+**스크립트**:
+```bash
+#!/bin/bash
+
+# 앱 실행 및 손글씨 모드 전환
+adb shell am start -n com.starpiece.docunote/.presentation.ui.EditorActivity
+sleep 2
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "switch_to_draw_tab"
+sleep 1
+
+# 1. 일반 펜 (검정)
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "set_pen_config" \
+  --es penType "PEN" --es color "#000000" --es thickness "2.0"
+sleep 0.5
+
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "draw_stroke" \
+  --es points '[{"x":100,"y":200,"pressure":1.0},{"x":400,"y":200,"pressure":1.0}]'
+sleep 1
+
+# 2. 압력 펜 (파란색)
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "set_pen_config" \
+  --es penType "PRESSURE_PEN" --es color "#0000FF" --es thickness "3.0"
+sleep 0.5
+
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "draw_stroke" \
+  --es points '[{"x":100,"y":300,"pressure":0.3},{"x":250,"y":350,"pressure":0.9},{"x":400,"y":300,"pressure":0.5}]'
+sleep 1
+
+# 3. 형광펜 (노란색)
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "set_pen_config" \
+  --es penType "HIGHLIGHTER" --es color "#FFFF00" --es thickness "8.0"
+sleep 0.5
+
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "draw_stroke" \
+  --es points '[{"x":100,"y":400,"pressure":1.0},{"x":400,"y":400,"pressure":1.0}]'
+sleep 1
+
+# 손글씨 상태 조회
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "get_handwriting_state"
+sleep 1
+
+# 스크린샷 캡처
+adb shell screencap -p /sdcard/handwriting_pen_types.png
+adb pull /sdcard/handwriting_pen_types.png ./screenshots/
+adb shell rm /sdcard/handwriting_pen_types.png
+```
+
+**스크립트 위치**: `/workspaces/Docunote/Tests/scripts/test_scenario_9_pen_types.sh`
+
+---
+
+#### 시나리오 10: 텍스트 + 손글씨 혼합
+
+**목적**: 텍스트 레이어와 손글씨 레이어의 독립성 및 혼합 콘텐츠 검증
+
+**단계**:
+1. 앱 실행
+2. 텍스트 모드 → "Hello World" 입력
+3. 새 단락 생성
+4. 손글씨 모드 전환
+5. 텍스트 위에 밑줄 스트로크 그리기
+6. 텍스트 모드로 복귀
+7. "More text" 입력
+8. 상태 조회 → 혼합 콘텐츠 확인
+9. 스크린샷 캡처
+
+**예상 결과**:
+- Paragraph 0: "Hello World" (텍스트) + 밑줄 (손글씨)
+- Paragraph 1: "More text" (텍스트)
+- 텍스트와 손글씨가 독립적으로 렌더링
+- 두 레이어가 올바르게 합성됨
+
+**스크립트**:
+```bash
+#!/bin/bash
+
+# 앱 실행
+adb shell am start -n com.starpiece.docunote/.presentation.ui.EditorActivity
+sleep 2
+
+# 1. 텍스트 입력
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "insert_text" --es text "Hello World"
+sleep 0.5
+
+# 2. 새 단락
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "create_paragraph"
+sleep 0.5
+
+# 3. 손글씨 모드 전환
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "set_input_mode" --es mode "HANDWRITING"
+sleep 1
+
+# 4. 밑줄 그리기 (첫 번째 단락 아래)
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "set_pen_config" \
+  --es penType "PEN" --es color "#FF0000" --es thickness "2.0"
+sleep 0.5
+
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "draw_stroke" \
+  --es points '[{"x":50,"y":150,"pressure":1.0},{"x":350,"y":150,"pressure":1.0}]'
+sleep 1
+
+# 5. 텍스트 모드로 복귀
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "set_input_mode" --es mode "TEXT"
+sleep 1
+
+# 6. 추가 텍스트 입력
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "insert_text" --es text "More text"
+sleep 0.5
+
+# 7. 문서 상태 조회
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "get_state"
+sleep 1
+
+# 8. 손글씨 상태 조회
+adb shell am broadcast -n com.starpiece.docunote/.test.TestCommandReceiver \
+  -a com.starpiece.docunote.TEST_COMMAND \
+  --es command "get_handwriting_state"
+sleep 1
+
+# 9. 스크린샷 캡처
+adb shell screencap -p /sdcard/mixed_content.png
+adb pull /sdcard/mixed_content.png ./screenshots/
+adb shell rm /sdcard/mixed_content.png
+```
+
+**스크립트 위치**: `/workspaces/Docunote/Tests/scripts/test_scenario_10_mixed_content.sh`
+
+---
+
 ## 6. 문제 해결
 
 ### 6.1 일반적인 문제
@@ -1090,6 +1556,8 @@ adb shell dumpsys meminfo com.starpiece.docunote
 
 ### 8.1 명령어 빠른 참조
 
+#### 텍스트 편집 명령어
+
 | 명령어 | 파라미터 | 설명 |
 |--------|---------|------|
 | `insert_text` | `text` (필수) | 텍스트 입력 |
@@ -1106,9 +1574,21 @@ adb shell dumpsys meminfo com.starpiece.docunote
 | `move_cursor_down` | 없음 | 커서 아래로 이동 |
 | `get_state` | 없음 | 현재 상태 조회 |
 
+#### 손글씨 입력 명령어
+
+| 명령어 | 파라미터 | 설명 |
+|--------|---------|------|
+| `set_input_mode` | `mode` (TEXT, HANDWRITING) | 입력 모드 전환 |
+| `set_pen_config` | `penType`, `color`, `thickness` (선택) | 펜 설정 변경 |
+| `draw_stroke` | `points` (JSON 배열, 필수) | 스트로크 그리기 |
+| `get_handwriting_state` | 없음 | 손글씨 상태 조회 |
+| `switch_to_draw_tab` | 없음 | DRAW 탭 전환 |
+
 ---
 
 ### 8.2 로그 태그 참조
+
+#### 텍스트 편집 로그
 
 | 태그 | 설명 | 사용 예시 |
 |------|------|---------|
@@ -1117,6 +1597,24 @@ adb shell dumpsys meminfo com.starpiece.docunote
 | `RUN_MERGE` | Run 병합 프로세스 로그 | `adb logcat -s RUN_MERGE:*` |
 | `EditorViewModel` | ViewModel 이벤트 로그 | `adb logcat -s EditorViewModel:*` |
 | `MainEditorView` | View 렌더링 로그 | `adb logcat -s MainEditorView:*` |
+
+#### 손글씨 입력 로그
+
+| 태그 | 설명 | 사용 예시 |
+|------|------|---------|
+| `HANDWRITING_INPUT` | 손글씨 입력 핸들러 로그 | `adb logcat -s HANDWRITING_INPUT:*` |
+| `STROKE_ENGINE` | 스트로크 생성 및 처리 로그 | `adb logcat -s STROKE_ENGINE:*` |
+| `DRAWING_ELEMENT` | DrawingElement 생성 및 관리 로그 | `adb logcat -s DRAWING_ELEMENT:*` |
+
+#### 통합 로그 조회
+
+```bash
+# 텍스트 + 손글씨 모든 로그
+adb logcat -s TEST_COMMAND:* INSERT_TEXT:* HANDWRITING_INPUT:* STROKE_ENGINE:* DRAWING_ELEMENT:*
+
+# 손글씨 관련 로그만
+adb logcat -s HANDWRITING_INPUT:* STROKE_ENGINE:* DRAWING_ELEMENT:*
+```
 
 ---
 
@@ -1221,10 +1719,11 @@ A: 네, ADB 명령어와 스크립트를 사용하여 Jenkins, GitHub Actions �
 
 | 버전 | 날짜 | 변경 내용 |
 |------|------|-----------|
-| 1.0 | 2025-10-12 | 초기 버전 작성 |
+| 1.0 | 2025-10-12 | 초기 버전 작성 (텍스트 편집 명령어) |
+| 1.1 | 2025-10-14 | 손글씨 모듈 명령어 추가<br>- 5개 손글씨 명령어 추가 (3.6절)<br>- 3개 손글씨 테스트 시나리오 추가 (5.4절)<br>- 손글씨 로그 태그 추가 (8.2절)<br>- 명령어 빠른 참조 업데이트 (8.1절) |
 
 ---
 
 **문서 작성자**: Claude (Docunote Development Team)
-**문서 관리**: `/Docs/docunote-adb-test-interface-manual.md`
-**최종 수정**: 2025-10-12
+**문서 관리**: `/Docs/ADB_Test/docunote-adb-test-interface-manual.md`
+**최종 수정**: 2025-10-14
