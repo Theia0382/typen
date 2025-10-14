@@ -174,6 +174,7 @@ data class ScreenCoordinate(
  * }
  * ```
  */
+@kotlinx.serialization.Serializable
 data class RectEMU(
     val left: Int,
     val top: Int,

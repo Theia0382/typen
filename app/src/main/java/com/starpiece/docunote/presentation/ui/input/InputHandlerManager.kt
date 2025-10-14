@@ -27,7 +27,8 @@ class InputHandlerManager(
         registerHandler(TextInputHandler(context, viewModel, rootLayout))
 
         // Phase 2: 손글씨 추가 예정
-        registerHandler(HandwritingInputHandler(viewModel))
+        // TODO: HandwritingInputHandler는 strokeEngine, positionCalculator 필요
+        // registerHandler(HandwritingInputHandler(viewModel, strokeEngine, positionCalculator))
 
         // Phase 3: 도형 추가 예정
         registerHandler(ShapeDrawingHandler(viewModel))

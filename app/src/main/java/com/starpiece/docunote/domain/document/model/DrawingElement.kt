@@ -1,6 +1,6 @@
-package com.starpiece.docunote.domain.handwriting.model
+package com.starpiece.docunote.domain.document.model
 
-import com.starpiece.docunote.domain.document.model.ParagraphElement
+import com.starpiece.docunote.domain.handwriting.model.Stroke
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -31,7 +31,7 @@ data class DrawingElement(
     override val id: String = UUID.randomUUID().toString(),
     @kotlinx.serialization.SerialName("strokes")
     private val _strokes: MutableList<Stroke> = mutableListOf(),
-    var bounds: RectEMU = RectEMU(0, 0, 0, 0)
+    var bounds: RectEMU = RectEMU.empty()
 ) : ParagraphElement {
 
     /**
@@ -77,7 +77,7 @@ data class DrawingElement(
      */
     fun clearStrokes() {
         _strokes.clear()
-        bounds = RectEMU(0, 0, 0, 0)
+        bounds = RectEMU.empty()
     }
 
     /**
@@ -88,7 +88,7 @@ data class DrawingElement(
      */
     private fun updateBounds() {
         if (_strokes.isEmpty()) {
-            bounds = RectEMU(0, 0, 0, 0)
+            bounds = RectEMU.empty()
             return
         }
 
@@ -99,17 +99,17 @@ data class DrawingElement(
 
         for (stroke in _strokes) {
             val strokeBounds = stroke.getBounds()
-            if (strokeBounds.x < minX) minX = strokeBounds.x
-            if (strokeBounds.y < minY) minY = strokeBounds.y
-            if (strokeBounds.x + strokeBounds.width > maxX) {
-                maxX = strokeBounds.x + strokeBounds.width
+            if (strokeBounds.left < minX) minX = strokeBounds.left
+            if (strokeBounds.top < minY) minY = strokeBounds.top
+            if (strokeBounds.right > maxX) {
+                maxX = strokeBounds.right
             }
-            if (strokeBounds.y + strokeBounds.height > maxY) {
-                maxY = strokeBounds.y + strokeBounds.height
+            if (strokeBounds.bottom > maxY) {
+                maxY = strokeBounds.bottom
             }
         }
 
-        bounds = RectEMU(minX, minY, maxX - minX, maxY - minY)
+        bounds = RectEMU(minX, minY, maxX, maxY)
     }
 
     /**

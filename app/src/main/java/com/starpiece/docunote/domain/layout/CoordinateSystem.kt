@@ -206,6 +206,20 @@ object CoordinateSystem {
     }
 
     /**
+     * Points를 픽셀로 변환 (별칭 메서드)
+     *
+     * pointsToPixels()와 동일한 기능을 제공합니다.
+     * HandwritingRenderer에서 사용되는 별칭입니다.
+     *
+     * @param points 폰트 크기 등의 points 단위 값
+     * @param dpi 화면 DPI
+     * @return 픽셀 단위 값 (Float)
+     */
+    fun pointToPixel(points: Float, dpi: Float): Float {
+        return pointsToPixels(points, dpi)
+    }
+
+    /**
      * DPI 유효성 검증
      *
      * 유효하지 않은 DPI 값을 기본값으로 대체합니다.

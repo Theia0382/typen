@@ -821,6 +821,18 @@ class EditorViewModel(
     }
 
     /**
+     * 렌더링 트리거
+     *
+     * HandwritingInputHandler에서 실시간 렌더링을 요청할 때 호출됩니다.
+     * ViewState의 renderVersion을 증가시켜 MainEditorView가 invalidate()하도록 합니다.
+     */
+    fun triggerRender() {
+        updateViewState {
+            copy(renderVersion = renderVersion + 1)
+        }
+    }
+
+    /**
      * ViewModel 정리
      */
     override fun onCleared() {

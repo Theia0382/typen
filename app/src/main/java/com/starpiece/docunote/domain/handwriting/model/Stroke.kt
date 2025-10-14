@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.handwriting.model
 
 import android.graphics.Path
+import com.starpiece.docunote.domain.document.model.DrawingElement
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import kotlinx.serialization.Serializable
@@ -71,7 +72,7 @@ data class Stroke(
      */
     fun getBounds(): RectEMU {
         if (_points.isEmpty()) {
-            return RectEMU(0, 0, 0, 0)
+            return RectEMU.empty()
         }
 
         var minX = Int.MAX_VALUE
@@ -100,7 +101,7 @@ data class Stroke(
         maxX += widthMarginEMU
         maxY += widthMarginEMU
 
-        return RectEMU(minX, minY, maxX - minX, maxY - minY)
+        return RectEMU(minX, minY, maxX, maxY)
     }
 
     /**
@@ -164,12 +165,12 @@ data class Stroke(
      *
      * @return DrawingElement 객체
      */
-    fun toDrawingElement(): com.starpiece.docunote.domain.handwriting.model.DrawingElement {
-        return com.starpiece.docunote.domain.handwriting.model.DrawingElement(
-            id = UUID.randomUUID().toString(),
-            _strokes = mutableListOf(this),
-            bounds = getBounds()
-        )
+    fun toDrawingElement(): DrawingElement {
+        return DrawingElement(
+            id = UUID.randomUUID().toString()
+        ).apply {
+            addStroke(this@Stroke)
+        }
     }
 
     /**
