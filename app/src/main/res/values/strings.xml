@@ -76,6 +76,11 @@
     <string name="tool_undo">실행 취소</string>
     <string name="tool_redo">다시 실행</string>
 
+    <!-- Stylus mode (Phase 2) -->
+    <string name="stylus_only_mode_label">스타일러스 전용</string>
+    <string name="stylus_only_mode_description_on">펜 입력만 인식, 터치 무시</string>
+    <string name="stylus_only_mode_description_off">펜과 터치 모두 인식 (속도 기반 필압)</string>
+
     <!-- Content descriptions (접근성) -->
     <string name="cd_input_mode_text">텍스트 입력 모드</string>
     <string name="cd_input_mode_handwriting">손글씨 입력 모드</string>

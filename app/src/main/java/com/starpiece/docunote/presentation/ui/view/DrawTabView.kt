@@ -37,7 +37,8 @@ class DrawTabView(
     private val onInputModeChanged: (InputMode) -> Unit,
     private val onPenConfigChanged: (PenConfig) -> Unit,
     private val onUndoClicked: () -> Unit,
-    private val onRedoClicked: () -> Unit
+    private val onRedoClicked: () -> Unit,
+    private val onStylusOnlyModeChanged: (Boolean) -> Unit
 ) {
     private val context: Context = tabContentView.context
 
@@ -55,6 +56,9 @@ class DrawTabView(
     private lateinit var seekbarThickness: SeekBar
     private lateinit var tvThickness: TextView
     private lateinit var previewLine: View
+
+    private lateinit var switchStylusOnly: androidx.appcompat.widget.SwitchCompat
+    private lateinit var tvStylusModeDescription: TextView
 
     private lateinit var btnUndo: Button
     private lateinit var btnRedo: Button
@@ -97,6 +101,9 @@ class DrawTabView(
         tvThickness = tabContentView.findViewById(R.id.tv_pen_thickness)
         previewLine = tabContentView.findViewById(R.id.preview_line)
 
+        switchStylusOnly = tabContentView.findViewById(R.id.switch_stylus_only)
+        tvStylusModeDescription = tabContentView.findViewById(R.id.tv_stylus_mode_description)
+
         btnUndo = tabContentView.findViewById(R.id.btn_undo)
         btnRedo = tabContentView.findViewById(R.id.btn_redo)
 
@@ -108,6 +115,7 @@ class DrawTabView(
         setupPenTypeButtons()
         setupColorPalettes()
         setupThicknessControl()
+        setupStylusModeToggle()
         setupToolButtons()
 
         // 초기 상태 설정
@@ -218,6 +226,16 @@ class DrawTabView(
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
+    }
+
+    /**
+     * 스타일러스 모드 토글 설정
+     */
+    private fun setupStylusModeToggle() {
+        switchStylusOnly.setOnCheckedChangeListener { _, isChecked ->
+            onStylusOnlyModeChanged(isChecked)
+            updateStylusModeDescription(isChecked)
+        }
     }
 
     /**
@@ -386,6 +404,26 @@ class DrawTabView(
     fun setInputMode(mode: InputMode) {
         isHandwritingMode = (mode == InputMode.HandwritingInput)
         updateInputModeUI()
+    }
+
+    /**
+     * 스타일러스 전용 모드 설정
+     */
+    fun setStylusOnlyMode(enabled: Boolean) {
+        switchStylusOnly.isChecked = enabled
+        updateStylusModeDescription(enabled)
+    }
+
+    /**
+     * 스타일러스 모드 설명 텍스트 업데이트
+     */
+    private fun updateStylusModeDescription(stylusOnlyMode: Boolean) {
+        val descriptionResId = if (stylusOnlyMode) {
+            R.string.stylus_only_mode_description_on
+        } else {
+            R.string.stylus_only_mode_description_off
+        }
+        tvStylusModeDescription.setText(descriptionResId)
     }
 
     /**

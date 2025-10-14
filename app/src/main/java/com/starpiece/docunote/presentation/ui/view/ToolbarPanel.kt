@@ -82,7 +82,8 @@ class ToolbarPanel(
             onInputModeChanged = { mode -> viewModel.setInputMode(mode) },
             onPenConfigChanged = { penConfig -> viewModel.setPenConfig(penConfig) },
             onUndoClicked = { /* TODO: Implement undo for handwriting */ },
-            onRedoClicked = { /* TODO: Implement redo for handwriting */ }
+            onRedoClicked = { /* TODO: Implement redo for handwriting */ },
+            onStylusOnlyModeChanged = { enabled -> viewModel.setStylusOnlyMode(enabled) }
         )
         drawTabView.setup()
 

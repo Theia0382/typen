@@ -868,6 +868,35 @@ class EditorViewModel(
     }
 
     /**
+     * 스타일러스 전용 모드 설정
+     *
+     * Phase 2+: 손글씨 입력 시 스타일러스만 인식할지, 터치도 인식할지 설정합니다.
+     *
+     * @param enabled true: 스타일러스 전용, false: 혼합 모드
+     *
+     * 사용 예:
+     * ```kotlin
+     * viewModel.setStylusOnlyMode(true)  // 스타일러스 전용 모드
+     * viewModel.setStylusOnlyMode(false) // 터치도 인식
+     * ```
+     */
+    fun setStylusOnlyMode(enabled: Boolean) {
+        updateViewState {
+            copy(stylusOnlyMode = enabled)
+        }
+        Log.d(TAG, "Stylus only mode: $enabled")
+    }
+
+    /**
+     * 현재 스타일러스 모드 조회
+     *
+     * @return true: 스타일러스 전용, false: 혼합 모드
+     */
+    fun getStylusOnlyMode(): Boolean {
+        return _viewState.value.stylusOnlyMode
+    }
+
+    /**
      * 렌더링 트리거
      *
      * HandwritingInputHandler에서 실시간 렌더링을 요청할 때 호출됩니다.

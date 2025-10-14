@@ -61,14 +61,34 @@ class HandwritingInputHandler(
     private var isDrawing = false
 
     /**
+     * 속도 기반 필압 시뮬레이터 (터치 입력용)
+     *
+     * 스타일러스 입력이 아닌 경우에만 생성되며,
+     * 스트로크 종료 시 recycle()됩니다.
+     */
+    private var velocitySimulator: VelocitySimulator? = null
+
+    /**
      * 터치 이벤트 처리
      *
      * MotionEvent를 받아서 스트로크로 변환합니다.
+     *
+     * Phase 2 개선:
+     * - 입력 소스 필터링 (스타일러스/터치 구분)
+     * - 터치 입력 시 속도 기반 필압 시뮬레이션
      *
      * @param event MotionEvent
      * @return 이벤트 처리 여부 (true: 처리됨, false: 처리 안 됨)
      */
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        // 입력 소스 필터링
+        val stylusOnlyMode = viewModel.getStylusOnlyMode()
+
+        if (!InputSourceFilter.shouldAcceptInput(event, stylusOnlyMode)) {
+            Log.d(TAG, "onTouchEvent: Input rejected - toolType=${InputSourceFilter.getToolTypeString(event)}, stylusOnlyMode=$stylusOnlyMode")
+            return false  // 입력 거부
+        }
+
         return when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> handleActionDown(event)
             MotionEvent.ACTION_MOVE -> handleActionMove(event)
@@ -82,6 +102,9 @@ class HandwritingInputHandler(
      * ACTION_DOWN 처리 - 스트로크 시작
      *
      * 터치 다운 시 새 스트로크를 시작합니다.
+     *
+     * Phase 2 개선:
+     * - 입력 소스에 따라 필압 계산 방식 변경
      *
      * @param event MotionEvent
      * @return true (항상 처리)
@@ -98,10 +121,10 @@ class HandwritingInputHandler(
         val screenY = event.y
         val coord = positionCalculator.screenToDocumentEMU(screenX, screenY)
 
-        // 필압 값 가져오기 (0.0 ~ 1.0)
-        val pressure = event.getPressure(event.actionIndex)
+        // 필압 값 가져오기 (스타일러스: 실제 필압, 터치: 속도 기반 시뮬레이션)
+        val pressure = getPressureForEvent(event)
 
-        Log.d(TAG, "handleActionDown: screenX=$screenX, screenY=$screenY, EMU=(${coord.x_EMU}, ${coord.y_EMU}), pressure=$pressure")
+        Log.d(TAG, "handleActionDown: screenX=$screenX, screenY=$screenY, EMU=(${coord.x_EMU}, ${coord.y_EMU}), pressure=$pressure, toolType=${InputSourceFilter.getToolTypeString(event)}")
 
         // StrokeEngine에 스트로크 시작 전달
         strokeEngine.startStroke(
@@ -133,6 +156,7 @@ class HandwritingInputHandler(
         if (event.pointerCount > 1) {
             Log.d(TAG, "handleActionMove: Multi-touch detected, cancelling stroke")
             strokeEngine.cancelStroke()
+            recycleVelocitySimulator()
             isDrawing = false
             return false
         }
@@ -142,8 +166,8 @@ class HandwritingInputHandler(
         val screenY = event.y
         val coord = positionCalculator.screenToDocumentEMU(screenX, screenY)
 
-        // 필압 값 가져오기
-        val pressure = event.getPressure(event.actionIndex)
+        // 필압 값 가져오기 (스타일러스: 실제 필압, 터치: 속도 기반 시뮬레이션)
+        val pressure = getPressureForEvent(event)
 
         // 히스토리 포인트 처리 (배치된 이벤트)
         // Android는 성능을 위해 여러 MOVE 이벤트를 하나로 배치할 수 있음
@@ -152,7 +176,14 @@ class HandwritingInputHandler(
             val histX = event.getHistoricalX(i)
             val histY = event.getHistoricalY(i)
             val histCoord = positionCalculator.screenToDocumentEMU(histX, histY)
-            val histPressure = event.getHistoricalPressure(i)
+
+            // 히스토리 포인트의 필압도 계산
+            val histPressure = if (InputSourceFilter.isStylus(event)) {
+                event.getHistoricalPressure(i)
+            } else {
+                // 터치 입력: 현재 속도로 추정 (정확하지 않으므로 현재 필압 재사용)
+                pressure
+            }
 
             strokeEngine.continueStroke(
                 x = histCoord.x_EMU,
@@ -192,7 +223,7 @@ class HandwritingInputHandler(
         val screenX = event.x
         val screenY = event.y
         val coord = positionCalculator.screenToDocumentEMU(screenX, screenY)
-        val pressure = event.getPressure(event.actionIndex)
+        val pressure = getPressureForEvent(event)
 
         strokeEngine.continueStroke(
             x = coord.x_EMU,
@@ -203,10 +234,13 @@ class HandwritingInputHandler(
         // 스트로크 완료
         val finishedStroke = strokeEngine.endStroke()
 
-        Log.d(TAG, "handleActionUp: Stroke completed - points=${finishedStroke.getPointCount()}, length=${finishedStroke.estimateLength()}")
+        Log.d(TAG, "handleActionUp: Stroke completed - points=${finishedStroke.getPointCount()}, length=${finishedStroke.estimateLength()}, toolType=${InputSourceFilter.getToolTypeString(event)}")
 
         // Document에 추가 (Phase 6에서 구현)
         // viewModel.addHandwritingStroke(finishedStroke)
+
+        // VelocitySimulator 정리
+        recycleVelocitySimulator()
 
         isDrawing = false
 
@@ -232,12 +266,73 @@ class HandwritingInputHandler(
         Log.d(TAG, "handleActionCancel: Cancelling current stroke")
 
         strokeEngine.cancelStroke()
+        recycleVelocitySimulator()
         isDrawing = false
 
         // 렌더링 트리거 (취소된 스트로크 제거)
         viewModel.triggerRender()
 
         return true
+    }
+
+    /**
+     * MotionEvent에서 필압 가져오기
+     *
+     * - 스타일러스: event.pressure 사용
+     * - 터치: 속도 기반 시뮬레이션
+     *
+     * @param event MotionEvent
+     * @return 필압 (0.0 ~ 1.0)
+     */
+    private fun getPressureForEvent(event: MotionEvent): Float {
+        return if (InputSourceFilter.isStylus(event)) {
+            // 스타일러스: 실제 필압 사용
+            event.getPressure(event.actionIndex).coerceIn(0.0f, 1.0f)
+        } else {
+            // 터치: 속도 기반 시뮬레이션
+            simulatePressureFromVelocity(event)
+        }
+    }
+
+    /**
+     * 속도 기반 필압 시뮬레이션
+     *
+     * @param event MotionEvent
+     * @return 시뮬레이션된 필압 (0.0 ~ 1.0)
+     */
+    private fun simulatePressureFromVelocity(event: MotionEvent): Float {
+        // VelocitySimulator 초기화 (첫 DOWN 이벤트 시)
+        if (velocitySimulator == null && event.actionMasked == MotionEvent.ACTION_DOWN) {
+            velocitySimulator = VelocitySimulator()
+            Log.d(TAG, "simulatePressureFromVelocity: VelocitySimulator created")
+        }
+
+        val simulator = velocitySimulator
+
+        if (simulator == null) {
+            // VelocitySimulator 없으면 중간값 반환
+            Log.w(TAG, "simulatePressureFromVelocity: VelocitySimulator not initialized, using default 0.5")
+            return 0.5f
+        }
+
+        // 이벤트 추가
+        simulator.addMovement(event)
+
+        // DOWN 이벤트는 아직 속도 계산 불가
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            return 0.5f  // 초기 필압: 중간값
+        }
+
+        // 속도 기반 필압 계산
+        return simulator.simulatePressure(event)
+    }
+
+    /**
+     * VelocitySimulator 리소스 해제
+     */
+    private fun recycleVelocitySimulator() {
+        velocitySimulator?.recycle()
+        velocitySimulator = null
     }
 
     /**
@@ -262,6 +357,7 @@ class HandwritingInputHandler(
     override fun activate() {
         Log.d(TAG, "activate: Handwriting mode activated")
         isDrawing = false
+        recycleVelocitySimulator()
 
         // Phase 4: MainEditorView에 손글씨 모드 설정
         // Phase 4: 커서 숨기기
@@ -282,6 +378,8 @@ class HandwritingInputHandler(
             strokeEngine.cancelStroke()
             isDrawing = false
         }
+
+        recycleVelocitySimulator()
 
         // Phase 4: MainEditorView 손글씨 모드 해제
         // Phase 4: 커서 다시 표시
