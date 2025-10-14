@@ -601,15 +601,18 @@ class PositionCalculatorImpl(
     private fun createPaintForRun(run: Run): Paint {
         val format = run.format
         return Paint().apply {
+            // 스타일 플래그 계산
+            val style = when {
+                format.bold && format.italic -> Typeface.BOLD_ITALIC
+                format.bold -> Typeface.BOLD
+                format.italic -> Typeface.ITALIC
+                else -> Typeface.NORMAL
+            }
+
             // 폰트 패밀리 및 스타일 설정
             typeface = Typeface.create(
-                format.fontFamily,
-                when {
-                    format.bold && format.italic -> Typeface.BOLD_ITALIC
-                    format.bold -> Typeface.BOLD
-                    format.italic -> Typeface.ITALIC
-                    else -> Typeface.NORMAL
-                }
+                format.fontFamily.toAndroidFontFamily(),
+                style
             )
 
             // 폰트 크기 설정

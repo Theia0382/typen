@@ -99,7 +99,7 @@ class TextRenderer(
      * @return 설정된 Paint 객체
      *
      * MVP Phase 1 지원 속성:
-     * - fontFamily: 폰트 패밀리 이름
+     * - fontFamily: 폰트 패밀리 (SANS_SERIF, SERIF, MONOSPACE)
      * - fontSize: Half-points 단위 (220 = 11pt)
      * - bold: 굵게
      * - italic: 기울임
@@ -116,18 +116,21 @@ class TextRenderer(
      */
     private fun createPaint(format: TextFormat): Paint {
         return Paint().apply {
-            // 폰트 패밀리 및 스타일 설정
+            // 1. 스타일 플래그 계산 (Bold + Italic 조합)
+            val style = when {
+                format.bold && format.italic -> Typeface.BOLD_ITALIC
+                format.bold -> Typeface.BOLD
+                format.italic -> Typeface.ITALIC
+                else -> Typeface.NORMAL
+            }
+
+            // 2. 폰트 패밀리와 스타일을 함께 적용하여 Typeface 생성
             typeface = Typeface.create(
-                format.fontFamily,
-                when {
-                    format.bold && format.italic -> Typeface.BOLD_ITALIC
-                    format.bold -> Typeface.BOLD
-                    format.italic -> Typeface.ITALIC
-                    else -> Typeface.NORMAL
-                }
+                format.fontFamily.toAndroidFontFamily(), // FontFamily enum → Android 폰트 이름
+                style // NORMAL, BOLD, ITALIC, BOLD_ITALIC
             )
 
-            // 폰트 크기 설정
+            // 3. 폰트 크기 설정
             // format.fontSize는 Half-points 단위 (22 = 11pt)
             // Android textSize는 픽셀 단위이므로 SP(Scalable Pixels)로 변환
             val fontSizeInPoints = format.fontSize / 2.0f
@@ -136,13 +139,13 @@ class TextRenderer(
             // 포인트 → 픽셀 변환: points × (DPI / 72)
             textSize = fontSizeInPoints * (dpi / 72f)
 
-            // 색상 설정
+            // 4. 색상 설정
             color = format.color
 
-            // 안티앨리어싱 활성화 (부드러운 텍스트 렌더링)
+            // 5. 안티앨리어싱 활성화 (부드러운 텍스트 렌더링)
             isAntiAlias = true
 
-            // 밑줄 설정
+            // 6. 밑줄 설정
             isUnderlineText = format.underline
 
             // MVP: 취소선은 Phase 2에서 지원
@@ -432,7 +435,7 @@ class TextRenderer(
         format: com.starpiece.docunote.domain.editor.model.SimpleTextFormat
     ): TextFormat {
         return TextFormat(
-            fontFamily = "sans-serif",  // SimpleTextFormat에 없으므로 기본값
+            fontFamily = format.fontFamily,  // FontFamily enum 직접 전달
             fontSize = when (format.fontSize) {
                 com.starpiece.docunote.domain.editor.model.FontSize.SMALL -> 24   // 12pt
                 com.starpiece.docunote.domain.editor.model.FontSize.NORMAL -> 28  // 14pt

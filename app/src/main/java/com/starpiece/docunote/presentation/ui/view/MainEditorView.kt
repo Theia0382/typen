@@ -337,7 +337,7 @@ class MainEditorView @JvmOverloads constructor(
 
         // SimpleTextFormat → TextFormat 변환
         val textFormat = com.starpiece.docunote.domain.document.model.TextFormat(
-            fontFamily = "sans-serif",
+            fontFamily = format.fontFamily,
             fontSize = when (format.fontSize) {
                 com.starpiece.docunote.domain.editor.model.FontSize.SMALL -> 24
                 com.starpiece.docunote.domain.editor.model.FontSize.NORMAL -> 28
@@ -349,14 +349,15 @@ class MainEditorView @JvmOverloads constructor(
 
         // Paint 생성 및 너비 측정
         val paint = android.graphics.Paint().apply {
+            val style = when {
+                textFormat.bold && textFormat.italic -> android.graphics.Typeface.BOLD_ITALIC
+                textFormat.bold -> android.graphics.Typeface.BOLD
+                textFormat.italic -> android.graphics.Typeface.ITALIC
+                else -> android.graphics.Typeface.NORMAL
+            }
             typeface = android.graphics.Typeface.create(
-                textFormat.fontFamily,
-                when {
-                    textFormat.bold && textFormat.italic -> android.graphics.Typeface.BOLD_ITALIC
-                    textFormat.bold -> android.graphics.Typeface.BOLD
-                    textFormat.italic -> android.graphics.Typeface.ITALIC
-                    else -> android.graphics.Typeface.NORMAL
-                }
+                textFormat.fontFamily.toAndroidFontFamily(),
+                style
             )
 
             val fontSizeInPoints = textFormat.fontSize / 2.0f
@@ -450,14 +451,15 @@ class MainEditorView @JvmOverloads constructor(
     private fun createPaintForRun(run: com.starpiece.docunote.domain.document.model.Run): android.graphics.Paint {
         val format = run.format
         return android.graphics.Paint().apply {
+            val style = when {
+                format.bold && format.italic -> android.graphics.Typeface.BOLD_ITALIC
+                format.bold -> android.graphics.Typeface.BOLD
+                format.italic -> android.graphics.Typeface.ITALIC
+                else -> android.graphics.Typeface.NORMAL
+            }
             typeface = android.graphics.Typeface.create(
-                format.fontFamily,
-                when {
-                    format.bold && format.italic -> android.graphics.Typeface.BOLD_ITALIC
-                    format.bold -> android.graphics.Typeface.BOLD
-                    format.italic -> android.graphics.Typeface.ITALIC
-                    else -> android.graphics.Typeface.NORMAL
-                }
+                format.fontFamily.toAndroidFontFamily(),
+                style
             )
 
             val fontSizeInPoints = format.fontSize / 2.0f

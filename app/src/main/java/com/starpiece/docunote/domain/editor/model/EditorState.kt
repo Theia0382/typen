@@ -184,15 +184,16 @@ data class EditorState(
  * - Italic (기울임)
  * - Underline (밑줄)
  * - Font Size (폰트 크기: Small/Normal/Large)
+ * - Font Family (폰트 패밀리: Sans Serif/Serif/Monospace)
  *
  * Phase 2 추가:
  * - Color (색상)
- * - Font Family (폰트)
  *
  * @property isBold 굵게 여부
  * @property isItalic 기울임 여부
  * @property isUnderline 밑줄 여부
  * @property fontSize 폰트 크기
+ * @property fontFamily 폰트 패밀리
  *
  * 사용 예시:
  * ```kotlin
@@ -200,7 +201,8 @@ data class EditorState(
  *     isBold = true,
  *     isItalic = false,
  *     isUnderline = false,
- *     fontSize = FontSize.NORMAL
+ *     fontSize = FontSize.NORMAL,
+ *     fontFamily = FontFamily.SANS_SERIF
  * )
  * textEditorEngine.applyFormat(format)
  * ```
@@ -209,7 +211,8 @@ data class SimpleTextFormat(
     val isBold: Boolean = false,
     val isItalic: Boolean = false,
     val isUnderline: Boolean = false,
-    val fontSize: FontSize = FontSize.NORMAL
+    val fontSize: FontSize = FontSize.NORMAL,
+    val fontFamily: com.starpiece.docunote.domain.document.model.FontFamily = com.starpiece.docunote.domain.document.model.FontFamily.SANS_SERIF
 ) {
     /**
      * 서식 병합
@@ -232,6 +235,7 @@ data class SimpleTextFormat(
      */
     fun toTextFormat(): com.starpiece.docunote.domain.document.model.TextFormat {
         return com.starpiece.docunote.domain.document.model.TextFormat(
+            fontFamily = fontFamily,
             bold = isBold,
             italic = isItalic,
             underline = isUnderline,
@@ -248,6 +252,7 @@ data class SimpleTextFormat(
          */
         fun fromTextFormat(textFormat: com.starpiece.docunote.domain.document.model.TextFormat): SimpleTextFormat {
             return SimpleTextFormat(
+                fontFamily = textFormat.fontFamily,
                 isBold = textFormat.bold,
                 isItalic = textFormat.italic,
                 isUnderline = textFormat.underline,

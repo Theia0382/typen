@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.document.model.TextAlignment
@@ -659,6 +660,17 @@ class EditorViewModel(
     fun setFontSize(fontSize: FontSize) {
         val currentFormat = _viewState.value.currentFormat
         val newFormat = currentFormat.copy(fontSize = fontSize)
+        applyFormat(newFormat)
+    }
+
+    /**
+     * 폰트 패밀리 설정
+     *
+     * @param fontFamily 폰트 패밀리
+     */
+    fun setFontFamily(fontFamily: FontFamily) {
+        val currentFormat = _viewState.value.currentFormat
+        val newFormat = currentFormat.copy(fontFamily = fontFamily)
         applyFormat(newFormat)
     }
 

@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Font families for MVP Phase 1 -->
+    <string-array name="font_families">
+        <item>@string/font_family_sans_serif</item>
+        <item>@string/font_family_serif</item>
+        <item>@string/font_family_monospace</item>
+    </string-array>
+
     <!-- Font sizes for MVP Phase 1 -->
     <string-array name="font_sizes">
         <item>@string/font_size_small</item>

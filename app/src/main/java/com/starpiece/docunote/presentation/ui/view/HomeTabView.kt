@@ -7,6 +7,7 @@ import android.widget.AdapterView
 import android.widget.Button
 import android.widget.Spinner
 import com.starpiece.docunote.R
+import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.editor.model.FontSize
@@ -24,11 +25,11 @@ import com.starpiece.docunote.presentation.ui.EditorViewModel
  * - Bold (토글 버튼)
  * - Italic (토글 버튼)
  * - Underline (토글 버튼)
+ * - 폰트 패밀리 (Sans Serif/Serif/Monospace 스피너)
  * - 폰트 크기 (Small/Normal/Large 스피너)
  * - 정렬 (좌/중/우 버튼)
  *
  * Phase 2 추가 예정:
- * - 폰트 패밀리 선택
  * - 텍스트 색상
  * - 배경 색상
  * - 글머리 기호
@@ -53,6 +54,9 @@ class HomeTabView(
     private lateinit var btnItalic: Button
     private lateinit var btnUnderline: Button
 
+    // 폰트 패밀리 스피너
+    private lateinit var spinnerFontFamily: Spinner
+
     // 폰트 크기 스피너
     private lateinit var spinnerFontSize: Spinner
 
@@ -64,6 +68,9 @@ class HomeTabView(
     // 문서 버튼
     private lateinit var btnSave: Button
     private lateinit var btnLoad: Button
+
+    // 현재 선택된 폰트 패밀리 인덱스
+    private var currentFontFamilyIndex: Int = 0 // SANS_SERIF (기본값)
 
     // 현재 선택된 폰트 크기 인덱스
     private var currentFontSizeIndex: Int = 1 // Normal (기본값)
@@ -78,6 +85,7 @@ class HomeTabView(
         btnBold = tabContentView.findViewById(R.id.btn_bold)
         btnItalic = tabContentView.findViewById(R.id.btn_italic)
         btnUnderline = tabContentView.findViewById(R.id.btn_underline)
+        spinnerFontFamily = tabContentView.findViewById(R.id.spinner_font_family)
         spinnerFontSize = tabContentView.findViewById(R.id.spinner_font_size)
         btnAlignLeft = tabContentView.findViewById(R.id.btn_align_left)
         btnAlignCenter = tabContentView.findViewById(R.id.btn_align_center)
@@ -87,6 +95,7 @@ class HomeTabView(
 
         // 이벤트 리스너 설정
         setupStyleButtons()
+        setupFontFamilySpinner()
         setupFontSizeSpinner()
         setupAlignmentButtons()
         setupDocumentButtons()
@@ -109,6 +118,24 @@ class HomeTabView(
         // Underline 버튼
         btnUnderline.setOnClickListener {
             onUnderlineClicked()
+        }
+    }
+
+    /**
+     * 폰트 패밀리 스피너 설정
+     */
+    private fun setupFontFamilySpinner() {
+        spinnerFontFamily.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (position != currentFontFamilyIndex) {
+                    currentFontFamilyIndex = position
+                    onFontFamilyChanged(position)
+                }
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) {
+                // 아무것도 하지 않음
+            }
         }
     }
 
@@ -179,6 +206,21 @@ class HomeTabView(
      */
     private fun onUnderlineClicked() {
         viewModel.toggleUnderline()
+    }
+
+    /**
+     * 폰트 패밀리 변경 이벤트
+     *
+     * @param familyIndex 폰트 패밀리 인덱스 (0: Sans Serif, 1: Serif, 2: Monospace)
+     */
+    private fun onFontFamilyChanged(familyIndex: Int) {
+        val fontFamily = when (familyIndex) {
+            0 -> FontFamily.SANS_SERIF
+            1 -> FontFamily.SERIF
+            2 -> FontFamily.MONOSPACE
+            else -> FontFamily.SANS_SERIF
+        }
+        viewModel.setFontFamily(fontFamily)
     }
 
     /**
@@ -265,6 +307,17 @@ class HomeTabView(
         } else {
             btnUnderline.setBackgroundColor(tabContentView.context.getColor(android.R.color.transparent))
             btnUnderline.setTextColor(tabContentView.context.getColor(R.color.text_primary))
+        }
+
+        // 폰트 패밀리 스피너 상태
+        val fontFamilyIndex = when (format.fontFamily) {
+            FontFamily.SANS_SERIF -> 0
+            FontFamily.SERIF -> 1
+            FontFamily.MONOSPACE -> 2
+        }
+        if (spinnerFontFamily.selectedItemPosition != fontFamilyIndex) {
+            spinnerFontFamily.setSelection(fontFamilyIndex)
+            currentFontFamilyIndex = fontFamilyIndex
         }
 
         // 폰트 크기 스피너 상태
