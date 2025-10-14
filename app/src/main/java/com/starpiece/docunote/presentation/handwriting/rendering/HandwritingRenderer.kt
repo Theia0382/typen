@@ -1,0 +1,386 @@
+package com.starpiece.docunote.presentation.handwriting.rendering
+
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.util.Log
+import android.util.LruCache
+import com.starpiece.docunote.domain.handwriting.model.DrawingElement
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.handwriting.model.Stroke
+import com.starpiece.docunote.domain.layout.CoordinateSystem
+import java.lang.ref.WeakReference
+
+/**
+ * 손글씨 렌더러 (Phase 4 완성)
+ *
+ * Canvas에 손글씨 스트로크를 렌더링합니다.
+ *
+ * 책임:
+ * - Stroke → Android Path 변환 및 캐싱
+ * - 실시간 렌더링 (그리는 중인 스트로크)
+ * - 완성된 스트로크 렌더링
+ * - 펜 타입별 렌더링 (PEN, PRESSURE_PEN, HIGHLIGHTER)
+ * - Path 캐싱 (LRU Cache)
+ *
+ * MVP Phase 4:
+ * - 벡터 기반 렌더링 (Android Path)
+ * - LRU 캐싱 (최대 100개)
+ * - 필압 기반 선 굵기 변화
+ * - 하드웨어 가속 지원
+ *
+ * Phase 5+:
+ * - Dirty Region Tracking (변경된 영역만 재렌더링)
+ * - OpenGL ES 렌더링 (120Hz 최적화)
+ * - 스트로크 선택 UI
+ * - 지우개 효과
+ *
+ * 성능 목표:
+ * - 60fps (16ms 레이턴시)
+ * - Path 캐싱으로 불필요한 재계산 방지
+ * - WeakReference로 메모리 효율 향상
+ *
+ * 사용 예:
+ * ```kotlin
+ * val renderer = HandwritingRenderer(dpi)
+ * canvas.save()
+ * renderer.renderDrawingElement(canvas, drawingElement)
+ * canvas.restore()
+ * ```
+ *
+ * @property dpi 화면 DPI (EMU → Pixel 변환용)
+ */
+class HandwritingRenderer(
+    private val dpi: Float
+) {
+    companion object {
+        private const val TAG = "HandwritingRenderer"
+
+        /**
+         * Path 캐시 최대 크기
+         *
+         * LRU 정책으로 최근 사용된 100개의 Path만 유지합니다.
+         */
+        private const val PATH_CACHE_SIZE = 100
+
+        /**
+         * 필압 기반 굵기 승수
+         *
+         * PRESSURE_PEN에서 사용됩니다.
+         * baseWidth * (MIN_PRESSURE_MULTIPLIER ~ MAX_PRESSURE_MULTIPLIER)
+         */
+        private const val MIN_PRESSURE_MULTIPLIER = 0.5f
+        private const val MAX_PRESSURE_MULTIPLIER = 1.5f
+    }
+
+    /**
+     * Path 캐시 (LRU)
+     *
+     * Key: Stroke ID
+     * Value: WeakReference<CachedPath>
+     *
+     * WeakReference 사용 이유:
+     * - 메모리 압박 시 GC가 캐시를 회수할 수 있음
+     * - OOM 방지
+     */
+    private val pathCache = object : LruCache<String, WeakReference<CachedPath>>(PATH_CACHE_SIZE) {
+        override fun sizeOf(key: String, value: WeakReference<CachedPath>): Int {
+            return 1  // 각 항목을 1로 계산
+        }
+
+        override fun entryRemoved(
+            evicted: Boolean,
+            key: String,
+            oldValue: WeakReference<CachedPath>,
+            newValue: WeakReference<CachedPath>?
+        ) {
+            // LRU로 제거되거나 GC될 때
+            if (evicted) {
+                Log.d(TAG, "Path cache: Evicted stroke $key")
+            }
+        }
+    }
+
+    /**
+     * 캐시된 Path 데이터
+     *
+     * @property path Android Path 객체
+     * @property timestamp 캐시 생성 시각 (무효화 판단용)
+     */
+    private data class CachedPath(
+        val path: Path,
+        val timestamp: Long = System.currentTimeMillis()
+    )
+
+    /**
+     * Paint 객체 풀 (재사용)
+     *
+     * Paint 생성 비용을 줄이기 위해 펜 타입별로 미리 생성해둡니다.
+     */
+    private val penPaint = Paint().apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        isAntiAlias = true
+    }
+
+    private val pressurePenPaint = Paint().apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        isAntiAlias = true
+    }
+
+    private val highlighterPaint = Paint().apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.SQUARE
+        strokeJoin = Paint.Join.MITER
+        isAntiAlias = true
+        alpha = 128  // 50% 투명도
+    }
+
+    /**
+     * DrawingElement 렌더링
+     *
+     * DrawingElement 내 모든 Stroke를 렌더링합니다.
+     *
+     * @param canvas Android Canvas
+     * @param element 렌더링할 DrawingElement
+     */
+    fun renderDrawingElement(canvas: Canvas, element: DrawingElement) {
+        if (element.isEmpty()) {
+            return
+        }
+
+        for (stroke in element.strokes) {
+            renderStroke(canvas, stroke, isLive = false)
+        }
+    }
+
+    /**
+     * 실시간 스트로크 렌더링
+     *
+     * 그리는 중인 스트로크를 실시간으로 렌더링합니다.
+     * 캐싱하지 않고 매번 새로 그립니다 (동적 변화).
+     *
+     * @param canvas Android Canvas
+     * @param stroke 렌더링할 현재 Stroke
+     */
+    fun renderLiveStroke(canvas: Canvas, stroke: Stroke) {
+        if (stroke.isEmpty()) {
+            return
+        }
+
+        renderStroke(canvas, stroke, isLive = true)
+    }
+
+    /**
+     * Stroke 렌더링 (내부 구현)
+     *
+     * @param canvas Android Canvas
+     * @param stroke 렌더링할 Stroke
+     * @param isLive 실시간 렌더링 여부 (true면 캐싱 안 함)
+     */
+    private fun renderStroke(canvas: Canvas, stroke: Stroke, isLive: Boolean) {
+        // Paint 설정
+        val paint = configurePaint(stroke)
+
+        // Path 가져오기 (캐시 또는 새로 생성)
+        val path = if (isLive) {
+            // 실시간: 캐싱하지 않음
+            stroke.toPath(dpi)
+        } else {
+            // 완성: 캐시 사용
+            getCachedPath(stroke)
+        }
+
+        // 렌더링
+        canvas.drawPath(path, paint)
+
+        // 디버깅 (성능 영향 최소화)
+        if (Log.isLoggable(TAG, Log.DEBUG)) {
+            Log.d(TAG, "renderStroke: stroke=${stroke.id}, points=${stroke.getPointCount()}, isLive=$isLive")
+        }
+    }
+
+    /**
+     * Paint 설정
+     *
+     * 펜 타입과 속성에 따라 Paint를 구성합니다.
+     *
+     * @param stroke Stroke 객체
+     * @return 설정된 Paint
+     */
+    private fun configurePaint(stroke: Stroke): Paint {
+        return when (stroke.penType) {
+            PenType.PEN -> configurePenPaint(stroke, penPaint)
+            PenType.PRESSURE_PEN -> configurePressurePenPaint(stroke, pressurePenPaint)
+            PenType.HIGHLIGHTER -> configureHighlighterPaint(stroke, highlighterPaint)
+        }
+    }
+
+    /**
+     * 일반 펜 Paint 설정
+     *
+     * @param stroke Stroke 객체
+     * @param paint Paint 객체 (재사용)
+     * @return 설정된 Paint
+     */
+    private fun configurePenPaint(stroke: Stroke, paint: Paint): Paint {
+        // 색상 설정
+        paint.color = stroke.color
+
+        // 선 굵기 설정 (Points → Pixels 변환)
+        val strokeWidthPixel = CoordinateSystem.pointToPixel(stroke.baseWidth, dpi)
+        paint.strokeWidth = strokeWidthPixel
+
+        // 투명도 복원 (HIGHLIGHTER에서 변경했을 수 있음)
+        paint.alpha = 255
+
+        return paint
+    }
+
+    /**
+     * 필압 펜 Paint 설정
+     *
+     * 필압에 따라 선 굵기가 변화합니다.
+     * 평균 필압으로 대표 굵기를 계산합니다 (MVP 간소화).
+     * Phase 5+: 포인트별로 굵기를 다르게 렌더링
+     *
+     * @param stroke Stroke 객체
+     * @param paint Paint 객체 (재사용)
+     * @return 설정된 Paint
+     */
+    private fun configurePressurePenPaint(stroke: Stroke, paint: Paint): Paint {
+        // 색상 설정
+        paint.color = stroke.color
+
+        // 필압 기반 선 굵기 계산
+        val avgPressure = stroke.getAveragePressure()
+        val pressureMultiplier = MIN_PRESSURE_MULTIPLIER +
+                (MAX_PRESSURE_MULTIPLIER - MIN_PRESSURE_MULTIPLIER) * avgPressure
+
+        val adjustedWidth = stroke.baseWidth * pressureMultiplier
+        val strokeWidthPixel = CoordinateSystem.pointToPixel(adjustedWidth, dpi)
+        paint.strokeWidth = strokeWidthPixel
+
+        // 투명도 복원
+        paint.alpha = 255
+
+        Log.d(TAG, "configurePressurePenPaint: avgPressure=$avgPressure, multiplier=$pressureMultiplier, width=$strokeWidthPixel")
+
+        return paint
+    }
+
+    /**
+     * 형광펜 Paint 설정
+     *
+     * 반투명하고 넓은 선으로 렌더링됩니다.
+     *
+     * @param stroke Stroke 객체
+     * @param paint Paint 객체 (재사용)
+     * @return 설정된 Paint
+     */
+    private fun configureHighlighterPaint(stroke: Stroke, paint: Paint): Paint {
+        // 색상 설정
+        paint.color = stroke.color
+
+        // 형광펜은 일반 펜보다 3배 굵게
+        val highlighterWidth = stroke.baseWidth * 3.0f
+        val strokeWidthPixel = CoordinateSystem.pointToPixel(highlighterWidth, dpi)
+        paint.strokeWidth = strokeWidthPixel
+
+        // 50% 투명도
+        paint.alpha = 128
+
+        return paint
+    }
+
+    /**
+     * 캐시에서 Path 가져오기
+     *
+     * 캐시에 없으면 새로 생성하여 캐시에 저장합니다.
+     *
+     * @param stroke Stroke 객체
+     * @return Android Path
+     */
+    private fun getCachedPath(stroke: Stroke): Path {
+        val strokeId = stroke.id
+
+        // 캐시 조회
+        val cachedRef = pathCache.get(strokeId)
+        val cached = cachedRef?.get()
+
+        if (cached != null) {
+            // 캐시 히트
+            Log.d(TAG, "getCachedPath: Cache HIT for stroke $strokeId")
+            return cached.path
+        }
+
+        // 캐시 미스 → 새로 생성
+        Log.d(TAG, "getCachedPath: Cache MISS for stroke $strokeId, creating new Path")
+        val newPath = stroke.toPath(dpi)
+        val cachedPath = CachedPath(newPath)
+
+        // 캐시에 저장 (WeakReference로)
+        pathCache.put(strokeId, WeakReference(cachedPath))
+
+        return newPath
+    }
+
+    /**
+     * 캐시 무효화
+     *
+     * 특정 Stroke의 캐시를 제거합니다.
+     * Stroke 수정 시 호출됩니다.
+     *
+     * @param strokeId Stroke ID
+     */
+    fun invalidateCache(strokeId: String) {
+        pathCache.remove(strokeId)
+        Log.d(TAG, "invalidateCache: Removed stroke $strokeId from cache")
+    }
+
+    /**
+     * 전체 캐시 초기화
+     *
+     * 모든 캐시를 제거합니다.
+     * 메모리 압박 시 또는 Document 변경 시 호출됩니다.
+     */
+    fun clearCache() {
+        pathCache.evictAll()
+        Log.d(TAG, "clearCache: All cache cleared")
+    }
+
+    /**
+     * 캐시 통계 조회
+     *
+     * 디버깅 및 성능 분석용
+     *
+     * @return (현재 크기, 최대 크기, 히트율)
+     */
+    fun getCacheStatistics(): Triple<Int, Int, Float> {
+        val currentSize = pathCache.size()
+        val maxSize = pathCache.maxSize()
+        val hitCount = pathCache.hitCount()
+        val missCount = pathCache.missCount()
+        val hitRate = if (hitCount + missCount > 0) {
+            hitCount.toFloat() / (hitCount + missCount)
+        } else {
+            0f
+        }
+
+        return Triple(currentSize, maxSize, hitRate)
+    }
+
+    /**
+     * 리소스 정리
+     *
+     * Renderer 사용 종료 시 호출합니다.
+     */
+    fun cleanup() {
+        clearCache()
+        // Paint 객체는 재사용되므로 별도 정리 불필요
+    }
+}
