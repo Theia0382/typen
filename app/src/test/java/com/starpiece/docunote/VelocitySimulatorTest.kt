@@ -6,6 +6,8 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /**
  * VelocitySimulator 단위 테스트
@@ -21,6 +23,7 @@ import org.junit.Test
  * - 선형 보간: pressure = MIN + (velocity - MIN_V) / (MAX_V - MIN_V) * (MAX - MIN)
  * - 스무딩: smoothed = lastPressure * 0.7 + rawPressure * 0.3
  */
+@RunWith(RobolectricTestRunner::class)
 class VelocitySimulatorTest {
 
     private lateinit var simulator: VelocitySimulator

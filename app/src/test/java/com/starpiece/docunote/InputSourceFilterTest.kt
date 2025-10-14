@@ -6,6 +6,8 @@ import android.view.MotionEvent
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /**
  * InputSourceFilter 단위 테스트
@@ -20,6 +22,7 @@ import org.junit.Test
  * - setSource()로 입력 소스 설정
  * - 사용 후 반드시 recycle() 호출
  */
+@RunWith(RobolectricTestRunner::class)
 class InputSourceFilterTest {
 
     private val createdEvents = mutableListOf<MotionEvent>()

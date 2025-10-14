@@ -7,8 +7,6 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
 import org.junit.Before
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import kotlin.math.abs
 
 /**
@@ -27,7 +25,6 @@ import kotlin.math.abs
  * 허용 오차:
  * - 좌표 변환: < 0.5 픽셀 (CoordinateSystem의 EMU 변환 오차)
  */
-@RunWith(RobolectricTestRunner::class)
 class PositionCalculatorTest {
 
     private lateinit var calculator: PositionCalculatorImpl
