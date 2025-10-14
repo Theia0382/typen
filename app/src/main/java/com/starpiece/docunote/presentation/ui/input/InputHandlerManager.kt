@@ -22,13 +22,16 @@ class InputHandlerManager(
     private val handlers = mutableMapOf<InputMode, InputHandler>()
     private var currentHandler: InputHandler? = null
 
-    fun setup() {
+    fun setup(positionCalculator: com.starpiece.docunote.domain.layout.PositionCalculator) {
         // Phase 1: 텍스트만
         registerHandler(TextInputHandler(context, viewModel, rootLayout))
 
-        // Phase 2: 손글씨 추가 예정
-        // TODO: HandwritingInputHandler는 strokeEngine, positionCalculator 필요
-        // registerHandler(HandwritingInputHandler(viewModel, strokeEngine, positionCalculator))
+        // Phase 2: 손글씨 추가 (완성)
+        registerHandler(HandwritingInputHandler(
+            viewModel = viewModel,
+            strokeEngine = viewModel.strokeEngine,
+            positionCalculator = positionCalculator
+        ))
 
         // Phase 3: 도형 추가 예정
         registerHandler(ShapeDrawingHandler(viewModel))

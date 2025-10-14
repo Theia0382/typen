@@ -367,7 +367,16 @@ class EditorActivity : AppCompatActivity(), EditorView {
         // InputHandlerManager로 입력 처리 위임
         val rootLayout = findViewById<ViewGroup>(android.R.id.content)
         inputHandlerManager = InputHandlerManager(this, viewModel, rootLayout)
-        inputHandlerManager.setup()
+
+        // PositionCalculator를 ViewModel로부터 가져옴 (Phase 2: HandwritingInputHandler 지원)
+        // ViewModel 내부의 private positionCalculator에 접근할 수 없으므로
+        // EditorViewModelFactory에서 생성한 것과 동일한 방식으로 생성
+        val screenDensity = resources.displayMetrics.density
+        val positionCalculator = com.starpiece.docunote.domain.layout.PositionCalculatorImpl(
+            viewModel.textEditorEngine.getDocument(),
+            screenDensity
+        )
+        inputHandlerManager.setup(positionCalculator)
 
         // MainEditorView 더블탭 콜백 설정
         // - 싱글탭: MainEditorView.handleTap()이 커서 이동 처리

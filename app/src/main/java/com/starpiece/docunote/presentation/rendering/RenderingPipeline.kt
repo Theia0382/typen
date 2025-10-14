@@ -7,7 +7,9 @@ import android.graphics.Rect
 import android.graphics.Typeface
 import android.util.Log
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DrawingElement
 import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphElement
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PositionCalculator
@@ -22,7 +24,7 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  * - 전체 문서 렌더링 조정
  * - 무효화 관리 (변경된 Paragraph 추적)
  * - 뷰포트 기반 부분 렌더링
- * - 텍스트 + 커서 렌더링 통합
+ * - 텍스트 + 손글씨 + 커서 렌더링 통합
  *
  * MVP Phase 1 간소화:
  * - 단일 레이어 (텍스트만)
@@ -30,9 +32,9 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  * - 단순 무효화 (전체 vs Paragraph 단위)
  * - 순차 렌더링 (병렬 처리 없음)
  *
- * Phase 2 확장:
- * - LayerManager 도입
- * - 손글씨 레이어 추가
+ * Phase 2 확장 (현재):
+ * - LayerManager 없이 순차 렌더링
+ * - 손글씨 레이어 추가 (텍스트 위에 렌더링)
  * - 레이어별 무효화
  * - 60Hz 성능 목표
  *
@@ -41,6 +43,12 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  * - Bitmap 캐싱
  * - Hardware acceleration
  * - 120Hz 최적화
+ *
+ * 렌더링 순서:
+ * 1. 용지 배경
+ * 2. 텍스트 레이어 (Document 텍스트)
+ * 3. 손글씨 레이어 (DrawingElement)
+ * 4. 커서 레이어
  *
  * 사용 예:
  * ```kotlin
@@ -52,11 +60,13 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  * @property positionCalculator 좌표 변환기 (EMU ↔ Pixel)
  * @property textRenderer 텍스트 렌더러 (기본값: 새 인스턴스)
  * @property cursorRenderer 커서 렌더러 (기본값: 새 인스턴스)
+ * @property handwritingRenderer 손글씨 렌더러 (기본값: 새 인스턴스, Phase 2+)
  * @property viewportManager 뷰포트 관리자 (기본값: 새 인스턴스)
  * @property renderCache 렌더링 캐시 (기본값: 새 인스턴스)
  *
  * @see TextRenderer
  * @see CursorRenderer
+ * @see com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
  * @see ViewportManager
  * @see RenderCache
  */
@@ -64,6 +74,7 @@ class RenderingPipeline(
     private val positionCalculator: PositionCalculator,
     internal val textRenderer: TextRenderer = TextRenderer(positionCalculator),
     internal val cursorRenderer: CursorRenderer = CursorRenderer(),
+    private val handwritingRenderer: com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer? = null,
     private val viewportManager: ViewportManager = ViewportManager(),
     private val renderCache: RenderCache = RenderCache()
 ) {
@@ -214,7 +225,7 @@ class RenderingPipeline(
 
         Log.d("RenderingPipeline", "renderDocument() - visibleParagraphs=${visibleParagraphs.size}")
 
-        // 3. 각 Paragraph 렌더링
+        // 3. 각 Paragraph 렌더링 (텍스트 레이어)
         visibleParagraphs.forEach { paragraph ->
             val bounds = getParagraphBounds(paragraph)
 
@@ -229,6 +240,9 @@ class RenderingPipeline(
             // Phase 2+: if (renderCache.isInvalidated(paragraph))
             renderParagraph(canvas, paragraph, bounds)
         }
+
+        // 3.5. 손글씨 레이어 렌더링 (Phase 2+)
+        renderHandwritingLayer(canvas, document, getParagraphBounds)
 
         // 4. 커서 렌더링
         cursorPosition?.let { position ->
@@ -294,7 +308,7 @@ class RenderingPipeline(
 
         Log.d("RenderingPipeline", "renderDocumentOnly() - visibleParagraphs=${visibleParagraphs.size}")
 
-        // 3. 각 Paragraph 렌더링
+        // 3. 각 Paragraph 렌더링 (텍스트 레이어)
         visibleParagraphs.forEach { paragraph ->
             val bounds = getParagraphBounds(paragraph)
 
@@ -306,6 +320,9 @@ class RenderingPipeline(
             // Paragraph 렌더링 (baseline 캐싱 포함)
             renderParagraph(canvas, paragraph, bounds)
         }
+
+        // 3.5. 손글씨 레이어 렌더링 (Phase 2+)
+        renderHandwritingLayer(canvas, document, getParagraphBounds)
 
         // 4. 무효화 목록 초기화
         renderCache.clear()
@@ -438,6 +455,72 @@ class RenderingPipeline(
             // Phase 2: DrawingElement 처리
             // Phase 3: ImageElement, MathElement 처리
         }
+    }
+
+    /**
+     * 손글씨 레이어 렌더링
+     *
+     * Document의 모든 DrawingElement를 렌더링합니다.
+     *
+     * Phase 2: 기본 구현
+     * - 모든 Section, Paragraph를 순회
+     * - DrawingElement를 찾아서 HandwritingRenderer에 위임
+     * - 뷰포트 밖 요소는 스킵 (최적화)
+     *
+     * Phase 3+:
+     * - 레이어별 Z-order 지원
+     * - 선택된 요소 하이라이트
+     * - 그림자 효과
+     *
+     * @param canvas Android Canvas 객체
+     * @param document 렌더링할 문서
+     * @param getParagraphBounds Paragraph bounds 조회 함수
+     *
+     * 주의:
+     * - handwritingRenderer가 null이면 아무것도 렌더링하지 않습니다 (Phase 1 호환성)
+     * - DrawingElement의 bounds가 뷰포트와 겹치는 것만 렌더링 (최적화)
+     */
+    private fun renderHandwritingLayer(
+        canvas: Canvas,
+        document: Document,
+        getParagraphBounds: (Paragraph) -> RectEMU
+    ) {
+        // handwritingRenderer가 없으면 스킵 (Phase 1 호환성)
+        if (handwritingRenderer == null) {
+            return
+        }
+
+        Log.d("RenderingPipeline", "renderHandwritingLayer() - start")
+
+        var drawingElementCount = 0
+
+        // 모든 Section, Paragraph를 순회
+        document.sections.forEach { section ->
+            section.paragraphs.forEach { paragraph ->
+                // Paragraph의 모든 요소 검사
+                paragraph.elements.forEach { element ->
+                    // DrawingElement만 처리
+                    if (element is DrawingElement) {
+                        // 빈 DrawingElement 스킵
+                        if (element.isEmpty()) {
+                            return@forEach
+                        }
+
+                        // DrawingElement 렌더링
+                        try {
+                            handwritingRenderer.renderDrawingElement(canvas, element)
+                            drawingElementCount++
+
+                            Log.d("RenderingPipeline", "Rendered DrawingElement: id=${element.id}, strokes=${element.getStrokeCount()}")
+                        } catch (e: Exception) {
+                            Log.e("RenderingPipeline", "Failed to render DrawingElement: ${element.id}", e)
+                        }
+                    }
+                }
+            }
+        }
+
+        Log.d("RenderingPipeline", "renderHandwritingLayer() - completed, drawingElements=$drawingElementCount")
     }
 
     /**

@@ -24,6 +24,9 @@ import com.starpiece.docunote.domain.layout.model.DocumentPosition
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.handwriting.StrokeEngine
+import com.starpiece.docunote.domain.handwriting.StrokeEngineImpl
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.ui.state.EditorViewState
 import com.starpiece.docunote.presentation.ui.input.InputMode
@@ -53,11 +56,11 @@ import com.starpiece.docunote.data.serializer.JsonDocumentSerializer
  * - 간단한 서식 (Bold, Italic, FontSize)
  * - 정렬 변경
  *
- * Phase 2 추가:
+ * Phase 2 추가 (현재):
  * - 선택 영역 관리
  * - Undo/Redo
  * - 복사/붙여넣기
- * - 손글씨 모드 전환
+ * - 손글씨 모드 전환 및 StrokeEngine 관리
  *
  * 사용 예시:
  * ```kotlin
@@ -84,6 +87,7 @@ import com.starpiece.docunote.data.serializer.JsonDocumentSerializer
  * @property layoutEngine 레이아웃 엔진
  * @property positionCalculator 좌표 변환기
  * @property cursorManager 커서 관리자
+ * @property strokeEngine 손글씨 엔진 (Phase 2+)
  */
 class EditorViewModel(
     val textEditorEngine: TextEditorEngine, // public: MainEditorView에서 Document 접근 필요
@@ -91,7 +95,8 @@ class EditorViewModel(
     val layoutEngine: LayoutEngine, // public: MainEditorView에서 getDocumentHeight() 접근 필요
     private val positionCalculator: PositionCalculator,
     private val cursorManager: CursorManager,
-    private val documentRepository: com.starpiece.docunote.domain.document.repository.DocumentRepository // 추가
+    private val documentRepository: com.starpiece.docunote.domain.document.repository.DocumentRepository, // 문서 저장소
+    val strokeEngine: StrokeEngine // public: HandwritingInputHandler에서 접근 필요 (Phase 2+)
 ) : ViewModel() {
 
     // 문서 상태
@@ -821,6 +826,48 @@ class EditorViewModel(
     }
 
     /**
+     * 입력 모드 설정
+     *
+     * Phase 2+: 텍스트 입력 모드와 손글씨 입력 모드를 전환합니다.
+     *
+     * @param mode 설정할 입력 모드
+     *
+     * 사용 예:
+     * ```kotlin
+     * viewModel.setInputMode(InputMode.HandwritingInput) // 손글씨 모드로 전환
+     * viewModel.setInputMode(InputMode.TextInput)        // 텍스트 모드로 전환
+     * ```
+     */
+    fun setInputMode(mode: InputMode) {
+        updateViewState {
+            copy(inputMode = mode)
+        }
+        Log.d(TAG, "Input mode changed to: ${mode.displayName()}")
+    }
+
+    /**
+     * 펜 설정 변경
+     *
+     * Phase 2+: 손글씨 입력 시 사용할 펜의 설정을 변경합니다.
+     *
+     * @param config 펜 설정
+     *
+     * 사용 예:
+     * ```kotlin
+     * val config = PenConfig(
+     *     type = PenType.PRESSURE_PEN,
+     *     color = 0xFF0000FF.toInt(),  // 파란색
+     *     baseWidth = 3.0f               // 3pt
+     * )
+     * viewModel.setPenConfig(config)
+     * ```
+     */
+    fun setPenConfig(config: PenConfig) {
+        strokeEngine.setPenConfig(config)
+        Log.d(TAG, "Pen config changed: penType=${config.penType}, color=${config.color}, width=${config.baseWidth}")
+    }
+
+    /**
      * 렌더링 트리거
      *
      * HandwritingInputHandler에서 실시간 렌더링을 요청할 때 호출됩니다.
@@ -892,8 +939,16 @@ class EditorViewModelFactory(
                 layoutEngine = layoutEngine
             )
 
-            // RenderingPipeline 생성
-            val renderingPipeline = RenderingPipeline(positionCalculator)
+            // RenderingPipeline 생성 (Phase 2: HandwritingRenderer 추가)
+            val dpi = context.resources.displayMetrics.densityDpi.toFloat()
+            val handwritingRenderer = com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer(dpi)
+            val renderingPipeline = RenderingPipeline(
+                positionCalculator = positionCalculator,
+                handwritingRenderer = handwritingRenderer
+            )
+
+            // StrokeEngine 생성 (Phase 2+)
+            val strokeEngine = StrokeEngineImpl(document)
 
             // DocumentRepository는 주입받음 (Clean Architecture 준수)
             return EditorViewModel(
@@ -902,7 +957,8 @@ class EditorViewModelFactory(
                 layoutEngine = layoutEngine,
                 positionCalculator = positionCalculator,
                 cursorManager = cursorManager,
-                documentRepository = documentRepository  // 외부에서 주입
+                documentRepository = documentRepository,  // 외부에서 주입
+                strokeEngine = strokeEngine  // Phase 2+
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
