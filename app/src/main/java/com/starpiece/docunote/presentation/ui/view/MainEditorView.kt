@@ -84,6 +84,11 @@ class MainEditorView @JvmOverloads constructor(
      */
     var onDoubleTapListener: (() -> Unit)? = null
 
+    /**
+     * InputHandlerManager 참조 (Phase 2 손글씨 모듈)
+     */
+    private var inputHandlerManager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager? = null
+
     // 스크롤 관리
     private val scroller = OverScroller(context)
     private var scrollY: Float = 0f
@@ -130,6 +135,17 @@ class MainEditorView @JvmOverloads constructor(
         isFocusable = true
         isFocusableInTouchMode = true
         isClickable = true  // 터치 이벤트를 받기 위해 필수
+    }
+
+    /**
+     * InputHandlerManager 설정 (Phase 2 손글씨 모듈)
+     *
+     * EditorActivity에서 호출하여 InputHandlerManager를 연결합니다.
+     *
+     * @param manager InputHandlerManager 인스턴스
+     */
+    fun setInputHandlerManager(manager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager) {
+        this.inputHandlerManager = manager
     }
 
     /**
@@ -477,15 +493,28 @@ class MainEditorView @JvmOverloads constructor(
      * - ACTION_UP: 탭 이벤트 처리 (커서 이동)
      * - ACTION_MOVE: 세로 스크롤
      *
+     * Phase 2:
+     * - InputHandlerManager 우선 호출 (손글씨 입력 지원)
+     * - 손글씨 모드에서는 InputHandler가 처리
+     * - 텍스트 모드에서는 기존 커서 이동 로직 실행
+     *
      * Phase 2+:
      * - GestureDetector 사용
      * - Pinch-to-zoom 제스처
      * - 드래그 선택
-     * - 손글씨 입력 모드
      */
     override fun onTouchEvent(event: MotionEvent): Boolean {
         Log.d("MainEditorView", "onTouchEvent() - action=${event.action}, x=${event.x}, y=${event.y}, scrollY=$scrollY")
 
+        // Phase 2: InputHandlerManager 우선 호출 (손글씨 입력 지원)
+        inputHandlerManager?.let { manager ->
+            if (manager.handleTouchEvent(event)) {
+                Log.d("MainEditorView", "Touch event handled by InputHandlerManager")
+                return true  // InputHandler가 처리했으면 true 반환
+            }
+        }
+
+        // 기존 텍스트 커서 이동 및 스크롤 로직
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
                 Log.d("MainEditorView", "ACTION_DOWN detected - x=${event.x}, y=${event.y}")

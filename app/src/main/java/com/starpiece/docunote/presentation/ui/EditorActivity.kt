@@ -385,6 +385,10 @@ class EditorActivity : AppCompatActivity(), EditorView {
             Log.d("EditorActivity", "Double-tap callback: showing keyboard")
             showKeyboard()
         }
+
+        // Phase 2: MainEditorView에 InputHandlerManager 연결 (손글씨 입력 지원)
+        mainEditorView.setInputHandlerManager(inputHandlerManager)
+        Log.d("EditorActivity", "InputHandlerManager connected to MainEditorView")
     }
 
     /**
