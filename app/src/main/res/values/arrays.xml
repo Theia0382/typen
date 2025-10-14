@@ -13,4 +13,47 @@
         <item>@string/font_size_normal</item>
         <item>@string/font_size_large</item>
     </string-array>
+
+    <!-- Pen types for DRAW tab (MVP Phase 2) -->
+    <string-array name="pen_types">
+        <item>@string/pen_type_normal</item>
+        <item>@string/pen_type_pressure</item>
+        <item>@string/pen_type_highlighter</item>
+    </string-array>
+
+    <!-- Normal pen colors (일반 펜/압력 펜 공통) -->
+    <string-array name="pen_colors">
+        <item>Black</item>
+        <item>Red</item>
+        <item>Blue</item>
+        <item>Green</item>
+        <item>Yellow</item>
+    </string-array>
+
+    <array name="pen_color_values">
+        <item>@color/pen_black</item>
+        <item>@color/pen_red</item>
+        <item>@color/pen_blue</item>
+        <item>@color/pen_green</item>
+        <item>@color/pen_yellow</item>
+    </array>
+
+    <!-- Highlighter colors (형광펜 전용) -->
+    <string-array name="highlighter_colors">
+        <item>Yellow</item>
+        <item>Green</item>
+        <item>Magenta</item>
+        <item>Orange</item>
+        <item>Sky Blue</item>
+        <item>Purple</item>
+    </string-array>
+
+    <array name="highlighter_color_values">
+        <item>@color/highlighter_yellow</item>
+        <item>@color/highlighter_green</item>
+        <item>@color/highlighter_magenta</item>
+        <item>@color/highlighter_orange</item>
+        <item>@color/highlighter_sky_blue</item>
+        <item>@color/highlighter_purple</item>
+    </array>
 </resources>

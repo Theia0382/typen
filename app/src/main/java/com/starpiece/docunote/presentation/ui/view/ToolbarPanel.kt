@@ -40,12 +40,15 @@ class ToolbarPanel(
     // 탭 버튼
     private lateinit var btnHomeTab: Button
     private lateinit var btnInsertTab: Button
+    private lateinit var btnDrawTab: Button
     private lateinit var btnLayoutTab: Button
 
     // 탭 컨텐츠
     private lateinit var homeTabView: HomeTabView
+    private lateinit var drawTabView: DrawTabView
     private lateinit var homeTabContent: ViewGroup
     private lateinit var insertTabContent: ViewGroup
+    private lateinit var drawTabContent: ViewGroup
     private lateinit var layoutTabContent: ViewGroup
 
     // 현재 활성 탭
@@ -60,20 +63,33 @@ class ToolbarPanel(
         // 탭 버튼 찾기
         btnHomeTab = panelView.findViewById(R.id.tab_home_button)
         btnInsertTab = panelView.findViewById(R.id.tab_insert_button)
+        btnDrawTab = panelView.findViewById(R.id.tab_draw_button)
         btnLayoutTab = panelView.findViewById(R.id.tab_layout_button)
 
         // 탭 컨텐츠 찾기
         homeTabContent = panelView.findViewById(R.id.tab_home_content)
         insertTabContent = panelView.findViewById(R.id.tab_insert_content)
+        drawTabContent = panelView.findViewById(R.id.tab_draw_content)
         layoutTabContent = panelView.findViewById(R.id.tab_layout_content)
 
         // HOME 탭 뷰 초기화
         homeTabView = HomeTabView(homeTabContent, viewModel)
         homeTabView.setup()
 
+        // DRAW 탭 뷰 초기화 (MVP Phase 2)
+        drawTabView = DrawTabView(
+            tabContentView = drawTabContent,
+            onInputModeChanged = { mode -> viewModel.setInputMode(mode) },
+            onPenConfigChanged = { penConfig -> viewModel.setPenConfig(penConfig) },
+            onUndoClicked = { /* TODO: Implement undo for handwriting */ },
+            onRedoClicked = { /* TODO: Implement redo for handwriting */ }
+        )
+        drawTabView.setup()
+
         // 탭 버튼 클릭 리스너 설정
         btnHomeTab.setOnClickListener { switchTab(ToolbarTab.HOME) }
         btnInsertTab.setOnClickListener { switchTab(ToolbarTab.INSERT) }
+        btnDrawTab.setOnClickListener { switchTab(ToolbarTab.DRAW) }
         btnLayoutTab.setOnClickListener { switchTab(ToolbarTab.LAYOUT) }
 
         // 초기 탭 표시
@@ -96,6 +112,7 @@ class ToolbarPanel(
         // 모든 탭 컨텐츠 숨기기
         hideTab(ToolbarTab.HOME)
         hideTab(ToolbarTab.INSERT)
+        hideTab(ToolbarTab.DRAW)
         hideTab(ToolbarTab.LAYOUT)
 
         // 선택된 탭 표시
@@ -114,6 +131,7 @@ class ToolbarPanel(
         when (tab) {
             ToolbarTab.HOME -> homeTabContent.visibility = View.VISIBLE
             ToolbarTab.INSERT -> insertTabContent.visibility = View.VISIBLE
+            ToolbarTab.DRAW -> drawTabContent.visibility = View.VISIBLE
             ToolbarTab.LAYOUT -> layoutTabContent.visibility = View.VISIBLE
         }
     }
@@ -127,6 +145,7 @@ class ToolbarPanel(
         when (tab) {
             ToolbarTab.HOME -> homeTabContent.visibility = View.GONE
             ToolbarTab.INSERT -> insertTabContent.visibility = View.GONE
+            ToolbarTab.DRAW -> drawTabContent.visibility = View.GONE
             ToolbarTab.LAYOUT -> layoutTabContent.visibility = View.GONE
         }
     }
@@ -139,6 +158,7 @@ class ToolbarPanel(
     private fun updateTabButtonStates() {
         setTabButtonState(btnHomeTab, currentTab == ToolbarTab.HOME)
         setTabButtonState(btnInsertTab, currentTab == ToolbarTab.INSERT)
+        setTabButtonState(btnDrawTab, currentTab == ToolbarTab.DRAW)
         setTabButtonState(btnLayoutTab, currentTab == ToolbarTab.LAYOUT)
     }
 
@@ -188,10 +208,12 @@ class ToolbarPanel(
  * 툴바 탭 열거형
  *
  * MVP Phase 1: HOME만 활성화
- * Phase 2: INSERT, LAYOUT 활성화
+ * MVP Phase 2: DRAW 활성화 (Handwriting Module)
+ * Phase 3: INSERT, LAYOUT 활성화
  */
 enum class ToolbarTab(val isEnabled: Boolean) {
     HOME(true),
-    INSERT(false), // Phase 2에서 활성화
-    LAYOUT(false)  // Phase 2에서 활성화
+    INSERT(false), // Phase 3에서 활성화
+    DRAW(true),    // MVP Phase 2 - 손글씨 모듈
+    LAYOUT(false)  // Phase 3에서 활성화
 }

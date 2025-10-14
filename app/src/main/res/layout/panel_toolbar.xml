@@ -42,6 +42,14 @@
             android:layout_height="match_parent"
             android:visibility="gone" />
 
+        <!-- DRAW 탭 (MVP Phase 2 - Handwriting Module) -->
+        <include
+            android:id="@+id/tab_draw_content"
+            layout="@layout/tab_draw"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
         <!-- LAYOUT 탭 (Phase 2) -->
         <include
             android:id="@+id/tab_layout_content"

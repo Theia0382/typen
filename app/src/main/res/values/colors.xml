@@ -50,4 +50,23 @@
     <color name="thumbnail_background">#2C2C2C</color>
     <color name="thumbnail_border_active">#2196F3</color>
     <color name="thumbnail_border_hover">#4A9EFF</color>
+
+    <!-- Pen colors (Normal pen & Pressure pen) -->
+    <color name="pen_black">#FF000000</color>
+    <color name="pen_red">#FFFF0000</color>
+    <color name="pen_blue">#FF0000FF</color>
+    <color name="pen_green">#FF00FF00</color>
+    <color name="pen_yellow">#FFFFFF00</color>
+
+    <!-- Highlighter colors (반투명 50%) -->
+    <color name="highlighter_yellow">#80FFFF00</color>
+    <color name="highlighter_green">#8000FF00</color>
+    <color name="highlighter_magenta">#80FF00FF</color>
+    <color name="highlighter_orange">#80FF8000</color>
+    <color name="highlighter_sky_blue">#800080FF</color>
+    <color name="highlighter_purple">#808000FF</color>
+
+    <!-- Pen color button active state -->
+    <color name="pen_color_border_active">#333333</color>
+    <color name="pen_color_border_inactive">@android:color/transparent</color>
 </resources>
