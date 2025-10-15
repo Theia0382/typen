@@ -39,6 +39,7 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            isReturnDefaultValues = true  // Mock android.util.Log for unit tests
             all {
                 it.configure<JacocoTaskExtension> {
                     isIncludeNoLocationClasses = true

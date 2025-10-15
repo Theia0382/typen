@@ -41,7 +41,7 @@ data class PenConfig(
     fun validate(): Boolean {
         return baseWidth > 0 &&
                 minWidth > 0 &&
-                maxWidth > minWidth &&
+                maxWidth >= minWidth &&  // >= 허용 (highlighter처럼 고정 굵기 지원)
                 alpha in 0..255
     }
 

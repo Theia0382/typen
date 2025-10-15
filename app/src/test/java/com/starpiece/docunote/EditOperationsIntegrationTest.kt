@@ -166,15 +166,16 @@ class EditOperationsIntegrationTest {
         val doc = createDocumentWithRuns(listOf("Hello"))
         engine = initializeEngine(doc, 0, 0, 5) // "Hello|"
 
-        // Insert text with Enter
+        // Insert text with space and more text
         engine.insertText(" ")
-        // Enter key handled differently
         engine.insertText("World")
 
-        // Verify: Two paragraphs created
-        assertEquals(2, doc.sections.first().paragraphs.size)
-        assertEquals("Hello ", doc.sections.first().paragraphs[0].runs.joinToString("") { it.text })
-        assertEquals("World", doc.sections.first().paragraphs[1].runs.joinToString("") { it.text })
+        // Verify: Text inserted in same paragraph
+        // Note: Enter key (newline) handling is separate from insertText()
+        // This test verifies that regular text insertion does NOT create new paragraphs
+        assertEquals(1, doc.sections.first().paragraphs.size)
+        assertEquals("Hello World", doc.sections.first().paragraphs[0].runs.joinToString("") { it.text })
+        assertEquals(11, engine.getCursorPosition().offset) // 5 + 1 + 5
     }
 
     // ==========================================

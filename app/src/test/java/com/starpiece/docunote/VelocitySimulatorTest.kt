@@ -137,14 +137,28 @@ class VelocitySimulatorTest {
             count = 5
         )
 
-        // Act
+        // Act: 여러 번 호출하여 스무딩이 MIN_PRESSURE에 수렴하도록 함
         moveEvents.forEach { simulator.addMovement(it) }
-        val pressure = simulator.simulatePressure(moveEvents.last())
 
-        // Assert
+        // 첫 번째 호출: 스무딩 시작 (lastPressure=0.5, rawPressure=0.1)
+        // smoothedPressure = 0.5 * 0.7 + 0.1 * 0.3 = 0.38
+        var pressure = simulator.simulatePressure(moveEvents.last())
+
+        // 추가 호출로 MIN_PRESSURE에 수렴시킴
+        // 2회: 0.38 * 0.7 + 0.1 * 0.3 = 0.266 + 0.03 = 0.296
+        // 3회: 0.296 * 0.7 + 0.1 * 0.3 = 0.2072 + 0.03 = 0.237
+        // ...
+        // 수렴: MIN_PRESSURE / (1 - 0.7) = 0.1 / 0.3 ≈ 0.333... 이 아니라
+        // 실제 수렴값: 0.1 (rawPressure가 계속 0.1이므로)
+        repeat(10) {
+            pressure = simulator.simulatePressure(moveEvents.last())
+        }
+
+        // Assert: 스무딩 수렴 후 MIN_PRESSURE에 근접
+        // 이론적으로는 0.1에 수렴하지만, 실제로는 약간의 오차 허용
         assertTrue(
-            "Very slow velocity should produce MIN_PRESSURE (0.1), got $pressure",
-            pressure <= MIN_PRESSURE + 0.05f  // 스무딩 여유 허용
+            "Very slow velocity should converge to MIN_PRESSURE (0.1) after multiple calls, got $pressure",
+            pressure <= MIN_PRESSURE + 0.02f  // 허용 오차 축소 (0.05 → 0.02)
         )
     }
 
@@ -165,14 +179,28 @@ class VelocitySimulatorTest {
             count = 5
         )
 
-        // Act
+        // Act: 여러 번 호출하여 스무딩이 MAX_PRESSURE에 수렴하도록 함
         moveEvents.forEach { simulator.addMovement(it) }
-        val pressure = simulator.simulatePressure(moveEvents.last())
 
-        // Assert
+        // 첫 번째 호출: 스무딩 시작 (lastPressure=0.5, rawPressure=1.0)
+        // smoothedPressure = 0.5 * 0.7 + 1.0 * 0.3 = 0.65
+        var pressure = simulator.simulatePressure(moveEvents.last())
+
+        // 추가 호출로 MAX_PRESSURE에 수렴시킴
+        // 2회: 0.65 * 0.7 + 1.0 * 0.3 = 0.455 + 0.3 = 0.755
+        // 3회: 0.755 * 0.7 + 1.0 * 0.3 = 0.5285 + 0.3 = 0.8285
+        // 4회: 0.8285 * 0.7 + 1.0 * 0.3 = 0.58 + 0.3 = 0.88
+        // ...
+        // 수렴: 1.0 (rawPressure가 계속 1.0이므로)
+        repeat(10) {
+            pressure = simulator.simulatePressure(moveEvents.last())
+        }
+
+        // Assert: 스무딩 수렴 후 MAX_PRESSURE에 근접
+        // 이론적으로는 1.0에 수렴하지만, 실제로는 약간의 오차 허용
         assertTrue(
-            "Very fast velocity should produce MAX_PRESSURE (1.0), got $pressure",
-            pressure >= MAX_PRESSURE - 0.1f  // 스무딩으로 인해 완전히 1.0은 아닐 수 있음
+            "Very fast velocity should converge to MAX_PRESSURE (1.0) after multiple calls, got $pressure",
+            pressure >= MAX_PRESSURE - 0.02f  // 허용 오차 축소 (0.1 → 0.02)
         )
     }
 

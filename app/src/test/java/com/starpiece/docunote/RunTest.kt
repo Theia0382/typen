@@ -198,10 +198,14 @@ class RunTest {
         run = Run(text = "Hello Beautiful World")
 
         // Act
-        run.deleteText(5, 16) // Remove " Beautiful"
+        // Remove " Beautiful " (including both spaces)
+        // Indices: "Hello"(0-4) + " Beautiful "(5-15) + "World"(16-20)
+        // deleteText(5, 16) removes from index 5 (inclusive) to 16 (exclusive)
+        run.deleteText(5, 16)
 
         // Assert
-        assertEquals("Hello World", run.text)
+        // Result: "Hello" + "World" (no space between)
+        assertEquals("HelloWorld", run.text)
     }
 
     @Test
