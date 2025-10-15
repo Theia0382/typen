@@ -49,6 +49,7 @@ import com.starpiece.docunote.data.serializer.JsonDocumentSerializer
  * - 서식 상태 관리
  * - 텍스트 편집 명령 처리
  * - UI 이벤트를 Domain 로직으로 라우팅
+ * - InputHandlerManager 소유 및 관리 (Phase 2 개선)
  *
  * MVP Phase 1 간소화:
  * - 기본 텍스트 입력/삭제
@@ -61,6 +62,12 @@ import com.starpiece.docunote.data.serializer.JsonDocumentSerializer
  * - Undo/Redo
  * - 복사/붙여넣기
  * - 손글씨 모드 전환 및 StrokeEngine 관리
+ * - InputHandlerManager를 ViewModel에서 소유 (MVVM 패턴 완성)
+ *
+ * Phase 2 재설계:
+ * - InputHandlerManager를 ViewModel이 소유
+ * - setInputMode()에서 switchMode() 직접 호출
+ * - Activity는 순수 렌더링만 수행
  *
  * 사용 예시:
  * ```kotlin
@@ -87,7 +94,9 @@ import com.starpiece.docunote.data.serializer.JsonDocumentSerializer
  * @property layoutEngine 레이아웃 엔진
  * @property positionCalculator 좌표 변환기
  * @property cursorManager 커서 관리자
+ * @property documentRepository 문서 저장소
  * @property strokeEngine 손글씨 엔진 (Phase 2+)
+ * @property inputHandlerManager 입력 핸들러 관리자 (Phase 2 개선)
  */
 class EditorViewModel(
     val textEditorEngine: TextEditorEngine, // public: MainEditorView에서 Document 접근 필요
@@ -96,8 +105,14 @@ class EditorViewModel(
     private val positionCalculator: PositionCalculator,
     private val cursorManager: CursorManager,
     private val documentRepository: com.starpiece.docunote.domain.document.repository.DocumentRepository, // 문서 저장소
-    val strokeEngine: StrokeEngine // public: HandwritingInputHandler에서 접근 필요 (Phase 2+)
+    val strokeEngine: StrokeEngine, // public: HandwritingInputHandler에서 접근 필요 (Phase 2+)
+    inputHandlerManager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager? = null // Phase 2: 지연 초기화
 ) : ViewModel() {
+
+    // InputHandlerManager (지연 초기화 - 순환 참조 방지)
+    private var _inputHandlerManager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager? = inputHandlerManager
+    private val inputHandlerManager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager
+        get() = _inputHandlerManager ?: error("InputHandlerManager not initialized. Call setInputHandlerManager() first.")
 
     // 문서 상태
     private val _document = MutableStateFlow(textEditorEngine.getCursorPosition().section.parentDocument ?: Document())
@@ -358,6 +373,33 @@ class EditorViewModel(
 
     companion object {
         private const val TAG = "EditorViewModel"
+    }
+
+    /**
+     * InputHandlerManager 설정 (지연 초기화)
+     *
+     * Factory에서 ViewModel 생성 후 InputHandlerManager를 설정합니다.
+     * 순환 참조를 방지하기 위해 지연 초기화 패턴을 사용합니다.
+     *
+     * @param manager InputHandlerManager 인스턴스
+     */
+    fun setInputHandlerManager(manager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager) {
+        _inputHandlerManager = manager
+    }
+
+    /**
+     * InputHandlerManager 초기화
+     *
+     * EditorViewModel 생성 직후 호출됩니다.
+     * EditorActivity에서 ViewModel 생성 후 즉시 호출해야 합니다.
+     *
+     * 이유:
+     * - InputHandlerManager는 ViewModel이 소유하지만,
+     * - setup()은 positionCalculator가 필요하므로 생성자에서 호출 불가
+     * - Factory에서 ViewModel 생성 → Activity에서 initInputHandlers() 호출
+     */
+    fun initInputHandlers() {
+        inputHandlerManager.setup(positionCalculator)
     }
 
     /**
@@ -828,6 +870,14 @@ class EditorViewModel(
     /**
      * 입력 모드 설정
      *
+     * Phase 2 개선:
+     * - InputHandlerManager.switchMode()를 직접 호출
+     * - ViewState 업데이트로 View 동기화
+     *
+     * MVVM 패턴 준수:
+     * - ViewModel이 비즈니스 로직 수행
+     * - Activity는 State 관찰 및 렌더링만
+     *
      * Phase 2+: 텍스트 입력 모드와 손글씨 입력 모드를 전환합니다.
      *
      * @param mode 설정할 입력 모드
@@ -839,9 +889,14 @@ class EditorViewModel(
      * ```
      */
     fun setInputMode(mode: InputMode) {
+        // 1. 비즈니스 로직 실행 (ViewModel의 책임)
+        inputHandlerManager.switchMode(mode)
+
+        // 2. State 업데이트 (View 동기화)
         updateViewState {
             copy(inputMode = mode)
         }
+
         Log.d(TAG, "Input mode changed to: ${mode.displayName()}")
     }
 
@@ -909,12 +964,26 @@ class EditorViewModel(
     }
 
     /**
+     * 터치 이벤트 처리
+     *
+     * MainEditorView에서 onTouchEvent()를 통해 호출됩니다.
+     * 현재 활성 InputHandler로 이벤트를 라우팅합니다.
+     *
+     * @param event MotionEvent
+     * @return true: 이벤트 소비, false: 이벤트 전파
+     */
+    fun handleTouchEvent(event: android.view.MotionEvent): Boolean {
+        return inputHandlerManager.handleTouchEvent(event)
+    }
+
+    /**
      * ViewModel 정리
      */
     override fun onCleared() {
         super.onCleared()
         cursorManager.release()
         renderingPipeline.cleanup()
+        _inputHandlerManager?.cleanup()  // Phase 2: InputHandlerManager 정리
     }
 }
 
@@ -931,12 +1000,19 @@ class EditorViewModel(
  * MVP Phase 1: 수동 DI (Application에서 주입)
  * Phase 2: Hilt/Koin 등 DI 프레임워크 사용
  *
+ * Phase 2 재설계:
+ * - TextInputViewProvider를 주입받아 InputHandlerManager 생성
+ * - InputHandlerManager를 ViewModel에 설정
+ * - 순환 참조 방지 (ViewModel 먼저 생성 → InputHandlerManager 생성 → 연결)
+ *
  * @property context Application Context (화면 밀도 계산용)
  * @property documentRepository 문서 저장소 (Domain Layer 인터페이스)
+ * @property viewProvider 텍스트 입력 View 제공자 (Activity에서 주입)
  */
 class EditorViewModelFactory(
     private val context: Context,
-    private val documentRepository: com.starpiece.docunote.domain.document.repository.DocumentRepository
+    private val documentRepository: com.starpiece.docunote.domain.document.repository.DocumentRepository,
+    private val viewProvider: com.starpiece.docunote.presentation.ui.input.TextInputViewProvider
 ) : ViewModelProvider.Factory {
 
     @Suppress("UNCHECKED_CAST")
@@ -979,16 +1055,29 @@ class EditorViewModelFactory(
             // StrokeEngine 생성 (Phase 2+)
             val strokeEngine = StrokeEngineImpl(document)
 
-            // DocumentRepository는 주입받음 (Clean Architecture 준수)
-            return EditorViewModel(
+            // ViewModel 생성 (inputHandlerManager 없이)
+            val viewModel = EditorViewModel(
                 textEditorEngine = textEditorEngine,
                 renderingPipeline = renderingPipeline,
                 layoutEngine = layoutEngine,
                 positionCalculator = positionCalculator,
                 cursorManager = cursorManager,
                 documentRepository = documentRepository,  // 외부에서 주입
-                strokeEngine = strokeEngine  // Phase 2+
-            ) as T
+                strokeEngine = strokeEngine,  // Phase 2+
+                inputHandlerManager = null  // 임시 null (순환 참조 방지)
+            )
+
+            // InputHandlerManager 생성 (viewModel 참조 가능)
+            val inputHandlerManager = com.starpiece.docunote.presentation.ui.input.InputHandlerManager(
+                viewModel = viewModel,
+                viewProvider = viewProvider
+            )
+
+            // ViewModel에 InputHandlerManager 설정
+            viewModel.setInputHandlerManager(inputHandlerManager)
+
+            // DocumentRepository는 주입받음 (Clean Architecture 준수)
+            return viewModel as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
     }

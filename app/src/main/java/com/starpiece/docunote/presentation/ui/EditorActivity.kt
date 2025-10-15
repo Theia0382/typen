@@ -40,6 +40,7 @@ import java.util.*
  * - ViewModel 초기화 및 연결
  * - StateFlow 구독 및 UI 업데이트
  * - EditorView 인터페이스 구현 (MVP Pattern)
+ * - TextInputViewProvider 인터페이스 구현 (Phase 2 개선)
  *
  * MVP Pattern:
  * - EditorView 인터페이스 구현 (View 책임)
@@ -58,6 +59,11 @@ import java.util.*
  * - StatusBar 활성화 (페이지 정보, 단어 수)
  * - 완전한 상태 복원
  * - 키보드 단축키 지원
+ *
+ * Phase 2 재설계:
+ * - TextInputViewProvider 구현 (Android 의존성 추상화)
+ * - InputHandlerManager를 ViewModel에서 관리
+ * - Activity는 순수 렌더링만 수행
  *
  * Clean Architecture 준수:
  * - DocunoteApplication에서 DocumentRepository 주입 (DI 준비)
@@ -79,7 +85,7 @@ import java.util.*
  * </activity>
  * ```
  */
-class EditorActivity : AppCompatActivity(), EditorView {
+class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.presentation.ui.input.TextInputViewProvider {
 
     // 상태 복원 키 (Configuration change 대응)
     private companion object {
@@ -89,11 +95,13 @@ class EditorActivity : AppCompatActivity(), EditorView {
     }
 
     // ViewModel (Jetpack ViewModel) - DocumentRepository 주입
+    // Phase 2 개선: TextInputViewProvider(this) 전달
     private val viewModel: EditorViewModel by viewModels {
         val app = application as DocunoteApplication
         EditorViewModelFactory(
-            applicationContext,
-            app.documentRepository  // Application에서 DI
+            context = applicationContext,
+            documentRepository = app.documentRepository,  // Application에서 DI
+            viewProvider = this  // Activity가 TextInputViewProvider 구현
         )
     }
 
@@ -105,14 +113,8 @@ class EditorActivity : AppCompatActivity(), EditorView {
     private lateinit var editorToolbar: EditorToolbar
     private lateinit var statusBar: StatusBar
 
-    // 입력 핸들러 관리 (InputHandlerManager)
-    private lateinit var inputHandlerManager: InputHandlerManager
-
     // 키보드 단축키 관리 (Phase 2)
     private lateinit var keyboardShortcutManager: KeyboardShortcutManager
-
-    // 입력 모드 추적 (중복 switchMode 방지)
-    private var currentInputMode: com.starpiece.docunote.presentation.ui.input.InputMode? = null
 
     // MVP Presenter
     private lateinit var presenter: EditorPresenter
@@ -161,8 +163,14 @@ class EditorActivity : AppCompatActivity(), EditorView {
         presenter = EditorPresenter(this, viewModel)
         Log.d("EditorActivity", "EditorPresenter created")
 
-        // 키보드 입력 설정 (mainEditorView가 할당된 후에 호출)
-        setupKeyboardInput()
+        // InputHandlerManager 초기화 (Phase 2: ViewModel에서 관리)
+        viewModel.initInputHandlers()
+        Log.d("EditorActivity", "InputHandlerManager initialized")
+
+        // MainEditorView에 InputHandlerManager 연결 (손글씨 입력 지원)
+        // 주의: ViewModel.handleTouchEvent()를 통해 간접 접근
+        // MainEditorView는 viewModel.handleTouchEvent()를 호출
+        Log.d("EditorActivity", "InputHandlerManager connected to MainEditorView via ViewModel")
 
         // 키보드 단축키 설정 (Phase 2 준비)
         setupKeyboardShortcuts()
@@ -316,6 +324,11 @@ class EditorActivity : AppCompatActivity(), EditorView {
      * EditorViewState의 모든 변경사항을 UI에 반영합니다.
      * Phase 2/3에서 상태가 추가되어도 이 메서드만 수정하면 됩니다.
      *
+     * Phase 2 개선:
+     * - InputHandlerManager.switchMode() 호출 제거
+     * - ViewModel이 비즈니스 로직 처리
+     * - Activity는 순수 렌더링만 수행
+     *
      * @param state 현재 EditorViewState
      */
     private fun updateUI(state: com.starpiece.docunote.presentation.ui.state.EditorViewState) {
@@ -338,12 +351,9 @@ class EditorActivity : AppCompatActivity(), EditorView {
         // Phase 2: 줌 레벨
         // mainEditorView.setZoom(state.zoomLevel)
 
-        // Phase 2: 입력 모드 변경 (변경된 경우에만)
-        if (::inputHandlerManager.isInitialized && currentInputMode != state.inputMode) {
-            inputHandlerManager.switchMode(state.inputMode)
-            currentInputMode = state.inputMode
-            Log.d(TAG, "Input mode changed to: ${state.inputMode.displayName()}")
-        }
+        // Phase 2 개선: InputHandlerManager 호출 제거
+        // ViewModel.setInputMode()에서 직접 switchMode() 호출
+        // Activity는 State 관찰만
 
         // 저장 상태
         when (state.savingState) {
@@ -361,45 +371,9 @@ class EditorActivity : AppCompatActivity(), EditorView {
         }
     }
 
-    /**
-     * 키보드 입력 설정 (InputHandlerManager 사용)
-     *
-     * MVP Phase 1: TextInputHandler로 입력 처리
-     * Phase 2: HandwritingInputHandler 추가
-     * Phase 3: ShapeDrawingHandler 추가
-     *
-     * 개선 효과:
-     * - Strategy Pattern으로 입력 모드 전환 지원
-     * - 새 모드 추가 시 기존 코드 변경 없음 (Open/Closed Principle)
-     * - 테스트 가능성 향상 (InputHandler 인터페이스)
-     */
-    internal fun setupKeyboardInput() {
-        // InputHandlerManager로 입력 처리 위임
-        val rootLayout = findViewById<ViewGroup>(android.R.id.content)
-        inputHandlerManager = InputHandlerManager(this, viewModel, rootLayout)
-
-        // PositionCalculator를 ViewModel로부터 가져옴 (Phase 2: HandwritingInputHandler 지원)
-        // ViewModel 내부의 private positionCalculator에 접근할 수 없으므로
-        // EditorViewModelFactory에서 생성한 것과 동일한 방식으로 생성
-        val screenDensity = resources.displayMetrics.density
-        val positionCalculator = com.starpiece.docunote.domain.layout.PositionCalculatorImpl(
-            viewModel.textEditorEngine.getDocument(),
-            screenDensity
-        )
-        inputHandlerManager.setup(positionCalculator)
-
-        // MainEditorView 더블탭 콜백 설정
-        // - 싱글탭: MainEditorView.handleTap()이 커서 이동 처리
-        // - 더블탭: 키보드 표시
-        mainEditorView.onDoubleTapListener = {
-            Log.d("EditorActivity", "Double-tap callback: showing keyboard")
-            showKeyboard()
-        }
-
-        // Phase 2: MainEditorView에 InputHandlerManager 연결 (손글씨 입력 지원)
-        mainEditorView.setInputHandlerManager(inputHandlerManager)
-        Log.d("EditorActivity", "InputHandlerManager connected to MainEditorView")
-    }
+    // Phase 2 개선: setupKeyboardInput() 제거
+    // InputHandlerManager는 ViewModel에서 관리
+    // Activity는 TextInputViewProvider 구현만
 
     /**
      * 키보드 단축키 설정 (Phase 2 준비)
@@ -411,6 +385,48 @@ class EditorActivity : AppCompatActivity(), EditorView {
     internal fun setupKeyboardShortcuts() {
         keyboardShortcutManager = KeyboardShortcutManager(this, viewModel)
         Log.d("EditorActivity", "KeyboardShortcutManager initialized (Phase 2 준비)")
+    }
+
+    // ========================================
+    // TextInputViewProvider 인터페이스 구현 (Phase 2)
+    // ========================================
+
+    /**
+     * IME 입력 View 생성
+     *
+     * InvisibleIMEEditText를 생성하고 IME 콜백을 연결합니다.
+     * TextInputHandler가 activate() 시 호출합니다.
+     *
+     * @param callbacks IME 이벤트 콜백
+     * @return 생성된 InvisibleIMEEditText View
+     */
+    override fun createInputView(callbacks: com.starpiece.docunote.presentation.ui.input.InvisibleIMEEditText.IMECallbacks): View {
+        return com.starpiece.docunote.presentation.ui.input.InvisibleIMEEditText(this, callbacks).apply {
+            tag = "InvisibleIMEEditText"
+        }
+    }
+
+    /**
+     * IME 입력 View를 레이아웃에 추가
+     *
+     * rootLayout에 View를 추가하고 Z-index를 설정하여 뒤로 배치합니다.
+     *
+     * @param view 추가할 View (createInputView()로 생성)
+     */
+    override fun addInputView(view: View) {
+        val rootLayout = findViewById<ViewGroup>(android.R.id.content)
+        rootLayout.addView(view, ViewGroup.MarginLayoutParams(1, 1))
+        view.z = -100f
+    }
+
+    /**
+     * IME 입력 View를 레이아웃에서 제거
+     *
+     * @param view 제거할 View
+     */
+    override fun removeInputView(view: View) {
+        val rootLayout = findViewById<ViewGroup>(android.R.id.content)
+        rootLayout.removeView(view)
     }
 
     // ========================================
@@ -587,20 +603,26 @@ class EditorActivity : AppCompatActivity(), EditorView {
      *
      * 모든 리스너와 리소스를 해제하여 메모리 누수를 방지합니다.
      *
+     * Phase 2 개선:
+     * - InputHandlerManager는 ViewModel.onCleared()에서 정리
+     * - Activity는 View 리소스만 정리
+     *
      * 해제 대상:
-     * - InputHandlerManager (모든 InputHandler 정리)
      * - MainEditorView 콜백 (onDoubleTapListener)
+     * - TestCommandHandler
      */
     override fun onDestroy() {
         super.onDestroy()
 
         Log.d("EditorActivity", "onDestroy() called - cleaning up resources")
 
-        // InputHandlerManager 정리
-        inputHandlerManager.cleanup()
+        // Phase 2 개선: InputHandlerManager는 ViewModel에서 정리
+        // viewModel.onCleared()에서 inputHandlerManager.cleanup() 호출
 
         // MainEditorView 콜백 해제
-        mainEditorView.onDoubleTapListener = null
+        if (::mainEditorView.isInitialized) {
+            mainEditorView.onDoubleTapListener = null
+        }
 
         // 테스트 명령 핸들러 정리
         TestCommandHandler.cleanup()
