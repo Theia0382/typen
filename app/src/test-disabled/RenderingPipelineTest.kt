@@ -66,7 +66,7 @@ class RenderingPipelineTest {
      * - 렌더링 순서 확인
      */
     @Test
-    fun `전체 렌더링 파이프라인 동작`() {
+    fun `entire rendering pipeline behavior`() {
         // Arrange
         val document = RenderingTestHelper.createTestDocument(
             paragraphCount = 3,
@@ -112,7 +112,7 @@ class RenderingPipelineTest {
      * - 렌더링 순서: 텍스트 먼저, 손글씨 나중
      */
     @Test
-    fun `텍스트 + 손글씨 레이어 합성 정확성`() {
+    fun `text + handwriting layer composition accuracy`() {
         // Arrange
         val document = RenderingTestHelper.createDocumentWithTextAndDrawing()
 
@@ -159,7 +159,7 @@ class RenderingPipelineTest {
      * - Baseline 정렬
      */
     @Test
-    fun `커서 렌더링 위치 정확성`() {
+    fun `cursor rendering position accuracy`() {
         // Arrange
         val document = RenderingTestHelper.createTestDocument(
             paragraphCount = 1,
@@ -199,7 +199,7 @@ class RenderingPipelineTest {
      * - 무효화 목록 초기화
      */
     @Test
-    fun `무효화 후 재렌더링 동작`() {
+    fun `re-rendering behavior after invalidation`() {
         // Arrange
         val document = RenderingTestHelper.createTestDocument(
             paragraphCount = 2,
@@ -249,7 +249,7 @@ class RenderingPipelineTest {
      * - 커서 렌더링 없음 확인
      */
     @Test
-    fun `renderDocumentOnly는 커서 없이 문서만 렌더링`() {
+    fun `renderDocumentOnly renders document without cursor`() {
         // Arrange
         val document = RenderingTestHelper.createTestDocument(
             paragraphCount = 2,
@@ -288,7 +288,7 @@ class RenderingPipelineTest {
      * - invalidate 후 캐시 제거
      */
     @Test
-    fun `Baseline 캐싱 동작`() {
+    fun `baseline caching behavior`() {
         // Arrange
         val document = RenderingTestHelper.createTestDocument(
             paragraphCount = 1,
@@ -328,7 +328,7 @@ class RenderingPipelineTest {
      * - Baseline 캐시 전체 초기화
      */
     @Test
-    fun `전체 무효화 동작`() {
+    fun `invalidate all behavior`() {
         // Arrange
         val document = RenderingTestHelper.createTestDocument(
             paragraphCount = 3,
@@ -371,7 +371,7 @@ class RenderingPipelineTest {
      * - 용지 배경만 렌더링
      */
     @Test
-    fun `빈 Document 렌더링`() {
+    fun `render empty document`() {
         // Arrange
         val emptyDocument = Document(
             id = "doc_empty",
@@ -406,7 +406,7 @@ class RenderingPipelineTest {
      * - Baseline 캐시 초기화
      */
     @Test
-    fun `뷰포트 업데이트 시 전체 무효화`() {
+    fun `invalidate all on viewport update`() {
         // Arrange
         val document = RenderingTestHelper.createTestDocument(
             paragraphCount = 2,
@@ -445,7 +445,7 @@ class RenderingPipelineTest {
      * - 통계 정보 반환
      */
     @Test
-    fun `캐시 통계 조회`() {
+    fun `retrieve cache statistics`() {
         // Act
         val statistics = pipeline.getCacheStatistics()
 
@@ -461,7 +461,7 @@ class RenderingPipelineTest {
      * - 리소스 정리 동작
      */
     @Test
-    fun `cleanup 호출`() {
+    fun `cleanup invocation`() {
         // Arrange
         val document = RenderingTestHelper.createTestDocument()
 

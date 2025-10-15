@@ -428,4 +428,16 @@ class TestCommandHandler private constructor(
         Log.w(TAG, "  Alternative: Use ADB input tap <X> <Y> to click DRAW tab button")
         Log.w(TAG, "  Workaround: Manually switch to DRAW tab before testing")
     }
+
+    /**
+     * 스타일러스 전용 모드 설정
+     *
+     * @param enabled true: 스타일러스만 인식, false: 터치도 인식 (테스트용)
+     */
+    fun setStylusOnlyMode(enabled: Boolean) {
+        scope.launch {
+            viewModel.setStylusOnlyMode(enabled)
+            Log.d(TAG, "setStylusOnlyMode: $enabled")
+        }
+    }
 }

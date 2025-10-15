@@ -60,7 +60,7 @@ class TextRendererTest {
      * - 텍스트, 좌표, Paint 전달 확인
      */
     @Test
-    fun `renderRun 기본 동작`() {
+    fun `renderRun basic behavior`() {
         // Arrange
         val run = Run(
             text = "Hello World",
@@ -90,7 +90,7 @@ class TextRendererTest {
      * - drawText 호출 없음
      */
     @Test
-    fun `빈 텍스트 렌더링 스킵`() {
+    fun `skip empty text rendering`() {
         // Arrange
         val run = Run(
             text = "",
@@ -117,7 +117,7 @@ class TextRendererTest {
      * - drawText 호출 확인
      */
     @Test
-    fun `Bold 서식 적용`() {
+    fun `apply Bold formatting`() {
         // Arrange
         val run = Run(
             text = "Bold Text",
@@ -143,7 +143,7 @@ class TextRendererTest {
      * - Italic 서식이 Paint에 적용됨
      */
     @Test
-    fun `Italic 서식 적용`() {
+    fun `apply Italic formatting`() {
         // Arrange
         val run = Run(
             text = "Italic Text",
@@ -169,7 +169,7 @@ class TextRendererTest {
      * - Bold와 Italic이 동시에 적용됨
      */
     @Test
-    fun `Bold + Italic 조합 서식`() {
+    fun `apply Bold + Italic combined formatting`() {
         // Arrange
         val run = Run(
             text = "Bold Italic Text",
@@ -196,7 +196,7 @@ class TextRendererTest {
      * - Half-points → Pixels 변환
      */
     @Test
-    fun `폰트 크기 적용`() {
+    fun `apply font size`() {
         // Arrange
         val run = Run(
             text = "Large Text",
@@ -222,7 +222,7 @@ class TextRendererTest {
      * - fontFamily가 Paint에 적용됨
      */
     @Test
-    fun `폰트 패밀리 적용`() {
+    fun `apply font family`() {
         // Arrange - SERIF
         val runSerif = Run(
             text = "Serif Text",
@@ -248,7 +248,7 @@ class TextRendererTest {
      * - color가 Paint에 적용됨
      */
     @Test
-    fun `색상 적용`() {
+    fun `apply color`() {
         // Arrange
         val run = Run(
             text = "Red Text",
@@ -274,7 +274,7 @@ class TextRendererTest {
      * - underline이 Paint에 적용됨
      */
     @Test
-    fun `밑줄 적용`() {
+    fun `apply underline`() {
         // Arrange
         val run = Run(
             text = "Underlined Text",
@@ -306,7 +306,7 @@ class TextRendererTest {
      * - Instrumentation 테스트에서 정확한 값 검증 필요
      */
     @Test
-    fun `measureText 기본 동작`() {
+    fun `measureText basic behavior`() {
         // Arrange
         val run = Run(
             text = "Hello",
@@ -330,7 +330,7 @@ class TextRendererTest {
      * - 빈 텍스트는 크기 0
      */
     @Test
-    fun `빈 텍스트 크기 측정`() {
+    fun `measure empty text size`() {
         // Arrange
         val run = Run(
             text = "",
@@ -356,7 +356,7 @@ class TextRendererTest {
      * - EMU 단위 반환
      */
     @Test
-    fun `measureWidth 동작`() {
+    fun `measureWidth behavior`() {
         // Arrange
         val run = Run(
             text = "Width",
@@ -380,7 +380,7 @@ class TextRendererTest {
      * - EMU 단위 반환
      */
     @Test
-    fun `measureHeight 동작`() {
+    fun `measureHeight behavior`() {
         // Arrange
         val run = Run(
             text = "Height",
@@ -404,7 +404,7 @@ class TextRendererTest {
      * - 픽셀 단위 반환
      */
     @Test
-    fun `measureHeightPixel SimpleTextFormat 동작`() {
+    fun `measureHeightPixel SimpleTextFormat behavior`() {
         // Arrange
         val format = SimpleTextFormat(
             fontFamily = FontFamily.SANS_SERIF,
@@ -429,7 +429,7 @@ class TextRendererTest {
      * - 픽셀 단위 반환
      */
     @Test
-    fun `measureHeightPixel Run 동작`() {
+    fun `measureHeightPixel Run behavior`() {
         // Arrange
         val run = Run(
             text = "Test",
@@ -451,7 +451,7 @@ class TextRendererTest {
      * - 음수 값 반환 (baseline 위)
      */
     @Test
-    fun `measureAscentPixel SimpleTextFormat 동작`() {
+    fun `measureAscentPixel SimpleTextFormat behavior`() {
         // Arrange
         val format = SimpleTextFormat(
             fontFamily = FontFamily.SANS_SERIF,
@@ -478,7 +478,7 @@ class TextRendererTest {
      * - 음수 값 반환
      */
     @Test
-    fun `measureAscentPixel Run 동작`() {
+    fun `measureAscentPixel Run behavior`() {
         // Arrange
         val run = Run(
             text = "Test",
@@ -501,7 +501,7 @@ class TextRendererTest {
      * - 밑줄 렌더링 (drawLine 호출)
      */
     @Test
-    fun `renderComposingText 기본 동작`() {
+    fun `renderComposingText basic behavior`() {
         // Arrange
         val text = "가"
         val format = SimpleTextFormat(
@@ -551,7 +551,7 @@ class TextRendererTest {
      * - showUnderline = false 시 밑줄 렌더링 안 함
      */
     @Test
-    fun `renderComposingText 밑줄 없음`() {
+    fun `renderComposingText without underline`() {
         // Arrange
         val text = "가"
         val format = SimpleTextFormat(
@@ -597,7 +597,7 @@ class TextRendererTest {
      * - 빈 텍스트는 렌더링하지 않음
      */
     @Test
-    fun `renderComposingText 빈 텍스트 스킵`() {
+    fun `renderComposingText skip empty text`() {
         // Arrange
         val format = SimpleTextFormat(
             fontFamily = FontFamily.SANS_SERIF,
@@ -633,7 +633,7 @@ class TextRendererTest {
      * - 너비 또는 높이가 0 이하면 isEmpty() == true
      */
     @Test
-    fun `SizeEMU isEmpty 동작`() {
+    fun `SizeEMU isEmpty behavior`() {
         // Arrange & Act & Assert
         assert(SizeEMU(0, 0).isEmpty()) { "0x0 should be empty" }
         assert(SizeEMU(100, 0).isEmpty()) { "100x0 should be empty" }
@@ -649,7 +649,7 @@ class TextRendererTest {
      * - DPI 고려
      */
     @Test
-    fun `SizeEMU toPixel 변환`() {
+    fun `SizeEMU toPixel conversion`() {
         // Arrange
         val size = SizeEMU(914400, 914400)  // 1 inch x 1 inch
         val dpi = 160f

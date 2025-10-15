@@ -52,14 +52,14 @@ class HandwritingRendererTest {
     }
 
     /**
-     * 기본 Stroke 렌더링 테스트
+     * Basic stroke rendering test
      *
-     * 검증 항목:
-     * - drawPath 호출 확인
-     * - PEN 타입 렌더링
+     * Verification:
+     * - drawPath call verification
+     * - PEN type rendering
      */
     @Test
-    fun `기본 Stroke 렌더링`() {
+    fun `basic stroke rendering`() {
         // Arrange
         val stroke = RenderingTestHelper.createTestStroke(
             pointCount = 10,
@@ -75,14 +75,14 @@ class HandwritingRendererTest {
     }
 
     /**
-     * PRESSURE_PEN 렌더링 테스트
+     * PRESSURE_PEN rendering test
      *
-     * 검증 항목:
-     * - PRESSURE_PEN 타입 렌더링
-     * - 필압 기반 굵기 적용
+     * Verification:
+     * - PRESSURE_PEN type rendering
+     * - Pressure-based width application
      */
     @Test
-    fun `PRESSURE_PEN 렌더링`() {
+    fun `PRESSURE_PEN rendering`() {
         // Arrange
         val stroke = RenderingTestHelper.createTestStroke(
             pointCount = 10,
@@ -98,14 +98,14 @@ class HandwritingRendererTest {
     }
 
     /**
-     * HIGHLIGHTER 렌더링 테스트
+     * HIGHLIGHTER rendering test
      *
-     * 검증 항목:
-     * - HIGHLIGHTER 타입 렌더링
-     * - 투명도 적용 (50%)
+     * Verification:
+     * - HIGHLIGHTER type rendering
+     * - Transparency application (50%)
      */
     @Test
-    fun `HIGHLIGHTER 렌더링`() {
+    fun `HIGHLIGHTER rendering`() {
         // Arrange
         val stroke = RenderingTestHelper.createTestStroke(
             pointCount = 10,
@@ -121,14 +121,14 @@ class HandwritingRendererTest {
     }
 
     /**
-     * DrawingElement 렌더링 테스트
+     * DrawingElement rendering test
      *
-     * 검증 항목:
-     * - DrawingElement 내 모든 Stroke 렌더링
-     * - 다중 Stroke 렌더링
+     * Verification:
+     * - Render all strokes in DrawingElement
+     * - Multiple stroke rendering
      */
     @Test
-    fun `DrawingElement 렌더링`() {
+    fun `DrawingElement rendering`() {
         // Arrange
         val stroke1 = RenderingTestHelper.createTestStroke(
             pointCount = 10,
@@ -154,13 +154,13 @@ class HandwritingRendererTest {
     }
 
     /**
-     * 빈 Stroke 렌더링 스킵 테스트
+     * Skip empty stroke rendering test
      *
-     * 검증 항목:
-     * - 빈 Stroke는 렌더링하지 않음
+     * Verification:
+     * - Empty stroke should not be rendered
      */
     @Test
-    fun `빈 Stroke 렌더링 스킵`() {
+    fun `skip empty stroke rendering`() {
         // Arrange
         val emptyStroke = Stroke(
             id = "stroke_empty",
@@ -178,13 +178,13 @@ class HandwritingRendererTest {
     }
 
     /**
-     * 빈 DrawingElement 렌더링 스킵 테스트
+     * Skip empty DrawingElement rendering test
      *
-     * 검증 항목:
-     * - 빈 DrawingElement는 렌더링하지 않음
+     * Verification:
+     * - Empty DrawingElement should not be rendered
      */
     @Test
-    fun `빈 DrawingElement 렌더링 스킵`() {
+    fun `skip empty DrawingElement rendering`() {
         // Arrange
         val emptyDrawingElement = DrawingElement(
             id = "draw_empty",
@@ -199,15 +199,15 @@ class HandwritingRendererTest {
     }
 
     /**
-     * Path 캐싱 동작 테스트
+     * Path caching behavior test
      *
-     * 검증 항목:
-     * - 완성된 Stroke는 캐싱됨
-     * - 실시간 Stroke는 캐싱하지 않음
-     * - DrawingElement 렌더링 시 캐시 사용
+     * Verification:
+     * - Completed strokes are cached
+     * - Live strokes are not cached
+     * - Cache is used when rendering DrawingElement
      */
     @Test
-    fun `Path 캐싱 동작`() {
+    fun `path caching behavior`() {
         // Arrange
         val stroke = RenderingTestHelper.createTestStroke(
             pointCount = 10,
@@ -237,14 +237,14 @@ class HandwritingRendererTest {
     }
 
     /**
-     * 실시간 렌더링은 캐싱하지 않음 테스트
+     * Live rendering should not cache test
      *
-     * 검증 항목:
-     * - renderLiveStroke는 캐싱하지 않음
-     * - 매번 새로운 Path 생성
+     * Verification:
+     * - renderLiveStroke should not cache
+     * - Create new Path every time
      */
     @Test
-    fun `실시간 렌더링은 캐싱하지 않음`() {
+    fun `live rendering should not cache`() {
         // Arrange
         val stroke = RenderingTestHelper.createTestStroke(
             pointCount = 10,
@@ -265,14 +265,14 @@ class HandwritingRendererTest {
     }
 
     /**
-     * LRU 캐시 정책 동작 테스트
+     * LRU cache policy behavior test
      *
-     * 검증 항목:
-     * - 최대 100개까지 캐싱
-     * - 101번째 Stroke는 가장 오래된 것을 제거
+     * Verification:
+     * - Cache up to 100 items maximum
+     * - 101st stroke removes oldest one
      */
     @Test
-    fun `LRU 캐시 정책 동작`() {
+    fun `LRU cache policy behavior`() {
         // Arrange - 150개 Stroke 생성
         val strokes = (1..150).map { idx ->
             RenderingTestHelper.createTestStroke(
@@ -299,14 +299,14 @@ class HandwritingRendererTest {
     }
 
     /**
-     * 캐시 무효화 동작 테스트
+     * Cache invalidation behavior test
      *
-     * 검증 항목:
-     * - invalidateCache 후 캐시 제거
-     * - 다음 렌더링 시 새로운 Path 생성
+     * Verification:
+     * - Cache is removed after invalidateCache
+     * - New Path is created on next rendering
      */
     @Test
-    fun `캐시 무효화 동작`() {
+    fun `cache invalidation behavior`() {
         // Arrange
         val stroke = RenderingTestHelper.createTestStroke(
             pointCount = 10,
@@ -332,14 +332,14 @@ class HandwritingRendererTest {
     }
 
     /**
-     * 전체 캐시 초기화 동작 테스트
+     * Clear all cache test
      *
-     * 검증 항목:
-     * - clearCache 후 모든 캐시 제거
-     * - 캐시 크기 0
+     * Verification:
+     * - All cache is removed after clearCache
+     * - Cache size is 0
      */
     @Test
-    fun `전체 캐시 초기화`() {
+    fun `clear all cache`() {
         // Arrange
         val strokes = (1..10).map { idx ->
             RenderingTestHelper.createTestStroke(
@@ -366,13 +366,13 @@ class HandwritingRendererTest {
     }
 
     /**
-     * 색상 적용 테스트
+     * Apply color test
      *
-     * 검증 항목:
-     * - Stroke 색상이 Paint에 적용됨
+     * Verification:
+     * - Stroke color is applied to Paint
      */
     @Test
-    fun `색상 적용`() {
+    fun `apply color`() {
         // Arrange
         val redStroke = RenderingTestHelper.createTestStroke(
             pointCount = 10,
@@ -388,14 +388,14 @@ class HandwritingRendererTest {
     }
 
     /**
-     * cleanup 테스트
+     * Cleanup invocation test
      *
-     * 검증 항목:
-     * - cleanup 호출 시 캐시 초기화
-     * - 예외 없이 정리
+     * Verification:
+     * - Cache is cleared when cleanup is called
+     * - Cleanup without exceptions
      */
     @Test
-    fun `cleanup 호출`() {
+    fun `cleanup invocation`() {
         // Arrange
         val stroke = RenderingTestHelper.createTestStroke()
 
@@ -415,15 +415,15 @@ class HandwritingRendererTest {
     }
 
     /**
-     * 다양한 Point 개수 테스트
+     * Render various point counts test
      *
-     * 검증 항목:
-     * - 적은 Point (2개)
-     * - 많은 Point (1000개)
-     * - 렌더링 성공
+     * Verification:
+     * - Few points (2)
+     * - Many points (1000)
+     * - Rendering success
      */
     @Test
-    fun `다양한 Point 개수 렌더링`() {
+    fun `render various point counts`() {
         // Arrange
         val shortStroke = RenderingTestHelper.createTestStroke(
             pointCount = 2,
@@ -444,14 +444,14 @@ class HandwritingRendererTest {
     }
 
     /**
-     * 캐시 히트율 계산 정확성 테스트
+     * Cache hit rate calculation test
      *
-     * 검증 항목:
-     * - 캐시 히트율 정확히 계산
-     * - 0 ~ 1 범위
+     * Verification:
+     * - Cache hit rate is calculated accurately
+     * - Range 0 ~ 1
      */
     @Test
-    fun `캐시 히트율 계산`() {
+    fun `cache hit rate calculation`() {
         // Arrange
         val stroke = RenderingTestHelper.createTestStroke(
             pointCount = 10,

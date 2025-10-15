@@ -228,6 +228,11 @@ class TestCommandReceiver : BroadcastReceiver() {
                     handler.switchToDrawTab()
                     Log.i(TAG, "✅ switch_to_draw_tab executed (limited)")
                 }
+                "set_stylus_only_mode" -> {
+                    val enabled = intent.getStringExtra("enabled")?.toBoolean() ?: true
+                    handler.setStylusOnlyMode(enabled)
+                    Log.i(TAG, "✅ set_stylus_only_mode executed: $enabled")
+                }
                 else -> {
                     Log.e(TAG, "❌ Unknown command: $command")
                 }

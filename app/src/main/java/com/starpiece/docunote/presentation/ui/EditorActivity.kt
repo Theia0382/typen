@@ -111,6 +111,9 @@ class EditorActivity : AppCompatActivity(), EditorView {
     // 키보드 단축키 관리 (Phase 2)
     private lateinit var keyboardShortcutManager: KeyboardShortcutManager
 
+    // 입력 모드 추적 (중복 switchMode 방지)
+    private var currentInputMode: com.starpiece.docunote.presentation.ui.input.InputMode? = null
+
     // MVP Presenter
     private lateinit var presenter: EditorPresenter
 
@@ -334,6 +337,13 @@ class EditorActivity : AppCompatActivity(), EditorView {
 
         // Phase 2: 줌 레벨
         // mainEditorView.setZoom(state.zoomLevel)
+
+        // Phase 2: 입력 모드 변경 (변경된 경우에만)
+        if (::inputHandlerManager.isInitialized && currentInputMode != state.inputMode) {
+            inputHandlerManager.switchMode(state.inputMode)
+            currentInputMode = state.inputMode
+            Log.d(TAG, "Input mode changed to: ${state.inputMode.displayName()}")
+        }
 
         // 저장 상태
         when (state.savingState) {
