@@ -399,6 +399,11 @@ class MainEditorView @JvmOverloads constructor(
      *
      * DocumentPosition으로부터 화면 픽셀 좌표를 계산합니다.
      *
+     * Phase 2 개선 (방안 C - Clean Architecture 완성):
+     * - TextRenderer.measureWidthPixel() 사용으로 Paint 생성 제거
+     * - Clean Architecture 100% 준수
+     * - MainEditorView는 좌표 조합만 담당
+     *
      * @param cursorPos 커서의 DocumentPosition
      * @param vm EditorViewModel
      * @return 화면 좌표 (ScreenCoordinate) 또는 null
@@ -407,10 +412,16 @@ class MainEditorView @JvmOverloads constructor(
         cursorPos: com.starpiece.docunote.domain.layout.model.DocumentPosition,
         vm: EditorViewModel
     ): com.starpiece.docunote.domain.layout.model.ScreenCoordinate? {
+        // TextRenderer 참조 확인
+        val textRenderer = renderingPipeline?.textRenderer ?: run {
+            Log.w(TAG, "getCursorScreenPosition: textRenderer not available")
+            return null
+        }
+
         // Paragraph bounds 조회 (EMU 좌표)
         val paragraphBounds = vm.getParagraphBounds(cursorPos.paragraph)
         if (paragraphBounds.isEmpty()) {
-            Log.w("MainEditorView", "getCursorScreenPosition: paragraph bounds is empty")
+            Log.w(TAG, "getCursorScreenPosition: paragraph bounds is empty")
             return null
         }
 
@@ -422,11 +433,11 @@ class MainEditorView @JvmOverloads constructor(
 
         // ✅ 방안 C: RenderingPipeline의 baseline 계산 메서드 사용
         val finalBaselineY = vm.getBaselineY(cursorPos.paragraph) ?: run {
-            Log.w("MainEditorView", "getCursorScreenPosition: baseline not found in cache, calculating")
+            Log.w(TAG, "getCursorScreenPosition: baseline not found in cache, calculating")
             vm.calculateBaselineY(cursorPos.paragraph)
         }
 
-        Log.d("MainEditorView", "getCursorScreenPosition: paragraphStartX=$paragraphStartX, baselineY=$finalBaselineY (from cache=${vm.getBaselineY(cursorPos.paragraph) != null})")
+        Log.d(TAG, "getCursorScreenPosition: paragraphStartX=$paragraphStartX, baselineY=$finalBaselineY (from cache=${vm.getBaselineY(cursorPos.paragraph) != null})")
 
         // 🔧 수정: Paragraph의 모든 Run 폭을 누적 계산
         // 이전 문제: targetRun만 계산 → 커서 이전 Run들의 폭이 누락됨
@@ -435,63 +446,35 @@ class MainEditorView @JvmOverloads constructor(
         val targetRun = cursorPos.run
 
         // Paragraph의 모든 Run을 순회하며 폭 계산
+        // ✅ Phase 2 개선: TextRenderer.measureWidthPixel() 사용
         for (run in cursorPos.paragraph.runs) {
-            val paint = createPaintForRun(run)
-
             if (run === targetRun) {
                 // 커서가 이 Run 내부에 있음 → offset까지만 계산
                 if (cursorPos.offset > 0 && cursorPos.offset <= run.text.length) {
                     val textBeforeCursor = run.text.substring(0, cursorPos.offset)
-                    val textWidth = paint.measureText(textBeforeCursor)
+                    val textWidth = textRenderer.measureWidthPixel(run, textBeforeCursor)
                     accumulatedWidth += textWidth
-                    Log.d("MainEditorView", "getCursorScreenPosition: targetRun='${run.text}', offset=${cursorPos.offset}, textBeforeCursor='$textBeforeCursor', width=$textWidth")
+                    Log.d(TAG, "getCursorScreenPosition: targetRun='${run.text}', offset=${cursorPos.offset}, textBeforeCursor='$textBeforeCursor', width=$textWidth")
                 } else {
-                    Log.d("MainEditorView", "getCursorScreenPosition: targetRun='${run.text}', offset=${cursorPos.offset}, no text before cursor")
+                    Log.d(TAG, "getCursorScreenPosition: targetRun='${run.text}', offset=${cursorPos.offset}, no text before cursor")
                 }
                 break  // 여기서 종료 (커서 이후 Run은 계산 안 함)
             } else {
                 // 커서 이전 Run → 전체 폭 누적
-                val runWidth = paint.measureText(run.text)
+                val runWidth = textRenderer.measureWidthPixel(run, run.text)
                 accumulatedWidth += runWidth
-                Log.d("MainEditorView", "getCursorScreenPosition: processing previous Run='${run.text}', width=$runWidth, accumulated=$accumulatedWidth")
+                Log.d(TAG, "getCursorScreenPosition: processing previous Run='${run.text}', width=$runWidth, accumulated=$accumulatedWidth")
             }
         }
 
         val finalX = paragraphStartX + accumulatedWidth
 
-        Log.d("MainEditorView", "getCursorScreenPosition: FINAL position - x=$finalX (paragraphStart=$paragraphStartX + accumulated=$accumulatedWidth), y=$finalBaselineY")
+        Log.d(TAG, "getCursorScreenPosition: FINAL position - x=$finalX (paragraphStart=$paragraphStartX + accumulated=$accumulatedWidth), y=$finalBaselineY")
 
         return com.starpiece.docunote.domain.layout.model.ScreenCoordinate(
             x = finalX,
             y = finalBaselineY  // 이전: paragraphStartY → 현재: baselineY from cache
         )
-    }
-
-    /**
-     * Run의 서식을 적용한 Paint 객체 생성
-     *
-     * @param run 대상 Run
-     * @return 서식이 적용된 Paint 객체
-     */
-    private fun createPaintForRun(run: com.starpiece.docunote.domain.document.model.Run): android.graphics.Paint {
-        val format = run.format
-        return android.graphics.Paint().apply {
-            val style = when {
-                format.bold && format.italic -> android.graphics.Typeface.BOLD_ITALIC
-                format.bold -> android.graphics.Typeface.BOLD
-                format.italic -> android.graphics.Typeface.ITALIC
-                else -> android.graphics.Typeface.NORMAL
-            }
-            typeface = android.graphics.Typeface.create(
-                format.fontFamily.toAndroidFontFamily(),
-                style
-            )
-
-            val fontSizeInPoints = format.fontSize / 2.0f
-            val dpi = resources.displayMetrics.densityDpi.toFloat()
-            textSize = fontSizeInPoints * (dpi / com.starpiece.docunote.domain.layout.CoordinateSystem.POINTS_PER_INCH)
-            isAntiAlias = true
-        }
     }
 
     /**
