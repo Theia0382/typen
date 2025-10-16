@@ -181,6 +181,9 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         // StateFlow 구독
         observeViewModel()
 
+        // Phase 3: LayerManager + CompositeRenderer 초기화
+        initRenderingPipeline()
+
         // 초기 문서 로드 (새 Activity 시작 시에만)
         if (savedInstanceState == null) {
             handleIntentAction()
@@ -190,6 +193,86 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         // BuildConfig.DEBUG가 Gradle에서 자동 생성되므로 조건부로 초기화
         TestCommandHandler.initialize(viewModel)
         Log.d("EditorActivity", "TestCommandHandler initialized for debugging")
+    }
+
+    /**
+     * RenderingPipeline 초기화 (Phase 3: LayerManager 통합)
+     *
+     * LayerManager + CompositeRenderer를 생성하고,
+     * RenderingPipeline을 재생성하여 MainEditorView에 설정합니다.
+     *
+     * Phase 3 아키텍처:
+     * - LayerManager: 레이어 생명주기 관리
+     * - TextLayer: 텍스트 렌더링 (용지 배경 + Run)
+     * - HandwritingLayer: 손글씨 렌더링 (DrawingElement + 실시간 스트로크)
+     * - CompositeRenderer: 레이어 합성 렌더링
+     * - RenderingPipeline: LayerManager + CompositeRenderer 통합
+     *
+     * 책임:
+     * - LayerManager 생성 및 레이어 추가
+     * - CompositeRenderer 생성
+     * - RenderingPipeline 재생성 (layerManager, compositeRenderer 포함)
+     * - MainEditorView.renderingPipeline 설정
+     */
+    private fun initRenderingPipeline() {
+        Log.d(TAG, "initRenderingPipeline: Starting LayerManager initialization")
+
+        val document = viewModel.textEditorEngine.getDocument()
+        val dpi = resources.displayMetrics.densityDpi.toFloat()
+
+        // LayerManager 초기화
+        val layerManager = com.starpiece.docunote.presentation.rendering.layer.LayerManager()
+
+        // TextLayer 생성 및 추가
+        val textLayer = com.starpiece.docunote.presentation.rendering.layer.TextLayer(
+            document = document,
+            positionCalculator = viewModel.positionCalculator!!,
+            textRenderer = com.starpiece.docunote.presentation.rendering.TextRenderer(viewModel.positionCalculator!!),
+            viewportManager = com.starpiece.docunote.presentation.rendering.ViewportManager(),
+            renderCache = com.starpiece.docunote.presentation.rendering.cache.RenderCache(),
+            getParagraphBounds = { paragraph ->
+                viewModel.getParagraphBounds(paragraph)
+            }
+        )
+        layerManager.addLayer(textLayer)
+
+        Log.d(TAG, "initRenderingPipeline: TextLayer added")
+
+        // HandwritingLayer 생성 및 추가
+        val handwritingRenderer = com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer(dpi)
+        val handwritingLayer = com.starpiece.docunote.presentation.rendering.layer.HandwritingLayer(
+            document = document,
+            handwritingRenderer = handwritingRenderer,
+            positionCalculator = viewModel.positionCalculator!!,
+            getCurrentStroke = {
+                viewModel.strokeEngine.getCurrentStroke()
+            }
+        )
+        layerManager.addLayer(handwritingLayer)
+
+        Log.d(TAG, "initRenderingPipeline: HandwritingLayer added")
+
+        // CompositeRenderer 생성
+        val compositeRenderer = com.starpiece.docunote.presentation.rendering.layer.CompositeRenderer(layerManager)
+
+        Log.d(TAG, "initRenderingPipeline: CompositeRenderer created")
+
+        // RenderingPipeline 재생성 (layerManager, compositeRenderer 포함)
+        val newRenderingPipeline = com.starpiece.docunote.presentation.rendering.RenderingPipeline(
+            positionCalculator = viewModel.positionCalculator!!,
+            textRenderer = com.starpiece.docunote.presentation.rendering.TextRenderer(viewModel.positionCalculator!!),
+            cursorRenderer = com.starpiece.docunote.presentation.rendering.CursorRenderer(),
+            handwritingRenderer = handwritingRenderer,
+            viewportManager = com.starpiece.docunote.presentation.rendering.ViewportManager(),
+            renderCache = com.starpiece.docunote.presentation.rendering.cache.RenderCache(),
+            layerManager = layerManager,
+            compositeRenderer = compositeRenderer
+        )
+
+        // MainEditorView에 새 RenderingPipeline 설정
+        mainEditorView.renderingPipeline = newRenderingPipeline
+
+        Log.d(TAG, "initRenderingPipeline: LayerManager + CompositeRenderer integration complete")
     }
 
     /**

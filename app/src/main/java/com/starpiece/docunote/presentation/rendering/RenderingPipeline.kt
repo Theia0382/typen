@@ -76,7 +76,9 @@ class RenderingPipeline(
     internal val cursorRenderer: CursorRenderer = CursorRenderer(),
     internal val handwritingRenderer: com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer? = null,  // private → internal (Phase 2 변경)
     private val viewportManager: ViewportManager = ViewportManager(),
-    private val renderCache: RenderCache = RenderCache()
+    private val renderCache: RenderCache = RenderCache(),
+    private val layerManager: com.starpiece.docunote.presentation.rendering.layer.LayerManager? = null,  // Phase 3: LayerManager 통합
+    private val compositeRenderer: com.starpiece.docunote.presentation.rendering.layer.CompositeRenderer? = null  // Phase 3: CompositeRenderer 통합
 ) {
     /**
      * 실제 화면 DPI (멤버 변수화)
@@ -300,6 +302,22 @@ class RenderingPipeline(
         document: Document,
         getParagraphBounds: (Paragraph) -> RectEMU
     ) {
+        // Phase 3: LayerManager + CompositeRenderer 사용 (있는 경우)
+        if (layerManager != null && compositeRenderer != null) {
+            Log.d("RenderingPipeline", "renderDocumentOnly() - using LayerManager + CompositeRenderer")
+
+            // CompositeRenderer로 모든 레이어 렌더링
+            val viewport = viewportManager.getViewport()
+            compositeRenderer.render(canvas, viewport, actualDPI)
+
+            // 무효화 목록 초기화
+            renderCache.clear()
+            return
+        }
+
+        // Phase 2 이전 로직: 기존 순차 렌더링 (호환성 유지)
+        Log.d("RenderingPipeline", "renderDocumentOnly() - using legacy rendering (no LayerManager)")
+
         // 1. 용지 배경 렌더링
         renderPageBackground(canvas, document)
 
@@ -697,13 +715,21 @@ class RenderingPipeline(
      *
      * MVP: 무효화 추적만, 실제 재렌더링은 renderDocument() 호출 시
      * Phase 2+: 자동 재렌더링 트리거
+     * Phase 3: LayerManager가 있으면 TextLayer 무효화
      *
      * 용도:
      * - TextEditorEngine에서 텍스트 변경 시 호출
      * - 서식 변경 시
      */
     fun invalidate(paragraph: Paragraph) {
-        renderCache.invalidate(paragraph)
+        // Phase 3: LayerManager가 있으면 TextLayer 무효화
+        if (layerManager != null) {
+            layerManager.invalidateLayer("text_layer")
+        } else {
+            // Phase 2 이전 로직: RenderCache 사용
+            renderCache.invalidate(paragraph)
+        }
+
         // Paragraph 무효화 시 baseline 캐시도 제거
         baselineCache.remove(paragraph)
     }
@@ -714,6 +740,8 @@ class RenderingPipeline(
      * 모든 Paragraph를 무효화합니다.
      * 다음 렌더링 시 전체 문서를 재렌더링합니다.
      *
+     * Phase 3: LayerManager가 있으면 모든 레이어 무효화
+     *
      * 용도:
      * - 스크롤 시
      * - 줌 레벨 변경 시
@@ -721,7 +749,14 @@ class RenderingPipeline(
      * - 테마 변경 시
      */
     fun invalidateAll() {
-        renderCache.invalidateAll()
+        // Phase 3: LayerManager가 있으면 모든 레이어 무효화
+        if (layerManager != null) {
+            layerManager.invalidateAll()
+        } else {
+            // Phase 2 이전 로직: RenderCache 사용
+            renderCache.invalidateAll()
+        }
+
         // 전체 무효화 시 baseline 캐시도 전체 초기화
         baselineCache.clear()
     }
