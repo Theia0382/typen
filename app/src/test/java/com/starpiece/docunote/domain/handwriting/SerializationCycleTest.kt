@@ -145,16 +145,17 @@ class SerializationCycleTest {
         assertEquals("Paragraph count should match", 1, deserializedDoc.sections[0].paragraphs.size)
 
         val deserializedParagraph = deserializedDoc.sections[0].paragraphs[0]
-        assertEquals("Element count should match", 1, deserializedParagraph.elements.size)
-        assertTrue("Element should be DrawingElement",
-            deserializedParagraph.elements[0] is DrawingElement)
+        // Note: Paragraph starts with 1 empty Run, plus 1 DrawingElement = 2 elements
+        assertEquals("Element count should match", 2, deserializedParagraph.elements.size)
+        assertTrue("Second element should be DrawingElement",
+            deserializedParagraph.elements[1] is DrawingElement)
 
-        val drawing = deserializedParagraph.elements[0] as DrawingElement
+        val drawing = deserializedParagraph.elements[1] as DrawingElement
         assertEquals("Stroke count should match", 1, drawing.getStrokeCount())
         assertEquals("Point count should match", 3, drawing.strokes[0].getPointCount())
 
         // 스트로크 데이터 검증
-        val originalStroke = (paragraph.elements[0] as DrawingElement).strokes[0]
+        val originalStroke = (paragraph.elements[1] as DrawingElement).strokes[0]
         val deserializedStroke = drawing.strokes[0]
 
         assertTrue("Strokes should be similar",
@@ -210,11 +211,13 @@ class SerializationCycleTest {
             deserializeTime < 1000)
 
         // Then: 데이터 무결성 검증
-        assertEquals("All DrawingElements should be preserved",
-            100, deserializedDoc.sections[0].paragraphs[0].elements.size)
+        // Note: Paragraph starts with 1 empty Run, plus 100 DrawingElements = 101 elements
+        assertEquals("All DrawingElements should be preserved (plus initial Run)",
+            101, deserializedDoc.sections[0].paragraphs[0].elements.size)
 
         // 샘플 스트로크 검증 (첫 번째, 중간, 마지막)
-        val indices = listOf(0, 49, 99)
+        // Note: DrawingElements start at index 1 (index 0 is the initial empty Run)
+        val indices = listOf(1, 50, 100)  // Adjusted for the initial Run at index 0
         for (idx in indices) {
             val originalElement = paragraph.elements[idx] as DrawingElement
             val deserializedElement = deserializedDoc.sections[0].paragraphs[0].elements[idx] as DrawingElement

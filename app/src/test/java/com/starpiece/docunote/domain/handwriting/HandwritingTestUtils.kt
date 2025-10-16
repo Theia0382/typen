@@ -45,19 +45,23 @@ object HandwritingTestUtils {
             this.pressure = pressure
         }
 
+        // Use the correct obtain() overload that accepts PointerProperties and PointerCoords
+        // This ensures toolType is properly set (previous version used a simpler obtain() that doesn't support toolType)
         return MotionEvent.obtain(
             downTime,
             eventTime,
             action,
-            x,
-            y,
-            pressure,
-            1.0f,  // size
+            pointerCount,
+            properties,
+            coords,
             0,  // metaState
+            0,  // buttonState
             1.0f,  // xPrecision
             1.0f,  // yPrecision
             0,  // deviceId
-            0   // edgeFlags
+            0,  // edgeFlags
+            0,  // source
+            0   // flags
         )
     }
 
@@ -90,19 +94,22 @@ object HandwritingTestUtils {
             pressure = firstPoint.third
         }
 
+        // Use the correct obtain() overload that accepts PointerProperties and PointerCoords
         val event = MotionEvent.obtain(
             downTime,
             downTime,
             action,
-            firstPoint.first,
-            firstPoint.second,
-            firstPoint.third,
-            1.0f,  // size
+            1,  // pointerCount
+            properties,
+            coords,
             0,  // metaState
+            0,  // buttonState
             1.0f,  // xPrecision
             1.0f,  // yPrecision
             0,  // deviceId
-            0   // edgeFlags
+            0,  // edgeFlags
+            0,  // source
+            0   // flags
         )
 
         // 히스토리 포인트 추가

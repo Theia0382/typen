@@ -87,10 +87,11 @@ class HandwritingInputPipelineTest {
         inputHandler.onTouchEvent(upEvent)
 
         // Then: Document에 DrawingElement 추가 확인
-        assertEquals(1, paragraph.elements.size)
-        assertTrue(paragraph.elements[0] is DrawingElement)
+        // Note: Paragraph starts with 1 empty Run, so after adding DrawingElement we have 2 elements
+        assertEquals(2, paragraph.elements.size)
+        assertTrue("Second element should be DrawingElement", paragraph.elements[1] is DrawingElement)
 
-        val drawing = paragraph.elements[0] as DrawingElement
+        val drawing = paragraph.elements[1] as DrawingElement
         assertEquals(1, drawing.getStrokeCount())
         assertEquals(4, drawing.strokes[0].getPointCount())  // DOWN + MOVE*2 + UP
 
@@ -196,7 +197,8 @@ class HandwritingInputPipelineTest {
         assertNull("Stroke should be finished (getCurrentStroke returns null)", stroke)
 
         val paragraph = document.sections[0].paragraphs[0]
-        val drawing = paragraph.elements[0] as DrawingElement
+        // Note: Paragraph starts with 1 empty Run, DrawingElement is at index 1
+        val drawing = paragraph.elements[1] as DrawingElement
         val finishedStroke = drawing.strokes[0]
 
         assertEquals(3, finishedStroke.getPointCount())
@@ -246,7 +248,8 @@ class HandwritingInputPipelineTest {
 
         // Then: 스트로크 취소됨
         assertNull("Stroke should be cancelled", strokeEngine.getCurrentStroke())
-        assertEquals("No elements should be added to paragraph", 0, document.sections[0].paragraphs[0].elements.size)
+        // Note: Paragraph starts with 1 empty Run, and no DrawingElement should be added after cancellation
+        assertEquals("Only the initial empty Run should remain", 1, document.sections[0].paragraphs[0].elements.size)
 
         // 정리
         downEvent.recycle()
@@ -297,7 +300,8 @@ class HandwritingInputPipelineTest {
 
         // Then: 히스토리 포인트가 모두 스트로크에 추가됨
         val paragraph = document.sections[0].paragraphs[0]
-        val drawing = paragraph.elements[0] as DrawingElement
+        // Note: Paragraph starts with 1 empty Run, DrawingElement is at index 1
+        val drawing = paragraph.elements[1] as DrawingElement
         val stroke = drawing.strokes[0]
 
         // DOWN(1) + MOVE_HISTORY(3) + UP(1) = 5 포인트

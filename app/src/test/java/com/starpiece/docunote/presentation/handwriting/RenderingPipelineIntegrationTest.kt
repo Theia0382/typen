@@ -201,9 +201,10 @@ class RenderingPipelineIntegrationTest {
         }
 
         // Then: Paragraph에 5개 DrawingElement 존재 확인
-        assertEquals("5 DrawingElements should exist", 5, paragraph.elements.size)
-        val allDrawingElements = paragraph.elements.all { it is DrawingElement }
-        assertTrue("All elements should be DrawingElements", allDrawingElements)
+        // Note: Paragraph starts with 1 empty Run, plus 5 DrawingElements = 6 elements
+        assertEquals("5 DrawingElements + 1 Run should exist", 6, paragraph.elements.size)
+        val drawingElementCount = paragraph.elements.filterIsInstance<DrawingElement>().size
+        assertEquals("5 DrawingElements should exist", 5, drawingElementCount)
 
         println("Multiple DrawingElements rendering test:")
         println("  - DrawingElements: ${paragraph.elements.size}")
