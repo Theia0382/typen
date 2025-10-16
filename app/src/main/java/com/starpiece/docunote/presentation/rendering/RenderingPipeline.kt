@@ -74,7 +74,7 @@ class RenderingPipeline(
     private val positionCalculator: PositionCalculator,
     internal val textRenderer: TextRenderer = TextRenderer(positionCalculator),
     internal val cursorRenderer: CursorRenderer = CursorRenderer(),
-    private val handwritingRenderer: com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer? = null,
+    internal val handwritingRenderer: com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer? = null,  // private → internal (Phase 2 변경)
     private val viewportManager: ViewportManager = ViewportManager(),
     private val renderCache: RenderCache = RenderCache()
 ) {

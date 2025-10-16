@@ -202,7 +202,12 @@ class MainEditorView @JvmOverloads constructor(
         val paragraphCount = document.sections.sumOf { it.paragraphs.size }
         Log.d("MainEditorView", "onDraw() - Paragraphs=$paragraphCount, Text='$totalText'")
 
-        // 1. Document 렌더링 (Pipeline에 위임 - 커서 제외)
+        // === 렌더링 순서 (Z-Order: 낮음 → 높음) ===
+
+        // 1. Document 렌더링 (Pipeline에 위임)
+        //    - 용지 배경 (흰색 A4)
+        //    - 텍스트 레이어 (Run)
+        //    - 완성된 손글씨 레이어 (DrawingElement)
         pipeline.renderDocumentOnly(
             canvas = canvas,
             document = document,
@@ -211,10 +216,93 @@ class MainEditorView @JvmOverloads constructor(
             }
         )
 
-        // 2. IME 상태 렌더링 (View가 직접 제어)
+        // 2. 실시간 스트로크 렌더링 (NEW - Phase 2)
+        //    - 손글씨 입력 모드에서 그리는 중인 스트로크
+        //    - 완성된 손글씨 위에, IME 상태 아래에 렌더링
+        renderLiveStroke(canvas, vm)
+
+        // 3. IME 상태 렌더링 (View가 직접 제어)
+        //    - Composing 텍스트 (한글 조합 중)
+        //    - 커서 (항상 최상단)
         renderIMEState(canvas, vm)
 
         canvas.restore()
+    }
+
+    /**
+     * 실시간 스트로크 렌더링 (그리는 중인 손글씨)
+     *
+     * 손글씨 입력 모드에서 현재 그리는 중인 스트로크를 실시간으로 렌더링합니다.
+     *
+     * Phase 2 통합:
+     * - StrokeEngine.getCurrentStroke()에서 현재 스트로크 조회
+     * - HandwritingRenderer.renderLiveStroke()에 위임
+     * - 손글씨 입력 모드가 아니면 스킵
+     *
+     * 책임:
+     * - 일시적 UI 상태 (그리는 중인 스트로크) 렌더링
+     * - 캐싱하지 않음 (동적 변화)
+     * - 완성된 DrawingElement 렌더링 후, IME 상태 렌더링 전에 호출
+     *
+     * 렌더링 순서:
+     * - 완성된 DrawingElement 렌더링 후
+     * - Composing 텍스트 + 커서 렌더링 전
+     *
+     * 성능 최적화:
+     * - 실시간 스트로크는 캐싱하지 않음 (동적 변화)
+     * - 빈 스트로크 스킵으로 불필요한 렌더링 방지
+     * - 60fps 목표 (16ms per frame)
+     *
+     * @param canvas 렌더링 대상 Canvas (translate 적용됨)
+     * @param vm EditorViewModel
+     *
+     * 주의:
+     * - 반드시 canvas.save() 이후, canvas.restore() 이전에 호출
+     * - HandwritingRenderer가 null이면 아무것도 렌더링하지 않음
+     * - 손글씨 입력 모드가 아니면 스킵
+     *
+     * 사용 예:
+     * ```kotlin
+     * override fun onDraw(canvas: Canvas) {
+     *     canvas.save()
+     *     canvas.translate(...)
+     *
+     *     pipeline.renderDocumentOnly(...)  // 1. Document 렌더링
+     *     renderLiveStroke(canvas, vm)      // 2. 실시간 스트로크 렌더링
+     *     renderIMEState(canvas, vm)        // 3. IME 상태 렌더링
+     *
+     *     canvas.restore()
+     * }
+     * ```
+     */
+    private fun renderLiveStroke(canvas: Canvas, vm: EditorViewModel) {
+        // 손글씨 입력 모드가 아니면 스킵
+        if (vm.viewState.value.inputMode != com.starpiece.docunote.presentation.ui.input.InputMode.HandwritingInput) {
+            return
+        }
+
+        // HandwritingRenderer 확인
+        val handwritingRenderer = renderingPipeline?.handwritingRenderer ?: run {
+            Log.w(TAG, "renderLiveStroke: handwritingRenderer not available")
+            return
+        }
+
+        // 현재 그리는 중인 스트로크 조회
+        val currentStroke = vm.strokeEngine.getCurrentStroke() ?: return
+
+        // 빈 스트로크 스킵
+        if (currentStroke.isEmpty()) {
+            return
+        }
+
+        // 실시간 렌더링 (캐싱 안 함)
+        try {
+            handwritingRenderer.renderLiveStroke(canvas, currentStroke)
+
+            Log.d(TAG, "renderLiveStroke: stroke rendered, points=${currentStroke.getPointCount()}")
+        } catch (e: Exception) {
+            Log.e(TAG, "renderLiveStroke: failed to render stroke", e)
+        }
     }
 
     /**
