@@ -162,6 +162,9 @@ class MainEditorView @JvmOverloads constructor(
      * - 배경 흰색
      * - 스크롤 적용 (translate)
      *
+     * Phase 2 개선:
+     * - PositionCalculator에 Viewport 정보 제공
+     *
      * Phase 2+:
      * - 더블 버퍼링
      * - Dirty region 추적
@@ -172,6 +175,12 @@ class MainEditorView @JvmOverloads constructor(
         // ViewModel 또는 RenderingPipeline이 없으면 빈 화면
         val vm = viewModel ?: return
         val pipeline = renderingPipeline ?: return
+
+        // Phase 2: PositionCalculator에 Viewport 상태 제공
+        vm.positionCalculator?.setViewportState(
+            headerHeightPx = headerHeightPx,
+            scrollY = scrollY
+        )
 
         // 배경 그리기
         canvas.drawColor(ContextCompat.getColor(context, R.color.background_editor))
@@ -506,11 +515,11 @@ class MainEditorView @JvmOverloads constructor(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         Log.d("MainEditorView", "onTouchEvent() - action=${event.action}, x=${event.x}, y=${event.y}, scrollY=$scrollY")
 
-        // Phase 2: InputHandlerManager 우선 호출 (손글씨 입력 지원)
-        inputHandlerManager?.let { manager ->
-            if (manager.handleTouchEvent(event)) {
-                Log.d("MainEditorView", "Touch event handled by InputHandlerManager")
-                return true  // InputHandler가 처리했으면 true 반환
+        // Phase 2: ViewModel을 통한 간접 접근 (MVVM 패턴 완성)
+        viewModel?.let { vm ->
+            if (vm.handleTouchEvent(event)) {
+                Log.d("MainEditorView", "Touch event handled by ViewModel")
+                return true
             }
         }
 
@@ -541,12 +550,9 @@ class MainEditorView @JvmOverloads constructor(
                 } else {
                     // 싱글탭: 커서 이동
                     Log.d("MainEditorView", "Single-tap detected: moving cursor")
-                    // headerHeightPx를 빼서 문서 콘텐츠 영역의 실제 좌표로 변환
-                    // onDraw()에서 canvas.translate(0f, headerHeightPx - scrollY)로 렌더링하므로
-                    // 터치 좌표도 동일한 오프셋을 고려해야 함
-                    val adjustedY = event.y + scrollY - headerHeightPx
-                    Log.d("MainEditorView", "Adjusted coordinates - x=${event.x}, adjustedY=$adjustedY (scrollY=$scrollY, HEADER=$headerHeightPx)")
-                    handleTap(event.x, adjustedY)
+                    // Phase 2 개선: PositionCalculator가 viewport 변환을 처리하므로
+                    // Screen Space 좌표를 그대로 전달
+                    handleTap(event.x, event.y)
                 }
 
                 performClick() // 접근성 지원
@@ -681,10 +687,18 @@ class MainEditorView @JvmOverloads constructor(
      * onSizeChanged - 화면 크기 변경
      *
      * 화면 크기가 변경될 때 (회전, 멀티윈도우 등) 뷰포트를 업데이트합니다.
+     *
+     * Phase 2: PositionCalculator에도 viewport 상태 업데이트
      */
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         updateViewport()
+
+        // Phase 2: Viewport 상태 업데이트
+        viewModel?.positionCalculator?.setViewportState(
+            headerHeightPx = headerHeightPx,
+            scrollY = scrollY
+        )
     }
 
     /**

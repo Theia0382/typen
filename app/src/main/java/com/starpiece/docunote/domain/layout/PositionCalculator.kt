@@ -28,15 +28,23 @@ import com.starpiece.docunote.domain.layout.model.*
  * - 줌/패닝 지원
  * - 공간 인덱싱 최적화
  *
+ * 좌표 공간 정의 (Phase 2 명확화):
+ * - Screen Space: 디바이스 화면 좌표 (원점 = 화면 왼쪽 상단)
+ * - Content Space: 문서 콘텐츠 좌표 (원점 = 문서 첫 페이지 왼쪽 상단)
+ * - Document EMU: .docx 표준 좌표 (원점 = 문서 시작점)
+ *
  * 사용 예:
  * ```kotlin
  * val calculator = PositionCalculatorImpl(document, screenDensity)
  *
- * // 사용자 터치 처리
+ * // Viewport 설정 (MainEditorView에서 호출)
+ * calculator.setViewportState(headerHeightPx = 96f, scrollY = 0f)
+ *
+ * // 사용자 터치 처리 (Screen Space 좌표 그대로 전달)
  * val position = calculator.hitTest(touchX, touchY)
  * textEditor.setCursor(position.paragraph, position.run, position.offset)
  *
- * // 손글씨 입력 처리
+ * // 손글씨 입력 처리 (Screen Space 좌표 그대로 전달)
  * val coord = calculator.screenToDocumentEMU(touchX, touchY)
  * handwritingEngine.addStrokePoint(coord.x_EMU, coord.y_EMU)
  * ```
@@ -44,12 +52,29 @@ import com.starpiece.docunote.domain.layout.model.*
 interface PositionCalculator {
 
     /**
+     * Viewport Transform 상태 설정
+     *
+     * MainEditorView에서 onDraw() 또는 onSizeChanged() 시 호출하여
+     * 현재 뷰포트의 스크롤 및 헤더 오프셋 정보를 제공합니다.
+     *
+     * 이 정보는 Screen Space → Content Space 변환에 사용됩니다.
+     *
+     * @param headerHeightPx 헤더 영역 높이 (픽셀)
+     * @param scrollY 수직 스크롤 위치 (픽셀)
+     */
+    fun setViewportState(headerHeightPx: Float, scrollY: Float)
+
+    /**
      * 화면 픽셀 좌표를 문서 EMU 좌표로 변환
      *
      * 손글씨/도형 입력 시 터치 좌표를 문서 좌표로 변환하는 데 사용됩니다.
      *
-     * @param screenX 화면 픽셀 X 좌표
-     * @param screenY 화면 픽셀 Y 좌표
+     * Phase 2 개선:
+     * - Screen Space → Content Space → Document EMU 변환을 내부에서 처리
+     * - setViewportState()로 제공된 viewport 정보를 사용
+     *
+     * @param screenX 화면 픽셀 X 좌표 (Screen Space)
+     * @param screenY 화면 픽셀 Y 좌표 (Screen Space)
      * @return 문서 EMU 좌표 + 소속 Section/Paragraph
      *
      * MVP 간소화:
@@ -101,9 +126,14 @@ interface PositionCalculator {
 }
 
 /**
- * PositionCalculator 기본 구현 (MVP Phase 1)
+ * PositionCalculator 기본 구현 (MVP Phase 1, Phase 2 Viewport 지원)
  *
  * 화면과 문서 좌표 간 변환 및 hit test를 수행합니다.
+ *
+ * Phase 2 개선:
+ * - Viewport Transform 정보 관리 (헤더 높이, 스크롤 위치)
+ * - Screen Space → Content Space 자동 변환
+ * - 모든 InputHandler가 동일한 좌표 공간 사용 가능
  *
  * @property document 대상 문서
  * @property screenDensity 디바이스 화면 DPI (예: 320.0)
@@ -126,6 +156,10 @@ class PositionCalculatorImpl(
     // MVP: 고정값 사용, Phase 2에서 동적으로 변경
     private var screenWidth: Float = 2560f  // 일반적인 태블릿 가로 해상도
     private var screenHeight: Float = 1600f // 일반적인 태블릿 세로 해상도
+
+    // Viewport Transform 정보 (Phase 2)
+    private var headerHeightPx: Float = 0f
+    private var scrollY: Float = 0f
 
     /**
      * 화면 크기 설정
@@ -151,17 +185,49 @@ class PositionCalculatorImpl(
         return screenDensity * 160f
     }
 
-    override fun screenToDocumentEMU(screenX: Float, screenY: Float): DocumentCoordinate {
-        // 1. 화면 범위 클램핑 (화면 밖 좌표 보정)
-        val clampedX = screenX.coerceIn(0f, screenWidth)
-        val clampedY = screenY.coerceIn(0f, screenHeight)
+    override fun setViewportState(headerHeightPx: Float, scrollY: Float) {
+        this.headerHeightPx = headerHeightPx
+        this.scrollY = scrollY
+        Log.d("PositionCalculator", "setViewportState() - headerHeightPx=$headerHeightPx, scrollY=$scrollY")
+    }
 
-        // 2. 픽셀 → EMU 변환 (DPI 사용)
+    /**
+     * Screen Space → Content Space 변환
+     *
+     * 화면 좌표를 문서 콘텐츠 좌표로 변환합니다.
+     * setViewportState()로 설정된 viewport 정보를 사용합니다.
+     *
+     * 변환 공식:
+     * - contentX = screenX (수평 스크롤 없음)
+     * - contentY = screenY + scrollY - headerHeightPx
+     *
+     * @param screenX Screen Space X 좌표 (픽셀)
+     * @param screenY Screen Space Y 좌표 (픽셀)
+     * @return Content Space 좌표 (픽셀)
+     */
+    private fun screenToContentCoordinates(screenX: Float, screenY: Float): Pair<Float, Float> {
+        val contentX = screenX
+        val contentY = screenY + scrollY - headerHeightPx
+
+        Log.d("PositionCalculator", "screenToContentCoordinates() - screen($screenX, $screenY) → content($contentX, $contentY) [scrollY=$scrollY, header=$headerHeightPx]")
+
+        return Pair(contentX, contentY)
+    }
+
+    override fun screenToDocumentEMU(screenX: Float, screenY: Float): DocumentCoordinate {
+        // 1. Screen Space → Content Space 변환 (Phase 2 개선)
+        val (contentX, contentY) = screenToContentCoordinates(screenX, screenY)
+
+        // 2. 화면 범위 클램핑 (화면 밖 좌표 보정)
+        val clampedX = contentX.coerceIn(0f, screenWidth)
+        val clampedY = contentY.coerceIn(0f, screenHeight)
+
+        // 3. 픽셀 → EMU 변환 (DPI 사용)
         val dpi = getDPI() // screenDensity × 160
         val emuX = CoordinateSystem.pixelToEMU(clampedX, dpi)
         val emuY = CoordinateSystem.pixelToEMU(clampedY, dpi)
 
-        Log.d("PositionCalculator", "screenToDocumentEMU() - screenY=$screenY → emuY=$emuY (dpi=$dpi)")
+        Log.d("PositionCalculator", "screenToDocumentEMU() - screen($screenX, $screenY) → content($contentX, $contentY) → EMU($emuX, $emuY) [dpi=$dpi]")
 
         // 3. EMU 좌표로 Section 찾기
         val section = findSectionAt(emuY) ?: run {

@@ -102,7 +102,7 @@ class EditorViewModel(
     val textEditorEngine: TextEditorEngine, // public: MainEditorView에서 Document 접근 필요
     val renderingPipeline: RenderingPipeline, // public: MainEditorView에서 접근 필요
     val layoutEngine: LayoutEngine, // public: MainEditorView에서 getDocumentHeight() 접근 필요
-    private val positionCalculator: PositionCalculator,
+    val positionCalculator: PositionCalculator, // public: MainEditorView에서 setViewportState() 호출 필요 (Phase 2)
     private val cursorManager: CursorManager,
     private val documentRepository: com.starpiece.docunote.domain.document.repository.DocumentRepository, // 문서 저장소
     val strokeEngine: StrokeEngine, // public: HandwritingInputHandler에서 접근 필요 (Phase 2+)

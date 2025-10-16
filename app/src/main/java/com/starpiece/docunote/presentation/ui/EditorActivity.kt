@@ -96,7 +96,8 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
 
     // ViewModel (Jetpack ViewModel) - DocumentRepository 주입
     // Phase 2 개선: TextInputViewProvider(this) 전달
-    private val viewModel: EditorViewModel by viewModels {
+    // internal: 단위 테스트에서 접근 가능하도록 설정
+    internal val viewModel: EditorViewModel by viewModels {
         val app = application as DocunoteApplication
         EditorViewModelFactory(
             context = applicationContext,
@@ -167,10 +168,9 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         viewModel.initInputHandlers()
         Log.d("EditorActivity", "InputHandlerManager initialized")
 
-        // MainEditorView에 InputHandlerManager 연결 (손글씨 입력 지원)
-        // 주의: ViewModel.handleTouchEvent()를 통해 간접 접근
-        // MainEditorView는 viewModel.handleTouchEvent()를 호출
-        Log.d("EditorActivity", "InputHandlerManager connected to MainEditorView via ViewModel")
+        // MainEditorView는 ViewModel.handleTouchEvent()를 통해 InputHandlerManager에 간접 접근
+        // MVVM 패턴: View → ViewModel → InputHandlerManager
+        Log.d("EditorActivity", "InputHandlerManager ready for touch event delegation via ViewModel")
 
         // 키보드 단축키 설정 (Phase 2 준비)
         setupKeyboardShortcuts()
