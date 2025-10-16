@@ -231,13 +231,12 @@ class HandwritingInputHandler(
             pressure = pressure
         )
 
-        // 스트로크 완료
+        // 스트로크 완료 및 Document에 추가
+        // StrokeEngine.endStroke()에서 자동으로 DrawingElement 생성 후
+        // targetParagraph.addElement(drawingElement) 호출됨
         val finishedStroke = strokeEngine.endStroke()
 
-        Log.d(TAG, "handleActionUp: Stroke completed - points=${finishedStroke.getPointCount()}, length=${finishedStroke.estimateLength()}, toolType=${InputSourceFilter.getToolTypeString(event)}")
-
-        // Document에 추가 (Phase 6에서 구현)
-        // viewModel.addHandwritingStroke(finishedStroke)
+        Log.d(TAG, "handleActionUp: Stroke completed and added to document - points=${finishedStroke.getPointCount()}, length=${finishedStroke.estimateLength()}, toolType=${InputSourceFilter.getToolTypeString(event)}")
 
         // VelocitySimulator 정리
         recycleVelocitySimulator()
