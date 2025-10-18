@@ -4,18 +4,18 @@ Docunote MVP 전체 개발 일정 및 단계별 계획
 
 ## 📌 최신 버전
 
-**[v0.6](Loadmap/MVP-로드맵-v0.6)** - 현재 최신 로드맵
+**[v0.6](Docs/Plan/Loadmap/MVP-로드맵-v0.6)** - 현재 최신 로드맵
 
 ## 📚 버전 히스토리
 
 | 버전 | 문서 | 주요 변경사항 |
 |------|------|--------------|
-| v0.6 | [MVP-로드맵-v0.6](Loadmap/MVP-로드맵-v0.6) | 최신 진행상황 반영 |
-| v0.5 | [MVP-로드맵-v0.5](Loadmap/MVP-로드맵-v0.5) | Phase 2 일정 조정 |
-| v0.4 | [MVP-로드맵-v0.4](Loadmap/MVP-로드맵-v0.4) | Phase 1 완료 반영 |
-| v0.3 | [MVP-로드맵-v0.3](Loadmap/MVP-로드맵-v0.3) | 세부 일정 추가 |
-| v0.2 | [MVP-로드맵-v0.2](Loadmap/MVP-로드맵-v0.2) | 범위 조정 |
-| v0.1 | [MVP-로드맵-v0.1](Loadmap/MVP-로드맵-v0.1) | 초기 버전 |
+| v0.6 | [MVP-로드맵-v0.6](Docs/Plan/Loadmap/MVP-로드맵-v0.6) | 최신 진행상황 반영 |
+| v0.5 | [MVP-로드맵-v0.5](Docs/Plan/Loadmap/MVP-로드맵-v0.5) | Phase 2 일정 조정 |
+| v0.4 | [MVP-로드맵-v0.4](Docs/Plan/Loadmap/MVP-로드맵-v0.4) | Phase 1 완료 반영 |
+| v0.3 | [MVP-로드맵-v0.3](Docs/Plan/Loadmap/MVP-로드맵-v0.3) | 세부 일정 추가 |
+| v0.2 | [MVP-로드맵-v0.2](Docs/Plan/Loadmap/MVP-로드맵-v0.2) | 범위 조정 |
+| v0.1 | [MVP-로드맵-v0.1](Docs/Plan/Loadmap/MVP-로드맵-v0.1) | 초기 버전 |
 
 ## 🎯 MVP 목표
 
@@ -63,4 +63,4 @@ Overall  ███████████░░░░░░░░░  53%
 
 ---
 
-[← 프로젝트 계획으로 돌아가기](../Plan)
+[← 프로젝트 계획으로 돌아가기](Docs/Plan)

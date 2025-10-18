@@ -4,7 +4,7 @@ Phase 2 상세 개발 계획 및 진행 상황
 
 ## 📌 계획 문서
 
-**[Phase 2 개발계획 v1.0](Phase2/Phase2-개발계획-v1.0)** - 손글씨 모듈 구현 계획
+**[Phase 2 개발계획 v1.0](Docs/Plan/Phase2/Phase2-개발계획-v1.0)** - 손글씨 모듈 구현 계획
 
 ## 🎯 Phase 2 목표
 
@@ -102,4 +102,4 @@ class StrokeRenderer {
 
 ---
 
-[← 프로젝트 계획으로 돌아가기](../Plan)
+[← 프로젝트 계획으로 돌아가기](Docs/Plan)

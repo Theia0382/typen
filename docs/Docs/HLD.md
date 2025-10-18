@@ -4,23 +4,23 @@ Docunote 시스템 전체 아키텍처 설계 문서
 
 ## 📌 최신 버전
 
-**[v0.12](HLD/docunote-hld-0.12)** - 현재 최신 버전
+**[v0.12](Docs/HLD/docunote-hld-0.12)** - 현재 최신 버전
 
 ## 📚 버전 히스토리
 
 | 버전 | 문서 | 주요 변경사항 |
 |------|------|--------------|
-| v0.12 | [docunote-hld-0.12](HLD/docunote-hld-0.12) | 최신 버전 |
-| v0.11 | [docunote-hld-0.11](HLD/docunote-hld-0.11) | |
-| v0.10 | [docunote-hld-0.10](HLD/docunote-hld-0.10) | |
-| v0.9 | [docunote-hld-0.9](HLD/docunote-hld-0.9) | |
-| v0.7 | [docunote-hld-0.7](HLD/docunote-hld-0.7) | |
-| v0.6 | [docunote-hld-0.6](HLD/docunote-hld-0.6) | |
-| v0.5 | [docunote-hld-0.5](HLD/docunote-hld-0.5) | |
-| v0.4 | [docunote-hld-0.4](HLD/docunote-hld-0.4) | |
-| v0.3 | [docunote-hld-0.3](HLD/docunote-hld-0.3) | |
-| v0.2 | [docunote-hld-0.2](HLD/docunote-hld-0.2) | |
-| v0.1 | [docunote-hld-0.1](HLD/docunote-hld-0.1) | 초기 버전 |
+| v0.12 | [docunote-hld-0.12](Docs/HLD/docunote-hld-0.12) | 최신 버전 |
+| v0.11 | [docunote-hld-0.11](Docs/HLD/docunote-hld-0.11) | |
+| v0.10 | [docunote-hld-0.10](Docs/HLD/docunote-hld-0.10) | |
+| v0.9 | [docunote-hld-0.9](Docs/HLD/docunote-hld-0.9) | |
+| v0.7 | [docunote-hld-0.7](Docs/HLD/docunote-hld-0.7) | |
+| v0.6 | [docunote-hld-0.6](Docs/HLD/docunote-hld-0.6) | |
+| v0.5 | [docunote-hld-0.5](Docs/HLD/docunote-hld-0.5) | |
+| v0.4 | [docunote-hld-0.4](Docs/HLD/docunote-hld-0.4) | |
+| v0.3 | [docunote-hld-0.3](Docs/HLD/docunote-hld-0.3) | |
+| v0.2 | [docunote-hld-0.2](Docs/HLD/docunote-hld-0.2) | |
+| v0.1 | [docunote-hld-0.1](Docs/HLD/docunote-hld-0.1) | 초기 버전 |
 
 ## 📖 HLD 문서 구조
 
@@ -37,4 +37,4 @@ HLD 문서는 다음 내용을 포함합니다:
 
 ---
 
-[← 설계 문서로 돌아가기](../Docs)
+[← 설계 문서로 돌아가기](Docs)
