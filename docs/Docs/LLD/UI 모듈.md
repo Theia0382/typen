@@ -4,19 +4,19 @@
 
 ## 📌 최신 버전
 
-**[v0.7-MVP](Docs/LLD/UI%20모듈/docunote-lld-ui-v0.7-MVP)** - 현재 최신 버전
+**[v0.7-MVP](/Docs/LLD/UI%20모듈/docunote-lld-ui-v0.7-MVP)** - 현재 최신 버전
 
 ## 📚 버전 히스토리
 
 | 버전 | 문서 | 주요 변경사항 |
 |------|------|--------------|
-| v0.7 | [docunote-lld-ui-v0.7-MVP](Docs/LLD/UI%20모듈/docunote-lld-ui-v0.7-MVP) | v0.4 내용 복원 및 v0.5/v0.6 통합 |
-| v0.6 | [docunote-lld-ui-v0.6-MVP](Docs/LLD/UI%20모듈/docunote-lld-ui-v0.6-MVP) | |
-| v0.5 | [docunote-lld-ui-v0.5-MVP](Docs/LLD/UI%20모듈/docunote-lld-ui-v0.5-MVP) | |
-| v0.4 | [docunote-lld-ui-v0.4-MVP](Docs/LLD/UI%20모듈/docunote-lld-ui-v0.4-MVP) | |
-| v0.3 | [docunote-lld-ui-v0.3-MVP](Docs/LLD/UI%20모듈/docunote-lld-ui-v0.3-MVP) | |
-| v0.2 | [docunote-lld-ui-v0.2-MVP](Docs/LLD/UI%20모듈/docunote-lld-ui-v0.2-MVP) | |
-| v0.1 | [docunote-lld-ui-v0.1-MVP](Docs/LLD/UI%20모듈/docunote-lld-ui-v0.1-MVP) | 초기 버전 |
+| v0.7 | [docunote-lld-ui-v0.7-MVP](/Docs/LLD/UI%20모듈/docunote-lld-ui-v0.7-MVP) | v0.4 내용 복원 및 v0.5/v0.6 통합 |
+| v0.6 | [docunote-lld-ui-v0.6-MVP](/Docs/LLD/UI%20모듈/docunote-lld-ui-v0.6-MVP) | |
+| v0.5 | [docunote-lld-ui-v0.5-MVP](/Docs/LLD/UI%20모듈/docunote-lld-ui-v0.5-MVP) | |
+| v0.4 | [docunote-lld-ui-v0.4-MVP](/Docs/LLD/UI%20모듈/docunote-lld-ui-v0.4-MVP) | |
+| v0.3 | [docunote-lld-ui-v0.3-MVP](/Docs/LLD/UI%20모듈/docunote-lld-ui-v0.3-MVP) | |
+| v0.2 | [docunote-lld-ui-v0.2-MVP](/Docs/LLD/UI%20모듈/docunote-lld-ui-v0.2-MVP) | |
+| v0.1 | [docunote-lld-ui-v0.1-MVP](/Docs/LLD/UI%20모듈/docunote-lld-ui-v0.1-MVP) | 초기 버전 |
 
 ## 🎯 모듈 책임
 
@@ -39,4 +39,4 @@
 
 ---
 
-[← LLD 목록으로 돌아가기](Docs/LLD)
+[← LLD 목록으로 돌아가기](/Docs/LLD)
