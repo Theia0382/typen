@@ -4,7 +4,7 @@
 
 ## 📄 테스트 문서
 
-### [P0 Critical 테스트 보고서](layout/p0-critical-test-report)
+### [P0 Critical 테스트 보고서](Docs/Test/modules/layout/p0-critical-test-report)
 레이아웃 모듈의 핵심 기능 테스트 결과
 
 ## 🎯 테스트 범위
@@ -46,4 +46,4 @@
 
 ---
 
-[← 모듈별 테스트로 돌아가기](../modules)
+[← 모듈별 테스트로 돌아가기](Docs/Test/modules)
