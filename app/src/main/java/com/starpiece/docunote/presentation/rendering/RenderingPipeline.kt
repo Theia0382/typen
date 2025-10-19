@@ -516,14 +516,20 @@ class RenderingPipeline(
             return
         }
 
-        // Paragraph 시작 위치를 화면 좌표로 변환
-        val topLeft = positionCalculator.documentToScreenPixel(bounds.left, bounds.top)
+        // ✅ FIX: getParagraphScreenPosition() 사용 (DRY 준수)
+        // PositionCalculator.findRunAt()과 정확히 동일한 좌표 계산
+        val viewportState = com.starpiece.docunote.domain.layout.ViewportState(
+            viewport = viewportManager.getViewport(),
+            dpi = actualDPI
+        )
+        val position = positionCalculator.getParagraphScreenPosition(bounds, viewportState)
+        val paragraphStartX = position.x
 
         val firstRunText = paragraph.runs.filterIsInstance<Run>().firstOrNull()?.text ?: "(empty)"
-        Log.d("RenderingPipeline", "renderParagraph() - text='$firstRunText', boundsEMU(top=${bounds.top}, bottom=${bounds.bottom}), screenY=${topLeft.y}, baselineY=$baselineY, runs=${paragraph.runs.size}")
+        Log.d("RenderingPipeline", "renderParagraph() - text='$firstRunText', boundsEMU(top=${bounds.top}, bottom=${bounds.bottom}), paragraphStartX=$paragraphStartX, baselineY=$baselineY, runs=${paragraph.runs.size}")
 
         // 현재 X 위치 (Run 누적)
-        var currentX = topLeft.x
+        var currentX = paragraphStartX
 
         // 각 Run 렌더링
         paragraph.runs.forEach { element ->
