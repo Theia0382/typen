@@ -67,16 +67,14 @@ class PositionCalculatorStatelessTest {
 
         // Paragraph 1: "Hello World"
         val paragraph1 = Paragraph()
-        val run1 = Run(text = "Hello World")
-        run1.format = TextFormat.default()
-        paragraph1.addRun(run1)
+        val run1 = Run(text = "Hello World", format = TextFormat())
+        paragraph1.addElement(run1)
         section.addParagraph(paragraph1)
 
         // Paragraph 2: "Second Line"
         val paragraph2 = Paragraph()
-        val run2 = Run(text = "Second Line")
-        run2.format = TextFormat.default()
-        paragraph2.addRun(run2)
+        val run2 = Run(text = "Second Line", format = TextFormat())
+        paragraph2.addElement(run2)
         section.addParagraph(paragraph2)
 
         document.addSection(section)

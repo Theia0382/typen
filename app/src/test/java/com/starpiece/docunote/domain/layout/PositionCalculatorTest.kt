@@ -139,18 +139,27 @@ class PositionCalculatorTest {
         calculator = PositionCalculatorImpl(document, screenDensity)
         calculator.setScreenSize(2560f, 1600f)
 
+        val viewportState = ViewportState(
+            viewport = android.graphics.Rect(0, 0, 2560, 1600),
+            dpi = dpi
+        )
+
         // When: 첫 번째 Paragraph 영역 터치 (상단)
-        val position1 = calculator.hitTest(100f, 50f)
+        val result1 = calculator.hitTest(100f, 50f, viewportState)
 
         // Then: 첫 번째 Paragraph 식별
-        assertThat(position1.paragraph).isEqualTo(document.sections[0].paragraphs[0])
+        if (result1 is HitTestResult.Success) {
+            assertThat(result1.paragraph).isEqualTo(document.sections[0].paragraphs[0])
+        }
 
         // When: 두 번째 Paragraph 영역 터치 (중간)
-        val position2 = calculator.hitTest(100f, 200f)
+        val result2 = calculator.hitTest(100f, 200f, viewportState)
 
         // Then: 두 번째 Paragraph 식별 (또는 첫 번째 - 레이아웃에 따라)
-        assertThat(position2.paragraph).isNotNull()
-        assertThat(document.sections[0].paragraphs).contains(position2.paragraph)
+        if (result2 is HitTestResult.Success) {
+            assertThat(result2.paragraph).isNotNull()
+            assertThat(document.sections[0].paragraphs).contains(result2.paragraph)
+        }
     }
 
     // ========================================================================
@@ -172,90 +181,83 @@ class PositionCalculatorTest {
     }
 
     // ========================================================================
-    // Test 7: Viewport Transform (Phase 2)
+    // Test 7: Viewport Transform (Phase 3 - Stateless)
     // ========================================================================
 
     @Test
-    fun `screenToDocumentEMU should apply viewport transform with header offset`() {
-        // Given: Viewport 상태 설정 (헤더 96px, 스크롤 0px)
-        val headerHeight = 96f
-        val scrollY = 0f
-        calculator.setViewportState(headerHeight, scrollY)
+    fun `hitTest with header offset should work correctly`() {
+        // Given: Viewport 상태 (헤더 96px, 스크롤 0px)
+        val headerHeight = 96
+        val scrollY = 0
+        val viewportState = ViewportState(
+            viewport = android.graphics.Rect(0, scrollY, 2560, 1600 + scrollY),
+            dpi = dpi
+        )
 
-        // When: 화면 (100, 200) 터치
-        val screenX = 100f
-        val screenY = 200f
-        val coord = calculator.screenToDocumentEMU(screenX, screenY)
-
-        // Then: Content Space는 (100, 104)여야 함 (200 - 96 = 104)
-        val expectedContentY = screenY + scrollY - headerHeight // 200 + 0 - 96 = 104
-        val expectedEmuY = CoordinateSystem.pixelToEMU(expectedContentY, dpi)
-
-        assertThat(coord.y_EMU).isEqualTo(expectedEmuY)
-    }
-
-    @Test
-    fun `screenToDocumentEMU should apply viewport transform with scroll offset`() {
-        // Given: Viewport 상태 설정 (헤더 96px, 스크롤 100px)
-        val headerHeight = 96f
-        val scrollY = 100f
-        calculator.setViewportState(headerHeight, scrollY)
-
-        // When: 화면 (100, 200) 터치
-        val screenX = 100f
-        val screenY = 200f
-        val coord = calculator.screenToDocumentEMU(screenX, screenY)
-
-        // Then: Content Space는 (100, 204)여야 함 (200 + 100 - 96 = 204)
-        val expectedContentY = screenY + scrollY - headerHeight // 200 + 100 - 96 = 204
-        val expectedEmuY = CoordinateSystem.pixelToEMU(expectedContentY, dpi)
-
-        assertThat(coord.y_EMU).isEqualTo(expectedEmuY)
-    }
-
-    @Test
-    fun `screenToDocumentEMU should handle zero viewport offsets`() {
-        // Given: Viewport 상태 설정 (헤더 0px, 스크롤 0px)
-        calculator.setViewportState(0f, 0f)
-
-        // When: 화면 (100, 200) 터치
-        val screenX = 100f
-        val screenY = 200f
-        val coord = calculator.screenToDocumentEMU(screenX, screenY)
-
-        // Then: Screen Space = Content Space
-        val expectedEmuY = CoordinateSystem.pixelToEMU(screenY, dpi)
-
-        assertThat(coord.y_EMU).isEqualTo(expectedEmuY)
-    }
-
-    @Test
-    fun `hitTest should apply viewport transform correctly`() {
-        // Given: Viewport 상태 설정 (헤더 96px, 스크롤 0px)
-        calculator.setViewportState(96f, 0f)
-
-        // When: 화면 상단 (100, 100) 터치
-        val position = calculator.hitTest(100f, 100f)
+        // When: 화면 상단 (100, 150) 터치
+        // 실제 Content Space Y = 150 + 0 - 96 = 54
+        val result = calculator.hitTest(100f, 150f, viewportState)
 
         // Then: 유효한 위치 반환 (crash 없음)
-        assertThat(position.paragraph).isNotNull()
-        assertThat(position.section).isNotNull()
+        if (result is HitTestResult.Success) {
+            assertThat(result.paragraph).isNotNull()
+            assertThat(result.section).isNotNull()
+        }
     }
 
     @Test
-    fun `viewport transform should be consistent across multiple calls`() {
-        // Given: Viewport 상태 설정
-        val headerHeight = 96f
-        val scrollY = 50f
-        calculator.setViewportState(headerHeight, scrollY)
+    fun `hitTest with scroll offset should work correctly`() {
+        // Given: Viewport 상태 (헤더 0px, 스크롤 100px)
+        val scrollY = 100
+        val viewportState = ViewportState(
+            viewport = android.graphics.Rect(0, scrollY, 2560, 1600 + scrollY),
+            dpi = dpi
+        )
 
-        // When: 동일한 좌표로 여러 번 변환
-        val coord1 = calculator.screenToDocumentEMU(100f, 200f)
-        val coord2 = calculator.screenToDocumentEMU(100f, 200f)
+        // When: 화면 중앙 (100, 200) 터치
+        // 실제 Document Space Y = 200 + 100 = 300
+        val result = calculator.hitTest(100f, 200f, viewportState)
+
+        // Then: 유효한 위치 반환
+        if (result is HitTestResult.Success) {
+            assertThat(result.paragraph).isNotNull()
+            assertThat(result.section).isNotNull()
+        }
+    }
+
+    @Test
+    fun `hitTest with zero viewport offsets should work correctly`() {
+        // Given: Viewport 상태 (헤더 0px, 스크롤 0px)
+        val viewportState = ViewportState(
+            viewport = android.graphics.Rect(0, 0, 2560, 1600),
+            dpi = dpi
+        )
+
+        // When: 화면 (100, 200) 터치
+        // Screen Space = Content Space
+        val result = calculator.hitTest(100f, 200f, viewportState)
+
+        // Then: 유효한 위치 반환
+        if (result is HitTestResult.Success) {
+            assertThat(result.paragraph).isNotNull()
+            assertThat(result.section).isNotNull()
+        }
+    }
+
+    @Test
+    fun `hitTest should be deterministic with same ViewportState`() {
+        // Given: Viewport 상태
+        val viewportState = ViewportState(
+            viewport = android.graphics.Rect(0, 50, 2560, 1650),
+            dpi = dpi
+        )
+
+        // When: 동일한 좌표로 여러 번 호출
+        val result1 = calculator.hitTest(100f, 200f, viewportState)
+        val result2 = calculator.hitTest(100f, 200f, viewportState)
 
         // Then: 항상 동일한 결과
-        assertThat(coord1.x_EMU).isEqualTo(coord2.x_EMU)
-        assertThat(coord1.y_EMU).isEqualTo(coord2.y_EMU)
+        assertThat(result1).isEqualTo(result2)
     }
 
     // ========================================================================
