@@ -1,7 +1,9 @@
 package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.TextAlignment
+import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.model.CursorDirection
 import com.starpiece.docunote.domain.editor.model.CursorPosition
 import com.starpiece.docunote.domain.editor.model.DeleteDirection
@@ -258,4 +260,64 @@ interface TextEditorEngine {
      * ```
      */
     fun getDocument(): Document
+
+    /**
+     * 선택 영역 삭제
+     *
+     * Phase 2 추가 기능:
+     * Paragraph offset 기반으로 지정된 범위의 텍스트를 삭제합니다.
+     * Run 분할 및 병합이 자동으로 처리됩니다.
+     *
+     * 알고리즘:
+     * 1. Paragraph offset → (Run, Run offset) 매핑
+     * 2. Run 분할 (필요 시)
+     * 3. 텍스트 삭제
+     * 4. Run 병합 (서식 동일 시)
+     *
+     * @param paragraph 대상 Paragraph
+     * @param startOffset 시작 offset (0-based, inclusive)
+     * @param endOffset 종료 offset (0-based, exclusive)
+     *
+     * 사용 예시:
+     * ```kotlin
+     * // "Hello World"에서 [0, 5) 삭제 → " World"
+     * textEditorEngine.deleteRange(paragraph, 0, 5)
+     * ```
+     */
+    fun deleteRange(paragraph: Paragraph, startOffset: Int, endOffset: Int)
+
+    /**
+     * 선택 영역에 서식 적용
+     *
+     * Phase 2 추가 기능:
+     * Paragraph offset 기반으로 지정된 범위에 서식을 적용합니다.
+     * Run 분할 및 병합이 자동으로 처리됩니다.
+     *
+     * 알고리즘:
+     * 1. Paragraph offset → (Run, Run offset) 매핑
+     * 2. Run 분할 (시작/종료 경계)
+     * 3. 서식 적용
+     * 4. Run 병합 (서식 동일 시)
+     *
+     * @param paragraph 대상 Paragraph
+     * @param startOffset 시작 offset (0-based, inclusive)
+     * @param endOffset 종료 offset (0-based, exclusive)
+     * @param format 적용할 서식
+     *
+     * 사용 예시:
+     * ```kotlin
+     * // "Hello World"에서 [0, 5)에 Bold 적용
+     * textEditorEngine.applyFormatToRange(
+     *     paragraph, 0, 5,
+     *     TextFormat(bold = true)
+     * )
+     * // → Run 분할: "Hello" (Bold) + " World" (Normal)
+     * ```
+     */
+    fun applyFormatToRange(
+        paragraph: Paragraph,
+        startOffset: Int,
+        endOffset: Int,
+        format: TextFormat
+    )
 }

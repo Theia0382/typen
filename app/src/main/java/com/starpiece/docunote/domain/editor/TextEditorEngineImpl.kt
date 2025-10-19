@@ -697,4 +697,254 @@ class TextEditorEngineImpl(
         // 커서 위치는 유지 (offset 기준)
         return newRun
     }
+
+    // --- Phase 2: Selection Operations ---
+
+    /**
+     * 선택 영역 삭제 (Phase 2)
+     *
+     * Paragraph offset 기반으로 지정된 범위의 텍스트를 삭제합니다.
+     * Run 분할 및 병합이 자동으로 처리됩니다.
+     *
+     * 알고리즘:
+     * 1. Paragraph offset → (Run, Run offset) 매핑
+     * 2. Run 분할 (필요 시)
+     * 3. 범위 내 Run 삭제 또는 부분 텍스트 삭제
+     * 4. Run 병합 (서식 동일 시)
+     *
+     * @param paragraph 대상 Paragraph
+     * @param startOffset 시작 offset (0-based, inclusive)
+     * @param endOffset 종료 offset (0-based, exclusive)
+     */
+    override fun deleteRange(paragraph: Paragraph, startOffset: Int, endOffset: Int) {
+        require(startOffset >= 0 && endOffset <= paragraph.getTextLength()) {
+            "Invalid range: [$startOffset, $endOffset) for paragraph length ${paragraph.getTextLength()}"
+        }
+        require(startOffset < endOffset) {
+            "startOffset ($startOffset) must be < endOffset ($endOffset)"
+        }
+
+        Log.d(TAG, "deleteRange() - paragraph=${paragraph.id}, [$startOffset, $endOffset)")
+
+        // 1. Paragraph offset → Run 매핑
+        val (startRun, startRunOffset) = paragraph.mapToRun(startOffset)
+        val (endRun, endRunOffset) = paragraph.mapToRun(endOffset)
+
+        if (startRun == null || endRun == null) {
+            Log.w(TAG, "Invalid range: Run not found")
+            return
+        }
+
+        // 2. 같은 Run 내 삭제
+        if (startRun == endRun) {
+            startRun.deleteText(startRunOffset, endRunOffset)
+
+            // 빈 Run 제거
+            if (startRun.text.isEmpty()) {
+                paragraph.removeElement(startRun)
+            }
+
+            layoutEngine.invalidate(paragraph)
+            return
+        }
+
+        // 3. 멀티 Run 삭제
+        val runs = paragraph.runs.toList()  // 복사본으로 순회
+        var inDeleteRange = false
+        var deleteStarted = false
+
+        for (run in runs) {
+            when {
+                run == startRun -> {
+                    // 시작 Run: startRunOffset부터 끝까지 삭제
+                    run.deleteText(startRunOffset, run.text.length)
+                    inDeleteRange = true
+                    deleteStarted = true
+
+                    // 빈 Run 제거
+                    if (run.text.isEmpty()) {
+                        paragraph.removeElement(run)
+                    }
+                }
+                run == endRun -> {
+                    // 종료 Run: 처음부터 endRunOffset까지 삭제
+                    run.deleteText(0, endRunOffset)
+                    inDeleteRange = false
+
+                    // 빈 Run 제거
+                    if (run.text.isEmpty()) {
+                        paragraph.removeElement(run)
+                    }
+
+                    break  // 종료
+                }
+                inDeleteRange && deleteStarted -> {
+                    // 중간 Run: 전체 삭제
+                    paragraph.removeElement(run)
+                }
+            }
+        }
+
+        // 4. Run 병합 (서식 동일 시)
+        mergeAdjacentRunsWithSameFormat(paragraph)
+
+        layoutEngine.invalidate(paragraph)
+    }
+
+    /**
+     * 선택 영역에 서식 적용 (Phase 2)
+     *
+     * Paragraph offset 기반으로 지정된 범위에 서식을 적용합니다.
+     * Run 분할 및 병합이 자동으로 처리됩니다.
+     *
+     * 알고리즘:
+     * 1. Paragraph offset → (Run, Run offset) 매핑
+     * 2. Run 분할 (시작/종료 경계)
+     * 3. 범위 내 Run에 서식 적용
+     * 4. Run 병합 (서식 동일 시)
+     *
+     * @param paragraph 대상 Paragraph
+     * @param startOffset 시작 offset (0-based, inclusive)
+     * @param endOffset 종료 offset (0-based, exclusive)
+     * @param format 적용할 서식
+     */
+    override fun applyFormatToRange(
+        paragraph: Paragraph,
+        startOffset: Int,
+        endOffset: Int,
+        format: com.starpiece.docunote.domain.document.model.TextFormat
+    ) {
+        require(startOffset >= 0 && endOffset <= paragraph.getTextLength()) {
+            "Invalid range: [$startOffset, $endOffset) for paragraph length ${paragraph.getTextLength()}"
+        }
+        require(startOffset < endOffset) {
+            "startOffset ($startOffset) must be < endOffset ($endOffset)"
+        }
+
+        Log.d(TAG, "applyFormatToRange() - paragraph=${paragraph.id}, [$startOffset, $endOffset), format=$format")
+
+        // 1. Paragraph offset → Run 매핑
+        val (startRun, startRunOffset) = paragraph.mapToRun(startOffset)
+        val (endRun, endRunOffset) = paragraph.mapToRun(endOffset)
+
+        if (startRun == null || endRun == null) {
+            Log.w(TAG, "Invalid range: Run not found")
+            return
+        }
+
+        // 2. 같은 Run 내 서식 적용
+        if (startRun == endRun) {
+            // 전체 Run에 적용
+            if (startRunOffset == 0 && endRunOffset == startRun.text.length) {
+                startRun.format = format
+            } else {
+                // Run 분할 필요
+                splitRunAndApplyFormat(paragraph, startRun, startRunOffset, endRunOffset, format)
+            }
+
+            layoutEngine.invalidate(paragraph)
+            return
+        }
+
+        // 3. 멀티 Run 서식 적용
+        // 시작 Run 분할
+        if (startRunOffset > 0) {
+            val splitRun = startRun.split(startRunOffset)
+            val startRunIndex = paragraph.runs.indexOf(startRun)
+            paragraph.addElement(splitRun, startRunIndex + 1)
+            splitRun.format = format
+        } else {
+            startRun.format = format
+        }
+
+        // 종료 Run 분할
+        if (endRunOffset < endRun.text.length && endRunOffset > 0) {
+            val splitRun = endRun.split(endRunOffset)
+            val endRunIndex = paragraph.runs.indexOf(endRun)
+            paragraph.addElement(splitRun, endRunIndex + 1)
+            endRun.format = format
+        } else if (endRunOffset == endRun.text.length) {
+            endRun.format = format
+        }
+
+        // 중간 Run들에 서식 적용
+        val runs = paragraph.runs.toList()
+        var inFormatRange = false
+        var formatStarted = false
+
+        for (run in runs) {
+            when {
+                run == startRun -> {
+                    inFormatRange = true
+                    formatStarted = true
+                }
+                run == endRun -> {
+                    break  // 종료
+                }
+                inFormatRange && formatStarted -> {
+                    run.format = format
+                }
+            }
+        }
+
+        // 4. Run 병합 (서식 동일 시)
+        mergeAdjacentRunsWithSameFormat(paragraph)
+
+        layoutEngine.invalidate(paragraph)
+    }
+
+    /**
+     * Run 분할 후 서식 적용
+     *
+     * Run 내 일부 범위에만 서식을 적용하기 위해 Run을 분할합니다.
+     *
+     * @param paragraph 대상 Paragraph
+     * @param run 대상 Run
+     * @param startOffset Run 내 시작 offset
+     * @param endOffset Run 내 종료 offset
+     * @param format 적용할 서식
+     */
+    private fun splitRunAndApplyFormat(
+        paragraph: Paragraph,
+        run: Run,
+        startOffset: Int,
+        endOffset: Int,
+        format: com.starpiece.docunote.domain.document.model.TextFormat
+    ) {
+        val runIndex = paragraph.runs.indexOf(run)
+
+        // 앞부분 Run (기존 서식 유지)
+        if (startOffset > 0) {
+            val beforeRun = Run(
+                text = run.text.substring(0, startOffset),
+                format = run.format.copy()
+            )
+            paragraph.addElement(beforeRun, runIndex)
+        }
+
+        // 중간 Run (새 서식 적용)
+        val middleRun = Run(
+            text = run.text.substring(startOffset, endOffset),
+            format = format
+        )
+        val middleIndex = if (startOffset > 0) runIndex + 1 else runIndex
+        paragraph.addElement(middleRun, middleIndex)
+
+        // 뒷부분 Run (기존 서식 유지)
+        if (endOffset < run.text.length) {
+            val afterRun = Run(
+                text = run.text.substring(endOffset),
+                format = run.format.copy()
+            )
+            val afterIndex = if (startOffset > 0) runIndex + 2 else runIndex + 1
+            paragraph.addElement(afterRun, afterIndex)
+        }
+
+        // 원본 Run 제거
+        paragraph.removeElement(run)
+    }
+
+    companion object {
+        private const val TAG = "TextEditorEngine"
+    }
 }

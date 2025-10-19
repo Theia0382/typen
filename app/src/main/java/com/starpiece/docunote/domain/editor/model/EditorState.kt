@@ -3,6 +3,7 @@ package com.starpiece.docunote.domain.editor.model
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
+import com.starpiece.docunote.domain.editor.model.Selection as SelectionModel
 
 /**
  * 커서 위치 정보 (Paragraph 기반)
@@ -66,69 +67,9 @@ data class CursorPosition(
 }
 
 /**
- * 텍스트 선택 영역
- *
- * 드래그나 Shift+화살표로 선택한 텍스트 범위를 나타냅니다.
- *
- * MVP Phase 1: 미구현 (선택 기능 없음)
- * Phase 2: 선택 영역 지원
- *
- * @property start 선택 시작 위치
- * @property end 선택 끝 위치
- *
- * 사용 예시:
- * ```kotlin
- * // Phase 2에서 사용
- * val selection = Selection(
- *     start = CursorPosition(...),
- *     end = CursorPosition(...)
- * )
- * if (!selection.isEmpty()) {
- *     // 선택된 텍스트 처리
- * }
- * ```
+ * NOTE: Selection 클래스는 Phase 2 구현으로 이동되었습니다.
+ * 새로운 Paragraph offset 기반 Selection은 com.starpiece.docunote.domain.editor.model.Selection 참조
  */
-data class Selection(
-    val start: CursorPosition,
-    val end: CursorPosition
-) {
-    /**
-     * 선택 영역이 비어있는지 확인
-     *
-     * start와 end가 같은 위치이면 빈 선택입니다.
-     *
-     * @return 비어있으면 true
-     */
-    fun isEmpty(): Boolean {
-        return start == end
-    }
-
-    /**
-     * 선택 영역의 Run 목록 가져오기
-     *
-     * Phase 2에서 구현: start부터 end까지 걸쳐있는 모든 Run 반환
-     *
-     * @return 선택 영역의 Run 목록
-     */
-    fun getRuns(): List<Run> {
-        // MVP: 미구현
-        // Phase 2: start.run부터 end.run까지 순회하여 반환
-        return emptyList()
-    }
-
-    /**
-     * 선택 영역의 텍스트 추출
-     *
-     * Phase 2에서 구현: 선택된 모든 텍스트를 연결하여 반환
-     *
-     * @return 선택된 텍스트
-     */
-    fun getText(): String {
-        // MVP: 미구현
-        // Phase 2: start.offset부터 end.offset까지 텍스트 추출
-        return ""
-    }
-}
 
 /**
  * 편집기 상태
@@ -146,7 +87,7 @@ data class Selection(
  * - Undo/Redo 히스토리
  *
  * @property cursorPosition 현재 커서 위치
- * @property selection 선택 영역 (MVP: 항상 null)
+ * @property selection 선택 영역 (MVP: 항상 null, Phase 2: Paragraph offset 기반 Selection)
  * @property currentFormat 다음 입력에 적용될 서식
  *
  * 사용 예시:
@@ -160,7 +101,7 @@ data class Selection(
  */
 data class EditorState(
     val cursorPosition: CursorPosition,
-    val selection: Selection? = null, // MVP: 항상 null
+    val selection: SelectionModel? = null, // Phase 2: Paragraph offset 기반 Selection
     val currentFormat: SimpleTextFormat = SimpleTextFormat()
 ) {
     /**
