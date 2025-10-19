@@ -5,12 +5,16 @@ import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.CursorManager
+import com.starpiece.docunote.domain.editor.SelectionManager
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.editor.model.CursorDirection
 import com.starpiece.docunote.domain.editor.model.CursorPosition
 import com.starpiece.docunote.domain.editor.model.DeleteDirection
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.domain.editor.model.Selection
+import com.starpiece.docunote.domain.document.model.TextFormat
+import android.util.Log
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -64,11 +68,13 @@ import kotlinx.coroutines.launch
  * @property document 편집 대상 문서
  * @property textEditorEngine 텍스트 편집 엔진
  * @property cursorManager 커서 관리자
+ * @property selectionManager 선택 영역 관리자 (Phase 2+)
  */
 class TextEditorViewModel(
     private val document: Document,
     private val textEditorEngine: TextEditorEngine,
-    private val cursorManager: CursorManager
+    private val cursorManager: CursorManager,
+    private val selectionManager: SelectionManager
 ) : ViewModel() {
 
     // 현재 커서 위치 (UI 표시용)
@@ -78,6 +84,10 @@ class TextEditorViewModel(
     // 현재 서식 (도구 모음 UI 업데이트용)
     private val _currentFormat = MutableStateFlow(SimpleTextFormat())
     val currentFormat: StateFlow<SimpleTextFormat> = _currentFormat.asStateFlow()
+
+    // 선택 영역 상태 (Phase 2+, UI 표시용)
+    private val _selectionState = MutableStateFlow<Selection?>(null)
+    val selectionState: StateFlow<Selection?> = _selectionState.asStateFlow()
 
     // 렌더링 필요 트리거
     private val _renderTrigger = MutableSharedFlow<Unit>()
@@ -260,6 +270,183 @@ class TextEditorViewModel(
         _renderTrigger.emit(Unit)
     }
 
+    // ===== Phase 2: 선택 영역 관련 메서드 =====
+
+    /**
+     * 드래그로 선택 영역 설정 시작
+     *
+     * 사용자가 길게 누르기를 시작할 때 호출됩니다.
+     * 초기 선택 영역을 빈 상태로 설정합니다.
+     *
+     * @param screenX 터치 시작 X 좌표 (픽셀)
+     * @param screenY 터치 시작 Y 좌표 (픽셀)
+     * @param positionCalculator 좌표 변환기
+     */
+    fun startSelection(
+        screenX: Float,
+        screenY: Float,
+        positionCalculator: PositionCalculator
+    ) {
+        viewModelScope.launch {
+            val position = positionCalculator.hitTest(screenX, screenY)
+
+            // 초기 선택 영역 설정 (빈 선택, startOffset == endOffset)
+            selectionManager.setSelection(
+                paragraph = position.paragraph,
+                startOffset = position.offset,
+                endOffset = position.offset
+            )
+
+            _selectionState.value = selectionManager.getSelection()
+            triggerRender()
+
+            Log.d(TAG, "startSelection() - offset=${position.offset}")
+        }
+    }
+
+    /**
+     * 드래그 중 선택 영역 업데이트
+     *
+     * 사용자가 드래그하는 동안 호출됩니다.
+     * 선택 영역의 endOffset을 업데이트합니다.
+     *
+     * @param screenX 현재 터치 X 좌표 (픽셀)
+     * @param screenY 현재 터치 Y 좌표 (픽셀)
+     * @param positionCalculator 좌표 변환기
+     */
+    fun updateSelection(
+        screenX: Float,
+        screenY: Float,
+        positionCalculator: PositionCalculator
+    ) {
+        viewModelScope.launch {
+            val currentSelection = selectionManager.getSelection() ?: return@launch
+            val position = positionCalculator.hitTest(screenX, screenY)
+
+            // Phase 2 제약: 같은 Paragraph 내에서만 선택
+            if (position.paragraph != currentSelection.paragraph) {
+                Log.w(TAG, "updateSelection() - multi-paragraph selection not supported in Phase 2")
+                return@launch
+            }
+
+            // 선택 영역 종료 offset 업데이트
+            selectionManager.setSelection(
+                paragraph = currentSelection.paragraph,
+                startOffset = currentSelection.startOffset,
+                endOffset = position.offset
+            )
+
+            _selectionState.value = selectionManager.getSelection()
+            triggerRender()
+
+            Log.d(TAG, "updateSelection() - endOffset=${position.offset}")
+        }
+    }
+
+    /**
+     * 선택 영역 해제
+     *
+     * 선택 영역을 제거하고 일반 편집 모드로 돌아갑니다.
+     */
+    fun clearSelection() {
+        viewModelScope.launch {
+            selectionManager.clearSelection()
+            _selectionState.value = null
+            triggerRender()
+
+            Log.d(TAG, "clearSelection()")
+        }
+    }
+
+    /**
+     * 선택 영역 삭제
+     *
+     * 선택된 텍스트를 삭제하고 커서를 선택 시작 위치로 이동합니다.
+     */
+    fun deleteSelection() {
+        viewModelScope.launch {
+            if (selectionManager.deleteSelection()) {
+                _selectionState.value = null
+                updateCursorPosition()
+                triggerRender()
+
+                Log.d(TAG, "deleteSelection() - selection deleted")
+            }
+        }
+    }
+
+    /**
+     * 선택 영역 복사
+     *
+     * 선택된 텍스트를 반환합니다.
+     * Android 클립보드에 복사하는 것은 UI 레이어에서 처리합니다.
+     *
+     * @return 복사된 텍스트 또는 null (선택 영역이 없음)
+     */
+    fun copySelection(): String? {
+        val text = selectionManager.copySelection()
+        Log.d(TAG, "copySelection() - text='$text'")
+        return text
+    }
+
+    /**
+     * 선택 영역에 붙여넣기
+     *
+     * 선택된 텍스트를 삭제하고 새 텍스트를 삽입합니다.
+     * 선택 영역이 없으면 현재 커서 위치에 삽입합니다.
+     *
+     * @param text 붙여넣을 텍스트
+     */
+    fun pasteAtSelection(text: String) {
+        viewModelScope.launch {
+            selectionManager.pasteAtSelection(text)
+            _selectionState.value = null  // 붙여넣기 후 선택 해제
+            updateCursorPosition()
+            triggerRender()
+
+            Log.d(TAG, "pasteAtSelection() - text='$text'")
+        }
+    }
+
+    /**
+     * 선택 영역에 서식 적용
+     *
+     * 선택된 텍스트의 서식을 변경합니다.
+     * Run 분할/병합이 발생할 수 있습니다.
+     *
+     * @param format 적용할 서식
+     */
+    fun applyFormatToSelection(format: SimpleTextFormat) {
+        viewModelScope.launch {
+            val textFormat = simpleFormatToTextFormat(format)
+            if (selectionManager.applyFormatToSelection(textFormat)) {
+                triggerRender()
+
+                Log.d(TAG, "applyFormatToSelection() - format=$textFormat")
+            }
+        }
+    }
+
+    /**
+     * SimpleTextFormat을 TextFormat으로 변환
+     *
+     * ViewModel의 SimpleTextFormat을 Domain의 TextFormat으로 변환합니다.
+     *
+     * @param simple UI 레이어의 간단한 서식
+     * @return Domain 레이어의 완전한 서식
+     */
+    private fun simpleFormatToTextFormat(simple: SimpleTextFormat): TextFormat {
+        // FontSize enum을 half-points (Int)로 변환
+        val fontSizeHalfPoints = (simple.fontSize.toPoints() * 2).toInt()
+
+        return TextFormat(
+            bold = simple.isBold,
+            italic = simple.isItalic,
+            fontSize = fontSizeHalfPoints,
+            fontFamily = simple.fontFamily
+        )
+    }
+
     /**
      * ViewModel 정리
      *
@@ -269,6 +456,10 @@ class TextEditorViewModel(
         super.onCleared()
         cursorManager.release()
     }
+
+    companion object {
+        private const val TAG = "TextEditorViewModel"
+    }
 }
 
 /**
@@ -277,22 +468,25 @@ class TextEditorViewModel(
  * ViewModel 생성을 위한 Factory 클래스입니다.
  * 의존성 주입 없이 ViewModel을 생성할 때 사용합니다.
  *
+ * Phase 2: SelectionManager 추가
+ *
  * 사용 예시:
  * ```kotlin
- * val factory = TextEditorViewModelFactory(document, textEditorEngine, cursorManager)
+ * val factory = TextEditorViewModelFactory(document, textEditorEngine, cursorManager, selectionManager)
  * val viewModel: TextEditorViewModel by viewModels { factory }
  * ```
  */
 class TextEditorViewModelFactory(
     private val document: Document,
     private val textEditorEngine: TextEditorEngine,
-    private val cursorManager: CursorManager
+    private val cursorManager: CursorManager,
+    private val selectionManager: SelectionManager
 ) : androidx.lifecycle.ViewModelProvider.Factory {
 
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(TextEditorViewModel::class.java)) {
-            return TextEditorViewModel(document, textEditorEngine, cursorManager) as T
+            return TextEditorViewModel(document, textEditorEngine, cursorManager, selectionManager) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
     }

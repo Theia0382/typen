@@ -6,6 +6,8 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.util.AttributeSet
 import android.util.Log
+import android.view.GestureDetector
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.widget.OverScroller
@@ -99,6 +101,23 @@ class MainEditorView @JvmOverloads constructor(
 
     // 더블탭 감지
     private var lastTapTime: Long = 0L
+
+    // ===== DOCUNOTE-33: 선택 영역 기능 추가 =====
+
+    /**
+     * 선택 모드 플래그
+     *
+     * true: 사용자가 Long Press로 선택 모드 진입 → Drag로 선택 영역 확장
+     * false: 일반 편집 모드 → 터치로 커서 이동, 스크롤
+     */
+    private var isSelecting = false
+
+    /**
+     * GestureDetector (선택 영역 제스처 감지)
+     *
+     * Long Press, Single Tap 감지에 사용됩니다.
+     */
+    private val gestureDetector = GestureDetector(context, SelectionGestureListener())
 
     /**
      * 헤더 높이 (픽셀)
@@ -210,12 +229,14 @@ class MainEditorView @JvmOverloads constructor(
         //    - 텍스트 레이어 (Run)
         //    - 완성된 손글씨 레이어 (DrawingElement)
         //    - 실시간 스트로크 (HandwritingLayer에서 처리)
+        //    DOCUNOTE-33: 선택 영역 렌더링 추가
         pipeline.renderDocumentOnly(
             canvas = canvas,
             document = document,
             getParagraphBounds = { paragraph ->
                 vm.getParagraphBounds(paragraph)
-            }
+            },
+            selection = vm.selectionState.value  // DOCUNOTE-33: 선택 영역 전달
         )
 
         // 2. IME 상태 렌더링 (View가 직접 제어)
@@ -499,26 +520,33 @@ class MainEditorView @JvmOverloads constructor(
      * - 손글씨 모드에서는 InputHandler가 처리
      * - 텍스트 모드에서는 기존 커서 이동 로직 실행
      *
+     * DOCUNOTE-33 (Phase 2):
+     * - GestureDetector로 Long Press, Single Tap 감지
+     * - Long Press → 선택 모드 시작
+     * - Drag → 선택 영역 업데이트
+     * - Single Tap (선택 모드일 때) → 선택 해제
+     *
      * Phase 2+:
-     * - GestureDetector 사용
      * - Pinch-to-zoom 제스처
-     * - 드래그 선택
      */
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        Log.d("MainEditorView", "onTouchEvent() - action=${event.action}, x=${event.x}, y=${event.y}, scrollY=$scrollY")
+        Log.d(TAG, "onTouchEvent() - action=${event.action}, x=${event.x}, y=${event.y}, scrollY=$scrollY, isSelecting=$isSelecting")
+
+        // DOCUNOTE-33: GestureDetector에 이벤트 전달 (Long Press, Single Tap 감지)
+        gestureDetector.onTouchEvent(event)
 
         // Phase 2: ViewModel을 통한 간접 접근 (MVVM 패턴 완성)
         viewModel?.let { vm ->
             if (vm.handleTouchEvent(event)) {
-                Log.d("MainEditorView", "Touch event handled by ViewModel")
+                Log.d(TAG, "Touch event handled by ViewModel")
                 return true
             }
         }
 
-        // 기존 텍스트 커서 이동 및 스크롤 로직
+        // DOCUNOTE-33: 선택 모드 터치 이벤트 처리
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
-                Log.d("MainEditorView", "ACTION_DOWN detected - x=${event.x}, y=${event.y}")
+                Log.d(TAG, "ACTION_DOWN detected - x=${event.x}, y=${event.y}")
                 // 스크롤 중단
                 scroller.forceFinished(true)
 
@@ -527,43 +555,60 @@ class MainEditorView @JvmOverloads constructor(
                 return true
             }
 
-            MotionEvent.ACTION_UP -> {
-                Log.d("MainEditorView", "ACTION_UP detected - x=${event.x}, y=${event.y}")
+            MotionEvent.ACTION_MOVE -> {
+                if (isSelecting) {
+                    // 선택 모드: 선택 영역 업데이트
+                    Log.d(TAG, "ACTION_MOVE in selection mode - updating selection")
+                    val vm = viewModel ?: return true
+                    val positionCalculator = vm.positionCalculator ?: return true
 
-                // 더블탭 감지
-                val currentTime = System.currentTimeMillis()
-                val isDoubleTap = (currentTime - lastTapTime) < doubleTapThresholdMs
-                lastTapTime = currentTime
-
-                if (isDoubleTap) {
-                    // 더블탭: 키보드 표시 콜백 호출
-                    Log.d("MainEditorView", "Double-tap detected: invoking callback")
-                    onDoubleTapListener?.invoke()
+                    vm.updateSelection(event.x, event.y, positionCalculator)
+                    invalidate()  // 화면 갱신
+                    return true
                 } else {
-                    // 싱글탭: 커서 이동
-                    Log.d("MainEditorView", "Single-tap detected: moving cursor")
-                    // Phase 2 개선: PositionCalculator가 viewport 변환을 처리하므로
-                    // Screen Space 좌표를 그대로 전달
-                    handleTap(event.x, event.y)
+                    // 편집 모드: 세로 스크롤 (단일 터치만)
+                    Log.d(TAG, "ACTION_MOVE in edit mode - scrolling")
+                    if (event.pointerCount == 1) {
+                        val deltaY = event.y - lastTouchY
+                        handleScroll(deltaY)
+                        lastTouchY = event.y
+                        return true
+                    }
                 }
-
-                performClick() // 접근성 지원
-                return true
             }
 
-            MotionEvent.ACTION_MOVE -> {
-                Log.d("MainEditorView", "ACTION_MOVE detected - pointerCount=${event.pointerCount}")
-                // 세로 스크롤 (단일 터치만)
-                if (event.pointerCount == 1) {
-                    val deltaY = event.y - lastTouchY
-                    handleScroll(deltaY)
-                    lastTouchY = event.y
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (isSelecting) {
+                    // 선택 모드 종료 (손가락 떼기)
+                    Log.d(TAG, "ACTION_UP/CANCEL in selection mode - ending selection")
+                    isSelecting = false
+                    return true
+                } else {
+                    // 편집 모드: 기존 탭 처리 로직 유지 (더블탭 감지)
+                    Log.d(TAG, "ACTION_UP detected - x=${event.x}, y=${event.y}")
+
+                    // 더블탭 감지
+                    val currentTime = System.currentTimeMillis()
+                    val isDoubleTap = (currentTime - lastTapTime) < doubleTapThresholdMs
+                    lastTapTime = currentTime
+
+                    if (isDoubleTap) {
+                        // 더블탭: 키보드 표시 콜백 호출
+                        Log.d(TAG, "Double-tap detected: invoking callback")
+                        onDoubleTapListener?.invoke()
+                    } else {
+                        // 싱글탭: 커서 이동 (GestureDetector.onSingleTapConfirmed에서도 처리됨)
+                        Log.d(TAG, "Single-tap detected: moving cursor")
+                        handleTap(event.x, event.y)
+                    }
+
+                    performClick() // 접근성 지원
                     return true
                 }
             }
         }
 
-        Log.d("MainEditorView", "onTouchEvent() returning super")
+        Log.d(TAG, "onTouchEvent() returning super")
         return super.onTouchEvent(event)
     }
 
@@ -744,5 +789,90 @@ class MainEditorView @JvmOverloads constructor(
         // Phase 2: OverScroller 사용한 부드러운 스크롤
         // MVP: 즉시 스크롤
         scrollToY(y)
+    }
+
+    // ===== DOCUNOTE-33: GestureListener 내부 클래스 =====
+
+    /**
+     * 선택 영역 제스처 리스너 (DOCUNOTE-33)
+     *
+     * GestureDetector.SimpleOnGestureListener를 상속하여
+     * Long Press와 Single Tap을 감지합니다.
+     *
+     * 책임:
+     * - Long Press 감지 → 선택 모드 진입 + 햅틱 피드백
+     * - Single Tap Confirmed 감지 → 선택 해제 (선택 모드일 때만)
+     *
+     * Phase 2 제약:
+     * - 단일 Paragraph 내에서만 선택 허용
+     * - Multi-paragraph 선택은 Phase 3+
+     */
+    inner class SelectionGestureListener : GestureDetector.SimpleOnGestureListener() {
+
+        /**
+         * Long Press 감지 → 선택 모드 진입
+         *
+         * 사용자가 텍스트 위에서 길게 누르면:
+         * 1. 선택 모드 플래그 설정
+         * 2. ViewModel에 선택 시작 알림
+         * 3. 햅틱 피드백 (진동)
+         * 4. 화면 갱신
+         *
+         * @param e MotionEvent (Long Press 발생 위치)
+         */
+        override fun onLongPress(e: MotionEvent) {
+            Log.d(TAG, "onLongPress detected at (${e.x}, ${e.y})")
+
+            val vm = viewModel ?: run {
+                Log.w(TAG, "onLongPress: ViewModel not available")
+                return
+            }
+
+            val positionCalculator = vm.positionCalculator ?: run {
+                Log.w(TAG, "onLongPress: PositionCalculator not available")
+                return
+            }
+
+            // 선택 모드 시작
+            isSelecting = true
+
+            // ViewModel에 선택 시작 알림
+            vm.startSelection(e.x, e.y, positionCalculator)
+
+            // 햅틱 피드백 (진동)
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+
+            // 화면 갱신
+            invalidate()
+
+            Log.d(TAG, "Selection mode started at (${e.x}, ${e.y})")
+        }
+
+        /**
+         * Single Tap Confirmed 감지 → 선택 해제
+         *
+         * 선택 모드일 때 화면을 탭하면 선택 영역을 해제하고
+         * 일반 편집 모드로 돌아갑니다.
+         *
+         * 선택 모드가 아닐 때는 기존 동작(커서 이동)이 유지됩니다.
+         *
+         * @param e MotionEvent (Tap 발생 위치)
+         * @return true if handled, false otherwise
+         */
+        override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+            if (isSelecting) {
+                // 선택 모드: 선택 해제
+                Log.d(TAG, "Single tap in selection mode - clearing selection")
+
+                isSelecting = false
+                viewModel?.clearSelection()
+                invalidate()
+
+                return true
+            }
+
+            // 편집 모드: 기존 동작 유지 (커서 이동은 onTouchEvent에서 처리)
+            return false
+        }
     }
 }

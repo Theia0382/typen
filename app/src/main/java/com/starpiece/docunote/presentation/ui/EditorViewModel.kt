@@ -11,7 +11,10 @@ import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.document.model.TextAlignment
+import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.CursorManager
+import com.starpiece.docunote.domain.editor.SelectionManager
+import com.starpiece.docunote.domain.editor.SelectionManagerImpl
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.editor.TextEditorEngineImpl
 import com.starpiece.docunote.domain.editor.model.CursorPosition
@@ -106,7 +109,8 @@ class EditorViewModel(
     private val cursorManager: CursorManager,
     private val documentRepository: com.starpiece.docunote.domain.document.repository.DocumentRepository, // 문서 저장소
     val strokeEngine: StrokeEngine, // public: HandwritingInputHandler에서 접근 필요 (Phase 2+)
-    inputHandlerManager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager? = null // Phase 2: 지연 초기화
+    inputHandlerManager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager? = null, // Phase 2: 지연 초기화
+    private val selectionManager: SelectionManager // DOCUNOTE-33: 선택 영역 관리자
 ) : ViewModel() {
 
     // InputHandlerManager (지연 초기화 - 순환 참조 방지)
@@ -120,6 +124,10 @@ class EditorViewModel(
 
     // 커서 위치 상태 (내부용 - CursorPosition)
     private val _cursorPosition = MutableStateFlow<CursorPosition?>(null)
+
+    // DOCUNOTE-33: 선택 영역 상태
+    private val _selectionState = MutableStateFlow<com.starpiece.docunote.domain.editor.model.Selection?>(null)
+    val selectionState: StateFlow<com.starpiece.docunote.domain.editor.model.Selection?> = _selectionState.asStateFlow()
 
     // 통합 ViewState (개별 StateFlow → 단일 ViewState)
     private val _viewState = MutableStateFlow(
@@ -976,6 +984,248 @@ class EditorViewModel(
         return inputHandlerManager.handleTouchEvent(event)
     }
 
+    // ===== DOCUNOTE-33: 선택 영역 관련 메서드 =====
+
+    /**
+     * 선택 모드 시작
+     *
+     * 사용자가 Long Press로 선택 모드를 시작할 때 호출됩니다.
+     * 터치 좌표를 Paragraph offset으로 변환하여 빈 선택 영역으로 시작합니다.
+     *
+     * @param screenX 터치 시작 X 좌표 (픽셀)
+     * @param screenY 터치 시작 Y 좌표 (픽셀)
+     * @param positionCalculator 좌표 변환기
+     */
+    fun startSelection(
+        screenX: Float,
+        screenY: Float,
+        positionCalculator: PositionCalculator
+    ) {
+        viewModelScope.launch {
+            try {
+                // 1. 터치 좌표 → DocumentPosition 변환
+                val position = positionCalculator.hitTest(screenX, screenY)
+
+                if (position == null) {
+                    Log.w(TAG, "startSelection: hitTest failed at ($screenX, $screenY)")
+                    return@launch
+                }
+
+                // 2. Paragraph offset 계산
+                val paragraphOffset = position.paragraph.runs
+                    .takeWhile { it != position.run }
+                    .sumOf { it.text.length } + (position.offset ?: 0)
+
+                // 3. SelectionManager에 빈 선택 영역 설정
+                selectionManager.setSelection(
+                    paragraph = position.paragraph,
+                    startOffset = paragraphOffset,
+                    endOffset = paragraphOffset
+                )
+
+                // 4. 선택 상태 업데이트
+                _selectionState.value = selectionManager.getSelection()
+
+                // 5. 화면 갱신
+                triggerRender()
+
+                Log.d(TAG, "Selection started at offset $paragraphOffset")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to start selection", e)
+            }
+        }
+    }
+
+    /**
+     * 선택 영역 업데이트
+     *
+     * 사용자가 드래그하는 동안 호출됩니다.
+     * 현재 선택 영역의 종료 offset을 업데이트합니다.
+     *
+     * Phase 2 제약: 같은 Paragraph 내에서만 선택 가능
+     *
+     * @param screenX 현재 터치 X 좌표 (픽셀)
+     * @param screenY 현재 터치 Y 좌표 (픽셀)
+     * @param positionCalculator 좌표 변환기
+     */
+    fun updateSelection(
+        screenX: Float,
+        screenY: Float,
+        positionCalculator: PositionCalculator
+    ) {
+        viewModelScope.launch {
+            try {
+                // 1. 현재 선택 영역 조회
+                val currentSelection = selectionManager.getSelection()
+
+                if (currentSelection == null) {
+                    Log.w(TAG, "updateSelection: no selection to update")
+                    return@launch
+                }
+
+                // 2. 터치 좌표 → DocumentPosition 변환
+                val position = positionCalculator.hitTest(screenX, screenY)
+
+                if (position == null) {
+                    Log.w(TAG, "updateSelection: hitTest failed at ($screenX, $screenY)")
+                    return@launch
+                }
+
+                // 3. Phase 2 제약: 같은 Paragraph만 선택
+                if (position.paragraph != currentSelection.paragraph) {
+                    Log.w(TAG, "Multi-paragraph selection not supported in Phase 2")
+                    return@launch
+                }
+
+                // 4. Paragraph offset 계산
+                val paragraphOffset = position.paragraph.runs
+                    .takeWhile { it != position.run }
+                    .sumOf { it.text.length } + (position.offset ?: 0)
+
+                // 5. 선택 영역 종료 offset 업데이트
+                selectionManager.setSelection(
+                    paragraph = currentSelection.paragraph,
+                    startOffset = currentSelection.startOffset,
+                    endOffset = paragraphOffset
+                )
+
+                // 6. 선택 상태 업데이트
+                _selectionState.value = selectionManager.getSelection()
+
+                // 7. 화면 갱신
+                triggerRender()
+
+                Log.d(TAG, "Selection updated to offset $paragraphOffset")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to update selection", e)
+            }
+        }
+    }
+
+    /**
+     * 선택 영역 해제
+     *
+     * 선택 모드 종료 시 호출됩니다.
+     * 선택 영역을 제거하고 화면을 갱신합니다.
+     */
+    fun clearSelection() {
+        viewModelScope.launch {
+            try {
+                // 1. SelectionManager 선택 해제
+                selectionManager.clearSelection()
+
+                // 2. 선택 상태 초기화
+                _selectionState.value = null
+
+                // 3. 화면 갱신
+                triggerRender()
+
+                Log.d(TAG, "Selection cleared")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to clear selection", e)
+            }
+        }
+    }
+
+    /**
+     * 선택 영역 삭제
+     *
+     * 선택된 텍스트를 삭제하고 커서를 선택 시작 위치로 이동합니다.
+     *
+     * @return 삭제 성공 여부
+     */
+    fun deleteSelection(): Boolean {
+        var success = false
+        viewModelScope.launch {
+            try {
+                if (selectionManager.deleteSelection()) {
+                    _selectionState.value = null
+                    updateCursorPosition()
+                    triggerRender()
+                    success = true
+                    Log.d(TAG, "Selection deleted")
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to delete selection", e)
+            }
+        }
+        return success
+    }
+
+    /**
+     * 선택 영역 복사
+     *
+     * 선택된 텍스트를 반환합니다.
+     * 클립보드 관리는 호출자가 담당합니다.
+     *
+     * @return 복사된 텍스트 또는 null
+     */
+    fun copySelection(): String? {
+        return selectionManager.copySelection()
+    }
+
+    /**
+     * 선택 영역에 붙여넣기
+     *
+     * 선택된 텍스트를 삭제하고 새 텍스트를 삽입합니다.
+     * 선택 영역이 없으면 현재 커서 위치에 삽입합니다.
+     *
+     * @param text 붙여넣을 텍스트
+     */
+    fun pasteAtSelection(text: String) {
+        viewModelScope.launch {
+            try {
+                selectionManager.pasteAtSelection(text)
+                _selectionState.value = null
+                updateCursorPosition()
+                triggerRender()
+                Log.d(TAG, "Text pasted: $text")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to paste text", e)
+            }
+        }
+    }
+
+    /**
+     * 선택 영역에 서식 적용
+     *
+     * 선택된 텍스트의 서식을 변경합니다.
+     * Run 분할/병합이 발생할 수 있습니다.
+     *
+     * @param format 적용할 서식
+     */
+    fun applyFormatToSelection(format: SimpleTextFormat) {
+        viewModelScope.launch {
+            try {
+                val textFormat = simpleFormatToTextFormat(format)
+                if (selectionManager.applyFormatToSelection(textFormat)) {
+                    triggerRender()
+                    Log.d(TAG, "Format applied: $format")
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to apply format", e)
+            }
+        }
+    }
+
+    /**
+     * SimpleTextFormat → TextFormat 변환
+     *
+     * Presentation Layer의 SimpleTextFormat을 Domain Layer의 TextFormat으로 변환합니다.
+     *
+     * @param format SimpleTextFormat
+     * @return TextFormat
+     */
+    private fun simpleFormatToTextFormat(format: SimpleTextFormat): TextFormat {
+        return TextFormat(
+            bold = format.isBold,
+            italic = format.isItalic,
+            underline = format.isUnderline,
+            fontSize = (format.fontSize.toPoints() * 2).toInt(),  // Convert points to half-points
+            fontFamily = format.fontFamily
+        )
+    }
+
     /**
      * ViewModel 정리
      */
@@ -1055,6 +1305,9 @@ class EditorViewModelFactory(
             // StrokeEngine 생성 (Phase 2+)
             val strokeEngine = StrokeEngineImpl(document)
 
+            // SelectionManager 생성 (DOCUNOTE-33)
+            val selectionManager = SelectionManagerImpl(textEditorEngine)
+
             // ViewModel 생성 (inputHandlerManager 없이)
             val viewModel = EditorViewModel(
                 textEditorEngine = textEditorEngine,
@@ -1064,7 +1317,8 @@ class EditorViewModelFactory(
                 cursorManager = cursorManager,
                 documentRepository = documentRepository,  // 외부에서 주입
                 strokeEngine = strokeEngine,  // Phase 2+
-                inputHandlerManager = null  // 임시 null (순환 참조 방지)
+                inputHandlerManager = null,  // 임시 null (순환 참조 방지)
+                selectionManager = selectionManager  // DOCUNOTE-33
             )
 
             // InputHandlerManager 생성 (viewModel 참조 가능)

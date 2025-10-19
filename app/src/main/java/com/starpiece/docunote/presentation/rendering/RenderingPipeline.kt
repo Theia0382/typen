@@ -78,7 +78,8 @@ class RenderingPipeline(
     private val viewportManager: ViewportManager = ViewportManager(),
     private val renderCache: RenderCache = RenderCache(),
     private val layerManager: com.starpiece.docunote.presentation.rendering.layer.LayerManager? = null,  // Phase 3: LayerManager 통합
-    private val compositeRenderer: com.starpiece.docunote.presentation.rendering.layer.CompositeRenderer? = null  // Phase 3: CompositeRenderer 통합
+    private val compositeRenderer: com.starpiece.docunote.presentation.rendering.layer.CompositeRenderer? = null,  // Phase 3: CompositeRenderer 통합
+    private val selectionRenderer: SelectionRenderer = SelectionRenderer(positionCalculator, textRenderer)  // Phase 2: 선택 영역 렌더러 추가
 ) {
     /**
      * 실제 화면 DPI (멤버 변수화)
@@ -263,9 +264,13 @@ class RenderingPipeline(
      * - IME 관련 일시적 UI 상태(커서, Composing 텍스트)는 MainEditorView에서 처리
      * - 이를 통해 렌더링 순서를 완전히 제어 가능
      *
+     * Phase 2: 선택 영역 추가
+     * - 선택 영역 하이라이트 렌더링 (텍스트 위, 커서 아래)
+     *
      * 책임:
      * - 영속적인 문서 콘텐츠 렌더링
      * - 용지 배경, Paragraph, Run 렌더링
+     * - 선택 영역 하이라이트 (Phase 2+)
      * - Baseline 캐싱
      *
      * 제외:
@@ -274,18 +279,26 @@ class RenderingPipeline(
      * @param canvas 렌더링 대상 Canvas
      * @param document 렌더링할 Document
      * @param getParagraphBounds Paragraph의 EMU 좌표 조회 함수
+     * @param selection 선택 영역 (null이면 렌더링 안 함, Phase 2+)
      *
      * 플로우:
      * 1. 용지 배경 렌더링
      * 2. 가시 영역 Paragraph 조회
      * 3. 각 Paragraph 렌더링 (baseline 캐싱 포함)
-     * 4. 무효화 목록 초기화
+     * 4. 선택 영역 렌더링 (Phase 2+)
+     * 5. 무효화 목록 초기화
+     *
+     * 렌더링 순서 (Z-Order):
+     * 1. 배경 (용지)
+     * 2. 텍스트 (TextLayer, Z-Order 0)
+     * 3. **선택 영역 하이라이트** (Phase 2, Z-Order 1)
+     * 4. 커서 (최상위, MainEditorView에서 처리)
      *
      * 사용 예:
      * ```kotlin
      * override fun onDraw(canvas: Canvas) {
      *     // 1. Document 렌더링 (Pipeline 위임)
-     *     pipeline.renderDocumentOnly(canvas, document) { p -> vm.getParagraphBounds(p) }
+     *     pipeline.renderDocumentOnly(canvas, document, { p -> vm.getParagraphBounds(p) }, vm.selectionState.value)
      *
      *     // 2. IME 상태 렌더링 (View 제어)
      *     renderIMEState(canvas, vm)
@@ -300,7 +313,8 @@ class RenderingPipeline(
     fun renderDocumentOnly(
         canvas: Canvas,
         document: Document,
-        getParagraphBounds: (Paragraph) -> RectEMU
+        getParagraphBounds: (Paragraph) -> RectEMU,
+        selection: com.starpiece.docunote.domain.editor.model.Selection? = null
     ) {
         // Phase 3: LayerManager + CompositeRenderer 사용 (있는 경우)
         if (layerManager != null && compositeRenderer != null) {
@@ -341,6 +355,40 @@ class RenderingPipeline(
 
         // 3.5. 손글씨 레이어 렌더링 (Phase 2+)
         renderHandwritingLayer(canvas, document, getParagraphBounds)
+
+        // 3.6. 선택 영역 렌더링 (Phase 2+)
+        // 선택 영역이 있고, 비어있지 않으면 렌더링
+        selection?.let { sel ->
+            if (!sel.isEmpty()) {
+                // Paragraph의 baseline Y 좌표 가져오기 (캐시에서)
+                val baselineY = getBaselineY(sel.paragraph)
+
+                if (baselineY != null) {
+                    // baseline 정보가 있으면 선택 영역 렌더링
+                    // (renderParagraph에서 baseline이 캐싱되어 있어야 함)
+
+                    // Paragraph의 EMU 좌표 얻기
+                    val bounds = getParagraphBounds(sel.paragraph)
+                    val topLeft = positionCalculator.documentToScreenPixel(bounds.left, bounds.top)
+
+                    // Canvas 상태 저장
+                    canvas.save()
+
+                    // Paragraph 시작점으로 translate
+                    canvas.translate(topLeft.x, 0f)
+
+                    // 선택 영역 렌더링 (baseline Y 전달)
+                    selectionRenderer.renderSelection(canvas, sel, baselineY)
+
+                    // Canvas 상태 복원
+                    canvas.restore()
+
+                    Log.d("RenderingPipeline", "renderDocumentOnly() - selection rendered at baselineY=$baselineY")
+                } else {
+                    Log.w("RenderingPipeline", "renderDocumentOnly() - baseline not cached for selected paragraph, skipping selection rendering")
+                }
+            }
+        }
 
         // 4. 무효화 목록 초기화
         renderCache.clear()
