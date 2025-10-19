@@ -131,6 +131,41 @@ interface PositionCalculator {
         screenY: Float,
         viewportState: ViewportState
     ): HitTestResult
+
+    /**
+     * Paragraph의 화면 시작 좌표 계산 (DOCUNOTE-33: DRY 원칙 준수)
+     *
+     * Paragraph의 EMU 경계를 화면 픽셀 좌표로 변환합니다.
+     * RenderingPipeline과 HitTest가 동일한 좌표를 사용하도록 보장합니다.
+     *
+     * 이 메서드는 다음을 고려합니다:
+     * - EMU → Pixel 변환 (DPI 기반)
+     * - Zoom level 적용
+     * - 향후: Viewport offset, 스크롤 위치
+     *
+     * **DRY 원칙**: 이 메서드를 통해 Paragraph 좌표 계산 로직을 단일화하여
+     * PositionCalculator.findRunAt()과 RenderingPipeline.renderParagraph()가
+     * 동일한 계산 방식을 사용하도록 보장합니다.
+     *
+     * @param paragraphBounds Paragraph EMU 경계 (LayoutEngine 제공 또는 직접 계산)
+     * @param viewportState Viewport 상태 (DPI, 스크롤 offset 등)
+     * @return Paragraph 시작 위치 (screen pixel, topLeft)
+     *
+     * 사용 예:
+     * ```kotlin
+     * // PositionCalculator.findRunAt()
+     * val position = getParagraphScreenPosition(paragraphBounds, viewportState)
+     * val paragraphStartX = position.x
+     *
+     * // RenderingPipeline.renderParagraph()
+     * val position = positionCalculator.getParagraphScreenPosition(bounds, viewportState)
+     * val paragraphStartX = position.x
+     * ```
+     */
+    fun getParagraphScreenPosition(
+        paragraphBounds: RectEMU,
+        viewportState: ViewportState
+    ): android.graphics.PointF
 }
 
 /**
@@ -237,6 +272,27 @@ class PositionCalculatorImpl(
         return ScreenCoordinate(pixelX, pixelY)
     }
 
+    override fun getParagraphScreenPosition(
+        paragraphBounds: RectEMU,
+        viewportState: ViewportState
+    ): android.graphics.PointF {
+        // 현재 구현: ViewportState를 받지만 dpi만 사용
+        // 향후: viewport.left, viewport.top을 고려한 offset 계산 가능
+
+        val topLeft = documentToScreenPixel(
+            paragraphBounds.left,
+            paragraphBounds.top
+        )
+
+        Log.d("PositionCalculator", "getParagraphScreenPosition: bounds.left=${paragraphBounds.left}, bounds.top=${paragraphBounds.top} → topLeft.x=${topLeft.x}, topLeft.y=${topLeft.y}")
+
+        // 향후 확장: Viewport offset 적용
+        // val adjustedX = topLeft.x - viewportState.viewport.left
+        // val adjustedY = topLeft.y - viewportState.viewport.top
+
+        return android.graphics.PointF(topLeft.x, topLeft.y)
+    }
+
 
     /**
      * 신규 Stateless hitTest 구현 (Phase 2)
@@ -283,7 +339,7 @@ class PositionCalculatorImpl(
         Log.d("PositionCalculator", "  → Found paragraph[$paragraphIndex] text='$firstRunText'")
 
         // 6. Run 찾기
-        val runResult = findRunAt(paragraph, screenX)
+        val runResult = findRunAt(paragraph, screenX, viewportState)
         if (runResult == null) {
             Log.w("PositionCalculator", "  → No run found in paragraph")
             return HitTestResult.NoRunFound(paragraph = paragraph)
@@ -514,11 +570,14 @@ class PositionCalculatorImpl(
      * Paragraph의 모든 Run을 순회하며 화면 X 좌표에 해당하는 Run을 찾습니다.
      * 각 Run의 시작 X 좌표도 함께 반환하여 offset 계산에 사용합니다.
      *
+     * DOCUNOTE-33 FIX: getParagraphScreenPosition() 사용하여 DRY 준수
+     *
      * @param paragraph 대상 Paragraph
      * @param screenX 화면 X 좌표 (픽셀)
+     * @param viewportState Viewport 상태
      * @return (타겟 Run, Run 시작 X 좌표) 또는 null (Run을 찾지 못한 경우)
      */
-    private fun findRunAt(paragraph: Paragraph, screenX: Float): Pair<Run, Float>? {
+    private fun findRunAt(paragraph: Paragraph, screenX: Float, viewportState: ViewportState): Pair<Run, Float>? {
         // Paragraph의 경계 영역 가져오기 (LayoutEngine 없이 직접 계산)
         val paragraphBounds = getParagraphBoundsDirectly(paragraph)
         if (paragraphBounds.isEmpty()) {
@@ -526,9 +585,12 @@ class PositionCalculatorImpl(
             return null
         }
 
-        // Paragraph 시작 X 좌표 (픽셀)
-        val dpi = getDPI()
-        val paragraphStartX = CoordinateSystem.emuToPixel(paragraphBounds.left, dpi)
+        // ✅ FIX: getParagraphScreenPosition() 사용 (DRY 준수)
+        // RenderingPipeline.renderParagraph()와 정확히 동일한 좌표 계산
+        val position = getParagraphScreenPosition(paragraphBounds, viewportState)
+        val paragraphStartX = position.x
+
+        Log.d("PositionCalculator", "findRunAt: paragraphStartX=$paragraphStartX (from bounds.left=${paragraphBounds.left} EMU)")
 
         // 각 Run의 시작 X 좌표 누적
         var currentX = paragraphStartX
