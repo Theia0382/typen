@@ -324,6 +324,36 @@ class RenderingPipeline(
             val viewport = viewportManager.getViewport()
             compositeRenderer.render(canvas, viewport, actualDPI)
 
+            // 선택 영역 렌더링 (LayerManager 경로에서도 필요)
+            selection?.let { sel ->
+                if (!sel.isEmpty()) {
+                    // Paragraph의 baseline Y 좌표 가져오기 (캐시에서)
+                    val baselineY = getBaselineY(sel.paragraph)
+
+                    if (baselineY != null) {
+                        // Paragraph의 EMU 좌표 얻기
+                        val bounds = getParagraphBounds(sel.paragraph)
+                        val topLeft = positionCalculator.documentToScreenPixel(bounds.left, bounds.top)
+
+                        // Canvas 상태 저장
+                        canvas.save()
+
+                        // Paragraph 시작점으로 translate
+                        canvas.translate(topLeft.x, 0f)
+
+                        // 선택 영역 렌더링 (baseline Y 전달)
+                        selectionRenderer.renderSelection(canvas, sel, baselineY)
+
+                        // Canvas 상태 복원
+                        canvas.restore()
+
+                        Log.d("RenderingPipeline", "renderDocumentOnly() - selection rendered (LayerManager path) at baselineY=$baselineY")
+                    } else {
+                        Log.w("RenderingPipeline", "renderDocumentOnly() - baseline not cached for selected paragraph, skipping selection rendering")
+                    }
+                }
+            }
+
             // 무효화 목록 초기화
             renderCache.clear()
             return
