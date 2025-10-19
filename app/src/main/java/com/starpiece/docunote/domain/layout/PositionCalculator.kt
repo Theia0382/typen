@@ -33,16 +33,19 @@ import com.starpiece.docunote.domain.layout.model.*
  * - Content Space: 문서 콘텐츠 좌표 (원점 = 문서 첫 페이지 왼쪽 상단)
  * - Document EMU: .docx 표준 좌표 (원점 = 문서 시작점)
  *
- * 사용 예:
+ * 사용 예 (Phase 3):
  * ```kotlin
  * val calculator = PositionCalculatorImpl(document, screenDensity)
  *
- * // Viewport 설정 (MainEditorView에서 호출)
- * calculator.setViewportState(headerHeightPx = 96f, scrollY = 0f)
- *
- * // 사용자 터치 처리 (Screen Space 좌표 그대로 전달)
- * val position = calculator.hitTest(touchX, touchY)
- * textEditor.setCursor(position.paragraph, position.run, position.offset)
+ * // 사용자 터치 처리 (Stateless - ViewportState 전달)
+ * val viewportState = ViewportState(viewport = currentViewport, dpi = calculator.getDPI())
+ * val result = calculator.hitTest(touchX, touchY, viewportState)
+ * when (result) {
+ *     is HitTestResult.Success -> {
+ *         textEditor.setCursor(result.paragraph, result.run, result.localOffset)
+ *     }
+ *     else -> { /* Handle failure */ }
+ * }
  *
  * // 손글씨 입력 처리 (Screen Space 좌표 그대로 전달)
  * val coord = calculator.screenToDocumentEMU(touchX, touchY)
@@ -51,34 +54,15 @@ import com.starpiece.docunote.domain.layout.model.*
  */
 interface PositionCalculator {
 
-    /**
-     * Viewport Transform 상태 설정
-     *
-     * MainEditorView에서 onDraw() 또는 onSizeChanged() 시 호출하여
-     * 현재 뷰포트의 스크롤 및 헤더 오프셋 정보를 제공합니다.
-     *
-     * 이 정보는 Screen Space → Content Space 변환에 사용됩니다.
-     *
-     * @param headerHeightPx 헤더 영역 높이 (픽셀)
-     * @param scrollY 수직 스크롤 위치 (픽셀)
-     *
-     * @deprecated Phase 2부터 Stateless 설계로 전환. hitTest(x, y, viewportState) 사용 권장.
-     */
-    @Deprecated(
-        message = "Use hitTest(screenX, screenY, viewportState) instead",
-        replaceWith = ReplaceWith("hitTest(screenX, screenY, ViewportState(viewport, dpi))"),
-        level = DeprecationLevel.WARNING
-    )
-    fun setViewportState(headerHeightPx: Float, scrollY: Float)
 
     /**
      * 화면 픽셀 좌표를 문서 EMU 좌표로 변환
      *
      * 손글씨/도형 입력 시 터치 좌표를 문서 좌표로 변환하는 데 사용됩니다.
      *
-     * Phase 2 개선:
-     * - Screen Space → Content Space → Document EMU 변환을 내부에서 처리
-     * - setViewportState()로 제공된 viewport 정보를 사용
+     * Phase 3 개선:
+     * - 단순 픽셀 → EMU 변환 (viewport 변환 없음)
+     * - 손글씨 모듈은 스크롤 없이 고정 화면에서 동작한다고 가정
      *
      * @param screenX 화면 픽셀 X 좌표 (Screen Space)
      * @param screenY 화면 픽셀 Y 좌표 (Screen Space)
@@ -89,7 +73,7 @@ interface PositionCalculator {
      * - Section 단순 순차 탐색
      * - 화면 범위 클램핑 (화면 밖 좌표를 경계로 보정)
      *
-     * Phase 2+: 줌 레벨 지원, 이진 탐색
+     * Phase 4+: 줌 레벨 지원, 이진 탐색, 스크롤 보정
      */
     fun screenToDocumentEMU(screenX: Float, screenY: Float): DocumentCoordinate
 
@@ -110,33 +94,6 @@ interface PositionCalculator {
      */
     fun documentToScreenPixel(emuX: Int, emuY: Int): ScreenCoordinate
 
-    /**
-     * 화면 터치 좌표로 문서 위치 찾기 (Hit Test)
-     *
-     * 텍스트 입력 시 커서 위치 설정에 사용됩니다.
-     *
-     * @param screenX 화면 픽셀 X 좌표
-     * @param screenY 화면 픽셀 Y 좌표
-     * @return 문서 위치 (Section, Paragraph, Run, offset)
-     *
-     * MVP 간소화:
-     * - Paragraph 레벨까지만 정확
-     * - Run/offset은 Paragraph 시작점으로 근사 (항상 0)
-     * - DrawingElement는 무시
-     *
-     * Phase 2+:
-     * - Run 레벨 정밀도
-     * - 문자 단위 정확한 offset 계산
-     * - DrawingElement, ImageElement 지원
-     *
-     * @deprecated Phase 2부터 Stateless 설계로 전환. hitTest(x, y, viewportState) 사용 권장.
-     */
-    @Deprecated(
-        message = "Use hitTest(screenX, screenY, viewportState) instead",
-        replaceWith = ReplaceWith("hitTest(screenX, screenY, ViewportState(viewport, dpi))"),
-        level = DeprecationLevel.WARNING
-    )
-    fun hitTest(screenX: Float, screenY: Float): DocumentPosition
 
     /**
      * 화면 터치 좌표로 문서 위치 찾기 (Stateless 버전)
@@ -177,14 +134,15 @@ interface PositionCalculator {
 }
 
 /**
- * PositionCalculator 기본 구현 (MVP Phase 1, Phase 2 Viewport 지원)
+ * PositionCalculator 기본 구현 (Stateless, Thread-safe)
  *
  * 화면과 문서 좌표 간 변환 및 hit test를 수행합니다.
  *
- * Phase 2 개선:
- * - Viewport Transform 정보 관리 (헤더 높이, 스크롤 위치)
- * - Screen Space → Content Space 자동 변환
- * - 모든 InputHandler가 동일한 좌표 공간 사용 가능
+ * Phase 3 개선:
+ * - 완전한 Stateless 설계 (모든 상태는 파라미터로 전달)
+ * - Thread-safe (내부 상태 없음, Pure Functions)
+ * - hitTest()는 ViewportState 파라미터 사용
+ * - HitTestResult로 실패 원인 명확화
  *
  * @property document 대상 문서
  * @property screenDensity 디바이스 화면 DPI (예: 320.0)
@@ -192,7 +150,7 @@ interface PositionCalculator {
  * MVP 간소화:
  * - 줌 레벨 1.0 고정
  * - 단순 순차 탐색
- * - Paragraph 레벨 hit test만 지원
+ * - Run 레벨 hit test 지원
  * - LayoutEngine 의존성 제거 (간소화를 위해 직접 계산)
  */
 class PositionCalculatorImpl(
@@ -208,9 +166,6 @@ class PositionCalculatorImpl(
     private var screenWidth: Float = 2560f  // 일반적인 태블릿 가로 해상도
     private var screenHeight: Float = 1600f // 일반적인 태블릿 세로 해상도
 
-    // Viewport Transform 정보 (Phase 2)
-    private var headerHeightPx: Float = 0f
-    private var scrollY: Float = 0f
 
     /**
      * 화면 크기 설정
@@ -236,54 +191,22 @@ class PositionCalculatorImpl(
         return screenDensity * 160f
     }
 
-    @Deprecated(
-        message = "Use hitTest(screenX, screenY, viewportState) instead",
-        replaceWith = ReplaceWith("hitTest(screenX, screenY, ViewportState(viewport, dpi))"),
-        level = DeprecationLevel.WARNING
-    )
-    override fun setViewportState(headerHeightPx: Float, scrollY: Float) {
-        this.headerHeightPx = headerHeightPx
-        this.scrollY = scrollY
-        Log.d("PositionCalculator", "setViewportState() - headerHeightPx=$headerHeightPx, scrollY=$scrollY")
-    }
 
-    /**
-     * Screen Space → Content Space 변환
-     *
-     * 화면 좌표를 문서 콘텐츠 좌표로 변환합니다.
-     * setViewportState()로 설정된 viewport 정보를 사용합니다.
-     *
-     * 변환 공식:
-     * - contentX = screenX (수평 스크롤 없음)
-     * - contentY = screenY + scrollY - headerHeightPx
-     *
-     * @param screenX Screen Space X 좌표 (픽셀)
-     * @param screenY Screen Space Y 좌표 (픽셀)
-     * @return Content Space 좌표 (픽셀)
-     */
-    private fun screenToContentCoordinates(screenX: Float, screenY: Float): Pair<Float, Float> {
-        val contentX = screenX
-        val contentY = screenY + scrollY - headerHeightPx
-
-        Log.d("PositionCalculator", "screenToContentCoordinates() - screen($screenX, $screenY) → content($contentX, $contentY) [scrollY=$scrollY, header=$headerHeightPx]")
-
-        return Pair(contentX, contentY)
-    }
 
     override fun screenToDocumentEMU(screenX: Float, screenY: Float): DocumentCoordinate {
-        // 1. Screen Space → Content Space 변환 (Phase 2 개선)
-        val (contentX, contentY) = screenToContentCoordinates(screenX, screenY)
+        // MVP Phase 3: 단순 픽셀 → EMU 변환 (viewport 변환 없음)
+        // 손글씨 모듈은 스크롤 없이 고정 화면에서 동작한다고 가정
 
-        // 2. 화면 범위 클램핑 (화면 밖 좌표 보정)
-        val clampedX = contentX.coerceIn(0f, screenWidth)
-        val clampedY = contentY.coerceIn(0f, screenHeight)
+        // 1. 화면 범위 클램핑 (화면 밖 좌표 보정)
+        val clampedX = screenX.coerceIn(0f, screenWidth)
+        val clampedY = screenY.coerceIn(0f, screenHeight)
 
-        // 3. 픽셀 → EMU 변환 (DPI 사용)
+        // 2. 픽셀 → EMU 변환 (DPI 사용)
         val dpi = getDPI() // screenDensity × 160
         val emuX = CoordinateSystem.pixelToEMU(clampedX, dpi)
         val emuY = CoordinateSystem.pixelToEMU(clampedY, dpi)
 
-        Log.d("PositionCalculator", "screenToDocumentEMU() - screen($screenX, $screenY) → content($contentX, $contentY) → EMU($emuX, $emuY) [dpi=$dpi]")
+        Log.d("PositionCalculator", "screenToDocumentEMU() - screen($screenX, $screenY) → EMU($emuX, $emuY) [dpi=$dpi]")
 
         // 3. EMU 좌표로 Section 찾기
         val section = findSectionAt(emuY) ?: run {
@@ -314,29 +237,6 @@ class PositionCalculatorImpl(
         return ScreenCoordinate(pixelX, pixelY)
     }
 
-    @Deprecated(
-        message = "Use hitTest(screenX, screenY, viewportState) instead",
-        replaceWith = ReplaceWith("hitTest(screenX, screenY, ViewportState(viewport, dpi))"),
-        level = DeprecationLevel.WARNING
-    )
-    override fun hitTest(screenX: Float, screenY: Float): DocumentPosition {
-        // 기존 저장된 viewport 상태 사용 (하위 호환성)
-        val viewportState = createViewportStateFromInternal()
-        val result = hitTest(screenX, screenY, viewportState)
-
-        // HitTestResult → DocumentPosition 변환
-        return result.toDocumentPositionOrNull() ?: run {
-            // Fallback: 실패 시 첫 Paragraph의 시작점 반환
-            val firstSection = document.sections.firstOrNull() ?: createDefaultSection()
-            val firstParagraph = firstSection.paragraphs.firstOrNull() ?: createEmptyParagraph(firstSection)
-            DocumentPosition(
-                section = firstSection,
-                paragraph = firstParagraph,
-                run = firstParagraph.runs.firstOrNull() as? Run,
-                offset = 0
-            )
-        }
-    }
 
     /**
      * 신규 Stateless hitTest 구현 (Phase 2)
@@ -404,20 +304,6 @@ class PositionCalculatorImpl(
         )
     }
 
-    /**
-     * 내부 상태로부터 ViewportState 생성 (하위 호환성용)
-     */
-    private fun createViewportStateFromInternal(): ViewportState {
-        return ViewportState(
-            viewport = android.graphics.Rect(
-                0,
-                scrollY.toInt(),
-                screenWidth.toInt(),
-                (scrollY + screenHeight - headerHeightPx).toInt()
-            ),
-            dpi = getDPI()
-        )
-    }
 
     /**
      * Screen Space → Content Space 변환 (Stateless 버전)

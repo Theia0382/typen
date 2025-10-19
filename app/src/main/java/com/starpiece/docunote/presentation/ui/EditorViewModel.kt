@@ -27,6 +27,9 @@ import com.starpiece.docunote.domain.layout.model.DocumentPosition
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.layout.ViewportState
+import com.starpiece.docunote.domain.layout.HitTestResult
+import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.handwriting.StrokeEngineImpl
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
@@ -105,7 +108,7 @@ class EditorViewModel(
     val textEditorEngine: TextEditorEngine, // public: MainEditorView에서 Document 접근 필요
     val renderingPipeline: RenderingPipeline, // public: MainEditorView에서 접근 필요
     val layoutEngine: LayoutEngine, // public: MainEditorView에서 getDocumentHeight() 접근 필요
-    val positionCalculator: PositionCalculator, // public: MainEditorView에서 setViewportState() 호출 필요 (Phase 2)
+    val positionCalculator: PositionCalculator, // public: MainEditorView에서 hitTest() 호출에 ViewportState 전달 (Phase 3)
     private val cursorManager: CursorManager,
     private val documentRepository: com.starpiece.docunote.domain.document.repository.DocumentRepository, // 문서 저장소
     val strokeEngine: StrokeEngine, // public: HandwritingInputHandler에서 접근 필요 (Phase 2+)
@@ -496,24 +499,71 @@ class EditorViewModel(
     /**
      * 화면 터치로 커서 위치 설정
      *
-     * Phase 2: 터치 커서 이동 기능 - 화면 좌표를 DocumentPosition으로 변환하여 커서 이동
+     * Phase 3: Stateless hitTest() 사용 - ViewportState를 파라미터로 전달받음
      *
      * @param screenX 화면 X 좌표 (픽셀)
      * @param screenY 화면 Y 좌표 (픽셀)
+     * @param viewportState 현재 viewport 상태
      */
-    fun setCursorByScreenTouch(screenX: Float, screenY: Float) {
+    fun setCursorByScreenTouch(screenX: Float, screenY: Float, viewportState: ViewportState) {
         viewModelScope.launch {
             Log.d("EditorViewModel", "setCursorByScreenTouch() called at ($screenX, $screenY)")
 
-            val position = positionCalculator.hitTest(screenX, screenY)
-            Log.d("EditorViewModel", "Hit test result: section=${position.section}, paragraph=${position.paragraph}, offset=${position.offset}")
+            val result = positionCalculator.hitTest(screenX, screenY, viewportState)
 
-            textEditorEngine.setCursorPosition(position)
-            updateCursorPosition()
+            when (result) {
+                is HitTestResult.Success -> {
+                    Log.d("EditorViewModel", "Hit test success: paragraph=${result.paragraph}, offset=${result.localOffset}")
 
-            Log.d("EditorViewModel", "Cursor position updated, triggering render")
-            updateViewState {
-                copy(renderVersion = renderVersion + 1)
+                    val position = DocumentPosition(
+                        section = result.section,
+                        paragraph = result.paragraph,
+                        run = result.run,
+                        offset = result.localOffset
+                    )
+
+                    textEditorEngine.setCursorPosition(position)
+                    updateCursorPosition()
+
+                    Log.d("EditorViewModel", "Cursor position updated, triggering render")
+                    updateViewState {
+                        copy(renderVersion = renderVersion + 1)
+                    }
+                }
+                is HitTestResult.OutOfBounds -> {
+                    Log.w("EditorViewModel", "Hit test failed: clicked outside document bounds at (${result.clickedPoint.x}, ${result.clickedPoint.y})")
+                }
+                is HitTestResult.NoParagraphFound -> {
+                    Log.w("EditorViewModel", "Hit test failed: no paragraph found")
+                    // Fallback: 첫 Paragraph로 이동
+                    result.section?.paragraphs?.firstOrNull()?.let { firstParagraph ->
+                        val position = DocumentPosition(
+                            section = result.section,
+                            paragraph = firstParagraph,
+                            run = firstParagraph.runs.firstOrNull() as? Run,
+                            offset = 0
+                        )
+                        textEditorEngine.setCursorPosition(position)
+                        updateCursorPosition()
+                        updateViewState { copy(renderVersion = renderVersion + 1) }
+                    }
+                }
+                is HitTestResult.NoRunFound -> {
+                    Log.w("EditorViewModel", "Hit test failed: no run found in paragraph")
+                    // Fallback: Paragraph 끝으로 이동
+                    val paragraphLength = result.paragraph.runs.sumOf { it.text.length }
+                    val position = DocumentPosition(
+                        section = result.paragraph.let { p ->
+                            textEditorEngine.getDocument().sections.find { it.paragraphs.contains(p) }
+                        } ?: textEditorEngine.getDocument().sections.first(),
+                        paragraph = result.paragraph,
+                        run = result.paragraph.runs.filterIsInstance<Run>().lastOrNull(),
+                        offset = paragraphLength
+                    )
+                    textEditorEngine.setCursorPosition(position)
+                    updateCursorPosition()
+                    updateViewState { copy(renderVersion = renderVersion + 1) }
+                }
             }
         }
     }

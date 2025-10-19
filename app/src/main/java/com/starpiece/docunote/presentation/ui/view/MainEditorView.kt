@@ -195,12 +195,6 @@ class MainEditorView @JvmOverloads constructor(
         val vm = viewModel ?: return
         val pipeline = renderingPipeline ?: return
 
-        // Phase 2: PositionCalculator에 Viewport 상태 제공
-        vm.positionCalculator?.setViewportState(
-            headerHeightPx = headerHeightPx,
-            scrollY = scrollY
-        )
-
         // 배경 그리기
         canvas.drawColor(ContextCompat.getColor(context, R.color.background_editor))
 
@@ -635,7 +629,8 @@ class MainEditorView @JvmOverloads constructor(
      */
     private fun handleTap(screenX: Float, screenY: Float) {
         Log.d("MainEditorView", "handleTap() called at ($screenX, $screenY)")
-        viewModel?.setCursorByScreenTouch(screenX, screenY)
+        val viewportState = createCurrentViewportState()
+        viewModel?.setCursorByScreenTouch(screenX, screenY, viewportState)
         // 명시적 UI 업데이트 (ViewModel의 triggerRender()와 별개로 즉시 반영)
         invalidate()
     }
@@ -759,11 +754,7 @@ class MainEditorView @JvmOverloads constructor(
         super.onSizeChanged(w, h, oldw, oldh)
         updateViewport()
 
-        // Phase 2: Viewport 상태 업데이트
-        viewModel?.positionCalculator?.setViewportState(
-            headerHeightPx = headerHeightPx,
-            scrollY = scrollY
-        )
+        // Phase 3: Viewport 상태는 hitTest() 호출 시점에 전달됨 (Stateless)
     }
 
     /**

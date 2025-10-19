@@ -170,20 +170,67 @@ class TextEditorViewModel(
     /**
      * 화면 터치로 커서 위치 설정
      *
+     * Phase 3: Stateless hitTest() 사용 - ViewportState를 파라미터로 전달받음
+     *
      * @param screenX 화면 X 좌표 (픽셀)
      * @param screenY 화면 Y 좌표 (픽셀)
      * @param positionCalculator 좌표 변환기
+     * @param viewportState 현재 viewport 상태
      */
     fun setCursorByScreenTouch(
         screenX: Float,
         screenY: Float,
-        positionCalculator: PositionCalculator
+        positionCalculator: PositionCalculator,
+        viewportState: com.starpiece.docunote.domain.layout.ViewportState
     ) {
         viewModelScope.launch {
-            val position = positionCalculator.hitTest(screenX, screenY)
-            textEditorEngine.setCursorPosition(position)
-            updateCursorPosition()
-            triggerRender()
+            val result = positionCalculator.hitTest(screenX, screenY, viewportState)
+
+            when (result) {
+                is com.starpiece.docunote.domain.layout.HitTestResult.Success -> {
+                    val position = com.starpiece.docunote.domain.layout.model.DocumentPosition(
+                        section = result.section,
+                        paragraph = result.paragraph,
+                        run = result.run,
+                        offset = result.localOffset
+                    )
+                    textEditorEngine.setCursorPosition(position)
+                    updateCursorPosition()
+                    triggerRender()
+                }
+                is com.starpiece.docunote.domain.layout.HitTestResult.OutOfBounds -> {
+                    // 문서 밖 클릭 - 무시
+                }
+                is com.starpiece.docunote.domain.layout.HitTestResult.NoParagraphFound -> {
+                    // Fallback: 첫 Paragraph로 이동
+                    result.section?.paragraphs?.firstOrNull()?.let { firstParagraph ->
+                        val position = com.starpiece.docunote.domain.layout.model.DocumentPosition(
+                            section = result.section,
+                            paragraph = firstParagraph,
+                            run = firstParagraph.runs.filterIsInstance<com.starpiece.docunote.domain.document.model.Run>().firstOrNull(),
+                            offset = 0
+                        )
+                        textEditorEngine.setCursorPosition(position)
+                        updateCursorPosition()
+                        triggerRender()
+                    }
+                }
+                is com.starpiece.docunote.domain.layout.HitTestResult.NoRunFound -> {
+                    // Fallback: Paragraph 끝으로 이동
+                    val paragraphLength = result.paragraph.runs.sumOf { it.text.length }
+                    val position = com.starpiece.docunote.domain.layout.model.DocumentPosition(
+                        section = result.paragraph.let { p ->
+                            textEditorEngine.getDocument().sections.find { it.paragraphs.contains(p) }
+                        } ?: textEditorEngine.getDocument().sections.first(),
+                        paragraph = result.paragraph,
+                        run = result.paragraph.runs.filterIsInstance<com.starpiece.docunote.domain.document.model.Run>().lastOrNull(),
+                        offset = paragraphLength
+                    )
+                    textEditorEngine.setCursorPosition(position)
+                    updateCursorPosition()
+                    triggerRender()
+                }
+            }
         }
     }
 
@@ -278,29 +325,41 @@ class TextEditorViewModel(
      * 사용자가 길게 누르기를 시작할 때 호출됩니다.
      * 초기 선택 영역을 빈 상태로 설정합니다.
      *
+     * Phase 3: Stateless hitTest() 사용
+     *
      * @param screenX 터치 시작 X 좌표 (픽셀)
      * @param screenY 터치 시작 Y 좌표 (픽셀)
      * @param positionCalculator 좌표 변환기
+     * @param viewportState 현재 viewport 상태
      */
     fun startSelection(
         screenX: Float,
         screenY: Float,
-        positionCalculator: PositionCalculator
+        positionCalculator: PositionCalculator,
+        viewportState: com.starpiece.docunote.domain.layout.ViewportState
     ) {
         viewModelScope.launch {
-            val position = positionCalculator.hitTest(screenX, screenY)
+            val result = positionCalculator.hitTest(screenX, screenY, viewportState)
 
-            // 초기 선택 영역 설정 (빈 선택, startOffset == endOffset)
-            selectionManager.setSelection(
-                paragraph = position.paragraph,
-                startOffset = position.offset,
-                endOffset = position.offset
-            )
+            when (result) {
+                is com.starpiece.docunote.domain.layout.HitTestResult.Success -> {
+                    // 초기 선택 영역 설정 (빈 선택, startOffset == endOffset)
+                    selectionManager.setSelection(
+                        paragraph = result.paragraph,
+                        startOffset = result.localOffset,
+                        endOffset = result.localOffset
+                    )
 
-            _selectionState.value = selectionManager.getSelection()
-            triggerRender()
+                    _selectionState.value = selectionManager.getSelection()
+                    triggerRender()
 
-            Log.d(TAG, "startSelection() - offset=${position.offset}")
+                    Log.d(TAG, "startSelection() - offset=${result.localOffset}")
+                }
+                else -> {
+                    Log.w(TAG, "startSelection() failed: $result")
+                    // 선택 시작 실패 - 무시
+                }
+            }
         }
     }
 
@@ -310,36 +369,48 @@ class TextEditorViewModel(
      * 사용자가 드래그하는 동안 호출됩니다.
      * 선택 영역의 endOffset을 업데이트합니다.
      *
+     * Phase 3: Stateless hitTest() 사용
+     *
      * @param screenX 현재 터치 X 좌표 (픽셀)
      * @param screenY 현재 터치 Y 좌표 (픽셀)
      * @param positionCalculator 좌표 변환기
+     * @param viewportState 현재 viewport 상태
      */
     fun updateSelection(
         screenX: Float,
         screenY: Float,
-        positionCalculator: PositionCalculator
+        positionCalculator: PositionCalculator,
+        viewportState: com.starpiece.docunote.domain.layout.ViewportState
     ) {
         viewModelScope.launch {
             val currentSelection = selectionManager.getSelection() ?: return@launch
-            val position = positionCalculator.hitTest(screenX, screenY)
+            val result = positionCalculator.hitTest(screenX, screenY, viewportState)
 
-            // Phase 2 제약: 같은 Paragraph 내에서만 선택
-            if (position.paragraph != currentSelection.paragraph) {
-                Log.w(TAG, "updateSelection() - multi-paragraph selection not supported in Phase 2")
-                return@launch
+            when (result) {
+                is com.starpiece.docunote.domain.layout.HitTestResult.Success -> {
+                    // Phase 2 제약: 같은 Paragraph 내에서만 선택
+                    if (result.paragraph != currentSelection.paragraph) {
+                        Log.w(TAG, "updateSelection() - multi-paragraph selection not supported in Phase 2")
+                        return@launch
+                    }
+
+                    // 선택 영역 종료 offset 업데이트
+                    selectionManager.setSelection(
+                        paragraph = currentSelection.paragraph,
+                        startOffset = currentSelection.startOffset,
+                        endOffset = result.localOffset
+                    )
+
+                    _selectionState.value = selectionManager.getSelection()
+                    triggerRender()
+
+                    Log.d(TAG, "updateSelection() - endOffset=${result.localOffset}")
+                }
+                else -> {
+                    Log.w(TAG, "updateSelection() failed: $result")
+                    // 선택 업데이트 실패 - 기존 선택 유지
+                }
             }
-
-            // 선택 영역 종료 offset 업데이트
-            selectionManager.setSelection(
-                paragraph = currentSelection.paragraph,
-                startOffset = currentSelection.startOffset,
-                endOffset = position.offset
-            )
-
-            _selectionState.value = selectionManager.getSelection()
-            triggerRender()
-
-            Log.d(TAG, "updateSelection() - endOffset=${position.offset}")
         }
     }
 
