@@ -120,6 +120,9 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
     // MVP Presenter
     private lateinit var presenter: EditorPresenter
 
+    // RenderingPipeline Factory (Phase 2: Factory 패턴 도입)
+    private lateinit var pipelineFactory: com.starpiece.docunote.presentation.rendering.factory.RenderingPipelineFactory
+
     // SAF Launchers (Storage Access Framework)
     private val saveDocumentLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -181,7 +184,11 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         // StateFlow 구독
         observeViewModel()
 
-        // Phase 3: LayerManager + CompositeRenderer 초기화
+        // Phase 2: Factory 패턴으로 RenderingPipeline 초기화
+        pipelineFactory = com.starpiece.docunote.presentation.rendering.factory.RenderingPipelineFactoryImpl(
+            context = this,
+            viewModel = viewModel
+        )
         initRenderingPipeline()
 
         // 초기 문서 로드 (새 Activity 시작 시에만)
@@ -196,83 +203,39 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
     }
 
     /**
-     * RenderingPipeline 초기화 (Phase 3: LayerManager 통합)
+     * RenderingPipeline 초기화 (Phase 2: Factory 패턴 적용)
      *
-     * LayerManager + CompositeRenderer를 생성하고,
-     * RenderingPipeline을 재생성하여 MainEditorView에 설정합니다.
+     * RenderingPipelineFactory를 사용하여 RenderingPipeline을 생성합니다.
      *
-     * Phase 3 아키텍처:
-     * - LayerManager: 레이어 생명주기 관리
-     * - TextLayer: 텍스트 렌더링 (용지 배경 + Run)
-     * - HandwritingLayer: 손글씨 렌더링 (DrawingElement + 실시간 스트로크)
-     * - CompositeRenderer: 레이어 합성 렌더링
-     * - RenderingPipeline: LayerManager + CompositeRenderer 통합
+     * Before (130줄):
+     * - EditorActivity가 직접 LayerManager, TextLayer, HandwritingLayer 생성
+     * - ViewportManager 중복 생성 버그 (DOCUNOTE-53)
+     * - 책임 과다 (SRP 위배)
+     *
+     * After (15줄):
+     * - Factory.create()로 간소화
+     * - ViewportManager 단일 인스턴스 보장
+     * - Clean Architecture 준수 (DIP)
      *
      * 책임:
-     * - LayerManager 생성 및 레이어 추가
-     * - CompositeRenderer 생성
-     * - RenderingPipeline 재생성 (layerManager, compositeRenderer 포함)
+     * - Factory.create() 호출
      * - MainEditorView.renderingPipeline 설정
+     *
+     * Factory가 생성하는 컴포넌트:
+     * - ViewportManager (단일 인스턴스)
+     * - RenderCache (단일 인스턴스)
+     * - LayerManager (TextLayer, HandwritingLayer)
+     * - CompositeRenderer
+     * - RenderingPipeline
      */
     private fun initRenderingPipeline() {
-        Log.d(TAG, "initRenderingPipeline: Starting LayerManager initialization")
+        Log.d(TAG, "initRenderingPipeline() - Starting RenderingPipeline creation via Factory")
 
-        val document = viewModel.textEditorEngine.getDocument()
-        val dpi = resources.displayMetrics.densityDpi.toFloat()
+        // Factory로 RenderingPipeline 생성 (단일 호출로 모든 컴포넌트 생성)
+        val pipeline = pipelineFactory.create()
+        mainEditorView.renderingPipeline = pipeline
 
-        // LayerManager 초기화
-        val layerManager = com.starpiece.docunote.presentation.rendering.layer.LayerManager()
-
-        // TextLayer 생성 및 추가
-        val textLayer = com.starpiece.docunote.presentation.rendering.layer.TextLayer(
-            document = document,
-            positionCalculator = viewModel.positionCalculator!!,
-            textRenderer = com.starpiece.docunote.presentation.rendering.TextRenderer(viewModel.positionCalculator!!),
-            viewportManager = com.starpiece.docunote.presentation.rendering.ViewportManager(),
-            renderCache = com.starpiece.docunote.presentation.rendering.cache.RenderCache(),
-            getParagraphBounds = { paragraph ->
-                viewModel.getParagraphBounds(paragraph)
-            }
-        )
-        layerManager.addLayer(textLayer)
-
-        Log.d(TAG, "initRenderingPipeline: TextLayer added")
-
-        // HandwritingLayer 생성 및 추가
-        val handwritingRenderer = com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer(dpi)
-        val handwritingLayer = com.starpiece.docunote.presentation.rendering.layer.HandwritingLayer(
-            document = document,
-            handwritingRenderer = handwritingRenderer,
-            positionCalculator = viewModel.positionCalculator!!,
-            getCurrentStroke = {
-                viewModel.strokeEngine.getCurrentStroke()
-            }
-        )
-        layerManager.addLayer(handwritingLayer)
-
-        Log.d(TAG, "initRenderingPipeline: HandwritingLayer added")
-
-        // CompositeRenderer 생성
-        val compositeRenderer = com.starpiece.docunote.presentation.rendering.layer.CompositeRenderer(layerManager)
-
-        Log.d(TAG, "initRenderingPipeline: CompositeRenderer created")
-
-        // RenderingPipeline 재생성 (layerManager, compositeRenderer 포함)
-        val newRenderingPipeline = com.starpiece.docunote.presentation.rendering.RenderingPipeline(
-            positionCalculator = viewModel.positionCalculator!!,
-            textRenderer = com.starpiece.docunote.presentation.rendering.TextRenderer(viewModel.positionCalculator!!),
-            cursorRenderer = com.starpiece.docunote.presentation.rendering.CursorRenderer(),
-            handwritingRenderer = handwritingRenderer,
-            viewportManager = com.starpiece.docunote.presentation.rendering.ViewportManager(),
-            renderCache = com.starpiece.docunote.presentation.rendering.cache.RenderCache(),
-            layerManager = layerManager,
-            compositeRenderer = compositeRenderer
-        )
-
-        // MainEditorView에 새 RenderingPipeline 설정
-        mainEditorView.renderingPipeline = newRenderingPipeline
-
-        Log.d(TAG, "initRenderingPipeline: LayerManager + CompositeRenderer integration complete")
+        Log.d(TAG, "initRenderingPipeline() - RenderingPipeline created successfully via Factory")
     }
 
     /**
@@ -698,6 +661,12 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         super.onDestroy()
 
         Log.d("EditorActivity", "onDestroy() called - cleaning up resources")
+
+        // Phase 2: Factory 리소스 정리
+        if (::pipelineFactory.isInitialized) {
+            pipelineFactory.cleanup()
+            Log.d("EditorActivity", "RenderingPipelineFactory cleanup() called")
+        }
 
         // Phase 2 개선: InputHandlerManager는 ViewModel에서 정리
         // viewModel.onCleared()에서 inputHandlerManager.cleanup() 호출
