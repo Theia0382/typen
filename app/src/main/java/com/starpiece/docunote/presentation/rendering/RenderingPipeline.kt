@@ -327,12 +327,19 @@ class RenderingPipeline(
             // 선택 영역 렌더링 (LayerManager 경로에서도 필요)
             selection?.let { sel ->
                 if (!sel.isEmpty()) {
-                    // Paragraph의 baseline Y 좌표 가져오기 (캐시에서)
-                    val baselineY = getBaselineY(sel.paragraph)
+                    // Paragraph의 EMU 좌표 얻기
+                    val bounds = getParagraphBounds(sel.paragraph)
 
-                    if (baselineY != null) {
-                        // Paragraph의 EMU 좌표 얻기
-                        val bounds = getParagraphBounds(sel.paragraph)
+                    if (!bounds.isEmpty()) {
+                        // Paragraph의 baseline Y 좌표 가져오기 (캐시에서, 또는 즉시 계산)
+                        val baselineY = getBaselineY(sel.paragraph) ?: run {
+                            // 캐시에 없으면 즉시 계산하고 캐싱
+                            val calculated = calculateBaselineY(sel.paragraph, bounds)
+                            baselineCache[sel.paragraph] = calculated
+                            Log.d("RenderingPipeline", "renderDocumentOnly() - baseline calculated on-the-fly: $calculated")
+                            calculated
+                        }
+
                         val topLeft = positionCalculator.documentToScreenPixel(bounds.left, bounds.top)
 
                         // Canvas 상태 저장
@@ -349,7 +356,7 @@ class RenderingPipeline(
 
                         Log.d("RenderingPipeline", "renderDocumentOnly() - selection rendered (LayerManager path) at baselineY=$baselineY")
                     } else {
-                        Log.w("RenderingPipeline", "renderDocumentOnly() - baseline not cached for selected paragraph, skipping selection rendering")
+                        Log.w("RenderingPipeline", "renderDocumentOnly() - empty bounds for selected paragraph, skipping selection rendering")
                     }
                 }
             }
