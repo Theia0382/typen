@@ -987,49 +987,96 @@ class EditorViewModel(
     // ===== DOCUNOTE-33: 선택 영역 관련 메서드 =====
 
     /**
-     * 선택 모드 시작
+     * 선택 모드 시작 (Phase 2: Stateless PositionCalculator)
      *
      * 사용자가 Long Press로 선택 모드를 시작할 때 호출됩니다.
      * 터치 좌표를 Paragraph offset으로 변환하여 빈 선택 영역으로 시작합니다.
      *
+     * Phase 2 개선:
+     * - ViewportState를 파라미터로 받아 정확한 좌표 변환 보장
+     * - HitTestResult로 실패 원인 명시화
+     * - Fallback 로직 추가 (NoParagraphFound, NoRunFound 처리)
+     *
      * @param screenX 터치 시작 X 좌표 (픽셀)
      * @param screenY 터치 시작 Y 좌표 (픽셀)
      * @param positionCalculator 좌표 변환기
+     * @param viewportState Viewport 상태 스냅샷
      */
     fun startSelection(
         screenX: Float,
         screenY: Float,
-        positionCalculator: PositionCalculator
+        positionCalculator: PositionCalculator,
+        viewportState: com.starpiece.docunote.domain.layout.ViewportState
     ) {
         viewModelScope.launch {
             try {
-                // 1. 터치 좌표 → DocumentPosition 변환
-                val position = positionCalculator.hitTest(screenX, screenY)
+                // 1. 터치 좌표 → HitTestResult 변환 (Phase 2: Stateless)
+                val result = positionCalculator.hitTest(screenX, screenY, viewportState)
 
-                if (position == null) {
-                    Log.w(TAG, "startSelection: hitTest failed at ($screenX, $screenY)")
-                    return@launch
+                when (result) {
+                    is com.starpiece.docunote.domain.layout.HitTestResult.Success -> {
+                        // 2. Paragraph offset 계산
+                        val paragraphOffset = if (result.run != null) {
+                            result.paragraph.runs
+                                .takeWhile { it != result.run }
+                                .sumOf { it.text.length } + result.localOffset
+                        } else {
+                            result.localOffset
+                        }
+
+                        // 3. SelectionManager에 빈 선택 영역 설정
+                        selectionManager.setSelection(
+                            paragraph = result.paragraph,
+                            startOffset = paragraphOffset,
+                            endOffset = paragraphOffset
+                        )
+
+                        // 4. 선택 상태 업데이트
+                        _selectionState.value = selectionManager.getSelection()
+
+                        // 5. 화면 갱신
+                        triggerRender()
+
+                        Log.d(TAG, "Selection started at offset $paragraphOffset (run='${result.run?.text}')")
+                    }
+
+                    is com.starpiece.docunote.domain.layout.HitTestResult.OutOfBounds -> {
+                        Log.w(TAG, "Cannot start selection: clicked outside document bounds at ${result.clickedPoint}")
+                        // TODO: 사용자 피드백 (토스트 메시지 등)
+                    }
+
+                    is com.starpiece.docunote.domain.layout.HitTestResult.NoParagraphFound -> {
+                        Log.w(TAG, "Cannot start selection: no paragraph found (section=${result.section?.id})")
+                        // Fallback: Section의 첫 Paragraph로 선택 시작
+                        result.section?.let { section ->
+                            val firstParagraph = section.paragraphs.firstOrNull()
+                            if (firstParagraph != null) {
+                                selectionManager.setSelection(
+                                    paragraph = firstParagraph,
+                                    startOffset = 0,
+                                    endOffset = 0
+                                )
+                                _selectionState.value = selectionManager.getSelection()
+                                triggerRender()
+                                Log.d(TAG, "Fallback: started selection at first paragraph")
+                            }
+                        }
+                    }
+
+                    is com.starpiece.docunote.domain.layout.HitTestResult.NoRunFound -> {
+                        Log.w(TAG, "Cannot start selection: no run found in paragraph ${result.paragraph.id}")
+                        // Fallback: Paragraph 끝으로 선택
+                        val paragraphLength = result.paragraph.runs.sumOf { it.text.length }
+                        selectionManager.setSelection(
+                            paragraph = result.paragraph,
+                            startOffset = paragraphLength,
+                            endOffset = paragraphLength
+                        )
+                        _selectionState.value = selectionManager.getSelection()
+                        triggerRender()
+                        Log.d(TAG, "Fallback: started selection at paragraph end (offset=$paragraphLength)")
+                    }
                 }
-
-                // 2. Paragraph offset 계산
-                val paragraphOffset = position.paragraph.runs
-                    .takeWhile { it != position.run }
-                    .sumOf { it.text.length } + (position.offset ?: 0)
-
-                // 3. SelectionManager에 빈 선택 영역 설정
-                selectionManager.setSelection(
-                    paragraph = position.paragraph,
-                    startOffset = paragraphOffset,
-                    endOffset = paragraphOffset
-                )
-
-                // 4. 선택 상태 업데이트
-                _selectionState.value = selectionManager.getSelection()
-
-                // 5. 화면 갱신
-                triggerRender()
-
-                Log.d(TAG, "Selection started at offset $paragraphOffset")
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to start selection", e)
             }
@@ -1037,21 +1084,28 @@ class EditorViewModel(
     }
 
     /**
-     * 선택 영역 업데이트
+     * 선택 영역 업데이트 (Phase 2: Stateless PositionCalculator)
      *
      * 사용자가 드래그하는 동안 호출됩니다.
      * 현재 선택 영역의 종료 offset을 업데이트합니다.
+     *
+     * Phase 2 개선:
+     * - ViewportState를 파라미터로 받아 정확한 좌표 변환 보장
+     * - HitTestResult로 실패 원인 명시화
+     * - 실패 시 기존 선택 영역 유지
      *
      * Phase 2 제약: 같은 Paragraph 내에서만 선택 가능
      *
      * @param screenX 현재 터치 X 좌표 (픽셀)
      * @param screenY 현재 터치 Y 좌표 (픽셀)
      * @param positionCalculator 좌표 변환기
+     * @param viewportState Viewport 상태 스냅샷
      */
     fun updateSelection(
         screenX: Float,
         screenY: Float,
-        positionCalculator: PositionCalculator
+        positionCalculator: PositionCalculator,
+        viewportState: com.starpiece.docunote.domain.layout.ViewportState
     ) {
         viewModelScope.launch {
             try {
@@ -1063,39 +1117,57 @@ class EditorViewModel(
                     return@launch
                 }
 
-                // 2. 터치 좌표 → DocumentPosition 변환
-                val position = positionCalculator.hitTest(screenX, screenY)
+                // 2. 터치 좌표 → HitTestResult 변환 (Phase 2: Stateless)
+                val result = positionCalculator.hitTest(screenX, screenY, viewportState)
 
-                if (position == null) {
-                    Log.w(TAG, "updateSelection: hitTest failed at ($screenX, $screenY)")
-                    return@launch
+                when (result) {
+                    is com.starpiece.docunote.domain.layout.HitTestResult.Success -> {
+                        // 3. Phase 2 제약: 같은 Paragraph만 선택
+                        if (result.paragraph != currentSelection.paragraph) {
+                            Log.w(TAG, "Multi-paragraph selection not supported in Phase 2")
+                            return@launch
+                        }
+
+                        // 4. Paragraph offset 계산
+                        val paragraphOffset = if (result.run != null) {
+                            result.paragraph.runs
+                                .takeWhile { it != result.run }
+                                .sumOf { it.text.length } + result.localOffset
+                        } else {
+                            result.localOffset
+                        }
+
+                        // 5. 선택 영역 종료 offset 업데이트
+                        selectionManager.setSelection(
+                            paragraph = currentSelection.paragraph,
+                            startOffset = currentSelection.startOffset,
+                            endOffset = paragraphOffset
+                        )
+
+                        // 6. 선택 상태 업데이트
+                        _selectionState.value = selectionManager.getSelection()
+
+                        // 7. 화면 갱신
+                        triggerRender()
+
+                        Log.d(TAG, "Selection updated to offset $paragraphOffset (run='${result.run?.text}')")
+                    }
+
+                    is com.starpiece.docunote.domain.layout.HitTestResult.OutOfBounds -> {
+                        Log.w(TAG, "updateSelection: clicked outside document bounds, keeping current selection")
+                        // 기존 선택 영역 유지
+                    }
+
+                    is com.starpiece.docunote.domain.layout.HitTestResult.NoParagraphFound -> {
+                        Log.w(TAG, "updateSelection: no paragraph found, keeping current selection")
+                        // 기존 선택 영역 유지
+                    }
+
+                    is com.starpiece.docunote.domain.layout.HitTestResult.NoRunFound -> {
+                        Log.w(TAG, "updateSelection: no run found, keeping current selection")
+                        // 기존 선택 영역 유지
+                    }
                 }
-
-                // 3. Phase 2 제약: 같은 Paragraph만 선택
-                if (position.paragraph != currentSelection.paragraph) {
-                    Log.w(TAG, "Multi-paragraph selection not supported in Phase 2")
-                    return@launch
-                }
-
-                // 4. Paragraph offset 계산
-                val paragraphOffset = position.paragraph.runs
-                    .takeWhile { it != position.run }
-                    .sumOf { it.text.length } + (position.offset ?: 0)
-
-                // 5. 선택 영역 종료 offset 업데이트
-                selectionManager.setSelection(
-                    paragraph = currentSelection.paragraph,
-                    startOffset = currentSelection.startOffset,
-                    endOffset = paragraphOffset
-                )
-
-                // 6. 선택 상태 업데이트
-                _selectionState.value = selectionManager.getSelection()
-
-                // 7. 화면 갱신
-                triggerRender()
-
-                Log.d(TAG, "Selection updated to offset $paragraphOffset")
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to update selection", e)
             }

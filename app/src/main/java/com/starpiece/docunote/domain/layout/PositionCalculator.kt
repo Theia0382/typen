@@ -61,7 +61,14 @@ interface PositionCalculator {
      *
      * @param headerHeightPx 헤더 영역 높이 (픽셀)
      * @param scrollY 수직 스크롤 위치 (픽셀)
+     *
+     * @deprecated Phase 2부터 Stateless 설계로 전환. hitTest(x, y, viewportState) 사용 권장.
      */
+    @Deprecated(
+        message = "Use hitTest(screenX, screenY, viewportState) instead",
+        replaceWith = ReplaceWith("hitTest(screenX, screenY, ViewportState(viewport, dpi))"),
+        level = DeprecationLevel.WARNING
+    )
     fun setViewportState(headerHeightPx: Float, scrollY: Float)
 
     /**
@@ -121,8 +128,52 @@ interface PositionCalculator {
      * - Run 레벨 정밀도
      * - 문자 단위 정확한 offset 계산
      * - DrawingElement, ImageElement 지원
+     *
+     * @deprecated Phase 2부터 Stateless 설계로 전환. hitTest(x, y, viewportState) 사용 권장.
      */
+    @Deprecated(
+        message = "Use hitTest(screenX, screenY, viewportState) instead",
+        replaceWith = ReplaceWith("hitTest(screenX, screenY, ViewportState(viewport, dpi))"),
+        level = DeprecationLevel.WARNING
+    )
     fun hitTest(screenX: Float, screenY: Float): DocumentPosition
+
+    /**
+     * 화면 터치 좌표로 문서 위치 찾기 (Stateless 버전)
+     *
+     * Phase 2 개선:
+     * - Viewport 상태를 파라미터로 전달받아 Stateless 보장
+     * - 실패 시 구체적인 원인을 HitTestResult로 반환
+     * - when 표현식으로 모든 케이스 처리 강제
+     *
+     * @param screenX 화면 픽셀 X 좌표
+     * @param screenY 화면 픽셀 Y 좌표
+     * @param viewportState Viewport 상태 스냅샷
+     * @return HitTestResult (성공 또는 실패 원인)
+     *
+     * 사용 예:
+     * ```kotlin
+     * when (val result = positionCalculator.hitTest(x, y, viewportState)) {
+     *     is HitTestResult.Success -> {
+     *         selectionManager.setSelection(result.paragraph, result.localOffset, result.localOffset)
+     *     }
+     *     is HitTestResult.OutOfBounds -> {
+     *         Log.w(TAG, "Clicked outside document bounds")
+     *     }
+     *     is HitTestResult.NoParagraphFound -> {
+     *         // Fallback 처리
+     *     }
+     *     is HitTestResult.NoRunFound -> {
+     *         // Fallback 처리
+     *     }
+     * }
+     * ```
+     */
+    fun hitTest(
+        screenX: Float,
+        screenY: Float,
+        viewportState: ViewportState
+    ): HitTestResult
 }
 
 /**
@@ -185,6 +236,11 @@ class PositionCalculatorImpl(
         return screenDensity * 160f
     }
 
+    @Deprecated(
+        message = "Use hitTest(screenX, screenY, viewportState) instead",
+        replaceWith = ReplaceWith("hitTest(screenX, screenY, ViewportState(viewport, dpi))"),
+        level = DeprecationLevel.WARNING
+    )
     override fun setViewportState(headerHeightPx: Float, scrollY: Float) {
         this.headerHeightPx = headerHeightPx
         this.scrollY = scrollY
@@ -258,39 +314,137 @@ class PositionCalculatorImpl(
         return ScreenCoordinate(pixelX, pixelY)
     }
 
+    @Deprecated(
+        message = "Use hitTest(screenX, screenY, viewportState) instead",
+        replaceWith = ReplaceWith("hitTest(screenX, screenY, ViewportState(viewport, dpi))"),
+        level = DeprecationLevel.WARNING
+    )
     override fun hitTest(screenX: Float, screenY: Float): DocumentPosition {
-        Log.d("PositionCalculator", "hitTest() - screenX=$screenX, screenY=$screenY")
+        // 기존 저장된 viewport 상태 사용 (하위 호환성)
+        val viewportState = createViewportStateFromInternal()
+        val result = hitTest(screenX, screenY, viewportState)
 
-        // 1. 화면 좌표 → 문서 좌표 변환
-        val coord = screenToDocumentEMU(screenX, screenY)
-
-        // Paragraph 인덱스 찾기 (디버깅용)
-        val paragraphIndex = coord.section.paragraphs.indexOf(coord.paragraph)
-        Log.d("PositionCalculator", "hitTest() - Found paragraph at index=$paragraphIndex, text='${coord.paragraph.runs.filterIsInstance<Run>().firstOrNull()?.text}'")
-
-        // 2. Paragraph 내에서 Run 찾기
-        val (targetRun, runStartX) = findRunAt(coord.paragraph, screenX) ?: run {
-            // Run을 찾지 못한 경우: Paragraph 시작점
-            Log.d("PositionCalculator", "hitTest() - No run found, using paragraph start")
-            return DocumentPosition(
-                section = coord.section,
-                paragraph = coord.paragraph,
-                run = coord.paragraph.runs.firstOrNull() as? Run,
+        // HitTestResult → DocumentPosition 변환
+        return result.toDocumentPositionOrNull() ?: run {
+            // Fallback: 실패 시 첫 Paragraph의 시작점 반환
+            val firstSection = document.sections.firstOrNull() ?: createDefaultSection()
+            val firstParagraph = firstSection.paragraphs.firstOrNull() ?: createEmptyParagraph(firstSection)
+            DocumentPosition(
+                section = firstSection,
+                paragraph = firstParagraph,
+                run = firstParagraph.runs.firstOrNull() as? Run,
                 offset = 0
             )
         }
+    }
 
-        // 3. Run 내에서 정확한 문자 offset 계산
+    /**
+     * 신규 Stateless hitTest 구현 (Phase 2)
+     *
+     * Viewport 상태를 파라미터로 받아 정확한 좌표 변환을 수행합니다.
+     * 실패 시 구체적인 원인을 HitTestResult로 반환합니다.
+     */
+    override fun hitTest(
+        screenX: Float,
+        screenY: Float,
+        viewportState: ViewportState
+    ): HitTestResult {
+        Log.d("PositionCalculator", "hitTest(stateless) - screen=($screenX, $screenY), viewport=${viewportState.viewport}")
+
+        // 1. Screen Space → Content Space 변환 (viewportState 사용)
+        val (contentX, contentY) = screenToContentCoordinatesStateless(screenX, screenY, viewportState)
+
+        // 2. 화면 범위 클램핑
+        val clampedX = contentX.coerceIn(0f, screenWidth)
+        val clampedY = contentY.coerceIn(0f, screenHeight)
+
+        // 3. 픽셀 → EMU 변환
+        val emuX = CoordinateSystem.pixelToEMU(clampedX, viewportState.dpi)
+        val emuY = CoordinateSystem.pixelToEMU(clampedY, viewportState.dpi)
+
+        Log.d("PositionCalculator", "  → content=($contentX, $contentY) → EMU=($emuX, $emuY)")
+
+        // 4. Section 찾기
+        val section = findSectionAt(emuY)
+        if (section == null) {
+            Log.w("PositionCalculator", "  → No section found (empty document)")
+            return HitTestResult.NoParagraphFound(section = null)
+        }
+
+        // 5. Paragraph 찾기
+        val paragraph = findParagraphAt(section, emuY)
+        if (paragraph == null) {
+            Log.w("PositionCalculator", "  → No paragraph found in section ${section.id}")
+            return HitTestResult.NoParagraphFound(section = section)
+        }
+
+        val paragraphIndex = section.paragraphs.indexOf(paragraph)
+        val firstRunText = paragraph.runs.filterIsInstance<Run>().firstOrNull()?.text ?: "(empty)"
+        Log.d("PositionCalculator", "  → Found paragraph[$paragraphIndex] text='$firstRunText'")
+
+        // 6. Run 찾기
+        val runResult = findRunAt(paragraph, screenX)
+        if (runResult == null) {
+            Log.w("PositionCalculator", "  → No run found in paragraph")
+            return HitTestResult.NoRunFound(paragraph = paragraph)
+        }
+
+        val (targetRun, runStartX) = runResult
+
+        // 7. Run 내 offset 계산
         val offset = getOffsetInRun(targetRun, screenX, runStartX)
 
-        Log.d("PositionCalculator", "hitTest() - Final result: paragraphIndex=$paragraphIndex, run='${targetRun.text}', offset=$offset")
+        Log.d("PositionCalculator", "  → Success: run='${targetRun.text}', offset=$offset")
 
-        return DocumentPosition(
-            section = coord.section,
-            paragraph = coord.paragraph,
+        return HitTestResult.Success(
+            section = section,
+            paragraph = paragraph,
             run = targetRun,
-            offset = offset
+            localOffset = offset
         )
+    }
+
+    /**
+     * 내부 상태로부터 ViewportState 생성 (하위 호환성용)
+     */
+    private fun createViewportStateFromInternal(): ViewportState {
+        return ViewportState(
+            viewport = android.graphics.Rect(
+                0,
+                scrollY.toInt(),
+                screenWidth.toInt(),
+                (scrollY + screenHeight - headerHeightPx).toInt()
+            ),
+            dpi = getDPI()
+        )
+    }
+
+    /**
+     * Screen Space → Content Space 변환 (Stateless 버전)
+     *
+     * viewportState 파라미터를 사용하여 변환합니다.
+     *
+     * @param screenX Screen Space X 좌표 (픽셀)
+     * @param screenY Screen Space Y 좌표 (픽셀)
+     * @param viewportState Viewport 상태
+     * @return Content Space 좌표 (픽셀)
+     */
+    private fun screenToContentCoordinatesStateless(
+        screenX: Float,
+        screenY: Float,
+        viewportState: ViewportState
+    ): Pair<Float, Float> {
+        // viewport.top이 scrollY를 나타냄
+        // viewport.bottom - viewport.top이 가시 영역 높이
+        val scrollY = viewportState.viewport.top.toFloat()
+        val headerHeightPx = 0f // ViewportState에서는 이미 반영된 것으로 가정
+
+        val contentX = screenX
+        val contentY = screenY + scrollY - headerHeightPx
+
+        Log.d("PositionCalculator", "screenToContentCoordinatesStateless() - screen($screenX, $screenY) → content($contentX, $contentY) [scrollY=$scrollY]")
+
+        return Pair(contentX, contentY)
     }
 
     // ========================================================================

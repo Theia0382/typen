@@ -562,7 +562,10 @@ class MainEditorView @JvmOverloads constructor(
                     val vm = viewModel ?: return true
                     val positionCalculator = vm.positionCalculator ?: return true
 
-                    vm.updateSelection(event.x, event.y, positionCalculator)
+                    // Phase 2: ViewportState 생성 (현재 시점의 정확한 상태 캡처)
+                    val viewportState = createCurrentViewportState()
+
+                    vm.updateSelection(event.x, event.y, positionCalculator, viewportState)
                     invalidate()  // 화면 갱신
                     return true
                 } else {
@@ -635,6 +638,31 @@ class MainEditorView @JvmOverloads constructor(
         viewModel?.setCursorByScreenTouch(screenX, screenY)
         // 명시적 UI 업데이트 (ViewModel의 triggerRender()와 별개로 즉시 반영)
         invalidate()
+    }
+
+    /**
+     * 현재 ViewportState 생성 (Phase 2)
+     *
+     * 호출 시점의 정확한 viewport 상태를 캡처하여 반환합니다.
+     * PositionCalculator의 Stateless hitTest 호출에 사용됩니다.
+     *
+     * @return 현재 Viewport 상태 스냅샷
+     */
+    private fun createCurrentViewportState(): com.starpiece.docunote.domain.layout.ViewportState {
+        val dpi = (viewModel?.positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI()
+            ?: (resources.displayMetrics.density * 160f)
+
+        val viewport = android.graphics.Rect(
+            0,
+            scrollY.toInt(),
+            width,
+            scrollY.toInt() + height - headerHeightPx.toInt()
+        )
+
+        return com.starpiece.docunote.domain.layout.ViewportState(
+            viewport = viewport,
+            dpi = dpi
+        )
     }
 
     /**
@@ -833,11 +861,14 @@ class MainEditorView @JvmOverloads constructor(
                 return
             }
 
+            // Phase 2: ViewportState 생성 (현재 시점의 정확한 상태 캡처)
+            val viewportState = createCurrentViewportState()
+
             // 선택 모드 시작
             isSelecting = true
 
-            // ViewModel에 선택 시작 알림
-            vm.startSelection(e.x, e.y, positionCalculator)
+            // ViewModel에 선택 시작 알림 (Phase 2: ViewportState 전달)
+            vm.startSelection(e.x, e.y, positionCalculator, viewportState)
 
             // 햅틱 피드백 (진동)
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
