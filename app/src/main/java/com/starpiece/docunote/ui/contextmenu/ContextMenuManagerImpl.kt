@@ -6,39 +6,65 @@ import android.util.Log
 import android.view.View
 import com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction
 import com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem
+import com.starpiece.docunote.ui.contextmenu.view.ContextMenuView
+import com.starpiece.docunote.ui.contextmenu.view.PopupWindowContextMenuView
 
 /**
- * ContextMenuManager 인터페이스의 구현체 (Stub)
+ * ContextMenuManager 구현체 (DOCUNOTE-33 Phase 3)
  *
- * Phase 1에서는 인터페이스 정의 및 기본 구조 구축에 집중하므로,
- * 실제 구현은 Phase 3 이후에 진행됩니다.
- *
- * 현재는 메서드 호출 로깅만 수행하는 stub 구현입니다.
- *
- * Phase 3+에서 구현 예정:
- * - ContextMenuPresenter와의 연동
+ * PopupWindow 기반 Context Menu 관리:
+ * - ContextMenuPresenter를 통한 위치 계산
  * - PopupWindowContextMenuView 생성 및 관리
  * - 메뉴 생명주기 관리
+ * - 메뉴 항목 클릭 이벤트 처리
  *
- * @since DOCUNOTE-33 Phase 1
+ * MVP Pattern에서 Manager는 Presenter와 View를 연결하는
+ * Controller 역할을 수행합니다.
+ *
+ * 사용 예시:
+ * ```kotlin
+ * val manager = ContextMenuManagerImpl(presenter, parent)
+ * manager.showContextMenu(
+ *     anchor = view,
+ *     x = 100f,
+ *     y = 200f,
+ *     selectionBounds = RectF(50f, 50f, 150f, 100f),
+ *     menuItems = listOf(...),
+ *     onAction = { action ->
+ *         when (action) {
+ *             ContextMenuAction.COPY -> handleCopy()
+ *             ContextMenuAction.PASTE -> handlePaste()
+ *             ContextMenuAction.DELETE -> handleDelete()
+ *         }
+ *     }
+ * )
+ * ```
+ *
+ * @property presenter 메뉴 위치 계산 및 비즈니스 로직 담당
+ * @property parent 메뉴를 표시할 부모 View
+ *
+ * @since DOCUNOTE-33 Phase 3
  */
-class ContextMenuManagerImpl : ContextMenuManager {
-    private companion object {
-        const val TAG = "ContextMenuManager"
-    }
+class ContextMenuManagerImpl(
+    private val presenter: ContextMenuPresenter,
+    private val parent: View
+) : ContextMenuManager {
+
+    private var contextMenuView: ContextMenuView? = null
 
     /**
-     * Context Menu를 표시합니다. (Stub)
+     * Context Menu를 표시합니다.
      *
-     * Phase 3에서 구현 예정:
-     * - ContextMenuPresenter를 통한 위치 계산
-     * - PopupWindowContextMenuView 생성 및 표시
-     * - 화면 경계 검사 및 위치 조정
+     * 위치 계산 알고리즘:
+     * 1. Presenter를 통해 메뉴 표시 위치 계산 (화면 경계 검사 포함)
+     * 2. PopupWindowContextMenuView 생성
+     * 3. 메뉴 항목 클릭 리스너 설정
+     * 4. 지정된 위치에 메뉴 표시
      *
-     * @param anchor Context Menu를 표시할 기준 View
-     * @param x 터치 이벤트의 화면 X 좌표
-     * @param y 터치 이벤트의 화면 Y 좌표
-     * @param selectionBounds 선택 영역의 화면 좌표 bounds
+     * @param anchor Context Menu를 표시할 기준 View (MainEditorView)
+     * @param x 터치 이벤트의 화면 X 좌표 (현재 미사용, 추후 확장용)
+     * @param y 터치 이벤트의 화면 Y 좌표 (현재 미사용, 추후 확장용)
+     * @param selectionBounds 선택 영역의 화면 좌표 bounds (RectF, 픽셀)
      * @param menuItems 표시할 메뉴 항목 리스트
      * @param onAction 메뉴 항목 선택 시 실행할 콜백
      */
@@ -50,36 +76,75 @@ class ContextMenuManagerImpl : ContextMenuManager {
         menuItems: List<ContextMenuItem>,
         onAction: (ContextMenuAction) -> Unit
     ) {
-        Log.d(TAG, "showContextMenu called: x=$x, y=$y, selectionBounds=$selectionBounds")
-        Log.d(TAG, "menuItems count: ${menuItems.size}")
-        // TODO: Phase 3에서 구현
-        // - ContextMenuPresenter를 통한 위치 계산
-        // - PopupWindowContextMenuView 생성 및 표시
+        Log.d(TAG, "showContextMenu: x=$x, y=$y, bounds=$selectionBounds")
+
+        // Context Menu View 생성 (없으면)
+        if (contextMenuView == null) {
+            contextMenuView = PopupWindowContextMenuView(anchor.context, parent)
+        }
+
+        // 메뉴 위치 계산 (화면 경계 검사 포함)
+        val menuWidth = 200  // 예상 메뉴 너비 (dp)
+        val menuHeight = 144  // 예상 메뉴 높이 (48dp * 3 items)
+
+        // dp → px 변환
+        val menuWidthPx = dpToPx(menuWidth)
+        val menuHeightPx = dpToPx(menuHeight)
+
+        val position = presenter.calculateMenuPosition(
+            selectionBounds = selectionBounds,
+            menuWidth = menuWidthPx,
+            menuHeight = menuHeightPx,
+            screenWidth = parent.width,
+            screenHeight = parent.height
+        )
+
+        Log.d(TAG, "Menu position calculated: $position")
+
+        // 메뉴 항목 클릭 리스너 설정
+        contextMenuView?.setOnItemClickListener { item ->
+            Log.d(TAG, "Menu item clicked: ${item.id}")
+            onAction(item.action)
+        }
+
+        // Context Menu 표시
+        contextMenuView?.show(menuItems, position)
     }
 
     /**
-     * 현재 표시 중인 Context Menu를 닫습니다. (Stub)
+     * Context Menu를 닫습니다.
      *
-     * Phase 3에서 구현 예정:
-     * - PopupWindow dismiss
-     * - 리소스 정리
+     * PopupWindow를 dismiss하고 관련 리소스를 정리합니다.
      */
     override fun dismissContextMenu() {
-        Log.d(TAG, "dismissContextMenu called")
-        // TODO: Phase 3에서 구현
+        Log.d(TAG, "dismissContextMenu")
+        contextMenuView?.dismiss()
     }
 
     /**
-     * Context Menu의 표시 여부를 확인합니다. (Stub)
+     * Context Menu 표시 여부를 반환합니다.
      *
-     * Phase 3에서 구현 예정:
-     * - PopupWindow의 isShowing 상태 반환
+     * @return Context Menu가 표시 중이면 true, 아니면 false
      *
-     * @return 현재는 항상 false 반환 (stub)
+     * Note: Phase 4에서 PopupWindowContextMenuView에 isShowing() 추가 필요
      */
     override fun isShowing(): Boolean {
-        Log.d(TAG, "isShowing called: returning false (stub)")
-        // TODO: Phase 3에서 구현
+        // TODO: Phase 4에서 PopupWindowContextMenuView.isShowing() 구현 후 연동
         return false
+    }
+
+    /**
+     * dp를 px로 변환합니다.
+     *
+     * @param dp 변환할 dp 값
+     * @return px 값
+     */
+    private fun dpToPx(dp: Int): Int {
+        val density = parent.context.resources.displayMetrics.density
+        return (dp * density).toInt()
+    }
+
+    companion object {
+        private const val TAG = "ContextMenuManager"
     }
 }

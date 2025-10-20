@@ -102,4 +102,9 @@
     <!-- MVP Phase indicators -->
     <string name="mvp_phase_2">Phase 2</string>
     <string name="mvp_disabled">비활성</string>
+
+    <!-- Context Menu (DOCUNOTE-33 Phase 3) -->
+    <string name="menu_copy">복사</string>
+    <string name="menu_paste">붙여넣기</string>
+    <string name="menu_delete">삭제</string>
 </resources>
