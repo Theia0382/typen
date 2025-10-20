@@ -15,11 +15,13 @@ import com.starpiece.docunote.domain.layout.model.DocumentPosition
  * 설계 문서: DOCUNOTE-33 선택 영역 구현 계획 Section 2.2.1
  *
  * @property textEditorEngine 텍스트 편집 엔진 (의존성)
+ * @property layoutEngine 레이아웃 엔진 (Paragraph bounds 계산용, Phase 2 추가)
  *
  * 사용 예시:
  * ```kotlin
  * val textEditorEngine = TextEditorEngineImpl(...)
- * val selectionManager = SelectionManagerImpl(textEditorEngine)
+ * val layoutEngine = LayoutEngineImpl(...)
+ * val selectionManager = SelectionManagerImpl(textEditorEngine, layoutEngine)
  *
  * // 선택 영역 설정
  * selectionManager.setSelection(paragraph, 0, 5)
@@ -29,10 +31,14 @@ import com.starpiece.docunote.domain.layout.model.DocumentPosition
  *
  * // 서식 적용
  * selectionManager.applyFormatToSelection(TextFormat(bold = true))
+ *
+ * // 선택 영역 bounds 가져오기 (Phase 2)
+ * val bounds = selectionManager.getSelectionBounds()
  * ```
  */
 class SelectionManagerImpl(
-    private val textEditorEngine: TextEditorEngine
+    private val textEditorEngine: TextEditorEngine,
+    private val layoutEngine: com.starpiece.docunote.domain.layout.LayoutEngine? = null
 ) : SelectionManager {
 
     /**
@@ -151,6 +157,26 @@ class SelectionManagerImpl(
         )
 
         return true
+    }
+
+    override fun getSelectionBounds(): com.starpiece.docunote.domain.layout.model.RectEMU? {
+        val selection = currentSelection ?: return null
+        if (selection.isEmpty()) return null
+
+        // LayoutEngine이 없으면 null 반환 (MVP Phase 2에서는 optional)
+        val engine = layoutEngine ?: run {
+            Log.w(TAG, "getSelectionBounds() - LayoutEngine not available")
+            return null
+        }
+
+        // Paragraph의 bounds 가져오기
+        val paragraphBounds = engine.getParagraphBounds(selection.paragraph)
+
+        Log.d(TAG, "getSelectionBounds() - paragraph=${selection.paragraph.id}, bounds=$paragraphBounds")
+
+        // Phase 2 MVP: Paragraph 전체 bounds 반환
+        // Phase 3+: Run 레벨 정밀 bounds 계산
+        return paragraphBounds
     }
 
     companion object {

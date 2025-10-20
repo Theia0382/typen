@@ -41,10 +41,68 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import com.starpiece.docunote.data.serializer.JsonDocumentSerializer
+
+/**
+ * Clipboard 이벤트 (DOCUNOTE-33 Phase 1)
+ *
+ * ClipboardManager와의 통합을 위한 이벤트 타입입니다.
+ * ViewModel → Activity 단방향 이벤트 전달에 사용됩니다.
+ *
+ * 책임:
+ * - Copy: 선택된 텍스트를 Clipboard에 복사 요청
+ * - Paste: Clipboard의 텍스트를 붙여넣기 요청
+ * - Delete: 선택된 텍스트를 삭제 요청
+ *
+ * Event-Driven Architecture:
+ * - ViewModel에서 ClipboardEvent 발행 (SharedFlow)
+ * - Activity에서 collect하여 ClipboardManager 연동
+ * - ViewModel은 Android 의존성 최소화 (테스트 용이성)
+ *
+ * 사용 예시:
+ * ```kotlin
+ * // Activity
+ * lifecycleScope.launch {
+ *     viewModel.clipboardEvent.collect { event ->
+ *         when (event) {
+ *             is ClipboardEvent.Copy -> handleCopy()
+ *             is ClipboardEvent.Paste -> handlePaste()
+ *             is ClipboardEvent.Delete -> handleDelete()
+ *         }
+ *     }
+ * }
+ * ```
+ */
+sealed class ClipboardEvent {
+    /**
+     * 복사 요청
+     *
+     * Activity에서 이 이벤트를 받으면 ClipboardManager.setPrimaryClip()을 호출합니다.
+     */
+    object Copy : ClipboardEvent()
+
+    /**
+     * 붙여넣기 요청
+     *
+     * Activity에서 이 이벤트를 받으면 ClipboardManager.getPrimaryClip()을 호출하고
+     * viewModel.pasteAtSelection()에 텍스트를 전달합니다.
+     */
+    object Paste : ClipboardEvent()
+
+    /**
+     * 삭제 요청
+     *
+     * Activity에서 이 이벤트를 받으면 viewModel.deleteSelection()을 호출합니다.
+     * (이미 ViewModel에서 처리하므로 실제로는 Toast만 표시)
+     */
+    object Delete : ClipboardEvent()
+}
 
 /**
  * 편집 ViewModel (MVP Phase 1)
@@ -131,6 +189,10 @@ class EditorViewModel(
     // DOCUNOTE-33: 선택 영역 상태
     private val _selectionState = MutableStateFlow<com.starpiece.docunote.domain.editor.model.Selection?>(null)
     val selectionState: StateFlow<com.starpiece.docunote.domain.editor.model.Selection?> = _selectionState.asStateFlow()
+
+    // DOCUNOTE-33 Phase 1: Clipboard 이벤트
+    private val _clipboardEvent = MutableSharedFlow<ClipboardEvent>()
+    val clipboardEvent: SharedFlow<ClipboardEvent> = _clipboardEvent.asSharedFlow()
 
     // 통합 ViewState (개별 StateFlow → 단일 ViewState)
     private val _viewState = MutableStateFlow(
@@ -1306,6 +1368,74 @@ class EditorViewModel(
                 Log.e(TAG, "Failed to paste text", e)
             }
         }
+    }
+
+    /**
+     * Clipboard 복사 요청 (DOCUNOTE-33 Phase 1)
+     *
+     * ClipboardEvent.Copy 이벤트를 발행하여 Activity에서 ClipboardManager를 통해
+     * 실제 복사를 수행하도록 요청합니다.
+     *
+     * 사용 예시:
+     * ```kotlin
+     * // MainEditorView Context Menu
+     * viewModel.requestCopy()
+     * ```
+     */
+    fun requestCopy() {
+        viewModelScope.launch {
+            _clipboardEvent.emit(ClipboardEvent.Copy)
+        }
+    }
+
+    /**
+     * Clipboard 붙여넣기 요청 (DOCUNOTE-33 Phase 1)
+     *
+     * ClipboardEvent.Paste 이벤트를 발행하여 Activity에서 ClipboardManager를 통해
+     * 텍스트를 가져와 pasteAtSelection()을 호출하도록 요청합니다.
+     *
+     * 사용 예시:
+     * ```kotlin
+     * // MainEditorView Context Menu
+     * viewModel.requestPaste()
+     * ```
+     */
+    fun requestPaste() {
+        viewModelScope.launch {
+            _clipboardEvent.emit(ClipboardEvent.Paste)
+        }
+    }
+
+    /**
+     * 선택 영역 삭제 요청 (DOCUNOTE-33 Phase 1)
+     *
+     * ClipboardEvent.Delete 이벤트를 발행하여 Activity에서 Toast를 표시하도록 요청합니다.
+     * 실제 삭제는 deleteSelection()에서 이미 수행됩니다.
+     *
+     * 사용 예시:
+     * ```kotlin
+     * // MainEditorView Context Menu
+     * viewModel.requestDelete()
+     * ```
+     */
+    fun requestDelete() {
+        viewModelScope.launch {
+            // 먼저 실제 삭제 수행
+            deleteSelection()
+            // 그 다음 이벤트 발행 (Toast 표시용)
+            _clipboardEvent.emit(ClipboardEvent.Delete)
+        }
+    }
+
+    /**
+     * 선택 영역 여부 확인 (DOCUNOTE-33 Phase 1)
+     *
+     * Context Menu에서 메뉴 활성화 여부를 결정할 때 사용합니다.
+     *
+     * @return 선택 영역이 있으면 true
+     */
+    fun hasSelection(): Boolean {
+        return _selectionState.value?.let { !it.isEmpty() } ?: false
     }
 
     /**

@@ -7,6 +7,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
+import android.content.ClipboardManager
+import android.content.ClipData
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -354,12 +356,22 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
      * - 개별 StateFlow 4개 → 단일 EditorViewState 1개로 통합
      * - 4개 lifecycleScope.launch → 1개 collect로 간소화
      * - updateUI() 메서드로 모든 UI 업데이트 중앙화
+     *
+     * DOCUNOTE-33 Phase 1:
+     * - ClipboardEvent 수집 추가
      */
     private fun observeViewModel() {
         // 단일 collect로 모든 상태 감시
         lifecycleScope.launch {
             viewModel.viewState.collect { state ->
                 updateUI(state)
+            }
+        }
+
+        // DOCUNOTE-33 Phase 1: ClipboardEvent 수집
+        lifecycleScope.launch {
+            viewModel.clipboardEvent.collect { event ->
+                handleClipboardEvent(event)
             }
         }
     }
@@ -824,5 +836,66 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
      */
     private fun showToast(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    /**
+     * ClipboardEvent 처리 (DOCUNOTE-33 Phase 1)
+     *
+     * ViewModel에서 발행된 ClipboardEvent를 처리하여 ClipboardManager와 통합합니다.
+     *
+     * Event 종류:
+     * - Copy: 선택된 텍스트를 Clipboard에 복사
+     * - Paste: Clipboard의 텍스트를 가져와 선택 영역에 붙여넣기
+     * - Delete: 선택 영역 삭제 (Toast 표시)
+     *
+     * ClipboardManager는 Context가 필요하므로 Activity에서 처리합니다.
+     * ViewModel은 Android 의존성을 최소화하여 테스트 용이성을 유지합니다.
+     *
+     * @param event ClipboardEvent (Copy, Paste, Delete)
+     */
+    private fun handleClipboardEvent(event: ClipboardEvent) {
+        when (event) {
+            is ClipboardEvent.Copy -> {
+                // 선택된 텍스트 복사
+                val text = viewModel.copySelection()
+                if (text != null) {
+                    val clipboardManager = getSystemService(ClipboardManager::class.java)
+                    val clip = ClipData.newPlainText("Docunote Selection", text)
+                    clipboardManager.setPrimaryClip(clip)
+                    Toast.makeText(this, "복사됨", Toast.LENGTH_SHORT).show()
+                    Log.d(TAG, "Text copied to clipboard: $text")
+                } else {
+                    Toast.makeText(this, "복사할 텍스트가 없습니다", Toast.LENGTH_SHORT).show()
+                    Log.w(TAG, "Copy requested but no selection available")
+                }
+            }
+
+            is ClipboardEvent.Paste -> {
+                // Clipboard에서 텍스트 가져와 붙여넣기
+                val clipboardManager = getSystemService(ClipboardManager::class.java)
+                val clipData = clipboardManager.primaryClip
+
+                if (clipData != null && clipData.itemCount > 0) {
+                    val text = clipData.getItemAt(0).text?.toString()
+                    if (!text.isNullOrEmpty()) {
+                        viewModel.pasteAtSelection(text)
+                        Toast.makeText(this, "붙여넣기 완료", Toast.LENGTH_SHORT).show()
+                        Log.d(TAG, "Text pasted from clipboard: $text")
+                    } else {
+                        Toast.makeText(this, "클립보드가 비어있습니다", Toast.LENGTH_SHORT).show()
+                        Log.w(TAG, "Clipboard is empty (text is null or empty)")
+                    }
+                } else {
+                    Toast.makeText(this, "클립보드가 비어있습니다", Toast.LENGTH_SHORT).show()
+                    Log.w(TAG, "Clipboard is empty (no clip data)")
+                }
+            }
+
+            is ClipboardEvent.Delete -> {
+                // 삭제 완료 (이미 ViewModel에서 처리됨)
+                Toast.makeText(this, "삭제됨", Toast.LENGTH_SHORT).show()
+                Log.d(TAG, "Selection deleted")
+            }
+        }
     }
 }

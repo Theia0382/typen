@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import com.starpiece.docunote.R
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.ui.EditorViewModel
+import androidx.appcompat.widget.PopupMenu
 
 /**
  * 메인 편집 캔버스 View (MVP Phase 1)
@@ -576,9 +577,15 @@ class MainEditorView @JvmOverloads constructor(
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (isSelecting) {
-                    // 선택 모드 종료 (손가락 떼기)
-                    Log.d(TAG, "ACTION_UP/CANCEL in selection mode - ending selection")
+                    // 선택 모드 종료 (손가락 떼기) + Context Menu 표시 (DOCUNOTE-33 Phase 1)
+                    Log.d(TAG, "ACTION_UP/CANCEL in selection mode - ending selection and showing context menu")
                     isSelecting = false
+
+                    // Context Menu 표시 (Long Press 후 손가락을 떼면 메뉴 표시)
+                    if (event.action == MotionEvent.ACTION_UP) {
+                        showSelectionContextMenu(event.x, event.y)
+                    }
+
                     return true
                 } else {
                     // 편집 모드: 기존 탭 처리 로직 유지 (더블탭 감지)
@@ -896,5 +903,68 @@ class MainEditorView @JvmOverloads constructor(
             // 편집 모드: 기존 동작 유지 (커서 이동은 onTouchEvent에서 처리)
             return false
         }
+    }
+
+    /**
+     * Context Menu 표시 (DOCUNOTE-33 Phase 1)
+     *
+     * Long Press 후 손가락을 떼면 선택 영역에 대한 Context Menu를 표시합니다.
+     *
+     * 책임:
+     * - PopupMenu 생성 및 표시
+     * - 메뉴 항목 활성화/비활성화 (선택 여부에 따라)
+     * - 메뉴 선택 시 ViewModel 메서드 호출
+     *
+     * 메뉴 항목:
+     * - 복사: viewModel.requestCopy() (선택 영역 있을 때만)
+     * - 붙여넣기: viewModel.requestPaste() (항상 활성화)
+     * - 삭제: viewModel.requestDelete() (선택 영역 있을 때만)
+     *
+     * @param x 터치 X 좌표 (Context Menu 표시 위치 참고용)
+     * @param y 터치 Y 좌표 (Context Menu 표시 위치 참고용)
+     */
+    private fun showSelectionContextMenu(x: Float, y: Float) {
+        val vm = viewModel ?: run {
+            Log.w(TAG, "showSelectionContextMenu: ViewModel not available")
+            return
+        }
+
+        Log.d(TAG, "showSelectionContextMenu at ($x, $y)")
+
+        // PopupMenu 생성 (anchor를 this View로 설정)
+        val popupMenu = PopupMenu(context, this)
+        popupMenu.menuInflater.inflate(R.menu.selection_context_menu, popupMenu.menu)
+
+        // 메뉴 항목 활성화/비활성화
+        val hasSelection = vm.hasSelection()
+        popupMenu.menu.findItem(R.id.action_copy)?.isEnabled = hasSelection
+        popupMenu.menu.findItem(R.id.action_delete)?.isEnabled = hasSelection
+        // Paste는 항상 활성화 (Clipboard 상태는 Activity에서 확인)
+
+        // 메뉴 선택 리스너
+        popupMenu.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                R.id.action_copy -> {
+                    Log.d(TAG, "Context Menu: Copy selected")
+                    vm.requestCopy()
+                    true
+                }
+                R.id.action_paste -> {
+                    Log.d(TAG, "Context Menu: Paste selected")
+                    vm.requestPaste()
+                    true
+                }
+                R.id.action_delete -> {
+                    Log.d(TAG, "Context Menu: Delete selected")
+                    vm.requestDelete()
+                    true
+                }
+                else -> false
+            }
+        }
+
+        // 메뉴 표시
+        popupMenu.show()
+        Log.d(TAG, "Context Menu displayed")
     }
 }

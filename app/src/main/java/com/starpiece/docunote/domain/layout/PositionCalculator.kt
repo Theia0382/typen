@@ -166,6 +166,31 @@ interface PositionCalculator {
         paragraphBounds: RectEMU,
         viewportState: ViewportState
     ): android.graphics.PointF
+
+    /**
+     * 문서 좌표 사각형을 화면 좌표 사각형으로 변환 (DOCUNOTE-33 Phase 2)
+     *
+     * 선택 영역(RectEMU)을 화면 픽셀 좌표(RectF)로 변환합니다.
+     * Context Menu 표시 위치 계산에 사용됩니다.
+     *
+     * 변환 과정:
+     * 1. 좌상단(left, top)과 우하단(right, bottom) 점을 화면 좌표로 변환
+     * 2. documentToScreenPixel() 메서드 재사용
+     * 3. DPI, Zoom level 고려
+     *
+     * @param rect 문서 좌표 사각형 (EMU)
+     * @return 화면 좌표 사각형 (픽셀)
+     *
+     * 사용 예:
+     * ```kotlin
+     * // ContextMenuPresenter에서 사용
+     * val selectionBounds: RectEMU = selectionManager.getSelectionBounds()
+     * val screenBounds: RectF = positionCalculator.documentToScreenRect(selectionBounds)
+     * val menuX = screenBounds.centerX() - menuWidth / 2
+     * val menuY = screenBounds.top - menuHeight - 10f
+     * ```
+     */
+    fun documentToScreenRect(rect: RectEMU): android.graphics.RectF
 }
 
 /**
@@ -291,6 +316,24 @@ class PositionCalculatorImpl(
         // val adjustedY = topLeft.y - viewportState.viewport.top
 
         return android.graphics.PointF(topLeft.x, topLeft.y)
+    }
+
+    override fun documentToScreenRect(rect: RectEMU): android.graphics.RectF {
+        // 1. 각 꼭짓점을 화면 좌표로 변환
+        val topLeft = documentToScreenPixel(rect.left, rect.top)
+        val bottomRight = documentToScreenPixel(rect.right, rect.bottom)
+
+        // 2. RectF 생성
+        val screenRect = android.graphics.RectF(
+            topLeft.x,
+            topLeft.y,
+            bottomRight.x,
+            bottomRight.y
+        )
+
+        Log.d("PositionCalculator", "documentToScreenRect: EMU($rect) → Screen($screenRect)")
+
+        return screenRect
     }
 
 
