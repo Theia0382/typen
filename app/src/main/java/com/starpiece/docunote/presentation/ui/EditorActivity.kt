@@ -22,6 +22,7 @@ import androidx.lifecycle.lifecycleScope
 import com.starpiece.docunote.DocunoteApplication
 import com.starpiece.docunote.R
 import android.view.KeyEvent
+import androidx.lifecycle.ViewModelProvider
 import com.starpiece.docunote.presentation.ui.input.InputHandlerManager
 import com.starpiece.docunote.presentation.ui.input.KeyboardShortcutManager
 import com.starpiece.docunote.presentation.ui.view.MainEditorView
@@ -98,15 +99,18 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
 
     // ViewModel (Jetpack ViewModel) - DocumentRepository 주입
     // Phase 2 개선: TextInputViewProvider(this) 전달
+    // DOCUNOTE-33 Phase 4: mainEditorView 전달 (Context Menu anchor)
     // internal: 단위 테스트에서 접근 가능하도록 설정
-    internal val viewModel: EditorViewModel by viewModels {
-        val app = application as DocunoteApplication
-        EditorViewModelFactory(
-            context = applicationContext,
-            documentRepository = app.documentRepository,  // Application에서 DI
-            viewProvider = this  // Activity가 TextInputViewProvider 구현
-        )
-    }
+    //
+    // Note: mainEditorView를 Factory에 전달해야 하므로,
+    // ComponentInitializer.initialize()로 mainEditorView 초기화 후
+    // ViewModel을 수동으로 초기화해야 합니다. (by viewModels 제거)
+    //
+    // 초기화 순서:
+    // 1. onCreate() → ComponentInitializer.initialize() → mainEditorView 생성
+    // 2. EditorViewModelFactory(mainEditorView) → ViewModel 생성
+    // 3. mainEditorView.viewModel = viewModel 설정
+    internal lateinit var viewModel: EditorViewModel
 
     // Views (ComponentInitializer 패턴으로 초기화)
     private lateinit var views: com.starpiece.docunote.presentation.ui.init.EditorViews
@@ -149,21 +153,39 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
 
         setContentView(R.layout.activity_editor)
 
-        // ComponentInitializer 패턴을 사용한 초기화
-        // 주의: setupKeyboardInput()이 mainEditorView에 접근하므로,
-        // ComponentInitializer.initialize() 호출 전에 임시로 할당할 수 없음
-        // 따라서 ComponentInitializer는 setupInputHandlers()를 호출하지 않고,
-        // EditorActivity.onCreate()에서 views 할당 후 직접 호출해야 함
-        val result = com.starpiece.docunote.presentation.ui.init.EditorComponentInitializer(this)
-            .initializeWithoutInputHandlers(savedInstanceState)
+        // DOCUNOTE-33 Phase 4: 간소화된 초기화 (ViewModel 순환 의존성 해결)
+        // 초기화 순서: Window → Views → ViewModel (with mainEditorView) → Connect
 
-        // 초기화 결과 저장
-        views = result.views
-        mainEditorView = views.mainEditorView
-        toolbarPanel = views.toolbarPanel
-        pageThumbnailPanel = views.pageThumbnailPanel
-        editorToolbar = views.editorToolbar
-        statusBar = views.statusBar
+        // 1. Window 설정
+        setupSystemUI()
+
+        // 2. Views 초기화 (findViewById)
+        mainEditorView = findViewById(R.id.main_editor_view)
+        toolbarPanel = findViewById(R.id.toolbar_panel)
+        pageThumbnailPanel = findViewById(R.id.page_thumbnail_panel)
+        editorToolbar = findViewById(R.id.editor_toolbar)
+        statusBar = findViewById(R.id.status_bar)
+
+        views = com.starpiece.docunote.presentation.ui.init.EditorViews(
+            mainEditorView, toolbarPanel, pageThumbnailPanel, editorToolbar, statusBar
+        )
+        Log.d("EditorActivity", "Views initialized")
+
+        // 3. ViewModel 생성 (with mainEditorView for Context Menu)
+        val app = application as DocunoteApplication
+        val factory = EditorViewModelFactory(
+            context = applicationContext,
+            documentRepository = app.documentRepository,
+            viewProvider = this,
+            editorView = mainEditorView  // DOCUNOTE-33 Phase 4: Context Menu anchor
+        )
+        viewModel = ViewModelProvider(this, factory)[EditorViewModel::class.java]
+        Log.d("EditorActivity", "ViewModel initialized with mainEditorView")
+
+        // 4. Connect ViewModel to Views
+        mainEditorView.viewModel = viewModel
+        mainEditorView.renderingPipeline = viewModel.renderingPipeline
+        Log.d("EditorActivity", "ViewModel connected to views")
 
         // Presenter 생성 (ViewModel 초기화 후)
         presenter = EditorPresenter(this, viewModel)
@@ -192,6 +214,11 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
             viewModel = viewModel
         )
         initRenderingPipeline()
+
+        // 5. State restoration (if needed)
+        if (savedInstanceState != null) {
+            restoreInstanceState(savedInstanceState)
+        }
 
         // 초기 문서 로드 (새 Activity 시작 시에만)
         if (savedInstanceState == null) {

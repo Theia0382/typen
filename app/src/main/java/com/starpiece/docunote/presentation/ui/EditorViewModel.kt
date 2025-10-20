@@ -171,7 +171,8 @@ class EditorViewModel(
     private val documentRepository: com.starpiece.docunote.domain.document.repository.DocumentRepository, // 문서 저장소
     val strokeEngine: StrokeEngine, // public: HandwritingInputHandler에서 접근 필요 (Phase 2+)
     inputHandlerManager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager? = null, // Phase 2: 지연 초기화
-    private val selectionManager: SelectionManager // DOCUNOTE-33: 선택 영역 관리자
+    private val selectionManager: SelectionManager, // DOCUNOTE-33: 선택 영역 관리자
+    private val contextMenuManager: com.starpiece.docunote.ui.contextmenu.ContextMenuManager // DOCUNOTE-33 Phase 4: Context Menu 관리자
 ) : ViewModel() {
 
     // InputHandlerManager (지연 초기화 - 순환 참조 방지)
@@ -1439,6 +1440,145 @@ class EditorViewModel(
     }
 
     /**
+     * Clipboard 복사 가능 여부 확인 (DOCUNOTE-33 Phase 4)
+     *
+     * Context Menu에서 '복사' 버튼 활성화 여부를 결정할 때 사용합니다.
+     *
+     * @return 선택 영역이 있으면 true
+     */
+    fun canCopy(): Boolean {
+        return hasSelection()
+    }
+
+    /**
+     * Clipboard 붙여넣기 가능 여부 확인 (DOCUNOTE-33 Phase 4)
+     *
+     * Context Menu에서 '붙여넣기' 버튼 활성화 여부를 결정할 때 사용합니다.
+     * 실제 Clipboard 내용은 Activity에서 확인하므로 항상 true 반환
+     *
+     * @return 항상 true
+     */
+    fun canPaste(): Boolean {
+        return true
+    }
+
+    /**
+     * 선택 영역 삭제 가능 여부 확인 (DOCUNOTE-33 Phase 4)
+     *
+     * Context Menu에서 '삭제' 버튼 활성화 여부를 결정할 때 사용합니다.
+     *
+     * @return 선택 영역이 있으면 true
+     */
+    fun canDelete(): Boolean {
+        return hasSelection()
+    }
+
+    /**
+     * Context Menu 표시 (DOCUNOTE-33 Phase 4)
+     *
+     * MainEditorView에서 선택 영역에서 손가락을 떼면 호출됩니다.
+     * 선택 영역의 위치를 기반으로 Context Menu를 화면에 표시합니다.
+     *
+     * @param anchorView Context Menu를 표시할 기준 View (MainEditorView)
+     *
+     * 동작 순서:
+     * 1. 선택 영역 bounds 가져오기 (SelectionManager)
+     * 2. 메뉴 항목 생성 (복사/붙여넣기/삭제)
+     * 3. ContextMenuManager를 통해 Context Menu 표시
+     * 4. 메뉴 항목 클릭 시 handleMenuAction() 호출
+     */
+    fun showContextMenu(anchorView: android.view.View) {
+        viewModelScope.launch {
+            try {
+                // 1. 선택 영역 bounds 가져오기
+                val selectionBoundsEMU = selectionManager.getSelectionBounds()
+                if (selectionBoundsEMU == null) {
+                    Log.w(TAG, "showContextMenu: No selection bounds available")
+                    return@launch
+                }
+
+                // 2. 문서 좌표(EMU) → 화면 좌표(픽셀) 변환
+                val selectionBoundsScreen = positionCalculator.documentToScreenRect(selectionBoundsEMU)
+
+                // 3. 메뉴 항목 생성
+                val menuItems = buildMenuItems()
+
+                // 4. Context Menu 표시
+                contextMenuManager.showContextMenu(
+                    anchor = anchorView,
+                    x = selectionBoundsScreen.centerX(),
+                    y = selectionBoundsScreen.centerY(),
+                    selectionBounds = selectionBoundsScreen,
+                    menuItems = menuItems,
+                    onAction = { action -> handleMenuAction(action) }
+                )
+
+                Log.d(TAG, "Context Menu displayed at bounds=$selectionBoundsScreen")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to show context menu", e)
+            }
+        }
+    }
+
+    /**
+     * 메뉴 항목 생성 (DOCUNOTE-33 Phase 4)
+     *
+     * 현재 상태에 따라 활성화/비활성화된 메뉴 항목 리스트를 생성합니다.
+     *
+     * @return 메뉴 항목 리스트
+     */
+    private fun buildMenuItems(): List<com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem> {
+        return listOf(
+            com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem(
+                id = "copy",
+                title = "복사",
+                action = com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Copy,
+                isEnabled = canCopy()
+            ),
+            com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem(
+                id = "paste",
+                title = "붙여넣기",
+                action = com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Paste,
+                isEnabled = canPaste()
+            ),
+            com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem(
+                id = "delete",
+                title = "삭제",
+                action = com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Delete,
+                isEnabled = canDelete()
+            )
+        )
+    }
+
+    /**
+     * 메뉴 항목 액션 처리 (DOCUNOTE-33 Phase 4)
+     *
+     * Context Menu에서 선택된 액션을 처리합니다.
+     *
+     * @param action 선택된 액션
+     */
+    private fun handleMenuAction(action: com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction) {
+        when (action) {
+            is com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Copy -> {
+                requestCopy()
+                Log.d(TAG, "Context Menu: Copy action executed")
+            }
+            is com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Paste -> {
+                requestPaste()
+                Log.d(TAG, "Context Menu: Paste action executed")
+            }
+            is com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Delete -> {
+                requestDelete()
+                Log.d(TAG, "Context Menu: Delete action executed")
+            }
+            is com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.ApplyFormat -> {
+                // Phase 4+: 서식 적용 구현
+                Log.d(TAG, "Context Menu: ApplyFormat action not implemented yet")
+            }
+        }
+    }
+
+    /**
      * 선택 영역에 서식 적용
      *
      * 선택된 텍스트의 서식을 변경합니다.
@@ -1514,7 +1654,8 @@ class EditorViewModel(
 class EditorViewModelFactory(
     private val context: Context,
     private val documentRepository: com.starpiece.docunote.domain.document.repository.DocumentRepository,
-    private val viewProvider: com.starpiece.docunote.presentation.ui.input.TextInputViewProvider
+    private val viewProvider: com.starpiece.docunote.presentation.ui.input.TextInputViewProvider,
+    private val editorView: android.view.View // DOCUNOTE-33 Phase 4: MainEditorView for Context Menu
 ) : ViewModelProvider.Factory {
 
     @Suppress("UNCHECKED_CAST")
@@ -1560,6 +1701,19 @@ class EditorViewModelFactory(
             // SelectionManager 생성 (DOCUNOTE-33)
             val selectionManager = SelectionManagerImpl(textEditorEngine)
 
+            // DOCUNOTE-33 Phase 4: ContextMenuManager 생성
+            // ContextMenuPresenter 생성 (위치 계산 담당)
+            val contextMenuPresenter = com.starpiece.docunote.ui.contextmenu.ContextMenuPresenter(
+                positionCalculator = positionCalculator,
+                selectionManager = selectionManager
+            )
+
+            // ContextMenuManager 생성 (PopupWindow 관리)
+            val contextMenuManager = com.starpiece.docunote.ui.contextmenu.ContextMenuManagerImpl(
+                presenter = contextMenuPresenter,
+                parent = editorView
+            )
+
             // ViewModel 생성 (inputHandlerManager 없이)
             val viewModel = EditorViewModel(
                 textEditorEngine = textEditorEngine,
@@ -1570,7 +1724,8 @@ class EditorViewModelFactory(
                 documentRepository = documentRepository,  // 외부에서 주입
                 strokeEngine = strokeEngine,  // Phase 2+
                 inputHandlerManager = null,  // 임시 null (순환 참조 방지)
-                selectionManager = selectionManager  // DOCUNOTE-33
+                selectionManager = selectionManager,  // DOCUNOTE-33
+                contextMenuManager = contextMenuManager  // DOCUNOTE-33 Phase 4
             )
 
             // InputHandlerManager 생성 (viewModel 참조 가능)
