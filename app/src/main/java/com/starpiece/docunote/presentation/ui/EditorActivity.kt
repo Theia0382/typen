@@ -154,22 +154,17 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         setContentView(R.layout.activity_editor)
 
         // DOCUNOTE-33 Phase 4: 간소화된 초기화 (ViewModel 순환 의존성 해결)
-        // 초기화 순서: Window → Views → ViewModel (with mainEditorView) → Connect
+        // 초기화 순서: Window → Basic Views → ViewModel → ToolbarPanel → Connect
 
         // 1. Window 설정
         setupSystemUI()
 
-        // 2. Views 초기화 (findViewById)
+        // 2. Basic Views 초기화 (findViewById) - ToolbarPanel은 ViewModel 생성 후
         mainEditorView = findViewById(R.id.main_editor_view)
-        toolbarPanel = findViewById(R.id.toolbar_panel)
         pageThumbnailPanel = findViewById(R.id.page_thumbnail_panel)
         editorToolbar = findViewById(R.id.editor_toolbar)
         statusBar = findViewById(R.id.status_bar)
-
-        views = com.starpiece.docunote.presentation.ui.init.EditorViews(
-            mainEditorView, toolbarPanel, pageThumbnailPanel, editorToolbar, statusBar
-        )
-        Log.d("EditorActivity", "Views initialized")
+        Log.d("EditorActivity", "Basic views initialized")
 
         // 3. ViewModel 생성 (with mainEditorView for Context Menu)
         val app = application as DocunoteApplication
@@ -182,7 +177,19 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         viewModel = ViewModelProvider(this, factory)[EditorViewModel::class.java]
         Log.d("EditorActivity", "ViewModel initialized with mainEditorView")
 
-        // 4. Connect ViewModel to Views
+        // 4. ToolbarPanel 초기화 (ViewModel 필요)
+        val toolbarPanelView = findViewById<ViewGroup>(R.id.toolbar_panel)
+        toolbarPanel = ToolbarPanel(toolbarPanelView, viewModel)
+        toolbarPanel.setupTabs()
+        Log.d("EditorActivity", "ToolbarPanel initialized with ViewModel")
+
+        // 5. EditorViews 구성
+        views = com.starpiece.docunote.presentation.ui.init.EditorViews(
+            mainEditorView, toolbarPanel, pageThumbnailPanel, editorToolbar, statusBar
+        )
+        Log.d("EditorActivity", "All views initialized")
+
+        // 6. Connect ViewModel to Views
         mainEditorView.viewModel = viewModel
         mainEditorView.renderingPipeline = viewModel.renderingPipeline
         Log.d("EditorActivity", "ViewModel connected to views")
