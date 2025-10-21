@@ -95,8 +95,8 @@ class ContextMenuWordSelectionTest {
 
         Log.d("TEST_DEBUG", "✅ Text typed: 'Hello World'")
 
-        // Wait for text to settle
-        Thread.sleep(100)
+        // Wait for layout to complete before Long Press
+        waitForLayoutComplete()
 
         // When: Long Press on "World" (approximate middle position)
         // Note: Using estimated coordinates - may need adjustment based on actual rendering
@@ -175,7 +175,8 @@ class ContextMenuWordSelectionTest {
 
         Log.d("TEST_DEBUG", "✅ Text typed: 'Hello World'")
 
-        Thread.sleep(100)
+        // Wait for layout to complete before Long Press
+        waitForLayoutComplete()
 
         // When: Long Press on whitespace between "Hello" and "World"
         val targetX = 150f  // Approximate position of space
@@ -248,7 +249,8 @@ class ContextMenuWordSelectionTest {
 
         Log.d("TEST_DEBUG", "✅ Text typed: 'Hello World Test'")
 
-        Thread.sleep(100)
+        // Wait for layout to complete before Long Press
+        waitForLayoutComplete()
 
         // When: Long Press on "World" then Drag to "Test"
         val startX = 300f  // "World" position
@@ -313,6 +315,52 @@ class ContextMenuWordSelectionTest {
     // ============================================================================
     // Helper Methods
     // ============================================================================
+
+    /**
+     * Wait for layout to complete after text insertion
+     *
+     * Purpose: Avoid race condition between text insertion and layout update
+     *
+     * Implementation:
+     * - Poll document state until paragraph text is non-empty
+     * - Maximum 50 attempts (5 seconds total)
+     * - 100ms between attempts
+     *
+     * Background:
+     * When text is inserted via insertText(), the Document model is updated immediately,
+     * but the LayoutEngine takes time to recalculate positions. If a Long Press happens
+     * before layout completes, hitTest() will return incorrect positions.
+     */
+    private fun waitForLayoutComplete() {
+        var attempts = 0
+        var layoutReady = false
+
+        while (attempts < 50 && !layoutReady) {
+            activityRule.scenario.onActivity {
+                val doc = viewModel.document.value
+                val firstPara = doc.sections.firstOrNull()?.paragraphs?.firstOrNull()
+                val text = firstPara?.getText() ?: ""
+
+                if (text.isNotEmpty()) {
+                    Log.d("TEST_LAYOUT", "Layout complete: text='$text' (${text.length} chars)")
+                    layoutReady = true
+                } else {
+                    Log.d("TEST_LAYOUT", "Waiting for layout... (attempt $attempts)")
+                }
+            }
+
+            if (!layoutReady) {
+                Thread.sleep(100)
+                attempts++
+            }
+        }
+
+        if (!layoutReady) {
+            throw AssertionError("Layout did not complete after ${attempts * 100}ms")
+        }
+
+        Log.d("TEST_LAYOUT", "✅ Layout ready after ${attempts * 100}ms")
+    }
 
     /**
      * Perform Long Press gesture at specified coordinates
