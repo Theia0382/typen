@@ -217,6 +217,46 @@ class LayoutEngineImpl : LayoutEngine {
         return layoutCache.values.maxOfOrNull { it.bottom } ?: 0
     }
 
+    /**
+     * 선택 영역의 정밀한 bounds를 계산합니다 (Phase 1 stub 구현)
+     *
+     * Phase 1.5 Phase 1에서는 인터페이스 정의만 완료하고,
+     * Phase 2에서 실제 Run 레벨 텍스트 폭 측정을 구현합니다.
+     *
+     * Phase 1 임시 구현:
+     * - 기존 getParagraphBounds() 호출 (하위 호환성 유지)
+     * - Paragraph 전체 폭 반환 (정밀 계산 없음)
+     *
+     * Phase 2 계획:
+     * - Run 레벨에서 실제 텍스트 폭 측정
+     * - TextRenderer.measureText() 사용
+     * - startOffset ~ endOffset 범위의 정확한 bounds 계산
+     * - 여러 Run에 걸친 selection 처리
+     *
+     * @param paragraph 선택 영역이 속한 Paragraph
+     * @param startOffset Paragraph 내에서의 선택 시작 offset (inclusive)
+     * @param endOffset Paragraph 내에서의 선택 종료 offset (exclusive)
+     * @return 선택 영역의 bounds (Phase 1: Paragraph 전체 폭), 유효하지 않은 경우 null
+     */
+    override fun getSelectionBounds(
+        paragraph: Paragraph,
+        startOffset: Int,
+        endOffset: Int
+    ): RectEMU? {
+        // Phase 1: 인터페이스 정의만 완료
+        // Phase 2에서 실제 구현 예정
+
+        // 임시로 기존 getParagraphBounds() 호출 (하위 호환성)
+        val paragraphBounds = getParagraphBounds(paragraph)
+
+        // 빈 bounds인 경우 null 반환
+        return if (paragraphBounds == RectEMU.empty()) {
+            null
+        } else {
+            paragraphBounds
+        }
+    }
+
     // ========================================================================
     // Private Helper Methods
     // ========================================================================
