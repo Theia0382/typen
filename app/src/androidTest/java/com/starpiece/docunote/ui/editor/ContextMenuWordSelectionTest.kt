@@ -479,13 +479,7 @@ class ContextMenuWordSelectionTest {
             throw AssertionError("Document did not update after ${attempts * 100}ms")
         }
 
-        // Step 2: Force LayoutEngine synchronization (DOCUNOTE-33 Phase 7)
-        activityRule.scenario.onActivity {
-            viewModel.forceLayoutSync()
-            Log.d("TEST_LAYOUT", "✅ LayoutEngine synchronized via forceLayoutSync()")
-        }
-
-        // Step 3: Short delay to ensure sync completes
+        // Step 2: Short delay to ensure sync completes
         Thread.sleep(100)
 
         Log.d("TEST_LAYOUT", "✅ Layout fully ready after ${attempts * 100 + 100}ms")
