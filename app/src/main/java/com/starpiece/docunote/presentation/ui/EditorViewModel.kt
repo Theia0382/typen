@@ -1160,20 +1160,23 @@ class EditorViewModel(
                             result.localOffset
                         }
 
-                        // 3. SelectionManager에 빈 선택 영역 설정
+                        // 3. 단어 경계 탐지 (DOCUNOTE-33 Phase 2)
+                        val wordBounds = findWordBoundaries(result.paragraph, paragraphOffset)
+
+                        // 4. SelectionManager에 단어 선택 영역 설정 (길이 > 0 보장)
                         selectionManager.setSelection(
                             paragraph = result.paragraph,
-                            startOffset = paragraphOffset,
-                            endOffset = paragraphOffset
+                            startOffset = wordBounds.start,
+                            endOffset = wordBounds.end
                         )
 
-                        // 4. 선택 상태 업데이트
+                        // 5. 선택 상태 업데이트
                         _selectionState.value = selectionManager.getSelection()
 
-                        // 5. 화면 갱신
+                        // 6. 화면 갱신
                         triggerRender()
 
-                        Log.d(TAG, "Selection started at offset $paragraphOffset (run='${result.run?.text}')")
+                        Log.d(TAG, "Selection started: word='${result.paragraph.getText().substring(wordBounds.start, wordBounds.end)}', bounds=[${wordBounds.start}, ${wordBounds.end}), original offset=$paragraphOffset")
                     }
 
                     is com.starpiece.docunote.domain.layout.HitTestResult.OutOfBounds -> {
@@ -1693,6 +1696,16 @@ class EditorViewModel(
             }
         }
 
+        // Check if current position is on a word character
+        val isOnWordChar = isWordCharacter(text[offset])
+
+        if (!isOnWordChar) {
+            // On non-word character (whitespace or punctuation) → select single character
+            Log.d(TAG, "findWordBoundaries: on non-word character at $offset")
+            return WordBounds(offset, offset + 1)
+        }
+
+        // On word character → find word boundaries
         // Backward scan for word start
         var start = offset
         while (start > 0 && isWordCharacter(text[start - 1])) {
@@ -1703,13 +1716,6 @@ class EditorViewModel(
         var end = offset
         while (end < text.length && isWordCharacter(text[end])) {
             end++
-        }
-
-        // Edge case: cursor on whitespace or punctuation
-        if (start == end) {
-            Log.d(TAG, "findWordBoundaries: on non-word character at $offset")
-            // Select the single non-word character
-            end = offset + 1
         }
 
         Log.d(TAG, "findWordBoundaries: offset=$offset, word='${text.substring(start, end)}', bounds=[$start, $end)")
