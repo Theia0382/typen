@@ -181,6 +181,7 @@ class SelectionManagerImpl(
 
         Log.d(TAG, "getSelectionBounds() - paragraph=${selection.paragraph.id}, " +
             "selection=[${selection.startOffset}, ${selection.endOffset}), " +
+            "length=${selection.endOffset - selection.startOffset}, " +
             "bounds=$selectionBounds")
 
         // Phase 1.5 Phase 2: 정밀한 selection bounds 반환
