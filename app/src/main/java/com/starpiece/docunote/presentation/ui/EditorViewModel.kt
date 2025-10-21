@@ -50,6 +50,29 @@ import java.io.IOException
 import com.starpiece.docunote.data.serializer.JsonDocumentSerializer
 
 /**
+ * 단어의 시작과 끝 위치를 나타냅니다 (DOCUNOTE-33 Phase 1)
+ *
+ * [start, end) 구간을 나타내며, end는 exclusive입니다.
+ *
+ * @property start 단어 시작 offset (inclusive)
+ * @property end 단어 끝 offset (exclusive)
+ */
+data class WordBounds(
+    val start: Int,
+    val end: Int
+) {
+    /**
+     * 빈 선택인지 확인합니다.
+     */
+    fun isEmpty(): Boolean = start == end
+
+    /**
+     * 선택 영역의 길이를 반환합니다.
+     */
+    fun length(): Int = end - start
+}
+
+/**
  * Clipboard 이벤트 (DOCUNOTE-33 Phase 1)
  *
  * ClipboardManager와의 통합을 위한 이벤트 타입입니다.
@@ -1624,6 +1647,85 @@ class EditorViewModel(
             fontSize = (format.fontSize.toPoints() * 2).toInt(),  // Convert points to half-points
             fontFamily = format.fontFamily
         )
+    }
+
+    // ===== DOCUNOTE-33 Phase 1: 단어 경계 탐지 =====
+
+    /**
+     * 주어진 offset에서 단어 경계를 찾습니다 (DOCUNOTE-33 Phase 1)
+     *
+     * 단어 문자: 알파벳, 숫자, 언더스코어, 한글 (isLetterOrDigit)
+     * 경계 문자: 공백, 탭, 개행, 구두점
+     *
+     * 동작 방식:
+     * 1. offset에서 좌우로 스캔하여 단어 경계 탐지
+     * 2. 공백/특수문자 위에서는 해당 문자 하나만 선택
+     * 3. 빈 문단은 WordBounds(0, 0) 반환
+     *
+     * @param paragraph 검색할 문단
+     * @param offset 현재 커서 위치 (0-based, Paragraph.getPlainText() 기준)
+     * @return 단어의 시작/끝 offset [start, end)
+     */
+    @androidx.annotation.VisibleForTesting
+    internal fun findWordBoundaries(paragraph: Paragraph, offset: Int): WordBounds {
+        val text = paragraph.getText()
+
+        // Edge case: 빈 문단
+        if (text.isEmpty()) {
+            Log.d(TAG, "findWordBoundaries: empty paragraph")
+            return WordBounds(0, 0)
+        }
+
+        // Edge case: offset out of bounds
+        if (offset < 0) {
+            Log.w(TAG, "findWordBoundaries: negative offset $offset")
+            return WordBounds(0, 0)
+        }
+
+        // Edge case: offset at or beyond text end
+        if (offset >= text.length) {
+            Log.d(TAG, "findWordBoundaries: offset $offset at/beyond end (length=${text.length})")
+            // Select the last character
+            return if (text.isNotEmpty()) {
+                WordBounds(text.length - 1, text.length)
+            } else {
+                WordBounds(0, 0)
+            }
+        }
+
+        // Backward scan for word start
+        var start = offset
+        while (start > 0 && isWordCharacter(text[start - 1])) {
+            start--
+        }
+
+        // Forward scan for word end
+        var end = offset
+        while (end < text.length && isWordCharacter(text[end])) {
+            end++
+        }
+
+        // Edge case: cursor on whitespace or punctuation
+        if (start == end) {
+            Log.d(TAG, "findWordBoundaries: on non-word character at $offset")
+            // Select the single non-word character
+            end = offset + 1
+        }
+
+        Log.d(TAG, "findWordBoundaries: offset=$offset, word='${text.substring(start, end)}', bounds=[$start, $end)")
+        return WordBounds(start, end)
+    }
+
+    /**
+     * 문자가 단어를 구성하는 문자인지 확인합니다 (DOCUNOTE-33 Phase 1)
+     *
+     * 단어 문자: 알파벳, 숫자, 언더스코어, 한글 등 (Char.isLetterOrDigit)
+     *
+     * @param char 확인할 문자
+     * @return 단어 문자 여부 (알파벳, 숫자, 언더스코어, 한글 등)
+     */
+    private fun isWordCharacter(char: Char): Boolean {
+        return char.isLetterOrDigit() || char == '_'
     }
 
     /**
