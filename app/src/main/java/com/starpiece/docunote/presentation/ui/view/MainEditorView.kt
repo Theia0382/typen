@@ -4,12 +4,16 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
+import android.text.InputType
 import android.util.AttributeSet
 import android.util.Log
 import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.widget.OverScroller
 import androidx.core.content.ContextCompat
 import com.starpiece.docunote.R
@@ -818,6 +822,62 @@ class MainEditorView @JvmOverloads constructor(
         scrollToY(y)
     }
 
+    // ===== DOCUNOTE-33: InputConnection 구현 (Phase 2) =====
+
+    /**
+     * onCheckIsTextEditor - IME에게 이 View가 텍스트 편집기임을 알림
+     *
+     * InputConnection을 지원하기 위해 반드시 true를 반환해야 합니다.
+     * 이 메서드가 false를 반환하면 IME가 onCreateInputConnection()을 호출하지 않습니다.
+     *
+     * Phase 2 구현:
+     * - MainEditorView는 텍스트 편집을 지원하므로 항상 true 반환
+     * - Espresso의 typeText()가 작동하기 위한 필수 조건
+     *
+     * @return true (이 View는 텍스트 편집기)
+     */
+    override fun onCheckIsTextEditor(): Boolean = true
+
+    /**
+     * onCreateInputConnection - IME와의 통신을 위한 InputConnection 생성
+     *
+     * IME(Input Method Editor, 키보드)와 View 사이의 통신 채널을 생성합니다.
+     * 이 메서드를 구현함으로써 Espresso의 typeText()가 작동할 수 있습니다.
+     *
+     * Phase 2 구현:
+     * - BaseInputConnection 사용 (기본 텍스트 입력 지원)
+     * - 멀티라인 텍스트 입력 허용
+     * - IME Action은 None (Enter 키로 줄바꿈)
+     *
+     * 동작 원리:
+     * 1. IME가 사용자의 키 입력을 받음
+     * 2. InputConnection을 통해 텍스트를 View에 전달
+     * 3. BaseInputConnection이 자동으로 적절한 이벤트 생성
+     * 4. 기존 키보드 입력 핸들러가 처리 (EditorViewModel.insertText())
+     *
+     * BaseInputConnection vs Custom InputConnection:
+     * - BaseInputConnection: 기본 텍스트 입력 처리 (Phase 2)
+     * - Custom InputConnection: 고급 IME 기능 (Phase 3+)
+     *   - Composing text 처리 (한글 조합)
+     *   - Selection 변경 감지
+     *   - 더 정밀한 커서 제어
+     *
+     * @param outAttrs IME에게 전달할 편집기 설정
+     * @return InputConnection 인스턴스
+     */
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
+        Log.d(TAG, "onCreateInputConnection() called - creating BaseInputConnection")
+
+        // IME에게 이 View의 입력 특성 알림
+        outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        outAttrs.imeOptions = EditorInfo.IME_ACTION_NONE
+
+        // BaseInputConnection 생성 (fullEditor=false: 기본 입력 모드)
+        // fullEditor=true: 모든 텍스트 편집 기능 지원 (Phase 3+)
+        // fullEditor=false: 기본 입력만 지원 (Phase 2)
+        return BaseInputConnection(this, false)
+    }
+
     // ===== DOCUNOTE-33: GestureListener 내부 클래스 =====
 
     /**
@@ -904,6 +964,27 @@ class MainEditorView @JvmOverloads constructor(
             // 편집 모드: 기존 동작 유지 (커서 이동은 onTouchEvent에서 처리)
             return false
         }
+    }
+
+    // ===== DOCUNOTE-33 Phase 2: Testing Support =====
+
+    /**
+     * 현재 Document 조회 (테스트용)
+     *
+     * Instrumented Test에서 Document 상태를 검증하기 위해 사용합니다.
+     * Custom Matchers가 Document 구조를 검사할 수 있도록 공개 메서드로 제공합니다.
+     *
+     * 사용 예시:
+     * ```
+     * val document = mainEditorView.getDocument()
+     * val paragraphCount = document.sections.sumOf { it.paragraphs.size }
+     * ```
+     *
+     * @return 현재 Document 인스턴스
+     */
+    fun getDocument(): com.starpiece.docunote.domain.document.model.Document {
+        return viewModel?.textEditorEngine?.getDocument()
+            ?: throw IllegalStateException("ViewModel or TextEditorEngine not initialized")
     }
 
     /**
