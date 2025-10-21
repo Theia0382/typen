@@ -171,14 +171,21 @@ class SelectionManagerImpl(
             return null
         }
 
-        // Paragraph의 bounds 가져오기
-        val paragraphBounds = engine.getParagraphBounds(selection.paragraph)
+        // DOCUNOTE-58 Phase 1.5 Phase 2: Run 레벨 정밀 bounds 계산
+        // LayoutEngine.getSelectionBounds()를 사용하여 실제 텍스트 폭 측정
+        val selectionBounds = engine.getSelectionBounds(
+            paragraph = selection.paragraph,
+            startOffset = selection.startOffset,
+            endOffset = selection.endOffset
+        )
 
-        Log.d(TAG, "getSelectionBounds() - paragraph=${selection.paragraph.id}, bounds=$paragraphBounds")
+        Log.d(TAG, "getSelectionBounds() - paragraph=${selection.paragraph.id}, " +
+            "selection=[${selection.startOffset}, ${selection.endOffset}), " +
+            "bounds=$selectionBounds")
 
-        // Phase 2 MVP: Paragraph 전체 bounds 반환
-        // Phase 3+: Run 레벨 정밀 bounds 계산
-        return paragraphBounds
+        // Phase 1.5 Phase 2: 정밀한 selection bounds 반환
+        // TextRenderer를 통해 실제 텍스트 폭이 반영됨 (3158px → ~100-200px)
+        return selectionBounds
     }
 
     companion object {
