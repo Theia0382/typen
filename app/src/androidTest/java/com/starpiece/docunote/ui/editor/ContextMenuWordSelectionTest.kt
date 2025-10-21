@@ -98,16 +98,15 @@ class ContextMenuWordSelectionTest {
         // Wait for layout to complete before Long Press
         waitForLayoutComplete()
 
-        // When: Long Press on "World" (approximate middle position)
-        // Note: Using estimated coordinates - may need adjustment based on actual rendering
-        val targetX = 300f  // Approximate middle of "World"
-        val targetY = 100f  // First line
+        // When: Long Press on "World" (middle character at offset 8)
+        // DOCUNOTE-33 Phase 7.2: Use dynamic position calculation instead of hardcoded coordinates
+        val targetPos = calculateTextPosition("Hello World", 8)  // Middle of "World"
 
         activityRule.scenario.onActivity {
-            performLongPress(targetX, targetY)
+            performLongPress(targetPos.x, targetPos.y)
         }
 
-        Log.d("TEST_DEBUG", "✅ Long Press performed at ($targetX, $targetY)")
+        Log.d("TEST_DEBUG", "✅ Long Press performed at (${targetPos.x}, ${targetPos.y})")
 
         // Wait for selection to complete
         Thread.sleep(200)
@@ -178,15 +177,15 @@ class ContextMenuWordSelectionTest {
         // Wait for layout to complete before Long Press
         waitForLayoutComplete()
 
-        // When: Long Press on whitespace between "Hello" and "World"
-        val targetX = 150f  // Approximate position of space
-        val targetY = 100f
+        // When: Long Press on whitespace (offset 5)
+        // DOCUNOTE-33 Phase 7.2: Use dynamic position calculation instead of hardcoded coordinates
+        val targetPos = calculateTextPosition("Hello World", 5)  // Whitespace position
 
         activityRule.scenario.onActivity {
-            performLongPress(targetX, targetY)
+            performLongPress(targetPos.x, targetPos.y)
         }
 
-        Log.d("TEST_DEBUG", "✅ Long Press on whitespace at ($targetX, $targetY)")
+        Log.d("TEST_DEBUG", "✅ Long Press on whitespace at (${targetPos.x}, ${targetPos.y})")
 
         Thread.sleep(200)
 
@@ -253,13 +252,12 @@ class ContextMenuWordSelectionTest {
         waitForLayoutComplete()
 
         // When: Long Press on "World" then Drag to "Test"
-        val startX = 300f  // "World" position
-        val startY = 100f
-        val endX = 500f    // "Test" end position
-        val endY = 100f
+        // DOCUNOTE-33 Phase 7.2: Use dynamic position calculation instead of hardcoded coordinates
+        val startPos = calculateTextPosition("Hello World Test", 8)   // Middle of "World"
+        val endPos = calculateTextPosition("Hello World Test", 16)    // End of "Test"
 
         activityRule.scenario.onActivity {
-            performLongPress(startX, startY)
+            performLongPress(startPos.x, startPos.y)
         }
 
         Thread.sleep(200)
@@ -277,7 +275,7 @@ class ContextMenuWordSelectionTest {
 
         // Perform drag to extend selection
         activityRule.scenario.onActivity {
-            performDrag(startX, startY, endX, endY)
+            performDrag(startPos.x, startPos.y, endPos.x, endPos.y)
         }
 
         Thread.sleep(200)
@@ -317,49 +315,180 @@ class ContextMenuWordSelectionTest {
     // ============================================================================
 
     /**
-     * Wait for layout to complete after text insertion
+     * Calculate screen position for a text offset (DOCUNOTE-33 Phase 7.2)
      *
-     * Purpose: Avoid race condition between text insertion and layout update
+     * Purpose: Replace hardcoded coordinates with dynamic calculation based on actual rendering
      *
      * Implementation:
-     * - Poll document state until paragraph text is non-empty
-     * - Maximum 50 attempts (5 seconds total)
-     * - 100ms between attempts
+     * 1. Get document paragraph and run
+     * 2. Create Paint with run's formatting (font family, size, style)
+     * 3. Measure text width up to target offset
+     * 4. Add MainEditorView padding to get absolute screen coordinates
+     *
+     * This ensures test coordinates match actual rendering positions, fixing the
+     * coordinate mismatch issue (hardcoded 300,100 vs actual 504,637).
+     *
+     * @param text Full text in the paragraph
+     * @param targetOffset Character offset to calculate position for
+     * @return PointF with absolute screen coordinates (x, y)
+     */
+    private fun calculateTextPosition(text: String, targetOffset: Int): android.graphics.PointF {
+        var x = 0f
+        var y = 0f
+
+        activityRule.scenario.onActivity { activity ->
+            // Get document and first paragraph/run
+            val doc = viewModel.document.value
+            val section = doc.sections.firstOrNull()
+                ?: throw IllegalStateException("No section in document")
+            val paragraph = section.paragraphs.firstOrNull()
+                ?: throw IllegalStateException("No paragraph in section")
+            val run = paragraph.runs.filterIsInstance<com.starpiece.docunote.domain.document.model.Run>()
+                .firstOrNull()
+                ?: throw IllegalStateException("No run in paragraph")
+
+            // Create Paint with run's formatting (same logic as PositionCalculator.createPaintForRun)
+            val format = run.format
+            val paint = android.graphics.Paint().apply {
+                // Font style (bold, italic, or both)
+                val style = when {
+                    format.bold && format.italic -> android.graphics.Typeface.BOLD_ITALIC
+                    format.bold -> android.graphics.Typeface.BOLD
+                    format.italic -> android.graphics.Typeface.ITALIC
+                    else -> android.graphics.Typeface.NORMAL
+                }
+
+                // Font family and style
+                typeface = android.graphics.Typeface.create(
+                    format.fontFamily.toAndroidFontFamily(),
+                    style
+                )
+
+                // Font size (format.fontSize is in half-points, e.g., 22 = 11pt)
+                val fontSizeInPoints = format.fontSize / 2.0f
+                // Get DPI from resources (same as PositionCalculator calculation)
+                val screenDensity = activity.resources.displayMetrics.density
+                val dpi = screenDensity * 160f
+                textSize = fontSizeInPoints * (dpi / 72f)  // Points to pixels
+
+                // Anti-aliasing
+                isAntiAlias = true
+            }
+
+            // Measure text width up to target offset
+            val textBeforeTarget = text.substring(0, targetOffset)
+            val textWidth = paint.measureText(textBeforeTarget)
+
+            // Get paragraph screen position using PositionCalculator (accounts for margins)
+            val paragraphBounds = getParagraphBounds(paragraph)
+            val posCalc = viewModel.positionCalculator as com.starpiece.docunote.domain.layout.PositionCalculatorImpl
+            val viewportState = com.starpiece.docunote.domain.layout.ViewportState(
+                viewport = android.graphics.Rect(0, 0, 1920, 1408),
+                dpi = activity.resources.displayMetrics.density * 160f
+            )
+            val paragraphPos = posCalc.getParagraphScreenPosition(paragraphBounds, viewportState)
+
+            // Calculate line height
+            val lineHeight = paint.fontMetrics.let { it.descent - it.ascent }
+
+            // Calculate absolute screen position
+            // paragraphPos.x already accounts for left margin, just add text width
+            x = paragraphPos.x + textWidth
+            y = paragraphPos.y + lineHeight / 2
+
+            Log.d("TEST_POSITION", "calculateTextPosition(targetOffset=$targetOffset) → ($x, $y)")
+            Log.d("TEST_POSITION", "  textBeforeTarget='$textBeforeTarget', width=$textWidth")
+            Log.d("TEST_POSITION", "  paragraphPos=(${ paragraphPos.x}, ${paragraphPos.y})")
+        }
+
+        return android.graphics.PointF(x, y)
+    }
+
+    /**
+     * Get paragraph bounds in EMU coordinates
+     *
+     * Simplified calculation for first paragraph in first section
+     */
+    private fun getParagraphBounds(paragraph: com.starpiece.docunote.domain.document.model.Paragraph):
+            com.starpiece.docunote.domain.layout.model.RectEMU {
+        val doc = viewModel.document.value
+        val section = doc.sections.first()
+
+        return com.starpiece.docunote.domain.layout.model.RectEMU(
+            left = section.pageSettings.marginLeft,
+            top = section.pageSettings.marginTop +
+                  com.starpiece.docunote.domain.layout.CoordinateSystem.pointToEMU(
+                      com.starpiece.docunote.domain.layout.LayoutConstants.FIRST_PARAGRAPH_OFFSET_PT
+                  ),
+            right = section.pageSettings.pageWidth - section.pageSettings.marginRight,
+            bottom = section.pageSettings.marginTop +
+                     com.starpiece.docunote.domain.layout.CoordinateSystem.pointToEMU(
+                         com.starpiece.docunote.domain.layout.LayoutConstants.FIRST_PARAGRAPH_OFFSET_PT
+                     ) + 200000  // Approximate height
+        )
+    }
+
+    /**
+     * Wait for layout to complete after text insertion (DOCUNOTE-33 Phase 7)
+     *
+     * Purpose: Ensure LayoutEngine is synchronized with Document before hit test
+     *
+     * Implementation (Phase 7 개선):
+     * 1. Poll document state until paragraph text is non-empty
+     * 2. Force LayoutEngine synchronization using forceLayoutSync()
+     * 3. Verify synchronization with short delay
      *
      * Background:
      * When text is inserted via insertText(), the Document model is updated immediately,
-     * but the LayoutEngine takes time to recalculate positions. If a Long Press happens
-     * before layout completes, hitTest() will return incorrect positions.
+     * but the LayoutEngine's internal cache takes time to recalculate positions. If a
+     * Long Press happens before layout completes, hitTest() will return incorrect positions.
+     *
+     * Phase 7 Solution:
+     * - Use EditorViewModel.forceLayoutSync() to explicitly sync LayoutEngine
+     * - This ensures LayoutEngine cache reflects the latest Document state
+     * - Tests can safely perform hitTest() immediately after sync
+     *
+     * @throws AssertionError if Document update did not complete after 5 seconds
      */
     private fun waitForLayoutComplete() {
         var attempts = 0
-        var layoutReady = false
+        var documentReady = false
 
-        while (attempts < 50 && !layoutReady) {
+        // Step 1: Wait for Document model to be updated
+        while (attempts < 50 && !documentReady) {
             activityRule.scenario.onActivity {
                 val doc = viewModel.document.value
                 val firstPara = doc.sections.firstOrNull()?.paragraphs?.firstOrNull()
                 val text = firstPara?.getText() ?: ""
 
                 if (text.isNotEmpty()) {
-                    Log.d("TEST_LAYOUT", "Layout complete: text='$text' (${text.length} chars)")
-                    layoutReady = true
+                    Log.d("TEST_LAYOUT", "Document ready: text='$text' (${text.length} chars)")
+                    documentReady = true
                 } else {
-                    Log.d("TEST_LAYOUT", "Waiting for layout... (attempt $attempts)")
+                    Log.d("TEST_LAYOUT", "Waiting for Document update... (attempt $attempts)")
                 }
             }
 
-            if (!layoutReady) {
+            if (!documentReady) {
                 Thread.sleep(100)
                 attempts++
             }
         }
 
-        if (!layoutReady) {
-            throw AssertionError("Layout did not complete after ${attempts * 100}ms")
+        if (!documentReady) {
+            throw AssertionError("Document did not update after ${attempts * 100}ms")
         }
 
-        Log.d("TEST_LAYOUT", "✅ Layout ready after ${attempts * 100}ms")
+        // Step 2: Force LayoutEngine synchronization (DOCUNOTE-33 Phase 7)
+        activityRule.scenario.onActivity {
+            viewModel.forceLayoutSync()
+            Log.d("TEST_LAYOUT", "✅ LayoutEngine synchronized via forceLayoutSync()")
+        }
+
+        // Step 3: Short delay to ensure sync completes
+        Thread.sleep(100)
+
+        Log.d("TEST_LAYOUT", "✅ Layout fully ready after ${attempts * 100 + 100}ms")
     }
 
     /**
