@@ -583,12 +583,15 @@ class MainEditorView @JvmOverloads constructor(
                 if (isSelecting) {
                     // 선택 모드 종료 (손가락 떼기) + Context Menu 표시 (DOCUNOTE-33 Phase 4)
                     Log.d(TAG, "ACTION_UP/CANCEL in selection mode - ending selection and showing context menu")
+                    Log.d(TAG, "isSelecting=$isSelecting, hasSelection=${viewModel?.hasSelection()}, action=${event.action}")
                     isSelecting = false
 
                     // Context Menu 표시 (Long Press 후 손가락을 떼면 메뉴 표시)
                     if (event.action == MotionEvent.ACTION_UP) {
                         // DOCUNOTE-33 Phase 4: ViewModel.showContextMenu() 호출
+                        Log.d(TAG, "Calling viewModel.showContextMenu(this)")
                         viewModel?.showContextMenu(this)
+                        Log.d(TAG, "viewModel.showContextMenu(this) returned")
                     }
 
                     return true

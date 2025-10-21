@@ -1488,22 +1488,30 @@ class EditorViewModel(
      * 4. 메뉴 항목 클릭 시 handleMenuAction() 호출
      */
     fun showContextMenu(anchorView: android.view.View) {
+        Log.d(TAG, "showContextMenu() called with anchorView=$anchorView")
         viewModelScope.launch {
             try {
                 // 1. 선택 영역 bounds 가져오기
+                Log.d(TAG, "showContextMenu: calling selectionManager.getSelectionBounds()")
                 val selectionBoundsEMU = selectionManager.getSelectionBounds()
+                Log.d(TAG, "showContextMenu: selectionBoundsEMU=$selectionBoundsEMU")
                 if (selectionBoundsEMU == null) {
                     Log.w(TAG, "showContextMenu: No selection bounds available")
                     return@launch
                 }
 
                 // 2. 문서 좌표(EMU) → 화면 좌표(픽셀) 변환
+                Log.d(TAG, "showContextMenu: converting EMU bounds to screen coordinates")
                 val selectionBoundsScreen = positionCalculator.documentToScreenRect(selectionBoundsEMU)
+                Log.d(TAG, "showContextMenu: selectionBoundsScreen=$selectionBoundsScreen")
 
                 // 3. 메뉴 항목 생성
+                Log.d(TAG, "showContextMenu: building menu items")
                 val menuItems = buildMenuItems()
+                Log.d(TAG, "showContextMenu: menuItems count=${menuItems.size}")
 
                 // 4. Context Menu 표시
+                Log.d(TAG, "showContextMenu: calling contextMenuManager.showContextMenu()")
                 contextMenuManager.showContextMenu(
                     anchor = anchorView,
                     x = selectionBoundsScreen.centerX(),

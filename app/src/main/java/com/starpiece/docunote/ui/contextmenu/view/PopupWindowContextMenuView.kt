@@ -2,6 +2,7 @@ package com.starpiece.docunote.ui.contextmenu.view
 
 import android.content.Context
 import android.graphics.PointF
+import android.util.Log
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -45,6 +46,10 @@ class PopupWindowContextMenuView(
     private var popupWindow: PopupWindow? = null
     private var onItemClickListener: ((ContextMenuItem) -> Unit)? = null
 
+    companion object {
+        private const val TAG = "PopupWindowContextMenuView"
+    }
+
     /**
      * Context Menu를 표시합니다.
      *
@@ -55,41 +60,76 @@ class PopupWindowContextMenuView(
      * @param position 표시 위치 (화면 좌표, 픽셀)
      */
     override fun show(items: List<ContextMenuItem>, position: PointF) {
-        // 기존 PopupWindow가 있으면 닫기
-        dismiss()
+        Log.d(TAG, "show() called with items=${items.size}, position=$position")
 
-        // 레이아웃 인플레이트
-        val inflater = LayoutInflater.from(context)
-        val contentView = inflater.inflate(R.layout.context_menu_selection, null)
+        try {
+            // 기존 PopupWindow가 있으면 닫기
+            Log.d(TAG, "show: dismissing existing PopupWindow if any")
+            dismiss()
 
-        // 메뉴 항목 설정
-        setupMenuItems(contentView, items)
+            // 레이아웃 인플레이트
+            Log.d(TAG, "show: inflating R.layout.context_menu_selection")
+            val inflater = LayoutInflater.from(context)
+            val contentView = inflater.inflate(R.layout.context_menu_selection, null)
+            Log.d(TAG, "show: contentView inflated successfully")
 
-        // PopupWindow 생성
-        popupWindow = PopupWindow(
-            contentView,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            true  // focusable
-        ).apply {
-            elevation = 8f
-            isOutsideTouchable = true
-            isFocusable = true
+            // 메뉴 항목 설정
+            Log.d(TAG, "show: calling setupMenuItems()")
+            setupMenuItems(contentView, items)
+
+            // PopupWindow 생성
+            Log.d(TAG, "show: creating PopupWindow")
+            popupWindow = PopupWindow(
+                contentView,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                true  // focusable
+            ).apply {
+                elevation = 8f
+                isOutsideTouchable = true
+                isFocusable = true
+            }
+            Log.d(TAG, "show: PopupWindow created successfully")
+
+            // 위치 계산 및 표시
+            Log.d(TAG, "show: measuring contentView")
+            contentView.measure(
+                View.MeasureSpec.UNSPECIFIED,
+                View.MeasureSpec.UNSPECIFIED
+            )
+            val measuredWidth = contentView.measuredWidth
+            val measuredHeight = contentView.measuredHeight
+            Log.d(TAG, "show: measured size - width=$measuredWidth, height=$measuredHeight")
+
+            // parent attached 확인
+            val isParentAttached = parent.isAttachedToWindow
+            Log.d(TAG, "show: parent.isAttachedToWindow=$isParentAttached")
+
+            if (!isParentAttached) {
+                Log.e(TAG, "show: ERROR - parent is not attached to window! Cannot show PopupWindow")
+                return
+            }
+
+            // PopupWindow 표시
+            Log.d(TAG, "show: calling showAtLocation() at position=(${position.x.toInt()}, ${position.y.toInt()})")
+            val popup = popupWindow
+            if (popup != null) {
+                popup.showAtLocation(
+                    parent,
+                    Gravity.NO_GRAVITY,
+                    position.x.toInt(),
+                    position.y.toInt()
+                )
+                Log.d(TAG, "show: showAtLocation() completed, isShowing=${popup.isShowing}")
+            } else {
+                Log.e(TAG, "show: ERROR - popupWindow is null after creation!")
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "show: EXCEPTION occurred", e)
+            Log.e(TAG, "show: Exception type: ${e.javaClass.name}")
+            Log.e(TAG, "show: Exception message: ${e.message}")
+            e.printStackTrace()
         }
-
-        // 위치 계산 및 표시
-        contentView.measure(
-            View.MeasureSpec.UNSPECIFIED,
-            View.MeasureSpec.UNSPECIFIED
-        )
-
-        // PopupWindow 표시
-        popupWindow?.showAtLocation(
-            parent,
-            Gravity.NO_GRAVITY,
-            position.x.toInt(),
-            position.y.toInt()
-        )
     }
 
     /**

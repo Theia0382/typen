@@ -70,7 +70,9 @@ class SelectionManagerImpl(
     }
 
     override fun hasSelection(): Boolean {
-        return currentSelection?.isEmpty() == false
+        val result = currentSelection?.isEmpty() == false
+        Log.d(TAG, "hasSelection() = $result (currentSelection=$currentSelection, isEmpty=${currentSelection?.isEmpty()})")
+        return result
     }
 
     override fun deleteSelection(): Boolean {

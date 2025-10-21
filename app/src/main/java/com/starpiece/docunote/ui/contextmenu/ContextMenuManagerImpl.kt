@@ -76,11 +76,15 @@ class ContextMenuManagerImpl(
         menuItems: List<ContextMenuItem>,
         onAction: (ContextMenuAction) -> Unit
     ) {
-        Log.d(TAG, "showContextMenu: x=$x, y=$y, bounds=$selectionBounds")
+        Log.d(TAG, "showContextMenu() called: x=$x, y=$y, bounds=$selectionBounds, menuItems=${menuItems.size}")
+        Log.d(TAG, "showContextMenu: anchor=$anchor, parent=$parent")
 
         // Context Menu View 생성 (없으면)
         if (contextMenuView == null) {
+            Log.d(TAG, "showContextMenu: creating new PopupWindowContextMenuView")
             contextMenuView = PopupWindowContextMenuView(anchor.context, parent)
+        } else {
+            Log.d(TAG, "showContextMenu: reusing existing contextMenuView")
         }
 
         // 메뉴 위치 계산 (화면 경계 검사 포함)
@@ -90,7 +94,9 @@ class ContextMenuManagerImpl(
         // dp → px 변환
         val menuWidthPx = dpToPx(menuWidth)
         val menuHeightPx = dpToPx(menuHeight)
+        Log.d(TAG, "showContextMenu: menuWidthPx=$menuWidthPx, menuHeightPx=$menuHeightPx")
 
+        Log.d(TAG, "showContextMenu: calling presenter.calculateMenuPosition()")
         val position = presenter.calculateMenuPosition(
             selectionBounds = selectionBounds,
             menuWidth = menuWidthPx,
@@ -108,7 +114,9 @@ class ContextMenuManagerImpl(
         }
 
         // Context Menu 표시
+        Log.d(TAG, "showContextMenu: calling contextMenuView.show()")
         contextMenuView?.show(menuItems, position)
+        Log.d(TAG, "showContextMenu: contextMenuView.show() returned")
     }
 
     /**
