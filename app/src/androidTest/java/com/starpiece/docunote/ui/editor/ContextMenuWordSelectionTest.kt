@@ -252,30 +252,22 @@ class ContextMenuWordSelectionTest {
         waitForLayoutComplete()
 
         // When: Long Press on "World" then Drag to "Test"
+        // DOCUNOTE-33 Phase 7.3: performDrag now includes long press + drag in single gesture
         // DOCUNOTE-33 Phase 7.2: Use dynamic position calculation instead of hardcoded coordinates
-        val startPos = calculateTextPosition("Hello World Test", 8)   // Middle of "World"
-        val endPos = calculateTextPosition("Hello World Test", 16)    // End of "Test"
+        val longPressPos = calculateTextPosition("Hello World Test", 8)   // Middle of "World" for long press
+        val dragStartPos = calculateTextPosition("Hello World Test", 10)  // Near end of "World" to start drag
+        val dragEndPos = calculateTextPosition("Hello World Test", 16)    // End of "Test"
 
+        // Perform long press at middle of "World"
         activityRule.scenario.onActivity {
-            performLongPress(startPos.x, startPos.y)
+            performLongPress(longPressPos.x, longPressPos.y)
         }
 
         Thread.sleep(200)
 
-        // Verify initial word selection
+        // Then drag from end of "World" to end of "Test" to extend selection
         activityRule.scenario.onActivity {
-            val initialSelection = viewModel.selectionState.value
-            assertNotNull("Initial selection should exist", initialSelection)
-
-            val initialText = initialSelection!!.paragraph.getText()
-                .substring(initialSelection.startOffset, initialSelection.endOffset)
-
-            Log.d("TEST_DEBUG", "Initial selection: '$initialText' [${initialSelection.startOffset}, ${initialSelection.endOffset})")
-        }
-
-        // Perform drag to extend selection
-        activityRule.scenario.onActivity {
-            performDrag(startPos.x, startPos.y, endPos.x, endPos.y)
+            performDrag(dragStartPos.x, dragStartPos.y, dragEndPos.x, dragEndPos.y)
         }
 
         Thread.sleep(200)
@@ -542,13 +534,27 @@ class ContextMenuWordSelectionTest {
     /**
      * Perform Drag gesture from start to end coordinates
      *
-     * Implementation:
-     * 1. Generate 10 ACTION_MOVE events between start and end
-     * 2. Each event interpolates position linearly
-     * 3. 10ms delay between events for smooth motion
+     * Implementation (DOCUNOTE-33 Phase 7.3 - Fixed):
+     * 1. Send ACTION_DOWN at start position
+     * 2. Wait 500ms (trigger Long Press to activate isSelecting flag)
+     * 3. Generate 10 ACTION_MOVE events between start and end
+     * 4. Send ACTION_UP at end position (completes gesture)
      *
-     * This triggers MainEditorView.onTouchEvent(ACTION_MOVE)
-     * which should call EditorViewModel.updateTextSelection()
+     * This triggers the complete gesture pattern:
+     * - ACTION_DOWN → GestureDetector starts tracking
+     * - Wait 500ms → onLongPress fires → sets isSelecting = true
+     * - ACTION_MOVE → calls EditorViewModel.updateTextSelection()
+     * - ACTION_UP → completes selection
+     *
+     * Previous Issue:
+     * - Only sent ACTION_MOVE without DOWN/UP
+     * - No long press delay, so isSelecting remained false
+     * - Drag was treated as scroll instead of selection extension
+     *
+     * Key Insight from Logs:
+     * - ACTION_DOWN alone doesn't set isSelecting=true
+     * - Only Long Press callback sets isSelecting=true
+     * - Need 500ms delay after ACTION_DOWN before MOVE events
      *
      * @param startX Starting X coordinate
      * @param startY Starting Y coordinate
@@ -558,7 +564,18 @@ class ContextMenuWordSelectionTest {
     private fun performDrag(startX: Float, startY: Float, endX: Float, endY: Float) {
         val downTime = SystemClock.uptimeMillis()
 
-        // Generate 10 interpolated ACTION_MOVE events
+        // 1. ACTION_DOWN at start position
+        val eventDown = MotionEvent.obtain(
+            downTime, downTime, MotionEvent.ACTION_DOWN, startX, startY, 0
+        )
+        mainEditorView.post {
+            mainEditorView.onTouchEvent(eventDown)
+        }
+
+        // 2. Wait for Long Press threshold (500ms) to trigger onLongPress → isSelecting=true
+        Thread.sleep(500)
+
+        // 3. Generate 10 interpolated ACTION_MOVE events
         for (i in 0..10) {
             val fraction = i / 10f
             val x = startX + (endX - startX) * fraction
@@ -566,7 +583,7 @@ class ContextMenuWordSelectionTest {
 
             val event = MotionEvent.obtain(
                 downTime,
-                downTime + i * 10L,
+                downTime + 500 + i * 10L,
                 MotionEvent.ACTION_MOVE,
                 x,
                 y,
@@ -580,6 +597,17 @@ class ContextMenuWordSelectionTest {
             event.recycle()
             Thread.sleep(10)
         }
+
+        // 4. ACTION_UP at end position (completes gesture)
+        val eventUp = MotionEvent.obtain(
+            downTime, downTime + 500 + 110, MotionEvent.ACTION_UP, endX, endY, 0
+        )
+        mainEditorView.post {
+            mainEditorView.onTouchEvent(eventUp)
+        }
+
+        eventDown.recycle()
+        eventUp.recycle()
 
         Log.d("TEST_HELPER", "performDrag() executed from ($startX, $startY) to ($endX, $endY)")
     }

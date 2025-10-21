@@ -1276,6 +1276,16 @@ class EditorViewModel(
                             result.localOffset
                         }
 
+                        // 🔧 Phase 1 Fix: 좌표 불변 시 선택 유지
+                        // DOCUNOTE-33 - Context Menu 미표시 문제 해결
+                        // 분석 보고서: /Worklogs/20251021/20251021-193537-design-architect-DOCUNOTE-33-ContextMenu-분석보고서.md
+                        if (result.paragraph == currentSelection.paragraph &&
+                            paragraphOffset == currentSelection.startOffset) {
+                            Log.d(TAG, "updateSelection: No position change detected - preserving selection " +
+                                "[paragraph=${result.paragraph.id}, offset=$paragraphOffset]")
+                            return@launch
+                        }
+
                         // 5. 선택 영역 종료 offset 업데이트
                         selectionManager.setSelection(
                             paragraph = currentSelection.paragraph,
@@ -1815,7 +1825,11 @@ class EditorViewModelFactory(
             val strokeEngine = StrokeEngineImpl(document)
 
             // SelectionManager 생성 (DOCUNOTE-33)
-            val selectionManager = SelectionManagerImpl(textEditorEngine)
+            // DOCUNOTE-58 Fix: Inject LayoutEngine for getSelectionBounds()
+            val selectionManager = SelectionManagerImpl(
+                textEditorEngine = textEditorEngine,
+                layoutEngine = layoutEngine
+            )
 
             // DOCUNOTE-33 Phase 4: ContextMenuManager 생성
             // ContextMenuPresenter 생성 (위치 계산 담당)
