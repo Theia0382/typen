@@ -1,11 +1,18 @@
 package com.starpiece.docunote.domain.editor
 
+import android.graphics.PointF
+import android.graphics.RectF
 import android.util.Log
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.model.Selection as SelectionModel
 import com.starpiece.docunote.domain.editor.model.CursorPosition
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
+import com.starpiece.docunote.ui.selection.SelectionState
+import com.starpiece.docunote.ui.selection.getActiveRange
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * SelectionManager 구현
@@ -13,6 +20,7 @@ import com.starpiece.docunote.domain.layout.model.DocumentPosition
  * TextEditorEngine과 협력하여 선택 영역을 관리합니다.
  *
  * 설계 문서: DOCUNOTE-33 선택 영역 구현 계획 Section 2.2.1
+ * Phase 2 (DOCUNOTE-58): SelectionState State Machine 통합
  *
  * @property textEditorEngine 텍스트 편집 엔진 (의존성)
  * @property layoutEngine 레이아웃 엔진 (Paragraph bounds 계산용, Phase 2 추가)
@@ -34,12 +42,20 @@ import com.starpiece.docunote.domain.layout.model.DocumentPosition
  *
  * // 선택 영역 bounds 가져오기 (Phase 2)
  * val bounds = selectionManager.getSelectionBounds()
+ *
+ * // Phase 2: State Machine 사용
+ * val state = selectionManager.selectionState.value
+ * if (state.shouldShowContextMenu()) {
+ *     // Show context menu
+ * }
  * ```
  */
 class SelectionManagerImpl(
     private val textEditorEngine: TextEditorEngine,
     private val layoutEngine: com.starpiece.docunote.domain.layout.LayoutEngine? = null
 ) : SelectionManager {
+
+    // ========== Phase 1/1.5: 기존 Selection 관리 ==========
 
     /**
      * 현재 선택 영역
@@ -48,6 +64,177 @@ class SelectionManagerImpl(
      * SelectionModel.isEmpty()가 true이면 빈 선택 영역입니다.
      */
     private var currentSelection: SelectionModel? = null
+
+    // ========== Phase 2: State Machine 추가 (DOCUNOTE-58) ==========
+
+    /**
+     * 현재 Selection 상태 (State Machine)
+     *
+     * Phase 2: Context Menu 표시 여부를 명시적으로 관리하기 위해 추가
+     */
+    private val _selectionState = MutableStateFlow<SelectionState>(SelectionState.None)
+
+    /**
+     * 현재 Selection 상태 관찰용 (UI에서 사용)
+     */
+    val selectionState: StateFlow<SelectionState> = _selectionState.asStateFlow()
+
+    // ========== 상태 전이 함수 (State Transition API) - Phase 2 ==========
+
+    /**
+     * 현재 Selection 상태를 로깅 (디버깅용)
+     */
+    private fun logStateTransition(from: SelectionState, to: SelectionState, event: String) {
+        Log.d(TAG, "State Transition [$event]: ${from::class.simpleName} → ${to::class.simpleName}")
+        Log.v(TAG, "  From: $from")
+        Log.v(TAG, "  To:   $to")
+    }
+
+    /**
+     * None → Collapsed: Tap 이벤트로 cursor 이동
+     *
+     * @param offset Cursor 위치 (절대 offset)
+     * @param position Cursor의 화면 좌표
+     */
+    fun transitionToCollapsed(offset: Int, position: PointF) {
+        val currentState = _selectionState.value
+        val newState = SelectionState.Collapsed(offset, position)
+
+        logStateTransition(currentState, newState, "Tap (cursor move)")
+        _selectionState.value = newState
+
+        // 기존 Selection 데이터 업데이트 (호환성)
+        // Note: Collapsed 상태에서는 currentSelection을 null로 설정
+        // (Phase 1/1.5에서는 선택이 없는 것으로 처리)
+        currentSelection = null
+    }
+
+    /**
+     * None/Collapsed → Range: Long Press 또는 Handle Drag로 텍스트 선택
+     *
+     * @param start Selection 시작 offset
+     * @param end Selection 끝 offset
+     * @param bounds Selection 영역의 bounds (Run 레벨 정밀 좌표, 화면 좌표)
+     */
+    fun transitionToRange(start: Int, end: Int, bounds: RectF) {
+        require(start < end) { "transitionToRange requires start < end, got start=$start end=$end" }
+
+        val currentState = _selectionState.value
+        val newState = SelectionState.Range(start, end, bounds)
+
+        logStateTransition(currentState, newState, "Long Press / Handle Drag End")
+        _selectionState.value = newState
+
+        // 기존 Selection 데이터 업데이트 (호환성)
+        // Note: currentSelection은 null로 유지 (State Machine이 Selection 정보를 관리)
+        // 필요 시 getActiveRange()로 Range 정보 추출 가능
+    }
+
+    /**
+     * Range/Collapsed → Hidden: Handle Drag 시작 또는 Scroll 시작
+     *
+     * Menu를 임시로 숨기되 Selection 정보는 보존합니다.
+     *
+     * @param preserveRange Hidden 상태로 전환 전의 Range 정보 (null이면 현재 상태에서 추출)
+     */
+    fun transitionToHidden(preserveRange: SelectionState.Range? = null) {
+        val currentState = _selectionState.value
+
+        // previousRange 결정: 인자로 받거나 현재 상태에서 추출
+        val rangeToPreserve = preserveRange ?: when (currentState) {
+            is SelectionState.Range -> currentState
+            is SelectionState.Hidden -> currentState.previousRange
+            is SelectionState.Collapsed -> {
+                // Collapsed에서 Hidden으로 전이: Collapsed 정보로 Range 생성
+                // bounds는 임시 값 (Drag 중 업데이트됨)
+                SelectionState.Range(
+                    start = currentState.offset,
+                    end = currentState.offset + 1,  // 최소 길이 1 (Range 조건 만족)
+                    bounds = RectF(currentState.position.x, currentState.position.y,
+                        currentState.position.x + 1f, currentState.position.y + 20f)
+                )
+            }
+            else -> {
+                Log.w(TAG, "Cannot transition ${currentState::class.simpleName} → Hidden")
+                return
+            }
+        }
+
+        val newState = SelectionState.Hidden(rangeToPreserve)
+        logStateTransition(currentState, newState, "Handle Drag Start / Scroll Start")
+        _selectionState.value = newState
+
+        // 기존 Selection 데이터는 유지 (호환성)
+    }
+
+    /**
+     * Any → None: Selection 해제 (Tap outside, Text Change)
+     */
+    fun transitionToNone(reason: String = "Tap outside") {
+        val currentState = _selectionState.value
+
+        if (currentState is SelectionState.None) {
+            // 이미 None 상태면 무시 (불필요한 로그 방지)
+            return
+        }
+
+        val newState = SelectionState.None
+        logStateTransition(currentState, newState, reason)
+        _selectionState.value = newState
+
+        // 기존 Selection 데이터 초기화 (호환성)
+        currentSelection = null
+    }
+
+    /**
+     * Hidden → Range/Collapsed: Handle Drag 완료 또는 Scroll 완료
+     *
+     * Drag/Scroll 완료 후 Selection 길이에 따라 Range 또는 Collapsed로 전이합니다.
+     *
+     * @param start 최종 Selection 시작 offset
+     * @param end 최종 Selection 끝 offset
+     * @param bounds 최종 Selection 영역의 bounds
+     */
+    fun transitionFromHiddenToRangeOrCollapsed(start: Int, end: Int, bounds: RectF) {
+        val currentState = _selectionState.value
+
+        if (currentState !is SelectionState.Hidden) {
+            Log.w(TAG, "transitionFromHiddenToRangeOrCollapsed called but current state is not Hidden")
+            // 그래도 처리 (회복 가능)
+        }
+
+        if (start == end) {
+            // Collapsed 상태로 전이
+            transitionToCollapsed(start, PointF(bounds.left, bounds.top))
+        } else {
+            // Range 상태로 전이
+            transitionToRange(start, end, bounds)
+        }
+    }
+
+    // ========== Helper 함수 - Phase 2 ==========
+
+    /**
+     * 현재 상태가 Context Menu를 표시해야 하는지 여부
+     */
+    fun shouldShowContextMenu(): Boolean = _selectionState.value.shouldShowContextMenu()
+
+    /**
+     * 현재 상태가 Selection Highlight를 표시해야 하는지 여부
+     */
+    fun shouldShowSelectionHighlight(): Boolean = _selectionState.value.shouldShowSelectionHighlight()
+
+    /**
+     * 현재 상태가 Selection Handles를 표시해야 하는지 여부
+     */
+    fun shouldShowSelectionHandles(): Boolean = _selectionState.value.shouldShowSelectionHandles()
+
+    /**
+     * 현재 Range 정보 추출 (Range 또는 Hidden 상태에서)
+     */
+    fun getActiveRange(): SelectionState.Range? = _selectionState.value.getActiveRange()
+
+    // ========== 기존 메서드 (Phase 1/1.5 호환성 유지) ==========
 
     override fun getSelection(): SelectionModel? = currentSelection
 
