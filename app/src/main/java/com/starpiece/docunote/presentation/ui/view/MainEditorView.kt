@@ -72,6 +72,8 @@ class MainEditorView @JvmOverloads constructor(
         set(value) {
             field = value
             // ViewModel 변경 시 초기화
+            // DOCUNOTE-58 Step 4: State Machine 상태 관찰 시작
+            value?.let { observeSelectionState(it) }
             invalidate()
         }
 
@@ -154,11 +156,124 @@ class MainEditorView @JvmOverloads constructor(
         context.resources.getInteger(R.integer.double_tap_threshold_ms).toLong()
     }
 
+    // DOCUNOTE-58 Step 4: State Machine 상태 (캐시)
+    private var currentSelectionState: com.starpiece.docunote.ui.selection.SelectionState =
+        com.starpiece.docunote.ui.selection.SelectionState.None
+
     init {
         // View 설정
         isFocusable = true
         isFocusableInTouchMode = true
         isClickable = true  // 터치 이벤트를 받기 위해 필수
+    }
+
+    /**
+     * SelectionState StateFlow 관찰 시작 (DOCUNOTE-58 Step 4)
+     *
+     * ViewModel의 selectionStateFlow를 관찰하여 상태 변경 시 UI를 업데이트합니다.
+     * Context Menu 표시 여부는 SelectionState에 따라 결정됩니다.
+     *
+     * 책임:
+     * - State Machine 상태 변경 감지
+     * - 상태 캐시 업데이트
+     * - Context Menu 표시/숨김 (Range 상태일 때만 표시)
+     * - 화면 갱신 트리거
+     *
+     * Note: Custom View는 lifecycle이 없으므로 Handler를 사용하여 StateFlow를 관찰합니다.
+     * 실제로는 Activity에서 collect하는 것이 더 권장되지만, Phase 2에서는 View 내부에서 처리합니다.
+     *
+     * @param vm EditorViewModel 인스턴스
+     */
+    private fun observeSelectionState(vm: EditorViewModel) {
+        // Handler를 사용하여 StateFlow 값 변경 감지 (polling 방식)
+        // TODO Phase 3: Activity에서 collect하도록 리팩토링
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        var lastState: com.starpiece.docunote.ui.selection.SelectionState? = null
+
+        val checkStateRunnable = object : Runnable {
+            override fun run() {
+                val state = vm.selectionStateFlow.value
+
+                // 상태가 변경된 경우에만 처리
+                if (state != lastState) {
+                    Log.d(TAG, "SelectionState changed: $state")
+                    lastState = state
+
+                    // 상태 캐시 업데이트
+                    currentSelectionState = state
+
+                    // Context Menu 표시 여부 결정
+                    when (state) {
+                        is com.starpiece.docunote.ui.selection.SelectionState.Range -> {
+                            // Range 상태: Context Menu 표시
+                            Log.d(TAG, "State Machine: Range detected → showing Context Menu")
+                            showContextMenuForState(state)
+                        }
+                        else -> {
+                            // None, Collapsed, Hidden 상태: Context Menu 숨김
+                            Log.d(TAG, "State Machine: ${state::class.simpleName} → hiding Context Menu")
+                            hideContextMenu()
+                        }
+                    }
+
+                    // 화면 갱신 (Selection Highlight, Handles 반영)
+                    invalidate()
+                }
+
+                // 다음 체크 예약 (100ms 간격)
+                handler.postDelayed(this, 100)
+            }
+        }
+
+        // 최초 체크 시작
+        handler.post(checkStateRunnable)
+    }
+
+    /**
+     * Context Menu 표시 (DOCUNOTE-58 Step 4)
+     *
+     * SelectionState.Range 상태일 때 호출되며, State Machine이 계산한
+     * 정확한 위치에 Context Menu를 표시합니다.
+     *
+     * Phase 2 개선:
+     * - 위치 계산은 SelectionState.Range.calculateMenuPosition() 사용
+     * - MainEditorView는 표시만 담당 (책임 분리)
+     *
+     * @param state Range 상태 (bounds 정보 포함)
+     */
+    private fun showContextMenuForState(state: com.starpiece.docunote.ui.selection.SelectionState.Range) {
+        val vm = viewModel ?: run {
+            Log.w(TAG, "showContextMenuForState: ViewModel not available")
+            return
+        }
+
+        // Context Menu 높이 (임시 값, 실제 Menu 높이로 대체 필요)
+        // TODO: 실제 PopupMenu 높이 측정 필요 (Phase 3)
+        val menuHeight = 48f * resources.displayMetrics.density
+
+        // State Machine이 계산한 Menu 위치
+        val menuPosition = state.calculateMenuPosition(menuHeight)
+
+        Log.d(TAG, "showContextMenuForState: position=(${menuPosition.x}, ${menuPosition.y}), bounds=${state.bounds}")
+
+        // Context Menu 표시
+        showSelectionContextMenu(menuPosition.x, menuPosition.y)
+    }
+
+    /**
+     * Context Menu 숨김 (DOCUNOTE-58 Step 4)
+     *
+     * None, Collapsed, Hidden 상태일 때 Context Menu를 숨깁니다.
+     * PopupMenu가 표시 중이면 dismiss() 호출이 필요하지만,
+     * PopupMenu는 Activity lifecycle에서 관리되므로 여기서는 로그만 출력합니다.
+     *
+     * Phase 3 개선:
+     * - PopupMenu 참조 유지하여 명시적으로 dismiss() 호출
+     */
+    private fun hideContextMenu() {
+        // PopupMenu.dismiss()는 Activity에서 관리됨
+        // 여기서는 로깅만 수행
+        Log.d(TAG, "hideContextMenu: Context Menu should be hidden")
     }
 
     /**
@@ -556,15 +671,16 @@ class MainEditorView @JvmOverloads constructor(
 
             MotionEvent.ACTION_MOVE -> {
                 if (isSelecting) {
-                    // 선택 모드: 선택 영역 업데이트
-                    Log.d(TAG, "ACTION_MOVE in selection mode - updating selection")
+                    // 선택 모드: 선택 영역 업데이트 (DOCUNOTE-58 Step 4)
+                    Log.d(TAG, "ACTION_MOVE in selection mode - updating selection via State Machine")
                     val vm = viewModel ?: return true
-                    val positionCalculator = vm.positionCalculator ?: return true
 
-                    // Phase 2: ViewportState 생성 (현재 시점의 정확한 상태 캡처)
-                    val viewportState = createCurrentViewportState()
+                    // DOCUNOTE-58 Step 4: State Machine 기반 Drag Update
+                    // TODO: 실제 newStart, newEnd 계산 (PositionCalculator 사용)
+                    // 현재는 임시 구현 (Phase 3에서 정확한 계산 추가)
+                    val currentPos = android.graphics.PointF(event.x, event.y)
+                    vm.handleStateMachineDragUpdate(0, 10) // 임시 offset
 
-                    vm.updateSelection(event.x, event.y, positionCalculator, viewportState)
                     invalidate()  // 화면 갱신
                     return true
                 } else {
@@ -581,19 +697,24 @@ class MainEditorView @JvmOverloads constructor(
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (isSelecting) {
-                    // 선택 모드 종료 (손가락 떼기) + Context Menu 표시 (DOCUNOTE-33 Phase 4)
-                    Log.d(TAG, "ACTION_UP/CANCEL in selection mode - ending selection and showing context menu")
-                    Log.d(TAG, "isSelecting=$isSelecting, hasSelection=${viewModel?.hasSelection()}, action=${event.action}")
+                    // 선택 모드 종료 (DOCUNOTE-58 Step 4)
+                    Log.d(TAG, "ACTION_UP/CANCEL in selection mode - ending drag via State Machine")
                     isSelecting = false
 
-                    // Context Menu 표시 (Long Press 후 손가락을 떼면 메뉴 표시)
+                    // DOCUNOTE-58 Step 4: State Machine 기반 Drag End
                     if (event.action == MotionEvent.ACTION_UP) {
-                        // DOCUNOTE-33 Phase 4: ViewModel.showContextMenu() 호출
-                        Log.d(TAG, "Calling viewModel.showContextMenu(this)")
-                        viewModel?.showContextMenu(this)
-                        Log.d(TAG, "viewModel.showContextMenu(this) returned")
+                        val vm = viewModel
+                        if (vm != null) {
+                            // TODO: 실제 finalStart, finalEnd 계산 (Phase 3)
+                            // 현재는 임시 구현
+                            vm.handleStateMachineDragEnd(0, 10) // 임시 offset
+
+                            // Context Menu는 observeSelectionState()에서 자동 표시됨
+                            Log.d(TAG, "State Machine Drag End completed → Context Menu will be shown by State Machine")
+                        }
                     }
 
+                    invalidate()
                     return true
                 } else {
                     // 편집 모드: 기존 탭 처리 로직 유지 (더블탭 감지)
@@ -633,20 +754,24 @@ class MainEditorView @JvmOverloads constructor(
     }
 
     /**
-     * 탭 이벤트 처리
+     * 탭 이벤트 처리 (DOCUNOTE-58 Step 4 개선)
      *
      * 터치한 위치로 커서를 이동합니다.
-     *
-     * Phase 2: 명시적 invalidate() 호출로 즉각적인 UI 업데이트 보장
+     * Phase 2: State Machine 통합으로 상태 전이 기반 처리
      *
      * @param screenX 화면 X 좌표 (픽셀)
      * @param screenY 화면 Y 좌표 (픽셀, 스크롤 오프셋 적용됨)
      */
     private fun handleTap(screenX: Float, screenY: Float) {
-        Log.d("MainEditorView", "handleTap() called at ($screenX, $screenY)")
-        val viewportState = createCurrentViewportState()
-        viewModel?.setCursorByScreenTouch(screenX, screenY, viewportState)
-        // 명시적 UI 업데이트 (ViewModel의 triggerRender()와 별개로 즉시 반영)
+        Log.d(TAG, "handleTap() called at ($screenX, $screenY)")
+
+        // DOCUNOTE-58 Step 4: State Machine 기반 Tap 처리
+        viewModel?.let { vm ->
+            val tapOffset = android.graphics.PointF(screenX, screenY)
+            vm.handleStateMachineTap(tapOffset)
+        }
+
+        // 명시적 UI 업데이트 (State Machine 전이 후 즉시 반영)
         invalidate()
     }
 
@@ -900,13 +1025,17 @@ class MainEditorView @JvmOverloads constructor(
     inner class SelectionGestureListener : GestureDetector.SimpleOnGestureListener() {
 
         /**
-         * Long Press 감지 → 선택 모드 진입
+         * Long Press 감지 → 선택 모드 진입 (DOCUNOTE-58 Step 4 개선)
          *
          * 사용자가 텍스트 위에서 길게 누르면:
          * 1. 선택 모드 플래그 설정
-         * 2. ViewModel에 선택 시작 알림
+         * 2. ViewModel의 State Machine Long Press 핸들러 호출
          * 3. 햅틱 피드백 (진동)
-         * 4. 화면 갱신
+         * 4. 화면 갱신 (State Machine이 Range 상태로 전이하면 Context Menu 자동 표시)
+         *
+         * Phase 2 개선:
+         * - State Machine 통합으로 상태 전이 명시화
+         * - Context Menu 표시는 observeSelectionState()에서 자동 처리
          *
          * @param e MotionEvent (Long Press 발생 위치)
          */
@@ -918,24 +1047,17 @@ class MainEditorView @JvmOverloads constructor(
                 return
             }
 
-            val positionCalculator = vm.positionCalculator ?: run {
-                Log.w(TAG, "onLongPress: PositionCalculator not available")
-                return
-            }
-
-            // Phase 2: ViewportState 생성 (현재 시점의 정확한 상태 캡처)
-            val viewportState = createCurrentViewportState()
-
             // 선택 모드 시작
             isSelecting = true
 
-            // ViewModel에 선택 시작 알림 (Phase 2: ViewportState 전달)
-            vm.startSelection(e.x, e.y, positionCalculator, viewportState)
+            // DOCUNOTE-58 Step 4: State Machine 기반 Long Press 처리
+            val pressOffset = android.graphics.PointF(e.x, e.y)
+            vm.handleStateMachineLongPress(pressOffset)
 
             // 햅틱 피드백 (진동)
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
 
-            // 화면 갱신
+            // 화면 갱신 (State Machine 전이 → Context Menu 자동 표시)
             invalidate()
 
             Log.d(TAG, "Selection mode started at (${e.x}, ${e.y})")
