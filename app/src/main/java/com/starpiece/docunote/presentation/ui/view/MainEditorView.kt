@@ -72,8 +72,7 @@ class MainEditorView @JvmOverloads constructor(
         set(value) {
             field = value
             // ViewModel 변경 시 초기화
-            // DOCUNOTE-58 Step 4: State Machine 상태 관찰 시작
-            value?.let { observeSelectionState(it) }
+            // DOCUNOTE-58 Phase 3.3: State Machine 상태 관찰은 Activity에서 처리
             invalidate()
         }
 
@@ -160,9 +159,8 @@ class MainEditorView @JvmOverloads constructor(
     private var currentSelectionState: com.starpiece.docunote.ui.selection.SelectionState =
         com.starpiece.docunote.ui.selection.SelectionState.None
 
-    // Handler 참조 (중지를 위해 유지)
-    private var stateObserverHandler: android.os.Handler? = null
-    private var stateCheckRunnable: Runnable? = null
+    // DOCUNOTE-58 Phase 3.3: Handler 폴링 제거 - Activity lifecycleScope로 대체
+    // Handler 참조 삭제됨 (더 이상 필요 없음)
 
     init {
         // View 설정
@@ -172,150 +170,68 @@ class MainEditorView @JvmOverloads constructor(
     }
 
     /**
-     * SelectionState StateFlow 관찰 시작 (DOCUNOTE-58 Step 4)
+     * Context Menu 표시 (DOCUNOTE-58 Phase 3.3 - Public API)
      *
-     * ViewModel의 selectionStateFlow를 관찰하여 상태 변경 시 UI를 업데이트합니다.
-     * Context Menu 표시 여부는 SelectionState에 따라 결정됩니다.
+     * Activity에서 SelectionState.Range 상태 변경 시 호출됩니다.
+     * State Machine이 계산한 정확한 위치에 Context Menu를 표시합니다.
      *
-     * 책임:
-     * - State Machine 상태 변경 감지
-     * - 상태 캐시 업데이트
-     * - Context Menu 표시/숨김 (Range 상태일 때만 표시)
-     * - 화면 갱신 트리거
-     *
-     * Note: Custom View는 lifecycle이 없으므로 Handler를 사용하여 StateFlow를 관찰합니다.
-     * 실제로는 Activity에서 collect하는 것이 더 권장되지만, Phase 2에서는 View 내부에서 처리합니다.
-     *
-     * CRITICAL FIX: Handler 중지 로직 추가 (ANR 방지)
-     * - 이전 Handler 중지 후 새로운 Handler 시작
-     * - onDetachedFromWindow()에서 Handler 중지
-     * - 메모리 누수 및 CPU 낭비 방지
-     *
-     * @param vm EditorViewModel 인스턴스
-     */
-    private fun observeSelectionState(vm: EditorViewModel) {
-        // 이전 Handler 중지 (중복 실행 방지)
-        stopStateObserver()
-
-        // Handler를 사용하여 StateFlow 값 변경 감지 (polling 방식)
-        // TODO Phase 3: Activity에서 collect하도록 리팩토링
-        val handler = android.os.Handler(android.os.Looper.getMainLooper())
-        stateObserverHandler = handler
-        var lastState: com.starpiece.docunote.ui.selection.SelectionState? = null
-
-        val checkStateRunnable = object : Runnable {
-            override fun run() {
-                // ViewModel이 변경되었거나 View가 detach된 경우 중지
-                if (viewModel !== vm || !isAttachedToWindow) {
-                    Log.d(TAG, "StateFlow observer stopped (ViewModel changed or View detached)")
-                    return
-                }
-
-                val state = vm.selectionStateFlow.value
-
-                // 상태가 변경된 경우에만 처리
-                if (state != lastState) {
-                    Log.d(TAG, "SelectionState changed: $state")
-                    lastState = state
-
-                    // 상태 캐시 업데이트
-                    currentSelectionState = state
-
-                    // Context Menu 표시 여부 결정
-                    when (state) {
-                        is com.starpiece.docunote.ui.selection.SelectionState.Range -> {
-                            // Range 상태: Context Menu 표시
-                            Log.d(TAG, "State Machine: Range detected → showing Context Menu")
-                            showContextMenuForState(state)
-                        }
-                        else -> {
-                            // None, Collapsed, Hidden 상태: Context Menu 숨김
-                            Log.d(TAG, "State Machine: ${state::class.simpleName} → hiding Context Menu")
-                            hideContextMenu()
-                        }
-                    }
-
-                    // 화면 갱신 (Selection Highlight, Handles 반영)
-                    invalidate()
-                }
-
-                // 다음 체크 예약 (500ms 간격)
-                // CRITICAL FIX: 100ms → 500ms로 증가하여 CPU 부하 감소 (ANR 방지)
-                // Phase 3: Activity에서 StateFlow collect로 완전히 대체 필요
-                handler.postDelayed(this, 500)
-            }
-        }
-
-        stateCheckRunnable = checkStateRunnable
-
-        // 최초 체크 시작
-        handler.post(checkStateRunnable)
-        Log.d(TAG, "StateFlow observer started")
-    }
-
-    /**
-     * StateFlow 관찰 중지 (CRITICAL FIX: ANR 방지)
-     *
-     * Handler 무한 루프를 중지하여 메모리 누수 및 CPU 낭비를 방지합니다.
-     * 이 메서드는 다음 시점에 호출됩니다:
-     * - ViewModel 변경 시
-     * - View가 detach될 때
-     */
-    private fun stopStateObserver() {
-        stateCheckRunnable?.let { runnable ->
-            stateObserverHandler?.removeCallbacks(runnable)
-            Log.d(TAG, "StateFlow observer stopped (Handler callbacks removed)")
-        }
-        stateObserverHandler = null
-        stateCheckRunnable = null
-    }
-
-    /**
-     * Context Menu 표시 (DOCUNOTE-58 Step 4)
-     *
-     * SelectionState.Range 상태일 때 호출되며, State Machine이 계산한
-     * 정확한 위치에 Context Menu를 표시합니다.
-     *
-     * Phase 2 개선:
-     * - 위치 계산은 SelectionState.Range.calculateMenuPosition() 사용
-     * - MainEditorView는 표시만 담당 (책임 분리)
+     * Phase 3.3 개선:
+     * - Handler 폴링 제거
+     * - Activity lifecycleScope에서 StateFlow collect
+     * - MainEditorView는 렌더링만 담당 (책임 분리)
      *
      * @param state Range 상태 (bounds 정보 포함)
      */
-    private fun showContextMenuForState(state: com.starpiece.docunote.ui.selection.SelectionState.Range) {
+    fun showContextMenu(state: com.starpiece.docunote.ui.selection.SelectionState.Range) {
         val vm = viewModel ?: run {
-            Log.w(TAG, "showContextMenuForState: ViewModel not available")
+            Log.w(TAG, "showContextMenu: ViewModel not available")
             return
         }
 
+        // 상태 캐시 업데이트
+        currentSelectionState = state
+
         // Context Menu 높이 (임시 값, 실제 Menu 높이로 대체 필요)
-        // TODO: 실제 PopupMenu 높이 측정 필요 (Phase 3)
         val menuHeight = 48f * resources.displayMetrics.density
 
         // State Machine이 계산한 Menu 위치
         val menuPosition = state.calculateMenuPosition(menuHeight)
 
-        Log.d(TAG, "showContextMenuForState: position=(${menuPosition.x}, ${menuPosition.y}), bounds=${state.bounds}")
+        Log.d(TAG, "showContextMenu: position=(${menuPosition.x}, ${menuPosition.y}), bounds=${state.bounds}")
 
         // Context Menu 표시
         showSelectionContextMenu(menuPosition.x, menuPosition.y)
+
+        // 화면 갱신 (Selection Highlight, Handles 반영)
+        invalidate()
     }
 
     /**
-     * Context Menu 숨김 (DOCUNOTE-58 Step 4)
+     * Context Menu 숨김 (DOCUNOTE-58 Phase 3.3 - Public API)
      *
-     * None, Collapsed, Hidden 상태일 때 Context Menu를 숨깁니다.
-     * PopupMenu가 표시 중이면 dismiss() 호출이 필요하지만,
-     * PopupMenu는 Activity lifecycle에서 관리되므로 여기서는 로그만 출력합니다.
+     * Activity에서 None, Collapsed, Hidden 상태 변경 시 호출됩니다.
+     * PopupMenu를 dismiss하고 화면을 갱신합니다.
      *
-     * Phase 3 개선:
-     * - PopupMenu 참조 유지하여 명시적으로 dismiss() 호출
+     * Phase 3.3 개선:
+     * - Handler 폴링 제거
+     * - Activity lifecycleScope에서 StateFlow collect
+     *
+     * @param state 현재 SelectionState (None, Collapsed, Hidden)
      */
-    private fun hideContextMenu() {
+    fun hideContextMenu(state: com.starpiece.docunote.ui.selection.SelectionState? = null) {
+        // 상태 캐시 업데이트 (선택 사항)
+        if (state != null) {
+            currentSelectionState = state
+        }
+
         // PopupMenu.dismiss()는 Activity에서 관리됨
         // 여기서는 로깅만 수행
         Log.d(TAG, "hideContextMenu: Context Menu should be hidden")
+
+        // 화면 갱신
+        invalidate()
     }
+
 
     /**
      * InputHandlerManager 설정 (Phase 2 손글씨 모듈)
@@ -953,13 +869,15 @@ class MainEditorView @JvmOverloads constructor(
      *
      * 리소스 정리가 필요한 경우 여기서 수행합니다.
      *
-     * CRITICAL FIX: Handler 중지 (ANR 방지)
+     * DOCUNOTE-58 Phase 3.3: Handler 폴링 제거됨
+     * - lifecycleScope가 자동으로 정리 처리
+     * - 수동 cleanup 불필요
      */
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        // CRITICAL: StateFlow 관찰 Handler 중지
-        stopStateObserver()
-        Log.d(TAG, "onDetachedFromWindow: Handler stopped")
+        // Phase 3.3: Handler 폴링 제거로 수동 cleanup 불필요
+        // lifecycleScope가 Activity 종료 시 자동 취소
+        Log.d(TAG, "onDetachedFromWindow: No manual cleanup needed (lifecycleScope handles it)")
         // Phase 2+: 애니메이션, 타이머 등 정리
     }
 

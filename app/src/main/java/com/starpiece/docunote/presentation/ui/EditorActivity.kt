@@ -393,6 +393,10 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
      *
      * DOCUNOTE-33 Phase 1:
      * - ClipboardEvent 수집 추가
+     *
+     * DOCUNOTE-58 Phase 3.3:
+     * - SelectionState StateFlow 수집 추가 (Handler 폴링 대체)
+     * - lifecycleScope 자동 정리 (메모리 누수 방지)
      */
     private fun observeViewModel() {
         // 단일 collect로 모든 상태 감시
@@ -408,6 +412,63 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
                 handleClipboardEvent(event)
             }
         }
+
+        // DOCUNOTE-58 Phase 3.3: SelectionState StateFlow 수집
+        // Handler 폴링 완전 제거 → lifecycleScope + StateFlow collect
+        // CPU 사용량 0% (Idle 시), 메모리 누수 방지
+        lifecycleScope.launch {
+            viewModel.selectionStateFlow.collect { state ->
+                handleSelectionStateChange(state)
+            }
+        }
+    }
+
+    /**
+     * SelectionState 변경 처리 (DOCUNOTE-58 Phase 3.3)
+     *
+     * ViewModel의 selectionStateFlow 변경 시 호출됩니다.
+     * MainEditorView의 public API를 통해 Context Menu를 제어합니다.
+     *
+     * Before (Phase 2):
+     * - MainEditorView가 Handler로 500ms마다 폴링
+     * - CPU 낭비, 메모리 누수 위험
+     *
+     * After (Phase 3.3):
+     * - Activity lifecycleScope에서 collect
+     * - State 변경 시 즉시 반응 (폴링 불필요)
+     * - lifecycleScope 자동 정리 (메모리 안전)
+     *
+     * 책임:
+     * - SelectionState → Context Menu 표시/숨김 매핑
+     * - MainEditorView public API 호출
+     * - 화면 갱신 트리거
+     *
+     * @param state 새로운 SelectionState
+     */
+    private fun handleSelectionStateChange(state: com.starpiece.docunote.ui.selection.SelectionState) {
+        when (state) {
+            is com.starpiece.docunote.ui.selection.SelectionState.Range -> {
+                // Range 상태: Context Menu 표시
+                mainEditorView.showContextMenu(state)
+                Log.d(TAG, "State Machine: Range → Context Menu shown")
+            }
+
+            is com.starpiece.docunote.ui.selection.SelectionState.Hidden -> {
+                // Hidden 상태: Context Menu 숨김 (Selection Highlight 유지)
+                mainEditorView.hideContextMenu(state)
+                Log.d(TAG, "State Machine: Hidden → Context Menu hidden")
+            }
+
+            is com.starpiece.docunote.ui.selection.SelectionState.Collapsed,
+            com.starpiece.docunote.ui.selection.SelectionState.None -> {
+                // Collapsed/None 상태: Context Menu 숨김
+                mainEditorView.hideContextMenu(state)
+                Log.d(TAG, "State Machine: ${state::class.simpleName} → Context Menu hidden")
+            }
+        }
+
+        // Selection Highlight 및 Handles는 MainEditorView.onDraw()에서 렌더링
+        // invalidate()는 showContextMenu()/hideContextMenu()에서 호출됨
     }
 
     /**
