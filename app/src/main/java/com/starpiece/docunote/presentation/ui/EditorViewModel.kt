@@ -1983,28 +1983,117 @@ class EditorViewModel(
     // ===== DOCUNOTE-58 Phase 2: Helper 함수 (기존 Phase 1/1.5 로직 재사용) =====
 
     /**
-     * 화면 좌표(PointF)를 문서 절대 offset으로 변환 (DOCUNOTE-58 Phase 2)
+     * 화면 좌표(PointF)를 문서 절대 offset으로 변환 (DOCUNOTE-58 Phase 3.1 완전한 구현)
      *
-     * Phase 1.5 로직 재사용:
-     * - 현재 커서 위치 기반 offset 반환 (임시 구현)
-     * - Phase 3: PositionCalculator.hitTest() 사용하여 정확한 좌표 변환
+     * Phase 2 문제:
+     * - screenOffset 파라미터를 무시하고 현재 커서 위치만 반환
+     * - Long Press 위치와 무관하게 항상 커서 위치에서 단어 선택
      *
-     * @param screenOffset 화면 좌표 (픽셀)
+     * Phase 3.1 해결:
+     * - PositionCalculator.hitTest()를 사용하여 터치 좌표 정확히 변환
+     * - ViewportState 생성 (줌 1.0, 스크롤 0 - v1.0 단순 버전)
+     * - Hit test 실패 시 커서 위치 fallback
+     *
+     * @param screenOffset 화면 터치 좌표 (픽셀)
      * @return 문서 절대 offset (0-based)
      */
     private fun calculateAbsoluteOffsetForStateMachine(screenOffset: android.graphics.PointF): Int {
-        // Phase 2 임시 구현: 현재 커서 위치 반환
-        // Phase 3: PositionCalculator.hitTest()로 실제 좌표 변환
-        val currentCursor = cursorManager.getPosition() ?: kotlin.run {
-            Log.w(TAG, "calculateAbsoluteOffsetForStateMachine: cursor position is null, returning 0")
-            return 0
+        Log.d(TAG, "calculateAbsoluteOffsetForStateMachine: screenOffset=$screenOffset")
+
+        try {
+            // Step 1: ViewportState 생성 (v1.0 단순 버전)
+            val viewportState = createCurrentViewportState()
+
+            // Step 2: PositionCalculator.hitTest() 사용
+            val hitResult = positionCalculator.hitTest(screenOffset.x, screenOffset.y, viewportState)
+
+            // Step 3: Hit test 결과 처리
+            return when (hitResult) {
+                is HitTestResult.Success -> {
+                    // Hit test 성공
+                    val absoluteOffset = calculateAbsoluteOffset(
+                        hitResult.section,
+                        hitResult.paragraph,
+                        hitResult.localOffset
+                    )
+
+                    Log.d(TAG, "Hit test SUCCESS: section=${hitResult.section.id}, " +
+                               "paragraph=${hitResult.paragraph.id}, offset=${hitResult.localOffset}, " +
+                               "absoluteOffset=$absoluteOffset")
+
+                    absoluteOffset
+                }
+                is HitTestResult.NoParagraphFound,
+                is HitTestResult.NoRunFound,
+                is HitTestResult.OutOfBounds -> {
+                    // Hit test 실패: 빈 영역 클릭 또는 범위 밖
+                    Log.w(TAG, "Hit test MISS: $hitResult, using cursor fallback")
+                    cursorManager.getPosition()?.offset ?: 0
+                }
+            }
+
+        } catch (e: Exception) {
+            // 오류 발생 시 fallback
+            Log.e(TAG, "Error in calculateAbsoluteOffsetForStateMachine", e)
+            return cursorManager.getPosition()?.offset ?: 0
+        }
+    }
+
+    /**
+     * ViewportState 생성 (DOCUNOTE-58 Phase 3.1 헬퍼)
+     *
+     * v1.0 단순 버전: 전체 화면 viewport, DPI만 설정
+     * v2.0 (Phase 3.3): ViewportManager 연동하여 실제 줌/스크롤 사용
+     *
+     * @return ViewportState (viewport 및 DPI)
+     */
+    private fun createCurrentViewportState(): ViewportState {
+        // v1.0 단순 버전: 전체 화면 viewport
+        // Phase 3.3에서 ViewportManager 구현 후 실제 값 사용
+        val dpi = (positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
+
+        // 임시 viewport (실제 화면 크기는 MainEditorView에서 가져와야 하지만,
+        // v1.0에서는 큰 값으로 설정하여 hitTest가 작동하도록 함)
+        val viewport = android.graphics.Rect(0, 0, 10000, 10000)
+
+        return ViewportState(
+            viewport = viewport,
+            dpi = dpi
+        )
+    }
+
+    /**
+     * DocumentPosition을 절대 offset으로 변환 (DOCUNOTE-58 Phase 3.1 헬퍼)
+     *
+     * @param section 대상 Section
+     * @param paragraph 대상 Paragraph
+     * @param offset Paragraph 내 offset
+     * @return 문서 절대 offset
+     */
+    private fun calculateAbsoluteOffset(
+        section: Section,
+        paragraph: Paragraph,
+        offset: Int
+    ): Int {
+        var absoluteOffset = 0
+        val document = textEditorEngine.getDocument()
+
+        // 이전 Section들의 모든 텍스트 길이 합산
+        for (sec in document.sections) {
+            if (sec === section) break
+            absoluteOffset += sec.getText().length
         }
 
-        // CursorPosition은 Paragraph 기준 절대 offset을 가짐
-        val offset = currentCursor.offset
+        // 현재 Section 내 이전 Paragraph들의 텍스트 길이 합산
+        for (para in section.paragraphs) {
+            if (para === paragraph) break
+            absoluteOffset += para.getText().length
+        }
 
-        Log.d(TAG, "calculateAbsoluteOffsetForStateMachine: returning offset=$offset (Phase 2 임시 구현)")
-        return offset
+        // 현재 Paragraph 내 offset 추가
+        absoluteOffset += offset
+
+        return absoluteOffset
     }
 
     /**

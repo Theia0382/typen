@@ -461,13 +461,14 @@ class Phase2StateMachineTest {
     /**
      * Calculate screen position for a text offset
      *
-     * Purpose: Replace hardcoded coordinates with dynamic calculation based on actual rendering
+     * Purpose: Calculate accurate screen coordinates based on LayoutEngine
      *
-     * Implementation:
-     * 1. Get document paragraph and run
-     * 2. Create Paint with run's formatting (font family, size, style)
-     * 3. Measure text width up to target offset
-     * 4. Add paragraph position to get absolute screen coordinates
+     * Implementation (Phase 3.1.1):
+     * 1. Get Paragraph from Document
+     * 2. Get EMU bounds from LayoutEngine
+     * 3. Convert EMU → pixels using CoordinateSystem
+     * 4. Measure text width up to target offset using Paint
+     * 5. Return absolute screen coordinates
      *
      * @param text Full text in the paragraph
      * @param targetOffset Character offset to calculate position for
@@ -488,6 +489,17 @@ class Phase2StateMachineTest {
                 .firstOrNull()
                 ?: throw IllegalStateException("No run in paragraph")
 
+            // Get Paragraph EMU bounds from LayoutEngine
+            val bounds = viewModel.layoutEngine.getParagraphBounds(paragraph)
+
+            // Get DPI for EMU→pixel conversion
+            val screenDensity = activity.resources.displayMetrics.density
+            val dpi = screenDensity * 160f
+
+            // Convert EMU bounds → pixel coordinates
+            val paragraphLeft = com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel(bounds.left, dpi)
+            val paragraphTop = com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel(bounds.top, dpi)
+
             // Create Paint with run's formatting
             val format = run.format
             val paint = Paint().apply {
@@ -507,8 +519,6 @@ class Phase2StateMachineTest {
 
                 // Font size (format.fontSize is in half-points, e.g., 22 = 11pt)
                 val fontSizeInPoints = format.fontSize / 2.0f
-                val screenDensity = activity.resources.displayMetrics.density
-                val dpi = screenDensity * 160f
                 textSize = fontSizeInPoints * (dpi / 72f)  // Points to pixels
 
                 isAntiAlias = true
@@ -521,16 +531,12 @@ class Phase2StateMachineTest {
             // Calculate line height
             val lineHeight = paint.fontMetrics.let { it.descent - it.ascent }
 
-            // For P0 tests, use simplified position calculation
-            // Assumes first paragraph starts at standard editor padding
-            val editorPaddingLeft = 50f  // Standard left padding
-            val editorPaddingTop = 50f   // Standard top padding
+            // Calculate absolute screen position using LayoutEngine coordinates
+            x = paragraphLeft + textWidth
+            y = paragraphTop + lineHeight / 2
 
-            // Calculate absolute screen position
-            x = editorPaddingLeft + textWidth
-            y = editorPaddingTop + lineHeight / 2
-
-            Log.d(TAG, "calculateTextPosition(targetOffset=$targetOffset) → ($x, $y)")
+            Log.d(TAG, "calculateTextPosition(targetOffset=$targetOffset) → ($x, $y) " +
+                       "[bounds.left=${bounds.left} EMU → ${paragraphLeft}px, textWidth=${textWidth}px]")
         }
 
         return PointF(x, y)
