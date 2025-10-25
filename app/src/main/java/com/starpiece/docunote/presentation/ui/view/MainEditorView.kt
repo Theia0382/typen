@@ -160,6 +160,10 @@ class MainEditorView @JvmOverloads constructor(
     private var currentSelectionState: com.starpiece.docunote.ui.selection.SelectionState =
         com.starpiece.docunote.ui.selection.SelectionState.None
 
+    // Handler 참조 (중지를 위해 유지)
+    private var stateObserverHandler: android.os.Handler? = null
+    private var stateCheckRunnable: Runnable? = null
+
     init {
         // View 설정
         isFocusable = true
@@ -182,16 +186,31 @@ class MainEditorView @JvmOverloads constructor(
      * Note: Custom View는 lifecycle이 없으므로 Handler를 사용하여 StateFlow를 관찰합니다.
      * 실제로는 Activity에서 collect하는 것이 더 권장되지만, Phase 2에서는 View 내부에서 처리합니다.
      *
+     * CRITICAL FIX: Handler 중지 로직 추가 (ANR 방지)
+     * - 이전 Handler 중지 후 새로운 Handler 시작
+     * - onDetachedFromWindow()에서 Handler 중지
+     * - 메모리 누수 및 CPU 낭비 방지
+     *
      * @param vm EditorViewModel 인스턴스
      */
     private fun observeSelectionState(vm: EditorViewModel) {
+        // 이전 Handler 중지 (중복 실행 방지)
+        stopStateObserver()
+
         // Handler를 사용하여 StateFlow 값 변경 감지 (polling 방식)
         // TODO Phase 3: Activity에서 collect하도록 리팩토링
         val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        stateObserverHandler = handler
         var lastState: com.starpiece.docunote.ui.selection.SelectionState? = null
 
         val checkStateRunnable = object : Runnable {
             override fun run() {
+                // ViewModel이 변경되었거나 View가 detach된 경우 중지
+                if (viewModel !== vm || !isAttachedToWindow) {
+                    Log.d(TAG, "StateFlow observer stopped (ViewModel changed or View detached)")
+                    return
+                }
+
                 val state = vm.selectionStateFlow.value
 
                 // 상태가 변경된 경우에만 처리
@@ -220,13 +239,35 @@ class MainEditorView @JvmOverloads constructor(
                     invalidate()
                 }
 
-                // 다음 체크 예약 (100ms 간격)
-                handler.postDelayed(this, 100)
+                // 다음 체크 예약 (500ms 간격)
+                // CRITICAL FIX: 100ms → 500ms로 증가하여 CPU 부하 감소 (ANR 방지)
+                // Phase 3: Activity에서 StateFlow collect로 완전히 대체 필요
+                handler.postDelayed(this, 500)
             }
         }
 
+        stateCheckRunnable = checkStateRunnable
+
         // 최초 체크 시작
         handler.post(checkStateRunnable)
+        Log.d(TAG, "StateFlow observer started")
+    }
+
+    /**
+     * StateFlow 관찰 중지 (CRITICAL FIX: ANR 방지)
+     *
+     * Handler 무한 루프를 중지하여 메모리 누수 및 CPU 낭비를 방지합니다.
+     * 이 메서드는 다음 시점에 호출됩니다:
+     * - ViewModel 변경 시
+     * - View가 detach될 때
+     */
+    private fun stopStateObserver() {
+        stateCheckRunnable?.let { runnable ->
+            stateObserverHandler?.removeCallbacks(runnable)
+            Log.d(TAG, "StateFlow observer stopped (Handler callbacks removed)")
+        }
+        stateObserverHandler = null
+        stateCheckRunnable = null
     }
 
     /**
@@ -911,10 +952,14 @@ class MainEditorView @JvmOverloads constructor(
      * onDetachedFromWindow - View가 Window에서 detach될 때
      *
      * 리소스 정리가 필요한 경우 여기서 수행합니다.
+     *
+     * CRITICAL FIX: Handler 중지 (ANR 방지)
      */
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        // MVP Phase 1: 정리할 리소스 없음
+        // CRITICAL: StateFlow 관찰 Handler 중지
+        stopStateObserver()
+        Log.d(TAG, "onDetachedFromWindow: Handler stopped")
         // Phase 2+: 애니메이션, 타이머 등 정리
     }
 

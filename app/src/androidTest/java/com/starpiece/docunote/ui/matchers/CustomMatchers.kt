@@ -3,6 +3,7 @@ package com.starpiece.docunote.ui.matchers
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import com.starpiece.docunote.presentation.ui.view.MainEditorView
+import com.starpiece.docunote.ui.selection.SelectionState
 import org.hamcrest.Description
 import org.hamcrest.Matcher
 import org.hamcrest.TypeSafeMatcher
@@ -502,6 +503,159 @@ object CustomMatchers {
 
             override fun describeMismatchSafely(item: View, mismatchDescription: Description) {
                 mismatchDescription.appendText("view bounds $viewBounds exceed screen bounds $screenBounds")
+            }
+        }
+    }
+
+    // ========================================================================
+    // Phase 2 State Machine Matchers (DOCUNOTE-58)
+    // ========================================================================
+
+    /**
+     * Matches View with specific SelectionState type
+     *
+     * Usage:
+     * ```
+     * onView(withId(R.id.main_editor_view))
+     *     .check(matches(hasSelectionStateOfType<Range>()))
+     * ```
+     *
+     * This matcher verifies that the current SelectionState is of the expected type.
+     * Useful for testing state transitions in Phase 2 State Machine.
+     */
+    inline fun <reified T : SelectionState> hasSelectionStateOfType(): Matcher<View> {
+        return object : TypeSafeMatcher<View>() {
+            private var actualState: SelectionState? = null
+
+            override fun describeTo(description: Description) {
+                description.appendText("has SelectionState of type ${T::class.simpleName}")
+            }
+
+            override fun matchesSafely(view: View): Boolean {
+                if (view !is MainEditorView) return false
+
+                actualState = view.viewModel?.selectionStateFlow?.value
+                return actualState is T
+            }
+
+            override fun describeMismatchSafely(item: View, mismatchDescription: Description) {
+                if (item !is MainEditorView) {
+                    mismatchDescription.appendText("was not a MainEditorView")
+                } else {
+                    mismatchDescription.appendText("has SelectionState of type ${actualState?.javaClass?.simpleName}")
+                }
+            }
+        }
+    }
+
+    /**
+     * Matches View with specific Selection Range
+     *
+     * Usage:
+     * ```
+     * onView(withId(R.id.main_editor_view))
+     *     .check(matches(hasSelectionRange(6, 11)))
+     * ```
+     *
+     * This matcher verifies that the current SelectionState.Range has
+     * the expected start and end offsets.
+     */
+    fun hasSelectionRange(expectedStart: Int, expectedEnd: Int): Matcher<View> {
+        return object : TypeSafeMatcher<View>() {
+            private var actualRange: String = ""
+
+            override fun describeTo(description: Description) {
+                description.appendText("has Selection range [$expectedStart, $expectedEnd)")
+            }
+
+            override fun matchesSafely(view: View): Boolean {
+                if (view !is MainEditorView) return false
+
+                val state = view.viewModel?.selectionStateFlow?.value
+                if (state !is SelectionState.Range) return false
+
+                actualRange = "[${state.start}, ${state.end})"
+                return state.start == expectedStart && state.end == expectedEnd
+            }
+
+            override fun describeMismatchSafely(item: View, mismatchDescription: Description) {
+                if (item !is MainEditorView) {
+                    mismatchDescription.appendText("was not a MainEditorView")
+                } else if (actualRange.isEmpty()) {
+                    mismatchDescription.appendText("has no Range Selection")
+                } else {
+                    mismatchDescription.appendText("has Selection range $actualRange")
+                }
+            }
+        }
+    }
+
+    /**
+     * Matches View with visible Selection Highlight
+     *
+     * Usage:
+     * ```
+     * onView(withId(R.id.main_editor_view))
+     *     .check(matches(hasSelectionHighlight()))
+     * ```
+     *
+     * This matcher verifies that shouldShowSelectionHighlight() returns true,
+     * which occurs in Range and Hidden states.
+     */
+    fun hasSelectionHighlight(): Matcher<View> {
+        return object : TypeSafeMatcher<View>() {
+            override fun describeTo(description: Description) {
+                description.appendText("has visible Selection Highlight")
+            }
+
+            override fun matchesSafely(view: View): Boolean {
+                if (view !is MainEditorView) return false
+
+                val state = view.viewModel?.selectionStateFlow?.value
+                return state?.shouldShowSelectionHighlight() == true
+            }
+
+            override fun describeMismatchSafely(item: View, mismatchDescription: Description) {
+                if (item !is MainEditorView) {
+                    mismatchDescription.appendText("was not a MainEditorView")
+                } else {
+                    mismatchDescription.appendText("shouldShowSelectionHighlight() returned false")
+                }
+            }
+        }
+    }
+
+    /**
+     * Matches View with Context Menu that should be visible
+     *
+     * Usage:
+     * ```
+     * onView(withId(R.id.main_editor_view))
+     *     .check(matches(shouldShowContextMenu()))
+     * ```
+     *
+     * This matcher verifies that shouldShowContextMenu() returns true,
+     * which only occurs in Range state (not Hidden, Collapsed, or None).
+     */
+    fun shouldShowContextMenu(): Matcher<View> {
+        return object : TypeSafeMatcher<View>() {
+            override fun describeTo(description: Description) {
+                description.appendText("should show Context Menu (Range state)")
+            }
+
+            override fun matchesSafely(view: View): Boolean {
+                if (view !is MainEditorView) return false
+
+                val state = view.viewModel?.selectionStateFlow?.value
+                return state?.shouldShowContextMenu() == true
+            }
+
+            override fun describeMismatchSafely(item: View, mismatchDescription: Description) {
+                if (item !is MainEditorView) {
+                    mismatchDescription.appendText("was not a MainEditorView")
+                } else {
+                    mismatchDescription.appendText("shouldShowContextMenu() returned false")
+                }
             }
         }
     }

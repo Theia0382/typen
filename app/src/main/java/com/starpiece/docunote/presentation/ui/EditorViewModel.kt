@@ -48,6 +48,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import com.starpiece.docunote.data.serializer.JsonDocumentSerializer
+import com.starpiece.docunote.ui.selection.contains
 
 /**
  * 단어의 시작과 끝 위치를 나타냅니다 (DOCUNOTE-33 Phase 1)
@@ -210,9 +211,15 @@ class EditorViewModel(
     // 커서 위치 상태 (내부용 - CursorPosition)
     private val _cursorPosition = MutableStateFlow<CursorPosition?>(null)
 
-    // DOCUNOTE-33: 선택 영역 상태
+    // DOCUNOTE-33: 선택 영역 상태 (기존 호환성)
     private val _selectionState = MutableStateFlow<com.starpiece.docunote.domain.editor.model.Selection?>(null)
     val selectionState: StateFlow<com.starpiece.docunote.domain.editor.model.Selection?> = _selectionState.asStateFlow()
+
+    // DOCUNOTE-58 Phase 2: State Machine 통합
+    // SelectionManagerImpl의 selectionState를 노출
+    val selectionStateFlow: StateFlow<com.starpiece.docunote.ui.selection.SelectionState>
+        get() = (selectionManager as? SelectionManagerImpl)?.selectionState
+            ?: MutableStateFlow(com.starpiece.docunote.ui.selection.SelectionState.None).asStateFlow()
 
     // DOCUNOTE-33 Phase 1: Clipboard 이벤트
     private val _clipboardEvent = MutableSharedFlow<ClipboardEvent>()
@@ -1742,6 +1749,321 @@ class EditorViewModel(
      */
     private fun isWordCharacter(char: Char): Boolean {
         return char.isLetterOrDigit() || char == '_'
+    }
+
+    // ===== DOCUNOTE-58 Phase 2: State Machine 이벤트 핸들러 =====
+
+    /**
+     * Tap 이벤트 처리: Selection 해제 또는 Cursor 이동 (DOCUNOTE-58 Phase 2)
+     *
+     * - Selection 영역 밖 Tap → None (Selection 해제)
+     * - Selection 영역 내 Tap → Collapsed (Cursor 이동)
+     * - Selection이 없으면 → Collapsed (Cursor 이동)
+     * - Hidden 상태에서 Tap → None (Drag/Scroll 취소)
+     *
+     * @param tapOffset 터치 위치 (화면 좌표)
+     */
+    fun handleStateMachineTap(tapOffset: android.graphics.PointF) {
+        // viewModelScope는 사용하지 않음 (동기 호출)
+        Log.d(TAG, "handleStateMachineTap() called at ($tapOffset)")
+
+        // 1. 현재 Selection 상태 확인
+        val currentState = selectionStateFlow.value
+        Log.d(TAG, "Current state: $currentState")
+
+        // 2. Tap 위치의 절대 offset 계산
+        val absoluteOffset = calculateAbsoluteOffsetForStateMachine(tapOffset)
+
+        when (currentState) {
+            is com.starpiece.docunote.ui.selection.SelectionState.None -> {
+                // Collapsed로 전이 (Cursor 이동)
+                Log.d(TAG, "Transition: None → Collapsed")
+                (selectionManager as? SelectionManagerImpl)?.transitionToCollapsed(absoluteOffset, tapOffset)
+            }
+            is com.starpiece.docunote.ui.selection.SelectionState.Collapsed -> {
+                // 다른 위치로 Collapsed 전이 (Cursor 이동)
+                Log.d(TAG, "Transition: Collapsed → Collapsed (move)")
+                (selectionManager as? SelectionManagerImpl)?.transitionToCollapsed(absoluteOffset, tapOffset)
+            }
+            is com.starpiece.docunote.ui.selection.SelectionState.Range -> {
+                // Range 내부 Tap인지 확인
+                if (currentState.contains(absoluteOffset)) {
+                    // Range 내부 → Collapsed (Cursor 이동)
+                    Log.d(TAG, "Transition: Range → Collapsed (inside)")
+                    (selectionManager as? SelectionManagerImpl)?.transitionToCollapsed(absoluteOffset, tapOffset)
+                } else {
+                    // Range 외부 → None (Selection 해제)
+                    Log.d(TAG, "Transition: Range → None (outside)")
+                    (selectionManager as? SelectionManagerImpl)?.transitionToNone("Tap outside selection")
+                }
+            }
+            is com.starpiece.docunote.ui.selection.SelectionState.Hidden -> {
+                // Hidden 상태에서 Tap → None (Drag/Scroll 취소)
+                Log.d(TAG, "Transition: Hidden → None (cancel drag/scroll)")
+                (selectionManager as? SelectionManagerImpl)?.transitionToNone("Tap during drag/scroll")
+            }
+        }
+    }
+
+    /**
+     * Long Press 이벤트 처리: 텍스트 선택 (단어 단위) (DOCUNOTE-58 Phase 2)
+     *
+     * - 단어 범위 계산
+     * - Selection bounds 계산
+     * - Range 상태로 전이
+     *
+     * @param pressOffset 터치 위치 (화면 좌표)
+     */
+    fun handleStateMachineLongPress(pressOffset: android.graphics.PointF) {
+        // viewModelScope는 사용하지 않음 (동기 호출)
+        Log.d(TAG, "handleStateMachineLongPress() called at ($pressOffset)")
+
+        // 1. Long Press 위치의 절대 offset 계산
+        val absoluteOffset = calculateAbsoluteOffsetForStateMachine(pressOffset)
+
+        // 2. 단어 범위 계산 (Start/End offset)
+        val wordRange = calculateWordRangeForStateMachine(absoluteOffset)
+        Log.d(TAG, "Word range: [${wordRange.first}, ${wordRange.second})")
+
+        // 3. Selection bounds 계산 (Run 레벨 정밀 좌표)
+        val selectionBounds = calculateSelectionBoundsForStateMachine(wordRange.first, wordRange.second)
+        Log.d(TAG, "Selection bounds: $selectionBounds")
+
+        // 4. Range 상태로 전이
+        Log.d(TAG, "Transition: Any → Range")
+        (selectionManager as? SelectionManagerImpl)?.transitionToRange(
+            start = wordRange.first,
+            end = wordRange.second,
+            bounds = selectionBounds
+        )
+    }
+
+    /**
+     * Handle Drag Start 이벤트 처리: Menu 숨김 (DOCUNOTE-58 Phase 2)
+     *
+     * - Range → Hidden: Menu를 숨기되 Range 정보 보존
+     * - Collapsed → Hidden: Cursor Handle Drag 시작
+     *
+     * @param dragStartOffset 드래그 시작 위치 (화면 좌표, Optional)
+     */
+    fun handleStateMachineDragStart(dragStartOffset: android.graphics.PointF? = null) {
+        // viewModelScope는 사용하지 않음 (동기 호출)
+        Log.d(TAG, "handleStateMachineDragStart() called at ($dragStartOffset)")
+
+        val currentState = selectionStateFlow.value
+        Log.d(TAG, "Current state: $currentState")
+
+        when (currentState) {
+            is com.starpiece.docunote.ui.selection.SelectionState.Range -> {
+                // Range → Hidden (previousRange 보존)
+                Log.d(TAG, "Transition: Range → Hidden")
+                (selectionManager as? SelectionManagerImpl)?.transitionToHidden(preserveRange = currentState)
+            }
+            is com.starpiece.docunote.ui.selection.SelectionState.Collapsed -> {
+                // Collapsed → Hidden (임시 Range 생성)
+                Log.d(TAG, "Transition: Collapsed → Hidden")
+                (selectionManager as? SelectionManagerImpl)?.transitionToHidden(preserveRange = null)
+            }
+            else -> {
+                // None, Hidden 상태에서는 무시
+                Log.w(TAG, "handleStateMachineDragStart called in ${currentState::class.simpleName} state")
+            }
+        }
+    }
+
+    /**
+     * Handle Drag 중 업데이트: Selection bounds 업데이트 (Hidden 상태 유지) (DOCUNOTE-58 Phase 2)
+     *
+     * @param newStart 현재 Drag로 인한 새로운 start offset
+     * @param newEnd 현재 Drag로 인한 새로운 end offset
+     */
+    fun handleStateMachineDragUpdate(newStart: Int, newEnd: Int) {
+        // viewModelScope는 사용하지 않음 (동기 호출)
+        Log.d(TAG, "handleStateMachineDragUpdate() called with newStart=$newStart, newEnd=$newEnd")
+
+        val currentState = selectionStateFlow.value
+
+        if (currentState is com.starpiece.docunote.ui.selection.SelectionState.Hidden) {
+            // Hidden 상태 유지하면서 previousRange 업데이트
+            val newBounds = calculateSelectionBoundsForStateMachine(newStart, newEnd)
+            val updatedRange = com.starpiece.docunote.ui.selection.SelectionState.Range(newStart, newEnd, newBounds)
+
+            Log.d(TAG, "Updating Hidden state with new range: [${newStart}, ${newEnd})")
+            (selectionManager as? SelectionManagerImpl)?.transitionToHidden(preserveRange = updatedRange)
+        } else {
+            Log.w(TAG, "handleStateMachineDragUpdate called in non-Hidden state")
+        }
+    }
+
+    /**
+     * Handle Drag End 이벤트 처리: Menu 복원 (DOCUNOTE-58 Phase 2)
+     *
+     * - Hidden → Range (start != end)
+     * - Hidden → Collapsed (start == end)
+     *
+     * @param finalStart 최종 Selection 시작 offset
+     * @param finalEnd 최종 Selection 끝 offset
+     */
+    fun handleStateMachineDragEnd(finalStart: Int, finalEnd: Int) {
+        // viewModelScope는 사용하지 않음 (동기 호출)
+        Log.d(TAG, "handleStateMachineDragEnd() called with finalStart=$finalStart, finalEnd=$finalEnd")
+
+        val currentState = selectionStateFlow.value
+
+        if (currentState is com.starpiece.docunote.ui.selection.SelectionState.Hidden) {
+            // 최종 Selection bounds 계산
+            val finalBounds = calculateSelectionBoundsForStateMachine(finalStart, finalEnd)
+
+            // Hidden → Range/Collapsed 전이
+            Log.d(TAG, "Transition: Hidden → Range/Collapsed")
+            (selectionManager as? SelectionManagerImpl)?.transitionFromHiddenToRangeOrCollapsed(
+                start = finalStart,
+                end = finalEnd,
+                bounds = finalBounds
+            )
+        } else {
+            Log.w(TAG, "handleStateMachineDragEnd called in non-Hidden state")
+        }
+    }
+
+    /**
+     * Scroll Start 이벤트 처리: Menu 숨김 (DOCUNOTE-58 Phase 2)
+     *
+     * Range → Hidden
+     */
+    fun handleStateMachineScrollStart() {
+        // viewModelScope는 사용하지 않음 (동기 호출)
+        Log.d(TAG, "handleStateMachineScrollStart() called")
+
+        val currentState = selectionStateFlow.value
+
+        if (currentState is com.starpiece.docunote.ui.selection.SelectionState.Range) {
+            Log.d(TAG, "Transition: Range → Hidden (scroll)")
+            (selectionManager as? SelectionManagerImpl)?.transitionToHidden(preserveRange = currentState)
+        }
+    }
+
+    /**
+     * Scroll End 이벤트 처리: Menu 복원 (DOCUNOTE-58 Phase 2)
+     *
+     * Hidden → Range
+     */
+    fun handleStateMachineScrollEnd() {
+        // viewModelScope는 사용하지 않음 (동기 호출)
+        Log.d(TAG, "handleStateMachineScrollEnd() called")
+
+        val currentState = selectionStateFlow.value
+
+        if (currentState is com.starpiece.docunote.ui.selection.SelectionState.Hidden) {
+            val prevRange = currentState.previousRange
+
+            // Scroll 완료 후 Range 복원
+            Log.d(TAG, "Transition: Hidden → Range (scroll end)")
+            (selectionManager as? SelectionManagerImpl)?.transitionToRange(
+                start = prevRange.start,
+                end = prevRange.end,
+                bounds = prevRange.bounds  // 기존 bounds 재사용 (Scroll로 변경 없음)
+            )
+        }
+    }
+
+    /**
+     * Text Change 이벤트 처리: Selection 해제 (DOCUNOTE-58 Phase 2)
+     *
+     * Any → None
+     */
+    fun handleStateMachineTextChange() {
+        // viewModelScope는 사용하지 않음 (동기 호출)
+        Log.d(TAG, "handleStateMachineTextChange() called")
+
+        Log.d(TAG, "Transition: Any → None (text changed)")
+        (selectionManager as? SelectionManagerImpl)?.transitionToNone("Text changed")
+    }
+
+    // ===== DOCUNOTE-58 Phase 2: Helper 함수 (기존 Phase 1/1.5 로직 재사용) =====
+
+    /**
+     * 화면 좌표(PointF)를 문서 절대 offset으로 변환 (DOCUNOTE-58 Phase 2)
+     *
+     * Phase 1.5 로직 재사용:
+     * - 현재 커서 위치 기반 offset 반환 (임시 구현)
+     * - Phase 3: PositionCalculator.hitTest() 사용하여 정확한 좌표 변환
+     *
+     * @param screenOffset 화면 좌표 (픽셀)
+     * @return 문서 절대 offset (0-based)
+     */
+    private fun calculateAbsoluteOffsetForStateMachine(screenOffset: android.graphics.PointF): Int {
+        // Phase 2 임시 구현: 현재 커서 위치 반환
+        // Phase 3: PositionCalculator.hitTest()로 실제 좌표 변환
+        val currentCursor = cursorManager.getPosition() ?: kotlin.run {
+            Log.w(TAG, "calculateAbsoluteOffsetForStateMachine: cursor position is null, returning 0")
+            return 0
+        }
+
+        // CursorPosition은 Paragraph 기준 절대 offset을 가짐
+        val offset = currentCursor.offset
+
+        Log.d(TAG, "calculateAbsoluteOffsetForStateMachine: returning offset=$offset (Phase 2 임시 구현)")
+        return offset
+    }
+
+    /**
+     * 절대 offset을 기준으로 단어 범위 계산 (DOCUNOTE-58 Phase 2)
+     *
+     * Phase 1 로직 재사용: findWordBoundaries()
+     *
+     * @param offset 절대 offset (Paragraph 내)
+     * @return Pair(start, end)
+     */
+    private fun calculateWordRangeForStateMachine(offset: Int): Pair<Int, Int> {
+        val currentCursor = cursorManager.getPosition() ?: kotlin.run {
+            Log.w(TAG, "calculateWordRangeForStateMachine: cursor position is null, returning (0, 5)")
+            return Pair(0, 5)
+        }
+        val paragraph = currentCursor.paragraph
+
+        // Phase 1 로직 재사용
+        val wordBounds = findWordBoundaries(paragraph, offset)
+
+        Log.d(TAG, "calculateWordRangeForStateMachine: word bounds [${wordBounds.start}, ${wordBounds.end})")
+        return Pair(wordBounds.start, wordBounds.end)
+    }
+
+    /**
+     * Selection 영역의 bounds 계산 (Run 레벨 정밀 좌표) (DOCUNOTE-58 Phase 2)
+     *
+     * Phase 1.5 로직 재사용: calculateRunLevelBounds()
+     *
+     * @param start Selection 시작 offset (Paragraph 내)
+     * @param end Selection 끝 offset (Paragraph 내)
+     * @return Selection 영역의 RectF (화면 좌표)
+     */
+    private fun calculateSelectionBoundsForStateMachine(start: Int, end: Int): android.graphics.RectF {
+        val currentCursor = cursorManager.getPosition() ?: kotlin.run {
+            Log.w(TAG, "calculateSelectionBoundsForStateMachine: cursor position is null, using fallback")
+            return android.graphics.RectF(0f, 0f, 100f, 20f)
+        }
+        val paragraph = currentCursor.paragraph
+
+        // Phase 1.5 로직: Run 레벨 bounds 계산
+        // 간단한 구현: Paragraph의 전체 bounds 사용 (Phase 3에서 정확한 Run-level 계산)
+        val paragraphBounds = getParagraphBounds(paragraph)
+
+        if (paragraphBounds.isEmpty()) {
+            Log.w(TAG, "calculateSelectionBoundsForStateMachine: empty paragraph bounds, using fallback")
+            return android.graphics.RectF(0f, 0f, 100f, 20f)
+        }
+
+        // EMU → 픽셀 변환
+        val dpi = (positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
+        val left = com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel(paragraphBounds.left, dpi)
+        val top = com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel(paragraphBounds.top, dpi)
+        val right = com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel(paragraphBounds.right, dpi)
+        val bottom = com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel(paragraphBounds.bottom, dpi)
+
+        val bounds = android.graphics.RectF(left, top, right, bottom)
+        Log.d(TAG, "calculateSelectionBoundsForStateMachine: bounds=$bounds (Phase 2 임시 구현)")
+        return bounds
     }
 
     /**

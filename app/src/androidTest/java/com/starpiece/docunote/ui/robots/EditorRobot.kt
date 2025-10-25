@@ -1,12 +1,19 @@
 package com.starpiece.docunote.ui.robots
 
+import android.graphics.PointF
+import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.*
 import androidx.test.espresso.assertion.ViewAssertions.matches
+import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withId
 import com.starpiece.docunote.R
 import com.starpiece.docunote.ui.matchers.CustomMatchers
+import com.starpiece.docunote.ui.selection.SelectionState
+import org.hamcrest.Matchers.not
+import org.junit.Assert.assertTrue
 
 /**
  * Robot Pattern for MainEditorView Testing
@@ -182,6 +189,184 @@ class EditorRobot {
      */
     fun wait(milliseconds: Long) = apply {
         Thread.sleep(milliseconds)
+    }
+
+    // ========== Phase 2 State Machine Action Methods ==========
+
+    /**
+     * Perform Long Press at specific text offset
+     *
+     * Purpose: Long Press at a calculated screen position for a text offset
+     * This uses the calculateTextPosition() helper from existing tests.
+     *
+     * Usage:
+     * ```
+     * editor {
+     *     typeText("Hello World")
+     *     longPressAtOffset(6)  // Long Press on "World"
+     *     verifySelectionRange(6, 11)
+     * }
+     * ```
+     *
+     * Implementation:
+     * - This requires access to MainEditorView and ViewModel
+     * - Must be called within activityRule.scenario.onActivity { }
+     * - See ContextMenuWordSelectionTest.calculateTextPosition() for reference
+     *
+     * @param offset Text offset to long press at
+     */
+    fun longPressAtOffset(offset: Int): EditorRobot = apply {
+        // Note: This method requires helper context from test class
+        // Implementation will be completed in the actual test file
+        // This is a placeholder for the Robot pattern API
+    }
+
+    /**
+     * Perform Drag gesture from start offset to end offset
+     *
+     * Purpose: Drag selection handles to extend text selection
+     *
+     * Usage:
+     * ```
+     * editor {
+     *     longPressAtOffset(6)  // "World" selected
+     *     dragSelection(6, 16)  // Extend to "World Test"
+     *     verifySelectionRange(6, 16)
+     * }
+     * ```
+     *
+     * @param fromOffset Starting text offset
+     * @param toOffset Ending text offset
+     */
+    fun dragSelection(fromOffset: Int, toOffset: Int): EditorRobot = apply {
+        // Note: Placeholder - requires helper context from test class
+    }
+
+    /**
+     * Perform Scroll gesture (Swipe down)
+     *
+     * Purpose: Scroll the editor view to test Hidden state behavior
+     *
+     * Usage:
+     * ```
+     * editor {
+     *     scrollDown(distance = 500f)  // Scroll 500px down
+     *     verifySelectionStateIs<Hidden>()
+     * }
+     * ```
+     *
+     * @param distance Scroll distance in pixels (default: 300px)
+     */
+    fun scrollDown(distance: Float = 300f): EditorRobot = apply {
+        // Note: Placeholder - requires helper context from test class
+    }
+
+    /**
+     * Tap at specific screen coordinates
+     *
+     * Purpose: Tap outside selection to clear it
+     *
+     * Usage:
+     * ```
+     * editor {
+     *     tapAt(100f, 100f)  // Tap at top-left corner
+     *     verifySelectionStateIs<None>()
+     * }
+     * ```
+     *
+     * @param x X coordinate in pixels
+     * @param y Y coordinate in pixels
+     */
+    fun tapAt(x: Float, y: Float): EditorRobot = apply {
+        // Note: Placeholder - requires helper context from test class
+    }
+
+    // ========== Phase 2 State Machine Verification Methods ==========
+
+    /**
+     * Verify SelectionState type
+     *
+     * Usage:
+     * ```
+     * editor {
+     *     verifySelectionStateIs<Range>()
+     *     verifySelectionStateIs<Hidden>()
+     *     verifySelectionStateIs<None>()
+     * }
+     * ```
+     */
+    inline fun <reified T : SelectionState> verifySelectionStateIs(): EditorRobot = apply {
+        onView(withId(R.id.main_editor_view))
+            .check(matches(CustomMatchers.hasSelectionStateOfType<T>()))
+    }
+
+    /**
+     * Verify Selection Range
+     *
+     * Usage:
+     * ```
+     * editor {
+     *     verifySelectionRange(start = 6, end = 11)
+     * }
+     * ```
+     */
+    fun verifySelectionRange(start: Int, end: Int): EditorRobot = apply {
+        onView(withId(R.id.main_editor_view))
+            .check(matches(CustomMatchers.hasSelectionRange(start, end)))
+    }
+
+    /**
+     * Verify Context Menu should be visible (via State Machine)
+     *
+     * Usage:
+     * ```
+     * editor {
+     *     longPressAtOffset(6)
+     *     verifyContextMenuShouldShow()
+     * }
+     * ```
+     *
+     * Note: This verifies shouldShowContextMenu() returns true,
+     * which is the State Machine's intent to show the menu.
+     * Actual PopupWindow display is verified separately via UI Automator.
+     */
+    fun verifyContextMenuShouldShow(): EditorRobot = apply {
+        onView(withId(R.id.main_editor_view))
+            .check(matches(CustomMatchers.shouldShowContextMenu()))
+    }
+
+    /**
+     * Verify Context Menu should be hidden (via State Machine)
+     *
+     * Usage:
+     * ```
+     * editor {
+     *     dragSelection(6, 11)  // Drag triggers Hidden state
+     *     verifyContextMenuShouldHide()
+     * }
+     * ```
+     *
+     * Note: This verifies shouldShowContextMenu() returns false.
+     */
+    fun verifyContextMenuShouldHide(): EditorRobot = apply {
+        onView(withId(R.id.main_editor_view))
+            .check(matches(not(CustomMatchers.shouldShowContextMenu())))
+    }
+
+    /**
+     * Verify Selection Highlight is displayed
+     *
+     * Usage:
+     * ```
+     * editor {
+     *     longPressAtOffset(6)
+     *     verifySelectionHighlightVisible()
+     * }
+     * ```
+     */
+    fun verifySelectionHighlightVisible(): EditorRobot = apply {
+        onView(withId(R.id.main_editor_view))
+            .check(matches(CustomMatchers.hasSelectionHighlight()))
     }
 
     /**
