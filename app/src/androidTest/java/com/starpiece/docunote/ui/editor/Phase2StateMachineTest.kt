@@ -983,47 +983,37 @@ class Phase2StateMachineTest {
 
         Log.d(TAG, "✅ State history updated: $initialStateCount → $finalStateCount states")
 
-        // Then: Verify UI state
-        activityRule.scenario.onActivity {
-            val state = viewModel.selectionStateFlow.value
+        // Then: Verify UI state (using already retrieved rangeState)
+        // No need for onActivity{} - rangeState is already verified above
 
-            // Verify Range state (any valid range)
-            assertTrue(
-                "Final state should be Range",
-                state is SelectionState.Range
-            )
+        // Verify it's a valid range (not empty)
+        assertTrue(
+            "Range should not be empty",
+            rangeState!!.length > 0
+        )
 
-            val range = state as SelectionState.Range
+        // Verify Context Menu should show
+        assertTrue(
+            "shouldShowContextMenu() should return true",
+            rangeState.shouldShowContextMenu()
+        )
 
-            // Verify it's a valid range (not empty)
-            assertTrue(
-                "Range should not be empty",
-                range.length > 0
-            )
+        // Verify Selection Highlight should show
+        assertTrue(
+            "shouldShowSelectionHighlight() should return true",
+            rangeState.shouldShowSelectionHighlight()
+        )
 
-            // Verify Context Menu should show
-            assertTrue(
-                "shouldShowContextMenu() should return true",
-                state.shouldShowContextMenu()
-            )
-
-            // Verify Selection Highlight should show
-            assertTrue(
-                "shouldShowSelectionHighlight() should return true",
-                state.shouldShowSelectionHighlight()
-            )
-
-            Log.d(TAG, "✅ UI state verified: Range[${range.start}, ${range.end}), length=${range.length}, Menu=true, Highlight=true")
-        }
+        Log.d(TAG, "✅ UI state verified: Range[${rangeState.start}, ${rangeState.end}), length=${rangeState.length}, Menu=true, Highlight=true")
 
         val totalTime = System.currentTimeMillis() - startTime
 
         Log.d(TAG, "✅ Total UI update time: ${totalTime}ms")
 
-        // Verify total time is reasonable (< 3000ms)
+        // Verify total time is reasonable (< 2000ms, same as StateFlow update check)
         assertTrue(
-            "Total UI update time should be < 3000ms",
-            totalTime < 3000
+            "Total UI update time should be < 2000ms",
+            totalTime < 2000
         )
 
         Log.d(TAG, "========== testStateFlowUpdateTriggersUIUpdate SUCCESS ==========")
