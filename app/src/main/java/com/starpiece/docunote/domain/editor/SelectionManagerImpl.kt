@@ -65,6 +65,16 @@ class SelectionManagerImpl(
      */
     private var currentSelection: SelectionModel? = null
 
+    /**
+     * 현재 선택 영역의 Paragraph 컨텍스트
+     *
+     * State Machine의 Range/Collapsed 상태와 동기화되며,
+     * Clipboard 작업 시 참조됩니다.
+     *
+     * DOCUNOTE-62 Phase 1: Paragraph 컨텍스트 추가
+     */
+    private var currentParagraph: Paragraph? = null
+
     // ========== Phase 2: State Machine 추가 (DOCUNOTE-58) ==========
 
     /**
@@ -93,15 +103,20 @@ class SelectionManagerImpl(
     /**
      * None → Collapsed: Tap 이벤트로 cursor 이동
      *
+     * @param paragraph Cursor가 속한 Paragraph (DOCUNOTE-62 Phase 1)
      * @param offset Cursor 위치 (절대 offset)
      * @param position Cursor의 화면 좌표
      */
-    fun transitionToCollapsed(offset: Int, position: PointF) {
+    fun transitionToCollapsed(paragraph: Paragraph, offset: Int, position: PointF) {
         val currentState = _selectionState.value
         val newState = SelectionState.Collapsed(offset, position)
 
         logStateTransition(currentState, newState, "Tap (cursor move)")
         _selectionState.value = newState
+
+        // DOCUNOTE-62 Phase 1: Paragraph 컨텍스트 저장
+        currentParagraph = paragraph
+        Log.d(TAG, "transitionToCollapsed: paragraph=${paragraph.id}, offset=$offset")
 
         // 기존 Selection 데이터 업데이트 (호환성)
         // Note: Collapsed 상태에서는 currentSelection을 null로 설정
@@ -112,11 +127,12 @@ class SelectionManagerImpl(
     /**
      * None/Collapsed → Range: Long Press 또는 Handle Drag로 텍스트 선택
      *
+     * @param paragraph Selection이 속한 Paragraph (DOCUNOTE-62 Phase 1)
      * @param start Selection 시작 offset
      * @param end Selection 끝 offset
      * @param bounds Selection 영역의 bounds (Run 레벨 정밀 좌표, 화면 좌표)
      */
-    fun transitionToRange(start: Int, end: Int, bounds: RectF) {
+    fun transitionToRange(paragraph: Paragraph, start: Int, end: Int, bounds: RectF) {
         require(start < end) { "transitionToRange requires start < end, got start=$start end=$end" }
 
         val currentState = _selectionState.value
@@ -124,6 +140,10 @@ class SelectionManagerImpl(
 
         logStateTransition(currentState, newState, "Long Press / Handle Drag End")
         _selectionState.value = newState
+
+        // DOCUNOTE-62 Phase 1: Paragraph 컨텍스트 저장
+        currentParagraph = paragraph
+        Log.d(TAG, "transitionToRange: paragraph=${paragraph.id}, start=$start, end=$end")
 
         // 기존 Selection 데이터 업데이트 (호환성)
         // Note: currentSelection은 null로 유지 (State Machine이 Selection 정보를 관리)
@@ -182,6 +202,10 @@ class SelectionManagerImpl(
         logStateTransition(currentState, newState, reason)
         _selectionState.value = newState
 
+        // DOCUNOTE-62 Phase 1: Paragraph 컨텍스트 정리
+        currentParagraph = null
+        Log.d(TAG, "transitionToNone: currentParagraph cleared")
+
         // 기존 Selection 데이터 초기화 (호환성)
         currentSelection = null
     }
@@ -191,11 +215,12 @@ class SelectionManagerImpl(
      *
      * Drag/Scroll 완료 후 Selection 길이에 따라 Range 또는 Collapsed로 전이합니다.
      *
+     * @param paragraph Selection이 속한 Paragraph (DOCUNOTE-62 Phase 1)
      * @param start 최종 Selection 시작 offset
      * @param end 최종 Selection 끝 offset
      * @param bounds 최종 Selection 영역의 bounds
      */
-    fun transitionFromHiddenToRangeOrCollapsed(start: Int, end: Int, bounds: RectF) {
+    fun transitionFromHiddenToRangeOrCollapsed(paragraph: Paragraph, start: Int, end: Int, bounds: RectF) {
         val currentState = _selectionState.value
 
         if (currentState !is SelectionState.Hidden) {
@@ -205,10 +230,10 @@ class SelectionManagerImpl(
 
         if (start == end) {
             // Collapsed 상태로 전이
-            transitionToCollapsed(start, PointF(bounds.left, bounds.top))
+            transitionToCollapsed(paragraph, start, PointF(bounds.left, bounds.top))
         } else {
             // Range 상태로 전이
-            transitionToRange(start, end, bounds)
+            transitionToRange(paragraph, start, end, bounds)
         }
     }
 

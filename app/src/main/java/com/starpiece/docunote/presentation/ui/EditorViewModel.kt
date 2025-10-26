@@ -1774,23 +1774,38 @@ class EditorViewModel(
         // 2. Tap 위치의 절대 offset 계산
         val absoluteOffset = calculateAbsoluteOffsetForStateMachine(tapOffset)
 
+        // 3. DOCUNOTE-62 Phase 1: Paragraph 컨텍스트 가져오기
+        val paragraph = cursorManager.getPosition()?.paragraph
+
         when (currentState) {
             is com.starpiece.docunote.ui.selection.SelectionState.None -> {
                 // Collapsed로 전이 (Cursor 이동)
-                Log.d(TAG, "Transition: None → Collapsed")
-                (selectionManager as? SelectionManagerImpl)?.transitionToCollapsed(absoluteOffset, tapOffset)
+                if (paragraph == null) {
+                    Log.w(TAG, "handleStateMachineTap: paragraph is null, cannot transition")
+                    return
+                }
+                Log.d(TAG, "Transition: None → Collapsed (paragraph=${paragraph.id})")
+                (selectionManager as? SelectionManagerImpl)?.transitionToCollapsed(paragraph, absoluteOffset, tapOffset)
             }
             is com.starpiece.docunote.ui.selection.SelectionState.Collapsed -> {
                 // 다른 위치로 Collapsed 전이 (Cursor 이동)
-                Log.d(TAG, "Transition: Collapsed → Collapsed (move)")
-                (selectionManager as? SelectionManagerImpl)?.transitionToCollapsed(absoluteOffset, tapOffset)
+                if (paragraph == null) {
+                    Log.w(TAG, "handleStateMachineTap: paragraph is null, cannot transition")
+                    return
+                }
+                Log.d(TAG, "Transition: Collapsed → Collapsed (move, paragraph=${paragraph.id})")
+                (selectionManager as? SelectionManagerImpl)?.transitionToCollapsed(paragraph, absoluteOffset, tapOffset)
             }
             is com.starpiece.docunote.ui.selection.SelectionState.Range -> {
                 // Range 내부 Tap인지 확인
                 if (currentState.contains(absoluteOffset)) {
                     // Range 내부 → Collapsed (Cursor 이동)
-                    Log.d(TAG, "Transition: Range → Collapsed (inside)")
-                    (selectionManager as? SelectionManagerImpl)?.transitionToCollapsed(absoluteOffset, tapOffset)
+                    if (paragraph == null) {
+                        Log.w(TAG, "handleStateMachineTap: paragraph is null, cannot transition")
+                        return
+                    }
+                    Log.d(TAG, "Transition: Range → Collapsed (inside, paragraph=${paragraph.id})")
+                    (selectionManager as? SelectionManagerImpl)?.transitionToCollapsed(paragraph, absoluteOffset, tapOffset)
                 } else {
                     // Range 외부 → None (Selection 해제)
                     Log.d(TAG, "Transition: Range → None (outside)")
@@ -1829,9 +1844,17 @@ class EditorViewModel(
         val selectionBounds = calculateSelectionBoundsForStateMachine(wordRange.first, wordRange.second)
         Log.d(TAG, "Selection bounds: $selectionBounds")
 
-        // 4. Range 상태로 전이
-        Log.d(TAG, "Transition: Any → Range")
+        // 4. DOCUNOTE-62 Phase 1: Paragraph 컨텍스트 가져오기
+        val paragraph = cursorManager.getPosition()?.paragraph
+        if (paragraph == null) {
+            Log.w(TAG, "handleStateMachineLongPress: paragraph is null, cannot transition to Range")
+            return
+        }
+
+        // 5. Range 상태로 전이
+        Log.d(TAG, "Transition: Any → Range (paragraph=${paragraph.id})")
         (selectionManager as? SelectionManagerImpl)?.transitionToRange(
+            paragraph = paragraph,
             start = wordRange.first,
             end = wordRange.second,
             bounds = selectionBounds
@@ -1914,9 +1937,17 @@ class EditorViewModel(
             // 최종 Selection bounds 계산
             val finalBounds = calculateSelectionBoundsForStateMachine(finalStart, finalEnd)
 
+            // DOCUNOTE-62 Phase 1: Paragraph 컨텍스트 가져오기
+            val paragraph = cursorManager.getPosition()?.paragraph
+            if (paragraph == null) {
+                Log.w(TAG, "handleStateMachineDragEnd: paragraph is null, cannot transition")
+                return
+            }
+
             // Hidden → Range/Collapsed 전이
-            Log.d(TAG, "Transition: Hidden → Range/Collapsed")
+            Log.d(TAG, "Transition: Hidden → Range/Collapsed (paragraph=${paragraph.id})")
             (selectionManager as? SelectionManagerImpl)?.transitionFromHiddenToRangeOrCollapsed(
+                paragraph = paragraph,
                 start = finalStart,
                 end = finalEnd,
                 bounds = finalBounds
@@ -1957,9 +1988,17 @@ class EditorViewModel(
         if (currentState is com.starpiece.docunote.ui.selection.SelectionState.Hidden) {
             val prevRange = currentState.previousRange
 
+            // DOCUNOTE-62 Phase 1: Paragraph 컨텍스트 가져오기
+            val paragraph = cursorManager.getPosition()?.paragraph
+            if (paragraph == null) {
+                Log.w(TAG, "handleStateMachineScrollEnd: paragraph is null, cannot restore Range")
+                return
+            }
+
             // Scroll 완료 후 Range 복원
-            Log.d(TAG, "Transition: Hidden → Range (scroll end)")
+            Log.d(TAG, "Transition: Hidden → Range (scroll end, paragraph=${paragraph.id})")
             (selectionManager as? SelectionManagerImpl)?.transitionToRange(
+                paragraph = paragraph,
                 start = prevRange.start,
                 end = prevRange.end,
                 bounds = prevRange.bounds  // 기존 bounds 재사용 (Scroll로 변경 없음)
