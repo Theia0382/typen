@@ -295,57 +295,71 @@ class SelectionManagerImpl(
         return hasRange
     }
 
+    /**
+     * 선택 영역 삭제 (DOCUNOTE-62 Phase 3)
+     *
+     * State Machine Range 상태와 currentParagraph를 사용하여
+     * 선택된 텍스트를 삭제합니다.
+     *
+     * 삭제 후 Collapsed 상태로 전이합니다.
+     *
+     * @return 삭제 성공 여부
+     */
     override fun deleteSelection(): Boolean {
-        val selection = currentSelection ?: return false
-        if (selection.isEmpty()) return false
-
-        Log.d(TAG, "deleteSelection() - text='${selection.getSelectedText()}'")
-
-        // 1. Paragraph offset → Run 매핑 (검증용)
-        val (startRun, startRunOffset) = selection.paragraph.mapToRun(selection.startOffset)
-        val (endRun, endRunOffset) = selection.paragraph.mapToRun(selection.endOffset)
-
-        if (startRun == null || endRun == null) {
-            Log.w(TAG, "Invalid selection: Run not found")
-            clearSelection()
+        val state = _selectionState.value
+        if (state !is SelectionState.Range) {
+            Log.w(TAG, "deleteSelection: No Range state")
             return false
         }
 
-        // 2. TextEditorEngine에 삭제 위임
-        // (Run 분할/병합 로직은 TextEditorEngine 책임)
-        textEditorEngine.deleteRange(
-            paragraph = selection.paragraph,
-            startOffset = selection.startOffset,
-            endOffset = selection.endOffset
-        )
+        val paragraph = currentParagraph
+        if (paragraph == null) {
+            Log.e(TAG, "deleteSelection: currentParagraph is null!")
+            return false
+        }
 
-        // 3. 선택 해제
-        clearSelection()
+        Log.d(TAG, "deleteSelection: paragraph=${paragraph.id}, range=${state.start}-${state.end}")
 
-        // 4. 커서를 선택 시작 위치로 이동
-        // DocumentPosition 변환: Paragraph offset → (Run, Run offset)
-        val section = selection.paragraph.parentSection
-            ?: throw IllegalStateException("Paragraph has no parent Section")
+        // TextEditorEngine에 삭제 위임 (Run 분할/병합 로직 포함)
+        textEditorEngine.deleteRange(paragraph, state.start, state.end)
 
-        val (run, runOffset) = selection.paragraph.mapToRun(selection.startOffset)
-
-        val documentPosition = DocumentPosition(
-            section = section,
-            paragraph = selection.paragraph,
-            run = run,
-            offset = runOffset
-        )
-        textEditorEngine.setCursorPosition(documentPosition)
+        // Collapsed 상태로 전이 (삭제 후 커서는 시작 위치로 이동)
+        transitionToCollapsed(paragraph, state.start, PointF(state.bounds.left, state.bounds.top))
 
         return true
     }
 
+    /**
+     * 선택 영역 복사 (DOCUNOTE-62 Phase 3)
+     *
+     * State Machine Range 상태와 currentParagraph를 사용하여
+     * 선택된 텍스트를 Clipboard에 복사합니다.
+     *
+     * @return 복사된 텍스트, 없으면 null
+     */
     override fun copySelection(): String? {
-        val selection = currentSelection ?: return null
-        if (selection.isEmpty()) return null
+        val state = _selectionState.value
+        if (state !is SelectionState.Range) {
+            Log.w(TAG, "copySelection: No Range state")
+            return null
+        }
 
-        val text = selection.getSelectedText()
-        Log.d(TAG, "copySelection() - text='$text'")
+        val paragraph = currentParagraph
+        if (paragraph == null) {
+            Log.e(TAG, "copySelection: currentParagraph is null!")
+            return null
+        }
+
+        // Paragraph 전체 텍스트에서 선택 영역만 추출
+        val fullText = paragraph.getText()
+        val text = if (state.end <= fullText.length) {
+            fullText.substring(state.start, state.end)
+        } else {
+            Log.w(TAG, "copySelection: Range out of bounds, adjusting")
+            fullText.substring(state.start, fullText.length.coerceAtMost(state.end))
+        }
+
+        Log.d(TAG, "copySelection: paragraph=${paragraph.id}, text='$text'")
 
         return text
     }
@@ -364,19 +378,32 @@ class SelectionManagerImpl(
         Log.d(TAG, "pasteAtSelection() - text='$text'")
     }
 
+    /**
+     * 선택 영역에 포맷 적용 (DOCUNOTE-62 Phase 3)
+     *
+     * State Machine Range 상태와 currentParagraph를 사용하여
+     * 선택된 텍스트에 스타일을 적용합니다.
+     *
+     * @param format 적용할 TextFormat
+     * @return 포맷 적용 성공 여부
+     */
     override fun applyFormatToSelection(format: TextFormat): Boolean {
-        val selection = currentSelection ?: return false
-        if (selection.isEmpty()) return false
+        val state = _selectionState.value
+        if (state !is SelectionState.Range) {
+            Log.w(TAG, "applyFormatToSelection: No Range state")
+            return false
+        }
 
-        Log.d(TAG, "applyFormatToSelection() - format=$format")
+        val paragraph = currentParagraph
+        if (paragraph == null) {
+            Log.e(TAG, "applyFormatToSelection: currentParagraph is null!")
+            return false
+        }
 
-        // TextEditorEngine에 서식 적용 위임
-        textEditorEngine.applyFormatToRange(
-            paragraph = selection.paragraph,
-            startOffset = selection.startOffset,
-            endOffset = selection.endOffset,
-            format = format
-        )
+        Log.d(TAG, "applyFormatToSelection: paragraph=${paragraph.id}, format=$format")
+
+        // TextEditorEngine에 서식 적용 위임 (Run 분할/병합 로직 포함)
+        textEditorEngine.applyFormatToRange(paragraph, state.start, state.end, format)
 
         return true
     }
