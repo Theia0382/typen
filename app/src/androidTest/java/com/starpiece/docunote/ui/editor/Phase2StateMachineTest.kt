@@ -17,6 +17,8 @@ import com.starpiece.docunote.presentation.ui.EditorActivity
 import com.starpiece.docunote.presentation.ui.EditorViewModel
 import com.starpiece.docunote.presentation.ui.view.MainEditorView
 import com.starpiece.docunote.ui.idling.HandlerPollingIdlingResource
+import com.starpiece.docunote.ui.rules.ANRDetectorTestRule
+import com.starpiece.docunote.ui.rules.MessageQueueMonitorRule
 import com.starpiece.docunote.ui.rules.SelectionStateTestRule
 import com.starpiece.docunote.ui.selection.SelectionState
 import org.junit.Assert.*
@@ -49,6 +51,11 @@ import org.junit.runner.RunWith
  * P1 Tests (중요):
  * - Test 6: testHandlerPollingOnlyInRangeState
  * - Test 7: testStateFlowUpdateTriggersUIUpdate
+ *
+ * DOCUNOTE-58 Phase 3: ANR Detection Integration
+ * - ANRDetectorTestRule: Layers 1 & 2 (StrictMode + WatchDog)
+ * - MessageQueueMonitorRule: Layer 4 (Message Queue monitoring)
+ * - WatchDog monitoring added to all Long Press tests
  */
 @RunWith(AndroidJUnit4::class)
 class Phase2StateMachineTest {
@@ -59,6 +66,12 @@ class Phase2StateMachineTest {
 
     @get:Rule
     val activityRule = ActivityScenarioRule(EditorActivity::class.java)
+
+    @get:Rule
+    val anrDetectorRule = ANRDetectorTestRule()
+
+    @get:Rule
+    val messageQueueMonitorRule = MessageQueueMonitorRule()
 
     private lateinit var viewModel: EditorViewModel
     private lateinit var mainEditorView: MainEditorView
@@ -112,46 +125,62 @@ class Phase2StateMachineTest {
         // When: Long Press on "World" (offset 8 = middle of "World")
         val targetPos = calculateTextPosition("Hello World", 8)
 
-        activityRule.scenario.onActivity {
-            performLongPress(targetPos.x, targetPos.y)
-        }
+        // Wait for rendering to stabilize (emulator graphics buffer issue workaround)
+        Thread.sleep(500)
 
-        Log.d(TAG, "✅ Long Press performed at (${targetPos.x}, ${targetPos.y})")
+        // ANR WatchDog: Start monitoring
+        anrDetectorRule.startWatchDog(10000, "testLongPressCreatesRangeState")
 
-        // Wait for Long Press gesture to complete
-        Thread.sleep(600)
+        try {
+            activityRule.scenario.onActivity {
+                performLongPress(targetPos.x, targetPos.y)
+            }
 
-        // Then: Verify Range state and Context Menu
-        activityRule.scenario.onActivity {
-            val state = viewModel.selectionStateFlow.value
+            Log.d(TAG, "✅ Long Press performed at (${targetPos.x}, ${targetPos.y})")
 
-            // 1. Verify SelectionState is Range
-            assertTrue(
-                "SelectionState should be Range after Long Press",
-                state is SelectionState.Range
-            )
+            // Wait for Long Press gesture to complete
+            Thread.sleep(600)
 
-            val rangeState = state as SelectionState.Range
+            // Then: Verify Range state and Context Menu
+            activityRule.scenario.onActivity {
+                val state = viewModel.selectionStateFlow.value
 
-            // 2. Verify Range covers "World" (offset 6-11)
-            assertEquals("Range start should be 6", 6, rangeState.start)
-            assertEquals("Range end should be 11", 11, rangeState.end)
+                // 1. Verify SelectionState is Range
+                assertTrue(
+                    "SelectionState should be Range after Long Press",
+                    state is SelectionState.Range
+                )
 
-            Log.d(TAG, "✅ SelectionState.Range verified: [${rangeState.start}, ${rangeState.end})")
+                val rangeState = state as SelectionState.Range
 
-            // 3. Verify shouldShowContextMenu() = true
-            assertTrue(
-                "shouldShowContextMenu() should return true for Range state",
-                state.shouldShowContextMenu()
-            )
+                // 2. Verify Range covers "World" (offset 6-11)
+                assertEquals("Range start should be 6", 6, rangeState.start)
+                assertEquals("Range end should be 11", 11, rangeState.end)
 
-            // 4. Verify shouldShowSelectionHighlight() = true
-            assertTrue(
-                "shouldShowSelectionHighlight() should return true for Range state",
-                state.shouldShowSelectionHighlight()
-            )
+                Log.d(TAG, "✅ SelectionState.Range verified: [${rangeState.start}, ${rangeState.end})")
 
-            Log.d(TAG, "✅ Context Menu and Highlight flags verified")
+                // 3. Verify shouldShowContextMenu() = true
+                assertTrue(
+                    "shouldShowContextMenu() should return true for Range state",
+                    state.shouldShowContextMenu()
+                )
+
+                // 4. Verify shouldShowSelectionHighlight() = true
+                assertTrue(
+                    "shouldShowSelectionHighlight() should return true for Range state",
+                    state.shouldShowSelectionHighlight()
+                )
+
+                Log.d(TAG, "✅ Context Menu and Highlight flags verified")
+            }
+
+            // ANR WatchDog: Stop monitoring (success)
+            anrDetectorRule.stopWatchDog()
+
+        } catch (e: Exception) {
+            // ANR WatchDog: Stop monitoring (failure)
+            anrDetectorRule.stopWatchDog()
+            throw e
         }
 
         Log.d(TAG, "========== testLongPressCreatesRangeState SUCCESS ==========")
@@ -189,39 +218,55 @@ class Phase2StateMachineTest {
         // When: Long Press on whitespace (offset 5)
         val targetPos = calculateTextPosition("Hello World", 5)
 
-        activityRule.scenario.onActivity {
-            performLongPress(targetPos.x, targetPos.y)
-        }
+        // Wait for rendering to stabilize (emulator graphics buffer issue workaround)
+        Thread.sleep(500)
 
-        Log.d(TAG, "✅ Long Press on whitespace at (${targetPos.x}, ${targetPos.y})")
+        // ANR WatchDog: Start monitoring
+        anrDetectorRule.startWatchDog(10000, "testLongPressOnWhitespaceSelectsSingleChar")
 
-        Thread.sleep(600)
+        try {
+            activityRule.scenario.onActivity {
+                performLongPress(targetPos.x, targetPos.y)
+            }
 
-        // Then: Verify single character selection
-        activityRule.scenario.onActivity {
-            val state = viewModel.selectionStateFlow.value
+            Log.d(TAG, "✅ Long Press on whitespace at (${targetPos.x}, ${targetPos.y})")
 
-            assertTrue(
-                "SelectionState should be Range after Long Press on whitespace",
-                state is SelectionState.Range
-            )
+            Thread.sleep(600)
 
-            val rangeState = state as SelectionState.Range
+            // Then: Verify single character selection
+            activityRule.scenario.onActivity {
+                val state = viewModel.selectionStateFlow.value
 
-            // Verify single character (whitespace)
-            assertEquals("Range start should be 5", 5, rangeState.start)
-            assertEquals("Range end should be 6", 6, rangeState.end)
-            assertEquals("Range length should be 1", 1, rangeState.length)
+                assertTrue(
+                    "SelectionState should be Range after Long Press on whitespace",
+                    state is SelectionState.Range
+                )
 
-            Log.d(TAG, "✅ Single character Range verified: [${rangeState.start}, ${rangeState.end}), length=${rangeState.length}")
+                val rangeState = state as SelectionState.Range
 
-            // Verify Context Menu should show
-            assertTrue(
-                "shouldShowContextMenu() should return true",
-                state.shouldShowContextMenu()
-            )
+                // Verify single character (whitespace)
+                assertEquals("Range start should be 5", 5, rangeState.start)
+                assertEquals("Range end should be 6", 6, rangeState.end)
+                assertEquals("Range length should be 1", 1, rangeState.length)
 
-            Log.d(TAG, "✅ Whitespace selection successful")
+                Log.d(TAG, "✅ Single character Range verified: [${rangeState.start}, ${rangeState.end}), length=${rangeState.length}")
+
+                // Verify Context Menu should show
+                assertTrue(
+                    "shouldShowContextMenu() should return true",
+                    state.shouldShowContextMenu()
+                )
+
+                Log.d(TAG, "✅ Whitespace selection successful")
+            }
+
+            // ANR WatchDog: Stop monitoring (success)
+            anrDetectorRule.stopWatchDog()
+
+        } catch (e: Exception) {
+            // ANR WatchDog: Stop monitoring (failure)
+            anrDetectorRule.stopWatchDog()
+            throw e
         }
 
         Log.d(TAG, "========== testLongPressOnWhitespaceSelectsSingleChar SUCCESS ==========")
@@ -264,19 +309,34 @@ class Phase2StateMachineTest {
 
         val longPressPos = calculateTextPosition("Hello World Test", 8)
 
-        activityRule.scenario.onActivity {
-            performLongPress(longPressPos.x, longPressPos.y)
-        }
+        // Wait for rendering to stabilize (emulator graphics buffer issue workaround)
+        Thread.sleep(500)
 
-        Thread.sleep(600)
+        // ANR WatchDog: Start monitoring for Long Press
+        anrDetectorRule.startWatchDog(10000, "testDragHidesAndRestoresContextMenu - Long Press")
 
-        Log.d(TAG, "✅ Initial selection created")
+        try {
+            activityRule.scenario.onActivity {
+                performLongPress(longPressPos.x, longPressPos.y)
+            }
 
-        // Verify initial Range state
-        activityRule.scenario.onActivity {
-            val state = viewModel.selectionStateFlow.value
-            assertTrue("Initial state should be Range", state is SelectionState.Range)
-            assertTrue("Context Menu should show", state.shouldShowContextMenu())
+            Thread.sleep(600)
+
+            Log.d(TAG, "✅ Initial selection created")
+
+            // Verify initial Range state
+            activityRule.scenario.onActivity {
+                val state = viewModel.selectionStateFlow.value
+                assertTrue("Initial state should be Range", state is SelectionState.Range)
+                assertTrue("Context Menu should show", state.shouldShowContextMenu())
+            }
+
+            // ANR WatchDog: Stop after Long Press completes
+            anrDetectorRule.stopWatchDog()
+
+        } catch (e: Exception) {
+            anrDetectorRule.stopWatchDog()
+            throw e
         }
 
         // When: Perform Drag gesture (within the editor view, not necessarily on selection)
@@ -347,18 +407,33 @@ class Phase2StateMachineTest {
         // Select "World"
         val longPressPos = calculateTextPosition("Hello World", 8)
 
-        activityRule.scenario.onActivity {
-            performLongPress(longPressPos.x, longPressPos.y)
-        }
+        // Wait for rendering to stabilize (emulator graphics buffer issue workaround)
+        Thread.sleep(500)
 
-        Thread.sleep(600)
+        // ANR WatchDog: Start monitoring for Long Press
+        anrDetectorRule.startWatchDog(10000, "testScrollHidesAndRestoresContextMenu - Long Press")
 
-        Log.d(TAG, "✅ Initial selection created")
+        try {
+            activityRule.scenario.onActivity {
+                performLongPress(longPressPos.x, longPressPos.y)
+            }
 
-        // Verify initial Range state
-        activityRule.scenario.onActivity {
-            val state = viewModel.selectionStateFlow.value
-            assertTrue("Initial state should be Range", state is SelectionState.Range)
+            Thread.sleep(600)
+
+            Log.d(TAG, "✅ Initial selection created")
+
+            // Verify initial Range state
+            activityRule.scenario.onActivity {
+                val state = viewModel.selectionStateFlow.value
+                assertTrue("Initial state should be Range", state is SelectionState.Range)
+            }
+
+            // ANR WatchDog: Stop after Long Press completes
+            anrDetectorRule.stopWatchDog()
+
+        } catch (e: Exception) {
+            anrDetectorRule.stopWatchDog()
+            throw e
         }
 
         // When: Perform Scroll (Swipe up)
@@ -411,19 +486,34 @@ class Phase2StateMachineTest {
 
         val longPressPos = calculateTextPosition("Hello World", 8)
 
-        activityRule.scenario.onActivity {
-            performLongPress(longPressPos.x, longPressPos.y)
-        }
+        // Wait for rendering to stabilize (emulator graphics buffer issue workaround)
+        Thread.sleep(500)
 
-        Thread.sleep(600)
+        // ANR WatchDog: Start monitoring for Long Press
+        anrDetectorRule.startWatchDog(10000, "testTapOutsideClearsSelection - Long Press")
 
-        Log.d(TAG, "✅ Initial selection created")
+        try {
+            activityRule.scenario.onActivity {
+                performLongPress(longPressPos.x, longPressPos.y)
+            }
 
-        // Verify initial Range state
-        activityRule.scenario.onActivity {
-            val state = viewModel.selectionStateFlow.value
-            assertTrue("Initial state should be Range", state is SelectionState.Range)
-            assertTrue("Context Menu should show", state.shouldShowContextMenu())
+            Thread.sleep(600)
+
+            Log.d(TAG, "✅ Initial selection created")
+
+            // Verify initial Range state
+            activityRule.scenario.onActivity {
+                val state = viewModel.selectionStateFlow.value
+                assertTrue("Initial state should be Range", state is SelectionState.Range)
+                assertTrue("Context Menu should show", state.shouldShowContextMenu())
+            }
+
+            // ANR WatchDog: Stop after Long Press completes
+            anrDetectorRule.stopWatchDog()
+
+        } catch (e: Exception) {
+            anrDetectorRule.stopWatchDog()
+            throw e
         }
 
         // When: Tap outside selection (at top-left corner)
@@ -810,11 +900,20 @@ class Phase2StateMachineTest {
 
             val pollingStartTime = System.currentTimeMillis()
 
+            // Wait for rendering to stabilize (emulator graphics buffer issue workaround)
+            Thread.sleep(500)
+
+            // ANR WatchDog: Start monitoring for Long Press
+            anrDetectorRule.startWatchDog(10000, "testHandlerPollingOnlyInRangeState - Long Press")
+
             activityRule.scenario.onActivity {
                 performLongPress(longPressPos.x, longPressPos.y)
             }
 
             Thread.sleep(600)
+
+            // ANR WatchDog: Stop after Long Press completes
+            anrDetectorRule.stopWatchDog()
 
             Log.d(TAG, "✅ Long Press performed, Range state entered")
 
@@ -949,14 +1048,29 @@ class Phase2StateMachineTest {
 
         val longPressPos = calculateTextPosition("Hello World", 8)
 
-        activityRule.scenario.onActivity {
-            performLongPress(longPressPos.x, longPressPos.y)
+        // Wait for rendering to stabilize (emulator graphics buffer issue workaround)
+        Thread.sleep(500)
+
+        // ANR WatchDog: Start monitoring for Long Press
+        anrDetectorRule.startWatchDog(10000, "testStateFlowUpdateTriggersUIUpdate - Long Press")
+
+        try {
+            activityRule.scenario.onActivity {
+                performLongPress(longPressPos.x, longPressPos.y)
+            }
+
+            Log.d(TAG, "✅ Long Press performed at (${longPressPos.x}, ${longPressPos.y})")
+
+            // Wait for state update
+            Thread.sleep(600)
+
+            // ANR WatchDog: Stop after Long Press completes
+            anrDetectorRule.stopWatchDog()
+
+        } catch (e: Exception) {
+            anrDetectorRule.stopWatchDog()
+            throw e
         }
-
-        Log.d(TAG, "✅ Long Press performed at (${longPressPos.x}, ${longPressPos.y})")
-
-        // Wait for state update
-        Thread.sleep(600)
 
         // Then: StateFlow updates within reasonable time
         val rangeState = selectionStateRule.waitForState<SelectionState.Range>(timeout = 100)
