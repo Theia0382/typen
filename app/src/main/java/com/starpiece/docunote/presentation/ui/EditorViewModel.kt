@@ -1472,14 +1472,20 @@ class EditorViewModel(
     }
 
     /**
-     * 선택 영역 여부 확인 (DOCUNOTE-33 Phase 1)
+     * 선택 영역 존재 여부 확인 (DOCUNOTE-62 Phase 2)
      *
-     * Context Menu에서 메뉴 활성화 여부를 결정할 때 사용합니다.
+     * SelectionManager의 State Machine 기반 hasSelection()을 호출합니다.
      *
-     * @return 선택 영역이 있으면 true
+     * 사용처:
+     * - MainEditorView.showSelectionContextMenu()
+     * - Context Menu 버튼 활성화 로직 (canCopy, canDelete)
+     *
+     * @return Range 상태일 때 true
      */
     fun hasSelection(): Boolean {
-        return _selectionState.value?.let { !it.isEmpty() } ?: false
+        val result = selectionManager.hasSelection()
+        Log.d(TAG, "hasSelection (ViewModel): $result")
+        return result
     }
 
     /**

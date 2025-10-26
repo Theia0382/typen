@@ -281,10 +281,18 @@ class SelectionManagerImpl(
         Log.d(TAG, "clearSelection()")
     }
 
+    /**
+     * 선택 영역 존재 여부 확인 (DOCUNOTE-62 Phase 2)
+     *
+     * State Machine의 Range 상태를 확인합니다.
+     * Domain Selection이 아닌 State Machine을 SSoT로 사용합니다.
+     *
+     * @return Range 상태일 때 true, 그 외 false
+     */
     override fun hasSelection(): Boolean {
-        val result = currentSelection?.isEmpty() == false
-        Log.d(TAG, "hasSelection() = $result (currentSelection=$currentSelection, isEmpty=${currentSelection?.isEmpty()})")
-        return result
+        val hasRange = _selectionState.value is SelectionState.Range
+        Log.d(TAG, "hasSelection: $hasRange (state=${_selectionState.value})")
+        return hasRange
     }
 
     override fun deleteSelection(): Boolean {
