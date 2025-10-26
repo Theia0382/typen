@@ -125,11 +125,8 @@ class Phase2StateMachineTest {
         // When: Long Press on "World" (offset 8 = middle of "World")
         val targetPos = calculateTextPosition("Hello World", 8)
 
-        // Wait for rendering to stabilize (emulator graphics buffer issue workaround)
-        Thread.sleep(500)
-
         // ANR WatchDog: Start monitoring
-        anrDetectorRule.startWatchDog(10000, "testLongPressCreatesRangeState")
+        anrDetectorRule.startWatchDog(5000, "testLongPressCreatesRangeState")
 
         try {
             activityRule.scenario.onActivity {
@@ -218,11 +215,8 @@ class Phase2StateMachineTest {
         // When: Long Press on whitespace (offset 5)
         val targetPos = calculateTextPosition("Hello World", 5)
 
-        // Wait for rendering to stabilize (emulator graphics buffer issue workaround)
-        Thread.sleep(500)
-
         // ANR WatchDog: Start monitoring
-        anrDetectorRule.startWatchDog(10000, "testLongPressOnWhitespaceSelectsSingleChar")
+        anrDetectorRule.startWatchDog(5000, "testLongPressOnWhitespaceSelectsSingleChar")
 
         try {
             activityRule.scenario.onActivity {
@@ -309,11 +303,8 @@ class Phase2StateMachineTest {
 
         val longPressPos = calculateTextPosition("Hello World Test", 8)
 
-        // Wait for rendering to stabilize (emulator graphics buffer issue workaround)
-        Thread.sleep(500)
-
         // ANR WatchDog: Start monitoring for Long Press
-        anrDetectorRule.startWatchDog(10000, "testDragHidesAndRestoresContextMenu - Long Press")
+        anrDetectorRule.startWatchDog(5000, "testDragHidesAndRestoresContextMenu - Long Press")
 
         try {
             activityRule.scenario.onActivity {
@@ -407,11 +398,8 @@ class Phase2StateMachineTest {
         // Select "World"
         val longPressPos = calculateTextPosition("Hello World", 8)
 
-        // Wait for rendering to stabilize (emulator graphics buffer issue workaround)
-        Thread.sleep(500)
-
         // ANR WatchDog: Start monitoring for Long Press
-        anrDetectorRule.startWatchDog(10000, "testScrollHidesAndRestoresContextMenu - Long Press")
+        anrDetectorRule.startWatchDog(5000, "testScrollHidesAndRestoresContextMenu - Long Press")
 
         try {
             activityRule.scenario.onActivity {
@@ -486,11 +474,8 @@ class Phase2StateMachineTest {
 
         val longPressPos = calculateTextPosition("Hello World", 8)
 
-        // Wait for rendering to stabilize (emulator graphics buffer issue workaround)
-        Thread.sleep(500)
-
         // ANR WatchDog: Start monitoring for Long Press
-        anrDetectorRule.startWatchDog(10000, "testTapOutsideClearsSelection - Long Press")
+        anrDetectorRule.startWatchDog(5000, "testTapOutsideClearsSelection - Long Press")
 
         try {
             activityRule.scenario.onActivity {
@@ -900,11 +885,8 @@ class Phase2StateMachineTest {
 
             val pollingStartTime = System.currentTimeMillis()
 
-            // Wait for rendering to stabilize (emulator graphics buffer issue workaround)
-            Thread.sleep(500)
-
             // ANR WatchDog: Start monitoring for Long Press
-            anrDetectorRule.startWatchDog(10000, "testHandlerPollingOnlyInRangeState - Long Press")
+            anrDetectorRule.startWatchDog(5000, "testHandlerPollingOnlyInRangeState - Long Press")
 
             activityRule.scenario.onActivity {
                 performLongPress(longPressPos.x, longPressPos.y)
@@ -1048,11 +1030,8 @@ class Phase2StateMachineTest {
 
         val longPressPos = calculateTextPosition("Hello World", 8)
 
-        // Wait for rendering to stabilize (emulator graphics buffer issue workaround)
-        Thread.sleep(500)
-
         // ANR WatchDog: Start monitoring for Long Press
-        anrDetectorRule.startWatchDog(10000, "testStateFlowUpdateTriggersUIUpdate - Long Press")
+        anrDetectorRule.startWatchDog(5000, "testStateFlowUpdateTriggersUIUpdate - Long Press")
 
         try {
             activityRule.scenario.onActivity {

@@ -140,12 +140,9 @@ class ANRDetectionTest {
         // When: Long Press with ANR detection
         val targetPos = calculateTextPosition("Hello World", 8)
 
-        // Wait for rendering to stabilize (emulator graphics buffer issue workaround)
-        Thread.sleep(500)
-
-        // Layer 2: Start WatchDog (extended timeout for emulator)
+        // Layer 2: Start WatchDog
         anrDetectorRule.startWatchDog(
-            timeoutMs = 10000,  // 10s for emulator graphics rendering
+            timeoutMs = 5000,
             actionName = "Long Press"
         )
 
@@ -250,12 +247,9 @@ class ANRDetectionTest {
         // When: Long Press with full ANR detection
         val targetPos = calculateTextPosition("Hello World", 8)
 
-        // Wait for rendering to stabilize (emulator graphics buffer issue workaround)
-        Thread.sleep(500)
-
         // Layer 1 & 2: StrictMode + WatchDog (via ANRDetectorTestRule)
         anrDetectorRule.startWatchDog(
-            timeoutMs = 10000,  // 10s for emulator graphics rendering
+            timeoutMs = 5000,
             actionName = "Long Press"
         )
 
@@ -399,12 +393,9 @@ class ANRDetectionTest {
             Log.d(TAG, "Long Press Iteration $i/5")
             Log.d(TAG, "───────────────────────────────────────────────────────")
 
-            // Wait for rendering to stabilize (emulator graphics buffer issue workaround)
-            Thread.sleep(500)
-
             // Start WatchDog for this iteration
             anrDetectorRule.startWatchDog(
-                timeoutMs = 10000,  // 10s for emulator graphics rendering
+                timeoutMs = 5000,
                 actionName = "Long Press #$i"
             )
 
