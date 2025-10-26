@@ -1187,6 +1187,12 @@ class MainEditorView @JvmOverloads constructor(
         )
         popupWindow.elevation = 8f * resources.displayMetrics.density
 
+        // OnDismissListener 설정 (메모리 안전성 강화)
+        popupWindow.setOnDismissListener {
+            currentPopupWindow = null
+            Log.d(TAG, "PopupWindow dismissed via listener, reference cleared")
+        }
+
         // ✅ 절대 좌표로 표시!
         popupWindow.showAtLocation(
             this,  // parent View
