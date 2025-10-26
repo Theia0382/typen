@@ -8,18 +8,20 @@ import android.text.InputType
 import android.util.AttributeSet
 import android.util.Log
 import android.view.GestureDetector
+import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.widget.OverScroller
+import android.widget.PopupWindow
 import androidx.core.content.ContextCompat
 import com.starpiece.docunote.R
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.ui.EditorViewModel
-import androidx.appcompat.widget.PopupMenu
 
 /**
  * 메인 편집 캔버스 View (MVP Phase 1)
@@ -96,6 +98,16 @@ class MainEditorView @JvmOverloads constructor(
      * InputHandlerManager 참조 (Phase 2 손글씨 모듈)
      */
     private var inputHandlerManager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager? = null
+
+    // ===== DOCUNOTE-61: PopupWindow 참조 추가 =====
+    /**
+     * Context Menu PopupWindow 참조
+     *
+     * PopupMenu 대신 PopupWindow를 사용하여 ANR 문제 해결 (DOCUNOTE-61)
+     * - PopupMenu: Anchor 기반 위치 지정만 가능 → ANR 발생
+     * - PopupWindow: 절대 좌표 지정 가능 → 정상 동작
+     */
+    private var currentPopupWindow: PopupWindow? = null
 
     // 스크롤 관리
     private val scroller = OverScroller(context)
@@ -210,23 +222,28 @@ class MainEditorView @JvmOverloads constructor(
      * Context Menu 숨김 (DOCUNOTE-58 Phase 3.3 - Public API)
      *
      * Activity에서 None, Collapsed, Hidden 상태 변경 시 호출됩니다.
-     * PopupMenu를 dismiss하고 화면을 갱신합니다.
+     * PopupWindow를 dismiss하고 화면을 갱신합니다.
      *
      * Phase 3.3 개선:
      * - Handler 폴링 제거
      * - Activity lifecycleScope에서 StateFlow collect
      *
+     * DOCUNOTE-61:
+     * - PopupMenu 대신 PopupWindow dismiss
+     *
      * @param state 현재 SelectionState (None, Collapsed, Hidden)
      */
     fun hideContextMenu(state: com.starpiece.docunote.ui.selection.SelectionState? = null) {
+        // PopupWindow dismiss
+        currentPopupWindow?.dismiss()
+        currentPopupWindow = null
+
         // 상태 캐시 업데이트 (선택 사항)
         if (state != null) {
             currentSelectionState = state
         }
 
-        // PopupMenu.dismiss()는 Activity에서 관리됨
-        // 여기서는 로깅만 수행
-        Log.d(TAG, "hideContextMenu: Context Menu should be hidden")
+        Log.d(TAG, "hideContextMenu: PopupWindow dismissed")
 
         // 화면 갱신
         invalidate()
@@ -1076,22 +1093,22 @@ class MainEditorView @JvmOverloads constructor(
     }
 
     /**
-     * Context Menu 표시 (DOCUNOTE-33 Phase 1)
+     * Context Menu 표시 (DOCUNOTE-61: PopupWindow 사용)
      *
-     * Long Press 후 손가락을 떼면 선택 영역에 대한 Context Menu를 표시합니다.
+     * Long Press 후 선택 영역에 대한 Context Menu를 표시합니다.
+     *
+     * Phase 2 개선 (DOCUNOTE-61):
+     * - PopupMenu 제거 (ANR 원인)
+     * - PopupWindow로 전환 (절대 좌표 지정 가능)
      *
      * 책임:
-     * - PopupMenu 생성 및 표시
+     * - PopupWindow 생성 및 표시
      * - 메뉴 항목 활성화/비활성화 (선택 여부에 따라)
      * - 메뉴 선택 시 ViewModel 메서드 호출
+     * - 화면 경계 처리 (메뉴가 화면 밖으로 나가지 않도록)
      *
-     * 메뉴 항목:
-     * - 복사: viewModel.requestCopy() (선택 영역 있을 때만)
-     * - 붙여넣기: viewModel.requestPaste() (항상 활성화)
-     * - 삭제: viewModel.requestDelete() (선택 영역 있을 때만)
-     *
-     * @param x 터치 X 좌표 (Context Menu 표시 위치 참고용)
-     * @param y 터치 Y 좌표 (Context Menu 표시 위치 참고용)
+     * @param x Context Menu X 좌표 (절대 좌표)
+     * @param y Context Menu Y 좌표 (절대 좌표)
      */
     private fun showSelectionContextMenu(x: Float, y: Float) {
         val vm = viewModel ?: run {
@@ -1101,40 +1118,125 @@ class MainEditorView @JvmOverloads constructor(
 
         Log.d(TAG, "showSelectionContextMenu at ($x, $y)")
 
-        // PopupMenu 생성 (anchor를 this View로 설정)
-        val popupMenu = PopupMenu(context, this)
-        popupMenu.menuInflater.inflate(R.menu.selection_context_menu, popupMenu.menu)
+        // 기존 PopupWindow dismiss (있다면)
+        currentPopupWindow?.dismiss()
+        currentPopupWindow = null
 
-        // 메뉴 항목 활성화/비활성화
+        // 레이아웃 inflate
+        val inflater = LayoutInflater.from(context)
+        val contentView = inflater.inflate(R.layout.menu_popup_context, null)
+
+        // 버튼 참조
+        val btnCopy = contentView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_copy)
+        val btnPaste = contentView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_paste)
+        val btnDelete = contentView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_delete)
+
+        // 활성화/비활성화
         val hasSelection = vm.hasSelection()
-        popupMenu.menu.findItem(R.id.action_copy)?.isEnabled = hasSelection
-        popupMenu.menu.findItem(R.id.action_delete)?.isEnabled = hasSelection
+        btnCopy.isEnabled = hasSelection
+        btnDelete.isEnabled = hasSelection
         // Paste는 항상 활성화 (Clipboard 상태는 Activity에서 확인)
 
-        // 메뉴 선택 리스너
-        popupMenu.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                R.id.action_copy -> {
-                    Log.d(TAG, "Context Menu: Copy selected")
-                    vm.requestCopy()
-                    true
-                }
-                R.id.action_paste -> {
-                    Log.d(TAG, "Context Menu: Paste selected")
-                    vm.requestPaste()
-                    true
-                }
-                R.id.action_delete -> {
-                    Log.d(TAG, "Context Menu: Delete selected")
-                    vm.requestDelete()
-                    true
-                }
-                else -> false
-            }
+        // 클릭 리스너
+        btnCopy.setOnClickListener {
+            Log.d(TAG, "Context Menu: Copy selected")
+            vm.requestCopy()
+            currentPopupWindow?.dismiss()
+            currentPopupWindow = null
+        }
+        btnPaste.setOnClickListener {
+            Log.d(TAG, "Context Menu: Paste selected")
+            vm.requestPaste()
+            currentPopupWindow?.dismiss()
+            currentPopupWindow = null
+        }
+        btnDelete.setOnClickListener {
+            Log.d(TAG, "Context Menu: Delete selected")
+            vm.requestDelete()
+            currentPopupWindow?.dismiss()
+            currentPopupWindow = null
         }
 
-        // 메뉴 표시
-        popupMenu.show()
-        Log.d(TAG, "Context Menu displayed")
+        // View 크기 측정
+        contentView.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val popupWidth = contentView.measuredWidth
+        val popupHeight = contentView.measuredHeight
+
+        Log.d(TAG, "PopupWindow measured size: ${popupWidth}x${popupHeight}")
+
+        // 화면 경계 처리 (메뉴가 화면 밖으로 나가지 않도록)
+        val adjustedX = adjustXForScreenBounds(x, popupWidth)
+        val adjustedY = adjustYForScreenBounds(y, popupHeight)
+
+        Log.d(TAG, "PopupWindow adjusted position: ($adjustedX, $adjustedY)")
+
+        // PopupWindow 생성
+        val popupWindow = PopupWindow(
+            contentView,
+            popupWidth,
+            popupHeight,
+            true  // focusable
+        )
+
+        // 배경 및 스타일 설정
+        popupWindow.setBackgroundDrawable(
+            ContextCompat.getDrawable(context, R.drawable.popup_background)
+        )
+        popupWindow.elevation = 8f * resources.displayMetrics.density
+
+        // ✅ 절대 좌표로 표시!
+        popupWindow.showAtLocation(
+            this,  // parent View
+            Gravity.NO_GRAVITY,  // 절대 좌표 모드
+            adjustedX.toInt(),
+            adjustedY.toInt()
+        )
+
+        // 참조 저장 (나중에 dismiss용)
+        currentPopupWindow = popupWindow
+
+        Log.d(TAG, "PopupWindow displayed at ($adjustedX, $adjustedY)")
+    }
+
+    /**
+     * X 좌표를 화면 경계에 맞게 조정
+     *
+     * 메뉴가 화면 우측을 벗어나지 않도록 조정합니다.
+     *
+     * @param x 원래 X 좌표
+     * @param popupWidth PopupWindow 너비
+     * @return 조정된 X 좌표
+     */
+    private fun adjustXForScreenBounds(x: Float, popupWidth: Int): Float {
+        val screenWidth = width
+        val maxX = screenWidth - popupWidth
+
+        return when {
+            x < 0 -> 0f
+            x > maxX -> maxX.toFloat()
+            else -> x
+        }
+    }
+
+    /**
+     * Y 좌표를 화면 경계에 맞게 조정
+     *
+     * 메뉴가 화면 상단을 벗어나지 않도록 조정합니다.
+     *
+     * @param y 원래 Y 좌표
+     * @param popupHeight PopupWindow 높이
+     * @return 조정된 Y 좌표
+     */
+    private fun adjustYForScreenBounds(y: Float, popupHeight: Int): Float {
+        // 상단 경계: 헤더 아래로 제한
+        val minY = headerHeightPx
+
+        return when {
+            y < minY -> minY
+            else -> y
+        }
     }
 }
