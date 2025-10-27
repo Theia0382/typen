@@ -112,6 +112,8 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
     testImplementation("app.cash.turbine:turbine:1.0.0")
     testImplementation("androidx.arch.core:core-testing:2.2.0") // InstantTaskExecutorRule
+    testImplementation("androidx.test:core:1.5.0") // ApplicationProvider for unit tests
+    testImplementation("androidx.test.ext:junit:1.1.5") // AndroidJUnit4 for unit tests
 
     // UI Testing (추가)
     androidTestImplementation("androidx.test.espresso:espresso-contrib:3.5.1")
