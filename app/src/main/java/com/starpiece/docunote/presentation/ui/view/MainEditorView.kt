@@ -336,38 +336,39 @@ class MainEditorView @JvmOverloads constructor(
         //    - 커서 (항상 최상단)
         renderIMEState(canvas, vm)
 
+        // 3. 커서 렌더링 (DOCUNOTE-63 Stage 4: SSoT 재설계)
+        //    - TextEditorEngine 기반 커서 위치 조회
+        //    - SelectionState 기반 표시 여부 결정
+        val selectionState = vm.selectionStateFlow.value
+        pipeline.cursorRenderer.render(
+            canvas = canvas,
+            selectionState = selectionState,
+            viewModel = vm
+        )
+
         canvas.restore()
     }
 
     /**
-     * IME 관련 상태 렌더링 (Composing 텍스트 + 커서)
+     * IME 관련 상태 렌더링 (Composing 텍스트만)
+     *
+     * DOCUNOTE-63 Stage 4 변경:
+     * - 커서 렌더링은 CursorRenderer로 이동 (SSoT 재설계)
+     * - 이 메서드는 Composing 텍스트만 렌더링
      *
      * 하이브리드 패턴 (Phase 1.5):
      * - 일시적인 사용자 입력 상태를 화면에 표시
-     * - 렌더링 순서: Composing 텍스트 → 커서 (일관된 UX)
      * - Document 렌더링과 분리하여 책임 명확화
      *
      * 책임:
-     * - IME composing 텍스트 렌더링
-     * - 커서 렌더링 (composing 텍스트 너비 고려)
-     *
-     * 렌더링 순서:
-     * 1. Composing 텍스트 렌더링 (있는 경우)
-     * 2. 커서 렌더링 (composing 텍스트 너비만큼 offset)
-     *
-     * 이를 통해 커서가 항상 composing 텍스트 뒤에 표시됩니다.
+     * - IME composing 텍스트 렌더링 (한글 조합 중)
      *
      * @param canvas 렌더링 대상 Canvas
      * @param vm EditorViewModel
      */
     private fun renderIMEState(canvas: Canvas, vm: EditorViewModel) {
-        val cursorPos = vm.viewState.value.cursorPosition ?: return
-
-        // 1. Composing 텍스트 렌더링 (있는 경우)
-        val composingWidth = renderComposingText(canvas, vm)
-
-        // 2. 커서 렌더링 (Composing 텍스트 너비 반영)
-        renderCursor(canvas, cursorPos, composingWidth, vm)
+        // Composing 텍스트 렌더링 (있는 경우)
+        renderComposingText(canvas, vm)
     }
 
     /**
@@ -376,26 +377,29 @@ class MainEditorView @JvmOverloads constructor(
      * IME에서 한글 조합 중일 때 커서 위치에 실시간으로 표시합니다.
      * Phase 1.5: TextRenderer에 위임하여 관심사 분리
      *
+     * DOCUNOTE-63 Stage 4:
+     * - 커서 위치 계산은 CursorRenderer가 담당
+     * - Composing 텍스트 width 반환 제거 (사용처 없음)
+     *
      * @param canvas 렌더링 대상 Canvas
      * @param vm EditorViewModel
-     * @return Composing 텍스트의 픽셀 너비 (없으면 0f)
      */
-    private fun renderComposingText(canvas: Canvas, vm: EditorViewModel): Float {
+    private fun renderComposingText(canvas: Canvas, vm: EditorViewModel) {
         val composingText = vm.viewState.value.composingText
         if (composingText.isEmpty()) {
-            return 0f
+            return
         }
 
-        val cursorPos = vm.viewState.value.cursorPosition ?: return 0f
+        val cursorPos = vm.viewState.value.cursorPosition ?: return
 
         // 커서 위치의 화면 좌표 계산 (MainEditorView의 책임)
-        val cursorScreenPos = getCursorScreenPosition(cursorPos, vm) ?: return 0f
+        val cursorScreenPos = getCursorScreenPosition(cursorPos, vm) ?: return
 
         Log.d(TAG, "Composing text BEFORE render: '$composingText', cursorPos=(run='${cursorPos.run?.text}', offset=${cursorPos.offset})")
         Log.d(TAG, "Composing text screen position: x=${cursorScreenPos.x}, y=${cursorScreenPos.y}")
 
         // ✅ TextRenderer에 위임 (올바른 책임 분리)
-        val textRenderer = renderingPipeline?.textRenderer ?: return 0f
+        val textRenderer = renderingPipeline?.textRenderer ?: return
         val currentFormat = vm.viewState.value.currentFormat
 
         textRenderer.renderComposingText(
@@ -407,114 +411,15 @@ class MainEditorView @JvmOverloads constructor(
             showUnderline = true  // MS Word 스타일 밑줄
         )
 
-        // Composing 텍스트 너비 측정 및 반환
-        val width = measureComposingTextWidth(composingText, currentFormat)
-        Log.d(TAG, "Composing text rendered, width=$width")
-        return width
+        Log.d(TAG, "Composing text rendered")
     }
 
     /**
-     * 커서 렌더링 (Composing 텍스트 너비 반영)
+     * DOCUNOTE-63 Stage 4: renderCursor() 및 measureComposingTextWidth() 제거
      *
-     * 방안 B 완성 (Clean Architecture 완벽 준수):
-     * - 커서 높이 계산: TextRenderer.measureHeightPixel()
-     * - 커서 Y 좌표 계산: TextRenderer.measureAscentPixel()
-     * - MainEditorView는 좌표 조합만 책임
-     * - 빈 Paragraph에서도 currentFormat 정확히 반영
-     *
-     * 하이브리드 패턴 (Phase 1.5):
-     * - Composing 텍스트가 있으면 그 뒤에 커서 표시
-     * - Composing 텍스트가 없으면 기존 위치에 커서 표시
-     *
-     * @param canvas 렌더링 대상 Canvas
-     * @param cursorPos 커서의 DocumentPosition
-     * @param composingOffset Composing 텍스트의 픽셀 너비 (없으면 0f)
-     * @param vm EditorViewModel
+     * 커서 렌더링은 CursorRenderer가 직접 담당합니다 (SSoT 재설계).
+     * Composing 텍스트 너비 측정은 더 이상 필요하지 않습니다.
      */
-    private fun renderCursor(
-        canvas: Canvas,
-        cursorPos: com.starpiece.docunote.domain.layout.model.DocumentPosition,
-        composingOffset: Float,
-        vm: EditorViewModel
-    ) {
-        val pipeline = renderingPipeline ?: return
-        val textRenderer = pipeline.textRenderer
-        val cursorScreenPos = getCursorScreenPosition(cursorPos, vm) ?: return
-
-        // Composing 텍스트 너비만큼 X 좌표 shift
-        val adjustedX = cursorScreenPos.x + composingOffset
-
-        val targetRun = cursorPos.run
-
-        // ✅ 커서 높이 계산 (TextRenderer에 위임)
-        val cursorHeight = if (targetRun != null && targetRun is com.starpiece.docunote.domain.document.model.Run && targetRun.text.isNotEmpty()) {
-            textRenderer.measureHeightPixel(targetRun)
-        } else {
-            // 빈 Paragraph: currentFormat 사용
-            textRenderer.measureHeightPixel(vm.viewState.value.currentFormat)
-        }
-
-        // ✅ 커서 Y 좌표 계산 (TextRenderer에 위임 - 방안 B 완성!)
-        val ascent = if (targetRun != null && targetRun is com.starpiece.docunote.domain.document.model.Run && targetRun.text.isNotEmpty()) {
-            textRenderer.measureAscentPixel(targetRun)
-        } else {
-            // 빈 Paragraph: currentFormat 사용 ✅
-            textRenderer.measureAscentPixel(vm.viewState.value.currentFormat)
-        }
-        val cursorTopY = cursorScreenPos.y + ascent
-
-        // 커서 렌더링
-        pipeline.cursorRenderer.render(canvas, adjustedX, cursorTopY, cursorHeight)
-
-        Log.d(TAG, "Cursor rendered: height=$cursorHeight, topY=$cursorTopY (baseline=${cursorScreenPos.y} + ascent=$ascent), x=$adjustedX")
-    }
-
-    /**
-     * Composing 텍스트의 픽셀 너비 측정
-     *
-     * @param text Composing 텍스트
-     * @param format 적용할 서식
-     * @return 텍스트 너비 (픽셀)
-     */
-    private fun measureComposingTextWidth(
-        text: String,
-        format: com.starpiece.docunote.domain.editor.model.SimpleTextFormat
-    ): Float {
-        if (text.isEmpty()) return 0f
-
-        // SimpleTextFormat → TextFormat 변환
-        val textFormat = com.starpiece.docunote.domain.document.model.TextFormat(
-            fontFamily = format.fontFamily,
-            fontSize = when (format.fontSize) {
-                com.starpiece.docunote.domain.editor.model.FontSize.SMALL -> 24
-                com.starpiece.docunote.domain.editor.model.FontSize.NORMAL -> 28
-                com.starpiece.docunote.domain.editor.model.FontSize.LARGE -> 36
-            },
-            bold = format.isBold,
-            italic = format.isItalic
-        )
-
-        // Paint 생성 및 너비 측정
-        val paint = android.graphics.Paint().apply {
-            val style = when {
-                textFormat.bold && textFormat.italic -> android.graphics.Typeface.BOLD_ITALIC
-                textFormat.bold -> android.graphics.Typeface.BOLD
-                textFormat.italic -> android.graphics.Typeface.ITALIC
-                else -> android.graphics.Typeface.NORMAL
-            }
-            typeface = android.graphics.Typeface.create(
-                textFormat.fontFamily.toAndroidFontFamily(),
-                style
-            )
-
-            val fontSizeInPoints = textFormat.fontSize / 2.0f
-            val dpi = resources.displayMetrics.densityDpi.toFloat()
-            textSize = fontSizeInPoints * (dpi / com.starpiece.docunote.domain.layout.CoordinateSystem.POINTS_PER_INCH)
-            isAntiAlias = true
-        }
-
-        return paint.measureText(text)
-    }
 
     /**
      * 커서의 화면 좌표 계산
