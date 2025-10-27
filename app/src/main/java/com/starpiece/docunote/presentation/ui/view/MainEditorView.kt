@@ -324,7 +324,7 @@ class MainEditorView @JvmOverloads constructor(
             getParagraphBounds = { paragraph ->
                 vm.getParagraphBounds(paragraph)
             },
-            selection = vm.selectionState.value  // DOCUNOTE-33: 선택 영역 전달
+            selection = vm.selectionManager.getSelection()  // Phase 5: State Machine SSoT
         )
 
         // 2. IME 상태 렌더링 (View가 직접 제어)

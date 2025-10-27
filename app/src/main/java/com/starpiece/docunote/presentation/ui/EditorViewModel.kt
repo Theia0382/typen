@@ -195,7 +195,7 @@ class EditorViewModel(
     private val documentRepository: com.starpiece.docunote.domain.document.repository.DocumentRepository, // 문서 저장소
     val strokeEngine: StrokeEngine, // public: HandwritingInputHandler에서 접근 필요 (Phase 2+)
     inputHandlerManager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager? = null, // Phase 2: 지연 초기화
-    private val selectionManager: SelectionManager, // DOCUNOTE-33: 선택 영역 관리자
+    val selectionManager: SelectionManager, // Phase 5: MainEditorView에서 getSelection() 접근 필요
     private val contextMenuManager: com.starpiece.docunote.ui.contextmenu.ContextMenuManager // DOCUNOTE-33 Phase 4: Context Menu 관리자
 ) : ViewModel() {
 
@@ -210,10 +210,6 @@ class EditorViewModel(
 
     // 커서 위치 상태 (내부용 - CursorPosition)
     private val _cursorPosition = MutableStateFlow<CursorPosition?>(null)
-
-    // DOCUNOTE-33: 선택 영역 상태 (기존 호환성)
-    private val _selectionState = MutableStateFlow<com.starpiece.docunote.domain.editor.model.Selection?>(null)
-    val selectionState: StateFlow<com.starpiece.docunote.domain.editor.model.Selection?> = _selectionState.asStateFlow()
 
     // DOCUNOTE-58 Phase 2: State Machine 통합
     // SelectionManagerImpl의 selectionState를 노출
@@ -1177,8 +1173,7 @@ class EditorViewModel(
                             endOffset = wordBounds.end
                         )
 
-                        // 5. 선택 상태 업데이트
-                        _selectionState.value = selectionManager.getSelection()
+                        // 5. 선택 상태 업데이트 - Phase 5: State Machine이 자동 관리
 
                         // 6. 화면 갱신
                         triggerRender()
@@ -1202,7 +1197,7 @@ class EditorViewModel(
                                     startOffset = 0,
                                     endOffset = 0
                                 )
-                                _selectionState.value = selectionManager.getSelection()
+                                // Phase 5: State Machine이 자동 관리
                                 triggerRender()
                                 Log.d(TAG, "Fallback: started selection at first paragraph")
                             }
@@ -1218,7 +1213,7 @@ class EditorViewModel(
                             startOffset = paragraphLength,
                             endOffset = paragraphLength
                         )
-                        _selectionState.value = selectionManager.getSelection()
+                        // Phase 5: State Machine이 자동 관리
                         triggerRender()
                         Log.d(TAG, "Fallback: started selection at paragraph end (offset=$paragraphLength)")
                     }
@@ -1300,8 +1295,7 @@ class EditorViewModel(
                             endOffset = paragraphOffset
                         )
 
-                        // 6. 선택 상태 업데이트
-                        _selectionState.value = selectionManager.getSelection()
+                        // 6. 선택 상태 업데이트 - Phase 5: State Machine이 자동 관리
 
                         // 7. 화면 갱신
                         triggerRender()
@@ -1342,8 +1336,7 @@ class EditorViewModel(
                 // 1. SelectionManager 선택 해제
                 selectionManager.clearSelection()
 
-                // 2. 선택 상태 초기화
-                _selectionState.value = null
+                // 2. 선택 상태 초기화 - Phase 5: State Machine이 자동 관리
 
                 // 3. 화면 갱신
                 triggerRender()
@@ -1367,7 +1360,7 @@ class EditorViewModel(
         viewModelScope.launch {
             try {
                 if (selectionManager.deleteSelection()) {
-                    _selectionState.value = null
+                    // Phase 5: State Machine이 자동 관리
                     updateCursorPosition()
                     triggerRender()
                     success = true
@@ -1404,7 +1397,7 @@ class EditorViewModel(
         viewModelScope.launch {
             try {
                 selectionManager.pasteAtSelection(text)
-                _selectionState.value = null
+                // Phase 5: State Machine이 자동 관리
                 updateCursorPosition()
                 triggerRender()
                 Log.d(TAG, "Text pasted: $text")
