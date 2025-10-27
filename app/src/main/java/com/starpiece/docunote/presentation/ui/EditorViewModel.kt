@@ -21,6 +21,8 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
 import com.starpiece.docunote.domain.editor.model.DeleteDirection
 import com.starpiece.docunote.domain.editor.model.FontSize
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.editor.model.Selection as SelectionInfo
+import com.starpiece.docunote.ui.selection.SelectionState
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
@@ -1250,7 +1252,8 @@ class EditorViewModel(
     ) {
         viewModelScope.launch {
             try {
-                // 1. 현재 선택 영역 조회
+                // 1. 현재 선택 영역 조회 (Phase 6: State Machine via deprecated wrapper)
+                @Suppress("DEPRECATION")
                 val currentSelection = selectionManager.getSelection()
 
                 if (currentSelection == null) {
@@ -1329,14 +1332,17 @@ class EditorViewModel(
      *
      * 선택 모드 종료 시 호출됩니다.
      * 선택 영역을 제거하고 화면을 갱신합니다.
+     *
+     * Phase 6: State Machine API 사용 (transitionToNone)
      */
     fun clearSelection() {
         viewModelScope.launch {
             try {
-                // 1. SelectionManager 선택 해제
+                // 1. SelectionManager 선택 해제 (Phase 6: State Machine via deprecated wrapper)
+                @Suppress("DEPRECATION")
                 selectionManager.clearSelection()
 
-                // 2. 선택 상태 초기화 - Phase 5: State Machine이 자동 관리
+                // 2. 선택 상태 초기화 - Phase 6: State Machine이 자동 관리
 
                 // 3. 화면 갱신
                 triggerRender()

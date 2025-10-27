@@ -14,6 +14,8 @@ import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.editor.model.Selection
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.ui.selection.SelectionState
+import com.starpiece.docunote.domain.editor.model.Selection as SelectionInfo
 import android.util.Log
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -344,12 +346,16 @@ class TextEditorViewModel(
             when (result) {
                 is com.starpiece.docunote.domain.layout.HitTestResult.Success -> {
                     // 초기 선택 영역 설정 (빈 선택, startOffset == endOffset)
+                    // Phase 6: State Machine API 사용
                     selectionManager.setSelection(
                         paragraph = result.paragraph,
                         startOffset = result.localOffset,
                         endOffset = result.localOffset
                     )
 
+                    // Phase 6: State Machine이 자동 관리
+                    // Note: getSelection()은 deprecated이지만 내부적으로 State Machine 사용
+                    @Suppress("DEPRECATION")
                     _selectionState.value = selectionManager.getSelection()
                     triggerRender()
 
@@ -383,6 +389,8 @@ class TextEditorViewModel(
         viewportState: com.starpiece.docunote.domain.layout.ViewportState
     ) {
         viewModelScope.launch {
+            // Phase 6: State Machine 사용 (deprecated wrapper를 통해)
+            @Suppress("DEPRECATION")
             val currentSelection = selectionManager.getSelection() ?: return@launch
             val result = positionCalculator.hitTest(screenX, screenY, viewportState)
 
@@ -395,12 +403,15 @@ class TextEditorViewModel(
                     }
 
                     // 선택 영역 종료 offset 업데이트
+                    // Phase 6: State Machine API 사용
                     selectionManager.setSelection(
                         paragraph = currentSelection.paragraph,
                         startOffset = currentSelection.startOffset,
                         endOffset = result.localOffset
                     )
 
+                    // Phase 6: State Machine이 자동 관리
+                    @Suppress("DEPRECATION")
                     _selectionState.value = selectionManager.getSelection()
                     triggerRender()
 
@@ -418,9 +429,13 @@ class TextEditorViewModel(
      * 선택 영역 해제
      *
      * 선택 영역을 제거하고 일반 편집 모드로 돌아갑니다.
+     *
+     * Phase 6: State Machine API 사용 (transitionToNone)
      */
     fun clearSelection() {
         viewModelScope.launch {
+            // Phase 6: State Machine API 사용 (deprecated wrapper를 통해)
+            @Suppress("DEPRECATION")
             selectionManager.clearSelection()
             _selectionState.value = null
             triggerRender()

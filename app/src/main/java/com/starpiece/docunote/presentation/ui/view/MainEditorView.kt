@@ -318,13 +318,17 @@ class MainEditorView @JvmOverloads constructor(
         //    - 완성된 손글씨 레이어 (DrawingElement)
         //    - 실시간 스트로크 (HandwritingLayer에서 처리)
         //    DOCUNOTE-33: 선택 영역 렌더링 추가
+        //    Phase 6: State Machine API 사용 (deprecated wrapper를 통해)
+        @Suppress("DEPRECATION")
+        val selection = vm.selectionManager.getSelection()
+
         pipeline.renderDocumentOnly(
             canvas = canvas,
             document = document,
             getParagraphBounds = { paragraph ->
                 vm.getParagraphBounds(paragraph)
             },
-            selection = vm.selectionManager.getSelection()  // Phase 5: State Machine SSoT
+            selection = selection  // Phase 6: State Machine SSoT
         )
 
         // 2. IME 상태 렌더링 (View가 직접 제어)

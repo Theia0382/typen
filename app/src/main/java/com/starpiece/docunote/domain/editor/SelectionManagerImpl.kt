@@ -24,8 +24,8 @@ import kotlinx.coroutines.flow.asStateFlow
  * - currentParagraph: Domain 작업용 Paragraph 컨텍스트
  *
  * 설계 문서: DOCUNOTE-33 선택 영역 구현 계획 Section 2.2.1
- * Phase 2 (DOCUNOTE-58): SelectionState State Machine 통합
- * Phase 1-4 (DOCUNOTE-62): State Machine SSoT 마이그레이션 완료
+ * - Phase 2 (DOCUNOTE-58): SelectionState State Machine 통합
+ * - Phase 1-6 (DOCUNOTE-62): State Machine SSoT 마이그레이션 완료
  *
  * @property textEditorEngine 텍스트 편집 엔진 (의존성)
  * @property layoutEngine 레이아웃 엔진 (Paragraph bounds 계산용)
@@ -240,7 +240,9 @@ class SelectionManagerImpl(
      */
     fun getActiveRange(): SelectionState.Range? = _selectionState.value.getActiveRange()
 
-    // ========== Legacy Methods (Deprecated - DOCUNOTE-62 Phase 4) ==========
+    // ========== Legacy Methods (Interface Contract - Phase 6) ==========
+    // These methods remain to satisfy SelectionManager interface contract
+    // but are deprecated for direct use. Use State Machine API instead.
 
     /**
      * 현재 선택 영역 가져오기
