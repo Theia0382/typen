@@ -95,34 +95,29 @@ class SelectionManagerImpl(
         Log.v(TAG, "  To:   $to")
     }
 
-    /**
-     * None → Collapsed: Tap 이벤트로 cursor 이동
-     *
-     * @param paragraph Cursor가 속한 Paragraph (DOCUNOTE-62 Phase 1)
-     * @param offset Cursor 위치 (절대 offset)
-     * @param position Cursor의 화면 좌표
-     */
-    fun transitionToCollapsed(paragraph: Paragraph, offset: Int, position: PointF) {
-        val currentState = _selectionState.value
-        val newState = SelectionState.Collapsed(offset, position)
-
-        logStateTransition(currentState, newState, "Tap (cursor move)")
-        _selectionState.value = newState
-
-        // DOCUNOTE-62 Phase 1: Paragraph 컨텍스트 저장
-        currentParagraph = paragraph
-        Log.d(TAG, "transitionToCollapsed: paragraph=${paragraph.id}, offset=$offset")
-    }
 
     /**
-     * None/Collapsed → Range: Long Press 또는 Handle Drag로 텍스트 선택
+     * None → Range: Long Press 또는 Handle Drag로 텍스트 선택 (DOCUNOTE-63 Stage 2)
      *
-     * @param paragraph Selection이 속한 Paragraph (DOCUNOTE-62 Phase 1)
+     * Domain 규칙:
+     * - start < end: 정상 Range 전이
+     * - start == end: clearSelection() 자동 라우팅 (빈 선택, Defense in Depth)
+     * - start > end: 오류 (호출자 버그)
+     *
+     * @param paragraph Selection이 속한 Paragraph
      * @param start Selection 시작 offset
      * @param end Selection 끝 offset
-     * @param bounds Selection 영역의 bounds (Run 레벨 정밀 좌표, 화면 좌표)
+     * @param bounds Selection 영역의 bounds (화면 좌표)
      */
     fun transitionToRange(paragraph: Paragraph, start: Int, end: Int, bounds: RectF) {
+        // ✅ Defense in Depth: start == end auto-routing to None
+        if (start == end) {
+            Log.d(TAG, "transitionToRange: start == end, auto-routing to None (SSoT redesign)")
+            clearSelection()
+            return
+        }
+
+        // Domain 규칙: Range는 start < end
         require(start < end) { "transitionToRange requires start < end, got start=$start end=$end" }
 
         val currentState = _selectionState.value
@@ -137,7 +132,7 @@ class SelectionManagerImpl(
     }
 
     /**
-     * Range/Collapsed → Hidden: Handle Drag 시작 또는 Scroll 시작
+     * Range → Hidden: Handle Drag 시작 또는 Scroll 시작 (DOCUNOTE-63 Stage 2)
      *
      * Menu를 임시로 숨기되 Selection 정보는 보존합니다.
      *
@@ -150,18 +145,8 @@ class SelectionManagerImpl(
         val rangeToPreserve = preserveRange ?: when (currentState) {
             is SelectionState.Range -> currentState
             is SelectionState.Hidden -> currentState.previousRange
-            is SelectionState.Collapsed -> {
-                // Collapsed에서 Hidden으로 전이: Collapsed 정보로 Range 생성
-                // bounds는 임시 값 (Drag 중 업데이트됨)
-                SelectionState.Range(
-                    start = currentState.offset,
-                    end = currentState.offset + 1,  // 최소 길이 1 (Range 조건 만족)
-                    bounds = RectF(currentState.position.x, currentState.position.y,
-                        currentState.position.x + 1f, currentState.position.y + 20f)
-                )
-            }
             else -> {
-                Log.w(TAG, "Cannot transition ${currentState::class.simpleName} → Hidden")
+                Log.w(TAG, "Cannot transition ${currentState::class.simpleName} → Hidden (SSoT: only Range can transition to Hidden)")
                 return
             }
         }
@@ -192,29 +177,30 @@ class SelectionManagerImpl(
     }
 
     /**
-     * Hidden → Range/Collapsed: Handle Drag 완료 또는 Scroll 완료
+     * Hidden → Range/None: Handle Drag 완료 또는 Scroll 완료 (DOCUNOTE-63 Stage 2)
      *
-     * Drag/Scroll 완료 후 Selection 길이에 따라 Range 또는 Collapsed로 전이합니다.
+     * Drag/Scroll 완료 후 Selection 길이에 따라 Range 또는 None으로 전이합니다.
      *
      * @param paragraph Selection이 속한 Paragraph (DOCUNOTE-62 Phase 1)
-     * @param start 최종 Selection 시작 offset
-     * @param end 최종 Selection 끝 offset
+     * @param finalStart 최종 Selection 시작 offset
+     * @param finalEnd 최종 Selection 끝 offset
      * @param bounds 최종 Selection 영역의 bounds
      */
-    fun transitionFromHiddenToRangeOrCollapsed(paragraph: Paragraph, start: Int, end: Int, bounds: RectF) {
+    fun transitionFromHidden(paragraph: Paragraph, finalStart: Int, finalEnd: Int, bounds: RectF) {
         val currentState = _selectionState.value
 
         if (currentState !is SelectionState.Hidden) {
-            Log.w(TAG, "transitionFromHiddenToRangeOrCollapsed called but current state is not Hidden")
+            Log.w(TAG, "transitionFromHidden called but current state is not Hidden")
             // 그래도 처리 (회복 가능)
         }
 
-        if (start == end) {
-            // Collapsed 상태로 전이
-            transitionToCollapsed(paragraph, start, PointF(bounds.left, bounds.top))
+        if (finalStart == finalEnd) {
+            // None 상태로 전이 (SSoT redesign: no Collapsed state)
+            Log.d(TAG, "transitionFromHidden: finalStart == finalEnd, transitioning to None")
+            clearSelection()
         } else {
             // Range 상태로 전이
-            transitionToRange(paragraph, start, end, bounds)
+            transitionToRange(paragraph, finalStart, finalEnd, bounds)
         }
     }
 
@@ -289,18 +275,14 @@ class SelectionManagerImpl(
     }
 
     /**
-     * 선택 영역 해제
+     * 선택 영역 해제 (DOCUNOTE-63 Stage 2)
      *
-     * @deprecated State Machine transition을 사용하세요. transitionToNone()을 호출하세요.
+     * Selection을 None 상태로 전이합니다.
+     * SSoT redesign: Collapsed 상태 제거 후 clearSelection()이 None 전이 전용 메서드가 됨.
      */
-    @Deprecated(
-        message = "Use State Machine transitions instead",
-        replaceWith = ReplaceWith("transitionToNone()"),
-        level = DeprecationLevel.WARNING
-    )
     override fun clearSelection() {
-        Log.w(TAG, "clearSelection() is deprecated. Use transitionToNone() instead.")
-        transitionToNone("clearSelection (deprecated)")
+        Log.d(TAG, "clearSelection: Transitioning to None (SSoT redesign)")
+        transitionToNone("clearSelection")
     }
 
     /**
@@ -318,12 +300,12 @@ class SelectionManagerImpl(
     }
 
     /**
-     * 선택 영역 삭제 (DOCUNOTE-62 Phase 3)
+     * 선택 영역 삭제 (DOCUNOTE-63 Stage 2)
      *
      * State Machine Range 상태와 currentParagraph를 사용하여
      * 선택된 텍스트를 삭제합니다.
      *
-     * 삭제 후 Collapsed 상태로 전이합니다.
+     * 삭제 후 None 상태로 전이합니다 (SSoT redesign).
      *
      * @return 삭제 성공 여부
      */
@@ -345,8 +327,9 @@ class SelectionManagerImpl(
         // TextEditorEngine에 삭제 위임 (Run 분할/병합 로직 포함)
         textEditorEngine.deleteRange(paragraph, state.start, state.end)
 
-        // Collapsed 상태로 전이 (삭제 후 커서는 시작 위치로 이동)
-        transitionToCollapsed(paragraph, state.start, PointF(state.bounds.left, state.bounds.top))
+        // None 상태로 전이 (SSoT redesign: no Collapsed state)
+        Log.d(TAG, "deleteSelection: Transitioning to None after deletion")
+        clearSelection()
 
         return true
     }
