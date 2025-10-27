@@ -4,21 +4,25 @@ import android.graphics.PointF
 import android.graphics.RectF
 
 /**
- * 텍스트 Selection 상태를 나타내는 Sealed Class
+ * 텍스트 Selection 상태를 나타내는 Sealed Class (재설계 v2.0 - SSoT)
  *
- * Context Menu 표시 여부와 위치를 결정하는 State Machine의 핵심 클래스입니다.
+ * 책임:
+ * - 선택 영역 상태 관리 (Range만)
+ * - Context Menu 표시 여부 결정
+ * - Selection Highlight 렌더링 정보 제공
  *
- * ## 상태 전이 규칙
- * - None → Collapsed: Tap 이벤트 (cursor 이동)
+ * 커서 위치는 SelectionState에 저장하지 않음.
+ * 항상 TextEditorEngine.getCursorPosition()에서 조회.
+ *
+ * ## 상태 전이 규칙 (재설계)
  * - None → Range: Long Press (텍스트 선택)
- * - Collapsed → Range: Long Press (텍스트 선택)
- * - Collapsed → Hidden: Handle Drag Start
  * - Range → Hidden: Handle Drag Start / Scroll Start
  * - Hidden → Range: Handle Drag End / Scroll End (start != end)
- * - Hidden → Collapsed: Handle Drag End (start == end)
- * - Any → None: Tap (outside) / Text Change
+ * - Hidden → None: Handle Drag End (start == end)
+ * - Range → None: Tap (selection 해제)
  *
  * @see SelectionManager
+ * @see TextEditorEngine (커서 위치 SSoT)
  */
 sealed class SelectionState {
 
@@ -28,37 +32,15 @@ sealed class SelectionState {
      * - Context Menu 표시 안 함
      * - Selection Highlight 없음
      * - Selection Handle 없음
+     * - 커서는 표시됨 (TextEditorEngine 기준)
      *
      * ## 진입 조건
      * - 앱 시작 시 (초기 상태)
      * - Selection 영역 밖 Tap (Selection 해제)
      * - Text Change 이벤트
+     * - Handle Drag 완료 후 start == end (Hidden → None)
      */
     data object None : SelectionState()
-
-    /**
-     * Collapsed: Cursor가 특정 위치에 있는 상태 (Selection 길이 0)
-     *
-     * - Context Menu 표시 안 함
-     * - Cursor 깜빡임 표시
-     * - (Optional) Cursor Handle 표시
-     *
-     * ## 진입 조건
-     * - Tap 이벤트로 cursor 이동 (None → Collapsed)
-     * - Range 내부 Tap (Range → Collapsed)
-     * - Handle Drag 완료 후 start == end (Hidden → Collapsed)
-     *
-     * @param offset Cursor 위치 (절대 offset, 문서 전체 기준)
-     * @param position Cursor의 화면 좌표 (UI 렌더링용)
-     */
-    data class Collapsed(
-        val offset: Int,
-        val position: PointF
-    ) : SelectionState() {
-        init {
-            require(offset >= 0) { "Collapsed offset must be >= 0, got $offset" }
-        }
-    }
 
     /**
      * Range: 텍스트가 선택된 상태 (Selection 길이 > 0)
@@ -137,26 +119,25 @@ sealed class SelectionState {
     /**
      * 현재 상태가 Selection Highlight를 표시해야 하는지 여부
      */
-    fun shouldShowSelectionHighlight(): Boolean = when (this) {
-        is None, is Collapsed -> false
-        is Range, is Hidden -> true
-    }
+    fun shouldShowSelectionHighlight(): Boolean = this is Range || this is Hidden
 
     /**
      * 현재 상태가 Selection Handles를 표시해야 하는지 여부
      */
-    fun shouldShowSelectionHandles(): Boolean = when (this) {
-        is None -> false
-        is Collapsed -> false  // Or true if cursor handle is desired
-        is Range, is Hidden -> true
-    }
+    fun shouldShowSelectionHandles(): Boolean = this is Range || this is Hidden
+
+    /**
+     * 현재 상태가 커서를 표시해야 하는지 여부
+     *
+     * None 상태일 때 커서 표시 (TextEditorEngine에서 위치 조회)
+     */
+    fun shouldShowCursor(): Boolean = this is None
 
     /**
      * 현재 상태의 디버깅 정보 출력
      */
     override fun toString(): String = when (this) {
         is None -> "SelectionState.None"
-        is Collapsed -> "SelectionState.Collapsed(offset=$offset, pos=$position)"
         is Range -> "SelectionState.Range(start=$start, end=$end, bounds=$bounds)"
         is Hidden -> "SelectionState.Hidden(prevRange=${previousRange.start}..${previousRange.end})"
     }
