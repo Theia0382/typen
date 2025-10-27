@@ -459,11 +459,10 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
                 Log.d(TAG, "State Machine: Hidden → Context Menu hidden")
             }
 
-            is com.starpiece.docunote.ui.selection.SelectionState.Collapsed,
             com.starpiece.docunote.ui.selection.SelectionState.None -> {
-                // Collapsed/None 상태: Context Menu 숨김
+                // None 상태: Context Menu 숨김
                 mainEditorView.hideContextMenu(state)
-                Log.d(TAG, "State Machine: ${state::class.simpleName} → Context Menu hidden")
+                Log.d(TAG, "State Machine: None → Context Menu hidden")
             }
         }
 

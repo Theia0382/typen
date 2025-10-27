@@ -76,6 +76,22 @@ data class WordBounds(
 }
 
 /**
+ * Hit test 결과 컨텍스트 (DOCUNOTE-63 Phase 1)
+ *
+ * hitTest 결과의 Paragraph/Section 정보를 후속 처리에 전달하기 위한 데이터 클래스입니다.
+ * Paragraph 정보 손실을 방지하고 일관된 문서 구조 참조를 보장합니다.
+ *
+ * @property paragraph Hit test로 찾은 Paragraph
+ * @property section Hit test로 찾은 Section
+ * @property offset Paragraph 내 offset
+ */
+private data class HitContext(
+    val paragraph: Paragraph,
+    val section: Section,
+    val offset: Int
+)
+
+/**
  * Clipboard 이벤트 (DOCUNOTE-33 Phase 1)
  *
  * ClipboardManager와의 통합을 위한 이벤트 타입입니다.
@@ -1759,142 +1775,131 @@ class EditorViewModel(
     // ===== DOCUNOTE-58 Phase 2: State Machine 이벤트 핸들러 =====
 
     /**
-     * Tap 이벤트 처리: Selection 해제 또는 Cursor 이동 (DOCUNOTE-58 Phase 2)
+     * Tap 이벤트 처리 (DOCUNOTE-63 Stage 3: SSoT 재설계)
      *
-     * - Selection 영역 밖 Tap → None (Selection 해제)
-     * - Selection 영역 내 Tap → Collapsed (Cursor 이동)
-     * - Selection이 없으면 → Collapsed (Cursor 이동)
-     * - Hidden 상태에서 Tap → None (Drag/Scroll 취소)
+     * 간소화된 2단계 처리:
+     * 1. 선택 해제 (항상 None으로)
+     * 2. 커서 이동 (TextEditorEngine SSoT 업데이트)
      *
      * @param tapOffset 터치 위치 (화면 좌표)
      */
-    fun handleStateMachineTap(tapOffset: android.graphics.PointF) {
-        // viewModelScope는 사용하지 않음 (동기 호출)
-        Log.d(TAG, "handleStateMachineTap() called at ($tapOffset)")
+    fun handleTap(tapOffset: android.graphics.PointF) {
+        Log.d(TAG, "handleTap() called at ($tapOffset)")
 
-        // 1. 현재 Selection 상태 확인
-        val currentState = selectionStateFlow.value
-        Log.d(TAG, "Current state: $currentState")
+        // 1. Clear selection (항상 None으로)
+        selectionManager.clearSelection()
+        Log.d(TAG, "Selection cleared")
 
-        // 2. Tap 위치의 절대 offset 계산
-        val absoluteOffset = calculateAbsoluteOffsetForStateMachine(tapOffset)
+        // 2. Hit test로 tap 위치 찾기
+        val viewportState = createCurrentViewportState()
+        val hitResult = positionCalculator.hitTest(tapOffset.x, tapOffset.y, viewportState)
 
-        // 3. DOCUNOTE-62 Phase 1: Paragraph 컨텍스트 가져오기
-        val paragraph = cursorManager.getPosition()?.paragraph
-
-        when (currentState) {
-            is com.starpiece.docunote.ui.selection.SelectionState.None -> {
-                // Collapsed로 전이 (Cursor 이동)
-                if (paragraph == null) {
-                    Log.w(TAG, "handleStateMachineTap: paragraph is null, cannot transition")
-                    return
-                }
-                Log.d(TAG, "Transition: None → Collapsed (paragraph=${paragraph.id})")
-                (selectionManager as? SelectionManagerImpl)?.transitionToCollapsed(paragraph, absoluteOffset, tapOffset)
-            }
-            is com.starpiece.docunote.ui.selection.SelectionState.Collapsed -> {
-                // 다른 위치로 Collapsed 전이 (Cursor 이동)
-                if (paragraph == null) {
-                    Log.w(TAG, "handleStateMachineTap: paragraph is null, cannot transition")
-                    return
-                }
-                Log.d(TAG, "Transition: Collapsed → Collapsed (move, paragraph=${paragraph.id})")
-                (selectionManager as? SelectionManagerImpl)?.transitionToCollapsed(paragraph, absoluteOffset, tapOffset)
-            }
-            is com.starpiece.docunote.ui.selection.SelectionState.Range -> {
-                // Range 내부 Tap인지 확인
-                if (currentState.contains(absoluteOffset)) {
-                    // Range 내부 → Collapsed (Cursor 이동)
-                    if (paragraph == null) {
-                        Log.w(TAG, "handleStateMachineTap: paragraph is null, cannot transition")
-                        return
-                    }
-                    Log.d(TAG, "Transition: Range → Collapsed (inside, paragraph=${paragraph.id})")
-                    (selectionManager as? SelectionManagerImpl)?.transitionToCollapsed(paragraph, absoluteOffset, tapOffset)
+        when (hitResult) {
+            is HitTestResult.Success -> {
+                // 3. Move cursor via TextEditorEngine (SSoT 업데이트)
+                val position = hitResult.toDocumentPositionOrNull()
+                if (position != null) {
+                    textEditorEngine.setCursorPosition(position)
+                    Log.d(TAG, "Cursor moved to paragraph=${hitResult.paragraph.id}, offset=${hitResult.localOffset}")
                 } else {
-                    // Range 외부 → None (Selection 해제)
-                    Log.d(TAG, "Transition: Range → None (outside)")
-                    (selectionManager as? SelectionManagerImpl)?.transitionToNone("Tap outside selection")
+                    Log.w(TAG, "Failed to convert hit result to DocumentPosition")
                 }
             }
-            is com.starpiece.docunote.ui.selection.SelectionState.Hidden -> {
-                // Hidden 상태에서 Tap → None (Drag/Scroll 취소)
-                Log.d(TAG, "Transition: Hidden → None (cancel drag/scroll)")
-                (selectionManager as? SelectionManagerImpl)?.transitionToNone("Tap during drag/scroll")
+            is HitTestResult.OutOfBounds -> {
+                Log.d(TAG, "Tap out of bounds at ${hitResult.clickedPoint}, ignoring")
+            }
+            is HitTestResult.NoParagraphFound -> {
+                Log.w(TAG, "No paragraph found at tap position")
+            }
+            is HitTestResult.NoRunFound -> {
+                Log.d(TAG, "No run found, cursor remains at current position")
             }
         }
+
+        // 4. Request redraw
+        updateViewState { copy(renderVersion = renderVersion + 1) }
     }
 
     /**
-     * Long Press 이벤트 처리: 텍스트 선택 (단어 단위) (DOCUNOTE-58 Phase 2)
+     * Long Press 이벤트 처리: 텍스트 선택 (단어 단위) (DOCUNOTE-63 Phase 1)
      *
-     * - 단어 범위 계산
-     * - Selection bounds 계산
-     * - Range 상태로 전이
+     * 워크플로우:
+     * 1. Hit test로 paragraph 찾기 (Paragraph 정보 보존)
+     * 2. 단어 경계 계산
+     * 3. 빈 paragraph 검증 (UI 정책: empty paragraph는 context menu 표시 안 함)
+     * 4. Selection bounds 계산 (LayoutEngine + PositionCalculator 위임)
+     * 5. Range 상태로 전이
      *
      * @param pressOffset 터치 위치 (화면 좌표)
      */
     fun handleStateMachineLongPress(pressOffset: android.graphics.PointF) {
-        // viewModelScope는 사용하지 않음 (동기 호출)
         Log.d(TAG, "handleStateMachineLongPress() called at ($pressOffset)")
 
-        // 1. Long Press 위치의 절대 offset 계산
-        val absoluteOffset = calculateAbsoluteOffsetForStateMachine(pressOffset)
-
-        // 2. 단어 범위 계산 (Start/End offset)
-        val wordRange = calculateWordRangeForStateMachine(absoluteOffset)
-        Log.d(TAG, "Word range: [${wordRange.first}, ${wordRange.second})")
-
-        // 3. Selection bounds 계산 (Run 레벨 정밀 좌표)
-        val selectionBounds = calculateSelectionBoundsForStateMachine(wordRange.first, wordRange.second)
-        Log.d(TAG, "Selection bounds: $selectionBounds")
-
-        // 4. DOCUNOTE-62 Phase 1: Paragraph 컨텍스트 가져오기
-        val paragraph = cursorManager.getPosition()?.paragraph
-        if (paragraph == null) {
-            Log.w(TAG, "handleStateMachineLongPress: paragraph is null, cannot transition to Range")
+        // 1. ✅ Hit test (paragraph 정보 보존)
+        val hitContext = hitTestAtScreenPosition(pressOffset)
+        if (hitContext == null) {
+            Log.w(TAG, "handleStateMachineLongPress: hitTest failed")
             return
         }
 
+        Log.d(TAG, "Hit test success: paragraph=${hitContext.paragraph.id}, offset=${hitContext.offset}")
+
+        // 2. 단어 경계 계산
+        val wordRange = findWordBoundaries(hitContext.paragraph, hitContext.offset)
+        Log.d(TAG, "Word range: [${wordRange.start}, ${wordRange.end})")
+
+        // 3. ✅ UI 정책: 빈 paragraph long press는 context menu 표시 안 함
+        if (wordRange.start == wordRange.end) {
+            Log.d(TAG, "Long press on empty paragraph, no context menu (UI policy)")
+            return
+        }
+
+        // 4. ✅ Selection bounds 계산 (hitTest의 paragraph 사용)
+        val selectionBounds = getSelectionBounds(
+            paragraph = hitContext.paragraph,
+            start = wordRange.start,
+            end = wordRange.end
+        )
+        Log.d(TAG, "Selection bounds: $selectionBounds")
+
         // 5. Range 상태로 전이
-        Log.d(TAG, "Transition: Any → Range (paragraph=${paragraph.id})")
+        Log.d(TAG, "Transition: Any → Range (paragraph=${hitContext.paragraph.id})")
         (selectionManager as? SelectionManagerImpl)?.transitionToRange(
-            paragraph = paragraph,
-            start = wordRange.first,
-            end = wordRange.second,
+            paragraph = hitContext.paragraph,  // ✅ 동일한 paragraph 사용
+            start = wordRange.start,
+            end = wordRange.end,
             bounds = selectionBounds
         )
     }
 
     /**
-     * Handle Drag Start 이벤트 처리: Menu 숨김 (DOCUNOTE-58 Phase 2)
+     * Handle Drag Start 이벤트 처리 (DOCUNOTE-63 Stage 3: SSoT 재설계)
      *
      * - Range → Hidden: Menu를 숨기되 Range 정보 보존
-     * - Collapsed → Hidden: Cursor Handle Drag 시작
+     * - None → Hidden: 새 Range 선택 시작
      *
      * @param dragStartOffset 드래그 시작 위치 (화면 좌표, Optional)
      */
-    fun handleStateMachineDragStart(dragStartOffset: android.graphics.PointF? = null) {
-        // viewModelScope는 사용하지 않음 (동기 호출)
-        Log.d(TAG, "handleStateMachineDragStart() called at ($dragStartOffset)")
+    fun handleDragStart(dragStartOffset: android.graphics.PointF? = null) {
+        Log.d(TAG, "handleDragStart() called at ($dragStartOffset)")
 
         val currentState = selectionStateFlow.value
         Log.d(TAG, "Current state: $currentState")
 
         when (currentState) {
+            is com.starpiece.docunote.ui.selection.SelectionState.None -> {
+                // None → Hidden: 새 Range 선택 시작
+                Log.d(TAG, "Transition: None → Hidden (new selection)")
+                (selectionManager as? SelectionManagerImpl)?.transitionToHidden(preserveRange = null)
+            }
             is com.starpiece.docunote.ui.selection.SelectionState.Range -> {
                 // Range → Hidden (previousRange 보존)
                 Log.d(TAG, "Transition: Range → Hidden")
                 (selectionManager as? SelectionManagerImpl)?.transitionToHidden(preserveRange = currentState)
             }
-            is com.starpiece.docunote.ui.selection.SelectionState.Collapsed -> {
-                // Collapsed → Hidden (임시 Range 생성)
-                Log.d(TAG, "Transition: Collapsed → Hidden")
-                (selectionManager as? SelectionManagerImpl)?.transitionToHidden(preserveRange = null)
-            }
             else -> {
-                // None, Hidden 상태에서는 무시
-                Log.w(TAG, "handleStateMachineDragStart called in ${currentState::class.simpleName} state")
+                // Hidden 상태에서는 무시
+                Log.w(TAG, "handleDragStart called in ${currentState::class.simpleName} state")
             }
         }
     }
@@ -1913,7 +1918,13 @@ class EditorViewModel(
 
         if (currentState is com.starpiece.docunote.ui.selection.SelectionState.Hidden) {
             // Hidden 상태 유지하면서 previousRange 업데이트
-            val newBounds = calculateSelectionBoundsForStateMachine(newStart, newEnd)
+            val paragraph = cursorManager.getPosition()?.paragraph
+            if (paragraph == null) {
+                Log.w(TAG, "handleStateMachineDragUpdate: paragraph is null")
+                return
+            }
+
+            val newBounds = getSelectionBounds(paragraph, newStart, newEnd)
             val updatedRange = com.starpiece.docunote.ui.selection.SelectionState.Range(newStart, newEnd, newBounds)
 
             Log.d(TAG, "Updating Hidden state with new range: [${newStart}, ${newEnd})")
@@ -1924,41 +1935,58 @@ class EditorViewModel(
     }
 
     /**
-     * Handle Drag End 이벤트 처리: Menu 복원 (DOCUNOTE-58 Phase 2)
+     * Handle Drag End 이벤트 처리 (DOCUNOTE-63 Stage 3: SSoT 재설계)
      *
-     * - Hidden → Range (start != end)
-     * - Hidden → Collapsed (start == end)
+     * - Hidden → Range (start != end): 선택 영역 설정
+     * - Hidden → None (start == end): 선택 해제 + 커서 이동
      *
      * @param finalStart 최종 Selection 시작 offset
      * @param finalEnd 최종 Selection 끝 offset
      */
-    fun handleStateMachineDragEnd(finalStart: Int, finalEnd: Int) {
-        // viewModelScope는 사용하지 않음 (동기 호출)
-        Log.d(TAG, "handleStateMachineDragEnd() called with finalStart=$finalStart, finalEnd=$finalEnd")
+    fun handleDragEnd(finalStart: Int, finalEnd: Int) {
+        Log.d(TAG, "handleDragEnd() called with finalStart=$finalStart, finalEnd=$finalEnd")
 
         val currentState = selectionStateFlow.value
 
         if (currentState is com.starpiece.docunote.ui.selection.SelectionState.Hidden) {
-            // 최종 Selection bounds 계산
-            val finalBounds = calculateSelectionBoundsForStateMachine(finalStart, finalEnd)
-
             // DOCUNOTE-62 Phase 1: Paragraph 컨텍스트 가져오기
             val paragraph = cursorManager.getPosition()?.paragraph
             if (paragraph == null) {
-                Log.w(TAG, "handleStateMachineDragEnd: paragraph is null, cannot transition")
+                Log.w(TAG, "handleDragEnd: paragraph is null, cannot transition")
                 return
             }
 
-            // Hidden → Range/Collapsed 전이
-            Log.d(TAG, "Transition: Hidden → Range/Collapsed (paragraph=${paragraph.id})")
-            (selectionManager as? SelectionManagerImpl)?.transitionFromHiddenToRangeOrCollapsed(
+            // 최종 Selection bounds 계산
+            val finalBounds = getSelectionBounds(paragraph, finalStart, finalEnd)
+
+            // Hidden → Range/None 전이 (SSoT 재설계)
+            Log.d(TAG, "Transition: Hidden → Range/None (paragraph=${paragraph.id})")
+            (selectionManager as? SelectionManagerImpl)?.transitionFromHidden(
                 paragraph = paragraph,
-                start = finalStart,
-                end = finalEnd,
+                finalStart = finalStart,
+                finalEnd = finalEnd,
                 bounds = finalBounds
             )
+
+            // finalStart == finalEnd 시 커서 이동 (SSoT)
+            if (finalStart == finalEnd) {
+                val section = textEditorEngine.getDocument().sections.find { section ->
+                    section.paragraphs.contains(paragraph)
+                }
+                if (section != null) {
+                    val run = paragraph.runs.filterIsInstance<Run>().firstOrNull()
+                    val position = DocumentPosition(
+                        section = section,
+                        paragraph = paragraph,
+                        run = run,
+                        offset = finalStart
+                    )
+                    textEditorEngine.setCursorPosition(position)
+                    Log.d(TAG, "Cursor moved to offset=$finalStart (SSoT update)")
+                }
+            }
         } else {
-            Log.w(TAG, "handleStateMachineDragEnd called in non-Hidden state")
+            Log.w(TAG, "handleDragEnd called in non-Hidden state")
         }
     }
 
@@ -2027,59 +2055,47 @@ class EditorViewModel(
     // ===== DOCUNOTE-58 Phase 2: Helper 함수 (기존 Phase 1/1.5 로직 재사용) =====
 
     /**
-     * 화면 좌표(PointF)를 문서 절대 offset으로 변환 (DOCUNOTE-58 Phase 3.1 완전한 구현)
+     * 화면 좌표로 hit test 수행하여 문서 위치 찾기 (DOCUNOTE-63 Phase 1)
      *
-     * Phase 2 문제:
-     * - screenOffset 파라미터를 무시하고 현재 커서 위치만 반환
-     * - Long Press 위치와 무관하게 항상 커서 위치에서 단어 선택
+     * PositionCalculator.hitTest()를 호출하여 터치 위치의 Paragraph/Section 정보를 획득합니다.
+     * Paragraph 정보를 HitContext로 반환하여 후속 처리에서 일관된 참조를 보장합니다.
      *
-     * Phase 3.1 해결:
-     * - PositionCalculator.hitTest()를 사용하여 터치 좌표 정확히 변환
-     * - ViewportState 생성 (줌 1.0, 스크롤 0 - v1.0 단순 버전)
-     * - Hit test 실패 시 커서 위치 fallback
+     * 아키텍처 원칙:
+     * - ViewModel은 오케스트레이션만 수행 (계산 로직은 PositionCalculator에 위임)
+     * - Paragraph 정보 손실 방지 (HitContext로 보존)
+     * - 명시적 실패 표현 (null 반환)
      *
-     * @param screenOffset 화면 터치 좌표 (픽셀)
-     * @return 문서 절대 offset (0-based)
+     * @param screenPos 화면 터치 좌표 (픽셀)
+     * @return HitContext (paragraph, section, offset) 또는 null (hit test 실패)
      */
-    private fun calculateAbsoluteOffsetForStateMachine(screenOffset: android.graphics.PointF): Int {
-        Log.d(TAG, "calculateAbsoluteOffsetForStateMachine: screenOffset=$screenOffset")
+    private fun hitTestAtScreenPosition(screenPos: android.graphics.PointF): HitContext? {
+        Log.d(TAG, "hitTestAtScreenPosition: screenPos=$screenPos")
 
         try {
-            // Step 1: ViewportState 생성 (v1.0 단순 버전)
             val viewportState = createCurrentViewportState()
+            val hitResult = positionCalculator.hitTest(screenPos.x, screenPos.y, viewportState)
 
-            // Step 2: PositionCalculator.hitTest() 사용
-            val hitResult = positionCalculator.hitTest(screenOffset.x, screenOffset.y, viewportState)
-
-            // Step 3: Hit test 결과 처리
             return when (hitResult) {
                 is HitTestResult.Success -> {
-                    // Hit test 성공
-                    val absoluteOffset = calculateAbsoluteOffset(
-                        hitResult.section,
-                        hitResult.paragraph,
-                        hitResult.localOffset
-                    )
-
+                    // ✅ Paragraph 정보 보존
                     Log.d(TAG, "Hit test SUCCESS: section=${hitResult.section.id}, " +
-                               "paragraph=${hitResult.paragraph.id}, offset=${hitResult.localOffset}, " +
-                               "absoluteOffset=$absoluteOffset")
-
-                    absoluteOffset
+                               "paragraph=${hitResult.paragraph.id}, offset=${hitResult.localOffset}")
+                    HitContext(
+                        paragraph = hitResult.paragraph,
+                        section = hitResult.section,
+                        offset = hitResult.localOffset
+                    )
                 }
                 is HitTestResult.NoParagraphFound,
                 is HitTestResult.NoRunFound,
                 is HitTestResult.OutOfBounds -> {
-                    // Hit test 실패: 빈 영역 클릭 또는 범위 밖
-                    Log.w(TAG, "Hit test MISS: $hitResult, using cursor fallback")
-                    cursorManager.getPosition()?.offset ?: 0
+                    Log.w(TAG, "Hit test failed: $hitResult")
+                    null  // ✅ 명시적 실패 표현
                 }
             }
-
         } catch (e: Exception) {
-            // 오류 발생 시 fallback
-            Log.e(TAG, "Error in calculateAbsoluteOffsetForStateMachine", e)
-            return cursorManager.getPosition()?.offset ?: 0
+            Log.e(TAG, "Error in hitTestAtScreenPosition", e)
+            return null
         }
     }
 
@@ -2140,63 +2156,50 @@ class EditorViewModel(
         return absoluteOffset
     }
 
-    /**
-     * 절대 offset을 기준으로 단어 범위 계산 (DOCUNOTE-58 Phase 2)
-     *
-     * Phase 1 로직 재사용: findWordBoundaries()
-     *
-     * @param offset 절대 offset (Paragraph 내)
-     * @return Pair(start, end)
-     */
-    private fun calculateWordRangeForStateMachine(offset: Int): Pair<Int, Int> {
-        val currentCursor = cursorManager.getPosition() ?: kotlin.run {
-            Log.w(TAG, "calculateWordRangeForStateMachine: cursor position is null, returning (0, 5)")
-            return Pair(0, 5)
-        }
-        val paragraph = currentCursor.paragraph
-
-        // Phase 1 로직 재사용
-        val wordBounds = findWordBoundaries(paragraph, offset)
-
-        Log.d(TAG, "calculateWordRangeForStateMachine: word bounds [${wordBounds.start}, ${wordBounds.end})")
-        return Pair(wordBounds.start, wordBounds.end)
-    }
 
     /**
-     * Selection 영역의 bounds 계산 (Run 레벨 정밀 좌표) (DOCUNOTE-58 Phase 2)
+     * Selection 영역의 화면 좌표 bounds 계산 (DOCUNOTE-63 Phase 1)
      *
-     * Phase 1.5 로직 재사용: calculateRunLevelBounds()
+     * LayoutEngine에서 Run-level 정밀 bounds를 계산하고
+     * PositionCalculator로 화면 좌표 변환을 위임합니다.
      *
-     * @param start Selection 시작 offset (Paragraph 내)
-     * @param end Selection 끝 offset (Paragraph 내)
-     * @return Selection 영역의 RectF (화면 좌표)
+     * 아키텍처 원칙:
+     * - ViewModel은 오케스트레이션만 수행
+     * - LayoutEngine: 레이아웃 계산 담당 (EMU bounds)
+     * - PositionCalculator: 좌표 변환 담당 (EMU → Pixel)
+     * - 수동 좌표 변환 제거 (Clean Architecture 준수)
+     *
+     * @param paragraph Selection이 속한 Paragraph (hitTest 결과)
+     * @param start Selection 시작 offset
+     * @param end Selection 끝 offset
+     * @return Selection 영역의 화면 bounds (픽셀)
      */
-    private fun calculateSelectionBoundsForStateMachine(start: Int, end: Int): android.graphics.RectF {
-        val currentCursor = cursorManager.getPosition() ?: kotlin.run {
-            Log.w(TAG, "calculateSelectionBoundsForStateMachine: cursor position is null, using fallback")
+    private fun getSelectionBounds(paragraph: Paragraph, start: Int, end: Int): android.graphics.RectF {
+        Log.d(TAG, "getSelectionBounds: paragraph=${paragraph.id}, range=[$start, $end)")
+
+        try {
+            // ✅ LayoutEngine에서 정밀 selection bounds 계산 (EMU)
+            val selectionBoundsEMU = layoutEngine.getSelectionBounds(
+                paragraph = paragraph,
+                startOffset = start,
+                endOffset = end
+            )
+
+            if (selectionBoundsEMU == null || selectionBoundsEMU.isEmpty()) {
+                Log.w(TAG, "getSelectionBounds: invalid bounds from LayoutEngine, using fallback")
+                return android.graphics.RectF(0f, 0f, 100f, 20f)
+            }
+
+            // ✅ PositionCalculator로 화면 좌표 변환 위임
+            val screenBounds = positionCalculator.documentToScreenRect(selectionBoundsEMU)
+
+            Log.d(TAG, "getSelectionBounds: EMU=$selectionBoundsEMU → Screen=$screenBounds")
+            return screenBounds
+
+        } catch (e: Exception) {
+            Log.e(TAG, "Error in getSelectionBounds", e)
             return android.graphics.RectF(0f, 0f, 100f, 20f)
         }
-        val paragraph = currentCursor.paragraph
-
-        // Phase 1.5 로직: Run 레벨 bounds 계산
-        // 간단한 구현: Paragraph의 전체 bounds 사용 (Phase 3에서 정확한 Run-level 계산)
-        val paragraphBounds = getParagraphBounds(paragraph)
-
-        if (paragraphBounds.isEmpty()) {
-            Log.w(TAG, "calculateSelectionBoundsForStateMachine: empty paragraph bounds, using fallback")
-            return android.graphics.RectF(0f, 0f, 100f, 20f)
-        }
-
-        // EMU → 픽셀 변환
-        val dpi = (positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
-        val left = com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel(paragraphBounds.left, dpi)
-        val top = com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel(paragraphBounds.top, dpi)
-        val right = com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel(paragraphBounds.right, dpi)
-        val bottom = com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel(paragraphBounds.bottom, dpi)
-
-        val bounds = android.graphics.RectF(left, top, right, bottom)
-        Log.d(TAG, "calculateSelectionBoundsForStateMachine: bounds=$bounds (Phase 2 임시 구현)")
-        return bounds
     }
 
     /**

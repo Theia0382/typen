@@ -685,10 +685,10 @@ class MainEditorView @JvmOverloads constructor(
                         if (vm != null) {
                             // TODO: 실제 finalStart, finalEnd 계산 (Phase 3)
                             // 현재는 임시 구현
-                            vm.handleStateMachineDragEnd(0, 10) // 임시 offset
+                            vm.handleDragEnd(0, 10) // 임시 offset
 
                             // Context Menu는 observeSelectionState()에서 자동 표시됨
-                            Log.d(TAG, "State Machine Drag End completed → Context Menu will be shown by State Machine")
+                            Log.d(TAG, "Drag End completed → Context Menu will be shown (SSoT)")
                         }
                     }
 
@@ -743,10 +743,10 @@ class MainEditorView @JvmOverloads constructor(
     private fun handleTap(screenX: Float, screenY: Float) {
         Log.d(TAG, "handleTap() called at ($screenX, $screenY)")
 
-        // DOCUNOTE-58 Step 4: State Machine 기반 Tap 처리
+        // DOCUNOTE-63 Stage 3: SSoT 기반 Tap 처리
         viewModel?.let { vm ->
             val tapOffset = android.graphics.PointF(screenX, screenY)
-            vm.handleStateMachineTap(tapOffset)
+            vm.handleTap(tapOffset)
         }
 
         // 명시적 UI 업데이트 (State Machine 전이 후 즉시 반영)
