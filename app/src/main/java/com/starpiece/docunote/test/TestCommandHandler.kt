@@ -276,4 +276,168 @@ class TestCommandHandler private constructor(
             appendLine("Length: ${totalText.length} characters")
         }
     }
+
+    /**
+     * 입력 모드 전환
+     *
+     * @param mode "TEXT" 또는 "HANDWRITING"
+     */
+    fun setInputMode(mode: String) {
+        scope.launch {
+            val inputMode = when (mode.uppercase()) {
+                "TEXT" -> com.starpiece.docunote.presentation.ui.input.InputMode.TextInput
+                "HANDWRITING" -> com.starpiece.docunote.presentation.ui.input.InputMode.HandwritingInput
+                else -> {
+                    Log.e(TAG, "Invalid input mode: $mode (use TEXT or HANDWRITING)")
+                    return@launch
+                }
+            }
+            viewModel.setInputMode(inputMode)
+            Log.d(TAG, "setInputMode: $mode")
+        }
+    }
+
+    /**
+     * 펜 설정 변경
+     *
+     * @param penType "NORMAL", "PRESSURE", "HIGHLIGHTER"
+     * @param color 색상 (16진수, 예: "#FF0000")
+     * @param width 굵기 (Float, 예: "2.0")
+     */
+    fun setPenConfig(penType: String, color: String, width: String) {
+        scope.launch {
+            val type = when (penType.uppercase()) {
+                "NORMAL" -> com.starpiece.docunote.domain.handwriting.model.PenType.PEN
+                "PRESSURE" -> com.starpiece.docunote.domain.handwriting.model.PenType.PRESSURE_PEN
+                "HIGHLIGHTER" -> com.starpiece.docunote.domain.handwriting.model.PenType.HIGHLIGHTER
+                else -> {
+                    Log.e(TAG, "Invalid pen type: $penType (use NORMAL, PRESSURE, HIGHLIGHTER)")
+                    return@launch
+                }
+            }
+
+            val colorInt = try {
+                android.graphics.Color.parseColor(color)
+            } catch (e: Exception) {
+                Log.e(TAG, "Invalid color: $color (use HEX format like #FF0000)")
+                0xFF000000.toInt()
+            }
+
+            val widthFloat = width.toFloatOrNull() ?: run {
+                Log.e(TAG, "Invalid width: $width (use float like 2.0)")
+                2.0f
+            }
+
+            val config = com.starpiece.docunote.domain.handwriting.model.PenConfig(
+                penType = type,
+                color = colorInt,
+                baseWidth = widthFloat
+            )
+
+            viewModel.setPenConfig(config)
+            Log.d(TAG, "setPenConfig: type=$penType, color=$color, width=$widthFloat")
+        }
+    }
+
+    /**
+     * 손글씨 스트로크 그리기
+     *
+     * 제약사항:
+     * - ViewModel을 통한 간접 구현 (Activity/View 접근 불가)
+     * - 실제 터치 이벤트 시뮬레이션은 제한적
+     *
+     * 대안:
+     * - StrokeEngine을 통해 직접 Stroke 추가
+     * - 경로 데이터를 파싱하여 StrokePoint 리스트 생성
+     *
+     * @param path 좌표 경로 (예: "100,200;150,250;200,300")
+     */
+    fun drawStroke(path: String) {
+        scope.launch {
+            Log.w(TAG, "drawStroke: Direct stroke simulation not implemented")
+            Log.w(TAG, "  Path: $path")
+            Log.w(TAG, "  Limitation: ViewModel cannot access Activity/View for touch events")
+            Log.w(TAG, "  Alternative: Use manual touch or ADB input swipe for testing")
+        }
+    }
+
+    /**
+     * 손글씨 상태 조회
+     *
+     * Document의 DrawingElement와 Stroke 정보를 로그로 출력합니다.
+     */
+    fun getHandwritingState(): String {
+        return buildString {
+            val document = viewModel.textEditorEngine.getDocument()
+            val viewState = viewModel.viewState.value
+
+            appendLine("========== Handwriting State ==========")
+
+            var totalDrawingElements = 0
+            var totalStrokes = 0
+
+            document.sections.forEachIndexed { sectionIdx, section ->
+                section.paragraphs.forEachIndexed { paraIdx, paragraph ->
+                    val drawingElements = paragraph.elements.filterIsInstance<com.starpiece.docunote.domain.document.model.DrawingElement>()
+
+                    if (drawingElements.isNotEmpty()) {
+                        appendLine("Section $sectionIdx, Paragraph $paraIdx:")
+
+                        drawingElements.forEachIndexed { elemIdx, element ->
+                            appendLine("  DrawingElement $elemIdx:")
+                            appendLine("    Strokes: ${element.strokes.size}")
+                            appendLine("    Bounds: ${element.bounds}")
+
+                            element.strokes.forEachIndexed { strokeIdx, stroke ->
+                                appendLine("      Stroke $strokeIdx:")
+                                appendLine("        Points: ${stroke.points.size}")
+                                appendLine("        PenType: ${stroke.penType}")
+                                appendLine("        Color: #${Integer.toHexString(stroke.color)}")
+                                appendLine("        BaseWidth: ${stroke.baseWidth}pt")
+                            }
+
+                            totalStrokes += element.strokes.size
+                        }
+
+                        totalDrawingElements += drawingElements.size
+                    }
+                }
+            }
+
+            appendLine("========== Summary ==========")
+            appendLine("Total DrawingElements: $totalDrawingElements")
+            appendLine("Total Strokes: $totalStrokes")
+            appendLine("Input Mode: ${viewState.inputMode.displayName()}")
+        }
+    }
+
+    /**
+     * DRAW 탭 전환
+     *
+     * 제약사항:
+     * - TestCommandHandler는 ViewModel만 접근 가능
+     * - ToolbarPanel은 Activity의 View이므로 직접 접근 불가
+     *
+     * 대안:
+     * - ADB input tap으로 DRAW 탭 버튼 클릭
+     * - 또는 EditorActivity에 public 메서드 추가
+     */
+    fun switchToDrawTab() {
+        Log.w(TAG, "switchToDrawTab: Not implemented")
+        Log.w(TAG, "  Limitation: TestCommandHandler cannot access ToolbarPanel (View layer)")
+        Log.w(TAG, "  Alternative: Use ADB input tap <X> <Y> to click DRAW tab button")
+        Log.w(TAG, "  Workaround: Manually switch to DRAW tab before testing")
+    }
+
+    /**
+     * 스타일러스 전용 모드 설정
+     *
+     * @param enabled true: 스타일러스만 인식, false: 터치도 인식 (테스트용)
+     */
+    fun setStylusOnlyMode(enabled: Boolean) {
+        scope.launch {
+            viewModel.setStylusOnlyMode(enabled)
+            Log.d(TAG, "setStylusOnlyMode: $enabled")
+        }
+    }
 }

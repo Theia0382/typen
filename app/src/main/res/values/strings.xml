@@ -49,6 +49,49 @@
     <string name="section_shapes">도형</string>
     <string name="tool_line">선</string>
 
+    <!-- DRAW tab (MVP Phase 2 - Handwriting Module Integration) -->
+    <!-- Tab name -->
+    <string name="tab_draw">DRAW</string>
+
+    <!-- Section titles -->
+    <string name="section_input_mode">입력 모드</string>
+    <string name="section_pen_type">펜 타입</string>
+    <string name="section_pen_color">펜 색상</string>
+    <string name="section_pen_thickness">펜 굵기</string>
+    <string name="section_tools">도구</string>
+
+    <!-- Input modes -->
+    <string name="input_mode_text">텍스트</string>
+    <string name="input_mode_handwriting">손글씨</string>
+
+    <!-- Pen types -->
+    <string name="pen_type_normal">일반 펜</string>
+    <string name="pen_type_pressure">압력 펜</string>
+    <string name="pen_type_highlighter">형광펜</string>
+
+    <!-- Pen thickness -->
+    <string name="pen_thickness_value">%.1fpt</string>
+
+    <!-- Tools -->
+    <string name="tool_undo">실행 취소</string>
+    <string name="tool_redo">다시 실행</string>
+
+    <!-- Stylus mode (Phase 2) -->
+    <string name="stylus_only_mode_label">스타일러스 전용</string>
+    <string name="stylus_only_mode_description_on">펜 입력만 인식, 터치 무시</string>
+    <string name="stylus_only_mode_description_off">펜과 터치 모두 인식 (속도 기반 필압)</string>
+
+    <!-- Content descriptions (접근성) -->
+    <string name="cd_input_mode_text">텍스트 입력 모드</string>
+    <string name="cd_input_mode_handwriting">손글씨 입력 모드</string>
+    <string name="cd_pen_type_normal">일반 펜 선택</string>
+    <string name="cd_pen_type_pressure">압력 펜 선택</string>
+    <string name="cd_pen_type_highlighter">형광펜 선택</string>
+    <string name="cd_pen_color">펜 색상 %s</string>
+    <string name="cd_pen_thickness_slider">펜 굵기 조절</string>
+    <string name="cd_undo">실행 취소</string>
+    <string name="cd_redo">다시 실행</string>
+
     <!-- Layout tab (Phase 2) -->
     <string name="section_page_settings">페이지 설정</string>
     <string name="label_paper_size">용지 크기</string>
@@ -59,4 +102,9 @@
     <!-- MVP Phase indicators -->
     <string name="mvp_phase_2">Phase 2</string>
     <string name="mvp_disabled">비활성</string>
+
+    <!-- Context Menu (DOCUNOTE-33 Phase 3) -->
+    <string name="menu_copy">복사</string>
+    <string name="menu_paste">붙여넣기</string>
+    <string name="menu_delete">삭제</string>
 </resources>

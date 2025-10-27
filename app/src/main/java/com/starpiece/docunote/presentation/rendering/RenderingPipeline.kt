@@ -7,7 +7,9 @@ import android.graphics.Rect
 import android.graphics.Typeface
 import android.util.Log
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DrawingElement
 import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphElement
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PositionCalculator
@@ -22,7 +24,7 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  * - 전체 문서 렌더링 조정
  * - 무효화 관리 (변경된 Paragraph 추적)
  * - 뷰포트 기반 부분 렌더링
- * - 텍스트 + 커서 렌더링 통합
+ * - 텍스트 + 손글씨 + 커서 렌더링 통합
  *
  * MVP Phase 1 간소화:
  * - 단일 레이어 (텍스트만)
@@ -30,9 +32,9 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  * - 단순 무효화 (전체 vs Paragraph 단위)
  * - 순차 렌더링 (병렬 처리 없음)
  *
- * Phase 2 확장:
- * - LayerManager 도입
- * - 손글씨 레이어 추가
+ * Phase 2 확장 (현재):
+ * - LayerManager 없이 순차 렌더링
+ * - 손글씨 레이어 추가 (텍스트 위에 렌더링)
  * - 레이어별 무효화
  * - 60Hz 성능 목표
  *
@@ -41,6 +43,12 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  * - Bitmap 캐싱
  * - Hardware acceleration
  * - 120Hz 최적화
+ *
+ * 렌더링 순서:
+ * 1. 용지 배경
+ * 2. 텍스트 레이어 (Document 텍스트)
+ * 3. 손글씨 레이어 (DrawingElement)
+ * 4. 커서 레이어
  *
  * 사용 예:
  * ```kotlin
@@ -52,11 +60,13 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  * @property positionCalculator 좌표 변환기 (EMU ↔ Pixel)
  * @property textRenderer 텍스트 렌더러 (기본값: 새 인스턴스)
  * @property cursorRenderer 커서 렌더러 (기본값: 새 인스턴스)
+ * @property handwritingRenderer 손글씨 렌더러 (기본값: 새 인스턴스, Phase 2+)
  * @property viewportManager 뷰포트 관리자 (기본값: 새 인스턴스)
  * @property renderCache 렌더링 캐시 (기본값: 새 인스턴스)
  *
  * @see TextRenderer
  * @see CursorRenderer
+ * @see com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
  * @see ViewportManager
  * @see RenderCache
  */
@@ -64,8 +74,12 @@ class RenderingPipeline(
     private val positionCalculator: PositionCalculator,
     internal val textRenderer: TextRenderer = TextRenderer(positionCalculator),
     internal val cursorRenderer: CursorRenderer = CursorRenderer(),
+    internal val handwritingRenderer: com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer? = null,  // private → internal (Phase 2 변경)
     private val viewportManager: ViewportManager = ViewportManager(),
-    private val renderCache: RenderCache = RenderCache()
+    private val renderCache: RenderCache = RenderCache(),
+    private val layerManager: com.starpiece.docunote.presentation.rendering.layer.LayerManager? = null,  // Phase 3: LayerManager 통합
+    private val compositeRenderer: com.starpiece.docunote.presentation.rendering.layer.CompositeRenderer? = null,  // Phase 3: CompositeRenderer 통합
+    private val selectionRenderer: SelectionRenderer = SelectionRenderer(positionCalculator, textRenderer)  // Phase 2: 선택 영역 렌더러 추가
 ) {
     /**
      * 실제 화면 DPI (멤버 변수화)
@@ -214,7 +228,7 @@ class RenderingPipeline(
 
         Log.d("RenderingPipeline", "renderDocument() - visibleParagraphs=${visibleParagraphs.size}")
 
-        // 3. 각 Paragraph 렌더링
+        // 3. 각 Paragraph 렌더링 (텍스트 레이어)
         visibleParagraphs.forEach { paragraph ->
             val bounds = getParagraphBounds(paragraph)
 
@@ -229,6 +243,9 @@ class RenderingPipeline(
             // Phase 2+: if (renderCache.isInvalidated(paragraph))
             renderParagraph(canvas, paragraph, bounds)
         }
+
+        // 3.5. 손글씨 레이어 렌더링 (Phase 2+)
+        renderHandwritingLayer(canvas, document, getParagraphBounds)
 
         // 4. 커서 렌더링
         cursorPosition?.let { position ->
@@ -247,9 +264,13 @@ class RenderingPipeline(
      * - IME 관련 일시적 UI 상태(커서, Composing 텍스트)는 MainEditorView에서 처리
      * - 이를 통해 렌더링 순서를 완전히 제어 가능
      *
+     * Phase 2: 선택 영역 추가
+     * - 선택 영역 하이라이트 렌더링 (텍스트 위, 커서 아래)
+     *
      * 책임:
      * - 영속적인 문서 콘텐츠 렌더링
      * - 용지 배경, Paragraph, Run 렌더링
+     * - 선택 영역 하이라이트 (Phase 2+)
      * - Baseline 캐싱
      *
      * 제외:
@@ -258,18 +279,26 @@ class RenderingPipeline(
      * @param canvas 렌더링 대상 Canvas
      * @param document 렌더링할 Document
      * @param getParagraphBounds Paragraph의 EMU 좌표 조회 함수
+     * @param selection 선택 영역 (null이면 렌더링 안 함, Phase 2+)
      *
      * 플로우:
      * 1. 용지 배경 렌더링
      * 2. 가시 영역 Paragraph 조회
      * 3. 각 Paragraph 렌더링 (baseline 캐싱 포함)
-     * 4. 무효화 목록 초기화
+     * 4. 선택 영역 렌더링 (Phase 2+)
+     * 5. 무효화 목록 초기화
+     *
+     * 렌더링 순서 (Z-Order):
+     * 1. 배경 (용지)
+     * 2. 텍스트 (TextLayer, Z-Order 0)
+     * 3. **선택 영역 하이라이트** (Phase 2, Z-Order 1)
+     * 4. 커서 (최상위, MainEditorView에서 처리)
      *
      * 사용 예:
      * ```kotlin
      * override fun onDraw(canvas: Canvas) {
      *     // 1. Document 렌더링 (Pipeline 위임)
-     *     pipeline.renderDocumentOnly(canvas, document) { p -> vm.getParagraphBounds(p) }
+     *     pipeline.renderDocumentOnly(canvas, document, { p -> vm.getParagraphBounds(p) }, vm.selectionState.value)
      *
      *     // 2. IME 상태 렌더링 (View 제어)
      *     renderIMEState(canvas, vm)
@@ -284,8 +313,62 @@ class RenderingPipeline(
     fun renderDocumentOnly(
         canvas: Canvas,
         document: Document,
-        getParagraphBounds: (Paragraph) -> RectEMU
+        getParagraphBounds: (Paragraph) -> RectEMU,
+        selection: com.starpiece.docunote.domain.editor.model.Selection? = null
     ) {
+        // Phase 3: LayerManager + CompositeRenderer 사용 (있는 경우)
+        if (layerManager != null && compositeRenderer != null) {
+            Log.d("RenderingPipeline", "renderDocumentOnly() - using LayerManager + CompositeRenderer")
+
+            // CompositeRenderer로 모든 레이어 렌더링
+            val viewport = viewportManager.getViewport()
+            compositeRenderer.render(canvas, viewport, actualDPI)
+
+            // 선택 영역 렌더링 (LayerManager 경로에서도 필요)
+            selection?.let { sel ->
+                if (!sel.isEmpty()) {
+                    // Paragraph의 EMU 좌표 얻기
+                    val bounds = getParagraphBounds(sel.paragraph)
+
+                    if (!bounds.isEmpty()) {
+                        // Paragraph의 baseline Y 좌표 가져오기 (캐시에서, 또는 즉시 계산)
+                        val baselineY = getBaselineY(sel.paragraph) ?: run {
+                            // 캐시에 없으면 즉시 계산하고 캐싱
+                            val calculated = calculateBaselineY(sel.paragraph, bounds)
+                            baselineCache[sel.paragraph] = calculated
+                            Log.d("RenderingPipeline", "renderDocumentOnly() - baseline calculated on-the-fly: $calculated")
+                            calculated
+                        }
+
+                        val topLeft = positionCalculator.documentToScreenPixel(bounds.left, bounds.top)
+
+                        // Canvas 상태 저장
+                        canvas.save()
+
+                        // Paragraph 시작점으로 translate
+                        canvas.translate(topLeft.x, 0f)
+
+                        // 선택 영역 렌더링 (baseline Y 전달)
+                        selectionRenderer.renderSelection(canvas, sel, baselineY)
+
+                        // Canvas 상태 복원
+                        canvas.restore()
+
+                        Log.d("RenderingPipeline", "renderDocumentOnly() - selection rendered (LayerManager path) at baselineY=$baselineY")
+                    } else {
+                        Log.w("RenderingPipeline", "renderDocumentOnly() - empty bounds for selected paragraph, skipping selection rendering")
+                    }
+                }
+            }
+
+            // 무효화 목록 초기화
+            renderCache.clear()
+            return
+        }
+
+        // Phase 2 이전 로직: 기존 순차 렌더링 (호환성 유지)
+        Log.d("RenderingPipeline", "renderDocumentOnly() - using legacy rendering (no LayerManager)")
+
         // 1. 용지 배경 렌더링
         renderPageBackground(canvas, document)
 
@@ -294,7 +377,7 @@ class RenderingPipeline(
 
         Log.d("RenderingPipeline", "renderDocumentOnly() - visibleParagraphs=${visibleParagraphs.size}")
 
-        // 3. 각 Paragraph 렌더링
+        // 3. 각 Paragraph 렌더링 (텍스트 레이어)
         visibleParagraphs.forEach { paragraph ->
             val bounds = getParagraphBounds(paragraph)
 
@@ -305,6 +388,43 @@ class RenderingPipeline(
 
             // Paragraph 렌더링 (baseline 캐싱 포함)
             renderParagraph(canvas, paragraph, bounds)
+        }
+
+        // 3.5. 손글씨 레이어 렌더링 (Phase 2+)
+        renderHandwritingLayer(canvas, document, getParagraphBounds)
+
+        // 3.6. 선택 영역 렌더링 (Phase 2+)
+        // 선택 영역이 있고, 비어있지 않으면 렌더링
+        selection?.let { sel ->
+            if (!sel.isEmpty()) {
+                // Paragraph의 baseline Y 좌표 가져오기 (캐시에서)
+                val baselineY = getBaselineY(sel.paragraph)
+
+                if (baselineY != null) {
+                    // baseline 정보가 있으면 선택 영역 렌더링
+                    // (renderParagraph에서 baseline이 캐싱되어 있어야 함)
+
+                    // Paragraph의 EMU 좌표 얻기
+                    val bounds = getParagraphBounds(sel.paragraph)
+                    val topLeft = positionCalculator.documentToScreenPixel(bounds.left, bounds.top)
+
+                    // Canvas 상태 저장
+                    canvas.save()
+
+                    // Paragraph 시작점으로 translate
+                    canvas.translate(topLeft.x, 0f)
+
+                    // 선택 영역 렌더링 (baseline Y 전달)
+                    selectionRenderer.renderSelection(canvas, sel, baselineY)
+
+                    // Canvas 상태 복원
+                    canvas.restore()
+
+                    Log.d("RenderingPipeline", "renderDocumentOnly() - selection rendered at baselineY=$baselineY")
+                } else {
+                    Log.w("RenderingPipeline", "renderDocumentOnly() - baseline not cached for selected paragraph, skipping selection rendering")
+                }
+            }
         }
 
         // 4. 무효화 목록 초기화
@@ -403,14 +523,20 @@ class RenderingPipeline(
             return
         }
 
-        // Paragraph 시작 위치를 화면 좌표로 변환
-        val topLeft = positionCalculator.documentToScreenPixel(bounds.left, bounds.top)
+        // ✅ FIX: getParagraphScreenPosition() 사용 (DRY 준수)
+        // PositionCalculator.findRunAt()과 정확히 동일한 좌표 계산
+        val viewportState = com.starpiece.docunote.domain.layout.ViewportState(
+            viewport = viewportManager.getViewport(),
+            dpi = actualDPI
+        )
+        val position = positionCalculator.getParagraphScreenPosition(bounds, viewportState)
+        val paragraphStartX = position.x
 
         val firstRunText = paragraph.runs.filterIsInstance<Run>().firstOrNull()?.text ?: "(empty)"
-        Log.d("RenderingPipeline", "renderParagraph() - text='$firstRunText', boundsEMU(top=${bounds.top}, bottom=${bounds.bottom}), screenY=${topLeft.y}, baselineY=$baselineY, runs=${paragraph.runs.size}")
+        Log.d("RenderingPipeline", "renderParagraph() - text='$firstRunText', boundsEMU(top=${bounds.top}, bottom=${bounds.bottom}), paragraphStartX=$paragraphStartX, baselineY=$baselineY, runs=${paragraph.runs.size}")
 
         // 현재 X 위치 (Run 누적)
-        var currentX = topLeft.x
+        var currentX = paragraphStartX
 
         // 각 Run 렌더링
         paragraph.runs.forEach { element ->
@@ -441,6 +567,72 @@ class RenderingPipeline(
     }
 
     /**
+     * 손글씨 레이어 렌더링
+     *
+     * Document의 모든 DrawingElement를 렌더링합니다.
+     *
+     * Phase 2: 기본 구현
+     * - 모든 Section, Paragraph를 순회
+     * - DrawingElement를 찾아서 HandwritingRenderer에 위임
+     * - 뷰포트 밖 요소는 스킵 (최적화)
+     *
+     * Phase 3+:
+     * - 레이어별 Z-order 지원
+     * - 선택된 요소 하이라이트
+     * - 그림자 효과
+     *
+     * @param canvas Android Canvas 객체
+     * @param document 렌더링할 문서
+     * @param getParagraphBounds Paragraph bounds 조회 함수
+     *
+     * 주의:
+     * - handwritingRenderer가 null이면 아무것도 렌더링하지 않습니다 (Phase 1 호환성)
+     * - DrawingElement의 bounds가 뷰포트와 겹치는 것만 렌더링 (최적화)
+     */
+    private fun renderHandwritingLayer(
+        canvas: Canvas,
+        document: Document,
+        getParagraphBounds: (Paragraph) -> RectEMU
+    ) {
+        // handwritingRenderer가 없으면 스킵 (Phase 1 호환성)
+        if (handwritingRenderer == null) {
+            return
+        }
+
+        Log.d("RenderingPipeline", "renderHandwritingLayer() - start")
+
+        var drawingElementCount = 0
+
+        // 모든 Section, Paragraph를 순회
+        document.sections.forEach { section ->
+            section.paragraphs.forEach { paragraph ->
+                // Paragraph의 모든 요소 검사
+                paragraph.elements.forEach { element ->
+                    // DrawingElement만 처리
+                    if (element is DrawingElement) {
+                        // 빈 DrawingElement 스킵
+                        if (element.isEmpty()) {
+                            return@forEach
+                        }
+
+                        // DrawingElement 렌더링
+                        try {
+                            handwritingRenderer.renderDrawingElement(canvas, element)
+                            drawingElementCount++
+
+                            Log.d("RenderingPipeline", "Rendered DrawingElement: id=${element.id}, strokes=${element.getStrokeCount()}")
+                        } catch (e: Exception) {
+                            Log.e("RenderingPipeline", "Failed to render DrawingElement: ${element.id}", e)
+                        }
+                    }
+                }
+            }
+        }
+
+        Log.d("RenderingPipeline", "renderHandwritingLayer() - completed, drawingElements=$drawingElementCount")
+    }
+
+    /**
      * 커서 렌더링
      *
      * 지정된 위치에 커서를 렌더링합니다.
@@ -459,6 +651,18 @@ class RenderingPipeline(
      * - Paragraph bounds가 비어있으면 렌더링하지 않습니다.
      * - Run이 null인 경우 Paragraph 시작 위치에 기본 커서 표시
      */
+    /**
+     * DOCUNOTE-63 Stage 4: DEPRECATED
+     *
+     * Cursor rendering is now handled by CursorRenderer directly using SSoT pattern.
+     * This method is no longer used and will be removed in future versions.
+     *
+     * @see CursorRenderer.render
+     */
+    @Deprecated(
+        message = "Cursor rendering moved to CursorRenderer with SSoT pattern",
+        level = DeprecationLevel.WARNING
+    )
     fun renderCursor(
         canvas: Canvas,
         cursorPosition: DocumentPosition,
@@ -547,8 +751,9 @@ class RenderingPipeline(
 
         Log.d("RenderingPipeline", "renderCursor() - x=$cursorX, y=$cursorTopY, height=$cursorHeight, baselineY=$baselineY")
 
-        // 4. 커서 렌더링
-        cursorRenderer.render(canvas, cursorX, cursorTopY, cursorHeight)
+        // 4. 커서 렌더링 (DOCUNOTE-63 Stage 4: Deprecated - CursorRenderer handles it now)
+        // cursorRenderer.render(canvas, cursorX, cursorTopY, cursorHeight)  // Old signature, no longer exists
+        Log.w("RenderingPipeline", "renderCursor() is deprecated - cursor rendering handled by CursorRenderer with SSoT pattern")
     }
 
     /**
@@ -614,13 +819,21 @@ class RenderingPipeline(
      *
      * MVP: 무효화 추적만, 실제 재렌더링은 renderDocument() 호출 시
      * Phase 2+: 자동 재렌더링 트리거
+     * Phase 3: LayerManager가 있으면 TextLayer 무효화
      *
      * 용도:
      * - TextEditorEngine에서 텍스트 변경 시 호출
      * - 서식 변경 시
      */
     fun invalidate(paragraph: Paragraph) {
-        renderCache.invalidate(paragraph)
+        // Phase 3: LayerManager가 있으면 TextLayer 무효화
+        if (layerManager != null) {
+            layerManager.invalidateLayer("text_layer")
+        } else {
+            // Phase 2 이전 로직: RenderCache 사용
+            renderCache.invalidate(paragraph)
+        }
+
         // Paragraph 무효화 시 baseline 캐시도 제거
         baselineCache.remove(paragraph)
     }
@@ -631,6 +844,8 @@ class RenderingPipeline(
      * 모든 Paragraph를 무효화합니다.
      * 다음 렌더링 시 전체 문서를 재렌더링합니다.
      *
+     * Phase 3: LayerManager가 있으면 모든 레이어 무효화
+     *
      * 용도:
      * - 스크롤 시
      * - 줌 레벨 변경 시
@@ -638,7 +853,14 @@ class RenderingPipeline(
      * - 테마 변경 시
      */
     fun invalidateAll() {
-        renderCache.invalidateAll()
+        // Phase 3: LayerManager가 있으면 모든 레이어 무효화
+        if (layerManager != null) {
+            layerManager.invalidateAll()
+        } else {
+            // Phase 2 이전 로직: RenderCache 사용
+            renderCache.invalidateAll()
+        }
+
         // 전체 무효화 시 baseline 캐시도 전체 초기화
         baselineCache.clear()
     }

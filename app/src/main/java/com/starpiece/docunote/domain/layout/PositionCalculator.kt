@@ -28,28 +28,44 @@ import com.starpiece.docunote.domain.layout.model.*
  * - 줌/패닝 지원
  * - 공간 인덱싱 최적화
  *
- * 사용 예:
+ * 좌표 공간 정의 (Phase 2 명확화):
+ * - Screen Space: 디바이스 화면 좌표 (원점 = 화면 왼쪽 상단)
+ * - Content Space: 문서 콘텐츠 좌표 (원점 = 문서 첫 페이지 왼쪽 상단)
+ * - Document EMU: .docx 표준 좌표 (원점 = 문서 시작점)
+ *
+ * 사용 예 (Phase 3):
  * ```kotlin
  * val calculator = PositionCalculatorImpl(document, screenDensity)
  *
- * // 사용자 터치 처리
- * val position = calculator.hitTest(touchX, touchY)
- * textEditor.setCursor(position.paragraph, position.run, position.offset)
+ * // 사용자 터치 처리 (Stateless - ViewportState 전달)
+ * val viewportState = ViewportState(viewport = currentViewport, dpi = calculator.getDPI())
+ * val result = calculator.hitTest(touchX, touchY, viewportState)
+ * when (result) {
+ *     is HitTestResult.Success -> {
+ *         textEditor.setCursor(result.paragraph, result.run, result.localOffset)
+ *     }
+ *     else -> { /* Handle failure */ }
+ * }
  *
- * // 손글씨 입력 처리
+ * // 손글씨 입력 처리 (Screen Space 좌표 그대로 전달)
  * val coord = calculator.screenToDocumentEMU(touchX, touchY)
  * handwritingEngine.addStrokePoint(coord.x_EMU, coord.y_EMU)
  * ```
  */
 interface PositionCalculator {
 
+
     /**
      * 화면 픽셀 좌표를 문서 EMU 좌표로 변환
      *
      * 손글씨/도형 입력 시 터치 좌표를 문서 좌표로 변환하는 데 사용됩니다.
      *
-     * @param screenX 화면 픽셀 X 좌표
-     * @param screenY 화면 픽셀 Y 좌표
+     * Phase 3 개선:
+     * - 단순 픽셀 → EMU 변환 (viewport 변환 없음)
+     * - 손글씨 모듈은 스크롤 없이 고정 화면에서 동작한다고 가정
+     *
+     * @param screenX 화면 픽셀 X 좌표 (Screen Space)
+     * @param screenY 화면 픽셀 Y 좌표 (Screen Space)
      * @return 문서 EMU 좌표 + 소속 Section/Paragraph
      *
      * MVP 간소화:
@@ -57,7 +73,7 @@ interface PositionCalculator {
      * - Section 단순 순차 탐색
      * - 화면 범위 클램핑 (화면 밖 좌표를 경계로 보정)
      *
-     * Phase 2+: 줌 레벨 지원, 이진 탐색
+     * Phase 4+: 줌 레벨 지원, 이진 탐색, 스크롤 보정
      */
     fun screenToDocumentEMU(screenX: Float, screenY: Float): DocumentCoordinate
 
@@ -78,32 +94,115 @@ interface PositionCalculator {
      */
     fun documentToScreenPixel(emuX: Int, emuY: Int): ScreenCoordinate
 
+
     /**
-     * 화면 터치 좌표로 문서 위치 찾기 (Hit Test)
+     * 화면 터치 좌표로 문서 위치 찾기 (Stateless 버전)
      *
-     * 텍스트 입력 시 커서 위치 설정에 사용됩니다.
+     * Phase 2 개선:
+     * - Viewport 상태를 파라미터로 전달받아 Stateless 보장
+     * - 실패 시 구체적인 원인을 HitTestResult로 반환
+     * - when 표현식으로 모든 케이스 처리 강제
      *
      * @param screenX 화면 픽셀 X 좌표
      * @param screenY 화면 픽셀 Y 좌표
-     * @return 문서 위치 (Section, Paragraph, Run, offset)
+     * @param viewportState Viewport 상태 스냅샷
+     * @return HitTestResult (성공 또는 실패 원인)
      *
-     * MVP 간소화:
-     * - Paragraph 레벨까지만 정확
-     * - Run/offset은 Paragraph 시작점으로 근사 (항상 0)
-     * - DrawingElement는 무시
-     *
-     * Phase 2+:
-     * - Run 레벨 정밀도
-     * - 문자 단위 정확한 offset 계산
-     * - DrawingElement, ImageElement 지원
+     * 사용 예:
+     * ```kotlin
+     * when (val result = positionCalculator.hitTest(x, y, viewportState)) {
+     *     is HitTestResult.Success -> {
+     *         selectionManager.setSelection(result.paragraph, result.localOffset, result.localOffset)
+     *     }
+     *     is HitTestResult.OutOfBounds -> {
+     *         Log.w(TAG, "Clicked outside document bounds")
+     *     }
+     *     is HitTestResult.NoParagraphFound -> {
+     *         // Fallback 처리
+     *     }
+     *     is HitTestResult.NoRunFound -> {
+     *         // Fallback 처리
+     *     }
+     * }
+     * ```
      */
-    fun hitTest(screenX: Float, screenY: Float): DocumentPosition
+    fun hitTest(
+        screenX: Float,
+        screenY: Float,
+        viewportState: ViewportState
+    ): HitTestResult
+
+    /**
+     * Paragraph의 화면 시작 좌표 계산 (DOCUNOTE-33: DRY 원칙 준수)
+     *
+     * Paragraph의 EMU 경계를 화면 픽셀 좌표로 변환합니다.
+     * RenderingPipeline과 HitTest가 동일한 좌표를 사용하도록 보장합니다.
+     *
+     * 이 메서드는 다음을 고려합니다:
+     * - EMU → Pixel 변환 (DPI 기반)
+     * - Zoom level 적용
+     * - 향후: Viewport offset, 스크롤 위치
+     *
+     * **DRY 원칙**: 이 메서드를 통해 Paragraph 좌표 계산 로직을 단일화하여
+     * PositionCalculator.findRunAt()과 RenderingPipeline.renderParagraph()가
+     * 동일한 계산 방식을 사용하도록 보장합니다.
+     *
+     * @param paragraphBounds Paragraph EMU 경계 (LayoutEngine 제공 또는 직접 계산)
+     * @param viewportState Viewport 상태 (DPI, 스크롤 offset 등)
+     * @return Paragraph 시작 위치 (screen pixel, topLeft)
+     *
+     * 사용 예:
+     * ```kotlin
+     * // PositionCalculator.findRunAt()
+     * val position = getParagraphScreenPosition(paragraphBounds, viewportState)
+     * val paragraphStartX = position.x
+     *
+     * // RenderingPipeline.renderParagraph()
+     * val position = positionCalculator.getParagraphScreenPosition(bounds, viewportState)
+     * val paragraphStartX = position.x
+     * ```
+     */
+    fun getParagraphScreenPosition(
+        paragraphBounds: RectEMU,
+        viewportState: ViewportState
+    ): android.graphics.PointF
+
+    /**
+     * 문서 좌표 사각형을 화면 좌표 사각형으로 변환 (DOCUNOTE-33 Phase 2)
+     *
+     * 선택 영역(RectEMU)을 화면 픽셀 좌표(RectF)로 변환합니다.
+     * Context Menu 표시 위치 계산에 사용됩니다.
+     *
+     * 변환 과정:
+     * 1. 좌상단(left, top)과 우하단(right, bottom) 점을 화면 좌표로 변환
+     * 2. documentToScreenPixel() 메서드 재사용
+     * 3. DPI, Zoom level 고려
+     *
+     * @param rect 문서 좌표 사각형 (EMU)
+     * @return 화면 좌표 사각형 (픽셀)
+     *
+     * 사용 예:
+     * ```kotlin
+     * // ContextMenuPresenter에서 사용
+     * val selectionBounds: RectEMU = selectionManager.getSelectionBounds()
+     * val screenBounds: RectF = positionCalculator.documentToScreenRect(selectionBounds)
+     * val menuX = screenBounds.centerX() - menuWidth / 2
+     * val menuY = screenBounds.top - menuHeight - 10f
+     * ```
+     */
+    fun documentToScreenRect(rect: RectEMU): android.graphics.RectF
 }
 
 /**
- * PositionCalculator 기본 구현 (MVP Phase 1)
+ * PositionCalculator 기본 구현 (Stateless, Thread-safe)
  *
  * 화면과 문서 좌표 간 변환 및 hit test를 수행합니다.
+ *
+ * Phase 3 개선:
+ * - 완전한 Stateless 설계 (모든 상태는 파라미터로 전달)
+ * - Thread-safe (내부 상태 없음, Pure Functions)
+ * - hitTest()는 ViewportState 파라미터 사용
+ * - HitTestResult로 실패 원인 명확화
  *
  * @property document 대상 문서
  * @property screenDensity 디바이스 화면 DPI (예: 320.0)
@@ -111,7 +210,7 @@ interface PositionCalculator {
  * MVP 간소화:
  * - 줌 레벨 1.0 고정
  * - 단순 순차 탐색
- * - Paragraph 레벨 hit test만 지원
+ * - Run 레벨 hit test 지원
  * - LayoutEngine 의존성 제거 (간소화를 위해 직접 계산)
  */
 class PositionCalculatorImpl(
@@ -126,6 +225,7 @@ class PositionCalculatorImpl(
     // MVP: 고정값 사용, Phase 2에서 동적으로 변경
     private var screenWidth: Float = 2560f  // 일반적인 태블릿 가로 해상도
     private var screenHeight: Float = 1600f // 일반적인 태블릿 세로 해상도
+
 
     /**
      * 화면 크기 설정
@@ -151,7 +251,12 @@ class PositionCalculatorImpl(
         return screenDensity * 160f
     }
 
+
+
     override fun screenToDocumentEMU(screenX: Float, screenY: Float): DocumentCoordinate {
+        // MVP Phase 3: 단순 픽셀 → EMU 변환 (viewport 변환 없음)
+        // 손글씨 모듈은 스크롤 없이 고정 화면에서 동작한다고 가정
+
         // 1. 화면 범위 클램핑 (화면 밖 좌표 보정)
         val clampedX = screenX.coerceIn(0f, screenWidth)
         val clampedY = screenY.coerceIn(0f, screenHeight)
@@ -161,7 +266,7 @@ class PositionCalculatorImpl(
         val emuX = CoordinateSystem.pixelToEMU(clampedX, dpi)
         val emuY = CoordinateSystem.pixelToEMU(clampedY, dpi)
 
-        Log.d("PositionCalculator", "screenToDocumentEMU() - screenY=$screenY → emuY=$emuY (dpi=$dpi)")
+        Log.d("PositionCalculator", "screenToDocumentEMU() - screen($screenX, $screenY) → EMU($emuX, $emuY) [dpi=$dpi]")
 
         // 3. EMU 좌표로 Section 찾기
         val section = findSectionAt(emuY) ?: run {
@@ -192,39 +297,139 @@ class PositionCalculatorImpl(
         return ScreenCoordinate(pixelX, pixelY)
     }
 
-    override fun hitTest(screenX: Float, screenY: Float): DocumentPosition {
-        Log.d("PositionCalculator", "hitTest() - screenX=$screenX, screenY=$screenY")
+    override fun getParagraphScreenPosition(
+        paragraphBounds: RectEMU,
+        viewportState: ViewportState
+    ): android.graphics.PointF {
+        // 현재 구현: ViewportState를 받지만 dpi만 사용
+        // 향후: viewport.left, viewport.top을 고려한 offset 계산 가능
 
-        // 1. 화면 좌표 → 문서 좌표 변환
-        val coord = screenToDocumentEMU(screenX, screenY)
+        val topLeft = documentToScreenPixel(
+            paragraphBounds.left,
+            paragraphBounds.top
+        )
 
-        // Paragraph 인덱스 찾기 (디버깅용)
-        val paragraphIndex = coord.section.paragraphs.indexOf(coord.paragraph)
-        Log.d("PositionCalculator", "hitTest() - Found paragraph at index=$paragraphIndex, text='${coord.paragraph.runs.filterIsInstance<Run>().firstOrNull()?.text}'")
+        Log.d("PositionCalculator", "getParagraphScreenPosition: bounds.left=${paragraphBounds.left}, bounds.top=${paragraphBounds.top} → topLeft.x=${topLeft.x}, topLeft.y=${topLeft.y}")
 
-        // 2. Paragraph 내에서 Run 찾기
-        val (targetRun, runStartX) = findRunAt(coord.paragraph, screenX) ?: run {
-            // Run을 찾지 못한 경우: Paragraph 시작점
-            Log.d("PositionCalculator", "hitTest() - No run found, using paragraph start")
-            return DocumentPosition(
-                section = coord.section,
-                paragraph = coord.paragraph,
-                run = coord.paragraph.runs.firstOrNull() as? Run,
-                offset = 0
-            )
+        // 향후 확장: Viewport offset 적용
+        // val adjustedX = topLeft.x - viewportState.viewport.left
+        // val adjustedY = topLeft.y - viewportState.viewport.top
+
+        return android.graphics.PointF(topLeft.x, topLeft.y)
+    }
+
+    override fun documentToScreenRect(rect: RectEMU): android.graphics.RectF {
+        // 1. 각 꼭짓점을 화면 좌표로 변환
+        val topLeft = documentToScreenPixel(rect.left, rect.top)
+        val bottomRight = documentToScreenPixel(rect.right, rect.bottom)
+
+        // 2. RectF 생성
+        val screenRect = android.graphics.RectF(
+            topLeft.x,
+            topLeft.y,
+            bottomRight.x,
+            bottomRight.y
+        )
+
+        Log.d("PositionCalculator", "documentToScreenRect: EMU($rect) → Screen($screenRect)")
+
+        return screenRect
+    }
+
+
+    /**
+     * 신규 Stateless hitTest 구현 (Phase 2)
+     *
+     * Viewport 상태를 파라미터로 받아 정확한 좌표 변환을 수행합니다.
+     * 실패 시 구체적인 원인을 HitTestResult로 반환합니다.
+     */
+    override fun hitTest(
+        screenX: Float,
+        screenY: Float,
+        viewportState: ViewportState
+    ): HitTestResult {
+        Log.d("PositionCalculator", "hitTest(stateless) - screen=($screenX, $screenY), viewport=${viewportState.viewport}")
+
+        // 1. Screen Space → Content Space 변환 (viewportState 사용)
+        val (contentX, contentY) = screenToContentCoordinatesStateless(screenX, screenY, viewportState)
+
+        // 2. 화면 범위 클램핑
+        val clampedX = contentX.coerceIn(0f, screenWidth)
+        val clampedY = contentY.coerceIn(0f, screenHeight)
+
+        // 3. 픽셀 → EMU 변환
+        val emuX = CoordinateSystem.pixelToEMU(clampedX, viewportState.dpi)
+        val emuY = CoordinateSystem.pixelToEMU(clampedY, viewportState.dpi)
+
+        Log.d("PositionCalculator", "  → content=($contentX, $contentY) → EMU=($emuX, $emuY)")
+
+        // 4. Section 찾기
+        val section = findSectionAt(emuY)
+        if (section == null) {
+            Log.w("PositionCalculator", "  → No section found (empty document)")
+            return HitTestResult.NoParagraphFound(section = null)
         }
 
-        // 3. Run 내에서 정확한 문자 offset 계산
+        // 5. Paragraph 찾기
+        val paragraph = findParagraphAt(section, emuY)
+        if (paragraph == null) {
+            Log.w("PositionCalculator", "  → No paragraph found in section ${section.id}")
+            return HitTestResult.NoParagraphFound(section = section)
+        }
+
+        val paragraphIndex = section.paragraphs.indexOf(paragraph)
+        val firstRunText = paragraph.runs.filterIsInstance<Run>().firstOrNull()?.text ?: "(empty)"
+        Log.d("PositionCalculator", "  → Found paragraph[$paragraphIndex] text='$firstRunText'")
+
+        // 6. Run 찾기
+        val runResult = findRunAt(paragraph, screenX, viewportState)
+        if (runResult == null) {
+            Log.w("PositionCalculator", "  → No run found in paragraph")
+            return HitTestResult.NoRunFound(paragraph = paragraph)
+        }
+
+        val (targetRun, runStartX) = runResult
+
+        // 7. Run 내 offset 계산
         val offset = getOffsetInRun(targetRun, screenX, runStartX)
 
-        Log.d("PositionCalculator", "hitTest() - Final result: paragraphIndex=$paragraphIndex, run='${targetRun.text}', offset=$offset")
+        Log.d("PositionCalculator", "  → Success: run='${targetRun.text}', offset=$offset")
 
-        return DocumentPosition(
-            section = coord.section,
-            paragraph = coord.paragraph,
+        return HitTestResult.Success(
+            section = section,
+            paragraph = paragraph,
             run = targetRun,
-            offset = offset
+            localOffset = offset
         )
+    }
+
+
+    /**
+     * Screen Space → Content Space 변환 (Stateless 버전)
+     *
+     * viewportState 파라미터를 사용하여 변환합니다.
+     *
+     * @param screenX Screen Space X 좌표 (픽셀)
+     * @param screenY Screen Space Y 좌표 (픽셀)
+     * @param viewportState Viewport 상태
+     * @return Content Space 좌표 (픽셀)
+     */
+    private fun screenToContentCoordinatesStateless(
+        screenX: Float,
+        screenY: Float,
+        viewportState: ViewportState
+    ): Pair<Float, Float> {
+        // viewport.top이 scrollY를 나타냄
+        // viewport.bottom - viewport.top이 가시 영역 높이
+        val scrollY = viewportState.viewport.top.toFloat()
+        val headerHeightPx = 0f // ViewportState에서는 이미 반영된 것으로 가정
+
+        val contentX = screenX
+        val contentY = screenY + scrollY - headerHeightPx
+
+        Log.d("PositionCalculator", "screenToContentCoordinatesStateless() - screen($screenX, $screenY) → content($contentX, $contentY) [scrollY=$scrollY]")
+
+        return Pair(contentX, contentY)
     }
 
     // ========================================================================
@@ -408,11 +613,14 @@ class PositionCalculatorImpl(
      * Paragraph의 모든 Run을 순회하며 화면 X 좌표에 해당하는 Run을 찾습니다.
      * 각 Run의 시작 X 좌표도 함께 반환하여 offset 계산에 사용합니다.
      *
+     * DOCUNOTE-33 FIX: getParagraphScreenPosition() 사용하여 DRY 준수
+     *
      * @param paragraph 대상 Paragraph
      * @param screenX 화면 X 좌표 (픽셀)
+     * @param viewportState Viewport 상태
      * @return (타겟 Run, Run 시작 X 좌표) 또는 null (Run을 찾지 못한 경우)
      */
-    private fun findRunAt(paragraph: Paragraph, screenX: Float): Pair<Run, Float>? {
+    private fun findRunAt(paragraph: Paragraph, screenX: Float, viewportState: ViewportState): Pair<Run, Float>? {
         // Paragraph의 경계 영역 가져오기 (LayoutEngine 없이 직접 계산)
         val paragraphBounds = getParagraphBoundsDirectly(paragraph)
         if (paragraphBounds.isEmpty()) {
@@ -420,9 +628,12 @@ class PositionCalculatorImpl(
             return null
         }
 
-        // Paragraph 시작 X 좌표 (픽셀)
-        val dpi = getDPI()
-        val paragraphStartX = CoordinateSystem.emuToPixel(paragraphBounds.left, dpi)
+        // ✅ FIX: getParagraphScreenPosition() 사용 (DRY 준수)
+        // RenderingPipeline.renderParagraph()와 정확히 동일한 좌표 계산
+        val position = getParagraphScreenPosition(paragraphBounds, viewportState)
+        val paragraphStartX = position.x
+
+        Log.d("PositionCalculator", "findRunAt: paragraphStartX=$paragraphStartX (from bounds.left=${paragraphBounds.left} EMU)")
 
         // 각 Run의 시작 X 좌표 누적
         var currentX = paragraphStartX

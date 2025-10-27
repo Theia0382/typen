@@ -31,6 +31,11 @@ data class EditorViewState(
     val inputMode: InputMode = InputMode.TextInput,
     val composingText: String = "",
 
+    // 스타일러스 전용 모드 (Phase 2)
+    // - true: 스타일러스만 인식, 터치 무시
+    // - false: 스타일러스 + 터치 모두 인식
+    val stylusOnlyMode: Boolean = true,
+
     // Undo/Redo (Phase 2)
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,

@@ -42,6 +42,19 @@
         android:background="@android:color/transparent"
         android:enabled="false" />
 
+    <!-- DRAW 탭 버튼 (MVP Phase 2 - Handwriting Module) -->
+    <Button
+        android:id="@+id/tab_draw_button"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:text="@string/tab_draw"
+        android:textSize="@dimen/text_size_normal"
+        android:textColor="@color/text_secondary"
+        android:background="@android:color/transparent"
+        android:enabled="true" />
+
     <!-- LAYOUT 탭 버튼 (Phase 2) -->
     <Button
         android:id="@+id/tab_layout_button"

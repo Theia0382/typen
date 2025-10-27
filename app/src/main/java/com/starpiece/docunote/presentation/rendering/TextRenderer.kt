@@ -375,6 +375,33 @@ class TextRenderer(
     }
 
     /**
+     * Run의 텍스트 너비 측정 (픽셀)
+     *
+     * 커서 X 좌표 계산 시 사용됩니다.
+     * Run의 서식(폰트, 크기, Bold, Italic)을 반영하여 정확한 너비를 측정합니다.
+     *
+     * Phase 2 Clean Architecture 완성 (방안 C):
+     * - MainEditorView에서 Paint 생성 로직 제거
+     * - TextRenderer가 모든 텍스트 메트릭 계산 책임
+     * - SRP (Single Responsibility Principle) 준수
+     *
+     * @param run 측정할 Run
+     * @param text 측정할 텍스트 (Run.text의 일부일 수 있음)
+     * @return 텍스트 너비 (픽셀)
+     *
+     * 사용 예:
+     * ```kotlin
+     * // 커서 이전 텍스트 너비 계산
+     * val textBeforeCursor = run.text.substring(0, cursorOffset)
+     * val width = textRenderer.measureWidthPixel(run, textBeforeCursor)
+     * ```
+     */
+    fun measureWidthPixel(run: Run, text: String): Float {
+        val paint = createPaint(run.format)
+        return paint.measureText(text)
+    }
+
+    /**
      * Composing 텍스트 렌더링 (IME 조합 중)
      *
      * 한글, 중국어, 일본어 등 IME에서 조합 중인 텍스트를

@@ -59,12 +59,12 @@ class EditorComponentInitializer(private val activity: EditorActivity) {
      * @param savedInstanceState 저장된 상태 (null이면 새 Activity 시작)
      * @return InitializationResult ViewModel과 Views를 포함하는 결과 객체
      */
-    fun initializeWithoutInputHandlers(savedInstanceState: Bundle?): InitializationResult {
+    fun initializeWithoutInputHandlers(savedInstanceState: Bundle?, editorView: android.view.View): InitializationResult {
         Log.d("ComponentInitializer", "Starting component initialization (without input handlers)")
 
         setupWindow()
         setupWindowInsets()
-        setupViewModel()  // ViewModel을 먼저 초기화 (ToolbarPanel이 필요)
+        setupViewModel(editorView)  // ViewModel을 먼저 초기화 (ToolbarPanel이 필요)
         setupViews()
         connectViewModel()
 
@@ -157,17 +157,26 @@ class EditorComponentInitializer(private val activity: EditorActivity) {
      *
      * ViewModelProvider를 사용하여 EditorViewModel을 생성합니다.
      * DocunoteApplication에서 DocumentRepository를 주입받습니다 (DI 준비).
+     *
+     * Phase 2 개선:
+     * - EditorActivity가 TextInputViewProvider를 구현
+     * - Factory에 viewProvider(activity) 전달
      */
-    private fun setupViewModel() {
-        Log.d("ComponentInitializer", "Setting up ViewModel")
+    private fun setupViewModel(editorView: android.view.View) {
+        Log.d("ComponentInitializer", "Setting up ViewModel with editorView")
 
         val app = activity.application as DocunoteApplication
         viewModel = ViewModelProvider(
             activity,
-            EditorViewModelFactory(activity, app.documentRepository)
+            EditorViewModelFactory(
+                context = activity,
+                documentRepository = app.documentRepository,
+                viewProvider = activity,  // Activity가 TextInputViewProvider 구현
+                editorView = editorView  // DOCUNOTE-33 Phase 4: Context Menu anchor
+            )
         )[EditorViewModel::class.java]
 
-        Log.d("ComponentInitializer", "ViewModel created successfully")
+        Log.d("ComponentInitializer", "ViewModel created successfully with editorView")
     }
 
     /**

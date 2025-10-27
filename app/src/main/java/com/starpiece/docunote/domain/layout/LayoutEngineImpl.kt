@@ -1,9 +1,12 @@
 package com.starpiece.docunote.domain.layout
 
+import android.content.res.Resources
+import android.util.Log
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.presentation.rendering.TextRenderer
 
 /**
  * LayoutEngine 기본 구현 (MVP Phase 1)
@@ -12,12 +15,17 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * - Paragraph 단위 레이아웃 계산
  * - 레이아웃 무효화 관리
  * - Paragraph bounds 캐싱 및 조회
+ * - Run 레벨 텍스트 폭 측정 (Phase 1.5+)
  *
  * MVP Phase 1 간소화:
  * - 전체 문서 재계산만 지원 (증분 업데이트 없음)
  * - 단순 수직 스택 레이아웃
  * - Paragraph 높이 추정 (정확한 텍스트 측정 없음)
  * - 순차 탐색만 사용 (공간 인덱싱 없음)
+ *
+ * Phase 1.5 개선:
+ * - TextRenderer 통합으로 정밀한 텍스트 폭 측정
+ * - Selection bounds 정확도 개선
  *
  * Phase 2+ 개선 계획:
  * - TextRenderer 통합으로 정확한 높이 측정
@@ -27,18 +35,22 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * 사용 예:
  * ```kotlin
- * val layoutEngine = LayoutEngineImpl()
+ * val layoutEngine = LayoutEngineImpl(textRenderer)
  * layoutEngine.calculateLayout(document)
  *
  * val bounds = layoutEngine.getParagraphBounds(paragraph)
  * println("Paragraph 위치: (${bounds.left}, ${bounds.top})")
  * ```
  *
+ * @property textRenderer 텍스트 폭 측정용 렌더러 (Phase 1.5+)
+ *
  * @see LayoutEngine
  * @see CoordinateSystem
  * @see RectEMU
  */
-class LayoutEngineImpl : LayoutEngine {
+class LayoutEngineImpl(
+    private val textRenderer: TextRenderer? = null
+) : LayoutEngine {
 
     /**
      * 레이아웃 계산 결과 캐시 (Paragraph ID → 경계 영역)
@@ -215,6 +227,161 @@ class LayoutEngineImpl : LayoutEngine {
 
         // 모든 Paragraph bounds의 bottom 값 중 최댓값 찾기
         return layoutCache.values.maxOfOrNull { it.bottom } ?: 0
+    }
+
+    /**
+     * 선택 영역의 정밀한 bounds를 계산합니다 (Phase 1.5 완전 구현)
+     *
+     * Run 레벨에서 실제 텍스트 폭을 측정하여 정확한 selection bounds를 반환합니다.
+     * Paragraph 전체 폭이 아닌, 선택된 텍스트의 실제 픽셀 폭을 계산합니다.
+     *
+     * 알고리즘:
+     * 1. 유효성 검증 (offset 범위 체크)
+     * 2. Paragraph bounds 가져오기 (기준점)
+     * 3. 선택 영역에 해당하는 Run들 찾기 및 offset 매핑
+     * 4. TextRenderer로 각 Run의 실제 텍스트 폭 측정
+     * 5. Screen Pixel → EMU 변환
+     * 6. 정밀한 RectEMU 반환
+     *
+     * Phase 1.5 구현:
+     * - TextRenderer.measureWidthPixel() 사용
+     * - Run의 폰트 속성(family, size, style, weight) 반영
+     * - 여러 Run에 걸친 selection 처리
+     * - Context Menu 위치 정확도 개선 (3158px → ~100-200px)
+     *
+     * @param paragraph 선택 영역이 속한 Paragraph
+     * @param startOffset Paragraph 내에서의 선택 시작 offset (inclusive)
+     * @param endOffset Paragraph 내에서의 선택 종료 offset (exclusive)
+     * @return 선택 영역의 정밀한 bounds (EMU 단위), 유효하지 않거나 TextRenderer 없으면 null
+     */
+    override fun getSelectionBounds(
+        paragraph: Paragraph,
+        startOffset: Int,
+        endOffset: Int
+    ): RectEMU? {
+        // 1. 유효성 검증
+        if (startOffset < 0 || endOffset < startOffset) {
+            Log.w(TAG, "getSelectionBounds() - Invalid selection offsets: [$startOffset, $endOffset)")
+            return null
+        }
+
+        // TextRenderer가 없으면 정밀 측정 불가 (fallback to Paragraph bounds)
+        if (textRenderer == null) {
+            Log.w(TAG, "getSelectionBounds() - TextRenderer not available, falling back to paragraph bounds")
+            val paragraphBounds = getParagraphBounds(paragraph)
+            return if (paragraphBounds == RectEMU.empty()) null else paragraphBounds
+        }
+
+        // 2. Paragraph bounds 가져오기 (기준점)
+        val paragraphBounds = layoutCache[paragraph.id] ?: run {
+            Log.w(TAG, "getSelectionBounds() - Paragraph not found in layoutCache: ${paragraph.id}")
+            return null
+        }
+
+        Log.d(TAG, "getSelectionBounds() - paragraph=${paragraph.id}, startOffset=$startOffset, endOffset=$endOffset")
+
+        // 3. 선택 영역의 Run들 찾기 및 offset 매핑
+        val selectedRuns = mutableListOf<Triple<Run, Int, Int>>()  // (run, relativeStart, relativeEnd)
+        var currentOffset = 0
+
+        for (run in paragraph.runs) {
+            val runLength = run.text.length
+            val runEnd = currentOffset + runLength
+
+            // 이 Run이 선택 영역과 겹치는지 확인
+            if (runEnd > startOffset && currentOffset < endOffset) {
+                val relativeStart = maxOf(0, startOffset - currentOffset)
+                val relativeEnd = minOf(runLength, endOffset - currentOffset)
+                selectedRuns.add(Triple(run, relativeStart, relativeEnd))
+                Log.d(TAG, "  Found run in selection: text='${run.text}', relativeStart=$relativeStart, relativeEnd=$relativeEnd")
+            }
+
+            currentOffset = runEnd
+        }
+
+        if (selectedRuns.isEmpty()) {
+            Log.w(TAG, "getSelectionBounds() - No runs found in selection range")
+            return null
+        }
+
+        Log.d(TAG, "  Total runs in selection: ${selectedRuns.size}")
+
+        // 4. TextRenderer를 사용한 실제 텍스트 폭 측정
+        var accumulatedWidth = 0f
+        var selectionStartX = 0f  // 선택 영역 시작 X 좌표 (픽셀)
+        var isFirstRun = true
+
+        for ((run, relativeStart, relativeEnd) in selectedRuns) {
+            // Run 시작 전까지의 텍스트 폭 (offset)
+            if (relativeStart > 0) {
+                val textBefore = run.text.substring(0, relativeStart)
+                val widthBefore = textRenderer.measureWidthPixel(run, textBefore)
+
+                if (isFirstRun) {
+                    selectionStartX += widthBefore
+                }
+
+                Log.d(TAG, "    Run offset: textBefore='$textBefore', widthBefore=$widthBefore px")
+            }
+
+            // 선택된 부분의 텍스트 폭
+            val selectedText = run.text.substring(relativeStart, relativeEnd)
+            val selectedWidth = textRenderer.measureWidthPixel(run, selectedText)
+            accumulatedWidth += selectedWidth
+
+            Log.d(TAG, "    Selected text: '$selectedText', width=$selectedWidth px")
+
+            isFirstRun = false
+        }
+
+        Log.d(TAG, "  Accumulated width: $accumulatedWidth px, selectionStartX=$selectionStartX px")
+
+        // 5. EMU 단위로 변환하여 RectEMU 생성
+        val currentX = CoordinateSystem.emuToPixel(paragraphBounds.left, getDPI())
+        val leftPixel = currentX + selectionStartX
+        val rightPixel = leftPixel + accumulatedWidth
+
+        val leftEMU = pixelsToEMU(leftPixel)
+        val rightEMU = pixelsToEMU(rightPixel)
+
+        Log.d(TAG, "  Result bounds: left=$leftEMU EMU, right=$rightEMU EMU, width=${rightEMU - leftEMU} EMU")
+        Log.d(TAG, "  Pixel coordinates: left=$leftPixel px, right=$rightPixel px, width=$accumulatedWidth px")
+
+        return RectEMU(
+            left = leftEMU,
+            top = paragraphBounds.top,
+            right = rightEMU,
+            bottom = paragraphBounds.bottom
+        )
+    }
+
+    /**
+     * Screen pixels를 EMU (English Metric Units)로 변환합니다.
+     *
+     * @param pixels Screen pixel 값
+     * @return EMU 값 (1 inch = 914,400 EMU)
+     */
+    private fun pixelsToEMU(pixels: Float): Int {
+        val dpi = getDPI()
+        return CoordinateSystem.pixelToEMU(pixels, dpi)
+    }
+
+    /**
+     * 현재 화면의 DPI를 가져옵니다.
+     *
+     * @return DPI 값, 가져올 수 없으면 기본값 (160 DPI)
+     */
+    private fun getDPI(): Float {
+        return try {
+            Resources.getSystem().displayMetrics.densityDpi.toFloat()
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to get DPI from Resources, using default: ${CoordinateSystem.DEFAULT_DPI}", e)
+            CoordinateSystem.DEFAULT_DPI
+        }
+    }
+
+    companion object {
+        private const val TAG = "LayoutEngineImpl"
     }
 
     // ========================================================================

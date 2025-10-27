@@ -1,0 +1,152 @@
+package com.starpiece.docunote.domain.handwriting.model
+
+/**
+ * 펜 설정
+ *
+ * 손글씨 입력 시 사용할 펜의 설정을 정의합니다.
+ * Immutable data class로 구현되어 설정 변경 시 새 인스턴스를 생성합니다.
+ *
+ * MVP Phase 2:
+ * - 기본 펜 설정 (타입, 색상, 굵기)
+ * - 필압 범위 설정 (최소/최대 굵기)
+ * - 투명도 설정
+ *
+ * Phase 3+:
+ * - 질감 효과 설정
+ * - 필압 곡선 커스터마이징
+ * - 펜 프리셋 저장/불러오기
+ *
+ * @property penType 펜 타입
+ * @property color 색상 (ARGB 형식)
+ * @property baseWidth 기본 선 굵기 (Points 단위)
+ * @property minWidth PRESSURE_PEN 최소 굵기 (Points 단위)
+ * @property maxWidth PRESSURE_PEN 최대 굵기 (Points 단위)
+ * @property alpha 투명도 (0 ~ 255)
+ */
+data class PenConfig(
+    val penType: PenType = PenType.PEN,
+    val color: Int = 0xFF000000.toInt(),  // ARGB, 기본값: 검정
+    val baseWidth: Float = 2.0f,          // Points 단위
+    val minWidth: Float = 1.0f,           // PRESSURE_PEN 최소 굵기
+    val maxWidth: Float = 4.0f,           // PRESSURE_PEN 최대 굵기
+    val alpha: Int = 255                  // 0 ~ 255
+) {
+    /**
+     * 설정 유효성 검증
+     *
+     * 모든 설정 값이 유효한 범위 내에 있는지 확인합니다.
+     *
+     * @return 모든 설정이 유효하면 true
+     */
+    fun validate(): Boolean {
+        return baseWidth > 0 &&
+                minWidth > 0 &&
+                maxWidth >= minWidth &&  // >= 허용 (highlighter처럼 고정 굵기 지원)
+                alpha in 0..255
+    }
+
+    /**
+     * 색상 변경
+     *
+     * 새 색상으로 설정된 PenConfig 인스턴스를 반환합니다.
+     *
+     * @param newColor 새 색상 (ARGB 형식)
+     * @return 새 PenConfig 인스턴스
+     */
+    fun withColor(newColor: Int): PenConfig {
+        return copy(color = newColor)
+    }
+
+    /**
+     * 펜 타입 변경
+     *
+     * 펜 타입을 변경하고, 해당 타입의 기본값으로 설정된 PenConfig 인스턴스를 반환합니다.
+     *
+     * @param newType 새 펜 타입
+     * @return 새 PenConfig 인스턴스 (기본 굵기, 투명도 적용)
+     */
+    fun withPenType(newType: PenType): PenConfig {
+        return copy(
+            penType = newType,
+            baseWidth = newType.getDefaultWidth(),
+            alpha = newType.getAlpha()
+        )
+    }
+
+    /**
+     * 굵기 변경
+     *
+     * 기본 선 굵기를 변경한 PenConfig 인스턴스를 반환합니다.
+     *
+     * @param newWidth 새 굵기 (Points 단위)
+     * @return 새 PenConfig 인스턴스
+     */
+    fun withWidth(newWidth: Float): PenConfig {
+        return copy(baseWidth = newWidth)
+    }
+
+    /**
+     * 투명도 변경
+     *
+     * @param newAlpha 새 투명도 (0 ~ 255)
+     * @return 새 PenConfig 인스턴스
+     */
+    fun withAlpha(newAlpha: Int): PenConfig {
+        require(newAlpha in 0..255) { "Alpha must be in range 0..255" }
+        return copy(alpha = newAlpha)
+    }
+
+    companion object {
+        /**
+         * 기본 펜 설정
+         *
+         * PEN 타입의 기본 설정을 반환합니다.
+         *
+         * @return 기본 PenConfig 인스턴스
+         */
+        fun default(): PenConfig {
+            return PenConfig(
+                penType = PenType.PEN,
+                color = 0xFF000000.toInt(),
+                baseWidth = 2.0f,
+                minWidth = 1.0f,
+                maxWidth = 4.0f,
+                alpha = 255
+            )
+        }
+
+        /**
+         * 형광펜 설정 프리셋
+         *
+         * @param color 형광펜 색상 (기본값: 노랑)
+         * @return 형광펜 PenConfig 인스턴스
+         */
+        fun highlighter(color: Int = HighlighterColors.YELLOW): PenConfig {
+            return PenConfig(
+                penType = PenType.HIGHLIGHTER,
+                color = color,
+                baseWidth = 10.0f,
+                minWidth = 10.0f,
+                maxWidth = 10.0f,
+                alpha = 128
+            )
+        }
+
+        /**
+         * 압력 펜 설정 프리셋
+         *
+         * @param color 펜 색상 (기본값: 검정)
+         * @return 압력 펜 PenConfig 인스턴스
+         */
+        fun pressurePen(color: Int = 0xFF000000.toInt()): PenConfig {
+            return PenConfig(
+                penType = PenType.PRESSURE_PEN,
+                color = color,
+                baseWidth = 2.0f,
+                minWidth = 1.0f,
+                maxWidth = 4.0f,
+                alpha = 255
+            )
+        }
+    }
+}
