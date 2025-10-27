@@ -14,6 +14,7 @@ import com.starpiece.docunote.presentation.ui.EditorActivity
 import com.starpiece.docunote.presentation.ui.view.MainEditorView
 import com.starpiece.docunote.presentation.ui.EditorViewModel
 import com.starpiece.docunote.ui.rules.EditorTestRule
+import com.starpiece.docunote.ui.selection.SelectionState
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Rule
@@ -113,22 +114,25 @@ class ContextMenuWordSelectionTest {
 
         // Then: Verify "World" is selected
         activityRule.scenario.onActivity {
-            val selection = viewModel.selectionState.value
+            // DOCUNOTE-62: Access selection through State Machine SSoT via selectionStateFlow
+            val state = viewModel.selectionStateFlow.value
+            assertTrue("Selection state must be Range", state is SelectionState.Range)
 
-            assertNotNull("Selection should exist after Long Press", selection)
+            val rangeState = state as SelectionState.Range
 
             // Verify selection length > 0 (required for Context Menu)
             assertTrue(
                 "Selection length must be > 0 for Context Menu",
-                selection!!.endOffset > selection.startOffset
+                rangeState.end > rangeState.start
             )
 
-            // Get selected text
-            val paragraph = selection.paragraph
+            // Get selected text from document
+            val doc = viewModel.document.value
+            val paragraph = doc.sections.first().paragraphs.first()
             val selectedText = paragraph.getText()
-                .substring(selection.startOffset, selection.endOffset)
+                .substring(rangeState.start, rangeState.end)
 
-            Log.d("TEST_DEBUG", "Selection range: [${selection.startOffset}, ${selection.endOffset})")
+            Log.d("TEST_DEBUG", "Selection range: [${rangeState.start}, ${rangeState.end})")
             Log.d("TEST_DEBUG", "Selected text: '$selectedText'")
 
             // Verify entire word is selected (not just single character)
@@ -191,14 +195,19 @@ class ContextMenuWordSelectionTest {
 
         // Then: Verify single space character is selected
         activityRule.scenario.onActivity {
-            val selection = viewModel.selectionState.value
+            // DOCUNOTE-62: Access selection through State Machine SSoT via selectionStateFlow
+            val state = viewModel.selectionStateFlow.value
+            assertTrue("Selection state must be Range", state is SelectionState.Range)
 
-            assertNotNull("Selection should exist after Long Press", selection)
+            val rangeState = state as SelectionState.Range
 
-            val selectedText = selection!!.paragraph.getText()
-                .substring(selection.startOffset, selection.endOffset)
+            // Get selected text from document
+            val doc = viewModel.document.value
+            val paragraph = doc.sections.first().paragraphs.first()
+            val selectedText = paragraph.getText()
+                .substring(rangeState.start, rangeState.end)
 
-            Log.d("TEST_DEBUG", "Selection range: [${selection.startOffset}, ${selection.endOffset})")
+            Log.d("TEST_DEBUG", "Selection range: [${rangeState.start}, ${rangeState.end})")
             Log.d("TEST_DEBUG", "Selected text: '$selectedText' (length=${selectedText.length})")
 
             // Verify single character selection
@@ -274,17 +283,22 @@ class ContextMenuWordSelectionTest {
 
         // Then: Verify extended selection
         activityRule.scenario.onActivity {
-            val finalSelection = viewModel.selectionState.value
+            // DOCUNOTE-62: Access selection through State Machine SSoT via selectionStateFlow
+            val state = viewModel.selectionStateFlow.value
+            assertTrue("Final selection should exist after drag", state is SelectionState.Range)
 
-            assertNotNull("Final selection should exist after drag", finalSelection)
+            val rangeState = state as SelectionState.Range
 
-            val selectedText = finalSelection!!.paragraph.getText()
+            // Get selected text from document
+            val doc = viewModel.document.value
+            val paragraph = doc.sections.first().paragraphs.first()
+            val selectedText = paragraph.getText()
                 .substring(
-                    minOf(finalSelection.startOffset, finalSelection.endOffset),
-                    maxOf(finalSelection.startOffset, finalSelection.endOffset)
+                    minOf(rangeState.start, rangeState.end),
+                    maxOf(rangeState.start, rangeState.end)
                 )
 
-            Log.d("TEST_DEBUG", "Final selection: '$selectedText' [${finalSelection.startOffset}, ${finalSelection.endOffset})")
+            Log.d("TEST_DEBUG", "Final selection: '$selectedText' [${rangeState.start}, ${rangeState.end})")
 
             // Verify selection expanded beyond single word
             assertTrue(
