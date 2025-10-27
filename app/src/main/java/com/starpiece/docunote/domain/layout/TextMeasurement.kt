@@ -43,6 +43,9 @@ import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
  * ```
  *
  * @property positionCalculator DPI 조회용 (EMU 변환에 사용)
+ * @see com.starpiece.docunote.presentation.rendering.TextRenderer
+ * @see PositionCalculator
+ * @see CoordinateSystem
  */
 class TextMeasurement(
     private val positionCalculator: PositionCalculator
@@ -271,8 +274,14 @@ class TextMeasurement(
      * Phase 1: 매번 새 Paint 객체 생성
      * Phase 2+: Paint 풀링 (LRU Cache)
      *
+     * 참고:
+     * - TextRenderer 클래스에도 동일한 메서드가 존재합니다.
+     * - 이것은 의도적 중복으로, 각 레이어의 독립성을 유지하기 위함입니다.
+     * - TextMeasurement (Domain) vs TextRenderer (Presentation)
+     *
      * @param format 텍스트 서식
      * @return 설정된 Paint 객체
+     * @see com.starpiece.docunote.presentation.rendering.TextRenderer.createPaint
      */
     private fun createPaint(format: TextFormat): Paint {
         return Paint().apply {
@@ -305,8 +314,19 @@ class TextMeasurement(
     /**
      * SimpleTextFormat을 TextFormat으로 변환
      *
-     * @param format SimpleTextFormat
-     * @return TextFormat
+     * Presentation 레이어의 간소화된 서식 모델을 Domain 레이어의 완전한 서식 모델로 변환합니다.
+     *
+     * 변환 매핑:
+     * - FontSize.SMALL (12pt) → fontSize = 24 (half-points)
+     * - FontSize.NORMAL (14pt) → fontSize = 28 (half-points)
+     * - FontSize.LARGE (18pt) → fontSize = 36 (half-points)
+     * - fontFamily, bold, italic, underline은 직접 매핑
+     * - color는 TextFormat의 기본값 사용 (Black)
+     *
+     * @param format SimpleTextFormat (Presentation 레이어의 서식)
+     * @return TextFormat (Domain 레이어의 서식)
+     * @see com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+     * @see TextFormat
      */
     private fun simpleFormatToTextFormat(format: SimpleTextFormat): TextFormat {
         return TextFormat(
@@ -338,10 +358,27 @@ class TextMeasurement(
 /**
  * EMU 단위 크기
  *
- * 텍스트 또는 요소의 크기를 EMU 단위로 표현합니다.
+ * 텍스트 또는 요소의 크기를 EMU (English Metric Units) 단위로 표현합니다.
+ * EMU는 Office Open XML 표준에서 사용하는 측정 단위로, 1 inch = 914,400 EMU입니다.
+ *
+ * 이 클래스는 문서 좌표계 (EMU)와 화면 좌표계 (Pixel) 간의 변환을 지원합니다.
+ *
+ * 참고:
+ * - 동일한 SizeEMU 클래스가 TextRenderer에도 정의되어 있습니다.
+ * - 이것은 의도적 중복으로, 각 패키지의 독립성을 유지하기 위함입니다.
+ * - Domain 레이어 (com.starpiece.docunote.domain.layout)
+ * - Presentation 레이어 (com.starpiece.docunote.presentation.rendering)
+ *
+ * 사용 예시:
+ * ```kotlin
+ * val size = textMeasurement.measureText(run)  // SizeEMU 반환
+ * val (widthPx, heightPx) = size.toPixel(dpi)  // 픽셀로 변환
+ * ```
  *
  * @property width 너비 (EMU)
  * @property height 높이 (EMU)
+ * @see CoordinateSystem
+ * @see com.starpiece.docunote.presentation.rendering.SizeEMU
  */
 data class SizeEMU(
     val width: Int,

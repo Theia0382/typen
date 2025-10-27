@@ -47,6 +47,7 @@ import com.starpiece.docunote.domain.layout.PositionCalculator
  * @see CursorRenderer
  * @see RenderingPipeline
  * @see com.starpiece.docunote.domain.layout.TextMeasurement
+ * @see com.starpiece.docunote.domain.layout.PositionCalculator
  */
 class TextRenderer(
     private val positionCalculator: PositionCalculator
@@ -108,6 +109,11 @@ class TextRenderer(
      *
      * Run의 서식 정보를 Canvas 렌더링에 사용할 Paint 객체로 변환합니다.
      *
+     * 참고:
+     * - TextMeasurement 클래스에도 동일한 메서드가 존재합니다.
+     * - 이것은 의도적 중복으로, 각 레이어의 독립성을 유지하기 위함입니다.
+     * - TextRenderer (Presentation) vs TextMeasurement (Domain)
+     *
      * @param format 텍스트 서식
      * @return 설정된 Paint 객체
      *
@@ -126,6 +132,8 @@ class TextRenderer(
      * 주의:
      * - MVP에서는 매번 새 Paint 객체를 생성합니다.
      * - Phase 2에서 Paint 풀을 사용하여 GC 압력 감소 예정
+     *
+     * @see com.starpiece.docunote.domain.layout.TextMeasurement.createPaint
      */
     private fun createPaint(format: TextFormat): Paint {
         return Paint().apply {
@@ -331,7 +339,19 @@ class TextRenderer(
     /**
      * SimpleTextFormat을 TextFormat으로 변환
      *
-     * Presentation 레이어의 SimpleTextFormat을 Domain 레이어의 TextFormat으로 변환합니다.
+     * Presentation 레이어의 간소화된 서식 모델을 Domain 레이어의 완전한 서식 모델로 변환합니다.
+     *
+     * 변환 매핑:
+     * - FontSize.SMALL (12pt) → fontSize = 24 (half-points)
+     * - FontSize.NORMAL (14pt) → fontSize = 28 (half-points)
+     * - FontSize.LARGE (18pt) → fontSize = 36 (half-points)
+     * - fontFamily, bold, italic, underline은 직접 매핑
+     * - color는 TextFormat의 기본값 사용 (Black)
+     *
+     * @param format SimpleTextFormat (Presentation 레이어의 서식)
+     * @return TextFormat (Domain 레이어의 서식)
+     * @see com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+     * @see com.starpiece.docunote.domain.document.model.TextFormat
      */
     private fun simpleFormatToTextFormat(
         format: com.starpiece.docunote.domain.editor.model.SimpleTextFormat
@@ -354,10 +374,21 @@ class TextRenderer(
 /**
  * EMU 단위 크기
  *
- * 문서 좌표계 (EMU)에서의 크기를 표현합니다.
+ * 텍스트 또는 요소의 크기를 EMU (English Metric Units) 단위로 표현합니다.
+ * EMU는 Office Open XML 표준에서 사용하는 측정 단위로, 1 inch = 914,400 EMU입니다.
+ *
+ * 이 클래스는 문서 좌표계 (EMU)와 화면 좌표계 (Pixel) 간의 변환을 지원합니다.
+ *
+ * 참고:
+ * - 동일한 SizeEMU 클래스가 TextMeasurement에도 정의되어 있습니다.
+ * - 이것은 의도적 중복으로, 각 패키지의 독립성을 유지하기 위함입니다.
+ * - Presentation 레이어 (com.starpiece.docunote.presentation.rendering)
+ * - Domain 레이어 (com.starpiece.docunote.domain.layout)
  *
  * @property width 너비 (EMU)
  * @property height 높이 (EMU)
+ * @see CoordinateSystem
+ * @see com.starpiece.docunote.domain.layout.SizeEMU
  */
 data class SizeEMU(
     val width: Int,
