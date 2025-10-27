@@ -651,6 +651,18 @@ class RenderingPipeline(
      * - Paragraph bounds가 비어있으면 렌더링하지 않습니다.
      * - Run이 null인 경우 Paragraph 시작 위치에 기본 커서 표시
      */
+    /**
+     * DOCUNOTE-63 Stage 4: DEPRECATED
+     *
+     * Cursor rendering is now handled by CursorRenderer directly using SSoT pattern.
+     * This method is no longer used and will be removed in future versions.
+     *
+     * @see CursorRenderer.render
+     */
+    @Deprecated(
+        message = "Cursor rendering moved to CursorRenderer with SSoT pattern",
+        level = DeprecationLevel.WARNING
+    )
     fun renderCursor(
         canvas: Canvas,
         cursorPosition: DocumentPosition,
@@ -739,8 +751,9 @@ class RenderingPipeline(
 
         Log.d("RenderingPipeline", "renderCursor() - x=$cursorX, y=$cursorTopY, height=$cursorHeight, baselineY=$baselineY")
 
-        // 4. 커서 렌더링
-        cursorRenderer.render(canvas, cursorX, cursorTopY, cursorHeight)
+        // 4. 커서 렌더링 (DOCUNOTE-63 Stage 4: Deprecated - CursorRenderer handles it now)
+        // cursorRenderer.render(canvas, cursorX, cursorTopY, cursorHeight)  // Old signature, no longer exists
+        Log.w("RenderingPipeline", "renderCursor() is deprecated - cursor rendering handled by CursorRenderer with SSoT pattern")
     }
 
     /**

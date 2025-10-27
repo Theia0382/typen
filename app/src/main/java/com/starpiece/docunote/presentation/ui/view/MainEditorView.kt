@@ -4,13 +4,20 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
+import android.text.InputType
 import android.util.AttributeSet
 import android.util.Log
 import android.view.GestureDetector
+import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.widget.OverScroller
+import android.widget.PopupWindow
 import androidx.core.content.ContextCompat
 import com.starpiece.docunote.R
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
@@ -67,6 +74,7 @@ class MainEditorView @JvmOverloads constructor(
         set(value) {
             field = value
             // ViewModel 변경 시 초기화
+            // DOCUNOTE-58 Phase 3.3: State Machine 상태 관찰은 Activity에서 처리
             invalidate()
         }
 
@@ -90,6 +98,16 @@ class MainEditorView @JvmOverloads constructor(
      * InputHandlerManager 참조 (Phase 2 손글씨 모듈)
      */
     private var inputHandlerManager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager? = null
+
+    // ===== DOCUNOTE-61: PopupWindow 참조 추가 =====
+    /**
+     * Context Menu PopupWindow 참조
+     *
+     * PopupMenu 대신 PopupWindow를 사용하여 ANR 문제 해결 (DOCUNOTE-61)
+     * - PopupMenu: Anchor 기반 위치 지정만 가능 → ANR 발생
+     * - PopupWindow: 절대 좌표 지정 가능 → 정상 동작
+     */
+    private var currentPopupWindow: PopupWindow? = null
 
     // 스크롤 관리
     private val scroller = OverScroller(context)
@@ -149,12 +167,88 @@ class MainEditorView @JvmOverloads constructor(
         context.resources.getInteger(R.integer.double_tap_threshold_ms).toLong()
     }
 
+    // DOCUNOTE-58 Step 4: State Machine 상태 (캐시)
+    private var currentSelectionState: com.starpiece.docunote.ui.selection.SelectionState =
+        com.starpiece.docunote.ui.selection.SelectionState.None
+
+    // DOCUNOTE-58 Phase 3.3: Handler 폴링 제거 - Activity lifecycleScope로 대체
+    // Handler 참조 삭제됨 (더 이상 필요 없음)
+
     init {
         // View 설정
         isFocusable = true
         isFocusableInTouchMode = true
         isClickable = true  // 터치 이벤트를 받기 위해 필수
     }
+
+    /**
+     * Context Menu 표시 (DOCUNOTE-58 Phase 3.3 - Public API)
+     *
+     * Activity에서 SelectionState.Range 상태 변경 시 호출됩니다.
+     * State Machine이 계산한 정확한 위치에 Context Menu를 표시합니다.
+     *
+     * Phase 3.3 개선:
+     * - Handler 폴링 제거
+     * - Activity lifecycleScope에서 StateFlow collect
+     * - MainEditorView는 렌더링만 담당 (책임 분리)
+     *
+     * @param state Range 상태 (bounds 정보 포함)
+     */
+    fun showContextMenu(state: com.starpiece.docunote.ui.selection.SelectionState.Range) {
+        val vm = viewModel ?: run {
+            Log.w(TAG, "showContextMenu: ViewModel not available")
+            return
+        }
+
+        // 상태 캐시 업데이트
+        currentSelectionState = state
+
+        // Context Menu 높이 (임시 값, 실제 Menu 높이로 대체 필요)
+        val menuHeight = 48f * resources.displayMetrics.density
+
+        // State Machine이 계산한 Menu 위치
+        val menuPosition = state.calculateMenuPosition(menuHeight)
+
+        Log.d(TAG, "showContextMenu: position=(${menuPosition.x}, ${menuPosition.y}), bounds=${state.bounds}")
+
+        // Context Menu 표시
+        showSelectionContextMenu(menuPosition.x, menuPosition.y)
+
+        // 화면 갱신 (Selection Highlight, Handles 반영)
+        invalidate()
+    }
+
+    /**
+     * Context Menu 숨김 (DOCUNOTE-58 Phase 3.3 - Public API)
+     *
+     * Activity에서 None, Collapsed, Hidden 상태 변경 시 호출됩니다.
+     * PopupWindow를 dismiss하고 화면을 갱신합니다.
+     *
+     * Phase 3.3 개선:
+     * - Handler 폴링 제거
+     * - Activity lifecycleScope에서 StateFlow collect
+     *
+     * DOCUNOTE-61:
+     * - PopupMenu 대신 PopupWindow dismiss
+     *
+     * @param state 현재 SelectionState (None, Collapsed, Hidden)
+     */
+    fun hideContextMenu(state: com.starpiece.docunote.ui.selection.SelectionState? = null) {
+        // PopupWindow dismiss
+        currentPopupWindow?.dismiss()
+        currentPopupWindow = null
+
+        // 상태 캐시 업데이트 (선택 사항)
+        if (state != null) {
+            currentSelectionState = state
+        }
+
+        Log.d(TAG, "hideContextMenu: PopupWindow dismissed")
+
+        // 화면 갱신
+        invalidate()
+    }
+
 
     /**
      * InputHandlerManager 설정 (Phase 2 손글씨 모듈)
@@ -224,13 +318,17 @@ class MainEditorView @JvmOverloads constructor(
         //    - 완성된 손글씨 레이어 (DrawingElement)
         //    - 실시간 스트로크 (HandwritingLayer에서 처리)
         //    DOCUNOTE-33: 선택 영역 렌더링 추가
+        //    Phase 6: State Machine API 사용 (deprecated wrapper를 통해)
+        @Suppress("DEPRECATION")
+        val selection = vm.selectionManager.getSelection()
+
         pipeline.renderDocumentOnly(
             canvas = canvas,
             document = document,
             getParagraphBounds = { paragraph ->
                 vm.getParagraphBounds(paragraph)
             },
-            selection = vm.selectionState.value  // DOCUNOTE-33: 선택 영역 전달
+            selection = selection  // Phase 6: State Machine SSoT
         )
 
         // 2. IME 상태 렌더링 (View가 직접 제어)
@@ -238,38 +336,39 @@ class MainEditorView @JvmOverloads constructor(
         //    - 커서 (항상 최상단)
         renderIMEState(canvas, vm)
 
+        // 3. 커서 렌더링 (DOCUNOTE-63 Stage 4: SSoT 재설계)
+        //    - TextEditorEngine 기반 커서 위치 조회
+        //    - SelectionState 기반 표시 여부 결정
+        val selectionState = vm.selectionStateFlow.value
+        pipeline.cursorRenderer.render(
+            canvas = canvas,
+            selectionState = selectionState,
+            viewModel = vm
+        )
+
         canvas.restore()
     }
 
     /**
-     * IME 관련 상태 렌더링 (Composing 텍스트 + 커서)
+     * IME 관련 상태 렌더링 (Composing 텍스트만)
+     *
+     * DOCUNOTE-63 Stage 4 변경:
+     * - 커서 렌더링은 CursorRenderer로 이동 (SSoT 재설계)
+     * - 이 메서드는 Composing 텍스트만 렌더링
      *
      * 하이브리드 패턴 (Phase 1.5):
      * - 일시적인 사용자 입력 상태를 화면에 표시
-     * - 렌더링 순서: Composing 텍스트 → 커서 (일관된 UX)
      * - Document 렌더링과 분리하여 책임 명확화
      *
      * 책임:
-     * - IME composing 텍스트 렌더링
-     * - 커서 렌더링 (composing 텍스트 너비 고려)
-     *
-     * 렌더링 순서:
-     * 1. Composing 텍스트 렌더링 (있는 경우)
-     * 2. 커서 렌더링 (composing 텍스트 너비만큼 offset)
-     *
-     * 이를 통해 커서가 항상 composing 텍스트 뒤에 표시됩니다.
+     * - IME composing 텍스트 렌더링 (한글 조합 중)
      *
      * @param canvas 렌더링 대상 Canvas
      * @param vm EditorViewModel
      */
     private fun renderIMEState(canvas: Canvas, vm: EditorViewModel) {
-        val cursorPos = vm.viewState.value.cursorPosition ?: return
-
-        // 1. Composing 텍스트 렌더링 (있는 경우)
-        val composingWidth = renderComposingText(canvas, vm)
-
-        // 2. 커서 렌더링 (Composing 텍스트 너비 반영)
-        renderCursor(canvas, cursorPos, composingWidth, vm)
+        // Composing 텍스트 렌더링 (있는 경우)
+        renderComposingText(canvas, vm)
     }
 
     /**
@@ -278,26 +377,29 @@ class MainEditorView @JvmOverloads constructor(
      * IME에서 한글 조합 중일 때 커서 위치에 실시간으로 표시합니다.
      * Phase 1.5: TextRenderer에 위임하여 관심사 분리
      *
+     * DOCUNOTE-63 Stage 4:
+     * - 커서 위치 계산은 CursorRenderer가 담당
+     * - Composing 텍스트 width 반환 제거 (사용처 없음)
+     *
      * @param canvas 렌더링 대상 Canvas
      * @param vm EditorViewModel
-     * @return Composing 텍스트의 픽셀 너비 (없으면 0f)
      */
-    private fun renderComposingText(canvas: Canvas, vm: EditorViewModel): Float {
+    private fun renderComposingText(canvas: Canvas, vm: EditorViewModel) {
         val composingText = vm.viewState.value.composingText
         if (composingText.isEmpty()) {
-            return 0f
+            return
         }
 
-        val cursorPos = vm.viewState.value.cursorPosition ?: return 0f
+        val cursorPos = vm.viewState.value.cursorPosition ?: return
 
         // 커서 위치의 화면 좌표 계산 (MainEditorView의 책임)
-        val cursorScreenPos = getCursorScreenPosition(cursorPos, vm) ?: return 0f
+        val cursorScreenPos = getCursorScreenPosition(cursorPos, vm) ?: return
 
         Log.d(TAG, "Composing text BEFORE render: '$composingText', cursorPos=(run='${cursorPos.run?.text}', offset=${cursorPos.offset})")
         Log.d(TAG, "Composing text screen position: x=${cursorScreenPos.x}, y=${cursorScreenPos.y}")
 
         // ✅ TextRenderer에 위임 (올바른 책임 분리)
-        val textRenderer = renderingPipeline?.textRenderer ?: return 0f
+        val textRenderer = renderingPipeline?.textRenderer ?: return
         val currentFormat = vm.viewState.value.currentFormat
 
         textRenderer.renderComposingText(
@@ -309,114 +411,15 @@ class MainEditorView @JvmOverloads constructor(
             showUnderline = true  // MS Word 스타일 밑줄
         )
 
-        // Composing 텍스트 너비 측정 및 반환
-        val width = measureComposingTextWidth(composingText, currentFormat)
-        Log.d(TAG, "Composing text rendered, width=$width")
-        return width
+        Log.d(TAG, "Composing text rendered")
     }
 
     /**
-     * 커서 렌더링 (Composing 텍스트 너비 반영)
+     * DOCUNOTE-63 Stage 4: renderCursor() 및 measureComposingTextWidth() 제거
      *
-     * 방안 B 완성 (Clean Architecture 완벽 준수):
-     * - 커서 높이 계산: TextRenderer.measureHeightPixel()
-     * - 커서 Y 좌표 계산: TextRenderer.measureAscentPixel()
-     * - MainEditorView는 좌표 조합만 책임
-     * - 빈 Paragraph에서도 currentFormat 정확히 반영
-     *
-     * 하이브리드 패턴 (Phase 1.5):
-     * - Composing 텍스트가 있으면 그 뒤에 커서 표시
-     * - Composing 텍스트가 없으면 기존 위치에 커서 표시
-     *
-     * @param canvas 렌더링 대상 Canvas
-     * @param cursorPos 커서의 DocumentPosition
-     * @param composingOffset Composing 텍스트의 픽셀 너비 (없으면 0f)
-     * @param vm EditorViewModel
+     * 커서 렌더링은 CursorRenderer가 직접 담당합니다 (SSoT 재설계).
+     * Composing 텍스트 너비 측정은 더 이상 필요하지 않습니다.
      */
-    private fun renderCursor(
-        canvas: Canvas,
-        cursorPos: com.starpiece.docunote.domain.layout.model.DocumentPosition,
-        composingOffset: Float,
-        vm: EditorViewModel
-    ) {
-        val pipeline = renderingPipeline ?: return
-        val textRenderer = pipeline.textRenderer
-        val cursorScreenPos = getCursorScreenPosition(cursorPos, vm) ?: return
-
-        // Composing 텍스트 너비만큼 X 좌표 shift
-        val adjustedX = cursorScreenPos.x + composingOffset
-
-        val targetRun = cursorPos.run
-
-        // ✅ 커서 높이 계산 (TextRenderer에 위임)
-        val cursorHeight = if (targetRun != null && targetRun is com.starpiece.docunote.domain.document.model.Run && targetRun.text.isNotEmpty()) {
-            textRenderer.measureHeightPixel(targetRun)
-        } else {
-            // 빈 Paragraph: currentFormat 사용
-            textRenderer.measureHeightPixel(vm.viewState.value.currentFormat)
-        }
-
-        // ✅ 커서 Y 좌표 계산 (TextRenderer에 위임 - 방안 B 완성!)
-        val ascent = if (targetRun != null && targetRun is com.starpiece.docunote.domain.document.model.Run && targetRun.text.isNotEmpty()) {
-            textRenderer.measureAscentPixel(targetRun)
-        } else {
-            // 빈 Paragraph: currentFormat 사용 ✅
-            textRenderer.measureAscentPixel(vm.viewState.value.currentFormat)
-        }
-        val cursorTopY = cursorScreenPos.y + ascent
-
-        // 커서 렌더링
-        pipeline.cursorRenderer.render(canvas, adjustedX, cursorTopY, cursorHeight)
-
-        Log.d(TAG, "Cursor rendered: height=$cursorHeight, topY=$cursorTopY (baseline=${cursorScreenPos.y} + ascent=$ascent), x=$adjustedX")
-    }
-
-    /**
-     * Composing 텍스트의 픽셀 너비 측정
-     *
-     * @param text Composing 텍스트
-     * @param format 적용할 서식
-     * @return 텍스트 너비 (픽셀)
-     */
-    private fun measureComposingTextWidth(
-        text: String,
-        format: com.starpiece.docunote.domain.editor.model.SimpleTextFormat
-    ): Float {
-        if (text.isEmpty()) return 0f
-
-        // SimpleTextFormat → TextFormat 변환
-        val textFormat = com.starpiece.docunote.domain.document.model.TextFormat(
-            fontFamily = format.fontFamily,
-            fontSize = when (format.fontSize) {
-                com.starpiece.docunote.domain.editor.model.FontSize.SMALL -> 24
-                com.starpiece.docunote.domain.editor.model.FontSize.NORMAL -> 28
-                com.starpiece.docunote.domain.editor.model.FontSize.LARGE -> 36
-            },
-            bold = format.isBold,
-            italic = format.isItalic
-        )
-
-        // Paint 생성 및 너비 측정
-        val paint = android.graphics.Paint().apply {
-            val style = when {
-                textFormat.bold && textFormat.italic -> android.graphics.Typeface.BOLD_ITALIC
-                textFormat.bold -> android.graphics.Typeface.BOLD
-                textFormat.italic -> android.graphics.Typeface.ITALIC
-                else -> android.graphics.Typeface.NORMAL
-            }
-            typeface = android.graphics.Typeface.create(
-                textFormat.fontFamily.toAndroidFontFamily(),
-                style
-            )
-
-            val fontSizeInPoints = textFormat.fontSize / 2.0f
-            val dpi = resources.displayMetrics.densityDpi.toFloat()
-            textSize = fontSizeInPoints * (dpi / com.starpiece.docunote.domain.layout.CoordinateSystem.POINTS_PER_INCH)
-            isAntiAlias = true
-        }
-
-        return paint.measureText(text)
-    }
 
     /**
      * 커서의 화면 좌표 계산
@@ -551,15 +554,16 @@ class MainEditorView @JvmOverloads constructor(
 
             MotionEvent.ACTION_MOVE -> {
                 if (isSelecting) {
-                    // 선택 모드: 선택 영역 업데이트
-                    Log.d(TAG, "ACTION_MOVE in selection mode - updating selection")
+                    // 선택 모드: 선택 영역 업데이트 (DOCUNOTE-58 Step 4)
+                    Log.d(TAG, "ACTION_MOVE in selection mode - updating selection via State Machine")
                     val vm = viewModel ?: return true
-                    val positionCalculator = vm.positionCalculator ?: return true
 
-                    // Phase 2: ViewportState 생성 (현재 시점의 정확한 상태 캡처)
-                    val viewportState = createCurrentViewportState()
+                    // DOCUNOTE-58 Step 4: State Machine 기반 Drag Update
+                    // TODO: 실제 newStart, newEnd 계산 (PositionCalculator 사용)
+                    // 현재는 임시 구현 (Phase 3에서 정확한 계산 추가)
+                    val currentPos = android.graphics.PointF(event.x, event.y)
+                    vm.handleStateMachineDragUpdate(0, 10) // 임시 offset
 
-                    vm.updateSelection(event.x, event.y, positionCalculator, viewportState)
                     invalidate()  // 화면 갱신
                     return true
                 } else {
@@ -576,9 +580,24 @@ class MainEditorView @JvmOverloads constructor(
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (isSelecting) {
-                    // 선택 모드 종료 (손가락 떼기)
-                    Log.d(TAG, "ACTION_UP/CANCEL in selection mode - ending selection")
+                    // 선택 모드 종료 (DOCUNOTE-58 Step 4)
+                    Log.d(TAG, "ACTION_UP/CANCEL in selection mode - ending drag via State Machine")
                     isSelecting = false
+
+                    // DOCUNOTE-58 Step 4: State Machine 기반 Drag End
+                    if (event.action == MotionEvent.ACTION_UP) {
+                        val vm = viewModel
+                        if (vm != null) {
+                            // TODO: 실제 finalStart, finalEnd 계산 (Phase 3)
+                            // 현재는 임시 구현
+                            vm.handleDragEnd(0, 10) // 임시 offset
+
+                            // Context Menu는 observeSelectionState()에서 자동 표시됨
+                            Log.d(TAG, "Drag End completed → Context Menu will be shown (SSoT)")
+                        }
+                    }
+
+                    invalidate()
                     return true
                 } else {
                     // 편집 모드: 기존 탭 처리 로직 유지 (더블탭 감지)
@@ -618,20 +637,24 @@ class MainEditorView @JvmOverloads constructor(
     }
 
     /**
-     * 탭 이벤트 처리
+     * 탭 이벤트 처리 (DOCUNOTE-58 Step 4 개선)
      *
      * 터치한 위치로 커서를 이동합니다.
-     *
-     * Phase 2: 명시적 invalidate() 호출로 즉각적인 UI 업데이트 보장
+     * Phase 2: State Machine 통합으로 상태 전이 기반 처리
      *
      * @param screenX 화면 X 좌표 (픽셀)
      * @param screenY 화면 Y 좌표 (픽셀, 스크롤 오프셋 적용됨)
      */
     private fun handleTap(screenX: Float, screenY: Float) {
-        Log.d("MainEditorView", "handleTap() called at ($screenX, $screenY)")
-        val viewportState = createCurrentViewportState()
-        viewModel?.setCursorByScreenTouch(screenX, screenY, viewportState)
-        // 명시적 UI 업데이트 (ViewModel의 triggerRender()와 별개로 즉시 반영)
+        Log.d(TAG, "handleTap() called at ($screenX, $screenY)")
+
+        // DOCUNOTE-63 Stage 3: SSoT 기반 Tap 처리
+        viewModel?.let { vm ->
+            val tapOffset = android.graphics.PointF(screenX, screenY)
+            vm.handleTap(tapOffset)
+        }
+
+        // 명시적 UI 업데이트 (State Machine 전이 후 즉시 반영)
         invalidate()
     }
 
@@ -771,10 +794,16 @@ class MainEditorView @JvmOverloads constructor(
      * onDetachedFromWindow - View가 Window에서 detach될 때
      *
      * 리소스 정리가 필요한 경우 여기서 수행합니다.
+     *
+     * DOCUNOTE-58 Phase 3.3: Handler 폴링 제거됨
+     * - lifecycleScope가 자동으로 정리 처리
+     * - 수동 cleanup 불필요
      */
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        // MVP Phase 1: 정리할 리소스 없음
+        // Phase 3.3: Handler 폴링 제거로 수동 cleanup 불필요
+        // lifecycleScope가 Activity 종료 시 자동 취소
+        Log.d(TAG, "onDetachedFromWindow: No manual cleanup needed (lifecycleScope handles it)")
         // Phase 2+: 애니메이션, 타이머 등 정리
     }
 
@@ -810,6 +839,62 @@ class MainEditorView @JvmOverloads constructor(
         scrollToY(y)
     }
 
+    // ===== DOCUNOTE-33: InputConnection 구현 (Phase 2) =====
+
+    /**
+     * onCheckIsTextEditor - IME에게 이 View가 텍스트 편집기임을 알림
+     *
+     * InputConnection을 지원하기 위해 반드시 true를 반환해야 합니다.
+     * 이 메서드가 false를 반환하면 IME가 onCreateInputConnection()을 호출하지 않습니다.
+     *
+     * Phase 2 구현:
+     * - MainEditorView는 텍스트 편집을 지원하므로 항상 true 반환
+     * - Espresso의 typeText()가 작동하기 위한 필수 조건
+     *
+     * @return true (이 View는 텍스트 편집기)
+     */
+    override fun onCheckIsTextEditor(): Boolean = true
+
+    /**
+     * onCreateInputConnection - IME와의 통신을 위한 InputConnection 생성
+     *
+     * IME(Input Method Editor, 키보드)와 View 사이의 통신 채널을 생성합니다.
+     * 이 메서드를 구현함으로써 Espresso의 typeText()가 작동할 수 있습니다.
+     *
+     * Phase 2 구현:
+     * - BaseInputConnection 사용 (기본 텍스트 입력 지원)
+     * - 멀티라인 텍스트 입력 허용
+     * - IME Action은 None (Enter 키로 줄바꿈)
+     *
+     * 동작 원리:
+     * 1. IME가 사용자의 키 입력을 받음
+     * 2. InputConnection을 통해 텍스트를 View에 전달
+     * 3. BaseInputConnection이 자동으로 적절한 이벤트 생성
+     * 4. 기존 키보드 입력 핸들러가 처리 (EditorViewModel.insertText())
+     *
+     * BaseInputConnection vs Custom InputConnection:
+     * - BaseInputConnection: 기본 텍스트 입력 처리 (Phase 2)
+     * - Custom InputConnection: 고급 IME 기능 (Phase 3+)
+     *   - Composing text 처리 (한글 조합)
+     *   - Selection 변경 감지
+     *   - 더 정밀한 커서 제어
+     *
+     * @param outAttrs IME에게 전달할 편집기 설정
+     * @return InputConnection 인스턴스
+     */
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
+        Log.d(TAG, "onCreateInputConnection() called - creating BaseInputConnection")
+
+        // IME에게 이 View의 입력 특성 알림
+        outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        outAttrs.imeOptions = EditorInfo.IME_ACTION_NONE
+
+        // BaseInputConnection 생성 (fullEditor=false: 기본 입력 모드)
+        // fullEditor=true: 모든 텍스트 편집 기능 지원 (Phase 3+)
+        // fullEditor=false: 기본 입력만 지원 (Phase 2)
+        return BaseInputConnection(this, false)
+    }
+
     // ===== DOCUNOTE-33: GestureListener 내부 클래스 =====
 
     /**
@@ -829,13 +914,17 @@ class MainEditorView @JvmOverloads constructor(
     inner class SelectionGestureListener : GestureDetector.SimpleOnGestureListener() {
 
         /**
-         * Long Press 감지 → 선택 모드 진입
+         * Long Press 감지 → 선택 모드 진입 (DOCUNOTE-58 Step 4 개선)
          *
          * 사용자가 텍스트 위에서 길게 누르면:
          * 1. 선택 모드 플래그 설정
-         * 2. ViewModel에 선택 시작 알림
+         * 2. ViewModel의 State Machine Long Press 핸들러 호출
          * 3. 햅틱 피드백 (진동)
-         * 4. 화면 갱신
+         * 4. 화면 갱신 (State Machine이 Range 상태로 전이하면 Context Menu 자동 표시)
+         *
+         * Phase 2 개선:
+         * - State Machine 통합으로 상태 전이 명시화
+         * - Context Menu 표시는 observeSelectionState()에서 자동 처리
          *
          * @param e MotionEvent (Long Press 발생 위치)
          */
@@ -847,24 +936,17 @@ class MainEditorView @JvmOverloads constructor(
                 return
             }
 
-            val positionCalculator = vm.positionCalculator ?: run {
-                Log.w(TAG, "onLongPress: PositionCalculator not available")
-                return
-            }
-
-            // Phase 2: ViewportState 생성 (현재 시점의 정확한 상태 캡처)
-            val viewportState = createCurrentViewportState()
-
             // 선택 모드 시작
             isSelecting = true
 
-            // ViewModel에 선택 시작 알림 (Phase 2: ViewportState 전달)
-            vm.startSelection(e.x, e.y, positionCalculator, viewportState)
+            // DOCUNOTE-58 Step 4: State Machine 기반 Long Press 처리
+            val pressOffset = android.graphics.PointF(e.x, e.y)
+            vm.handleStateMachineLongPress(pressOffset)
 
             // 햅틱 피드백 (진동)
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
 
-            // 화면 갱신
+            // 화면 갱신 (State Machine 전이 → Context Menu 자동 표시)
             invalidate()
 
             Log.d(TAG, "Selection mode started at (${e.x}, ${e.y})")
@@ -895,6 +977,181 @@ class MainEditorView @JvmOverloads constructor(
 
             // 편집 모드: 기존 동작 유지 (커서 이동은 onTouchEvent에서 처리)
             return false
+        }
+    }
+
+    // ===== DOCUNOTE-33 Phase 2: Testing Support =====
+
+    /**
+     * 현재 Document 조회 (테스트용)
+     *
+     * Instrumented Test에서 Document 상태를 검증하기 위해 사용합니다.
+     * Custom Matchers가 Document 구조를 검사할 수 있도록 공개 메서드로 제공합니다.
+     *
+     * 사용 예시:
+     * ```
+     * val document = mainEditorView.getDocument()
+     * val paragraphCount = document.sections.sumOf { it.paragraphs.size }
+     * ```
+     *
+     * @return 현재 Document 인스턴스
+     */
+    fun getDocument(): com.starpiece.docunote.domain.document.model.Document {
+        return viewModel?.textEditorEngine?.getDocument()
+            ?: throw IllegalStateException("ViewModel or TextEditorEngine not initialized")
+    }
+
+    /**
+     * Context Menu 표시 (DOCUNOTE-61: PopupWindow 사용)
+     *
+     * Long Press 후 선택 영역에 대한 Context Menu를 표시합니다.
+     *
+     * Phase 2 개선 (DOCUNOTE-61):
+     * - PopupMenu 제거 (ANR 원인)
+     * - PopupWindow로 전환 (절대 좌표 지정 가능)
+     *
+     * 책임:
+     * - PopupWindow 생성 및 표시
+     * - 메뉴 항목 활성화/비활성화 (선택 여부에 따라)
+     * - 메뉴 선택 시 ViewModel 메서드 호출
+     * - 화면 경계 처리 (메뉴가 화면 밖으로 나가지 않도록)
+     *
+     * @param x Context Menu X 좌표 (절대 좌표)
+     * @param y Context Menu Y 좌표 (절대 좌표)
+     */
+    private fun showSelectionContextMenu(x: Float, y: Float) {
+        val vm = viewModel ?: run {
+            Log.w(TAG, "showSelectionContextMenu: ViewModel not available")
+            return
+        }
+
+        Log.d(TAG, "showSelectionContextMenu at ($x, $y)")
+
+        // 기존 PopupWindow dismiss (있다면)
+        currentPopupWindow?.dismiss()
+        currentPopupWindow = null
+
+        // 레이아웃 inflate
+        val inflater = LayoutInflater.from(context)
+        val contentView = inflater.inflate(R.layout.menu_popup_context, null)
+
+        // 버튼 참조
+        val btnCopy = contentView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_copy)
+        val btnPaste = contentView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_paste)
+        val btnDelete = contentView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_delete)
+
+        // 활성화/비활성화
+        val hasSelection = vm.hasSelection()
+        btnCopy.isEnabled = hasSelection
+        btnDelete.isEnabled = hasSelection
+        // Paste는 항상 활성화 (Clipboard 상태는 Activity에서 확인)
+
+        // 클릭 리스너
+        btnCopy.setOnClickListener {
+            Log.d(TAG, "Context Menu: Copy selected")
+            vm.requestCopy()
+            currentPopupWindow?.dismiss()
+            currentPopupWindow = null
+        }
+        btnPaste.setOnClickListener {
+            Log.d(TAG, "Context Menu: Paste selected")
+            vm.requestPaste()
+            currentPopupWindow?.dismiss()
+            currentPopupWindow = null
+        }
+        btnDelete.setOnClickListener {
+            Log.d(TAG, "Context Menu: Delete selected")
+            vm.requestDelete()
+            currentPopupWindow?.dismiss()
+            currentPopupWindow = null
+        }
+
+        // View 크기 측정
+        contentView.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val popupWidth = contentView.measuredWidth
+        val popupHeight = contentView.measuredHeight
+
+        Log.d(TAG, "PopupWindow measured size: ${popupWidth}x${popupHeight}")
+
+        // 화면 경계 처리 (메뉴가 화면 밖으로 나가지 않도록)
+        val adjustedX = adjustXForScreenBounds(x, popupWidth)
+        val adjustedY = adjustYForScreenBounds(y, popupHeight)
+
+        Log.d(TAG, "PopupWindow adjusted position: ($adjustedX, $adjustedY)")
+
+        // PopupWindow 생성
+        val popupWindow = PopupWindow(
+            contentView,
+            popupWidth,
+            popupHeight,
+            true  // focusable
+        )
+
+        // 배경 및 스타일 설정
+        popupWindow.setBackgroundDrawable(
+            ContextCompat.getDrawable(context, R.drawable.popup_background)
+        )
+        popupWindow.elevation = 8f * resources.displayMetrics.density
+
+        // OnDismissListener 설정 (메모리 안전성 강화)
+        popupWindow.setOnDismissListener {
+            currentPopupWindow = null
+            Log.d(TAG, "PopupWindow dismissed via listener, reference cleared")
+        }
+
+        // ✅ 절대 좌표로 표시!
+        popupWindow.showAtLocation(
+            this,  // parent View
+            Gravity.NO_GRAVITY,  // 절대 좌표 모드
+            adjustedX.toInt(),
+            adjustedY.toInt()
+        )
+
+        // 참조 저장 (나중에 dismiss용)
+        currentPopupWindow = popupWindow
+
+        Log.d(TAG, "PopupWindow displayed at ($adjustedX, $adjustedY)")
+    }
+
+    /**
+     * X 좌표를 화면 경계에 맞게 조정
+     *
+     * 메뉴가 화면 우측을 벗어나지 않도록 조정합니다.
+     *
+     * @param x 원래 X 좌표
+     * @param popupWidth PopupWindow 너비
+     * @return 조정된 X 좌표
+     */
+    private fun adjustXForScreenBounds(x: Float, popupWidth: Int): Float {
+        val screenWidth = width
+        val maxX = screenWidth - popupWidth
+
+        return when {
+            x < 0 -> 0f
+            x > maxX -> maxX.toFloat()
+            else -> x
+        }
+    }
+
+    /**
+     * Y 좌표를 화면 경계에 맞게 조정
+     *
+     * 메뉴가 화면 상단을 벗어나지 않도록 조정합니다.
+     *
+     * @param y 원래 Y 좌표
+     * @param popupHeight PopupWindow 높이
+     * @return 조정된 Y 좌표
+     */
+    private fun adjustYForScreenBounds(y: Float, popupHeight: Int): Float {
+        // 상단 경계: 헤더 아래로 제한
+        val minY = headerHeightPx
+
+        return when {
+            y < minY -> minY
+            else -> y
         }
     }
 }

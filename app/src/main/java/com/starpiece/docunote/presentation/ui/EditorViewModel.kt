@@ -21,6 +21,8 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
 import com.starpiece.docunote.domain.editor.model.DeleteDirection
 import com.starpiece.docunote.domain.editor.model.FontSize
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.editor.model.Selection as SelectionInfo
+import com.starpiece.docunote.ui.selection.SelectionState
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
@@ -41,10 +43,108 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import com.starpiece.docunote.data.serializer.JsonDocumentSerializer
+import com.starpiece.docunote.ui.selection.contains
+
+/**
+ * 단어의 시작과 끝 위치를 나타냅니다 (DOCUNOTE-33 Phase 1)
+ *
+ * [start, end) 구간을 나타내며, end는 exclusive입니다.
+ *
+ * @property start 단어 시작 offset (inclusive)
+ * @property end 단어 끝 offset (exclusive)
+ */
+data class WordBounds(
+    val start: Int,
+    val end: Int
+) {
+    /**
+     * 빈 선택인지 확인합니다.
+     */
+    fun isEmpty(): Boolean = start == end
+
+    /**
+     * 선택 영역의 길이를 반환합니다.
+     */
+    fun length(): Int = end - start
+}
+
+/**
+ * Hit test 결과 컨텍스트 (DOCUNOTE-63 Phase 1)
+ *
+ * hitTest 결과의 Paragraph/Section 정보를 후속 처리에 전달하기 위한 데이터 클래스입니다.
+ * Paragraph 정보 손실을 방지하고 일관된 문서 구조 참조를 보장합니다.
+ *
+ * @property paragraph Hit test로 찾은 Paragraph
+ * @property section Hit test로 찾은 Section
+ * @property offset Paragraph 내 offset
+ */
+private data class HitContext(
+    val paragraph: Paragraph,
+    val section: Section,
+    val offset: Int
+)
+
+/**
+ * Clipboard 이벤트 (DOCUNOTE-33 Phase 1)
+ *
+ * ClipboardManager와의 통합을 위한 이벤트 타입입니다.
+ * ViewModel → Activity 단방향 이벤트 전달에 사용됩니다.
+ *
+ * 책임:
+ * - Copy: 선택된 텍스트를 Clipboard에 복사 요청
+ * - Paste: Clipboard의 텍스트를 붙여넣기 요청
+ * - Delete: 선택된 텍스트를 삭제 요청
+ *
+ * Event-Driven Architecture:
+ * - ViewModel에서 ClipboardEvent 발행 (SharedFlow)
+ * - Activity에서 collect하여 ClipboardManager 연동
+ * - ViewModel은 Android 의존성 최소화 (테스트 용이성)
+ *
+ * 사용 예시:
+ * ```kotlin
+ * // Activity
+ * lifecycleScope.launch {
+ *     viewModel.clipboardEvent.collect { event ->
+ *         when (event) {
+ *             is ClipboardEvent.Copy -> handleCopy()
+ *             is ClipboardEvent.Paste -> handlePaste()
+ *             is ClipboardEvent.Delete -> handleDelete()
+ *         }
+ *     }
+ * }
+ * ```
+ */
+sealed class ClipboardEvent {
+    /**
+     * 복사 요청
+     *
+     * Activity에서 이 이벤트를 받으면 ClipboardManager.setPrimaryClip()을 호출합니다.
+     */
+    object Copy : ClipboardEvent()
+
+    /**
+     * 붙여넣기 요청
+     *
+     * Activity에서 이 이벤트를 받으면 ClipboardManager.getPrimaryClip()을 호출하고
+     * viewModel.pasteAtSelection()에 텍스트를 전달합니다.
+     */
+    object Paste : ClipboardEvent()
+
+    /**
+     * 삭제 요청
+     *
+     * Activity에서 이 이벤트를 받으면 viewModel.deleteSelection()을 호출합니다.
+     * (이미 ViewModel에서 처리하므로 실제로는 Toast만 표시)
+     */
+    object Delete : ClipboardEvent()
+}
 
 /**
  * 편집 ViewModel (MVP Phase 1)
@@ -113,7 +213,8 @@ class EditorViewModel(
     private val documentRepository: com.starpiece.docunote.domain.document.repository.DocumentRepository, // 문서 저장소
     val strokeEngine: StrokeEngine, // public: HandwritingInputHandler에서 접근 필요 (Phase 2+)
     inputHandlerManager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager? = null, // Phase 2: 지연 초기화
-    private val selectionManager: SelectionManager // DOCUNOTE-33: 선택 영역 관리자
+    val selectionManager: SelectionManager, // Phase 5: MainEditorView에서 getSelection() 접근 필요
+    private val contextMenuManager: com.starpiece.docunote.ui.contextmenu.ContextMenuManager // DOCUNOTE-33 Phase 4: Context Menu 관리자
 ) : ViewModel() {
 
     // InputHandlerManager (지연 초기화 - 순환 참조 방지)
@@ -128,9 +229,15 @@ class EditorViewModel(
     // 커서 위치 상태 (내부용 - CursorPosition)
     private val _cursorPosition = MutableStateFlow<CursorPosition?>(null)
 
-    // DOCUNOTE-33: 선택 영역 상태
-    private val _selectionState = MutableStateFlow<com.starpiece.docunote.domain.editor.model.Selection?>(null)
-    val selectionState: StateFlow<com.starpiece.docunote.domain.editor.model.Selection?> = _selectionState.asStateFlow()
+    // DOCUNOTE-58 Phase 2: State Machine 통합
+    // SelectionManagerImpl의 selectionState를 노출
+    val selectionStateFlow: StateFlow<com.starpiece.docunote.ui.selection.SelectionState>
+        get() = (selectionManager as? SelectionManagerImpl)?.selectionState
+            ?: MutableStateFlow(com.starpiece.docunote.ui.selection.SelectionState.None).asStateFlow()
+
+    // DOCUNOTE-33 Phase 1: Clipboard 이벤트
+    private val _clipboardEvent = MutableSharedFlow<ClipboardEvent>()
+    val clipboardEvent: SharedFlow<ClipboardEvent> = _clipboardEvent.asSharedFlow()
 
     // 통합 ViewState (개별 StateFlow → 단일 ViewState)
     private val _viewState = MutableStateFlow(
@@ -1074,20 +1181,22 @@ class EditorViewModel(
                             result.localOffset
                         }
 
-                        // 3. SelectionManager에 빈 선택 영역 설정
+                        // 3. 단어 경계 탐지 (DOCUNOTE-33 Phase 2)
+                        val wordBounds = findWordBoundaries(result.paragraph, paragraphOffset)
+
+                        // 4. SelectionManager에 단어 선택 영역 설정 (길이 > 0 보장)
                         selectionManager.setSelection(
                             paragraph = result.paragraph,
-                            startOffset = paragraphOffset,
-                            endOffset = paragraphOffset
+                            startOffset = wordBounds.start,
+                            endOffset = wordBounds.end
                         )
 
-                        // 4. 선택 상태 업데이트
-                        _selectionState.value = selectionManager.getSelection()
+                        // 5. 선택 상태 업데이트 - Phase 5: State Machine이 자동 관리
 
-                        // 5. 화면 갱신
+                        // 6. 화면 갱신
                         triggerRender()
 
-                        Log.d(TAG, "Selection started at offset $paragraphOffset (run='${result.run?.text}')")
+                        Log.d(TAG, "Selection started: word='${result.paragraph.getText().substring(wordBounds.start, wordBounds.end)}', bounds=[${wordBounds.start}, ${wordBounds.end}), original offset=$paragraphOffset")
                     }
 
                     is com.starpiece.docunote.domain.layout.HitTestResult.OutOfBounds -> {
@@ -1106,7 +1215,7 @@ class EditorViewModel(
                                     startOffset = 0,
                                     endOffset = 0
                                 )
-                                _selectionState.value = selectionManager.getSelection()
+                                // Phase 5: State Machine이 자동 관리
                                 triggerRender()
                                 Log.d(TAG, "Fallback: started selection at first paragraph")
                             }
@@ -1122,7 +1231,7 @@ class EditorViewModel(
                             startOffset = paragraphLength,
                             endOffset = paragraphLength
                         )
-                        _selectionState.value = selectionManager.getSelection()
+                        // Phase 5: State Machine이 자동 관리
                         triggerRender()
                         Log.d(TAG, "Fallback: started selection at paragraph end (offset=$paragraphLength)")
                     }
@@ -1159,7 +1268,8 @@ class EditorViewModel(
     ) {
         viewModelScope.launch {
             try {
-                // 1. 현재 선택 영역 조회
+                // 1. 현재 선택 영역 조회 (Phase 6: State Machine via deprecated wrapper)
+                @Suppress("DEPRECATION")
                 val currentSelection = selectionManager.getSelection()
 
                 if (currentSelection == null) {
@@ -1187,6 +1297,16 @@ class EditorViewModel(
                             result.localOffset
                         }
 
+                        // 🔧 Phase 1 Fix: 좌표 불변 시 선택 유지
+                        // DOCUNOTE-33 - Context Menu 미표시 문제 해결
+                        // 분석 보고서: /Worklogs/20251021/20251021-193537-design-architect-DOCUNOTE-33-ContextMenu-분석보고서.md
+                        if (result.paragraph == currentSelection.paragraph &&
+                            paragraphOffset == currentSelection.startOffset) {
+                            Log.d(TAG, "updateSelection: No position change detected - preserving selection " +
+                                "[paragraph=${result.paragraph.id}, offset=$paragraphOffset]")
+                            return@launch
+                        }
+
                         // 5. 선택 영역 종료 offset 업데이트
                         selectionManager.setSelection(
                             paragraph = currentSelection.paragraph,
@@ -1194,8 +1314,7 @@ class EditorViewModel(
                             endOffset = paragraphOffset
                         )
 
-                        // 6. 선택 상태 업데이트
-                        _selectionState.value = selectionManager.getSelection()
+                        // 6. 선택 상태 업데이트 - Phase 5: State Machine이 자동 관리
 
                         // 7. 화면 갱신
                         triggerRender()
@@ -1229,15 +1348,17 @@ class EditorViewModel(
      *
      * 선택 모드 종료 시 호출됩니다.
      * 선택 영역을 제거하고 화면을 갱신합니다.
+     *
+     * Phase 6: State Machine API 사용 (transitionToNone)
      */
     fun clearSelection() {
         viewModelScope.launch {
             try {
-                // 1. SelectionManager 선택 해제
+                // 1. SelectionManager 선택 해제 (Phase 6: State Machine via deprecated wrapper)
+                @Suppress("DEPRECATION")
                 selectionManager.clearSelection()
 
-                // 2. 선택 상태 초기화
-                _selectionState.value = null
+                // 2. 선택 상태 초기화 - Phase 6: State Machine이 자동 관리
 
                 // 3. 화면 갱신
                 triggerRender()
@@ -1261,7 +1382,7 @@ class EditorViewModel(
         viewModelScope.launch {
             try {
                 if (selectionManager.deleteSelection()) {
-                    _selectionState.value = null
+                    // Phase 5: State Machine이 자동 관리
                     updateCursorPosition()
                     triggerRender()
                     success = true
@@ -1298,12 +1419,233 @@ class EditorViewModel(
         viewModelScope.launch {
             try {
                 selectionManager.pasteAtSelection(text)
-                _selectionState.value = null
+                // Phase 5: State Machine이 자동 관리
                 updateCursorPosition()
                 triggerRender()
                 Log.d(TAG, "Text pasted: $text")
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to paste text", e)
+            }
+        }
+    }
+
+    /**
+     * Clipboard 복사 요청 (DOCUNOTE-33 Phase 1)
+     *
+     * ClipboardEvent.Copy 이벤트를 발행하여 Activity에서 ClipboardManager를 통해
+     * 실제 복사를 수행하도록 요청합니다.
+     *
+     * 사용 예시:
+     * ```kotlin
+     * // MainEditorView Context Menu
+     * viewModel.requestCopy()
+     * ```
+     */
+    fun requestCopy() {
+        viewModelScope.launch {
+            _clipboardEvent.emit(ClipboardEvent.Copy)
+        }
+    }
+
+    /**
+     * Clipboard 붙여넣기 요청 (DOCUNOTE-33 Phase 1)
+     *
+     * ClipboardEvent.Paste 이벤트를 발행하여 Activity에서 ClipboardManager를 통해
+     * 텍스트를 가져와 pasteAtSelection()을 호출하도록 요청합니다.
+     *
+     * 사용 예시:
+     * ```kotlin
+     * // MainEditorView Context Menu
+     * viewModel.requestPaste()
+     * ```
+     */
+    fun requestPaste() {
+        viewModelScope.launch {
+            _clipboardEvent.emit(ClipboardEvent.Paste)
+        }
+    }
+
+    /**
+     * 선택 영역 삭제 요청 (DOCUNOTE-33 Phase 1)
+     *
+     * ClipboardEvent.Delete 이벤트를 발행하여 Activity에서 Toast를 표시하도록 요청합니다.
+     * 실제 삭제는 deleteSelection()에서 이미 수행됩니다.
+     *
+     * 사용 예시:
+     * ```kotlin
+     * // MainEditorView Context Menu
+     * viewModel.requestDelete()
+     * ```
+     */
+    fun requestDelete() {
+        viewModelScope.launch {
+            // 먼저 실제 삭제 수행
+            deleteSelection()
+            // 그 다음 이벤트 발행 (Toast 표시용)
+            _clipboardEvent.emit(ClipboardEvent.Delete)
+        }
+    }
+
+    /**
+     * 선택 영역 존재 여부 확인 (DOCUNOTE-62 Phase 2)
+     *
+     * SelectionManager의 State Machine 기반 hasSelection()을 호출합니다.
+     *
+     * 사용처:
+     * - MainEditorView.showSelectionContextMenu()
+     * - Context Menu 버튼 활성화 로직 (canCopy, canDelete)
+     *
+     * @return Range 상태일 때 true
+     */
+    fun hasSelection(): Boolean {
+        val result = selectionManager.hasSelection()
+        Log.d(TAG, "hasSelection (ViewModel): $result")
+        return result
+    }
+
+    /**
+     * Clipboard 복사 가능 여부 확인 (DOCUNOTE-33 Phase 4)
+     *
+     * Context Menu에서 '복사' 버튼 활성화 여부를 결정할 때 사용합니다.
+     *
+     * @return 선택 영역이 있으면 true
+     */
+    fun canCopy(): Boolean {
+        return hasSelection()
+    }
+
+    /**
+     * Clipboard 붙여넣기 가능 여부 확인 (DOCUNOTE-33 Phase 4)
+     *
+     * Context Menu에서 '붙여넣기' 버튼 활성화 여부를 결정할 때 사용합니다.
+     * 실제 Clipboard 내용은 Activity에서 확인하므로 항상 true 반환
+     *
+     * @return 항상 true
+     */
+    fun canPaste(): Boolean {
+        return true
+    }
+
+    /**
+     * 선택 영역 삭제 가능 여부 확인 (DOCUNOTE-33 Phase 4)
+     *
+     * Context Menu에서 '삭제' 버튼 활성화 여부를 결정할 때 사용합니다.
+     *
+     * @return 선택 영역이 있으면 true
+     */
+    fun canDelete(): Boolean {
+        return hasSelection()
+    }
+
+    /**
+     * Context Menu 표시 (DOCUNOTE-33 Phase 4)
+     *
+     * MainEditorView에서 선택 영역에서 손가락을 떼면 호출됩니다.
+     * 선택 영역의 위치를 기반으로 Context Menu를 화면에 표시합니다.
+     *
+     * @param anchorView Context Menu를 표시할 기준 View (MainEditorView)
+     *
+     * 동작 순서:
+     * 1. 선택 영역 bounds 가져오기 (SelectionManager)
+     * 2. 메뉴 항목 생성 (복사/붙여넣기/삭제)
+     * 3. ContextMenuManager를 통해 Context Menu 표시
+     * 4. 메뉴 항목 클릭 시 handleMenuAction() 호출
+     */
+    fun showContextMenu(anchorView: android.view.View) {
+        Log.d(TAG, "showContextMenu() called with anchorView=$anchorView")
+        viewModelScope.launch {
+            try {
+                // 1. 선택 영역 bounds 가져오기
+                Log.d(TAG, "showContextMenu: calling selectionManager.getSelectionBounds()")
+                val selectionBoundsEMU = selectionManager.getSelectionBounds()
+                Log.d(TAG, "showContextMenu: selectionBoundsEMU=$selectionBoundsEMU")
+                if (selectionBoundsEMU == null) {
+                    Log.w(TAG, "showContextMenu: No selection bounds available")
+                    return@launch
+                }
+
+                // 2. 문서 좌표(EMU) → 화면 좌표(픽셀) 변환
+                Log.d(TAG, "showContextMenu: converting EMU bounds to screen coordinates")
+                val selectionBoundsScreen = positionCalculator.documentToScreenRect(selectionBoundsEMU)
+                Log.d(TAG, "showContextMenu: selectionBoundsScreen=$selectionBoundsScreen")
+
+                // 3. 메뉴 항목 생성
+                Log.d(TAG, "showContextMenu: building menu items")
+                val menuItems = buildMenuItems()
+                Log.d(TAG, "showContextMenu: menuItems count=${menuItems.size}")
+
+                // 4. Context Menu 표시
+                Log.d(TAG, "showContextMenu: calling contextMenuManager.showContextMenu()")
+                contextMenuManager.showContextMenu(
+                    anchor = anchorView,
+                    x = selectionBoundsScreen.centerX(),
+                    y = selectionBoundsScreen.centerY(),
+                    selectionBounds = selectionBoundsScreen,
+                    menuItems = menuItems,
+                    onAction = { action -> handleMenuAction(action) }
+                )
+
+                Log.d(TAG, "Context Menu displayed at bounds=$selectionBoundsScreen")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to show context menu", e)
+            }
+        }
+    }
+
+    /**
+     * 메뉴 항목 생성 (DOCUNOTE-33 Phase 4)
+     *
+     * 현재 상태에 따라 활성화/비활성화된 메뉴 항목 리스트를 생성합니다.
+     *
+     * @return 메뉴 항목 리스트
+     */
+    private fun buildMenuItems(): List<com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem> {
+        return listOf(
+            com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem(
+                id = "copy",
+                title = "복사",
+                action = com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Copy,
+                isEnabled = canCopy()
+            ),
+            com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem(
+                id = "paste",
+                title = "붙여넣기",
+                action = com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Paste,
+                isEnabled = canPaste()
+            ),
+            com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem(
+                id = "delete",
+                title = "삭제",
+                action = com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Delete,
+                isEnabled = canDelete()
+            )
+        )
+    }
+
+    /**
+     * 메뉴 항목 액션 처리 (DOCUNOTE-33 Phase 4)
+     *
+     * Context Menu에서 선택된 액션을 처리합니다.
+     *
+     * @param action 선택된 액션
+     */
+    private fun handleMenuAction(action: com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction) {
+        when (action) {
+            is com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Copy -> {
+                requestCopy()
+                Log.d(TAG, "Context Menu: Copy action executed")
+            }
+            is com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Paste -> {
+                requestPaste()
+                Log.d(TAG, "Context Menu: Paste action executed")
+            }
+            is com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Delete -> {
+                requestDelete()
+                Log.d(TAG, "Context Menu: Delete action executed")
+            }
+            is com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.ApplyFormat -> {
+                // Phase 4+: 서식 적용 구현
+                Log.d(TAG, "Context Menu: ApplyFormat action not implemented yet")
             }
         }
     }
@@ -1348,6 +1690,518 @@ class EditorViewModel(
         )
     }
 
+    // ===== DOCUNOTE-33 Phase 1: 단어 경계 탐지 =====
+
+    /**
+     * 주어진 offset에서 단어 경계를 찾습니다 (DOCUNOTE-33 Phase 1)
+     *
+     * 단어 문자: 알파벳, 숫자, 언더스코어, 한글 (isLetterOrDigit)
+     * 경계 문자: 공백, 탭, 개행, 구두점
+     *
+     * 동작 방식:
+     * 1. offset에서 좌우로 스캔하여 단어 경계 탐지
+     * 2. 공백/특수문자 위에서는 해당 문자 하나만 선택
+     * 3. 빈 문단은 WordBounds(0, 0) 반환
+     *
+     * @param paragraph 검색할 문단
+     * @param offset 현재 커서 위치 (0-based, Paragraph.getPlainText() 기준)
+     * @return 단어의 시작/끝 offset [start, end)
+     */
+    @androidx.annotation.VisibleForTesting
+    internal fun findWordBoundaries(paragraph: Paragraph, offset: Int): WordBounds {
+        val text = paragraph.getText()
+
+        // Edge case: 빈 문단
+        if (text.isEmpty()) {
+            Log.d(TAG, "findWordBoundaries: empty paragraph")
+            return WordBounds(0, 0)
+        }
+
+        // Edge case: offset out of bounds
+        if (offset < 0) {
+            Log.w(TAG, "findWordBoundaries: negative offset $offset")
+            return WordBounds(0, 0)
+        }
+
+        // Edge case: offset at or beyond text end
+        if (offset >= text.length) {
+            Log.d(TAG, "findWordBoundaries: offset $offset at/beyond end (length=${text.length})")
+            // Select the last character
+            return if (text.isNotEmpty()) {
+                WordBounds(text.length - 1, text.length)
+            } else {
+                WordBounds(0, 0)
+            }
+        }
+
+        // Check if current position is on a word character
+        val isOnWordChar = isWordCharacter(text[offset])
+
+        if (!isOnWordChar) {
+            // On non-word character (whitespace or punctuation) → select single character
+            Log.d(TAG, "findWordBoundaries: on non-word character at $offset")
+            return WordBounds(offset, offset + 1)
+        }
+
+        // On word character → find word boundaries
+        // Backward scan for word start
+        var start = offset
+        while (start > 0 && isWordCharacter(text[start - 1])) {
+            start--
+        }
+
+        // Forward scan for word end
+        var end = offset
+        while (end < text.length && isWordCharacter(text[end])) {
+            end++
+        }
+
+        Log.d(TAG, "findWordBoundaries: offset=$offset, word='${text.substring(start, end)}', bounds=[$start, $end)")
+        return WordBounds(start, end)
+    }
+
+    /**
+     * 문자가 단어를 구성하는 문자인지 확인합니다 (DOCUNOTE-33 Phase 1)
+     *
+     * 단어 문자: 알파벳, 숫자, 언더스코어, 한글 등 (Char.isLetterOrDigit)
+     *
+     * @param char 확인할 문자
+     * @return 단어 문자 여부 (알파벳, 숫자, 언더스코어, 한글 등)
+     */
+    private fun isWordCharacter(char: Char): Boolean {
+        return char.isLetterOrDigit() || char == '_'
+    }
+
+    // ===== DOCUNOTE-58 Phase 2: State Machine 이벤트 핸들러 =====
+
+    /**
+     * Tap 이벤트 처리 (DOCUNOTE-63 Stage 3: SSoT 재설계)
+     *
+     * 간소화된 2단계 처리:
+     * 1. 선택 해제 (항상 None으로)
+     * 2. 커서 이동 (TextEditorEngine SSoT 업데이트)
+     *
+     * @param tapOffset 터치 위치 (화면 좌표)
+     */
+    fun handleTap(tapOffset: android.graphics.PointF) {
+        Log.d(TAG, "handleTap() called at ($tapOffset)")
+
+        // 1. Clear selection (항상 None으로)
+        selectionManager.clearSelection()
+        Log.d(TAG, "Selection cleared")
+
+        // 2. Hit test로 tap 위치 찾기
+        val viewportState = createCurrentViewportState()
+        val hitResult = positionCalculator.hitTest(tapOffset.x, tapOffset.y, viewportState)
+
+        when (hitResult) {
+            is HitTestResult.Success -> {
+                // 3. Move cursor via TextEditorEngine (SSoT 업데이트)
+                val position = hitResult.toDocumentPositionOrNull()
+                if (position != null) {
+                    textEditorEngine.setCursorPosition(position)
+                    Log.d(TAG, "Cursor moved to paragraph=${hitResult.paragraph.id}, offset=${hitResult.localOffset}")
+                } else {
+                    Log.w(TAG, "Failed to convert hit result to DocumentPosition")
+                }
+            }
+            is HitTestResult.OutOfBounds -> {
+                Log.d(TAG, "Tap out of bounds at ${hitResult.clickedPoint}, ignoring")
+            }
+            is HitTestResult.NoParagraphFound -> {
+                Log.w(TAG, "No paragraph found at tap position")
+            }
+            is HitTestResult.NoRunFound -> {
+                Log.d(TAG, "No run found, cursor remains at current position")
+            }
+        }
+
+        // 4. Request redraw
+        updateViewState { copy(renderVersion = renderVersion + 1) }
+    }
+
+    /**
+     * Long Press 이벤트 처리: 텍스트 선택 (단어 단위) (DOCUNOTE-63 Phase 1)
+     *
+     * 워크플로우:
+     * 1. Hit test로 paragraph 찾기 (Paragraph 정보 보존)
+     * 2. 단어 경계 계산
+     * 3. 빈 paragraph 검증 (UI 정책: empty paragraph는 context menu 표시 안 함)
+     * 4. Selection bounds 계산 (LayoutEngine + PositionCalculator 위임)
+     * 5. Range 상태로 전이
+     *
+     * @param pressOffset 터치 위치 (화면 좌표)
+     */
+    fun handleStateMachineLongPress(pressOffset: android.graphics.PointF) {
+        Log.d(TAG, "handleStateMachineLongPress() called at ($pressOffset)")
+
+        // 1. ✅ Hit test (paragraph 정보 보존)
+        val hitContext = hitTestAtScreenPosition(pressOffset)
+        if (hitContext == null) {
+            Log.w(TAG, "handleStateMachineLongPress: hitTest failed")
+            return
+        }
+
+        Log.d(TAG, "Hit test success: paragraph=${hitContext.paragraph.id}, offset=${hitContext.offset}")
+
+        // 2. 단어 경계 계산
+        val wordRange = findWordBoundaries(hitContext.paragraph, hitContext.offset)
+        Log.d(TAG, "Word range: [${wordRange.start}, ${wordRange.end})")
+
+        // 3. ✅ UI 정책: 빈 paragraph long press는 context menu 표시 안 함
+        if (wordRange.start == wordRange.end) {
+            Log.d(TAG, "Long press on empty paragraph, no context menu (UI policy)")
+            return
+        }
+
+        // 4. ✅ Selection bounds 계산 (hitTest의 paragraph 사용)
+        val selectionBounds = getSelectionBounds(
+            paragraph = hitContext.paragraph,
+            start = wordRange.start,
+            end = wordRange.end
+        )
+        Log.d(TAG, "Selection bounds: $selectionBounds")
+
+        // 5. Range 상태로 전이
+        Log.d(TAG, "Transition: Any → Range (paragraph=${hitContext.paragraph.id})")
+        (selectionManager as? SelectionManagerImpl)?.transitionToRange(
+            paragraph = hitContext.paragraph,  // ✅ 동일한 paragraph 사용
+            start = wordRange.start,
+            end = wordRange.end,
+            bounds = selectionBounds
+        )
+    }
+
+    /**
+     * Handle Drag Start 이벤트 처리 (DOCUNOTE-63 Stage 3: SSoT 재설계)
+     *
+     * - Range → Hidden: Menu를 숨기되 Range 정보 보존
+     * - None → Hidden: 새 Range 선택 시작
+     *
+     * @param dragStartOffset 드래그 시작 위치 (화면 좌표, Optional)
+     */
+    fun handleDragStart(dragStartOffset: android.graphics.PointF? = null) {
+        Log.d(TAG, "handleDragStart() called at ($dragStartOffset)")
+
+        val currentState = selectionStateFlow.value
+        Log.d(TAG, "Current state: $currentState")
+
+        when (currentState) {
+            is com.starpiece.docunote.ui.selection.SelectionState.None -> {
+                // None → Hidden: 새 Range 선택 시작
+                Log.d(TAG, "Transition: None → Hidden (new selection)")
+                (selectionManager as? SelectionManagerImpl)?.transitionToHidden(preserveRange = null)
+            }
+            is com.starpiece.docunote.ui.selection.SelectionState.Range -> {
+                // Range → Hidden (previousRange 보존)
+                Log.d(TAG, "Transition: Range → Hidden")
+                (selectionManager as? SelectionManagerImpl)?.transitionToHidden(preserveRange = currentState)
+            }
+            else -> {
+                // Hidden 상태에서는 무시
+                Log.w(TAG, "handleDragStart called in ${currentState::class.simpleName} state")
+            }
+        }
+    }
+
+    /**
+     * Handle Drag 중 업데이트: Selection bounds 업데이트 (Hidden 상태 유지) (DOCUNOTE-58 Phase 2)
+     *
+     * @param newStart 현재 Drag로 인한 새로운 start offset
+     * @param newEnd 현재 Drag로 인한 새로운 end offset
+     */
+    fun handleStateMachineDragUpdate(newStart: Int, newEnd: Int) {
+        // viewModelScope는 사용하지 않음 (동기 호출)
+        Log.d(TAG, "handleStateMachineDragUpdate() called with newStart=$newStart, newEnd=$newEnd")
+
+        val currentState = selectionStateFlow.value
+
+        if (currentState is com.starpiece.docunote.ui.selection.SelectionState.Hidden) {
+            // Hidden 상태 유지하면서 previousRange 업데이트
+            val paragraph = cursorManager.getPosition()?.paragraph
+            if (paragraph == null) {
+                Log.w(TAG, "handleStateMachineDragUpdate: paragraph is null")
+                return
+            }
+
+            val newBounds = getSelectionBounds(paragraph, newStart, newEnd)
+            val updatedRange = com.starpiece.docunote.ui.selection.SelectionState.Range(newStart, newEnd, newBounds)
+
+            Log.d(TAG, "Updating Hidden state with new range: [${newStart}, ${newEnd})")
+            (selectionManager as? SelectionManagerImpl)?.transitionToHidden(preserveRange = updatedRange)
+        } else {
+            Log.w(TAG, "handleStateMachineDragUpdate called in non-Hidden state")
+        }
+    }
+
+    /**
+     * Handle Drag End 이벤트 처리 (DOCUNOTE-63 Stage 3: SSoT 재설계)
+     *
+     * - Hidden → Range (start != end): 선택 영역 설정
+     * - Hidden → None (start == end): 선택 해제 + 커서 이동
+     *
+     * @param finalStart 최종 Selection 시작 offset
+     * @param finalEnd 최종 Selection 끝 offset
+     */
+    fun handleDragEnd(finalStart: Int, finalEnd: Int) {
+        Log.d(TAG, "handleDragEnd() called with finalStart=$finalStart, finalEnd=$finalEnd")
+
+        val currentState = selectionStateFlow.value
+
+        if (currentState is com.starpiece.docunote.ui.selection.SelectionState.Hidden) {
+            // DOCUNOTE-62 Phase 1: Paragraph 컨텍스트 가져오기
+            val paragraph = cursorManager.getPosition()?.paragraph
+            if (paragraph == null) {
+                Log.w(TAG, "handleDragEnd: paragraph is null, cannot transition")
+                return
+            }
+
+            // 최종 Selection bounds 계산
+            val finalBounds = getSelectionBounds(paragraph, finalStart, finalEnd)
+
+            // Hidden → Range/None 전이 (SSoT 재설계)
+            Log.d(TAG, "Transition: Hidden → Range/None (paragraph=${paragraph.id})")
+            (selectionManager as? SelectionManagerImpl)?.transitionFromHidden(
+                paragraph = paragraph,
+                finalStart = finalStart,
+                finalEnd = finalEnd,
+                bounds = finalBounds
+            )
+
+            // finalStart == finalEnd 시 커서 이동 (SSoT)
+            if (finalStart == finalEnd) {
+                val section = textEditorEngine.getDocument().sections.find { section ->
+                    section.paragraphs.contains(paragraph)
+                }
+                if (section != null) {
+                    val run = paragraph.runs.filterIsInstance<Run>().firstOrNull()
+                    val position = DocumentPosition(
+                        section = section,
+                        paragraph = paragraph,
+                        run = run,
+                        offset = finalStart
+                    )
+                    textEditorEngine.setCursorPosition(position)
+                    Log.d(TAG, "Cursor moved to offset=$finalStart (SSoT update)")
+                }
+            }
+        } else {
+            Log.w(TAG, "handleDragEnd called in non-Hidden state")
+        }
+    }
+
+    /**
+     * Scroll Start 이벤트 처리: Menu 숨김 (DOCUNOTE-58 Phase 2)
+     *
+     * Range → Hidden
+     */
+    fun handleStateMachineScrollStart() {
+        // viewModelScope는 사용하지 않음 (동기 호출)
+        Log.d(TAG, "handleStateMachineScrollStart() called")
+
+        val currentState = selectionStateFlow.value
+
+        if (currentState is com.starpiece.docunote.ui.selection.SelectionState.Range) {
+            Log.d(TAG, "Transition: Range → Hidden (scroll)")
+            (selectionManager as? SelectionManagerImpl)?.transitionToHidden(preserveRange = currentState)
+        }
+    }
+
+    /**
+     * Scroll End 이벤트 처리: Menu 복원 (DOCUNOTE-58 Phase 2)
+     *
+     * Hidden → Range
+     */
+    fun handleStateMachineScrollEnd() {
+        // viewModelScope는 사용하지 않음 (동기 호출)
+        Log.d(TAG, "handleStateMachineScrollEnd() called")
+
+        val currentState = selectionStateFlow.value
+
+        if (currentState is com.starpiece.docunote.ui.selection.SelectionState.Hidden) {
+            val prevRange = currentState.previousRange
+
+            // DOCUNOTE-62 Phase 1: Paragraph 컨텍스트 가져오기
+            val paragraph = cursorManager.getPosition()?.paragraph
+            if (paragraph == null) {
+                Log.w(TAG, "handleStateMachineScrollEnd: paragraph is null, cannot restore Range")
+                return
+            }
+
+            // Scroll 완료 후 Range 복원
+            Log.d(TAG, "Transition: Hidden → Range (scroll end, paragraph=${paragraph.id})")
+            (selectionManager as? SelectionManagerImpl)?.transitionToRange(
+                paragraph = paragraph,
+                start = prevRange.start,
+                end = prevRange.end,
+                bounds = prevRange.bounds  // 기존 bounds 재사용 (Scroll로 변경 없음)
+            )
+        }
+    }
+
+    /**
+     * Text Change 이벤트 처리: Selection 해제 (DOCUNOTE-58 Phase 2)
+     *
+     * Any → None
+     */
+    fun handleStateMachineTextChange() {
+        // viewModelScope는 사용하지 않음 (동기 호출)
+        Log.d(TAG, "handleStateMachineTextChange() called")
+
+        Log.d(TAG, "Transition: Any → None (text changed)")
+        (selectionManager as? SelectionManagerImpl)?.transitionToNone("Text changed")
+    }
+
+    // ===== DOCUNOTE-58 Phase 2: Helper 함수 (기존 Phase 1/1.5 로직 재사용) =====
+
+    /**
+     * 화면 좌표로 hit test 수행하여 문서 위치 찾기 (DOCUNOTE-63 Phase 1)
+     *
+     * PositionCalculator.hitTest()를 호출하여 터치 위치의 Paragraph/Section 정보를 획득합니다.
+     * Paragraph 정보를 HitContext로 반환하여 후속 처리에서 일관된 참조를 보장합니다.
+     *
+     * 아키텍처 원칙:
+     * - ViewModel은 오케스트레이션만 수행 (계산 로직은 PositionCalculator에 위임)
+     * - Paragraph 정보 손실 방지 (HitContext로 보존)
+     * - 명시적 실패 표현 (null 반환)
+     *
+     * @param screenPos 화면 터치 좌표 (픽셀)
+     * @return HitContext (paragraph, section, offset) 또는 null (hit test 실패)
+     */
+    private fun hitTestAtScreenPosition(screenPos: android.graphics.PointF): HitContext? {
+        Log.d(TAG, "hitTestAtScreenPosition: screenPos=$screenPos")
+
+        try {
+            val viewportState = createCurrentViewportState()
+            val hitResult = positionCalculator.hitTest(screenPos.x, screenPos.y, viewportState)
+
+            return when (hitResult) {
+                is HitTestResult.Success -> {
+                    // ✅ Paragraph 정보 보존
+                    Log.d(TAG, "Hit test SUCCESS: section=${hitResult.section.id}, " +
+                               "paragraph=${hitResult.paragraph.id}, offset=${hitResult.localOffset}")
+                    HitContext(
+                        paragraph = hitResult.paragraph,
+                        section = hitResult.section,
+                        offset = hitResult.localOffset
+                    )
+                }
+                is HitTestResult.NoParagraphFound,
+                is HitTestResult.NoRunFound,
+                is HitTestResult.OutOfBounds -> {
+                    Log.w(TAG, "Hit test failed: $hitResult")
+                    null  // ✅ 명시적 실패 표현
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error in hitTestAtScreenPosition", e)
+            return null
+        }
+    }
+
+    /**
+     * ViewportState 생성 (DOCUNOTE-58 Phase 3.1 헬퍼)
+     *
+     * v1.0 단순 버전: 전체 화면 viewport, DPI만 설정
+     * v2.0 (Phase 3.3): ViewportManager 연동하여 실제 줌/스크롤 사용
+     *
+     * @return ViewportState (viewport 및 DPI)
+     */
+    private fun createCurrentViewportState(): ViewportState {
+        // v1.0 단순 버전: 전체 화면 viewport
+        // Phase 3.3에서 ViewportManager 구현 후 실제 값 사용
+        val dpi = (positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
+
+        // 임시 viewport (실제 화면 크기는 MainEditorView에서 가져와야 하지만,
+        // v1.0에서는 큰 값으로 설정하여 hitTest가 작동하도록 함)
+        val viewport = android.graphics.Rect(0, 0, 10000, 10000)
+
+        return ViewportState(
+            viewport = viewport,
+            dpi = dpi
+        )
+    }
+
+    /**
+     * DocumentPosition을 절대 offset으로 변환 (DOCUNOTE-58 Phase 3.1 헬퍼)
+     *
+     * @param section 대상 Section
+     * @param paragraph 대상 Paragraph
+     * @param offset Paragraph 내 offset
+     * @return 문서 절대 offset
+     */
+    private fun calculateAbsoluteOffset(
+        section: Section,
+        paragraph: Paragraph,
+        offset: Int
+    ): Int {
+        var absoluteOffset = 0
+        val document = textEditorEngine.getDocument()
+
+        // 이전 Section들의 모든 텍스트 길이 합산
+        for (sec in document.sections) {
+            if (sec === section) break
+            absoluteOffset += sec.getText().length
+        }
+
+        // 현재 Section 내 이전 Paragraph들의 텍스트 길이 합산
+        for (para in section.paragraphs) {
+            if (para === paragraph) break
+            absoluteOffset += para.getText().length
+        }
+
+        // 현재 Paragraph 내 offset 추가
+        absoluteOffset += offset
+
+        return absoluteOffset
+    }
+
+
+    /**
+     * Selection 영역의 화면 좌표 bounds 계산 (DOCUNOTE-63 Phase 1)
+     *
+     * LayoutEngine에서 Run-level 정밀 bounds를 계산하고
+     * PositionCalculator로 화면 좌표 변환을 위임합니다.
+     *
+     * 아키텍처 원칙:
+     * - ViewModel은 오케스트레이션만 수행
+     * - LayoutEngine: 레이아웃 계산 담당 (EMU bounds)
+     * - PositionCalculator: 좌표 변환 담당 (EMU → Pixel)
+     * - 수동 좌표 변환 제거 (Clean Architecture 준수)
+     *
+     * @param paragraph Selection이 속한 Paragraph (hitTest 결과)
+     * @param start Selection 시작 offset
+     * @param end Selection 끝 offset
+     * @return Selection 영역의 화면 bounds (픽셀)
+     */
+    private fun getSelectionBounds(paragraph: Paragraph, start: Int, end: Int): android.graphics.RectF {
+        Log.d(TAG, "getSelectionBounds: paragraph=${paragraph.id}, range=[$start, $end)")
+
+        try {
+            // ✅ LayoutEngine에서 정밀 selection bounds 계산 (EMU)
+            val selectionBoundsEMU = layoutEngine.getSelectionBounds(
+                paragraph = paragraph,
+                startOffset = start,
+                endOffset = end
+            )
+
+            if (selectionBoundsEMU == null || selectionBoundsEMU.isEmpty()) {
+                Log.w(TAG, "getSelectionBounds: invalid bounds from LayoutEngine, using fallback")
+                return android.graphics.RectF(0f, 0f, 100f, 20f)
+            }
+
+            // ✅ PositionCalculator로 화면 좌표 변환 위임
+            val screenBounds = positionCalculator.documentToScreenRect(selectionBoundsEMU)
+
+            Log.d(TAG, "getSelectionBounds: EMU=$selectionBoundsEMU → Screen=$screenBounds")
+            return screenBounds
+
+        } catch (e: Exception) {
+            Log.e(TAG, "Error in getSelectionBounds", e)
+            return android.graphics.RectF(0f, 0f, 100f, 20f)
+        }
+    }
+
     /**
      * ViewModel 정리
      */
@@ -1384,7 +2238,8 @@ class EditorViewModel(
 class EditorViewModelFactory(
     private val context: Context,
     private val documentRepository: com.starpiece.docunote.domain.document.repository.DocumentRepository,
-    private val viewProvider: com.starpiece.docunote.presentation.ui.input.TextInputViewProvider
+    private val viewProvider: com.starpiece.docunote.presentation.ui.input.TextInputViewProvider,
+    private val editorView: android.view.View // DOCUNOTE-33 Phase 4: MainEditorView for Context Menu
 ) : ViewModelProvider.Factory {
 
     @Suppress("UNCHECKED_CAST")
@@ -1400,8 +2255,11 @@ class EditorViewModelFactory(
             val screenDensity = context.resources.displayMetrics.density
             val positionCalculator = PositionCalculatorImpl(document, screenDensity)
 
-            // LayoutEngine 생성
-            val layoutEngine = LayoutEngineImpl()
+            // TextRenderer 생성 (LayoutEngine에서 정밀 텍스트 폭 측정용)
+            val textRenderer = com.starpiece.docunote.presentation.rendering.TextRenderer(positionCalculator)
+
+            // LayoutEngine 생성 (DOCUNOTE-58: TextRenderer 주입)
+            val layoutEngine = LayoutEngineImpl(textRenderer)
 
             // 초기 레이아웃 계산
             layoutEngine.calculateLayout(document)
@@ -1428,7 +2286,24 @@ class EditorViewModelFactory(
             val strokeEngine = StrokeEngineImpl(document)
 
             // SelectionManager 생성 (DOCUNOTE-33)
-            val selectionManager = SelectionManagerImpl(textEditorEngine)
+            // DOCUNOTE-58 Fix: Inject LayoutEngine for getSelectionBounds()
+            val selectionManager = SelectionManagerImpl(
+                textEditorEngine = textEditorEngine,
+                layoutEngine = layoutEngine
+            )
+
+            // DOCUNOTE-33 Phase 4: ContextMenuManager 생성
+            // ContextMenuPresenter 생성 (위치 계산 담당)
+            val contextMenuPresenter = com.starpiece.docunote.ui.contextmenu.ContextMenuPresenter(
+                positionCalculator = positionCalculator,
+                selectionManager = selectionManager
+            )
+
+            // ContextMenuManager 생성 (PopupWindow 관리)
+            val contextMenuManager = com.starpiece.docunote.ui.contextmenu.ContextMenuManagerImpl(
+                presenter = contextMenuPresenter,
+                parent = editorView
+            )
 
             // ViewModel 생성 (inputHandlerManager 없이)
             val viewModel = EditorViewModel(
@@ -1440,7 +2315,8 @@ class EditorViewModelFactory(
                 documentRepository = documentRepository,  // 외부에서 주입
                 strokeEngine = strokeEngine,  // Phase 2+
                 inputHandlerManager = null,  // 임시 null (순환 참조 방지)
-                selectionManager = selectionManager  // DOCUNOTE-33
+                selectionManager = selectionManager,  // DOCUNOTE-33
+                contextMenuManager = contextMenuManager  // DOCUNOTE-33 Phase 4
             )
 
             // InputHandlerManager 생성 (viewModel 참조 가능)

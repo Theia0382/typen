@@ -188,4 +188,34 @@ interface SelectionManager {
      * ```
      */
     fun applyFormatToSelection(format: TextFormat): Boolean
+
+    /**
+     * 현재 선택 영역의 화면 좌표 bounds 반환 (DOCUNOTE-33 Phase 2)
+     *
+     * 선택 영역의 문서 좌표(EMU) bounds를 반환합니다.
+     * Context Menu 표시 위치 계산에 사용됩니다.
+     *
+     * Phase 2 MVP:
+     * - 단일 Paragraph 선택만 지원
+     * - Paragraph 전체 bounds 반환 (정확한 Run 레벨 bounds 아님)
+     *
+     * Phase 3+ 확장:
+     * - 멀티 Paragraph 선택 지원
+     * - Run 레벨 정밀 bounds 계산
+     *
+     * @return 선택 영역의 문서 좌표 bounds (EMU), 선택이 없으면 null
+     *
+     * 예시:
+     * ```kotlin
+     * // 선택 영역이 있을 때
+     * selectionManager.setSelection(paragraph, 0, 5)
+     * val bounds = selectionManager.getSelectionBounds()
+     * // → RectEMU(left=..., top=..., right=..., bottom=...)
+     *
+     * // 선택 영역이 없을 때
+     * val bounds = selectionManager.getSelectionBounds()
+     * // → null
+     * ```
+     */
+    fun getSelectionBounds(): com.starpiece.docunote.domain.layout.model.RectEMU?
 }

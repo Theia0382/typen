@@ -76,4 +76,23 @@ interface LayoutEngine {
      * @return 문서 전체 높이 (EMU 단위), 레이아웃 미계산 시 0
      */
     fun getDocumentHeight(): Int
+
+    /**
+     * 선택 영역의 정밀한 bounds를 계산합니다.
+     *
+     * Run 레벨에서 실제 텍스트 폭을 측정하여 정확한 selection bounds를 반환합니다.
+     * Paragraph 전체 폭이 아닌, 선택된 텍스트의 실제 폭만 계산합니다.
+     *
+     * @param paragraph 선택 영역이 속한 Paragraph
+     * @param startOffset Paragraph 내에서의 선택 시작 offset (inclusive)
+     * @param endOffset Paragraph 내에서의 선택 종료 offset (exclusive)
+     * @return 선택 영역의 정밀한 bounds (EMU 단위), 유효하지 않은 경우 null
+     *
+     * @since Phase 1.5 - Run-level precise bounds calculation
+     */
+    fun getSelectionBounds(
+        paragraph: Paragraph,
+        startOffset: Int,
+        endOffset: Int
+    ): RectEMU?
 }

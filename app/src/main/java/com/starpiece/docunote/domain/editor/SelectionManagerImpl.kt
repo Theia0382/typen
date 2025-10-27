@@ -1,51 +1,266 @@
 package com.starpiece.docunote.domain.editor
 
+import android.graphics.PointF
+import android.graphics.RectF
 import android.util.Log
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.model.Selection as SelectionModel
 import com.starpiece.docunote.domain.editor.model.CursorPosition
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
+import com.starpiece.docunote.ui.selection.SelectionState
+import com.starpiece.docunote.ui.selection.getActiveRange
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * SelectionManager 구현
  *
  * TextEditorEngine과 협력하여 선택 영역을 관리합니다.
  *
+ * **State Machine을 Single Source of Truth (SSoT)로 사용**:
+ * - SelectionState: UI 상태 관리 (None, Collapsed, Range, Hidden)
+ * - currentParagraph: Domain 작업용 Paragraph 컨텍스트
+ *
  * 설계 문서: DOCUNOTE-33 선택 영역 구현 계획 Section 2.2.1
+ * - Phase 2 (DOCUNOTE-58): SelectionState State Machine 통합
+ * - Phase 1-6 (DOCUNOTE-62): State Machine SSoT 마이그레이션 완료
  *
  * @property textEditorEngine 텍스트 편집 엔진 (의존성)
+ * @property layoutEngine 레이아웃 엔진 (Paragraph bounds 계산용)
  *
  * 사용 예시:
  * ```kotlin
  * val textEditorEngine = TextEditorEngineImpl(...)
- * val selectionManager = SelectionManagerImpl(textEditorEngine)
+ * val layoutEngine = LayoutEngineImpl(...)
+ * val selectionManager = SelectionManagerImpl(textEditorEngine, layoutEngine)
  *
- * // 선택 영역 설정
- * selectionManager.setSelection(paragraph, 0, 5)
+ * // State Machine 기반 Selection 생성
+ * selectionManager.transitionToRange(paragraph, 0, 5, bounds)
  *
- * // 선택 영역 삭제
- * selectionManager.deleteSelection()
+ * // State Machine 상태 확인
+ * val state = selectionManager.selectionState.value
+ * if (state.shouldShowContextMenu()) {
+ *     // Show context menu
+ * }
  *
- * // 서식 적용
- * selectionManager.applyFormatToSelection(TextFormat(bold = true))
+ * // Selection 작업
+ * if (selectionManager.hasSelection()) {
+ *     selectionManager.deleteSelection()
+ *     selectionManager.copySelection()
+ *     selectionManager.applyFormatToSelection(TextFormat(bold = true))
+ * }
  * ```
  */
 class SelectionManagerImpl(
-    private val textEditorEngine: TextEditorEngine
+    private val textEditorEngine: TextEditorEngine,
+    private val layoutEngine: com.starpiece.docunote.domain.layout.LayoutEngine? = null
 ) : SelectionManager {
 
+    // ========== State Machine SSoT (DOCUNOTE-62 Phase 1-4) ==========
+
     /**
-     * 현재 선택 영역
+     * 현재 선택 영역의 Paragraph 컨텍스트
      *
-     * null이면 선택 영역이 없는 상태입니다.
-     * SelectionModel.isEmpty()가 true이면 빈 선택 영역입니다.
+     * State Machine은 UI 상태(offsets, bounds)만 관리하므로,
+     * Domain 작업(복사, 삭제, 서식)에 필요한 Paragraph 참조는 별도 관리합니다.
+     *
+     * DOCUNOTE-62 Phase 1: Paragraph 컨텍스트 추가
      */
-    private var currentSelection: SelectionModel? = null
+    private var currentParagraph: Paragraph? = null
 
-    override fun getSelection(): SelectionModel? = currentSelection
+    // ========== Phase 2: State Machine 추가 (DOCUNOTE-58) ==========
 
+    /**
+     * 현재 Selection 상태 (State Machine)
+     *
+     * Phase 2: Context Menu 표시 여부를 명시적으로 관리하기 위해 추가
+     */
+    private val _selectionState = MutableStateFlow<SelectionState>(SelectionState.None)
+
+    /**
+     * 현재 Selection 상태 관찰용 (UI에서 사용)
+     */
+    val selectionState: StateFlow<SelectionState> = _selectionState.asStateFlow()
+
+    // ========== 상태 전이 함수 (State Transition API) - Phase 2 ==========
+
+    /**
+     * 현재 Selection 상태를 로깅 (디버깅용)
+     */
+    private fun logStateTransition(from: SelectionState, to: SelectionState, event: String) {
+        Log.d(TAG, "State Transition [$event]: ${from::class.simpleName} → ${to::class.simpleName}")
+        Log.v(TAG, "  From: $from")
+        Log.v(TAG, "  To:   $to")
+    }
+
+
+    /**
+     * None → Range: Long Press 또는 Handle Drag로 텍스트 선택 (DOCUNOTE-63 Stage 2)
+     *
+     * Domain 규칙:
+     * - start < end: 정상 Range 전이
+     * - start == end: clearSelection() 자동 라우팅 (빈 선택, Defense in Depth)
+     * - start > end: 오류 (호출자 버그)
+     *
+     * @param paragraph Selection이 속한 Paragraph
+     * @param start Selection 시작 offset
+     * @param end Selection 끝 offset
+     * @param bounds Selection 영역의 bounds (화면 좌표)
+     */
+    fun transitionToRange(paragraph: Paragraph, start: Int, end: Int, bounds: RectF) {
+        // ✅ Defense in Depth: start == end auto-routing to None
+        if (start == end) {
+            Log.d(TAG, "transitionToRange: start == end, auto-routing to None (SSoT redesign)")
+            clearSelection()
+            return
+        }
+
+        // Domain 규칙: Range는 start < end
+        require(start < end) { "transitionToRange requires start < end, got start=$start end=$end" }
+
+        val currentState = _selectionState.value
+        val newState = SelectionState.Range(start, end, bounds)
+
+        logStateTransition(currentState, newState, "Long Press / Handle Drag End")
+        _selectionState.value = newState
+
+        // DOCUNOTE-62 Phase 1: Paragraph 컨텍스트 저장
+        currentParagraph = paragraph
+        Log.d(TAG, "transitionToRange: paragraph=${paragraph.id}, start=$start, end=$end")
+    }
+
+    /**
+     * Range → Hidden: Handle Drag 시작 또는 Scroll 시작 (DOCUNOTE-63 Stage 2)
+     *
+     * Menu를 임시로 숨기되 Selection 정보는 보존합니다.
+     *
+     * @param preserveRange Hidden 상태로 전환 전의 Range 정보 (null이면 현재 상태에서 추출)
+     */
+    fun transitionToHidden(preserveRange: SelectionState.Range? = null) {
+        val currentState = _selectionState.value
+
+        // previousRange 결정: 인자로 받거나 현재 상태에서 추출
+        val rangeToPreserve = preserveRange ?: when (currentState) {
+            is SelectionState.Range -> currentState
+            is SelectionState.Hidden -> currentState.previousRange
+            else -> {
+                Log.w(TAG, "Cannot transition ${currentState::class.simpleName} → Hidden (SSoT: only Range can transition to Hidden)")
+                return
+            }
+        }
+
+        val newState = SelectionState.Hidden(rangeToPreserve)
+        logStateTransition(currentState, newState, "Handle Drag Start / Scroll Start")
+        _selectionState.value = newState
+    }
+
+    /**
+     * Any → None: Selection 해제 (Tap outside, Text Change)
+     */
+    fun transitionToNone(reason: String = "Tap outside") {
+        val currentState = _selectionState.value
+
+        if (currentState is SelectionState.None) {
+            // 이미 None 상태면 무시 (불필요한 로그 방지)
+            return
+        }
+
+        val newState = SelectionState.None
+        logStateTransition(currentState, newState, reason)
+        _selectionState.value = newState
+
+        // DOCUNOTE-62 Phase 1: Paragraph 컨텍스트 정리
+        currentParagraph = null
+        Log.d(TAG, "transitionToNone: currentParagraph cleared")
+    }
+
+    /**
+     * Hidden → Range/None: Handle Drag 완료 또는 Scroll 완료 (DOCUNOTE-63 Stage 2)
+     *
+     * Drag/Scroll 완료 후 Selection 길이에 따라 Range 또는 None으로 전이합니다.
+     *
+     * @param paragraph Selection이 속한 Paragraph (DOCUNOTE-62 Phase 1)
+     * @param finalStart 최종 Selection 시작 offset
+     * @param finalEnd 최종 Selection 끝 offset
+     * @param bounds 최종 Selection 영역의 bounds
+     */
+    fun transitionFromHidden(paragraph: Paragraph, finalStart: Int, finalEnd: Int, bounds: RectF) {
+        val currentState = _selectionState.value
+
+        if (currentState !is SelectionState.Hidden) {
+            Log.w(TAG, "transitionFromHidden called but current state is not Hidden")
+            // 그래도 처리 (회복 가능)
+        }
+
+        if (finalStart == finalEnd) {
+            // None 상태로 전이 (SSoT redesign: no Collapsed state)
+            Log.d(TAG, "transitionFromHidden: finalStart == finalEnd, transitioning to None")
+            clearSelection()
+        } else {
+            // Range 상태로 전이
+            transitionToRange(paragraph, finalStart, finalEnd, bounds)
+        }
+    }
+
+    // ========== Helper 함수 - Phase 2 ==========
+
+    /**
+     * 현재 상태가 Context Menu를 표시해야 하는지 여부
+     */
+    fun shouldShowContextMenu(): Boolean = _selectionState.value.shouldShowContextMenu()
+
+    /**
+     * 현재 상태가 Selection Highlight를 표시해야 하는지 여부
+     */
+    fun shouldShowSelectionHighlight(): Boolean = _selectionState.value.shouldShowSelectionHighlight()
+
+    /**
+     * 현재 상태가 Selection Handles를 표시해야 하는지 여부
+     */
+    fun shouldShowSelectionHandles(): Boolean = _selectionState.value.shouldShowSelectionHandles()
+
+    /**
+     * 현재 Range 정보 추출 (Range 또는 Hidden 상태에서)
+     */
+    fun getActiveRange(): SelectionState.Range? = _selectionState.value.getActiveRange()
+
+    // ========== Legacy Methods (Interface Contract - Phase 6) ==========
+    // These methods remain to satisfy SelectionManager interface contract
+    // but are deprecated for direct use. Use State Machine API instead.
+
+    /**
+     * 현재 선택 영역 가져오기
+     *
+     * @deprecated State Machine을 사용하세요. selectionState.value.getActiveRange()로 Range 정보를 얻거나
+     * currentParagraph로 Paragraph 컨텍스트를 얻을 수 있습니다.
+     */
+    @Deprecated(
+        message = "Use State Machine instead: selectionState.value and currentParagraph",
+        replaceWith = ReplaceWith("selectionState.value.getActiveRange()"),
+        level = DeprecationLevel.WARNING
+    )
+    override fun getSelection(): SelectionModel? {
+        Log.w(TAG, "getSelection() is deprecated. Use selectionState instead.")
+        val rangeState = _selectionState.value.getActiveRange() ?: return null
+        val paragraph = currentParagraph ?: return null
+        return SelectionModel(paragraph, rangeState.start, rangeState.end)
+    }
+
+    /**
+     * 선택 영역 설정
+     *
+     * @deprecated State Machine transition을 사용하세요. transitionToRange(paragraph, start, end, bounds)를 호출하세요.
+     */
+    @Deprecated(
+        message = "Use State Machine transitions instead",
+        replaceWith = ReplaceWith("transitionToRange(paragraph, startOffset, endOffset, bounds)"),
+        level = DeprecationLevel.WARNING
+    )
     override fun setSelection(paragraph: Paragraph, startOffset: Int, endOffset: Int) {
+        Log.w(TAG, "setSelection() is deprecated. Use transitionToRange() instead.")
+
         // 정규화 (역방향 선택 처리)
         val (start, end) = if (startOffset > endOffset) {
             endOffset to startOffset
@@ -53,80 +268,110 @@ class SelectionManagerImpl(
             startOffset to endOffset
         }
 
-        currentSelection = SelectionModel(paragraph, start, end)
-
-        Log.d(TAG, "setSelection() - paragraph=${paragraph.id}, [$start, $end), length=${end - start}")
+        // 임시 호환성: State Machine으로 위임
+        // bounds는 placeholder (실제로는 LayoutEngine에서 계산해야 함)
+        val bounds = RectF(0f, 0f, 100f, 20f)
+        transitionToRange(paragraph, start, end, bounds)
     }
 
+    /**
+     * 선택 영역 해제 (DOCUNOTE-63 Stage 2)
+     *
+     * Selection을 None 상태로 전이합니다.
+     * SSoT redesign: Collapsed 상태 제거 후 clearSelection()이 None 전이 전용 메서드가 됨.
+     */
     override fun clearSelection() {
-        currentSelection = null
-        Log.d(TAG, "clearSelection()")
+        Log.d(TAG, "clearSelection: Transitioning to None (SSoT redesign)")
+        transitionToNone("clearSelection")
     }
 
+    /**
+     * 선택 영역 존재 여부 확인 (DOCUNOTE-62 Phase 2)
+     *
+     * State Machine의 Range 상태를 확인합니다.
+     * Domain Selection이 아닌 State Machine을 SSoT로 사용합니다.
+     *
+     * @return Range 상태일 때 true, 그 외 false
+     */
     override fun hasSelection(): Boolean {
-        return currentSelection?.isEmpty() == false
+        val hasRange = _selectionState.value is SelectionState.Range
+        Log.d(TAG, "hasSelection: $hasRange (state=${_selectionState.value})")
+        return hasRange
     }
 
+    /**
+     * 선택 영역 삭제 (DOCUNOTE-63 Stage 2)
+     *
+     * State Machine Range 상태와 currentParagraph를 사용하여
+     * 선택된 텍스트를 삭제합니다.
+     *
+     * 삭제 후 None 상태로 전이합니다 (SSoT redesign).
+     *
+     * @return 삭제 성공 여부
+     */
     override fun deleteSelection(): Boolean {
-        val selection = currentSelection ?: return false
-        if (selection.isEmpty()) return false
-
-        Log.d(TAG, "deleteSelection() - text='${selection.getSelectedText()}'")
-
-        // 1. Paragraph offset → Run 매핑 (검증용)
-        val (startRun, startRunOffset) = selection.paragraph.mapToRun(selection.startOffset)
-        val (endRun, endRunOffset) = selection.paragraph.mapToRun(selection.endOffset)
-
-        if (startRun == null || endRun == null) {
-            Log.w(TAG, "Invalid selection: Run not found")
-            clearSelection()
+        val state = _selectionState.value
+        if (state !is SelectionState.Range) {
+            Log.w(TAG, "deleteSelection: No Range state")
             return false
         }
 
-        // 2. TextEditorEngine에 삭제 위임
-        // (Run 분할/병합 로직은 TextEditorEngine 책임)
-        textEditorEngine.deleteRange(
-            paragraph = selection.paragraph,
-            startOffset = selection.startOffset,
-            endOffset = selection.endOffset
-        )
+        val paragraph = currentParagraph
+        if (paragraph == null) {
+            Log.e(TAG, "deleteSelection: currentParagraph is null!")
+            return false
+        }
 
-        // 3. 선택 해제
+        Log.d(TAG, "deleteSelection: paragraph=${paragraph.id}, range=${state.start}-${state.end}")
+
+        // TextEditorEngine에 삭제 위임 (Run 분할/병합 로직 포함)
+        textEditorEngine.deleteRange(paragraph, state.start, state.end)
+
+        // None 상태로 전이 (SSoT redesign: no Collapsed state)
+        Log.d(TAG, "deleteSelection: Transitioning to None after deletion")
         clearSelection()
-
-        // 4. 커서를 선택 시작 위치로 이동
-        // DocumentPosition 변환: Paragraph offset → (Run, Run offset)
-        val section = selection.paragraph.parentSection
-            ?: throw IllegalStateException("Paragraph has no parent Section")
-
-        val (run, runOffset) = selection.paragraph.mapToRun(selection.startOffset)
-
-        val documentPosition = DocumentPosition(
-            section = section,
-            paragraph = selection.paragraph,
-            run = run,
-            offset = runOffset
-        )
-        textEditorEngine.setCursorPosition(documentPosition)
 
         return true
     }
 
+    /**
+     * 선택 영역 복사 (DOCUNOTE-62 Phase 3)
+     *
+     * State Machine Range 상태와 currentParagraph를 사용하여
+     * 선택된 텍스트를 Clipboard에 복사합니다.
+     *
+     * @return 복사된 텍스트, 없으면 null
+     */
     override fun copySelection(): String? {
-        val selection = currentSelection ?: return null
-        if (selection.isEmpty()) return null
+        val state = _selectionState.value
+        if (state !is SelectionState.Range) {
+            Log.w(TAG, "copySelection: No Range state")
+            return null
+        }
 
-        val text = selection.getSelectedText()
-        Log.d(TAG, "copySelection() - text='$text'")
+        val paragraph = currentParagraph
+        if (paragraph == null) {
+            Log.e(TAG, "copySelection: currentParagraph is null!")
+            return null
+        }
+
+        // Paragraph 전체 텍스트에서 선택 영역만 추출
+        val fullText = paragraph.getText()
+        val text = if (state.end <= fullText.length) {
+            fullText.substring(state.start, state.end)
+        } else {
+            Log.w(TAG, "copySelection: Range out of bounds, adjusting")
+            fullText.substring(state.start, fullText.length.coerceAtMost(state.end))
+        }
+
+        Log.d(TAG, "copySelection: paragraph=${paragraph.id}, text='$text'")
 
         return text
     }
 
     override fun pasteAtSelection(text: String) {
-        val selection = currentSelection
-
-        if (selection != null && !selection.isEmpty()) {
-            // 선택 영역이 있으면 삭제 후 삽입
+        // State Machine 확인 - Range 상태면 선택 영역 삭제
+        if (hasSelection()) {
             deleteSelection()
         }
 
@@ -136,21 +381,72 @@ class SelectionManagerImpl(
         Log.d(TAG, "pasteAtSelection() - text='$text'")
     }
 
+    /**
+     * 선택 영역에 포맷 적용 (DOCUNOTE-62 Phase 3)
+     *
+     * State Machine Range 상태와 currentParagraph를 사용하여
+     * 선택된 텍스트에 스타일을 적용합니다.
+     *
+     * @param format 적용할 TextFormat
+     * @return 포맷 적용 성공 여부
+     */
     override fun applyFormatToSelection(format: TextFormat): Boolean {
-        val selection = currentSelection ?: return false
-        if (selection.isEmpty()) return false
+        val state = _selectionState.value
+        if (state !is SelectionState.Range) {
+            Log.w(TAG, "applyFormatToSelection: No Range state")
+            return false
+        }
 
-        Log.d(TAG, "applyFormatToSelection() - format=$format")
+        val paragraph = currentParagraph
+        if (paragraph == null) {
+            Log.e(TAG, "applyFormatToSelection: currentParagraph is null!")
+            return false
+        }
 
-        // TextEditorEngine에 서식 적용 위임
-        textEditorEngine.applyFormatToRange(
-            paragraph = selection.paragraph,
-            startOffset = selection.startOffset,
-            endOffset = selection.endOffset,
-            format = format
-        )
+        Log.d(TAG, "applyFormatToSelection: paragraph=${paragraph.id}, format=$format")
+
+        // TextEditorEngine에 서식 적용 위임 (Run 분할/병합 로직 포함)
+        textEditorEngine.applyFormatToRange(paragraph, state.start, state.end, format)
 
         return true
+    }
+
+    /**
+     * 선택 영역 bounds 가져오기 (DOCUNOTE-62 Phase 4)
+     *
+     * State Machine Range 상태와 currentParagraph를 사용하여
+     * EMU 좌표계의 selection bounds를 계산합니다.
+     *
+     * @return Selection bounds (EMU 좌표계), 없으면 null
+     */
+    override fun getSelectionBounds(): com.starpiece.docunote.domain.layout.model.RectEMU? {
+        // State Machine에서 Range 추출
+        val rangeState = _selectionState.value.getActiveRange() ?: return null
+
+        // Paragraph 컨텍스트 확인
+        val paragraph = currentParagraph ?: run {
+            Log.w(TAG, "getSelectionBounds() - No currentParagraph available")
+            return null
+        }
+
+        // LayoutEngine 확인
+        val engine = layoutEngine ?: run {
+            Log.w(TAG, "getSelectionBounds() - LayoutEngine not available")
+            return null
+        }
+
+        // Run 레벨 정밀 bounds 계산
+        val selectionBounds = engine.getSelectionBounds(
+            paragraph = paragraph,
+            startOffset = rangeState.start,
+            endOffset = rangeState.end
+        )
+
+        Log.d(TAG, "getSelectionBounds() - paragraph=${paragraph.id}, " +
+            "selection=[${rangeState.start}, ${rangeState.end}), " +
+            "bounds=$selectionBounds")
+
+        return selectionBounds
     }
 
     companion object {

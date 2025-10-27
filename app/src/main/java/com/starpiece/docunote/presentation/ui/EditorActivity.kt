@@ -7,6 +7,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
+import android.content.ClipboardManager
+import android.content.ClipData
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -20,6 +22,7 @@ import androidx.lifecycle.lifecycleScope
 import com.starpiece.docunote.DocunoteApplication
 import com.starpiece.docunote.R
 import android.view.KeyEvent
+import androidx.lifecycle.ViewModelProvider
 import com.starpiece.docunote.presentation.ui.input.InputHandlerManager
 import com.starpiece.docunote.presentation.ui.input.KeyboardShortcutManager
 import com.starpiece.docunote.presentation.ui.view.MainEditorView
@@ -96,15 +99,18 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
 
     // ViewModel (Jetpack ViewModel) - DocumentRepository 주입
     // Phase 2 개선: TextInputViewProvider(this) 전달
+    // DOCUNOTE-33 Phase 4: mainEditorView 전달 (Context Menu anchor)
     // internal: 단위 테스트에서 접근 가능하도록 설정
-    internal val viewModel: EditorViewModel by viewModels {
-        val app = application as DocunoteApplication
-        EditorViewModelFactory(
-            context = applicationContext,
-            documentRepository = app.documentRepository,  // Application에서 DI
-            viewProvider = this  // Activity가 TextInputViewProvider 구현
-        )
-    }
+    //
+    // Note: mainEditorView를 Factory에 전달해야 하므로,
+    // ComponentInitializer.initialize()로 mainEditorView 초기화 후
+    // ViewModel을 수동으로 초기화해야 합니다. (by viewModels 제거)
+    //
+    // 초기화 순서:
+    // 1. onCreate() → ComponentInitializer.initialize() → mainEditorView 생성
+    // 2. EditorViewModelFactory(mainEditorView) → ViewModel 생성
+    // 3. mainEditorView.viewModel = viewModel 설정
+    internal lateinit var viewModel: EditorViewModel
 
     // Views (ComponentInitializer 패턴으로 초기화)
     private lateinit var views: com.starpiece.docunote.presentation.ui.init.EditorViews
@@ -147,21 +153,46 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
 
         setContentView(R.layout.activity_editor)
 
-        // ComponentInitializer 패턴을 사용한 초기화
-        // 주의: setupKeyboardInput()이 mainEditorView에 접근하므로,
-        // ComponentInitializer.initialize() 호출 전에 임시로 할당할 수 없음
-        // 따라서 ComponentInitializer는 setupInputHandlers()를 호출하지 않고,
-        // EditorActivity.onCreate()에서 views 할당 후 직접 호출해야 함
-        val result = com.starpiece.docunote.presentation.ui.init.EditorComponentInitializer(this)
-            .initializeWithoutInputHandlers(savedInstanceState)
+        // DOCUNOTE-33 Phase 4: 간소화된 초기화 (ViewModel 순환 의존성 해결)
+        // 초기화 순서: Window → Basic Views → ViewModel → ToolbarPanel → Connect
 
-        // 초기화 결과 저장
-        views = result.views
-        mainEditorView = views.mainEditorView
-        toolbarPanel = views.toolbarPanel
-        pageThumbnailPanel = views.pageThumbnailPanel
-        editorToolbar = views.editorToolbar
-        statusBar = views.statusBar
+        // 1. Window 설정
+        setupSystemUI()
+
+        // 2. Basic Views 초기화 (findViewById) - ToolbarPanel은 ViewModel 생성 후
+        mainEditorView = findViewById(R.id.main_editor_view)
+        pageThumbnailPanel = findViewById(R.id.page_thumbnail_panel)
+        editorToolbar = findViewById(R.id.editor_toolbar)
+        statusBar = findViewById(R.id.status_bar)
+        Log.d("EditorActivity", "Basic views initialized")
+
+        // 3. ViewModel 생성 (with mainEditorView for Context Menu)
+        val app = application as DocunoteApplication
+        val factory = EditorViewModelFactory(
+            context = applicationContext,
+            documentRepository = app.documentRepository,
+            viewProvider = this,
+            editorView = mainEditorView  // DOCUNOTE-33 Phase 4: Context Menu anchor
+        )
+        viewModel = ViewModelProvider(this, factory)[EditorViewModel::class.java]
+        Log.d("EditorActivity", "ViewModel initialized with mainEditorView")
+
+        // 4. ToolbarPanel 초기화 (ViewModel 필요)
+        val toolbarPanelView = findViewById<ViewGroup>(R.id.toolbar_panel)
+        toolbarPanel = ToolbarPanel(toolbarPanelView, viewModel)
+        toolbarPanel.setupTabs()
+        Log.d("EditorActivity", "ToolbarPanel initialized with ViewModel")
+
+        // 5. EditorViews 구성
+        views = com.starpiece.docunote.presentation.ui.init.EditorViews(
+            mainEditorView, toolbarPanel, pageThumbnailPanel, editorToolbar, statusBar
+        )
+        Log.d("EditorActivity", "All views initialized")
+
+        // 6. Connect ViewModel to Views
+        mainEditorView.viewModel = viewModel
+        mainEditorView.renderingPipeline = viewModel.renderingPipeline
+        Log.d("EditorActivity", "ViewModel connected to views")
 
         // Presenter 생성 (ViewModel 초기화 후)
         presenter = EditorPresenter(this, viewModel)
@@ -190,6 +221,11 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
             viewModel = viewModel
         )
         initRenderingPipeline()
+
+        // 5. State restoration (if needed)
+        if (savedInstanceState != null) {
+            restoreInstanceState(savedInstanceState)
+        }
 
         // 초기 문서 로드 (새 Activity 시작 시에만)
         if (savedInstanceState == null) {
@@ -354,6 +390,13 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
      * - 개별 StateFlow 4개 → 단일 EditorViewState 1개로 통합
      * - 4개 lifecycleScope.launch → 1개 collect로 간소화
      * - updateUI() 메서드로 모든 UI 업데이트 중앙화
+     *
+     * DOCUNOTE-33 Phase 1:
+     * - ClipboardEvent 수집 추가
+     *
+     * DOCUNOTE-58 Phase 3.3:
+     * - SelectionState StateFlow 수집 추가 (Handler 폴링 대체)
+     * - lifecycleScope 자동 정리 (메모리 누수 방지)
      */
     private fun observeViewModel() {
         // 단일 collect로 모든 상태 감시
@@ -362,6 +405,69 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
                 updateUI(state)
             }
         }
+
+        // DOCUNOTE-33 Phase 1: ClipboardEvent 수집
+        lifecycleScope.launch {
+            viewModel.clipboardEvent.collect { event ->
+                handleClipboardEvent(event)
+            }
+        }
+
+        // DOCUNOTE-58 Phase 3.3: SelectionState StateFlow 수집
+        // Handler 폴링 완전 제거 → lifecycleScope + StateFlow collect
+        // CPU 사용량 0% (Idle 시), 메모리 누수 방지
+        lifecycleScope.launch {
+            viewModel.selectionStateFlow.collect { state ->
+                handleSelectionStateChange(state)
+            }
+        }
+    }
+
+    /**
+     * SelectionState 변경 처리 (DOCUNOTE-58 Phase 3.3)
+     *
+     * ViewModel의 selectionStateFlow 변경 시 호출됩니다.
+     * MainEditorView의 public API를 통해 Context Menu를 제어합니다.
+     *
+     * Before (Phase 2):
+     * - MainEditorView가 Handler로 500ms마다 폴링
+     * - CPU 낭비, 메모리 누수 위험
+     *
+     * After (Phase 3.3):
+     * - Activity lifecycleScope에서 collect
+     * - State 변경 시 즉시 반응 (폴링 불필요)
+     * - lifecycleScope 자동 정리 (메모리 안전)
+     *
+     * 책임:
+     * - SelectionState → Context Menu 표시/숨김 매핑
+     * - MainEditorView public API 호출
+     * - 화면 갱신 트리거
+     *
+     * @param state 새로운 SelectionState
+     */
+    private fun handleSelectionStateChange(state: com.starpiece.docunote.ui.selection.SelectionState) {
+        when (state) {
+            is com.starpiece.docunote.ui.selection.SelectionState.Range -> {
+                // Range 상태: Context Menu 표시
+                mainEditorView.showContextMenu(state)
+                Log.d(TAG, "State Machine: Range → Context Menu shown")
+            }
+
+            is com.starpiece.docunote.ui.selection.SelectionState.Hidden -> {
+                // Hidden 상태: Context Menu 숨김 (Selection Highlight 유지)
+                mainEditorView.hideContextMenu(state)
+                Log.d(TAG, "State Machine: Hidden → Context Menu hidden")
+            }
+
+            com.starpiece.docunote.ui.selection.SelectionState.None -> {
+                // None 상태: Context Menu 숨김
+                mainEditorView.hideContextMenu(state)
+                Log.d(TAG, "State Machine: None → Context Menu hidden")
+            }
+        }
+
+        // Selection Highlight 및 Handles는 MainEditorView.onDraw()에서 렌더링
+        // invalidate()는 showContextMenu()/hideContextMenu()에서 호출됨
     }
 
     /**
@@ -824,5 +930,66 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
      */
     private fun showToast(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    /**
+     * ClipboardEvent 처리 (DOCUNOTE-33 Phase 1)
+     *
+     * ViewModel에서 발행된 ClipboardEvent를 처리하여 ClipboardManager와 통합합니다.
+     *
+     * Event 종류:
+     * - Copy: 선택된 텍스트를 Clipboard에 복사
+     * - Paste: Clipboard의 텍스트를 가져와 선택 영역에 붙여넣기
+     * - Delete: 선택 영역 삭제 (Toast 표시)
+     *
+     * ClipboardManager는 Context가 필요하므로 Activity에서 처리합니다.
+     * ViewModel은 Android 의존성을 최소화하여 테스트 용이성을 유지합니다.
+     *
+     * @param event ClipboardEvent (Copy, Paste, Delete)
+     */
+    private fun handleClipboardEvent(event: ClipboardEvent) {
+        when (event) {
+            is ClipboardEvent.Copy -> {
+                // 선택된 텍스트 복사
+                val text = viewModel.copySelection()
+                if (text != null) {
+                    val clipboardManager = getSystemService(ClipboardManager::class.java)
+                    val clip = ClipData.newPlainText("Docunote Selection", text)
+                    clipboardManager.setPrimaryClip(clip)
+                    Toast.makeText(this, "복사됨", Toast.LENGTH_SHORT).show()
+                    Log.d(TAG, "Text copied to clipboard: $text")
+                } else {
+                    Toast.makeText(this, "복사할 텍스트가 없습니다", Toast.LENGTH_SHORT).show()
+                    Log.w(TAG, "Copy requested but no selection available")
+                }
+            }
+
+            is ClipboardEvent.Paste -> {
+                // Clipboard에서 텍스트 가져와 붙여넣기
+                val clipboardManager = getSystemService(ClipboardManager::class.java)
+                val clipData = clipboardManager.primaryClip
+
+                if (clipData != null && clipData.itemCount > 0) {
+                    val text = clipData.getItemAt(0).text?.toString()
+                    if (!text.isNullOrEmpty()) {
+                        viewModel.pasteAtSelection(text)
+                        Toast.makeText(this, "붙여넣기 완료", Toast.LENGTH_SHORT).show()
+                        Log.d(TAG, "Text pasted from clipboard: $text")
+                    } else {
+                        Toast.makeText(this, "클립보드가 비어있습니다", Toast.LENGTH_SHORT).show()
+                        Log.w(TAG, "Clipboard is empty (text is null or empty)")
+                    }
+                } else {
+                    Toast.makeText(this, "클립보드가 비어있습니다", Toast.LENGTH_SHORT).show()
+                    Log.w(TAG, "Clipboard is empty (no clip data)")
+                }
+            }
+
+            is ClipboardEvent.Delete -> {
+                // 삭제 완료 (이미 ViewModel에서 처리됨)
+                Toast.makeText(this, "삭제됨", Toast.LENGTH_SHORT).show()
+                Log.d(TAG, "Selection deleted")
+            }
+        }
     }
 }

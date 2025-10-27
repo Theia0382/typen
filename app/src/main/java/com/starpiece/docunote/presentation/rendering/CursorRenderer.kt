@@ -3,14 +3,28 @@ package com.starpiece.docunote.presentation.rendering
 import android.animation.ValueAnimator
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.util.Log
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.editor.TextEditorEngine
+import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.presentation.ui.EditorViewModel
+import com.starpiece.docunote.ui.selection.SelectionState
 
 /**
- * 커서 렌더러
+ * 커서 렌더러 (DOCUNOTE-63 Stage 4: SSoT 재설계)
  *
  * 책임:
  * - 텍스트 커서 수직 라인 렌더링
+ * - TextEditorEngine을 SSoT로 사용한 커서 위치 조회
+ * - SelectionState 기반 커서 표시/숨김 제어
  * - 깜박임 애니메이션 관리
  * - 커서 가시성 상태 관리
+ *
+ * SSoT 재설계 (Stage 4):
+ * - TextEditorEngine.getCursorPosition()에서 커서 위치 직접 조회
+ * - SelectionState.None일 때만 커서 표시
+ * - SelectionState.Range일 때 커서 숨김
+ * - Collapsed 상태 제거 완료
  *
  * MVP Phase 1 간소화:
  * - 단순 수직 라인 커서
@@ -23,18 +37,26 @@ import android.graphics.Paint
  * - 커서 두께 조정
  * - 부드러운 애니메이션 효과
  *
- * 사용 예:
+ * 사용 예 (Stage 4):
  * ```kotlin
  * val cursorRenderer = CursorRenderer()
  * cursorRenderer.startBlink()
  * // 렌더링 루프에서
- * cursorRenderer.render(canvas, cursorX, cursorY, cursorHeight)
+ * cursorRenderer.render(
+ *     canvas = canvas,
+ *     selectionState = viewState.selectionState,
+ *     viewModel = editorViewModel
+ * )
  * ```
  *
  * @see TextRenderer
  * @see RenderingPipeline
  */
 class CursorRenderer {
+
+    companion object {
+        private const val TAG = "CursorRenderer"
+    }
 
     // 깜박임 애니메이터
     private var blinkAnimator: ValueAnimator? = null
@@ -53,15 +75,22 @@ class CursorRenderer {
     private val blinkPeriodMs: Long = 500L
 
     /**
-     * 커서 렌더링
+     * 커서 렌더링 (DOCUNOTE-63 Stage 4: SSoT 재설계)
      *
-     * 지정된 위치에 커서를 수직 라인으로 렌더링합니다.
-     * 깜박임 상태에 따라 렌더링 여부가 결정됩니다.
+     * TextEditorEngine을 SSoT로 사용하여 커서 위치를 조회하고 렌더링합니다.
+     * SelectionState에 따라 커서 표시 여부를 결정합니다.
      *
      * @param canvas Android Canvas 객체
-     * @param x 커서 X 좌표 (픽셀, 화면 좌표계)
-     * @param y 커서 상단 Y 좌표 (픽셀, 화면 좌표계)
-     * @param height 커서 높이 (픽셀)
+     * @param selectionState 현재 선택 상태
+     * @param viewModel EditorViewModel (커서 위치 계산을 위한 컨텍스트 제공)
+     *
+     * SSoT 재설계 로직:
+     * - SelectionState.None: TextEditorEngine에서 커서 위치 조회 → 렌더링
+     * - SelectionState.Range: 커서 숨김 (선택 영역만 표시)
+     * - SelectionState.Hidden: 커서 숨김
+     *
+     * 깜박임 상태 확인:
+     * - cursorVisible이 false인 경우 렌더링하지 않음
      *
      * MVP 간소화:
      * - 단순 수직 라인 (drawLine)
@@ -71,23 +100,256 @@ class CursorRenderer {
      * - 블록 커서 (drawRect)
      * - 밑줄 커서 (하단 라인)
      * - 커서 애니메이션 효과 (페이드 인/아웃)
-     *
-     * 주의:
-     * - cursorVisible이 false인 경우 렌더링하지 않습니다.
-     * - y는 커서 상단 위치이며, 하단은 y + height입니다.
      */
-    fun render(canvas: Canvas, x: Float, y: Float, height: Float) {
+    fun render(
+        canvas: Canvas,
+        selectionState: SelectionState,
+        viewModel: EditorViewModel
+    ) {
         // 깜박임 OFF 상태에서는 렌더링하지 않음
         if (!cursorVisible) {
             return
         }
 
-        // 커서 Paint 생성
-        val paint = createCursorPaint()
+        // SelectionState 기반 커서 표시 여부 결정 (SSoT)
+        when (selectionState) {
+            is SelectionState.None -> {
+                // ✅ TextEditorEngine에서 커서 위치 가져오기 (SSoT)
+                val cursorPosition = viewModel.textEditorEngine.getCursorPosition()
 
-        // 수직 라인 그리기
-        // (x, y) → (x, y + height)
-        canvas.drawLine(x, y, x, y + height, paint)
+                if (cursorPosition == null) {
+                    Log.w(TAG, "render: Cursor position is null, skipping cursor rendering")
+                    return
+                }
+
+                // CursorPosition → DocumentPosition 변환
+                // CursorPosition은 Paragraph-level offset만 가짐
+                // DocumentPosition은 Run-level offset 필요
+                val documentPosition = convertToDocumentPosition(cursorPosition)
+
+                // 화면 좌표 계산 (MainEditorView의 getCursorScreenPosition() 로직 재사용)
+                val screenPosition = calculateCursorScreenPosition(documentPosition, viewModel)
+
+                if (screenPosition == null) {
+                    Log.w(TAG, "render: Failed to calculate screen position, skipping cursor rendering")
+                    return
+                }
+
+                // 커서 높이 계산
+                val cursorHeight = calculateCursorHeight(documentPosition, viewModel)
+
+                // 커서 Y 좌표 계산 (baseline + ascent)
+                val cursorTopY = calculateCursorTopY(documentPosition, viewModel, screenPosition.y)
+
+                // 커서 Paint 생성
+                val paint = createCursorPaint()
+
+                // 수직 라인 그리기
+                canvas.drawLine(
+                    screenPosition.x,
+                    cursorTopY,
+                    screenPosition.x,
+                    cursorTopY + cursorHeight,
+                    paint
+                )
+
+                Log.d(TAG, "Cursor rendered at x=${screenPosition.x}, topY=$cursorTopY, height=$cursorHeight (SSoT from TextEditorEngine)")
+            }
+            is SelectionState.Range -> {
+                // Range 선택 중에는 커서 숨김
+                // 선택 영역 하이라이트만 표시
+                Log.d(TAG, "render: Range selection active, cursor hidden")
+            }
+            is SelectionState.Hidden -> {
+                // Hidden 상태에서도 커서 숨김
+                Log.d(TAG, "render: Hidden state, cursor hidden")
+            }
+        }
+    }
+
+    /**
+     * CursorPosition → DocumentPosition 변환
+     *
+     * TextEditorEngine의 CursorPosition (Paragraph-level offset)을
+     * DocumentPosition (Run-level offset)으로 변환합니다.
+     *
+     * @param cursorPos CursorPosition (from TextEditorEngine)
+     * @return DocumentPosition
+     */
+    private fun convertToDocumentPosition(
+        cursorPos: com.starpiece.docunote.domain.editor.model.CursorPosition
+    ): com.starpiece.docunote.domain.layout.model.DocumentPosition {
+        val paragraph = cursorPos.paragraph
+        val paragraphOffset = cursorPos.offset
+
+        // Paragraph offset → Run-level offset 변환
+        var accumulatedLength = 0
+        var targetRun: Run? = null
+        var runLocalOffset = 0
+
+        for (run in paragraph.runs) {
+            if (run !is Run) continue  // TextRun만 처리
+
+            val runLength = run.text.length
+
+            if (paragraphOffset <= accumulatedLength + runLength) {
+                // 커서가 이 Run 내에 있음
+                targetRun = run
+                runLocalOffset = paragraphOffset - accumulatedLength
+                break
+            }
+
+            accumulatedLength += runLength
+        }
+
+        // Run을 찾지 못한 경우 (빈 Paragraph 또는 끝점)
+        if (targetRun == null) {
+            targetRun = paragraph.runs.filterIsInstance<Run>().lastOrNull()
+            runLocalOffset = targetRun?.text?.length ?: 0
+        }
+
+        return com.starpiece.docunote.domain.layout.model.DocumentPosition(
+            section = cursorPos.section,
+            paragraph = paragraph,
+            run = targetRun,
+            offset = runLocalOffset
+        )
+    }
+
+    /**
+     * 커서 화면 좌표 계산
+     *
+     * DocumentPosition으로부터 화면 픽셀 X, Y 좌표(baseline)를 계산합니다.
+     * MainEditorView.getCursorScreenPosition() 로직을 재사용합니다.
+     *
+     * @param cursorPos 커서의 DocumentPosition
+     * @param viewModel EditorViewModel (PositionCalculator, TextRenderer 접근용)
+     * @return 화면 좌표 (baseline) 또는 null
+     */
+    private fun calculateCursorScreenPosition(
+        cursorPos: com.starpiece.docunote.domain.layout.model.DocumentPosition,
+        viewModel: EditorViewModel
+    ): com.starpiece.docunote.domain.layout.model.ScreenCoordinate? {
+        // Paragraph bounds 조회 (EMU 좌표)
+        val paragraphBounds = viewModel.getParagraphBounds(cursorPos.paragraph)
+        if (paragraphBounds.isEmpty()) {
+            Log.w(TAG, "calculateCursorScreenPosition: paragraph bounds is empty")
+            return null
+        }
+
+        // Paragraph 시작 위치 (EMU → 픽셀)
+        val dpi = (viewModel.positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI()
+            ?: 160f  // Fallback DPI
+        val paragraphStartX = CoordinateSystem.emuToPixel(paragraphBounds.left, dpi)
+
+        // Baseline Y 좌표 계산 (캐시 활용)
+        val finalBaselineY = viewModel.getBaselineY(cursorPos.paragraph) ?: run {
+            Log.w(TAG, "calculateCursorScreenPosition: baseline not found in cache, calculating")
+            viewModel.calculateBaselineY(cursorPos.paragraph)
+        }
+
+        // 커서 이전 Run들의 폭 누적 계산
+        var accumulatedWidth = 0f
+        val targetRun = cursorPos.run
+
+        // RenderingPipeline에서 TextRenderer 가져오기
+        // (EditorViewModel은 presentation layer이므로 renderingPipeline 참조 가능)
+        val renderingPipeline = viewModel.renderingPipeline
+        if (renderingPipeline == null) {
+            Log.w(TAG, "calculateCursorScreenPosition: renderingPipeline not available")
+            return null
+        }
+        val textRenderer = renderingPipeline.textRenderer
+
+        for (run in cursorPos.paragraph.runs) {
+            if (run === targetRun) {
+                // 커서가 이 Run 내부에 있음 → offset까지만 계산
+                if (run is Run && cursorPos.offset > 0 && cursorPos.offset <= run.text.length) {
+                    val textBeforeCursor = run.text.substring(0, cursorPos.offset)
+                    val textWidth = textRenderer.measureWidthPixel(run, textBeforeCursor)
+                    accumulatedWidth += textWidth
+                }
+                break
+            } else {
+                // 커서 이전 Run → 전체 폭 누적
+                if (run is Run) {
+                    val runWidth = textRenderer.measureWidthPixel(run, run.text)
+                    accumulatedWidth += runWidth
+                }
+            }
+        }
+
+        val finalX = paragraphStartX + accumulatedWidth
+
+        return com.starpiece.docunote.domain.layout.model.ScreenCoordinate(
+            x = finalX,
+            y = finalBaselineY
+        )
+    }
+
+    /**
+     * 커서 높이 계산
+     *
+     * TextRenderer를 사용하여 커서가 위치한 Run의 높이를 계산합니다.
+     * 빈 Paragraph의 경우 currentFormat을 사용합니다.
+     *
+     * @param cursorPos 커서의 DocumentPosition
+     * @param viewModel EditorViewModel (TextRenderer 접근용)
+     * @return 커서 높이 (픽셀)
+     */
+    private fun calculateCursorHeight(
+        cursorPos: com.starpiece.docunote.domain.layout.model.DocumentPosition,
+        viewModel: EditorViewModel
+    ): Float {
+        val renderingPipeline = viewModel.renderingPipeline
+        if (renderingPipeline == null) {
+            Log.w(TAG, "calculateCursorHeight: renderingPipeline not available, using default 20px")
+            return 20f  // Fallback
+        }
+        val textRenderer = renderingPipeline.textRenderer
+
+        val targetRun = cursorPos.run
+
+        return if (targetRun != null && targetRun is Run && targetRun.text.isNotEmpty()) {
+            textRenderer.measureHeightPixel(targetRun)
+        } else {
+            // 빈 Paragraph: currentFormat 사용
+            textRenderer.measureHeightPixel(viewModel.viewState.value.currentFormat)
+        }
+    }
+
+    /**
+     * 커서 상단 Y 좌표 계산
+     *
+     * Baseline Y 좌표에서 ascent를 더하여 커서 상단 위치를 계산합니다.
+     *
+     * @param cursorPos 커서의 DocumentPosition
+     * @param viewModel EditorViewModel (TextRenderer 접근용)
+     * @param baselineY Baseline Y 좌표
+     * @return 커서 상단 Y 좌표 (픽셀)
+     */
+    private fun calculateCursorTopY(
+        cursorPos: com.starpiece.docunote.domain.layout.model.DocumentPosition,
+        viewModel: EditorViewModel,
+        baselineY: Float
+    ): Float {
+        val renderingPipeline = viewModel.renderingPipeline
+        if (renderingPipeline == null) {
+            Log.w(TAG, "calculateCursorTopY: renderingPipeline not available, using baseline")
+            return baselineY
+        }
+        val textRenderer = renderingPipeline.textRenderer
+
+        val targetRun = cursorPos.run
+
+        val ascent = if (targetRun != null && targetRun is Run && targetRun.text.isNotEmpty()) {
+            textRenderer.measureAscentPixel(targetRun)
+        } else {
+            // 빈 Paragraph: currentFormat 사용
+            textRenderer.measureAscentPixel(viewModel.viewState.value.currentFormat)
+        }
+
+        return baselineY + ascent
     }
 
     /**
