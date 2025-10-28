@@ -12,8 +12,7 @@ import com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem
 import com.starpiece.docunote.ui.contextmenu.view.ContextMenuView
 import org.junit.Before
 import org.junit.Test
-import org.mockito.ArgumentCaptor
-import org.mockito.Mockito.*
+import org.mockito.kotlin.*
 
 /**
  * ContextMenuManagerImpl 단위 테스트 (DOCUNOTE-33 Phase 5)
@@ -49,20 +48,20 @@ class ContextMenuManagerImplTest {
     @Before
     fun setUp() {
         // Create mocks
-        mockPresenter = mock(ContextMenuPresenter::class.java)
-        mockView = mock(ContextMenuView::class.java)
-        mockParentView = mock(View::class.java)
-        mockContext = mock(Context::class.java)
-        mockResources = mock(Resources::class.java)
+        mockPresenter = mock()
+        mockView = mock()
+        mockParentView = mock()
+        mockContext = mock()
+        mockResources = mock()
         mockDisplayMetrics = DisplayMetrics()
         mockDisplayMetrics.density = 3.0f // xhdpi (example)
 
         // Setup parent view context
-        `when`(mockParentView.context).thenReturn(mockContext)
-        `when`(mockParentView.width).thenReturn(1080)
-        `when`(mockParentView.height).thenReturn(1920)
-        `when`(mockContext.resources).thenReturn(mockResources)
-        `when`(mockResources.displayMetrics).thenReturn(mockDisplayMetrics)
+        whenever(mockParentView.context).thenReturn(mockContext)
+        whenever(mockParentView.width).thenReturn(1080)
+        whenever(mockParentView.height).thenReturn(1920)
+        whenever(mockContext.resources).thenReturn(mockResources)
+        whenever(mockResources.displayMetrics).thenReturn(mockDisplayMetrics)
 
         // Create test subject
         contextMenuManager = ContextMenuManagerImpl(mockPresenter, mockParentView)
@@ -88,12 +87,12 @@ class ContextMenuManagerImplTest {
         val calculatedPosition = PointF(150f, 100f)
 
         // Mock presenter to return calculated position
-        `when`(mockPresenter.calculateMenuPosition(
+        whenever(mockPresenter.calculateMenuPosition(
             selectionBounds = any(),
-            menuWidth = anyInt(),
-            menuHeight = anyInt(),
-            screenWidth = anyInt(),
-            screenHeight = anyInt()
+            menuWidth = any<Int>(),
+            menuHeight = any<Int>(),
+            screenWidth = any<Int>(),
+            screenHeight = any<Int>()
         )).thenReturn(calculatedPosition)
 
         // When: Show context menu
@@ -109,8 +108,8 @@ class ContextMenuManagerImplTest {
         // Then: Presenter.calculateMenuPosition was called
         verify(mockPresenter).calculateMenuPosition(
             selectionBounds = eq(selectionBounds),
-            menuWidth = anyInt(),
-            menuHeight = anyInt(),
+            menuWidth = any<Int>(),
+            menuHeight = any<Int>(),
             screenWidth = eq(1080),
             screenHeight = eq(1920)
         )
@@ -130,12 +129,12 @@ class ContextMenuManagerImplTest {
         )
         val calculatedPosition = PointF(150f, 100f)
 
-        `when`(mockPresenter.calculateMenuPosition(
+        whenever(mockPresenter.calculateMenuPosition(
             selectionBounds = any(),
-            menuWidth = anyInt(),
-            menuHeight = anyInt(),
-            screenWidth = anyInt(),
-            screenHeight = anyInt()
+            menuWidth = any<Int>(),
+            menuHeight = any<Int>(),
+            screenWidth = any<Int>(),
+            screenHeight = any<Int>()
         )).thenReturn(calculatedPosition)
 
         // Note: We can't easily inject mockView into ContextMenuManagerImpl
@@ -155,8 +154,8 @@ class ContextMenuManagerImplTest {
         // Then: Presenter was called with correct parameters
         verify(mockPresenter).calculateMenuPosition(
             selectionBounds = eq(selectionBounds),
-            menuWidth = anyInt(),
-            menuHeight = anyInt(),
+            menuWidth = any<Int>(),
+            menuHeight = any<Int>(),
             screenWidth = eq(1080),
             screenHeight = eq(1920)
         )
@@ -264,12 +263,12 @@ class ContextMenuManagerImplTest {
         }
 
         val calculatedPosition = PointF(150f, 100f)
-        `when`(mockPresenter.calculateMenuPosition(
+        whenever(mockPresenter.calculateMenuPosition(
             selectionBounds = any(),
-            menuWidth = anyInt(),
-            menuHeight = anyInt(),
-            screenWidth = anyInt(),
-            screenHeight = anyInt()
+            menuWidth = any<Int>(),
+            menuHeight = any<Int>(),
+            screenWidth = any<Int>(),
+            screenHeight = any<Int>()
         )).thenReturn(calculatedPosition)
 
         // When: Show context menu
@@ -285,10 +284,10 @@ class ContextMenuManagerImplTest {
         // Then: Callback is set up (verified through presenter call)
         verify(mockPresenter).calculateMenuPosition(
             selectionBounds = any(),
-            menuWidth = anyInt(),
-            menuHeight = anyInt(),
-            screenWidth = anyInt(),
-            screenHeight = anyInt()
+            menuWidth = any<Int>(),
+            menuHeight = any<Int>(),
+            screenWidth = any<Int>(),
+            screenHeight = any<Int>()
         )
     }
 
@@ -303,12 +302,12 @@ class ContextMenuManagerImplTest {
         val menuItems = emptyList<ContextMenuItem>()
 
         val calculatedPosition = PointF(150f, 100f)
-        `when`(mockPresenter.calculateMenuPosition(
+        whenever(mockPresenter.calculateMenuPosition(
             selectionBounds = any(),
-            menuWidth = anyInt(),
-            menuHeight = anyInt(),
-            screenWidth = anyInt(),
-            screenHeight = anyInt()
+            menuWidth = any<Int>(),
+            menuHeight = any<Int>(),
+            screenWidth = any<Int>(),
+            screenHeight = any<Int>()
         )).thenReturn(calculatedPosition)
 
         // When: Show context menu with empty items
@@ -324,18 +323,18 @@ class ContextMenuManagerImplTest {
         // Then: No crash (graceful handling)
         verify(mockPresenter).calculateMenuPosition(
             selectionBounds = any(),
-            menuWidth = anyInt(),
-            menuHeight = anyInt(),
-            screenWidth = anyInt(),
-            screenHeight = anyInt()
+            menuWidth = any<Int>(),
+            menuHeight = any<Int>(),
+            screenWidth = any<Int>(),
+            screenHeight = any<Int>()
         )
     }
 
     @Test
     fun `showContextMenu handles zero-size parent view`() {
         // Given: Parent view with zero dimensions
-        `when`(mockParentView.width).thenReturn(0)
-        `when`(mockParentView.height).thenReturn(0)
+        whenever(mockParentView.width).thenReturn(0)
+        whenever(mockParentView.height).thenReturn(0)
 
         val selectionBounds = RectF(100f, 200f, 300f, 250f)
         val menuItems = listOf(
@@ -348,12 +347,12 @@ class ContextMenuManagerImplTest {
         )
 
         val calculatedPosition = PointF(150f, 100f)
-        `when`(mockPresenter.calculateMenuPosition(
+        whenever(mockPresenter.calculateMenuPosition(
             selectionBounds = any(),
-            menuWidth = anyInt(),
-            menuHeight = anyInt(),
-            screenWidth = anyInt(),
-            screenHeight = anyInt()
+            menuWidth = any<Int>(),
+            menuHeight = any<Int>(),
+            screenWidth = any<Int>(),
+            screenHeight = any<Int>()
         )).thenReturn(calculatedPosition)
 
         // When: Show context menu
@@ -369,8 +368,8 @@ class ContextMenuManagerImplTest {
         // Then: Presenter called with zero dimensions
         verify(mockPresenter).calculateMenuPosition(
             selectionBounds = any(),
-            menuWidth = anyInt(),
-            menuHeight = anyInt(),
+            menuWidth = any<Int>(),
+            menuHeight = any<Int>(),
             screenWidth = eq(0),
             screenHeight = eq(0)
         )
@@ -391,12 +390,12 @@ class ContextMenuManagerImplTest {
         )
 
         val calculatedPosition = PointF(150f, 100f)
-        `when`(mockPresenter.calculateMenuPosition(
+        whenever(mockPresenter.calculateMenuPosition(
             selectionBounds = any(),
-            menuWidth = anyInt(),
-            menuHeight = anyInt(),
-            screenWidth = anyInt(),
-            screenHeight = anyInt()
+            menuWidth = any<Int>(),
+            menuHeight = any<Int>(),
+            screenWidth = any<Int>(),
+            screenHeight = any<Int>()
         )).thenReturn(calculatedPosition)
 
         // When: Show context menu
@@ -419,8 +418,8 @@ class ContextMenuManagerImplTest {
             selectionBounds = any(),
             menuWidth = eq(expectedWidthPx),
             menuHeight = eq(expectedHeightPx),
-            screenWidth = anyInt(),
-            screenHeight = anyInt()
+            screenWidth = any<Int>(),
+            screenHeight = any<Int>()
         )
     }
 }

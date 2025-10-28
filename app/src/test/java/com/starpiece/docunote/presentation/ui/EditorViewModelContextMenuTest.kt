@@ -22,8 +22,8 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
-import org.mockito.ArgumentCaptor
-import org.mockito.Mockito.*
+
+import org.mockito.kotlin.*
 
 /**
  * EditorViewModel Context Menu 기능 단위 테스트 (DOCUNOTE-33 Phase 5)
@@ -61,10 +61,10 @@ class EditorViewModelContextMenuTest {
     @Before
     fun setUp() {
         // Create mocks
-        mockSelectionManager = mock(SelectionManager::class.java)
-        mockPositionCalculator = mock(PositionCalculator::class.java)
-        mockContextMenuManager = mock(ContextMenuManager::class.java)
-        mockAnchorView = mock(View::class.java)
+        mockSelectionManager = mock()
+        mockPositionCalculator = mock()
+        mockContextMenuManager = mock()
+        mockAnchorView = mock()
 
         // Create test document structure
         testDocument = Document()
@@ -90,10 +90,10 @@ class EditorViewModelContextMenuTest {
         )
         val screenBounds = RectF(100f, 100f, 500f, 125f)
 
-        val mockSelection = mock(Selection::class.java)
-        `when`(mockSelectionManager.hasSelection()).thenReturn(true)
-        `when`(mockSelectionManager.getSelectionBounds()).thenReturn(documentBounds)
-        `when`(mockPositionCalculator.documentToScreenRect(documentBounds)).thenReturn(screenBounds)
+        val mockSelection = mock<Selection>()
+        whenever(mockSelectionManager.hasSelection()).thenReturn(true)
+        whenever(mockSelectionManager.getSelectionBounds()).thenReturn(documentBounds)
+        whenever(mockPositionCalculator.documentToScreenRect(documentBounds)).thenReturn(screenBounds)
 
         // Create simplified ViewModel (using minimal dependencies)
         // Note: We can't create full EditorViewModel here due to complex dependencies
@@ -118,8 +118,8 @@ class EditorViewModelContextMenuTest {
     @Test
     fun `showContextMenu with no selection does nothing`() = runTest {
         // Given: No selection
-        `when`(mockSelectionManager.hasSelection()).thenReturn(false)
-        `when`(mockSelectionManager.getSelectionBounds()).thenReturn(null)
+        whenever(mockSelectionManager.hasSelection()).thenReturn(false)
+        whenever(mockSelectionManager.getSelectionBounds()).thenReturn(null)
 
         // When: Attempting to get selection bounds
         val bounds = mockSelectionManager.getSelectionBounds()
@@ -135,7 +135,7 @@ class EditorViewModelContextMenuTest {
     @Test
     fun `canCopy returns true when selection exists`() {
         // Given: Selection exists
-        `when`(mockSelectionManager.hasSelection()).thenReturn(true)
+        whenever(mockSelectionManager.hasSelection()).thenReturn(true)
 
         // When: Check canCopy
         val canCopy = mockSelectionManager.hasSelection()
@@ -147,7 +147,7 @@ class EditorViewModelContextMenuTest {
     @Test
     fun `canCopy returns false when no selection`() {
         // Given: No selection
-        `when`(mockSelectionManager.hasSelection()).thenReturn(false)
+        whenever(mockSelectionManager.hasSelection()).thenReturn(false)
 
         // When: Check canCopy
         val canCopy = mockSelectionManager.hasSelection()
@@ -169,7 +169,7 @@ class EditorViewModelContextMenuTest {
     @Test
     fun `canDelete returns true when selection exists`() {
         // Given: Selection exists
-        `when`(mockSelectionManager.hasSelection()).thenReturn(true)
+        whenever(mockSelectionManager.hasSelection()).thenReturn(true)
 
         // When: Check canDelete
         val canDelete = mockSelectionManager.hasSelection()
@@ -181,7 +181,7 @@ class EditorViewModelContextMenuTest {
     @Test
     fun `canDelete returns false when no selection`() {
         // Given: No selection
-        `when`(mockSelectionManager.hasSelection()).thenReturn(false)
+        whenever(mockSelectionManager.hasSelection()).thenReturn(false)
 
         // When: Check canDelete
         val canDelete = mockSelectionManager.hasSelection()
@@ -346,7 +346,7 @@ class EditorViewModelContextMenuTest {
         )
         val expectedScreenBounds = RectF(100f, 100f, 500f, 125f)
 
-        `when`(mockPositionCalculator.documentToScreenRect(documentBounds))
+        whenever(mockPositionCalculator.documentToScreenRect(documentBounds))
             .thenReturn(expectedScreenBounds)
 
         // When: Convert to screen bounds
@@ -367,8 +367,8 @@ class EditorViewModelContextMenuTest {
     @Test
     fun `showContextMenu handles null selection bounds gracefully`() {
         // Given: SelectionManager returns null bounds
-        `when`(mockSelectionManager.hasSelection()).thenReturn(true) // Selection exists
-        `when`(mockSelectionManager.getSelectionBounds()).thenReturn(null) // But bounds null
+        whenever(mockSelectionManager.hasSelection()).thenReturn(true) // Selection exists
+        whenever(mockSelectionManager.getSelectionBounds()).thenReturn(null) // But bounds null
 
         // When: Attempt to get bounds
         val bounds = mockSelectionManager.getSelectionBounds()

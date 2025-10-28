@@ -20,11 +20,13 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.ui.EditorViewModel
 import com.starpiece.docunote.ui.contextmenu.ContextMenuManager
 import io.mockk.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.*
+import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 
@@ -58,6 +60,9 @@ import java.io.IOException
 @OptIn(ExperimentalCoroutinesApi::class)
 class EditorViewModelDocumentTest {
 
+    // Test Dispatcher
+    private val testDispatcher = StandardTestDispatcher()
+
     // Mocks
     private lateinit var mockDocumentRepository: DocumentRepository
     private lateinit var mockTextEditorEngine: TextEditorEngine
@@ -74,11 +79,9 @@ class EditorViewModelDocumentTest {
     private lateinit var testParagraph: Paragraph
     private lateinit var testCursorPosition: CursorPosition
 
-    // Test Dispatcher
-    private val testDispatcher = UnconfinedTestDispatcher()
-
     @Before
     fun setUp() {
+        Dispatchers.setMain(testDispatcher)
         // Create mocks
         mockDocumentRepository = mockk(relaxed = true)
         mockTextEditorEngine = mockk(relaxed = true)
@@ -529,15 +532,21 @@ class EditorViewModelDocumentTest {
         val mockPositionCalculator = mockk<com.starpiece.docunote.domain.layout.PositionCalculator>(relaxed = true)
 
         return EditorViewModel(
-            documentRepository = mockDocumentRepository,
             textEditorEngine = mockTextEditorEngine,
-            layoutEngine = mockLayoutEngine,
             renderingPipeline = mockRenderingPipeline,
+            layoutEngine = mockLayoutEngine,
+            positionCalculator = mockPositionCalculator,
             cursorManager = mockCursorManager,
+            documentRepository = mockDocumentRepository,
             strokeEngine = mockStrokeEngine,
+            inputHandlerManager = null,
             selectionManager = mockSelectionManager,
-            contextMenuManager = mockContextMenuManager,
-            positionCalculator = mockPositionCalculator
+            contextMenuManager = mockContextMenuManager
         )
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
     }
 }

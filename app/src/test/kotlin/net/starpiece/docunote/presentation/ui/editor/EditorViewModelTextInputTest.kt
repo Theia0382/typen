@@ -472,15 +472,16 @@ class EditorViewModelTextInputTest {
      */
     private fun createViewModel(): EditorViewModel {
         return EditorViewModel(
-            documentRepository = mockDocumentRepository,
             textEditorEngine = mockTextEditorEngine,
-            layoutEngine = mockLayoutEngine,
             renderingPipeline = mockRenderingPipeline,
+            layoutEngine = mockLayoutEngine,
+            positionCalculator = mockPositionCalculator,
             cursorManager = mockCursorManager,
+            documentRepository = mockDocumentRepository,
             strokeEngine = mockStrokeEngine,
+            inputHandlerManager = null,
             selectionManager = mockSelectionManager,
-            contextMenuManager = mockContextMenuManager,
-            positionCalculator = mockPositionCalculator
+            contextMenuManager = mockContextMenuManager
         )
     }
 }

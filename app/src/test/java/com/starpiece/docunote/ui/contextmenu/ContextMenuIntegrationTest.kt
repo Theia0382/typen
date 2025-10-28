@@ -16,7 +16,7 @@ import com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction
 import com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem
 import org.junit.Before
 import org.junit.Test
-import org.mockito.Mockito.*
+import org.mockito.kotlin.*
 
 /**
  * Context Menu 통합 테스트 (DOCUNOTE-33 Phase 5)
@@ -58,21 +58,21 @@ class ContextMenuIntegrationTest {
     @Before
     fun setUp() {
         // Setup mocks
-        mockParentView = mock(View::class.java)
-        mockContext = mock(Context::class.java)
-        mockResources = mock(Resources::class.java)
+        mockParentView = mock()
+        mockContext = mock()
+        mockResources = mock()
         mockDisplayMetrics = DisplayMetrics()
         mockDisplayMetrics.density = 3.0f // xxhdpi
 
-        `when`(mockParentView.context).thenReturn(mockContext)
-        `when`(mockParentView.width).thenReturn(1080)
-        `when`(mockParentView.height).thenReturn(1920)
-        `when`(mockContext.resources).thenReturn(mockResources)
-        `when`(mockResources.displayMetrics).thenReturn(mockDisplayMetrics)
+        whenever(mockParentView.context).thenReturn(mockContext)
+        whenever(mockParentView.width).thenReturn(1080)
+        whenever(mockParentView.height).thenReturn(1920)
+        whenever(mockContext.resources).thenReturn(mockResources)
+        whenever(mockResources.displayMetrics).thenReturn(mockDisplayMetrics)
 
         // Create real components for integration
-        selectionManager = mock(SelectionManager::class.java)
-        positionCalculator = mock(PositionCalculator::class.java)
+        selectionManager = mock()
+        positionCalculator = mock()
         presenter = ContextMenuPresenter(positionCalculator, selectionManager)
         manager = ContextMenuManagerImpl(presenter, mockParentView)
     }
@@ -92,9 +92,9 @@ class ContextMenuIntegrationTest {
         )
         val screenBounds = RectF(100f, 200f, 500f, 250f)
 
-        `when`(selectionManager.hasSelection()).thenReturn(true)
-        `when`(selectionManager.getSelectionBounds()).thenReturn(documentBounds)
-        `when`(positionCalculator.documentToScreenRect(documentBounds)).thenReturn(screenBounds)
+        whenever(selectionManager.hasSelection()).thenReturn(true)
+        whenever(selectionManager.getSelectionBounds()).thenReturn(documentBounds)
+        whenever(positionCalculator.documentToScreenRect(documentBounds)).thenReturn(screenBounds)
 
         // When: Get selection bounds through presenter
         val resultBounds = presenter.getSelectionBounds()
@@ -107,8 +107,8 @@ class ContextMenuIntegrationTest {
     @Test
     fun `full flow - no selection returns null bounds`() {
         // Given: No selection
-        `when`(selectionManager.hasSelection()).thenReturn(false)
-        `when`(selectionManager.getSelectionBounds()).thenReturn(null)
+        whenever(selectionManager.hasSelection()).thenReturn(false)
+        whenever(selectionManager.getSelectionBounds()).thenReturn(null)
 
         // When: Attempt to get bounds
         val resultBounds = presenter.getSelectionBounds()
@@ -136,7 +136,7 @@ class ContextMenuIntegrationTest {
         // In practice, coordinate system may differ
         val expectedScreenBounds = RectF(96f, 192f, 288f, 240f)
 
-        `when`(positionCalculator.documentToScreenRect(documentBounds))
+        whenever(positionCalculator.documentToScreenRect(documentBounds))
             .thenReturn(expectedScreenBounds)
 
         // When: Convert through PositionCalculator
@@ -275,10 +275,10 @@ class ContextMenuIntegrationTest {
             ContextMenuItem("copy", "복사", null, true, ContextMenuAction.Copy)
         )
 
-        `when`(selectionManager.getSelectionBounds()).thenReturn(
+        whenever(selectionManager.getSelectionBounds()).thenReturn(
             RectEMU(914400, 914400, 4572000, 1142880)
         )
-        `when`(positionCalculator.documentToScreenRect(any())).thenReturn(selectionBounds)
+        whenever(positionCalculator.documentToScreenRect(any())).thenReturn(selectionBounds)
 
         // When: Show menu
         manager.showContextMenu(
@@ -314,10 +314,10 @@ class ContextMenuIntegrationTest {
             ContextMenuItem("copy", "복사", null, true, ContextMenuAction.Copy)
         )
 
-        `when`(selectionManager.getSelectionBounds()).thenReturn(
+        whenever(selectionManager.getSelectionBounds()).thenReturn(
             RectEMU(914400, 914400, 4572000, 1142880)
         )
-        `when`(positionCalculator.documentToScreenRect(any())).thenReturn(selectionBounds)
+        whenever(positionCalculator.documentToScreenRect(any())).thenReturn(selectionBounds)
 
         // When: Show menu with action handler
         manager.showContextMenu(
@@ -350,10 +350,10 @@ class ContextMenuIntegrationTest {
             ContextMenuItem("delete", "삭제", null, false, ContextMenuAction.Delete)  // disabled
         )
 
-        `when`(selectionManager.getSelectionBounds()).thenReturn(
+        whenever(selectionManager.getSelectionBounds()).thenReturn(
             RectEMU(914400, 914400, 4572000, 1142880)
         )
-        `when`(positionCalculator.documentToScreenRect(any())).thenReturn(selectionBounds)
+        whenever(positionCalculator.documentToScreenRect(any())).thenReturn(selectionBounds)
 
         // When: Show menu
         manager.showContextMenu(
