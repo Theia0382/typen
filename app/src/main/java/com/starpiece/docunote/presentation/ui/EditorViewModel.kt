@@ -52,6 +52,7 @@ import java.io.IOException
 import com.starpiece.docunote.data.serializer.JsonDocumentSerializer
 import com.starpiece.docunote.ui.selection.contains
 import com.starpiece.docunote.presentation.ui.editor.CursorViewModel
+import com.starpiece.docunote.presentation.ui.editor.ParagraphViewModel
 
 /**
  * 단어의 시작과 끝 위치를 나타냅니다 (DOCUNOTE-33 Phase 1)
@@ -219,7 +220,8 @@ class EditorViewModel(
     private val documentManager: com.starpiece.docunote.presentation.ui.editor.DocumentManager, // DOCUNOTE-64 Stage 1: 문서 관리자
     private val cursorViewModel: CursorViewModel, // DOCUNOTE-64 Stage 2: 커서 관리자
     private val textInputViewModel: com.starpiece.docunote.presentation.ui.editor.TextInputViewModel, // DOCUNOTE-64 Stage 3: 텍스트 입력 관리자
-    private val formattingViewModel: com.starpiece.docunote.presentation.ui.editor.FormattingViewModel // DOCUNOTE-64 Stage 4: 서식 관리자
+    private val formattingViewModel: com.starpiece.docunote.presentation.ui.editor.FormattingViewModel, // DOCUNOTE-64 Stage 4: 서식 관리자
+    private val paragraphViewModel: ParagraphViewModel // DOCUNOTE-64 Stage 5: 단락 관리자
 ) : ViewModel() {
 
     // InputHandlerManager (지연 초기화 - 순환 참조 방지)
@@ -568,14 +570,17 @@ class EditorViewModel(
     fun setFontFamily(fontFamily: FontFamily) = formattingViewModel.setFontFamily(fontFamily)
 
     /**
-     * 정렬 변경 (DOCUNOTE-64 Stage 4: FormattingViewModel로 위임)
+     * 정렬 적용 (DOCUNOTE-64 Stage 5: ParagraphViewModel로 위임)
+     *
+     * 단락 수준의 정렬 속성을 변경합니다.
+     * Stage 4에서 FormattingViewModel로 이동 → Stage 5에서 ParagraphViewModel로 재이동
      *
      * MVP Phase 1: 현재 커서가 있는 Paragraph의 정렬 변경
      * Phase 2: 선택된 여러 Paragraph에 적용
      *
      * @param alignment 정렬 방식
      */
-    fun applyAlignment(alignment: TextAlignment) = formattingViewModel.applyAlignment(alignment)
+    fun applyAlignment(alignment: TextAlignment) = paragraphViewModel.applyAlignment(alignment)
 
     /**
      * 새 단락 생성 (Enter 키 처리) (DOCUNOTE-64 Stage 3: TextInputViewModel로 위임)
@@ -1963,18 +1968,28 @@ class EditorViewModelFactory(
             )
 
             // DOCUNOTE-64 Stage 4: FormattingViewModel 생성
-            var formattingViewStateUpdatedCallback: (SimpleTextFormat?, TextAlignment?, Boolean) -> Unit = { _, _, _ -> }
+            var formattingViewStateUpdatedCallback: (SimpleTextFormat?, Boolean) -> Unit = { _, _ -> }
             val formattingViewModel = com.starpiece.docunote.presentation.ui.editor.FormattingViewModel(
                 textEditorEngine = textEditorEngine,
-                layoutEngine = layoutEngine,
                 selectionManager = selectionManager,
                 viewModelScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main),
                 getCurrentFormat = { viewModel.viewState.value.currentFormat },
-                getCurrentAlignment = { viewModel.viewState.value.currentAlignment },
-                onViewStateUpdated = { format, alignment, triggerRender ->
-                    formattingViewStateUpdatedCallback(format, alignment, triggerRender)
+                onViewStateUpdated = { format, triggerRender ->
+                    formattingViewStateUpdatedCallback(format, triggerRender)
                 },
                 onRenderRequested = { renderRequestedCallback() }
+            )
+
+            // DOCUNOTE-64 Stage 5: ParagraphViewModel 생성
+            var paragraphViewStateUpdatedCallback: (TextAlignment?, Boolean) -> Unit = { _, _ -> }
+            val paragraphViewModel = ParagraphViewModel(
+                textEditorEngine = textEditorEngine,
+                layoutEngine = layoutEngine,
+                viewModelScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main),
+                getCurrentAlignment = { viewModel.viewState.value.currentAlignment },
+                onViewStateUpdated = { alignment, triggerRender ->
+                    paragraphViewStateUpdatedCallback(alignment, triggerRender)
+                }
             )
 
             // ViewModel 생성 (inputHandlerManager 없이)
@@ -1992,7 +2007,8 @@ class EditorViewModelFactory(
                 documentManager = documentManager,  // DOCUNOTE-64 Stage 1
                 cursorViewModel = cursorViewModel,  // DOCUNOTE-64 Stage 2
                 textInputViewModel = textInputViewModel,  // DOCUNOTE-64 Stage 3
-                formattingViewModel = formattingViewModel  // DOCUNOTE-64 Stage 4
+                formattingViewModel = formattingViewModel,  // DOCUNOTE-64 Stage 4
+                paragraphViewModel = paragraphViewModel  // DOCUNOTE-64 Stage 5
             )
 
             // DocumentManager 콜백을 ViewModel의 _document 업데이트로 연결
@@ -2021,12 +2037,23 @@ class EditorViewModelFactory(
             }
 
             // DOCUNOTE-64 Stage 4: FormattingViewModel 콜백 연결
-            formattingViewStateUpdatedCallback = { format, alignment, triggerRender ->
+            formattingViewStateUpdatedCallback = { format, triggerRender ->
                 viewModel.updateViewState {
                     var state = this
                     if (format != null) {
                         state = state.copy(currentFormat = format)
                     }
+                    if (triggerRender) {
+                        state = state.copy(renderVersion = renderVersion + 1)
+                    }
+                    state
+                }
+            }
+
+            // DOCUNOTE-64 Stage 5: ParagraphViewModel 콜백 연결
+            paragraphViewStateUpdatedCallback = { alignment, triggerRender ->
+                viewModel.updateViewState {
+                    var state = this
                     if (alignment != null) {
                         state = state.copy(currentAlignment = alignment, documentModified = true)
                     }

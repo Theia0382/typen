@@ -31,12 +31,10 @@ import org.junit.Test
 class FormattingViewModelTest {
 
     private lateinit var textEditorEngine: TextEditorEngine
-    private lateinit var layoutEngine: LayoutEngine
     private lateinit var selectionManager: SelectionManager
     private lateinit var viewModelScope: CoroutineScope
     private lateinit var getCurrentFormatMock: () -> SimpleTextFormat
-    private lateinit var getCurrentAlignmentMock: () -> TextAlignment
-    private lateinit var onViewStateUpdatedMock: (SimpleTextFormat?, TextAlignment?, Boolean) -> Unit
+    private lateinit var onViewStateUpdatedMock: (SimpleTextFormat?, Boolean) -> Unit
     private lateinit var onRenderRequestedMock: () -> Unit
 
     private lateinit var formattingViewModel: FormattingViewModel
@@ -48,26 +46,21 @@ class FormattingViewModelTest {
         Dispatchers.setMain(testDispatcher)
 
         textEditorEngine = mockk(relaxed = true)
-        layoutEngine = mockk(relaxed = true)
         selectionManager = mockk(relaxed = true)
         viewModelScope = CoroutineScope(testDispatcher)
 
         // Mock callbacks
         var currentFormat = SimpleTextFormat()
-        var currentAlignment = TextAlignment.LEFT
         getCurrentFormatMock = { currentFormat }
-        getCurrentAlignmentMock = { currentAlignment }
         onViewStateUpdatedMock = mockk(relaxed = true)
         onRenderRequestedMock = mockk(relaxed = true)
 
-        // Create ViewModel
+        // Create ViewModel (DOCUNOTE-64 Stage 5: layoutEngine and getCurrentAlignment removed)
         formattingViewModel = FormattingViewModel(
             textEditorEngine = textEditorEngine,
-            layoutEngine = layoutEngine,
             selectionManager = selectionManager,
             viewModelScope = viewModelScope,
             getCurrentFormat = getCurrentFormatMock,
-            getCurrentAlignment = getCurrentAlignmentMock,
             onViewStateUpdated = onViewStateUpdatedMock,
             onRenderRequested = onRenderRequestedMock
         )
@@ -86,7 +79,7 @@ class FormattingViewModelTest {
 
         // Then
         coVerify { textEditorEngine.applyFormat(format) }
-        verify { onViewStateUpdatedMock(format, null, true) }
+        verify { onViewStateUpdatedMock(format, true) }
     }
 
     // ===== toggleBold Tests =====
@@ -280,53 +273,8 @@ class FormattingViewModelTest {
     }
 
     // ===== applyAlignment Tests =====
-
-    @Test
-    fun `applyAlignment should change paragraph alignment to CENTER`() = runTest(testDispatcher) {
-        // Given
-        val newAlignment = TextAlignment.CENTER
-        every { textEditorEngine.getDocument() } returns mockk(relaxed = true)
-
-        // When
-        formattingViewModel.applyAlignment(newAlignment)
-        advanceUntilIdle()
-
-        // Then
-        coVerify { textEditorEngine.applyAlignment(newAlignment) }
-        coVerify { layoutEngine.calculateLayout(any()) }
-        verify { onViewStateUpdatedMock(null, newAlignment, true) }
-    }
-
-    @Test
-    fun `applyAlignment should change paragraph alignment to RIGHT`() = runTest(testDispatcher) {
-        // Given
-        val newAlignment = TextAlignment.RIGHT
-        every { textEditorEngine.getDocument() } returns mockk(relaxed = true)
-
-        // When
-        formattingViewModel.applyAlignment(newAlignment)
-        advanceUntilIdle()
-
-        // Then
-        coVerify { textEditorEngine.applyAlignment(newAlignment) }
-        coVerify { layoutEngine.calculateLayout(any()) }
-        verify { onViewStateUpdatedMock(null, newAlignment, true) }
-    }
-
-    @Test
-    fun `applyAlignment should trigger layout recalculation`() = runTest(testDispatcher) {
-        // Given
-        val newAlignment = TextAlignment.JUSTIFY
-        val mockDocument = mockk<com.starpiece.docunote.domain.document.model.Document>(relaxed = true)
-        every { textEditorEngine.getDocument() } returns mockDocument
-
-        // When
-        formattingViewModel.applyAlignment(newAlignment)
-        advanceUntilIdle()
-
-        // Then
-        coVerify { layoutEngine.calculateLayout(mockDocument) }
-    }
+    // Note: applyAlignment moved to ParagraphViewModel in Stage 5
+    // Tests now in ParagraphViewModelTest.kt
 
     // ===== applyFormatToSelection Tests =====
 

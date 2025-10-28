@@ -2,13 +2,11 @@ package com.starpiece.docunote.presentation.ui.editor
 
 import android.util.Log
 import com.starpiece.docunote.domain.document.model.FontFamily
-import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.SelectionManager
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.editor.model.FontSize
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
-import com.starpiece.docunote.domain.layout.LayoutEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -16,12 +14,11 @@ import kotlinx.coroutines.launch
  * 서식 관리 ViewModel (DOCUNOTE-64 Stage 4)
  *
  * EditorViewModel에서 서식 적용 관련 책임을 분리한 클래스입니다.
- * 텍스트 서식(Bold, Italic, Underline 등), 폰트 설정, 정렬 기능을 담당합니다.
+ * 텍스트 서식(Bold, Italic, Underline 등), 폰트 설정 기능을 담당합니다.
  *
  * 책임:
  * - 텍스트 서식 토글 (Bold, Italic, Underline)
  * - 폰트 설정 (FontSize, FontFamily)
- * - 단락 정렬 설정 (TextAlignment)
  * - 선택 영역 서식 적용
  * - ViewState 업데이트 및 렌더링 트리거
  *
@@ -32,25 +29,23 @@ import kotlinx.coroutines.launch
  * - toggleUnderline()
  * - setFontSize(fontSize)
  * - setFontFamily(fontFamily)
- * - applyAlignment(alignment)
  * - applyFormatToSelection(format)
  * - getCurrentFormat() → SimpleTextFormat (내부 헬퍼)
  * - simpleFormatToTextFormat(format) → TextFormat (내부 헬퍼)
  *
+ * Note: applyAlignment은 Stage 5에서 ParagraphViewModel로 이동됨 (단락 수준 속성)
+ *
  * @property textEditorEngine 텍스트 편집 엔진
- * @property layoutEngine 레이아웃 엔진 (정렬 변경 시 필요)
  * @property selectionManager 선택 영역 관리자 (선택 영역 서식 적용)
  * @property viewModelScope ViewModel의 코루틴 스코프
- * @property onViewStateUpdated ViewState 업데이트 콜백 (currentFormat, currentAlignment, renderVersion)
+ * @property onViewStateUpdated ViewState 업데이트 콜백 (currentFormat, renderVersion)
  */
 class FormattingViewModel(
     private val textEditorEngine: TextEditorEngine,
-    private val layoutEngine: LayoutEngine,
     private val selectionManager: SelectionManager,
     private val viewModelScope: CoroutineScope,
     private val getCurrentFormat: () -> SimpleTextFormat,
-    private val getCurrentAlignment: () -> TextAlignment,
-    private val onViewStateUpdated: (SimpleTextFormat?, TextAlignment?, Boolean) -> Unit,
+    private val onViewStateUpdated: (SimpleTextFormat?, Boolean) -> Unit,
     private val onRenderRequested: () -> Unit
 ) {
     companion object {
@@ -68,7 +63,7 @@ class FormattingViewModel(
     fun applyFormat(format: SimpleTextFormat) {
         viewModelScope.launch {
             textEditorEngine.applyFormat(format)
-            onViewStateUpdated(format, null, true) // currentFormat, renderVersion
+            onViewStateUpdated(format, true) // currentFormat, renderVersion
         }
     }
 
@@ -119,22 +114,6 @@ class FormattingViewModel(
         val currentFormat = getCurrentFormat()
         val newFormat = currentFormat.copy(fontFamily = fontFamily)
         applyFormat(newFormat)
-    }
-
-    /**
-     * 정렬 변경
-     *
-     * MVP Phase 1: 현재 커서가 있는 Paragraph의 정렬 변경
-     * Phase 2: 선택된 여러 Paragraph에 적용
-     *
-     * @param alignment 정렬 방식
-     */
-    fun applyAlignment(alignment: TextAlignment) {
-        viewModelScope.launch {
-            textEditorEngine.applyAlignment(alignment)
-            layoutEngine.calculateLayout(textEditorEngine.getDocument())
-            onViewStateUpdated(null, alignment, true) // currentAlignment, renderVersion
-        }
     }
 
     /**

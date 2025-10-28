@@ -135,7 +135,8 @@ class EditorViewModelFormattingTest {
             documentManager = mockk(relaxed = true),  // DOCUNOTE-64 Stage 1
             cursorViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 2
             textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
-            formattingViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 4
+            formattingViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 4
+            paragraphViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 5
         )
     }
 
