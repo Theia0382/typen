@@ -533,7 +533,8 @@ class EditorViewModelCursorTest {
             strokeEngine = mockStrokeEngine,
             inputHandlerManager = null,
             selectionManager = mockSelectionManager,
-            contextMenuManager = mockContextMenuManager
+            contextMenuManager = mockContextMenuManager,
+            documentManager = mockk(relaxed = true)  // DOCUNOTE-64 Stage 1
         )
     }
 }

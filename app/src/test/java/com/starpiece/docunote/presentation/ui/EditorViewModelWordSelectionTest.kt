@@ -86,6 +86,7 @@ class EditorViewModelWordSelectionTest {
         mockContextMenuManager = mock(ContextMenuManager::class.java)
 
         // Create ViewModel
+        val mockDocumentManager = mock(com.starpiece.docunote.presentation.ui.editor.DocumentManager::class.java)
         viewModel = EditorViewModel(
             textEditorEngine = textEditorEngine,
             renderingPipeline = renderingPipeline,
@@ -96,7 +97,8 @@ class EditorViewModelWordSelectionTest {
             strokeEngine = strokeEngine,
             inputHandlerManager = null,
             selectionManager = selectionManager,
-            contextMenuManager = mockContextMenuManager
+            contextMenuManager = mockContextMenuManager,
+            documentManager = mockDocumentManager  // DOCUNOTE-64 Stage 1
         )
     }
 

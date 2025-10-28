@@ -214,7 +214,8 @@ class EditorViewModel(
     val strokeEngine: StrokeEngine, // public: HandwritingInputHandler에서 접근 필요 (Phase 2+)
     inputHandlerManager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager? = null, // Phase 2: 지연 초기화
     val selectionManager: SelectionManager, // Phase 5: MainEditorView에서 getSelection() 접근 필요
-    private val contextMenuManager: com.starpiece.docunote.ui.contextmenu.ContextMenuManager // DOCUNOTE-33 Phase 4: Context Menu 관리자
+    private val contextMenuManager: com.starpiece.docunote.ui.contextmenu.ContextMenuManager, // DOCUNOTE-33 Phase 4: Context Menu 관리자
+    private val documentManager: com.starpiece.docunote.presentation.ui.editor.DocumentManager // DOCUNOTE-64 Stage 1: 문서 관리자
 ) : ViewModel() {
 
     // InputHandlerManager (지연 초기화 - 순환 참조 방지)
@@ -225,6 +226,18 @@ class EditorViewModel(
     // 문서 상태
     private val _document = MutableStateFlow(textEditorEngine.getCursorPosition().section.parentDocument ?: Document())
     val document: StateFlow<Document> = _document.asStateFlow()
+
+    /**
+     * 문서 상태 업데이트 (DOCUNOTE-64 Stage 1)
+     *
+     * DocumentManager에서 문서가 변경되었을 때 호출됩니다.
+     * Factory에서 설정한 콜백을 통해 호출됩니다.
+     *
+     * @param document 새로운 Document 객체
+     */
+    internal fun updateDocument(document: Document) {
+        _document.value = document
+    }
 
     // 커서 위치 상태 (내부용 - CursorPosition)
     private val _cursorPosition = MutableStateFlow<CursorPosition?>(null)
@@ -284,10 +297,10 @@ class EditorViewModel(
      * 빈 문서를 생성하고 초기화합니다.
      */
     fun createNewDocument() {
-        // MVP: TextEditorEngine에서 이미 빈 문서 생성됨
+        // DOCUNOTE-64 Stage 1: DocumentManager로 위임
+        documentManager.createNewDocument()
         updateCursorPosition()
         viewModelScope.launch {
-            _document.value = textEditorEngine.getCursorPosition().section.parentDocument ?: Document()
             updateViewState {
                 copy(renderVersion = renderVersion + 1)
             }
@@ -314,9 +327,8 @@ class EditorViewModel(
      * @throws com.starpiece.docunote.domain.exception.IOException 파일 쓰기 실패
      */
     suspend fun saveDocument(path: String) {
-        val document = textEditorEngine.getDocument()
-        documentRepository.saveDocument(document, path)
-        Log.d("EditorViewModel", "Document saved to: $path")
+        // DOCUNOTE-64 Stage 1: DocumentManager로 위임
+        documentManager.saveDocument(path)
     }
 
     /**
@@ -341,15 +353,14 @@ class EditorViewModel(
      * @throws com.starpiece.docunote.domain.exception.IOException 파일 읽기 실패
      */
     suspend fun loadDocument(path: String) {
-        val document = documentRepository.loadDocument(path)
-        (textEditorEngine as? TextEditorEngineImpl)?.setDocument(document)
+        // DOCUNOTE-64 Stage 1: DocumentManager로 위임
+        documentManager.loadDocument(path)
         updateCursorPosition()
-        layoutEngine.calculateLayout(document)
-        _document.value = document
-        updateViewState {
-            copy(renderVersion = renderVersion + 1)
+        viewModelScope.launch {
+            updateViewState {
+                copy(renderVersion = renderVersion + 1)
+            }
         }
-        Log.d("EditorViewModel", "Document loaded from: $path")
     }
 
     /**
@@ -374,41 +385,8 @@ class EditorViewModel(
      * ```
      */
     suspend fun saveDocumentToUri(uri: Uri, context: Context): Result<Unit> {
-        return withContext(Dispatchers.IO) {
-            try {
-                val document = textEditorEngine.getDocument()
-
-                // 문서 검증
-                if (!document.validate()) {
-                    throw IllegalStateException("Cannot save invalid document")
-                }
-
-                // ContentResolver를 통해 URI에 쓰기
-                context.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                    // JsonDocumentSerializer를 사용하여 직렬화
-                    val serializer = JsonDocumentSerializer()
-                    val data = serializer.serialize(document)
-                    outputStream.write(data)
-                    outputStream.flush()
-                } ?: throw IOException("Failed to open output stream for URI: $uri")
-
-                Log.d(TAG, "Document saved to URI: $uri")
-                Result.success(Unit)
-
-            } catch (e: IllegalStateException) {
-                Log.e(TAG, "Invalid document: ${e.message}", e)
-                Result.failure(e)
-            } catch (e: IOException) {
-                Log.e(TAG, "IO error: ${e.message}", e)
-                Result.failure(e)
-            } catch (e: SecurityException) {
-                Log.e(TAG, "Security error: ${e.message}", e)
-                Result.failure(e)
-            } catch (e: Exception) {
-                Log.e(TAG, "Unexpected error: ${e.message}", e)
-                Result.failure(IOException("Failed to save document", e))
-            }
-        }
+        // DOCUNOTE-64 Stage 1: DocumentManager로 위임
+        return documentManager.saveDocumentToUri(uri, context)
     }
 
     /**
@@ -436,57 +414,17 @@ class EditorViewModel(
      * ```
      */
     suspend fun loadDocumentFromUri(uri: Uri, context: Context): Result<Document> {
-        return withContext(Dispatchers.IO) {
-            try {
-                // ContentResolver를 통해 URI에서 읽기
-                val data = context.contentResolver.openInputStream(uri)?.use { inputStream ->
-                    inputStream.readBytes()
-                } ?: throw IOException("Failed to open input stream for URI: $uri")
-
-                // JsonDocumentSerializer를 사용하여 역직렬화
-                val serializer = JsonDocumentSerializer()
-                val document = serializer.deserialize(data)
-
-                // 문서 검증
-                if (!document.validate()) {
-                    throw IllegalStateException("Loaded document is invalid")
-                }
-
-                // Document를 TextEditorEngine에 설정
-                (textEditorEngine as? TextEditorEngineImpl)?.setDocument(document)
-
-                // 커서 위치 초기화 (문서 시작으로)
-                updateCursorPosition()
-
-                // 레이아웃 재계산
-                layoutEngine.calculateLayout(document)
-
-                // ViewState 업데이트 (렌더링 트리거)
-                _document.value = document
+        // DOCUNOTE-64 Stage 1: DocumentManager로 위임
+        val result = documentManager.loadDocumentFromUri(uri, context)
+        if (result.isSuccess) {
+            updateCursorPosition()
+            viewModelScope.launch {
                 updateViewState {
                     copy(renderVersion = renderVersion + 1)
                 }
-
-                Log.d(TAG, "Document loaded from URI: $uri")
-                Result.success(document)
-
-            } catch (e: java.io.FileNotFoundException) {
-                Log.e(TAG, "File not found: ${e.message}", e)
-                Result.failure(e)
-            } catch (e: IllegalStateException) {
-                Log.e(TAG, "Invalid document: ${e.message}", e)
-                Result.failure(e)
-            } catch (e: IOException) {
-                Log.e(TAG, "IO error: ${e.message}", e)
-                Result.failure(e)
-            } catch (e: SecurityException) {
-                Log.e(TAG, "Security error: ${e.message}", e)
-                Result.failure(e)
-            } catch (e: Exception) {
-                Log.e(TAG, "Unexpected error: ${e.message}", e)
-                Result.failure(IOException("Failed to load document", e))
             }
         }
+        return result
     }
 
     companion object {
@@ -2305,6 +2243,16 @@ class EditorViewModelFactory(
                 parent = editorView
             )
 
+            // DOCUNOTE-64 Stage 1: DocumentManager 생성
+            // _document StateFlow를 업데이트하기 위한 콜백 준비 (나중에 ViewModel에서 설정)
+            var documentChangedCallback: (Document) -> Unit = { }
+            val documentManager = com.starpiece.docunote.presentation.ui.editor.DocumentManager(
+                textEditorEngine = textEditorEngine,
+                documentRepository = documentRepository,
+                layoutEngine = layoutEngine,
+                onDocumentChanged = { document -> documentChangedCallback(document) }
+            )
+
             // ViewModel 생성 (inputHandlerManager 없이)
             val viewModel = EditorViewModel(
                 textEditorEngine = textEditorEngine,
@@ -2316,8 +2264,14 @@ class EditorViewModelFactory(
                 strokeEngine = strokeEngine,  // Phase 2+
                 inputHandlerManager = null,  // 임시 null (순환 참조 방지)
                 selectionManager = selectionManager,  // DOCUNOTE-33
-                contextMenuManager = contextMenuManager  // DOCUNOTE-33 Phase 4
+                contextMenuManager = contextMenuManager,  // DOCUNOTE-33 Phase 4
+                documentManager = documentManager  // DOCUNOTE-64 Stage 1
             )
+
+            // DocumentManager 콜백을 ViewModel의 _document 업데이트로 연결
+            documentChangedCallback = { document ->
+                viewModel.updateDocument(document)
+            }
 
             // InputHandlerManager 생성 (viewModel 참조 가능)
             val inputHandlerManager = com.starpiece.docunote.presentation.ui.input.InputHandlerManager(

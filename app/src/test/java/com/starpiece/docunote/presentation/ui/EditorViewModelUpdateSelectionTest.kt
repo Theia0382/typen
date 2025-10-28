@@ -93,6 +93,7 @@ class EditorViewModelUpdateSelectionTest {
         )
 
         // Create ViewModel with all required dependencies
+        val mockDocumentManager = mockk<com.starpiece.docunote.presentation.ui.editor.DocumentManager>(relaxed = true)
         viewModel = EditorViewModel(
             textEditorEngine = textEditorEngine,
             renderingPipeline = renderingPipeline,
@@ -103,7 +104,8 @@ class EditorViewModelUpdateSelectionTest {
             strokeEngine = strokeEngine,
             inputHandlerManager = null,
             selectionManager = selectionManager,
-            contextMenuManager = contextMenuManager
+            contextMenuManager = contextMenuManager,
+            documentManager = mockDocumentManager  // DOCUNOTE-64 Stage 1
         )
     }
 

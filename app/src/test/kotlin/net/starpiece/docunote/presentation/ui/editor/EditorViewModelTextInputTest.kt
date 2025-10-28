@@ -16,6 +16,7 @@ import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.ui.EditorViewModel
+import com.starpiece.docunote.presentation.ui.editor.DocumentManager
 import com.starpiece.docunote.ui.contextmenu.ContextMenuManager
 import io.mockk.*
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +62,7 @@ class EditorViewModelTextInputTest {
     private lateinit var mockSelectionManager: SelectionManager
     private lateinit var mockContextMenuManager: ContextMenuManager
     private lateinit var mockPositionCalculator: PositionCalculator
+    private lateinit var mockDocumentManager: DocumentManager
 
     // Test Data
     private lateinit var testDocument: Document
@@ -89,6 +91,7 @@ class EditorViewModelTextInputTest {
         mockSelectionManager = mockk(relaxed = true)
         mockContextMenuManager = mockk(relaxed = true)
         mockPositionCalculator = mockk(relaxed = true)
+        mockDocumentManager = mockk(relaxed = true)
 
         // Create test document structure with multiple runs and paragraphs
         testDocument = Document(id = "doc-test")
@@ -481,7 +484,8 @@ class EditorViewModelTextInputTest {
             strokeEngine = mockStrokeEngine,
             inputHandlerManager = null,
             selectionManager = mockSelectionManager,
-            contextMenuManager = mockContextMenuManager
+            contextMenuManager = mockContextMenuManager,
+            documentManager = mockk(relaxed = true)  // DOCUNOTE-64 Stage 1
         )
     }
 }

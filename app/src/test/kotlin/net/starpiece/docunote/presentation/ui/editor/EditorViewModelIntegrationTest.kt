@@ -19,6 +19,7 @@ import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.ui.EditorViewModel
+import com.starpiece.docunote.presentation.ui.editor.DocumentManager
 import io.mockk.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -68,6 +69,7 @@ class EditorViewModelIntegrationTest {
     private lateinit var mockSelectionManager: SelectionManager
     private lateinit var mockContextMenuManager: com.starpiece.docunote.ui.contextmenu.ContextMenuManager
     private lateinit var mockPositionCalculator: PositionCalculator
+    private lateinit var mockDocumentManager: DocumentManager
 
     // Test Data
     private lateinit var testDocument: Document
@@ -97,6 +99,7 @@ class EditorViewModelIntegrationTest {
         mockSelectionManager = mockk(relaxed = true)
         mockContextMenuManager = mockk(relaxed = true)
         mockPositionCalculator = mockk(relaxed = true)
+        mockDocumentManager = mockk(relaxed = true)
 
         // Create test document structure with multiple paragraphs
         testDocument = Document(id = "doc-test")
@@ -171,7 +174,8 @@ class EditorViewModelIntegrationTest {
             documentRepository = mockDocumentRepository,
             strokeEngine = mockStrokeEngine,
             selectionManager = mockSelectionManager,
-            contextMenuManager = mockContextMenuManager
+            contextMenuManager = mockContextMenuManager,
+            documentManager = mockDocumentManager
         )
 
         // When - Step 1: 텍스트 입력
@@ -225,7 +229,8 @@ class EditorViewModelIntegrationTest {
             documentRepository = mockDocumentRepository,
             strokeEngine = mockStrokeEngine,
             selectionManager = mockSelectionManager,
-            contextMenuManager = mockContextMenuManager
+            contextMenuManager = mockContextMenuManager,
+            documentManager = mockDocumentManager
         )
 
         // When - 여러 편집 작업
@@ -263,7 +268,8 @@ class EditorViewModelIntegrationTest {
             documentRepository = mockDocumentRepository,
             strokeEngine = mockStrokeEngine,
             selectionManager = mockSelectionManager,
-            contextMenuManager = mockContextMenuManager
+            contextMenuManager = mockContextMenuManager,
+            documentManager = mockDocumentManager
         )
 
         // Mock Selection
@@ -312,7 +318,8 @@ class EditorViewModelIntegrationTest {
             documentRepository = mockDocumentRepository,
             strokeEngine = mockStrokeEngine,
             selectionManager = mockSelectionManager,
-            contextMenuManager = mockContextMenuManager
+            contextMenuManager = mockContextMenuManager,
+            documentManager = mockDocumentManager
         )
 
         // When - Step 1: 텍스트 입력
@@ -353,7 +360,8 @@ class EditorViewModelIntegrationTest {
             documentRepository = mockDocumentRepository,
             strokeEngine = mockStrokeEngine,
             selectionManager = mockSelectionManager,
-            contextMenuManager = mockContextMenuManager
+            contextMenuManager = mockContextMenuManager,
+            documentManager = mockDocumentManager
         )
 
         // Mock Selection
@@ -395,7 +403,8 @@ class EditorViewModelIntegrationTest {
             documentRepository = mockDocumentRepository,
             strokeEngine = mockStrokeEngine,
             selectionManager = mockSelectionManager,
-            contextMenuManager = mockContextMenuManager
+            contextMenuManager = mockContextMenuManager,
+            documentManager = mockDocumentManager
         )
 
         // When - Step 1: 첫 번째 단락 생성 및 서식
@@ -448,7 +457,8 @@ class EditorViewModelIntegrationTest {
             documentRepository = mockDocumentRepository,
             strokeEngine = mockStrokeEngine,
             selectionManager = mockSelectionManager,
-            contextMenuManager = mockContextMenuManager
+            contextMenuManager = mockContextMenuManager,
+            documentManager = mockDocumentManager
         )
 
         // When - 100개 단락 생성 및 편집
@@ -494,7 +504,8 @@ class EditorViewModelIntegrationTest {
             documentRepository = mockDocumentRepository,
             strokeEngine = mockStrokeEngine,
             selectionManager = mockSelectionManager,
-            contextMenuManager = mockContextMenuManager
+            contextMenuManager = mockContextMenuManager,
+            documentManager = mockDocumentManager
         )
 
         // When - 여러 작업 연속 수행
@@ -533,7 +544,8 @@ class EditorViewModelIntegrationTest {
             documentRepository = mockDocumentRepository,
             strokeEngine = mockStrokeEngine,
             selectionManager = mockSelectionManager,
-            contextMenuManager = mockContextMenuManager
+            contextMenuManager = mockContextMenuManager,
+            documentManager = mockDocumentManager
         )
 
         // Mock invalid operations
@@ -579,7 +591,8 @@ class EditorViewModelIntegrationTest {
             documentRepository = mockDocumentRepository,
             strokeEngine = mockStrokeEngine,
             selectionManager = mockSelectionManager,
-            contextMenuManager = mockContextMenuManager
+            contextMenuManager = mockContextMenuManager,
+            documentManager = mockDocumentManager
         )
 
         // When - Step 1: 초기 상태 확인

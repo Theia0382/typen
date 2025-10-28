@@ -72,6 +72,7 @@ class EditorViewModelDocumentTest {
     private lateinit var mockStrokeEngine: StrokeEngine
     private lateinit var mockSelectionManager: SelectionManager
     private lateinit var mockContextMenuManager: ContextMenuManager
+    private lateinit var mockDocumentManager: com.starpiece.docunote.presentation.ui.editor.DocumentManager  // DOCUNOTE-64 Stage 1
 
     // Test Data
     private lateinit var testDocument: Document
@@ -91,6 +92,7 @@ class EditorViewModelDocumentTest {
         mockStrokeEngine = mockk(relaxed = true)
         mockSelectionManager = mockk(relaxed = true)
         mockContextMenuManager = mockk(relaxed = true)
+        mockDocumentManager = mockk(relaxed = true)  // DOCUNOTE-64 Stage 1
 
         // Create test document structure
         testDocument = Document(id = "doc-test")
@@ -541,7 +543,8 @@ class EditorViewModelDocumentTest {
             strokeEngine = mockStrokeEngine,
             inputHandlerManager = null,
             selectionManager = mockSelectionManager,
-            contextMenuManager = mockContextMenuManager
+            contextMenuManager = mockContextMenuManager,
+            documentManager = mockDocumentManager  // DOCUNOTE-64 Stage 1
         )
     }
 
