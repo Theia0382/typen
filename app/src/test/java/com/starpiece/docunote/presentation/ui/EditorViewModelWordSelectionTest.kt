@@ -98,7 +98,8 @@ class EditorViewModelWordSelectionTest {
             inputHandlerManager = null,
             selectionManager = selectionManager,
             contextMenuManager = mockContextMenuManager,
-            documentManager = mockDocumentManager  // DOCUNOTE-64 Stage 1
+            documentManager = mockDocumentManager,  // DOCUNOTE-64 Stage 1
+            cursorViewModel = mock()  // DOCUNOTE-64 Stage 2
         )
     }
 

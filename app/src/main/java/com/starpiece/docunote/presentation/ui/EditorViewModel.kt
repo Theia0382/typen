@@ -51,6 +51,7 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import com.starpiece.docunote.data.serializer.JsonDocumentSerializer
 import com.starpiece.docunote.ui.selection.contains
+import com.starpiece.docunote.presentation.ui.editor.CursorViewModel
 
 /**
  * 단어의 시작과 끝 위치를 나타냅니다 (DOCUNOTE-33 Phase 1)
@@ -215,7 +216,8 @@ class EditorViewModel(
     inputHandlerManager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager? = null, // Phase 2: 지연 초기화
     val selectionManager: SelectionManager, // Phase 5: MainEditorView에서 getSelection() 접근 필요
     private val contextMenuManager: com.starpiece.docunote.ui.contextmenu.ContextMenuManager, // DOCUNOTE-33 Phase 4: Context Menu 관리자
-    private val documentManager: com.starpiece.docunote.presentation.ui.editor.DocumentManager // DOCUNOTE-64 Stage 1: 문서 관리자
+    private val documentManager: com.starpiece.docunote.presentation.ui.editor.DocumentManager, // DOCUNOTE-64 Stage 1: 문서 관리자
+    private val cursorViewModel: CursorViewModel // DOCUNOTE-64 Stage 2: 커서 관리자
 ) : ViewModel() {
 
     // InputHandlerManager (지연 초기화 - 순환 참조 방지)
@@ -270,7 +272,7 @@ class EditorViewModel(
      *
      * StateFlow.update {}를 사용하여 불필요한 상태 복사 방지
      */
-    private fun updateViewState(block: EditorViewState.() -> EditorViewState) {
+    internal fun updateViewState(block: EditorViewState.() -> EditorViewState) {
         _viewState.update(block)
     }
 
@@ -542,109 +544,27 @@ class EditorViewModel(
     }
 
     /**
-     * 화면 터치로 커서 위치 설정
-     *
-     * Phase 3: Stateless hitTest() 사용 - ViewportState를 파라미터로 전달받음
+     * 화면 터치로 커서 위치 설정 (DOCUNOTE-64 Stage 2: CursorViewModel로 위임)
      *
      * @param screenX 화면 X 좌표 (픽셀)
      * @param screenY 화면 Y 좌표 (픽셀)
      * @param viewportState 현재 viewport 상태
      */
-    fun setCursorByScreenTouch(screenX: Float, screenY: Float, viewportState: ViewportState) {
-        viewModelScope.launch {
-            Log.d("EditorViewModel", "setCursorByScreenTouch() called at ($screenX, $screenY)")
-
-            val result = positionCalculator.hitTest(screenX, screenY, viewportState)
-
-            when (result) {
-                is HitTestResult.Success -> {
-                    Log.d("EditorViewModel", "Hit test success: paragraph=${result.paragraph}, offset=${result.localOffset}")
-
-                    val position = DocumentPosition(
-                        section = result.section,
-                        paragraph = result.paragraph,
-                        run = result.run,
-                        offset = result.localOffset
-                    )
-
-                    textEditorEngine.setCursorPosition(position)
-                    updateCursorPosition()
-
-                    Log.d("EditorViewModel", "Cursor position updated, triggering render")
-                    updateViewState {
-                        copy(renderVersion = renderVersion + 1)
-                    }
-                }
-                is HitTestResult.OutOfBounds -> {
-                    Log.w("EditorViewModel", "Hit test failed: clicked outside document bounds at (${result.clickedPoint.x}, ${result.clickedPoint.y})")
-                }
-                is HitTestResult.NoParagraphFound -> {
-                    Log.w("EditorViewModel", "Hit test failed: no paragraph found")
-                    // Fallback: 첫 Paragraph로 이동
-                    result.section?.paragraphs?.firstOrNull()?.let { firstParagraph ->
-                        val position = DocumentPosition(
-                            section = result.section,
-                            paragraph = firstParagraph,
-                            run = firstParagraph.runs.firstOrNull() as? Run,
-                            offset = 0
-                        )
-                        textEditorEngine.setCursorPosition(position)
-                        updateCursorPosition()
-                        updateViewState { copy(renderVersion = renderVersion + 1) }
-                    }
-                }
-                is HitTestResult.NoRunFound -> {
-                    Log.w("EditorViewModel", "Hit test failed: no run found in paragraph")
-                    // Fallback: Paragraph 끝으로 이동
-                    val paragraphLength = result.paragraph.runs.sumOf { it.text.length }
-                    val position = DocumentPosition(
-                        section = result.paragraph.let { p ->
-                            textEditorEngine.getDocument().sections.find { it.paragraphs.contains(p) }
-                        } ?: textEditorEngine.getDocument().sections.first(),
-                        paragraph = result.paragraph,
-                        run = result.paragraph.runs.filterIsInstance<Run>().lastOrNull(),
-                        offset = paragraphLength
-                    )
-                    textEditorEngine.setCursorPosition(position)
-                    updateCursorPosition()
-                    updateViewState { copy(renderVersion = renderVersion + 1) }
-                }
-            }
-        }
-    }
+    fun setCursorByScreenTouch(screenX: Float, screenY: Float, viewportState: ViewportState) =
+        cursorViewModel.setCursorByScreenTouch(screenX, screenY, viewportState)
 
     /**
-     * 커서를 왼쪽으로 한 문자 이동
+     * 커서를 왼쪽으로 한 문자 이동 (DOCUNOTE-64 Stage 2: CursorViewModel로 위임)
      */
-    fun moveCursorLeft() {
-        viewModelScope.launch {
-            Log.d("EditorViewModel", "moveCursorLeft() called")
-            textEditorEngine.moveCursor(com.starpiece.docunote.domain.editor.model.CursorDirection.LEFT)
-            updateCursorPosition()
-            Log.d("EditorViewModel", "Cursor moved left: ${_cursorPosition.value}")
-            updateViewState {
-                copy(renderVersion = renderVersion + 1)
-            }
-        }
-    }
+    fun moveCursorLeft() = cursorViewModel.moveCursorLeft()
 
     /**
-     * 커서를 오른쪽으로 한 문자 이동
+     * 커서를 오른쪽으로 한 문자 이동 (DOCUNOTE-64 Stage 2: CursorViewModel로 위임)
      */
-    fun moveCursorRight() {
-        viewModelScope.launch {
-            Log.d("EditorViewModel", "moveCursorRight() called")
-            textEditorEngine.moveCursor(com.starpiece.docunote.domain.editor.model.CursorDirection.RIGHT)
-            updateCursorPosition()
-            Log.d("EditorViewModel", "Cursor moved right: ${_cursorPosition.value}")
-            updateViewState {
-                copy(renderVersion = renderVersion + 1)
-            }
-        }
-    }
+    fun moveCursorRight() = cursorViewModel.moveCursorRight()
 
     /**
-     * 커서를 위로 한 줄 이동
+     * 커서를 위로 한 줄 이동 (DOCUNOTE-64 Stage 2: CursorViewModel로 위임)
      *
      * MVP Phase 1 간단한 구현:
      * - 이전 Paragraph의 맨 앞(offset=0)으로 이동
@@ -653,54 +573,10 @@ class EditorViewModel(
      *
      * Phase 2: X 좌표 유지하며 정확한 위치로 이동
      */
-    fun moveCursorUp() {
-        viewModelScope.launch {
-            Log.d("EditorViewModel", "moveCursorUp() called")
-
-            val currentPos = textEditorEngine.getCursorPosition()
-            val document = textEditorEngine.getDocument()
-
-            // 현재 Section에서 현재 Paragraph의 인덱스 찾기
-            val currentSection = currentPos.section
-            val currentParagraph = currentPos.paragraph
-            val currentParaIndex = currentSection.paragraphs.indexOf(currentParagraph)
-
-            if (currentParaIndex < 0) {
-                Log.e("EditorViewModel", "moveCursorUp: Current paragraph not found in section")
-                return@launch
-            }
-
-            // 이미 첫 줄이면 이동 안 함
-            if (currentParaIndex <= 0) {
-                Log.d("EditorViewModel", "moveCursorUp: Already at first paragraph")
-                return@launch
-            }
-
-            // 이전 Paragraph로 이동
-            val previousParagraph = currentSection.paragraphs[currentParaIndex - 1]
-            val firstRun = previousParagraph.runs.firstOrNull()
-
-            // 새 위치 생성 (이전 Paragraph의 맨 앞)
-            val newPosition = DocumentPosition(
-                section = currentSection,
-                paragraph = previousParagraph,
-                run = firstRun,
-                offset = 0
-            )
-
-            // 커서 위치 업데이트
-            textEditorEngine.setCursorPosition(newPosition)
-            updateCursorPosition()
-
-            Log.d("EditorViewModel", "moveCursorUp: Moved to paragraph index ${currentParaIndex - 1}")
-            updateViewState {
-                copy(renderVersion = renderVersion + 1)
-            }
-        }
-    }
+    fun moveCursorUp() = cursorViewModel.moveCursorUp()
 
     /**
-     * 커서를 아래로 한 줄 이동
+     * 커서를 아래로 한 줄 이동 (DOCUNOTE-64 Stage 2: CursorViewModel로 위임)
      *
      * MVP Phase 1 간단한 구현:
      * - 다음 Paragraph의 맨 앞(offset=0)으로 이동
@@ -709,51 +585,7 @@ class EditorViewModel(
      *
      * Phase 2: X 좌표 유지하며 정확한 위치로 이동
      */
-    fun moveCursorDown() {
-        viewModelScope.launch {
-            Log.d("EditorViewModel", "moveCursorDown() called")
-
-            val currentPos = textEditorEngine.getCursorPosition()
-            val document = textEditorEngine.getDocument()
-
-            // 현재 Section에서 현재 Paragraph의 인덱스 찾기
-            val currentSection = currentPos.section
-            val currentParagraph = currentPos.paragraph
-            val currentParaIndex = currentSection.paragraphs.indexOf(currentParagraph)
-
-            if (currentParaIndex < 0) {
-                Log.e("EditorViewModel", "moveCursorDown: Current paragraph not found in section")
-                return@launch
-            }
-
-            // 마지막 줄이면 이동 안 함
-            if (currentParaIndex >= currentSection.paragraphs.size - 1) {
-                Log.d("EditorViewModel", "moveCursorDown: Already at last paragraph")
-                return@launch
-            }
-
-            // 다음 Paragraph로 이동
-            val nextParagraph = currentSection.paragraphs[currentParaIndex + 1]
-            val firstRun = nextParagraph.runs.firstOrNull()
-
-            // 새 위치 생성 (다음 Paragraph의 맨 앞)
-            val newPosition = DocumentPosition(
-                section = currentSection,
-                paragraph = nextParagraph,
-                run = firstRun,
-                offset = 0
-            )
-
-            // 커서 위치 업데이트
-            textEditorEngine.setCursorPosition(newPosition)
-            updateCursorPosition()
-
-            Log.d("EditorViewModel", "moveCursorDown: Moved to paragraph index ${currentParaIndex + 1}")
-            updateViewState {
-                copy(renderVersion = renderVersion + 1)
-            }
-        }
-    }
+    fun moveCursorDown() = cursorViewModel.moveCursorDown()
 
     /**
      * 서식 적용
@@ -932,9 +764,9 @@ class EditorViewModel(
     }
 
     /**
-     * 현재 커서 위치 업데이트
+     * 현재 커서 위치 업데이트 (DOCUNOTE-64 Stage 2: internal로 변경 - CursorViewModel 콜백용)
      */
-    private fun updateCursorPosition() {
+    internal fun updateCursorPosition() {
         val position = textEditorEngine.getCursorPosition()
         _cursorPosition.value = position
         cursorManager.updatePosition(position)
@@ -2253,8 +2085,24 @@ class EditorViewModelFactory(
                 onDocumentChanged = { document -> documentChangedCallback(document) }
             )
 
+            // DOCUNOTE-64 Stage 2: CursorViewModel 생성
+            // 콜백 준비 (나중에 ViewModel에서 설정)
+            var cursorPositionUpdatedCallback: () -> Unit = { }
+            var renderRequestedCallback: () -> Unit = { }
+
+            // viewModelScope는 나중에 ViewModel 생성 후 설정되므로 임시 람다로 전달
+            lateinit var viewModel: EditorViewModel
+            val cursorViewModel = CursorViewModel(
+                textEditorEngine = textEditorEngine,
+                cursorManager = cursorManager,
+                positionCalculator = positionCalculator,
+                viewModelScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main),
+                onCursorPositionUpdated = { cursorPositionUpdatedCallback() },
+                onRenderRequested = { renderRequestedCallback() }
+            )
+
             // ViewModel 생성 (inputHandlerManager 없이)
-            val viewModel = EditorViewModel(
+            viewModel = EditorViewModel(
                 textEditorEngine = textEditorEngine,
                 renderingPipeline = renderingPipeline,
                 layoutEngine = layoutEngine,
@@ -2265,12 +2113,23 @@ class EditorViewModelFactory(
                 inputHandlerManager = null,  // 임시 null (순환 참조 방지)
                 selectionManager = selectionManager,  // DOCUNOTE-33
                 contextMenuManager = contextMenuManager,  // DOCUNOTE-33 Phase 4
-                documentManager = documentManager  // DOCUNOTE-64 Stage 1
+                documentManager = documentManager,  // DOCUNOTE-64 Stage 1
+                cursorViewModel = cursorViewModel  // DOCUNOTE-64 Stage 2
             )
 
             // DocumentManager 콜백을 ViewModel의 _document 업데이트로 연결
             documentChangedCallback = { document ->
                 viewModel.updateDocument(document)
+            }
+
+            // DOCUNOTE-64 Stage 2: CursorViewModel 콜백 연결
+            cursorPositionUpdatedCallback = {
+                viewModel.updateCursorPosition()
+            }
+            renderRequestedCallback = {
+                viewModel.updateViewState {
+                    copy(renderVersion = renderVersion + 1)
+                }
             }
 
             // InputHandlerManager 생성 (viewModel 참조 가능)

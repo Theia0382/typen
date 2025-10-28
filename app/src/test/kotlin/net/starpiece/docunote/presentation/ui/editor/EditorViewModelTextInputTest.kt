@@ -484,8 +484,10 @@ class EditorViewModelTextInputTest {
             strokeEngine = mockStrokeEngine,
             inputHandlerManager = null,
             selectionManager = mockSelectionManager,
-            contextMenuManager = mockContextMenuManager,
-            documentManager = mockk(relaxed = true)  // DOCUNOTE-64 Stage 1
+            contextMenuManager = mockContextMenuManager
+,
+            documentManager = mockk(relaxed = true),  // DOCUNOTE-64 Stage 1
+            cursorViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 2
         )
     }
 }

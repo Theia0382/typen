@@ -105,7 +105,8 @@ class EditorViewModelUpdateSelectionTest {
             inputHandlerManager = null,
             selectionManager = selectionManager,
             contextMenuManager = contextMenuManager,
-            documentManager = mockDocumentManager  // DOCUNOTE-64 Stage 1
+            documentManager = mockDocumentManager,  // DOCUNOTE-64 Stage 1
+            cursorViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 2
         )
     }
 

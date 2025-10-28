@@ -154,7 +154,8 @@ class EditorViewModelParagraphTest {
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
             positionCalculator = mockPositionCalculator,
-            documentManager = mockDocumentManager
+            documentManager = mockDocumentManager,
+            cursorViewModel = mockk(relaxed = true)
         )
     }
 

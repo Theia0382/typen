@@ -175,7 +175,8 @@ class EditorViewModelIntegrationTest {
             strokeEngine = mockStrokeEngine,
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            documentManager = mockDocumentManager
+            documentManager = mockDocumentManager,
+            cursorViewModel = mockk(relaxed = true)
         )
 
         // When - Step 1: 텍스트 입력
@@ -230,7 +231,8 @@ class EditorViewModelIntegrationTest {
             strokeEngine = mockStrokeEngine,
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            documentManager = mockDocumentManager
+            documentManager = mockDocumentManager,
+            cursorViewModel = mockk(relaxed = true)
         )
 
         // When - 여러 편집 작업
@@ -269,7 +271,8 @@ class EditorViewModelIntegrationTest {
             strokeEngine = mockStrokeEngine,
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            documentManager = mockDocumentManager
+            documentManager = mockDocumentManager,
+            cursorViewModel = mockk(relaxed = true)
         )
 
         // Mock Selection
@@ -319,7 +322,8 @@ class EditorViewModelIntegrationTest {
             strokeEngine = mockStrokeEngine,
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            documentManager = mockDocumentManager
+            documentManager = mockDocumentManager,
+            cursorViewModel = mockk(relaxed = true)
         )
 
         // When - Step 1: 텍스트 입력
@@ -361,7 +365,8 @@ class EditorViewModelIntegrationTest {
             strokeEngine = mockStrokeEngine,
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            documentManager = mockDocumentManager
+            documentManager = mockDocumentManager,
+            cursorViewModel = mockk(relaxed = true)
         )
 
         // Mock Selection
@@ -404,7 +409,8 @@ class EditorViewModelIntegrationTest {
             strokeEngine = mockStrokeEngine,
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            documentManager = mockDocumentManager
+            documentManager = mockDocumentManager,
+            cursorViewModel = mockk(relaxed = true)
         )
 
         // When - Step 1: 첫 번째 단락 생성 및 서식
@@ -458,7 +464,8 @@ class EditorViewModelIntegrationTest {
             strokeEngine = mockStrokeEngine,
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            documentManager = mockDocumentManager
+            documentManager = mockDocumentManager,
+            cursorViewModel = mockk(relaxed = true)
         )
 
         // When - 100개 단락 생성 및 편집
@@ -505,7 +512,8 @@ class EditorViewModelIntegrationTest {
             strokeEngine = mockStrokeEngine,
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            documentManager = mockDocumentManager
+            documentManager = mockDocumentManager,
+            cursorViewModel = mockk(relaxed = true)
         )
 
         // When - 여러 작업 연속 수행
@@ -545,7 +553,8 @@ class EditorViewModelIntegrationTest {
             strokeEngine = mockStrokeEngine,
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            documentManager = mockDocumentManager
+            documentManager = mockDocumentManager,
+            cursorViewModel = mockk(relaxed = true)
         )
 
         // Mock invalid operations
@@ -592,7 +601,8 @@ class EditorViewModelIntegrationTest {
             strokeEngine = mockStrokeEngine,
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            documentManager = mockDocumentManager
+            documentManager = mockDocumentManager,
+            cursorViewModel = mockk(relaxed = true)
         )
 
         // When - Step 1: 초기 상태 확인
