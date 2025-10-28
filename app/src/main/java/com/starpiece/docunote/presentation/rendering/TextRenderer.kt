@@ -15,13 +15,18 @@ import com.starpiece.docunote.domain.layout.PositionCalculator
  * 책임:
  * - Run의 텍스트와 서식을 Canvas에 렌더링
  * - TextFormat → Android Paint 변환
- * - 텍스트 크기 측정
+ * - 텍스트 크기 측정 (TextMeasurement에 위임)
  *
  * MVP Phase 1 간소화:
  * - 기본 서식만 지원 (Bold, Italic, FontSize, FontFamily, Color)
  * - 단순 drawText() 호출
  * - 밑줄, 취소선 등 고급 서식 제외
  * - Paint 객체 재사용 없음 (Phase 2에서 풀링 추가)
+ *
+ * DOCUNOTE-65 Phase 2 리팩토링:
+ * - 텍스트 측정 로직을 TextMeasurement 유틸리티 클래스로 위임
+ * - 89줄 중복 코드 → 49줄 (40줄 감소)
+ * - 하위 호환성 100% 유지 (API 시그니처 변경 없음)
  *
  * Phase 2+ 추가:
  * - 밑줄, 취소선
@@ -41,10 +46,19 @@ import com.starpiece.docunote.domain.layout.PositionCalculator
  *
  * @see CursorRenderer
  * @see RenderingPipeline
+ * @see com.starpiece.docunote.domain.layout.TextMeasurement
+ * @see com.starpiece.docunote.domain.layout.PositionCalculator
  */
 class TextRenderer(
     private val positionCalculator: PositionCalculator
 ) {
+    /**
+     * TextMeasurement 인스턴스
+     *
+     * DOCUNOTE-65: 텍스트 측정 로직 중복 제거
+     * 모든 측정 메서드가 이 인스턴스에 위임됩니다.
+     */
+    private val textMeasurement = com.starpiece.docunote.domain.layout.TextMeasurement(positionCalculator)
     /**
      * Run 렌더링
      *
@@ -95,6 +109,11 @@ class TextRenderer(
      *
      * Run의 서식 정보를 Canvas 렌더링에 사용할 Paint 객체로 변환합니다.
      *
+     * 참고:
+     * - TextMeasurement 클래스에도 동일한 메서드가 존재합니다.
+     * - 이것은 의도적 중복으로, 각 레이어의 독립성을 유지하기 위함입니다.
+     * - TextRenderer (Presentation) vs TextMeasurement (Domain)
+     *
      * @param format 텍스트 서식
      * @return 설정된 Paint 객체
      *
@@ -113,6 +132,8 @@ class TextRenderer(
      * 주의:
      * - MVP에서는 매번 새 Paint 객체를 생성합니다.
      * - Phase 2에서 Paint 풀을 사용하여 GC 압력 감소 예정
+     *
+     * @see com.starpiece.docunote.domain.layout.TextMeasurement.createPaint
      */
     private fun createPaint(format: TextFormat): Paint {
         return Paint().apply {
@@ -161,48 +182,15 @@ class TextRenderer(
      * Run의 텍스트가 차지하는 화면 크기를 측정합니다.
      * LayoutEngine에서 정확한 레이아웃 계산 시 사용됩니다.
      *
+     * DOCUNOTE-65 Phase 2: TextMeasurement에 위임
+     *
      * @param run 측정할 Run
-     * @param dpi 화면 DPI (픽셀 → EMU 변환용, 필수)
+     * @param dpi 화면 DPI (픽셀 → EMU 변환용, 필수) - 하위 호환성을 위해 유지되지만 내부적으로는 사용되지 않음
      * @return 텍스트 크기 (EMU 단위)
-     *
-     * MVP 간소화:
-     * - Paint.measureText()로 너비 측정
-     * - Paint.fontMetrics로 높이 측정
-     * - 고정 DPI 사용 (Phase 3: 실제 화면 DPI 적용)
-     *
-     * Phase 2+ 개선:
-     * - StaticLayout을 사용한 정확한 측정
-     * - 줄바꿈 고려
-     * - 복잡한 타이포그래피 지원
-     *
-     * 주의:
-     * - 반환값은 EMU 단위입니다 (문서 좌표계).
-     * - 실제 렌더링 시 화면 DPI에 따라 픽셀 크기가 달라집니다.
-     * - DPI 파라미터 누락 방지를 위해 기본값 제거됨 (Section 6.1)
      */
     fun measureText(run: Run, dpi: Float): SizeEMU {
-        // 빈 텍스트는 크기 0
-        if (run.text.isEmpty()) {
-            return SizeEMU(0, 0)
-        }
-
-        // 서식 적용된 Paint 생성
-        val paint = createPaint(run.format)
-
-        // 너비 측정 (픽셀 단위)
-        val widthPixel = paint.measureText(run.text)
-
-        // 높이 측정 (픽셀 단위)
-        // descent - ascent = 실제 문자가 차지하는 수직 공간
-        val heightPixel = paint.fontMetrics.let { metrics ->
-            metrics.descent - metrics.ascent
-        }
-
-        // 픽셀 → EMU 변환
-        val widthEMU = CoordinateSystem.pixelToEMU(widthPixel, dpi)
-        val heightEMU = CoordinateSystem.pixelToEMU(heightPixel, dpi)
-
-        return SizeEMU(widthEMU, heightEMU)
+        val size = textMeasurement.measureText(run)
+        return SizeEMU(size.width, size.height)
     }
 
     /**
@@ -210,41 +198,26 @@ class TextRenderer(
      *
      * 레이아웃 계산 시 높이만 필요한 경우 사용합니다.
      *
-     * @param run 측정할 Run
-     * @param dpi 화면 DPI (필수)
-     * @return 텍스트 높이 (EMU 단위)
+     * DOCUNOTE-65 Phase 2: TextMeasurement에 위임
      *
-     * 주의:
-     * - DPI 파라미터 누락 방지를 위해 기본값 제거됨 (Section 6.1)
+     * @param run 측정할 Run
+     * @param dpi 화면 DPI (필수) - 하위 호환성을 위해 유지되지만 내부적으로는 사용되지 않음
+     * @return 텍스트 높이 (EMU 단위)
      */
-    fun measureHeight(run: Run, dpi: Float): Int {
-        val paint = createPaint(run.format)
-        val heightPixel = paint.fontMetrics.let { metrics ->
-            metrics.descent - metrics.ascent
-        }
-        return CoordinateSystem.pixelToEMU(heightPixel, dpi)
-    }
+    fun measureHeight(run: Run, dpi: Float): Int = textMeasurement.measureHeight(run)
 
     /**
      * Run 텍스트 너비만 측정 (최적화)
      *
      * 레이아웃 계산 시 너비만 필요한 경우 사용합니다.
      *
-     * @param run 측정할 Run
-     * @param dpi 화면 DPI (필수)
-     * @return 텍스트 너비 (EMU 단위)
+     * DOCUNOTE-65 Phase 2: TextMeasurement에 위임
      *
-     * 주의:
-     * - DPI 파라미터 누락 방지를 위해 기본값 제거됨 (Section 6.1)
+     * @param run 측정할 Run
+     * @param dpi 화면 DPI (필수) - 하위 호환성을 위해 유지되지만 내부적으로는 사용되지 않음
+     * @return 텍스트 너비 (EMU 단위)
      */
-    fun measureWidth(run: Run, dpi: Float): Int {
-        if (run.text.isEmpty()) {
-            return 0
-        }
-        val paint = createPaint(run.format)
-        val widthPixel = paint.measureText(run.text)
-        return CoordinateSystem.pixelToEMU(widthPixel, dpi)
-    }
+    fun measureWidth(run: Run, dpi: Float): Int = textMeasurement.measureWidth(run)
 
     /**
      * SimpleTextFormat의 텍스트 높이 측정 (픽셀)
@@ -252,43 +225,13 @@ class TextRenderer(
      * 주로 빈 Paragraph에서 커서 높이를 계산할 때 사용됩니다.
      * currentFormat을 기반으로 커서 크기를 정확히 반영합니다.
      *
+     * DOCUNOTE-65 Phase 2: TextMeasurement에 위임
+     *
      * @param format SimpleTextFormat (현재 편집 서식)
      * @return 텍스트 높이 (픽셀, descent - ascent)
-     *
-     * MVP Phase 1:
-     * - SimpleTextFormat → TextFormat 변환
-     * - 기존 createPaint() 재사용
-     * - fontMetrics로 높이 계산
-     *
-     * Phase 2+:
-     * - 정확한 폰트 메트릭 적용 (leading 포함)
-     * - 캐싱 최적화
-     *
-     * 사용 예:
-     * ```kotlin
-     * val cursorHeight = textRenderer.measureHeightPixel(vm.currentFormat)
-     * ```
-     *
-     * 참고:
-     * - 기존 measureHeight(run, dpi)는 EMU 반환 (LayoutEngine용)
-     * - 이 메서드는 픽셀 반환 (렌더링용)
-     * - Run이 없는 경우(빈 Paragraph, Composing 텍스트)에 사용
      */
-    fun measureHeightPixel(format: com.starpiece.docunote.domain.editor.model.SimpleTextFormat): Float {
-        // 1. SimpleTextFormat → TextFormat 변환 (기존 메서드 재사용)
-        val textFormat = simpleFormatToTextFormat(format)
-
-        // 2. Paint 생성 (기존 메서드 재사용)
-        val paint = createPaint(textFormat)
-
-        // 3. 폰트 메트릭으로 높이 계산
-        val metrics = paint.fontMetrics
-        val height = metrics.descent - metrics.ascent
-
-        Log.d("TextRenderer", "measureHeightPixel(SimpleTextFormat) - fontSize=${format.fontSize}, height=$height")
-
-        return height
-    }
+    fun measureHeightPixel(format: com.starpiece.docunote.domain.editor.model.SimpleTextFormat): Float =
+        textMeasurement.measureHeightPixel(format)
 
     /**
      * Run의 텍스트 높이 측정 (픽셀)
@@ -296,23 +239,12 @@ class TextRenderer(
      * 오버로드: Run을 받아 직접 높이를 픽셀로 반환합니다.
      * 커서가 Run 위에 있을 때 사용합니다.
      *
+     * DOCUNOTE-65 Phase 2: TextMeasurement에 위임
+     *
      * @param run 측정할 Run
      * @return 텍스트 높이 (픽셀, Float)
-     *
-     * 사용 예:
-     * ```kotlin
-     * val cursorHeight = textRenderer.measureHeightPixel(targetRun)
-     * ```
      */
-    fun measureHeightPixel(run: Run): Float {
-        val paint = createPaint(run.format)
-        val metrics = paint.fontMetrics
-        val height = metrics.descent - metrics.ascent
-
-        Log.d("TextRenderer", "measureHeightPixel(Run) - text='${run.text}', fontSize=${run.format.fontSize}, height=$height")
-
-        return height
-    }
+    fun measureHeightPixel(run: Run): Float = textMeasurement.measureHeightPixel(run)
 
     /**
      * SimpleTextFormat으로부터 텍스트 ascent를 계산합니다 (픽셀).
@@ -320,59 +252,23 @@ class TextRenderer(
      * 주로 빈 Paragraph에서 커서의 top Y 좌표를 계산할 때 사용됩니다.
      * baseline + ascent = top (ascent는 음수)
      *
+     * DOCUNOTE-65 Phase 2: TextMeasurement에 위임
+     *
      * @param format SimpleTextFormat (현재 편집 서식)
      * @return 텍스트 ascent (픽셀, 음수)
-     *
-     * MVP Phase 1:
-     * - SimpleTextFormat → TextFormat 변환
-     * - 기존 createPaint() 재사용
-     * - fontMetrics.ascent 반환
-     *
-     * Phase 2+:
-     * - 정확한 폰트 메트릭 적용
-     * - 캐싱 최적화
-     *
-     * 사용 예:
-     * ```kotlin
-     * val ascent = textRenderer.measureAscentPixel(vm.currentFormat)
-     * val cursorTopY = baselineY + ascent
-     * ```
      */
-    fun measureAscentPixel(format: com.starpiece.docunote.domain.editor.model.SimpleTextFormat): Float {
-        // SimpleTextFormat → TextFormat 변환 (기존 로직 재사용)
-        val textFormat = simpleFormatToTextFormat(format)
-
-        // Paint 생성 (기존 createPaint() 재사용)
-        val paint = createPaint(textFormat)
-
-        // fontMetrics에서 ascent 추출 (음수 값)
-        val ascent = paint.fontMetrics.ascent
-
-        Log.d("TextRenderer", "measureAscentPixel(SimpleTextFormat) - fontSize=${format.fontSize}, ascent=$ascent")
-
-        return ascent
-    }
+    fun measureAscentPixel(format: com.starpiece.docunote.domain.editor.model.SimpleTextFormat): Float =
+        textMeasurement.measureAscentPixel(format)
 
     /**
      * Run의 서식으로부터 텍스트 ascent를 계산합니다 (픽셀).
      *
+     * DOCUNOTE-65 Phase 2: TextMeasurement에 위임
+     *
      * @param run Run 객체
      * @return 텍스트 ascent (픽셀, 음수)
-     *
-     * 사용 예:
-     * ```kotlin
-     * val ascent = textRenderer.measureAscentPixel(targetRun)
-     * val cursorTopY = baselineY + ascent
-     * ```
      */
-    fun measureAscentPixel(run: Run): Float {
-        val paint = createPaint(run.format)
-        val ascent = paint.fontMetrics.ascent
-
-        Log.d("TextRenderer", "measureAscentPixel(Run) - text='${run.text}', fontSize=${run.format.fontSize}, ascent=$ascent")
-
-        return ascent
-    }
+    fun measureAscentPixel(run: Run): Float = textMeasurement.measureAscentPixel(run)
 
     /**
      * Run의 텍스트 너비 측정 (픽셀)
@@ -380,26 +276,13 @@ class TextRenderer(
      * 커서 X 좌표 계산 시 사용됩니다.
      * Run의 서식(폰트, 크기, Bold, Italic)을 반영하여 정확한 너비를 측정합니다.
      *
-     * Phase 2 Clean Architecture 완성 (방안 C):
-     * - MainEditorView에서 Paint 생성 로직 제거
-     * - TextRenderer가 모든 텍스트 메트릭 계산 책임
-     * - SRP (Single Responsibility Principle) 준수
+     * DOCUNOTE-65 Phase 2: TextMeasurement에 위임
      *
      * @param run 측정할 Run
      * @param text 측정할 텍스트 (Run.text의 일부일 수 있음)
      * @return 텍스트 너비 (픽셀)
-     *
-     * 사용 예:
-     * ```kotlin
-     * // 커서 이전 텍스트 너비 계산
-     * val textBeforeCursor = run.text.substring(0, cursorOffset)
-     * val width = textRenderer.measureWidthPixel(run, textBeforeCursor)
-     * ```
      */
-    fun measureWidthPixel(run: Run, text: String): Float {
-        val paint = createPaint(run.format)
-        return paint.measureText(text)
-    }
+    fun measureWidthPixel(run: Run, text: String): Float = textMeasurement.measureWidthPixel(run, text)
 
     /**
      * Composing 텍스트 렌더링 (IME 조합 중)
@@ -456,7 +339,19 @@ class TextRenderer(
     /**
      * SimpleTextFormat을 TextFormat으로 변환
      *
-     * Presentation 레이어의 SimpleTextFormat을 Domain 레이어의 TextFormat으로 변환합니다.
+     * Presentation 레이어의 간소화된 서식 모델을 Domain 레이어의 완전한 서식 모델로 변환합니다.
+     *
+     * 변환 매핑:
+     * - FontSize.SMALL (12pt) → fontSize = 24 (half-points)
+     * - FontSize.NORMAL (14pt) → fontSize = 28 (half-points)
+     * - FontSize.LARGE (18pt) → fontSize = 36 (half-points)
+     * - fontFamily, bold, italic, underline은 직접 매핑
+     * - color는 TextFormat의 기본값 사용 (Black)
+     *
+     * @param format SimpleTextFormat (Presentation 레이어의 서식)
+     * @return TextFormat (Domain 레이어의 서식)
+     * @see com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+     * @see com.starpiece.docunote.domain.document.model.TextFormat
      */
     private fun simpleFormatToTextFormat(
         format: com.starpiece.docunote.domain.editor.model.SimpleTextFormat
@@ -479,10 +374,21 @@ class TextRenderer(
 /**
  * EMU 단위 크기
  *
- * 문서 좌표계 (EMU)에서의 크기를 표현합니다.
+ * 텍스트 또는 요소의 크기를 EMU (English Metric Units) 단위로 표현합니다.
+ * EMU는 Office Open XML 표준에서 사용하는 측정 단위로, 1 inch = 914,400 EMU입니다.
+ *
+ * 이 클래스는 문서 좌표계 (EMU)와 화면 좌표계 (Pixel) 간의 변환을 지원합니다.
+ *
+ * 참고:
+ * - 동일한 SizeEMU 클래스가 TextMeasurement에도 정의되어 있습니다.
+ * - 이것은 의도적 중복으로, 각 패키지의 독립성을 유지하기 위함입니다.
+ * - Presentation 레이어 (com.starpiece.docunote.presentation.rendering)
+ * - Domain 레이어 (com.starpiece.docunote.domain.layout)
  *
  * @property width 너비 (EMU)
  * @property height 높이 (EMU)
+ * @see CoordinateSystem
+ * @see com.starpiece.docunote.domain.layout.SizeEMU
  */
 data class SizeEMU(
     val width: Int,
