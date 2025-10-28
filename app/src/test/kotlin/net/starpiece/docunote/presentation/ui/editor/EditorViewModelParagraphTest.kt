@@ -156,7 +156,8 @@ class EditorViewModelParagraphTest {
             positionCalculator = mockPositionCalculator,
             documentManager = mockDocumentManager,
             cursorViewModel = mockk(relaxed = true),
-            textInputViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 3
+            textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
+            formattingViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 4
         )
     }
 

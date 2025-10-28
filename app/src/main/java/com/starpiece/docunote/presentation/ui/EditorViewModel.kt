@@ -218,7 +218,8 @@ class EditorViewModel(
     private val contextMenuManager: com.starpiece.docunote.ui.contextmenu.ContextMenuManager, // DOCUNOTE-33 Phase 4: Context Menu 관리자
     private val documentManager: com.starpiece.docunote.presentation.ui.editor.DocumentManager, // DOCUNOTE-64 Stage 1: 문서 관리자
     private val cursorViewModel: CursorViewModel, // DOCUNOTE-64 Stage 2: 커서 관리자
-    private val textInputViewModel: com.starpiece.docunote.presentation.ui.editor.TextInputViewModel // DOCUNOTE-64 Stage 3: 텍스트 입력 관리자
+    private val textInputViewModel: com.starpiece.docunote.presentation.ui.editor.TextInputViewModel, // DOCUNOTE-64 Stage 3: 텍스트 입력 관리자
+    private val formattingViewModel: com.starpiece.docunote.presentation.ui.editor.FormattingViewModel // DOCUNOTE-64 Stage 4: 서식 관리자
 ) : ViewModel() {
 
     // InputHandlerManager (지연 초기화 - 순환 참조 방지)
@@ -532,90 +533,49 @@ class EditorViewModel(
      *
      * @param format 적용할 서식
      */
-    fun applyFormat(format: SimpleTextFormat) {
-        viewModelScope.launch {
-            textEditorEngine.applyFormat(format)
-            updateViewState {
-                copy(
-                    currentFormat = format,
-                    renderVersion = renderVersion + 1
-                )
-            }
-        }
-    }
-
     /**
-     * Bold 토글
+     * 서식 적용 (DOCUNOTE-64 Stage 4: FormattingViewModel로 위임)
      */
-    fun toggleBold() {
-        val currentFormat = _viewState.value.currentFormat
-        val newFormat = currentFormat.copy(isBold = !currentFormat.isBold)
-        applyFormat(newFormat)
-    }
+    fun applyFormat(format: SimpleTextFormat) = formattingViewModel.applyFormat(format)
 
     /**
-     * Italic 토글
+     * Bold 토글 (DOCUNOTE-64 Stage 4: FormattingViewModel로 위임)
      */
-    fun toggleItalic() {
-        val currentFormat = _viewState.value.currentFormat
-        val newFormat = currentFormat.copy(isItalic = !currentFormat.isItalic)
-        applyFormat(newFormat)
-    }
+    fun toggleBold() = formattingViewModel.toggleBold()
 
     /**
-     * Underline 토글
+     * Italic 토글 (DOCUNOTE-64 Stage 4: FormattingViewModel로 위임)
      */
-    fun toggleUnderline() {
-        val currentFormat = _viewState.value.currentFormat
-        val newFormat = currentFormat.copy(isUnderline = !currentFormat.isUnderline)
-        applyFormat(newFormat)
-    }
+    fun toggleItalic() = formattingViewModel.toggleItalic()
 
     /**
-     * 폰트 크기 설정
+     * Underline 토글 (DOCUNOTE-64 Stage 4: FormattingViewModel로 위임)
+     */
+    fun toggleUnderline() = formattingViewModel.toggleUnderline()
+
+    /**
+     * 폰트 크기 설정 (DOCUNOTE-64 Stage 4: FormattingViewModel로 위임)
      *
      * @param fontSize 폰트 크기
      */
-    fun setFontSize(fontSize: FontSize) {
-        val currentFormat = _viewState.value.currentFormat
-        val newFormat = currentFormat.copy(fontSize = fontSize)
-        applyFormat(newFormat)
-    }
+    fun setFontSize(fontSize: FontSize) = formattingViewModel.setFontSize(fontSize)
 
     /**
-     * 폰트 패밀리 설정
+     * 폰트 패밀리 설정 (DOCUNOTE-64 Stage 4: FormattingViewModel로 위임)
      *
      * @param fontFamily 폰트 패밀리
      */
-    fun setFontFamily(fontFamily: FontFamily) {
-        val currentFormat = _viewState.value.currentFormat
-        val newFormat = currentFormat.copy(fontFamily = fontFamily)
-        applyFormat(newFormat)
-    }
+    fun setFontFamily(fontFamily: FontFamily) = formattingViewModel.setFontFamily(fontFamily)
 
     /**
-     * 정렬 변경
+     * 정렬 변경 (DOCUNOTE-64 Stage 4: FormattingViewModel로 위임)
      *
      * MVP Phase 1: 현재 커서가 있는 Paragraph의 정렬 변경
      * Phase 2: 선택된 여러 Paragraph에 적용
      *
      * @param alignment 정렬 방식
      */
-    fun applyAlignment(alignment: TextAlignment) {
-        viewModelScope.launch {
-            textEditorEngine.applyAlignment(alignment)
-            // StateFlow 업데이트는 참조 동일성 문제로 제거
-            // _document.value = textEditorEngine.getDocument()
-            layoutEngine.calculateLayout(textEditorEngine.getDocument())
-            updateViewState {
-                copy(
-                    currentAlignment = alignment,
-                    renderVersion = renderVersion + 1,
-                    documentModified = true
-                )
-            }
-        }
-    }
+    fun applyAlignment(alignment: TextAlignment) = formattingViewModel.applyAlignment(alignment)
 
     /**
      * 새 단락 생성 (Enter 키 처리) (DOCUNOTE-64 Stage 3: TextInputViewModel로 위임)
@@ -1346,37 +1306,10 @@ class EditorViewModel(
      *
      * @param format 적용할 서식
      */
-    fun applyFormatToSelection(format: SimpleTextFormat) {
-        viewModelScope.launch {
-            try {
-                val textFormat = simpleFormatToTextFormat(format)
-                if (selectionManager.applyFormatToSelection(textFormat)) {
-                    triggerRender()
-                    Log.d(TAG, "Format applied: $format")
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to apply format", e)
-            }
-        }
-    }
-
     /**
-     * SimpleTextFormat → TextFormat 변환
-     *
-     * Presentation Layer의 SimpleTextFormat을 Domain Layer의 TextFormat으로 변환합니다.
-     *
-     * @param format SimpleTextFormat
-     * @return TextFormat
+     * 선택 영역에 서식 적용 (DOCUNOTE-64 Stage 4: FormattingViewModel로 위임)
      */
-    private fun simpleFormatToTextFormat(format: SimpleTextFormat): TextFormat {
-        return TextFormat(
-            bold = format.isBold,
-            italic = format.isItalic,
-            underline = format.isUnderline,
-            fontSize = (format.fontSize.toPoints() * 2).toInt(),  // Convert points to half-points
-            fontFamily = format.fontFamily
-        )
-    }
+    fun applyFormatToSelection(format: SimpleTextFormat) = formattingViewModel.applyFormatToSelection(format)
 
     // ===== DOCUNOTE-33 Phase 1: 단어 경계 탐지 =====
 
@@ -2029,6 +1962,21 @@ class EditorViewModelFactory(
                 onViewStateUpdated = { viewStateUpdatedCallback() }
             )
 
+            // DOCUNOTE-64 Stage 4: FormattingViewModel 생성
+            var formattingViewStateUpdatedCallback: (SimpleTextFormat?, TextAlignment?, Boolean) -> Unit = { _, _, _ -> }
+            val formattingViewModel = com.starpiece.docunote.presentation.ui.editor.FormattingViewModel(
+                textEditorEngine = textEditorEngine,
+                layoutEngine = layoutEngine,
+                selectionManager = selectionManager,
+                viewModelScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main),
+                getCurrentFormat = { viewModel.viewState.value.currentFormat },
+                getCurrentAlignment = { viewModel.viewState.value.currentAlignment },
+                onViewStateUpdated = { format, alignment, triggerRender ->
+                    formattingViewStateUpdatedCallback(format, alignment, triggerRender)
+                },
+                onRenderRequested = { renderRequestedCallback() }
+            )
+
             // ViewModel 생성 (inputHandlerManager 없이)
             viewModel = EditorViewModel(
                 textEditorEngine = textEditorEngine,
@@ -2043,7 +1991,8 @@ class EditorViewModelFactory(
                 contextMenuManager = contextMenuManager,  // DOCUNOTE-33 Phase 4
                 documentManager = documentManager,  // DOCUNOTE-64 Stage 1
                 cursorViewModel = cursorViewModel,  // DOCUNOTE-64 Stage 2
-                textInputViewModel = textInputViewModel  // DOCUNOTE-64 Stage 3
+                textInputViewModel = textInputViewModel,  // DOCUNOTE-64 Stage 3
+                formattingViewModel = formattingViewModel  // DOCUNOTE-64 Stage 4
             )
 
             // DocumentManager 콜백을 ViewModel의 _document 업데이트로 연결
@@ -2068,6 +2017,23 @@ class EditorViewModelFactory(
                         renderVersion = renderVersion + 1,
                         documentModified = true
                     )
+                }
+            }
+
+            // DOCUNOTE-64 Stage 4: FormattingViewModel 콜백 연결
+            formattingViewStateUpdatedCallback = { format, alignment, triggerRender ->
+                viewModel.updateViewState {
+                    var state = this
+                    if (format != null) {
+                        state = state.copy(currentFormat = format)
+                    }
+                    if (alignment != null) {
+                        state = state.copy(currentAlignment = alignment, documentModified = true)
+                    }
+                    if (triggerRender) {
+                        state = state.copy(renderVersion = renderVersion + 1)
+                    }
+                    state
                 }
             }
 

@@ -177,7 +177,8 @@ class EditorViewModelIntegrationTest {
             contextMenuManager = mockContextMenuManager,
             documentManager = mockDocumentManager,
             cursorViewModel = mockk(relaxed = true),
-            textInputViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 3
+            textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
+            formattingViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 4
         )
 
         // When - Step 1: 텍스트 입력
@@ -234,7 +235,8 @@ class EditorViewModelIntegrationTest {
             contextMenuManager = mockContextMenuManager,
             documentManager = mockDocumentManager,
             cursorViewModel = mockk(relaxed = true),
-            textInputViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 3
+            textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
+            formattingViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 4
         )
 
         // When - 여러 편집 작업
@@ -275,7 +277,8 @@ class EditorViewModelIntegrationTest {
             contextMenuManager = mockContextMenuManager,
             documentManager = mockDocumentManager,
             cursorViewModel = mockk(relaxed = true),
-            textInputViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 3
+            textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
+            formattingViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 4
         )
 
         // Mock Selection
@@ -327,7 +330,8 @@ class EditorViewModelIntegrationTest {
             contextMenuManager = mockContextMenuManager,
             documentManager = mockDocumentManager,
             cursorViewModel = mockk(relaxed = true),
-            textInputViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 3
+            textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
+            formattingViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 4
         )
 
         // When - Step 1: 텍스트 입력
@@ -371,7 +375,8 @@ class EditorViewModelIntegrationTest {
             contextMenuManager = mockContextMenuManager,
             documentManager = mockDocumentManager,
             cursorViewModel = mockk(relaxed = true),
-            textInputViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 3
+            textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
+            formattingViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 4
         )
 
         // Mock Selection
@@ -416,7 +421,8 @@ class EditorViewModelIntegrationTest {
             contextMenuManager = mockContextMenuManager,
             documentManager = mockDocumentManager,
             cursorViewModel = mockk(relaxed = true),
-            textInputViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 3
+            textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
+            formattingViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 4
         )
 
         // When - Step 1: 첫 번째 단락 생성 및 서식
@@ -472,7 +478,8 @@ class EditorViewModelIntegrationTest {
             contextMenuManager = mockContextMenuManager,
             documentManager = mockDocumentManager,
             cursorViewModel = mockk(relaxed = true),
-            textInputViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 3
+            textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
+            formattingViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 4
         )
 
         // When - 100개 단락 생성 및 편집
@@ -521,7 +528,8 @@ class EditorViewModelIntegrationTest {
             contextMenuManager = mockContextMenuManager,
             documentManager = mockDocumentManager,
             cursorViewModel = mockk(relaxed = true),
-            textInputViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 3
+            textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
+            formattingViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 4
         )
 
         // When - 여러 작업 연속 수행
@@ -563,7 +571,8 @@ class EditorViewModelIntegrationTest {
             contextMenuManager = mockContextMenuManager,
             documentManager = mockDocumentManager,
             cursorViewModel = mockk(relaxed = true),
-            textInputViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 3
+            textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
+            formattingViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 4
         )
 
         // Mock invalid operations
@@ -612,7 +621,8 @@ class EditorViewModelIntegrationTest {
             contextMenuManager = mockContextMenuManager,
             documentManager = mockDocumentManager,
             cursorViewModel = mockk(relaxed = true),
-            textInputViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 3
+            textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
+            formattingViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 4
         )
 
         // When - Step 1: 초기 상태 확인
