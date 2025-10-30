@@ -3,15 +3,14 @@ package com.starpiece.docunote
 import io.mockk.clearAllMocks
 import io.mockk.unmockkAll
 import org.junit.After
-import org.junit.AfterClass
 
 /**
- * 모든 테스트의 기본 클래스
+ * 모든 테스트의 Base Class
  *
  * 역할:
- * - 테스트 생명주기 표준화
- * - Mock 객체 자동 정리 (메모리 누수 방지)
- * - 테스트 격리 보장
+ * - 각 테스트 메서드 실행 후 MockK 리소스 즉시 정리
+ * - OOM 방지를 위한 메모리 관리
+ * - 테스트 간 격리 보장
  *
  * 사용법:
  * ```
@@ -31,9 +30,16 @@ import org.junit.AfterClass
  * }
  * ```
  *
- * 메모리 관리:
- * - @After: 각 테스트 메서드 후 mock invocation 기록 정리 (clearAllMocks)
- * - @AfterClass: 테스트 클래스 완료 후 모든 mock 객체 제거 (unmockkAll)
+ * 설계 핵심:
+ * - clearAllMocks(): invocation 기록 정리
+ * - unmockkAll(): mock 객체 완전 제거 (각 테스트 후 즉시!)
+ * - System.gc(): GC 힌트 (메모리 회수 촉진)
+ *
+ * 설계 변경 이력:
+ * - v1 (2025-10-30 15:57): unmockkAll()을 @AfterClass에 배치
+ *   → 문제: 각 클래스 완료 후에만 실행되어 메모리 누적
+ * - v2 (2025-10-30 17:00): unmockkAll()을 @After로 이동
+ *   → 해결: 각 테스트 후 즉시 mock 객체 제거
  *
  * P1 근본 해결:
  * - forkEvery 제거 가능 (build.gradle.kts)
@@ -44,12 +50,21 @@ abstract class BaseTest {
 
     /**
      * 각 테스트 메서드 실행 후 자동 호출
-     * 모든 mock invocation 기록 정리
+     *
+     * 중요: unmockkAll()을 @After에서 호출하여
+     * 각 테스트 후 즉시 mock 객체를 제거합니다.
+     * (@AfterClass는 클래스 완료 후에만 실행되어 메모리 누적 발생)
      *
      * Purpose:
      * - MockK는 모든 mock 호출 기록을 메모리에 저장
-     * - 테스트마다 호출 기록이 누적되면 메모리 누수 발생
-     * - clearAllMocks()로 invocation 기록만 정리, mock 객체는 유지
+     * - Mock 객체 자체도 메모리를 대량 사용 (relaxed mock의 경우 더욱)
+     * - 754개 테스트가 54개 클래스에 분산되어 있어, @AfterClass만으로는
+     *   클래스 간 실행 중 mock 객체가 메모리에 누적됨
+     * - @After에서 unmockkAll()을 호출하여 각 테스트 후 즉시 제거
+     *
+     * Trade-off:
+     * - 장점: 메모리 누수 근본 차단, OOM 방지
+     * - 단점: Mock 객체 재생성 오버헤드 (실행 시간 소폭 증가 예상)
      *
      * When to override:
      * - 자식 클래스에서 추가 cleanup 필요 시
@@ -68,29 +83,8 @@ abstract class BaseTest {
      */
     @After
     open fun baseTearDown() {
-        clearAllMocks()
-    }
-
-    companion object {
-        /**
-         * 테스트 클래스 완료 후 자동 호출
-         * 모든 mock 객체 완전 제거
-         *
-         * Purpose:
-         * - 테스트 클래스 내 모든 테스트 완료 후 호출
-         * - unmockkAll()로 mock 객체 자체를 메모리에서 제거
-         * - 클래스 간 완전한 격리 보장
-         *
-         * Lifecycle:
-         * 1. Test method 1 실행 → @After baseTearDown() (기록 정리)
-         * 2. Test method 2 실행 → @After baseTearDown() (기록 정리)
-         * 3. ...
-         * 4. 모든 테스트 완료 → @AfterClass afterClass() (객체 제거)
-         */
-        @AfterClass
-        @JvmStatic
-        fun afterClass() {
-            unmockkAll()
-        }
+        clearAllMocks()  // MockK invocation 기록 정리
+        unmockkAll()     // Mock 객체 완전 제거
+        System.gc()      // GC 힌트
     }
 }
