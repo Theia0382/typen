@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.document.model
 
 import org.junit.Test
+import com.starpiece.docunote.BaseTest
 import org.junit.Assert.*
 
 /**
@@ -16,7 +17,7 @@ import org.junit.Assert.*
  * 참조: /workspaces/Docunote/Worklogs/20251012/20251012-225130-design-architect-커서시스템구현상세보고서.md
  * Section 3.1.2
  */
-class ParagraphMappingTest {
+class ParagraphMappingTest : BaseTest() {
 
     // ========================================
     // Test Group 1: getTextLength() - 7 tests

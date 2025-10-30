@@ -1,6 +1,7 @@
 package com.starpiece.docunote.ui.contextmenu.model
 
 import org.junit.Assert.*
+import com.starpiece.docunote.BaseTest
 import org.junit.Test
 
 /**
@@ -14,7 +15,7 @@ import org.junit.Test
  *
  * @since DOCUNOTE-33 Phase 1
  */
-class ContextMenuItemTest {
+class ContextMenuItemTest : BaseTest() {
 
     @Test
     fun `비활성화된 메뉴 아이템 생성`() {

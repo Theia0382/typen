@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.rendering.layer
 
 import android.graphics.Bitmap
+import com.starpiece.docunote.BaseTest
 import android.graphics.Canvas
 import android.graphics.Rect
 import com.starpiece.docunote.domain.document.model.Document
@@ -31,7 +32,7 @@ import org.junit.Test
  * - 레이어 합성 렌더링 < 16ms (60fps)
  * - 전체 성능 저하 < 5%
  */
-class LayerIntegrationTest {
+class LayerIntegrationTest : BaseTest() {
 
     private lateinit var layerManager: LayerManager
     private lateinit var document: Document

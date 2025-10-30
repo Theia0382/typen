@@ -1,26 +1,47 @@
 package com.starpiece.docunote.presentation.ui
 
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Section
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.editor.SelectionManager
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.editor.TextEditorEngine
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.editor.model.Selection
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.layout.HitTestResult
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.layout.ViewportState
+import com.starpiece.docunote.BaseTest
 import io.mockk.*
+import com.starpiece.docunote.BaseTest
 import kotlinx.coroutines.Dispatchers
+import com.starpiece.docunote.BaseTest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import com.starpiece.docunote.BaseTest
 import kotlinx.coroutines.test.StandardTestDispatcher
+import com.starpiece.docunote.BaseTest
 import kotlinx.coroutines.test.resetMain
+import com.starpiece.docunote.BaseTest
 import kotlinx.coroutines.test.runTest
+import com.starpiece.docunote.BaseTest
 import kotlinx.coroutines.test.setMain
+import com.starpiece.docunote.BaseTest
 import org.junit.After
+import com.starpiece.docunote.BaseTest
 import org.junit.Before
+import com.starpiece.docunote.BaseTest
 import org.junit.Rule
+import com.starpiece.docunote.BaseTest
 import org.junit.Test
+import com.starpiece.docunote.BaseTest
 
 /**
  * EditorViewModel.updateSelection() Phase 1 수정 테스트
@@ -35,7 +56,7 @@ import org.junit.Test
  * - Offset 변경 시 선택 재계산
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class EditorViewModelUpdateSelectionTest {
+class EditorViewModelUpdateSelectionTest : BaseTest() {
 
     @get:Rule
     val instantTaskExecutorRule = InstantTaskExecutorRule()
@@ -116,6 +137,8 @@ class EditorViewModelUpdateSelectionTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+        // Call BaseTest cleanup
+        super.baseTearDown()
     }
 
     /**

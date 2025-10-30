@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.layout
 
 import android.graphics.PointF
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
@@ -15,7 +16,7 @@ import org.robolectric.RobolectricTestRunner
  * Sealed class의 각 케이스와 변환 로직을 검증합니다.
  */
 @RunWith(RobolectricTestRunner::class)
-class HitTestResultTest {
+class HitTestResultTest : BaseTest() {
 
     // Test fixtures
     private fun createTestSection(): Section {

@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.layout
 
 import android.graphics.RectF
+import com.starpiece.docunote.BaseTest
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
@@ -27,7 +28,7 @@ import kotlin.math.abs
  * 허용 오차:
  * - 좌표 변환: < 0.5 픽셀 (CoordinateSystem의 EMU 변환 오차)
  */
-class PositionCalculatorTest {
+class PositionCalculatorTest : BaseTest() {
 
     private lateinit var calculator: PositionCalculatorImpl
     private lateinit var document: Document

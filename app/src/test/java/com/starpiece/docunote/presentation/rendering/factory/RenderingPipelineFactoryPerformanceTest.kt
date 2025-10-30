@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.rendering.factory
 
 import android.content.Context
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.editor.TextEditorEngine
@@ -35,7 +36,7 @@ import org.mockito.junit.MockitoJUnitRunner
  * - cleanup() 시간: < 10ms
  */
 @RunWith(MockitoJUnitRunner::class)
-class RenderingPipelineFactoryPerformanceTest {
+class RenderingPipelineFactoryPerformanceTest : BaseTest() {
 
     @Mock
     private lateinit var mockContext: Context
@@ -82,7 +83,9 @@ class RenderingPipelineFactoryPerformanceTest {
     fun tearDown() {
         if (::factory.isInitialized) {
             factory.cleanup()
-        }
+            // Call BaseTest cleanup
+        super.baseTearDown()
+    }
     }
 
     /**

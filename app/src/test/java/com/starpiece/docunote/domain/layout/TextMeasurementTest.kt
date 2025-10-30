@@ -1,19 +1,33 @@
 package com.starpiece.docunote.domain.layout
 
 import android.content.Context
+import com.starpiece.docunote.BaseTest
 import android.content.res.Resources
+import com.starpiece.docunote.BaseTest
 import androidx.test.core.app.ApplicationProvider
+import com.starpiece.docunote.BaseTest
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.FontFamily
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.editor.model.FontSize
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.BaseTest
 import org.junit.Assert.*
+import com.starpiece.docunote.BaseTest
 import org.junit.Before
+import com.starpiece.docunote.BaseTest
 import org.junit.Test
+import com.starpiece.docunote.BaseTest
 import org.junit.runner.RunWith
+import com.starpiece.docunote.BaseTest
 
 /**
  * TextMeasurement 단위 테스트 (DOCUNOTE-65 Phase 1)
@@ -26,7 +40,7 @@ import org.junit.runner.RunWith
  * - Pixel ↔ EMU 변환 정확도
  */
 @RunWith(AndroidJUnit4::class)
-class TextMeasurementTest {
+class TextMeasurementTest : BaseTest() {
 
     private lateinit var positionCalculator: PositionCalculator
     private lateinit var textMeasurement: TextMeasurement

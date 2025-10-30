@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.rendering.factory
 
 import android.content.Context
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Section
@@ -35,7 +36,7 @@ import org.mockito.junit.MockitoJUnitRunner
  * 커버리지 목표: 100%
  */
 @RunWith(MockitoJUnitRunner::class)
-class RenderingPipelineFactoryTest {
+class RenderingPipelineFactoryTest : BaseTest() {
 
     @Mock
     private lateinit var mockContext: Context
@@ -86,6 +87,8 @@ class RenderingPipelineFactoryTest {
     @After
     fun tearDown() {
         factory.cleanup()
+        // Call BaseTest cleanup
+        super.baseTearDown()
     }
 
     /**

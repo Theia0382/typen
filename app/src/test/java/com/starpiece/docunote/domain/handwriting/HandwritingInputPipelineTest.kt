@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.handwriting
 
 import android.view.MotionEvent
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.DrawingElement
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.presentation.ui.EditorViewModel
@@ -31,7 +32,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [31])  // Android 12 (API 31)
-class HandwritingInputPipelineTest {
+class HandwritingInputPipelineTest : BaseTest() {
 
     private lateinit var viewModel: EditorViewModel
 

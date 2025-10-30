@@ -1,29 +1,52 @@
 package com.starpiece.docunote.presentation.ui
 
 import android.graphics.RectF
+import com.starpiece.docunote.BaseTest
 import android.view.View
+import com.starpiece.docunote.BaseTest
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Section
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.editor.SelectionManager
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.editor.model.Selection
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.ui.contextmenu.ContextMenuManager
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.ui.contextmenu.model.FormatType
+import com.starpiece.docunote.BaseTest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import com.starpiece.docunote.BaseTest
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import com.starpiece.docunote.BaseTest
 import kotlinx.coroutines.test.advanceUntilIdle
+import com.starpiece.docunote.BaseTest
 import kotlinx.coroutines.test.runTest
+import com.starpiece.docunote.BaseTest
 import org.junit.Before
+import com.starpiece.docunote.BaseTest
 import org.junit.Test
+import com.starpiece.docunote.BaseTest
 
 import org.mockito.kotlin.*
+import com.starpiece.docunote.BaseTest
 
 /**
  * EditorViewModel Context Menu 기능 단위 테스트 (DOCUNOTE-33 Phase 5)
@@ -45,7 +68,7 @@ import org.mockito.kotlin.*
  * - ContextMenuManager: 메뉴 표시 호출 검증
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class EditorViewModelContextMenuTest {
+class EditorViewModelContextMenuTest : BaseTest() {
 
     // Mocks
     private lateinit var mockSelectionManager: SelectionManager

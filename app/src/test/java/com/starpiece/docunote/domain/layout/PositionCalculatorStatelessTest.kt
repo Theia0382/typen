@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.layout
 
 import android.graphics.Rect
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
@@ -31,7 +32,7 @@ import org.robolectric.RobolectricTestRunner
  * - 성능 테스트 (< 1ms)
  */
 @RunWith(RobolectricTestRunner::class)
-class PositionCalculatorStatelessTest {
+class PositionCalculatorStatelessTest : BaseTest() {
 
     private lateinit var document: Document
     private lateinit var positionCalculator: PositionCalculator

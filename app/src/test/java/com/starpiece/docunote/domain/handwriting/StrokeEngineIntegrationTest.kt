@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.handwriting
 
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.DrawingElement
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Section
@@ -23,7 +24,7 @@ import org.junit.Test
  * - 직렬화 후 DrawingElement 보존
  * - 유효하지 않은 Stroke 처리
  */
-class StrokeEngineIntegrationTest {
+class StrokeEngineIntegrationTest : BaseTest() {
 
     private lateinit var document: Document
     private lateinit var strokeEngine: StrokeEngine

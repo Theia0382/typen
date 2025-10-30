@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.ui
 
 import android.view.MotionEvent
+import com.starpiece.docunote.BaseTest
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.R
 import com.starpiece.docunote.presentation.ui.view.MainEditorView
@@ -36,7 +37,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [31])  // Android 12 (API 31) 타겟
-class EditorActivityTest {
+class EditorActivityTest : BaseTest() {
 
     private lateinit var activity: EditorActivity
 
@@ -51,6 +52,8 @@ class EditorActivityTest {
     fun tearDown() {
         // Activity 정리
         activity.finish()
+        // Call BaseTest cleanup
+        super.baseTearDown()
     }
 
     /**

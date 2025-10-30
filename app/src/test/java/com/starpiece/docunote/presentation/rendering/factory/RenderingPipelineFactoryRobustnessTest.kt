@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.rendering.factory
 
 import android.content.Context
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.editor.TextEditorEngine
@@ -32,7 +33,7 @@ import org.mockito.junit.MockitoJUnitRunner
  * 커버리지 목표: 예외 경로 100%
  */
 @RunWith(MockitoJUnitRunner::class)
-class RenderingPipelineFactoryRobustnessTest {
+class RenderingPipelineFactoryRobustnessTest : BaseTest() {
 
     @Mock
     private lateinit var mockContext: Context
@@ -78,7 +79,9 @@ class RenderingPipelineFactoryRobustnessTest {
     fun tearDown() {
         if (::factory.isInitialized) {
             factory.cleanup()
-        }
+            // Call BaseTest cleanup
+        super.baseTearDown()
+    }
     }
 
     /**

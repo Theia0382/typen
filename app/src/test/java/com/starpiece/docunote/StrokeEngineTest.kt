@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.handwriting
 
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
@@ -23,7 +24,7 @@ import org.junit.Test
  * - 상태 기반 테스트 (startStroke → continueStroke → endStroke)
  * - 예외 발생 시나리오 검증
  */
-class StrokeEngineTest {
+class StrokeEngineTest : BaseTest() {
 
     private lateinit var document: Document
     private lateinit var strokeEngine: StrokeEngine

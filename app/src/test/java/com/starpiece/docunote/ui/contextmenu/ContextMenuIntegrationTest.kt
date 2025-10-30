@@ -1,6 +1,7 @@
 package com.starpiece.docunote.ui.contextmenu
 
 import android.content.Context
+import com.starpiece.docunote.BaseTest
 import android.content.res.Resources
 import android.graphics.PointF
 import android.graphics.RectF
@@ -41,7 +42,7 @@ import org.mockito.kotlin.*
  * - UI 렌더링 검증은 Instrumented Test 필요
  * - 터치 이벤트 시뮬레이션 제한
  */
-class ContextMenuIntegrationTest {
+class ContextMenuIntegrationTest : BaseTest() {
 
     // Components
     private lateinit var selectionManager: SelectionManager

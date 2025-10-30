@@ -1,32 +1,59 @@
 package com.starpiece.docunote.presentation.ui
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Section
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.editor.CursorManager
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.editor.SelectionManager
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.editor.SelectionManagerImpl
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.editor.TextEditorEngine
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.editor.TextEditorEngineImpl
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.handwriting.StrokeEngineImpl
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.ui.contextmenu.ContextMenuManager
+import com.starpiece.docunote.BaseTest
 import kotlinx.coroutines.Dispatchers
+import com.starpiece.docunote.BaseTest
 import kotlinx.coroutines.test.StandardTestDispatcher
+import com.starpiece.docunote.BaseTest
 import kotlinx.coroutines.test.resetMain
+import com.starpiece.docunote.BaseTest
 import kotlinx.coroutines.test.setMain
+import com.starpiece.docunote.BaseTest
 import org.junit.After
+import com.starpiece.docunote.BaseTest
 import org.junit.Before
+import com.starpiece.docunote.BaseTest
 import org.junit.Test
+import com.starpiece.docunote.BaseTest
 import org.mockito.Mockito.mock
+import com.starpiece.docunote.BaseTest
 
 /**
  * EditorViewModel의 findWordBoundaries() 메서드 단위 테스트 (DOCUNOTE-33 Phase 1)
@@ -43,7 +70,7 @@ import org.mockito.Mockito.mock
  * 9. 언더스코어 포함 단어 경계 찾기
  * 10. 여러 공백 위에서 단어 경계 찾기
  */
-class EditorViewModelWordSelectionTest {
+class EditorViewModelWordSelectionTest : BaseTest() {
 
     private lateinit var viewModel: EditorViewModel
     private lateinit var document: Document
@@ -110,6 +137,8 @@ class EditorViewModelWordSelectionTest {
     fun tearDown() {
         // Reset Main dispatcher to the original Main dispatcher
         Dispatchers.resetMain()
+        // Call BaseTest cleanup
+        super.baseTearDown()
     }
 
     // Helper method to create test paragraph

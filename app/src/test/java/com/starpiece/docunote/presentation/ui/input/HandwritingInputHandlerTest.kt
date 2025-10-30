@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.ui.input
 
 import android.view.MotionEvent
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Section
@@ -32,7 +33,7 @@ import org.robolectric.RobolectricTestRunner
  * - PositionCalculator 사용 검증
  */
 @RunWith(RobolectricTestRunner::class)
-class HandwritingInputHandlerTest {
+class HandwritingInputHandlerTest : BaseTest() {
 
     private lateinit var handler: HandwritingInputHandler
     private lateinit var viewModel: EditorViewModel

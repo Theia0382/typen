@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.editor.model
 
 import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Run
 import org.junit.Assert.*
 import org.junit.Before
@@ -16,7 +17,7 @@ import org.junit.Test
  * - 엣지 케이스: 빈 선택, 역방향 선택, 범위 초과
  * - 메서드 동작: getSelectedText(), contains(), normalize()
  */
-class SelectionTest {
+class SelectionTest : BaseTest() {
 
     private lateinit var paragraph: Paragraph
 

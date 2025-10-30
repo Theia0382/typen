@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.ui
 
 import android.content.Context
+import com.starpiece.docunote.BaseTest
 import android.graphics.Rect
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.DocunoteApplication
@@ -42,7 +43,7 @@ import java.lang.reflect.Field
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = DocunoteApplication::class, sdk = [31])
-class EditorActivityIntegrationTest {
+class EditorActivityIntegrationTest : BaseTest() {
 
     private lateinit var context: Context
     private lateinit var viewModel: EditorViewModel

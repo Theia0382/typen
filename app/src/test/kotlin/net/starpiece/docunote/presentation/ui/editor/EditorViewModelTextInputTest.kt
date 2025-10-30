@@ -1,33 +1,61 @@
 package net.starpiece.docunote.presentation.ui.editor
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Section
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.editor.CursorManager
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.editor.SelectionManager
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.editor.TextEditorEngine
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.editor.model.CursorPosition
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.editor.model.DeleteDirection
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.presentation.ui.EditorViewModel
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.presentation.ui.editor.DocumentManager
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.ui.contextmenu.ContextMenuManager
+import com.starpiece.docunote.BaseTest
 import io.mockk.*
+import com.starpiece.docunote.BaseTest
 import kotlinx.coroutines.Dispatchers
+import com.starpiece.docunote.BaseTest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import com.starpiece.docunote.BaseTest
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import com.starpiece.docunote.BaseTest
 import kotlinx.coroutines.test.resetMain
+import com.starpiece.docunote.BaseTest
 import kotlinx.coroutines.test.runTest
+import com.starpiece.docunote.BaseTest
 import kotlinx.coroutines.test.setMain
+import com.starpiece.docunote.BaseTest
 import org.junit.After
+import com.starpiece.docunote.BaseTest
 import org.junit.Before
+import com.starpiece.docunote.BaseTest
 import org.junit.Test
+import com.starpiece.docunote.BaseTest
 
 /**
  * EditorViewModel Text Input 기능 단위 테스트 (DOCUNOTE-64 Phase 1 Stage 1)
@@ -50,7 +78,7 @@ import org.junit.Test
  * - LayoutEngine: 레이아웃 계산 시뮬레이션
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class EditorViewModelTextInputTest {
+class EditorViewModelTextInputTest : BaseTest() {
 
     // Mocks
     private lateinit var mockDocumentRepository: DocumentRepository
@@ -122,6 +150,8 @@ class EditorViewModelTextInputTest {
     fun tearDown() {
         // Reset Main dispatcher
         Dispatchers.resetMain()
+        // Call BaseTest cleanup
+        super.baseTearDown()
     }
 
     // ========================================================================

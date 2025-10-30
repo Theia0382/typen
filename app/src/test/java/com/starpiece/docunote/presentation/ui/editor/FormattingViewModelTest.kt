@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.ui.editor
 
 import com.starpiece.docunote.domain.document.model.FontFamily
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.SelectionManager
@@ -28,7 +29,7 @@ import org.junit.Test
  * EditorViewModel에서 분리된 서식 관련 기능을 테스트합니다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class FormattingViewModelTest {
+class FormattingViewModelTest : BaseTest() {
 
     private lateinit var textEditorEngine: TextEditorEngine
     private lateinit var selectionManager: SelectionManager

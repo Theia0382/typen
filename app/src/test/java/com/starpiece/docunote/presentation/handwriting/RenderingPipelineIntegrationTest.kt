@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.handwriting
 
 import android.graphics.Canvas
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.DrawingElement
 import com.starpiece.docunote.domain.handwriting.HandwritingTestFixtures
 import com.starpiece.docunote.domain.handwriting.HandwritingTestUtils
@@ -29,7 +30,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [31])
-class RenderingPipelineIntegrationTest {
+class RenderingPipelineIntegrationTest : BaseTest() {
 
     /**
      * 테스트 3.1: DrawingElement 렌더링 검증

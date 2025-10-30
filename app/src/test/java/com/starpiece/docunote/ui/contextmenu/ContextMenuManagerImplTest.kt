@@ -1,6 +1,7 @@
 package com.starpiece.docunote.ui.contextmenu
 
 import android.content.Context
+import com.starpiece.docunote.BaseTest
 import android.content.res.Resources
 import android.graphics.PointF
 import android.graphics.RectF
@@ -32,7 +33,7 @@ import org.mockito.kotlin.*
  * - ContextMenuView: 메뉴 표시 호출 검증
  * - View: Android 프레임워크 의존성 제거
  */
-class ContextMenuManagerImplTest {
+class ContextMenuManagerImplTest : BaseTest() {
 
     // Mocks
     private lateinit var mockPresenter: ContextMenuPresenter

@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.document.model
 
 import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.handwriting.model.Stroke
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
@@ -19,7 +20,7 @@ import org.junit.Test
  * - 빈 DrawingElement 처리
  * - equals/hashCode 검증
  */
-class DrawingElementTest {
+class DrawingElementTest : BaseTest() {
 
     private fun createTestStroke(
         startX: Int,

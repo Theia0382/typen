@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.ui.editor
 
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
@@ -36,7 +37,7 @@ import org.mockito.kotlin.whenever
  * - 콜백 호출 검증
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class TextInputViewModelTest {
+class TextInputViewModelTest : BaseTest() {
 
     private lateinit var textEditorEngine: TextEditorEngine
     private lateinit var layoutEngine: LayoutEngine

@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.ui.input
 
 import android.os.SystemClock
+import com.starpiece.docunote.BaseTest
 import android.view.MotionEvent
 import org.junit.After
 import org.junit.Assert.*
@@ -24,7 +25,7 @@ import org.robolectric.RobolectricTestRunner
  * - 스무딩: smoothed = lastPressure * 0.7 + rawPressure * 0.3
  */
 @RunWith(RobolectricTestRunner::class)
-class VelocitySimulatorTest {
+class VelocitySimulatorTest : BaseTest() {
 
     private lateinit var simulator: VelocitySimulator
     private val createdEvents = mutableListOf<MotionEvent>()

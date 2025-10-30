@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.ui.editor
 
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.layout.LayoutEngine
@@ -32,7 +33,7 @@ import org.junit.Test
  * 7. applyAlignment - 에러 처리 (Exception 발생 시)
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class ParagraphViewModelTest {
+class ParagraphViewModelTest : BaseTest() {
 
     private lateinit var textEditorEngine: TextEditorEngine
     private lateinit var layoutEngine: LayoutEngine

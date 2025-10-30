@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.ui.input
 
 import android.os.SystemClock
+import com.starpiece.docunote.BaseTest
 import android.view.InputDevice
 import android.view.MotionEvent
 import org.junit.After
@@ -23,7 +24,7 @@ import org.robolectric.RobolectricTestRunner
  * - 사용 후 반드시 recycle() 호출
  */
 @RunWith(RobolectricTestRunner::class)
-class InputSourceFilterTest {
+class InputSourceFilterTest : BaseTest() {
 
     private val createdEvents = mutableListOf<MotionEvent>()
 

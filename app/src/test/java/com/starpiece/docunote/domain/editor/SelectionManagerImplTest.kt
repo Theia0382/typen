@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.document.model.TextFormat
@@ -23,7 +24,7 @@ import org.junit.Test
  * - pasteAtSelection() - 삭제 후 삽입
  * - applyFormatToSelection() - TextEditorEngine.applyFormatToRange() 호출
  */
-class SelectionManagerImplTest {
+class SelectionManagerImplTest : BaseTest() {
 
     private lateinit var textEditorEngine: TextEditorEngine
     private lateinit var selectionManager: SelectionManager
