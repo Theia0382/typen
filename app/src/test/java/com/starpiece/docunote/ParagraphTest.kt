@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.document.model
 
+import com.starpiece.docunote.BaseTest
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -20,7 +21,7 @@ import org.junit.Test
  * - Run 순서는 문서 순서와 일치
  * - 양방향 참조 무결성 (Paragraph ↔ Run)
  */
-class ParagraphTest {
+class ParagraphTest : BaseTest() {
 
     private lateinit var paragraph: Paragraph
 

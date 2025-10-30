@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.editor
 
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
@@ -27,7 +28,7 @@ import org.mockito.kotlin.mock
  * 4. 빈 Run, 빈 Paragraph 엣지 케이스 처리
  * 5. 서식 변경 시 커서 위치 유지
  */
-class CursorMovementIntegrationTest {
+class CursorMovementIntegrationTest : BaseTest() {
 
     private lateinit var textEditorEngine: TextEditorEngine
     private lateinit var mockPositionCalculator: PositionCalculator
