@@ -3,6 +3,7 @@ package com.starpiece.docunote.presentation.ui.editor
 import android.content.Context
 import android.net.Uri
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Section
@@ -42,7 +43,7 @@ import java.io.IOException
  * - URI 로드: 4개
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class DocumentManagerTest {
+class DocumentManagerTest : BaseTest() {
 
     // Test Dispatcher
     private val testDispatcher = StandardTestDispatcher()
@@ -106,6 +107,8 @@ class DocumentManagerTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+        // Call BaseTest cleanup
+        super.baseTearDown()
     }
 
     // ========================================
