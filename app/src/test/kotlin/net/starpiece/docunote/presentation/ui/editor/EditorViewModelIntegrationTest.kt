@@ -1,5 +1,6 @@
 package net.starpiece.docunote.presentation.ui.editor
 
+import com.starpiece.docunote.BaseTest
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.FontFamily
@@ -57,7 +58,7 @@ import kotlin.system.measureTimeMillis
  * - 상태 일관성 및 에러 복구 검증
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class EditorViewModelIntegrationTest {
+class EditorViewModelIntegrationTest : BaseTest() {
 
     // Mocks
     private lateinit var mockDocumentRepository: DocumentRepository
@@ -146,9 +147,10 @@ class EditorViewModelIntegrationTest {
     }
 
     @After
-    fun tearDown() {
+    override fun baseTearDown() {
         Dispatchers.resetMain()
-        clearAllMocks()
+        // BaseTest.baseTearDown() calls clearAllMocks()
+        super.baseTearDown()
     }
 
     // =============================================================================================
