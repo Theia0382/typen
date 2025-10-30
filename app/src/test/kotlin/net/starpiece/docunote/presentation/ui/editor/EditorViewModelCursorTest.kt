@@ -2,6 +2,7 @@ package net.starpiece.docunote.presentation.ui.editor
 
 import android.graphics.Rect
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
@@ -57,7 +58,7 @@ import org.junit.Test
  * - SelectionManager: 선택 영역 관리
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class EditorViewModelCursorTest {
+class EditorViewModelCursorTest : BaseTest() {
 
     // Mocks
     private lateinit var mockDocumentRepository: DocumentRepository
@@ -126,6 +127,8 @@ class EditorViewModelCursorTest {
     fun tearDown() {
         // Reset Main dispatcher
         Dispatchers.resetMain()
+        // Call BaseTest cleanup
+        super.baseTearDown()
     }
 
     // ========================================================================
