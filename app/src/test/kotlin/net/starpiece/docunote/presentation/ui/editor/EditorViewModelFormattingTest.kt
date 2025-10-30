@@ -1,6 +1,7 @@
 package net.starpiece.docunote.presentation.ui.editor
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.Paragraph
@@ -52,7 +53,7 @@ import org.junit.Test
  * - LayoutEngine: 레이아웃 계산 시뮬레이션
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class EditorViewModelFormattingTest {
+class EditorViewModelFormattingTest : BaseTest() {
 
     // Mocks
     private lateinit var mockDocumentRepository: DocumentRepository
@@ -115,6 +116,8 @@ class EditorViewModelFormattingTest {
     fun tearDown() {
         Dispatchers.resetMain()
         clearAllMocks()
+        // Call BaseTest cleanup
+        super.baseTearDown()
     }
 
     /**
