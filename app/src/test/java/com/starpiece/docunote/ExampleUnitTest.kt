@@ -1,7 +1,6 @@
 package com.starpiece.docunote
 
 import org.junit.Test
-import com.starpiece.docunote.BaseTest
 
 import org.junit.Assert.*
 import com.starpiece.docunote.BaseTest

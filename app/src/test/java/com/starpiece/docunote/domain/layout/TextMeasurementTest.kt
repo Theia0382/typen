@@ -1,31 +1,18 @@
 package com.starpiece.docunote.domain.layout
 
 import android.content.Context
-import com.starpiece.docunote.BaseTest
 import android.content.res.Resources
-import com.starpiece.docunote.BaseTest
 import androidx.test.core.app.ApplicationProvider
-import com.starpiece.docunote.BaseTest
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.FontFamily
-import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Run
-import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.TextFormat
-import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.editor.model.FontSize
-import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
-import com.starpiece.docunote.BaseTest
 import org.junit.Assert.*
-import com.starpiece.docunote.BaseTest
 import org.junit.Before
-import com.starpiece.docunote.BaseTest
 import org.junit.Test
-import com.starpiece.docunote.BaseTest
 import org.junit.runner.RunWith
 import com.starpiece.docunote.BaseTest
 
