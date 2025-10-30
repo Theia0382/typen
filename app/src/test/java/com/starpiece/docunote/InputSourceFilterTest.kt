@@ -94,6 +94,7 @@ class InputSourceFilterTest : BaseTest() {
         // 생성된 모든 MotionEvent 해제
         createdEvents.forEach { it.recycle() }
         createdEvents.clear()
+        super.baseTearDown()
     }
 
     // ========================================

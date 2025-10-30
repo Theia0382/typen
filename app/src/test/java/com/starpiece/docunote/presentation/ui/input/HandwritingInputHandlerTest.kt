@@ -76,6 +76,7 @@ class HandwritingInputHandlerTest : BaseTest() {
         // Recycle all created MotionEvents
         createdEvents.forEach { it.recycle() }
         createdEvents.clear()
+        super.baseTearDown()
     }
 
     private fun createMockStroke(): Stroke {

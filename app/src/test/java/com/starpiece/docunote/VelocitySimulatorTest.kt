@@ -47,6 +47,7 @@ class VelocitySimulatorTest : BaseTest() {
         simulator.recycle()
         createdEvents.forEach { it.recycle() }
         createdEvents.clear()
+        super.baseTearDown()
     }
 
     /**
