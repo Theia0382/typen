@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.editor
 
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
@@ -29,7 +30,7 @@ import org.mockito.kotlin.mock
  *
  * 총 25+ 테스트 케이스
  */
-class EditOperationsIntegrationTest {
+class EditOperationsIntegrationTest : BaseTest() {
 
     private lateinit var engine: TextEditorEngine
     private lateinit var mockPositionCalculator: PositionCalculator

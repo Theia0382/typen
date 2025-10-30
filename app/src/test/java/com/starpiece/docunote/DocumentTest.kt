@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.document.model
 
+import com.starpiece.docunote.BaseTest
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -18,7 +19,7 @@ import org.junit.Test
  * - Document는 최소 1개 이상의 Section 필요 (w:document)
  * - 양방향 참조 무결성 (Document ↔ Section)
  */
-class DocumentTest {
+class DocumentTest : BaseTest() {
 
     private lateinit var document: Document
 
