@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.document.model
 
+import com.starpiece.docunote.BaseTest
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -21,7 +22,7 @@ import org.junit.Test
  * - 서식 변경 시 Run 분할 필요
  * - 동일 서식 Run은 병합 가능
  */
-class RunTest {
+class RunTest : BaseTest() {
 
     private lateinit var run: Run
 
