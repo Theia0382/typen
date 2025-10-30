@@ -41,8 +41,9 @@ android {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true  // Mock android.util.Log for unit tests
             all {
-                it.maxHeapSize = "4096m"  // Increase heap for tests
-                it.jvmArgs("-XX:MaxMetaspaceSize=512m")
+                it.maxHeapSize = "6144m"  // 4GB → 6GB (P0 OOM Fix)
+                it.jvmArgs("-XX:MaxMetaspaceSize=1024m")  // 512MB → 1024MB
+                it.setForkEvery(100)  // ⭐ Key fix: Restart JVM every 100 tests
                 it.configure<JacocoTaskExtension> {
                     isIncludeNoLocationClasses = true
                     excludes = listOf("jdk.internal.*")
