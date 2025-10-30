@@ -41,9 +41,9 @@ android {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true  // Mock android.util.Log for unit tests
             all {
-                it.maxHeapSize = "6144m"  // 4GB → 6GB (P0 OOM Fix)
-                it.jvmArgs("-XX:MaxMetaspaceSize=1024m")  // 512MB → 1024MB
-                it.setForkEvery(100)  // ⭐ Key fix: Restart JVM every 100 tests
+                it.maxHeapSize = "4096m"  // 6GB → 4GB (P1 근본 해결: BaseTest cleanup)
+                it.jvmArgs("-XX:MaxMetaspaceSize=512m")  // 1GB → 512MB (P1 근본 해결)
+                // forkEvery 제거 - BaseTest의 자동 cleanup으로 메모리 관리
                 it.configure<JacocoTaskExtension> {
                     isIncludeNoLocationClasses = true
                     excludes = listOf("jdk.internal.*")
