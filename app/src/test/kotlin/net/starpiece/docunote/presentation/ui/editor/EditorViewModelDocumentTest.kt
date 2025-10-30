@@ -1,6 +1,7 @@
 package net.starpiece.docunote.presentation.ui.editor
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
@@ -58,7 +59,7 @@ import java.io.IOException
  * - RenderingPipeline: 렌더링 호출 검증
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class EditorViewModelDocumentTest {
+class EditorViewModelDocumentTest : BaseTest() {
 
     // Test Dispatcher
     private val testDispatcher = StandardTestDispatcher()
@@ -555,5 +556,7 @@ class EditorViewModelDocumentTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+        // Call BaseTest cleanup
+        super.baseTearDown()
     }
 }
