@@ -3,6 +3,7 @@ package com.starpiece.docunote.presentation.ui.editor
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import com.starpiece.docunote.data.serializer.DocumentSerializer
 import com.starpiece.docunote.data.serializer.JsonDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
@@ -32,16 +33,23 @@ import java.io.IOException
  * - saveDocumentToUri(uri, context)
  * - loadDocumentFromUri(uri, context)
  *
+ * P1.5: DocumentSerializer 의존성 주입 추가 (DOCUNOTE-64)
+ * - Clean Architecture 원칙 준수 (DIP)
+ * - 테스트 가능성 향상 (TestJsonDocumentSerializer 주입)
+ * - 향후 .docx serializer 교체 시 확장 용이
+ *
  * @property textEditorEngine 텍스트 편집 엔진
  * @property documentRepository 문서 저장소
  * @property layoutEngine 레이아웃 엔진
  * @property onDocumentChanged 문서 변경 콜백
+ * @property serializer Document 직렬화/역직렬화 담당 (P1.5: 기본값 JsonDocumentSerializer)
  */
 class DocumentManager(
     private val textEditorEngine: TextEditorEngine,
     private val documentRepository: DocumentRepository,
     private val layoutEngine: LayoutEngine,
-    private val onDocumentChanged: (Document) -> Unit
+    private val onDocumentChanged: (Document) -> Unit,
+    private val serializer: DocumentSerializer = JsonDocumentSerializer()
 ) {
     companion object {
         private const val TAG = "DocumentManager"
@@ -150,8 +158,7 @@ class DocumentManager(
 
                 // ContentResolver를 통해 URI에 쓰기
                 context.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                    // JsonDocumentSerializer를 사용하여 직렬화
-                    val serializer = JsonDocumentSerializer()
+                    // P1.5: 주입된 serializer 사용
                     val data = serializer.serialize(document)
                     outputStream.write(data)
                     outputStream.flush()
@@ -205,8 +212,7 @@ class DocumentManager(
                     inputStream.readBytes()
                 } ?: throw IOException("Failed to open input stream for URI: $uri")
 
-                // JsonDocumentSerializer를 사용하여 역직렬화
-                val serializer = JsonDocumentSerializer()
+                // P1.5: 주입된 serializer 사용
                 val document = serializer.deserialize(data)
 
                 // 문서 검증

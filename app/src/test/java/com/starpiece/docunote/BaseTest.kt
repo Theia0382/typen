@@ -3,12 +3,14 @@ package com.starpiece.docunote
 import io.mockk.clearAllMocks
 import io.mockk.unmockkAll
 import org.junit.After
+import org.junit.AfterClass
 
 /**
  * 모든 테스트의 Base Class
  *
  * 역할:
- * - 각 테스트 메서드 실행 후 MockK 리소스 즉시 정리
+ * - 각 테스트 메서드 실행 후 MockK invocation 기록 정리
+ * - 각 테스트 클래스 완료 후 Mock 객체 완전 제거
  * - OOM 방지를 위한 메모리 관리
  * - 테스트 간 격리 보장
  *
@@ -30,21 +32,18 @@ import org.junit.After
  * }
  * ```
  *
- * 설계 핵심:
- * - clearAllMocks(): invocation 기록 정리
- * - unmockkAll(): mock 객체 완전 제거 (각 테스트 후 즉시!)
- * - System.gc(): GC 힌트 (메모리 회수 촉진)
+ * 설계 핵심 (Best Practice P0 조치):
+ * - @After: clearAllMocks() → 각 테스트 후 invocation 기록 정리
+ * - @AfterClass: unmockkAll() → 클래스 완료 후 mock 객체 완전 제거
  *
  * 설계 변경 이력:
  * - v1 (2025-10-30 15:57): unmockkAll()을 @AfterClass에 배치
  *   → 문제: 각 클래스 완료 후에만 실행되어 메모리 누적
  * - v2 (2025-10-30 17:00): unmockkAll()을 @After로 이동
- *   → 해결: 각 테스트 후 즉시 mock 객체 제거
- *
- * P1 근본 해결:
- * - forkEvery 제거 가능 (build.gradle.kts)
- * - 메모리 할당 감소 가능 (6GB→4GB, 1GB→512MB)
- * - 테스트 실행 시간 단축 (JVM 재시작 오버헤드 제거)
+ *   → 문제: Mock 재생성 오버헤드 증가, 테스트 실행 시간 증가
+ * - v3 (2025-10-31 P0 조치): unmockkAll()을 @AfterClass로 복귀
+ *   → 해결: Best Practice 준수, Mock 재생성 오버헤드 제거
+ *   → 조합: build.gradle.kts forkEvery=100으로 메모리 누적 방지
  */
 abstract class BaseTest {
 
@@ -84,7 +83,26 @@ abstract class BaseTest {
     @After
     open fun baseTearDown() {
         clearAllMocks()  // MockK invocation 기록 정리
-        unmockkAll()     // Mock 객체 완전 제거
-        System.gc()      // GC 힌트
+        // unmockkAll()은 @AfterClass로 이동 (Best Practice)
+    }
+
+    companion object {
+        /**
+         * 클래스의 모든 테스트 완료 후 호출
+         *
+         * Best Practice (P0 조치):
+         * - @After: clearAllMocks() → 각 테스트 후 invocation 기록 정리
+         * - @AfterClass: unmockkAll() → 클래스 완료 후 mock 객체 제거
+         *
+         * 이유:
+         * - Mock 객체 재생성 오버헤드 감소 (클래스당 1회만 제거)
+         * - 테스트 간 격리는 clearAllMocks()로 충분히 보장
+         * - 전체 테스트 실행 시간 단축
+         */
+        @AfterClass
+        @JvmStatic
+        fun tearDownClass() {
+            unmockkAll()  // Mock 객체 완전 제거
+        }
     }
 }
