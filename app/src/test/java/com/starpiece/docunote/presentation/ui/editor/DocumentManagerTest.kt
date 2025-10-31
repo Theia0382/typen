@@ -20,7 +20,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.*
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 import java.io.IOException
 
@@ -42,6 +44,13 @@ import java.io.IOException
  * - 문서 로드: 3개
  * - URI 저장: 3개
  * - URI 로드: 4개
+ *
+ * P3 조치 (Shared Fixture Pattern):
+ * - Shared mocks (TextEditorEngine, DocumentRepository, LayoutEngine)는
+ *   @BeforeClass에서 1회만 생성하여 모든 테스트에서 재사용
+ * - 각 테스트 전 clearMocks()로 invocation history만 초기화
+ * - Mock 객체는 유지하여 재생성 오버헤드 제거
+ * - 테스트별 mocks (Uri, Context, callback)는 매번 새로 생성
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DocumentManagerTest : BaseTest() {
@@ -71,6 +80,44 @@ class DocumentManagerTest : BaseTest() {
                 }]
             }
         """.trimIndent().toByteArray()
+
+        /**
+         * P3: Shared Fixture Pattern (메모리 최적화 + 성능 개선)
+         *
+         * Shared mocks는 클래스 로드 시 1회만 생성하여 모든 테스트에서 재사용합니다.
+         * - Mock 생성 횟수: 16개 테스트 × 3 mocks = 48회 → 3회 (93% 감소)
+         * - 메모리 사용량: 대폭 감소
+         * - 테스트 실행 시간: Mock 생성 오버헤드 제거
+         *
+         * Shared mocks 조건:
+         * - 모든 테스트에서 동일하게 사용
+         * - 테스트 간 상태 공유 없음 (clearMocks()로 초기화)
+         * - 테스트 순서 무관하게 동작
+         *
+         * Test-specific mocks (매번 생성):
+         * - Uri, Context, ContentResolver: helper 함수에서 생성
+         * - documentChangedCallback: 매번 새로 생성
+         */
+        private lateinit var sharedMockTextEditorEngine: TextEditorEngine
+        private lateinit var sharedMockDocumentRepository: DocumentRepository
+        private lateinit var sharedMockLayoutEngine: LayoutEngine
+
+        @BeforeClass
+        @JvmStatic
+        fun setUpClass() {
+            // Shared mocks 생성 (클래스당 1회만)
+            sharedMockTextEditorEngine = mockk()
+            sharedMockDocumentRepository = mockk()
+            sharedMockLayoutEngine = mockk()
+        }
+
+        @AfterClass
+        @JvmStatic
+        fun tearDownClass() {
+            // BaseTest의 @AfterClass와 별도로 실행됨
+            // BaseTest.tearDownClass()가 unmockkAll() 호출
+            // 필요 시 추가 정리 작업 가능
+        }
     }
 
     // Test Dispatcher
@@ -95,12 +142,19 @@ class DocumentManagerTest : BaseTest() {
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
 
-        // Create mocks (P0: Removed relaxed = true)
-        mockTextEditorEngine = mockk()
-        mockDocumentRepository = mockk()
-        mockLayoutEngine = mockk()
+        // P3: Reuse shared mocks from companion object
+        mockTextEditorEngine = sharedMockTextEditorEngine
+        mockDocumentRepository = sharedMockDocumentRepository
+        mockLayoutEngine = sharedMockLayoutEngine
 
-        // Create test document structure
+        // P3: Clear mock invocation history (객체는 유지, 상태만 초기화)
+        clearMocks(
+            mockTextEditorEngine,
+            mockDocumentRepository,
+            mockLayoutEngine
+        )
+
+        // Create test document structure (테스트 데이터는 매번 새로 생성)
         testDocument = Document(id = "doc-test")
         testSection = Section(id = "s1")
         testDocument.addSection(testSection)
@@ -128,6 +182,7 @@ class DocumentManagerTest : BaseTest() {
         every { mockLayoutEngine.calculateLayout(any()) } just Runs
 
         // Callback to track document changes (explicit every statement)
+        // P3: 테스트별 mock은 매번 새로 생성
         documentChangedCallback = mockk()
         every { documentChangedCallback.invoke(any()) } just Runs
 
@@ -143,9 +198,10 @@ class DocumentManagerTest : BaseTest() {
 
     @After
     fun tearDown() {
-        // P2: No explicit clearMocks needed - BaseTest.baseTearDown() calls unmockkAll()
+        // P3: BaseTest.baseTearDown() calls clearAllMocks() (not unmockkAll)
+        // unmockkAll()은 @AfterClass에서 호출됨 (shared mocks 유지)
         Dispatchers.resetMain()
-        // Call BaseTest cleanup (unmockkAll)
+        // Call BaseTest cleanup (clearAllMocks)
         super.baseTearDown()
     }
 
