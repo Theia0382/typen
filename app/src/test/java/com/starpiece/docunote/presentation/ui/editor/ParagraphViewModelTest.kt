@@ -6,7 +6,10 @@ import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.Runs
 import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +61,8 @@ class ParagraphViewModelTest : BaseTest() {
         // Mock callbacks
         var currentAlignment = TextAlignment.LEFT
         getCurrentAlignmentMock = { currentAlignment }
-        onViewStateUpdatedMock = mockk(relaxed = true)
+        onViewStateUpdatedMock = mockk()
+        every { onViewStateUpdatedMock(any(), any()) } just Runs
 
         // Create ViewModel
         paragraphViewModel = ParagraphViewModel(

@@ -11,7 +11,9 @@ import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import io.mockk.coVerify
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.Runs
 import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -53,8 +55,10 @@ class FormattingViewModelTest : BaseTest() {
         // Mock callbacks
         var currentFormat = SimpleTextFormat()
         getCurrentFormatMock = { currentFormat }
-        onViewStateUpdatedMock = mockk(relaxed = true)
-        onRenderRequestedMock = mockk(relaxed = true)
+        onViewStateUpdatedMock = mockk()
+        every { onViewStateUpdatedMock(any(), any()) } just Runs
+        onRenderRequestedMock = mockk()
+        every { onRenderRequestedMock() } just Runs
 
         // Create ViewModel (DOCUNOTE-64 Stage 5: layoutEngine and getCurrentAlignment removed)
         formattingViewModel = FormattingViewModel(
