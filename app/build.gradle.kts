@@ -44,7 +44,7 @@ android {
                 // ===== P0 조치: Best Practice 적용 =====
                 it.maxHeapSize = "2048m"  // 1GB → 2GB (OOM 방지)
                 it.jvmArgs("-XX:MaxMetaspaceSize=512m")
-                it.forkEvery = 100  // 100개 테스트마다 JVM 재시작 (메모리 누적 방지)
+                // it.forkEvery = 100  // 제거됨: BaseTest + P2/P3 최적화로 불필요
 
                 // ===== P1 조치: 진단 설정 =====
                 // Heap Dump 자동 생성 (OOM 발생 시)
