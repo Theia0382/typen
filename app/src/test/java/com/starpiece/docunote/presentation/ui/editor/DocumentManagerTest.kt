@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.data.serializer.TestJsonDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Section
@@ -45,6 +46,33 @@ import java.io.IOException
 @OptIn(ExperimentalCoroutinesApi::class)
 class DocumentManagerTest : BaseTest() {
 
+    companion object {
+        /**
+         * P1: ByteArray 재사용 (메모리 최적화)
+         *
+         * 테스트마다 toByteArray() 호출을 제거하여 메모리 중복 생성 방지
+         * - 5개 URI 테스트 × 2 ByteArray = 10개 중복 제거
+         * - 메모리 절약: 작지만 누적 효과
+         *
+         * EMPTY_JSON_BYTES: 최소한의 빈 Document JSON
+         * VALID_DOCUMENT_JSON_BYTES: 기본 구조를 가진 유효한 Document JSON
+         */
+        private val EMPTY_JSON_BYTES = "{}".toByteArray()
+
+        private val VALID_DOCUMENT_JSON_BYTES = """
+            {
+                "id": "test-doc",
+                "_sections": [{
+                    "id": "test-section",
+                    "_paragraphs": [{
+                        "id": "test-paragraph",
+                        "_elements": []
+                    }]
+                }]
+            }
+        """.trimIndent().toByteArray()
+    }
+
     // Test Dispatcher
     private val testDispatcher = StandardTestDispatcher()
 
@@ -67,10 +95,10 @@ class DocumentManagerTest : BaseTest() {
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
 
-        // Create mocks
-        mockTextEditorEngine = mockk(relaxed = true)
-        mockDocumentRepository = mockk(relaxed = true)
-        mockLayoutEngine = mockk(relaxed = true)
+        // Create mocks (P0: Removed relaxed = true)
+        mockTextEditorEngine = mockk()
+        mockDocumentRepository = mockk()
+        mockLayoutEngine = mockk()
 
         // Create test document structure
         testDocument = Document(id = "doc-test")
@@ -88,27 +116,113 @@ class DocumentManagerTest : BaseTest() {
             offset = 0
         )
 
-        // Mock TextEditorEngine behavior
+        // Mock TextEditorEngine behavior (explicit every statements)
         every { mockTextEditorEngine.getCursorPosition() } returns testCursorPosition
         every { mockTextEditorEngine.getDocument() } returns testDocument
 
-        // Callback to track document changes
-        documentChangedCallback = mockk(relaxed = true)
+        // Mock DocumentRepository behavior (explicit coEvery statements)
+        coEvery { mockDocumentRepository.saveDocument(any(), any()) } just Runs
+        coEvery { mockDocumentRepository.loadDocument(any()) } returns testDocument
 
-        // Create DocumentManager
+        // Mock LayoutEngine behavior
+        every { mockLayoutEngine.calculateLayout(any()) } just Runs
+
+        // Callback to track document changes (explicit every statement)
+        documentChangedCallback = mockk()
+        every { documentChangedCallback.invoke(any()) } just Runs
+
+        // P1.5: Create DocumentManager with TestJsonDocumentSerializer
         documentManager = DocumentManager(
             textEditorEngine = mockTextEditorEngine,
             documentRepository = mockDocumentRepository,
             layoutEngine = mockLayoutEngine,
-            onDocumentChanged = documentChangedCallback
+            onDocumentChanged = documentChangedCallback,
+            serializer = TestJsonDocumentSerializer()
         )
     }
 
     @After
     fun tearDown() {
+        // P2: No explicit clearMocks needed - BaseTest.baseTearDown() calls unmockkAll()
         Dispatchers.resetMain()
-        // Call BaseTest cleanup
+        // Call BaseTest cleanup (unmockkAll)
         super.baseTearDown()
+    }
+
+    // ========================================
+    // P0: Mock Helper Functions
+    // ========================================
+
+    /**
+     * Creates mock objects for loadDocumentFromUri() tests
+     *
+     * P2: InputStream mock을 ByteArrayInputStream real object로 대체
+     * - Mock 1개 제거 (메모리 효율)
+     * - Stub 설정 2개 제거 (readBytes, close)
+     * - 실제 InputStream 동작 검증 가능
+     *
+     * @param testData Byte array to return from InputStream (P1: default uses VALID_DOCUMENT_JSON_BYTES)
+     * @param shouldFail If true, openInputStream() returns null
+     * @return Triple of (Uri, Context, ByteArrayInputStream?)
+     */
+    private fun createMockUriContextForLoad(
+        testData: ByteArray = VALID_DOCUMENT_JSON_BYTES,
+        shouldFail: Boolean = false
+    ): Triple<Uri, Context, java.io.ByteArrayInputStream?> {
+        val mockUri = mockk<Uri>()
+        every { mockUri.toString() } returns "content://test/document"
+
+        val mockContext = mockk<Context>()
+        val mockContentResolver = mockk<android.content.ContentResolver>()
+
+        every { mockContext.contentResolver } returns mockContentResolver
+
+        if (shouldFail) {
+            every { mockContentResolver.openInputStream(mockUri) } returns null
+            return Triple(mockUri, mockContext, null)
+        }
+
+        // P2: Real ByteArrayInputStream instead of mock
+        val inputStream = java.io.ByteArrayInputStream(testData)
+        every { mockContentResolver.openInputStream(mockUri) } returns inputStream
+        // No stub needed: readBytes() and close() work automatically
+
+        return Triple(mockUri, mockContext, inputStream)
+    }
+
+    /**
+     * Creates mock objects for saveDocumentToUri() tests
+     *
+     * P2: OutputStream mock을 ByteArrayOutputStream real object로 대체
+     * - Mock 1개 제거 (메모리 효율)
+     * - Stub 설정 3개 제거 (write, flush, close)
+     * - 실제 쓰인 데이터 검증 가능 (toByteArray())
+     *
+     * @param shouldFail If true, openOutputStream() returns null
+     * @return Triple of (Uri, Context, ByteArrayOutputStream?)
+     */
+    private fun createMockUriContextForSave(
+        shouldFail: Boolean = false
+    ): Triple<Uri, Context, java.io.ByteArrayOutputStream?> {
+        val mockUri = mockk<Uri>()
+        every { mockUri.toString() } returns "content://test/document"
+
+        val mockContext = mockk<Context>()
+        val mockContentResolver = mockk<android.content.ContentResolver>()
+
+        every { mockContext.contentResolver } returns mockContentResolver
+
+        if (shouldFail) {
+            every { mockContentResolver.openOutputStream(mockUri) } returns null
+            return Triple(mockUri, mockContext, null)
+        }
+
+        // P2: Real ByteArrayOutputStream instead of mock
+        val outputStream = java.io.ByteArrayOutputStream()
+        every { mockContentResolver.openOutputStream(mockUri) } returns outputStream
+        // No stub needed: write(), flush(), close() work automatically
+
+        return Triple(mockUri, mockContext, outputStream)
     }
 
     // ========================================
@@ -246,38 +360,27 @@ class DocumentManagerTest : BaseTest() {
 
     @Test
     fun `saveDocumentToUri() should return success for valid document`() = runTest {
-        // Given
-        val mockUri = mockk<Uri>(relaxed = true)
-        val mockContext = mockk<Context>(relaxed = true)
-        val mockContentResolver = mockk<android.content.ContentResolver>(relaxed = true)
-        val mockOutputStream = mockk<java.io.OutputStream>(relaxed = true)
-
-        every { mockContext.contentResolver } returns mockContentResolver
-        every { mockContentResolver.openOutputStream(mockUri) } returns mockOutputStream
-        every { mockOutputStream.write(any<ByteArray>()) } just Runs
-        every { mockOutputStream.flush() } just Runs
-        every { mockOutputStream.close() } just Runs
-
-        // Mock document validation
-        every { testDocument.validate() } returns true
+        // Given (P0: Use helper function)
+        val (mockUri, mockContext, mockOutputStream) = createMockUriContextForSave()
 
         // When
         val result = documentManager.saveDocumentToUri(mockUri, mockContext)
 
         // Then
         assertThat(result.isSuccess).isTrue()
-        verify { mockOutputStream.write(any<ByteArray>()) }
-        verify { mockOutputStream.flush() }
+        // P2: ByteArrayOutputStream is real object, cannot verify method calls
+        // But we can verify data was written
+        assertThat(mockOutputStream!!.size()).isGreaterThan(0)
     }
 
     @Test
     fun `saveDocumentToUri() should return failure for invalid document`() = runTest {
-        // Given
-        val mockUri = mockk<Uri>(relaxed = true)
-        val mockContext = mockk<Context>(relaxed = true)
+        // Given (P0: Use helper function)
+        val (mockUri, mockContext, mockOutputStream) = createMockUriContextForSave()
 
-        // Mock document validation to fail
-        every { testDocument.validate() } returns false
+        // Create invalid document (empty sections to make validate() return false)
+        val invalidDocument = Document(id = "invalid-doc")
+        every { mockTextEditorEngine.getDocument() } returns invalidDocument
 
         // When
         val result = documentManager.saveDocumentToUri(mockUri, mockContext)
@@ -289,14 +392,8 @@ class DocumentManagerTest : BaseTest() {
 
     @Test
     fun `saveDocumentToUri() should return failure when URI cannot be opened`() = runTest {
-        // Given
-        val mockUri = mockk<Uri>(relaxed = true)
-        val mockContext = mockk<Context>(relaxed = true)
-        val mockContentResolver = mockk<android.content.ContentResolver>(relaxed = true)
-
-        every { mockContext.contentResolver } returns mockContentResolver
-        every { mockContentResolver.openOutputStream(mockUri) } returns null
-        every { testDocument.validate() } returns true
+        // Given (P0: Use helper function with shouldFail = true)
+        val (mockUri, mockContext, mockOutputStream) = createMockUriContextForSave(shouldFail = true)
 
         // When
         val result = documentManager.saveDocumentToUri(mockUri, mockContext)
@@ -312,38 +409,23 @@ class DocumentManagerTest : BaseTest() {
 
     @Test
     fun `loadDocumentFromUri() should return success for valid document data`() = runTest {
-        // Given
-        val mockUri = mockk<Uri>(relaxed = true)
-        val mockContext = mockk<Context>(relaxed = true)
-        val mockContentResolver = mockk<android.content.ContentResolver>(relaxed = true)
-        val mockInputStream = mockk<java.io.InputStream>(relaxed = true)
-        val testData = "{}".toByteArray()
-
-        every { mockContext.contentResolver } returns mockContentResolver
-        every { mockContentResolver.openInputStream(mockUri) } returns mockInputStream
-        every { mockInputStream.readBytes() } returns testData
-        every { mockInputStream.close() } just Runs
-
-        // Mock deserialization
-        every { testDocument.validate() } returns true
+        // Given (P0: Use helper function)
+        val (mockUri, mockContext, mockInputStream) = createMockUriContextForLoad()
 
         // When
         val result = documentManager.loadDocumentFromUri(mockUri, mockContext)
 
         // Then (may fail due to JsonDocumentSerializer, but structure is correct)
         // This test verifies the flow, not the actual deserialization
-        verify { mockContentResolver.openInputStream(mockUri) }
+        // P2: ByteArrayInputStream is real object, cannot verify close() call
+        // But we can verify stream was consumed
+        assertThat(mockInputStream!!.available()).isEqualTo(0)
     }
 
     @Test
     fun `loadDocumentFromUri() should return failure when URI cannot be opened`() = runTest {
-        // Given
-        val mockUri = mockk<Uri>(relaxed = true)
-        val mockContext = mockk<Context>(relaxed = true)
-        val mockContentResolver = mockk<android.content.ContentResolver>(relaxed = true)
-
-        every { mockContext.contentResolver } returns mockContentResolver
-        every { mockContentResolver.openInputStream(mockUri) } returns null
+        // Given (P0: Use helper function with shouldFail = true)
+        val (mockUri, mockContext, mockInputStream) = createMockUriContextForLoad(shouldFail = true)
 
         // When
         val result = documentManager.loadDocumentFromUri(mockUri, mockContext)
@@ -355,43 +437,29 @@ class DocumentManagerTest : BaseTest() {
 
     @Test
     fun `loadDocumentFromUri() should call layoutEngine calculateLayout on success`() = runTest {
-        // Given
-        val mockUri = mockk<Uri>(relaxed = true)
-        val mockContext = mockk<Context>(relaxed = true)
-        val mockContentResolver = mockk<android.content.ContentResolver>(relaxed = true)
-        val mockInputStream = mockk<java.io.InputStream>(relaxed = true)
-
-        every { mockContext.contentResolver } returns mockContentResolver
-        every { mockContentResolver.openInputStream(mockUri) } returns mockInputStream
-        every { mockInputStream.readBytes() } returns "{}".toByteArray()
-        every { mockInputStream.close() } just Runs
-        every { testDocument.validate() } returns true
+        // Given (P0: Use helper function)
+        val (mockUri, mockContext, mockInputStream) = createMockUriContextForLoad()
 
         // When
         documentManager.loadDocumentFromUri(mockUri, mockContext)
 
         // Then (structure verification)
-        verify { mockContentResolver.openInputStream(mockUri) }
+        // P2: ByteArrayInputStream is real object, cannot verify close() call
+        // Stream should be consumed
+        assertThat(mockInputStream!!.available()).isEqualTo(0)
     }
 
     @Test
     fun `loadDocumentFromUri() should invoke onDocumentChanged on success`() = runTest {
-        // Given
-        val mockUri = mockk<Uri>(relaxed = true)
-        val mockContext = mockk<Context>(relaxed = true)
-        val mockContentResolver = mockk<android.content.ContentResolver>(relaxed = true)
-        val mockInputStream = mockk<java.io.InputStream>(relaxed = true)
-
-        every { mockContext.contentResolver } returns mockContentResolver
-        every { mockContentResolver.openInputStream(mockUri) } returns mockInputStream
-        every { mockInputStream.readBytes() } returns "{}".toByteArray()
-        every { mockInputStream.close() } just Runs
-        every { testDocument.validate() } returns true
+        // Given (P0: Use helper function)
+        val (mockUri, mockContext, mockInputStream) = createMockUriContextForLoad()
 
         // When
         documentManager.loadDocumentFromUri(mockUri, mockContext)
 
         // Then (structure verification)
-        verify { mockContentResolver.openInputStream(mockUri) }
+        // P2: ByteArrayInputStream is real object, cannot verify close() call
+        // Verify callback was invoked
+        verify { documentChangedCallback(any()) }
     }
 }
