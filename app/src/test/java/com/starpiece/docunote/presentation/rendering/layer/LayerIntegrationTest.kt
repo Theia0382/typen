@@ -12,6 +12,7 @@ import com.starpiece.docunote.domain.document.model.DrawingElement
 import com.starpiece.docunote.domain.handwriting.model.Stroke
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.testutil.FakeLayer
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -49,16 +50,10 @@ class LayerIntegrationTest : BaseTest() {
 
     @Test
     fun `text and handwriting layers render correctly`() {
-        // 1. Mock layers 생성
-        val textLayer = mockk<Layer>(relaxed = true)
-        every { textLayer.id } returns "text_layer"
-        every { textLayer.zOrder } returns 100
-        every { textLayer.isVisible } returns true
+        // 1. FakeLayer 생성
+        val textLayer = FakeLayer(id = "text_layer", zOrder = 100, isVisibleInitial = true)
 
-        val handwritingLayer = mockk<Layer>(relaxed = true)
-        every { handwritingLayer.id } returns "handwriting_layer"
-        every { handwritingLayer.zOrder } returns 200
-        every { handwritingLayer.isVisible } returns true
+        val handwritingLayer = FakeLayer(id = "handwriting_layer", zOrder = 200, isVisibleInitial = true)
 
         // 2. LayerManager에 레이어 추가
         layerManager.addLayer(textLayer)
@@ -74,8 +69,8 @@ class LayerIntegrationTest : BaseTest() {
         compositeRenderer.render(canvas, viewport, dpi)
 
         // 4. 렌더링 검증
-        verify { textLayer.render(canvas, viewport, dpi) }
-        verify { handwritingLayer.render(canvas, viewport, dpi) }
+        assertEquals(1, textLayer.getRenderCallCount())
+        assertEquals(1, handwritingLayer.getRenderCallCount())
 
         // 5. 가시 레이어 개수 확인
         assertEquals(2, layerManager.getVisibleLayers().size)
@@ -83,13 +78,8 @@ class LayerIntegrationTest : BaseTest() {
 
     @Test
     fun `layer visibility toggle works correctly`() {
-        // 1. TextLayer 추가 (var isVisible로 실제 가변 상태 관리)
-        var isVisible = true
-        val textLayer = mockk<Layer>(relaxed = true)
-        every { textLayer.id } returns "text_layer"
-        every { textLayer.zOrder } returns 100
-        every { textLayer.isVisible } answers { isVisible }
-        every { textLayer.isVisible = any() } answers { isVisible = firstArg() }
+        // 1. FakeLayer 추가 (var isVisible로 실제 가변 상태 관리)
+        val textLayer = FakeLayer(id = "text_layer", zOrder = 100, isVisibleInitial = true)
 
         layerManager.addLayer(textLayer)
 
@@ -107,16 +97,10 @@ class LayerIntegrationTest : BaseTest() {
 
     @Test
     fun `layer Z-Order is respected`() {
-        // 1. Z-Order 역순으로 레이어 추가 (200 → 100)
-        val handwritingLayer = mockk<Layer>(relaxed = true)
-        every { handwritingLayer.id } returns "handwriting_layer"
-        every { handwritingLayer.zOrder } returns 200
-        every { handwritingLayer.isVisible } returns true
+        // 1. Z-Order 역순으로 FakeLayer 추가 (200 → 100)
+        val handwritingLayer = FakeLayer(id = "handwriting_layer", zOrder = 200, isVisibleInitial = true)
 
-        val textLayer = mockk<Layer>(relaxed = true)
-        every { textLayer.id } returns "text_layer"
-        every { textLayer.zOrder } returns 100
-        every { textLayer.isVisible } returns true
+        val textLayer = FakeLayer(id = "text_layer", zOrder = 100, isVisibleInitial = true)
 
         layerManager.addLayer(handwritingLayer)  // 먼저 추가
         layerManager.addLayer(textLayer)  // 나중에 추가
@@ -134,10 +118,8 @@ class LayerIntegrationTest : BaseTest() {
 
     @Test
     fun `layer invalidation works correctly`() {
-        // 1. Mock layer 추가
-        val textLayer = mockk<Layer>(relaxed = true)
-        every { textLayer.id } returns "text_layer"
-        every { textLayer.zOrder } returns 100
+        // 1. FakeLayer 추가
+        val textLayer = FakeLayer(id = "text_layer", zOrder = 100)
 
         layerManager.addLayer(textLayer)
 
@@ -146,7 +128,7 @@ class LayerIntegrationTest : BaseTest() {
 
         // 3. 무효화 호출 확인
         assertTrue(result)
-        verify { textLayer.invalidate() }
+        assertEquals(1, textLayer.getInvalidateCallCount())
     }
 
     // ============================

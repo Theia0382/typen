@@ -33,7 +33,8 @@ class SelectionManagerImplTest : BaseTest() {
 
     @Before
     fun setup() {
-        textEditorEngine = mockk<TextEditorEngine>(relaxed = true)
+        // 명시적 stub으로 TextEditorEngine mock 생성 (relaxUnitFun = true)
+        textEditorEngine = mockk<TextEditorEngine>(relaxUnitFun = true)
         selectionManager = SelectionManagerImpl(textEditorEngine)
 
         // Paragraph 설정
