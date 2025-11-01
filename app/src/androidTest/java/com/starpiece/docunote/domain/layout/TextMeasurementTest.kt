@@ -45,6 +45,79 @@ class TextMeasurementTest {
         textMeasurement = TextMeasurement(positionCalculator)
     }
 
+    // ===== Helper Functions for DPI-Compensated Assertions =====
+
+    /**
+     * 예상 높이 계산 (DPI 보정)
+     *
+     * @param fontSizePt 폰트 크기 (포인트 단위, half-point 단위)
+     * @param dpi 디바이스 DPI
+     * @return 예상 높이 (픽셀)
+     */
+    private fun calculateExpectedHeight(fontSizePt: Int, dpi: Float): Float {
+        // half-point를 point로 변환 (예: 28 -> 14pt)
+        val points = fontSizePt / 2f
+
+        // 포인트를 픽셀로 변환: pixels = points * (dpi / 72)
+        val pixels = points * (dpi / 72f)
+
+        // 높이는 ascent + descent + line gap
+        // 일반적으로 ascent = fontSize * 0.75, descent = fontSize * 0.25
+        // 실제로는 폰트마다 다르므로 여유를 둠 (±30% 범위로 검증)
+        // Paint의 getFontMetrics()는 line gap을 포함하므로 1.3-1.5배 정도
+        return pixels * 1.4f  // ascent + descent + line gap (경험적 계수)
+    }
+
+    /**
+     * 예상 너비 계산 (DPI 보정)
+     *
+     * @param text 텍스트
+     * @param fontSizePt 폰트 크기 (포인트 단위, half-point 단위)
+     * @param isBold Bold 여부
+     * @param dpi 디바이스 DPI
+     * @return 예상 너비 (픽셀)
+     */
+    private fun calculateExpectedWidth(text: String, fontSizePt: Int, isBold: Boolean, dpi: Float): Float {
+        if (text.isEmpty()) return 0f
+
+        // half-point를 point로 변환
+        val points = fontSizePt / 2f
+
+        // 포인트를 픽셀로 변환
+        val pixels = points * (dpi / 72f)
+
+        // 평균 문자 너비 (폰트마다 다르므로 근사값)
+        // 일반적으로 문자 너비 = fontSize * 0.5 ~ 0.6
+        val avgCharWidth = pixels * 0.55f
+
+        // Bold는 약 10% 더 넓음
+        val boldFactor = if (isBold) 1.1f else 1.0f
+
+        return text.length * avgCharWidth * boldFactor
+    }
+
+    /**
+     * Assertion 범위 검증 헬퍼
+     *
+     * @param actual 실제 측정값
+     * @param expected 예상값
+     * @param tolerance 허용 오차 (기본 30%)
+     * @param message 오류 메시지 접두사
+     */
+    private fun assertInRange(
+        actual: Float,
+        expected: Float,
+        tolerance: Float = 0.3f,
+        message: String = "Value"
+    ) {
+        val min = expected * (1 - tolerance)
+        val max = expected * (1 + tolerance)
+        assertTrue(
+            "$message should be in range [$min, $max] (actual: $actual, expected: $expected ± ${tolerance * 100}%)",
+            actual in min..max
+        )
+    }
+
     // ===== Pixel 단위 측정 테스트 =====
 
     @Test
@@ -57,8 +130,10 @@ class TextMeasurementTest {
         val height = textMeasurement.measureHeightPixel(run)
 
         assertTrue("Height should be positive (actual: $height)", height > 0)
-        // 14pt varies by DPI (DPI 160: ~20px, DPI 420: ~73px)
-        assertTrue("Height should be in reasonable range (actual: $height)", height in 10f..200f)
+        // DPI-compensated assertion (±30% range)
+        val dpi = (positionCalculator as PositionCalculatorImpl).getDPI()
+        val expectedHeight = calculateExpectedHeight(28, dpi)
+        assertInRange(height, expectedHeight, message = "Height")
     }
 
     @Test
@@ -72,8 +147,10 @@ class TextMeasurementTest {
         val height = textMeasurement.measureHeightPixel(format)
 
         assertTrue("Height should be positive (actual: $height)", height > 0)
-        // Allow wide range for different DPIs
-        assertTrue("Height should be in reasonable range (actual: $height)", height in 10f..200f)
+        // DPI-compensated assertion (±30% range)
+        val dpi = (positionCalculator as PositionCalculatorImpl).getDPI()
+        val expectedHeight = calculateExpectedHeight(28, dpi) // FontSize.NORMAL = 14pt = 28
+        assertInRange(height, expectedHeight, message = "Height")
     }
 
     @Test
@@ -97,8 +174,10 @@ class TextMeasurementTest {
         val width = textMeasurement.measureWidthPixel(run, "Hello")
 
         assertTrue("Width should be positive (actual: $width)", width > 0)
-        // "Hello" varies by DPI/font (DPI 160: ~40px, DPI 420: ~142px)
-        assertTrue("Width should be in reasonable range (actual: $width)", width in 20f..300f)
+        // DPI-compensated assertion (±30% range)
+        val dpi = (positionCalculator as PositionCalculatorImpl).getDPI()
+        val expectedWidth = calculateExpectedWidth("Hello", 28, isBold = false, dpi)
+        assertInRange(width, expectedWidth, message = "Width")
     }
 
     @Test
@@ -108,8 +187,12 @@ class TextMeasurementTest {
         val width = textMeasurement.measureWidthPixel(run, "안녕")
 
         assertTrue("Width should be positive (actual: $width)", width > 0)
-        // Korean text varies by DPI/font
-        assertTrue("Korean text should have reasonable width (actual: $width)", width in 20f..400f)
+        // DPI-compensated assertion (±30% range)
+        // Korean characters are typically wider than average
+        val dpi = (positionCalculator as PositionCalculatorImpl).getDPI()
+        val expectedWidth = calculateExpectedWidth("안녕", 28, isBold = false, dpi)
+        // Korean text: use wider tolerance (±70%) due to character complexity and font variations
+        assertInRange(width, expectedWidth, tolerance = 0.7f, message = "Korean text width")
     }
 
     @Test
