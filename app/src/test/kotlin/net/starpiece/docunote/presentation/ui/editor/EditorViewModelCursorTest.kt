@@ -21,11 +21,13 @@ import com.starpiece.docunote.domain.layout.ViewportState
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.ui.EditorViewModel
+import com.starpiece.docunote.presentation.ui.editor.CursorViewModel
 import com.starpiece.docunote.ui.contextmenu.ContextMenuManager
 import io.mockk.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -121,6 +123,14 @@ class EditorViewModelCursorTest : BaseTest() {
         // Setup default mock behaviors
         every { mockTextEditorEngine.getDocument() } returns testDocument
         every { mockSelectionManager.hasSelection() } returns false
+
+        // Setup default cursor position (DOCUNOTE-64 Stage 6: EditorViewModel 초기화를 위해 필요)
+        val defaultCursorPosition = CursorPosition(
+            section = testSection,
+            paragraph = testParagraph1,
+            offset = 0
+        )
+        every { mockTextEditorEngine.getCursorPosition() } returns defaultCursorPosition
     }
 
     @After
@@ -150,6 +160,9 @@ class EditorViewModelCursorTest : BaseTest() {
         // When: Move cursor left
         viewModel.moveCursorLeft()
 
+        // ✅ 코루틴 완료 대기 (추가)
+        advanceUntilIdle()
+
         // Then: Verify moveCursor was called with LEFT direction
         verify { mockTextEditorEngine.moveCursor(CursorDirection.LEFT) }
         verify { mockTextEditorEngine.getCursorPosition() }
@@ -175,6 +188,9 @@ class EditorViewModelCursorTest : BaseTest() {
         // When: Move cursor left
         viewModel.moveCursorLeft()
 
+        // ✅ 코루틴 완료 대기 (추가)
+        advanceUntilIdle()
+
         // Then: Verify moveCursor was called and crosses run boundary
         verify { mockTextEditorEngine.moveCursor(CursorDirection.LEFT) }
         verify(atLeast = 1) { mockTextEditorEngine.getCursorPosition() }
@@ -195,6 +211,9 @@ class EditorViewModelCursorTest : BaseTest() {
         // When: Move cursor left at start
         viewModel.moveCursorLeft()
 
+        // ✅ 코루틴 완료 대기 (추가)
+        advanceUntilIdle()
+
         // Then: moveCursor is called, but cursor doesn't actually move
         // (TextEditorEngine handles boundary condition)
         verify { mockTextEditorEngine.moveCursor(CursorDirection.LEFT) }
@@ -214,6 +233,9 @@ class EditorViewModelCursorTest : BaseTest() {
 
         // When: Move cursor right
         viewModel.moveCursorRight()
+
+        // ✅ 코루틴 완료 대기 (추가)
+        advanceUntilIdle()
 
         // Then: Verify moveCursor was called with RIGHT direction
         verify { mockTextEditorEngine.moveCursor(CursorDirection.RIGHT) }
@@ -240,6 +262,9 @@ class EditorViewModelCursorTest : BaseTest() {
         // When: Move cursor right
         viewModel.moveCursorRight()
 
+        // ✅ 코루틴 완료 대기 (추가)
+        advanceUntilIdle()
+
         // Then: Verify moveCursor was called and crosses run boundary
         verify { mockTextEditorEngine.moveCursor(CursorDirection.RIGHT) }
         verify(atLeast = 1) { mockTextEditorEngine.getCursorPosition() }
@@ -259,6 +284,9 @@ class EditorViewModelCursorTest : BaseTest() {
 
         // When: Move cursor right at end
         viewModel.moveCursorRight()
+
+        // ✅ 코루틴 완료 대기 (추가)
+        advanceUntilIdle()
 
         // Then: moveCursor is called, but cursor doesn't actually move
         // (TextEditorEngine handles boundary condition)
@@ -284,6 +312,9 @@ class EditorViewModelCursorTest : BaseTest() {
         // When: Move cursor up on first line
         viewModel.moveCursorUp()
 
+        // ✅ 코루틴 완료 대기 (추가)
+        advanceUntilIdle()
+
         // Then: Cursor doesn't move (stays on first paragraph)
         verify { mockTextEditorEngine.getCursorPosition() }
         // moveCursorUp() detects first paragraph and doesn't call moveCursor
@@ -291,26 +322,24 @@ class EditorViewModelCursorTest : BaseTest() {
 
     @Test
     fun `testMoveCursorUp_acrossParagraphs - cursor moves to previous paragraph`() = runTest {
-        // Given: Cursor on second paragraph
-        val secondLinePosition = CursorPosition(
-            section = testSection,
-            paragraph = testParagraph2,
-            offset = 5
-        )
-        val afterMovePosition = CursorPosition(
-            section = testSection,
-            paragraph = testParagraph1,
-            offset = 5  // Maintains horizontal position if possible
-        )
-        every { mockTextEditorEngine.getCursorPosition() } returnsMany listOf(secondLinePosition, afterMovePosition)
-
         // Mock TextEditorEngine to handle cursor repositioning
         every { mockTextEditorEngine.setCursorPosition(any()) } just Runs
 
         val viewModel = createViewModel()
 
+        // Given: Cursor on second paragraph (setUp 후 설정)
+        val secondLinePosition = CursorPosition(
+            section = testSection,
+            paragraph = testParagraph2,
+            offset = 5
+        )
+        every { mockTextEditorEngine.getCursorPosition() } returns secondLinePosition
+
         // When: Move cursor up from second paragraph
         viewModel.moveCursorUp()
+
+        // ✅ 코루틴 완료 대기 (추가)
+        advanceUntilIdle()
 
         // Then: Cursor moves to previous paragraph
         verify { mockTextEditorEngine.setCursorPosition(any()) }
@@ -330,6 +359,9 @@ class EditorViewModelCursorTest : BaseTest() {
 
         // When: Move cursor up at document start
         viewModel.moveCursorUp()
+
+        // ✅ 코루틴 완료 대기 (추가)
+        advanceUntilIdle()
 
         // Then: No cursor movement
         verify { mockTextEditorEngine.getCursorPosition() }
@@ -352,6 +384,9 @@ class EditorViewModelCursorTest : BaseTest() {
         // When: Move cursor down on last line
         viewModel.moveCursorDown()
 
+        // ✅ 코루틴 완료 대기 (추가)
+        advanceUntilIdle()
+
         // Then: Cursor doesn't move (stays on last paragraph)
         verify { mockTextEditorEngine.getCursorPosition() }
         // moveCursorDown() detects last paragraph and doesn't call moveCursor
@@ -359,26 +394,24 @@ class EditorViewModelCursorTest : BaseTest() {
 
     @Test
     fun `testMoveCursorDown_acrossParagraphs - cursor moves to next paragraph`() = runTest {
-        // Given: Cursor on first paragraph
-        val firstLinePosition = CursorPosition(
-            section = testSection,
-            paragraph = testParagraph1,
-            offset = 5
-        )
-        val afterMovePosition = CursorPosition(
-            section = testSection,
-            paragraph = testParagraph2,
-            offset = 5  // Maintains horizontal position if possible
-        )
-        every { mockTextEditorEngine.getCursorPosition() } returnsMany listOf(firstLinePosition, afterMovePosition)
-
         // Mock TextEditorEngine to handle cursor repositioning
         every { mockTextEditorEngine.setCursorPosition(any()) } just Runs
 
         val viewModel = createViewModel()
 
+        // Given: Cursor on first paragraph (setUp 후 설정)
+        val firstLinePosition = CursorPosition(
+            section = testSection,
+            paragraph = testParagraph1,
+            offset = 5
+        )
+        every { mockTextEditorEngine.getCursorPosition() } returns firstLinePosition
+
         // When: Move cursor down from first paragraph
         viewModel.moveCursorDown()
+
+        // ✅ 코루틴 완료 대기 (추가)
+        advanceUntilIdle()
 
         // Then: Cursor moves to next paragraph
         verify { mockTextEditorEngine.setCursorPosition(any()) }
@@ -398,6 +431,9 @@ class EditorViewModelCursorTest : BaseTest() {
 
         // When: Move cursor down at document end
         viewModel.moveCursorDown()
+
+        // ✅ 코루틴 완료 대기 (추가)
+        advanceUntilIdle()
 
         // Then: No cursor movement
         verify { mockTextEditorEngine.getCursorPosition() }
@@ -434,28 +470,30 @@ class EditorViewModelCursorTest : BaseTest() {
         )
         every { mockPositionCalculator.hitTest(touchX, touchY, viewportState) } returns hitResult
 
-        // Mock DocumentPosition creation and cursor setting
-        val documentPosition = DocumentPosition(
-            section = testSection,
-            paragraph = testParagraph1,
-            run = testRun1_1,
-            offset = 3
-        )
+        // Mock cursor setting
         every { mockTextEditorEngine.setCursorPosition(any()) } just Runs
-        every { mockTextEditorEngine.getCursorPosition() } returns CursorPosition(
-            section = testSection,
-            paragraph = testParagraph1,
-            offset = 3
-        )
 
         val viewModel = createViewModel()
 
         // When: Set cursor by screen touch
         viewModel.setCursorByScreenTouch(touchX, touchY, viewportState)
 
+        // ✅ 코루틴 완료 대기 (추가)
+        advanceUntilIdle()
+
         // Then: Hit test performed and cursor moved to correct position
         verify { mockPositionCalculator.hitTest(touchX, touchY, viewportState) }
         verify { mockTextEditorEngine.setCursorPosition(any()) }
+
+        // ✅ 추가 검증: 정확한 DocumentPosition 전달 확인
+        verify {
+            mockTextEditorEngine.setCursorPosition(
+                match { position ->
+                    position.paragraph == testParagraph1 &&
+                    position.offset == 3
+                }
+            )
+        }
     }
 
     @Test
@@ -478,20 +516,28 @@ class EditorViewModelCursorTest : BaseTest() {
         every { mockPositionCalculator.hitTest(touchX, touchY, viewportState) } returns hitResult
 
         every { mockTextEditorEngine.setCursorPosition(any()) } just Runs
-        every { mockTextEditorEngine.getCursorPosition() } returns CursorPosition(
-            section = testSection,
-            paragraph = testParagraph1,
-            offset = 5
-        )
 
         val viewModel = createViewModel()
 
         // When: Set cursor by screen touch
         viewModel.setCursorByScreenTouch(touchX, touchY, viewportState)
 
+        // ✅ 코루틴 완료 대기 (추가)
+        advanceUntilIdle()
+
         // Then: Cursor set to nearest character position
         verify { mockPositionCalculator.hitTest(touchX, touchY, viewportState) }
         verify { mockTextEditorEngine.setCursorPosition(any()) }
+
+        // ✅ 추가 검증: 정확한 DocumentPosition 전달 확인
+        verify {
+            mockTextEditorEngine.setCursorPosition(
+                match { position ->
+                    position.paragraph == testParagraph1 &&
+                    position.offset == 5
+                }
+            )
+        }
     }
 
     // ========================================================================
@@ -504,14 +550,18 @@ class EditorViewModelCursorTest : BaseTest() {
     fun `testClearSelection_removesSelection - clears selection state`() = runTest {
         // Given: Document with selection
         every { mockSelectionManager.hasSelection() } returns true
-        val viewModel = createViewModel()
 
         // Mock clearSelection
         @Suppress("DEPRECATION")
         every { mockSelectionManager.clearSelection() } just Runs
 
+        val viewModel = createViewModel()
+
         // When: Clear selection
         viewModel.clearSelection()
+
+        // ✅ 코루틴 완료 대기 (추가)
+        advanceUntilIdle()
 
         // Then: SelectionManager.clearSelection() called
         @Suppress("DEPRECATION")
@@ -524,8 +574,20 @@ class EditorViewModelCursorTest : BaseTest() {
 
     /**
      * Create EditorViewModel with mocked dependencies
+     *
+     * DOCUNOTE-64 Stage 6: CursorViewModel을 실제 인스턴스로 생성하여 테스트
      */
     private fun createViewModel(): EditorViewModel {
+        // ✅ 실제 CursorViewModel 생성 (mock 대신)
+        val realCursorViewModel = CursorViewModel(
+            textEditorEngine = mockTextEditorEngine,
+            cursorManager = mockCursorManager,
+            positionCalculator = mockPositionCalculator,
+            viewModelScope = kotlinx.coroutines.CoroutineScope(testDispatcher),  // testDispatcher 전달
+            onCursorPositionUpdated = { /* no-op for test */ },
+            onRenderRequested = { /* no-op for test */ }
+        )
+
         return EditorViewModel(
             textEditorEngine = mockTextEditorEngine,
             renderingPipeline = mockRenderingPipeline,
@@ -538,7 +600,7 @@ class EditorViewModelCursorTest : BaseTest() {
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
             documentManager = mockk(relaxed = true),  // DOCUNOTE-64 Stage 1
-            cursorViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 2
+            cursorViewModel = realCursorViewModel,  // ✅ 실제 인스턴스 전달
             textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
             formattingViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 4
             paragraphViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 5

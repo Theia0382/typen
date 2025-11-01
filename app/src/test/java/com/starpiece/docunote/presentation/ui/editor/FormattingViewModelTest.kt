@@ -44,6 +44,9 @@ class FormattingViewModelTest : BaseTest() {
 
     private val testDispatcher = StandardTestDispatcher()
 
+    // ✅ Class field for currentFormat (accessible from all tests)
+    private var currentFormat = SimpleTextFormat()
+
     @Before
     fun setup() {
         Dispatchers.setMain(testDispatcher)
@@ -53,7 +56,7 @@ class FormattingViewModelTest : BaseTest() {
         viewModelScope = CoroutineScope(testDispatcher)
 
         // Mock callbacks
-        var currentFormat = SimpleTextFormat()
+        // ✅ Lambda references class field (will read latest value)
         getCurrentFormatMock = { currentFormat }
         onViewStateUpdatedMock = mockk()
         every { onViewStateUpdatedMock(any(), any()) } just Runs
@@ -110,8 +113,8 @@ class FormattingViewModelTest : BaseTest() {
     @Test
     fun `toggleBold should toggle bold state from true to false`() = runTest(testDispatcher) {
         // Given
-        var currentFormat = SimpleTextFormat(isBold = true)
-        getCurrentFormatMock = { currentFormat }
+        // ✅ Update class field (lambda will read this value)
+        currentFormat = SimpleTextFormat(isBold = true)
 
         // When
         formattingViewModel.toggleBold()
@@ -148,8 +151,8 @@ class FormattingViewModelTest : BaseTest() {
     @Test
     fun `toggleItalic should toggle italic state from true to false`() = runTest(testDispatcher) {
         // Given
-        var currentFormat = SimpleTextFormat(isItalic = true)
-        getCurrentFormatMock = { currentFormat }
+        // ✅ Update class field (lambda will read this value)
+        currentFormat = SimpleTextFormat(isItalic = true)
 
         // When
         formattingViewModel.toggleItalic()
@@ -186,8 +189,8 @@ class FormattingViewModelTest : BaseTest() {
     @Test
     fun `toggleUnderline should toggle underline state from true to false`() = runTest(testDispatcher) {
         // Given
-        var currentFormat = SimpleTextFormat(isUnderline = true)
-        getCurrentFormatMock = { currentFormat }
+        // ✅ Update class field (lambda will read this value)
+        currentFormat = SimpleTextFormat(isUnderline = true)
 
         // When
         formattingViewModel.toggleUnderline()
@@ -223,8 +226,8 @@ class FormattingViewModelTest : BaseTest() {
     @Test
     fun `setFontSize should preserve other format properties`() = runTest(testDispatcher) {
         // Given
-        var currentFormat = SimpleTextFormat(isBold = true, isItalic = true)
-        getCurrentFormatMock = { currentFormat }
+        // ✅ Update class field (lambda will read this value)
+        currentFormat = SimpleTextFormat(isBold = true, isItalic = true)
         val newSize = FontSize.SMALL
 
         // When
@@ -261,8 +264,8 @@ class FormattingViewModelTest : BaseTest() {
     @Test
     fun `setFontFamily should preserve other format properties`() = runTest(testDispatcher) {
         // Given
-        var currentFormat = SimpleTextFormat(isBold = true, fontSize = FontSize.LARGE)
-        getCurrentFormatMock = { currentFormat }
+        // ✅ Update class field (lambda will read this value)
+        currentFormat = SimpleTextFormat(isBold = true, fontSize = FontSize.LARGE)
         val newFamily = FontFamily.MONOSPACE
 
         // When

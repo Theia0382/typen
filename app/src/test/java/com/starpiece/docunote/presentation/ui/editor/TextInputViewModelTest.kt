@@ -17,6 +17,7 @@ import org.junit.Before
 import org.junit.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 
@@ -227,8 +228,11 @@ class TextInputViewModelTest : BaseTest() {
         // Then
         verify(textEditorEngine).insertText("H")
         verify(textEditorEngine).insertText("e")
-        verify(textEditorEngine).insertText("l")
+        // ✅ "l" is inserted twice (lines 222, 223), so verify 2 times
+        verify(textEditorEngine, times(2)).insertText("l")
         verify(textEditorEngine).insertText("o")
+        // ✅ calculateLayout is called 5 times (once per insertText)
+        verify(layoutEngine, times(5)).calculateLayout(any())
         assert(cursorPositionUpdatedCount == 5) { "Expected cursorPositionUpdated to be called 5 times" }
         assert(viewStateUpdatedCount == 5) { "Expected viewStateUpdated to be called 5 times" }
     }
@@ -246,7 +250,8 @@ class TextInputViewModelTest : BaseTest() {
         // Then
         verify(textEditorEngine).insertText("Test")
         verify(textEditorEngine).deleteText(DeleteDirection.BACKWARD)
-        verify(layoutEngine).calculateLayout(any())
+        // ✅ calculateLayout is called twice (insertText + deleteText)
+        verify(layoutEngine, times(2)).calculateLayout(any())
         assert(cursorPositionUpdatedCount == 2) { "Expected cursorPositionUpdated to be called twice" }
         assert(viewStateUpdatedCount == 2) { "Expected viewStateUpdated to be called twice" }
     }
@@ -264,7 +269,8 @@ class TextInputViewModelTest : BaseTest() {
         // Then
         verify(textEditorEngine).createNewParagraph()
         verify(textEditorEngine).insertText("New line")
-        verify(layoutEngine).calculateLayout(any())
+        // ✅ calculateLayout is called twice (createNewParagraph + insertText)
+        verify(layoutEngine, times(2)).calculateLayout(any())
         assert(cursorPositionUpdatedCount == 2) { "Expected cursorPositionUpdated to be called twice" }
         assert(viewStateUpdatedCount == 2) { "Expected viewStateUpdated to be called twice" }
     }
