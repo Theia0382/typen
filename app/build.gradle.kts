@@ -88,7 +88,7 @@ tasks.register<JacocoReport>("jacocoTestReport") {
         "**/databinding/*"
     )
 
-    val debugTree = fileTree("${project.buildDir}/tmp/kotlin-classes/debug") {
+    val debugTree = fileTree("${project.layout.buildDirectory.get()}/tmp/kotlin-classes/debug") {
         exclude(fileFilter)
     }
 
@@ -96,9 +96,18 @@ tasks.register<JacocoReport>("jacocoTestReport") {
 
     sourceDirectories.setFrom(files(mainSrc))
     classDirectories.setFrom(files(debugTree))
-    executionData.setFrom(fileTree(project.buildDir) {
+    executionData.setFrom(fileTree(project.layout.buildDirectory.get()) {
         include("jacoco/testDebugUnitTest.exec")
     })
+}
+
+// 통합 커버리지 측정 태스크: 테스트 실행 + 리포트 생성
+tasks.register("testDebugUnitTestCoverage") {
+    group = "verification"
+    description = "Run unit tests and generate Jacoco coverage report"
+
+    dependsOn("testDebugUnitTest")
+    finalizedBy("jacocoTestReport")
 }
 
 dependencies {

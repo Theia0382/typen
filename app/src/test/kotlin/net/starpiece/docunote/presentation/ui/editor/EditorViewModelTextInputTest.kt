@@ -11,17 +11,21 @@ import com.starpiece.docunote.domain.editor.SelectionManager
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.editor.model.CursorPosition
 import com.starpiece.docunote.domain.editor.model.DeleteDirection
+import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.ui.EditorViewModel
 import com.starpiece.docunote.presentation.ui.editor.DocumentManager
+import com.starpiece.docunote.presentation.ui.editor.FormattingViewModel
+import com.starpiece.docunote.presentation.ui.editor.TextInputViewModel
 import com.starpiece.docunote.ui.contextmenu.ContextMenuManager
 import io.mockk.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -53,7 +57,7 @@ import com.starpiece.docunote.BaseTest
 @OptIn(ExperimentalCoroutinesApi::class)
 class EditorViewModelTextInputTest : BaseTest() {
 
-    // Mocks
+    // Mocks (Domain layer only)
     private lateinit var mockDocumentRepository: DocumentRepository
     private lateinit var mockTextEditorEngine: TextEditorEngine
     private lateinit var mockLayoutEngine: LayoutEngine
@@ -63,7 +67,13 @@ class EditorViewModelTextInputTest : BaseTest() {
     private lateinit var mockSelectionManager: SelectionManager
     private lateinit var mockContextMenuManager: ContextMenuManager
     private lateinit var mockPositionCalculator: PositionCalculator
-    private lateinit var mockDocumentManager: DocumentManager
+
+    // Real ViewModel instances (Presentation layer) - DOCUNOTE-64 Stage 2.1
+    private lateinit var realTextInputViewModel: TextInputViewModel
+    private lateinit var realFormattingViewModel: FormattingViewModel
+
+    // Closure Capture for FormattingViewModel (DOCUNOTE-64 Stage 2 Phase 2.5)
+    private var currentFormat = SimpleTextFormat()
 
     // Test Data
     private lateinit var testDocument: Document
@@ -75,14 +85,14 @@ class EditorViewModelTextInputTest : BaseTest() {
     private lateinit var testRun2_1: Run  // Paragraph2, Run1: "Second Line"
 
     // Test Dispatcher
-    private val testDispatcher = UnconfinedTestDispatcher()
+    private val testDispatcher = StandardTestDispatcher()
 
     @Before
     fun setUp() {
         // Set Main dispatcher for testing
         Dispatchers.setMain(testDispatcher)
 
-        // Create mocks
+        // Create mocks (Domain layer)
         mockDocumentRepository = mockk(relaxed = true)
         mockTextEditorEngine = mockk(relaxed = true)
         mockLayoutEngine = mockk(relaxed = true)
@@ -92,7 +102,6 @@ class EditorViewModelTextInputTest : BaseTest() {
         mockSelectionManager = mockk(relaxed = true)
         mockContextMenuManager = mockk(relaxed = true)
         mockPositionCalculator = mockk(relaxed = true)
-        mockDocumentManager = mockk(relaxed = true)
 
         // Create test document structure with multiple runs and paragraphs
         testDocument = Document(id = "doc-test")
@@ -117,6 +126,27 @@ class EditorViewModelTextInputTest : BaseTest() {
         every { mockTextEditorEngine.getDocument() } returns testDocument
         every { mockSelectionManager.hasSelection() } returns false
         every { mockLayoutEngine.calculateLayout(any()) } just Runs
+
+        // Create real TextInputViewModel instance (DOCUNOTE-64 Stage 2.1)
+        realTextInputViewModel = TextInputViewModel(
+            textEditorEngine = mockTextEditorEngine,
+            layoutEngine = mockLayoutEngine,
+            viewModelScope = kotlinx.coroutines.CoroutineScope(testDispatcher),
+            onCursorPositionUpdated = { /* no-op for test */ },
+            onViewStateUpdated = { /* no-op for test */ }
+        )
+
+        // Create real FormattingViewModel instance with Closure Capture pattern (DOCUNOTE-64 Stage 2 Phase 2.5)
+        realFormattingViewModel = FormattingViewModel(
+            textEditorEngine = mockTextEditorEngine,
+            selectionManager = mockSelectionManager,
+            viewModelScope = kotlinx.coroutines.CoroutineScope(testDispatcher),
+            getCurrentFormat = { currentFormat },  // Closure Capture
+            onViewStateUpdated = { format, _ ->
+                format?.let { currentFormat = it }  // Update captured format
+            },
+            onRenderRequested = { /* no-op for test */ }
+        )
     }
 
     @After
@@ -152,6 +182,9 @@ class EditorViewModelTextInputTest : BaseTest() {
         // When: Insert text into empty run
         viewModel.insertText("A")
 
+        // Wait for coroutine completion (DOCUNOTE-64 Stage 2.1)
+        advanceUntilIdle()
+
         // Then: Verify insertText was called
         verify { mockTextEditorEngine.insertText("A") }
         verify { mockLayoutEngine.calculateLayout(testDocument) }
@@ -173,6 +206,9 @@ class EditorViewModelTextInputTest : BaseTest() {
         // When: Insert text in middle
         viewModel.insertText("X")
 
+        // Wait for coroutine completion (DOCUNOTE-64 Stage 2.1)
+        advanceUntilIdle()
+
         // Then: Verify insertText was called
         verify { mockTextEditorEngine.insertText("X") }
         verify { mockLayoutEngine.calculateLayout(testDocument) }
@@ -193,6 +229,9 @@ class EditorViewModelTextInputTest : BaseTest() {
 
         // When: Insert text at boundary
         viewModel.insertText("X")
+
+        // Wait for coroutine completion (DOCUNOTE-64 Stage 2.1)
+        advanceUntilIdle()
 
         // Then: Verify insertText was called
         verify { mockTextEditorEngine.insertText("X") }
@@ -216,6 +255,9 @@ class EditorViewModelTextInputTest : BaseTest() {
         // When: Insert text with selection
         viewModel.insertText("X")
 
+        // Wait for coroutine completion (DOCUNOTE-64 Stage 2.1)
+        advanceUntilIdle()
+
         // Then: Verify insertText was called (TextEditorEngine handles selection replacement)
         verify { mockTextEditorEngine.insertText("X") }
         verify { mockLayoutEngine.calculateLayout(testDocument) }
@@ -232,11 +274,15 @@ class EditorViewModelTextInputTest : BaseTest() {
         )
         every { mockTextEditorEngine.getCursorPosition() } returns cursorPosition
         every { mockTextEditorEngine.insertText(any()) } just Runs
+        every { mockTextEditorEngine.applyFormat(any()) } just Runs
 
         val viewModel = createViewModel()
 
         // When: Insert text (should preserve formatting)
         viewModel.insertText("X")
+
+        // Wait for coroutine completion (DOCUNOTE-64 Stage 2 Phase 2.5)
+        advanceUntilIdle()
 
         // Then: Verify insertText was called
         // (TextEditorEngine is responsible for preserving formatting)
@@ -275,11 +321,15 @@ class EditorViewModelTextInputTest : BaseTest() {
         )
         every { mockTextEditorEngine.getCursorPosition() } returns cursorPosition
         every { mockTextEditorEngine.insertText(any()) } just Runs
+        every { mockTextEditorEngine.applyFormat(any()) } just Runs
 
         val viewModel = createViewModel()
 
         // When: Insert special characters (emoji, punctuation, etc.)
         viewModel.insertText("!@#$%")
+
+        // Wait for coroutine completion (DOCUNOTE-64 Stage 2 Phase 2.5)
+        advanceUntilIdle()
 
         // Then: Verify insertText was called
         verify { mockTextEditorEngine.insertText("!@#$%") }
@@ -306,6 +356,9 @@ class EditorViewModelTextInputTest : BaseTest() {
         // When: Press Enter (insertText with "\n")
         viewModel.insertText("\n")
 
+        // Wait for coroutine completion (DOCUNOTE-64 Stage 2.1)
+        advanceUntilIdle()
+
         // Then: Verify createNewParagraph was called
         verify { mockTextEditorEngine.createNewParagraph() }
         verify { mockLayoutEngine.calculateLayout(testDocument) }
@@ -326,6 +379,9 @@ class EditorViewModelTextInputTest : BaseTest() {
 
         // When: Press Enter in middle of run
         viewModel.insertText("\n")
+
+        // Wait for coroutine completion (DOCUNOTE-64 Stage 2)
+        advanceUntilIdle()
 
         // Then: Verify createNewParagraph was called
         // (TextEditorEngine handles run splitting)
@@ -349,6 +405,9 @@ class EditorViewModelTextInputTest : BaseTest() {
         // When: Press Enter at paragraph end
         viewModel.insertText("\n")
 
+        // Wait for coroutine completion (DOCUNOTE-64 Stage 2)
+        advanceUntilIdle()
+
         // Then: Verify createNewParagraph was called
         verify { mockTextEditorEngine.createNewParagraph() }
         verify { mockLayoutEngine.calculateLayout(testDocument) }
@@ -365,11 +424,15 @@ class EditorViewModelTextInputTest : BaseTest() {
         )
         every { mockTextEditorEngine.getCursorPosition() } returns cursorPosition
         every { mockTextEditorEngine.createNewParagraph() } just Runs
+        every { mockTextEditorEngine.applyFormat(any()) } just Runs
 
         val viewModel = createViewModel()
 
         // When: Press Enter in formatted run
         viewModel.insertText("\n")
+
+        // Wait for coroutine completion (DOCUNOTE-64 Stage 2 Phase 2.5)
+        advanceUntilIdle()
 
         // Then: Verify createNewParagraph was called
         // (TextEditorEngine handles formatting inheritance)
@@ -397,6 +460,9 @@ class EditorViewModelTextInputTest : BaseTest() {
         // When: Delete backward
         viewModel.deleteText(DeleteDirection.BACKWARD)
 
+        // Wait for coroutine completion (DOCUNOTE-64 Stage 2.1)
+        advanceUntilIdle()
+
         // Then: Verify deleteText was called
         verify { mockTextEditorEngine.deleteText(DeleteDirection.BACKWARD) }
         verify { mockLayoutEngine.calculateLayout(testDocument) }
@@ -417,6 +483,9 @@ class EditorViewModelTextInputTest : BaseTest() {
 
         // When: Delete backward at run boundary
         viewModel.deleteText(DeleteDirection.BACKWARD)
+
+        // Wait for coroutine completion (DOCUNOTE-64 Stage 2.1)
+        advanceUntilIdle()
 
         // Then: Verify deleteText was called
         // (TextEditorEngine handles cross-run deletion)
@@ -440,6 +509,9 @@ class EditorViewModelTextInputTest : BaseTest() {
         // When: Delete backward at paragraph start
         viewModel.deleteText(DeleteDirection.BACKWARD)
 
+        // Wait for coroutine completion (DOCUNOTE-64 Stage 2.1)
+        advanceUntilIdle()
+
         // Then: Verify deleteText was called
         // (TextEditorEngine handles paragraph merging)
         verify { mockTextEditorEngine.deleteText(DeleteDirection.BACKWARD) }
@@ -457,11 +529,15 @@ class EditorViewModelTextInputTest : BaseTest() {
         )
         every { mockTextEditorEngine.getCursorPosition() } returns cursorPosition
         every { mockTextEditorEngine.deleteText(DeleteDirection.BACKWARD) } just Runs
+        every { mockTextEditorEngine.applyFormat(any()) } just Runs
 
         val viewModel = createViewModel()
 
         // When: Delete backward with selection
         viewModel.deleteText(DeleteDirection.BACKWARD)
+
+        // Wait for coroutine completion (DOCUNOTE-64 Stage 2 Phase 2.5)
+        advanceUntilIdle()
 
         // Then: Verify deleteText was called
         // (TextEditorEngine handles selection deletion)
@@ -474,7 +550,9 @@ class EditorViewModelTextInputTest : BaseTest() {
     // ========================================================================
 
     /**
-     * Create EditorViewModel with mocked dependencies
+     * Create EditorViewModel with mocked dependencies and real ViewModels
+     * DOCUNOTE-64 Stage 2.1: Use real TextInputViewModel instance
+     * DOCUNOTE-64 Stage 2 Phase 2.5: Use real FormattingViewModel instance with Closure Capture
      */
     private fun createViewModel(): EditorViewModel {
         return EditorViewModel(
@@ -487,12 +565,11 @@ class EditorViewModelTextInputTest : BaseTest() {
             strokeEngine = mockStrokeEngine,
             inputHandlerManager = null,
             selectionManager = mockSelectionManager,
-            contextMenuManager = mockContextMenuManager
-,
+            contextMenuManager = mockContextMenuManager,
             documentManager = mockk(relaxed = true),  // DOCUNOTE-64 Stage 1
             cursorViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 2
-            textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
-            formattingViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 4
+            textInputViewModel = realTextInputViewModel,  // DOCUNOTE-64 Stage 2.1: Real instance
+            formattingViewModel = realFormattingViewModel,  // DOCUNOTE-64 Stage 2 Phase 2.5: Real instance
             paragraphViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 5
         )
     }

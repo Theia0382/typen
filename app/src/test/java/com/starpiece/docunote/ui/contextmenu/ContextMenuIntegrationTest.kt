@@ -169,15 +169,25 @@ class ContextMenuIntegrationTest : BaseTest() {
             screenHeight = 1920
         )
 
+        // Debug: Print actual values
+        println("ContextMenuTest (center): position=(${ position.x}, ${position.y}), selectionBounds=$selectionBounds")
+        println("ContextMenuTest (center): centerX=${selectionBounds.centerX()}, menuWidth/2=${menuWidth/2f}")
+
         // Then: Menu positioned above selection, centered
         assertThat(position).isNotNull()
-        // X should be centered: selectionBounds.centerX() - menuWidth/2
-        val expectedX = selectionBounds.centerX() - menuWidth / 2
+        // X should be centered: selectionBounds.centerX() - menuWidth/2f
+        // centerX() = (400 + 680) / 2 = 540
+        // expectedX = 540 - 300 = 240
+        val expectedX = 240f
         assertThat(position.x).isWithin(1f).of(expectedX)
 
         // Y should be above: selectionBounds.top - menuHeight - 10
-        val expectedY = selectionBounds.top - menuHeight - 10
+        // expectedY = 900 - 432 - 10 = 458
+        val expectedY = 458f
         assertThat(position.y).isWithin(1f).of(expectedY)
+
+        // Verify PositionCalculator was not called (direct calculation)
+        // No mock verification needed - this is a pure calculation method
     }
 
     @Test
@@ -219,7 +229,14 @@ class ContextMenuIntegrationTest : BaseTest() {
 
         // Then: Menu X adjusted to stay within bounds
         assertThat(position).isNotNull()
-        assertThat(position.x).isAtLeast(10f)  // Minimum margin
+        // centerX() = (10 + 60) / 2 = 35
+        // Initial x = 35 - 300 = -265 (negative!)
+        // Adjusted x = 10 (minimum margin)
+        assertThat(position.x).isEqualTo(10f)  // Must be adjusted to minimum margin
+
+        // Y should be valid (selection.top - menuHeight - 10 = 500 - 432 - 10 = 58)
+        val expectedY = 58f
+        assertThat(position.y).isWithin(1f).of(expectedY)
     }
 
     @Test

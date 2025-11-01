@@ -19,11 +19,15 @@ import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.ui.EditorViewModel
+import com.starpiece.docunote.presentation.ui.editor.FormattingViewModel
 import com.starpiece.docunote.ui.contextmenu.ContextMenuManager
 import io.mockk.*
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -66,14 +70,20 @@ class EditorViewModelFormattingTest : BaseTest() {
     private lateinit var mockContextMenuManager: ContextMenuManager
     private lateinit var mockPositionCalculator: PositionCalculator
 
+    // Real ViewModels
+    private lateinit var realFormattingViewModel: FormattingViewModel
+
     // Test Data
     private lateinit var testDocument: Document
     private lateinit var testSection: Section
     private lateinit var testParagraph: Paragraph
     private lateinit var testRun: Run
 
+    // Current format state (for Closure Capture pattern)
+    private var currentFormat = SimpleTextFormat()
+
     // Test Dispatcher
-    private val testDispatcher = UnconfinedTestDispatcher()
+    private val testDispatcher = StandardTestDispatcher()
 
     @Before
     fun setUp() {
@@ -124,7 +134,23 @@ class EditorViewModelFormattingTest : BaseTest() {
      * Helper: EditorViewModel 인스턴스 생성
      */
     private fun createViewModel(): EditorViewModel {
-        return EditorViewModel(
+        lateinit var viewModel: EditorViewModel
+
+        // Create real FormattingViewModel with circular reference resolution
+        realFormattingViewModel = FormattingViewModel(
+            textEditorEngine = mockTextEditorEngine,
+            selectionManager = mockSelectionManager,
+            viewModelScope = CoroutineScope(testDispatcher),
+            getCurrentFormat = { currentFormat },  // Closure Capture
+            onViewStateUpdated = { format, _ ->
+                if (format != null) {
+                    currentFormat = format
+                }
+            },
+            onRenderRequested = { /* no-op for test */ }
+        )
+
+        viewModel = EditorViewModel(
             textEditorEngine = mockTextEditorEngine,
             renderingPipeline = mockRenderingPipeline,
             layoutEngine = mockLayoutEngine,
@@ -138,9 +164,11 @@ class EditorViewModelFormattingTest : BaseTest() {
             documentManager = mockk(relaxed = true),  // DOCUNOTE-64 Stage 1
             cursorViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 2
             textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
-            formattingViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 4
+            formattingViewModel = realFormattingViewModel,  // Real instance
             paragraphViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 5
         )
+
+        return viewModel
     }
 
     // =============================================================================
@@ -151,15 +179,14 @@ class EditorViewModelFormattingTest : BaseTest() {
     fun testToggleBold_appliesFormatting() = runTest {
         // Given: ViewModel with default format (Bold off)
         val viewModel = createViewModel()
-        val initialFormat = viewModel.viewState.value.currentFormat
-        assertThat(initialFormat.isBold).isFalse()
+        assertThat(currentFormat.isBold).isFalse()
 
         // When: Toggle Bold
         viewModel.toggleBold()
+        advanceUntilIdle()
 
         // Then: Bold is enabled
-        val newFormat = viewModel.viewState.value.currentFormat
-        assertThat(newFormat.isBold).isTrue()
+        assertThat(currentFormat.isBold).isTrue()
 
         // Verify: applyFormat was called on TextEditorEngine
         verify {
@@ -173,15 +200,14 @@ class EditorViewModelFormattingTest : BaseTest() {
     fun testToggleItalic_appliesFormatting() = runTest {
         // Given: ViewModel with default format (Italic off)
         val viewModel = createViewModel()
-        val initialFormat = viewModel.viewState.value.currentFormat
-        assertThat(initialFormat.isItalic).isFalse()
+        assertThat(currentFormat.isItalic).isFalse()
 
         // When: Toggle Italic
         viewModel.toggleItalic()
+        advanceUntilIdle()
 
         // Then: Italic is enabled
-        val newFormat = viewModel.viewState.value.currentFormat
-        assertThat(newFormat.isItalic).isTrue()
+        assertThat(currentFormat.isItalic).isTrue()
 
         // Verify: applyFormat was called on TextEditorEngine
         verify {
@@ -195,15 +221,14 @@ class EditorViewModelFormattingTest : BaseTest() {
     fun testToggleUnderline_appliesFormatting() = runTest {
         // Given: ViewModel with default format (Underline off)
         val viewModel = createViewModel()
-        val initialFormat = viewModel.viewState.value.currentFormat
-        assertThat(initialFormat.isUnderline).isFalse()
+        assertThat(currentFormat.isUnderline).isFalse()
 
         // When: Toggle Underline
         viewModel.toggleUnderline()
+        advanceUntilIdle()
 
         // Then: Underline is enabled
-        val newFormat = viewModel.viewState.value.currentFormat
-        assertThat(newFormat.isUnderline).isTrue()
+        assertThat(currentFormat.isUnderline).isTrue()
 
         // Verify: applyFormat was called on TextEditorEngine
         verify {
@@ -242,15 +267,14 @@ class EditorViewModelFormattingTest : BaseTest() {
     fun testSetFontFamily_changesFont() = runTest {
         // Given: ViewModel with default font (SANS_SERIF)
         val viewModel = createViewModel()
-        val initialFormat = viewModel.viewState.value.currentFormat
-        assertThat(initialFormat.fontFamily).isEqualTo(FontFamily.SANS_SERIF)
+        assertThat(currentFormat.fontFamily).isEqualTo(FontFamily.SANS_SERIF)
 
         // When: Set font to SERIF
         viewModel.setFontFamily(FontFamily.SERIF)
+        advanceUntilIdle()
 
         // Then: Font family is changed
-        val newFormat = viewModel.viewState.value.currentFormat
-        assertThat(newFormat.fontFamily).isEqualTo(FontFamily.SERIF)
+        assertThat(currentFormat.fontFamily).isEqualTo(FontFamily.SERIF)
 
         // Verify: applyFormat was called with correct font
         verify {
@@ -264,15 +288,14 @@ class EditorViewModelFormattingTest : BaseTest() {
     fun testSetFontSize_changesSize() = runTest {
         // Given: ViewModel with default font size (NORMAL)
         val viewModel = createViewModel()
-        val initialFormat = viewModel.viewState.value.currentFormat
-        assertThat(initialFormat.fontSize).isEqualTo(FontSize.NORMAL)
+        assertThat(currentFormat.fontSize).isEqualTo(FontSize.NORMAL)
 
         // When: Set font size to LARGE
         viewModel.setFontSize(FontSize.LARGE)
+        advanceUntilIdle()
 
         // Then: Font size is changed
-        val newFormat = viewModel.viewState.value.currentFormat
-        assertThat(newFormat.fontSize).isEqualTo(FontSize.LARGE)
+        assertThat(currentFormat.fontSize).isEqualTo(FontSize.LARGE)
 
         // Verify: applyFormat was called with correct size
         verify {
@@ -368,13 +391,14 @@ class EditorViewModelFormattingTest : BaseTest() {
 
         // When: Apply Bold and Italic together
         viewModel.toggleBold()
+        advanceUntilIdle()
         viewModel.toggleItalic()
+        advanceUntilIdle()
 
         // Then: Both formats are active
-        val format = viewModel.viewState.value.currentFormat
-        assertThat(format.isBold).isTrue()
-        assertThat(format.isItalic).isTrue()
-        assertThat(format.isUnderline).isFalse()  // Not applied
+        assertThat(currentFormat.isBold).isTrue()
+        assertThat(currentFormat.isItalic).isTrue()
+        assertThat(currentFormat.isUnderline).isFalse()  // Not applied
 
         // Verify: applyFormat was called twice
         verify(exactly = 2) {

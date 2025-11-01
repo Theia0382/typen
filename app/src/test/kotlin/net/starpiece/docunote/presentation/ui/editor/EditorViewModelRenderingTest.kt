@@ -21,11 +21,13 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.ui.EditorViewModel
 import com.starpiece.docunote.presentation.ui.editor.DocumentManager
+import com.starpiece.docunote.presentation.ui.editor.TextInputViewModel
 import com.starpiece.docunote.ui.contextmenu.ContextMenuManager
 import io.mockk.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -61,7 +63,7 @@ import com.starpiece.docunote.BaseTest
 @OptIn(ExperimentalCoroutinesApi::class)
 class EditorViewModelRenderingTest : BaseTest() {
 
-    // Mocks
+    // Mocks (Domain layer only)
     private lateinit var mockDocumentRepository: DocumentRepository
     private lateinit var mockTextEditorEngine: TextEditorEngine
     private lateinit var mockLayoutEngine: LayoutEngine
@@ -71,7 +73,6 @@ class EditorViewModelRenderingTest : BaseTest() {
     private lateinit var mockSelectionManager: SelectionManager
     private lateinit var mockContextMenuManager: ContextMenuManager
     private lateinit var mockPositionCalculator: PositionCalculator
-    private lateinit var mockDocumentManager: DocumentManager
 
     // Test Data
     private lateinit var testDocument: Document
@@ -84,14 +85,14 @@ class EditorViewModelRenderingTest : BaseTest() {
     private lateinit var testRun3: Run
 
     // Test Dispatcher
-    private val testDispatcher = UnconfinedTestDispatcher()
+    private val testDispatcher = StandardTestDispatcher()
 
     @Before
     fun setUp() {
         // Set Main dispatcher for testing
         Dispatchers.setMain(testDispatcher)
 
-        // Create mocks
+        // Create mocks (Domain layer)
         mockDocumentRepository = mockk(relaxed = true)
         mockTextEditorEngine = mockk(relaxed = true)
         mockLayoutEngine = mockk(relaxed = true)
@@ -101,7 +102,6 @@ class EditorViewModelRenderingTest : BaseTest() {
         mockSelectionManager = mockk(relaxed = true)
         mockContextMenuManager = mockk(relaxed = true)
         mockPositionCalculator = mockk(relaxed = true)
-        mockDocumentManager = mockk(relaxed = true)
 
         // Create test document structure
         testDocument = Document(id = "doc-test")
@@ -147,9 +147,23 @@ class EditorViewModelRenderingTest : BaseTest() {
 
     /**
      * Helper: EditorViewModel 인스턴스 생성
+     * DOCUNOTE-64 Stage 2.1: Use real TextInputViewModel instance with proper callback connection
      */
     private fun createViewModel(): EditorViewModel {
-        return EditorViewModel(
+        // lateinit var to resolve circular dependency (callback needs viewModel reference)
+        lateinit var viewModel: EditorViewModel
+
+        // Create real TextInputViewModel with callback connected to viewModel.triggerRender()
+        val textInputViewModel = TextInputViewModel(
+            textEditorEngine = mockTextEditorEngine,
+            layoutEngine = mockLayoutEngine,
+            viewModelScope = kotlinx.coroutines.CoroutineScope(testDispatcher),
+            onCursorPositionUpdated = { /* no-op for test */ },
+            onViewStateUpdated = { viewModel.triggerRender() }  // ← Trigger renderVersion increment
+        )
+
+        // Create EditorViewModel and initialize lateinit var
+        viewModel = EditorViewModel(
             textEditorEngine = mockTextEditorEngine,
             renderingPipeline = mockRenderingPipeline,
             layoutEngine = mockLayoutEngine,
@@ -159,14 +173,15 @@ class EditorViewModelRenderingTest : BaseTest() {
             strokeEngine = mockStrokeEngine,
             inputHandlerManager = null,
             selectionManager = mockSelectionManager,
-            contextMenuManager = mockContextMenuManager
-,
+            contextMenuManager = mockContextMenuManager,
             documentManager = mockk(relaxed = true),  // DOCUNOTE-64 Stage 1
             cursorViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 2
-            textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
+            textInputViewModel = textInputViewModel,  // Use newly created instance with proper callback
             formattingViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 4
             paragraphViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 5
         )
+
+        return viewModel
     }
 
     // =============================================================================
@@ -460,6 +475,9 @@ class EditorViewModelRenderingTest : BaseTest() {
 
         // When: Insert text (simulated)
         viewModel.insertText("New text")
+
+        // Wait for coroutine completion (DOCUNOTE-64 Stage 2.1)
+        advanceUntilIdle()
 
         // Then: Render version incremented (layout changed)
         val newVersion = viewModel.viewState.value.renderVersion

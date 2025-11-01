@@ -64,7 +64,7 @@ class EditorViewModelDocumentTest : BaseTest() {
     // Test Dispatcher
     private val testDispatcher = StandardTestDispatcher()
 
-    // Mocks
+    // Mocks (Domain layer only)
     private lateinit var mockDocumentRepository: DocumentRepository
     private lateinit var mockTextEditorEngine: TextEditorEngine
     private lateinit var mockLayoutEngine: LayoutEngine
@@ -73,7 +73,9 @@ class EditorViewModelDocumentTest : BaseTest() {
     private lateinit var mockStrokeEngine: StrokeEngine
     private lateinit var mockSelectionManager: SelectionManager
     private lateinit var mockContextMenuManager: ContextMenuManager
-    private lateinit var mockDocumentManager: com.starpiece.docunote.presentation.ui.editor.DocumentManager  // DOCUNOTE-64 Stage 1
+
+    // Real ViewModel instances (Presentation layer) - DOCUNOTE-64 Stage 2.1
+    private lateinit var realDocumentManager: com.starpiece.docunote.presentation.ui.editor.DocumentManager
 
     // Test Data
     private lateinit var testDocument: Document
@@ -84,7 +86,8 @@ class EditorViewModelDocumentTest : BaseTest() {
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
-        // Create mocks
+
+        // Create mocks (Domain layer)
         mockDocumentRepository = mockk(relaxed = true)
         mockTextEditorEngine = mockk(relaxed = true)
         mockLayoutEngine = mockk(relaxed = true)
@@ -93,7 +96,6 @@ class EditorViewModelDocumentTest : BaseTest() {
         mockStrokeEngine = mockk(relaxed = true)
         mockSelectionManager = mockk(relaxed = true)
         mockContextMenuManager = mockk(relaxed = true)
-        mockDocumentManager = mockk(relaxed = true)  // DOCUNOTE-64 Stage 1
 
         // Create test document structure
         testDocument = Document(id = "doc-test")
@@ -115,6 +117,15 @@ class EditorViewModelDocumentTest : BaseTest() {
         every { mockTextEditorEngine.getCursorPosition() } returns testCursorPosition
         every { mockCursorManager.getPosition() } returns testCursorPosition
         every { mockSelectionManager.hasSelection() } returns false
+        every { mockLayoutEngine.calculateLayout(any()) } just Runs
+
+        // Create real DocumentManager instance (DOCUNOTE-64 Stage 2.1)
+        realDocumentManager = com.starpiece.docunote.presentation.ui.editor.DocumentManager(
+            textEditorEngine = mockTextEditorEngine,
+            documentRepository = mockDocumentRepository,
+            layoutEngine = mockLayoutEngine,
+            onDocumentChanged = { /* no-op for test */ }
+        )
     }
 
     // ========================================================================
@@ -172,6 +183,9 @@ class EditorViewModelDocumentTest : BaseTest() {
         // When: Save document
         viewModel.saveDocument(savePath)
 
+        // Wait for coroutine completion (DOCUNOTE-64 Stage 2.1)
+        advanceUntilIdle()
+
         // Then: Verify repository was called with correct parameters
         coVerify { mockDocumentRepository.saveDocument(testDocument, savePath) }
     }
@@ -208,6 +222,7 @@ class EditorViewModelDocumentTest : BaseTest() {
         // When/Then: IOException is thrown
         try {
             viewModel.saveDocument(invalidPath)
+            advanceUntilIdle()  // DOCUNOTE-64 Stage 2.1
             assertThat(false).isTrue()
         } catch (e: IOException) {
             assertThat(e.message).contains("Invalid path")
@@ -223,9 +238,11 @@ class EditorViewModelDocumentTest : BaseTest() {
         // First save
         coEvery { mockDocumentRepository.saveDocument(any(), any()) } just Runs
         viewModel.saveDocument(existingPath)
+        advanceUntilIdle()  // DOCUNOTE-64 Stage 2.1
 
         // When: Save again to same path (overwrite)
         viewModel.saveDocument(existingPath)
+        advanceUntilIdle()  // DOCUNOTE-64 Stage 2.1
 
         // Then: Should succeed and repository called twice
         coVerify(exactly = 2) { mockDocumentRepository.saveDocument(testDocument, existingPath) }
@@ -259,6 +276,9 @@ class EditorViewModelDocumentTest : BaseTest() {
         // When: Load document
         viewModel.loadDocument(loadPath)
 
+        // Wait for coroutine completion (DOCUNOTE-64 Stage 2.1)
+        advanceUntilIdle()
+
         // Then: Verify repository and engine calls
         coVerify { mockDocumentRepository.loadDocument(loadPath) }
         verify { mockLayoutEngine.calculateLayout(loadedDocument) }
@@ -281,6 +301,7 @@ class EditorViewModelDocumentTest : BaseTest() {
         // When/Then: FileNotFoundException is thrown
         try {
             viewModel.loadDocument(nonExistentPath)
+            advanceUntilIdle()  // DOCUNOTE-64 Stage 2.1
             assertThat(false).isTrue()
         } catch (e: FileNotFoundException) {
             assertThat(e.message).contains("File not found")
@@ -529,7 +550,8 @@ class EditorViewModelDocumentTest : BaseTest() {
     // ========================================================================
 
     /**
-     * Create EditorViewModel with mocked dependencies
+     * Create EditorViewModel with mocked dependencies and real ViewModels
+     * DOCUNOTE-64 Stage 2.1: Use real DocumentManager instance
      */
     private fun createViewModel(): EditorViewModel {
         val mockPositionCalculator = mockk<com.starpiece.docunote.domain.layout.PositionCalculator>(relaxed = true)
@@ -545,7 +567,7 @@ class EditorViewModelDocumentTest : BaseTest() {
             inputHandlerManager = null,
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            documentManager = mockDocumentManager,  // DOCUNOTE-64 Stage 1
+            documentManager = realDocumentManager,  // DOCUNOTE-64 Stage 2.1: Real instance
             cursorViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 2
             textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
             formattingViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 4
