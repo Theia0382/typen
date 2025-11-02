@@ -478,10 +478,31 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
      * - lifecycleScope 자동 정리 (메모리 누수 방지)
      */
     private fun observeViewModel() {
-        // Phase 3 Stage 6: Use legacyViewModel for StateFlows (temporary)
-        // These StateFlows will be migrated to specialized ViewModels in Phase 4
+        // DOCUNOTE-64 Stage 8-4: 개별 ViewModel StateFlow 구독
+        // EditorViewState 분해: 13개 필드 → 5개 ViewState로 마이그레이션
 
-        // 단일 collect로 모든 상태 감시
+        // ========================================
+        // DOCUNOTE-64 Stage 8-4 Step 1: RenderingViewModel State 구독
+        // ========================================
+        var previousRenderVersion = 0
+        lifecycleScope.launch {
+            renderingViewModel.renderingState.collect { state ->
+                // renderVersion 변경 시 invalidate (중복 방지)
+                if (state.renderVersion > previousRenderVersion) {
+                    mainEditorView.invalidate()
+                    previousRenderVersion = state.renderVersion
+                    Log.d(TAG, "RenderingState: renderVersion=${ state.renderVersion} → invalidate()")
+                }
+
+                // inputMode, stylusOnlyMode는 ViewModel 내부에서 처리
+                // Activity는 State 관찰만 (로그 출력)
+                Log.d(TAG, "RenderingState: inputMode=${state.inputMode}, stylusOnlyMode=${state.stylusOnlyMode}")
+            }
+        }
+
+        // ========================================
+        // Legacy: 단일 collect로 모든 상태 감시 (Stage 8-4 Step 6에서 제거 예정)
+        // ========================================
         lifecycleScope.launch {
             legacyViewModel.viewState.collect { state ->
                 updateUI(state)
