@@ -568,6 +568,20 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         }
 
         // ========================================
+        // DOCUNOTE-64 Stage 8-4 Step 5: TextInputViewModel State 구독
+        // ========================================
+        lifecycleScope.launch {
+            textInputViewModel.inputState.collect { state ->
+                // composingText (한글 입력 중 텍스트)
+                // IME Handler 미구현, 로그만 출력
+                Log.d(TAG, "InputState: composingText='${state.composingText}'")
+
+                // 향후 IME Handler 구현 시:
+                // imeHandler.updateComposingText(state.composingText)
+            }
+        }
+
+        // ========================================
         // Legacy: 단일 collect로 모든 상태 감시 (Stage 8-4 Step 6에서 제거 예정)
         // ========================================
         lifecycleScope.launch {
