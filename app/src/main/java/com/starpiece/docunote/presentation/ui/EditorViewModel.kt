@@ -706,6 +706,11 @@ class EditorViewModel(
      * viewModel.setInputMode(InputMode.TextInput)        // 텍스트 모드로 전환
      * ```
      */
+    @Deprecated(
+        message = "Use RenderingViewModel.setInputMode instead",
+        replaceWith = ReplaceWith("renderingViewModel.setInputMode(mode)"),
+        level = DeprecationLevel.WARNING
+    )
     fun setInputMode(mode: InputMode) {
         // 1. 비즈니스 로직 실행 (ViewModel의 책임)
         inputHandlerManager.switchMode(mode)
@@ -735,6 +740,11 @@ class EditorViewModel(
      * viewModel.setPenConfig(config)
      * ```
      */
+    @Deprecated(
+        message = "Use RenderingViewModel.setPenConfig instead",
+        replaceWith = ReplaceWith("renderingViewModel.setPenConfig(config)"),
+        level = DeprecationLevel.WARNING
+    )
     fun setPenConfig(config: PenConfig) {
         strokeEngine.setPenConfig(config)
         Log.d(TAG, "Pen config changed: penType=${config.penType}, color=${config.color}, width=${config.baseWidth}")
@@ -753,6 +763,11 @@ class EditorViewModel(
      * viewModel.setStylusOnlyMode(false) // 터치도 인식
      * ```
      */
+    @Deprecated(
+        message = "Use RenderingViewModel.setStylusOnlyMode instead",
+        replaceWith = ReplaceWith("renderingViewModel.setStylusOnlyMode(enabled)"),
+        level = DeprecationLevel.WARNING
+    )
     fun setStylusOnlyMode(enabled: Boolean) {
         updateViewState {
             copy(stylusOnlyMode = enabled)
@@ -765,6 +780,11 @@ class EditorViewModel(
      *
      * @return true: 스타일러스 전용, false: 혼합 모드
      */
+    @Deprecated(
+        message = "Use RenderingViewModel.getStylusOnlyMode instead",
+        replaceWith = ReplaceWith("renderingViewModel.getStylusOnlyMode()"),
+        level = DeprecationLevel.WARNING
+    )
     fun getStylusOnlyMode(): Boolean {
         return _viewState.value.stylusOnlyMode
     }
@@ -775,6 +795,11 @@ class EditorViewModel(
      * HandwritingInputHandler에서 실시간 렌더링을 요청할 때 호출됩니다.
      * ViewState의 renderVersion을 증가시켜 MainEditorView가 invalidate()하도록 합니다.
      */
+    @Deprecated(
+        message = "Use RenderingViewModel.triggerRender instead",
+        replaceWith = ReplaceWith("renderingViewModel.triggerRender()"),
+        level = DeprecationLevel.WARNING
+    )
     fun triggerRender() {
         updateViewState {
             copy(renderVersion = renderVersion + 1)
