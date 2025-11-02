@@ -4,7 +4,11 @@ import android.util.Log
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.editor.model.DeleteDirection
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.presentation.ui.viewstate.TextInputViewState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -49,6 +53,10 @@ class TextInputViewModel(
         private const val TAG = "TextInputViewModel"
     }
 
+    // Phase 3 Stage 8-3: StateFlow 추가
+    private val _inputState = MutableStateFlow(TextInputViewState())
+    val inputState: StateFlow<TextInputViewState> = _inputState.asStateFlow()
+
     /**
      * Composing 텍스트 설정 (한글 입력 중 조합 표시)
      *
@@ -61,6 +69,7 @@ class TextInputViewModel(
      */
     fun setComposingText(text: String) {
         Log.d(TAG, "setComposingText() called with: '$text'")
+        _inputState.value = _inputState.value.copy(composingText = text)
         onComposingTextUpdated(text)
     }
 

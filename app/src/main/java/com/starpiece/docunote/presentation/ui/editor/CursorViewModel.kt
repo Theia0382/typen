@@ -10,7 +10,11 @@ import com.starpiece.docunote.domain.layout.HitTestResult
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.ViewportState
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
+import com.starpiece.docunote.presentation.ui.viewstate.CursorViewState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -50,6 +54,10 @@ class CursorViewModel(
         private const val TAG = "CursorViewModel"
     }
 
+    // Phase 3 Stage 8-3: StateFlow 추가
+    private val _cursorState = MutableStateFlow(CursorViewState())
+    val cursorState: StateFlow<CursorViewState> = _cursorState.asStateFlow()
+
     /**
      * 화면 터치로 커서 위치 설정
      *
@@ -84,6 +92,7 @@ class CursorViewModel(
                     )
 
                     textEditorEngine.setCursorPosition(position)
+                    _cursorState.value = _cursorState.value.copy(cursorPosition = position)
                     onCursorPositionUpdated()
 
                     Log.d(TAG, "Cursor position updated, triggering render")
@@ -103,6 +112,7 @@ class CursorViewModel(
                             offset = 0
                         )
                         textEditorEngine.setCursorPosition(position)
+                        _cursorState.value = _cursorState.value.copy(cursorPosition = position)
                         onCursorPositionUpdated()
                         onRenderRequested()
                     }
@@ -120,6 +130,7 @@ class CursorViewModel(
                         offset = paragraphLength
                     )
                     textEditorEngine.setCursorPosition(position)
+                    _cursorState.value = _cursorState.value.copy(cursorPosition = position)
                     onCursorPositionUpdated()
                     onRenderRequested()
                 }
@@ -134,6 +145,15 @@ class CursorViewModel(
         viewModelScope.launch {
             Log.d(TAG, "moveCursorLeft() called")
             textEditorEngine.moveCursor(com.starpiece.docunote.domain.editor.model.CursorDirection.LEFT)
+            val cursorPos = textEditorEngine.getCursorPosition()
+            // CursorPosition을 DocumentPosition으로 변환
+            val docPos = DocumentPosition(
+                section = cursorPos.section,
+                paragraph = cursorPos.paragraph,
+                run = cursorPos.paragraph.runs.firstOrNull() as? Run,
+                offset = cursorPos.offset
+            )
+            _cursorState.value = _cursorState.value.copy(cursorPosition = docPos)
             onCursorPositionUpdated()
             Log.d(TAG, "Cursor moved left")
             onRenderRequested()
@@ -147,6 +167,15 @@ class CursorViewModel(
         viewModelScope.launch {
             Log.d(TAG, "moveCursorRight() called")
             textEditorEngine.moveCursor(com.starpiece.docunote.domain.editor.model.CursorDirection.RIGHT)
+            val cursorPos = textEditorEngine.getCursorPosition()
+            // CursorPosition을 DocumentPosition으로 변환
+            val docPos = DocumentPosition(
+                section = cursorPos.section,
+                paragraph = cursorPos.paragraph,
+                run = cursorPos.paragraph.runs.firstOrNull() as? Run,
+                offset = cursorPos.offset
+            )
+            _cursorState.value = _cursorState.value.copy(cursorPosition = docPos)
             onCursorPositionUpdated()
             Log.d(TAG, "Cursor moved right")
             onRenderRequested()
@@ -200,6 +229,7 @@ class CursorViewModel(
 
             // 커서 위치 업데이트
             textEditorEngine.setCursorPosition(newPosition)
+            _cursorState.value = _cursorState.value.copy(cursorPosition = newPosition)
             onCursorPositionUpdated()
 
             Log.d(TAG, "moveCursorUp: Moved to paragraph index ${currentParaIndex - 1}")
@@ -254,6 +284,7 @@ class CursorViewModel(
 
             // 커서 위치 업데이트
             textEditorEngine.setCursorPosition(newPosition)
+            _cursorState.value = _cursorState.value.copy(cursorPosition = newPosition)
             onCursorPositionUpdated()
 
             Log.d(TAG, "moveCursorDown: Moved to paragraph index ${currentParaIndex + 1}")

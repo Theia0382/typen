@@ -10,7 +10,12 @@ import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.editor.TextEditorEngineImpl
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.presentation.ui.viewstate.DocumentViewState
+import com.starpiece.docunote.presentation.ui.viewstate.SavingState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
@@ -55,6 +60,10 @@ class DocumentManager(
         private const val TAG = "DocumentManager"
     }
 
+    // Phase 3 Stage 8-3: StateFlow 추가
+    private val _documentState = MutableStateFlow(DocumentViewState())
+    val documentState: StateFlow<DocumentViewState> = _documentState.asStateFlow()
+
     /**
      * 현재 문서 조회 (Phase 3 Stage 7)
      *
@@ -64,6 +73,52 @@ class DocumentManager(
      */
     fun getDocument(): Document {
         return textEditorEngine.getDocument()
+    }
+
+    /**
+     * 줌 레벨 설정 (Phase 3 Stage 8-3)
+     *
+     * @param level 줌 레벨 (1.0 = 100%)
+     */
+    fun setZoomLevel(level: Float) {
+        _documentState.value = _documentState.value.copy(zoomLevel = level)
+    }
+
+    /**
+     * 문서 수정 여부 설정 (Phase 3 Stage 8-3)
+     *
+     * @param modified 문서가 수정되었는지 여부
+     */
+    fun markModified(modified: Boolean) {
+        _documentState.value = _documentState.value.copy(documentModified = modified)
+    }
+
+    /**
+     * 페이지 상태 업데이트 (Phase 3 Stage 8-3)
+     *
+     * @param current 현재 페이지 번호 (1-based)
+     * @param total 전체 페이지 수
+     */
+    fun updatePageState(current: Int, total: Int) {
+        _documentState.value = _documentState.value.copy(
+            currentPage = current,
+            totalPages = total
+        )
+    }
+
+    /**
+     * Undo/Redo 상태 업데이트 (Phase 3 Stage 8-3)
+     *
+     * CommandManager의 canUndo/canRedo 상태를 반영합니다.
+     *
+     * @param canUndo Undo 가능 여부
+     * @param canRedo Redo 가능 여부
+     */
+    fun updateUndoRedoState(canUndo: Boolean, canRedo: Boolean) {
+        _documentState.value = _documentState.value.copy(
+            canUndo = canUndo,
+            canRedo = canRedo
+        )
     }
 
     /**
@@ -102,9 +157,22 @@ class DocumentManager(
      * @throws com.starpiece.docunote.domain.exception.IOException 파일 쓰기 실패
      */
     suspend fun saveDocument(path: String) {
-        val document = textEditorEngine.getDocument()
-        documentRepository.saveDocument(document, path)
-        Log.d(TAG, "Document saved to: $path")
+        _documentState.value = _documentState.value.copy(savingState = SavingState.Saving)
+
+        try {
+            val document = textEditorEngine.getDocument()
+            documentRepository.saveDocument(document, path)
+            _documentState.value = _documentState.value.copy(
+                savingState = SavingState.Idle,
+                documentModified = false
+            )
+            Log.d(TAG, "Document saved to: $path")
+        } catch (e: Exception) {
+            _documentState.value = _documentState.value.copy(
+                savingState = SavingState.Error(e.message ?: "Unknown error")
+            )
+            throw e
+        }
     }
 
     /**
@@ -159,6 +227,8 @@ class DocumentManager(
      */
     suspend fun saveDocumentToUri(uri: Uri, context: Context): Result<Unit> {
         return withContext(Dispatchers.IO) {
+            _documentState.value = _documentState.value.copy(savingState = SavingState.Saving)
+
             try {
                 val document = textEditorEngine.getDocument()
 
@@ -175,19 +245,35 @@ class DocumentManager(
                     outputStream.flush()
                 } ?: throw IOException("Failed to open output stream for URI: $uri")
 
+                _documentState.value = _documentState.value.copy(
+                    savingState = SavingState.Idle,
+                    documentModified = false
+                )
                 Log.d(TAG, "Document saved to URI: $uri")
                 Result.success(Unit)
 
             } catch (e: IllegalStateException) {
+                _documentState.value = _documentState.value.copy(
+                    savingState = SavingState.Error(e.message ?: "Invalid document")
+                )
                 Log.e(TAG, "Invalid document: ${e.message}", e)
                 Result.failure(e)
             } catch (e: IOException) {
+                _documentState.value = _documentState.value.copy(
+                    savingState = SavingState.Error(e.message ?: "IO error")
+                )
                 Log.e(TAG, "IO error: ${e.message}", e)
                 Result.failure(e)
             } catch (e: SecurityException) {
+                _documentState.value = _documentState.value.copy(
+                    savingState = SavingState.Error(e.message ?: "Security error")
+                )
                 Log.e(TAG, "Security error: ${e.message}", e)
                 Result.failure(e)
             } catch (e: Exception) {
+                _documentState.value = _documentState.value.copy(
+                    savingState = SavingState.Error(e.message ?: "Unknown error")
+                )
                 Log.e(TAG, "Unexpected error: ${e.message}", e)
                 Result.failure(IOException("Failed to save document", e))
             }

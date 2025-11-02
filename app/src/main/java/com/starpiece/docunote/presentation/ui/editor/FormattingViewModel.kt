@@ -7,7 +7,11 @@ import com.starpiece.docunote.domain.editor.SelectionManager
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.editor.model.FontSize
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.presentation.ui.viewstate.FormattingViewState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -52,6 +56,10 @@ class FormattingViewModel(
         private const val TAG = "FormattingViewModel"
     }
 
+    // Phase 3 Stage 8-3: StateFlow 추가
+    private val _formattingState = MutableStateFlow(FormattingViewState())
+    val formattingState: StateFlow<FormattingViewState> = _formattingState.asStateFlow()
+
     /**
      * 서식 적용
      *
@@ -63,6 +71,7 @@ class FormattingViewModel(
     fun applyFormat(format: SimpleTextFormat) {
         viewModelScope.launch {
             textEditorEngine.applyFormat(format)
+            _formattingState.value = _formattingState.value.copy(currentFormat = format)
             onViewStateUpdated(format, true) // currentFormat, renderVersion
         }
     }
@@ -128,6 +137,7 @@ class FormattingViewModel(
             try {
                 val textFormat = simpleFormatToTextFormat(format)
                 if (selectionManager.applyFormatToSelection(textFormat)) {
+                    _formattingState.value = _formattingState.value.copy(currentFormat = format)
                     onRenderRequested()
                     Log.d(TAG, "Format applied: $format")
                 }
