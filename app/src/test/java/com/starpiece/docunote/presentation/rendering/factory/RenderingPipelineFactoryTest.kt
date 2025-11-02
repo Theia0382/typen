@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.rendering.factory
 
 import android.content.Context
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Section
@@ -14,6 +15,7 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
 import com.starpiece.docunote.presentation.rendering.layer.LayerManager
 import com.starpiece.docunote.presentation.rendering.layer.TextLayer
 import com.starpiece.docunote.presentation.ui.EditorViewModel
+import com.starpiece.docunote.presentation.ui.editor.ParagraphViewModel
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -35,13 +37,22 @@ import org.mockito.junit.MockitoJUnitRunner
  * 커버리지 목표: 100%
  */
 @RunWith(MockitoJUnitRunner::class)
-class RenderingPipelineFactoryTest {
+class RenderingPipelineFactoryTest : BaseTest() {
 
     @Mock
     private lateinit var mockContext: Context
 
     @Mock
     private lateinit var mockViewModel: EditorViewModel
+
+    @Mock
+    private lateinit var mockDocumentManager: com.starpiece.docunote.presentation.ui.editor.DocumentManager
+
+    @Mock
+    private lateinit var mockCursorViewModel: com.starpiece.docunote.presentation.ui.editor.CursorViewModel
+
+    @Mock
+    private lateinit var mockParagraphViewModel: ParagraphViewModel
 
     @Mock
     private lateinit var mockTextEditorEngine: TextEditorEngine
@@ -76,16 +87,31 @@ class RenderingPipelineFactoryTest {
         document.addSection(section)
         `when`(mockTextEditorEngine.getDocument()).thenReturn(document)
 
-        // Mock getParagraphBounds (lenient - not all tests use this)
-        lenient().`when`(mockViewModel.getParagraphBounds(any())).thenReturn(RectEMU.empty())
+        // Mock specialized ViewModels (Phase 3 Stage 7)
+        `when`(mockViewModel.documentManager).thenReturn(mockDocumentManager)
+        `when`(mockViewModel.cursorViewModel).thenReturn(mockCursorViewModel)
+        `when`(mockViewModel.paragraphViewModel).thenReturn(mockParagraphViewModel)
 
-        // Factory 생성
-        factory = RenderingPipelineFactoryImpl(mockContext, mockViewModel)
+        // Mock specialized ViewModel methods
+        `when`(mockDocumentManager.getDocument()).thenReturn(document)
+        `when`(mockCursorViewModel.positionCalculator).thenReturn(mockPositionCalculator)
+        lenient().`when`(mockParagraphViewModel.getParagraphBounds(any())).thenReturn(RectEMU.empty())
+
+        // Factory 생성 (Phase 3 Stage 7: ISP 준수)
+        factory = RenderingPipelineFactoryImpl(
+            context = mockContext,
+            documentManager = mockDocumentManager,
+            cursorViewModel = mockCursorViewModel,
+            paragraphViewModel = mockParagraphViewModel,
+            strokeEngine = mockStrokeEngine
+        )
     }
 
     @After
     fun tearDown() {
         factory.cleanup()
+        // Call BaseTest cleanup
+        super.baseTearDown()
     }
 
     /**

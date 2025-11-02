@@ -41,6 +41,24 @@ android {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true  // Mock android.util.Log for unit tests
             all {
+                // ===== P0 조치: Best Practice 적용 =====
+                it.maxHeapSize = "2048m"  // 1GB → 2GB (OOM 방지)
+                it.jvmArgs("-XX:MaxMetaspaceSize=512m")
+                // it.forkEvery = 100  // 제거됨: BaseTest + P2/P3 최적화로 불필요
+
+                // ===== P1 조치: 진단 설정 =====
+                // Heap Dump 자동 생성 (OOM 발생 시)
+                it.jvmArgs(
+                    "-XX:+HeapDumpOnOutOfMemoryError",
+                    "-XX:HeapDumpPath=${project.buildDir}/test-results/heap-dumps/java_pid%p.hprof"
+                )
+
+                // GC 로깅 활성화 (Java 9+ 형식)
+                it.jvmArgs(
+                    "-Xlog:gc*:file=${project.buildDir}/test-results/gc.log:time,level,tags"
+                )
+
+                // Jacoco 설정
                 it.configure<JacocoTaskExtension> {
                     isIncludeNoLocationClasses = true
                     excludes = listOf("jdk.internal.*")
@@ -70,7 +88,7 @@ tasks.register<JacocoReport>("jacocoTestReport") {
         "**/databinding/*"
     )
 
-    val debugTree = fileTree("${project.buildDir}/tmp/kotlin-classes/debug") {
+    val debugTree = fileTree("${project.layout.buildDirectory.get()}/tmp/kotlin-classes/debug") {
         exclude(fileFilter)
     }
 
@@ -78,9 +96,18 @@ tasks.register<JacocoReport>("jacocoTestReport") {
 
     sourceDirectories.setFrom(files(mainSrc))
     classDirectories.setFrom(files(debugTree))
-    executionData.setFrom(fileTree(project.buildDir) {
+    executionData.setFrom(fileTree(project.layout.buildDirectory.get()) {
         include("jacoco/testDebugUnitTest.exec")
     })
+}
+
+// 통합 커버리지 측정 태스크: 테스트 실행 + 리포트 생성
+tasks.register("testDebugUnitTestCoverage") {
+    group = "verification"
+    description = "Run unit tests and generate Jacoco coverage report"
+
+    dependsOn("testDebugUnitTest")
+    finalizedBy("jacocoTestReport")
 }
 
 dependencies {

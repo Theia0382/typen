@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.layout
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
@@ -22,7 +23,7 @@ import org.junit.Test
  * 허용 오차:
  * - EMU 변환: CoordinateSystem 정확도에 의존
  */
-class LayoutEngineTest {
+class LayoutEngineTest : BaseTest() {
 
     private lateinit var layoutEngine: LayoutEngineImpl
     private lateinit var document: Document

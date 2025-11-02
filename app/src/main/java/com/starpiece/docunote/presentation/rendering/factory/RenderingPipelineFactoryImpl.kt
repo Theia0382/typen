@@ -16,7 +16,10 @@ import com.starpiece.docunote.presentation.rendering.layer.CompositeRenderer
 import com.starpiece.docunote.presentation.rendering.layer.HandwritingLayer
 import com.starpiece.docunote.presentation.rendering.layer.LayerManager
 import com.starpiece.docunote.presentation.rendering.layer.TextLayer
-import com.starpiece.docunote.presentation.ui.EditorViewModel
+import com.starpiece.docunote.domain.handwriting.StrokeEngine
+import com.starpiece.docunote.presentation.ui.editor.DocumentManager
+import com.starpiece.docunote.presentation.ui.editor.CursorViewModel
+import com.starpiece.docunote.presentation.ui.editor.ParagraphViewModel
 
 /**
  * RenderingPipeline Factory 기본 구현
@@ -33,18 +36,31 @@ import com.starpiece.docunote.presentation.ui.EditorViewModel
  * - 생성자 주입으로 의존성 전달
  * - 생명주기 관리 (create, cleanup)
  *
- * Phase 2: EditorViewModel에 의존
+ * Phase 3 Stage 7: 직접 의존성 주입 (ISP 준수)
+ * - EditorViewModel 의존성 제거
+ * - 필요한 의존성만 정확히 주입받음
+ *   - DocumentManager: getDocument()
+ *   - CursorViewModel: positionCalculator
+ *   - ParagraphViewModel: getParagraphBounds()
+ *   - StrokeEngine: getCurrentStroke()
+ *
  * Phase 3+: UseCase 레이어 도입 시 의존성 변경, DI 프레임워크 통합 (Hilt/Koin)
  *
  * @property context Android Context (DPI 조회용)
- * @property viewModel EditorViewModel (Document, PositionCalculator 제공)
+ * @property documentManager DocumentManager (Document 제공)
+ * @property cursorViewModel CursorViewModel (PositionCalculator 제공)
+ * @property paragraphViewModel ParagraphViewModel (ParagraphBounds 제공)
+ * @property strokeEngine StrokeEngine (getCurrentStroke 제공)
  *
  * @see RenderingPipelineFactory
  * @see RenderingPipeline
  */
 class RenderingPipelineFactoryImpl(
     private val context: Context,
-    private val viewModel: EditorViewModel
+    private val documentManager: DocumentManager,
+    private val cursorViewModel: CursorViewModel,
+    private val paragraphViewModel: ParagraphViewModel,
+    private val strokeEngine: StrokeEngine
 ) : RenderingPipelineFactory {
 
     companion object {
@@ -72,11 +88,11 @@ class RenderingPipelineFactoryImpl(
         Log.d(TAG, "create() - start")
 
         // 0. 필수 의존성 검증
-        val positionCalculator = requireNotNull(viewModel.positionCalculator) {
+        val positionCalculator = requireNotNull(cursorViewModel.positionCalculator) {
             "PositionCalculator must be initialized before creating RenderingPipeline"
         }
 
-        val document = viewModel.textEditorEngine.getDocument()
+        val document = documentManager.getDocument()
         val dpi = context.resources.displayMetrics.densityDpi.toFloat()
 
         // 1. 공유 객체 생성 (DI 컨테이너 패턴)
@@ -160,7 +176,7 @@ class RenderingPipelineFactoryImpl(
             viewportManager = viewportManager,  // ✅ 공유 인스턴스
             renderCache = renderCache,           // ✅ 공유 인스턴스
             getParagraphBounds = { paragraph: Paragraph ->
-                viewModel.getParagraphBounds(paragraph)
+                paragraphViewModel.getParagraphBounds(paragraph)
             }
         )
 
@@ -175,7 +191,7 @@ class RenderingPipelineFactoryImpl(
             handwritingRenderer = handwritingRenderer,
             positionCalculator = positionCalculator,
             getCurrentStroke = {
-                viewModel.strokeEngine.getCurrentStroke()
+                strokeEngine.getCurrentStroke()
             }
         )
 

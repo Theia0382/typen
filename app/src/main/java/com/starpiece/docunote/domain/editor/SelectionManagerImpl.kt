@@ -327,6 +327,23 @@ class SelectionManagerImpl(
         // TextEditorEngine에 삭제 위임 (Run 분할/병합 로직 포함)
         textEditorEngine.deleteRange(paragraph, state.start, state.end)
 
+        // 커서를 삭제 시작 위치로 이동
+        val section = paragraph.parentSection
+        if (section != null) {
+            // Paragraph offset → (Run, Run offset) 매핑
+            val (run, _) = paragraph.mapToRun(state.start)
+            val cursorPosition = DocumentPosition(
+                section = section,
+                paragraph = paragraph,
+                run = run,
+                offset = state.start
+            )
+            textEditorEngine.setCursorPosition(cursorPosition)
+            Log.d(TAG, "deleteSelection: Moved cursor to position ${state.start}")
+        } else {
+            Log.w(TAG, "deleteSelection: Cannot move cursor - paragraph has no parent section")
+        }
+
         // None 상태로 전이 (SSoT redesign: no Collapsed state)
         Log.d(TAG, "deleteSelection: Transitioning to None after deletion")
         clearSelection()

@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.layout
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
 import org.junit.Test
 import kotlin.math.abs
 
@@ -19,7 +20,7 @@ import kotlin.math.abs
  * - 픽셀 변환: < 0.5 픽셀
  * - 포인트 변환: < 0.01 포인트
  */
-class CoordinateSystemTest {
+class CoordinateSystemTest : BaseTest() {
 
     // ========================================================================
     // Test 1-4: 양방향 변환 정확성 (Pixel ↔ EMU)

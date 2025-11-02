@@ -1,0 +1,294 @@
+package com.starpiece.docunote.presentation.ui.editor
+
+import android.graphics.PointF
+import android.util.Log
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.editor.CursorManager
+import com.starpiece.docunote.domain.editor.TextEditorEngine
+import com.starpiece.docunote.domain.layout.HitTestResult
+import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.domain.layout.ViewportState
+import com.starpiece.docunote.domain.layout.model.DocumentPosition
+import com.starpiece.docunote.presentation.ui.viewstate.CursorViewState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * 커서 관리 ViewModel (DOCUNOTE-64 Stage 2)
+ *
+ * EditorViewModel에서 커서 이동 및 위치 관리 관련 책임을 분리한 클래스입니다.
+ * 커서 이동, 화면 터치 기반 커서 위치 설정 기능을 담당합니다.
+ *
+ * 책임:
+ * - 커서 이동 (left, right, up, down)
+ * - 화면 터치 기반 커서 위치 설정
+ * - 커서 위치 업데이트 및 렌더링 트리거
+ *
+ * 분리된 함수:
+ * - moveCursorLeft()
+ * - moveCursorRight()
+ * - moveCursorUp()
+ * - moveCursorDown()
+ * - setCursorByScreenTouch(screenX, screenY, viewportState)
+ *
+ * @property textEditorEngine 텍스트 편집 엔진
+ * @property cursorManager 커서 관리자
+ * @property positionCalculator 좌표 변환 계산기
+ * @property viewModelScope ViewModel의 코루틴 스코프
+ * @property onCursorPositionUpdated 커서 위치 업데이트 콜백
+ * @property onRenderRequested 렌더링 트리거 콜백
+ */
+class CursorViewModel(
+    private val textEditorEngine: TextEditorEngine,
+    private val cursorManager: CursorManager,
+    val positionCalculator: PositionCalculator, // public: RenderingPipelineFactory에서 접근 필요 (Phase 3 Stage 7)
+    private val viewModelScope: CoroutineScope,
+    private val onCursorPositionUpdated: () -> Unit,
+    private val onRenderRequested: () -> Unit
+) {
+    companion object {
+        private const val TAG = "CursorViewModel"
+    }
+
+    // Phase 3 Stage 8-3: StateFlow 추가
+    private val _cursorState = MutableStateFlow(CursorViewState())
+    val cursorState: StateFlow<CursorViewState> = _cursorState.asStateFlow()
+
+    /**
+     * 화면 터치로 커서 위치 설정
+     *
+     * 화면 좌표를 문서 위치로 변환하여 커서를 설정합니다.
+     *
+     * MVP Phase 1:
+     * - PositionCalculator.hitTest()로 문서 위치 찾기
+     * - HitTestResult에 따른 fallback 처리
+     *
+     * Phase 2:
+     * - 정확한 Run 내 offset 계산
+     *
+     * @param screenX 화면 X 좌표 (픽셀)
+     * @param screenY 화면 Y 좌표 (픽셀)
+     * @param viewportState 현재 viewport 상태
+     */
+    fun setCursorByScreenTouch(screenX: Float, screenY: Float, viewportState: ViewportState) {
+        viewModelScope.launch {
+            Log.d(TAG, "setCursorByScreenTouch() called at ($screenX, $screenY)")
+
+            val result = positionCalculator.hitTest(screenX, screenY, viewportState)
+
+            when (result) {
+                is HitTestResult.Success -> {
+                    Log.d(TAG, "Hit test success: paragraph=${result.paragraph}, offset=${result.localOffset}")
+
+                    val position = DocumentPosition(
+                        section = result.section,
+                        paragraph = result.paragraph,
+                        run = result.run,
+                        offset = result.localOffset
+                    )
+
+                    textEditorEngine.setCursorPosition(position)
+                    _cursorState.value = _cursorState.value.copy(cursorPosition = position)
+                    onCursorPositionUpdated()
+
+                    Log.d(TAG, "Cursor position updated, triggering render")
+                    onRenderRequested()
+                }
+                is HitTestResult.OutOfBounds -> {
+                    Log.w(TAG, "Hit test failed: clicked outside document bounds at (${result.clickedPoint.x}, ${result.clickedPoint.y})")
+                }
+                is HitTestResult.NoParagraphFound -> {
+                    Log.w(TAG, "Hit test failed: no paragraph found")
+                    // Fallback: 첫 Paragraph로 이동
+                    result.section?.paragraphs?.firstOrNull()?.let { firstParagraph ->
+                        val position = DocumentPosition(
+                            section = result.section,
+                            paragraph = firstParagraph,
+                            run = firstParagraph.runs.firstOrNull() as? Run,
+                            offset = 0
+                        )
+                        textEditorEngine.setCursorPosition(position)
+                        _cursorState.value = _cursorState.value.copy(cursorPosition = position)
+                        onCursorPositionUpdated()
+                        onRenderRequested()
+                    }
+                }
+                is HitTestResult.NoRunFound -> {
+                    Log.w(TAG, "Hit test failed: no run found in paragraph")
+                    // Fallback: Paragraph 끝으로 이동
+                    val paragraphLength = result.paragraph.runs.sumOf { it.text.length }
+                    val position = DocumentPosition(
+                        section = result.paragraph.let { p ->
+                            textEditorEngine.getDocument().sections.find { it.paragraphs.contains(p) }
+                        } ?: textEditorEngine.getDocument().sections.first(),
+                        paragraph = result.paragraph,
+                        run = result.paragraph.runs.filterIsInstance<Run>().lastOrNull(),
+                        offset = paragraphLength
+                    )
+                    textEditorEngine.setCursorPosition(position)
+                    _cursorState.value = _cursorState.value.copy(cursorPosition = position)
+                    onCursorPositionUpdated()
+                    onRenderRequested()
+                }
+            }
+        }
+    }
+
+    /**
+     * 커서를 왼쪽으로 한 문자 이동
+     */
+    fun moveCursorLeft() {
+        viewModelScope.launch {
+            Log.d(TAG, "moveCursorLeft() called")
+            textEditorEngine.moveCursor(com.starpiece.docunote.domain.editor.model.CursorDirection.LEFT)
+            val cursorPos = textEditorEngine.getCursorPosition()
+            // CursorPosition을 DocumentPosition으로 변환
+            val docPos = DocumentPosition(
+                section = cursorPos.section,
+                paragraph = cursorPos.paragraph,
+                run = cursorPos.paragraph.runs.firstOrNull() as? Run,
+                offset = cursorPos.offset
+            )
+            _cursorState.value = _cursorState.value.copy(cursorPosition = docPos)
+            onCursorPositionUpdated()
+            Log.d(TAG, "Cursor moved left")
+            onRenderRequested()
+        }
+    }
+
+    /**
+     * 커서를 오른쪽으로 한 문자 이동
+     */
+    fun moveCursorRight() {
+        viewModelScope.launch {
+            Log.d(TAG, "moveCursorRight() called")
+            textEditorEngine.moveCursor(com.starpiece.docunote.domain.editor.model.CursorDirection.RIGHT)
+            val cursorPos = textEditorEngine.getCursorPosition()
+            // CursorPosition을 DocumentPosition으로 변환
+            val docPos = DocumentPosition(
+                section = cursorPos.section,
+                paragraph = cursorPos.paragraph,
+                run = cursorPos.paragraph.runs.firstOrNull() as? Run,
+                offset = cursorPos.offset
+            )
+            _cursorState.value = _cursorState.value.copy(cursorPosition = docPos)
+            onCursorPositionUpdated()
+            Log.d(TAG, "Cursor moved right")
+            onRenderRequested()
+        }
+    }
+
+    /**
+     * 커서를 위로 한 줄 이동
+     *
+     * MVP Phase 1 간단한 구현:
+     * - 이전 Paragraph의 맨 앞(offset=0)으로 이동
+     * - 한 Paragraph = 한 줄로 간주
+     * - 첫 줄이면 이동하지 않음
+     *
+     * Phase 2: X 좌표 유지하며 정확한 위치로 이동
+     */
+    fun moveCursorUp() {
+        viewModelScope.launch {
+            Log.d(TAG, "moveCursorUp() called")
+
+            val currentPos = textEditorEngine.getCursorPosition()
+            val document = textEditorEngine.getDocument()
+
+            // 현재 Section에서 현재 Paragraph의 인덱스 찾기
+            val currentSection = currentPos.section
+            val currentParagraph = currentPos.paragraph
+            val currentParaIndex = currentSection.paragraphs.indexOf(currentParagraph)
+
+            if (currentParaIndex < 0) {
+                Log.e(TAG, "moveCursorUp: Current paragraph not found in section")
+                return@launch
+            }
+
+            // 이미 첫 줄이면 이동 안 함
+            if (currentParaIndex <= 0) {
+                Log.d(TAG, "moveCursorUp: Already at first paragraph")
+                return@launch
+            }
+
+            // 이전 Paragraph로 이동
+            val previousParagraph = currentSection.paragraphs[currentParaIndex - 1]
+            val firstRun = previousParagraph.runs.firstOrNull()
+
+            // 새 위치 생성 (이전 Paragraph의 맨 앞)
+            val newPosition = DocumentPosition(
+                section = currentSection,
+                paragraph = previousParagraph,
+                run = firstRun,
+                offset = 0
+            )
+
+            // 커서 위치 업데이트
+            textEditorEngine.setCursorPosition(newPosition)
+            _cursorState.value = _cursorState.value.copy(cursorPosition = newPosition)
+            onCursorPositionUpdated()
+
+            Log.d(TAG, "moveCursorUp: Moved to paragraph index ${currentParaIndex - 1}")
+            onRenderRequested()
+        }
+    }
+
+    /**
+     * 커서를 아래로 한 줄 이동
+     *
+     * MVP Phase 1 간단한 구현:
+     * - 다음 Paragraph의 맨 앞(offset=0)으로 이동
+     * - 한 Paragraph = 한 줄로 간주
+     * - 마지막 줄이면 이동하지 않음
+     *
+     * Phase 2: X 좌표 유지하며 정확한 위치로 이동
+     */
+    fun moveCursorDown() {
+        viewModelScope.launch {
+            Log.d(TAG, "moveCursorDown() called")
+
+            val currentPos = textEditorEngine.getCursorPosition()
+            val document = textEditorEngine.getDocument()
+
+            // 현재 Section에서 현재 Paragraph의 인덱스 찾기
+            val currentSection = currentPos.section
+            val currentParagraph = currentPos.paragraph
+            val currentParaIndex = currentSection.paragraphs.indexOf(currentParagraph)
+
+            if (currentParaIndex < 0) {
+                Log.e(TAG, "moveCursorDown: Current paragraph not found in section")
+                return@launch
+            }
+
+            // 마지막 줄이면 이동 안 함
+            if (currentParaIndex >= currentSection.paragraphs.size - 1) {
+                Log.d(TAG, "moveCursorDown: Already at last paragraph")
+                return@launch
+            }
+
+            // 다음 Paragraph로 이동
+            val nextParagraph = currentSection.paragraphs[currentParaIndex + 1]
+            val firstRun = nextParagraph.runs.firstOrNull()
+
+            // 새 위치 생성 (다음 Paragraph의 맨 앞)
+            val newPosition = DocumentPosition(
+                section = currentSection,
+                paragraph = nextParagraph,
+                run = firstRun,
+                offset = 0
+            )
+
+            // 커서 위치 업데이트
+            textEditorEngine.setCursorPosition(newPosition)
+            _cursorState.value = _cursorState.value.copy(cursorPosition = newPosition)
+            onCursorPositionUpdated()
+
+            Log.d(TAG, "moveCursorDown: Moved to paragraph index ${currentParaIndex + 1}")
+            onRenderRequested()
+        }
+    }
+}

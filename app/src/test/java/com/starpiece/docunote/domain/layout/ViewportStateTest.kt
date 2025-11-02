@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.layout
 
 import android.graphics.Rect
+import com.starpiece.docunote.BaseTest
 import org.junit.Test
 import org.junit.Assert.*
 import org.junit.runner.RunWith
@@ -12,7 +13,7 @@ import org.robolectric.RobolectricTestRunner
  * 불변성, 유효성 검증, 방어적 복사를 검증합니다.
  */
 @RunWith(RobolectricTestRunner::class)
-class ViewportStateTest {
+class ViewportStateTest : BaseTest() {
 
     /**
      * Rect 값 비교 헬퍼 (Android Rect는 값 비교가 아닌 참조 비교를 사용)

@@ -1,6 +1,7 @@
 package com.starpiece.docunote.ui.contextmenu.model
 
 import org.junit.Assert.*
+import com.starpiece.docunote.BaseTest
 import org.junit.Test
 
 /**
@@ -13,7 +14,7 @@ import org.junit.Test
  *
  * @since DOCUNOTE-33 Phase 1
  */
-class ContextMenuActionTest {
+class ContextMenuActionTest : BaseTest() {
 
     @Test
     fun `Copy 액션 타입 검증`() {

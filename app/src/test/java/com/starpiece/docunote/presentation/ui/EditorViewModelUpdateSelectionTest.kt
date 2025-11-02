@@ -21,6 +21,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import com.starpiece.docunote.BaseTest
 
 /**
  * EditorViewModel.updateSelection() Phase 1 수정 테스트
@@ -35,7 +36,7 @@ import org.junit.Test
  * - Offset 변경 시 선택 재계산
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class EditorViewModelUpdateSelectionTest {
+class EditorViewModelUpdateSelectionTest : BaseTest() {
 
     @get:Rule
     val instantTaskExecutorRule = InstantTaskExecutorRule()
@@ -93,6 +94,7 @@ class EditorViewModelUpdateSelectionTest {
         )
 
         // Create ViewModel with all required dependencies
+        val mockDocumentManager = mockk<com.starpiece.docunote.presentation.ui.editor.DocumentManager>(relaxed = true)
         viewModel = EditorViewModel(
             textEditorEngine = textEditorEngine,
             renderingPipeline = renderingPipeline,
@@ -103,13 +105,20 @@ class EditorViewModelUpdateSelectionTest {
             strokeEngine = strokeEngine,
             inputHandlerManager = null,
             selectionManager = selectionManager,
-            contextMenuManager = contextMenuManager
+            contextMenuManager = contextMenuManager,
+            _documentManager = mockDocumentManager,  // DOCUNOTE-64 Stage 1
+            _cursorViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 2
+            _textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
+            _formattingViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 4
+            _paragraphViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 5
         )
     }
 
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+        // Call BaseTest cleanup
+        super.baseTearDown()
     }
 
     /**

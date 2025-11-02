@@ -27,6 +27,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.mockito.Mockito.mock
+import com.starpiece.docunote.BaseTest
 
 /**
  * EditorViewModel의 findWordBoundaries() 메서드 단위 테스트 (DOCUNOTE-33 Phase 1)
@@ -43,7 +44,7 @@ import org.mockito.Mockito.mock
  * 9. 언더스코어 포함 단어 경계 찾기
  * 10. 여러 공백 위에서 단어 경계 찾기
  */
-class EditorViewModelWordSelectionTest {
+class EditorViewModelWordSelectionTest : BaseTest() {
 
     private lateinit var viewModel: EditorViewModel
     private lateinit var document: Document
@@ -86,6 +87,7 @@ class EditorViewModelWordSelectionTest {
         mockContextMenuManager = mock(ContextMenuManager::class.java)
 
         // Create ViewModel
+        val mockDocumentManager = mock(com.starpiece.docunote.presentation.ui.editor.DocumentManager::class.java)
         viewModel = EditorViewModel(
             textEditorEngine = textEditorEngine,
             renderingPipeline = renderingPipeline,
@@ -96,7 +98,12 @@ class EditorViewModelWordSelectionTest {
             strokeEngine = strokeEngine,
             inputHandlerManager = null,
             selectionManager = selectionManager,
-            contextMenuManager = mockContextMenuManager
+            contextMenuManager = mockContextMenuManager,
+            _documentManager = mockDocumentManager,  // DOCUNOTE-64 Stage 1
+            _cursorViewModel = mock(),  // DOCUNOTE-64 Stage 2
+            _textInputViewModel = mock(),  // DOCUNOTE-64 Stage 3
+            _formattingViewModel = mock(),  // DOCUNOTE-64 Stage 4
+            _paragraphViewModel = mock()  // DOCUNOTE-64 Stage 5
         )
     }
 
@@ -104,6 +111,8 @@ class EditorViewModelWordSelectionTest {
     fun tearDown() {
         // Reset Main dispatcher to the original Main dispatcher
         Dispatchers.resetMain()
+        // Call BaseTest cleanup
+        super.baseTearDown()
     }
 
     // Helper method to create test paragraph

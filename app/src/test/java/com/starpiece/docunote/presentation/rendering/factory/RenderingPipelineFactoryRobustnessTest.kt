@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.rendering.factory
 
 import android.content.Context
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.editor.TextEditorEngine
@@ -8,6 +9,7 @@ import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.ui.EditorViewModel
+import com.starpiece.docunote.presentation.ui.editor.ParagraphViewModel
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -32,13 +34,22 @@ import org.mockito.junit.MockitoJUnitRunner
  * 커버리지 목표: 예외 경로 100%
  */
 @RunWith(MockitoJUnitRunner::class)
-class RenderingPipelineFactoryRobustnessTest {
+class RenderingPipelineFactoryRobustnessTest : BaseTest() {
 
     @Mock
     private lateinit var mockContext: Context
 
     @Mock
     private lateinit var mockViewModel: EditorViewModel
+
+    @Mock
+    private lateinit var mockDocumentManager: com.starpiece.docunote.presentation.ui.editor.DocumentManager
+
+    @Mock
+    private lateinit var mockCursorViewModel: com.starpiece.docunote.presentation.ui.editor.CursorViewModel
+
+    @Mock
+    private lateinit var mockParagraphViewModel: ParagraphViewModel
 
     @Mock
     private lateinit var mockTextEditorEngine: TextEditorEngine
@@ -71,14 +82,25 @@ class RenderingPipelineFactoryRobustnessTest {
         // Mock ViewModel dependencies
         `when`(mockViewModel.textEditorEngine).thenReturn(mockTextEditorEngine)
         lenient().`when`(mockViewModel.strokeEngine).thenReturn(mockStrokeEngine)
-        lenient().`when`(mockViewModel.getParagraphBounds(any())).thenReturn(RectEMU.empty())
+
+        // Mock specialized ViewModels (Phase 3 Stage 7)
+        `when`(mockViewModel.documentManager).thenReturn(mockDocumentManager)
+        `when`(mockViewModel.cursorViewModel).thenReturn(mockCursorViewModel)
+        `when`(mockViewModel.paragraphViewModel).thenReturn(mockParagraphViewModel)
+
+        // Mock specialized ViewModel methods
+        `when`(mockDocumentManager.getDocument()).thenReturn(document)
+        `when`(mockCursorViewModel.positionCalculator).thenReturn(mockPositionCalculator)
+        lenient().`when`(mockParagraphViewModel.getParagraphBounds(any())).thenReturn(RectEMU.empty())
     }
 
     @After
     fun tearDown() {
         if (::factory.isInitialized) {
             factory.cleanup()
-        }
+            // Call BaseTest cleanup
+        super.baseTearDown()
+    }
     }
 
     /**
@@ -93,7 +115,13 @@ class RenderingPipelineFactoryRobustnessTest {
     fun `PositionCalculator null이면 예외 발생`() {
         // Given
         `when`(mockViewModel.positionCalculator).thenReturn(null)
-        factory = RenderingPipelineFactoryImpl(mockContext, mockViewModel)
+        factory = RenderingPipelineFactoryImpl(
+            context = mockContext,
+            documentManager = mockDocumentManager,
+            cursorViewModel = mockCursorViewModel,
+            paragraphViewModel = mockParagraphViewModel,
+            strokeEngine = mockStrokeEngine
+        )
 
         // When
         factory.create()
@@ -114,7 +142,13 @@ class RenderingPipelineFactoryRobustnessTest {
         // Given
         `when`(mockViewModel.textEditorEngine).thenReturn(null)
         `when`(mockViewModel.positionCalculator).thenReturn(mockPositionCalculator)
-        factory = RenderingPipelineFactoryImpl(mockContext, mockViewModel)
+        factory = RenderingPipelineFactoryImpl(
+            context = mockContext,
+            documentManager = mockDocumentManager,
+            cursorViewModel = mockCursorViewModel,
+            paragraphViewModel = mockParagraphViewModel,
+            strokeEngine = mockStrokeEngine
+        )
 
         // When
         factory.create()
@@ -138,7 +172,13 @@ class RenderingPipelineFactoryRobustnessTest {
         val emptyDocument = Document()
         `when`(mockTextEditorEngine.getDocument()).thenReturn(emptyDocument)
         `when`(mockViewModel.positionCalculator).thenReturn(mockPositionCalculator)
-        factory = RenderingPipelineFactoryImpl(mockContext, mockViewModel)
+        factory = RenderingPipelineFactoryImpl(
+            context = mockContext,
+            documentManager = mockDocumentManager,
+            cursorViewModel = mockCursorViewModel,
+            paragraphViewModel = mockParagraphViewModel,
+            strokeEngine = mockStrokeEngine
+        )
 
         // When
         val pipeline = factory.create()
@@ -162,7 +202,13 @@ class RenderingPipelineFactoryRobustnessTest {
         // Given
         lenient().`when`(mockViewModel.strokeEngine).thenReturn(null)
         `when`(mockViewModel.positionCalculator).thenReturn(mockPositionCalculator)
-        factory = RenderingPipelineFactoryImpl(mockContext, mockViewModel)
+        factory = RenderingPipelineFactoryImpl(
+            context = mockContext,
+            documentManager = mockDocumentManager,
+            cursorViewModel = mockCursorViewModel,
+            paragraphViewModel = mockParagraphViewModel,
+            strokeEngine = mockStrokeEngine
+        )
 
         // When
         val pipeline = factory.create()
@@ -197,7 +243,13 @@ class RenderingPipelineFactoryRobustnessTest {
     fun `다중 create() 호출 시 독립적인 인스턴스 생성`() {
         // Given
         `when`(mockViewModel.positionCalculator).thenReturn(mockPositionCalculator)
-        factory = RenderingPipelineFactoryImpl(mockContext, mockViewModel)
+        factory = RenderingPipelineFactoryImpl(
+            context = mockContext,
+            documentManager = mockDocumentManager,
+            cursorViewModel = mockCursorViewModel,
+            paragraphViewModel = mockParagraphViewModel,
+            strokeEngine = mockStrokeEngine
+        )
 
         // When: 2번 생성
         val pipeline1 = factory.create()
@@ -231,7 +283,13 @@ class RenderingPipelineFactoryRobustnessTest {
     fun `cleanup() 후에도 create() 재호출 가능`() {
         // Given
         `when`(mockViewModel.positionCalculator).thenReturn(mockPositionCalculator)
-        factory = RenderingPipelineFactoryImpl(mockContext, mockViewModel)
+        factory = RenderingPipelineFactoryImpl(
+            context = mockContext,
+            documentManager = mockDocumentManager,
+            cursorViewModel = mockCursorViewModel,
+            paragraphViewModel = mockParagraphViewModel,
+            strokeEngine = mockStrokeEngine
+        )
 
         // When: 생성 → cleanup → 재생성
         val pipeline1 = factory.create()
@@ -257,7 +315,13 @@ class RenderingPipelineFactoryRobustnessTest {
     fun `cleanup() 호출 시 내부 참조 해제`() {
         // Given
         `when`(mockViewModel.positionCalculator).thenReturn(mockPositionCalculator)
-        factory = RenderingPipelineFactoryImpl(mockContext, mockViewModel)
+        factory = RenderingPipelineFactoryImpl(
+            context = mockContext,
+            documentManager = mockDocumentManager,
+            cursorViewModel = mockCursorViewModel,
+            paragraphViewModel = mockParagraphViewModel,
+            strokeEngine = mockStrokeEngine
+        )
 
         // When: 생성
         factory.create()
@@ -298,7 +362,13 @@ class RenderingPipelineFactoryRobustnessTest {
         `when`(resources.displayMetrics).thenReturn(displayMetrics)
         `when`(mockContext.resources).thenReturn(resources)
         `when`(mockViewModel.positionCalculator).thenReturn(mockPositionCalculator)
-        factory = RenderingPipelineFactoryImpl(mockContext, mockViewModel)
+        factory = RenderingPipelineFactoryImpl(
+            context = mockContext,
+            documentManager = mockDocumentManager,
+            cursorViewModel = mockCursorViewModel,
+            paragraphViewModel = mockParagraphViewModel,
+            strokeEngine = mockStrokeEngine
+        )
 
         // When
         val pipeline = factory.create()
@@ -328,7 +398,13 @@ class RenderingPipelineFactoryRobustnessTest {
         }
         `when`(mockTextEditorEngine.getDocument()).thenReturn(largeDocument)
         `when`(mockViewModel.positionCalculator).thenReturn(mockPositionCalculator)
-        factory = RenderingPipelineFactoryImpl(mockContext, mockViewModel)
+        factory = RenderingPipelineFactoryImpl(
+            context = mockContext,
+            documentManager = mockDocumentManager,
+            cursorViewModel = mockCursorViewModel,
+            paragraphViewModel = mockParagraphViewModel,
+            strokeEngine = mockStrokeEngine
+        )
 
         // When
         val pipeline = factory.create()
@@ -349,7 +425,13 @@ class RenderingPipelineFactoryRobustnessTest {
     fun `Context null이면 예외 발생`() {
         // Given
         lenient().`when`(mockViewModel.positionCalculator).thenReturn(mockPositionCalculator)
-        factory = RenderingPipelineFactoryImpl(null as Context, mockViewModel)
+        factory = RenderingPipelineFactoryImpl(
+            context = null as Context,
+            documentManager = mockViewModel.documentManager,
+            cursorViewModel = mockViewModel.cursorViewModel,
+            paragraphViewModel = mockViewModel.paragraphViewModel,
+            strokeEngine = mockViewModel.strokeEngine
+        )
 
         // When
         factory.create()

@@ -22,6 +22,9 @@ import androidx.core.content.ContextCompat
 import com.starpiece.docunote.R
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.ui.EditorViewModel
+import com.starpiece.docunote.presentation.ui.editor.CursorViewModel
+import com.starpiece.docunote.presentation.ui.editor.ParagraphViewModel
+import com.starpiece.docunote.presentation.ui.editor.RenderingViewModel
 
 /**
  * 메인 편집 캔버스 View (MVP Phase 1)
@@ -47,6 +50,13 @@ import com.starpiece.docunote.presentation.ui.EditorViewModel
  * - Hardware acceleration
  * - 120Hz 최적화
  *
+ * Phase 3 EditorViewModel 분해 (DOCUNOTE-64 Stage 5):
+ * - EditorViewModel 대신 specialized ViewModels 직접 주입
+ * - setup() 메서드로 ViewModel 초기화
+ * - CursorViewModel: 커서 이동 및 터치 처리
+ * - RenderingViewModel: 렌더링 요청
+ * - ParagraphViewModel: 선택 영역 관리
+ *
  * 사용 예시:
  * ```xml
  * <com.starpiece.docunote.presentation.ui.view.MainEditorView
@@ -55,7 +65,19 @@ import com.starpiece.docunote.presentation.ui.EditorViewModel
  *     android:layout_height="match_parent" />
  * ```
  *
- * @property viewModel 편집 ViewModel (Activity에서 설정)
+ * Activity에서 setup():
+ * ```kotlin
+ * mainEditorView.setup(
+ *     cursor = cursorViewModel,
+ *     rendering = renderingViewModel,
+ *     paragraph = paragraphViewModel
+ * )
+ * ```
+ *
+ * @property cursorViewModel 커서 관리 ViewModel
+ * @property renderingViewModel 렌더링 관리 ViewModel
+ * @property paragraphViewModel 단락 관리 ViewModel (선택 영역 포함)
+ * @property viewModel 편집 ViewModel (Deprecated - Phase 3 호환성 유지용)
  */
 class MainEditorView @JvmOverloads constructor(
     context: Context,
@@ -67,9 +89,29 @@ class MainEditorView @JvmOverloads constructor(
         private const val TAG = "MainEditorView"
     }
 
+    // ===== Phase 3 Specialized ViewModels (DOCUNOTE-64 Stage 5) =====
+    /**
+     * 커서 관리 ViewModel
+     */
+    private var cursorViewModel: CursorViewModel? = null
+
+    /**
+     * 렌더링 관리 ViewModel
+     */
+    private var renderingViewModel: RenderingViewModel? = null
+
+    /**
+     * 단락 관리 ViewModel
+     */
+    private var paragraphViewModel: ParagraphViewModel? = null
+
     /**
      * ViewModel (Activity에서 설정)
+     *
+     * Deprecated: Phase 3에서 specialized ViewModels로 대체됨
+     * 호환성 유지를 위해 남겨둠 (Phase 3 전환 기간 동안)
      */
+    @Deprecated("Use setup(cursor, rendering, paragraph) instead", ReplaceWith("setup(cursor, rendering, paragraph)"))
     var viewModel: EditorViewModel? = null
         set(value) {
             field = value
@@ -77,6 +119,29 @@ class MainEditorView @JvmOverloads constructor(
             // DOCUNOTE-58 Phase 3.3: State Machine 상태 관찰은 Activity에서 처리
             invalidate()
         }
+
+    /**
+     * Specialized ViewModels 설정 (DOCUNOTE-64 Stage 5)
+     *
+     * Phase 3 EditorViewModel 분해:
+     * - EditorViewModel 대신 specialized ViewModels 직접 주입
+     * - Activity에서 onCreate() 시점에 호출
+     *
+     * @param cursor 커서 관리 ViewModel
+     * @param rendering 렌더링 관리 ViewModel
+     * @param paragraph 단락 관리 ViewModel
+     */
+    fun setup(
+        cursor: CursorViewModel,
+        rendering: RenderingViewModel,
+        paragraph: ParagraphViewModel
+    ) {
+        this.cursorViewModel = cursor
+        this.renderingViewModel = rendering
+        this.paragraphViewModel = paragraph
+        Log.d(TAG, "setup() - Specialized ViewModels configured")
+        invalidate()
+    }
 
     /**
      * 렌더링 파이프라인 (Activity에서 설정)

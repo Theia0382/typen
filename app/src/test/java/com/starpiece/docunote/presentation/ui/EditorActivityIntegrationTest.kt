@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.ui
 
 import android.content.Context
+import com.starpiece.docunote.BaseTest
 import android.graphics.Rect
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.DocunoteApplication
@@ -42,7 +43,7 @@ import java.lang.reflect.Field
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = DocunoteApplication::class, sdk = [31])
-class EditorActivityIntegrationTest {
+class EditorActivityIntegrationTest : BaseTest() {
 
     private lateinit var context: Context
     private lateinit var viewModel: EditorViewModel
@@ -58,10 +59,22 @@ class EditorActivityIntegrationTest {
             .get()
 
         context = activity.applicationContext
-        viewModel = activity.viewModel
+        viewModel = activity.legacyViewModel
 
-        // Factory 생성
-        factory = RenderingPipelineFactoryImpl(context, viewModel)
+        // Extract specialized ViewModels from EditorViewModel
+        val documentManager = viewModel.documentManager
+        val cursorViewModel = viewModel.cursorViewModel
+        val paragraphViewModel = viewModel.paragraphViewModel
+        val strokeEngine = viewModel.strokeEngine
+
+        // Factory 생성 (Phase 3 Stage 7: ISP 준수)
+        factory = RenderingPipelineFactoryImpl(
+            context = context,
+            documentManager = documentManager,
+            cursorViewModel = cursorViewModel,
+            paragraphViewModel = paragraphViewModel,
+            strokeEngine = strokeEngine
+        )
     }
 
     /**

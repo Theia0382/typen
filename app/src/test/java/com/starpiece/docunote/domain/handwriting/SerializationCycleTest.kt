@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.handwriting
 
 import com.starpiece.docunote.data.serializer.JsonDocumentSerializer
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.handwriting.serializer.StrokeSerializerUtil
 import com.starpiece.docunote.domain.document.model.DrawingElement
 import com.starpiece.docunote.domain.handwriting.model.PenType
@@ -21,7 +22,7 @@ import org.junit.Test
  * 3. Document 전체 직렬화 사이클 (Section-Paragraph 구조 보존)
  * 4. 대량 스트로크 직렬화 성능 검증 (100개)
  */
-class SerializationCycleTest {
+class SerializationCycleTest : BaseTest() {
 
     /**
      * 테스트 2.1: 단일 스트로크 직렬화 사이클

@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.layout
 
 import android.content.res.Resources
+import com.starpiece.docunote.BaseTest
 import android.graphics.Color
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.*
@@ -37,7 +38,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [31]) // Android 12 (API 31)
-class LayoutEngineImplTest {
+class LayoutEngineImplTest : BaseTest() {
 
     private lateinit var layoutEngine: LayoutEngineImpl
     private lateinit var mockTextRenderer: TextRenderer

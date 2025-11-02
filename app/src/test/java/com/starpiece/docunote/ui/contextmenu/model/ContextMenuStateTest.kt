@@ -1,6 +1,7 @@
 package com.starpiece.docunote.ui.contextmenu.model
 
 import org.junit.Assert.*
+import com.starpiece.docunote.BaseTest
 import org.junit.Test
 
 /**
@@ -15,7 +16,7 @@ import org.junit.Test
  *
  * @since DOCUNOTE-33 Phase 1
  */
-class ContextMenuStateTest {
+class ContextMenuStateTest : BaseTest() {
 
     @Test
     fun `초기 상태는 비가시 상태여야 함`() {

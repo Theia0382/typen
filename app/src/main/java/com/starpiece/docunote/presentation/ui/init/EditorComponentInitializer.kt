@@ -117,6 +117,9 @@ class EditorComponentInitializer(private val activity: EditorActivity) {
      *
      * 모든 UI 컴포넌트를 찾아서 EditorViews 객체로 래핑합니다.
      * MVP Phase 1: ToolbarPanel만 활성화, 나머지는 visibility="gone"
+     *
+     * Phase 3 Stage 2: ToolbarPanel에 EditorViewModel + RenderingViewModel 전달
+     * (과도기 상태 - Stage 3에서 EditorViewModel 제거 예정)
      */
     private fun setupViews() {
         Log.d("ComponentInitializer", "Setting up views")
@@ -124,9 +127,9 @@ class EditorComponentInitializer(private val activity: EditorActivity) {
         // 중앙 편집 영역
         val mainEditorView: MainEditorView = activity.findViewById(R.id.main_editor_view)
 
-        // 우측 도구 패널
+        // 우측 도구 패널 (Phase 3 Stage 2: 2개 ViewModel 전달)
         val toolbarPanelView = activity.findViewById<ViewGroup>(R.id.toolbar_panel)
-        val toolbarPanel = ToolbarPanel(toolbarPanelView, viewModel)
+        val toolbarPanel = ToolbarPanel(toolbarPanelView, viewModel, activity.renderingViewModel)
         toolbarPanel.setupTabs()  // HOME 탭만 설정 (MVP)
 
         // 좌측 페이지 썸네일 (Phase 2)

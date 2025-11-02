@@ -1,9 +1,10 @@
 package com.starpiece.docunote.domain.handwriting
 
 import android.view.MotionEvent
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.DrawingElement
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
-import com.starpiece.docunote.presentation.ui.EditorViewModel
+import com.starpiece.docunote.presentation.ui.editor.RenderingViewModel
 import com.starpiece.docunote.presentation.ui.input.HandwritingInputHandler
 import io.mockk.mockk
 import io.mockk.verify
@@ -31,14 +32,14 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [31])  // Android 12 (API 31)
-class HandwritingInputPipelineTest {
+class HandwritingInputPipelineTest : BaseTest() {
 
-    private lateinit var viewModel: EditorViewModel
+    private lateinit var renderingViewModel: RenderingViewModel
 
     @Before
     fun setup() {
-        // Mock ViewModel (relaxed = true: 모든 메서드 호출 허용)
-        viewModel = mockk(relaxed = true)
+        // Mock RenderingViewModel (relaxed = true: 모든 메서드 호출 허용)
+        renderingViewModel = mockk(relaxed = true)
     }
 
     /**
@@ -46,7 +47,7 @@ class HandwritingInputPipelineTest {
      *
      * Given: 모든 컴포넌트 초기화
      * When: ACTION_DOWN → MOVE → MOVE → UP
-     * Then: Document에 DrawingElement 추가, viewModel.triggerRender() 호출
+     * Then: Document에 DrawingElement 추가, renderingViewModel.triggerRender() 호출
      */
     @Test
     fun `complete handwriting input flow should work correctly`() {
@@ -56,7 +57,7 @@ class HandwritingInputPipelineTest {
 
         val positionCalculator = PositionCalculatorImpl(document, HandwritingTestFixtures.DEFAULT_SCREEN_DENSITY)
         val strokeEngine = StrokeEngineImpl(document)
-        val inputHandler = HandwritingInputHandler(viewModel, strokeEngine, positionCalculator)
+        val inputHandler = HandwritingInputHandler(renderingViewModel, strokeEngine, positionCalculator)
 
         // When: ACTION_DOWN → MOVE → MOVE → UP
         val downEvent = HandwritingTestUtils.createMotionEvent(
@@ -95,8 +96,8 @@ class HandwritingInputPipelineTest {
         assertEquals(1, drawing.getStrokeCount())
         assertEquals(4, drawing.strokes[0].getPointCount())  // DOWN + MOVE*2 + UP
 
-        // Then: viewModel.triggerRender() 호출 확인 (MOVE*2 + UP = 최소 3회)
-        verify(atLeast = 3) { viewModel.triggerRender() }
+        // Then: renderingViewModel.triggerRender() 호출 확인 (MOVE*2 + UP = 최소 3회)
+        verify(atLeast = 3) { renderingViewModel.triggerRender() }
 
         // 정리
         downEvent.recycle()
@@ -120,7 +121,7 @@ class HandwritingInputPipelineTest {
         val positionCalculator = PositionCalculatorImpl(document, screenDensity)
 
         val strokeEngine = StrokeEngineImpl(document)
-        val inputHandler = HandwritingInputHandler(viewModel, strokeEngine, positionCalculator)
+        val inputHandler = HandwritingInputHandler(renderingViewModel, strokeEngine, positionCalculator)
 
         // When: 화면 좌표 (100px, 200px) 터치
         val screenX = 100f
@@ -168,7 +169,7 @@ class HandwritingInputPipelineTest {
         val document = HandwritingTestFixtures.createEmptyDocument()
         val strokeEngine = StrokeEngineImpl(document)
         val positionCalculator = PositionCalculatorImpl(document, 2.5f)
-        val inputHandler = HandwritingInputHandler(viewModel, strokeEngine, positionCalculator)
+        val inputHandler = HandwritingInputHandler(renderingViewModel, strokeEngine, positionCalculator)
 
         // When: 다양한 필압으로 입력
         val downEvent = HandwritingTestUtils.createMotionEvent(
@@ -225,7 +226,7 @@ class HandwritingInputPipelineTest {
         val document = HandwritingTestFixtures.createEmptyDocument()
         val strokeEngine = StrokeEngineImpl(document)
         val positionCalculator = PositionCalculatorImpl(document, 2.5f)
-        val inputHandler = HandwritingInputHandler(viewModel, strokeEngine, positionCalculator)
+        val inputHandler = HandwritingInputHandler(renderingViewModel, strokeEngine, positionCalculator)
 
         // When: 단일 터치 시작
         val downEvent = HandwritingTestUtils.createMotionEvent(
@@ -269,7 +270,7 @@ class HandwritingInputPipelineTest {
         val document = HandwritingTestFixtures.createEmptyDocument()
         val strokeEngine = StrokeEngineImpl(document)
         val positionCalculator = PositionCalculatorImpl(document, 2.5f)
-        val inputHandler = HandwritingInputHandler(viewModel, strokeEngine, positionCalculator)
+        val inputHandler = HandwritingInputHandler(renderingViewModel, strokeEngine, positionCalculator)
 
         // When: ACTION_DOWN
         val downEvent = HandwritingTestUtils.createMotionEvent(

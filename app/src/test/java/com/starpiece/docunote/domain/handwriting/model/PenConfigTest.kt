@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.handwriting.model
 
 import org.junit.Assert.*
+import com.starpiece.docunote.BaseTest
 import org.junit.Test
 
 /**
@@ -13,7 +14,7 @@ import org.junit.Test
  * - 유효하지 않은 값 처리 (음수 굵기, 잘못된 색상)
  * - equals/hashCode 검증
  */
-class PenConfigTest {
+class PenConfigTest : BaseTest() {
 
     // ========================================
     // 기본 PenConfig 생성 테스트

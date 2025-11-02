@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.handwriting.model
 
 import android.graphics.Path
+import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import org.junit.Assert.*
 import org.junit.Test
@@ -22,7 +23,7 @@ import org.robolectric.RobolectricTestRunner
  * - equals/hashCode 검증
  */
 @RunWith(RobolectricTestRunner::class)
-class StrokeTest {
+class StrokeTest : BaseTest() {
 
     // ========================================
     // Stroke 생성 및 초기화 테스트

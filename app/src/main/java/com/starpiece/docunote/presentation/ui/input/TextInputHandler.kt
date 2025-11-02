@@ -3,7 +3,8 @@ package com.starpiece.docunote.presentation.ui.input
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
-import com.starpiece.docunote.presentation.ui.EditorViewModel
+import com.starpiece.docunote.presentation.ui.editor.TextInputViewModel
+import com.starpiece.docunote.presentation.ui.editor.CursorViewModel
 
 /**
  * 텍스트 입력 핸들러
@@ -12,13 +13,24 @@ import com.starpiece.docunote.presentation.ui.EditorViewModel
  * - Context, ViewGroup 의존성 제거
  * - TextInputViewProvider 인터페이스 사용
  *
+ * Phase 3 Stage 4:
+ * - EditorViewModel 의존성 제거 (ISP 준수)
+ * - TextInputViewModel + CursorViewModel 직접 주입
+ * - 필요한 메서드만 사용 (인터페이스 분리)
+ *
  * InvisibleIMEEditText를 사용하여 소프트 키보드 입력을 처리합니다.
  *
- * @param viewModel EditorViewModel 참조
+ * 책임:
+ * - 텍스트 입력/삭제 처리 (TextInputViewModel)
+ * - 커서 이동 처리 (CursorViewModel)
+ *
+ * @param textInputViewModel 텍스트 입력 ViewModel
+ * @param cursorViewModel 커서 이동 ViewModel
  * @param viewProvider 텍스트 입력 View 제공자
  */
 class TextInputHandler(
-    private val viewModel: EditorViewModel,
+    private val textInputViewModel: TextInputViewModel,
+    private val cursorViewModel: CursorViewModel,
     private val viewProvider: TextInputViewProvider
 ) : InputHandler {
 
@@ -52,17 +64,20 @@ class TextInputHandler(
     private fun setupIMEEditText() {
         // IME 콜백 정의
         val callbacks = object : InvisibleIMEEditText.IMECallbacks {
-            override fun onTextCommitted(text: String) = viewModel.insertText(text)
-            override fun onComposingText(text: String) = viewModel.setComposingText(text)
-            override fun onBackspace() = viewModel.deleteText()
-            override fun onForwardDelete() = viewModel.deleteForward()
-            override fun onEnter() = viewModel.createNewParagraph()
+            // TextInputViewModel 메서드 사용
+            override fun onTextCommitted(text: String) = textInputViewModel.insertText(text)
+            override fun onComposingText(text: String) = textInputViewModel.setComposingText(text)
+            override fun onBackspace() = textInputViewModel.deleteText()
+            override fun onForwardDelete() = textInputViewModel.deleteForward()
+            override fun onEnter() = textInputViewModel.createNewParagraph()
+
+            // CursorViewModel 메서드 사용
             override fun onArrowKey(direction: InvisibleIMEEditText.ArrowDirection) {
                 when (direction) {
-                    InvisibleIMEEditText.ArrowDirection.LEFT -> viewModel.moveCursorLeft()
-                    InvisibleIMEEditText.ArrowDirection.RIGHT -> viewModel.moveCursorRight()
-                    InvisibleIMEEditText.ArrowDirection.UP -> viewModel.moveCursorUp()
-                    InvisibleIMEEditText.ArrowDirection.DOWN -> viewModel.moveCursorDown()
+                    InvisibleIMEEditText.ArrowDirection.LEFT -> cursorViewModel.moveCursorLeft()
+                    InvisibleIMEEditText.ArrowDirection.RIGHT -> cursorViewModel.moveCursorRight()
+                    InvisibleIMEEditText.ArrowDirection.UP -> cursorViewModel.moveCursorUp()
+                    InvisibleIMEEditText.ArrowDirection.DOWN -> cursorViewModel.moveCursorDown()
                 }
             }
         }

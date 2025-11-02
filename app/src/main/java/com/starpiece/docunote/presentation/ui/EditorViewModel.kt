@@ -51,6 +51,8 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import com.starpiece.docunote.data.serializer.JsonDocumentSerializer
 import com.starpiece.docunote.ui.selection.contains
+import com.starpiece.docunote.presentation.ui.editor.CursorViewModel
+import com.starpiece.docunote.presentation.ui.editor.ParagraphViewModel
 
 /**
  * 단어의 시작과 끝 위치를 나타냅니다 (DOCUNOTE-33 Phase 1)
@@ -214,8 +216,25 @@ class EditorViewModel(
     val strokeEngine: StrokeEngine, // public: HandwritingInputHandler에서 접근 필요 (Phase 2+)
     inputHandlerManager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager? = null, // Phase 2: 지연 초기화
     val selectionManager: SelectionManager, // Phase 5: MainEditorView에서 getSelection() 접근 필요
-    private val contextMenuManager: com.starpiece.docunote.ui.contextmenu.ContextMenuManager // DOCUNOTE-33 Phase 4: Context Menu 관리자
+    private val contextMenuManager: com.starpiece.docunote.ui.contextmenu.ContextMenuManager, // DOCUNOTE-33 Phase 4: Context Menu 관리자
+    private val _documentManager: com.starpiece.docunote.presentation.ui.editor.DocumentManager, // DOCUNOTE-64 Stage 1: 문서 관리자
+    private val _cursorViewModel: CursorViewModel, // DOCUNOTE-64 Stage 2: 커서 관리자
+    private val _textInputViewModel: com.starpiece.docunote.presentation.ui.editor.TextInputViewModel, // DOCUNOTE-64 Stage 3: 텍스트 입력 관리자
+    private val _formattingViewModel: com.starpiece.docunote.presentation.ui.editor.FormattingViewModel, // DOCUNOTE-64 Stage 4: 서식 관리자
+    private val _paragraphViewModel: ParagraphViewModel // DOCUNOTE-64 Stage 5: 단락 관리자
 ) : ViewModel() {
+
+    // Phase 3 Stage 5: Internal getter로 6개 ViewModel 노출 (EditorActivity에서 접근)
+    internal val documentManager: com.starpiece.docunote.presentation.ui.editor.DocumentManager
+        get() = _documentManager
+    internal val cursorViewModel: CursorViewModel
+        get() = _cursorViewModel
+    internal val textInputViewModel: com.starpiece.docunote.presentation.ui.editor.TextInputViewModel
+        get() = _textInputViewModel
+    internal val formattingViewModel: com.starpiece.docunote.presentation.ui.editor.FormattingViewModel
+        get() = _formattingViewModel
+    internal val paragraphViewModel: ParagraphViewModel
+        get() = _paragraphViewModel
 
     // InputHandlerManager (지연 초기화 - 순환 참조 방지)
     private var _inputHandlerManager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager? = inputHandlerManager
@@ -226,17 +245,46 @@ class EditorViewModel(
     private val _document = MutableStateFlow(textEditorEngine.getCursorPosition().section.parentDocument ?: Document())
     val document: StateFlow<Document> = _document.asStateFlow()
 
+    /**
+     * 문서 상태 업데이트 (DOCUNOTE-64 Stage 1)
+     *
+     * DocumentManager에서 문서가 변경되었을 때 호출됩니다.
+     * Factory에서 설정한 콜백을 통해 호출됩니다.
+     *
+     * @param document 새로운 Document 객체
+     */
+    internal fun updateDocument(document: Document) {
+        _document.value = document
+    }
+
     // 커서 위치 상태 (내부용 - CursorPosition)
     private val _cursorPosition = MutableStateFlow<CursorPosition?>(null)
 
-    // DOCUNOTE-58 Phase 2: State Machine 통합
-    // SelectionManagerImpl의 selectionState를 노출
+    // DOCUNOTE-64 Stage 8-1: selectionStateFlow는 ParagraphViewModel로 마이그레이션됨
+    // 하위 호환성을 위해 유지하지만, 새 코드는 paragraphViewModel.selectionStateFlow 사용 권장
+    @Deprecated(
+        message = "Use paragraphViewModel.selectionStateFlow instead",
+        replaceWith = ReplaceWith("paragraphViewModel.selectionStateFlow"),
+        level = DeprecationLevel.WARNING
+    )
     val selectionStateFlow: StateFlow<com.starpiece.docunote.ui.selection.SelectionState>
         get() = (selectionManager as? SelectionManagerImpl)?.selectionState
             ?: MutableStateFlow(com.starpiece.docunote.ui.selection.SelectionState.None).asStateFlow()
 
-    // DOCUNOTE-33 Phase 1: Clipboard 이벤트
+    // DOCUNOTE-64 Stage 8-1: clipboardEvent는 ParagraphViewModel로 마이그레이션됨
+    // 하위 호환성을 위해 유지하지만, 새 코드는 paragraphViewModel.clipboardEvent 사용 권장
+    @Deprecated(
+        message = "Use paragraphViewModel.clipboardEvent instead",
+        replaceWith = ReplaceWith("paragraphViewModel.clipboardEvent"),
+        level = DeprecationLevel.WARNING
+    )
     private val _clipboardEvent = MutableSharedFlow<ClipboardEvent>()
+
+    @Deprecated(
+        message = "Use paragraphViewModel.clipboardEvent instead",
+        replaceWith = ReplaceWith("paragraphViewModel.clipboardEvent"),
+        level = DeprecationLevel.WARNING
+    )
     val clipboardEvent: SharedFlow<ClipboardEvent> = _clipboardEvent.asSharedFlow()
 
     // 통합 ViewState (개별 StateFlow → 단일 ViewState)
@@ -257,7 +305,7 @@ class EditorViewModel(
      *
      * StateFlow.update {}를 사용하여 불필요한 상태 복사 방지
      */
-    private fun updateViewState(block: EditorViewState.() -> EditorViewState) {
+    internal fun updateViewState(block: EditorViewState.() -> EditorViewState) {
         _viewState.update(block)
     }
 
@@ -284,10 +332,10 @@ class EditorViewModel(
      * 빈 문서를 생성하고 초기화합니다.
      */
     fun createNewDocument() {
-        // MVP: TextEditorEngine에서 이미 빈 문서 생성됨
+        // DOCUNOTE-64 Stage 1: DocumentManager로 위임
+        _documentManager.createNewDocument()
         updateCursorPosition()
         viewModelScope.launch {
-            _document.value = textEditorEngine.getCursorPosition().section.parentDocument ?: Document()
             updateViewState {
                 copy(renderVersion = renderVersion + 1)
             }
@@ -314,9 +362,8 @@ class EditorViewModel(
      * @throws com.starpiece.docunote.domain.exception.IOException 파일 쓰기 실패
      */
     suspend fun saveDocument(path: String) {
-        val document = textEditorEngine.getDocument()
-        documentRepository.saveDocument(document, path)
-        Log.d("EditorViewModel", "Document saved to: $path")
+        // DOCUNOTE-64 Stage 1: DocumentManager로 위임
+        _documentManager.saveDocument(path)
     }
 
     /**
@@ -341,15 +388,14 @@ class EditorViewModel(
      * @throws com.starpiece.docunote.domain.exception.IOException 파일 읽기 실패
      */
     suspend fun loadDocument(path: String) {
-        val document = documentRepository.loadDocument(path)
-        (textEditorEngine as? TextEditorEngineImpl)?.setDocument(document)
+        // DOCUNOTE-64 Stage 1: DocumentManager로 위임
+        _documentManager.loadDocument(path)
         updateCursorPosition()
-        layoutEngine.calculateLayout(document)
-        _document.value = document
-        updateViewState {
-            copy(renderVersion = renderVersion + 1)
+        viewModelScope.launch {
+            updateViewState {
+                copy(renderVersion = renderVersion + 1)
+            }
         }
-        Log.d("EditorViewModel", "Document loaded from: $path")
     }
 
     /**
@@ -374,41 +420,8 @@ class EditorViewModel(
      * ```
      */
     suspend fun saveDocumentToUri(uri: Uri, context: Context): Result<Unit> {
-        return withContext(Dispatchers.IO) {
-            try {
-                val document = textEditorEngine.getDocument()
-
-                // 문서 검증
-                if (!document.validate()) {
-                    throw IllegalStateException("Cannot save invalid document")
-                }
-
-                // ContentResolver를 통해 URI에 쓰기
-                context.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                    // JsonDocumentSerializer를 사용하여 직렬화
-                    val serializer = JsonDocumentSerializer()
-                    val data = serializer.serialize(document)
-                    outputStream.write(data)
-                    outputStream.flush()
-                } ?: throw IOException("Failed to open output stream for URI: $uri")
-
-                Log.d(TAG, "Document saved to URI: $uri")
-                Result.success(Unit)
-
-            } catch (e: IllegalStateException) {
-                Log.e(TAG, "Invalid document: ${e.message}", e)
-                Result.failure(e)
-            } catch (e: IOException) {
-                Log.e(TAG, "IO error: ${e.message}", e)
-                Result.failure(e)
-            } catch (e: SecurityException) {
-                Log.e(TAG, "Security error: ${e.message}", e)
-                Result.failure(e)
-            } catch (e: Exception) {
-                Log.e(TAG, "Unexpected error: ${e.message}", e)
-                Result.failure(IOException("Failed to save document", e))
-            }
-        }
+        // DOCUNOTE-64 Stage 1: DocumentManager로 위임
+        return _documentManager.saveDocumentToUri(uri, context)
     }
 
     /**
@@ -436,57 +449,17 @@ class EditorViewModel(
      * ```
      */
     suspend fun loadDocumentFromUri(uri: Uri, context: Context): Result<Document> {
-        return withContext(Dispatchers.IO) {
-            try {
-                // ContentResolver를 통해 URI에서 읽기
-                val data = context.contentResolver.openInputStream(uri)?.use { inputStream ->
-                    inputStream.readBytes()
-                } ?: throw IOException("Failed to open input stream for URI: $uri")
-
-                // JsonDocumentSerializer를 사용하여 역직렬화
-                val serializer = JsonDocumentSerializer()
-                val document = serializer.deserialize(data)
-
-                // 문서 검증
-                if (!document.validate()) {
-                    throw IllegalStateException("Loaded document is invalid")
-                }
-
-                // Document를 TextEditorEngine에 설정
-                (textEditorEngine as? TextEditorEngineImpl)?.setDocument(document)
-
-                // 커서 위치 초기화 (문서 시작으로)
-                updateCursorPosition()
-
-                // 레이아웃 재계산
-                layoutEngine.calculateLayout(document)
-
-                // ViewState 업데이트 (렌더링 트리거)
-                _document.value = document
+        // DOCUNOTE-64 Stage 1: DocumentManager로 위임
+        val result = _documentManager.loadDocumentFromUri(uri, context)
+        if (result.isSuccess) {
+            updateCursorPosition()
+            viewModelScope.launch {
                 updateViewState {
                     copy(renderVersion = renderVersion + 1)
                 }
-
-                Log.d(TAG, "Document loaded from URI: $uri")
-                Result.success(document)
-
-            } catch (e: java.io.FileNotFoundException) {
-                Log.e(TAG, "File not found: ${e.message}", e)
-                Result.failure(e)
-            } catch (e: IllegalStateException) {
-                Log.e(TAG, "Invalid document: ${e.message}", e)
-                Result.failure(e)
-            } catch (e: IOException) {
-                Log.e(TAG, "IO error: ${e.message}", e)
-                Result.failure(e)
-            } catch (e: SecurityException) {
-                Log.e(TAG, "Security error: ${e.message}", e)
-                Result.failure(e)
-            } catch (e: Exception) {
-                Log.e(TAG, "Unexpected error: ${e.message}", e)
-                Result.failure(IOException("Failed to load document", e))
             }
         }
+        return result
     }
 
     companion object {
@@ -521,192 +494,46 @@ class EditorViewModel(
     }
 
     /**
-     * 텍스트 입력
-     *
-     * Phase 1.5 개선:
-     * - 줄바꿈 문자('\n') 감지 시 createNewParagraph() 호출
-     * - 멀티라인 EditText에서 Enter 키가 '\n'으로 입력되는 경우 처리
+     * 텍스트 입력 (DOCUNOTE-64 Stage 3: TextInputViewModel로 위임)
      *
      * @param text 삽입할 텍스트
      */
-    fun insertText(text: String) {
-        viewModelScope.launch {
-            Log.d("EditorViewModel", "insertText() called with: '$text'")
-
-            // 줄바꿈 문자 감지 (멀티라인 EditText에서 Enter 키 입력)
-            if (text == "\n") {
-                Log.d("EditorViewModel", "Newline detected, calling createNewParagraph()")
-                createNewParagraph()
-                return@launch
-            }
-
-            // 일반 텍스트 입력
-            textEditorEngine.insertText(text)
-            updateCursorPosition()
-
-            val doc = textEditorEngine.getDocument()
-            val totalText = doc.sections.flatMap { it.paragraphs }
-                .flatMap { it.runs }
-                .joinToString("") { it.text }
-            val paragraphCount = doc.sections.sumOf { it.paragraphs.size }
-
-            Log.d("EditorViewModel", "After insertText: Paragraphs=$paragraphCount, TotalText='$totalText'")
-
-            layoutEngine.calculateLayout(textEditorEngine.getDocument())
-            updateViewState {
-                copy(
-                    renderVersion = renderVersion + 1,
-                    documentModified = true
-                )
-            }
-        }
-    }
+    fun insertText(text: String) = _textInputViewModel.insertText(text)
 
     /**
-     * 텍스트 삭제 (Backspace)
+     * 텍스트 삭제 (Backspace) (DOCUNOTE-64 Stage 3: TextInputViewModel로 위임)
      *
      * @param direction 삭제 방향 (기본값: BACKWARD)
      */
-    fun deleteText(direction: DeleteDirection = DeleteDirection.BACKWARD) {
-        viewModelScope.launch {
-            textEditorEngine.deleteText(direction)
-            updateCursorPosition()
-            // StateFlow 업데이트는 참조 동일성 문제로 제거
-            // _document.value = textEditorEngine.getDocument()
-            layoutEngine.calculateLayout(textEditorEngine.getDocument())
-            updateViewState {
-                copy(
-                    renderVersion = renderVersion + 1,
-                    documentModified = true
-                )
-            }
-        }
-    }
+    fun deleteText(direction: DeleteDirection = DeleteDirection.BACKWARD) = _textInputViewModel.deleteText(direction)
 
     /**
-     * 커서 뒤 텍스트 삭제 (Delete 키)
-     *
-     * DeleteDirection.FORWARD를 사용하여 커서 뒤의 문자를 삭제합니다.
+     * 커서 뒤 텍스트 삭제 (Delete 키) (DOCUNOTE-64 Stage 3: TextInputViewModel로 위임)
      */
-    fun deleteForward() {
-        viewModelScope.launch {
-            Log.d("EditorViewModel", "deleteForward() called")
-            textEditorEngine.deleteText(DeleteDirection.FORWARD)
-            updateCursorPosition()
-            layoutEngine.calculateLayout(textEditorEngine.getDocument())
-            updateViewState {
-                copy(
-                    renderVersion = renderVersion + 1,
-                    documentModified = true
-                )
-            }
-        }
-    }
+    fun deleteForward() = _textInputViewModel.deleteForward()
 
     /**
-     * 화면 터치로 커서 위치 설정
-     *
-     * Phase 3: Stateless hitTest() 사용 - ViewportState를 파라미터로 전달받음
+     * 화면 터치로 커서 위치 설정 (DOCUNOTE-64 Stage 2: CursorViewModel로 위임)
      *
      * @param screenX 화면 X 좌표 (픽셀)
      * @param screenY 화면 Y 좌표 (픽셀)
      * @param viewportState 현재 viewport 상태
      */
-    fun setCursorByScreenTouch(screenX: Float, screenY: Float, viewportState: ViewportState) {
-        viewModelScope.launch {
-            Log.d("EditorViewModel", "setCursorByScreenTouch() called at ($screenX, $screenY)")
-
-            val result = positionCalculator.hitTest(screenX, screenY, viewportState)
-
-            when (result) {
-                is HitTestResult.Success -> {
-                    Log.d("EditorViewModel", "Hit test success: paragraph=${result.paragraph}, offset=${result.localOffset}")
-
-                    val position = DocumentPosition(
-                        section = result.section,
-                        paragraph = result.paragraph,
-                        run = result.run,
-                        offset = result.localOffset
-                    )
-
-                    textEditorEngine.setCursorPosition(position)
-                    updateCursorPosition()
-
-                    Log.d("EditorViewModel", "Cursor position updated, triggering render")
-                    updateViewState {
-                        copy(renderVersion = renderVersion + 1)
-                    }
-                }
-                is HitTestResult.OutOfBounds -> {
-                    Log.w("EditorViewModel", "Hit test failed: clicked outside document bounds at (${result.clickedPoint.x}, ${result.clickedPoint.y})")
-                }
-                is HitTestResult.NoParagraphFound -> {
-                    Log.w("EditorViewModel", "Hit test failed: no paragraph found")
-                    // Fallback: 첫 Paragraph로 이동
-                    result.section?.paragraphs?.firstOrNull()?.let { firstParagraph ->
-                        val position = DocumentPosition(
-                            section = result.section,
-                            paragraph = firstParagraph,
-                            run = firstParagraph.runs.firstOrNull() as? Run,
-                            offset = 0
-                        )
-                        textEditorEngine.setCursorPosition(position)
-                        updateCursorPosition()
-                        updateViewState { copy(renderVersion = renderVersion + 1) }
-                    }
-                }
-                is HitTestResult.NoRunFound -> {
-                    Log.w("EditorViewModel", "Hit test failed: no run found in paragraph")
-                    // Fallback: Paragraph 끝으로 이동
-                    val paragraphLength = result.paragraph.runs.sumOf { it.text.length }
-                    val position = DocumentPosition(
-                        section = result.paragraph.let { p ->
-                            textEditorEngine.getDocument().sections.find { it.paragraphs.contains(p) }
-                        } ?: textEditorEngine.getDocument().sections.first(),
-                        paragraph = result.paragraph,
-                        run = result.paragraph.runs.filterIsInstance<Run>().lastOrNull(),
-                        offset = paragraphLength
-                    )
-                    textEditorEngine.setCursorPosition(position)
-                    updateCursorPosition()
-                    updateViewState { copy(renderVersion = renderVersion + 1) }
-                }
-            }
-        }
-    }
+    fun setCursorByScreenTouch(screenX: Float, screenY: Float, viewportState: ViewportState) =
+        _cursorViewModel.setCursorByScreenTouch(screenX, screenY, viewportState)
 
     /**
-     * 커서를 왼쪽으로 한 문자 이동
+     * 커서를 왼쪽으로 한 문자 이동 (DOCUNOTE-64 Stage 2: CursorViewModel로 위임)
      */
-    fun moveCursorLeft() {
-        viewModelScope.launch {
-            Log.d("EditorViewModel", "moveCursorLeft() called")
-            textEditorEngine.moveCursor(com.starpiece.docunote.domain.editor.model.CursorDirection.LEFT)
-            updateCursorPosition()
-            Log.d("EditorViewModel", "Cursor moved left: ${_cursorPosition.value}")
-            updateViewState {
-                copy(renderVersion = renderVersion + 1)
-            }
-        }
-    }
+    fun moveCursorLeft() = _cursorViewModel.moveCursorLeft()
 
     /**
-     * 커서를 오른쪽으로 한 문자 이동
+     * 커서를 오른쪽으로 한 문자 이동 (DOCUNOTE-64 Stage 2: CursorViewModel로 위임)
      */
-    fun moveCursorRight() {
-        viewModelScope.launch {
-            Log.d("EditorViewModel", "moveCursorRight() called")
-            textEditorEngine.moveCursor(com.starpiece.docunote.domain.editor.model.CursorDirection.RIGHT)
-            updateCursorPosition()
-            Log.d("EditorViewModel", "Cursor moved right: ${_cursorPosition.value}")
-            updateViewState {
-                copy(renderVersion = renderVersion + 1)
-            }
-        }
-    }
+    fun moveCursorRight() = _cursorViewModel.moveCursorRight()
 
     /**
-     * 커서를 위로 한 줄 이동
+     * 커서를 위로 한 줄 이동 (DOCUNOTE-64 Stage 2: CursorViewModel로 위임)
      *
      * MVP Phase 1 간단한 구현:
      * - 이전 Paragraph의 맨 앞(offset=0)으로 이동
@@ -715,54 +542,10 @@ class EditorViewModel(
      *
      * Phase 2: X 좌표 유지하며 정확한 위치로 이동
      */
-    fun moveCursorUp() {
-        viewModelScope.launch {
-            Log.d("EditorViewModel", "moveCursorUp() called")
-
-            val currentPos = textEditorEngine.getCursorPosition()
-            val document = textEditorEngine.getDocument()
-
-            // 현재 Section에서 현재 Paragraph의 인덱스 찾기
-            val currentSection = currentPos.section
-            val currentParagraph = currentPos.paragraph
-            val currentParaIndex = currentSection.paragraphs.indexOf(currentParagraph)
-
-            if (currentParaIndex < 0) {
-                Log.e("EditorViewModel", "moveCursorUp: Current paragraph not found in section")
-                return@launch
-            }
-
-            // 이미 첫 줄이면 이동 안 함
-            if (currentParaIndex <= 0) {
-                Log.d("EditorViewModel", "moveCursorUp: Already at first paragraph")
-                return@launch
-            }
-
-            // 이전 Paragraph로 이동
-            val previousParagraph = currentSection.paragraphs[currentParaIndex - 1]
-            val firstRun = previousParagraph.runs.firstOrNull()
-
-            // 새 위치 생성 (이전 Paragraph의 맨 앞)
-            val newPosition = DocumentPosition(
-                section = currentSection,
-                paragraph = previousParagraph,
-                run = firstRun,
-                offset = 0
-            )
-
-            // 커서 위치 업데이트
-            textEditorEngine.setCursorPosition(newPosition)
-            updateCursorPosition()
-
-            Log.d("EditorViewModel", "moveCursorUp: Moved to paragraph index ${currentParaIndex - 1}")
-            updateViewState {
-                copy(renderVersion = renderVersion + 1)
-            }
-        }
-    }
+    fun moveCursorUp() = _cursorViewModel.moveCursorUp()
 
     /**
-     * 커서를 아래로 한 줄 이동
+     * 커서를 아래로 한 줄 이동 (DOCUNOTE-64 Stage 2: CursorViewModel로 위임)
      *
      * MVP Phase 1 간단한 구현:
      * - 다음 Paragraph의 맨 앞(offset=0)으로 이동
@@ -771,51 +554,7 @@ class EditorViewModel(
      *
      * Phase 2: X 좌표 유지하며 정확한 위치로 이동
      */
-    fun moveCursorDown() {
-        viewModelScope.launch {
-            Log.d("EditorViewModel", "moveCursorDown() called")
-
-            val currentPos = textEditorEngine.getCursorPosition()
-            val document = textEditorEngine.getDocument()
-
-            // 현재 Section에서 현재 Paragraph의 인덱스 찾기
-            val currentSection = currentPos.section
-            val currentParagraph = currentPos.paragraph
-            val currentParaIndex = currentSection.paragraphs.indexOf(currentParagraph)
-
-            if (currentParaIndex < 0) {
-                Log.e("EditorViewModel", "moveCursorDown: Current paragraph not found in section")
-                return@launch
-            }
-
-            // 마지막 줄이면 이동 안 함
-            if (currentParaIndex >= currentSection.paragraphs.size - 1) {
-                Log.d("EditorViewModel", "moveCursorDown: Already at last paragraph")
-                return@launch
-            }
-
-            // 다음 Paragraph로 이동
-            val nextParagraph = currentSection.paragraphs[currentParaIndex + 1]
-            val firstRun = nextParagraph.runs.firstOrNull()
-
-            // 새 위치 생성 (다음 Paragraph의 맨 앞)
-            val newPosition = DocumentPosition(
-                section = currentSection,
-                paragraph = nextParagraph,
-                run = firstRun,
-                offset = 0
-            )
-
-            // 커서 위치 업데이트
-            textEditorEngine.setCursorPosition(newPosition)
-            updateCursorPosition()
-
-            Log.d("EditorViewModel", "moveCursorDown: Moved to paragraph index ${currentParaIndex + 1}")
-            updateViewState {
-                copy(renderVersion = renderVersion + 1)
-            }
-        }
-    }
+    fun moveCursorDown() = _cursorViewModel.moveCursorDown()
 
     /**
      * 서식 적용
@@ -825,114 +564,57 @@ class EditorViewModel(
      *
      * @param format 적용할 서식
      */
-    fun applyFormat(format: SimpleTextFormat) {
-        viewModelScope.launch {
-            textEditorEngine.applyFormat(format)
-            updateViewState {
-                copy(
-                    currentFormat = format,
-                    renderVersion = renderVersion + 1
-                )
-            }
-        }
-    }
-
     /**
-     * Bold 토글
+     * 서식 적용 (DOCUNOTE-64 Stage 4: FormattingViewModel로 위임)
      */
-    fun toggleBold() {
-        val currentFormat = _viewState.value.currentFormat
-        val newFormat = currentFormat.copy(isBold = !currentFormat.isBold)
-        applyFormat(newFormat)
-    }
+    fun applyFormat(format: SimpleTextFormat) = _formattingViewModel.applyFormat(format)
 
     /**
-     * Italic 토글
+     * Bold 토글 (DOCUNOTE-64 Stage 4: FormattingViewModel로 위임)
      */
-    fun toggleItalic() {
-        val currentFormat = _viewState.value.currentFormat
-        val newFormat = currentFormat.copy(isItalic = !currentFormat.isItalic)
-        applyFormat(newFormat)
-    }
+    fun toggleBold() = _formattingViewModel.toggleBold()
 
     /**
-     * Underline 토글
+     * Italic 토글 (DOCUNOTE-64 Stage 4: FormattingViewModel로 위임)
      */
-    fun toggleUnderline() {
-        val currentFormat = _viewState.value.currentFormat
-        val newFormat = currentFormat.copy(isUnderline = !currentFormat.isUnderline)
-        applyFormat(newFormat)
-    }
+    fun toggleItalic() = _formattingViewModel.toggleItalic()
 
     /**
-     * 폰트 크기 설정
+     * Underline 토글 (DOCUNOTE-64 Stage 4: FormattingViewModel로 위임)
+     */
+    fun toggleUnderline() = _formattingViewModel.toggleUnderline()
+
+    /**
+     * 폰트 크기 설정 (DOCUNOTE-64 Stage 4: FormattingViewModel로 위임)
      *
      * @param fontSize 폰트 크기
      */
-    fun setFontSize(fontSize: FontSize) {
-        val currentFormat = _viewState.value.currentFormat
-        val newFormat = currentFormat.copy(fontSize = fontSize)
-        applyFormat(newFormat)
-    }
+    fun setFontSize(fontSize: FontSize) = _formattingViewModel.setFontSize(fontSize)
 
     /**
-     * 폰트 패밀리 설정
+     * 폰트 패밀리 설정 (DOCUNOTE-64 Stage 4: FormattingViewModel로 위임)
      *
      * @param fontFamily 폰트 패밀리
      */
-    fun setFontFamily(fontFamily: FontFamily) {
-        val currentFormat = _viewState.value.currentFormat
-        val newFormat = currentFormat.copy(fontFamily = fontFamily)
-        applyFormat(newFormat)
-    }
+    fun setFontFamily(fontFamily: FontFamily) = _formattingViewModel.setFontFamily(fontFamily)
 
     /**
-     * 정렬 변경
+     * 정렬 적용 (DOCUNOTE-64 Stage 5: ParagraphViewModel로 위임)
+     *
+     * 단락 수준의 정렬 속성을 변경합니다.
+     * Stage 4에서 FormattingViewModel로 이동 → Stage 5에서 ParagraphViewModel로 재이동
      *
      * MVP Phase 1: 현재 커서가 있는 Paragraph의 정렬 변경
      * Phase 2: 선택된 여러 Paragraph에 적용
      *
      * @param alignment 정렬 방식
      */
-    fun applyAlignment(alignment: TextAlignment) {
-        viewModelScope.launch {
-            textEditorEngine.applyAlignment(alignment)
-            // StateFlow 업데이트는 참조 동일성 문제로 제거
-            // _document.value = textEditorEngine.getDocument()
-            layoutEngine.calculateLayout(textEditorEngine.getDocument())
-            updateViewState {
-                copy(
-                    currentAlignment = alignment,
-                    renderVersion = renderVersion + 1,
-                    documentModified = true
-                )
-            }
-        }
-    }
+    fun applyAlignment(alignment: TextAlignment) = _paragraphViewModel.applyAlignment(alignment)
 
     /**
-     * 새 단락 생성 (Enter 키 처리)
+     * 새 단락 생성 (Enter 키 처리) (DOCUNOTE-64 Stage 3: TextInputViewModel로 위임)
      */
-    fun createNewParagraph() {
-        viewModelScope.launch {
-            Log.d("EditorViewModel", "createNewParagraph() called")
-
-            textEditorEngine.createNewParagraph()
-            updateCursorPosition()
-
-            val doc = textEditorEngine.getDocument()
-            val paragraphCount = doc.sections.sumOf { it.paragraphs.size }
-            Log.d("EditorViewModel", "After createNewParagraph: Paragraphs=$paragraphCount")
-
-            layoutEngine.calculateLayout(textEditorEngine.getDocument())
-            updateViewState {
-                copy(
-                    renderVersion = renderVersion + 1,
-                    documentModified = true
-                )
-            }
-        }
-    }
+    fun createNewParagraph() = _textInputViewModel.createNewParagraph()
 
     /**
      * Paragraph bounds 조회
@@ -994,9 +676,9 @@ class EditorViewModel(
     }
 
     /**
-     * 현재 커서 위치 업데이트
+     * 현재 커서 위치 업데이트 (DOCUNOTE-64 Stage 2: internal로 변경 - CursorViewModel 콜백용)
      */
-    private fun updateCursorPosition() {
+    internal fun updateCursorPosition() {
         val position = textEditorEngine.getCursorPosition()
         _cursorPosition.value = position
         cursorManager.updatePosition(position)
@@ -1053,6 +735,11 @@ class EditorViewModel(
      * viewModel.setInputMode(InputMode.TextInput)        // 텍스트 모드로 전환
      * ```
      */
+    @Deprecated(
+        message = "Use RenderingViewModel.setInputMode instead",
+        replaceWith = ReplaceWith("renderingViewModel.setInputMode(mode)"),
+        level = DeprecationLevel.WARNING
+    )
     fun setInputMode(mode: InputMode) {
         // 1. 비즈니스 로직 실행 (ViewModel의 책임)
         inputHandlerManager.switchMode(mode)
@@ -1082,6 +769,11 @@ class EditorViewModel(
      * viewModel.setPenConfig(config)
      * ```
      */
+    @Deprecated(
+        message = "Use RenderingViewModel.setPenConfig instead",
+        replaceWith = ReplaceWith("renderingViewModel.setPenConfig(config)"),
+        level = DeprecationLevel.WARNING
+    )
     fun setPenConfig(config: PenConfig) {
         strokeEngine.setPenConfig(config)
         Log.d(TAG, "Pen config changed: penType=${config.penType}, color=${config.color}, width=${config.baseWidth}")
@@ -1100,6 +792,11 @@ class EditorViewModel(
      * viewModel.setStylusOnlyMode(false) // 터치도 인식
      * ```
      */
+    @Deprecated(
+        message = "Use RenderingViewModel.setStylusOnlyMode instead",
+        replaceWith = ReplaceWith("renderingViewModel.setStylusOnlyMode(enabled)"),
+        level = DeprecationLevel.WARNING
+    )
     fun setStylusOnlyMode(enabled: Boolean) {
         updateViewState {
             copy(stylusOnlyMode = enabled)
@@ -1112,6 +809,11 @@ class EditorViewModel(
      *
      * @return true: 스타일러스 전용, false: 혼합 모드
      */
+    @Deprecated(
+        message = "Use RenderingViewModel.getStylusOnlyMode instead",
+        replaceWith = ReplaceWith("renderingViewModel.getStylusOnlyMode()"),
+        level = DeprecationLevel.WARNING
+    )
     fun getStylusOnlyMode(): Boolean {
         return _viewState.value.stylusOnlyMode
     }
@@ -1122,6 +824,11 @@ class EditorViewModel(
      * HandwritingInputHandler에서 실시간 렌더링을 요청할 때 호출됩니다.
      * ViewState의 renderVersion을 증가시켜 MainEditorView가 invalidate()하도록 합니다.
      */
+    @Deprecated(
+        message = "Use RenderingViewModel.triggerRender instead",
+        replaceWith = ReplaceWith("renderingViewModel.triggerRender()"),
+        level = DeprecationLevel.WARNING
+    )
     fun triggerRender() {
         updateViewState {
             copy(renderVersion = renderVersion + 1)
@@ -1430,17 +1137,24 @@ class EditorViewModel(
     }
 
     /**
-     * Clipboard 복사 요청 (DOCUNOTE-33 Phase 1)
+     * Clipboard 복사 요청 (DOCUNOTE-33 Phase 1, Stage 8-1)
      *
      * ClipboardEvent.Copy 이벤트를 발행하여 Activity에서 ClipboardManager를 통해
      * 실제 복사를 수행하도록 요청합니다.
      *
+     * @deprecated Use paragraphViewModel.requestCopy() instead (DOCUNOTE-64 Stage 8-1)
+     *
      * 사용 예시:
      * ```kotlin
      * // MainEditorView Context Menu
-     * viewModel.requestCopy()
+     * paragraphViewModel.requestCopy()  // 권장
      * ```
      */
+    @Deprecated(
+        message = "Use paragraphViewModel.requestCopy() instead",
+        replaceWith = ReplaceWith("paragraphViewModel.requestCopy()"),
+        level = DeprecationLevel.WARNING
+    )
     fun requestCopy() {
         viewModelScope.launch {
             _clipboardEvent.emit(ClipboardEvent.Copy)
@@ -1448,17 +1162,24 @@ class EditorViewModel(
     }
 
     /**
-     * Clipboard 붙여넣기 요청 (DOCUNOTE-33 Phase 1)
+     * Clipboard 붙여넣기 요청 (DOCUNOTE-33 Phase 1, Stage 8-1)
      *
      * ClipboardEvent.Paste 이벤트를 발행하여 Activity에서 ClipboardManager를 통해
      * 텍스트를 가져와 pasteAtSelection()을 호출하도록 요청합니다.
      *
+     * @deprecated Use paragraphViewModel.requestPaste() instead (DOCUNOTE-64 Stage 8-1)
+     *
      * 사용 예시:
      * ```kotlin
      * // MainEditorView Context Menu
-     * viewModel.requestPaste()
+     * paragraphViewModel.requestPaste()  // 권장
      * ```
      */
+    @Deprecated(
+        message = "Use paragraphViewModel.requestPaste() instead",
+        replaceWith = ReplaceWith("paragraphViewModel.requestPaste()"),
+        level = DeprecationLevel.WARNING
+    )
     fun requestPaste() {
         viewModelScope.launch {
             _clipboardEvent.emit(ClipboardEvent.Paste)
@@ -1466,17 +1187,24 @@ class EditorViewModel(
     }
 
     /**
-     * 선택 영역 삭제 요청 (DOCUNOTE-33 Phase 1)
+     * 선택 영역 삭제 요청 (DOCUNOTE-33 Phase 1, Stage 8-1)
      *
      * ClipboardEvent.Delete 이벤트를 발행하여 Activity에서 Toast를 표시하도록 요청합니다.
      * 실제 삭제는 deleteSelection()에서 이미 수행됩니다.
      *
+     * @deprecated Use paragraphViewModel.requestDelete() instead (DOCUNOTE-64 Stage 8-1)
+     *
      * 사용 예시:
      * ```kotlin
      * // MainEditorView Context Menu
-     * viewModel.requestDelete()
+     * paragraphViewModel.requestDelete()  // 권장
      * ```
      */
+    @Deprecated(
+        message = "Use paragraphViewModel.requestDelete() instead",
+        replaceWith = ReplaceWith("paragraphViewModel.requestDelete()"),
+        level = DeprecationLevel.WARNING
+    )
     fun requestDelete() {
         viewModelScope.launch {
             // 먼저 실제 삭제 수행
@@ -1658,37 +1386,10 @@ class EditorViewModel(
      *
      * @param format 적용할 서식
      */
-    fun applyFormatToSelection(format: SimpleTextFormat) {
-        viewModelScope.launch {
-            try {
-                val textFormat = simpleFormatToTextFormat(format)
-                if (selectionManager.applyFormatToSelection(textFormat)) {
-                    triggerRender()
-                    Log.d(TAG, "Format applied: $format")
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to apply format", e)
-            }
-        }
-    }
-
     /**
-     * SimpleTextFormat → TextFormat 변환
-     *
-     * Presentation Layer의 SimpleTextFormat을 Domain Layer의 TextFormat으로 변환합니다.
-     *
-     * @param format SimpleTextFormat
-     * @return TextFormat
+     * 선택 영역에 서식 적용 (DOCUNOTE-64 Stage 4: FormattingViewModel로 위임)
      */
-    private fun simpleFormatToTextFormat(format: SimpleTextFormat): TextFormat {
-        return TextFormat(
-            bold = format.isBold,
-            italic = format.isItalic,
-            underline = format.isUnderline,
-            fontSize = (format.fontSize.toPoints() * 2).toInt(),  // Convert points to half-points
-            fontFamily = format.fontFamily
-        )
-    }
+    fun applyFormatToSelection(format: SimpleTextFormat) = _formattingViewModel.applyFormatToSelection(format)
 
     // ===== DOCUNOTE-33 Phase 1: 단어 경계 탐지 =====
 
@@ -2305,8 +2006,73 @@ class EditorViewModelFactory(
                 parent = editorView
             )
 
+            // DOCUNOTE-64 Stage 1: DocumentManager 생성
+            // _document StateFlow를 업데이트하기 위한 콜백 준비 (나중에 ViewModel에서 설정)
+            var documentChangedCallback: (Document) -> Unit = { }
+            val documentManager = com.starpiece.docunote.presentation.ui.editor.DocumentManager(
+                textEditorEngine = textEditorEngine,
+                documentRepository = documentRepository,
+                layoutEngine = layoutEngine,
+                onDocumentChanged = { document -> documentChangedCallback(document) }
+            )
+
+            // DOCUNOTE-64 Stage 2: CursorViewModel 생성
+            // 콜백 준비 (나중에 ViewModel에서 설정)
+            var cursorPositionUpdatedCallback: () -> Unit = { }
+            var renderRequestedCallback: () -> Unit = { }
+            var viewStateUpdatedCallback: () -> Unit = { }
+
+            // viewModelScope는 나중에 ViewModel 생성 후 설정되므로 임시 람다로 전달
+            lateinit var viewModel: EditorViewModel
+            val cursorViewModel = CursorViewModel(
+                textEditorEngine = textEditorEngine,
+                cursorManager = cursorManager,
+                positionCalculator = positionCalculator,
+                viewModelScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main),
+                onCursorPositionUpdated = { cursorPositionUpdatedCallback() },
+                onRenderRequested = { renderRequestedCallback() }
+            )
+
+            // DOCUNOTE-64 Stage 3: TextInputViewModel 생성
+            // Phase 3 Stage 4: onComposingTextUpdated 콜백 추가 (한글 입력 중 조합 표시)
+            var composingTextUpdatedCallback: (String) -> Unit = { }
+            val textInputViewModel = com.starpiece.docunote.presentation.ui.editor.TextInputViewModel(
+                textEditorEngine = textEditorEngine,
+                layoutEngine = layoutEngine,
+                viewModelScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main),
+                onCursorPositionUpdated = { cursorPositionUpdatedCallback() },
+                onViewStateUpdated = { viewStateUpdatedCallback() },
+                onComposingTextUpdated = { text -> composingTextUpdatedCallback(text) }
+            )
+
+            // DOCUNOTE-64 Stage 4: FormattingViewModel 생성
+            var formattingViewStateUpdatedCallback: (SimpleTextFormat?, Boolean) -> Unit = { _, _ -> }
+            val formattingViewModel = com.starpiece.docunote.presentation.ui.editor.FormattingViewModel(
+                textEditorEngine = textEditorEngine,
+                selectionManager = selectionManager,
+                viewModelScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main),
+                getCurrentFormat = { viewModel.viewState.value.currentFormat },
+                onViewStateUpdated = { format, triggerRender ->
+                    formattingViewStateUpdatedCallback(format, triggerRender)
+                },
+                onRenderRequested = { renderRequestedCallback() }
+            )
+
+            // DOCUNOTE-64 Stage 5, Stage 8-1: ParagraphViewModel 생성
+            var paragraphViewStateUpdatedCallback: (TextAlignment?, Boolean) -> Unit = { _, _ -> }
+            val paragraphViewModel = ParagraphViewModel(
+                textEditorEngine = textEditorEngine,
+                layoutEngine = layoutEngine,
+                viewModelScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main),
+                getCurrentAlignment = { viewModel.viewState.value.currentAlignment },
+                onViewStateUpdated = { alignment, triggerRender ->
+                    paragraphViewStateUpdatedCallback(alignment, triggerRender)
+                },
+                selectionManager = viewModel.selectionManager  // Stage 8-1: SelectionManager 전달
+            )
+
             // ViewModel 생성 (inputHandlerManager 없이)
-            val viewModel = EditorViewModel(
+            viewModel = EditorViewModel(
                 textEditorEngine = textEditorEngine,
                 renderingPipeline = renderingPipeline,
                 layoutEngine = layoutEngine,
@@ -2316,17 +2082,80 @@ class EditorViewModelFactory(
                 strokeEngine = strokeEngine,  // Phase 2+
                 inputHandlerManager = null,  // 임시 null (순환 참조 방지)
                 selectionManager = selectionManager,  // DOCUNOTE-33
-                contextMenuManager = contextMenuManager  // DOCUNOTE-33 Phase 4
+                contextMenuManager = contextMenuManager,  // DOCUNOTE-33 Phase 4
+                _documentManager = documentManager,  // DOCUNOTE-64 Stage 1
+                _cursorViewModel = cursorViewModel,  // DOCUNOTE-64 Stage 2
+                _textInputViewModel = textInputViewModel,  // DOCUNOTE-64 Stage 3
+                _formattingViewModel = formattingViewModel,  // DOCUNOTE-64 Stage 4
+                _paragraphViewModel = paragraphViewModel  // DOCUNOTE-64 Stage 5
             )
 
-            // InputHandlerManager 생성 (viewModel 참조 가능)
-            val inputHandlerManager = com.starpiece.docunote.presentation.ui.input.InputHandlerManager(
-                viewModel = viewModel,
-                viewProvider = viewProvider
-            )
+            // DocumentManager 콜백을 ViewModel의 _document 업데이트로 연결
+            documentChangedCallback = { document ->
+                viewModel.updateDocument(document)
+            }
 
-            // ViewModel에 InputHandlerManager 설정
-            viewModel.setInputHandlerManager(inputHandlerManager)
+            // DOCUNOTE-64 Stage 2: CursorViewModel 콜백 연결
+            cursorPositionUpdatedCallback = {
+                viewModel.updateCursorPosition()
+            }
+            renderRequestedCallback = {
+                viewModel.updateViewState {
+                    copy(renderVersion = renderVersion + 1)
+                }
+            }
+
+            // DOCUNOTE-64 Stage 3: TextInputViewModel 콜백 연결
+            viewStateUpdatedCallback = {
+                viewModel.updateViewState {
+                    copy(
+                        renderVersion = renderVersion + 1,
+                        documentModified = true
+                    )
+                }
+            }
+
+            // Phase 3 Stage 4: ComposingText 콜백 연결 (한글 입력 중 조합 표시)
+            composingTextUpdatedCallback = { text ->
+                viewModel.updateViewState {
+                    copy(
+                        composingText = text,
+                        renderVersion = renderVersion + 1
+                    )
+                }
+            }
+
+            // DOCUNOTE-64 Stage 4: FormattingViewModel 콜백 연결
+            formattingViewStateUpdatedCallback = { format, triggerRender ->
+                viewModel.updateViewState {
+                    var state = this
+                    if (format != null) {
+                        state = state.copy(currentFormat = format)
+                    }
+                    if (triggerRender) {
+                        state = state.copy(renderVersion = renderVersion + 1)
+                    }
+                    state
+                }
+            }
+
+            // DOCUNOTE-64 Stage 5: ParagraphViewModel 콜백 연결
+            paragraphViewStateUpdatedCallback = { alignment, triggerRender ->
+                viewModel.updateViewState {
+                    var state = this
+                    if (alignment != null) {
+                        state = state.copy(currentAlignment = alignment, documentModified = true)
+                    }
+                    if (triggerRender) {
+                        state = state.copy(renderVersion = renderVersion + 1)
+                    }
+                    state
+                }
+            }
+
+            // Phase 3 Stage 3: InputHandlerManager 생성을 EditorActivity로 이동
+            // (renderingViewModel 전달을 위해)
+            // viewModel.setInputHandlerManager()는 EditorActivity에서 호출
 
             // DocumentRepository는 주입받음 (Clean Architecture 준수)
             return viewModel as T

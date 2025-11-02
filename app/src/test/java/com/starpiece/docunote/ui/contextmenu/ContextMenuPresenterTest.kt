@@ -1,6 +1,7 @@
 package com.starpiece.docunote.ui.contextmenu
 
 import android.graphics.RectF
+import com.starpiece.docunote.BaseTest
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.editor.SelectionManager
 import com.starpiece.docunote.domain.layout.PositionCalculator
@@ -24,7 +25,7 @@ import kotlin.math.abs
  * 허용 오차:
  * - 위치 계산: < 1.0 픽셀
  */
-class ContextMenuPresenterTest {
+class ContextMenuPresenterTest : BaseTest() {
 
     private lateinit var presenter: ContextMenuPresenter
     private lateinit var mockPositionCalculator: PositionCalculator
