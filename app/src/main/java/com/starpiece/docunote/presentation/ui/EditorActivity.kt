@@ -488,18 +488,22 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
             }
         }
 
-        // DOCUNOTE-33 Phase 1: ClipboardEvent 수집
+        // DOCUNOTE-64 Stage 8-1: ClipboardEvent 수집 (paragraphViewModel로 마이그레이션)
+        // Before: legacyViewModel.clipboardEvent
+        // After: paragraphViewModel.clipboardEvent
         lifecycleScope.launch {
-            legacyViewModel.clipboardEvent.collect { event ->
+            paragraphViewModel.clipboardEvent.collect { event ->
                 handleClipboardEvent(event)
             }
         }
 
-        // DOCUNOTE-58 Phase 3.3: SelectionState StateFlow 수집
+        // DOCUNOTE-64 Stage 8-1: SelectionState StateFlow 수집 (paragraphViewModel로 마이그레이션)
+        // Before: legacyViewModel.selectionStateFlow
+        // After: paragraphViewModel.selectionStateFlow
         // Handler 폴링 완전 제거 → lifecycleScope + StateFlow collect
         // CPU 사용량 0% (Idle 시), 메모리 누수 방지
         lifecycleScope.launch {
-            legacyViewModel.selectionStateFlow.collect { state ->
+            paragraphViewModel.selectionStateFlow.collect { state ->
                 handleSelectionStateChange(state)
             }
         }

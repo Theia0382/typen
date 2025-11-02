@@ -2,13 +2,23 @@ package com.starpiece.docunote.presentation.ui.editor
 
 import android.util.Log
 import com.starpiece.docunote.domain.document.model.TextAlignment
+import com.starpiece.docunote.domain.editor.SelectionManager
+import com.starpiece.docunote.domain.editor.SelectionManagerImpl
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.presentation.ui.ClipboardEvent
+import com.starpiece.docunote.ui.selection.SelectionState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * 단락 관리 ViewModel (DOCUNOTE-64 Stage 5)
+ * 단락 관리 ViewModel (DOCUNOTE-64 Stage 5, Stage 8-1)
  *
  * EditorViewModel에서 단락 조작 및 서식 관련 책임을 분리한 클래스입니다.
  * 단락 수준의 속성(정렬, 들여쓰기, 줄 간격 등)을 담당합니다.
@@ -19,9 +29,14 @@ import kotlinx.coroutines.launch
  * - 줄 간격 설정 (향후 구현 예정)
  * - 글머리 기호/번호 매기기 (향후 구현 예정)
  * - ViewState 업데이트 및 렌더링 트리거
+ * - Clipboard 이벤트 관리 (Stage 8-1)
+ * - Selection 상태 노출 (Stage 8-1)
  *
  * 분리된 함수:
  * - applyAlignment(alignment)
+ * - requestCopy() (Stage 8-1)
+ * - requestPaste() (Stage 8-1)
+ * - requestDelete() (Stage 8-1)
  *
  * 향후 추가 예정:
  * - setParagraphIndentation(firstLine, left, right)
@@ -36,17 +51,28 @@ import kotlinx.coroutines.launch
  * @property viewModelScope ViewModel의 코루틴 스코프
  * @property getCurrentAlignment 현재 정렬 상태 조회 함수
  * @property onViewStateUpdated ViewState 업데이트 콜백 (currentAlignment, renderVersion)
+ * @property selectionManager 선택 영역 관리자 (Stage 8-1)
  */
 class ParagraphViewModel(
     private val textEditorEngine: TextEditorEngine,
     private val layoutEngine: LayoutEngine,
     private val viewModelScope: CoroutineScope,
     private val getCurrentAlignment: () -> TextAlignment,
-    private val onViewStateUpdated: (TextAlignment?, Boolean) -> Unit
+    private val onViewStateUpdated: (TextAlignment?, Boolean) -> Unit,
+    private val selectionManager: SelectionManager? = null
 ) {
     companion object {
         private const val TAG = "ParagraphViewModel"
     }
+
+    // DOCUNOTE-64 Stage 8-1: Clipboard 이벤트 (EditorViewModel에서 이동)
+    private val _clipboardEvent = MutableSharedFlow<ClipboardEvent>()
+    val clipboardEvent: SharedFlow<ClipboardEvent> = _clipboardEvent.asSharedFlow()
+
+    // DOCUNOTE-64 Stage 8-1: SelectionState StateFlow (EditorViewModel에서 이동)
+    val selectionStateFlow: StateFlow<SelectionState>
+        get() = (selectionManager as? SelectionManagerImpl)?.selectionState
+            ?: MutableStateFlow(SelectionState.None).asStateFlow()
 
     /**
      * Paragraph 경계 조회 (Phase 3 Stage 7)
@@ -85,6 +111,62 @@ class ParagraphViewModel(
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to apply alignment: $alignment", e)
             }
+        }
+    }
+
+    /**
+     * Clipboard 복사 요청 (DOCUNOTE-64 Stage 8-1)
+     *
+     * EditorViewModel에서 마이그레이션된 메서드입니다.
+     * ClipboardEvent.Copy 이벤트를 발행합니다.
+     *
+     * 사용 예시:
+     * ```kotlin
+     * // Activity
+     * lifecycleScope.launch {
+     *     paragraphViewModel.clipboardEvent.collect { event ->
+     *         when (event) {
+     *             is ClipboardEvent.Copy -> handleCopy()
+     *             is ClipboardEvent.Paste -> handlePaste()
+     *             is ClipboardEvent.Delete -> handleDelete()
+     *         }
+     *     }
+     * }
+     *
+     * // ViewModel
+     * paragraphViewModel.requestCopy()
+     * ```
+     */
+    fun requestCopy() {
+        viewModelScope.launch {
+            _clipboardEvent.emit(ClipboardEvent.Copy)
+        }
+    }
+
+    /**
+     * Clipboard 붙여넣기 요청 (DOCUNOTE-64 Stage 8-1)
+     *
+     * EditorViewModel에서 마이그레이션된 메서드입니다.
+     * ClipboardEvent.Paste 이벤트를 발행합니다.
+     */
+    fun requestPaste() {
+        viewModelScope.launch {
+            _clipboardEvent.emit(ClipboardEvent.Paste)
+        }
+    }
+
+    /**
+     * 선택 영역 삭제 요청 (DOCUNOTE-64 Stage 8-1)
+     *
+     * EditorViewModel에서 마이그레이션된 메서드입니다.
+     * ClipboardEvent.Delete 이벤트를 발행합니다.
+     *
+     * 주의: 이 메서드는 실제 삭제를 수행하지 않습니다.
+     * 이벤트만 발행하며, EditorActivity에서 실제 삭제를 처리합니다.
+     */
+    fun requestDelete() {
+        viewModelScope.launch {
+            _clipboardEvent.emit(ClipboardEvent.Delete)
         }
     }
 

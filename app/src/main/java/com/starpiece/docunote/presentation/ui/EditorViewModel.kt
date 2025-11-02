@@ -260,14 +260,31 @@ class EditorViewModel(
     // 커서 위치 상태 (내부용 - CursorPosition)
     private val _cursorPosition = MutableStateFlow<CursorPosition?>(null)
 
-    // DOCUNOTE-58 Phase 2: State Machine 통합
-    // SelectionManagerImpl의 selectionState를 노출
+    // DOCUNOTE-64 Stage 8-1: selectionStateFlow는 ParagraphViewModel로 마이그레이션됨
+    // 하위 호환성을 위해 유지하지만, 새 코드는 paragraphViewModel.selectionStateFlow 사용 권장
+    @Deprecated(
+        message = "Use paragraphViewModel.selectionStateFlow instead",
+        replaceWith = ReplaceWith("paragraphViewModel.selectionStateFlow"),
+        level = DeprecationLevel.WARNING
+    )
     val selectionStateFlow: StateFlow<com.starpiece.docunote.ui.selection.SelectionState>
         get() = (selectionManager as? SelectionManagerImpl)?.selectionState
             ?: MutableStateFlow(com.starpiece.docunote.ui.selection.SelectionState.None).asStateFlow()
 
-    // DOCUNOTE-33 Phase 1: Clipboard 이벤트
+    // DOCUNOTE-64 Stage 8-1: clipboardEvent는 ParagraphViewModel로 마이그레이션됨
+    // 하위 호환성을 위해 유지하지만, 새 코드는 paragraphViewModel.clipboardEvent 사용 권장
+    @Deprecated(
+        message = "Use paragraphViewModel.clipboardEvent instead",
+        replaceWith = ReplaceWith("paragraphViewModel.clipboardEvent"),
+        level = DeprecationLevel.WARNING
+    )
     private val _clipboardEvent = MutableSharedFlow<ClipboardEvent>()
+
+    @Deprecated(
+        message = "Use paragraphViewModel.clipboardEvent instead",
+        replaceWith = ReplaceWith("paragraphViewModel.clipboardEvent"),
+        level = DeprecationLevel.WARNING
+    )
     val clipboardEvent: SharedFlow<ClipboardEvent> = _clipboardEvent.asSharedFlow()
 
     // 통합 ViewState (개별 StateFlow → 단일 ViewState)
@@ -1120,17 +1137,24 @@ class EditorViewModel(
     }
 
     /**
-     * Clipboard 복사 요청 (DOCUNOTE-33 Phase 1)
+     * Clipboard 복사 요청 (DOCUNOTE-33 Phase 1, Stage 8-1)
      *
      * ClipboardEvent.Copy 이벤트를 발행하여 Activity에서 ClipboardManager를 통해
      * 실제 복사를 수행하도록 요청합니다.
      *
+     * @deprecated Use paragraphViewModel.requestCopy() instead (DOCUNOTE-64 Stage 8-1)
+     *
      * 사용 예시:
      * ```kotlin
      * // MainEditorView Context Menu
-     * viewModel.requestCopy()
+     * paragraphViewModel.requestCopy()  // 권장
      * ```
      */
+    @Deprecated(
+        message = "Use paragraphViewModel.requestCopy() instead",
+        replaceWith = ReplaceWith("paragraphViewModel.requestCopy()"),
+        level = DeprecationLevel.WARNING
+    )
     fun requestCopy() {
         viewModelScope.launch {
             _clipboardEvent.emit(ClipboardEvent.Copy)
@@ -1138,17 +1162,24 @@ class EditorViewModel(
     }
 
     /**
-     * Clipboard 붙여넣기 요청 (DOCUNOTE-33 Phase 1)
+     * Clipboard 붙여넣기 요청 (DOCUNOTE-33 Phase 1, Stage 8-1)
      *
      * ClipboardEvent.Paste 이벤트를 발행하여 Activity에서 ClipboardManager를 통해
      * 텍스트를 가져와 pasteAtSelection()을 호출하도록 요청합니다.
      *
+     * @deprecated Use paragraphViewModel.requestPaste() instead (DOCUNOTE-64 Stage 8-1)
+     *
      * 사용 예시:
      * ```kotlin
      * // MainEditorView Context Menu
-     * viewModel.requestPaste()
+     * paragraphViewModel.requestPaste()  // 권장
      * ```
      */
+    @Deprecated(
+        message = "Use paragraphViewModel.requestPaste() instead",
+        replaceWith = ReplaceWith("paragraphViewModel.requestPaste()"),
+        level = DeprecationLevel.WARNING
+    )
     fun requestPaste() {
         viewModelScope.launch {
             _clipboardEvent.emit(ClipboardEvent.Paste)
@@ -1156,17 +1187,24 @@ class EditorViewModel(
     }
 
     /**
-     * 선택 영역 삭제 요청 (DOCUNOTE-33 Phase 1)
+     * 선택 영역 삭제 요청 (DOCUNOTE-33 Phase 1, Stage 8-1)
      *
      * ClipboardEvent.Delete 이벤트를 발행하여 Activity에서 Toast를 표시하도록 요청합니다.
      * 실제 삭제는 deleteSelection()에서 이미 수행됩니다.
      *
+     * @deprecated Use paragraphViewModel.requestDelete() instead (DOCUNOTE-64 Stage 8-1)
+     *
      * 사용 예시:
      * ```kotlin
      * // MainEditorView Context Menu
-     * viewModel.requestDelete()
+     * paragraphViewModel.requestDelete()  // 권장
      * ```
      */
+    @Deprecated(
+        message = "Use paragraphViewModel.requestDelete() instead",
+        replaceWith = ReplaceWith("paragraphViewModel.requestDelete()"),
+        level = DeprecationLevel.WARNING
+    )
     fun requestDelete() {
         viewModelScope.launch {
             // 먼저 실제 삭제 수행
@@ -2020,7 +2058,7 @@ class EditorViewModelFactory(
                 onRenderRequested = { renderRequestedCallback() }
             )
 
-            // DOCUNOTE-64 Stage 5: ParagraphViewModel 생성
+            // DOCUNOTE-64 Stage 5, Stage 8-1: ParagraphViewModel 생성
             var paragraphViewStateUpdatedCallback: (TextAlignment?, Boolean) -> Unit = { _, _ -> }
             val paragraphViewModel = ParagraphViewModel(
                 textEditorEngine = textEditorEngine,
@@ -2029,7 +2067,8 @@ class EditorViewModelFactory(
                 getCurrentAlignment = { viewModel.viewState.value.currentAlignment },
                 onViewStateUpdated = { alignment, triggerRender ->
                     paragraphViewStateUpdatedCallback(alignment, triggerRender)
-                }
+                },
+                selectionManager = viewModel.selectionManager  // Stage 8-1: SelectionManager 전달
             )
 
             // ViewModel 생성 (inputHandlerManager 없이)
