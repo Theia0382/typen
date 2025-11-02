@@ -97,18 +97,21 @@ import com.starpiece.docunote.presentation.ui.editor.RenderingViewModel
 class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.presentation.ui.input.TextInputViewProvider {
 
     // ============================================
-    // Phase 3: 6개 ViewModel 직접 선언 (Android 표준 방식)
+    // Phase 3 Stage 5: RenderingViewModel Factory 사용
     // ============================================
-    // Stage 1: 선언만 추가 (아직 사용하지 않음)
-    // Stage 2-5: 점진적으로 컴포넌트에서 사용
-    // Stage 6: EditorViewModel 완전 제거 후 6개 ViewModel이 유일한 인터페이스
-    // Note: renderingViewModel은 internal로 선언 (EditorComponentInitializer 접근 허용)
-    private val documentManager: DocumentManager by viewModels()
-    private val cursorViewModel: CursorViewModel by viewModels()
-    private val textInputViewModel: TextInputViewModel by viewModels()
-    private val formattingViewModel: FormattingViewModel by viewModels()
-    private val paragraphViewModel: ParagraphViewModel by viewModels()
-    internal val renderingViewModel: RenderingViewModel by viewModels()
+    // RenderingViewModel: Factory를 사용하여 생성 (InputHandlerManager는 나중에 설정)
+    // 나머지 5개 ViewModel: EditorViewModel 내부 getter로 접근
+    //
+    // Usage:
+    // - renderingViewModel: 직접 선언
+    // - documentManager: viewModel.documentManager
+    // - cursorViewModel: viewModel.cursorViewModel
+    // - textInputViewModel: viewModel.textInputViewModel
+    // - formattingViewModel: viewModel.formattingViewModel
+    // - paragraphViewModel: viewModel.paragraphViewModel
+
+    // RenderingViewModel은 EditorViewModel 초기화 후 Factory로 생성
+    internal lateinit var renderingViewModel: RenderingViewModel
 
     // 상태 복원 키 (Configuration change 대응)
     private companion object {
@@ -197,16 +200,24 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         statusBar = findViewById(R.id.status_bar)
         Log.d("EditorActivity", "Basic views initialized")
 
-        // 3. ViewModel 생성 (with mainEditorView for Context Menu)
+        // 3. EditorViewModel 생성 (with mainEditorView for Context Menu)
         val app = application as DocunoteApplication
-        val factory = EditorViewModelFactory(
+        val editorViewModelFactory = com.starpiece.docunote.presentation.ui.EditorViewModelFactory(
             context = applicationContext,
             documentRepository = app.documentRepository,
             viewProvider = this,
             editorView = mainEditorView  // DOCUNOTE-33 Phase 4: Context Menu anchor
         )
-        viewModel = ViewModelProvider(this, factory)[EditorViewModel::class.java]
-        Log.d("EditorActivity", "ViewModel initialized with mainEditorView")
+        viewModel = ViewModelProvider(this, editorViewModelFactory)[EditorViewModel::class.java]
+        Log.d("EditorActivity", "EditorViewModel initialized")
+
+        // Phase 3 Stage 5: RenderingViewModel 생성 (Factory 사용)
+        val renderingViewModelFactory = com.starpiece.docunote.presentation.ui.editor.EditorViewModelFactory(
+            renderingPipeline = viewModel.renderingPipeline,
+            strokeEngine = viewModel.strokeEngine
+        )
+        renderingViewModel = ViewModelProvider(this, renderingViewModelFactory)[RenderingViewModel::class.java]
+        Log.d("EditorActivity", "RenderingViewModel initialized via Factory")
 
         // 4. ToolbarPanel 초기화 (Phase 3 Stage 2: 과도기 - 2개 ViewModel 전달)
         val toolbarPanelView = findViewById<ViewGroup>(R.id.toolbar_panel)
@@ -223,15 +234,36 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         // 6. Connect ViewModel to Views
         mainEditorView.viewModel = viewModel
         mainEditorView.renderingPipeline = viewModel.renderingPipeline
-        Log.d("EditorActivity", "ViewModel connected to views")
+        Log.d("EditorActivity", "ViewModel connected to views (legacy)")
 
-        // Presenter 생성 (ViewModel 초기화 후)
-        presenter = EditorPresenter(this, viewModel)
-        Log.d("EditorActivity", "EditorPresenter created")
+        // Phase 3 Stage 5 Part 2: MainEditorView specialized ViewModels setup
+        mainEditorView.setup(
+            cursor = viewModel.cursorViewModel,
+            rendering = renderingViewModel,
+            paragraph = viewModel.paragraphViewModel
+        )
+        Log.d("EditorActivity", "MainEditorView specialized ViewModels configured")
 
-        // InputHandlerManager 초기화 (Phase 2: ViewModel에서 관리)
+        // Presenter 생성 (Phase 3 Stage 5 Part 2: specialized ViewModels 사용)
+        presenter = EditorPresenter(
+            view = this,
+            textInputViewModel = viewModel.textInputViewModel,
+            cursorViewModel = viewModel.cursorViewModel
+        )
+        Log.d("EditorActivity", "EditorPresenter created with specialized ViewModels")
+
+        // Phase 3 Stage 5: InputHandlerManager 생성 (viewModel을 통해 ViewModel 접근)
+        val inputHandlerManager = InputHandlerManager(
+            renderingViewModel = renderingViewModel,
+            textInputViewModel = viewModel.textInputViewModel,
+            cursorViewModel = viewModel.cursorViewModel,
+            viewModel = viewModel,  // 임시 유지 (Stage 6에서 ShapeDrawingHandler 분리 후 제거 예정)
+            viewProvider = this
+        )
+        renderingViewModel.setInputHandlerManager(inputHandlerManager)
+        viewModel.setInputHandlerManager(inputHandlerManager)
         viewModel.initInputHandlers()
-        Log.d("EditorActivity", "InputHandlerManager initialized")
+        Log.d("EditorActivity", "InputHandlerManager initialized with RenderingViewModel + TextInputViewModel + CursorViewModel (Phase 3 Stage 5)")
 
         // MainEditorView는 ViewModel.handleTouchEvent()를 통해 InputHandlerManager에 간접 접근
         // MVVM 패턴: View → ViewModel → InputHandlerManager

@@ -9,7 +9,7 @@ import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.handwriting.model.Stroke
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.DocumentCoordinate
-import com.starpiece.docunote.presentation.ui.EditorViewModel
+import com.starpiece.docunote.presentation.ui.editor.RenderingViewModel
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -33,7 +33,7 @@ import org.robolectric.RobolectricTestRunner
 class HandwritingInputEdgeCasesTest : BaseTest() {
 
     private lateinit var handler: HandwritingInputHandler
-    private lateinit var viewModel: EditorViewModel
+    private lateinit var renderingViewModel: RenderingViewModel
     private lateinit var strokeEngine: StrokeEngine
     private lateinit var positionCalculator: PositionCalculator
     private lateinit var testParagraph: Paragraph
@@ -41,8 +41,8 @@ class HandwritingInputEdgeCasesTest : BaseTest() {
 
     @Before
     fun setup() {
-        // Mock ViewModel
-        viewModel = mock<EditorViewModel> {
+        // Mock RenderingViewModel
+        renderingViewModel = mock<RenderingViewModel> {
             on { getStylusOnlyMode() } doReturn false
         }
 
@@ -65,7 +65,7 @@ class HandwritingInputEdgeCasesTest : BaseTest() {
         }
 
         // Create handler
-        handler = HandwritingInputHandler(viewModel, strokeEngine, positionCalculator)
+        handler = HandwritingInputHandler(renderingViewModel, strokeEngine, positionCalculator)
     }
 
     @After
@@ -141,7 +141,7 @@ class HandwritingInputEdgeCasesTest : BaseTest() {
     @Test
     fun `onTouchEvent ACTION_DOWN respects stylus-only mode`() {
         // Arrange
-        whenever(viewModel.getStylusOnlyMode()).thenReturn(true)
+        whenever(renderingViewModel.getStylusOnlyMode()).thenReturn(true)
         val touchEvent = createEvent(MotionEvent.ACTION_DOWN, toolType = MotionEvent.TOOL_TYPE_FINGER)
 
         // Act
@@ -149,7 +149,7 @@ class HandwritingInputEdgeCasesTest : BaseTest() {
 
         // Assert
         assertFalse("Touch input should be rejected in stylus-only mode", result)
-        verify(viewModel).getStylusOnlyMode()
+        verify(renderingViewModel).getStylusOnlyMode()
         verify(strokeEngine, never()).startStroke(any(), any(), any(), any())
     }
 

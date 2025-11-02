@@ -59,9 +59,9 @@ class RenderingViewModelTest : BaseTest() {
         // Create RenderingViewModel
         renderingViewModel = RenderingViewModel(
             renderingPipeline = mockRenderingPipeline,
-            strokeEngine = mockStrokeEngine,
-            inputHandlerManager = mockInputHandlerManager
+            strokeEngine = mockStrokeEngine
         )
+        renderingViewModel.setInputHandlerManager(mockInputHandlerManager)
     }
 
     // ===== P0 테스트 (7개): Phase 3 필수 메서드 =====

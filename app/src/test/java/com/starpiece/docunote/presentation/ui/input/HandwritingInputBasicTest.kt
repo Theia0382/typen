@@ -9,7 +9,7 @@ import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.handwriting.model.Stroke
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.DocumentCoordinate
-import com.starpiece.docunote.presentation.ui.EditorViewModel
+import com.starpiece.docunote.presentation.ui.editor.RenderingViewModel
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -31,7 +31,7 @@ import org.robolectric.RobolectricTestRunner
 class HandwritingInputBasicTest : BaseTest() {
 
     private lateinit var handler: HandwritingInputHandler
-    private lateinit var viewModel: EditorViewModel
+    private lateinit var renderingViewModel: RenderingViewModel
     private lateinit var strokeEngine: StrokeEngine
     private lateinit var positionCalculator: PositionCalculator
     private lateinit var testParagraph: Paragraph
@@ -40,7 +40,7 @@ class HandwritingInputBasicTest : BaseTest() {
     @Before
     fun setup() {
         // Mock ViewModel
-        viewModel = mock<EditorViewModel> {
+        renderingViewModel = mock<RenderingViewModel> {
             on { getStylusOnlyMode() } doReturn false
         }
 
@@ -63,7 +63,7 @@ class HandwritingInputBasicTest : BaseTest() {
         }
 
         // Create handler
-        handler = HandwritingInputHandler(viewModel, strokeEngine, positionCalculator)
+        handler = HandwritingInputHandler(renderingViewModel, strokeEngine, positionCalculator)
     }
 
     @After
@@ -145,7 +145,7 @@ class HandwritingInputBasicTest : BaseTest() {
             y = eq(200000),
             pressure = eq(0.8f)
         )
-        verify(viewModel).triggerRender()
+        verify(renderingViewModel).triggerRender()
     }
 
     @Test
@@ -183,7 +183,7 @@ class HandwritingInputBasicTest : BaseTest() {
             pressure = eq(0.9f)
         )
         verify(strokeEngine).endStroke()
-        verify(viewModel, atLeastOnce()).triggerRender()
+        verify(renderingViewModel, atLeastOnce()).triggerRender()
     }
 
     @Test
@@ -216,7 +216,7 @@ class HandwritingInputBasicTest : BaseTest() {
         // Assert
         assertTrue("ACTION_CANCEL should be handled", result)
         verify(strokeEngine).cancelStroke()
-        verify(viewModel).triggerRender()
+        verify(renderingViewModel).triggerRender()
     }
 
     @Test

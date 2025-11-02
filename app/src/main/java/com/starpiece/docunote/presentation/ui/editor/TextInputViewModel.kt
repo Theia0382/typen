@@ -15,12 +15,17 @@ import kotlinx.coroutines.launch
  *
  * 책임:
  * - 텍스트 삽입 (insertText)
+ * - Composing 텍스트 처리 (setComposingText) - 한글 입력 중 조합 표시
  * - 텍스트 삭제 (deleteText, deleteForward)
  * - 새 단락 생성 (createNewParagraph)
  * - 레이아웃 재계산 및 렌더링 트리거
  *
+ * Phase 3 Stage 4:
+ * - setComposingText 추가 (한글 입력 중 조합 텍스트 표시)
+ *
  * 분리된 함수:
  * - insertText(text)
+ * - setComposingText(text) - Phase 3 Stage 4 추가
  * - deleteText(direction)
  * - deleteForward()
  * - createNewParagraph()
@@ -30,16 +35,33 @@ import kotlinx.coroutines.launch
  * @property viewModelScope ViewModel의 코루틴 스코프
  * @property onCursorPositionUpdated 커서 위치 업데이트 콜백
  * @property onViewStateUpdated ViewState 업데이트 콜백 (renderVersion, documentModified)
+ * @property onComposingTextUpdated Composing 텍스트 업데이트 콜백 (한글 조합 중)
  */
 class TextInputViewModel(
     private val textEditorEngine: TextEditorEngine,
     private val layoutEngine: LayoutEngine,
     private val viewModelScope: CoroutineScope,
     private val onCursorPositionUpdated: () -> Unit,
-    private val onViewStateUpdated: () -> Unit
+    private val onViewStateUpdated: () -> Unit,
+    private val onComposingTextUpdated: (String) -> Unit
 ) {
     companion object {
         private const val TAG = "TextInputViewModel"
+    }
+
+    /**
+     * Composing 텍스트 설정 (한글 입력 중 조합 표시)
+     *
+     * Phase 3 Stage 4 추가:
+     * - IME에서 한글 조합 중일 때 호출됩니다.
+     * - 예: "ㄱ" → "가" → "갑" 조합 과정을 실시간으로 화면에 표시
+     * - ViewState의 composingText를 업데이트하여 렌더링
+     *
+     * @param text 조합 중인 텍스트 (빈 문자열이면 조합 종료)
+     */
+    fun setComposingText(text: String) {
+        Log.d(TAG, "setComposingText() called with: '$text'")
+        onComposingTextUpdated(text)
     }
 
     /**

@@ -154,12 +154,13 @@ class EditorViewModelRenderingTest : BaseTest() {
         lateinit var viewModel: EditorViewModel
 
         // Create real TextInputViewModel with callback connected to viewModel.triggerRender()
-        val textInputViewModel = TextInputViewModel(
+        val _textInputViewModel = TextInputViewModel(
             textEditorEngine = mockTextEditorEngine,
             layoutEngine = mockLayoutEngine,
             viewModelScope = kotlinx.coroutines.CoroutineScope(testDispatcher),
             onCursorPositionUpdated = { /* no-op for test */ },
-            onViewStateUpdated = { viewModel.triggerRender() }  // ← Trigger renderVersion increment
+            onViewStateUpdated = { viewModel.triggerRender() },  // ← Trigger renderVersion increment
+            onComposingTextUpdated = { /* no-op for test */ } // Phase 3 Stage 4
         )
 
         // Create EditorViewModel and initialize lateinit var
@@ -174,11 +175,11 @@ class EditorViewModelRenderingTest : BaseTest() {
             inputHandlerManager = null,
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            documentManager = mockk(relaxed = true),  // DOCUNOTE-64 Stage 1
-            cursorViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 2
-            textInputViewModel = textInputViewModel,  // Use newly created instance with proper callback
-            formattingViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 4
-            paragraphViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 5
+            _documentManager = mockk(relaxed = true),  // DOCUNOTE-64 Stage 1
+            _cursorViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 2
+            _textInputViewModel = _textInputViewModel,  // Use newly created instance with proper callback
+            _formattingViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 4
+            _paragraphViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 5
         )
 
         return viewModel

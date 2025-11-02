@@ -33,22 +33,35 @@ import kotlinx.coroutines.flow.update
  * 의존성:
  * - RenderingPipeline: 렌더링 파이프라인
  * - StrokeEngine: 손글씨 엔진
- * - InputHandlerManager: 입력 핸들러 관리자
+ * - InputHandlerManager: 입력 핸들러 관리자 (지연 초기화)
  *
  * 생명주기: EditorActivity의 생명주기를 따름
  *
  * @property renderingPipeline 렌더링 파이프라인
  * @property strokeEngine 손글씨 엔진
- * @property inputHandlerManager 입력 핸들러 관리자
  */
 class RenderingViewModel(
     val renderingPipeline: RenderingPipeline,
-    val strokeEngine: StrokeEngine,
-    private val inputHandlerManager: InputHandlerManager
+    val strokeEngine: StrokeEngine
 ) : ViewModel() {
 
     companion object {
         private const val TAG = "RenderingViewModel"
+    }
+
+    // Phase 3 Stage 5: InputHandlerManager 지연 초기화 (순환 참조 방지)
+    private var _inputHandlerManager: InputHandlerManager? = null
+    private val inputHandlerManager: InputHandlerManager
+        get() = _inputHandlerManager ?: error("InputHandlerManager not initialized. Call setInputHandlerManager() first.")
+
+    /**
+     * InputHandlerManager 설정 (Phase 3 Stage 5)
+     *
+     * EditorActivity에서 InputHandlerManager 생성 후 호출합니다.
+     * 순환 참조를 방지하기 위해 지연 초기화를 사용합니다.
+     */
+    fun setInputHandlerManager(manager: InputHandlerManager) {
+        _inputHandlerManager = manager
     }
 
     // 렌더링 상태

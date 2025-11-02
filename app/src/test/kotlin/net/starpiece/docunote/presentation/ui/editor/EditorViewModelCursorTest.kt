@@ -599,11 +599,11 @@ class EditorViewModelCursorTest : BaseTest() {
             inputHandlerManager = null,
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            documentManager = mockk(relaxed = true),  // DOCUNOTE-64 Stage 1
-            cursorViewModel = realCursorViewModel,  // ✅ 실제 인스턴스 전달
-            textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
-            formattingViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 4
-            paragraphViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 5
+            _documentManager = mockk(relaxed = true),  // DOCUNOTE-64 Stage 1
+            _cursorViewModel = realCursorViewModel,  // ✅ 실제 인스턴스 전달
+            _textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
+            _formattingViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 4
+            _paragraphViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 5
         )
     }
 }

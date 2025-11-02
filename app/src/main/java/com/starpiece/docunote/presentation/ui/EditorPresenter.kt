@@ -1,5 +1,7 @@
 package com.starpiece.docunote.presentation.ui
 
+import com.starpiece.docunote.presentation.ui.editor.CursorViewModel
+import com.starpiece.docunote.presentation.ui.editor.TextInputViewModel
 import com.starpiece.docunote.presentation.ui.input.InputMode
 
 /**
@@ -15,6 +17,10 @@ import com.starpiece.docunote.presentation.ui.input.InputMode
  *
  * Phase 1: 기본 텍스트 입력 처리
  * Phase 2: Undo/Redo, 저장, 모드 전환 로직 추가
+ * Phase 3: EditorViewModel 분해 (DOCUNOTE-64 Stage 5)
+ *   - EditorViewModel 대신 specialized ViewModels 사용
+ *   - TextInputViewModel: 텍스트 입력/삭제/단락 생성
+ *   - CursorViewModel: 커서 이동
  *
  * MVP Pattern 장점:
  * - Activity 로직의 80%를 테스트 가능하게 만들기
@@ -29,7 +35,11 @@ import com.starpiece.docunote.presentation.ui.input.InputMode
  *
  *     override fun onCreate(savedInstanceState: Bundle?) {
  *         super.onCreate(savedInstanceState)
- *         presenter = EditorPresenter(this, viewModel)
+ *         presenter = EditorPresenter(
+ *             view = this,
+ *             textInputViewModel = textInputViewModel,
+ *             cursorViewModel = cursorViewModel
+ *         )
  *
  *         // 사용자 입력 처리
  *         imeEditText.addTextChangedListener { text ->
@@ -40,22 +50,26 @@ import com.starpiece.docunote.presentation.ui.input.InputMode
  * ```
  *
  * @property view EditorView 인터페이스 (Activity가 구현)
- * @property viewModel EditorViewModel (Domain 로직 호출)
+ * @property textInputViewModel 텍스트 입력 관리 ViewModel
+ * @property cursorViewModel 커서 관리 ViewModel
  */
 class EditorPresenter(
     private val view: EditorView,
-    private val viewModel: EditorViewModel
+    private val textInputViewModel: TextInputViewModel,
+    private val cursorViewModel: CursorViewModel
 ) {
 
     /**
      * 텍스트 입력 처리
      *
-     * 사용자가 텍스트를 입력하면 ViewModel에 전달하고 화면을 갱신합니다.
+     * 사용자가 텍스트를 입력하면 TextInputViewModel에 전달하고 화면을 갱신합니다.
+     *
+     * Phase 3: TextInputViewModel 사용
      *
      * @param text 입력된 텍스트
      */
     fun handleTextInput(text: String) {
-        viewModel.insertText(text)
+        textInputViewModel.insertText(text)
         view.renderDocument()
     }
 
@@ -63,9 +77,11 @@ class EditorPresenter(
      * 텍스트 삭제 (Backspace)
      *
      * Backspace 키가 눌리면 현재 커서 앞의 문자를 삭제합니다.
+     *
+     * Phase 3: TextInputViewModel 사용
      */
     fun handleBackspace() {
-        viewModel.deleteText()
+        textInputViewModel.deleteText()
         view.renderDocument()
     }
 
@@ -73,9 +89,11 @@ class EditorPresenter(
      * 앞 문자 삭제 (Delete)
      *
      * Delete 키가 눌리면 현재 커서 뒤의 문자를 삭제합니다.
+     *
+     * Phase 3: TextInputViewModel 사용
      */
     fun handleForwardDelete() {
-        viewModel.deleteForward()
+        textInputViewModel.deleteForward()
         view.renderDocument()
     }
 
@@ -83,9 +101,11 @@ class EditorPresenter(
      * Enter 키 (새 단락 생성)
      *
      * Enter 키가 눌리면 새로운 단락을 생성하고 커서를 이동합니다.
+     *
+     * Phase 3: TextInputViewModel 사용
      */
     fun handleEnter() {
-        viewModel.createNewParagraph()
+        textInputViewModel.createNewParagraph()
         view.renderDocument()
     }
 
@@ -93,9 +113,11 @@ class EditorPresenter(
      * 커서 왼쪽 이동
      *
      * 왼쪽 화살표 키가 눌리면 커서를 왼쪽으로 한 문자 이동합니다.
+     *
+     * Phase 3: CursorViewModel 사용
      */
     fun handleCursorLeft() {
-        viewModel.moveCursorLeft()
+        cursorViewModel.moveCursorLeft()
         view.renderDocument()
     }
 
@@ -103,9 +125,11 @@ class EditorPresenter(
      * 커서 오른쪽 이동
      *
      * 오른쪽 화살표 키가 눌리면 커서를 오른쪽으로 한 문자 이동합니다.
+     *
+     * Phase 3: CursorViewModel 사용
      */
     fun handleCursorRight() {
-        viewModel.moveCursorRight()
+        cursorViewModel.moveCursorRight()
         view.renderDocument()
     }
 
@@ -113,9 +137,11 @@ class EditorPresenter(
      * 커서 위로 이동
      *
      * 위쪽 화살표 키가 눌리면 커서를 위로 한 줄 이동합니다.
+     *
+     * Phase 3: CursorViewModel 사용
      */
     fun handleCursorUp() {
-        viewModel.moveCursorUp()
+        cursorViewModel.moveCursorUp()
         view.renderDocument()
     }
 
@@ -123,9 +149,11 @@ class EditorPresenter(
      * 커서 아래로 이동
      *
      * 아래쪽 화살표 키가 눌리면 커서를 아래로 한 줄 이동합니다.
+     *
+     * Phase 3: CursorViewModel 사용
      */
     fun handleCursorDown() {
-        viewModel.moveCursorDown()
+        cursorViewModel.moveCursorDown()
         view.renderDocument()
     }
 

@@ -161,11 +161,11 @@ class EditorViewModelFormattingTest : BaseTest() {
             inputHandlerManager = null,
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            documentManager = mockk(relaxed = true),  // DOCUNOTE-64 Stage 1
-            cursorViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 2
-            textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
-            formattingViewModel = realFormattingViewModel,  // Real instance
-            paragraphViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 5
+            _documentManager = mockk(relaxed = true),  // DOCUNOTE-64 Stage 1
+            _cursorViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 2
+            _textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
+            _formattingViewModel = realFormattingViewModel,  // Real instance
+            _paragraphViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 5
         )
 
         return viewModel

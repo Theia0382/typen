@@ -68,7 +68,8 @@ class TextInputViewModelTest : BaseTest() {
             layoutEngine = layoutEngine,
             viewModelScope = testScope,
             onCursorPositionUpdated = { cursorPositionUpdatedCount++ },
-            onViewStateUpdated = { viewStateUpdatedCount++ }
+            onViewStateUpdated = { viewStateUpdatedCount++ },
+            onComposingTextUpdated = { } // Phase 3 Stage 4: composing text callback
         )
 
         // Mock document

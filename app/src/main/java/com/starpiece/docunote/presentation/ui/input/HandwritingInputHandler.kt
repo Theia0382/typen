@@ -5,10 +5,10 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
-import com.starpiece.docunote.presentation.ui.EditorViewModel
+import com.starpiece.docunote.presentation.ui.editor.RenderingViewModel
 
 /**
- * 손글씨 입력 핸들러 (Phase 3 완성)
+ * 손글씨 입력 핸들러 (Phase 3 Stage 3 - RenderingViewModel 직접 주입)
  *
  * 스타일러스 터치 이벤트를 받아 벡터 스트로크로 변환합니다.
  *
@@ -32,17 +32,21 @@ import com.starpiece.docunote.presentation.ui.EditorViewModel
  *
  * 사용 예:
  * ```kotlin
- * val handler = HandwritingInputHandler(viewModel, strokeEngine, positionCalculator)
+ * val handler = HandwritingInputHandler(renderingViewModel, strokeEngine, positionCalculator)
  * handler.activate()  // 손글씨 모드 진입
  * handler.onTouchEvent(motionEvent)  // 터치 이벤트 전달
  * ```
  *
- * @property viewModel 편집 ViewModel
+ * 의존성 변경 (Phase 3 Stage 3):
+ * - Before: EditorViewModel 의존 (전체 메서드 접근)
+ * - After: RenderingViewModel 의존 (필요한 2개 메서드만 접근 - ISP 준수)
+ *
+ * @property renderingViewModel 렌더링 ViewModel (getStylusOnlyMode, triggerRender)
  * @property strokeEngine 스트로크 엔진
  * @property positionCalculator 좌표 변환기
  */
 class HandwritingInputHandler(
-    private val viewModel: EditorViewModel,
+    private val renderingViewModel: RenderingViewModel,
     private val strokeEngine: StrokeEngine,
     private val positionCalculator: PositionCalculator
 ) : InputHandler {
@@ -82,7 +86,7 @@ class HandwritingInputHandler(
      */
     override fun onTouchEvent(event: MotionEvent): Boolean {
         // 입력 소스 필터링
-        val stylusOnlyMode = viewModel.getStylusOnlyMode()
+        val stylusOnlyMode = renderingViewModel.getStylusOnlyMode()
 
         if (!InputSourceFilter.shouldAcceptInput(event, stylusOnlyMode)) {
             Log.d(TAG, "onTouchEvent: Input rejected - toolType=${InputSourceFilter.getToolTypeString(event)}, stylusOnlyMode=$stylusOnlyMode")
@@ -200,7 +204,7 @@ class HandwritingInputHandler(
         )
 
         // 실시간 렌더링 트리거 (Phase 4: HandwritingRenderer에서 현재 스트로크 렌더링)
-        viewModel.triggerRender()
+        renderingViewModel.triggerRender()
 
         return true
     }
@@ -244,7 +248,7 @@ class HandwritingInputHandler(
         isDrawing = false
 
         // 최종 렌더링 트리거
-        viewModel.triggerRender()
+        renderingViewModel.triggerRender()
 
         return true
     }
@@ -269,7 +273,7 @@ class HandwritingInputHandler(
         isDrawing = false
 
         // 렌더링 트리거 (취소된 스트로크 제거)
-        viewModel.triggerRender()
+        renderingViewModel.triggerRender()
 
         return true
     }

@@ -217,12 +217,24 @@ class EditorViewModel(
     inputHandlerManager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager? = null, // Phase 2: 지연 초기화
     val selectionManager: SelectionManager, // Phase 5: MainEditorView에서 getSelection() 접근 필요
     private val contextMenuManager: com.starpiece.docunote.ui.contextmenu.ContextMenuManager, // DOCUNOTE-33 Phase 4: Context Menu 관리자
-    private val documentManager: com.starpiece.docunote.presentation.ui.editor.DocumentManager, // DOCUNOTE-64 Stage 1: 문서 관리자
-    private val cursorViewModel: CursorViewModel, // DOCUNOTE-64 Stage 2: 커서 관리자
-    private val textInputViewModel: com.starpiece.docunote.presentation.ui.editor.TextInputViewModel, // DOCUNOTE-64 Stage 3: 텍스트 입력 관리자
-    private val formattingViewModel: com.starpiece.docunote.presentation.ui.editor.FormattingViewModel, // DOCUNOTE-64 Stage 4: 서식 관리자
-    private val paragraphViewModel: ParagraphViewModel // DOCUNOTE-64 Stage 5: 단락 관리자
+    private val _documentManager: com.starpiece.docunote.presentation.ui.editor.DocumentManager, // DOCUNOTE-64 Stage 1: 문서 관리자
+    private val _cursorViewModel: CursorViewModel, // DOCUNOTE-64 Stage 2: 커서 관리자
+    private val _textInputViewModel: com.starpiece.docunote.presentation.ui.editor.TextInputViewModel, // DOCUNOTE-64 Stage 3: 텍스트 입력 관리자
+    private val _formattingViewModel: com.starpiece.docunote.presentation.ui.editor.FormattingViewModel, // DOCUNOTE-64 Stage 4: 서식 관리자
+    private val _paragraphViewModel: ParagraphViewModel // DOCUNOTE-64 Stage 5: 단락 관리자
 ) : ViewModel() {
+
+    // Phase 3 Stage 5: Internal getter로 6개 ViewModel 노출 (EditorActivity에서 접근)
+    internal val documentManager: com.starpiece.docunote.presentation.ui.editor.DocumentManager
+        get() = _documentManager
+    internal val cursorViewModel: CursorViewModel
+        get() = _cursorViewModel
+    internal val textInputViewModel: com.starpiece.docunote.presentation.ui.editor.TextInputViewModel
+        get() = _textInputViewModel
+    internal val formattingViewModel: com.starpiece.docunote.presentation.ui.editor.FormattingViewModel
+        get() = _formattingViewModel
+    internal val paragraphViewModel: ParagraphViewModel
+        get() = _paragraphViewModel
 
     // InputHandlerManager (지연 초기화 - 순환 참조 방지)
     private var _inputHandlerManager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager? = inputHandlerManager
@@ -304,7 +316,7 @@ class EditorViewModel(
      */
     fun createNewDocument() {
         // DOCUNOTE-64 Stage 1: DocumentManager로 위임
-        documentManager.createNewDocument()
+        _documentManager.createNewDocument()
         updateCursorPosition()
         viewModelScope.launch {
             updateViewState {
@@ -334,7 +346,7 @@ class EditorViewModel(
      */
     suspend fun saveDocument(path: String) {
         // DOCUNOTE-64 Stage 1: DocumentManager로 위임
-        documentManager.saveDocument(path)
+        _documentManager.saveDocument(path)
     }
 
     /**
@@ -360,7 +372,7 @@ class EditorViewModel(
      */
     suspend fun loadDocument(path: String) {
         // DOCUNOTE-64 Stage 1: DocumentManager로 위임
-        documentManager.loadDocument(path)
+        _documentManager.loadDocument(path)
         updateCursorPosition()
         viewModelScope.launch {
             updateViewState {
@@ -392,7 +404,7 @@ class EditorViewModel(
      */
     suspend fun saveDocumentToUri(uri: Uri, context: Context): Result<Unit> {
         // DOCUNOTE-64 Stage 1: DocumentManager로 위임
-        return documentManager.saveDocumentToUri(uri, context)
+        return _documentManager.saveDocumentToUri(uri, context)
     }
 
     /**
@@ -421,7 +433,7 @@ class EditorViewModel(
      */
     suspend fun loadDocumentFromUri(uri: Uri, context: Context): Result<Document> {
         // DOCUNOTE-64 Stage 1: DocumentManager로 위임
-        val result = documentManager.loadDocumentFromUri(uri, context)
+        val result = _documentManager.loadDocumentFromUri(uri, context)
         if (result.isSuccess) {
             updateCursorPosition()
             viewModelScope.launch {
@@ -469,19 +481,19 @@ class EditorViewModel(
      *
      * @param text 삽입할 텍스트
      */
-    fun insertText(text: String) = textInputViewModel.insertText(text)
+    fun insertText(text: String) = _textInputViewModel.insertText(text)
 
     /**
      * 텍스트 삭제 (Backspace) (DOCUNOTE-64 Stage 3: TextInputViewModel로 위임)
      *
      * @param direction 삭제 방향 (기본값: BACKWARD)
      */
-    fun deleteText(direction: DeleteDirection = DeleteDirection.BACKWARD) = textInputViewModel.deleteText(direction)
+    fun deleteText(direction: DeleteDirection = DeleteDirection.BACKWARD) = _textInputViewModel.deleteText(direction)
 
     /**
      * 커서 뒤 텍스트 삭제 (Delete 키) (DOCUNOTE-64 Stage 3: TextInputViewModel로 위임)
      */
-    fun deleteForward() = textInputViewModel.deleteForward()
+    fun deleteForward() = _textInputViewModel.deleteForward()
 
     /**
      * 화면 터치로 커서 위치 설정 (DOCUNOTE-64 Stage 2: CursorViewModel로 위임)
@@ -491,17 +503,17 @@ class EditorViewModel(
      * @param viewportState 현재 viewport 상태
      */
     fun setCursorByScreenTouch(screenX: Float, screenY: Float, viewportState: ViewportState) =
-        cursorViewModel.setCursorByScreenTouch(screenX, screenY, viewportState)
+        _cursorViewModel.setCursorByScreenTouch(screenX, screenY, viewportState)
 
     /**
      * 커서를 왼쪽으로 한 문자 이동 (DOCUNOTE-64 Stage 2: CursorViewModel로 위임)
      */
-    fun moveCursorLeft() = cursorViewModel.moveCursorLeft()
+    fun moveCursorLeft() = _cursorViewModel.moveCursorLeft()
 
     /**
      * 커서를 오른쪽으로 한 문자 이동 (DOCUNOTE-64 Stage 2: CursorViewModel로 위임)
      */
-    fun moveCursorRight() = cursorViewModel.moveCursorRight()
+    fun moveCursorRight() = _cursorViewModel.moveCursorRight()
 
     /**
      * 커서를 위로 한 줄 이동 (DOCUNOTE-64 Stage 2: CursorViewModel로 위임)
@@ -513,7 +525,7 @@ class EditorViewModel(
      *
      * Phase 2: X 좌표 유지하며 정확한 위치로 이동
      */
-    fun moveCursorUp() = cursorViewModel.moveCursorUp()
+    fun moveCursorUp() = _cursorViewModel.moveCursorUp()
 
     /**
      * 커서를 아래로 한 줄 이동 (DOCUNOTE-64 Stage 2: CursorViewModel로 위임)
@@ -525,7 +537,7 @@ class EditorViewModel(
      *
      * Phase 2: X 좌표 유지하며 정확한 위치로 이동
      */
-    fun moveCursorDown() = cursorViewModel.moveCursorDown()
+    fun moveCursorDown() = _cursorViewModel.moveCursorDown()
 
     /**
      * 서식 적용
@@ -538,36 +550,36 @@ class EditorViewModel(
     /**
      * 서식 적용 (DOCUNOTE-64 Stage 4: FormattingViewModel로 위임)
      */
-    fun applyFormat(format: SimpleTextFormat) = formattingViewModel.applyFormat(format)
+    fun applyFormat(format: SimpleTextFormat) = _formattingViewModel.applyFormat(format)
 
     /**
      * Bold 토글 (DOCUNOTE-64 Stage 4: FormattingViewModel로 위임)
      */
-    fun toggleBold() = formattingViewModel.toggleBold()
+    fun toggleBold() = _formattingViewModel.toggleBold()
 
     /**
      * Italic 토글 (DOCUNOTE-64 Stage 4: FormattingViewModel로 위임)
      */
-    fun toggleItalic() = formattingViewModel.toggleItalic()
+    fun toggleItalic() = _formattingViewModel.toggleItalic()
 
     /**
      * Underline 토글 (DOCUNOTE-64 Stage 4: FormattingViewModel로 위임)
      */
-    fun toggleUnderline() = formattingViewModel.toggleUnderline()
+    fun toggleUnderline() = _formattingViewModel.toggleUnderline()
 
     /**
      * 폰트 크기 설정 (DOCUNOTE-64 Stage 4: FormattingViewModel로 위임)
      *
      * @param fontSize 폰트 크기
      */
-    fun setFontSize(fontSize: FontSize) = formattingViewModel.setFontSize(fontSize)
+    fun setFontSize(fontSize: FontSize) = _formattingViewModel.setFontSize(fontSize)
 
     /**
      * 폰트 패밀리 설정 (DOCUNOTE-64 Stage 4: FormattingViewModel로 위임)
      *
      * @param fontFamily 폰트 패밀리
      */
-    fun setFontFamily(fontFamily: FontFamily) = formattingViewModel.setFontFamily(fontFamily)
+    fun setFontFamily(fontFamily: FontFamily) = _formattingViewModel.setFontFamily(fontFamily)
 
     /**
      * 정렬 적용 (DOCUNOTE-64 Stage 5: ParagraphViewModel로 위임)
@@ -580,12 +592,12 @@ class EditorViewModel(
      *
      * @param alignment 정렬 방식
      */
-    fun applyAlignment(alignment: TextAlignment) = paragraphViewModel.applyAlignment(alignment)
+    fun applyAlignment(alignment: TextAlignment) = _paragraphViewModel.applyAlignment(alignment)
 
     /**
      * 새 단락 생성 (Enter 키 처리) (DOCUNOTE-64 Stage 3: TextInputViewModel로 위임)
      */
-    fun createNewParagraph() = textInputViewModel.createNewParagraph()
+    fun createNewParagraph() = _textInputViewModel.createNewParagraph()
 
     /**
      * Paragraph bounds 조회
@@ -1339,7 +1351,7 @@ class EditorViewModel(
     /**
      * 선택 영역에 서식 적용 (DOCUNOTE-64 Stage 4: FormattingViewModel로 위임)
      */
-    fun applyFormatToSelection(format: SimpleTextFormat) = formattingViewModel.applyFormatToSelection(format)
+    fun applyFormatToSelection(format: SimpleTextFormat) = _formattingViewModel.applyFormatToSelection(format)
 
     // ===== DOCUNOTE-33 Phase 1: 단어 경계 탐지 =====
 
@@ -1984,12 +1996,15 @@ class EditorViewModelFactory(
             )
 
             // DOCUNOTE-64 Stage 3: TextInputViewModel 생성
+            // Phase 3 Stage 4: onComposingTextUpdated 콜백 추가 (한글 입력 중 조합 표시)
+            var composingTextUpdatedCallback: (String) -> Unit = { }
             val textInputViewModel = com.starpiece.docunote.presentation.ui.editor.TextInputViewModel(
                 textEditorEngine = textEditorEngine,
                 layoutEngine = layoutEngine,
                 viewModelScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main),
                 onCursorPositionUpdated = { cursorPositionUpdatedCallback() },
-                onViewStateUpdated = { viewStateUpdatedCallback() }
+                onViewStateUpdated = { viewStateUpdatedCallback() },
+                onComposingTextUpdated = { text -> composingTextUpdatedCallback(text) }
             )
 
             // DOCUNOTE-64 Stage 4: FormattingViewModel 생성
@@ -2029,11 +2044,11 @@ class EditorViewModelFactory(
                 inputHandlerManager = null,  // 임시 null (순환 참조 방지)
                 selectionManager = selectionManager,  // DOCUNOTE-33
                 contextMenuManager = contextMenuManager,  // DOCUNOTE-33 Phase 4
-                documentManager = documentManager,  // DOCUNOTE-64 Stage 1
-                cursorViewModel = cursorViewModel,  // DOCUNOTE-64 Stage 2
-                textInputViewModel = textInputViewModel,  // DOCUNOTE-64 Stage 3
-                formattingViewModel = formattingViewModel,  // DOCUNOTE-64 Stage 4
-                paragraphViewModel = paragraphViewModel  // DOCUNOTE-64 Stage 5
+                _documentManager = documentManager,  // DOCUNOTE-64 Stage 1
+                _cursorViewModel = cursorViewModel,  // DOCUNOTE-64 Stage 2
+                _textInputViewModel = textInputViewModel,  // DOCUNOTE-64 Stage 3
+                _formattingViewModel = formattingViewModel,  // DOCUNOTE-64 Stage 4
+                _paragraphViewModel = paragraphViewModel  // DOCUNOTE-64 Stage 5
             )
 
             // DocumentManager 콜백을 ViewModel의 _document 업데이트로 연결
@@ -2057,6 +2072,16 @@ class EditorViewModelFactory(
                     copy(
                         renderVersion = renderVersion + 1,
                         documentModified = true
+                    )
+                }
+            }
+
+            // Phase 3 Stage 4: ComposingText 콜백 연결 (한글 입력 중 조합 표시)
+            composingTextUpdatedCallback = { text ->
+                viewModel.updateViewState {
+                    copy(
+                        composingText = text,
+                        renderVersion = renderVersion + 1
                     )
                 }
             }
@@ -2089,14 +2114,9 @@ class EditorViewModelFactory(
                 }
             }
 
-            // InputHandlerManager 생성 (viewModel 참조 가능)
-            val inputHandlerManager = com.starpiece.docunote.presentation.ui.input.InputHandlerManager(
-                viewModel = viewModel,
-                viewProvider = viewProvider
-            )
-
-            // ViewModel에 InputHandlerManager 설정
-            viewModel.setInputHandlerManager(inputHandlerManager)
+            // Phase 3 Stage 3: InputHandlerManager 생성을 EditorActivity로 이동
+            // (renderingViewModel 전달을 위해)
+            // viewModel.setInputHandlerManager()는 EditorActivity에서 호출
 
             // DocumentRepository는 주입받음 (Clean Architecture 준수)
             return viewModel as T

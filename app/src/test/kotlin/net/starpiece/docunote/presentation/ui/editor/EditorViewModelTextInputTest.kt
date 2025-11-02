@@ -133,7 +133,8 @@ class EditorViewModelTextInputTest : BaseTest() {
             layoutEngine = mockLayoutEngine,
             viewModelScope = kotlinx.coroutines.CoroutineScope(testDispatcher),
             onCursorPositionUpdated = { /* no-op for test */ },
-            onViewStateUpdated = { /* no-op for test */ }
+            onViewStateUpdated = { /* no-op for test */ },
+            onComposingTextUpdated = { /* no-op for test */ } // Phase 3 Stage 4
         )
 
         // Create real FormattingViewModel instance with Closure Capture pattern (DOCUNOTE-64 Stage 2 Phase 2.5)
@@ -566,11 +567,11 @@ class EditorViewModelTextInputTest : BaseTest() {
             inputHandlerManager = null,
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            documentManager = mockk(relaxed = true),  // DOCUNOTE-64 Stage 1
-            cursorViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 2
-            textInputViewModel = realTextInputViewModel,  // DOCUNOTE-64 Stage 2.1: Real instance
-            formattingViewModel = realFormattingViewModel,  // DOCUNOTE-64 Stage 2 Phase 2.5: Real instance
-            paragraphViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 5
+            _documentManager = mockk(relaxed = true),  // DOCUNOTE-64 Stage 1
+            _cursorViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 2
+            _textInputViewModel = realTextInputViewModel,  // DOCUNOTE-64 Stage 2.1: Real instance
+            _formattingViewModel = realFormattingViewModel,  // DOCUNOTE-64 Stage 2 Phase 2.5: Real instance
+            _paragraphViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 5
         )
     }
 }

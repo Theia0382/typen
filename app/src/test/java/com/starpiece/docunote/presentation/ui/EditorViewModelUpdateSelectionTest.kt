@@ -106,11 +106,11 @@ class EditorViewModelUpdateSelectionTest : BaseTest() {
             inputHandlerManager = null,
             selectionManager = selectionManager,
             contextMenuManager = contextMenuManager,
-            documentManager = mockDocumentManager,  // DOCUNOTE-64 Stage 1
-            cursorViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 2
-            textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
-            formattingViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 4
-            paragraphViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 5
+            _documentManager = mockDocumentManager,  // DOCUNOTE-64 Stage 1
+            _cursorViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 2
+            _textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
+            _formattingViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 4
+            _paragraphViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 5
         )
     }
 

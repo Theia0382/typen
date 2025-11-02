@@ -183,7 +183,8 @@ class EditorViewModelIntegrationTest : BaseTest() {
             layoutEngine = mockLayoutEngine,
             viewModelScope = CoroutineScope(testDispatcher),
             onCursorPositionUpdated = { /* no-op for test */ },
-            onViewStateUpdated = { /* no-op for test */ }
+            onViewStateUpdated = { /* no-op for test */ },
+            onComposingTextUpdated = { /* no-op for test */ } // Phase 3 Stage 4
         )
 
         realFormattingViewModel = FormattingViewModel(
@@ -235,11 +236,11 @@ class EditorViewModelIntegrationTest : BaseTest() {
             inputHandlerManager = null,
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            documentManager = realDocumentManager,
-            cursorViewModel = realCursorViewModel,
-            textInputViewModel = realTextInputViewModel,
-            formattingViewModel = realFormattingViewModel,
-            paragraphViewModel = realParagraphViewModel
+            _documentManager = realDocumentManager,
+            _cursorViewModel = realCursorViewModel,
+            _textInputViewModel = realTextInputViewModel,
+            _formattingViewModel = realFormattingViewModel,
+            _paragraphViewModel = realParagraphViewModel
         )
     }
 
@@ -355,11 +356,11 @@ class EditorViewModelIntegrationTest : BaseTest() {
             strokeEngine = mockStrokeEngine,
             selectionManager = realSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            documentManager = realDocumentManager,
-            cursorViewModel = realCursorViewModel,
-            textInputViewModel = realTextInputViewModel,
-            formattingViewModel = realFormattingViewModel,
-            paragraphViewModel = realParagraphViewModel
+            _documentManager = realDocumentManager,
+            _cursorViewModel = realCursorViewModel,
+            _textInputViewModel = realTextInputViewModel,
+            _formattingViewModel = realFormattingViewModel,
+            _paragraphViewModel = realParagraphViewModel
         )
 
         // When - Step 1: 텍스트 입력
@@ -484,11 +485,11 @@ class EditorViewModelIntegrationTest : BaseTest() {
             strokeEngine = mockStrokeEngine,
             selectionManager = realSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            documentManager = realDocumentManager,
-            cursorViewModel = realCursorViewModel,
-            textInputViewModel = realTextInputViewModel,
-            formattingViewModel = realFormattingViewModel,
-            paragraphViewModel = realParagraphViewModel
+            _documentManager = realDocumentManager,
+            _cursorViewModel = realCursorViewModel,
+            _textInputViewModel = realTextInputViewModel,
+            _formattingViewModel = realFormattingViewModel,
+            _paragraphViewModel = realParagraphViewModel
         )
 
         // When - Step 1: 첫 번째 단락 생성 및 서식
@@ -550,11 +551,11 @@ class EditorViewModelIntegrationTest : BaseTest() {
             strokeEngine = mockStrokeEngine,
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            documentManager = realDocumentManager,
-            cursorViewModel = mockk(relaxed = true),
-            textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
-            formattingViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 4
-            paragraphViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 5
+            _documentManager = realDocumentManager,
+            _cursorViewModel = mockk(relaxed = true),
+            _textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
+            _formattingViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 4
+            _paragraphViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 5
         )
 
         // When - 100개 단락 생성 및 편집
@@ -601,11 +602,11 @@ class EditorViewModelIntegrationTest : BaseTest() {
             strokeEngine = mockStrokeEngine,
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            documentManager = realDocumentManager,
-            cursorViewModel = mockk(relaxed = true),
-            textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
-            formattingViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 4
-            paragraphViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 5
+            _documentManager = realDocumentManager,
+            _cursorViewModel = mockk(relaxed = true),
+            _textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
+            _formattingViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 4
+            _paragraphViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 5
         )
 
         // When - 여러 작업 연속 수행
@@ -645,11 +646,11 @@ class EditorViewModelIntegrationTest : BaseTest() {
             strokeEngine = mockStrokeEngine,
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            documentManager = realDocumentManager,
-            cursorViewModel = mockk(relaxed = true),
-            textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
-            formattingViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 4
-            paragraphViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 5
+            _documentManager = realDocumentManager,
+            _cursorViewModel = mockk(relaxed = true),
+            _textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
+            _formattingViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 4
+            _paragraphViewModel = mockk(relaxed = true)  // DOCUNOTE-64 Stage 5
         )
 
         // Mock invalid operations
@@ -701,11 +702,11 @@ class EditorViewModelIntegrationTest : BaseTest() {
             strokeEngine = mockStrokeEngine,
             selectionManager = realSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            documentManager = realDocumentManager,
-            cursorViewModel = realCursorViewModel,
-            textInputViewModel = realTextInputViewModel,
-            formattingViewModel = realFormattingViewModel,
-            paragraphViewModel = realParagraphViewModel
+            _documentManager = realDocumentManager,
+            _cursorViewModel = realCursorViewModel,
+            _textInputViewModel = realTextInputViewModel,
+            _formattingViewModel = realFormattingViewModel,
+            _paragraphViewModel = realParagraphViewModel
         )
 
         // When - Step 1: 초기 상태 확인

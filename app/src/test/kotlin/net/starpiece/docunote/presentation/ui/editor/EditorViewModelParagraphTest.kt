@@ -186,11 +186,11 @@ class EditorViewModelParagraphTest : BaseTest() {
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
             positionCalculator = mockPositionCalculator,
-            documentManager = mockDocumentManager,
-            cursorViewModel = mockk(relaxed = true),
-            textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
-            formattingViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 4
-            paragraphViewModel = realParagraphViewModel  // Real instance
+            _documentManager = mockDocumentManager,
+            _cursorViewModel = mockk(relaxed = true),
+            _textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
+            _formattingViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 4
+            _paragraphViewModel = realParagraphViewModel  // Real instance
         )
 
         return viewModel
