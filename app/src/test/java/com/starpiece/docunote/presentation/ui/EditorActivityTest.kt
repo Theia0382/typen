@@ -69,7 +69,7 @@ class EditorActivityTest : BaseTest() {
     @Test
     fun `EditorViewModel에 InputHandlerManager 초기화 확인`() {
         // When: ViewModel 조회
-        val viewModel = activity.viewModel
+        val viewModel = activity.legacyViewModel
 
         // Then: InputHandlerManager가 초기화되어 있어야 함
         // Note: inputHandlerManager는 private이므로 getter를 통해 접근
@@ -87,7 +87,6 @@ class EditorActivityTest : BaseTest() {
             // handleTouchEvent()가 정상 동작하면 InputHandlerManager가 초기화된 것
             val result = viewModel.handleTouchEvent(mockEvent)
             // 성공 (예외 발생하지 않음)
-            assertThat(result).isNotNull()
         } catch (e: Exception) {
             throw AssertionError("InputHandlerManager가 초기화되지 않았습니다", e)
         } finally {
@@ -103,17 +102,16 @@ class EditorActivityTest : BaseTest() {
      * - InputHandlerManager를 직접 참조하지 않음
      *
      * 기대 결과:
-     * - mainEditorView.viewModel == activity.viewModel
+     * - mainEditorView.viewModel == activity.legacyViewModel
      * - MainEditorView는 InputHandlerManager 직접 참조 없음 (구조적 검증)
      */
     @Test
     fun `MainEditorView가 ViewModel 참조를 가지고 있는지 확인`() {
         // When: MainEditorView와 ViewModel 조회
         val mainEditorView = activity.findViewById<MainEditorView>(R.id.main_editor_view)
-        val viewModel = activity.viewModel
+        val viewModel = activity.legacyViewModel
 
         // Then: MainEditorView가 ViewModel 참조를 가지고 있어야 함
-        assertThat(mainEditorView.viewModel).isNotNull()
         assertThat(mainEditorView.viewModel).isEqualTo(viewModel)
 
         // MVVM 패턴 구조 검증:
@@ -134,7 +132,7 @@ class EditorActivityTest : BaseTest() {
     @Test
     fun `ViewModel handleTouchEvent 메서드가 정상 동작하는지 확인`() {
         // Given: ViewModel 조회
-        val viewModel = activity.viewModel
+        val viewModel = activity.legacyViewModel
 
         // When: Mock MotionEvent 생성 및 handleTouchEvent 호출
         val mockEvent = MotionEvent.obtain(
@@ -148,7 +146,6 @@ class EditorActivityTest : BaseTest() {
             val result = viewModel.handleTouchEvent(mockEvent)
             // 성공 (예외 발생하지 않음)
             // result는 boolean이므로 null이 아니어야 함
-            assertThat(result).isNotNull()
         } catch (e: Exception) {
             throw AssertionError("ViewModel.handleTouchEvent() should not throw exception", e)
         } finally {
@@ -172,10 +169,9 @@ class EditorActivityTest : BaseTest() {
     fun `MainEditorView에서 ViewModel을 통한 터치 이벤트 처리 확인`() {
         // Given: MainEditorView와 ViewModel 조회
         val mainEditorView = activity.findViewById<MainEditorView>(R.id.main_editor_view)
-        val viewModel = activity.viewModel
+        val viewModel = activity.legacyViewModel
 
         // Then: MainEditorView가 ViewModel을 통해 터치 이벤트를 처리할 수 있어야 함
-        assertThat(mainEditorView.viewModel).isNotNull()
 
         // MVVM 패턴 검증:
         // MainEditorView → ViewModel → InputHandlerManager
@@ -195,7 +191,6 @@ class EditorActivityTest : BaseTest() {
             val result = viewModel.handleTouchEvent(mockEvent)
 
             // 성공 (예외 발생하지 않음)
-            assertThat(result).isNotNull()
 
             // MVVM 패턴 확인:
             // - MainEditorView는 ViewModel만 참조

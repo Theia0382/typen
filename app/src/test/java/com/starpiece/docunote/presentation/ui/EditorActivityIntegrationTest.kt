@@ -59,7 +59,7 @@ class EditorActivityIntegrationTest : BaseTest() {
             .get()
 
         context = activity.applicationContext
-        viewModel = activity.viewModel
+        viewModel = activity.legacyViewModel
 
         // Factory 생성
         factory = RenderingPipelineFactoryImpl(context, viewModel)
