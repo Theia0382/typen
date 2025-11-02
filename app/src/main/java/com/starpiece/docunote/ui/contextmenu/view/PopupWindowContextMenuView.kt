@@ -125,10 +125,7 @@ class PopupWindowContextMenuView(
                 Log.e(TAG, "show: ERROR - popupWindow is null after creation!")
             }
         } catch (e: Exception) {
-            Log.e(TAG, "show: EXCEPTION occurred", e)
-            Log.e(TAG, "show: Exception type: ${e.javaClass.name}")
-            Log.e(TAG, "show: Exception message: ${e.message}")
-            e.printStackTrace()
+            Log.e(TAG, "Failed to show context menu at position (${position.x}, ${position.y})", e)
         }
     }
 

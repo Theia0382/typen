@@ -89,15 +89,10 @@ class TextRenderer(
         y: Float
     ) {
         // 빈 텍스트는 스킵
-        if (run.text.isEmpty()) {
-            Log.w("TextRenderer", "Skipping empty run")
-            return
-        }
+        if (run.text.isEmpty()) return
 
         // 1. 서식 적용된 Paint 생성
         val paint = createPaint(run.format)
-
-        Log.d("TextRenderer", "renderRun() - text='${run.text}', x=$x, y=$y, textSize=${paint.textSize}, color=${paint.color}")
 
         // 2. 텍스트 그리기
         // drawText는 baseline 기준으로 그리므로 y 좌표는 baseline 위치
@@ -306,18 +301,13 @@ class TextRenderer(
         showUnderline: Boolean = true
     ) {
         // 1. 빈 텍스트는 스킵
-        if (text.isEmpty()) {
-            Log.w("TextRenderer", "Skipping empty composing text")
-            return
-        }
+        if (text.isEmpty()) return
 
         // 2. SimpleTextFormat → TextFormat 변환
         val textFormat = simpleFormatToTextFormat(format)
 
         // 3. 기존 createPaint() 재사용
         val paint = createPaint(textFormat)
-
-        Log.d("TextRenderer", "renderComposingText() - text='$text', x=$x, y=$y, bold=${format.isBold}, italic=${format.isItalic}, fontSize=${format.fontSize}")
 
         // 4. 텍스트 렌더링
         canvas.drawText(text, x, y, paint)
@@ -331,8 +321,6 @@ class TextRenderer(
                 isAntiAlias = true
             }
             canvas.drawLine(x, y + 5f, x + textWidth, y + 5f, underlinePaint)
-
-            Log.d("TextRenderer", "Composing underline drawn: width=$textWidth")
         }
     }
 
