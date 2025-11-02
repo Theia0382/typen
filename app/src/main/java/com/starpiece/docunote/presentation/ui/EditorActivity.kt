@@ -501,6 +501,20 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         }
 
         // ========================================
+        // DOCUNOTE-64 Stage 8-4 Step 2: CursorViewModel State 구독
+        // ========================================
+        lifecycleScope.launch {
+            cursorViewModel.cursorState.collect { state ->
+                // cursorPosition, selectionState는 MainEditorView에서 렌더링
+                // Activity는 State 관찰만 (로그 출력)
+                Log.d(TAG, "CursorState: cursorPosition=${state.cursorPosition}, selectionState=${state.selectionState}")
+
+                // MainEditorView의 onDraw()에서 커서/선택 영역 렌더링
+                // invalidate()는 RenderingViewModel State에서 수행
+            }
+        }
+
+        // ========================================
         // Legacy: 단일 collect로 모든 상태 감시 (Stage 8-4 Step 6에서 제거 예정)
         // ========================================
         lifecycleScope.launch {
