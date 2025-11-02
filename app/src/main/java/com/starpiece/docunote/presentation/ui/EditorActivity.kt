@@ -515,6 +515,19 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         }
 
         // ========================================
+        // DOCUNOTE-64 Stage 8-4 Step 3: FormattingViewModel State 구독
+        // ========================================
+        lifecycleScope.launch {
+            formattingViewModel.formattingState.collect { state ->
+                // 서식 변경 시 툴바 업데이트
+                toolbarPanel.updateFormatState(state.currentFormat)
+                toolbarPanel.updateAlignmentState(state.currentAlignment)
+
+                Log.d(TAG, "FormattingState: format=${state.currentFormat}, alignment=${state.currentAlignment}")
+            }
+        }
+
+        // ========================================
         // Legacy: 단일 collect로 모든 상태 감시 (Stage 8-4 Step 6에서 제거 예정)
         // ========================================
         lifecycleScope.launch {
