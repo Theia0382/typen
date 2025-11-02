@@ -581,15 +581,6 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
             }
         }
 
-        // ========================================
-        // Legacy: 단일 collect로 모든 상태 감시 (Stage 8-4 Step 6에서 제거 예정)
-        // ========================================
-        lifecycleScope.launch {
-            legacyViewModel.viewState.collect { state ->
-                updateUI(state)
-            }
-        }
-
         // DOCUNOTE-64 Stage 8-1: ClipboardEvent 수집 (paragraphViewModel로 마이그레이션)
         // Before: legacyViewModel.clipboardEvent
         // After: paragraphViewModel.clipboardEvent
@@ -659,18 +650,30 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
     }
 
     /**
-     * UI 업데이트 (단일 진입점)
+     * UI 업데이트 (단일 진입점) - DEPRECATED
      *
-     * EditorViewState의 모든 변경사항을 UI에 반영합니다.
-     * Phase 2/3에서 상태가 추가되어도 이 메서드만 수정하면 됩니다.
+     * DOCUNOTE-64 Stage 8-4 Step 6: 개별 ViewModel StateFlow로 마이그레이션 완료
+     * 이 메서드는 더 이상 사용되지 않습니다.
      *
-     * Phase 2 개선:
-     * - InputHandlerManager.switchMode() 호출 제거
-     * - ViewModel이 비즈니스 로직 처리
-     * - Activity는 순수 렌더링만 수행
+     * Before (Legacy):
+     * - EditorViewState 단일 collect → updateUI() 호출
+     * - 13개 필드를 한 곳에서 처리
      *
-     * @param state 현재 EditorViewState
+     * After (Stage 8-4):
+     * - 5개 ViewModel StateFlow 개별 collect
+     * - renderingViewModel.renderingState (Step 1)
+     * - cursorViewModel.cursorState (Step 2)
+     * - formattingViewModel.formattingState (Step 3)
+     * - documentManager.documentState (Step 4)
+     * - textInputViewModel.inputState (Step 5)
+     *
+     * @param state 현재 EditorViewState (사용 안 함)
      */
+    @Deprecated(
+        message = "개별 ViewModel StateFlow로 마이그레이션 완료 (DOCUNOTE-64 Stage 8-4)",
+        replaceWith = ReplaceWith("각 ViewModel의 StateFlow를 개별적으로 collect하세요"),
+        level = DeprecationLevel.WARNING
+    )
     private fun updateUI(state: com.starpiece.docunote.presentation.ui.state.EditorViewState) {
         // 렌더링 (renderVersion이 변경되면 재렌더링)
         if (state.renderVersion > 0) {
