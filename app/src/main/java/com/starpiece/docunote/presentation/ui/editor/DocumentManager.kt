@@ -56,6 +56,17 @@ class DocumentManager(
     }
 
     /**
+     * 현재 문서 조회 (Phase 3 Stage 7)
+     *
+     * RenderingPipelineFactory가 렌더링할 Document를 가져오는 메서드입니다.
+     *
+     * @return 현재 편집 중인 Document
+     */
+    fun getDocument(): Document {
+        return textEditorEngine.getDocument()
+    }
+
+    /**
      * 새 문서 생성
      *
      * TextEditorEngine에서 이미 빈 문서가 생성되어 있으므로,

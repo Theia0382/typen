@@ -61,8 +61,20 @@ class EditorActivityIntegrationTest : BaseTest() {
         context = activity.applicationContext
         viewModel = activity.legacyViewModel
 
-        // Factory 생성
-        factory = RenderingPipelineFactoryImpl(context, viewModel)
+        // Extract specialized ViewModels from EditorViewModel
+        val documentManager = viewModel.documentManager
+        val cursorViewModel = viewModel.cursorViewModel
+        val paragraphViewModel = viewModel.paragraphViewModel
+        val strokeEngine = viewModel.strokeEngine
+
+        // Factory 생성 (Phase 3 Stage 7: ISP 준수)
+        factory = RenderingPipelineFactoryImpl(
+            context = context,
+            documentManager = documentManager,
+            cursorViewModel = cursorViewModel,
+            paragraphViewModel = paragraphViewModel,
+            strokeEngine = strokeEngine
+        )
     }
 
     /**

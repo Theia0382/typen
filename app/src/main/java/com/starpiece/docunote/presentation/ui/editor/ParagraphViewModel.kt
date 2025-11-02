@@ -49,6 +49,18 @@ class ParagraphViewModel(
     }
 
     /**
+     * Paragraph 경계 조회 (Phase 3 Stage 7)
+     *
+     * RenderingPipelineFactory의 TextLayer 생성 시 필요한 메서드입니다.
+     *
+     * @param paragraph 조회할 Paragraph
+     * @return Paragraph의 EMU 단위 경계 사각형
+     */
+    fun getParagraphBounds(paragraph: com.starpiece.docunote.domain.document.model.Paragraph): com.starpiece.docunote.domain.layout.model.RectEMU {
+        return layoutEngine.getParagraphBounds(paragraph)
+    }
+
+    /**
      * 정렬 변경
      *
      * 현재 커서가 있는 Paragraph의 정렬을 변경합니다.

@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
 class CursorViewModel(
     private val textEditorEngine: TextEditorEngine,
     private val cursorManager: CursorManager,
-    private val positionCalculator: PositionCalculator,
+    val positionCalculator: PositionCalculator, // public: RenderingPipelineFactory에서 접근 필요 (Phase 3 Stage 7)
     private val viewModelScope: CoroutineScope,
     private val onCursorPositionUpdated: () -> Unit,
     private val onRenderRequested: () -> Unit

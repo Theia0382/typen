@@ -289,10 +289,14 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         observeViewModel()
 
         // Phase 2: Factory 패턴으로 RenderingPipeline 초기화
-        // Phase 3 Stage 6: RenderingPipelineFactory still uses legacyViewModel (strategic retention)
+        // Phase 3 Stage 7: 직접 의존성 주입 (ISP 준수)
+        // EditorViewModel 의존성 제거 → 필요한 의존성만 전달
         pipelineFactory = com.starpiece.docunote.presentation.rendering.factory.RenderingPipelineFactoryImpl(
             context = this,
-            viewModel = legacyViewModel  // Strategic retention - will be refactored in Phase 4
+            documentManager = documentManager,
+            cursorViewModel = cursorViewModel,
+            paragraphViewModel = paragraphViewModel,
+            strokeEngine = legacyViewModel.strokeEngine
         )
         initRenderingPipeline()
 
