@@ -5,6 +5,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import com.starpiece.docunote.R
 import com.starpiece.docunote.presentation.ui.EditorViewModel
+import com.starpiece.docunote.presentation.ui.editor.RenderingViewModel
 
 /**
  * 우측 도구 패널 (MVP Phase 1: HOME 탭만)
@@ -23,18 +24,31 @@ import com.starpiece.docunote.presentation.ui.EditorViewModel
  * - LAYOUT 탭 (페이지 설정, 여백)
  * - 탭별 상태 저장
  *
+ * Phase 3 개선 (DOCUNOTE-64 Stage 2):
+ * - RenderingViewModel 직접 주입으로 ISP 준수
+ * - DrawTabView는 RenderingViewModel 사용 (완료)
+ * - HomeTabView는 EditorViewModel 유지 (Stage 3에서 FormattingViewModel로 변경 예정)
+ * - 필요한 메서드만 사용 (setInputMode, setPenConfig, setStylusOnlyMode)
+ *
+ * 과도기 상태 (Stage 2-3):
+ * - 두 개의 ViewModel을 받음 (EditorViewModel, RenderingViewModel)
+ * - Stage 3 완료 후 EditorViewModel 제거 예정
+ *
  * 사용 예시:
  * ```kotlin
- * val toolbarPanel = ToolbarPanel(panelView, viewModel)
+ * val toolbarPanel = ToolbarPanel(panelView, viewModel, renderingViewModel)
  * toolbarPanel.setupTabs()
  * ```
  *
  * @property panelView 패널 ViewGroup (R.id.toolbar_panel)
- * @property viewModel 편집 ViewModel
+ * @property editorViewModel 편집 ViewModel (HomeTabView용, Stage 3에서 제거 예정)
+ * @property renderingViewModel 렌더링 ViewModel (DrawTabView용, 입력 모드 및 펜 설정 관리)
  */
 class ToolbarPanel(
     private val panelView: ViewGroup,
-    private val viewModel: EditorViewModel
+    @Deprecated("Stage 3에서 제거 예정 - HomeTabView를 FormattingViewModel로 마이그레이션 후 삭제")
+    private val editorViewModel: EditorViewModel,
+    private val renderingViewModel: RenderingViewModel
 ) {
 
     // 탭 버튼
@@ -73,17 +87,19 @@ class ToolbarPanel(
         layoutTabContent = panelView.findViewById(R.id.tab_layout_content)
 
         // HOME 탭 뷰 초기화
-        homeTabView = HomeTabView(homeTabContent, viewModel)
+        // Note: Stage 3에서 FormattingViewModel로 변경 예정
+        homeTabView = HomeTabView(homeTabContent, editorViewModel)
         homeTabView.setup()
 
         // DRAW 탭 뷰 초기화 (MVP Phase 2)
+        // Phase 3 Stage 2: RenderingViewModel의 메서드 직접 사용 (ISP 준수)
         drawTabView = DrawTabView(
             tabContentView = drawTabContent,
-            onInputModeChanged = { mode -> viewModel.setInputMode(mode) },
-            onPenConfigChanged = { penConfig -> viewModel.setPenConfig(penConfig) },
+            onInputModeChanged = { mode -> renderingViewModel.setInputMode(mode) },
+            onPenConfigChanged = { penConfig -> renderingViewModel.setPenConfig(penConfig) },
             onUndoClicked = { /* TODO: Implement undo for handwriting */ },
             onRedoClicked = { /* TODO: Implement redo for handwriting */ },
-            onStylusOnlyModeChanged = { enabled -> viewModel.setStylusOnlyMode(enabled) }
+            onStylusOnlyModeChanged = { enabled -> renderingViewModel.setStylusOnlyMode(enabled) }
         )
         drawTabView.setup()
 

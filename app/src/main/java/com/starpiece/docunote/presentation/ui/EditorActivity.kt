@@ -34,6 +34,12 @@ import kotlinx.coroutines.launch
 import com.starpiece.docunote.test.TestCommandHandler
 import java.text.SimpleDateFormat
 import java.util.*
+import com.starpiece.docunote.presentation.ui.editor.DocumentManager
+import com.starpiece.docunote.presentation.ui.editor.CursorViewModel
+import com.starpiece.docunote.presentation.ui.editor.TextInputViewModel
+import com.starpiece.docunote.presentation.ui.editor.FormattingViewModel
+import com.starpiece.docunote.presentation.ui.editor.ParagraphViewModel
+import com.starpiece.docunote.presentation.ui.editor.RenderingViewModel
 
 /**
  * 메인 편집 Activity (MVP Phase 1 - 3단 레이아웃)
@@ -90,6 +96,20 @@ import java.util.*
  */
 class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.presentation.ui.input.TextInputViewProvider {
 
+    // ============================================
+    // Phase 3: 6개 ViewModel 직접 선언 (Android 표준 방식)
+    // ============================================
+    // Stage 1: 선언만 추가 (아직 사용하지 않음)
+    // Stage 2-5: 점진적으로 컴포넌트에서 사용
+    // Stage 6: EditorViewModel 완전 제거 후 6개 ViewModel이 유일한 인터페이스
+    // Note: renderingViewModel은 internal로 선언 (EditorComponentInitializer 접근 허용)
+    private val documentManager: DocumentManager by viewModels()
+    private val cursorViewModel: CursorViewModel by viewModels()
+    private val textInputViewModel: TextInputViewModel by viewModels()
+    private val formattingViewModel: FormattingViewModel by viewModels()
+    private val paragraphViewModel: ParagraphViewModel by viewModels()
+    internal val renderingViewModel: RenderingViewModel by viewModels()
+
     // 상태 복원 키 (Configuration change 대응)
     private companion object {
         const val KEY_SCROLL_Y = "scrollY"
@@ -110,6 +130,17 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
     // 1. onCreate() → ComponentInitializer.initialize() → mainEditorView 생성
     // 2. EditorViewModelFactory(mainEditorView) → ViewModel 생성
     // 3. mainEditorView.viewModel = viewModel 설정
+    //
+    // ============================================
+    // Phase 3: EditorViewModel 호환성 유지 (@Deprecated)
+    // ============================================
+    // Stage 1-5: 기존 컴포넌트가 사용하므로 유지
+    // Stage 6: 완전 제거
+    @Deprecated(
+        message = "Use specific ViewModels instead (documentManager, cursorViewModel, textInputViewModel, formattingViewModel, paragraphViewModel, renderingViewModel)",
+        replaceWith = ReplaceWith("Use individual ViewModels directly"),
+        level = DeprecationLevel.WARNING
+    )
     internal lateinit var viewModel: EditorViewModel
 
     // Views (ComponentInitializer 패턴으로 초기화)
@@ -177,11 +208,11 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         viewModel = ViewModelProvider(this, factory)[EditorViewModel::class.java]
         Log.d("EditorActivity", "ViewModel initialized with mainEditorView")
 
-        // 4. ToolbarPanel 초기화 (ViewModel 필요)
+        // 4. ToolbarPanel 초기화 (Phase 3 Stage 2: 과도기 - 2개 ViewModel 전달)
         val toolbarPanelView = findViewById<ViewGroup>(R.id.toolbar_panel)
-        toolbarPanel = ToolbarPanel(toolbarPanelView, viewModel)
+        toolbarPanel = ToolbarPanel(toolbarPanelView, viewModel, renderingViewModel)
         toolbarPanel.setupTabs()
-        Log.d("EditorActivity", "ToolbarPanel initialized with ViewModel")
+        Log.d("EditorActivity", "ToolbarPanel initialized with EditorViewModel + RenderingViewModel (ISP transition)")
 
         // 5. EditorViews 구성
         views = com.starpiece.docunote.presentation.ui.init.EditorViews(
