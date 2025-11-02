@@ -528,6 +528,46 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         }
 
         // ========================================
+        // DOCUNOTE-64 Stage 8-4 Step 4: DocumentManager State 구독
+        // ========================================
+        lifecycleScope.launch {
+            documentManager.documentState.collect { state ->
+                // Undo/Redo 버튼 (주석 처리 유지 - editorToolbar 미구현)
+                // editorToolbar.setUndoEnabled(state.canUndo)
+                // editorToolbar.setRedoEnabled(state.canRedo)
+                Log.d(TAG, "DocumentState: canUndo=${state.canUndo}, canRedo=${state.canRedo}")
+
+                // 페이지 정보 (주석 처리 유지 - statusBar 미구현)
+                // statusBar.setPageInfo(state.currentPage, state.totalPages)
+                Log.d(TAG, "DocumentState: page=${state.currentPage}/${state.totalPages}")
+
+                // 줌 레벨 (주석 처리 유지 - mainEditorView.setZoom 미구현)
+                // mainEditorView.setZoom(state.zoomLevel)
+                Log.d(TAG, "DocumentState: zoomLevel=${state.zoomLevel}")
+
+                // 문서 수정 상태
+                // titleBar.setModified(state.documentModified)  // 미구현
+                Log.d(TAG, "DocumentState: documentModified=${state.documentModified}")
+
+                // 저장 상태
+                when (state.savingState) {
+                    com.starpiece.docunote.presentation.ui.viewstate.SavingState.Idle -> {
+                        // 정상 상태
+                        Log.d(TAG, "DocumentState: SavingState.Idle")
+                    }
+                    com.starpiece.docunote.presentation.ui.viewstate.SavingState.Saving -> {
+                        // statusBar.showSaving()  // 미구현
+                        Log.d(TAG, "DocumentState: SavingState.Saving - Saving document...")
+                    }
+                    is com.starpiece.docunote.presentation.ui.viewstate.SavingState.Error -> {
+                        // statusBar.showError(state.savingState.message)  // 미구현
+                        Log.e(TAG, "DocumentState: SavingState.Error - ${state.savingState.message}")
+                    }
+                }
+            }
+        }
+
+        // ========================================
         // Legacy: 단일 collect로 모든 상태 감시 (Stage 8-4 Step 6에서 제거 예정)
         // ========================================
         lifecycleScope.launch {
