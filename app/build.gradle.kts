@@ -36,6 +36,10 @@ android {
         jvmTarget = "11"
     }
 
+    buildFeatures {
+        buildConfig = true  // Enable BuildConfig generation
+    }
+
     testOptions {
         unitTests {
             isIncludeAndroidResources = true

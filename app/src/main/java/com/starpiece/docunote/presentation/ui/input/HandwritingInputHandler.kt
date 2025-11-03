@@ -3,6 +3,7 @@ package com.starpiece.docunote.presentation.ui.input
 import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.ui.editor.RenderingViewModel
@@ -89,7 +90,6 @@ class HandwritingInputHandler(
         val stylusOnlyMode = renderingViewModel.getStylusOnlyMode()
 
         if (!InputSourceFilter.shouldAcceptInput(event, stylusOnlyMode)) {
-            Log.d(TAG, "onTouchEvent: Input rejected - toolType=${InputSourceFilter.getToolTypeString(event)}, stylusOnlyMode=$stylusOnlyMode")
             return false  // 입력 거부
         }
 
@@ -116,7 +116,6 @@ class HandwritingInputHandler(
     private fun handleActionDown(event: MotionEvent): Boolean {
         // 멀티터치는 무시 (첫 포인터만 처리)
         if (event.pointerCount > 1) {
-            Log.d(TAG, "handleActionDown: Multi-touch detected, ignoring")
             return false
         }
 
@@ -127,8 +126,6 @@ class HandwritingInputHandler(
 
         // 필압 값 가져오기 (스타일러스: 실제 필압, 터치: 속도 기반 시뮬레이션)
         val pressure = getPressureForEvent(event)
-
-        Log.d(TAG, "handleActionDown: screenX=$screenX, screenY=$screenY, EMU=(${coord.x_EMU}, ${coord.y_EMU}), pressure=$pressure, toolType=${InputSourceFilter.getToolTypeString(event)}")
 
         // StrokeEngine에 스트로크 시작 전달
         strokeEngine.startStroke(
@@ -152,13 +149,11 @@ class HandwritingInputHandler(
      */
     private fun handleActionMove(event: MotionEvent): Boolean {
         if (!isDrawing) {
-            Log.w(TAG, "handleActionMove: Not drawing, ignoring")
             return false
         }
 
         // 멀티터치는 무시
         if (event.pointerCount > 1) {
-            Log.d(TAG, "handleActionMove: Multi-touch detected, cancelling stroke")
             strokeEngine.cancelStroke()
             recycleVelocitySimulator()
             isDrawing = false
@@ -240,8 +235,6 @@ class HandwritingInputHandler(
         // targetParagraph.addElement(drawingElement) 호출됨
         val finishedStroke = strokeEngine.endStroke()
 
-        Log.d(TAG, "handleActionUp: Stroke completed and added to document - points=${finishedStroke.getPointCount()}, length=${finishedStroke.estimateLength()}, toolType=${InputSourceFilter.getToolTypeString(event)}")
-
         // VelocitySimulator 정리
         recycleVelocitySimulator()
 
@@ -265,8 +258,6 @@ class HandwritingInputHandler(
         if (!isDrawing) {
             return false
         }
-
-        Log.d(TAG, "handleActionCancel: Cancelling current stroke")
 
         strokeEngine.cancelStroke()
         recycleVelocitySimulator()
@@ -307,7 +298,9 @@ class HandwritingInputHandler(
         // VelocitySimulator 초기화 (첫 DOWN 이벤트 시)
         if (velocitySimulator == null && event.actionMasked == MotionEvent.ACTION_DOWN) {
             velocitySimulator = VelocitySimulator()
-            Log.d(TAG, "simulatePressureFromVelocity: VelocitySimulator created")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "simulatePressureFromVelocity: VelocitySimulator created")
+            }
         }
 
         val simulator = velocitySimulator
@@ -358,7 +351,9 @@ class HandwritingInputHandler(
      * 모드 진입 시 필요한 초기화를 수행합니다.
      */
     override fun activate() {
-        Log.d(TAG, "activate: Handwriting mode activated")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "activate: Handwriting mode activated")
+        }
         isDrawing = false
         recycleVelocitySimulator()
 
@@ -374,7 +369,9 @@ class HandwritingInputHandler(
      * 모드 종료 시 정리 작업을 수행합니다.
      */
     override fun deactivate() {
-        Log.d(TAG, "deactivate: Handwriting mode deactivated")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "deactivate: Handwriting mode deactivated")
+        }
 
         // 진행 중인 스트로크가 있으면 취소
         if (isDrawing) {
