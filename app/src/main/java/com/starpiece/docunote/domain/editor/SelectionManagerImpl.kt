@@ -3,6 +3,7 @@ package com.starpiece.docunote.domain.editor
 import android.graphics.PointF
 import android.graphics.RectF
 import android.util.Log
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.model.Selection as SelectionModel
@@ -90,9 +91,15 @@ class SelectionManagerImpl(
      * 현재 Selection 상태를 로깅 (디버깅용)
      */
     private fun logStateTransition(from: SelectionState, to: SelectionState, event: String) {
-        Log.d(TAG, "State Transition [$event]: ${from::class.simpleName} → ${to::class.simpleName}")
-        Log.v(TAG, "  From: $from")
-        Log.v(TAG, "  To:   $to")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "State Transition [$event]: ${from::class.simpleName} → ${to::class.simpleName}")
+        }
+        if (BuildConfig.DEBUG) {
+            Log.v(TAG, "  From: $from")
+        }
+        if (BuildConfig.DEBUG) {
+            Log.v(TAG, "  To:   $to")
+        }
     }
 
 
@@ -112,7 +119,9 @@ class SelectionManagerImpl(
     fun transitionToRange(paragraph: Paragraph, start: Int, end: Int, bounds: RectF) {
         // ✅ Defense in Depth: start == end auto-routing to None
         if (start == end) {
-            Log.d(TAG, "transitionToRange: start == end, auto-routing to None (SSoT redesign)")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "transitionToRange: start == end, auto-routing to None (SSoT redesign)")
+            }
             clearSelection()
             return
         }
@@ -128,7 +137,9 @@ class SelectionManagerImpl(
 
         // DOCUNOTE-62 Phase 1: Paragraph 컨텍스트 저장
         currentParagraph = paragraph
-        Log.d(TAG, "transitionToRange: paragraph=${paragraph.id}, start=$start, end=$end")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "transitionToRange: paragraph=${paragraph.id}, start=$start, end=$end")
+        }
     }
 
     /**
@@ -173,7 +184,9 @@ class SelectionManagerImpl(
 
         // DOCUNOTE-62 Phase 1: Paragraph 컨텍스트 정리
         currentParagraph = null
-        Log.d(TAG, "transitionToNone: currentParagraph cleared")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "transitionToNone: currentParagraph cleared")
+        }
     }
 
     /**
@@ -196,7 +209,9 @@ class SelectionManagerImpl(
 
         if (finalStart == finalEnd) {
             // None 상태로 전이 (SSoT redesign: no Collapsed state)
-            Log.d(TAG, "transitionFromHidden: finalStart == finalEnd, transitioning to None")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "transitionFromHidden: finalStart == finalEnd, transitioning to None")
+            }
             clearSelection()
         } else {
             // Range 상태로 전이
@@ -281,7 +296,9 @@ class SelectionManagerImpl(
      * SSoT redesign: Collapsed 상태 제거 후 clearSelection()이 None 전이 전용 메서드가 됨.
      */
     override fun clearSelection() {
-        Log.d(TAG, "clearSelection: Transitioning to None (SSoT redesign)")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "clearSelection: Transitioning to None (SSoT redesign)")
+        }
         transitionToNone("clearSelection")
     }
 
@@ -295,7 +312,9 @@ class SelectionManagerImpl(
      */
     override fun hasSelection(): Boolean {
         val hasRange = _selectionState.value is SelectionState.Range
-        Log.d(TAG, "hasSelection: $hasRange (state=${_selectionState.value})")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "hasSelection: $hasRange (state=${_selectionState.value})")
+        }
         return hasRange
     }
 
@@ -322,7 +341,9 @@ class SelectionManagerImpl(
             return false
         }
 
-        Log.d(TAG, "deleteSelection: paragraph=${paragraph.id}, range=${state.start}-${state.end}")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "deleteSelection: paragraph=${paragraph.id}, range=${state.start}-${state.end}")
+        }
 
         // TextEditorEngine에 삭제 위임 (Run 분할/병합 로직 포함)
         textEditorEngine.deleteRange(paragraph, state.start, state.end)
@@ -339,13 +360,17 @@ class SelectionManagerImpl(
                 offset = state.start
             )
             textEditorEngine.setCursorPosition(cursorPosition)
-            Log.d(TAG, "deleteSelection: Moved cursor to position ${state.start}")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "deleteSelection: Moved cursor to position ${state.start}")
+            }
         } else {
             Log.w(TAG, "deleteSelection: Cannot move cursor - paragraph has no parent section")
         }
 
         // None 상태로 전이 (SSoT redesign: no Collapsed state)
-        Log.d(TAG, "deleteSelection: Transitioning to None after deletion")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "deleteSelection: Transitioning to None after deletion")
+        }
         clearSelection()
 
         return true
@@ -381,7 +406,9 @@ class SelectionManagerImpl(
             fullText.substring(state.start, fullText.length.coerceAtMost(state.end))
         }
 
-        Log.d(TAG, "copySelection: paragraph=${paragraph.id}, text='$text'")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "copySelection: paragraph=${paragraph.id}, text='$text'")
+        }
 
         return text
     }
@@ -395,7 +422,9 @@ class SelectionManagerImpl(
         // 현재 커서 위치에 텍스트 삽입
         textEditorEngine.insertText(text)
 
-        Log.d(TAG, "pasteAtSelection() - text='$text'")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "pasteAtSelection() - text='$text'")
+        }
     }
 
     /**
@@ -420,7 +449,9 @@ class SelectionManagerImpl(
             return false
         }
 
-        Log.d(TAG, "applyFormatToSelection: paragraph=${paragraph.id}, format=$format")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "applyFormatToSelection: paragraph=${paragraph.id}, format=$format")
+        }
 
         // TextEditorEngine에 서식 적용 위임 (Run 분할/병합 로직 포함)
         textEditorEngine.applyFormatToRange(paragraph, state.start, state.end, format)
@@ -459,9 +490,11 @@ class SelectionManagerImpl(
             endOffset = rangeState.end
         )
 
-        Log.d(TAG, "getSelectionBounds() - paragraph=${paragraph.id}, " +
-            "selection=[${rangeState.start}, ${rangeState.end}), " +
-            "bounds=$selectionBounds")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "getSelectionBounds() - paragraph=${paragraph.id}, " +
+                "selection=[${rangeState.start}, ${rangeState.end}), " +
+                "bounds=$selectionBounds")
+        }
 
         return selectionBounds
     }
