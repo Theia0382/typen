@@ -188,4 +188,229 @@ class CoordinateSystemTest : BaseTest() {
         assertThat(emu2).isGreaterThan(emu1)
         assertThat(emu3).isGreaterThan(emu2)
     }
+
+    // ========================================================================
+    // Test Input Validation: pointToEMU() (Wave 1 Stage 3)
+    // ========================================================================
+
+    @Test
+    fun `pointToEMU should accept valid positive values`() {
+        // Given: 정상 범위의 포인트 값
+        val validPoints = listOf(0f, 6f, 12f, 14f, 72f, 144f, 1000f, 10000f)
+
+        // When & Then: 예외 없이 변환 성공
+        validPoints.forEach { point ->
+            val emu = CoordinateSystem.pointToEMU(point)
+            assertThat(emu).isAtLeast(0)
+        }
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `pointToEMU should reject negative point`() {
+        // Given: 음수 포인트 값
+        val negativePoint = -10f
+
+        // When: 변환 시도
+        CoordinateSystem.pointToEMU(negativePoint)
+
+        // Then: IllegalArgumentException 발생
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `pointToEMU should reject point larger than 10000`() {
+        // Given: 최댓값 초과 포인트
+        val tooLargePoint = 10001f
+
+        // When: 변환 시도
+        CoordinateSystem.pointToEMU(tooLargePoint)
+
+        // Then: IllegalArgumentException 발생
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `pointToEMU should reject NaN`() {
+        // Given: NaN 값
+        val nanPoint = Float.NaN
+
+        // When: 변환 시도
+        CoordinateSystem.pointToEMU(nanPoint)
+
+        // Then: IllegalArgumentException 발생
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `pointToEMU should reject positive infinity`() {
+        // Given: Positive Infinite 값
+        val infinitePoint = Float.POSITIVE_INFINITY
+
+        // When: 변환 시도
+        CoordinateSystem.pointToEMU(infinitePoint)
+
+        // Then: IllegalArgumentException 발생
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `pointToEMU should reject negative infinity`() {
+        // Given: Negative Infinite 값
+        val infinitePoint = Float.NEGATIVE_INFINITY
+
+        // When: 변환 시도
+        CoordinateSystem.pointToEMU(infinitePoint)
+
+        // Then: IllegalArgumentException 발생
+    }
+
+    // ========================================================================
+    // Test Input Validation: cmToEMU() (Wave 1 Stage 3)
+    // ========================================================================
+
+    @Test
+    fun `cmToEMU should accept valid positive values`() {
+        // Given: 정상 범위의 cm 값
+        val validCm = listOf(0f, 1f, 10f, 21f, 29.7f, 100f, 1000f)
+
+        // When & Then: 예외 없이 변환 성공
+        validCm.forEach { cm ->
+            val emu = CoordinateSystem.cmToEMU(cm)
+            assertThat(emu).isAtLeast(0)
+        }
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `cmToEMU should reject negative cm`() {
+        // Given: 음수 cm 값
+        val negativeCm = -5f
+
+        // When: 변환 시도
+        CoordinateSystem.cmToEMU(negativeCm)
+
+        // Then: IllegalArgumentException 발생
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `cmToEMU should reject cm larger than 1000`() {
+        // Given: 최댓값 초과 cm
+        val tooLargeCm = 1001f
+
+        // When: 변환 시도
+        CoordinateSystem.cmToEMU(tooLargeCm)
+
+        // Then: IllegalArgumentException 발생
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `cmToEMU should reject NaN`() {
+        // Given: NaN 값
+        val nanCm = Float.NaN
+
+        // When: 변환 시도
+        CoordinateSystem.cmToEMU(nanCm)
+
+        // Then: IllegalArgumentException 발생
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `cmToEMU should reject positive infinity`() {
+        // Given: Positive Infinite 값
+        val infiniteCm = Float.POSITIVE_INFINITY
+
+        // When: 변환 시도
+        CoordinateSystem.cmToEMU(infiniteCm)
+
+        // Then: IllegalArgumentException 발생
+    }
+
+    // ========================================================================
+    // Test Input Validation: emuToPoint() (Wave 1 Stage 3)
+    // ========================================================================
+
+    @Test
+    fun `emuToPoint should accept valid non-negative EMU`() {
+        // Given: 정상 범위의 EMU 값
+        val validEmu = listOf(0, 100_000, 177_800, 1_000_000, Int.MAX_VALUE)
+
+        // When & Then: 예외 없이 변환 성공
+        validEmu.forEach { emu ->
+            val point = CoordinateSystem.emuToPoint(emu)
+            assertThat(point).isAtLeast(0f)
+        }
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `emuToPoint should reject negative EMU`() {
+        // Given: 음수 EMU 값
+        val negativeEmu = -127000
+
+        // When: 변환 시도
+        CoordinateSystem.emuToPoint(negativeEmu)
+
+        // Then: IllegalArgumentException 발생
+    }
+
+    // ========================================================================
+    // Test Input Validation: emuToCm() (Wave 1 Stage 3)
+    // ========================================================================
+
+    @Test
+    fun `emuToCm should accept valid non-negative EMU`() {
+        // Given: 정상 범위의 EMU 값
+        val validEmu = listOf(0, 360_000, 914_400, 10_000_000, Int.MAX_VALUE)
+
+        // When & Then: 예외 없이 변환 성공
+        validEmu.forEach { emu ->
+            val cm = CoordinateSystem.emuToCm(emu)
+            assertThat(cm).isAtLeast(0f)
+        }
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `emuToCm should reject negative EMU`() {
+        // Given: 음수 EMU 값
+        val negativeEmu = -360000
+
+        // When: 변환 시도
+        CoordinateSystem.emuToCm(negativeEmu)
+
+        // Then: IllegalArgumentException 발생
+    }
+
+    // ========================================================================
+    // Edge Case Tests: 경계값 테스트 (P2)
+    // ========================================================================
+
+    @Test
+    fun `pointToEMU should handle boundary value zero`() {
+        // Given: 경계값 0
+        val result = CoordinateSystem.pointToEMU(0f)
+
+        // Then: 0 EMU 반환
+        assertThat(result).isEqualTo(0)
+    }
+
+    @Test
+    fun `pointToEMU should handle boundary value max`() {
+        // Given: 경계값 최댓값 10000
+        val result = CoordinateSystem.pointToEMU(10000f)
+
+        // Then: 정상 변환
+        assertThat(result).isEqualTo(127_000_000)
+    }
+
+    @Test
+    fun `cmToEMU should handle boundary value zero`() {
+        // Given: 경계값 0
+        val result = CoordinateSystem.cmToEMU(0f)
+
+        // Then: 0 EMU 반환
+        assertThat(result).isEqualTo(0)
+    }
+
+    @Test
+    fun `cmToEMU should handle boundary value max`() {
+        // Given: 경계값 최댓값 1000
+        val result = CoordinateSystem.cmToEMU(1000f)
+
+        // Then: 정상 변환
+        assertThat(result).isEqualTo(360_000_000)
+    }
 }
