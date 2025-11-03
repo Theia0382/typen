@@ -240,6 +240,97 @@ data class RectEMU(
         return width <= 0 || height <= 0
     }
 
+    // ========================================================================
+    // P1: RectEMU 유효성 검증 (Stage 2)
+    // ========================================================================
+
+    /**
+     * 영역이 유효한지 검증
+     *
+     * 다음 조건을 확인합니다:
+     * 1. 좌표가 음수가 아닌지 (문서 좌표계 정의상 음수 불가)
+     * 2. left ≤ right (너비 >= 0)
+     * 3. top ≤ bottom (높이 >= 0)
+     * 4. 좌표가 MAX_EMU_COORDINATE를 초과하지 않는지
+     *
+     * @throws IllegalArgumentException 유효하지 않은 경우
+     *
+     * 사용 예:
+     * ```kotlin
+     * try {
+     *     val bounds = RectEMU(left, top, right, bottom)
+     *     bounds.validate()
+     *     // 유효한 영역으로 안전하게 사용
+     * } catch (e: IllegalArgumentException) {
+     *     Log.e(TAG, "Invalid RectEMU: ${e.message}")
+     * }
+     * ```
+     */
+    @Throws(IllegalArgumentException::class)
+    fun validate() {
+        // 1. 음수 좌표 검증
+        require(left >= 0) {
+            "left must be non-negative: $left"
+        }
+        require(top >= 0) {
+            "top must be non-negative: $top"
+        }
+        require(right >= 0) {
+            "right must be non-negative: $right"
+        }
+        require(bottom >= 0) {
+            "bottom must be non-negative: $bottom"
+        }
+
+        // 2. 좌표 순서 검증 (left ≤ right, top ≤ bottom)
+        require(left <= right) {
+            "left ($left) must be <= right ($right)"
+        }
+        require(top <= bottom) {
+            "top ($top) must be <= bottom ($bottom)"
+        }
+
+        // 3. 최대값 검증
+        val maxCoord = com.starpiece.docunote.domain.layout.CoordinateSystem.MAX_EMU_COORDINATE
+        require(left <= maxCoord) {
+            "left ($left) exceeds maximum ($maxCoord)"
+        }
+        require(top <= maxCoord) {
+            "top ($top) exceeds maximum ($maxCoord)"
+        }
+        require(right <= maxCoord) {
+            "right ($right) exceeds maximum ($maxCoord)"
+        }
+        require(bottom <= maxCoord) {
+            "bottom ($bottom) exceeds maximum ($maxCoord)"
+        }
+    }
+
+    /**
+     * 영역이 유효한지 확인 (예외 없이)
+     *
+     * validate()와 동일한 검증을 수행하지만 예외를 던지지 않습니다.
+     *
+     * @return true if valid, false otherwise
+     *
+     * 사용 예:
+     * ```kotlin
+     * val bounds = getParagraphBounds(paragraph)
+     * if (!bounds.isValid()) {
+     *     Log.w(TAG, "Invalid paragraph bounds, using default")
+     *     bounds = getDefaultBounds()
+     * }
+     * ```
+     */
+    fun isValid(): Boolean {
+        return try {
+            validate()
+            true
+        } catch (e: IllegalArgumentException) {
+            false
+        }
+    }
+
     /**
      * 영역 확장
      *

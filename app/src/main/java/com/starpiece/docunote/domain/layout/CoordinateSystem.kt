@@ -45,6 +45,42 @@ object CoordinateSystem {
     // 기본 DPI (Android 기본값)
     const val DEFAULT_DPI: Float = 160f
 
+    // ========================================================================
+    // P1: 유효 범위 상수 (Stage 2)
+    // ========================================================================
+
+    /**
+     * 화면 좌표 최대값 (픽셀)
+     *
+     * 비정상적으로 큰 화면 좌표를 거부하기 위한 상한선입니다.
+     *
+     * 근거:
+     * - 일반 태블릿: 1920×1200 ~ 3840×2160
+     * - 극단적 케이스: 5K 디스플레이 5120×2880
+     * - 안전 마진: 10,000 픽셀은 충분한 여유
+     *
+     * 용도:
+     * - pixelToEMU() 범위 경고 로깅
+     * - 향후 하드 제한 적용 가능
+     */
+    const val MAX_SCREEN_DIMENSION: Float = 10_000f
+
+    /**
+     * EMU 좌표 최대값
+     *
+     * 문서 좌표계에서 허용하는 최대 EMU 값입니다.
+     *
+     * 근거:
+     * - A4 용지: 21cm × 29.7cm = 7,560,000 × 10,692,000 EMU
+     * - 4K 태블릿 (3840×2160 @ 320 DPI): 약 6,858,000 × 3,858,000 EMU
+     * - 안전 최대값: 100,000,000 EMU (약 27.8cm)
+     *
+     * 용도:
+     * - documentToScreenPixel() EMU 범위 검증
+     * - Int overflow 방지
+     */
+    const val MAX_EMU_COORDINATE: Int = 100_000_000
+
     /**
      * 픽셀을 EMU로 변환
      *
@@ -56,6 +92,7 @@ object CoordinateSystem {
      * @param pixel 픽셀 값 (Float)
      * @param dpi 화면 DPI (일반적으로 160~640)
      * @return EMU 값 (Int)
+     * @throws IllegalArgumentException pixel이 NaN이거나 Infinite인 경우
      *
      * 예시:
      * - pixelToEMU(100f, 320f) → 285,750 EMU
@@ -63,7 +100,27 @@ object CoordinateSystem {
      *
      * MVP 간소화: 단순 변환만 수행, 캐싱 없음
      */
+    @Throws(IllegalArgumentException::class)
     fun pixelToEMU(pixel: Float, dpi: Float): Int {
+        // P0: NaN/Infinite 검증
+        require(!pixel.isNaN()) {
+            "pixel must not be NaN: $pixel"
+        }
+        require(!pixel.isInfinite()) {
+            "pixel must not be Infinite: $pixel"
+        }
+
+        // P1: 범위 검증 (경고 로깅)
+        if (pixel < 0f || pixel > MAX_SCREEN_DIMENSION) {
+            if (com.starpiece.docunote.BuildConfig.DEBUG) {
+                android.util.Log.w(
+                    "CoordinateSystem",
+                    "pixel out of normal range: $pixel (expected: 0 ~ $MAX_SCREEN_DIMENSION). " +
+                    "Value will be converted but may indicate a bug."
+                )
+            }
+        }
+
         // DPI 유효성 검증
         val validDpi = validateDPI(dpi)
 

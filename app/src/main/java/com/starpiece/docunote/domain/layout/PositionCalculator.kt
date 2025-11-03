@@ -99,7 +99,7 @@ interface PositionCalculator {
      * @param emuX 문서 EMU X 좌표
      * @param emuY 문서 EMU Y 좌표
      * @return 화면 픽셀 좌표
-     * @throws IllegalArgumentException emuX 또는 emuY가 음수인 경우
+     * @throws IllegalArgumentException emuX 또는 emuY가 음수이거나 MAX_EMU_COORDINATE를 초과하는 경우
      *
      * MVP 간소화:
      * - 단순 공식 적용 (DPI 고려만)
@@ -109,8 +109,12 @@ interface PositionCalculator {
      *
      * 사용 예:
      * ```kotlin
-     * val screenCoord = calculator.documentToScreenPixel(emuX, emuY)
-     * canvas.drawCircle(screenCoord.x, screenCoord.y, radius, paint)
+     * try {
+     *     val screenCoord = calculator.documentToScreenPixel(emuX, emuY)
+     *     canvas.drawCircle(screenCoord.x, screenCoord.y, radius, paint)
+     * } catch (e: IllegalArgumentException) {
+     *     Log.e(TAG, "Invalid EMU coordinates: ${e.message}")
+     * }
      * ```
      */
     @Throws(IllegalArgumentException::class)
@@ -325,6 +329,22 @@ class PositionCalculatorImpl(
     }
 
     override fun documentToScreenPixel(emuX: Int, emuY: Int): ScreenCoordinate {
+        // P0: 음수 EMU 검증
+        require(emuX >= 0) {
+            "emuX must be non-negative: $emuX"
+        }
+        require(emuY >= 0) {
+            "emuY must be non-negative: $emuY"
+        }
+
+        // P1: 최대값 검증
+        require(emuX <= CoordinateSystem.MAX_EMU_COORDINATE) {
+            "emuX exceeds maximum (${CoordinateSystem.MAX_EMU_COORDINATE}): $emuX"
+        }
+        require(emuY <= CoordinateSystem.MAX_EMU_COORDINATE) {
+            "emuY exceeds maximum (${CoordinateSystem.MAX_EMU_COORDINATE}): $emuY"
+        }
+
         // EMU → 픽셀 변환 (줌 레벨 적용)
         val dpi = getDPI() // screenDensity × 160
         val pixelX = CoordinateSystem.emuToPixel(emuX, dpi) * zoomLevel
@@ -388,6 +408,20 @@ class PositionCalculatorImpl(
         screenY: Float,
         viewportState: ViewportState
     ): HitTestResult {
+        // P0: NaN/Infinite 검증
+        require(!screenX.isNaN()) {
+            "screenX must not be NaN: $screenX"
+        }
+        require(!screenY.isNaN()) {
+            "screenY must not be NaN: $screenY"
+        }
+        require(!screenX.isInfinite()) {
+            "screenX must not be Infinite: $screenX"
+        }
+        require(!screenY.isInfinite()) {
+            "screenY must not be Infinite: $screenY"
+        }
+
         if (BuildConfig.DEBUG) {
             Log.d("PositionCalculator", "hitTest(stateless) - screen=($screenX, $screenY), viewport=${viewportState.viewport}")
         }
