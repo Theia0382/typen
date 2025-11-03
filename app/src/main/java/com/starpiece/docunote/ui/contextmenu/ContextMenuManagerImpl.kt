@@ -4,6 +4,7 @@ import android.graphics.PointF
 import android.graphics.RectF
 import android.util.Log
 import android.view.View
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction
 import com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem
 import com.starpiece.docunote.ui.contextmenu.view.ContextMenuView
@@ -76,15 +77,23 @@ class ContextMenuManagerImpl(
         menuItems: List<ContextMenuItem>,
         onAction: (ContextMenuAction) -> Unit
     ) {
-        Log.d(TAG, "showContextMenu() called: x=$x, y=$y, bounds=$selectionBounds, menuItems=${menuItems.size}")
-        Log.d(TAG, "showContextMenu: anchor=$anchor, parent=$parent")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "showContextMenu() called: x=$x, y=$y, bounds=$selectionBounds, menuItems=${menuItems.size}")
+        }
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "showContextMenu: anchor=$anchor, parent=$parent")
+        }
 
         // Context Menu View 생성 (없으면)
         if (contextMenuView == null) {
-            Log.d(TAG, "showContextMenu: creating new PopupWindowContextMenuView")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "showContextMenu: creating new PopupWindowContextMenuView")
+            }
             contextMenuView = PopupWindowContextMenuView(anchor.context, parent)
         } else {
-            Log.d(TAG, "showContextMenu: reusing existing contextMenuView")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "showContextMenu: reusing existing contextMenuView")
+            }
         }
 
         // 메뉴 위치 계산 (화면 경계 검사 포함)
@@ -94,9 +103,13 @@ class ContextMenuManagerImpl(
         // dp → px 변환
         val menuWidthPx = dpToPx(menuWidth)
         val menuHeightPx = dpToPx(menuHeight)
-        Log.d(TAG, "showContextMenu: menuWidthPx=$menuWidthPx, menuHeightPx=$menuHeightPx")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "showContextMenu: menuWidthPx=$menuWidthPx, menuHeightPx=$menuHeightPx")
+        }
 
-        Log.d(TAG, "showContextMenu: calling presenter.calculateMenuPosition()")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "showContextMenu: calling presenter.calculateMenuPosition()")
+        }
         val position = presenter.calculateMenuPosition(
             selectionBounds = selectionBounds,
             menuWidth = menuWidthPx,
@@ -105,18 +118,26 @@ class ContextMenuManagerImpl(
             screenHeight = parent.height
         )
 
-        Log.d(TAG, "Menu position calculated: $position")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "Menu position calculated: $position")
+        }
 
         // 메뉴 항목 클릭 리스너 설정
         contextMenuView?.setOnItemClickListener { item ->
-            Log.d(TAG, "Menu item clicked: ${item.id}")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "Menu item clicked: ${item.id}")
+            }
             onAction(item.action)
         }
 
         // Context Menu 표시
-        Log.d(TAG, "showContextMenu: calling contextMenuView.show()")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "showContextMenu: calling contextMenuView.show()")
+        }
         contextMenuView?.show(menuItems, position)
-        Log.d(TAG, "showContextMenu: contextMenuView.show() returned")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "showContextMenu: contextMenuView.show() returned")
+        }
     }
 
     /**
@@ -125,7 +146,9 @@ class ContextMenuManagerImpl(
      * PopupWindow를 dismiss하고 관련 리소스를 정리합니다.
      */
     override fun dismissContextMenu() {
-        Log.d(TAG, "dismissContextMenu")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "dismissContextMenu")
+        }
         contextMenuView?.dismiss()
     }
 

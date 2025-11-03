@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
+import com.starpiece.docunote.BuildConfig
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.domain.document.model.Document
@@ -749,7 +750,9 @@ class EditorViewModel(
             copy(inputMode = mode)
         }
 
+        if (BuildConfig.DEBUG) {
         Log.d(TAG, "Input mode changed to: ${mode.displayName()}")
+        }
     }
 
     /**
@@ -776,7 +779,9 @@ class EditorViewModel(
     )
     fun setPenConfig(config: PenConfig) {
         strokeEngine.setPenConfig(config)
+        if (BuildConfig.DEBUG) {
         Log.d(TAG, "Pen config changed: penType=${config.penType}, color=${config.color}, width=${config.baseWidth}")
+        }
     }
 
     /**
@@ -801,7 +806,9 @@ class EditorViewModel(
         updateViewState {
             copy(stylusOnlyMode = enabled)
         }
+        if (BuildConfig.DEBUG) {
         Log.d(TAG, "Stylus only mode: $enabled")
+        }
     }
 
     /**
@@ -903,7 +910,9 @@ class EditorViewModel(
                         // 6. 화면 갱신
                         triggerRender()
 
+                        if (BuildConfig.DEBUG) {
                         Log.d(TAG, "Selection started: word='${result.paragraph.getText().substring(wordBounds.start, wordBounds.end)}', bounds=[${wordBounds.start}, ${wordBounds.end}), original offset=$paragraphOffset")
+                        }
                     }
 
                     is com.starpiece.docunote.domain.layout.HitTestResult.OutOfBounds -> {
@@ -924,7 +933,9 @@ class EditorViewModel(
                                 )
                                 // Phase 5: State Machine이 자동 관리
                                 triggerRender()
+                                if (BuildConfig.DEBUG) {
                                 Log.d(TAG, "Fallback: started selection at first paragraph")
+                                }
                             }
                         }
                     }
@@ -940,7 +951,9 @@ class EditorViewModel(
                         )
                         // Phase 5: State Machine이 자동 관리
                         triggerRender()
+                        if (BuildConfig.DEBUG) {
                         Log.d(TAG, "Fallback: started selection at paragraph end (offset=$paragraphLength)")
+                        }
                     }
                 }
             } catch (e: Exception) {
@@ -1009,8 +1022,10 @@ class EditorViewModel(
                         // 분석 보고서: /Worklogs/20251021/20251021-193537-design-architect-DOCUNOTE-33-ContextMenu-분석보고서.md
                         if (result.paragraph == currentSelection.paragraph &&
                             paragraphOffset == currentSelection.startOffset) {
-                            Log.d(TAG, "updateSelection: No position change detected - preserving selection " +
-                                "[paragraph=${result.paragraph.id}, offset=$paragraphOffset]")
+                            if (BuildConfig.DEBUG) {
+                                Log.d(TAG, "updateSelection: No position change detected - preserving selection " +
+                                    "[paragraph=${result.paragraph.id}, offset=$paragraphOffset]")
+                            }
                             return@launch
                         }
 
@@ -1026,7 +1041,9 @@ class EditorViewModel(
                         // 7. 화면 갱신
                         triggerRender()
 
+                        if (BuildConfig.DEBUG) {
                         Log.d(TAG, "Selection updated to offset $paragraphOffset (run='${result.run?.text}')")
+                        }
                     }
 
                     is com.starpiece.docunote.domain.layout.HitTestResult.OutOfBounds -> {
@@ -1070,7 +1087,9 @@ class EditorViewModel(
                 // 3. 화면 갱신
                 triggerRender()
 
+                if (BuildConfig.DEBUG) {
                 Log.d(TAG, "Selection cleared")
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to clear selection", e)
             }
@@ -1093,7 +1112,9 @@ class EditorViewModel(
                     updateCursorPosition()
                     triggerRender()
                     success = true
+                    if (BuildConfig.DEBUG) {
                     Log.d(TAG, "Selection deleted")
+                    }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to delete selection", e)
@@ -1129,7 +1150,9 @@ class EditorViewModel(
                 // Phase 5: State Machine이 자동 관리
                 updateCursorPosition()
                 triggerRender()
+                if (BuildConfig.DEBUG) {
                 Log.d(TAG, "Text pasted: $text")
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to paste text", e)
             }
@@ -1227,7 +1250,9 @@ class EditorViewModel(
      */
     fun hasSelection(): Boolean {
         val result = selectionManager.hasSelection()
+        if (BuildConfig.DEBUG) {
         Log.d(TAG, "hasSelection (ViewModel): $result")
+        }
         return result
     }
 
@@ -1280,30 +1305,46 @@ class EditorViewModel(
      * 4. 메뉴 항목 클릭 시 handleMenuAction() 호출
      */
     fun showContextMenu(anchorView: android.view.View) {
+        if (BuildConfig.DEBUG) {
         Log.d(TAG, "showContextMenu() called with anchorView=$anchorView")
+        }
         viewModelScope.launch {
             try {
                 // 1. 선택 영역 bounds 가져오기
+                if (BuildConfig.DEBUG) {
                 Log.d(TAG, "showContextMenu: calling selectionManager.getSelectionBounds()")
+                }
                 val selectionBoundsEMU = selectionManager.getSelectionBounds()
+                if (BuildConfig.DEBUG) {
                 Log.d(TAG, "showContextMenu: selectionBoundsEMU=$selectionBoundsEMU")
+                }
                 if (selectionBoundsEMU == null) {
                     Log.w(TAG, "showContextMenu: No selection bounds available")
                     return@launch
                 }
 
                 // 2. 문서 좌표(EMU) → 화면 좌표(픽셀) 변환
+                if (BuildConfig.DEBUG) {
                 Log.d(TAG, "showContextMenu: converting EMU bounds to screen coordinates")
+                }
                 val selectionBoundsScreen = positionCalculator.documentToScreenRect(selectionBoundsEMU)
+                if (BuildConfig.DEBUG) {
                 Log.d(TAG, "showContextMenu: selectionBoundsScreen=$selectionBoundsScreen")
+                }
 
                 // 3. 메뉴 항목 생성
+                if (BuildConfig.DEBUG) {
                 Log.d(TAG, "showContextMenu: building menu items")
+                }
                 val menuItems = buildMenuItems()
+                if (BuildConfig.DEBUG) {
                 Log.d(TAG, "showContextMenu: menuItems count=${menuItems.size}")
+                }
 
                 // 4. Context Menu 표시
+                if (BuildConfig.DEBUG) {
                 Log.d(TAG, "showContextMenu: calling contextMenuManager.showContextMenu()")
+                }
                 contextMenuManager.showContextMenu(
                     anchor = anchorView,
                     x = selectionBoundsScreen.centerX(),
@@ -1313,7 +1354,9 @@ class EditorViewModel(
                     onAction = { action -> handleMenuAction(action) }
                 )
 
+                if (BuildConfig.DEBUG) {
                 Log.d(TAG, "Context Menu displayed at bounds=$selectionBoundsScreen")
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to show context menu", e)
             }
@@ -1361,19 +1404,27 @@ class EditorViewModel(
         when (action) {
             is com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Copy -> {
                 requestCopy()
+                if (BuildConfig.DEBUG) {
                 Log.d(TAG, "Context Menu: Copy action executed")
+                }
             }
             is com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Paste -> {
                 requestPaste()
+                if (BuildConfig.DEBUG) {
                 Log.d(TAG, "Context Menu: Paste action executed")
+                }
             }
             is com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Delete -> {
                 requestDelete()
+                if (BuildConfig.DEBUG) {
                 Log.d(TAG, "Context Menu: Delete action executed")
+                }
             }
             is com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.ApplyFormat -> {
                 // Phase 4+: 서식 적용 구현
+                if (BuildConfig.DEBUG) {
                 Log.d(TAG, "Context Menu: ApplyFormat action not implemented yet")
+                }
             }
         }
     }
@@ -1414,7 +1465,9 @@ class EditorViewModel(
 
         // Edge case: 빈 문단
         if (text.isEmpty()) {
+            if (BuildConfig.DEBUG) {
             Log.d(TAG, "findWordBoundaries: empty paragraph")
+            }
             return WordBounds(0, 0)
         }
 
@@ -1426,7 +1479,9 @@ class EditorViewModel(
 
         // Edge case: offset at or beyond text end
         if (offset >= text.length) {
+            if (BuildConfig.DEBUG) {
             Log.d(TAG, "findWordBoundaries: offset $offset at/beyond end (length=${text.length})")
+            }
             // Select the last character
             return if (text.isNotEmpty()) {
                 WordBounds(text.length - 1, text.length)
@@ -1440,7 +1495,9 @@ class EditorViewModel(
 
         if (!isOnWordChar) {
             // On non-word character (whitespace or punctuation) → select single character
+            if (BuildConfig.DEBUG) {
             Log.d(TAG, "findWordBoundaries: on non-word character at $offset")
+            }
             return WordBounds(offset, offset + 1)
         }
 
@@ -1457,7 +1514,9 @@ class EditorViewModel(
             end++
         }
 
+        if (BuildConfig.DEBUG) {
         Log.d(TAG, "findWordBoundaries: offset=$offset, word='${text.substring(start, end)}', bounds=[$start, $end)")
+        }
         return WordBounds(start, end)
     }
 
@@ -1485,11 +1544,15 @@ class EditorViewModel(
      * @param tapOffset 터치 위치 (화면 좌표)
      */
     fun handleTap(tapOffset: android.graphics.PointF) {
+        if (BuildConfig.DEBUG) {
         Log.d(TAG, "handleTap() called at ($tapOffset)")
+        }
 
         // 1. Clear selection (항상 None으로)
         selectionManager.clearSelection()
+        if (BuildConfig.DEBUG) {
         Log.d(TAG, "Selection cleared")
+        }
 
         // 2. Hit test로 tap 위치 찾기
         val viewportState = createCurrentViewportState()
@@ -1501,19 +1564,25 @@ class EditorViewModel(
                 val position = hitResult.toDocumentPositionOrNull()
                 if (position != null) {
                     textEditorEngine.setCursorPosition(position)
+                    if (BuildConfig.DEBUG) {
                     Log.d(TAG, "Cursor moved to paragraph=${hitResult.paragraph.id}, offset=${hitResult.localOffset}")
+                    }
                 } else {
                     Log.w(TAG, "Failed to convert hit result to DocumentPosition")
                 }
             }
             is HitTestResult.OutOfBounds -> {
+                if (BuildConfig.DEBUG) {
                 Log.d(TAG, "Tap out of bounds at ${hitResult.clickedPoint}, ignoring")
+                }
             }
             is HitTestResult.NoParagraphFound -> {
                 Log.w(TAG, "No paragraph found at tap position")
             }
             is HitTestResult.NoRunFound -> {
+                if (BuildConfig.DEBUG) {
                 Log.d(TAG, "No run found, cursor remains at current position")
+                }
             }
         }
 
@@ -1534,7 +1603,9 @@ class EditorViewModel(
      * @param pressOffset 터치 위치 (화면 좌표)
      */
     fun handleStateMachineLongPress(pressOffset: android.graphics.PointF) {
+        if (BuildConfig.DEBUG) {
         Log.d(TAG, "handleStateMachineLongPress() called at ($pressOffset)")
+        }
 
         // 1. ✅ Hit test (paragraph 정보 보존)
         val hitContext = hitTestAtScreenPosition(pressOffset)
@@ -1543,15 +1614,21 @@ class EditorViewModel(
             return
         }
 
+        if (BuildConfig.DEBUG) {
         Log.d(TAG, "Hit test success: paragraph=${hitContext.paragraph.id}, offset=${hitContext.offset}")
+        }
 
         // 2. 단어 경계 계산
         val wordRange = findWordBoundaries(hitContext.paragraph, hitContext.offset)
+        if (BuildConfig.DEBUG) {
         Log.d(TAG, "Word range: [${wordRange.start}, ${wordRange.end})")
+        }
 
         // 3. ✅ UI 정책: 빈 paragraph long press는 context menu 표시 안 함
         if (wordRange.start == wordRange.end) {
+            if (BuildConfig.DEBUG) {
             Log.d(TAG, "Long press on empty paragraph, no context menu (UI policy)")
+            }
             return
         }
 
@@ -1561,10 +1638,14 @@ class EditorViewModel(
             start = wordRange.start,
             end = wordRange.end
         )
+        if (BuildConfig.DEBUG) {
         Log.d(TAG, "Selection bounds: $selectionBounds")
+        }
 
         // 5. Range 상태로 전이
+        if (BuildConfig.DEBUG) {
         Log.d(TAG, "Transition: Any → Range (paragraph=${hitContext.paragraph.id})")
+        }
         (selectionManager as? SelectionManagerImpl)?.transitionToRange(
             paragraph = hitContext.paragraph,  // ✅ 동일한 paragraph 사용
             start = wordRange.start,
@@ -1582,20 +1663,28 @@ class EditorViewModel(
      * @param dragStartOffset 드래그 시작 위치 (화면 좌표, Optional)
      */
     fun handleDragStart(dragStartOffset: android.graphics.PointF? = null) {
+        if (BuildConfig.DEBUG) {
         Log.d(TAG, "handleDragStart() called at ($dragStartOffset)")
+        }
 
         val currentState = selectionStateFlow.value
+        if (BuildConfig.DEBUG) {
         Log.d(TAG, "Current state: $currentState")
+        }
 
         when (currentState) {
             is com.starpiece.docunote.ui.selection.SelectionState.None -> {
                 // None → Hidden: 새 Range 선택 시작
+                if (BuildConfig.DEBUG) {
                 Log.d(TAG, "Transition: None → Hidden (new selection)")
+                }
                 (selectionManager as? SelectionManagerImpl)?.transitionToHidden(preserveRange = null)
             }
             is com.starpiece.docunote.ui.selection.SelectionState.Range -> {
                 // Range → Hidden (previousRange 보존)
+                if (BuildConfig.DEBUG) {
                 Log.d(TAG, "Transition: Range → Hidden")
+                }
                 (selectionManager as? SelectionManagerImpl)?.transitionToHidden(preserveRange = currentState)
             }
             else -> {
@@ -1613,7 +1702,9 @@ class EditorViewModel(
      */
     fun handleStateMachineDragUpdate(newStart: Int, newEnd: Int) {
         // viewModelScope는 사용하지 않음 (동기 호출)
+        if (BuildConfig.DEBUG) {
         Log.d(TAG, "handleStateMachineDragUpdate() called with newStart=$newStart, newEnd=$newEnd")
+        }
 
         val currentState = selectionStateFlow.value
 
@@ -1628,7 +1719,9 @@ class EditorViewModel(
             val newBounds = getSelectionBounds(paragraph, newStart, newEnd)
             val updatedRange = com.starpiece.docunote.ui.selection.SelectionState.Range(newStart, newEnd, newBounds)
 
+            if (BuildConfig.DEBUG) {
             Log.d(TAG, "Updating Hidden state with new range: [${newStart}, ${newEnd})")
+            }
             (selectionManager as? SelectionManagerImpl)?.transitionToHidden(preserveRange = updatedRange)
         } else {
             Log.w(TAG, "handleStateMachineDragUpdate called in non-Hidden state")
@@ -1645,7 +1738,9 @@ class EditorViewModel(
      * @param finalEnd 최종 Selection 끝 offset
      */
     fun handleDragEnd(finalStart: Int, finalEnd: Int) {
+        if (BuildConfig.DEBUG) {
         Log.d(TAG, "handleDragEnd() called with finalStart=$finalStart, finalEnd=$finalEnd")
+        }
 
         val currentState = selectionStateFlow.value
 
@@ -1661,7 +1756,9 @@ class EditorViewModel(
             val finalBounds = getSelectionBounds(paragraph, finalStart, finalEnd)
 
             // Hidden → Range/None 전이 (SSoT 재설계)
+            if (BuildConfig.DEBUG) {
             Log.d(TAG, "Transition: Hidden → Range/None (paragraph=${paragraph.id})")
+            }
             (selectionManager as? SelectionManagerImpl)?.transitionFromHidden(
                 paragraph = paragraph,
                 finalStart = finalStart,
@@ -1683,7 +1780,9 @@ class EditorViewModel(
                         offset = finalStart
                     )
                     textEditorEngine.setCursorPosition(position)
+                    if (BuildConfig.DEBUG) {
                     Log.d(TAG, "Cursor moved to offset=$finalStart (SSoT update)")
+                    }
                 }
             }
         } else {
@@ -1698,12 +1797,16 @@ class EditorViewModel(
      */
     fun handleStateMachineScrollStart() {
         // viewModelScope는 사용하지 않음 (동기 호출)
+        if (BuildConfig.DEBUG) {
         Log.d(TAG, "handleStateMachineScrollStart() called")
+        }
 
         val currentState = selectionStateFlow.value
 
         if (currentState is com.starpiece.docunote.ui.selection.SelectionState.Range) {
+            if (BuildConfig.DEBUG) {
             Log.d(TAG, "Transition: Range → Hidden (scroll)")
+            }
             (selectionManager as? SelectionManagerImpl)?.transitionToHidden(preserveRange = currentState)
         }
     }
@@ -1715,7 +1818,9 @@ class EditorViewModel(
      */
     fun handleStateMachineScrollEnd() {
         // viewModelScope는 사용하지 않음 (동기 호출)
+        if (BuildConfig.DEBUG) {
         Log.d(TAG, "handleStateMachineScrollEnd() called")
+        }
 
         val currentState = selectionStateFlow.value
 
@@ -1730,7 +1835,9 @@ class EditorViewModel(
             }
 
             // Scroll 완료 후 Range 복원
+            if (BuildConfig.DEBUG) {
             Log.d(TAG, "Transition: Hidden → Range (scroll end, paragraph=${paragraph.id})")
+            }
             (selectionManager as? SelectionManagerImpl)?.transitionToRange(
                 paragraph = paragraph,
                 start = prevRange.start,
@@ -1747,9 +1854,13 @@ class EditorViewModel(
      */
     fun handleStateMachineTextChange() {
         // viewModelScope는 사용하지 않음 (동기 호출)
+        if (BuildConfig.DEBUG) {
         Log.d(TAG, "handleStateMachineTextChange() called")
+        }
 
+        if (BuildConfig.DEBUG) {
         Log.d(TAG, "Transition: Any → None (text changed)")
+        }
         (selectionManager as? SelectionManagerImpl)?.transitionToNone("Text changed")
     }
 
@@ -1770,7 +1881,9 @@ class EditorViewModel(
      * @return HitContext (paragraph, section, offset) 또는 null (hit test 실패)
      */
     private fun hitTestAtScreenPosition(screenPos: android.graphics.PointF): HitContext? {
+        if (BuildConfig.DEBUG) {
         Log.d(TAG, "hitTestAtScreenPosition: screenPos=$screenPos")
+        }
 
         try {
             val viewportState = createCurrentViewportState()
@@ -1779,8 +1892,10 @@ class EditorViewModel(
             return when (hitResult) {
                 is HitTestResult.Success -> {
                     // ✅ Paragraph 정보 보존
-                    Log.d(TAG, "Hit test SUCCESS: section=${hitResult.section.id}, " +
-                               "paragraph=${hitResult.paragraph.id}, offset=${hitResult.localOffset}")
+                    if (BuildConfig.DEBUG) {
+                        Log.d(TAG, "Hit test SUCCESS: section=${hitResult.section.id}, " +
+                                   "paragraph=${hitResult.paragraph.id}, offset=${hitResult.localOffset}")
+                    }
                     HitContext(
                         paragraph = hitResult.paragraph,
                         section = hitResult.section,
@@ -1876,7 +1991,9 @@ class EditorViewModel(
      * @return Selection 영역의 화면 bounds (픽셀)
      */
     private fun getSelectionBounds(paragraph: Paragraph, start: Int, end: Int): android.graphics.RectF {
+        if (BuildConfig.DEBUG) {
         Log.d(TAG, "getSelectionBounds: paragraph=${paragraph.id}, range=[$start, $end)")
+        }
 
         try {
             // ✅ LayoutEngine에서 정밀 selection bounds 계산 (EMU)
@@ -1894,7 +2011,9 @@ class EditorViewModel(
             // ✅ PositionCalculator로 화면 좌표 변환 위임
             val screenBounds = positionCalculator.documentToScreenRect(selectionBoundsEMU)
 
+            if (BuildConfig.DEBUG) {
             Log.d(TAG, "getSelectionBounds: EMU=$selectionBoundsEMU → Screen=$screenBounds")
+            }
             return screenBounds
 
         } catch (e: Exception) {

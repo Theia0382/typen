@@ -19,6 +19,7 @@ import android.view.inputmethod.InputConnection
 import android.widget.OverScroller
 import android.widget.PopupWindow
 import androidx.core.content.ContextCompat
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.R
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.ui.EditorViewModel
@@ -139,7 +140,9 @@ class MainEditorView @JvmOverloads constructor(
         this.cursorViewModel = cursor
         this.renderingViewModel = rendering
         this.paragraphViewModel = paragraph
-        Log.d(TAG, "setup() - Specialized ViewModels configured")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "setup() - Specialized ViewModels configured")
+        }
         invalidate()
     }
 
@@ -274,7 +277,9 @@ class MainEditorView @JvmOverloads constructor(
         // State Machine이 계산한 Menu 위치
         val menuPosition = state.calculateMenuPosition(menuHeight)
 
-        Log.d(TAG, "showContextMenu: position=(${menuPosition.x}, ${menuPosition.y}), bounds=${state.bounds}")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "showContextMenu: position=(${menuPosition.x}, ${menuPosition.y}), bounds=${state.bounds}")
+        }
 
         // Context Menu 표시
         showSelectionContextMenu(menuPosition.x, menuPosition.y)
@@ -308,7 +313,9 @@ class MainEditorView @JvmOverloads constructor(
             currentSelectionState = state
         }
 
-        Log.d(TAG, "hideContextMenu: PopupWindow dismissed")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "hideContextMenu: PopupWindow dismissed")
+        }
 
         // 화면 갱신
         invalidate()
@@ -361,7 +368,9 @@ class MainEditorView @JvmOverloads constructor(
         // 헤더 높이만큼 아래로 이동하여 텍스트가 헤더에 가려지지 않도록 함
         canvas.save()
         val translateY = headerHeightPx - scrollY
-        Log.d("MainEditorView", "Applying canvas.translate(0f, $translateY) - HEADER=$headerHeightPx, scrollY=$scrollY")
+        if (BuildConfig.DEBUG) {
+            Log.d("MainEditorView", "Applying canvas.translate(0f, $translateY) - HEADER=$headerHeightPx, scrollY=$scrollY")
+        }
         canvas.translate(0f, translateY)
 
         // 문서 렌더링 (ViewState에서 가져옴)
@@ -372,7 +381,9 @@ class MainEditorView @JvmOverloads constructor(
             .flatMap { it.runs }
             .joinToString("") { it.text }
         val paragraphCount = document.sections.sumOf { it.paragraphs.size }
-        Log.d("MainEditorView", "onDraw() - Paragraphs=$paragraphCount, Text='$totalText'")
+        if (BuildConfig.DEBUG) {
+            Log.d("MainEditorView", "onDraw() - Paragraphs=$paragraphCount, Text='$totalText'")
+        }
 
         // === 렌더링 순서 (Z-Order: 낮음 → 높음) ===
 
@@ -460,8 +471,12 @@ class MainEditorView @JvmOverloads constructor(
         // 커서 위치의 화면 좌표 계산 (MainEditorView의 책임)
         val cursorScreenPos = getCursorScreenPosition(cursorPos, vm) ?: return
 
-        Log.d(TAG, "Composing text BEFORE render: '$composingText', cursorPos=(run='${cursorPos.run?.text}', offset=${cursorPos.offset})")
-        Log.d(TAG, "Composing text screen position: x=${cursorScreenPos.x}, y=${cursorScreenPos.y}")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "Composing text BEFORE render: '$composingText', cursorPos=(run='${cursorPos.run?.text}', offset=${cursorPos.offset})")
+        }
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "Composing text screen position: x=${cursorScreenPos.x}, y=${cursorScreenPos.y}")
+        }
 
         // ✅ TextRenderer에 위임 (올바른 책임 분리)
         val textRenderer = renderingPipeline?.textRenderer ?: return
@@ -476,7 +491,9 @@ class MainEditorView @JvmOverloads constructor(
             showUnderline = true  // MS Word 스타일 밑줄
         )
 
-        Log.d(TAG, "Composing text rendered")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "Composing text rendered")
+        }
     }
 
     /**
@@ -529,7 +546,9 @@ class MainEditorView @JvmOverloads constructor(
             vm.calculateBaselineY(cursorPos.paragraph)
         }
 
-        Log.d(TAG, "getCursorScreenPosition: paragraphStartX=$paragraphStartX, baselineY=$finalBaselineY (from cache=${vm.getBaselineY(cursorPos.paragraph) != null})")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "getCursorScreenPosition: paragraphStartX=$paragraphStartX, baselineY=$finalBaselineY (from cache=${vm.getBaselineY(cursorPos.paragraph) != null})")
+        }
 
         // 🔧 수정: Paragraph의 모든 Run 폭을 누적 계산
         // 이전 문제: targetRun만 계산 → 커서 이전 Run들의 폭이 누락됨
@@ -546,22 +565,30 @@ class MainEditorView @JvmOverloads constructor(
                     val textBeforeCursor = run.text.substring(0, cursorPos.offset)
                     val textWidth = textRenderer.measureWidthPixel(run, textBeforeCursor)
                     accumulatedWidth += textWidth
-                    Log.d(TAG, "getCursorScreenPosition: targetRun='${run.text}', offset=${cursorPos.offset}, textBeforeCursor='$textBeforeCursor', width=$textWidth")
+                    if (BuildConfig.DEBUG) {
+                        Log.d(TAG, "getCursorScreenPosition: targetRun='${run.text}', offset=${cursorPos.offset}, textBeforeCursor='$textBeforeCursor', width=$textWidth")
+                    }
                 } else {
-                    Log.d(TAG, "getCursorScreenPosition: targetRun='${run.text}', offset=${cursorPos.offset}, no text before cursor")
+                    if (BuildConfig.DEBUG) {
+                        Log.d(TAG, "getCursorScreenPosition: targetRun='${run.text}', offset=${cursorPos.offset}, no text before cursor")
+                    }
                 }
                 break  // 여기서 종료 (커서 이후 Run은 계산 안 함)
             } else {
                 // 커서 이전 Run → 전체 폭 누적
                 val runWidth = textRenderer.measureWidthPixel(run, run.text)
                 accumulatedWidth += runWidth
-                Log.d(TAG, "getCursorScreenPosition: processing previous Run='${run.text}', width=$runWidth, accumulated=$accumulatedWidth")
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "getCursorScreenPosition: processing previous Run='${run.text}', width=$runWidth, accumulated=$accumulatedWidth")
+                }
             }
         }
 
         val finalX = paragraphStartX + accumulatedWidth
 
-        Log.d(TAG, "getCursorScreenPosition: FINAL position - x=$finalX (paragraphStart=$paragraphStartX + accumulated=$accumulatedWidth), y=$finalBaselineY")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "getCursorScreenPosition: FINAL position - x=$finalX (paragraphStart=$paragraphStartX + accumulated=$accumulatedWidth), y=$finalBaselineY")
+        }
 
         return com.starpiece.docunote.domain.layout.model.ScreenCoordinate(
             x = finalX,
@@ -592,7 +619,9 @@ class MainEditorView @JvmOverloads constructor(
      * - Pinch-to-zoom 제스처
      */
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        Log.d(TAG, "onTouchEvent() - action=${event.action}, x=${event.x}, y=${event.y}, scrollY=$scrollY, isSelecting=$isSelecting")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "onTouchEvent() - action=${event.action}, x=${event.x}, y=${event.y}, scrollY=$scrollY, isSelecting=$isSelecting")
+        }
 
         // DOCUNOTE-33: GestureDetector에 이벤트 전달 (Long Press, Single Tap 감지)
         gestureDetector.onTouchEvent(event)
@@ -600,7 +629,9 @@ class MainEditorView @JvmOverloads constructor(
         // Phase 2: ViewModel을 통한 간접 접근 (MVVM 패턴 완성)
         viewModel?.let { vm ->
             if (vm.handleTouchEvent(event)) {
-                Log.d(TAG, "Touch event handled by ViewModel")
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "Touch event handled by ViewModel")
+                }
                 return true
             }
         }
@@ -608,7 +639,9 @@ class MainEditorView @JvmOverloads constructor(
         // DOCUNOTE-33: 선택 모드 터치 이벤트 처리
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
-                Log.d(TAG, "ACTION_DOWN detected - x=${event.x}, y=${event.y}")
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "ACTION_DOWN detected - x=${event.x}, y=${event.y}")
+                }
                 // 스크롤 중단
                 scroller.forceFinished(true)
 
@@ -620,7 +653,9 @@ class MainEditorView @JvmOverloads constructor(
             MotionEvent.ACTION_MOVE -> {
                 if (isSelecting) {
                     // 선택 모드: 선택 영역 업데이트 (DOCUNOTE-58 Step 4)
-                    Log.d(TAG, "ACTION_MOVE in selection mode - updating selection via State Machine")
+                    if (BuildConfig.DEBUG) {
+                        Log.d(TAG, "ACTION_MOVE in selection mode - updating selection via State Machine")
+                    }
                     val vm = viewModel ?: return true
 
                     // DOCUNOTE-58 Step 4: State Machine 기반 Drag Update
@@ -633,7 +668,9 @@ class MainEditorView @JvmOverloads constructor(
                     return true
                 } else {
                     // 편집 모드: 세로 스크롤 (단일 터치만)
-                    Log.d(TAG, "ACTION_MOVE in edit mode - scrolling")
+                    if (BuildConfig.DEBUG) {
+                        Log.d(TAG, "ACTION_MOVE in edit mode - scrolling")
+                    }
                     if (event.pointerCount == 1) {
                         val deltaY = event.y - lastTouchY
                         handleScroll(deltaY)
@@ -646,7 +683,9 @@ class MainEditorView @JvmOverloads constructor(
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (isSelecting) {
                     // 선택 모드 종료 (DOCUNOTE-58 Step 4)
-                    Log.d(TAG, "ACTION_UP/CANCEL in selection mode - ending drag via State Machine")
+                    if (BuildConfig.DEBUG) {
+                        Log.d(TAG, "ACTION_UP/CANCEL in selection mode - ending drag via State Machine")
+                    }
                     isSelecting = false
 
                     // DOCUNOTE-58 Step 4: State Machine 기반 Drag End
@@ -658,7 +697,9 @@ class MainEditorView @JvmOverloads constructor(
                             vm.handleDragEnd(0, 10) // 임시 offset
 
                             // Context Menu는 observeSelectionState()에서 자동 표시됨
-                            Log.d(TAG, "Drag End completed → Context Menu will be shown (SSoT)")
+                            if (BuildConfig.DEBUG) {
+                                Log.d(TAG, "Drag End completed → Context Menu will be shown (SSoT)")
+                            }
                         }
                     }
 
@@ -666,7 +707,9 @@ class MainEditorView @JvmOverloads constructor(
                     return true
                 } else {
                     // 편집 모드: 기존 탭 처리 로직 유지 (더블탭 감지)
-                    Log.d(TAG, "ACTION_UP detected - x=${event.x}, y=${event.y}")
+                    if (BuildConfig.DEBUG) {
+                        Log.d(TAG, "ACTION_UP detected - x=${event.x}, y=${event.y}")
+                    }
 
                     // 더블탭 감지
                     val currentTime = System.currentTimeMillis()
@@ -675,11 +718,15 @@ class MainEditorView @JvmOverloads constructor(
 
                     if (isDoubleTap) {
                         // 더블탭: 키보드 표시 콜백 호출
-                        Log.d(TAG, "Double-tap detected: invoking callback")
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "Double-tap detected: invoking callback")
+                        }
                         onDoubleTapListener?.invoke()
                     } else {
                         // 싱글탭: 커서 이동 (GestureDetector.onSingleTapConfirmed에서도 처리됨)
-                        Log.d(TAG, "Single-tap detected: moving cursor")
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "Single-tap detected: moving cursor")
+                        }
                         handleTap(event.x, event.y)
                     }
 
@@ -689,7 +736,9 @@ class MainEditorView @JvmOverloads constructor(
             }
         }
 
-        Log.d(TAG, "onTouchEvent() returning super")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "onTouchEvent() returning super")
+        }
         return super.onTouchEvent(event)
     }
 
@@ -711,7 +760,9 @@ class MainEditorView @JvmOverloads constructor(
      * @param screenY 화면 Y 좌표 (픽셀, 스크롤 오프셋 적용됨)
      */
     private fun handleTap(screenX: Float, screenY: Float) {
-        Log.d(TAG, "handleTap() called at ($screenX, $screenY)")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "handleTap() called at ($screenX, $screenY)")
+        }
 
         // DOCUNOTE-63 Stage 3: SSoT 기반 Tap 처리
         viewModel?.let { vm ->
@@ -868,7 +919,9 @@ class MainEditorView @JvmOverloads constructor(
         super.onDetachedFromWindow()
         // Phase 3.3: Handler 폴링 제거로 수동 cleanup 불필요
         // lifecycleScope가 Activity 종료 시 자동 취소
-        Log.d(TAG, "onDetachedFromWindow: No manual cleanup needed (lifecycleScope handles it)")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "onDetachedFromWindow: No manual cleanup needed (lifecycleScope handles it)")
+        }
         // Phase 2+: 애니메이션, 타이머 등 정리
     }
 
@@ -948,7 +1001,9 @@ class MainEditorView @JvmOverloads constructor(
      * @return InputConnection 인스턴스
      */
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
-        Log.d(TAG, "onCreateInputConnection() called - creating BaseInputConnection")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "onCreateInputConnection() called - creating BaseInputConnection")
+        }
 
         // IME에게 이 View의 입력 특성 알림
         outAttrs.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
@@ -994,7 +1049,9 @@ class MainEditorView @JvmOverloads constructor(
          * @param e MotionEvent (Long Press 발생 위치)
          */
         override fun onLongPress(e: MotionEvent) {
-            Log.d(TAG, "onLongPress detected at (${e.x}, ${e.y})")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "onLongPress detected at (${e.x}, ${e.y})")
+            }
 
             val vm = viewModel ?: run {
                 Log.w(TAG, "onLongPress: ViewModel not available")
@@ -1014,7 +1071,9 @@ class MainEditorView @JvmOverloads constructor(
             // 화면 갱신 (State Machine 전이 → Context Menu 자동 표시)
             invalidate()
 
-            Log.d(TAG, "Selection mode started at (${e.x}, ${e.y})")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "Selection mode started at (${e.x}, ${e.y})")
+            }
         }
 
         /**
@@ -1031,7 +1090,9 @@ class MainEditorView @JvmOverloads constructor(
         override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
             if (isSelecting) {
                 // 선택 모드: 선택 해제
-                Log.d(TAG, "Single tap in selection mode - clearing selection")
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "Single tap in selection mode - clearing selection")
+                }
 
                 isSelecting = false
                 viewModel?.clearSelection()
@@ -1090,7 +1151,9 @@ class MainEditorView @JvmOverloads constructor(
             return
         }
 
-        Log.d(TAG, "showSelectionContextMenu at ($x, $y)")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "showSelectionContextMenu at ($x, $y)")
+        }
 
         // 기존 PopupWindow dismiss (있다면)
         currentPopupWindow?.dismiss()
@@ -1113,19 +1176,25 @@ class MainEditorView @JvmOverloads constructor(
 
         // 클릭 리스너
         btnCopy.setOnClickListener {
-            Log.d(TAG, "Context Menu: Copy selected")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "Context Menu: Copy selected")
+            }
             vm.requestCopy()
             currentPopupWindow?.dismiss()
             currentPopupWindow = null
         }
         btnPaste.setOnClickListener {
-            Log.d(TAG, "Context Menu: Paste selected")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "Context Menu: Paste selected")
+            }
             vm.requestPaste()
             currentPopupWindow?.dismiss()
             currentPopupWindow = null
         }
         btnDelete.setOnClickListener {
-            Log.d(TAG, "Context Menu: Delete selected")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "Context Menu: Delete selected")
+            }
             vm.requestDelete()
             currentPopupWindow?.dismiss()
             currentPopupWindow = null
@@ -1139,13 +1208,17 @@ class MainEditorView @JvmOverloads constructor(
         val popupWidth = contentView.measuredWidth
         val popupHeight = contentView.measuredHeight
 
-        Log.d(TAG, "PopupWindow measured size: ${popupWidth}x${popupHeight}")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "PopupWindow measured size: ${popupWidth}x${popupHeight}")
+        }
 
         // 화면 경계 처리 (메뉴가 화면 밖으로 나가지 않도록)
         val adjustedX = adjustXForScreenBounds(x, popupWidth)
         val adjustedY = adjustYForScreenBounds(y, popupHeight)
 
-        Log.d(TAG, "PopupWindow adjusted position: ($adjustedX, $adjustedY)")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "PopupWindow adjusted position: ($adjustedX, $adjustedY)")
+        }
 
         // PopupWindow 생성
         val popupWindow = PopupWindow(
@@ -1164,7 +1237,9 @@ class MainEditorView @JvmOverloads constructor(
         // OnDismissListener 설정 (메모리 안전성 강화)
         popupWindow.setOnDismissListener {
             currentPopupWindow = null
-            Log.d(TAG, "PopupWindow dismissed via listener, reference cleared")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "PopupWindow dismissed via listener, reference cleared")
+            }
         }
 
         // ✅ 절대 좌표로 표시!
@@ -1178,7 +1253,9 @@ class MainEditorView @JvmOverloads constructor(
         // 참조 저장 (나중에 dismiss용)
         currentPopupWindow = popupWindow
 
-        Log.d(TAG, "PopupWindow displayed at ($adjustedX, $adjustedY)")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "PopupWindow displayed at ($adjustedX, $adjustedY)")
+        }
     }
 
     /**

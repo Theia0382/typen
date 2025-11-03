@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.PopupWindow
 import android.widget.TextView
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.R
 import com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem
 
@@ -60,25 +61,37 @@ class PopupWindowContextMenuView(
      * @param position 표시 위치 (화면 좌표, 픽셀)
      */
     override fun show(items: List<ContextMenuItem>, position: PointF) {
-        Log.d(TAG, "show() called with items=${items.size}, position=$position")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "show() called with items=${items.size}, position=$position")
+        }
 
         try {
             // 기존 PopupWindow가 있으면 닫기
-            Log.d(TAG, "show: dismissing existing PopupWindow if any")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "show: dismissing existing PopupWindow if any")
+            }
             dismiss()
 
             // 레이아웃 인플레이트
-            Log.d(TAG, "show: inflating R.layout.context_menu_selection")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "show: inflating R.layout.context_menu_selection")
+            }
             val inflater = LayoutInflater.from(context)
             val contentView = inflater.inflate(R.layout.context_menu_selection, null)
-            Log.d(TAG, "show: contentView inflated successfully")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "show: contentView inflated successfully")
+            }
 
             // 메뉴 항목 설정
-            Log.d(TAG, "show: calling setupMenuItems()")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "show: calling setupMenuItems()")
+            }
             setupMenuItems(contentView, items)
 
             // PopupWindow 생성
-            Log.d(TAG, "show: creating PopupWindow")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "show: creating PopupWindow")
+            }
             popupWindow = PopupWindow(
                 contentView,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -89,21 +102,29 @@ class PopupWindowContextMenuView(
                 isOutsideTouchable = true
                 isFocusable = true
             }
-            Log.d(TAG, "show: PopupWindow created successfully")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "show: PopupWindow created successfully")
+            }
 
             // 위치 계산 및 표시
-            Log.d(TAG, "show: measuring contentView")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "show: measuring contentView")
+            }
             contentView.measure(
                 View.MeasureSpec.UNSPECIFIED,
                 View.MeasureSpec.UNSPECIFIED
             )
             val measuredWidth = contentView.measuredWidth
             val measuredHeight = contentView.measuredHeight
-            Log.d(TAG, "show: measured size - width=$measuredWidth, height=$measuredHeight")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "show: measured size - width=$measuredWidth, height=$measuredHeight")
+            }
 
             // parent attached 확인
             val isParentAttached = parent.isAttachedToWindow
-            Log.d(TAG, "show: parent.isAttachedToWindow=$isParentAttached")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "show: parent.isAttachedToWindow=$isParentAttached")
+            }
 
             if (!isParentAttached) {
                 Log.e(TAG, "show: ERROR - parent is not attached to window! Cannot show PopupWindow")
@@ -111,7 +132,9 @@ class PopupWindowContextMenuView(
             }
 
             // PopupWindow 표시
-            Log.d(TAG, "show: calling showAtLocation() at position=(${position.x.toInt()}, ${position.y.toInt()})")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "show: calling showAtLocation() at position=(${position.x.toInt()}, ${position.y.toInt()})")
+            }
             val popup = popupWindow
             if (popup != null) {
                 popup.showAtLocation(
@@ -120,7 +143,9 @@ class PopupWindowContextMenuView(
                     position.x.toInt(),
                     position.y.toInt()
                 )
-                Log.d(TAG, "show: showAtLocation() completed, isShowing=${popup.isShowing}")
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "show: showAtLocation() completed, isShowing=${popup.isShowing}")
+                }
             } else {
                 Log.e(TAG, "show: ERROR - popupWindow is null after creation!")
             }
