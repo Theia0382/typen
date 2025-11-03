@@ -328,22 +328,11 @@ class PositionCalculatorImpl(
         )
     }
 
+    @Throws(IllegalArgumentException::class)
     override fun documentToScreenPixel(emuX: Int, emuY: Int): ScreenCoordinate {
-        // P0: 음수 EMU 검증
-        require(emuX >= 0) {
-            "emuX must be non-negative: $emuX"
-        }
-        require(emuY >= 0) {
-            "emuY must be non-negative: $emuY"
-        }
-
-        // P1: 최대값 검증
-        require(emuX <= CoordinateSystem.MAX_EMU_COORDINATE) {
-            "emuX exceeds maximum (${CoordinateSystem.MAX_EMU_COORDINATE}): $emuX"
-        }
-        require(emuY <= CoordinateSystem.MAX_EMU_COORDINATE) {
-            "emuY exceeds maximum (${CoordinateSystem.MAX_EMU_COORDINATE}): $emuY"
-        }
+        // 검증 (CoordinateValidator 사용)
+        CoordinateValidator.requireValidEMU(emuX, "emuX")
+        CoordinateValidator.requireValidEMU(emuY, "emuY")
 
         // EMU → 픽셀 변환 (줌 레벨 적용)
         val dpi = getDPI() // screenDensity × 160
@@ -403,24 +392,15 @@ class PositionCalculatorImpl(
      * Viewport 상태를 파라미터로 받아 정확한 좌표 변환을 수행합니다.
      * 실패 시 구체적인 원인을 HitTestResult로 반환합니다.
      */
+    @Throws(IllegalArgumentException::class, IllegalStateException::class)
     override fun hitTest(
         screenX: Float,
         screenY: Float,
         viewportState: ViewportState
     ): HitTestResult {
-        // P0: NaN/Infinite 검증
-        require(!screenX.isNaN()) {
-            "screenX must not be NaN: $screenX"
-        }
-        require(!screenY.isNaN()) {
-            "screenY must not be NaN: $screenY"
-        }
-        require(!screenX.isInfinite()) {
-            "screenX must not be Infinite: $screenX"
-        }
-        require(!screenY.isInfinite()) {
-            "screenY must not be Infinite: $screenY"
-        }
+        // 검증 (CoordinateValidator 사용)
+        CoordinateValidator.requireValidScreenCoordinate(screenX, "screenX")
+        CoordinateValidator.requireValidScreenCoordinate(screenY, "screenY")
 
         if (BuildConfig.DEBUG) {
             Log.d("PositionCalculator", "hitTest(stateless) - screen=($screenX, $screenY), viewport=${viewportState.viewport}")

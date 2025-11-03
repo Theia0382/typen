@@ -194,7 +194,7 @@ class PositionCalculatorTest : BaseTest() {
             0 to 0,
             1_000_000 to 500_000,
             10_000_000 to 10_000_000,
-            CoordinateSystem.MAX_EMU_COORDINATE to CoordinateSystem.MAX_EMU_COORDINATE
+            CoordinateValidator.MAX_EMU_COORDINATE to CoordinateValidator.MAX_EMU_COORDINATE
         )
 
         // When & Then: 예외 없이 변환 성공
@@ -208,7 +208,7 @@ class PositionCalculatorTest : BaseTest() {
     @Test(expected = IllegalArgumentException::class)
     fun `documentToScreenPixel should reject emuX exceeding MAX_EMU_COORDINATE`() {
         // Given: 최대값 초과 EMU X 좌표
-        val tooLargeEmuX = CoordinateSystem.MAX_EMU_COORDINATE + 1
+        val tooLargeEmuX = CoordinateValidator.MAX_EMU_COORDINATE + 1
         val validEmuY = 100_000
 
         // When: 변환 시도
@@ -221,7 +221,7 @@ class PositionCalculatorTest : BaseTest() {
     fun `documentToScreenPixel should reject emuY exceeding MAX_EMU_COORDINATE`() {
         // Given: 최대값 초과 EMU Y 좌표
         val validEmuX = 100_000
-        val tooLargeEmuY = CoordinateSystem.MAX_EMU_COORDINATE + 1
+        val tooLargeEmuY = CoordinateValidator.MAX_EMU_COORDINATE + 1
 
         // When: 변환 시도
         calculator.documentToScreenPixel(validEmuX, tooLargeEmuY)
@@ -232,7 +232,7 @@ class PositionCalculatorTest : BaseTest() {
     @Test
     fun `documentToScreenPixel should handle boundary value MAX_EMU_COORDINATE`() {
         // Given: 경계값 MAX_EMU_COORDINATE
-        val maxEmu = CoordinateSystem.MAX_EMU_COORDINATE
+        val maxEmu = CoordinateValidator.MAX_EMU_COORDINATE
 
         // When: 변환 실행
         val screen = calculator.documentToScreenPixel(maxEmu, maxEmu)
@@ -245,7 +245,7 @@ class PositionCalculatorTest : BaseTest() {
     @Test
     fun `documentToScreenPixel exception message should include MAX_EMU_COORDINATE`() {
         // Given: 최대값 초과 EMU X 좌표
-        val tooLargeEmuX = CoordinateSystem.MAX_EMU_COORDINATE + 1000
+        val tooLargeEmuX = CoordinateValidator.MAX_EMU_COORDINATE + 1000
         val validEmuY = 100_000
 
         // When: 변환 시도 및 예외 캡처
@@ -255,7 +255,7 @@ class PositionCalculatorTest : BaseTest() {
         } catch (e: IllegalArgumentException) {
             // Then: 예외 메시지에 최대값 포함
             assertThat(e.message).contains("maximum")
-            assertThat(e.message).contains("${CoordinateSystem.MAX_EMU_COORDINATE}")
+            assertThat(e.message).contains("${CoordinateValidator.MAX_EMU_COORDINATE}")
         }
     }
 }

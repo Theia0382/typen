@@ -3,6 +3,7 @@ package com.starpiece.docunote.domain.layout.model
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.CoordinateValidator
 import org.junit.Test
 
 /**
@@ -23,7 +24,7 @@ class RectEMUTest : BaseTest() {
             RectEMU(0, 0, 100, 100),
             RectEMU(100, 100, 200, 200),
             RectEMU(0, 0, 1_000_000, 1_000_000),
-            RectEMU(0, 0, CoordinateSystem.MAX_EMU_COORDINATE, CoordinateSystem.MAX_EMU_COORDINATE)
+            RectEMU(0, 0, CoordinateValidator.MAX_EMU_COORDINATE, CoordinateValidator.MAX_EMU_COORDINATE)
         )
 
         // When & Then: 예외 없이 검증 통과
@@ -102,7 +103,7 @@ class RectEMUTest : BaseTest() {
     @Test(expected = IllegalArgumentException::class)
     fun `validate should reject left exceeding MAX_EMU_COORDINATE`() {
         // Given: left 최대값 초과
-        val rect = RectEMU(CoordinateSystem.MAX_EMU_COORDINATE + 1, 0, CoordinateSystem.MAX_EMU_COORDINATE + 100, 100)
+        val rect = RectEMU(CoordinateValidator.MAX_EMU_COORDINATE + 1, 0, CoordinateValidator.MAX_EMU_COORDINATE + 100, 100)
 
         // When: 검증 시도
         rect.validate()
@@ -113,7 +114,7 @@ class RectEMUTest : BaseTest() {
     @Test(expected = IllegalArgumentException::class)
     fun `validate should reject right exceeding MAX_EMU_COORDINATE`() {
         // Given: right 최대값 초과
-        val rect = RectEMU(0, 0, CoordinateSystem.MAX_EMU_COORDINATE + 1, 100)
+        val rect = RectEMU(0, 0, CoordinateValidator.MAX_EMU_COORDINATE + 1, 100)
 
         // When: 검증 시도
         rect.validate()
@@ -124,7 +125,7 @@ class RectEMUTest : BaseTest() {
     @Test
     fun `validate should accept boundary value MAX_EMU_COORDINATE`() {
         // Given: 경계값 MAX_EMU_COORDINATE
-        val rect = RectEMU(0, 0, CoordinateSystem.MAX_EMU_COORDINATE, CoordinateSystem.MAX_EMU_COORDINATE)
+        val rect = RectEMU(0, 0, CoordinateValidator.MAX_EMU_COORDINATE, CoordinateValidator.MAX_EMU_COORDINATE)
 
         // When: 검증 실행
         rect.validate()
@@ -139,7 +140,7 @@ class RectEMUTest : BaseTest() {
         val invalidRects = listOf(
             RectEMU(-100, 0, 100, 100),           // 음수 left
             RectEMU(200, 0, 100, 100),            // left > right
-            RectEMU(0, 0, CoordinateSystem.MAX_EMU_COORDINATE + 1, 100) // 최대값 초과
+            RectEMU(0, 0, CoordinateValidator.MAX_EMU_COORDINATE + 1, 100) // 최대값 초과
         )
 
         // When & Then: 예외 없이 false 반환

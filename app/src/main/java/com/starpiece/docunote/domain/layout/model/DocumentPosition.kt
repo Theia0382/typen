@@ -291,7 +291,7 @@ data class RectEMU(
         }
 
         // 3. 최대값 검증
-        val maxCoord = com.starpiece.docunote.domain.layout.CoordinateSystem.MAX_EMU_COORDINATE
+        val maxCoord = com.starpiece.docunote.domain.layout.CoordinateValidator.MAX_EMU_COORDINATE
         require(left <= maxCoord) {
             "left ($left) exceeds maximum ($maxCoord)"
         }

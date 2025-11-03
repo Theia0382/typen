@@ -2,6 +2,7 @@ package com.starpiece.docunote.domain.layout
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import kotlin.math.abs
 
@@ -120,18 +121,17 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     @Test
-    fun `invalid DPI should fallback to default DPI`() {
+    fun `invalid DPI should throw exception`() {
         // Given: 유효하지 않은 DPI 값
         val pixel = 100f
 
-        // When: 음수 DPI, 0 DPI 사용
-        val result1 = CoordinateSystem.pixelToEMU(pixel, -10f)
-        val result2 = CoordinateSystem.pixelToEMU(pixel, 0f)
-
-        // Then: DEFAULT_DPI (160) 사용 결과와 동일
-        val expected = CoordinateSystem.pixelToEMU(pixel, CoordinateSystem.DEFAULT_DPI)
-        assertThat(result1).isEqualTo(expected)
-        assertThat(result2).isEqualTo(expected)
+        // When & Then: 음수 DPI, 0 DPI 사용 시 예외 발생
+        assertThrows(IllegalArgumentException::class.java) {
+            CoordinateSystem.pixelToEMU(pixel, -10f)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            CoordinateSystem.pixelToEMU(pixel, 0f)
+        }
     }
 
     // ========================================================================
@@ -516,16 +516,18 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     @Test
-    fun `pixelToEMU should log warning for pixel exceeding MAX_SCREEN_DIMENSION`() {
+    fun `pixelToEMU should throw exception for pixel exceeding MAX_SCREEN_DIMENSION in DEBUG`() {
         // Given: 최대값 초과 픽셀 값
-        val tooLargePixel = CoordinateSystem.MAX_SCREEN_DIMENSION + 1000f
+        val tooLargePixel = CoordinateValidator.MAX_SCREEN_DIMENSION + 1000f
         val dpi = 320f
 
-        // When: 변환 실행 (DEBUG 빌드에서 로그 출력 예상)
-        val emu = CoordinateSystem.pixelToEMU(tooLargePixel, dpi)
-
-        // Then: 예외 없이 변환 (로그 확인은 수동)
-        assertThat(emu).isGreaterThan(0)
+        // When & Then: DEBUG 빌드에서 예외 발생
+        // (BuildConfig.DEBUG = false인 경우 이 테스트는 건너뛰기 가능)
+        if (com.starpiece.docunote.BuildConfig.DEBUG) {
+            assertThrows(IllegalArgumentException::class.java) {
+                CoordinateSystem.pixelToEMU(tooLargePixel, dpi)
+            }
+        }
     }
 
     @Test
@@ -544,7 +546,7 @@ class CoordinateSystemTest : BaseTest() {
     @Test
     fun `pixelToEMU should handle boundary value MAX_SCREEN_DIMENSION`() {
         // Given: 경계값 MAX_SCREEN_DIMENSION
-        val maxPixel = CoordinateSystem.MAX_SCREEN_DIMENSION
+        val maxPixel = CoordinateValidator.MAX_SCREEN_DIMENSION
         val dpi = 320f
 
         // When: 변환 실행
