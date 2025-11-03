@@ -68,14 +68,27 @@ interface PositionCalculator {
      * @param screenX 화면 픽셀 X 좌표 (Screen Space)
      * @param screenY 화면 픽셀 Y 좌표 (Screen Space)
      * @return 문서 EMU 좌표 + 소속 Section/Paragraph
+     * @throws IllegalArgumentException screenX 또는 screenY가 NaN이거나 Infinite인 경우
      *
      * MVP 간소화:
      * - zoomLevel = 1.0 (고정)
      * - Section 단순 순차 탐색
      * - 화면 범위 클램핑 (화면 밖 좌표를 경계로 보정)
+     * - 음수 좌표는 허용됨 (클램핑으로 처리)
      *
      * Phase 4+: 줌 레벨 지원, 이진 탐색, 스크롤 보정
+     *
+     * 사용 예:
+     * ```kotlin
+     * try {
+     *     val coord = calculator.screenToDocumentEMU(touchX, touchY)
+     *     handwritingEngine.addStrokePoint(coord.x_EMU, coord.y_EMU)
+     * } catch (e: IllegalArgumentException) {
+     *     Log.e(TAG, "Invalid screen coordinates: ${e.message}")
+     * }
+     * ```
      */
+    @Throws(IllegalArgumentException::class)
     fun screenToDocumentEMU(screenX: Float, screenY: Float): DocumentCoordinate
 
     /**
@@ -86,13 +99,21 @@ interface PositionCalculator {
      * @param emuX 문서 EMU X 좌표
      * @param emuY 문서 EMU Y 좌표
      * @return 화면 픽셀 좌표
+     * @throws IllegalArgumentException emuX 또는 emuY가 음수인 경우
      *
      * MVP 간소화:
      * - 단순 공식 적용 (DPI 고려만)
      * - 캐싱 없음
      *
      * Phase 2+: 결과 캐싱, 줌 레벨 지원
+     *
+     * 사용 예:
+     * ```kotlin
+     * val screenCoord = calculator.documentToScreenPixel(emuX, emuY)
+     * canvas.drawCircle(screenCoord.x, screenCoord.y, radius, paint)
+     * ```
      */
+    @Throws(IllegalArgumentException::class)
     fun documentToScreenPixel(emuX: Int, emuY: Int): ScreenCoordinate
 
 
@@ -108,25 +129,28 @@ interface PositionCalculator {
      * @param screenY 화면 픽셀 Y 좌표
      * @param viewportState Viewport 상태 스냅샷
      * @return HitTestResult (성공 또는 실패 원인)
+     * @throws IllegalArgumentException screenX, screenY가 NaN/Infinite이거나, viewportState.dpi가 유효하지 않은 경우
+     * @throws IllegalStateException viewportState.viewport가 empty인 경우
      *
      * 사용 예:
      * ```kotlin
-     * when (val result = positionCalculator.hitTest(x, y, viewportState)) {
-     *     is HitTestResult.Success -> {
-     *         selectionManager.setSelection(result.paragraph, result.localOffset, result.localOffset)
+     * try {
+     *     when (val result = positionCalculator.hitTest(x, y, viewportState)) {
+     *         is HitTestResult.Success -> {
+     *             selectionManager.setSelection(result.paragraph, result.localOffset, result.localOffset)
+     *         }
+     *         is HitTestResult.OutOfBounds -> {
+     *             Log.w(TAG, "Clicked outside document bounds")
+     *         }
+     *         is HitTestResult.NoParagraphFound -> { /* Fallback */ }
+     *         is HitTestResult.NoRunFound -> { /* Fallback */ }
      *     }
-     *     is HitTestResult.OutOfBounds -> {
-     *         Log.w(TAG, "Clicked outside document bounds")
-     *     }
-     *     is HitTestResult.NoParagraphFound -> {
-     *         // Fallback 처리
-     *     }
-     *     is HitTestResult.NoRunFound -> {
-     *         // Fallback 처리
-     *     }
+     * } catch (e: IllegalArgumentException) {
+     *     Log.e(TAG, "Invalid hit test parameters: ${e.message}")
      * }
      * ```
      */
+    @Throws(IllegalArgumentException::class, IllegalStateException::class)
     fun hitTest(
         screenX: Float,
         screenY: Float,
@@ -151,18 +175,21 @@ interface PositionCalculator {
      * @param paragraphBounds Paragraph EMU 경계 (LayoutEngine 제공 또는 직접 계산)
      * @param viewportState Viewport 상태 (DPI, 스크롤 offset 등)
      * @return Paragraph 시작 위치 (screen pixel, topLeft)
+     * @throws IllegalArgumentException paragraphBounds가 empty이거나, viewportState.dpi가 유효하지 않은 경우
+     * @throws IllegalStateException viewportState.viewport가 empty인 경우
      *
      * 사용 예:
      * ```kotlin
-     * // PositionCalculator.findRunAt()
-     * val position = getParagraphScreenPosition(paragraphBounds, viewportState)
-     * val paragraphStartX = position.x
-     *
-     * // RenderingPipeline.renderParagraph()
-     * val position = positionCalculator.getParagraphScreenPosition(bounds, viewportState)
-     * val paragraphStartX = position.x
+     * try {
+     *     val position = getParagraphScreenPosition(paragraphBounds, viewportState)
+     *     val paragraphStartX = position.x
+     *     canvas.drawText(text, paragraphStartX, paragraphStartY, paint)
+     * } catch (e: IllegalArgumentException) {
+     *     Log.e(TAG, "Invalid paragraph bounds or viewport: ${e.message}")
+     * }
      * ```
      */
+    @Throws(IllegalArgumentException::class, IllegalStateException::class)
     fun getParagraphScreenPosition(
         paragraphBounds: RectEMU,
         viewportState: ViewportState
@@ -181,16 +208,22 @@ interface PositionCalculator {
      *
      * @param rect 문서 좌표 사각형 (EMU)
      * @return 화면 좌표 사각형 (픽셀)
+     * @throws IllegalArgumentException rect가 empty이거나 유효하지 않은 경우
      *
      * 사용 예:
      * ```kotlin
-     * // ContextMenuPresenter에서 사용
-     * val selectionBounds: RectEMU = selectionManager.getSelectionBounds()
-     * val screenBounds: RectF = positionCalculator.documentToScreenRect(selectionBounds)
-     * val menuX = screenBounds.centerX() - menuWidth / 2
-     * val menuY = screenBounds.top - menuHeight - 10f
+     * try {
+     *     val selectionBounds: RectEMU = selectionManager.getSelectionBounds()
+     *     val screenBounds: RectF = positionCalculator.documentToScreenRect(selectionBounds)
+     *     val menuX = screenBounds.centerX() - menuWidth / 2
+     *     val menuY = screenBounds.top - menuHeight - 10f
+     *     contextMenu.show(menuX, menuY)
+     * } catch (e: IllegalArgumentException) {
+     *     Log.e(TAG, "Invalid selection bounds: ${e.message}")
+     * }
      * ```
      */
+    @Throws(IllegalArgumentException::class)
     fun documentToScreenRect(rect: RectEMU): android.graphics.RectF
 }
 

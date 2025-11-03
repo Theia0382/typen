@@ -28,7 +28,19 @@ interface LayoutEngine {
      * Document의 모든 Section, Paragraph를 순회하며 레이아웃을 계산합니다.
      *
      * @param document 레이아웃을 계산할 문서
+     * @throws IllegalArgumentException document가 비어있거나 유효하지 않은 경우
+     * @throws IllegalStateException LayoutEngine이 초기화되지 않은 경우
+     *
+     * 사용 예:
+     * ```kotlin
+     * try {
+     *     layoutEngine.calculateLayout(document)
+     * } catch (e: IllegalArgumentException) {
+     *     Log.e(TAG, "Invalid document: ${e.message}")
+     * }
+     * ```
      */
+    @Throws(IllegalArgumentException::class, IllegalStateException::class)
     fun calculateLayout(document: Document)
 
     /**
@@ -37,7 +49,19 @@ interface LayoutEngine {
      * 텍스트가 변경되었을 때 해당 Paragraph의 레이아웃을 다시 계산하도록 표시합니다.
      *
      * @param paragraph 무효화할 Paragraph
+     * @throws IllegalArgumentException paragraph가 문서에 속하지 않는 경우
+     *
+     * 사용 예:
+     * ```kotlin
+     * try {
+     *     layoutEngine.invalidate(paragraph)
+     *     layoutEngine.calculateLayout(document)
+     * } catch (e: IllegalArgumentException) {
+     *     Log.e(TAG, "Paragraph not found in document: ${e.message}")
+     * }
+     * ```
      */
+    @Throws(IllegalArgumentException::class)
     fun invalidate(paragraph: Paragraph)
 
     /**
@@ -50,7 +74,23 @@ interface LayoutEngine {
      *
      * @param paragraph 경계를 가져올 Paragraph
      * @return EMU 좌표계 기반 사각형
+     * @throws IllegalArgumentException paragraph가 문서에 속하지 않는 경우
+     * @throws IllegalStateException 레이아웃이 계산되지 않은 경우 (isLayoutValid() == false)
+     *
+     * 사용 예:
+     * ```kotlin
+     * if (!layoutEngine.isLayoutValid()) {
+     *     layoutEngine.calculateLayout(document)
+     * }
+     * try {
+     *     val bounds = layoutEngine.getParagraphBounds(paragraph)
+     *     canvas.drawRect(bounds.toRectF(), paint)
+     * } catch (e: IllegalStateException) {
+     *     Log.e(TAG, "Layout not calculated: ${e.message}")
+     * }
+     * ```
      */
+    @Throws(IllegalArgumentException::class, IllegalStateException::class)
     fun getParagraphBounds(paragraph: Paragraph): RectEMU
 
     /**
@@ -88,7 +128,23 @@ interface LayoutEngine {
      * @param endOffset Paragraph 내에서의 선택 종료 offset (exclusive)
      * @return 선택 영역의 정밀한 bounds (EMU 단위), 유효하지 않은 경우 null
      *
+     * 반환값 null 조건:
+     * - startOffset < 0 또는 endOffset < startOffset인 경우
+     * - Paragraph가 비어있는 경우
+     * - 레이아웃이 계산되지 않은 경우
+     *
      * @since Phase 1.5 - Run-level precise bounds calculation
+     *
+     * 사용 예:
+     * ```kotlin
+     * val bounds = layoutEngine.getSelectionBounds(paragraph, startOffset, endOffset)
+     * if (bounds != null) {
+     *     val screenBounds = positionCalculator.documentToScreenRect(bounds)
+     *     canvas.drawRect(screenBounds, selectionPaint)
+     * } else {
+     *     Log.w(TAG, "Invalid selection range or layout not calculated")
+     * }
+     * ```
      */
     fun getSelectionBounds(
         paragraph: Paragraph,

@@ -111,12 +111,31 @@ object CoordinateSystem {
      *
      * @param point 포인트 값 (예: 14.0 for 14pt 폰트)
      * @return EMU 값 (Int)
+     * @throws IllegalArgumentException point가 음수, NaN, Infinite이거나 10000보다 큰 경우
      *
      * 예시:
      * - pointToEMU(14.0f) → 177,800 EMU (14pt 폰트 높이)
      * - pointToEMU(12.0f) → 152,400 EMU (12pt 폰트 높이)
+     *
+     * 유효 범위:
+     * - 최소값: 0.0 (음수 폰트 크기는 비정상)
+     * - 최대값: 10000.0 (실무 범위: 6~144pt, 여유 확보)
      */
+    @Throws(IllegalArgumentException::class)
     fun pointToEMU(point: Float): Int {
+        require(point >= 0f) {
+            "Point must be non-negative: $point"
+        }
+        require(point <= 10000f) {
+            "Point value too large (max 10000): $point"
+        }
+        require(!point.isNaN()) {
+            "Point must not be NaN"
+        }
+        require(!point.isInfinite()) {
+            "Point must not be Infinite"
+        }
+
         return (point * EMU_PER_PT).toInt()
     }
 
@@ -129,12 +148,22 @@ object CoordinateSystem {
      *
      * @param emu EMU 값 (Int)
      * @return 포인트 값 (Float)
+     * @throws IllegalArgumentException emu가 음수인 경우
      *
      * 예시:
      * - emuToPoint(177_800) → 14.0 pt
      * - emuToPoint(152_400) → 12.0 pt
+     *
+     * 유효 범위:
+     * - 최소값: 0 (음수 EMU는 비정상)
+     * - 최대값: Int.MAX_VALUE (내부 좌표 시스템 한계)
      */
+    @Throws(IllegalArgumentException::class)
     fun emuToPoint(emu: Int): Float {
+        require(emu >= 0) {
+            "EMU must be non-negative: $emu"
+        }
+
         return emu.toFloat() / EMU_PER_PT.toFloat()
     }
 
@@ -148,12 +177,31 @@ object CoordinateSystem {
      *
      * @param cm 센티미터 값
      * @return EMU 값 (Int)
+     * @throws IllegalArgumentException cm이 음수, NaN, Infinite이거나 1000보다 큰 경우
      *
      * 예시:
      * - cmToEMU(2.54f) → 914,400 EMU (1 inch)
      * - cmToEMU(1.0f) → 360,000 EMU
+     *
+     * 유효 범위:
+     * - 최소값: 0.0 (음수 크기는 비정상)
+     * - 최대값: 1000.0 (A0 용지: 118.9cm × 84.1cm, 여유 확보)
      */
+    @Throws(IllegalArgumentException::class)
     fun cmToEMU(cm: Float): Int {
+        require(cm >= 0f) {
+            "Centimeter must be non-negative: $cm"
+        }
+        require(cm <= 1000f) {
+            "Centimeter value too large (max 1000): $cm"
+        }
+        require(!cm.isNaN()) {
+            "Centimeter must not be NaN"
+        }
+        require(!cm.isInfinite()) {
+            "Centimeter must not be Infinite"
+        }
+
         return (cm * EMU_PER_CM).toInt()
     }
 
@@ -166,12 +214,22 @@ object CoordinateSystem {
      *
      * @param emu EMU 값 (Int)
      * @return 센티미터 값 (Float)
+     * @throws IllegalArgumentException emu가 음수인 경우
      *
      * 예시:
      * - emuToCm(914_400) → 2.54 cm (1 inch)
      * - emuToCm(360_000) → 1.0 cm
+     *
+     * 유효 범위:
+     * - 최소값: 0 (음수 EMU는 비정상)
+     * - 최대값: Int.MAX_VALUE (내부 좌표 시스템 한계)
      */
+    @Throws(IllegalArgumentException::class)
     fun emuToCm(emu: Int): Float {
+        require(emu >= 0) {
+            "EMU must be non-negative: $emu"
+        }
+
         return emu.toFloat() / EMU_PER_CM.toFloat()
     }
 
