@@ -4,7 +4,7 @@
 **작성일**: 2025년 10월 14일
 **작성자**: Design Architect (Claude Code Agent)
 **테스트 구현자**: docunote-android-developer
-**참조 워크로그**: `/workspaces/Docunote/Worklogs/20251014/20251014-220613-docunote-android-developer-TextEditor모듈-P0테스트-구현완료.md`
+**참조 워크로그**: `/workspaces/Docunote/Worklogs/202510/14/20251014-220613-docunote-android-developer-TextEditor모듈-P0테스트-구현완료.md`
 
 ---
 
@@ -654,8 +654,8 @@ fun removeParagraph(paragraph: Paragraph): Boolean {
 ### 11.3 관련 워크로그 및 문서
 
 **워크로그**:
-- `/workspaces/Docunote/Worklogs/20251014/20251014-220613-docunote-android-developer-TextEditor모듈-P0테스트-구현완료.md`
-- `/workspaces/Docunote/Worklogs/20251014/20251014-204514-design-architect-TextEditor모듈-테스트갭분석.md`
+- `/workspaces/Docunote/Worklogs/202510/14/20251014-220613-docunote-android-developer-TextEditor모듈-P0테스트-구현완료.md`
+- `/workspaces/Docunote/Worklogs/202510/14/20251014-204514-design-architect-TextEditor모듈-테스트갭분석.md`
 
 **설계 문서**:
 - `/workspaces/Docunote/Docs/LLD/TextEditor/docunote-lld-text-0.2.md`

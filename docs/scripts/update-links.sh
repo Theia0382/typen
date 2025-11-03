@@ -2,8 +2,6 @@
 # Update all Worklog links from /Worklogs/YYYYMMDD/ to /Worklogs/YYYYMM/DD/
 # Usage: bash update-links.sh
 
-set -e  # Exit on error
-
 WIKI_ROOT="/workspaces/Docunote/Docunote.wiki"
 cd "$WIKI_ROOT"
 
@@ -17,15 +15,19 @@ update_file_links() {
 
     # Update directory links: /Worklogs/YYYYMMDD/ → /Worklogs/YYYYMM/DD/
     # Pattern: /Worklogs/20251007/ → /Worklogs/202510/07/
-    sed -i 's|/Worklogs/\([0-9]\{4\}\)\([0-9]\{2\}\)\([0-9]\{2\}\)/|/Worklogs/\1\2/\3/|g' "$file"
+    sed -i.bak 's|/Worklogs/\([0-9]\{4\}\)\([0-9]\{2\}\)\([0-9]\{2\}\)/|/Worklogs/\1\2/\3/|g' "$file" 2>/dev/null || return 1
 
     # Update index file links: /Worklogs/YYYYMMDD) → /Worklogs/YYYYMM/DD)
     # Pattern: (/Worklogs/20251007) → (/Worklogs/202510/07)
-    sed -i 's|(/Worklogs/\([0-9]\{4\}\)\([0-9]\{2\}\)\([0-9]\{2\}\))|(/Worklogs/\1\2/\3)|g' "$file"
+    sed -i.bak 's|(/Worklogs/\([0-9]\{4\}\)\([0-9]\{2\}\)\([0-9]\{2\}\))|(/Worklogs/\1\2/\3)|g' "$file" 2>/dev/null || return 1
 
     # Update index file links with .md extension (should not have .md but just in case)
     # Pattern: /Worklogs/20251007.md → /Worklogs/202510/07.md (this shouldn't exist, but clean it)
-    sed -i 's|/Worklogs/\([0-9]\{4\}\)\([0-9]\{2\}\)\([0-9]\{2\}\)\.md|/Worklogs/\1\2/\3.md|g' "$file"
+    sed -i.bak 's|/Worklogs/\([0-9]\{4\}\)\([0-9]\{2\}\)\([0-9]\{2\}\)\.md|/Worklogs/\1\2/\3.md|g' "$file" 2>/dev/null || return 1
+
+    # Remove backup files
+    rm -f "${file}.bak"
+    return 0
 }
 
 # Count files to update
