@@ -179,8 +179,6 @@ class RenderingPipeline(
             pageTop + pageHeightPx,
             borderPaint
         )
-
-        Log.d("RenderingPipeline", "Page background rendered: ${pageWidthPx}x${pageHeightPx}px (DPI=$actualDPI)")
     }
 
     /**
@@ -226,13 +224,9 @@ class RenderingPipeline(
         // 2. 가시 영역 Paragraph 조회
         val visibleParagraphs = viewportManager.getVisibleParagraphs(document, getParagraphBounds)
 
-        Log.d("RenderingPipeline", "renderDocument() - visibleParagraphs=${visibleParagraphs.size}")
-
         // 3. 각 Paragraph 렌더링 (텍스트 레이어)
         visibleParagraphs.forEach { paragraph ->
             val bounds = getParagraphBounds(paragraph)
-
-            Log.d("RenderingPipeline", "Paragraph bounds: $bounds, runs=${paragraph.runs.size}")
 
             if (bounds.isEmpty()) {
                 Log.w("RenderingPipeline", "Skipping paragraph with empty bounds")

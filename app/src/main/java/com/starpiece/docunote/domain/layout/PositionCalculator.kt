@@ -3,6 +3,7 @@ package com.starpiece.docunote.domain.layout
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.util.Log
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
@@ -266,7 +267,9 @@ class PositionCalculatorImpl(
         val emuX = CoordinateSystem.pixelToEMU(clampedX, dpi)
         val emuY = CoordinateSystem.pixelToEMU(clampedY, dpi)
 
-        Log.d("PositionCalculator", "screenToDocumentEMU() - screen($screenX, $screenY) → EMU($emuX, $emuY) [dpi=$dpi]")
+        if (BuildConfig.DEBUG) {
+            Log.d("PositionCalculator", "screenToDocumentEMU() - screen($screenX, $screenY) → EMU($emuX, $emuY) [dpi=$dpi]")
+        }
 
         // 3. EMU 좌표로 Section 찾기
         val section = findSectionAt(emuY) ?: run {
@@ -309,7 +312,9 @@ class PositionCalculatorImpl(
             paragraphBounds.top
         )
 
-        Log.d("PositionCalculator", "getParagraphScreenPosition: bounds.left=${paragraphBounds.left}, bounds.top=${paragraphBounds.top} → topLeft.x=${topLeft.x}, topLeft.y=${topLeft.y}")
+        if (BuildConfig.DEBUG) {
+            Log.d("PositionCalculator", "getParagraphScreenPosition: bounds.left=${paragraphBounds.left}, bounds.top=${paragraphBounds.top} → topLeft.x=${topLeft.x}, topLeft.y=${topLeft.y}")
+        }
 
         // 향후 확장: Viewport offset 적용
         // val adjustedX = topLeft.x - viewportState.viewport.left
@@ -331,7 +336,9 @@ class PositionCalculatorImpl(
             bottomRight.y
         )
 
-        Log.d("PositionCalculator", "documentToScreenRect: EMU($rect) → Screen($screenRect)")
+        if (BuildConfig.DEBUG) {
+            Log.d("PositionCalculator", "documentToScreenRect: EMU($rect) → Screen($screenRect)")
+        }
 
         return screenRect
     }
@@ -348,7 +355,9 @@ class PositionCalculatorImpl(
         screenY: Float,
         viewportState: ViewportState
     ): HitTestResult {
-        Log.d("PositionCalculator", "hitTest(stateless) - screen=($screenX, $screenY), viewport=${viewportState.viewport}")
+        if (BuildConfig.DEBUG) {
+            Log.d("PositionCalculator", "hitTest(stateless) - screen=($screenX, $screenY), viewport=${viewportState.viewport}")
+        }
 
         // 1. Screen Space → Content Space 변환 (viewportState 사용)
         val (contentX, contentY) = screenToContentCoordinatesStateless(screenX, screenY, viewportState)
