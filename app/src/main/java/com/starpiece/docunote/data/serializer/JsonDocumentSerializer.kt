@@ -1,5 +1,6 @@
 package com.starpiece.docunote.data.serializer
 
+import android.util.Log
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
@@ -57,6 +58,8 @@ import kotlinx.serialization.json.Json
 class JsonDocumentSerializer : DocumentSerializer {
 
     companion object {
+        private const val TAG = "JsonDocumentSerializer"
+
         /**
          * Reflection Field 캐싱 (P1 최적화)
          *
@@ -176,42 +179,84 @@ class JsonDocumentSerializer : DocumentSerializer {
     /**
      * Section의 parentDocument 설정
      *
-     * P1: 캐싱된 SECTION_PARENT_FIELD를 사용하여 성능 최적화
+     * Reflection을 사용하여 private 필드에 부모 참조를 복원합니다.
+     *
+     * P1 최적화: 캐싱된 SECTION_PARENT_FIELD 사용
      * - Field 조회 제거 (companion object에서 캐싱됨)
      * - isAccessible 설정 제거 (이미 캐싱 시 설정됨)
+     *
+     * Phase 1 변경사항:
+     * - Reflection 실패 시 로그 출력 및 예외 전파
+     * - 데이터 무결성 보장 (Fail-Fast 원칙)
+     *
+     * Phase 4 계획:
+     * - Reflection 제거, Section.setParentDocument() 공개 메서드 사용
+     *
+     * @throws DeserializationException Reflection 실패 시 (데이터 무결성 손상)
      */
     private fun setParentDocument(section: Section, document: Document) {
         try {
             SECTION_PARENT_FIELD.set(section, document)
         } catch (e: Exception) {
-            // Reflection 실패 시 무시 (MVP에서는 치명적이지 않음)
-            // Phase 2: 로깅 추가
+            Log.e(TAG, "Failed to restore parent document reference for section ${section.id}. " +
+                       "Document structure may be corrupted.", e)
+            throw DeserializationException(
+                "Failed to restore parent document reference for section ${section.id}. " +
+                "This may indicate class structure changes or security policy restrictions.",
+                e
+            )
         }
     }
 
     /**
      * Paragraph의 parentSection 설정
      *
-     * P1: 캐싱된 PARAGRAPH_PARENT_FIELD 사용
+     * Reflection을 사용하여 private 필드에 부모 참조를 복원합니다.
+     *
+     * P1 최적화: 캐싱된 PARAGRAPH_PARENT_FIELD 사용
+     *
+     * Phase 1 변경사항:
+     * - Reflection 실패 시 로그 출력 및 예외 전파
+     *
+     * @throws DeserializationException Reflection 실패 시
      */
     private fun setParentSection(paragraph: Paragraph, section: Section) {
         try {
             PARAGRAPH_PARENT_FIELD.set(paragraph, section)
         } catch (e: Exception) {
-            // Reflection 실패 시 무시
+            Log.e(TAG, "Failed to restore parent section reference for paragraph ${paragraph.id}. " +
+                       "Document structure may be corrupted.", e)
+            throw DeserializationException(
+                "Failed to restore parent section reference for paragraph ${paragraph.id}. " +
+                "This may indicate class structure changes or security policy restrictions.",
+                e
+            )
         }
     }
 
     /**
      * Run의 parentParagraph 설정
      *
-     * P1: 캐싱된 RUN_PARENT_FIELD 사용
+     * Reflection을 사용하여 private 필드에 부모 참조를 복원합니다.
+     *
+     * P1 최적화: 캐싱된 RUN_PARENT_FIELD 사용
+     *
+     * Phase 1 변경사항:
+     * - Reflection 실패 시 로그 출력 및 예외 전파
+     *
+     * @throws DeserializationException Reflection 실패 시
      */
     private fun setParentParagraph(run: Run, paragraph: Paragraph) {
         try {
             RUN_PARENT_FIELD.set(run, paragraph)
         } catch (e: Exception) {
-            // Reflection 실패 시 무시
+            Log.e(TAG, "Failed to restore parent paragraph reference for run ${run.id}. " +
+                       "Document structure may be corrupted.", e)
+            throw DeserializationException(
+                "Failed to restore parent paragraph reference for run ${run.id}. " +
+                "This may indicate class structure changes or security policy restrictions.",
+                e
+            )
         }
     }
 
