@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Debug 전용: ADB 테스트 명령 수신기 -->
+        <receiver
+            android:name=".test.TestCommandReceiver"
+            android:exported="true"
+            android:enabled="true">
+            <intent-filter>
+                <action android:name="com.starpiece.docunote.TEST_COMMAND" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>

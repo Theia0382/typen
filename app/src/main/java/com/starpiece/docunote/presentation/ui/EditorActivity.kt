@@ -32,7 +32,6 @@ import com.starpiece.docunote.presentation.ui.view.EditorToolbar
 import com.starpiece.docunote.presentation.ui.view.StatusBar
 import com.starpiece.docunote.presentation.ui.view.ToolbarPanel
 import kotlinx.coroutines.launch
-import com.starpiece.docunote.test.TestCommandHandler
 import java.text.SimpleDateFormat
 import java.util.*
 import com.starpiece.docunote.presentation.ui.editor.DocumentManager
@@ -334,9 +333,23 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         // 테스트 명령 핸들러 초기화 (Debug 빌드만)
         // Phase 3 Stage 6: Use legacyViewModel for TestCommandHandler
         // BuildConfig.DEBUG가 Gradle에서 자동 생성되므로 조건부로 초기화
-        TestCommandHandler.initialize(legacyViewModel)
         if (BuildConfig.DEBUG) {
-            Log.d("EditorActivity", "TestCommandHandler initialized for debugging")
+            try {
+                // Debug 빌드에서만 TestCommandHandler 초기화
+                // Release 빌드에서는 클래스가 존재하지 않으므로 reflection 사용
+                val handlerClass = Class.forName("com.starpiece.docunote.test.TestCommandHandler")
+                val initializeMethod = handlerClass.getDeclaredMethod(
+                    "initialize",
+                    com.starpiece.docunote.presentation.ui.EditorViewModel::class.java
+                )
+                initializeMethod.invoke(null, legacyViewModel)
+                Log.d("EditorActivity", "TestCommandHandler initialized for debugging")
+            } catch (e: ClassNotFoundException) {
+                // Release 빌드에서는 TestCommandHandler가 없음 (정상)
+                Log.d("EditorActivity", "TestCommandHandler not available (Release build)")
+            } catch (e: Exception) {
+                Log.e("EditorActivity", "Failed to initialize TestCommandHandler", e)
+            }
         }
     }
 
@@ -1051,8 +1064,18 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
             mainEditorView.onDoubleTapListener = null
         }
 
-        // 테스트 명령 핸들러 정리
-        TestCommandHandler.cleanup()
+        // 테스트 명령 핸들러 정리 (Debug 빌드만)
+        if (BuildConfig.DEBUG) {
+            try {
+                val handlerClass = Class.forName("com.starpiece.docunote.test.TestCommandHandler")
+                val cleanupMethod = handlerClass.getDeclaredMethod("cleanup")
+                cleanupMethod.invoke(null)
+            } catch (e: ClassNotFoundException) {
+                // Release 빌드에서는 TestCommandHandler가 없음 (정상)
+            } catch (e: Exception) {
+                Log.e("EditorActivity", "Failed to cleanup TestCommandHandler", e)
+            }
+        }
 
         if (BuildConfig.DEBUG) {
             Log.d("EditorActivity", "onDestroy() complete - all resources released")
