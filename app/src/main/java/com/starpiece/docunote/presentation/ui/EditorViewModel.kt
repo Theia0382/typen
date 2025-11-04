@@ -676,6 +676,52 @@ class EditorViewModel(
         return renderingPipeline.calculateBaselineY(paragraph, bounds)
     }
 
+    // ===== DOCUNOTE-70 Phase 1-2: Facade 메서드 추가 (Law of Demeter 준수) =====
+
+    /**
+     * 현재 Document 조회 (Facade 메서드)
+     *
+     * DOCUNOTE-70 Phase 1-2: Law of Demeter 준수
+     * - View가 textEditorEngine에 직접 접근하지 않도록 Facade 제공
+     * - 2-depth chaining 제거: vm.textEditorEngine.getDocument() → vm.getDocument()
+     *
+     * @return 현재 Document 인스턴스
+     */
+    fun getDocument(): Document {
+        return textEditorEngine.getDocument()
+    }
+
+    /**
+     * 현재 선택 영역 조회 (Facade 메서드)
+     *
+     * DOCUNOTE-70 Phase 1-2: Law of Demeter 준수
+     * - View가 selectionManager에 직접 접근하지 않도록 Facade 제공
+     * - 2-depth chaining 제거: vm.selectionManager.getSelection() → vm.getCurrentSelection()
+     *
+     * Phase 6: State Machine API (deprecated wrapper)
+     * - 하위 호환성 유지를 위한 deprecated 메서드
+     * - 새 코드는 selectionStateFlow 사용 권장
+     *
+     * @return 현재 선택 영역 (Selection) 또는 null
+     */
+    @Suppress("DEPRECATION")
+    fun getCurrentSelection(): SelectionInfo? {
+        return selectionManager.getSelection()
+    }
+
+    /**
+     * 현재 커서 위치 조회 (Facade 메서드)
+     *
+     * DOCUNOTE-70 Phase 1-2: Law of Demeter 준수
+     * - Renderer가 textEditorEngine에 직접 접근하지 않도록 Facade 제공
+     * - 2-depth chaining 제거: vm.textEditorEngine.getCursorPosition() → vm.getCursorPosition()
+     *
+     * @return 현재 커서 위치 (CursorPosition)
+     */
+    fun getCursorPosition(): CursorPosition {
+        return textEditorEngine.getCursorPosition()
+    }
+
     /**
      * 현재 커서 위치 업데이트 (DOCUNOTE-64 Stage 2: internal로 변경 - CursorViewModel 콜백용)
      */

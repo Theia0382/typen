@@ -373,8 +373,8 @@ class MainEditorView @JvmOverloads constructor(
         }
         canvas.translate(0f, translateY)
 
-        // 문서 렌더링 (ViewState에서 가져옴)
-        val document = vm.textEditorEngine.getDocument()
+        // 문서 렌더링 (Facade 메서드 사용 - DOCUNOTE-70 Phase 1-2)
+        val document = vm.getDocument()
 
         // 디버깅: 렌더링할 텍스트 확인
         val totalText = document.sections.flatMap { it.paragraphs }
@@ -394,9 +394,8 @@ class MainEditorView @JvmOverloads constructor(
         //    - 완성된 손글씨 레이어 (DrawingElement)
         //    - 실시간 스트로크 (HandwritingLayer에서 처리)
         //    DOCUNOTE-33: 선택 영역 렌더링 추가
-        //    Phase 6: State Machine API 사용 (deprecated wrapper를 통해)
-        @Suppress("DEPRECATION")
-        val selection = vm.selectionManager.getSelection()
+        //    Phase 6: State Machine API 사용 (Facade 메서드 - DOCUNOTE-70 Phase 1-2)
+        val selection = vm.getCurrentSelection()
 
         pipeline.renderDocumentOnly(
             canvas = canvas,
@@ -1114,6 +1113,9 @@ class MainEditorView @JvmOverloads constructor(
      * Instrumented Test에서 Document 상태를 검증하기 위해 사용합니다.
      * Custom Matchers가 Document 구조를 검사할 수 있도록 공개 메서드로 제공합니다.
      *
+     * DOCUNOTE-70 Phase 1-2: Facade 메서드 사용
+     * - textEditorEngine에 직접 접근하지 않고 ViewModel의 Facade 메서드 사용
+     *
      * 사용 예시:
      * ```
      * val document = mainEditorView.getDocument()
@@ -1123,8 +1125,8 @@ class MainEditorView @JvmOverloads constructor(
      * @return 현재 Document 인스턴스
      */
     fun getDocument(): com.starpiece.docunote.domain.document.model.Document {
-        return viewModel?.textEditorEngine?.getDocument()
-            ?: throw IllegalStateException("ViewModel or TextEditorEngine not initialized")
+        return viewModel?.getDocument()
+            ?: throw IllegalStateException("ViewModel not initialized")
     }
 
     /**

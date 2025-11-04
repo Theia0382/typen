@@ -115,7 +115,7 @@ class CursorRenderer {
         when (selectionState) {
             is SelectionState.None -> {
                 // ✅ TextEditorEngine에서 커서 위치 가져오기 (SSoT)
-                val cursorPosition = viewModel.textEditorEngine.getCursorPosition()
+                val cursorPosition = viewModel.getCursorPosition()
 
                 if (cursorPosition == null) {
                     Log.w(TAG, "render: Cursor position is null, skipping cursor rendering")
