@@ -245,24 +245,44 @@ data class RectEMU(
     // ========================================================================
 
     /**
-     * 영역이 유효한지 검증
+     * 영역이 유효한지 검증 (Stage 2)
      *
-     * 다음 조건을 확인합니다:
-     * 1. 좌표가 음수가 아닌지 (문서 좌표계 정의상 음수 불가)
-     * 2. left ≤ right (너비 >= 0)
-     * 3. top ≤ bottom (높이 >= 0)
-     * 4. 좌표가 MAX_EMU_COORDINATE를 초과하지 않는지
+     * RectEMU의 유효성을 검증하여 잘못된 영역이 시스템에 전파되는 것을 방지합니다.
      *
-     * @throws IllegalArgumentException 유효하지 않은 경우
+     * **검증 항목**:
+     * 1. ✅ 좌표가 음수가 아닌지 (문서 좌표계 정의상 음수 불가)
+     * 2. ✅ left ≤ right (너비 >= 0)
+     * 3. ✅ top ≤ bottom (높이 >= 0)
+     * 4. ✅ 좌표가 MAX_EMU_COORDINATE를 초과하지 않는지 (DEBUG 빌드만)
      *
-     * 사용 예:
+     * **Fail-Fast 정책**: 유효하지 않은 영역은 즉시 거부하여 조기 문제 발견.
+     *
+     * @throws IllegalArgumentException 다음의 경우 예외 발생:
+     * - left, top, right, bottom 중 하나라도 음수인 경우
+     * - left > right 또는 top > bottom인 경우 (좌표 순서 오류)
+     * - 좌표가 MAX_EMU_COORDINATE를 초과하는 경우 (DEBUG 빌드만)
+     *
+     * @see isValid
+     * @see com.starpiece.docunote.domain.layout.CoordinateValidator.MAX_EMU_COORDINATE
+     *
+     * **사용 예**:
      * ```kotlin
-     * try {
-     *     val bounds = RectEMU(left, top, right, bottom)
-     *     bounds.validate()
-     *     // 유효한 영역으로 안전하게 사용
-     * } catch (e: IllegalArgumentException) {
-     *     Log.e(TAG, "Invalid RectEMU: ${e.message}")
+     * fun createBounds(x1: Int, y1: Int, x2: Int, y2: Int): RectEMU {
+     *     val bounds = RectEMU(
+     *         left = min(x1, x2),
+     *         top = min(y1, y2),
+     *         right = max(x1, x2),
+     *         bottom = max(y1, y2)
+     *     )
+     *
+     *     // 검증
+     *     try {
+     *         bounds.validate()
+     *         return bounds
+     *     } catch (e: IllegalArgumentException) {
+     *         Log.e(TAG, "Invalid bounds: ${e.message}")
+     *         throw e
+     *     }
      * }
      * ```
      */
@@ -309,16 +329,37 @@ data class RectEMU(
     /**
      * 영역이 유효한지 확인 (예외 없이)
      *
-     * validate()와 동일한 검증을 수행하지만 예외를 던지지 않습니다.
+     * validate()와 동일한 검증을 수행하지만 예외를 던지지 않고 boolean을 반환합니다.
+     * 검증 실패 시 복구 로직을 수행하거나 기본값을 사용하고자 할 때 유용합니다.
+     *
+     * **검증 항목**: validate()와 동일
+     * - 좌표 음수 검증
+     * - 좌표 순서 검증 (left ≤ right, top ≤ bottom)
+     * - 최대값 검증 (MAX_EMU_COORDINATE)
+     *
+     * **validate()와의 차이**:
+     * - `validate()`: 예외 발생 (Fail-Fast)
+     * - `isValid()`: boolean 반환 (복구 가능)
      *
      * @return true if valid, false otherwise
      *
-     * 사용 예:
+     * @see validate
+     *
+     * **사용 예**:
      * ```kotlin
-     * val bounds = getParagraphBounds(paragraph)
-     * if (!bounds.isValid()) {
-     *     Log.w(TAG, "Invalid paragraph bounds, using default")
-     *     bounds = getDefaultBounds()
+     * fun normalizeRect(rect: RectEMU): RectEMU {
+     *     if (rect.isValid()) {
+     *         return rect  // 이미 유효함
+     *     }
+     *
+     *     // 유효하지 않으면 정규화
+     *     Log.w(TAG, "Invalid rect detected, normalizing: $rect")
+     *     return RectEMU(
+     *         left = max(0, min(rect.left, rect.right)),
+     *         top = max(0, min(rect.top, rect.bottom)),
+     *         right = max(0, max(rect.left, rect.right)),
+     *         bottom = max(0, max(rect.top, rect.bottom))
+     *     )
      * }
      * ```
      */

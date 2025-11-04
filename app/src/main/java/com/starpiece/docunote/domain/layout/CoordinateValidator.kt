@@ -38,36 +38,75 @@ internal object CoordinateValidator {
     /**
      * 화면 좌표 최대값 (픽셀)
      *
-     * 일반적인 태블릿 해상도 범위를 초과하는 비정상적으로 큰 값 방지.
+     * 일반적인 태블릿 해상도 범위를 초과하는 비정상적으로 큰 값을 방지합니다.
+     *
+     * **근거**:
      * - 일반 태블릿: 1920×1200 ~ 3840×2160
      * - 극단적 케이스: 5K 디스플레이 5120×2880
-     * - 안전 마진: 10,000 픽셀은 충분한 여유
+     * - 안전 마진: 10,000 픽셀은 충분한 여유를 제공
+     *
+     * **의미**: 10,000 픽셀을 초과하는 좌표는 비정상적인 값으로 간주합니다.
+     *
+     * **사용 예**:
+     * ```kotlin
+     * // DEBUG 빌드에서만 이 값으로 범위 검증 수행
+     * if (BuildConfig.DEBUG) {
+     *     require(screenX <= MAX_SCREEN_DIMENSION) { "..." }
+     * }
+     * ```
+     *
+     * @see requireValidScreenCoordinate
      */
     const val MAX_SCREEN_DIMENSION: Float = 10_000f
 
     /**
      * EMU 좌표 최대값
      *
-     * 문서 좌표계에서 허용하는 최대 EMU 값.
+     * 문서 좌표계에서 허용하는 최대 EMU 값입니다.
+     *
+     * **계산 근거**:
      * - A4 용지: 21cm × 29.7cm = 7,560,000 × 10,692,000 EMU
      * - 4K 태블릿 (3840×2160 @ 320 DPI): 약 6,858,000 × 3,858,000 EMU
      * - 안전 최대값: 100,000,000 EMU (약 27.8cm)
+     *
+     * **의미**: 문서 좌표는 0 이상, 100,000,000 이하여야 합니다.
+     *
+     * **왜 이렇게 큰 마진?**:
+     * - 미래 대형 디스플레이 대비
+     * - 문서 내 요소 배치 유연성
+     * - 안전 마진으로 예기치 않은 값 포착
+     *
+     * @see requireValidEMU
      */
     const val MAX_EMU_COORDINATE: Int = 100_000_000
 
     /**
      * DPI 최소값
      *
-     * 실무 범위: 120 DPI (구형 태블릿)
-     * 안전 최소값: 100 DPI
+     * 화면 밀도(Dots Per Inch)의 최소 허용값입니다.
+     *
+     * **근거**:
+     * - 실무 범위: 120 DPI (구형 태블릿)
+     * - 안전 최소값: 100 DPI
+     *
+     * **의미**: 100 DPI 미만의 화면 밀도는 비정상적인 값으로 간주합니다.
+     *
+     * @see requireValidDPI
      */
     const val MIN_DPI: Float = 100f
 
     /**
      * DPI 최대값
      *
-     * 실무 범위: 640 DPI (최신 프리미엄 기기)
-     * 안전 최대값: 800 DPI
+     * 화면 밀도(Dots Per Inch)의 최대 허용값입니다.
+     *
+     * **근거**:
+     * - 실무 범위: 640 DPI (최신 프리미엄 기기)
+     * - 안전 최대값: 800 DPI
+     *
+     * **의미**: 800 DPI를 초과하는 화면 밀도는 비정상적인 값으로 간주합니다.
+     *
+     * @see requireValidDPI
      */
     const val MAX_DPI: Float = 800f
 
@@ -78,16 +117,37 @@ internal object CoordinateValidator {
     /**
      * 화면 좌표 검증 (픽셀)
      *
+     * 화면 픽셀 좌표가 유효한지 검증합니다.
      * NaN, Infinite, 비정상적으로 큰 값을 거부합니다.
-     * Inline 함수로 구현하여 호출 오버헤드를 제거합니다.
+     *
+     * **검증 항목**:
+     * - ✅ NaN 거부 (항상)
+     * - ✅ Infinite 거부 (항상)
+     * - ✅ MAX_SCREEN_DIMENSION 초과 거부 (DEBUG 빌드만)
+     *
+     * **빌드 타입별 차별화**:
+     * - DEBUG: 완전한 검증 (NaN, Infinite, 범위 모두 체크)
+     * - RELEASE: 핵심 검증만 (크래시 유발 요소만 체크)
+     *
+     * **성능 노트**: Inline 함수로 구현하여 호출 오버헤드가 없습니다.
+     * 렌더링 루프에서 매 프레임 수백 번 호출되므로 성능 최적화가 중요합니다.
      *
      * @param value 검증할 화면 좌표 (픽셀)
      * @param name 파라미터 이름 (에러 메시지용)
-     * @throws IllegalArgumentException value가 NaN, Infinite이거나 MAX_SCREEN_DIMENSION을 초과하는 경우
+     * @throws IllegalArgumentException value가 NaN, Infinite이거나 (DEBUG 빌드에서) MAX_SCREEN_DIMENSION을 초과하는 경우
      *
-     * 사용 예:
+     * @see MAX_SCREEN_DIMENSION
+     * @see requireValidEMU
+     * @see requireValidDPI
+     *
+     * **사용 예**:
      * ```kotlin
-     * CoordinateValidator.requireValidScreenCoordinate(screenX, "screenX")
+     * fun hitTest(screenX: Float, screenY: Float, viewportState: ViewportState): HitTestResult {
+     *     CoordinateValidator.requireValidScreenCoordinate(screenX, "screenX")
+     *     CoordinateValidator.requireValidScreenCoordinate(screenY, "screenY")
+     *     // 이제 screenX, screenY는 유효함이 보장됨
+     *     // ...
+     * }
      * ```
      */
     inline fun requireValidScreenCoordinate(value: Float, name: String) {
@@ -109,16 +169,34 @@ internal object CoordinateValidator {
     /**
      * EMU 좌표 검증
      *
+     * 문서 EMU 좌표가 유효한지 검증합니다.
      * 음수 및 비정상적으로 큰 EMU 값을 거부합니다.
-     * Inline 함수로 구현하여 호출 오버헤드를 제거합니다.
+     *
+     * **검증 항목**:
+     * - ✅ 음수 거부 (항상)
+     * - ✅ MAX_EMU_COORDINATE 초과 거부 (DEBUG 빌드만)
+     *
+     * **Document Space 정의**: 문서 좌표계는 정의상 음수 좌표가 없습니다.
+     * 원점(0, 0)은 문서 좌측 상단이며, 모든 좌표는 0 이상이어야 합니다.
+     *
+     * **성능 노트**: Inline 함수로 구현하여 호출 오버헤드가 없습니다.
      *
      * @param value 검증할 EMU 좌표
      * @param name 파라미터 이름 (에러 메시지용)
-     * @throws IllegalArgumentException value가 음수이거나 MAX_EMU_COORDINATE를 초과하는 경우
+     * @throws IllegalArgumentException value가 음수이거나 (DEBUG 빌드에서) MAX_EMU_COORDINATE를 초과하는 경우
      *
-     * 사용 예:
+     * @see MAX_EMU_COORDINATE
+     * @see requireValidScreenCoordinate
+     * @see requireValidDPI
+     *
+     * **사용 예**:
      * ```kotlin
-     * CoordinateValidator.requireValidEMU(emuX, "emuX")
+     * fun documentToScreenPixel(emuX: Int, emuY: Int): ScreenCoordinate {
+     *     CoordinateValidator.requireValidEMU(emuX, "emuX")
+     *     CoordinateValidator.requireValidEMU(emuY, "emuY")
+     *     // 이제 emuX, emuY는 0 이상임이 보장됨
+     *     // ...
+     * }
      * ```
      */
     inline fun requireValidEMU(value: Int, name: String) {
@@ -138,17 +216,39 @@ internal object CoordinateValidator {
     /**
      * DPI 검증 (강화 버전)
      *
+     * 화면 DPI(Dots Per Inch)가 유효한지 검증합니다.
      * NaN, Infinite, 유효 범위 밖의 DPI 값을 거부합니다.
-     * Non-inline 함수 (validateDPI()를 대체).
+     *
+     * **검증 항목**:
+     * - ✅ NaN 거부 (항상)
+     * - ✅ Infinite 거부 (항상)
+     * - ✅ MIN_DPI (100) 미만 거부 (항상)
+     * - ✅ MAX_DPI (800) 초과 거부 (항상)
+     *
+     * **DOCUNOTE-19 버그 사례**: DPI가 0이 되어 pixelToEMU() 계산 시 Infinity 발생.
+     * 이 함수는 이러한 근본 원인을 조기에 차단합니다.
+     *
+     * **Non-inline 함수**: 로직이 복잡하여 인라인 부적합, 대신 반환값을 제공하여 사용성 향상.
      *
      * @param dpi 검증할 DPI 값
      * @param name 파라미터 이름 (에러 메시지용)
-     * @return 검증된 DPI 값 (동일 값 반환)
-     * @throws IllegalArgumentException dpi가 NaN, Infinite이거나 유효 범위 밖인 경우
+     * @return 검증된 DPI 값 (입력과 동일)
+     * @throws IllegalArgumentException dpi가 NaN, Infinite이거나 유효 범위(100~800) 밖인 경우
      *
-     * 사용 예:
+     * @see MIN_DPI
+     * @see MAX_DPI
+     * @see requireValidScreenCoordinate
+     * @see requireValidEMU
+     *
+     * **사용 예**:
      * ```kotlin
-     * val validDpi = CoordinateValidator.requireValidDPI(dpi, "DPI")
+     * fun pixelToEMU(pixel: Float, dpi: Float): Int {
+     *     CoordinateValidator.requireValidScreenCoordinate(pixel, "pixel")
+     *     val validDpi = CoordinateValidator.requireValidDPI(dpi)
+     *     // 이제 dpi는 100~800 범위임이 보장됨
+     *     val emuPerPixel = EMU_PER_INCH / validDpi
+     *     return (pixel * emuPerPixel).toInt()
+     * }
      * ```
      */
     fun requireValidDPI(dpi: Float, name: String = "DPI"): Float {
