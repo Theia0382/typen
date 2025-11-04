@@ -13,9 +13,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import com.starpiece.docunote.R
-import com.starpiece.docunote.presentation.ui.EditorActivity
-import com.starpiece.docunote.presentation.ui.EditorViewModel
-import com.starpiece.docunote.presentation.ui.view.MainEditorView
+import com.starpiece.docunote.presentation.view.EditorActivity
+import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
+import com.starpiece.docunote.presentation.view.MainEditorView
 import com.starpiece.docunote.ui.rules.ANRDetectorTestRule
 import com.starpiece.docunote.ui.rules.MessageQueueMonitorRule
 import com.starpiece.docunote.ui.selection.SelectionState

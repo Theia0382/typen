@@ -2,7 +2,7 @@ package com.starpiece.docunote.ui.matchers
 
 import android.view.View
 import android.view.inputmethod.EditorInfo
-import com.starpiece.docunote.presentation.ui.view.MainEditorView
+import com.starpiece.docunote.presentation.view.MainEditorView
 import com.starpiece.docunote.ui.selection.SelectionState
 import org.hamcrest.Description
 import org.hamcrest.Matcher

@@ -14,8 +14,8 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
 import com.starpiece.docunote.presentation.rendering.cache.RenderCache
 import com.starpiece.docunote.presentation.rendering.layer.LayerManager
 import com.starpiece.docunote.presentation.rendering.layer.TextLayer
-import com.starpiece.docunote.presentation.ui.EditorViewModel
-import com.starpiece.docunote.presentation.ui.editor.ParagraphViewModel
+import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
+import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before

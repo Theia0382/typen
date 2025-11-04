@@ -3,7 +3,7 @@ package com.starpiece.docunote.test
 import android.util.Log
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.FontSize
-import com.starpiece.docunote.presentation.ui.EditorViewModel
+import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
