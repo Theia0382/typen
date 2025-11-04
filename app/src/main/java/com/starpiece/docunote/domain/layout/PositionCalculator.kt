@@ -94,24 +94,46 @@ interface PositionCalculator {
     /**
      * 문서 EMU 좌표를 화면 픽셀 좌표로 변환
      *
+     * 문서 내 요소의 EMU 좌표를 화면 렌더링을 위한 픽셀 좌표로 변환합니다.
      * 렌더링 시 문서 요소의 화면 위치 계산에 사용됩니다.
+     *
+     * **CoordinateValidator 통합 (Stage 3)**:
+     * - emuX, emuY 검증: 음수 및 범위 초과 거부
+     * - 조기 검증으로 Fail-Fast 보장
      *
      * @param emuX 문서 EMU X 좌표
      * @param emuY 문서 EMU Y 좌표
      * @return 화면 픽셀 좌표
-     * @throws IllegalArgumentException emuX 또는 emuY가 음수인 경우
+     * @throws IllegalArgumentException 다음의 경우 예외 발생:
+     * - emuX 또는 emuY가 음수인 경우
+     * - emuX 또는 emuY가 MAX_EMU_COORDINATE를 초과하는 경우 (DEBUG 빌드만)
      *
-     * MVP 간소화:
-     * - 단순 공식 적용 (DPI 고려만)
-     * - 캐싱 없음
+     * @see CoordinateValidator.requireValidEMU
+     * @see screenToDocumentEMU
      *
-     * Phase 2+: 결과 캐싱, 줌 레벨 지원
-     *
-     * 사용 예:
+     * **사용 예**:
      * ```kotlin
-     * val screenCoord = calculator.documentToScreenPixel(emuX, emuY)
-     * canvas.drawCircle(screenCoord.x, screenCoord.y, radius, paint)
+     * // 렌더링 시 손글씨 스트로크의 화면 위치 계산
+     * fun renderStroke(stroke: Stroke, canvas: Canvas) {
+     *     try {
+     *         val points = stroke.points.map { point ->
+     *             calculator.documentToScreenPixel(point.x_EMU, point.y_EMU)
+     *         }
+     *
+     *         val path = Path()
+     *         path.moveTo(points[0].x, points[0].y)
+     *         points.drop(1).forEach { point ->
+     *             path.lineTo(point.x, point.y)
+     *         }
+     *         canvas.drawPath(path, paint)
+     *     } catch (e: IllegalArgumentException) {
+     *         Log.e(TAG, "Invalid EMU coordinates in stroke: ${e.message}")
+     *     }
+     * }
      * ```
+     *
+     * **MVP 간소화**: 단순 공식 적용 (DPI 고려만), 캐싱 없음
+     * **Phase 2+**: 결과 캐싱, 줌 레벨 지원
      */
     @Throws(IllegalArgumentException::class)
     fun documentToScreenPixel(emuX: Int, emuY: Int): ScreenCoordinate
@@ -120,33 +142,57 @@ interface PositionCalculator {
     /**
      * 화면 터치 좌표로 문서 위치 찾기 (Stateless 버전)
      *
-     * Phase 2 개선:
+     * 사용자가 화면을 터치한 위치를 문서 구조(Section, Paragraph, Run)로 매핑합니다.
+     *
+     * **Phase 2 개선**:
      * - Viewport 상태를 파라미터로 전달받아 Stateless 보장
      * - 실패 시 구체적인 원인을 HitTestResult로 반환
      * - when 표현식으로 모든 케이스 처리 강제
+     *
+     * **CoordinateValidator 통합 (Stage 3)**:
+     * - screenX, screenY 검증: NaN, Infinite, 범위 초과 거부
+     * - 조기 검증으로 Fail-Fast 보장
      *
      * @param screenX 화면 픽셀 X 좌표
      * @param screenY 화면 픽셀 Y 좌표
      * @param viewportState Viewport 상태 스냅샷
      * @return HitTestResult (성공 또는 실패 원인)
-     * @throws IllegalArgumentException screenX, screenY가 NaN/Infinite이거나, viewportState.dpi가 유효하지 않은 경우
+     * @throws IllegalArgumentException 다음의 경우 예외 발생:
+     * - screenX 또는 screenY가 NaN, Infinite인 경우
+     * - screenX 또는 screenY가 MAX_SCREEN_DIMENSION을 초과하는 경우 (DEBUG 빌드만)
+     * - viewportState.dpi가 유효하지 않은 경우 (NaN, Infinite, 범위 밖)
      * @throws IllegalStateException viewportState.viewport가 empty인 경우
      *
-     * 사용 예:
+     * @see CoordinateValidator.requireValidScreenCoordinate
+     * @see HitTestResult
+     *
+     * **사용 예**:
      * ```kotlin
-     * try {
-     *     when (val result = positionCalculator.hitTest(x, y, viewportState)) {
-     *         is HitTestResult.Success -> {
-     *             selectionManager.setSelection(result.paragraph, result.localOffset, result.localOffset)
+     * fun onTouchEvent(event: MotionEvent) {
+     *     try {
+     *         val screenX = event.x
+     *         val screenY = event.y
+     *
+     *         when (val result = positionCalculator.hitTest(screenX, screenY, viewportState)) {
+     *             is HitTestResult.Success -> {
+     *                 // 터치 위치의 문서 요소 정보 획득
+     *                 textEditor.setCursor(result.paragraph, result.run, result.localOffset)
+     *             }
+     *             is HitTestResult.NoParagraphFound -> {
+     *                 // 빈 영역 터치: 기본 동작
+     *                 Log.w(TAG, "Clicked empty area")
+     *             }
+     *             is HitTestResult.NoRunFound -> {
+     *                 // Paragraph는 찾았으나 Run 없음: 빈 단락
+     *                 textEditor.setCursor(result.paragraph, null, 0)
+     *             }
+     *             else -> {
+     *                 Log.w(TAG, "Hit test failed: $result")
+     *             }
      *         }
-     *         is HitTestResult.OutOfBounds -> {
-     *             Log.w(TAG, "Clicked outside document bounds")
-     *         }
-     *         is HitTestResult.NoParagraphFound -> { /* Fallback */ }
-     *         is HitTestResult.NoRunFound -> { /* Fallback */ }
+     *     } catch (e: IllegalArgumentException) {
+     *         Log.e(TAG, "Invalid touch coordinates: ${e.message}")
      *     }
-     * } catch (e: IllegalArgumentException) {
-     *     Log.e(TAG, "Invalid hit test parameters: ${e.message}")
      * }
      * ```
      */
@@ -324,7 +370,12 @@ class PositionCalculatorImpl(
         )
     }
 
+    @Throws(IllegalArgumentException::class)
     override fun documentToScreenPixel(emuX: Int, emuY: Int): ScreenCoordinate {
+        // 검증 (CoordinateValidator 사용)
+        CoordinateValidator.requireValidEMU(emuX, "emuX")
+        CoordinateValidator.requireValidEMU(emuY, "emuY")
+
         // EMU → 픽셀 변환 (줌 레벨 적용)
         val dpi = getDPI() // screenDensity × 160
         val pixelX = CoordinateSystem.emuToPixel(emuX, dpi) * zoomLevel
@@ -383,11 +434,16 @@ class PositionCalculatorImpl(
      * Viewport 상태를 파라미터로 받아 정확한 좌표 변환을 수행합니다.
      * 실패 시 구체적인 원인을 HitTestResult로 반환합니다.
      */
+    @Throws(IllegalArgumentException::class, IllegalStateException::class)
     override fun hitTest(
         screenX: Float,
         screenY: Float,
         viewportState: ViewportState
     ): HitTestResult {
+        // 검증 (CoordinateValidator 사용)
+        CoordinateValidator.requireValidScreenCoordinate(screenX, "screenX")
+        CoordinateValidator.requireValidScreenCoordinate(screenY, "screenY")
+
         if (BuildConfig.DEBUG) {
             Log.d("PositionCalculator", "hitTest(stateless) - screen=($screenX, $screenY), viewport=${viewportState.viewport}")
         }

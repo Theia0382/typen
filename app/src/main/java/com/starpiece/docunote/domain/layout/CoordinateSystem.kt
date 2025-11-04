@@ -45,34 +45,57 @@ object CoordinateSystem {
     // 기본 DPI (Android 기본값)
     const val DEFAULT_DPI: Float = 160f
 
+
     /**
      * 픽셀을 EMU로 변환
      *
      * 화면 픽셀 좌표를 .docx 표준 EMU 좌표로 변환합니다.
      * 디바이스 DPI를 고려하여 디바이스 독립적 좌표를 생성합니다.
      *
-     * 공식: EMU = pixel × (EMU_PER_INCH / DPI)
+     * **변환 공식**: `EMU = pixel × (EMU_PER_INCH / DPI)`
+     * - EMU_PER_INCH = 914,400 (ISO/IEC 29500 표준)
+     *
+     * **CoordinateValidator 통합 (Stage 3)**:
+     * - pixel 검증: NaN, Infinite, 범위 초과 거부
+     * - DPI 검증: NaN, Infinite, 유효 범위(100~800) 검증
+     * - DOCUNOTE-19 버그(DPI=0) 방지
      *
      * @param pixel 픽셀 값 (Float)
      * @param dpi 화면 DPI (일반적으로 160~640)
      * @return EMU 값 (Int)
+     * @throws IllegalArgumentException 다음의 경우 예외 발생:
+     * - pixel이 NaN 또는 Infinite인 경우
+     * - pixel이 MAX_SCREEN_DIMENSION을 초과하는 경우 (DEBUG 빌드만)
+     * - dpi가 NaN, Infinite이거나 유효 범위(100~800) 밖인 경우
      *
-     * 예시:
-     * - pixelToEMU(100f, 320f) → 285,750 EMU
-     * - pixelToEMU(50f, 160f) → 285,750 EMU
+     * @see CoordinateValidator.requireValidScreenCoordinate
+     * @see CoordinateValidator.requireValidDPI
+     * @see emuToPixel
      *
-     * MVP 간소화: 단순 변환만 수행, 캐싱 없음
+     * **예시**:
+     * ```kotlin
+     * // 동일 물리적 거리는 DPI와 무관하게 같은 EMU 생성
+     * pixelToEMU(100f, 320f) // → 285,750 EMU (약 0.79cm)
+     * pixelToEMU(50f, 160f)  // → 285,750 EMU (약 0.79cm)
+     *
+     * // DPI가 높을수록 같은 픽셀이 더 작은 물리적 크기를 의미
+     * pixelToEMU(100f, 640f) // → 142,875 EMU (약 0.40cm)
+     * ```
+     *
+     * **MVP 간소화**: 단순 변환만 수행, 캐싱 없음
+     * **Phase 2+**: 결과 캐싱, 성능 최적화
      */
+    @Throws(IllegalArgumentException::class)
     fun pixelToEMU(pixel: Float, dpi: Float): Int {
-        // DPI 유효성 검증
-        val validDpi = validateDPI(dpi)
+        // 검증 (CoordinateValidator 사용)
+        CoordinateValidator.requireValidScreenCoordinate(pixel, "pixel")
+        val validDpi = CoordinateValidator.requireValidDPI(dpi, "dpi")
 
         // 변환 공식 적용
         val emuPerPixel = EMU_PER_INCH.toFloat() / validDpi
         val emu = pixel * emuPerPixel
 
         // Int로 변환 (버림)
-        // Phase 3: roundToInt() 사용하여 정확도 개선
         return emu.toInt()
     }
 
@@ -94,7 +117,7 @@ object CoordinateSystem {
      */
     fun emuToPixel(emu: Int, dpi: Float): Float {
         // DPI 유효성 검증
-        val validDpi = validateDPI(dpi)
+        val validDpi = CoordinateValidator.requireValidDPI(dpi, "dpi")
 
         // 변환 공식 적용
         val pixelPerEMU = validDpi / EMU_PER_INCH.toFloat()
@@ -257,7 +280,7 @@ object CoordinateSystem {
      */
     fun pointsToPixels(points: Float, dpi: Float): Float {
         // DPI 유효성 검증
-        val validDpi = validateDPI(dpi)
+        val validDpi = CoordinateValidator.requireValidDPI(dpi, "dpi")
 
         // 변환 공식 적용
         return points * validDpi / POINTS_PER_INCH
@@ -275,29 +298,5 @@ object CoordinateSystem {
      */
     fun pointToPixel(points: Float, dpi: Float): Float {
         return pointsToPixels(points, dpi)
-    }
-
-    /**
-     * DPI 유효성 검증
-     *
-     * 유효하지 않은 DPI 값을 기본값으로 대체합니다.
-     *
-     * @param dpi 검증할 DPI 값
-     * @return 유효한 DPI 값
-     *
-     * MVP 간소화: 단순 범위 체크만 수행
-     */
-    private fun validateDPI(dpi: Float): Float {
-        return when {
-            dpi <= 0f -> {
-                // 로깅은 Phase 2에서 추가
-                DEFAULT_DPI
-            }
-            dpi > 1000f -> {
-                // 비정상적으로 높은 DPI 값 제한
-                640f
-            }
-            else -> dpi
-        }
     }
 }

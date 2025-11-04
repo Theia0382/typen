@@ -2,6 +2,7 @@ package com.starpiece.docunote.domain.layout
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import kotlin.math.abs
 
@@ -120,18 +121,17 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     @Test
-    fun `invalid DPI should fallback to default DPI`() {
+    fun `invalid DPI should throw exception`() {
         // Given: 유효하지 않은 DPI 값
         val pixel = 100f
 
-        // When: 음수 DPI, 0 DPI 사용
-        val result1 = CoordinateSystem.pixelToEMU(pixel, -10f)
-        val result2 = CoordinateSystem.pixelToEMU(pixel, 0f)
-
-        // Then: DEFAULT_DPI (160) 사용 결과와 동일
-        val expected = CoordinateSystem.pixelToEMU(pixel, CoordinateSystem.DEFAULT_DPI)
-        assertThat(result1).isEqualTo(expected)
-        assertThat(result2).isEqualTo(expected)
+        // When & Then: 음수 DPI, 0 DPI 사용 시 예외 발생
+        assertThrows(IllegalArgumentException::class.java) {
+            CoordinateSystem.pixelToEMU(pixel, -10f)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            CoordinateSystem.pixelToEMU(pixel, 0f)
+        }
     }
 
     // ========================================================================
@@ -412,5 +412,160 @@ class CoordinateSystemTest : BaseTest() {
 
         // Then: 정상 변환
         assertThat(result).isEqualTo(360_000_000)
+    }
+
+    // ========================================================================
+    // Stage 1 (P0): pixelToEMU() NaN/Infinite 검증 테스트
+    // ========================================================================
+
+    @Test
+    fun `pixelToEMU should accept valid positive pixels`() {
+        // Given: 정상 범위의 픽셀 값
+        val validPixels = listOf(0f, 1f, 100f, 1920f, 2560f, 3840f)
+        val dpi = 320f
+
+        // When & Then: 예외 없이 변환 성공
+        validPixels.forEach { pixel ->
+            val emu = CoordinateSystem.pixelToEMU(pixel, dpi)
+            assertThat(emu).isAtLeast(0)
+        }
+    }
+
+    @Test
+    fun `pixelToEMU should accept negative pixels (clamped by caller)`() {
+        // Given: 음수 픽셀 값 (클램핑은 호출자 책임)
+        val negativePixel = -100f
+        val dpi = 320f
+
+        // When: 변환 시도
+        val emu = CoordinateSystem.pixelToEMU(negativePixel, dpi)
+
+        // Then: 예외 없이 변환 (음수 EMU 반환 가능)
+        // 주의: 음수 EMU는 documentToScreenPixel()에서 거부됨
+        assertThat(emu).isLessThan(0)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `pixelToEMU should reject NaN pixel`() {
+        // Given: NaN 픽셀 값
+        val nanPixel = Float.NaN
+        val dpi = 320f
+
+        // When: 변환 시도
+        CoordinateSystem.pixelToEMU(nanPixel, dpi)
+
+        // Then: IllegalArgumentException 발생
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `pixelToEMU should reject positive infinity pixel`() {
+        // Given: Positive Infinite 픽셀 값
+        val infinitePixel = Float.POSITIVE_INFINITY
+        val dpi = 320f
+
+        // When: 변환 시도
+        CoordinateSystem.pixelToEMU(infinitePixel, dpi)
+
+        // Then: IllegalArgumentException 발생
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `pixelToEMU should reject negative infinity pixel`() {
+        // Given: Negative Infinite 픽셀 값
+        val infinitePixel = Float.NEGATIVE_INFINITY
+        val dpi = 320f
+
+        // When: 변환 시도
+        CoordinateSystem.pixelToEMU(infinitePixel, dpi)
+
+        // Then: IllegalArgumentException 발생
+    }
+
+    @Test
+    fun `pixelToEMU exception message should include invalid value`() {
+        // Given: NaN 픽셀 값
+        val nanPixel = Float.NaN
+        val dpi = 320f
+
+        // When: 변환 시도 및 예외 캡처
+        try {
+            CoordinateSystem.pixelToEMU(nanPixel, dpi)
+            org.junit.Assert.fail("Expected IllegalArgumentException")
+        } catch (e: IllegalArgumentException) {
+            // Then: 예외 메시지에 "NaN" 포함
+            assertThat(e.message).contains("NaN")
+            assertThat(e.message).contains("pixel")
+        }
+    }
+
+    // ========================================================================
+    // Stage 2 (P1): pixelToEMU() 범위 검증 테스트
+    // ========================================================================
+
+    @Test
+    fun `pixelToEMU should log warning for negative pixel in DEBUG build`() {
+        // Given: 음수 픽셀 값
+        val negativePixel = -100f
+        val dpi = 320f
+
+        // When: 변환 실행 (DEBUG 빌드에서 로그 출력 예상)
+        val emu = CoordinateSystem.pixelToEMU(negativePixel, dpi)
+
+        // Then: 예외 없이 변환 (로그 확인은 수동)
+        assertThat(emu).isLessThan(0)
+    }
+
+    @Test
+    fun `pixelToEMU should throw exception for pixel exceeding MAX_SCREEN_DIMENSION in DEBUG`() {
+        // Given: 최대값 초과 픽셀 값
+        val tooLargePixel = CoordinateValidator.MAX_SCREEN_DIMENSION + 1000f
+        val dpi = 320f
+
+        // When & Then: DEBUG 빌드에서 예외 발생
+        // (BuildConfig.DEBUG = false인 경우 이 테스트는 건너뛰기 가능)
+        if (com.starpiece.docunote.BuildConfig.DEBUG) {
+            assertThrows(IllegalArgumentException::class.java) {
+                CoordinateSystem.pixelToEMU(tooLargePixel, dpi)
+            }
+        }
+    }
+
+    @Test
+    fun `pixelToEMU should accept pixels within normal range without warning`() {
+        // Given: 정상 범위 픽셀 값
+        val normalPixels = listOf(0f, 100f, 1920f, 3840f, 10_000f)
+        val dpi = 320f
+
+        // When & Then: 예외 및 경고 없이 변환 (로그 확인)
+        normalPixels.forEach { pixel ->
+            val emu = CoordinateSystem.pixelToEMU(pixel, dpi)
+            assertThat(emu).isAtLeast(0)
+        }
+    }
+
+    @Test
+    fun `pixelToEMU should handle boundary value MAX_SCREEN_DIMENSION`() {
+        // Given: 경계값 MAX_SCREEN_DIMENSION
+        val maxPixel = CoordinateValidator.MAX_SCREEN_DIMENSION
+        val dpi = 320f
+
+        // When: 변환 실행
+        val emu = CoordinateSystem.pixelToEMU(maxPixel, dpi)
+
+        // Then: 정상 변환 (경고 없음)
+        assertThat(emu).isGreaterThan(0)
+    }
+
+    @Test
+    fun `pixelToEMU should handle boundary value zero without warning`() {
+        // Given: 경계값 0
+        val zeroPixel = 0f
+        val dpi = 320f
+
+        // When: 변환 실행
+        val emu = CoordinateSystem.pixelToEMU(zeroPixel, dpi)
+
+        // Then: 0 EMU 반환 (경고 없음)
+        assertThat(emu).isEqualTo(0)
     }
 }
