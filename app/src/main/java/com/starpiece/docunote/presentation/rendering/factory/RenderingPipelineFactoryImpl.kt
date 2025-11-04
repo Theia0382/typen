@@ -70,6 +70,7 @@ class RenderingPipelineFactoryImpl(
     // Factory가 관리하는 공유 객체 (DI 컨테이너 역할)
     private var sharedViewportManager: ViewportManager? = null
     private var sharedRenderCache: RenderCache? = null
+    private var sharedPaintPool: com.starpiece.docunote.domain.layout.PaintPool? = null
 
     /**
      * RenderingPipeline 생성
@@ -106,13 +107,19 @@ class RenderingPipelineFactoryImpl(
             Log.d(TAG, "create() - RenderCache created (single instance)")
         }
 
+        val paintPool = com.starpiece.docunote.domain.layout.PaintPool(positionCalculator).also {
+            sharedPaintPool = it
+            Log.d(TAG, "create() - PaintPool created (single instance)")
+        }
+
         // 2. LayerManager 생성 및 Layer 추가
         val layerManager = createLayerManager(
             document = document,
             dpi = dpi,
             positionCalculator = positionCalculator,
             viewportManager = viewportManager,
-            renderCache = renderCache
+            renderCache = renderCache,
+            paintPool = paintPool
         )
 
         Log.d(TAG, "create() - LayerManager created with ${layerManager.getLayers().size} layers")
@@ -127,7 +134,7 @@ class RenderingPipelineFactoryImpl(
 
         val pipeline = RenderingPipeline(
             positionCalculator = positionCalculator,
-            textRenderer = TextRenderer(positionCalculator),
+            textRenderer = TextRenderer(positionCalculator, paintPool),  // ✅ PaintPool 주입
             cursorRenderer = CursorRenderer(),
             handwritingRenderer = handwritingRenderer,
             viewportManager = viewportManager,  // ✅ 공유 인스턴스
@@ -152,11 +159,15 @@ class RenderingPipelineFactoryImpl(
      * Phase 2: TextLayer, HandwritingLayer
      * Phase 3+: ShapeLayer, ImageLayer, FormulaLayer 추가
      *
+     * DOCUNOTE-69 Stage 3:
+     * - PaintPool을 TextRenderer에 주입
+     *
      * @param document 렌더링할 Document
      * @param dpi 화면 DPI
      * @param positionCalculator 좌표 변환기
      * @param viewportManager 공유 ViewportManager
      * @param renderCache 공유 RenderCache
+     * @param paintPool 공유 PaintPool (DOCUNOTE-69)
      * @return 초기화된 LayerManager
      */
     private fun createLayerManager(
@@ -164,7 +175,8 @@ class RenderingPipelineFactoryImpl(
         dpi: Float,
         positionCalculator: PositionCalculator,
         viewportManager: ViewportManager,
-        renderCache: RenderCache
+        renderCache: RenderCache,
+        paintPool: com.starpiece.docunote.domain.layout.PaintPool
     ): LayerManager {
         val layerManager = LayerManager()
 
@@ -172,7 +184,7 @@ class RenderingPipelineFactoryImpl(
         val textLayer = TextLayer(
             document = document,
             positionCalculator = positionCalculator,
-            textRenderer = TextRenderer(positionCalculator),
+            textRenderer = TextRenderer(positionCalculator, paintPool),  // ✅ PaintPool 주입
             viewportManager = viewportManager,  // ✅ 공유 인스턴스
             renderCache = renderCache,           // ✅ 공유 인스턴스
             getParagraphBounds = { paragraph: Paragraph ->
@@ -207,6 +219,7 @@ class RenderingPipelineFactoryImpl(
      * 책임:
      * - ViewportManager 리셋
      * - RenderCache 리셋
+     * - PaintPool 정리 (DOCUNOTE-69)
      * - 참조 해제 (메모리 누수 방지)
      *
      * 호출 시점:
@@ -221,6 +234,9 @@ class RenderingPipelineFactoryImpl(
 
         sharedRenderCache?.reset()
         sharedRenderCache = null
+
+        sharedPaintPool?.cleanup()
+        sharedPaintPool = null
 
         Log.d(TAG, "cleanup() - completed")
     }

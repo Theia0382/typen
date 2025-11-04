@@ -72,7 +72,7 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  */
 class RenderingPipeline(
     private val positionCalculator: PositionCalculator,
-    internal val textRenderer: TextRenderer = TextRenderer(positionCalculator),
+    internal val textRenderer: TextRenderer,  // DOCUNOTE-69: Factory에서 PaintPool과 함께 주입
     internal val cursorRenderer: CursorRenderer = CursorRenderer(),
     internal val handwritingRenderer: com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer? = null,  // private → internal (Phase 2 변경)
     private val viewportManager: ViewportManager = ViewportManager(),
