@@ -19,9 +19,9 @@ import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
-import com.starpiece.docunote.presentation.ui.EditorViewModel
-import com.starpiece.docunote.presentation.ui.editor.DocumentManager
-import com.starpiece.docunote.presentation.ui.editor.TextInputViewModel
+import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
+import com.starpiece.docunote.presentation.manager.DocumentManager
+import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
 import com.starpiece.docunote.ui.contextmenu.ContextMenuManager
 import io.mockk.*
 import kotlinx.coroutines.Dispatchers

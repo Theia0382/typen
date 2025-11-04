@@ -4,7 +4,7 @@ import android.view.MotionEvent
 import com.starpiece.docunote.BaseTest
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.R
-import com.starpiece.docunote.presentation.ui.view.MainEditorView
+import com.starpiece.docunote.presentation.view.MainEditorView
 import org.junit.After
 import org.junit.Before
 import org.junit.Test

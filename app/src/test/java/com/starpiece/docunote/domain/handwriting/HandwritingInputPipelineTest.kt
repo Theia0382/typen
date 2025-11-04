@@ -4,8 +4,8 @@ import android.view.MotionEvent
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.DrawingElement
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
-import com.starpiece.docunote.presentation.ui.editor.RenderingViewModel
-import com.starpiece.docunote.presentation.ui.input.HandwritingInputHandler
+import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
+import com.starpiece.docunote.presentation.input.HandwritingInputHandler
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Assert.assertEquals

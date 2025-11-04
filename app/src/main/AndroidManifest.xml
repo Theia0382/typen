@@ -15,7 +15,7 @@
 
         <!-- MVP Phase 1: 메인 편집 Activity -->
         <activity
-            android:name=".presentation.ui.EditorActivity"
+            android:name=".presentation.view.EditorActivity"
             android:exported="true"
             android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize">
@@ -24,17 +24,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <!-- ADB 테스트 명령 수신기 (Debug 빌드만) -->
-        <receiver
-            android:name=".test.TestCommandReceiver"
-            android:exported="true"
-            android:enabled="true"
-            tools:ignore="ExportedReceiver">
-            <intent-filter>
-                <action android:name="com.starpiece.docunote.TEST_COMMAND" />
-            </intent-filter>
-        </receiver>
 
     </application>
 

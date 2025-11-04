@@ -5,8 +5,8 @@ import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
-import com.starpiece.docunote.presentation.ui.input.InputHandlerManager
-import com.starpiece.docunote.presentation.ui.input.InputMode
+import com.starpiece.docunote.presentation.input.InputHandlerManager
+import com.starpiece.docunote.presentation.input.InputMode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals

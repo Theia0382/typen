@@ -20,8 +20,8 @@ import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.ViewportState
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
-import com.starpiece.docunote.presentation.ui.EditorViewModel
-import com.starpiece.docunote.presentation.ui.editor.CursorViewModel
+import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
+import com.starpiece.docunote.presentation.viewmodel.CursorViewModel
 import com.starpiece.docunote.ui.contextmenu.ContextMenuManager
 import io.mockk.*
 import kotlinx.coroutines.Dispatchers

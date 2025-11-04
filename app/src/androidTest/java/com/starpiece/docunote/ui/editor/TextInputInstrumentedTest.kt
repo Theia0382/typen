@@ -12,8 +12,8 @@ import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import com.starpiece.docunote.R
-import com.starpiece.docunote.presentation.ui.EditorActivity
-import com.starpiece.docunote.presentation.ui.view.MainEditorView
+import com.starpiece.docunote.presentation.view.EditorActivity
+import com.starpiece.docunote.presentation.view.MainEditorView
 import org.hamcrest.Description
 import org.hamcrest.TypeSafeMatcher
 import org.junit.Before

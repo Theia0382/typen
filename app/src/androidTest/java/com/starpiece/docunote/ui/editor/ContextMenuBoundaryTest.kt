@@ -4,7 +4,7 @@ import android.util.Log
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
-import com.starpiece.docunote.presentation.ui.EditorActivity
+import com.starpiece.docunote.presentation.view.EditorActivity
 import com.starpiece.docunote.ui.robots.contextMenu
 import com.starpiece.docunote.ui.robots.editor
 import com.starpiece.docunote.ui.rules.ClipboardRule

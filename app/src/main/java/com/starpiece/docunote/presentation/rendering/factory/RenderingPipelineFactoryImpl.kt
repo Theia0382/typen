@@ -17,9 +17,9 @@ import com.starpiece.docunote.presentation.rendering.layer.HandwritingLayer
 import com.starpiece.docunote.presentation.rendering.layer.LayerManager
 import com.starpiece.docunote.presentation.rendering.layer.TextLayer
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
-import com.starpiece.docunote.presentation.ui.editor.DocumentManager
-import com.starpiece.docunote.presentation.ui.editor.CursorViewModel
-import com.starpiece.docunote.presentation.ui.editor.ParagraphViewModel
+import com.starpiece.docunote.presentation.manager.DocumentManager
+import com.starpiece.docunote.presentation.viewmodel.CursorViewModel
+import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
 
 /**
  * RenderingPipeline Factory 기본 구현
@@ -70,7 +70,7 @@ class RenderingPipelineFactoryImpl(
     // Factory가 관리하는 공유 객체 (DI 컨테이너 역할)
     private var sharedViewportManager: ViewportManager? = null
     private var sharedRenderCache: RenderCache? = null
-    private var sharedPaintPool: com.starpiece.docunote.domain.layout.PaintPool? = null
+    private var sharedPaintPool: com.starpiece.docunote.presentation.layout.PaintPool? = null
 
     /**
      * RenderingPipeline 생성
@@ -107,7 +107,7 @@ class RenderingPipelineFactoryImpl(
             Log.d(TAG, "create() - RenderCache created (single instance)")
         }
 
-        val paintPool = com.starpiece.docunote.domain.layout.PaintPool(positionCalculator).also {
+        val paintPool = com.starpiece.docunote.presentation.layout.PaintPool(positionCalculator).also {
             sharedPaintPool = it
             Log.d(TAG, "create() - PaintPool created (single instance)")
         }
@@ -176,7 +176,7 @@ class RenderingPipelineFactoryImpl(
         positionCalculator: PositionCalculator,
         viewportManager: ViewportManager,
         renderCache: RenderCache,
-        paintPool: com.starpiece.docunote.domain.layout.PaintPool
+        paintPool: com.starpiece.docunote.presentation.layout.PaintPool
     ): LayerManager {
         val layerManager = LayerManager()
 

@@ -8,8 +8,8 @@ import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.presentation.ui.EditorViewModel
-import com.starpiece.docunote.presentation.ui.editor.ParagraphViewModel
+import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
+import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before

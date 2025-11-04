@@ -1,8 +1,5 @@
 package com.starpiece.docunote.domain.layout
 
-import android.graphics.Paint
-import android.graphics.Typeface
-import android.util.Log
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
@@ -239,7 +236,7 @@ interface PositionCalculator {
     fun getParagraphScreenPosition(
         paragraphBounds: RectEMU,
         viewportState: ViewportState
-    ): android.graphics.PointF
+    ): Point2D
 
     /**
      * 문서 좌표 사각형을 화면 좌표 사각형으로 변환 (DOCUNOTE-33 Phase 2)
@@ -270,7 +267,7 @@ interface PositionCalculator {
      * ```
      */
     @Throws(IllegalArgumentException::class)
-    fun documentToScreenRect(rect: RectEMU): android.graphics.RectF
+    fun documentToScreenRect(rect: RectEMU): Rectangle2D
 }
 
 /**
@@ -286,16 +283,22 @@ interface PositionCalculator {
  *
  * @property document 대상 문서
  * @property screenDensity 디바이스 화면 DPI (예: 320.0)
+ * @property textMeasurement 텍스트 측정 구현 (Platform-independent interface)
  *
  * MVP 간소화:
  * - 줌 레벨 1.0 고정
  * - 단순 순차 탐색
  * - Run 레벨 hit test 지원
  * - LayoutEngine 의존성 제거 (간소화를 위해 직접 계산)
+ *
+ * Clean Architecture (DOCUNOTE-70 Phase 0):
+ * - ITextMeasurement 인터페이스 주입으로 Android 의존성 제거
+ * - Domain Layer는 플랫폼 독립적
  */
 class PositionCalculatorImpl(
     private val document: Document,
-    val screenDensity: Float
+    val screenDensity: Float,
+    private val textMeasurement: ITextMeasurement
 ) : PositionCalculator {
 
     // MVP: 줌 레벨 고정 (Phase 3에서 가변으로)
@@ -347,7 +350,7 @@ class PositionCalculatorImpl(
         val emuY = CoordinateSystem.pixelToEMU(clampedY, dpi)
 
         if (BuildConfig.DEBUG) {
-            Log.d("PositionCalculator", "screenToDocumentEMU() - screen($screenX, $screenY) → EMU($emuX, $emuY) [dpi=$dpi]")
+            println("[PositionCalculator] screenToDocumentEMU() - screen($screenX, $screenY) → EMU($emuX, $emuY) [dpi=$dpi]")
         }
 
         // 3. EMU 좌표로 Section 찾기
@@ -387,7 +390,7 @@ class PositionCalculatorImpl(
     override fun getParagraphScreenPosition(
         paragraphBounds: RectEMU,
         viewportState: ViewportState
-    ): android.graphics.PointF {
+    ): Point2D {
         // 현재 구현: ViewportState를 받지만 dpi만 사용
         // 향후: viewport.left, viewport.top을 고려한 offset 계산 가능
 
@@ -397,23 +400,23 @@ class PositionCalculatorImpl(
         )
 
         if (BuildConfig.DEBUG) {
-            Log.d("PositionCalculator", "getParagraphScreenPosition: bounds.left=${paragraphBounds.left}, bounds.top=${paragraphBounds.top} → topLeft.x=${topLeft.x}, topLeft.y=${topLeft.y}")
+            println("[PositionCalculator] getParagraphScreenPosition: bounds.left=${paragraphBounds.left}, bounds.top=${paragraphBounds.top} → topLeft.x=${topLeft.x}, topLeft.y=${topLeft.y}")
         }
 
         // 향후 확장: Viewport offset 적용
         // val adjustedX = topLeft.x - viewportState.viewport.left
         // val adjustedY = topLeft.y - viewportState.viewport.top
 
-        return android.graphics.PointF(topLeft.x, topLeft.y)
+        return Point2D(topLeft.x, topLeft.y)
     }
 
-    override fun documentToScreenRect(rect: RectEMU): android.graphics.RectF {
+    override fun documentToScreenRect(rect: RectEMU): Rectangle2D {
         // 1. 각 꼭짓점을 화면 좌표로 변환
         val topLeft = documentToScreenPixel(rect.left, rect.top)
         val bottomRight = documentToScreenPixel(rect.right, rect.bottom)
 
-        // 2. RectF 생성
-        val screenRect = android.graphics.RectF(
+        // 2. Rectangle2D 생성
+        val screenRect = Rectangle2D(
             topLeft.x,
             topLeft.y,
             bottomRight.x,
@@ -421,7 +424,7 @@ class PositionCalculatorImpl(
         )
 
         if (BuildConfig.DEBUG) {
-            Log.d("PositionCalculator", "documentToScreenRect: EMU($rect) → Screen($screenRect)")
+            println("[PositionCalculator] documentToScreenRect: EMU($rect) → Screen($screenRect)")
         }
 
         return screenRect
@@ -445,7 +448,7 @@ class PositionCalculatorImpl(
         CoordinateValidator.requireValidScreenCoordinate(screenY, "screenY")
 
         if (BuildConfig.DEBUG) {
-            Log.d("PositionCalculator", "hitTest(stateless) - screen=($screenX, $screenY), viewport=${viewportState.viewport}")
+            println("[PositionCalculator] hitTest(stateless) - screen=($screenX, $screenY), viewport=${viewportState.viewport}")
         }
 
         // 1. Screen Space → Content Space 변환 (viewportState 사용)
@@ -459,30 +462,30 @@ class PositionCalculatorImpl(
         val emuX = CoordinateSystem.pixelToEMU(clampedX, viewportState.dpi)
         val emuY = CoordinateSystem.pixelToEMU(clampedY, viewportState.dpi)
 
-        Log.d("PositionCalculator", "  → content=($contentX, $contentY) → EMU=($emuX, $emuY)")
+        println("[PositionCalculator]   → content=($contentX, $contentY) → EMU=($emuX, $emuY)")
 
         // 4. Section 찾기
         val section = findSectionAt(emuY)
         if (section == null) {
-            Log.w("PositionCalculator", "  → No section found (empty document)")
+            println("[PositionCalculator]   → No section found (empty document)")
             return HitTestResult.NoParagraphFound(section = null)
         }
 
         // 5. Paragraph 찾기
         val paragraph = findParagraphAt(section, emuY)
         if (paragraph == null) {
-            Log.w("PositionCalculator", "  → No paragraph found in section ${section.id}")
+            println("[PositionCalculator]   → No paragraph found in section ${section.id}")
             return HitTestResult.NoParagraphFound(section = section)
         }
 
         val paragraphIndex = section.paragraphs.indexOf(paragraph)
         val firstRunText = paragraph.runs.filterIsInstance<Run>().firstOrNull()?.text ?: "(empty)"
-        Log.d("PositionCalculator", "  → Found paragraph[$paragraphIndex] text='$firstRunText'")
+        println("[PositionCalculator]   → Found paragraph[$paragraphIndex] text='$firstRunText'")
 
         // 6. Run 찾기
         val runResult = findRunAt(paragraph, screenX, viewportState)
         if (runResult == null) {
-            Log.w("PositionCalculator", "  → No run found in paragraph")
+            println("[PositionCalculator]   → No run found in paragraph")
             return HitTestResult.NoRunFound(paragraph = paragraph)
         }
 
@@ -491,7 +494,7 @@ class PositionCalculatorImpl(
         // 7. Run 내 offset 계산
         val offset = getOffsetInRun(targetRun, screenX, runStartX)
 
-        Log.d("PositionCalculator", "  → Success: run='${targetRun.text}', offset=$offset")
+        println("[PositionCalculator]   → Success: run='${targetRun.text}', offset=$offset")
 
         return HitTestResult.Success(
             section = section,
@@ -525,7 +528,7 @@ class PositionCalculatorImpl(
         val contentX = screenX
         val contentY = screenY + scrollY - headerHeightPx
 
-        Log.d("PositionCalculator", "screenToContentCoordinatesStateless() - screen($screenX, $screenY) → content($contentX, $contentY) [scrollY=$scrollY]")
+        println("[PositionCalculator] screenToContentCoordinatesStateless() - screen($screenX, $screenY) → content($contentX, $contentY) [scrollY=$scrollY]")
 
         return Pair(contentX, contentY)
     }
@@ -579,11 +582,11 @@ class PositionCalculatorImpl(
     private fun findParagraphAt(section: Section, globalEmuY: Int): Paragraph? {
         val sectionStartY = getSectionStartY(section)
 
-        Log.d("PositionCalculator", "findParagraphAt() - globalEmuY=$globalEmuY, sectionStartY=$sectionStartY")
+        println("[PositionCalculator] findParagraphAt() - globalEmuY=$globalEmuY, sectionStartY=$sectionStartY")
 
         // Section에 Paragraph가 없는 경우
         if (section.paragraphs.isEmpty()) {
-            Log.d("PositionCalculator", "  → Section is empty, returning null")
+            println("[PositionCalculator]   → Section is empty, returning null")
             return null
         }
 
@@ -603,17 +606,17 @@ class PositionCalculatorImpl(
             val paragraphBottom = currentY + paragraphHeight + topOffset
 
             val firstRunText = paragraph.runs.filterIsInstance<Run>().firstOrNull()?.text ?: "(empty)"
-            Log.d("PositionCalculator", "  Paragraph[$index] text='$firstRunText', top=$paragraphTop EMU, bottom=$paragraphBottom EMU, height=$paragraphHeight EMU, offset=$topOffset EMU")
+            println("[PositionCalculator]   Paragraph[$index] text='$firstRunText', top=$paragraphTop EMU, bottom=$paragraphBottom EMU, height=$paragraphHeight EMU, offset=$topOffset EMU")
 
             // 첫 번째 Paragraph인 경우, Y 좌표가 top보다 작으면 첫 줄 위를 터치한 것으로 간주
             if (index == 0 && globalEmuY < paragraphTop) {
-                Log.d("PositionCalculator", "  → Y coordinate above first paragraph, returning first paragraph")
+                println("[PositionCalculator]   → Y coordinate above first paragraph, returning first paragraph")
                 return paragraph
             }
 
             // globalEmuY와 비교 (relativeY 아님 - 이미 글로벌 좌표)
             if (globalEmuY >= paragraphTop && globalEmuY < paragraphBottom) {
-                Log.d("PositionCalculator", "  → Found! Paragraph[$index] (globalEmuY=$globalEmuY)")
+                println("[PositionCalculator]   → Found! Paragraph[$index] (globalEmuY=$globalEmuY)")
                 return paragraph
             }
 
@@ -622,7 +625,7 @@ class PositionCalculatorImpl(
 
         // 모든 Paragraph를 벗어난 경우: 마지막 Paragraph 반환
         // (문서 끝 아래를 터치한 경우, 마지막 줄 끝에 커서를 위치시키기 위함)
-        Log.d("PositionCalculator", "  → Y coordinate beyond all paragraphs, returning last paragraph")
+        println("[PositionCalculator]   → Y coordinate beyond all paragraphs, returning last paragraph")
         return section.paragraphs.lastOrNull()
     }
 
@@ -722,7 +725,7 @@ class PositionCalculatorImpl(
         // Paragraph의 경계 영역 가져오기 (LayoutEngine 없이 직접 계산)
         val paragraphBounds = getParagraphBoundsDirectly(paragraph)
         if (paragraphBounds.isEmpty()) {
-            Log.w("PositionCalculator", "findRunAt: Paragraph bounds empty")
+            println("[PositionCalculator] findRunAt: Paragraph bounds empty")
             return null
         }
 
@@ -731,7 +734,7 @@ class PositionCalculatorImpl(
         val position = getParagraphScreenPosition(paragraphBounds, viewportState)
         val paragraphStartX = position.x
 
-        Log.d("PositionCalculator", "findRunAt: paragraphStartX=$paragraphStartX (from bounds.left=${paragraphBounds.left} EMU)")
+        println("[PositionCalculator] findRunAt: paragraphStartX=$paragraphStartX (from bounds.left=${paragraphBounds.left} EMU)")
 
         // 각 Run의 시작 X 좌표 누적
         var currentX = paragraphStartX
@@ -745,7 +748,7 @@ class PositionCalculatorImpl(
             // Run의 텍스트 폭 측정 (픽셀)
             val runWidth = measureRunWidth(run)
 
-            Log.d("PositionCalculator", "findRunAt: run='${run.text}', currentX=$currentX, runWidth=$runWidth, screenX=$screenX")
+            println("[PositionCalculator] findRunAt: run='${run.text}', currentX=$currentX, runWidth=$runWidth, screenX=$screenX")
 
             // 클릭 위치가 이 Run 범위 내에 있는지 확인
             if (screenX >= currentX && screenX <= currentX + runWidth) {
@@ -788,13 +791,10 @@ class PositionCalculatorImpl(
             return 0
         }
 
-        // Paint 객체 생성 (Run의 서식 적용)
-        val paint = createPaintForRun(run)
-
         // 클릭 위치의 Run 내 상대 X 좌표
         val relativeX = screenX - runStartX
 
-        Log.d("PositionCalculator", "getOffsetInRun: text='${run.text}', relativeX=$relativeX")
+        println("[PositionCalculator] getOffsetInRun: text='${run.text}', relativeX=$relativeX")
 
         // 텍스트 시작 전
         if (relativeX < 0) {
@@ -804,13 +804,13 @@ class PositionCalculatorImpl(
         // 각 문자의 누적 폭을 계산하며 offset 찾기
         var accumulatedWidth = 0f
         for (i in 0 until run.text.length) {
-            val charWidth = paint.measureText(run.text, i, i + 1)
+            val charWidth = textMeasurement.measureTextWidth(run.format, run.text, i, i + 1)
 
-            Log.d("PositionCalculator", "  char[$i]='${run.text[i]}', accumulatedWidth=$accumulatedWidth, charWidth=$charWidth")
+            println("[PositionCalculator]   char[$i]='${run.text[i]}', accumulatedWidth=$accumulatedWidth, charWidth=$charWidth")
 
             // 클릭 위치가 이 문자의 중간보다 왼쪽이면 현재 offset
             if (relativeX < accumulatedWidth + charWidth / 2) {
-                Log.d("PositionCalculator", "  → offset=$i")
+                println("[PositionCalculator]   → offset=$i")
                 return i
             }
 
@@ -818,7 +818,7 @@ class PositionCalculatorImpl(
         }
 
         // 텍스트 끝 이후
-        Log.d("PositionCalculator", "  → offset=${run.text.length} (end)")
+        println("[PositionCalculator]   → offset=${run.text.length} (end)")
         return run.text.length
     }
 
@@ -894,45 +894,6 @@ class PositionCalculatorImpl(
             return 0f
         }
 
-        val paint = createPaintForRun(run)
-        return paint.measureText(run.text)
-    }
-
-    /**
-     * Run의 서식을 적용한 Paint 객체 생성
-     *
-     * Run의 TextFormat을 Android Paint 객체로 변환합니다.
-     * TextRenderer의 createPaint()와 동일한 로직을 사용합니다.
-     *
-     * @param run 대상 Run
-     * @return 서식이 적용된 Paint 객체
-     */
-    private fun createPaintForRun(run: Run): Paint {
-        val format = run.format
-        return Paint().apply {
-            // 스타일 플래그 계산
-            val style = when {
-                format.bold && format.italic -> Typeface.BOLD_ITALIC
-                format.bold -> Typeface.BOLD
-                format.italic -> Typeface.ITALIC
-                else -> Typeface.NORMAL
-            }
-
-            // 폰트 패밀리 및 스타일 설정
-            typeface = Typeface.create(
-                format.fontFamily.toAndroidFontFamily(),
-                style
-            )
-
-            // 폰트 크기 설정
-            // format.fontSize는 Half-points 단위 (22 = 11pt)
-            val fontSizeInPoints = format.fontSize / 2.0f
-            val dpi = getDPI()
-            // 포인트 → 픽셀 변환: points × (DPI / POINTS_PER_INCH)
-            textSize = fontSizeInPoints * (dpi / CoordinateSystem.POINTS_PER_INCH)
-
-            // 안티앨리어싱 활성화
-            isAntiAlias = true
-        }
+        return textMeasurement.measureTextWidth(run.format, run.text)
     }
 }

@@ -1,7 +1,7 @@
 package com.starpiece.docunote.ui.rules
 
 import android.util.Log
-import com.starpiece.docunote.presentation.ui.view.MainEditorView
+import com.starpiece.docunote.presentation.view.MainEditorView
 import com.starpiece.docunote.ui.selection.SelectionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

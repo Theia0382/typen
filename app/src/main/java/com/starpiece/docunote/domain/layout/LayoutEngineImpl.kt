@@ -1,7 +1,5 @@
 package com.starpiece.docunote.domain.layout
 
-import android.content.res.Resources
-import android.util.Log
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
@@ -49,7 +47,8 @@ import com.starpiece.docunote.presentation.rendering.TextRenderer
  * @see RectEMU
  */
 class LayoutEngineImpl(
-    private val textRenderer: TextRenderer? = null
+    private val textRenderer: TextRenderer? = null,
+    private val defaultDpi: Float = 160f
 ) : LayoutEngine {
 
     /**
@@ -261,24 +260,19 @@ class LayoutEngineImpl(
     ): RectEMU? {
         // 1. 유효성 검증
         if (startOffset < 0 || endOffset < startOffset) {
-            Log.w(TAG, "getSelectionBounds() - Invalid selection offsets: [$startOffset, $endOffset)")
             return null
         }
 
         // TextRenderer가 없으면 정밀 측정 불가 (fallback to Paragraph bounds)
         if (textRenderer == null) {
-            Log.w(TAG, "getSelectionBounds() - TextRenderer not available, falling back to paragraph bounds")
             val paragraphBounds = getParagraphBounds(paragraph)
             return if (paragraphBounds == RectEMU.empty()) null else paragraphBounds
         }
 
         // 2. Paragraph bounds 가져오기 (기준점)
         val paragraphBounds = layoutCache[paragraph.id] ?: run {
-            Log.w(TAG, "getSelectionBounds() - Paragraph not found in layoutCache: ${paragraph.id}")
             return null
         }
-
-        Log.d(TAG, "getSelectionBounds() - paragraph=${paragraph.id}, startOffset=$startOffset, endOffset=$endOffset")
 
         // 3. 선택 영역의 Run들 찾기 및 offset 매핑
         val selectedRuns = mutableListOf<Triple<Run, Int, Int>>()  // (run, relativeStart, relativeEnd)
@@ -293,18 +287,14 @@ class LayoutEngineImpl(
                 val relativeStart = maxOf(0, startOffset - currentOffset)
                 val relativeEnd = minOf(runLength, endOffset - currentOffset)
                 selectedRuns.add(Triple(run, relativeStart, relativeEnd))
-                Log.d(TAG, "  Found run in selection: text='${run.text}', relativeStart=$relativeStart, relativeEnd=$relativeEnd")
             }
 
             currentOffset = runEnd
         }
 
         if (selectedRuns.isEmpty()) {
-            Log.w(TAG, "getSelectionBounds() - No runs found in selection range")
             return null
         }
-
-        Log.d(TAG, "  Total runs in selection: ${selectedRuns.size}")
 
         // 4. TextRenderer를 사용한 실제 텍스트 폭 측정
         var accumulatedWidth = 0f
@@ -320,8 +310,6 @@ class LayoutEngineImpl(
                 if (isFirstRun) {
                     selectionStartX += widthBefore
                 }
-
-                Log.d(TAG, "    Run offset: textBefore='$textBefore', widthBefore=$widthBefore px")
             }
 
             // 선택된 부분의 텍스트 폭
@@ -329,12 +317,8 @@ class LayoutEngineImpl(
             val selectedWidth = textRenderer.measureWidthPixel(run, selectedText)
             accumulatedWidth += selectedWidth
 
-            Log.d(TAG, "    Selected text: '$selectedText', width=$selectedWidth px")
-
             isFirstRun = false
         }
-
-        Log.d(TAG, "  Accumulated width: $accumulatedWidth px, selectionStartX=$selectionStartX px")
 
         // 5. EMU 단위로 변환하여 RectEMU 생성
         val currentX = CoordinateSystem.emuToPixel(paragraphBounds.left, getDPI())
@@ -343,9 +327,6 @@ class LayoutEngineImpl(
 
         val leftEMU = pixelsToEMU(leftPixel)
         val rightEMU = pixelsToEMU(rightPixel)
-
-        Log.d(TAG, "  Result bounds: left=$leftEMU EMU, right=$rightEMU EMU, width=${rightEMU - leftEMU} EMU")
-        Log.d(TAG, "  Pixel coordinates: left=$leftPixel px, right=$rightPixel px, width=$accumulatedWidth px")
 
         return RectEMU(
             left = leftEMU,
@@ -369,19 +350,10 @@ class LayoutEngineImpl(
     /**
      * 현재 화면의 DPI를 가져옵니다.
      *
-     * @return DPI 값, 가져올 수 없으면 기본값 (160 DPI)
+     * @return DPI 값 (생성자로 주입됨)
      */
     private fun getDPI(): Float {
-        return try {
-            Resources.getSystem().displayMetrics.densityDpi.toFloat()
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to get DPI from Resources, using default: ${CoordinateSystem.DEFAULT_DPI}", e)
-            CoordinateSystem.DEFAULT_DPI
-        }
-    }
-
-    companion object {
-        private const val TAG = "LayoutEngineImpl"
+        return defaultDpi
     }
 
     // ========================================================================

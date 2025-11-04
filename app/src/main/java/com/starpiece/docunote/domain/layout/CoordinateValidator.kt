@@ -1,6 +1,5 @@
 package com.starpiece.docunote.domain.layout
 
-import android.util.Log
 import com.starpiece.docunote.BuildConfig
 
 /**
@@ -28,8 +27,6 @@ import com.starpiece.docunote.BuildConfig
  * @see CoordinateSystem
  */
 internal object CoordinateValidator {
-
-    private const val TAG = "CoordinateValidator"
 
     // ========================================================================
     // 상수 정의 (CoordinateSystem과 공유)
@@ -286,9 +283,6 @@ internal object CoordinateValidator {
     @Deprecated("Stage 3에서는 검증 후 클램핑하지 않음")
     fun clampScreenCoordinate(value: Float, max: Float, name: String): Float {
         if (value < 0f || value > max) {
-            if (BuildConfig.DEBUG) {
-                Log.w(TAG, "$name out of range [0, $max]: $value (clamping)")
-            }
             return value.coerceIn(0f, max)
         }
         return value
