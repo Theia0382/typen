@@ -215,31 +215,31 @@ class EditorViewModel(
     private val cursorManager: CursorManager,
     private val documentRepository: com.starpiece.docunote.domain.document.repository.DocumentRepository, // 문서 저장소
     val strokeEngine: StrokeEngine, // public: HandwritingInputHandler에서 접근 필요 (Phase 2+)
-    inputHandlerManager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager? = null, // Phase 2: 지연 초기화
+    inputHandlerManager: com.starpiece.docunote.presentation.input.InputHandlerManager? = null, // Phase 2: 지연 초기화
     val selectionManager: SelectionManager, // Phase 5: MainEditorView에서 getSelection() 접근 필요
     private val contextMenuManager: com.starpiece.docunote.ui.contextmenu.ContextMenuManager, // DOCUNOTE-33 Phase 4: Context Menu 관리자
-    private val _documentManager: com.starpiece.docunote.presentation.ui.editor.DocumentManager, // DOCUNOTE-64 Stage 1: 문서 관리자
+    private val _documentManager: com.starpiece.docunote.presentation.manager.DocumentManager, // DOCUNOTE-64 Stage 1: 문서 관리자
     private val _cursorViewModel: CursorViewModel, // DOCUNOTE-64 Stage 2: 커서 관리자
-    private val _textInputViewModel: com.starpiece.docunote.presentation.ui.editor.TextInputViewModel, // DOCUNOTE-64 Stage 3: 텍스트 입력 관리자
-    private val _formattingViewModel: com.starpiece.docunote.presentation.ui.editor.FormattingViewModel, // DOCUNOTE-64 Stage 4: 서식 관리자
+    private val _textInputViewModel: com.starpiece.docunote.presentation.viewmodel.TextInputViewModel, // DOCUNOTE-64 Stage 3: 텍스트 입력 관리자
+    private val _formattingViewModel: com.starpiece.docunote.presentation.viewmodel.FormattingViewModel, // DOCUNOTE-64 Stage 4: 서식 관리자
     private val _paragraphViewModel: ParagraphViewModel // DOCUNOTE-64 Stage 5: 단락 관리자
 ) : ViewModel() {
 
     // Phase 3 Stage 5: Internal getter로 6개 ViewModel 노출 (EditorActivity에서 접근)
-    internal val documentManager: com.starpiece.docunote.presentation.ui.editor.DocumentManager
+    internal val documentManager: com.starpiece.docunote.presentation.manager.DocumentManager
         get() = _documentManager
     internal val cursorViewModel: CursorViewModel
         get() = _cursorViewModel
-    internal val textInputViewModel: com.starpiece.docunote.presentation.ui.editor.TextInputViewModel
+    internal val textInputViewModel: com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
         get() = _textInputViewModel
-    internal val formattingViewModel: com.starpiece.docunote.presentation.ui.editor.FormattingViewModel
+    internal val formattingViewModel: com.starpiece.docunote.presentation.viewmodel.FormattingViewModel
         get() = _formattingViewModel
     internal val paragraphViewModel: ParagraphViewModel
         get() = _paragraphViewModel
 
     // InputHandlerManager (지연 초기화 - 순환 참조 방지)
-    private var _inputHandlerManager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager? = inputHandlerManager
-    private val inputHandlerManager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager
+    private var _inputHandlerManager: com.starpiece.docunote.presentation.input.InputHandlerManager? = inputHandlerManager
+    private val inputHandlerManager: com.starpiece.docunote.presentation.input.InputHandlerManager
         get() = _inputHandlerManager ?: error("InputHandlerManager not initialized. Call setInputHandlerManager() first.")
 
     // 문서 상태
@@ -475,7 +475,7 @@ class EditorViewModel(
      *
      * @param manager InputHandlerManager 인스턴스
      */
-    fun setInputHandlerManager(manager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager) {
+    fun setInputHandlerManager(manager: com.starpiece.docunote.presentation.input.InputHandlerManager) {
         _inputHandlerManager = manager
     }
 
@@ -2106,7 +2106,7 @@ class EditorViewModel(
 class EditorViewModelFactory(
     private val context: Context,
     private val documentRepository: com.starpiece.docunote.domain.document.repository.DocumentRepository,
-    private val viewProvider: com.starpiece.docunote.presentation.ui.input.TextInputViewProvider,
+    private val viewProvider: com.starpiece.docunote.presentation.input.TextInputViewProvider,
     private val editorView: android.view.View // DOCUNOTE-33 Phase 4: MainEditorView for Context Menu
 ) : ViewModelProvider.Factory {
 
@@ -2201,7 +2201,7 @@ class EditorViewModelFactory(
             // DOCUNOTE-64 Stage 1: DocumentManager 생성
             // _document StateFlow를 업데이트하기 위한 콜백 준비 (나중에 ViewModel에서 설정)
             var documentChangedCallback: (Document) -> Unit = { }
-            val documentManager = com.starpiece.docunote.presentation.ui.editor.DocumentManager(
+            val documentManager = com.starpiece.docunote.presentation.manager.DocumentManager(
                 textEditorEngine = textEditorEngine,
                 documentRepository = documentRepository,
                 layoutEngine = layoutEngine,
@@ -2228,7 +2228,7 @@ class EditorViewModelFactory(
             // DOCUNOTE-64 Stage 3: TextInputViewModel 생성
             // Phase 3 Stage 4: onComposingTextUpdated 콜백 추가 (한글 입력 중 조합 표시)
             var composingTextUpdatedCallback: (String) -> Unit = { }
-            val textInputViewModel = com.starpiece.docunote.presentation.ui.editor.TextInputViewModel(
+            val textInputViewModel = com.starpiece.docunote.presentation.viewmodel.TextInputViewModel(
                 textEditorEngine = textEditorEngine,
                 layoutEngine = layoutEngine,
                 viewModelScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main),
@@ -2239,7 +2239,7 @@ class EditorViewModelFactory(
 
             // DOCUNOTE-64 Stage 4: FormattingViewModel 생성
             var formattingViewStateUpdatedCallback: (SimpleTextFormat?, Boolean) -> Unit = { _, _ -> }
-            val formattingViewModel = com.starpiece.docunote.presentation.ui.editor.FormattingViewModel(
+            val formattingViewModel = com.starpiece.docunote.presentation.viewmodel.FormattingViewModel(
                 textEditorEngine = textEditorEngine,
                 selectionManager = selectionManager,
                 viewModelScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main),

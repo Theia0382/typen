@@ -24,7 +24,7 @@ import com.starpiece.docunote.domain.handwriting.StrokeEngine
  *
  * 사용법:
  * ```kotlin
- * val renderingViewModelFactory = EditorViewModelFactory(
+ * val renderingViewModelFactory = RenderingViewModelFactory(
  *     renderingPipeline = viewModel.renderingPipeline,
  *     strokeEngine = viewModel.strokeEngine
  * )
@@ -34,7 +34,7 @@ import com.starpiece.docunote.domain.handwriting.StrokeEngine
  * @param renderingPipeline RenderingPipeline 인스턴스
  * @param strokeEngine StrokeEngine 인스턴스
  */
-class EditorViewModelFactory(
+class RenderingViewModelFactory(
     private val renderingPipeline: RenderingPipeline,
     private val strokeEngine: StrokeEngine
 ) : ViewModelProvider.Factory {

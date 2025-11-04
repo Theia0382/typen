@@ -1,4 +1,4 @@
-package com.starpiece.docunote.presentation.ui
+package com.starpiece.docunote.presentation.view
 
 import com.starpiece.docunote.presentation.viewmodel.CursorViewModel
 import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel

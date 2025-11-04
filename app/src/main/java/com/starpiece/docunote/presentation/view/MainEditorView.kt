@@ -60,7 +60,7 @@ import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
  *
  * 사용 예시:
  * ```xml
- * <com.starpiece.docunote.presentation.ui.view.MainEditorView
+ * <com.starpiece.docunote.presentation.viewmodel.view.MainEditorView
  *     android:id="@+id/main_editor_view"
  *     android:layout_width="match_parent"
  *     android:layout_height="match_parent" />
@@ -165,7 +165,7 @@ class MainEditorView @JvmOverloads constructor(
     /**
      * InputHandlerManager 참조 (Phase 2 손글씨 모듈)
      */
-    private var inputHandlerManager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager? = null
+    private var inputHandlerManager: com.starpiece.docunote.presentation.input.InputHandlerManager? = null
 
     // ===== DOCUNOTE-61: PopupWindow 참조 추가 =====
     /**
@@ -329,7 +329,7 @@ class MainEditorView @JvmOverloads constructor(
      *
      * @param manager InputHandlerManager 인스턴스
      */
-    fun setInputHandlerManager(manager: com.starpiece.docunote.presentation.ui.input.InputHandlerManager) {
+    fun setInputHandlerManager(manager: com.starpiece.docunote.presentation.input.InputHandlerManager) {
         this.inputHandlerManager = manager
     }
 

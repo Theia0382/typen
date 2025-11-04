@@ -24,7 +24,7 @@ import android.widget.LinearLayout
  *
  * 사용 예시:
  * ```xml
- * <com.starpiece.docunote.presentation.ui.view.EditorToolbar
+ * <com.starpiece.docunote.presentation.viewmodel.view.EditorToolbar
  *     android:id="@+id/editor_toolbar"
  *     android:layout_width="match_parent"
  *     android:layout_height="48dp"

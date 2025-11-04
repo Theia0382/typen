@@ -6,7 +6,7 @@ import com.starpiece.docunote.domain.editor.SelectionManager
 import com.starpiece.docunote.domain.editor.SelectionManagerImpl
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.layout.LayoutEngine
-import com.starpiece.docunote.presentation.ui.ClipboardEvent
+import com.starpiece.docunote.presentation.viewmodel.ClipboardEvent
 import com.starpiece.docunote.ui.selection.SelectionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow

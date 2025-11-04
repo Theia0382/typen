@@ -285,8 +285,8 @@ class TestCommandHandler private constructor(
     fun setInputMode(mode: String) {
         scope.launch {
             val inputMode = when (mode.uppercase()) {
-                "TEXT" -> com.starpiece.docunote.presentation.ui.input.InputMode.TextInput
-                "HANDWRITING" -> com.starpiece.docunote.presentation.ui.input.InputMode.HandwritingInput
+                "TEXT" -> com.starpiece.docunote.presentation.input.InputMode.TextInput
+                "HANDWRITING" -> com.starpiece.docunote.presentation.input.InputMode.HandwritingInput
                 else -> {
                     Log.e(TAG, "Invalid input mode: $mode (use TEXT or HANDWRITING)")
                     return@launch

@@ -1,4 +1,4 @@
-package com.starpiece.docunote.presentation.ui
+package com.starpiece.docunote.presentation.view
 
 import android.net.Uri
 import android.os.Bundle
@@ -40,6 +40,16 @@ import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
 import com.starpiece.docunote.presentation.viewmodel.FormattingViewModel
 import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
 import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
+import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
+import com.starpiece.docunote.presentation.viewmodel.EditorViewModelFactory
+import com.starpiece.docunote.presentation.viewmodel.RenderingViewModelFactory
+import com.starpiece.docunote.presentation.init.EditorComponentInitializer
+import com.starpiece.docunote.presentation.init.EditorViews
+import com.starpiece.docunote.presentation.input.TextInputViewProvider
+import com.starpiece.docunote.presentation.input.InvisibleIMEEditText
+import com.starpiece.docunote.presentation.viewstate.SavingState
+import com.starpiece.docunote.presentation.viewstate.EditorViewState
+import com.starpiece.docunote.presentation.viewmodel.ClipboardEvent
 
 /**
  * 메인 편집 Activity (MVP Phase 1 - 3단 레이아웃)
@@ -94,7 +104,7 @@ import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
  * </activity>
  * ```
  */
-class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.presentation.ui.input.TextInputViewProvider {
+class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.presentation.input.TextInputViewProvider {
 
     // ============================================
     // Phase 3 Stage 6: 6개 Specialized ViewModels 직접 선언
@@ -111,10 +121,10 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
     // 6. RenderingViewModel - Rendering pipeline and input modes
 
     // All ViewModels initialized from EditorViewModel's internal instances
-    internal lateinit var documentManager: com.starpiece.docunote.presentation.ui.editor.DocumentManager
+    internal lateinit var documentManager: DocumentManager
     internal lateinit var cursorViewModel: CursorViewModel
-    internal lateinit var textInputViewModel: com.starpiece.docunote.presentation.ui.editor.TextInputViewModel
-    internal lateinit var formattingViewModel: com.starpiece.docunote.presentation.ui.editor.FormattingViewModel
+    internal lateinit var textInputViewModel: TextInputViewModel
+    internal lateinit var formattingViewModel: FormattingViewModel
     internal lateinit var paragraphViewModel: ParagraphViewModel
     internal lateinit var renderingViewModel: RenderingViewModel
 
@@ -150,7 +160,7 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
     // This allows gradual migration without breaking existing initialization logic
 
     // Views (ComponentInitializer 패턴으로 초기화)
-    private lateinit var views: com.starpiece.docunote.presentation.ui.init.EditorViews
+    private lateinit var views: com.starpiece.docunote.presentation.init.EditorViews
     private lateinit var mainEditorView: MainEditorView
     private lateinit var toolbarPanel: ToolbarPanel
     private lateinit var pageThumbnailPanel: PageThumbnailPanel
@@ -207,7 +217,7 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
 
         // 3. Phase 3 Stage 6: Create temporary EditorViewModel to extract specialized ViewModels
         val app = application as DocunoteApplication
-        val editorViewModelFactory = com.starpiece.docunote.presentation.ui.EditorViewModelFactory(
+        val editorViewModelFactory = com.starpiece.docunote.presentation.viewmodel.EditorViewModelFactory(
             context = applicationContext,
             documentRepository = app.documentRepository,
             viewProvider = this,
@@ -226,7 +236,7 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         paragraphViewModel = legacyViewModel.paragraphViewModel
 
         // Create RenderingViewModel via Factory (uses legacyViewModel's renderingPipeline)
-        val renderingViewModelFactory = com.starpiece.docunote.presentation.ui.editor.EditorViewModelFactory(
+        val renderingViewModelFactory = com.starpiece.docunote.presentation.viewmodel.RenderingViewModelFactory(
             renderingPipeline = legacyViewModel.renderingPipeline,
             strokeEngine = legacyViewModel.strokeEngine
         )
@@ -244,7 +254,7 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         }
 
         // 5. EditorViews 구성
-        views = com.starpiece.docunote.presentation.ui.init.EditorViews(
+        views = EditorViews(
             mainEditorView, toolbarPanel, pageThumbnailPanel, editorToolbar, statusBar
         )
         if (BuildConfig.DEBUG) {
@@ -340,7 +350,7 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
                 val handlerClass = Class.forName("com.starpiece.docunote.test.TestCommandHandler")
                 val initializeMethod = handlerClass.getDeclaredMethod(
                     "initialize",
-                    com.starpiece.docunote.presentation.ui.EditorViewModel::class.java
+                    com.starpiece.docunote.presentation.viewmodel.EditorViewModel::class.java
                 )
                 initializeMethod.invoke(null, legacyViewModel)
                 Log.d("EditorActivity", "TestCommandHandler initialized for debugging")
@@ -617,19 +627,19 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
 
                 // 저장 상태
                 when (state.savingState) {
-                    com.starpiece.docunote.presentation.ui.viewstate.SavingState.Idle -> {
+                    com.starpiece.docunote.presentation.viewstate.SavingState.Idle -> {
                         // 정상 상태
                         if (BuildConfig.DEBUG) {
                             Log.d(TAG, "DocumentState: SavingState.Idle")
                         }
                     }
-                    com.starpiece.docunote.presentation.ui.viewstate.SavingState.Saving -> {
+                    com.starpiece.docunote.presentation.viewstate.SavingState.Saving -> {
                         // statusBar.showSaving()  // 미구현
                         if (BuildConfig.DEBUG) {
                             Log.d(TAG, "DocumentState: SavingState.Saving - Saving document...")
                         }
                     }
-                    is com.starpiece.docunote.presentation.ui.viewstate.SavingState.Error -> {
+                    is com.starpiece.docunote.presentation.viewstate.SavingState.Error -> {
                         // statusBar.showError(state.savingState.message)  // 미구현
                         Log.e(TAG, "DocumentState: SavingState.Error - ${state.savingState.message}")
                     }
@@ -752,7 +762,7 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         replaceWith = ReplaceWith("각 ViewModel의 StateFlow를 개별적으로 collect하세요"),
         level = DeprecationLevel.WARNING
     )
-    private fun updateUI(state: com.starpiece.docunote.presentation.ui.state.EditorViewState) {
+    private fun updateUI(state: com.starpiece.docunote.presentation.viewstate.EditorViewState) {
         // 렌더링 (renderVersion이 변경되면 재렌더링)
         if (state.renderVersion > 0) {
             mainEditorView.invalidate()
@@ -778,16 +788,16 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
 
         // 저장 상태
         when (state.savingState) {
-            com.starpiece.docunote.presentation.ui.state.EditorViewState.SavingState.Idle -> {
+            com.starpiece.docunote.presentation.viewstate.EditorViewState.SavingState.Idle -> {
                 // 정상 상태
             }
-            com.starpiece.docunote.presentation.ui.state.EditorViewState.SavingState.Saving -> {
+            com.starpiece.docunote.presentation.viewstate.EditorViewState.SavingState.Saving -> {
                 // Phase 2: statusBar.showSaving()
                 if (BuildConfig.DEBUG) {
                     Log.d("EditorActivity", "Saving document...")
                 }
             }
-            is com.starpiece.docunote.presentation.ui.state.EditorViewState.SavingState.Error -> {
+            is com.starpiece.docunote.presentation.viewstate.EditorViewState.SavingState.Error -> {
                 // Phase 2: statusBar.showError(state.savingState.message)
                 Log.e("EditorActivity", "Save error: ${state.savingState.message}")
             }
@@ -826,8 +836,8 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
      * @param callbacks IME 이벤트 콜백
      * @return 생성된 InvisibleIMEEditText View
      */
-    override fun createInputView(callbacks: com.starpiece.docunote.presentation.ui.input.InvisibleIMEEditText.IMECallbacks): View {
-        return com.starpiece.docunote.presentation.ui.input.InvisibleIMEEditText(this, callbacks).apply {
+    override fun createInputView(callbacks: com.starpiece.docunote.presentation.input.InvisibleIMEEditText.IMECallbacks): View {
+        return com.starpiece.docunote.presentation.input.InvisibleIMEEditText(this, callbacks).apply {
             tag = "InvisibleIMEEditText"
         }
     }

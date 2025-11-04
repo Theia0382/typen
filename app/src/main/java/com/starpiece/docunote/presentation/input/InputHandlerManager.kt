@@ -36,8 +36,8 @@ import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
  */
 class InputHandlerManager(
     private val renderingViewModel: RenderingViewModel,
-    private val textInputViewModel: com.starpiece.docunote.presentation.ui.editor.TextInputViewModel,
-    private val cursorViewModel: com.starpiece.docunote.presentation.ui.editor.CursorViewModel,
+    private val textInputViewModel: com.starpiece.docunote.presentation.viewmodel.TextInputViewModel,
+    private val cursorViewModel: com.starpiece.docunote.presentation.viewmodel.CursorViewModel,
     private val viewModel: EditorViewModel,
     private val viewProvider: TextInputViewProvider
 ) {

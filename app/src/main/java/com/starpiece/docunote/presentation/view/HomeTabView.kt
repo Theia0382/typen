@@ -256,7 +256,7 @@ class HomeTabView(
         Log.d("HomeTabView", "Save button clicked")
 
         // MainActivity의 saveDocument() 호출
-        val activity = tabContentView.context as? com.starpiece.docunote.presentation.ui.EditorActivity
+        val activity = tabContentView.context as? com.starpiece.docunote.presentation.view.EditorActivity
         activity?.saveDocument() ?: Log.e("HomeTabView", "Activity is not EditorActivity")
     }
 
@@ -269,7 +269,7 @@ class HomeTabView(
         Log.d("HomeTabView", "Load button clicked")
 
         // MainActivity의 loadDocument() 호출
-        val activity = tabContentView.context as? com.starpiece.docunote.presentation.ui.EditorActivity
+        val activity = tabContentView.context as? com.starpiece.docunote.presentation.view.EditorActivity
         activity?.loadDocument() ?: Log.e("HomeTabView", "Activity is not EditorActivity")
     }
 

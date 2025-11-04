@@ -15,7 +15,7 @@
 
         <!-- MVP Phase 1: 메인 편집 Activity -->
         <activity
-            android:name=".presentation.ui.EditorActivity"
+            android:name=".presentation.view.EditorActivity"
             android:exported="true"
             android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize">
