@@ -306,6 +306,31 @@ class PaintPool(
     }
 
     /**
+     * 통계 로깅
+     *
+     * 현재 PaintPool 통계를 로그로 출력합니다.
+     * 성능 모니터링 및 디버깅용.
+     *
+     * 출력 내용:
+     * - Paint 풀 크기 및 획득 횟수
+     * - Typeface 캐시 크기 및 히트율
+     * - 캐시 히트/미스 횟수
+     */
+    fun logStatistics() {
+        val stats = getStatistics()
+        android.util.Log.d(TAG, """
+            === PaintPool Statistics ===
+            Paint Pool: ${stats.poolSize} objects, ${stats.acquireCount} acquisitions
+            Typeface Cache: ${stats.cacheSize}/${stats.maxCacheSize} entries
+            Cache Hit Rate: ${(stats.cacheHitRate * 100).toInt()}%
+            Cache Hits: ${stats.typefaceCacheHits}
+            Cache Misses: ${stats.typefaceCacheMisses}
+            Typeface Created: ${stats.typefaceCreationCount}
+            ===========================
+        """.trimIndent())
+    }
+
+    /**
      * 캐시 초기화
      *
      * Typeface 캐시를 모두 제거합니다.
