@@ -520,7 +520,7 @@ class RenderingPipeline(
         // ✅ FIX: getParagraphScreenPosition() 사용 (DRY 준수)
         // PositionCalculator.findRunAt()과 정확히 동일한 좌표 계산
         val viewportState = com.starpiece.docunote.domain.layout.ViewportState(
-            viewport = viewportManager.getViewport(),
+            viewport = com.starpiece.docunote.domain.layout.model.Rectangle2D.from(viewportManager.getViewport()),
             dpi = actualDPI
         )
         val position = positionCalculator.getParagraphScreenPosition(bounds, viewportState)

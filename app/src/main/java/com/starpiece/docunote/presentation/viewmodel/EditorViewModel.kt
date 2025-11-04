@@ -1979,7 +1979,7 @@ class EditorViewModel(
         val viewport = android.graphics.Rect(0, 0, 10000, 10000)
 
         return ViewportState(
-            viewport = viewport,
+            viewport = com.starpiece.docunote.domain.layout.model.Rectangle2D.from(viewport),
             dpi = dpi
         )
     }

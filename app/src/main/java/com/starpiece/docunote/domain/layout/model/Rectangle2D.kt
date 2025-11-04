@@ -53,6 +53,24 @@ data class Rectangle2D(
         fun from(rect: android.graphics.RectF): Rectangle2D {
             return Rectangle2D(rect.left, rect.top, rect.right, rect.bottom)
         }
+
+        /**
+         * android.graphics.Rect에서 변환 (Int → Float)
+         *
+         * 임시 변환 메서드 - 나중에 Presentation Layer로 이동 예정
+         * ViewportState의 Android 의존성 제거를 위해 사용
+         *
+         * @param rect android.graphics.Rect
+         * @return Rectangle2D
+         */
+        fun from(rect: android.graphics.Rect): Rectangle2D {
+            return Rectangle2D(
+                left = rect.left.toFloat(),
+                top = rect.top.toFloat(),
+                right = rect.right.toFloat(),
+                bottom = rect.bottom.toFloat()
+            )
+        }
     }
 
     /**

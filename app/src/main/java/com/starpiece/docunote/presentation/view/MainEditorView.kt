@@ -793,7 +793,7 @@ class MainEditorView @JvmOverloads constructor(
         )
 
         return com.starpiece.docunote.domain.layout.ViewportState(
-            viewport = viewport,
+            viewport = com.starpiece.docunote.domain.layout.model.Rectangle2D.from(viewport),
             dpi = dpi
         )
     }
