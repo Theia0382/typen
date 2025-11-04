@@ -35,6 +35,7 @@ import org.junit.runner.RunWith
 class TextMeasurementTest {
 
     private lateinit var positionCalculator: PositionCalculator
+    private lateinit var paintPool: PaintPool
     private lateinit var textMeasurement: TextMeasurement
 
     @Before
@@ -42,7 +43,8 @@ class TextMeasurementTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val document = Document()
         positionCalculator = PositionCalculatorImpl(document, context.resources.displayMetrics.density)
-        textMeasurement = TextMeasurement(positionCalculator)
+        paintPool = PaintPool(positionCalculator)  // DOCUNOTE-69 Stage 4: PaintPool 주입
+        textMeasurement = TextMeasurement(positionCalculator, paintPool)
     }
 
     // ===== Helper Functions for DPI-Compensated Assertions =====
@@ -459,5 +461,72 @@ class TextMeasurementTest {
 
         assertEquals("Width conversion should match", 100f, widthPixel, 1.0f)
         assertEquals("Height conversion should match", 50f, heightPixel, 1.0f)
+    }
+
+    // ===== DOCUNOTE-69 Stage 4: PaintPool 통계 검증 =====
+
+    @Test
+    fun `PaintPool statistics - no Paint allocation during measurements`() {
+        // 통계 초기화 전 상태 확인
+        val statsBefore = paintPool.getStatistics()
+
+        // 동일한 서식으로 여러 번 측정
+        val format = TextFormat(fontSize = 28, fontFamily = FontFamily.SANS_SERIF, bold = false)
+        repeat(10) {
+            textMeasurement.measureHeightPixel(format)
+            textMeasurement.measureWidthPixel(format, "Test")
+        }
+
+        val statsAfter = paintPool.getStatistics()
+
+        // Paint 획득 횟수 증가 확인
+        assertEquals(
+            "Paint acquisition count should increase by 20 (10 height + 10 width measurements)",
+            20,
+            (statsAfter.acquireCount - statsBefore.acquireCount).toInt()
+        )
+
+        // Typeface는 첫 1회만 생성 (캐시 히트)
+        assertTrue(
+            "Typeface creation should be minimal (1-2 max)",
+            (statsAfter.typefaceCreationCount - statsBefore.typefaceCreationCount) <= 2
+        )
+
+        // 캐시 히트율 검증 (두 번째 이후는 모두 캐시 히트)
+        assertTrue(
+            "Cache hit rate should be high after warm-up",
+            statsAfter.cacheHitRate > 0.8f
+        )
+    }
+
+    @Test
+    fun `PaintPool statistics - different formats use different typefaces`() {
+        val statsBefore = paintPool.getStatistics()
+
+        // 3가지 다른 서식으로 측정
+        val formats = listOf(
+            TextFormat(fontSize = 28, fontFamily = FontFamily.SANS_SERIF, bold = true),
+            TextFormat(fontSize = 28, fontFamily = FontFamily.SERIF, bold = false),
+            TextFormat(fontSize = 28, fontFamily = FontFamily.MONOSPACE, italic = true)
+        )
+
+        formats.forEach { format ->
+            textMeasurement.measureHeightPixel(format)
+        }
+
+        val statsAfter = paintPool.getStatistics()
+
+        // 3가지 Typeface 생성 확인
+        assertEquals(
+            "Should create 3 different typefaces",
+            3,
+            (statsAfter.typefaceCreationCount - statsBefore.typefaceCreationCount).toInt()
+        )
+
+        // 캐시 크기 증가 확인
+        assertTrue(
+            "Cache size should increase",
+            statsAfter.cacheSize > statsBefore.cacheSize
+        )
     }
 }

@@ -687,61 +687,22 @@ class RenderingPipeline(
             // 커서가 위치한 Run까지의 모든 이전 Run 너비 누적
             var currentX = paragraphTopLeft.x
 
-            for (run in paragraph.runs) {
-                if (run == targetRun) {
-                    // 타겟 Run 발견 - offset만큼의 텍스트 너비 추가
-                    if (run is Run) {
-                        val paint = createPaintForRun(run)
-
-                        // offsetInRun까지의 텍스트 너비 측정
-                        val textBeforeCursor = if (offsetInRun > 0 && offsetInRun <= run.text.length) {
-                            run.text.substring(0, offsetInRun)
-                        } else {
-                            ""
-                        }
-                        val widthBeforeCursor = paint.measureText(textBeforeCursor)
-                        cursorX = currentX + widthBeforeCursor
-
-                        Log.d("RenderingPipeline", "Cursor in run: text='${run.text}', offset=$offsetInRun, textBefore='$textBeforeCursor', width=$widthBeforeCursor")
-                    }
-                    break
-                }
-
-                // 이전 Run의 너비 누적
-                if (run is Run) {
-                    val runSize = textRenderer.measureText(run, actualDPI)
-                    val runWidthPixel = CoordinateSystem.emuToPixel(runSize.width, actualDPI)
-                    currentX += runWidthPixel
-                }
-            }
+            // DOCUNOTE-69 Stage 4: createPaintForRun() 제거됨
+            // 이 deprecated 메서드는 향후 완전히 제거될 예정
+            Log.w("RenderingPipeline", "renderCursor() is deprecated - cannot calculate cursor position without createPaintForRun()")
+            return
         } else {
             // Run이 null이거나 찾을 수 없는 경우: Paragraph 시작 위치
             Log.w("RenderingPipeline", "renderCursor() - run not found or null, using paragraph start")
         }
 
         // 2. 커서 높이 계산 (폰트 메트릭 기반)
-        val cursorHeight = if (targetRun != null && targetRun is Run) {
-            // 타겟 Run의 폰트 메트릭 사용
-            val paint = createPaintForRun(targetRun)
-            val metrics = paint.fontMetrics
-            metrics.descent - metrics.ascent  // ascent(음수) ~ descent(양수)
-        } else {
-            // Run이 없는 경우: 기본 폰트 크기 사용
-            val defaultPaint = createPaintForRun(null)
-            val metrics = defaultPaint.fontMetrics
-            metrics.descent - metrics.ascent
-        }
+        // DOCUNOTE-69 Stage 4: createPaintForRun() 제거됨
+        val cursorHeight = 0f  // Deprecated method, no longer functional
 
         // 3. 커서 Y 좌표 계산 (baseline 기준)
-        val cursorTopY = if (targetRun != null && targetRun is Run) {
-            val paint = createPaintForRun(targetRun)
-            val metrics = paint.fontMetrics
-            baselineY + metrics.ascent  // baseline에서 ascent만큼 위로 (ascent는 음수)
-        } else {
-            val defaultPaint = createPaintForRun(null)
-            val metrics = defaultPaint.fontMetrics
-            baselineY + metrics.ascent
-        }
+        // DOCUNOTE-69 Stage 4: createPaintForRun() 제거됨
+        val cursorTopY = 0f  // Deprecated method, no longer functional
 
         Log.d("RenderingPipeline", "renderCursor() - x=$cursorX, y=$cursorTopY, height=$cursorHeight, baselineY=$baselineY")
 
@@ -750,40 +711,10 @@ class RenderingPipeline(
         Log.w("RenderingPipeline", "renderCursor() is deprecated - cursor rendering handled by CursorRenderer with SSoT pattern")
     }
 
-    /**
-     * Run을 위한 Paint 생성 (커서 높이 계산용)
-     *
-     * TextRenderer의 createPaint()와 동일한 로직을 사용하여
-     * 커서 높이가 실제 텍스트 높이와 정확히 일치하도록 합니다.
-     *
-     * @param run 대상 Run (null이면 기본 서식 사용)
-     * @return 설정된 Paint 객체
-     */
-    private fun createPaintForRun(run: Run?): Paint {
-        val format = run?.format ?: com.starpiece.docunote.domain.document.model.TextFormat()
-
-        return Paint().apply {
-            // 스타일 플래그 계산
-            val style = when {
-                format.bold && format.italic -> Typeface.BOLD_ITALIC
-                format.bold -> Typeface.BOLD
-                format.italic -> Typeface.ITALIC
-                else -> Typeface.NORMAL
-            }
-
-            // 폰트 패밀리 및 스타일 설정
-            typeface = Typeface.create(
-                format.fontFamily.toAndroidFontFamily(),
-                style
-            )
-
-            // 폰트 크기 설정 (TextRenderer와 동일한 변환 로직, actualDPI 멤버 변수 사용)
-            val fontSizeInPoints = format.fontSize / 2.0f
-            textSize = fontSizeInPoints * (actualDPI / 72f)
-
-            isAntiAlias = true
-        }
-    }
+    // createPaintForRun() 메서드 제거됨 (DOCUNOTE-69 Stage 4)
+    // - 커서 렌더링은 DOCUNOTE-63에서 CursorRenderer로 이동
+    // - renderCursor() 메서드도 Deprecated
+    // - Paint 생성은 PaintPool을 통해 TextRenderer에서 처리
 
     /**
      * Paragraph의 Baseline Y 좌표 조회
