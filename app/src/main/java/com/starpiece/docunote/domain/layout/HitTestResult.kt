@@ -1,10 +1,10 @@
 package com.starpiece.docunote.domain.layout
 
-import android.graphics.PointF
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
+import com.starpiece.docunote.domain.layout.model.Point2D
 
 /**
  * hitTest() 결과를 명시적으로 표현하는 Sealed Class
@@ -44,7 +44,7 @@ sealed class HitTestResult {
      * @property clickedPoint 클릭한 좌표 (global)
      */
     data class OutOfBounds(
-        val clickedPoint: PointF
+        val clickedPoint: Point2D
     ) : HitTestResult()
 
     /**
