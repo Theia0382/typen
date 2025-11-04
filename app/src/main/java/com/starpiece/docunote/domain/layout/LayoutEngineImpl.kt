@@ -1,6 +1,5 @@
 package com.starpiece.docunote.domain.layout
 
-import android.content.res.Resources
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
@@ -48,7 +47,8 @@ import com.starpiece.docunote.presentation.rendering.TextRenderer
  * @see RectEMU
  */
 class LayoutEngineImpl(
-    private val textRenderer: TextRenderer? = null
+    private val textRenderer: TextRenderer? = null,
+    private val defaultDpi: Float = 160f
 ) : LayoutEngine {
 
     /**
@@ -350,14 +350,10 @@ class LayoutEngineImpl(
     /**
      * 현재 화면의 DPI를 가져옵니다.
      *
-     * @return DPI 값, 가져올 수 없으면 기본값 (160 DPI)
+     * @return DPI 값 (생성자로 주입됨)
      */
     private fun getDPI(): Float {
-        return try {
-            Resources.getSystem().displayMetrics.densityDpi.toFloat()
-        } catch (e: Exception) {
-            CoordinateSystem.DEFAULT_DPI
-        }
+        return defaultDpi
     }
 
     // ========================================================================

@@ -2150,8 +2150,11 @@ class EditorViewModelFactory(
             // TextRenderer 생성 (LayoutEngine에서 정밀 텍스트 폭 측정용)
             val textRenderer = com.starpiece.docunote.presentation.rendering.TextRenderer(positionCalculator, paintPool)
 
-            // LayoutEngine 생성 (DOCUNOTE-58: TextRenderer 주입)
-            val layoutEngine = LayoutEngineImpl(textRenderer)
+            // DPI 추출 (DOCUNOTE-70 Step 4: LayoutEngine에 주입)
+            val densityDpi = context.resources.displayMetrics.densityDpi.toFloat()
+
+            // LayoutEngine 생성 (DOCUNOTE-58: TextRenderer 주입, DOCUNOTE-70: DPI 주입)
+            val layoutEngine = LayoutEngineImpl(textRenderer, densityDpi)
 
             // 초기 레이아웃 계산
             layoutEngine.calculateLayout(document)
