@@ -1,10 +1,13 @@
-package com.starpiece.docunote.domain.layout
+package com.starpiece.docunote.presentation.layout
 
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.util.LruCache
 import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
+import com.starpiece.docunote.domain.layout.CoordinateSystem
 
 /**
  * Paint 객체 풀 관리자
@@ -16,8 +19,8 @@ import com.starpiece.docunote.domain.document.model.TextFormat
  * - 통계 수집
  *
  * Clean Architecture 위치:
- * - Domain Layer (domain/layout)
- * - TextMeasurement, TextRenderer에서 사용
+ * - Presentation Layer (presentation/layout)
+ * - AndroidTextMeasurement, TextRenderer에서 사용
  *
  * 성능 목표:
  * - Paint 생성 비용 100% 제거
@@ -40,9 +43,9 @@ import com.starpiece.docunote.domain.document.model.TextFormat
  * @property maxPoolSize Paint 풀 크기 (기본 10)
  * @property maxTypefaceCache Typeface 캐시 크기 (기본 20)
  *
- * @see TextRenderer
- * @see TextMeasurement
- * @see HandwritingRenderer (유사 패턴)
+ * @see com.starpiece.docunote.presentation.rendering.TextRenderer
+ * @see AndroidTextMeasurement
+ * @see com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
  */
 class PaintPool(
     private val positionCalculator: PositionCalculator,

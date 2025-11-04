@@ -1347,9 +1347,9 @@ class EditorViewModel(
                 }
                 contextMenuManager.showContextMenu(
                     anchor = anchorView,
-                    x = selectionBoundsScreen.centerX(),
-                    y = selectionBoundsScreen.centerY(),
-                    selectionBounds = selectionBoundsScreen,
+                    x = selectionBoundsScreen.centerX,
+                    y = selectionBoundsScreen.centerY,
+                    selectionBounds = selectionBoundsScreen.toAndroidRectF(),
                     menuItems = menuItems,
                     onAction = { action -> handleMenuAction(action) }
                 )
@@ -2008,13 +2008,15 @@ class EditorViewModel(
                 return android.graphics.RectF(0f, 0f, 100f, 20f)
             }
 
-            // ✅ PositionCalculator로 화면 좌표 변환 위임
+            // ✅ PositionCalculator로 화면 좌표 변환 위임 (Rectangle2D 반환)
             val screenBounds = positionCalculator.documentToScreenRect(selectionBoundsEMU)
 
             if (BuildConfig.DEBUG) {
             Log.d(TAG, "getSelectionBounds: EMU=$selectionBoundsEMU → Screen=$screenBounds")
             }
-            return screenBounds
+
+            // ✅ Rectangle2D → RectF 변환
+            return screenBounds.toAndroidRectF()
 
         } catch (e: Exception) {
             Log.e(TAG, "Error in getSelectionBounds", e)
@@ -2071,12 +2073,33 @@ class EditorViewModelFactory(
             // 빈 문서 생성
             val document = Document.createEmpty()
 
-            // PositionCalculator 생성
+            // PositionCalculator 생성 (DOCUNOTE-70 Phase 0: Clean Architecture)
             val screenDensity = context.resources.displayMetrics.density
-            val positionCalculator = PositionCalculatorImpl(document, screenDensity)
 
-            // PaintPool 생성 (DOCUNOTE-69: Paint 풀링 최적화)
-            val paintPool = com.starpiece.docunote.domain.layout.PaintPool(positionCalculator)
+            // 순환 의존성 해결을 위한 2단계 초기화:
+            // 1) 임시 textMeasurement로 PositionCalculator 생성
+            // 2) 실제 PaintPool과 AndroidTextMeasurement 생성
+            // 3) PositionCalculator에 최종 textMeasurement 설정 (향후 개선)
+
+            // 임시 텍스트 측정 (초기화용)
+            val tempTextMeasurement = object : com.starpiece.docunote.domain.layout.ITextMeasurement {
+                override fun measureTextWidth(format: com.starpiece.docunote.domain.document.model.TextFormat, text: String): Float = 0f
+                override fun getTextHeight(format: com.starpiece.docunote.domain.document.model.TextFormat): Float = 0f
+                override fun measureTextWidth(format: com.starpiece.docunote.domain.document.model.TextFormat, text: String, start: Int, end: Int): Float = 0f
+            }
+
+            // 임시 PositionCalculator 생성
+            val positionCalculator = PositionCalculatorImpl(document, screenDensity, tempTextMeasurement)
+
+            // PaintPool 생성 (실제 PositionCalculator 사용)
+            val paintPool = com.starpiece.docunote.presentation.layout.PaintPool(positionCalculator)
+
+            // 최종 AndroidTextMeasurement 생성 (실제 PaintPool 사용)
+            val textMeasurement: com.starpiece.docunote.domain.layout.ITextMeasurement =
+                com.starpiece.docunote.presentation.layout.AndroidTextMeasurement(positionCalculator, paintPool)
+
+            // TODO DOCUNOTE-70: PositionCalculator에 최종 textMeasurement 설정하는 setter 추가 필요
+            // 현재는 layoutEngine이 직접 textRenderer를 사용하므로 문제없음
 
             // TextRenderer 생성 (LayoutEngine에서 정밀 텍스트 폭 측정용)
             val textRenderer = com.starpiece.docunote.presentation.rendering.TextRenderer(positionCalculator, paintPool)

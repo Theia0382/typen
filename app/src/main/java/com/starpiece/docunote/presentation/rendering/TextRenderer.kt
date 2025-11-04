@@ -58,16 +58,17 @@ import com.starpiece.docunote.domain.layout.PositionCalculator
  */
 class TextRenderer(
     private val positionCalculator: PositionCalculator,
-    private val paintPool: com.starpiece.docunote.domain.layout.PaintPool
+    private val paintPool: com.starpiece.docunote.presentation.layout.PaintPool
 ) {
     /**
      * TextMeasurement 인스턴스
      *
      * DOCUNOTE-65: 텍스트 측정 로직 중복 제거
      * DOCUNOTE-69: PaintPool 전달하여 Paint 재사용
+     * DOCUNOTE-70: AndroidTextMeasurement로 구현 (Presentation Layer)
      * 모든 측정 메서드가 이 인스턴스에 위임됩니다.
      */
-    private val textMeasurement = com.starpiece.docunote.domain.layout.TextMeasurement(positionCalculator, paintPool)
+    private val textMeasurement = com.starpiece.docunote.presentation.layout.AndroidTextMeasurement(positionCalculator, paintPool)
     /**
      * Run 렌더링
      *
@@ -114,15 +115,22 @@ class TextRenderer(
      * Run의 텍스트가 차지하는 화면 크기를 측정합니다.
      * LayoutEngine에서 정확한 레이아웃 계산 시 사용됩니다.
      *
-     * DOCUNOTE-65 Phase 2: TextMeasurement에 위임
+     * DOCUNOTE-70 Phase 0: ITextMeasurement 사용
      *
      * @param run 측정할 Run
-     * @param dpi 화면 DPI (픽셀 → EMU 변환용, 필수) - 하위 호환성을 위해 유지되지만 내부적으로는 사용되지 않음
+     * @param dpi 화면 DPI (픽셀 → EMU 변환용, 필수)
      * @return 텍스트 크기 (EMU 단위)
      */
     fun measureText(run: Run, dpi: Float): SizeEMU {
-        val size = textMeasurement.measureText(run)
-        return SizeEMU(size.width, size.height)
+        // 픽셀로 측정
+        val widthPixel = textMeasurement.measureTextWidth(run.format, run.text)
+        val heightPixel = textMeasurement.getTextHeight(run.format)
+
+        // 픽셀 → EMU 변환
+        val widthEMU = CoordinateSystem.pixelToEMU(widthPixel, dpi)
+        val heightEMU = CoordinateSystem.pixelToEMU(heightPixel, dpi)
+
+        return SizeEMU(widthEMU, heightEMU)
     }
 
     /**
@@ -130,26 +138,32 @@ class TextRenderer(
      *
      * 레이아웃 계산 시 높이만 필요한 경우 사용합니다.
      *
-     * DOCUNOTE-65 Phase 2: TextMeasurement에 위임
+     * DOCUNOTE-70 Phase 0: ITextMeasurement 사용
      *
      * @param run 측정할 Run
-     * @param dpi 화면 DPI (필수) - 하위 호환성을 위해 유지되지만 내부적으로는 사용되지 않음
+     * @param dpi 화면 DPI (필수)
      * @return 텍스트 높이 (EMU 단위)
      */
-    fun measureHeight(run: Run, dpi: Float): Int = textMeasurement.measureHeight(run)
+    fun measureHeight(run: Run, dpi: Float): Int {
+        val heightPixel = textMeasurement.getTextHeight(run.format)
+        return CoordinateSystem.pixelToEMU(heightPixel, dpi)
+    }
 
     /**
      * Run 텍스트 너비만 측정 (최적화)
      *
      * 레이아웃 계산 시 너비만 필요한 경우 사용합니다.
      *
-     * DOCUNOTE-65 Phase 2: TextMeasurement에 위임
+     * DOCUNOTE-70 Phase 0: ITextMeasurement 사용
      *
      * @param run 측정할 Run
-     * @param dpi 화면 DPI (필수) - 하위 호환성을 위해 유지되지만 내부적으로는 사용되지 않음
+     * @param dpi 화면 DPI (필수)
      * @return 텍스트 너비 (EMU 단위)
      */
-    fun measureWidth(run: Run, dpi: Float): Int = textMeasurement.measureWidth(run)
+    fun measureWidth(run: Run, dpi: Float): Int {
+        val widthPixel = textMeasurement.measureTextWidth(run.format, run.text)
+        return CoordinateSystem.pixelToEMU(widthPixel, dpi)
+    }
 
     /**
      * SimpleTextFormat의 텍스트 높이 측정 (픽셀)
@@ -157,13 +171,15 @@ class TextRenderer(
      * 주로 빈 Paragraph에서 커서 높이를 계산할 때 사용됩니다.
      * currentFormat을 기반으로 커서 크기를 정확히 반영합니다.
      *
-     * DOCUNOTE-65 Phase 2: TextMeasurement에 위임
+     * DOCUNOTE-70 Phase 0: ITextMeasurement 사용
      *
      * @param format SimpleTextFormat (현재 편집 서식)
      * @return 텍스트 높이 (픽셀, descent - ascent)
      */
-    fun measureHeightPixel(format: com.starpiece.docunote.domain.editor.model.SimpleTextFormat): Float =
-        textMeasurement.measureHeightPixel(format)
+    fun measureHeightPixel(format: com.starpiece.docunote.domain.editor.model.SimpleTextFormat): Float {
+        val textFormat = simpleFormatToTextFormat(format)
+        return textMeasurement.getTextHeight(textFormat)
+    }
 
     /**
      * Run의 텍스트 높이 측정 (픽셀)
@@ -171,12 +187,14 @@ class TextRenderer(
      * 오버로드: Run을 받아 직접 높이를 픽셀로 반환합니다.
      * 커서가 Run 위에 있을 때 사용합니다.
      *
-     * DOCUNOTE-65 Phase 2: TextMeasurement에 위임
+     * DOCUNOTE-70 Phase 0: ITextMeasurement 사용
      *
      * @param run 측정할 Run
      * @return 텍스트 높이 (픽셀, Float)
      */
-    fun measureHeightPixel(run: Run): Float = textMeasurement.measureHeightPixel(run)
+    fun measureHeightPixel(run: Run): Float {
+        return textMeasurement.getTextHeight(run.format)
+    }
 
     /**
      * SimpleTextFormat으로부터 텍스트 ascent를 계산합니다 (픽셀).
@@ -184,23 +202,29 @@ class TextRenderer(
      * 주로 빈 Paragraph에서 커서의 top Y 좌표를 계산할 때 사용됩니다.
      * baseline + ascent = top (ascent는 음수)
      *
-     * DOCUNOTE-65 Phase 2: TextMeasurement에 위임
+     * DOCUNOTE-70 Phase 0: ITextMeasurement 사용
      *
      * @param format SimpleTextFormat (현재 편집 서식)
      * @return 텍스트 ascent (픽셀, 음수)
      */
-    fun measureAscentPixel(format: com.starpiece.docunote.domain.editor.model.SimpleTextFormat): Float =
-        textMeasurement.measureAscentPixel(format)
+    fun measureAscentPixel(format: com.starpiece.docunote.domain.editor.model.SimpleTextFormat): Float {
+        val textFormat = simpleFormatToTextFormat(format)
+        val paint = paintPool.acquirePaint(textFormat)
+        return paint.fontMetrics.ascent
+    }
 
     /**
      * Run의 서식으로부터 텍스트 ascent를 계산합니다 (픽셀).
      *
-     * DOCUNOTE-65 Phase 2: TextMeasurement에 위임
+     * DOCUNOTE-70 Phase 0: ITextMeasurement 사용
      *
      * @param run Run 객체
      * @return 텍스트 ascent (픽셀, 음수)
      */
-    fun measureAscentPixel(run: Run): Float = textMeasurement.measureAscentPixel(run)
+    fun measureAscentPixel(run: Run): Float {
+        val paint = paintPool.acquirePaint(run.format)
+        return paint.fontMetrics.ascent
+    }
 
     /**
      * Run의 텍스트 너비 측정 (픽셀)
@@ -208,13 +232,15 @@ class TextRenderer(
      * 커서 X 좌표 계산 시 사용됩니다.
      * Run의 서식(폰트, 크기, Bold, Italic)을 반영하여 정확한 너비를 측정합니다.
      *
-     * DOCUNOTE-65 Phase 2: TextMeasurement에 위임
+     * DOCUNOTE-70 Phase 0: ITextMeasurement 사용
      *
      * @param run 측정할 Run
      * @param text 측정할 텍스트 (Run.text의 일부일 수 있음)
      * @return 텍스트 너비 (픽셀)
      */
-    fun measureWidthPixel(run: Run, text: String): Float = textMeasurement.measureWidthPixel(run, text)
+    fun measureWidthPixel(run: Run, text: String): Float {
+        return textMeasurement.measureTextWidth(run.format, text)
+    }
 
     /**
      * Composing 텍스트 렌더링 (IME 조합 중)

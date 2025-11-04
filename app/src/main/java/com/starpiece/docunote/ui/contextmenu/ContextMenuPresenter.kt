@@ -123,12 +123,13 @@ class ContextMenuPresenter(
             return null
         }
 
-        // 2. 문서 좌표 → 화면 좌표 변환
+        // 2. 문서 좌표 → 화면 좌표 변환 (Rectangle2D → RectF)
         val screenBounds = positionCalculator.documentToScreenRect(documentBounds)
 
         Log.d(TAG, "getSelectionBounds: documentBounds=$documentBounds → screenBounds=$screenBounds")
 
-        return screenBounds
+        // 3. Rectangle2D → RectF 변환
+        return screenBounds.toAndroidRectF()
     }
 
     companion object {
