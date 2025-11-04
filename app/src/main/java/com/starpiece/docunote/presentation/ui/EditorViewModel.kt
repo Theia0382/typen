@@ -2075,8 +2075,11 @@ class EditorViewModelFactory(
             val screenDensity = context.resources.displayMetrics.density
             val positionCalculator = PositionCalculatorImpl(document, screenDensity)
 
+            // PaintPool 생성 (DOCUNOTE-69: Paint 풀링 최적화)
+            val paintPool = com.starpiece.docunote.domain.layout.PaintPool(positionCalculator)
+
             // TextRenderer 생성 (LayoutEngine에서 정밀 텍스트 폭 측정용)
-            val textRenderer = com.starpiece.docunote.presentation.rendering.TextRenderer(positionCalculator)
+            val textRenderer = com.starpiece.docunote.presentation.rendering.TextRenderer(positionCalculator, paintPool)
 
             // LayoutEngine 생성 (DOCUNOTE-58: TextRenderer 주입)
             val layoutEngine = LayoutEngineImpl(textRenderer)
@@ -2099,6 +2102,7 @@ class EditorViewModelFactory(
             val handwritingRenderer = com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer(dpi)
             val renderingPipeline = RenderingPipeline(
                 positionCalculator = positionCalculator,
+                textRenderer = textRenderer,  // DOCUNOTE-69: TextRenderer 명시적 전달
                 handwritingRenderer = handwritingRenderer
             )
 

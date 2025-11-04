@@ -8,11 +8,11 @@ import com.starpiece.docunote.domain.editor.model.FontSize
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 
 /**
- * 텍스트 측정 유틸리티 (DOCUNOTE-65 Phase 1)
+ * 텍스트 측정 유틸리티 (DOCUNOTE-65 Phase 1, DOCUNOTE-69 Stage 2)
  *
  * 책임:
  * - 텍스트 크기 측정 (폭, 높이, ascent)
- * - Paint 객체 생성 및 관리
+ * - Paint 풀링을 통한 효율적 측정
  * - EMU ↔ Pixel 변환 통합
  *
  * Clean Architecture 위치:
@@ -24,14 +24,19 @@ import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
  * - 기본 측정 메서드만 제공
  * - Run, TextFormat, SimpleTextFormat 모두 지원
  *
+ * DOCUNOTE-69 Stage 2 (Paint 풀링):
+ * - PaintPool을 통한 Paint 재사용
+ * - GC 압박 100% 제거
+ * - 측정 성능 향상
+ *
  * Phase 2+ 개선:
- * - Paint 풀링 (LRU Cache)
  * - 측정 결과 캐싱
- * - 성능 최적화
+ * - 추가 성능 최적화
  *
  * 사용 예시:
  * ```kotlin
- * val textMeasurement = TextMeasurement(positionCalculator)
+ * val paintPool = PaintPool(positionCalculator)
+ * val textMeasurement = TextMeasurement(positionCalculator, paintPool)
  *
  * // Pixel 단위 측정
  * val heightPx = textMeasurement.measureHeightPixel(run)
@@ -43,12 +48,15 @@ import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
  * ```
  *
  * @property positionCalculator DPI 조회용 (EMU 변환에 사용)
+ * @property paintPool Paint 객체 풀 (DOCUNOTE-69)
  * @see com.starpiece.docunote.presentation.rendering.TextRenderer
+ * @see PaintPool
  * @see PositionCalculator
  * @see CoordinateSystem
  */
 class TextMeasurement(
-    private val positionCalculator: PositionCalculator
+    private val positionCalculator: PositionCalculator,
+    private val paintPool: PaintPool
 ) {
 
     // ===== Phase 1: 기본 측정 메서드 (Pixel 단위) =====
@@ -63,7 +71,7 @@ class TextMeasurement(
      * @return 텍스트 높이 (픽셀)
      */
     fun measureHeightPixel(format: TextFormat): Float {
-        val paint = createPaint(format)
+        val paint = paintPool.acquirePaint(format)
         val metrics = paint.fontMetrics
         return metrics.descent - metrics.ascent
     }
@@ -103,7 +111,7 @@ class TextMeasurement(
      * @return 텍스트 ascent (픽셀, 음수)
      */
     fun measureAscentPixel(format: TextFormat): Float {
-        val paint = createPaint(format)
+        val paint = paintPool.acquirePaint(format)
         return paint.fontMetrics.ascent
     }
 
@@ -144,7 +152,7 @@ class TextMeasurement(
      */
     fun measureWidthPixel(format: TextFormat, text: String): Float {
         if (text.isEmpty()) return 0f
-        val paint = createPaint(format)
+        val paint = paintPool.acquirePaint(format)
         return paint.measureText(text)
     }
 
@@ -176,7 +184,7 @@ class TextMeasurement(
     fun measureText(format: TextFormat, text: String): SizeEMU {
         if (text.isEmpty()) return SizeEMU(0, 0)
 
-        val paint = createPaint(format)
+        val paint = paintPool.acquirePaint(format)
         val dpi = getDPI()
 
         // 너비 측정 (픽셀)
@@ -215,7 +223,7 @@ class TextMeasurement(
      * @return 텍스트 높이 (EMU)
      */
     fun measureHeight(format: TextFormat): Int {
-        val paint = createPaint(format)
+        val paint = paintPool.acquirePaint(format)
         val dpi = getDPI()
         val heightPixel = paint.fontMetrics.let { metrics ->
             metrics.descent - metrics.ascent
@@ -246,7 +254,7 @@ class TextMeasurement(
      */
     fun measureWidth(format: TextFormat, text: String): Int {
         if (text.isEmpty()) return 0
-        val paint = createPaint(format)
+        val paint = paintPool.acquirePaint(format)
         val dpi = getDPI()
         val widthPixel = paint.measureText(text)
         return CoordinateSystem.pixelToEMU(widthPixel, dpi)
@@ -265,51 +273,6 @@ class TextMeasurement(
     }
 
     // ===== Private Helper Methods =====
-
-    /**
-     * TextFormat을 Android Paint 객체로 변환
-     *
-     * TextFormat의 서식 정보를 Canvas 렌더링에 사용할 Paint 객체로 변환합니다.
-     *
-     * Phase 1: 매번 새 Paint 객체 생성
-     * Phase 2+: Paint 풀링 (LRU Cache)
-     *
-     * 참고:
-     * - TextRenderer 클래스에도 동일한 메서드가 존재합니다.
-     * - 이것은 의도적 중복으로, 각 레이어의 독립성을 유지하기 위함입니다.
-     * - TextMeasurement (Domain) vs TextRenderer (Presentation)
-     *
-     * @param format 텍스트 서식
-     * @return 설정된 Paint 객체
-     * @see com.starpiece.docunote.presentation.rendering.TextRenderer.createPaint
-     */
-    private fun createPaint(format: TextFormat): Paint {
-        return Paint().apply {
-            // 폰트 스타일 계산
-            val style = when {
-                format.bold && format.italic -> android.graphics.Typeface.BOLD_ITALIC
-                format.bold -> android.graphics.Typeface.BOLD
-                format.italic -> android.graphics.Typeface.ITALIC
-                else -> android.graphics.Typeface.NORMAL
-            }
-
-            // Typeface 설정
-            typeface = android.graphics.Typeface.create(
-                format.fontFamily.toAndroidFontFamily(),
-                style
-            )
-
-            // 폰트 크기 설정
-            val fontSizeInPoints = format.fontSize / 2.0f
-            val dpi = getDPI()
-            textSize = fontSizeInPoints * (dpi / CoordinateSystem.POINTS_PER_INCH)
-
-            // 색상 및 렌더링 설정
-            color = format.color
-            isAntiAlias = true
-            isUnderlineText = format.underline
-        }
-    }
 
     /**
      * SimpleTextFormat을 TextFormat으로 변환

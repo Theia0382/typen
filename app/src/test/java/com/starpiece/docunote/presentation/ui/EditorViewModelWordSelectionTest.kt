@@ -76,7 +76,8 @@ class EditorViewModelWordSelectionTest : BaseTest() {
 
         // Mock dependencies that aren't needed for this test
         val mockDocumentRepository = mock(com.starpiece.docunote.domain.document.repository.DocumentRepository::class.java)
-        val textRenderer = com.starpiece.docunote.presentation.rendering.TextRenderer(positionCalculator)
+        val paintPool = com.starpiece.docunote.domain.layout.PaintPool(positionCalculator)  // DOCUNOTE-69: PaintPool 생성
+        val textRenderer = com.starpiece.docunote.presentation.rendering.TextRenderer(positionCalculator, paintPool)
         val handwritingRenderer = HandwritingRenderer(160f)
         renderingPipeline = RenderingPipeline(
             positionCalculator = positionCalculator,
