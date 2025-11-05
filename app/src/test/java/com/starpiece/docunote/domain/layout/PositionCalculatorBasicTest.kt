@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
+import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import org.junit.Before
 import org.junit.Test
 import kotlin.math.abs
@@ -137,7 +138,7 @@ class PositionCalculatorBasicTest : BaseTest() {
         calculator.setScreenSize(2560f, 1600f)
 
         val viewportState = ViewportState(
-            viewport = android.graphics.Rect(0, 0, 2560, 1600),
+            viewport = Rectangle2D(0f, 0f, 2560f, 1600f),
             dpi = dpi
         )
 
@@ -181,7 +182,7 @@ class PositionCalculatorBasicTest : BaseTest() {
     fun `hitTest should be deterministic with same ViewportState`() {
         // Given: Viewport 상태
         val viewportState = ViewportState(
-            viewport = android.graphics.Rect(0, 50, 2560, 1650),
+            viewport = Rectangle2D(0f, 50f, 2560f, 1650f),
             dpi = dpi
         )
 
@@ -197,7 +198,7 @@ class PositionCalculatorBasicTest : BaseTest() {
     fun `hitTest with zero viewport offsets should work correctly`() {
         // Given: Viewport 상태 (헤더 0px, 스크롤 0px)
         val viewportState = ViewportState(
-            viewport = android.graphics.Rect(0, 0, 2560, 1600),
+            viewport = Rectangle2D(0f, 0f, 2560f, 1600f),
             dpi = dpi
         )
 

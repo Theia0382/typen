@@ -1,6 +1,6 @@
 package com.starpiece.docunote.domain.layout
 
-import android.graphics.PointF
+import com.starpiece.docunote.domain.layout.model.Point2D
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
@@ -110,7 +110,7 @@ class HitTestResultTest : BaseTest() {
     @Test
     fun `OutOfBounds 정상 생성 테스트`() {
         // Given
-        val clickedPoint = PointF(1000f, 2000f)
+        val clickedPoint = Point2D(1000f, 2000f)
 
         // When
         val result = HitTestResult.OutOfBounds(clickedPoint)
@@ -169,7 +169,7 @@ class HitTestResultTest : BaseTest() {
     @Test
     fun `isSuccess OutOfBounds 케이스 테스트`() {
         // Given
-        val result = HitTestResult.OutOfBounds(PointF(100f, 200f))
+        val result = HitTestResult.OutOfBounds(Point2D(100f, 200f))
 
         // When & Then
         assertFalse(result.isSuccess())
@@ -231,7 +231,7 @@ class HitTestResultTest : BaseTest() {
     @Test
     fun `toDocumentPositionOrNull OutOfBounds 케이스 null 반환 테스트`() {
         // Given
-        val result = HitTestResult.OutOfBounds(PointF(100f, 200f))
+        val result = HitTestResult.OutOfBounds(Point2D(100f, 200f))
 
         // When
         val position = result.toDocumentPositionOrNull()
@@ -269,7 +269,7 @@ class HitTestResultTest : BaseTest() {
         // Given - 모든 케이스를 처리해야 컴파일 가능
         val results: List<HitTestResult> = listOf(
             HitTestResult.Success(createTestSection(), createTestParagraph(), createTestRun(), 0),
-            HitTestResult.OutOfBounds(PointF(0f, 0f)),
+            HitTestResult.OutOfBounds(Point2D(0f, 0f)),
             HitTestResult.NoParagraphFound(null),
             HitTestResult.NoRunFound(createTestParagraph())
         )
@@ -304,7 +304,7 @@ class HitTestResultTest : BaseTest() {
     @Test
     fun `equals OutOfBounds 케이스 테스트`() {
         // Given
-        val point1 = PointF(100f, 200f)
+        val point1 = Point2D(100f, 200f)
         val point2 = point1 // Same instance
         val result1 = HitTestResult.OutOfBounds(point1)
         val result2 = HitTestResult.OutOfBounds(point2)
@@ -313,8 +313,8 @@ class HitTestResultTest : BaseTest() {
         assertEquals(result1, result2) // Same PointF instance
 
         // Different PointF instances
-        val point3 = PointF(100f, 200f) // Same values as point1
-        val point4 = PointF(150f, 250f) // Different values
+        val point3 = Point2D(100f, 200f) // Same values as point1
+        val point4 = Point2D(150f, 250f) // Different values
         val result3 = HitTestResult.OutOfBounds(point3)
         val result4 = HitTestResult.OutOfBounds(point4)
 
@@ -341,7 +341,7 @@ class HitTestResultTest : BaseTest() {
         // Given
         val results: List<HitTestResult> = listOf(
             HitTestResult.Success(createTestSection(), createTestParagraph(), createTestRun(), 0),
-            HitTestResult.OutOfBounds(PointF(0f, 0f)),
+            HitTestResult.OutOfBounds(Point2D(0f, 0f)),
             HitTestResult.NoParagraphFound(null),
             HitTestResult.NoRunFound(createTestParagraph())
         )
@@ -386,7 +386,7 @@ class HitTestResultTest : BaseTest() {
     @Test
     fun `toString 테스트 - OutOfBounds`() {
         // Given
-        val result = HitTestResult.OutOfBounds(PointF(100f, 200f))
+        val result = HitTestResult.OutOfBounds(Point2D(100f, 200f))
 
         // When
         val string = result.toString()
@@ -400,7 +400,7 @@ class HitTestResultTest : BaseTest() {
     fun `다양한 케이스 타입 체크 테스트`() {
         // Given
         val success = HitTestResult.Success(createTestSection(), createTestParagraph(), createTestRun(), 0)
-        val outOfBounds = HitTestResult.OutOfBounds(PointF(0f, 0f))
+        val outOfBounds = HitTestResult.OutOfBounds(Point2D(0f, 0f))
         val noParagraph = HitTestResult.NoParagraphFound(null)
         val noRun = HitTestResult.NoRunFound(createTestParagraph())
 

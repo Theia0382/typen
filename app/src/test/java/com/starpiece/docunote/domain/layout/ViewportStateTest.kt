@@ -1,6 +1,6 @@
 package com.starpiece.docunote.domain.layout
 
-import android.graphics.Rect
+import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import com.starpiece.docunote.BaseTest
 import org.junit.Test
 import org.junit.Assert.*
@@ -28,7 +28,7 @@ class ViewportStateTest : BaseTest() {
     @Test
     fun `정상 생성 테스트`() {
         // Given
-        val viewport = Rect(0, 0, 1920, 1080)
+        val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
         val dpi = 160f
 
         // When
@@ -43,7 +43,7 @@ class ViewportStateTest : BaseTest() {
     @Test(expected = IllegalArgumentException::class)
     fun `DPI 0 예외 테스트`() {
         // Given
-        val viewport = Rect(0, 0, 1920, 1080)
+        val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
         val dpi = 0f
 
         // When & Then - should throw
@@ -53,7 +53,7 @@ class ViewportStateTest : BaseTest() {
     @Test(expected = IllegalArgumentException::class)
     fun `DPI 음수 예외 테스트`() {
         // Given
-        val viewport = Rect(0, 0, 1920, 1080)
+        val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
         val dpi = -160f
 
         // When & Then - should throw
@@ -63,7 +63,7 @@ class ViewportStateTest : BaseTest() {
     @Test(expected = IllegalArgumentException::class)
     fun `Empty viewport 예외 테스트`() {
         // Given - empty Rect (left >= right OR top >= bottom makes it empty)
-        val viewport = Rect(100, 100, 99, 100) // left > right
+        val viewport = Rectangle2D(100f, 100f, 99f, 100f) // left > right
         val dpi = 160f
 
         // When & Then - should throw
@@ -73,7 +73,7 @@ class ViewportStateTest : BaseTest() {
     @Test
     fun `copy 메서드 기본 동작 테스트`() {
         // Given
-        val original = ViewportState(Rect(0, 0, 1920, 1080), 160f, 1000L)
+        val original = ViewportState(Rectangle2D(0f, 0f, 1920f, 1080f), 160f, 1000L)
 
         // When - copy without parameters (using data class copy)
         val copied = original.copy()
@@ -89,8 +89,8 @@ class ViewportStateTest : BaseTest() {
     @Test
     fun `copy 메서드 파라미터 변경 테스트`() {
         // Given
-        val original = ViewportState(Rect(0, 0, 1920, 1080), 160f, 1000L)
-        val newViewport = Rect(0, 0, 2560, 1440)
+        val original = ViewportState(Rectangle2D(0f, 0f, 1920f, 1080f), 160f, 1000L)
+        val newViewport = Rectangle2D(0f, 0f, 2560f, 1440f)
         val newDpi = 240f
         val newTime = 2000L
 
@@ -108,7 +108,7 @@ class ViewportStateTest : BaseTest() {
     @Test
     fun `capturedAt 기본값 테스트`() {
         // Given
-        val viewport = Rect(0, 0, 1920, 1080)
+        val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
         val dpi = 160f
         val beforeCreate = System.currentTimeMillis()
 
@@ -124,7 +124,7 @@ class ViewportStateTest : BaseTest() {
     @Test
     fun `Rect 불변성 테스트 - 외부 수정이 내부에 영향 없음`() {
         // Given
-        val viewport = Rect(0, 0, 1920, 1080)
+        val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
         val dpi = 160f
         // NOTE: ViewportState constructor does NOT defensive copy
         // So external modification WILL affect internal state
@@ -142,7 +142,7 @@ class ViewportStateTest : BaseTest() {
     @Test
     fun `equals 테스트`() {
         // Given
-        val viewport1 = Rect(0, 0, 1920, 1080)
+        val viewport1 = Rectangle2D(0f, 0f, 1920f, 1080f)
         val viewport2 = viewport1 // Same instance
         val state1 = ViewportState(viewport1, 160f, 1000L)
         val state2 = ViewportState(viewport2, 160f, 1000L)
@@ -155,7 +155,7 @@ class ViewportStateTest : BaseTest() {
         assertNotEquals(state1, state3) // Different DPI
 
         // Also test with separate instances but same values
-        val viewport3 = Rect(0, 0, 1920, 1080) // Different instance, same values
+        val viewport3 = Rectangle2D(0f, 0f, 1920f, 1080f) // Different instance, same values
         val state4 = ViewportState(viewport3, 160f, 1000L)
         assertEquals(state1, state4) // Should be equal (Rect.equals() compares values)
     }
@@ -163,7 +163,7 @@ class ViewportStateTest : BaseTest() {
     @Test
     fun `hashCode 일관성 테스트`() {
         // Given
-        val viewport = Rect(0, 0, 1920, 1080)
+        val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
         val state1 = ViewportState(viewport, 160f, 1000L)
         val state2 = ViewportState(viewport, 160f, 1000L) // Same viewport instance
 
@@ -174,7 +174,7 @@ class ViewportStateTest : BaseTest() {
     @Test
     fun `toString 테스트`() {
         // Given
-        val viewport = Rect(0, 0, 1920, 1080)
+        val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
         val state = ViewportState(viewport, 160f, 1000L)
 
         // When
@@ -189,7 +189,7 @@ class ViewportStateTest : BaseTest() {
     @Test
     fun `다양한 DPI 값 테스트`() {
         // Given
-        val viewport = Rect(0, 0, 1920, 1080)
+        val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
         val dpis = listOf(120f, 160f, 240f, 320f, 480f, 640f)
 
         // When & Then - 모두 정상 생성되어야 함
@@ -203,8 +203,8 @@ class ViewportStateTest : BaseTest() {
     fun `다양한 viewport 크기 테스트`() {
         // Given
         val viewports = listOf(
-            Rect(0, 0, 1920, 1080),  // Full HD
-            Rect(0, 0, 2560, 1440),  // 2K
+            Rectangle2D(0f, 0f, 1920f, 1080f),  // Full HD
+            Rectangle2D(0f, 0f, 2560f, 1440f),  // 2K
             Rect(0, 0, 3840, 2160),  // 4K
             Rect(100, 100, 1920, 1080) // Offset viewport
         )

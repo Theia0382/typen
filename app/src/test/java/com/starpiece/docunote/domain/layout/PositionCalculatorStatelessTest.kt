@@ -1,6 +1,6 @@
 package com.starpiece.docunote.domain.layout
 
-import android.graphics.Rect
+import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
@@ -49,7 +49,7 @@ class PositionCalculatorStatelessTest : BaseTest() {
 
         // ViewportState 생성
         viewportState = ViewportState(
-            viewport = Rect(0, 0, 1000, 1000),
+            viewport = Rectangle2D(0f, 0f, 1000f, 1000f),
             dpi = 320f
         )
     }
@@ -140,12 +140,12 @@ class PositionCalculatorStatelessTest : BaseTest() {
         val screenY = 100f
 
         val viewport1 = ViewportState(
-            viewport = Rect(0, 0, 1000, 1000),
+            viewport = Rectangle2D(0f, 0f, 1000f, 1000f),
             dpi = 320f
         )
 
         val viewport2 = ViewportState(
-            viewport = Rect(0, 100, 1000, 1100), // scrollY = 100
+            viewport = Rectangle2D(0f, 100f, 1000f, 1100f), // scrollY = 100
             dpi = 320f
         )
 

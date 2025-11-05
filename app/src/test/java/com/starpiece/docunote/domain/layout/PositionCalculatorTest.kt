@@ -1,6 +1,6 @@
 package com.starpiece.docunote.domain.layout
 
-import android.graphics.Rect
+import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
@@ -28,7 +28,7 @@ class PositionCalculatorTest : BaseTest() {
 
         // Given: 기본 Viewport 상태
         viewportState = ViewportState(
-            viewport = Rect(0, 0, 1920, 1200),
+            viewport = Rectangle2D(0f, 0f, 1920f, 1200f),
             dpi = 320f
         )
     }

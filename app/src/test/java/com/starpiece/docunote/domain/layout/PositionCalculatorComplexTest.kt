@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import org.junit.Before
 import org.junit.Test
 
@@ -43,7 +44,7 @@ class PositionCalculatorComplexTest : BaseTest() {
         val headerHeight = 96
         val scrollY = 0
         val viewportState = ViewportState(
-            viewport = android.graphics.Rect(0, scrollY, 2560, 1600 + scrollY),
+            viewport = Rectangle2D(0f, scrollY.toFloat(), 2560f, (1600 + scrollY).toFloat()),
             dpi = dpi
         )
 
@@ -62,7 +63,7 @@ class PositionCalculatorComplexTest : BaseTest() {
         // Given: Viewport 상태 (헤더 0px, 스크롤 100px)
         val scrollY = 100
         val viewportState = ViewportState(
-            viewport = android.graphics.Rect(0, scrollY, 2560, 1600 + scrollY),
+            viewport = Rectangle2D(0f, scrollY.toFloat(), 2560f, (1600 + scrollY).toFloat()),
             dpi = dpi
         )
 
@@ -93,7 +94,7 @@ class PositionCalculatorComplexTest : BaseTest() {
         )
 
         val viewportState = ViewportState(
-            viewport = android.graphics.Rect(0, 0, 1920, 1200),
+            viewport = Rectangle2D(0f, 0f, 1920f, 1200f),
             dpi = dpi  // 320f
         )
 
@@ -124,7 +125,7 @@ class PositionCalculatorComplexTest : BaseTest() {
         )
 
         val viewportState = ViewportState(
-            viewport = android.graphics.Rect(0, 0, 2560, 1600),
+            viewport = Rectangle2D(0f, 0f, 2560f, 1600f),
             dpi = dpi
         )
 
