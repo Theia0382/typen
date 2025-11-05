@@ -9,8 +9,10 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
+import kotlin.math.abs
 
 /**
  * PositionCalculator 복잡한 시나리오 테스트
@@ -182,8 +184,8 @@ class PositionCalculatorComplexTest : BaseTest() {
 
         // Then: 빈 rect 반환
         assertThat(screenRect).isNotNull()
-        assertThat(screenRect.width()).isWithin(0.1f).of(0f)
-        assertThat(screenRect.height()).isWithin(0.1f).of(0f)
+        assertEquals(0f, screenRect.width, 0.1f)
+        assertEquals(0f, screenRect.height, 0.1f)
     }
 
     @Test
@@ -202,9 +204,9 @@ class PositionCalculatorComplexTest : BaseTest() {
 
         // Then: 화면 좌표에서도 정사각형 유지 (오차 허용)
         assertThat(screenRect).isNotNull()
-        if (screenRect.width() > 0f && screenRect.height() > 0f) {
-            val aspectRatio = screenRect.width() / screenRect.height()
-            assertThat(aspectRatio).isWithin(0.01f).of(1.0f)
+        if (screenRect.width > 0f && screenRect.height > 0f) {
+            val aspectRatio = screenRect.width / screenRect.height
+            assertEquals(1.0f, aspectRatio, 0.01f)
         }
     }
 

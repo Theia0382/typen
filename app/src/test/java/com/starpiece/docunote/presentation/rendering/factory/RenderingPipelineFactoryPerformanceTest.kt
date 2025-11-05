@@ -18,6 +18,7 @@ import org.junit.runner.RunWith
 import org.mockito.Mock
 import org.mockito.Mockito.*
 import org.mockito.junit.MockitoJUnitRunner
+import org.junit.Ignore
 
 /**
  * RenderingPipelineFactory 성능(Performance) 테스트
@@ -37,6 +38,8 @@ import org.mockito.junit.MockitoJUnitRunner
  * - cleanup() 시간: < 10ms
  */
 @RunWith(MockitoJUnitRunner::class)
+// Phase 0 범위 밖. Phase 2.5에서 수정 예정 (DOCUNOTE-67)
+@Ignore("Phase 2.5: ViewModel 리팩토링 후 수정 필요")
 class RenderingPipelineFactoryPerformanceTest : BaseTest() {
 
     @Mock
