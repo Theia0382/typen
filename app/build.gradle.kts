@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.kotlin.compose)  // Compose Compiler Plugin for Kotlin 2.0+
     jacoco
 }
 
@@ -38,6 +39,7 @@ android {
 
     buildFeatures {
         buildConfig = true  // Enable BuildConfig generation
+        compose = true      // Enable Jetpack Compose
     }
 
     testOptions {
@@ -115,7 +117,49 @@ tasks.register("testDebugUnitTestCoverage") {
 }
 
 dependencies {
-    // Core Android
+    // ===== Jetpack Compose =====
+    val composeBom = platform("androidx.compose:compose-bom:2024.09.03")
+    implementation(composeBom)
+    androidTestImplementation(composeBom)
+
+    // Compose UI
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+
+    // Material 3
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+
+    // Foundation
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.foundation:foundation-layout")
+
+    // Integration with Activities
+    implementation("androidx.activity:activity-compose:1.9.0")
+
+    // ViewModel integration
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.7.0")
+
+    // StateFlow integration
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.7.0")
+
+    // Compose Tooling (Debug only)
+    debugImplementation("androidx.compose.ui:ui-tooling")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+
+    // Compose Testing
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+
+    // ===== Android Ink API =====
+    implementation("androidx.ink:ink-strokes:1.0.0-alpha01")
+    implementation("androidx.ink:ink-brush:1.0.0-alpha01")
+    implementation("androidx.ink:ink-authoring:1.0.0-alpha01")
+    implementation("androidx.ink:ink-rendering:1.0.0-alpha01")
+    implementation("androidx.ink:ink-geometry:1.0.0-alpha01")
+
+    // ===== Core Android =====
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
