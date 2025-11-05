@@ -1,12 +1,16 @@
 package com.starpiece.docunote.ui.editor
 
+import android.util.Log
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -31,6 +35,19 @@ import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
  * - UI Shell: Compose (Preview 가능)
  * - Core Canvas: View (AndroidView 래핑, Preview 불가)
  *
+ * ## Stage 5: StateFlow 통합 검증 및 최적화
+ *
+ * **Recomposition 최적화 전략**:
+ * - StateFlow를 collectAsState()로 Compose State 변환
+ * - 자식 Composable (ToolbarPanel, PageThumbnailPanel)에서 필요한 속성만 추출
+ * - 자식 Composable이 derivedStateOf로 세밀한 제어 수행
+ * - SideEffect로 recomposition 횟수 추적
+ *
+ * **성능 목표**:
+ * - 탭 전환: < 5회 recomposition
+ * - 서식 변경: 전체 화면 recomposition 없음
+ * - 페이지 선택: MainEditorView recomposition 없음
+ *
  * @param documentManager 문서 관리 ViewModel
  * @param cursorViewModel 커서 상태 ViewModel
  * @param textInputViewModel 텍스트 입력 ViewModel
@@ -49,6 +66,13 @@ fun EditorScreen(
     renderingViewModel: RenderingViewModel,
     legacyViewModel: com.starpiece.docunote.presentation.viewmodel.EditorViewModel
 ) {
+    // Stage 5: Recomposition 추적
+    val recompositionCount = remember { mutableIntStateOf(0) }
+    SideEffect {
+        recompositionCount.intValue++
+        Log.d("Compose_EditorScreen", "Recomposition count: ${recompositionCount.intValue}")
+    }
+
     // StateFlow → Compose State 변환
     val renderingState by renderingViewModel.renderingState.collectAsState()
     val cursorState by cursorViewModel.cursorState.collectAsState()

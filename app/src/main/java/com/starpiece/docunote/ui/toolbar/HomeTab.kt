@@ -43,14 +43,27 @@ import com.starpiece.docunote.ui.theme.DocunoteTheme
  * - 글꼴 크기 슬라이더
  * - 색상 선택기
  *
- * @param formattingState 현재 서식 상태
+ * ## Stage 5: StateFlow 통합 검증 및 최적화
+ *
+ * **Recomposition 최적화**:
+ * - ToolbarPanel에서 derivedStateOf로 추출한 개별 boolean 속성 수신
+ * - 각 서식 속성 변경 시 해당 버튼만 recomposition
+ * - currentFormat은 copy() 작업용으로만 사용
+ *
+ * @param isBold Bold 상태 (derivedStateOf 추출)
+ * @param isItalic Italic 상태 (derivedStateOf 추출)
+ * @param isUnderline Underline 상태 (derivedStateOf 추출)
+ * @param currentFormat 현재 서식 (copy 작업용)
  * @param onFormatChanged 서식 변경 콜백
  * @param onAlignmentChanged 정렬 변경 콜백
  * @param modifier Modifier
  */
 @Composable
 fun HomeTab(
-    formattingState: FormattingViewState,
+    isBold: Boolean,
+    isItalic: Boolean,
+    isUnderline: Boolean,
+    currentFormat: SimpleTextFormat,
     onFormatChanged: (SimpleTextFormat) -> Unit,
     onAlignmentChanged: (TextAlignment) -> Unit,
     modifier: Modifier = Modifier
@@ -66,7 +79,7 @@ fun HomeTab(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        // Bold, Italic, Underline 버튼
+        // Bold, Italic, Underline 버튼 (Stage 5: 개별 속성 사용)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -74,16 +87,14 @@ fun HomeTab(
             // Bold 버튼
             IconButton(
                 onClick = {
-                    val newFormat = formattingState.currentFormat.copy(
-                        isBold = !formattingState.currentFormat.isBold
-                    )
+                    val newFormat = currentFormat.copy(isBold = !isBold)
                     onFormatChanged(newFormat)
                 }
             ) {
                 Icon(
                     imageVector = Icons.Default.FormatBold,
                     contentDescription = "Bold",
-                    tint = if (formattingState.currentFormat.isBold)
+                    tint = if (isBold)
                         MaterialTheme.colorScheme.primary
                     else
                         MaterialTheme.colorScheme.onSurface
@@ -93,16 +104,14 @@ fun HomeTab(
             // Italic 버튼
             IconButton(
                 onClick = {
-                    val newFormat = formattingState.currentFormat.copy(
-                        isItalic = !formattingState.currentFormat.isItalic
-                    )
+                    val newFormat = currentFormat.copy(isItalic = !isItalic)
                     onFormatChanged(newFormat)
                 }
             ) {
                 Icon(
                     imageVector = Icons.Default.FormatItalic,
                     contentDescription = "Italic",
-                    tint = if (formattingState.currentFormat.isItalic)
+                    tint = if (isItalic)
                         MaterialTheme.colorScheme.primary
                     else
                         MaterialTheme.colorScheme.onSurface
@@ -112,16 +121,14 @@ fun HomeTab(
             // Underline 버튼
             IconButton(
                 onClick = {
-                    val newFormat = formattingState.currentFormat.copy(
-                        isUnderline = !formattingState.currentFormat.isUnderline
-                    )
+                    val newFormat = currentFormat.copy(isUnderline = !isUnderline)
                     onFormatChanged(newFormat)
                 }
             ) {
                 Icon(
                     imageVector = Icons.Default.FormatUnderlined,
                     contentDescription = "Underline",
-                    tint = if (formattingState.currentFormat.isUnderline)
+                    tint = if (isUnderline)
                         MaterialTheme.colorScheme.primary
                     else
                         MaterialTheme.colorScheme.onSurface
@@ -149,11 +156,13 @@ fun HomeTab(
 @Preview(showBackground = true, widthDp = 240)
 @Composable
 fun HomeTabPreview() {
+    val format = SimpleTextFormat(isBold = false, isItalic = false, isUnderline = false)
     DocunoteTheme {
         HomeTab(
-            formattingState = FormattingViewState(
-                currentFormat = SimpleTextFormat(isBold = false, isItalic = false, isUnderline = false)
-            ),
+            isBold = false,
+            isItalic = false,
+            isUnderline = false,
+            currentFormat = format,
             onFormatChanged = {},
             onAlignmentChanged = {}
         )
@@ -166,11 +175,13 @@ fun HomeTabPreview() {
 @Preview(showBackground = true, widthDp = 240)
 @Composable
 fun HomeTabBoldPreview() {
+    val format = SimpleTextFormat(isBold = true, isItalic = false, isUnderline = false)
     DocunoteTheme {
         HomeTab(
-            formattingState = FormattingViewState(
-                currentFormat = SimpleTextFormat(isBold = true, isItalic = false, isUnderline = false)
-            ),
+            isBold = true,
+            isItalic = false,
+            isUnderline = false,
+            currentFormat = format,
             onFormatChanged = {},
             onAlignmentChanged = {}
         )
@@ -183,11 +194,13 @@ fun HomeTabBoldPreview() {
 @Preview(showBackground = true, widthDp = 240)
 @Composable
 fun HomeTabAllFormatsPreview() {
+    val format = SimpleTextFormat(isBold = true, isItalic = true, isUnderline = true)
     DocunoteTheme {
         HomeTab(
-            formattingState = FormattingViewState(
-                currentFormat = SimpleTextFormat(isBold = true, isItalic = true, isUnderline = true)
-            ),
+            isBold = true,
+            isItalic = true,
+            isUnderline = true,
+            currentFormat = format,
             onFormatChanged = {},
             onAlignmentChanged = {}
         )
@@ -200,11 +213,13 @@ fun HomeTabAllFormatsPreview() {
 @Preview(showBackground = true, widthDp = 240)
 @Composable
 fun HomeTabDarkPreview() {
+    val format = SimpleTextFormat(isBold = true, isItalic = false, isUnderline = true)
     DocunoteTheme(darkTheme = true) {
         HomeTab(
-            formattingState = FormattingViewState(
-                currentFormat = SimpleTextFormat(isBold = true, isItalic = false, isUnderline = true)
-            ),
+            isBold = true,
+            isItalic = false,
+            isUnderline = true,
+            currentFormat = format,
             onFormatChanged = {},
             onAlignmentChanged = {}
         )

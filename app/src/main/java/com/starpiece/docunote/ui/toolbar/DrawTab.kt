@@ -36,14 +36,20 @@ import com.starpiece.docunote.ui.theme.DocunoteTheme
  * - 두께 슬라이더
  * - Stylus-only 스위치
  *
- * @param renderingState 렌더링 상태
+ * ## Stage 5: StateFlow 통합 검증 및 최적화
+ *
+ * **Recomposition 최적화**:
+ * - ToolbarPanel에서 derivedStateOf로 추출한 inputModeDisplayName 수신
+ * - inputMode 변경 시에만 recomposition
+ *
+ * @param inputModeDisplayName 입력 모드 표시 문자열 (derivedStateOf 추출)
  * @param onInputModeChanged 입력 모드 변경 콜백
  * @param onPenConfigChanged 펜 설정 변경 콜백
  * @param modifier Modifier
  */
 @Composable
 fun DrawTab(
-    renderingState: RenderingViewState,
+    inputModeDisplayName: String,
     onInputModeChanged: (InputMode) -> Unit,
     onPenConfigChanged: (PenConfig) -> Unit,
     modifier: Modifier = Modifier
@@ -63,9 +69,9 @@ fun DrawTab(
         // Phase 3에서 SegmentedButton 또는 RadioButton 그룹으로 구현
         // Icons: Create (펜), Highlight (형광펜), EraseAll (지우개)
 
-        // 현재 모드 표시 (Phase 2 기본 구현)
+        // 현재 모드 표시 (Phase 2 기본 구현, Stage 5: derivedStateOf 추출값 사용)
         Text(
-            text = "현재 모드: ${renderingState.inputMode.displayName()}",
+            text = "현재 모드: $inputModeDisplayName",
             style = MaterialTheme.typography.bodyMedium
         )
 
@@ -88,11 +94,7 @@ fun DrawTab(
 fun DrawTabTextInputPreview() {
     DocunoteTheme {
         DrawTab(
-            renderingState = RenderingViewState(
-                renderVersion = 0,
-                inputMode = InputMode.TextInput,
-                stylusOnlyMode = true
-            ),
+            inputModeDisplayName = InputMode.TextInput.displayName(),
             onInputModeChanged = {},
             onPenConfigChanged = {}
         )
@@ -107,11 +109,7 @@ fun DrawTabTextInputPreview() {
 fun DrawTabHandwritingPreview() {
     DocunoteTheme {
         DrawTab(
-            renderingState = RenderingViewState(
-                renderVersion = 0,
-                inputMode = InputMode.HandwritingInput,
-                stylusOnlyMode = true
-            ),
+            inputModeDisplayName = InputMode.HandwritingInput.displayName(),
             onInputModeChanged = {},
             onPenConfigChanged = {}
         )
@@ -126,11 +124,7 @@ fun DrawTabHandwritingPreview() {
 fun DrawTabShapeDrawingPreview() {
     DocunoteTheme {
         DrawTab(
-            renderingState = RenderingViewState(
-                renderVersion = 0,
-                inputMode = InputMode.ShapeDrawing,
-                stylusOnlyMode = false
-            ),
+            inputModeDisplayName = InputMode.ShapeDrawing.displayName(),
             onInputModeChanged = {},
             onPenConfigChanged = {}
         )
@@ -145,11 +139,7 @@ fun DrawTabShapeDrawingPreview() {
 fun DrawTabDarkPreview() {
     DocunoteTheme(darkTheme = true) {
         DrawTab(
-            renderingState = RenderingViewState(
-                renderVersion = 0,
-                inputMode = InputMode.HandwritingInput,
-                stylusOnlyMode = true
-            ),
+            inputModeDisplayName = InputMode.HandwritingInput.displayName(),
             onInputModeChanged = {},
             onPenConfigChanged = {}
         )
