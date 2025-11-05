@@ -1,8 +1,9 @@
 package com.starpiece.docunote.domain.layout
 
-import android.graphics.Rect
+import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.createMockTextMeasurement
 import com.starpiece.docunote.domain.document.model.Document
 import org.junit.Before
 import org.junit.Test
@@ -23,12 +24,13 @@ class PositionCalculatorTest : BaseTest() {
     fun setup() {
         // Given: 기본 문서 및 Calculator 생성
         document = Document()
-        calculator = PositionCalculatorImpl(document, screenDensity = 2.0f)
+        val textMeasurement = createMockTextMeasurement()
+        calculator = PositionCalculatorImpl(document, screenDensity = 2.0f, textMeasurement)
         calculator.setScreenSize(1920f, 1200f)
 
         // Given: 기본 Viewport 상태
         viewportState = ViewportState(
-            viewport = Rect(0, 0, 1920, 1200),
+            viewport = Rectangle2D(0f, 0f, 1920f, 1200f),
             dpi = 320f
         )
     }

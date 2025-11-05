@@ -6,12 +6,13 @@ import android.graphics.Color
 import android.graphics.Paint
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.createMockTextMeasurement
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.TextFormat
-import com.starpiece.docunote.domain.layout.PaintPool
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
+import com.starpiece.docunote.presentation.layout.PaintPool
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,7 +39,8 @@ class TextRendererWithPoolTest : BaseTest() {
     @Before
     fun setup() {
         val document = Document()
-        positionCalculator = PositionCalculatorImpl(document, screenDensity = 1.0f)
+        val textMeasurement = createMockTextMeasurement()
+        positionCalculator = PositionCalculatorImpl(document, screenDensity = 1.0f, textMeasurement)
         paintPool = PaintPool(positionCalculator, maxPoolSize = 5, maxTypefaceCache = 10)
         textRenderer = TextRenderer(positionCalculator, paintPool)
 

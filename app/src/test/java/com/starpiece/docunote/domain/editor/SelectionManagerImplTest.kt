@@ -27,7 +27,7 @@ import org.junit.Test
 class SelectionManagerImplTest : BaseTest() {
 
     private lateinit var textEditorEngine: TextEditorEngine
-    private lateinit var selectionManager: SelectionManager
+    private lateinit var selectionManager: SelectionManagerImpl
     private lateinit var paragraph: Paragraph
     private lateinit var section: Section
 
@@ -328,5 +328,297 @@ class SelectionManagerImplTest : BaseTest() {
         assertNotNull(selection1)
         assertNotNull(selection2)
         assertEquals(selection1, selection2)
+    }
+
+    // ========== State Machine Transitions Tests (15개 TC) ==========
+    // 참고: DOCUNOTE-67 Section 3.3 - SelectionManagerImpl 테스트 확장
+
+    // ========== 3.3.1 State Machine Transitions - 12개 TC ==========
+
+    /**
+     * TC9.1: None → Range (정상 전이)
+     */
+    @Test
+    fun `transitionToRange should transition from None to Range`() {
+        // Given: None 상태 (초기 상태)
+        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+
+        // When
+        selectionManager.transitionToRange(paragraph, 0, 5, bounds)
+
+        // Then: Range 상태
+        val state = selectionManager.selectionState.value
+        assertTrue(state is com.starpiece.docunote.ui.selection.SelectionState.Range)
+        assertEquals(0, (state as com.starpiece.docunote.ui.selection.SelectionState.Range).start)
+        assertEquals(5, state.end)
+    }
+
+    /**
+     * TC9.2: transitionToRange - start == end auto-routing to None
+     */
+    @Test
+    fun `transitionToRange should auto-route to None when start equals end`() {
+        // Given: None 상태
+        val bounds = android.graphics.RectF(0f, 0f, 0f, 20f)
+
+        // When: start == end (Defense in Depth)
+        selectionManager.transitionToRange(paragraph, 3, 3, bounds)
+
+        // Then: None 상태로 자동 라우팅
+        val state = selectionManager.selectionState.value
+        assertTrue(state is com.starpiece.docunote.ui.selection.SelectionState.None)
+    }
+
+    /**
+     * TC9.3: transitionToRange - start > end 예외
+     */
+    @Test(expected = IllegalArgumentException::class)
+    fun `transitionToRange should throw exception when start greater than end`() {
+        // Given
+        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+
+        // When/Then: IllegalArgumentException
+        selectionManager.transitionToRange(paragraph, 5, 3, bounds)
+    }
+
+    /**
+     * TC9.4: Range → Hidden (Handle Drag 시작)
+     */
+    @Test
+    fun `transitionToHidden should preserve range when transitioning from Range`() {
+        // Given: Range 상태
+        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+        selectionManager.transitionToRange(paragraph, 0, 5, bounds)
+
+        // When
+        selectionManager.transitionToHidden()
+
+        // Then: Hidden 상태, previousRange 보존
+        val state = selectionManager.selectionState.value
+        assertTrue(state is com.starpiece.docunote.ui.selection.SelectionState.Hidden)
+        val previousRange = (state as com.starpiece.docunote.ui.selection.SelectionState.Hidden).previousRange
+        assertEquals(0, previousRange.start)
+        assertEquals(5, previousRange.end)
+    }
+
+    /**
+     * TC9.5: Hidden → Range (Handle Drag 완료, start != end)
+     */
+    @Test
+    fun `transitionFromHidden should transition to Range when finalStart not equals finalEnd`() {
+        // Given: Hidden 상태
+        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+        selectionManager.transitionToRange(paragraph, 0, 5, bounds)
+        selectionManager.transitionToHidden()
+
+        // When: Handle drag 완료, 새 범위 (6, 11)
+        val newBounds = android.graphics.RectF(60f, 0f, 110f, 20f)
+        selectionManager.transitionFromHidden(paragraph, 6, 11, newBounds)
+
+        // Then: Range 상태로 전이
+        val state = selectionManager.selectionState.value
+        assertTrue(state is com.starpiece.docunote.ui.selection.SelectionState.Range)
+        assertEquals(6, (state as com.starpiece.docunote.ui.selection.SelectionState.Range).start)
+        assertEquals(11, state.end)
+    }
+
+    /**
+     * TC9.6: Hidden → None (Handle Drag 완료, start == end)
+     */
+    @Test
+    fun `transitionFromHidden should transition to None when finalStart equals finalEnd`() {
+        // Given: Hidden 상태
+        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+        selectionManager.transitionToRange(paragraph, 0, 5, bounds)
+        selectionManager.transitionToHidden()
+
+        // When: Handle drag 완료, 빈 선택 (3, 3)
+        selectionManager.transitionFromHidden(paragraph, 3, 3, android.graphics.RectF())
+
+        // Then: None 상태로 전이
+        val state = selectionManager.selectionState.value
+        assertTrue(state is com.starpiece.docunote.ui.selection.SelectionState.None)
+    }
+
+    /**
+     * TC9.7: Range → None (Tap outside)
+     */
+    @Test
+    fun `transitionToNone should transition from Range to None on tap outside`() {
+        // Given: Range 상태
+        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+        selectionManager.transitionToRange(paragraph, 0, 5, bounds)
+
+        // When: Tap outside
+        selectionManager.transitionToNone("Tap outside")
+
+        // Then: None 상태
+        val state = selectionManager.selectionState.value
+        assertTrue(state is com.starpiece.docunote.ui.selection.SelectionState.None)
+    }
+
+    /**
+     * TC9.8: Hidden → None (Text Change)
+     */
+    @Test
+    fun `transitionToNone should transition from Hidden to None on text change`() {
+        // Given: Hidden 상태
+        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+        selectionManager.transitionToRange(paragraph, 0, 5, bounds)
+        selectionManager.transitionToHidden()
+
+        // When: Text Change
+        selectionManager.transitionToNone("Text Change")
+
+        // Then: None 상태
+        val state = selectionManager.selectionState.value
+        assertTrue(state is com.starpiece.docunote.ui.selection.SelectionState.None)
+    }
+
+    /**
+     * TC9.9: None → None (중복 전이, no-op)
+     */
+    @Test
+    fun `transitionToNone should be no-op when already in None state`() {
+        // Given: None 상태 (초기 상태)
+        val initialState = selectionManager.selectionState.value
+        assertTrue(initialState is com.starpiece.docunote.ui.selection.SelectionState.None)
+
+        // When: transitionToNone 호출
+        selectionManager.transitionToNone("Redundant call")
+
+        // Then: 여전히 None 상태, 상태 변화 없음
+        val finalState = selectionManager.selectionState.value
+        assertTrue(finalState is com.starpiece.docunote.ui.selection.SelectionState.None)
+        assertEquals(initialState, finalState)
+    }
+
+    /**
+     * TC9.10: Invalid transition warning (None → Hidden)
+     */
+    @Test
+    fun `transitionToHidden should warn and ignore when transitioning from None`() {
+        // Given: None 상태 (초기 상태)
+        val initialState = selectionManager.selectionState.value
+        assertTrue(initialState is com.starpiece.docunote.ui.selection.SelectionState.None)
+
+        // When: transitionToHidden 호출 (invalid transition)
+        selectionManager.transitionToHidden()
+
+        // Then: 여전히 None 상태 (전이 무시됨)
+        val finalState = selectionManager.selectionState.value
+        assertTrue(finalState is com.starpiece.docunote.ui.selection.SelectionState.None)
+    }
+
+    /**
+     * TC9.11: Paragraph 컨텍스트 저장 확인
+     */
+    @Test
+    fun `transitionToRange should save paragraph context`() {
+        // Given: None 상태
+        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+
+        // When: Range 전이
+        selectionManager.transitionToRange(paragraph, 0, 5, bounds)
+
+        // Then: currentParagraph 저장 확인 (getSelection을 통해 검증)
+        val selection = selectionManager.getSelection()
+        assertNotNull(selection)
+        assertEquals(paragraph, selection?.paragraph)
+    }
+
+    /**
+     * TC9.12: Paragraph 컨텍스트 정리 확인 (None 전이 시)
+     */
+    @Test
+    fun `transitionToNone should clear paragraph context`() {
+        // Given: Range 상태
+        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+        selectionManager.transitionToRange(paragraph, 0, 5, bounds)
+        assertNotNull(selectionManager.getSelection())
+
+        // When: None 전이
+        selectionManager.transitionToNone("Clear selection")
+
+        // Then: currentParagraph 정리 확인
+        val selection = selectionManager.getSelection()
+        assertNull(selection)
+    }
+
+    // ========== 3.3.2 State Query Methods - 3개 TC ==========
+
+    /**
+     * TC10.1: shouldShowContextMenu
+     */
+    @Test
+    fun `shouldShowContextMenu should return true only for Range state`() {
+        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+
+        // None 상태
+        assertFalse(selectionManager.shouldShowContextMenu())
+
+        // Range 상태
+        selectionManager.transitionToRange(paragraph, 0, 5, bounds)
+        assertTrue(selectionManager.shouldShowContextMenu())
+
+        // Hidden 상태
+        selectionManager.transitionToHidden()
+        assertFalse(selectionManager.shouldShowContextMenu())
+
+        // None 상태 (다시 전이)
+        selectionManager.transitionToNone()
+        assertFalse(selectionManager.shouldShowContextMenu())
+    }
+
+    /**
+     * TC10.2: shouldShowSelectionHandles
+     */
+    @Test
+    fun `shouldShowSelectionHandles should return true for Range and Hidden states`() {
+        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+
+        // None 상태
+        assertFalse(selectionManager.shouldShowSelectionHandles())
+
+        // Range 상태
+        selectionManager.transitionToRange(paragraph, 0, 5, bounds)
+        assertTrue(selectionManager.shouldShowSelectionHandles())
+
+        // Hidden 상태 (임시로 handles 숨김이지만 메서드는 true 반환 - UI 책임)
+        selectionManager.transitionToHidden()
+        assertTrue(selectionManager.shouldShowSelectionHandles())
+
+        // None 상태 (다시 전이)
+        selectionManager.transitionToNone()
+        assertFalse(selectionManager.shouldShowSelectionHandles())
+    }
+
+    /**
+     * TC10.3: getActiveRange
+     */
+    @Test
+    fun `getActiveRange should return Range info for Range and Hidden states`() {
+        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+
+        // None 상태
+        assertNull(selectionManager.getActiveRange())
+
+        // Range 상태
+        selectionManager.transitionToRange(paragraph, 0, 5, bounds)
+        val range1 = selectionManager.getActiveRange()
+        assertNotNull(range1)
+        assertEquals(0, range1!!.start)
+        assertEquals(5, range1.end)
+
+        // Hidden 상태 (previousRange 반환)
+        selectionManager.transitionToHidden()
+        val range2 = selectionManager.getActiveRange()
+        assertNotNull(range2)
+        assertEquals(0, range2!!.start)
+        assertEquals(5, range2.end)
+
+        // None 상태 (다시 전이)
+        selectionManager.transitionToNone()
+        assertNull(selectionManager.getActiveRange())
     }
 }
