@@ -122,3 +122,162 @@ class FloatToleranceAssertion(
 fun assertThat(actual: Float): FloatAssertion {
     return FloatAssertion(actual)
 }
+
+// ============================================================================
+// Phase 1 테스트 헬퍼 메서드 (DOCUNOTE-67)
+// ============================================================================
+
+/**
+ * 단일 Run을 가진 Paragraph 생성
+ *
+ * 테스트에서 간단하게 Paragraph를 생성할 때 사용합니다.
+ *
+ * 사용 예:
+ * ```kotlin
+ * val run1 = Run("Hello")
+ * val run2 = Run(" World")
+ * val paragraph = createParagraph(run1, run2)
+ * ```
+ *
+ * @param runs Paragraph에 추가할 Run들
+ * @return 생성된 Paragraph
+ */
+fun createParagraph(vararg runs: com.starpiece.docunote.domain.document.model.Run): com.starpiece.docunote.domain.document.model.Paragraph {
+    val paragraph = com.starpiece.docunote.domain.document.model.Paragraph()
+    runs.forEach { paragraph.addElement(it) }
+    return paragraph
+}
+
+/**
+ * 단일 Paragraph를 가진 Section 생성
+ *
+ * 테스트에서 간단하게 Section을 생성할 때 사용합니다.
+ *
+ * 사용 예:
+ * ```kotlin
+ * val section = createSection("Hello World")
+ * ```
+ *
+ * @param text Paragraph의 텍스트 내용
+ * @return 생성된 Section
+ */
+fun createSection(text: String): com.starpiece.docunote.domain.document.model.Section {
+    val section = com.starpiece.docunote.domain.document.model.Section()
+    val paragraph = com.starpiece.docunote.domain.document.model.Paragraph()
+    paragraph.addElement(com.starpiece.docunote.domain.document.model.Run(text))
+    section.addParagraph(paragraph)
+    return section
+}
+
+/**
+ * 단일 Section, 단일 Paragraph 문서 생성
+ *
+ * 테스트에서 간단한 문서를 빠르게 생성할 때 사용합니다.
+ *
+ * 사용 예:
+ * ```kotlin
+ * val document = createSimpleDocument("Hello World")
+ * ```
+ *
+ * @param text 문서의 텍스트 내용
+ * @return 생성된 Document
+ */
+fun createSimpleDocument(text: String): com.starpiece.docunote.domain.document.model.Document {
+    val document = com.starpiece.docunote.domain.document.model.Document()
+    val section = createSection(text)
+    document.addSection(section)
+    return document
+}
+
+/**
+ * 여러 Paragraph를 가진 문서 생성
+ *
+ * 테스트에서 여러 단락을 가진 문서를 빠르게 생성할 때 사용합니다.
+ *
+ * 사용 예:
+ * ```kotlin
+ * val document = createDocumentWithParagraphs("First", "Second", "Third")
+ * ```
+ *
+ * @param texts 각 Paragraph의 텍스트 내용
+ * @return 생성된 Document
+ */
+fun createDocumentWithParagraphs(vararg texts: String): com.starpiece.docunote.domain.document.model.Document {
+    val document = com.starpiece.docunote.domain.document.model.Document()
+    val section = com.starpiece.docunote.domain.document.model.Section()
+    texts.forEach { text ->
+        val paragraph = com.starpiece.docunote.domain.document.model.Paragraph()
+        paragraph.addElement(com.starpiece.docunote.domain.document.model.Run(text))
+        section.addParagraph(paragraph)
+    }
+    document.addSection(section)
+    return document
+}
+
+/**
+ * 커서를 Paragraph 끝으로 이동 (Extension function)
+ *
+ * 테스트에서 커서를 Paragraph 끝으로 이동시킬 때 사용합니다.
+ *
+ * 사용 예:
+ * ```kotlin
+ * val paragraph = document.sections[0].paragraphs[0]
+ * textEditorEngine.setCursorToEnd(paragraph)
+ * ```
+ *
+ * @receiver TextEditorEngine
+ * @param paragraph 커서를 이동시킬 Paragraph
+ * @throws IllegalStateException Paragraph에 parent section이 없는 경우
+ */
+fun com.starpiece.docunote.domain.editor.TextEditorEngine.setCursorToEnd(
+    paragraph: com.starpiece.docunote.domain.document.model.Paragraph
+) {
+    val length = paragraph.getTextLength()
+    val run = paragraph.runs.lastOrNull() as? com.starpiece.docunote.domain.document.model.Run
+    val section = paragraph.parentSection
+        ?: throw IllegalStateException("Paragraph has no parent section")
+
+    this.setCursorPosition(
+        com.starpiece.docunote.domain.layout.model.DocumentPosition(
+            section = section,
+            paragraph = paragraph,
+            run = run,
+            offset = length
+        )
+    )
+}
+
+/**
+ * Point를 EMU로 변환
+ *
+ * 테스트에서 Point 단위를 EMU로 변환할 때 사용합니다.
+ *
+ * 사용 예:
+ * ```kotlin
+ * val fontSize_EMU = pointToEMU(14.0) // 14pt 폰트
+ * ```
+ *
+ * @param pt Point 값
+ * @return EMU 값
+ */
+fun pointToEMU(pt: Double): Int {
+    return com.starpiece.docunote.domain.layout.CoordinateSystem.pointToEMU(pt.toFloat())
+}
+
+/**
+ * EMU를 Pixel로 변환 (160 DPI 기준)
+ *
+ * 테스트에서 EMU 단위를 Pixel로 변환할 때 사용합니다.
+ * 기본 DPI 160을 사용합니다.
+ *
+ * 사용 예:
+ * ```kotlin
+ * val width_px = emuToPixel(285750) // EMU를 픽셀로 변환
+ * ```
+ *
+ * @param emu EMU 값
+ * @return Pixel 값 (160 DPI 기준)
+ */
+fun emuToPixel(emu: Int): Float {
+    return com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel(emu, 160f)
+}
