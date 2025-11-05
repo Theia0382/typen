@@ -58,13 +58,16 @@ fun EditorScreen(
 
     // 3단 레이아웃
     Row(modifier = Modifier.fillMaxSize()) {
-        // 좌측: 페이지 썸네일 패널 (Stage 3에서 구현)
-        // PageThumbnailPanel(
-        //     modifier = Modifier
-        //         .width(120.dp)
-        //         .fillMaxHeight(),
-        //     documentState = documentState
-        // )
+        // 좌측: 페이지 썸네일 패널 (Stage 3 구현 완료)
+        com.starpiece.docunote.ui.thumbnail.PageThumbnailPanel(
+            modifier = Modifier
+                .width(120.dp)
+                .fillMaxHeight(),
+            documentState = documentState,
+            onPageSelected = { pageNumber ->
+                // TODO: Phase 3 - DocumentManager.navigateToPage(pageNumber)
+            }
+        )
 
         // 중앙: 메인 에디터 (AndroidView 래핑)
         AndroidView(
