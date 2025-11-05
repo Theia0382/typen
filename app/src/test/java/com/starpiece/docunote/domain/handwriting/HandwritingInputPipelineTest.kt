@@ -2,6 +2,7 @@ package com.starpiece.docunote.domain.handwriting
 
 import android.view.MotionEvent
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.createMockTextMeasurement
 import com.starpiece.docunote.domain.document.model.DrawingElement
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
@@ -55,7 +56,8 @@ class HandwritingInputPipelineTest : BaseTest() {
         val document = HandwritingTestFixtures.createEmptyDocument()
         val paragraph = document.sections[0].paragraphs[0]
 
-        val positionCalculator = PositionCalculatorImpl(document, HandwritingTestFixtures.DEFAULT_SCREEN_DENSITY)
+        val textMeasurement = createMockTextMeasurement()
+        val positionCalculator = PositionCalculatorImpl(document, HandwritingTestFixtures.DEFAULT_SCREEN_DENSITY, textMeasurement)
         val strokeEngine = StrokeEngineImpl(document)
         val inputHandler = HandwritingInputHandler(renderingViewModel, strokeEngine, positionCalculator)
 
@@ -118,7 +120,8 @@ class HandwritingInputPipelineTest : BaseTest() {
         // Given: 알려진 DPI와 화면 크기
         val document = HandwritingTestFixtures.createEmptyDocument()
         val screenDensity = 2.5f  // 160 DPI * 2.5 = 400 DPI
-        val positionCalculator = PositionCalculatorImpl(document, screenDensity)
+        val textMeasurement = createMockTextMeasurement()
+        val positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement)
 
         val strokeEngine = StrokeEngineImpl(document)
         val inputHandler = HandwritingInputHandler(renderingViewModel, strokeEngine, positionCalculator)
@@ -168,7 +171,8 @@ class HandwritingInputPipelineTest : BaseTest() {
         // Given
         val document = HandwritingTestFixtures.createEmptyDocument()
         val strokeEngine = StrokeEngineImpl(document)
-        val positionCalculator = PositionCalculatorImpl(document, 2.5f)
+        val textMeasurement = createMockTextMeasurement()
+        val positionCalculator = PositionCalculatorImpl(document, 2.5f, textMeasurement)
         val inputHandler = HandwritingInputHandler(renderingViewModel, strokeEngine, positionCalculator)
 
         // When: 다양한 필압으로 입력
@@ -225,7 +229,8 @@ class HandwritingInputPipelineTest : BaseTest() {
         // Given
         val document = HandwritingTestFixtures.createEmptyDocument()
         val strokeEngine = StrokeEngineImpl(document)
-        val positionCalculator = PositionCalculatorImpl(document, 2.5f)
+        val textMeasurement = createMockTextMeasurement()
+        val positionCalculator = PositionCalculatorImpl(document, 2.5f, textMeasurement)
         val inputHandler = HandwritingInputHandler(renderingViewModel, strokeEngine, positionCalculator)
 
         // When: 단일 터치 시작
@@ -269,7 +274,8 @@ class HandwritingInputPipelineTest : BaseTest() {
         // Given
         val document = HandwritingTestFixtures.createEmptyDocument()
         val strokeEngine = StrokeEngineImpl(document)
-        val positionCalculator = PositionCalculatorImpl(document, 2.5f)
+        val textMeasurement = createMockTextMeasurement()
+        val positionCalculator = PositionCalculatorImpl(document, 2.5f, textMeasurement)
         val inputHandler = HandwritingInputHandler(renderingViewModel, strokeEngine, positionCalculator)
 
         // When: ACTION_DOWN

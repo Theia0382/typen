@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.handwriting
 
 import android.graphics.Canvas
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.createMockTextMeasurement
 import com.starpiece.docunote.domain.document.model.DrawingElement
 import com.starpiece.docunote.domain.handwriting.HandwritingTestFixtures
 import com.starpiece.docunote.domain.handwriting.HandwritingTestUtils
@@ -121,7 +122,7 @@ class RenderingPipelineIntegrationTest : BaseTest() {
         strokeEngine.continueStroke(3200000, 4200000, 0.9f)
         strokeEngine.endStroke()
 
-        val positionCalculator = PositionCalculatorImpl(document, 2.5f)
+        val positionCalculator = PositionCalculatorImpl(document, 2.5f, createMockTextMeasurement())
         val handwritingRenderer = HandwritingRenderer(160f)
         val mockCanvas = mockk<Canvas>(relaxed = true)
 
@@ -183,7 +184,7 @@ class RenderingPipelineIntegrationTest : BaseTest() {
             strokeEngine.endStroke()
         }
 
-        val positionCalculator = PositionCalculatorImpl(document, 2.5f)
+        val positionCalculator = PositionCalculatorImpl(document, 2.5f, createMockTextMeasurement())
         val handwritingRenderer = HandwritingRenderer(160f)
         val mockCanvas = mockk<Canvas>(relaxed = true)
 

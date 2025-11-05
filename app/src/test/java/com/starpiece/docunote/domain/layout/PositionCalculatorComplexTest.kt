@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.layout
 
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.createMockTextMeasurement
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
@@ -30,7 +31,8 @@ class PositionCalculatorComplexTest : BaseTest() {
     @Before
     fun setUp() {
         document = createSimpleDocument()
-        calculator = PositionCalculatorImpl(document, screenDensity)
+        val textMeasurement = createMockTextMeasurement()
+        calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement)
         calculator.setScreenSize(2560f, 1600f)
     }
 

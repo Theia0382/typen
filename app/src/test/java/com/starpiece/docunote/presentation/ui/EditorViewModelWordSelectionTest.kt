@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.ui
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.createMockTextMeasurement
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
@@ -17,6 +18,7 @@ import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
+import com.starpiece.docunote.presentation.layout.PaintPool
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.ui.contextmenu.ContextMenuManager
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +30,7 @@ import org.junit.Before
 import org.junit.Test
 import org.mockito.Mockito.mock
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.createMockTextMeasurement
 
 /**
  * EditorViewModel의 findWordBoundaries() 메서드 단위 테스트 (DOCUNOTE-33 Phase 1)
@@ -69,14 +72,14 @@ class EditorViewModelWordSelectionTest : BaseTest() {
 
         // Create real dependencies
         layoutEngine = LayoutEngineImpl()
-        positionCalculator = PositionCalculatorImpl(document, 2.0f)
+        positionCalculator = PositionCalculatorImpl(document, 2.0f, createMockTextMeasurement())
         cursorManager = CursorManager()
         textEditorEngine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
         strokeEngine = StrokeEngineImpl(document)
 
         // Mock dependencies that aren't needed for this test
         val mockDocumentRepository = mock(com.starpiece.docunote.domain.document.repository.DocumentRepository::class.java)
-        val paintPool = com.starpiece.docunote.domain.layout.PaintPool(positionCalculator)  // DOCUNOTE-69: PaintPool 생성
+        val paintPool = PaintPool(positionCalculator)  // DOCUNOTE-69: PaintPool 생성
         val textRenderer = com.starpiece.docunote.presentation.rendering.TextRenderer(positionCalculator, paintPool)
         val handwritingRenderer = HandwritingRenderer(160f)
         renderingPipeline = RenderingPipeline(

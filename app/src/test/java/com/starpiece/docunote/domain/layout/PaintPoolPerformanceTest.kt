@@ -3,9 +3,11 @@ package com.starpiece.docunote.domain.layout
 import android.graphics.Color
 import android.graphics.Paint
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.createMockTextMeasurement
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.presentation.layout.PaintPool
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -42,7 +44,8 @@ class PaintPoolPerformanceTest : BaseTest() {
     @Before
     fun setup() {
         val document = Document()
-        positionCalculator = PositionCalculatorImpl(document, screenDensity = 1.0f)
+        val textMeasurement = createMockTextMeasurement()
+        positionCalculator = PositionCalculatorImpl(document, screenDensity = 1.0f, textMeasurement)
         paintPool = PaintPool(positionCalculator)
     }
 

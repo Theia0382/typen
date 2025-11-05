@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.layout
 
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.createMockTextMeasurement
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
@@ -33,7 +34,8 @@ class PositionCalculatorBasicTest : BaseTest() {
     @Before
     fun setUp() {
         document = createSimpleDocument()
-        calculator = PositionCalculatorImpl(document, screenDensity)
+        val textMeasurement = createMockTextMeasurement()
+        calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement)
         calculator.setScreenSize(2560f, 1600f)
     }
 
@@ -134,7 +136,8 @@ class PositionCalculatorBasicTest : BaseTest() {
     fun `hitTest should identify correct paragraph`() {
         // Given: 3개 Paragraph 문서
         document = createDocumentWithMultipleParagraphs(3)
-        calculator = PositionCalculatorImpl(document, screenDensity)
+        val textMeasurement = createMockTextMeasurement()
+        calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement)
         calculator.setScreenSize(2560f, 1600f)
 
         val viewportState = ViewportState(
@@ -168,7 +171,8 @@ class PositionCalculatorBasicTest : BaseTest() {
     fun `screenToDocumentEMU should handle empty document gracefully`() {
         // Given: 빈 문서 (Paragraph 없음)
         val emptyDoc = Document()
-        val emptyCalculator = PositionCalculatorImpl(emptyDoc, screenDensity)
+        val textMeasurement = createMockTextMeasurement()
+        val emptyCalculator = PositionCalculatorImpl(emptyDoc, screenDensity, textMeasurement)
 
         // When: 좌표 변환 시도
         val coord = emptyCalculator.screenToDocumentEMU(100f, 100f)

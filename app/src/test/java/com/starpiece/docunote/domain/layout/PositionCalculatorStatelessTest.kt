@@ -2,6 +2,7 @@ package com.starpiece.docunote.domain.layout
 
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.createMockTextMeasurement
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
@@ -45,7 +46,8 @@ class PositionCalculatorStatelessTest : BaseTest() {
 
         // PositionCalculator 생성
         val screenDensity = 2.0f // 160 DPI × 2.0 = 320 DPI
-        positionCalculator = PositionCalculatorImpl(document, screenDensity)
+        val textMeasurement = createMockTextMeasurement()
+        positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement)
 
         // ViewportState 생성
         viewportState = ViewportState(
@@ -201,7 +203,7 @@ class PositionCalculatorStatelessTest : BaseTest() {
     fun `hitTest on empty document returns NoParagraphFound`() {
         // Given: 빈 Document
         val emptyDocument = Document()
-        val emptyCalculator = PositionCalculatorImpl(emptyDocument, 2.0f)
+        val emptyCalculator = PositionCalculatorImpl(emptyDocument, 2.0f, createMockTextMeasurement())
 
         // When: hitTest 호출
         val result = emptyCalculator.hitTest(100f, 100f, viewportState)
