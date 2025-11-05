@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.starpiece.docunote.ui.preview.LightDarkPreviews
 import com.starpiece.docunote.ui.theme.DocunoteTheme
 
 /**
@@ -57,8 +58,7 @@ fun DocunoteVerticalDivider(
 
 // ===== Preview =====
 
-@Preview(name = "Light - Dividers", showBackground = true)
-@Preview(name = "Dark - Dividers", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+@LightDarkPreviews
 @Composable
 private fun DocunoteDividerPreview() {
     DocunoteTheme {

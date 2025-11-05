@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.starpiece.docunote.ui.preview.LightDarkPreviews
 import com.starpiece.docunote.ui.theme.DocunoteTheme
 
 /**
@@ -60,8 +61,7 @@ fun DocunoteTextField(
 
 // ===== Preview =====
 
-@Preview(name = "Light - TextFields", showBackground = true)
-@Preview(name = "Dark - TextFields", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+@LightDarkPreviews
 @Composable
 private fun DocunoteTextFieldPreview() {
     DocunoteTheme {

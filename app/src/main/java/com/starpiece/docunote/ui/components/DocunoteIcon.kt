@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.starpiece.docunote.ui.preview.LightDarkPreviews
 import com.starpiece.docunote.ui.theme.DocunoteTheme
 
 /**
@@ -46,8 +47,7 @@ fun DocunoteIcon(
 
 // ===== Preview =====
 
-@Preview(name = "Light - Icons", showBackground = true)
-@Preview(name = "Dark - Icons", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+@LightDarkPreviews
 @Composable
 private fun DocunoteIconPreview() {
     DocunoteTheme {
