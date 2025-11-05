@@ -1,11 +1,16 @@
 package com.starpiece.docunote.domain.layout
 
 import android.graphics.Paint
-import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.TextFormat
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,12 +41,12 @@ class PaintPoolTest : BaseTest() {
 
         val paint = paintPool.acquirePaint(format)
 
-        assertThat(paint.typeface).isNotNull()
-        assertThat(paint.typeface.style and android.graphics.Typeface.BOLD).isNotEqualTo(0)
-        assertThat(paint.typeface.style and android.graphics.Typeface.ITALIC).isEqualTo(0)
-        assertThat(paint.color).isEqualTo(android.graphics.Color.BLACK)
-        assertThat(paint.isAntiAlias).isTrue()
-        assertThat(paint.isUnderlineText).isFalse()
+        assertNotNull(paint.typeface)
+        assertNotEquals(0, paint.typeface.style and android.graphics.Typeface.BOLD)
+        assertEquals(0, paint.typeface.style and android.graphics.Typeface.ITALIC)
+        assertEquals(android.graphics.Color.BLACK, paint.color)
+        assertTrue(paint.isAntiAlias)
+        assertFalse(paint.isUnderlineText)
     }
 
     @Test
@@ -51,15 +56,15 @@ class PaintPoolTest : BaseTest() {
         // 첫 번째 호출: 캐시 미스
         paintPool.acquirePaint(format)
         val stats1 = paintPool.getStatistics()
-        assertThat(stats1.typefaceCacheMisses).isEqualTo(1)
-        assertThat(stats1.typefaceCacheHits).isEqualTo(0)
+        assertEquals(1, stats1.typefaceCacheMisses)
+        assertEquals(0, stats1.typefaceCacheHits)
 
         // 두 번째 호출: 캐시 히트
         paintPool.acquirePaint(format)
         val stats2 = paintPool.getStatistics()
-        assertThat(stats2.typefaceCacheMisses).isEqualTo(1)
-        assertThat(stats2.typefaceCacheHits).isEqualTo(1)
-        assertThat(stats2.cacheHitRate).isEqualTo(0.5f)
+        assertEquals(1, stats2.typefaceCacheMisses)
+        assertEquals(1, stats2.typefaceCacheHits)
+        assertEquals(0.5f, stats2.cacheHitRate)
     }
 
     @Test
@@ -71,8 +76,8 @@ class PaintPoolTest : BaseTest() {
         paintPool.acquirePaint(format2)
 
         val stats = paintPool.getStatistics()
-        assertThat(stats.typefaceCacheMisses).isEqualTo(2)
-        assertThat(stats.typefaceCreationCount).isEqualTo(2)
+        assertEquals(2, stats.typefaceCacheMisses)
+        assertEquals(2, stats.typefaceCreationCount)
     }
 
     @Test
@@ -86,8 +91,8 @@ class PaintPoolTest : BaseTest() {
         }
 
         // 6번째 Paint는 1번째와 동일 인스턴스 (순환 재사용)
-        assertThat(paints[5]).isSameInstanceAs(paints[0])
-        assertThat(paints[6]).isSameInstanceAs(paints[1])
+        assertSame(paints[0], paints[5])
+        assertSame(paints[1], paints[6])
     }
 
     @Test
@@ -100,10 +105,10 @@ class PaintPoolTest : BaseTest() {
         }
 
         val stats = paintPool.getStatistics()
-        assertThat(stats.acquireCount).isEqualTo(10)
-        assertThat(stats.typefaceCacheMisses).isEqualTo(1)
-        assertThat(stats.typefaceCacheHits).isEqualTo(9)
-        assertThat(stats.cacheHitRate).isEqualTo(0.9f)
+        assertEquals(10, stats.acquireCount)
+        assertEquals(1, stats.typefaceCacheMisses)
+        assertEquals(9, stats.typefaceCacheHits)
+        assertEquals(0.9f, stats.cacheHitRate)
     }
 
     @Test
@@ -117,12 +122,12 @@ class PaintPoolTest : BaseTest() {
 
         formats.forEach { format ->
             val paint = paintPool.acquirePaint(format)
-            assertThat(paint).isNotNull()
+            assertNotNull(paint)
         }
 
         val stats = paintPool.getStatistics()
-        assertThat(stats.typefaceCreationCount).isEqualTo(4)
-        assertThat(stats.cacheSize).isEqualTo(4)
+        assertEquals(4, stats.typefaceCreationCount)
+        assertEquals(4, stats.cacheSize)
     }
 
     @Test
@@ -130,9 +135,9 @@ class PaintPoolTest : BaseTest() {
         val format = TextFormat(fontFamily = FontFamily.SANS_SERIF, bold = true)
 
         paintPool.acquirePaint(format)
-        assertThat(paintPool.getStatistics().cacheSize).isEqualTo(1)
+        assertEquals(1, paintPool.getStatistics().cacheSize)
 
         paintPool.clearCache()
-        assertThat(paintPool.getStatistics().cacheSize).isEqualTo(0)
+        assertEquals(0, paintPool.getStatistics().cacheSize)
     }
 }
