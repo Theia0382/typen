@@ -1,6 +1,5 @@
 package com.starpiece.docunote.ui.components
 
-import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,8 +11,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.starpiece.docunote.ui.preview.FontScalePreviews
+import com.starpiece.docunote.ui.preview.LightDarkPreviews
 import com.starpiece.docunote.ui.theme.DocunoteTheme
 
 /**
@@ -103,8 +103,13 @@ fun DocunoteTextButton(
 
 // ===== Preview =====
 
-@Preview(name = "Light - Buttons", showBackground = true)
-@Preview(name = "Dark - Buttons", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+/**
+ * 기본 프리뷰: Light/Dark 모드 테스트
+ *
+ * Before: 2개의 @Preview 어노테이션 필요
+ * After: @LightDarkPreviews 1개로 대체
+ */
+@LightDarkPreviews
 @Composable
 private fun DocunoteButtonPreview() {
     DocunoteTheme {
@@ -143,6 +148,34 @@ private fun DocunoteButtonPreview() {
 
                 DocunoteTextButton(
                     text = "Text Button",
+                    onClick = {}
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 폰트 스케일 프리뷰: 접근성 테스트
+ *
+ * 버튼 텍스트가 큰 폰트에서도 올바르게 표시되는지 확인
+ */
+@FontScalePreviews
+@Composable
+private fun DocunoteButtonFontScalePreview() {
+    DocunoteTheme {
+        Surface {
+            Column(
+                modifier = Modifier.height(200.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DocunoteButton(
+                    text = "Button with Long Text",
+                    onClick = {}
+                )
+
+                DocunoteOutlinedButton(
+                    text = "Outlined Button",
                     onClick = {}
                 )
             }

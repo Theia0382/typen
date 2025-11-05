@@ -1,12 +1,12 @@
 package com.starpiece.docunote.ui.components
 
-import android.content.res.Configuration
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.starpiece.docunote.ui.preview.CompletePreviews
+import com.starpiece.docunote.ui.preview.LightDarkPreviews
 import com.starpiece.docunote.ui.theme.DocunoteTheme
 
 /**
@@ -80,8 +80,13 @@ fun DocunoteOutlinedCard(
 
 // ===== Preview =====
 
-@Preview(name = "Light - Cards", showBackground = true)
-@Preview(name = "Dark - Cards", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+/**
+ * 기본 프리뷰: Light/Dark 모드 테스트
+ *
+ * Before: 2개의 @Preview 어노테이션 필요
+ * After: @LightDarkPreviews 1개로 대체
+ */
+@LightDarkPreviews
 @Composable
 private fun DocunoteCardPreview() {
     DocunoteTheme {
@@ -110,6 +115,33 @@ private fun DocunoteCardPreview() {
                 ) {
                     Text("Outlined Card", style = MaterialTheme.typography.titleLarge)
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 종합 프리뷰: Light/Dark + Normal/Large Font 조합 (4개 프리뷰)
+ *
+ * 카드는 텍스트가 많은 컴포넌트이므로 접근성 테스트가 중요합니다.
+ * @CompletePreviews를 사용하여 모든 조합을 확인합니다.
+ */
+@CompletePreviews
+@Composable
+private fun DocunoteCardCompletePreview() {
+    DocunoteTheme {
+        Surface {
+            DocunoteCard(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Document Title", style = MaterialTheme.typography.titleLarge)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    "This is a longer card content that demonstrates how the card " +
+                            "behaves with different font scales and theme modes. " +
+                            "It should be readable in all cases.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
             }
         }
     }
