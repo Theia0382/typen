@@ -85,15 +85,17 @@ fun EditorScreen(
                 .fillMaxHeight()
         )
 
-        // 우측: 툴바 패널 (Stage 2에서 구현)
-        // ToolbarPanel(
-        //     modifier = Modifier
-        //         .width(240.dp)
-        //         .fillMaxHeight(),
-        //     formattingState = formattingState,
-        //     renderingState = renderingState,
-        //     onFormatChanged = { formattingViewModel.applyFormat(it) },
-        //     onInputModeChanged = { renderingViewModel.setInputMode(it) }
-        // )
+        // 우측: 툴바 패널 (Stage 2 구현 완료)
+        com.starpiece.docunote.ui.toolbar.ToolbarPanel(
+            modifier = Modifier
+                .width(240.dp)
+                .fillMaxHeight(),
+            formattingState = formattingState,
+            renderingState = renderingState,
+            onFormatChanged = { formattingViewModel.applyFormat(it) },
+            onAlignmentChanged = { /* TODO: Phase 3 - ParagraphViewModel.setAlignment(it) */ },
+            onInputModeChanged = { renderingViewModel.setInputMode(it) },
+            onPenConfigChanged = { /* TODO: Phase 3 - RenderingViewModel.setPenConfig(it) */ }
+        )
     }
 }
