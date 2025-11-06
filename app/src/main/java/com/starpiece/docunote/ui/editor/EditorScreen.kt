@@ -14,9 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.starpiece.docunote.presentation.manager.DocumentManager
-import com.starpiece.docunote.presentation.view.MainEditorView
 import com.starpiece.docunote.presentation.viewmodel.CursorViewModel
 import com.starpiece.docunote.presentation.viewmodel.FormattingViewModel
 import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
@@ -93,20 +91,12 @@ fun EditorScreen(
             }
         )
 
-        // 중앙: 메인 에디터 (AndroidView 래핑)
-        AndroidView(
-            factory = { context ->
-                MainEditorView(context).apply {
-                    // ViewModel 연결 (기존 패턴 유지)
-                    this.viewModel = legacyViewModel
-                    this.renderingPipeline = legacyViewModel.renderingPipeline
-                    this.setup(
-                        cursor = cursorViewModel,
-                        rendering = renderingViewModel,
-                        paragraph = paragraphViewModel
-                    )
-                }
-            },
+        // 중앙: 메인 에디터 (Phase 3 Stage 4: MainEditorViewWrapper 사용)
+        MainEditorViewWrapper(
+            cursorViewModel = cursorViewModel,
+            renderingViewModel = renderingViewModel,
+            paragraphViewModel = paragraphViewModel,
+            legacyViewModel = legacyViewModel,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
