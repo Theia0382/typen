@@ -74,6 +74,10 @@ class RenderingViewModel(
     )
     val renderingState: StateFlow<RenderingViewState> = _renderingState.asStateFlow()
 
+    // Phase 3 Stage 8: 펜 설정 상태 (DrawTab UI용)
+    private val _penConfig = MutableStateFlow(PenConfig.default())
+    val penConfig: StateFlow<PenConfig> = _penConfig.asStateFlow()
+
     // ===== Phase 3 Stage 2: ToolbarPanel 메서드 =====
 
     /**
@@ -106,7 +110,9 @@ class RenderingViewModel(
      * 펜 설정 변경
      *
      * 손글씨 입력 시 사용할 펜의 설정을 변경합니다.
-     * StrokeEngine에 펜 설정을 전달합니다.
+     * StrokeEngine에 펜 설정을 전달하고, UI 상태도 업데이트합니다.
+     *
+     * Phase 3 Stage 8: DrawTab UI 동기화를 위해 StateFlow도 업데이트
      *
      * @param config 펜 설정 (펜 종류, 색상, 두께 등)
      *
@@ -122,6 +128,7 @@ class RenderingViewModel(
      */
     fun setPenConfig(config: PenConfig) {
         strokeEngine.setPenConfig(config)
+        _penConfig.value = config  // Phase 3 Stage 8: UI 상태 동기화
         Log.d(TAG, "Pen config changed: penType=${config.penType}, color=${config.color}, width=${config.baseWidth}")
     }
 

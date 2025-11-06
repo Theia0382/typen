@@ -31,6 +31,7 @@ import com.starpiece.docunote.ui.theme.DocunoteTheme
  * 우측 툴바 패널 (Composable)
  *
  * Phase 2 Stage 2: UI Shell 마이그레이션
+ * Phase 3 Stage 8: DrawTab UI 지원 (penConfig 추가)
  *
  * 책임:
  * - 4개 탭 UI (HOME, DRAW, INSERT, LAYOUT)
@@ -47,10 +48,12 @@ import com.starpiece.docunote.ui.theme.DocunoteTheme
  * **최적화 적용**:
  * - formattingState에서 개별 boolean 속성 추출 (isBold, isItalic, isUnderline)
  * - renderingState에서 inputMode 문자열 추출
+ * - penConfig 직접 전달 (DrawTab UI용)
  * - 각 속성 변경 시 해당 탭만 recomposition
  *
  * @param formattingState 서식 상태 (HOME 탭용)
  * @param renderingState 렌더링 상태 (DRAW 탭용)
+ * @param currentPenConfig 현재 펜 설정 (DRAW 탭 UI용) - Phase 3 Stage 8
  * @param onFormatChanged 서식 변경 콜백
  * @param onAlignmentChanged 정렬 변경 콜백
  * @param onInputModeChanged 입력 모드 변경 콜백 (DRAW 탭)
@@ -61,6 +64,7 @@ import com.starpiece.docunote.ui.theme.DocunoteTheme
 fun ToolbarPanel(
     formattingState: FormattingViewState,
     renderingState: RenderingViewState,
+    currentPenConfig: PenConfig,
     onFormatChanged: (SimpleTextFormat) -> Unit,
     onAlignmentChanged: (TextAlignment) -> Unit,
     onInputModeChanged: (InputMode) -> Unit,
@@ -81,6 +85,9 @@ fun ToolbarPanel(
     val isItalic by remember { derivedStateOf { formattingState.currentFormat.isItalic } }
     val isUnderline by remember { derivedStateOf { formattingState.currentFormat.isUnderline } }
     val inputModeDisplayName by remember { derivedStateOf { renderingState.inputMode.displayName() } }
+
+    // Phase 3 Stage 8: penConfig 추출 (DrawTab UI용)
+    // renderingState 대신 별도의 penConfig를 직접 전달받아야 함 (현재 미구현)
 
     Surface(
         modifier = modifier,
@@ -127,6 +134,7 @@ fun ToolbarPanel(
             )
             1 -> DrawTab(
                 inputModeDisplayName = inputModeDisplayName,
+                currentPenConfig = currentPenConfig,  // Phase 3 Stage 8: 펜 설정 전달
                 onInputModeChanged = onInputModeChanged,
                 onPenConfigChanged = onPenConfigChanged,
                 modifier = Modifier.fillMaxWidth()
@@ -150,6 +158,7 @@ fun ToolbarPanelPreview() {
         ToolbarPanel(
             formattingState = FormattingViewState(),
             renderingState = RenderingViewState(),
+            currentPenConfig = PenConfig.default(),  // Phase 3 Stage 8
             onFormatChanged = {},
             onAlignmentChanged = {},
             onInputModeChanged = {},
@@ -170,6 +179,7 @@ fun ToolbarPanelDarkPreview() {
         ToolbarPanel(
             formattingState = FormattingViewState(),
             renderingState = RenderingViewState(),
+            currentPenConfig = PenConfig.default(),  // Phase 3 Stage 8
             onFormatChanged = {},
             onAlignmentChanged = {},
             onInputModeChanged = {},

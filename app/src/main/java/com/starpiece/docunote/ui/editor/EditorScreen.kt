@@ -77,6 +77,7 @@ fun EditorScreen(
     val formattingState by formattingViewModel.formattingState.collectAsState()
     val documentState by documentManager.documentState.collectAsState()
     val inputState by textInputViewModel.inputState.collectAsState()
+    val currentPenConfig by renderingViewModel.penConfig.collectAsState()  // Phase 3 Stage 8
 
     // 3단 레이아웃
     Row(modifier = Modifier.fillMaxSize()) {
@@ -102,17 +103,18 @@ fun EditorScreen(
                 .fillMaxHeight()
         )
 
-        // 우측: 툴바 패널 (Stage 2 구현 완료)
+        // 우측: 툴바 패널 (Stage 2 구현 완료, Stage 8: penConfig 추가)
         com.starpiece.docunote.ui.toolbar.ToolbarPanel(
             modifier = Modifier
                 .width(240.dp)
                 .fillMaxHeight(),
             formattingState = formattingState,
             renderingState = renderingState,
+            currentPenConfig = currentPenConfig,  // Phase 3 Stage 8
             onFormatChanged = { formattingViewModel.applyFormat(it) },
             onAlignmentChanged = { /* TODO: Phase 3 - ParagraphViewModel.setAlignment(it) */ },
             onInputModeChanged = { renderingViewModel.setInputMode(it) },
-            onPenConfigChanged = { /* TODO: Phase 3 - RenderingViewModel.setPenConfig(it) */ }
+            onPenConfigChanged = { renderingViewModel.setPenConfig(it) }  // Phase 3 Stage 8: 구현 완료
         )
     }
 }
