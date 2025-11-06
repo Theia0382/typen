@@ -3,6 +3,8 @@ package com.starpiece.docunote.ui.toolbar
 import android.util.Log
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -16,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
@@ -79,9 +82,14 @@ fun ToolbarPanel(
     val isUnderline by remember { derivedStateOf { formattingState.currentFormat.isUnderline } }
     val inputModeDisplayName by remember { derivedStateOf { renderingState.inputMode.displayName() } }
 
-    Column(modifier = modifier) {
-        // 탭 헤더
-        TabRow(selectedTabIndex = selectedTabIndex) {
+    Surface(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp
+    ) {
+        Column {
+            // 탭 헤더
+            TabRow(selectedTabIndex = selectedTabIndex) {
             Tab(
                 selected = selectedTabIndex == 0,
                 onClick = { selectedTabIndex = 0 },
@@ -125,6 +133,7 @@ fun ToolbarPanel(
             )
             2 -> InsertTab(modifier = Modifier.fillMaxWidth())
             3 -> LayoutTab(modifier = Modifier.fillMaxWidth())
+        }
         }
     }
 }
