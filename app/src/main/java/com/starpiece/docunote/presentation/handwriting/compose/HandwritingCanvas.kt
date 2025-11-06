@@ -1,9 +1,11 @@
 package com.starpiece.docunote.presentation.handwriting.compose
 
 import android.graphics.Color
+import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -15,6 +17,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.ink.geometry.AffineTransform
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import androidx.ink.strokes.Stroke as InkStroke
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.Stroke
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
@@ -71,15 +74,28 @@ fun HandwritingCanvas(
     dpi: Float,
     modifier: Modifier = Modifier
 ) {
+    // Performance tracking: Recomposition counter (Stage 6 optimization)
+    val recompositionCount = remember { mutableStateOf(0) }
+    recompositionCount.value++
+
+    // Log recomposition frequency for performance analysis
+    androidx.compose.runtime.LaunchedEffect(recompositionCount.value) {
+        if (BuildConfig.DEBUG && recompositionCount.value % 10 == 0) {
+            Log.d("HandwritingCanvas", "Recomposition count: ${recompositionCount.value}")
+        }
+    }
+
     // 1. CanvasStrokeRenderer 생성 (재사용)
     val renderer = remember { CanvasStrokeRenderer.create() }
 
     // 2. Identity AffineTransform (변환 없음)
     val identityTransform = remember { AffineTransform.IDENTITY }
 
-    // 3. Ink Stroke 변환 (strokes 변경 시만 재계산)
+    // 3. Ink Stroke 변환 (strokes 변경 시만 재계산) - Stage 6 최적화: 명시적 key 지정
+    // strokes, dpi 변경 시에만 재계산하여 불필요한 변환 방지
     val inkStrokes = remember(strokes, dpi) {
-        strokes.mapNotNull { stroke ->
+        val startTime = System.currentTimeMillis()
+        val result = strokes.mapNotNull { stroke ->
             try {
                 val strokeBrush = BrushFactory.createBrush(
                     stroke.penType,
@@ -92,15 +108,27 @@ fun HandwritingCanvas(
                 null
             }
         }
+        val elapsedTime = System.currentTimeMillis() - startTime
+        if (BuildConfig.DEBUG) {
+            Log.d("HandwritingCanvas", "InkStroke conversion: ${result.size} strokes in ${elapsedTime}ms")
+        }
+        result
     }
 
     // 4. Canvas를 사용하여 스트로크 렌더링
     Canvas(modifier = modifier.fillMaxSize()) {
+        val startTime = System.nanoTime()
         val canvas = drawContext.canvas.nativeCanvas
 
         // 모든 완성된 스트로크를 렌더링
         inkStrokes.forEach { inkStroke ->
             renderer.draw(canvas, inkStroke, identityTransform)
+        }
+
+        val elapsedNanos = System.nanoTime() - startTime
+        if (BuildConfig.DEBUG && inkStrokes.isNotEmpty()) {
+            val frameTimeMs = elapsedNanos / 1_000_000f
+            Log.v("HandwritingCanvas", "Render time: ${"%.2f".format(frameTimeMs)}ms for ${inkStrokes.size} strokes")
         }
     }
 }
@@ -310,17 +338,31 @@ fun InteractiveHandwritingCanvas(
     modifier: Modifier = Modifier,
     onStrokeAdded: (Stroke) -> Unit = {}
 ) {
+    // Performance tracking: Recomposition counter (Stage 6 optimization)
+    val recompositionCount = remember { mutableStateOf(0) }
+    recompositionCount.value++
+
+    // Log recomposition frequency for performance analysis
+    androidx.compose.runtime.LaunchedEffect(recompositionCount.value) {
+        if (BuildConfig.DEBUG && recompositionCount.value % 10 == 0) {
+            Log.d("InteractiveHandwritingCanvas", "Recomposition count: ${recompositionCount.value}")
+        }
+    }
+
     // DPI 계산
     val dpi = LocalDensity.current.density * 160f
 
-    // 완성된 스트로크 리스트 (State)
+    // 완성된 스트로크 리스트 (State) - Stage 6: 독립적인 State 관리
     var strokes by remember { mutableStateOf<List<Stroke>>(emptyList()) }
 
-    // 현재 그리는 중인 스트로크 (State)
+    // 현재 그리는 중인 스트로크 (State) - Stage 6: 독립적인 State 관리
     var liveStroke by remember { mutableStateOf<InkStroke?>(null) }
 
-    // 현재 Brush (펜 타입에 따라 변경)
+    // 현재 Brush (펜 타입에 따라 변경) - Stage 6 최적화: 명시적 key 지정
     val currentBrush = remember(penType, color, width, dpi) {
+        if (BuildConfig.DEBUG) {
+            Log.d("InteractiveHandwritingCanvas", "Brush created: penType=$penType, color=$color, width=$width")
+        }
         BrushFactory.createBrush(
             penType,
             color,
@@ -328,8 +370,11 @@ fun InteractiveHandwritingCanvas(
         )
     }
 
-    // HandwritingInputHandler 생성
+    // HandwritingInputHandler 생성 - Stage 6 최적화: dpi 변경 시에만 재생성
     val inputHandler = remember(dpi) {
+        if (BuildConfig.DEBUG) {
+            Log.d("InteractiveHandwritingCanvas", "InputHandler created with dpi=$dpi")
+        }
         HandwritingInputHandler(
             onStrokeStart = {
                 // 드래그 시작 시 live stroke 초기화
@@ -359,9 +404,10 @@ fun InteractiveHandwritingCanvas(
     // Identity AffineTransform (변환 없음)
     val identityTransform = remember { AffineTransform.IDENTITY }
 
-    // Finished Strokes를 Ink Stroke로 변환 (캐싱)
+    // Finished Strokes를 Ink Stroke로 변환 (캐싱) - Stage 6 최적화: 명시적 key 지정
     val inkStrokes = remember(strokes, dpi) {
-        strokes.mapNotNull { stroke ->
+        val startTime = System.currentTimeMillis()
+        val result = strokes.mapNotNull { stroke ->
             try {
                 val strokeBrush = BrushFactory.createBrush(
                     stroke.penType,
@@ -373,6 +419,11 @@ fun InteractiveHandwritingCanvas(
                 null
             }
         }
+        val elapsedTime = System.currentTimeMillis() - startTime
+        if (BuildConfig.DEBUG && result.isNotEmpty()) {
+            Log.d("InteractiveHandwritingCanvas", "InkStroke conversion: ${result.size} strokes in ${elapsedTime}ms")
+        }
+        result
     }
 
     // Canvas 렌더링 + 터치 입력 처리
@@ -381,6 +432,7 @@ fun InteractiveHandwritingCanvas(
             .fillMaxSize()
             .then(inputHandler.createInputModifier())
     ) {
+        val startTime = System.nanoTime()
         val canvas = drawContext.canvas.nativeCanvas
 
         // 1. 완성된 스트로크 렌더링
@@ -391,6 +443,13 @@ fun InteractiveHandwritingCanvas(
         // 2. 실시간 스트로크 렌더링 (있는 경우)
         liveStroke?.let { inProgress ->
             renderer.draw(canvas, inProgress, identityTransform)
+        }
+
+        val elapsedNanos = System.nanoTime() - startTime
+        if (BuildConfig.DEBUG && (inkStrokes.isNotEmpty() || liveStroke != null)) {
+            val frameTimeMs = elapsedNanos / 1_000_000f
+            val totalStrokes = inkStrokes.size + if (liveStroke != null) 1 else 0
+            Log.v("InteractiveHandwritingCanvas", "Render time: ${"%.2f".format(frameTimeMs)}ms for $totalStrokes strokes")
         }
     }
 }
