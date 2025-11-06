@@ -13,8 +13,14 @@ import com.starpiece.docunote.BuildConfig
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -26,11 +32,6 @@ import android.view.KeyEvent
 import androidx.lifecycle.ViewModelProvider
 import com.starpiece.docunote.presentation.input.InputHandlerManager
 import com.starpiece.docunote.presentation.input.KeyboardShortcutManager
-import com.starpiece.docunote.presentation.view.MainEditorView
-import com.starpiece.docunote.presentation.view.PageThumbnailPanel
-import com.starpiece.docunote.presentation.view.EditorToolbar
-import com.starpiece.docunote.presentation.view.StatusBar
-import com.starpiece.docunote.presentation.view.ToolbarPanel
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
@@ -43,13 +44,13 @@ import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
 import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
 import com.starpiece.docunote.presentation.viewmodel.EditorViewModelFactory
 import com.starpiece.docunote.presentation.viewmodel.RenderingViewModelFactory
-import com.starpiece.docunote.presentation.init.EditorComponentInitializer
-import com.starpiece.docunote.presentation.init.EditorViews
 import com.starpiece.docunote.presentation.input.TextInputViewProvider
 import com.starpiece.docunote.presentation.input.InvisibleIMEEditText
 import com.starpiece.docunote.presentation.viewstate.SavingState
 import com.starpiece.docunote.presentation.viewstate.EditorViewState
 import com.starpiece.docunote.presentation.viewmodel.ClipboardEvent
+import com.starpiece.docunote.ui.theme.DocunoteTheme
+import com.starpiece.docunote.ui.editor.EditorScreen
 
 /**
  * 메인 편집 Activity (MVP Phase 1 - 3단 레이아웃)
@@ -104,7 +105,7 @@ import com.starpiece.docunote.presentation.viewmodel.ClipboardEvent
  * </activity>
  * ```
  */
-class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.presentation.input.TextInputViewProvider {
+class EditorActivity : ComponentActivity(), EditorView, com.starpiece.docunote.presentation.input.TextInputViewProvider {
 
     // ============================================
     // Phase 3 Stage 6: 6개 Specialized ViewModels 직접 선언
@@ -159,13 +160,8 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
     // Note: EditorViewModel is created temporarily only to extract specialized ViewModels
     // This allows gradual migration without breaking existing initialization logic
 
-    // Views (ComponentInitializer 패턴으로 초기화)
-    private lateinit var views: com.starpiece.docunote.presentation.init.EditorViews
-    private lateinit var mainEditorView: MainEditorView
-    private lateinit var toolbarPanel: ToolbarPanel
-    private lateinit var pageThumbnailPanel: PageThumbnailPanel
-    private lateinit var editorToolbar: EditorToolbar
-    private lateinit var statusBar: StatusBar
+    // Views (Phase 2 Stage 4: Compose 전환으로 모두 제거)
+    // MainEditorView는 EditorScreen의 AndroidView factory에서 생성됨
 
     // 키보드 단축키 관리 (Phase 2)
     private lateinit var keyboardShortcutManager: KeyboardShortcutManager
@@ -195,132 +191,44 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Edge-to-edge 레이아웃 활성화 (상태바 뒤로 그리기)
+        // ============================================
+        // Phase 2 Stage 4: setContent { } 전환
+        // ============================================
+
+        // Edge-to-edge 레이아웃 활성화
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
-        setContentView(R.layout.activity_editor)
+        // 1. ViewModel 초기화 (기존 로직 유지)
+        initializeViewModels()
 
-        // DOCUNOTE-33 Phase 4: 간소화된 초기화 (ViewModel 순환 의존성 해결)
-        // 초기화 순서: Window → Basic Views → ViewModel → ToolbarPanel → Connect
-
-        // 1. Window 설정
+        // 2. Window 설정
         setupSystemUI()
 
-        // 2. Basic Views 초기화 (findViewById) - ToolbarPanel은 ViewModel 생성 후
-        mainEditorView = findViewById(R.id.main_editor_view)
-        pageThumbnailPanel = findViewById(R.id.page_thumbnail_panel)
-        editorToolbar = findViewById(R.id.editor_toolbar)
-        statusBar = findViewById(R.id.status_bar)
-        if (BuildConfig.DEBUG) {
-            Log.d("EditorActivity", "Basic views initialized")
+        // 3. Compose UI 설정
+        setContent {
+            DocunoteTheme {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    EditorScreen(
+                        documentManager = documentManager,
+                        cursorViewModel = cursorViewModel,
+                        textInputViewModel = textInputViewModel,
+                        formattingViewModel = formattingViewModel,
+                        paragraphViewModel = paragraphViewModel,
+                        renderingViewModel = renderingViewModel,
+                        legacyViewModel = legacyViewModel
+                    )
+                }
+            }
         }
 
-        // 3. Phase 3 Stage 6: Create temporary EditorViewModel to extract specialized ViewModels
-        val app = application as DocunoteApplication
-        val editorViewModelFactory = com.starpiece.docunote.presentation.viewmodel.EditorViewModelFactory(
-            context = applicationContext,
-            documentRepository = app.documentRepository,
-            viewProvider = this,
-            editorView = mainEditorView  // DOCUNOTE-33 Phase 4: Context Menu anchor
-        )
-        legacyViewModel = ViewModelProvider(this, editorViewModelFactory)[EditorViewModel::class.java]
-        if (BuildConfig.DEBUG) {
-            Log.d("EditorActivity", "Legacy EditorViewModel created for extraction")
-        }
-
-        // Extract specialized ViewModels from legacy EditorViewModel
-        documentManager = legacyViewModel.documentManager
-        cursorViewModel = legacyViewModel.cursorViewModel
-        textInputViewModel = legacyViewModel.textInputViewModel
-        formattingViewModel = legacyViewModel.formattingViewModel
-        paragraphViewModel = legacyViewModel.paragraphViewModel
-
-        // Create RenderingViewModel via Factory (uses legacyViewModel's renderingPipeline)
-        val renderingViewModelFactory = com.starpiece.docunote.presentation.viewmodel.RenderingViewModelFactory(
-            renderingPipeline = legacyViewModel.renderingPipeline,
-            strokeEngine = legacyViewModel.strokeEngine
-        )
-        renderingViewModel = ViewModelProvider(this, renderingViewModelFactory)[RenderingViewModel::class.java]
-        if (BuildConfig.DEBUG) {
-            Log.d("EditorActivity", "All 6 specialized ViewModels extracted and initialized")
-        }
-
-        // 4. ToolbarPanel 초기화 (Phase 3 Stage 6: renderingViewModel only)
-        val toolbarPanelView = findViewById<ViewGroup>(R.id.toolbar_panel)
-        toolbarPanel = ToolbarPanel(toolbarPanelView, legacyViewModel, renderingViewModel)
-        toolbarPanel.setupTabs()
-        if (BuildConfig.DEBUG) {
-            Log.d("EditorActivity", "ToolbarPanel initialized with RenderingViewModel")
-        }
-
-        // 5. EditorViews 구성
-        views = EditorViews(
-            mainEditorView, toolbarPanel, pageThumbnailPanel, editorToolbar, statusBar
-        )
-        if (BuildConfig.DEBUG) {
-            Log.d("EditorActivity", "All views initialized")
-        }
-
-        // 6. Connect specialized ViewModels to Views
-        mainEditorView.viewModel = legacyViewModel  // Temporary for compatibility
-        mainEditorView.renderingPipeline = legacyViewModel.renderingPipeline
-        if (BuildConfig.DEBUG) {
-            Log.d("EditorActivity", "Legacy ViewModel connected to views (temporary)")
-        }
-
-        // Phase 3 Stage 6: MainEditorView specialized ViewModels setup
-        mainEditorView.setup(
-            cursor = cursorViewModel,
-            rendering = renderingViewModel,
-            paragraph = paragraphViewModel
-        )
-        if (BuildConfig.DEBUG) {
-            Log.d("EditorActivity", "MainEditorView specialized ViewModels configured")
-        }
-
-        // Presenter 생성 (Phase 3 Stage 6: specialized ViewModels 사용)
-        presenter = EditorPresenter(
-            view = this,
-            textInputViewModel = textInputViewModel,
-            cursorViewModel = cursorViewModel
-        )
-        if (BuildConfig.DEBUG) {
-            Log.d("EditorActivity", "EditorPresenter created with specialized ViewModels")
-        }
-
-        // Phase 3 Stage 6: InputHandlerManager 생성 (specialized ViewModels 사용)
-        val inputHandlerManager = InputHandlerManager(
-            renderingViewModel = renderingViewModel,
-            textInputViewModel = textInputViewModel,
-            cursorViewModel = cursorViewModel,
-            viewModel = legacyViewModel,  // Temporary for ShapeDrawingHandler
-            viewProvider = this
-        )
-        renderingViewModel.setInputHandlerManager(inputHandlerManager)
-        legacyViewModel.setInputHandlerManager(inputHandlerManager)
-        legacyViewModel.initInputHandlers()
-        if (BuildConfig.DEBUG) {
-            Log.d("EditorActivity", "InputHandlerManager initialized with specialized ViewModels (Phase 3 Stage 6)")
-        }
-
-        // MainEditorView는 ViewModel.handleTouchEvent()를 통해 InputHandlerManager에 간접 접근
-        // MVVM 패턴: View → ViewModel → InputHandlerManager
-        if (BuildConfig.DEBUG) {
-            Log.d("EditorActivity", "InputHandlerManager ready for touch event delegation via ViewModel")
-        }
-
-        // 키보드 단축키 설정 (Phase 2 준비)
+        // 4. 나머지 초기화 로직
         setupKeyboardShortcuts()
-
-        // Back 버튼 처리 설정
         setupBackPressHandler()
 
-        // StateFlow 구독
-        observeViewModel()
-
-        // Phase 2: Factory 패턴으로 RenderingPipeline 초기화
-        // Phase 3 Stage 7: 직접 의존성 주입 (ISP 준수)
-        // EditorViewModel 의존성 제거 → 필요한 의존성만 전달
+        // Phase 2 Stage 7: RenderingPipeline 초기화
         pipelineFactory = com.starpiece.docunote.presentation.rendering.factory.RenderingPipelineFactoryImpl(
             context = this,
             documentManager = documentManager,
@@ -341,25 +249,87 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         }
 
         // 테스트 명령 핸들러 초기화 (Debug 빌드만)
-        // Phase 3 Stage 6: Use legacyViewModel for TestCommandHandler
-        // BuildConfig.DEBUG가 Gradle에서 자동 생성되므로 조건부로 초기화
         if (BuildConfig.DEBUG) {
             try {
-                // Debug 빌드에서만 TestCommandHandler 초기화
-                // Release 빌드에서는 클래스가 존재하지 않으므로 reflection 사용
                 val handlerClass = Class.forName("com.starpiece.docunote.test.TestCommandHandler")
                 val initializeMethod = handlerClass.getDeclaredMethod(
                     "initialize",
                     com.starpiece.docunote.presentation.viewmodel.EditorViewModel::class.java
                 )
                 initializeMethod.invoke(null, legacyViewModel)
-                Log.d("EditorActivity", "TestCommandHandler initialized for debugging")
+                Log.d(TAG, "TestCommandHandler initialized for debugging")
             } catch (e: ClassNotFoundException) {
-                // Release 빌드에서는 TestCommandHandler가 없음 (정상)
-                Log.d("EditorActivity", "TestCommandHandler not available (Release build)")
+                Log.d(TAG, "TestCommandHandler not available (Release build)")
             } catch (e: Exception) {
-                Log.e("EditorActivity", "Failed to initialize TestCommandHandler", e)
+                Log.e(TAG, "Failed to initialize TestCommandHandler", e)
             }
+        }
+    }
+
+    /**
+     * ViewModel 초기화 (Phase 2 Stage 4: onCreate()에서 분리)
+     *
+     * EditorViewModel을 임시로 생성하여 6개 전문화된 ViewModel을 추출합니다.
+     * MainEditorView는 EditorScreen의 AndroidView factory에서 생성됩니다.
+     */
+    private fun initializeViewModels() {
+        val app = application as DocunoteApplication
+
+        // MainEditorView 임시 생성 (AndroidView factory에서 재생성됨)
+        // Phase 2 Stage 4: editorView는 필수 파라미터이므로 임시 placeholder 전달
+        // 실제 MainEditorView는 EditorScreen의 AndroidView factory에서 생성됨
+        val placeholderView = android.view.View(applicationContext)
+        val editorViewModelFactory = com.starpiece.docunote.presentation.viewmodel.EditorViewModelFactory(
+            context = applicationContext,
+            documentRepository = app.documentRepository,
+            viewProvider = this,
+            editorView = placeholderView  // Placeholder, AndroidView factory에서 실제 View 재설정
+        )
+        legacyViewModel = ViewModelProvider(this, editorViewModelFactory)[EditorViewModel::class.java]
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "Legacy EditorViewModel created for extraction")
+        }
+
+        // Extract specialized ViewModels from legacy EditorViewModel
+        documentManager = legacyViewModel.documentManager
+        cursorViewModel = legacyViewModel.cursorViewModel
+        textInputViewModel = legacyViewModel.textInputViewModel
+        formattingViewModel = legacyViewModel.formattingViewModel
+        paragraphViewModel = legacyViewModel.paragraphViewModel
+
+        // Create RenderingViewModel via Factory
+        val renderingViewModelFactory = com.starpiece.docunote.presentation.viewmodel.RenderingViewModelFactory(
+            renderingPipeline = legacyViewModel.renderingPipeline,
+            strokeEngine = legacyViewModel.strokeEngine
+        )
+        renderingViewModel = ViewModelProvider(this, renderingViewModelFactory)[RenderingViewModel::class.java]
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "All 6 specialized ViewModels extracted and initialized")
+        }
+
+        // Presenter 생성
+        presenter = EditorPresenter(
+            view = this,
+            textInputViewModel = textInputViewModel,
+            cursorViewModel = cursorViewModel
+        )
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "EditorPresenter created with specialized ViewModels")
+        }
+
+        // InputHandlerManager 생성
+        val inputHandlerManager = InputHandlerManager(
+            renderingViewModel = renderingViewModel,
+            textInputViewModel = textInputViewModel,
+            cursorViewModel = cursorViewModel,
+            viewModel = legacyViewModel,
+            viewProvider = this
+        )
+        renderingViewModel.setInputHandlerManager(inputHandlerManager)
+        legacyViewModel.setInputHandlerManager(inputHandlerManager)
+        legacyViewModel.initInputHandlers()
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "InputHandlerManager initialized with specialized ViewModels")
         }
     }
 
@@ -396,7 +366,9 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
 
         // Factory로 RenderingPipeline 생성 (단일 호출로 모든 컴포넌트 생성)
         val pipeline = pipelineFactory.create()
-        mainEditorView.renderingPipeline = pipeline
+
+        // Phase 2 Stage 4: mainEditorView는 EditorScreen의 AndroidView factory에서 생성되고 설정됨
+        // mainEditorView.renderingPipeline = pipeline (EditorScreen.kt에서 설정)
 
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "initRenderingPipeline() - RenderingPipeline created successfully via Factory")
@@ -413,20 +385,19 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
      * @param savedState 저장된 Bundle
      */
     internal fun restoreInstanceState(savedState: Bundle) {
-        // 스크롤 위치 복원 (layout 완료 후 실행)
+        // Phase 2 Stage 4: 상태 복원 로직은 향후 구현
+        // mainEditorView는 EditorScreen의 AndroidView factory에서 생성되므로 직접 접근 불가
+        // TODO: Phase 3에서 State Hoisting으로 스크롤 위치 복원 구현
+
         val scrollY = savedState.getFloat(KEY_SCROLL_Y, 0f)
-        mainEditorView.post {
-            mainEditorView.scrollToY(scrollY)
-            if (BuildConfig.DEBUG) {
-                Log.d("EditorActivity", "State restored - scrollY=$scrollY")
-            }
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "State restoration pending - scrollY=$scrollY (Phase 3 구현 예정)")
         }
 
-        // 키보드 상태 복원 (Phase 2: InputHandlerManager 통합 후 구현)
+        // 키보드 상태 복원
         if (savedState.getBoolean(KEY_KEYBOARD_VISIBLE, false)) {
-            // TODO: InputHandlerManager.showKeyboard() 구현 후 사용
             if (BuildConfig.DEBUG) {
-                Log.d("EditorActivity", "State restored - keyboard restore pending")
+                Log.d(TAG, "State restored - keyboard restore pending")
             }
         }
     }
@@ -522,220 +493,19 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         }
     }
 
-    /**
-     * ViewModel StateFlow 구독
-     *
-     * ViewState 통합 패턴 (Section 6 해결방안 2.3):
-     * - 개별 StateFlow 4개 → 단일 EditorViewState 1개로 통합
-     * - 4개 lifecycleScope.launch → 1개 collect로 간소화
-     * - updateUI() 메서드로 모든 UI 업데이트 중앙화
-     *
-     * DOCUNOTE-33 Phase 1:
-     * - ClipboardEvent 수집 추가
-     *
-     * DOCUNOTE-58 Phase 3.3:
-     * - SelectionState StateFlow 수집 추가 (Handler 폴링 대체)
-     * - lifecycleScope 자동 정리 (메모리 누수 방지)
-     */
-    private fun observeViewModel() {
-        // DOCUNOTE-64 Stage 8-4: 개별 ViewModel StateFlow 구독
-        // EditorViewState 분해: 13개 필드 → 5개 ViewState로 마이그레이션
-
-        // ========================================
-        // DOCUNOTE-64 Stage 8-4 Step 1: RenderingViewModel State 구독
-        // ========================================
-        var previousRenderVersion = 0
-        lifecycleScope.launch {
-            renderingViewModel.renderingState.collect { state ->
-                // renderVersion 변경 시 invalidate (중복 방지)
-                if (state.renderVersion > previousRenderVersion) {
-                    mainEditorView.invalidate()
-                    previousRenderVersion = state.renderVersion
-                    if (BuildConfig.DEBUG) {
-                        Log.d(TAG, "RenderingState: renderVersion=${ state.renderVersion} → invalidate()")
-                    }
-                }
-
-                // inputMode, stylusOnlyMode는 ViewModel 내부에서 처리
-                // Activity는 State 관찰만 (로그 출력)
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "RenderingState: inputMode=${state.inputMode}, stylusOnlyMode=${state.stylusOnlyMode}")
-                }
-            }
-        }
-
-        // ========================================
-        // DOCUNOTE-64 Stage 8-4 Step 2: CursorViewModel State 구독
-        // ========================================
-        lifecycleScope.launch {
-            cursorViewModel.cursorState.collect { state ->
-                // cursorPosition, selectionState는 MainEditorView에서 렌더링
-                // Activity는 State 관찰만 (로그 출력)
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "CursorState: cursorPosition=${state.cursorPosition}, selectionState=${state.selectionState}")
-                }
-
-                // MainEditorView의 onDraw()에서 커서/선택 영역 렌더링
-                // invalidate()는 RenderingViewModel State에서 수행
-            }
-        }
-
-        // ========================================
-        // DOCUNOTE-64 Stage 8-4 Step 3: FormattingViewModel State 구독
-        // ========================================
-        lifecycleScope.launch {
-            formattingViewModel.formattingState.collect { state ->
-                // 서식 변경 시 툴바 업데이트
-                toolbarPanel.updateFormatState(state.currentFormat)
-                toolbarPanel.updateAlignmentState(state.currentAlignment)
-
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "FormattingState: format=${state.currentFormat}, alignment=${state.currentAlignment}")
-                }
-            }
-        }
-
-        // ========================================
-        // DOCUNOTE-64 Stage 8-4 Step 4: DocumentManager State 구독
-        // ========================================
-        lifecycleScope.launch {
-            documentManager.documentState.collect { state ->
-                // Undo/Redo 버튼 (주석 처리 유지 - editorToolbar 미구현)
-                // editorToolbar.setUndoEnabled(state.canUndo)
-                // editorToolbar.setRedoEnabled(state.canRedo)
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "DocumentState: canUndo=${state.canUndo}, canRedo=${state.canRedo}")
-                }
-
-                // 페이지 정보 (주석 처리 유지 - statusBar 미구현)
-                // statusBar.setPageInfo(state.currentPage, state.totalPages)
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "DocumentState: page=${state.currentPage}/${state.totalPages}")
-                }
-
-                // 줌 레벨 (주석 처리 유지 - mainEditorView.setZoom 미구현)
-                // mainEditorView.setZoom(state.zoomLevel)
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "DocumentState: zoomLevel=${state.zoomLevel}")
-                }
-
-                // 문서 수정 상태
-                // titleBar.setModified(state.documentModified)  // 미구현
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "DocumentState: documentModified=${state.documentModified}")
-                }
-
-                // 저장 상태
-                when (state.savingState) {
-                    com.starpiece.docunote.presentation.viewstate.SavingState.Idle -> {
-                        // 정상 상태
-                        if (BuildConfig.DEBUG) {
-                            Log.d(TAG, "DocumentState: SavingState.Idle")
-                        }
-                    }
-                    com.starpiece.docunote.presentation.viewstate.SavingState.Saving -> {
-                        // statusBar.showSaving()  // 미구현
-                        if (BuildConfig.DEBUG) {
-                            Log.d(TAG, "DocumentState: SavingState.Saving - Saving document...")
-                        }
-                    }
-                    is com.starpiece.docunote.presentation.viewstate.SavingState.Error -> {
-                        // statusBar.showError(state.savingState.message)  // 미구현
-                        Log.e(TAG, "DocumentState: SavingState.Error - ${state.savingState.message}")
-                    }
-                }
-            }
-        }
-
-        // ========================================
-        // DOCUNOTE-64 Stage 8-4 Step 5: TextInputViewModel State 구독
-        // ========================================
-        lifecycleScope.launch {
-            textInputViewModel.inputState.collect { state ->
-                // composingText (한글 입력 중 텍스트)
-                // IME Handler 미구현, 로그만 출력
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "InputState: composingText='${state.composingText}'")
-                }
-
-                // 향후 IME Handler 구현 시:
-                // imeHandler.updateComposingText(state.composingText)
-            }
-        }
-
-        // DOCUNOTE-64 Stage 8-1: ClipboardEvent 수집 (paragraphViewModel로 마이그레이션)
-        // Before: legacyViewModel.clipboardEvent
-        // After: paragraphViewModel.clipboardEvent
-        lifecycleScope.launch {
-            paragraphViewModel.clipboardEvent.collect { event ->
-                handleClipboardEvent(event)
-            }
-        }
-
-        // DOCUNOTE-64 Stage 8-1: SelectionState StateFlow 수집 (paragraphViewModel로 마이그레이션)
-        // Before: legacyViewModel.selectionStateFlow
-        // After: paragraphViewModel.selectionStateFlow
-        // Handler 폴링 완전 제거 → lifecycleScope + StateFlow collect
-        // CPU 사용량 0% (Idle 시), 메모리 누수 방지
-        lifecycleScope.launch {
-            paragraphViewModel.selectionStateFlow.collect { state ->
-                handleSelectionStateChange(state)
-            }
-        }
-    }
-
-    /**
-     * SelectionState 변경 처리 (DOCUNOTE-58 Phase 3.3)
-     *
-     * ViewModel의 selectionStateFlow 변경 시 호출됩니다.
-     * MainEditorView의 public API를 통해 Context Menu를 제어합니다.
-     *
-     * Before (Phase 2):
-     * - MainEditorView가 Handler로 500ms마다 폴링
-     * - CPU 낭비, 메모리 누수 위험
-     *
-     * After (Phase 3.3):
-     * - Activity lifecycleScope에서 collect
-     * - State 변경 시 즉시 반응 (폴링 불필요)
-     * - lifecycleScope 자동 정리 (메모리 안전)
-     *
-     * 책임:
-     * - SelectionState → Context Menu 표시/숨김 매핑
-     * - MainEditorView public API 호출
-     * - 화면 갱신 트리거
-     *
-     * @param state 새로운 SelectionState
-     */
-    private fun handleSelectionStateChange(state: com.starpiece.docunote.ui.selection.SelectionState) {
-        when (state) {
-            is com.starpiece.docunote.ui.selection.SelectionState.Range -> {
-                // Range 상태: Context Menu 표시
-                mainEditorView.showContextMenu(state)
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "State Machine: Range → Context Menu shown")
-                }
-            }
-
-            is com.starpiece.docunote.ui.selection.SelectionState.Hidden -> {
-                // Hidden 상태: Context Menu 숨김 (Selection Highlight 유지)
-                mainEditorView.hideContextMenu(state)
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "State Machine: Hidden → Context Menu hidden")
-                }
-            }
-
-            com.starpiece.docunote.ui.selection.SelectionState.None -> {
-                // None 상태: Context Menu 숨김
-                mainEditorView.hideContextMenu(state)
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "State Machine: None → Context Menu hidden")
-                }
-            }
-        }
-
-        // Selection Highlight 및 Handles는 MainEditorView.onDraw()에서 렌더링
-        // invalidate()는 showContextMenu()/hideContextMenu()에서 호출됨
-    }
+    // ============================================
+    // Phase 2 Stage 4: observeViewModel() 제거
+    // ============================================
+    // StateFlow 구독은 EditorScreen Composable에서 collectAsState()로 처리됨
+    // - renderingViewModel.renderingState → EditorScreen에서 collect
+    // - cursorViewModel.cursorState → EditorScreen에서 collect
+    // - formattingViewModel.formattingState → ToolbarPanel에서 collect
+    // - documentManager.documentState → EditorScreen/PageThumbnailPanel에서 collect
+    // - textInputViewModel.inputState → EditorScreen에서 collect
+    //
+    // TODO Phase 3: Context Menu 처리는 Composable 방식으로 재구현
+    // - paragraphViewModel.clipboardEvent → Composable에서 처리
+    // - paragraphViewModel.selectionStateFlow → Composable에서 처리
 
     /**
      * UI 업데이트 (단일 진입점) - DEPRECATED
@@ -763,14 +533,18 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         level = DeprecationLevel.WARNING
     )
     private fun updateUI(state: com.starpiece.docunote.presentation.viewstate.EditorViewState) {
-        // 렌더링 (renderVersion이 변경되면 재렌더링)
-        if (state.renderVersion > 0) {
-            mainEditorView.invalidate()
-        }
+        // Phase 2 Stage 4: 이 메서드는 더 이상 사용되지 않음
+        // StateFlow → Composable collectAsState()로 마이그레이션됨
 
-        // Phase 2: 툴바 상태 업데이트
-        toolbarPanel.updateFormatState(state.currentFormat)
-        toolbarPanel.updateAlignmentState(state.currentAlignment)
+        // Phase 2 Stage 4: mainEditorView, toolbarPanel은 Composable에서 관리됨
+        // // 렌더링 (renderVersion이 변경되면 재렌더링)
+        // if (state.renderVersion > 0) {
+        //     mainEditorView.invalidate()
+        // }
+
+        // Phase 2 Stage 4: 툴바 상태 업데이트는 ToolbarPanel Composable에서 처리
+        // toolbarPanel.updateFormatState(state.currentFormat)
+        // toolbarPanel.updateAlignmentState(state.currentAlignment)
 
         // Phase 2: Undo/Redo 버튼
         // editorToolbar.setUndoEnabled(state.canUndo)
@@ -872,10 +646,16 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
     /**
      * 문서 렌더링
      *
-     * MainEditorView.invalidate()를 호출하여 화면을 다시 그립니다.
+     * Phase 2 Stage 4: mainEditorView는 EditorScreen의 AndroidView에서 생성됨
+     * renderingViewModel.renderingState를 통해 invalidate 트리거
      */
     override fun renderDocument() {
-        mainEditorView.invalidate()
+        // Phase 2 Stage 4: 직접 invalidate 대신 renderVersion 증가로 트리거
+        // mainEditorView.invalidate() 대신 ViewModel을 통한 간접 호출
+        // TODO: Phase 3에서 renderingViewModel.triggerRender() 구현
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "renderDocument() called (Phase 3 구현 예정)")
+        }
     }
 
     /**
@@ -1025,8 +805,12 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
 
-        // 스크롤 위치 저장
-        outState.putFloat(KEY_SCROLL_Y, mainEditorView.getCurrentScrollY())
+        // Phase 2 Stage 4: 상태 저장 로직은 향후 구현
+        // mainEditorView는 EditorScreen의 AndroidView factory에서 생성되므로 직접 접근 불가
+        // TODO: Phase 3에서 State Hoisting으로 스크롤 위치 저장 구현
+
+        // 스크롤 위치 저장 (임시로 0f 저장)
+        outState.putFloat(KEY_SCROLL_Y, 0f)
 
         // 키보드 가시성 저장
         val rootLayout = findViewById<ViewGroup>(android.R.id.content)
@@ -1034,7 +818,7 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         outState.putBoolean(KEY_KEYBOARD_VISIBLE, imeEditText?.hasFocus() == true)
 
         if (BuildConfig.DEBUG) {
-            Log.d("EditorActivity", "State saved - scrollY=${mainEditorView.getCurrentScrollY()}, keyboardVisible=${imeEditText?.hasFocus()}")
+            Log.d(TAG, "State saved - scrollY=0f (pending), keyboardVisible=${imeEditText?.hasFocus()}")
         }
     }
 
@@ -1069,10 +853,8 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
         // Phase 2 개선: InputHandlerManager는 ViewModel에서 정리
         // viewModel.onCleared()에서 inputHandlerManager.cleanup() 호출
 
-        // MainEditorView 콜백 해제
-        if (::mainEditorView.isInitialized) {
-            mainEditorView.onDoubleTapListener = null
-        }
+        // Phase 2 Stage 4: mainEditorView는 Composable에서 관리되므로 직접 정리 불필요
+        // MainEditorView cleanup은 AndroidView의 onRelease에서 처리됨
 
         // 테스트 명령 핸들러 정리 (Debug 빌드만)
         if (BuildConfig.DEBUG) {
@@ -1171,7 +953,8 @@ class EditorActivity : AppCompatActivity(), EditorView, com.starpiece.docunote.p
             result.fold(
                 onSuccess = { doc ->
                     showToast("문서를 불러왔습니다")
-                    mainEditorView.invalidate() // 렌더링 트리거
+                    // Phase 2 Stage 4: renderingViewModel을 통한 렌더링 트리거
+                    // TODO: Phase 3에서 renderingViewModel.triggerRender() 구현
                     Log.i(TAG, "Document loaded successfully from URI: $uri")
                 },
                 onFailure = { e ->

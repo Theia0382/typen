@@ -2263,7 +2263,7 @@ class EditorViewModelFactory(
                 onViewStateUpdated = { alignment, triggerRender ->
                     paragraphViewStateUpdatedCallback(alignment, triggerRender)
                 },
-                selectionManager = viewModel.selectionManager  // Stage 8-1: SelectionManager 전달
+                selectionManager = selectionManager  // Stage 8-1: SelectionManager 전달 (Fix: use local variable)
             )
 
             // ViewModel 생성 (inputHandlerManager 없이)
