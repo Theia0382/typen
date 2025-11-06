@@ -4,9 +4,13 @@ import android.graphics.Color
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.ink.geometry.AffineTransform
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
@@ -32,7 +36,7 @@ import com.starpiece.docunote.ui.theme.DocunoteTheme
  * - Ink Stroke 변환 캐싱: strokes 변경 시만 재계산
  *
  * **Note**: Phase 3 Stage 3에서는 완성된 스트로크 렌더링을 구현합니다.
- * 실시간 입력은 Stage 4 (MainEditorView 통합)에서 구현됩니다.
+ * 실시간 입력은 Stage 5에서 구현됩니다.
  *
  * **사용 예시**:
  * ```kotlin
@@ -253,6 +257,160 @@ private fun PreviewHandwritingCanvas_VariousColors() {
             currentColor = Color.BLUE,
             currentWidth = 3.0f,
             dpi = 160f,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+// ========================================
+// Interactive Handwriting Canvas (Phase 3 Stage 5)
+// ========================================
+
+/**
+ * 손글씨 Canvas (터치 입력 지원)
+ *
+ * Phase 3 Stage 5: 터치 입력 → Ink Stroke 변환
+ *
+ * HandwritingInputHandler를 통합하여 실시간 손글씨 입력을 지원합니다.
+ * 터치 이벤트를 InProgressStroke로 변환하고 실시간 렌더링을 수행합니다.
+ *
+ * **아키텍처**:
+ * - Compose State: liveStroke (InkStroke?), strokes (List<Stroke>)
+ * - HandwritingInputHandler: 터치 이벤트 → InkStroke 변환
+ * - CanvasStrokeRenderer: Finished strokes + Live stroke 렌더링
+ *
+ * **동작 흐름**:
+ * 1. 터치 다운 → onStrokeStart() → liveStroke = null
+ * 2. 터치 이동 → onStrokeUpdate(inkStroke) → liveStroke = inkStroke
+ * 3. 터치 업 → onStrokeEnd(stroke) → strokes += stroke, liveStroke = null
+ *
+ * **사용 예시**:
+ * ```kotlin
+ * InteractiveHandwritingCanvas(
+ *     penType = PenType.PRESSURE_PEN,
+ *     color = Color.BLUE,
+ *     width = 3.0f
+ * )
+ * ```
+ *
+ * @param penType 펜 타입
+ * @param color 색상 (ARGB)
+ * @param width 기본 굵기 (Points)
+ * @param modifier Modifier
+ * @param onStrokeAdded 스트로크 완료 콜백 (optional)
+ *
+ * @see HandwritingInputHandler
+ * @see androidx.ink.strokes.Stroke
+ */
+@Composable
+fun InteractiveHandwritingCanvas(
+    penType: PenType = PenType.PEN,
+    color: Int = Color.BLACK,
+    width: Float = 2.0f,
+    modifier: Modifier = Modifier,
+    onStrokeAdded: (Stroke) -> Unit = {}
+) {
+    // DPI 계산
+    val dpi = LocalDensity.current.density * 160f
+
+    // 완성된 스트로크 리스트 (State)
+    var strokes by remember { mutableStateOf<List<Stroke>>(emptyList()) }
+
+    // 현재 그리는 중인 스트로크 (State)
+    var liveStroke by remember { mutableStateOf<InkStroke?>(null) }
+
+    // 현재 Brush (펜 타입에 따라 변경)
+    val currentBrush = remember(penType, color, width, dpi) {
+        BrushFactory.createBrush(
+            penType,
+            color,
+            CoordinateSystem.pointToPixel(width, dpi)
+        )
+    }
+
+    // HandwritingInputHandler 생성
+    val inputHandler = remember(dpi) {
+        HandwritingInputHandler(
+            onStrokeStart = {
+                // 드래그 시작 시 live stroke 초기화
+                liveStroke = null
+            },
+            onStrokeUpdate = { inkStroke ->
+                // 실시간 스트로크 업데이트
+                liveStroke = inkStroke
+            },
+            onStrokeEnd = { stroke ->
+                // 스트로크 완성 → 리스트에 추가
+                strokes = strokes + stroke
+                liveStroke = null
+                onStrokeAdded(stroke)
+            },
+            getCurrentBrush = { currentBrush },
+            getCurrentPenType = { penType },
+            getCurrentColor = { color },
+            getCurrentWidth = { width },
+            dpi = dpi
+        )
+    }
+
+    // CanvasStrokeRenderer 생성 (재사용)
+    val renderer = remember { CanvasStrokeRenderer.create() }
+
+    // Identity AffineTransform (변환 없음)
+    val identityTransform = remember { AffineTransform.IDENTITY }
+
+    // Finished Strokes를 Ink Stroke로 변환 (캐싱)
+    val inkStrokes = remember(strokes, dpi) {
+        strokes.mapNotNull { stroke ->
+            try {
+                val strokeBrush = BrushFactory.createBrush(
+                    stroke.penType,
+                    stroke.color,
+                    CoordinateSystem.pointToPixel(stroke.baseWidth, dpi)
+                )
+                InkStrokeConverter.toInkStroke(stroke, strokeBrush, dpi)
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+
+    // Canvas 렌더링 + 터치 입력 처리
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .then(inputHandler.createInputModifier())
+    ) {
+        val canvas = drawContext.canvas.nativeCanvas
+
+        // 1. 완성된 스트로크 렌더링
+        inkStrokes.forEach { inkStroke ->
+            renderer.draw(canvas, inkStroke, identityTransform)
+        }
+
+        // 2. 실시간 스트로크 렌더링 (있는 경우)
+        liveStroke?.let { inProgress ->
+            renderer.draw(canvas, inProgress, identityTransform)
+        }
+    }
+}
+
+/**
+ * Preview: 대화형 손글씨 Canvas (터치 입력 지원)
+ *
+ * Phase 3 Stage 5: 터치 입력을 통한 실시간 손글씨 렌더링 검증
+ *
+ * 주의: Compose Preview에서는 터치 이벤트를 시뮬레이션할 수 없으므로
+ * 실제 디바이스/에뮬레이터에서 테스트해야 합니다.
+ */
+@Preview(name = "Interactive Handwriting Canvas", showBackground = true)
+@Composable
+private fun PreviewInteractiveHandwritingCanvas() {
+    DocunoteTheme {
+        InteractiveHandwritingCanvas(
+            penType = PenType.PRESSURE_PEN,
+            color = Color.BLUE,
+            width = 3.0f,
             modifier = Modifier.fillMaxSize()
         )
     }
