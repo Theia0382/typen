@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Create
@@ -21,10 +22,13 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import android.util.Log
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.handwriting.model.HighlighterColors
 import com.starpiece.docunote.domain.handwriting.model.PenColors
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
@@ -37,18 +41,20 @@ import com.starpiece.docunote.ui.theme.DocunoteTheme
  *
  * Phase 2 Stage 2: UI Shell 마이그레이션
  * Phase 3 Stage 8: DrawTab UI 완성 (펜 타입, 색상, 두께, Stylus-only)
+ * DOCUNOTE-87 Stage 7: 입력 모드 전환 스위치 추가
  *
  * 책임:
+ * - 입력 모드 전환 (텍스트 입력 / 손글씨 입력)
  * - 펜 타입 선택 (PEN, PRESSURE_PEN, HIGHLIGHTER)
  * - 색상 선택 (일반 펜 5색 / 형광펜 6색)
  * - 두께 조절 (Slider, 1pt ~ 20pt)
  * - Stylus-only 모드 토글 (UI만, 기능 미구현)
  *
  * ## Recomposition 최적화:
- * - ToolbarPanel에서 derivedStateOf로 추출한 inputModeDisplayName 수신
+ * - ToolbarPanel에서 currentInputMode 직접 수신 (타입 안전성)
  * - currentPenConfig 직접 수신 (불필요한 상태 전파 방지)
  *
- * @param inputModeDisplayName 입력 모드 표시 문자열 (derivedStateOf 추출)
+ * @param currentInputMode 현재 입력 모드 (TextInput/HandwritingInput/ShapeDrawing)
  * @param currentPenConfig 현재 펜 설정 (PenType, 색상, 두께 표시용)
  * @param onInputModeChanged 입력 모드 변경 콜백
  * @param onPenConfigChanged 펜 설정 변경 콜백
@@ -57,7 +63,7 @@ import com.starpiece.docunote.ui.theme.DocunoteTheme
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DrawTab(
-    inputModeDisplayName: String,
+    currentInputMode: InputMode,
     currentPenConfig: PenConfig,
     onInputModeChanged: (InputMode) -> Unit,
     onPenConfigChanged: (PenConfig) -> Unit,
@@ -67,16 +73,47 @@ fun DrawTab(
         modifier = modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ===== Section 0: 입력 모드 표시 (기존 유지) =====
+        // ===== Section 0: 입력 모드 전환 (DOCUNOTE-87 Stage 7) =====
         Text(
             text = "입력 모드",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Text(
-            text = "현재 모드: $inputModeDisplayName",
-            style = MaterialTheme.typography.bodyMedium
-        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(
+                    value = currentInputMode == InputMode.HandwritingInput,
+                    role = Role.Switch,
+                    onValueChange = { enabled ->
+                        val newMode = if (enabled) InputMode.HandwritingInput else InputMode.TextInput
+                        if (BuildConfig.DEBUG) {
+                            Log.d("DrawTab", "InputMode toggled: enabled=$enabled, currentMode=${currentInputMode.displayName()}, newMode=${newMode.displayName()}")
+                        }
+                        onInputModeChanged(newMode)
+                    }
+                )
+                .padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "손글씨 입력 모드",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    text = "활성화 시 화면 터치로 손글씨 입력",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(
+                checked = currentInputMode == InputMode.HandwritingInput,
+                onCheckedChange = null  // Row의 toggleable이 제어
+            )
+        }
 
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -236,7 +273,7 @@ fun DrawTab(
 // ===== Previews =====
 
 /**
- * Preview 1: PEN 모드 (검정, 2pt)
+ * Preview 1: PEN 모드 (검정, 2pt) - HandwritingInput 모드
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Preview(showBackground = true, widthDp = 320, heightDp = 640)
@@ -244,7 +281,7 @@ fun DrawTab(
 fun DrawTabPenPreview() {
     DocunoteTheme {
         DrawTab(
-            inputModeDisplayName = "손글씨",
+            currentInputMode = InputMode.HandwritingInput,
             currentPenConfig = PenConfig.default(),  // PEN 타입
             onInputModeChanged = {},
             onPenConfigChanged = {}
@@ -253,7 +290,7 @@ fun DrawTabPenPreview() {
 }
 
 /**
- * Preview 2: PRESSURE_PEN 모드 (빨강, 5pt)
+ * Preview 2: PRESSURE_PEN 모드 (빨강, 5pt) - TextInput 모드
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Preview(showBackground = true, widthDp = 320, heightDp = 640)
@@ -261,7 +298,7 @@ fun DrawTabPenPreview() {
 fun DrawTabPressurePenPreview() {
     DocunoteTheme {
         DrawTab(
-            inputModeDisplayName = "손글씨",
+            currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.pressurePen(color = PenColors.RED).withWidth(5f),
             onInputModeChanged = {},
             onPenConfigChanged = {}
@@ -270,7 +307,7 @@ fun DrawTabPressurePenPreview() {
 }
 
 /**
- * Preview 3: HIGHLIGHTER 모드 (노랑, 10pt)
+ * Preview 3: HIGHLIGHTER 모드 (노랑, 10pt) - HandwritingInput 모드
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Preview(showBackground = true, widthDp = 320, heightDp = 640)
@@ -278,7 +315,7 @@ fun DrawTabPressurePenPreview() {
 fun DrawTabHighlighterPreview() {
     DocunoteTheme {
         DrawTab(
-            inputModeDisplayName = "손글씨",
+            currentInputMode = InputMode.HandwritingInput,
             currentPenConfig = PenConfig.highlighter(HighlighterColors.YELLOW),
             onInputModeChanged = {},
             onPenConfigChanged = {}
@@ -287,7 +324,7 @@ fun DrawTabHighlighterPreview() {
 }
 
 /**
- * Preview 4: HIGHLIGHTER 모드 (초록, 12pt) - Dark Theme
+ * Preview 4: HIGHLIGHTER 모드 (초록, 12pt) - Dark Theme - HandwritingInput 모드
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Preview(showBackground = true, widthDp = 320, heightDp = 640)
@@ -295,7 +332,7 @@ fun DrawTabHighlighterPreview() {
 fun DrawTabDarkPreview() {
     DocunoteTheme(darkTheme = true) {
         DrawTab(
-            inputModeDisplayName = "손글씨",
+            currentInputMode = InputMode.HandwritingInput,
             currentPenConfig = PenConfig.highlighter(HighlighterColors.GREEN).withWidth(12f),
             onInputModeChanged = {},
             onPenConfigChanged = {}
@@ -304,7 +341,7 @@ fun DrawTabDarkPreview() {
 }
 
 /**
- * Preview 5: PEN 모드 (파랑, 3pt)
+ * Preview 5: PEN 모드 (파랑, 3pt) - HandwritingInput 모드
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Preview(showBackground = true, widthDp = 320, heightDp = 640)
@@ -312,7 +349,7 @@ fun DrawTabDarkPreview() {
 fun DrawTabBluePreview() {
     DocunoteTheme {
         DrawTab(
-            inputModeDisplayName = "손글씨",
+            currentInputMode = InputMode.HandwritingInput,
             currentPenConfig = PenConfig.default().withColor(PenColors.BLUE).withWidth(3f),
             onInputModeChanged = {},
             onPenConfigChanged = {}

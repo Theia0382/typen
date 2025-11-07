@@ -1,8 +1,12 @@
 package com.starpiece.docunote.ui.editor
 
+import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.presentation.view.MainEditorView
 import com.starpiece.docunote.presentation.viewmodel.CursorViewModel
 import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
@@ -55,6 +59,10 @@ fun MainEditorViewWrapper(
     legacyViewModel: EditorViewModel,
     modifier: Modifier = Modifier
 ) {
+    // DOCUNOTE-87 Stage 2: StateFlow를 Compose State로 변환
+    // Context7 공식 패턴: collectAsState()로 변환하여 recomposition 트리거
+    val renderingState by renderingViewModel.renderingState.collectAsState()
+
     AndroidView(
         factory = { context ->
             MainEditorView(context).apply {
@@ -69,12 +77,52 @@ fun MainEditorViewWrapper(
                     rendering = renderingViewModel,
                     paragraph = paragraphViewModel
                 )
+
+                // DOCUNOTE-87 Stage 1: 포커스 비활성화 (텍스트 입력 복구)
+                // MainEditorView는 렌더링만 담당, 포커스 불필요
+                // 텍스트 입력은 InvisibleIMEEditText가 담당
+                this.isFocusable = false
+                this.isFocusableInTouchMode = false
+                // isClickable은 유지 (터치 이벤트 수신 필요)
             }
         },
         update = { view ->
-            // State 변경 시 View 업데이트
-            // Phase 3: 현재는 필요 없음 (ViewModel이 StateFlow로 자동 업데이트)
-            // Phase 4: Compose 전환 시 이 블록 사용
+            // DOCUNOTE-87 Stage 2: update 블록 구현 (서식 버튼 복구)
+            // Context7 공식 패턴: "As state is read here, AndroidView will recompose"
+
+            // ✅ State를 읽어 recomposition 트리거
+            val currentRenderVersion = renderingState.renderVersion
+            val currentInputMode = renderingState.inputMode
+
+            // DOCUNOTE-87 Stage 10: InputMode에 따른 터치 이벤트 제어
+            // 손글씨 모드: MainEditorView 터치 비활성화 → InteractiveHandwritingCanvas가 터치 받음
+            // 텍스트 모드: MainEditorView 터치 활성화 → 커서 이동 등
+            when (currentInputMode) {
+                com.starpiece.docunote.presentation.input.InputMode.HandwritingInput -> {
+                    view.isEnabled = false
+                    view.isClickable = false
+                }
+                com.starpiece.docunote.presentation.input.InputMode.TextInput -> {
+                    view.isEnabled = true
+                    view.isClickable = true
+                }
+                com.starpiece.docunote.presentation.input.InputMode.ShapeDrawing -> {
+                    view.isEnabled = false
+                    view.isClickable = false
+                }
+            }
+
+            // ✅ Canvas 기반 View는 명시적 invalidate() 호출 필수
+            // MainEditorView.onDraw() → RenderingPipeline.render() 호출됨
+            view.invalidate()
+
+            // 디버깅용 로그 (검증 시 확인)
+            if (BuildConfig.DEBUG) {
+                Log.d("MainEditorViewWrapper",
+                    "Update triggered: renderVersion=$currentRenderVersion, " +
+                    "inputMode=${currentInputMode.displayName()}, " +
+                    "enabled=${view.isEnabled}, clickable=${view.isClickable}")
+            }
         },
         modifier = modifier
     )

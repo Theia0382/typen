@@ -80,15 +80,6 @@ fun ToolbarPanel(
 
     var selectedTabIndex by remember { mutableStateOf(0) }
 
-    // Stage 5: derivedStateOf로 필요한 속성만 추출 (불필요한 recomposition 방지)
-    val isBold by remember { derivedStateOf { formattingState.currentFormat.isBold } }
-    val isItalic by remember { derivedStateOf { formattingState.currentFormat.isItalic } }
-    val isUnderline by remember { derivedStateOf { formattingState.currentFormat.isUnderline } }
-    val inputModeDisplayName by remember { derivedStateOf { renderingState.inputMode.displayName() } }
-
-    // Phase 3 Stage 8: penConfig 추출 (DrawTab UI용)
-    // renderingState 대신 별도의 penConfig를 직접 전달받아야 함 (현재 미구현)
-
     Surface(
         modifier = modifier,
         color = MaterialTheme.colorScheme.surface,
@@ -121,20 +112,20 @@ fun ToolbarPanel(
             )
         }
 
-        // 탭 컨텐츠 (Stage 5: derivedStateOf로 추출한 속성 전달)
+        // 탭 컨텐츠 (DOCUNOTE-87 Stage 10: derivedStateOf 제거, 파라미터 값 직접 전달)
         when (selectedTabIndex) {
             0 -> HomeTab(
-                isBold = isBold,
-                isItalic = isItalic,
-                isUnderline = isUnderline,
+                isBold = formattingState.currentFormat.isBold,
+                isItalic = formattingState.currentFormat.isItalic,
+                isUnderline = formattingState.currentFormat.isUnderline,
                 currentFormat = formattingState.currentFormat,
                 onFormatChanged = onFormatChanged,
                 onAlignmentChanged = onAlignmentChanged,
                 modifier = Modifier.fillMaxWidth()
             )
             1 -> DrawTab(
-                inputModeDisplayName = inputModeDisplayName,
-                currentPenConfig = currentPenConfig,  // Phase 3 Stage 8: 펜 설정 전달
+                currentInputMode = renderingState.inputMode,
+                currentPenConfig = currentPenConfig,
                 onInputModeChanged = onInputModeChanged,
                 onPenConfigChanged = onPenConfigChanged,
                 modifier = Modifier.fillMaxWidth()

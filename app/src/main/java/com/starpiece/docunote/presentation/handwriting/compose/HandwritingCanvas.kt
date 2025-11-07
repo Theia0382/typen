@@ -3,17 +3,26 @@ package com.starpiece.docunote.presentation.handwriting.compose
 import android.graphics.Color
 import android.util.Log
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.ink.geometry.AffineTransform
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import androidx.ink.strokes.Stroke as InkStroke
@@ -116,19 +125,42 @@ fun HandwritingCanvas(
     }
 
     // 4. Canvas를 사용하여 스트로크 렌더링
-    Canvas(modifier = modifier.fillMaxSize()) {
-        val startTime = System.nanoTime()
-        val canvas = drawContext.canvas.nativeCanvas
+    Box(modifier = modifier) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("handwriting_canvas")  // Stage 8-1: 테스트용 Tag 추가
+        ) {
+            val startTime = System.nanoTime()
+            val canvas = drawContext.canvas.nativeCanvas
 
-        // 모든 완성된 스트로크를 렌더링
-        inkStrokes.forEach { inkStroke ->
-            renderer.draw(canvas, inkStroke, identityTransform)
+            // 모든 완성된 스트로크를 렌더링
+            inkStrokes.forEach { inkStroke ->
+                renderer.draw(canvas, inkStroke, identityTransform)
+            }
+
+            val elapsedNanos = System.nanoTime() - startTime
+            if (BuildConfig.DEBUG && inkStrokes.isNotEmpty()) {
+                val frameTimeMs = elapsedNanos / 1_000_000f
+                Log.v("HandwritingCanvas", "Render time: ${"%.2f".format(frameTimeMs)}ms for ${inkStrokes.size} strokes")
+            }
         }
 
-        val elapsedNanos = System.nanoTime() - startTime
-        if (BuildConfig.DEBUG && inkStrokes.isNotEmpty()) {
-            val frameTimeMs = elapsedNanos / 1_000_000f
-            Log.v("HandwritingCanvas", "Render time: ${"%.2f".format(frameTimeMs)}ms for ${inkStrokes.size} strokes")
+        // Stage 8-1: 디버그 모드에서 손글씨 모드 활성 표시
+        if (BuildConfig.DEBUG) {
+            Text(
+                text = "손글씨 모드 활성",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(16.dp)
+                    .background(
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+                        shape = RoundedCornerShape(4.dp)
+                    )
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            )
         }
     }
 }
