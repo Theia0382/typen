@@ -84,7 +84,8 @@ fun ToolbarPanel(
     val isBold by remember { derivedStateOf { formattingState.currentFormat.isBold } }
     val isItalic by remember { derivedStateOf { formattingState.currentFormat.isItalic } }
     val isUnderline by remember { derivedStateOf { formattingState.currentFormat.isUnderline } }
-    val inputModeDisplayName by remember { derivedStateOf { renderingState.inputMode.displayName() } }
+    // DOCUNOTE-87 Stage 7: InputMode 직접 전달 (타입 안전성)
+    val currentInputMode by remember { derivedStateOf { renderingState.inputMode } }
 
     // Phase 3 Stage 8: penConfig 추출 (DrawTab UI용)
     // renderingState 대신 별도의 penConfig를 직접 전달받아야 함 (현재 미구현)
@@ -133,7 +134,7 @@ fun ToolbarPanel(
                 modifier = Modifier.fillMaxWidth()
             )
             1 -> DrawTab(
-                inputModeDisplayName = inputModeDisplayName,
+                currentInputMode = currentInputMode,  // DOCUNOTE-87 Stage 7
                 currentPenConfig = currentPenConfig,  // Phase 3 Stage 8: 펜 설정 전달
                 onInputModeChanged = onInputModeChanged,
                 onPenConfigChanged = onPenConfigChanged,
