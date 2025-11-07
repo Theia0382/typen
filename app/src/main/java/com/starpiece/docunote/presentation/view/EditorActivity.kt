@@ -224,6 +224,13 @@ class EditorActivity : ComponentActivity(), EditorView, com.starpiece.docunote.p
             }
         }
 
+        // DOCUNOTE-87 Stage 4: Compose 뷰 계층 설정 후 InputHandlerManager 초기화
+        // InvisibleIMEEditText가 Compose와 올바르게 통합되도록 보장
+        legacyViewModel.initInputHandlers()
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "✅ initInputHandlers() called after setContent() - InvisibleIMEEditText properly integrated with Compose hierarchy")
+        }
+
         // 4. 나머지 초기화 로직
         setupKeyboardShortcuts()
         setupBackPressHandler()
@@ -327,9 +334,10 @@ class EditorActivity : ComponentActivity(), EditorView, com.starpiece.docunote.p
         )
         renderingViewModel.setInputHandlerManager(inputHandlerManager)
         legacyViewModel.setInputHandlerManager(inputHandlerManager)
-        legacyViewModel.initInputHandlers()
+        // DOCUNOTE-87 Stage 4: initInputHandlers() 호출을 setContent() 이후로 이동
+        // legacyViewModel.initInputHandlers()  // ← 제거: onCreate()의 setContent() 이후로 이동됨
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "InputHandlerManager initialized with specialized ViewModels")
+            Log.d(TAG, "InputHandlerManager created (initInputHandlers will be called after setContent)")
         }
     }
 
