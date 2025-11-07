@@ -1,6 +1,9 @@
 package com.starpiece.docunote.ui.editor
 
+import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.starpiece.docunote.presentation.view.MainEditorView
@@ -55,6 +58,10 @@ fun MainEditorViewWrapper(
     legacyViewModel: EditorViewModel,
     modifier: Modifier = Modifier
 ) {
+    // DOCUNOTE-87 Stage 2: StateFlow를 Compose State로 변환
+    // Context7 공식 패턴: collectAsState()로 변환하여 recomposition 트리거
+    val renderingState by renderingViewModel.renderingState.collectAsState()
+
     AndroidView(
         factory = { context ->
             MainEditorView(context).apply {
@@ -79,9 +86,18 @@ fun MainEditorViewWrapper(
             }
         },
         update = { view ->
-            // State 변경 시 View 업데이트
-            // Phase 3: 현재는 필요 없음 (ViewModel이 StateFlow로 자동 업데이트)
-            // Phase 4: Compose 전환 시 이 블록 사용
+            // DOCUNOTE-87 Stage 2: update 블록 구현 (서식 버튼 복구)
+            // Context7 공식 패턴: "As state is read here, AndroidView will recompose"
+
+            // ✅ State를 읽어 recomposition 트리거
+            val currentRenderVersion = renderingState.renderVersion
+
+            // ✅ Canvas 기반 View는 명시적 invalidate() 호출 필수
+            // MainEditorView.onDraw() → RenderingPipeline.render() 호출됨
+            view.invalidate()
+
+            // 디버깅용 로그 (검증 시 확인)
+            Log.d("MainEditorViewWrapper", "Update triggered: renderVersion=$currentRenderVersion")
         },
         modifier = modifier
     )
