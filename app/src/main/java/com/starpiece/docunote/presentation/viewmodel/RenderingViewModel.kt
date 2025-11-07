@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.viewmodel
 
 import android.util.Log
 import androidx.lifecycle.ViewModel
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
@@ -101,15 +102,27 @@ class RenderingViewModel(
      * ```
      */
     fun setInputMode(mode: InputMode) {
-        // 1. InputHandlerManager 모드 전환 (비즈니스 로직)
-        inputHandlerManager.switchMode(mode)
-
-        // 2. 상태 업데이트 (View 동기화)
-        _renderingState.update {
-            it.copy(inputMode = mode)
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "setInputMode called: ${mode.displayName()}")
         }
 
-        Log.d(TAG, "Input mode changed to: ${mode.displayName()}")
+        try {
+            // 1. InputHandlerManager 모드 전환 (비즈니스 로직)
+            inputHandlerManager.switchMode(mode)
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "inputHandlerManager.switchMode() succeeded")
+            }
+
+            // 2. 상태 업데이트 (View 동기화)
+            _renderingState.update {
+                it.copy(inputMode = mode)
+            }
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "State updated - new inputMode=${_renderingState.value.inputMode.displayName()}")
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to set input mode: ${mode.displayName()}", e)
+        }
     }
 
     /**

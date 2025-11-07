@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.presentation.handwriting.compose.HandwritingCanvas
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.manager.DocumentManager
@@ -72,7 +73,9 @@ fun EditorScreen(
     val recompositionCount = remember { mutableIntStateOf(0) }
     SideEffect {
         recompositionCount.intValue++
-        Log.d("Compose_EditorScreen", "Recomposition count: ${recompositionCount.intValue}")
+        if (BuildConfig.DEBUG) {
+            Log.d("EditorScreen", "Recomposition count: ${recompositionCount.intValue}")
+        }
     }
 
     // StateFlow → Compose State 변환
@@ -86,6 +89,13 @@ fun EditorScreen(
     // Phase 3 Stage 3: 손글씨 관련 State (HandwritingCanvas 통합)
     val strokes by renderingViewModel.strokes.collectAsState()
     val dpi = LocalDensity.current.density * 160f
+
+    // Stage 8-1: InputMode 변경 및 HandwritingCanvas 표시 추적
+    SideEffect {
+        if (BuildConfig.DEBUG) {
+            Log.d("EditorScreen", "Recomposed - inputMode=${renderingState.inputMode.displayName()}, showCanvas=${renderingState.inputMode == InputMode.HandwritingInput}")
+        }
+    }
 
     // 3단 레이아웃
     Row(modifier = Modifier.fillMaxSize()) {
@@ -139,7 +149,12 @@ fun EditorScreen(
             currentPenConfig = currentPenConfig,  // Phase 3 Stage 8
             onFormatChanged = { formattingViewModel.applyFormat(it) },
             onAlignmentChanged = { /* TODO: Phase 3 - ParagraphViewModel.setAlignment(it) */ },
-            onInputModeChanged = { renderingViewModel.setInputMode(it) },
+            onInputModeChanged = { mode ->
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorScreen", "onInputModeChanged called: ${mode.displayName()}")
+                }
+                renderingViewModel.setInputMode(mode)
+            },
             onPenConfigChanged = { renderingViewModel.setPenConfig(it) }  // Phase 3 Stage 8: 구현 완료
         )
     }

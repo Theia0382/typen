@@ -21,10 +21,12 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import android.util.Log
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.handwriting.model.HighlighterColors
 import com.starpiece.docunote.domain.handwriting.model.PenColors
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
@@ -95,10 +97,11 @@ fun DrawTab(
             Switch(
                 checked = currentInputMode == InputMode.HandwritingInput,
                 onCheckedChange = { enabled ->
-                    onInputModeChanged(
-                        if (enabled) InputMode.HandwritingInput
-                        else InputMode.TextInput
-                    )
+                    val newMode = if (enabled) InputMode.HandwritingInput else InputMode.TextInput
+                    if (BuildConfig.DEBUG) {
+                        Log.d("DrawTab", "Switch toggled: enabled=$enabled, currentMode=${currentInputMode.displayName()}, newMode=${newMode.displayName()}")
+                    }
+                    onInputModeChanged(newMode)
                 }
             )
         }
