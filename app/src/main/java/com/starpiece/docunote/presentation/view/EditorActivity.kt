@@ -231,6 +231,13 @@ class EditorActivity : ComponentActivity(), EditorView, com.starpiece.docunote.p
             Log.d(TAG, "✅ initInputHandlers() called after setContent() - InvisibleIMEEditText properly integrated with Compose hierarchy")
         }
 
+        // DOCUNOTE-87 Stage 6: EditorViewModel-RenderingViewModel 연결
+        // Document 업데이트 시 렌더링이 트리거되도록 연결
+        legacyViewModel.setRenderingViewModel(renderingViewModel)
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "✅ EditorViewModel-RenderingViewModel connected - rendering will trigger on document updates")
+        }
+
         // 4. 나머지 초기화 로직
         setupKeyboardShortcuts()
         setupBackPressHandler()

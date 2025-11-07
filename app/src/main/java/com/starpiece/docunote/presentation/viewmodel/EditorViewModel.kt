@@ -242,6 +242,24 @@ class EditorViewModel(
     private val inputHandlerManager: com.starpiece.docunote.presentation.input.InputHandlerManager
         get() = _inputHandlerManager ?: error("InputHandlerManager not initialized. Call setInputHandlerManager() first.")
 
+    // DOCUNOTE-87 Stage 6: RenderingViewModel 연결을 위한 참조
+    // internal: Factory의 콜백에서 접근 가능하도록 (Factory는 같은 패키지)
+    internal var renderingViewModel: RenderingViewModel? = null
+
+    /**
+     * RenderingViewModel 참조 설정 (DOCUNOTE-87 Stage 6)
+     *
+     * EditorViewModel과 RenderingViewModel을 연결하여 Document 업데이트 시
+     * 렌더링이 트리거되도록 합니다.
+     *
+     * 호출 위치: EditorActivity.onCreate()에서 ViewModel 초기화 후
+     *
+     * @param viewModel RenderingViewModel 인스턴스
+     */
+    fun setRenderingViewModel(viewModel: RenderingViewModel) {
+        renderingViewModel = viewModel
+    }
+
     // 문서 상태
     private val _document = MutableStateFlow(textEditorEngine.getCursorPosition().section.parentDocument ?: Document())
     val document: StateFlow<Document> = _document.asStateFlow()
@@ -2298,6 +2316,8 @@ class EditorViewModelFactory(
                 viewModel.updateViewState {
                     copy(renderVersion = renderVersion + 1)
                 }
+                // DOCUNOTE-87 Stage 6: RenderingViewModel에 렌더링 요청
+                viewModel.renderingViewModel?.triggerRender()
             }
 
             // DOCUNOTE-64 Stage 3: TextInputViewModel 콜백 연결
@@ -2308,6 +2328,8 @@ class EditorViewModelFactory(
                         documentModified = true
                     )
                 }
+                // DOCUNOTE-87 Stage 6: RenderingViewModel에 렌더링 요청
+                viewModel.renderingViewModel?.triggerRender()
             }
 
             // Phase 3 Stage 4: ComposingText 콜백 연결 (한글 입력 중 조합 표시)
@@ -2318,6 +2340,8 @@ class EditorViewModelFactory(
                         renderVersion = renderVersion + 1
                     )
                 }
+                // DOCUNOTE-87 Stage 6: RenderingViewModel에 렌더링 요청
+                viewModel.renderingViewModel?.triggerRender()
             }
 
             // DOCUNOTE-64 Stage 4: FormattingViewModel 콜백 연결
@@ -2331,6 +2355,10 @@ class EditorViewModelFactory(
                         state = state.copy(renderVersion = renderVersion + 1)
                     }
                     state
+                }
+                // DOCUNOTE-87 Stage 6: RenderingViewModel에 렌더링 요청
+                if (triggerRender) {
+                    viewModel.renderingViewModel?.triggerRender()
                 }
             }
 
