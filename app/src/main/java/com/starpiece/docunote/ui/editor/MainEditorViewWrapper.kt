@@ -6,6 +6,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.presentation.view.MainEditorView
 import com.starpiece.docunote.presentation.viewmodel.CursorViewModel
 import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
@@ -91,13 +92,37 @@ fun MainEditorViewWrapper(
 
             // ✅ State를 읽어 recomposition 트리거
             val currentRenderVersion = renderingState.renderVersion
+            val currentInputMode = renderingState.inputMode
+
+            // DOCUNOTE-87 Stage 10: InputMode에 따른 터치 이벤트 제어
+            // 손글씨 모드: MainEditorView 터치 비활성화 → InteractiveHandwritingCanvas가 터치 받음
+            // 텍스트 모드: MainEditorView 터치 활성화 → 커서 이동 등
+            when (currentInputMode) {
+                com.starpiece.docunote.presentation.input.InputMode.HandwritingInput -> {
+                    view.isEnabled = false
+                    view.isClickable = false
+                }
+                com.starpiece.docunote.presentation.input.InputMode.TextInput -> {
+                    view.isEnabled = true
+                    view.isClickable = true
+                }
+                com.starpiece.docunote.presentation.input.InputMode.ShapeDrawing -> {
+                    view.isEnabled = false
+                    view.isClickable = false
+                }
+            }
 
             // ✅ Canvas 기반 View는 명시적 invalidate() 호출 필수
             // MainEditorView.onDraw() → RenderingPipeline.render() 호출됨
             view.invalidate()
 
             // 디버깅용 로그 (검증 시 확인)
-            Log.d("MainEditorViewWrapper", "Update triggered: renderVersion=$currentRenderVersion")
+            if (BuildConfig.DEBUG) {
+                Log.d("MainEditorViewWrapper",
+                    "Update triggered: renderVersion=$currentRenderVersion, " +
+                    "inputMode=${currentInputMode.displayName()}, " +
+                    "enabled=${view.isEnabled}, clickable=${view.isClickable}")
+            }
         },
         modifier = modifier
     )

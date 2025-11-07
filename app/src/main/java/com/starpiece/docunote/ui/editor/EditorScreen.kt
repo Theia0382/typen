@@ -86,10 +86,6 @@ fun EditorScreen(
     val inputState by textInputViewModel.inputState.collectAsState()
     val currentPenConfig by renderingViewModel.penConfig.collectAsState()  // Phase 3 Stage 8
 
-    // Phase 3 Stage 3: 손글씨 관련 State (HandwritingCanvas 통합)
-    val strokes by renderingViewModel.strokes.collectAsState()
-    val dpi = LocalDensity.current.density * 160f
-
     // Stage 8-1: InputMode 변경 및 HandwritingCanvas 표시 추적
     SideEffect {
         if (BuildConfig.DEBUG) {
@@ -125,16 +121,20 @@ fun EditorScreen(
                 modifier = Modifier.fillMaxSize()
             )
 
-            // 상위 레이어 (Z-Order 1): HandwritingCanvas (손글씨 레이어)
+            // 상위 레이어 (Z-Order 1): InteractiveHandwritingCanvas (손글씨 레이어)
             // InputMode가 HandwritingInput일 때만 표시 (조건부 렌더링)
+            // DOCUNOTE-87 Stage 10: HandwritingCanvas → InteractiveHandwritingCanvas (터치 입력 지원)
             if (renderingState.inputMode == InputMode.HandwritingInput) {
-                HandwritingCanvas(
-                    strokes = strokes,
-                    currentPenType = currentPenConfig.penType,
-                    currentColor = currentPenConfig.color,
-                    currentWidth = currentPenConfig.baseWidth,
-                    dpi = dpi,
-                    modifier = Modifier.fillMaxSize()
+                com.starpiece.docunote.presentation.handwriting.compose.InteractiveHandwritingCanvas(
+                    penType = currentPenConfig.penType,
+                    color = currentPenConfig.color,
+                    width = currentPenConfig.baseWidth,
+                    modifier = Modifier.fillMaxSize(),
+                    onStrokeAdded = { stroke ->
+                        if (BuildConfig.DEBUG) {
+                            Log.d("EditorScreen", "Stroke added: ${stroke.id}, points=${stroke.points.size}")
+                        }
+                    }
                 )
             }
         }
