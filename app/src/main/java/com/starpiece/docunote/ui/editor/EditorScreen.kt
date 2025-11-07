@@ -1,6 +1,7 @@
 package com.starpiece.docunote.ui.editor
 
 import android.util.Log
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,7 +14,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.starpiece.docunote.presentation.handwriting.compose.HandwritingCanvas
+import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.manager.DocumentManager
 import com.starpiece.docunote.presentation.viewmodel.CursorViewModel
 import com.starpiece.docunote.presentation.viewmodel.FormattingViewModel
@@ -79,6 +83,10 @@ fun EditorScreen(
     val inputState by textInputViewModel.inputState.collectAsState()
     val currentPenConfig by renderingViewModel.penConfig.collectAsState()  // Phase 3 Stage 8
 
+    // Phase 3 Stage 3: 손글씨 관련 State (HandwritingCanvas 통합)
+    val strokes by renderingViewModel.strokes.collectAsState()
+    val dpi = LocalDensity.current.density * 160f
+
     // 3단 레이아웃
     Row(modifier = Modifier.fillMaxSize()) {
         // 좌측: 페이지 썸네일 패널 (Stage 3 구현 완료)
@@ -92,16 +100,34 @@ fun EditorScreen(
             }
         )
 
-        // 중앙: 메인 에디터 (Phase 3 Stage 4: MainEditorViewWrapper 사용)
-        MainEditorViewWrapper(
-            cursorViewModel = cursorViewModel,
-            renderingViewModel = renderingViewModel,
-            paragraphViewModel = paragraphViewModel,
-            legacyViewModel = legacyViewModel,
+        // 중앙: Box로 MainEditorView와 HandwritingCanvas 겹치기 (Phase 3 Stage 3: Z-Order 레이어 구조)
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-        )
+        ) {
+            // 하위 레이어 (Z-Order 0): MainEditorView (텍스트 레이어)
+            MainEditorViewWrapper(
+                cursorViewModel = cursorViewModel,
+                renderingViewModel = renderingViewModel,
+                paragraphViewModel = paragraphViewModel,
+                legacyViewModel = legacyViewModel,
+                modifier = Modifier.fillMaxSize()
+            )
+
+            // 상위 레이어 (Z-Order 1): HandwritingCanvas (손글씨 레이어)
+            // InputMode가 HandwritingInput일 때만 표시 (조건부 렌더링)
+            if (renderingState.inputMode == InputMode.HandwritingInput) {
+                HandwritingCanvas(
+                    strokes = strokes,
+                    currentPenType = currentPenConfig.penType,
+                    currentColor = currentPenConfig.color,
+                    currentWidth = currentPenConfig.baseWidth,
+                    dpi = dpi,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
 
         // 우측: 툴바 패널 (Stage 2 구현 완료, Stage 8: penConfig 추가)
         com.starpiece.docunote.ui.toolbar.ToolbarPanel(

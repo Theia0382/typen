@@ -78,6 +78,12 @@ class RenderingViewModel(
     private val _penConfig = MutableStateFlow(PenConfig.default())
     val penConfig: StateFlow<PenConfig> = _penConfig.asStateFlow()
 
+    // Phase 3 Stage 3: 손글씨 스트로크 상태 (HandwritingCanvas용)
+    // TODO: Document의 모든 DrawingElement에서 스트로크를 수집하는 로직 구현 필요
+    // 현재는 빈 리스트로 초기화 (HandwritingCanvas 통합을 위한 구조적 준비)
+    private val _strokes = MutableStateFlow<List<com.starpiece.docunote.domain.handwriting.model.Stroke>>(emptyList())
+    val strokes: StateFlow<List<com.starpiece.docunote.domain.handwriting.model.Stroke>> = _strokes.asStateFlow()
+
     // ===== Phase 3 Stage 2: ToolbarPanel 메서드 =====
 
     /**
