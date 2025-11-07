@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Create
@@ -24,6 +25,7 @@ import androidx.compose.runtime.Composable
 import android.util.Log
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BuildConfig
@@ -79,7 +81,20 @@ fun DrawTab(
         )
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(
+                    value = currentInputMode == InputMode.HandwritingInput,
+                    role = Role.Switch,
+                    onValueChange = { enabled ->
+                        val newMode = if (enabled) InputMode.HandwritingInput else InputMode.TextInput
+                        if (BuildConfig.DEBUG) {
+                            Log.d("DrawTab", "InputMode toggled: enabled=$enabled, currentMode=${currentInputMode.displayName()}, newMode=${newMode.displayName()}")
+                        }
+                        onInputModeChanged(newMode)
+                    }
+                )
+                .padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -96,13 +111,7 @@ fun DrawTab(
             }
             Switch(
                 checked = currentInputMode == InputMode.HandwritingInput,
-                onCheckedChange = { enabled ->
-                    val newMode = if (enabled) InputMode.HandwritingInput else InputMode.TextInput
-                    if (BuildConfig.DEBUG) {
-                        Log.d("DrawTab", "Switch toggled: enabled=$enabled, currentMode=${currentInputMode.displayName()}, newMode=${newMode.displayName()}")
-                    }
-                    onInputModeChanged(newMode)
-                }
+                onCheckedChange = null  // Row의 toggleable이 제어
             )
         }
 
