@@ -69,6 +69,13 @@ fun MainEditorViewWrapper(
                     rendering = renderingViewModel,
                     paragraph = paragraphViewModel
                 )
+
+                // DOCUNOTE-87 Stage 1: 포커스 비활성화 (텍스트 입력 복구)
+                // MainEditorView는 렌더링만 담당, 포커스 불필요
+                // 텍스트 입력은 InvisibleIMEEditText가 담당
+                this.isFocusable = false
+                this.isFocusableInTouchMode = false
+                // isClickable은 유지 (터치 이벤트 수신 필요)
             }
         },
         update = { view ->
