@@ -18,15 +18,22 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.zIndex
+import androidx.compose.runtime.collectAsState
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
+import com.starpiece.docunote.ui.editor.layers.TextLayer
+import com.starpiece.docunote.ui.editor.layers.SelectionLayer
+import com.starpiece.docunote.ui.editor.layers.CursorLayer
+import com.starpiece.docunote.ui.editor.layers.InkLayer
+import com.starpiece.docunote.domain.editor.model.EditorState
+import com.starpiece.docunote.domain.editor.model.CursorPosition
 
 /**
  * EditorCanvas: 모든 레이어를 통합하는 최상위 Composable (Phase 4 Stage 4-5)
  *
  * 책임:
- * - BasicTextField 키보드 입력 처리 (Stage 4)
- * - 4개 레이어 통합 (TextLayer, SelectionLayer, InkLayer, CursorLayer) - Stage 5 예정
+ * - BasicTextField 키보드 입력 처리 (Stage 4 완료)
+ * - 4개 레이어 통합 (TextLayer, SelectionLayer, InkLayer, CursorLayer) - Stage 5
  * - Z-Order 제어
  * - State 구독 및 자동 recomposition
  *
@@ -44,34 +51,114 @@ import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
  * - ❌ setContent 타이밍 의존성 금지
  *
  * @param textInputViewModel 텍스트 입력 ViewModel
+ * @param editorViewModel 에디터 ViewModel (Document, LayoutEngine 제공)
+ * @param renderingViewModel 렌더링 ViewModel (RenderingPipeline, EditorViewState 제공)
  * @param modifier Compose Modifier
  *
- * Stage 4 Tasks:
+ * Stage 4 Tasks (완료):
  * - Task 4.1: BasicTextField 기본 구현 (투명, 전체 화면, Z-Order 최상위)
  * - Task 4.2: 키보드 입력 처리 (onValueChange → TextInputViewModel 연결)
  * - Task 4.3: 특수 키 처리 (Backspace, Enter)
  *
- * Stage 5 Tasks (예정):
- * - Task 5.1: 4개 레이어 Box 통합
+ * Stage 5 Tasks:
+ * - Task 5.1: 4개 레이어 Box 통합 (TextLayer, SelectionLayer, CursorLayer)
  * - Task 5.2: Z-Order 제어 및 검증
  * - Task 5.3: InteractiveHandwritingCanvas (InkLayer) 통합
  */
 @Composable
 fun EditorCanvas(
     textInputViewModel: TextInputViewModel,
+    editorViewModel: com.starpiece.docunote.presentation.viewmodel.EditorViewModel,
+    renderingViewModel: com.starpiece.docunote.presentation.viewmodel.RenderingViewModel,
     modifier: Modifier = Modifier
 ) {
+    // Task 5.1: State 수집 (StateFlow → Compose State)
+    val document by editorViewModel.document.collectAsState()
+    val editorViewState by editorViewModel.viewState.collectAsState()
+
     // Task 4.1: BasicTextField value state
     var textFieldValue by remember { mutableStateOf(TextFieldValue("")) }
 
-    // Task 4.1: Recomposition 추적 (디버깅용)
+    // Task 5.1: EditorState (domain) 생성 (TextLayer 호환성)
+    // TextLayer는 EditorState(domain)를 기대하지만 현재 EditorViewState(presentation)만 있음
+    // 임시 변환: CursorPosition 생성 (editorViewState.cursorPosition이 null일 수 있음)
+    val editorState = remember(editorViewState.cursorPosition) {
+        val cursorPos = editorViewState.cursorPosition
+        if (cursorPos != null && cursorPos.paragraph != null) {
+            EditorState(
+                cursorPosition = CursorPosition(
+                    section = cursorPos.section,
+                    paragraph = cursorPos.paragraph,
+                    offset = cursorPos.offset
+                ),
+                selection = null,  // TODO: EditorViewState.selectionState → EditorState.selection 변환
+                currentFormat = editorViewState.currentFormat
+            )
+        } else {
+            // 기본값: 첫 Section, 첫 Paragraph, offset 0
+            val firstSection = document.sections.firstOrNull()
+            val firstParagraph = firstSection?.paragraphs?.firstOrNull()
+            if (firstSection != null && firstParagraph != null) {
+                EditorState(
+                    cursorPosition = CursorPosition(
+                        section = firstSection,
+                        paragraph = firstParagraph,
+                        offset = 0
+                    ),
+                    selection = null,
+                    currentFormat = editorViewState.currentFormat
+                )
+            } else {
+                null
+            }
+        }
+    }
+
+    // Task 5.1: Recomposition 추적 (디버깅용)
     SideEffect {
         if (BuildConfig.DEBUG) {
-            Log.d("EditorCanvas", "EditorCanvas composed")
+            Log.d("EditorCanvas", "[Task 5.1] EditorCanvas recomposed")
+            Log.d("EditorCanvas", "  - document sections: ${document.sections.size}")
+            Log.d("EditorCanvas", "  - editorViewState.renderVersion: ${editorViewState.renderVersion}")
+            Log.d("EditorCanvas", "  - editorViewState.cursorPosition: ${editorViewState.cursorPosition}")
+            Log.d("EditorCanvas", "  - editorState: $editorState")
         }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
+        // Task 5.1: Z-Order 0 - TextLayer (텍스트 렌더링)
+        if (editorState != null) {
+            TextLayer(
+                editorState = editorState,
+                document = document,
+                getParagraphBounds = { paragraph ->
+                    editorViewModel.layoutEngine.getParagraphBounds(paragraph)
+                },
+                renderingViewModel = renderingViewModel,
+                modifier = Modifier.zIndex(0f)
+            )
+        }
+
+        // Task 5.1: Z-Order 1 - SelectionLayer (선택 영역)
+        SelectionLayer(
+            selectionState = editorViewState.selectionState,
+            positionCalculator = editorViewModel.positionCalculator,
+            modifier = Modifier.zIndex(1f)
+        )
+
+        // Task 5.3: Z-Order 2 - InkLayer (손글씨, 조건부)
+        InkLayer(
+            inputMode = editorViewState.inputMode,
+            modifier = Modifier.zIndex(2f)
+        )
+
+        // Task 5.1: Z-Order 3 - CursorLayer (커서)
+        CursorLayer(
+            cursorPosition = editorViewState.cursorPosition,
+            positionCalculator = editorViewModel.positionCalculator,
+            modifier = Modifier.zIndex(3f)
+        )
+
         // Task 4.1: BasicTextField 기본 구현
         // - 투명 처리 (alpha = 0f)
         // - 전체 화면 크기 (fillMaxSize())
@@ -105,10 +192,15 @@ fun EditorCanvas(
         )
     }
 
-    // Task 4.1: 포커스 상태 추적
+    // Task 5.2-5.3: Z-Order 검증 로그 (4개 레이어 통합 완료)
     SideEffect {
         if (BuildConfig.DEBUG) {
-            Log.d("EditorCanvas", "BasicTextField focus requester ready")
+            Log.d("EditorCanvas", "[Task 5.2-5.3] Z-Order verification (4 layers integrated):")
+            Log.d("EditorCanvas", "  - TextLayer: zIndex=0f (최하위, 텍스트 렌더링)")
+            Log.d("EditorCanvas", "  - SelectionLayer: zIndex=1f (선택 영역 하이라이트)")
+            Log.d("EditorCanvas", "  - InkLayer: zIndex=2f (손글씨, InputMode=${editorViewState.inputMode})")
+            Log.d("EditorCanvas", "  - CursorLayer: zIndex=3f (커서)")
+            Log.d("EditorCanvas", "  - BasicTextField: zIndex=4f (최상위, 투명, 키보드 입력 전용)")
         }
     }
 }
