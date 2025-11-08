@@ -46,7 +46,25 @@ fun SelectionLayer(
             .fillMaxSize()
             .drawBehind {
                 if (selectionState != null) {
+                    // LOG-2.2.2: 선택 영역 DocumentPosition 정보
+                    if (BuildConfig.DEBUG) {
+                        val startText = selectionState.start.run?.text ?: ""
+                        val endText = selectionState.end.run?.text ?: ""
+                        Log.d(
+                            "SelectionLayer",
+                            "Start: text='$startText', offset=${selectionState.start.offset}"
+                        )
+                        Log.d(
+                            "SelectionLayer",
+                            "End: text='$endText', offset=${selectionState.end.offset}"
+                        )
+                    }
+
                     // TODO: Task 2.2 - PositionCalculator.calculateRect() 통합
+                    // LOG-2.2.1: PositionCalculator 호출 (향후 구현 시)
+                    // if (BuildConfig.DEBUG) {
+                    //     Log.d("SelectionLayer", "PositionCalculator.calculateRect() called")
+                    // }
                     // val startRect = positionCalculator.calculateRect(selectionState.start)
                     // val endRect = positionCalculator.calculateRect(selectionState.end)
 
@@ -64,11 +82,11 @@ fun SelectionLayer(
                         size = Size(width = tempWidth, height = tempHeight)
                     )
 
-                    // LOG-2.1.2: 하이라이트 영역 좌표
+                    // LOG-2.1.2: 하이라이트 영역 좌표 (임시)
                     if (BuildConfig.DEBUG) {
                         Log.d(
                             "SelectionLayer",
-                            "Highlight rect: [${tempStartX}, ${tempStartY}, " +
+                            "Highlight rect (temp): [${tempStartX}, ${tempStartY}, " +
                                     "${tempStartX + tempWidth}, ${tempStartY + tempHeight}]"
                         )
                     }

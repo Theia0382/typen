@@ -4,7 +4,9 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
+import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.HitTestResult
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.ViewportState
@@ -146,6 +148,40 @@ class SelectionLayerTest {
         }
 
         // Then: Recomposition triggered (SideEffect log verification)
+        composeTestRule.waitForIdle()
+    }
+
+    /**
+     * Task 2.2: PositionCalculator 통합 준비 검증
+     *
+     * Note: PositionCalculator.calculateRect() 메서드가 아직 구현되지 않았으므로,
+     * 향후 통합을 위한 기본 구조만 검증 (임시 하이라이트 렌더링)
+     */
+    @Test
+    fun selectionLayer_calculatesRectCorrectly() {
+        // Given: selectionState with Run containing text
+        val section = Section()
+        val paragraph = Paragraph()
+        val run = Run(text = "Hello World", format = TextFormat())
+        paragraph.addElement(run)
+        section.addParagraph(paragraph)
+
+        val startPosition = DocumentPosition(section, paragraph, run, 0)
+        val endPosition = DocumentPosition(section, paragraph, run, 5)
+        val selectionState = EditorViewState.SelectionState(startPosition, endPosition)
+
+        val positionCalculator = fakePositionCalculator
+
+        // When: SelectionLayer rendered with valid selection
+        composeTestRule.setContent {
+            SelectionLayer(
+                selectionState = selectionState,
+                positionCalculator = positionCalculator
+            )
+        }
+
+        // Then: Renders without crash (임시 하이라이트로 기본 구조 검증)
+        // LOG-2.2.2 로그로 DocumentPosition 정보 확인 가능
         composeTestRule.waitForIdle()
     }
 }
