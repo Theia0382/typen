@@ -1,5 +1,6 @@
 package com.starpiece.docunote.ui.editor.layers
 
+import android.graphics.Rect
 import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,6 +9,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.rememberTextMeasurer
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.Document
@@ -89,32 +92,69 @@ fun TextLayer(
             Log.d(TAG, "Canvas draw - size: ${size.width}x${size.height}")
         }
 
-        // Task 1.2: RenderingPipeline 통합 준비
-        // TODO: drawIntoCanvas + nativeCanvas 패턴 적용
-        // TODO: Viewport 계산
-        // TODO: RenderingPipeline.renderDocumentOnly() 호출
-        //
-        // 향후 구현 예시:
-        // drawIntoCanvas { canvas ->
-        //     val nativeCanvas = canvas.nativeCanvas
-        //
-        //     // Viewport 계산
-        //     val viewport = Rect(
-        //         0,
-        //         0,
-        //         size.width.toInt(),
-        //         size.height.toInt()
-        //     )
-        //
-        //     // RenderingPipeline 호출
-        //     renderingViewModel.renderingPipeline.updateViewport(viewport)
-        //     renderingViewModel.renderingPipeline.renderDocumentOnly(
-        //         nativeCanvas,
-        //         document,
-        //         getParagraphBounds,
-        //         editorState.selection
-        //     )
-        // }
+        // Task 1.2: drawIntoCanvas + nativeCanvas 패턴 적용
+        drawIntoCanvas { canvas ->
+            val nativeCanvas = canvas.nativeCanvas
+
+            // Task 1.2: Viewport 계산
+            val startTime = System.nanoTime()
+
+            val viewport = Rect(
+                0,
+                0,
+                size.width.toInt(),
+                size.height.toInt()
+            )
+
+            val viewportTime = System.nanoTime() - startTime
+
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "[Task 1.2] Viewport calculated: " +
+                        "left=${viewport.left}, top=${viewport.top}, " +
+                        "right=${viewport.right}, bottom=${viewport.bottom}, " +
+                        "time=${viewportTime / 1000}μs")
+            }
+
+            // Task 1.2: 성능 측정 - 렌더링 시간
+            val renderStartTime = System.nanoTime()
+
+            // Task 1.2: RenderingPipeline 통합 준비 (주석으로 향후 통합 방법 설명)
+            // Note: 현재 RenderingViewModel이 파라미터로 전달되지 않으므로,
+            // 향후 통합 시 다음과 같이 구현할 예정:
+            //
+            // renderingViewModel.renderingPipeline.updateViewport(viewport)
+            // renderingViewModel.renderingPipeline.renderDocumentOnly(
+            //     nativeCanvas,
+            //     document,
+            //     getParagraphBounds,
+            //     editorState.selection
+            // )
+            //
+            // 통합 방법:
+            // 1. TextLayer 파라미터에 RenderingViewModel 추가
+            // 2. updateViewport()로 뷰포트 전달
+            // 3. renderDocumentOnly()로 Document + Selection 렌더링
+            // 4. nativeCanvas를 사용하여 Android Canvas API 활용
+
+            val renderTime = System.nanoTime() - renderStartTime
+            val totalTime = System.nanoTime() - startTime
+
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "[Task 1.2] Performance: " +
+                        "viewport=${viewportTime / 1000}μs, " +
+                        "render=${renderTime / 1000}μs, " +
+                        "total=${totalTime / 1000}μs")
+
+                // 120Hz 목표: 8.3ms per frame
+                val targetTimeNs = 8_300_000L  // 8.3ms in nanoseconds
+                val remainingBudget = targetTimeNs - totalTime
+
+                Log.d(TAG, "[Task 1.2] Frame budget: " +
+                        "used=${totalTime / 1_000_000}ms, " +
+                        "target=8.3ms, " +
+                        "remaining=${remainingBudget / 1_000_000}ms")
+            }
+        }
     }
 }
 

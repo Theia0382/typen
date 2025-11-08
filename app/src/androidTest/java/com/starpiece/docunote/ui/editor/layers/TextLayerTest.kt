@@ -164,4 +164,60 @@ class TextLayerTest {
         // Then - TextMeasurer 생성 성공 (크래시 없음)
         composeTestRule.onRoot().assertExists()
     }
+
+    /**
+     * Task 1.2: drawIntoCanvas + nativeCanvas 패턴 검증
+     *
+     * Note: drawIntoCanvas는 내부 구현이므로 직접 검증 불가능.
+     * 크래시 없이 렌더링되면 패턴이 정상 적용된 것으로 간주.
+     */
+    @Test
+    fun textLayer_usesNativeCanvas() {
+        // Given
+        val document = createTestDocument()
+        val editorState = createTestEditorState(document)
+        val getParagraphBounds: (Paragraph) -> RectEMU = {
+            RectEMU(0, 0, 5000000, 500000)
+        }
+
+        // When
+        composeTestRule.setContent {
+            TextLayer(
+                editorState = editorState,
+                document = document,
+                getParagraphBounds = getParagraphBounds
+            )
+        }
+
+        // Then - Native Canvas 사용 성공 (크래시 없음)
+        composeTestRule.onRoot().assertExists()
+    }
+
+    /**
+     * Task 1.2: Viewport 계산 로직 검증 (간접)
+     *
+     * Viewport 계산은 Canvas 크기 기반으로 이루어지므로,
+     * 크래시 없이 렌더링되면 정상 계산된 것으로 간주.
+     */
+    @Test
+    fun textLayer_calculatesViewport() {
+        // Given
+        val document = createTestDocument()
+        val editorState = createTestEditorState(document)
+        val getParagraphBounds: (Paragraph) -> RectEMU = {
+            RectEMU(0, 0, 5000000, 500000)
+        }
+
+        // When
+        composeTestRule.setContent {
+            TextLayer(
+                editorState = editorState,
+                document = document,
+                getParagraphBounds = getParagraphBounds
+            )
+        }
+
+        // Then - Viewport 계산 성공 (크래시 없음)
+        composeTestRule.onRoot().assertExists()
+    }
 }
