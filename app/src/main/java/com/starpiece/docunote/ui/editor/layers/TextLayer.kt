@@ -19,12 +19,13 @@ import com.starpiece.docunote.domain.editor.model.EditorState
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
- * TextLayer Composable (Phase 4 Stage 1 - Task 1.1)
+ * TextLayer Composable (Phase 4 Stage 1 - Task 1.1-1.3)
  *
  * 책임:
  * - Document의 텍스트 레이어 렌더링
  * - Canvas API를 사용한 텍스트 그리기
- * - RenderingPipeline 통합 (Task 1.2+)
+ * - RenderingPipeline 통합 (Task 1.3+)
+ * - 뷰포트 기반 최적화
  *
  * Phase 3.5 교훈 적용:
  * - ✅ State Hoisting: 파라미터 값 직접 사용
@@ -40,6 +41,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * @param editorState 에디터 상태 (커서 위치, 선택 영역, 현재 서식)
  * @param document 렌더링할 문서
  * @param getParagraphBounds Paragraph의 EMU 좌표 조회 함수
+ * @param renderingViewModel 렌더링 ViewModel (null이면 렌더링 스킵, Task 1.3+)
  * @param modifier Compose Modifier
  *
  * 사용 예:
@@ -49,7 +51,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *     document = document,
  *     getParagraphBounds = { paragraph ->
  *         layoutEngine.getParagraphBounds(paragraph)
- *     }
+ *     },
+ *     renderingViewModel = renderingViewModel
  * )
  * ```
  */
@@ -58,6 +61,7 @@ fun TextLayer(
     editorState: EditorState,
     document: Document,
     getParagraphBounds: (Paragraph) -> RectEMU,
+    renderingViewModel: com.starpiece.docunote.presentation.viewmodel.RenderingViewModel? = null,
     modifier: Modifier = Modifier
 ) {
     // Task 1.1: Recomposition 추적
@@ -115,26 +119,32 @@ fun TextLayer(
                         "time=${viewportTime / 1000}μs")
             }
 
-            // Task 1.2: 성능 측정 - 렌더링 시간
+            // Task 1.3: RenderingViewModel 통합 (실제 렌더링)
             val renderStartTime = System.nanoTime()
 
-            // Task 1.2: RenderingPipeline 통합 준비 (주석으로 향후 통합 방법 설명)
-            // Note: 현재 RenderingViewModel이 파라미터로 전달되지 않으므로,
-            // 향후 통합 시 다음과 같이 구현할 예정:
-            //
-            // renderingViewModel.renderingPipeline.updateViewport(viewport)
-            // renderingViewModel.renderingPipeline.renderDocumentOnly(
-            //     nativeCanvas,
-            //     document,
-            //     getParagraphBounds,
-            //     editorState.selection
-            // )
-            //
-            // 통합 방법:
-            // 1. TextLayer 파라미터에 RenderingViewModel 추가
-            // 2. updateViewport()로 뷰포트 전달
-            // 3. renderDocumentOnly()로 Document + Selection 렌더링
-            // 4. nativeCanvas를 사용하여 Android Canvas API 활용
+            if (renderingViewModel != null) {
+                // Task 1.3: RenderingPipeline에 뷰포트 전달
+                renderingViewModel.renderingPipeline.updateViewport(viewport)
+
+                // Task 1.3: Document 렌더링 (텍스트 + 선택 영역)
+                renderingViewModel.renderingPipeline.renderDocumentOnly(
+                    nativeCanvas,
+                    document,
+                    getParagraphBounds,
+                    editorState.selection
+                )
+
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "[Task 1.3] RenderingPipeline.renderDocumentOnly() called")
+                    Log.d(TAG, "  - document sections: ${document.sections.size}")
+                    Log.d(TAG, "  - selection: ${editorState.selection}")
+                }
+            } else {
+                // Task 1.3: RenderingViewModel이 null이면 렌더링 스킵 (하위 호환성)
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "[Task 1.3] RenderingViewModel is null - skipping rendering")
+                }
+            }
 
             val renderTime = System.nanoTime() - renderStartTime
             val totalTime = System.nanoTime() - startTime
