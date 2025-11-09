@@ -27,36 +27,23 @@ import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
 import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
 
 /**
- * 메인 에디터 화면 (Phase 4: Pure Compose 전환 완료)
+ * 메인 에디터 화면 (DOCUNOTE-86 Stage 2)
  *
  * 책임:
  * - 3단 레이아웃 구성 (PageThumbnail, EditorCanvas, Toolbar)
  * - ViewModel StateFlow → Compose State 통합
  * - EditorCanvas를 통한 Pure Compose 렌더링 (AndroidView wrapper 제거 완료)
+ * - HandwritingViewModel 생성 및 전달 (Stage 2)
  *
  * Phase 4 Pure Compose 아키텍처:
  * - UI Shell: Compose (Preview 가능)
  * - Core Canvas: EditorCanvas Composable (Preview 가능)
  * - AndroidView wrapper: 0개 (완전 제거)
  *
- * ## DOCUNOTE-86 Stage 6: AndroidView wrapper 제거 완료
- *
- * **Pure Compose 달성**:
- * - MainEditorViewWrapper 제거
- * - MainEditorView (Custom View) 제거
- * - EditorCanvas (Pure Compose) 사용
- * - BasicTextField 키보드 입력 처리
- *
- * **Recomposition 최적화 전략**:
- * - StateFlow를 collectAsState()로 Compose State 변환
- * - 자식 Composable (ToolbarPanel, PageThumbnailPanel)에서 필요한 속성만 추출
- * - 자식 Composable이 derivedStateOf로 세밀한 제어 수행
- * - SideEffect로 recomposition 횟수 추적
- *
- * **성능 목표**:
- * - 탭 전환: < 5회 recomposition
- * - 서식 변경: 전체 화면 recomposition 없음
- * - 페이지 선택: EditorCanvas recomposition 없음
+ * Stage 2 완료:
+ * - ✅ HandwritingViewModel 생성
+ * - ✅ EditorCanvas에 handwritingViewModel 전달
+ * - ✅ 손글씨 스트로크 Document 저장
  *
  * @param documentManager 문서 관리 ViewModel
  * @param cursorViewModel 커서 상태 ViewModel
@@ -76,6 +63,10 @@ fun EditorScreen(
     renderingViewModel: RenderingViewModel,
     legacyViewModel: com.starpiece.docunote.presentation.viewmodel.EditorViewModel
 ) {
+    // Stage 2: HandwritingViewModel 생성
+    val handwritingViewModel = remember {
+        com.starpiece.docunote.presentation.viewmodel.HandwritingViewModel(legacyViewModel)
+    }
     // Stage 5: Recomposition 추적
     val recompositionCount = remember { mutableIntStateOf(0) }
     SideEffect {
@@ -113,17 +104,18 @@ fun EditorScreen(
             }
         )
 
-        // 중앙: EditorCanvas (Phase 4: Pure Compose, AndroidView wrapper 제거 완료)
+        // 중앙: EditorCanvas (Stage 2: HandwritingViewModel 통합)
         // EditorCanvas는 4개 레이어를 내부적으로 통합:
         // - TextLayer (Z-Order 0)
         // - SelectionLayer (Z-Order 1)
-        // - InkLayer (Z-Order 2, 조건부)
+        // - InkLayer (Z-Order 2, HandwritingViewModel 통합)
         // - CursorLayer (Z-Order 3)
         // - BasicTextField (Z-Order 4, 투명)
         EditorCanvas(
             textInputViewModel = textInputViewModel,
             editorViewModel = legacyViewModel,  // EditorViewModel (Document, LayoutEngine 제공)
             renderingViewModel = renderingViewModel,
+            handwritingViewModel = handwritingViewModel,  // Stage 2: 손글씨 ViewModel
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()

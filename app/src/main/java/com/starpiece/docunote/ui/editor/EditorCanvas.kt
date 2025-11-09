@@ -29,11 +29,12 @@ import com.starpiece.docunote.domain.editor.model.EditorState
 import com.starpiece.docunote.domain.editor.model.CursorPosition
 
 /**
- * EditorCanvas: 모든 레이어를 통합하는 최상위 Composable (Phase 4 Stage 4-5)
+ * EditorCanvas: 모든 레이어를 통합하는 최상위 Composable (DOCUNOTE-86 Stage 2)
  *
  * 책임:
- * - BasicTextField 키보드 입력 처리 (Stage 4 완료)
- * - 4개 레이어 통합 (TextLayer, SelectionLayer, InkLayer, CursorLayer) - Stage 5
+ * - BasicTextField 키보드 입력 처리
+ * - 4개 레이어 통합 (TextLayer, SelectionLayer, InkLayer, CursorLayer)
+ * - HandwritingViewModel 통합 (Stage 2)
  * - Z-Order 제어
  * - State 구독 및 자동 recomposition
  *
@@ -42,34 +43,23 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
  * - 단일 State 시스템
  * - Compose 네이티브 포커스 시스템
  *
- * Phase 3.5 교훈 적용:
- * - ✅ BasicTextField + Canvas 패턴 (Compose 네이티브)
- * - ✅ 투명 BasicTextField (alpha = 0f)
- * - ✅ State Hoisting 패턴
- * - ✅ BuildConfig.DEBUG 조건부 로그
- * - ❌ InvisibleIMEEditText 사용 금지 (완전 제거 대상)
- * - ❌ setContent 타이밍 의존성 금지
+ * Stage 2 완료:
+ * - ✅ HandwritingViewModel 파라미터 추가
+ * - ✅ InkLayer에 HandwritingViewModel 전달
+ * - ✅ 손글씨 스트로크 Document 저장
  *
  * @param textInputViewModel 텍스트 입력 ViewModel
  * @param editorViewModel 에디터 ViewModel (Document, LayoutEngine 제공)
  * @param renderingViewModel 렌더링 ViewModel (RenderingPipeline, EditorViewState 제공)
+ * @param handwritingViewModel 손글씨 ViewModel (스트로크 저장 관리)
  * @param modifier Compose Modifier
- *
- * Stage 4 Tasks (완료):
- * - Task 4.1: BasicTextField 기본 구현 (투명, 전체 화면, Z-Order 최상위)
- * - Task 4.2: 키보드 입력 처리 (onValueChange → TextInputViewModel 연결)
- * - Task 4.3: 특수 키 처리 (Backspace, Enter)
- *
- * Stage 5 Tasks:
- * - Task 5.1: 4개 레이어 Box 통합 (TextLayer, SelectionLayer, CursorLayer)
- * - Task 5.2: Z-Order 제어 및 검증
- * - Task 5.3: InteractiveHandwritingCanvas (InkLayer) 통합
  */
 @Composable
 fun EditorCanvas(
     textInputViewModel: TextInputViewModel,
     editorViewModel: com.starpiece.docunote.presentation.viewmodel.EditorViewModel,
     renderingViewModel: com.starpiece.docunote.presentation.viewmodel.RenderingViewModel,
+    handwritingViewModel: com.starpiece.docunote.presentation.viewmodel.HandwritingViewModel,
     modifier: Modifier = Modifier
 ) {
     // Task 5.1: State 수집 (StateFlow → Compose State)
@@ -146,9 +136,10 @@ fun EditorCanvas(
             modifier = Modifier.zIndex(1f)
         )
 
-        // Task 5.3: Z-Order 2 - InkLayer (손글씨, 조건부)
+        // Stage 2: Z-Order 2 - InkLayer (손글씨, HandwritingViewModel 통합)
         InkLayer(
             inputMode = editorViewState.inputMode,
+            handwritingViewModel = handwritingViewModel,
             modifier = Modifier.zIndex(2f)
         )
 
