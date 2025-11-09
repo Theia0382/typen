@@ -182,10 +182,8 @@ class InkStrokeManagerTest {
         assertTrue(manager.hasStrokes())
     }
 
-    @Test
-    fun isDrawing_noLiveStroke_returnsFalse() {
-        assertFalse(manager.isDrawing())
-    }
+    // NOTE: isDrawing() 메서드는 Phase 4에서 제거됨 (InkStrokeManager 단순화)
+    // Live stroke 관리는 InteractiveHandwritingCanvas가 처리
 
     // ========================================
     // 스트로크 일괄 설정 테스트
@@ -219,14 +217,11 @@ class InkStrokeManagerTest {
     @Test
     fun reset_clearsAllState() {
         manager.addStroke(testStroke1)
-        manager.setLiveStroke(null)
 
         manager.reset()
 
         assertEquals(0, manager.getStrokeCount())
         assertFalse(manager.hasStrokes())
-        assertNull(manager.liveStroke)
-        assertFalse(manager.isDrawing())
     }
 
     // ========================================
