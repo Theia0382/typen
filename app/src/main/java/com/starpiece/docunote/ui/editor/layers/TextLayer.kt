@@ -41,7 +41,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * @param editorState 에디터 상태 (커서 위치, 선택 영역, 현재 서식)
  * @param document 렌더링할 문서
  * @param getParagraphBounds Paragraph의 EMU 좌표 조회 함수
- * @param renderingViewModel 렌더링 ViewModel (null이면 렌더링 스킵, Task 1.3+)
+ * @param renderingViewModel 렌더링 ViewModel (Stage 4: required)
  * @param modifier Compose Modifier
  *
  * 사용 예:
@@ -61,7 +61,7 @@ fun TextLayer(
     editorState: EditorState,
     document: Document,
     getParagraphBounds: (Paragraph) -> RectEMU,
-    renderingViewModel: com.starpiece.docunote.presentation.viewmodel.RenderingViewModel? = null,
+    renderingViewModel: com.starpiece.docunote.presentation.viewmodel.RenderingViewModel,
     modifier: Modifier = Modifier
 ) {
     // Task 1.1: Recomposition 추적
@@ -120,30 +120,24 @@ fun TextLayer(
             }
 
             // Task 1.3: RenderingViewModel 통합 (실제 렌더링)
+            // Stage 4: RenderingViewModel now required (null check removed)
             val renderStartTime = System.nanoTime()
 
-            if (renderingViewModel != null) {
-                // Task 1.3: RenderingPipeline에 뷰포트 전달
-                renderingViewModel.renderingPipeline.updateViewport(viewport)
+            // Task 1.3: RenderingPipeline에 뷰포트 전달
+            renderingViewModel.renderingPipeline.updateViewport(viewport)
 
-                // Task 1.3: Document 렌더링 (텍스트 + 선택 영역)
-                renderingViewModel.renderingPipeline.renderDocumentOnly(
-                    nativeCanvas,
-                    document,
-                    getParagraphBounds,
-                    editorState.selection
-                )
+            // Task 1.3: Document 렌더링 (텍스트 + 선택 영역)
+            renderingViewModel.renderingPipeline.renderDocumentOnly(
+                nativeCanvas,
+                document,
+                getParagraphBounds,
+                editorState.selection
+            )
 
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "[Task 1.3] RenderingPipeline.renderDocumentOnly() called")
-                    Log.d(TAG, "  - document sections: ${document.sections.size}")
-                    Log.d(TAG, "  - selection: ${editorState.selection}")
-                }
-            } else {
-                // Task 1.3: RenderingViewModel이 null이면 렌더링 스킵 (하위 호환성)
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "[Task 1.3] RenderingViewModel is null - skipping rendering")
-                }
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "[Task 1.3] RenderingPipeline.renderDocumentOnly() called")
+                Log.d(TAG, "  - document sections: ${document.sections.size}")
+                Log.d(TAG, "  - selection: ${editorState.selection}")
             }
 
             val renderTime = System.nanoTime() - renderStartTime
