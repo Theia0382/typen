@@ -250,4 +250,3 @@ class EditorViewModelUpdateSelectionTest : BaseTest() {
 
     // Test Case 4: DELETED - compilation error (DOCUNOTE-86 Stage 9)
     // Will be restored in Phase 2.5
-}
