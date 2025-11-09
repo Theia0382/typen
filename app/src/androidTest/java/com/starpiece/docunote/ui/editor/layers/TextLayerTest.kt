@@ -16,6 +16,7 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
 import com.starpiece.docunote.domain.editor.model.EditorState
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.test.TestFixtures
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -83,8 +84,7 @@ class TextLayerTest {
      *
      * 패턴: 단일 setContent + mutableStateOf
      *
-     * Note: RenderingViewModel이 null인 경우도 지원하므로,
-     * 이 테스트는 null로 단순화하여 Recomposition 동작만 검증합니다.
+     * Stage 6: TestFixtures를 사용하여 RenderingViewModel 생성
      */
     @Test
     fun textLayer_recomposesOnStateChange() {
@@ -96,13 +96,16 @@ class TextLayerTest {
             RectEMU(0, 0, 5000000, 500000)
         }
 
-        // When: 단일 setContent (mutableStateOf 패턴, renderingViewModel=null)
+        // Stage 6: TestFixtures로 RenderingViewModel 생성
+        val renderingViewModel = TestFixtures.createRenderingViewModel(document)
+
+        // When: 단일 setContent (mutableStateOf 패턴)
         composeTestRule.setContent {
             TextLayer(
                 editorState = editorState,
                 document = document,
                 getParagraphBounds = getParagraphBounds,
-                renderingViewModel = null
+                renderingViewModel = renderingViewModel
             )
         }
 
@@ -128,6 +131,8 @@ class TextLayerTest {
      * Task 3.1: Document 변경 시 Recomposition
      *
      * 패턴: 단일 setContent + mutableStateOf
+     *
+     * Stage 6: TestFixtures를 사용하여 RenderingViewModel 생성
      */
     @Test
     fun textLayer_recomposesOnDocumentChange() {
@@ -139,13 +144,16 @@ class TextLayerTest {
             RectEMU(0, 0, 5000000, 500000)
         }
 
-        // When: 단일 setContent (mutableStateOf 패턴, renderingViewModel=null)
+        // Stage 6: TestFixtures로 RenderingViewModel 생성
+        var renderingViewModel = TestFixtures.createRenderingViewModel(document)
+
+        // When: 단일 setContent (mutableStateOf 패턴)
         composeTestRule.setContent {
             TextLayer(
                 editorState = editorState,
                 document = document,
                 getParagraphBounds = getParagraphBounds,
-                renderingViewModel = null
+                renderingViewModel = renderingViewModel
             )
         }
 
@@ -165,6 +173,7 @@ class TextLayerTest {
         newParagraph.addElement(newRun)
 
         document = newDocument
+        renderingViewModel = TestFixtures.createRenderingViewModel(newDocument)
 
         composeTestRule.waitForIdle()
 
@@ -180,6 +189,8 @@ class TextLayerTest {
      *
      * 이 테스트는 파라미터 변경 시 Recomposition이 정상 동작하는지 검증합니다.
      * (StateFlow → collectAsState → TextLayer 파라미터 전달 패턴 간접 검증)
+     *
+     * Stage 6: TestFixtures를 사용하여 RenderingViewModel 생성
      */
     @Test
     fun textLayer_usesCorrectStateFlowPattern() {
@@ -191,7 +202,10 @@ class TextLayerTest {
             RectEMU(0, 0, 5000000, 500000)
         }
 
-        // When: 단일 setContent (collectAsState 패턴 시뮬레이션, renderingViewModel=null)
+        // Stage 6: TestFixtures로 RenderingViewModel 생성
+        val renderingViewModel = TestFixtures.createRenderingViewModel(document)
+
+        // When: 단일 setContent (collectAsState 패턴 시뮬레이션)
         composeTestRule.setContent {
             // EditorCanvas에서 실제로 사용하는 패턴:
             // val editorViewState by editorViewModel.viewState.collectAsState()
@@ -202,7 +216,7 @@ class TextLayerTest {
                 editorState = editorState,
                 document = document,
                 getParagraphBounds = getParagraphBounds,
-                renderingViewModel = null
+                renderingViewModel = renderingViewModel
             )
         }
 

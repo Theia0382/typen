@@ -18,6 +18,7 @@ import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.viewstate.EditorViewState
+import com.starpiece.docunote.test.TestFixtures
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -50,19 +51,10 @@ class SelectionLayerTest {
 
     @Before
     fun setUp() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
         testDocument = createTestDocument()
 
-        // Create PositionCalculator
-        val layoutEngine = LayoutEngineImpl()
-        val screenDensity = context.resources.displayMetrics.density
-        val textMeasurement = AndroidTextMeasurement(context)
-
-        positionCalculator = PositionCalculatorImpl(
-            document = testDocument,
-            screenDensity = screenDensity,
-            textMeasurement = textMeasurement
-        )
+        // Stage 6: TestFixtures로 PositionCalculator 생성 (순환 의존성 해결)
+        positionCalculator = TestFixtures.createPositionCalculator(testDocument)
     }
 
     private fun createTestDocument(): Document {
