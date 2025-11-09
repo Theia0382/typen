@@ -44,8 +44,6 @@ import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
 import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
 import com.starpiece.docunote.presentation.viewmodel.EditorViewModelFactory
 import com.starpiece.docunote.presentation.viewmodel.RenderingViewModelFactory
-import com.starpiece.docunote.presentation.input.TextInputViewProvider
-import com.starpiece.docunote.presentation.input.InvisibleIMEEditText
 import com.starpiece.docunote.presentation.viewstate.SavingState
 import com.starpiece.docunote.presentation.viewstate.EditorViewState
 import com.starpiece.docunote.presentation.viewmodel.ClipboardEvent
@@ -91,7 +89,6 @@ import com.starpiece.docunote.ui.editor.EditorScreen
  *
  * 메모리 누수 방지:
  * - onDestroy()에서 리소스 해제
- * - InvisibleIMEEditText cleanup() 호출
  *
  * 사용 예시:
  * ```xml
@@ -105,7 +102,7 @@ import com.starpiece.docunote.ui.editor.EditorScreen
  * </activity>
  * ```
  */
-class EditorActivity : ComponentActivity(), EditorView, com.starpiece.docunote.presentation.input.TextInputViewProvider {
+class EditorActivity : ComponentActivity(), EditorView {
 
     // ============================================
     // Phase 3 Stage 6: 6개 Specialized ViewModels 직접 선언
@@ -223,20 +220,6 @@ class EditorActivity : ComponentActivity(), EditorView, com.starpiece.docunote.p
             }
         }
 
-        // DOCUNOTE-87 Stage 4: Compose 뷰 계층 설정 후 InputHandlerManager 초기화
-        // InvisibleIMEEditText가 Compose와 올바르게 통합되도록 보장
-        legacyViewModel.initInputHandlers()
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "✅ initInputHandlers() called after setContent() - InvisibleIMEEditText properly integrated with Compose hierarchy")
-        }
-
-        // DOCUNOTE-87 Stage 6: EditorViewModel-RenderingViewModel 연결
-        // Document 업데이트 시 렌더링이 트리거되도록 연결
-        legacyViewModel.setRenderingViewModel(renderingViewModel)
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "✅ EditorViewModel-RenderingViewModel connected - rendering will trigger on document updates")
-        }
-
         // 4. 나머지 초기화 로직
         setupKeyboardShortcuts()
         setupBackPressHandler()
@@ -294,7 +277,6 @@ class EditorActivity : ComponentActivity(), EditorView, com.starpiece.docunote.p
         val editorViewModelFactory = com.starpiece.docunote.presentation.viewmodel.EditorViewModelFactory(
             context = applicationContext,
             documentRepository = app.documentRepository,
-            viewProvider = this,
             editorView = placeholderView  // Placeholder (EditorViewModel 생성 시 필수 파라미터)
         )
         legacyViewModel = ViewModelProvider(this, editorViewModelFactory)[EditorViewModel::class.java]
@@ -329,20 +311,17 @@ class EditorActivity : ComponentActivity(), EditorView, com.starpiece.docunote.p
             Log.d(TAG, "EditorPresenter created with specialized ViewModels")
         }
 
-        // InputHandlerManager 생성
+        // InputHandlerManager 생성 (Phase 4: viewProvider 제거)
         val inputHandlerManager = InputHandlerManager(
             renderingViewModel = renderingViewModel,
             textInputViewModel = textInputViewModel,
             cursorViewModel = cursorViewModel,
-            viewModel = legacyViewModel,
-            viewProvider = this
+            viewModel = legacyViewModel
         )
         renderingViewModel.setInputHandlerManager(inputHandlerManager)
         legacyViewModel.setInputHandlerManager(inputHandlerManager)
-        // DOCUNOTE-87 Stage 4: initInputHandlers() 호출을 setContent() 이후로 이동
-        // legacyViewModel.initInputHandlers()  // ← 제거: onCreate()의 setContent() 이후로 이동됨
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "InputHandlerManager created (initInputHandlers will be called after setContent)")
+            Log.d(TAG, "InputHandlerManager created")
         }
     }
 
@@ -609,48 +588,6 @@ class EditorActivity : ComponentActivity(), EditorView, com.starpiece.docunote.p
     }
 
     // ========================================
-    // TextInputViewProvider 인터페이스 구현 (Phase 2)
-    // ========================================
-
-    /**
-     * IME 입력 View 생성
-     *
-     * InvisibleIMEEditText를 생성하고 IME 콜백을 연결합니다.
-     * TextInputHandler가 activate() 시 호출합니다.
-     *
-     * @param callbacks IME 이벤트 콜백
-     * @return 생성된 InvisibleIMEEditText View
-     */
-    override fun createInputView(callbacks: com.starpiece.docunote.presentation.input.InvisibleIMEEditText.IMECallbacks): View {
-        return com.starpiece.docunote.presentation.input.InvisibleIMEEditText(this, callbacks).apply {
-            tag = "InvisibleIMEEditText"
-        }
-    }
-
-    /**
-     * IME 입력 View를 레이아웃에 추가
-     *
-     * rootLayout에 View를 추가하고 Z-index를 설정하여 뒤로 배치합니다.
-     *
-     * @param view 추가할 View (createInputView()로 생성)
-     */
-    override fun addInputView(view: View) {
-        val rootLayout = findViewById<ViewGroup>(android.R.id.content)
-        rootLayout.addView(view, ViewGroup.MarginLayoutParams(1, 1))
-        view.z = -100f
-    }
-
-    /**
-     * IME 입력 View를 레이아웃에서 제거
-     *
-     * @param view 제거할 View
-     */
-    override fun removeInputView(view: View) {
-        val rootLayout = findViewById<ViewGroup>(android.R.id.content)
-        rootLayout.removeView(view)
-    }
-
-    // ========================================
     // EditorView 인터페이스 구현 (MVP Pattern)
     // ========================================
 
@@ -699,32 +636,21 @@ class EditorActivity : ComponentActivity(), EditorView, com.starpiece.docunote.p
     /**
      * 키보드 표시
      *
-     * InvisibleIMEEditText에 포커스를 주고 소프트 키보드를 표시합니다.
+     * Phase 4: BasicTextField가 키보드 표시를 자동 처리
      */
     override fun showKeyboard() {
-        val rootLayout = findViewById<ViewGroup>(android.R.id.content)
-        val imeEditText = rootLayout.findViewWithTag<View>("InvisibleIMEEditText")
-
-        imeEditText?.let { editText ->
-            editText.requestFocus()
-            val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
-            imm.showSoftInput(editText, InputMethodManager.SHOW_IMPLICIT)
-        }
+        // Phase 4: BasicTextField가 포커스 획득 시 자동으로 키보드 표시
+        // 별도 처리 불필요
     }
 
     /**
      * 키보드 숨기기
      *
-     * InvisibleIMEEditText에서 포커스를 제거하고 소프트 키보드를 숨깁니다.
+     * Phase 4: BasicTextField가 키보드 숨김을 자동 처리
      */
     override fun hideKeyboard() {
-        val rootLayout = findViewById<ViewGroup>(android.R.id.content)
-        val imeEditText = rootLayout.findViewWithTag<View>("InvisibleIMEEditText")
-
-        imeEditText?.let { editText ->
-            val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
-            imm.hideSoftInputFromWindow(editText.windowToken, 0)
-        }
+        // Phase 4: BasicTextField가 포커스 해제 시 자동으로 키보드 숨김
+        // 별도 처리 불필요
     }
 
     /**
@@ -821,13 +747,11 @@ class EditorActivity : ComponentActivity(), EditorView, com.starpiece.docunote.p
         // 스크롤 위치 저장 (임시로 0f 저장)
         outState.putFloat(KEY_SCROLL_Y, 0f)
 
-        // 키보드 가시성 저장
-        val rootLayout = findViewById<ViewGroup>(android.R.id.content)
-        val imeEditText = rootLayout.findViewWithTag<View>("InvisibleIMEEditText")
-        outState.putBoolean(KEY_KEYBOARD_VISIBLE, imeEditText?.hasFocus() == true)
+        // Phase 4: BasicTextField 포커스 상태는 Compose에서 자동 관리
+        outState.putBoolean(KEY_KEYBOARD_VISIBLE, false)
 
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "State saved - scrollY=0f (pending), keyboardVisible=${imeEditText?.hasFocus()}")
+            Log.d(TAG, "State saved - scrollY=0f (pending)")
         }
     }
 
