@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -13,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.viewstate.EditorViewState
+import com.starpiece.docunote.presentation.util.PerformanceMonitor
 
 /**
  * SelectionLayer Composable - 선택 영역 하이라이트 렌더링 레이어
@@ -41,10 +43,16 @@ fun SelectionLayer(
     positionCalculator: PositionCalculator,
     modifier: Modifier = Modifier
 ) {
+    // DOCUNOTE-86 Stage 5: 성능 모니터링
+    val performanceMonitor = remember { PerformanceMonitor("SelectionLayer") }
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .drawBehind {
+                // DOCUNOTE-86 Stage 5: 프레임 시작 기록
+                performanceMonitor.recordFrame()
+
                 if (selectionState != null) {
                     // LOG-2.2.2: 선택 영역 DocumentPosition 정보
                     if (BuildConfig.DEBUG) {
@@ -95,6 +103,11 @@ fun SelectionLayer(
                             "Highlight rect: [${highlightLeft}, ${highlightTop}, ${highlightRight}, ${highlightBottom}]"
                         )
                     }
+                }
+
+                // DOCUNOTE-86 Stage 5: FPS 통계 로그 (DEBUG 빌드에서만)
+                if (BuildConfig.DEBUG) {
+                    performanceMonitor.logStats(enableWarning = true)
                 }
             }
     )

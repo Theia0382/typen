@@ -17,6 +17,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.editor.model.EditorState
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.presentation.util.PerformanceMonitor
 
 /**
  * TextLayer Composable (Phase 4 Stage 1 - Task 1.1-1.3)
@@ -87,6 +88,9 @@ fun TextLayer(
         }
     }
 
+    // DOCUNOTE-86 Stage 5: 성능 모니터링
+    val performanceMonitor = remember { PerformanceMonitor("TextLayer") }
+
     // Task 1.1: AC2 - Canvas with fillMaxSize
     Canvas(
         modifier = modifier.fillMaxSize()
@@ -98,6 +102,9 @@ fun TextLayer(
 
         // Task 1.2: drawIntoCanvas + nativeCanvas 패턴 적용
         drawIntoCanvas { canvas ->
+            // DOCUNOTE-86 Stage 5: 프레임 시작 기록
+            performanceMonitor.recordFrame()
+
             val nativeCanvas = canvas.nativeCanvas
 
             // Task 1.2: Viewport 계산
@@ -157,6 +164,9 @@ fun TextLayer(
                         "used=${totalTime / 1_000_000}ms, " +
                         "target=8.3ms, " +
                         "remaining=${remainingBudget / 1_000_000}ms")
+
+                // DOCUNOTE-86 Stage 5: FPS 통계 로그
+                performanceMonitor.logStats(enableWarning = true)
             }
         }
     }
