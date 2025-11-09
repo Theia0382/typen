@@ -60,34 +60,39 @@ fun SelectionLayer(
                         )
                     }
 
-                    // TODO: Task 2.2 - PositionCalculator.calculateRect() 통합
-                    // LOG-2.2.1: PositionCalculator 호출 (향후 구현 시)
-                    // if (BuildConfig.DEBUG) {
-                    //     Log.d("SelectionLayer", "PositionCalculator.calculateRect() called")
-                    // }
-                    // val startRect = positionCalculator.calculateRect(selectionState.start)
-                    // val endRect = positionCalculator.calculateRect(selectionState.end)
+                    // DOCUNOTE-86 Stage 1: PositionCalculator.calculateRect() 통합
+                    val startRect = positionCalculator.calculateRect(selectionState.start)
+                    val endRect = positionCalculator.calculateRect(selectionState.end)
 
-                    // 임시 하이라이트 (기본 구조 검증용)
-                    // 실제 좌표는 PositionCalculator.calculateRect() 구현 후 계산
-                    val tempStartX = 100f
-                    val tempStartY = 100f
-                    val tempWidth = 200f
-                    val tempHeight = 30f
+                    // LOG-2.2.1: PositionCalculator 호출 결과
+                    if (BuildConfig.DEBUG) {
+                        Log.d("SelectionLayer", "PositionCalculator.calculateRect() called")
+                        Log.d("SelectionLayer", "startRect: [${startRect.left}, ${startRect.top}, ${startRect.right}, ${startRect.bottom}]")
+                        Log.d("SelectionLayer", "endRect: [${endRect.left}, ${endRect.top}, ${endRect.right}, ${endRect.bottom}]")
+                    }
+
+                    // 선택 영역 하이라이트 계산
+                    // 간단한 구현: start.left ~ end.right, 높이는 start와 end의 union
+                    val highlightLeft = minOf(startRect.left, endRect.left)
+                    val highlightTop = minOf(startRect.top, endRect.top)
+                    val highlightRight = maxOf(startRect.right, endRect.right)
+                    val highlightBottom = maxOf(startRect.bottom, endRect.bottom)
 
                     // 반투명 파란색 하이라이트
                     drawRect(
                         color = Color.Blue.copy(alpha = 0.3f),
-                        topLeft = Offset(tempStartX, tempStartY),
-                        size = Size(width = tempWidth, height = tempHeight)
+                        topLeft = Offset(highlightLeft, highlightTop),
+                        size = Size(
+                            width = highlightRight - highlightLeft,
+                            height = highlightBottom - highlightTop
+                        )
                     )
 
-                    // LOG-2.1.2: 하이라이트 영역 좌표 (임시)
+                    // LOG-2.1.2: 하이라이트 영역 좌표
                     if (BuildConfig.DEBUG) {
                         Log.d(
                             "SelectionLayer",
-                            "Highlight rect (temp): [${tempStartX}, ${tempStartY}, " +
-                                    "${tempStartX + tempWidth}, ${tempStartY + tempHeight}]"
+                            "Highlight rect: [${highlightLeft}, ${highlightTop}, ${highlightRight}, ${highlightBottom}]"
                         )
                     }
                 }

@@ -268,6 +268,49 @@ interface PositionCalculator {
      */
     @Throws(IllegalArgumentException::class)
     fun documentToScreenRect(rect: RectEMU): Rectangle2D
+
+    /**
+     * DocumentPosition을 화면 좌표 사각형으로 변환 (DOCUNOTE-86 Stage 1)
+     *
+     * 문서 내 위치(Paragraph, Run, offset)를 화면 픽셀 좌표 사각형으로 변환합니다.
+     * 선택 영역 하이라이트 렌더링에 사용됩니다.
+     *
+     * @param position 문서 내 위치
+     * @return 화면 좌표 사각형 (픽셀)
+     *
+     * 사용 예:
+     * ```kotlin
+     * val rect = positionCalculator.calculateRect(selectionState.start)
+     * drawRect(
+     *     color = Color.Blue.copy(alpha = 0.3f),
+     *     topLeft = Offset(rect.left, rect.top),
+     *     size = Size(rect.width, rect.height)
+     * )
+     * ```
+     */
+    fun calculateRect(position: DocumentPosition): Rectangle2D
+
+    /**
+     * DocumentPosition에서 커서 사각형 계산 (DOCUNOTE-86 Stage 1)
+     *
+     * 문서 내 커서 위치를 화면 픽셀 좌표 사각형으로 변환합니다.
+     * 커서 렌더링에 사용됩니다 (세로선).
+     *
+     * @param position 커서 위치
+     * @return 커서 렌더링용 사각형 (픽셀) - left == right (세로선)
+     *
+     * 사용 예:
+     * ```kotlin
+     * val cursorRect = positionCalculator.calculateCursorRect(cursorPosition)
+     * drawLine(
+     *     color = Color.Black.copy(alpha = alpha),
+     *     start = Offset(cursorRect.left, cursorRect.top),
+     *     end = Offset(cursorRect.left, cursorRect.bottom),
+     *     strokeWidth = 2.dp.toPx()
+     * )
+     * ```
+     */
+    fun calculateCursorRect(position: DocumentPosition): Rectangle2D
 }
 
 /**
@@ -895,5 +938,119 @@ class PositionCalculatorImpl(
         }
 
         return textMeasurement.measureTextWidth(run.format, run.text)
+    }
+
+    // ========================================================================
+    // DOCUNOTE-86 Stage 1: calculateRect() and calculateCursorRect()
+    // ========================================================================
+
+    override fun calculateRect(position: DocumentPosition): Rectangle2D {
+        val paragraph = position.paragraph
+        val run = position.run ?: return Rectangle2D.EMPTY
+        val offset = position.offset
+
+        if (BuildConfig.DEBUG) {
+            println("[PositionCalculator] calculateRect() - paragraph=${paragraph.id}, run.text='${run.text}', offset=$offset")
+        }
+
+        // 1. Get paragraph bounds (EMU)
+        val paragraphBounds = getParagraphBoundsDirectly(paragraph)
+        if (paragraphBounds.isEmpty()) {
+            if (BuildConfig.DEBUG) {
+                println("[PositionCalculator]   → paragraphBounds empty, returning EMPTY")
+            }
+            return Rectangle2D.EMPTY
+        }
+
+        // 2. Convert paragraph top-left to screen pixels
+        val paragraphTopLeft = documentToScreenPixel(paragraphBounds.left, paragraphBounds.top)
+        val paragraphBottom = documentToScreenPixel(paragraphBounds.left, paragraphBounds.bottom)
+
+        // 3. Calculate run start X position (sum of previous run widths)
+        var runStartX = paragraphTopLeft.x
+        for (element in paragraph.runs) {
+            if (element !is Run) continue
+            if (element == run) break
+            runStartX += measureRunWidth(element)
+        }
+
+        // 4. Calculate character position within run
+        val charStartX = if (offset > 0) {
+            runStartX + textMeasurement.measureTextWidth(run.format, run.text, 0, offset)
+        } else {
+            runStartX
+        }
+
+        // 5. Calculate character width
+        val charWidth = if (offset < run.text.length) {
+            textMeasurement.measureTextWidth(run.format, run.text, offset, offset + 1)
+        } else {
+            5f // Default width for cursor at end of run
+        }
+
+        val result = Rectangle2D(
+            left = charStartX,
+            top = paragraphTopLeft.y,
+            right = charStartX + charWidth,
+            bottom = paragraphBottom.y
+        )
+
+        if (BuildConfig.DEBUG) {
+            println("[PositionCalculator]   → rect=[${result.left}, ${result.top}, ${result.right}, ${result.bottom}], width=${result.width}, height=${result.height}")
+        }
+
+        return result
+    }
+
+    override fun calculateCursorRect(position: DocumentPosition): Rectangle2D {
+        val paragraph = position.paragraph
+        val run = position.run ?: return Rectangle2D.EMPTY
+        val offset = position.offset
+
+        if (BuildConfig.DEBUG) {
+            println("[PositionCalculator] calculateCursorRect() - paragraph=${paragraph.id}, run.text='${run.text}', offset=$offset")
+        }
+
+        // 1. Get paragraph bounds (EMU)
+        val paragraphBounds = getParagraphBoundsDirectly(paragraph)
+        if (paragraphBounds.isEmpty()) {
+            if (BuildConfig.DEBUG) {
+                println("[PositionCalculator]   → paragraphBounds empty, returning EMPTY")
+            }
+            return Rectangle2D.EMPTY
+        }
+
+        // 2. Convert paragraph top-left to screen pixels
+        val paragraphTopLeft = documentToScreenPixel(paragraphBounds.left, paragraphBounds.top)
+        val paragraphBottom = documentToScreenPixel(paragraphBounds.left, paragraphBounds.bottom)
+
+        // 3. Calculate run start X position (sum of previous run widths)
+        var runStartX = paragraphTopLeft.x
+        for (element in paragraph.runs) {
+            if (element !is Run) continue
+            if (element == run) break
+            runStartX += measureRunWidth(element)
+        }
+
+        // 4. Calculate cursor X position (character offset within run)
+        val cursorX = if (offset > 0) {
+            runStartX + textMeasurement.measureTextWidth(run.format, run.text, 0, offset)
+        } else {
+            runStartX
+        }
+
+        // 5. Cursor is a vertical line (left == right)
+        val result = Rectangle2D(
+            left = cursorX,
+            top = paragraphTopLeft.y,
+            right = cursorX, // Vertical line
+            bottom = paragraphBottom.y
+        )
+
+        if (BuildConfig.DEBUG) {
+            println("[PositionCalculator]   → cursorRect=[${result.left}, ${result.top}, ${result.right}, ${result.bottom}], height=${result.height}")
+        }
+
+        return result
     }
 }

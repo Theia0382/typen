@@ -1,6 +1,5 @@
 package com.starpiece.docunote.ui.editor.layers
 
-import android.graphics.Rect
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,16 +62,14 @@ fun CursorLayer(
             .drawBehind {
                 // 조건부 렌더링: cursorPosition이 null이면 스킵
                 if (cursorPosition != null) {
-                    // TODO: PositionCalculator.calculateCursorRect() 메서드가 아직 구현되지 않음
-                    // Phase 4+에서 구현 예정
-                    // 임시 구현: 기본 좌표 사용 (좌상단)
-                    val cursorRect = calculateCursorRectTemporary(cursorPosition)
+                    // DOCUNOTE-86 Stage 1: PositionCalculator.calculateCursorRect() 통합
+                    val cursorRect = positionCalculator.calculateCursorRect(cursorPosition)
 
                     // 깜빡이는 커서 렌더링 (검은색 세로선, 2.dp 굵기)
                     drawLine(
                         color = Color.Black.copy(alpha = alpha),
-                        start = Offset(cursorRect.left.toFloat(), cursorRect.top.toFloat()),
-                        end = Offset(cursorRect.left.toFloat(), cursorRect.bottom.toFloat()),
+                        start = Offset(cursorRect.left, cursorRect.top),
+                        end = Offset(cursorRect.left, cursorRect.bottom),
                         strokeWidth = 2.dp.toPx()
                     )
                 }
@@ -88,31 +85,4 @@ fun CursorLayer(
             )
         }
     }
-}
-
-/**
- * 임시 커서 Rect 계산 (PositionCalculator.calculateCursorRect() 구현 전)
- *
- * TODO: Phase 4+에서 PositionCalculator에 calculateCursorRect() 메서드 추가 후 제거
- *
- * 현재 구현:
- * - 기본 좌표 (100, 100) 사용
- * - 높이: 50 픽셀
- *
- * @param position 커서 위치
- * @return 커서 Rect (좌상단 좌표 + 높이)
- */
-private fun calculateCursorRectTemporary(position: DocumentPosition): Rect {
-    // 임시 구현: 고정 좌표 사용
-    // Phase 4+: PositionCalculator.calculateCursorRect(position) 호출
-    val cursorX = 100
-    val cursorY = 100
-    val cursorHeight = 50
-
-    return Rect(
-        cursorX,
-        cursorY,
-        cursorX,
-        cursorY + cursorHeight
-    )
 }
