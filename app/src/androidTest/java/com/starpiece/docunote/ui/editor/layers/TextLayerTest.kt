@@ -1,5 +1,8 @@
 package com.starpiece.docunote.ui.editor.layers
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -13,21 +16,25 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
 import com.starpiece.docunote.domain.editor.model.EditorState
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * TextLayer Composable 테스트 (Task 1.1)
- *
- * TDD Red Phase: 실패하는 테스트 작성
+ * TextLayer Composable Recomposition 테스트 (DOCUNOTE-86 Stage 6)
  *
  * 테스트 목표:
- * - AC1: TextLayer Composable 컴파일 성공
- * - AC2: Canvas 전체 화면 크기 (fillMaxSize)
- * - AC3: editorState 변경 시 recomposition 트리거
- * - AC4: rememberTextMeasurer 정상 생성
+ * - EditorState 변경 시 Recomposition 검증
+ * - Document 변경 시 Recomposition 검증
+ * - StateFlow collectAsState 패턴 검증
+ *
+ * 완료 기준:
+ * - 단일 setContent + mutableStateOf 패턴 사용
+ * - Recomposition 추적 테스트 통과
+ * - ./gradlew :app:connectedAndroidTest --tests TextLayerTest 통과
+ *
+ * Note: 이 테스트는 Recomposition 동작만 검증합니다.
+ * 실제 렌더링 결과는 별도 통합 테스트(EditorCanvasTest)에서 검증합니다.
  */
 @RunWith(AndroidJUnit4::class)
 class TextLayerTest {
@@ -72,51 +79,36 @@ class TextLayerTest {
     }
 
     /**
-     * AC1: TextLayer Composable 컴파일 및 렌더링 성공
-     */
-    @Test
-    fun textLayer_compilesAndRenders() {
-        // Given
-        val document = createTestDocument()
-        val editorState = createTestEditorState(document)
-        val getParagraphBounds: (Paragraph) -> RectEMU = {
-            RectEMU(0, 0, 5000000, 500000) // 임시 bounds
-        }
-
-        // When
-        composeTestRule.setContent {
-            TextLayer(
-                editorState = editorState,
-                document = document,
-                getParagraphBounds = getParagraphBounds
-            )
-        }
-
-        // Then - 컴파일 성공 및 크래시 없음
-        composeTestRule.onRoot().assertExists()
-    }
-
-    /**
-     * AC3: editorState 변경 시 recomposition 트리거
+     * Task 3.1: EditorState 변경 시 Recomposition
+     *
+     * 패턴: 단일 setContent + mutableStateOf
+     *
+     * Note: RenderingViewModel이 null인 경우도 지원하므로,
+     * 이 테스트는 null로 단순화하여 Recomposition 동작만 검증합니다.
      */
     @Test
     fun textLayer_recomposesOnStateChange() {
-        // Given
+        // Given: mutableStateOf로 관리되는 editorState
         val document = createTestDocument()
-        var editorState = createTestEditorState(document)
+        var editorState by mutableStateOf(createTestEditorState(document))
+
         val getParagraphBounds: (Paragraph) -> RectEMU = {
             RectEMU(0, 0, 5000000, 500000)
         }
 
+        // When: 단일 setContent (mutableStateOf 패턴, renderingViewModel=null)
         composeTestRule.setContent {
             TextLayer(
                 editorState = editorState,
                 document = document,
-                getParagraphBounds = getParagraphBounds
+                getParagraphBounds = getParagraphBounds,
+                renderingViewModel = null
             )
         }
 
-        // When - editorState 변경
+        composeTestRule.waitForIdle()
+
+        // Then: editorState 변경 → Recomposition 트리거
         val paragraph = document.sections.first().paragraphs.first()
         editorState = editorState.copy(
             cursorPosition = CursorPosition(
@@ -126,158 +118,109 @@ class TextLayerTest {
             )
         )
 
-        composeTestRule.setContent {
-            TextLayer(
-                editorState = editorState,
-                document = document,
-                getParagraphBounds = getParagraphBounds
-            )
-        }
+        composeTestRule.waitForIdle()
 
-        // Then - 크래시 없이 재구성
+        // Verify: 크래시 없이 재구성 완료
         composeTestRule.onRoot().assertExists()
     }
 
     /**
-     * AC4: rememberTextMeasurer 정상 생성 (간접 검증)
+     * Task 3.1: Document 변경 시 Recomposition
      *
-     * Note: TextMeasurer는 내부적으로 생성되므로 직접 검증 불가능.
-     * 크래시 없이 렌더링되면 TextMeasurer가 정상 생성된 것으로 간주.
+     * 패턴: 단일 setContent + mutableStateOf
      */
     @Test
-    fun textLayer_createsTextMeasurer() {
-        // Given
-        val document = createTestDocument()
+    fun textLayer_recomposesOnDocumentChange() {
+        // Given: mutableStateOf로 관리되는 document
+        var document by mutableStateOf(createTestDocument())
         val editorState = createTestEditorState(document)
+
         val getParagraphBounds: (Paragraph) -> RectEMU = {
             RectEMU(0, 0, 5000000, 500000)
         }
 
-        // When
-        composeTestRule.setContent {
-            TextLayer(
-                editorState = editorState,
-                document = document,
-                getParagraphBounds = getParagraphBounds
-            )
-        }
-
-        // Then - TextMeasurer 생성 성공 (크래시 없음)
-        composeTestRule.onRoot().assertExists()
-    }
-
-    /**
-     * Task 1.2: drawIntoCanvas + nativeCanvas 패턴 검증
-     *
-     * Note: drawIntoCanvas는 내부 구현이므로 직접 검증 불가능.
-     * 크래시 없이 렌더링되면 패턴이 정상 적용된 것으로 간주.
-     */
-    @Test
-    fun textLayer_usesNativeCanvas() {
-        // Given
-        val document = createTestDocument()
-        val editorState = createTestEditorState(document)
-        val getParagraphBounds: (Paragraph) -> RectEMU = {
-            RectEMU(0, 0, 5000000, 500000)
-        }
-
-        // When
-        composeTestRule.setContent {
-            TextLayer(
-                editorState = editorState,
-                document = document,
-                getParagraphBounds = getParagraphBounds
-            )
-        }
-
-        // Then - Native Canvas 사용 성공 (크래시 없음)
-        composeTestRule.onRoot().assertExists()
-    }
-
-    /**
-     * Task 1.2: Viewport 계산 로직 검증 (간접)
-     *
-     * Viewport 계산은 Canvas 크기 기반으로 이루어지므로,
-     * 크래시 없이 렌더링되면 정상 계산된 것으로 간주.
-     */
-    @Test
-    fun textLayer_calculatesViewport() {
-        // Given
-        val document = createTestDocument()
-        val editorState = createTestEditorState(document)
-        val getParagraphBounds: (Paragraph) -> RectEMU = {
-            RectEMU(0, 0, 5000000, 500000)
-        }
-
-        // When
-        composeTestRule.setContent {
-            TextLayer(
-                editorState = editorState,
-                document = document,
-                getParagraphBounds = getParagraphBounds
-            )
-        }
-
-        // Then - Viewport 계산 성공 (크래시 없음)
-        composeTestRule.onRoot().assertExists()
-    }
-
-    /**
-     * Task 1.3: RenderingViewModel 통합 검증
-     *
-     * Note: RenderingViewModel이 null인 경우도 지원 (하위 호환성)
-     * null이 아닌 경우 updateViewport()와 renderDocumentOnly() 호출
-     *
-     * MockK 의존성 없이 간접 검증 - 크래시 없이 렌더링되면 통합 성공으로 간주
-     */
-    @Test
-    fun textLayer_withRenderingViewModel() {
-        // Given
-        val document = createTestDocument()
-        val editorState = createTestEditorState(document)
-        val getParagraphBounds: (Paragraph) -> RectEMU = {
-            RectEMU(0, 0, 5000000, 500000)
-        }
-        // Note: RenderingViewModel은 실제 구현체가 필요하므로 null로 테스트
-        // 실제 통합 테스트는 Phase 4 완료 후 수행
-
-        // When
+        // When: 단일 setContent (mutableStateOf 패턴, renderingViewModel=null)
         composeTestRule.setContent {
             TextLayer(
                 editorState = editorState,
                 document = document,
                 getParagraphBounds = getParagraphBounds,
-                renderingViewModel = null // 하위 호환성 테스트
+                renderingViewModel = null
             )
         }
 
-        // Then - RenderingViewModel 없이도 렌더링 성공 (하위 호환성)
+        composeTestRule.waitForIdle()
+
+        // Then: Document 변경 → Recomposition 트리거
+        val newDocument = createTestDocument()
+        val newParagraph = newDocument.sections.first().paragraphs.first()
+        val newRun = Run(
+            text = "Updated Text",
+            format = TextFormat(
+                fontFamily = FontFamily.SERIF,
+                fontSize = 32,
+                bold = true
+            )
+        )
+        newParagraph.addElement(newRun)
+
+        document = newDocument
+
+        composeTestRule.waitForIdle()
+
+        // Verify: 크래시 없이 재구성 완료
         composeTestRule.onRoot().assertExists()
     }
 
     /**
-     * Task 1.3: RenderingViewModel이 null인 경우 (하위 호환성)
+     * Task 3.1: StateFlow collectAsState 패턴 검증
+     *
+     * Note: TextLayer는 직접 StateFlow를 사용하지 않고,
+     * EditorCanvas에서 collectAsState로 변환된 값을 받습니다.
+     *
+     * 이 테스트는 파라미터 변경 시 Recomposition이 정상 동작하는지 검증합니다.
+     * (StateFlow → collectAsState → TextLayer 파라미터 전달 패턴 간접 검증)
      */
     @Test
-    fun textLayer_withoutRenderingViewModel() {
-        // Given
+    fun textLayer_usesCorrectStateFlowPattern() {
+        // Given: mutableStateOf 패턴 (StateFlow collectAsState 시뮬레이션)
         val document = createTestDocument()
-        val editorState = createTestEditorState(document)
+        var editorState by mutableStateOf(createTestEditorState(document))
+
         val getParagraphBounds: (Paragraph) -> RectEMU = {
             RectEMU(0, 0, 5000000, 500000)
         }
 
-        // When
+        // When: 단일 setContent (collectAsState 패턴 시뮬레이션, renderingViewModel=null)
         composeTestRule.setContent {
+            // EditorCanvas에서 실제로 사용하는 패턴:
+            // val editorViewState by editorViewModel.viewState.collectAsState()
+            // TextLayer(editorState = editorViewState.editorState, ...)
+            //
+            // 테스트에서는 mutableStateOf로 동일한 동작 시뮬레이션
             TextLayer(
                 editorState = editorState,
                 document = document,
                 getParagraphBounds = getParagraphBounds,
-                renderingViewModel = null  // 명시적으로 null 전달
+                renderingViewModel = null
             )
         }
 
-        // Then - RenderingViewModel 없이도 렌더링 성공
+        composeTestRule.waitForIdle()
+
+        // Then: 상태 변경 시 Recomposition (collectAsState 패턴과 동일)
+        val paragraph = document.sections.first().paragraphs.first()
+        editorState = editorState.copy(
+            cursorPosition = CursorPosition(
+                section = document.sections.first(),
+                paragraph = paragraph,
+                offset = 10
+            )
+        )
+
+        composeTestRule.waitForIdle()
+
+        // Verify: StateFlow collectAsState 패턴 정상 동작 (크래시 없음)
         composeTestRule.onRoot().assertExists()
     }
 }
