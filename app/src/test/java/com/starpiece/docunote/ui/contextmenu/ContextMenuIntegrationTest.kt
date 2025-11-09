@@ -165,8 +165,8 @@ class ContextMenuIntegrationTest : BaseTest() {
         val menuHeight = 432  // 144dp * 3.0 density
 
         // When: Calculate menu position
-        val position = 
-            selectionBounds = selectionBounds,
+        val position = presenter.calculateMenuPosition(
+            selectionBounds = selectionBounds.toAndroidRectF(),
             menuWidth = menuWidth,
             menuHeight = menuHeight,
             screenWidth = 1080,
@@ -175,12 +175,12 @@ class ContextMenuIntegrationTest : BaseTest() {
 
         // Debug: Print actual values
         println("ContextMenuTest (center): position=(${ position.x}, ${position.y}), selectionBounds=$selectionBounds")
-        println("ContextMenuTest (center): centerX=${selectionBounds.centerX()}, menuWidth/2=${menuWidth/2f}")
+        println("ContextMenuTest (center): centerX=${selectionBounds.centerX}, menuWidth/2=${menuWidth/2f}")
 
         // Then: Menu positioned above selection, centered
         assertThat(position).isNotNull()
-        // X should be centered: selectionBounds.centerX() - menuWidth/2f
-        // centerX() = (400 + 680) / 2 = 540
+        // X should be centered: selectionBounds.centerX - menuWidth/2f
+        // centerX = (400 + 680) / 2 = 540
         // expectedX = 540 - 300 = 240
         val expectedX = 240f
         assertThat(position.x).isWithin(1f).of(expectedX)
@@ -202,8 +202,8 @@ class ContextMenuIntegrationTest : BaseTest() {
         val menuHeight = 432
 
         // When: Calculate menu position
-        val position = 
-            selectionBounds = selectionBounds,
+        val position = presenter.calculateMenuPosition(
+            selectionBounds = selectionBounds.toAndroidRectF(),
             menuWidth = menuWidth,
             menuHeight = menuHeight,
             screenWidth = 1080,
@@ -223,8 +223,8 @@ class ContextMenuIntegrationTest : BaseTest() {
         val menuHeight = 432
 
         // When: Calculate menu position
-        val position = 
-            selectionBounds = selectionBounds,
+        val position = presenter.calculateMenuPosition(
+            selectionBounds = selectionBounds.toAndroidRectF(),
             menuWidth = menuWidth,
             menuHeight = menuHeight,
             screenWidth = 1080,
@@ -233,7 +233,7 @@ class ContextMenuIntegrationTest : BaseTest() {
 
         // Then: Menu X adjusted to stay within bounds
         assertThat(position).isNotNull()
-        // centerX() = (10 + 60) / 2 = 35
+        // centerX = (10 + 60) / 2 = 35
         // Initial x = 35 - 300 = -265 (negative!)
         // Adjusted x = 10 (minimum margin)
         assertThat(position.x).isEqualTo(10f)  // Must be adjusted to minimum margin
@@ -251,8 +251,8 @@ class ContextMenuIntegrationTest : BaseTest() {
         val menuHeight = 432
 
         // When: Calculate menu position
-        val position = 
-            selectionBounds = selectionBounds,
+        val position = presenter.calculateMenuPosition(
+            selectionBounds = selectionBounds.toAndroidRectF(),
             menuWidth = menuWidth,
             menuHeight = menuHeight,
             screenWidth = 1080,
@@ -272,8 +272,8 @@ class ContextMenuIntegrationTest : BaseTest() {
         val menuHeight = 432
 
         // When: Calculate menu position
-        val position = 
-            selectionBounds = selectionBounds,
+        val position = presenter.calculateMenuPosition(
+            selectionBounds = selectionBounds.toAndroidRectF(),
             menuWidth = menuWidth,
             menuHeight = menuHeight,
             screenWidth = 1080,
@@ -307,7 +307,7 @@ class ContextMenuIntegrationTest : BaseTest() {
             anchor = mockParentView,
             x = 540f,
             y = 925f,
-            selectionBounds = selectionBounds,
+            selectionBounds = selectionBounds.toAndroidRectF(),
             menuItems = menuItems,
             onAction = {}
         )
@@ -346,7 +346,7 @@ class ContextMenuIntegrationTest : BaseTest() {
             anchor = mockParentView,
             x = 540f,
             y = 925f,
-            selectionBounds = selectionBounds,
+            selectionBounds = selectionBounds.toAndroidRectF(),
             menuItems = menuItems,
             onAction = { action ->
                 receivedAction = action
@@ -382,7 +382,7 @@ class ContextMenuIntegrationTest : BaseTest() {
             anchor = mockParentView,
             x = 540f,
             y = 925f,
-            selectionBounds = selectionBounds,
+            selectionBounds = selectionBounds.toAndroidRectF(),
             menuItems = menuItems,
             onAction = {}
         )
@@ -402,8 +402,8 @@ class ContextMenuIntegrationTest : BaseTest() {
         val menuHeight = 432
 
         // When: Calculate position
-        val position = 
-            selectionBounds = selectionBounds,
+        val position = presenter.calculateMenuPosition(
+            selectionBounds = selectionBounds.toAndroidRectF(),
             menuWidth = menuWidth,
             menuHeight = menuHeight,
             screenWidth = 1080,
@@ -426,8 +426,8 @@ class ContextMenuIntegrationTest : BaseTest() {
         val menuHeight = 432
 
         // When: Calculate position
-        val position = 
-            selectionBounds = selectionBounds,
+        val position = presenter.calculateMenuPosition(
+            selectionBounds = selectionBounds.toAndroidRectF(),
             menuWidth = menuWidth,
             menuHeight = menuHeight,
             screenWidth = 1080,

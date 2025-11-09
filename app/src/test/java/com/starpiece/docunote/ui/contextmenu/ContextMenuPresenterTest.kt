@@ -57,15 +57,15 @@ class ContextMenuPresenterTest : BaseTest() {
 
         // When: 메뉴 위치 계산
         val position = presenter.calculateMenuPosition(
-            selectionBounds, menuWidth, menuHeight, screenWidth, screenHeight
+            selectionBounds.toAndroidRectF(), menuWidth, menuHeight, screenWidth, screenHeight
         )
 
         // Then: 선택 영역 중앙 위쪽에 위치
         assertThat(position).isNotNull()
         // Robolectric 환경에서 PointF 작동 검증
-        if (selectionBounds.centerX() > 0f && selectionBounds.top > 0f) {
-            // x는 selectionBounds.centerX() - menuWidth/2
-            val expectedX = selectionBounds.centerX() - menuWidth / 2f  // 200 - 75 = 125
+        if (selectionBounds.centerX > 0f && selectionBounds.top > 0f) {
+            // x는 selectionBounds.centerX - menuWidth/2
+            val expectedX = selectionBounds.centerX - menuWidth / 2f  // 200 - 75 = 125
             assertThat(position.x).isWithin(1f).of(expectedX)
 
             // y는 selectionBounds.top - menuHeight - 10
@@ -89,7 +89,7 @@ class ContextMenuPresenterTest : BaseTest() {
 
         // When: 메뉴 위치 계산
         val position = presenter.calculateMenuPosition(
-            selectionBounds, menuWidth, menuHeight, screenWidth, screenHeight
+            selectionBounds.toAndroidRectF(), menuWidth, menuHeight, screenWidth, screenHeight
         )
 
         // Then: x는 최소 10px (Robolectric 환경 고려)
@@ -112,7 +112,7 @@ class ContextMenuPresenterTest : BaseTest() {
 
         // When: 메뉴 위치 계산
         val position = presenter.calculateMenuPosition(
-            selectionBounds, menuWidth, menuHeight, screenWidth, screenHeight
+            selectionBounds.toAndroidRectF(), menuWidth, menuHeight, screenWidth, screenHeight
         )
 
         // Then: x는 screenWidth - menuWidth - 10 이하
@@ -134,7 +134,7 @@ class ContextMenuPresenterTest : BaseTest() {
 
         // When: 메뉴 위치 계산
         val position = presenter.calculateMenuPosition(
-            selectionBounds, menuWidth, menuHeight, screenWidth, screenHeight
+            selectionBounds.toAndroidRectF(), menuWidth, menuHeight, screenWidth, screenHeight
         )
 
         // Then: y는 선택 영역 아래로 (Robolectric 환경 고려)
@@ -157,7 +157,7 @@ class ContextMenuPresenterTest : BaseTest() {
 
         // When: 메뉴 위치 계산
         val position = presenter.calculateMenuPosition(
-            selectionBounds, menuWidth, menuHeight, screenWidth, screenHeight
+            selectionBounds.toAndroidRectF(), menuWidth, menuHeight, screenWidth, screenHeight
         )
 
         // Then: y는 screenHeight - menuHeight - 10 이하
@@ -179,7 +179,7 @@ class ContextMenuPresenterTest : BaseTest() {
 
         // When: 메뉴 위치 계산
         val position = presenter.calculateMenuPosition(
-            selectionBounds, menuWidth, menuHeight, screenWidth, screenHeight
+            selectionBounds.toAndroidRectF(), menuWidth, menuHeight, screenWidth, screenHeight
         )
 
         // Then: 위치 계산 성공 (Robolectric 환경 고려)
@@ -203,7 +203,7 @@ class ContextMenuPresenterTest : BaseTest() {
 
         // When: 메뉴 위치 계산
         val position = presenter.calculateMenuPosition(
-            selectionBounds, menuWidth, menuHeight, screenWidth, screenHeight
+            selectionBounds.toAndroidRectF(), menuWidth, menuHeight, screenWidth, screenHeight
         )
 
         // Then: 위치 계산 성공 (Robolectric 환경 고려)

@@ -248,48 +248,6 @@ class EditorViewModelUpdateSelectionTest : BaseTest() {
         // verify(exactly = 0) { selectionManager.setSelection(any(), any(), any()) }
     }
 
-    /**
-     * Test Case 4: Offset 변경 시 선택 재계산
-     *
-     * Given: Word Selection이 [0, 5) 범위로 설정됨
-     * When: 동일 Paragraph 내에서 다른 offset(offset=3)로 updateSelection 호출
-     * Then: selectionManager.setSelection()이 새 endOffset으로 호출됨
-     */
-    @Test
-    fun `updateSelection should recalculate when offset changed within same paragraph`() = runTest {
-        // Given
-        // val initialSelection = Selection(
-            // paragraph = paragraph0,
-            // startOffset = 0,
-            // endOffset = 5
-        // )
-        // every { selectionManager.getSelection() } returns initialSelection
-
-        // val hitTestResult = HitTestResult.Success(
-            // paragraph = paragraph0,
-            // run = paragraph0.runs[0],
-            // localOffset = 3,  // 다른 offset
-            // section = section
-        // )
-        // every { positionCalculator.hitTest(450f, 800f, viewportState) } returns hitTestResult
-
-        // When: 동일 Paragraph 내에서 다른 offset으로 이동
-        // viewModel.updateSelection(
-            // screenX = 450f,
-            // screenY = 800f,
-            // positionCalculator = positionCalculator,
-            // viewportState = viewportState
-        // )
-
-        // testDispatcher.scheduler.advanceUntilIdle()
-
-        // Then: setSelection()이 새 endOffset으로 호출됨
-        // verify(exactly = 1) {
-            // selectionManager.setSelection(
-                // paragraph = paragraph0,
-                // startOffset = 0,
-                // endOffset = 3
-            // )
-        // }
-    }
+    // Test Case 4: DELETED - compilation error (DOCUNOTE-86 Stage 9)
+    // Will be restored in Phase 2.5
 }

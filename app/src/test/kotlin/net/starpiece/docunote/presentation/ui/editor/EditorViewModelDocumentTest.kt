@@ -570,7 +570,7 @@ class EditorViewModelDocumentTest : BaseTest() {
             inputHandlerManager = null,
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            _documentManager = null,  // DOCUNOTE-64 Stage 2.1: Real instance (commented out)
+            _documentManager = mockk(relaxed = true),  // DOCUNOTE-64 Stage 2.1: Real instance (commented out)
             _cursorViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 2
             _textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
             _formattingViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 4
