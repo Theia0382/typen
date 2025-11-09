@@ -19,6 +19,7 @@ import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.ViewportState
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
+import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
 import com.starpiece.docunote.presentation.viewmodel.CursorViewModel
@@ -460,7 +461,7 @@ class EditorViewModelCursorTest : BaseTest() {
         val touchX = 100f
         val touchY = 50f
         val viewportState = ViewportState(
-            viewport = Rect(0, 0, 1000, 800),
+            viewport = Rectangle2D.from(Rect(0, 0, 1000, 800)),
             dpi = 160f
         )
 
@@ -505,7 +506,7 @@ class EditorViewModelCursorTest : BaseTest() {
         val touchX = 150f
         val touchY = 60f
         val viewportState = ViewportState(
-            viewport = Rect(0, 0, 1000, 800),
+            viewport = Rectangle2D.from(Rect(0, 0, 1000, 800)),
             dpi = 160f
         )
 

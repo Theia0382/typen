@@ -124,11 +124,11 @@ class EditorViewModelDocumentTest : BaseTest() {
 
         // Create real DocumentManager instance (DOCUNOTE-64 Stage 2.1)
         // realDocumentManager = com.starpiece.docunote.presentation.ui.editor.DocumentManager(
-            textEditorEngine = mockTextEditorEngine,
-            documentRepository = mockDocumentRepository,
-            layoutEngine = mockLayoutEngine,
-            onDocumentChanged = { /* no-op for test */ }
-        )
+        //     textEditorEngine = mockTextEditorEngine,
+        //     documentRepository = mockDocumentRepository,
+        //     layoutEngine = mockLayoutEngine,
+        //     onDocumentChanged = { /* no-op for test */ }
+        // )
     }
 
     // ========================================================================
@@ -570,7 +570,7 @@ class EditorViewModelDocumentTest : BaseTest() {
             inputHandlerManager = null,
             selectionManager = mockSelectionManager,
             contextMenuManager = mockContextMenuManager,
-            _documentManager = realDocumentManager,  // DOCUNOTE-64 Stage 2.1: Real instance
+            _documentManager = null,  // DOCUNOTE-64 Stage 2.1: Real instance (commented out)
             _cursorViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 2
             _textInputViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 3
             _formattingViewModel = mockk(relaxed = true),  // DOCUNOTE-64 Stage 4

@@ -290,6 +290,6 @@ class EditorViewModelUpdateSelectionTest : BaseTest() {
                 // startOffset = 0,
                 // endOffset = 3
             // )
-        }
+        // }
     }
 }

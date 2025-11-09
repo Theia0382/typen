@@ -6,6 +6,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.editor.SelectionManager
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import org.junit.Before
 import org.junit.Test
 import org.mockito.Mockito.mock
@@ -48,7 +49,7 @@ class ContextMenuPresenterTest : BaseTest() {
     @Test
     fun `calculateMenuPosition should place menu above selection center by default`() {
         // Given: 선택 영역과 메뉴 크기
-        val selectionBounds = RectF(100f, 200f, 300f, 250f)  // 200x50 영역
+        val selectionBounds = Rectangle2D(100f, 200f, 300f, 250f)  // 200x50 영역
         val menuWidth = 150
         val menuHeight = 100
         val screenWidth = 1000
@@ -80,7 +81,7 @@ class ContextMenuPresenterTest : BaseTest() {
     @Test
     fun `calculateMenuPosition should adjust for left boundary`() {
         // Given: 선택 영역이 화면 왼쪽 끝
-        val selectionBounds = RectF(0f, 200f, 50f, 250f)
+        val selectionBounds = Rectangle2D(0f, 200f, 50f, 250f)
         val menuWidth = 200
         val menuHeight = 100
         val screenWidth = 1000
@@ -103,7 +104,7 @@ class ContextMenuPresenterTest : BaseTest() {
     @Test
     fun `calculateMenuPosition should adjust for right boundary`() {
         // Given: 선택 영역이 화면 오른쪽 끝
-        val selectionBounds = RectF(900f, 200f, 990f, 250f)
+        val selectionBounds = Rectangle2D(900f, 200f, 990f, 250f)
         val menuWidth = 200
         val menuHeight = 100
         val screenWidth = 1000
@@ -125,7 +126,7 @@ class ContextMenuPresenterTest : BaseTest() {
     @Test
     fun `calculateMenuPosition should move menu below selection when top boundary exceeded`() {
         // Given: 선택 영역이 화면 위쪽
-        val selectionBounds = RectF(100f, 50f, 300f, 100f)
+        val selectionBounds = Rectangle2D(100f, 50f, 300f, 100f)
         val menuWidth = 150
         val menuHeight = 100
         val screenWidth = 1000
@@ -148,7 +149,7 @@ class ContextMenuPresenterTest : BaseTest() {
     @Test
     fun `calculateMenuPosition should adjust for bottom boundary`() {
         // Given: 선택 영역이 화면 아래쪽
-        val selectionBounds = RectF(100f, 900f, 300f, 950f)
+        val selectionBounds = Rectangle2D(100f, 900f, 300f, 950f)
         val menuWidth = 150
         val menuHeight = 100
         val screenHeight = 1000
@@ -170,7 +171,7 @@ class ContextMenuPresenterTest : BaseTest() {
     @Test
     fun `calculateMenuPosition should handle top-left corner`() {
         // Given: 선택 영역이 화면 왼쪽 위 모서리
-        val selectionBounds = RectF(0f, 0f, 50f, 50f)
+        val selectionBounds = Rectangle2D(0f, 0f, 50f, 50f)
         val menuWidth = 200
         val menuHeight = 100
         val screenWidth = 1000
@@ -194,7 +195,7 @@ class ContextMenuPresenterTest : BaseTest() {
     @Test
     fun `calculateMenuPosition should handle bottom-right corner`() {
         // Given: 선택 영역이 화면 오른쪽 아래 모서리
-        val selectionBounds = RectF(900f, 950f, 990f, 990f)
+        val selectionBounds = Rectangle2D(900f, 950f, 990f, 990f)
         val menuWidth = 200
         val menuHeight = 100
         val screenWidth = 1000
@@ -227,7 +228,7 @@ class ContextMenuPresenterTest : BaseTest() {
         `when`(mockSelectionManager.getSelectionBounds()).thenReturn(documentBounds)
 
         // PositionCalculator가 화면 좌표로 변환
-        val screenBounds = RectF(100f, 100f, 500f, 125f)
+        val screenBounds = Rectangle2D(100f, 100f, 500f, 125f)
         `when`(mockPositionCalculator.documentToScreenRect(documentBounds)).thenReturn(screenBounds)
 
         // When: 선택 영역 bounds 가져오기

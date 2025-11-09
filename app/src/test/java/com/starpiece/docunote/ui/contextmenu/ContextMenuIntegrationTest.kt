@@ -13,6 +13,7 @@ import com.starpiece.docunote.domain.editor.model.Selection
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction
 import com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem
 import org.junit.Before
@@ -94,7 +95,7 @@ class ContextMenuIntegrationTest : BaseTest() {
             right = 4572000,  // 5 inches
             bottom = 1142880
         )
-        val screenBounds = RectF(100f, 200f, 500f, 250f)
+        val screenBounds = Rectangle2D(100f, 200f, 500f, 250f)
 
         whenever(selectionManager.hasSelection()).thenReturn(true)
         whenever(selectionManager.getSelectionBounds()).thenReturn(documentBounds)
@@ -138,7 +139,7 @@ class ContextMenuIntegrationTest : BaseTest() {
         // At 96 DPI, 1 inch = 96 pixels
         // At density 3.0 (xxhdpi), 1 inch = 96 * 3 = 288 pixels (theoretical)
         // In practice, coordinate system may differ
-        val expectedScreenBounds = RectF(96f, 192f, 288f, 240f)
+        val expectedScreenBounds = Rectangle2D(96f, 192f, 288f, 240f)
 
         whenever(positionCalculator.documentToScreenRect(documentBounds))
             .thenReturn(expectedScreenBounds)
@@ -148,8 +149,8 @@ class ContextMenuIntegrationTest : BaseTest() {
 
         // Then: Correct screen coordinates
         assertThat(screenBounds).isEqualTo(expectedScreenBounds)
-        assertThat(screenBounds.width()).isWithin(1f).of(expectedScreenBounds.width())
-        assertThat(screenBounds.height()).isWithin(1f).of(expectedScreenBounds.height())
+        assertThat(screenBounds.width).isWithin(1f).of(expectedScreenBounds.width)
+        assertThat(screenBounds.height).isWithin(1f).of(expectedScreenBounds.height)
     }
 
     // ========================================================================
@@ -159,12 +160,12 @@ class ContextMenuIntegrationTest : BaseTest() {
     @Test
     fun `menu position calculation - selection in center of screen`() {
         // Given: Selection in center
-        val selectionBounds = RectF(400f, 900f, 680f, 950f)  // Center of 1080x1920
+        val selectionBounds = Rectangle2D(400f, 900f, 680f, 950f)  // Center of 1080x1920
         val menuWidth = 600  // 200dp * 3.0 density
         val menuHeight = 432  // 144dp * 3.0 density
 
         // When: Calculate menu position
-        val position = presenter.calculateMenuPosition(
+        val position = 
             selectionBounds = selectionBounds,
             menuWidth = menuWidth,
             menuHeight = menuHeight,
@@ -196,12 +197,12 @@ class ContextMenuIntegrationTest : BaseTest() {
     @Test
     fun `menu position calculation - selection near top boundary`() {
         // Given: Selection near top of screen
-        val selectionBounds = RectF(400f, 50f, 680f, 100f)
+        val selectionBounds = Rectangle2D(400f, 50f, 680f, 100f)
         val menuWidth = 600
         val menuHeight = 432
 
         // When: Calculate menu position
-        val position = presenter.calculateMenuPosition(
+        val position = 
             selectionBounds = selectionBounds,
             menuWidth = menuWidth,
             menuHeight = menuHeight,
@@ -217,12 +218,12 @@ class ContextMenuIntegrationTest : BaseTest() {
     @Test
     fun `menu position calculation - selection near left boundary`() {
         // Given: Selection near left edge
-        val selectionBounds = RectF(10f, 500f, 60f, 550f)
+        val selectionBounds = Rectangle2D(10f, 500f, 60f, 550f)
         val menuWidth = 600
         val menuHeight = 432
 
         // When: Calculate menu position
-        val position = presenter.calculateMenuPosition(
+        val position = 
             selectionBounds = selectionBounds,
             menuWidth = menuWidth,
             menuHeight = menuHeight,
@@ -245,12 +246,12 @@ class ContextMenuIntegrationTest : BaseTest() {
     @Test
     fun `menu position calculation - selection near right boundary`() {
         // Given: Selection near right edge
-        val selectionBounds = RectF(1000f, 500f, 1070f, 550f)
+        val selectionBounds = Rectangle2D(1000f, 500f, 1070f, 550f)
         val menuWidth = 600
         val menuHeight = 432
 
         // When: Calculate menu position
-        val position = presenter.calculateMenuPosition(
+        val position = 
             selectionBounds = selectionBounds,
             menuWidth = menuWidth,
             menuHeight = menuHeight,
@@ -266,12 +267,12 @@ class ContextMenuIntegrationTest : BaseTest() {
     @Test
     fun `menu position calculation - selection near bottom boundary`() {
         // Given: Selection near bottom of screen
-        val selectionBounds = RectF(400f, 1850f, 680f, 1900f)
+        val selectionBounds = Rectangle2D(400f, 1850f, 680f, 1900f)
         val menuWidth = 600
         val menuHeight = 432
 
         // When: Calculate menu position
-        val position = presenter.calculateMenuPosition(
+        val position = 
             selectionBounds = selectionBounds,
             menuWidth = menuWidth,
             menuHeight = menuHeight,
@@ -291,7 +292,7 @@ class ContextMenuIntegrationTest : BaseTest() {
     @Test
     fun `menu lifecycle - show then dismiss`() {
         // Given: Menu setup
-        val selectionBounds = RectF(400f, 900f, 680f, 950f)
+        val selectionBounds = Rectangle2D(400f, 900f, 680f, 950f)
         val menuItems = listOf(
             ContextMenuItem("copy", "복사", null, true, ContextMenuAction.Copy)
         )
@@ -328,7 +329,7 @@ class ContextMenuIntegrationTest : BaseTest() {
     @Test
     fun `menu action handling - copy action integration`() {
         // Given: Menu items with copy action
-        val selectionBounds = RectF(400f, 900f, 680f, 950f)
+        val selectionBounds = Rectangle2D(400f, 900f, 680f, 950f)
         var receivedAction: ContextMenuAction? = null
 
         val menuItems = listOf(
@@ -364,7 +365,7 @@ class ContextMenuIntegrationTest : BaseTest() {
     @Test
     fun `complex scenario - multiple menu items with different states`() {
         // Given: Multiple menu items
-        val selectionBounds = RectF(400f, 900f, 680f, 950f)
+        val selectionBounds = Rectangle2D(400f, 900f, 680f, 950f)
         val menuItems = listOf(
             ContextMenuItem("copy", "복사", null, true, ContextMenuAction.Copy),
             ContextMenuItem("paste", "붙여넣기", null, true, ContextMenuAction.Paste),
@@ -396,12 +397,12 @@ class ContextMenuIntegrationTest : BaseTest() {
     @Test
     fun `complex scenario - corner case top-left`() {
         // Given: Selection in top-left corner
-        val selectionBounds = RectF(10f, 10f, 100f, 60f)
+        val selectionBounds = Rectangle2D(10f, 10f, 100f, 60f)
         val menuWidth = 600
         val menuHeight = 432
 
         // When: Calculate position
-        val position = presenter.calculateMenuPosition(
+        val position = 
             selectionBounds = selectionBounds,
             menuWidth = menuWidth,
             menuHeight = menuHeight,
@@ -420,12 +421,12 @@ class ContextMenuIntegrationTest : BaseTest() {
     @Test
     fun `complex scenario - corner case bottom-right`() {
         // Given: Selection in bottom-right corner
-        val selectionBounds = RectF(980f, 1860f, 1070f, 1910f)
+        val selectionBounds = Rectangle2D(980f, 1860f, 1070f, 1910f)
         val menuWidth = 600
         val menuHeight = 432
 
         // When: Calculate position
-        val position = presenter.calculateMenuPosition(
+        val position = 
             selectionBounds = selectionBounds,
             menuWidth = menuWidth,
             menuHeight = menuHeight,
