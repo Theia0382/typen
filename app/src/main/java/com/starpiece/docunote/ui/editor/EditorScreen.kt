@@ -27,29 +27,23 @@ import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
 import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
 
 /**
- * 메인 에디터 화면 (Phase 2: UI Shell Composable 전환)
+ * 메인 에디터 화면 (DOCUNOTE-86 Stage 2)
  *
  * 책임:
- * - 3단 레이아웃 구성 (PageThumbnail, Editor, Toolbar)
+ * - 3단 레이아웃 구성 (PageThumbnail, EditorCanvas, Toolbar)
  * - ViewModel StateFlow → Compose State 통합
- * - MainEditorView AndroidView 래핑 (임시, Phase 3-4에서 전환)
+ * - EditorCanvas를 통한 Pure Compose 렌더링 (AndroidView wrapper 제거 완료)
+ * - HandwritingViewModel 생성 및 전달 (Stage 2)
  *
- * Phase 2 Hybrid 아키텍처:
+ * Phase 4 Pure Compose 아키텍처:
  * - UI Shell: Compose (Preview 가능)
- * - Core Canvas: View (AndroidView 래핑, Preview 불가)
+ * - Core Canvas: EditorCanvas Composable (Preview 가능)
+ * - AndroidView wrapper: 0개 (완전 제거)
  *
- * ## Stage 5: StateFlow 통합 검증 및 최적화
- *
- * **Recomposition 최적화 전략**:
- * - StateFlow를 collectAsState()로 Compose State 변환
- * - 자식 Composable (ToolbarPanel, PageThumbnailPanel)에서 필요한 속성만 추출
- * - 자식 Composable이 derivedStateOf로 세밀한 제어 수행
- * - SideEffect로 recomposition 횟수 추적
- *
- * **성능 목표**:
- * - 탭 전환: < 5회 recomposition
- * - 서식 변경: 전체 화면 recomposition 없음
- * - 페이지 선택: MainEditorView recomposition 없음
+ * Stage 2 완료:
+ * - ✅ HandwritingViewModel 생성
+ * - ✅ EditorCanvas에 handwritingViewModel 전달
+ * - ✅ 손글씨 스트로크 Document 저장
  *
  * @param documentManager 문서 관리 ViewModel
  * @param cursorViewModel 커서 상태 ViewModel
@@ -57,7 +51,7 @@ import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
  * @param formattingViewModel 서식 상태 ViewModel
  * @param paragraphViewModel 단락 관리 ViewModel
  * @param renderingViewModel 렌더링 상태 ViewModel
- * @param legacyViewModel 레거시 ViewModel (Phase 4 제거 예정)
+ * @param legacyViewModel 레거시 ViewModel (EditorViewModel, Document/LayoutEngine 제공)
  */
 @Composable
 fun EditorScreen(
@@ -69,6 +63,10 @@ fun EditorScreen(
     renderingViewModel: RenderingViewModel,
     legacyViewModel: com.starpiece.docunote.presentation.viewmodel.EditorViewModel
 ) {
+    // Stage 2: HandwritingViewModel 생성
+    val handwritingViewModel = remember {
+        com.starpiece.docunote.presentation.viewmodel.HandwritingViewModel(legacyViewModel)
+    }
     // Stage 5: Recomposition 추적
     val recompositionCount = remember { mutableIntStateOf(0) }
     SideEffect {
@@ -106,38 +104,22 @@ fun EditorScreen(
             }
         )
 
-        // 중앙: Box로 MainEditorView와 HandwritingCanvas 겹치기 (Phase 3 Stage 3: Z-Order 레이어 구조)
-        Box(
+        // 중앙: EditorCanvas (Stage 2: HandwritingViewModel 통합)
+        // EditorCanvas는 4개 레이어를 내부적으로 통합:
+        // - TextLayer (Z-Order 0)
+        // - SelectionLayer (Z-Order 1)
+        // - InkLayer (Z-Order 2, HandwritingViewModel 통합)
+        // - CursorLayer (Z-Order 3)
+        // - BasicTextField (Z-Order 4, 투명)
+        EditorCanvas(
+            textInputViewModel = textInputViewModel,
+            editorViewModel = legacyViewModel,  // EditorViewModel (Document, LayoutEngine 제공)
+            renderingViewModel = renderingViewModel,
+            handwritingViewModel = handwritingViewModel,  // Stage 2: 손글씨 ViewModel
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-        ) {
-            // 하위 레이어 (Z-Order 0): MainEditorView (텍스트 레이어)
-            MainEditorViewWrapper(
-                cursorViewModel = cursorViewModel,
-                renderingViewModel = renderingViewModel,
-                paragraphViewModel = paragraphViewModel,
-                legacyViewModel = legacyViewModel,
-                modifier = Modifier.fillMaxSize()
-            )
-
-            // 상위 레이어 (Z-Order 1): InteractiveHandwritingCanvas (손글씨 레이어)
-            // InputMode가 HandwritingInput일 때만 표시 (조건부 렌더링)
-            // DOCUNOTE-87 Stage 10: HandwritingCanvas → InteractiveHandwritingCanvas (터치 입력 지원)
-            if (renderingState.inputMode == InputMode.HandwritingInput) {
-                com.starpiece.docunote.presentation.handwriting.compose.InteractiveHandwritingCanvas(
-                    penType = currentPenConfig.penType,
-                    color = currentPenConfig.color,
-                    width = currentPenConfig.baseWidth,
-                    modifier = Modifier.fillMaxSize(),
-                    onStrokeAdded = { stroke ->
-                        if (BuildConfig.DEBUG) {
-                            Log.d("EditorScreen", "Stroke added: ${stroke.id}, points=${stroke.points.size}")
-                        }
-                    }
-                )
-            }
-        }
+        )
 
         // 우측: 툴바 패널 (Stage 2 구현 완료, Stage 8: penConfig 추가)
         com.starpiece.docunote.ui.toolbar.ToolbarPanel(

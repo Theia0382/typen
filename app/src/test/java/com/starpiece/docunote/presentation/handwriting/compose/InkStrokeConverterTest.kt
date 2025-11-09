@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.handwriting.compose
 
+import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.Stroke
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
@@ -112,11 +113,11 @@ class InkStrokeConverterTest {
         assertEquals(TEST_WIDTH, convertedStroke.baseWidth, 0.01f)
 
         // 좌표 검증 (EMU 단위, ±1000 EMU 허용 오차)
-        val emuTolerance = 1000  // ±1px 오차를 EMU로 환산
-        assertEquals(0, convertedStroke.points[0].x, emuTolerance)
-        assertEquals(0, convertedStroke.points[0].y, emuTolerance)
-        assertEquals(360_000, convertedStroke.points[1].x, emuTolerance)
-        assertEquals(360_000, convertedStroke.points[1].y, emuTolerance)
+        val emuTolerance = 1000.0  // ±1px 오차를 EMU로 환산
+        assertThat(convertedStroke.points[0].x.toDouble()).isWithin(emuTolerance).of(0.0)
+        assertThat(convertedStroke.points[0].y.toDouble()).isWithin(emuTolerance).of(0.0)
+        assertThat(convertedStroke.points[1].x.toDouble()).isWithin(emuTolerance).of(360_000.0)
+        assertThat(convertedStroke.points[1].y.toDouble()).isWithin(emuTolerance).of(360_000.0)
 
         // 필압 검증
         assertEquals(1.0f, convertedStroke.points[0].pressure, 0.01f)

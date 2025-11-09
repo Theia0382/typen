@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.editor.model.DeleteDirection
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher

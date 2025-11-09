@@ -11,7 +11,6 @@ import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
  *
  * Phase 2 개선:
  * - Context, ViewGroup 의존성 제거
- * - TextInputViewProvider 인터페이스 사용
  * - ViewModel에서 소유
  *
  * Phase 3 Stage 3:
@@ -19,9 +18,12 @@ import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
  * - HandwritingInputHandler가 RenderingViewModel 사용 (ISP 준수)
  *
  * Phase 3 Stage 4:
- * - EditorViewModel 의존성 제거 (TextInputHandler용)
+ * - EditorViewModel 의존성 제거
  * - TextInputViewModel + CursorViewModel 직접 주입 (ISP 준수)
- * - TextInputHandler가 필요한 2개 ViewModel만 받도록 개선
+ *
+ * Phase 4:
+ * - TextInputHandler 제거 (BasicTextField로 대체)
+ * - viewProvider 제거 (InvisibleIMEEditText 삭제)
  *
  * 책임:
  * - Strategy Pattern 기반 입력 모드 전환
@@ -29,17 +31,15 @@ import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
  * - 핸들러 생명주기 관리 (activate/deactivate)
  *
  * @param renderingViewModel RenderingViewModel 참조 (HandwritingInputHandler용)
- * @param textInputViewModel TextInputViewModel 참조 (TextInputHandler용)
- * @param cursorViewModel CursorViewModel 참조 (TextInputHandler용)
+ * @param textInputViewModel TextInputViewModel 참조
+ * @param cursorViewModel CursorViewModel 참조
  * @param viewModel EditorViewModel 참조 (ShapeDrawingHandler용, 임시 유지)
- * @param viewProvider 텍스트 입력 View 제공자 (TextInputHandler용)
  */
 class InputHandlerManager(
     private val renderingViewModel: RenderingViewModel,
     private val textInputViewModel: com.starpiece.docunote.presentation.viewmodel.TextInputViewModel,
     private val cursorViewModel: com.starpiece.docunote.presentation.viewmodel.CursorViewModel,
-    private val viewModel: EditorViewModel,
-    private val viewProvider: TextInputViewProvider
+    private val viewModel: EditorViewModel
 ) {
 
     private val handlers = mutableMapOf<InputMode, InputHandler>()
@@ -51,21 +51,13 @@ class InputHandlerManager(
      * 모든 InputHandler를 생성하고 등록합니다.
      * EditorViewModel 생성 직후 호출되어야 합니다.
      *
-     * Phase 3 Stage 4:
-     * - TextInputHandler에 TextInputViewModel + CursorViewModel 직접 주입 (ISP 준수)
+     * Phase 4:
+     * - TextInputHandler 제거 (BasicTextField로 대체)
+     * - TextInput 모드는 BasicTextField가 직접 처리
      *
      * @param positionCalculator HandwritingInputHandler용 좌표 변환기
      */
     fun setup(positionCalculator: com.starpiece.docunote.domain.layout.PositionCalculator) {
-        // TextInputHandler 등록 (Phase 3 Stage 4: 2개 ViewModel 직접 주입)
-        registerHandler(
-            TextInputHandler(
-                textInputViewModel = textInputViewModel,
-                cursorViewModel = cursorViewModel,
-                viewProvider = viewProvider
-            )
-        )
-
         // HandwritingInputHandler 등록 (Phase 3 Stage 3: RenderingViewModel 직접 주입)
         registerHandler(
             HandwritingInputHandler(
@@ -78,8 +70,8 @@ class InputHandlerManager(
         // ShapeDrawingHandler 등록 (Phase 3 예정)
         registerHandler(ShapeDrawingHandler(viewModel))
 
-        // 초기 모드: 텍스트
-        switchMode(InputMode.TextInput)
+        // Phase 4: 초기 모드는 HandwritingInput (TextInput은 BasicTextField가 항상 활성)
+        switchMode(InputMode.HandwritingInput)
     }
 
     private fun registerHandler(handler: InputHandler) {

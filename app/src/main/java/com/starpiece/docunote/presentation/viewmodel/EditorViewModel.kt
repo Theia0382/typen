@@ -2113,18 +2113,19 @@ class EditorViewModel(
  * Phase 2: Hilt/Koin 등 DI 프레임워크 사용
  *
  * Phase 2 재설계:
- * - TextInputViewProvider를 주입받아 InputHandlerManager 생성
  * - InputHandlerManager를 ViewModel에 설정
  * - 순환 참조 방지 (ViewModel 먼저 생성 → InputHandlerManager 생성 → 연결)
  *
+ * Phase 4:
+ * - TextInputViewProvider 제거 (BasicTextField로 대체)
+ * - InvisibleIMEEditText 삭제
+ *
  * @property context Application Context (화면 밀도 계산용)
  * @property documentRepository 문서 저장소 (Domain Layer 인터페이스)
- * @property viewProvider 텍스트 입력 View 제공자 (Activity에서 주입)
  */
 class EditorViewModelFactory(
     private val context: Context,
     private val documentRepository: com.starpiece.docunote.domain.document.repository.DocumentRepository,
-    private val viewProvider: com.starpiece.docunote.presentation.input.TextInputViewProvider,
     private val editorView: android.view.View // DOCUNOTE-33 Phase 4: MainEditorView for Context Menu
 ) : ViewModelProvider.Factory {
 
