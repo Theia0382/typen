@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
 import com.starpiece.docunote.presentation.viewmodel.EditorViewModelFactory
 import com.starpiece.docunote.presentation.viewmodel.HandwritingViewModel
@@ -264,7 +265,6 @@ class EditorCanvasTest {
      * - 텍스트 입력 후 Bold 적용
      * - Document의 TextFormat.bold == true 확인
      */
-    @Ignore("Phase 4 마이그레이션 필요: applyFormat API 확인 필요")
     @Test
     fun task_7_2_AC1_applyBold() {
         composeTestRule.setContent {
@@ -279,8 +279,7 @@ class EditorCanvasTest {
         // When: 텍스트 입력 및 Bold 적용
         composeTestRule.runOnIdle {
             editorViewModel.insertText("Hello")
-            // TODO: Phase 4 applyFormat API 확인
-            // editorViewModel.applyFormat(TextFormat(bold = true))
+            editorViewModel.applyFormat(SimpleTextFormat(isBold = true))
         }
 
         composeTestRule.waitForIdle()
@@ -298,7 +297,6 @@ class EditorCanvasTest {
     /**
      * Task 7.2 - AC2: Italic 서식 적용 테스트
      */
-    @Ignore("Phase 4 마이그레이션 필요: applyFormat API 확인 필요")
     @Test
     fun task_7_2_AC2_applyItalic() {
         composeTestRule.setContent {
@@ -312,7 +310,7 @@ class EditorCanvasTest {
 
         composeTestRule.runOnIdle {
             editorViewModel.insertText("Italic")
-            // TODO: Phase 4 applyFormat API 확인
+            editorViewModel.applyFormat(SimpleTextFormat(isItalic = true))
         }
 
         composeTestRule.waitForIdle()
@@ -329,7 +327,6 @@ class EditorCanvasTest {
     /**
      * Task 7.2 - AC3: Underline 서식 적용 테스트
      */
-    @Ignore("Phase 4 마이그레이션 필요: applyFormat API 확인 필요")
     @Test
     fun task_7_2_AC3_applyUnderline() {
         composeTestRule.setContent {
@@ -343,7 +340,7 @@ class EditorCanvasTest {
 
         composeTestRule.runOnIdle {
             editorViewModel.insertText("Underline")
-            // TODO: Phase 4 applyFormat API 확인
+            editorViewModel.applyFormat(SimpleTextFormat(isUnderline = true))
         }
 
         composeTestRule.waitForIdle()
@@ -358,11 +355,13 @@ class EditorCanvasTest {
     }
 
     /**
-     * Task 7.2 - AC4: TextColor + Strikethrough 복합 서식 테스트
+     * Task 7.2 - AC4: 복합 서식 테스트 (Bold + Italic + Underline)
+     *
+     * NOTE: SimpleTextFormat은 현재 color/strikethrough를 지원하지 않음
+     * MVP Phase 1에서는 basic formatting (bold, italic, underline)만 지원
      */
-    @Ignore("Phase 4 마이그레이션 필요: color/strikethrough Phase 4 API 확인 필요")
     @Test
-    fun task_7_2_AC4_applyTextColorAndStrikethrough() {
+    fun task_7_2_AC4_applyMultipleFormats() {
         composeTestRule.setContent {
             EditorCanvas(
                 textInputViewModel = textInputViewModel,
@@ -373,8 +372,12 @@ class EditorCanvasTest {
         }
 
         composeTestRule.runOnIdle {
-            editorViewModel.insertText("RedStrike")
-            // TODO: Phase 4에서 color, strikethrough 처리 방법 확인
+            editorViewModel.insertText("MultiFormat")
+            editorViewModel.applyFormat(SimpleTextFormat(
+                isBold = true,
+                isItalic = true,
+                isUnderline = true
+            ))
         }
 
         composeTestRule.waitForIdle()
@@ -382,8 +385,15 @@ class EditorCanvasTest {
         composeTestRule.runOnIdle {
             val document = editorViewModel.getDocument()
             val firstRun = getFirstRun(document)
-            // TODO: Phase 4 TextFormat 구조 확인 후 재작성
-            assert(true) { "Phase 4 마이그레이션 필요" }
+            assert(firstRun?.format?.bold == true) {
+                "Expected bold=true, but got ${firstRun?.format?.bold}"
+            }
+            assert(firstRun?.format?.italic == true) {
+                "Expected italic=true, but got ${firstRun?.format?.italic}"
+            }
+            assert(firstRun?.format?.underline == true) {
+                "Expected underline=true, but got ${firstRun?.format?.underline}"
+            }
         }
     }
 
