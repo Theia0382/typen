@@ -37,7 +37,7 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
  *
  * 책임:
  * - BasicTextField 키보드 입력 처리
- * - IME Composing Text 처리 (Stage 9)
+ * - IME Composing Text 처리 (Stage 9-13, KISS 알고리즘 적용)
  * - 5개 레이어 통합 (TextLayer, SelectionLayer, ComposingTextLayer, InkLayer, CursorLayer)
  * - HandwritingViewModel 통합 (Stage 2)
  * - Context Menu Long Press Gesture Detection (Stage 7)
@@ -59,7 +59,7 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
  * - ✅ EditorViewModel.showContextMenu() 호출 연결
  * - ✅ LocalView.current를 anchorView로 전달
  *
- * Stage 9 완료:
+ * Stage 9 완료 (구 구현, Stage 13에서 KISS로 교체):
  * - ✅ BasicTextField composition 감지
  * - ✅ TextInputViewModel.setComposingText() 연결
  * - ✅ 한글 조합 중 상태 업데이트
@@ -70,6 +70,13 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
  * - ✅ 한글 조합 중 화면 표시
  * - ✅ 커서 위치 기반 렌더링
  * - ✅ 밑줄 스타일 적용
+ *
+ * Stage 13 완료 (KISS 알고리즘 적용):
+ * - ✅ previousComposition state 제거
+ * - ✅ 복잡한 3-case 로직 → 단순 2-branch 로직 교체
+ * - ✅ composition.start 기준 confirmed text 추출
+ * - ✅ TextField 즉시 초기화 (composing만 유지)
+ * - ✅ Samsung/Gboard 양쪽 호환
  *
  * @param textInputViewModel 텍스트 입력 ViewModel
  * @param editorViewModel 에디터 ViewModel (Document, LayoutEngine 제공)
@@ -94,9 +101,6 @@ fun EditorCanvas(
 
     // Task 4.1: BasicTextField value state
     var textFieldValue by remember { mutableStateOf(TextFieldValue("")) }
-
-    // Stage 9: Track previous composition state for IME handling
-    var previousComposition by remember { mutableStateOf<androidx.compose.ui.text.TextRange?>(null) }
 
     // Task 5.1: EditorState (domain) 생성 (TextLayer 호환성)
     // TextLayer는 EditorState(domain)를 기대하지만 현재 EditorViewState(presentation)만 있음
@@ -214,51 +218,52 @@ fun EditorCanvas(
         BasicTextField(
             value = textFieldValue,
             onValueChange = { newValue ->
-                // Stage 9: Handle IME composing text first
-                val currentComposition = newValue.composition
-                val prevComposition = previousComposition  // Local copy for smart cast
+                // Stage 13: KISS 알고리즘 적용 (Composing Text 단순화)
+                // Design: Worklogs/202511/10/210757-DOCUNOTE-88-design-architect-ComposingText-KISS-Design.md
+                val composition = newValue.composition
 
-                when {
-                    // Case 1: Composing text active (한글 조합 중)
-                    currentComposition != null -> {
-                        val composingText = newValue.text.substring(
-                            currentComposition.start,
-                            currentComposition.end
-                        )
+                if (composition != null) {
+                    // Composing 중: 확정 텍스트 추출
+                    val confirmedText = newValue.text.substring(0, composition.start)
+
+                    if (confirmedText.isNotEmpty()) {
+                        // Document에 커밋
                         if (BuildConfig.DEBUG) {
-                            Log.d("EditorCanvas", "[Stage 9] Composing text: '$composingText'")
+                            Log.d("EditorCanvas", "[KISS] Confirmed text: '$confirmedText'")
                         }
-                        textInputViewModel.setComposingText(composingText)
-                        // Do NOT call handleKeyboardInput - prevent premature insertion
-                    }
+                        textInputViewModel.insertText(confirmedText)
 
-                    // Case 2: Composition just finished (조합 완료)
-                    currentComposition == null && prevComposition != null -> {
-                        val finalizedText = newValue.text.substring(
-                            prevComposition.start,
-                            prevComposition.end
+                        // TextField 초기화 (composing만 남김)
+                        val composingOnly = newValue.text.substring(
+                            composition.start,
+                            composition.end
                         )
+                        textFieldValue = TextFieldValue(composingOnly)
+
                         if (BuildConfig.DEBUG) {
-                            Log.d("EditorCanvas", "[Stage 9] Composition finalized: '$finalizedText'")
+                            Log.d("EditorCanvas", "[KISS] TextField reset to composing: '$composingOnly'")
                         }
-                        textInputViewModel.insertText(finalizedText)
-                        textInputViewModel.setComposingText("") // Clear composing state
+                    } else {
+                        // 확정 텍스트 없음 (첫 입력 또는 Backspace)
+                        textFieldValue = newValue
                     }
 
-                    // Case 3: Regular input (no composition)
-                    else -> {
-                        // Task 4.2: 키보드 입력 처리
-                        handleKeyboardInput(
-                            oldValue = textFieldValue,
-                            newValue = newValue,
-                            textInputViewModel = textInputViewModel
-                        )
+                    // Preview 업데이트
+                    if (BuildConfig.DEBUG) {
+                        Log.d("EditorCanvas", "[KISS] Composing text: '${textFieldValue.text}'")
                     }
+                    textInputViewModel.setComposingText(textFieldValue.text)
+                } else {
+                    // Composition 종료: 모두 확정
+                    if (newValue.text.isNotEmpty()) {
+                        if (BuildConfig.DEBUG) {
+                            Log.d("EditorCanvas", "[KISS] Composition finished: '${newValue.text}'")
+                        }
+                        textInputViewModel.insertText(newValue.text)
+                    }
+                    textInputViewModel.setComposingText("")
+                    textFieldValue = TextFieldValue("")
                 }
-
-                // Update states
-                previousComposition = currentComposition
-                textFieldValue = newValue
             },
             modifier = Modifier
                 .fillMaxSize()
