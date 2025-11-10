@@ -36,6 +36,7 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
  *
  * 책임:
  * - BasicTextField 키보드 입력 처리
+ * - IME Composing Text 처리 (Stage 9)
  * - 4개 레이어 통합 (TextLayer, SelectionLayer, InkLayer, CursorLayer)
  * - HandwritingViewModel 통합 (Stage 2)
  * - Context Menu Long Press Gesture Detection (Stage 7)
@@ -57,6 +58,12 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
  * - ✅ EditorViewModel.showContextMenu() 호출 연결
  * - ✅ LocalView.current를 anchorView로 전달
  *
+ * Stage 9 완료:
+ * - ✅ BasicTextField composition 감지
+ * - ✅ TextInputViewModel.setComposingText() 연결
+ * - ✅ 한글 조합 중 상태 업데이트
+ * - ✅ 조합 완료 시 insertText() 호출
+ *
  * @param textInputViewModel 텍스트 입력 ViewModel
  * @param editorViewModel 에디터 ViewModel (Document, LayoutEngine 제공)
  * @param renderingViewModel 렌더링 ViewModel (RenderingPipeline, EditorViewState 제공)
@@ -77,6 +84,9 @@ fun EditorCanvas(
 
     // Task 4.1: BasicTextField value state
     var textFieldValue by remember { mutableStateOf(TextFieldValue("")) }
+
+    // Stage 9: Track previous composition state for IME handling
+    var previousComposition by remember { mutableStateOf<androidx.compose.ui.text.TextRange?>(null) }
 
     // Task 5.1: EditorState (domain) 생성 (TextLayer 호환성)
     // TextLayer는 EditorState(domain)를 기대하지만 현재 EditorViewState(presentation)만 있음
@@ -186,12 +196,50 @@ fun EditorCanvas(
         BasicTextField(
             value = textFieldValue,
             onValueChange = { newValue ->
-                // Task 4.2: 키보드 입력 처리
-                handleKeyboardInput(
-                    oldValue = textFieldValue,
-                    newValue = newValue,
-                    textInputViewModel = textInputViewModel
-                )
+                // Stage 9: Handle IME composing text first
+                val currentComposition = newValue.composition
+                val prevComposition = previousComposition  // Local copy for smart cast
+
+                when {
+                    // Case 1: Composing text active (한글 조합 중)
+                    currentComposition != null -> {
+                        val composingText = newValue.text.substring(
+                            currentComposition.start,
+                            currentComposition.end
+                        )
+                        if (BuildConfig.DEBUG) {
+                            Log.d("EditorCanvas", "[Stage 9] Composing text: '$composingText'")
+                        }
+                        textInputViewModel.setComposingText(composingText)
+                        // Do NOT call handleKeyboardInput - prevent premature insertion
+                    }
+
+                    // Case 2: Composition just finished (조합 완료)
+                    currentComposition == null && prevComposition != null -> {
+                        val finalizedText = newValue.text.substring(
+                            prevComposition.start,
+                            prevComposition.end
+                        )
+                        if (BuildConfig.DEBUG) {
+                            Log.d("EditorCanvas", "[Stage 9] Composition finalized: '$finalizedText'")
+                        }
+                        textInputViewModel.insertText(finalizedText)
+                        textInputViewModel.setComposingText("") // Clear composing state
+                    }
+
+                    // Case 3: Regular input (no composition)
+                    else -> {
+                        // Task 4.2: 키보드 입력 처리
+                        handleKeyboardInput(
+                            oldValue = textFieldValue,
+                            newValue = newValue,
+                            textInputViewModel = textInputViewModel
+                        )
+                    }
+                }
+
+                // Update states
+                previousComposition = currentComposition
                 textFieldValue = newValue
             },
             modifier = Modifier
