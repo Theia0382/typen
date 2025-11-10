@@ -24,7 +24,7 @@ import org.mockito.kotlin.whenever
 import org.junit.Ignore
 
 /**
- * TextInputViewModel 단위 테스트 (DOCUNOTE-64 Stage 3)
+ * TextInputViewModel 단위 테스트 (DOCUNOTE-64 Stage 3, DOCUNOTE-88 Stage 11)
  *
  * 텍스트 입력/삭제 관련 기능을 테스트합니다.
  *
@@ -38,10 +38,10 @@ import org.junit.Ignore
  * - 멀티바이트 문자 처리
  * - 줄바꿈 문자 처리
  * - 콜백 호출 검증
+ * - setComposingText() 상태 업데이트 (DOCUNOTE-88 Stage 11)
+ * - composingText StateFlow 검증 (DOCUNOTE-88 Stage 11)
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-// Phase 0 범위 밖. Phase 2.5에서 수정 예정 (DOCUNOTE-67)
-@Ignore("Phase 2.5: ViewModel 리팩토링 후 수정 필요")
 class TextInputViewModelTest : BaseTest() {
 
     private lateinit var textEditorEngine: TextEditorEngine
@@ -51,6 +51,8 @@ class TextInputViewModelTest : BaseTest() {
 
     private var cursorPositionUpdatedCount = 0
     private var viewStateUpdatedCount = 0
+    private var composingTextUpdatedCount = 0
+    private var lastComposingText = ""
 
     @Before
     fun setUp() {
@@ -65,6 +67,8 @@ class TextInputViewModelTest : BaseTest() {
         // Reset callback counters
         cursorPositionUpdatedCount = 0
         viewStateUpdatedCount = 0
+        composingTextUpdatedCount = 0
+        lastComposingText = ""
 
         // Create TextInputViewModel
         textInputViewModel = TextInputViewModel(
@@ -73,7 +77,10 @@ class TextInputViewModelTest : BaseTest() {
             viewModelScope = testScope,
             onCursorPositionUpdated = { cursorPositionUpdatedCount++ },
             onViewStateUpdated = { viewStateUpdatedCount++ },
-            onComposingTextUpdated = { } // Phase 3 Stage 4: composing text callback
+            onComposingTextUpdated = { text ->
+                composingTextUpdatedCount++
+                lastComposingText = text
+            }
         )
 
         // Mock document
@@ -278,6 +285,108 @@ class TextInputViewModelTest : BaseTest() {
         verify(layoutEngine, times(2)).calculateLayout(any())
         assert(cursorPositionUpdatedCount == 2) { "Expected cursorPositionUpdated to be called twice" }
         assert(viewStateUpdatedCount == 2) { "Expected viewStateUpdated to be called twice" }
+    }
+
+    /**
+     * 테스트 13: setComposingText() - Composing 텍스트 상태 업데이트 (DOCUNOTE-88 Stage 11)
+     */
+    @Test
+    fun `test setComposingText updates state`() = testScope.runTest {
+        // When
+        textInputViewModel.setComposingText("가")
+        testScheduler.advanceUntilIdle()
+
+        // Then
+        val state = textInputViewModel.inputState.value
+        assert(state.composingText == "가") { "Expected composingText to be '가', but was '${state.composingText}'" }
+        assert(composingTextUpdatedCount == 1) { "Expected onComposingTextUpdated to be called once" }
+        assert(lastComposingText == "가") { "Expected callback text to be '가', but was '$lastComposingText'" }
+    }
+
+    /**
+     * 테스트 14: setComposingText() - 빈 문자열로 Composing 텍스트 초기화 (DOCUNOTE-88 Stage 11)
+     */
+    @Test
+    fun `test setComposingText with empty string clears composing text`() = testScope.runTest {
+        // Given
+        textInputViewModel.setComposingText("가")
+        testScheduler.advanceUntilIdle()
+
+        // When
+        textInputViewModel.setComposingText("")
+        testScheduler.advanceUntilIdle()
+
+        // Then
+        val state = textInputViewModel.inputState.value
+        assert(state.composingText == "") { "Expected composingText to be empty, but was '${state.composingText}'" }
+        assert(composingTextUpdatedCount == 2) { "Expected onComposingTextUpdated to be called twice" }
+        assert(lastComposingText == "") { "Expected callback text to be empty, but was '$lastComposingText'" }
+    }
+
+    /**
+     * 테스트 15: setComposingText() - 한글 조합 시퀀스 (DOCUNOTE-88 Stage 11)
+     */
+    @Test
+    fun `test setComposingText with korean composition sequence`() = testScope.runTest {
+        // When - 한글 조합 과정: ㄱ → 가 → 갑
+        textInputViewModel.setComposingText("ㄱ")
+        testScheduler.advanceUntilIdle()
+        val state1 = textInputViewModel.inputState.value
+        assert(state1.composingText == "ㄱ") { "Expected composingText to be 'ㄱ'" }
+
+        textInputViewModel.setComposingText("가")
+        testScheduler.advanceUntilIdle()
+        val state2 = textInputViewModel.inputState.value
+        assert(state2.composingText == "가") { "Expected composingText to be '가'" }
+
+        textInputViewModel.setComposingText("갑")
+        testScheduler.advanceUntilIdle()
+        val state3 = textInputViewModel.inputState.value
+        assert(state3.composingText == "갑") { "Expected composingText to be '갑'" }
+
+        // Then
+        assert(composingTextUpdatedCount == 3) { "Expected onComposingTextUpdated to be called 3 times" }
+        assert(lastComposingText == "갑") { "Expected final callback text to be '갑'" }
+    }
+
+    /**
+     * 테스트 16: setComposingText() - 일본어 히라가나 조합 (DOCUNOTE-88 Stage 11)
+     */
+    @Test
+    fun `test setComposingText with japanese hiragana composition`() = testScope.runTest {
+        // When - 일본어 조합 과정: k → ki → きゃ
+        textInputViewModel.setComposingText("k")
+        testScheduler.advanceUntilIdle()
+        val state1 = textInputViewModel.inputState.value
+        assert(state1.composingText == "k") { "Expected composingText to be 'k'" }
+
+        textInputViewModel.setComposingText("ki")
+        testScheduler.advanceUntilIdle()
+        val state2 = textInputViewModel.inputState.value
+        assert(state2.composingText == "ki") { "Expected composingText to be 'ki'" }
+
+        // Then
+        assert(composingTextUpdatedCount == 2) { "Expected onComposingTextUpdated to be called twice" }
+    }
+
+    /**
+     * 테스트 17: setComposingText() - 중국어 Pinyin 조합 (DOCUNOTE-88 Stage 11)
+     */
+    @Test
+    fun `test setComposingText with chinese pinyin composition`() = testScope.runTest {
+        // When - 중국어 조합 과정: n → ni → 你
+        textInputViewModel.setComposingText("n")
+        testScheduler.advanceUntilIdle()
+        val state1 = textInputViewModel.inputState.value
+        assert(state1.composingText == "n") { "Expected composingText to be 'n'" }
+
+        textInputViewModel.setComposingText("ni")
+        testScheduler.advanceUntilIdle()
+        val state2 = textInputViewModel.inputState.value
+        assert(state2.composingText == "ni") { "Expected composingText to be 'ni'" }
+
+        // Then
+        assert(composingTextUpdatedCount == 2) { "Expected onComposingTextUpdated to be called twice" }
     }
 
     /**
