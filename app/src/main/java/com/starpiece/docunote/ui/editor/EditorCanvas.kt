@@ -26,6 +26,7 @@ import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
 import com.starpiece.docunote.ui.editor.layers.TextLayer
 import com.starpiece.docunote.ui.editor.layers.SelectionLayer
+import com.starpiece.docunote.ui.editor.layers.ComposingTextLayer
 import com.starpiece.docunote.ui.editor.layers.CursorLayer
 import com.starpiece.docunote.ui.editor.layers.InkLayer
 import com.starpiece.docunote.domain.editor.model.EditorState
@@ -37,7 +38,7 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
  * 책임:
  * - BasicTextField 키보드 입력 처리
  * - IME Composing Text 처리 (Stage 9)
- * - 4개 레이어 통합 (TextLayer, SelectionLayer, InkLayer, CursorLayer)
+ * - 5개 레이어 통합 (TextLayer, SelectionLayer, ComposingTextLayer, InkLayer, CursorLayer)
  * - HandwritingViewModel 통합 (Stage 2)
  * - Context Menu Long Press Gesture Detection (Stage 7)
  * - Z-Order 제어
@@ -64,6 +65,12 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
  * - ✅ 한글 조합 중 상태 업데이트
  * - ✅ 조합 완료 시 insertText() 호출
  *
+ * Stage 10 완료:
+ * - ✅ ComposingTextLayer 추가
+ * - ✅ 한글 조합 중 화면 표시
+ * - ✅ 커서 위치 기반 렌더링
+ * - ✅ 밑줄 스타일 적용
+ *
  * @param textInputViewModel 텍스트 입력 ViewModel
  * @param editorViewModel 에디터 ViewModel (Document, LayoutEngine 제공)
  * @param renderingViewModel 렌더링 ViewModel (RenderingPipeline, EditorViewState 제공)
@@ -81,6 +88,9 @@ fun EditorCanvas(
     // Task 5.1: State 수집 (StateFlow → Compose State)
     val document by editorViewModel.document.collectAsState()
     val editorViewState by editorViewModel.viewState.collectAsState()
+
+    // Stage 10: TextInputViewState 수집 (ComposingTextLayer용)
+    val textInputViewState by textInputViewModel.inputState.collectAsState()
 
     // Task 4.1: BasicTextField value state
     var textFieldValue by remember { mutableStateOf(TextFieldValue("")) }
@@ -175,6 +185,14 @@ fun EditorCanvas(
             modifier = Modifier.zIndex(1f)
         )
 
+        // Stage 10: Z-Order 1.5 - ComposingTextLayer (한글 조합 중)
+        ComposingTextLayer(
+            composingText = textInputViewState.composingText,
+            cursorPosition = editorViewState.cursorPosition,
+            positionCalculator = editorViewModel.positionCalculator,
+            modifier = Modifier.zIndex(1.5f)
+        )
+
         // Stage 2: Z-Order 2 - InkLayer (손글씨, HandwritingViewModel 통합)
         InkLayer(
             inputMode = editorViewState.inputMode,
@@ -260,12 +278,13 @@ fun EditorCanvas(
         )
     }
 
-    // Task 5.2-5.3: Z-Order 검증 로그 (4개 레이어 통합 완료)
+    // Task 5.2-5.3: Z-Order 검증 로그 (5개 레이어 통합 완료 - Stage 10)
     SideEffect {
         if (BuildConfig.DEBUG) {
-            Log.d("EditorCanvas", "[Task 5.2-5.3] Z-Order verification (4 layers integrated):")
+            Log.d("EditorCanvas", "[Task 5.2-5.3] Z-Order verification (5 layers integrated):")
             Log.d("EditorCanvas", "  - TextLayer: zIndex=0f (최하위, 텍스트 렌더링)")
             Log.d("EditorCanvas", "  - SelectionLayer: zIndex=1f (선택 영역 하이라이트)")
+            Log.d("EditorCanvas", "  - ComposingTextLayer: zIndex=1.5f (한글 조합 중, composingText='${textInputViewState.composingText}')")
             Log.d("EditorCanvas", "  - InkLayer: zIndex=2f (손글씨, InputMode=${editorViewState.inputMode})")
             Log.d("EditorCanvas", "  - CursorLayer: zIndex=3f (커서)")
             Log.d("EditorCanvas", "  - BasicTextField: zIndex=4f (최상위, 투명, 키보드 입력 전용)")

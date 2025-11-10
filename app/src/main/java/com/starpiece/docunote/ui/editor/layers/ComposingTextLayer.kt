@@ -1,0 +1,104 @@
+package com.starpiece.docunote.ui.editor.layers
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextDecoration
+import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.domain.layout.model.DocumentPosition
+
+/**
+ * ComposingTextLayer: 한글 조합 중 텍스트를 렌더링하는 독립 레이어 (Stage 10)
+ *
+ * 책임:
+ * - Composing text 렌더링 (한글/일본어/중국어 조합 중)
+ * - 커서 위치에 composing text 표시
+ * - 밑줄 스타일 적용 (TextDecoration.Underline)
+ * - 반투명 색상 (alpha = 0.7f)
+ *
+ * Phase 5: IME Composition Support
+ * - Stage 9: TextInputViewState.composingText 업데이트 완료
+ * - Stage 10: ComposingTextLayer 렌더링 구현
+ *
+ * IME Composition Flow:
+ * 1. User types Korean: "ㄱ" → "가" → "갑"
+ * 2. BasicTextField.composition updates
+ * 3. TextInputViewModel.setComposingText() called
+ * 4. TextInputViewState.composingText updated
+ * 5. ComposingTextLayer renders at cursor position ← THIS LAYER
+ * 6. On composition finish: insertText() called, composingText cleared
+ *
+ * Layer Order (EditorCanvas):
+ * 1. TextLayer (z=0)
+ * 2. SelectionLayer (z=1)
+ * 3. ComposingTextLayer (z=1.5) ← THIS LAYER
+ * 4. InkLayer (z=2)
+ * 5. CursorLayer (z=3)
+ * 6. BasicTextField (z=4)
+ *
+ * @param composingText 조합 중인 텍스트 (빈 문자열이면 렌더링 스킵)
+ * @param cursorPosition 커서 위치 (null이면 렌더링 스킵)
+ * @param positionCalculator 좌표 계산기 (DocumentPosition → Rect 변환)
+ * @param modifier Compose Modifier
+ */
+@Composable
+fun ComposingTextLayer(
+    composingText: String,
+    cursorPosition: DocumentPosition?,
+    positionCalculator: PositionCalculator,
+    modifier: Modifier = Modifier
+) {
+    // TextMeasurer 생성 (Compose API for text measurement and rendering)
+    val textMeasurer = rememberTextMeasurer()
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .drawBehind {
+                // 조건부 렌더링: composingText가 비어있거나 cursorPosition이 null이면 스킵
+                if (composingText.isNotEmpty() && cursorPosition != null) {
+                    // PositionCalculator.calculateCursorRect() 통합 (CursorLayer와 동일 패턴)
+                    val cursorRect = positionCalculator.calculateCursorRect(cursorPosition)
+
+                    // Composing text 렌더링 (밑줄 + 반투명)
+                    drawText(
+                        textMeasurer = textMeasurer,
+                        text = composingText,
+                        topLeft = Offset(cursorRect.left, cursorRect.top),
+                        style = TextStyle(
+                            textDecoration = TextDecoration.Underline,
+                            color = Color.Black.copy(alpha = 0.7f),
+                            fontSize = androidx.compose.ui.unit.TextUnit.Unspecified // Use document default
+                        )
+                    )
+
+                    // DEBUG 로그: Composing text 렌더링 확인
+                    if (BuildConfig.DEBUG) {
+                        android.util.Log.d(
+                            "ComposingTextLayer",
+                            "Rendering composing text: '$composingText' at (${cursorRect.left}, ${cursorRect.top})"
+                        )
+                    }
+                }
+            }
+    )
+
+    // Recomposition 추적 (디버깅용)
+    SideEffect {
+        if (BuildConfig.DEBUG) {
+            android.util.Log.d(
+                "ComposingTextLayer",
+                "Recomposed: composingText='$composingText', cursorPosition=$cursorPosition"
+            )
+        }
+    }
+}
