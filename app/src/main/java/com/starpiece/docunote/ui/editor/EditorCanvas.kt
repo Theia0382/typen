@@ -1,6 +1,7 @@
 package com.starpiece.docunote.ui.editor
 
 import android.util.Log
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.BasicTextField
@@ -14,6 +15,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -35,6 +38,7 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
  * - BasicTextField 키보드 입력 처리
  * - 4개 레이어 통합 (TextLayer, SelectionLayer, InkLayer, CursorLayer)
  * - HandwritingViewModel 통합 (Stage 2)
+ * - Context Menu Long Press Gesture Detection (Stage 7)
  * - Z-Order 제어
  * - State 구독 및 자동 recomposition
  *
@@ -47,6 +51,11 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
  * - ✅ HandwritingViewModel 파라미터 추가
  * - ✅ InkLayer에 HandwritingViewModel 전달
  * - ✅ 손글씨 스트로크 Document 저장
+ *
+ * Stage 7 완료:
+ * - ✅ Long Press Gesture Detection
+ * - ✅ EditorViewModel.showContextMenu() 호출 연결
+ * - ✅ LocalView.current를 anchorView로 전달
  *
  * @param textInputViewModel 텍스트 입력 ViewModel
  * @param editorViewModel 에디터 ViewModel (Document, LayoutEngine 제공)
@@ -115,7 +124,27 @@ fun EditorCanvas(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    // Stage 7: LocalView를 사용하여 현재 View 획득 (Context Menu anchor용)
+    val currentView = LocalView.current
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onLongPress = { offset ->
+                        // Stage 7: Long press 감지 시 Context Menu 표시
+                        if (BuildConfig.DEBUG) {
+                            Log.d("EditorCanvas", "[Stage 7] Long press detected at offset=$offset")
+                        }
+
+                        // EditorViewModel의 showContextMenu() 호출
+                        // anchorView로 currentView 전달
+                        editorViewModel.showContextMenu(currentView)
+                    }
+                )
+            }
+    ) {
         // Task 5.1: Z-Order 0 - TextLayer (텍스트 렌더링)
         if (editorState != null) {
             TextLayer(
