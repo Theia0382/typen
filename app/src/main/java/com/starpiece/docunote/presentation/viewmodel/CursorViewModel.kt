@@ -291,4 +291,57 @@ class CursorViewModel(
             onRenderRequested()
         }
     }
+
+    /**
+     * 커서를 문서 끝으로 이동 (DOCUNOTE-88 Stage 4)
+     *
+     * 문서의 마지막 Section, 마지막 Paragraph, 마지막 Run의 끝으로 커서를 이동합니다.
+     */
+    fun moveCursorToEnd() {
+        viewModelScope.launch {
+            Log.d(TAG, "moveCursorToEnd() called")
+
+            val document = textEditorEngine.getDocument()
+            val lastSection = document.sections.lastOrNull()
+            val lastParagraph = lastSection?.paragraphs?.lastOrNull()
+
+            if (lastSection == null || lastParagraph == null) {
+                Log.w(TAG, "moveCursorToEnd: Document is empty")
+                return@launch
+            }
+
+            // 마지막 Run 찾기 (Run만 카운트, DrawingElement 등은 무시)
+            val lastRun = lastParagraph.elements.filterIsInstance<Run>().lastOrNull()
+
+            // 끝 offset 계산 (모든 Run의 텍스트 길이 합산)
+            val endOffset = lastParagraph.elements.sumOf { element ->
+                when (element) {
+                    is Run -> element.text.length
+                    else -> 0
+                }
+            }
+
+            Log.d(TAG, "moveCursorToEnd: endOffset=$endOffset, lastRun=${lastRun?.text}")
+
+            // DocumentPosition 생성 (Run-based offset)
+            val position = DocumentPosition(
+                section = lastSection,
+                paragraph = lastParagraph,
+                run = lastRun,
+                offset = endOffset
+            )
+
+            // TextEditorEngine에 커서 위치 설정 (DocumentPosition 사용)
+            textEditorEngine.setCursorPosition(position)
+
+            // StateFlow 업데이트
+            _cursorState.value = _cursorState.value.copy(cursorPosition = position)
+
+            // 콜백 호출
+            onCursorPositionUpdated()
+            onRenderRequested()
+
+            Log.d(TAG, "moveCursorToEnd: Cursor moved to document end")
+        }
+    }
 }

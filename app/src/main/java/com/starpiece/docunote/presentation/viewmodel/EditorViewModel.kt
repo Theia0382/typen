@@ -576,6 +576,11 @@ class EditorViewModel(
     fun moveCursorDown() = _cursorViewModel.moveCursorDown()
 
     /**
+     * 커서를 문서 끝으로 이동 (DOCUNOTE-88 Stage 4: CursorViewModel로 위임)
+     */
+    fun moveCursorToEnd() = _cursorViewModel.moveCursorToEnd()
+
+    /**
      * 서식 적용
      *
      * MVP Phase 1: 다음 입력에만 적용

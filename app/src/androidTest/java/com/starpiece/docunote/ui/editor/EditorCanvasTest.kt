@@ -950,7 +950,6 @@ class EditorCanvasTest {
     /**
      * Task 7.5 - AC4: 텍스트 끝 커서 이동
      */
-    @Ignore("Phase 4 마이그레이션 필요: moveCursorToEnd() API 확인 필요")
     @Test
     fun task_7_5_AC4_cursorMoveToEnd() {
         composeTestRule.setContent {
@@ -971,17 +970,19 @@ class EditorCanvasTest {
 
         composeTestRule.waitForIdle()
 
-        // TODO: Phase 4에서 moveCursorToEnd() API 확인
+        // moveCursorToEnd() 호출 (DOCUNOTE-88 Stage 4 구현 완료)
         composeTestRule.runOnIdle {
-            // editorViewModel.moveCursorToEnd()
+            editorViewModel.moveCursorToEnd()
         }
 
         composeTestRule.waitForIdle()
 
         composeTestRule.runOnIdle {
             val cursorPosition = editorViewModel.viewState.value.cursorPosition
-            // assert(cursorPosition?.offset == 5)
-            assert(true) { "Phase 4 moveCursorToEnd API 확인 필요" }
+            // "Hello"의 끝 = offset 5
+            assert(cursorPosition?.offset == 5) {
+                "Expected cursor at offset 5, but was ${cursorPosition?.offset}"
+            }
         }
     }
 
