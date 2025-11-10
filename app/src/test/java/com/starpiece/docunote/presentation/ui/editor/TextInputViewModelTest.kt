@@ -390,6 +390,135 @@ class TextInputViewModelTest : BaseTest() {
     }
 
     /**
+     * 테스트 18: commitComposingText() - 조합 텍스트를 Document에 커밋 (DOCUNOTE-88 Stage 14)
+     */
+    @Test
+    fun `test commitComposingText inserts composing text to document`() = testScope.runTest {
+        // Given - composing text 설정
+        textInputViewModel.setComposingText("가나")
+        testScheduler.advanceUntilIdle()
+
+        // When - composing text 커밋
+        textInputViewModel.commitComposingText()
+        testScheduler.advanceUntilIdle()
+
+        // Then - Document에 삽입되고 composingText 초기화
+        verify(textEditorEngine).insertText("가나")
+        verify(layoutEngine).calculateLayout(any()) // commitComposingText에서 1번 호출
+
+        val state = textInputViewModel.inputState.value
+        assert(state.composingText == "") { "Expected composingText to be empty after commit, but was '${state.composingText}'" }
+        assert(lastComposingText == "") { "Expected callback text to be empty after commit" }
+    }
+
+    /**
+     * 테스트 19: commitComposingText() - 빈 composing text 처리 (DOCUNOTE-88 Stage 14)
+     */
+    @Test
+    fun `test commitComposingText with empty composing text does nothing`() = testScope.runTest {
+        // Given - composing text가 비어있음
+        textInputViewModel.setComposingText("")
+        testScheduler.advanceUntilIdle()
+
+        // Reset counters
+        cursorPositionUpdatedCount = 0
+        viewStateUpdatedCount = 0
+
+        // When - composing text 커밋 시도
+        textInputViewModel.commitComposingText()
+        testScheduler.advanceUntilIdle()
+
+        // Then - 아무 동작 안 함 (빈 텍스트는 Document에 삽입하지 않음)
+        verify(textEditorEngine, times(0)).insertText("")
+        assert(cursorPositionUpdatedCount == 0) { "Expected no cursor position update for empty composing text" }
+        assert(viewStateUpdatedCount == 0) { "Expected no view state update for empty composing text" }
+    }
+
+    /**
+     * 테스트 20: Edge Case - Backspace로 composition 취소 시 처리 (DOCUNOTE-88 Stage 14)
+     *
+     * 시나리오:
+     * 1. "가나" 입력 중
+     * 2. Backspace 여러 번 → composition 취소됨 (TextField에 텍스트 남음)
+     * 3. commitComposingText() 호출 시 남은 텍스트 커밋
+     */
+    @Test
+    fun `test commitComposingText after backspace cancellation`() = testScope.runTest {
+        // Given - "가" 입력 후 Backspace로 composition 일부 취소 (실제로는 "가"만 남음)
+        textInputViewModel.setComposingText("가")
+        testScheduler.advanceUntilIdle()
+
+        // When - composition 취소 후 commitComposingText() 호출
+        textInputViewModel.commitComposingText()
+        testScheduler.advanceUntilIdle()
+
+        // Then - "가"가 Document에 커밋됨
+        verify(textEditorEngine).insertText("가")
+        verify(layoutEngine).calculateLayout(any()) // commitComposingText에서 1번 호출
+
+        val state = textInputViewModel.inputState.value
+        assert(state.composingText == "") { "Expected composingText to be empty after commit" }
+    }
+
+    /**
+     * 테스트 21: Edge Case - 빠른 타이핑 처리 (DOCUNOTE-88 Stage 14)
+     *
+     * 시나리오:
+     * - 사용자가 매우 빠르게 "가나다라마" 입력
+     * - 모든 조합 텍스트가 정확히 처리되어야 함
+     */
+    @Test
+    fun `test fast typing multiple korean characters`() = testScope.runTest {
+        // When - 빠른 타이핑 시뮬레이션
+        textInputViewModel.setComposingText("가")
+        textInputViewModel.setComposingText("가나")
+        textInputViewModel.commitComposingText()
+        testScheduler.advanceUntilIdle()
+
+        textInputViewModel.setComposingText("다")
+        textInputViewModel.setComposingText("다라")
+        textInputViewModel.commitComposingText()
+        testScheduler.advanceUntilIdle()
+
+        textInputViewModel.setComposingText("마")
+        textInputViewModel.commitComposingText()
+        testScheduler.advanceUntilIdle()
+
+        // Then - 모든 텍스트가 정확히 Document에 삽입됨
+        verify(textEditorEngine).insertText("가나")
+        verify(textEditorEngine).insertText("다라")
+        verify(textEditorEngine).insertText("마")
+
+        val state = textInputViewModel.inputState.value
+        assert(state.composingText == "") { "Expected composingText to be empty after all commits" }
+    }
+
+    /**
+     * 테스트 22: Edge Case - 커서 이동 중 composing text 커밋 (DOCUNOTE-88 Stage 14)
+     *
+     * 시나리오:
+     * - "가나" 입력 중 커서를 다른 위치로 이동
+     * - 이동 전에 composing text가 커밋되어야 함
+     */
+    @Test
+    fun `test composing text committed before cursor movement`() = testScope.runTest {
+        // Given - "가나" 입력 중
+        textInputViewModel.setComposingText("가나")
+        testScheduler.advanceUntilIdle()
+
+        // When - 커서 이동 시뮬레이션 (commitComposingText 호출)
+        textInputViewModel.commitComposingText()
+        testScheduler.advanceUntilIdle()
+
+        // Then - "가나"가 Document에 커밋됨
+        verify(textEditorEngine).insertText("가나")
+
+        val state = textInputViewModel.inputState.value
+        assert(state.composingText == "") { "Expected composingText to be empty after cursor movement" }
+        assert(cursorPositionUpdatedCount == 1) { "Expected cursor position to be updated after commit" }
+    }
+
+    /**
      * Mock Document 생성 헬퍼
      */
     private fun createMockDocument(): Document {
