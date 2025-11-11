@@ -4,6 +4,8 @@ import android.util.Log
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -17,12 +19,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.runtime.collectAsState
 import com.starpiece.docunote.BuildConfig
@@ -32,6 +37,7 @@ import com.starpiece.docunote.ui.editor.layers.SelectionLayer
 import com.starpiece.docunote.ui.editor.layers.ComposingTextLayer
 import com.starpiece.docunote.ui.editor.layers.CursorLayer
 import com.starpiece.docunote.ui.editor.layers.InkLayer
+import com.starpiece.docunote.ui.editor.layers.TextGestureLayer
 import com.starpiece.docunote.domain.editor.model.EditorState
 import com.starpiece.docunote.domain.editor.model.CursorPosition
 
@@ -89,6 +95,12 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
  * - ✅ 커서 이동 시 버퍼 자동 리셋
  * - ✅ 버퍼 오버플로우 방지 (1000자 제한)
  *
+ * Stage 16 완료 (Text Gesture Layer 기본 구조):
+ * - ✅ BasicTextField를 off-screen으로 이동 (zIndex=-1f, IME 전용)
+ * - ✅ TextGestureLayer 추가 (zIndex=4f, 모든 터치 제스처 처리)
+ * - ✅ FocusRequester로 BasicTextField focus 제어
+ * - ✅ Z-order 재구성 (TextGestureLayer 최상위)
+ *
  * @param textInputViewModel 텍스트 입력 ViewModel
  * @param editorViewModel 에디터 ViewModel (Document, LayoutEngine 제공)
  * @param renderingViewModel 렌더링 ViewModel (RenderingPipeline, EditorViewState 제공)
@@ -115,6 +127,9 @@ fun EditorCanvas(
 
     // Stage 13 Hotfix 3: IME 버퍼 관리용 state
     var lastCommittedLength by remember { mutableIntStateOf(0) }
+
+    // Stage 16: FocusRequester for BasicTextField (off-screen, IME only)
+    val focusRequester = remember { FocusRequester() }
 
     // Task 5.1: EditorState (domain) 생성 (TextLayer 호환성)
     // TextLayer는 EditorState(domain)를 기대하지만 현재 EditorViewState(presentation)만 있음
@@ -162,9 +177,6 @@ fun EditorCanvas(
         }
     }
 
-    // Stage 7: LocalView를 사용하여 현재 View 획득 (Context Menu anchor용)
-    val currentView = LocalView.current
-
     // Stage 13 Hotfix 3: 커서 이동 시 TextField 버퍼 리셋
     LaunchedEffect(editorViewState.cursorPosition) {
         if (textFieldValue.text.isNotEmpty()) {
@@ -177,24 +189,8 @@ fun EditorCanvas(
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onLongPress = { offset ->
-                        // Stage 7: Long press 감지 시 Context Menu 표시
-                        if (BuildConfig.DEBUG) {
-                            Log.d("EditorCanvas", "[Stage 7] Long press detected at offset=$offset")
-                        }
-
-                        // EditorViewModel의 showContextMenu() 호출
-                        // anchorView로 currentView 전달
-                        editorViewModel.showContextMenu(currentView)
-                    }
-                )
-            }
-    ) {
+    // Stage 16: Box는 레이어 컨테이너로만 사용 (제스처 처리는 TextGestureLayer로 이동)
+    Box(modifier = modifier.fillMaxSize()) {
         // Task 5.1: Z-Order 0 - TextLayer (텍스트 렌더링)
         if (editorState != null) {
             TextLayer(
@@ -237,10 +233,18 @@ fun EditorCanvas(
             modifier = Modifier.zIndex(3f)
         )
 
-        // Task 4.1: BasicTextField 기본 구현
-        // - 투명 처리 (alpha = 0f)
-        // - 전체 화면 크기 (fillMaxSize())
-        // - Z-Order 최상위 (zIndex = 4f)
+        // Stage 16: Z-Order 4 - TextGestureLayer (터치 제스처)
+        TextGestureLayer(
+            editorViewModel = editorViewModel,
+            focusRequester = focusRequester,
+            modifier = Modifier.zIndex(4f)
+        )
+
+        // Stage 16: BasicTextField - Off-screen, IME only
+        // - 화면 밖 위치 (offset(-1000.dp, -1000.dp))
+        // - 최소 크기 (size(1.dp))
+        // - 최하위 레이어 (zIndex = -1f)
+        // - FocusRequester로 제어 (Stage 17에서 사용)
         BasicTextField(
             value = textFieldValue,
             onValueChange = { newValue ->
@@ -299,9 +303,10 @@ fun EditorCanvas(
                 }
             },
             modifier = Modifier
-                .fillMaxSize()
-                .alpha(0f)  // 투명 (키보드 입력만 수신)
-                .zIndex(4f),  // 최상위 레이어
+                .size(1.dp)  // 최소 크기
+                .offset(x = (-1000).dp, y = (-1000).dp)  // 화면 밖
+                .zIndex(-1f)  // 최하위 레이어
+                .focusRequester(focusRequester),  // Stage 17에서 focus 제어
             textStyle = TextStyle.Default,
             keyboardOptions = KeyboardOptions(
                 imeAction = ImeAction.Default
@@ -316,16 +321,17 @@ fun EditorCanvas(
         )
     }
 
-    // Task 5.2-5.3: Z-Order 검증 로그 (5개 레이어 통합 완료 - Stage 10)
+    // Stage 16: Z-Order 검증 로그 (TextGestureLayer 추가)
     SideEffect {
         if (BuildConfig.DEBUG) {
-            Log.d("EditorCanvas", "[Task 5.2-5.3] Z-Order verification (5 layers integrated):")
-            Log.d("EditorCanvas", "  - TextLayer: zIndex=0f (최하위, 텍스트 렌더링)")
+            Log.d("EditorCanvas", "[Stage 16] Z-Order verification (TextGestureLayer integrated):")
+            Log.d("EditorCanvas", "  - BasicTextField: zIndex=-1f (off-screen, IME only)")
+            Log.d("EditorCanvas", "  - TextLayer: zIndex=0f (텍스트 렌더링)")
             Log.d("EditorCanvas", "  - SelectionLayer: zIndex=1f (선택 영역 하이라이트)")
             Log.d("EditorCanvas", "  - ComposingTextLayer: zIndex=1.5f (한글 조합 중, composingText='${textInputViewState.composingText}')")
             Log.d("EditorCanvas", "  - InkLayer: zIndex=2f (손글씨, InputMode=${editorViewState.inputMode})")
             Log.d("EditorCanvas", "  - CursorLayer: zIndex=3f (커서)")
-            Log.d("EditorCanvas", "  - BasicTextField: zIndex=4f (최상위, 투명, 키보드 입력 전용)")
+            Log.d("EditorCanvas", "  - TextGestureLayer: zIndex=4f (최상위, 터치 제스처 처리)")
         }
     }
 }
