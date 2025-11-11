@@ -234,14 +234,22 @@ fun EditorCanvas(
                         textInputViewModel.insertText(confirmedText)
 
                         // TextField 초기화 (composing만 남김)
-                        val composingOnly = newValue.text.substring(
+                        // CRITICAL: composition 정보 보존 (Stage 13 Hotfix)
+                        val composingText = newValue.text.substring(
                             composition.start,
                             composition.end
                         )
-                        textFieldValue = TextFieldValue(composingOnly)
+                        val newComposition = androidx.compose.ui.text.TextRange(
+                            start = 0,
+                            end = composition.end - composition.start
+                        )
+                        textFieldValue = TextFieldValue(
+                            text = composingText,
+                            composition = newComposition  // composition 정보 유지
+                        )
 
                         if (BuildConfig.DEBUG) {
-                            Log.d("EditorCanvas", "[KISS] TextField reset to composing: '$composingOnly'")
+                            Log.d("EditorCanvas", "[KISS] TextField reset to composing: '$composingText' (composition=$newComposition)")
                         }
                     } else {
                         // 확정 텍스트 없음 (첫 입력 또는 Backspace)
