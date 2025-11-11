@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -218,59 +219,52 @@ fun EditorCanvas(
         BasicTextField(
             value = textFieldValue,
             onValueChange = { newValue ->
-                // Stage 13: KISS 알고리즘 적용 (Composing Text 단순화)
-                // Design: Worklogs/202511/10/210757-DOCUNOTE-88-design-architect-ComposingText-KISS-Design.md
+                // Stage 13 Hotfix 2: 재귀 방지 - 우리가 설정한 값이 다시 들어오면 무시
+                if (newValue.text == textFieldValue.text &&
+                    newValue.composition == textFieldValue.composition) {
+                    if (BuildConfig.DEBUG) {
+                        Log.d("EditorCanvas", "[Hotfix 2] Recursive call detected, ignoring")
+                    }
+                    return@BasicTextField
+                }
+
+                // Stage 13: KISS 알고리즘 (Hotfix 1에서 composition 정보 보존 추가)
                 val composition = newValue.composition
 
                 if (composition != null) {
-                    // Composing 중: 확정 텍스트 추출
+                    // Composing 중: 확정 텍스트만 추출 (새로 확정된 부분만)
                     val confirmedText = newValue.text.substring(0, composition.start)
 
                     if (confirmedText.isNotEmpty()) {
-                        // Document에 커밋
                         if (BuildConfig.DEBUG) {
-                            Log.d("EditorCanvas", "[KISS] Confirmed text: '$confirmedText'")
+                            Log.d("EditorCanvas", "[Stage 13] Confirmed text: '$confirmedText'")
                         }
                         textInputViewModel.insertText(confirmedText)
-
-                        // TextField 초기화 (composing만 남김)
-                        // CRITICAL: composition 정보 보존 (Stage 13 Hotfix)
-                        val composingText = newValue.text.substring(
-                            composition.start,
-                            composition.end
-                        )
-                        val newComposition = androidx.compose.ui.text.TextRange(
-                            start = 0,
-                            end = composition.end - composition.start
-                        )
-                        textFieldValue = TextFieldValue(
-                            text = composingText,
-                            composition = newComposition  // composition 정보 유지
-                        )
-
-                        if (BuildConfig.DEBUG) {
-                            Log.d("EditorCanvas", "[KISS] TextField reset to composing: '$composingText' (composition=$newComposition)")
-                        }
-                    } else {
-                        // 확정 텍스트 없음 (첫 입력 또는 Backspace)
-                        textFieldValue = newValue
                     }
 
-                    // Preview 업데이트
+                    // Composing text만 BasicTextField에 유지
+                    val composingText = newValue.text.substring(composition.start)
+                    val newComposition = TextRange(0, composition.end - composition.start)
+
+                    textFieldValue = TextFieldValue(
+                        text = composingText,
+                        composition = newComposition
+                    )
+
                     if (BuildConfig.DEBUG) {
-                        Log.d("EditorCanvas", "[KISS] Composing text: '${textFieldValue.text}'")
+                        Log.d("EditorCanvas", "[Stage 13] Composing text: '$composingText'")
                     }
-                    textInputViewModel.setComposingText(textFieldValue.text)
+                    textInputViewModel.setComposingText(composingText)
                 } else {
-                    // Composition 종료: 모두 확정
+                    // Composition 완료: 전체 텍스트 삽입
                     if (newValue.text.isNotEmpty()) {
                         if (BuildConfig.DEBUG) {
-                            Log.d("EditorCanvas", "[KISS] Composition finished: '${newValue.text}'")
+                            Log.d("EditorCanvas", "[Stage 13] Final text: '${newValue.text}'")
                         }
                         textInputViewModel.insertText(newValue.text)
                     }
-                    textInputViewModel.setComposingText("")
                     textFieldValue = TextFieldValue("")
+                    textInputViewModel.setComposingText("")
                 }
             },
             modifier = Modifier
