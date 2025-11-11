@@ -1,6 +1,7 @@
 package com.starpiece.docunote.ui.editor.layers
 
 import android.util.Log
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,7 +15,7 @@ import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
 
 /**
- * Text Gesture Layer (DOCUNOTE-88 Stage 16-17)
+ * Text Gesture Layer (DOCUNOTE-88 Stage 16-18)
  *
  * Z-order 4f에서 모든 텍스트 관련 제스처 처리.
  * BasicTextField는 off-screen으로 이동하여 IME 전용으로 사용.
@@ -27,8 +28,8 @@ import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
  * 처리하는 제스처:
  * - Tap: 커서 이동 + BasicTextField focus 활성화 (Stage 17 완료)
  * - Long Press: 단어 선택 + Context Menu (Stage 17 완료)
- * - Double Tap: 단어 선택 (Stage 18)
- * - Drag: 선택 영역 확장 (Stage 18)
+ * - Double Tap: 단어 선택 (Stage 18 완료)
+ * - Drag: 선택 영역 확장 (Stage 18 완료)
  *
  * Architecture:
  * - Presentation Layer의 UI 컴포넌트
@@ -37,7 +38,12 @@ import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
  *
  * Stage 17 Implementation:
  * - Tap: setCursorByScreenTouch() + focusRequester.requestFocus()
- * - Long Press: startSelection() + showContextMenu() (단어 선택 미지원 시 커서 이동)
+ * - Long Press: startSelection() + showContextMenu()
+ *
+ * Stage 18 Implementation:
+ * - Double Tap: startSelection() - 단어 경계 자동 감지 (findWordBoundaries)
+ * - Drag: updateSelection() - 선택 영역 확장
+ * - 제스처 우선순위: Compose가 자동 처리 (Double Tap > Tap, Drag > Tap)
  *
  * @param editorViewModel Editor ViewModel (커서 이동, 선택 영역 관리)
  * @param focusRequester BasicTextField에 focus 요청 (Stage 17에서 사용)
@@ -55,7 +61,8 @@ fun TextGestureLayer(
         modifier = modifier
             .fillMaxSize()
             .zIndex(4f)
-            .pointerInput(Unit) {
+            // Stage 17-18: Tap, Long Press, Double Tap 제스처
+            .pointerInput("tap_gestures") {
                 detectTapGestures(
                     onTap = { offset ->
                         // Stage 17: Tap 처리 - 커서 이동 + IME 활성화
@@ -83,9 +90,7 @@ fun TextGestureLayer(
                             Log.d("TextGestureLayer", "[Stage 17] Long press at offset=$offset")
                         }
 
-                        // 1. 선택 시작 (EditorViewModel.startSelection)
-                        // Note: selectWordAt() API가 없으므로 startSelection() 사용
-                        // 단어 선택은 추후 구현 (Stage 18 또는 별도 이슈)
+                        // 1. 선택 시작 (단어 경계 자동 감지 by findWordBoundaries)
                         editorViewModel.startSelection(
                             screenX = offset.x,
                             screenY = offset.y,
@@ -99,6 +104,69 @@ fun TextGestureLayer(
                         if (BuildConfig.DEBUG) {
                             Log.d("TextGestureLayer", "[Stage 17] Selection started and context menu shown")
                         }
+                    },
+                    onDoubleTap = { offset ->
+                        // Stage 18: Double Tap 처리 - 단어 선택
+                        if (BuildConfig.DEBUG) {
+                            Log.d("TextGestureLayer", "[Stage 18] Double tap at offset=$offset")
+                        }
+
+                        // startSelection()은 내부적으로 findWordBoundaries()를 호출하여
+                        // 터치 위치의 단어를 자동으로 감지하고 선택함
+                        editorViewModel.startSelection(
+                            screenX = offset.x,
+                            screenY = offset.y,
+                            positionCalculator = editorViewModel.positionCalculator,
+                            viewportState = editorViewModel.createViewportStateForGesture()
+                        )
+
+                        if (BuildConfig.DEBUG) {
+                            Log.d("TextGestureLayer", "[Stage 18] Word selected at $offset")
+                        }
+                    }
+                )
+            }
+            // Stage 18: Drag 제스처 (선택 영역 확장)
+            .pointerInput("drag_gestures") {
+                detectDragGestures(
+                    onDragStart = { offset ->
+                        // Stage 18: Drag 시작 - 선택 시작
+                        if (BuildConfig.DEBUG) {
+                            Log.d("TextGestureLayer", "[Stage 18] Drag start at offset=$offset")
+                        }
+
+                        // 드래그 시작 위치에서 선택 시작 (단어 경계 자동 감지)
+                        editorViewModel.startSelection(
+                            screenX = offset.x,
+                            screenY = offset.y,
+                            positionCalculator = editorViewModel.positionCalculator,
+                            viewportState = editorViewModel.createViewportStateForGesture()
+                        )
+                    },
+                    onDrag = { change, _ ->
+                        // Stage 18: Drag 중 - 선택 영역 확장
+                        change.consume()  // 이벤트 소비하여 다른 제스처와 충돌 방지
+
+                        val currentOffset = change.position
+
+                        // 선택 영역 확장 (updateSelection)
+                        editorViewModel.updateSelection(
+                            screenX = currentOffset.x,
+                            screenY = currentOffset.y,
+                            positionCalculator = editorViewModel.positionCalculator,
+                            viewportState = editorViewModel.createViewportStateForGesture()
+                        )
+
+                        if (BuildConfig.DEBUG) {
+                            Log.d("TextGestureLayer", "[Stage 18] Drag to offset=$currentOffset")
+                        }
+                    },
+                    onDragEnd = {
+                        // Stage 18: Drag 종료
+                        if (BuildConfig.DEBUG) {
+                            Log.d("TextGestureLayer", "[Stage 18] Drag end")
+                        }
+                        // 선택 영역이 EditorViewModel에 저장되어 있으므로 추가 작업 불필요
                     }
                 )
             }
