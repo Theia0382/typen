@@ -10,9 +10,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.pointerInput
@@ -79,6 +81,14 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
  * - ✅ TextField 즉시 초기화 (composing만 유지)
  * - ✅ Samsung/Gboard 양쪽 호환
  *
+ * Stage 13 Hotfix 3 (IME 상태 보존 방식):
+ * - ✅ TextField를 IME 전용 버퍼로 사용 (절대 비우지 않음)
+ * - ✅ lastCommittedLength로 새 텍스트만 추출
+ * - ✅ Composition 완료 시에만 Document 반영
+ * - ✅ Composing text는 overlay로만 표시
+ * - ✅ 커서 이동 시 버퍼 자동 리셋
+ * - ✅ 버퍼 오버플로우 방지 (1000자 제한)
+ *
  * @param textInputViewModel 텍스트 입력 ViewModel
  * @param editorViewModel 에디터 ViewModel (Document, LayoutEngine 제공)
  * @param renderingViewModel 렌더링 ViewModel (RenderingPipeline, EditorViewState 제공)
@@ -102,6 +112,9 @@ fun EditorCanvas(
 
     // Task 4.1: BasicTextField value state
     var textFieldValue by remember { mutableStateOf(TextFieldValue("")) }
+
+    // Stage 13 Hotfix 3: IME 버퍼 관리용 state
+    var lastCommittedLength by remember { mutableIntStateOf(0) }
 
     // Task 5.1: EditorState (domain) 생성 (TextLayer 호환성)
     // TextLayer는 EditorState(domain)를 기대하지만 현재 EditorViewState(presentation)만 있음
@@ -151,6 +164,18 @@ fun EditorCanvas(
 
     // Stage 7: LocalView를 사용하여 현재 View 획득 (Context Menu anchor용)
     val currentView = LocalView.current
+
+    // Stage 13 Hotfix 3: 커서 이동 시 TextField 버퍼 리셋
+    LaunchedEffect(editorViewState.cursorPosition) {
+        if (textFieldValue.text.isNotEmpty()) {
+            if (BuildConfig.DEBUG) {
+                Log.d("EditorCanvas", "[Hotfix 3] Cursor moved, resetting TextField buffer")
+            }
+            textFieldValue = TextFieldValue("")
+            lastCommittedLength = 0
+            textInputViewModel.setComposingText("")
+        }
+    }
 
     Box(
         modifier = modifier
@@ -219,52 +244,58 @@ fun EditorCanvas(
         BasicTextField(
             value = textFieldValue,
             onValueChange = { newValue ->
-                // Stage 13 Hotfix 2: 재귀 방지 - 우리가 설정한 값이 다시 들어오면 무시
-                if (newValue.text == textFieldValue.text &&
-                    newValue.composition == textFieldValue.composition) {
-                    if (BuildConfig.DEBUG) {
-                        Log.d("EditorCanvas", "[Hotfix 2] Recursive call detected, ignoring")
-                    }
-                    return@BasicTextField
+                // Stage 13 Hotfix 3: IME 상태 보존 방식 (TextField를 IME 전용 버퍼로 사용)
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorCanvas", "[Hotfix 3] onValueChange: text='${newValue.text}', composition=${newValue.composition}")
                 }
 
-                // Stage 13: KISS 알고리즘 (Hotfix 1에서 composition 정보 보존 추가)
+                // 1. TextField는 IME가 주도 - 그대로 받아들임
+                textFieldValue = newValue
+
                 val composition = newValue.composition
 
-                if (composition != null) {
-                    // Composing 중: 확정 텍스트만 추출 (새로 확정된 부분만)
-                    val confirmedText = newValue.text.substring(0, composition.start)
+                if (composition == null) {
+                    // 2. Composition 완료 (null) - 새 텍스트를 Document에 커밋
+                    val newTextLength = newValue.text.length
 
-                    if (confirmedText.isNotEmpty()) {
+                    if (newTextLength < lastCommittedLength) {
+                        // 사용자가 Backspace로 TextField 내용 삭제
+                        // Document는 건드리지 않고 버퍼만 리셋
                         if (BuildConfig.DEBUG) {
-                            Log.d("EditorCanvas", "[Stage 13] Confirmed text: '$confirmedText'")
+                            Log.d("EditorCanvas", "[Hotfix 3] TextField cleared by user (backspace)")
                         }
-                        textInputViewModel.insertText(confirmedText)
+                        lastCommittedLength = newTextLength
+                    } else if (newTextLength > lastCommittedLength) {
+                        // 정상 커밋: 새 텍스트만 추출
+                        val newText = newValue.text.substring(lastCommittedLength)
+                        if (BuildConfig.DEBUG) {
+                            Log.d("EditorCanvas", "[Hotfix 3] Committing new text: '$newText'")
+                        }
+                        textInputViewModel.insertText(newText)
+                        lastCommittedLength = newTextLength
                     }
 
-                    // Composing text만 BasicTextField에 유지
-                    val composingText = newValue.text.substring(composition.start)
-                    val newComposition = TextRange(0, composition.end - composition.start)
+                    // Composing text 종료
+                    textInputViewModel.setComposingText("")
 
-                    textFieldValue = TextFieldValue(
-                        text = composingText,
-                        composition = newComposition
+                    // 버퍼 오버플로우 방지: 1000자 이상이면 리셋
+                    if (newValue.text.length > 1000) {
+                        if (BuildConfig.DEBUG) {
+                            Log.d("EditorCanvas", "[Hotfix 3] Buffer overflow, resetting")
+                        }
+                        textFieldValue = TextFieldValue("")
+                        lastCommittedLength = 0
+                    }
+                } else {
+                    // 3. Composing 중 - overlay 렌더링만 (Document 업데이트 안 함)
+                    val composingText = newValue.text.substring(
+                        composition.start,
+                        composition.end
                     )
-
                     if (BuildConfig.DEBUG) {
-                        Log.d("EditorCanvas", "[Stage 13] Composing text: '$composingText'")
+                        Log.d("EditorCanvas", "[Hotfix 3] Composing: '$composingText'")
                     }
                     textInputViewModel.setComposingText(composingText)
-                } else {
-                    // Composition 완료: 전체 텍스트 삽입
-                    if (newValue.text.isNotEmpty()) {
-                        if (BuildConfig.DEBUG) {
-                            Log.d("EditorCanvas", "[Stage 13] Final text: '${newValue.text}'")
-                        }
-                        textInputViewModel.insertText(newValue.text)
-                    }
-                    textFieldValue = TextFieldValue("")
-                    textInputViewModel.setComposingText("")
                 }
             },
             modifier = Modifier
