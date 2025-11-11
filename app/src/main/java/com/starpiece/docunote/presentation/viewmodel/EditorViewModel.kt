@@ -1990,9 +1990,11 @@ class EditorViewModel(
      * v1.0 단순 버전: 전체 화면 viewport, DPI만 설정
      * v2.0 (Phase 3.3): ViewportManager 연동하여 실제 줌/스크롤 사용
      *
+     * Stage 17: TextGestureLayer에서 접근 가능하도록 public으로 변경
+     *
      * @return ViewportState (viewport 및 DPI)
      */
-    private fun createCurrentViewportState(): ViewportState {
+    fun createCurrentViewportState(): ViewportState {
         // v1.0 단순 버전: 전체 화면 viewport
         // Phase 3.3에서 ViewportManager 구현 후 실제 값 사용
         val dpi = (positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
@@ -2006,6 +2008,16 @@ class EditorViewModel(
             dpi = dpi
         )
     }
+
+    /**
+     * Gesture 처리용 ViewportState 생성 (Stage 17 헬퍼)
+     *
+     * createCurrentViewportState()의 별칭 메서드.
+     * TextGestureLayer에서 가독성을 위해 사용.
+     *
+     * @return ViewportState (viewport 및 DPI)
+     */
+    fun createViewportStateForGesture(): ViewportState = createCurrentViewportState()
 
     /**
      * DocumentPosition을 절대 offset으로 변환 (DOCUNOTE-58 Phase 3.1 헬퍼)

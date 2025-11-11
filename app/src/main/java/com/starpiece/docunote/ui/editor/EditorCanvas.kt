@@ -189,6 +189,9 @@ fun EditorCanvas(
         }
     }
 
+    // Stage 17: LocalView for Context Menu anchor
+    val currentView = LocalView.current
+
     // Stage 16: Box는 레이어 컨테이너로만 사용 (제스처 처리는 TextGestureLayer로 이동)
     Box(modifier = modifier.fillMaxSize()) {
         // Task 5.1: Z-Order 0 - TextLayer (텍스트 렌더링)
@@ -233,10 +236,11 @@ fun EditorCanvas(
             modifier = Modifier.zIndex(3f)
         )
 
-        // Stage 16: Z-Order 4 - TextGestureLayer (터치 제스처)
+        // Stage 16-17: Z-Order 4 - TextGestureLayer (터치 제스처)
         TextGestureLayer(
             editorViewModel = editorViewModel,
             focusRequester = focusRequester,
+            anchorView = currentView,
             modifier = Modifier.zIndex(4f)
         )
 
