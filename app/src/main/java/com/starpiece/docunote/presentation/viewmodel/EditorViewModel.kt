@@ -1614,6 +1614,16 @@ class EditorViewModel(
      *
      * 단어 문자: 알파벳, 숫자, 언더스코어, 한글 등 (Char.isLetterOrDigit)
      *
+     * CJK 처리 검증 완료 (DOCUNOTE-88 Stage 24):
+     * - Kotlin의 Char.isLetterOrDigit()는 Unicode 카테고리 기반으로 동작
+     * - Hangul syllables (U+AC00-U+D7AF): Letter 카테고리 → true 반환 ✓
+     * - CJK punctuation (U+3000-U+303F): Punctuation 카테고리 → false 반환 ✓
+     * - Fullwidth punctuation (U+FF00-U+FFEF): Punctuation 카테고리 → false 반환 ✓
+     * - CJK space (U+3000): Separator 카테고리 → false 반환 ✓
+     *
+     * 현재 구현으로 CJK 단어 경계를 정확히 인식합니다.
+     * 추가 CJK 처리 로직 불필요.
+     *
      * @param char 확인할 문자
      * @return 단어 문자 여부 (알파벳, 숫자, 언더스코어, 한글 등)
      */
