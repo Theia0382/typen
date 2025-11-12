@@ -222,10 +222,14 @@ fun EditorCanvas(
             modifier = Modifier.zIndex(1.5f)
         )
 
-        // Stage 2: Z-Order 2 - InkLayer (손글씨, HandwritingViewModel 통합)
+        // Stage 2, Stage 25: Z-Order 2 - InkLayer (손글씨, HandwritingViewModel 통합)
+        // Stage 25: HandwritingInput 모드에서 Tap 제스처 활성화
         InkLayer(
             inputMode = editorViewState.inputMode,
             handwritingViewModel = handwritingViewModel,
+            enableTapGesture = (editorViewState.inputMode == com.starpiece.docunote.presentation.input.InputMode.HandwritingInput),
+            editorViewModel = editorViewModel,
+            focusRequester = focusRequester,
             modifier = Modifier.zIndex(2f)
         )
 
@@ -236,13 +240,16 @@ fun EditorCanvas(
             modifier = Modifier.zIndex(3f)
         )
 
-        // Stage 16-17: Z-Order 4 - TextGestureLayer (터치 제스처)
-        TextGestureLayer(
-            editorViewModel = editorViewModel,
-            focusRequester = focusRequester,
-            anchorView = currentView,
-            modifier = Modifier.zIndex(4f)
-        )
+        // Stage 16-17, Stage 25: Z-Order 4 - TextGestureLayer (터치 제스처, 조건부 렌더링)
+        // Stage 25: TextInput 모드에서만 렌더링 (HandwritingInput 모드에서는 InkLayer가 Tap 처리)
+        if (editorViewState.inputMode == com.starpiece.docunote.presentation.input.InputMode.TextInput) {
+            TextGestureLayer(
+                editorViewModel = editorViewModel,
+                focusRequester = focusRequester,
+                anchorView = currentView,
+                modifier = Modifier.zIndex(4f)
+            )
+        }
 
         // Stage 16: BasicTextField - Off-screen, IME only
         // - 화면 밖 위치 (offset(-1000.dp, -1000.dp))
@@ -325,17 +332,17 @@ fun EditorCanvas(
         )
     }
 
-    // Stage 16: Z-Order 검증 로그 (TextGestureLayer 추가)
+    // Stage 16, Stage 25: Z-Order 검증 로그 (TextGestureLayer 조건부 렌더링)
     SideEffect {
         if (BuildConfig.DEBUG) {
-            Log.d("EditorCanvas", "[Stage 16] Z-Order verification (TextGestureLayer integrated):")
+            Log.d("EditorCanvas", "[Stage 25] Z-Order verification (Conditional layer rendering):")
             Log.d("EditorCanvas", "  - BasicTextField: zIndex=-1f (off-screen, IME only)")
             Log.d("EditorCanvas", "  - TextLayer: zIndex=0f (텍스트 렌더링)")
             Log.d("EditorCanvas", "  - SelectionLayer: zIndex=1f (선택 영역 하이라이트)")
             Log.d("EditorCanvas", "  - ComposingTextLayer: zIndex=1.5f (한글 조합 중, composingText='${textInputViewState.composingText}')")
-            Log.d("EditorCanvas", "  - InkLayer: zIndex=2f (손글씨, InputMode=${editorViewState.inputMode})")
+            Log.d("EditorCanvas", "  - InkLayer: zIndex=2f (손글씨, InputMode=${editorViewState.inputMode}, tapGesture=${editorViewState.inputMode == com.starpiece.docunote.presentation.input.InputMode.HandwritingInput})")
             Log.d("EditorCanvas", "  - CursorLayer: zIndex=3f (커서)")
-            Log.d("EditorCanvas", "  - TextGestureLayer: zIndex=4f (최상위, 터치 제스처 처리)")
+            Log.d("EditorCanvas", "  - TextGestureLayer: zIndex=4f (${if (editorViewState.inputMode == com.starpiece.docunote.presentation.input.InputMode.TextInput) "ACTIVE" else "DISABLED"}, 터치 제스처 처리)")
         }
     }
 }

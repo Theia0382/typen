@@ -1,0 +1,82 @@
+package com.starpiece.docunote.presentation.ui.editor.util
+
+import android.util.Log
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
+import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
+
+/**
+ * Editor Gesture Handlers - 공용 제스처 처리 함수 (DOCUNOTE-88 Stage 25)
+ *
+ * 책임:
+ * - 텍스트 레이어와 손글씨 레이어에서 공통으로 사용하는 제스처 처리 로직 제공
+ * - DRY 원칙 준수: 중복 코드 제거
+ * - SRP 원칙 준수: 제스처 처리 로직만 담당
+ *
+ * Architecture:
+ * - Presentation Layer의 유틸리티 함수
+ * - EditorViewModel에 대한 의존성만 가짐
+ * - MVVM 패턴 유지 (View → ViewModel → Domain)
+ *
+ * Stage 25 Implementation:
+ * - handleTap(): 공용 Tap 제스처 처리
+ *   - 커서 이동 (setCursorByScreenTouch)
+ *   - IME 활성화 (focusRequester.requestFocus)
+ *   - Context Menu 숨김 (hideContextMenu)
+ *
+ * Usage:
+ * ```kotlin
+ * // TextGestureLayer
+ * EditorGestureHandlers.handleTap(offset, editorViewModel, focusRequester)
+ *
+ * // InkLayer (HandwritingInput 모드)
+ * EditorGestureHandlers.handleTap(offset, editorViewModel, focusRequester)
+ * ```
+ */
+object EditorGestureHandlers {
+
+    /**
+     * Tap 제스처 처리 (공용 로직)
+     *
+     * 처리 흐름:
+     * 1. 터치 위치로 커서 이동 (EditorViewModel.setCursorByScreenTouch)
+     * 2. BasicTextField focus 요청 (IME 활성화)
+     *
+     * Design Rationale:
+     * - TextGestureLayer와 InkLayer에서 동일한 Tap 동작 필요
+     * - 중복 코드 제거 (DRY 원칙)
+     * - 한 곳에서 Tap 로직 관리 → 유지보수 용이
+     *
+     * Note:
+     * - Context Menu 숨김은 커서 이동 시 SelectionManager에서 자동 처리
+     * - 선택 영역 해제 시 Context Menu가 자동으로 사라짐
+     *
+     * @param offset 터치 위치 (화면 좌표)
+     * @param editorViewModel Editor ViewModel (커서 이동)
+     * @param focusRequester BasicTextField FocusRequester (IME 활성화)
+     */
+    fun handleTap(
+        offset: Offset,
+        editorViewModel: EditorViewModel,
+        focusRequester: FocusRequester
+    ) {
+        if (BuildConfig.DEBUG) {
+            Log.d("EditorGestureHandlers", "[Stage 25] handleTap at offset=$offset")
+        }
+
+        // 1. 터치 위치 → 커서 이동 (EditorViewModel이 ViewportState 생성)
+        editorViewModel.setCursorByScreenTouch(
+            screenX = offset.x,
+            screenY = offset.y,
+            viewportState = editorViewModel.createViewportStateForGesture()
+        )
+
+        // 2. BasicTextField focus 요청 (IME 활성화)
+        focusRequester.requestFocus()
+
+        if (BuildConfig.DEBUG) {
+            Log.d("EditorGestureHandlers", "[Stage 25] Cursor moved and IME activated")
+        }
+    }
+}

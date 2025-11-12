@@ -18,9 +18,10 @@ import androidx.compose.ui.zIndex
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
+import com.starpiece.docunote.presentation.ui.editor.util.EditorGestureHandlers
 
 /**
- * Text Gesture Layer (DOCUNOTE-88 Stage 16-18, Stage 20, Stage 21)
+ * Text Gesture Layer (DOCUNOTE-88 Stage 16-18, Stage 20, Stage 21, Stage 25)
  *
  * Z-order 4f에서 모든 텍스트 관련 제스처 처리.
  * BasicTextField는 off-screen으로 이동하여 IME 전용으로 사용.
@@ -31,7 +32,7 @@ import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
  * - 관심사 분리: IME 로직 vs 터치 제스처 로직
  *
  * 처리하는 제스처:
- * - Tap: 커서 이동 + BasicTextField focus 활성화 (Stage 17 완료)
+ * - Tap: 커서 이동 + BasicTextField focus 활성화 (Stage 17 완료, Stage 25에서 리팩토링)
  * - Long Press: 단어 선택 + Context Menu (Stage 17 완료)
  * - Double Tap: 단어 선택 (Stage 18 완료)
  * - Drag: 선택 영역 확장 (Stage 18 완료, Stage 20에서 조건부로 수정, Stage 21 성능 측정)
@@ -61,8 +62,13 @@ import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
  * - 성능 병목 지점 식별
  * - 60fps(16ms) 기준 성능 모니터링
  *
+ * Stage 25 Implementation (DRY 리팩토링):
+ * - Tap 제스처 로직을 EditorGestureHandlers.handleTap()으로 추출
+ * - InkLayer와 공용 로직 사용 (중복 제거)
+ * - EditorCanvas에서 조건부 렌더링 (TextInput 모드만)
+ *
  * @param editorViewModel Editor ViewModel (커서 이동, 선택 영역 관리)
- * @param focusRequester BasicTextField에 focus 요청 (Stage 17에서 사용)
+ * @param focusRequester BasicTextField에 focus 요청 (Stage 17, Stage 25에서 사용)
  * @param anchorView Context Menu anchor view (Stage 17에서 사용)
  * @param modifier Compose Modifier
  */
@@ -94,24 +100,14 @@ fun TextGestureLayer(
             .pointerInput("tap_gestures") {
                 detectTapGestures(
                     onTap = { offset ->
-                        // Stage 17: Tap 처리 - 커서 이동 + IME 활성화
+                        // Stage 17, Stage 25: Tap 처리 - 공용 핸들러 사용 (DRY)
                         if (BuildConfig.DEBUG) {
-                            Log.d("TextGestureLayer", "[Stage 17] Tap at offset=$offset")
+                            Log.d("TextGestureLayer", "[Stage 25] Tap at offset=$offset (using shared handler)")
                         }
 
-                        // 1. 터치 위치 → 커서 이동 (EditorViewModel이 ViewportState 생성)
-                        editorViewModel.setCursorByScreenTouch(
-                            screenX = offset.x,
-                            screenY = offset.y,
-                            viewportState = editorViewModel.createViewportStateForGesture()
-                        )
-
-                        // 2. BasicTextField focus 요청 (IME 활성화)
-                        focusRequester.requestFocus()
-
-                        if (BuildConfig.DEBUG) {
-                            Log.d("TextGestureLayer", "[Stage 17] Cursor moved and IME activated")
-                        }
+                        // Stage 25: EditorGestureHandlers.handleTap() 사용
+                        // 커서 이동 + IME 활성화 + Context Menu 숨김
+                        EditorGestureHandlers.handleTap(offset, editorViewModel, focusRequester)
                     },
                     onLongPress = { offset ->
                         // Stage 17: Long Press 처리 - 단어 선택 + Context Menu
