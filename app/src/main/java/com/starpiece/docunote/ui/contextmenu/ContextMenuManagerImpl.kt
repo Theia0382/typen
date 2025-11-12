@@ -96,15 +96,18 @@ class ContextMenuManagerImpl(
             }
         }
 
-        // 메뉴 위치 계산 (화면 경계 검사 포함)
-        val menuWidth = 200  // 예상 메뉴 너비 (dp)
-        val menuHeight = 144  // 예상 메뉴 높이 (48dp * 3 items)
+        // Stage 22: 메뉴 크기 추정 개선
+        // 메뉴 크기: 아이템 개수에 따라 동적 계산
+        val itemHeightDp = 48  // Material Design 권장 높이
+        val menuWidthDp = 200  // 고정 너비 (최장 텍스트 기준)
+        val menuHeightDp = itemHeightDp * menuItems.size
 
         // dp → px 변환
-        val menuWidthPx = dpToPx(menuWidth)
-        val menuHeightPx = dpToPx(menuHeight)
+        val menuWidthPx = dpToPx(menuWidthDp)
+        val menuHeightPx = dpToPx(menuHeightDp)
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "showContextMenu: menuWidthPx=$menuWidthPx, menuHeightPx=$menuHeightPx")
+            Log.d(TAG, "[Stage 22] showContextMenu: menuSize=${menuWidthDp}dp x ${menuHeightDp}dp (${menuItems.size} items)")
+            Log.d(TAG, "[Stage 22]   menuSizePx=${menuWidthPx}px x ${menuHeightPx}px")
         }
 
         if (BuildConfig.DEBUG) {
