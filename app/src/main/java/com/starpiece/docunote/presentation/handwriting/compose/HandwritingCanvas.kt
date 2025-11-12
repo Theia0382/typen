@@ -19,9 +19,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.ink.geometry.AffineTransform
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
@@ -459,8 +461,14 @@ fun InteractiveHandwritingCanvas(
     }
 
     // Canvas 렌더링 + 터치 입력 처리
+    // Stage 27: onSizeChanged 추가 - Canvas 크기 검증
     Canvas(
         modifier = modifier
+            .onSizeChanged { size: IntSize ->
+                if (BuildConfig.DEBUG) {
+                    Log.d("InteractiveHandwritingCanvas.Size", "[Stage 27] Canvas size: width=${size.width}, height=${size.height}")
+                }
+            }
             .fillMaxSize()
             .then(inputHandler.createInputModifier())
     ) {

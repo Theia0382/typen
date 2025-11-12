@@ -3,6 +3,7 @@ package com.starpiece.docunote.ui.editor.layers
 import android.util.Log
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
@@ -92,8 +93,9 @@ fun InkLayer(
         Box(modifier = sizeLoggingModifier) {
             // InteractiveHandwritingCanvas가 자체 State 관리
             // 기본 펜 설정 사용 (PenType.PEN, Color.BLACK, 2.0f)
+            // Stage 27: fillMaxSize() 추가 - Canvas가 부모 Box 크기를 채우도록 함
             InteractiveHandwritingCanvas(
-                modifier = Modifier,
+                modifier = Modifier.fillMaxSize(),
                 onStrokeAdded = { stroke ->
                     // Stage 2: HandwritingViewModel 통합 완료
                     handwritingViewModel.addStroke(stroke)
