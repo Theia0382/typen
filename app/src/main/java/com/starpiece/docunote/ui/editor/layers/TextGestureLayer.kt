@@ -75,13 +75,11 @@ import com.starpiece.docunote.presentation.ui.editor.util.EditorGestureHandlers
 @Composable
 fun TextGestureLayer(
     editorViewModel: EditorViewModel,
+    inputMode: InputMode,
     focusRequester: FocusRequester,
     anchorView: android.view.View,
     modifier: Modifier = Modifier
 ) {
-    // Stage 20: InputMode 구독 (조건부 제스처 연결)
-    val viewState by editorViewModel.viewState.collectAsState()
-    val inputMode = viewState.inputMode
 
     // Stage 21: 성능 측정용 타임스탬프 (Remember state)
     val dragStartTime = remember { mutableStateOf(0L) }

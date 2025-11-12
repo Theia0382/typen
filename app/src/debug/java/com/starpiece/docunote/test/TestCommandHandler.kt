@@ -280,21 +280,20 @@ class TestCommandHandler private constructor(
     /**
      * 입력 모드 전환
      *
-     * @param mode "TEXT" 또는 "HANDWRITING"
+     * 제약사항:
+     * - TestCommandHandler는 ViewModel만 접근 가능
+     * - InputMode는 이제 UI 레이어에서 관리 (EditorScreen의 로컬 상태)
+     * - ViewModel에서 inputMode 제거됨 (State Hoisting)
+     *
+     * 대안:
+     * - ADB input tap으로 DRAW 탭 버튼 클릭
+     * - 또는 EditorActivity에 public 메서드 추가
      */
     fun setInputMode(mode: String) {
-        scope.launch {
-            val inputMode = when (mode.uppercase()) {
-                "TEXT" -> com.starpiece.docunote.presentation.input.InputMode.TextInput
-                "HANDWRITING" -> com.starpiece.docunote.presentation.input.InputMode.HandwritingInput
-                else -> {
-                    Log.e(TAG, "Invalid input mode: $mode (use TEXT or HANDWRITING)")
-                    return@launch
-                }
-            }
-            viewModel.setInputMode(inputMode)
-            Log.d(TAG, "setInputMode: $mode")
-        }
+        Log.w(TAG, "setInputMode: Not implemented")
+        Log.w(TAG, "  Limitation: InputMode is now managed in UI layer (EditorScreen)")
+        Log.w(TAG, "  Alternative: Use ADB input tap <X> <Y> to click DRAW tab button")
+        Log.w(TAG, "  Requested mode: $mode")
     }
 
     /**
@@ -407,7 +406,6 @@ class TestCommandHandler private constructor(
             appendLine("========== Summary ==========")
             appendLine("Total DrawingElements: $totalDrawingElements")
             appendLine("Total Strokes: $totalStrokes")
-            appendLine("Input Mode: ${viewState.inputMode.displayName()}")
         }
     }
 

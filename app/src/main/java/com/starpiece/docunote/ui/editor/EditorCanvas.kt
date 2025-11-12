@@ -252,9 +252,11 @@ fun EditorCanvas(
         // Stage 16-17, Stage 25: Z-Order 4 - TextGestureLayer (터치 제스처, 조건부 렌더링)
         // Stage 25: TextInput 모드에서만 렌더링 (HandwritingInput 모드에서는 InkLayer가 Tap 처리)
         // Stage 35: inputMode 파라미터 우선 사용
+        // Stage 38: inputMode를 TextGestureLayer에 명시적으로 전달
         if (inputMode == com.starpiece.docunote.presentation.input.InputMode.TextInput) {
             TextGestureLayer(
                 editorViewModel = editorViewModel,
+                inputMode = inputMode,
                 focusRequester = focusRequester,
                 anchorView = currentView,
                 modifier = Modifier.zIndex(4f)

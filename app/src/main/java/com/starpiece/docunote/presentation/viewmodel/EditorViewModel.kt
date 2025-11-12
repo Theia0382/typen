@@ -313,7 +313,6 @@ class EditorViewModel(
             currentFormat = SimpleTextFormat(),
             currentAlignment = TextAlignment.LEFT,
             cursorPosition = null,
-            inputMode = InputMode.TextInput,
             composingText = ""
         )
     )
@@ -805,25 +804,6 @@ class EditorViewModel(
      * viewModel.setInputMode(InputMode.TextInput)        // 텍스트 모드로 전환
      * ```
      */
-    @Deprecated(
-        message = "Use RenderingViewModel.setInputMode instead",
-        replaceWith = ReplaceWith("renderingViewModel.setInputMode(mode)"),
-        level = DeprecationLevel.WARNING
-    )
-    fun setInputMode(mode: InputMode) {
-        // 1. 비즈니스 로직 실행 (ViewModel의 책임)
-        inputHandlerManager.switchMode(mode)
-
-        // 2. State 업데이트 (View 동기화)
-        updateViewState {
-            copy(inputMode = mode)
-        }
-
-        if (BuildConfig.DEBUG) {
-        Log.d(TAG, "Input mode changed to: ${mode.displayName()}")
-        }
-    }
-
     /**
      * 펜 설정 변경
      *
