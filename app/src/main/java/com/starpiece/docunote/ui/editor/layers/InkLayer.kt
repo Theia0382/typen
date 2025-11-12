@@ -8,6 +8,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.handwriting.compose.InteractiveHandwritingCanvas
@@ -79,8 +81,15 @@ fun InkLayer(
             modifier
         }
 
+        // Stage 26 Step 1: Box 크기 로깅 추가 (근본 원인 검증)
+        val sizeLoggingModifier = gestureModifier.onSizeChanged { size: IntSize ->
+            if (BuildConfig.DEBUG) {
+                Log.d("InkLayer.Size", "[Stage 26] Box size: width=${size.width}, height=${size.height}")
+            }
+        }
+
         // Box로 감싸서 Tap 제스처와 HandwritingCanvas 분리
-        Box(modifier = gestureModifier) {
+        Box(modifier = sizeLoggingModifier) {
             // InteractiveHandwritingCanvas가 자체 State 관리
             // 기본 펜 설정 사용 (PenType.PEN, Color.BLACK, 2.0f)
             InteractiveHandwritingCanvas(
