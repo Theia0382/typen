@@ -51,8 +51,16 @@ import com.starpiece.docunote.ui.theme.DocunoteTheme
  * - penConfig 직접 전달 (DrawTab UI용)
  * - 각 속성 변경 시 해당 탭만 recomposition
  *
+ * ## Stage 35: InputMode State Hoisting (DOCUNOTE-88 Phase 5)
+ *
+ * **InputMode 파라미터 추가**:
+ * - currentInputMode 파라미터 추가 (Backward Compatible)
+ * - 기본값: renderingState.inputMode
+ * - DrawTab에 파라미터 우선 전달
+ *
  * @param formattingState 서식 상태 (HOME 탭용)
  * @param renderingState 렌더링 상태 (DRAW 탭용)
+ * @param currentInputMode 현재 입력 모드 (기본값: renderingState.inputMode)
  * @param currentPenConfig 현재 펜 설정 (DRAW 탭 UI용) - Phase 3 Stage 8
  * @param onFormatChanged 서식 변경 콜백
  * @param onAlignmentChanged 정렬 변경 콜백
@@ -64,6 +72,7 @@ import com.starpiece.docunote.ui.theme.DocunoteTheme
 fun ToolbarPanel(
     formattingState: FormattingViewState,
     renderingState: RenderingViewState,
+    currentInputMode: InputMode = renderingState.inputMode,
     currentPenConfig: PenConfig,
     onFormatChanged: (SimpleTextFormat) -> Unit,
     onAlignmentChanged: (TextAlignment) -> Unit,
@@ -113,6 +122,7 @@ fun ToolbarPanel(
         }
 
         // 탭 컨텐츠 (DOCUNOTE-87 Stage 10: derivedStateOf 제거, 파라미터 값 직접 전달)
+        // Stage 35: currentInputMode 파라미터 우선 전달
         when (selectedTabIndex) {
             0 -> HomeTab(
                 isBold = formattingState.currentFormat.isBold,
@@ -124,7 +134,7 @@ fun ToolbarPanel(
                 modifier = Modifier.fillMaxWidth()
             )
             1 -> DrawTab(
-                currentInputMode = renderingState.inputMode,
+                currentInputMode = currentInputMode,
                 currentPenConfig = currentPenConfig,
                 onInputModeChanged = onInputModeChanged,
                 onPenConfigChanged = onPenConfigChanged,

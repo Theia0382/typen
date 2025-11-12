@@ -101,10 +101,16 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
  * - ✅ FocusRequester로 BasicTextField focus 제어
  * - ✅ Z-order 재구성 (TextGestureLayer 최상위)
  *
+ * Stage 35 완료 (DOCUNOTE-88 Phase 5 - InputMode State Hoisting):
+ * - ✅ inputMode 파라미터 추가 (Backward Compatible)
+ * - ✅ 기본값: editorViewModel.viewState에서 가져옴
+ * - ✅ 내부 로직에서 파라미터 우선 사용
+ *
  * @param textInputViewModel 텍스트 입력 ViewModel
  * @param editorViewModel 에디터 ViewModel (Document, LayoutEngine 제공)
  * @param renderingViewModel 렌더링 ViewModel (RenderingPipeline, EditorViewState 제공)
  * @param handwritingViewModel 손글씨 ViewModel (스트로크 저장 관리)
+ * @param inputMode 현재 입력 모드 (기본값: editorViewModel.viewState의 inputMode)
  * @param modifier Compose Modifier
  */
 @Composable
@@ -113,6 +119,7 @@ fun EditorCanvas(
     editorViewModel: com.starpiece.docunote.presentation.viewmodel.EditorViewModel,
     renderingViewModel: com.starpiece.docunote.presentation.viewmodel.RenderingViewModel,
     handwritingViewModel: com.starpiece.docunote.presentation.viewmodel.HandwritingViewModel,
+    inputMode: com.starpiece.docunote.presentation.input.InputMode = editorViewModel.viewState.value.inputMode,
     modifier: Modifier = Modifier
 ) {
     // Task 5.1: State 수집 (StateFlow → Compose State)
@@ -224,8 +231,9 @@ fun EditorCanvas(
 
         // Stage 2, Stage 28: Z-Order 2 - InkLayer (손글씨, HandwritingViewModel 통합)
         // Stage 28: detectTapGestures 제거 - 손글씨 입력 복구 (Stage 25 롤백)
+        // Stage 35: inputMode 파라미터 우선 사용
         InkLayer(
-            inputMode = editorViewState.inputMode,
+            inputMode = inputMode,
             handwritingViewModel = handwritingViewModel,
             modifier = Modifier.fillMaxSize().zIndex(2f)
         )
@@ -239,7 +247,8 @@ fun EditorCanvas(
 
         // Stage 16-17, Stage 25: Z-Order 4 - TextGestureLayer (터치 제스처, 조건부 렌더링)
         // Stage 25: TextInput 모드에서만 렌더링 (HandwritingInput 모드에서는 InkLayer가 Tap 처리)
-        if (editorViewState.inputMode == com.starpiece.docunote.presentation.input.InputMode.TextInput) {
+        // Stage 35: inputMode 파라미터 우선 사용
+        if (inputMode == com.starpiece.docunote.presentation.input.InputMode.TextInput) {
             TextGestureLayer(
                 editorViewModel = editorViewModel,
                 focusRequester = focusRequester,
@@ -329,17 +338,17 @@ fun EditorCanvas(
         )
     }
 
-    // Stage 16, Stage 25: Z-Order 검증 로그 (TextGestureLayer 조건부 렌더링)
+    // Stage 16, Stage 25, Stage 35: Z-Order 검증 로그 (TextGestureLayer 조건부 렌더링)
     SideEffect {
         if (BuildConfig.DEBUG) {
-            Log.d("EditorCanvas", "[Stage 25] Z-Order verification (Conditional layer rendering):")
+            Log.d("EditorCanvas", "[Stage 35] Z-Order verification (Conditional layer rendering, inputMode parameter):")
             Log.d("EditorCanvas", "  - BasicTextField: zIndex=-1f (off-screen, IME only)")
             Log.d("EditorCanvas", "  - TextLayer: zIndex=0f (텍스트 렌더링)")
             Log.d("EditorCanvas", "  - SelectionLayer: zIndex=1f (선택 영역 하이라이트)")
             Log.d("EditorCanvas", "  - ComposingTextLayer: zIndex=1.5f (한글 조합 중, composingText='${textInputViewState.composingText}')")
-            Log.d("EditorCanvas", "  - InkLayer: zIndex=2f (손글씨, InputMode=${editorViewState.inputMode}, tapGesture=${editorViewState.inputMode == com.starpiece.docunote.presentation.input.InputMode.HandwritingInput})")
+            Log.d("EditorCanvas", "  - InkLayer: zIndex=2f (손글씨, InputMode=$inputMode, tapGesture=${inputMode == com.starpiece.docunote.presentation.input.InputMode.HandwritingInput})")
             Log.d("EditorCanvas", "  - CursorLayer: zIndex=3f (커서)")
-            Log.d("EditorCanvas", "  - TextGestureLayer: zIndex=4f (${if (editorViewState.inputMode == com.starpiece.docunote.presentation.input.InputMode.TextInput) "ACTIVE" else "DISABLED"}, 터치 제스처 처리)")
+            Log.d("EditorCanvas", "  - TextGestureLayer: zIndex=4f (${if (inputMode == com.starpiece.docunote.presentation.input.InputMode.TextInput) "ACTIVE" else "DISABLED"}, 터치 제스처 처리)")
         }
     }
 }
