@@ -227,7 +227,7 @@ fun EditorCanvas(
         InkLayer(
             inputMode = editorViewState.inputMode,
             handwritingViewModel = handwritingViewModel,
-            modifier = Modifier.zIndex(2f)
+            modifier = Modifier.fillMaxSize().zIndex(2f)
         )
 
         // Task 5.1: Z-Order 3 - CursorLayer (커서)
