@@ -58,25 +58,34 @@ private val InputModeSaver = Saver<InputMode, String>(
 )
 
 /**
- * 메인 에디터 화면 (DOCUNOTE-86 Stage 2, DOCUNOTE-88 Stage 36)
+ * 메인 에디터 화면 컴포넌트.
  *
- * 책임:
+ * ## InputMode State Ownership (DOCUNOTE-88 Phase 5 완료)
+ *
+ * **State Hoisting Pattern**:
+ * - EditorScreen이 inputMode 상태를 소유 (Single Source of Truth)
+ * - Toolbar와 EditorCanvas에 state/callback을 전달
+ * - Configuration change 시 자동 복원 (rememberSaveable)
+ *
+ * **Architecture Benefits**:
+ * - ViewModel에서 UI-only state 제거 (Clean Architecture 준수)
+ * - Compose 네이티브 State 관리 (ViewModel 불필요)
+ * - 테스트 단순화 (ViewModel mocking 불필요)
+ * - Unidirectional Data Flow (UDF) 구현
+ *
+ * ## 책임
+ *
  * - 3단 레이아웃 구성 (PageThumbnail, EditorCanvas, Toolbar)
  * - ViewModel StateFlow → Compose State 통합
  * - EditorCanvas를 통한 Pure Compose 렌더링 (AndroidView wrapper 제거 완료)
- * - HandwritingViewModel 생성 및 전달 (Stage 2)
- * - InputMode State 관리 (Stage 36, Single Source of Truth)
+ * - HandwritingViewModel 생성 및 전달
+ * - InputMode State 관리 (Single Source of Truth)
  *
- * Phase 4 Pure Compose 아키텍처:
+ * ## Phase 4 Pure Compose Architecture
+ *
  * - UI Shell: Compose (Preview 가능)
  * - Core Canvas: EditorCanvas Composable (Preview 가능)
  * - AndroidView wrapper: 0개 (완전 제거)
- *
- * Stage 36 (DOCUNOTE-88 Phase 5 Iteration 6):
- * - ✅ InputMode State Hoisting (EditorScreen이 Single Source of Truth)
- * - ✅ EditorCanvas에 inputMode 명시적 전달
- * - ✅ ToolbarPanel에 currentInputMode 명시적 전달
- * - ✅ rememberSaveable로 Configuration change 시 State 복원
  *
  * @param documentManager 문서 관리 ViewModel
  * @param cursorViewModel 커서 상태 ViewModel
@@ -86,6 +95,10 @@ private val InputModeSaver = Saver<InputMode, String>(
  * @param renderingViewModel 렌더링 상태 ViewModel
  * @param legacyViewModel 레거시 ViewModel (EditorViewModel, Document/LayoutEngine 제공)
  * @param initialInputMode 초기 입력 모드 (기본값: TextInput)
+ *
+ * @see InputMode State Hoisting Pattern 설명
+ * @see EditorCanvas inputMode 파라미터 사용법
+ * @see com.starpiece.docunote.ui.toolbar.ToolbarPanel currentInputMode 파라미터 사용법
  */
 @Composable
 fun EditorScreen(

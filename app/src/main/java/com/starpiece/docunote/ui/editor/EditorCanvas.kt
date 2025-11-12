@@ -42,73 +42,45 @@ import com.starpiece.docunote.domain.editor.model.EditorState
 import com.starpiece.docunote.domain.editor.model.CursorPosition
 
 /**
- * EditorCanvas: 모든 레이어를 통합하는 최상위 Composable (DOCUNOTE-86 Stage 2)
+ * 에디터 캔버스 컴포넌트 (텍스트 레이어 + 손글씨 레이어).
  *
- * 책임:
+ * ## State Hoisting (DOCUNOTE-88 Phase 5 완료)
+ *
+ * **InputMode Parameter**:
+ * - EditorScreen에서 명시적으로 전달 (Required parameter)
+ * - ViewModel에서 관리하지 않음 (UI-only state)
+ * - InkLayer와 TextGestureLayer 조건부 렌더링에 사용
+ *
+ * **Design Rationale**:
+ * - Clean Architecture: ViewModel은 비즈니스 로직만 담당
+ * - Compose Best Practice: UI state는 UI 레이어에서 관리
+ * - Single Source of Truth: EditorScreen만 inputMode 소유
+ *
+ * ## 책임
+ *
  * - BasicTextField 키보드 입력 처리
- * - IME Composing Text 처리 (Stage 9-13, KISS 알고리즘 적용)
+ * - IME Composing Text 처리 (KISS 알고리즘 적용)
  * - 5개 레이어 통합 (TextLayer, SelectionLayer, ComposingTextLayer, InkLayer, CursorLayer)
- * - HandwritingViewModel 통합 (Stage 2)
- * - Context Menu Long Press Gesture Detection (Stage 7)
+ * - HandwritingViewModel 통합
+ * - Context Menu Long Press Gesture Detection
  * - Z-Order 제어
  * - State 구독 및 자동 recomposition
  *
- * Phase 4: Pure Compose 애플리케이션
+ * ## Phase 4 Pure Compose Architecture
+ *
  * - AndroidView wrapper 0개
  * - 단일 State 시스템
  * - Compose 네이티브 포커스 시스템
  *
- * Stage 2 완료:
- * - ✅ HandwritingViewModel 파라미터 추가
- * - ✅ InkLayer에 HandwritingViewModel 전달
- * - ✅ 손글씨 스트로크 Document 저장
+ * ## Layer Z-Order
  *
- * Stage 7 완료:
- * - ✅ Long Press Gesture Detection
- * - ✅ EditorViewModel.showContextMenu() 호출 연결
- * - ✅ LocalView.current를 anchorView로 전달
- *
- * Stage 9 완료 (구 구현, Stage 13에서 KISS로 교체):
- * - ✅ BasicTextField composition 감지
- * - ✅ TextInputViewModel.setComposingText() 연결
- * - ✅ 한글 조합 중 상태 업데이트
- * - ✅ 조합 완료 시 insertText() 호출
- *
- * Stage 10 완료:
- * - ✅ ComposingTextLayer 추가
- * - ✅ 한글 조합 중 화면 표시
- * - ✅ 커서 위치 기반 렌더링
- * - ✅ 밑줄 스타일 적용
- *
- * Stage 13 완료 (KISS 알고리즘 적용):
- * - ✅ previousComposition state 제거
- * - ✅ 복잡한 3-case 로직 → 단순 2-branch 로직 교체
- * - ✅ composition.start 기준 confirmed text 추출
- * - ✅ TextField 즉시 초기화 (composing만 유지)
- * - ✅ Samsung/Gboard 양쪽 호환
- *
- * Stage 13 Hotfix 3 (IME 상태 보존 방식):
- * - ✅ TextField를 IME 전용 버퍼로 사용 (절대 비우지 않음)
- * - ✅ lastCommittedLength로 새 텍스트만 추출
- * - ✅ Composition 완료 시에만 Document 반영
- * - ✅ Composing text는 overlay로만 표시
- * - ✅ 커서 이동 시 버퍼 자동 리셋
- * - ✅ 버퍼 오버플로우 방지 (1000자 제한)
- *
- * Stage 16 완료 (Text Gesture Layer 기본 구조):
- * - ✅ BasicTextField를 off-screen으로 이동 (zIndex=-1f, IME 전용)
- * - ✅ TextGestureLayer 추가 (zIndex=4f, 모든 터치 제스처 처리)
- * - ✅ FocusRequester로 BasicTextField focus 제어
- * - ✅ Z-order 재구성 (TextGestureLayer 최상위)
- *
- * Stage 35 완료 (DOCUNOTE-88 Phase 5 - InputMode State Hoisting):
- * - ✅ inputMode 파라미터 추가 (Backward Compatible)
- * - ✅ 기본값: editorViewModel.viewState에서 가져옴
- * - ✅ 내부 로직에서 파라미터 우선 사용
- *
- * Stage 37 완료 (DOCUNOTE-88 Phase 5 Iteration 6):
- * - ✅ inputMode 기본값 제거 (Required parameter)
- * - ✅ EditorScreen만 inputMode를 제공하도록 강제
+ * - Z=-1: BasicTextField (off-screen, IME only)
+ * - Z=0: TextLayer (텍스트 렌더링)
+ * - Z=1: SelectionLayer (선택 영역 하이라이트)
+ * - Z=1.5: ComposingTextLayer (한글 조합 중)
+ * - Z=2: InkLayer (손글씨, InputMode.HandwritingInput 시)
+ * - Z=3: CursorLayer (커서)
+ * - Z=4: TextGestureLayer (터치 제스처, InputMode.TextInput 시)
  *
  * @param textInputViewModel 텍스트 입력 ViewModel
  * @param editorViewModel 에디터 ViewModel (Document, LayoutEngine 제공)
@@ -116,6 +88,10 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
  * @param handwritingViewModel 손글씨 ViewModel (스트로크 저장 관리)
  * @param inputMode 현재 입력 모드 (EditorScreen에서 전달, Required)
  * @param modifier Compose Modifier
+ *
+ * @see com.starpiece.docunote.ui.editor.EditorScreen InputMode State 소유자
+ * @see com.starpiece.docunote.ui.editor.layers.InkLayer 손글씨 레이어
+ * @see com.starpiece.docunote.ui.editor.layers.TextGestureLayer 터치 제스처 레이어
  */
 @Composable
 fun EditorCanvas(
