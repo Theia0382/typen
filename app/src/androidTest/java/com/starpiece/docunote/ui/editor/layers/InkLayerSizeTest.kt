@@ -117,8 +117,7 @@ class InkLayerSizeTest {
                 ) {
                     InkLayer(
                         inputMode = inputMode,
-                        handwritingViewModel = handwritingViewModel,
-                        enableTapGesture = false
+                        handwritingViewModel = handwritingViewModel
                     )
                 }
             }
