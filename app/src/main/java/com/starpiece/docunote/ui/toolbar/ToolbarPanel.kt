@@ -58,9 +58,15 @@ import com.starpiece.docunote.ui.theme.DocunoteTheme
  * - 기본값: renderingState.inputMode
  * - DrawTab에 파라미터 우선 전달
  *
+ * ## Stage 37: InputMode Required Parameter (DOCUNOTE-88 Phase 5 Iteration 6)
+ *
+ * **InputMode 기본값 제거**:
+ * - currentInputMode 기본값 제거 (Required parameter)
+ * - EditorScreen만 inputMode를 제공하도록 강제
+ *
  * @param formattingState 서식 상태 (HOME 탭용)
  * @param renderingState 렌더링 상태 (DRAW 탭용)
- * @param currentInputMode 현재 입력 모드 (기본값: renderingState.inputMode)
+ * @param currentInputMode 현재 입력 모드 (EditorScreen에서 전달, Required)
  * @param currentPenConfig 현재 펜 설정 (DRAW 탭 UI용) - Phase 3 Stage 8
  * @param onFormatChanged 서식 변경 콜백
  * @param onAlignmentChanged 정렬 변경 콜백
@@ -72,7 +78,7 @@ import com.starpiece.docunote.ui.theme.DocunoteTheme
 fun ToolbarPanel(
     formattingState: FormattingViewState,
     renderingState: RenderingViewState,
-    currentInputMode: InputMode = renderingState.inputMode,
+    currentInputMode: InputMode,
     currentPenConfig: PenConfig,
     onFormatChanged: (SimpleTextFormat) -> Unit,
     onAlignmentChanged: (TextAlignment) -> Unit,
@@ -159,6 +165,7 @@ fun ToolbarPanelPreview() {
         ToolbarPanel(
             formattingState = FormattingViewState(),
             renderingState = RenderingViewState(),
+            currentInputMode = InputMode.TextInput,  // Stage 37: Required parameter
             currentPenConfig = PenConfig.default(),  // Phase 3 Stage 8
             onFormatChanged = {},
             onAlignmentChanged = {},
@@ -180,6 +187,7 @@ fun ToolbarPanelDarkPreview() {
         ToolbarPanel(
             formattingState = FormattingViewState(),
             renderingState = RenderingViewState(),
+            currentInputMode = InputMode.TextInput,  // Stage 37: Required parameter
             currentPenConfig = PenConfig.default(),  // Phase 3 Stage 8
             onFormatChanged = {},
             onAlignmentChanged = {},

@@ -106,11 +106,15 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
  * - ✅ 기본값: editorViewModel.viewState에서 가져옴
  * - ✅ 내부 로직에서 파라미터 우선 사용
  *
+ * Stage 37 완료 (DOCUNOTE-88 Phase 5 Iteration 6):
+ * - ✅ inputMode 기본값 제거 (Required parameter)
+ * - ✅ EditorScreen만 inputMode를 제공하도록 강제
+ *
  * @param textInputViewModel 텍스트 입력 ViewModel
  * @param editorViewModel 에디터 ViewModel (Document, LayoutEngine 제공)
  * @param renderingViewModel 렌더링 ViewModel (RenderingPipeline, EditorViewState 제공)
  * @param handwritingViewModel 손글씨 ViewModel (스트로크 저장 관리)
- * @param inputMode 현재 입력 모드 (기본값: editorViewModel.viewState의 inputMode)
+ * @param inputMode 현재 입력 모드 (EditorScreen에서 전달, Required)
  * @param modifier Compose Modifier
  */
 @Composable
@@ -119,7 +123,7 @@ fun EditorCanvas(
     editorViewModel: com.starpiece.docunote.presentation.viewmodel.EditorViewModel,
     renderingViewModel: com.starpiece.docunote.presentation.viewmodel.RenderingViewModel,
     handwritingViewModel: com.starpiece.docunote.presentation.viewmodel.HandwritingViewModel,
-    inputMode: com.starpiece.docunote.presentation.input.InputMode = editorViewModel.viewState.value.inputMode,
+    inputMode: com.starpiece.docunote.presentation.input.InputMode,
     modifier: Modifier = Modifier
 ) {
     // Task 5.1: State 수집 (StateFlow → Compose State)

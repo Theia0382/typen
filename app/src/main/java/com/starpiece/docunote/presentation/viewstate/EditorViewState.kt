@@ -3,7 +3,6 @@ package com.starpiece.docunote.presentation.viewstate
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.document.model.TextAlignment
-import com.starpiece.docunote.presentation.input.InputMode
 
 /**
  * EditorActivity UI 상태 통합
@@ -27,8 +26,7 @@ data class EditorViewState(
     val cursorPosition: DocumentPosition? = null,
     val selectionState: SelectionState? = null,
 
-    // 입력 모드 (Phase 1에서 사용)
-    val inputMode: InputMode = InputMode.TextInput,
+    // 한글 조합 중인 텍스트
     val composingText: String = "",
 
     // 스타일러스 전용 모드 (Phase 2)
