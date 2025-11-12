@@ -222,14 +222,11 @@ fun EditorCanvas(
             modifier = Modifier.zIndex(1.5f)
         )
 
-        // Stage 2, Stage 25: Z-Order 2 - InkLayer (손글씨, HandwritingViewModel 통합)
-        // Stage 25: HandwritingInput 모드에서 Tap 제스처 활성화
+        // Stage 2, Stage 28: Z-Order 2 - InkLayer (손글씨, HandwritingViewModel 통합)
+        // Stage 28: detectTapGestures 제거 - 손글씨 입력 복구 (Stage 25 롤백)
         InkLayer(
             inputMode = editorViewState.inputMode,
             handwritingViewModel = handwritingViewModel,
-            enableTapGesture = (editorViewState.inputMode == com.starpiece.docunote.presentation.input.InputMode.HandwritingInput),
-            editorViewModel = editorViewModel,
-            focusRequester = focusRequester,
             modifier = Modifier.zIndex(2f)
         )
 
