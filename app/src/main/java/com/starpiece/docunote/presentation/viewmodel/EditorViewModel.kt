@@ -1056,6 +1056,9 @@ class EditorViewModel(
         viewportState: com.starpiece.docunote.domain.layout.ViewportState
     ) {
         viewModelScope.launch {
+            // Stage 21: 성능 측정 시작
+            val startTime = System.nanoTime()
+
             try {
                 // 1. 현재 선택 영역 조회 (Phase 6: State Machine via deprecated wrapper)
                 @Suppress("DEPRECATION")
@@ -1130,8 +1133,25 @@ class EditorViewModel(
                         // 기존 선택 영역 유지
                     }
                 }
+
+                // Stage 21: 성능 측정 종료
+                val elapsedMs = (System.nanoTime() - startTime) / 1_000_000.0
+                if (BuildConfig.DEBUG) {
+                    if (elapsedMs > 16.0) { // 60fps 기준 16ms 초과 시 경고
+                        Log.w(TAG, "[Stage 21] updateSelection SLOW: ${elapsedMs}ms (>16ms threshold)")
+                    } else {
+                        Log.d(TAG, "[Stage 21] updateSelection: ${elapsedMs}ms")
+                    }
+                }
+
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to update selection", e)
+
+                // Stage 21: 예외 발생 시에도 시간 측정 (디버깅용)
+                val elapsedMs = (System.nanoTime() - startTime) / 1_000_000.0
+                if (BuildConfig.DEBUG) {
+                    Log.e(TAG, "[Stage 21] updateSelection failed after ${elapsedMs}ms", e)
+                }
             }
         }
     }

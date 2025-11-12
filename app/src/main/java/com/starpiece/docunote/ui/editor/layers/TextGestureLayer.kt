@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
@@ -18,7 +20,7 @@ import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
 
 /**
- * Text Gesture Layer (DOCUNOTE-88 Stage 16-18, Stage 20)
+ * Text Gesture Layer (DOCUNOTE-88 Stage 16-18, Stage 20, Stage 21)
  *
  * Z-order 4f에서 모든 텍스트 관련 제스처 처리.
  * BasicTextField는 off-screen으로 이동하여 IME 전용으로 사용.
@@ -32,7 +34,7 @@ import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
  * - Tap: 커서 이동 + BasicTextField focus 활성화 (Stage 17 완료)
  * - Long Press: 단어 선택 + Context Menu (Stage 17 완료)
  * - Double Tap: 단어 선택 (Stage 18 완료)
- * - Drag: 선택 영역 확장 (Stage 18 완료, Stage 20에서 조건부로 수정)
+ * - Drag: 선택 영역 확장 (Stage 18 완료, Stage 20에서 조건부로 수정, Stage 21 성능 측정)
  *
  * Architecture:
  * - Presentation Layer의 UI 컴포넌트
@@ -54,6 +56,11 @@ import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
  * - HandwritingInput 모드: Drag 제스처 비활성화 (InkLayer로 이벤트 전달)
  * - Tap/LongPress/DoubleTap: 모든 모드에서 활성화
  *
+ * Stage 21 Implementation (성능 측정):
+ * - Drag 이벤트 간격 측정 (타임스탬프 로깅)
+ * - 성능 병목 지점 식별
+ * - 60fps(16ms) 기준 성능 모니터링
+ *
  * @param editorViewModel Editor ViewModel (커서 이동, 선택 영역 관리)
  * @param focusRequester BasicTextField에 focus 요청 (Stage 17에서 사용)
  * @param anchorView Context Menu anchor view (Stage 17에서 사용)
@@ -69,6 +76,10 @@ fun TextGestureLayer(
     // Stage 20: InputMode 구독 (조건부 제스처 연결)
     val viewState by editorViewModel.viewState.collectAsState()
     val inputMode = viewState.inputMode
+
+    // Stage 21: 성능 측정용 타임스탬프 (Remember state)
+    val dragStartTime = remember { mutableStateOf(0L) }
+    val lastDragEventTime = remember { mutableStateOf(0L) }
 
     // Stage 20: InputMode 전환 로깅 (디버깅용)
     if (BuildConfig.DEBUG) {
@@ -153,9 +164,13 @@ fun TextGestureLayer(
                     modifier.pointerInput("drag_selection") {
                         detectDragGestures(
                             onDragStart = { offset ->
-                                // Stage 18: Drag 시작 - 선택 시작
+                                // Stage 21: 성능 측정 시작
+                                val now = System.currentTimeMillis()
+                                dragStartTime.value = now
+                                lastDragEventTime.value = now
+
                                 if (BuildConfig.DEBUG) {
-                                    Log.d("TextGestureLayer", "[Stage 18] Drag start at offset=$offset (TextInput mode)")
+                                    Log.d("TextGestureLayer", "[Stage 21] Drag started at: $offset, time=$now")
                                 }
 
                                 // 드래그 시작 위치에서 선택 시작 (단어 경계 자동 감지)
@@ -167,6 +182,15 @@ fun TextGestureLayer(
                                 )
                             },
                             onDrag = { change, _ ->
+                                // Stage 21: 성능 측정 - 이벤트 간격 계산
+                                val now = System.currentTimeMillis()
+                                val deltaTime = now - lastDragEventTime.value
+                                lastDragEventTime.value = now
+
+                                if (BuildConfig.DEBUG) {
+                                    Log.d("TextGestureLayer", "[Stage 21] onDrag delta: ${deltaTime}ms, position: ${change.position}")
+                                }
+
                                 // Stage 18: Drag 중 - 선택 영역 확장
                                 change.consume()  // 이벤트 소비 (TextInput 모드에서만)
 
@@ -179,16 +203,15 @@ fun TextGestureLayer(
                                     positionCalculator = editorViewModel.positionCalculator,
                                     viewportState = editorViewModel.createViewportStateForGesture()
                                 )
-
-                                if (BuildConfig.DEBUG) {
-                                    Log.d("TextGestureLayer", "[Stage 18] Drag to offset=$currentOffset")
-                                }
                             },
                             onDragEnd = {
-                                // Stage 18: Drag 종료
+                                // Stage 21: 성능 측정 - 전체 드래그 시간
+                                val totalTime = System.currentTimeMillis() - dragStartTime.value
+
                                 if (BuildConfig.DEBUG) {
-                                    Log.d("TextGestureLayer", "[Stage 18] Drag end")
+                                    Log.d("TextGestureLayer", "[Stage 21] Drag ended, total duration: ${totalTime}ms")
                                 }
+
                                 // 선택 영역이 EditorViewModel에 저장되어 있으므로 추가 작업 불필요
                             }
                         )
