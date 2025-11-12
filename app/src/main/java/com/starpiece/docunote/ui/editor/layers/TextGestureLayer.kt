@@ -6,16 +6,19 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
 
 /**
- * Text Gesture Layer (DOCUNOTE-88 Stage 16-18)
+ * Text Gesture Layer (DOCUNOTE-88 Stage 16-18, Stage 20)
  *
  * Z-order 4f에서 모든 텍스트 관련 제스처 처리.
  * BasicTextField는 off-screen으로 이동하여 IME 전용으로 사용.
@@ -29,7 +32,7 @@ import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
  * - Tap: 커서 이동 + BasicTextField focus 활성화 (Stage 17 완료)
  * - Long Press: 단어 선택 + Context Menu (Stage 17 완료)
  * - Double Tap: 단어 선택 (Stage 18 완료)
- * - Drag: 선택 영역 확장 (Stage 18 완료)
+ * - Drag: 선택 영역 확장 (Stage 18 완료, Stage 20에서 조건부로 수정)
  *
  * Architecture:
  * - Presentation Layer의 UI 컴포넌트
@@ -45,6 +48,12 @@ import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
  * - Drag: updateSelection() - 선택 영역 확장
  * - 제스처 우선순위: Compose가 자동 처리 (Double Tap > Tap, Drag > Tap)
  *
+ * Stage 20 Implementation (손글씨 입력 복구):
+ * - InputMode 기반 조건부 제스처 연결
+ * - TextInput 모드: Drag 제스처 활성화 (텍스트 선택)
+ * - HandwritingInput 모드: Drag 제스처 비활성화 (InkLayer로 이벤트 전달)
+ * - Tap/LongPress/DoubleTap: 모든 모드에서 활성화
+ *
  * @param editorViewModel Editor ViewModel (커서 이동, 선택 영역 관리)
  * @param focusRequester BasicTextField에 focus 요청 (Stage 17에서 사용)
  * @param anchorView Context Menu anchor view (Stage 17에서 사용)
@@ -57,11 +66,20 @@ fun TextGestureLayer(
     anchorView: android.view.View,
     modifier: Modifier = Modifier
 ) {
+    // Stage 20: InputMode 구독 (조건부 제스처 연결)
+    val viewState by editorViewModel.viewState.collectAsState()
+    val inputMode = viewState.inputMode
+
+    // Stage 20: InputMode 전환 로깅 (디버깅용)
+    if (BuildConfig.DEBUG) {
+        Log.d("TextGestureLayer", "[Stage 20] Current inputMode=${inputMode.displayName()}")
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .zIndex(4f)
-            // Stage 17-18: Tap, Long Press, Double Tap 제스처
+            // Stage 17-18, Stage 20: Tap, Long Press, Double Tap 제스처 (모든 모드에서 활성화)
             .pointerInput("tap_gestures") {
                 detectTapGestures(
                     onTap = { offset ->
@@ -126,49 +144,63 @@ fun TextGestureLayer(
                     }
                 )
             }
-            // Stage 18: Drag 제스처 (선택 영역 확장)
-            .pointerInput("drag_gestures") {
-                detectDragGestures(
-                    onDragStart = { offset ->
-                        // Stage 18: Drag 시작 - 선택 시작
-                        if (BuildConfig.DEBUG) {
-                            Log.d("TextGestureLayer", "[Stage 18] Drag start at offset=$offset")
-                        }
+            // Stage 18, Stage 20: Drag 제스처 (조건부 연결)
+            // TextInput 모드: 드래그로 텍스트 선택 영역 확장
+            // HandwritingInput 모드: 드래그 제스처 비활성화 → InkLayer로 이벤트 전달
+            .let { modifier ->
+                if (inputMode == InputMode.TextInput) {
+                    // TextInput 모드: Drag 제스처 활성화
+                    modifier.pointerInput("drag_selection") {
+                        detectDragGestures(
+                            onDragStart = { offset ->
+                                // Stage 18: Drag 시작 - 선택 시작
+                                if (BuildConfig.DEBUG) {
+                                    Log.d("TextGestureLayer", "[Stage 18] Drag start at offset=$offset (TextInput mode)")
+                                }
 
-                        // 드래그 시작 위치에서 선택 시작 (단어 경계 자동 감지)
-                        editorViewModel.startSelection(
-                            screenX = offset.x,
-                            screenY = offset.y,
-                            positionCalculator = editorViewModel.positionCalculator,
-                            viewportState = editorViewModel.createViewportStateForGesture()
+                                // 드래그 시작 위치에서 선택 시작 (단어 경계 자동 감지)
+                                editorViewModel.startSelection(
+                                    screenX = offset.x,
+                                    screenY = offset.y,
+                                    positionCalculator = editorViewModel.positionCalculator,
+                                    viewportState = editorViewModel.createViewportStateForGesture()
+                                )
+                            },
+                            onDrag = { change, _ ->
+                                // Stage 18: Drag 중 - 선택 영역 확장
+                                change.consume()  // 이벤트 소비 (TextInput 모드에서만)
+
+                                val currentOffset = change.position
+
+                                // 선택 영역 확장 (updateSelection)
+                                editorViewModel.updateSelection(
+                                    screenX = currentOffset.x,
+                                    screenY = currentOffset.y,
+                                    positionCalculator = editorViewModel.positionCalculator,
+                                    viewportState = editorViewModel.createViewportStateForGesture()
+                                )
+
+                                if (BuildConfig.DEBUG) {
+                                    Log.d("TextGestureLayer", "[Stage 18] Drag to offset=$currentOffset")
+                                }
+                            },
+                            onDragEnd = {
+                                // Stage 18: Drag 종료
+                                if (BuildConfig.DEBUG) {
+                                    Log.d("TextGestureLayer", "[Stage 18] Drag end")
+                                }
+                                // 선택 영역이 EditorViewModel에 저장되어 있으므로 추가 작업 불필요
+                            }
                         )
-                    },
-                    onDrag = { change, _ ->
-                        // Stage 18: Drag 중 - 선택 영역 확장
-                        change.consume()  // 이벤트 소비하여 다른 제스처와 충돌 방지
-
-                        val currentOffset = change.position
-
-                        // 선택 영역 확장 (updateSelection)
-                        editorViewModel.updateSelection(
-                            screenX = currentOffset.x,
-                            screenY = currentOffset.y,
-                            positionCalculator = editorViewModel.positionCalculator,
-                            viewportState = editorViewModel.createViewportStateForGesture()
-                        )
-
-                        if (BuildConfig.DEBUG) {
-                            Log.d("TextGestureLayer", "[Stage 18] Drag to offset=$currentOffset")
-                        }
-                    },
-                    onDragEnd = {
-                        // Stage 18: Drag 종료
-                        if (BuildConfig.DEBUG) {
-                            Log.d("TextGestureLayer", "[Stage 18] Drag end")
-                        }
-                        // 선택 영역이 EditorViewModel에 저장되어 있으므로 추가 작업 불필요
                     }
-                )
+                } else {
+                    // HandwritingInput/ShapeDrawing 모드: Drag 제스처 비활성화
+                    // 이벤트가 하위 레이어(InkLayer, Z=2f)로 전달됨
+                    if (BuildConfig.DEBUG) {
+                        Log.d("TextGestureLayer", "[Stage 20] Drag gesture disabled - events pass through to InkLayer (${inputMode.displayName()} mode)")
+                    }
+                    modifier
+                }
             }
     )
 }
