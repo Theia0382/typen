@@ -56,6 +56,7 @@ class FastConsecutiveStrokesTest {
 
         composeTestRule.setContent {
             InteractiveHandwritingCanvas(
+                strokes = emptyList(),  // Stage 34: State Hoisting
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("canvas"),
@@ -131,6 +132,7 @@ class FastConsecutiveStrokesTest {
 
         composeTestRule.setContent {
             InteractiveHandwritingCanvas(
+                strokes = emptyList(),  // Stage 34: State Hoisting
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("canvas"),

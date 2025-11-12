@@ -236,6 +236,7 @@ class InkLayerGestureConflictTest {
         // No detectTapGestures - events flow directly to canvas
         Box(modifier = modifier) {
             InteractiveHandwritingCanvas(
+                strokes = emptyList(),  // Stage 34: State Hoisting
                 modifier = Modifier.fillMaxSize(),
                 onStrokeAdded = onStrokeAdded
             )
@@ -262,6 +263,7 @@ class InkLayerGestureConflictTest {
             }
         ) {
             InteractiveHandwritingCanvas(
+                strokes = emptyList(),  // Stage 34: State Hoisting
                 modifier = Modifier.fillMaxSize(),
                 onStrokeAdded = onStrokeAdded
             )

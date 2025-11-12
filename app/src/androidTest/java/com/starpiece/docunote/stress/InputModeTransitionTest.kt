@@ -67,6 +67,7 @@ class InputModeTransitionTest {
                 // Only show canvas in HandwritingInput mode
                 if (currentMode is InputMode.HandwritingInput) {
                     InteractiveHandwritingCanvas(
+                strokes = emptyList(),  // Stage 34: State Hoisting
                         modifier = Modifier
                             .fillMaxSize()
                             .testTag("canvas"),
@@ -128,6 +129,7 @@ class InputModeTransitionTest {
             Box(modifier = Modifier.fillMaxSize()) {
                 if (currentMode is InputMode.HandwritingInput) {
                     InteractiveHandwritingCanvas(
+                strokes = emptyList(),  // Stage 34: State Hoisting
                         modifier = Modifier
                             .fillMaxSize()
                             .testTag("canvas"),
@@ -217,6 +219,7 @@ class InputModeTransitionTest {
             Box(modifier = Modifier.fillMaxSize()) {
                 if (currentMode is InputMode.HandwritingInput) {
                     InteractiveHandwritingCanvas(
+                strokes = emptyList(),  // Stage 34: State Hoisting
                         modifier = Modifier
                             .fillMaxSize()
                             .testTag("canvas"),
