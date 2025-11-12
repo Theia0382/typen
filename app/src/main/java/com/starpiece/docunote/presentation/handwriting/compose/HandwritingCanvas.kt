@@ -1,7 +1,6 @@
 package com.starpiece.docunote.presentation.handwriting.compose
 
 import android.graphics.Color
-import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -11,7 +10,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.ink.geometry.AffineTransform
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import androidx.ink.strokes.Stroke as InkStroke
+import android.util.Log
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.Stroke
@@ -85,17 +84,6 @@ fun HandwritingCanvas(
     dpi: Float,
     modifier: Modifier = Modifier
 ) {
-    // Performance tracking: Recomposition counter (Stage 6 optimization)
-    val recompositionCount = remember { mutableStateOf(0) }
-    recompositionCount.value++
-
-    // Log recomposition frequency for performance analysis
-    androidx.compose.runtime.LaunchedEffect(recompositionCount.value) {
-        if (BuildConfig.DEBUG && recompositionCount.value % 10 == 0) {
-            Log.d("HandwritingCanvas", "Recomposition count: ${recompositionCount.value}")
-        }
-    }
-
     // 1. CanvasStrokeRenderer 생성 (재사용)
     val renderer = remember { CanvasStrokeRenderer.create() }
 
@@ -372,17 +360,6 @@ fun InteractiveHandwritingCanvas(
     modifier: Modifier = Modifier,
     onStrokeAdded: (Stroke) -> Unit = {}
 ) {
-    // Performance tracking: Recomposition counter (Stage 6 optimization)
-    val recompositionCount = remember { mutableStateOf(0) }
-    recompositionCount.value++
-
-    // Log recomposition frequency for performance analysis
-    androidx.compose.runtime.LaunchedEffect(recompositionCount.value) {
-        if (BuildConfig.DEBUG && recompositionCount.value % 10 == 0) {
-            Log.d("InteractiveHandwritingCanvas", "Recomposition count: ${recompositionCount.value}")
-        }
-    }
-
     // DPI 계산
     val dpi = LocalDensity.current.density * 160f
 
