@@ -225,9 +225,9 @@ class ComposingTextLayerTest : BaseTest() {
         assertThat(textStyle.fontFamily).isEqualTo(androidx.compose.ui.text.font.FontFamily.Serif)
         assertThat(textStyle.fontWeight).isEqualTo(FontWeight.Bold)
         assertThat(textStyle.fontStyle).isEqualTo(FontStyle.Italic)
-        // Underline and alpha always applied
+        // Underline and alpha always applied (Stage 46: alpha 1.0)
         assertThat(textStyle.textDecoration).isEqualTo(TextDecoration.Underline)
-        assertThat(textStyle.color).isEqualTo(Color.Black.copy(alpha = 0.7f))
+        assertThat(textStyle.color).isEqualTo(Color.Black.copy(alpha = 1.0f))
     }
 
     // =============================================================================
@@ -247,9 +247,9 @@ class ComposingTextLayerTest : BaseTest() {
         assertThat(textStyle.fontFamily).isEqualTo(androidx.compose.ui.text.font.FontFamily.SansSerif)
         assertThat(textStyle.fontWeight).isEqualTo(FontWeight.Normal)
         assertThat(textStyle.fontStyle).isEqualTo(FontStyle.Normal)
-        // Underline and alpha always applied
+        // Underline and alpha always applied (Stage 46: alpha 1.0)
         assertThat(textStyle.textDecoration).isEqualTo(TextDecoration.Underline)
-        assertThat(textStyle.color).isEqualTo(Color.Black.copy(alpha = 0.7f))
+        assertThat(textStyle.color).isEqualTo(Color.Black.copy(alpha = 1.0f))
     }
 
     // =============================================================================
@@ -257,7 +257,7 @@ class ComposingTextLayerTest : BaseTest() {
     // =============================================================================
 
     @Test
-    fun `underline and alpha 0_7 are always applied`() {
+    fun `underline and alpha 1_0 are always applied`() {
         // Given: Run with various formats
         val testCases = listOf(
             TextFormat(),  // default
@@ -271,9 +271,9 @@ class ComposingTextLayerTest : BaseTest() {
             val run = createRun(format)
             val textStyle = ComposingTextStyleFactory.createTextStyle(run)
 
-            // Then: Underline and alpha always applied (visual distinction from committed text)
+            // Then: Underline and alpha always applied (Stage 46: alpha 1.0, underline only for visual distinction)
             assertThat(textStyle.textDecoration).isEqualTo(TextDecoration.Underline)
-            assertThat(textStyle.color.alpha).isWithin(0.01f).of(0.7f)  // Tolerance for 8-bit color precision
+            assertThat(textStyle.color.alpha).isEqualTo(1.0f)  // Stage 46: Changed from 0.7f to 1.0f
             assertThat(textStyle.color.red).isWithin(0.01f).of(Color.Black.red)
             assertThat(textStyle.color.green).isWithin(0.01f).of(Color.Black.green)
             assertThat(textStyle.color.blue).isWithin(0.01f).of(Color.Black.blue)

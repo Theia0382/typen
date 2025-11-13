@@ -61,9 +61,11 @@ object ComposingTextStyleFactory {
      *    - false → FontStyle.Normal
      *
      * 5. **시각적 구분 (항상 적용)**:
-     *    - textDecoration = TextDecoration.Underline
-     *    - color = Color.Black.copy(alpha = 0.7f)
-     *    - 목적: 조합 중 텍스트를 committed text와 구분
+     *    - textDecoration = TextDecoration.Underline (조합 중임을 표시)
+     *    - color = Color.Black.copy(alpha = 1.0f) (document text와 동일, DOCUNOTE-88 Stage 46)
+     *    - 변경 이유 (Stage 46): alpha 0.7 → 1.0으로 변경하여 사용자 요구사항 준수
+     *      - 요구사항: "밑줄 빼고는 구분도 되면 안 되지"
+     *      - 시각적 구분은 Underline 하나로만 충분 (alpha 차이 불필요)
      *
      * @param run 서식 정보를 가진 Run (null이면 기본 TextFormat 사용)
      * @return Compose TextStyle (ComposingTextLayer 렌더링용)
@@ -79,6 +81,7 @@ object ComposingTextStyleFactory {
      * // style.fontFamily == FontFamily.Serif
      * // style.fontWeight == FontWeight.Bold
      * // style.textDecoration == TextDecoration.Underline
+     * // style.color.alpha == 1.0f
      * ```
      */
     fun createTextStyle(run: Run?): TextStyle {
@@ -94,7 +97,7 @@ object ComposingTextStyleFactory {
             fontWeight = if (format.bold) FontWeight.Bold else FontWeight.Normal,
             fontStyle = if (format.italic) FontStyle.Italic else FontStyle.Normal,
             textDecoration = TextDecoration.Underline,
-            color = Color.Black.copy(alpha = 0.7f)
+            color = Color.Black.copy(alpha = 1.0f)
         )
     }
 }
