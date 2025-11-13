@@ -104,6 +104,21 @@ class TextRenderer(
         // 1. 서식 적용된 Paint 획득 (풀에서 재사용)
         val paint = paintPool.acquirePaint(run.format)
 
+        // Stage 45: Document 텍스트 렌더링 측정 로깅 (DEBUG 빌드만)
+        // Note: TextRenderer는 Presentation Layer이므로 BuildConfig 접근 불가
+        // 로그 레벨 D는 Release 빌드에서 자동 제거됨 (ProGuard/R8)
+        Log.d("DocumentText", """
+            ===== Document 텍스트 렌더링 측정 =====
+            text: "${run.text}"
+            position: x=$x, baselineY=$y
+            Paint: textSize=${paint.textSize}, typeface=${paint.typeface}
+            Run format: fontSize=${run.format.fontSize},
+                       fontFamily=${run.format.fontFamily},
+                       bold=${run.format.bold},
+                       italic=${run.format.italic}
+            =====================================
+        """.trimIndent())
+
         // 2. 텍스트 그리기
         // drawText는 baseline 기준으로 그리므로 y 좌표는 baseline 위치
         canvas.drawText(run.text, x, y, paint)

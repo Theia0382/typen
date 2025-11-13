@@ -1,8 +1,10 @@
 package com.starpiece.docunote.ui.editor.layers
 
+import android.util.Log
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -61,6 +63,29 @@ fun ComposingTextLayer(
     // TextStyle 생성: cursorPosition의 Run 서식 기반 (Stage 42)
     val textStyle = remember(cursorPosition) {
         ComposingTextStyleFactory.createTextStyle(cursorPosition?.run)
+    }
+
+    // Stage 45: ComposingText 위치/크기 측정 로깅
+    LaunchedEffect(composingText, cursorPosition) {
+        if (BuildConfig.DEBUG && composingText.isNotEmpty() && cursorPosition != null) {
+            val rect = positionCalculator.calculateCursorRect(cursorPosition)
+            Log.d("ComposingText", """
+                ===== ComposingText 렌더링 측정 =====
+                composingText: "$composingText"
+                cursorRect: left=${rect.left}, top=${rect.top}, right=${rect.right}, bottom=${rect.bottom}
+                topLeft: Offset(${rect.left}, ${rect.top})
+                Run format: fontSize=${cursorPosition.run?.format?.fontSize},
+                           fontFamily=${cursorPosition.run?.format?.fontFamily},
+                           bold=${cursorPosition.run?.format?.bold},
+                           italic=${cursorPosition.run?.format?.italic}
+                TextStyle: fontSize=${textStyle.fontSize},
+                          fontFamily=${textStyle.fontFamily},
+                          fontWeight=${textStyle.fontWeight},
+                          fontStyle=${textStyle.fontStyle},
+                          alpha=${textStyle.color.alpha}
+                =====================================
+            """.trimIndent())
+        }
     }
 
     Box(
