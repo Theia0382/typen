@@ -1,4 +1,4 @@
-package net.starpiece.docunote.ui.editor.layers
+package com.starpiece.docunote.ui.editor.layers
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
@@ -273,10 +273,10 @@ class ComposingTextLayerTest : BaseTest() {
 
             // Then: Underline and alpha always applied (visual distinction from committed text)
             assertThat(textStyle.textDecoration).isEqualTo(TextDecoration.Underline)
-            assertThat(textStyle.color.alpha).isWithin(0.001f).of(0.7f)
-            assertThat(textStyle.color.red).isWithin(0.001f).of(Color.Black.red)
-            assertThat(textStyle.color.green).isWithin(0.001f).of(Color.Black.green)
-            assertThat(textStyle.color.blue).isWithin(0.001f).of(Color.Black.blue)
+            assertThat(textStyle.color.alpha).isWithin(0.01f).of(0.7f)  // Tolerance for 8-bit color precision
+            assertThat(textStyle.color.red).isWithin(0.01f).of(Color.Black.red)
+            assertThat(textStyle.color.green).isWithin(0.01f).of(Color.Black.green)
+            assertThat(textStyle.color.blue).isWithin(0.01f).of(Color.Black.blue)
         }
     }
 

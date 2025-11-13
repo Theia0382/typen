@@ -1,0 +1,100 @@
+package com.starpiece.docunote.ui.editor.layers
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.sp
+import com.starpiece.docunote.domain.document.model.FontFamily
+import com.starpiece.docunote.domain.document.model.Run
+
+/**
+ * ComposingTextStyleFactory: Run의 TextFormat을 Compose TextStyle로 변환 (DOCUNOTE-88 Stage 42)
+ *
+ * 책임:
+ * - Run의 TextFormat → Compose TextStyle 변환
+ * - Half-points (Domain) → sp (Compose) 단위 변환
+ * - FontFamily enum → Compose FontFamily 매핑
+ * - Bold, Italic 서식 → FontWeight, FontStyle 변환
+ * - 시각적 구분용 속성 (Underline, alpha 0.7) 항상 적용
+ *
+ * 사용 목적:
+ * - ComposingTextLayer에서 조합 중 텍스트(composing text)를 렌더링할 때 사용
+ * - Run의 서식을 정확하게 반영하여 committed text와 동일한 스타일 제공
+ * - Underline + 반투명으로 조합 중임을 시각적으로 표시
+ *
+ * Design Document:
+ * /workspaces/Docunote/Docunote.wiki/Worklogs/202511/13/163700-DOCUNOTE-88-design-architect-ComposingText-위치크기오류분석.md
+ *
+ * Architecture:
+ * - Clean Architecture: Domain 모델 (Run, TextFormat) → Presentation 모델 (TextStyle) 변환
+ * - SOLID SRP: 오직 TextStyle 생성만 담당
+ * - Stateless: 상태 없는 순수 함수
+ *
+ * @see ComposingTextLayer
+ * @see Run
+ * @see com.starpiece.docunote.domain.document.model.TextFormat
+ */
+object ComposingTextStyleFactory {
+
+    /**
+     * Run의 TextFormat을 Compose TextStyle로 변환
+     *
+     * 변환 규칙:
+     * 1. **fontSize**: half-points → sp
+     *    - Domain: 22 (half-points = 11pt)
+     *    - Compose: 11.sp
+     *    - 공식: (fontSize / 2f).sp
+     *
+     * 2. **fontFamily**: FontFamily enum → Compose FontFamily
+     *    - SANS_SERIF → FontFamily.SansSerif
+     *    - SERIF → FontFamily.Serif
+     *    - MONOSPACE → FontFamily.Monospace
+     *
+     * 3. **bold**: Boolean → FontWeight
+     *    - true → FontWeight.Bold
+     *    - false → FontWeight.Normal
+     *
+     * 4. **italic**: Boolean → FontStyle
+     *    - true → FontStyle.Italic
+     *    - false → FontStyle.Normal
+     *
+     * 5. **시각적 구분 (항상 적용)**:
+     *    - textDecoration = TextDecoration.Underline
+     *    - color = Color.Black.copy(alpha = 0.7f)
+     *    - 목적: 조합 중 텍스트를 committed text와 구분
+     *
+     * @param run 서식 정보를 가진 Run (null이면 기본 TextFormat 사용)
+     * @return Compose TextStyle (ComposingTextLayer 렌더링용)
+     *
+     * 예시:
+     * ```kotlin
+     * val run = Run(
+     *     text = "Test",
+     *     format = TextFormat(fontSize = 44, fontFamily = FontFamily.SERIF, bold = true)
+     * )
+     * val style = createTextStyle(run)
+     * // style.fontSize == 22.sp
+     * // style.fontFamily == FontFamily.Serif
+     * // style.fontWeight == FontWeight.Bold
+     * // style.textDecoration == TextDecoration.Underline
+     * ```
+     */
+    fun createTextStyle(run: Run?): TextStyle {
+        val format = run?.format ?: com.starpiece.docunote.domain.document.model.TextFormat()
+
+        return TextStyle(
+            fontSize = (format.fontSize / 2f).sp,
+            fontFamily = when (format.fontFamily) {
+                FontFamily.SANS_SERIF -> androidx.compose.ui.text.font.FontFamily.SansSerif
+                FontFamily.SERIF -> androidx.compose.ui.text.font.FontFamily.Serif
+                FontFamily.MONOSPACE -> androidx.compose.ui.text.font.FontFamily.Monospace
+            },
+            fontWeight = if (format.bold) FontWeight.Bold else FontWeight.Normal,
+            fontStyle = if (format.italic) FontStyle.Italic else FontStyle.Normal,
+            textDecoration = TextDecoration.Underline,
+            color = Color.Black.copy(alpha = 0.7f)
+        )
+    }
+}

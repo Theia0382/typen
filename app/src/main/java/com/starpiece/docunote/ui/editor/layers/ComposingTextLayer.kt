@@ -4,14 +4,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextDecoration
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
@@ -60,6 +58,11 @@ fun ComposingTextLayer(
     // TextMeasurer 생성 (Compose API for text measurement and rendering)
     val textMeasurer = rememberTextMeasurer()
 
+    // TextStyle 생성: cursorPosition의 Run 서식 기반 (Stage 42)
+    val textStyle = remember(cursorPosition) {
+        ComposingTextStyleFactory.createTextStyle(cursorPosition?.run)
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -69,16 +72,12 @@ fun ComposingTextLayer(
                     // PositionCalculator.calculateCursorRect() 통합 (CursorLayer와 동일 패턴)
                     val cursorRect = positionCalculator.calculateCursorRect(cursorPosition)
 
-                    // Composing text 렌더링 (밑줄 + 반투명)
+                    // Composing text 렌더링 (Run 서식 + 밑줄 + 반투명)
                     drawText(
                         textMeasurer = textMeasurer,
                         text = composingText,
                         topLeft = Offset(cursorRect.left, cursorRect.top),
-                        style = TextStyle(
-                            textDecoration = TextDecoration.Underline,
-                            color = Color.Black.copy(alpha = 0.7f),
-                            fontSize = androidx.compose.ui.unit.TextUnit.Unspecified // Use document default
-                        )
+                        style = textStyle
                     )
 
                     // DEBUG 로그: Composing text 렌더링 확인
