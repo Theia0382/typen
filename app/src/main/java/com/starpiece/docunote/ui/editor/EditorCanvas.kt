@@ -109,6 +109,11 @@ fun EditorCanvas(
     // Stage 10: TextInputViewState 수집 (ComposingTextLayer용)
     val textInputViewState by textInputViewModel.inputState.collectAsState()
 
+    // Stage 51: PaintPool 생성 (ComposingTextLayer와 Document TextLayer의 SSoT)
+    val paintPool = remember(editorViewModel.positionCalculator) {
+        com.starpiece.docunote.presentation.layout.PaintPool(editorViewModel.positionCalculator)
+    }
+
     // Task 4.1: BasicTextField value state
     var textFieldValue by remember { mutableStateOf(TextFieldValue("")) }
 
@@ -201,11 +206,13 @@ fun EditorCanvas(
             modifier = Modifier.zIndex(1f)
         )
 
-        // Stage 10: Z-Order 1.5 - ComposingTextLayer (한글 조합 중)
+        // Stage 10, Stage 51: Z-Order 1.5 - ComposingTextLayer (한글 조합 중)
+        // Stage 51: PaintPool 추가 (Document와 동일한 fontSize 계산)
         ComposingTextLayer(
             composingText = textInputViewState.composingText,
             cursorPosition = editorViewState.cursorPosition,
             positionCalculator = editorViewModel.positionCalculator,
+            paintPool = paintPool,
             modifier = Modifier.zIndex(1.5f)
         )
 

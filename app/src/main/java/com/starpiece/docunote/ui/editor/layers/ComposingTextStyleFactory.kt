@@ -10,22 +10,28 @@ import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.Run
 
 /**
- * ComposingTextStyleFactory: Run의 TextFormat을 Compose TextStyle로 변환 (DOCUNOTE-88 Stage 42)
+ * ComposingTextStyleFactory: Run의 TextFormat을 Compose TextStyle로 변환 (DOCUNOTE-88 Stage 42, Stage 51 업데이트)
  *
  * 책임:
  * - Run의 TextFormat → Compose TextStyle 변환
- * - Half-points (Domain) → sp (Compose) 단위 변환
+ * - Half-points (Domain) → sp (Compose) 단위 변환 (Stage 51: PaintPool로 대체됨)
  * - FontFamily enum → Compose FontFamily 매핑
  * - Bold, Italic 서식 → FontWeight, FontStyle 변환
- * - 시각적 구분용 속성 (Underline, alpha 0.7) 항상 적용
+ * - 시각적 구분용 속성 (Underline, alpha 1.0) 항상 적용
+ *
+ * Stage 51 업데이트:
+ * - fontSize는 PaintPool이 SSoT (Single Source of Truth)
+ * - createTextStyle()이 반환하는 fontSize는 ComposingTextLayer에서 override됨
+ * - 이 Factory는 fontFamily, fontWeight, fontStyle, textDecoration, color만 제공
+ * - PaintPool의 dpi/72 공식을 따라야 Document 텍스트와 일치
  *
  * 사용 목적:
  * - ComposingTextLayer에서 조합 중 텍스트(composing text)를 렌더링할 때 사용
  * - Run의 서식을 정확하게 반영하여 committed text와 동일한 스타일 제공
- * - Underline + 반투명으로 조합 중임을 시각적으로 표시
+ * - Underline으로 조합 중임을 시각적으로 표시
  *
  * Design Document:
- * /workspaces/Docunote/Docunote.wiki/Worklogs/202511/13/163700-DOCUNOTE-88-design-architect-ComposingText-위치크기오류분석.md
+ * /workspaces/Docunote/Docunote.wiki/Worklogs/202511/13/235846-DOCUNOTE-88-design-architect-ComposingText-렌더링-근본문제분석.md
  *
  * Architecture:
  * - Clean Architecture: Domain 모델 (Run, TextFormat) → Presentation 모델 (TextStyle) 변환
@@ -35,6 +41,7 @@ import com.starpiece.docunote.domain.document.model.Run
  * @see ComposingTextLayer
  * @see Run
  * @see com.starpiece.docunote.domain.document.model.TextFormat
+ * @see com.starpiece.docunote.presentation.layout.PaintPool
  */
 object ComposingTextStyleFactory {
 
