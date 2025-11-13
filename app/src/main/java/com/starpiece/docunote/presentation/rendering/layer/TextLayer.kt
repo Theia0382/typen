@@ -216,6 +216,10 @@ class TextLayer(
      * - Run 위치 누적 계산
      * - Baseline 계산 및 캐싱 (기존 로직 유지)
      *
+     * Stage 48 개선:
+     * - FontMetrics 기반 정확한 baseline 계산
+     * - baseline = top + abs(fontMetrics.ascent)
+     *
      * @param canvas Android Canvas 객체
      * @param paragraph 렌더링할 Paragraph
      * @param bounds Paragraph의 EMU 좌표 경계
@@ -227,19 +231,31 @@ class TextLayer(
             return
         }
 
-        // Baseline Y 좌표 계산 (RenderingPipeline과 동일한 방식)
+        // Stage 48: FontMetrics 기반 정확한 baseline 계산
         val topLeft = positionCalculator.documentToScreenPixel(bounds.left, bounds.top)
-        val boundsHeight = CoordinateSystem.emuToPixel(bounds.height, actualDPI)
-        val baselineY = topLeft.y + boundsHeight * 0.8f
+
+        // 첫 번째 Run의 서식을 사용 (MVP: 단일 라인 가정)
+        val firstRun = paragraph.runs.filterIsInstance<Run>().firstOrNull()
+        val baselineY = if (firstRun != null) {
+            // Run의 서식으로 FontMetrics 획득
+            val fontMetrics = textRenderer.getFontMetrics(firstRun.format)
+            // baseline = top + abs(ascent)
+            topLeft.y + kotlin.math.abs(fontMetrics.ascent)
+        } else {
+            // Run이 없으면 기본 서식 사용
+            val defaultFormat = com.starpiece.docunote.domain.document.model.TextFormat()
+            val fontMetrics = textRenderer.getFontMetrics(defaultFormat)
+            topLeft.y + kotlin.math.abs(fontMetrics.ascent)
+        }
 
         // Run이 없으면 스킵 (baseline은 이미 계산됨)
         if (paragraph.runs.isEmpty()) {
-            Log.d(TAG, "renderParagraph() - no runs, baselineY=$baselineY")
+            Log.d(TAG, "renderParagraph() - no runs, baselineY=$baselineY (FontMetrics-based)")
             return
         }
 
         val firstRunText = paragraph.runs.filterIsInstance<Run>().firstOrNull()?.text ?: "(empty)"
-        Log.d(TAG, "renderParagraph() - text='$firstRunText', baselineY=$baselineY, runs=${paragraph.runs.size}")
+        Log.d(TAG, "renderParagraph() - text='$firstRunText', baselineY=$baselineY (FontMetrics-based), runs=${paragraph.runs.size}")
 
         // 현재 X 위치 (Run 누적)
         var currentX = topLeft.x

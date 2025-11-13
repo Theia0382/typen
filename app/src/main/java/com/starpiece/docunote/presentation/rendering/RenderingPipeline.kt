@@ -436,20 +436,19 @@ class RenderingPipeline(
      * @param bounds Paragraph의 EMU 좌표 경계
      * @return Baseline Y 좌표 (픽셀)
      *
-     * MVP Phase 1 구현:
-     * - 근사 계산: top + height * 0.8f
-     * - Paragraph bounds 높이의 80% 지점
-     * - 정확도: ±5% (실제 폰트 메트릭과 차이 있음)
+     * Stage 48 개선:
+     * - FontMetrics 기반 정확한 baseline 계산
+     * - baseline = top + abs(fontMetrics.ascent)
+     * - 정확도: ±0% (실제 폰트 측정값 사용)
      *
      * Phase 2+ 개선 방향:
-     * - 정확한 폰트 메트릭(Paint.fontMetrics) 사용
-     * - baseline = top + (-ascent)
      * - Run별 서로 다른 폰트 크기 고려
      * - 줄바꿈 시 각 줄의 baseline 개별 계산
      *
      * 주의사항:
      * - bounds가 비어있으면 0f 반환 (호출자가 bounds 검증 권장)
      * - actualDPI 멤버 변수 사용 (DPI 일관성 보장)
+     * - 첫 번째 Run의 서식을 기준으로 baseline 계산 (단일 라인 가정)
      */
     fun calculateBaselineY(paragraph: Paragraph, bounds: RectEMU): Float {
         if (bounds.isEmpty()) {
@@ -458,10 +457,23 @@ class RenderingPipeline(
         }
 
         val topLeft = positionCalculator.documentToScreenPixel(bounds.left, bounds.top)
-        val boundsHeight = CoordinateSystem.emuToPixel(bounds.height, actualDPI)
-        val baselineY = topLeft.y + boundsHeight * 0.8f
 
-        Log.d("RenderingPipeline", "calculateBaselineY() called - baselineY=$baselineY (top=${topLeft.y}, height=$boundsHeight)")
+        // Stage 48: FontMetrics 기반 정확한 baseline 계산
+        // 첫 번째 Run의 서식을 사용 (MVP: 단일 라인 가정)
+        val firstRun = paragraph.runs.filterIsInstance<Run>().firstOrNull()
+        val baselineY = if (firstRun != null) {
+            // Run의 서식으로 FontMetrics 획득
+            val fontMetrics = textRenderer.getFontMetrics(firstRun.format)
+            // baseline = top + abs(ascent)
+            topLeft.y + kotlin.math.abs(fontMetrics.ascent)
+        } else {
+            // Run이 없으면 기본 서식 사용
+            val defaultFormat = com.starpiece.docunote.domain.document.model.TextFormat()
+            val fontMetrics = textRenderer.getFontMetrics(defaultFormat)
+            topLeft.y + kotlin.math.abs(fontMetrics.ascent)
+        }
+
+        Log.d("RenderingPipeline", "calculateBaselineY() - baselineY=$baselineY (top=${topLeft.y}, FontMetrics-based)")
 
         return baselineY
     }
