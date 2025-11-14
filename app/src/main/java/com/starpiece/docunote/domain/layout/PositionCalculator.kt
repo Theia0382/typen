@@ -1017,21 +1017,10 @@ class PositionCalculatorImpl(
 
         val paragraph = position.paragraph
         val run = position.run
-
-        if (run == null) {
-            if (BuildConfig.DEBUG) {
-                android.util.Log.w("CursorDebug", "position.run == null → EMPTY 반환")
-            }
-            return Rectangle2D.EMPTY
-        }
-
         val offset = position.offset
 
-        if (BuildConfig.DEBUG) {
-            println("[PositionCalculator] calculateCursorRect() - paragraph=${paragraph.id}, run.text='${run.text}', offset=$offset")
-        }
-
-        // 1. Get paragraph bounds (EMU)
+        // Stage 56 수정: paragraphBounds를 run null check 전에 계산
+        // 1. Get paragraph bounds (EMU) - ALWAYS calculate first
         val paragraphBounds = getParagraphBoundsDirectly(paragraph)
         if (paragraphBounds == null || paragraphBounds.isEmpty()) {
             if (BuildConfig.DEBUG) {
@@ -1039,6 +1028,42 @@ class PositionCalculatorImpl(
                 println("[PositionCalculator]   → paragraphBounds empty, returning EMPTY")
             }
             return Rectangle2D.EMPTY
+        }
+
+        // Stage 56 수정: run == null일 때 유효한 커서 rect 생성
+        if (run == null) {
+            // 빈 Paragraph: paragraphBounds의 X, Y 좌표 사용, default height 적용
+            val dpi = getDPI()
+            val defaultHeight = dpi * 0.3f  // 22pt ≈ 0.3 inch
+
+            // Convert paragraph top-left to screen pixels
+            val paragraphTopLeft = documentToScreenPixel(paragraphBounds.left, paragraphBounds.top)
+
+            val cursorRect = Rectangle2D(
+                left = paragraphTopLeft.x,
+                top = paragraphTopLeft.y,
+                right = paragraphTopLeft.x,  // Vertical line (width = 0)
+                bottom = paragraphTopLeft.y + defaultHeight
+            )
+
+            if (BuildConfig.DEBUG) {
+                android.util.Log.d("CursorDebug", """
+                    ===== Empty Paragraph 커서 생성 =====
+                    paragraphBounds: (left=${paragraphBounds.left}, top=${paragraphBounds.top})
+                    paragraphTopLeft: (x=${paragraphTopLeft.x}, y=${paragraphTopLeft.y})
+                    dpi: $dpi
+                    defaultHeight: $defaultHeight
+                    cursorRect: (left=${cursorRect.left}, top=${cursorRect.top}, right=${cursorRect.right}, bottom=${cursorRect.bottom})
+                    height: ${cursorRect.height}
+                    ========================================
+                """.trimIndent())
+            }
+
+            return cursorRect
+        }
+
+        if (BuildConfig.DEBUG) {
+            println("[PositionCalculator] calculateCursorRect() - paragraph=${paragraph.id}, run.text='${run.text}', offset=$offset")
         }
 
         // 2. Convert paragraph top-left to screen pixels
