@@ -82,6 +82,9 @@ class RenderingPipeline(
     private val compositeRenderer: com.starpiece.docunote.presentation.rendering.layer.CompositeRenderer? = null,  // Phase 3: CompositeRenderer 통합
     private val selectionRenderer: SelectionRenderer = SelectionRenderer(positionCalculator, textRenderer)  // Phase 2: 선택 영역 렌더러 추가
 ) {
+    companion object {
+        private const val TAG = "RenderingPipeline"
+    }
     /**
      * 실제 화면 DPI (멤버 변수화)
      *
@@ -640,22 +643,51 @@ class RenderingPipeline(
         cursorPosition: DocumentPosition,
         baselineY: Float
     ) {
-        // DOCUNOTE-88 Stage 62-1: DEBUG 로그 (메서드 호출 확인)
-        if (BuildConfig.DEBUG) {
-            Log.d("RenderingPipeline", "[Stage 62] renderComposingTextInline() called: " +
-                "text='$composingText', baselineY=$baselineY")
+        // DOCUNOTE-88 Stage 64: 진단 로그 시작
+        Log.d(TAG, "[DIAG] ========== renderComposingTextInline ENTRY ==========")
+        Log.d(TAG, "[DIAG] composingText='$composingText'")
+        Log.d(TAG, "[DIAG] baselineY=$baselineY")
+
+        if (composingText.isEmpty()) {
+            Log.d(TAG, "[DIAG] composingText is empty, skipping")
+            return
         }
 
+        // cursorPosition.run NULL 체크
         val paragraph = cursorPosition.paragraph
-        val run = cursorPosition.run ?: return
+        val run = cursorPosition.run
+        Log.d(TAG, "[DIAG] cursorPosition.run = $run (isNull=${run == null})")
+        if (run == null) {
+            Log.e(TAG, "[DIAG] ERROR: cursorPosition.run is NULL! Cannot render ComposingText")
+            Log.e(TAG, "[DIAG] cursorPosition.paragraph.id=${paragraph.id}")
+            Log.e(TAG, "[DIAG] cursorPosition.offset=${cursorPosition.offset}")
+            return
+        }
+
         val offset = cursorPosition.offset
+        Log.d(TAG, "[DIAG] offset=$offset, paragraph.id=${paragraph.id}")
+
+        // Canvas 정보
+        Log.d(TAG, "[DIAG] Canvas: width=${canvas.width}, height=${canvas.height}")
+        val clipBounds = canvas.clipBounds
+        Log.d(TAG, "[DIAG] Canvas clipBounds: $clipBounds")
 
         // 1. Cursor X 좌표 계산 (PositionCalculator SSoT)
-        val cursorRect = positionCalculator.calculateCursorRect(cursorPosition)
+        val cursorRect = try {
+            positionCalculator.calculateCursorRect(cursorPosition)
+        } catch (e: Exception) {
+            Log.e(TAG, "[DIAG] ERROR: calculateCursorRect() failed: ${e.message}", e)
+            return
+        }
         val cursorX = cursorRect.left
+
+        Log.d(TAG, "[DIAG] Cursor coordinates: cursorX=$cursorX, cursorRect=$cursorRect")
+        Log.d(TAG, "[DIAG] In bounds? x=${cursorX >= 0 && cursorX < canvas.width}, y=${baselineY >= 0 && baselineY < canvas.height}")
 
         // 2. Paint 생성 (Run 서식 기반)
         val format = run.format
+        Log.d(TAG, "[DIAG] Run format: fontFamily=${format.fontFamily}, fontSize=${format.fontSize}, bold=${format.bold}, italic=${format.italic}")
+
         val paint = Paint().apply {
             // FontFamily 설정
             typeface = when (format.fontFamily) {
@@ -686,25 +718,43 @@ class RenderingPipeline(
             color = Color.BLACK
         }
 
+        Log.d(TAG, "[DIAG] Paint: textSize=${paint.textSize}, color=${paint.color}, alpha=${paint.alpha}")
+
         // 3. Composing text 렌더링
-        canvas.drawText(composingText, cursorX, baselineY, paint)
+        Log.d(TAG, "[DIAG] ABOUT TO CALL canvas.drawText('$composingText', $cursorX, $baselineY)")
+
+        try {
+            canvas.drawText(composingText, cursorX, baselineY, paint)
+            Log.d(TAG, "[DIAG] canvas.drawText() SUCCESS")
+        } catch (e: Exception) {
+            Log.e(TAG, "[DIAG] canvas.drawText() FAILED: ${e.message}", e)
+            return
+        }
 
         // 4. Underline 렌더링 (구분용, 조금 더 굵게)
         val textWidth = paint.measureText(composingText)
         val fontMetrics = paint.fontMetrics
         val underlineY = baselineY + kotlin.math.abs(fontMetrics.descent) * 0.3f
 
-        paint.strokeWidth = 2f
-        canvas.drawLine(
-            cursorX,
-            underlineY,
-            cursorX + textWidth,
-            underlineY,
-            paint
-        )
+        Log.d(TAG, "[DIAG] Underline: textWidth=$textWidth, underlineY=$underlineY")
 
-        Log.d("RenderingPipeline",
-            "renderComposingTextInline: text='$composingText', x=$cursorX, baselineY=$baselineY")
+        paint.strokeWidth = 2f
+
+        try {
+            canvas.drawLine(
+                cursorX,
+                underlineY,
+                cursorX + textWidth,
+                underlineY,
+                paint
+            )
+            Log.d(TAG, "[DIAG] canvas.drawLine() SUCCESS")
+        } catch (e: Exception) {
+            Log.e(TAG, "[DIAG] canvas.drawLine() FAILED: ${e.message}", e)
+        }
+
+        Log.d(TAG, "[DIAG] renderComposingTextInline COMPLETED: text='$composingText', x=$cursorX, baselineY=$baselineY")
+        Log.d(TAG, "[DIAG] ========== renderComposingTextInline END ==========")
     }
 
     /**
