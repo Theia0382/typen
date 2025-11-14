@@ -206,11 +206,13 @@ fun EditorCanvas(
             modifier = Modifier.zIndex(1f)
         )
 
-        // Stage 10, Stage 51: Z-Order 1.5 - ComposingTextLayer (한글 조합 중)
+        // Stage 10, Stage 51, Stage 56: Z-Order 1.5 - ComposingTextLayer (한글 조합 중)
         // Stage 51: PaintPool 추가 (Document와 동일한 fontSize 계산)
+        // Stage 56: composingAnchorPosition 추가 (X 문제 해결)
         ComposingTextLayer(
             composingText = textInputViewState.composingText,
             cursorPosition = editorViewState.cursorPosition,
+            composingAnchorPosition = editorViewState.composingAnchorPosition,  // DOCUNOTE-88 Stage 56
             positionCalculator = editorViewModel.positionCalculator,
             paintPool = paintPool,
             modifier = Modifier.zIndex(1.5f)
