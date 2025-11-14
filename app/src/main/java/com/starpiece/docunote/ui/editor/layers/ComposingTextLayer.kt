@@ -136,6 +136,30 @@ fun ComposingTextLayer(
     // Stage 51: PaintPool 기반 fontSize 계산 로깅
     LaunchedEffect(composingText, cursorPosition, paint.textSize) {
         if (BuildConfig.DEBUG && composingText.isNotEmpty() && cursorPosition != null) {
+            // Stage 54: cursorPosition 상세 진단 로깅 (X 문제 원인 진단)
+            Log.d("ComposingText", """
+                ===== Stage 54: cursorPosition 상세 진단 =====
+                cursorPosition: $cursorPosition
+                - paragraph.id: ${cursorPosition.paragraph.id}
+                - run: ${cursorPosition.run}
+                - offset: ${cursorPosition.offset}
+
+                Paragraph 정보:
+                - paragraph.runs.size: ${cursorPosition.paragraph.runs.size}
+                - runs 목록:
+                ${cursorPosition.paragraph.runs.mapIndexed { index, run ->
+                    "  [$index] text=\"${run.text}\", format=${run.format}"
+                }.joinToString("\n")}
+
+                Run 위치 확인:
+                - cursorPosition.run == runs[0]? ${cursorPosition.run === cursorPosition.paragraph.runs.firstOrNull()}
+                - cursorPosition.run in runs? ${cursorPosition.run in cursorPosition.paragraph.runs}
+
+                calculateCursorRect 입력:
+                - 전달된 cursorPosition: $cursorPosition
+                =============================================
+            """.trimIndent())
+
             val rect = positionCalculator.calculateCursorRect(cursorPosition)
 
             // Stage 51: PaintPool Paint 사용 (SSoT)
