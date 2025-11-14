@@ -1003,8 +1003,28 @@ class PositionCalculatorImpl(
     }
 
     override fun calculateCursorRect(position: DocumentPosition): Rectangle2D {
+        if (BuildConfig.DEBUG) {
+            android.util.Log.d("CursorDebug", """
+                ===== calculateCursorRect() 호출 =====
+                position: $position
+                position.paragraph.id: ${position.paragraph.id}
+                position.run: ${position.run}
+                position.offset: ${position.offset}
+                position.paragraph.runs.size: ${position.paragraph.runs.size}
+                ========================================
+            """.trimIndent())
+        }
+
         val paragraph = position.paragraph
-        val run = position.run ?: return Rectangle2D.EMPTY
+        val run = position.run
+
+        if (run == null) {
+            if (BuildConfig.DEBUG) {
+                android.util.Log.w("CursorDebug", "position.run == null → EMPTY 반환")
+            }
+            return Rectangle2D.EMPTY
+        }
+
         val offset = position.offset
 
         if (BuildConfig.DEBUG) {
@@ -1013,8 +1033,9 @@ class PositionCalculatorImpl(
 
         // 1. Get paragraph bounds (EMU)
         val paragraphBounds = getParagraphBoundsDirectly(paragraph)
-        if (paragraphBounds.isEmpty()) {
+        if (paragraphBounds == null || paragraphBounds.isEmpty()) {
             if (BuildConfig.DEBUG) {
+                android.util.Log.w("CursorDebug", "paragraphBounds empty/null → EMPTY 반환")
                 println("[PositionCalculator]   → paragraphBounds empty, returning EMPTY")
             }
             return Rectangle2D.EMPTY
@@ -1048,6 +1069,11 @@ class PositionCalculatorImpl(
         )
 
         if (BuildConfig.DEBUG) {
+            android.util.Log.d("CursorDebug", """
+                커서 Rect 계산 완료:
+                - left: ${result.left}, top: ${result.top}
+                - width: ${result.width}, height: ${result.height}
+            """.trimIndent())
             println("[PositionCalculator]   → cursorRect=[${result.left}, ${result.top}, ${result.right}, ${result.bottom}], height=${result.height}")
         }
 

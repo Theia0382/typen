@@ -761,6 +761,16 @@ class EditorViewModel(
             offset = runOffset
         )
 
+        if (BuildConfig.DEBUG) {
+            Log.d("CursorDebug", """
+                ===== updateCursorPosition() 호출 =====
+                position: $documentPosition
+                position.run: ${documentPosition.run}
+                position.offset: ${documentPosition.offset}
+                ========================================
+            """.trimIndent())
+        }
+
         updateViewState {
             copy(cursorPosition = documentPosition)
         }

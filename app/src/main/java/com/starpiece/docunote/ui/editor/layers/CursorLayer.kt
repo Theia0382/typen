@@ -117,10 +117,23 @@ fun CursorLayer(
     // Recomposition 추적 (디버깅용)
     SideEffect {
         if (BuildConfig.DEBUG) {
-            android.util.Log.d(
-                "CursorLayer",
-                "Recomposed: position=$cursorPosition, alpha=$alpha"
-            )
+            // DOCUNOTE-88 Stage 55: 상세 로깅 확장
+            val cursorRect = if (cursorPosition != null) {
+                positionCalculator.calculateCursorRect(cursorPosition)
+            } else {
+                null
+            }
+
+            android.util.Log.d("CursorDebug", """
+                ===== CursorLayer SideEffect =====
+                cursorPosition: $cursorPosition
+                cursorPosition.run: ${cursorPosition?.run}
+                cursorRect: left=${cursorRect?.left}, top=${cursorRect?.top},
+                           width=${cursorRect?.width}, height=${cursorRect?.height}
+                visible: ${cursorRect != null && cursorRect.height > 0}
+                alpha: $alpha
+                ===================================
+            """.trimIndent())
         }
     }
 }
