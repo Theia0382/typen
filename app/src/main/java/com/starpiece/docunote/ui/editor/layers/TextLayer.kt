@@ -142,6 +142,13 @@ fun TextLayer(
 
             // Task 1.3: Document 렌더링 (텍스트 + 선택 영역)
             // DOCUNOTE-88 Stage 58: Composing Text inline 렌더링 추가
+            // DOCUNOTE-88 Stage 62-1: DEBUG 로그 (State 전달 확인)
+            if (BuildConfig.DEBUG && textInputViewState?.composingText?.isNotEmpty() == true) {
+                Log.d(TAG, "[Stage 62 Debug] " +
+                    "composingText='${textInputViewState?.composingText}', " +
+                    "cursorPosition=$cursorPosition")
+            }
+
             renderingViewModel.renderingPipeline.renderDocumentOnly(
                 nativeCanvas,
                 document,

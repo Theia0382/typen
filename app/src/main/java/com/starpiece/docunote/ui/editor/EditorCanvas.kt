@@ -324,12 +324,14 @@ fun EditorCanvas(
         )
     }
 
-    // Stage 16, Stage 25, Stage 35, Stage 59: Z-Order 검증 로그
+    // Stage 16, Stage 25, Stage 35, Stage 59, Stage 62-1: Z-Order 검증 로그
     SideEffect {
         if (BuildConfig.DEBUG) {
-            Log.d("EditorCanvas", "[Stage 59] Z-Order verification (ComposingTextLayer 제거):")
+            Log.d("EditorCanvas", "[Stage 62 Debug] Z-Order verification:")
+            Log.d("EditorCanvas", "  - composingText='${textInputViewState.composingText}'")
+            Log.d("EditorCanvas", "  - cursorPosition=${editorViewState.cursorPosition}")
             Log.d("EditorCanvas", "  - BasicTextField: zIndex=-1f (off-screen, IME only)")
-            Log.d("EditorCanvas", "  - TextLayer: zIndex=0f (텍스트 렌더링 + Composing Text inline, composingText='${textInputViewState.composingText}')")
+            Log.d("EditorCanvas", "  - TextLayer: zIndex=0f (텍스트 렌더링 + Composing Text inline)")
             Log.d("EditorCanvas", "  - SelectionLayer: zIndex=1f (선택 영역 하이라이트)")
             Log.d("EditorCanvas", "  - InkLayer: zIndex=2f (손글씨, InputMode=$inputMode, tapGesture=${inputMode == com.starpiece.docunote.presentation.input.InputMode.HandwritingInput})")
             Log.d("EditorCanvas", "  - CursorLayer: zIndex=3f (커서)")

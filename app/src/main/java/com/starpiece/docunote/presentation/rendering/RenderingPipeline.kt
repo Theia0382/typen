@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.util.Log
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DrawingElement
 import com.starpiece.docunote.domain.document.model.Paragraph
@@ -388,6 +389,17 @@ class RenderingPipeline(
         visibleParagraphs.forEach { paragraph ->
             val bounds = getParagraphBounds(paragraph)
 
+            // DOCUNOTE-88 Stage 62-1: DEBUG 로그 (조건문 검증)
+            if (BuildConfig.DEBUG && composingText.isNotEmpty()) {
+                Log.d("RenderingPipeline", "[Stage 62 Debug] " +
+                    "composingText='$composingText', " +
+                    "composingPosition=$composingPosition, " +
+                    "paragraph.id=${paragraph.id}, " +
+                    "composingPosition?.paragraph?.id=${composingPosition?.paragraph?.id}, " +
+                    "id_match=${paragraph.id == composingPosition?.paragraph?.id}, " +
+                    "equals_match=${paragraph == composingPosition?.paragraph}")
+            }
+
             if (bounds.isEmpty()) {
                 Log.w("RenderingPipeline", "renderDocumentOnly() - skipping paragraph with empty bounds")
                 return@forEach
@@ -400,6 +412,9 @@ class RenderingPipeline(
             if (composingText.isNotEmpty() &&
                 composingPosition != null &&
                 paragraph.id == composingPosition.paragraph.id) {
+                if (BuildConfig.DEBUG) {
+                    Log.d("RenderingPipeline", "[Stage 62] Calling renderComposingTextInline()")
+                }
                 renderComposingTextInline(canvas, composingText, composingPosition, baselineY)
             }
         }
@@ -625,6 +640,12 @@ class RenderingPipeline(
         cursorPosition: DocumentPosition,
         baselineY: Float
     ) {
+        // DOCUNOTE-88 Stage 62-1: DEBUG 로그 (메서드 호출 확인)
+        if (BuildConfig.DEBUG) {
+            Log.d("RenderingPipeline", "[Stage 62] renderComposingTextInline() called: " +
+                "text='$composingText', baselineY=$baselineY")
+        }
+
         val paragraph = cursorPosition.paragraph
         val run = cursorPosition.run ?: return
         val offset = cursorPosition.offset
