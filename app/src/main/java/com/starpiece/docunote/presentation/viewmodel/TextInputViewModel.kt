@@ -71,6 +71,8 @@ class TextInputViewModel(
         Log.d(TAG, "setComposingText() called with: '$text'")
         _inputState.value = _inputState.value.copy(composingText = text)
         onComposingTextUpdated(text)
+        // DOCUNOTE-88 Stage 61: cursorPosition 업데이트 (ComposingText 렌더링 위해 필요)
+        onCursorPositionUpdated()
     }
 
     /**

@@ -396,8 +396,10 @@ class RenderingPipeline(
             // Paragraph 렌더링 (baseline 캐싱 포함, baseline Y 반환)
             val baselineY = renderParagraph(canvas, paragraph, bounds)
 
-            // DOCUNOTE-88 Stage 58: Composing Text inline 렌더링
-            if (paragraph == composingPosition?.paragraph && composingText.isNotEmpty()) {
+            // DOCUNOTE-88 Stage 62: Composing Text inline 렌더링 (id 비교로 수정)
+            if (composingText.isNotEmpty() &&
+                composingPosition != null &&
+                paragraph.id == composingPosition.paragraph.id) {
                 renderComposingTextInline(canvas, composingText, composingPosition, baselineY)
             }
         }
