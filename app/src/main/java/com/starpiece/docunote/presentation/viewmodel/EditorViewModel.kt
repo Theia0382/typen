@@ -2372,32 +2372,9 @@ class EditorViewModelFactory(
 
             // Phase 3 Stage 4: ComposingText 콜백 연결 (한글 입력 중 조합 표시)
             composingTextUpdatedCallback = { text ->
-                val currentState = viewModel.viewState.value
-
-                // DOCUNOTE-88 Stage 56: Composing Anchor Position 관리
-                val newAnchor = when {
-                    // 조합 시작: 빈 문자열 → 비어있지 않은 문자열
-                    text.isNotEmpty() && currentState.composingText.isEmpty() -> {
-                        if (BuildConfig.DEBUG) {
-                            Log.d("EditorViewModel", "[Stage 56] Composing started, saving anchor: ${currentState.cursorPosition}")
-                        }
-                        currentState.cursorPosition
-                    }
-                    // 조합 종료: 비어있지 않은 문자열 → 빈 문자열
-                    text.isEmpty() -> {
-                        if (BuildConfig.DEBUG) {
-                            Log.d("EditorViewModel", "[Stage 56] Composing ended, clearing anchor")
-                        }
-                        null
-                    }
-                    // 조합 진행 중: anchor 유지
-                    else -> currentState.composingAnchorPosition
-                }
-
                 viewModel.updateViewState {
                     copy(
                         composingText = text,
-                        composingAnchorPosition = newAnchor,
                         renderVersion = renderVersion + 1
                     )
                 }

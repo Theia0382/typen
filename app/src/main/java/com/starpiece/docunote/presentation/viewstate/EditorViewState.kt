@@ -26,20 +26,6 @@ data class EditorViewState(
     val cursorPosition: DocumentPosition? = null,
     val selectionState: SelectionState? = null,
 
-    // DOCUNOTE-88 Stage 56: Composing Anchor Position
-    /**
-     * 한글 조합 시작 시점의 cursorPosition을 저장하여 ComposingTextLayer 렌더링 위치 고정
-     *
-     * Lifecycle:
-     * - null: 조합 중이 아님
-     * - non-null: 조합 시작 시점의 cursorPosition (조합이 끝날 때까지 유지)
-     *
-     * Purpose:
-     * - X 문제 해결: ComposingText가 항상 Paragraph 맨 앞에서 렌더링되는 문제 방지
-     * - 조합 진행 중 cursorPosition이 변경되어도 렌더링 위치는 anchor 기준으로 고정
-     */
-    val composingAnchorPosition: DocumentPosition? = null,
-
     // 한글 조합 중인 텍스트
     val composingText: String = "",
 
