@@ -380,8 +380,9 @@ class RenderingPipeline(
                 return@forEach
             }
 
-            // Paragraph 렌더링 (baseline 캐싱 포함)
-            renderParagraph(canvas, paragraph, bounds)
+            // Paragraph 렌더링 (baseline 캐싱 포함, baseline Y 반환)
+            val baselineY = renderParagraph(canvas, paragraph, bounds)
+            // Stage 58에서 composing text 렌더링 추가 예정
         }
 
         // 3.5. 손글씨 레이어 렌더링 (Phase 2+)
@@ -483,9 +484,13 @@ class RenderingPipeline(
      *
      * Paragraph의 모든 Run을 렌더링합니다.
      *
+     * Phase 5 개선:
+     * - baseline Y 좌표 반환 (Composing Text 렌더링에서 재사용)
+     *
      * @param canvas Android Canvas 객체
      * @param paragraph 렌더링할 Paragraph
      * @param bounds Paragraph의 EMU 좌표 경계
+     * @return Baseline Y 좌표 (픽셀)
      *
      * 플로우:
      * 1. Paragraph bounds → 화면 좌표 변환
@@ -510,11 +515,11 @@ class RenderingPipeline(
         canvas: Canvas,
         paragraph: Paragraph,
         bounds: RectEMU
-    ) {
+    ): Float {
         // 레이아웃 미계산 시 스킵
         if (bounds.isEmpty()) {
             Log.w("RenderingPipeline", "renderParagraph() - empty bounds")
-            return
+            return 0f
         }
 
         // ✅ 방안 C: calculateBaselineY() 메서드 사용
@@ -526,7 +531,7 @@ class RenderingPipeline(
         // Run이 없으면 렌더링 스킵 (baseline은 이미 캐시됨)
         if (paragraph.runs.isEmpty()) {
             Log.d("RenderingPipeline", "renderParagraph() - no runs, baseline cached: $baselineY")
-            return
+            return baselineY
         }
 
         // ✅ FIX: getParagraphScreenPosition() 사용 (DRY 준수)
@@ -570,6 +575,8 @@ class RenderingPipeline(
             // Phase 2: DrawingElement 처리
             // Phase 3: ImageElement, MathElement 처리
         }
+
+        return baselineY
     }
 
     /**
