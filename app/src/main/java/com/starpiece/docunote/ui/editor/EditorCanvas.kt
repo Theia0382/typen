@@ -34,7 +34,6 @@ import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
 import com.starpiece.docunote.ui.editor.layers.TextLayer
 import com.starpiece.docunote.ui.editor.layers.SelectionLayer
-import com.starpiece.docunote.ui.editor.layers.ComposingTextLayer
 import com.starpiece.docunote.ui.editor.layers.CursorLayer
 import com.starpiece.docunote.ui.editor.layers.InkLayer
 import com.starpiece.docunote.ui.editor.layers.TextGestureLayer
@@ -60,7 +59,7 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
  *
  * - BasicTextField 키보드 입력 처리
  * - IME Composing Text 처리 (KISS 알고리즘 적용)
- * - 5개 레이어 통합 (TextLayer, SelectionLayer, ComposingTextLayer, InkLayer, CursorLayer)
+ * - 4개 레이어 통합 (TextLayer, SelectionLayer, InkLayer, CursorLayer)
  * - HandwritingViewModel 통합
  * - Context Menu Long Press Gesture Detection
  * - Z-Order 제어
@@ -72,12 +71,11 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
  * - 단일 State 시스템
  * - Compose 네이티브 포커스 시스템
  *
- * ## Layer Z-Order
+ * ## Layer Z-Order (DOCUNOTE-88 Stage 59: ComposingTextLayer 제거)
  *
  * - Z=-1: BasicTextField (off-screen, IME only)
- * - Z=0: TextLayer (텍스트 렌더링)
+ * - Z=0: TextLayer (텍스트 렌더링, Composing Text inline 포함)
  * - Z=1: SelectionLayer (선택 영역 하이라이트)
- * - Z=1.5: ComposingTextLayer (한글 조합 중)
  * - Z=2: InkLayer (손글씨, InputMode.HandwritingInput 시)
  * - Z=3: CursorLayer (커서)
  * - Z=4: TextGestureLayer (터치 제스처, InputMode.TextInput 시)
@@ -169,11 +167,14 @@ fun EditorCanvas(
         }
     }
 
-    // Stage 13 Hotfix 3: 커서 이동 시 TextField 버퍼 리셋
+    // Stage 13 Hotfix 3, Stage 59: 커서 이동 시 TextField 버퍼 리셋
+    // Stage 59: 조합 중이 아닐 때만 리셋 (Stage 56 실패 원인 해결)
+    // Stage 56 실패 원인: 조합 중에도 setComposingText("")가 호출되어 anchor 클리어
     LaunchedEffect(editorViewState.cursorPosition) {
-        if (textFieldValue.text.isNotEmpty()) {
+        if (textFieldValue.text.isNotEmpty() &&
+            textInputViewState.composingText.isEmpty()) {
             if (BuildConfig.DEBUG) {
-                Log.d("EditorCanvas", "[Hotfix 3] Cursor moved, resetting TextField buffer")
+                Log.d("EditorCanvas", "[Stage 59] Cursor moved (not composing), resetting TextField buffer")
             }
             textFieldValue = TextFieldValue("")
             lastCommittedLength = 0
@@ -209,17 +210,8 @@ fun EditorCanvas(
             modifier = Modifier.zIndex(1f)
         )
 
-        // Stage 10, Stage 51, Stage 56: Z-Order 1.5 - ComposingTextLayer (한글 조합 중)
-        // Stage 51: PaintPool 추가 (Document와 동일한 fontSize 계산)
-        // Stage 56: composingAnchorPosition 추가 (X 문제 해결)
-        ComposingTextLayer(
-            composingText = textInputViewState.composingText,
-            cursorPosition = editorViewState.cursorPosition,
-            composingAnchorPosition = editorViewState.composingAnchorPosition,  // DOCUNOTE-88 Stage 56
-            positionCalculator = editorViewModel.positionCalculator,
-            paintPool = paintPool,
-            modifier = Modifier.zIndex(1.5f)
-        )
+        // DOCUNOTE-88 Stage 59: ComposingTextLayer 제거
+        // Composing Text는 이제 TextLayer에서 inline으로 렌더링됨 (Stage 57-58 완료)
 
         // Stage 2, Stage 28: Z-Order 2 - InkLayer (손글씨, HandwritingViewModel 통합)
         // Stage 28: detectTapGestures 제거 - 손글씨 입력 복구 (Stage 25 롤백)
@@ -332,14 +324,13 @@ fun EditorCanvas(
         )
     }
 
-    // Stage 16, Stage 25, Stage 35: Z-Order 검증 로그 (TextGestureLayer 조건부 렌더링)
+    // Stage 16, Stage 25, Stage 35, Stage 59: Z-Order 검증 로그
     SideEffect {
         if (BuildConfig.DEBUG) {
-            Log.d("EditorCanvas", "[Stage 35] Z-Order verification (Conditional layer rendering, inputMode parameter):")
+            Log.d("EditorCanvas", "[Stage 59] Z-Order verification (ComposingTextLayer 제거):")
             Log.d("EditorCanvas", "  - BasicTextField: zIndex=-1f (off-screen, IME only)")
-            Log.d("EditorCanvas", "  - TextLayer: zIndex=0f (텍스트 렌더링)")
+            Log.d("EditorCanvas", "  - TextLayer: zIndex=0f (텍스트 렌더링 + Composing Text inline, composingText='${textInputViewState.composingText}')")
             Log.d("EditorCanvas", "  - SelectionLayer: zIndex=1f (선택 영역 하이라이트)")
-            Log.d("EditorCanvas", "  - ComposingTextLayer: zIndex=1.5f (한글 조합 중, composingText='${textInputViewState.composingText}')")
             Log.d("EditorCanvas", "  - InkLayer: zIndex=2f (손글씨, InputMode=$inputMode, tapGesture=${inputMode == com.starpiece.docunote.presentation.input.InputMode.HandwritingInput})")
             Log.d("EditorCanvas", "  - CursorLayer: zIndex=3f (커서)")
             Log.d("EditorCanvas", "  - TextGestureLayer: zIndex=4f (${if (inputMode == com.starpiece.docunote.presentation.input.InputMode.TextInput) "ACTIVE" else "DISABLED"}, 터치 제스처 처리)")
