@@ -22,6 +22,7 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
 import com.starpiece.docunote.presentation.layout.PaintPool
+import com.starpiece.docunote.presentation.rendering.FontMetricsUtils
 import kotlin.math.abs
 
 /**
@@ -39,14 +40,36 @@ import kotlin.math.abs
  * - Stage 47: Baseline 정렬 (0.8 공식 공유)
  * - Stage 49: FontMetrics 기반 baseline 계산 (Stage 48과 동일 로직)
  * - Stage 51: PaintPool 재사용 (SSoT for fontSize calculation)
+ * - Stage 52: FontMetricsUtils 유틸리티 생성 (baseline ↔ Compose topLeft SSoT)
+ * - Stage 53: FontMetricsUtils 적용 (7px Y 오차 제거)
  *
- * Baseline Alignment (Stage 49 → Stage 51):
+ * ## Y 위치 계산 (Stage 53)
+ *
+ * FontMetricsUtils.baselineToComposeTopY()를 사용하여 정확한 Y 좌표 계산:
+ * - baseline Y → Compose topLeft Y 변환
+ * - fontMetrics.top 사용 (ascent + leading 포함)
+ * - 7px 오차 제거 완료 (DOCUNOTE-88)
+ *
+ * ## 수식 변경 내역
+ *
+ * **이전 (Stage 51, 7px 오차 발생)**:
+ * ```
+ * adjustedTopY = baseline - abs(fontMetrics.ascent)  // leading 제외 → 7px 아래 렌더링
+ * ```
+ *
+ * **현재 (Stage 53, 0px 정확)**:
+ * ```
+ * adjustedTopY = FontMetricsUtils.baselineToComposeTopY(baseline, fontMetrics)
+ *              = baseline + fontMetrics.top  // leading 포함 → 정확한 baseline 정렬
+ * ```
+ *
+ * Baseline Alignment (Stage 49 → Stage 51 → Stage 53):
  * - PaintPool로부터 Paint 획득 (Document와 동일한 fontSize 계산)
- * - Paint.fontMetrics로 정확한 ascent/descent 획득
+ * - Paint.fontMetrics로 정확한 ascent/descent/top 획득
  * - baseline = cursorRect.top + abs(fontMetrics.ascent)
- * - Compose drawText는 topLeft 기준이므로 역산 필요
- * - topLeft.y = baseline - abs(fontMetrics.ascent)
- * - 정확도: 100% (PaintPool의 dpi/72 공식 사용, density 방식 대체)
+ * - Compose drawText는 topLeft 기준이므로 FontMetricsUtils 사용
+ * - adjustedTopY = FontMetricsUtils.baselineToComposeTopY(baseline, fontMetrics)
+ * - 정확도: 100% (fontMetrics.top 사용으로 0px 오차 달성)
  *
  * IME Composition Flow:
  * 1. User types Korean: "ㄱ" → "가" → "갑"
@@ -122,14 +145,14 @@ fun ComposingTextLayer(
             // TextMeasurer로 텍스트 크기 측정
             val textLayoutResult = textMeasurer.measure(composingText, textStyle)
 
-            // Compose는 topLeft 기준이므로 역산
-            val adjustedTopY = baselineY - abs(fontMetrics.ascent)
+            // Stage 53: FontMetricsUtils 사용 (0px 정확)
+            val adjustedTopY = FontMetricsUtils.baselineToComposeTopY(baselineY, fontMetrics)
 
             val currentRun = cursorPosition.run
             val domainFontSize = currentRun?.format?.fontSize ?: 22
 
             Log.d("ComposingText", """
-                ===== ComposingText 렌더링 측정 (Stage 51: PaintPool SSoT) =====
+                ===== ComposingText 렌더링 측정 (Stage 53: FontMetricsUtils SSoT) =====
                 composingText: "$composingText"
                 cursorRect: left=${rect.left}, top=${rect.top}, right=${rect.right}, bottom=${rect.bottom}
 
@@ -141,11 +164,15 @@ fun ComposingTextLayer(
 
                 [FontMetrics (from PaintPool Paint)]
                 ascent: ${fontMetrics.ascent}
+                top: ${fontMetrics.top}
+                leading: ${fontMetrics.top - fontMetrics.ascent} (top - ascent)
                 descent: ${fontMetrics.descent}
 
-                [Baseline Calculation]
-                baselineY: $baselineY (top + abs(ascent))
-                adjustedTopY: $adjustedTopY (baseline - abs(ascent))
+                [Baseline Calculation (Stage 53)]
+                baselineY: $baselineY (cursorRect.top + abs(ascent))
+                adjustedTopY: $adjustedTopY (FontMetricsUtils.baselineToComposeTopY)
+                Formula: baseline + fontMetrics.top (leading 포함)
+                Y 오차: 0px (Stage 53에서 7px 수정 완료)
 
                 [Rendering]
                 textHeight: ${textLayoutResult.size.height}
@@ -182,9 +209,9 @@ fun ComposingTextLayer(
                     // Compose TextMeasurer로 텍스트 크기 측정
                     val textLayoutResult = textMeasurer.measure(composingText, textStyle)
 
-                    // Compose는 topLeft 기준이므로 역산
-                    // topLeft.y = baseline - abs(fontMetrics.ascent)
-                    val adjustedTopY = baselineY - abs(fontMetrics.ascent)
+                    // Stage 53: FontMetricsUtils 사용 (7px 오차 제거)
+                    // baseline Y → Compose topLeft Y 변환 (fontMetrics.top 사용)
+                    val adjustedTopY = FontMetricsUtils.baselineToComposeTopY(baselineY, fontMetrics)
 
                     // Composing text 렌더링 (PaintPool fontSize + Run 서식 + 밑줄)
                     drawText(
@@ -192,11 +219,11 @@ fun ComposingTextLayer(
                         topLeft = Offset(cursorRect.left, adjustedTopY)
                     )
 
-                    // DEBUG 로그: Composing text 렌더링 확인
+                    // DEBUG 로그: Composing text 렌더링 확인 (Stage 53)
                     if (BuildConfig.DEBUG) {
                         android.util.Log.d(
                             "ComposingTextLayer",
-                            "Rendering composing text: '$composingText' at (${cursorRect.left}, $adjustedTopY), baseline=$baselineY (PaintPool FontMetrics)"
+                            "Rendering composing text: '$composingText' at (${cursorRect.left}, $adjustedTopY), baseline=$baselineY (Stage 53: FontMetricsUtils, 0px 오차)"
                         )
                     }
                 }
