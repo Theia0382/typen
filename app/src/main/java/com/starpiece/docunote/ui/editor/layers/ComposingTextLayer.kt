@@ -42,14 +42,6 @@ import kotlin.math.abs
  * - Stage 51: PaintPool 재사용 (SSoT for fontSize calculation)
  * - Stage 52: FontMetricsUtils 유틸리티 생성 (baseline ↔ Compose topLeft SSoT)
  * - Stage 53: FontMetricsUtils 적용 (7px Y 오차 제거)
- * - Stage 56: Composing Anchor Position (X 문제 해결)
- *
- * ## X 문제 해결 (Stage 56)
- *
- * composingAnchorPosition 도입:
- * - 조합 시작 시점의 cursorPosition 저장
- * - 조합 진행 중 cursorPosition이 변경되어도 렌더링 위치 고정
- * - 우선순위: composingAnchorPosition > cursorPosition
  *
  * ## Y 위치 계산 (Stage 53)
  *
@@ -97,7 +89,6 @@ import kotlin.math.abs
  *
  * @param composingText 조합 중인 텍스트 (빈 문자열이면 렌더링 스킵)
  * @param cursorPosition 커서 위치 (null이면 렌더링 스킵)
- * @param composingAnchorPosition 조합 시작 시점의 cursorPosition (Stage 56, X 문제 해결)
  * @param positionCalculator 좌표 계산기 (DocumentPosition → Rect 변환)
  * @param paintPool Paint 풀 (Stage 51: SSoT for fontSize)
  * @param modifier Compose Modifier
@@ -106,7 +97,6 @@ import kotlin.math.abs
 fun ComposingTextLayer(
     composingText: String,
     cursorPosition: DocumentPosition?,
-    composingAnchorPosition: DocumentPosition?,  // DOCUNOTE-88 Stage 56
     positionCalculator: PositionCalculator,
     paintPool: PaintPool,
     modifier: Modifier = Modifier
@@ -144,38 +134,33 @@ fun ComposingTextLayer(
     }
 
     // Stage 51: PaintPool 기반 fontSize 계산 로깅
-    LaunchedEffect(composingText, cursorPosition, composingAnchorPosition, paint.textSize) {
+    LaunchedEffect(composingText, cursorPosition, paint.textSize) {
         if (BuildConfig.DEBUG && composingText.isNotEmpty() && cursorPosition != null) {
-            // DOCUNOTE-88 Stage 56: Composing Anchor Position 우선 사용
-            val anchorPosition = composingAnchorPosition ?: cursorPosition
-
             // Stage 54: cursorPosition 상세 진단 로깅 (X 문제 원인 진단)
             Log.d("ComposingText", """
-                ===== Stage 56: Anchor Position 우선 사용 =====
+                ===== Stage 54: cursorPosition 상세 진단 =====
                 cursorPosition: $cursorPosition
-                composingAnchorPosition: $composingAnchorPosition
-                anchorPosition (used): $anchorPosition
-                - paragraph.id: ${anchorPosition.paragraph.id}
-                - run: ${anchorPosition.run}
-                - offset: ${anchorPosition.offset}
+                - paragraph.id: ${cursorPosition.paragraph.id}
+                - run: ${cursorPosition.run}
+                - offset: ${cursorPosition.offset}
 
                 Paragraph 정보:
-                - paragraph.runs.size: ${anchorPosition.paragraph.runs.size}
+                - paragraph.runs.size: ${cursorPosition.paragraph.runs.size}
                 - runs 목록:
-                ${anchorPosition.paragraph.runs.mapIndexed { index, run ->
+                ${cursorPosition.paragraph.runs.mapIndexed { index, run ->
                     "  [$index] text=\"${run.text}\", format=${run.format}"
                 }.joinToString("\n")}
 
                 Run 위치 확인:
-                - anchorPosition.run == runs[0]? ${anchorPosition.run === anchorPosition.paragraph.runs.firstOrNull()}
-                - anchorPosition.run in runs? ${anchorPosition.run in anchorPosition.paragraph.runs}
+                - cursorPosition.run == runs[0]? ${cursorPosition.run === cursorPosition.paragraph.runs.firstOrNull()}
+                - cursorPosition.run in runs? ${cursorPosition.run in cursorPosition.paragraph.runs}
 
                 calculateCursorRect 입력:
-                - 전달된 anchorPosition: $anchorPosition
+                - 전달된 cursorPosition: $cursorPosition
                 =============================================
             """.trimIndent())
 
-            val rect = positionCalculator.calculateCursorRect(anchorPosition)
+            val rect = positionCalculator.calculateCursorRect(cursorPosition)
 
             // Stage 51: PaintPool Paint 사용 (SSoT)
             val fontMetrics = paint.fontMetrics
@@ -238,16 +223,8 @@ fun ComposingTextLayer(
             .drawBehind {
                 // 조건부 렌더링: composingText가 비어있거나 cursorPosition이 null이면 스킵
                 if (composingText.isNotEmpty() && cursorPosition != null) {
-                    // DOCUNOTE-88 Stage 56: Composing Anchor Position 우선 사용
-                    // 조합 중이면 anchor 사용, 아니면 cursorPosition 사용
-                    val anchorPosition = composingAnchorPosition ?: cursorPosition
-
-                    if (BuildConfig.DEBUG) {
-                        Log.d("ComposingTextLayer", "[Stage 56] Using anchor=${composingAnchorPosition != null}, position=$anchorPosition")
-                    }
-
                     // PositionCalculator.calculateCursorRect() 통합 (CursorLayer와 동일 패턴)
-                    val cursorRect = positionCalculator.calculateCursorRect(anchorPosition)
+                    val cursorRect = positionCalculator.calculateCursorRect(cursorPosition)
 
                     // Stage 51: PaintPool Paint 사용 (SSoT for FontMetrics)
                     val fontMetrics = paint.fontMetrics
