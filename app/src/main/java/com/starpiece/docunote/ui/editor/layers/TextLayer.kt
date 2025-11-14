@@ -6,6 +6,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -63,8 +64,13 @@ fun TextLayer(
     document: Document,
     getParagraphBounds: (Paragraph) -> RectEMU,
     renderingViewModel: com.starpiece.docunote.presentation.viewmodel.RenderingViewModel,
+    textInputViewModel: com.starpiece.docunote.presentation.viewmodel.TextInputViewModel? = null,
+    cursorPosition: com.starpiece.docunote.domain.layout.model.DocumentPosition? = null,
     modifier: Modifier = Modifier
 ) {
+    // DOCUNOTE-88 Stage 58: Composing Text State 수집
+    val textInputViewState = textInputViewModel?.inputState?.collectAsState()?.value
+
     // Task 1.1: Recomposition 추적
     val recompositionCount = remember { mutableIntStateOf(0) }
     SideEffect {
@@ -75,6 +81,7 @@ fun TextLayer(
                     "paragraph=${editorState.cursorPosition.paragraph}, " +
                     "offset=${editorState.cursorPosition.offset}")
             Log.d(TAG, "  - document: sections=${document.sections.size}")
+            Log.d(TAG, "  - composingText: ${textInputViewState?.composingText ?: "(none)"}")
         }
     }
 
@@ -134,11 +141,14 @@ fun TextLayer(
             renderingViewModel.renderingPipeline.updateViewport(viewport)
 
             // Task 1.3: Document 렌더링 (텍스트 + 선택 영역)
+            // DOCUNOTE-88 Stage 58: Composing Text inline 렌더링 추가
             renderingViewModel.renderingPipeline.renderDocumentOnly(
                 nativeCanvas,
                 document,
                 getParagraphBounds,
-                editorState.selection
+                editorState.selection,
+                composingText = textInputViewState?.composingText ?: "",
+                composingPosition = cursorPosition.takeIf { textInputViewState?.composingText?.isNotEmpty() == true }
             )
 
             if (BuildConfig.DEBUG) {

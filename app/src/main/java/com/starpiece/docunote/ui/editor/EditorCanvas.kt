@@ -187,6 +187,7 @@ fun EditorCanvas(
     // Stage 16: Box는 레이어 컨테이너로만 사용 (제스처 처리는 TextGestureLayer로 이동)
     Box(modifier = modifier.fillMaxSize()) {
         // Task 5.1: Z-Order 0 - TextLayer (텍스트 렌더링)
+        // DOCUNOTE-88 Stage 58: TextInputViewModel 전달 (Composing Text inline 렌더링)
         if (editorState != null) {
             TextLayer(
                 editorState = editorState,
@@ -195,6 +196,8 @@ fun EditorCanvas(
                     editorViewModel.layoutEngine.getParagraphBounds(paragraph)
                 },
                 renderingViewModel = renderingViewModel,
+                textInputViewModel = textInputViewModel,  // Stage 58: Composing Text 지원
+                cursorPosition = editorViewState.cursorPosition,  // Stage 58: DocumentPosition 전달
                 modifier = Modifier.zIndex(0f)
             )
         }

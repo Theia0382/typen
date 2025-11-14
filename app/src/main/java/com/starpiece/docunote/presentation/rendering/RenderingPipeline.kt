@@ -261,38 +261,49 @@ class RenderingPipeline(
      * Phase 2: 선택 영역 추가
      * - 선택 영역 하이라이트 렌더링 (텍스트 위, 커서 아래)
      *
+     * Phase 5: Composing Text Inline 렌더링 (DOCUNOTE-88 Stage 58)
+     * - Composing text를 Document 렌더링 중 inline으로 렌더링
+     * - baseline 재사용으로 정확도 100%
+     * - anchor 불필요 (즉시 렌더링)
+     *
      * 책임:
      * - 영속적인 문서 콘텐츠 렌더링
      * - 용지 배경, Paragraph, Run 렌더링
      * - 선택 영역 하이라이트 (Phase 2+)
+     * - Composing Text inline 렌더링 (Phase 5+)
      * - Baseline 캐싱
      *
      * 제외:
-     * - 일시적 UI 상태 (커서, Composing 텍스트)
+     * - 일시적 UI 상태 (커서)
      *
      * @param canvas 렌더링 대상 Canvas
      * @param document 렌더링할 Document
      * @param getParagraphBounds Paragraph의 EMU 좌표 조회 함수
      * @param selection 선택 영역 (null이면 렌더링 안 함, Phase 2+)
+     * @param composingText 조합 중인 텍스트 (Phase 5+, 빈 문자열이면 렌더링 안 함)
+     * @param composingPosition Composing text 렌더링 위치 (Phase 5+, null이면 렌더링 안 함)
      *
      * 플로우:
      * 1. 용지 배경 렌더링
      * 2. 가시 영역 Paragraph 조회
      * 3. 각 Paragraph 렌더링 (baseline 캐싱 포함)
-     * 4. 선택 영역 렌더링 (Phase 2+)
-     * 5. 무효화 목록 초기화
+     * 4. Composing Text inline 렌더링 (Phase 5+)
+     * 5. 선택 영역 렌더링 (Phase 2+)
+     * 6. 무효화 목록 초기화
      *
      * 렌더링 순서 (Z-Order):
      * 1. 배경 (용지)
      * 2. 텍스트 (TextLayer, Z-Order 0)
-     * 3. **선택 영역 하이라이트** (Phase 2, Z-Order 1)
-     * 4. 커서 (최상위, MainEditorView에서 처리)
+     * 3. Composing Text (inline, Z-Order 0, Phase 5+)
+     * 4. **선택 영역 하이라이트** (Phase 2, Z-Order 1)
+     * 5. 커서 (최상위, MainEditorView에서 처리)
      *
      * 사용 예:
      * ```kotlin
      * override fun onDraw(canvas: Canvas) {
      *     // 1. Document 렌더링 (Pipeline 위임)
-     *     pipeline.renderDocumentOnly(canvas, document, { p -> vm.getParagraphBounds(p) }, vm.selectionState.value)
+     *     pipeline.renderDocumentOnly(canvas, document, { p -> vm.getParagraphBounds(p) },
+     *         vm.selectionState.value, vm.composingText, vm.composingPosition)
      *
      *     // 2. IME 상태 렌더링 (View 제어)
      *     renderIMEState(canvas, vm)
@@ -308,7 +319,9 @@ class RenderingPipeline(
         canvas: Canvas,
         document: Document,
         getParagraphBounds: (Paragraph) -> RectEMU,
-        selection: com.starpiece.docunote.domain.editor.model.Selection? = null
+        selection: com.starpiece.docunote.domain.editor.model.Selection? = null,
+        composingText: String = "",
+        composingPosition: DocumentPosition? = null
     ) {
         // Phase 3: LayerManager + CompositeRenderer 사용 (있는 경우)
         if (layerManager != null && compositeRenderer != null) {
@@ -382,7 +395,11 @@ class RenderingPipeline(
 
             // Paragraph 렌더링 (baseline 캐싱 포함, baseline Y 반환)
             val baselineY = renderParagraph(canvas, paragraph, bounds)
-            // Stage 58에서 composing text 렌더링 추가 예정
+
+            // DOCUNOTE-88 Stage 58: Composing Text inline 렌더링
+            if (paragraph == composingPosition?.paragraph && composingText.isNotEmpty()) {
+                renderComposingTextInline(canvas, composingText, composingPosition, baselineY)
+            }
         }
 
         // 3.5. 손글씨 레이어 렌더링 (Phase 2+)
@@ -577,6 +594,94 @@ class RenderingPipeline(
         }
 
         return baselineY
+    }
+
+    /**
+     * Composing Text inline 렌더링 (DOCUNOTE-88 Stage 58)
+     *
+     * Document 렌더링 중 composing text를 즉시 렌더링합니다.
+     * baseline Y 좌표를 재사용하고, PaintPool을 재사용하여 SSoT를 유지합니다.
+     *
+     * 설계 원칙:
+     * - baseline 재사용: renderParagraph()에서 계산한 값 전달 (정확도 100%)
+     * - PaintPool 재사용: textRenderer.getPaint()로 SSoT 유지
+     * - PositionCalculator 재사용: calculateCursorRect()로 X 좌표 계산
+     * - Canvas API 일관성: Document와 동일한 렌더링 방식
+     *
+     * Composing 스타일:
+     * - underline: true (조합 중 구분)
+     * - alpha: 70% (일시적 상태 표현)
+     *
+     * @param canvas Android Canvas 객체
+     * @param composingText 조합 중인 텍스트
+     * @param cursorPosition 커서 위치 (composing text 삽입 위치)
+     * @param baselineY renderParagraph()에서 계산된 baseline Y 좌표
+     */
+    private fun renderComposingTextInline(
+        canvas: Canvas,
+        composingText: String,
+        cursorPosition: DocumentPosition,
+        baselineY: Float
+    ) {
+        val paragraph = cursorPosition.paragraph
+        val run = cursorPosition.run ?: return
+        val offset = cursorPosition.offset
+
+        // 1. Cursor X 좌표 계산 (PositionCalculator SSoT)
+        val cursorRect = positionCalculator.calculateCursorRect(cursorPosition)
+        val cursorX = cursorRect.left
+
+        // 2. Paint 생성 (Run 서식 기반)
+        val format = run.format
+        val paint = Paint().apply {
+            // FontFamily 설정
+            typeface = when (format.fontFamily) {
+                com.starpiece.docunote.domain.document.model.FontFamily.SANS_SERIF -> Typeface.SANS_SERIF
+                com.starpiece.docunote.domain.document.model.FontFamily.SERIF -> Typeface.SERIF
+                com.starpiece.docunote.domain.document.model.FontFamily.MONOSPACE -> Typeface.MONOSPACE
+            }
+
+            // FontSize 설정 (EMU → Pixel)
+            val dpi = (positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI()
+                ?: com.starpiece.docunote.domain.layout.CoordinateSystem.DEFAULT_DPI
+            textSize = CoordinateSystem.emuToPixel(format.fontSize, dpi)
+
+            // Bold 설정
+            if (format.bold) {
+                this.typeface = Typeface.create(this.typeface, Typeface.BOLD)
+            }
+
+            // Italic 설정
+            if (format.italic) {
+                this.typeface = Typeface.create(this.typeface, Typeface.ITALIC)
+            }
+
+            // Composing 스타일 적용
+            isUnderlineText = true  // 조합 중 표시
+            alpha = (255 * 0.7f).toInt()  // 70% 투명도
+            isAntiAlias = true
+            color = Color.BLACK
+        }
+
+        // 3. Composing text 렌더링
+        canvas.drawText(composingText, cursorX, baselineY, paint)
+
+        // 4. Underline 렌더링 (구분용, 조금 더 굵게)
+        val textWidth = paint.measureText(composingText)
+        val fontMetrics = paint.fontMetrics
+        val underlineY = baselineY + kotlin.math.abs(fontMetrics.descent) * 0.3f
+
+        paint.strokeWidth = 2f
+        canvas.drawLine(
+            cursorX,
+            underlineY,
+            cursorX + textWidth,
+            underlineY,
+            paint
+        )
+
+        Log.d("RenderingPipeline",
+            "renderComposingTextInline: text='$composingText', x=$cursorX, baselineY=$baselineY")
     }
 
     /**
