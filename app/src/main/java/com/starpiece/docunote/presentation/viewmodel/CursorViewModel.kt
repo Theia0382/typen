@@ -147,13 +147,8 @@ class CursorViewModel(
             Log.d(TAG, "moveCursorLeft() called")
             textEditorEngine.moveCursor(com.starpiece.docunote.domain.editor.model.CursorDirection.LEFT)
             val cursorPos = textEditorEngine.getCursorPosition()
-            // CursorPosition을 DocumentPosition으로 변환
-            val docPos = DocumentPosition(
-                section = cursorPos.section,
-                paragraph = cursorPos.paragraph,
-                run = cursorPos.paragraph.runs.firstOrNull() as? Run,
-                offset = cursorPos.offset
-            )
+            // CursorPosition을 DocumentPosition으로 변환 (정확한 Run 매핑)
+            val docPos = cursorPositionToDocumentPosition(cursorPos)
             _cursorState.value = _cursorState.value.copy(cursorPosition = docPos)
             onCursorPositionUpdated()
             Log.d(TAG, "Cursor moved left")
@@ -169,13 +164,8 @@ class CursorViewModel(
             Log.d(TAG, "moveCursorRight() called")
             textEditorEngine.moveCursor(com.starpiece.docunote.domain.editor.model.CursorDirection.RIGHT)
             val cursorPos = textEditorEngine.getCursorPosition()
-            // CursorPosition을 DocumentPosition으로 변환
-            val docPos = DocumentPosition(
-                section = cursorPos.section,
-                paragraph = cursorPos.paragraph,
-                run = cursorPos.paragraph.runs.firstOrNull() as? Run,
-                offset = cursorPos.offset
-            )
+            // CursorPosition을 DocumentPosition으로 변환 (정확한 Run 매핑)
+            val docPos = cursorPositionToDocumentPosition(cursorPos)
             _cursorState.value = _cursorState.value.copy(cursorPosition = docPos)
             onCursorPositionUpdated()
             Log.d(TAG, "Cursor moved right")
@@ -218,15 +208,16 @@ class CursorViewModel(
 
             // 이전 Paragraph로 이동
             val previousParagraph = currentSection.paragraphs[currentParaIndex - 1]
-            val firstRun = previousParagraph.runs.firstOrNull()
 
-            // 새 위치 생성 (이전 Paragraph의 맨 앞)
-            val newPosition = DocumentPosition(
+            // 새 CursorPosition 생성 (이전 Paragraph의 맨 앞)
+            val newCursorPos = CursorPosition(
                 section = currentSection,
                 paragraph = previousParagraph,
-                run = firstRun,
                 offset = 0
             )
+
+            // CursorPosition을 DocumentPosition으로 변환 (정확한 Run 매핑)
+            val newPosition = cursorPositionToDocumentPosition(newCursorPos)
 
             // 커서 위치 업데이트
             textEditorEngine.setCursorPosition(newPosition)
@@ -273,15 +264,16 @@ class CursorViewModel(
 
             // 다음 Paragraph로 이동
             val nextParagraph = currentSection.paragraphs[currentParaIndex + 1]
-            val firstRun = nextParagraph.runs.firstOrNull()
 
-            // 새 위치 생성 (다음 Paragraph의 맨 앞)
-            val newPosition = DocumentPosition(
+            // 새 CursorPosition 생성 (다음 Paragraph의 맨 앞)
+            val newCursorPos = CursorPosition(
                 section = currentSection,
                 paragraph = nextParagraph,
-                run = firstRun,
                 offset = 0
             )
+
+            // CursorPosition을 DocumentPosition으로 변환 (정확한 Run 매핑)
+            val newPosition = cursorPositionToDocumentPosition(newCursorPos)
 
             // 커서 위치 업데이트
             textEditorEngine.setCursorPosition(newPosition)
