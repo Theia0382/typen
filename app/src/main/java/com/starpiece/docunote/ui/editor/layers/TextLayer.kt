@@ -8,7 +8,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
@@ -19,6 +21,7 @@ import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.editor.model.EditorState
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.util.PerformanceMonitor
+import com.starpiece.docunote.presentation.viewstate.TextInputViewState
 
 /**
  * TextLayer Composable (Phase 4 Stage 1 - Task 1.1-1.3)
@@ -69,7 +72,13 @@ fun TextLayer(
     modifier: Modifier = Modifier
 ) {
     // DOCUNOTE-88 Stage 58: Composing Text State 수집
-    val textInputViewState = textInputViewModel?.inputState?.collectAsState()?.value
+    // DOCUNOTE-88 Stage 68: State<TextInputViewState?>으로 변경
+    // - collectAsState()로 State<T> 반환받음
+    // - remember { mutableStateOf(null) }로 null fallback 제공
+    // - Compose가 자동으로 State 변경 추적 및 Recomposition 트리거
+    val textInputViewState: State<TextInputViewState?> =
+        textInputViewModel?.inputState?.collectAsState()
+            ?: remember { mutableStateOf(null) }
 
     // Task 1.1: Recomposition 추적
     val recompositionCount = remember { mutableIntStateOf(0) }
@@ -81,7 +90,7 @@ fun TextLayer(
                     "paragraph=${editorState.cursorPosition.paragraph}, " +
                     "offset=${editorState.cursorPosition.offset}")
             Log.d(TAG, "  - document: sections=${document.sections.size}")
-            Log.d(TAG, "  - composingText: ${textInputViewState?.composingText ?: "(none)"}")
+            Log.d(TAG, "  - composingText: ${textInputViewState.value?.composingText ?: "(none)"}")
         }
     }
 
@@ -143,9 +152,10 @@ fun TextLayer(
             // Task 1.3: Document 렌더링 (텍스트 + 선택 영역)
             // DOCUNOTE-88 Stage 58: Composing Text inline 렌더링 추가
             // DOCUNOTE-88 Stage 62-1: DEBUG 로그 (State 전달 확인)
-            if (BuildConfig.DEBUG && textInputViewState?.composingText?.isNotEmpty() == true) {
+            // DOCUNOTE-88 Stage 68: State delegation .value 접근 추가
+            if (BuildConfig.DEBUG && textInputViewState.value?.composingText?.isNotEmpty() == true) {
                 Log.d(TAG, "[Stage 62 Debug] " +
-                    "composingText='${textInputViewState?.composingText}', " +
+                    "composingText='${textInputViewState.value?.composingText}', " +
                     "cursorPosition=$cursorPosition")
             }
 
@@ -154,8 +164,8 @@ fun TextLayer(
                 document,
                 getParagraphBounds,
                 editorState.selection,
-                composingText = textInputViewState?.composingText ?: "",
-                composingPosition = cursorPosition.takeIf { textInputViewState?.composingText?.isNotEmpty() == true }
+                composingText = textInputViewState.value?.composingText ?: "",
+                composingPosition = cursorPosition.takeIf { textInputViewState.value?.composingText?.isNotEmpty() == true }
             )
 
             if (BuildConfig.DEBUG) {
