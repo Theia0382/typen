@@ -392,34 +392,24 @@ class RenderingPipeline(
         visibleParagraphs.forEach { paragraph ->
             val bounds = getParagraphBounds(paragraph)
 
-            // DOCUNOTE-88 Stage 62-1: DEBUG 로그 (조건문 검증)
-            if (BuildConfig.DEBUG && composingText.isNotEmpty()) {
-                Log.d("RenderingPipeline", "[Stage 62 Debug] " +
-                    "composingText='$composingText', " +
-                    "composingPosition=$composingPosition, " +
-                    "paragraph.id=${paragraph.id}, " +
-                    "composingPosition?.paragraph?.id=${composingPosition?.paragraph?.id}, " +
-                    "id_match=${paragraph.id == composingPosition?.paragraph?.id}, " +
-                    "equals_match=${paragraph == composingPosition?.paragraph}")
-            }
-
             if (bounds.isEmpty()) {
                 Log.w("RenderingPipeline", "renderDocumentOnly() - skipping paragraph with empty bounds")
                 return@forEach
             }
 
-            // Paragraph 렌더링 (baseline 캐싱 포함, baseline Y 반환)
-            val baselineY = renderParagraph(canvas, paragraph, bounds)
-
-            // DOCUNOTE-88 Stage 62: Composing Text inline 렌더링 (id 비교로 수정)
-            if (composingText.isNotEmpty() &&
-                composingPosition != null &&
-                paragraph.id == composingPosition.paragraph.id) {
+            // DOCUNOTE-88 Stage 70: True Inline 방식 적용
+            // Composing text를 Paragraph에 주입 후 한 번에 렌더링
+            val paragraphToRender = if (shouldInjectComposing(paragraph, composingPosition, composingText)) {
                 if (BuildConfig.DEBUG) {
-                    Log.d("RenderingPipeline", "[Stage 62] Calling renderComposingTextInline()")
+                    Log.d("RenderingPipeline", "[Stage 70] Injecting composing text: '$composingText'")
                 }
-                renderComposingTextInline(canvas, composingText, composingPosition, baselineY)
+                injectComposingText(paragraph, composingText, composingPosition!!)
+            } else {
+                paragraph
             }
+
+            // Paragraph 렌더링 (composing text 포함 또는 원본)
+            renderParagraph(canvas, paragraphToRender, bounds)
         }
 
         // 3.5. 손글씨 레이어 렌더링 (Phase 2+)
@@ -614,6 +604,32 @@ class RenderingPipeline(
         }
 
         return baselineY
+    }
+
+    /**
+     * Composing Text 주입 여부 판단 (DOCUNOTE-88 Stage 70)
+     *
+     * renderDocumentOnly()에서 특정 Paragraph에 composing text를 주입할지 여부를 판단합니다.
+     * True Inline 방식의 가드 조건입니다.
+     *
+     * 판단 기준:
+     * - composingText가 비어있지 않음
+     * - composingPosition이 null이 아님
+     * - 현재 paragraph가 composingPosition의 target paragraph와 동일
+     *
+     * @param paragraph 현재 렌더링할 Paragraph
+     * @param composingPosition Composing text의 위치 정보 (null이면 false)
+     * @param composingText 조합 중인 텍스트 (빈 문자열이면 false)
+     * @return Composing text를 주입해야 하면 true, 아니면 false
+     */
+    private fun shouldInjectComposing(
+        paragraph: Paragraph,
+        composingPosition: DocumentPosition?,
+        composingText: String
+    ): Boolean {
+        return composingText.isNotEmpty() &&
+               composingPosition != null &&
+               composingPosition.paragraph == paragraph
     }
 
     /**
