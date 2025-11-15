@@ -392,34 +392,24 @@ class RenderingPipeline(
         visibleParagraphs.forEach { paragraph ->
             val bounds = getParagraphBounds(paragraph)
 
-            // DOCUNOTE-88 Stage 62-1: DEBUG 로그 (조건문 검증)
-            if (BuildConfig.DEBUG && composingText.isNotEmpty()) {
-                Log.d("RenderingPipeline", "[Stage 62 Debug] " +
-                    "composingText='$composingText', " +
-                    "composingPosition=$composingPosition, " +
-                    "paragraph.id=${paragraph.id}, " +
-                    "composingPosition?.paragraph?.id=${composingPosition?.paragraph?.id}, " +
-                    "id_match=${paragraph.id == composingPosition?.paragraph?.id}, " +
-                    "equals_match=${paragraph == composingPosition?.paragraph}")
-            }
-
             if (bounds.isEmpty()) {
                 Log.w("RenderingPipeline", "renderDocumentOnly() - skipping paragraph with empty bounds")
                 return@forEach
             }
 
-            // Paragraph 렌더링 (baseline 캐싱 포함, baseline Y 반환)
-            val baselineY = renderParagraph(canvas, paragraph, bounds)
-
-            // DOCUNOTE-88 Stage 62: Composing Text inline 렌더링 (id 비교로 수정)
-            if (composingText.isNotEmpty() &&
-                composingPosition != null &&
-                paragraph.id == composingPosition.paragraph.id) {
+            // DOCUNOTE-88 Stage 70: True Inline 방식 적용
+            // Composing text를 Paragraph에 주입 후 한 번에 렌더링
+            val paragraphToRender = if (shouldInjectComposing(paragraph, composingPosition, composingText)) {
                 if (BuildConfig.DEBUG) {
-                    Log.d("RenderingPipeline", "[Stage 62] Calling renderComposingTextInline()")
+                    Log.d("RenderingPipeline", "[Stage 70] Injecting composing text: '$composingText'")
                 }
-                renderComposingTextInline(canvas, composingText, composingPosition, baselineY)
+                injectComposingText(paragraph, composingText, composingPosition!!)
+            } else {
+                paragraph
             }
+
+            // Paragraph 렌더링 (composing text 포함 또는 원본)
+            renderParagraph(canvas, paragraphToRender, bounds)
         }
 
         // 3.5. 손글씨 레이어 렌더링 (Phase 2+)
@@ -617,144 +607,123 @@ class RenderingPipeline(
     }
 
     /**
-     * Composing Text inline 렌더링 (DOCUNOTE-88 Stage 58)
+     * Composing Text 주입 여부 판단 (DOCUNOTE-88 Stage 70)
      *
-     * Document 렌더링 중 composing text를 즉시 렌더링합니다.
-     * baseline Y 좌표를 재사용하고, PaintPool을 재사용하여 SSoT를 유지합니다.
+     * renderDocumentOnly()에서 특정 Paragraph에 composing text를 주입할지 여부를 판단합니다.
+     * True Inline 방식의 가드 조건입니다.
      *
-     * 설계 원칙:
-     * - baseline 재사용: renderParagraph()에서 계산한 값 전달 (정확도 100%)
-     * - PaintPool 재사용: textRenderer.getPaint()로 SSoT 유지
-     * - PositionCalculator 재사용: calculateCursorRect()로 X 좌표 계산
-     * - Canvas API 일관성: Document와 동일한 렌더링 방식
+     * 판단 기준:
+     * - composingText가 비어있지 않음
+     * - composingPosition이 null이 아님
+     * - 현재 paragraph가 composingPosition의 target paragraph와 동일
      *
-     * Composing 스타일:
-     * - underline: true (조합 중 구분)
-     * - alpha: 70% (일시적 상태 표현)
-     *
-     * @param canvas Android Canvas 객체
-     * @param composingText 조합 중인 텍스트
-     * @param cursorPosition 커서 위치 (composing text 삽입 위치)
-     * @param baselineY renderParagraph()에서 계산된 baseline Y 좌표
+     * @param paragraph 현재 렌더링할 Paragraph
+     * @param composingPosition Composing text의 위치 정보 (null이면 false)
+     * @param composingText 조합 중인 텍스트 (빈 문자열이면 false)
+     * @return Composing text를 주입해야 하면 true, 아니면 false
      */
-    private fun renderComposingTextInline(
-        canvas: Canvas,
+    private fun shouldInjectComposing(
+        paragraph: Paragraph,
+        composingPosition: DocumentPosition?,
+        composingText: String
+    ): Boolean {
+        return composingText.isNotEmpty() &&
+               composingPosition != null &&
+               composingPosition.paragraph == paragraph
+    }
+
+    /**
+     * Composing Text을 Paragraph에 삽입하여 새 Paragraph 반환 (DOCUNOTE-88 Stage 69)
+     *
+     * renderDocumentOnly()에서 composing text가 있을 때 호출되며,
+     * 임시 Paragraph를 생성하여 즉시 렌더링하기 위한 helper 메서드입니다.
+     *
+     * 설계 원칙 (v2):
+     * - DRY: paragraph.mapToRun() 재사용 (새로운 메서드 생성 금지)
+     * - Format 상속: composing run이 target run의 모든 format 상속 + underline=true
+     * - Null 처리: mapToRun()이 null 반환할 수 있음 (빈 paragraph)
+     * - 단순화: buildList{}로 elements 재구성, case 분리 없음
+     *
+     * 알고리즘:
+     * 1. mapToRun()으로 (nullableRun, runOffset) 획득
+     * 2. Null 처리: nullableRun이 null이면 빈 Run 생성
+     * 3. ComposingRun 생성 (targetRun.format.copy(underline=true))
+     * 4. Run 분할 (beforeRun, afterRun)
+     * 5. elements 재구성 (buildList 사용)
+     * 6. 새 Paragraph 반환
+     *
+     * 주의:
+     * - renderParagraph() (line 594-597)가 빈 Run을 스킵하므로 case 분리 불필요
+     * - offset이 범위 초과면 mapToRun()이 require() 예외 발생
+     * - 반환된 Paragraph는 임시 객체 (id="_composing" suffix)
+     *
+     * @param paragraph 원본 Paragraph
+     * @param composingText 삽입할 composing text
+     * @param composingPosition Composing text 위치 (offset, paragraph, run 정보 포함)
+     * @return Composing text가 삽입된 새 Paragraph
+     * @throws IllegalArgumentException composingPosition.offset이 범위 초과 시
+     */
+    private fun injectComposingText(
+        paragraph: Paragraph,
         composingText: String,
-        cursorPosition: DocumentPosition,
-        baselineY: Float
-    ) {
-        // DOCUNOTE-88 Stage 64: 진단 로그 시작
-        Log.d(TAG, "[DIAG] ========== renderComposingTextInline ENTRY ==========")
-        Log.d(TAG, "[DIAG] composingText='$composingText'")
-        Log.d(TAG, "[DIAG] baselineY=$baselineY")
+        composingPosition: DocumentPosition
+    ): Paragraph {
+        // 1. Run 매핑 (DRY: domain 메서드 재사용)
+        val offset = composingPosition.offset
+        val (nullableRun, runOffset) = paragraph.mapToRun(offset)
 
-        if (composingText.isEmpty()) {
-            Log.d(TAG, "[DIAG] composingText is empty, skipping")
-            return
-        }
+        // Null 처리: 빈 Paragraph인 경우
+        val targetRun = nullableRun ?: Run(
+            id = java.util.UUID.randomUUID().toString(),
+            text = "",
+            format = com.starpiece.docunote.domain.document.model.TextFormat()
+        )
 
-        // cursorPosition.run NULL 체크
-        val paragraph = cursorPosition.paragraph
-        val run = cursorPosition.run
-        Log.d(TAG, "[DIAG] cursorPosition.run = $run (isNull=${run == null})")
-        if (run == null) {
-            Log.e(TAG, "[DIAG] ERROR: cursorPosition.run is NULL! Cannot render ComposingText")
-            Log.e(TAG, "[DIAG] cursorPosition.paragraph.id=${paragraph.id}")
-            Log.e(TAG, "[DIAG] cursorPosition.offset=${cursorPosition.offset}")
-            return
-        }
+        // 2. ComposingRun 생성 (모든 서식 상속 + underline=true)
+        val composingRun = Run(
+            id = java.util.UUID.randomUUID().toString(),
+            text = composingText,
+            format = targetRun.format.copy(underline = true)
+        )
 
-        val offset = cursorPosition.offset
-        Log.d(TAG, "[DIAG] offset=$offset, paragraph.id=${paragraph.id}")
+        // 3. Run 분할 (단순화: 항상 분할, renderParagraph()가 빈 Run 스킵)
+        val beforeRun = targetRun.copy(
+            text = targetRun.text.substring(0, runOffset)
+        )
+        val afterRun = targetRun.copy(
+            text = targetRun.text.substring(runOffset)
+        )
 
-        // Canvas 정보
-        Log.d(TAG, "[DIAG] Canvas: width=${canvas.width}, height=${canvas.height}")
-        val clipBounds = canvas.clipBounds
-        Log.d(TAG, "[DIAG] Canvas clipBounds: $clipBounds")
+        // 4. elements 리스트 재구성 (buildList 사용, case 분리 없음)
+        val targetIndex = paragraph.elements.indexOfFirst { it === nullableRun }
 
-        // 1. Cursor X 좌표 계산 (PositionCalculator SSoT)
-        val cursorRect = try {
-            positionCalculator.calculateCursorRect(cursorPosition)
-        } catch (e: Exception) {
-            Log.e(TAG, "[DIAG] ERROR: calculateCursorRect() failed: ${e.message}", e)
-            return
-        }
-        val cursorX = cursorRect.left
-
-        Log.d(TAG, "[DIAG] Cursor coordinates: cursorX=$cursorX, cursorRect=$cursorRect")
-        Log.d(TAG, "[DIAG] In bounds? x=${cursorX >= 0 && cursorX < canvas.width}, y=${baselineY >= 0 && baselineY < canvas.height}")
-
-        // 2. Paint 생성 (Run 서식 기반)
-        val format = run.format
-        Log.d(TAG, "[DIAG] Run format: fontFamily=${format.fontFamily}, fontSize=${format.fontSize}, bold=${format.bold}, italic=${format.italic}")
-
-        val paint = Paint().apply {
-            // FontFamily 설정
-            typeface = when (format.fontFamily) {
-                com.starpiece.docunote.domain.document.model.FontFamily.SANS_SERIF -> Typeface.SANS_SERIF
-                com.starpiece.docunote.domain.document.model.FontFamily.SERIF -> Typeface.SERIF
-                com.starpiece.docunote.domain.document.model.FontFamily.MONOSPACE -> Typeface.MONOSPACE
+        val newElements = buildList {
+            // Before target: targetIndex 이전의 모든 요소
+            if (targetIndex >= 0) {
+                addAll(paragraph.elements.subList(0, targetIndex))
+            } else {
+                // targetIndex < 0: nullableRun이 elements에 없음 (null이거나 DrawingElement 등)
+                // 모든 요소 추가
+                addAll(paragraph.elements)
             }
 
-            // FontSize 설정 (EMU → Pixel)
-            val dpi = (positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI()
-                ?: com.starpiece.docunote.domain.layout.CoordinateSystem.DEFAULT_DPI
-            textSize = CoordinateSystem.emuToPixel(format.fontSize, dpi)
+            // Split runs (case 분리 없음)
+            add(beforeRun)
+            add(composingRun)
+            add(afterRun)
 
-            // Bold 설정
-            if (format.bold) {
-                this.typeface = Typeface.create(this.typeface, Typeface.BOLD)
+            // After target
+            if (targetIndex >= 0 && targetIndex + 1 < paragraph.elements.size) {
+                addAll(paragraph.elements.subList(targetIndex + 1, paragraph.elements.size))
             }
-
-            // Italic 설정
-            if (format.italic) {
-                this.typeface = Typeface.create(this.typeface, Typeface.ITALIC)
-            }
-
-            // Composing 스타일 적용
-            isUnderlineText = true  // 조합 중 표시
-            alpha = (255 * 0.7f).toInt()  // 70% 투명도
-            isAntiAlias = true
-            color = Color.BLACK
         }
 
-        Log.d(TAG, "[DIAG] Paint: textSize=${paint.textSize}, color=${paint.color}, alpha=${paint.alpha}")
-
-        // 3. Composing text 렌더링
-        Log.d(TAG, "[DIAG] ABOUT TO CALL canvas.drawText('$composingText', $cursorX, $baselineY)")
-
-        try {
-            canvas.drawText(composingText, cursorX, baselineY, paint)
-            Log.d(TAG, "[DIAG] canvas.drawText() SUCCESS")
-        } catch (e: Exception) {
-            Log.e(TAG, "[DIAG] canvas.drawText() FAILED: ${e.message}", e)
-            return
-        }
-
-        // 4. Underline 렌더링 (구분용, 조금 더 굵게)
-        val textWidth = paint.measureText(composingText)
-        val fontMetrics = paint.fontMetrics
-        val underlineY = baselineY + kotlin.math.abs(fontMetrics.descent) * 0.3f
-
-        Log.d(TAG, "[DIAG] Underline: textWidth=$textWidth, underlineY=$underlineY")
-
-        paint.strokeWidth = 2f
-
-        try {
-            canvas.drawLine(
-                cursorX,
-                underlineY,
-                cursorX + textWidth,
-                underlineY,
-                paint
-            )
-            Log.d(TAG, "[DIAG] canvas.drawLine() SUCCESS")
-        } catch (e: Exception) {
-            Log.e(TAG, "[DIAG] canvas.drawLine() FAILED: ${e.message}", e)
-        }
-
-        Log.d(TAG, "[DIAG] renderComposingTextInline COMPLETED: text='$composingText', x=$cursorX, baselineY=$baselineY")
-        Log.d(TAG, "[DIAG] ========== renderComposingTextInline END ==========")
+        // 5. 새 Paragraph 반환
+        return Paragraph(
+            id = paragraph.id + "_composing",
+            format = paragraph.format,
+            _elements = newElements.toMutableList()
+        )
     }
 
     /**
