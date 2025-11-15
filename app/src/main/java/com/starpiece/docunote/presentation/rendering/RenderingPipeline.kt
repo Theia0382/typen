@@ -617,6 +617,100 @@ class RenderingPipeline(
     }
 
     /**
+     * Composing Text을 Paragraph에 삽입하여 새 Paragraph 반환 (DOCUNOTE-88 Stage 69)
+     *
+     * renderDocumentOnly()에서 composing text가 있을 때 호출되며,
+     * 임시 Paragraph를 생성하여 즉시 렌더링하기 위한 helper 메서드입니다.
+     *
+     * 설계 원칙 (v2):
+     * - DRY: paragraph.mapToRun() 재사용 (새로운 메서드 생성 금지)
+     * - Format 상속: composing run이 target run의 모든 format 상속 + underline=true
+     * - Null 처리: mapToRun()이 null 반환할 수 있음 (빈 paragraph)
+     * - 단순화: buildList{}로 elements 재구성, case 분리 없음
+     *
+     * 알고리즘:
+     * 1. mapToRun()으로 (nullableRun, runOffset) 획득
+     * 2. Null 처리: nullableRun이 null이면 빈 Run 생성
+     * 3. ComposingRun 생성 (targetRun.format.copy(underline=true))
+     * 4. Run 분할 (beforeRun, afterRun)
+     * 5. elements 재구성 (buildList 사용)
+     * 6. 새 Paragraph 반환
+     *
+     * 주의:
+     * - renderParagraph() (line 594-597)가 빈 Run을 스킵하므로 case 분리 불필요
+     * - offset이 범위 초과면 mapToRun()이 require() 예외 발생
+     * - 반환된 Paragraph는 임시 객체 (id="_composing" suffix)
+     *
+     * @param paragraph 원본 Paragraph
+     * @param composingText 삽입할 composing text
+     * @param composingPosition Composing text 위치 (offset, paragraph, run 정보 포함)
+     * @return Composing text가 삽입된 새 Paragraph
+     * @throws IllegalArgumentException composingPosition.offset이 범위 초과 시
+     */
+    private fun injectComposingText(
+        paragraph: Paragraph,
+        composingText: String,
+        composingPosition: DocumentPosition
+    ): Paragraph {
+        // 1. Run 매핑 (DRY: domain 메서드 재사용)
+        val offset = composingPosition.offset
+        val (nullableRun, runOffset) = paragraph.mapToRun(offset)
+
+        // Null 처리: 빈 Paragraph인 경우
+        val targetRun = nullableRun ?: Run(
+            id = java.util.UUID.randomUUID().toString(),
+            text = "",
+            format = com.starpiece.docunote.domain.document.model.TextFormat()
+        )
+
+        // 2. ComposingRun 생성 (모든 서식 상속 + underline=true)
+        val composingRun = Run(
+            id = java.util.UUID.randomUUID().toString(),
+            text = composingText,
+            format = targetRun.format.copy(underline = true)
+        )
+
+        // 3. Run 분할 (단순화: 항상 분할, renderParagraph()가 빈 Run 스킵)
+        val beforeRun = targetRun.copy(
+            text = targetRun.text.substring(0, runOffset)
+        )
+        val afterRun = targetRun.copy(
+            text = targetRun.text.substring(runOffset)
+        )
+
+        // 4. elements 리스트 재구성 (buildList 사용, case 분리 없음)
+        val targetIndex = paragraph.elements.indexOfFirst { it === nullableRun }
+
+        val newElements = buildList {
+            // Before target: targetIndex 이전의 모든 요소
+            if (targetIndex >= 0) {
+                addAll(paragraph.elements.subList(0, targetIndex))
+            } else {
+                // targetIndex < 0: nullableRun이 elements에 없음 (null이거나 DrawingElement 등)
+                // 모든 요소 추가
+                addAll(paragraph.elements)
+            }
+
+            // Split runs (case 분리 없음)
+            add(beforeRun)
+            add(composingRun)
+            add(afterRun)
+
+            // After target
+            if (targetIndex >= 0 && targetIndex + 1 < paragraph.elements.size) {
+                addAll(paragraph.elements.subList(targetIndex + 1, paragraph.elements.size))
+            }
+        }
+
+        // 5. 새 Paragraph 반환
+        return Paragraph(
+            id = paragraph.id + "_composing",
+            format = paragraph.format,
+            _elements = newElements.toMutableList()
+        )
+    }
+
+    /**
      * Composing Text inline 렌더링 (DOCUNOTE-88 Stage 58)
      *
      * Document 렌더링 중 composing text를 즉시 렌더링합니다.
