@@ -1,6 +1,8 @@
 package com.starpiece.docunote.presentation.layout
 
 import android.graphics.Paint
+import android.util.Log
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.ITextMeasurement
@@ -39,7 +41,25 @@ class AndroidTextMeasurement(
     override fun measureTextWidth(format: TextFormat, text: String): Float {
         if (text.isEmpty()) return 0f
         val paint = paintPool.acquirePaint(format)
-        return paint.measureText(text)
+        val width = paint.measureText(text)
+
+        if (BuildConfig.DEBUG) {
+            Log.d("TextMeasurement", """
+                ===== measureTextWidth 호출 (전체 텍스트) =====
+                format.fontSize: ${format.fontSize}
+                format.fontFamily: ${format.fontFamily}
+                format.bold: ${format.bold}
+                format.italic: ${format.italic}
+                text: '$text'
+                text.length: ${text.length}
+                paint.textSize: ${paint.textSize}
+                paint.typeface: ${paint.typeface}
+                결과 (width): $width
+                ========================================
+            """.trimIndent())
+        }
+
+        return width
     }
 
     override fun getTextHeight(format: TextFormat): Float {
@@ -51,7 +71,27 @@ class AndroidTextMeasurement(
     override fun measureTextWidth(format: TextFormat, text: String, start: Int, end: Int): Float {
         if (text.isEmpty() || start >= end) return 0f
         val paint = paintPool.acquirePaint(format)
-        return paint.measureText(text, start, end)
+        val width = paint.measureText(text, start, end)
+
+        if (BuildConfig.DEBUG) {
+            Log.d("TextMeasurement", """
+                ===== measureTextWidth 호출 (부분 텍스트) =====
+                format.fontSize: ${format.fontSize}
+                format.fontFamily: ${format.fontFamily}
+                format.bold: ${format.bold}
+                format.italic: ${format.italic}
+                text: '$text'
+                start: $start, end: $end
+                substring: '${text.substring(start, end)}'
+                substring.length: ${text.substring(start, end).length}
+                paint.textSize: ${paint.textSize}
+                paint.typeface: ${paint.typeface}
+                결과 (width): $width
+                ========================================
+            """.trimIndent())
+        }
+
+        return width
     }
 
     /**

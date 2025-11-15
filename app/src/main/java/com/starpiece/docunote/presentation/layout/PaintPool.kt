@@ -2,7 +2,9 @@ package com.starpiece.docunote.presentation.layout
 
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.util.Log
 import android.util.LruCache
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.PositionCalculator
@@ -254,6 +256,22 @@ class PaintPool(
         val fontSizeInPoints = format.fontSize / 2.0f
         val dpi = getDPI()
         paint.textSize = fontSizeInPoints * (dpi / CoordinateSystem.POINTS_PER_INCH)
+
+        if (BuildConfig.DEBUG) {
+            Log.d("PaintPool", """
+                ===== configurePaint 호출 =====
+                format.fontSize: ${format.fontSize}
+                fontSizeInPoints: $fontSizeInPoints
+                dpi: $dpi
+                CoordinateSystem.POINTS_PER_INCH: ${CoordinateSystem.POINTS_PER_INCH}
+                paint.textSize (설정 후): ${paint.textSize}
+                format.color: ${format.color}
+                format.bold: ${format.bold}
+                format.italic: ${format.italic}
+                format.underline: ${format.underline}
+                ========================================
+            """.trimIndent())
+        }
 
         // 색상 설정
         paint.color = format.color

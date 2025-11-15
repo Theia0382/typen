@@ -1079,10 +1079,25 @@ class PositionCalculatorImpl(
         }
 
         // 4. Calculate cursor X position (character offset within run)
-        val cursorX = if (offset > 0) {
-            runStartX + textMeasurement.measureTextWidth(run.format, run.text, 0, offset)
+        val textWidth = if (offset > 0) {
+            textMeasurement.measureTextWidth(run.format, run.text, 0, offset)
         } else {
-            runStartX
+            0f
+        }
+
+        val cursorX = runStartX + textWidth
+
+        if (BuildConfig.DEBUG) {
+            android.util.Log.d("CursorDebug", """
+                ===== calculateCursorRect 커서 X 계산 =====
+                run.text: '${run.text}'
+                run.format.fontSize: ${run.format.fontSize}
+                offset: $offset
+                runStartX: $runStartX
+                textMeasurement.measureTextWidth(0, $offset) 반환값: $textWidth
+                cursorX (최종): $cursorX
+                ========================================
+            """.trimIndent())
         }
 
         // 5. Cursor is a vertical line (left == right)
