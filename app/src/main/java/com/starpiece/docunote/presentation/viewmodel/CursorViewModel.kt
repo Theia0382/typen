@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.editor.CursorManager
 import com.starpiece.docunote.domain.editor.TextEditorEngine
+import com.starpiece.docunote.domain.editor.model.CursorPosition
 import com.starpiece.docunote.domain.layout.HitTestResult
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.ViewportState
@@ -343,5 +344,39 @@ class CursorViewModel(
 
             Log.d(TAG, "moveCursorToEnd: Cursor moved to document end")
         }
+    }
+
+    /**
+     * CursorPosition을 DocumentPosition으로 변환합니다.
+     *
+     * offset에 해당하는 정확한 Run을 [Paragraph.mapToRun]으로 매핑합니다.
+     * Paragraph 내 여러 Run이 있어도 정확한 Run과 runOffset을 반환합니다.
+     *
+     * **사용 시나리오**:
+     * - 커서 이동 후 DocumentPosition 생성 (moveCursorLeft, moveCursorRight 등)
+     * - Run 기반 좌표 계산이 필요할 때
+     *
+     * **매핑 방식**:
+     * ```
+     * Paragraph("Hello World")
+     *   ├─ Run 1: "Hello " (offset 0-5)
+     *   └─ Run 2: "World" (offset 6-10)
+     *
+     * cursorPos.offset = 8 → Run 2, runOffset = 2 ('r' 위치)
+     * ```
+     *
+     * @param cursorPos TextEditorEngine의 CursorPosition (Paragraph 기반 offset)
+     * @return DocumentPosition (Run 정보 포함)
+     *
+     * @see Paragraph.mapToRun
+     */
+    private fun cursorPositionToDocumentPosition(cursorPos: CursorPosition): DocumentPosition {
+        val (run, runOffset) = cursorPos.paragraph.mapToRun(cursorPos.offset)
+        return DocumentPosition(
+            section = cursorPos.section,
+            paragraph = cursorPos.paragraph,
+            run = run,
+            offset = runOffset
+        )
     }
 }
