@@ -104,6 +104,25 @@ class TextRenderer(
         // 1. 서식 적용된 Paint 획득 (풀에서 재사용)
         val paint = paintPool.acquirePaint(run.format)
 
+        // Stage 45: Document 텍스트 렌더링 측정 로깅 (DEBUG 빌드만)
+        // Stage 48: FontMetrics 정보 추가
+        // Note: TextRenderer는 Presentation Layer이므로 BuildConfig 접근 불가
+        // 로그 레벨 D는 Release 빌드에서 자동 제거됨 (ProGuard/R8)
+        val fontMetrics = paint.fontMetrics
+        Log.d("DocumentText", """
+            ===== Document 텍스트 렌더링 측정 =====
+            text: "${run.text}"
+            position: x=$x, baselineY=$y
+            Paint: textSize=${paint.textSize}, typeface=${paint.typeface}
+            FontMetrics: ascent=${fontMetrics.ascent}, descent=${fontMetrics.descent}
+            baselineY calculation: top + abs(ascent) = accurate positioning
+            Run format: fontSize=${run.format.fontSize},
+                       fontFamily=${run.format.fontFamily},
+                       bold=${run.format.bold},
+                       italic=${run.format.italic}
+            =====================================
+        """.trimIndent())
+
         // 2. 텍스트 그리기
         // drawText는 baseline 기준으로 그리므로 y 좌표는 baseline 위치
         canvas.drawText(run.text, x, y, paint)
@@ -283,6 +302,22 @@ class TextRenderer(
             underlinePaint.strokeWidth = 2f
             canvas.drawLine(x, y + 5f, x + textWidth, y + 5f, underlinePaint)
         }
+    }
+
+    /**
+     * TextFormat으로부터 FontMetrics 조회
+     *
+     * Stage 48: RenderingPipeline과 TextLayer에서 baseline 계산 시 사용
+     *
+     * PaintPool에서 Paint를 획득하여 FontMetrics를 반환합니다.
+     * Paint 재사용으로 성능 저하 없음 (PaintPool 활용).
+     *
+     * @param format TextFormat (Run의 서식)
+     * @return FontMetrics (ascent, descent 등 폰트 측정값)
+     */
+    fun getFontMetrics(format: TextFormat): Paint.FontMetrics {
+        val paint = paintPool.acquirePaint(format)
+        return paint.fontMetrics
     }
 
     /**

@@ -27,14 +27,12 @@ import org.junit.Ignore
  * 렌더링 코디네이션 관련 기능을 테스트합니다.
  *
  * 테스트 범위:
- * - P0 테스트 (7개): Phase 3 필수 메서드
- *   1. setInputMode() - 텍스트 모드로 전환
- *   2. setInputMode() - 손글씨 모드로 전환
- *   3. setPenConfig() - 펜 설정 변경
- *   4. setStylusOnlyMode() - 활성화
- *   5. setStylusOnlyMode() - 비활성화
- *   6. getStylusOnlyMode() - 현재 상태 반환
- *   7. triggerRender() - 렌더링 버전 증가
+ * - P0 테스트 (5개): Phase 3 필수 메서드
+ *   1. setPenConfig() - 펜 설정 변경
+ *   2. setStylusOnlyMode() - 활성화
+ *   3. setStylusOnlyMode() - 비활성화
+ *   4. getStylusOnlyMode() - 현재 상태 반환
+ *   5. triggerRender() - 렌더링 버전 증가
  *
  * - P1 테스트 (5개): 초기화 및 통합
  *   8. 초기 상태 확인
@@ -69,32 +67,6 @@ class RenderingViewModelTest : BaseTest() {
     }
 
     // ===== P0 테스트 (7개): Phase 3 필수 메서드 =====
-
-    /**
-     * 테스트 1: setInputMode() - 텍스트 모드로 전환
-     */
-    @Test
-    fun `test setInputMode should switch to TextInput mode`() = runTest {
-        // When
-        renderingViewModel.setInputMode(InputMode.TextInput)
-
-        // Then
-        assertEquals(InputMode.TextInput, renderingViewModel.renderingState.value.inputMode)
-        verify(mockInputHandlerManager).switchMode(InputMode.TextInput)
-    }
-
-    /**
-     * 테스트 2: setInputMode() - 손글씨 모드로 전환
-     */
-    @Test
-    fun `test setInputMode should switch to HandwritingInput mode`() = runTest {
-        // When
-        renderingViewModel.setInputMode(InputMode.HandwritingInput)
-
-        // Then
-        assertEquals(InputMode.HandwritingInput, renderingViewModel.renderingState.value.inputMode)
-        verify(mockInputHandlerManager).switchMode(InputMode.HandwritingInput)
-    }
 
     /**
      * 테스트 3: setPenConfig() - 펜 설정 변경
@@ -179,7 +151,6 @@ class RenderingViewModelTest : BaseTest() {
         // Then
         val state = renderingViewModel.renderingState.value
         assertEquals(0, state.renderVersion)
-        assertEquals(InputMode.TextInput, state.inputMode)
         assertTrue(state.stylusOnlyMode)
     }
 
@@ -217,22 +188,4 @@ class RenderingViewModelTest : BaseTest() {
         assertEquals(3, renderingViewModel.renderingState.value.renderVersion)
     }
 
-    /**
-     * 테스트 12: inputMode 변경 후 상태 일관성
-     */
-    @Test
-    fun `test setInputMode should maintain state consistency`() = runTest {
-        // Given
-        renderingViewModel.setStylusOnlyMode(false)
-        renderingViewModel.triggerRender()
-
-        // When
-        renderingViewModel.setInputMode(InputMode.HandwritingInput)
-
-        // Then
-        val state = renderingViewModel.renderingState.value
-        assertEquals(InputMode.HandwritingInput, state.inputMode)
-        assertFalse(state.stylusOnlyMode) // 유지
-        assertEquals(1, state.renderVersion) // 유지
-    }
 }

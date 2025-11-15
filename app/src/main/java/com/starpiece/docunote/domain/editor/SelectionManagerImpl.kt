@@ -241,6 +241,38 @@ class SelectionManagerImpl(
      */
     fun getActiveRange(): SelectionState.Range? = _selectionState.value.getActiveRange()
 
+    /**
+     * 빈 단락 선택 여부 확인 (DOCUNOTE-88 Stage 23)
+     *
+     * 현재 선택이 커서 상태(start == end)이고
+     * 현재 단락이 비어있는지 확인합니다.
+     *
+     * 사용 시점:
+     * - SelectionLayer에서 빈 단락 시각적 피드백 표시
+     *
+     * @return 빈 단락이 선택되었으면 true
+     */
+    fun isEmptyParagraphSelected(): Boolean {
+        // Range 상태가 아니면 빈 단락 선택 아님
+        val rangeState = _selectionState.value.getActiveRange()
+        if (rangeState != null && rangeState.start != rangeState.end) {
+            // 실제 텍스트 선택 중 (커서 아님)
+            return false
+        }
+
+        // Paragraph 확인
+        val paragraph = currentParagraph ?: return false
+
+        // 단락이 비어있는지
+        val isEmpty = paragraph.isEmpty()
+
+        if (BuildConfig.DEBUG && isEmpty) {
+            Log.d(TAG, "[Stage 23] Empty paragraph selected: paragraph=${paragraph.id}")
+        }
+
+        return isEmpty
+    }
+
     // ========== Legacy Methods (Interface Contract - Phase 6) ==========
     // These methods remain to satisfy SelectionManager interface contract
     // but are deprecated for direct use. Use State Machine API instead.

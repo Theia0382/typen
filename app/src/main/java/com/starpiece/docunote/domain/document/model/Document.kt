@@ -2,6 +2,7 @@ package com.starpiece.docunote.domain.document.model
 
 import kotlinx.serialization.Serializable
 import java.util.UUID
+import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 
 /**
  * Document 엔티티 (문서 최상위 객체)
@@ -225,16 +226,16 @@ data class Document(
          * @return 기본 구조를 가진 Document 객체
          */
         fun createEmpty(): Document {
+            // SimpleTextFormat().toTextFormat()으로 기본 서식 가져오기 (SSoT)
+            val initialFormat = SimpleTextFormat().toTextFormat()
+
             val document = Document()
             val section = Section()
             val paragraph = Paragraph()
             // 빈 Run으로 시작 (사용자가 입력하기 전 초기 상태)
             val run = Run(
                 text = "",
-                format = TextFormat(
-                    fontSize = 22, // 11pt (half-points)
-                    color = android.graphics.Color.BLACK
-                )
+                format = initialFormat  // ✅ SimpleTextFormat 사용으로 일관성 보장
             )
 
             paragraph.addElement(run)

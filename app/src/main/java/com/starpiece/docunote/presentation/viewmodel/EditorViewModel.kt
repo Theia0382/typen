@@ -313,7 +313,6 @@ class EditorViewModel(
             currentFormat = SimpleTextFormat(),
             currentAlignment = TextAlignment.LEFT,
             cursorPosition = null,
-            inputMode = InputMode.TextInput,
             composingText = ""
         )
     )
@@ -576,6 +575,11 @@ class EditorViewModel(
     fun moveCursorDown() = _cursorViewModel.moveCursorDown()
 
     /**
+     * 커서를 문서 끝으로 이동 (DOCUNOTE-88 Stage 4: CursorViewModel로 위임)
+     */
+    fun moveCursorToEnd() = _cursorViewModel.moveCursorToEnd()
+
+    /**
      * 서식 적용
      *
      * MVP Phase 1: 다음 입력에만 적용
@@ -757,6 +761,16 @@ class EditorViewModel(
             offset = runOffset
         )
 
+        if (BuildConfig.DEBUG) {
+            Log.d("CursorDebug", """
+                ===== updateCursorPosition() 호출 =====
+                position: $documentPosition
+                position.run: ${documentPosition.run}
+                position.offset: ${documentPosition.offset}
+                ========================================
+            """.trimIndent())
+        }
+
         updateViewState {
             copy(cursorPosition = documentPosition)
         }
@@ -800,25 +814,6 @@ class EditorViewModel(
      * viewModel.setInputMode(InputMode.TextInput)        // 텍스트 모드로 전환
      * ```
      */
-    @Deprecated(
-        message = "Use RenderingViewModel.setInputMode instead",
-        replaceWith = ReplaceWith("renderingViewModel.setInputMode(mode)"),
-        level = DeprecationLevel.WARNING
-    )
-    fun setInputMode(mode: InputMode) {
-        // 1. 비즈니스 로직 실행 (ViewModel의 책임)
-        inputHandlerManager.switchMode(mode)
-
-        // 2. State 업데이트 (View 동기화)
-        updateViewState {
-            copy(inputMode = mode)
-        }
-
-        if (BuildConfig.DEBUG) {
-        Log.d(TAG, "Input mode changed to: ${mode.displayName()}")
-        }
-    }
-
     /**
      * 펜 설정 변경
      *
@@ -1051,6 +1046,9 @@ class EditorViewModel(
         viewportState: com.starpiece.docunote.domain.layout.ViewportState
     ) {
         viewModelScope.launch {
+            // Stage 21: 성능 측정 시작
+            val startTime = System.nanoTime()
+
             try {
                 // 1. 현재 선택 영역 조회 (Phase 6: State Machine via deprecated wrapper)
                 @Suppress("DEPRECATION")
@@ -1125,8 +1123,25 @@ class EditorViewModel(
                         // 기존 선택 영역 유지
                     }
                 }
+
+                // Stage 21: 성능 측정 종료
+                val elapsedMs = (System.nanoTime() - startTime) / 1_000_000.0
+                if (BuildConfig.DEBUG) {
+                    if (elapsedMs > 16.0) { // 60fps 기준 16ms 초과 시 경고
+                        Log.w(TAG, "[Stage 21] updateSelection SLOW: ${elapsedMs}ms (>16ms threshold)")
+                    } else {
+                        Log.d(TAG, "[Stage 21] updateSelection: ${elapsedMs}ms")
+                    }
+                }
+
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to update selection", e)
+
+                // Stage 21: 예외 발생 시에도 시간 측정 (디버깅용)
+                val elapsedMs = (System.nanoTime() - startTime) / 1_000_000.0
+                if (BuildConfig.DEBUG) {
+                    Log.e(TAG, "[Stage 21] updateSelection failed after ${elapsedMs}ms", e)
+                }
             }
         }
     }
@@ -1589,6 +1604,16 @@ class EditorViewModel(
      *
      * 단어 문자: 알파벳, 숫자, 언더스코어, 한글 등 (Char.isLetterOrDigit)
      *
+     * CJK 처리 검증 완료 (DOCUNOTE-88 Stage 24):
+     * - Kotlin의 Char.isLetterOrDigit()는 Unicode 카테고리 기반으로 동작
+     * - Hangul syllables (U+AC00-U+D7AF): Letter 카테고리 → true 반환 ✓
+     * - CJK punctuation (U+3000-U+303F): Punctuation 카테고리 → false 반환 ✓
+     * - Fullwidth punctuation (U+FF00-U+FFEF): Punctuation 카테고리 → false 반환 ✓
+     * - CJK space (U+3000): Separator 카테고리 → false 반환 ✓
+     *
+     * 현재 구현으로 CJK 단어 경계를 정확히 인식합니다.
+     * 추가 CJK 처리 로직 불필요.
+     *
      * @param char 확인할 문자
      * @return 단어 문자 여부 (알파벳, 숫자, 언더스코어, 한글 등)
      */
@@ -1985,9 +2010,11 @@ class EditorViewModel(
      * v1.0 단순 버전: 전체 화면 viewport, DPI만 설정
      * v2.0 (Phase 3.3): ViewportManager 연동하여 실제 줌/스크롤 사용
      *
+     * Stage 17: TextGestureLayer에서 접근 가능하도록 public으로 변경
+     *
      * @return ViewportState (viewport 및 DPI)
      */
-    private fun createCurrentViewportState(): ViewportState {
+    fun createCurrentViewportState(): ViewportState {
         // v1.0 단순 버전: 전체 화면 viewport
         // Phase 3.3에서 ViewportManager 구현 후 실제 값 사용
         val dpi = (positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
@@ -2001,6 +2028,16 @@ class EditorViewModel(
             dpi = dpi
         )
     }
+
+    /**
+     * Gesture 처리용 ViewportState 생성 (Stage 17 헬퍼)
+     *
+     * createCurrentViewportState()의 별칭 메서드.
+     * TextGestureLayer에서 가독성을 위해 사용.
+     *
+     * @return ViewportState (viewport 및 DPI)
+     */
+    fun createViewportStateForGesture(): ViewportState = createCurrentViewportState()
 
     /**
      * DocumentPosition을 절대 offset으로 변환 (DOCUNOTE-58 Phase 3.1 헬퍼)

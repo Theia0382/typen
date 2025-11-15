@@ -7,7 +7,6 @@ import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.input.InputHandlerManager
-import com.starpiece.docunote.presentation.input.InputMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,14 +19,13 @@ import kotlinx.coroutines.flow.update
  * Clean Architecture 원칙에 따라 렌더링 코디네이션만 담당합니다.
  *
  * 책임:
- * - 입력 모드 관리 (텍스트 입력 / 손글씨 입력)
  * - 펜 설정 관리 (펜 도구, 색상, 두께)
  * - Stylus 전용 모드 관리
  * - 렌더링 트리거 (invalidate() 요청)
  * - 렌더링 파이프라인 및 StrokeEngine 접근 제공
  *
  * Phase 3 사용처:
- * - Stage 2: ToolbarPanel (setInputMode, setPenConfig, setStylusOnlyMode)
+ * - Stage 2: ToolbarPanel (setPenConfig, setStylusOnlyMode)
  * - Stage 3: HandwritingInputHandler (getStylusOnlyMode, triggerRender)
  * - Stage 5: MainEditorView, RenderingPipelineFactory (renderingPipeline, strokeEngine)
  *
@@ -69,7 +67,6 @@ class RenderingViewModel(
     private val _renderingState = MutableStateFlow(
         RenderingViewState(
             renderVersion = 0,
-            inputMode = InputMode.TextInput,
             stylusOnlyMode = true
         )
     )
@@ -86,44 +83,6 @@ class RenderingViewModel(
     val strokes: StateFlow<List<com.starpiece.docunote.domain.handwriting.model.Stroke>> = _strokes.asStateFlow()
 
     // ===== Phase 3 Stage 2: ToolbarPanel 메서드 =====
-
-    /**
-     * 입력 모드 전환
-     *
-     * 사용자가 텍스트 입력 모드와 손글씨 입력 모드 간 전환할 때 호출됩니다.
-     * InputHandlerManager에게 모드 전환을 요청하고 상태를 업데이트합니다.
-     *
-     * @param mode 설정할 입력 모드 (TextInput, HandwritingInput, ShapeDrawing)
-     *
-     * 사용 예:
-     * ```kotlin
-     * renderingViewModel.setInputMode(InputMode.HandwritingInput) // 손글씨 모드로 전환
-     * renderingViewModel.setInputMode(InputMode.TextInput)        // 텍스트 모드로 전환
-     * ```
-     */
-    fun setInputMode(mode: InputMode) {
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "setInputMode called: ${mode.displayName()}")
-        }
-
-        try {
-            // 1. InputHandlerManager 모드 전환 (비즈니스 로직)
-            inputHandlerManager.switchMode(mode)
-            if (BuildConfig.DEBUG) {
-                Log.d(TAG, "inputHandlerManager.switchMode() succeeded")
-            }
-
-            // 2. 상태 업데이트 (View 동기화)
-            _renderingState.update {
-                it.copy(inputMode = mode)
-            }
-            if (BuildConfig.DEBUG) {
-                Log.d(TAG, "State updated - new inputMode=${_renderingState.value.inputMode.displayName()}")
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to set input mode: ${mode.displayName()}", e)
-        }
-    }
 
     /**
      * 펜 설정 변경
@@ -214,14 +173,12 @@ class RenderingViewModel(
  * 렌더링 상태 (Phase 3 Stage 0)
  *
  * RenderingViewModel이 관리하는 렌더링 관련 상태입니다.
- * MainEditorView가 이 상태를 observe하여 렌더링 트리거 및 입력 모드를 반영합니다.
+ * MainEditorView가 이 상태를 observe하여 렌더링 트리거를 감지합니다.
  *
  * @property renderVersion 렌더링 버전 (증가 시 MainEditorView.invalidate())
- * @property inputMode 현재 입력 모드 (TextInput, HandwritingInput, ShapeDrawing)
  * @property stylusOnlyMode Stylus 전용 모드 여부
  */
 data class RenderingViewState(
     val renderVersion: Int = 0,
-    val inputMode: InputMode = InputMode.TextInput,
     val stylusOnlyMode: Boolean = true
 )

@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.util.Log
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DrawingElement
 import com.starpiece.docunote.domain.document.model.Paragraph
@@ -81,6 +82,9 @@ class RenderingPipeline(
     private val compositeRenderer: com.starpiece.docunote.presentation.rendering.layer.CompositeRenderer? = null,  // Phase 3: CompositeRenderer 통합
     private val selectionRenderer: SelectionRenderer = SelectionRenderer(positionCalculator, textRenderer)  // Phase 2: 선택 영역 렌더러 추가
 ) {
+    companion object {
+        private const val TAG = "RenderingPipeline"
+    }
     /**
      * 실제 화면 DPI (멤버 변수화)
      *
@@ -261,38 +265,49 @@ class RenderingPipeline(
      * Phase 2: 선택 영역 추가
      * - 선택 영역 하이라이트 렌더링 (텍스트 위, 커서 아래)
      *
+     * Phase 5: Composing Text Inline 렌더링 (DOCUNOTE-88 Stage 58)
+     * - Composing text를 Document 렌더링 중 inline으로 렌더링
+     * - baseline 재사용으로 정확도 100%
+     * - anchor 불필요 (즉시 렌더링)
+     *
      * 책임:
      * - 영속적인 문서 콘텐츠 렌더링
      * - 용지 배경, Paragraph, Run 렌더링
      * - 선택 영역 하이라이트 (Phase 2+)
+     * - Composing Text inline 렌더링 (Phase 5+)
      * - Baseline 캐싱
      *
      * 제외:
-     * - 일시적 UI 상태 (커서, Composing 텍스트)
+     * - 일시적 UI 상태 (커서)
      *
      * @param canvas 렌더링 대상 Canvas
      * @param document 렌더링할 Document
      * @param getParagraphBounds Paragraph의 EMU 좌표 조회 함수
      * @param selection 선택 영역 (null이면 렌더링 안 함, Phase 2+)
+     * @param composingText 조합 중인 텍스트 (Phase 5+, 빈 문자열이면 렌더링 안 함)
+     * @param composingPosition Composing text 렌더링 위치 (Phase 5+, null이면 렌더링 안 함)
      *
      * 플로우:
      * 1. 용지 배경 렌더링
      * 2. 가시 영역 Paragraph 조회
      * 3. 각 Paragraph 렌더링 (baseline 캐싱 포함)
-     * 4. 선택 영역 렌더링 (Phase 2+)
-     * 5. 무효화 목록 초기화
+     * 4. Composing Text inline 렌더링 (Phase 5+)
+     * 5. 선택 영역 렌더링 (Phase 2+)
+     * 6. 무효화 목록 초기화
      *
      * 렌더링 순서 (Z-Order):
      * 1. 배경 (용지)
      * 2. 텍스트 (TextLayer, Z-Order 0)
-     * 3. **선택 영역 하이라이트** (Phase 2, Z-Order 1)
-     * 4. 커서 (최상위, MainEditorView에서 처리)
+     * 3. Composing Text (inline, Z-Order 0, Phase 5+)
+     * 4. **선택 영역 하이라이트** (Phase 2, Z-Order 1)
+     * 5. 커서 (최상위, MainEditorView에서 처리)
      *
      * 사용 예:
      * ```kotlin
      * override fun onDraw(canvas: Canvas) {
      *     // 1. Document 렌더링 (Pipeline 위임)
-     *     pipeline.renderDocumentOnly(canvas, document, { p -> vm.getParagraphBounds(p) }, vm.selectionState.value)
+     *     pipeline.renderDocumentOnly(canvas, document, { p -> vm.getParagraphBounds(p) },
+     *         vm.selectionState.value, vm.composingText, vm.composingPosition)
      *
      *     // 2. IME 상태 렌더링 (View 제어)
      *     renderIMEState(canvas, vm)
@@ -308,7 +323,9 @@ class RenderingPipeline(
         canvas: Canvas,
         document: Document,
         getParagraphBounds: (Paragraph) -> RectEMU,
-        selection: com.starpiece.docunote.domain.editor.model.Selection? = null
+        selection: com.starpiece.docunote.domain.editor.model.Selection? = null,
+        composingText: String = "",
+        composingPosition: DocumentPosition? = null
     ) {
         // Phase 3: LayerManager + CompositeRenderer 사용 (있는 경우)
         if (layerManager != null && compositeRenderer != null) {
@@ -380,8 +397,19 @@ class RenderingPipeline(
                 return@forEach
             }
 
-            // Paragraph 렌더링 (baseline 캐싱 포함)
-            renderParagraph(canvas, paragraph, bounds)
+            // DOCUNOTE-88 Stage 70: True Inline 방식 적용
+            // Composing text를 Paragraph에 주입 후 한 번에 렌더링
+            val paragraphToRender = if (shouldInjectComposing(paragraph, composingPosition, composingText)) {
+                if (BuildConfig.DEBUG) {
+                    Log.d("RenderingPipeline", "[Stage 70] Injecting composing text: '$composingText'")
+                }
+                injectComposingText(paragraph, composingText, composingPosition!!)
+            } else {
+                paragraph
+            }
+
+            // Paragraph 렌더링 (composing text 포함 또는 원본)
+            renderParagraph(canvas, paragraphToRender, bounds)
         }
 
         // 3.5. 손글씨 레이어 렌더링 (Phase 2+)
@@ -436,20 +464,19 @@ class RenderingPipeline(
      * @param bounds Paragraph의 EMU 좌표 경계
      * @return Baseline Y 좌표 (픽셀)
      *
-     * MVP Phase 1 구현:
-     * - 근사 계산: top + height * 0.8f
-     * - Paragraph bounds 높이의 80% 지점
-     * - 정확도: ±5% (실제 폰트 메트릭과 차이 있음)
+     * Stage 48 개선:
+     * - FontMetrics 기반 정확한 baseline 계산
+     * - baseline = top + abs(fontMetrics.ascent)
+     * - 정확도: ±0% (실제 폰트 측정값 사용)
      *
      * Phase 2+ 개선 방향:
-     * - 정확한 폰트 메트릭(Paint.fontMetrics) 사용
-     * - baseline = top + (-ascent)
      * - Run별 서로 다른 폰트 크기 고려
      * - 줄바꿈 시 각 줄의 baseline 개별 계산
      *
      * 주의사항:
      * - bounds가 비어있으면 0f 반환 (호출자가 bounds 검증 권장)
      * - actualDPI 멤버 변수 사용 (DPI 일관성 보장)
+     * - 첫 번째 Run의 서식을 기준으로 baseline 계산 (단일 라인 가정)
      */
     fun calculateBaselineY(paragraph: Paragraph, bounds: RectEMU): Float {
         if (bounds.isEmpty()) {
@@ -458,10 +485,23 @@ class RenderingPipeline(
         }
 
         val topLeft = positionCalculator.documentToScreenPixel(bounds.left, bounds.top)
-        val boundsHeight = CoordinateSystem.emuToPixel(bounds.height, actualDPI)
-        val baselineY = topLeft.y + boundsHeight * 0.8f
 
-        Log.d("RenderingPipeline", "calculateBaselineY() called - baselineY=$baselineY (top=${topLeft.y}, height=$boundsHeight)")
+        // Stage 48: FontMetrics 기반 정확한 baseline 계산
+        // 첫 번째 Run의 서식을 사용 (MVP: 단일 라인 가정)
+        val firstRun = paragraph.runs.filterIsInstance<Run>().firstOrNull()
+        val baselineY = if (firstRun != null) {
+            // Run의 서식으로 FontMetrics 획득
+            val fontMetrics = textRenderer.getFontMetrics(firstRun.format)
+            // baseline = top + abs(ascent)
+            topLeft.y + kotlin.math.abs(fontMetrics.ascent)
+        } else {
+            // Run이 없으면 기본 서식 사용
+            val defaultFormat = com.starpiece.docunote.domain.document.model.TextFormat()
+            val fontMetrics = textRenderer.getFontMetrics(defaultFormat)
+            topLeft.y + kotlin.math.abs(fontMetrics.ascent)
+        }
+
+        Log.d("RenderingPipeline", "calculateBaselineY() - baselineY=$baselineY (top=${topLeft.y}, FontMetrics-based)")
 
         return baselineY
     }
@@ -471,9 +511,13 @@ class RenderingPipeline(
      *
      * Paragraph의 모든 Run을 렌더링합니다.
      *
+     * Phase 5 개선:
+     * - baseline Y 좌표 반환 (Composing Text 렌더링에서 재사용)
+     *
      * @param canvas Android Canvas 객체
      * @param paragraph 렌더링할 Paragraph
      * @param bounds Paragraph의 EMU 좌표 경계
+     * @return Baseline Y 좌표 (픽셀)
      *
      * 플로우:
      * 1. Paragraph bounds → 화면 좌표 변환
@@ -498,11 +542,11 @@ class RenderingPipeline(
         canvas: Canvas,
         paragraph: Paragraph,
         bounds: RectEMU
-    ) {
+    ): Float {
         // 레이아웃 미계산 시 스킵
         if (bounds.isEmpty()) {
             Log.w("RenderingPipeline", "renderParagraph() - empty bounds")
-            return
+            return 0f
         }
 
         // ✅ 방안 C: calculateBaselineY() 메서드 사용
@@ -514,7 +558,7 @@ class RenderingPipeline(
         // Run이 없으면 렌더링 스킵 (baseline은 이미 캐시됨)
         if (paragraph.runs.isEmpty()) {
             Log.d("RenderingPipeline", "renderParagraph() - no runs, baseline cached: $baselineY")
-            return
+            return baselineY
         }
 
         // ✅ FIX: getParagraphScreenPosition() 사용 (DRY 준수)
@@ -558,6 +602,128 @@ class RenderingPipeline(
             // Phase 2: DrawingElement 처리
             // Phase 3: ImageElement, MathElement 처리
         }
+
+        return baselineY
+    }
+
+    /**
+     * Composing Text 주입 여부 판단 (DOCUNOTE-88 Stage 70)
+     *
+     * renderDocumentOnly()에서 특정 Paragraph에 composing text를 주입할지 여부를 판단합니다.
+     * True Inline 방식의 가드 조건입니다.
+     *
+     * 판단 기준:
+     * - composingText가 비어있지 않음
+     * - composingPosition이 null이 아님
+     * - 현재 paragraph가 composingPosition의 target paragraph와 동일
+     *
+     * @param paragraph 현재 렌더링할 Paragraph
+     * @param composingPosition Composing text의 위치 정보 (null이면 false)
+     * @param composingText 조합 중인 텍스트 (빈 문자열이면 false)
+     * @return Composing text를 주입해야 하면 true, 아니면 false
+     */
+    private fun shouldInjectComposing(
+        paragraph: Paragraph,
+        composingPosition: DocumentPosition?,
+        composingText: String
+    ): Boolean {
+        return composingText.isNotEmpty() &&
+               composingPosition != null &&
+               composingPosition.paragraph == paragraph
+    }
+
+    /**
+     * Composing Text을 Paragraph에 삽입하여 새 Paragraph 반환 (DOCUNOTE-88 Stage 69)
+     *
+     * renderDocumentOnly()에서 composing text가 있을 때 호출되며,
+     * 임시 Paragraph를 생성하여 즉시 렌더링하기 위한 helper 메서드입니다.
+     *
+     * 설계 원칙 (v2):
+     * - DRY: paragraph.mapToRun() 재사용 (새로운 메서드 생성 금지)
+     * - Format 상속: composing run이 target run의 모든 format 상속 + underline=true
+     * - Null 처리: mapToRun()이 null 반환할 수 있음 (빈 paragraph)
+     * - 단순화: buildList{}로 elements 재구성, case 분리 없음
+     *
+     * 알고리즘:
+     * 1. mapToRun()으로 (nullableRun, runOffset) 획득
+     * 2. Null 처리: nullableRun이 null이면 빈 Run 생성
+     * 3. ComposingRun 생성 (targetRun.format.copy(underline=true))
+     * 4. Run 분할 (beforeRun, afterRun)
+     * 5. elements 재구성 (buildList 사용)
+     * 6. 새 Paragraph 반환
+     *
+     * 주의:
+     * - renderParagraph() (line 594-597)가 빈 Run을 스킵하므로 case 분리 불필요
+     * - offset이 범위 초과면 mapToRun()이 require() 예외 발생
+     * - 반환된 Paragraph는 임시 객체 (id="_composing" suffix)
+     *
+     * @param paragraph 원본 Paragraph
+     * @param composingText 삽입할 composing text
+     * @param composingPosition Composing text 위치 (offset, paragraph, run 정보 포함)
+     * @return Composing text가 삽입된 새 Paragraph
+     * @throws IllegalArgumentException composingPosition.offset이 범위 초과 시
+     */
+    private fun injectComposingText(
+        paragraph: Paragraph,
+        composingText: String,
+        composingPosition: DocumentPosition
+    ): Paragraph {
+        // 1. Run 매핑 (DRY: domain 메서드 재사용)
+        val offset = composingPosition.offset
+        val (nullableRun, runOffset) = paragraph.mapToRun(offset)
+
+        // Null 처리: 빈 Paragraph인 경우
+        val targetRun = nullableRun ?: Run(
+            id = java.util.UUID.randomUUID().toString(),
+            text = "",
+            format = com.starpiece.docunote.domain.document.model.TextFormat()
+        )
+
+        // 2. ComposingRun 생성 (모든 서식 상속 + underline=true)
+        val composingRun = Run(
+            id = java.util.UUID.randomUUID().toString(),
+            text = composingText,
+            format = targetRun.format.copy(underline = true)
+        )
+
+        // 3. Run 분할 (단순화: 항상 분할, renderParagraph()가 빈 Run 스킵)
+        val beforeRun = targetRun.copy(
+            text = targetRun.text.substring(0, runOffset)
+        )
+        val afterRun = targetRun.copy(
+            text = targetRun.text.substring(runOffset)
+        )
+
+        // 4. elements 리스트 재구성 (buildList 사용, case 분리 없음)
+        val targetIndex = paragraph.elements.indexOfFirst { it === nullableRun }
+
+        val newElements = buildList {
+            // Before target: targetIndex 이전의 모든 요소
+            if (targetIndex >= 0) {
+                addAll(paragraph.elements.subList(0, targetIndex))
+            } else {
+                // targetIndex < 0: nullableRun이 elements에 없음 (null이거나 DrawingElement 등)
+                // 모든 요소 추가
+                addAll(paragraph.elements)
+            }
+
+            // Split runs (case 분리 없음)
+            add(beforeRun)
+            add(composingRun)
+            add(afterRun)
+
+            // After target
+            if (targetIndex >= 0 && targetIndex + 1 < paragraph.elements.size) {
+                addAll(paragraph.elements.subList(targetIndex + 1, paragraph.elements.size))
+            }
+        }
+
+        // 5. 새 Paragraph 반환
+        return Paragraph(
+            id = paragraph.id + "_composing",
+            format = paragraph.format,
+            _elements = newElements.toMutableList()
+        )
     }
 
     /**

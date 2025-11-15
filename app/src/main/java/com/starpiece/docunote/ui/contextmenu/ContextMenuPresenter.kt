@@ -43,18 +43,24 @@ class ContextMenuPresenter(
 ) {
 
     /**
-     * Context Menu 표시 위치 계산
+     * Context Menu 표시 위치 계산 (DOCUNOTE-88 Stage 22: Enhanced Boundary-Aware Positioning)
      *
      * 선택 영역 위쪽에 메뉴를 표시하되,
      * 화면 밖으로 나가지 않도록 자동 조정합니다.
      *
      * 위치 계산 알고리즘:
-     * 1. 기본 위치: 선택 영역 중앙 위쪽 (top - menuHeight - 10px)
-     * 2. 화면 경계 검사:
-     *    - 왼쪽 경계: x < 10 → x = 10
-     *    - 오른쪽 경계: x + menuWidth > screenWidth - 10 → x = screenWidth - menuWidth - 10
-     *    - 위쪽 경계: y < 10 → 선택 영역 아래로 (bottom + 10)
-     *    - 아래쪽 경계: y + menuHeight > screenHeight - 10 → y = screenHeight - menuHeight - 10
+     * 1. 기본 위치: 선택 영역 중앙 위쪽 (top - menuHeight - margin)
+     * 2. 화면 경계 검사 및 조정 (16px margin):
+     *    - 왼쪽 경계: x < margin → x = margin
+     *    - 오른쪽 경계: x + menuWidth > screenWidth - margin → x = screenWidth - menuWidth - margin
+     *    - 위쪽 경계: y < margin → 선택 영역 아래로 (bottom + margin)
+     *    - 아래쪽 경계: y + menuHeight > screenHeight - margin → y = screenHeight - menuHeight - margin
+     * 3. 최종 위치가 화면 내에 있는지 검증
+     *
+     * Stage 22 개선사항:
+     * - 안전 여백 증가: 10px → 16px (터치 편의성 향상)
+     * - 위치 검증 로직 추가 (최종 bounds 확인)
+     * - 상세 로깅 (디버깅 용이성)
      *
      * @param selectionBounds 선택 영역 화면 좌표 (RectF, 픽셀)
      * @param menuWidth 메뉴 너비 (픽셀)
@@ -70,40 +76,66 @@ class ContextMenuPresenter(
         screenWidth: Int,
         screenHeight: Int
     ): PointF {
+        // Stage 22: 안전 여백 증가 (10px → 16px)
+        val safeMargin = 16f
+
         // 1. 기본 위치: 선택 영역 중앙 위쪽
         var x = selectionBounds.centerX() - menuWidth / 2f
-        var y = selectionBounds.top - menuHeight - 10f  // 10px 간격
+        var y = selectionBounds.top - menuHeight - safeMargin
 
-        Log.d(TAG, "calculateMenuPosition: initial position=($x, $y), selectionBounds=$selectionBounds")
+        Log.d(TAG, "[Stage 22] calculateMenuPosition: initial position=($x, $y)")
+        Log.d(TAG, "[Stage 22]   selectionBounds=$selectionBounds")
+        Log.d(TAG, "[Stage 22]   menuSize=($menuWidth x $menuHeight)")
+        Log.d(TAG, "[Stage 22]   screenSize=($screenWidth x $screenHeight)")
 
         // 2. 화면 경계 검사 및 조정
 
         // 왼쪽 경계
-        if (x < 10f) {
-            x = 10f
-            Log.d(TAG, "  → Adjusted for left boundary: x=$x")
+        if (x < safeMargin) {
+            Log.d(TAG, "[Stage 22]   → Left boundary exceeded (x=$x < $safeMargin)")
+            x = safeMargin
+            Log.d(TAG, "[Stage 22]   → Adjusted x=$x")
         }
 
         // 오른쪽 경계
-        if (x + menuWidth > screenWidth - 10f) {
-            x = screenWidth - menuWidth - 10f
-            Log.d(TAG, "  → Adjusted for right boundary: x=$x")
+        val rightBoundary = screenWidth - menuWidth - safeMargin
+        if (x + menuWidth > screenWidth - safeMargin) {
+            Log.d(TAG, "[Stage 22]   → Right boundary exceeded (x + width=${x + menuWidth} > ${screenWidth - safeMargin})")
+            x = rightBoundary.coerceAtLeast(safeMargin)  // 메뉴가 너무 크면 최소 margin 유지
+            Log.d(TAG, "[Stage 22]   → Adjusted x=$x")
         }
 
         // 위쪽 경계 (메뉴가 화면 밖으로 나가면 선택 영역 아래로)
-        if (y < 10f) {
-            y = selectionBounds.bottom + 10f
-            Log.d(TAG, "  → Adjusted for top boundary (moved below): y=$y")
+        if (y < safeMargin) {
+            Log.d(TAG, "[Stage 22]   → Top boundary exceeded (y=$y < $safeMargin)")
+            y = selectionBounds.bottom + safeMargin
+            Log.d(TAG, "[Stage 22]   → Moved below selection: y=$y")
         }
 
         // 아래쪽 경계
-        if (y + menuHeight > screenHeight - 10f) {
-            y = screenHeight - menuHeight - 10f
-            Log.d(TAG, "  → Adjusted for bottom boundary: y=$y")
+        val bottomBoundary = screenHeight - menuHeight - safeMargin
+        if (y + menuHeight > screenHeight - safeMargin) {
+            Log.d(TAG, "[Stage 22]   → Bottom boundary exceeded (y + height=${y + menuHeight} > ${screenHeight - safeMargin})")
+            y = bottomBoundary.coerceAtLeast(safeMargin)  // 메뉴가 너무 크면 최소 margin 유지
+            Log.d(TAG, "[Stage 22]   → Adjusted y=$y")
         }
 
         val finalPosition = PointF(x, y)
-        Log.d(TAG, "calculateMenuPosition: final position=$finalPosition")
+
+        // 3. Stage 22: 최종 위치 검증
+        val finalRight = x + menuWidth
+        val finalBottom = y + menuHeight
+        val isWithinBounds = (x >= 0 && finalRight <= screenWidth &&
+                              y >= 0 && finalBottom <= screenHeight)
+
+        Log.d(TAG, "[Stage 22] calculateMenuPosition: final position=$finalPosition")
+        Log.d(TAG, "[Stage 22]   final bounds: (${x}, ${y}) - (${finalRight}, ${finalBottom})")
+        Log.d(TAG, "[Stage 22]   within screen: $isWithinBounds")
+
+        if (!isWithinBounds) {
+            Log.w(TAG, "[Stage 22] WARNING: Menu may be partially off-screen!")
+            Log.w(TAG, "[Stage 22]   This can happen if menu is larger than available screen space")
+        }
 
         return finalPosition
     }

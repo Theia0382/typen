@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.editor.CursorManager
 import com.starpiece.docunote.domain.editor.TextEditorEngine
+import com.starpiece.docunote.domain.editor.model.CursorPosition
 import com.starpiece.docunote.domain.layout.HitTestResult
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.ViewportState
@@ -146,13 +147,8 @@ class CursorViewModel(
             Log.d(TAG, "moveCursorLeft() called")
             textEditorEngine.moveCursor(com.starpiece.docunote.domain.editor.model.CursorDirection.LEFT)
             val cursorPos = textEditorEngine.getCursorPosition()
-            // CursorPosition을 DocumentPosition으로 변환
-            val docPos = DocumentPosition(
-                section = cursorPos.section,
-                paragraph = cursorPos.paragraph,
-                run = cursorPos.paragraph.runs.firstOrNull() as? Run,
-                offset = cursorPos.offset
-            )
+            // CursorPosition을 DocumentPosition으로 변환 (정확한 Run 매핑)
+            val docPos = cursorPositionToDocumentPosition(cursorPos)
             _cursorState.value = _cursorState.value.copy(cursorPosition = docPos)
             onCursorPositionUpdated()
             Log.d(TAG, "Cursor moved left")
@@ -168,13 +164,8 @@ class CursorViewModel(
             Log.d(TAG, "moveCursorRight() called")
             textEditorEngine.moveCursor(com.starpiece.docunote.domain.editor.model.CursorDirection.RIGHT)
             val cursorPos = textEditorEngine.getCursorPosition()
-            // CursorPosition을 DocumentPosition으로 변환
-            val docPos = DocumentPosition(
-                section = cursorPos.section,
-                paragraph = cursorPos.paragraph,
-                run = cursorPos.paragraph.runs.firstOrNull() as? Run,
-                offset = cursorPos.offset
-            )
+            // CursorPosition을 DocumentPosition으로 변환 (정확한 Run 매핑)
+            val docPos = cursorPositionToDocumentPosition(cursorPos)
             _cursorState.value = _cursorState.value.copy(cursorPosition = docPos)
             onCursorPositionUpdated()
             Log.d(TAG, "Cursor moved right")
@@ -217,15 +208,16 @@ class CursorViewModel(
 
             // 이전 Paragraph로 이동
             val previousParagraph = currentSection.paragraphs[currentParaIndex - 1]
-            val firstRun = previousParagraph.runs.firstOrNull()
 
-            // 새 위치 생성 (이전 Paragraph의 맨 앞)
-            val newPosition = DocumentPosition(
+            // 새 CursorPosition 생성 (이전 Paragraph의 맨 앞)
+            val newCursorPos = CursorPosition(
                 section = currentSection,
                 paragraph = previousParagraph,
-                run = firstRun,
                 offset = 0
             )
+
+            // CursorPosition을 DocumentPosition으로 변환 (정확한 Run 매핑)
+            val newPosition = cursorPositionToDocumentPosition(newCursorPos)
 
             // 커서 위치 업데이트
             textEditorEngine.setCursorPosition(newPosition)
@@ -272,15 +264,16 @@ class CursorViewModel(
 
             // 다음 Paragraph로 이동
             val nextParagraph = currentSection.paragraphs[currentParaIndex + 1]
-            val firstRun = nextParagraph.runs.firstOrNull()
 
-            // 새 위치 생성 (다음 Paragraph의 맨 앞)
-            val newPosition = DocumentPosition(
+            // 새 CursorPosition 생성 (다음 Paragraph의 맨 앞)
+            val newCursorPos = CursorPosition(
                 section = currentSection,
                 paragraph = nextParagraph,
-                run = firstRun,
                 offset = 0
             )
+
+            // CursorPosition을 DocumentPosition으로 변환 (정확한 Run 매핑)
+            val newPosition = cursorPositionToDocumentPosition(newCursorPos)
 
             // 커서 위치 업데이트
             textEditorEngine.setCursorPosition(newPosition)
@@ -290,5 +283,92 @@ class CursorViewModel(
             Log.d(TAG, "moveCursorDown: Moved to paragraph index ${currentParaIndex + 1}")
             onRenderRequested()
         }
+    }
+
+    /**
+     * 커서를 문서 끝으로 이동 (DOCUNOTE-88 Stage 4)
+     *
+     * 문서의 마지막 Section, 마지막 Paragraph, 마지막 Run의 끝으로 커서를 이동합니다.
+     */
+    fun moveCursorToEnd() {
+        viewModelScope.launch {
+            Log.d(TAG, "moveCursorToEnd() called")
+
+            val document = textEditorEngine.getDocument()
+            val lastSection = document.sections.lastOrNull()
+            val lastParagraph = lastSection?.paragraphs?.lastOrNull()
+
+            if (lastSection == null || lastParagraph == null) {
+                Log.w(TAG, "moveCursorToEnd: Document is empty")
+                return@launch
+            }
+
+            // 마지막 Run 찾기 (Run만 카운트, DrawingElement 등은 무시)
+            val lastRun = lastParagraph.elements.filterIsInstance<Run>().lastOrNull()
+
+            // 끝 offset 계산 (모든 Run의 텍스트 길이 합산)
+            val endOffset = lastParagraph.elements.sumOf { element ->
+                when (element) {
+                    is Run -> element.text.length
+                    else -> 0
+                }
+            }
+
+            Log.d(TAG, "moveCursorToEnd: endOffset=$endOffset, lastRun=${lastRun?.text}")
+
+            // DocumentPosition 생성 (Run-based offset)
+            val position = DocumentPosition(
+                section = lastSection,
+                paragraph = lastParagraph,
+                run = lastRun,
+                offset = endOffset
+            )
+
+            // TextEditorEngine에 커서 위치 설정 (DocumentPosition 사용)
+            textEditorEngine.setCursorPosition(position)
+
+            // StateFlow 업데이트
+            _cursorState.value = _cursorState.value.copy(cursorPosition = position)
+
+            // 콜백 호출
+            onCursorPositionUpdated()
+            onRenderRequested()
+
+            Log.d(TAG, "moveCursorToEnd: Cursor moved to document end")
+        }
+    }
+
+    /**
+     * CursorPosition을 DocumentPosition으로 변환합니다.
+     *
+     * offset에 해당하는 정확한 Run을 [Paragraph.mapToRun]으로 매핑합니다.
+     * Paragraph 내 여러 Run이 있어도 정확한 Run과 runOffset을 반환합니다.
+     *
+     * **사용 시나리오**:
+     * - 커서 이동 후 DocumentPosition 생성 (moveCursorLeft, moveCursorRight 등)
+     * - Run 기반 좌표 계산이 필요할 때
+     *
+     * **매핑 방식**:
+     * ```
+     * Paragraph("Hello World")
+     *   ├─ Run 1: "Hello " (offset 0-5)
+     *   └─ Run 2: "World" (offset 6-10)
+     *
+     * cursorPos.offset = 8 → Run 2, runOffset = 2 ('r' 위치)
+     * ```
+     *
+     * @param cursorPos TextEditorEngine의 CursorPosition (Paragraph 기반 offset)
+     * @return DocumentPosition (Run 정보 포함)
+     *
+     * @see Paragraph.mapToRun
+     */
+    private fun cursorPositionToDocumentPosition(cursorPos: CursorPosition): DocumentPosition {
+        val (run, runOffset) = cursorPos.paragraph.mapToRun(cursorPos.offset)
+        return DocumentPosition(
+            section = cursorPos.section,
+            paragraph = cursorPos.paragraph,
+            run = run,
+            offset = runOffset
+        )
     }
 }

@@ -11,7 +11,12 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.SaverScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -27,23 +32,60 @@ import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
 import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
 
 /**
- * 메인 에디터 화면 (DOCUNOTE-86 Stage 2)
+ * InputMode용 Custom Saver
  *
- * 책임:
+ * rememberSaveable은 Parcelable/Serializable 타입만 지원하므로,
+ * sealed class InputMode를 저장하기 위한 custom Saver 필요.
+ *
+ * String으로 직렬화: "TextInput", "HandwritingInput", "ShapeDrawing"
+ */
+private val InputModeSaver = Saver<InputMode, String>(
+    save = { inputMode ->
+        when (inputMode) {
+            InputMode.TextInput -> "TextInput"
+            InputMode.HandwritingInput -> "HandwritingInput"
+            InputMode.ShapeDrawing -> "ShapeDrawing"
+        }
+    },
+    restore = { saved ->
+        when (saved) {
+            "TextInput" -> InputMode.TextInput
+            "HandwritingInput" -> InputMode.HandwritingInput
+            "ShapeDrawing" -> InputMode.ShapeDrawing
+            else -> InputMode.TextInput  // Fallback
+        }
+    }
+)
+
+/**
+ * 메인 에디터 화면 컴포넌트.
+ *
+ * ## InputMode State Ownership (DOCUNOTE-88 Phase 5 완료)
+ *
+ * **State Hoisting Pattern**:
+ * - EditorScreen이 inputMode 상태를 소유 (Single Source of Truth)
+ * - Toolbar와 EditorCanvas에 state/callback을 전달
+ * - Configuration change 시 자동 복원 (rememberSaveable)
+ *
+ * **Architecture Benefits**:
+ * - ViewModel에서 UI-only state 제거 (Clean Architecture 준수)
+ * - Compose 네이티브 State 관리 (ViewModel 불필요)
+ * - 테스트 단순화 (ViewModel mocking 불필요)
+ * - Unidirectional Data Flow (UDF) 구현
+ *
+ * ## 책임
+ *
  * - 3단 레이아웃 구성 (PageThumbnail, EditorCanvas, Toolbar)
  * - ViewModel StateFlow → Compose State 통합
  * - EditorCanvas를 통한 Pure Compose 렌더링 (AndroidView wrapper 제거 완료)
- * - HandwritingViewModel 생성 및 전달 (Stage 2)
+ * - HandwritingViewModel 생성 및 전달
+ * - InputMode State 관리 (Single Source of Truth)
  *
- * Phase 4 Pure Compose 아키텍처:
+ * ## Phase 4 Pure Compose Architecture
+ *
  * - UI Shell: Compose (Preview 가능)
  * - Core Canvas: EditorCanvas Composable (Preview 가능)
  * - AndroidView wrapper: 0개 (완전 제거)
- *
- * Stage 2 완료:
- * - ✅ HandwritingViewModel 생성
- * - ✅ EditorCanvas에 handwritingViewModel 전달
- * - ✅ 손글씨 스트로크 Document 저장
  *
  * @param documentManager 문서 관리 ViewModel
  * @param cursorViewModel 커서 상태 ViewModel
@@ -52,6 +94,11 @@ import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
  * @param paragraphViewModel 단락 관리 ViewModel
  * @param renderingViewModel 렌더링 상태 ViewModel
  * @param legacyViewModel 레거시 ViewModel (EditorViewModel, Document/LayoutEngine 제공)
+ * @param initialInputMode 초기 입력 모드 (기본값: TextInput)
+ *
+ * @see InputMode State Hoisting Pattern 설명
+ * @see EditorCanvas inputMode 파라미터 사용법
+ * @see com.starpiece.docunote.ui.toolbar.ToolbarPanel currentInputMode 파라미터 사용법
  */
 @Composable
 fun EditorScreen(
@@ -61,8 +108,21 @@ fun EditorScreen(
     formattingViewModel: FormattingViewModel,
     paragraphViewModel: ParagraphViewModel,
     renderingViewModel: RenderingViewModel,
-    legacyViewModel: com.starpiece.docunote.presentation.viewmodel.EditorViewModel
+    legacyViewModel: com.starpiece.docunote.presentation.viewmodel.EditorViewModel,
+    initialInputMode: InputMode = InputMode.TextInput
 ) {
+    // Stage 36: InputMode State Hoisting (Single Source of Truth)
+    var inputMode by rememberSaveable(stateSaver = InputModeSaver) {
+        mutableStateOf(initialInputMode)
+    }
+
+    // Debug: InputMode 초기화 로그
+    SideEffect {
+        if (BuildConfig.DEBUG) {
+            Log.d("EditorScreen", "InputMode state: ${inputMode.displayName()}")
+        }
+    }
+
     // Stage 2: HandwritingViewModel 생성
     val handwritingViewModel = remember {
         com.starpiece.docunote.presentation.viewmodel.HandwritingViewModel(legacyViewModel)
@@ -84,13 +144,6 @@ fun EditorScreen(
     val inputState by textInputViewModel.inputState.collectAsState()
     val currentPenConfig by renderingViewModel.penConfig.collectAsState()  // Phase 3 Stage 8
 
-    // Stage 8-1: InputMode 변경 및 HandwritingCanvas 표시 추적
-    SideEffect {
-        if (BuildConfig.DEBUG) {
-            Log.d("EditorScreen", "Recomposed - inputMode=${renderingState.inputMode.displayName()}, showCanvas=${renderingState.inputMode == InputMode.HandwritingInput}")
-        }
-    }
-
     // 3단 레이아웃
     Row(modifier = Modifier.fillMaxSize()) {
         // 좌측: 페이지 썸네일 패널 (Stage 3 구현 완료)
@@ -104,7 +157,7 @@ fun EditorScreen(
             }
         )
 
-        // 중앙: EditorCanvas (Stage 2: HandwritingViewModel 통합)
+        // 중앙: EditorCanvas (Stage 2: HandwritingViewModel 통합, Stage 36: inputMode 명시적 전달)
         // EditorCanvas는 4개 레이어를 내부적으로 통합:
         // - TextLayer (Z-Order 0)
         // - SelectionLayer (Z-Order 1)
@@ -116,26 +169,29 @@ fun EditorScreen(
             editorViewModel = legacyViewModel,  // EditorViewModel (Document, LayoutEngine 제공)
             renderingViewModel = renderingViewModel,
             handwritingViewModel = handwritingViewModel,  // Stage 2: 손글씨 ViewModel
+            inputMode = inputMode,  // Stage 36: EditorScreen에서 명시적 전달
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
         )
 
-        // 우측: 툴바 패널 (Stage 2 구현 완료, Stage 8: penConfig 추가)
+        // 우측: 툴바 패널 (Stage 2 구현 완료, Stage 8: penConfig 추가, Stage 36: currentInputMode 전달)
         com.starpiece.docunote.ui.toolbar.ToolbarPanel(
             modifier = Modifier
                 .width(240.dp)
                 .fillMaxHeight(),
             formattingState = formattingState,
             renderingState = renderingState,
+            currentInputMode = inputMode,  // Stage 36: EditorScreen에서 명시적 전달
             currentPenConfig = currentPenConfig,  // Phase 3 Stage 8
             onFormatChanged = { formattingViewModel.applyFormat(it) },
             onAlignmentChanged = { /* TODO: Phase 3 - ParagraphViewModel.setAlignment(it) */ },
             onInputModeChanged = { mode ->
+                // Stage 36: ViewModel 호출 제거, 로컬 State만 업데이트 (Single Source of Truth)
                 if (BuildConfig.DEBUG) {
-                    Log.d("EditorScreen", "onInputModeChanged called: ${mode.displayName()}")
+                    Log.d("EditorScreen", "InputMode changed: ${inputMode.displayName()} -> ${mode.displayName()}")
                 }
-                renderingViewModel.setInputMode(mode)
+                inputMode = mode  // State Hoisting: 로컬 상태만 업데이트
             },
             onPenConfigChanged = { renderingViewModel.setPenConfig(it) }  // Phase 3 Stage 8: 구현 완료
         )

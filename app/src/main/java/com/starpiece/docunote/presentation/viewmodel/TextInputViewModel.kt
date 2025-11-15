@@ -71,6 +71,32 @@ class TextInputViewModel(
         Log.d(TAG, "setComposingText() called with: '$text'")
         _inputState.value = _inputState.value.copy(composingText = text)
         onComposingTextUpdated(text)
+        // DOCUNOTE-88 Stage 61: cursorPosition 업데이트 (ComposingText 렌더링 위해 필요)
+        onCursorPositionUpdated()
+    }
+
+    /**
+     * Composing 텍스트를 Document에 커밋
+     *
+     * DOCUNOTE-88 Stage 14: Edge Cases 처리
+     * - 커서 이동 또는 focus 변경 시 조합 중인 텍스트를 문서에 확정
+     * - composingText를 Document에 삽입하고 ""로 초기화
+     * - 레이아웃 재계산 및 렌더링 트리거
+     */
+    fun commitComposingText() {
+        viewModelScope.launch {
+            val text = _inputState.value.composingText
+            if (text.isNotEmpty()) {
+                Log.d(TAG, "commitComposingText() called with: '$text'")
+                textEditorEngine.insertText(text)
+                onCursorPositionUpdated()
+                layoutEngine.calculateLayout(textEditorEngine.getDocument())
+                onViewStateUpdated()
+
+                _inputState.value = _inputState.value.copy(composingText = "")
+                onComposingTextUpdated("")
+            }
+        }
     }
 
     /**
