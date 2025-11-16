@@ -235,7 +235,7 @@ fun EditorCanvas(
         CursorLayer(
             cursorPosition = editorViewState.cursorPosition,
             positionCalculator = editorViewModel.positionCalculator,
-            modifier = Modifier.zIndex(3f)
+            modifier = Modifier.fillMaxSize().zIndex(3f)
         )
 
         // Stage 16-17, Stage 25: Z-Order 4 - TextGestureLayer (터치 제스처, 조건부 렌더링)
