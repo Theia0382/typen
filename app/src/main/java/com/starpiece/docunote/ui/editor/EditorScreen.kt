@@ -168,25 +168,35 @@ fun EditorScreen(
             .focusRequester(focusRequester)
             .focusable()
             .onKeyEvent { keyEvent ->
+                // DOCUNOTE-90 Stage 2: KeyEvent 캡처 로그
+                Log.d("EditorScreen", "onKeyEvent: key=${keyEvent.key}, type=${keyEvent.type}")
+
                 if (keyEvent.type == KeyEventType.KeyDown) {
                     when (keyEvent.key) {
                         Key.DirectionLeft -> {
+                            Log.d("EditorScreen", "Arrow LEFT detected, calling moveCursorLeft()")
                             legacyViewModel.moveCursorLeft()
                             true
                         }
                         Key.DirectionRight -> {
+                            Log.d("EditorScreen", "Arrow RIGHT detected, calling moveCursorRight()")
                             legacyViewModel.moveCursorRight()
                             true
                         }
                         Key.DirectionUp -> {
+                            Log.d("EditorScreen", "Arrow UP detected, calling moveCursorUp()")
                             legacyViewModel.moveCursorUp()
                             true
                         }
                         Key.DirectionDown -> {
+                            Log.d("EditorScreen", "Arrow DOWN detected, calling moveCursorDown()")
                             legacyViewModel.moveCursorDown()
                             true
                         }
-                        else -> false
+                        else -> {
+                            Log.d("EditorScreen", "Key not handled: ${keyEvent.key}")
+                            false
+                        }
                     }
                 } else {
                     false
