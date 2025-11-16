@@ -1079,6 +1079,18 @@ class PositionCalculatorImpl(
         }
 
         // 4. Calculate cursor X position (character offset within run)
+        if (BuildConfig.DEBUG) {
+            android.util.Log.d("CursorDebug", """
+                ===== calculateCursorRect - Run 상태 확인 (measureTextWidth 호출 전) =====
+                offset: $offset
+                run.text: '${run.text}'
+                run.text.isEmpty(): ${run.text.isEmpty()}
+                run.text.length: ${run.text.length}
+                runStartX: $runStartX
+                ===== 다음: measureTextWidth 호출 =====
+            """.trimIndent())
+        }
+
         val textWidth = if (offset > 0) {
             textMeasurement.measureTextWidth(run.format, run.text, 0, offset)
         } else {
