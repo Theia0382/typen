@@ -25,7 +25,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -167,9 +167,9 @@ fun EditorScreen(
             .fillMaxSize()
             .focusRequester(focusRequester)
             .focusable()
-            .onKeyEvent { keyEvent ->
+            .onPreviewKeyEvent { keyEvent ->
                 // DOCUNOTE-90 Stage 2: KeyEvent 캡처 로그
-                Log.d("EditorScreen", "onKeyEvent: key=${keyEvent.key}, type=${keyEvent.type}")
+                Log.d("EditorScreen", "onPreviewKeyEvent: key=${keyEvent.key}, type=${keyEvent.type}")
 
                 if (keyEvent.type == KeyEventType.KeyDown) {
                     when (keyEvent.key) {
