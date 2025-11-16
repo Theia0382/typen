@@ -50,17 +50,21 @@ fun CursorLayer(
     // DOCUNOTE-86 Stage 5: 성능 모니터링
     val performanceMonitor = remember { PerformanceMonitor("CursorLayer") }
 
-    // 커서 깜빡임 애니메이션 (500ms 주기, 부드러운 전환)
-    val infiniteTransition = rememberInfiniteTransition(label = "cursorBlink")
-    val alpha by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 500),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "cursorAlpha"
-    )
+    // DOCUNOTE-90 임시: 커서 깜빡임 비활성화 (RepeatMode.Reverse 버그 회피)
+    // TODO: 깜빡임 애니메이션 수정 필요
+    val alpha = 1f  // 항상 보이게 설정
+
+    // 원래 코드 (주석 처리):
+    // val infiniteTransition = rememberInfiniteTransition(label = "cursorBlink")
+    // val alpha by infiniteTransition.animateFloat(
+    //     initialValue = 1f,
+    //     targetValue = 0f,
+    //     animationSpec = infiniteRepeatable(
+    //         animation = tween(durationMillis = 500),
+    //         repeatMode = RepeatMode.Reverse
+    //     ),
+    //     label = "cursorAlpha"
+    // )
 
     Box(
         modifier = modifier
