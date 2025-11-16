@@ -312,7 +312,6 @@ class EditorViewModel(
             renderVersion = 0,
             currentFormat = SimpleTextFormat(),
             currentAlignment = TextAlignment.LEFT,
-            cursorPosition = null,
             composingText = ""
         )
     )
@@ -771,9 +770,8 @@ class EditorViewModel(
             """.trimIndent())
         }
 
-        updateViewState {
-            copy(cursorPosition = documentPosition)
-        }
+        // 커서 위치는 textEditorEngine과 _cursorPosition StateFlow를 통해 관리됨
+        // ViewState에서 cursorPosition 필드 제거 (DOCUNOTE-90 Phase 6 Stage 4)
     }
 
     /**

@@ -70,7 +70,7 @@ class HandwritingViewModel(
         viewModelScope.launch {
             try {
                 // 1. 현재 커서 위치의 Paragraph 가져오기
-                val currentPosition = editorViewModel.viewState.value.cursorPosition
+                val currentPosition = editorViewModel.getCursorPosition()
                 val currentParagraph = currentPosition?.paragraph
 
                 if (currentParagraph == null) {
