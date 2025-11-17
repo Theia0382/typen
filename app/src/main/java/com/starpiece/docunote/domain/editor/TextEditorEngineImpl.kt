@@ -137,6 +137,11 @@ class TextEditorEngineImpl(
 
         // 5. Run 자동 병합 (서식 최적화)
         mergeAdjacentRunsWithSameFormat(paragraph)
+
+        // DOCUNOTE-90: 가설 C 검증 - paragraph.runs 상태 로그
+        if (BuildConfig.DEBUG) {
+            Log.d("INSERT_TEXT", "[After insertText] paragraph.id=${paragraph.id}, runs=${paragraph.runs.map { it.text }}, runs.size=${paragraph.runs.size}")
+        }
     }
 
     override fun deleteText(direction: DeleteDirection) {

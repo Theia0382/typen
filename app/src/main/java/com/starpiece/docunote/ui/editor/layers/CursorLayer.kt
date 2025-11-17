@@ -80,6 +80,12 @@ fun CursorLayer(
 
                     // DOCUNOTE-88 Stage 23: 빈 단락 선택 시각적 피드백
                     val paragraph = cursorPosition.paragraph
+
+                    // DOCUNOTE-90: 가설 C 검증 - Compose recomposition 시점의 paragraph.runs 상태
+                    if (com.starpiece.docunote.BuildConfig.DEBUG) {
+                        android.util.Log.d("CURSOR_LAYER", "[Render] paragraph.id=${paragraph.id}, runs=${paragraph.runs.map { it.text }}, runs.size=${paragraph.runs.size}, isEmpty=${paragraph.isEmpty()}")
+                    }
+
                     val isEmptyParagraph = paragraph.isEmpty()
 
                     if (isEmptyParagraph) {

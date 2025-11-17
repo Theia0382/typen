@@ -752,6 +752,11 @@ class EditorViewModel(
         _cursorPosition.value = position
         cursorManager.updatePosition(position)
 
+        // DOCUNOTE-90: 가설 C 검증 - insertText 직후 paragraph.runs 상태
+        if (BuildConfig.DEBUG) {
+            Log.d("UPDATE_CURSOR", "[updateCursorPosition] paragraph.id=${position.paragraph.id}, runs=${position.paragraph.runs.map { it.text }}, runs.size=${position.paragraph.runs.size}")
+        }
+
         // Phase 1.5: CursorPosition (Paragraph 기반) → DocumentPosition (Run 기반) 변환
         val (run, runOffset) = position.paragraph.mapToRun(position.offset)
         val documentPosition = DocumentPosition(
@@ -760,6 +765,11 @@ class EditorViewModel(
             run = run,
             offset = runOffset
         )
+
+        // DOCUNOTE-90: 가설 C 검증 - DocumentPosition 생성 후 상태
+        if (BuildConfig.DEBUG) {
+            Log.d("UPDATE_CURSOR", "[DocumentPosition created] paragraph.id=${documentPosition.paragraph.id}, run.text='${documentPosition.run?.text}', runs=${documentPosition.paragraph.runs.map { it.text }}")
+        }
 
         if (BuildConfig.DEBUG) {
             Log.d("CursorDebug", """
