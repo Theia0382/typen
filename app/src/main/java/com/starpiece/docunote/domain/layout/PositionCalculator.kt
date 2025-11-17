@@ -1003,7 +1003,9 @@ class PositionCalculatorImpl(
     }
 
     override fun calculateCursorRect(position: DocumentPosition): Rectangle2D {
+        // [Step 1] 입력 파라미터 로그
         if (BuildConfig.DEBUG) {
+            android.util.Log.d("CursorCalc", "[Step 1] Input - position.run.text='${position.run?.text}', position.offset=${position.offset}")
             android.util.Log.d("CursorDebug", """
                 ===== calculateCursorRect() 호출 =====
                 position: $position
@@ -1027,10 +1029,17 @@ class PositionCalculatorImpl(
             0
         }
 
+        // [Step 2] mapFromRun() 결과 로그
+        if (BuildConfig.DEBUG) {
+            android.util.Log.d("CursorCalc", "[Step 2] mapFromRun - paragraphOffset=$paragraphOffset")
+        }
+
         // 2. Paragraph offset으로 최신 Run 획득
         val (latestRun, latestRunOffset) = paragraph.mapToRun(paragraphOffset)
 
+        // [Step 3] mapToRun() 결과 로그
         if (BuildConfig.DEBUG) {
+            android.util.Log.d("CursorCalc", "[Step 3] mapToRun - latestRun.text='${latestRun?.text}', latestRunOffset=$latestRunOffset")
             android.util.Log.d("CursorDebug", """
                 ===== mapToRun() 후 Run 정보 =====
                 Original run: ${position.run}
@@ -1119,9 +1128,21 @@ class PositionCalculatorImpl(
             0f
         }
 
+        // [Step 4] textWidth 계산 로그
+        if (BuildConfig.DEBUG) {
+            android.util.Log.d("CursorCalc", "[Step 4] textWidth - latestRunOffset=$latestRunOffset, textWidth=$textWidth")
+        }
+
+        // [Step 5] runStartX 계산 로그
+        if (BuildConfig.DEBUG) {
+            android.util.Log.d("CursorCalc", "[Step 5] runStartX - value=$runStartX")
+        }
+
         val cursorX = runStartX + textWidth
 
+        // [Step 6] 최종 cursorX 로그
         if (BuildConfig.DEBUG) {
+            android.util.Log.d("CursorCalc", "[Step 6] Final - cursorX=$cursorX (runStartX=$runStartX + textWidth=$textWidth)")
             android.util.Log.d("CursorDebug", """
                 ===== calculateCursorRect 커서 X 계산 =====
                 run.text: '${latestRun.text}'
