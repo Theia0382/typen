@@ -2188,33 +2188,21 @@ class EditorViewModelFactory(
             // PositionCalculator 생성 (DOCUNOTE-70 Phase 0: Clean Architecture)
             val screenDensity = context.resources.displayMetrics.density
 
-            // 순환 의존성 해결을 위한 2단계 초기화:
-            // 1) 임시 textMeasurement로 PositionCalculator 생성
-            // 2) 실제 PaintPool과 AndroidTextMeasurement 생성
-            // 3) PositionCalculator에 최종 textMeasurement 설정 (향후 개선)
+            // Phase 6 Iteration 2: 순환 의존성 제거
+            // - PaintPool과 AndroidTextMeasurement는 DPI만 의존
+            // - 명확한 의존성 그래프: dpi → paintPool → textMeasurement → positionCalculator
 
-            // 임시 텍스트 측정 (초기화용)
-            val tempTextMeasurement = object : com.starpiece.docunote.domain.layout.ITextMeasurement {
-                override fun measureTextWidth(format: com.starpiece.docunote.domain.document.model.TextFormat, text: String): Float = 0f
-                override fun getTextHeight(format: com.starpiece.docunote.domain.document.model.TextFormat): Float = 0f
-                override fun measureTextWidth(format: com.starpiece.docunote.domain.document.model.TextFormat, text: String, start: Int, end: Int): Float = 0f
-            }
+            // DPI 계산 (Android density는 160 DPI 기준 비율)
+            val dpi = screenDensity * 160f
 
-            // 임시 PositionCalculator 생성
-            val positionCalculator = PositionCalculatorImpl(document, screenDensity, tempTextMeasurement)
-
-            // PaintPool 생성 (실제 PositionCalculator 사용)
-            val paintPool = com.starpiece.docunote.presentation.layout.PaintPool(positionCalculator)
-
-            // 최종 AndroidTextMeasurement 생성 (실제 PaintPool 사용)
+            // 의존성 순서대로 생성 (순환 없음)
+            val paintPool = com.starpiece.docunote.presentation.layout.PaintPool(dpi)
             val textMeasurement: com.starpiece.docunote.domain.layout.ITextMeasurement =
-                com.starpiece.docunote.presentation.layout.AndroidTextMeasurement(positionCalculator, paintPool)
-
-            // TODO DOCUNOTE-70: PositionCalculator에 최종 textMeasurement 설정하는 setter 추가 필요
-            // 현재는 layoutEngine이 직접 textRenderer를 사용하므로 문제없음
+                com.starpiece.docunote.presentation.layout.AndroidTextMeasurement(dpi, paintPool)
+            val positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement)
 
             // TextRenderer 생성 (LayoutEngine에서 정밀 텍스트 폭 측정용)
-            val textRenderer = com.starpiece.docunote.presentation.rendering.TextRenderer(positionCalculator, paintPool)
+            val textRenderer = com.starpiece.docunote.presentation.rendering.TextRenderer(dpi, paintPool)
 
             // DPI 추출 (DOCUNOTE-70 Step 4: LayoutEngine에 주입)
             val densityDpi = context.resources.displayMetrics.densityDpi.toFloat()
@@ -2236,7 +2224,6 @@ class EditorViewModelFactory(
             )
 
             // RenderingPipeline 생성 (Phase 2: HandwritingRenderer 추가)
-            val dpi = context.resources.displayMetrics.densityDpi.toFloat()
             val handwritingRenderer = com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer(dpi)
             val renderingPipeline = RenderingPipeline(
                 positionCalculator = positionCalculator,

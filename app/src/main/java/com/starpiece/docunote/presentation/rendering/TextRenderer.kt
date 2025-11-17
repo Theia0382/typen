@@ -40,14 +40,15 @@ import com.starpiece.docunote.domain.layout.PositionCalculator
  *
  * 사용 예:
  * ```kotlin
- * val paintPool = PaintPool(positionCalculator)
- * val textRenderer = TextRenderer(positionCalculator, paintPool)
+ * val dpi = screenDensity * 160f
+ * val paintPool = PaintPool(dpi)
+ * val textRenderer = TextRenderer(dpi, paintPool)
  * canvas.withTranslation(x, y) {
  *     textRenderer.renderRun(canvas, run, 0f, 0f)
  * }
  * ```
  *
- * @property positionCalculator 좌표 변환기 (EMU ↔ Pixel)
+ * @property dpi DPI 값 (Phase 6 Iteration 2: 순환 의존성 제거)
  * @property paintPool Paint 객체 풀 (DOCUNOTE-69)
  *
  * @see CursorRenderer
@@ -57,7 +58,7 @@ import com.starpiece.docunote.domain.layout.PositionCalculator
  * @see com.starpiece.docunote.domain.layout.PositionCalculator
  */
 class TextRenderer(
-    private val positionCalculator: PositionCalculator,
+    private val dpi: Float,
     private val paintPool: com.starpiece.docunote.presentation.layout.PaintPool
 ) {
     /**
@@ -66,9 +67,10 @@ class TextRenderer(
      * DOCUNOTE-65: 텍스트 측정 로직 중복 제거
      * DOCUNOTE-69: PaintPool 전달하여 Paint 재사용
      * DOCUNOTE-70: AndroidTextMeasurement로 구현 (Presentation Layer)
+     * Phase 6 Iteration 2: DPI 직접 주입으로 순환 의존성 제거
      * 모든 측정 메서드가 이 인스턴스에 위임됩니다.
      */
-    private val textMeasurement = com.starpiece.docunote.presentation.layout.AndroidTextMeasurement(positionCalculator, paintPool)
+    private val textMeasurement = com.starpiece.docunote.presentation.layout.AndroidTextMeasurement(dpi, paintPool)
     /**
      * Run 렌더링
      *

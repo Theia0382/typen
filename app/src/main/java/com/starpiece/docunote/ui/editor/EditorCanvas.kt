@@ -23,6 +23,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -108,8 +109,10 @@ fun EditorCanvas(
     val textInputViewState by textInputViewModel.inputState.collectAsState()
 
     // Stage 51: PaintPool 생성 (ComposingTextLayer와 Document TextLayer의 SSoT)
-    val paintPool = remember(editorViewModel.positionCalculator) {
-        com.starpiece.docunote.presentation.layout.PaintPool(editorViewModel.positionCalculator)
+    val context = LocalContext.current
+    val dpi = remember { context.resources.displayMetrics.density * 160f }
+    val paintPool = remember(dpi) {
+        com.starpiece.docunote.presentation.layout.PaintPool(dpi)
     }
 
     // Task 4.1: BasicTextField value state
