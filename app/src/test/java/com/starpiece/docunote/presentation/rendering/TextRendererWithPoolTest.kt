@@ -11,6 +11,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.presentation.layout.PaintPool
 import org.junit.Before
@@ -40,9 +41,11 @@ class TextRendererWithPoolTest : BaseTest() {
     fun setup() {
         val document = Document()
         val textMeasurement = createMockTextMeasurement()
-        positionCalculator = PositionCalculatorImpl(document, screenDensity = 1.0f, textMeasurement)
-        paintPool = PaintPool(positionCalculator, maxPoolSize = 5, maxTypefaceCache = 10)
-        textRenderer = TextRenderer(positionCalculator, paintPool)
+        val screenDensity = 1.0f
+        val dpi = CoordinateSystem.DEFAULT_DPI * screenDensity
+        positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement)
+        paintPool = PaintPool(dpi, maxPoolSize = 5, maxTypefaceCache = 10)
+        textRenderer = TextRenderer(dpi, paintPool)
 
         // Real Canvas (Robolectric)
         val bitmap = Bitmap.createBitmap(1000, 1000, Bitmap.Config.ARGB_8888)

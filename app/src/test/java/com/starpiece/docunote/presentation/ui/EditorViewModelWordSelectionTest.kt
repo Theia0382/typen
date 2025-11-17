@@ -13,6 +13,7 @@ import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.editor.TextEditorEngineImpl
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.handwriting.StrokeEngineImpl
+import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.PositionCalculator
@@ -82,7 +83,8 @@ class EditorViewModelWordSelectionTest : BaseTest() {
 
         // Mock dependencies that aren't needed for this test
         // val mockDocumentRepository = mock(com.starpiece.docunote.domain.document.repository.DocumentRepository::class.java)
-        // val paintPool = PaintPool(positionCalculator)  // DOCUNOTE-69: PaintPool 생성
+        // val dpi = CoordinateSystem.DEFAULT_DPI * 2.0f
+        // val paintPool = PaintPool(dpi)  // DOCUNOTE-69: PaintPool 생성
         // val textRenderer = com.starpiece.docunote.presentation.rendering.TextRenderer(positionCalculator, paintPool)
         // val handwritingRenderer = HandwritingRenderer(160f)
         // renderingPipeline = RenderingPipeline(

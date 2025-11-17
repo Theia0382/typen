@@ -7,6 +7,7 @@ import com.starpiece.docunote.createMockTextMeasurement
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.presentation.layout.PaintPool
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -38,15 +39,13 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class PaintPoolPerformanceTest : BaseTest() {
 
-    private lateinit var positionCalculator: PositionCalculatorImpl
     private lateinit var paintPool: PaintPool
 
     @Before
     fun setup() {
-        val document = Document()
-        val textMeasurement = createMockTextMeasurement()
-        positionCalculator = PositionCalculatorImpl(document, screenDensity = 1.0f, textMeasurement)
-        paintPool = PaintPool(positionCalculator)
+        val screenDensity = 1.0f
+        val dpi = CoordinateSystem.DEFAULT_DPI * screenDensity
+        paintPool = PaintPool(dpi)
     }
 
     /**

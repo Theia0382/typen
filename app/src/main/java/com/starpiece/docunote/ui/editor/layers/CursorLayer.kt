@@ -50,17 +50,21 @@ fun CursorLayer(
     // DOCUNOTE-86 Stage 5: 성능 모니터링
     val performanceMonitor = remember { PerformanceMonitor("CursorLayer") }
 
-    // 커서 깜빡임 애니메이션 (500ms 주기, 부드러운 전환)
-    val infiniteTransition = rememberInfiniteTransition(label = "cursorBlink")
-    val alpha by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 500),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "cursorAlpha"
-    )
+    // DOCUNOTE-90 임시: 커서 깜빡임 비활성화 (RepeatMode.Reverse 버그 회피)
+    // TODO: 깜빡임 애니메이션 수정 필요
+    val alpha = 1f  // 항상 보이게 설정
+
+    // 원래 코드 (주석 처리):
+    // val infiniteTransition = rememberInfiniteTransition(label = "cursorBlink")
+    // val alpha by infiniteTransition.animateFloat(
+    //     initialValue = 1f,
+    //     targetValue = 0f,
+    //     animationSpec = infiniteRepeatable(
+    //         animation = tween(durationMillis = 500),
+    //         repeatMode = RepeatMode.Reverse
+    //     ),
+    //     label = "cursorAlpha"
+    // )
 
     Box(
         modifier = modifier
@@ -76,6 +80,12 @@ fun CursorLayer(
 
                     // DOCUNOTE-88 Stage 23: 빈 단락 선택 시각적 피드백
                     val paragraph = cursorPosition.paragraph
+
+                    // DOCUNOTE-90: 가설 C 검증 - Compose recomposition 시점의 paragraph.runs 상태
+                    if (com.starpiece.docunote.BuildConfig.DEBUG) {
+                        android.util.Log.d("CURSOR_LAYER", "[Render] paragraph.id=${paragraph.id}, runs=${paragraph.runs.map { it.text }}, runs.size=${paragraph.runs.size}, isEmpty=${paragraph.isEmpty()}")
+                    }
+
                     val isEmptyParagraph = paragraph.isEmpty()
 
                     if (isEmptyParagraph) {

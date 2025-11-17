@@ -107,7 +107,7 @@ class RenderingPipelineFactoryImpl(
             Log.d(TAG, "create() - RenderCache created (single instance)")
         }
 
-        val paintPool = com.starpiece.docunote.presentation.layout.PaintPool(positionCalculator).also {
+        val paintPool = com.starpiece.docunote.presentation.layout.PaintPool(dpi).also {
             sharedPaintPool = it
             Log.d(TAG, "create() - PaintPool created (single instance)")
         }
@@ -134,7 +134,7 @@ class RenderingPipelineFactoryImpl(
 
         val pipeline = RenderingPipeline(
             positionCalculator = positionCalculator,
-            textRenderer = TextRenderer(positionCalculator, paintPool),  // ✅ PaintPool 주입
+            textRenderer = TextRenderer(dpi, paintPool),  // ✅ Phase 6 Iteration 2: DPI 주입
             cursorRenderer = CursorRenderer(),
             handwritingRenderer = handwritingRenderer,
             viewportManager = viewportManager,  // ✅ 공유 인스턴스
@@ -184,7 +184,7 @@ class RenderingPipelineFactoryImpl(
         val textLayer = TextLayer(
             document = document,
             positionCalculator = positionCalculator,
-            textRenderer = TextRenderer(positionCalculator, paintPool),  // ✅ PaintPool 주입
+            textRenderer = TextRenderer(dpi, paintPool),  // ✅ Phase 6 Iteration 2: DPI 주입
             viewportManager = viewportManager,  // ✅ 공유 인스턴스
             renderCache = renderCache,           // ✅ 공유 인스턴스
             getParagraphBounds = { paragraph: Paragraph ->

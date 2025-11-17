@@ -23,6 +23,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -108,8 +109,10 @@ fun EditorCanvas(
     val textInputViewState by textInputViewModel.inputState.collectAsState()
 
     // Stage 51: PaintPool 생성 (ComposingTextLayer와 Document TextLayer의 SSoT)
-    val paintPool = remember(editorViewModel.positionCalculator) {
-        com.starpiece.docunote.presentation.layout.PaintPool(editorViewModel.positionCalculator)
+    val context = LocalContext.current
+    val dpi = remember { context.resources.displayMetrics.density * 160f }
+    val paintPool = remember(dpi) {
+        com.starpiece.docunote.presentation.layout.PaintPool(dpi)
     }
 
     // Task 4.1: BasicTextField value state
@@ -124,7 +127,10 @@ fun EditorCanvas(
     // Task 5.1: EditorState (domain) 생성 (TextLayer 호환성)
     // TextLayer는 EditorState(domain)를 기대하지만 현재 EditorViewState(presentation)만 있음
     // 임시 변환: CursorPosition 생성 (editorViewState.cursorPosition이 null일 수 있음)
-    val editorState = remember(editorViewState.cursorPosition) {
+    // Stage 16: renderVersion으로 remember 키 변경 (DOCUNOTE-90)
+    // - renderVersion은 모든 문서 변경을 추적 (Backspace, Delete 모두 증가)
+    // - cursorPosition만으로는 Delete 시 화면 미갱신 문제 발생
+    val editorState = remember(editorViewState.renderVersion) {
         val cursorPos = editorViewState.cursorPosition
         if (cursorPos != null && cursorPos.paragraph != null) {
             EditorState(
@@ -167,13 +173,16 @@ fun EditorCanvas(
         }
     }
 
-    // Stage 13 Hotfix 3, Stage 59, Stage 63: 커서 이동 시 TextField 버퍼 리셋
+    // Stage 13 Hotfix 3, Stage 59, Stage 63, Stage 64: 커서 이동 시 TextField 버퍼 리셋
     // Stage 59: 조합 중이 아닐 때만 리셋 (Stage 56 실패 원인 해결)
     // Stage 56 실패 원인: 조합 중에도 setComposingText("")가 호출되어 anchor 클리어
     // Stage 63: composition == null 체크 추가 (IME 조합 중에는 리셋 방지)
-    LaunchedEffect(editorViewState.cursorPosition) {
+    // Stage 64: Delete 키 감지를 위해 renderVersion 의존성 추가
+    //   - Delete 키 → renderVersion 증가 (Stage 13에서)
+    //   - LaunchedEffect 트리거 → 화면 갱신 ✅
+    LaunchedEffect(editorViewState.cursorPosition, editorViewState.renderVersion) {
         if (BuildConfig.DEBUG) {
-            Log.d("EditorCanvas", "[Stage 63 Debug] LaunchedEffect: cursorPos=${editorViewState.cursorPosition}, " +
+            Log.d("EditorCanvas", "[Stage 64 Debug] LaunchedEffect triggered - cursorPosition: ${editorViewState.cursorPosition}, renderVersion: ${editorViewState.renderVersion}, " +
                 "text.isEmpty=${textFieldValue.text.isEmpty()}, " +
                 "composition=${textFieldValue.composition}, " +
                 "composingText='${textInputViewState.composingText}'")
@@ -235,7 +244,7 @@ fun EditorCanvas(
         CursorLayer(
             cursorPosition = editorViewState.cursorPosition,
             positionCalculator = editorViewModel.positionCalculator,
-            modifier = Modifier.zIndex(3f)
+            modifier = Modifier.fillMaxSize().zIndex(3f)
         )
 
         // Stage 16-17, Stage 25: Z-Order 4 - TextGestureLayer (터치 제스처, 조건부 렌더링)

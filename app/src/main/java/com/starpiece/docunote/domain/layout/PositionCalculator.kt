@@ -1003,7 +1003,9 @@ class PositionCalculatorImpl(
     }
 
     override fun calculateCursorRect(position: DocumentPosition): Rectangle2D {
+        // [Step 1] 입력 파라미터 로그
         if (BuildConfig.DEBUG) {
+            android.util.Log.d("CursorCalc", "[Step 1] Input - position.run.text='${position.run?.text}', position.offset=${position.offset}")
             android.util.Log.d("CursorDebug", """
                 ===== calculateCursorRect() 호출 =====
                 position: $position
@@ -1016,11 +1018,41 @@ class PositionCalculatorImpl(
         }
 
         val paragraph = position.paragraph
-        val run = position.run
         val offset = position.offset
 
-        // Stage 56 수정: paragraphBounds를 run null check 전에 계산
-        // 1. Get paragraph bounds (EMU) - ALWAYS calculate first
+        // Stage 5 수정: mapToRun()으로 최신 Run 획득
+        // 1. Position의 (Run, offset)을 Paragraph offset으로 변환
+        val paragraphOffset = if (position.run != null) {
+            paragraph.mapFromRun(position.run!!, position.offset)
+        } else {
+            // position.run이 null이면 0으로 설정 (Paragraph 시작)
+            0
+        }
+
+        // [Step 2] mapFromRun() 결과 로그
+        if (BuildConfig.DEBUG) {
+            android.util.Log.d("CursorCalc", "[Step 2] mapFromRun - paragraphOffset=$paragraphOffset")
+        }
+
+        // 2. Paragraph offset으로 최신 Run 획득
+        val (latestRun, latestRunOffset) = paragraph.mapToRun(paragraphOffset)
+
+        // [Step 3] mapToRun() 결과 로그
+        if (BuildConfig.DEBUG) {
+            android.util.Log.d("CursorCalc", "[Step 3] mapToRun - latestRun.text='${latestRun?.text}', latestRunOffset=$latestRunOffset")
+            android.util.Log.d("CursorDebug", """
+                ===== mapToRun() 후 Run 정보 =====
+                Original run: ${position.run}
+                Original run.text: '${position.run?.text}'
+                Latest run: $latestRun
+                Latest run.text: '${latestRun?.text}'
+                Paragraph offset: $paragraphOffset
+                Latest run offset: $latestRunOffset
+                ========================================
+            """.trimIndent())
+        }
+
+        // 3. Get paragraph bounds (EMU)
         val paragraphBounds = getParagraphBoundsDirectly(paragraph)
         if (paragraphBounds == null || paragraphBounds.isEmpty()) {
             if (BuildConfig.DEBUG) {
@@ -1030,8 +1062,8 @@ class PositionCalculatorImpl(
             return Rectangle2D.EMPTY
         }
 
-        // Stage 56 수정: run == null일 때 유효한 커서 rect 생성
-        if (run == null) {
+        // 4. Handle empty paragraph (no runs)
+        if (latestRun == null) {
             // 빈 Paragraph: paragraphBounds의 X, Y 좌표 사용, default height 적용
             val dpi = getDPI()
             val defaultHeight = dpi * 0.3f  // 22pt ≈ 0.3 inch
@@ -1063,29 +1095,67 @@ class PositionCalculatorImpl(
         }
 
         if (BuildConfig.DEBUG) {
-            println("[PositionCalculator] calculateCursorRect() - paragraph=${paragraph.id}, run.text='${run.text}', offset=$offset")
+            println("[PositionCalculator] calculateCursorRect() - paragraph=${paragraph.id}, run.text='${latestRun.text}', offset=$latestRunOffset")
         }
 
-        // 2. Convert paragraph top-left to screen pixels
+        // 5. Convert paragraph top-left to screen pixels
         val paragraphTopLeft = documentToScreenPixel(paragraphBounds.left, paragraphBounds.top)
         val paragraphBottom = documentToScreenPixel(paragraphBounds.left, paragraphBounds.bottom)
 
-        // 3. Calculate run start X position (sum of previous run widths)
+        // 6. Calculate run start X position (sum of previous run widths)
         var runStartX = paragraphTopLeft.x
         for (element in paragraph.runs) {
-            if (element !is Run) continue
-            if (element == run) break
+            if (element == latestRun) break
             runStartX += measureRunWidth(element)
         }
 
-        // 4. Calculate cursor X position (character offset within run)
-        val cursorX = if (offset > 0) {
-            runStartX + textMeasurement.measureTextWidth(run.format, run.text, 0, offset)
-        } else {
-            runStartX
+        // 7. Calculate cursor X position (character offset within run)
+        if (BuildConfig.DEBUG) {
+            android.util.Log.d("CursorDebug", """
+                ===== calculateCursorRect - Run 상태 확인 (measureTextWidth 호출 전) =====
+                offset: $latestRunOffset
+                run.text: '${latestRun.text}'
+                run.text.isEmpty(): ${latestRun.text.isEmpty()}
+                run.text.length: ${latestRun.text.length}
+                runStartX: $runStartX
+                ===== 다음: measureTextWidth 호출 =====
+            """.trimIndent())
         }
 
-        // 5. Cursor is a vertical line (left == right)
+        val textWidth = if (latestRunOffset > 0) {
+            textMeasurement.measureTextWidth(latestRun.format, latestRun.text, 0, latestRunOffset)
+        } else {
+            0f
+        }
+
+        // [Step 4] textWidth 계산 로그
+        if (BuildConfig.DEBUG) {
+            android.util.Log.d("CursorCalc", "[Step 4] textWidth - latestRunOffset=$latestRunOffset, textWidth=$textWidth")
+        }
+
+        // [Step 5] runStartX 계산 로그
+        if (BuildConfig.DEBUG) {
+            android.util.Log.d("CursorCalc", "[Step 5] runStartX - value=$runStartX")
+        }
+
+        val cursorX = runStartX + textWidth
+
+        // [Step 6] 최종 cursorX 로그
+        if (BuildConfig.DEBUG) {
+            android.util.Log.d("CursorCalc", "[Step 6] Final - cursorX=$cursorX (runStartX=$runStartX + textWidth=$textWidth)")
+            android.util.Log.d("CursorDebug", """
+                ===== calculateCursorRect 커서 X 계산 =====
+                run.text: '${latestRun.text}'
+                run.format.fontSize: ${latestRun.format.fontSize}
+                offset: $latestRunOffset
+                runStartX: $runStartX
+                textMeasurement.measureTextWidth(0, $latestRunOffset) 반환값: $textWidth
+                cursorX (최종): $cursorX
+                ========================================
+            """.trimIndent())
+        }
+
+        // 8. Cursor is a vertical line (left == right)
         val result = Rectangle2D(
             left = cursorX,
             top = paragraphTopLeft.y,
