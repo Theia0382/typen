@@ -122,15 +122,16 @@ fun EditorCanvas(
     val focusRequester = remember { FocusRequester() }
 
     // Task 5.1: EditorState (domain) 생성 (TextLayer 호환성)
-    // TextLayer는 EditorState(domain)를 기대하므로 EditorViewModel의 cursorPosition 상태 사용
-    val cursorPositionState = editorViewModel.getCursorPosition()
-    val editorState = remember(cursorPositionState) {
-        if (cursorPositionState != null && cursorPositionState.paragraph != null) {
+    // TextLayer는 EditorState(domain)를 기대하지만 현재 EditorViewState(presentation)만 있음
+    // 임시 변환: CursorPosition 생성 (editorViewState.cursorPosition이 null일 수 있음)
+    val editorState = remember(editorViewState.cursorPosition) {
+        val cursorPos = editorViewState.cursorPosition
+        if (cursorPos != null && cursorPos.paragraph != null) {
             EditorState(
                 cursorPosition = CursorPosition(
-                    section = cursorPositionState.section,
-                    paragraph = cursorPositionState.paragraph,
-                    offset = cursorPositionState.offset
+                    section = cursorPos.section,
+                    paragraph = cursorPos.paragraph,
+                    offset = cursorPos.offset
                 ),
                 selection = null,  // TODO: EditorViewState.selectionState → EditorState.selection 변환
                 currentFormat = editorViewState.currentFormat
@@ -161,7 +162,7 @@ fun EditorCanvas(
             Log.d("EditorCanvas", "[Task 5.1] EditorCanvas recomposed")
             Log.d("EditorCanvas", "  - document sections: ${document.sections.size}")
             Log.d("EditorCanvas", "  - editorViewState.renderVersion: ${editorViewState.renderVersion}")
-            Log.d("EditorCanvas", "  - cursorPosition: ${editorViewModel.getCursorPosition()}")
+            Log.d("EditorCanvas", "  - editorViewState.cursorPosition: ${editorViewState.cursorPosition}")
             Log.d("EditorCanvas", "  - editorState: $editorState")
         }
     }
@@ -170,9 +171,9 @@ fun EditorCanvas(
     // Stage 59: 조합 중이 아닐 때만 리셋 (Stage 56 실패 원인 해결)
     // Stage 56 실패 원인: 조합 중에도 setComposingText("")가 호출되어 anchor 클리어
     // Stage 63: composition == null 체크 추가 (IME 조합 중에는 리셋 방지)
-    LaunchedEffect(cursorPositionState) {
+    LaunchedEffect(editorViewState.cursorPosition) {
         if (BuildConfig.DEBUG) {
-            Log.d("EditorCanvas", "[Stage 63 Debug] LaunchedEffect: cursorPos=$cursorPositionState, " +
+            Log.d("EditorCanvas", "[Stage 63 Debug] LaunchedEffect: cursorPos=${editorViewState.cursorPosition}, " +
                 "text.isEmpty=${textFieldValue.text.isEmpty()}, " +
                 "composition=${textFieldValue.composition}, " +
                 "composingText='${textInputViewState.composingText}'")
@@ -206,7 +207,7 @@ fun EditorCanvas(
                 },
                 renderingViewModel = renderingViewModel,
                 textInputViewModel = textInputViewModel,  // Stage 58: Composing Text 지원
-                cursorPosition = null,  // Stage 58: DocumentPosition 전달 (editorState에 포함됨)
+                cursorPosition = editorViewState.cursorPosition,  // Stage 58: DocumentPosition 전달
                 modifier = Modifier.zIndex(0f)
             )
         }
@@ -231,13 +232,8 @@ fun EditorCanvas(
         )
 
         // Task 5.1: Z-Order 3 - CursorLayer (커서)
-        // TODO: DOCUNOTE-90 Phase 6 Stage 4 - CursorLayer 파라미터 변경 필요
-        // CursorLayer는 DocumentPosition을 기대하는데, EditorViewState.cursorPosition 제거로 인해
-        // DocumentPosition 전달 불가 (CursorPosition만 사용 가능)
-        // 향후 CursorLayer 파라미터를 CursorPosition으로 변경하거나,
-        // EditorViewModel에서 DocumentPosition StateFlow를 노출해야 함
         CursorLayer(
-            cursorPosition = null,  // 임시: null 전달로 컴파일 성공
+            cursorPosition = editorViewState.cursorPosition,
             positionCalculator = editorViewModel.positionCalculator,
             modifier = Modifier.fillMaxSize().zIndex(3f)
         )
@@ -342,7 +338,7 @@ fun EditorCanvas(
         if (BuildConfig.DEBUG) {
             Log.d("EditorCanvas", "[Stage 62 Debug] Z-Order verification:")
             Log.d("EditorCanvas", "  - composingText='${textInputViewState.composingText}'")
-            Log.d("EditorCanvas", "  - cursorPosition=$cursorPositionState")
+            Log.d("EditorCanvas", "  - cursorPosition=${editorViewState.cursorPosition}")
             Log.d("EditorCanvas", "  - BasicTextField: zIndex=-1f (off-screen, IME only)")
             Log.d("EditorCanvas", "  - TextLayer: zIndex=0f (텍스트 렌더링 + Composing Text inline)")
             Log.d("EditorCanvas", "  - SelectionLayer: zIndex=1f (선택 영역 하이라이트)")
