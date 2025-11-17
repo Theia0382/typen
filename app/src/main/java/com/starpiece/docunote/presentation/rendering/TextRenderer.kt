@@ -70,7 +70,7 @@ class TextRenderer(
      * Phase 6 Iteration 2: DPI 직접 주입으로 순환 의존성 제거
      * 모든 측정 메서드가 이 인스턴스에 위임됩니다.
      */
-    private val textMeasurement = com.starpiece.docunote.presentation.layout.AndroidTextMeasurement(dpi, paintPool)
+    private val textMeasurement = com.starpiece.docunote.presentation.layout.AndroidTextMeasurement(paintPool)
     /**
      * Run 렌더링
      *

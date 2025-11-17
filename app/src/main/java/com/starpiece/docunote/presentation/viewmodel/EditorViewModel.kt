@@ -2198,7 +2198,7 @@ class EditorViewModelFactory(
             // 의존성 순서대로 생성 (순환 없음)
             val paintPool = com.starpiece.docunote.presentation.layout.PaintPool(dpi)
             val textMeasurement: com.starpiece.docunote.domain.layout.ITextMeasurement =
-                com.starpiece.docunote.presentation.layout.AndroidTextMeasurement(dpi, paintPool)
+                com.starpiece.docunote.presentation.layout.AndroidTextMeasurement(paintPool)
             val positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement)
 
             // TextRenderer 생성 (LayoutEngine에서 정밀 텍스트 폭 측정용)

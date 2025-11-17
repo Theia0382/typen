@@ -27,17 +27,15 @@ import com.starpiece.docunote.domain.layout.ITextMeasurement
  * ```kotlin
  * val dpi = screenDensity * 160f
  * val paintPool = PaintPool(dpi)
- * val textMeasurement: ITextMeasurement = AndroidTextMeasurement(dpi, paintPool)
+ * val textMeasurement: ITextMeasurement = AndroidTextMeasurement(paintPool)
  * val positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement)
  * ```
  *
- * @property dpi 화면 DPI (현재 미사용, 향후 확장 대비)
  * @property paintPool Paint 객체 풀
  * @see ITextMeasurement
  * @see PaintPool
  */
 class AndroidTextMeasurement(
-    private val dpi: Float,
     private val paintPool: PaintPool
 ) : ITextMeasurement {
 

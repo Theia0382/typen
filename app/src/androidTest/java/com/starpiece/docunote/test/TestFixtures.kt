@@ -76,14 +76,12 @@ object TestFixtures {
             textMeasurement = mockTextMeasurement
         )
 
-        // Step 3: PaintPool 생성
-        val paintPool = PaintPool(tempPositionCalculator)
+        // Step 3: DPI 계산 및 PaintPool 생성
+        val dpi = screenDensity * 160f
+        val paintPool = PaintPool(dpi)
 
         // Step 4: 실제 AndroidTextMeasurement 생성
-        val textMeasurement = AndroidTextMeasurement(
-            positionCalculator = tempPositionCalculator,
-            paintPool = paintPool
-        )
+        val textMeasurement = AndroidTextMeasurement(paintPool)
 
         // Step 5: 최종 PositionCalculator 생성 (실제 textMeasurement 사용)
         return PositionCalculatorImpl(
@@ -114,14 +112,13 @@ object TestFixtures {
         // Step 1: PositionCalculator 생성 (순환 의존성 해결 포함)
         val positionCalculator = createPositionCalculator(document)
 
-        // Step 2: PaintPool 생성
-        val paintPool = PaintPool(positionCalculator)
+        // Step 2: DPI 계산 및 PaintPool 생성
+        val context = getContext()
+        val dpi = context.resources.displayMetrics.density * 160f
+        val paintPool = PaintPool(dpi)
 
         // Step 3: TextRenderer 생성
-        val textRenderer = com.starpiece.docunote.presentation.rendering.TextRenderer(
-            positionCalculator = positionCalculator,
-            paintPool = paintPool
-        )
+        val textRenderer = com.starpiece.docunote.presentation.rendering.TextRenderer(dpi, paintPool)
 
         // Step 4: RenderingPipeline 생성
         val renderingPipeline = RenderingPipeline(
@@ -148,8 +145,9 @@ object TestFixtures {
      * @return PaintPool 인스턴스
      */
     fun createPaintPool(document: Document): PaintPool {
-        val positionCalculator = createPositionCalculator(document)
-        return PaintPool(positionCalculator)
+        val context = getContext()
+        val dpi = context.resources.displayMetrics.density * 160f
+        return PaintPool(dpi)
     }
 }
 
