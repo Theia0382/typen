@@ -127,7 +127,10 @@ fun EditorCanvas(
     // Task 5.1: EditorState (domain) 생성 (TextLayer 호환성)
     // TextLayer는 EditorState(domain)를 기대하지만 현재 EditorViewState(presentation)만 있음
     // 임시 변환: CursorPosition 생성 (editorViewState.cursorPosition이 null일 수 있음)
-    val editorState = remember(editorViewState.cursorPosition) {
+    // Stage 16: renderVersion으로 remember 키 변경 (DOCUNOTE-90)
+    // - renderVersion은 모든 문서 변경을 추적 (Backspace, Delete 모두 증가)
+    // - cursorPosition만으로는 Delete 시 화면 미갱신 문제 발생
+    val editorState = remember(editorViewState.renderVersion) {
         val cursorPos = editorViewState.cursorPosition
         if (cursorPos != null && cursorPos.paragraph != null) {
             EditorState(
