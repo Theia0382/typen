@@ -170,13 +170,16 @@ fun EditorCanvas(
         }
     }
 
-    // Stage 13 Hotfix 3, Stage 59, Stage 63: 커서 이동 시 TextField 버퍼 리셋
+    // Stage 13 Hotfix 3, Stage 59, Stage 63, Stage 64: 커서 이동 시 TextField 버퍼 리셋
     // Stage 59: 조합 중이 아닐 때만 리셋 (Stage 56 실패 원인 해결)
     // Stage 56 실패 원인: 조합 중에도 setComposingText("")가 호출되어 anchor 클리어
     // Stage 63: composition == null 체크 추가 (IME 조합 중에는 리셋 방지)
-    LaunchedEffect(editorViewState.cursorPosition) {
+    // Stage 64: Delete 키 감지를 위해 renderVersion 의존성 추가
+    //   - Delete 키 → renderVersion 증가 (Stage 13에서)
+    //   - LaunchedEffect 트리거 → 화면 갱신 ✅
+    LaunchedEffect(editorViewState.cursorPosition, editorViewState.renderVersion) {
         if (BuildConfig.DEBUG) {
-            Log.d("EditorCanvas", "[Stage 63 Debug] LaunchedEffect: cursorPos=${editorViewState.cursorPosition}, " +
+            Log.d("EditorCanvas", "[Stage 64 Debug] LaunchedEffect triggered - cursorPosition: ${editorViewState.cursorPosition}, renderVersion: ${editorViewState.renderVersion}, " +
                 "text.isEmpty=${textFieldValue.text.isEmpty()}, " +
                 "composition=${textFieldValue.composition}, " +
                 "composingText='${textInputViewState.composingText}'")
