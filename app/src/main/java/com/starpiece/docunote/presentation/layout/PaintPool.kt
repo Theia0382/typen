@@ -7,8 +7,6 @@ import android.util.LruCache
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.TextFormat
-import com.starpiece.docunote.domain.layout.PositionCalculator
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 
 /**
@@ -35,13 +33,13 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  *
  * 사용 예:
  * ```kotlin
- * val paintPool = PaintPool(positionCalculator)
+ * val paintPool = PaintPool(dpi)
  * val paint = paintPool.acquirePaint(textFormat)
  * canvas.drawText(text, x, y, paint)
  * // release() 불필요 (자동 재사용)
  * ```
  *
- * @property positionCalculator DPI 조회용
+ * @property dpi 화면 DPI 값
  * @property maxPoolSize Paint 풀 크기 (기본 10)
  * @property maxTypefaceCache Typeface 캐시 크기 (기본 20)
  *
@@ -50,7 +48,7 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  * @see com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
  */
 class PaintPool(
-    private val positionCalculator: PositionCalculator,
+    private val dpi: Float,
     private val maxPoolSize: Int = DEFAULT_POOL_SIZE,
     private val maxTypefaceCache: Int = DEFAULT_TYPEFACE_CACHE_SIZE
 ) {
@@ -254,7 +252,7 @@ class PaintPool(
 
         // 폰트 크기 설정
         val fontSizeInPoints = format.fontSize / 2.0f
-        val dpi = getDPI()
+        // dpi 필드 직접 사용 (getDPI() 호출 불필요)
         paint.textSize = fontSizeInPoints * (dpi / CoordinateSystem.POINTS_PER_INCH)
 
         if (BuildConfig.DEBUG) {
@@ -290,15 +288,6 @@ class PaintPool(
         // }
     }
 
-    /**
-     * 현재 화면 DPI 조회
-     *
-     * @return 화면 DPI
-     */
-    private fun getDPI(): Float {
-        return (positionCalculator as? PositionCalculatorImpl)?.getDPI()
-            ?: CoordinateSystem.DEFAULT_DPI
-    }
 
     /**
      * 통계 조회
