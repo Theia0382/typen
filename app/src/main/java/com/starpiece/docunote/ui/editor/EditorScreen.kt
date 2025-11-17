@@ -193,6 +193,16 @@ fun EditorScreen(
                             legacyViewModel.moveCursorDown()
                             true
                         }
+                        Key.Backspace -> {
+                            Log.d("EditorScreen", "Backspace detected, calling deleteText()")
+                            textInputViewModel.deleteText()
+                            true
+                        }
+                        Key.Delete -> {
+                            Log.d("EditorScreen", "Delete detected, calling deleteForward()")
+                            textInputViewModel.deleteForward()
+                            true
+                        }
                         else -> {
                             Log.d("EditorScreen", "Key not handled: ${keyEvent.key}")
                             false
