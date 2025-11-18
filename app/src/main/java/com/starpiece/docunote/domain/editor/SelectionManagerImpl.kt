@@ -299,14 +299,18 @@ class SelectionManagerImpl(
      * 선택 영역 설정
      *
      * @deprecated State Machine transition을 사용하세요. transitionToRange(paragraph, start, end, bounds)를 호출하세요.
+     *
+     * DOCUNOTE-90 Stage 25: 이 메서드는 deprecated되었습니다.
+     * - TextEditorViewModel에서 아직 사용 중이므로 ERROR가 아닌 WARNING 유지
+     * - 추후 ViewModel 리팩토링 시 완전히 제거 예정
      */
     @Deprecated(
-        message = "Use State Machine transitions instead",
+        message = "Use State Machine transitions: transitionToRange(paragraph, start, end, bounds) with actual bounds",
         replaceWith = ReplaceWith("transitionToRange(paragraph, startOffset, endOffset, bounds)"),
         level = DeprecationLevel.WARNING
     )
     override fun setSelection(paragraph: Paragraph, startOffset: Int, endOffset: Int) {
-        Log.w(TAG, "setSelection() is deprecated. Use transitionToRange() instead.")
+        Log.w(TAG, "setSelection() is deprecated. Use transitionToRange() with actual bounds instead.")
 
         // 정규화 (역방향 선택 처리)
         val (start, end) = if (startOffset > endOffset) {

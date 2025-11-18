@@ -22,9 +22,8 @@ data class EditorViewState(
     val currentFormat: SimpleTextFormat = SimpleTextFormat(),
     val currentAlignment: TextAlignment = TextAlignment.LEFT,
 
-    // 커서 및 선택
+    // 커서
     val cursorPosition: DocumentPosition? = null,
-    val selectionState: SelectionState? = null,
 
     // 한글 조합 중인 텍스트
     val composingText: String = "",
@@ -52,14 +51,6 @@ data class EditorViewState(
     // Phase 3에서 추가될 상태들:
     // val statistics: DocumentStatistics? = null
 ) {
-    /**
-     * 선택 영역 상태 (Phase 3)
-     */
-    data class SelectionState(
-        val start: DocumentPosition,
-        val end: DocumentPosition
-    )
-
     /**
      * 저장 상태
      */

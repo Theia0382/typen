@@ -968,10 +968,17 @@ class EditorViewModel(
                         val wordBounds = findWordBoundaries(result.paragraph, paragraphOffset)
 
                         // 4. SelectionManager에 단어 선택 영역 설정 (길이 > 0 보장)
-                        selectionManager.setSelection(
+                        // DOCUNOTE-90: calculateSelectionBounds()로 실제 bounds 계산 후 transitionToRange() 직접 호출
+                        val bounds = calculateSelectionBounds(
                             paragraph = result.paragraph,
                             startOffset = wordBounds.start,
                             endOffset = wordBounds.end
+                        )
+                        (selectionManager as? SelectionManagerImpl)?.transitionToRange(
+                            paragraph = result.paragraph,
+                            start = wordBounds.start,
+                            end = wordBounds.end,
+                            bounds = bounds
                         )
 
                         // 5. 선택 상태 업데이트 - Phase 5: State Machine이 자동 관리
@@ -995,10 +1002,17 @@ class EditorViewModel(
                         result.section?.let { section ->
                             val firstParagraph = section.paragraphs.firstOrNull()
                             if (firstParagraph != null) {
-                                selectionManager.setSelection(
+                                // DOCUNOTE-90: calculateSelectionBounds()로 실제 bounds 계산 후 transitionToRange() 직접 호출
+                                val bounds = calculateSelectionBounds(
                                     paragraph = firstParagraph,
                                     startOffset = 0,
                                     endOffset = 0
+                                )
+                                (selectionManager as? SelectionManagerImpl)?.transitionToRange(
+                                    paragraph = firstParagraph,
+                                    start = 0,
+                                    end = 0,
+                                    bounds = bounds
                                 )
                                 // Phase 5: State Machine이 자동 관리
                                 triggerRender()
@@ -1013,10 +1027,17 @@ class EditorViewModel(
                         Log.w(TAG, "Cannot start selection: no run found in paragraph ${result.paragraph.id}")
                         // Fallback: Paragraph 끝으로 선택
                         val paragraphLength = result.paragraph.runs.sumOf { it.text.length }
-                        selectionManager.setSelection(
+                        // DOCUNOTE-90: calculateSelectionBounds()로 실제 bounds 계산 후 transitionToRange() 직접 호출
+                        val bounds = calculateSelectionBounds(
                             paragraph = result.paragraph,
                             startOffset = paragraphLength,
                             endOffset = paragraphLength
+                        )
+                        (selectionManager as? SelectionManagerImpl)?.transitionToRange(
+                            paragraph = result.paragraph,
+                            start = paragraphLength,
+                            end = paragraphLength,
+                            bounds = bounds
                         )
                         // Phase 5: State Machine이 자동 관리
                         triggerRender()
@@ -1101,16 +1122,27 @@ class EditorViewModel(
                             return@launch
                         }
 
-                        // 5. 선택 영역 종료 offset 업데이트
-                        selectionManager.setSelection(
-                            paragraph = currentSelection.paragraph,
-                            startOffset = currentSelection.startOffset,
-                            endOffset = paragraphOffset
+                        // 5. start/end offset 정렬
+                        val newStart = minOf(currentSelection.startOffset, paragraphOffset)
+                        val newEnd = maxOf(currentSelection.startOffset, paragraphOffset)
+
+                        // 6. 실제 bounds 계산 (Stage 21 helper)
+                        val bounds = calculateSelectionBounds(
+                            currentSelection.paragraph,
+                            newStart,
+                            newEnd
                         )
 
-                        // 6. 선택 상태 업데이트 - Phase 5: State Machine이 자동 관리
+                        // 7. 선택 영역 업데이트 with 실제 bounds (Stage 23)
+                        // transitionToRange는 SelectionManagerImpl에만 존재 (인터페이스 미포함)
+                        (selectionManager as? SelectionManagerImpl)?.transitionToRange(
+                            currentSelection.paragraph,
+                            newStart,
+                            newEnd,
+                            bounds
+                        )
 
-                        // 7. 화면 갱신
+                        // 8. 화면 갱신
                         triggerRender()
 
                         if (BuildConfig.DEBUG) {
@@ -2133,6 +2165,38 @@ class EditorViewModel(
             Log.e(TAG, "Error in getSelectionBounds", e)
             return android.graphics.RectF(0f, 0f, 100f, 20f)
         }
+    }
+
+    /**
+     * 선택 영역의 화면 좌표 bounds를 계산합니다.
+     *
+     * LayoutEngine.getSelectionBounds()로 Run-level 정밀 계산을 시도하고,
+     * 실패 시 getParagraphBounds()를 Fallback으로 사용합니다.
+     *
+     * 좌표계 변환 체인:
+     * 1. RectEMU (문서 좌표, EMU 단위)
+     * 2. Rectangle2D (화면 좌표, 픽셀 단위, Domain 타입)
+     * 3. RectF (화면 좌표, Android 타입)
+     *
+     * @param paragraph 선택된 Paragraph
+     * @param startOffset 시작 오프셋
+     * @param endOffset 끝 오프셋
+     * @return 화면 좌표 RectF
+     */
+    private fun calculateSelectionBounds(
+        paragraph: Paragraph,
+        startOffset: Int,
+        endOffset: Int
+    ): android.graphics.RectF {
+        // 1. LayoutEngine에서 문서 좌표(RectEMU) 가져오기
+        val rectEMU = layoutEngine.getSelectionBounds(paragraph, startOffset, endOffset)
+            ?: layoutEngine.getParagraphBounds(paragraph)  // Fallback
+
+        // 2. 문서 좌표 → 화면 좌표(Rectangle2D) 변환
+        val rect2D = positionCalculator.documentToScreenRect(rectEMU)
+
+        // 3. Rectangle2D → Android RectF 변환
+        return rect2D.toAndroidRectF()
     }
 
     /**
