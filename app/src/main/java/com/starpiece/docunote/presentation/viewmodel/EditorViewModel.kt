@@ -968,10 +968,17 @@ class EditorViewModel(
                         val wordBounds = findWordBoundaries(result.paragraph, paragraphOffset)
 
                         // 4. SelectionManager에 단어 선택 영역 설정 (길이 > 0 보장)
-                        selectionManager.setSelection(
+                        // DOCUNOTE-90: calculateSelectionBounds()로 실제 bounds 계산 후 transitionToRange() 직접 호출
+                        val bounds = calculateSelectionBounds(
                             paragraph = result.paragraph,
                             startOffset = wordBounds.start,
                             endOffset = wordBounds.end
+                        )
+                        (selectionManager as? SelectionManagerImpl)?.transitionToRange(
+                            paragraph = result.paragraph,
+                            start = wordBounds.start,
+                            end = wordBounds.end,
+                            bounds = bounds
                         )
 
                         // 5. 선택 상태 업데이트 - Phase 5: State Machine이 자동 관리
@@ -995,10 +1002,17 @@ class EditorViewModel(
                         result.section?.let { section ->
                             val firstParagraph = section.paragraphs.firstOrNull()
                             if (firstParagraph != null) {
-                                selectionManager.setSelection(
+                                // DOCUNOTE-90: calculateSelectionBounds()로 실제 bounds 계산 후 transitionToRange() 직접 호출
+                                val bounds = calculateSelectionBounds(
                                     paragraph = firstParagraph,
                                     startOffset = 0,
                                     endOffset = 0
+                                )
+                                (selectionManager as? SelectionManagerImpl)?.transitionToRange(
+                                    paragraph = firstParagraph,
+                                    start = 0,
+                                    end = 0,
+                                    bounds = bounds
                                 )
                                 // Phase 5: State Machine이 자동 관리
                                 triggerRender()
@@ -1013,10 +1027,17 @@ class EditorViewModel(
                         Log.w(TAG, "Cannot start selection: no run found in paragraph ${result.paragraph.id}")
                         // Fallback: Paragraph 끝으로 선택
                         val paragraphLength = result.paragraph.runs.sumOf { it.text.length }
-                        selectionManager.setSelection(
+                        // DOCUNOTE-90: calculateSelectionBounds()로 실제 bounds 계산 후 transitionToRange() 직접 호출
+                        val bounds = calculateSelectionBounds(
                             paragraph = result.paragraph,
                             startOffset = paragraphLength,
                             endOffset = paragraphLength
+                        )
+                        (selectionManager as? SelectionManagerImpl)?.transitionToRange(
+                            paragraph = result.paragraph,
+                            start = paragraphLength,
+                            end = paragraphLength,
+                            bounds = bounds
                         )
                         // Phase 5: State Machine이 자동 관리
                         triggerRender()
