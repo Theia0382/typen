@@ -2083,6 +2083,20 @@ class EditorViewModel(
     }
 
     /**
+     * 클립보드의 텍스트를 커서 위치에 붙여넣기합니다.
+     * Context Menu의 Paste 액션에서 호출됩니다.
+     */
+    fun handlePaste() {
+        val clip = clipboardManager.primaryClip
+        if (clip == null || clip.itemCount == 0) return
+
+        val text = clip.getItemAt(0).text?.toString() ?: return
+        if (text.isEmpty()) return
+
+        insertText(text)
+    }
+
+    /**
      * ViewModel 정리
      */
     override fun onCleared() {
