@@ -2105,6 +2105,15 @@ class EditorViewModel(
     }
 
     /**
+     * 선택된 텍스트를 클립보드에 복사한 후 삭제합니다.
+     * Context Menu의 Cut 액션에서 호출됩니다.
+     */
+    fun handleCut() {
+        handleCopy()
+        handleDelete()
+    }
+
+    /**
      * ViewModel 정리
      */
     override fun onCleared() {
