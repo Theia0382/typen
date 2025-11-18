@@ -1122,16 +1122,27 @@ class EditorViewModel(
                             return@launch
                         }
 
-                        // 5. 선택 영역 종료 offset 업데이트
-                        selectionManager.setSelection(
-                            paragraph = currentSelection.paragraph,
-                            startOffset = currentSelection.startOffset,
-                            endOffset = paragraphOffset
+                        // 5. start/end offset 정렬
+                        val newStart = minOf(currentSelection.startOffset, paragraphOffset)
+                        val newEnd = maxOf(currentSelection.startOffset, paragraphOffset)
+
+                        // 6. 실제 bounds 계산 (Stage 21 helper)
+                        val bounds = calculateSelectionBounds(
+                            currentSelection.paragraph,
+                            newStart,
+                            newEnd
                         )
 
-                        // 6. 선택 상태 업데이트 - Phase 5: State Machine이 자동 관리
+                        // 7. 선택 영역 업데이트 with 실제 bounds (Stage 23)
+                        // transitionToRange는 SelectionManagerImpl에만 존재 (인터페이스 미포함)
+                        (selectionManager as? SelectionManagerImpl)?.transitionToRange(
+                            currentSelection.paragraph,
+                            newStart,
+                            newEnd,
+                            bounds
+                        )
 
-                        // 7. 화면 갱신
+                        // 8. 화면 갱신
                         triggerRender()
 
                         if (BuildConfig.DEBUG) {
