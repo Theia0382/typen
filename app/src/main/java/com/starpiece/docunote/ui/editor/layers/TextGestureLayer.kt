@@ -238,10 +238,12 @@ fun TextGestureLayer(
 }
 
 /**
- * Context Menu 항목 생성 (Stage 27)
+ * Context Menu 항목 생성 (Stage 27, Stage 35)
  *
  * 현재 EditorViewModel 상태를 기반으로 활성화/비활성화된
  * Context Menu 항목 리스트를 생성합니다.
+ *
+ * Stage 35: Cut MenuItem 추가 (표준 순서: Cut, Copy, Paste, Delete)
  *
  * @param editorViewModel 에디터 ViewModel (선택 상태, 클립보드 상태 확인)
  * @return Context Menu 항목 리스트
@@ -250,6 +252,16 @@ private fun buildContextMenuItems(
     editorViewModel: EditorViewModel
 ): List<com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem> {
     val items = mutableListOf<com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem>()
+
+    // Stage 35: Cut (선택 영역 있을 때 활성화)
+    items.add(
+        com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem(
+            id = "cut",
+            title = "잘라내기",
+            action = com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Cut,
+            isEnabled = editorViewModel.canCopy() && editorViewModel.canDelete()
+        )
+    )
 
     // Copy (선택 영역 있을 때 활성화)
     items.add(

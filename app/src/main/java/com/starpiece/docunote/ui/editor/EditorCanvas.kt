@@ -239,7 +239,8 @@ fun EditorCanvas(
 
     // Stage 16: Box는 레이어 컨테이너로만 사용 (제스처 처리는 TextGestureLayer로 이동)
     Box(modifier = modifier.fillMaxSize()) {
-        // Stage 28: Context Menu Rendering (Material 3 DropdownMenu)
+        // Stage 28, Stage 35: Context Menu Rendering (Material 3 DropdownMenu)
+        // Stage 35: onClick에서 EditorViewModel handle* 메서드 호출 추가
         if (showContextMenu) {
             DropdownMenu(
                 expanded = showContextMenu,
@@ -253,9 +254,14 @@ fun EditorCanvas(
                     DropdownMenuItem(
                         text = { Text(item.title) },
                         onClick = {
-                            // ContextMenuAction을 처리하는 로직
-                            // 여기서는 단순히 메뉴 닫기만 수행
-                            // 실제 액션 처리는 TextGestureLayer에서 onShowContextMenu 콜백 인자로 전달됨
+                            // Stage 35: title 기반 액션 처리 (ContextMenuItem에 onClick 콜백 없음)
+                            // TextGestureLayer의 buildContextMenuItems에서 한글 title 사용
+                            when (item.title) {
+                                "잘라내기" -> editorViewModel.handleCut()
+                                "복사" -> editorViewModel.handleCopy()
+                                "붙여넣기" -> editorViewModel.handlePaste()
+                                "삭제" -> editorViewModel.handleDelete()
+                            }
                             onDismissContextMenu()
                         },
                         enabled = item.isEnabled
