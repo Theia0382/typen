@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.viewmodel
 
+import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import android.util.Log
@@ -208,6 +209,7 @@ sealed class ClipboardEvent {
  * @property inputHandlerManager 입력 핸들러 관리자 (Phase 2 개선)
  */
 class EditorViewModel(
+    private val context: Context, // DOCUNOTE-90 Stage 30: ClipboardManager 초기화용
     val textEditorEngine: TextEditorEngine, // public: MainEditorView에서 Document 접근 필요
     val renderingPipeline: RenderingPipeline, // public: MainEditorView에서 접근 필요
     val layoutEngine: LayoutEngine, // public: MainEditorView에서 getDocumentHeight() 접근 필요
@@ -223,6 +225,10 @@ class EditorViewModel(
     private val _formattingViewModel: com.starpiece.docunote.presentation.viewmodel.FormattingViewModel, // DOCUNOTE-64 Stage 4: 서식 관리자
     private val _paragraphViewModel: ParagraphViewModel // DOCUNOTE-64 Stage 5: 단락 관리자
 ) : ViewModel() {
+
+    // DOCUNOTE-90 Stage 30: ClipboardManager 초기화
+    private val clipboardManager: ClipboardManager =
+        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
 
     // Phase 3 Stage 5: Internal getter로 6개 ViewModel 노출 (EditorActivity에서 접근)
     internal val documentManager: com.starpiece.docunote.presentation.manager.DocumentManager
@@ -2234,6 +2240,7 @@ class EditorViewModelFactory(
 
             // ViewModel 생성 (inputHandlerManager 없이)
             viewModel = EditorViewModel(
+                context = context,  // DOCUNOTE-90 Stage 30: Context 전달
                 textEditorEngine = textEditorEngine,
                 renderingPipeline = renderingPipeline,
                 layoutEngine = layoutEngine,
