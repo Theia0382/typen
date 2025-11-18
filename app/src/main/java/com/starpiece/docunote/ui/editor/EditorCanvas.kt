@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -21,13 +24,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.runtime.collectAsState
@@ -39,6 +44,7 @@ import com.starpiece.docunote.ui.editor.layers.SelectionLayer
 import com.starpiece.docunote.ui.editor.layers.CursorLayer
 import com.starpiece.docunote.ui.editor.layers.InkLayer
 import com.starpiece.docunote.ui.editor.layers.TextGestureLayer
+import com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem
 import com.starpiece.docunote.domain.editor.model.EditorState
 import com.starpiece.docunote.domain.editor.model.CursorPosition
 
@@ -120,6 +126,9 @@ fun EditorCanvas(
     val paintPool = remember(dpi) {
         com.starpiece.docunote.presentation.layout.PaintPool(dpi)
     }
+
+    // Stage 28: Density 계산 (픽셀 → DP 변환용)
+    val density = LocalDensity.current.density
 
     // Task 4.1: BasicTextField value state
     var textFieldValue by remember { mutableStateOf(TextFieldValue("")) }
@@ -206,11 +215,61 @@ fun EditorCanvas(
         }
     }
 
-    // Stage 17: LocalView for Context Menu anchor
-    val currentView = LocalView.current
+    // Stage 26: Context Menu State (SSoT - Single Source of Truth)
+    var showContextMenu by remember { mutableStateOf(false) }
+    var contextMenuPosition by remember { mutableStateOf(Offset.Zero) }
+    var contextMenuActions by remember { mutableStateOf<List<ContextMenuItem>>(emptyList()) }
+
+    // Stage 26: Context Menu 콜백 정의
+    val onShowContextMenu: (Offset, List<ContextMenuItem>) -> Unit = { position, items ->
+        contextMenuPosition = position
+        contextMenuActions = items
+        showContextMenu = true
+        if (BuildConfig.DEBUG) {
+            Log.d("EditorCanvas", "[Stage 26] Context menu shown at offset: $position with ${items.size} items")
+        }
+    }
+
+    val onDismissContextMenu: () -> Unit = {
+        showContextMenu = false
+        if (BuildConfig.DEBUG) {
+            Log.d("EditorCanvas", "[Stage 26] Context menu dismissed")
+        }
+    }
 
     // Stage 16: Box는 레이어 컨테이너로만 사용 (제스처 처리는 TextGestureLayer로 이동)
     Box(modifier = modifier.fillMaxSize()) {
+        // Stage 28, Stage 35: Context Menu Rendering (Material 3 DropdownMenu)
+        // Stage 35: onClick에서 EditorViewModel handle* 메서드 호출 추가
+        if (showContextMenu) {
+            DropdownMenu(
+                expanded = showContextMenu,
+                onDismissRequest = onDismissContextMenu,
+                offset = DpOffset(
+                    x = (contextMenuPosition.x / density).dp,
+                    y = (contextMenuPosition.y / density).dp
+                )
+            ) {
+                contextMenuActions.forEach { item ->
+                    DropdownMenuItem(
+                        text = { Text(item.title) },
+                        onClick = {
+                            // Stage 35: title 기반 액션 처리 (ContextMenuItem에 onClick 콜백 없음)
+                            // TextGestureLayer의 buildContextMenuItems에서 한글 title 사용
+                            when (item.title) {
+                                "잘라내기" -> editorViewModel.handleCut()
+                                "복사" -> editorViewModel.handleCopy()
+                                "붙여넣기" -> editorViewModel.handlePaste()
+                                "삭제" -> editorViewModel.handleDelete()
+                            }
+                            onDismissContextMenu()
+                        },
+                        enabled = item.isEnabled
+                    )
+                }
+            }
+        }
+
         // Task 5.1: Z-Order 0 - TextLayer (텍스트 렌더링)
         // DOCUNOTE-88 Stage 58: TextInputViewModel 전달 (Composing Text inline 렌더링)
         if (editorState != null) {
@@ -257,12 +316,13 @@ fun EditorCanvas(
         // Stage 25: TextInput 모드에서만 렌더링 (HandwritingInput 모드에서는 InkLayer가 Tap 처리)
         // Stage 35: inputMode 파라미터 우선 사용
         // Stage 38: inputMode를 TextGestureLayer에 명시적으로 전달
+        // Stage 27: anchorView 제거, onShowContextMenu 콜백 전달 (MVP → MVVM)
         if (inputMode == com.starpiece.docunote.presentation.input.InputMode.TextInput) {
             TextGestureLayer(
                 editorViewModel = editorViewModel,
                 inputMode = inputMode,
                 focusRequester = focusRequester,
-                anchorView = currentView,
+                onShowContextMenu = onShowContextMenu,
                 modifier = Modifier.zIndex(4f)
             )
         }

@@ -13,6 +13,12 @@ package com.starpiece.docunote.ui.contextmenu.model
  */
 sealed class ContextMenuAction {
     /**
+     * 선택된 텍스트를 클립보드에 복사하고 삭제합니다.
+     * (Stage 34-35: DOCUNOTE-90)
+     */
+    object Cut : ContextMenuAction()
+
+    /**
      * 선택된 텍스트를 클립보드에 복사합니다.
      */
     object Copy : ContextMenuAction()
