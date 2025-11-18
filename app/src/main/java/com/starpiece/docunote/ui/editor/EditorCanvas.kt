@@ -23,7 +23,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -208,9 +207,6 @@ fun EditorCanvas(
         }
     }
 
-    // Stage 17: LocalView for Context Menu anchor
-    val currentView = LocalView.current
-
     // Stage 26: Context Menu State (SSoT - Single Source of Truth)
     var showContextMenu by remember { mutableStateOf(false) }
     var contextMenuPosition by remember { mutableStateOf(Offset.Zero) }
@@ -281,12 +277,13 @@ fun EditorCanvas(
         // Stage 25: TextInput 모드에서만 렌더링 (HandwritingInput 모드에서는 InkLayer가 Tap 처리)
         // Stage 35: inputMode 파라미터 우선 사용
         // Stage 38: inputMode를 TextGestureLayer에 명시적으로 전달
+        // Stage 27: anchorView 제거, onShowContextMenu 콜백 전달 (MVP → MVVM)
         if (inputMode == com.starpiece.docunote.presentation.input.InputMode.TextInput) {
             TextGestureLayer(
                 editorViewModel = editorViewModel,
                 inputMode = inputMode,
                 focusRequester = focusRequester,
-                anchorView = currentView,
+                onShowContextMenu = onShowContextMenu,
                 modifier = Modifier.zIndex(4f)
             )
         }

@@ -21,7 +21,7 @@ import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
 import com.starpiece.docunote.presentation.ui.editor.util.EditorGestureHandlers
 
 /**
- * Text Gesture Layer (DOCUNOTE-88 Stage 16-18, Stage 20, Stage 21, Stage 25)
+ * Text Gesture Layer (DOCUNOTE-88 Stage 16-18, Stage 20, Stage 21, Stage 25; DOCUNOTE-90 Stage 27)
  *
  * Z-order 4f에서 모든 텍스트 관련 제스처 처리.
  * BasicTextField는 off-screen으로 이동하여 IME 전용으로 사용.
@@ -40,7 +40,8 @@ import com.starpiece.docunote.presentation.ui.editor.util.EditorGestureHandlers
  * Architecture:
  * - Presentation Layer의 UI 컴포넌트
  * - EditorViewModel에 대한 의존성만 가짐
- * - MVVM 패턴 유지 (View → ViewModel → Domain)
+ * - MVVM 패턴 유지 (View → ViewModel → Compose)
+ * - Stage 27: android.view.View 의존성 제거, 콜백 방식으로 리팩토링
  *
  * Stage 17 Implementation:
  * - Tap: setCursorByScreenTouch() + focusRequester.requestFocus()
@@ -67,9 +68,17 @@ import com.starpiece.docunote.presentation.ui.editor.util.EditorGestureHandlers
  * - InkLayer와 공용 로직 사용 (중복 제거)
  * - EditorCanvas에서 조건부 렌더링 (TextInput 모드만)
  *
+ * Stage 27 Implementation (MVP → MVVM 리팩토링):
+ * - android.view.View 파라미터 제거
+ * - onShowContextMenu 콜백 추가: (Offset, List<ContextMenuItem>) -> Unit
+ * - Long Press 핸들러: contextMenuManager 호출 대신 콜백 사용
+ * - EditorCanvas의 State를 통해 Context Menu 관리 (MVVM)
+ * - Unidirectional Data Flow: 하위 → 상위 (콜백), 상위 → 하위 (State)
+ *
  * @param editorViewModel Editor ViewModel (커서 이동, 선택 영역 관리)
+ * @param inputMode 현재 입력 모드 (TextInput 또는 HandwritingInput)
  * @param focusRequester BasicTextField에 focus 요청 (Stage 17, Stage 25에서 사용)
- * @param anchorView Context Menu anchor view (Stage 17에서 사용)
+ * @param onShowContextMenu Context Menu 표시 콜백 (Stage 27: MVP → MVVM)
  * @param modifier Compose Modifier
  */
 @Composable
@@ -77,7 +86,7 @@ fun TextGestureLayer(
     editorViewModel: EditorViewModel,
     inputMode: InputMode,
     focusRequester: FocusRequester,
-    anchorView: android.view.View,
+    onShowContextMenu: (Offset, List<com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem>) -> Unit,
     modifier: Modifier = Modifier
 ) {
 
@@ -109,8 +118,9 @@ fun TextGestureLayer(
                     },
                     onLongPress = { offset ->
                         // Stage 17: Long Press 처리 - 단어 선택 + Context Menu
+                        // Stage 27: 콜백 방식으로 Context Menu 전달 (MVP → MVVM)
                         if (BuildConfig.DEBUG) {
-                            Log.d("TextGestureLayer", "[Stage 17] Long press at offset=$offset")
+                            Log.d("TextGestureLayer", "[Stage 27] Long press at offset=$offset")
                         }
 
                         // 1. 선택 시작 (단어 경계 자동 감지 by findWordBoundaries)
@@ -121,11 +131,16 @@ fun TextGestureLayer(
                             viewportState = editorViewModel.createViewportStateForGesture()
                         )
 
-                        // 2. Context Menu 표시
-                        editorViewModel.showContextMenu(anchorView)
+                        // 2. Context Menu 항목 생성
+                        val menuItems = buildContextMenuItems(editorViewModel)
+
+                        // 3. Stage 27: 콜백을 통해 Context Menu 표시 요청
+                        // - anchorView 의존성 제거
+                        // - EditorCanvas가 상태 관리 (MVVM 방식)
+                        onShowContextMenu(offset, menuItems)
 
                         if (BuildConfig.DEBUG) {
-                            Log.d("TextGestureLayer", "[Stage 17] Selection started and context menu shown")
+                            Log.d("TextGestureLayer", "[Stage 27] Selection started, context menu callback invoked with ${menuItems.size} items")
                         }
                     },
                     onDoubleTap = { offset ->
@@ -220,4 +235,51 @@ fun TextGestureLayer(
                 }
             }
     )
+}
+
+/**
+ * Context Menu 항목 생성 (Stage 27)
+ *
+ * 현재 EditorViewModel 상태를 기반으로 활성화/비활성화된
+ * Context Menu 항목 리스트를 생성합니다.
+ *
+ * @param editorViewModel 에디터 ViewModel (선택 상태, 클립보드 상태 확인)
+ * @return Context Menu 항목 리스트
+ */
+private fun buildContextMenuItems(
+    editorViewModel: EditorViewModel
+): List<com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem> {
+    val items = mutableListOf<com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem>()
+
+    // Copy (선택 영역 있을 때 활성화)
+    items.add(
+        com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem(
+            id = "copy",
+            title = "복사",
+            action = com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Copy,
+            isEnabled = editorViewModel.canCopy()
+        )
+    )
+
+    // Paste (클립보드에 내용 있을 때 활성화)
+    items.add(
+        com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem(
+            id = "paste",
+            title = "붙여넣기",
+            action = com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Paste,
+            isEnabled = editorViewModel.canPaste()
+        )
+    )
+
+    // Delete (선택 영역 있을 때 활성화)
+    items.add(
+        com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem(
+            id = "delete",
+            title = "삭제",
+            action = com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Delete,
+            isEnabled = editorViewModel.canDelete()
+        )
+    )
+
+    return items
 }
