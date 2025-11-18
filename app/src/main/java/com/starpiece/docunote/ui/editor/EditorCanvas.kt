@@ -222,9 +222,11 @@ fun EditorCanvas(
         }
 
         // Task 5.1: Z-Order 1 - SelectionLayer (선택 영역)
+        // DOCUNOTE-90 Stage 18: ui.selection.SelectionState 사용으로 변경
+        // Stage 19에서 paragraphViewModel.selectionStateFlow 연결 예정
         SelectionLayer(
-            selectionState = editorViewState.selectionState,
-            positionCalculator = editorViewModel.positionCalculator,
+            // selectionState 파라미터 미전달 (default = SelectionState.None)
+            // Stage 19에서 paragraphViewModel.selectionStateFlow.collectAsState() 전달 예정
             modifier = Modifier.zIndex(1f)
         )
 
