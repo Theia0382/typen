@@ -347,6 +347,8 @@ class TextEditorViewModel(
                 is com.starpiece.docunote.domain.layout.HitTestResult.Success -> {
                     // 초기 선택 영역 설정 (빈 선택, startOffset == endOffset)
                     // Phase 6: State Machine API 사용
+                    // DOCUNOTE-90 Stage 25: setSelection() deprecated, 추후 transitionToRange()로 교체 예정
+                    @Suppress("DEPRECATION")
                     selectionManager.setSelection(
                         paragraph = result.paragraph,
                         startOffset = result.localOffset,
@@ -404,6 +406,8 @@ class TextEditorViewModel(
 
                     // 선택 영역 종료 offset 업데이트
                     // Phase 6: State Machine API 사용
+                    // DOCUNOTE-90 Stage 25: setSelection() deprecated, 추후 transitionToRange()로 교체 예정
+                    @Suppress("DEPRECATION")
                     selectionManager.setSelection(
                         paragraph = currentSelection.paragraph,
                         startOffset = currentSelection.startOffset,

@@ -60,6 +60,12 @@ interface SelectionManager {
     /**
      * 선택 영역 설정
      *
+     * @deprecated State Machine transition을 사용하세요. transitionToRange(paragraph, start, end, bounds)를 호출하세요.
+     *
+     * DOCUNOTE-90 Stage 25: 이 메서드는 deprecated되었습니다.
+     * - Placeholder bounds (0, 0, 100, 20) 하드코딩 문제
+     * - 추후 ViewModel 리팩토링 시 transitionToRange()로 완전 교체 예정
+     *
      * Phase 2 MVP: 단일 Paragraph만 지원
      * Phase 3+: 멀티 Paragraph 선택 지원
      *
@@ -79,6 +85,11 @@ interface SelectionManager {
      * selectionManager.setSelection(paragraph, 5, 0) // → [0, 5)
      * ```
      */
+    @Deprecated(
+        message = "Use State Machine transitions: transitionToRange(paragraph, start, end, bounds) with actual bounds",
+        replaceWith = ReplaceWith("transitionToRange(paragraph, startOffset, endOffset, bounds)"),
+        level = DeprecationLevel.WARNING
+    )
     fun setSelection(paragraph: Paragraph, startOffset: Int, endOffset: Int)
 
     /**

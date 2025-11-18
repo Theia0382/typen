@@ -23,7 +23,10 @@ import org.junit.Test
  * - copySelection() - 텍스트 추출
  * - pasteAtSelection() - 삭제 후 삽입
  * - applyFormatToSelection() - TextEditorEngine.applyFormatToRange() 호출
+ *
+ * DOCUNOTE-90 Stage 25: setSelection() deprecated, 테스트에서는 계속 사용
  */
+@Suppress("DEPRECATION")
 class SelectionManagerImplTest : BaseTest() {
 
     private lateinit var textEditorEngine: TextEditorEngine
