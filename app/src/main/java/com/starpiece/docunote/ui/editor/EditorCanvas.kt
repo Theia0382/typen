@@ -33,6 +33,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.runtime.collectAsState
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
+import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
 import com.starpiece.docunote.ui.editor.layers.TextLayer
 import com.starpiece.docunote.ui.editor.layers.SelectionLayer
 import com.starpiece.docunote.ui.editor.layers.CursorLayer
@@ -85,6 +86,7 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
  * @param editorViewModel 에디터 ViewModel (Document, LayoutEngine 제공)
  * @param renderingViewModel 렌더링 ViewModel (RenderingPipeline, EditorViewState 제공)
  * @param handwritingViewModel 손글씨 ViewModel (스트로크 저장 관리)
+ * @param paragraphViewModel 단락 관리 ViewModel (SelectionState 제공)
  * @param inputMode 현재 입력 모드 (EditorScreen에서 전달, Required)
  * @param modifier Compose Modifier
  *
@@ -98,6 +100,7 @@ fun EditorCanvas(
     editorViewModel: com.starpiece.docunote.presentation.viewmodel.EditorViewModel,
     renderingViewModel: com.starpiece.docunote.presentation.viewmodel.RenderingViewModel,
     handwritingViewModel: com.starpiece.docunote.presentation.viewmodel.HandwritingViewModel,
+    paragraphViewModel: ParagraphViewModel,
     inputMode: com.starpiece.docunote.presentation.input.InputMode,
     modifier: Modifier = Modifier
 ) {
@@ -107,6 +110,9 @@ fun EditorCanvas(
 
     // Stage 10: TextInputViewState 수집 (ComposingTextLayer용)
     val textInputViewState by textInputViewModel.inputState.collectAsState()
+
+    // Stage 19: SelectionState 수집 (SelectionLayer용)
+    val selectionState by paragraphViewModel.selectionStateFlow.collectAsState()
 
     // Stage 51: PaintPool 생성 (ComposingTextLayer와 Document TextLayer의 SSoT)
     val context = LocalContext.current
@@ -222,11 +228,9 @@ fun EditorCanvas(
         }
 
         // Task 5.1: Z-Order 1 - SelectionLayer (선택 영역)
-        // DOCUNOTE-90 Stage 18: ui.selection.SelectionState 사용으로 변경
-        // Stage 19에서 paragraphViewModel.selectionStateFlow 연결 예정
+        // DOCUNOTE-90 Stage 18-19: ui.selection.SelectionState 사용, selectionStateFlow 연결 완료
         SelectionLayer(
-            // selectionState 파라미터 미전달 (default = SelectionState.None)
-            // Stage 19에서 paragraphViewModel.selectionStateFlow.collectAsState() 전달 예정
+            selectionState = selectionState,
             modifier = Modifier.zIndex(1f)
         )
 

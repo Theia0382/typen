@@ -236,6 +236,7 @@ fun EditorScreen(
             editorViewModel = legacyViewModel,  // EditorViewModel (Document, LayoutEngine 제공)
             renderingViewModel = renderingViewModel,
             handwritingViewModel = handwritingViewModel,  // Stage 2: 손글씨 ViewModel
+            paragraphViewModel = paragraphViewModel,  // DOCUNOTE-90 Stage 19: SelectionState 제공
             inputMode = inputMode,  // Stage 36: EditorScreen에서 명시적 전달
             modifier = Modifier
                 .weight(1f)
