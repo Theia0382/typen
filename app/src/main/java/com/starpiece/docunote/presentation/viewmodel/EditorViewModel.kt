@@ -2136,6 +2136,38 @@ class EditorViewModel(
     }
 
     /**
+     * 선택 영역의 화면 좌표 bounds를 계산합니다.
+     *
+     * LayoutEngine.getSelectionBounds()로 Run-level 정밀 계산을 시도하고,
+     * 실패 시 getParagraphBounds()를 Fallback으로 사용합니다.
+     *
+     * 좌표계 변환 체인:
+     * 1. RectEMU (문서 좌표, EMU 단위)
+     * 2. Rectangle2D (화면 좌표, 픽셀 단위, Domain 타입)
+     * 3. RectF (화면 좌표, Android 타입)
+     *
+     * @param paragraph 선택된 Paragraph
+     * @param startOffset 시작 오프셋
+     * @param endOffset 끝 오프셋
+     * @return 화면 좌표 RectF
+     */
+    private fun calculateSelectionBounds(
+        paragraph: Paragraph,
+        startOffset: Int,
+        endOffset: Int
+    ): android.graphics.RectF {
+        // 1. LayoutEngine에서 문서 좌표(RectEMU) 가져오기
+        val rectEMU = layoutEngine.getSelectionBounds(paragraph, startOffset, endOffset)
+            ?: layoutEngine.getParagraphBounds(paragraph)  // Fallback
+
+        // 2. 문서 좌표 → 화면 좌표(Rectangle2D) 변환
+        val rect2D = positionCalculator.documentToScreenRect(rectEMU)
+
+        // 3. Rectangle2D → Android RectF 변환
+        return rect2D.toAndroidRectF()
+    }
+
+    /**
      * ViewModel 정리
      */
     override fun onCleared() {
