@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -24,10 +27,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.runtime.collectAsState
@@ -121,6 +126,9 @@ fun EditorCanvas(
     val paintPool = remember(dpi) {
         com.starpiece.docunote.presentation.layout.PaintPool(dpi)
     }
+
+    // Stage 28: Density 계산 (픽셀 → DP 변환용)
+    val density = LocalDensity.current.density
 
     // Task 4.1: BasicTextField value state
     var textFieldValue by remember { mutableStateOf(TextFieldValue("")) }
@@ -231,6 +239,31 @@ fun EditorCanvas(
 
     // Stage 16: Box는 레이어 컨테이너로만 사용 (제스처 처리는 TextGestureLayer로 이동)
     Box(modifier = modifier.fillMaxSize()) {
+        // Stage 28: Context Menu Rendering (Material 3 DropdownMenu)
+        if (showContextMenu) {
+            DropdownMenu(
+                expanded = showContextMenu,
+                onDismissRequest = onDismissContextMenu,
+                offset = DpOffset(
+                    x = (contextMenuPosition.x / density).dp,
+                    y = (contextMenuPosition.y / density).dp
+                )
+            ) {
+                contextMenuActions.forEach { item ->
+                    DropdownMenuItem(
+                        text = { Text(item.title) },
+                        onClick = {
+                            // ContextMenuAction을 처리하는 로직
+                            // 여기서는 단순히 메뉴 닫기만 수행
+                            // 실제 액션 처리는 TextGestureLayer에서 onShowContextMenu 콜백 인자로 전달됨
+                            onDismissContextMenu()
+                        },
+                        enabled = item.isEnabled
+                    )
+                }
+            }
+        }
+
         // Task 5.1: Z-Order 0 - TextLayer (텍스트 렌더링)
         // DOCUNOTE-88 Stage 58: TextInputViewModel 전달 (Composing Text inline 렌더링)
         if (editorState != null) {
