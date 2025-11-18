@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.viewmodel
 
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
@@ -2065,6 +2066,20 @@ class EditorViewModel(
 
         // 3. Rectangle2D → Android RectF 변환
         return rect2D.toAndroidRectF()
+    }
+
+    // ===== DOCUNOTE-90 Stage 31: Context Menu 액션 처리 =====
+
+    /**
+     * 선택된 텍스트를 클립보드에 복사합니다.
+     * Context Menu의 Copy 액션에서 호출됩니다.
+     */
+    fun handleCopy() {
+        val selectedText = selectionManager.copySelection()
+        if (selectedText.isNullOrEmpty()) return
+
+        val clip = ClipData.newPlainText("Docunote", selectedText)
+        clipboardManager.setPrimaryClip(clip)
     }
 
     /**
