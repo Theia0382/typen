@@ -2097,6 +2097,14 @@ class EditorViewModel(
     }
 
     /**
+     * 선택된 텍스트를 삭제합니다.
+     * Context Menu의 Delete 액션에서 호출됩니다.
+     */
+    fun handleDelete() {
+        deleteSelection()
+    }
+
+    /**
      * ViewModel 정리
      */
     override fun onCleared() {
