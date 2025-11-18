@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalContext
@@ -39,6 +40,7 @@ import com.starpiece.docunote.ui.editor.layers.SelectionLayer
 import com.starpiece.docunote.ui.editor.layers.CursorLayer
 import com.starpiece.docunote.ui.editor.layers.InkLayer
 import com.starpiece.docunote.ui.editor.layers.TextGestureLayer
+import com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem
 import com.starpiece.docunote.domain.editor.model.EditorState
 import com.starpiece.docunote.domain.editor.model.CursorPosition
 
@@ -208,6 +210,28 @@ fun EditorCanvas(
 
     // Stage 17: LocalView for Context Menu anchor
     val currentView = LocalView.current
+
+    // Stage 26: Context Menu State (SSoT - Single Source of Truth)
+    var showContextMenu by remember { mutableStateOf(false) }
+    var contextMenuPosition by remember { mutableStateOf(Offset.Zero) }
+    var contextMenuActions by remember { mutableStateOf<List<ContextMenuItem>>(emptyList()) }
+
+    // Stage 26: Context Menu 콜백 정의
+    val onShowContextMenu: (Offset, List<ContextMenuItem>) -> Unit = { position, items ->
+        contextMenuPosition = position
+        contextMenuActions = items
+        showContextMenu = true
+        if (BuildConfig.DEBUG) {
+            Log.d("EditorCanvas", "[Stage 26] Context menu shown at offset: $position with ${items.size} items")
+        }
+    }
+
+    val onDismissContextMenu: () -> Unit = {
+        showContextMenu = false
+        if (BuildConfig.DEBUG) {
+            Log.d("EditorCanvas", "[Stage 26] Context menu dismissed")
+        }
+    }
 
     // Stage 16: Box는 레이어 컨테이너로만 사용 (제스처 처리는 TextGestureLayer로 이동)
     Box(modifier = modifier.fillMaxSize()) {
