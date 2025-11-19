@@ -225,7 +225,7 @@ class EditorViewModel(
     private val _textInputViewModel: com.starpiece.docunote.presentation.viewmodel.TextInputViewModel, // DOCUNOTE-64 Stage 3: 텍스트 입력 관리자
     private val _formattingViewModel: com.starpiece.docunote.presentation.viewmodel.FormattingViewModel, // DOCUNOTE-64 Stage 4: 서식 관리자
     private val _paragraphViewModel: ParagraphViewModel // DOCUNOTE-64 Stage 5: 단락 관리자
-) : ViewModel() {
+) : BaseViewModel() {
 
     // DOCUNOTE-90 Stage 30: ClipboardManager 초기화
     private val clipboardManager: ClipboardManager =
@@ -271,15 +271,19 @@ class EditorViewModel(
     val document: StateFlow<Document> = _document.asStateFlow()
 
     /**
-     * 문서 상태 업데이트 (DOCUNOTE-64 Stage 1)
+     * 문서 상태 업데이트 (DOCUNOTE-64 Stage 1, DOCUNOTE-73 Phase 1 개선)
      *
      * DocumentManager에서 문서가 변경되었을 때 호출됩니다.
      * Factory에서 설정한 콜백을 통해 호출됩니다.
+     *
+     * DOCUNOTE-73 Phase 1: DocumentEvent.DocumentChanged 발행 추가
      *
      * @param document 새로운 Document 객체
      */
     internal fun updateDocument(document: Document) {
         _document.value = document
+        // DOCUNOTE-73 Phase 1: 문서 변경 이벤트 발행
+        emitEvent(com.starpiece.docunote.presentation.events.DocumentEvent.DocumentChanged)
     }
 
     // 커서 위치 상태 (내부용 - CursorPosition)
@@ -2230,10 +2234,8 @@ class EditorViewModelFactory(
                 onDocumentChanged = { document -> documentChangedCallback(document) }
             )
 
-            // DOCUNOTE-64 Stage 2, DOCUNOTE-73 Stage 1.2: CursorViewModel 생성
-            // StateFlow 전환 완료: 콜백 파라미터 제거
-            var renderRequestedCallback: () -> Unit = { }
-            var viewStateUpdatedCallback: () -> Unit = { }
+            // DOCUNOTE-64 Stage 2, DOCUNOTE-73 Phase 1: CursorViewModel 생성
+            // StateFlow 전환 완료: 모든 콜백 파라미터 제거됨
 
             // viewModelScope는 나중에 ViewModel 생성 후 설정되므로 임시 람다로 전달
             lateinit var viewModel: EditorViewModel
@@ -2243,11 +2245,8 @@ class EditorViewModelFactory(
                 positionCalculator = positionCalculator
             )
 
-            // DOCUNOTE-64 Stage 3: TextInputViewModel 생성
-            // Phase 3 Stage 4: onComposingTextUpdated 콜백 추가 (한글 입력 중 조합 표시)
-            var composingTextUpdatedCallback: (String) -> Unit = { }
-            // DOCUNOTE-73: Stage 1.3에서 StateFlow로 전환 예정, 임시로 빈 람다 유지
-            // DOCUNOTE-73 Phase 1: TextInputViewModel - 콜백 제거됨
+            // DOCUNOTE-64 Stage 3, DOCUNOTE-73 Phase 1: TextInputViewModel 생성
+            // 콜백 제거됨 - StateFlow 기반 이벤트 시스템 사용
             val textInputViewModel = com.starpiece.docunote.presentation.viewmodel.TextInputViewModel(
                 textEditorEngine = textEditorEngine,
                 layoutEngine = layoutEngine
@@ -2290,43 +2289,11 @@ class EditorViewModelFactory(
                 viewModel.updateDocument(document)
             }
 
-            // DOCUNOTE-73 Stage 1.2: CursorViewModel StateFlow 전환 완료
-            // CursorEvent.CursorPositionChanged를 EditorActivity에서 collect
-            // 콜백 연결 제거됨
-            renderRequestedCallback = {
-                viewModel.updateViewState {
-                    copy(renderVersion = renderVersion + 1)
-                }
-                // DOCUNOTE-87 Stage 6: RenderingViewModel에 렌더링 요청
-                viewModel.renderingViewModel?.triggerRender()
-            }
-
-            // DOCUNOTE-64 Stage 3: TextInputViewModel 콜백 연결
-            viewStateUpdatedCallback = {
-                viewModel.updateViewState {
-                    copy(
-                        renderVersion = renderVersion + 1,
-                        documentModified = true
-                    )
-                }
-                // DOCUNOTE-87 Stage 6: RenderingViewModel에 렌더링 요청
-                viewModel.renderingViewModel?.triggerRender()
-            }
-
-            // Phase 3 Stage 4: ComposingText 콜백 연결 (한글 입력 중 조합 표시)
-            composingTextUpdatedCallback = { text ->
-                viewModel.updateViewState {
-                    copy(
-                        composingText = text,
-                        renderVersion = renderVersion + 1
-                    )
-                }
-                // DOCUNOTE-87 Stage 6: RenderingViewModel에 렌더링 요청
-                viewModel.renderingViewModel?.triggerRender()
-            }
-
-            // DOCUNOTE-73 Phase 1: FormattingViewModel, ParagraphViewModel 콜백 연결 제거됨
-            // StateFlow 기반 이벤트 시스템으로 전환됨 (emitEvent 사용)
+            // DOCUNOTE-73 Phase 1 완료: 모든 콜백 제거됨
+            // - renderRequestedCallback: 제거됨 (CursorViewModel StateFlow 전환 완료)
+            // - viewStateUpdatedCallback: 제거됨 (TextInputViewModel StateFlow 전환 완료)
+            // - composingTextUpdatedCallback: 제거됨 (한글 입력도 StateFlow로 처리)
+            // StateFlow 기반 이벤트 시스템으로 완전 전환 (BaseViewModel.emitEvent 사용)
 
             // Phase 3 Stage 3: InputHandlerManager 생성을 EditorActivity로 이동
             // (renderingViewModel 전달을 위해)
