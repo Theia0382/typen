@@ -3,6 +3,8 @@ package com.starpiece.docunote.presentation.input
 import android.app.Activity
 import android.util.Log
 import android.view.KeyEvent
+import com.starpiece.docunote.domain.common.input.KeyInput
+import com.starpiece.docunote.presentation.utils.toKeyInput
 import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
 
 /**
@@ -32,26 +34,37 @@ class KeyboardShortcutManager(
 ) {
 
     /**
-     * 키 이벤트 처리
+     * Platform-independent 키 이벤트 처리
      *
-     * @param event 키 이벤트
+     * @param keyInput 도메인 레벨 키 입력 (no Android Framework dependencies)
      * @return true if consumed (이벤트를 처리함)
      */
-    fun handleKeyEvent(event: KeyEvent): Boolean {
-        if (event.action != KeyEvent.ACTION_DOWN) return false
-
+    fun handleKeyInput(keyInput: KeyInput): Boolean {
         // Ctrl+ 단축키
-        if (event.isCtrlPressed) {
-            return handleCtrlShortcut(event.keyCode)
+        if (keyInput.isCtrlPressed) {
+            return handleCtrlShortcut(keyInput)
         }
 
         // Shift+ 단축키
-        if (event.isShiftPressed) {
-            return handleShiftShortcut(event.keyCode)
+        if (keyInput.isShiftPressed) {
+            return handleShiftShortcut(keyInput)
         }
 
         // 일반 키
-        return handleRegularKey(event.keyCode)
+        return handleRegularKey(keyInput)
+    }
+
+    /**
+     * Legacy Android KeyEvent handler (deprecated)
+     *
+     * @deprecated Use [handleKeyInput] instead
+     * @param event Android KeyEvent
+     * @return result of handleKeyInput with converted KeyInput
+     */
+    fun handleKeyEvent(event: KeyEvent): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN) return false
+        val keyInput = event.toKeyInput()
+        return handleKeyInput(keyInput)
     }
 
     /**
@@ -71,25 +84,14 @@ class KeyboardShortcutManager(
      * - Ctrl++: 확대
      * - Ctrl+-: 축소
      */
-    private fun handleCtrlShortcut(keyCode: Int): Boolean {
+    private fun handleCtrlShortcut(keyInput: KeyInput): Boolean {
         // Phase 1: 로그만 출력
-        Log.d("KeyboardShortcutManager", "Ctrl shortcut detected: keyCode=$keyCode")
+        Log.d("KeyboardShortcutManager", "Ctrl shortcut detected: keyCode=${keyInput.keyCode}")
 
         // Phase 2에서 활성화할 코드:
         /*
-        return when (keyCode) {
-            KeyEvent.KEYCODE_B -> { viewModel.toggleBold(); true }
-            KeyEvent.KEYCODE_I -> { viewModel.toggleItalic(); true }
-            KeyEvent.KEYCODE_U -> { viewModel.toggleUnderline(); true }
-            KeyEvent.KEYCODE_Z -> { viewModel.undo(); true }
-            KeyEvent.KEYCODE_Y -> { viewModel.redo(); true }
-            KeyEvent.KEYCODE_C -> { viewModel.copy(); true }
-            KeyEvent.KEYCODE_V -> { viewModel.paste(); true }
-            KeyEvent.KEYCODE_X -> { viewModel.cut(); true }
-            KeyEvent.KEYCODE_A -> { viewModel.selectAll(); true }
-            KeyEvent.KEYCODE_S -> { viewModel.save(); true }
-            KeyEvent.KEYCODE_EQUALS -> { viewModel.zoomIn(); true }
-            KeyEvent.KEYCODE_MINUS -> { viewModel.zoomOut(); true }
+        return when (keyInput.keyCode) {
+            KeyCode.UNKNOWN -> false  // Map specific keys in Phase 2
             else -> false
         }
         */
@@ -103,14 +105,14 @@ class KeyboardShortcutManager(
      * Phase 2에서 활성화 예정:
      * - Shift+Tab: 내어쓰기
      */
-    private fun handleShiftShortcut(keyCode: Int): Boolean {
+    private fun handleShiftShortcut(keyInput: KeyInput): Boolean {
         // Phase 1: 로그만 출력
-        Log.d("KeyboardShortcutManager", "Shift shortcut detected: keyCode=$keyCode")
+        Log.d("KeyboardShortcutManager", "Shift shortcut detected: keyCode=${keyInput.keyCode}")
 
         // Phase 2에서 활성화할 코드:
         /*
-        return when (keyCode) {
-            KeyEvent.KEYCODE_TAB -> { viewModel.outdent(); true }
+        return when (keyInput.keyCode) {
+            KeyCode.TAB -> { viewModel.outdent(); true }
             else -> false
         }
         */
@@ -124,14 +126,14 @@ class KeyboardShortcutManager(
      * Phase 2에서 활성화 예정:
      * - Tab: 들여쓰기
      */
-    private fun handleRegularKey(keyCode: Int): Boolean {
+    private fun handleRegularKey(keyInput: KeyInput): Boolean {
         // Phase 1: 로그만 출력
-        Log.d("KeyboardShortcutManager", "Regular key detected: keyCode=$keyCode")
+        Log.d("KeyboardShortcutManager", "Regular key detected: keyCode=${keyInput.keyCode}")
 
         // Phase 2에서 활성화할 코드:
         /*
-        return when (keyCode) {
-            KeyEvent.KEYCODE_TAB -> { viewModel.indent(); true }
+        return when (keyInput.keyCode) {
+            KeyCode.TAB -> { viewModel.indent(); true }
             else -> false
         }
         */

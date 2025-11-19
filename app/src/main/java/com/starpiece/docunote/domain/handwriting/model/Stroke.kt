@@ -1,6 +1,5 @@
 package com.starpiece.docunote.domain.handwriting.model
 
-import android.graphics.Path
 import com.starpiece.docunote.domain.document.model.DrawingElement
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -104,38 +103,6 @@ data class Stroke(
         return RectEMU(minX, minY, maxX, maxY)
     }
 
-    /**
-     * Android Path로 변환
-     *
-     * 렌더링을 위해 사용됩니다.
-     * DPI를 고려하여 EMU → Pixel 변환합니다.
-     *
-     * MVP Phase 2: 단순 직선 연결
-     * Phase 3+: Bézier Curve 보간
-     *
-     * @param dpi 화면 DPI
-     * @return Android Path 객체
-     */
-    fun toPath(dpi: Float): Path {
-        val path = Path()
-        if (_points.isEmpty()) return path
-
-        // 첫 포인트로 이동
-        val firstPoint = _points.first()
-        val firstX = CoordinateSystem.emuToPixel(firstPoint.x, dpi)
-        val firstY = CoordinateSystem.emuToPixel(firstPoint.y, dpi)
-        path.moveTo(firstX, firstY)
-
-        // 나머지 포인트들을 직선으로 연결
-        for (i in 1 until _points.size) {
-            val point = _points[i]
-            val x = CoordinateSystem.emuToPixel(point.x, dpi)
-            val y = CoordinateSystem.emuToPixel(point.y, dpi)
-            path.lineTo(x, y)
-        }
-
-        return path
-    }
 
     /**
      * 빈 스트로크 여부

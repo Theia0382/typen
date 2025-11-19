@@ -1,11 +1,11 @@
 package com.starpiece.docunote.domain.editor
 
-import android.graphics.RectF
 import com.starpiece.docunote.domain.editor.model.CursorPosition
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
+import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -156,7 +156,7 @@ class CursorManager {
     fun getCursorRect(
         positionCalculator: PositionCalculator,
         layoutEngine: LayoutEngine
-    ): RectF? {
+    ): Rectangle2D? {
         val pos = cursorPosition ?: return null
 
         // 1. Paragraph 경계 가져오기
@@ -181,7 +181,7 @@ class CursorManager {
             screenDensity
         )
 
-        return RectF(
+        return Rectangle2D(
             screenCoord.x,
             screenCoord.y,
             screenCoord.x + 2f, // 2px 너비
