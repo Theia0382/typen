@@ -49,6 +49,12 @@ import com.starpiece.docunote.presentation.viewstate.EditorViewState
 import com.starpiece.docunote.presentation.viewmodel.ClipboardEvent
 import com.starpiece.docunote.ui.theme.DocunoteTheme
 import com.starpiece.docunote.ui.editor.EditorScreen
+import com.starpiece.docunote.presentation.events.EditorEvent
+import com.starpiece.docunote.presentation.events.SelectionEvent
+import com.starpiece.docunote.presentation.events.CursorEvent
+import com.starpiece.docunote.presentation.events.FormatEvent
+import com.starpiece.docunote.presentation.events.ParagraphEvent
+import com.starpiece.docunote.presentation.events.DocumentEvent
 
 /**
  * 메인 편집 Activity (MVP Phase 1 - 3단 레이아웃)
@@ -211,7 +217,10 @@ class EditorActivity : ComponentActivity() {
             }
         }
 
-        // 4. 나머지 초기화 로직
+        // 4. ViewModel 이벤트 수집 시작 (DOCUNOTE-73 Phase 1 Stage 1)
+        observeViewModelEvents()
+
+        // 5. 나머지 초기화 로직
         setupKeyboardShortcuts()
         setupBackPressHandler()
 
@@ -461,6 +470,106 @@ class EditorActivity : ComponentActivity() {
 
         if (BuildConfig.DEBUG) {
             Log.d("EditorActivity", "System UI configuration complete: dark bars with light icons")
+        }
+    }
+
+    /**
+     * ViewModel 이벤트 수집 (DOCUNOTE-73 Phase 1 Stage 1)
+     *
+     * Before (콜백 패턴):
+     * - EditorViewModelFactory에서 15개 콜백 연결 (70줄)
+     * - lateinit var viewModel 사용 → 순환 참조 우회
+     * - 의존성 주입 순서 강제
+     *
+     * After (SharedFlow 패턴):
+     * - BaseViewModel.events SharedFlow 수집
+     * - lifecycleScope.launch로 각 ViewModel 이벤트 독립 수집
+     * - when 문으로 타입 안전 이벤트 처리
+     *
+     * 설계:
+     * - 각 ViewModel별 launch 블록 (병렬 수집)
+     * - 이벤트 타입별 분기 처리 (sealed interface)
+     * - Stage 2-7에서 점진적으로 구현 추가
+     *
+     * Phase 1 Stage 1 현재 상태:
+     * - 기본 구조만 구축 (TODO 주석)
+     * - 실제 이벤트 처리는 Stage 2-7에서 구현
+     */
+    private fun observeViewModelEvents() {
+        // Note: 현재 CursorViewModel, FormattingViewModel 등은 BaseViewModel을 상속하지 않음
+        // Stage 2-7에서 각 ViewModel을 BaseViewModel 상속으로 변경 후 활성화 예정
+
+        lifecycleScope.launch {
+            // TODO: Stage 2 - SelectionViewModel 이벤트 수집
+            // launch {
+            //     selectionViewModel.events.collect { event ->
+            //         when (event) {
+            //             is SelectionEvent.SelectionChanged -> {
+            //                 // 선택 영역 변경 처리
+            //             }
+            //             is SelectionEvent.SelectionModeChanged -> {
+            //                 // 선택 모드 변경 처리
+            //             }
+            //         }
+            //     }
+            // }
+
+            // TODO: Stage 3 - CursorViewModel 이벤트 수집
+            // launch {
+            //     cursorViewModel.events.collect { event ->
+            //         when (event) {
+            //             is CursorEvent.CursorPositionChanged -> {
+            //                 // 커서 위치 변경 처리
+            //             }
+            //             is CursorEvent.CursorVisibilityToggled -> {
+            //                 // 커서 가시성 토글 처리
+            //             }
+            //         }
+            //     }
+            // }
+
+            // TODO: Stage 4 - FormattingViewModel 이벤트 수집
+            // launch {
+            //     formattingViewModel.events.collect { event ->
+            //         when (event) {
+            //             is FormatEvent.FormatChanged -> {
+            //                 // 서식 변경 처리
+            //             }
+            //         }
+            //     }
+            // }
+
+            // TODO: Stage 5 - ParagraphViewModel 이벤트 수집
+            // launch {
+            //     paragraphViewModel.events.collect { event ->
+            //         when (event) {
+            //             is ParagraphEvent.AlignmentChanged -> {
+            //                 // 정렬 변경 처리
+            //             }
+            //         }
+            //     }
+            // }
+
+            // TODO: Stage 6 - DocumentManager 이벤트 수집
+            // launch {
+            //     documentManager.events.collect { event ->
+            //         when (event) {
+            //             is DocumentEvent.DocumentSaved -> {
+            //                 // 문서 저장 완료 처리
+            //             }
+            //             is DocumentEvent.DocumentLoaded -> {
+            //                 // 문서 로드 완료 처리
+            //             }
+            //             is DocumentEvent.DocumentChanged -> {
+            //                 // 문서 변경 처리
+            //             }
+            //         }
+            //     }
+            // }
+        }
+
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "observeViewModelEvents() initialized (placeholder for Stage 2-7)")
         }
     }
 
