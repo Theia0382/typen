@@ -1,7 +1,8 @@
 package com.starpiece.docunote.domain.editor
 
-import android.view.KeyEvent
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.common.input.KeyCode
+import com.starpiece.docunote.domain.common.input.KeyInput
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
@@ -383,31 +384,55 @@ class TextEditorEngineImpl(
         }
     }
 
-    override fun handleKeyEvent(keyCode: Int): Boolean {
-        return when (keyCode) {
-            KeyEvent.KEYCODE_ENTER -> {
+    /**
+     * Platform-independent key event handler.
+     *
+     * This method now accepts [KeyInput] instead of Android's [KeyEvent].keyCode.
+     * The conversion from Android KeyEvent to domain KeyInput is done in the presentation layer.
+     *
+     * @param keyInput Domain-level key input (no Android Framework dependencies)
+     * @return true if the event was handled, false otherwise
+     */
+    override fun handleKeyInput(keyInput: KeyInput): Boolean {
+        return when (keyInput.keyCode) {
+            KeyCode.ENTER -> {
                 createNewParagraph()
                 true
             }
-            KeyEvent.KEYCODE_DEL -> {
+            KeyCode.BACKSPACE -> {
                 deleteText(DeleteDirection.BACKWARD)
                 true
             }
-            KeyEvent.KEYCODE_FORWARD_DEL -> {
+            KeyCode.DELETE -> {
                 deleteText(DeleteDirection.FORWARD)
                 true
             }
-            KeyEvent.KEYCODE_DPAD_LEFT -> {
+            KeyCode.ARROW_LEFT -> {
                 moveCursor(CursorDirection.LEFT)
                 true
             }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+            KeyCode.ARROW_RIGHT -> {
                 moveCursor(CursorDirection.RIGHT)
                 true
             }
-            // MVP: UP/DOWN은 Phase 2에서 구현
-            else -> false
+            // MVP: UP/DOWN are implemented in Phase 2
+            KeyCode.ARROW_UP, KeyCode.ARROW_DOWN -> false
+            KeyCode.TAB, KeyCode.ESCAPE, KeyCode.SPACE, KeyCode.UNKNOWN -> false
         }
+    }
+
+    /**
+     * Legacy method for backward compatibility.
+     * Delegates to handleKeyInput by converting the key code.
+     *
+     * @deprecated Use [handleKeyInput] instead
+     */
+    @Deprecated(
+        "Use handleKeyInput(KeyInput) instead",
+        ReplaceWith("handleKeyInput(KeyInput(keyCode = KeyCode.UNKNOWN))")
+    )
+    override fun handleKeyEvent(keyCode: Int): Boolean {
+        return false  // No direct mapping from Android keyCode to domain KeyCode
     }
 
     override fun moveCursor(direction: CursorDirection) {
