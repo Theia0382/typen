@@ -2230,9 +2230,8 @@ class EditorViewModelFactory(
                 onDocumentChanged = { document -> documentChangedCallback(document) }
             )
 
-            // DOCUNOTE-64 Stage 2: CursorViewModel 생성
-            // 콜백 준비 (나중에 ViewModel에서 설정)
-            var cursorPositionUpdatedCallback: () -> Unit = { }
+            // DOCUNOTE-64 Stage 2, DOCUNOTE-73 Stage 1.2: CursorViewModel 생성
+            // StateFlow 전환 완료: 콜백 파라미터 제거
             var renderRequestedCallback: () -> Unit = { }
             var viewStateUpdatedCallback: () -> Unit = { }
 
@@ -2241,15 +2240,14 @@ class EditorViewModelFactory(
             val cursorViewModel = CursorViewModel(
                 textEditorEngine = textEditorEngine,
                 cursorManager = cursorManager,
-                positionCalculator = positionCalculator,
-                viewModelScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main),
-                onCursorPositionUpdated = { cursorPositionUpdatedCallback() },
-                onRenderRequested = { renderRequestedCallback() }
+                positionCalculator = positionCalculator
             )
 
             // DOCUNOTE-64 Stage 3: TextInputViewModel 생성
             // Phase 3 Stage 4: onComposingTextUpdated 콜백 추가 (한글 입력 중 조합 표시)
             var composingTextUpdatedCallback: (String) -> Unit = { }
+            // DOCUNOTE-73: Stage 1.3에서 StateFlow로 전환 예정, 임시로 빈 람다 유지
+            var cursorPositionUpdatedCallback: () -> Unit = { }
             val textInputViewModel = com.starpiece.docunote.presentation.viewmodel.TextInputViewModel(
                 textEditorEngine = textEditorEngine,
                 layoutEngine = layoutEngine,
@@ -2309,10 +2307,9 @@ class EditorViewModelFactory(
                 viewModel.updateDocument(document)
             }
 
-            // DOCUNOTE-64 Stage 2: CursorViewModel 콜백 연결
-            cursorPositionUpdatedCallback = {
-                viewModel.updateCursorPosition()
-            }
+            // DOCUNOTE-73 Stage 1.2: CursorViewModel StateFlow 전환 완료
+            // CursorEvent.CursorPositionChanged를 EditorActivity에서 collect
+            // 콜백 연결 제거됨
             renderRequestedCallback = {
                 viewModel.updateViewState {
                     copy(renderVersion = renderVersion + 1)
