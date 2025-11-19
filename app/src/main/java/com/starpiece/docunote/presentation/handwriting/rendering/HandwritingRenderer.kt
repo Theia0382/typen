@@ -10,6 +10,7 @@ import com.starpiece.docunote.domain.document.model.DrawingElement
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.Stroke
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.presentation.rendering.StrokePathConverter
 import java.lang.ref.WeakReference
 
 /**
@@ -189,7 +190,8 @@ class HandwritingRenderer(
         // Path 가져오기 (캐시 또는 새로 생성)
         val path = if (isLive) {
             // 실시간: 캐싱하지 않음
-            stroke.toPath(dpi)
+            // Domain Stroke를 Presentation Path로 변환 (StrokePathConverter 사용)
+            StrokePathConverter.toPath(stroke, dpi)
         } else {
             // 완성: 캐시 사용
             getCachedPath(stroke)
@@ -320,7 +322,8 @@ class HandwritingRenderer(
 
         // 캐시 미스 → 새로 생성
         Log.d(TAG, "getCachedPath: Cache MISS for stroke $strokeId, creating new Path")
-        val newPath = stroke.toPath(dpi)
+        // Domain Stroke를 Presentation Path로 변환 (StrokePathConverter 사용)
+        val newPath = StrokePathConverter.toPath(stroke, dpi)
         val cachedPath = CachedPath(newPath)
 
         // 캐시에 저장 (WeakReference로)

@@ -1,6 +1,5 @@
 package com.starpiece.docunote.domain.handwriting.model
 
-import android.graphics.Path
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import org.junit.Assert.*
@@ -318,39 +317,6 @@ class StrokeTest : BaseTest() {
 
         // Assert
         assertEquals("Average pressure should be 0 for empty stroke", 0f, avgPressure, 0.001f)
-    }
-
-    // ========================================
-    // Path 변환 테스트
-    // ========================================
-
-    @Test
-    fun `toPath returns empty path for empty stroke`() {
-        // Arrange
-        val stroke = Stroke()
-
-        // Act
-        val path = stroke.toPath(dpi = 160f)
-
-        // Assert
-        assertNotNull("Path should not be null", path)
-        assertTrue("Path should be empty", path.isEmpty)
-    }
-
-    @Test
-    fun `toPath creates valid path for stroke with points`() {
-        // Arrange
-        val stroke = Stroke()
-        stroke.addPoint(StrokePoint(100000, 200000, 0.5f))
-        stroke.addPoint(StrokePoint(150000, 250000, 0.7f))
-        stroke.addPoint(StrokePoint(200000, 300000, 0.9f))
-
-        // Act
-        val path = stroke.toPath(dpi = 160f)
-
-        // Assert
-        assertNotNull("Path should not be null", path)
-        assertFalse("Path should not be empty", path.isEmpty)
     }
 
     // ========================================
