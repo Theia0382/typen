@@ -1,6 +1,5 @@
 package com.starpiece.docunote.domain.editor
 
-import android.graphics.PointF
 import android.graphics.RectF
 import android.util.Log
 import com.starpiece.docunote.BuildConfig
