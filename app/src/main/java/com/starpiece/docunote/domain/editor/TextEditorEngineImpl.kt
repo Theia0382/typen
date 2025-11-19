@@ -1,8 +1,8 @@
 package com.starpiece.docunote.domain.editor
 
-import android.util.Log
 import android.view.KeyEvent
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
@@ -39,7 +39,8 @@ import com.starpiece.docunote.domain.layout.model.DocumentPosition
 class TextEditorEngineImpl(
     private var document: Document,
     private val positionCalculator: PositionCalculator,
-    private val layoutEngine: LayoutEngine
+    private val layoutEngine: LayoutEngine,
+    private val logger: Logger
 ) : TextEditorEngine {
 
     // 현재 커서 위치 (Phase 1.5: Paragraph 기반)
@@ -66,10 +67,10 @@ class TextEditorEngineImpl(
         // 2. 서식이 다르면 Run 분할 및 새 Run 생성
         if (currentRun.format != desiredFormat) {
             if (BuildConfig.DEBUG) {
-                Log.d("INSERT_TEXT", "Format mismatch detected. Current: ${currentRun.format}, Desired: $desiredFormat")
+                logger.debug("INSERT_TEXT", "Format mismatch detected. Current: ${currentRun.format}, Desired: $desiredFormat")
             }
             if (BuildConfig.DEBUG) {
-                Log.d("INSERT_TEXT", "Current run text: '${currentRun.text}', runOffset: $runOffset, paragraphOffset: $paragraphOffset")
+                logger.debug("INSERT_TEXT", "Current run text: '${currentRun.text}', runOffset: $runOffset, paragraphOffset: $paragraphOffset")
             }
 
             // 2.1. 현재 Run을 runOffset 위치에서 분할 (중간인 경우)
@@ -78,7 +79,7 @@ class TextEditorEngineImpl(
                 val runIndex = paragraph.elements.indexOf(currentRun)
                 paragraph.addElement(rightRun, runIndex + 1)
                 if (BuildConfig.DEBUG) {
-                    Log.d("INSERT_TEXT", "Run split at runOffset $runOffset. Left: '${currentRun.text}', Right: '${rightRun.text}'")
+                    logger.debug("INSERT_TEXT", "Run split at runOffset $runOffset. Left: '${currentRun.text}', Right: '${rightRun.text}'")
                 }
             }
 
@@ -88,7 +89,7 @@ class TextEditorEngineImpl(
                 format = desiredFormat
             )
             if (BuildConfig.DEBUG) {
-                Log.d("INSERT_TEXT", "Created new Run with text: '$text', format: $desiredFormat")
+                logger.debug("INSERT_TEXT", "Created new Run with text: '$text', format: $desiredFormat")
             }
 
             // 2.3. 새 Run을 적절한 위치에 삽입
@@ -101,13 +102,13 @@ class TextEditorEngineImpl(
             }
             paragraph.addElement(newRun, insertIndex)
             if (BuildConfig.DEBUG) {
-                Log.d("INSERT_TEXT", "Inserted new Run at index $insertIndex")
+                logger.debug("INSERT_TEXT", "Inserted new Run at index $insertIndex")
             }
 
             // 2.4a. 빈 Run 정리 (서식 변경으로 인한 빈 Run 제거)
             if (currentRun.text.isEmpty()) {
                 if (BuildConfig.DEBUG) {
-                    Log.d("INSERT_TEXT", "Removing empty currentRun after format change")
+                    logger.debug("INSERT_TEXT", "Removing empty currentRun after format change")
                 }
                 paragraph.removeElement(currentRun)
             }
@@ -117,12 +118,12 @@ class TextEditorEngineImpl(
                 offset = paragraphOffset + text.length
             )
             if (BuildConfig.DEBUG) {
-                Log.d("INSERT_TEXT", "Cursor moved to offset: ${cursorPosition.offset}")
+                logger.debug("INSERT_TEXT", "Cursor moved to offset: ${cursorPosition.offset}")
             }
         } else {
             // 3. 서식이 같으면 기존 Run에 삽입
             if (BuildConfig.DEBUG) {
-                Log.d("INSERT_TEXT", "Format match. Inserting into current run at runOffset: $runOffset")
+                logger.debug("INSERT_TEXT", "Format match. Inserting into current run at runOffset: $runOffset")
             }
             currentRun.insertText(runOffset, text)
 
@@ -140,7 +141,7 @@ class TextEditorEngineImpl(
 
         // DOCUNOTE-90: 가설 C 검증 - paragraph.runs 상태 로그
         if (BuildConfig.DEBUG) {
-            Log.d("INSERT_TEXT", "[After insertText] paragraph.id=${paragraph.id}, runs=${paragraph.runs.map { it.text }}, runs.size=${paragraph.runs.size}")
+            logger.debug("INSERT_TEXT", "[After insertText] paragraph.id=${paragraph.id}, runs=${paragraph.runs.map { it.text }}, runs.size=${paragraph.runs.size}")
         }
     }
 
@@ -201,13 +202,13 @@ class TextEditorEngineImpl(
             val currentFirstRun = currentParagraph.runs.firstOrNull()
 
             if (BuildConfig.DEBUG) {
-                Log.d("BACKSPACE", ">>> RUN MERGE CHECK")
+                logger.debug("BACKSPACE", ">>> RUN MERGE CHECK")
             }
             if (BuildConfig.DEBUG) {
-                Log.d("BACKSPACE", "Previous last run: '${previousLastRun?.text}', format=${previousLastRun?.format}")
+                logger.debug("BACKSPACE", "Previous last run: '${previousLastRun?.text}', format=${previousLastRun?.format}")
             }
             if (BuildConfig.DEBUG) {
-                Log.d("BACKSPACE", "Current first run: '${currentFirstRun?.text}', format=${currentFirstRun?.format}")
+                logger.debug("BACKSPACE", "Current first run: '${currentFirstRun?.text}', format=${currentFirstRun?.format}")
             }
 
             // 같은 서식이면 Run 병합
@@ -221,7 +222,7 @@ class TextEditorEngineImpl(
                 // Run 병합
                 previousLastRun.insertText(previousLastRun.text.length, currentFirstRun.text)
                 if (BuildConfig.DEBUG) {
-                    Log.d("BACKSPACE", ">>> RUNS MERGED: '${previousLastRun.text}'")
+                    logger.debug("BACKSPACE", ">>> RUNS MERGED: '${previousLastRun.text}'")
                 }
 
                 // 나머지 요소들 추가
@@ -238,7 +239,7 @@ class TextEditorEngineImpl(
             } else {
                 // 서식이 다르면 단순 추가
                 if (BuildConfig.DEBUG) {
-                    Log.d("BACKSPACE", ">>> RUNS NOT MERGED")
+                    logger.debug("BACKSPACE", ">>> RUNS NOT MERGED")
                 }
                 val mergeOffset = previousParagraph.getTextLength()
 
@@ -299,13 +300,13 @@ class TextEditorEngineImpl(
             val paragraphIndex = currentSection.paragraphs.indexOf(paragraph)
 
             if (BuildConfig.DEBUG) {
-                Log.d("DELETE_FWD", "=== DELETE FORWARD (PARAGRAPH MERGE) START ===")
+                logger.debug("DELETE_FWD", "=== DELETE FORWARD (PARAGRAPH MERGE) START ===")
             }
 
             // 마지막 Paragraph이면 병합 불가
             if (paragraphIndex >= currentSection.paragraphs.size - 1) {
                 if (BuildConfig.DEBUG) {
-                    Log.d("DELETE_FWD", ">>> MERGE ABORT: Last paragraph")
+                    logger.debug("DELETE_FWD", ">>> MERGE ABORT: Last paragraph")
                 }
                 return
             }
@@ -319,7 +320,7 @@ class TextEditorEngineImpl(
             if (allRunsEmpty) {
                 // 빈 Paragraph 삭제
                 if (BuildConfig.DEBUG) {
-                    Log.d("DELETE_FWD", ">>> EMPTY PARAGRAPH DELETE")
+                    logger.debug("DELETE_FWD", ">>> EMPTY PARAGRAPH DELETE")
                 }
                 currentSection.removeParagraphAt(paragraphIndex)
 
@@ -333,7 +334,7 @@ class TextEditorEngineImpl(
             } else {
                 // 비어있지 않은 Paragraph: 다음 Paragraph와 병합
                 if (BuildConfig.DEBUG) {
-                    Log.d("DELETE_FWD", ">>> PARAGRAPH MERGE")
+                    logger.debug("DELETE_FWD", ">>> PARAGRAPH MERGE")
                 }
 
                 // Run 병합 로직
@@ -348,7 +349,7 @@ class TextEditorEngineImpl(
                     // Run 병합
                     currentLastRun.insertText(currentLastRun.text.length, nextFirstRun.text)
                     if (BuildConfig.DEBUG) {
-                        Log.d("DELETE_FWD", ">>> RUNS MERGED: '${currentLastRun.text}'")
+                        logger.debug("DELETE_FWD", ">>> RUNS MERGED: '${currentLastRun.text}'")
                     }
 
                     // 나머지 요소들 추가
@@ -360,7 +361,7 @@ class TextEditorEngineImpl(
                 } else {
                     // 서식이 다르면 단순 추가
                     if (BuildConfig.DEBUG) {
-                        Log.d("DELETE_FWD", ">>> RUNS NOT MERGED")
+                        logger.debug("DELETE_FWD", ">>> RUNS NOT MERGED")
                     }
                     nextParagraph.elements.forEach { element ->
                         if (element is Run && element.text.isNotEmpty()) {
@@ -377,7 +378,7 @@ class TextEditorEngineImpl(
             }
 
             if (BuildConfig.DEBUG) {
-                Log.d("DELETE_FWD", "=== DELETE FORWARD (PARAGRAPH MERGE) END ===")
+                logger.debug("DELETE_FWD", "=== DELETE FORWARD (PARAGRAPH MERGE) END ===")
             }
         }
     }
@@ -668,7 +669,7 @@ class TextEditorEngineImpl(
         var mergeCount = 0 // 병합 횟수 추적 (디버깅용)
 
         if (BuildConfig.DEBUG) {
-            Log.d("RUN_MERGE", ">>> RUN MERGE START: ${runs.size} runs")
+            logger.debug("RUN_MERGE", ">>> RUN MERGE START: ${runs.size} runs")
         }
 
         while (i < runs.size - 1) {
@@ -676,13 +677,13 @@ class TextEditorEngineImpl(
             val nextRun = runs[i + 1]
 
             if (BuildConfig.DEBUG) {
-                Log.d("RUN_MERGE", "Comparing Run[$i] (text='${currentRun.text}', format=${currentRun.format}) with Run[${i+1}] (text='${nextRun.text}', format=${nextRun.format})")
+                logger.debug("RUN_MERGE", "Comparing Run[$i] (text='${currentRun.text}', format=${currentRun.format}) with Run[${i+1}] (text='${nextRun.text}', format=${nextRun.format})")
             }
 
             // 서식이 같으면 병합
             if (currentRun.format == nextRun.format) {
                 if (BuildConfig.DEBUG) {
-                    Log.d("RUN_MERGE", "  ✓ Formats match! Merging...")
+                    logger.debug("RUN_MERGE", "  ✓ Formats match! Merging...")
                 }
 
                 // 병합 전 텍스트 길이 기록
@@ -699,23 +700,23 @@ class TextEditorEngineImpl(
 
                 mergeCount++
                 if (BuildConfig.DEBUG) {
-                    Log.d("RUN_MERGE", "  Merged: '${currentRun.text}' (length: $beforeLength → ${currentRun.text.length})")
+                    logger.debug("RUN_MERGE", "  Merged: '${currentRun.text}' (length: $beforeLength → ${currentRun.text.length})")
                 }
                 if (BuildConfig.DEBUG) {
-                    Log.d("RUN_MERGE", "  Remaining runs: ${runs.size}")
+                    logger.debug("RUN_MERGE", "  Remaining runs: ${runs.size}")
                 }
 
                 // i는 증가시키지 않음 (같은 위치에서 다음 Run과도 비교)
             } else {
                 if (BuildConfig.DEBUG) {
-                    Log.d("RUN_MERGE", "  ✗ Formats differ. Moving to next pair.")
+                    logger.debug("RUN_MERGE", "  ✗ Formats differ. Moving to next pair.")
                 }
                 i++
             }
         }
 
         if (BuildConfig.DEBUG) {
-            Log.d("RUN_MERGE", ">>> RUN MERGE END: ${runs.size} runs (merged $mergeCount times)")
+            logger.debug("RUN_MERGE", ">>> RUN MERGE END: ${runs.size} runs (merged $mergeCount times)")
         }
     }
 
@@ -785,7 +786,7 @@ class TextEditorEngineImpl(
         }
 
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "deleteRange() - paragraph=${paragraph.id}, [$startOffset, $endOffset)")
+            logger.debug(TAG, "deleteRange() - paragraph=${paragraph.id}, [$startOffset, $endOffset)")
         }
 
         // 1. Paragraph offset → Run 매핑
@@ -793,7 +794,7 @@ class TextEditorEngineImpl(
         val (endRun, endRunOffset) = paragraph.mapToRun(endOffset)
 
         if (startRun == null || endRun == null) {
-            Log.w(TAG, "Invalid range: Run not found")
+            logger.warning(TAG, "Invalid range: Run not found")
             return
         }
 
@@ -884,7 +885,7 @@ class TextEditorEngineImpl(
         }
 
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "applyFormatToRange() - paragraph=${paragraph.id}, [$startOffset, $endOffset), format=$format")
+            logger.debug(TAG, "applyFormatToRange() - paragraph=${paragraph.id}, [$startOffset, $endOffset), format=$format")
         }
 
         // 1. Paragraph offset → Run 매핑
@@ -892,7 +893,7 @@ class TextEditorEngineImpl(
         val (endRun, endRunOffset) = paragraph.mapToRun(endOffset)
 
         if (startRun == null || endRun == null) {
-            Log.w(TAG, "Invalid range: Run not found")
+            logger.warning(TAG, "Invalid range: Run not found")
             return
         }
 

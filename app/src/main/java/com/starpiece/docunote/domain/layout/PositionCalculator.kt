@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.layout
 
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
@@ -341,7 +342,8 @@ interface PositionCalculator {
 class PositionCalculatorImpl(
     private val document: Document,
     val screenDensity: Float,
-    private val textMeasurement: ITextMeasurement
+    private val textMeasurement: ITextMeasurement,
+    private val logger: Logger
 ) : PositionCalculator {
 
     // MVP: 줌 레벨 고정 (Phase 3에서 가변으로)
@@ -1005,8 +1007,8 @@ class PositionCalculatorImpl(
     override fun calculateCursorRect(position: DocumentPosition): Rectangle2D {
         // [Step 1] 입력 파라미터 로그
         if (BuildConfig.DEBUG) {
-            android.util.Log.d("CursorCalc", "[Step 1] Input - position.run.text='${position.run?.text}', position.offset=${position.offset}")
-            android.util.Log.d("CursorDebug", """
+            logger.debug("CursorCalc", "[Step 1] Input - position.run.text='${position.run?.text}', position.offset=${position.offset}")
+            logger.debug("CursorDebug", """
                 ===== calculateCursorRect() 호출 =====
                 position: $position
                 position.paragraph.id: ${position.paragraph.id}
@@ -1031,7 +1033,7 @@ class PositionCalculatorImpl(
 
         // [Step 2] mapFromRun() 결과 로그
         if (BuildConfig.DEBUG) {
-            android.util.Log.d("CursorCalc", "[Step 2] mapFromRun - paragraphOffset=$paragraphOffset")
+            logger.debug("CursorCalc", "[Step 2] mapFromRun - paragraphOffset=$paragraphOffset")
         }
 
         // 2. Paragraph offset으로 최신 Run 획득
@@ -1039,8 +1041,8 @@ class PositionCalculatorImpl(
 
         // [Step 3] mapToRun() 결과 로그
         if (BuildConfig.DEBUG) {
-            android.util.Log.d("CursorCalc", "[Step 3] mapToRun - latestRun.text='${latestRun?.text}', latestRunOffset=$latestRunOffset")
-            android.util.Log.d("CursorDebug", """
+            logger.debug("CursorCalc", "[Step 3] mapToRun - latestRun.text='${latestRun?.text}', latestRunOffset=$latestRunOffset")
+            logger.debug("CursorDebug", """
                 ===== mapToRun() 후 Run 정보 =====
                 Original run: ${position.run}
                 Original run.text: '${position.run?.text}'
@@ -1056,7 +1058,7 @@ class PositionCalculatorImpl(
         val paragraphBounds = getParagraphBoundsDirectly(paragraph)
         if (paragraphBounds == null || paragraphBounds.isEmpty()) {
             if (BuildConfig.DEBUG) {
-                android.util.Log.w("CursorDebug", "paragraphBounds empty/null → EMPTY 반환")
+                logger.warning("CursorDebug", "paragraphBounds empty/null → EMPTY 반환")
                 println("[PositionCalculator]   → paragraphBounds empty, returning EMPTY")
             }
             return Rectangle2D.EMPTY
@@ -1079,7 +1081,7 @@ class PositionCalculatorImpl(
             )
 
             if (BuildConfig.DEBUG) {
-                android.util.Log.d("CursorDebug", """
+                logger.debug("CursorDebug", """
                     ===== Empty Paragraph 커서 생성 =====
                     paragraphBounds: (left=${paragraphBounds.left}, top=${paragraphBounds.top})
                     paragraphTopLeft: (x=${paragraphTopLeft.x}, y=${paragraphTopLeft.y})
@@ -1111,7 +1113,7 @@ class PositionCalculatorImpl(
 
         // 7. Calculate cursor X position (character offset within run)
         if (BuildConfig.DEBUG) {
-            android.util.Log.d("CursorDebug", """
+            logger.debug("CursorDebug", """
                 ===== calculateCursorRect - Run 상태 확인 (measureTextWidth 호출 전) =====
                 offset: $latestRunOffset
                 run.text: '${latestRun.text}'
@@ -1130,20 +1132,20 @@ class PositionCalculatorImpl(
 
         // [Step 4] textWidth 계산 로그
         if (BuildConfig.DEBUG) {
-            android.util.Log.d("CursorCalc", "[Step 4] textWidth - latestRunOffset=$latestRunOffset, textWidth=$textWidth")
+            logger.debug("CursorCalc", "[Step 4] textWidth - latestRunOffset=$latestRunOffset, textWidth=$textWidth")
         }
 
         // [Step 5] runStartX 계산 로그
         if (BuildConfig.DEBUG) {
-            android.util.Log.d("CursorCalc", "[Step 5] runStartX - value=$runStartX")
+            logger.debug("CursorCalc", "[Step 5] runStartX - value=$runStartX")
         }
 
         val cursorX = runStartX + textWidth
 
         // [Step 6] 최종 cursorX 로그
         if (BuildConfig.DEBUG) {
-            android.util.Log.d("CursorCalc", "[Step 6] Final - cursorX=$cursorX (runStartX=$runStartX + textWidth=$textWidth)")
-            android.util.Log.d("CursorDebug", """
+            logger.debug("CursorCalc", "[Step 6] Final - cursorX=$cursorX (runStartX=$runStartX + textWidth=$textWidth)")
+            logger.debug("CursorDebug", """
                 ===== calculateCursorRect 커서 X 계산 =====
                 run.text: '${latestRun.text}'
                 run.format.fontSize: ${latestRun.format.fontSize}
@@ -1164,7 +1166,7 @@ class PositionCalculatorImpl(
         )
 
         if (BuildConfig.DEBUG) {
-            android.util.Log.d("CursorDebug", """
+            logger.debug("CursorDebug", """
                 커서 Rect 계산 완료:
                 - left: ${result.left}, top: ${result.top}
                 - width: ${result.width}, height: ${result.height}

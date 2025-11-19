@@ -2173,11 +2173,14 @@ class EditorViewModelFactory(
             // DPI 계산 (Android density는 160 DPI 기준 비율)
             val dpi = screenDensity * 160f
 
+            // Logger 생성 (DI)
+            val logger = com.starpiece.docunote.presentation.logging.AndroidLogger()
+
             // 의존성 순서대로 생성 (순환 없음)
             val paintPool = com.starpiece.docunote.presentation.layout.PaintPool(dpi)
             val textMeasurement: com.starpiece.docunote.domain.layout.ITextMeasurement =
                 com.starpiece.docunote.presentation.layout.AndroidTextMeasurement(paintPool)
-            val positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement)
+            val positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, logger)
 
             // TextRenderer 생성 (LayoutEngine에서 정밀 텍스트 폭 측정용)
             val textRenderer = com.starpiece.docunote.presentation.rendering.TextRenderer(dpi, paintPool)
@@ -2198,7 +2201,8 @@ class EditorViewModelFactory(
             val textEditorEngine = TextEditorEngineImpl(
                 document = document,
                 positionCalculator = positionCalculator,
-                layoutEngine = layoutEngine
+                layoutEngine = layoutEngine,
+                logger = logger
             )
 
             // RenderingPipeline 생성 (Phase 2: HandwritingRenderer 추가)
@@ -2216,7 +2220,8 @@ class EditorViewModelFactory(
             // DOCUNOTE-58 Fix: Inject LayoutEngine for getSelectionBounds()
             val selectionManager = SelectionManagerImpl(
                 textEditorEngine = textEditorEngine,
-                layoutEngine = layoutEngine
+                layoutEngine = layoutEngine,
+                logger = logger
             )
 
             // DOCUNOTE-64 Stage 1: DocumentManager 생성
