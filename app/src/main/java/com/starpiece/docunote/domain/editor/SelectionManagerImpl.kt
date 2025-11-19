@@ -1,6 +1,5 @@
 package com.starpiece.docunote.domain.editor
 
-import android.graphics.RectF
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Paragraph
@@ -8,6 +7,7 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.model.Selection as SelectionModel
 import com.starpiece.docunote.domain.editor.model.CursorPosition
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
+import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import com.starpiece.docunote.ui.selection.SelectionState
 import com.starpiece.docunote.ui.selection.getActiveRange
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -114,9 +114,9 @@ class SelectionManagerImpl(
      * @param paragraph Selection이 속한 Paragraph
      * @param start Selection 시작 offset
      * @param end Selection 끝 offset
-     * @param bounds Selection 영역의 bounds (화면 좌표)
+     * @param bounds Selection 영역의 bounds (화면 좌표, Platform-independent)
      */
-    fun transitionToRange(paragraph: Paragraph, start: Int, end: Int, bounds: RectF) {
+    fun transitionToRange(paragraph: Paragraph, start: Int, end: Int, bounds: Rectangle2D) {
         // ✅ Defense in Depth: start == end auto-routing to None
         if (start == end) {
             if (BuildConfig.DEBUG) {
@@ -130,7 +130,7 @@ class SelectionManagerImpl(
         require(start < end) { "transitionToRange requires start < end, got start=$start end=$end" }
 
         val currentState = _selectionState.value
-        val newState = SelectionState.Range(start, end, bounds)
+        val newState = SelectionState.Range(start, end, bounds.toAndroidRectF())
 
         logStateTransition(currentState, newState, "Long Press / Handle Drag End")
         _selectionState.value = newState
@@ -147,7 +147,8 @@ class SelectionManagerImpl(
      *
      * Menu를 임시로 숨기되 Selection 정보는 보존합니다.
      *
-     * @param preserveRange Hidden 상태로 전환 전의 Range 정보 (null이면 현재 상태에서 추출)
+     * @param preserveRange Hidden 상태로 전환 전의 Range 정보 (SelectionState.Range의 bounds는 RectF)
+     *                     (null이면 현재 상태에서 추출)
      */
     fun transitionToHidden(preserveRange: SelectionState.Range? = null) {
         val currentState = _selectionState.value
@@ -197,9 +198,9 @@ class SelectionManagerImpl(
      * @param paragraph Selection이 속한 Paragraph (DOCUNOTE-62 Phase 1)
      * @param finalStart 최종 Selection 시작 offset
      * @param finalEnd 최종 Selection 끝 offset
-     * @param bounds 최종 Selection 영역의 bounds
+     * @param bounds 최종 Selection 영역의 bounds (Platform-independent)
      */
-    fun transitionFromHidden(paragraph: Paragraph, finalStart: Int, finalEnd: Int, bounds: RectF) {
+    fun transitionFromHidden(paragraph: Paragraph, finalStart: Int, finalEnd: Int, bounds: Rectangle2D) {
         val currentState = _selectionState.value
 
         if (currentState !is SelectionState.Hidden) {
@@ -321,7 +322,7 @@ class SelectionManagerImpl(
 
         // 임시 호환성: State Machine으로 위임
         // bounds는 placeholder (실제로는 LayoutEngine에서 계산해야 함)
-        val bounds = RectF(0f, 0f, 100f, 20f)
+        val bounds = Rectangle2D(0f, 0f, 100f, 20f)
         transitionToRange(paragraph, start, end, bounds)
     }
 

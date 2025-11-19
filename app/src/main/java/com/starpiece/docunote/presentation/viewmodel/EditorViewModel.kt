@@ -1717,7 +1717,7 @@ class EditorViewModel(
             }
 
             val newBounds = getSelectionBounds(paragraph, newStart, newEnd)
-            val updatedRange = com.starpiece.docunote.ui.selection.SelectionState.Range(newStart, newEnd, newBounds)
+            val updatedRange = com.starpiece.docunote.ui.selection.SelectionState.Range(newStart, newEnd, newBounds.toAndroidRectF())
 
             if (BuildConfig.DEBUG) {
             Log.d(TAG, "Updating Hidden state with new range: [${newStart}, ${newEnd})")
@@ -1842,7 +1842,7 @@ class EditorViewModel(
                 paragraph = paragraph,
                 start = prevRange.start,
                 end = prevRange.end,
-                bounds = prevRange.bounds  // 기존 bounds 재사용 (Scroll로 변경 없음)
+                bounds = com.starpiece.docunote.domain.layout.model.Rectangle2D.from(prevRange.bounds)  // RectF → Rectangle2D 변환
             )
         }
     }
@@ -2002,7 +2002,7 @@ class EditorViewModel(
      * @param end Selection 끝 offset
      * @return Selection 영역의 화면 bounds (픽셀)
      */
-    private fun getSelectionBounds(paragraph: Paragraph, start: Int, end: Int): android.graphics.RectF {
+    private fun getSelectionBounds(paragraph: Paragraph, start: Int, end: Int): com.starpiece.docunote.domain.layout.model.Rectangle2D {
         if (BuildConfig.DEBUG) {
         Log.d(TAG, "getSelectionBounds: paragraph=${paragraph.id}, range=[$start, $end)")
         }
@@ -2017,7 +2017,7 @@ class EditorViewModel(
 
             if (selectionBoundsEMU == null || selectionBoundsEMU.isEmpty()) {
                 Log.w(TAG, "getSelectionBounds: invalid bounds from LayoutEngine, using fallback")
-                return android.graphics.RectF(0f, 0f, 100f, 20f)
+                return com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 100f, 20f)
             }
 
             // ✅ PositionCalculator로 화면 좌표 변환 위임 (Rectangle2D 반환)
@@ -2027,12 +2027,12 @@ class EditorViewModel(
             Log.d(TAG, "getSelectionBounds: EMU=$selectionBoundsEMU → Screen=$screenBounds")
             }
 
-            // ✅ Rectangle2D → RectF 변환
-            return screenBounds.toAndroidRectF()
+            // ✅ Rectangle2D 반환
+            return screenBounds
 
         } catch (e: Exception) {
             Log.e(TAG, "Error in getSelectionBounds", e)
-            return android.graphics.RectF(0f, 0f, 100f, 20f)
+            return com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 100f, 20f)
         }
     }
 
@@ -2044,28 +2044,24 @@ class EditorViewModel(
      *
      * 좌표계 변환 체인:
      * 1. RectEMU (문서 좌표, EMU 단위)
-     * 2. Rectangle2D (화면 좌표, 픽셀 단위, Domain 타입)
-     * 3. RectF (화면 좌표, Android 타입)
+     * 2. Rectangle2D (화면 좌표, 픽셀 단위, Platform-independent)
      *
      * @param paragraph 선택된 Paragraph
      * @param startOffset 시작 오프셋
      * @param endOffset 끝 오프셋
-     * @return 화면 좌표 RectF
+     * @return 화면 좌표 Rectangle2D
      */
     private fun calculateSelectionBounds(
         paragraph: Paragraph,
         startOffset: Int,
         endOffset: Int
-    ): android.graphics.RectF {
+    ): com.starpiece.docunote.domain.layout.model.Rectangle2D {
         // 1. LayoutEngine에서 문서 좌표(RectEMU) 가져오기
         val rectEMU = layoutEngine.getSelectionBounds(paragraph, startOffset, endOffset)
             ?: layoutEngine.getParagraphBounds(paragraph)  // Fallback
 
         // 2. 문서 좌표 → 화면 좌표(Rectangle2D) 변환
-        val rect2D = positionCalculator.documentToScreenRect(rectEMU)
-
-        // 3. Rectangle2D → Android RectF 변환
-        return rect2D.toAndroidRectF()
+        return positionCalculator.documentToScreenRect(rectEMU)
     }
 
     // ===== DOCUNOTE-90 Stage 31: Context Menu 액션 처리 =====
