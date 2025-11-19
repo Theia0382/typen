@@ -122,7 +122,7 @@ class RenderingPipelineIntegrationTest : BaseTest() {
         strokeEngine.continueStroke(3200000, 4200000, 0.9f)
         strokeEngine.endStroke()
 
-        val positionCalculator = PositionCalculatorImpl(document, 2.5f, createMockTextMeasurement())
+        val positionCalculator = PositionCalculatorImpl(document, 2.5f, createMockTextMeasurement(), mockk(relaxUnitFun = true))
         val handwritingRenderer = HandwritingRenderer(160f)
         val mockCanvas = mockk<Canvas>(relaxed = true)
 
@@ -184,7 +184,7 @@ class RenderingPipelineIntegrationTest : BaseTest() {
             strokeEngine.endStroke()
         }
 
-        val positionCalculator = PositionCalculatorImpl(document, 2.5f, createMockTextMeasurement())
+        val positionCalculator = PositionCalculatorImpl(document, 2.5f, createMockTextMeasurement(), mockk(relaxUnitFun = true))
         val handwritingRenderer = HandwritingRenderer(160f)
         val mockCanvas = mockk<Canvas>(relaxed = true)
 

@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.starpiece.docunote.domain.common.input.KeyInput
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.CursorManager
@@ -137,13 +138,13 @@ class TextEditorViewModel(
     }
 
     /**
-     * 키 이벤트 처리
+     * Platform-independent 키 이벤트 처리
      *
-     * @param keyCode Android KeyEvent 코드
+     * @param keyInput 도메인 레벨 키 입력 (no Android Framework dependencies)
      * @return 처리 여부
      */
-    fun handleKeyEvent(keyCode: Int): Boolean {
-        return textEditorEngine.handleKeyEvent(keyCode).also { handled ->
+    fun handleKeyInput(keyInput: KeyInput): Boolean {
+        return textEditorEngine.handleKeyInput(keyInput).also { handled ->
             if (handled) {
                 viewModelScope.launch {
                     updateCursorPosition()
@@ -151,6 +152,18 @@ class TextEditorViewModel(
                 }
             }
         }
+    }
+
+    /**
+     * Legacy key event handler (deprecated)
+     *
+     * @deprecated Use [handleKeyInput] instead
+     * @param keyCode Android KeyEvent code
+     * @return false (no direct handling possible)
+     */
+    @Deprecated("Use handleKeyInput(KeyInput) instead")
+    fun handleKeyEvent(keyCode: Int): Boolean {
+        return false  // No direct mapping from Android keyCode to domain KeyCode
     }
 
     /**

@@ -7,6 +7,7 @@ import com.starpiece.docunote.createMockTextMeasurement
 import com.starpiece.docunote.domain.document.model.Document
 import org.junit.Before
 import org.junit.Test
+import io.mockk.mockk
 
 /**
  * PositionCalculator 단위 테스트
@@ -25,7 +26,7 @@ class PositionCalculatorTest : BaseTest() {
         // Given: 기본 문서 및 Calculator 생성
         document = Document()
         val textMeasurement = createMockTextMeasurement()
-        calculator = PositionCalculatorImpl(document, screenDensity = 2.0f, textMeasurement)
+        calculator = PositionCalculatorImpl(document, screenDensity = 2.0f, textMeasurement, mockk(relaxUnitFun = true))
         calculator.setScreenSize(1920f, 1200f)
 
         // Given: 기본 Viewport 상태

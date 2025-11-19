@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
+import io.mockk.mockk
 import org.junit.Before
 import org.junit.Test
 import kotlin.math.abs
@@ -35,7 +36,7 @@ class PositionCalculatorBasicTest : BaseTest() {
     fun setUp() {
         document = createSimpleDocument()
         val textMeasurement = createMockTextMeasurement()
-        calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement)
+        calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
         calculator.setScreenSize(2560f, 1600f)
     }
 
@@ -137,7 +138,7 @@ class PositionCalculatorBasicTest : BaseTest() {
         // Given: 3개 Paragraph 문서
         document = createDocumentWithMultipleParagraphs(3)
         val textMeasurement = createMockTextMeasurement()
-        calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement)
+        calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
         calculator.setScreenSize(2560f, 1600f)
 
         val viewportState = ViewportState(
@@ -172,7 +173,7 @@ class PositionCalculatorBasicTest : BaseTest() {
         // Given: 빈 문서 (Paragraph 없음)
         val emptyDoc = Document()
         val textMeasurement = createMockTextMeasurement()
-        val emptyCalculator = PositionCalculatorImpl(emptyDoc, screenDensity, textMeasurement)
+        val emptyCalculator = PositionCalculatorImpl(emptyDoc, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
 
         // When: 좌표 변환 시도
         val coord = emptyCalculator.screenToDocumentEMU(100f, 100f)

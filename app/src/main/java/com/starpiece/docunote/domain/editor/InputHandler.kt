@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.editor
 
-import android.view.KeyEvent
+import com.starpiece.docunote.domain.common.input.KeyCode
+import com.starpiece.docunote.domain.common.input.KeyInput
 import com.starpiece.docunote.domain.editor.model.CursorDirection
 import com.starpiece.docunote.domain.editor.model.DeleteDirection
 
@@ -41,9 +42,10 @@ class InputHandler(
     private var imeComposingText: String = ""
 
     /**
-     * KeyEvent 처리
+     * Platform-independent key input 처리
      *
-     * Android KeyEvent를 처리하여 적절한 편집 작업을 수행합니다.
+     * Domain layer에서 platform-independent [KeyInput]을 처리합니다.
+     * Android KeyEvent → KeyInput 변환은 presentation layer에서 수행합니다.
      *
      * MVP Phase 1:
      * - 특수 키: Enter, Backspace, Delete, 화살표
@@ -54,29 +56,35 @@ class InputHandler(
      * - Ctrl+Z/Y: Undo/Redo
      * - Shift+화살표: 텍스트 선택
      *
-     * @param event Android KeyEvent
+     * @param keyInput Domain-level key input (no Android Framework dependencies)
      * @return true: 처리됨, false: 처리 안 됨
      */
-    fun handleKeyEvent(event: KeyEvent): Boolean {
-        // ACTION_DOWN만 처리 (ACTION_UP 무시)
-        if (event.action != KeyEvent.ACTION_DOWN) {
-            return false
-        }
-
+    fun handleKeyInput(keyInput: KeyInput): Boolean {
         // 1. 특수 키 처리 (TextEditorEngine에 위임)
-        if (textEditorEngine.handleKeyEvent(event.keyCode)) {
+        if (textEditorEngine.handleKeyInput(keyInput)) {
             return true
         }
 
         // 2. 일반 문자 입력
-        val unicodeChar = event.unicodeChar
-        if (unicodeChar != 0 && !Character.isISOControl(unicodeChar)) {
-            val char = unicodeChar.toChar()
-            handleCharacterInput(char)
+        val unicodeChar = keyInput.unicodeChar
+        if (unicodeChar != null && !Character.isISOControl(unicodeChar.code)) {
+            handleCharacterInput(unicodeChar)
             return true
         }
 
         return false
+    }
+
+    /**
+     * Legacy key event handler (deprecated)
+     *
+     * @deprecated Use [handleKeyInput] instead
+     * @param event Android KeyEvent
+     * @return false (no handling without KeyInput)
+     */
+    @Deprecated("Use handleKeyInput(KeyInput) instead")
+    fun handleKeyEvent(event: Any): Boolean {
+        return false  // Cannot handle without platform-independent conversion
     }
 
     /**

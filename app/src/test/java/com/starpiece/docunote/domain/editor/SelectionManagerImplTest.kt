@@ -5,8 +5,10 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.editor.model.CursorPosition
 import com.starpiece.docunote.domain.editor.model.Selection as SelectionModel
+import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import io.mockk.*
 import org.junit.Assert.*
 import org.junit.Before
@@ -38,7 +40,8 @@ class SelectionManagerImplTest : BaseTest() {
     fun setup() {
         // 명시적 stub으로 TextEditorEngine mock 생성 (relaxUnitFun = true)
         textEditorEngine = mockk<TextEditorEngine>(relaxUnitFun = true)
-        selectionManager = SelectionManagerImpl(textEditorEngine)
+        val logger = mockk<Logger>(relaxUnitFun = true)
+        selectionManager = SelectionManagerImpl(textEditorEngine, logger = logger)
 
         // Paragraph 설정
         paragraph = Paragraph()
@@ -344,7 +347,7 @@ class SelectionManagerImplTest : BaseTest() {
     @Test
     fun `transitionToRange should transition from None to Range`() {
         // Given: None 상태 (초기 상태)
-        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+        val bounds = Rectangle2D(0f, 0f, 100f, 20f)
 
         // When
         selectionManager.transitionToRange(paragraph, 0, 5, bounds)
@@ -362,7 +365,7 @@ class SelectionManagerImplTest : BaseTest() {
     @Test
     fun `transitionToRange should auto-route to None when start equals end`() {
         // Given: None 상태
-        val bounds = android.graphics.RectF(0f, 0f, 0f, 20f)
+        val bounds = Rectangle2D(0f, 0f, 0f, 20f)
 
         // When: start == end (Defense in Depth)
         selectionManager.transitionToRange(paragraph, 3, 3, bounds)
@@ -378,7 +381,7 @@ class SelectionManagerImplTest : BaseTest() {
     @Test(expected = IllegalArgumentException::class)
     fun `transitionToRange should throw exception when start greater than end`() {
         // Given
-        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+        val bounds = Rectangle2D(0f, 0f, 100f, 20f)
 
         // When/Then: IllegalArgumentException
         selectionManager.transitionToRange(paragraph, 5, 3, bounds)
@@ -390,7 +393,7 @@ class SelectionManagerImplTest : BaseTest() {
     @Test
     fun `transitionToHidden should preserve range when transitioning from Range`() {
         // Given: Range 상태
-        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+        val bounds = Rectangle2D(0f, 0f, 100f, 20f)
         selectionManager.transitionToRange(paragraph, 0, 5, bounds)
 
         // When
@@ -410,12 +413,12 @@ class SelectionManagerImplTest : BaseTest() {
     @Test
     fun `transitionFromHidden should transition to Range when finalStart not equals finalEnd`() {
         // Given: Hidden 상태
-        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+        val bounds = Rectangle2D(0f, 0f, 100f, 20f)
         selectionManager.transitionToRange(paragraph, 0, 5, bounds)
         selectionManager.transitionToHidden()
 
         // When: Handle drag 완료, 새 범위 (6, 11)
-        val newBounds = android.graphics.RectF(60f, 0f, 110f, 20f)
+        val newBounds = Rectangle2D(60f, 0f, 110f, 20f)
         selectionManager.transitionFromHidden(paragraph, 6, 11, newBounds)
 
         // Then: Range 상태로 전이
@@ -431,12 +434,12 @@ class SelectionManagerImplTest : BaseTest() {
     @Test
     fun `transitionFromHidden should transition to None when finalStart equals finalEnd`() {
         // Given: Hidden 상태
-        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+        val bounds = Rectangle2D(0f, 0f, 100f, 20f)
         selectionManager.transitionToRange(paragraph, 0, 5, bounds)
         selectionManager.transitionToHidden()
 
         // When: Handle drag 완료, 빈 선택 (3, 3)
-        selectionManager.transitionFromHidden(paragraph, 3, 3, android.graphics.RectF())
+        selectionManager.transitionFromHidden(paragraph, 3, 3, Rectangle2D.EMPTY)
 
         // Then: None 상태로 전이
         val state = selectionManager.selectionState.value
@@ -449,7 +452,7 @@ class SelectionManagerImplTest : BaseTest() {
     @Test
     fun `transitionToNone should transition from Range to None on tap outside`() {
         // Given: Range 상태
-        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+        val bounds = Rectangle2D(0f, 0f, 100f, 20f)
         selectionManager.transitionToRange(paragraph, 0, 5, bounds)
 
         // When: Tap outside
@@ -466,7 +469,7 @@ class SelectionManagerImplTest : BaseTest() {
     @Test
     fun `transitionToNone should transition from Hidden to None on text change`() {
         // Given: Hidden 상태
-        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+        val bounds = Rectangle2D(0f, 0f, 100f, 20f)
         selectionManager.transitionToRange(paragraph, 0, 5, bounds)
         selectionManager.transitionToHidden()
 
@@ -519,7 +522,7 @@ class SelectionManagerImplTest : BaseTest() {
     @Test
     fun `transitionToRange should save paragraph context`() {
         // Given: None 상태
-        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+        val bounds = Rectangle2D(0f, 0f, 100f, 20f)
 
         // When: Range 전이
         selectionManager.transitionToRange(paragraph, 0, 5, bounds)
@@ -536,7 +539,7 @@ class SelectionManagerImplTest : BaseTest() {
     @Test
     fun `transitionToNone should clear paragraph context`() {
         // Given: Range 상태
-        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+        val bounds = Rectangle2D(0f, 0f, 100f, 20f)
         selectionManager.transitionToRange(paragraph, 0, 5, bounds)
         assertNotNull(selectionManager.getSelection())
 
@@ -555,7 +558,7 @@ class SelectionManagerImplTest : BaseTest() {
      */
     @Test
     fun `shouldShowContextMenu should return true only for Range state`() {
-        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+        val bounds = Rectangle2D(0f, 0f, 100f, 20f)
 
         // None 상태
         assertFalse(selectionManager.shouldShowContextMenu())
@@ -578,7 +581,7 @@ class SelectionManagerImplTest : BaseTest() {
      */
     @Test
     fun `shouldShowSelectionHandles should return true for Range and Hidden states`() {
-        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+        val bounds = Rectangle2D(0f, 0f, 100f, 20f)
 
         // None 상태
         assertFalse(selectionManager.shouldShowSelectionHandles())
@@ -601,7 +604,7 @@ class SelectionManagerImplTest : BaseTest() {
      */
     @Test
     fun `getActiveRange should return Range info for Range and Hidden states`() {
-        val bounds = android.graphics.RectF(0f, 0f, 100f, 20f)
+        val bounds = Rectangle2D(0f, 0f, 100f, 20f)
 
         // None 상태
         assertNull(selectionManager.getActiveRange())

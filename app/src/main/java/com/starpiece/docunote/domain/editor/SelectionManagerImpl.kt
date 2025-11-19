@@ -1,14 +1,13 @@
 package com.starpiece.docunote.domain.editor
 
-import android.graphics.PointF
-import android.graphics.RectF
-import android.util.Log
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.model.Selection as SelectionModel
 import com.starpiece.docunote.domain.editor.model.CursorPosition
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
+import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import com.starpiece.docunote.ui.selection.SelectionState
 import com.starpiece.docunote.ui.selection.getActiveRange
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,7 +55,8 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 class SelectionManagerImpl(
     private val textEditorEngine: TextEditorEngine,
-    private val layoutEngine: com.starpiece.docunote.domain.layout.LayoutEngine? = null
+    private val layoutEngine: com.starpiece.docunote.domain.layout.LayoutEngine? = null,
+    private val logger: Logger
 ) : SelectionManager {
 
     // ========== State Machine SSoT (DOCUNOTE-62 Phase 1-4) ==========
@@ -92,13 +92,13 @@ class SelectionManagerImpl(
      */
     private fun logStateTransition(from: SelectionState, to: SelectionState, event: String) {
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "State Transition [$event]: ${from::class.simpleName} → ${to::class.simpleName}")
+            logger.debug(TAG, "State Transition [$event]: ${from::class.simpleName} → ${to::class.simpleName}")
         }
         if (BuildConfig.DEBUG) {
-            Log.v(TAG, "  From: $from")
+            logger.verbose(TAG, "  From: $from")
         }
         if (BuildConfig.DEBUG) {
-            Log.v(TAG, "  To:   $to")
+            logger.verbose(TAG, "  To:   $to")
         }
     }
 
@@ -114,13 +114,13 @@ class SelectionManagerImpl(
      * @param paragraph Selection이 속한 Paragraph
      * @param start Selection 시작 offset
      * @param end Selection 끝 offset
-     * @param bounds Selection 영역의 bounds (화면 좌표)
+     * @param bounds Selection 영역의 bounds (화면 좌표, Platform-independent)
      */
-    fun transitionToRange(paragraph: Paragraph, start: Int, end: Int, bounds: RectF) {
+    fun transitionToRange(paragraph: Paragraph, start: Int, end: Int, bounds: Rectangle2D) {
         // ✅ Defense in Depth: start == end auto-routing to None
         if (start == end) {
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "transitionToRange: start == end, auto-routing to None (SSoT redesign)")
+                logger.debug(TAG, "transitionToRange: start == end, auto-routing to None (SSoT redesign)")
             }
             clearSelection()
             return
@@ -130,7 +130,7 @@ class SelectionManagerImpl(
         require(start < end) { "transitionToRange requires start < end, got start=$start end=$end" }
 
         val currentState = _selectionState.value
-        val newState = SelectionState.Range(start, end, bounds)
+        val newState = SelectionState.Range(start, end, bounds.toAndroidRectF())
 
         logStateTransition(currentState, newState, "Long Press / Handle Drag End")
         _selectionState.value = newState
@@ -138,7 +138,7 @@ class SelectionManagerImpl(
         // DOCUNOTE-62 Phase 1: Paragraph 컨텍스트 저장
         currentParagraph = paragraph
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "transitionToRange: paragraph=${paragraph.id}, start=$start, end=$end")
+            logger.debug(TAG, "transitionToRange: paragraph=${paragraph.id}, start=$start, end=$end")
         }
     }
 
@@ -147,7 +147,8 @@ class SelectionManagerImpl(
      *
      * Menu를 임시로 숨기되 Selection 정보는 보존합니다.
      *
-     * @param preserveRange Hidden 상태로 전환 전의 Range 정보 (null이면 현재 상태에서 추출)
+     * @param preserveRange Hidden 상태로 전환 전의 Range 정보 (SelectionState.Range의 bounds는 RectF)
+     *                     (null이면 현재 상태에서 추출)
      */
     fun transitionToHidden(preserveRange: SelectionState.Range? = null) {
         val currentState = _selectionState.value
@@ -157,7 +158,7 @@ class SelectionManagerImpl(
             is SelectionState.Range -> currentState
             is SelectionState.Hidden -> currentState.previousRange
             else -> {
-                Log.w(TAG, "Cannot transition ${currentState::class.simpleName} → Hidden (SSoT: only Range can transition to Hidden)")
+                logger.warning(TAG, "Cannot transition ${currentState::class.simpleName} → Hidden (SSoT: only Range can transition to Hidden)")
                 return
             }
         }
@@ -185,7 +186,7 @@ class SelectionManagerImpl(
         // DOCUNOTE-62 Phase 1: Paragraph 컨텍스트 정리
         currentParagraph = null
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "transitionToNone: currentParagraph cleared")
+            logger.debug(TAG, "transitionToNone: currentParagraph cleared")
         }
     }
 
@@ -197,20 +198,20 @@ class SelectionManagerImpl(
      * @param paragraph Selection이 속한 Paragraph (DOCUNOTE-62 Phase 1)
      * @param finalStart 최종 Selection 시작 offset
      * @param finalEnd 최종 Selection 끝 offset
-     * @param bounds 최종 Selection 영역의 bounds
+     * @param bounds 최종 Selection 영역의 bounds (Platform-independent)
      */
-    fun transitionFromHidden(paragraph: Paragraph, finalStart: Int, finalEnd: Int, bounds: RectF) {
+    fun transitionFromHidden(paragraph: Paragraph, finalStart: Int, finalEnd: Int, bounds: Rectangle2D) {
         val currentState = _selectionState.value
 
         if (currentState !is SelectionState.Hidden) {
-            Log.w(TAG, "transitionFromHidden called but current state is not Hidden")
+            logger.warning(TAG, "transitionFromHidden called but current state is not Hidden")
             // 그래도 처리 (회복 가능)
         }
 
         if (finalStart == finalEnd) {
             // None 상태로 전이 (SSoT redesign: no Collapsed state)
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "transitionFromHidden: finalStart == finalEnd, transitioning to None")
+                logger.debug(TAG, "transitionFromHidden: finalStart == finalEnd, transitioning to None")
             }
             clearSelection()
         } else {
@@ -267,7 +268,7 @@ class SelectionManagerImpl(
         val isEmpty = paragraph.isEmpty()
 
         if (BuildConfig.DEBUG && isEmpty) {
-            Log.d(TAG, "[Stage 23] Empty paragraph selected: paragraph=${paragraph.id}")
+            logger.debug(TAG, "[Stage 23] Empty paragraph selected: paragraph=${paragraph.id}")
         }
 
         return isEmpty
@@ -289,7 +290,7 @@ class SelectionManagerImpl(
         level = DeprecationLevel.WARNING
     )
     override fun getSelection(): SelectionModel? {
-        Log.w(TAG, "getSelection() is deprecated. Use selectionState instead.")
+        logger.warning(TAG, "getSelection() is deprecated. Use selectionState instead.")
         val rangeState = _selectionState.value.getActiveRange() ?: return null
         val paragraph = currentParagraph ?: return null
         return SelectionModel(paragraph, rangeState.start, rangeState.end)
@@ -310,7 +311,7 @@ class SelectionManagerImpl(
         level = DeprecationLevel.WARNING
     )
     override fun setSelection(paragraph: Paragraph, startOffset: Int, endOffset: Int) {
-        Log.w(TAG, "setSelection() is deprecated. Use transitionToRange() with actual bounds instead.")
+        logger.warning(TAG, "setSelection() is deprecated. Use transitionToRange() with actual bounds instead.")
 
         // 정규화 (역방향 선택 처리)
         val (start, end) = if (startOffset > endOffset) {
@@ -321,7 +322,7 @@ class SelectionManagerImpl(
 
         // 임시 호환성: State Machine으로 위임
         // bounds는 placeholder (실제로는 LayoutEngine에서 계산해야 함)
-        val bounds = RectF(0f, 0f, 100f, 20f)
+        val bounds = Rectangle2D(0f, 0f, 100f, 20f)
         transitionToRange(paragraph, start, end, bounds)
     }
 
@@ -333,7 +334,7 @@ class SelectionManagerImpl(
      */
     override fun clearSelection() {
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "clearSelection: Transitioning to None (SSoT redesign)")
+            logger.debug(TAG, "clearSelection: Transitioning to None (SSoT redesign)")
         }
         transitionToNone("clearSelection")
     }
@@ -349,7 +350,7 @@ class SelectionManagerImpl(
     override fun hasSelection(): Boolean {
         val hasRange = _selectionState.value is SelectionState.Range
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "hasSelection: $hasRange (state=${_selectionState.value})")
+            logger.debug(TAG, "hasSelection: $hasRange (state=${_selectionState.value})")
         }
         return hasRange
     }
@@ -367,18 +368,18 @@ class SelectionManagerImpl(
     override fun deleteSelection(): Boolean {
         val state = _selectionState.value
         if (state !is SelectionState.Range) {
-            Log.w(TAG, "deleteSelection: No Range state")
+            logger.warning(TAG, "deleteSelection: No Range state")
             return false
         }
 
         val paragraph = currentParagraph
         if (paragraph == null) {
-            Log.e(TAG, "deleteSelection: currentParagraph is null!")
+            logger.error(TAG, "deleteSelection: currentParagraph is null!")
             return false
         }
 
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "deleteSelection: paragraph=${paragraph.id}, range=${state.start}-${state.end}")
+            logger.debug(TAG, "deleteSelection: paragraph=${paragraph.id}, range=${state.start}-${state.end}")
         }
 
         // TextEditorEngine에 삭제 위임 (Run 분할/병합 로직 포함)
@@ -397,15 +398,15 @@ class SelectionManagerImpl(
             )
             textEditorEngine.setCursorPosition(cursorPosition)
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "deleteSelection: Moved cursor to position ${state.start}")
+                logger.debug(TAG, "deleteSelection: Moved cursor to position ${state.start}")
             }
         } else {
-            Log.w(TAG, "deleteSelection: Cannot move cursor - paragraph has no parent section")
+            logger.warning(TAG, "deleteSelection: Cannot move cursor - paragraph has no parent section")
         }
 
         // None 상태로 전이 (SSoT redesign: no Collapsed state)
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "deleteSelection: Transitioning to None after deletion")
+            logger.debug(TAG, "deleteSelection: Transitioning to None after deletion")
         }
         clearSelection()
 
@@ -423,13 +424,13 @@ class SelectionManagerImpl(
     override fun copySelection(): String? {
         val state = _selectionState.value
         if (state !is SelectionState.Range) {
-            Log.w(TAG, "copySelection: No Range state")
+            logger.warning(TAG, "copySelection: No Range state")
             return null
         }
 
         val paragraph = currentParagraph
         if (paragraph == null) {
-            Log.e(TAG, "copySelection: currentParagraph is null!")
+            logger.error(TAG, "copySelection: currentParagraph is null!")
             return null
         }
 
@@ -438,12 +439,12 @@ class SelectionManagerImpl(
         val text = if (state.end <= fullText.length) {
             fullText.substring(state.start, state.end)
         } else {
-            Log.w(TAG, "copySelection: Range out of bounds, adjusting")
+            logger.warning(TAG, "copySelection: Range out of bounds, adjusting")
             fullText.substring(state.start, fullText.length.coerceAtMost(state.end))
         }
 
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "copySelection: paragraph=${paragraph.id}, text='$text'")
+            logger.debug(TAG, "copySelection: paragraph=${paragraph.id}, text='$text'")
         }
 
         return text
@@ -459,7 +460,7 @@ class SelectionManagerImpl(
         textEditorEngine.insertText(text)
 
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "pasteAtSelection() - text='$text'")
+            logger.debug(TAG, "pasteAtSelection() - text='$text'")
         }
     }
 
@@ -475,18 +476,18 @@ class SelectionManagerImpl(
     override fun applyFormatToSelection(format: TextFormat): Boolean {
         val state = _selectionState.value
         if (state !is SelectionState.Range) {
-            Log.w(TAG, "applyFormatToSelection: No Range state")
+            logger.warning(TAG, "applyFormatToSelection: No Range state")
             return false
         }
 
         val paragraph = currentParagraph
         if (paragraph == null) {
-            Log.e(TAG, "applyFormatToSelection: currentParagraph is null!")
+            logger.error(TAG, "applyFormatToSelection: currentParagraph is null!")
             return false
         }
 
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "applyFormatToSelection: paragraph=${paragraph.id}, format=$format")
+            logger.debug(TAG, "applyFormatToSelection: paragraph=${paragraph.id}, format=$format")
         }
 
         // TextEditorEngine에 서식 적용 위임 (Run 분할/병합 로직 포함)
@@ -509,13 +510,13 @@ class SelectionManagerImpl(
 
         // Paragraph 컨텍스트 확인
         val paragraph = currentParagraph ?: run {
-            Log.w(TAG, "getSelectionBounds() - No currentParagraph available")
+            logger.warning(TAG, "getSelectionBounds() - No currentParagraph available")
             return null
         }
 
         // LayoutEngine 확인
         val engine = layoutEngine ?: run {
-            Log.w(TAG, "getSelectionBounds() - LayoutEngine not available")
+            logger.warning(TAG, "getSelectionBounds() - LayoutEngine not available")
             return null
         }
 
@@ -527,7 +528,7 @@ class SelectionManagerImpl(
         )
 
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "getSelectionBounds() - paragraph=${paragraph.id}, " +
+            logger.debug(TAG, "getSelectionBounds() - paragraph=${paragraph.id}, " +
                 "selection=[${rangeState.start}, ${rangeState.end}), " +
                 "bounds=$selectionBounds")
         }

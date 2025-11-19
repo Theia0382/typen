@@ -16,6 +16,7 @@ import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.presentation.layout.PaintPool
 import org.junit.Before
 import org.junit.Test
+import io.mockk.mockk
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
@@ -43,7 +44,7 @@ class TextRendererWithPoolTest : BaseTest() {
         val textMeasurement = createMockTextMeasurement()
         val screenDensity = 1.0f
         val dpi = CoordinateSystem.DEFAULT_DPI * screenDensity
-        positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement)
+        positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
         paintPool = PaintPool(dpi, maxPoolSize = 5, maxTypefaceCache = 10)
         textRenderer = TextRenderer(dpi, paintPool)
 

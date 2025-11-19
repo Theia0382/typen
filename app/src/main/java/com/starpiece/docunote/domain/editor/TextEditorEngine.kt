@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.editor
 
+import com.starpiece.docunote.domain.common.input.KeyInput
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.TextAlignment
@@ -92,35 +93,46 @@ interface TextEditorEngine {
     fun deleteText(direction: DeleteDirection = DeleteDirection.BACKWARD)
 
     /**
-     * 키 이벤트 처리
+     * 키 이벤트 처리 (Platform-independent)
      *
-     * Android KeyEvent를 처리하여 적절한 편집 작업을 수행합니다.
+     * Domain layer에서 platform-independent [KeyInput]을 처리합니다.
+     * Android KeyEvent → KeyInput 변환은 presentation layer에서 수행합니다.
      *
      * 처리하는 키 (MVP):
-     * - KEYCODE_ENTER: 새 단락 생성
-     * - KEYCODE_DEL (Backspace): deleteText(BACKWARD)
-     * - KEYCODE_FORWARD_DEL (Delete): deleteText(FORWARD)
-     * - KEYCODE_DPAD_LEFT: 커서 왼쪽 이동
-     * - KEYCODE_DPAD_RIGHT: 커서 오른쪽 이동
+     * - ENTER: 새 단락 생성
+     * - BACKSPACE: deleteText(BACKWARD)
+     * - DELETE: deleteText(FORWARD)
+     * - ARROW_LEFT: 커서 왼쪽 이동
+     * - ARROW_RIGHT: 커서 오른쪽 이동
      *
      * Phase 2 추가:
-     * - KEYCODE_DPAD_UP/DOWN: 커서 위/아래 이동
-     * - Ctrl+C/V/X: 복사/붙여넣기/잘라내기
-     * - Ctrl+Z/Y: Undo/Redo
+     * - ARROW_UP/DOWN: 커서 위/아래 이동
+     * - Modifier keys (Shift, Ctrl, Alt) 지원
      *
-     * @param keyCode Android KeyEvent 코드
+     * @param keyInput Domain-level key input (no Android Framework dependencies)
      * @return true: 처리됨, false: 처리 안 됨
      *
      * 사용 예시:
      * ```kotlin
      * override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-     *     if (textEditor.handleKeyEvent(keyCode)) {
+     *     val keyInput = event.toKeyInput()  // Presentation layer conversion
+     *     if (textEditor.handleKeyInput(keyInput)) {
      *         return true
      *     }
      *     return super.onKeyDown(keyCode, event)
      * }
      * ```
      */
+    fun handleKeyInput(keyInput: KeyInput): Boolean
+
+    /**
+     * Legacy key event handler (deprecated)
+     *
+     * @deprecated Use [handleKeyInput] instead
+     * @param keyCode Android KeyEvent code
+     * @return false (no direct mapping possible)
+     */
+    @Deprecated("Use handleKeyInput(KeyInput) instead")
     fun handleKeyEvent(keyCode: Int): Boolean
 
     /**
