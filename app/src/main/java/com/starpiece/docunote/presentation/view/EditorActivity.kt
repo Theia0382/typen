@@ -57,13 +57,7 @@ import com.starpiece.docunote.ui.editor.EditorScreen
  * - 3단 레이아웃 UI 컴포넌트 생명주기 관리
  * - ViewModel 초기화 및 연결
  * - StateFlow 구독 및 UI 업데이트
- * - EditorView 인터페이스 구현 (MVP Pattern)
- * - TextInputViewProvider 인터페이스 구현 (Phase 2 개선)
- *
- * MVP Pattern:
- * - EditorView 인터페이스 구현 (View 책임)
- * - EditorPresenter를 통한 비즈니스 로직 위임
- * - Activity는 순수한 UI 업데이트만 담당
+ * - Jetpack Compose 기반 선언형 UI
  *
  * MVP Phase 1 간소화:
  * - 단일 Activity (멀티 액티비티 없음)
@@ -102,7 +96,7 @@ import com.starpiece.docunote.ui.editor.EditorScreen
  * </activity>
  * ```
  */
-class EditorActivity : ComponentActivity(), EditorView {
+class EditorActivity : ComponentActivity() {
 
     // ============================================
     // Phase 3 Stage 6: 6개 Specialized ViewModels 직접 선언
@@ -161,9 +155,6 @@ class EditorActivity : ComponentActivity(), EditorView {
 
     // 키보드 단축키 관리 (Phase 2)
     private lateinit var keyboardShortcutManager: KeyboardShortcutManager
-
-    // MVP Presenter
-    private lateinit var presenter: EditorPresenter
 
     // RenderingPipeline Factory (Phase 2: Factory 패턴 도입)
     private lateinit var pipelineFactory: com.starpiece.docunote.presentation.rendering.factory.RenderingPipelineFactory
@@ -299,16 +290,6 @@ class EditorActivity : ComponentActivity(), EditorView {
         renderingViewModel = ViewModelProvider(this, renderingViewModelFactory)[RenderingViewModel::class.java]
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "All 6 specialized ViewModels extracted and initialized")
-        }
-
-        // Presenter 생성
-        presenter = EditorPresenter(
-            view = this,
-            textInputViewModel = textInputViewModel,
-            cursorViewModel = cursorViewModel
-        )
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "EditorPresenter created with specialized ViewModels")
         }
 
         // InputHandlerManager 생성 (Phase 4: viewProvider 제거)
@@ -587,92 +568,6 @@ class EditorActivity : ComponentActivity(), EditorView {
         }
     }
 
-    // ========================================
-    // EditorView 인터페이스 구현 (MVP Pattern)
-    // ========================================
-
-    /**
-     * 문서 렌더링
-     *
-     * Phase 4: EditorCanvas Composable이 StateFlow를 구독하여 자동 recomposition
-     * renderingViewModel.renderingState 변경 시 EditorCanvas가 자동으로 다시 렌더링됨
-     */
-    override fun renderDocument() {
-        // Phase 4: EditorCanvas는 StateFlow를 구독하므로 별도 invalidate 불필요
-        // renderingViewModel의 state 변경만으로 자동 recomposition 트리거
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "renderDocument() called (Phase 3 구현 예정)")
-        }
-    }
-
-    /**
-     * 툴바 상태 업데이트 (Phase 2)
-     *
-     * 현재 커서 위치의 서식과 정렬 상태를 툴바에 반영합니다.
-     */
-    override fun updateToolbar(format: com.starpiece.docunote.domain.editor.model.SimpleTextFormat, alignment: com.starpiece.docunote.domain.document.model.TextAlignment) {
-        // Phase 2: toolbarPanel 활성화 시 구현
-        // toolbarPanel.updateFormatState(format)
-        // toolbarPanel.updateAlignmentState(alignment)
-    }
-
-    /**
-     * Undo/Redo 버튼 상태 업데이트 (Phase 2)
-     */
-    override fun updateUndoRedoButtons(canUndo: Boolean, canRedo: Boolean) {
-        // Phase 2: editorToolbar 활성화 시 구현
-        // editorToolbar.setUndoEnabled(canUndo)
-        // editorToolbar.setRedoEnabled(canRedo)
-    }
-
-    /**
-     * 페이지 정보 업데이트 (Phase 2)
-     */
-    override fun updatePageInfo(current: Int, total: Int) {
-        // Phase 2: statusBar 활성화 시 구현
-        // statusBar.setPageInfo(current, total)
-    }
-
-    /**
-     * 키보드 표시
-     *
-     * Phase 4: BasicTextField가 키보드 표시를 자동 처리
-     */
-    override fun showKeyboard() {
-        // Phase 4: BasicTextField가 포커스 획득 시 자동으로 키보드 표시
-        // 별도 처리 불필요
-    }
-
-    /**
-     * 키보드 숨기기
-     *
-     * Phase 4: BasicTextField가 키보드 숨김을 자동 처리
-     */
-    override fun hideKeyboard() {
-        // Phase 4: BasicTextField가 포커스 해제 시 자동으로 키보드 숨김
-        // 별도 처리 불필요
-    }
-
-    /**
-     * 저장 중 표시 (Phase 2)
-     */
-    override fun showSaving() {
-        // Phase 2: statusBar 활성화 시 구현
-        // statusBar.showSaving()
-        if (BuildConfig.DEBUG) {
-            Log.d("EditorActivity", "Saving document...")
-        }
-    }
-
-    /**
-     * 에러 메시지 표시 (Phase 2)
-     */
-    override fun showError(message: String) {
-        // Phase 2: statusBar 활성화 시 구현
-        // statusBar.showError(message)
-        Log.e("EditorActivity", "Error: $message")
-    }
-
     /**
      * 키 이벤트 인터셉트 (Phase 2)
      *
@@ -716,8 +611,7 @@ class EditorActivity : ComponentActivity(), EditorView {
      */
     override fun onPause() {
         super.onPause()
-        // 키보드 숨기기
-        hideKeyboard()
+        // Phase 4: BasicTextField가 포커스 해제 시 자동으로 키보드 숨김
     }
 
     /**
