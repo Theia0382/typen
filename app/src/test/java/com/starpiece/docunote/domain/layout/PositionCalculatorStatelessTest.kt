@@ -11,6 +11,7 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
+import io.mockk.mockk
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
@@ -47,7 +48,7 @@ class PositionCalculatorStatelessTest : BaseTest() {
         // PositionCalculator 생성
         val screenDensity = 2.0f // 160 DPI × 2.0 = 320 DPI
         val textMeasurement = createMockTextMeasurement()
-        positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement)
+        positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
 
         // ViewportState 생성
         viewportState = ViewportState(
@@ -203,7 +204,7 @@ class PositionCalculatorStatelessTest : BaseTest() {
     fun `hitTest on empty document returns NoParagraphFound`() {
         // Given: 빈 Document
         val emptyDocument = Document()
-        val emptyCalculator = PositionCalculatorImpl(emptyDocument, 2.0f, createMockTextMeasurement())
+        val emptyCalculator = PositionCalculatorImpl(emptyDocument, 2.0f, createMockTextMeasurement(), mockk(relaxUnitFun = true))
 
         // When: hitTest 호출
         val result = emptyCalculator.hitTest(100f, 100f, viewportState)

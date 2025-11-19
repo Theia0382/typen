@@ -12,6 +12,7 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
+import io.mockk.mockk
 import kotlin.math.abs
 
 /**
@@ -34,7 +35,7 @@ class PositionCalculatorComplexTest : BaseTest() {
     fun setUp() {
         document = createSimpleDocument()
         val textMeasurement = createMockTextMeasurement()
-        calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement)
+        calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
         calculator.setScreenSize(2560f, 1600f)
     }
 

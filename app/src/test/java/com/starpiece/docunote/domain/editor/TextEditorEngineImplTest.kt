@@ -14,6 +14,7 @@ import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
+import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.setCursorToEnd
 import io.mockk.clearMocks
 import io.mockk.every
@@ -46,6 +47,7 @@ class TextEditorEngineImplTest {
     private lateinit var section: Section
     private lateinit var layoutEngine: LayoutEngine
     private lateinit var positionCalculator: PositionCalculator
+    private lateinit var logger: Logger
     private lateinit var engine: TextEditorEngineImpl
 
     @Before
@@ -58,6 +60,7 @@ class TextEditorEngineImplTest {
         // Mock 객체 생성
         layoutEngine = mockk(relaxUnitFun = true)
         positionCalculator = mockk(relaxed = true)
+        logger = mockk(relaxUnitFun = true)
 
         // Engine 초기화는 각 테스트에서 수행
     }
@@ -71,7 +74,7 @@ class TextEditorEngineImplTest {
         // Given: "Hello" Run (normal)
         val paragraph = createParagraph(Run("Hello"))
         section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorToEnd(paragraph)
 
         // When: " World" 삽입 (같은 서식)
@@ -87,7 +90,7 @@ class TextEditorEngineImplTest {
         // Given: "Hello" Run (normal), 커서는 끝
         val paragraph = createParagraph(Run("Hello"))
         section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorToEnd(paragraph)
         engine.applyFormat(SimpleTextFormat(isBold = true))
 
@@ -108,7 +111,7 @@ class TextEditorEngineImplTest {
         val run = Run("HelloWorld")
         val paragraph = createParagraph(run)
         section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorPosition(DocumentPosition(section, paragraph, run, 5))
 
         // When: " " 삽입
@@ -125,7 +128,7 @@ class TextEditorEngineImplTest {
         val run = Run("HelloWorld")
         val paragraph = createParagraph(run)
         section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorPosition(DocumentPosition(section, paragraph, run, 5))
         engine.applyFormat(SimpleTextFormat(isBold = true))
 
@@ -147,7 +150,7 @@ class TextEditorEngineImplTest {
         // Given: 빈 Paragraph
         val paragraph = Paragraph()
         section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorPosition(DocumentPosition(section, paragraph, null, 0))
 
         // When: "Hello" 삽입
@@ -163,7 +166,7 @@ class TextEditorEngineImplTest {
         // Given: "Hello" (normal) + "World" (normal) 2개 Run
         val paragraph = createParagraph(Run("Hello"), Run("World"))
         section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorToEnd(paragraph)
 
         // When: " " 삽입 (같은 서식)
@@ -179,7 +182,7 @@ class TextEditorEngineImplTest {
         // Given: "Hello" Run, 커서는 시작 (offset 0)
         val paragraph = createParagraph(Run("Hello"))
         section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorPosition(DocumentPosition(section, paragraph, paragraph.runs[0], 0))
 
         // When: "X" 삽입
@@ -195,7 +198,7 @@ class TextEditorEngineImplTest {
         // Given
         val paragraph = createParagraph(Run("Hello"))
         section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorToEnd(paragraph)
 
         // When
@@ -210,7 +213,7 @@ class TextEditorEngineImplTest {
         // Given: 빈 Paragraph
         val paragraph = Paragraph()
         section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorPosition(DocumentPosition(section, paragraph, null, 0))
 
         // When: 긴 문자열 삽입
@@ -225,7 +228,7 @@ class TextEditorEngineImplTest {
         // Given
         val paragraph = createParagraph(Run("Hello"))
         section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         val initialRunCount = paragraph.runs.size
 
         // When
@@ -245,7 +248,7 @@ class TextEditorEngineImplTest {
         // Given: "Hello" Run, 커서는 offset 5 (끝)
         val paragraph = createParagraph(Run("Hello"))
         section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorToEnd(paragraph)
 
         // When: Backspace
@@ -263,7 +266,7 @@ class TextEditorEngineImplTest {
         val run2 = Run(text = "World", format = TextFormat(bold = true))
         val paragraph = createParagraph(run1, run2)
         section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorPosition(DocumentPosition(section, paragraph, run2, 0))
 
         // When: Backspace
@@ -282,7 +285,7 @@ class TextEditorEngineImplTest {
         val paragraph2 = createParagraph(Run(text = "World", format = TextFormat(bold = true)))
         section.addParagraph(paragraph1)
         section.addParagraph(paragraph2)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorPosition(DocumentPosition(section, paragraph2, paragraph2.runs[0], 0))
 
         // When: Backspace
@@ -302,7 +305,7 @@ class TextEditorEngineImplTest {
         val paragraph2 = createParagraph(Run("World"))
         section.addParagraph(paragraph1)
         section.addParagraph(paragraph2)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorPosition(DocumentPosition(section, paragraph2, paragraph2.runs[0], 0))
 
         // When: Backspace
@@ -319,7 +322,7 @@ class TextEditorEngineImplTest {
         // Given: 첫 Paragraph 시작, 커서는 offset 0
         val paragraph = createParagraph(Run("Hello"))
         section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorPosition(DocumentPosition(section, paragraph, paragraph.runs[0], 0))
 
         // When: Backspace
@@ -339,7 +342,7 @@ class TextEditorEngineImplTest {
         // Given: "Hello", 커서는 offset 0 (시작)
         val paragraph = createParagraph(Run("Hello"))
         section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorPosition(DocumentPosition(section, paragraph, paragraph.runs[0], 0))
 
         // When: Delete
@@ -357,7 +360,7 @@ class TextEditorEngineImplTest {
         val paragraph2 = createParagraph(Run("World"))
         section.addParagraph(paragraph1)
         section.addParagraph(paragraph2)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorToEnd(paragraph1)
 
         // When: Delete
@@ -373,7 +376,7 @@ class TextEditorEngineImplTest {
         // Given: 마지막 Paragraph, 커서는 끝
         val paragraph = createParagraph(Run("Hello"))
         section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorToEnd(paragraph)
 
         // When: Delete
@@ -392,7 +395,7 @@ class TextEditorEngineImplTest {
         // Given: "Hello", 커서는 offset 3
         val paragraph = createParagraph(Run("Hello"))
         section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorPosition(DocumentPosition(section, paragraph, paragraph.runs[0], 3))
 
         // When
@@ -409,7 +412,7 @@ class TextEditorEngineImplTest {
         val paragraph2 = createParagraph(Run("World"))
         section.addParagraph(paragraph1)
         section.addParagraph(paragraph2)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorPosition(DocumentPosition(section, paragraph2, paragraph2.runs[0], 0))
 
         // When
@@ -426,7 +429,7 @@ class TextEditorEngineImplTest {
         // Given: 첫 Paragraph 시작
         val paragraph = createParagraph(Run("Hello"))
         section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorPosition(DocumentPosition(section, paragraph, paragraph.runs[0], 0))
 
         // When
@@ -441,7 +444,7 @@ class TextEditorEngineImplTest {
         // Given: "Hello", 커서는 offset 2
         val paragraph = createParagraph(Run("Hello"))
         section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorPosition(DocumentPosition(section, paragraph, paragraph.runs[0], 2))
 
         // When
@@ -458,7 +461,7 @@ class TextEditorEngineImplTest {
         val paragraph2 = createParagraph(Run("World"))
         section.addParagraph(paragraph1)
         section.addParagraph(paragraph2)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorToEnd(paragraph1)
 
         // When
@@ -475,7 +478,7 @@ class TextEditorEngineImplTest {
         // Given: 마지막 Paragraph 끝
         val paragraph = createParagraph(Run("Hello"))
         section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorToEnd(paragraph)
 
         // When
@@ -497,7 +500,7 @@ class TextEditorEngineImplTest {
         val run = Run("HelloWorld")
         val paragraph = createParagraph(run)
         section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorPosition(DocumentPosition(section, paragraph, run, 5))
 
         // When: Enter
@@ -519,7 +522,7 @@ class TextEditorEngineImplTest {
         // Given: "Hello", 커서는 끝
         val paragraph = createParagraph(Run("Hello"))
         section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorToEnd(paragraph)
 
         // When: Enter
@@ -537,7 +540,7 @@ class TextEditorEngineImplTest {
         val paragraph = Paragraph(format = ParagraphFormat(alignment = TextAlignment.CENTER))
         paragraph.addElement(Run("Hello"))
         section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorToEnd(paragraph)
 
         // When: Enter
@@ -552,7 +555,7 @@ class TextEditorEngineImplTest {
         // Given
         val paragraph = createParagraph(Run("Hello"))
         section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine)
+        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
         engine.setCursorToEnd(paragraph)
         clearMocks(layoutEngine) // 이전 호출 제거
 

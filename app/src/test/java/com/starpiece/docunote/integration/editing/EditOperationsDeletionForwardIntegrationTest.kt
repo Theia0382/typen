@@ -208,7 +208,8 @@ class EditOperationsDeletionForwardIntegrationTest : BaseTest() {
         paragraphIndex: Int,
         offset: Int
     ): TextEditorEngine {
-        val newEngine = TextEditorEngineImpl(doc, mockPositionCalculator, mockLayoutEngine)
+        val mockLogger = io.mockk.mockk<com.starpiece.docunote.domain.common.logging.Logger>(relaxUnitFun = true)
+        val newEngine = TextEditorEngineImpl(doc, mockPositionCalculator, mockLayoutEngine, mockLogger)
         val section = doc.sections[sectionIndex]
         val paragraph = section.paragraphs[paragraphIndex]
         val (run, runOffset) = paragraph.mapToRun(offset)

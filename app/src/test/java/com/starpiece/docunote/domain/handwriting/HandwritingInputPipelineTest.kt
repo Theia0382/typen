@@ -57,7 +57,7 @@ class HandwritingInputPipelineTest : BaseTest() {
         val paragraph = document.sections[0].paragraphs[0]
 
         val textMeasurement = createMockTextMeasurement()
-        val positionCalculator = PositionCalculatorImpl(document, HandwritingTestFixtures.DEFAULT_SCREEN_DENSITY, textMeasurement)
+        val positionCalculator = PositionCalculatorImpl(document, HandwritingTestFixtures.DEFAULT_SCREEN_DENSITY, textMeasurement, mockk(relaxUnitFun = true))
         val strokeEngine = StrokeEngineImpl(document)
         val inputHandler = HandwritingInputHandler(renderingViewModel, strokeEngine, positionCalculator)
 
@@ -121,7 +121,7 @@ class HandwritingInputPipelineTest : BaseTest() {
         val document = HandwritingTestFixtures.createEmptyDocument()
         val screenDensity = 2.5f  // 160 DPI * 2.5 = 400 DPI
         val textMeasurement = createMockTextMeasurement()
-        val positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement)
+        val positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
 
         val strokeEngine = StrokeEngineImpl(document)
         val inputHandler = HandwritingInputHandler(renderingViewModel, strokeEngine, positionCalculator)
@@ -172,7 +172,7 @@ class HandwritingInputPipelineTest : BaseTest() {
         val document = HandwritingTestFixtures.createEmptyDocument()
         val strokeEngine = StrokeEngineImpl(document)
         val textMeasurement = createMockTextMeasurement()
-        val positionCalculator = PositionCalculatorImpl(document, 2.5f, textMeasurement)
+        val positionCalculator = PositionCalculatorImpl(document, 2.5f, textMeasurement, mockk(relaxUnitFun = true))
         val inputHandler = HandwritingInputHandler(renderingViewModel, strokeEngine, positionCalculator)
 
         // When: 다양한 필압으로 입력
@@ -230,7 +230,7 @@ class HandwritingInputPipelineTest : BaseTest() {
         val document = HandwritingTestFixtures.createEmptyDocument()
         val strokeEngine = StrokeEngineImpl(document)
         val textMeasurement = createMockTextMeasurement()
-        val positionCalculator = PositionCalculatorImpl(document, 2.5f, textMeasurement)
+        val positionCalculator = PositionCalculatorImpl(document, 2.5f, textMeasurement, mockk(relaxUnitFun = true))
         val inputHandler = HandwritingInputHandler(renderingViewModel, strokeEngine, positionCalculator)
 
         // When: 단일 터치 시작
@@ -275,7 +275,7 @@ class HandwritingInputPipelineTest : BaseTest() {
         val document = HandwritingTestFixtures.createEmptyDocument()
         val strokeEngine = StrokeEngineImpl(document)
         val textMeasurement = createMockTextMeasurement()
-        val positionCalculator = PositionCalculatorImpl(document, 2.5f, textMeasurement)
+        val positionCalculator = PositionCalculatorImpl(document, 2.5f, textMeasurement, mockk(relaxUnitFun = true))
         val inputHandler = HandwritingInputHandler(renderingViewModel, strokeEngine, positionCalculator)
 
         // When: ACTION_DOWN
