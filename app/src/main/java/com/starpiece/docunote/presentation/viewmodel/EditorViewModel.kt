@@ -2247,40 +2247,23 @@ class EditorViewModelFactory(
             // Phase 3 Stage 4: onComposingTextUpdated 콜백 추가 (한글 입력 중 조합 표시)
             var composingTextUpdatedCallback: (String) -> Unit = { }
             // DOCUNOTE-73: Stage 1.3에서 StateFlow로 전환 예정, 임시로 빈 람다 유지
-            var cursorPositionUpdatedCallback: () -> Unit = { }
+            // DOCUNOTE-73 Phase 1: TextInputViewModel - 콜백 제거됨
             val textInputViewModel = com.starpiece.docunote.presentation.viewmodel.TextInputViewModel(
                 textEditorEngine = textEditorEngine,
-                layoutEngine = layoutEngine,
-                viewModelScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main),
-                onCursorPositionUpdated = { cursorPositionUpdatedCallback() },
-                onViewStateUpdated = { viewStateUpdatedCallback() },
-                onComposingTextUpdated = { text -> composingTextUpdatedCallback(text) }
+                layoutEngine = layoutEngine
             )
 
-            // DOCUNOTE-64 Stage 4: FormattingViewModel 생성
-            var formattingViewStateUpdatedCallback: (SimpleTextFormat?, Boolean) -> Unit = { _, _ -> }
+            // DOCUNOTE-73 Phase 1: FormattingViewModel - 콜백 제거됨
             val formattingViewModel = com.starpiece.docunote.presentation.viewmodel.FormattingViewModel(
                 textEditorEngine = textEditorEngine,
-                selectionManager = selectionManager,
-                viewModelScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main),
-                getCurrentFormat = { viewModel.viewState.value.currentFormat },
-                onViewStateUpdated = { format, triggerRender ->
-                    formattingViewStateUpdatedCallback(format, triggerRender)
-                },
-                onRenderRequested = { renderRequestedCallback() }
+                selectionManager = selectionManager
             )
 
-            // DOCUNOTE-64 Stage 5, Stage 8-1: ParagraphViewModel 생성
-            var paragraphViewStateUpdatedCallback: (TextAlignment?, Boolean) -> Unit = { _, _ -> }
+            // DOCUNOTE-73 Phase 1: ParagraphViewModel - 콜백 제거됨
             val paragraphViewModel = ParagraphViewModel(
                 textEditorEngine = textEditorEngine,
                 layoutEngine = layoutEngine,
-                viewModelScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main),
-                getCurrentAlignment = { viewModel.viewState.value.currentAlignment },
-                onViewStateUpdated = { alignment, triggerRender ->
-                    paragraphViewStateUpdatedCallback(alignment, triggerRender)
-                },
-                selectionManager = selectionManager  // Stage 8-1: SelectionManager 전달 (Fix: use local variable)
+                selectionManager = selectionManager  // Stage 8-1: SelectionManager 전달
             )
 
             // ViewModel 생성 (inputHandlerManager 없이)
@@ -2342,37 +2325,8 @@ class EditorViewModelFactory(
                 viewModel.renderingViewModel?.triggerRender()
             }
 
-            // DOCUNOTE-64 Stage 4: FormattingViewModel 콜백 연결
-            formattingViewStateUpdatedCallback = { format, triggerRender ->
-                viewModel.updateViewState {
-                    var state = this
-                    if (format != null) {
-                        state = state.copy(currentFormat = format)
-                    }
-                    if (triggerRender) {
-                        state = state.copy(renderVersion = renderVersion + 1)
-                    }
-                    state
-                }
-                // DOCUNOTE-87 Stage 6: RenderingViewModel에 렌더링 요청
-                if (triggerRender) {
-                    viewModel.renderingViewModel?.triggerRender()
-                }
-            }
-
-            // DOCUNOTE-64 Stage 5: ParagraphViewModel 콜백 연결
-            paragraphViewStateUpdatedCallback = { alignment, triggerRender ->
-                viewModel.updateViewState {
-                    var state = this
-                    if (alignment != null) {
-                        state = state.copy(currentAlignment = alignment, documentModified = true)
-                    }
-                    if (triggerRender) {
-                        state = state.copy(renderVersion = renderVersion + 1)
-                    }
-                    state
-                }
-            }
+            // DOCUNOTE-73 Phase 1: FormattingViewModel, ParagraphViewModel 콜백 연결 제거됨
+            // StateFlow 기반 이벤트 시스템으로 전환됨 (emitEvent 사용)
 
             // Phase 3 Stage 3: InputHandlerManager 생성을 EditorActivity로 이동
             // (renderingViewModel 전달을 위해)
