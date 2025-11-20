@@ -49,8 +49,6 @@ import com.starpiece.docunote.presentation.viewstate.EditorViewState
 import com.starpiece.docunote.presentation.viewmodel.ClipboardEvent
 import com.starpiece.docunote.ui.theme.DocunoteTheme
 import com.starpiece.docunote.ui.editor.EditorScreen
-import com.starpiece.docunote.presentation.events.EditorEvent
-import com.starpiece.docunote.presentation.events.SelectionEvent
 import com.starpiece.docunote.presentation.events.CursorEvent
 import com.starpiece.docunote.presentation.events.FormatEvent
 import com.starpiece.docunote.presentation.events.ParagraphEvent
@@ -480,118 +478,44 @@ class EditorActivity : ComponentActivity() {
     }
 
     /**
-     * ViewModel 이벤트 수집 (DOCUNOTE-73 Phase 1 완료)
+     * ViewModel 이벤트 수집 (DOCUNOTE-74 Stage 6: legacyViewModel.events 제거)
      *
-     * Before (콜백 패턴):
-     * - EditorViewModelFactory에서 15개 콜백 연결 (70줄)
-     * - lateinit var viewModel 사용 → 순환 참조 우회
-     * - 의존성 주입 순서 강제
+     * Before (DOCUNOTE-73):
+     * - legacyViewModel.events를 수집하고 각 specialized ViewModel도 개별 수집
+     * - 이벤트가 중복 처리될 가능성
      *
-     * After (SharedFlow 패턴):
-     * - BaseViewModel.events SharedFlow 수집
-     * - lifecycleScope.launch로 각 ViewModel 이벤트 독립 수집
-     * - when 문으로 타입 안전 이벤트 처리
+     * After (DOCUNOTE-74 Stage 6):
+     * - legacyViewModel.events 수집 제거
+     * - 각 specialized ViewModel의 events만 직접 수집
+     * - 중복 이벤트 처리 제거
      *
      * 설계:
-     * - EditorViewModel (BaseViewModel 상속)의 events를 collect
-     * - 각 specialized ViewModel의 이벤트를 EditorViewModel이 중계
+     * - 각 specialized ViewModel (BaseViewModel 상속)의 events를 개별 collect
      * - 이벤트 타입별 분기 처리 (sealed interface)
+     * - Compose UI에서 StateFlow를 collectAsState로 관찰하므로 대부분 로깅만 수행
      *
-     * Phase 1 완료:
-     * - CursorViewModel, FormattingViewModel, ParagraphViewModel, TextInputViewModel: BaseViewModel 상속
-     * - DocumentEvent: EditorViewModel이 발행 (updateDocument에서 emitEvent)
-     * - 모든 콜백 제거 완료
+     * 이벤트 발행 ViewModel:
+     * - CursorEvent: CursorViewModel
+     * - FormatEvent: FormattingViewModel
+     * - ParagraphEvent: ParagraphViewModel
+     * - DocumentEvent: TextInputViewModel
      */
     private fun observeViewModelEvents() {
-        // EditorViewModel (BaseViewModel 상속)의 events를 collect
-        // 모든 specialized ViewModel의 이벤트가 EditorViewModel을 통해 전달됨
-        lifecycleScope.launch {
-            legacyViewModel.events.collect { event ->
-                when (event) {
-                    // Cursor 관련 이벤트
-                    is CursorEvent.CursorPositionChanged -> {
-                        // 커서 위치 변경 처리
-                        // Compose에서 cursorViewModel.cursorState를 collectAsState로 관찰하므로
-                        // Activity에서는 특별한 처리 불필요
-                        if (BuildConfig.DEBUG) {
-                            Log.d(TAG, "CursorEvent.CursorPositionChanged: ${event.position}")
-                        }
-                    }
-                    is CursorEvent.CursorVisibilityToggled -> {
-                        // 커서 깜빡임 토글
-                        // Compose에서 자동 처리
-                        if (BuildConfig.DEBUG) {
-                            Log.d(TAG, "CursorEvent.CursorVisibilityToggled")
-                        }
-                    }
-
-                    // 서식 관련 이벤트
-                    is FormatEvent.FormatChanged -> {
-                        // 서식 변경 처리
-                        // Compose ToolbarPanel에서 formattingViewModel.formattingState를 관찰
-                        if (BuildConfig.DEBUG) {
-                            Log.d(TAG, "FormatEvent.FormatChanged: ${event.format}")
-                        }
-                    }
-
-                    // 단락 관련 이벤트
-                    is ParagraphEvent.AlignmentChanged -> {
-                        // 정렬 변경 처리
-                        // Compose ToolbarPanel에서 paragraphViewModel state를 관찰
-                        if (BuildConfig.DEBUG) {
-                            Log.d(TAG, "ParagraphEvent.AlignmentChanged: ${event.alignment}")
-                        }
-                    }
-
-                    // 문서 관련 이벤트
-                    is DocumentEvent.DocumentChanged -> {
-                        // 문서 변경
-                        // Compose에서 documentManager.documentState를 관찰
-                        if (BuildConfig.DEBUG) {
-                            Log.d(TAG, "DocumentEvent.DocumentChanged")
-                        }
-                    }
-                    is DocumentEvent.DocumentSaved -> {
-                        // 문서 저장 완료
-                        if (BuildConfig.DEBUG) {
-                            Log.d(TAG, "DocumentEvent.DocumentSaved: ${event.path}")
-                        }
-                    }
-                    is DocumentEvent.DocumentLoaded -> {
-                        // 문서 로드 완료
-                        if (BuildConfig.DEBUG) {
-                            Log.d(TAG, "DocumentEvent.DocumentLoaded")
-                        }
-                    }
-
-                    // 선택 관련 이벤트 (미래 확장용)
-                    is SelectionEvent.SelectionChanged -> {
-                        if (BuildConfig.DEBUG) {
-                            Log.d(TAG, "SelectionEvent.SelectionChanged: ${event.start} - ${event.end}")
-                        }
-                    }
-                    is SelectionEvent.SelectionModeChanged -> {
-                        if (BuildConfig.DEBUG) {
-                            Log.d(TAG, "SelectionEvent.SelectionModeChanged: ${event.isSelecting}")
-                        }
-                    }
-                }
-            }
-        }
-
-        // Specialized ViewModels도 BaseViewModel 상속 시 개별 collect 가능
-        // 현재는 EditorViewModel을 통해 중계되므로 위의 collect만으로 충분
-
         // CursorViewModel 이벤트
         lifecycleScope.launch {
             cursorViewModel.events.collect { event ->
                 when (event) {
                     is CursorEvent.CursorPositionChanged -> {
+                        // 커서 위치 변경 처리
+                        // Compose에서 cursorViewModel.cursorState를 collectAsState로 관찰하므로
+                        // Activity에서는 특별한 처리 불필요
                         if (BuildConfig.DEBUG) {
                             Log.d(TAG, "[CursorViewModel] CursorPositionChanged: ${event.position}")
                         }
                     }
                     is CursorEvent.CursorVisibilityToggled -> {
+                        // 커서 깜빡임 토글
+                        // Compose에서 자동 처리
                         if (BuildConfig.DEBUG) {
                             Log.d(TAG, "[CursorViewModel] CursorVisibilityToggled")
                         }
@@ -608,6 +532,8 @@ class EditorActivity : ComponentActivity() {
             formattingViewModel.events.collect { event ->
                 when (event) {
                     is FormatEvent.FormatChanged -> {
+                        // 서식 변경 처리
+                        // Compose ToolbarPanel에서 formattingViewModel.formattingState를 관찰
                         if (BuildConfig.DEBUG) {
                             Log.d(TAG, "[FormattingViewModel] FormatChanged: ${event.format}")
                         }
@@ -624,6 +550,8 @@ class EditorActivity : ComponentActivity() {
             paragraphViewModel.events.collect { event ->
                 when (event) {
                     is ParagraphEvent.AlignmentChanged -> {
+                        // 정렬 변경 처리
+                        // Compose ToolbarPanel에서 paragraphViewModel state를 관찰
                         if (BuildConfig.DEBUG) {
                             Log.d(TAG, "[ParagraphViewModel] AlignmentChanged: ${event.alignment}")
                         }
@@ -638,16 +566,26 @@ class EditorActivity : ComponentActivity() {
         // TextInputViewModel 이벤트
         lifecycleScope.launch {
             textInputViewModel.events.collect { event ->
-                // TextInputViewModel이 발행하는 이벤트 처리
-                // 현재는 별도 이벤트 없음, 향후 추가 가능
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "[TextInputViewModel] Event: $event")
+                when (event) {
+                    is DocumentEvent.DocumentChanged -> {
+                        // 문서 변경
+                        // Compose에서 documentManager.documentState를 관찰
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "[TextInputViewModel] DocumentChanged")
+                        }
+                    }
+                    else -> {
+                        // TextInputViewModel은 DocumentEvent만 발행
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "[TextInputViewModel] Event: $event")
+                        }
+                    }
                 }
             }
         }
 
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "observeViewModelEvents() initialized - all ViewModels connected via SharedFlow")
+            Log.d(TAG, "observeViewModelEvents() initialized - specialized ViewModels connected via SharedFlow")
         }
     }
 
