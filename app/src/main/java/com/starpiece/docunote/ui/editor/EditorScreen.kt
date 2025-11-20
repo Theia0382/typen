@@ -132,9 +132,9 @@ fun EditorScreen(
         }
     }
 
-    // Stage 2: HandwritingViewModel 생성
+    // Stage 2: HandwritingViewModel 생성 (DOCUNOTE-74: TextEditorEngine 직접 주입)
     val handwritingViewModel = remember {
-        com.starpiece.docunote.presentation.viewmodel.HandwritingViewModel(legacyViewModel)
+        com.starpiece.docunote.presentation.viewmodel.HandwritingViewModel(legacyViewModel.textEditorEngine)
     }
     // Stage 5: Recomposition 추적
     val recompositionCount = remember { mutableIntStateOf(0) }
