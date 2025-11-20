@@ -5,7 +5,6 @@ import android.util.Log
 import android.view.KeyEvent
 import com.starpiece.docunote.domain.common.input.KeyInput
 import com.starpiece.docunote.presentation.utils.toKeyInput
-import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
 
 /**
  * 키보드 단축키 관리
@@ -17,20 +16,23 @@ import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
  * 설계 원칙:
  * - 단일 책임 원칙 (SRP): 단축키 처리만 담당
  * - 개방-폐쇄 원칙 (OCP): Phase 2에서 메서드만 활성화하면 됨
- * - 테스트 가능성: Activity, ViewModel을 주입받아 테스트 가능
+ * - 테스트 가능성: Activity를 주입받아 테스트 가능
  *
  * 사용 예시:
  * ```kotlin
- * val manager = KeyboardShortcutManager(activity, viewModel)
+ * val manager = KeyboardShortcutManager(activity)
  * override fun dispatchKeyEvent(event: KeyEvent): Boolean {
  *     if (manager.handleKeyEvent(event)) return true
  *     return super.dispatchKeyEvent(event)
  * }
  * ```
+ *
+ * Phase 2 확장:
+ * - 필요한 Specialized ViewModel을 constructor에 추가
+ * - FormattingViewModel, ParagraphViewModel, DocumentManager 등
  */
 class KeyboardShortcutManager(
-    private val activity: Activity,
-    private val viewModel: EditorViewModel
+    private val activity: Activity
 ) {
 
     /**

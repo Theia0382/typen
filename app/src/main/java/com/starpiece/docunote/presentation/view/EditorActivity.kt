@@ -746,10 +746,16 @@ class EditorActivity : ComponentActivity() {
      * KeyboardShortcutManager를 초기화합니다.
      * Phase 1: 스켈레톤만 구현 (로그만 출력)
      * Phase 2: 실제 단축키 활성화
+     *
+     * DOCUNOTE-74 Stage 5: EditorViewModel 의존성 제거
+     * - Phase 2에서 필요한 Specialized ViewModel을 추가 예정
+     * - FormattingViewModel (Ctrl+B/I/U)
+     * - ParagraphViewModel (Ctrl+C/V/X)
+     * - DocumentManager (Ctrl+S)
      */
     internal fun setupKeyboardShortcuts() {
-        // Phase 3 Stage 6: KeyboardShortcutManager still uses legacyViewModel (temporary)
-        keyboardShortcutManager = KeyboardShortcutManager(this, legacyViewModel)
+        // DOCUNOTE-74 Stage 5: EditorViewModel 의존성 제거
+        keyboardShortcutManager = KeyboardShortcutManager(this)
         if (BuildConfig.DEBUG) {
             Log.d("EditorActivity", "KeyboardShortcutManager initialized (Phase 2 준비)")
         }
