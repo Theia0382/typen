@@ -124,7 +124,7 @@ val viewModelModule = module {
      * @param screenDensity 화면 밀도
      * @param textMeasurement 텍스트 측정기
      */
-    factory { (document: Document, screenDensity: Float, textMeasurement: AndroidTextMeasurement) ->
+    factory<PositionCalculator> { (document: Document, screenDensity: Float, textMeasurement: AndroidTextMeasurement) ->
         PositionCalculatorImpl(
             document = document,
             screenDensity = screenDensity,
@@ -141,7 +141,7 @@ val viewModelModule = module {
      * @param textRenderer TextRenderer 인스턴스
      * @param densityDpi DPI 값
      */
-    factory { (textRenderer: TextRenderer, densityDpi: Float) ->
+    factory<LayoutEngine> { (textRenderer: TextRenderer, densityDpi: Float) ->
         LayoutEngineImpl(textRenderer, densityDpi)
     }
 
@@ -154,7 +154,7 @@ val viewModelModule = module {
      * @param positionCalculator PositionCalculator 인스턴스
      * @param layoutEngine LayoutEngine 인스턴스
      */
-    factory { (document: Document, positionCalculator: PositionCalculator, layoutEngine: LayoutEngine) ->
+    factory<TextEditorEngine> { (document: Document, positionCalculator: PositionCalculator, layoutEngine: LayoutEngine) ->
         TextEditorEngineImpl(
             document = document,
             positionCalculator = positionCalculator,
@@ -170,7 +170,7 @@ val viewModelModule = module {
      *
      * @param document Document 인스턴스
      */
-    factory { (document: Document) ->
+    factory<StrokeEngine> { (document: Document) ->
         StrokeEngineImpl(document)
     }
 
@@ -182,7 +182,7 @@ val viewModelModule = module {
      * @param textEditorEngine TextEditorEngine 인스턴스
      * @param layoutEngine LayoutEngine 인스턴스
      */
-    factory { (textEditorEngine: TextEditorEngine, layoutEngine: LayoutEngine) ->
+    factory<SelectionManager> { (textEditorEngine: TextEditorEngine, layoutEngine: LayoutEngine) ->
         SelectionManagerImpl(
             textEditorEngine = textEditorEngine,
             layoutEngine = layoutEngine,
