@@ -2,6 +2,7 @@ package com.starpiece.docunote
 
 import android.app.Application
 import com.starpiece.docunote.di.dataModule
+import com.starpiece.docunote.di.domainModule
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.android.inject
@@ -83,8 +84,8 @@ class DocunoteApplication : Application() {
 
             // DI 모듈 등록
             modules(
-                dataModule
-                // Stage 3에서 domainModule 추가
+                dataModule,
+                domainModule
                 // Stage 4에서 viewModelModule 추가
             )
         }
