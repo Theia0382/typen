@@ -242,16 +242,29 @@ class EditorActivity : ComponentActivity() {
             handleIntentAction()
         }
 
-        // 테스트 명령 핸들러 초기화 (Debug 빌드만)
+        // 테스트 명령 핸들러 초기화 (Debug 빌드만, DOCUNOTE-74 Stage 8-4)
         if (BuildConfig.DEBUG) {
             try {
                 val handlerClass = Class.forName("com.starpiece.docunote.test.TestCommandHandler")
                 val initializeMethod = handlerClass.getDeclaredMethod(
                     "initialize",
-                    com.starpiece.docunote.di.EditorDependencies::class.java
+                    com.starpiece.docunote.domain.editor.TextEditorEngine::class.java,
+                    CursorViewModel::class.java,
+                    TextInputViewModel::class.java,
+                    FormattingViewModel::class.java,
+                    ParagraphViewModel::class.java,
+                    RenderingViewModel::class.java
                 )
-                initializeMethod.invoke(null, editorDeps)
-                Log.d(TAG, "TestCommandHandler initialized for debugging")
+                initializeMethod.invoke(
+                    null,
+                    editorDeps.textEditorEngine,
+                    cursorViewModel,
+                    textInputViewModel,
+                    formattingViewModel,
+                    paragraphViewModel,
+                    renderingViewModel
+                )
+                Log.d(TAG, "TestCommandHandler initialized with 6 specialized ViewModels")
             } catch (e: ClassNotFoundException) {
                 Log.d(TAG, "TestCommandHandler not available (Release build)")
             } catch (e: Exception) {
