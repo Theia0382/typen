@@ -1,13 +1,17 @@
 package com.starpiece.docunote.presentation.ui.editor
 
-import com.starpiece.docunote.domain.document.model.Document
+import app.cash.turbine.test
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.editor.model.DeleteDirection
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.presentation.events.CursorEvent
+import com.starpiece.docunote.presentation.events.DocumentEvent
+import com.starpiece.docunote.presentation.events.EditorEvent
 import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -20,7 +24,6 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.times
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
-import org.junit.Ignore
 
 /**
  * TextInputViewModel 단위 테스트 (DOCUNOTE-64 Stage 3, DOCUNOTE-88 Stage 11)
