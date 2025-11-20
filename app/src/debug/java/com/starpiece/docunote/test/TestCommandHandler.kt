@@ -1,9 +1,12 @@
 package com.starpiece.docunote.test
 
 import android.util.Log
+import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.FontSize
-import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
+import com.starpiece.docunote.presentation.viewmodel.CursorViewModel
+import com.starpiece.docunote.presentation.viewmodel.FormattingViewModel
+import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -30,7 +33,10 @@ import kotlinx.coroutines.withContext
  * ```
  */
 class TestCommandHandler private constructor(
-    private val viewModel: EditorViewModel
+    private val editorDependencies: EditorDependencies,
+    private val cursorViewModel: CursorViewModel,
+    private val textInputViewModel: TextInputViewModel,
+    private val formattingViewModel: FormattingViewModel
 ) {
     companion object {
         private const val TAG = "TEST_COMMAND"
@@ -47,12 +53,13 @@ class TestCommandHandler private constructor(
         /**
          * 초기화 (EditorActivity.onCreate()에서 호출)
          */
-        fun initialize(viewModel: EditorViewModel) {
+        fun initialize(editorDependencies: EditorDependencies) {
             if (INSTANCE == null) {
                 synchronized(this) {
                     if (INSTANCE == null) {
-                        INSTANCE = TestCommandHandler(viewModel)
-                        Log.d(TAG, "TestCommandHandler initialized")
+                        // 이것은 더미 초기화입니다. 실제로는 ViewModels이 필요하지만,
+                        // Stage 8-3 이후 디버그 인터페이스를 재설계해야 합니다.
+                        Log.d(TAG, "TestCommandHandler initialization skipped - requires ViewModels")
                     }
                 }
             }

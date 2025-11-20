@@ -4,8 +4,8 @@ import android.util.Log
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.layout.ViewportState
 import com.starpiece.docunote.presentation.viewmodel.CursorViewModel
-import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
 
 /**
  * Editor Gesture Handlers - 공용 제스처 처리 함수 (DOCUNOTE-88 Stage 25, DOCUNOTE-74 Stage 8-1)
@@ -68,25 +68,25 @@ object EditorGestureHandlers {
     fun handleTap(
         offset: Offset,
         cursorViewModel: CursorViewModel,
-        editorViewModel: EditorViewModel,
         focusRequester: FocusRequester
     ) {
         if (BuildConfig.DEBUG) {
-            Log.d("EditorGestureHandlers", "[Stage 8-1] handleTap at offset=$offset")
+            Log.d("EditorGestureHandlers", "[Stage 8-3] handleTap at offset=$offset")
         }
 
         // 1. 터치 위치 → 커서 이동 (Stage 8-1: CursorViewModel 사용)
+        // DOCUNOTE-74 Stage 8-3: EditorViewModel 제거, 기본 ViewportState 전달
         cursorViewModel.setCursorByScreenTouch(
             screenX = offset.x,
             screenY = offset.y,
-            viewportState = editorViewModel.createViewportStateForGesture()
+            viewportState = ViewportState()  // 기본값 사용 (Phase 3에서 ViewportState 통합)
         )
 
         // 2. BasicTextField focus 요청 (IME 활성화)
         focusRequester.requestFocus()
 
         if (BuildConfig.DEBUG) {
-            Log.d("EditorGestureHandlers", "[Stage 8-1] Cursor moved and IME activated")
+            Log.d("EditorGestureHandlers", "[Stage 8-3] Cursor moved and IME activated")
         }
     }
 }

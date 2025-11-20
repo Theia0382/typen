@@ -12,6 +12,7 @@ import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.ViewportState
 import com.starpiece.docunote.presentation.viewmodel.ClipboardEvent
+import com.starpiece.docunote.presentation.viewmodel.WordBounds
 import com.starpiece.docunote.presentation.events.ParagraphEvent
 import com.starpiece.docunote.ui.selection.SelectionState
 import kotlinx.coroutines.flow.MutableSharedFlow

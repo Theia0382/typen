@@ -46,7 +46,6 @@ import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
 import com.starpiece.docunote.presentation.viewmodel.FormattingViewModel
 import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
 import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
-import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
 import com.starpiece.docunote.presentation.viewstate.SavingState
 import com.starpiece.docunote.presentation.viewstate.EditorViewState
 import com.starpiece.docunote.presentation.viewmodel.ClipboardEvent
@@ -126,12 +125,6 @@ class EditorActivity : ComponentActivity() {
     internal lateinit var formattingViewModel: FormattingViewModel
     internal lateinit var paragraphViewModel: ParagraphViewModel
     internal lateinit var renderingViewModel: RenderingViewModel
-
-    // Temporary EditorViewModel for legacy compatibility (Phase 3 Stage 6)
-    // Used for: StateFlows (viewState, clipboardEvent, selectionStateFlow)
-    // Will be removed in Phase 4 when StateFlows are migrated to specialized ViewModels
-    // internal: accessible from tests
-    internal lateinit var legacyViewModel: EditorViewModel
 
     // DOCUNOTE-74 Stage 7: EditorDependencies for shared dependencies
     internal lateinit var editorDeps: EditorDependencies
@@ -216,8 +209,7 @@ class EditorActivity : ComponentActivity() {
                         paragraphViewModel = paragraphViewModel,
                         renderingViewModel = renderingViewModel,
                         textEditorEngine = editorDeps.textEditorEngine,
-                        editorDependencies = editorDeps,  // DOCUNOTE-74 Stage 8-2: EditorDependencies 전달
-                        legacyViewModel = legacyViewModel
+                        editorDependencies = editorDeps
                     )
                 }
             }
@@ -236,7 +228,7 @@ class EditorActivity : ComponentActivity() {
             documentManager = documentManager,
             cursorViewModel = cursorViewModel,
             paragraphViewModel = paragraphViewModel,
-            strokeEngine = legacyViewModel.strokeEngine
+            strokeEngine = editorDeps.strokeEngine
         )
         initRenderingPipeline()
 
@@ -256,9 +248,9 @@ class EditorActivity : ComponentActivity() {
                 val handlerClass = Class.forName("com.starpiece.docunote.test.TestCommandHandler")
                 val initializeMethod = handlerClass.getDeclaredMethod(
                     "initialize",
-                    com.starpiece.docunote.presentation.viewmodel.EditorViewModel::class.java
+                    com.starpiece.docunote.di.EditorDependencies::class.java
                 )
-                initializeMethod.invoke(null, legacyViewModel)
+                initializeMethod.invoke(null, editorDeps)
                 Log.d(TAG, "TestCommandHandler initialized for debugging")
             } catch (e: ClassNotFoundException) {
                 Log.d(TAG, "TestCommandHandler not available (Release build)")
@@ -320,26 +312,13 @@ class EditorActivity : ComponentActivity() {
             Log.d(TAG, "DocumentManager created via Koin DI")
         }
 
-        // 4. Legacy EditorViewModel 생성 (Stage 8에서 제거 예정)
-        // strokeEngine, setInputHandlerManager 등 아직 분리되지 않은 기능을 위해 유지
-        val placeholderView = android.view.View(applicationContext)
-        val editorViewModelDelegate: Lazy<EditorViewModel> = viewModel {
-            parametersOf(document, placeholderView)
-        }
-        legacyViewModel = editorViewModelDelegate.value
-
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "Legacy EditorViewModel created for backward compatibility")
-        }
-
-        // 5. InputHandlerManager 생성
+        // 4. InputHandlerManager 생성
         val inputHandlerManager = InputHandlerManager(
             renderingViewModel = renderingViewModel,
             textInputViewModel = textInputViewModel,
             cursorViewModel = cursorViewModel
         )
         renderingViewModel.setInputHandlerManager(inputHandlerManager)
-        legacyViewModel.setInputHandlerManager(inputHandlerManager)
 
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "InputHandlerManager created and connected")

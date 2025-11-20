@@ -40,6 +40,9 @@ import com.starpiece.docunote.presentation.viewmodel.FormattingViewModel
 import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
 import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
 import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import com.starpiece.docunote.presentation.viewstate.EditorViewState
 
 /**
  * InputMode용 Custom Saver
@@ -104,7 +107,7 @@ private val InputModeSaver = Saver<InputMode, String>(
  * @param paragraphViewModel 단락 관리 ViewModel
  * @param renderingViewModel 렌더링 상태 ViewModel
  * @param textEditorEngine 텍스트 편집 엔진 (DOCUNOTE-74 Stage 7: HandwritingViewModel에 전달)
- * @param legacyViewModel 레거시 ViewModel (EditorViewModel, Document/LayoutEngine 제공)
+ * @param editorDependencies Editor 공유 의존성
  * @param initialInputMode 초기 입력 모드 (기본값: TextInput)
  *
  * @see InputMode State Hoisting Pattern 설명
@@ -121,7 +124,6 @@ fun EditorScreen(
     renderingViewModel: RenderingViewModel,
     textEditorEngine: TextEditorEngine,
     editorDependencies: com.starpiece.docunote.di.EditorDependencies,
-    legacyViewModel: com.starpiece.docunote.presentation.viewmodel.EditorViewModel,
     initialInputMode: InputMode = InputMode.TextInput
 ) {
     // Stage 36: InputMode State Hoisting (Single Source of Truth)
@@ -156,6 +158,49 @@ fun EditorScreen(
     val documentState by documentManager.documentState.collectAsState()
     val inputState by textInputViewModel.inputState.collectAsState()
     val currentPenConfig by renderingViewModel.penConfig.collectAsState()  // Phase 3 Stage 8
+
+    // DOCUNOTE-74 Stage 8-3: Document StateFlow 생성 (EditorCanvas 전달용)
+    val documentStateFlow = remember(editorDependencies.document) {
+        MutableStateFlow(editorDependencies.document).asStateFlow()
+    }
+
+    // DOCUNOTE-74 Stage 8-3: EditorViewState StateFlow 생성 (EditorCanvas 전달용)
+    // 각 ViewModel의 State를 통합하여 EditorViewState 생성
+    val editorViewState = remember(
+        renderingState.renderVersion,
+        cursorState.cursorPosition,
+        formattingState.currentFormat,
+        documentState
+    ) {
+        // SavingState 변환 (DocumentViewState.SavingState → EditorViewState.SavingState)
+        val savingState = when (documentState.savingState) {
+            is com.starpiece.docunote.presentation.viewstate.SavingState.Idle ->
+                EditorViewState.SavingState.Idle
+            is com.starpiece.docunote.presentation.viewstate.SavingState.Saving ->
+                EditorViewState.SavingState.Saving
+            is com.starpiece.docunote.presentation.viewstate.SavingState.Error ->
+                EditorViewState.SavingState.Error((documentState.savingState as com.starpiece.docunote.presentation.viewstate.SavingState.Error).message)
+        }
+
+        EditorViewState(
+            renderVersion = renderingState.renderVersion,
+            currentFormat = formattingState.currentFormat,
+            currentAlignment = formattingState.currentAlignment,
+            cursorPosition = cursorState.cursorPosition,
+            composingText = inputState.composingText,
+            stylusOnlyMode = renderingState.stylusOnlyMode,
+            canUndo = false,  // Phase 2에서 구현 예정
+            canRedo = false,  // Phase 2에서 구현 예정
+            currentPage = 1,  // Phase 2에서 DocumentManager에서 가져올 예정
+            totalPages = documentState.totalPages,
+            zoomLevel = documentState.zoomLevel,
+            documentModified = documentState.documentModified,
+            savingState = savingState
+        )
+    }
+    val editorViewStateFlow = remember(editorViewState) {
+        MutableStateFlow(editorViewState).asStateFlow()
+    }
 
     // DOCUNOTE-90 Stage 1: FocusRequester 생성
     val focusRequester = remember { FocusRequester() }
@@ -235,20 +280,20 @@ fun EditorScreen(
         // - InkLayer (Z-Order 2, HandwritingViewModel 통합)
         // - CursorLayer (Z-Order 3)
         // - BasicTextField (Z-Order 4, 투명)
-        // DOCUNOTE-74 Stage 8-2: editorViewModel 분해 → editorDependencies + StateFlow
+        // DOCUNOTE-74 Stage 8-3: EditorViewModel 제거 → editorDependencies + StateFlow만 사용
         EditorCanvas(
             textInputViewModel = textInputViewModel,
-            document = legacyViewModel.document,  // Document StateFlow
-            viewState = legacyViewModel.viewState,  // EditorViewState StateFlow
+            document = documentStateFlow,  // Document StateFlow
+            viewState = editorViewStateFlow,  // EditorViewState StateFlow (변환됨)
             editorDependencies = editorDependencies,  // 의존성 (layoutEngine, positionCalculator 등)
             renderingViewModel = renderingViewModel,
             handwritingViewModel = handwritingViewModel,  // Stage 2: 손글씨 ViewModel
             paragraphViewModel = paragraphViewModel,  // DOCUNOTE-90 Stage 19: SelectionState 제공
             inputMode = inputMode,  // Stage 36: EditorScreen에서 명시적 전달
-            onCut = { legacyViewModel.handleCut() },  // Context menu 콜백
-            onCopy = { legacyViewModel.handleCopy() },
-            onPaste = { legacyViewModel.handlePaste() },
-            onDelete = { legacyViewModel.handleDelete() },
+            onCut = {},  // Context menu 콜백 제거 (EditorActivity에서 처리)
+            onCopy = {},  // Context menu 콜백 제거 (EditorActivity에서 처리)
+            onPaste = {},  // Context menu 콜백 제거 (EditorActivity에서 처리)
+            onDelete = {},  // Context menu 콜백 제거 (EditorActivity에서 처리)
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()

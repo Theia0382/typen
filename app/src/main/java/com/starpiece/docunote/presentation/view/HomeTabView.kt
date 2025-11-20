@@ -11,7 +11,8 @@ import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.editor.model.FontSize
-import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
+import com.starpiece.docunote.presentation.viewmodel.FormattingViewModel
+import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
 
 /**
  * HOME 탭 뷰 (MVP Phase 1)
@@ -46,7 +47,8 @@ import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
  */
 class HomeTabView(
     private val tabContentView: ViewGroup,
-    private val viewModel: EditorViewModel
+    private val formattingViewModel: FormattingViewModel,
+    private val paragraphViewModel: ParagraphViewModel
 ) {
 
     // 스타일 버튼
@@ -191,21 +193,21 @@ class HomeTabView(
      * Bold 버튼 클릭 이벤트
      */
     private fun onBoldClicked() {
-        viewModel.toggleBold()
+        formattingViewModel.toggleBold()
     }
 
     /**
      * Italic 버튼 클릭 이벤트
      */
     private fun onItalicClicked() {
-        viewModel.toggleItalic()
+        formattingViewModel.toggleItalic()
     }
 
     /**
      * Underline 버튼 클릭 이벤트
      */
     private fun onUnderlineClicked() {
-        viewModel.toggleUnderline()
+        formattingViewModel.toggleUnderline()
     }
 
     /**
@@ -220,7 +222,7 @@ class HomeTabView(
             2 -> FontFamily.MONOSPACE
             else -> FontFamily.SANS_SERIF
         }
-        viewModel.setFontFamily(fontFamily)
+        formattingViewModel.setFontFamily(fontFamily)
     }
 
     /**
@@ -235,7 +237,7 @@ class HomeTabView(
             2 -> FontSize.LARGE
             else -> FontSize.NORMAL
         }
-        viewModel.setFontSize(fontSize)
+        formattingViewModel.setFontSize(fontSize)
     }
 
     /**
@@ -244,7 +246,7 @@ class HomeTabView(
      * @param alignment 새로운 정렬
      */
     private fun onAlignmentChanged(alignment: TextAlignment) {
-        viewModel.applyAlignment(alignment)
+        paragraphViewModel.applyAlignment(alignment)
     }
 
     /**
