@@ -3,7 +3,6 @@ package com.starpiece.docunote.presentation.input
 import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
-import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
 import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
 
 /**
@@ -18,8 +17,9 @@ import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
  * - HandwritingInputHandler가 RenderingViewModel 사용 (ISP 준수)
  *
  * Phase 3 Stage 4:
- * - EditorViewModel 의존성 제거
+ * - EditorViewModel 의존성 완전 제거
  * - TextInputViewModel + CursorViewModel 직접 주입 (ISP 준수)
+ * - ShapeDrawingHandler도 EditorViewModel 불필요 (Phase 3 스켈레톤)
  *
  * Phase 4:
  * - TextInputHandler 제거 (BasicTextField로 대체)
@@ -33,13 +33,11 @@ import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
  * @param renderingViewModel RenderingViewModel 참조 (HandwritingInputHandler용)
  * @param textInputViewModel TextInputViewModel 참조
  * @param cursorViewModel CursorViewModel 참조
- * @param viewModel EditorViewModel 참조 (ShapeDrawingHandler용, 임시 유지)
  */
 class InputHandlerManager(
     private val renderingViewModel: RenderingViewModel,
     private val textInputViewModel: com.starpiece.docunote.presentation.viewmodel.TextInputViewModel,
-    private val cursorViewModel: com.starpiece.docunote.presentation.viewmodel.CursorViewModel,
-    private val viewModel: EditorViewModel
+    private val cursorViewModel: com.starpiece.docunote.presentation.viewmodel.CursorViewModel
 ) {
 
     private val handlers = mutableMapOf<InputMode, InputHandler>()
@@ -68,7 +66,7 @@ class InputHandlerManager(
         )
 
         // ShapeDrawingHandler 등록 (Phase 3 예정)
-        registerHandler(ShapeDrawingHandler(viewModel))
+        registerHandler(ShapeDrawingHandler())
 
         // Phase 4: 초기 모드는 HandwritingInput (TextInput은 BasicTextField가 항상 활성)
         switchMode(InputMode.HandwritingInput)

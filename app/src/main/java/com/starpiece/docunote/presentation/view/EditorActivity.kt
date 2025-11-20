@@ -308,12 +308,11 @@ class EditorActivity : ComponentActivity() {
             Log.d(TAG, "All 6 specialized ViewModels extracted and initialized via Koin DI")
         }
 
-        // InputHandlerManager 생성 (Phase 4: viewProvider 제거)
+        // InputHandlerManager 생성 (Phase 4: viewProvider 제거, EditorViewModel 의존성 완전 제거)
         val inputHandlerManager = InputHandlerManager(
             renderingViewModel = renderingViewModel,
             textInputViewModel = textInputViewModel,
-            cursorViewModel = cursorViewModel,
-            viewModel = legacyViewModel
+            cursorViewModel = cursorViewModel
         )
         renderingViewModel.setInputHandlerManager(inputHandlerManager)
         legacyViewModel.setInputHandlerManager(inputHandlerManager)
