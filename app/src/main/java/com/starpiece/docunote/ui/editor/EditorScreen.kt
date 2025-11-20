@@ -170,7 +170,8 @@ fun EditorScreen(
         renderingState.renderVersion,
         cursorState.cursorPosition,
         formattingState.currentFormat,
-        documentState
+        documentState,
+        inputState.composingText  // DOCUNOTE-92 Stage 3: composingText 변경 시 recomposition
     ) {
         // SavingState 변환 (DocumentViewState.SavingState → EditorViewState.SavingState)
         val savingState = when (documentState.savingState) {
@@ -206,8 +207,10 @@ fun EditorScreen(
     val focusRequester = remember { FocusRequester() }
 
     // DOCUNOTE-90 Stage 1: 초기 포커스 요청
+    // DOCUNOTE-92 Stage 3: 커서 위치 초기화
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
+        cursorViewModel.initializeCursor()
     }
 
     // 3단 레이아웃
