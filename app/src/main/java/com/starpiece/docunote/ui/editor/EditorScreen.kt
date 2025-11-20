@@ -120,6 +120,7 @@ fun EditorScreen(
     paragraphViewModel: ParagraphViewModel,
     renderingViewModel: RenderingViewModel,
     textEditorEngine: TextEditorEngine,
+    editorDependencies: com.starpiece.docunote.di.EditorDependencies,
     legacyViewModel: com.starpiece.docunote.presentation.viewmodel.EditorViewModel,
     initialInputMode: InputMode = InputMode.TextInput
 ) {
@@ -234,13 +235,20 @@ fun EditorScreen(
         // - InkLayer (Z-Order 2, HandwritingViewModel 통합)
         // - CursorLayer (Z-Order 3)
         // - BasicTextField (Z-Order 4, 투명)
+        // DOCUNOTE-74 Stage 8-2: editorViewModel 분해 → editorDependencies + StateFlow
         EditorCanvas(
             textInputViewModel = textInputViewModel,
-            editorViewModel = legacyViewModel,  // EditorViewModel (Document, LayoutEngine 제공)
+            document = legacyViewModel.document,  // Document StateFlow
+            viewState = legacyViewModel.viewState,  // EditorViewState StateFlow
+            editorDependencies = editorDependencies,  // 의존성 (layoutEngine, positionCalculator 등)
             renderingViewModel = renderingViewModel,
             handwritingViewModel = handwritingViewModel,  // Stage 2: 손글씨 ViewModel
             paragraphViewModel = paragraphViewModel,  // DOCUNOTE-90 Stage 19: SelectionState 제공
             inputMode = inputMode,  // Stage 36: EditorScreen에서 명시적 전달
+            onCut = { legacyViewModel.handleCut() },  // Context menu 콜백
+            onCopy = { legacyViewModel.handleCopy() },
+            onPaste = { legacyViewModel.handlePaste() },
+            onDelete = { legacyViewModel.handleDelete() },
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()

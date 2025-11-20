@@ -216,6 +216,7 @@ class EditorActivity : ComponentActivity() {
                         paragraphViewModel = paragraphViewModel,
                         renderingViewModel = renderingViewModel,
                         textEditorEngine = editorDeps.textEditorEngine,
+                        editorDependencies = editorDeps,  // DOCUNOTE-74 Stage 8-2: EditorDependencies 전달
                         legacyViewModel = legacyViewModel
                     )
                 }

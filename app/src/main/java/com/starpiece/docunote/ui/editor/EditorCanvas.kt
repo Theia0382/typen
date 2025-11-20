@@ -37,31 +37,42 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.runtime.collectAsState
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
 import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
+import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
+import com.starpiece.docunote.presentation.viewstate.EditorViewState
 import com.starpiece.docunote.ui.editor.layers.TextLayer
 import com.starpiece.docunote.ui.editor.layers.SelectionLayer
 import com.starpiece.docunote.ui.editor.layers.CursorLayer
 import com.starpiece.docunote.ui.editor.layers.InkLayer
 import com.starpiece.docunote.ui.editor.layers.TextGestureLayer
 import com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem
+import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.model.EditorState
 import com.starpiece.docunote.domain.editor.model.CursorPosition
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * 에디터 캔버스 컴포넌트 (텍스트 레이어 + 손글씨 레이어).
  *
- * ## State Hoisting (DOCUNOTE-88 Phase 5 완료)
+ * ## State Hoisting (DOCUNOTE-88 Phase 5 완료, DOCUNOTE-74 Stage 8-2)
  *
  * **InputMode Parameter**:
  * - EditorScreen에서 명시적으로 전달 (Required parameter)
  * - ViewModel에서 관리하지 않음 (UI-only state)
  * - InkLayer와 TextGestureLayer 조건부 렌더링에 사용
  *
+ * **EditorViewModel 의존성 제거 (DOCUNOTE-74 Stage 8-2)**:
+ * - EditorDependencies로 분해: layoutEngine, positionCalculator, textEditorEngine, renderingPipeline
+ * - StateFlow는 파라미터로 직접 전달: document, viewState
+ * - Context menu 액션은 콜백 함수로 받음: onCut, onCopy, onPaste, onDelete
+ *
  * **Design Rationale**:
  * - Clean Architecture: ViewModel은 비즈니스 로직만 담당
  * - Compose Best Practice: UI state는 UI 레이어에서 관리
  * - Single Source of Truth: EditorScreen만 inputMode 소유
+ * - 의존성 역전: 직접 의존 제거, 필요한 것만 받음
  *
  * ## 책임
  *
@@ -89,11 +100,17 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
  * - Z=4: TextGestureLayer (터치 제스처, InputMode.TextInput 시)
  *
  * @param textInputViewModel 텍스트 입력 ViewModel
- * @param editorViewModel 에디터 ViewModel (Document, LayoutEngine 제공)
- * @param renderingViewModel 렌더링 ViewModel (RenderingPipeline, EditorViewState 제공)
+ * @param document Document StateFlow (렌더링용)
+ * @param viewState EditorViewState StateFlow (렌더링 상태 관리)
+ * @param editorDependencies 에디터 의존성 (layoutEngine, positionCalculator, 등)
+ * @param renderingViewModel 렌더링 ViewModel (렌더링 파이프라인 제공)
  * @param handwritingViewModel 손글씨 ViewModel (스트로크 저장 관리)
  * @param paragraphViewModel 단락 관리 ViewModel (SelectionState 제공)
  * @param inputMode 현재 입력 모드 (EditorScreen에서 전달, Required)
+ * @param onCut Cut 액션 콜백
+ * @param onCopy Copy 액션 콜백
+ * @param onPaste Paste 액션 콜백
+ * @param onDelete Delete 액션 콜백
  * @param modifier Compose Modifier
  *
  * @see com.starpiece.docunote.ui.editor.EditorScreen InputMode State 소유자
@@ -103,16 +120,22 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
 @Composable
 fun EditorCanvas(
     textInputViewModel: TextInputViewModel,
-    editorViewModel: com.starpiece.docunote.presentation.viewmodel.EditorViewModel,
-    renderingViewModel: com.starpiece.docunote.presentation.viewmodel.RenderingViewModel,
+    document: StateFlow<Document>,
+    viewState: StateFlow<EditorViewState>,
+    editorDependencies: EditorDependencies,
+    renderingViewModel: RenderingViewModel,
     handwritingViewModel: com.starpiece.docunote.presentation.viewmodel.HandwritingViewModel,
     paragraphViewModel: ParagraphViewModel,
     inputMode: com.starpiece.docunote.presentation.input.InputMode,
+    onCut: () -> Unit,
+    onCopy: () -> Unit,
+    onPaste: () -> Unit,
+    onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     // Task 5.1: State 수집 (StateFlow → Compose State)
-    val document by editorViewModel.document.collectAsState()
-    val editorViewState by editorViewModel.viewState.collectAsState()
+    val doc by document.collectAsState()
+    val editorViewState by viewState.collectAsState()
 
     // Stage 10: TextInputViewState 수집 (ComposingTextLayer용)
     val textInputViewState by textInputViewModel.inputState.collectAsState()
@@ -159,7 +182,7 @@ fun EditorCanvas(
             )
         } else {
             // 기본값: 첫 Section, 첫 Paragraph, offset 0
-            val firstSection = document.sections.firstOrNull()
+            val firstSection = doc.sections.firstOrNull()
             val firstParagraph = firstSection?.paragraphs?.firstOrNull()
             if (firstSection != null && firstParagraph != null) {
                 EditorState(
@@ -181,7 +204,7 @@ fun EditorCanvas(
     SideEffect {
         if (BuildConfig.DEBUG) {
             Log.d("EditorCanvas", "[Task 5.1] EditorCanvas recomposed")
-            Log.d("EditorCanvas", "  - document sections: ${document.sections.size}")
+            Log.d("EditorCanvas", "  - document sections: ${doc.sections.size}")
             Log.d("EditorCanvas", "  - editorViewState.renderVersion: ${editorViewState.renderVersion}")
             Log.d("EditorCanvas", "  - editorViewState.cursorPosition: ${editorViewState.cursorPosition}")
             Log.d("EditorCanvas", "  - editorState: $editorState")
@@ -256,11 +279,12 @@ fun EditorCanvas(
                         onClick = {
                             // Stage 35: title 기반 액션 처리 (ContextMenuItem에 onClick 콜백 없음)
                             // TextGestureLayer의 buildContextMenuItems에서 한글 title 사용
+                            // DOCUNOTE-74 Stage 8-2: editorViewModel 제거, 콜백 함수 사용
                             when (item.title) {
-                                "잘라내기" -> editorViewModel.handleCut()
-                                "복사" -> editorViewModel.handleCopy()
-                                "붙여넣기" -> editorViewModel.handlePaste()
-                                "삭제" -> editorViewModel.handleDelete()
+                                "잘라내기" -> onCut()
+                                "복사" -> onCopy()
+                                "붙여넣기" -> onPaste()
+                                "삭제" -> onDelete()
                             }
                             onDismissContextMenu()
                         },
@@ -272,12 +296,13 @@ fun EditorCanvas(
 
         // Task 5.1: Z-Order 0 - TextLayer (텍스트 렌더링)
         // DOCUNOTE-88 Stage 58: TextInputViewModel 전달 (Composing Text inline 렌더링)
+        // DOCUNOTE-74 Stage 8-2: editorViewModel → editorDependencies 변경
         if (editorState != null) {
             TextLayer(
                 editorState = editorState,
-                document = document,
+                document = doc,
                 getParagraphBounds = { paragraph ->
-                    editorViewModel.layoutEngine.getParagraphBounds(paragraph)
+                    editorDependencies.layoutEngine.getParagraphBounds(paragraph)
                 },
                 renderingViewModel = renderingViewModel,
                 textInputViewModel = textInputViewModel,  // Stage 58: Composing Text 지원
@@ -306,9 +331,10 @@ fun EditorCanvas(
         )
 
         // Task 5.1: Z-Order 3 - CursorLayer (커서)
+        // DOCUNOTE-74 Stage 8-2: editorViewModel → editorDependencies 변경
         CursorLayer(
             cursorPosition = editorViewState.cursorPosition,
-            positionCalculator = editorViewModel.positionCalculator,
+            positionCalculator = editorDependencies.positionCalculator,
             modifier = Modifier.fillMaxSize().zIndex(3f)
         )
 
@@ -318,10 +344,11 @@ fun EditorCanvas(
         // Stage 38: inputMode를 TextGestureLayer에 명시적으로 전달
         // Stage 27: anchorView 제거, onShowContextMenu 콜백 전달 (MVP → MVVM)
         // Stage 8-1: paragraphViewModel 파라미터 추가
+        // DOCUNOTE-74 Stage 8-2: editorViewModel 제거, editorDependencies 사용
         if (inputMode == com.starpiece.docunote.presentation.input.InputMode.TextInput) {
             TextGestureLayer(
-                editorViewModel = editorViewModel,
-                paragraphViewModel = editorViewModel.paragraphViewModel,
+                editorDependencies = editorDependencies,
+                paragraphViewModel = paragraphViewModel,
                 inputMode = inputMode,
                 focusRequester = focusRequester,
                 onShowContextMenu = onShowContextMenu,

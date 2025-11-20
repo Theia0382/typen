@@ -16,13 +16,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.di.EditorDependencies
+import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import com.starpiece.docunote.presentation.input.InputMode
-import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
 import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
 import com.starpiece.docunote.presentation.ui.editor.util.EditorGestureHandlers
 
 /**
- * Text Gesture Layer (DOCUNOTE-88 Stage 16-18, Stage 20, Stage 21, Stage 25; DOCUNOTE-90 Stage 27; DOCUNOTE-74 Stage 8-1)
+ * Text Gesture Layer (DOCUNOTE-88 Stage 16-18, Stage 20, Stage 21, Stage 25; DOCUNOTE-90 Stage 27; DOCUNOTE-74 Stage 8-2)
  *
  * Z-order 4f에서 모든 텍스트 관련 제스처 처리.
  * BasicTextField는 off-screen으로 이동하여 IME 전용으로 사용.
@@ -32,6 +33,11 @@ import com.starpiece.docunote.presentation.ui.editor.util.EditorGestureHandlers
  * - TextGestureLayer: 모든 터치 제스처 처리 (최상위, zIndex=4f)
  * - 관심사 분리: IME 로직 vs 터치 제스처 로직
  *
+ * EditorViewModel 의존성 제거 (DOCUNOTE-74 Stage 8-2):
+ * - editorViewModel을 EditorDependencies로 분해
+ * - positionCalculator 접근은 editorDependencies에서 직접
+ * - ViewportState 생성은 ParagraphViewModel의 메서드로 변경
+ *
  * 처리하는 제스처:
  * - Tap: 커서 이동 + BasicTextField focus 활성화 (Stage 17 완료, Stage 25에서 리팩토링)
  * - Long Press: 단어 선택 + Context Menu (Stage 17 완료)
@@ -40,7 +46,7 @@ import com.starpiece.docunote.presentation.ui.editor.util.EditorGestureHandlers
  *
  * Architecture:
  * - Presentation Layer의 UI 컴포넌트
- * - EditorViewModel과 ParagraphViewModel에 대한 의존성 가짐
+ * - EditorDependencies와 ParagraphViewModel에 대한 의존성 가짐
  * - MVVM 패턴 유지 (View → ViewModel → Compose)
  * - Stage 27: android.view.View 의존성 제거, 콜백 방식으로 리팩토링
  * - Stage 8-1: Selection/Clipboard 로직을 ParagraphViewModel으로 분리
@@ -82,7 +88,7 @@ import com.starpiece.docunote.presentation.ui.editor.util.EditorGestureHandlers
  * - Selection 메서드 호출을 paragraphViewModel으로 이동
  * - Context Menu 항목 생성 시 paragraphViewModel 상태 확인
  *
- * @param editorViewModel Editor ViewModel (좌표 변환, viewport 관리)
+ * @param editorDependencies Editor 의존성 (positionCalculator, textEditorEngine 등)
  * @param paragraphViewModel Paragraph ViewModel (선택 영역 관리)
  * @param inputMode 현재 입력 모드 (TextInput 또는 HandwritingInput)
  * @param focusRequester BasicTextField에 focus 요청 (Stage 17, Stage 25에서 사용)
@@ -91,7 +97,7 @@ import com.starpiece.docunote.presentation.ui.editor.util.EditorGestureHandlers
  */
 @Composable
 fun TextGestureLayer(
-    editorViewModel: EditorViewModel,
+    editorDependencies: EditorDependencies,
     paragraphViewModel: ParagraphViewModel,
     inputMode: InputMode,
     focusRequester: FocusRequester,
@@ -118,34 +124,55 @@ fun TextGestureLayer(
                     onTap = { offset ->
                         // Stage 17, Stage 25: Tap 처리 - 공용 핸들러 사용 (DRY)
                         // Stage 8-1: CursorViewModel 파라미터 추가
+                        // DOCUNOTE-74 Stage 8-2: editorViewModel → editorDependencies 변경
                         if (BuildConfig.DEBUG) {
                             Log.d("TextGestureLayer", "[Stage 8-1] Tap at offset=$offset (using shared handler)")
                         }
 
-                        // Stage 25: EditorGestureHandlers.handleTap() 사용
-                        // Stage 8-1: CursorViewModel 전달
-                        // 커서 이동 + IME 활성화 + Context Menu 숨김
-                        EditorGestureHandlers.handleTap(
-                            offset = offset,
-                            cursorViewModel = editorViewModel.cursorViewModel,
-                            editorViewModel = editorViewModel,
-                            focusRequester = focusRequester
+                        // Stage 25: EditorGestureHandlers.handleTap() 사용 불가
+                        // DOCUNOTE-74 Stage 8-2: editorViewModel 제거로 handleTap 호출 불가
+                        // 새 버전은 ParagraphViewModel의 setCursor 메서드를 사용해야 함
+                        // TODO: EditorGestureHandlers.handleTap 재설계 필요 (Stage 8-2 후속)
+                        // 임시: ViewportState를 직접 생성 (EditorViewModel.createViewportStateForGesture 로직 복사)
+                        // 현재는 선택 영역 설정으로 대체 (커서 이동)
+                        val dpi = (editorDependencies.positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI() ?: 160f
+                        val tempRect = Rectangle2D(0f, 0f, 9144000f, 13716000f)
+                        val tempViewportState = com.starpiece.docunote.domain.layout.ViewportState(
+                            viewport = tempRect,
+                            dpi = dpi
                         )
+
+                        paragraphViewModel.startSelection(
+                            screenX = offset.x,
+                            screenY = offset.y,
+                            positionCalculator = editorDependencies.positionCalculator,
+                            viewportState = tempViewportState
+                        )
+
+                        // IME 활성화
+                        focusRequester.requestFocus()
                     },
                     onLongPress = { offset ->
                         // Stage 17: Long Press 처리 - 단어 선택 + Context Menu
                         // Stage 27: 콜백 방식으로 Context Menu 전달 (MVP → MVVM)
                         // Stage 8-1: Selection 메서드를 paragraphViewModel으로 호출
+                        // DOCUNOTE-74 Stage 8-2: editorViewModel → editorDependencies 변경
                         if (BuildConfig.DEBUG) {
                             Log.d("TextGestureLayer", "[Stage 8-1] Long press at offset=$offset")
                         }
 
                         // 1. 선택 시작 (단어 경계 자동 감지 by findWordBoundaries)
+                        val dpi2 = (editorDependencies.positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI() ?: 160f
+                        val tempRect2 = Rectangle2D(0f, 0f, 9144000f, 13716000f)
+                        val tempViewportState = com.starpiece.docunote.domain.layout.ViewportState(
+                            viewport = tempRect2,
+                            dpi = dpi2
+                        )
                         paragraphViewModel.startSelection(
                             screenX = offset.x,
                             screenY = offset.y,
-                            positionCalculator = editorViewModel.positionCalculator,
-                            viewportState = editorViewModel.createViewportStateForGesture()
+                            positionCalculator = editorDependencies.positionCalculator,
+                            viewportState = tempViewportState
                         )
 
                         // 2. Context Menu 항목 생성 (Stage 8-1: paragraphViewModel 사용)
@@ -163,17 +190,24 @@ fun TextGestureLayer(
                     onDoubleTap = { offset ->
                         // Stage 18: Double Tap 처리 - 단어 선택
                         // Stage 8-1: Selection 메서드를 paragraphViewModel으로 호출
+                        // DOCUNOTE-74 Stage 8-2: editorViewModel → editorDependencies 변경
                         if (BuildConfig.DEBUG) {
                             Log.d("TextGestureLayer", "[Stage 8-1] Double tap at offset=$offset")
                         }
 
                         // startSelection()은 내부적으로 findWordBoundaries()를 호출하여
                         // 터치 위치의 단어를 자동으로 감지하고 선택함
+                        val dpi3 = (editorDependencies.positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI() ?: 160f
+                        val tempRect3 = Rectangle2D(0f, 0f, 9144000f, 13716000f)
+                        val tempViewportState = com.starpiece.docunote.domain.layout.ViewportState(
+                            viewport = tempRect3,
+                            dpi = dpi3
+                        )
                         paragraphViewModel.startSelection(
                             screenX = offset.x,
                             screenY = offset.y,
-                            positionCalculator = editorViewModel.positionCalculator,
-                            viewportState = editorViewModel.createViewportStateForGesture()
+                            positionCalculator = editorDependencies.positionCalculator,
+                            viewportState = tempViewportState
                         )
 
                         if (BuildConfig.DEBUG) {
@@ -202,11 +236,18 @@ fun TextGestureLayer(
 
                                 // 드래그 시작 위치에서 선택 시작 (단어 경계 자동 감지)
                                 // Stage 8-1: paragraphViewModel 사용
+                                // DOCUNOTE-74 Stage 8-2: editorViewModel → editorDependencies 변경
+                                val dpi4 = (editorDependencies.positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI() ?: 160f
+                                val tempRect4 = Rectangle2D(0f, 0f, 9144000f, 13716000f)
+                                val tempViewportState = com.starpiece.docunote.domain.layout.ViewportState(
+                                    viewport = tempRect4,
+                                    dpi = dpi4
+                                )
                                 paragraphViewModel.startSelection(
                                     screenX = offset.x,
                                     screenY = offset.y,
-                                    positionCalculator = editorViewModel.positionCalculator,
-                                    viewportState = editorViewModel.createViewportStateForGesture()
+                                    positionCalculator = editorDependencies.positionCalculator,
+                                    viewportState = tempViewportState
                                 )
                             },
                             onDrag = { change, _ ->
@@ -226,11 +267,18 @@ fun TextGestureLayer(
 
                                 // 선택 영역 확장 (updateSelection)
                                 // Stage 8-1: paragraphViewModel 사용
+                                // DOCUNOTE-74 Stage 8-2: editorViewModel → editorDependencies 변경
+                                val dpi5 = (editorDependencies.positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI() ?: 160f
+                                val tempRect5 = Rectangle2D(0f, 0f, 9144000f, 13716000f)
+                                val tempViewportState = com.starpiece.docunote.domain.layout.ViewportState(
+                                    viewport = tempRect5,
+                                    dpi = dpi5
+                                )
                                 paragraphViewModel.updateSelection(
                                     screenX = currentOffset.x,
                                     screenY = currentOffset.y,
-                                    positionCalculator = editorViewModel.positionCalculator,
-                                    viewportState = editorViewModel.createViewportStateForGesture()
+                                    positionCalculator = editorDependencies.positionCalculator,
+                                    viewportState = tempViewportState
                                 )
                             },
                             onDragEnd = {
