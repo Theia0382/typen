@@ -551,40 +551,6 @@ class EditorViewModel(
         _cursorViewModel.setCursorByScreenTouch(screenX, screenY, viewportState)
 
     /**
-     * 커서를 왼쪽으로 한 문자 이동 (DOCUNOTE-64 Stage 2: CursorViewModel로 위임)
-     */
-    fun moveCursorLeft() = _cursorViewModel.moveCursorLeft()
-
-    /**
-     * 커서를 오른쪽으로 한 문자 이동 (DOCUNOTE-64 Stage 2: CursorViewModel로 위임)
-     */
-    fun moveCursorRight() = _cursorViewModel.moveCursorRight()
-
-    /**
-     * 커서를 위로 한 줄 이동 (DOCUNOTE-64 Stage 2: CursorViewModel로 위임)
-     *
-     * MVP Phase 1 간단한 구현:
-     * - 이전 Paragraph의 맨 앞(offset=0)으로 이동
-     * - 한 Paragraph = 한 줄로 간주
-     * - 첫 줄이면 이동하지 않음
-     *
-     * Phase 2: X 좌표 유지하며 정확한 위치로 이동
-     */
-    fun moveCursorUp() = _cursorViewModel.moveCursorUp()
-
-    /**
-     * 커서를 아래로 한 줄 이동 (DOCUNOTE-64 Stage 2: CursorViewModel로 위임)
-     *
-     * MVP Phase 1 간단한 구현:
-     * - 다음 Paragraph의 맨 앞(offset=0)으로 이동
-     * - 한 Paragraph = 한 줄로 간주
-     * - 마지막 줄이면 이동하지 않음
-     *
-     * Phase 2: X 좌표 유지하며 정확한 위치로 이동
-     */
-    fun moveCursorDown() = _cursorViewModel.moveCursorDown()
-
-    /**
      * 커서를 문서 끝으로 이동 (DOCUNOTE-88 Stage 4: CursorViewModel로 위임)
      */
     fun moveCursorToEnd() = _cursorViewModel.moveCursorToEnd()

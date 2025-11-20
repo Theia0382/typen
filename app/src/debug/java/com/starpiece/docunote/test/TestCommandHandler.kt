@@ -128,7 +128,7 @@ class TestCommandHandler private constructor(
      */
     fun moveCursorLeft() {
         scope.launch {
-            viewModel.moveCursorLeft()
+            viewModel.cursorViewModel.moveCursorLeft()
             Log.d(TAG, "moveCursorLeft")
         }
     }
@@ -138,7 +138,7 @@ class TestCommandHandler private constructor(
      */
     fun moveCursorRight() {
         scope.launch {
-            viewModel.moveCursorRight()
+            viewModel.cursorViewModel.moveCursorRight()
             Log.d(TAG, "moveCursorRight")
         }
     }
@@ -148,7 +148,7 @@ class TestCommandHandler private constructor(
      */
     fun moveCursorUp() {
         scope.launch {
-            viewModel.moveCursorUp()
+            viewModel.cursorViewModel.moveCursorUp()
             Log.d(TAG, "moveCursorUp")
         }
     }
@@ -158,7 +158,7 @@ class TestCommandHandler private constructor(
      */
     fun moveCursorDown() {
         scope.launch {
-            viewModel.moveCursorDown()
+            viewModel.cursorViewModel.moveCursorDown()
             Log.d(TAG, "moveCursorDown")
         }
     }

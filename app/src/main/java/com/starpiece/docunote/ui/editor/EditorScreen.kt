@@ -175,22 +175,22 @@ fun EditorScreen(
                     when (keyEvent.key) {
                         Key.DirectionLeft -> {
                             Log.d("EditorScreen", "Arrow LEFT detected, calling moveCursorLeft()")
-                            legacyViewModel.moveCursorLeft()
+                            cursorViewModel.moveCursorLeft()
                             true
                         }
                         Key.DirectionRight -> {
                             Log.d("EditorScreen", "Arrow RIGHT detected, calling moveCursorRight()")
-                            legacyViewModel.moveCursorRight()
+                            cursorViewModel.moveCursorRight()
                             true
                         }
                         Key.DirectionUp -> {
                             Log.d("EditorScreen", "Arrow UP detected, calling moveCursorUp()")
-                            legacyViewModel.moveCursorUp()
+                            cursorViewModel.moveCursorUp()
                             true
                         }
                         Key.DirectionDown -> {
                             Log.d("EditorScreen", "Arrow DOWN detected, calling moveCursorDown()")
-                            legacyViewModel.moveCursorDown()
+                            cursorViewModel.moveCursorDown()
                             true
                         }
                         Key.Backspace -> {
