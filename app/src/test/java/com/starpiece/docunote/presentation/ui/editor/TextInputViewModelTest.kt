@@ -9,7 +9,6 @@ import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.editor.model.DeleteDirection
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -49,11 +48,6 @@ class TextInputViewModelTest : BaseTest() {
     private lateinit var testScope: TestScope
     private lateinit var textInputViewModel: TextInputViewModel
 
-    private var cursorPositionUpdatedCount = 0
-    private var viewStateUpdatedCount = 0
-    private var composingTextUpdatedCount = 0
-    private var lastComposingText = ""
-
     @Before
     fun setUp() {
         // Mock dependencies
@@ -64,23 +58,10 @@ class TextInputViewModelTest : BaseTest() {
         val testDispatcher = StandardTestDispatcher()
         testScope = TestScope(testDispatcher)
 
-        // Reset callback counters
-        cursorPositionUpdatedCount = 0
-        viewStateUpdatedCount = 0
-        composingTextUpdatedCount = 0
-        lastComposingText = ""
-
-        // Create TextInputViewModel
+        // Create TextInputViewModel with new constructor signature
         textInputViewModel = TextInputViewModel(
             textEditorEngine = textEditorEngine,
-            layoutEngine = layoutEngine,
-            viewModelScope = testScope,
-            onCursorPositionUpdated = { cursorPositionUpdatedCount++ },
-            onViewStateUpdated = { viewStateUpdatedCount++ },
-            onComposingTextUpdated = { text ->
-                composingTextUpdatedCount++
-                lastComposingText = text
-            }
+            layoutEngine = layoutEngine
         )
 
         // Mock document
