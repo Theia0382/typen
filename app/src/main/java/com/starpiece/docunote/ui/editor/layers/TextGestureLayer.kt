@@ -18,10 +18,11 @@ import androidx.compose.ui.zIndex
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
+import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
 import com.starpiece.docunote.presentation.ui.editor.util.EditorGestureHandlers
 
 /**
- * Text Gesture Layer (DOCUNOTE-88 Stage 16-18, Stage 20, Stage 21, Stage 25; DOCUNOTE-90 Stage 27)
+ * Text Gesture Layer (DOCUNOTE-88 Stage 16-18, Stage 20, Stage 21, Stage 25; DOCUNOTE-90 Stage 27; DOCUNOTE-74 Stage 8-1)
  *
  * Z-order 4f에서 모든 텍스트 관련 제스처 처리.
  * BasicTextField는 off-screen으로 이동하여 IME 전용으로 사용.
@@ -39,9 +40,10 @@ import com.starpiece.docunote.presentation.ui.editor.util.EditorGestureHandlers
  *
  * Architecture:
  * - Presentation Layer의 UI 컴포넌트
- * - EditorViewModel에 대한 의존성만 가짐
+ * - EditorViewModel과 ParagraphViewModel에 대한 의존성 가짐
  * - MVVM 패턴 유지 (View → ViewModel → Compose)
  * - Stage 27: android.view.View 의존성 제거, 콜백 방식으로 리팩토링
+ * - Stage 8-1: Selection/Clipboard 로직을 ParagraphViewModel으로 분리
  *
  * Stage 17 Implementation:
  * - Tap: setCursorByScreenTouch() + focusRequester.requestFocus()
@@ -75,7 +77,13 @@ import com.starpiece.docunote.presentation.ui.editor.util.EditorGestureHandlers
  * - EditorCanvas의 State를 통해 Context Menu 관리 (MVVM)
  * - Unidirectional Data Flow: 하위 → 상위 (콜백), 상위 → 하위 (State)
  *
- * @param editorViewModel Editor ViewModel (커서 이동, 선택 영역 관리)
+ * Stage 8-1 Implementation (Selection/Clipboard 메서드 분리):
+ * - ParagraphViewModel 파라미터 추가
+ * - Selection 메서드 호출을 paragraphViewModel으로 이동
+ * - Context Menu 항목 생성 시 paragraphViewModel 상태 확인
+ *
+ * @param editorViewModel Editor ViewModel (좌표 변환, viewport 관리)
+ * @param paragraphViewModel Paragraph ViewModel (선택 영역 관리)
  * @param inputMode 현재 입력 모드 (TextInput 또는 HandwritingInput)
  * @param focusRequester BasicTextField에 focus 요청 (Stage 17, Stage 25에서 사용)
  * @param onShowContextMenu Context Menu 표시 콜백 (Stage 27: MVP → MVVM)
@@ -84,6 +92,7 @@ import com.starpiece.docunote.presentation.ui.editor.util.EditorGestureHandlers
 @Composable
 fun TextGestureLayer(
     editorViewModel: EditorViewModel,
+    paragraphViewModel: ParagraphViewModel,
     inputMode: InputMode,
     focusRequester: FocusRequester,
     onShowContextMenu: (Offset, List<com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem>) -> Unit,
@@ -108,31 +117,39 @@ fun TextGestureLayer(
                 detectTapGestures(
                     onTap = { offset ->
                         // Stage 17, Stage 25: Tap 처리 - 공용 핸들러 사용 (DRY)
+                        // Stage 8-1: CursorViewModel 파라미터 추가
                         if (BuildConfig.DEBUG) {
-                            Log.d("TextGestureLayer", "[Stage 25] Tap at offset=$offset (using shared handler)")
+                            Log.d("TextGestureLayer", "[Stage 8-1] Tap at offset=$offset (using shared handler)")
                         }
 
                         // Stage 25: EditorGestureHandlers.handleTap() 사용
+                        // Stage 8-1: CursorViewModel 전달
                         // 커서 이동 + IME 활성화 + Context Menu 숨김
-                        EditorGestureHandlers.handleTap(offset, editorViewModel, focusRequester)
+                        EditorGestureHandlers.handleTap(
+                            offset = offset,
+                            cursorViewModel = editorViewModel.cursorViewModel,
+                            editorViewModel = editorViewModel,
+                            focusRequester = focusRequester
+                        )
                     },
                     onLongPress = { offset ->
                         // Stage 17: Long Press 처리 - 단어 선택 + Context Menu
                         // Stage 27: 콜백 방식으로 Context Menu 전달 (MVP → MVVM)
+                        // Stage 8-1: Selection 메서드를 paragraphViewModel으로 호출
                         if (BuildConfig.DEBUG) {
-                            Log.d("TextGestureLayer", "[Stage 27] Long press at offset=$offset")
+                            Log.d("TextGestureLayer", "[Stage 8-1] Long press at offset=$offset")
                         }
 
                         // 1. 선택 시작 (단어 경계 자동 감지 by findWordBoundaries)
-                        editorViewModel.startSelection(
+                        paragraphViewModel.startSelection(
                             screenX = offset.x,
                             screenY = offset.y,
                             positionCalculator = editorViewModel.positionCalculator,
                             viewportState = editorViewModel.createViewportStateForGesture()
                         )
 
-                        // 2. Context Menu 항목 생성
-                        val menuItems = buildContextMenuItems(editorViewModel)
+                        // 2. Context Menu 항목 생성 (Stage 8-1: paragraphViewModel 사용)
+                        val menuItems = buildContextMenuItems(paragraphViewModel)
 
                         // 3. Stage 27: 콜백을 통해 Context Menu 표시 요청
                         // - anchorView 의존성 제거
@@ -140,18 +157,19 @@ fun TextGestureLayer(
                         onShowContextMenu(offset, menuItems)
 
                         if (BuildConfig.DEBUG) {
-                            Log.d("TextGestureLayer", "[Stage 27] Selection started, context menu callback invoked with ${menuItems.size} items")
+                            Log.d("TextGestureLayer", "[Stage 8-1] Selection started, context menu callback invoked with ${menuItems.size} items")
                         }
                     },
                     onDoubleTap = { offset ->
                         // Stage 18: Double Tap 처리 - 단어 선택
+                        // Stage 8-1: Selection 메서드를 paragraphViewModel으로 호출
                         if (BuildConfig.DEBUG) {
-                            Log.d("TextGestureLayer", "[Stage 18] Double tap at offset=$offset")
+                            Log.d("TextGestureLayer", "[Stage 8-1] Double tap at offset=$offset")
                         }
 
                         // startSelection()은 내부적으로 findWordBoundaries()를 호출하여
                         // 터치 위치의 단어를 자동으로 감지하고 선택함
-                        editorViewModel.startSelection(
+                        paragraphViewModel.startSelection(
                             screenX = offset.x,
                             screenY = offset.y,
                             positionCalculator = editorViewModel.positionCalculator,
@@ -159,7 +177,7 @@ fun TextGestureLayer(
                         )
 
                         if (BuildConfig.DEBUG) {
-                            Log.d("TextGestureLayer", "[Stage 18] Word selected at $offset")
+                            Log.d("TextGestureLayer", "[Stage 8-1] Word selected at $offset")
                         }
                     }
                 )
@@ -179,11 +197,12 @@ fun TextGestureLayer(
                                 lastDragEventTime.value = now
 
                                 if (BuildConfig.DEBUG) {
-                                    Log.d("TextGestureLayer", "[Stage 21] Drag started at: $offset, time=$now")
+                                    Log.d("TextGestureLayer", "[Stage 8-1] Drag started at: $offset, time=$now")
                                 }
 
                                 // 드래그 시작 위치에서 선택 시작 (단어 경계 자동 감지)
-                                editorViewModel.startSelection(
+                                // Stage 8-1: paragraphViewModel 사용
+                                paragraphViewModel.startSelection(
                                     screenX = offset.x,
                                     screenY = offset.y,
                                     positionCalculator = editorViewModel.positionCalculator,
@@ -197,7 +216,7 @@ fun TextGestureLayer(
                                 lastDragEventTime.value = now
 
                                 if (BuildConfig.DEBUG) {
-                                    Log.d("TextGestureLayer", "[Stage 21] onDrag delta: ${deltaTime}ms, position: ${change.position}")
+                                    Log.d("TextGestureLayer", "[Stage 8-1] onDrag delta: ${deltaTime}ms, position: ${change.position}")
                                 }
 
                                 // Stage 18: Drag 중 - 선택 영역 확장
@@ -206,7 +225,8 @@ fun TextGestureLayer(
                                 val currentOffset = change.position
 
                                 // 선택 영역 확장 (updateSelection)
-                                editorViewModel.updateSelection(
+                                // Stage 8-1: paragraphViewModel 사용
+                                paragraphViewModel.updateSelection(
                                     screenX = currentOffset.x,
                                     screenY = currentOffset.y,
                                     positionCalculator = editorViewModel.positionCalculator,
@@ -238,38 +258,41 @@ fun TextGestureLayer(
 }
 
 /**
- * Context Menu 항목 생성 (Stage 27, Stage 35)
+ * Context Menu 항목 생성 (Stage 27, Stage 35, Stage 8-1)
  *
- * 현재 EditorViewModel 상태를 기반으로 활성화/비활성화된
+ * 현재 ParagraphViewModel 상태를 기반으로 활성화/비활성화된
  * Context Menu 항목 리스트를 생성합니다.
  *
  * Stage 35: Cut MenuItem 추가 (표준 순서: Cut, Copy, Paste, Delete)
+ * Stage 8-1: ParagraphViewModel 사용 (EditorViewModel에서 마이그레이션)
  *
- * @param editorViewModel 에디터 ViewModel (선택 상태, 클립보드 상태 확인)
+ * @param paragraphViewModel 단락 ViewModel (선택 상태, 클립보드 상태 확인)
  * @return Context Menu 항목 리스트
  */
 private fun buildContextMenuItems(
-    editorViewModel: EditorViewModel
+    paragraphViewModel: ParagraphViewModel
 ): List<com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem> {
     val items = mutableListOf<com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem>()
 
     // Stage 35: Cut (선택 영역 있을 때 활성화)
+    // Stage 8-1: paragraphViewModel 사용
     items.add(
         com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem(
             id = "cut",
             title = "잘라내기",
             action = com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Cut,
-            isEnabled = editorViewModel.canCopy() && editorViewModel.canDelete()
+            isEnabled = paragraphViewModel.canCopy() && paragraphViewModel.canDelete()
         )
     )
 
     // Copy (선택 영역 있을 때 활성화)
+    // Stage 8-1: paragraphViewModel 사용
     items.add(
         com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem(
             id = "copy",
             title = "복사",
             action = com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Copy,
-            isEnabled = editorViewModel.canCopy()
+            isEnabled = paragraphViewModel.canCopy()
         )
     )
 
@@ -279,17 +302,18 @@ private fun buildContextMenuItems(
             id = "paste",
             title = "붙여넣기",
             action = com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Paste,
-            isEnabled = editorViewModel.canPaste()
+            isEnabled = false // Stage 8-1: 임시로 false (클립보드 매니저 없음)
         )
     )
 
     // Delete (선택 영역 있을 때 활성화)
+    // Stage 8-1: paragraphViewModel 사용
     items.add(
         com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem(
             id = "delete",
             title = "삭제",
             action = com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Delete,
-            isEnabled = editorViewModel.canDelete()
+            isEnabled = paragraphViewModel.canDelete()
         )
     )
 

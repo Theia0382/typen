@@ -317,9 +317,11 @@ fun EditorCanvas(
         // Stage 35: inputMode 파라미터 우선 사용
         // Stage 38: inputMode를 TextGestureLayer에 명시적으로 전달
         // Stage 27: anchorView 제거, onShowContextMenu 콜백 전달 (MVP → MVVM)
+        // Stage 8-1: paragraphViewModel 파라미터 추가
         if (inputMode == com.starpiece.docunote.presentation.input.InputMode.TextInput) {
             TextGestureLayer(
                 editorViewModel = editorViewModel,
+                paragraphViewModel = editorViewModel.paragraphViewModel,
                 inputMode = inputMode,
                 focusRequester = focusRequester,
                 onShowContextMenu = onShowContextMenu,

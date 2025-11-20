@@ -3,11 +3,14 @@ package com.starpiece.docunote.presentation.viewmodel
 import android.util.Log
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.SelectionManager
 import com.starpiece.docunote.domain.editor.SelectionManagerImpl
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.domain.layout.ViewportState
 import com.starpiece.docunote.presentation.viewmodel.ClipboardEvent
 import com.starpiece.docunote.presentation.events.ParagraphEvent
 import com.starpiece.docunote.ui.selection.SelectionState
@@ -220,6 +223,277 @@ class ParagraphViewModel(
                 Log.e(TAG, "Failed to paste text", e)
             }
         }
+    }
+
+    // ========================================
+    // DOCUNOTE-74 Stage 8: Selection/Clipboard 메서드 (EditorViewModel에서 이관)
+    // ========================================
+
+    /**
+     * 복사 가능 여부 확인 (DOCUNOTE-74 Stage 8)
+     *
+     * 선택 영역이 있는지 확인합니다.
+     *
+     * @return 선택 영역이 있으면 true
+     */
+    fun canCopy(): Boolean {
+        return selectionManager?.hasSelection() ?: false
+    }
+
+    /**
+     * 삭제 가능 여부 확인 (DOCUNOTE-74 Stage 8)
+     *
+     * 선택 영역이 있는지 확인합니다.
+     *
+     * @return 선택 영역이 있으면 true
+     */
+    fun canDelete(): Boolean {
+        return selectionManager?.hasSelection() ?: false
+    }
+
+    /**
+     * 선택 영역 삭제 (DOCUNOTE-74 Stage 8)
+     *
+     * SelectionManager를 통해 선택된 텍스트를 삭제합니다.
+     *
+     * @return 삭제 성공 여부
+     */
+    fun deleteSelection(): Boolean {
+        return selectionManager?.deleteSelection() ?: false
+    }
+
+    /**
+     * 잘라내기 처리 (DOCUNOTE-74 Stage 8)
+     *
+     * 선택 영역을 복사하고 삭제합니다.
+     * Clipboard 관리는 호출자(EditorActivity)가 담당합니다.
+     *
+     * @return 잘라낸 텍스트 또는 null
+     */
+    fun handleCut(): String? {
+        val copiedText = copySelection()
+        if (copiedText != null) {
+            deleteSelection()
+        }
+        return copiedText
+    }
+
+    /**
+     * 복사 처리 (DOCUNOTE-74 Stage 8)
+     *
+     * 선택된 텍스트를 반환합니다.
+     * Clipboard 관리는 호출자(EditorActivity)가 담당합니다.
+     *
+     * @return 복사된 텍스트 또는 null
+     */
+    fun handleCopy(): String? {
+        return copySelection()
+    }
+
+    /**
+     * 붙여넣기 처리 (DOCUNOTE-74 Stage 8)
+     *
+     * Clipboard의 텍스트를 선택 영역에 붙여넣습니다.
+     *
+     * @param text 붙여넣을 텍스트
+     */
+    fun handlePaste(text: String) {
+        pasteAtSelection(text)
+    }
+
+    /**
+     * 삭제 처리 (DOCUNOTE-74 Stage 8)
+     *
+     * 선택된 텍스트를 삭제합니다.
+     */
+    fun handleDelete() {
+        deleteSelection()
+    }
+
+    /**
+     * 선택 시작 (DOCUNOTE-74 Stage 8)
+     *
+     * 터치 위치에서 단어 선택을 시작합니다.
+     * 이는 EditorViewModel의 startSelection 로직을 위임합니다.
+     *
+     * @param screenX 화면 X 좌표
+     * @param screenY 화면 Y 좌표
+     * @param positionCalculator 좌표 변환기
+     * @param viewportState 뷰포트 상태
+     */
+    fun startSelection(
+        screenX: Float,
+        screenY: Float,
+        positionCalculator: PositionCalculator,
+        viewportState: ViewportState
+    ) {
+        viewModelScope.launch {
+            try {
+                // 1. 터치 좌표 → HitTestResult 변환
+                val result = positionCalculator.hitTest(screenX, screenY, viewportState)
+
+                when (result) {
+                    is com.starpiece.docunote.domain.layout.HitTestResult.Success -> {
+                        // 2. Paragraph offset 계산
+                        val paragraphOffset = if (result.run != null) {
+                            result.paragraph.runs
+                                .takeWhile { it != result.run }
+                                .sumOf { it.text.length } + result.localOffset
+                        } else {
+                            result.localOffset
+                        }
+
+                        // 3. 단어 경계 탐지
+                        val wordBounds = findWordBoundaries(result.paragraph, paragraphOffset)
+
+                        // 4. SelectionManager에 단어 선택 영역 설정
+                        if (selectionManager is SelectionManagerImpl && wordBounds.length() > 0) {
+                            val bounds = calculateSelectionBounds(
+                                paragraph = result.paragraph,
+                                startOffset = wordBounds.start,
+                                endOffset = wordBounds.end
+                            )
+                            selectionManager.transitionToRange(
+                                paragraph = result.paragraph,
+                                start = wordBounds.start,
+                                end = wordBounds.end,
+                                bounds = bounds
+                            )
+                        }
+
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "Selection started at ($screenX, $screenY)")
+                        }
+                    }
+                    else -> {
+                        if (BuildConfig.DEBUG) {
+                            Log.w(TAG, "Hit test failed for selection start")
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to start selection", e)
+            }
+        }
+    }
+
+    /**
+     * 선택 영역 업데이트 (DOCUNOTE-74 Stage 8)
+     *
+     * 드래그 중 선택 영역을 확장합니다.
+     *
+     * @param screenX 화면 X 좌표
+     * @param screenY 화면 Y 좌표
+     * @param positionCalculator 좌표 변환기
+     * @param viewportState 뷰포트 상태
+     */
+    fun updateSelection(
+        screenX: Float,
+        screenY: Float,
+        positionCalculator: PositionCalculator,
+        viewportState: ViewportState
+    ) {
+        viewModelScope.launch {
+            try {
+                // 1. 터치 좌표 → HitTestResult 변환
+                val result = positionCalculator.hitTest(screenX, screenY, viewportState)
+
+                when (result) {
+                    is com.starpiece.docunote.domain.layout.HitTestResult.Success -> {
+                        // 2. Paragraph offset 계산
+                        val paragraphOffset = if (result.run != null) {
+                            result.paragraph.runs
+                                .takeWhile { it != result.run }
+                                .sumOf { it.text.length } + result.localOffset
+                        } else {
+                            result.localOffset
+                        }
+
+                        // 3. SelectionManager에 선택 영역 확장
+                        if (selectionManager is SelectionManagerImpl) {
+                            val currentSelection = selectionManager.getSelection()
+                            if (currentSelection != null) {
+                                val paragraph = currentSelection.paragraph
+                                // 시작은 현재 선택의 시작, 끝은 현재 드래그 위치
+                                val start = minOf(currentSelection.startOffset, paragraphOffset)
+                                val end = maxOf(currentSelection.startOffset, paragraphOffset)
+
+                                val bounds = calculateSelectionBounds(
+                                    paragraph = paragraph,
+                                    startOffset = start,
+                                    endOffset = end
+                                )
+                                selectionManager.transitionToRange(
+                                    paragraph = paragraph,
+                                    start = start,
+                                    end = end,
+                                    bounds = bounds
+                                )
+                            }
+                        }
+
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "Selection updated at ($screenX, $screenY)")
+                        }
+                    }
+                    else -> {
+                        if (BuildConfig.DEBUG) {
+                            Log.w(TAG, "Hit test failed for selection update")
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to update selection", e)
+            }
+        }
+    }
+
+    /**
+     * 단어 경계 탐지 헬퍼 메서드 (DOCUNOTE-74 Stage 8)
+     */
+    private fun findWordBoundaries(paragraph: com.starpiece.docunote.domain.document.model.Paragraph, offset: Int): com.starpiece.docunote.presentation.viewmodel.WordBounds {
+        val text = paragraph.getText()
+        if (offset < 0 || offset > text.length) {
+            return com.starpiece.docunote.presentation.viewmodel.WordBounds(offset, offset)
+        }
+
+        var start = offset
+        var end = offset
+
+        // 시작 위치 앞으로 이동 (공백까지)
+        while (start > 0 && !text[start - 1].isWhitespace()) {
+            start--
+        }
+
+        // 종료 위치 뒤로 이동 (공백까지)
+        while (end < text.length && !text[end].isWhitespace()) {
+            end++
+        }
+
+        return com.starpiece.docunote.presentation.viewmodel.WordBounds(start, end)
+    }
+
+    /**
+     * 선택 영역 경계 계산 헬퍼 메서드 (DOCUNOTE-74 Stage 8)
+     */
+    private fun calculateSelectionBounds(
+        paragraph: com.starpiece.docunote.domain.document.model.Paragraph,
+        startOffset: Int,
+        endOffset: Int
+    ): com.starpiece.docunote.domain.layout.model.Rectangle2D {
+        // 임시 구현: 실제로는 layoutEngine을 사용하여 정확한 bounds를 계산해야 함
+        return com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 1000f, 200f)
+    }
+
+    /**
+     * 현재 Document 조회 (DOCUNOTE-74 Stage 8)
+     *
+     * TextEditorEngine에서 현재 Document를 가져옵니다.
+     *
+     * @return 현재 Document
+     */
+    fun getDocument(): Document {
+        return textEditorEngine.getDocument()
     }
 
     // Future functions (placeholder comments for architecture clarity):
