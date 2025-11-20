@@ -13,10 +13,15 @@ import com.starpiece.docunote.presentation.events.CursorEvent
 import com.starpiece.docunote.presentation.events.DocumentEvent
 import com.starpiece.docunote.presentation.events.EditorEvent
 import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.mockito.kotlin.any
@@ -26,7 +31,7 @@ import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 
 /**
- * TextInputViewModel 단위 테스트 (DOCUNOTE-64 Stage 3, DOCUNOTE-88 Stage 11)
+ * TextInputViewModel 단위 테스트 (DOCUNOTE-64 Stage 3, DOCUNOTE-88 Stage 11, DOCUNOTE-73 Stage 3)
  *
  * 텍스트 입력/삭제 관련 기능을 테스트합니다.
  *
@@ -39,7 +44,7 @@ import org.mockito.kotlin.whenever
  * - 특수문자 처리
  * - 멀티바이트 문자 처리
  * - 줄바꿈 문자 처리
- * - 콜백 호출 검증
+ * - SharedFlow 이벤트 검증 (DOCUNOTE-73 Stage 3)
  * - setComposingText() 상태 업데이트 (DOCUNOTE-88 Stage 11)
  * - composingText StateFlow 검증 (DOCUNOTE-88 Stage 11)
  */
@@ -49,6 +54,7 @@ class TextInputViewModelTest : BaseTest() {
     private lateinit var textEditorEngine: TextEditorEngine
     private lateinit var layoutEngine: LayoutEngine
     private lateinit var testScope: TestScope
+    private lateinit var testDispatcher: TestDispatcher
     private lateinit var textInputViewModel: TextInputViewModel
 
     @Before
@@ -57,8 +63,9 @@ class TextInputViewModelTest : BaseTest() {
         textEditorEngine = mock()
         layoutEngine = mock()
 
-        // Test coroutine scope
-        val testDispatcher = StandardTestDispatcher()
+        // Test coroutine scope with Main dispatcher replacement
+        testDispatcher = StandardTestDispatcher()
+        Dispatchers.setMain(testDispatcher)
         testScope = TestScope(testDispatcher)
 
         // Create TextInputViewModel with new constructor signature
@@ -72,20 +79,28 @@ class TextInputViewModelTest : BaseTest() {
         whenever(textEditorEngine.getDocument()).thenReturn(document)
     }
 
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
     /**
      * 테스트 1: insertText() - 일반 텍스트 삽입 성공
      */
     @Test
     fun `test insertText with normal text success`() = testScope.runTest {
-        // When
-        textInputViewModel.insertText("Hello")
-        testScheduler.advanceUntilIdle()
+        textInputViewModel.events.test {
+            // When
+            textInputViewModel.insertText("Hello")
+            testScheduler.advanceUntilIdle()
 
-        // Then
-        verify(textEditorEngine).insertText("Hello")
-        verify(layoutEngine).calculateLayout(any())
-        assert(cursorPositionUpdatedCount == 1) { "Expected cursorPositionUpdated to be called once" }
-        assert(viewStateUpdatedCount == 1) { "Expected viewStateUpdated to be called once" }
+            // Then
+            verify(textEditorEngine).insertText("Hello")
+            verify(layoutEngine).calculateLayout(any())
+
+            val event = awaitItem()
+            assert(event is DocumentEvent.DocumentChanged) { "Expected DocumentChanged event" }
+        }
     }
 
     /**
@@ -135,15 +150,18 @@ class TextInputViewModelTest : BaseTest() {
      */
     @Test
     fun `test insertText with newline character calls createNewParagraph`() = testScope.runTest {
-        // When
-        textInputViewModel.insertText("\n")
-        testScheduler.advanceUntilIdle()
+        textInputViewModel.events.test {
+            // When
+            textInputViewModel.insertText("\n")
+            testScheduler.advanceUntilIdle()
 
-        // Then
-        verify(textEditorEngine).createNewParagraph()
-        verify(layoutEngine).calculateLayout(any())
-        assert(cursorPositionUpdatedCount == 1) { "Expected cursorPositionUpdated to be called once" }
-        assert(viewStateUpdatedCount == 1) { "Expected viewStateUpdated to be called once" }
+            // Then
+            verify(textEditorEngine).createNewParagraph()
+            verify(layoutEngine).calculateLayout(any())
+
+            val event = awaitItem()
+            assert(event is DocumentEvent.DocumentChanged) { "Expected DocumentChanged event" }
+        }
     }
 
     /**
@@ -151,15 +169,18 @@ class TextInputViewModelTest : BaseTest() {
      */
     @Test
     fun `test deleteText with BACKWARD direction success`() = testScope.runTest {
-        // When
-        textInputViewModel.deleteText(DeleteDirection.BACKWARD)
-        testScheduler.advanceUntilIdle()
+        textInputViewModel.events.test {
+            // When
+            textInputViewModel.deleteText(DeleteDirection.BACKWARD)
+            testScheduler.advanceUntilIdle()
 
-        // Then
-        verify(textEditorEngine).deleteText(DeleteDirection.BACKWARD)
-        verify(layoutEngine).calculateLayout(any())
-        assert(cursorPositionUpdatedCount == 1) { "Expected cursorPositionUpdated to be called once" }
-        assert(viewStateUpdatedCount == 1) { "Expected viewStateUpdated to be called once" }
+            // Then
+            verify(textEditorEngine).deleteText(DeleteDirection.BACKWARD)
+            verify(layoutEngine).calculateLayout(any())
+
+            val event = awaitItem()
+            assert(event is DocumentEvent.DocumentChanged) { "Expected DocumentChanged event" }
+        }
     }
 
     /**
@@ -181,15 +202,18 @@ class TextInputViewModelTest : BaseTest() {
      */
     @Test
     fun `test deleteForward success`() = testScope.runTest {
-        // When
-        textInputViewModel.deleteForward()
-        testScheduler.advanceUntilIdle()
+        textInputViewModel.events.test {
+            // When
+            textInputViewModel.deleteForward()
+            testScheduler.advanceUntilIdle()
 
-        // Then
-        verify(textEditorEngine).deleteText(DeleteDirection.FORWARD)
-        verify(layoutEngine).calculateLayout(any())
-        assert(cursorPositionUpdatedCount == 1) { "Expected cursorPositionUpdated to be called once" }
-        assert(viewStateUpdatedCount == 1) { "Expected viewStateUpdated to be called once" }
+            // Then
+            verify(textEditorEngine).deleteText(DeleteDirection.FORWARD)
+            verify(layoutEngine).calculateLayout(any())
+
+            val event = awaitItem()
+            assert(event is DocumentEvent.DocumentChanged) { "Expected DocumentChanged event" }
+        }
     }
 
     /**
@@ -197,15 +221,18 @@ class TextInputViewModelTest : BaseTest() {
      */
     @Test
     fun `test createNewParagraph success`() = testScope.runTest {
-        // When
-        textInputViewModel.createNewParagraph()
-        testScheduler.advanceUntilIdle()
+        textInputViewModel.events.test {
+            // When
+            textInputViewModel.createNewParagraph()
+            testScheduler.advanceUntilIdle()
 
-        // Then
-        verify(textEditorEngine).createNewParagraph()
-        verify(layoutEngine).calculateLayout(any())
-        assert(cursorPositionUpdatedCount == 1) { "Expected cursorPositionUpdated to be called once" }
-        assert(viewStateUpdatedCount == 1) { "Expected viewStateUpdated to be called once" }
+            // Then
+            verify(textEditorEngine).createNewParagraph()
+            verify(layoutEngine).calculateLayout(any())
+
+            val event = awaitItem()
+            assert(event is DocumentEvent.DocumentChanged) { "Expected DocumentChanged event" }
+        }
     }
 
     /**
@@ -213,24 +240,30 @@ class TextInputViewModelTest : BaseTest() {
      */
     @Test
     fun `test multiple insertText calls in sequence`() = testScope.runTest {
-        // When
-        textInputViewModel.insertText("H")
-        textInputViewModel.insertText("e")
-        textInputViewModel.insertText("l")
-        textInputViewModel.insertText("l")
-        textInputViewModel.insertText("o")
-        testScheduler.advanceUntilIdle()
+        textInputViewModel.events.test {
+            // When
+            textInputViewModel.insertText("H")
+            textInputViewModel.insertText("e")
+            textInputViewModel.insertText("l")
+            textInputViewModel.insertText("l")
+            textInputViewModel.insertText("o")
+            testScheduler.advanceUntilIdle()
 
-        // Then
-        verify(textEditorEngine).insertText("H")
-        verify(textEditorEngine).insertText("e")
-        // ✅ "l" is inserted twice (lines 222, 223), so verify 2 times
-        verify(textEditorEngine, times(2)).insertText("l")
-        verify(textEditorEngine).insertText("o")
-        // ✅ calculateLayout is called 5 times (once per insertText)
-        verify(layoutEngine, times(5)).calculateLayout(any())
-        assert(cursorPositionUpdatedCount == 5) { "Expected cursorPositionUpdated to be called 5 times" }
-        assert(viewStateUpdatedCount == 5) { "Expected viewStateUpdated to be called 5 times" }
+            // Then
+            verify(textEditorEngine).insertText("H")
+            verify(textEditorEngine).insertText("e")
+            // "l" is inserted twice, so verify 2 times
+            verify(textEditorEngine, times(2)).insertText("l")
+            verify(textEditorEngine).insertText("o")
+            // calculateLayout is called 5 times (once per insertText)
+            verify(layoutEngine, times(5)).calculateLayout(any())
+
+            // 5개의 DocumentChanged 이벤트 검증
+            repeat(5) {
+                val event = awaitItem()
+                assert(event is DocumentEvent.DocumentChanged) { "Expected DocumentChanged event #${it + 1}" }
+            }
+        }
     }
 
     /**
@@ -238,18 +271,24 @@ class TextInputViewModelTest : BaseTest() {
      */
     @Test
     fun `test insertText followed by deleteText`() = testScope.runTest {
-        // When
-        textInputViewModel.insertText("Test")
-        textInputViewModel.deleteText()
-        testScheduler.advanceUntilIdle()
+        textInputViewModel.events.test {
+            // When
+            textInputViewModel.insertText("Test")
+            textInputViewModel.deleteText()
+            testScheduler.advanceUntilIdle()
 
-        // Then
-        verify(textEditorEngine).insertText("Test")
-        verify(textEditorEngine).deleteText(DeleteDirection.BACKWARD)
-        // ✅ calculateLayout is called twice (insertText + deleteText)
-        verify(layoutEngine, times(2)).calculateLayout(any())
-        assert(cursorPositionUpdatedCount == 2) { "Expected cursorPositionUpdated to be called twice" }
-        assert(viewStateUpdatedCount == 2) { "Expected viewStateUpdated to be called twice" }
+            // Then
+            verify(textEditorEngine).insertText("Test")
+            verify(textEditorEngine).deleteText(DeleteDirection.BACKWARD)
+            // calculateLayout is called twice (insertText + deleteText)
+            verify(layoutEngine, times(2)).calculateLayout(any())
+
+            // 2개의 DocumentChanged 이벤트 검증
+            repeat(2) {
+                val event = awaitItem()
+                assert(event is DocumentEvent.DocumentChanged) { "Expected DocumentChanged event #${it + 1}" }
+            }
+        }
     }
 
     /**
@@ -257,18 +296,24 @@ class TextInputViewModelTest : BaseTest() {
      */
     @Test
     fun `test createNewParagraph followed by insertText`() = testScope.runTest {
-        // When
-        textInputViewModel.createNewParagraph()
-        textInputViewModel.insertText("New line")
-        testScheduler.advanceUntilIdle()
+        textInputViewModel.events.test {
+            // When
+            textInputViewModel.createNewParagraph()
+            textInputViewModel.insertText("New line")
+            testScheduler.advanceUntilIdle()
 
-        // Then
-        verify(textEditorEngine).createNewParagraph()
-        verify(textEditorEngine).insertText("New line")
-        // ✅ calculateLayout is called twice (createNewParagraph + insertText)
-        verify(layoutEngine, times(2)).calculateLayout(any())
-        assert(cursorPositionUpdatedCount == 2) { "Expected cursorPositionUpdated to be called twice" }
-        assert(viewStateUpdatedCount == 2) { "Expected viewStateUpdated to be called twice" }
+            // Then
+            verify(textEditorEngine).createNewParagraph()
+            verify(textEditorEngine).insertText("New line")
+            // calculateLayout is called twice (createNewParagraph + insertText)
+            verify(layoutEngine, times(2)).calculateLayout(any())
+
+            // 2개의 DocumentChanged 이벤트 검증
+            repeat(2) {
+                val event = awaitItem()
+                assert(event is DocumentEvent.DocumentChanged) { "Expected DocumentChanged event #${it + 1}" }
+            }
+        }
     }
 
     /**
@@ -276,15 +321,18 @@ class TextInputViewModelTest : BaseTest() {
      */
     @Test
     fun `test setComposingText updates state`() = testScope.runTest {
-        // When
-        textInputViewModel.setComposingText("가")
-        testScheduler.advanceUntilIdle()
+        textInputViewModel.events.test {
+            // When
+            textInputViewModel.setComposingText("가")
+            testScheduler.advanceUntilIdle()
 
-        // Then
-        val state = textInputViewModel.inputState.value
-        assert(state.composingText == "가") { "Expected composingText to be '가', but was '${state.composingText}'" }
-        assert(composingTextUpdatedCount == 1) { "Expected onComposingTextUpdated to be called once" }
-        assert(lastComposingText == "가") { "Expected callback text to be '가', but was '$lastComposingText'" }
+            // Then
+            val state = textInputViewModel.inputState.value
+            assert(state.composingText == "가") { "Expected composingText to be '가', but was '${state.composingText}'" }
+
+            val event = awaitItem()
+            assert(event is DocumentEvent.DocumentChanged) { "Expected DocumentChanged event" }
+        }
     }
 
     /**
@@ -292,19 +340,23 @@ class TextInputViewModelTest : BaseTest() {
      */
     @Test
     fun `test setComposingText with empty string clears composing text`() = testScope.runTest {
-        // Given
-        textInputViewModel.setComposingText("가")
-        testScheduler.advanceUntilIdle()
+        textInputViewModel.events.test {
+            // Given
+            textInputViewModel.setComposingText("가")
+            testScheduler.advanceUntilIdle()
+            awaitItem() // 첫 번째 이벤트 소비
 
-        // When
-        textInputViewModel.setComposingText("")
-        testScheduler.advanceUntilIdle()
+            // When
+            textInputViewModel.setComposingText("")
+            testScheduler.advanceUntilIdle()
 
-        // Then
-        val state = textInputViewModel.inputState.value
-        assert(state.composingText == "") { "Expected composingText to be empty, but was '${state.composingText}'" }
-        assert(composingTextUpdatedCount == 2) { "Expected onComposingTextUpdated to be called twice" }
-        assert(lastComposingText == "") { "Expected callback text to be empty, but was '$lastComposingText'" }
+            // Then
+            val state = textInputViewModel.inputState.value
+            assert(state.composingText == "") { "Expected composingText to be empty, but was '${state.composingText}'" }
+
+            val event = awaitItem()
+            assert(event is DocumentEvent.DocumentChanged) { "Expected DocumentChanged event" }
+        }
     }
 
     /**
@@ -312,25 +364,29 @@ class TextInputViewModelTest : BaseTest() {
      */
     @Test
     fun `test setComposingText with korean composition sequence`() = testScope.runTest {
-        // When - 한글 조합 과정: ㄱ → 가 → 갑
-        textInputViewModel.setComposingText("ㄱ")
-        testScheduler.advanceUntilIdle()
-        val state1 = textInputViewModel.inputState.value
-        assert(state1.composingText == "ㄱ") { "Expected composingText to be 'ㄱ'" }
+        textInputViewModel.events.test {
+            // When - 한글 조합 과정: ㄱ → 가 → 갑
+            textInputViewModel.setComposingText("ㄱ")
+            testScheduler.advanceUntilIdle()
+            val state1 = textInputViewModel.inputState.value
+            assert(state1.composingText == "ㄱ") { "Expected composingText to be 'ㄱ'" }
+            awaitItem() // 이벤트 1
 
-        textInputViewModel.setComposingText("가")
-        testScheduler.advanceUntilIdle()
-        val state2 = textInputViewModel.inputState.value
-        assert(state2.composingText == "가") { "Expected composingText to be '가'" }
+            textInputViewModel.setComposingText("가")
+            testScheduler.advanceUntilIdle()
+            val state2 = textInputViewModel.inputState.value
+            assert(state2.composingText == "가") { "Expected composingText to be '가'" }
+            awaitItem() // 이벤트 2
 
-        textInputViewModel.setComposingText("갑")
-        testScheduler.advanceUntilIdle()
-        val state3 = textInputViewModel.inputState.value
-        assert(state3.composingText == "갑") { "Expected composingText to be '갑'" }
+            textInputViewModel.setComposingText("갑")
+            testScheduler.advanceUntilIdle()
+            val state3 = textInputViewModel.inputState.value
+            assert(state3.composingText == "갑") { "Expected composingText to be '갑'" }
 
-        // Then
-        assert(composingTextUpdatedCount == 3) { "Expected onComposingTextUpdated to be called 3 times" }
-        assert(lastComposingText == "갑") { "Expected final callback text to be '갑'" }
+            // Then
+            val event = awaitItem()
+            assert(event is DocumentEvent.DocumentChanged) { "Expected DocumentChanged event" }
+        }
     }
 
     /**
@@ -338,19 +394,23 @@ class TextInputViewModelTest : BaseTest() {
      */
     @Test
     fun `test setComposingText with japanese hiragana composition`() = testScope.runTest {
-        // When - 일본어 조합 과정: k → ki → きゃ
-        textInputViewModel.setComposingText("k")
-        testScheduler.advanceUntilIdle()
-        val state1 = textInputViewModel.inputState.value
-        assert(state1.composingText == "k") { "Expected composingText to be 'k'" }
+        textInputViewModel.events.test {
+            // When - 일본어 조합 과정: k → ki → きゃ
+            textInputViewModel.setComposingText("k")
+            testScheduler.advanceUntilIdle()
+            val state1 = textInputViewModel.inputState.value
+            assert(state1.composingText == "k") { "Expected composingText to be 'k'" }
+            awaitItem() // 이벤트 1
 
-        textInputViewModel.setComposingText("ki")
-        testScheduler.advanceUntilIdle()
-        val state2 = textInputViewModel.inputState.value
-        assert(state2.composingText == "ki") { "Expected composingText to be 'ki'" }
+            textInputViewModel.setComposingText("ki")
+            testScheduler.advanceUntilIdle()
+            val state2 = textInputViewModel.inputState.value
+            assert(state2.composingText == "ki") { "Expected composingText to be 'ki'" }
 
-        // Then
-        assert(composingTextUpdatedCount == 2) { "Expected onComposingTextUpdated to be called twice" }
+            // Then
+            val event = awaitItem()
+            assert(event is DocumentEvent.DocumentChanged) { "Expected DocumentChanged event" }
+        }
     }
 
     /**
@@ -358,19 +418,23 @@ class TextInputViewModelTest : BaseTest() {
      */
     @Test
     fun `test setComposingText with chinese pinyin composition`() = testScope.runTest {
-        // When - 중국어 조합 과정: n → ni → 你
-        textInputViewModel.setComposingText("n")
-        testScheduler.advanceUntilIdle()
-        val state1 = textInputViewModel.inputState.value
-        assert(state1.composingText == "n") { "Expected composingText to be 'n'" }
+        textInputViewModel.events.test {
+            // When - 중국어 조합 과정: n → ni → 你
+            textInputViewModel.setComposingText("n")
+            testScheduler.advanceUntilIdle()
+            val state1 = textInputViewModel.inputState.value
+            assert(state1.composingText == "n") { "Expected composingText to be 'n'" }
+            awaitItem() // 이벤트 1
 
-        textInputViewModel.setComposingText("ni")
-        testScheduler.advanceUntilIdle()
-        val state2 = textInputViewModel.inputState.value
-        assert(state2.composingText == "ni") { "Expected composingText to be 'ni'" }
+            textInputViewModel.setComposingText("ni")
+            testScheduler.advanceUntilIdle()
+            val state2 = textInputViewModel.inputState.value
+            assert(state2.composingText == "ni") { "Expected composingText to be 'ni'" }
 
-        // Then
-        assert(composingTextUpdatedCount == 2) { "Expected onComposingTextUpdated to be called twice" }
+            // Then
+            val event = awaitItem()
+            assert(event is DocumentEvent.DocumentChanged) { "Expected DocumentChanged event" }
+        }
     }
 
     /**
@@ -378,21 +442,26 @@ class TextInputViewModelTest : BaseTest() {
      */
     @Test
     fun `test commitComposingText inserts composing text to document`() = testScope.runTest {
-        // Given - composing text 설정
-        textInputViewModel.setComposingText("가나")
-        testScheduler.advanceUntilIdle()
+        textInputViewModel.events.test {
+            // Given - composing text 설정
+            textInputViewModel.setComposingText("가나")
+            testScheduler.advanceUntilIdle()
+            awaitItem() // setComposingText 이벤트
 
-        // When - composing text 커밋
-        textInputViewModel.commitComposingText()
-        testScheduler.advanceUntilIdle()
+            // When - composing text 커밋
+            textInputViewModel.commitComposingText()
+            testScheduler.advanceUntilIdle()
 
-        // Then - Document에 삽입되고 composingText 초기화
-        verify(textEditorEngine).insertText("가나")
-        verify(layoutEngine).calculateLayout(any()) // commitComposingText에서 1번 호출
+            // Then - Document에 삽입되고 composingText 초기화
+            verify(textEditorEngine).insertText("가나")
+            verify(layoutEngine).calculateLayout(any()) // commitComposingText에서 1번 호출
 
-        val state = textInputViewModel.inputState.value
-        assert(state.composingText == "") { "Expected composingText to be empty after commit, but was '${state.composingText}'" }
-        assert(lastComposingText == "") { "Expected callback text to be empty after commit" }
+            val state = textInputViewModel.inputState.value
+            assert(state.composingText == "") { "Expected composingText to be empty after commit, but was '${state.composingText}'" }
+
+            val event = awaitItem()
+            assert(event is DocumentEvent.DocumentChanged) { "Expected DocumentChanged event" }
+        }
     }
 
     /**
@@ -400,22 +469,22 @@ class TextInputViewModelTest : BaseTest() {
      */
     @Test
     fun `test commitComposingText with empty composing text does nothing`() = testScope.runTest {
-        // Given - composing text가 비어있음
-        textInputViewModel.setComposingText("")
-        testScheduler.advanceUntilIdle()
+        textInputViewModel.events.test {
+            // Given - composing text가 비어있음
+            textInputViewModel.setComposingText("")
+            testScheduler.advanceUntilIdle()
+            awaitItem() // setComposingText("")도 이벤트 발행
 
-        // Reset counters
-        cursorPositionUpdatedCount = 0
-        viewStateUpdatedCount = 0
+            // When - composing text 커밋 시도
+            textInputViewModel.commitComposingText()
+            testScheduler.advanceUntilIdle()
 
-        // When - composing text 커밋 시도
-        textInputViewModel.commitComposingText()
-        testScheduler.advanceUntilIdle()
+            // Then - 아무 동작 안 함 (빈 텍스트는 Document에 삽입하지 않음)
+            verify(textEditorEngine, times(0)).insertText("")
 
-        // Then - 아무 동작 안 함 (빈 텍스트는 Document에 삽입하지 않음)
-        verify(textEditorEngine, times(0)).insertText("")
-        assert(cursorPositionUpdatedCount == 0) { "Expected no cursor position update for empty composing text" }
-        assert(viewStateUpdatedCount == 0) { "Expected no view state update for empty composing text" }
+            // commitComposingText는 빈 텍스트일 때 이벤트 발행 안 함
+            expectNoEvents()
+        }
     }
 
     /**
@@ -428,20 +497,26 @@ class TextInputViewModelTest : BaseTest() {
      */
     @Test
     fun `test commitComposingText after backspace cancellation`() = testScope.runTest {
-        // Given - "가" 입력 후 Backspace로 composition 일부 취소 (실제로는 "가"만 남음)
-        textInputViewModel.setComposingText("가")
-        testScheduler.advanceUntilIdle()
+        textInputViewModel.events.test {
+            // Given - "가" 입력 후 Backspace로 composition 일부 취소 (실제로는 "가"만 남음)
+            textInputViewModel.setComposingText("가")
+            testScheduler.advanceUntilIdle()
+            awaitItem() // setComposingText 이벤트
 
-        // When - composition 취소 후 commitComposingText() 호출
-        textInputViewModel.commitComposingText()
-        testScheduler.advanceUntilIdle()
+            // When - composition 취소 후 commitComposingText() 호출
+            textInputViewModel.commitComposingText()
+            testScheduler.advanceUntilIdle()
 
-        // Then - "가"가 Document에 커밋됨
-        verify(textEditorEngine).insertText("가")
-        verify(layoutEngine).calculateLayout(any()) // commitComposingText에서 1번 호출
+            // Then - "가"가 Document에 커밋됨
+            verify(textEditorEngine).insertText("가")
+            verify(layoutEngine).calculateLayout(any()) // commitComposingText에서 1번 호출
 
-        val state = textInputViewModel.inputState.value
-        assert(state.composingText == "") { "Expected composingText to be empty after commit" }
+            val state = textInputViewModel.inputState.value
+            assert(state.composingText == "") { "Expected composingText to be empty after commit" }
+
+            val event = awaitItem()
+            assert(event is DocumentEvent.DocumentChanged) { "Expected DocumentChanged event" }
+        }
     }
 
     /**
@@ -453,28 +528,37 @@ class TextInputViewModelTest : BaseTest() {
      */
     @Test
     fun `test fast typing multiple korean characters`() = testScope.runTest {
-        // When - 빠른 타이핑 시뮬레이션
-        textInputViewModel.setComposingText("가")
-        textInputViewModel.setComposingText("가나")
-        textInputViewModel.commitComposingText()
-        testScheduler.advanceUntilIdle()
+        textInputViewModel.events.test {
+            // When - 빠른 타이핑 시뮬레이션
+            textInputViewModel.setComposingText("가")
+            textInputViewModel.setComposingText("가나")
+            textInputViewModel.commitComposingText()
+            testScheduler.advanceUntilIdle()
 
-        textInputViewModel.setComposingText("다")
-        textInputViewModel.setComposingText("다라")
-        textInputViewModel.commitComposingText()
-        testScheduler.advanceUntilIdle()
+            // 2개 setComposingText + 1개 commitComposingText = 3개 이벤트
+            repeat(3) { awaitItem() }
 
-        textInputViewModel.setComposingText("마")
-        textInputViewModel.commitComposingText()
-        testScheduler.advanceUntilIdle()
+            textInputViewModel.setComposingText("다")
+            textInputViewModel.setComposingText("다라")
+            textInputViewModel.commitComposingText()
+            testScheduler.advanceUntilIdle()
 
-        // Then - 모든 텍스트가 정확히 Document에 삽입됨
-        verify(textEditorEngine).insertText("가나")
-        verify(textEditorEngine).insertText("다라")
-        verify(textEditorEngine).insertText("마")
+            repeat(3) { awaitItem() }
 
-        val state = textInputViewModel.inputState.value
-        assert(state.composingText == "") { "Expected composingText to be empty after all commits" }
+            textInputViewModel.setComposingText("마")
+            textInputViewModel.commitComposingText()
+            testScheduler.advanceUntilIdle()
+
+            repeat(2) { awaitItem() }
+
+            // Then - 모든 텍스트가 정확히 Document에 삽입됨
+            verify(textEditorEngine).insertText("가나")
+            verify(textEditorEngine).insertText("다라")
+            verify(textEditorEngine).insertText("마")
+
+            val state = textInputViewModel.inputState.value
+            assert(state.composingText == "") { "Expected composingText to be empty after all commits" }
+        }
     }
 
     /**
@@ -486,20 +570,25 @@ class TextInputViewModelTest : BaseTest() {
      */
     @Test
     fun `test composing text committed before cursor movement`() = testScope.runTest {
-        // Given - "가나" 입력 중
-        textInputViewModel.setComposingText("가나")
-        testScheduler.advanceUntilIdle()
+        textInputViewModel.events.test {
+            // Given - "가나" 입력 중
+            textInputViewModel.setComposingText("가나")
+            testScheduler.advanceUntilIdle()
+            awaitItem() // setComposingText 이벤트
 
-        // When - 커서 이동 시뮬레이션 (commitComposingText 호출)
-        textInputViewModel.commitComposingText()
-        testScheduler.advanceUntilIdle()
+            // When - 커서 이동 시뮬레이션 (commitComposingText 호출)
+            textInputViewModel.commitComposingText()
+            testScheduler.advanceUntilIdle()
 
-        // Then - "가나"가 Document에 커밋됨
-        verify(textEditorEngine).insertText("가나")
+            // Then - "가나"가 Document에 커밋됨
+            verify(textEditorEngine).insertText("가나")
 
-        val state = textInputViewModel.inputState.value
-        assert(state.composingText == "") { "Expected composingText to be empty after cursor movement" }
-        assert(cursorPositionUpdatedCount == 1) { "Expected cursor position to be updated after commit" }
+            val state = textInputViewModel.inputState.value
+            assert(state.composingText == "") { "Expected composingText to be empty after cursor movement" }
+
+            val event = awaitItem()
+            assert(event is DocumentEvent.DocumentChanged) { "Expected DocumentChanged event" }
+        }
     }
 
     /**
