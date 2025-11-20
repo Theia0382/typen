@@ -301,7 +301,7 @@ class EditorActivity : ComponentActivity() {
 
         // 2. 각 Specialized ViewModel 독립 주입
         cursorViewModel = getViewModel<CursorViewModel> { parametersOf(editorDeps) }
-        textInputViewModel = getViewModel<TextInputViewModel> { parametersOf(editorDeps) }
+        textInputViewModel = getViewModel<TextInputViewModel> { parametersOf(editorDeps, cursorViewModel) }
         formattingViewModel = getViewModel<FormattingViewModel> { parametersOf(editorDeps) }
         paragraphViewModel = getViewModel<ParagraphViewModel> { parametersOf(editorDeps) }
         renderingViewModel = getViewModel<RenderingViewModel> { parametersOf(editorDeps) }
