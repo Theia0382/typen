@@ -4,6 +4,7 @@ import io.mockk.clearAllMocks
 import io.mockk.unmockkAll
 import org.junit.After
 import org.junit.AfterClass
+import org.koin.core.context.stopKoin
 
 /**
  * 모든 테스트의 Base Class
@@ -84,6 +85,13 @@ abstract class BaseTest {
     open fun baseTearDown() {
         clearAllMocks()  // MockK invocation 기록 정리
         // unmockkAll()은 @AfterClass로 이동 (Best Practice)
+
+        // Koin 정리 (Robolectric 테스트에서 중복 시작 방지)
+        try {
+            stopKoin()
+        } catch (e: Exception) {
+            // Koin이 시작되지 않은 경우 무시
+        }
     }
 
     companion object {
