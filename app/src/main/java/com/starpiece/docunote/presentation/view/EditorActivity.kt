@@ -29,8 +29,10 @@ import androidx.lifecycle.lifecycleScope
 import com.starpiece.docunote.DocunoteApplication
 import com.starpiece.docunote.R
 import android.view.KeyEvent
-import androidx.lifecycle.ViewModelProvider
+import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.presentation.input.InputHandlerManager
+import org.koin.androidx.viewmodel.ext.android.viewModel
+import org.koin.core.parameter.parametersOf
 import com.starpiece.docunote.presentation.input.KeyboardShortcutManager
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -42,8 +44,6 @@ import com.starpiece.docunote.presentation.viewmodel.FormattingViewModel
 import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
 import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
 import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
-import com.starpiece.docunote.presentation.viewmodel.EditorViewModelFactory
-import com.starpiece.docunote.presentation.viewmodel.RenderingViewModelFactory
 import com.starpiece.docunote.presentation.viewstate.SavingState
 import com.starpiece.docunote.presentation.viewstate.EditorViewState
 import com.starpiece.docunote.presentation.viewmodel.ClipboardEvent
@@ -263,42 +263,49 @@ class EditorActivity : ComponentActivity() {
     }
 
     /**
-     * ViewModel 초기화 (Phase 4: Pure Compose 전환 완료)
+     * ViewModel 초기화 (DOCUNOTE-73 Phase 2 Stage 4: Koin DI 적용)
      *
-     * EditorViewModel을 임시로 생성하여 6개 전문화된 ViewModel을 추출합니다.
+     * Koin DI를 사용하여 EditorViewModel을 생성하고 6개 전문화된 ViewModel을 추출합니다.
      * Phase 4: EditorCanvas Composable이 렌더링 담당 (AndroidView wrapper 제거 완료)
+     *
+     * Before (수동 DI):
+     * - EditorViewModelFactory를 통한 복잡한 생성
+     * - ViewModelProvider 사용
+     *
+     * After (Koin DI):
+     * - by viewModel { parametersOf(document, editorView) }
+     * - 의존성 자동 주입
      */
     private fun initializeViewModels() {
-        val app = application as DocunoteApplication
-
-        // Phase 4: EditorViewModel은 Document, LayoutEngine 제공 목적으로만 사용
-        // 실제 렌더링은 EditorCanvas Composable이 담당
+        // DOCUNOTE-73 Phase 2 Stage 4: Koin DI로 EditorViewModel 생성
+        val document = Document.createEmpty()
         val placeholderView = android.view.View(applicationContext)
-        val editorViewModelFactory = com.starpiece.docunote.presentation.viewmodel.EditorViewModelFactory(
-            context = applicationContext,
-            documentRepository = app.documentRepository,
-            editorView = placeholderView  // Placeholder (EditorViewModel 생성 시 필수 파라미터)
-        )
-        legacyViewModel = ViewModelProvider(this, editorViewModelFactory)[EditorViewModel::class.java]
+
+        // Koin viewModel() 사용
+        val editorViewModelDelegate: Lazy<EditorViewModel> = viewModel {
+            parametersOf(document, placeholderView)
+        }
+        legacyViewModel = editorViewModelDelegate.value
+
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "Legacy EditorViewModel created for extraction")
+            Log.d(TAG, "Legacy EditorViewModel created via Koin DI")
         }
 
-        // Extract specialized ViewModels from legacy EditorViewModel
+        // Extract specialized ViewModels from EditorViewModel
         documentManager = legacyViewModel.documentManager
         cursorViewModel = legacyViewModel.cursorViewModel
         textInputViewModel = legacyViewModel.textInputViewModel
         formattingViewModel = legacyViewModel.formattingViewModel
         paragraphViewModel = legacyViewModel.paragraphViewModel
 
-        // Create RenderingViewModel via Factory
-        val renderingViewModelFactory = com.starpiece.docunote.presentation.viewmodel.RenderingViewModelFactory(
-            renderingPipeline = legacyViewModel.renderingPipeline,
-            strokeEngine = legacyViewModel.strokeEngine
-        )
-        renderingViewModel = ViewModelProvider(this, renderingViewModelFactory)[RenderingViewModel::class.java]
+        // Create RenderingViewModel via Koin
+        val renderingViewModelDelegate: Lazy<RenderingViewModel> = viewModel {
+            parametersOf(legacyViewModel.renderingPipeline, legacyViewModel.strokeEngine)
+        }
+        renderingViewModel = renderingViewModelDelegate.value
+
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "All 6 specialized ViewModels extracted and initialized")
+            Log.d(TAG, "All 6 specialized ViewModels extracted and initialized via Koin DI")
         }
 
         // InputHandlerManager 생성 (Phase 4: viewProvider 제거)

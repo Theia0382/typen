@@ -2148,6 +2148,15 @@ class EditorViewModel(
  * @property context Application Context (화면 밀도 계산용)
  * @property documentRepository 문서 저장소 (Domain Layer 인터페이스)
  */
+@Deprecated(
+    message = "Use Koin DI instead. See ViewModelModule.kt",
+    replaceWith = ReplaceWith(
+        "viewModel { parametersOf(document, editorView) }",
+        "org.koin.androidx.viewmodel.ext.android.viewModel",
+        "org.koin.core.parameter.parametersOf"
+    ),
+    level = DeprecationLevel.WARNING
+)
 class EditorViewModelFactory(
     private val context: Context,
     private val documentRepository: com.starpiece.docunote.domain.document.repository.DocumentRepository,
