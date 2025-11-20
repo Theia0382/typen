@@ -176,6 +176,10 @@ dependencies {
     // Serialization
     implementation(libs.kotlinx.serialization.json)
 
+    // Koin DI
+    implementation(libs.koin.android)
+    implementation(libs.koin.androidx.compose)
+
     // Testing
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
@@ -201,4 +205,8 @@ dependencies {
     // Assertion Libraries
     testImplementation("com.google.truth:truth:1.1.5")
     androidTestImplementation("com.google.truth:truth:1.1.5")
+
+    // Koin Test
+    testImplementation(libs.koin.test)
+    testImplementation(libs.koin.test.junit4)
 }

@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.viewmodel
 
 import android.graphics.PointF
 import android.util.Log
+import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.editor.CursorManager
@@ -12,14 +13,14 @@ import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.ViewportState
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
 import com.starpiece.docunote.presentation.viewstate.CursorViewState
-import kotlinx.coroutines.CoroutineScope
+import com.starpiece.docunote.presentation.events.CursorEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * 커서 관리 ViewModel (DOCUNOTE-64 Stage 2)
+ * 커서 관리 ViewModel (DOCUNOTE-64 Stage 2, DOCUNOTE-73 Phase 1 Stage 1.2)
  *
  * EditorViewModel에서 커서 이동 및 위치 관리 관련 책임을 분리한 클래스입니다.
  * 커서 이동, 화면 터치 기반 커서 위치 설정 기능을 담당합니다.
@@ -28,6 +29,15 @@ import kotlinx.coroutines.launch
  * - 커서 이동 (left, right, up, down)
  * - 화면 터치 기반 커서 위치 설정
  * - 커서 위치 업데이트 및 렌더링 트리거
+ * - StateFlow 기반 이벤트 발행 (DOCUNOTE-73)
+ *
+ * Before (콜백 패턴):
+ * - onCursorPositionUpdated: () -> Unit 콜백
+ * - onRenderRequested: () -> Unit 콜백
+ *
+ * After (StateFlow 패턴):
+ * - emitEvent(CursorEvent.CursorPositionChanged)
+ * - EditorActivity에서 events.collect로 수신
  *
  * 분리된 함수:
  * - moveCursorLeft()
@@ -39,18 +49,12 @@ import kotlinx.coroutines.launch
  * @property textEditorEngine 텍스트 편집 엔진
  * @property cursorManager 커서 관리자
  * @property positionCalculator 좌표 변환 계산기
- * @property viewModelScope ViewModel의 코루틴 스코프
- * @property onCursorPositionUpdated 커서 위치 업데이트 콜백
- * @property onRenderRequested 렌더링 트리거 콜백
  */
 class CursorViewModel(
     private val textEditorEngine: TextEditorEngine,
     private val cursorManager: CursorManager,
-    val positionCalculator: PositionCalculator, // public: RenderingPipelineFactory에서 접근 필요 (Phase 3 Stage 7)
-    private val viewModelScope: CoroutineScope,
-    private val onCursorPositionUpdated: () -> Unit,
-    private val onRenderRequested: () -> Unit
-) {
+    val positionCalculator: PositionCalculator // public: RenderingPipelineFactory에서 접근 필요 (Phase 3 Stage 7)
+) : BaseViewModel() {
     companion object {
         private const val TAG = "CursorViewModel"
     }
@@ -94,10 +98,11 @@ class CursorViewModel(
 
                     textEditorEngine.setCursorPosition(position)
                     _cursorState.value = _cursorState.value.copy(cursorPosition = position)
-                    onCursorPositionUpdated()
+
+                    // DOCUNOTE-73: 콜백 → StateFlow 이벤트 전환
+                    emitEvent(CursorEvent.CursorPositionChanged(position))
 
                     Log.d(TAG, "Cursor position updated, triggering render")
-                    onRenderRequested()
                 }
                 is HitTestResult.OutOfBounds -> {
                     Log.w(TAG, "Hit test failed: clicked outside document bounds at (${result.clickedPoint.x}, ${result.clickedPoint.y})")
@@ -114,8 +119,9 @@ class CursorViewModel(
                         )
                         textEditorEngine.setCursorPosition(position)
                         _cursorState.value = _cursorState.value.copy(cursorPosition = position)
-                        onCursorPositionUpdated()
-                        onRenderRequested()
+
+                        // DOCUNOTE-73: 콜백 → StateFlow 이벤트 전환
+                        emitEvent(CursorEvent.CursorPositionChanged(position))
                     }
                 }
                 is HitTestResult.NoRunFound -> {
@@ -132,8 +138,9 @@ class CursorViewModel(
                     )
                     textEditorEngine.setCursorPosition(position)
                     _cursorState.value = _cursorState.value.copy(cursorPosition = position)
-                    onCursorPositionUpdated()
-                    onRenderRequested()
+
+                    // DOCUNOTE-73: 콜백 → StateFlow 이벤트 전환
+                    emitEvent(CursorEvent.CursorPositionChanged(position))
                 }
             }
         }
@@ -150,9 +157,11 @@ class CursorViewModel(
             // CursorPosition을 DocumentPosition으로 변환 (정확한 Run 매핑)
             val docPos = cursorPositionToDocumentPosition(cursorPos)
             _cursorState.value = _cursorState.value.copy(cursorPosition = docPos)
-            onCursorPositionUpdated()
+
+            // DOCUNOTE-73: 콜백 → StateFlow 이벤트 전환
+            emitEvent(CursorEvent.CursorPositionChanged(docPos))
+
             Log.d(TAG, "Cursor moved left")
-            onRenderRequested()
         }
     }
 
@@ -167,9 +176,11 @@ class CursorViewModel(
             // CursorPosition을 DocumentPosition으로 변환 (정확한 Run 매핑)
             val docPos = cursorPositionToDocumentPosition(cursorPos)
             _cursorState.value = _cursorState.value.copy(cursorPosition = docPos)
-            onCursorPositionUpdated()
+
+            // DOCUNOTE-73: 콜백 → StateFlow 이벤트 전환
+            emitEvent(CursorEvent.CursorPositionChanged(docPos))
+
             Log.d(TAG, "Cursor moved right")
-            onRenderRequested()
         }
     }
 
@@ -222,10 +233,11 @@ class CursorViewModel(
             // 커서 위치 업데이트
             textEditorEngine.setCursorPosition(newPosition)
             _cursorState.value = _cursorState.value.copy(cursorPosition = newPosition)
-            onCursorPositionUpdated()
+
+            // DOCUNOTE-73: 콜백 → StateFlow 이벤트 전환
+            emitEvent(CursorEvent.CursorPositionChanged(newPosition))
 
             Log.d(TAG, "moveCursorUp: Moved to paragraph index ${currentParaIndex - 1}")
-            onRenderRequested()
         }
     }
 
@@ -278,10 +290,11 @@ class CursorViewModel(
             // 커서 위치 업데이트
             textEditorEngine.setCursorPosition(newPosition)
             _cursorState.value = _cursorState.value.copy(cursorPosition = newPosition)
-            onCursorPositionUpdated()
+
+            // DOCUNOTE-73: 콜백 → StateFlow 이벤트 전환
+            emitEvent(CursorEvent.CursorPositionChanged(newPosition))
 
             Log.d(TAG, "moveCursorDown: Moved to paragraph index ${currentParaIndex + 1}")
-            onRenderRequested()
         }
     }
 
@@ -330,9 +343,8 @@ class CursorViewModel(
             // StateFlow 업데이트
             _cursorState.value = _cursorState.value.copy(cursorPosition = position)
 
-            // 콜백 호출
-            onCursorPositionUpdated()
-            onRenderRequested()
+            // DOCUNOTE-73: 콜백 → StateFlow 이벤트 전환
+            emitEvent(CursorEvent.CursorPositionChanged(position))
 
             Log.d(TAG, "moveCursorToEnd: Cursor moved to document end")
         }

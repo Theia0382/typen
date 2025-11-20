@@ -1,30 +1,36 @@
 package com.starpiece.docunote
 
 import android.app.Application
-import com.starpiece.docunote.data.file.LocalFileManager
-import com.starpiece.docunote.data.repository.LocalDocumentRepository
-import com.starpiece.docunote.data.serializer.JsonDocumentSerializer
+import com.starpiece.docunote.di.dataModule
+import com.starpiece.docunote.di.domainModule
+import com.starpiece.docunote.di.viewModelModule
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
+import org.koin.android.ext.koin.androidContext
+import org.koin.android.ext.android.inject
+import org.koin.android.ext.koin.androidLogger
+import org.koin.core.context.startKoin
+import org.koin.core.logger.Level
 
 /**
  * Docunote Application 클래스
  *
- * 앱 전체의 생명주기를 관리하고 의존성 주입(DI) 준비를 담당합니다.
+ * 앱 전체의 생명주기를 관리하고 Koin DI 프레임워크를 초기화합니다.
  *
  * 책임:
  * - Application 단위 초기화
+ * - Koin DI 프레임워크 설정
  * - 전역 의존성 객체 생성 및 관리
  * - Clean Architecture의 DI 계층 준수
  *
- * MVP Phase 1: 수동 DI
- * - DocumentRepository를 Application에서 생성
- * - ViewModelFactory에 주입
- * - Presentation Layer → Domain Layer 의존성 준수
+ * Phase 2 Stage 1: Koin 초기화
+ * - Koin DI 프레임워크 설정
  *
- * Phase 2: Hilt/Koin 마이그레이션
- * - DI 프레임워크 도입
- * - @Inject 어노테이션 사용
- * - 모듈화된 의존성 그래프
+ * Phase 2 Stage 2: DataModule 구현
+ * - dataModule: FileManager, Serializer, Repository
+ *
+ * Phase 2 Stage 3-4: 추가 모듈화 (예정)
+ * - domainModule: UseCase
+ * - viewModelModule: ViewModel
  *
  * AndroidManifest.xml 등록:
  * ```xml
@@ -32,22 +38,6 @@ import com.starpiece.docunote.domain.document.repository.DocumentRepository
  *     android:name=".DocunoteApplication"
  *     ...>
  * </application>
- * ```
- *
- * 사용 예시:
- * ```kotlin
- * // EditorActivity.kt
- * override fun onCreate(savedInstanceState: Bundle?) {
- *     super.onCreate(savedInstanceState)
- *
- *     val app = application as DocunoteApplication
- *     val viewModel: EditorViewModel by viewModels {
- *         EditorViewModelFactory(
- *             applicationContext,
- *             app.documentRepository  // Application에서 주입
- *         )
- *     }
- * }
  * ```
  *
  * Clean Architecture 준수:
@@ -69,62 +59,36 @@ class DocunoteApplication : Application() {
      * - Data Layer의 LocalDocumentRepository 구현체 주입
      * - Presentation Layer는 인터페이스만 의존
      *
-     * lateinit var + private set:
-     * - onCreate()에서 초기화
-     * - 외부에서 읽기 전용 (수정 불가)
+     * Koin DI로 주입받습니다.
+     * by inject()는 lazy injection으로, 처음 접근 시 주입됩니다.
+     *
+     * 참고: Stage 4에서 EditorActivity가 직접 주입받으면 이 프로퍼티 제거 예정
      */
-    lateinit var documentRepository: DocumentRepository
-        private set
+    val documentRepository: DocumentRepository by inject()
 
     /**
      * Application 생성 시 초기화
      *
      * 앱이 시작될 때 한 번만 호출됩니다.
-     * 전역 의존성 객체를 생성하고 초기화합니다.
+     * Koin DI 프레임워크를 시작하고 의존성을 초기화합니다.
      */
     override fun onCreate() {
         super.onCreate()
 
-        // MVP Phase 1: 수동 DI (의존성 직접 생성)
-        // Phase 2: Hilt/Koin으로 대체
-        initializeDependencies()
-    }
+        // Koin DI 프레임워크 시작
+        startKoin {
+            // Android 로그 출력 (Debug 레벨)
+            androidLogger(Level.DEBUG)
 
-    /**
-     * 의존성 초기화 (수동 DI)
-     *
-     * MVP Phase 1:
-     * - LocalFileManager: 로컬 파일 시스템 관리
-     * - JsonDocumentSerializer: JSON 직렬화/역직렬화
-     * - LocalDocumentRepository: 위 두 컴포넌트를 조합
-     *
-     * Phase 2 (Hilt 마이그레이션 예시):
-     * ```kotlin
-     * @Module
-     * @InstallIn(SingletonComponent::class)
-     * object AppModule {
-     *     @Provides
-     *     @Singleton
-     *     fun provideDocumentRepository(
-     *         fileManager: FileManager,
-     *         serializer: DocumentSerializer
-     *     ): DocumentRepository = LocalDocumentRepository(fileManager, serializer)
-     * }
-     * ```
-     */
-    private fun initializeDependencies() {
-        // FileManager 생성 (로컬 파일 시스템)
-        val fileManager = LocalFileManager(this)
+            // Android Context 제공
+            androidContext(this@DocunoteApplication)
 
-        // DocumentSerializer 생성 (JSON)
-        val serializer = JsonDocumentSerializer()
-
-        // DocumentRepository 생성
-        // - Domain 인터페이스 타입으로 선언
-        // - Data Layer 구현체 주입
-        documentRepository = LocalDocumentRepository(
-            fileManager = fileManager,
-            serializer = serializer
-        )
+            // DI 모듈 등록
+            modules(
+                dataModule,
+                domainModule,
+                viewModelModule
+            )
+        }
     }
 }

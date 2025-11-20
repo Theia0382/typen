@@ -111,7 +111,7 @@ class CommandManager(
     fun undo(): Boolean {
         if (!canUndo()) return false
 
-        val command = undoStack.removeLast()
+        val command = undoStack.removeAt(undoStack.lastIndex)
         command.undo()
         redoStack.add(command)
 
@@ -126,7 +126,7 @@ class CommandManager(
     fun redo(): Boolean {
         if (!canRedo()) return false
 
-        val command = redoStack.removeLast()
+        val command = redoStack.removeAt(redoStack.lastIndex)
         command.redo()
         undoStack.add(command)
 

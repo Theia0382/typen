@@ -29,8 +29,10 @@ import androidx.lifecycle.lifecycleScope
 import com.starpiece.docunote.DocunoteApplication
 import com.starpiece.docunote.R
 import android.view.KeyEvent
-import androidx.lifecycle.ViewModelProvider
+import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.presentation.input.InputHandlerManager
+import org.koin.androidx.viewmodel.ext.android.viewModel
+import org.koin.core.parameter.parametersOf
 import com.starpiece.docunote.presentation.input.KeyboardShortcutManager
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -42,13 +44,17 @@ import com.starpiece.docunote.presentation.viewmodel.FormattingViewModel
 import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
 import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
 import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
-import com.starpiece.docunote.presentation.viewmodel.EditorViewModelFactory
-import com.starpiece.docunote.presentation.viewmodel.RenderingViewModelFactory
 import com.starpiece.docunote.presentation.viewstate.SavingState
 import com.starpiece.docunote.presentation.viewstate.EditorViewState
 import com.starpiece.docunote.presentation.viewmodel.ClipboardEvent
 import com.starpiece.docunote.ui.theme.DocunoteTheme
 import com.starpiece.docunote.ui.editor.EditorScreen
+import com.starpiece.docunote.presentation.events.EditorEvent
+import com.starpiece.docunote.presentation.events.SelectionEvent
+import com.starpiece.docunote.presentation.events.CursorEvent
+import com.starpiece.docunote.presentation.events.FormatEvent
+import com.starpiece.docunote.presentation.events.ParagraphEvent
+import com.starpiece.docunote.presentation.events.DocumentEvent
 
 /**
  * 메인 편집 Activity (MVP Phase 1 - 3단 레이아웃)
@@ -211,7 +217,10 @@ class EditorActivity : ComponentActivity() {
             }
         }
 
-        // 4. 나머지 초기화 로직
+        // 4. ViewModel 이벤트 수집 시작 (DOCUNOTE-73 Phase 1 Stage 1)
+        observeViewModelEvents()
+
+        // 5. 나머지 초기화 로직
         setupKeyboardShortcuts()
         setupBackPressHandler()
 
@@ -254,42 +263,49 @@ class EditorActivity : ComponentActivity() {
     }
 
     /**
-     * ViewModel 초기화 (Phase 4: Pure Compose 전환 완료)
+     * ViewModel 초기화 (DOCUNOTE-73 Phase 2 Stage 4: Koin DI 적용)
      *
-     * EditorViewModel을 임시로 생성하여 6개 전문화된 ViewModel을 추출합니다.
+     * Koin DI를 사용하여 EditorViewModel을 생성하고 6개 전문화된 ViewModel을 추출합니다.
      * Phase 4: EditorCanvas Composable이 렌더링 담당 (AndroidView wrapper 제거 완료)
+     *
+     * Before (수동 DI):
+     * - EditorViewModelFactory를 통한 복잡한 생성
+     * - ViewModelProvider 사용
+     *
+     * After (Koin DI):
+     * - by viewModel { parametersOf(document, editorView) }
+     * - 의존성 자동 주입
      */
     private fun initializeViewModels() {
-        val app = application as DocunoteApplication
-
-        // Phase 4: EditorViewModel은 Document, LayoutEngine 제공 목적으로만 사용
-        // 실제 렌더링은 EditorCanvas Composable이 담당
+        // DOCUNOTE-73 Phase 2 Stage 4: Koin DI로 EditorViewModel 생성
+        val document = Document.createEmpty()
         val placeholderView = android.view.View(applicationContext)
-        val editorViewModelFactory = com.starpiece.docunote.presentation.viewmodel.EditorViewModelFactory(
-            context = applicationContext,
-            documentRepository = app.documentRepository,
-            editorView = placeholderView  // Placeholder (EditorViewModel 생성 시 필수 파라미터)
-        )
-        legacyViewModel = ViewModelProvider(this, editorViewModelFactory)[EditorViewModel::class.java]
+
+        // Koin viewModel() 사용
+        val editorViewModelDelegate: Lazy<EditorViewModel> = viewModel {
+            parametersOf(document, placeholderView)
+        }
+        legacyViewModel = editorViewModelDelegate.value
+
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "Legacy EditorViewModel created for extraction")
+            Log.d(TAG, "Legacy EditorViewModel created via Koin DI")
         }
 
-        // Extract specialized ViewModels from legacy EditorViewModel
+        // Extract specialized ViewModels from EditorViewModel
         documentManager = legacyViewModel.documentManager
         cursorViewModel = legacyViewModel.cursorViewModel
         textInputViewModel = legacyViewModel.textInputViewModel
         formattingViewModel = legacyViewModel.formattingViewModel
         paragraphViewModel = legacyViewModel.paragraphViewModel
 
-        // Create RenderingViewModel via Factory
-        val renderingViewModelFactory = com.starpiece.docunote.presentation.viewmodel.RenderingViewModelFactory(
-            renderingPipeline = legacyViewModel.renderingPipeline,
-            strokeEngine = legacyViewModel.strokeEngine
-        )
-        renderingViewModel = ViewModelProvider(this, renderingViewModelFactory)[RenderingViewModel::class.java]
+        // Create RenderingViewModel via Koin
+        val renderingViewModelDelegate: Lazy<RenderingViewModel> = viewModel {
+            parametersOf(legacyViewModel.renderingPipeline, legacyViewModel.strokeEngine)
+        }
+        renderingViewModel = renderingViewModelDelegate.value
+
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "All 6 specialized ViewModels extracted and initialized")
+            Log.d(TAG, "All 6 specialized ViewModels extracted and initialized via Koin DI")
         }
 
         // InputHandlerManager 생성 (Phase 4: viewProvider 제거)
@@ -461,6 +477,178 @@ class EditorActivity : ComponentActivity() {
 
         if (BuildConfig.DEBUG) {
             Log.d("EditorActivity", "System UI configuration complete: dark bars with light icons")
+        }
+    }
+
+    /**
+     * ViewModel 이벤트 수집 (DOCUNOTE-73 Phase 1 완료)
+     *
+     * Before (콜백 패턴):
+     * - EditorViewModelFactory에서 15개 콜백 연결 (70줄)
+     * - lateinit var viewModel 사용 → 순환 참조 우회
+     * - 의존성 주입 순서 강제
+     *
+     * After (SharedFlow 패턴):
+     * - BaseViewModel.events SharedFlow 수집
+     * - lifecycleScope.launch로 각 ViewModel 이벤트 독립 수집
+     * - when 문으로 타입 안전 이벤트 처리
+     *
+     * 설계:
+     * - EditorViewModel (BaseViewModel 상속)의 events를 collect
+     * - 각 specialized ViewModel의 이벤트를 EditorViewModel이 중계
+     * - 이벤트 타입별 분기 처리 (sealed interface)
+     *
+     * Phase 1 완료:
+     * - CursorViewModel, FormattingViewModel, ParagraphViewModel, TextInputViewModel: BaseViewModel 상속
+     * - DocumentEvent: EditorViewModel이 발행 (updateDocument에서 emitEvent)
+     * - 모든 콜백 제거 완료
+     */
+    private fun observeViewModelEvents() {
+        // EditorViewModel (BaseViewModel 상속)의 events를 collect
+        // 모든 specialized ViewModel의 이벤트가 EditorViewModel을 통해 전달됨
+        lifecycleScope.launch {
+            legacyViewModel.events.collect { event ->
+                when (event) {
+                    // Cursor 관련 이벤트
+                    is CursorEvent.CursorPositionChanged -> {
+                        // 커서 위치 변경 처리
+                        // Compose에서 cursorViewModel.cursorState를 collectAsState로 관찰하므로
+                        // Activity에서는 특별한 처리 불필요
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "CursorEvent.CursorPositionChanged: ${event.position}")
+                        }
+                    }
+                    is CursorEvent.CursorVisibilityToggled -> {
+                        // 커서 깜빡임 토글
+                        // Compose에서 자동 처리
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "CursorEvent.CursorVisibilityToggled")
+                        }
+                    }
+
+                    // 서식 관련 이벤트
+                    is FormatEvent.FormatChanged -> {
+                        // 서식 변경 처리
+                        // Compose ToolbarPanel에서 formattingViewModel.formattingState를 관찰
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "FormatEvent.FormatChanged: ${event.format}")
+                        }
+                    }
+
+                    // 단락 관련 이벤트
+                    is ParagraphEvent.AlignmentChanged -> {
+                        // 정렬 변경 처리
+                        // Compose ToolbarPanel에서 paragraphViewModel state를 관찰
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "ParagraphEvent.AlignmentChanged: ${event.alignment}")
+                        }
+                    }
+
+                    // 문서 관련 이벤트
+                    is DocumentEvent.DocumentChanged -> {
+                        // 문서 변경
+                        // Compose에서 documentManager.documentState를 관찰
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "DocumentEvent.DocumentChanged")
+                        }
+                    }
+                    is DocumentEvent.DocumentSaved -> {
+                        // 문서 저장 완료
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "DocumentEvent.DocumentSaved: ${event.path}")
+                        }
+                    }
+                    is DocumentEvent.DocumentLoaded -> {
+                        // 문서 로드 완료
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "DocumentEvent.DocumentLoaded")
+                        }
+                    }
+
+                    // 선택 관련 이벤트 (미래 확장용)
+                    is SelectionEvent.SelectionChanged -> {
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "SelectionEvent.SelectionChanged: ${event.start} - ${event.end}")
+                        }
+                    }
+                    is SelectionEvent.SelectionModeChanged -> {
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "SelectionEvent.SelectionModeChanged: ${event.isSelecting}")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Specialized ViewModels도 BaseViewModel 상속 시 개별 collect 가능
+        // 현재는 EditorViewModel을 통해 중계되므로 위의 collect만으로 충분
+
+        // CursorViewModel 이벤트
+        lifecycleScope.launch {
+            cursorViewModel.events.collect { event ->
+                when (event) {
+                    is CursorEvent.CursorPositionChanged -> {
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "[CursorViewModel] CursorPositionChanged: ${event.position}")
+                        }
+                    }
+                    is CursorEvent.CursorVisibilityToggled -> {
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "[CursorViewModel] CursorVisibilityToggled")
+                        }
+                    }
+                    else -> {
+                        // CursorViewModel은 CursorEvent만 발행
+                    }
+                }
+            }
+        }
+
+        // FormattingViewModel 이벤트
+        lifecycleScope.launch {
+            formattingViewModel.events.collect { event ->
+                when (event) {
+                    is FormatEvent.FormatChanged -> {
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "[FormattingViewModel] FormatChanged: ${event.format}")
+                        }
+                    }
+                    else -> {
+                        // FormattingViewModel은 FormatEvent만 발행
+                    }
+                }
+            }
+        }
+
+        // ParagraphViewModel 이벤트
+        lifecycleScope.launch {
+            paragraphViewModel.events.collect { event ->
+                when (event) {
+                    is ParagraphEvent.AlignmentChanged -> {
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "[ParagraphViewModel] AlignmentChanged: ${event.alignment}")
+                        }
+                    }
+                    else -> {
+                        // ParagraphViewModel은 ParagraphEvent만 발행
+                    }
+                }
+            }
+        }
+
+        // TextInputViewModel 이벤트
+        lifecycleScope.launch {
+            textInputViewModel.events.collect { event ->
+                // TextInputViewModel이 발행하는 이벤트 처리
+                // 현재는 별도 이벤트 없음, 향후 추가 가능
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "[TextInputViewModel] Event: $event")
+                }
+            }
+        }
+
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "observeViewModelEvents() initialized - all ViewModels connected via SharedFlow")
         }
     }
 

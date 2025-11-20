@@ -1,14 +1,15 @@
 package com.starpiece.docunote.presentation.viewmodel
 
 import android.util.Log
+import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.SelectionManager
 import com.starpiece.docunote.domain.editor.SelectionManagerImpl
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.presentation.viewmodel.ClipboardEvent
+import com.starpiece.docunote.presentation.events.ParagraphEvent
 import com.starpiece.docunote.ui.selection.SelectionState
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -18,7 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * 단락 관리 ViewModel (DOCUNOTE-64 Stage 5, Stage 8-1)
+ * 단락 관리 ViewModel (DOCUNOTE-64 Stage 5, Stage 8-1, DOCUNOTE-73 Phase 1 Stage 4)
  *
  * EditorViewModel에서 단락 조작 및 서식 관련 책임을 분리한 클래스입니다.
  * 단락 수준의 속성(정렬, 들여쓰기, 줄 간격 등)을 담당합니다.
@@ -28,9 +29,17 @@ import kotlinx.coroutines.launch
  * - 단락 들여쓰기 설정 (향후 구현 예정)
  * - 줄 간격 설정 (향후 구현 예정)
  * - 글머리 기호/번호 매기기 (향후 구현 예정)
- * - ViewState 업데이트 및 렌더링 트리거
+ * - StateFlow 기반 이벤트 발행 (DOCUNOTE-73)
  * - Clipboard 이벤트 관리 (Stage 8-1)
  * - Selection 상태 노출 (Stage 8-1)
+ *
+ * Before (콜백 패턴):
+ * - onViewStateUpdated: (TextAlignment?, Boolean) -> Unit
+ * - getCurrentAlignment: () -> TextAlignment
+ *
+ * After (StateFlow 패턴):
+ * - emitEvent(ParagraphEvent.AlignmentChanged)
+ * - 내부적으로 alignment 상태 유지
  *
  * 분리된 함수:
  * - applyAlignment(alignment)
@@ -48,22 +57,20 @@ import kotlinx.coroutines.launch
  *
  * @property textEditorEngine 텍스트 편집 엔진
  * @property layoutEngine 레이아웃 엔진 (정렬 변경 시 레이아웃 재계산 필요)
- * @property viewModelScope ViewModel의 코루틴 스코프
- * @property getCurrentAlignment 현재 정렬 상태 조회 함수
- * @property onViewStateUpdated ViewState 업데이트 콜백 (currentAlignment, renderVersion)
  * @property selectionManager 선택 영역 관리자 (Stage 8-1)
  */
 class ParagraphViewModel(
     private val textEditorEngine: TextEditorEngine,
-    private val layoutEngine: LayoutEngine,
-    private val viewModelScope: CoroutineScope,
-    private val getCurrentAlignment: () -> TextAlignment,
-    private val onViewStateUpdated: (TextAlignment?, Boolean) -> Unit,
+    val layoutEngine: LayoutEngine, // public: RenderingPipelineFactory에서 접근 필요
     private val selectionManager: SelectionManager? = null
-) {
+) : BaseViewModel() {
     companion object {
         private const val TAG = "ParagraphViewModel"
     }
+
+    // StateFlow: 현재 정렬 상태
+    private val _currentAlignment = MutableStateFlow(TextAlignment.LEFT)
+    val currentAlignment: StateFlow<TextAlignment> = _currentAlignment.asStateFlow()
 
     // DOCUNOTE-64 Stage 8-1: Clipboard 이벤트 (EditorViewModel에서 이동)
     private val _clipboardEvent = MutableSharedFlow<ClipboardEvent>()
@@ -94,10 +101,12 @@ class ParagraphViewModel(
      * MVP Phase 1: 현재 커서가 있는 단락의 정렬 변경
      * Phase 2: 선택된 여러 단락에 일괄 적용 (SelectionManager 연동)
      *
+     * DOCUNOTE-73 Phase 1 Stage 4: StateFlow 기반 이벤트 발행
+     *
      * 처리 순서:
      * 1. TextEditorEngine을 통해 단락 정렬 변경
      * 2. LayoutEngine에서 레이아웃 재계산 (정렬 변경 시 줄 바꿈 위치 변경 가능)
-     * 3. ViewState 업데이트 (currentAlignment, renderVersion)
+     * 3. StateFlow 업데이트 및 이벤트 발행
      *
      * @param alignment 정렬 방식 (LEFT, CENTER, RIGHT, JUSTIFY)
      */
@@ -106,7 +115,12 @@ class ParagraphViewModel(
             try {
                 textEditorEngine.applyAlignment(alignment)
                 layoutEngine.calculateLayout(textEditorEngine.getDocument())
-                onViewStateUpdated(alignment, true) // currentAlignment, renderVersion
+
+                // StateFlow 업데이트
+                _currentAlignment.value = alignment
+
+                // StateFlow 기반 이벤트 발행
+                emitEvent(ParagraphEvent.AlignmentChanged(alignment))
                 Log.d(TAG, "Alignment applied: $alignment")
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to apply alignment: $alignment", e)
