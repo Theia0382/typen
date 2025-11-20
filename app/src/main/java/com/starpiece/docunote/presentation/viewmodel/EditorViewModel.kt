@@ -1226,8 +1226,15 @@ class EditorViewModel(
      * 선택된 텍스트를 반환합니다.
      * 클립보드 관리는 호출자가 담당합니다.
      *
+     * @deprecated Use paragraphViewModel.copySelection() instead (DOCUNOTE-74 Stage 3)
+     *
      * @return 복사된 텍스트 또는 null
      */
+    @Deprecated(
+        message = "Use paragraphViewModel.copySelection() instead",
+        replaceWith = ReplaceWith("paragraphViewModel.copySelection()"),
+        level = DeprecationLevel.WARNING
+    )
     fun copySelection(): String? {
         return selectionManager.copySelection()
     }
@@ -1238,8 +1245,15 @@ class EditorViewModel(
      * 선택된 텍스트를 삭제하고 새 텍스트를 삽입합니다.
      * 선택 영역이 없으면 현재 커서 위치에 삽입합니다.
      *
+     * @deprecated Use paragraphViewModel.pasteAtSelection() instead (DOCUNOTE-74 Stage 3)
+     *
      * @param text 붙여넣을 텍스트
      */
+    @Deprecated(
+        message = "Use paragraphViewModel.pasteAtSelection() instead",
+        replaceWith = ReplaceWith("paragraphViewModel.pasteAtSelection(text)"),
+        level = DeprecationLevel.WARNING
+    )
     fun pasteAtSelection(text: String) {
         viewModelScope.launch {
             try {

@@ -1054,8 +1054,8 @@ class EditorActivity : ComponentActivity() {
     private fun handleClipboardEvent(event: ClipboardEvent) {
         when (event) {
             is ClipboardEvent.Copy -> {
-                // Phase 3 Stage 6: Use legacyViewModel for clipboard operations (temporary)
-                val text = legacyViewModel.copySelection()
+                // DOCUNOTE-74 Stage 3: Use paragraphViewModel for clipboard operations
+                val text = paragraphViewModel.copySelection()
                 if (text != null) {
                     val clipboardManager = getSystemService(ClipboardManager::class.java)
                     val clip = ClipData.newPlainText("Docunote Selection", text)
@@ -1080,8 +1080,8 @@ class EditorActivity : ComponentActivity() {
                 if (clipData != null && clipData.itemCount > 0) {
                     val text = clipData.getItemAt(0).text?.toString()
                     if (!text.isNullOrEmpty()) {
-                        // Phase 3 Stage 6: Use legacyViewModel for clipboard operations (temporary)
-                        legacyViewModel.pasteAtSelection(text)
+                        // DOCUNOTE-74 Stage 3: Use paragraphViewModel for clipboard operations
+                        paragraphViewModel.pasteAtSelection(text)
                         Toast.makeText(this, "붙여넣기 완료", Toast.LENGTH_SHORT).show()
                         if (BuildConfig.DEBUG) {
                             Log.d(TAG, "Text pasted from clipboard: $text")

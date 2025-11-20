@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.viewmodel
 
 import android.util.Log
 import androidx.lifecycle.viewModelScope
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.SelectionManager
 import com.starpiece.docunote.domain.editor.SelectionManagerImpl
@@ -181,6 +182,43 @@ class ParagraphViewModel(
     fun requestDelete() {
         viewModelScope.launch {
             _clipboardEvent.emit(ClipboardEvent.Delete)
+        }
+    }
+
+    /**
+     * 선택 영역 복사 (DOCUNOTE-74 Stage 3)
+     *
+     * EditorViewModel에서 마이그레이션된 메서드입니다.
+     * 선택된 텍스트를 반환합니다.
+     * 클립보드 관리는 호출자(EditorActivity)가 담당합니다.
+     *
+     * @return 복사된 텍스트 또는 null (선택 영역이 없거나 selectionManager가 없는 경우)
+     */
+    fun copySelection(): String? {
+        return selectionManager?.copySelection()
+    }
+
+    /**
+     * 선택 영역에 붙여넣기 (DOCUNOTE-74 Stage 3)
+     *
+     * EditorViewModel에서 마이그레이션된 메서드입니다.
+     * 선택된 텍스트를 삭제하고 새 텍스트를 삽입합니다.
+     * 선택 영역이 없으면 현재 커서 위치에 삽입합니다.
+     *
+     * 렌더링 트리거는 SelectionManager 내부에서 처리됩니다.
+     *
+     * @param text 붙여넣을 텍스트
+     */
+    fun pasteAtSelection(text: String) {
+        viewModelScope.launch {
+            try {
+                selectionManager?.pasteAtSelection(text)
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "Text pasted: $text")
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to paste text", e)
+            }
         }
     }
 
