@@ -588,6 +588,7 @@ class EditorActivity : ComponentActivity() {
                 when (event) {
                     is DocumentEvent.DocumentChanged -> {
                         // 문서 변경
+                        renderingViewModel.triggerRender()
                         // Compose에서 documentManager.documentState를 관찰
                         if (BuildConfig.DEBUG) {
                             Log.d(TAG, "[TextInputViewModel] DocumentChanged")
