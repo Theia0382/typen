@@ -31,8 +31,11 @@ import com.starpiece.docunote.R
 import android.view.KeyEvent
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.presentation.input.InputHandlerManager
+import org.koin.android.ext.android.get
+import org.koin.androidx.viewmodel.ext.android.getViewModel
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import org.koin.core.parameter.parametersOf
+import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.presentation.input.KeyboardShortcutManager
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -130,6 +133,9 @@ class EditorActivity : ComponentActivity() {
     // internal: accessible from tests
     internal lateinit var legacyViewModel: EditorViewModel
 
+    // DOCUNOTE-74 Stage 7: EditorDependencies for shared dependencies
+    internal lateinit var editorDeps: EditorDependencies
+
     // 상태 복원 키 (Configuration change 대응)
     private companion object {
         const val KEY_SCROLL_Y = "scrollY"
@@ -209,6 +215,7 @@ class EditorActivity : ComponentActivity() {
                         formattingViewModel = formattingViewModel,
                         paragraphViewModel = paragraphViewModel,
                         renderingViewModel = renderingViewModel,
+                        textEditorEngine = editorDeps.textEditorEngine,
                         legacyViewModel = legacyViewModel
                     )
                 }
@@ -261,52 +268,70 @@ class EditorActivity : ComponentActivity() {
     }
 
     /**
-     * ViewModel 초기화 (DOCUNOTE-73 Phase 2 Stage 4: Koin DI 적용)
+     * ViewModel 초기화 (DOCUNOTE-74 Stage 7: EditorDependencies 기반 Koin DI)
      *
-     * Koin DI를 사용하여 EditorViewModel을 생성하고 6개 전문화된 ViewModel을 추출합니다.
+     * EditorDependencies를 먼저 생성하고 각 Specialized ViewModel을 독립적으로 주입합니다.
      * Phase 4: EditorCanvas Composable이 렌더링 담당 (AndroidView wrapper 제거 완료)
      *
-     * Before (수동 DI):
-     * - EditorViewModelFactory를 통한 복잡한 생성
-     * - ViewModelProvider 사용
+     * Before (DOCUNOTE-73):
+     * - EditorViewModel 생성 후 내부에서 Specialized ViewModel 추출
+     * - legacyViewModel.cursorViewModel 형태로 접근
      *
-     * After (Koin DI):
-     * - by viewModel { parametersOf(document, editorView) }
-     * - 의존성 자동 주입
+     * After (DOCUNOTE-74 Stage 7):
+     * - EditorDependencies 생성 (공유 의존성)
+     * - 각 ViewModel을 getViewModel { parametersOf(editorDeps) }로 독립 주입
+     * - legacyViewModel은 최소한만 유지 (Stage 8에서 완전 제거)
      */
     private fun initializeViewModels() {
-        // DOCUNOTE-73 Phase 2 Stage 4: Koin DI로 EditorViewModel 생성
+        // DOCUNOTE-74 Stage 7: EditorDependencies 기반 Koin DI
         val document = Document.createEmpty()
-        val placeholderView = android.view.View(applicationContext)
 
-        // Koin viewModel() 사용
+        // 1. EditorDependencies 생성 (모든 공유 의존성)
+        editorDeps = get<EditorDependencies> { parametersOf(document) }
+
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "EditorDependencies created via Koin DI")
+        }
+
+        // 2. 각 Specialized ViewModel 독립 주입
+        cursorViewModel = getViewModel<CursorViewModel> { parametersOf(editorDeps) }
+        textInputViewModel = getViewModel<TextInputViewModel> { parametersOf(editorDeps) }
+        formattingViewModel = getViewModel<FormattingViewModel> { parametersOf(editorDeps) }
+        paragraphViewModel = getViewModel<ParagraphViewModel> { parametersOf(editorDeps) }
+        renderingViewModel = getViewModel<RenderingViewModel> { parametersOf(editorDeps) }
+
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "All 5 specialized ViewModels created independently via Koin DI")
+        }
+
+        // 3. DocumentManager 생성 (콜백 필요)
+        val documentChangedCallback: (Document) -> Unit = { doc: Document ->
+            // Document 변경 시 처리
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "Document changed callback triggered")
+            }
+        }
+        documentManager = get<DocumentManager> {
+            parametersOf(editorDeps, documentChangedCallback)
+        }
+
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "DocumentManager created via Koin DI")
+        }
+
+        // 4. Legacy EditorViewModel 생성 (Stage 8에서 제거 예정)
+        // strokeEngine, setInputHandlerManager 등 아직 분리되지 않은 기능을 위해 유지
+        val placeholderView = android.view.View(applicationContext)
         val editorViewModelDelegate: Lazy<EditorViewModel> = viewModel {
             parametersOf(document, placeholderView)
         }
         legacyViewModel = editorViewModelDelegate.value
 
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "Legacy EditorViewModel created via Koin DI")
+            Log.d(TAG, "Legacy EditorViewModel created for backward compatibility")
         }
 
-        // Extract specialized ViewModels from EditorViewModel
-        documentManager = legacyViewModel.documentManager
-        cursorViewModel = legacyViewModel.cursorViewModel
-        textInputViewModel = legacyViewModel.textInputViewModel
-        formattingViewModel = legacyViewModel.formattingViewModel
-        paragraphViewModel = legacyViewModel.paragraphViewModel
-
-        // Create RenderingViewModel via Koin
-        val renderingViewModelDelegate: Lazy<RenderingViewModel> = viewModel {
-            parametersOf(legacyViewModel.renderingPipeline, legacyViewModel.strokeEngine)
-        }
-        renderingViewModel = renderingViewModelDelegate.value
-
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "All 6 specialized ViewModels extracted and initialized via Koin DI")
-        }
-
-        // InputHandlerManager 생성 (Phase 4: viewProvider 제거, EditorViewModel 의존성 완전 제거)
+        // 5. InputHandlerManager 생성
         val inputHandlerManager = InputHandlerManager(
             renderingViewModel = renderingViewModel,
             textInputViewModel = textInputViewModel,
@@ -314,8 +339,9 @@ class EditorActivity : ComponentActivity() {
         )
         renderingViewModel.setInputHandlerManager(inputHandlerManager)
         legacyViewModel.setInputHandlerManager(inputHandlerManager)
+
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "InputHandlerManager created")
+            Log.d(TAG, "InputHandlerManager created and connected")
         }
     }
 

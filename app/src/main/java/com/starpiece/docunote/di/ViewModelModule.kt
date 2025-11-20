@@ -30,6 +30,7 @@ import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
 import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.viewmodel.dsl.viewModel
+import org.koin.core.parameter.parametersOf
 import org.koin.dsl.module
 
 /**
@@ -305,7 +306,137 @@ val viewModelModule = module {
     }
 
     // ========================================
-    // Main ViewModels
+    // EditorDependencies Factory (DOCUNOTE-74 Stage 7)
+    // ========================================
+
+    /**
+     * EditorDependencies Factory
+     *
+     * 모든 Editor ViewModel이 공유하는 의존성을 한 번에 생성합니다.
+     * Document를 parametersOf로 전달받아 의존성 그래프를 구축합니다.
+     *
+     * 사용 예시:
+     * ```kotlin
+     * val editorDeps = get<EditorDependencies> { parametersOf(document) }
+     * ```
+     *
+     * @param document Document 인스턴스
+     */
+    factory { (document: Document) ->
+        val context = androidContext()
+        val screenDensity = context.resources.displayMetrics.density
+        val dpi = screenDensity * 160f
+        val densityDpi = context.resources.displayMetrics.densityDpi.toFloat()
+
+        // 의존성 생성 (명확한 순서)
+        val paintPool: PaintPool = get { parametersOf(dpi) }
+        val textMeasurement: AndroidTextMeasurement = get { parametersOf(paintPool) }
+        val textRenderer: TextRenderer = get { parametersOf(dpi, paintPool) }
+        val positionCalculator: PositionCalculator = get { parametersOf(document, screenDensity, textMeasurement) }
+        val layoutEngine: LayoutEngine = get { parametersOf(textRenderer, densityDpi) }
+        val textEditorEngine: TextEditorEngine = get { parametersOf(document, positionCalculator, layoutEngine) }
+        val strokeEngine: StrokeEngine = get { parametersOf(document) }
+        val selectionManager: SelectionManager = get { parametersOf(textEditorEngine, layoutEngine) }
+        val cursorManager: CursorManager = get()
+        val handwritingRenderer: HandwritingRenderer = get { parametersOf(dpi) }
+        val renderingPipeline: RenderingPipeline = get { parametersOf(positionCalculator, textRenderer, handwritingRenderer) }
+
+        // 초기 레이아웃 계산
+        layoutEngine.calculateLayout(document)
+
+        EditorDependencies(
+            document = document,
+            paintPool = paintPool,
+            textMeasurement = textMeasurement,
+            textRenderer = textRenderer,
+            positionCalculator = positionCalculator,
+            layoutEngine = layoutEngine,
+            textEditorEngine = textEditorEngine,
+            strokeEngine = strokeEngine,
+            selectionManager = selectionManager,
+            cursorManager = cursorManager,
+            handwritingRenderer = handwritingRenderer,
+            renderingPipeline = renderingPipeline
+        )
+    }
+
+    // ========================================
+    // Independent ViewModel Definitions (DOCUNOTE-74 Stage 7)
+    // ========================================
+
+    /**
+     * CursorViewModel (viewModel scope, EditorDependencies 기반)
+     *
+     * EditorDependencies를 parametersOf로 받아 생성합니다.
+     */
+    viewModel { (deps: EditorDependencies) ->
+        CursorViewModel(
+            textEditorEngine = deps.textEditorEngine,
+            cursorManager = deps.cursorManager,
+            positionCalculator = deps.positionCalculator
+        )
+    }
+
+    /**
+     * TextInputViewModel (viewModel scope, EditorDependencies 기반)
+     */
+    viewModel { (deps: EditorDependencies) ->
+        TextInputViewModel(
+            textEditorEngine = deps.textEditorEngine,
+            layoutEngine = deps.layoutEngine
+        )
+    }
+
+    /**
+     * FormattingViewModel (viewModel scope, EditorDependencies 기반)
+     */
+    viewModel { (deps: EditorDependencies) ->
+        FormattingViewModel(
+            textEditorEngine = deps.textEditorEngine,
+            selectionManager = deps.selectionManager
+        )
+    }
+
+    /**
+     * ParagraphViewModel (viewModel scope, EditorDependencies 기반)
+     */
+    viewModel { (deps: EditorDependencies) ->
+        ParagraphViewModel(
+            textEditorEngine = deps.textEditorEngine,
+            layoutEngine = deps.layoutEngine,
+            selectionManager = deps.selectionManager
+        )
+    }
+
+    /**
+     * RenderingViewModel (viewModel scope, EditorDependencies 기반)
+     */
+    viewModel { (deps: EditorDependencies) ->
+        RenderingViewModel(
+            renderingPipeline = deps.renderingPipeline,
+            strokeEngine = deps.strokeEngine
+        )
+    }
+
+    /**
+     * DocumentManager Factory (EditorDependencies 기반)
+     *
+     * DocumentManager는 콜백이 필요하므로 factory로 유지합니다.
+     *
+     * @param deps EditorDependencies 인스턴스
+     * @param onDocumentChanged 문서 변경 콜백
+     */
+    factory { (deps: EditorDependencies, onDocumentChanged: (Document) -> Unit) ->
+        DocumentManager(
+            textEditorEngine = deps.textEditorEngine,
+            documentRepository = get(),  // DocumentRepository from DataModule
+            layoutEngine = deps.layoutEngine,
+            onDocumentChanged = onDocumentChanged
+        )
+    }
+
+    // ========================================
+    // Legacy Main ViewModels (Stage 8에서 제거 예정)
     // ========================================
 
     /**

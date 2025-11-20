@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.presentation.handwriting.compose.HandwritingCanvas
 import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.presentation.manager.DocumentManager
 import com.starpiece.docunote.presentation.viewmodel.CursorViewModel
 import com.starpiece.docunote.presentation.viewmodel.FormattingViewModel
@@ -102,6 +103,7 @@ private val InputModeSaver = Saver<InputMode, String>(
  * @param formattingViewModel 서식 상태 ViewModel
  * @param paragraphViewModel 단락 관리 ViewModel
  * @param renderingViewModel 렌더링 상태 ViewModel
+ * @param textEditorEngine 텍스트 편집 엔진 (DOCUNOTE-74 Stage 7: HandwritingViewModel에 전달)
  * @param legacyViewModel 레거시 ViewModel (EditorViewModel, Document/LayoutEngine 제공)
  * @param initialInputMode 초기 입력 모드 (기본값: TextInput)
  *
@@ -117,6 +119,7 @@ fun EditorScreen(
     formattingViewModel: FormattingViewModel,
     paragraphViewModel: ParagraphViewModel,
     renderingViewModel: RenderingViewModel,
+    textEditorEngine: TextEditorEngine,
     legacyViewModel: com.starpiece.docunote.presentation.viewmodel.EditorViewModel,
     initialInputMode: InputMode = InputMode.TextInput
 ) {
@@ -132,9 +135,9 @@ fun EditorScreen(
         }
     }
 
-    // Stage 2: HandwritingViewModel 생성 (DOCUNOTE-74: TextEditorEngine 직접 주입)
-    val handwritingViewModel = remember {
-        com.starpiece.docunote.presentation.viewmodel.HandwritingViewModel(legacyViewModel.textEditorEngine)
+    // Stage 2: HandwritingViewModel 생성 (DOCUNOTE-74 Stage 7: TextEditorEngine 직접 주입)
+    val handwritingViewModel = remember(textEditorEngine) {
+        com.starpiece.docunote.presentation.viewmodel.HandwritingViewModel(textEditorEngine)
     }
     // Stage 5: Recomposition 추적
     val recompositionCount = remember { mutableIntStateOf(0) }
