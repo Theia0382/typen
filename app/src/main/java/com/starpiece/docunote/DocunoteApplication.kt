@@ -1,11 +1,10 @@
 package com.starpiece.docunote
 
 import android.app.Application
-import com.starpiece.docunote.data.file.LocalFileManager
-import com.starpiece.docunote.data.repository.LocalDocumentRepository
-import com.starpiece.docunote.data.serializer.JsonDocumentSerializer
+import com.starpiece.docunote.di.dataModule
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import org.koin.android.ext.koin.androidContext
+import org.koin.android.ext.android.inject
 import org.koin.android.ext.koin.androidLogger
 import org.koin.core.context.startKoin
 import org.koin.core.logger.Level
@@ -23,10 +22,11 @@ import org.koin.core.logger.Level
  *
  * Phase 2 Stage 1: Koin 초기화
  * - Koin DI 프레임워크 설정
- * - 임시로 수동 DI 유지 (Stage 2-4에서 Koin 모듈로 전환)
  *
- * Phase 2 Stage 2-4: Koin 모듈화 (예정)
+ * Phase 2 Stage 2: DataModule 구현
  * - dataModule: FileManager, Serializer, Repository
+ *
+ * Phase 2 Stage 3-4: 추가 모듈화 (예정)
  * - domainModule: UseCase
  * - viewModelModule: ViewModel
  *
@@ -57,14 +57,12 @@ class DocunoteApplication : Application() {
      * - Data Layer의 LocalDocumentRepository 구현체 주입
      * - Presentation Layer는 인터페이스만 의존
      *
-     * 참고: Stage 2-4에서 Koin 모듈로 전환 후 제거 예정
+     * Koin DI로 주입받습니다.
+     * by inject()는 lazy injection으로, 처음 접근 시 주입됩니다.
      *
-     * lateinit var + private set:
-     * - onCreate()에서 초기화
-     * - 외부에서 읽기 전용 (수정 불가)
+     * 참고: Stage 4에서 EditorActivity가 직접 주입받으면 이 프로퍼티 제거 예정
      */
-    lateinit var documentRepository: DocumentRepository
-        private set
+    val documentRepository: DocumentRepository by inject()
 
     /**
      * Application 생성 시 초기화
@@ -84,45 +82,11 @@ class DocunoteApplication : Application() {
             androidContext(this@DocunoteApplication)
 
             // DI 모듈 등록
-            // Stage 2-4에서 추가 예정:
-            // - dataModule: FileManager, Serializer, Repository
-            // - domainModule: UseCase
-            // - viewModelModule: ViewModel
             modules(
-                // Stage 2에서 dataModule 추가
+                dataModule
                 // Stage 3에서 domainModule 추가
                 // Stage 4에서 viewModelModule 추가
             )
         }
-
-        // 임시: 수동 DI (Stage 2-4에서 Koin으로 전환)
-        initializeDependencies()
-    }
-
-    /**
-     * 의존성 초기화 (수동 DI - 임시)
-     *
-     * Stage 1: 수동 DI 유지
-     * - LocalFileManager: 로컬 파일 시스템 관리
-     * - JsonDocumentSerializer: JSON 직렬화/역직렬화
-     * - LocalDocumentRepository: 위 두 컴포넌트를 조합
-     *
-     * Stage 2-4 완료 후 이 메서드는 제거됩니다.
-     * 모든 의존성이 Koin 모듈을 통해 주입됩니다.
-     */
-    private fun initializeDependencies() {
-        // FileManager 생성 (로컬 파일 시스템)
-        val fileManager = LocalFileManager(this)
-
-        // DocumentSerializer 생성 (JSON)
-        val serializer = JsonDocumentSerializer()
-
-        // DocumentRepository 생성
-        // - Domain 인터페이스 타입으로 선언
-        // - Data Layer 구현체 주입
-        documentRepository = LocalDocumentRepository(
-            fileManager = fileManager,
-            serializer = serializer
-        )
     }
 }
