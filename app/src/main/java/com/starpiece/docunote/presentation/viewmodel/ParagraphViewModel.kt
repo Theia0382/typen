@@ -352,7 +352,8 @@ class ParagraphViewModel(
                             val bounds = calculateSelectionBounds(
                                 paragraph = result.paragraph,
                                 startOffset = wordBounds.start,
-                                endOffset = wordBounds.end
+                                endOffset = wordBounds.end,
+                                positionCalculator = positionCalculator
                             )
                             selectionManager.transitionToRange(
                                 paragraph = result.paragraph,
@@ -422,7 +423,8 @@ class ParagraphViewModel(
                                 val bounds = calculateSelectionBounds(
                                     paragraph = paragraph,
                                     startOffset = start,
-                                    endOffset = end
+                                    endOffset = end,
+                                    positionCalculator = positionCalculator
                                 )
                                 selectionManager.transitionToRange(
                                     paragraph = paragraph,
@@ -475,15 +477,30 @@ class ParagraphViewModel(
     }
 
     /**
-     * 선택 영역 경계 계산 헬퍼 메서드 (DOCUNOTE-74 Stage 8)
+     * 선택 영역 경계 계산 헬퍼 메서드 (DOCUNOTE-74 Stage 8, DOCUNOTE-92 Stage 2)
+     *
+     * 텍스트 범위의 실제 렌더링 경계를 계산합니다.
+     * LayoutEngine으로 EMU 좌표의 bounds를 구한 후,
+     * PositionCalculator로 화면 좌표로 변환합니다.
+     *
+     * @param paragraph 단락
+     * @param startOffset 선택 시작 offset
+     * @param endOffset 선택 종료 offset
+     * @param positionCalculator 좌표 변환기
+     * @return 화면 좌표의 선택 영역 경계
      */
     private fun calculateSelectionBounds(
         paragraph: com.starpiece.docunote.domain.document.model.Paragraph,
         startOffset: Int,
-        endOffset: Int
+        endOffset: Int,
+        positionCalculator: PositionCalculator
     ): com.starpiece.docunote.domain.layout.model.Rectangle2D {
-        // 임시 구현: 실제로는 layoutEngine을 사용하여 정확한 bounds를 계산해야 함
-        return com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 1000f, 200f)
+        // 1. LayoutEngine으로 EMU 좌표의 선택 영역 bounds 계산
+        val boundsEMU = layoutEngine.getSelectionBounds(paragraph, startOffset, endOffset)
+            ?: return com.starpiece.docunote.domain.layout.model.Rectangle2D.EMPTY
+
+        // 2. PositionCalculator로 EMU 좌표 → 화면 좌표 변환
+        return positionCalculator.documentToScreenRect(boundsEMU)
     }
 
     /**
