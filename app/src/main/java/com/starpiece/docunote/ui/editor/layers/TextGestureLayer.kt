@@ -107,11 +107,9 @@ fun TextGestureLayer(
     modifier: Modifier = Modifier
 ) {
 
-    // DOCUNOTE-92 Stage 5: Clipboard 상태 감지
+    // DOCUNOTE-92 Stage 6: Clipboard 상태는 Long Press 시점에 확인 (Stage 5 버그 수정)
     val context = LocalContext.current
     val clipboardManager = context.getSystemService(ClipboardManager::class.java)
-    val hasClipboardContent = clipboardManager.hasPrimaryClip() &&
-        clipboardManager.primaryClip?.getItemAt(0)?.text?.isNotEmpty() == true
 
     // Stage 21: 성능 측정용 타임스탐프 (Remember state)
     val dragStartTime = remember { mutableStateOf(0L) }
@@ -183,7 +181,11 @@ fun TextGestureLayer(
                             viewportState = tempViewportState
                         )
 
-                        // 2. Context Menu 항목 생성 (Stage 8-1: paragraphViewModel 사용, DOCUNOTE-92 Stage 5: Clipboard 상태 전달)
+                        // 2. DOCUNOTE-92 Stage 6: Long Press 시점에 클립보드 상태 직접 확인
+                        val hasClipboardContent = clipboardManager.hasPrimaryClip() &&
+                            clipboardManager.primaryClip?.getItemAt(0)?.text?.isNotEmpty() == true
+
+                        // 3. Context Menu 항목 생성 (Stage 8-1: paragraphViewModel 사용, DOCUNOTE-92 Stage 6: 현시점 Clipboard 상태 전달)
                         val menuItems = buildContextMenuItems(paragraphViewModel, hasClipboardContent)
 
                         // 3. Stage 27: 콜백을 통해 Context Menu 표시 요청
