@@ -124,7 +124,12 @@ fun EditorScreen(
     renderingViewModel: RenderingViewModel,
     textEditorEngine: TextEditorEngine,
     editorDependencies: com.starpiece.docunote.di.EditorDependencies,
-    initialInputMode: InputMode = InputMode.TextInput
+    initialInputMode: InputMode = InputMode.TextInput,
+    // DOCUNOTE-92 Stage 5: Context Menu 콜백 추가
+    onCutAction: () -> Unit = {},
+    onCopyAction: () -> Unit = {},
+    onPasteAction: () -> Unit = {},
+    onDeleteAction: () -> Unit = {}
 ) {
     // Stage 36: InputMode State Hoisting (Single Source of Truth)
     var inputMode by rememberSaveable(stateSaver = InputModeSaver) {
@@ -293,10 +298,10 @@ fun EditorScreen(
             handwritingViewModel = handwritingViewModel,  // Stage 2: 손글씨 ViewModel
             paragraphViewModel = paragraphViewModel,  // DOCUNOTE-90 Stage 19: SelectionState 제공
             inputMode = inputMode,  // Stage 36: EditorScreen에서 명시적 전달
-            onCut = {},  // Context menu 콜백 제거 (EditorActivity에서 처리)
-            onCopy = {},  // Context menu 콜백 제거 (EditorActivity에서 처리)
-            onPaste = {},  // Context menu 콜백 제거 (EditorActivity에서 처리)
-            onDelete = {},  // Context menu 콜백 제거 (EditorActivity에서 처리)
+            onCut = onCutAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결
+            onCopy = onCopyAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결
+            onPaste = onPasteAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결
+            onDelete = onDeleteAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()

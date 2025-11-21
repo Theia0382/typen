@@ -1,5 +1,6 @@
 package com.starpiece.docunote.ui.editor.layers
 
+import android.content.ClipboardManager
 import android.util.Log
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -14,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.zIndex
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.di.EditorDependencies
@@ -105,7 +107,13 @@ fun TextGestureLayer(
     modifier: Modifier = Modifier
 ) {
 
-    // Stage 21: 성능 측정용 타임스탬프 (Remember state)
+    // DOCUNOTE-92 Stage 5: Clipboard 상태 감지
+    val context = LocalContext.current
+    val clipboardManager = context.getSystemService(ClipboardManager::class.java)
+    val hasClipboardContent = clipboardManager.hasPrimaryClip() &&
+        clipboardManager.primaryClip?.getItemAt(0)?.text?.isNotEmpty() == true
+
+    // Stage 21: 성능 측정용 타임스탐프 (Remember state)
     val dragStartTime = remember { mutableStateOf(0L) }
     val lastDragEventTime = remember { mutableStateOf(0L) }
 
@@ -175,8 +183,8 @@ fun TextGestureLayer(
                             viewportState = tempViewportState
                         )
 
-                        // 2. Context Menu 항목 생성 (Stage 8-1: paragraphViewModel 사용)
-                        val menuItems = buildContextMenuItems(paragraphViewModel)
+                        // 2. Context Menu 항목 생성 (Stage 8-1: paragraphViewModel 사용, DOCUNOTE-92 Stage 5: Clipboard 상태 전달)
+                        val menuItems = buildContextMenuItems(paragraphViewModel, hasClipboardContent)
 
                         // 3. Stage 27: 콜백을 통해 Context Menu 표시 요청
                         // - anchorView 의존성 제거
@@ -318,7 +326,8 @@ fun TextGestureLayer(
  * @return Context Menu 항목 리스트
  */
 private fun buildContextMenuItems(
-    paragraphViewModel: ParagraphViewModel
+    paragraphViewModel: ParagraphViewModel,
+    hasClipboardContent: Boolean  // DOCUNOTE-92 Stage 5: 클립보드 상태 파라미터
 ): List<com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem> {
     val items = mutableListOf<com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem>()
 
@@ -345,12 +354,13 @@ private fun buildContextMenuItems(
     )
 
     // Paste (클립보드에 내용 있을 때 활성화)
+    // DOCUNOTE-92 Stage 5: hasClipboardContent를 통한 동적 활성화
     items.add(
         com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem(
             id = "paste",
             title = "붙여넣기",
             action = com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Paste,
-            isEnabled = false // Stage 8-1: 임시로 false (클립보드 매니저 없음)
+            isEnabled = hasClipboardContent
         )
     )
 
