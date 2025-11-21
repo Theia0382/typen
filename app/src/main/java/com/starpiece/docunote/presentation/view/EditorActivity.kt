@@ -349,7 +349,7 @@ class EditorActivity : ComponentActivity() {
         cursorViewModel = getViewModel<CursorViewModel> { parametersOf(editorDeps) }
         textInputViewModel = getViewModel<TextInputViewModel> { parametersOf(editorDeps, cursorViewModel) }
         formattingViewModel = getViewModel<FormattingViewModel> { parametersOf(editorDeps) }
-        paragraphViewModel = getViewModel<ParagraphViewModel> { parametersOf(editorDeps) }
+        paragraphViewModel = getViewModel<ParagraphViewModel> { parametersOf(editorDeps, cursorViewModel) }
         renderingViewModel = getViewModel<RenderingViewModel> { parametersOf(editorDeps) }
 
         if (BuildConfig.DEBUG) {
