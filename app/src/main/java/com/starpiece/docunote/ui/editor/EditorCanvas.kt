@@ -38,6 +38,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.runtime.collectAsState
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.di.EditorDependencies
+import com.starpiece.docunote.presentation.viewmodel.CursorViewModel
 import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
 import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
 import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
@@ -106,6 +107,7 @@ import kotlinx.coroutines.flow.StateFlow
  * @param renderingViewModel 렌더링 ViewModel (렌더링 파이프라인 제공)
  * @param handwritingViewModel 손글씨 ViewModel (스트로크 저장 관리)
  * @param paragraphViewModel 단락 관리 ViewModel (SelectionState 제공)
+ * @param cursorViewModel 커서 ViewModel (커서 위치 관리)
  * @param inputMode 현재 입력 모드 (EditorScreen에서 전달, Required)
  * @param onCut Cut 액션 콜백
  * @param onCopy Copy 액션 콜백
@@ -126,6 +128,7 @@ fun EditorCanvas(
     renderingViewModel: RenderingViewModel,
     handwritingViewModel: com.starpiece.docunote.presentation.viewmodel.HandwritingViewModel,
     paragraphViewModel: ParagraphViewModel,
+    cursorViewModel: CursorViewModel,
     inputMode: com.starpiece.docunote.presentation.input.InputMode,
     onCut: () -> Unit,
     onCopy: () -> Unit,
@@ -345,10 +348,12 @@ fun EditorCanvas(
         // Stage 27: anchorView 제거, onShowContextMenu 콜백 전달 (MVP → MVVM)
         // Stage 8-1: paragraphViewModel 파라미터 추가
         // DOCUNOTE-74 Stage 8-2: editorViewModel 제거, editorDependencies 사용
+        // DOCUNOTE-92 Stage 10: cursorViewModel 파라미터 추가
         if (inputMode == com.starpiece.docunote.presentation.input.InputMode.TextInput) {
             TextGestureLayer(
                 editorDependencies = editorDependencies,
                 paragraphViewModel = paragraphViewModel,
+                cursorViewModel = cursorViewModel,
                 inputMode = inputMode,
                 focusRequester = focusRequester,
                 onShowContextMenu = onShowContextMenu,

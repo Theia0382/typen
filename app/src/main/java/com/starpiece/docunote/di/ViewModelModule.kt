@@ -240,17 +240,22 @@ val viewModelModule = module {
     }
 
     /**
-     * TextInputViewModel Factory
+     * TextInputViewModel Factory (DOCUNOTE-92 Stage 4)
      *
      * 텍스트 입력 ViewModel입니다.
      *
+     * CursorViewModel 의존성이 추가되었습니다.
+     * TextInputViewModel에서 텍스트 변경 후 커서 상태를 동기화합니다.
+     *
      * @param textEditorEngine TextEditorEngine 인스턴스
      * @param layoutEngine LayoutEngine 인스턴스
+     * @param cursorViewModel CursorViewModel 인스턴스
      */
-    factory { (textEditorEngine: TextEditorEngine, layoutEngine: LayoutEngine) ->
+    factory { (textEditorEngine: TextEditorEngine, layoutEngine: LayoutEngine, cursorViewModel: CursorViewModel) ->
         TextInputViewModel(
             textEditorEngine = textEditorEngine,
-            layoutEngine = layoutEngine
+            layoutEngine = layoutEngine,
+            cursorViewModel = cursorViewModel
         )
     }
 
@@ -377,12 +382,16 @@ val viewModelModule = module {
     }
 
     /**
-     * TextInputViewModel (viewModel scope, EditorDependencies 기반)
+     * TextInputViewModel (viewModel scope, EditorDependencies 기반, DOCUNOTE-92 Stage 4)
+     *
+     * CursorViewModel 의존성이 추가되었습니다.
+     * TextInputViewModel에서 텍스트 변경 후 커서 상태를 동기화합니다.
      */
-    viewModel { (deps: EditorDependencies) ->
+    viewModel { (deps: EditorDependencies, cursorViewModel: CursorViewModel) ->
         TextInputViewModel(
             textEditorEngine = deps.textEditorEngine,
-            layoutEngine = deps.layoutEngine
+            layoutEngine = deps.layoutEngine,
+            cursorViewModel = cursorViewModel
         )
     }
 
@@ -397,13 +406,17 @@ val viewModelModule = module {
     }
 
     /**
-     * ParagraphViewModel (viewModel scope, EditorDependencies 기반)
+     * ParagraphViewModel (viewModel scope, EditorDependencies 기반, DOCUNOTE-92 Stage 7)
+     *
+     * DOCUNOTE-92 Stage 7: CursorViewModel 의존성 추가
+     * pasteAtSelection()에서 붙여넣기 후 커서 동기화를 수행합니다.
      */
-    viewModel { (deps: EditorDependencies) ->
+    viewModel { (deps: EditorDependencies, cursorViewModel: CursorViewModel) ->
         ParagraphViewModel(
             textEditorEngine = deps.textEditorEngine,
             layoutEngine = deps.layoutEngine,
-            selectionManager = deps.selectionManager
+            selectionManager = deps.selectionManager,
+            cursorViewModel = cursorViewModel
         )
     }
 

@@ -124,7 +124,12 @@ fun EditorScreen(
     renderingViewModel: RenderingViewModel,
     textEditorEngine: TextEditorEngine,
     editorDependencies: com.starpiece.docunote.di.EditorDependencies,
-    initialInputMode: InputMode = InputMode.TextInput
+    initialInputMode: InputMode = InputMode.TextInput,
+    // DOCUNOTE-92 Stage 5: Context Menu 콜백 추가
+    onCutAction: () -> Unit = {},
+    onCopyAction: () -> Unit = {},
+    onPasteAction: () -> Unit = {},
+    onDeleteAction: () -> Unit = {}
 ) {
     // Stage 36: InputMode State Hoisting (Single Source of Truth)
     var inputMode by rememberSaveable(stateSaver = InputModeSaver) {
@@ -170,7 +175,8 @@ fun EditorScreen(
         renderingState.renderVersion,
         cursorState.cursorPosition,
         formattingState.currentFormat,
-        documentState
+        documentState,
+        inputState.composingText  // DOCUNOTE-92 Stage 3: composingText 변경 시 recomposition
     ) {
         // SavingState 변환 (DocumentViewState.SavingState → EditorViewState.SavingState)
         val savingState = when (documentState.savingState) {
@@ -206,8 +212,10 @@ fun EditorScreen(
     val focusRequester = remember { FocusRequester() }
 
     // DOCUNOTE-90 Stage 1: 초기 포커스 요청
+    // DOCUNOTE-92 Stage 3: 커서 위치 초기화
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
+        cursorViewModel.initializeCursor()
     }
 
     // 3단 레이아웃
@@ -281,6 +289,7 @@ fun EditorScreen(
         // - CursorLayer (Z-Order 3)
         // - BasicTextField (Z-Order 4, 투명)
         // DOCUNOTE-74 Stage 8-3: EditorViewModel 제거 → editorDependencies + StateFlow만 사용
+        // DOCUNOTE-92 Stage 10: cursorViewModel 파라미터 추가
         EditorCanvas(
             textInputViewModel = textInputViewModel,
             document = documentStateFlow,  // Document StateFlow
@@ -289,11 +298,12 @@ fun EditorScreen(
             renderingViewModel = renderingViewModel,
             handwritingViewModel = handwritingViewModel,  // Stage 2: 손글씨 ViewModel
             paragraphViewModel = paragraphViewModel,  // DOCUNOTE-90 Stage 19: SelectionState 제공
+            cursorViewModel = cursorViewModel,  // DOCUNOTE-92 Stage 10: 커서 위치 관리
             inputMode = inputMode,  // Stage 36: EditorScreen에서 명시적 전달
-            onCut = {},  // Context menu 콜백 제거 (EditorActivity에서 처리)
-            onCopy = {},  // Context menu 콜백 제거 (EditorActivity에서 처리)
-            onPaste = {},  // Context menu 콜백 제거 (EditorActivity에서 처리)
-            onDelete = {},  // Context menu 콜백 제거 (EditorActivity에서 처리)
+            onCut = onCutAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결
+            onCopy = onCopyAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결
+            onPaste = onPasteAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결
+            onDelete = onDeleteAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()

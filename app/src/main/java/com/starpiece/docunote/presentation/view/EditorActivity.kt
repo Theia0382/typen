@@ -209,7 +209,53 @@ class EditorActivity : ComponentActivity() {
                         paragraphViewModel = paragraphViewModel,
                         renderingViewModel = renderingViewModel,
                         textEditorEngine = editorDeps.textEditorEngine,
-                        editorDependencies = editorDeps
+                        editorDependencies = editorDeps,
+                        // DOCUNOTE-92 Stage 5: Context Menu 콜백 정의
+                        onCutAction = {
+                            val text = paragraphViewModel.handleCut()
+                            if (text != null) {
+                                val clipboardManager = getSystemService(ClipboardManager::class.java)
+                                val clip = ClipData.newPlainText("Docunote", text)
+                                clipboardManager.setPrimaryClip(clip)
+                                Toast.makeText(this@EditorActivity, "잘라내기 완료", Toast.LENGTH_SHORT).show()
+                                if (BuildConfig.DEBUG) {
+                                    Log.d(TAG, "Text cut to clipboard: $text")
+                                }
+                            }
+                        },
+                        onCopyAction = {
+                            val text = paragraphViewModel.handleCopy()
+                            if (text != null) {
+                                val clipboardManager = getSystemService(ClipboardManager::class.java)
+                                val clip = ClipData.newPlainText("Docunote", text)
+                                clipboardManager.setPrimaryClip(clip)
+                                Toast.makeText(this@EditorActivity, "복사됨", Toast.LENGTH_SHORT).show()
+                                if (BuildConfig.DEBUG) {
+                                    Log.d(TAG, "Text copied to clipboard: $text")
+                                }
+                            }
+                        },
+                        onPasteAction = {
+                            val clipboardManager = getSystemService(ClipboardManager::class.java)
+                            val clipData = clipboardManager.primaryClip
+                            if (clipData != null && clipData.itemCount > 0) {
+                                val text = clipData.getItemAt(0).text?.toString()
+                                if (!text.isNullOrEmpty()) {
+                                    paragraphViewModel.handlePaste(text)
+                                    Toast.makeText(this@EditorActivity, "붙여넣기 완료", Toast.LENGTH_SHORT).show()
+                                    if (BuildConfig.DEBUG) {
+                                        Log.d(TAG, "Text pasted from clipboard: $text")
+                                    }
+                                }
+                            }
+                        },
+                        onDeleteAction = {
+                            paragraphViewModel.handleDelete()
+                            Toast.makeText(this@EditorActivity, "삭제됨", Toast.LENGTH_SHORT).show()
+                            if (BuildConfig.DEBUG) {
+                                Log.d(TAG, "Selection deleted")
+                            }
+                        }
                     )
                 }
             }
@@ -301,9 +347,9 @@ class EditorActivity : ComponentActivity() {
 
         // 2. 각 Specialized ViewModel 독립 주입
         cursorViewModel = getViewModel<CursorViewModel> { parametersOf(editorDeps) }
-        textInputViewModel = getViewModel<TextInputViewModel> { parametersOf(editorDeps) }
+        textInputViewModel = getViewModel<TextInputViewModel> { parametersOf(editorDeps, cursorViewModel) }
         formattingViewModel = getViewModel<FormattingViewModel> { parametersOf(editorDeps) }
-        paragraphViewModel = getViewModel<ParagraphViewModel> { parametersOf(editorDeps) }
+        paragraphViewModel = getViewModel<ParagraphViewModel> { parametersOf(editorDeps, cursorViewModel) }
         renderingViewModel = getViewModel<RenderingViewModel> { parametersOf(editorDeps) }
 
         if (BuildConfig.DEBUG) {
@@ -588,6 +634,7 @@ class EditorActivity : ComponentActivity() {
                 when (event) {
                     is DocumentEvent.DocumentChanged -> {
                         // 문서 변경
+                        renderingViewModel.triggerRender()
                         // Compose에서 documentManager.documentState를 관찰
                         if (BuildConfig.DEBUG) {
                             Log.d(TAG, "[TextInputViewModel] DocumentChanged")
