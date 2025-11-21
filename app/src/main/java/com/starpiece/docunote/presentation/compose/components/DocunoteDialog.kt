@@ -4,7 +4,7 @@ import android.content.res.Configuration
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.tooling.preview.Preview
-import com.starpiece.docunote.ui.preview.LightDarkPreviews
+import com.starpiece.docunote.presentation.compose.preview.LightDarkPreviews
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 
 /**

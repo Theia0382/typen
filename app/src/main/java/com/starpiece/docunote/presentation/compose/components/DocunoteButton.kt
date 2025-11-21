@@ -12,8 +12,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.starpiece.docunote.ui.preview.FontScalePreviews
-import com.starpiece.docunote.ui.preview.LightDarkPreviews
+import com.starpiece.docunote.presentation.compose.preview.FontScalePreviews
+import com.starpiece.docunote.presentation.compose.preview.LightDarkPreviews
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 
 /**

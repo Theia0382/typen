@@ -13,7 +13,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.presentation.util.PerformanceMonitor
-import com.starpiece.docunote.ui.selection.SelectionState
+import com.starpiece.docunote.presentation.compose.selection.SelectionState
 
 /**
  * SelectionLayer Composable - 선택 영역 하이라이트 렌더링 레이어

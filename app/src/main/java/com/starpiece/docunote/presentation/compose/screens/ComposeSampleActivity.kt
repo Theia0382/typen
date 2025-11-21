@@ -15,8 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.presentation.compose.components.*
-import com.starpiece.docunote.ui.preview.LightDarkPreviews
-import com.starpiece.docunote.ui.preview.TabletPreviews
+import com.starpiece.docunote.presentation.compose.preview.LightDarkPreviews
+import com.starpiece.docunote.presentation.compose.preview.TabletPreviews
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 
 /**

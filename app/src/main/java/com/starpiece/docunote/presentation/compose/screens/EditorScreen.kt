@@ -43,6 +43,8 @@ import com.starpiece.docunote.application.viewmodel.TextInputViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import com.starpiece.docunote.application.viewstate.EditorViewState
+import com.starpiece.docunote.presentation.compose.thumbnail.PageThumbnailPanel
+import com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel
 
 /**
  * InputMode용 Custom Saver
@@ -271,7 +273,7 @@ fun EditorScreen(
             }
     ) {
         // 좌측: 페이지 썸네일 패널 (Stage 3 구현 완료)
-        com.starpiece.docunote.ui.thumbnail.PageThumbnailPanel(
+        PageThumbnailPanel(
             modifier = Modifier
                 .width(120.dp)
                 .fillMaxHeight(),
@@ -310,7 +312,7 @@ fun EditorScreen(
         )
 
         // 우측: 툴바 패널 (Stage 2 구현 완료, Stage 8: penConfig 추가, Stage 36: currentInputMode 전달)
-        com.starpiece.docunote.ui.toolbar.ToolbarPanel(
+        ToolbarPanel(
             modifier = Modifier
                 .width(240.dp)
                 .fillMaxHeight(),

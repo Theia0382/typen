@@ -50,7 +50,7 @@ import com.starpiece.docunote.application.viewstate.SavingState
 import com.starpiece.docunote.application.viewstate.EditorViewState
 import com.starpiece.docunote.application.viewmodel.ClipboardEvent
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
-import com.starpiece.docunote.ui.editor.EditorScreen
+import com.starpiece.docunote.presentation.compose.editor.EditorScreen
 import com.starpiece.docunote.application.events.CursorEvent
 import com.starpiece.docunote.application.events.FormatEvent
 import com.starpiece.docunote.application.events.ParagraphEvent

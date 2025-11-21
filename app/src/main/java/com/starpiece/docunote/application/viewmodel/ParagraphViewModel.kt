@@ -15,7 +15,7 @@ import com.starpiece.docunote.application.viewmodel.ClipboardEvent
 import com.starpiece.docunote.application.viewmodel.WordBounds
 import com.starpiece.docunote.application.events.ParagraphEvent
 import com.starpiece.docunote.application.events.DocumentEvent
-import com.starpiece.docunote.ui.selection.SelectionState
+import com.starpiece.docunote.presentation.compose.selection.SelectionState
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow

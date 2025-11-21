@@ -8,8 +8,8 @@ import com.starpiece.docunote.domain.editor.model.Selection as SelectionModel
 import com.starpiece.docunote.domain.editor.model.CursorPosition
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
-import com.starpiece.docunote.ui.selection.SelectionState
-import com.starpiece.docunote.ui.selection.getActiveRange
+import com.starpiece.docunote.presentation.compose.selection.SelectionState
+import com.starpiece.docunote.presentation.compose.selection.getActiveRange
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

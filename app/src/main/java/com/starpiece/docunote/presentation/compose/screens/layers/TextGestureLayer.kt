@@ -25,6 +25,8 @@ import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.application.viewmodel.CursorViewModel
 import com.starpiece.docunote.application.viewmodel.ParagraphViewModel
 import com.starpiece.docunote.presentation.ui.editor.util.EditorGestureHandlers
+import com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuItem
+import com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction
 
 /**
  * Text Gesture Layer (DOCUNOTE-88 Stage 16-18, Stage 20, Stage 21, Stage 25; DOCUNOTE-90 Stage 27; DOCUNOTE-74 Stage 8-2)
@@ -114,7 +116,7 @@ fun TextGestureLayer(
     cursorViewModel: CursorViewModel,
     inputMode: InputMode,
     focusRequester: FocusRequester,
-    onShowContextMenu: (Offset, List<com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem>) -> Unit,
+    onShowContextMenu: (Offset, List<ContextMenuItem>) -> Unit,
     modifier: Modifier = Modifier
 ) {
 
@@ -291,16 +293,16 @@ fun TextGestureLayer(
 private fun buildContextMenuItems(
     paragraphViewModel: ParagraphViewModel,
     hasClipboardContent: Boolean  // DOCUNOTE-92 Stage 5: 클립보드 상태 파라미터
-): List<com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem> {
-    val items = mutableListOf<com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem>()
+): List<ContextMenuItem> {
+    val items = mutableListOf<ContextMenuItem>()
 
     // Stage 35: Cut (선택 영역 있을 때 활성화)
     // Stage 8-1: paragraphViewModel 사용
     items.add(
-        com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem(
+        ContextMenuItem(
             id = "cut",
             title = "잘라내기",
-            action = com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Cut,
+            action = ContextMenuAction.Cut,
             isEnabled = paragraphViewModel.canCopy() && paragraphViewModel.canDelete()
         )
     )
@@ -308,10 +310,10 @@ private fun buildContextMenuItems(
     // Copy (선택 영역 있을 때 활성화)
     // Stage 8-1: paragraphViewModel 사용
     items.add(
-        com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem(
+        ContextMenuItem(
             id = "copy",
             title = "복사",
-            action = com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Copy,
+            action = ContextMenuAction.Copy,
             isEnabled = paragraphViewModel.canCopy()
         )
     )
@@ -319,10 +321,10 @@ private fun buildContextMenuItems(
     // Paste (클립보드에 내용 있을 때 활성화)
     // DOCUNOTE-92 Stage 5: hasClipboardContent를 통한 동적 활성화
     items.add(
-        com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem(
+        ContextMenuItem(
             id = "paste",
             title = "붙여넣기",
-            action = com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Paste,
+            action = ContextMenuAction.Paste,
             isEnabled = hasClipboardContent
         )
     )
@@ -330,10 +332,10 @@ private fun buildContextMenuItems(
     // Delete (선택 영역 있을 때 활성화)
     // Stage 8-1: paragraphViewModel 사용
     items.add(
-        com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem(
+        ContextMenuItem(
             id = "delete",
             title = "삭제",
-            action = com.starpiece.docunote.ui.contextmenu.model.ContextMenuAction.Delete,
+            action = ContextMenuAction.Delete,
             isEnabled = paragraphViewModel.canDelete()
         )
     )

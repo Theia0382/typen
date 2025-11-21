@@ -1,7 +1,7 @@
 package com.starpiece.docunote.application.viewstate
 
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
-import com.starpiece.docunote.ui.selection.SelectionState
+import com.starpiece.docunote.presentation.compose.selection.SelectionState
 
 /**
  * 커서 및 선택 영역 상태
