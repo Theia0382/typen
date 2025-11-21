@@ -406,13 +406,17 @@ val viewModelModule = module {
     }
 
     /**
-     * ParagraphViewModel (viewModel scope, EditorDependencies 기반)
+     * ParagraphViewModel (viewModel scope, EditorDependencies 기반, DOCUNOTE-92 Stage 7)
+     *
+     * DOCUNOTE-92 Stage 7: CursorViewModel 의존성 추가
+     * pasteAtSelection()에서 붙여넣기 후 커서 동기화를 수행합니다.
      */
-    viewModel { (deps: EditorDependencies) ->
+    viewModel { (deps: EditorDependencies, cursorViewModel: CursorViewModel) ->
         ParagraphViewModel(
             textEditorEngine = deps.textEditorEngine,
             layoutEngine = deps.layoutEngine,
-            selectionManager = deps.selectionManager
+            selectionManager = deps.selectionManager,
+            cursorViewModel = cursorViewModel
         )
     }
 

@@ -14,6 +14,7 @@ import com.starpiece.docunote.domain.layout.ViewportState
 import com.starpiece.docunote.presentation.viewmodel.ClipboardEvent
 import com.starpiece.docunote.presentation.viewmodel.WordBounds
 import com.starpiece.docunote.presentation.events.ParagraphEvent
+import com.starpiece.docunote.presentation.events.DocumentEvent
 import com.starpiece.docunote.ui.selection.SelectionState
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,7 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * 단락 관리 ViewModel (DOCUNOTE-64 Stage 5, Stage 8-1, DOCUNOTE-73 Phase 1 Stage 4)
+ * 단락 관리 ViewModel (DOCUNOTE-64 Stage 5, Stage 8-1, DOCUNOTE-73 Phase 1 Stage 4, DOCUNOTE-92 Stage 7)
  *
  * EditorViewModel에서 단락 조작 및 서식 관련 책임을 분리한 클래스입니다.
  * 단락 수준의 속성(정렬, 들여쓰기, 줄 간격 등)을 담당합니다.
@@ -37,6 +38,7 @@ import kotlinx.coroutines.launch
  * - StateFlow 기반 이벤트 발행 (DOCUNOTE-73)
  * - Clipboard 이벤트 관리 (Stage 8-1)
  * - Selection 상태 노출 (Stage 8-1)
+ * - 붙여넣기 후 커서 동기화 (DOCUNOTE-92 Stage 7)
  *
  * Before (콜백 패턴):
  * - onViewStateUpdated: (TextAlignment?, Boolean) -> Unit
@@ -51,6 +53,7 @@ import kotlinx.coroutines.launch
  * - requestCopy() (Stage 8-1)
  * - requestPaste() (Stage 8-1)
  * - requestDelete() (Stage 8-1)
+ * - pasteAtSelection() (DOCUNOTE-92 Stage 7: cursorViewModel 동기화 추가)
  *
  * 향후 추가 예정:
  * - setParagraphIndentation(firstLine, left, right)
@@ -63,11 +66,13 @@ import kotlinx.coroutines.launch
  * @property textEditorEngine 텍스트 편집 엔진
  * @property layoutEngine 레이아웃 엔진 (정렬 변경 시 레이아웃 재계산 필요)
  * @property selectionManager 선택 영역 관리자 (Stage 8-1)
+ * @property cursorViewModel 커서 ViewModel (DOCUNOTE-92 Stage 7: 붙여넣기 후 커서 동기화)
  */
 class ParagraphViewModel(
     private val textEditorEngine: TextEditorEngine,
     val layoutEngine: LayoutEngine, // public: RenderingPipelineFactory에서 접근 필요
-    private val selectionManager: SelectionManager? = null
+    private val selectionManager: SelectionManager? = null,
+    private val cursorViewModel: CursorViewModel? = null
 ) : BaseViewModel() {
     companion object {
         private const val TAG = "ParagraphViewModel"
@@ -203,13 +208,22 @@ class ParagraphViewModel(
     }
 
     /**
-     * 선택 영역에 붙여넣기 (DOCUNOTE-74 Stage 3)
+     * 선택 영역에 붙여넣기 (DOCUNOTE-74 Stage 3, DOCUNOTE-92 Stage 7)
      *
      * EditorViewModel에서 마이그레이션된 메서드입니다.
      * 선택된 텍스트를 삭제하고 새 텍스트를 삽입합니다.
      * 선택 영역이 없으면 현재 커서 위치에 삽입합니다.
      *
-     * 렌더링 트리거는 SelectionManager 내부에서 처리됩니다.
+     * DOCUNOTE-92 Stage 7: 붙여넣기 후 커서 동기화 추가
+     * - layoutEngine.calculateLayout() 호출: 레이아웃 재계산
+     * - cursorViewModel.syncCursorState() 호출: TextEditorEngine 커서 → CursorViewModel 동기화
+     * - emitEvent(DocumentEvent.DocumentChanged) 호출: UI 갱신 이벤트
+     *
+     * 처리 순서:
+     * 1. SelectionManager를 통해 선택 영역에 텍스트 붙여넣기 (내부적으로 TextEditorEngine 커서 업데이트)
+     * 2. LayoutEngine에서 레이아웃 재계산 (텍스트 길이 변화로 인한 레이아웃 변경)
+     * 3. CursorViewModel에 TextEditorEngine 커서 상태 동기화
+     * 4. UI 갱신 이벤트 발행
      *
      * @param text 붙여넣을 텍스트
      */
@@ -217,6 +231,16 @@ class ParagraphViewModel(
         viewModelScope.launch {
             try {
                 selectionManager?.pasteAtSelection(text)
+
+                // DOCUNOTE-92 Stage 7: 레이아웃 재계산
+                layoutEngine.calculateLayout(textEditorEngine.getDocument())
+
+                // DOCUNOTE-92 Stage 7: 커서 상태 동기화 (TextEditorEngine 커서 → CursorViewModel)
+                cursorViewModel?.syncCursorState()
+
+                // UI 갱신 이벤트 (TextInputViewModel 패턴 준수)
+                emitEvent(DocumentEvent.DocumentChanged)
+
                 if (BuildConfig.DEBUG) {
                     Log.d(TAG, "Text pasted: $text")
                 }
