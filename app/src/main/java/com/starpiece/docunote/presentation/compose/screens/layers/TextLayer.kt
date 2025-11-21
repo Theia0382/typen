@@ -21,7 +21,7 @@ import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.editor.model.EditorState
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.util.PerformanceMonitor
-import com.starpiece.docunote.presentation.viewstate.TextInputViewState
+import com.starpiece.docunote.application.viewstate.TextInputViewState
 
 /**
  * TextLayer Composable (Phase 4 Stage 1 - Task 1.1-1.3)
@@ -66,8 +66,8 @@ fun TextLayer(
     editorState: EditorState,
     document: Document,
     getParagraphBounds: (Paragraph) -> RectEMU,
-    renderingViewModel: com.starpiece.docunote.presentation.viewmodel.RenderingViewModel,
-    textInputViewModel: com.starpiece.docunote.presentation.viewmodel.TextInputViewModel? = null,
+    renderingViewModel: com.starpiece.docunote.application.viewmodel.RenderingViewModel,
+    textInputViewModel: com.starpiece.docunote.application.viewmodel.TextInputViewModel? = null,
     cursorPosition: com.starpiece.docunote.domain.layout.model.DocumentPosition? = null,
     modifier: Modifier = Modifier
 ) {

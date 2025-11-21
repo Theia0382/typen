@@ -14,7 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.starpiece.docunote.ui.theme.DocunoteTheme
+import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 
 /**
  * 페이지 썸네일 아이템 (Composable)

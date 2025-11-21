@@ -6,7 +6,7 @@ import android.view.MotionEvent
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
-import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
+import com.starpiece.docunote.application.viewmodel.RenderingViewModel
 
 /**
  * 손글씨 입력 핸들러 (Phase 3 Stage 3 - RenderingViewModel 직접 주입)

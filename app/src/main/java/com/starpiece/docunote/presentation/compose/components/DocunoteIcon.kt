@@ -18,7 +18,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.ui.preview.LightDarkPreviews
-import com.starpiece.docunote.ui.theme.DocunoteTheme
+import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 
 /**
  * Docunote 앱의 일관된 아이콘 컴포넌트

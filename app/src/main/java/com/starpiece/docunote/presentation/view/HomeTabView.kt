@@ -11,8 +11,8 @@ import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.editor.model.FontSize
-import com.starpiece.docunote.presentation.viewmodel.FormattingViewModel
-import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
+import com.starpiece.docunote.application.viewmodel.FormattingViewModel
+import com.starpiece.docunote.application.viewmodel.ParagraphViewModel
 
 /**
  * HOME 탭 뷰 (MVP Phase 1)

@@ -5,8 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.editor.model.DeleteDirection
 import com.starpiece.docunote.domain.layout.LayoutEngine
-import com.starpiece.docunote.presentation.viewstate.TextInputViewState
-import com.starpiece.docunote.presentation.events.DocumentEvent
+import com.starpiece.docunote.application.viewstate.TextInputViewState
+import com.starpiece.docunote.application.events.DocumentEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

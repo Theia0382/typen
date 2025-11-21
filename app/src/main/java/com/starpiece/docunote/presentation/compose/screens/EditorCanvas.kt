@@ -38,11 +38,11 @@ import androidx.compose.ui.zIndex
 import androidx.compose.runtime.collectAsState
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.di.EditorDependencies
-import com.starpiece.docunote.presentation.viewmodel.CursorViewModel
-import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
-import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
-import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
-import com.starpiece.docunote.presentation.viewstate.EditorViewState
+import com.starpiece.docunote.application.viewmodel.CursorViewModel
+import com.starpiece.docunote.application.viewmodel.TextInputViewModel
+import com.starpiece.docunote.application.viewmodel.ParagraphViewModel
+import com.starpiece.docunote.application.viewmodel.RenderingViewModel
+import com.starpiece.docunote.application.viewstate.EditorViewState
 import com.starpiece.docunote.ui.editor.layers.TextLayer
 import com.starpiece.docunote.ui.editor.layers.SelectionLayer
 import com.starpiece.docunote.ui.editor.layers.CursorLayer
@@ -126,7 +126,7 @@ fun EditorCanvas(
     viewState: StateFlow<EditorViewState>,
     editorDependencies: EditorDependencies,
     renderingViewModel: RenderingViewModel,
-    handwritingViewModel: com.starpiece.docunote.presentation.viewmodel.HandwritingViewModel,
+    handwritingViewModel: com.starpiece.docunote.application.viewmodel.HandwritingViewModel,
     paragraphViewModel: ParagraphViewModel,
     cursorViewModel: CursorViewModel,
     inputMode: com.starpiece.docunote.presentation.input.InputMode,

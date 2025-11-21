@@ -21,8 +21,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
-import com.starpiece.docunote.presentation.viewstate.FormattingViewState
-import com.starpiece.docunote.ui.theme.DocunoteTheme
+import com.starpiece.docunote.application.viewstate.FormattingViewState
+import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 
 /**
  * HOME 탭 컨텐츠 (텍스트 서식 도구)

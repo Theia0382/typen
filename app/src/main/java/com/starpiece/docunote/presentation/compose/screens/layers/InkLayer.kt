@@ -68,7 +68,7 @@ import com.starpiece.docunote.presentation.handwriting.compose.InteractiveHandwr
 @Composable
 fun InkLayer(
     inputMode: InputMode,
-    handwritingViewModel: com.starpiece.docunote.presentation.viewmodel.HandwritingViewModel,
+    handwritingViewModel: com.starpiece.docunote.application.viewmodel.HandwritingViewModel,
     modifier: Modifier = Modifier
 ) {
     // 조건부 렌더링 (InputMode.HandwritingInput 시에만)

@@ -2,7 +2,7 @@ package com.starpiece.docunote.application.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.starpiece.docunote.presentation.events.EditorEvent
+import com.starpiece.docunote.application.events.EditorEvent
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow

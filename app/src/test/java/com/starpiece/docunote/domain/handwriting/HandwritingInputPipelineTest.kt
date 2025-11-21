@@ -5,7 +5,7 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.createMockTextMeasurement
 import com.starpiece.docunote.domain.document.model.DrawingElement
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
-import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
+import com.starpiece.docunote.application.viewmodel.RenderingViewModel
 import com.starpiece.docunote.presentation.input.HandwritingInputHandler
 import io.mockk.mockk
 import io.mockk.verify

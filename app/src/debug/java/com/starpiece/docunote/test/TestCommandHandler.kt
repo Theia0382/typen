@@ -4,11 +4,11 @@ import android.util.Log
 import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.FontSize
-import com.starpiece.docunote.presentation.viewmodel.CursorViewModel
-import com.starpiece.docunote.presentation.viewmodel.FormattingViewModel
-import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
-import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
-import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
+import com.starpiece.docunote.application.viewmodel.CursorViewModel
+import com.starpiece.docunote.application.viewmodel.FormattingViewModel
+import com.starpiece.docunote.application.viewmodel.TextInputViewModel
+import com.starpiece.docunote.application.viewmodel.ParagraphViewModel
+import com.starpiece.docunote.application.viewmodel.RenderingViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

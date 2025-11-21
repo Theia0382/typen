@@ -10,8 +10,8 @@ import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.editor.TextEditorEngineImpl
 import com.starpiece.docunote.domain.layout.LayoutEngine
-import com.starpiece.docunote.presentation.viewstate.DocumentViewState
-import com.starpiece.docunote.presentation.viewstate.SavingState
+import com.starpiece.docunote.application.viewstate.DocumentViewState
+import com.starpiece.docunote.application.viewstate.SavingState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

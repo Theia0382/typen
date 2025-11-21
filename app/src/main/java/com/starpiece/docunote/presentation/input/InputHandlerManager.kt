@@ -3,7 +3,7 @@ package com.starpiece.docunote.presentation.input
 import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
-import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
+import com.starpiece.docunote.application.viewmodel.RenderingViewModel
 
 /**
  * 입력 모드 전환 및 이벤트 라우팅
@@ -36,8 +36,8 @@ import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
  */
 class InputHandlerManager(
     private val renderingViewModel: RenderingViewModel,
-    private val textInputViewModel: com.starpiece.docunote.presentation.viewmodel.TextInputViewModel,
-    private val cursorViewModel: com.starpiece.docunote.presentation.viewmodel.CursorViewModel
+    private val textInputViewModel: com.starpiece.docunote.application.viewmodel.TextInputViewModel,
+    private val cursorViewModel: com.starpiece.docunote.application.viewmodel.CursorViewModel
 ) {
 
     private val handlers = mutableMapOf<InputMode, InputHandler>()

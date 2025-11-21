@@ -12,8 +12,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.starpiece.docunote.presentation.viewstate.DocumentViewState
-import com.starpiece.docunote.ui.theme.DocunoteTheme
+import com.starpiece.docunote.application.viewstate.DocumentViewState
+import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 
 /**
  * 좌측 페이지 썸네일 패널 (Composable)

@@ -10,7 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.starpiece.docunote.ui.theme.DocunoteTheme
+import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 
 /**
  * LAYOUT 탭 컨텐츠 (Placeholder)

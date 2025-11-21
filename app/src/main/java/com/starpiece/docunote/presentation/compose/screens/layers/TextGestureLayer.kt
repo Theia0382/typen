@@ -22,8 +22,8 @@ import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import com.starpiece.docunote.presentation.input.InputMode
-import com.starpiece.docunote.presentation.viewmodel.CursorViewModel
-import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
+import com.starpiece.docunote.application.viewmodel.CursorViewModel
+import com.starpiece.docunote.application.viewmodel.ParagraphViewModel
 import com.starpiece.docunote.presentation.ui.editor.util.EditorGestureHandlers
 
 /**

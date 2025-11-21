@@ -32,7 +32,7 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.Stroke
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
-import com.starpiece.docunote.ui.theme.DocunoteTheme
+import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 
 /**
  * 손글씨 Canvas (Compose 기반)

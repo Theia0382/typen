@@ -12,8 +12,8 @@ import com.starpiece.docunote.domain.layout.HitTestResult
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.ViewportState
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
-import com.starpiece.docunote.presentation.viewstate.CursorViewState
-import com.starpiece.docunote.presentation.events.CursorEvent
+import com.starpiece.docunote.application.viewstate.CursorViewState
+import com.starpiece.docunote.application.events.CursorEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

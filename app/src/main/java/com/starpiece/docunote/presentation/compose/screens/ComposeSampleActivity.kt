@@ -14,10 +14,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.starpiece.docunote.ui.components.*
+import com.starpiece.docunote.presentation.compose.components.*
 import com.starpiece.docunote.ui.preview.LightDarkPreviews
 import com.starpiece.docunote.ui.preview.TabletPreviews
-import com.starpiece.docunote.ui.theme.DocunoteTheme
+import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 
 /**
  * Compose 인프라 검증용 샘플 Activity

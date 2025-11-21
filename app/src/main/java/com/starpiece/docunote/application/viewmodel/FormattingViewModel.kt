@@ -8,8 +8,8 @@ import com.starpiece.docunote.domain.editor.SelectionManager
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.editor.model.FontSize
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
-import com.starpiece.docunote.presentation.viewstate.FormattingViewState
-import com.starpiece.docunote.presentation.events.FormatEvent
+import com.starpiece.docunote.application.viewstate.FormattingViewState
+import com.starpiece.docunote.application.events.FormatEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

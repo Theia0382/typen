@@ -14,7 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.ui.preview.FontScalePreviews
 import com.starpiece.docunote.ui.preview.LightDarkPreviews
-import com.starpiece.docunote.ui.theme.DocunoteTheme
+import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 
 /**
  * Docunote 앱의 기본 버튼 컴포넌트

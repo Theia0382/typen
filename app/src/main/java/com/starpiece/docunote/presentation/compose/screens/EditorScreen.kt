@@ -34,15 +34,15 @@ import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.presentation.handwriting.compose.HandwritingCanvas
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.domain.editor.TextEditorEngine
-import com.starpiece.docunote.presentation.manager.DocumentManager
-import com.starpiece.docunote.presentation.viewmodel.CursorViewModel
-import com.starpiece.docunote.presentation.viewmodel.FormattingViewModel
-import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
-import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
-import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
+import com.starpiece.docunote.application.manager.DocumentManager
+import com.starpiece.docunote.application.viewmodel.CursorViewModel
+import com.starpiece.docunote.application.viewmodel.FormattingViewModel
+import com.starpiece.docunote.application.viewmodel.ParagraphViewModel
+import com.starpiece.docunote.application.viewmodel.RenderingViewModel
+import com.starpiece.docunote.application.viewmodel.TextInputViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import com.starpiece.docunote.presentation.viewstate.EditorViewState
+import com.starpiece.docunote.application.viewstate.EditorViewState
 
 /**
  * InputMode용 Custom Saver
@@ -145,7 +145,7 @@ fun EditorScreen(
 
     // Stage 2: HandwritingViewModel 생성 (DOCUNOTE-74 Stage 7: TextEditorEngine 직접 주입)
     val handwritingViewModel = remember(textEditorEngine) {
-        com.starpiece.docunote.presentation.viewmodel.HandwritingViewModel(textEditorEngine)
+        com.starpiece.docunote.application.viewmodel.HandwritingViewModel(textEditorEngine)
     }
     // Stage 5: Recomposition 추적
     val recompositionCount = remember { mutableIntStateOf(0) }
@@ -180,12 +180,12 @@ fun EditorScreen(
     ) {
         // SavingState 변환 (DocumentViewState.SavingState → EditorViewState.SavingState)
         val savingState = when (documentState.savingState) {
-            is com.starpiece.docunote.presentation.viewstate.SavingState.Idle ->
+            is com.starpiece.docunote.application.viewstate.SavingState.Idle ->
                 EditorViewState.SavingState.Idle
-            is com.starpiece.docunote.presentation.viewstate.SavingState.Saving ->
+            is com.starpiece.docunote.application.viewstate.SavingState.Saving ->
                 EditorViewState.SavingState.Saving
-            is com.starpiece.docunote.presentation.viewstate.SavingState.Error ->
-                EditorViewState.SavingState.Error((documentState.savingState as com.starpiece.docunote.presentation.viewstate.SavingState.Error).message)
+            is com.starpiece.docunote.application.viewstate.SavingState.Error ->
+                EditorViewState.SavingState.Error((documentState.savingState as com.starpiece.docunote.application.viewstate.SavingState.Error).message)
         }
 
         EditorViewState(

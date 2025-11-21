@@ -11,10 +11,10 @@ import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.ViewportState
-import com.starpiece.docunote.presentation.viewmodel.ClipboardEvent
-import com.starpiece.docunote.presentation.viewmodel.WordBounds
-import com.starpiece.docunote.presentation.events.ParagraphEvent
-import com.starpiece.docunote.presentation.events.DocumentEvent
+import com.starpiece.docunote.application.viewmodel.ClipboardEvent
+import com.starpiece.docunote.application.viewmodel.WordBounds
+import com.starpiece.docunote.application.events.ParagraphEvent
+import com.starpiece.docunote.application.events.DocumentEvent
 import com.starpiece.docunote.ui.selection.SelectionState
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -478,10 +478,10 @@ class ParagraphViewModel(
     /**
      * 단어 경계 탐지 헬퍼 메서드 (DOCUNOTE-74 Stage 8)
      */
-    private fun findWordBoundaries(paragraph: com.starpiece.docunote.domain.document.model.Paragraph, offset: Int): com.starpiece.docunote.presentation.viewmodel.WordBounds {
+    private fun findWordBoundaries(paragraph: com.starpiece.docunote.domain.document.model.Paragraph, offset: Int): com.starpiece.docunote.application.viewmodel.WordBounds {
         val text = paragraph.getText()
         if (offset < 0 || offset > text.length) {
-            return com.starpiece.docunote.presentation.viewmodel.WordBounds(offset, offset)
+            return com.starpiece.docunote.application.viewmodel.WordBounds(offset, offset)
         }
 
         var start = offset
@@ -497,7 +497,7 @@ class ParagraphViewModel(
             end++
         }
 
-        return com.starpiece.docunote.presentation.viewmodel.WordBounds(start, end)
+        return com.starpiece.docunote.application.viewmodel.WordBounds(start, end)
     }
 
     /**

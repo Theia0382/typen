@@ -13,11 +13,11 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.Stroke
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.presentation.input.InputMode
-import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
-import com.starpiece.docunote.presentation.viewmodel.EditorViewModelFactory
-import com.starpiece.docunote.presentation.viewmodel.HandwritingViewModel
-import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
-import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.EditorViewModelFactory
+import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
+import com.starpiece.docunote.application.viewmodel.RenderingViewModel
+import com.starpiece.docunote.application.viewmodel.TextInputViewModel
 import com.starpiece.docunote.test.TestFixtures
 import com.starpiece.docunote.data.repository.LocalDocumentRepository
 import com.starpiece.docunote.data.serializer.JsonDocumentSerializer

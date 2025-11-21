@@ -6,7 +6,7 @@ import androidx.compose.ui.geometry.Offset
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.layout.ViewportState
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
-import com.starpiece.docunote.presentation.viewmodel.CursorViewModel
+import com.starpiece.docunote.application.viewmodel.CursorViewModel
 
 /**
  * Editor Gesture Handlers - 공용 제스처 처리 함수 (DOCUNOTE-88 Stage 25, DOCUNOTE-74 Stage 8-1)

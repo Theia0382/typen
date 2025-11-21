@@ -23,9 +23,9 @@ import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.presentation.input.InputMode
-import com.starpiece.docunote.presentation.viewmodel.RenderingViewState
-import com.starpiece.docunote.presentation.viewstate.FormattingViewState
-import com.starpiece.docunote.ui.theme.DocunoteTheme
+import com.starpiece.docunote.application.viewmodel.RenderingViewState
+import com.starpiece.docunote.application.viewstate.FormattingViewState
+import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 
 /**
  * 상단 도구 모음 패널.
