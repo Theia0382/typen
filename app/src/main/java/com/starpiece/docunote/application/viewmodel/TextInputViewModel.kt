@@ -1,4 +1,4 @@
-package com.starpiece.docunote.presentation.viewmodel
+package com.starpiece.docunote.application.viewmodel
 
 import android.util.Log
 import androidx.lifecycle.viewModelScope

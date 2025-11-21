@@ -1,4 +1,4 @@
-package com.starpiece.docunote.presentation.manager
+package com.starpiece.docunote.application.manager
 
 import android.content.Context
 import android.net.Uri

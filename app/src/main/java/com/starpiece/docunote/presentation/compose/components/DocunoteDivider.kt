@@ -1,4 +1,4 @@
-package com.starpiece.docunote.ui.components
+package com.starpiece.docunote.presentation.compose.components
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Column

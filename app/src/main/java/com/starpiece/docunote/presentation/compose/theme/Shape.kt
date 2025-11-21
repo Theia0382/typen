@@ -1,4 +1,4 @@
-package com.starpiece.docunote.ui.theme
+package com.starpiece.docunote.presentation.compose.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes

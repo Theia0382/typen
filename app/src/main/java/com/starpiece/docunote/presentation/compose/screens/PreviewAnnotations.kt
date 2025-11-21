@@ -1,4 +1,4 @@
-package com.starpiece.docunote.ui.preview
+package com.starpiece.docunote.presentation.compose.preview
 
 import android.content.res.Configuration
 import androidx.compose.ui.tooling.preview.Preview

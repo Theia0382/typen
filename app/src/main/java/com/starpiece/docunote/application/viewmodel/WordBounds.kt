@@ -1,4 +1,4 @@
-package com.starpiece.docunote.presentation.viewmodel
+package com.starpiece.docunote.application.viewmodel
 
 /**
  * 단어의 경계를 나타내는 데이터 클래스

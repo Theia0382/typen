@@ -1,4 +1,4 @@
-package com.starpiece.docunote.ui.theme
+package com.starpiece.docunote.presentation.compose.theme
 
 import android.content.res.Configuration
 import android.os.Build

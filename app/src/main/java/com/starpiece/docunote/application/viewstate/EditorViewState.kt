@@ -1,4 +1,4 @@
-package com.starpiece.docunote.presentation.viewstate
+package com.starpiece.docunote.application.viewstate
 
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat

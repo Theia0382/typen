@@ -1,4 +1,4 @@
-package com.starpiece.docunote.presentation.viewstate
+package com.starpiece.docunote.application.viewstate
 
 /**
  * 텍스트 입력 상태

@@ -1,4 +1,4 @@
-package com.starpiece.docunote.presentation.viewstate
+package com.starpiece.docunote.application.viewstate
 
 /**
  * 문서 전체 상태

@@ -1,4 +1,4 @@
-package com.starpiece.docunote.ui.sample
+package com.starpiece.docunote.presentation.compose.sample
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity

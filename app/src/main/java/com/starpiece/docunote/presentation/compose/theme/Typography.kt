@@ -1,4 +1,4 @@
-package com.starpiece.docunote.ui.theme
+package com.starpiece.docunote.presentation.compose.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle

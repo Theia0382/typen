@@ -1,4 +1,4 @@
-package com.starpiece.docunote.ui.contextmenu.model
+package com.starpiece.docunote.presentation.compose.contextmenu.model
 
 /**
  * Context Menu에서 수행할 수 있는 액션을 정의하는 sealed class

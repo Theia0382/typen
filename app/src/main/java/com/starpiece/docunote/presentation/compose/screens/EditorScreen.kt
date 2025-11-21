@@ -1,4 +1,4 @@
-package com.starpiece.docunote.ui.editor
+package com.starpiece.docunote.presentation.compose.editor
 
 import android.util.Log
 import androidx.compose.foundation.focusable

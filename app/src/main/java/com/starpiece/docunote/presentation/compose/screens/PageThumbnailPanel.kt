@@ -1,4 +1,4 @@
-package com.starpiece.docunote.ui.thumbnail
+package com.starpiece.docunote.presentation.compose.thumbnail
 
 import android.util.Log
 import androidx.compose.foundation.layout.fillMaxHeight

@@ -1,4 +1,4 @@
-package com.starpiece.docunote.ui.toolbar
+package com.starpiece.docunote.presentation.compose.toolbar
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border

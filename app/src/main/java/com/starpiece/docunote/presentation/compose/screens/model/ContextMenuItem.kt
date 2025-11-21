@@ -1,4 +1,4 @@
-package com.starpiece.docunote.ui.contextmenu.model
+package com.starpiece.docunote.presentation.compose.contextmenu.model
 
 /**
  * Context Menu의 개별 메뉴 항목을 나타내는 데이터 클래스

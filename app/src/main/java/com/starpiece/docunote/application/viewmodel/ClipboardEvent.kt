@@ -1,4 +1,4 @@
-package com.starpiece.docunote.presentation.viewmodel
+package com.starpiece.docunote.application.viewmodel
 
 /**
  * Clipboard 이벤트 (DOCUNOTE-64 Stage 8-1)

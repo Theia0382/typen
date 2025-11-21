@@ -1,4 +1,4 @@
-package com.starpiece.docunote.ui.editor.layers
+package com.starpiece.docunote.presentation.compose.editor.layers
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.layout.Box

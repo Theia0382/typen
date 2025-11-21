@@ -1,4 +1,4 @@
-package com.starpiece.docunote.ui.components
+package com.starpiece.docunote.presentation.compose.components
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*

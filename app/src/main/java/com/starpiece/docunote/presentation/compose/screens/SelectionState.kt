@@ -1,4 +1,4 @@
-package com.starpiece.docunote.ui.selection
+package com.starpiece.docunote.presentation.compose.selection
 
 import android.graphics.PointF
 import android.graphics.RectF

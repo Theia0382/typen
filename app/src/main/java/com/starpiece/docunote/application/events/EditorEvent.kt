@@ -1,4 +1,4 @@
-package com.starpiece.docunote.presentation.events
+package com.starpiece.docunote.application.events
 
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
 import com.starpiece.docunote.domain.document.model.TextAlignment
