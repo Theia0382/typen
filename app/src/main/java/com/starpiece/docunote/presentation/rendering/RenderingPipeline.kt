@@ -12,6 +12,7 @@ import com.starpiece.docunote.domain.document.model.DrawingElement
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphElement
 import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
@@ -676,7 +677,7 @@ class RenderingPipeline(
         val targetRun = nullableRun ?: Run(
             id = java.util.UUID.randomUUID().toString(),
             text = "",
-            format = com.starpiece.docunote.domain.document.model.TextFormat()
+            format = SimpleTextFormat().toTextFormat()
         )
 
         // 2. ComposingRun 생성 (모든 서식 상속 + underline=true)

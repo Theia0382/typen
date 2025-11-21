@@ -1,26 +1,43 @@
 package com.starpiece.docunote.test
 
 import android.util.Log
+import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.FontSize
-import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
+import com.starpiece.docunote.presentation.viewmodel.CursorViewModel
+import com.starpiece.docunote.presentation.viewmodel.FormattingViewModel
+import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
+import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
+import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 테스트 명령 핸들러
+ * 테스트 명령 핸들러 (DOCUNOTE-74 Stage 8-4 Step 3)
  *
  * EditorActivity에서 초기화되며, TestCommandReceiver로부터 받은 명령을
- * ViewModel을 통해 실행합니다.
+ * Specialized ViewModels를 통해 실행합니다.
  *
  * Singleton 패턴으로 구현되어 앱 전체에서 하나의 인스턴스만 존재합니다.
+ *
+ * EditorViewModel 의존성 제거 (Stage 8-4):
+ * - 6개 Specialized ViewModels 직접 주입
+ * - TextEditorEngine 직접 주입
+ * - 각 명령어별로 적절한 ViewModel 호출
  *
  * 초기화:
  * ```kotlin
  * // EditorActivity.onCreate()
- * TestCommandHandler.initialize(viewModel)
+ * TestCommandHandler.initialize(
+ *     textEditorEngine = editorDeps.textEditorEngine,
+ *     cursorViewModel = cursorViewModel,
+ *     textInputViewModel = textInputViewModel,
+ *     formattingViewModel = formattingViewModel,
+ *     paragraphViewModel = paragraphViewModel,
+ *     renderingViewModel = renderingViewModel
+ * )
  * ```
  *
  * 정리:
@@ -30,7 +47,12 @@ import kotlinx.coroutines.withContext
  * ```
  */
 class TestCommandHandler private constructor(
-    private val viewModel: EditorViewModel
+    private val textEditorEngine: com.starpiece.docunote.domain.editor.TextEditorEngine,
+    private val cursorViewModel: CursorViewModel,
+    private val textInputViewModel: TextInputViewModel,
+    private val formattingViewModel: FormattingViewModel,
+    private val paragraphViewModel: ParagraphViewModel,
+    private val renderingViewModel: RenderingViewModel
 ) {
     companion object {
         private const val TAG = "TEST_COMMAND"
@@ -46,13 +68,29 @@ class TestCommandHandler private constructor(
 
         /**
          * 초기화 (EditorActivity.onCreate()에서 호출)
+         *
+         * Stage 8-4 Step 3: 6개 Specialized ViewModel + TextEditorEngine 주입
          */
-        fun initialize(viewModel: EditorViewModel) {
+        fun initialize(
+            textEditorEngine: com.starpiece.docunote.domain.editor.TextEditorEngine,
+            cursorViewModel: CursorViewModel,
+            textInputViewModel: TextInputViewModel,
+            formattingViewModel: FormattingViewModel,
+            paragraphViewModel: ParagraphViewModel,
+            renderingViewModel: RenderingViewModel
+        ) {
             if (INSTANCE == null) {
                 synchronized(this) {
                     if (INSTANCE == null) {
-                        INSTANCE = TestCommandHandler(viewModel)
-                        Log.d(TAG, "TestCommandHandler initialized")
+                        INSTANCE = TestCommandHandler(
+                            textEditorEngine = textEditorEngine,
+                            cursorViewModel = cursorViewModel,
+                            textInputViewModel = textInputViewModel,
+                            formattingViewModel = formattingViewModel,
+                            paragraphViewModel = paragraphViewModel,
+                            renderingViewModel = renderingViewModel
+                        )
+                        Log.d(TAG, "TestCommandHandler initialized with 6 specialized ViewModels")
                     }
                 }
             }
@@ -73,37 +111,37 @@ class TestCommandHandler private constructor(
     private val scope = CoroutineScope(Dispatchers.Main)
 
     /**
-     * 텍스트 입력
+     * 텍스트 입력 (TextInputViewModel)
      */
     fun insertText(text: String) {
         scope.launch {
-            viewModel.insertText(text)
+            textInputViewModel.insertText(text)
             Log.d(TAG, "insertText: '$text'")
         }
     }
 
     /**
-     * Bold 토글
+     * Bold 토글 (FormattingViewModel)
      */
     fun applyBold() {
         scope.launch {
-            viewModel.toggleBold()
+            formattingViewModel.toggleBold()
             Log.d(TAG, "toggleBold")
         }
     }
 
     /**
-     * Italic 토글
+     * Italic 토글 (FormattingViewModel)
      */
     fun applyItalic() {
         scope.launch {
-            viewModel.toggleItalic()
+            formattingViewModel.toggleItalic()
             Log.d(TAG, "toggleItalic")
         }
     }
 
     /**
-     * 폰트 크기 변경
+     * 폰트 크기 변경 (FormattingViewModel)
      *
      * @param size "SMALL", "NORMAL", "LARGE"
      */
@@ -118,83 +156,83 @@ class TestCommandHandler private constructor(
                     return@launch
                 }
             }
-            viewModel.setFontSize(fontSize)
+            formattingViewModel.setFontSize(fontSize)
             Log.d(TAG, "setFontSize: $fontSize")
         }
     }
 
     /**
-     * 커서 왼쪽 이동
+     * 커서 왼쪽 이동 (CursorViewModel)
      */
     fun moveCursorLeft() {
         scope.launch {
-            viewModel.moveCursorLeft()
+            cursorViewModel.moveCursorLeft()
             Log.d(TAG, "moveCursorLeft")
         }
     }
 
     /**
-     * 커서 오른쪽 이동
+     * 커서 오른쪽 이동 (CursorViewModel)
      */
     fun moveCursorRight() {
         scope.launch {
-            viewModel.moveCursorRight()
+            cursorViewModel.moveCursorRight()
             Log.d(TAG, "moveCursorRight")
         }
     }
 
     /**
-     * 커서 위로 이동
+     * 커서 위로 이동 (CursorViewModel)
      */
     fun moveCursorUp() {
         scope.launch {
-            viewModel.moveCursorUp()
+            cursorViewModel.moveCursorUp()
             Log.d(TAG, "moveCursorUp")
         }
     }
 
     /**
-     * 커서 아래로 이동
+     * 커서 아래로 이동 (CursorViewModel)
      */
     fun moveCursorDown() {
         scope.launch {
-            viewModel.moveCursorDown()
+            cursorViewModel.moveCursorDown()
             Log.d(TAG, "moveCursorDown")
         }
     }
 
     /**
-     * 새 단락 생성 (Enter)
+     * 새 단락 생성 (Enter) (TextInputViewModel)
      */
     fun createParagraph() {
         scope.launch {
-            viewModel.createNewParagraph()
+            textInputViewModel.createNewParagraph()
             Log.d(TAG, "createNewParagraph")
         }
     }
 
     /**
-     * 텍스트 삭제 (Backspace)
+     * 텍스트 삭제 (Backspace) (TextInputViewModel)
      */
     fun deleteBackward() {
         scope.launch {
-            viewModel.deleteText()
+            textInputViewModel.deleteText()
             Log.d(TAG, "deleteBackward")
         }
     }
 
     /**
-     * 텍스트 삭제 (Delete)
+     * 텍스트 삭제 (Delete) (TextInputViewModel)
      */
     fun deleteForward() {
         scope.launch {
-            viewModel.deleteForward()
+            textInputViewModel.deleteForward()
             Log.d(TAG, "deleteForward")
         }
     }
 
     /**
-     * 정렬 변경
+     * 정렬 변경 (ParagraphViewModel)
      *
      * @param alignment "LEFT", "CENTER", "RIGHT", "JUSTIFY"
      */
@@ -210,21 +248,20 @@ class TestCommandHandler private constructor(
                     return@launch
                 }
             }
-            viewModel.applyAlignment(textAlignment)
+            paragraphViewModel.applyAlignment(textAlignment)
             Log.d(TAG, "setAlignment: $textAlignment")
         }
     }
 
     /**
-     * 현재 상태 조회
+     * 현재 상태 조회 (TextEditorEngine)
      *
      * Document 구조, Run 정보, 커서 위치 등을 문자열로 반환합니다.
      */
     fun getState(): String {
         return buildString {
-            val document = viewModel.textEditorEngine.getDocument()
-            val cursorPos = viewModel.textEditorEngine.getCursorPosition()
-            val viewState = viewModel.viewState.value
+            val document = textEditorEngine.getDocument()
+            val cursorPos = textEditorEngine.getCursorPosition()
 
             appendLine("========== Document State ==========")
             appendLine("Sections: ${document.sections.size}")
@@ -259,15 +296,6 @@ class TestCommandHandler private constructor(
             appendLine("  -> Run: ${run?.let { cursorPos.paragraph.runs.indexOf(it) } ?: -1}")
             appendLine("  -> Offset (Run): $runOffset")
 
-            appendLine("========== View State ==========")
-            appendLine("Current Format:")
-            appendLine("  Bold: ${viewState.currentFormat.isBold}")
-            appendLine("  Italic: ${viewState.currentFormat.isItalic}")
-            appendLine("  FontSize: ${viewState.currentFormat.fontSize}")
-            appendLine("Current Alignment: ${viewState.currentAlignment}")
-            appendLine("Composing Text: '${viewState.composingText}'")
-            appendLine("Render Version: ${viewState.renderVersion}")
-
             appendLine("========== Total Text ==========")
             val totalText = document.sections.flatMap { it.paragraphs }
                 .flatMap { it.runs }
@@ -297,7 +325,7 @@ class TestCommandHandler private constructor(
     }
 
     /**
-     * 펜 설정 변경
+     * 펜 설정 변경 (RenderingViewModel)
      *
      * @param penType "NORMAL", "PRESSURE", "HIGHLIGHTER"
      * @param color 색상 (16진수, 예: "#FF0000")
@@ -333,7 +361,7 @@ class TestCommandHandler private constructor(
                 baseWidth = widthFloat
             )
 
-            viewModel.setPenConfig(config)
+            renderingViewModel.setPenConfig(config)
             Log.d(TAG, "setPenConfig: type=$penType, color=$color, width=$widthFloat")
         }
     }
@@ -361,14 +389,13 @@ class TestCommandHandler private constructor(
     }
 
     /**
-     * 손글씨 상태 조회
+     * 손글씨 상태 조회 (TextEditorEngine)
      *
      * Document의 DrawingElement와 Stroke 정보를 로그로 출력합니다.
      */
     fun getHandwritingState(): String {
         return buildString {
-            val document = viewModel.textEditorEngine.getDocument()
-            val viewState = viewModel.viewState.value
+            val document = textEditorEngine.getDocument()
 
             appendLine("========== Handwriting State ==========")
 
@@ -428,13 +455,13 @@ class TestCommandHandler private constructor(
     }
 
     /**
-     * 스타일러스 전용 모드 설정
+     * 스타일러스 전용 모드 설정 (RenderingViewModel)
      *
      * @param enabled true: 스타일러스만 인식, false: 터치도 인식 (테스트용)
      */
     fun setStylusOnlyMode(enabled: Boolean) {
         scope.launch {
-            viewModel.setStylusOnlyMode(enabled)
+            renderingViewModel.setStylusOnlyMode(enabled)
             Log.d(TAG, "setStylusOnlyMode: $enabled")
         }
     }

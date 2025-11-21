@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.handwriting.model.Stroke
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -11,7 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * HandwritingViewModel - 손글씨 입력 관리 (DOCUNOTE-86 Stage 2)
+ * HandwritingViewModel - 손글씨 입력 관리 (DOCUNOTE-86 Stage 2, DOCUNOTE-74 Stage 2)
  *
  * 책임:
  * - 손글씨 스트로크 상태 관리 (StateFlow)
@@ -20,22 +21,27 @@ import kotlinx.coroutines.launch
  *
  * Architecture:
  * - Presentation Layer ViewModel
- * - EditorViewModel에 의존 (현재 Paragraph 접근)
+ * - TextEditorEngine에 의존 (현재 Paragraph 및 Document 접근)
  * - InkLayer → HandwritingViewModel → Document 흐름
+ *
+ * DOCUNOTE-74 리팩토링:
+ * - EditorViewModel 의존성 제거
+ * - TextEditorEngine 직접 주입으로 변경
+ * - 더 명확한 의존성 구조 확립
  *
  * Usage:
  * ```kotlin
- * val handwritingViewModel = HandwritingViewModel(editorViewModel)
+ * val handwritingViewModel = HandwritingViewModel(textEditorEngine)
  * InkLayer(
  *     inputMode = inputMode,
  *     handwritingViewModel = handwritingViewModel
  * )
  * ```
  *
- * @property editorViewModel 에디터 ViewModel (현재 커서 위치 접근)
+ * @property textEditorEngine 텍스트 편집 엔진 (커서 위치 및 Document 접근)
  */
 class HandwritingViewModel(
-    private val editorViewModel: EditorViewModel
+    private val textEditorEngine: TextEditorEngine
 ) : ViewModel() {
 
     private val _strokes = MutableStateFlow<List<Stroke>>(emptyList())
@@ -69,15 +75,15 @@ class HandwritingViewModel(
     fun addStroke(stroke: Stroke) {
         viewModelScope.launch {
             try {
-                // 1. 현재 커서 위치의 Paragraph 가져오기
-                val currentPosition = editorViewModel.viewState.value.cursorPosition
-                val currentParagraph = currentPosition?.paragraph
+                // 1. 현재 커서 위치의 Paragraph 가져오기 (DOCUNOTE-74: TextEditorEngine 직접 사용)
+                val cursorPosition = textEditorEngine.getCursorPosition()
+                val currentParagraph = cursorPosition.paragraph
 
-                if (currentParagraph == null) {
+                if (currentParagraph.elements.isEmpty() && currentParagraph.getTextLength() == 0) {
+                    // 빈 문단이지만 스트로크 추가는 허용
                     if (BuildConfig.DEBUG) {
-                        Log.w(TAG, "Cannot add stroke: current paragraph is null")
+                        Log.d(TAG, "Adding stroke to empty paragraph")
                     }
-                    return@launch
                 }
 
                 // 2. Stroke → DrawingElement 변환
@@ -154,9 +160,9 @@ class HandwritingViewModel(
      */
     private fun updateState() {
         try {
-            // 현재 Document의 모든 스트로크 수집
+            // 현재 Document의 모든 스트로크 수집 (DOCUNOTE-74: TextEditorEngine 직접 사용)
             val allStrokes = mutableListOf<Stroke>()
-            val document = editorViewModel.textEditorEngine.getDocument()
+            val document = textEditorEngine.getDocument()
 
             for (section in document.sections) {
                 for (paragraph in section.paragraphs) {

@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
  * - 텍스트 삭제 (deleteText, deleteForward)
  * - 새 단락 생성 (createNewParagraph)
  * - StateFlow 기반 이벤트 발행 (DOCUNOTE-73)
+ * - 커서 상태 동기화 (DOCUNOTE-92 Stage 4)
  *
  * Before (콜백 패턴):
  * - onCursorPositionUpdated: () -> Unit
@@ -37,6 +38,10 @@ import kotlinx.coroutines.launch
  * Phase 3 Stage 4:
  * - setComposingText 추가 (한글 입력 중 조합 텍스트 표시)
  *
+ * DOCUNOTE-92 Stage 4:
+ * - CursorViewModel 의존성 추가
+ * - 텍스트 변경 후 cursorViewModel.syncCursorState() 호출
+ *
  * 분리된 함수:
  * - insertText(text)
  * - setComposingText(text) - Phase 3 Stage 4 추가
@@ -46,10 +51,12 @@ import kotlinx.coroutines.launch
  *
  * @property textEditorEngine 텍스트 편집 엔진
  * @property layoutEngine 레이아웃 엔진
+ * @property cursorViewModel 커서 관리 ViewModel (DOCUNOTE-92 Stage 4)
  */
 class TextInputViewModel(
     private val textEditorEngine: TextEditorEngine,
-    private val layoutEngine: LayoutEngine
+    private val layoutEngine: LayoutEngine,
+    private val cursorViewModel: CursorViewModel
 ) : BaseViewModel() {
     companion object {
         private const val TAG = "TextInputViewModel"
@@ -88,6 +95,7 @@ class TextInputViewModel(
      * - 레이아웃 재계산 및 렌더링 트리거
      *
      * DOCUNOTE-73 Phase 1 Stage 5: StateFlow 기반 이벤트 발행
+     * DOCUNOTE-92 Stage 4: 커서 상태 동기화
      */
     fun commitComposingText() {
         viewModelScope.launch {
@@ -98,6 +106,9 @@ class TextInputViewModel(
                 layoutEngine.calculateLayout(textEditorEngine.getDocument())
 
                 _inputState.value = _inputState.value.copy(composingText = "")
+
+                // 커서 상태 동기화 (DOCUNOTE-92 Stage 4)
+                cursorViewModel.syncCursorState()
 
                 // StateFlow 기반 이벤트 발행 (document changed)
                 emitEvent(DocumentEvent.DocumentChanged)
@@ -113,6 +124,7 @@ class TextInputViewModel(
      * - 멀티라인 EditText에서 Enter 키가 '\n'으로 입력되는 경우 처리
      *
      * DOCUNOTE-73 Phase 1 Stage 5: StateFlow 기반 이벤트 발행
+     * DOCUNOTE-92 Stage 4: 커서 상태 동기화
      *
      * @param text 삽입할 텍스트
      */
@@ -140,6 +152,9 @@ class TextInputViewModel(
 
             layoutEngine.calculateLayout(textEditorEngine.getDocument())
 
+            // 커서 상태 동기화 (DOCUNOTE-92 Stage 4)
+            cursorViewModel.syncCursorState()
+
             // StateFlow 기반 이벤트 발행
             emitEvent(DocumentEvent.DocumentChanged)
         }
@@ -149,6 +164,7 @@ class TextInputViewModel(
      * 텍스트 삭제 (Backspace)
      *
      * DOCUNOTE-73 Phase 1 Stage 5: StateFlow 기반 이벤트 발행
+     * DOCUNOTE-92 Stage 4: 커서 상태 동기화
      *
      * @param direction 삭제 방향 (기본값: BACKWARD)
      */
@@ -156,6 +172,9 @@ class TextInputViewModel(
         viewModelScope.launch {
             textEditorEngine.deleteText(direction)
             layoutEngine.calculateLayout(textEditorEngine.getDocument())
+
+            // 커서 상태 동기화 (DOCUNOTE-92 Stage 4)
+            cursorViewModel.syncCursorState()
 
             // StateFlow 기반 이벤트 발행
             emitEvent(DocumentEvent.DocumentChanged)
@@ -168,12 +187,16 @@ class TextInputViewModel(
      * DeleteDirection.FORWARD를 사용하여 커서 뒤의 문자를 삭제합니다.
      *
      * DOCUNOTE-73 Phase 1 Stage 5: StateFlow 기반 이벤트 발행
+     * DOCUNOTE-92 Stage 4: 커서 상태 동기화
      */
     fun deleteForward() {
         viewModelScope.launch {
             Log.d(TAG, "deleteForward() called")
             textEditorEngine.deleteText(DeleteDirection.FORWARD)
             layoutEngine.calculateLayout(textEditorEngine.getDocument())
+
+            // 커서 상태 동기화 (DOCUNOTE-92 Stage 4)
+            cursorViewModel.syncCursorState()
 
             // StateFlow 기반 이벤트 발행
             emitEvent(DocumentEvent.DocumentChanged)
@@ -184,6 +207,7 @@ class TextInputViewModel(
      * 새 단락 생성 (Enter 키 처리)
      *
      * DOCUNOTE-73 Phase 1 Stage 5: StateFlow 기반 이벤트 발행
+     * DOCUNOTE-92 Stage 4: 커서 상태 동기화
      */
     fun createNewParagraph() {
         viewModelScope.launch {
@@ -196,6 +220,9 @@ class TextInputViewModel(
             Log.d(TAG, "After createNewParagraph: Paragraphs=$paragraphCount")
 
             layoutEngine.calculateLayout(textEditorEngine.getDocument())
+
+            // 커서 상태 동기화 (DOCUNOTE-92 Stage 4)
+            cursorViewModel.syncCursorState()
 
             // StateFlow 기반 이벤트 발행
             emitEvent(DocumentEvent.DocumentChanged)

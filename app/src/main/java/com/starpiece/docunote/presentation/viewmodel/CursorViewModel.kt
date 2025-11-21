@@ -351,6 +351,46 @@ class CursorViewModel(
     }
 
     /**
+     * 커서를 문서 시작 위치로 초기화 (DOCUNOTE-92 Stage 3)
+     *
+     * EditorScreen이 처음 로드될 때 호출됩니다.
+     * TextEditorEngine의 현재 커서 위치를 CursorViewState에 동기화합니다.
+     */
+    fun initializeCursor() {
+        viewModelScope.launch {
+            Log.d(TAG, "initializeCursor() called")
+
+            val cursorPos = textEditorEngine.getCursorPosition()
+            val docPos = cursorPositionToDocumentPosition(cursorPos)
+
+            _cursorState.value = _cursorState.value.copy(cursorPosition = docPos)
+            emitEvent(CursorEvent.CursorPositionChanged(docPos))
+
+            Log.d(TAG, "Cursor initialized at: paragraph=${docPos.paragraph}, run=${docPos.run}, offset=${docPos.offset}")
+        }
+    }
+
+    /**
+     * 커서 상태를 TextEditorEngine과 동기화 (DOCUNOTE-92 Stage 4)
+     *
+     * TextInputViewModel에서 insertText()/deleteText() 후 호출됩니다.
+     * TextEditorEngine의 현재 커서 위치를 CursorViewState에 반영합니다.
+     */
+    fun syncCursorState() {
+        viewModelScope.launch {
+            Log.d(TAG, "syncCursorState() called")
+
+            val cursorPos = textEditorEngine.getCursorPosition()
+            val docPos = cursorPositionToDocumentPosition(cursorPos)
+
+            _cursorState.value = _cursorState.value.copy(cursorPosition = docPos)
+            emitEvent(CursorEvent.CursorPositionChanged(docPos))
+
+            Log.d(TAG, "Cursor synced at: paragraph=${docPos.paragraph}, run=${docPos.run}, offset=${docPos.offset}")
+        }
+    }
+
+    /**
      * CursorPosition을 DocumentPosition으로 변환합니다.
      *
      * offset에 해당하는 정확한 Run을 [Paragraph.mapToRun]으로 매핑합니다.
