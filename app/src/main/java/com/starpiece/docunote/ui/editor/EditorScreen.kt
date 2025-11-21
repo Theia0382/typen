@@ -289,6 +289,7 @@ fun EditorScreen(
         // - CursorLayer (Z-Order 3)
         // - BasicTextField (Z-Order 4, 투명)
         // DOCUNOTE-74 Stage 8-3: EditorViewModel 제거 → editorDependencies + StateFlow만 사용
+        // DOCUNOTE-92 Stage 10: cursorViewModel 파라미터 추가
         EditorCanvas(
             textInputViewModel = textInputViewModel,
             document = documentStateFlow,  // Document StateFlow
@@ -297,6 +298,7 @@ fun EditorScreen(
             renderingViewModel = renderingViewModel,
             handwritingViewModel = handwritingViewModel,  // Stage 2: 손글씨 ViewModel
             paragraphViewModel = paragraphViewModel,  // DOCUNOTE-90 Stage 19: SelectionState 제공
+            cursorViewModel = cursorViewModel,  // DOCUNOTE-92 Stage 10: 커서 위치 관리
             inputMode = inputMode,  // Stage 36: EditorScreen에서 명시적 전달
             onCut = onCutAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결
             onCopy = onCopyAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결

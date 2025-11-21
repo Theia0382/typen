@@ -21,6 +21,7 @@ import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.presentation.viewmodel.CursorViewModel
 import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
 import com.starpiece.docunote.presentation.ui.editor.util.EditorGestureHandlers
 
@@ -92,6 +93,7 @@ import com.starpiece.docunote.presentation.ui.editor.util.EditorGestureHandlers
  *
  * @param editorDependencies Editor 의존성 (positionCalculator, textEditorEngine 등)
  * @param paragraphViewModel Paragraph ViewModel (선택 영역 관리)
+ * @param cursorViewModel 커서 ViewModel (커서 위치 관리)
  * @param inputMode 현재 입력 모드 (TextInput 또는 HandwritingInput)
  * @param focusRequester BasicTextField에 focus 요청 (Stage 17, Stage 25에서 사용)
  * @param onShowContextMenu Context Menu 표시 콜백 (Stage 27: MVP → MVVM)
@@ -101,6 +103,7 @@ import com.starpiece.docunote.presentation.ui.editor.util.EditorGestureHandlers
 fun TextGestureLayer(
     editorDependencies: EditorDependencies,
     paragraphViewModel: ParagraphViewModel,
+    cursorViewModel: CursorViewModel,
     inputMode: InputMode,
     focusRequester: FocusRequester,
     onShowContextMenu: (Offset, List<com.starpiece.docunote.ui.contextmenu.model.ContextMenuItem>) -> Unit,
@@ -128,19 +131,11 @@ fun TextGestureLayer(
             .pointerInput("tap_gestures") {
                 detectTapGestures(
                     onTap = { offset ->
-                        // Stage 17, Stage 25: Tap 처리 - 공용 핸들러 사용 (DRY)
-                        // Stage 8-1: CursorViewModel 파라미터 추가
-                        // DOCUNOTE-74 Stage 8-2: editorViewModel → editorDependencies 변경
+                        // DOCUNOTE-92 Stage 10: 터치 커서 이동 버그 수정
                         if (BuildConfig.DEBUG) {
-                            Log.d("TextGestureLayer", "[Stage 8-1] Tap at offset=$offset (using shared handler)")
+                            Log.d("TextGestureLayer", "[Stage 10] Tap at offset=$offset - moving cursor")
                         }
 
-                        // Stage 25: EditorGestureHandlers.handleTap() 사용 불가
-                        // DOCUNOTE-74 Stage 8-2: editorViewModel 제거로 handleTap 호출 불가
-                        // 새 버전은 ParagraphViewModel의 setCursor 메서드를 사용해야 함
-                        // TODO: EditorGestureHandlers.handleTap 재설계 필요 (Stage 8-2 후속)
-                        // 임시: ViewportState를 직접 생성 (EditorViewModel.createViewportStateForGesture 로직 복사)
-                        // 현재는 선택 영역 설정으로 대체 (커서 이동)
                         val dpi = (editorDependencies.positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI() ?: 160f
                         val tempRect = Rectangle2D(0f, 0f, 9144000f, 13716000f)
                         val tempViewportState = com.starpiece.docunote.domain.layout.ViewportState(
@@ -148,10 +143,10 @@ fun TextGestureLayer(
                             dpi = dpi
                         )
 
-                        paragraphViewModel.startSelection(
+                        // 버그 수정: startSelection() → setCursorByScreenTouch()
+                        cursorViewModel.setCursorByScreenTouch(
                             screenX = offset.x,
                             screenY = offset.y,
-                            positionCalculator = editorDependencies.positionCalculator,
                             viewportState = tempViewportState
                         )
 
