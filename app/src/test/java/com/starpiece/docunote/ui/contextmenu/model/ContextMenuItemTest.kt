@@ -3,6 +3,8 @@ package com.starpiece.docunote.ui.contextmenu.model
 import org.junit.Assert.*
 import com.starpiece.docunote.BaseTest
 import org.junit.Test
+import com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuItem
+import com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction
 
 /**
  * ContextMenuItem 단위 테스트

@@ -17,9 +17,9 @@ import com.starpiece.docunote.presentation.rendering.layer.HandwritingLayer
 import com.starpiece.docunote.presentation.rendering.layer.LayerManager
 import com.starpiece.docunote.presentation.rendering.layer.TextLayer
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
-import com.starpiece.docunote.presentation.manager.DocumentManager
-import com.starpiece.docunote.presentation.viewmodel.CursorViewModel
-import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
+import com.starpiece.docunote.application.manager.DocumentManager
+import com.starpiece.docunote.application.viewmodel.CursorViewModel
+import com.starpiece.docunote.application.viewmodel.ParagraphViewModel
 
 /**
  * RenderingPipeline Factory 기본 구현

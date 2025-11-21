@@ -23,7 +23,7 @@ import android.widget.LinearLayout
  *
  * 사용 예시:
  * ```xml
- * <com.starpiece.docunote.presentation.viewmodel.view.StatusBar
+ * <com.starpiece.docunote.application.viewmodel.view.StatusBar
  *     android:id="@+id/status_bar"
  *     android:layout_width="match_parent"
  *     android:layout_height="24dp"

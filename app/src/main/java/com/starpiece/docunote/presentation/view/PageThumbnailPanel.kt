@@ -24,7 +24,7 @@ import android.view.View
  *
  * 사용 예시:
  * ```xml
- * <com.starpiece.docunote.presentation.viewmodel.view.PageThumbnailPanel
+ * <com.starpiece.docunote.application.viewmodel.view.PageThumbnailPanel
  *     android:id="@+id/page_thumbnail_panel"
  *     android:layout_width="120dp"
  *     android:layout_height="match_parent"

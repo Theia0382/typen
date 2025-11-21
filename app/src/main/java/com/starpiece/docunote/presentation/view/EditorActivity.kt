@@ -40,21 +40,21 @@ import com.starpiece.docunote.presentation.input.KeyboardShortcutManager
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
-import com.starpiece.docunote.presentation.manager.DocumentManager
-import com.starpiece.docunote.presentation.viewmodel.CursorViewModel
-import com.starpiece.docunote.presentation.viewmodel.TextInputViewModel
-import com.starpiece.docunote.presentation.viewmodel.FormattingViewModel
-import com.starpiece.docunote.presentation.viewmodel.ParagraphViewModel
-import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
-import com.starpiece.docunote.presentation.viewstate.SavingState
-import com.starpiece.docunote.presentation.viewstate.EditorViewState
-import com.starpiece.docunote.presentation.viewmodel.ClipboardEvent
-import com.starpiece.docunote.ui.theme.DocunoteTheme
-import com.starpiece.docunote.ui.editor.EditorScreen
-import com.starpiece.docunote.presentation.events.CursorEvent
-import com.starpiece.docunote.presentation.events.FormatEvent
-import com.starpiece.docunote.presentation.events.ParagraphEvent
-import com.starpiece.docunote.presentation.events.DocumentEvent
+import com.starpiece.docunote.application.manager.DocumentManager
+import com.starpiece.docunote.application.viewmodel.CursorViewModel
+import com.starpiece.docunote.application.viewmodel.TextInputViewModel
+import com.starpiece.docunote.application.viewmodel.FormattingViewModel
+import com.starpiece.docunote.application.viewmodel.ParagraphViewModel
+import com.starpiece.docunote.application.viewmodel.RenderingViewModel
+import com.starpiece.docunote.application.viewstate.SavingState
+import com.starpiece.docunote.application.viewstate.EditorViewState
+import com.starpiece.docunote.application.viewmodel.ClipboardEvent
+import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import com.starpiece.docunote.presentation.compose.editor.EditorScreen
+import com.starpiece.docunote.application.events.CursorEvent
+import com.starpiece.docunote.application.events.FormatEvent
+import com.starpiece.docunote.application.events.ParagraphEvent
+import com.starpiece.docunote.application.events.DocumentEvent
 
 /**
  * 메인 편집 Activity (MVP Phase 1 - 3단 레이아웃)
@@ -694,7 +694,7 @@ class EditorActivity : ComponentActivity() {
         replaceWith = ReplaceWith("각 ViewModel의 StateFlow를 개별적으로 collect하세요"),
         level = DeprecationLevel.WARNING
     )
-    private fun updateUI(state: com.starpiece.docunote.presentation.viewstate.EditorViewState) {
+    private fun updateUI(state: com.starpiece.docunote.application.viewstate.EditorViewState) {
         // Phase 2 Stage 4: 이 메서드는 더 이상 사용되지 않음
         // StateFlow → Composable collectAsState()로 마이그레이션됨
 
@@ -724,16 +724,16 @@ class EditorActivity : ComponentActivity() {
 
         // 저장 상태
         when (state.savingState) {
-            com.starpiece.docunote.presentation.viewstate.EditorViewState.SavingState.Idle -> {
+            com.starpiece.docunote.application.viewstate.EditorViewState.SavingState.Idle -> {
                 // 정상 상태
             }
-            com.starpiece.docunote.presentation.viewstate.EditorViewState.SavingState.Saving -> {
+            com.starpiece.docunote.application.viewstate.EditorViewState.SavingState.Saving -> {
                 // Phase 2: statusBar.showSaving()
                 if (BuildConfig.DEBUG) {
                     Log.d("EditorActivity", "Saving document...")
                 }
             }
-            is com.starpiece.docunote.presentation.viewstate.EditorViewState.SavingState.Error -> {
+            is com.starpiece.docunote.application.viewstate.EditorViewState.SavingState.Error -> {
                 // Phase 2: statusBar.showError(state.savingState.message)
                 Log.e("EditorActivity", "Save error: ${state.savingState.message}")
             }

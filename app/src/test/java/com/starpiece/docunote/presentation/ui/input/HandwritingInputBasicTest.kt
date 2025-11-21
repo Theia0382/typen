@@ -9,7 +9,7 @@ import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.handwriting.model.Stroke
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.DocumentCoordinate
-import com.starpiece.docunote.presentation.viewmodel.RenderingViewModel
+import com.starpiece.docunote.application.viewmodel.RenderingViewModel
 import com.starpiece.docunote.presentation.input.HandwritingInputHandler
 import org.junit.After
 import org.junit.Assert.*

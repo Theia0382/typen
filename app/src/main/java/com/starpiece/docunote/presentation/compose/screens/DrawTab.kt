@@ -1,0 +1,358 @@
+package com.starpiece.docunote.presentation.compose.toolbar
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.FormatColorFill
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import android.util.Log
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.handwriting.model.HighlighterColors
+import com.starpiece.docunote.domain.handwriting.model.PenColors
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+
+/**
+ * DRAW 탭 컨텐츠 (손글씨 도구)
+ *
+ * Phase 2 Stage 2: UI Shell 마이그레이션
+ * Phase 3 Stage 8: DrawTab UI 완성 (펜 타입, 색상, 두께, Stylus-only)
+ * DOCUNOTE-87 Stage 7: 입력 모드 전환 스위치 추가
+ *
+ * 책임:
+ * - 입력 모드 전환 (텍스트 입력 / 손글씨 입력)
+ * - 펜 타입 선택 (PEN, PRESSURE_PEN, HIGHLIGHTER)
+ * - 색상 선택 (일반 펜 5색 / 형광펜 6색)
+ * - 두께 조절 (Slider, 1pt ~ 20pt)
+ * - Stylus-only 모드 토글 (UI만, 기능 미구현)
+ *
+ * ## Recomposition 최적화:
+ * - ToolbarPanel에서 currentInputMode 직접 수신 (타입 안전성)
+ * - currentPenConfig 직접 수신 (불필요한 상태 전파 방지)
+ *
+ * @param currentInputMode 현재 입력 모드 (TextInput/HandwritingInput/ShapeDrawing)
+ * @param currentPenConfig 현재 펜 설정 (PenType, 색상, 두께 표시용)
+ * @param onInputModeChanged 입력 모드 변경 콜백
+ * @param onPenConfigChanged 펜 설정 변경 콜백
+ * @param modifier Modifier
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DrawTab(
+    currentInputMode: InputMode,
+    currentPenConfig: PenConfig,
+    onInputModeChanged: (InputMode) -> Unit,
+    onPenConfigChanged: (PenConfig) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // ===== Section 0: 입력 모드 전환 (DOCUNOTE-87 Stage 7) =====
+        Text(
+            text = "입력 모드",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(
+                    value = currentInputMode == InputMode.HandwritingInput,
+                    role = Role.Switch,
+                    onValueChange = { enabled ->
+                        val newMode = if (enabled) InputMode.HandwritingInput else InputMode.TextInput
+                        if (BuildConfig.DEBUG) {
+                            Log.d("DrawTab", "InputMode toggled: enabled=$enabled, currentMode=${currentInputMode.displayName()}, newMode=${newMode.displayName()}")
+                        }
+                        onInputModeChanged(newMode)
+                    }
+                )
+                .padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "손글씨 입력 모드",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    text = "활성화 시 화면 터치로 손글씨 입력",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(
+                checked = currentInputMode == InputMode.HandwritingInput,
+                onCheckedChange = null  // Row의 toggleable이 제어
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // ===== Section 1: 펜 타입 선택 =====
+        Text(
+            text = "펜 타입",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        SingleChoiceSegmentedButtonRow(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            // PEN 버튼
+            SegmentedButton(
+                selected = currentPenConfig.penType == PenType.PEN,
+                onClick = {
+                    onPenConfigChanged(currentPenConfig.withPenType(PenType.PEN))
+                },
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
+                icon = {
+                    SegmentedButtonDefaults.Icon(active = currentPenConfig.penType == PenType.PEN) {
+                        Icon(
+                            imageVector = Icons.Default.Create,
+                            contentDescription = "일반 펜",
+                            modifier = Modifier
+                        )
+                    }
+                }
+            ) {
+                Text("펜")
+            }
+
+            // PRESSURE_PEN 버튼
+            SegmentedButton(
+                selected = currentPenConfig.penType == PenType.PRESSURE_PEN,
+                onClick = {
+                    onPenConfigChanged(currentPenConfig.withPenType(PenType.PRESSURE_PEN))
+                },
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+                icon = {
+                    SegmentedButtonDefaults.Icon(active = currentPenConfig.penType == PenType.PRESSURE_PEN) {
+                        Icon(
+                            imageVector = Icons.Default.Brush,
+                            contentDescription = "압력 펜",
+                            modifier = Modifier
+                        )
+                    }
+                }
+            ) {
+                Text("압력 펜")
+            }
+
+            // HIGHLIGHTER 버튼
+            SegmentedButton(
+                selected = currentPenConfig.penType == PenType.HIGHLIGHTER,
+                onClick = {
+                    onPenConfigChanged(currentPenConfig.withPenType(PenType.HIGHLIGHTER))
+                },
+                shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                icon = {
+                    SegmentedButtonDefaults.Icon(active = currentPenConfig.penType == PenType.HIGHLIGHTER) {
+                        Icon(
+                            imageVector = Icons.Default.FormatColorFill,
+                            contentDescription = "형광펜",
+                            modifier = Modifier
+                        )
+                    }
+                }
+            ) {
+                Text("형광펜")
+            }
+        }
+
+        // ===== Section 2: 색상 선택 =====
+        Text(
+            text = "색상",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        // 조건부 팔레트 선택
+        val colorPalette = when (currentPenConfig.penType) {
+            PenType.HIGHLIGHTER -> HighlighterColors.ALL
+            else -> PenColors.ALL  // PEN, PRESSURE_PEN
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            colorPalette.forEach { color ->
+                ColorButton(
+                    color = color,
+                    selected = currentPenConfig.color == color,
+                    onClick = {
+                        onPenConfigChanged(currentPenConfig.withColor(color))
+                    }
+                )
+            }
+        }
+
+        // ===== Section 3: 두께 조절 =====
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "두께",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "${currentPenConfig.baseWidth.toInt()}pt",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Slider(
+            value = currentPenConfig.baseWidth,
+            onValueChange = { newWidth ->
+                onPenConfigChanged(currentPenConfig.withWidth(newWidth))
+            },
+            valueRange = 1f..20f,
+            steps = 18,  // 1, 2, 3, ..., 19, 20 (19개 중간점)
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        // ===== Section 4: Stylus-only 모드 (UI만, 기능 미구현) =====
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "스타일러스 펜만 사용",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    text = "터치 입력 무시 (향후 구현 예정)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(
+                checked = false,
+                onCheckedChange = { /* TODO: Phase 4+ 구현 */ },
+                enabled = false  // 현재 기능 미구현
+            )
+        }
+    }
+}
+
+// ===== Previews =====
+
+/**
+ * Preview 1: PEN 모드 (검정, 2pt) - HandwritingInput 모드
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Preview(showBackground = true, widthDp = 320, heightDp = 640)
+@Composable
+fun DrawTabPenPreview() {
+    DocunoteTheme {
+        DrawTab(
+            currentInputMode = InputMode.HandwritingInput,
+            currentPenConfig = PenConfig.default(),  // PEN 타입
+            onInputModeChanged = {},
+            onPenConfigChanged = {}
+        )
+    }
+}
+
+/**
+ * Preview 2: PRESSURE_PEN 모드 (빨강, 5pt) - TextInput 모드
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Preview(showBackground = true, widthDp = 320, heightDp = 640)
+@Composable
+fun DrawTabPressurePenPreview() {
+    DocunoteTheme {
+        DrawTab(
+            currentInputMode = InputMode.TextInput,
+            currentPenConfig = PenConfig.pressurePen(color = PenColors.RED).withWidth(5f),
+            onInputModeChanged = {},
+            onPenConfigChanged = {}
+        )
+    }
+}
+
+/**
+ * Preview 3: HIGHLIGHTER 모드 (노랑, 10pt) - HandwritingInput 모드
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Preview(showBackground = true, widthDp = 320, heightDp = 640)
+@Composable
+fun DrawTabHighlighterPreview() {
+    DocunoteTheme {
+        DrawTab(
+            currentInputMode = InputMode.HandwritingInput,
+            currentPenConfig = PenConfig.highlighter(HighlighterColors.YELLOW),
+            onInputModeChanged = {},
+            onPenConfigChanged = {}
+        )
+    }
+}
+
+/**
+ * Preview 4: HIGHLIGHTER 모드 (초록, 12pt) - Dark Theme - HandwritingInput 모드
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Preview(showBackground = true, widthDp = 320, heightDp = 640)
+@Composable
+fun DrawTabDarkPreview() {
+    DocunoteTheme(darkTheme = true) {
+        DrawTab(
+            currentInputMode = InputMode.HandwritingInput,
+            currentPenConfig = PenConfig.highlighter(HighlighterColors.GREEN).withWidth(12f),
+            onInputModeChanged = {},
+            onPenConfigChanged = {}
+        )
+    }
+}
+
+/**
+ * Preview 5: PEN 모드 (파랑, 3pt) - HandwritingInput 모드
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Preview(showBackground = true, widthDp = 320, heightDp = 640)
+@Composable
+fun DrawTabBluePreview() {
+    DocunoteTheme {
+        DrawTab(
+            currentInputMode = InputMode.HandwritingInput,
+            currentPenConfig = PenConfig.default().withColor(PenColors.BLUE).withWidth(3f),
+            onInputModeChanged = {},
+            onPenConfigChanged = {}
+        )
+    }
+}

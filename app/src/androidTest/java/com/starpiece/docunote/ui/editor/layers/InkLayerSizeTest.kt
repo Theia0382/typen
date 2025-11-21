@@ -22,9 +22,9 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.presentation.input.InputMode
-import com.starpiece.docunote.presentation.viewmodel.EditorViewModel
-import com.starpiece.docunote.presentation.viewmodel.EditorViewModelFactory
-import com.starpiece.docunote.presentation.viewmodel.HandwritingViewModel
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.EditorViewModelFactory
+import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.test.TestFixtures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
