@@ -12,6 +12,7 @@
 | 버전 | 날짜 | 변경 내용 |
 |------|------|-----------|
 | **1.0** | **2025-11-22** | **Master HLD 최초 작성 - Module HLD 분리 구조 도입** |
+| **1.0.1** | **2025-11-22** | **레이어 이름 수정 - UI Layer → Presentation Layer, 코드베이스 대조 검증** |
 
 ### 1.2 v1.0 주요 특징
 
@@ -78,10 +79,11 @@ mindmap
 
 ```mermaid
 flowchart TB
-    subgraph UI["UI Layer"]
+    subgraph Presentation["Presentation Layer"]
         direction LR
         Compose[Jetpack Compose<br/>Material 3]
         CustomView[Custom Views<br/>Canvas API]
+        Rendering[Rendering<br/>Pipeline]
     end
 
     subgraph Application["Application Layer"]
@@ -89,6 +91,7 @@ flowchart TB
         ViewModel[ViewModel<br/>StateFlow]
         Events[Event System<br/>Commands]
         Manager[Managers<br/>Input/Editor]
+        ViewState[ViewState<br/>UI State]
     end
 
     subgraph Domain["Domain Layer"]
@@ -105,11 +108,11 @@ flowchart TB
         FileIO[File I/O<br/>SAF]
     end
 
-    UI --> Application
+    Presentation --> Application
     Application --> Domain
     Domain --> Data
 
-    style UI fill:#e3f2fd
+    style Presentation fill:#e3f2fd
     style Application fill:#fff3e0
     style Domain fill:#e8f5e9
     style Data fill:#fce4ec
@@ -121,9 +124,12 @@ flowchart TB
 
 ```mermaid
 graph TD
-    subgraph "Presentation (UI + Application)"
-        UI_Layer["UI Layer<br/><small>Compose, Custom Views, Activities</small>"]
-        App_Layer["Application Layer<br/><small>ViewModel, Events, Managers</small>"]
+    subgraph "Presentation"
+        Pres_Layer["Presentation Layer<br/><small>Compose, Custom Views, Rendering, Input</small>"]
+    end
+
+    subgraph "Application"
+        App_Layer["Application Layer<br/><small>ViewModel, Events, Managers, ViewState</small>"]
     end
 
     subgraph "Business Logic"
@@ -134,16 +140,16 @@ graph TD
         Data_Layer["Data Layer<br/><small>Repository, Serializer, File I/O</small>"]
     end
 
-    UI_Layer --> App_Layer
+    Pres_Layer --> App_Layer
     App_Layer --> Domain_Layer
     Domain_Layer --> Data_Layer
 
-    classDef uiStyle fill:#bbdefb,stroke:#1976d2
+    classDef presStyle fill:#bbdefb,stroke:#1976d2
     classDef appStyle fill:#ffe0b2,stroke:#f57c00
     classDef domainStyle fill:#c8e6c9,stroke:#388e3c
     classDef dataStyle fill:#f8bbd9,stroke:#c2185b
 
-    class UI_Layer uiStyle
+    class Pres_Layer presStyle
     class App_Layer appStyle
     class Domain_Layer domainStyle
     class Data_Layer dataStyle
@@ -151,9 +157,9 @@ graph TD
 
 | 레이어 | 패키지 | 책임 |
 |--------|--------|------|
-| **UI** | `presentation/compose`, `presentation/ui` | Jetpack Compose UI, Custom Views, 사용자 인터랙션 |
-| **Application** | `application/viewmodel`, `application/events` | StateFlow 상태 관리, 이벤트 처리, 입력 관리 |
-| **Domain** | `domain/document`, `domain/editor`, `domain/layout` | 비즈니스 로직, 도메인 모델, 인터페이스 정의 |
+| **Presentation** | `presentation/compose`, `presentation/ui`, `presentation/rendering`, `presentation/input` | Jetpack Compose UI, Custom Views, 렌더링 파이프라인, 입력 처리 |
+| **Application** | `application/viewmodel`, `application/events`, `application/manager`, `application/viewstate` | StateFlow 상태 관리, 이벤트 처리, 입력 관리, UI 상태 |
+| **Domain** | `domain/document`, `domain/editor`, `domain/layout`, `domain/handwriting` | 비즈니스 로직, 도메인 모델, 인터페이스 정의 |
 | **Data** | `data/repository`, `data/serializer`, `data/file` | 데이터 영속화, 직렬화, 파일 I/O |
 
 ### 3.3 모듈 개요
@@ -268,14 +274,14 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     participant User as 사용자
-    participant UI as UI Layer
+    participant Pres as Presentation Layer
     participant SAF as SAF Dialog
     participant Repo as DocumentRepository
     participant Ser as Serializer
     participant FS as File System
 
-    User->>UI: 문서 열기 요청
-    UI->>SAF: OPEN_DOCUMENT 실행
+    User->>Pres: 문서 열기 요청
+    Pres->>SAF: OPEN_DOCUMENT 실행
     SAF->>User: 파일 선택 다이얼로그
     User->>SAF: 파일 선택
     SAF->>Repo: URI 반환
@@ -283,8 +289,8 @@ sequenceDiagram
     FS->>Ser: JSON 데이터
     Ser->>Repo: Document 객체
     Note over Ser: Kotlinx Serialization<br/>부모 참조 Reflection 복원
-    Repo->>UI: Document 반환
-    UI->>User: 화면 표시
+    Repo->>Pres: Document 반환
+    Pres->>User: 화면 표시
 ```
 
 ### 4.2 텍스트 입력 흐름
