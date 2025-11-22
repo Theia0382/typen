@@ -210,15 +210,15 @@ graph LR
 
 | 모듈 | 상태 | 책임 | Module HLD |
 |------|------|------|------------|
-| **Document Management** | Phase 1 완료 | 파일 I/O, 직렬화, SAF | [Module HLD 링크](/Docs/HLD/Modules/document-management-hld) |
-| **Text Editor** | Phase 1 완료 | 텍스트 편집, 서식, 커서 | [Module HLD 링크](/Docs/HLD/Modules/text-editor-hld) |
-| **Handwriting** | Phase 2.5 진행 | 손글씨 입력, 스트로크 | [Module HLD 링크](/Docs/HLD/Modules/handwriting-hld) |
-| **Shape** | Phase 3 계획 | 도형 생성/편집 | [Module HLD 링크](/Docs/HLD/Modules/shape-hld) |
-| **Image** | Phase 3 계획 | 이미지 삽입/변형 | [Module HLD 링크](/Docs/HLD/Modules/image-hld) |
-| **Math Formula** | Phase 3 계획 | LaTeX 수식 렌더링 | [Module HLD 링크](/Docs/HLD/Modules/math-formula-hld) |
-| **Layout** | Phase 1 완료 | 좌표 변환, 위치 계산 | [Module HLD 링크](/Docs/HLD/Modules/layout-hld) |
-| **Rendering** | Phase 2.5 진행 | 렌더링 파이프라인, 레이어 합성 | [Module HLD 링크](/Docs/HLD/Modules/rendering-hld) |
-| **UI** | Phase 2.5 진행 | 사용자 인터페이스, Compose 마이그레이션 | [Module HLD 링크](/Docs/HLD/Modules/ui-hld) |
+| **Document Management** | Phase 1 완료 | 파일 I/O, 직렬화, SAF | [Module HLD 링크](/Docs/HLD/Modules/Document_Management/document-management-module-hld-v1.0) |
+| **Text Editor** | Phase 1 완료 | 텍스트 편집, 서식, 커서 | [Module HLD 링크](/Docs/HLD/Modules/Text_Editor/text-editor-module-hld-v1.0) |
+| **Handwriting** | Phase 2.5 진행 | 손글씨 입력, 스트로크 | [Module HLD 링크](/Docs/HLD/Modules/Handwriting/handwriting-module-hld-v1.0) |
+| **Shape** | Phase 3 계획 | 도형 생성/편집 | (Phase 3 예정) |
+| **Image** | Phase 3 계획 | 이미지 삽입/변형 | (Phase 3 예정) |
+| **Math Formula** | Phase 3 계획 | LaTeX 수식 렌더링 | (Phase 3 예정) |
+| **Layout** | Phase 1 완료 | 좌표 변환, 위치 계산 | [Module HLD 링크](/Docs/HLD/Modules/Layout/layout-module-hld-v1.0) |
+| **Rendering** | Phase 2.5 진행 | 렌더링 파이프라인, 레이어 합성 | [Module HLD 링크](/Docs/HLD/Modules/Rendering/rendering-module-hld-v1.0) |
+| **UI** | Phase 2.5 진행 | 사용자 인터페이스, Compose 마이그레이션 | [Module HLD 링크](/Docs/HLD/Modules/UI/ui-module-hld-v1.0) |
 
 ### 3.4 모듈 의존성
 
@@ -631,12 +631,12 @@ timeline
 
 | 모듈 | 문서 링크 | 상태 |
 |------|-----------|------|
-| Document Management | [document-management-module-hld-v1.0](/Docs/HLD/Modules/document-management-module-hld-v1.0) | 완료 |
-| Text Editor | [text-editor-module-hld-v1.0](/Docs/HLD/Modules/text-editor-module-hld-v1.0) | 완료 |
-| Handwriting | [handwriting-module-hld-v1.0](/Docs/HLD/Modules/handwriting-module-hld-v1.0) | 완료 |
-| Layout | [layout-module-hld-v1.0](/Docs/HLD/Modules/layout-module-hld-v1.0) | 완료 |
-| Rendering | [rendering-module-hld-v1.0](/Docs/HLD/Modules/rendering-module-hld-v1.0) | 완료 |
-| UI | [ui-module-hld-v1.0](/Docs/HLD/Modules/ui-module-hld-v1.0) | 완료 |
+| Document Management | [document-management-module-hld-v1.0](/Docs/HLD/Modules/Document_Management/document-management-module-hld-v1.0) | 완료 |
+| Text Editor | [text-editor-module-hld-v1.0](/Docs/HLD/Modules/Text_Editor/text-editor-module-hld-v1.0) | 완료 |
+| Handwriting | [handwriting-module-hld-v1.0](/Docs/HLD/Modules/Handwriting/handwriting-module-hld-v1.0) | 완료 |
+| Layout | [layout-module-hld-v1.0](/Docs/HLD/Modules/Layout/layout-module-hld-v1.0) | 완료 |
+| Rendering | [rendering-module-hld-v1.0](/Docs/HLD/Modules/Rendering/rendering-module-hld-v1.0) | 완료 |
+| UI | [ui-module-hld-v1.0](/Docs/HLD/Modules/UI/ui-module-hld-v1.0) | 완료 |
 | Shape | (Phase 3 예정) | 미작성 |
 | Image | (Phase 3 예정) | 미작성 |
 | Math Formula | (Phase 3 예정) | 미작성 |

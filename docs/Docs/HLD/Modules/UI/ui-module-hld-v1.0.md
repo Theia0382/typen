@@ -723,11 +723,11 @@ private val _events = MutableSharedFlow<EditorEvent>(
 
 | 문서 | 링크 | 설명 |
 |------|------|------|
-| Text Editor Module HLD | [text-editor-module-hld-v1.0](/Docs/HLD/Modules/text-editor-module-hld-v1.0) | 텍스트 편집 |
-| Layout Module HLD | [layout-module-hld-v1.0](/Docs/HLD/Modules/layout-module-hld-v1.0) | 레이아웃 계산 |
-| Rendering Module HLD | [rendering-module-hld-v1.0](/Docs/HLD/Modules/rendering-module-hld-v1.0) | 렌더링 파이프라인 |
-| Handwriting Module HLD | [handwriting-module-hld-v1.0](/Docs/HLD/Modules/handwriting-module-hld-v1.0) | 손글씨 입력 |
-| Document Management Module HLD | [document-management-module-hld-v1.0](/Docs/HLD/Modules/document-management-module-hld-v1.0) | 파일 I/O |
+| Text Editor Module HLD | [text-editor-module-hld-v1.0](/Docs/HLD/Modules/Text_Editor/text-editor-module-hld-v1.0) | 텍스트 편집 |
+| Layout Module HLD | [layout-module-hld-v1.0](/Docs/HLD/Modules/Layout/layout-module-hld-v1.0) | 레이아웃 계산 |
+| Rendering Module HLD | [rendering-module-hld-v1.0](/Docs/HLD/Modules/Rendering/rendering-module-hld-v1.0) | 렌더링 파이프라인 |
+| Handwriting Module HLD | [handwriting-module-hld-v1.0](/Docs/HLD/Modules/Handwriting/handwriting-module-hld-v1.0) | 손글씨 입력 |
+| Document Management Module HLD | [document-management-module-hld-v1.0](/Docs/HLD/Modules/Document_Management/document-management-module-hld-v1.0) | 파일 I/O |
 
 ### 참조 표준
 - Material Design 3 Guidelines
