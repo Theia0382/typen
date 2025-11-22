@@ -14,6 +14,7 @@
 | **1.0** | **2025-11-22** | **Master HLD 최초 작성 - Module HLD 분리 구조 도입** |
 | **1.0.1** | **2025-11-22** | **레이어 이름 수정 - UI Layer → Presentation Layer, 코드베이스 대조 검증** |
 | **1.0.2** | **2025-11-22** | **di 패키지 문서화 - Koin DI 프레임워크 및 의존성 주입 구조 추가** |
+| **1.0.3** | **2025-11-22** | **로드맵 수정 - Phase 2 완료 표시, Phase 4+ 제거 (product.md 정합성)** |
 
 ### 1.2 v1.0 주요 특징
 
@@ -70,7 +71,7 @@ mindmap
 | **Min SDK** | Android 12 (API 31) | - |
 | **Target SDK** | Android 16 (API 36) | - |
 | **입력** | 스타일러스 펜 권장 | S Pen, Wacom EMR |
-| **네트워크** | 로컬 전용 (v0.x) | 클라우드 Phase 4+ |
+| **네트워크** | 로컬 전용 (v0.x) | 클라우드 미지원 |
 
 ---
 
@@ -605,7 +606,7 @@ timeline
            : FontFamily enum
            : SAF 통합
 
-    Phase 2 : 손글씨 통합 (진행 중)
+    Phase 2 : 손글씨 통합 (완료)
            : Android Ink API
            : DrawingML 직렬화
            : 레이어 합성
@@ -615,15 +616,10 @@ timeline
              : 120Hz 렌더링 검증
              : 추가 서식 기능
 
-    Phase 3 : 고급 기능
+    Phase 3 : 고급 기능 (계획)
            : 도형, 이미지, 수식
            : .docx ZIP 구조
            : Undo/Redo 완전 구현
-
-    Phase 4+ : 협업 및 클라우드
-            : 클라우드 동기화
-            : 멀티 디바이스
-            : 실시간 협업
 ```
 
 ---
