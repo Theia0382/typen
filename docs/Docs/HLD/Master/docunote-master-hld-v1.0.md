@@ -13,6 +13,7 @@
 |------|------|-----------|
 | **1.0** | **2025-11-22** | **Master HLD 최초 작성 - Module HLD 분리 구조 도입** |
 | **1.0.1** | **2025-11-22** | **레이어 이름 수정 - UI Layer → Presentation Layer, 코드베이스 대조 검증** |
+| **1.0.2** | **2025-11-22** | **di 패키지 문서화 - Koin DI 프레임워크 및 의존성 주입 구조 추가** |
 
 ### 1.2 v1.0 주요 특징
 
@@ -161,6 +162,7 @@ graph TD
 | **Application** | `application/viewmodel`, `application/events`, `application/manager`, `application/viewstate` | StateFlow 상태 관리, 이벤트 처리, 입력 관리, UI 상태 |
 | **Domain** | `domain/document`, `domain/editor`, `domain/layout`, `domain/handwriting` | 비즈니스 로직, 도메인 모델, 인터페이스 정의 |
 | **Data** | `data/repository`, `data/serializer`, `data/file` | 데이터 영속화, 직렬화, 파일 I/O |
+| **DI (Cross-cutting)** | `di/` | Koin DI 모듈 정의 (DataModule, DomainModule, ViewModelModule, EditorDependencies) |
 
 ### 3.3 모듈 개요
 
@@ -412,6 +414,8 @@ mindmap
       Lifecycle ViewModel 2.8.7
       Coroutines 1.9.0
       StateFlow/SharedFlow
+    DI
+      Koin
     직렬화
       Kotlinx Serialization 1.7.3
     그래픽
