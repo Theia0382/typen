@@ -720,13 +720,14 @@ object StrokePathConverter {
 ## 12. 관련 문서
 
 ### 상위 문서
-- [Docunote HLD v0.12](/Docs/HLD/docunote-hld-0.12)
+- [Master HLD v1.0](/Docs/HLD/Master/docunote-master-hld-v1.0): 전체 시스템 아키텍처
 
 ### 관련 Module HLD
-- [Text Editor Module HLD](/Docs/HLD/Modules/text-editor-module-hld-v1.0)
-- [Document Management Module HLD](/Docs/HLD/Modules/document-management-module-hld-v1.0)
-- [Layout Module HLD](/Docs/HLD/Modules/layout-module-hld-v1.0)
-- [Rendering Module HLD](/Docs/HLD/Modules/rendering-module-hld-v1.0)
+- [Text Editor Module HLD v1.0](/Docs/HLD/Modules/text-editor-module-hld-v1.0): 텍스트 편집
+- [Document Management Module HLD v1.0](/Docs/HLD/Modules/document-management-module-hld-v1.0): 파일 I/O
+- [Layout Module HLD v1.0](/Docs/HLD/Modules/layout-module-hld-v1.0): 좌표 변환
+- [Rendering Module HLD v1.0](/Docs/HLD/Modules/rendering-module-hld-v1.0): 렌더링 파이프라인
+- [UI Module HLD v1.0](/Docs/HLD/Modules/ui-module-hld-v1.0): 사용자 인터페이스
 
 ### 참조 표준
 - ISO/IEC 29500 (Office Open XML)

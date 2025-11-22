@@ -761,10 +761,15 @@ interface CursorBlinkListener {
 
 ## 11. 관련 문서
 
-### 설계 문서
-- [Text Editor Module HLD](/Docs/HLD/Modules/text-editor-module-hld-v1.0)
-- [Layout Module HLD](/Docs/HLD/Modules/layout-module-hld-v1.0)
-- [Handwriting Module HLD](/Docs/HLD/Modules/handwriting-module-hld-v1.0) (작성 예정)
+### 상위 문서
+- [Master HLD v1.0](/Docs/HLD/Master/docunote-master-hld-v1.0): 전체 시스템 아키텍처
+
+### 관련 Module HLD
+- [Text Editor Module HLD v1.0](/Docs/HLD/Modules/text-editor-module-hld-v1.0): 텍스트 편집 모듈
+- [Layout Module HLD v1.0](/Docs/HLD/Modules/layout-module-hld-v1.0): 레이아웃 계산
+- [Handwriting Module HLD v1.0](/Docs/HLD/Modules/handwriting-module-hld-v1.0): 손글씨 입력
+- [Document Management Module HLD v1.0](/Docs/HLD/Modules/document-management-module-hld-v1.0): 파일 I/O
+- [UI Module HLD v1.0](/Docs/HLD/Modules/ui-module-hld-v1.0): 사용자 인터페이스
 
 ### 참조 표준
 - ISO/IEC 29500 (Office Open XML)

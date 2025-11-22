@@ -780,22 +780,27 @@ const val DEFAULT_FONT_SIZE_PT = 14.0f              // 기본 폰트 크기
 
 ## 10. 관련 문서
 
-### 10.1 프로젝트 문서
+### 10.1 상위 문서
+- [Master HLD v1.0](/Docs/HLD/Master/docunote-master-hld-v1.0): 전체 시스템 아키텍처
 
-| 문서 | 경로 | 설명 |
+### 10.2 관련 Module HLD
+
+| 문서 | 링크 | 설명 |
 |------|------|------|
-| Text Editor Module HLD | `/Docs/HLD/Modules/text-editor-module-hld-v1.0` | 텍스트 편집 모듈 설계 |
-| System HLD | `/Docs/HLD/docunote-hld-v0.12` | 전체 시스템 HLD |
-| Tech Stack | `/.claude/tech-stack.md` | 기술 스택 상세 |
+| Text Editor Module HLD | [text-editor-module-hld-v1.0](/Docs/HLD/Modules/text-editor-module-hld-v1.0) | 텍스트 편집 모듈 설계 |
+| Rendering Module HLD | [rendering-module-hld-v1.0](/Docs/HLD/Modules/rendering-module-hld-v1.0) | 렌더링 파이프라인 |
+| Handwriting Module HLD | [handwriting-module-hld-v1.0](/Docs/HLD/Modules/handwriting-module-hld-v1.0) | 손글씨 입력 |
+| Document Management Module HLD | [document-management-module-hld-v1.0](/Docs/HLD/Modules/document-management-module-hld-v1.0) | 파일 I/O, 직렬화 |
+| UI Module HLD | [ui-module-hld-v1.0](/Docs/HLD/Modules/ui-module-hld-v1.0) | 사용자 인터페이스 |
 
-### 10.2 외부 참조
+### 10.3 외부 참조
 
 | 참조 | URL | 설명 |
 |------|-----|------|
 | ISO/IEC 29500 EMU | [MS Docs](https://docs.microsoft.com/en-us/openspecs/office_standards/ms-oe376/9bb0c011-38a4-4dbb-9a00-f52e5f6c9ae0) | Office Open XML EMU 표준 |
 | DrawingML | [ECMA-376](https://www.ecma-international.org/publications-and-standards/standards/ecma-376/) | .docx Drawing 표준 |
 
-### 10.3 소스 코드 위치
+### 10.4 소스 코드 위치
 
 ```
 /workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/layout/

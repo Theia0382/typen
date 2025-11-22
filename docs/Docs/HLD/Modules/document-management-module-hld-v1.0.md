@@ -731,16 +731,20 @@ val repository = LocalDocumentRepository(fileManager, serializer)
 
 ## 12. 관련 문서
 
-### 12.1 프로젝트 문서
+### 12.1 상위 문서
+- [Master HLD v1.0](/Docs/HLD/Master/docunote-master-hld-v1.0): 전체 시스템 아키텍처
 
-| 문서 | 경로 | 설명 |
+### 12.2 관련 Module HLD
+
+| 문서 | 링크 | 설명 |
 |------|------|------|
-| System HLD | `/Docs/HLD/docunote-hld-v0.12` | 전체 시스템 HLD |
-| Text Editor Module HLD | `/Docs/HLD/Modules/text-editor-module-hld-v1.0` | 텍스트 편집 모듈 |
-| Tech Stack | `/.claude/tech-stack.md` | 기술 스택 상세 |
-| Product Overview | `/.claude/product.md` | 제품 개요 |
+| Text Editor Module HLD | [text-editor-module-hld-v1.0](/Docs/HLD/Modules/text-editor-module-hld-v1.0) | 텍스트 편집 모듈 |
+| Layout Module HLD | [layout-module-hld-v1.0](/Docs/HLD/Modules/layout-module-hld-v1.0) | 레이아웃 계산 |
+| Rendering Module HLD | [rendering-module-hld-v1.0](/Docs/HLD/Modules/rendering-module-hld-v1.0) | 렌더링 파이프라인 |
+| Handwriting Module HLD | [handwriting-module-hld-v1.0](/Docs/HLD/Modules/handwriting-module-hld-v1.0) | 손글씨 입력 |
+| UI Module HLD | [ui-module-hld-v1.0](/Docs/HLD/Modules/ui-module-hld-v1.0) | 사용자 인터페이스 |
 
-### 12.2 외부 참조
+### 12.3 외부 참조
 
 | 참조 | URL | 설명 |
 |------|-----|------|
@@ -748,7 +752,7 @@ val repository = LocalDocumentRepository(fileManager, serializer)
 | ISO/IEC 29500 | [ECMA-376](https://www.ecma-international.org/publications-and-standards/standards/ecma-376/) | Office Open XML 표준 |
 | Android Storage | [Android Developers](https://developer.android.com/training/data-storage) | Android 저장소 가이드 |
 
-### 12.3 소스 코드 위치
+### 12.4 소스 코드 위치
 
 ```
 /workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/

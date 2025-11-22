@@ -15,6 +15,7 @@
 | **1.0.1** | **2025-11-22** | **레이어 이름 수정 - UI Layer → Presentation Layer, 코드베이스 대조 검증** |
 | **1.0.2** | **2025-11-22** | **di 패키지 문서화 - Koin DI 프레임워크 및 의존성 주입 구조 추가** |
 | **1.0.3** | **2025-11-22** | **로드맵 수정 - Phase 2 완료 표시, Phase 4+ 제거 (product.md 정합성)** |
+| **1.0.4** | **2025-11-22** | **관련 문서 링크 업데이트 - Module HLD 링크 수정, .claude 참조 제거** |
 
 ### 1.2 v1.0 주요 특징
 
@@ -628,17 +629,17 @@ timeline
 
 ### 10.1 Module HLD
 
-| 모듈 | 문서 링크 |
-|------|-----------|
-| Document Management | [/Docs/HLD/Modules/document-management-hld](/Docs/HLD/Modules/document-management-hld) |
-| Text Editor | [/Docs/HLD/Modules/text-editor-hld](/Docs/HLD/Modules/text-editor-hld) |
-| Handwriting | [/Docs/HLD/Modules/handwriting-hld](/Docs/HLD/Modules/handwriting-hld) |
-| Shape | [/Docs/HLD/Modules/shape-hld](/Docs/HLD/Modules/shape-hld) |
-| Image | [/Docs/HLD/Modules/image-hld](/Docs/HLD/Modules/image-hld) |
-| Math Formula | [/Docs/HLD/Modules/math-formula-hld](/Docs/HLD/Modules/math-formula-hld) |
-| Layout | [/Docs/HLD/Modules/layout-hld](/Docs/HLD/Modules/layout-hld) |
-| Rendering | [/Docs/HLD/Modules/rendering-hld](/Docs/HLD/Modules/rendering-hld) |
-| UI | [/Docs/HLD/Modules/ui-hld](/Docs/HLD/Modules/ui-hld) |
+| 모듈 | 문서 링크 | 상태 |
+|------|-----------|------|
+| Document Management | [document-management-module-hld-v1.0](/Docs/HLD/Modules/document-management-module-hld-v1.0) | 완료 |
+| Text Editor | [text-editor-module-hld-v1.0](/Docs/HLD/Modules/text-editor-module-hld-v1.0) | 완료 |
+| Handwriting | [handwriting-module-hld-v1.0](/Docs/HLD/Modules/handwriting-module-hld-v1.0) | 완료 |
+| Layout | [layout-module-hld-v1.0](/Docs/HLD/Modules/layout-module-hld-v1.0) | 완료 |
+| Rendering | [rendering-module-hld-v1.0](/Docs/HLD/Modules/rendering-module-hld-v1.0) | 완료 |
+| UI | [ui-module-hld-v1.0](/Docs/HLD/Modules/ui-module-hld-v1.0) | 완료 |
+| Shape | (Phase 3 예정) | 미작성 |
+| Image | (Phase 3 예정) | 미작성 |
+| Math Formula | (Phase 3 예정) | 미작성 |
 
 ### 10.2 LLD (Low-Level Design)
 
@@ -647,14 +648,13 @@ timeline
 | 기존 HLD v0.12 (참조용) | [/Docs/NEED_TO_UPDATE-DONT_REFER/HLD/docunote-hld-0.12](/Docs/NEED_TO_UPDATE-DONT_REFER/HLD/docunote-hld-0.12) |
 | LLD 문서 목록 | [/Docs/LLD](/Docs/LLD) |
 
-### 10.3 기타 문서
+### 10.3 외부 참조
 
-| 문서 | 위치 |
+| 참조 | 설명 |
 |------|------|
-| 프로젝트 가이드 | `/workspaces/Docunote/CLAUDE.md` |
-| 제품 개요 | `/workspaces/Docunote/.claude/product.md` |
-| 기술 스택 | `/workspaces/Docunote/.claude/tech-stack.md` |
-| 프로젝트 구조 | `/workspaces/Docunote/.claude/structure.md` |
+| ISO/IEC 29500 | Office Open XML 표준 (.docx) |
+| Material Design 3 | UI/UX 디자인 가이드라인 |
+| Android Ink API | 손글씨 입력 라이브러리 |
 
 ---
 
