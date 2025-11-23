@@ -157,7 +157,8 @@ data class SimpleTextFormat(
     val isUnderline: Boolean = false,
     val isStrikethrough: Boolean = false,
     val fontSize: FontSize = FontSize.NORMAL,
-    val fontFamily: com.starpiece.docunote.domain.document.model.FontFamily = com.starpiece.docunote.domain.document.model.FontFamily.SANS_SERIF
+    val fontFamily: com.starpiece.docunote.domain.document.model.FontFamily = com.starpiece.docunote.domain.document.model.FontFamily.SANS_SERIF,
+    val color: Int = 0xFF000000.toInt()  // ARGB: 검정색 (DOCUNOTE-36)
 ) {
     /**
      * 서식 병합
@@ -185,7 +186,8 @@ data class SimpleTextFormat(
             italic = isItalic,
             underline = isUnderline,
             strikethrough = isStrikethrough,
-            fontSize = (fontSize.toPoints() * 2).toInt() // half-points 변환
+            fontSize = (fontSize.toPoints() * 2).toInt(), // half-points 변환
+            color = color  // DOCUNOTE-36: TextColor 지원
         )
     }
 
@@ -203,7 +205,8 @@ data class SimpleTextFormat(
                 isItalic = textFormat.italic,
                 isUnderline = textFormat.underline,
                 isStrikethrough = textFormat.strikethrough,
-                fontSize = FontSize.fromPoints(textFormat.fontSize / 2.0f)
+                fontSize = FontSize.fromPoints(textFormat.fontSize / 2.0f),
+                color = textFormat.color  // DOCUNOTE-36: TextColor 지원
             )
         }
     }
