@@ -124,6 +124,7 @@ data class EditorState(
  * - Bold (굵게)
  * - Italic (기울임)
  * - Underline (밑줄)
+ * - Strikethrough (취소선)
  * - Font Size (폰트 크기: Small/Normal/Large)
  * - Font Family (폰트 패밀리: Sans Serif/Serif/Monospace)
  *
@@ -133,6 +134,7 @@ data class EditorState(
  * @property isBold 굵게 여부
  * @property isItalic 기울임 여부
  * @property isUnderline 밑줄 여부
+ * @property isStrikethrough 취소선 여부
  * @property fontSize 폰트 크기
  * @property fontFamily 폰트 패밀리
  *
@@ -142,6 +144,7 @@ data class EditorState(
  *     isBold = true,
  *     isItalic = false,
  *     isUnderline = false,
+ *     isStrikethrough = false,
  *     fontSize = FontSize.NORMAL,
  *     fontFamily = FontFamily.SANS_SERIF
  * )
@@ -152,6 +155,7 @@ data class SimpleTextFormat(
     val isBold: Boolean = false,
     val isItalic: Boolean = false,
     val isUnderline: Boolean = false,
+    val isStrikethrough: Boolean = false,
     val fontSize: FontSize = FontSize.NORMAL,
     val fontFamily: com.starpiece.docunote.domain.document.model.FontFamily = com.starpiece.docunote.domain.document.model.FontFamily.SANS_SERIF
 ) {
@@ -180,6 +184,7 @@ data class SimpleTextFormat(
             bold = isBold,
             italic = isItalic,
             underline = isUnderline,
+            strikethrough = isStrikethrough,
             fontSize = (fontSize.toPoints() * 2).toInt() // half-points 변환
         )
     }
@@ -197,6 +202,7 @@ data class SimpleTextFormat(
                 isBold = textFormat.bold,
                 isItalic = textFormat.italic,
                 isUnderline = textFormat.underline,
+                isStrikethrough = textFormat.strikethrough,
                 fontSize = FontSize.fromPoints(textFormat.fontSize / 2.0f)
             )
         }

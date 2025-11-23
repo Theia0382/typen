@@ -10,11 +10,11 @@ import kotlinx.serialization.Serializable
  *
  * MVP 포함:
  * - 폰트 패밀리, 크기
- * - 굵게, 기울임, 밑줄
+ * - 굵게, 기울임, 밑줄, 취소선
  * - 색상 (ARGB)
  *
  * Phase 2 추가:
- * - 취소선, 위첨자/아래첨자
+ * - 위첨자/아래첨자
  * - 음영, 테두리
  * - 밑줄 스타일 (단선, 이중선, 점선 등)
  *
@@ -23,6 +23,7 @@ import kotlinx.serialization.Serializable
  * @property bold 굵게 여부
  * @property italic 기울임 여부
  * @property underline 밑줄 여부
+ * @property strikethrough 취소선 여부
  * @property color ARGB 색상 값 (예: 0xFF000000.toInt() = 검정)
  *
  * @see <a href="https://docs.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.run">Office Open XML w:rPr</a>
@@ -35,6 +36,7 @@ data class TextFormat(
     val bold: Boolean = false,
     val italic: Boolean = false,
     val underline: Boolean = false,
+    val strikethrough: Boolean = false,
     val color: Int = 0xFF000000.toInt() // ARGB: 검정색
 ) {
     /**

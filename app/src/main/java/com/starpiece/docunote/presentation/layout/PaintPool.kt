@@ -280,12 +280,8 @@ class PaintPool(
         // 밑줄 설정
         paint.isUnderlineText = format.underline
 
-        // 취소선 (Phase 2+)
-        // if (format.strikethrough) {
-        //     paint.flags = paint.flags or Paint.STRIKE_THRU_TEXT_FLAG
-        // } else {
-        //     paint.flags = paint.flags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
-        // }
+        // 취소선 설정
+        paint.isStrikeThruText = format.strikethrough
     }
 
 

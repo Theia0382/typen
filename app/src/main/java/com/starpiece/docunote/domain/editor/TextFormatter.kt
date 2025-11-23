@@ -120,6 +120,9 @@ class TextFormatter {
             FormatType.UNDERLINE -> {
                 run.format = run.format.copy(underline = !run.format.underline)
             }
+            FormatType.STRIKETHROUGH -> {
+                run.format = run.format.copy(strikethrough = !run.format.strikethrough)
+            }
         }
     }
 
@@ -137,6 +140,7 @@ class TextFormatter {
             FormatType.BOLD -> run.format.bold
             FormatType.ITALIC -> run.format.italic
             FormatType.UNDERLINE -> run.format.underline
+            FormatType.STRIKETHROUGH -> run.format.strikethrough
         }
     }
 
@@ -203,6 +207,7 @@ class TextFormatter {
     enum class FormatType {
         BOLD,
         ITALIC,
-        UNDERLINE
+        UNDERLINE,
+        STRIKETHROUGH
     }
 }
