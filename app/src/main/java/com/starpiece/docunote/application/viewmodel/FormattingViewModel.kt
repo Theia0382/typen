@@ -143,6 +143,17 @@ class FormattingViewModel(
     }
 
     /**
+     * 텍스트 색상 설정 (DOCUNOTE-36)
+     *
+     * @param color ARGB 색상 값 (예: 0xFFFF0000.toInt() = 빨간색)
+     */
+    fun setTextColor(color: Int) {
+        val currentFormat = _formattingState.value.currentFormat
+        val newFormat = currentFormat.copy(color = color)
+        applyFormat(newFormat)
+    }
+
+    /**
      * 선택 영역에 서식 적용 (DOCUNOTE-33 Phase 1)
      *
      * SelectionManager를 통해 선택된 영역에 서식을 적용합니다.
@@ -183,7 +194,8 @@ class FormattingViewModel(
             underline = format.isUnderline,
             strikethrough = format.isStrikethrough,
             fontSize = (format.fontSize.toPoints() * 2).toInt(),  // Convert points to half-points
-            fontFamily = format.fontFamily
+            fontFamily = format.fontFamily,
+            color = format.color  // DOCUNOTE-36: TextColor 지원
         )
     }
 }

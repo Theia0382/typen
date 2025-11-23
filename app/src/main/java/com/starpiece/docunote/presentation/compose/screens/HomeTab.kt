@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
@@ -24,6 +26,7 @@ import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import androidx.compose.ui.graphics.Color
 
 /**
  * HOME 탭 컨텐츠 (텍스트 서식 도구)
@@ -58,6 +61,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * @param currentFormat 현재 서식 (copy 작업용)
  * @param onFormatChanged 서식 변경 콜백
  * @param onAlignmentChanged 정렬 변경 콜백
+ * @param onColorSelected 텍스트 색상 선택 콜백 (DOCUNOTE-36)
  * @param modifier Modifier
  */
 @Composable
@@ -69,6 +73,7 @@ fun HomeTab(
     currentFormat: SimpleTextFormat,
     onFormatChanged: (SimpleTextFormat) -> Unit,
     onAlignmentChanged: (TextAlignment) -> Unit,
+    onColorSelected: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -165,8 +170,38 @@ fun HomeTab(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        // TODO: 정렬 버튼 구현 (Left, Center, Right, Justify)
-        // Phase 3에서 FormatAlignLeft, FormatAlignCenter, FormatAlignRight, FormatAlignJustify 아이콘 사용
+        // Phase 3에서 정렬 버튼 구현 예정 (FormatAlignLeft, FormatAlignCenter, FormatAlignRight, FormatAlignJustify 아이콘 사용)
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // 텍스트 색상 섹션 (DOCUNOTE-36)
+        Text(
+            text = "텍스트 색상",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        // 3x4 Color Grid - Tab Column 전체 너비 활용
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TextColors.palette.forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    row.forEach { color ->
+                        ColorButton(
+                            color = color.toArgb(),
+                            selected = color.toArgb() == currentFormat.color,
+                            onClick = { onColorSelected(color.toArgb()) },
+                            modifier = Modifier.size(36.dp)
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -185,7 +220,8 @@ fun HomeTabPreview() {
             isStrikethrough = false,
             currentFormat = format,
             onFormatChanged = {},
-            onAlignmentChanged = {}
+            onAlignmentChanged = {},
+            onColorSelected = {}
         )
     }
 }
@@ -205,7 +241,8 @@ fun HomeTabBoldPreview() {
             isStrikethrough = false,
             currentFormat = format,
             onFormatChanged = {},
-            onAlignmentChanged = {}
+            onAlignmentChanged = {},
+            onColorSelected = {}
         )
     }
 }
@@ -225,7 +262,8 @@ fun HomeTabAllFormatsPreview() {
             isStrikethrough = true,
             currentFormat = format,
             onFormatChanged = {},
-            onAlignmentChanged = {}
+            onAlignmentChanged = {},
+            onColorSelected = {}
         )
     }
 }
@@ -245,7 +283,8 @@ fun HomeTabDarkPreview() {
             isStrikethrough = false,
             currentFormat = format,
             onFormatChanged = {},
-            onAlignmentChanged = {}
+            onAlignmentChanged = {},
+            onColorSelected = {}
         )
     }
 }

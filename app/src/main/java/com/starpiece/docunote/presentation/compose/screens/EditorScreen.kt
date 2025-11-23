@@ -321,7 +321,8 @@ fun EditorScreen(
             currentInputMode = inputMode,  // Stage 36: EditorScreen에서 명시적 전달
             currentPenConfig = currentPenConfig,  // Phase 3 Stage 8
             onFormatChanged = { formattingViewModel.applyFormat(it) },
-            onAlignmentChanged = { /* TODO: Phase 3 - ParagraphViewModel.setAlignment(it) */ },
+            onAlignmentChanged = { /* Phase 3에서 ParagraphViewModel.setAlignment(it) 구현 예정 */ },
+            onColorSelected = { color -> formattingViewModel.setTextColor(color) },  // DOCUNOTE-36
             onInputModeChanged = { mode ->
                 // Stage 36: ViewModel 호출 제거, 로컬 State만 업데이트 (Single Source of Truth)
                 if (BuildConfig.DEBUG) {
