@@ -41,6 +41,7 @@ import kotlinx.coroutines.launch
  * - toggleBold()
  * - toggleItalic()
  * - toggleUnderline()
+ * - toggleStrikethrough()
  * - setFontSize(fontSize)
  * - setFontFamily(fontFamily)
  * - applyFormatToSelection(format)
@@ -111,6 +112,15 @@ class FormattingViewModel(
     }
 
     /**
+     * Strikethrough 토글
+     */
+    fun toggleStrikethrough() {
+        val currentFormat = _formattingState.value.currentFormat
+        val newFormat = currentFormat.copy(isStrikethrough = !currentFormat.isStrikethrough)
+        applyFormat(newFormat)
+    }
+
+    /**
      * 폰트 크기 설정
      *
      * @param fontSize 폰트 크기
@@ -171,6 +181,7 @@ class FormattingViewModel(
             bold = format.isBold,
             italic = format.isItalic,
             underline = format.isUnderline,
+            strikethrough = format.isStrikethrough,
             fontSize = (format.fontSize.toPoints() * 2).toInt(),  // Convert points to half-points
             fontFamily = format.fontFamily
         )

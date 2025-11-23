@@ -351,7 +351,8 @@ class TextRenderer(
             },
             bold = format.isBold,
             italic = format.isItalic,
-            underline = format.isUnderline
+            underline = format.isUnderline,
+            strikethrough = format.isStrikethrough
             // color는 SimpleTextFormat에 없으므로 TextFormat의 기본값 사용
         )
     }

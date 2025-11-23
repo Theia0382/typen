@@ -128,6 +128,7 @@ fun ToolbarPanel(
                 isBold = formattingState.currentFormat.isBold,
                 isItalic = formattingState.currentFormat.isItalic,
                 isUnderline = formattingState.currentFormat.isUnderline,
+                isStrikethrough = formattingState.currentFormat.isStrikethrough,
                 currentFormat = formattingState.currentFormat,
                 onFormatChanged = onFormatChanged,
                 onAlignmentChanged = onAlignmentChanged,

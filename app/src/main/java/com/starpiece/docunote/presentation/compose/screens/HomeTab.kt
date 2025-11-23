@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.FormatUnderlined
+import androidx.compose.material.icons.filled.StrikethroughS
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +54,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * @param isBold Bold 상태 (derivedStateOf 추출)
  * @param isItalic Italic 상태 (derivedStateOf 추출)
  * @param isUnderline Underline 상태 (derivedStateOf 추출)
+ * @param isStrikethrough Strikethrough 상태 (derivedStateOf 추출)
  * @param currentFormat 현재 서식 (copy 작업용)
  * @param onFormatChanged 서식 변경 콜백
  * @param onAlignmentChanged 정렬 변경 콜백
@@ -63,6 +65,7 @@ fun HomeTab(
     isBold: Boolean,
     isItalic: Boolean,
     isUnderline: Boolean,
+    isStrikethrough: Boolean,
     currentFormat: SimpleTextFormat,
     onFormatChanged: (SimpleTextFormat) -> Unit,
     onAlignmentChanged: (TextAlignment) -> Unit,
@@ -134,6 +137,23 @@ fun HomeTab(
                         MaterialTheme.colorScheme.onSurface
                 )
             }
+
+            // Strikethrough 버튼
+            IconButton(
+                onClick = {
+                    val newFormat = currentFormat.copy(isStrikethrough = !isStrikethrough)
+                    onFormatChanged(newFormat)
+                }
+            ) {
+                Icon(
+                    imageVector = Icons.Default.StrikethroughS,
+                    contentDescription = "Strikethrough",
+                    tint = if (isStrikethrough)
+                        MaterialTheme.colorScheme.primary
+                    else
+                        MaterialTheme.colorScheme.onSurface
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -156,12 +176,13 @@ fun HomeTab(
 @Preview(showBackground = true, widthDp = 240)
 @Composable
 fun HomeTabPreview() {
-    val format = SimpleTextFormat(isBold = false, isItalic = false, isUnderline = false)
+    val format = SimpleTextFormat(isBold = false, isItalic = false, isUnderline = false, isStrikethrough = false)
     DocunoteTheme {
         HomeTab(
             isBold = false,
             isItalic = false,
             isUnderline = false,
+            isStrikethrough = false,
             currentFormat = format,
             onFormatChanged = {},
             onAlignmentChanged = {}
@@ -175,12 +196,13 @@ fun HomeTabPreview() {
 @Preview(showBackground = true, widthDp = 240)
 @Composable
 fun HomeTabBoldPreview() {
-    val format = SimpleTextFormat(isBold = true, isItalic = false, isUnderline = false)
+    val format = SimpleTextFormat(isBold = true, isItalic = false, isUnderline = false, isStrikethrough = false)
     DocunoteTheme {
         HomeTab(
             isBold = true,
             isItalic = false,
             isUnderline = false,
+            isStrikethrough = false,
             currentFormat = format,
             onFormatChanged = {},
             onAlignmentChanged = {}
@@ -194,12 +216,13 @@ fun HomeTabBoldPreview() {
 @Preview(showBackground = true, widthDp = 240)
 @Composable
 fun HomeTabAllFormatsPreview() {
-    val format = SimpleTextFormat(isBold = true, isItalic = true, isUnderline = true)
+    val format = SimpleTextFormat(isBold = true, isItalic = true, isUnderline = true, isStrikethrough = true)
     DocunoteTheme {
         HomeTab(
             isBold = true,
             isItalic = true,
             isUnderline = true,
+            isStrikethrough = true,
             currentFormat = format,
             onFormatChanged = {},
             onAlignmentChanged = {}
@@ -213,12 +236,13 @@ fun HomeTabAllFormatsPreview() {
 @Preview(showBackground = true, widthDp = 240)
 @Composable
 fun HomeTabDarkPreview() {
-    val format = SimpleTextFormat(isBold = true, isItalic = false, isUnderline = true)
+    val format = SimpleTextFormat(isBold = true, isItalic = false, isUnderline = true, isStrikethrough = false)
     DocunoteTheme(darkTheme = true) {
         HomeTab(
             isBold = true,
             isItalic = false,
             isUnderline = true,
+            isStrikethrough = false,
             currentFormat = format,
             onFormatChanged = {},
             onAlignmentChanged = {}
