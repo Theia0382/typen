@@ -61,6 +61,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * @param currentPenConfig 현재 펜 설정 (DRAW 탭 UI용)
  * @param onFormatChanged 서식 변경 콜백
  * @param onAlignmentChanged 정렬 변경 콜백
+ * @param onColorSelected 텍스트 색상 선택 콜백 (DOCUNOTE-36)
  * @param onInputModeChanged 입력 모드 변경 콜백 (DRAW 탭)
  * @param onPenConfigChanged 펜 설정 변경 콜백 (DRAW 탭)
  * @param modifier Modifier
@@ -76,6 +77,7 @@ fun ToolbarPanel(
     currentPenConfig: PenConfig,
     onFormatChanged: (SimpleTextFormat) -> Unit,
     onAlignmentChanged: (TextAlignment) -> Unit,
+    onColorSelected: (Int) -> Unit,
     onInputModeChanged: (InputMode) -> Unit,
     onPenConfigChanged: (PenConfig) -> Unit,
     modifier: Modifier = Modifier
@@ -132,6 +134,7 @@ fun ToolbarPanel(
                 currentFormat = formattingState.currentFormat,
                 onFormatChanged = onFormatChanged,
                 onAlignmentChanged = onAlignmentChanged,
+                onColorSelected = onColorSelected,
                 modifier = Modifier.fillMaxWidth()
             )
             1 -> DrawTab(
@@ -164,6 +167,7 @@ fun ToolbarPanelPreview() {
             currentPenConfig = PenConfig.default(),  // Phase 3 Stage 8
             onFormatChanged = {},
             onAlignmentChanged = {},
+            onColorSelected = {},
             onInputModeChanged = {},
             onPenConfigChanged = {}
         )
@@ -186,6 +190,7 @@ fun ToolbarPanelDarkPreview() {
             currentPenConfig = PenConfig.default(),  // Phase 3 Stage 8
             onFormatChanged = {},
             onAlignmentChanged = {},
+            onColorSelected = {},
             onInputModeChanged = {},
             onPenConfigChanged = {}
         )
