@@ -181,20 +181,22 @@ fun HomeTab(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        // 3x4 Color Grid
+        // 3x4 Color Grid - Tab Column 전체 너비 활용
         Column(
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             TextColors.palette.forEach { row ->
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     row.forEach { color ->
                         ColorButton(
                             color = color.toArgb(),
                             selected = color.toArgb() == currentFormat.color,
                             onClick = { onColorSelected(color.toArgb()) },
-                            modifier = Modifier.size(28.dp)
+                            modifier = Modifier.size(36.dp)
                         )
                     }
                 }
