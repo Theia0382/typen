@@ -10,7 +10,7 @@ import com.starpiece.docunote.R
 import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
-import com.starpiece.docunote.domain.editor.model.FontSize
+import com.starpiece.docunote.domain.model.FontSizePresets
 import com.starpiece.docunote.application.viewmodel.FormattingViewModel
 import com.starpiece.docunote.application.viewmodel.ParagraphViewModel
 
@@ -226,16 +226,17 @@ class HomeTabView(
     }
 
     /**
-     * 폰트 크기 변경 이벤트
+     * 폰트 크기 변경 이벤트 (DOCUNOTE-39)
      *
-     * @param sizeIndex 폰트 크기 인덱스 (0: Small, 1: Normal, 2: Large)
+     * @param sizeIndex 폰트 크기 인덱스 (0: Small/12pt, 1: Normal/14pt, 2: Large/18pt)
      */
     private fun onFontSizeChanged(sizeIndex: Int) {
+        // DOCUNOTE-39: Float 타입으로 변경
         val fontSize = when (sizeIndex) {
-            0 -> FontSize.SMALL
-            1 -> FontSize.NORMAL
-            2 -> FontSize.LARGE
-            else -> FontSize.NORMAL
+            0 -> 12f  // Small
+            1 -> 14f  // Normal (기본값과 동일)
+            2 -> 18f  // Large
+            else -> FontSizePresets.DEFAULT
         }
         formattingViewModel.setFontSize(fontSize)
     }
@@ -322,11 +323,11 @@ class HomeTabView(
             currentFontFamilyIndex = fontFamilyIndex
         }
 
-        // 폰트 크기 스피너 상태
-        val fontSizeIndex = when (format.fontSize) {
-            FontSize.SMALL -> 0
-            FontSize.NORMAL -> 1
-            FontSize.LARGE -> 2
+        // 폰트 크기 스피너 상태 (DOCUNOTE-39: Float 타입으로 변경)
+        val fontSizeIndex = when {
+            format.fontSize <= 13f -> 0  // Small (12pt 이하)
+            format.fontSize <= 16f -> 1  // Normal (14pt 근처)
+            else -> 2                    // Large (18pt 이상)
         }
         if (spinnerFontSize.selectedItemPosition != fontSizeIndex) {
             spinnerFontSize.setSelection(fontSizeIndex)

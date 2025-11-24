@@ -3,6 +3,7 @@ package com.starpiece.docunote.domain.editor.model
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
+import com.starpiece.docunote.domain.model.FontSizePresets
 import com.starpiece.docunote.domain.editor.model.Selection as SelectionModel
 
 /**
@@ -125,17 +126,22 @@ data class EditorState(
  * - Italic (기울임)
  * - Underline (밑줄)
  * - Strikethrough (취소선)
- * - Font Size (폰트 크기: Small/Normal/Large)
+ * - Font Size (폰트 크기: Float 포인트 값, DOCUNOTE-39)
  * - Font Family (폰트 패밀리: Sans Serif/Serif/Monospace)
  *
  * Phase 2 추가:
  * - Color (색상)
  *
+ * DOCUNOTE-39 변경사항:
+ * - fontSize가 FontSize enum에서 Float 타입으로 변경됨
+ * - FontSizePresets를 통해 표준 크기 프리셋 제공
+ * - half-points 변환은 FontSizePresets.toHalfPoints() 사용
+ *
  * @property isBold 굵게 여부
  * @property isItalic 기울임 여부
  * @property isUnderline 밑줄 여부
  * @property isStrikethrough 취소선 여부
- * @property fontSize 폰트 크기
+ * @property fontSize 폰트 크기 (포인트, Float)
  * @property fontFamily 폰트 패밀리
  *
  * 사용 예시:
@@ -145,7 +151,7 @@ data class EditorState(
  *     isItalic = false,
  *     isUnderline = false,
  *     isStrikethrough = false,
- *     fontSize = FontSize.NORMAL,
+ *     fontSize = 14f,  // 14pt
  *     fontFamily = FontFamily.SANS_SERIF
  * )
  * textEditorEngine.applyFormat(format)
@@ -156,7 +162,7 @@ data class SimpleTextFormat(
     val isItalic: Boolean = false,
     val isUnderline: Boolean = false,
     val isStrikethrough: Boolean = false,
-    val fontSize: FontSize = FontSize.NORMAL,
+    val fontSize: Float = FontSizePresets.DEFAULT,  // DOCUNOTE-39: Float 타입으로 변경
     val fontFamily: com.starpiece.docunote.domain.document.model.FontFamily = com.starpiece.docunote.domain.document.model.FontFamily.SANS_SERIF,
     val color: Int = 0xFF000000.toInt()  // ARGB: 검정색 (DOCUNOTE-36)
 ) {
@@ -186,7 +192,7 @@ data class SimpleTextFormat(
             italic = isItalic,
             underline = isUnderline,
             strikethrough = isStrikethrough,
-            fontSize = (fontSize.toPoints() * 2).toInt(), // half-points 변환
+            fontSize = FontSizePresets.toHalfPoints(fontSize),  // DOCUNOTE-39: FontSizePresets 사용
             color = color  // DOCUNOTE-36: TextColor 지원
         )
     }
@@ -205,51 +211,9 @@ data class SimpleTextFormat(
                 isItalic = textFormat.italic,
                 isUnderline = textFormat.underline,
                 isStrikethrough = textFormat.strikethrough,
-                fontSize = FontSize.fromPoints(textFormat.fontSize / 2.0f),
+                fontSize = FontSizePresets.fromHalfPoints(textFormat.fontSize),  // DOCUNOTE-39: FontSizePresets 사용
                 color = textFormat.color  // DOCUNOTE-36: TextColor 지원
             )
-        }
-    }
-}
-
-/**
- * 폰트 크기 (MVP: 3가지만)
- *
- * MVP Phase 1에서는 Small/Normal/Large 3가지만 지원합니다.
- *
- * Phase 2: 더 세밀한 크기 옵션 추가 (8pt, 10pt, 12pt, 14pt, 16pt, 18pt, 24pt, 36pt)
- */
-enum class FontSize {
-    SMALL,   // 12pt
-    NORMAL,  // 14pt
-    LARGE;   // 18pt
-
-    /**
-     * 포인트 단위 크기 반환
-     *
-     * @return 폰트 크기 (pt)
-     */
-    fun toPoints(): Float {
-        return when (this) {
-            SMALL -> 12f
-            NORMAL -> 14f
-            LARGE -> 18f
-        }
-    }
-
-    companion object {
-        /**
-         * 포인트 값으로 가장 가까운 FontSize 찾기
-         *
-         * @param points 폰트 크기 (pt)
-         * @return 가장 가까운 FontSize
-         */
-        fun fromPoints(points: Float): FontSize {
-            return when {
-                points <= 13f -> SMALL
-                points <= 16f -> NORMAL
-                else -> LARGE
-            }
         }
     }
 }

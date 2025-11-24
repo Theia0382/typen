@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.domain.model.FontSizePresets
 
 /**
  * 텍스트 렌더러 (Run 단위)
@@ -327,10 +328,9 @@ class TextRenderer(
      *
      * Presentation 레이어의 간소화된 서식 모델을 Domain 레이어의 완전한 서식 모델로 변환합니다.
      *
-     * 변환 매핑:
-     * - FontSize.SMALL (12pt) → fontSize = 24 (half-points)
-     * - FontSize.NORMAL (14pt) → fontSize = 28 (half-points)
-     * - FontSize.LARGE (18pt) → fontSize = 36 (half-points)
+     * DOCUNOTE-39 변경사항:
+     * - fontSize가 Float 타입으로 변경됨
+     * - FontSizePresets.toHalfPoints() 사용하여 half-points로 변환
      * - fontFamily, bold, italic, underline은 직접 매핑
      * - color는 TextFormat의 기본값 사용 (Black)
      *
@@ -344,11 +344,7 @@ class TextRenderer(
     ): TextFormat {
         return TextFormat(
             fontFamily = format.fontFamily,  // FontFamily enum 직접 전달
-            fontSize = when (format.fontSize) {
-                com.starpiece.docunote.domain.editor.model.FontSize.SMALL -> 24   // 12pt
-                com.starpiece.docunote.domain.editor.model.FontSize.NORMAL -> 28  // 14pt
-                com.starpiece.docunote.domain.editor.model.FontSize.LARGE -> 36   // 18pt
-            },
+            fontSize = FontSizePresets.toHalfPoints(format.fontSize),  // DOCUNOTE-39: Float → half-points 변환
             bold = format.isBold,
             italic = format.isItalic,
             underline = format.isUnderline,

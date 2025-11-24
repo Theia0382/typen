@@ -60,6 +60,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * @param currentInputMode 현재 입력 모드 (EditorScreen에서 전달, Required)
  * @param currentPenConfig 현재 펜 설정 (DRAW 탭 UI용)
  * @param onFormatChanged 서식 변경 콜백
+ * @param onFontSizeChanged 폰트 크기 변경 콜백 (DOCUNOTE-39)
  * @param onAlignmentChanged 정렬 변경 콜백
  * @param onColorSelected 텍스트 색상 선택 콜백 (DOCUNOTE-36)
  * @param onInputModeChanged 입력 모드 변경 콜백 (DRAW 탭)
@@ -76,6 +77,7 @@ fun ToolbarPanel(
     currentInputMode: InputMode,
     currentPenConfig: PenConfig,
     onFormatChanged: (SimpleTextFormat) -> Unit,
+    onFontSizeChanged: (Float) -> Unit,
     onAlignmentChanged: (TextAlignment) -> Unit,
     onColorSelected: (Int) -> Unit,
     onInputModeChanged: (InputMode) -> Unit,
@@ -131,8 +133,10 @@ fun ToolbarPanel(
                 isItalic = formattingState.currentFormat.isItalic,
                 isUnderline = formattingState.currentFormat.isUnderline,
                 isStrikethrough = formattingState.currentFormat.isStrikethrough,
+                currentFontSize = formattingState.currentFormat.fontSize,
                 currentFormat = formattingState.currentFormat,
                 onFormatChanged = onFormatChanged,
+                onFontSizeChanged = onFontSizeChanged,
                 onAlignmentChanged = onAlignmentChanged,
                 onColorSelected = onColorSelected,
                 modifier = Modifier.fillMaxWidth()
@@ -166,6 +170,7 @@ fun ToolbarPanelPreview() {
             currentInputMode = InputMode.TextInput,  // Stage 37: Required parameter
             currentPenConfig = PenConfig.default(),  // Phase 3 Stage 8
             onFormatChanged = {},
+            onFontSizeChanged = {},
             onAlignmentChanged = {},
             onColorSelected = {},
             onInputModeChanged = {},
@@ -189,6 +194,7 @@ fun ToolbarPanelDarkPreview() {
             currentInputMode = InputMode.TextInput,  // Stage 37: Required parameter
             currentPenConfig = PenConfig.default(),  // Phase 3 Stage 8
             onFormatChanged = {},
+            onFontSizeChanged = {},
             onAlignmentChanged = {},
             onColorSelected = {},
             onInputModeChanged = {},
