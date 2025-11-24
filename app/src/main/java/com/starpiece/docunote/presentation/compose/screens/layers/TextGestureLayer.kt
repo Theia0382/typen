@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -191,86 +192,104 @@ fun TextGestureLayer(
             // Stage 11: Long Press + Drag 제스처 (detectDragGesturesAfterLongPress로 통합)
             // TextInput 모드: Long Press → 단어 선택 + Context Menu, Long Press + Drag → 선택 영역 확장
             // HandwritingInput 모드: Long Press + Drag 비활성화 → InkLayer로 이벤트 전달
+            // DOCUNOTE-50 Stage 9: awaitEachGesture 기반으로 재작성, 스타일러스 필터링 추가
             .let { modifier ->
                 if (inputMode == InputMode.TextInput) {
                     // TextInput 모드: Long Press + Drag 제스처 활성화
                     modifier.pointerInput("longpress_selection") {
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = { offset ->
-                                // Stage 11: Long Press 완료 - 단어 선택
-                                // 1. 위치 저장 (Context Menu용)
-                                contextMenuPosition.value = offset
+                        awaitEachGesture {
+                            // Step 1: 첫 번째 포인터 다운 이벤트
+                            val down = awaitFirstDown(requireUnconsumed = false)
 
-                                // 2. 성능 측정 시작
-                                val now = System.currentTimeMillis()
-                                dragStartTime.value = now
-                                lastDragEventTime.value = now
-
-                                // 3. 단어 선택 (findWordBoundaries)
-                                val dpi = (editorDependencies.positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI() ?: 160f
-                                val tempViewportState = com.starpiece.docunote.domain.layout.ViewportState(
-                                    viewport = Rectangle2D(0f, 0f, 9144000f, 13716000f),
-                                    dpi = dpi
-                                )
-                                paragraphViewModel.startSelection(
-                                    screenX = offset.x,
-                                    screenY = offset.y,
-                                    positionCalculator = editorDependencies.positionCalculator,
-                                    viewportState = tempViewportState
-                                )
-
+                            // Step 2: 스타일러스/지우개 필터링
+                            if (down.type == PointerType.Stylus || down.type == PointerType.Eraser) {
                                 if (BuildConfig.DEBUG) {
-                                    Log.d("TextGestureLayer", "[Stage 11] Long press selection started at: $offset")
+                                    Log.d("TextGestureLayer", "[Stage 9] Stylus/Eraser filtered out: type=${down.type}")
                                 }
-                            },
-                            onDrag = { change, _ ->
-                                // Stage 11: 선택 영역 확장
-                                val now = System.currentTimeMillis()
-                                val deltaTime = now - lastDragEventTime.value
-                                lastDragEventTime.value = now
+                                return@awaitEachGesture
+                            }
 
-                                change.consume()
+                            // Step 3: Long Press 대기
+                            val longPress = awaitLongPressOrCancellation(down.id)
+                            if (longPress == null) {
+                                // Long Press 취소됨 (포인터 이동 또는 해제)
+                                return@awaitEachGesture
+                            }
 
-                                val currentOffset = change.position
-                                contextMenuPosition.value = currentOffset  // 마지막 위치 업데이트
+                            // Step 4: Long Press 완료 - 단어 선택 (기존 onDragStart 로직)
+                            val initialPosition = longPress.position
+                            contextMenuPosition.value = initialPosition
 
-                                val dpi = (editorDependencies.positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI() ?: 160f
-                                val tempViewportState = com.starpiece.docunote.domain.layout.ViewportState(
-                                    viewport = Rectangle2D(0f, 0f, 9144000f, 13716000f),
-                                    dpi = dpi
-                                )
-                                paragraphViewModel.updateSelection(
-                                    screenX = currentOffset.x,
-                                    screenY = currentOffset.y,
-                                    positionCalculator = editorDependencies.positionCalculator,
-                                    viewportState = tempViewportState
-                                )
+                            val now = System.currentTimeMillis()
+                            dragStartTime.value = now
+                            lastDragEventTime.value = now
 
-                                if (BuildConfig.DEBUG) {
-                                    Log.d("TextGestureLayer", "[Stage 11] Selection drag delta: ${deltaTime}ms, position: $currentOffset")
-                                }
-                            },
-                            onDragEnd = {
-                                // Stage 11: 드래그 종료 - Context Menu 표시
-                                val totalTime = System.currentTimeMillis() - dragStartTime.value
+                            // ViewportState 생성 및 startSelection 호출
+                            val dpi = (editorDependencies.positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI() ?: 160f
+                            val tempViewportState = com.starpiece.docunote.domain.layout.ViewportState(
+                                viewport = Rectangle2D(0f, 0f, 9144000f, 13716000f),
+                                dpi = dpi
+                            )
+                            paragraphViewModel.startSelection(
+                                screenX = initialPosition.x,
+                                screenY = initialPosition.y,
+                                positionCalculator = editorDependencies.positionCalculator,
+                                viewportState = tempViewportState
+                            )
 
-                                if (BuildConfig.DEBUG) {
-                                    Log.d("TextGestureLayer", "[Stage 11] Selection drag ended, total duration: ${totalTime}ms")
-                                }
+                            if (BuildConfig.DEBUG) {
+                                Log.d("TextGestureLayer", "[Stage 9] Long press selection started at: $initialPosition")
+                            }
 
-                                // Context Menu 항목 생성 및 표시
-                                val hasClipboardContent = clipboardManager.hasPrimaryClip() &&
-                                    clipboardManager.primaryClip?.getItemAt(0)?.text?.isNotEmpty() == true
-                                val menuItems = buildContextMenuItems(paragraphViewModel, hasClipboardContent)
-                                onShowContextMenu(contextMenuPosition.value, menuItems)
-                            },
-                            onDragCancel = {
-                                // Stage 11: 드래그 취소
-                                if (BuildConfig.DEBUG) {
-                                    Log.d("TextGestureLayer", "[Stage 11] Selection drag cancelled")
+                            // Step 5: Drag 이벤트 처리 루프
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull() ?: break
+
+                                if (change.pressed) {
+                                    // 기존 onDrag 로직
+                                    val dragNow = System.currentTimeMillis()
+                                    val deltaTime = dragNow - lastDragEventTime.value
+                                    lastDragEventTime.value = dragNow
+
+                                    change.consume()
+
+                                    val currentOffset = change.position
+                                    contextMenuPosition.value = currentOffset
+
+                                    val dragDpi = (editorDependencies.positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI() ?: 160f
+                                    val dragViewportState = com.starpiece.docunote.domain.layout.ViewportState(
+                                        viewport = Rectangle2D(0f, 0f, 9144000f, 13716000f),
+                                        dpi = dragDpi
+                                    )
+                                    paragraphViewModel.updateSelection(
+                                        screenX = currentOffset.x,
+                                        screenY = currentOffset.y,
+                                        positionCalculator = editorDependencies.positionCalculator,
+                                        viewportState = dragViewportState
+                                    )
+
+                                    if (BuildConfig.DEBUG) {
+                                        Log.d("TextGestureLayer", "[Stage 9] Selection drag delta: ${deltaTime}ms, position: $currentOffset")
+                                    }
+                                } else {
+                                    // Step 6: Up 이벤트 - 기존 onDragEnd 로직
+                                    val totalTime = System.currentTimeMillis() - dragStartTime.value
+
+                                    if (BuildConfig.DEBUG) {
+                                        Log.d("TextGestureLayer", "[Stage 9] Selection drag ended, total duration: ${totalTime}ms")
+                                    }
+
+                                    // Context Menu 항목 생성 및 표시
+                                    val hasClipboardContent = clipboardManager.hasPrimaryClip() &&
+                                        clipboardManager.primaryClip?.getItemAt(0)?.text?.isNotEmpty() == true
+                                    val menuItems = buildContextMenuItems(paragraphViewModel, hasClipboardContent)
+                                    onShowContextMenu(contextMenuPosition.value, menuItems)
+
+                                    break
                                 }
                             }
-                        )
+                        }
                     }
                 } else {
                     // HandwritingInput/ShapeDrawing 모드: Long Press + Drag 비활성화
