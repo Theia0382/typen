@@ -131,18 +131,60 @@ fun InkLayer(
                     val down = awaitFirstDown(requireUnconsumed = false)
                     eraserPositionLocal = down.position
 
+                    // Stage 6: 지우개 처리 호출 - 터치 다운 시 삭제
+                    try {
+                        val coordEMU = positionCalculator.screenToDocumentEMU(down.position.x, down.position.y)
+                        val eraserRadiusEMU = (eraserRadiusPx * (914400f / dpi)).toInt()
+
+                        handwritingViewModel.eraseDrawingElementsAt(
+                            paragraphId = coordEMU.paragraph.id,
+                            eraserCenterX = coordEMU.x_EMU,
+                            eraserCenterY = coordEMU.y_EMU,
+                            eraserRadius = eraserRadiusEMU
+                        )
+
+                        if (BuildConfig.DEBUG) {
+                            Log.d("InkLayer.Eraser", "[Stage 6] Erased at touch down: (${coordEMU.x_EMU}, ${coordEMU.y_EMU}) EMU")
+                        }
+                    } catch (e: Exception) {
+                        Log.e("InkLayer.Eraser", "[Stage 6] Eraser failed at touch down: ${e.message}", e)
+                    }
+
                     var dragging = true
                     while (dragging) {
                         val event = awaitPointerEvent()
                         event.changes.forEach { change ->
                             if (change.pressed) {
                                 eraserPositionLocal = change.position
+
+                                // Stage 6: 지우개 처리 호출 - 드래그 중 반복 삭제
+                                try {
+                                    val coordEMU = positionCalculator.screenToDocumentEMU(change.position.x, change.position.y)
+                                    val eraserRadiusEMU = (eraserRadiusPx * (914400f / dpi)).toInt()
+
+                                    handwritingViewModel.eraseDrawingElementsAt(
+                                        paragraphId = coordEMU.paragraph.id,
+                                        eraserCenterX = coordEMU.x_EMU,
+                                        eraserCenterY = coordEMU.y_EMU,
+                                        eraserRadius = eraserRadiusEMU
+                                    )
+
+                                    if (BuildConfig.DEBUG) {
+                                        Log.v("InkLayer.Eraser", "[Stage 6] Erased during drag: (${coordEMU.x_EMU}, ${coordEMU.y_EMU}) EMU")
+                                    }
+                                } catch (e: Exception) {
+                                    Log.e("InkLayer.Eraser", "[Stage 6] Eraser failed during drag: ${e.message}", e)
+                                }
                             }
                         }
 
                         if (event.changes.all { !it.pressed }) {
                             eraserPositionLocal = null
                             dragging = false
+
+                            if (BuildConfig.DEBUG) {
+                                Log.d("InkLayer.Eraser", "[Stage 6] Eraser ended")
+                            }
                         }
                     }
                 }
