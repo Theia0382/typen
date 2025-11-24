@@ -219,56 +219,6 @@ data class SimpleTextFormat(
 }
 
 /**
- * 폰트 크기 (MVP: 3가지만)
- *
- * MVP Phase 1에서는 Small/Normal/Large 3가지만 지원합니다.
- *
- * Phase 2: 더 세밀한 크기 옵션 추가 (8pt, 10pt, 12pt, 14pt, 16pt, 18pt, 24pt, 36pt)
- *
- * @deprecated DOCUNOTE-39에서 Float 타입으로 대체됨. FontSizePresets 사용 권장.
- * Stage 3에서 완전 제거 예정.
- * @see com.starpiece.docunote.domain.model.FontSizePresets
- */
-@Deprecated(
-    message = "DOCUNOTE-39: Float 타입으로 대체됨. FontSizePresets 사용 권장.",
-    replaceWith = ReplaceWith("FontSizePresets", "com.starpiece.docunote.domain.model.FontSizePresets")
-)
-enum class FontSize {
-    SMALL,   // 12pt
-    NORMAL,  // 14pt
-    LARGE;   // 18pt
-
-    /**
-     * 포인트 단위 크기 반환
-     *
-     * @return 폰트 크기 (pt)
-     */
-    fun toPoints(): Float {
-        return when (this) {
-            SMALL -> 12f
-            NORMAL -> 14f
-            LARGE -> 18f
-        }
-    }
-
-    companion object {
-        /**
-         * 포인트 값으로 가장 가까운 FontSize 찾기
-         *
-         * @param points 폰트 크기 (pt)
-         * @return 가장 가까운 FontSize
-         */
-        fun fromPoints(points: Float): FontSize {
-            return when {
-                points <= 13f -> SMALL
-                points <= 16f -> NORMAL
-                else -> LARGE
-            }
-        }
-    }
-}
-
-/**
  * 삭제 방향
  *
  * Backspace와 Delete 키의 동작 방향을 구분합니다.

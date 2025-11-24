@@ -213,7 +213,7 @@ class FormattingViewModelTest : BaseTest() {
     @Test
     fun `setFontSize should change font size`() = runTest(testDispatcher) {
         // Given
-        // val newSize = FontSize.LARGE
+        // val newSize = 18f  // DOCUNOTE-39: Float로 변경
 
         // When
         // formattingViewModel.setFontSize(newSize)
@@ -230,9 +230,9 @@ class FormattingViewModelTest : BaseTest() {
     @Test
     fun `setFontSize should preserve other format properties`() = runTest(testDispatcher) {
         // Given
-        // ✅ Update class field (lambda will read this value)
+        // Update class field (lambda will read this value)
         // currentFormat = SimpleTextFormat(isBold = true, isItalic = true)
-        // val newSize = FontSize.SMALL
+        // val newSize = 12f  // DOCUNOTE-39: Float로 변경
 
         // When
         // formattingViewModel.setFontSize(newSize)
@@ -268,8 +268,8 @@ class FormattingViewModelTest : BaseTest() {
     @Test
     fun `setFontFamily should preserve other format properties`() = runTest(testDispatcher) {
         // Given
-        // ✅ Update class field (lambda will read this value)
-        // currentFormat = SimpleTextFormat(isBold = true, fontSize = FontSize.LARGE)
+        // Update class field (lambda will read this value)
+        // currentFormat = SimpleTextFormat(isBold = true, fontSize = 18f)  // DOCUNOTE-39: Float로 변경
         // val newFamily = FontFamily.MONOSPACE
 
         // When
@@ -279,7 +279,7 @@ class FormattingViewModelTest : BaseTest() {
         // Then
         // coVerify {
             // textEditorEngine.applyFormat(match {
-                // it.fontFamily == newFamily && it.isBold == true && it.fontSize == FontSize.LARGE
+                // it.fontFamily == newFamily && it.isBold == true && it.fontSize == 18f  // DOCUNOTE-39: Float로 변경
             // })
         // }
     }
@@ -326,7 +326,7 @@ class FormattingViewModelTest : BaseTest() {
     @Test
     fun `applyFormatToSelection should convert font size correctly`() = runTest(testDispatcher) {
         // Given
-        // val format = SimpleTextFormat(fontSize = FontSize.SMALL) // 12pt = 24 half-points
+        // val format = SimpleTextFormat(fontSize = 12f) // DOCUNOTE-39: Float로 변경, 12pt = 24 half-points
         // every { selectionManager.applyFormatToSelection(any()) } returns true
 
         // When
