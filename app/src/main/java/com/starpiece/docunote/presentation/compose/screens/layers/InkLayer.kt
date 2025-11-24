@@ -14,7 +14,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -202,6 +204,7 @@ fun InkLayer(
         // - RenderingPipeline이 Document 기반 완성 스트로크 렌더링
         // Stage 51: 펜 타입에 따라 다른 콜백 제공
         // Stage 27: fillMaxSize() 추가 - Canvas가 부모 Box 크기를 채우도록 함
+        // Stage 7: inputFilter 추가 - 스타일러스/InputMode 기반 필터링
         InteractiveHandwritingCanvas(
             penType = currentPenConfig.penType,
             color = currentPenConfig.color,
@@ -250,6 +253,22 @@ fun InkLayer(
                 // Stage 51: 지우개 종료 (현재는 특별히 할 작업 없음)
                 if (BuildConfig.DEBUG && currentPenConfig.penType == PenType.ERASER) {
                     Log.d("InkLayer.Eraser", "[Stage 51] Eraser ended")
+                }
+            },
+            inputFilter = { change ->
+                // Stage 7: 입력 필터링 로직
+                // - 스타일러스/지우개는 항상 InkLayer에서 처리
+                // - 터치는 InputMode에 따라 분기
+                val isStylus = change.type == PointerType.Stylus || change.type == PointerType.Eraser
+
+                when {
+                    isStylus -> true  // 스타일러스는 항상 허용
+                    inputMode == InputMode.HandwritingInput -> true  // HandwritingInput 모드에서 터치 허용
+                    else -> false  // TextInput 모드에서 터치는 TextGestureLayer가 처리
+                }.also { accepted ->
+                    if (BuildConfig.DEBUG) {
+                        Log.d("InkLayer.Filter", "[Stage 7] Input: type=${change.type}, inputMode=$inputMode, accepted=$accepted")
+                    }
                 }
             }
         )
