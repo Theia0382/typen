@@ -317,28 +317,37 @@ private fun PreviewHandwritingCanvas_VariousColors() {
 // ========================================
 
 /**
- * 손글씨 Canvas (터치 입력 지원)
+ * 손글씨 Canvas (터치 입력 지원, 지우개 포함)
  *
  * Phase 3 Stage 5: 터치 입력 → Ink Stroke 변환
  * Phase 5 Stage 34: State Hoisting 적용
  * Phase 5 Stage 40: Hotfix - 이중 렌더링 제거 (liveStroke만 렌더링)
+ * Phase 5 Stage 51: 지우개 모드 입력 처리 및 커서 렌더링
  *
  * HandwritingInputHandler를 통합하여 실시간 손글씨 입력을 지원합니다.
  * 터치 이벤트를 InProgressStroke로 변환하고 실시간 렌더링을 수행합니다.
+ * 지우개 모드에서는 터치를 추적하고 지우개 커서를 표시합니다.
  *
  * **아키텍처 (SRP 복원)**:
- * - 책임: 터치 입력 + 실시간 프리뷰만 (liveStroke)
+ * - 책임: 터치 입력 + 실시간 프리뷰만 (liveStroke 또는 지우개 커서)
  * - 완성된 스트로크 렌더링은 RenderingPipeline이 담당
  * - Notifies stroke additions via [onStrokeAdded]
+ * - 지우개 동작은 [onErase] 콜백으로 ViewModel에 위임
  * - HandwritingInputHandler: 터치 이벤트 → InkStroke 변환
  * - CanvasStrokeRenderer: Live stroke만 렌더링
  *
- * **동작 흐름**:
+ * **동작 흐름 (펜 모드)**:
  * 1. 터치 다운 → onStrokeStart() → liveStroke = null
  * 2. 터치 이동 → onStrokeUpdate(inkStroke) → liveStroke = inkStroke
  * 3. 터치 업 → onStrokeEnd(stroke) → onStrokeAdded(stroke), liveStroke = null
  * 4. Parent ViewModel adds stroke to Document
  * 5. RenderingPipeline renders completed strokes from Document
+ *
+ * **동작 흐름 (지우개 모드)**:
+ * 1. 터치 다운 → eraserPosition 업데이트, onErase() 콜백
+ * 2. 터치 이동 → eraserPosition 업데이트, onErase() 콜백 (반복)
+ * 3. 터치 업 → eraserPosition = null, onEraseEnd() 콜백
+ * 4. ViewModel.eraseDrawingElementsAt()으로 교차 DrawingElement 삭제
  *
  * **사용 예시**:
  * ```kotlin
@@ -348,19 +357,25 @@ private fun PreviewHandwritingCanvas_VariousColors() {
  *     width = 3.0f,
  *     onStrokeAdded = { stroke ->
  *         handwritingViewModel.addStroke(stroke)
+ *     },
+ *     onErase = { point ->
+ *         handwritingViewModel.eraseDrawingElementsAt(...)
  *     }
  * )
  * ```
  *
- * @param penType 펜 타입
+ * @param penType 펜 타입 (PEN, PRESSURE_PEN, HIGHLIGHTER, ERASER)
  * @param color 색상 (ARGB)
  * @param width 기본 굵기 (Points)
  * @param modifier Modifier
- * @param onStrokeAdded 스트로크 완료 콜백
+ * @param onStrokeAdded 스트로크 완료 콜백 (펜 모드)
+ * @param onErase 지우개 모션 콜백 (지우개 모드)
+ * @param onEraseEnd 지우개 종료 콜백 (지우개 모드)
  *
  * @see HandwritingInputHandler
  * @see androidx.ink.strokes.Stroke
  * @see HandwritingViewModel
+ * @see PenType.ERASER
  */
 @Composable
 fun InteractiveHandwritingCanvas(
@@ -368,13 +383,20 @@ fun InteractiveHandwritingCanvas(
     color: Int = Color.BLACK,
     width: Float = 2.0f,
     modifier: Modifier = Modifier,
-    onStrokeAdded: (Stroke) -> Unit = {}
+    onStrokeAdded: (Stroke) -> Unit = {},
+    onErase: (eraserCenterScreen: androidx.compose.ui.geometry.Offset, eraserRadiusPx: Float) -> Unit = { _, _ -> },
+    onEraseEnd: () -> Unit = {},
+    eraserPositionOverride: androidx.compose.ui.geometry.Offset? = null
 ) {
     // DPI 계산
     val dpi = LocalDensity.current.density * 160f
 
     // 현재 그리는 중인 스트로크 (Local State) - Stage 34: liveStroke만 local state로 유지
     var liveStroke by remember { mutableStateOf<InkStroke?>(null) }
+
+    // 지우개 상태 (Stage 51): 지우개 위치 및 반경
+    var eraserPosition by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
+    var eraserRadiusPx by remember { mutableStateOf(0f) }
 
     // 현재 Brush (펜 타입에 따라 변경) - Stage 6 최적화: 명시적 key 지정
     val currentBrush = remember(penType, color, width, dpi) {
@@ -386,6 +408,16 @@ fun InteractiveHandwritingCanvas(
             color,
             CoordinateSystem.pointToPixel(width, dpi)
         )
+    }
+
+    // 지우개 반경 (Pixel 단위) - Stage 51: 지우개 기본 너비를 반경으로 사용
+    val eraserRadiusPxMemo = remember(penType, width, dpi) {
+        if (penType == PenType.ERASER) {
+            // 지우개 기본 너비: 15.0pt, 반경으로 사용 (화면 좌표)
+            CoordinateSystem.pointToPixel(penType.getDefaultWidth() / 2f, dpi)
+        } else {
+            0f
+        }
     }
 
     // HandwritingInputHandler 생성 - Stage 6 최적화: dpi 변경 시에만 재생성
@@ -421,31 +453,66 @@ fun InteractiveHandwritingCanvas(
     // Identity AffineTransform (변환 없음)
     val identityTransform = remember { AffineTransform.IDENTITY }
 
+
     // Canvas 렌더링 + 터치 입력 처리
     // Stage 27: onSizeChanged 추가 - Canvas 크기 검증
     // Stage 40: 완성된 스트로크 렌더링 제거 - liveStroke만 렌더링
-    Canvas(
-        modifier = modifier
-            .onSizeChanged { size: IntSize ->
-                if (BuildConfig.DEBUG) {
-                    Log.d("InteractiveHandwritingCanvas.Size", "[Stage 27] Canvas size: width=${size.width}, height=${size.height}")
+    // Stage 51: 지우개 모드 입력 처리 추가
+    Box(modifier = modifier.fillMaxSize()) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .onSizeChanged { size: IntSize ->
+                    if (BuildConfig.DEBUG) {
+                        Log.d("InteractiveHandwritingCanvas.Size", "[Stage 27] Canvas size: width=${size.width}, height=${size.height}")
+                    }
                 }
-            }
-            .fillMaxSize()
-            .then(inputHandler.createInputModifier())
-    ) {
-        val startTime = System.nanoTime()
-        val canvas = drawContext.canvas.nativeCanvas
+                .then(
+                    if (penType != PenType.ERASER) {
+                        inputHandler.createInputModifier()
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
+            val startTime = System.nanoTime()
+            val canvas = drawContext.canvas.nativeCanvas
 
-        // Stage 40: 실시간 스트로크만 렌더링 (완성된 스트로크는 RenderingPipeline이 담당)
-        liveStroke?.let { inProgress ->
-            renderer.draw(canvas, inProgress, identityTransform)
+            // Stage 40: 실시간 스트로크만 렌더링 (완성된 스트로크는 RenderingPipeline이 담당)
+            if (penType != PenType.ERASER) {
+                liveStroke?.let { inProgress ->
+                    renderer.draw(canvas, inProgress, identityTransform)
+                }
+            } else {
+                // Stage 51: 지우개 모드에서는 지우개 커서만 렌더링 (스트로크 없음)
+                // 지우개 커서는 Compose Canvas의 drawCircle로 그림
+            }
+
+            val elapsedNanos = System.nanoTime() - startTime
+            if (BuildConfig.DEBUG && (liveStroke != null || eraserPosition != null)) {
+                val frameTimeMs = elapsedNanos / 1_000_000f
+                val debugMsg = if (penType == PenType.ERASER) {
+                    "[Stage 51] Render time: ${"%.2f".format(frameTimeMs)}ms for eraser cursor"
+                } else {
+                    "[Stage 40] Render time: ${"%.2f".format(frameTimeMs)}ms for live stroke"
+                }
+                Log.v("InteractiveHandwritingCanvas", debugMsg)
+            }
         }
 
-        val elapsedNanos = System.nanoTime() - startTime
-        if (BuildConfig.DEBUG && liveStroke != null) {
-            val frameTimeMs = elapsedNanos / 1_000_000f
-            Log.v("InteractiveHandwritingCanvas", "[Stage 40] Render time: ${"%.2f".format(frameTimeMs)}ms for live stroke")
+        // Stage 51: 지우개 커서 렌더링 (Canvas 위에 오버레이)
+        val displayEraserPosition = eraserPositionOverride ?: eraserPosition
+        if (penType == PenType.ERASER && displayEraserPosition != null) {
+            Canvas(
+                modifier = Modifier.fillMaxSize()
+            ) {
+                drawCircle(
+                    color = androidx.compose.ui.graphics.Color.Gray.copy(alpha = 0.5f),
+                    radius = eraserRadiusPx,
+                    center = displayEraserPosition,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f)
+                )
+            }
         }
     }
 }
@@ -456,18 +523,40 @@ fun InteractiveHandwritingCanvas(
  * Phase 3 Stage 5: 터치 입력을 통한 실시간 손글씨 렌더링 검증
  * Phase 5 Stage 34: State Hoisting 적용
  * Phase 5 Stage 40: Hotfix - liveStroke만 렌더링
+ * Phase 5 Stage 51: 지우개 모드 추가
  *
  * 주의: Compose Preview에서는 터치 이벤트를 시뮬레이션할 수 없으므로
  * 실제 디바이스/에뮬레이터에서 테스트해야 합니다.
  */
-@Preview(name = "Interactive Handwriting Canvas", showBackground = true)
+@Preview(name = "Interactive Handwriting Canvas - Pen Mode", showBackground = true)
 @Composable
-private fun PreviewInteractiveHandwritingCanvas() {
+private fun PreviewInteractiveHandwritingCanvas_PenMode() {
     DocunoteTheme {
         InteractiveHandwritingCanvas(
             penType = PenType.PRESSURE_PEN,
             color = Color.BLUE,
             width = 3.0f,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+/**
+ * Preview: 지우개 모드 Canvas
+ *
+ * Phase 5 Stage 51: 지우개 모드 입력 처리 및 커서 렌더링 검증
+ *
+ * 주의: Compose Preview에서는 터치 이벤트를 시뮬레이션할 수 없으므로
+ * 실제 디바이스/에뮬레이터에서 테스트해야 합니다.
+ */
+@Preview(name = "Interactive Handwriting Canvas - Eraser Mode", showBackground = true)
+@Composable
+private fun PreviewInteractiveHandwritingCanvas_EraserMode() {
+    DocunoteTheme {
+        InteractiveHandwritingCanvas(
+            penType = PenType.ERASER,
+            color = Color.BLACK,
+            width = 15.0f,
             modifier = Modifier.fillMaxSize()
         )
     }

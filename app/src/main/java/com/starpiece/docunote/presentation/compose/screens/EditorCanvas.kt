@@ -327,9 +327,12 @@ fun EditorCanvas(
         // Stage 2, Stage 28: Z-Order 2 - InkLayer (손글씨, HandwritingViewModel 통합)
         // Stage 28: detectTapGestures 제거 - 손글씨 입력 복구 (Stage 25 롤백)
         // Stage 35: inputMode 파라미터 우선 사용
+        // Stage 51 (DOCUNOTE-51): 지우개 모드 입력 처리 추가
         InkLayer(
             inputMode = inputMode,
             handwritingViewModel = handwritingViewModel,
+            positionCalculator = editorDependencies.positionCalculator,
+            currentPenConfig = renderingViewModel.penConfig.collectAsState().value,
             modifier = Modifier.fillMaxSize().zIndex(2f)
         )
 
