@@ -5,6 +5,9 @@ import android.util.Log
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -16,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.zIndex
 import com.starpiece.docunote.BuildConfig
@@ -140,13 +144,27 @@ fun TextGestureLayer(
         modifier = modifier
             .fillMaxSize()
             .zIndex(4f)
-            // Stage 17-18, Stage 20: Tap, Long Press, Double Tap 제스처 (모든 모드에서 활성화)
-            // DOCUNOTE-50 Stage 4: 스타일러스 펜은 제외 (InkLayer에서 처리)
+            // Stage 17-18, Stage 20: Tap 제스처 (모든 모드에서 활성화)
+            // DOCUNOTE-50 Stage 8: 스타일러스 펜은 제외 (InkLayer에서 처리)
             .pointerInput("tap_gestures") {
-                detectTapGestures(
-                    onTap = { offset ->
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+
+                    // DOCUNOTE-50 Stage 8: 스타일러스 필터링
+                    // 스타일러스/지우개는 InkLayer에서 처리
+                    if (down.type == PointerType.Stylus || down.type == PointerType.Eraser) {
+                        if (BuildConfig.DEBUG) {
+                            Log.d("TextGestureLayer", "[Stage 8] Stylus/Eraser filtered out: type=${down.type}")
+                        }
+                        return@awaitEachGesture
+                    }
+
+                    // 손가락 터치만 Tap 처리
+                    val up = waitForUpOrCancellation()
+                    if (up != null) {
+                        val offset = up.position
+
                         // DOCUNOTE-92 Stage 10: 터치 커서 이동 버그 수정
-                        // DOCUNOTE-50 Stage 4: 스타일러스 펜은 제외
                         if (BuildConfig.DEBUG) {
                             Log.d("TextGestureLayer", "[Stage 10] Tap at offset=$offset - moving cursor")
                         }
@@ -167,22 +185,8 @@ fun TextGestureLayer(
 
                         // IME 활성화
                         focusRequester.requestFocus()
-                    },
-                    onLongPress = {
-                        // Stage 11: Long Press는 detectDragGesturesAfterLongPress에서 처리
-                        // 이 콜백은 detectDragGesturesAfterLongPress와 충돌 방지를 위해 비활성화
-                        if (BuildConfig.DEBUG) {
-                            Log.d("TextGestureLayer", "[Stage 11] Long press - handled by detectDragGesturesAfterLongPress")
-                        }
-                    },
-                    onDoubleTap = {
-                        // Stage 11: Double Tap 비활성화
-                        // 단어 선택은 Long Press로만 수행
-                        if (BuildConfig.DEBUG) {
-                            Log.d("TextGestureLayer", "[Stage 11] Double tap disabled")
-                        }
                     }
-                )
+                }
             }
             // Stage 11: Long Press + Drag 제스처 (detectDragGesturesAfterLongPress로 통합)
             // TextInput 모드: Long Press → 단어 선택 + Context Menu, Long Press + Drag → 선택 영역 확장
