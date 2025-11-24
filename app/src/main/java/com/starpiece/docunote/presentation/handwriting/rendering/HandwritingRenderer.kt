@@ -85,6 +85,13 @@ class HandwritingRenderer(
          */
         private const val MIN_PRESSURE_MULTIPLIER = 0.5f
         private const val MAX_PRESSURE_MULTIPLIER = 1.5f
+
+        /**
+         * Ink API 최대 연속 실패 횟수 (Stage 3)
+         *
+         * 이 횟수 이상 연속으로 실패하면 Ink API 자동 비활성화
+         */
+        private const val MAX_INK_API_FAILURES = 3
     }
 
     /**
@@ -111,6 +118,7 @@ class HandwritingRenderer(
             // LRU로 제거되거나 GC될 때
             if (evicted) {
                 Log.d(TAG, "Path cache: Evicted stroke $key")
+                pathCacheStats.evictions++
             }
         }
     }
@@ -161,9 +169,51 @@ class HandwritingRenderer(
             // LRU로 제거되거나 GC될 때
             if (evicted) {
                 Log.d(TAG, "InkStroke cache: Evicted stroke $key")
+                inkStrokeCacheStats.evictions++
             }
         }
     }
+
+    /**
+     * 캐시 통계 (Stage 3)
+     *
+     * 캐시 성능 모니터링용 통계를 수집합니다.
+     * - hits: 캐시 히트 횟수
+     * - misses: 캐시 미스 횟수
+     * - evictions: 캐시 제거 횟수 (LRU 또는 메모리 압박)
+     */
+    private data class CacheStats(
+        var hits: Int = 0,
+        var misses: Int = 0,
+        var evictions: Int = 0
+    ) {
+        /**
+         * 캐시 히트율 (0.0 ~ 1.0)
+         *
+         * 0.0: 모든 요청이 미스 (캐시 부재)
+         * 1.0: 모든 요청이 히트 (캐시 완벽)
+         */
+        val hitRate: Float
+            get() = if (hits + misses > 0) hits.toFloat() / (hits + misses) else 0f
+    }
+
+    /**
+     * Path 캐시 통계
+     */
+    private val pathCacheStats = CacheStats()
+
+    /**
+     * InkStroke 캐시 통계
+     */
+    private val inkStrokeCacheStats = CacheStats()
+
+    /**
+     * Ink API 연속 실패 카운터 (Stage 3)
+     *
+     * Ink API 렌더링이 연속으로 실패하면, 자동으로 Path 기반 렌더링으로 폴백합니다.
+     * 반복적인 오류 로깅을 줄이고 성능을 보장합니다.
+     */
+    private var inkApiFailureCount = 0
 
     /**
      * 캐시된 Path 데이터
@@ -285,11 +335,23 @@ class HandwritingRenderer(
      * 3. CanvasStrokeRenderer로 렌더링
      * 4. 실패 시 Path 기반으로 폴백
      *
+     * **Stage 3: 연속 실패 처리**:
+     * - 연속 MAX_INK_API_FAILURES(3)회 실패 시 Ink API 자동 비활성화
+     * - Path 기반 렌더링으로 자동 폴백하여 성능 저하 방지
+     *
      * @param canvas Android Canvas
      * @param stroke 렌더링할 Stroke
      * @param isLive 실시간 렌더링 여부
      */
     private fun renderStrokeWithInkApi(canvas: Canvas, stroke: Stroke, isLive: Boolean) {
+        // 연속 실패 시 자동으로 Path로 전환
+        if (inkApiFailureCount >= MAX_INK_API_FAILURES) {
+            Log.w(TAG, "Ink API disabled due to repeated failures ($inkApiFailureCount/$MAX_INK_API_FAILURES), using Path")
+            renderStrokeWithPath(canvas, stroke, isLive)
+            return
+        }
+
+        val startTime = System.nanoTime()
         try {
             // 1. InkStroke 변환 또는 캐시에서 조회
             val strokeId = stroke.id
@@ -305,13 +367,27 @@ class HandwritingRenderer(
             val renderer = getOrCreateStrokeRenderer()
             renderer.draw(canvas, inkStroke, android.graphics.Matrix())
 
-            // 디버깅 (성능 영향 최소화)
-            if (Log.isLoggable(TAG, Log.DEBUG)) {
-                Log.d(TAG, "renderStrokeWithInkApi: stroke=$strokeId, points=${stroke.getPointCount()}, isLive=$isLive")
+            // 성공 시 실패 카운터 리셋
+            if (inkApiFailureCount > 0) {
+                Log.d(TAG, "Ink API rendering succeeded, resetting failure counter from $inkApiFailureCount")
+                inkApiFailureCount = 0
             }
+
+            // 성능 로깅 (Stage 3)
+            val elapsedMs = (System.nanoTime() - startTime) / 1_000_000f
+            if (Log.isLoggable(TAG, Log.DEBUG)) {
+                Log.d(TAG, "renderStrokeWithInkApi: stroke=$strokeId, points=${stroke.getPointCount()}, time=${String.format("%.2f", elapsedMs)}ms, isLive=$isLive")
+            }
+            if (elapsedMs > 8.3f) { // 120fps 프레임 시간 초과
+                Log.w(TAG, "Ink API render exceeded 120fps budget: ${String.format("%.2f", elapsedMs)}ms")
+            }
+
         } catch (e: Exception) {
+            // 실패 카운터 증가
+            inkApiFailureCount++
+            Log.w(TAG, "Ink API rendering failed for stroke ${stroke.id} ($inkApiFailureCount/$MAX_INK_API_FAILURES), falling back to Path", e)
+
             // 실패 시 Path 기반으로 폴백
-            Log.w(TAG, "Ink API rendering failed for stroke ${stroke.id}, falling back to Path", e)
             renderStrokeWithPath(canvas, stroke, isLive)
         }
     }
@@ -473,6 +549,9 @@ class HandwritingRenderer(
      *
      * 캐시에 없으면 새로 생성하여 캐시에 저장합니다.
      *
+     * **Stage 3: 통계 추적**
+     * - pathCacheStats 업데이트 (히트/미스)
+     *
      * @param stroke Stroke 객체
      * @return Android Path
      */
@@ -485,12 +564,18 @@ class HandwritingRenderer(
 
         if (cached != null) {
             // 캐시 히트
-            Log.d(TAG, "getCachedPath: Cache HIT for stroke $strokeId")
+            pathCacheStats.hits++
+            if (Log.isLoggable(TAG, Log.DEBUG)) {
+                Log.d(TAG, "getCachedPath: Cache HIT for stroke $strokeId (hits=${pathCacheStats.hits})")
+            }
             return cached.path
         }
 
         // 캐시 미스 → 새로 생성
-        Log.d(TAG, "getCachedPath: Cache MISS for stroke $strokeId, creating new Path")
+        pathCacheStats.misses++
+        if (Log.isLoggable(TAG, Log.DEBUG)) {
+            Log.d(TAG, "getCachedPath: Cache MISS for stroke $strokeId, creating new Path (misses=${pathCacheStats.misses})")
+        }
         // Domain Stroke를 Presentation Path로 변환 (StrokePathConverter 사용)
         val newPath = StrokePathConverter.toPath(stroke, dpi)
         val cachedPath = CachedPath(newPath)
@@ -507,6 +592,9 @@ class HandwritingRenderer(
      * 캐시에 없으면 새로 생성하여 캐시에 저장합니다.
      * Phase 2+: Ink API 통합 시 사용
      *
+     * **Stage 3: 통계 추적**
+     * - inkStrokeCacheStats 업데이트 (히트/미스)
+     *
      * @param stroke Domain Stroke 객체
      * @return Ink API InkStroke
      */
@@ -519,12 +607,18 @@ class HandwritingRenderer(
 
         if (cached != null) {
             // 캐시 히트
-            Log.d(TAG, "getCachedInkStroke: Cache HIT for stroke $strokeId")
+            inkStrokeCacheStats.hits++
+            if (Log.isLoggable(TAG, Log.DEBUG)) {
+                Log.d(TAG, "getCachedInkStroke: Cache HIT for stroke $strokeId (hits=${inkStrokeCacheStats.hits})")
+            }
             return cached.inkStroke
         }
 
         // 캐시 미스 → 새로 생성
-        Log.d(TAG, "getCachedInkStroke: Cache MISS for stroke $strokeId, creating new InkStroke")
+        inkStrokeCacheStats.misses++
+        if (Log.isLoggable(TAG, Log.DEBUG)) {
+            Log.d(TAG, "getCachedInkStroke: Cache MISS for stroke $strokeId, creating new InkStroke (misses=${inkStrokeCacheStats.misses})")
+        }
         // Domain Stroke를 Ink API InkStroke로 변환 (InkStrokeConverter 사용)
         val newInkStroke = InkStrokeConverter.toInkStroke(stroke, dpi)
         val cachedInkStroke = CachedInkStroke(newInkStroke)
@@ -549,6 +643,20 @@ class HandwritingRenderer(
     }
 
     /**
+     * Stroke 캐시 무효화 (Stage 3)
+     *
+     * 특정 Stroke의 모든 캐시(Path, InkStroke)를 제거합니다.
+     * 통합된 캐시 관리 메서드입니다.
+     *
+     * @param strokeId Stroke ID
+     */
+    fun invalidateStrokeCache(strokeId: String) {
+        pathCache.remove(strokeId)
+        inkStrokeCache.remove(strokeId)
+        Log.d(TAG, "invalidateStrokeCache: Removed stroke $strokeId from all caches")
+    }
+
+    /**
      * 전체 캐시 초기화
      *
      * 모든 캐시를 제거합니다.
@@ -557,6 +665,35 @@ class HandwritingRenderer(
     fun clearCache() {
         pathCache.evictAll()
         Log.d(TAG, "clearCache: All cache cleared")
+    }
+
+    /**
+     * 메모리 부족 시 캐시 정리 (Stage 3)
+     *
+     * 메모리 압박 상황에서 캐시 크기를 줄입니다.
+     * 각 캐시의 50%를 제거합니다.
+     *
+     * **호출 시점**:
+     * - ComponentCallbacks2.onLowMemory()
+     * - ComponentCallbacks2.onTrimMemory(TRIM_MEMORY_RUNNING_CRITICAL)
+     */
+    fun onLowMemory() {
+        val pathCacheSize = pathCache.size()
+        val inkCacheSize = inkStrokeCache.size()
+
+        // 각 캐시의 50% 정리 (LRU 순서로)
+        val pathToRemove = pathCacheSize / 2
+        val inkToRemove = inkCacheSize / 2
+
+        repeat(pathToRemove) {
+            pathCache.evictAll()  // LRU 정책 기반 제거
+        }
+
+        repeat(inkToRemove) {
+            inkStrokeCache.evictAll()  // LRU 정책 기반 제거
+        }
+
+        Log.w(TAG, "onLowMemory: cleared Path cache ($pathToRemove/$pathCacheSize), InkStroke cache ($inkToRemove/$inkCacheSize)")
     }
 
     /**
@@ -581,6 +718,63 @@ class HandwritingRenderer(
     }
 
     /**
+     * 상세 캐시 통계 조회 (Stage 3)
+     *
+     * Path 캐시, InkStroke 캐시의 상세 통계를 반환합니다.
+     * 디버깅 및 성능 분석용입니다.
+     *
+     * **반환 구조**:
+     * ```
+     * {
+     *   "path": {
+     *     "size": 50,
+     *     "maxSize": 100,
+     *     "hits": 1000,
+     *     "misses": 200,
+     *     "evictions": 50,
+     *     "hitRate": 0.833
+     *   },
+     *   "inkStroke": {
+     *     "size": 30,
+     *     "maxSize": 100,
+     *     "hits": 500,
+     *     "misses": 100,
+     *     "evictions": 20,
+     *     "hitRate": 0.833
+     *   }
+     * }
+     * ```
+     *
+     * @return Map<String, Any> 상세 통계
+     */
+    fun getCacheStatisticsDetailed(): Map<String, Any> {
+        return mapOf(
+            "path" to mapOf(
+                "size" to pathCache.size(),
+                "maxSize" to pathCache.maxSize(),
+                "hits" to pathCacheStats.hits,
+                "misses" to pathCacheStats.misses,
+                "evictions" to pathCacheStats.evictions,
+                "hitRate" to pathCacheStats.hitRate
+            ),
+            "inkStroke" to mapOf(
+                "size" to inkStrokeCache.size(),
+                "maxSize" to inkStrokeCache.maxSize(),
+                "hits" to inkStrokeCacheStats.hits,
+                "misses" to inkStrokeCacheStats.misses,
+                "evictions" to inkStrokeCacheStats.evictions,
+                "hitRate" to inkStrokeCacheStats.hitRate
+            ),
+            "inkApiStatus" to mapOf(
+                "enabled" to useInkApi,
+                "failureCount" to inkApiFailureCount,
+                "maxFailures" to MAX_INK_API_FAILURES,
+                "isDisabled" to (inkApiFailureCount >= MAX_INK_API_FAILURES)
+            )
+        )
+    }
+
+    /**
      * CanvasStrokeRenderer 가져오기 또는 생성
      *
      * Lazy 초기화 패턴:
@@ -595,6 +789,51 @@ class HandwritingRenderer(
         return canvasStrokeRenderer ?: CanvasStrokeRenderer.create().also {
             canvasStrokeRenderer = it
             Log.d(TAG, "getOrCreateStrokeRenderer: Created new CanvasStrokeRenderer")
+        }
+    }
+
+    /**
+     * Ink API 렌더링 모드 설정 (Stage 3)
+     *
+     * 런타임에 Ink API 사용 여부를 전환합니다.
+     * - true: Ink API 기반 렌더링 (필압 감지, 부드러운 곡선)
+     * - false: Path 기반 렌더링 (안정적, 폴백)
+     *
+     * **활성화 시**:
+     * - 연속 실패 카운터 리셋
+     * - Ink API 기반 렌더링 시작
+     *
+     * **비활성화 시**:
+     * - Path 기반 렌더링으로 즉시 전환
+     * - 기존 캐시 유지
+     *
+     * @param enabled true면 Ink API 활성화, false면 Path 기반으로 폴백
+     */
+    fun setUseInkApi(enabled: Boolean) {
+        useInkApi = enabled
+        if (enabled) {
+            resetInkApiFailures()
+        }
+        Log.d(TAG, "setUseInkApi: Ink API rendering ${if (enabled) "enabled" else "disabled"}")
+    }
+
+    /**
+     * Ink API 렌더링 상태 조회
+     *
+     * @return true면 Ink API 활성화, false면 Path 기반
+     */
+    fun isUseInkApi(): Boolean = useInkApi
+
+    /**
+     * Ink API 실패 카운터 리셋 (Stage 3)
+     *
+     * Ink API 렌더링이 성공하거나, 사용자가 재활성화할 때 호출됩니다.
+     * 연속 실패 카운터를 0으로 초기화합니다.
+     */
+    fun resetInkApiFailures() {
+        if (inkApiFailureCount > 0) {
+            Log.d(TAG, "resetInkApiFailures: Reset from $inkApiFailureCount to 0")
+            inkApiFailureCount = 0
         }
     }
 
