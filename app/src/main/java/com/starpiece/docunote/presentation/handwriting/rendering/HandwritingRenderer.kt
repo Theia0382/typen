@@ -142,8 +142,10 @@ class HandwritingRenderer(
      * false: Path 기반 렌더링 사용 (현재, Phase 1/2)
      *
      * Stage 2에서 렌더링 로직 변경에 따라 동적 전환 가능
+     *
+     * DOCUNOTE-50 Stage 4: 기본값을 true로 변경하여 압력 감지 렌더링 활성화
      */
-    private var useInkApi: Boolean = false
+    private var useInkApi: Boolean = true
 
     /**
      * InkStroke 캐시 (LRU)

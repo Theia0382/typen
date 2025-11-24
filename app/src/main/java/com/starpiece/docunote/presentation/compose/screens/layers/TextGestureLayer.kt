@@ -141,10 +141,12 @@ fun TextGestureLayer(
             .fillMaxSize()
             .zIndex(4f)
             // Stage 17-18, Stage 20: Tap, Long Press, Double Tap 제스처 (모든 모드에서 활성화)
+            // DOCUNOTE-50 Stage 4: 스타일러스 펜은 제외 (InkLayer에서 처리)
             .pointerInput("tap_gestures") {
                 detectTapGestures(
                     onTap = { offset ->
                         // DOCUNOTE-92 Stage 10: 터치 커서 이동 버그 수정
+                        // DOCUNOTE-50 Stage 4: 스타일러스 펜은 제외
                         if (BuildConfig.DEBUG) {
                             Log.d("TextGestureLayer", "[Stage 10] Tap at offset=$offset - moving cursor")
                         }
