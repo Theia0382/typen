@@ -11,6 +11,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FormatColorFill
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -42,13 +43,21 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * Phase 2 Stage 2: UI Shell 마이그레이션
  * Phase 3 Stage 8: DrawTab UI 완성 (펜 타입, 색상, 두께, Stylus-only)
  * DOCUNOTE-87 Stage 7: 입력 모드 전환 스위치 추가
+ * DOCUNOTE-51 Stage 3: 지우개 버튼 추가
  *
  * 책임:
  * - 입력 모드 전환 (텍스트 입력 / 손글씨 입력)
- * - 펜 타입 선택 (PEN, PRESSURE_PEN, HIGHLIGHTER)
- * - 색상 선택 (일반 펜 5색 / 형광펜 6색)
- * - 두께 조절 (Slider, 1pt ~ 20pt)
+ * - 펜 타입 선택 (PEN, PRESSURE_PEN, HIGHLIGHTER, ERASER)
+ * - 색상 선택 (일반 펜 5색 / 형광펜 6색, 지우개 제외)
+ * - 두께 조절 (Slider, 1pt ~ 20pt, 지우개 제외 - 고정 굵기)
  * - Stylus-only 모드 토글 (UI만, 기능 미구현)
+ *
+ * ## UI 섹션:
+ * - Section 0: 입력 모드 전환 스위치
+ * - Section 1: 펜 타입 선택 (4개 버튼)
+ * - Section 2: 색상 선택 (지우개 선택 시 숨김)
+ * - Section 3: 두께 조절 (지우개 선택 시 숨김)
+ * - Section 4: Stylus-only 모드 토글 (UI만, 기능 미구현)
  *
  * ## Recomposition 최적화:
  * - ToolbarPanel에서 currentInputMode 직접 수신 (타입 안전성)
@@ -133,7 +142,7 @@ fun DrawTab(
                 onClick = {
                     onPenConfigChanged(currentPenConfig.withPenType(PenType.PEN))
                 },
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 4),
                 icon = {
                     SegmentedButtonDefaults.Icon(active = currentPenConfig.penType == PenType.PEN) {
                         Icon(
@@ -153,7 +162,7 @@ fun DrawTab(
                 onClick = {
                     onPenConfigChanged(currentPenConfig.withPenType(PenType.PRESSURE_PEN))
                 },
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 4),
                 icon = {
                     SegmentedButtonDefaults.Icon(active = currentPenConfig.penType == PenType.PRESSURE_PEN) {
                         Icon(
@@ -173,7 +182,7 @@ fun DrawTab(
                 onClick = {
                     onPenConfigChanged(currentPenConfig.withPenType(PenType.HIGHLIGHTER))
                 },
-                shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                shape = SegmentedButtonDefaults.itemShape(index = 2, count = 4),
                 icon = {
                     SegmentedButtonDefaults.Icon(active = currentPenConfig.penType == PenType.HIGHLIGHTER) {
                         Icon(
@@ -186,63 +195,87 @@ fun DrawTab(
             ) {
                 Text("형광펜")
             }
-        }
 
-        // ===== Section 2: 색상 선택 =====
-        Text(
-            text = "색상",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        // 조건부 팔레트 선택
-        val colorPalette = when (currentPenConfig.penType) {
-            PenType.HIGHLIGHTER -> HighlighterColors.ALL
-            else -> PenColors.ALL  // PEN, PRESSURE_PEN
-        }
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            colorPalette.forEach { color ->
-                ColorButton(
-                    color = color,
-                    selected = currentPenConfig.color == color,
-                    onClick = {
-                        onPenConfigChanged(currentPenConfig.withColor(color))
+            // ERASER 버튼
+            SegmentedButton(
+                selected = currentPenConfig.penType == PenType.ERASER,
+                onClick = {
+                    onPenConfigChanged(currentPenConfig.withPenType(PenType.ERASER))
+                },
+                shape = SegmentedButtonDefaults.itemShape(index = 3, count = 4),
+                icon = {
+                    SegmentedButtonDefaults.Icon(active = currentPenConfig.penType == PenType.ERASER) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "지우개",
+                            modifier = Modifier
+                        )
                     }
-                )
+                }
+            ) {
+                Text("지우개")
             }
         }
 
-        // ===== Section 3: 두께 조절 =====
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        // ===== Section 2: 색상 선택 (지우개 제외) =====
+        if (currentPenConfig.penType != PenType.ERASER) {
             Text(
-                text = "두께",
+                text = "색상",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Text(
-                text = "${currentPenConfig.baseWidth.toInt()}pt",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+
+            // 조건부 팔레트 선택
+            val colorPalette = when (currentPenConfig.penType) {
+                PenType.HIGHLIGHTER -> HighlighterColors.ALL
+                else -> PenColors.ALL  // PEN, PRESSURE_PEN
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                colorPalette.forEach { color ->
+                    ColorButton(
+                        color = color,
+                        selected = currentPenConfig.color == color,
+                        onClick = {
+                            onPenConfigChanged(currentPenConfig.withColor(color))
+                        }
+                    )
+                }
+            }
         }
 
-        Slider(
-            value = currentPenConfig.baseWidth,
-            onValueChange = { newWidth ->
-                onPenConfigChanged(currentPenConfig.withWidth(newWidth))
-            },
-            valueRange = 1f..20f,
-            steps = 18,  // 1, 2, 3, ..., 19, 20 (19개 중간점)
-            modifier = Modifier.fillMaxWidth()
-        )
+        // ===== Section 3: 두께 조절 (지우개 제외) =====
+        if (currentPenConfig.penType != PenType.ERASER) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "두께",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "${currentPenConfig.baseWidth.toInt()}pt",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Slider(
+                value = currentPenConfig.baseWidth,
+                onValueChange = { newWidth ->
+                    onPenConfigChanged(currentPenConfig.withWidth(newWidth))
+                },
+                valueRange = 1f..20f,
+                steps = 18,  // 1, 2, 3, ..., 19, 20 (19개 중간점)
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
 
         // ===== Section 4: Stylus-only 모드 (UI만, 기능 미구현) =====
         Row(
@@ -351,6 +384,42 @@ fun DrawTabBluePreview() {
         DrawTab(
             currentInputMode = InputMode.HandwritingInput,
             currentPenConfig = PenConfig.default().withColor(PenColors.BLUE).withWidth(3f),
+            onInputModeChanged = {},
+            onPenConfigChanged = {}
+        )
+    }
+}
+
+/**
+ * Preview 6: ERASER 모드 - HandwritingInput 모드
+ *
+ * 지우개 선택 시 색상 팔레트와 두께 조절이 숨겨집니다.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Preview(showBackground = true, widthDp = 320, heightDp = 640)
+@Composable
+fun DrawTabEraserPreview() {
+    DocunoteTheme {
+        DrawTab(
+            currentInputMode = InputMode.HandwritingInput,
+            currentPenConfig = PenConfig.eraser(),
+            onInputModeChanged = {},
+            onPenConfigChanged = {}
+        )
+    }
+}
+
+/**
+ * Preview 7: ERASER 모드 - Dark Theme
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Preview(showBackground = true, widthDp = 320, heightDp = 640)
+@Composable
+fun DrawTabEraserDarkPreview() {
+    DocunoteTheme(darkTheme = true) {
+        DrawTab(
+            currentInputMode = InputMode.HandwritingInput,
+            currentPenConfig = PenConfig.eraser(),
             onInputModeChanged = {},
             onPenConfigChanged = {}
         )
