@@ -15,6 +15,7 @@ import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.editor.model.Selection
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.model.FontSizePresets
 import com.starpiece.docunote.presentation.compose.selection.SelectionState
 import com.starpiece.docunote.domain.editor.model.Selection as SelectionInfo
 import android.util.Log
@@ -535,12 +536,14 @@ class TextEditorViewModel(
      *
      * ViewModel의 SimpleTextFormat을 Domain의 TextFormat으로 변환합니다.
      *
+     * DOCUNOTE-39: fontSize가 Float 타입으로 변경됨, FontSizePresets.toHalfPoints() 사용
+     *
      * @param simple UI 레이어의 간단한 서식
      * @return Domain 레이어의 완전한 서식
      */
     private fun simpleFormatToTextFormat(simple: SimpleTextFormat): TextFormat {
-        // FontSize enum을 half-points (Int)로 변환
-        val fontSizeHalfPoints = (simple.fontSize.toPoints() * 2).toInt()
+        // DOCUNOTE-39: Float 포인트를 half-points로 변환
+        val fontSizeHalfPoints = FontSizePresets.toHalfPoints(simple.fontSize)
 
         return TextFormat(
             bold = simple.isBold,

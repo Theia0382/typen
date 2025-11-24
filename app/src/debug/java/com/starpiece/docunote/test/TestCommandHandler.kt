@@ -3,7 +3,7 @@ package com.starpiece.docunote.test
 import android.util.Log
 import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.document.model.TextAlignment
-import com.starpiece.docunote.domain.editor.model.FontSize
+import com.starpiece.docunote.domain.model.FontSizePresets
 import com.starpiece.docunote.application.viewmodel.CursorViewModel
 import com.starpiece.docunote.application.viewmodel.FormattingViewModel
 import com.starpiece.docunote.application.viewmodel.TextInputViewModel
@@ -141,23 +141,29 @@ class TestCommandHandler private constructor(
     }
 
     /**
-     * 폰트 크기 변경 (FormattingViewModel)
+     * 폰트 크기 변경 (FormattingViewModel) (DOCUNOTE-39)
      *
-     * @param size "SMALL", "NORMAL", "LARGE"
+     * @param size "SMALL", "NORMAL", "LARGE" 또는 직접 숫자 (예: "16")
      */
     fun setFontSize(size: String) {
         scope.launch {
+            // DOCUNOTE-39: Float 타입으로 변경
             val fontSize = when (size.uppercase()) {
-                "SMALL" -> FontSize.SMALL
-                "NORMAL" -> FontSize.NORMAL
-                "LARGE" -> FontSize.LARGE
+                "SMALL" -> 12f
+                "NORMAL" -> 14f
+                "LARGE" -> 18f
                 else -> {
-                    Log.e(TAG, "Invalid font size: $size (use SMALL, NORMAL, LARGE)")
-                    return@launch
+                    // 숫자로 파싱 시도
+                    size.toFloatOrNull()?.let {
+                        if (FontSizePresets.isValid(it)) it else null
+                    } ?: run {
+                        Log.e(TAG, "Invalid font size: $size (use SMALL, NORMAL, LARGE or number 1-96)")
+                        return@launch
+                    }
                 }
             }
             formattingViewModel.setFontSize(fontSize)
-            Log.d(TAG, "setFontSize: $fontSize")
+            Log.d(TAG, "setFontSize: $fontSize pt")
         }
     }
 

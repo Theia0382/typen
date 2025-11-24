@@ -6,8 +6,8 @@ import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.SelectionManager
 import com.starpiece.docunote.domain.editor.TextEditorEngine
-import com.starpiece.docunote.domain.editor.model.FontSize
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.model.FontSizePresets
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.application.events.FormatEvent
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -121,13 +121,15 @@ class FormattingViewModel(
     }
 
     /**
-     * 폰트 크기 설정
+     * 폰트 크기 설정 (DOCUNOTE-39)
      *
-     * @param fontSize 폰트 크기
+     * @param fontSize 폰트 크기 (포인트, Float)
      */
-    fun setFontSize(fontSize: FontSize) {
+    fun setFontSize(fontSize: Float) {
         val currentFormat = _formattingState.value.currentFormat
-        val newFormat = currentFormat.copy(fontSize = fontSize)
+        // 유효성 검증 및 클램핑
+        val validFontSize = FontSizePresets.clamp(fontSize)
+        val newFormat = currentFormat.copy(fontSize = validFontSize)
         applyFormat(newFormat)
     }
 
@@ -184,6 +186,8 @@ class FormattingViewModel(
      *
      * Presentation Layer의 SimpleTextFormat을 Domain Layer의 TextFormat으로 변환합니다.
      *
+     * DOCUNOTE-39: fontSize가 Float 타입으로 변경됨, FontSizePresets.toHalfPoints() 사용
+     *
      * @param format SimpleTextFormat
      * @return TextFormat
      */
@@ -193,7 +197,7 @@ class FormattingViewModel(
             italic = format.isItalic,
             underline = format.isUnderline,
             strikethrough = format.isStrikethrough,
-            fontSize = (format.fontSize.toPoints() * 2).toInt(),  // Convert points to half-points
+            fontSize = FontSizePresets.toHalfPoints(format.fontSize),  // DOCUNOTE-39: FontSizePresets 사용
             fontFamily = format.fontFamily,
             color = format.color  // DOCUNOTE-36: TextColor 지원
         )
