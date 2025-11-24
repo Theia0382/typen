@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.ink.brush.Brush
@@ -90,26 +91,47 @@ class HandwritingInputHandler(
      *
      * **동작 흐름**:
      * 1. awaitFirstDown(): 터치 다운 이벤트 대기
-     * 2. handleDragStart(): MutableStrokeInputBatch 생성, 첫 포인트 추가
-     * 3. 무한 루프에서 PointerEvent 수집:
+     * 2. inputFilter: 입력 필터링 (조건 미충족 시 제스처 종료)
+     * 3. handleDragStart(): MutableStrokeInputBatch 생성, 첫 포인트 추가
+     * 4. 무한 루프에서 PointerEvent 수집:
      *    - positionChanged(): Move 이벤트 처리 (handleDrag)
      *    - 모든 포인터 UP: 루프 탈출, handleDragEnd() 호출
-     * 4. 제스처 종료 후 다음 제스처를 위해 awaitEachGesture 재시작
+     * 5. 제스처 종료 후 다음 제스처를 위해 awaitEachGesture 재시작
      *
      * **필압 처리**:
      * - PointerInputChange.pressure로 필압 값 획득 (0.0 ~ 1.0)
      * - PenType.PRESSURE_PEN에서 필압에 따른 굵기 변화 구현
      *
+     * **입력 필터링**:
+     * - inputFilter 콜백: 입력을 처리할지 결정 (true = 처리, false = 무시)
+     * - false 반환 시 이벤트는 하위 레이어로 전파됨
+     *
+     * @param inputFilter 입력 필터링 콜백 (기본값: true, 모든 입력 처리)
      * @return 터치 입력을 처리하는 Modifier
      */
-    fun createInputModifier(): Modifier {
+    fun createInputModifier(
+        inputFilter: (PointerInputChange) -> Boolean = { true }
+    ): Modifier {
         return Modifier.pointerInput(Unit) {
             awaitEachGesture {
                 // 1. 터치 다운 대기
                 val down = awaitFirstDown(requireUnconsumed = false)
-                handleDragStart(down.position.x, down.position.y, down.pressure)
 
-                // 2. Move/Up 이벤트 처리
+                // 2. 입력 필터링
+                if (!inputFilter(down)) {
+                    // 필터 미통과 → 제스처 종료, 이벤트는 하위 레이어로 전달
+                    return@awaitEachGesture
+                }
+
+                // 3. 필터 통과 → 손글씨 처리
+                handleDragStart(
+                    x = down.position.x,
+                    y = down.position.y,
+                    pressure = down.pressure,
+                    pointerType = down.type
+                )
+
+                // 4. Move/Up 이벤트 처리
                 var dragging = true
                 while (dragging) {
                     val event = awaitPointerEvent()
@@ -117,7 +139,7 @@ class HandwritingInputHandler(
                     // Move 이벤트 처리
                     event.changes.forEach { change ->
                         if (change.positionChange() != androidx.compose.ui.geometry.Offset.Zero) {
-                            handleDrag(change)
+                            handleDrag(change, change.type)
                         }
                     }
 
@@ -140,17 +162,31 @@ class HandwritingInputHandler(
      * @param x 화면 X 좌표 (Pixels)
      * @param y 화면 Y 좌표 (Pixels)
      * @param pressure 필압 값 (0.0 ~ 1.0, 기본값 1.0)
+     * @param pointerType 입력 장치 타입 (Stylus, Touch, Eraser 등)
      */
-    private fun handleDragStart(x: Float, y: Float, pressure: Float = 1.0f) {
+    private fun handleDragStart(
+        x: Float,
+        y: Float,
+        pressure: Float = 1.0f,
+        pointerType: PointerType = PointerType.Touch
+    ) {
         onStrokeStart()
 
         // 새 스트로크 시작
         startTimeMillis = System.currentTimeMillis()
         currentInputBatch = MutableStrokeInputBatch()
 
+        // PointerType에 따라 InputToolType 동적 설정
+        val toolType = when (pointerType) {
+            PointerType.Stylus -> InputToolType.STYLUS
+            PointerType.Eraser -> InputToolType.STYLUS
+            PointerType.Mouse -> InputToolType.MOUSE
+            else -> InputToolType.TOUCH
+        }
+
         // 첫 번째 포인트 추가
         currentInputBatch?.addOrThrow(
-            type = InputToolType.STYLUS,
+            type = toolType,
             x = x,
             y = y,
             elapsedTimeMillis = 0L,
@@ -171,13 +207,22 @@ class HandwritingInputHandler(
      * MutableStrokeInputBatch에 포인트를 추가하고 실시간 업데이트 콜백을 호출합니다.
      *
      * @param change PointerInputChange (위치, 필압 정보 포함)
+     * @param pointerType 입력 장치 타입 (Stylus, Touch, Eraser 등)
      */
-    private fun handleDrag(change: PointerInputChange) {
+    private fun handleDrag(change: PointerInputChange, pointerType: PointerType = PointerType.Touch) {
         val elapsedMillis = System.currentTimeMillis() - startTimeMillis
         val pressure = change.pressure
 
+        // PointerType에 따라 InputToolType 동적 설정
+        val toolType = when (pointerType) {
+            PointerType.Stylus -> InputToolType.STYLUS
+            PointerType.Eraser -> InputToolType.STYLUS
+            PointerType.Mouse -> InputToolType.MOUSE
+            else -> InputToolType.TOUCH
+        }
+
         currentInputBatch?.addOrThrow(
-            type = InputToolType.STYLUS,
+            type = toolType,
             x = change.position.x,
             y = change.position.y,
             elapsedTimeMillis = elapsedMillis,
