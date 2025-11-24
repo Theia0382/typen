@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -360,6 +361,10 @@ private fun PreviewHandwritingCanvas_VariousColors() {
  *     },
  *     onErase = { point ->
  *         handwritingViewModel.eraseDrawingElementsAt(...)
+ *     },
+ *     inputFilter = { change ->
+ *         // 스타일러스는 항상 처리, 터치는 특정 모드에서만 처리
+ *         change.type == PointerType.Stylus || inputMode == InputMode.HandwritingInput
  *     }
  * )
  * ```
@@ -371,6 +376,8 @@ private fun PreviewHandwritingCanvas_VariousColors() {
  * @param onStrokeAdded 스트로크 완료 콜백 (펜 모드)
  * @param onErase 지우개 모션 콜백 (지우개 모드)
  * @param onEraseEnd 지우개 종료 콜백 (지우개 모드)
+ * @param eraserPositionOverride 지우개 위치 오버라이드 (선택적)
+ * @param inputFilter 입력 필터링 콜백 (true=처리, false=무시, 기본값=모두 처리)
  *
  * @see HandwritingInputHandler
  * @see androidx.ink.strokes.Stroke
@@ -386,7 +393,8 @@ fun InteractiveHandwritingCanvas(
     onStrokeAdded: (Stroke) -> Unit = {},
     onErase: (eraserCenterScreen: androidx.compose.ui.geometry.Offset, eraserRadiusPx: Float) -> Unit = { _, _ -> },
     onEraseEnd: () -> Unit = {},
-    eraserPositionOverride: androidx.compose.ui.geometry.Offset? = null
+    eraserPositionOverride: androidx.compose.ui.geometry.Offset? = null,
+    inputFilter: (PointerInputChange) -> Boolean = { true }
 ) {
     // DPI 계산
     val dpi = LocalDensity.current.density * 160f
@@ -469,7 +477,7 @@ fun InteractiveHandwritingCanvas(
                 }
                 .then(
                     if (penType != PenType.ERASER) {
-                        inputHandler.createInputModifier()
+                        inputHandler.createInputModifier(inputFilter)
                     } else {
                         Modifier
                     }
