@@ -257,13 +257,76 @@ class HandwritingRenderer(
     }
 
     /**
-     * Stroke 렌더링 (내부 구현)
+     * Stroke 렌더링 (메인 진입점)
+     *
+     * useInkApi 플래그에 따라 Ink API 또는 Path 기반 렌더링으로 분기합니다.
      *
      * @param canvas Android Canvas
      * @param stroke 렌더링할 Stroke
      * @param isLive 실시간 렌더링 여부 (true면 캐싱 안 함)
      */
     private fun renderStroke(canvas: Canvas, stroke: Stroke, isLive: Boolean) {
+        if (useInkApi) {
+            renderStrokeWithInkApi(canvas, stroke, isLive)
+        } else {
+            renderStrokeWithPath(canvas, stroke, isLive)
+        }
+    }
+
+    /**
+     * Ink API 기반 Stroke 렌더링
+     *
+     * Android Ink API를 사용하여 가변 굵기 렌더링을 수행합니다.
+     * InkStroke로 변환하여 렌더링하며, 실패 시 Path 기반으로 폴백합니다.
+     *
+     * **렌더링 과정**:
+     * 1. InkStroke 변환 (Domain Stroke → Ink API InkStroke)
+     * 2. 캐시 조회 또는 생성
+     * 3. CanvasStrokeRenderer로 렌더링
+     * 4. 실패 시 Path 기반으로 폴백
+     *
+     * @param canvas Android Canvas
+     * @param stroke 렌더링할 Stroke
+     * @param isLive 실시간 렌더링 여부
+     */
+    private fun renderStrokeWithInkApi(canvas: Canvas, stroke: Stroke, isLive: Boolean) {
+        try {
+            // 1. InkStroke 변환 또는 캐시에서 조회
+            val strokeId = stroke.id
+            val inkStroke = if (isLive) {
+                // 실시간: 캐싱하지 않음
+                InkStrokeConverter.toInkStroke(stroke, dpi)
+            } else {
+                // 완성: 캐시 사용
+                getCachedInkStroke(stroke)
+            }
+
+            // 2. CanvasStrokeRenderer로 렌더링
+            val renderer = getOrCreateStrokeRenderer()
+            renderer.draw(canvas, inkStroke, android.graphics.Matrix())
+
+            // 디버깅 (성능 영향 최소화)
+            if (Log.isLoggable(TAG, Log.DEBUG)) {
+                Log.d(TAG, "renderStrokeWithInkApi: stroke=$strokeId, points=${stroke.getPointCount()}, isLive=$isLive")
+            }
+        } catch (e: Exception) {
+            // 실패 시 Path 기반으로 폴백
+            Log.w(TAG, "Ink API rendering failed for stroke ${stroke.id}, falling back to Path", e)
+            renderStrokeWithPath(canvas, stroke, isLive)
+        }
+    }
+
+    /**
+     * Path 기반 Stroke 렌더링 (폴백용)
+     *
+     * 기존 Path 기반 렌더링입니다.
+     * Ink API 실패 시 또는 useInkApi=false일 때 사용됩니다.
+     *
+     * @param canvas Android Canvas
+     * @param stroke 렌더링할 Stroke
+     * @param isLive 실시간 렌더링 여부 (true면 캐싱 안 함)
+     */
+    private fun renderStrokeWithPath(canvas: Canvas, stroke: Stroke, isLive: Boolean) {
         // Paint 설정
         val paint = configurePaint(stroke)
 
@@ -282,7 +345,7 @@ class HandwritingRenderer(
 
         // 디버깅 (성능 영향 최소화)
         if (Log.isLoggable(TAG, Log.DEBUG)) {
-            Log.d(TAG, "renderStroke: stroke=${stroke.id}, points=${stroke.getPointCount()}, isLive=$isLive")
+            Log.d(TAG, "renderStrokeWithPath: stroke=${stroke.id}, points=${stroke.getPointCount()}, isLive=$isLive")
         }
     }
 
@@ -436,6 +499,40 @@ class HandwritingRenderer(
         pathCache.put(strokeId, WeakReference(cachedPath))
 
         return newPath
+    }
+
+    /**
+     * 캐시에서 InkStroke 가져오기
+     *
+     * 캐시에 없으면 새로 생성하여 캐시에 저장합니다.
+     * Phase 2+: Ink API 통합 시 사용
+     *
+     * @param stroke Domain Stroke 객체
+     * @return Ink API InkStroke
+     */
+    private fun getCachedInkStroke(stroke: Stroke): InkStroke {
+        val strokeId = stroke.id
+
+        // 캐시 조회
+        val cachedRef = inkStrokeCache.get(strokeId)
+        val cached = cachedRef?.get()
+
+        if (cached != null) {
+            // 캐시 히트
+            Log.d(TAG, "getCachedInkStroke: Cache HIT for stroke $strokeId")
+            return cached.inkStroke
+        }
+
+        // 캐시 미스 → 새로 생성
+        Log.d(TAG, "getCachedInkStroke: Cache MISS for stroke $strokeId, creating new InkStroke")
+        // Domain Stroke를 Ink API InkStroke로 변환 (InkStrokeConverter 사용)
+        val newInkStroke = InkStrokeConverter.toInkStroke(stroke, dpi)
+        val cachedInkStroke = CachedInkStroke(newInkStroke)
+
+        // 캐시에 저장 (WeakReference로)
+        inkStrokeCache.put(strokeId, WeakReference(cachedInkStroke))
+
+        return newInkStroke
     }
 
     /**
