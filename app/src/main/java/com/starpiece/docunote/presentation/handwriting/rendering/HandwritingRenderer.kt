@@ -6,10 +6,14 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.util.Log
 import android.util.LruCache
+import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
+import androidx.ink.strokes.Stroke as InkStroke
 import com.starpiece.docunote.domain.document.model.DrawingElement
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.Stroke
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.presentation.handwriting.compose.InkStrokeConverter
+import com.starpiece.docunote.presentation.handwriting.compose.BrushFactory
 import com.starpiece.docunote.presentation.rendering.StrokePathConverter
 import java.lang.ref.WeakReference
 
@@ -66,6 +70,14 @@ class HandwritingRenderer(
         private const val PATH_CACHE_SIZE = 100
 
         /**
+         * InkStroke 캐시 최대 크기
+         *
+         * LRU 정책으로 최근 사용된 100개의 InkStroke만 유지합니다.
+         * Phase 2: Ink API 통합 시 사용
+         */
+        private const val INK_STROKE_CACHE_SIZE = 100
+
+        /**
          * 필압 기반 굵기 승수
          *
          * PRESSURE_PEN에서 사용됩니다.
@@ -104,6 +116,56 @@ class HandwritingRenderer(
     }
 
     /**
+     * Ink API 렌더러 (lazy 초기화)
+     *
+     * Android Ink API 기반 렌더링에 사용됩니다.
+     * Phase 2: Ink API 통합 시 활성화
+     *
+     * Lazy 초기화:
+     * - 실제 사용 시점에만 생성
+     * - 메모리 효율성 향상
+     */
+    private var canvasStrokeRenderer: CanvasStrokeRenderer? = null
+
+    /**
+     * Ink API 사용 여부
+     *
+     * true: Ink API 기반 렌더링 사용 (Phase 2+)
+     * false: Path 기반 렌더링 사용 (현재, Phase 1/2)
+     *
+     * Stage 2에서 렌더링 로직 변경에 따라 동적 전환 가능
+     */
+    private var useInkApi: Boolean = false
+
+    /**
+     * InkStroke 캐시 (LRU)
+     *
+     * Key: Stroke ID
+     * Value: WeakReference<CachedInkStroke>
+     *
+     * Phase 2: Ink API 통합 시 사용
+     * - Domain Stroke를 Ink Stroke로 변환 후 캐싱
+     * - WeakReference로 메모리 효율성 확보
+     */
+    private val inkStrokeCache = object : LruCache<String, WeakReference<CachedInkStroke>>(INK_STROKE_CACHE_SIZE) {
+        override fun sizeOf(key: String, value: WeakReference<CachedInkStroke>): Int {
+            return 1  // 각 항목을 1로 계산
+        }
+
+        override fun entryRemoved(
+            evicted: Boolean,
+            key: String,
+            oldValue: WeakReference<CachedInkStroke>,
+            newValue: WeakReference<CachedInkStroke>?
+        ) {
+            // LRU로 제거되거나 GC될 때
+            if (evicted) {
+                Log.d(TAG, "InkStroke cache: Evicted stroke $key")
+            }
+        }
+    }
+
+    /**
      * 캐시된 Path 데이터
      *
      * @property path Android Path 객체
@@ -111,6 +173,17 @@ class HandwritingRenderer(
      */
     private data class CachedPath(
         val path: Path,
+        val timestamp: Long = System.currentTimeMillis()
+    )
+
+    /**
+     * 캐시된 InkStroke 데이터 (Phase 2+)
+     *
+     * @property inkStroke Android Ink API InkStroke 객체
+     * @property timestamp 캐시 생성 시각 (무효화 판단용)
+     */
+    private data class CachedInkStroke(
+        val inkStroke: InkStroke,
         val timestamp: Long = System.currentTimeMillis()
     )
 
@@ -411,12 +484,60 @@ class HandwritingRenderer(
     }
 
     /**
+     * CanvasStrokeRenderer 가져오기 또는 생성
+     *
+     * Lazy 초기화 패턴:
+     * - 첫 호출 시 CanvasStrokeRenderer.create() 호출
+     * - 이후 호출 시 기존 객체 반환
+     *
+     * Phase 2: Ink API 통합 시 사용
+     *
+     * @return CanvasStrokeRenderer (Ink API 렌더러)
+     */
+    private fun getOrCreateStrokeRenderer(): CanvasStrokeRenderer {
+        return canvasStrokeRenderer ?: CanvasStrokeRenderer.create().also {
+            canvasStrokeRenderer = it
+            Log.d(TAG, "getOrCreateStrokeRenderer: Created new CanvasStrokeRenderer")
+        }
+    }
+
+    /**
      * 리소스 정리
      *
      * Renderer 사용 종료 시 호출합니다.
+     * InkStroke 캐시도 함께 정리합니다.
      */
     fun cleanup() {
         clearCache()
+        clearInkStrokeCache()
         // Paint 객체는 재사용되므로 별도 정리 불필요
+    }
+
+    /**
+     * InkStroke 캐시 무효화
+     *
+     * 특정 Stroke의 InkStroke 캐시를 제거합니다.
+     * Stroke 수정 시 호출됩니다.
+     *
+     * Phase 2: Ink API 통합 시 사용
+     *
+     * @param strokeId Stroke ID
+     */
+    fun invalidateInkStrokeCache(strokeId: String) {
+        inkStrokeCache.remove(strokeId)
+        Log.d(TAG, "invalidateInkStrokeCache: Removed stroke $strokeId from InkStroke cache")
+    }
+
+    /**
+     * 전체 InkStroke 캐시 초기화
+     *
+     * 모든 InkStroke 캐시를 제거합니다.
+     * 메모리 압박 시 또는 Document 변경 시 호출됩니다.
+     *
+     * Phase 2: Ink API 통합 시 사용
+     */
+    fun clearInkStrokeCache() {
+        inkStrokeCache.evictAll()
+        Log.d(TAG, "clearInkStrokeCache: All InkStroke cache cleared")
     }
 }
