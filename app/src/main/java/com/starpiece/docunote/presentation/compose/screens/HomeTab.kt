@@ -8,22 +8,35 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.FormatUnderlined
 import androidx.compose.material.icons.filled.StrikethroughS
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.model.FontSizePresets
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import androidx.compose.ui.graphics.Color
@@ -58,8 +71,10 @@ import androidx.compose.ui.graphics.Color
  * @param isItalic Italic 상태 (derivedStateOf 추출)
  * @param isUnderline Underline 상태 (derivedStateOf 추출)
  * @param isStrikethrough Strikethrough 상태 (derivedStateOf 추출)
+ * @param currentFontSize 현재 폰트 크기 (DOCUNOTE-39)
  * @param currentFormat 현재 서식 (copy 작업용)
  * @param onFormatChanged 서식 변경 콜백
+ * @param onFontSizeChanged 폰트 크기 변경 콜백 (DOCUNOTE-39)
  * @param onAlignmentChanged 정렬 변경 콜백
  * @param onColorSelected 텍스트 색상 선택 콜백 (DOCUNOTE-36)
  * @param modifier Modifier
@@ -70,8 +85,10 @@ fun HomeTab(
     isItalic: Boolean,
     isUnderline: Boolean,
     isStrikethrough: Boolean,
+    currentFontSize: Float,
     currentFormat: SimpleTextFormat,
     onFormatChanged: (SimpleTextFormat) -> Unit,
+    onFontSizeChanged: (Float) -> Unit,
     onAlignmentChanged: (TextAlignment) -> Unit,
     onColorSelected: (Int) -> Unit,
     modifier: Modifier = Modifier
@@ -80,6 +97,21 @@ fun HomeTab(
         modifier = modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // 폰트 크기 섹션 (DOCUNOTE-39)
+        Text(
+            text = "폰트 크기",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        FontSizeDropdown(
+            currentSize = currentFontSize,
+            onSizeSelected = onFontSizeChanged,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(4.dp))
+
         // 서식 섹션
         Text(
             text = "서식",
@@ -218,8 +250,10 @@ fun HomeTabPreview() {
             isItalic = false,
             isUnderline = false,
             isStrikethrough = false,
+            currentFontSize = format.fontSize,
             currentFormat = format,
             onFormatChanged = {},
+            onFontSizeChanged = {},
             onAlignmentChanged = {},
             onColorSelected = {}
         )
@@ -239,8 +273,10 @@ fun HomeTabBoldPreview() {
             isItalic = false,
             isUnderline = false,
             isStrikethrough = false,
+            currentFontSize = format.fontSize,
             currentFormat = format,
             onFormatChanged = {},
+            onFontSizeChanged = {},
             onAlignmentChanged = {},
             onColorSelected = {}
         )
@@ -260,8 +296,10 @@ fun HomeTabAllFormatsPreview() {
             isItalic = true,
             isUnderline = true,
             isStrikethrough = true,
+            currentFontSize = format.fontSize,
             currentFormat = format,
             onFormatChanged = {},
+            onFontSizeChanged = {},
             onAlignmentChanged = {},
             onColorSelected = {}
         )
@@ -281,10 +319,117 @@ fun HomeTabDarkPreview() {
             isItalic = false,
             isUnderline = true,
             isStrikethrough = false,
+            currentFontSize = format.fontSize,
             currentFormat = format,
             onFormatChanged = {},
+            onFontSizeChanged = {},
             onAlignmentChanged = {},
             onColorSelected = {}
+        )
+    }
+}
+
+/**
+ * 폰트 크기 드롭다운 Composable (DOCUNOTE-39)
+ *
+ * Material 3 ExposedDropdownMenuBox를 사용하여 폰트 크기를 선택합니다.
+ * FontSizePresets.values의 15개 프리셋을 드롭다운 메뉴로 표시합니다.
+ *
+ * @param currentSize 현재 선택된 폰트 크기 (포인트)
+ * @param onSizeSelected 폰트 크기 선택 콜백
+ * @param modifier Modifier
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FontSizeDropdown(
+    currentSize: Float,
+    onSizeSelected: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        modifier = modifier
+    ) {
+        OutlinedTextField(
+            value = formatFontSize(currentSize),
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            trailingIcon = {
+                ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
+            },
+            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+            modifier = Modifier
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                .fillMaxWidth()
+        )
+
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            FontSizePresets.values.forEach { size ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = formatFontSize(size),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    },
+                    onClick = {
+                        onSizeSelected(size)
+                        expanded = false
+                    },
+                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 폰트 크기를 "N pt" 형식의 문자열로 변환
+ *
+ * 정수인 경우 소수점 없이 표시하고, 소수인 경우 소수점 첫째 자리까지 표시합니다.
+ *
+ * @param size 폰트 크기 (포인트)
+ * @return 포맷된 문자열 (예: "12 pt", "10.5 pt")
+ */
+private fun formatFontSize(size: Float): String {
+    return if (size == size.toInt().toFloat()) {
+        "${size.toInt()} pt"
+    } else {
+        "${"%.1f".format(size)} pt"
+    }
+}
+
+/**
+ * FontSizeDropdown Preview
+ */
+@Preview(showBackground = true, widthDp = 200)
+@Composable
+fun FontSizeDropdownPreview() {
+    DocunoteTheme {
+        FontSizeDropdown(
+            currentSize = 12f,
+            onSizeSelected = {}
+        )
+    }
+}
+
+/**
+ * FontSizeDropdown Preview (큰 크기)
+ */
+@Preview(showBackground = true, widthDp = 200)
+@Composable
+fun FontSizeDropdownLargePreview() {
+    DocunoteTheme {
+        FontSizeDropdown(
+            currentSize = 48f,
+            onSizeSelected = {}
         )
     }
 }

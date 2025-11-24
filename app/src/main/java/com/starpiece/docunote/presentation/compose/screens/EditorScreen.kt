@@ -321,6 +321,7 @@ fun EditorScreen(
             currentInputMode = inputMode,  // Stage 36: EditorScreen에서 명시적 전달
             currentPenConfig = currentPenConfig,  // Phase 3 Stage 8
             onFormatChanged = { formattingViewModel.applyFormat(it) },
+            onFontSizeChanged = { size -> formattingViewModel.setFontSize(size) },  // DOCUNOTE-39
             onAlignmentChanged = { /* Phase 3에서 ParagraphViewModel.setAlignment(it) 구현 예정 */ },
             onColorSelected = { color -> formattingViewModel.setTextColor(color) },  // DOCUNOTE-36
             onInputModeChanged = { mode ->
