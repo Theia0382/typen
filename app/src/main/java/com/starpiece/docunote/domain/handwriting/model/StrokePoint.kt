@@ -52,6 +52,7 @@ data class StrokePoint(
                 baseWidth * factor
             }
             PenType.HIGHLIGHTER -> baseWidth  // 형광펜은 일정한 굵기
+            PenType.ERASER -> baseWidth  // 지우개는 일정한 굵기
         }
     }
 

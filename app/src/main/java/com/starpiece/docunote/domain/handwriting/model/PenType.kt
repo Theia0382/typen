@@ -11,11 +11,11 @@ import kotlinx.serialization.Serializable
  * - PEN: 일반 펜 (균일한 굵기, 불투명)
  * - PRESSURE_PEN: 압력 펜 (필압 반응, 불투명)
  * - HIGHLIGHTER: 형광펜 (넓은 굵기, 반투명)
+ * - ERASER: 지우개 (획 단위 삭제, 불투명)
  *
  * Phase 3+:
  * - PENCIL: 연필 (질감 효과)
  * - MARKER: 마커 (부드러운 질감)
- * - ERASER: 지우개
  *
  * 각 펜 타입은 고유한 시각적 특성과 렌더링 속성을 갖습니다.
  */
@@ -66,7 +66,23 @@ enum class PenType {
      * - 중요 부분 마킹
      * - 색상 구분
      */
-    HIGHLIGHTER;
+    HIGHLIGHTER,
+
+    /**
+     * 지우개
+     *
+     * 특성:
+     * - 넓은 선 굵기 (15.0pt, 지우개 팁 크기)
+     * - 불투명 (alpha: 255)
+     * - 색상 무시 (사용하지 않음)
+     * - 일정한 굵기 (필압 무시)
+     *
+     * 사용 시나리오:
+     * - DrawingElement (획) 삭제
+     * - 손글씨 수정
+     * - 개별 스트로크 제거
+     */
+    ERASER;
 
     /**
      * 기본 선 굵기 (Points 단위)
@@ -78,6 +94,7 @@ enum class PenType {
             PEN -> 2.0f
             PRESSURE_PEN -> 2.0f
             HIGHLIGHTER -> 10.0f
+            ERASER -> 15.0f
         }
     }
 
@@ -91,6 +108,7 @@ enum class PenType {
             PEN -> 255          // 불투명
             PRESSURE_PEN -> 255 // 불투명
             HIGHLIGHTER -> 128  // 반투명 (50%)
+            ERASER -> 255       // 불투명
         }
     }
 
@@ -101,6 +119,15 @@ enum class PenType {
      */
     fun supportsVariableWidth(): Boolean {
         return this == PRESSURE_PEN
+    }
+
+    /**
+     * 지우개 펜인지 확인
+     *
+     * @return 지우개 타입이면 true
+     */
+    fun isEraser(): Boolean {
+        return this == ERASER
     }
 }
 

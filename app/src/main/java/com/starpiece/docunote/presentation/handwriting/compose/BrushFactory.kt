@@ -16,6 +16,7 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
  * - PEN: 일반 펜 (균일한 굵기, 불투명) → MarkerLatest
  * - PRESSURE_PEN: 필압 펜 (필압에 따른 굵기 변화, 불투명) → PressurePenLatest
  * - HIGHLIGHTER: 형광펜 (3배 굵기, 반투명) → HighlighterLatest
+ * - ERASER: 지우개 (획 삭제, 불투명) → MarkerLatest
  *
  * **Brush 속성 매핑**:
  * - family: BrushFamily (StockBrushes에서 제공)
@@ -50,6 +51,7 @@ object BrushFactory {
             PenType.PEN -> createPenBrush(color, width)
             PenType.PRESSURE_PEN -> createPressurePenBrush(color, width)
             PenType.HIGHLIGHTER -> createHighlighterBrush(color, width)
+            PenType.ERASER -> createEraserBrush(width)
         }
     }
 
@@ -122,6 +124,31 @@ object BrushFactory {
             family = StockBrushes.highlighterLatest,
             colorIntArgb = alphaColor,
             size = width * 3.0f,  // 3배 굵기
+            epsilon = 0.1f
+        )
+    }
+
+    /**
+     * 지우개 Brush 생성
+     *
+     * 특성:
+     * - 균일한 선 굵기 (필압 무시)
+     * - 불투명 (alpha 255)
+     * - MarkerLatest family 사용
+     * - 낮은 스무딩 (epsilon 0.1f)
+     * - 색상: 흰색 (지우개는 시각적으로 표시되지 않음, 실제 삭제는 HitTest 기반)
+     *
+     * @param width 지우개 팁 크기 (Pixels)
+     * @return 지우개 Brush
+     */
+    private fun createEraserBrush(width: Float): Brush {
+        // 지우개 색상: 흰색 (시각적 표시용, 실제 삭제는 HitTest 기반)
+        val eraserColor = 0xFFFFFFFF.toInt()
+
+        return Brush.createWithColorIntArgb(
+            family = StockBrushes.markerLatest,
+            colorIntArgb = eraserColor,
+            size = width,
             epsilon = 0.1f
         )
     }

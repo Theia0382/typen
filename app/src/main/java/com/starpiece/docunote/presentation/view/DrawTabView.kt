@@ -280,6 +280,12 @@ class DrawTabView(
                 setButtonInactive(btnPenPressure)
                 setButtonActive(btnPenHighlighter)
             }
+            PenType.ERASER -> {
+                setButtonInactive(btnPenNormal)
+                setButtonInactive(btnPenPressure)
+                setButtonInactive(btnPenHighlighter)
+                // 지우개는 색상 팔레트 숨김
+            }
         }
 
         // 색상 팔레트 전환
@@ -291,6 +297,10 @@ class DrawTabView(
             val firstHighlighterColor = highlighterColorButtons.entries.first()
             currentPenConfig = currentPenConfig.copy(color = firstHighlighterColor.value)
             selectColor(firstHighlighterColor.key)
+        } else if (currentPenConfig.penType == PenType.ERASER) {
+            // 지우개는 색상 팔레트 숨김
+            colorPaletteNormal.visibility = View.GONE
+            colorPaletteHighlighter.visibility = View.GONE
         } else {
             colorPaletteNormal.visibility = View.VISIBLE
             colorPaletteHighlighter.visibility = View.GONE
