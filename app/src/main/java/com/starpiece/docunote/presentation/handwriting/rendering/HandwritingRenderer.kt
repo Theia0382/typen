@@ -141,6 +141,13 @@ class HandwritingRenderer(
         alpha = 128  // 50% 투명도
     }
 
+    private val eraserPaint = Paint().apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        isAntiAlias = true
+    }
+
     /**
      * DrawingElement 렌더링
      *
@@ -219,6 +226,7 @@ class HandwritingRenderer(
             PenType.PEN -> configurePenPaint(stroke, penPaint)
             PenType.PRESSURE_PEN -> configurePressurePenPaint(stroke, pressurePenPaint)
             PenType.HIGHLIGHTER -> configureHighlighterPaint(stroke, highlighterPaint)
+            PenType.ERASER -> configureEraserPaint(stroke, eraserPaint)
         }
     }
 
@@ -295,6 +303,31 @@ class HandwritingRenderer(
 
         // 50% 투명도
         paint.alpha = 128
+
+        return paint
+    }
+
+    /**
+     * 지우개 Paint 설정
+     *
+     * 지우개 팁 크기로 렌더링됩니다.
+     * 실제 삭제는 HitTest 기반으로 Application Layer에서 처리됩니다.
+     * 여기서는 시각적 피드백(흰색 선)만 제공합니다.
+     *
+     * @param stroke Stroke 객체
+     * @param paint Paint 객체 (재사용)
+     * @return 설정된 Paint
+     */
+    private fun configureEraserPaint(stroke: Stroke, paint: Paint): Paint {
+        // 지우개 색상: 흰색 (시각적 표시용)
+        paint.color = Color.WHITE
+
+        // 지우개 팁 크기 설정
+        val strokeWidthPixel = CoordinateSystem.pointToPixel(stroke.baseWidth, dpi)
+        paint.strokeWidth = strokeWidthPixel
+
+        // 투명도 복원
+        paint.alpha = 255
 
         return paint
     }

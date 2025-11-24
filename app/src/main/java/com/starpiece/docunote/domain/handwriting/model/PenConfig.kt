@@ -148,5 +148,24 @@ data class PenConfig(
                 alpha = 255
             )
         }
+
+        /**
+         * 지우개 설정 프리셋
+         *
+         * 지우개의 기본 설정을 반환합니다.
+         * 색상은 사용되지 않으므로 검정으로 고정되어 있습니다.
+         *
+         * @return 지우개 PenConfig 인스턴스
+         */
+        fun eraser(): PenConfig {
+            return PenConfig(
+                penType = PenType.ERASER,
+                color = 0xFF000000.toInt(),  // 색상 미사용, 검정으로 고정
+                baseWidth = 15.0f,           // 지우개 팁 크기
+                minWidth = 15.0f,            // 고정 굵기
+                maxWidth = 15.0f,            // 고정 굵기
+                alpha = 255                  // 불투명
+            )
+        }
     }
 }
