@@ -386,6 +386,44 @@ fun EditorCanvas(
         UnifiedGestureLayer(
             inputMode = inputMode,
             positionCalculator = editorDependencies.positionCalculator,
+            onEraseMove = { screenOffset ->
+                // Stage 21: 지우개 위치 업데이트
+                eraserPosition = screenOffset
+
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorCanvas", "[Stage 21] onEraseMove: $screenOffset")
+                }
+
+                // 화면 좌표 -> EMU 변환
+                val emuX = CoordinateSystem.pixelToEMU(screenOffset.x, dpi)
+                val emuY = CoordinateSystem.pixelToEMU(screenOffset.y, dpi)
+
+                // 첫 번째 Paragraph ID 가져오기
+                val paragraphId = doc.sections.firstOrNull()
+                    ?.paragraphs?.firstOrNull()?.id
+
+                if (paragraphId != null) {
+                    // 지우개 반지름: 현재 펜 설정의 기본 너비 * 2 (원형 지우개)
+                    val latestPenConfig = renderingViewModel.penConfig.value
+                    val eraserRadiusEmu = CoordinateSystem.pointToEMU(latestPenConfig.baseWidth * 2)
+
+                    // 지우개 실행
+                    handwritingViewModel.eraseDrawingElementsAt(
+                        paragraphId,
+                        emuX.toInt(),
+                        emuY.toInt(),
+                        eraserRadiusEmu
+                    )
+                }
+            },
+            onEraseEnd = {
+                // Stage 21: 지우개 종료 시 커서 위치 초기화
+                eraserPosition = null
+
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorCanvas", "[Stage 21] onEraseEnd")
+                }
+            },
             onHandwritingStart = { point ->
                 // Stage 20: StateFlow에서 직접 최신 PenConfig 읽기 (recomposition 타이밍 문제 해결)
                 val latestPenConfig = renderingViewModel.penConfig.value

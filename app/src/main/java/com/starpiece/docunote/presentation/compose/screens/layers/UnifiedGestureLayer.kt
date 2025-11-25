@@ -67,6 +67,7 @@ import com.starpiece.docunote.presentation.input.InputMode
  * - Stage 13: EditorCanvas에 통합
  * - Stage 14: InkLayer 렌더링 전용 변경
  * - Stage 15: 정리 및 최종 테스트
+ * - Stage 21: 지우개 콜백 추가
  *
  * @param inputMode 현재 입력 모드 (TextInput, HandwritingInput)
  * @param positionCalculator 화면 좌표 → EMU 좌표 변환기
@@ -77,6 +78,8 @@ import com.starpiece.docunote.presentation.input.InputMode
  * @param onTextLongPress 텍스트 Long Press 제스처 콜백 (Offset - Long Press 위치)
  * @param onTextDrag 텍스트 Drag 제스처 콜백 (Offset - 현재 위치)
  * @param onTextDragEnd 텍스트 Drag 종료 콜백
+ * @param onEraseMove 지우개 이동 콜백 (Offset - 지우개 위치)
+ * @param onEraseEnd 지우개 종료 콜백
  * @param modifier 레이아웃 모디파이어
  *
  * @see com.starpiece.docunote.presentation.input.InputMode 입력 모드 정의
@@ -94,6 +97,8 @@ fun UnifiedGestureLayer(
     onTextLongPress: (Offset) -> Unit,
     onTextDrag: (Offset) -> Unit,
     onTextDragEnd: () -> Unit,
+    onEraseMove: (Offset) -> Unit,
+    onEraseEnd: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -153,17 +158,15 @@ fun UnifiedGestureLayer(
                             }
                         }
 
-                        // Case 2: 지우개 → 항상 지우개 처리 (Stage 12)
+                        // Case 2: 지우개 → 항상 지우개 처리 (Stage 21)
                         isEraser -> {
                             Log.d(
                                 "UnifiedGestureLayer",
-                                "[Stage 11] Eraser input detected at ${down.position}. " +
-                                    "Stage 12에서 지우개 기능으로 처리 예정"
+                                "[Stage 21] Eraser input detected at ${down.position}. " +
+                                    "Handling with eraser callbacks"
                             )
-                            // Stage 12: 지우개 처리 로직
-                            // 현재는 손글씨와 동일하게 처리
-                            val startPoint = handwritingHandler.createStrokePoint(down)
-                            onHandwritingStart(startPoint)
+                            // Stage 21: 지우개 처리 로직 (지우개 콜백 호출)
+                            onEraseMove(down.position)
                             down.consume()
 
                             var lastPosition = down.position
@@ -172,20 +175,19 @@ fun UnifiedGestureLayer(
                                 val changes = event.changes
 
                                 if (changes.size > 1) {
-                                    onHandwritingEnd()
+                                    onEraseEnd()
                                     break
                                 }
 
                                 val change = changes.firstOrNull() ?: break
                                 if (handwritingHandler.isPointerUp(change)) {
-                                    onHandwritingEnd()
+                                    onEraseEnd()
                                     break
                                 }
 
                                 if (change.pressed) {
                                     if (handwritingHandler.hasPositionChanged(lastPosition, change.position)) {
-                                        val movePoint = handwritingHandler.createStrokePoint(change)
-                                        onHandwritingMove(movePoint)
+                                        onEraseMove(change.position)
                                         lastPosition = change.position
                                         change.consume()
                                     }

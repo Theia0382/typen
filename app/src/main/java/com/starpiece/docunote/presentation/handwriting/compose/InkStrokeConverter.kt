@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.handwriting.compose
 
+import android.util.Log
 import androidx.ink.brush.Brush
 import androidx.ink.brush.InputToolType
 import androidx.ink.strokes.Stroke as InkStroke
@@ -52,6 +53,8 @@ object InkStrokeConverter {
         // Brush 생성 (BrushFactory 사용)
         val strokeWidthPixel = CoordinateSystem.pointToPixel(stroke.baseWidth, dpi)
         val brush = BrushFactory.createBrush(stroke.penType, stroke.color, strokeWidthPixel)
+        // 디버그 로그: Document 렌더링 Brush
+        Log.d("BrushDebug", "[DOC] stroke.baseWidth=${stroke.baseWidth}, dpi=$dpi, widthPixel=$strokeWidthPixel, brush.size=${brush.size}")
 
         // MutableStrokeInputBatch 생성
         val inputBatch = MutableStrokeInputBatch()
