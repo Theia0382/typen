@@ -142,9 +142,9 @@ data class PenConfig(
             return PenConfig(
                 penType = PenType.PRESSURE_PEN,
                 color = color,
-                baseWidth = 2.0f,
-                minWidth = 1.0f,
-                maxWidth = 4.0f,
+                baseWidth = 5.0f,
+                minWidth = 2.5f,
+                maxWidth = 10.0f,
                 alpha = 255
             )
         }

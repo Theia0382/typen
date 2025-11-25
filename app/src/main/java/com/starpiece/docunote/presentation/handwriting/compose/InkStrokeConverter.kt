@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.handwriting.compose
 
+import android.util.Log
 import androidx.ink.brush.Brush
 import androidx.ink.brush.InputToolType
 import androidx.ink.strokes.Stroke as InkStroke
@@ -35,24 +36,51 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
 object InkStrokeConverter {
 
     /**
-     * Legacy Stroke → Ink Stroke 변환
+     * Legacy Stroke → Ink Stroke 변환 (파라미터 2개: Brush 내부 생성)
      *
-     * Domain 모델인 Stroke를 Android Ink API의 InkStroke로 변환합니다.
-     * EMU 좌표계를 Pixel 좌표계로 변환하며, 필압 정보를 보존합니다.
-     *
-     * **변환 과정**:
-     * 1. MutableStrokeInputBatch 생성
-     * 2. 각 StrokePoint를 StrokeInput으로 변환하여 Batch에 추가
-     * 3. 좌표를 EMU → Pixel로 변환
-     * 4. 필압 정보를 그대로 전달 (0.0 ~ 1.0)
-     * 5. 시간 정보를 생성 (60fps 가정, 16ms 간격)
-     * 6. Brush와 함께 Ink Stroke 생성
+     * @param stroke Legacy Stroke (domain model, EMU 좌표계)
+     * @param dpi 화면 DPI (EMU → Pixel 변환용)
+     * @return Ink Stroke (Android Ink API, Pixel 좌표계)
+     */
+    fun toInkStroke(
+        stroke: Stroke,
+        dpi: Float
+    ): InkStroke {
+        require(stroke.points.isNotEmpty()) {
+            "Cannot convert empty stroke to InkStroke"
+        }
+
+        // Brush 생성 (BrushFactory 사용)
+        val strokeWidthPixel = CoordinateSystem.pointToPixel(stroke.baseWidth, dpi)
+        val brush = BrushFactory.createBrush(stroke.penType, stroke.color, strokeWidthPixel)
+        // 디버그 로그: Document 렌더링 Brush
+        Log.d("BrushDebug", "[DOC] stroke.baseWidth=${stroke.baseWidth}, dpi=$dpi, widthPixel=$strokeWidthPixel, brush.size=${brush.size}")
+
+        // MutableStrokeInputBatch 생성
+        val inputBatch = MutableStrokeInputBatch()
+
+        // StrokePoint → StrokeInput 변환 (EMU → Pixel)
+        stroke.points.forEachIndexed { index, point ->
+            inputBatch.addOrThrow(
+                type = InputToolType.STYLUS,
+                x = CoordinateSystem.emuToPixel(point.x, dpi),
+                y = CoordinateSystem.emuToPixel(point.y, dpi),
+                elapsedTimeMillis = index * 16L,  // 60fps 가정 (16ms 간격)
+                pressure = point.pressure
+            )
+        }
+
+        // Ink Stroke 생성
+        return InkStroke(brush, inputBatch)
+    }
+
+    /**
+     * Legacy Stroke → Ink Stroke 변환 (파라미터 3개: Brush 외부 전달)
      *
      * @param stroke Legacy Stroke (domain model, EMU 좌표계)
      * @param brush Ink Brush (스타일 정보)
      * @param dpi 화면 DPI (EMU → Pixel 변환용)
      * @return Ink Stroke (Android Ink API, Pixel 좌표계)
-     * @throws IllegalArgumentException 포인트가 없거나 유효하지 않은 경우
      */
     fun toInkStroke(
         stroke: Stroke,

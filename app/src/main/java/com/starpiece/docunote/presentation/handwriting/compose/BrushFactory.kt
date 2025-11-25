@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.handwriting.compose
 
+import android.util.Log
 import androidx.ink.brush.Brush
 import androidx.ink.brush.StockBrushes
 import com.starpiece.docunote.domain.handwriting.model.PenType
@@ -91,6 +92,9 @@ object BrushFactory {
      * @return 필압 펜 Brush
      */
     private fun createPressurePenBrush(color: Int, width: Float): Brush {
+        // Stage 17: Pressure 디버그 로그
+        Log.d("PressureDebug", "Creating PRESSURE_PEN brush: baseWidth=$width, color=$color")
+
         return Brush.createWithColorIntArgb(
             family = StockBrushes.pressurePenLatest,  // 필압 범위는 family에 내장
             colorIntArgb = color,
