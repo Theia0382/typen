@@ -35,11 +35,11 @@ import com.starpiece.docunote.application.viewmodel.CursorViewModel
  *
  * Usage:
  * ```kotlin
- * // TextGestureLayer
- * EditorGestureHandlers.handleTap(offset, cursorViewModel, editorViewModel, focusRequester)
+ * // UnifiedGestureLayer의 onTextTap 콜백에서 호출
+ * EditorGestureHandlers.handleTap(offset, cursorViewModel, focusRequester)
  *
- * // InkLayer (HandwritingInput 모드)
- * EditorGestureHandlers.handleTap(offset, cursorViewModel, editorViewModel, focusRequester)
+ * // HandwritingInput 모드의 Tap 처리
+ * EditorGestureHandlers.handleTap(offset, cursorViewModel, focusRequester)
  * ```
  */
 object EditorGestureHandlers {
@@ -52,7 +52,7 @@ object EditorGestureHandlers {
      * 2. BasicTextField focus 요청 (IME 활성화)
      *
      * Design Rationale:
-     * - TextGestureLayer와 InkLayer에서 동일한 Tap 동작 필요
+     * - UnifiedGestureLayer의 onTextTap과 HandwritingInput 모드에서 동일한 Tap 동작 필요
      * - 중복 코드 제거 (DRY 원칙)
      * - 한 곳에서 Tap 로직 관리 → 유지보수 용이
      * - Stage 8-1: 커서 이동을 CursorViewModel으로 분리

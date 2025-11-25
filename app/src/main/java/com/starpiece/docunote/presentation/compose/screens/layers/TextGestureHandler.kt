@@ -92,7 +92,7 @@ object TextGestureHandler {
                 if (!change.pressed) {
                     // Step 4: 포인터 해제 - Drag 종료
                     if (BuildConfig.DEBUG) {
-                        Log.d("TextGestureLayer", "[Stage 12] Selection drag ended")
+                        Log.d("TextGestureHandler", "[Stage 12] Selection drag ended")
                     }
                     onDragEnd()
                     break
