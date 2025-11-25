@@ -12,6 +12,8 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.input.InputMode
@@ -89,6 +91,7 @@ import com.starpiece.docunote.presentation.input.InputMode
 @Composable
 fun UnifiedGestureLayer(
     inputMode: InputMode,
+    currentPenConfig: PenConfig,
     positionCalculator: PositionCalculator,
     onHandwritingStart: (StrokePoint) -> Unit,
     onHandwritingMove: (StrokePoint) -> Unit,
@@ -105,7 +108,7 @@ fun UnifiedGestureLayer(
         modifier = modifier
             .fillMaxSize()
             .zIndex(5f)
-            .pointerInput("unified_gestures", inputMode) {
+            .pointerInput("unified_gestures", inputMode, currentPenConfig) {
                 // HandwritingGestureHandler 인스턴스 생성 (pointerInput 스코프 내)
                 val handwritingHandler = HandwritingGestureHandler(positionCalculator)
 
@@ -117,42 +120,80 @@ fun UnifiedGestureLayer(
                     val isTouch = down.type == PointerType.Touch
 
                     when {
-                        // Case 1: 스타일러스 → 항상 손글씨 입력
+                        // Case 1: 스타일러스
                         isStylus -> {
-                            Log.d(
-                                "UnifiedGestureLayer",
-                                "[Stage 11] Stylus input detected at ${down.position}, " +
-                                    "InputMode=$inputMode. Handling with HandwritingGestureHandler"
-                            )
-                            // 손글씨 처리 로직 (Stage 11)
-                            // 1. 첫 포인트 처리
-                            val startPoint = handwritingHandler.createStrokePoint(down)
-                            onHandwritingStart(startPoint)
-                            down.consume()
+                            // Stage 22: PenType.ERASER 체크 - UI에서 지우개 선택 시에도 지우개 처리
+                            if (currentPenConfig.penType == PenType.ERASER) {
+                                Log.d(
+                                    "UnifiedGestureLayer",
+                                    "[Stage 22] Stylus input detected at ${down.position}, " +
+                                        "penType=ERASER (UI selected). Handling with eraser callbacks"
+                                )
+                                // 지우개 처리 (Case 2와 동일)
+                                onEraseMove(down.position)
+                                down.consume()
 
-                            // 2. 드래그 이벤트 루프
-                            var lastPosition = down.position
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val changes = event.changes
+                                var lastPosition = down.position
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val changes = event.changes
 
-                                if (changes.size > 1) {
-                                    onHandwritingEnd()
-                                    break
+                                    if (changes.size > 1) {
+                                        onEraseEnd()
+                                        break
+                                    }
+
+                                    val change = changes.firstOrNull() ?: break
+                                    if (handwritingHandler.isPointerUp(change)) {
+                                        onEraseEnd()
+                                        break
+                                    }
+
+                                    if (change.pressed) {
+                                        if (handwritingHandler.hasPositionChanged(lastPosition, change.position)) {
+                                            onEraseMove(change.position)
+                                            lastPosition = change.position
+                                            change.consume()
+                                        }
+                                    }
                                 }
+                            } else {
+                                // 손글씨 처리 (기존 로직)
+                                Log.d(
+                                    "UnifiedGestureLayer",
+                                    "[Stage 11] Stylus input detected at ${down.position}, " +
+                                        "InputMode=$inputMode. Handling with HandwritingGestureHandler"
+                                )
+                                // 손글씨 처리 로직 (Stage 11)
+                                // 1. 첫 포인트 처리
+                                val startPoint = handwritingHandler.createStrokePoint(down)
+                                onHandwritingStart(startPoint)
+                                down.consume()
 
-                                val change = changes.firstOrNull() ?: break
-                                if (handwritingHandler.isPointerUp(change)) {
-                                    onHandwritingEnd()
-                                    break
-                                }
+                                // 2. 드래그 이벤트 루프
+                                var lastPosition = down.position
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val changes = event.changes
 
-                                if (change.pressed) {
-                                    if (handwritingHandler.hasPositionChanged(lastPosition, change.position)) {
-                                        val movePoint = handwritingHandler.createStrokePoint(change)
-                                        onHandwritingMove(movePoint)
-                                        lastPosition = change.position
-                                        change.consume()
+                                    if (changes.size > 1) {
+                                        onHandwritingEnd()
+                                        break
+                                    }
+
+                                    val change = changes.firstOrNull() ?: break
+                                    if (handwritingHandler.isPointerUp(change)) {
+                                        onHandwritingEnd()
+                                        break
+                                    }
+
+                                    if (change.pressed) {
+                                        if (handwritingHandler.hasPositionChanged(lastPosition, change.position)) {
+                                            val movePoint = handwritingHandler.createStrokePoint(change)
+                                            onHandwritingMove(movePoint)
+                                            lastPosition = change.position
+                                            change.consume()
+                                        }
                                     }
                                 }
                             }

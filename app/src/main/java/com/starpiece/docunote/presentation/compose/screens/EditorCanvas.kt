@@ -385,6 +385,7 @@ fun EditorCanvas(
         var strokeStartBrush by remember { mutableStateOf<Brush?>(null) }
         UnifiedGestureLayer(
             inputMode = inputMode,
+            currentPenConfig = penConfig,
             positionCalculator = editorDependencies.positionCalculator,
             onEraseMove = { screenOffset ->
                 // Stage 21: 지우개 위치 업데이트
