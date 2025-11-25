@@ -47,8 +47,11 @@ import com.starpiece.docunote.presentation.compose.editor.layers.TextLayer
 import com.starpiece.docunote.presentation.compose.editor.layers.SelectionLayer
 import com.starpiece.docunote.presentation.compose.editor.layers.CursorLayer
 import com.starpiece.docunote.presentation.compose.editor.layers.InkLayer
-import com.starpiece.docunote.presentation.compose.editor.layers.TextGestureLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.UnifiedGestureLayer
 import com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuItem
+import com.starpiece.docunote.domain.layout.ViewportState
+import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
+import java.util.UUID
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.model.EditorState
 import com.starpiece.docunote.domain.editor.model.CursorPosition
@@ -62,7 +65,7 @@ import kotlinx.coroutines.flow.StateFlow
  * **InputMode Parameter**:
  * - EditorScreen에서 명시적으로 전달 (Required parameter)
  * - ViewModel에서 관리하지 않음 (UI-only state)
- * - InkLayer와 TextGestureLayer 조건부 렌더링에 사용
+ * - InkLayer와 UnifiedGestureLayer 조건부 렌더링에 사용
  *
  * **EditorViewModel 의존성 제거 (DOCUNOTE-74 Stage 8-2)**:
  * - EditorDependencies로 분해: layoutEngine, positionCalculator, textEditorEngine, renderingPipeline
@@ -79,9 +82,10 @@ import kotlinx.coroutines.flow.StateFlow
  *
  * - BasicTextField 키보드 입력 처리
  * - IME Composing Text 처리 (KISS 알고리즘 적용)
- * - 4개 레이어 통합 (TextLayer, SelectionLayer, InkLayer, CursorLayer)
+ * - 4개 렌더링 레이어 통합 (TextLayer, SelectionLayer, InkLayer, CursorLayer)
+ * - 통합 제스처 레이어 (UnifiedGestureLayer)
  * - HandwritingViewModel 통합
- * - Context Menu Long Press Gesture Detection
+ * - Context Menu 제스처 처리
  * - Z-Order 제어
  * - State 구독 및 자동 recomposition
  *
@@ -91,14 +95,14 @@ import kotlinx.coroutines.flow.StateFlow
  * - 단일 State 시스템
  * - Compose 네이티브 포커스 시스템
  *
- * ## Layer Z-Order (DOCUNOTE-88 Stage 59: ComposingTextLayer 제거)
+ * ## Layer Z-Order (DOCUNOTE-50 Stage 13: UnifiedGestureLayer 통합)
  *
  * - Z=-1: BasicTextField (off-screen, IME only)
  * - Z=0: TextLayer (텍스트 렌더링, Composing Text inline 포함)
  * - Z=1: SelectionLayer (선택 영역 하이라이트)
- * - Z=2: InkLayer (손글씨, InputMode.HandwritingInput 시)
+ * - Z=2: InkLayer (손글씨 렌더링)
  * - Z=3: CursorLayer (커서)
- * - Z=4: TextGestureLayer (터치 제스처, InputMode.TextInput 시)
+ * - Z=5: UnifiedGestureLayer (모든 입력 제스처 처리)
  *
  * @param textInputViewModel 텍스트 입력 ViewModel
  * @param document Document StateFlow (렌더링용)
@@ -117,7 +121,7 @@ import kotlinx.coroutines.flow.StateFlow
  *
  * @see com.starpiece.docunote.ui.editor.EditorScreen InputMode State 소유자
  * @see com.starpiece.docunote.ui.editor.layers.InkLayer 손글씨 레이어
- * @see com.starpiece.docunote.ui.editor.layers.TextGestureLayer 터치 제스처 레이어
+ * @see com.starpiece.docunote.presentation.compose.screens.layers.UnifiedGestureLayer 통합 제스처 레이어
  */
 @Composable
 fun EditorCanvas(
@@ -344,25 +348,122 @@ fun EditorCanvas(
             modifier = Modifier.fillMaxSize().zIndex(3f)
         )
 
-        // Stage 16-17, Stage 25: Z-Order 4 - TextGestureLayer (터치 제스처, 조건부 렌더링)
-        // Stage 25: TextInput 모드에서만 렌더링 (HandwritingInput 모드에서는 InkLayer가 Tap 처리)
-        // Stage 35: inputMode 파라미터 우선 사용
-        // Stage 38: inputMode를 TextGestureLayer에 명시적으로 전달
-        // Stage 27: anchorView 제거, onShowContextMenu 콜백 전달 (MVP → MVVM)
-        // Stage 8-1: paragraphViewModel 파라미터 추가
-        // DOCUNOTE-74 Stage 8-2: editorViewModel 제거, editorDependencies 사용
-        // DOCUNOTE-92 Stage 10: cursorViewModel 파라미터 추가
-        if (inputMode == com.starpiece.docunote.presentation.input.InputMode.TextInput) {
-            TextGestureLayer(
-                editorDependencies = editorDependencies,
-                paragraphViewModel = paragraphViewModel,
-                cursorViewModel = cursorViewModel,
-                inputMode = inputMode,
-                focusRequester = focusRequester,
-                onShowContextMenu = onShowContextMenu,
-                modifier = Modifier.zIndex(4f)
-            )
-        }
+        // DOCUNOTE-50 Stage 13: Z-Order 5 - UnifiedGestureLayer (통합 제스처 처리)
+        // - 스타일러스: 항상 손글씨 입력
+        // - 지우개: 항상 지우개 처리
+        // - 터치 + TextInput: 텍스트 제스처 (Tap, Long Press, Drag)
+        // - 터치 + HandwritingInput: 손글씨 입력 (터치 펜)
+        // Stage 13: 임시 Stroke 생성을 위한 상태 (Stage 14에서 개선 예정)
+        var currentStrokePoints by remember { mutableStateOf<MutableList<com.starpiece.docunote.domain.handwriting.model.StrokePoint>>(mutableListOf()) }
+        UnifiedGestureLayer(
+            inputMode = inputMode,
+            positionCalculator = editorDependencies.positionCalculator,
+            onHandwritingStart = { point ->
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorCanvas", "[Stage 13] onHandwritingStart: $point")
+                }
+                currentStrokePoints = mutableListOf(point)
+            },
+            onHandwritingMove = { point ->
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorCanvas", "[Stage 13] onHandwritingMove: $point")
+                }
+                currentStrokePoints = currentStrokePoints.apply { add(point) }
+            },
+            onHandwritingEnd = {
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorCanvas", "[Stage 13] onHandwritingEnd - points: ${currentStrokePoints.size}")
+                }
+                if (currentStrokePoints.isNotEmpty()) {
+                    val stroke = com.starpiece.docunote.domain.handwriting.model.Stroke(
+                        id = UUID.randomUUID().toString(),
+                        penType = renderingViewModel.penConfig.value.penType,
+                        color = renderingViewModel.penConfig.value.color,
+                        baseWidth = renderingViewModel.penConfig.value.baseWidth
+                    )
+                    // 포인트를 개별 추가 (Stroke의 addPoint 메서드 사용)
+                    currentStrokePoints.forEach { stroke.addPoint(it) }
+                    handwritingViewModel.addStroke(stroke)
+                    currentStrokePoints = mutableListOf()
+                }
+            },
+            onTextTap = { offset ->
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorCanvas", "[Stage 13] onTextTap: $offset")
+                }
+                val dpi = (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
+                val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
+                val tempViewportState = ViewportState(
+                    viewport = tempRect,
+                    dpi = dpi
+                )
+                cursorViewModel.setCursorByScreenTouch(
+                    screenX = offset.x,
+                    screenY = offset.y,
+                    viewportState = tempViewportState
+                )
+                focusRequester.requestFocus()
+            },
+            onTextLongPress = { offset ->
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorCanvas", "[Stage 13] onTextLongPress: $offset")
+                }
+                val dpi = (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
+                val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
+                val tempViewportState = ViewportState(
+                    viewport = tempRect,
+                    dpi = dpi
+                )
+                paragraphViewModel.startSelection(
+                    screenX = offset.x,
+                    screenY = offset.y,
+                    positionCalculator = editorDependencies.positionCalculator,
+                    viewportState = tempViewportState
+                )
+                val contextMenuItems = mutableListOf<ContextMenuItem>()
+                if (paragraphViewModel.canCopy()) {
+                    contextMenuItems.add(ContextMenuItem(
+                        id = "cut",
+                        title = "잘라내기",
+                        isEnabled = true,
+                        action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Cut
+                    ))
+                    contextMenuItems.add(ContextMenuItem(
+                        id = "copy",
+                        title = "복사",
+                        isEnabled = true,
+                        action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Copy
+                    ))
+                }
+                contextMenuItems.add(ContextMenuItem(
+                    id = "paste",
+                    title = "붙여넣기",
+                    isEnabled = true,
+                    action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Paste
+                ))
+                if (paragraphViewModel.canDelete()) {
+                    contextMenuItems.add(ContextMenuItem(
+                        id = "delete",
+                        title = "삭제",
+                        isEnabled = true,
+                        action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Delete
+                    ))
+                }
+                onShowContextMenu(offset, contextMenuItems)
+            },
+            onTextDrag = { offset ->
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorCanvas", "[Stage 13] onTextDrag: $offset")
+                }
+                // Stage 13: Drag 처리는 Stage 14에서 구현 예정
+            },
+            onTextDragEnd = {
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorCanvas", "[Stage 13] onTextDragEnd")
+                }
+            },
+            modifier = Modifier.zIndex(5f)
+        )
 
         // Stage 16: BasicTextField - Off-screen, IME only
         // - 화면 밖 위치 (offset(-1000.dp, -1000.dp))
@@ -445,18 +546,18 @@ fun EditorCanvas(
         )
     }
 
-    // Stage 16, Stage 25, Stage 35, Stage 59, Stage 62-1: Z-Order 검증 로그
+    // DOCUNOTE-50 Stage 13: Z-Order 검증 로그
     SideEffect {
         if (BuildConfig.DEBUG) {
-            Log.d("EditorCanvas", "[Stage 62 Debug] Z-Order verification:")
+            Log.d("EditorCanvas", "[Stage 13 Debug] Z-Order verification:")
             Log.d("EditorCanvas", "  - composingText='${textInputViewState.composingText}'")
             Log.d("EditorCanvas", "  - cursorPosition=${editorViewState.cursorPosition}")
             Log.d("EditorCanvas", "  - BasicTextField: zIndex=-1f (off-screen, IME only)")
             Log.d("EditorCanvas", "  - TextLayer: zIndex=0f (텍스트 렌더링 + Composing Text inline)")
             Log.d("EditorCanvas", "  - SelectionLayer: zIndex=1f (선택 영역 하이라이트)")
-            Log.d("EditorCanvas", "  - InkLayer: zIndex=2f (손글씨, InputMode=$inputMode, tapGesture=${inputMode == com.starpiece.docunote.presentation.input.InputMode.HandwritingInput})")
+            Log.d("EditorCanvas", "  - InkLayer: zIndex=2f (손글씨 렌더링)")
             Log.d("EditorCanvas", "  - CursorLayer: zIndex=3f (커서)")
-            Log.d("EditorCanvas", "  - TextGestureLayer: zIndex=4f (${if (inputMode == com.starpiece.docunote.presentation.input.InputMode.TextInput) "ACTIVE" else "DISABLED"}, 터치 제스처 처리)")
+            Log.d("EditorCanvas", "  - UnifiedGestureLayer: zIndex=5f (모든 입력 제스처 처리, InputMode=$inputMode)")
         }
     }
 }
