@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.input.InputMode
@@ -57,9 +59,11 @@ import com.starpiece.docunote.presentation.input.InputMode
  *
  * ## Stage별 구현
  *
- * - Stage 10 (현재): 기본 구조 및 입력 분기 로직
+ * - Stage 10: 기본 구조 및 입력 분기 로직
  * - Stage 11: HandwritingGestureHandler 구현 및 연결
- * - Stage 12: TextGestureHandler 구현 및 연결
+ * - Stage 12 (현재): TextGestureHandler 구현 및 연결
+ *   - onTextTap, onTextLongPress, onTextDrag, onTextDragEnd 콜백 추가
+ *   - TextInput 모드 및 기타 입력에서 TextGestureHandler.handleTextGestures() 호출
  * - Stage 13: EditorCanvas에 통합
  * - Stage 14: InkLayer 렌더링 전용 변경
  * - Stage 15: 정리 및 최종 테스트
@@ -69,10 +73,15 @@ import com.starpiece.docunote.presentation.input.InputMode
  * @param onHandwritingStart 손글씨 시작 콜백 (StrokePoint)
  * @param onHandwritingMove 손글씨 포인트 추가 콜백 (StrokePoint)
  * @param onHandwritingEnd 손글씨 종료 콜백
+ * @param onTextTap 텍스트 Tap 제스처 콜백 (Offset - 터치 위치)
+ * @param onTextLongPress 텍스트 Long Press 제스처 콜백 (Offset - Long Press 위치)
+ * @param onTextDrag 텍스트 Drag 제스처 콜백 (Offset - 현재 위치)
+ * @param onTextDragEnd 텍스트 Drag 종료 콜백
  * @param modifier 레이아웃 모디파이어
  *
  * @see com.starpiece.docunote.presentation.input.InputMode 입력 모드 정의
  * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas 상위 컴포저블
+ * @see TextGestureHandler 텍스트 제스처 처리
  */
 @Composable
 fun UnifiedGestureLayer(
@@ -81,6 +90,10 @@ fun UnifiedGestureLayer(
     onHandwritingStart: (StrokePoint) -> Unit,
     onHandwritingMove: (StrokePoint) -> Unit,
     onHandwritingEnd: () -> Unit,
+    onTextTap: (Offset) -> Unit,
+    onTextLongPress: (Offset) -> Unit,
+    onTextDrag: (Offset) -> Unit,
+    onTextDragEnd: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -184,10 +197,38 @@ fun UnifiedGestureLayer(
                         isTouch && inputMode == InputMode.TextInput -> {
                             Log.d(
                                 "UnifiedGestureLayer",
-                                "[Stage 11] Touch input (TextInput mode) detected at ${down.position}. " +
-                                    "Stage 12에서 TextGestureHandler로 처리 예정"
+                                "[Stage 12] Touch input (TextInput mode) detected at ${down.position}. " +
+                                    "Handling with TextGestureHandler"
                             )
-                            // Stage 12: textGestureHandler.handleGesture(down)
+                            with(TextGestureHandler) {
+                                handleTextGestures(
+                                    down = down,
+                                    onTap = { offset ->
+                                        if (BuildConfig.DEBUG) {
+                                            Log.d("UnifiedGestureLayer", "[Stage 12] TextGestureHandler.onTap: $offset")
+                                        }
+                                        onTextTap(offset)
+                                    },
+                                    onLongPress = { offset ->
+                                        if (BuildConfig.DEBUG) {
+                                            Log.d("UnifiedGestureLayer", "[Stage 12] TextGestureHandler.onLongPress: $offset")
+                                        }
+                                        onTextLongPress(offset)
+                                    },
+                                    onDrag = { offset ->
+                                        if (BuildConfig.DEBUG) {
+                                            Log.d("UnifiedGestureLayer", "[Stage 12] TextGestureHandler.onDrag: $offset")
+                                        }
+                                        onTextDrag(offset)
+                                    },
+                                    onDragEnd = {
+                                        if (BuildConfig.DEBUG) {
+                                            Log.d("UnifiedGestureLayer", "[Stage 12] TextGestureHandler.onDragEnd")
+                                        }
+                                        onTextDragEnd()
+                                    }
+                                )
+                            }
                         }
 
                         // Case 4: 터치 + HandwritingInput → 손글씨 입력
@@ -232,10 +273,39 @@ fun UnifiedGestureLayer(
                         else -> {
                             Log.d(
                                 "UnifiedGestureLayer",
-                                "[Stage 11] Other input type detected: ${down.type} at ${down.position}, " +
-                                    "InputMode=$inputMode. TextInput 모드로 기본 처리 (Stage 12)"
+                                "[Stage 12] Other input type detected: ${down.type} at ${down.position}, " +
+                                    "InputMode=$inputMode. Handling with TextGestureHandler (fallback)"
                             )
-                            // Stage 12: textGestureHandler.handleGesture(down)
+                            // Stage 12: TextGestureHandler로 기본 처리 (TextInput 모드 가정)
+                            with(TextGestureHandler) {
+                                handleTextGestures(
+                                    down = down,
+                                    onTap = { offset ->
+                                        if (BuildConfig.DEBUG) {
+                                            Log.d("UnifiedGestureLayer", "[Stage 12] TextGestureHandler.onTap (fallback): $offset")
+                                        }
+                                        onTextTap(offset)
+                                    },
+                                    onLongPress = { offset ->
+                                        if (BuildConfig.DEBUG) {
+                                            Log.d("UnifiedGestureLayer", "[Stage 12] TextGestureHandler.onLongPress (fallback): $offset")
+                                        }
+                                        onTextLongPress(offset)
+                                    },
+                                    onDrag = { offset ->
+                                        if (BuildConfig.DEBUG) {
+                                            Log.d("UnifiedGestureLayer", "[Stage 12] TextGestureHandler.onDrag (fallback): $offset")
+                                        }
+                                        onTextDrag(offset)
+                                    },
+                                    onDragEnd = {
+                                        if (BuildConfig.DEBUG) {
+                                            Log.d("UnifiedGestureLayer", "[Stage 12] TextGestureHandler.onDragEnd (fallback)")
+                                        }
+                                        onTextDragEnd()
+                                    }
+                                )
+                            }
                         }
                     }
                 }
