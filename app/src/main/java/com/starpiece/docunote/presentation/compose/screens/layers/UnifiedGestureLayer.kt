@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.input.InputMode
 
 /**
@@ -63,6 +65,10 @@ import com.starpiece.docunote.presentation.input.InputMode
  * - Stage 15: 정리 및 최종 테스트
  *
  * @param inputMode 현재 입력 모드 (TextInput, HandwritingInput)
+ * @param positionCalculator 화면 좌표 → EMU 좌표 변환기
+ * @param onHandwritingStart 손글씨 시작 콜백 (StrokePoint)
+ * @param onHandwritingMove 손글씨 포인트 추가 콜백 (StrokePoint)
+ * @param onHandwritingEnd 손글씨 종료 콜백
  * @param modifier 레이아웃 모디파이어
  *
  * @see com.starpiece.docunote.presentation.input.InputMode 입력 모드 정의
@@ -71,6 +77,10 @@ import com.starpiece.docunote.presentation.input.InputMode
 @Composable
 fun UnifiedGestureLayer(
     inputMode: InputMode,
+    positionCalculator: PositionCalculator,
+    onHandwritingStart: (StrokePoint) -> Unit,
+    onHandwritingMove: (StrokePoint) -> Unit,
+    onHandwritingEnd: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -78,6 +88,9 @@ fun UnifiedGestureLayer(
             .fillMaxSize()
             .zIndex(5f)
             .pointerInput("unified_gestures", inputMode) {
+                // HandwritingGestureHandler 인스턴스 생성 (pointerInput 스코프 내)
+                val handwritingHandler = HandwritingGestureHandler(positionCalculator)
+
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
 
@@ -90,28 +103,88 @@ fun UnifiedGestureLayer(
                         isStylus -> {
                             Log.d(
                                 "UnifiedGestureLayer",
-                                "[Stage 10] Stylus input detected at ${down.position}, " +
-                                    "InputMode=$inputMode. " +
-                                    "Stage 11에서 HandwritingGestureHandler로 처리 예정"
+                                "[Stage 11] Stylus input detected at ${down.position}, " +
+                                    "InputMode=$inputMode. Handling with HandwritingGestureHandler"
                             )
-                            // Stage 11: handwritingGestureHandler.handleGesture(down)
+                            // 손글씨 처리 로직 (Stage 11)
+                            // 1. 첫 포인트 처리
+                            val startPoint = handwritingHandler.createStrokePoint(down)
+                            onHandwritingStart(startPoint)
+                            down.consume()
+
+                            // 2. 드래그 이벤트 루프
+                            var lastPosition = down.position
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val changes = event.changes
+
+                                if (changes.size > 1) {
+                                    onHandwritingEnd()
+                                    break
+                                }
+
+                                val change = changes.firstOrNull() ?: break
+                                if (handwritingHandler.isPointerUp(change)) {
+                                    onHandwritingEnd()
+                                    break
+                                }
+
+                                if (change.pressed) {
+                                    if (handwritingHandler.hasPositionChanged(lastPosition, change.position)) {
+                                        val movePoint = handwritingHandler.createStrokePoint(change)
+                                        onHandwritingMove(movePoint)
+                                        lastPosition = change.position
+                                        change.consume()
+                                    }
+                                }
+                            }
                         }
 
-                        // Case 2: 지우개 → 항상 지우개 처리
+                        // Case 2: 지우개 → 항상 지우개 처리 (Stage 12)
                         isEraser -> {
                             Log.d(
                                 "UnifiedGestureLayer",
-                                "[Stage 10] Eraser input detected at ${down.position}. " +
-                                    "Stage 11에서 HandwritingGestureHandler로 처리 예정"
+                                "[Stage 11] Eraser input detected at ${down.position}. " +
+                                    "Stage 12에서 지우개 기능으로 처리 예정"
                             )
-                            // Stage 11: handwritingGestureHandler.handleEraserGesture(down)
+                            // Stage 12: 지우개 처리 로직
+                            // 현재는 손글씨와 동일하게 처리
+                            val startPoint = handwritingHandler.createStrokePoint(down)
+                            onHandwritingStart(startPoint)
+                            down.consume()
+
+                            var lastPosition = down.position
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val changes = event.changes
+
+                                if (changes.size > 1) {
+                                    onHandwritingEnd()
+                                    break
+                                }
+
+                                val change = changes.firstOrNull() ?: break
+                                if (handwritingHandler.isPointerUp(change)) {
+                                    onHandwritingEnd()
+                                    break
+                                }
+
+                                if (change.pressed) {
+                                    if (handwritingHandler.hasPositionChanged(lastPosition, change.position)) {
+                                        val movePoint = handwritingHandler.createStrokePoint(change)
+                                        onHandwritingMove(movePoint)
+                                        lastPosition = change.position
+                                        change.consume()
+                                    }
+                                }
+                            }
                         }
 
-                        // Case 3: 터치 + TextInput → 텍스트 제스처 처리
+                        // Case 3: 터치 + TextInput → 텍스트 제스처 처리 (Stage 12)
                         isTouch && inputMode == InputMode.TextInput -> {
                             Log.d(
                                 "UnifiedGestureLayer",
-                                "[Stage 10] Touch input (TextInput mode) detected at ${down.position}. " +
+                                "[Stage 11] Touch input (TextInput mode) detected at ${down.position}. " +
                                     "Stage 12에서 TextGestureHandler로 처리 예정"
                             )
                             // Stage 12: textGestureHandler.handleGesture(down)
@@ -121,19 +194,46 @@ fun UnifiedGestureLayer(
                         isTouch && inputMode == InputMode.HandwritingInput -> {
                             Log.d(
                                 "UnifiedGestureLayer",
-                                "[Stage 10] Touch input (HandwritingInput mode) detected at ${down.position}. " +
-                                    "Stage 11에서 HandwritingGestureHandler로 처리 예정"
+                                "[Stage 11] Touch input (HandwritingInput mode) detected at ${down.position}. " +
+                                    "Handling with HandwritingGestureHandler"
                             )
-                            // Stage 11: handwritingGestureHandler.handleGesture(down)
+                            val startPoint = handwritingHandler.createStrokePoint(down)
+                            onHandwritingStart(startPoint)
+                            down.consume()
+
+                            var lastPosition = down.position
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val changes = event.changes
+
+                                if (changes.size > 1) {
+                                    onHandwritingEnd()
+                                    break
+                                }
+
+                                val change = changes.firstOrNull() ?: break
+                                if (handwritingHandler.isPointerUp(change)) {
+                                    onHandwritingEnd()
+                                    break
+                                }
+
+                                if (change.pressed) {
+                                    if (handwritingHandler.hasPositionChanged(lastPosition, change.position)) {
+                                        val movePoint = handwritingHandler.createStrokePoint(change)
+                                        onHandwritingMove(movePoint)
+                                        lastPosition = change.position
+                                        change.consume()
+                                    }
+                                }
+                            }
                         }
 
                         // Case 5: 기타 입력 (마우스, 펜 시뮬레이터 등)
                         else -> {
                             Log.d(
                                 "UnifiedGestureLayer",
-                                "[Stage 10] Other input type detected: ${down.type} at ${down.position}, " +
-                                    "InputMode=$inputMode. " +
-                                    "TextInput 모드로 기본 처리"
+                                "[Stage 11] Other input type detected: ${down.type} at ${down.position}, " +
+                                    "InputMode=$inputMode. TextInput 모드로 기본 처리 (Stage 12)"
                             )
                             // Stage 12: textGestureHandler.handleGesture(down)
                         }
@@ -144,3 +244,4 @@ fun UnifiedGestureLayer(
         // 렌더링 레이어는 Stage 13에서 통합
     }
 }
+
