@@ -328,14 +328,15 @@ fun EditorCanvas(
         // DOCUNOTE-88 Stage 59: ComposingTextLayer 제거
         // Composing Text는 이제 TextLayer에서 inline으로 렌더링됨 (Stage 57-58 완료)
 
-        // Stage 2, Stage 28: Z-Order 2 - InkLayer (손글씨, HandwritingViewModel 통합)
-        // Stage 28: detectTapGestures 제거 - 손글씨 입력 복구 (Stage 25 롤백)
-        // Stage 35: inputMode 파라미터 우선 사용
-        // Stage 51 (DOCUNOTE-51): 지우개 모드 입력 처리 추가
+        // DOCUNOTE-50 Stage 14: Z-Order 2 - InkLayer 렌더링 전용으로 변경
+        // Stage 14: 입력 처리 제거, liveStroke와 eraserPosition을 파라미터로 받음
+        // 렌더링만 담당 (입력 처리는 UnifiedGestureLayer에서 담당)
+        var liveStroke by remember { mutableStateOf<androidx.ink.strokes.Stroke?>(null) }
+        var eraserPosition by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
+
         InkLayer(
-            inputMode = inputMode,
-            handwritingViewModel = handwritingViewModel,
-            positionCalculator = editorDependencies.positionCalculator,
+            liveStroke = liveStroke,
+            eraserPosition = eraserPosition,
             currentPenConfig = renderingViewModel.penConfig.collectAsState().value,
             modifier = Modifier.fillMaxSize().zIndex(2f)
         )
@@ -348,12 +349,13 @@ fun EditorCanvas(
             modifier = Modifier.fillMaxSize().zIndex(3f)
         )
 
-        // DOCUNOTE-50 Stage 13: Z-Order 5 - UnifiedGestureLayer (통합 제스처 처리)
+        // DOCUNOTE-50 Stage 13-14: Z-Order 5 - UnifiedGestureLayer (통합 제스처 처리)
         // - 스타일러스: 항상 손글씨 입력
         // - 지우개: 항상 지우개 처리
         // - 터치 + TextInput: 텍스트 제스처 (Tap, Long Press, Drag)
         // - 터치 + HandwritingInput: 손글씨 입력 (터치 펜)
-        // Stage 13: 임시 Stroke 생성을 위한 상태 (Stage 14에서 개선 예정)
+        // Stage 13: 임시 Stroke 생성을 위한 상태
+        // Stage 14: liveStroke와 eraserPosition 콜백 추가
         var currentStrokePoints by remember { mutableStateOf<MutableList<com.starpiece.docunote.domain.handwriting.model.StrokePoint>>(mutableListOf()) }
         UnifiedGestureLayer(
             inputMode = inputMode,
