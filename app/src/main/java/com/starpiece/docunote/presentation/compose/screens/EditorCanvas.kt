@@ -36,6 +36,10 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.ink.brush.InputToolType
+import androidx.ink.strokes.MutableStrokeInputBatch
+import androidx.ink.strokes.Stroke as InkStroke
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.application.viewmodel.CursorViewModel
@@ -51,6 +55,8 @@ import com.starpiece.docunote.presentation.compose.screens.layers.UnifiedGesture
 import com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuItem
 import com.starpiece.docunote.domain.layout.ViewportState
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
+import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.presentation.handwriting.compose.BrushFactory
 import java.util.UUID
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.model.EditorState
@@ -328,16 +334,28 @@ fun EditorCanvas(
         // DOCUNOTE-88 Stage 59: ComposingTextLayer 제거
         // Composing Text는 이제 TextLayer에서 inline으로 렌더링됨 (Stage 57-58 완료)
 
-        // DOCUNOTE-50 Stage 14: Z-Order 2 - InkLayer 렌더링 전용으로 변경
+        // DOCUNOTE-50 Stage 16: Z-Order 2 - InkLayer 렌더링 전용으로 변경
         // Stage 14: 입력 처리 제거, liveStroke와 eraserPosition을 파라미터로 받음
         // 렌더링만 담당 (입력 처리는 UnifiedGestureLayer에서 담당)
-        var liveStroke by remember { mutableStateOf<androidx.ink.strokes.Stroke?>(null) }
+        // Stage 16: liveStroke 실시간 업데이트 구현 (MutableStrokeInputBatch 사용)
+        var liveStroke by remember { mutableStateOf<InkStroke?>(null) }
         var eraserPosition by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
+
+        // Stage 16: 실시간 렌더링을 위한 상태 관리
+        var currentInputBatch by remember { mutableStateOf<MutableStrokeInputBatch?>(null) }
+        var strokeStartTime by remember { mutableLongStateOf(0L) }
+
+        // Stage 16: Brush 생성 (penConfig 변화 시 재생성)
+        val penConfig by renderingViewModel.penConfig.collectAsState()
+        val currentBrush = remember(penConfig) {
+            val widthPixel = CoordinateSystem.pointToPixel(penConfig.baseWidth, dpi)
+            BrushFactory.createBrush(penConfig.penType, penConfig.color, widthPixel)
+        }
 
         InkLayer(
             liveStroke = liveStroke,
             eraserPosition = eraserPosition,
-            currentPenConfig = renderingViewModel.penConfig.collectAsState().value,
+            currentPenConfig = penConfig,
             modifier = Modifier.fillMaxSize().zIndex(2f)
         )
 
@@ -362,20 +380,75 @@ fun EditorCanvas(
             positionCalculator = editorDependencies.positionCalculator,
             onHandwritingStart = { point ->
                 if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 13] onHandwritingStart: $point")
+                    Log.d("EditorCanvas", "[Stage 16] onHandwritingStart: $point")
                 }
+                // Domain 모델 StrokePoint 저장
                 currentStrokePoints = mutableListOf(point)
+
+                // Stage 16: 실시간 렌더링 시작
+                strokeStartTime = System.currentTimeMillis()
+                currentInputBatch = MutableStrokeInputBatch()
+
+                // StrokePoint (EMU) -> StrokeInput (Pixel) 변환
+                val pixelX = CoordinateSystem.emuToPixel(point.x, dpi)
+                val pixelY = CoordinateSystem.emuToPixel(point.y, dpi)
+
+                currentInputBatch?.addOrThrow(
+                    type = InputToolType.STYLUS,
+                    x = pixelX,
+                    y = pixelY,
+                    elapsedTimeMillis = 0L,
+                    pressure = point.pressure
+                )
+
+                // InkStroke 생성 및 liveStroke 업데이트
+                currentInputBatch?.let { batch ->
+                    liveStroke = InkStroke(currentBrush, batch)
+                    if (BuildConfig.DEBUG) {
+                        Log.d("EditorCanvas", "[Stage 16] liveStroke created at start")
+                    }
+                }
             },
             onHandwritingMove = { point ->
                 if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 13] onHandwritingMove: $point")
+                    Log.d("EditorCanvas", "[Stage 16] onHandwritingMove: $point")
                 }
+                // Domain 모델 StrokePoint 저장
                 currentStrokePoints = currentStrokePoints.apply { add(point) }
+
+                // Stage 16: 실시간 렌더링 업데이트
+                val elapsed = System.currentTimeMillis() - strokeStartTime
+
+                // StrokePoint (EMU) -> StrokeInput (Pixel) 변환
+                val pixelX = CoordinateSystem.emuToPixel(point.x, dpi)
+                val pixelY = CoordinateSystem.emuToPixel(point.y, dpi)
+
+                currentInputBatch?.addOrThrow(
+                    type = InputToolType.STYLUS,
+                    x = pixelX,
+                    y = pixelY,
+                    elapsedTimeMillis = elapsed,
+                    pressure = point.pressure
+                )
+
+                // InkStroke 재생성 및 liveStroke 업데이트
+                currentInputBatch?.let { batch ->
+                    liveStroke = InkStroke(currentBrush, batch)
+                    if (BuildConfig.DEBUG) {
+                        Log.d("EditorCanvas", "[Stage 16] liveStroke updated (move)")
+                    }
+                }
             },
             onHandwritingEnd = {
                 if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 13] onHandwritingEnd - points: ${currentStrokePoints.size}")
+                    Log.d("EditorCanvas", "[Stage 16] onHandwritingEnd - points: ${currentStrokePoints.size}")
                 }
+                // Stage 16: 실시간 렌더링 클리어
+                liveStroke = null
+                currentInputBatch = null
+                strokeStartTime = 0L
+
+                // 완성된 스트로크 저장
                 if (currentStrokePoints.isNotEmpty()) {
                     val stroke = com.starpiece.docunote.domain.handwriting.model.Stroke(
                         id = UUID.randomUUID().toString(),
@@ -387,6 +460,9 @@ fun EditorCanvas(
                     currentStrokePoints.forEach { stroke.addPoint(it) }
                     handwritingViewModel.addStroke(stroke)
                     currentStrokePoints = mutableListOf()
+                    if (BuildConfig.DEBUG) {
+                        Log.d("EditorCanvas", "[Stage 16] Stroke saved and liveStroke cleared")
+                    }
                 }
             },
             onTextTap = { offset ->
