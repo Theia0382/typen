@@ -379,6 +379,12 @@ fun EditorCanvas(
             inputMode = inputMode,
             positionCalculator = editorDependencies.positionCalculator,
             onHandwritingStart = { point ->
+                // Stage 17: Pressure 디버그 로그
+                Log.d("PressureDebug", "=== STROKE START ===")
+                Log.d("PressureDebug", "StrokePoint.pressure = ${point.pressure}")
+                Log.d("PressureDebug", "penType = ${renderingViewModel.penConfig.value.penType}")
+                Log.d("PressureDebug", "baseWidth = ${renderingViewModel.penConfig.value.baseWidth}")
+
                 if (BuildConfig.DEBUG) {
                     Log.d("EditorCanvas", "[Stage 16] onHandwritingStart: $point")
                 }
@@ -410,6 +416,11 @@ fun EditorCanvas(
                 }
             },
             onHandwritingMove = { point ->
+                // Stage 17: Pressure 디버그 로그 (10번째마다 출력하여 로그 폭주 방지)
+                if (currentStrokePoints.size % 10 == 0) {
+                    Log.d("PressureDebug", "Move[${currentStrokePoints.size}] pressure=${point.pressure}")
+                }
+
                 if (BuildConfig.DEBUG) {
                     Log.d("EditorCanvas", "[Stage 16] onHandwritingMove: $point")
                 }
@@ -440,6 +451,9 @@ fun EditorCanvas(
                 }
             },
             onHandwritingEnd = {
+                // Stage 17: Pressure 디버그 로그
+                Log.d("PressureDebug", "=== STROKE END === (total points: ${currentStrokePoints.size})")
+
                 if (BuildConfig.DEBUG) {
                     Log.d("EditorCanvas", "[Stage 16] onHandwritingEnd - points: ${currentStrokePoints.size}")
                 }
