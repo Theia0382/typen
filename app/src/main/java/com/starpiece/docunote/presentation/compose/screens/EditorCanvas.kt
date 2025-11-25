@@ -38,6 +38,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.ink.brush.InputToolType
+import androidx.ink.brush.Brush
 import androidx.ink.strokes.MutableStrokeInputBatch
 import androidx.ink.strokes.Stroke as InkStroke
 import com.starpiece.docunote.BuildConfig
@@ -349,7 +350,10 @@ fun EditorCanvas(
         val penConfig by renderingViewModel.penConfig.collectAsState()
         val currentBrush = remember(penConfig) {
             val widthPixel = CoordinateSystem.pointToPixel(penConfig.baseWidth, dpi)
-            BrushFactory.createBrush(penConfig.penType, penConfig.color, widthPixel)
+            val brush = BrushFactory.createBrush(penConfig.penType, penConfig.color, widthPixel)
+            // 디버그 로그: 실시간 렌더링 Brush
+            Log.d("BrushDebug", "[LIVE] penConfig.baseWidth=${penConfig.baseWidth}, dpi=$dpi, widthPixel=$widthPixel, brush.size=${brush.size}")
+            brush
         }
 
         InkLayer(
@@ -375,15 +379,31 @@ fun EditorCanvas(
         // Stage 13: 임시 Stroke 생성을 위한 상태
         // Stage 14: liveStroke와 eraserPosition 콜백 추가
         var currentStrokePoints by remember { mutableStateOf<MutableList<com.starpiece.docunote.domain.handwriting.model.StrokePoint>>(mutableListOf()) }
+        // Stage 18: 스트로크 시작 시점의 penConfig 저장 (펜 업 시 동일한 값 사용)
+        var strokeStartPenConfig by remember { mutableStateOf<com.starpiece.docunote.domain.handwriting.model.PenConfig?>(null) }
+        // Stage 19: 스트로크 시작 시점의 Brush 저장 (실시간 렌더링 일관성)
+        var strokeStartBrush by remember { mutableStateOf<Brush?>(null) }
         UnifiedGestureLayer(
             inputMode = inputMode,
             positionCalculator = editorDependencies.positionCalculator,
             onHandwritingStart = { point ->
+                // Stage 20: StateFlow에서 직접 최신 PenConfig 읽기 (recomposition 타이밍 문제 해결)
+                val latestPenConfig = renderingViewModel.penConfig.value
+                strokeStartPenConfig = latestPenConfig
+
+                // Stage 20: 최신 PenConfig로 Brush 새로 생성 (stale currentBrush 참조 대신)
+                val widthPixel = CoordinateSystem.pointToPixel(latestPenConfig.baseWidth, dpi)
+                strokeStartBrush = BrushFactory.createBrush(
+                    latestPenConfig.penType,
+                    latestPenConfig.color,
+                    widthPixel
+                )
+
                 // Stage 17: Pressure 디버그 로그
                 Log.d("PressureDebug", "=== STROKE START ===")
                 Log.d("PressureDebug", "StrokePoint.pressure = ${point.pressure}")
-                Log.d("PressureDebug", "penType = ${renderingViewModel.penConfig.value.penType}")
-                Log.d("PressureDebug", "baseWidth = ${renderingViewModel.penConfig.value.baseWidth}")
+                Log.d("PressureDebug", "penType = ${latestPenConfig.penType}")
+                Log.d("PressureDebug", "baseWidth = ${latestPenConfig.baseWidth}")
 
                 if (BuildConfig.DEBUG) {
                     Log.d("EditorCanvas", "[Stage 16] onHandwritingStart: $point")
@@ -409,7 +429,7 @@ fun EditorCanvas(
 
                 // InkStroke 생성 및 liveStroke 업데이트
                 currentInputBatch?.let { batch ->
-                    liveStroke = InkStroke(currentBrush, batch)
+                    liveStroke = InkStroke(strokeStartBrush ?: currentBrush, batch)
                     if (BuildConfig.DEBUG) {
                         Log.d("EditorCanvas", "[Stage 16] liveStroke created at start")
                     }
@@ -444,7 +464,7 @@ fun EditorCanvas(
 
                 // InkStroke 재생성 및 liveStroke 업데이트
                 currentInputBatch?.let { batch ->
-                    liveStroke = InkStroke(currentBrush, batch)
+                    liveStroke = InkStroke(strokeStartBrush ?: currentBrush, batch)
                     if (BuildConfig.DEBUG) {
                         Log.d("EditorCanvas", "[Stage 16] liveStroke updated (move)")
                     }
@@ -462,18 +482,23 @@ fun EditorCanvas(
                 currentInputBatch = null
                 strokeStartTime = 0L
 
-                // 완성된 스트로크 저장
-                if (currentStrokePoints.isNotEmpty()) {
+                // 완성된 스트로크 저장 (Stage 18: 스트로크 시작 시점의 penConfig 사용)
+                if (currentStrokePoints.isNotEmpty() && strokeStartPenConfig != null) {
+                    val savedPenConfig = strokeStartPenConfig!!
+                    // 디버그 로그: 펜 업 시 저장되는 baseWidth (시작 시점 값)
+                    Log.d("BrushDebug", "[SAVE] strokeStartPenConfig.baseWidth=${savedPenConfig.baseWidth}, penType=${savedPenConfig.penType}")
                     val stroke = com.starpiece.docunote.domain.handwriting.model.Stroke(
                         id = UUID.randomUUID().toString(),
-                        penType = renderingViewModel.penConfig.value.penType,
-                        color = renderingViewModel.penConfig.value.color,
-                        baseWidth = renderingViewModel.penConfig.value.baseWidth
+                        penType = savedPenConfig.penType,
+                        color = savedPenConfig.color,
+                        baseWidth = savedPenConfig.baseWidth
                     )
                     // 포인트를 개별 추가 (Stroke의 addPoint 메서드 사용)
                     currentStrokePoints.forEach { stroke.addPoint(it) }
                     handwritingViewModel.addStroke(stroke)
                     currentStrokePoints = mutableListOf()
+                    strokeStartPenConfig = null  // Stage 18: 초기화
+                    strokeStartBrush = null  // Stage 19: 초기화
                     if (BuildConfig.DEBUG) {
                         Log.d("EditorCanvas", "[Stage 16] Stroke saved and liveStroke cleared")
                     }
