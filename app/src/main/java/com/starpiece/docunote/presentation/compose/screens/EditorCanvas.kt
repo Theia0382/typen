@@ -62,6 +62,7 @@ import java.util.UUID
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.model.EditorState
 import com.starpiece.docunote.domain.editor.model.CursorPosition
+import com.starpiece.docunote.presentation.compose.selection.SelectionState
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -562,7 +563,7 @@ fun EditorCanvas(
             },
             onTextLongPress = { offset ->
                 if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 13] onTextLongPress: $offset")
+                    Log.d("EditorCanvas", "[Stage 2] onTextLongPress: $offset")
                 }
                 val dpi = (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
                 val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
@@ -576,46 +577,68 @@ fun EditorCanvas(
                     positionCalculator = editorDependencies.positionCalculator,
                     viewportState = tempViewportState
                 )
-                val contextMenuItems = mutableListOf<ContextMenuItem>()
-                if (paragraphViewModel.canCopy()) {
-                    contextMenuItems.add(ContextMenuItem(
-                        id = "cut",
-                        title = "잘라내기",
-                        isEnabled = true,
-                        action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Cut
-                    ))
-                    contextMenuItems.add(ContextMenuItem(
-                        id = "copy",
-                        title = "복사",
-                        isEnabled = true,
-                        action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Copy
-                    ))
-                }
-                contextMenuItems.add(ContextMenuItem(
-                    id = "paste",
-                    title = "붙여넣기",
-                    isEnabled = true,
-                    action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Paste
-                ))
-                if (paragraphViewModel.canDelete()) {
-                    contextMenuItems.add(ContextMenuItem(
-                        id = "delete",
-                        title = "삭제",
-                        isEnabled = true,
-                        action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Delete
-                    ))
-                }
-                onShowContextMenu(offset, contextMenuItems)
             },
             onTextDrag = { offset ->
                 if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 13] onTextDrag: $offset")
+                    Log.d("EditorCanvas", "[Stage 1] onTextDrag: $offset")
                 }
-                // Stage 13: Drag 처리는 Stage 14에서 구현 예정
+                val dpi = (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
+                val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
+                val tempViewportState = ViewportState(
+                    viewport = tempRect,
+                    dpi = dpi
+                )
+                paragraphViewModel.updateSelection(
+                    screenX = offset.x,
+                    screenY = offset.y,
+                    positionCalculator = editorDependencies.positionCalculator,
+                    viewportState = tempViewportState
+                )
             },
             onTextDragEnd = {
                 if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 13] onTextDragEnd")
+                    Log.d("EditorCanvas", "[Stage 2] onTextDragEnd")
+                }
+
+                // Selection이 있는 경우에만 Context Menu 표시
+                val currentSelection = paragraphViewModel.selectionStateFlow.value
+                if (currentSelection is SelectionState.Range) {
+                    val contextMenuItems = mutableListOf<ContextMenuItem>()
+                    if (paragraphViewModel.canCopy()) {
+                        contextMenuItems.add(ContextMenuItem(
+                            id = "cut",
+                            title = "잘라내기",
+                            isEnabled = true,
+                            action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Cut
+                        ))
+                        contextMenuItems.add(ContextMenuItem(
+                            id = "copy",
+                            title = "복사",
+                            isEnabled = true,
+                            action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Copy
+                        ))
+                    }
+                    contextMenuItems.add(ContextMenuItem(
+                        id = "paste",
+                        title = "붙여넣기",
+                        isEnabled = true,
+                        action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Paste
+                    ))
+                    if (paragraphViewModel.canDelete()) {
+                        contextMenuItems.add(ContextMenuItem(
+                            id = "delete",
+                            title = "삭제",
+                            isEnabled = true,
+                            action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Delete
+                        ))
+                    }
+
+                    // Context Menu 위치: Selection bounds 상단 중앙
+                    val menuPosition = Offset(
+                        currentSelection.bounds.centerX(),
+                        currentSelection.bounds.top
+                    )
+                    onShowContextMenu(menuPosition, contextMenuItems)
                 }
             },
             modifier = Modifier.zIndex(5f)
