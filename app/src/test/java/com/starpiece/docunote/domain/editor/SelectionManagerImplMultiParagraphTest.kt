@@ -57,9 +57,9 @@ class SelectionManagerImplMultiParagraphTest {
         paragraph3.addElement(Run(text = "Android App"))
 
         // Section에 Paragraph 추가
-        paragraph1.parentSection = section
-        paragraph2.parentSection = section
-        paragraph3.parentSection = section
+        section.addParagraph(paragraph1)
+        section.addParagraph(paragraph2)
+        section.addParagraph(paragraph3)
 
         allParagraphs = listOf(paragraph1, paragraph2, paragraph3)
     }
@@ -113,6 +113,11 @@ class SelectionManagerImplMultiParagraphTest {
 
     @Test
     fun testSetSelectionMulti() {
+        // 멀티 선택 설정 전 Paragraph 텍스트 검증
+        assertEquals("Hello World", paragraph1.getText(), "paragraph1 should have correct text")
+        assertEquals("Kotlin Test", paragraph2.getText(), "paragraph2 should have correct text")
+        assertEquals("Android App", paragraph3.getText(), "paragraph3 should have correct text")
+
         // 멀티 선택 설정
         selectionManager.setSelectionMulti(
             startParagraph = paragraph1,
@@ -356,5 +361,227 @@ class SelectionManagerImplMultiParagraphTest {
         val selectedText = selection.getSelectedText()
         // 텍스트가 비어있지 않은지 확인
         assertTrue(selectedText.isNotEmpty(), "Selected text should not be empty")
+    }
+
+    // ========== DOCUNOTE-35 Stage 6: 멀티 Paragraph 편집 연산 테스트 ==========
+
+    // ========== copyMultiSelection() 테스트 ==========
+
+    @Test
+    fun testCopyMultiSelectionWithoutSelection() {
+        val copied = selectionManager.copyMultiSelection()
+        assertNull(copied)
+    }
+
+    @Test
+    fun testCopyMultiSelectionSimple() {
+        // paragraph1: "Hello World" (11자), paragraph2: "Kotlin Test" (11자)
+        // 선택: paragraph1[6] ~ paragraph2[6]
+        // 기대: "World\nKotli"
+        assertEquals("Hello World", paragraph1.getText(), "paragraph1 text should be 'Hello World'")
+        assertEquals("Kotlin Test", paragraph2.getText(), "paragraph2 text should be 'Kotlin Test'")
+
+        selectionManager.setSelectionMulti(
+            startParagraph = paragraph1,
+            startOffset = 6,  // "World" 이후부터
+            endParagraph = paragraph2,
+            endOffset = 6,    // "Kotli"까지
+            documentParagraphs = allParagraphs
+        )
+
+        val copied = selectionManager.copyMultiSelection()
+        assertNotNull(copied)
+        assertTrue(copied.contains("World"), "Should contain 'World'")
+        assertTrue(copied.contains("Kotli"), "Should contain 'Kotli'")
+        assertTrue(copied.contains("\n"), "Should contain newline")
+    }
+
+    @Test
+    fun testCopyMultiSelectionFull() {
+        // paragraph1 전체 + paragraph2 전체
+        selectionManager.setSelectionMulti(
+            startParagraph = paragraph1,
+            startOffset = 0,
+            endParagraph = paragraph2,
+            endOffset = 11,  // 전체
+            documentParagraphs = allParagraphs
+        )
+
+        val copied = selectionManager.copyMultiSelection()
+        assertNotNull(copied)
+        assertEquals(copied, "Hello World\nKotlin Test")
+    }
+
+    @Test
+    fun testCopyMultiSelectionMultipleParagraphs() {
+        // paragraph1[6] ~ paragraph3[3]
+        // 기대: "World\nKotlin Test\nAnd"
+        selectionManager.setSelectionMulti(
+            startParagraph = paragraph1,
+            startOffset = 6,
+            endParagraph = paragraph3,
+            endOffset = 3,
+            documentParagraphs = allParagraphs
+        )
+
+        val copied = selectionManager.copyMultiSelection()
+        assertNotNull(copied)
+        assertTrue(copied.contains("World"), "Should contain 'World'")
+        assertTrue(copied.contains("Kotlin Test"), "Should contain full paragraph2")
+        assertTrue(copied.contains("And"), "Should contain 'And'")
+    }
+
+    // ========== getSelectedTextV2() 테스트 ==========
+
+    @Test
+    fun testGetSelectedTextV2WithoutSelection() {
+        val text = selectionManager.getSelectedTextV2()
+        assertNull(text)
+    }
+
+    @Test
+    fun testGetSelectedTextV2WithSingleSelection() {
+        // 단일 선택
+        val bounds = Rectangle2D(10f, 20f, 100f, 30f)
+        selectionManager.transitionToRange(paragraph1, 0, 5, bounds)
+
+        val text = selectionManager.getSelectedTextV2()
+        assertNotNull(text)
+        assertEquals(text, "Hello")
+    }
+
+    @Test
+    fun testGetSelectedTextV2WithMultiSelection() {
+        // 멀티 선택
+        selectionManager.setSelectionMulti(
+            startParagraph = paragraph1,
+            startOffset = 6,
+            endParagraph = paragraph2,
+            endOffset = 6,
+            documentParagraphs = allParagraphs
+        )
+
+        val text = selectionManager.getSelectedTextV2()
+        assertNotNull(text)
+        assertTrue(text.contains("World"), "Should contain 'World'")
+        assertTrue(text.contains("Kotli"), "Should contain 'Kotli'")
+    }
+
+    // ========== applyFormatToMultiSelection() 테스트 ==========
+
+    @Test
+    fun testApplyFormatToMultiSelectionWithoutSelection() {
+        val format = com.starpiece.docunote.domain.document.model.TextFormat(bold = true)
+        val success = selectionManager.applyFormatToMultiSelection(format)
+        assertFalse(success)
+    }
+
+    @Test
+    fun testApplyFormatToMultiSelectionSimple() {
+        // 멀티 선택 설정
+        selectionManager.setSelectionMulti(
+            startParagraph = paragraph1,
+            startOffset = 0,
+            endParagraph = paragraph2,
+            endOffset = 11,
+            documentParagraphs = allParagraphs
+        )
+
+        // 서식 적용
+        val format = com.starpiece.docunote.domain.document.model.TextFormat(bold = true)
+        val success = selectionManager.applyFormatToMultiSelection(format)
+        assertTrue(success)
+
+        // TextEditorEngine에 applyFormatToRange 호출 확인
+        verify(exactly = 2) { textEditorEngine.applyFormatToRange(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun testApplyFormatToMultiSelectionMultipleParagraphs() {
+        // 멀티 선택: 3개 Paragraph
+        selectionManager.setSelectionMulti(
+            startParagraph = paragraph1,
+            startOffset = 5,
+            endParagraph = paragraph3,
+            endOffset = 5,
+            documentParagraphs = allParagraphs
+        )
+
+        val format = com.starpiece.docunote.domain.document.model.TextFormat(italic = true)
+        val success = selectionManager.applyFormatToMultiSelection(format)
+        assertTrue(success)
+
+        // 3개 Paragraph에 각각 적용
+        verify(exactly = 3) { textEditorEngine.applyFormatToRange(any(), any(), any(), any()) }
+    }
+
+    // ========== deleteMultiSelection() 테스트 ==========
+
+    @Test
+    fun testDeleteMultiSelectionWithoutSelection() {
+        val success = selectionManager.deleteMultiSelection()
+        assertFalse(success)
+    }
+
+    @Test
+    fun testDeleteMultiSelectionSimple() {
+        // 삭제 전 상태
+        assertEquals(paragraph1.getText(), "Hello World")
+        assertEquals(paragraph2.getText(), "Kotlin Test")
+
+        // 멀티 선택: paragraph1[5] ~ paragraph2[6]
+        selectionManager.setSelectionMulti(
+            startParagraph = paragraph1,
+            startOffset = 5,   // " "부터
+            endParagraph = paragraph2,
+            endOffset = 6,     // "Kotli"까지
+            documentParagraphs = allParagraphs
+        )
+
+        val success = selectionManager.deleteMultiSelection()
+        assertTrue(success)
+
+        // TextEditorEngine의 메서드가 호출되었는지 확인
+        verify { textEditorEngine.deleteRange(paragraph1, 5, 11) }  // "Hello" 남음
+        verify { textEditorEngine.deleteRange(paragraph2, 0, 6) }   // "n Test" 남음
+    }
+
+    @Test
+    fun testDeleteMultiSelectionClears() {
+        // 멀티 선택 설정
+        selectionManager.setSelectionMulti(
+            startParagraph = paragraph1,
+            startOffset = 0,
+            endParagraph = paragraph2,
+            endOffset = 5,
+            documentParagraphs = allParagraphs
+        )
+
+        assertTrue(selectionManager.isMultiParagraphSelection())
+
+        // 삭제
+        selectionManager.deleteMultiSelection()
+
+        // 선택 해제되었는지 확인
+        assertFalse(selectionManager.isMultiParagraphSelection())
+        assertFalse(selectionManager.hasSelection())
+    }
+
+    @Test
+    fun testDeleteMultiSelectionMoveCursor() {
+        // 멀티 선택 설정
+        selectionManager.setSelectionMulti(
+            startParagraph = paragraph1,
+            startOffset = 3,
+            endParagraph = paragraph2,
+            endOffset = 5,
+            documentParagraphs = allParagraphs
+        )
+
+        // 삭제
+        selectionManager.deleteMultiSelection()
+
+        // 커서 위치 이동 확인
+        verify { textEditorEngine.setCursorPosition(any()) }
     }
 }

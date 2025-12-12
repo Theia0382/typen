@@ -696,6 +696,200 @@ class SelectionManagerImpl(
         return emptyList()
     }
 
+    // ========== DOCUNOTE-35 Stage 6: 멀티 Paragraph 선택 편집 연산 ==========
+
+    /**
+     * 멀티 Paragraph 선택 삭제 (DOCUNOTE-35 Stage 6)
+     *
+     * 선택된 여러 Paragraph의 텍스트를 삭제하고 Paragraph를 병합합니다.
+     *
+     * 알고리즘:
+     * 1. 시작 Paragraph: startOffset부터 끝까지 삭제
+     * 2. 중간 Paragraphs: 전체 삭제 및 문서에서 제거
+     * 3. 끝 Paragraph: 처음부터 endOffset까지 삭제
+     * 4. 시작/끝 Paragraph 텍스트 병합
+     */
+    override fun deleteMultiSelection(): Boolean {
+        val selection = multiSelection
+        if (selection == null) {
+            logger.warning(TAG, "deleteMultiSelection: No multi selection")
+            return false
+        }
+
+        val startParagraph = selection.startParagraph
+        val endParagraph = selection.endParagraph
+        val startOffset = selection.startOffset
+        val endOffset = selection.endOffset
+        val selectedParagraphs = selection.getSelectedParagraphs()
+
+        if (selectedParagraphs.isEmpty()) {
+            logger.error(TAG, "deleteMultiSelection: Selected paragraphs list is empty!")
+            return false
+        }
+
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "deleteMultiSelection: " +
+                "start=${startParagraph.id}@$startOffset, " +
+                "end=${endParagraph.id}@$endOffset, " +
+                "paragraphCount=${selectedParagraphs.size}")
+        }
+
+        // Step 1: 시작 Paragraph: startOffset부터 끝까지 삭제
+        textEditorEngine.deleteRange(startParagraph, startOffset, startParagraph.getTextLength())
+
+        // Step 2: 중간 Paragraphs 삭제 (첫 번째와 마지막 제외)
+        if (selectedParagraphs.size > 2) {
+            val middleParagraphs = selectedParagraphs.drop(1).dropLast(1)
+            for (paragraph in middleParagraphs) {
+                // Section에서 Paragraph 제거
+                paragraph.parentSection?.removeParagraph(paragraph)
+                if (BuildConfig.DEBUG) {
+                    logger.debug(TAG, "deleteMultiSelection: Removed middle paragraph ${paragraph.id}")
+                }
+            }
+        }
+
+        // Step 3: 끝 Paragraph: 처음부터 endOffset까지 삭제
+        if (selectedParagraphs.size > 1) {
+            textEditorEngine.deleteRange(endParagraph, 0, endOffset)
+            if (BuildConfig.DEBUG) {
+                logger.debug(TAG, "deleteMultiSelection: Deleted from end paragraph 0 to $endOffset")
+            }
+        }
+
+        // Step 4: 시작/끝 Paragraph 병합 (여러 Paragraph인 경우)
+        if (selectedParagraphs.size > 1) {
+            mergeParagraphs(startParagraph, endParagraph)
+        }
+
+        // 커서 위치를 삭제 시작점으로 이동
+        val section = startParagraph.parentSection
+        if (section != null) {
+            val (run, _) = startParagraph.mapToRun(startOffset)
+            val cursorPosition = DocumentPosition(
+                section = section,
+                paragraph = startParagraph,
+                run = run,
+                offset = startOffset
+            )
+            textEditorEngine.setCursorPosition(cursorPosition)
+            if (BuildConfig.DEBUG) {
+                logger.debug(TAG, "deleteMultiSelection: Moved cursor to position $startOffset")
+            }
+        }
+
+        // 선택 해제
+        clearSelection()
+
+        return true
+    }
+
+    /**
+     * 멀티 Paragraph 선택 복사 (DOCUNOTE-35 Stage 6)
+     */
+    override fun copyMultiSelection(): String? {
+        val selection = multiSelection
+        if (selection == null) {
+            logger.warning(TAG, "copyMultiSelection: No multi selection")
+            return null
+        }
+
+        val selectedText = selection.getSelectedText()
+
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "copyMultiSelection: Copied ${selectedText.length} characters")
+        }
+
+        return selectedText
+    }
+
+    /**
+     * 멀티 Paragraph 선택에 서식 적용 (DOCUNOTE-35 Stage 6)
+     */
+    override fun applyFormatToMultiSelection(format: TextFormat): Boolean {
+        val selection = multiSelection
+        if (selection == null) {
+            logger.warning(TAG, "applyFormatToMultiSelection: No multi selection")
+            return false
+        }
+
+        val selectedParagraphs = selection.getSelectedParagraphs()
+        if (selectedParagraphs.isEmpty()) {
+            logger.error(TAG, "applyFormatToMultiSelection: Selected paragraphs list is empty!")
+            return false
+        }
+
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "applyFormatToMultiSelection: " +
+                "paragraphCount=${selectedParagraphs.size}, format=$format")
+        }
+
+        // 각 Paragraph의 선택 범위에 서식 적용
+        for ((index, paragraph) in selectedParagraphs.withIndex()) {
+            val rangeStart = when {
+                index == 0 -> selection.startOffset  // 첫 Paragraph: startOffset부터
+                else -> 0  // 중간/마지막: 처음부터
+            }
+
+            val rangeEnd = when {
+                index == selectedParagraphs.lastIndex -> selection.endOffset  // 마지막: endOffset까지
+                else -> paragraph.getTextLength()  // 중간: 끝까지
+            }
+
+            if (rangeStart < rangeEnd) {
+                textEditorEngine.applyFormatToRange(paragraph, rangeStart, rangeEnd, format)
+                if (BuildConfig.DEBUG) {
+                    logger.debug(TAG, "applyFormatToMultiSelection: Applied format to " +
+                        "paragraph ${paragraph.id} range[$rangeStart, $rangeEnd)")
+                }
+            }
+        }
+
+        return true
+    }
+
+    /**
+     * Single/Multi 통합 텍스트 추출 (DOCUNOTE-35 Stage 6)
+     */
+    override fun getSelectedTextV2(): String? {
+        // 멀티 선택이 활성화되어 있으면 멀티 복사 사용
+        if (multiSelection != null) {
+            return copyMultiSelection()
+        }
+
+        // 단일 선택이면 기존 복사 사용
+        if (hasSelection()) {
+            return copySelection()
+        }
+
+        return null
+    }
+
+    /**
+     * 두 Paragraph 병합 (멀티 선택 삭제 시 사용)
+     *
+     * endParagraph의 모든 Run을 startParagraph로 이동하고,
+     * endParagraph를 문서에서 제거합니다.
+     *
+     * @param startParagraph 유지할 Paragraph
+     * @param endParagraph 병합될 Paragraph (제거됨)
+     */
+    private fun mergeParagraphs(startParagraph: Paragraph, endParagraph: Paragraph) {
+        // endParagraph의 모든 Run을 startParagraph로 이동
+        val endElements = endParagraph.elements.toList()
+        for (element in endElements) {
+            endParagraph.removeElement(element)
+            startParagraph.addElement(element)
+        }
+
+        // endParagraph를 Section에서 제거
+        endParagraph.parentSection?.removeParagraph(endParagraph)
+
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "mergeParagraphs: Merged ${endParagraph.id} into ${startParagraph.id}")
+        }
+    }
+
     companion object {
         private const val TAG = "SelectionManager"
     }

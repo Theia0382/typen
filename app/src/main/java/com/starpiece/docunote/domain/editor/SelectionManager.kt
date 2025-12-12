@@ -317,4 +317,91 @@ interface SelectionManager {
      * ```
      */
     fun getSelectedParagraphs(): List<Paragraph>
+
+    // ========== DOCUNOTE-35 Stage 6: 멀티 Paragraph 선택 편집 연산 ==========
+
+    /**
+     * 멀티 Paragraph 선택 삭제 (DOCUNOTE-35 Stage 6)
+     *
+     * 선택된 여러 Paragraph의 텍스트를 삭제하고 Paragraph를 병합합니다.
+     *
+     * 알고리즘:
+     * 1. 시작 Paragraph: startOffset부터 끝까지 삭제
+     * 2. 중간 Paragraphs: 전체 삭제 및 문서에서 제거
+     * 3. 끝 Paragraph: 처음부터 endOffset까지 삭제
+     * 4. 시작/끝 Paragraph 텍스트 병합
+     *
+     * 예시:
+     * ```kotlin
+     * // paragraph1: "Hello World", paragraph2: "Kotlin Test", paragraph3: "Android"
+     * // 선택: paragraph1[5] ~ paragraph2[6]
+     * selectionManager.setSelectionMulti(paragraph1, 5, paragraph2, 6, allParagraphs)
+     * selectionManager.deleteMultiSelection()
+     * // 결과: paragraph1만 남음 "HelloKotli", paragraph2/3 삭제
+     * ```
+     *
+     * @return 삭제 성공 여부 (멀티 선택이 없으면 false)
+     */
+    fun deleteMultiSelection(): Boolean
+
+    /**
+     * 멀티 Paragraph 선택 복사 (DOCUNOTE-35 Stage 6)
+     *
+     * 선택된 여러 Paragraph의 텍스트를 추출하여 반환합니다.
+     * 클립보드 관리는 호출자(ViewModel)가 담당합니다.
+     *
+     * 텍스트 형식:
+     * - 각 Paragraph는 줄바꿈(\n)으로 구분됩니다
+     * - 시작 Paragraph: startOffset부터 끝까지
+     * - 중간 Paragraphs: 전체 텍스트
+     * - 끝 Paragraph: 처음부터 endOffset까지
+     *
+     * 예시:
+     * ```kotlin
+     * // paragraph1: "Hello World", paragraph2: "Kotlin Test"
+     * // 선택: paragraph1[6] ~ paragraph2[6]
+     * selectionManager.setSelectionMulti(paragraph1, 6, paragraph2, 6, allParagraphs)
+     * val copied = selectionManager.copyMultiSelection()
+     * println(copied) // "World\nKotli"
+     * ```
+     *
+     * @return 복사된 텍스트 또는 null (멀티 선택이 없음)
+     */
+    fun copyMultiSelection(): String?
+
+    /**
+     * 멀티 Paragraph 선택에 서식 적용 (DOCUNOTE-35 Stage 6)
+     *
+     * 선택된 모든 Paragraph의 선택 범위에 서식을 적용합니다.
+     * Run 분할 및 병합이 자동으로 처리됩니다.
+     *
+     * 적용 범위:
+     * - 시작 Paragraph: startOffset ~ 끝
+     * - 중간 Paragraphs: 전체 (0 ~ end)
+     * - 끝 Paragraph: 처음 ~ endOffset
+     *
+     * 예시:
+     * ```kotlin
+     * // paragraph1: "Hello World", paragraph2: "Kotlin Test"
+     * // 선택: paragraph1[0] ~ paragraph2[11]
+     * selectionManager.setSelectionMulti(paragraph1, 0, paragraph2, 11, allParagraphs)
+     * selectionManager.applyFormatToMultiSelection(TextFormat(bold = true))
+     * // 결과: 두 Paragraph 모두 Bold 적용
+     * ```
+     *
+     * @param format 적용할 서식
+     * @return 서식 적용 성공 여부 (멀티 선택이 없으면 false)
+     */
+    fun applyFormatToMultiSelection(format: TextFormat): Boolean
+
+    /**
+     * Single/Multi 통합 텍스트 추출 (DOCUNOTE-35 Stage 6)
+     *
+     * 현재 선택(Single 또는 Multi)의 텍스트를 반환합니다.
+     * 단일 선택이면 copySelection()과 동일하고,
+     * 멀티 선택이면 copyMultiSelection()과 동일합니다.
+     *
+     * @return 선택된 텍스트 또는 null (선택이 없음)
+     */
+    fun getSelectedTextV2(): String?
 }
