@@ -440,23 +440,44 @@ class ParagraphViewModel(
                             @Suppress("DEPRECATION")
                             val currentSelection = selectionManager.getSelection() as? com.starpiece.docunote.domain.editor.model.Selection.Single
                             if (currentSelection != null) {
-                                val paragraph = currentSelection.paragraph
-                                // 시작은 현재 선택의 시작, 끝은 현재 드래그 위치
-                                val start = minOf(currentSelection.startOffset, paragraphOffset)
-                                val end = maxOf(currentSelection.startOffset, paragraphOffset)
+                                val startParagraph = currentSelection.paragraph
+                                val endParagraph = result.paragraph
 
-                                val bounds = calculateSelectionBounds(
-                                    paragraph = paragraph,
-                                    startOffset = start,
-                                    endOffset = end,
-                                    positionCalculator = positionCalculator
-                                )
-                                selectionManager.transitionToRange(
-                                    paragraph = paragraph,
-                                    start = start,
-                                    end = end,
-                                    bounds = bounds
-                                )
+                                // [DOCUNOTE-35] Stage 9: Multi Paragraph 선택 지원
+                                if (endParagraph != startParagraph) {
+                                    // 다른 Paragraph에서 드래그: Multi Paragraph 선택
+                                    if (BuildConfig.DEBUG) {
+                                        Log.d(TAG, "[Stage 9] Multi Paragraph selection: ${startParagraph.id} -> ${endParagraph.id}")
+                                    }
+
+                                    val document = getDocument()
+                                    val allParagraphs = document.getAllParagraphs()
+
+                                    selectionManager.setSelectionMulti(
+                                        startParagraph = startParagraph,
+                                        startOffset = currentSelection.startOffset,
+                                        endParagraph = endParagraph,
+                                        endOffset = paragraphOffset,
+                                        documentParagraphs = allParagraphs
+                                    )
+                                } else {
+                                    // 같은 Paragraph 내 드래그: 기존 Single Paragraph 선택 로직
+                                    val start = minOf(currentSelection.startOffset, paragraphOffset)
+                                    val end = maxOf(currentSelection.startOffset, paragraphOffset)
+
+                                    val bounds = calculateSelectionBounds(
+                                        paragraph = startParagraph,
+                                        startOffset = start,
+                                        endOffset = end,
+                                        positionCalculator = positionCalculator
+                                    )
+                                    selectionManager.transitionToRange(
+                                        paragraph = startParagraph,
+                                        start = start,
+                                        end = end,
+                                        bounds = bounds
+                                    )
+                                }
                             }
                         }
 
