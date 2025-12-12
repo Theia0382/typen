@@ -436,48 +436,64 @@ class ParagraphViewModel(
                         }
 
                         // 3. SelectionManager에 선택 영역 확장
+                        // [DOCUNOTE-35] Stage 11: Multi 상태 지원 - getSelectionV2() 사용
                         if (selectionManager is SelectionManagerImpl) {
-                            @Suppress("DEPRECATION")
-                            val currentSelection = selectionManager.getSelection() as? com.starpiece.docunote.domain.editor.model.Selection.Single
-                            if (currentSelection != null) {
-                                val startParagraph = currentSelection.paragraph
-                                val endParagraph = result.paragraph
+                            val currentSelectionV2 = selectionManager.getSelectionV2()
 
-                                // [DOCUNOTE-35] Stage 9: Multi Paragraph 선택 지원
-                                if (endParagraph != startParagraph) {
-                                    // 다른 Paragraph에서 드래그: Multi Paragraph 선택
-                                    if (BuildConfig.DEBUG) {
-                                        Log.d(TAG, "[Stage 9] Multi Paragraph selection: ${startParagraph.id} -> ${endParagraph.id}")
-                                    }
-
-                                    val document = getDocument()
-                                    val allParagraphs = document.getAllParagraphs()
-
-                                    selectionManager.setSelectionMulti(
-                                        startParagraph = startParagraph,
-                                        startOffset = currentSelection.startOffset,
-                                        endParagraph = endParagraph,
-                                        endOffset = paragraphOffset,
-                                        documentParagraphs = allParagraphs
-                                    )
-                                } else {
-                                    // 같은 Paragraph 내 드래그: 기존 Single Paragraph 선택 로직
-                                    val start = minOf(currentSelection.startOffset, paragraphOffset)
-                                    val end = maxOf(currentSelection.startOffset, paragraphOffset)
-
-                                    val bounds = calculateSelectionBounds(
-                                        paragraph = startParagraph,
-                                        startOffset = start,
-                                        endOffset = end,
-                                        positionCalculator = positionCalculator
-                                    )
-                                    selectionManager.transitionToRange(
-                                        paragraph = startParagraph,
-                                        start = start,
-                                        end = end,
-                                        bounds = bounds
-                                    )
+                            // startParagraph, startOffset 추출 (Single/Multi 모두 처리)
+                            val (startParagraph, startOffset) = when (currentSelectionV2) {
+                                is com.starpiece.docunote.domain.editor.model.Selection.Single -> {
+                                    currentSelectionV2.paragraph to currentSelectionV2.startOffset
                                 }
+                                is com.starpiece.docunote.domain.editor.model.Selection.Multi -> {
+                                    currentSelectionV2.startParagraph to currentSelectionV2.startOffset
+                                }
+                                null -> {
+                                    if (BuildConfig.DEBUG) {
+                                        Log.w(TAG, "[Stage 11] No selection found, cannot update")
+                                    }
+                                    return
+                                }
+                            }
+
+                            val endParagraph = result.paragraph
+
+                            // [DOCUNOTE-35] Stage 9: Multi Paragraph 선택 지원
+                            if (endParagraph != startParagraph) {
+                                // 다른 Paragraph에서 드래그: Multi Paragraph 선택
+                                if (BuildConfig.DEBUG) {
+                                    Log.d(TAG, "[Stage 11] Multi Paragraph selection: ${startParagraph.id} -> ${endParagraph.id}")
+                                }
+
+                                val document = getDocument()
+                                val allParagraphs = document.getAllParagraphs()
+
+                                // Stage 12: positionCalculator 파라미터 추가
+                                selectionManager.setSelectionMulti(
+                                    startParagraph = startParagraph,
+                                    startOffset = startOffset,
+                                    endParagraph = endParagraph,
+                                    endOffset = paragraphOffset,
+                                    documentParagraphs = allParagraphs,
+                                    positionCalculator = positionCalculator
+                                )
+                            } else {
+                                // 같은 Paragraph 내 드래그: 기존 Single Paragraph 선택 로직
+                                val start = minOf(startOffset, paragraphOffset)
+                                val end = maxOf(startOffset, paragraphOffset)
+
+                                val bounds = calculateSelectionBounds(
+                                    paragraph = startParagraph,
+                                    startOffset = start,
+                                    endOffset = end,
+                                    positionCalculator = positionCalculator
+                                )
+                                selectionManager.transitionToRange(
+                                    paragraph = startParagraph,
+                                    start = start,
+                                    end = end,
+                                    bounds = bounds
+                                )
                             }
                         }
 
