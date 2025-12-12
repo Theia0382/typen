@@ -386,12 +386,19 @@ class TextEditorViewModel(
     }
 
     /**
-     * 드래그 중 선택 영역 업데이트
+     * 드래그 중 선택 영역 업데이트 (DOCUNOTE-35 Stage 7)
      *
      * 사용자가 드래그하는 동안 호출됩니다.
-     * 선택 영역의 endOffset을 업데이트합니다.
+     * 선택 영역의 endOffset을 업데이트하며, Paragraph 경계를 넘으면 멀티 선택으로 전환합니다.
      *
      * Phase 3: Stateless hitTest() 사용
+     * DOCUNOTE-35 Stage 7: Paragraph 경계 감지 → 멀티 선택 전환
+     *
+     * 로직:
+     * 1. 현재 선택 정보 확인 (startParagraph, startOffset)
+     * 2. hitTest로 현재 드래그 위치의 Paragraph 결정
+     * 3. 동일 Paragraph인 경우: 단일 선택 업데이트
+     * 4. 다른 Paragraph인 경우: 멀티 선택으로 전환 (SelectionManagerImpl.setSelectionMulti)
      *
      * @param screenX 현재 터치 X 좌표 (픽셀)
      * @param screenY 현재 터치 Y 좌표 (픽셀)
@@ -412,28 +419,52 @@ class TextEditorViewModel(
 
             when (result) {
                 is com.starpiece.docunote.domain.layout.HitTestResult.Success -> {
-                    // Phase 2 제약: 같은 Paragraph 내에서만 선택
-                    if (result.paragraph != currentSelection.paragraph) {
-                        Log.w(TAG, "updateSelection() - multi-paragraph selection not supported in Phase 2")
-                        return@launch
+                    val startParagraph = currentSelection.paragraph
+                    val endParagraph = result.paragraph
+                    val startOffset = currentSelection.startOffset
+                    val endOffset = result.localOffset
+
+                    // DOCUNOTE-35 Stage 7: Paragraph 경계 감지
+                    if (endParagraph != startParagraph) {
+                        // 다른 Paragraph로 드래그 → 멀티 선택으로 전환
+                        val allParagraphs = document.getAllParagraphs()
+
+                        // SelectionManagerImpl 인스턴스 확인
+                        if (selectionManager is com.starpiece.docunote.domain.editor.SelectionManagerImpl) {
+                            selectionManager.setSelectionMulti(
+                                startParagraph = startParagraph,
+                                startOffset = startOffset,
+                                endParagraph = endParagraph,
+                                endOffset = endOffset,
+                                documentParagraphs = allParagraphs
+                            )
+
+                            // Phase 6: State Machine이 자동 관리
+                            @Suppress("DEPRECATION")
+                            _selectionState.value = selectionManager.getSelection()
+                            triggerRender()
+
+                            Log.d(TAG, "updateSelection() - Multi-paragraph selection: " +
+                                    "para1=${startParagraph.id}[${startOffset}] → para2=${endParagraph.id}[${endOffset}]")
+                        } else {
+                            Log.w(TAG, "updateSelection() - selectionManager is not SelectionManagerImpl, cannot enable multi-selection")
+                        }
+                    } else {
+                        // 동일 Paragraph 내 드래그 → 단일 선택 유지
+                        @Suppress("DEPRECATION")
+                        selectionManager.setSelection(
+                            paragraph = startParagraph,
+                            startOffset = startOffset,
+                            endOffset = endOffset
+                        )
+
+                        // Phase 6: State Machine이 자동 관리
+                        @Suppress("DEPRECATION")
+                        _selectionState.value = selectionManager.getSelection()
+                        triggerRender()
+
+                        Log.d(TAG, "updateSelection() - Single-paragraph selection: endOffset=${endOffset}")
                     }
-
-                    // 선택 영역 종료 offset 업데이트
-                    // Phase 6: State Machine API 사용
-                    // DOCUNOTE-90 Stage 25: setSelection() deprecated, 추후 transitionToRange()로 교체 예정
-                    @Suppress("DEPRECATION")
-                    selectionManager.setSelection(
-                        paragraph = currentSelection.paragraph,
-                        startOffset = currentSelection.startOffset,
-                        endOffset = result.localOffset
-                    )
-
-                    // Phase 6: State Machine이 자동 관리
-                    @Suppress("DEPRECATION")
-                    _selectionState.value = selectionManager.getSelection()
-                    triggerRender()
-
-                    Log.d(TAG, "updateSelection() - endOffset=${result.localOffset}")
                 }
                 else -> {
                     Log.w(TAG, "updateSelection() failed: $result")
