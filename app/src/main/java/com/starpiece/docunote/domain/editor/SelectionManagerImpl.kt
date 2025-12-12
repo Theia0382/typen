@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.model.Selection as SelectionModel
 import com.starpiece.docunote.domain.editor.model.CursorPosition
+import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import com.starpiece.docunote.presentation.compose.selection.SelectionState
@@ -737,19 +738,23 @@ class SelectionManagerImpl(
             )
 
             if (boundsEMU != null) {
-                // EMU 좌표 → RectF 직접 변환
-                // RectEMU는 Int 좌표 (EMU)이므로 Float로 변환하여 RectF 생성
+                // EMU 좌표 → 픽셀 좌표 변환 (CoordinateSystem 사용)
+                // RectEMU는 Int 좌표 (EMU)이므로 CoordinateSystem.emuToPixel()으로 변환
+                // layoutEngine이 null인 경우 DEFAULT_DPI 사용
+                val dpi = CoordinateSystem.DEFAULT_DPI
+
                 val rectF = android.graphics.RectF(
-                    boundsEMU.left.toFloat(),
-                    boundsEMU.top.toFloat(),
-                    boundsEMU.right.toFloat(),
-                    boundsEMU.bottom.toFloat()
+                    CoordinateSystem.emuToPixel(boundsEMU.left, dpi),
+                    CoordinateSystem.emuToPixel(boundsEMU.top, dpi),
+                    CoordinateSystem.emuToPixel(boundsEMU.right, dpi),
+                    CoordinateSystem.emuToPixel(boundsEMU.bottom, dpi)
                 )
                 boundsPerParagraph[paragraph.id] = rectF
 
                 if (BuildConfig.DEBUG) {
                     logger.debug(TAG, "calculateMultiRangeBounds: " +
-                        "paragraph=${paragraph.id} range[$rangeStart, $rangeEnd) → bounds=$rectF")
+                        "paragraph=${paragraph.id} range[$rangeStart, $rangeEnd) " +
+                        "boundsEMU=$boundsEMU → boundsPixel=$rectF (dpi=$dpi)")
                 }
             } else {
                 logger.warning(TAG, "calculateMultiRangeBounds: " +
