@@ -71,6 +71,21 @@ class SelectionManagerImpl(
      */
     private var currentParagraph: Paragraph? = null
 
+    /**
+     * 멀티 Paragraph 선택 정보 (DOCUNOTE-35 Stage 5)
+     *
+     * 여러 Paragraph에 걸친 선택을 관리합니다.
+     * null이면 멀티 선택이 아님을 의미합니다.
+     */
+    private var multiSelection: SelectionModel.Multi? = null
+
+    /**
+     * 문서의 모든 Paragraph 목록 (멀티 선택 시 사용)
+     *
+     * DOCUNOTE-35 Stage 5: 멀티 선택 시 Paragraph 순서 확인용
+     */
+    private var documentParagraphs: List<Paragraph> = emptyList()
+
     // ========== Phase 2: State Machine 추가 (DOCUNOTE-58) ==========
 
     /**
@@ -327,15 +342,21 @@ class SelectionManagerImpl(
     }
 
     /**
-     * 선택 영역 해제 (DOCUNOTE-63 Stage 2)
+     * 선택 영역 해제 (DOCUNOTE-63 Stage 2, DOCUNOTE-35 Stage 5 업데이트)
      *
      * Selection을 None 상태로 전이합니다.
      * SSoT redesign: Collapsed 상태 제거 후 clearSelection()이 None 전이 전용 메서드가 됨.
+     *
+     * DOCUNOTE-35 Stage 5: 멀티 선택 정보도 초기화합니다.
      */
     override fun clearSelection() {
         if (BuildConfig.DEBUG) {
             logger.debug(TAG, "clearSelection: Transitioning to None (SSoT redesign)")
         }
+        // DOCUNOTE-35 Stage 5: 멀티 선택 정보 초기화
+        multiSelection = null
+        documentParagraphs = emptyList()
+
         transitionToNone("clearSelection")
     }
 
@@ -534,6 +555,145 @@ class SelectionManagerImpl(
         }
 
         return selectionBounds
+    }
+
+    // ========== DOCUNOTE-35 Stage 5: 멀티 Paragraph 선택 API ==========
+
+    /**
+     * 현재 선택 영역을 Selection 모델로 반환 (DOCUNOTE-35 Stage 5)
+     *
+     * Single 또는 Multi Selection을 반환합니다.
+     * 멀티 선택이 활성화되었으면 Multi를 반환하고,
+     * 그렇지 않으면 currentParagraph와 State Machine의 Range 정보로 Single을 생성합니다.
+     *
+     * @return 현재 Selection (Single 또는 Multi) 또는 null (선택 없음)
+     */
+    override fun getSelectionV2(): SelectionModel? {
+        // 멀티 선택 우선 반환
+        if (multiSelection != null) {
+            if (BuildConfig.DEBUG) {
+                logger.debug(TAG, "getSelectionV2: Returning Multi selection")
+            }
+            return multiSelection
+        }
+
+        // 단일 선택: State Machine Range와 currentParagraph로 Single 생성
+        val rangeState = _selectionState.value.getActiveRange() ?: return null
+        val paragraph = currentParagraph ?: return null
+
+        val single = SelectionModel.Single(paragraph, rangeState.start, rangeState.end)
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "getSelectionV2: Returning Single selection (paragraph=${paragraph.id})")
+        }
+        return single
+    }
+
+    /**
+     * 멀티 Paragraph 선택 설정 (DOCUNOTE-35 Stage 5)
+     *
+     * startParagraph의 startOffset에서 endParagraph의 endOffset까지
+     * 여러 Paragraph에 걸친 선택을 설정합니다.
+     *
+     * State Machine은 Range 상태로 유지하되, multiSelection 필드에
+     * Multi Selection 정보를 저장합니다.
+     *
+     * @param startParagraph 선택 시작 Paragraph
+     * @param startOffset 선택 시작 offset (startParagraph 기준)
+     * @param endParagraph 선택 종료 Paragraph
+     * @param endOffset 선택 종료 offset (endParagraph 기준)
+     * @param documentParagraphs 문서의 모든 Paragraph 목록 (순서 확인용)
+     */
+    override fun setSelectionMulti(
+        startParagraph: Paragraph,
+        startOffset: Int,
+        endParagraph: Paragraph,
+        endOffset: Int,
+        documentParagraphs: List<Paragraph>
+    ) {
+        // 입력 검증
+        require(startOffset >= 0) { "startOffset must be non-negative: $startOffset" }
+        require(endOffset >= 0) { "endOffset must be non-negative: $endOffset" }
+        require(startParagraph != endParagraph) {
+            "Multi selection requires different paragraphs. Use Single selection for same paragraph."
+        }
+
+        // 문서 Paragraph 목록 저장
+        this.documentParagraphs = documentParagraphs
+
+        // Multi Selection 객체 생성
+        multiSelection = SelectionModel.Multi(
+            startParagraph = startParagraph,
+            startOffset = startOffset,
+            endParagraph = endParagraph,
+            endOffset = endOffset,
+            documentParagraphs = documentParagraphs
+        )
+
+        // 시작 Paragraph를 currentParagraph로 설정 (Domain 작업용)
+        currentParagraph = startParagraph
+
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "setSelectionMulti: " +
+                "start=${startParagraph.id}@$startOffset, " +
+                "end=${endParagraph.id}@$endOffset, " +
+                "paragraphCount=${documentParagraphs.size}")
+        }
+
+        // 선택 영역을 임시로 state machine에 기록 (UI 표시용)
+        // 정확한 bounds 계산은 복잡하므로 여기서는 스킵
+        // 실제 bounds는 RenderingPipeline에서 계산함
+        val tempBounds = Rectangle2D(0f, 0f, 100f, 20f)
+        val newState = SelectionState.Range(startOffset, endOffset, tempBounds.toAndroidRectF())
+        _selectionState.value = newState
+    }
+
+    /**
+     * 멀티 Paragraph 선택 여부 확인 (DOCUNOTE-35 Stage 5)
+     *
+     * 현재 선택이 여러 Paragraph에 걸쳐있는지 확인합니다.
+     *
+     * @return 멀티 Paragraph 선택이 활성화되어 있으면 true
+     */
+    override fun isMultiParagraphSelection(): Boolean {
+        val isMulti = multiSelection != null
+        if (BuildConfig.DEBUG && isMulti) {
+            logger.debug(TAG, "isMultiParagraphSelection: true")
+        }
+        return isMulti
+    }
+
+    /**
+     * 선택된 Paragraph 목록 반환 (DOCUNOTE-35 Stage 5)
+     *
+     * 멀티 Paragraph 선택 시, 선택된 모든 Paragraph를 반환합니다.
+     * 단일 선택 시, 선택된 Paragraph를 포함한 리스트를 반환합니다.
+     * 선택이 없으면 빈 리스트를 반환합니다.
+     *
+     * @return 선택된 Paragraph 목록, 선택이 없으면 빈 리스트
+     */
+    override fun getSelectedParagraphs(): List<Paragraph> {
+        // 멀티 선택이 활성화되어 있으면 Multi에서 반환
+        if (multiSelection != null) {
+            val selectedParagraphs = multiSelection!!.getSelectedParagraphs()
+            if (BuildConfig.DEBUG) {
+                logger.debug(TAG, "getSelectedParagraphs: Multi selection, count=${selectedParagraphs.size}")
+            }
+            return selectedParagraphs
+        }
+
+        // 단일 선택이거나 선택이 없으면 currentParagraph로 판단
+        val paragraph = currentParagraph
+        if (paragraph != null && hasSelection()) {
+            if (BuildConfig.DEBUG) {
+                logger.debug(TAG, "getSelectedParagraphs: Single selection (paragraph=${paragraph.id})")
+            }
+            return listOf(paragraph)
+        }
+
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "getSelectedParagraphs: No selection, returning empty list")
+        }
+        return emptyList()
     }
 
     companion object {

@@ -231,4 +231,90 @@ interface SelectionManager {
      * ```
      */
     fun getSelectionBounds(): com.starpiece.docunote.domain.layout.model.RectEMU?
+
+    /**
+     * 현재 선택 영역을 Selection 모델로 반환 (DOCUNOTE-35 Stage 5)
+     *
+     * Single 또는 Multi Selection을 반환합니다.
+     * getSelection()과는 다르게 다중 Paragraph 선택도 지원합니다.
+     *
+     * @return 현재 Selection (Single 또는 Multi) 또는 null (선택 없음)
+     *
+     * Phase 3+에서는 Multi Selection도 반환할 수 있습니다.
+     *
+     * 예시:
+     * ```kotlin
+     * val selection = selectionManager.getSelectionV2()
+     * when (selection) {
+     *     is Selection.Single -> println("Single paragraph selection")
+     *     is Selection.Multi -> println("Multi paragraph selection")
+     *     null -> println("No selection")
+     * }
+     * ```
+     */
+    fun getSelectionV2(): SelectionModel?
+
+    /**
+     * 멀티 Paragraph 선택 설정 (DOCUNOTE-35 Stage 5)
+     *
+     * startParagraph의 startOffset에서 endParagraph의 endOffset까지
+     * 여러 Paragraph에 걸친 선택을 설정합니다.
+     *
+     * Phase 3+ 확장 기능입니다.
+     *
+     * @param startParagraph 선택 시작 Paragraph
+     * @param startOffset 선택 시작 offset (startParagraph 기준)
+     * @param endParagraph 선택 종료 Paragraph
+     * @param endOffset 선택 종료 offset (endParagraph 기준)
+     * @param documentParagraphs 문서의 모든 Paragraph 목록 (순서 확인용)
+     *
+     * 예시:
+     * ```kotlin
+     * val para1 = document.sections[0].paragraphs[0]
+     * val para2 = document.sections[0].paragraphs[1]
+     * val allParagraphs = document.getAllParagraphs()
+     *
+     * // para1의 offset 5부터 para2의 offset 10까지 선택
+     * selectionManager.setSelectionMulti(para1, 5, para2, 10, allParagraphs)
+     * ```
+     */
+    fun setSelectionMulti(
+        startParagraph: Paragraph,
+        startOffset: Int,
+        endParagraph: Paragraph,
+        endOffset: Int,
+        documentParagraphs: List<Paragraph>
+    )
+
+    /**
+     * 멀티 Paragraph 선택 여부 확인 (DOCUNOTE-35 Stage 5)
+     *
+     * 현재 선택이 여러 Paragraph에 걸쳐있는지 확인합니다.
+     *
+     * @return 멀티 Paragraph 선택이 활성화되어 있으면 true
+     *
+     * 예시:
+     * ```kotlin
+     * if (selectionManager.isMultiParagraphSelection()) {
+     *     println("Multiple paragraphs are selected")
+     * }
+     * ```
+     */
+    fun isMultiParagraphSelection(): Boolean
+
+    /**
+     * 선택된 Paragraph 목록 반환 (DOCUNOTE-35 Stage 5)
+     *
+     * 멀티 Paragraph 선택 시, 선택된 모든 Paragraph를 반환합니다.
+     * 단일 선택 시, 선택된 Paragraph를 포함한 리스트를 반환합니다.
+     *
+     * @return 선택된 Paragraph 목록, 선택이 없으면 빈 리스트
+     *
+     * 예시:
+     * ```kotlin
+     * val selectedParagraphs = selectionManager.getSelectedParagraphs()
+     * println("Selected ${selectedParagraphs.size} paragraphs")
+     * ```
+     */
+    fun getSelectedParagraphs(): List<Paragraph>
 }
