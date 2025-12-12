@@ -262,11 +262,16 @@ interface SelectionManager {
      *
      * Phase 3+ 확장 기능입니다.
      *
+     * DOCUNOTE-35 Stage 12: positionCalculator 파라미터 추가
+     * - calculateMultiRangeBounds()에서 viewport offset 적용 필요
+     * - 기본값 null로 기존 호출부 호환성 유지
+     *
      * @param startParagraph 선택 시작 Paragraph
      * @param startOffset 선택 시작 offset (startParagraph 기준)
      * @param endParagraph 선택 종료 Paragraph
      * @param endOffset 선택 종료 offset (endParagraph 기준)
      * @param documentParagraphs 문서의 모든 Paragraph 목록 (순서 확인용)
+     * @param positionCalculator 좌표 변환기 (viewport offset 적용용, null이면 기본 변환만 수행)
      *
      * 예시:
      * ```kotlin
@@ -275,7 +280,7 @@ interface SelectionManager {
      * val allParagraphs = document.getAllParagraphs()
      *
      * // para1의 offset 5부터 para2의 offset 10까지 선택
-     * selectionManager.setSelectionMulti(para1, 5, para2, 10, allParagraphs)
+     * selectionManager.setSelectionMulti(para1, 5, para2, 10, allParagraphs, positionCalculator)
      * ```
      */
     fun setSelectionMulti(
@@ -283,7 +288,8 @@ interface SelectionManager {
         startOffset: Int,
         endParagraph: Paragraph,
         endOffset: Int,
-        documentParagraphs: List<Paragraph>
+        documentParagraphs: List<Paragraph>,
+        positionCalculator: com.starpiece.docunote.domain.layout.PositionCalculator? = null
     )
 
     /**

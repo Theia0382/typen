@@ -599,18 +599,23 @@ class SelectionManagerImpl(
      * - boundsPerParagraph 계산: 각 Paragraph의 선택 범위에 대한 bounds
      * - State Machine을 MultiRange 상태로 업데이트
      *
+     * DOCUNOTE-35 Stage 12: positionCalculator 파라미터 추가
+     * - calculateMultiRangeBounds()에 전달하여 viewport offset 적용
+     *
      * @param startParagraph 선택 시작 Paragraph
      * @param startOffset 선택 시작 offset (startParagraph 기준)
      * @param endParagraph 선택 종료 Paragraph
      * @param endOffset 선택 종료 offset (endParagraph 기준)
      * @param documentParagraphs 문서의 모든 Paragraph 목록 (순서 확인용)
+     * @param positionCalculator 좌표 변환기 (viewport offset 적용용, null이면 기본 변환만 수행)
      */
     override fun setSelectionMulti(
         startParagraph: Paragraph,
         startOffset: Int,
         endParagraph: Paragraph,
         endOffset: Int,
-        documentParagraphs: List<Paragraph>
+        documentParagraphs: List<Paragraph>,
+        positionCalculator: com.starpiece.docunote.domain.layout.PositionCalculator?
     ) {
         // 입력 검증
         require(startOffset >= 0) { "startOffset must be non-negative: $startOffset" }
@@ -643,12 +648,14 @@ class SelectionManagerImpl(
 
         // DOCUNOTE-35 Stage 8: SelectionState.MultiRange 상태로 전환
         // boundsPerParagraph 계산: 각 Paragraph의 선택 범위에 대한 bounds
+        // DOCUNOTE-35 Stage 12: positionCalculator 전달
         val boundsPerParagraph = calculateMultiRangeBounds(
             startParagraph = startParagraph,
             startOffset = startOffset,
             endParagraph = endParagraph,
             endOffset = endOffset,
-            documentParagraphs = documentParagraphs
+            documentParagraphs = documentParagraphs,
+            positionCalculator = positionCalculator
         )
 
         val newState = SelectionState.MultiRange(
@@ -680,11 +687,16 @@ class SelectionManagerImpl(
      * 2. 중간 Paragraphs: 0 ~ 끝까지의 bounds (전체 줄)
      * 3. endParagraph: 0 ~ endOffset까지의 bounds
      *
+     * DOCUNOTE-35 Stage 12: positionCalculator 사용하여 viewport offset 적용
+     * - positionCalculator.documentToScreenRect() 사용 (viewport 변환 포함)
+     * - null이면 기본 CoordinateSystem.emuToPixel() 사용 (fallback)
+     *
      * @param startParagraph 선택 시작 Paragraph
      * @param startOffset 선택 시작 offset (startParagraph 기준)
      * @param endParagraph 선택 끝 Paragraph
      * @param endOffset 선택 끝 offset (endParagraph 기준)
      * @param documentParagraphs 문서의 모든 Paragraph 목록
+     * @param positionCalculator 좌표 변환기 (viewport offset 적용용)
      * @return Paragraph ID → RectF (화면 좌표) 매핑
      */
     private fun calculateMultiRangeBounds(
@@ -692,7 +704,8 @@ class SelectionManagerImpl(
         startOffset: Int,
         endParagraph: Paragraph,
         endOffset: Int,
-        documentParagraphs: List<Paragraph>
+        documentParagraphs: List<Paragraph>,
+        positionCalculator: com.starpiece.docunote.domain.layout.PositionCalculator?
     ): Map<String, android.graphics.RectF> {
         val boundsPerParagraph = mutableMapOf<String, android.graphics.RectF>()
 
@@ -730,7 +743,7 @@ class SelectionManagerImpl(
                 }
             }
 
-            // LayoutEngine으로 bounds 계산 (EMU 좌표 → 화면 좌표 변환)
+            // LayoutEngine으로 bounds 계산 (EMU 좌표)
             val boundsEMU = layoutEngine.getSelectionBounds(
                 paragraph = paragraph,
                 startOffset = rangeStart,
@@ -738,23 +751,30 @@ class SelectionManagerImpl(
             )
 
             if (boundsEMU != null) {
-                // EMU 좌표 → 픽셀 좌표 변환 (CoordinateSystem 사용)
-                // RectEMU는 Int 좌표 (EMU)이므로 CoordinateSystem.emuToPixel()으로 변환
-                // layoutEngine이 null인 경우 DEFAULT_DPI 사용
-                val dpi = CoordinateSystem.DEFAULT_DPI
+                // DOCUNOTE-35 Stage 12: positionCalculator 사용하여 viewport offset 적용
+                val rectF = if (positionCalculator != null) {
+                    // PositionCalculator.documentToScreenRect() 사용 (viewport 변환 포함)
+                    val screenRect = positionCalculator.documentToScreenRect(boundsEMU)
+                    // Rectangle2D → android.graphics.RectF 변환
+                    screenRect.toAndroidRectF()
+                } else {
+                    // Fallback: 기본 CoordinateSystem.emuToPixel() 사용
+                    val dpi = CoordinateSystem.DEFAULT_DPI
+                    android.graphics.RectF(
+                        CoordinateSystem.emuToPixel(boundsEMU.left, dpi),
+                        CoordinateSystem.emuToPixel(boundsEMU.top, dpi),
+                        CoordinateSystem.emuToPixel(boundsEMU.right, dpi),
+                        CoordinateSystem.emuToPixel(boundsEMU.bottom, dpi)
+                    )
+                }
 
-                val rectF = android.graphics.RectF(
-                    CoordinateSystem.emuToPixel(boundsEMU.left, dpi),
-                    CoordinateSystem.emuToPixel(boundsEMU.top, dpi),
-                    CoordinateSystem.emuToPixel(boundsEMU.right, dpi),
-                    CoordinateSystem.emuToPixel(boundsEMU.bottom, dpi)
-                )
                 boundsPerParagraph[paragraph.id] = rectF
 
                 if (BuildConfig.DEBUG) {
+                    val method = if (positionCalculator != null) "PositionCalculator" else "CoordinateSystem"
                     logger.debug(TAG, "calculateMultiRangeBounds: " +
                         "paragraph=${paragraph.id} range[$rangeStart, $rangeEnd) " +
-                        "boundsEMU=$boundsEMU → boundsPixel=$rectF (dpi=$dpi)")
+                        "boundsEMU=$boundsEMU → boundsPixel=$rectF (method=$method)")
                 }
             } else {
                 logger.warning(TAG, "calculateMultiRangeBounds: " +
