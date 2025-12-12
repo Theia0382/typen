@@ -594,8 +594,9 @@ class SelectionManagerImpl(
      * startParagraph의 startOffset에서 endParagraph의 endOffset까지
      * 여러 Paragraph에 걸친 선택을 설정합니다.
      *
-     * State Machine은 Range 상태로 유지하되, multiSelection 필드에
-     * Multi Selection 정보를 저장합니다.
+     * DOCUNOTE-35 Stage 8: SelectionState.MultiRange 상태로 전환
+     * - boundsPerParagraph 계산: 각 Paragraph의 선택 범위에 대한 bounds
+     * - State Machine을 MultiRange 상태로 업데이트
      *
      * @param startParagraph 선택 시작 Paragraph
      * @param startOffset 선택 시작 offset (startParagraph 기준)
@@ -639,12 +640,124 @@ class SelectionManagerImpl(
                 "paragraphCount=${documentParagraphs.size}")
         }
 
-        // 선택 영역을 임시로 state machine에 기록 (UI 표시용)
-        // 정확한 bounds 계산은 복잡하므로 여기서는 스킵
-        // 실제 bounds는 RenderingPipeline에서 계산함
-        val tempBounds = Rectangle2D(0f, 0f, 100f, 20f)
-        val newState = SelectionState.Range(startOffset, endOffset, tempBounds.toAndroidRectF())
+        // DOCUNOTE-35 Stage 8: SelectionState.MultiRange 상태로 전환
+        // boundsPerParagraph 계산: 각 Paragraph의 선택 범위에 대한 bounds
+        val boundsPerParagraph = calculateMultiRangeBounds(
+            startParagraph = startParagraph,
+            startOffset = startOffset,
+            endParagraph = endParagraph,
+            endOffset = endOffset,
+            documentParagraphs = documentParagraphs
+        )
+
+        val newState = SelectionState.MultiRange(
+            startParagraphId = startParagraph.id,
+            startOffset = startOffset,
+            endParagraphId = endParagraph.id,
+            endOffset = endOffset,
+            boundsPerParagraph = boundsPerParagraph
+        )
+
+        val currentState = _selectionState.value
+        logStateTransition(currentState, newState, "Multi Paragraph Selection")
         _selectionState.value = newState
+
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "setSelectionMulti: Transitioned to MultiRange state with " +
+                "${boundsPerParagraph.size} paragraphs")
+        }
+    }
+
+    /**
+     * 멀티 Paragraph 선택의 boundsPerParagraph 계산 (DOCUNOTE-35 Stage 8)
+     *
+     * 선택된 각 Paragraph의 선택 범위에 대한 bounds를 계산합니다.
+     * 각 Paragraph는 문서 좌표계 기준의 RectF로 표현됩니다.
+     *
+     * 알고리즘:
+     * 1. startParagraph: startOffset ~ 끝까지의 bounds
+     * 2. 중간 Paragraphs: 0 ~ 끝까지의 bounds (전체 줄)
+     * 3. endParagraph: 0 ~ endOffset까지의 bounds
+     *
+     * @param startParagraph 선택 시작 Paragraph
+     * @param startOffset 선택 시작 offset (startParagraph 기준)
+     * @param endParagraph 선택 끝 Paragraph
+     * @param endOffset 선택 끝 offset (endParagraph 기준)
+     * @param documentParagraphs 문서의 모든 Paragraph 목록
+     * @return Paragraph ID → RectF (화면 좌표) 매핑
+     */
+    private fun calculateMultiRangeBounds(
+        startParagraph: Paragraph,
+        startOffset: Int,
+        endParagraph: Paragraph,
+        endOffset: Int,
+        documentParagraphs: List<Paragraph>
+    ): Map<String, android.graphics.RectF> {
+        val boundsPerParagraph = mutableMapOf<String, android.graphics.RectF>()
+
+        if (layoutEngine == null) {
+            logger.warning(TAG, "calculateMultiRangeBounds: layoutEngine is null, returning empty bounds")
+            return boundsPerParagraph
+        }
+
+        // startParagraph과 endParagraph 사이의 Paragraph 목록 추출
+        val startIdx = documentParagraphs.indexOfFirst { it.id == startParagraph.id }
+        val endIdx = documentParagraphs.indexOfFirst { it.id == endParagraph.id }
+
+        if (startIdx < 0 || endIdx < 0 || startIdx >= endIdx) {
+            logger.error(TAG, "calculateMultiRangeBounds: Invalid paragraph indices " +
+                "startIdx=$startIdx, endIdx=$endIdx")
+            return boundsPerParagraph
+        }
+
+        // 선택 범위에 포함된 Paragraph 순회
+        for (idx in startIdx..endIdx) {
+            val paragraph = documentParagraphs[idx]
+
+            val (rangeStart, rangeEnd) = when {
+                idx == startIdx -> {
+                    // 시작 Paragraph: startOffset ~ 끝까지
+                    startOffset to paragraph.getTextLength()
+                }
+                idx == endIdx -> {
+                    // 끝 Paragraph: 0 ~ endOffset까지
+                    0 to endOffset
+                }
+                else -> {
+                    // 중간 Paragraph: 0 ~ 끝까지 (전체)
+                    0 to paragraph.getTextLength()
+                }
+            }
+
+            // LayoutEngine으로 bounds 계산 (EMU 좌표 → 화면 좌표 변환)
+            val boundsEMU = layoutEngine.getSelectionBounds(
+                paragraph = paragraph,
+                startOffset = rangeStart,
+                endOffset = rangeEnd
+            )
+
+            if (boundsEMU != null) {
+                // EMU 좌표 → RectF 직접 변환
+                // RectEMU는 Int 좌표 (EMU)이므로 Float로 변환하여 RectF 생성
+                val rectF = android.graphics.RectF(
+                    boundsEMU.left.toFloat(),
+                    boundsEMU.top.toFloat(),
+                    boundsEMU.right.toFloat(),
+                    boundsEMU.bottom.toFloat()
+                )
+                boundsPerParagraph[paragraph.id] = rectF
+
+                if (BuildConfig.DEBUG) {
+                    logger.debug(TAG, "calculateMultiRangeBounds: " +
+                        "paragraph=${paragraph.id} range[$rangeStart, $rangeEnd) → bounds=$rectF")
+                }
+            } else {
+                logger.warning(TAG, "calculateMultiRangeBounds: " +
+                    "Failed to calculate bounds for paragraph ${paragraph.id}")
+            }
+        }
+
+        return boundsPerParagraph
     }
 
     /**
