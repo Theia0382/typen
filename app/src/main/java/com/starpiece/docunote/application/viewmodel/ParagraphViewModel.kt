@@ -440,6 +440,14 @@ class ParagraphViewModel(
                         if (selectionManager is SelectionManagerImpl) {
                             val currentSelectionV2 = selectionManager.getSelectionV2()
 
+                            // null 체크: 선택 영역이 없으면 early return
+                            if (currentSelectionV2 == null) {
+                                if (BuildConfig.DEBUG) {
+                                    Log.w(TAG, "[Stage 11] No selection found, cannot update")
+                                }
+                                return@launch
+                            }
+
                             // startParagraph, startOffset 추출 (Single/Multi 모두 처리)
                             val (startParagraph, startOffset) = when (currentSelectionV2) {
                                 is com.starpiece.docunote.domain.editor.model.Selection.Single -> {
@@ -447,12 +455,6 @@ class ParagraphViewModel(
                                 }
                                 is com.starpiece.docunote.domain.editor.model.Selection.Multi -> {
                                     currentSelectionV2.startParagraph to currentSelectionV2.startOffset
-                                }
-                                null -> {
-                                    if (BuildConfig.DEBUG) {
-                                        Log.w(TAG, "[Stage 11] No selection found, cannot update")
-                                    }
-                                    return
                                 }
                             }
 
