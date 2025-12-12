@@ -45,13 +45,15 @@ interface SelectionManager {
     /**
      * 현재 선택 영역 조회
      *
-     * @return 현재 SelectionModel 또는 null (선택 없음)
+     * @return 현재 SelectionModel (Selection.Single 또는 Selection.Multi) 또는 null (선택 없음)
      *
      * 예시:
      * ```kotlin
      * val selection = selectionManager.getSelection()
-     * if (selection != null) {
-     *     println("Selected: ${selection.getSelectedText()}")
+     * when (selection) {
+     *     is Selection.Single -> println("Single: ${selection.getSelectedText()}")
+     *     is Selection.Multi -> println("Multi: ${selection.getSelectedText()}")
+     *     null -> println("No selection")
      * }
      * ```
      */

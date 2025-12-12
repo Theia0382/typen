@@ -293,7 +293,7 @@ class SelectionManagerImpl(
         logger.warning(TAG, "getSelection() is deprecated. Use selectionState instead.")
         val rangeState = _selectionState.value.getActiveRange() ?: return null
         val paragraph = currentParagraph ?: return null
-        return SelectionModel(paragraph, rangeState.start, rangeState.end)
+        return SelectionModel.Single(paragraph, rangeState.start, rangeState.end)
     }
 
     /**

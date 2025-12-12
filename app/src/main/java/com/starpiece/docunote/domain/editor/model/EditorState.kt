@@ -114,7 +114,11 @@ data class EditorState(
      * @return 선택 영역이 있으면 true
      */
     fun hasSelection(): Boolean {
-        return selection != null && !selection.isEmpty()
+        return when (selection) {
+            is SelectionModel.Single -> !selection.isEmpty
+            is SelectionModel.Multi -> true  // Multi는 항상 유효
+            null -> false
+        }
     }
 }
 

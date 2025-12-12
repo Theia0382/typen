@@ -437,7 +437,8 @@ class ParagraphViewModel(
 
                         // 3. SelectionManager에 선택 영역 확장
                         if (selectionManager is SelectionManagerImpl) {
-                            val currentSelection = selectionManager.getSelection()
+                            @Suppress("DEPRECATION")
+                            val currentSelection = selectionManager.getSelection() as? com.starpiece.docunote.domain.editor.model.Selection.Single
                             if (currentSelection != null) {
                                 val paragraph = currentSelection.paragraph
                                 // 시작은 현재 선택의 시작, 끝은 현재 드래그 위치

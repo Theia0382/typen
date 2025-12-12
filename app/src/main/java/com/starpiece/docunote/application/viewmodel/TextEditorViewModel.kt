@@ -407,7 +407,7 @@ class TextEditorViewModel(
         viewModelScope.launch {
             // Phase 6: State Machine 사용 (deprecated wrapper를 통해)
             @Suppress("DEPRECATION")
-            val currentSelection = selectionManager.getSelection() ?: return@launch
+            val currentSelection = selectionManager.getSelection() as? com.starpiece.docunote.domain.editor.model.Selection.Single ?: return@launch
             val result = positionCalculator.hitTest(screenX, screenY, viewportState)
 
             when (result) {
