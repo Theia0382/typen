@@ -51,9 +51,10 @@ fun SelectionLayer(
                 // DOCUNOTE-86 Stage 5: 프레임 시작 기록
                 performanceMonitor.recordFrame()
 
-                // Range 상태일 때만 하이라이트 렌더링
+                // 선택 영역 하이라이트 렌더링 (Range 또는 MultiRange)
                 when (selectionState) {
                     is SelectionState.Range -> {
+                        // 단일 Paragraph 선택: 단일 사각형 렌더링
                         // selectionState.bounds는 이미 RectF 화면 좌표
                         // PositionCalculator 변환 불필요
                         drawRect(
@@ -69,15 +70,40 @@ fun SelectionLayer(
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 "SelectionLayer",
-                                "Highlight: bounds=${selectionState.bounds}, " +
+                                "Highlight (Range): bounds=${selectionState.bounds}, " +
                                         "start=${selectionState.start}, end=${selectionState.end}"
                             )
                         }
                     }
-                    SelectionState.None, is SelectionState.Hidden -> {
-                        // 렌더링하지 않음
-                        // None: Selection 없음
-                        // Hidden: Handle Drag/Scroll 중 (하이라이트 숨김)
+                    is SelectionState.MultiRange -> {
+                        // 다중 Paragraph 선택: 각 Paragraph별 사각형 렌더링
+                        selectionState.boundsPerParagraph.forEach { (paragraphId, bounds) ->
+                            drawRect(
+                                color = Color(0x6633B5E5),  // 반투명 파란색 (#33B5E5, alpha=0.4)
+                                topLeft = Offset(bounds.left, bounds.top),
+                                size = Size(
+                                    bounds.width(),
+                                    bounds.height()
+                                )
+                            )
+                        }
+
+                        // LOG: MultiRange bounds 정보
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                "SelectionLayer",
+                                "Highlight (MultiRange): start=${selectionState.startParagraphId}:${selectionState.startOffset}, " +
+                                        "end=${selectionState.endParagraphId}:${selectionState.endOffset}, " +
+                                        "paragraphs=${selectionState.boundsPerParagraph.size}, " +
+                                        "totalBounds=${selectionState.totalBounds}"
+                            )
+                        }
+                    }
+                    SelectionState.None -> {
+                        // 렌더링하지 않음: Selection 없음
+                    }
+                    is SelectionState.Hidden -> {
+                        // 렌더링하지 않음: Handle Drag/Scroll 중 (하이라이트 임시 숨김)
                     }
                 }
 
