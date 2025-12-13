@@ -838,15 +838,53 @@ class SelectionManagerImpl(
     // ========== DOCUNOTE-35 Stage 6: 멀티 Paragraph 선택 편집 연산 ==========
 
     /**
-     * 멀티 Paragraph 선택 삭제 (DOCUNOTE-35 Stage 6)
+     * 멀티 Paragraph 선택 삭제 케이스 분류 (DOCUNOTE-35 Stage 17)
+     *
+     * 시작/끝 Paragraph의 선택 범위에 따라 4가지 케이스로 분류합니다.
+     */
+    private enum class MultiDeleteCase {
+        FULLY_SELECTED,      // Case 1: 양쪽 모두 완전 선택 (startOffset==0, endOffset==endParagraph.length)
+        START_FULLY_SELECTED, // Case 2: 시작만 완전 선택 (startOffset==0, endOffset<endParagraph.length)
+        END_FULLY_SELECTED,   // Case 3: 끝만 완전 선택 (startOffset>0, endOffset==endParagraph.length)
+        PARTIALLY_SELECTED    // Case 4: 부분 선택 (startOffset>0, endOffset<endParagraph.length)
+    }
+
+    /**
+     * 멀티 선택 삭제 케이스 판별 (DOCUNOTE-35 Stage 17)
+     *
+     * @param startParagraph 시작 Paragraph
+     * @param startOffset 시작 offset
+     * @param endParagraph 끝 Paragraph
+     * @param endOffset 끝 offset
+     * @return 삭제 케이스
+     */
+    private fun classifyMultiDeleteCase(
+        startParagraph: Paragraph,
+        startOffset: Int,
+        endParagraph: Paragraph,
+        endOffset: Int
+    ): MultiDeleteCase {
+        val isStartFully = (startOffset == 0)
+        val isEndFully = (endOffset == endParagraph.getTextLength())
+
+        return when {
+            isStartFully && isEndFully -> MultiDeleteCase.FULLY_SELECTED
+            isStartFully -> MultiDeleteCase.START_FULLY_SELECTED
+            isEndFully -> MultiDeleteCase.END_FULLY_SELECTED
+            else -> MultiDeleteCase.PARTIALLY_SELECTED
+        }
+    }
+
+    /**
+     * 멀티 Paragraph 선택 삭제 (DOCUNOTE-35 Stage 6, Stage 17 리팩토링)
      *
      * 선택된 여러 Paragraph의 텍스트를 삭제하고 Paragraph를 병합합니다.
      *
-     * 알고리즘:
-     * 1. 시작 Paragraph: startOffset부터 끝까지 삭제
-     * 2. 중간 Paragraphs: 전체 삭제 및 문서에서 제거
-     * 3. 끝 Paragraph: 처음부터 endOffset까지 삭제
-     * 4. 시작/끝 Paragraph 텍스트 병합
+     * Stage 17: 케이스 분류 로직 추가
+     * - Case 1: 양쪽 모두 완전 선택 → deleteFullySelectedParagraphs()
+     * - Case 2: 시작만 완전 선택 → TODO (Stage 18)
+     * - Case 3: 끝만 완전 선택 → TODO (Stage 18)
+     * - Case 4: 부분 선택 → TODO (Stage 19)
      */
     override fun deleteMultiSelection(): Boolean {
         val selection = multiSelection
@@ -873,54 +911,118 @@ class SelectionManagerImpl(
                 "paragraphCount=${selectedParagraphs.size}")
         }
 
-        // Step 1: 시작 Paragraph: startOffset부터 끝까지 삭제
-        textEditorEngine.deleteRange(startParagraph, startOffset, startParagraph.getTextLength())
+        // DOCUNOTE-35 Stage 17: 케이스 분류
+        val deleteCase = classifyMultiDeleteCase(startParagraph, startOffset, endParagraph, endOffset)
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "[Stage 17] deleteMultiSelection: Case=$deleteCase")
+        }
 
-        // Step 2: 중간 Paragraphs 삭제 (첫 번째와 마지막 제외)
-        if (selectedParagraphs.size > 2) {
-            val middleParagraphs = selectedParagraphs.drop(1).dropLast(1)
-            for (paragraph in middleParagraphs) {
-                // Section에서 Paragraph 제거
-                paragraph.parentSection?.removeParagraph(paragraph)
-                if (BuildConfig.DEBUG) {
-                    logger.debug(TAG, "deleteMultiSelection: Removed middle paragraph ${paragraph.id}")
-                }
+        // 케이스별 처리
+        when (deleteCase) {
+            MultiDeleteCase.FULLY_SELECTED -> {
+                // Case 1: 양쪽 모두 완전 선택 - Stage 17에서 구현
+                deleteFullySelectedParagraphs(startParagraph, endParagraph, selectedParagraphs)
+            }
+            MultiDeleteCase.START_FULLY_SELECTED -> {
+                // Case 2: 시작만 완전 선택 - Stage 18에서 구현 예정
+                TODO("Stage 18: Implement START_FULLY_SELECTED case")
+            }
+            MultiDeleteCase.END_FULLY_SELECTED -> {
+                // Case 3: 끝만 완전 선택 - Stage 18에서 구현 예정
+                TODO("Stage 18: Implement END_FULLY_SELECTED case")
+            }
+            MultiDeleteCase.PARTIALLY_SELECTED -> {
+                // Case 4: 부분 선택 - Stage 19에서 구현 예정
+                TODO("Stage 19: Implement PARTIALLY_SELECTED case")
             }
         }
-
-        // Step 3: 끝 Paragraph: 처음부터 endOffset까지 삭제
-        if (selectedParagraphs.size > 1) {
-            textEditorEngine.deleteRange(endParagraph, 0, endOffset)
-            if (BuildConfig.DEBUG) {
-                logger.debug(TAG, "deleteMultiSelection: Deleted from end paragraph 0 to $endOffset")
-            }
-        }
-
-        // Step 4: 시작/끝 Paragraph 병합 (여러 Paragraph인 경우)
-        if (selectedParagraphs.size > 1) {
-            mergeParagraphs(startParagraph, endParagraph)
-        }
-
-        // 커서 위치를 삭제 시작점으로 이동
-        val section = startParagraph.parentSection
-        if (section != null) {
-            val (run, _) = startParagraph.mapToRun(startOffset)
-            val cursorPosition = DocumentPosition(
-                section = section,
-                paragraph = startParagraph,
-                run = run,
-                offset = startOffset
-            )
-            textEditorEngine.setCursorPosition(cursorPosition)
-            if (BuildConfig.DEBUG) {
-                logger.debug(TAG, "deleteMultiSelection: Moved cursor to position $startOffset")
-            }
-        }
-
-        // 선택 해제
-        clearSelection()
 
         return true
+    }
+
+    /**
+     * Case 1: 양쪽 모두 완전 선택 - 모든 선택된 Paragraph 삭제 (DOCUNOTE-35 Stage 17)
+     *
+     * 알고리즘:
+     * 1. 선택된 모든 Paragraph를 역순으로 삭제 (인덱스 안정성 보장)
+     * 2. Section이 비면 빈 Paragraph 생성
+     * 3. 커서를 삭제된 위치의 다음 또는 이전 Paragraph로 이동
+     *    - 다음 Paragraph 있으면 → 다음 Paragraph의 offset 0
+     *    - 다음 Paragraph 없으면 → 이전 Paragraph의 끝
+     *    - 둘 다 없으면 (Section 비어있음) → 새로 생성된 빈 Paragraph의 offset 0
+     *
+     * @param startParagraph 시작 Paragraph
+     * @param endParagraph 끝 Paragraph
+     * @param selectedParagraphs 선택된 모든 Paragraph 목록
+     */
+    private fun deleteFullySelectedParagraphs(
+        startParagraph: Paragraph,
+        endParagraph: Paragraph,
+        selectedParagraphs: List<Paragraph>
+    ) {
+        val section = startParagraph.parentSection
+        if (section == null) {
+            logger.error(TAG, "[Stage 17] deleteFullySelectedParagraphs: startParagraph has no parent section")
+            return
+        }
+
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "[Stage 17] deleteFullySelectedParagraphs: " +
+                "Deleting ${selectedParagraphs.size} paragraphs completely")
+        }
+
+        // 삭제 전 시작 Paragraph의 인덱스 저장 (커서 이동용)
+        val startIndex = section.paragraphs.indexOf(startParagraph)
+        if (startIndex < 0) {
+            logger.error(TAG, "[Stage 17] deleteFullySelectedParagraphs: startParagraph not found in section")
+            return
+        }
+
+        // Step 1: 선택된 모든 Paragraph를 역순으로 삭제 (인덱스 안정성)
+        for (paragraph in selectedParagraphs.asReversed()) {
+            section.removeParagraph(paragraph)
+            if (BuildConfig.DEBUG) {
+                logger.debug(TAG, "[Stage 17] deleteFullySelectedParagraphs: Removed paragraph ${paragraph.id}")
+            }
+        }
+
+        // Step 2: Section이 비어있으면 빈 Paragraph 생성
+        if (section.paragraphs.isEmpty()) {
+            val emptyParagraph = Paragraph(format = com.starpiece.docunote.domain.document.model.ParagraphFormat())
+            section.addParagraph(emptyParagraph)
+            if (BuildConfig.DEBUG) {
+                logger.debug(TAG, "[Stage 17] deleteFullySelectedParagraphs: Section was empty, created empty paragraph")
+            }
+
+            // 커서를 새로 생성된 빈 Paragraph의 offset 0으로 이동
+            setCursorAndClearSelection(emptyParagraph, 0)
+            return
+        }
+
+        // Step 3: 커서 이동
+        // - 다음 Paragraph 있으면 → 다음 Paragraph의 offset 0
+        // - 다음 Paragraph 없으면 → 이전 Paragraph의 끝
+        val nextParagraph = findNextParagraph(section, startIndex - 1) // startIndex는 삭제 전 기준, 삭제 후엔 -1
+        if (nextParagraph != null) {
+            // 다음 Paragraph가 있음
+            setCursorAndClearSelection(nextParagraph, 0)
+            if (BuildConfig.DEBUG) {
+                logger.debug(TAG, "[Stage 17] deleteFullySelectedParagraphs: Moved cursor to next paragraph ${nextParagraph.id} at offset 0")
+            }
+        } else {
+            // 다음 Paragraph 없음 → 이전 Paragraph의 끝으로 이동
+            val prevParagraph = findPrevParagraph(section, startIndex)
+            if (prevParagraph != null) {
+                val endOffset = prevParagraph.getTextLength()
+                setCursorAndClearSelection(prevParagraph, endOffset)
+                if (BuildConfig.DEBUG) {
+                    logger.debug(TAG, "[Stage 17] deleteFullySelectedParagraphs: Moved cursor to prev paragraph ${prevParagraph.id} at offset $endOffset")
+                }
+            } else {
+                // 이론상 여기 도달 불가 (Step 2에서 빈 Paragraph 생성했으므로)
+                logger.error(TAG, "[Stage 17] deleteFullySelectedParagraphs: No paragraphs available after deletion!")
+            }
+        }
     }
 
     /**
@@ -1026,6 +1128,95 @@ class SelectionManagerImpl(
 
         if (BuildConfig.DEBUG) {
             logger.debug(TAG, "mergeParagraphs: Merged ${endParagraph.id} into ${startParagraph.id}")
+        }
+    }
+
+    // ========== DOCUNOTE-35 Stage 16: 헬퍼 메서드 ==========
+
+    /**
+     * 주어진 Section 내에서 특정 인덱스 다음의 Paragraph를 찾습니다.
+     *
+     * @param section 검색 대상 Section
+     * @param afterIndex 기준 인덱스 (이 인덱스 다음의 Paragraph를 찾음)
+     * @return 다음 Paragraph, 없으면 null
+     */
+    private fun findNextParagraph(section: com.starpiece.docunote.domain.document.model.Section, afterIndex: Int): Paragraph? {
+        val paragraphs = section.paragraphs
+        val nextIndex = afterIndex + 1
+
+        if (nextIndex < paragraphs.size) {
+            val nextParagraph = paragraphs[nextIndex]
+            if (BuildConfig.DEBUG) {
+                logger.debug(TAG, "findNextParagraph: Found paragraph at index $nextIndex (id=${nextParagraph.id})")
+            }
+            return nextParagraph
+        }
+
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "findNextParagraph: No paragraph after index $afterIndex (section has ${paragraphs.size} paragraphs)")
+        }
+        return null
+    }
+
+    /**
+     * 주어진 Section 내에서 특정 인덱스 이전의 Paragraph를 찾습니다.
+     *
+     * @param section 검색 대상 Section
+     * @param beforeIndex 기준 인덱스 (이 인덱스 이전의 Paragraph를 찾음)
+     * @return 이전 Paragraph, 없으면 null
+     */
+    private fun findPrevParagraph(section: com.starpiece.docunote.domain.document.model.Section, beforeIndex: Int): Paragraph? {
+        val prevIndex = beforeIndex - 1
+
+        if (prevIndex >= 0) {
+            val paragraphs = section.paragraphs
+            if (prevIndex < paragraphs.size) {
+                val prevParagraph = paragraphs[prevIndex]
+                if (BuildConfig.DEBUG) {
+                    logger.debug(TAG, "findPrevParagraph: Found paragraph at index $prevIndex (id=${prevParagraph.id})")
+                }
+                return prevParagraph
+            }
+        }
+
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "findPrevParagraph: No paragraph before index $beforeIndex")
+        }
+        return null
+    }
+
+    /**
+     * 커서를 지정된 위치로 설정하고 선택을 해제합니다.
+     *
+     * 삭제 연산 후 일관된 커서 위치 설정에 사용됩니다.
+     *
+     * @param paragraph 커서를 설정할 Paragraph
+     * @param offset 커서 offset (Paragraph 기준)
+     */
+    private fun setCursorAndClearSelection(paragraph: Paragraph, offset: Int) {
+        val section = paragraph.parentSection
+        if (section == null) {
+            logger.error(TAG, "setCursorAndClearSelection: Paragraph has no parent section")
+            return
+        }
+
+        // Paragraph offset → (Run, Run offset) 매핑
+        val (run, _) = paragraph.mapToRun(offset)
+        val cursorPosition = DocumentPosition(
+            section = section,
+            paragraph = paragraph,
+            run = run,
+            offset = offset
+        )
+
+        // 커서 설정
+        textEditorEngine.setCursorPosition(cursorPosition)
+
+        // 선택 해제
+        clearSelection()
+
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "setCursorAndClearSelection: Set cursor to paragraph=${paragraph.id}, offset=$offset")
         }
     }
 
