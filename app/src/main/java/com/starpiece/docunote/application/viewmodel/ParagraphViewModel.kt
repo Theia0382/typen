@@ -195,16 +195,18 @@ class ParagraphViewModel(
     }
 
     /**
-     * 선택 영역 복사 (DOCUNOTE-74 Stage 3)
+     * 선택 영역 복사 (DOCUNOTE-74 Stage 3, DOCUNOTE-35 Stage 15)
      *
      * EditorViewModel에서 마이그레이션된 메서드입니다.
      * 선택된 텍스트를 반환합니다.
      * 클립보드 관리는 호출자(EditorActivity)가 담당합니다.
      *
+     * Stage 15: getSelectedTextV2() 사용으로 Single/Multi 통합 처리
+     *
      * @return 복사된 텍스트 또는 null (선택 영역이 없거나 selectionManager가 없는 경우)
      */
     fun copySelection(): String? {
-        return selectionManager?.copySelection()
+        return selectionManager?.getSelectedTextV2()
     }
 
     /**
@@ -277,14 +279,53 @@ class ParagraphViewModel(
     }
 
     /**
-     * 선택 영역 삭제 (DOCUNOTE-74 Stage 8)
+     * 선택 영역 삭제 (DOCUNOTE-74 Stage 8, DOCUNOTE-35 Stage 15, Stage 20)
      *
      * SelectionManager를 통해 선택된 텍스트를 삭제합니다.
+     *
+     * Stage 15: Multi Paragraph 선택 지원
+     * - isMultiParagraphSelection() 체크 후 분기
+     * - Multi → deleteMultiSelection()
+     * - Single → deleteSelection()
+     *
+     * Stage 20: UI 갱신 트리거 추가
+     * - layoutEngine.calculateLayout() 호출: 레이아웃 재계산
+     * - cursorViewModel.syncCursorState() 호출: 커서 동기화
+     * - emitEvent(DocumentEvent.DocumentChanged) 호출: UI 갱신 이벤트
      *
      * @return 삭제 성공 여부
      */
     fun deleteSelection(): Boolean {
-        return selectionManager?.deleteSelection() ?: false
+        val manager = selectionManager ?: return false
+        viewModelScope.launch {
+            val success = if (manager.isMultiParagraphSelection()) {
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "[Stage 15] deleteSelection: Multi Paragraph")
+                }
+                manager.deleteMultiSelection()
+            } else {
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "[Stage 15] deleteSelection: Single Paragraph")
+                }
+                manager.deleteSelection()
+            }
+
+            if (success) {
+                // Stage 20: 레이아웃 재계산
+                layoutEngine.calculateLayout(textEditorEngine.getDocument())
+
+                // Stage 20: 커서 상태 동기화 (TextEditorEngine 커서 → CursorViewModel)
+                cursorViewModel?.syncCursorState()
+
+                // UI 갱신 이벤트 (pasteAtSelection() 패턴 준수)
+                emitEvent(DocumentEvent.DocumentChanged)
+
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "[Stage 20] Selection deleted, UI refreshed")
+                }
+            }
+        }
+        return true
     }
 
     /**
@@ -436,22 +477,62 @@ class ParagraphViewModel(
                         }
 
                         // 3. SelectionManager에 선택 영역 확장
+                        // [DOCUNOTE-35] Stage 11: Multi 상태 지원 - getSelectionV2() 사용
                         if (selectionManager is SelectionManagerImpl) {
-                            val currentSelection = selectionManager.getSelection()
-                            if (currentSelection != null) {
-                                val paragraph = currentSelection.paragraph
-                                // 시작은 현재 선택의 시작, 끝은 현재 드래그 위치
-                                val start = minOf(currentSelection.startOffset, paragraphOffset)
-                                val end = maxOf(currentSelection.startOffset, paragraphOffset)
+                            val currentSelectionV2 = selectionManager.getSelectionV2()
+
+                            // null 체크: 선택 영역이 없으면 early return
+                            if (currentSelectionV2 == null) {
+                                if (BuildConfig.DEBUG) {
+                                    Log.w(TAG, "[Stage 11] No selection found, cannot update")
+                                }
+                                return@launch
+                            }
+
+                            // startParagraph, startOffset 추출 (Single/Multi 모두 처리)
+                            val (startParagraph, startOffset) = when (currentSelectionV2) {
+                                is com.starpiece.docunote.domain.editor.model.Selection.Single -> {
+                                    currentSelectionV2.paragraph to currentSelectionV2.startOffset
+                                }
+                                is com.starpiece.docunote.domain.editor.model.Selection.Multi -> {
+                                    currentSelectionV2.startParagraph to currentSelectionV2.startOffset
+                                }
+                            }
+
+                            val endParagraph = result.paragraph
+
+                            // [DOCUNOTE-35] Stage 9: Multi Paragraph 선택 지원
+                            if (endParagraph != startParagraph) {
+                                // 다른 Paragraph에서 드래그: Multi Paragraph 선택
+                                if (BuildConfig.DEBUG) {
+                                    Log.d(TAG, "[Stage 11] Multi Paragraph selection: ${startParagraph.id} -> ${endParagraph.id}")
+                                }
+
+                                val document = getDocument()
+                                val allParagraphs = document.getAllParagraphs()
+
+                                // Stage 12: positionCalculator 파라미터 추가
+                                selectionManager.setSelectionMulti(
+                                    startParagraph = startParagraph,
+                                    startOffset = startOffset,
+                                    endParagraph = endParagraph,
+                                    endOffset = paragraphOffset,
+                                    documentParagraphs = allParagraphs,
+                                    positionCalculator = positionCalculator
+                                )
+                            } else {
+                                // 같은 Paragraph 내 드래그: 기존 Single Paragraph 선택 로직
+                                val start = minOf(startOffset, paragraphOffset)
+                                val end = maxOf(startOffset, paragraphOffset)
 
                                 val bounds = calculateSelectionBounds(
-                                    paragraph = paragraph,
+                                    paragraph = startParagraph,
                                     startOffset = start,
                                     endOffset = end,
                                     positionCalculator = positionCalculator
                                 )
                                 selectionManager.transitionToRange(
-                                    paragraph = paragraph,
+                                    paragraph = startParagraph,
                                     start = start,
                                     end = end,
                                     bounds = bounds

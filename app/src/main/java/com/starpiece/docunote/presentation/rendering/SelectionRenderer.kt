@@ -80,10 +80,19 @@ class SelectionRenderer(
      * 성능 최적화:
      * - Paint 재사용 (클래스 레벨에서 한 번만 생성)
      * - 좌표 캐싱 (선택 영역이 변경되지 않았으면 재사용)
+     *
+     * Phase 2 MVP:
+     * - Selection.Single만 지원 (멀티는 Phase 3+)
      */
     fun renderSelection(canvas: Canvas, selection: Selection, paragraphBaselineY: Float) {
+        // Phase 2 MVP: Single selection만 지원
+        if (selection !is Selection.Single) {
+            Log.w(TAG, "renderSelection() - Multi selection not yet supported in Phase 2")
+            return
+        }
+
         // 빈 선택 영역 스킵
-        if (selection.isEmpty()) {
+        if (selection.isEmpty) {
             Log.w(TAG, "renderSelection() - skipping empty selection")
             return
         }
@@ -101,7 +110,7 @@ class SelectionRenderer(
         // 하이라이트 사각형 렌더링
         canvas.drawRect(rect, highlightPaint)
 
-        Log.d(TAG, "renderSelection() - rect=[$rect], length=${selection.length()}, baselineY=$paragraphBaselineY")
+        Log.d(TAG, "renderSelection() - rect=[$rect], length=${selection.length}, baselineY=$paragraphBaselineY")
     }
 
     /**
@@ -109,7 +118,7 @@ class SelectionRenderer(
      *
      * Paragraph offset 기반으로 선택 영역의 화면 좌표를 계산합니다.
      *
-     * @param selection 계산할 Selection
+     * @param selection 계산할 Selection.Single
      * @param paragraphBaselineY Paragraph의 baseline Y 좌표 (픽셀)
      * @return 선택 영역 사각형 (픽셀 좌표)
      *
@@ -124,7 +133,7 @@ class SelectionRenderer(
      * - 단일 Paragraph 선택만 지원하므로 Y 좌표는 동일
      * - 멀티 Run 선택도 동일한 baseline 기준으로 렌더링
      */
-    private fun calculateSelectionRect(selection: Selection, paragraphBaselineY: Float): RectF {
+    private fun calculateSelectionRect(selection: Selection.Single, paragraphBaselineY: Float): RectF {
         // 1. Paragraph offset → (Run, Run offset) 매핑
         val (startRun, startRunOffset) = selection.paragraph.mapToRun(selection.startOffset)
         val (endRun, endRunOffset) = selection.paragraph.mapToRun(selection.endOffset)

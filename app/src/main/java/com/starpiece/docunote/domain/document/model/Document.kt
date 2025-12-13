@@ -208,6 +208,24 @@ data class Document(
     }
 
     /**
+     * 모든 단락을 순서대로 반환 (DOCUNOTE-35 Stage 7)
+     *
+     * 문서의 모든 섹션에서 단락을 추출하여 순서대로 반환합니다.
+     * 멀티 선택에서 Paragraph 순서를 확인할 때 사용합니다.
+     *
+     * @return 문서의 모든 Paragraph를 순서대로 포함하는 리스트
+     *
+     * 예시:
+     * ```kotlin
+     * val allParagraphs = document.getAllParagraphs()
+     * // → [section1.para1, section1.para2, section2.para1, ...]
+     * ```
+     */
+    fun getAllParagraphs(): List<Paragraph> {
+        return _sections.flatMap { it.paragraphs }
+    }
+
+    /**
      * 디버그용 문자열 표현
      */
     override fun toString(): String {

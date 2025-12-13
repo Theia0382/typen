@@ -12,6 +12,7 @@ import com.starpiece.docunote.domain.document.model.DrawingElement
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphElement
 import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.editor.model.Selection
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PositionCalculator
@@ -337,8 +338,10 @@ class RenderingPipeline(
             compositeRenderer.render(canvas, viewport, actualDPI)
 
             // 선택 영역 렌더링 (LayerManager 경로에서도 필요)
-            selection?.let { sel ->
-                if (!sel.isEmpty()) {
+            // Phase 2 MVP: Single selection만 지원
+            if (selection is Selection.Single) {
+                val sel = selection
+                if (!sel.isEmpty) {
                     // Paragraph의 EMU 좌표 얻기
                     val bounds = getParagraphBounds(sel.paragraph)
 
@@ -417,9 +420,10 @@ class RenderingPipeline(
         renderHandwritingLayer(canvas, document, getParagraphBounds)
 
         // 3.6. 선택 영역 렌더링 (Phase 2+)
-        // 선택 영역이 있고, 비어있지 않으면 렌더링
-        selection?.let { sel ->
-            if (!sel.isEmpty()) {
+        // Phase 2 MVP: Single selection만 지원
+        if (selection is Selection.Single) {
+            val sel = selection
+            if (!sel.isEmpty) {
                 // Paragraph의 baseline Y 좌표 가져오기 (캐시에서)
                 val baselineY = getBaselineY(sel.paragraph)
 
