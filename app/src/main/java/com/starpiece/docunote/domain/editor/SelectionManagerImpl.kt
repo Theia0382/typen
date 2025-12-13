@@ -924,12 +924,22 @@ class SelectionManagerImpl(
                 deleteFullySelectedParagraphs(startParagraph, endParagraph, selectedParagraphs)
             }
             MultiDeleteCase.START_FULLY_SELECTED -> {
-                // Case 2: 시작만 완전 선택 - Stage 18에서 구현 예정
-                TODO("Stage 18: Implement START_FULLY_SELECTED case")
+                // Case 2: 시작만 완전 선택 - Stage 18에서 구현
+                val section = startParagraph.parentSection
+                if (section == null) {
+                    logger.error(TAG, "[Stage 18] deleteMultiSelection (Case 2): startParagraph has no parent section")
+                    return false
+                }
+                deleteStartFullySelected(section, startParagraph, endParagraph, endOffset, selectedParagraphs)
             }
             MultiDeleteCase.END_FULLY_SELECTED -> {
-                // Case 3: 끝만 완전 선택 - Stage 18에서 구현 예정
-                TODO("Stage 18: Implement END_FULLY_SELECTED case")
+                // Case 3: 끝만 완전 선택 - Stage 18에서 구현
+                val section = startParagraph.parentSection
+                if (section == null) {
+                    logger.error(TAG, "[Stage 18] deleteMultiSelection (Case 3): startParagraph has no parent section")
+                    return false
+                }
+                deleteEndFullySelected(section, startParagraph, startOffset, endParagraph, selectedParagraphs)
             }
             MultiDeleteCase.PARTIALLY_SELECTED -> {
                 // Case 4: 부분 선택 - Stage 19에서 구현 예정
@@ -1183,6 +1193,133 @@ class SelectionManagerImpl(
             logger.debug(TAG, "findPrevParagraph: No paragraph before index $beforeIndex")
         }
         return null
+    }
+
+    /**
+     * Case 2: 시작만 완전 선택 삭제 (DOCUNOTE-35 Stage 18)
+     *
+     * 시작 Paragraph는 완전히 선택되고 (startOffset == 0),
+     * 끝 Paragraph는 부분적으로 선택된 경우 (endOffset < endParagraph.length).
+     *
+     * 알고리즘:
+     * 1. 끝 Paragraph의 앞부분 (0 ~ endOffset) 삭제
+     * 2. 중간 Paragraph 역순 삭제 (끝에서 시작으로)
+     * 3. 시작 Paragraph 전체 삭제
+     * 4. 커서를 끝 Paragraph의 offset 0으로 이동
+     *
+     * 병합 불필요: 시작 Paragraph가 완전히 삭제되므로 병합할 대상 없음
+     *
+     * @param section 작업 대상 Section
+     * @param startParagraph 시작 Paragraph
+     * @param endParagraph 끝 Paragraph
+     * @param endOffset 끝 Paragraph의 선택 종료 offset
+     * @param selectedParagraphs 선택된 모든 Paragraph 목록
+     */
+    private fun deleteStartFullySelected(
+        section: com.starpiece.docunote.domain.document.model.Section,
+        startParagraph: Paragraph,
+        endParagraph: Paragraph,
+        endOffset: Int,
+        selectedParagraphs: List<Paragraph>
+    ) {
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "[Stage 18] deleteStartFullySelected: " +
+                "startParagraph=${startParagraph.id}, " +
+                "endParagraph=${endParagraph.id}@$endOffset, " +
+                "paragraphCount=${selectedParagraphs.size}")
+        }
+
+        // Step 1: 끝 Paragraph의 앞부분 (0 ~ endOffset) 삭제
+        textEditorEngine.deleteRange(endParagraph, 0, endOffset)
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "[Stage 18] deleteStartFullySelected: Deleted front part of endParagraph [0, $endOffset)")
+        }
+
+        // Step 2: 중간 Paragraph 역순 삭제 (끝에서 시작으로, endParagraph 제외)
+        // selectedParagraphs는 [startParagraph, middle..., endParagraph] 순서
+        val middleParagraphs = selectedParagraphs.filterNot { it == startParagraph || it == endParagraph }
+        for (paragraph in middleParagraphs.asReversed()) {
+            section.removeParagraph(paragraph)
+            if (BuildConfig.DEBUG) {
+                logger.debug(TAG, "[Stage 18] deleteStartFullySelected: Removed middle paragraph ${paragraph.id}")
+            }
+        }
+
+        // Step 3: 시작 Paragraph 전체 삭제
+        section.removeParagraph(startParagraph)
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "[Stage 18] deleteStartFullySelected: Removed startParagraph ${startParagraph.id}")
+        }
+
+        // Step 4: 커서를 끝 Paragraph의 offset 0으로 이동
+        setCursorAndClearSelection(endParagraph, 0)
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "[Stage 18] deleteStartFullySelected: Set cursor to endParagraph ${endParagraph.id} at offset 0")
+        }
+    }
+
+    /**
+     * Case 3: 끝만 완전 선택 삭제 (DOCUNOTE-35 Stage 18)
+     *
+     * 시작 Paragraph는 부분적으로 선택되고 (startOffset > 0),
+     * 끝 Paragraph는 완전히 선택된 경우 (endOffset == endParagraph.length).
+     *
+     * 알고리즘:
+     * 1. 끝 Paragraph 전체 삭제
+     * 2. 중간 Paragraph 역순 삭제 (끝에서 시작으로)
+     * 3. 시작 Paragraph의 뒷부분 (startOffset ~ end) 삭제
+     * 4. 커서를 시작 Paragraph의 startOffset 위치로 이동
+     *
+     * 병합 불필요: 끝 Paragraph가 완전히 삭제되므로 병합할 대상 없음
+     *
+     * @param section 작업 대상 Section
+     * @param startParagraph 시작 Paragraph
+     * @param startOffset 시작 Paragraph의 선택 시작 offset
+     * @param endParagraph 끝 Paragraph
+     * @param selectedParagraphs 선택된 모든 Paragraph 목록
+     */
+    private fun deleteEndFullySelected(
+        section: com.starpiece.docunote.domain.document.model.Section,
+        startParagraph: Paragraph,
+        startOffset: Int,
+        endParagraph: Paragraph,
+        selectedParagraphs: List<Paragraph>
+    ) {
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "[Stage 18] deleteEndFullySelected: " +
+                "startParagraph=${startParagraph.id}@$startOffset, " +
+                "endParagraph=${endParagraph.id}, " +
+                "paragraphCount=${selectedParagraphs.size}")
+        }
+
+        // Step 1: 끝 Paragraph 전체 삭제
+        section.removeParagraph(endParagraph)
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "[Stage 18] deleteEndFullySelected: Removed endParagraph ${endParagraph.id}")
+        }
+
+        // Step 2: 중간 Paragraph 역순 삭제 (끝에서 시작으로, startParagraph 제외)
+        // selectedParagraphs는 [startParagraph, middle..., endParagraph] 순서
+        val middleParagraphs = selectedParagraphs.filterNot { it == startParagraph || it == endParagraph }
+        for (paragraph in middleParagraphs.asReversed()) {
+            section.removeParagraph(paragraph)
+            if (BuildConfig.DEBUG) {
+                logger.debug(TAG, "[Stage 18] deleteEndFullySelected: Removed middle paragraph ${paragraph.id}")
+            }
+        }
+
+        // Step 3: 시작 Paragraph의 뒷부분 (startOffset ~ end) 삭제
+        val startParagraphLength = startParagraph.getTextLength()
+        textEditorEngine.deleteRange(startParagraph, startOffset, startParagraphLength)
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "[Stage 18] deleteEndFullySelected: Deleted back part of startParagraph [$startOffset, $startParagraphLength)")
+        }
+
+        // Step 4: 커서를 시작 Paragraph의 startOffset 위치로 이동
+        setCursorAndClearSelection(startParagraph, startOffset)
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "[Stage 18] deleteEndFullySelected: Set cursor to startParagraph ${startParagraph.id} at offset $startOffset")
+        }
     }
 
     /**
