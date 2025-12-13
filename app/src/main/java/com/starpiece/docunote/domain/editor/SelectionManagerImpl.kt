@@ -942,8 +942,13 @@ class SelectionManagerImpl(
                 deleteEndFullySelected(section, startParagraph, startOffset, endParagraph, selectedParagraphs)
             }
             MultiDeleteCase.PARTIALLY_SELECTED -> {
-                // Case 4: 부분 선택 - Stage 19에서 구현 예정
-                TODO("Stage 19: Implement PARTIALLY_SELECTED case")
+                // Case 4: 부분 선택 - Stage 19에서 구현
+                val section = startParagraph.parentSection
+                if (section == null) {
+                    logger.error(TAG, "[Stage 19] deleteMultiSelection (Case 4): startParagraph has no parent section")
+                    return false
+                }
+                deletePartiallySelected(section, startParagraph, startOffset, endParagraph, endOffset, selectedParagraphs)
             }
         }
 
@@ -1319,6 +1324,77 @@ class SelectionManagerImpl(
         setCursorAndClearSelection(startParagraph, startOffset)
         if (BuildConfig.DEBUG) {
             logger.debug(TAG, "[Stage 18] deleteEndFullySelected: Set cursor to startParagraph ${startParagraph.id} at offset $startOffset")
+        }
+    }
+
+    /**
+     * Case 4: 양쪽 모두 부분 선택 삭제 (DOCUNOTE-35 Stage 19)
+     *
+     * 시작 Paragraph도 부분적으로 선택되고 (startOffset > 0),
+     * 끝 Paragraph도 부분적으로 선택된 경우 (endOffset < endParagraph.length).
+     *
+     * 알고리즘:
+     * 1. 중간 Paragraph들 역순 삭제
+     * 2. 끝 Paragraph의 앞부분 (0 ~ endOffset) 삭제
+     * 3. 시작 Paragraph의 뒷부분 (startOffset ~ end) 삭제
+     * 4. 시작 Paragraph와 끝 Paragraph 병합 (기존 mergeParagraphs 사용)
+     * 5. 커서를 병합 지점 (startOffset)으로 이동
+     *
+     * @param section 작업 대상 Section
+     * @param startParagraph 시작 Paragraph
+     * @param startOffset 시작 Paragraph의 선택 시작 offset
+     * @param endParagraph 끝 Paragraph
+     * @param endOffset 끝 Paragraph의 선택 종료 offset
+     * @param selectedParagraphs 선택된 모든 Paragraph 목록
+     */
+    private fun deletePartiallySelected(
+        section: com.starpiece.docunote.domain.document.model.Section,
+        startParagraph: Paragraph,
+        startOffset: Int,
+        endParagraph: Paragraph,
+        endOffset: Int,
+        selectedParagraphs: List<Paragraph>
+    ) {
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "[Stage 19] deletePartiallySelected: " +
+                "startParagraph=${startParagraph.id}@$startOffset, " +
+                "endParagraph=${endParagraph.id}@$endOffset, " +
+                "paragraphCount=${selectedParagraphs.size}")
+        }
+
+        // Step 1: 중간 Paragraph들 역순 삭제
+        // selectedParagraphs는 [startParagraph, middle..., endParagraph] 순서
+        val middleParagraphs = selectedParagraphs.filterNot { it == startParagraph || it == endParagraph }
+        for (paragraph in middleParagraphs.asReversed()) {
+            section.removeParagraph(paragraph)
+            if (BuildConfig.DEBUG) {
+                logger.debug(TAG, "[Stage 19] deletePartiallySelected: Removed middle paragraph ${paragraph.id}")
+            }
+        }
+
+        // Step 2: 끝 Paragraph의 앞부분 (0 ~ endOffset) 삭제
+        textEditorEngine.deleteRange(endParagraph, 0, endOffset)
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "[Stage 19] deletePartiallySelected: Deleted front part of endParagraph [0, $endOffset)")
+        }
+
+        // Step 3: 시작 Paragraph의 뒷부분 (startOffset ~ end) 삭제
+        val startParagraphLength = startParagraph.getTextLength()
+        textEditorEngine.deleteRange(startParagraph, startOffset, startParagraphLength)
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "[Stage 19] deletePartiallySelected: Deleted back part of startParagraph [$startOffset, $startParagraphLength)")
+        }
+
+        // Step 4: 시작 Paragraph와 끝 Paragraph 병합
+        mergeParagraphs(startParagraph, endParagraph)
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "[Stage 19] deletePartiallySelected: Merged endParagraph ${endParagraph.id} into startParagraph ${startParagraph.id}")
+        }
+
+        // Step 5: 커서를 병합 지점 (startOffset)으로 이동
+        setCursorAndClearSelection(startParagraph, startOffset)
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "[Stage 19] deletePartiallySelected: Set cursor to startParagraph ${startParagraph.id} at offset $startOffset")
         }
     }
 
