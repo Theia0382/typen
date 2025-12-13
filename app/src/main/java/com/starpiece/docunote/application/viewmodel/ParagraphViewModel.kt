@@ -279,7 +279,7 @@ class ParagraphViewModel(
     }
 
     /**
-     * 선택 영역 삭제 (DOCUNOTE-74 Stage 8, DOCUNOTE-35 Stage 15)
+     * 선택 영역 삭제 (DOCUNOTE-74 Stage 8, DOCUNOTE-35 Stage 15, Stage 20)
      *
      * SelectionManager를 통해 선택된 텍스트를 삭제합니다.
      *
@@ -288,21 +288,44 @@ class ParagraphViewModel(
      * - Multi → deleteMultiSelection()
      * - Single → deleteSelection()
      *
+     * Stage 20: UI 갱신 트리거 추가
+     * - layoutEngine.calculateLayout() 호출: 레이아웃 재계산
+     * - cursorViewModel.syncCursorState() 호출: 커서 동기화
+     * - emitEvent(DocumentEvent.DocumentChanged) 호출: UI 갱신 이벤트
+     *
      * @return 삭제 성공 여부
      */
     fun deleteSelection(): Boolean {
         val manager = selectionManager ?: return false
-        return if (manager.isMultiParagraphSelection()) {
-            if (BuildConfig.DEBUG) {
-                Log.d(TAG, "[Stage 15] deleteSelection: Multi Paragraph")
+        viewModelScope.launch {
+            val success = if (manager.isMultiParagraphSelection()) {
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "[Stage 15] deleteSelection: Multi Paragraph")
+                }
+                manager.deleteMultiSelection()
+            } else {
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "[Stage 15] deleteSelection: Single Paragraph")
+                }
+                manager.deleteSelection()
             }
-            manager.deleteMultiSelection()
-        } else {
-            if (BuildConfig.DEBUG) {
-                Log.d(TAG, "[Stage 15] deleteSelection: Single Paragraph")
+
+            if (success) {
+                // Stage 20: 레이아웃 재계산
+                layoutEngine.calculateLayout(textEditorEngine.getDocument())
+
+                // Stage 20: 커서 상태 동기화 (TextEditorEngine 커서 → CursorViewModel)
+                cursorViewModel?.syncCursorState()
+
+                // UI 갱신 이벤트 (pasteAtSelection() 패턴 준수)
+                emitEvent(DocumentEvent.DocumentChanged)
+
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "[Stage 20] Selection deleted, UI refreshed")
+                }
             }
-            manager.deleteSelection()
         }
+        return true
     }
 
     /**
