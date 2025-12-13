@@ -362,19 +362,20 @@ class SelectionManagerImpl(
     }
 
     /**
-     * 선택 영역 존재 여부 확인 (DOCUNOTE-62 Phase 2)
+     * 선택 영역 존재 여부 확인 (DOCUNOTE-62 Phase 2, DOCUNOTE-35 Stage 14)
      *
-     * State Machine의 Range 상태를 확인합니다.
+     * State Machine의 Range 또는 MultiRange 상태를 확인합니다.
      * Domain Selection이 아닌 State Machine을 SSoT로 사용합니다.
      *
-     * @return Range 상태일 때 true, 그 외 false
+     * @return Range 또는 MultiRange 상태일 때 true, 그 외 false
      */
     override fun hasSelection(): Boolean {
-        val hasRange = _selectionState.value is SelectionState.Range
+        val state = _selectionState.value
+        val hasSelection = state is SelectionState.Range || state is SelectionState.MultiRange
         if (BuildConfig.DEBUG) {
-            logger.debug(TAG, "hasSelection: $hasRange (state=${_selectionState.value})")
+            logger.debug(TAG, "[Stage 14] hasSelection: $hasSelection (state=${state::class.simpleName})")
         }
-        return hasRange
+        return hasSelection
     }
 
     /**
