@@ -195,16 +195,18 @@ class ParagraphViewModel(
     }
 
     /**
-     * 선택 영역 복사 (DOCUNOTE-74 Stage 3)
+     * 선택 영역 복사 (DOCUNOTE-74 Stage 3, DOCUNOTE-35 Stage 15)
      *
      * EditorViewModel에서 마이그레이션된 메서드입니다.
      * 선택된 텍스트를 반환합니다.
      * 클립보드 관리는 호출자(EditorActivity)가 담당합니다.
      *
+     * Stage 15: getSelectedTextV2() 사용으로 Single/Multi 통합 처리
+     *
      * @return 복사된 텍스트 또는 null (선택 영역이 없거나 selectionManager가 없는 경우)
      */
     fun copySelection(): String? {
-        return selectionManager?.copySelection()
+        return selectionManager?.getSelectedTextV2()
     }
 
     /**
@@ -277,14 +279,30 @@ class ParagraphViewModel(
     }
 
     /**
-     * 선택 영역 삭제 (DOCUNOTE-74 Stage 8)
+     * 선택 영역 삭제 (DOCUNOTE-74 Stage 8, DOCUNOTE-35 Stage 15)
      *
      * SelectionManager를 통해 선택된 텍스트를 삭제합니다.
+     *
+     * Stage 15: Multi Paragraph 선택 지원
+     * - isMultiParagraphSelection() 체크 후 분기
+     * - Multi → deleteMultiSelection()
+     * - Single → deleteSelection()
      *
      * @return 삭제 성공 여부
      */
     fun deleteSelection(): Boolean {
-        return selectionManager?.deleteSelection() ?: false
+        val manager = selectionManager ?: return false
+        return if (manager.isMultiParagraphSelection()) {
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "[Stage 15] deleteSelection: Multi Paragraph")
+            }
+            manager.deleteMultiSelection()
+        } else {
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "[Stage 15] deleteSelection: Single Paragraph")
+            }
+            manager.deleteSelection()
+        }
     }
 
     /**
