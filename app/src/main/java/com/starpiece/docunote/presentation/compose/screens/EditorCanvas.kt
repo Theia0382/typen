@@ -597,12 +597,26 @@ fun EditorCanvas(
             },
             onTextDragEnd = {
                 if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 2] onTextDragEnd")
+                    Log.d("EditorCanvas", "[Stage 13] onTextDragEnd")
                 }
 
                 // Selection이 있는 경우에만 Context Menu 표시
                 val currentSelection = paragraphViewModel.selectionStateFlow.value
-                if (currentSelection is SelectionState.Range) {
+
+                // when 분기로 Range와 MultiRange 모두 처리
+                val menuPosition: Offset? = when (currentSelection) {
+                    is SelectionState.Range -> Offset(
+                        currentSelection.bounds.centerX(),
+                        currentSelection.bounds.top
+                    )
+                    is SelectionState.MultiRange -> Offset(
+                        currentSelection.totalBounds.centerX(),
+                        currentSelection.totalBounds.top
+                    )
+                    else -> null
+                }
+
+                if (menuPosition != null) {
                     val contextMenuItems = mutableListOf<ContextMenuItem>()
                     if (paragraphViewModel.canCopy()) {
                         contextMenuItems.add(ContextMenuItem(
@@ -633,11 +647,6 @@ fun EditorCanvas(
                         ))
                     }
 
-                    // Context Menu 위치: Selection bounds 상단 중앙
-                    val menuPosition = Offset(
-                        currentSelection.bounds.centerX(),
-                        currentSelection.bounds.top
-                    )
                     onShowContextMenu(menuPosition, contextMenuItems)
                 }
             },
