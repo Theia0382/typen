@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.presentation.util.PerformanceMonitor
 import com.starpiece.docunote.presentation.compose.selection.SelectionState
@@ -146,12 +147,17 @@ fun SelectionLayer(
 /**
  * DrawScope 확장 함수: 선택 핸들 렌더링
  *
- * DOCUNOTE-48 Stage 1: 선택 핸들 렌더링
+ * DOCUNOTE-48: 선택 핸들 렌더링 (세로 바 + 물방울 모양)
  *
  * ## 렌더링 내용
  * - 시작 핸들: SelectionHandleCalculator.calculateStartHandlePosition()
  * - 끝 핸들: SelectionHandleCalculator.calculateEndHandlePosition()
- * - 핸들 스펙: 24dp 원형, #2196F3 색상
+ * - 핸들 스펙: 세로 바 (2dp x 20dp) + 물방울 (12dp 원형), #2196F3 색상
+ *
+ * ## 디자인 스펙
+ * - 세로 바: 2dp 너비, 20dp 높이, 핸들 중심에서 위로 연장
+ * - 물방울: 12dp 직경, 세로 바 하단에 연결
+ * - 색상: Material Blue 500 (#2196F3)
  *
  * ## 상태별 처리
  * - Range: 단일 Paragraph 선택 -> 2개 핸들 (좌/우)
@@ -166,10 +172,10 @@ private fun DrawScope.drawSelectionHandles(
     selectionState: SelectionState,
     density: Density
 ) {
-    // 핸들 시각적 반지름 계산 (24dp / 2 = 12dp)
-    val handleRadius = with(density) {
-        SelectionHandleCalculator.HANDLE_VISUAL_SIZE_DP.toPx() / 2f
-    }
+    // 핸들 디자인 파라미터
+    val barWidthPx = with(density) { 2.dp.toPx() }  // 세로 바 너비: 2dp
+    val barHeightPx = with(density) { 20.dp.toPx() }  // 세로 바 높이: 20dp
+    val teardropRadiusPx = with(density) { 6.dp.toPx() }  // 물방울 반지름: 12dp / 2 = 6dp
 
     // 핸들 색상: Material Blue 500 (#2196F3)
     val handleColor = Color(0xFF2196F3)
@@ -184,11 +190,20 @@ private fun DrawScope.drawSelectionHandles(
         selectionState, density
     )
 
-    // 시작 핸들 렌더링
+    // 시작 핸들 렌더링 (세로 바 + 물방울)
     startHandleCenter?.let { center ->
+        // 세로 바: 중심에서 위로 20dp 연장
+        drawLine(
+            color = handleColor,
+            start = Offset(center.x, center.y - barHeightPx),
+            end = Offset(center.x, center.y),
+            strokeWidth = barWidthPx
+        )
+
+        // 물방울: 세로 바 하단에 연결 (12dp 원형)
         drawCircle(
             color = handleColor,
-            radius = handleRadius,
+            radius = teardropRadiusPx,
             center = center
         )
 
@@ -196,16 +211,25 @@ private fun DrawScope.drawSelectionHandles(
         if (BuildConfig.DEBUG) {
             Log.d(
                 "SelectionLayer",
-                "Start Handle: center=$center, radius=$handleRadius"
+                "Start Handle: center=$center, barHeight=$barHeightPx, teardropRadius=$teardropRadiusPx"
             )
         }
     }
 
-    // 끝 핸들 렌더링
+    // 끝 핸들 렌더링 (세로 바 + 물방울)
     endHandleCenter?.let { center ->
+        // 세로 바: 중심에서 위로 20dp 연장
+        drawLine(
+            color = handleColor,
+            start = Offset(center.x, center.y - barHeightPx),
+            end = Offset(center.x, center.y),
+            strokeWidth = barWidthPx
+        )
+
+        // 물방울: 세로 바 하단에 연결 (12dp 원형)
         drawCircle(
             color = handleColor,
-            radius = handleRadius,
+            radius = teardropRadiusPx,
             center = center
         )
 
@@ -213,7 +237,7 @@ private fun DrawScope.drawSelectionHandles(
         if (BuildConfig.DEBUG) {
             Log.d(
                 "SelectionLayer",
-                "End Handle: center=$center, radius=$handleRadius"
+                "End Handle: center=$center, barHeight=$barHeightPx, teardropRadius=$teardropRadiusPx"
             )
         }
     }
