@@ -11,15 +11,20 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.presentation.util.PerformanceMonitor
 import com.starpiece.docunote.presentation.compose.selection.SelectionState
+import com.starpiece.docunote.presentation.compose.selection.SelectionHandleCalculator
 
 /**
  * SelectionLayer Composable - 선택 영역 하이라이트 렌더링 레이어
  *
  * 책임:
  * - 선택 영역 하이라이트 렌더링 (반투명 파란색)
+ * - 선택 핸들 렌더링 (DOCUNOTE-48 Stage 1)
  * - drawBehind modifier 사용 (Context7 패턴)
  * - ui.selection.SelectionState 기반 (SSoT 원칙)
  *
@@ -33,6 +38,11 @@ import com.starpiece.docunote.presentation.compose.selection.SelectionState
  * - Range.bounds는 이미 화면 좌표 (RectF) - 좌표 변환 불필요
  * - SelectionManager가 유일한 진실 공급원 (SSoT)
  *
+ * DOCUNOTE-48 Stage 1: 선택 핸들 렌더링
+ * - SelectionHandleCalculator를 사용하여 핸들 위치 계산
+ * - Range, MultiRange, Hidden 상태일 때 핸들 표시
+ * - 핸들 스펙: 24dp 원형, #2196F3 색상, bounds.bottom + 4dp 위치
+ *
  * @param selectionState 선택 영역 상태 (SelectionManager에서 제공)
  * @param modifier Compose Modifier
  */
@@ -43,6 +53,9 @@ fun SelectionLayer(
 ) {
     // DOCUNOTE-86 Stage 5: 성능 모니터링
     val performanceMonitor = remember { PerformanceMonitor("SelectionLayer") }
+
+    // DOCUNOTE-48 Stage 1: Density for handle position calculation
+    val density = LocalDensity.current
 
     Box(
         modifier = modifier
@@ -107,6 +120,11 @@ fun SelectionLayer(
                     }
                 }
 
+                // DOCUNOTE-48 Stage 1: 선택 핸들 렌더링
+                if (selectionState.shouldShowSelectionHandles()) {
+                    drawSelectionHandles(selectionState, density)
+                }
+
                 // DOCUNOTE-86 Stage 5: FPS 통계 로그 (DEBUG 빌드에서만)
                 if (BuildConfig.DEBUG) {
                     performanceMonitor.logStats(enableWarning = true)
@@ -120,6 +138,82 @@ fun SelectionLayer(
             Log.d(
                 "SelectionLayer",
                 "Recomposed: state=$selectionState"
+            )
+        }
+    }
+}
+
+/**
+ * DrawScope 확장 함수: 선택 핸들 렌더링
+ *
+ * DOCUNOTE-48 Stage 1: 선택 핸들 렌더링
+ *
+ * ## 렌더링 내용
+ * - 시작 핸들: SelectionHandleCalculator.calculateStartHandlePosition()
+ * - 끝 핸들: SelectionHandleCalculator.calculateEndHandlePosition()
+ * - 핸들 스펙: 24dp 원형, #2196F3 색상
+ *
+ * ## 상태별 처리
+ * - Range: 단일 Paragraph 선택 -> 2개 핸들 (좌/우)
+ * - MultiRange: 다중 Paragraph 선택 -> 2개 핸들 (첫/마지막 Paragraph)
+ * - Hidden: 드래그 중 -> 2개 핸들 유지 (previousRange/previousMultiRange 기반)
+ * - None: 핸들 표시 안 함
+ *
+ * @param selectionState 현재 선택 상태
+ * @param density Compose Density (dp -> px 변환용)
+ */
+private fun DrawScope.drawSelectionHandles(
+    selectionState: SelectionState,
+    density: Density
+) {
+    // 핸들 시각적 반지름 계산 (24dp / 2 = 12dp)
+    val handleRadius = with(density) {
+        SelectionHandleCalculator.HANDLE_VISUAL_SIZE_DP.toPx() / 2f
+    }
+
+    // 핸들 색상: Material Blue 500 (#2196F3)
+    val handleColor = Color(0xFF2196F3)
+
+    // 시작 핸들 위치 계산
+    val startHandleCenter = SelectionHandleCalculator.calculateStartHandlePosition(
+        selectionState, density
+    )
+
+    // 끝 핸들 위치 계산
+    val endHandleCenter = SelectionHandleCalculator.calculateEndHandlePosition(
+        selectionState, density
+    )
+
+    // 시작 핸들 렌더링
+    startHandleCenter?.let { center ->
+        drawCircle(
+            color = handleColor,
+            radius = handleRadius,
+            center = center
+        )
+
+        // LOG: 시작 핸들 위치
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                "SelectionLayer",
+                "Start Handle: center=$center, radius=$handleRadius"
+            )
+        }
+    }
+
+    // 끝 핸들 렌더링
+    endHandleCenter?.let { center ->
+        drawCircle(
+            color = handleColor,
+            radius = handleRadius,
+            center = center
+        )
+
+        // LOG: 끝 핸들 위치
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                "SelectionLayer",
+                "End Handle: center=$center, radius=$handleRadius"
             )
         }
     }
