@@ -206,20 +206,22 @@ private fun DrawScope.drawSelectionHandles(
 
     // 시작 핸들 렌더링 (세로 바 + 물방울)
     startHandleCenter?.let { center ->
-        // 세로 바: 중심에서 위로 선택 영역 높이만큼 연장
-        drawLine(
-            color = handleColor,
-            start = Offset(center.x, center.y - barHeightPx),
-            end = Offset(center.x, center.y),
-            strokeWidth = barWidthPx
-        )
+        selectionBounds?.let { bounds ->
+            // 세로 바: 선택 영역 상단부터 하단까지 정확히 일치
+            drawLine(
+                color = handleColor,
+                start = Offset(center.x, bounds.top),
+                end = Offset(center.x, bounds.bottom),
+                strokeWidth = barWidthPx
+            )
 
-        // 물방울: 세로 바 하단에 연결 (24dp Teardrop)
-        drawTeardrop(
-            color = handleColor,
-            center = center,
-            radius = teardropRadiusPx
-        )
+            // 물방울: 세로 바 하단(bounds.bottom)에 연결 (24dp Teardrop)
+            drawTeardrop(
+                color = handleColor,
+                center = Offset(center.x, bounds.bottom),
+                radius = teardropRadiusPx
+            )
+        }
 
         // LOG: 시작 핸들 위치
         if (BuildConfig.DEBUG) {
@@ -232,20 +234,22 @@ private fun DrawScope.drawSelectionHandles(
 
     // 끝 핸들 렌더링 (세로 바 + 물방울)
     endHandleCenter?.let { center ->
-        // 세로 바: 중심에서 위로 선택 영역 높이만큼 연장
-        drawLine(
-            color = handleColor,
-            start = Offset(center.x, center.y - barHeightPx),
-            end = Offset(center.x, center.y),
-            strokeWidth = barWidthPx
-        )
+        selectionBounds?.let { bounds ->
+            // 세로 바: 선택 영역 상단부터 하단까지 정확히 일치
+            drawLine(
+                color = handleColor,
+                start = Offset(center.x, bounds.top),
+                end = Offset(center.x, bounds.bottom),
+                strokeWidth = barWidthPx
+            )
 
-        // 물방울: 세로 바 하단에 연결 (24dp Teardrop)
-        drawTeardrop(
-            color = handleColor,
-            center = center,
-            radius = teardropRadiusPx
-        )
+            // 물방울: 세로 바 하단(bounds.bottom)에 연결 (24dp Teardrop)
+            drawTeardrop(
+                color = handleColor,
+                center = Offset(center.x, bounds.bottom),
+                radius = teardropRadiusPx
+            )
+        }
 
         // LOG: 끝 핸들 위치
         if (BuildConfig.DEBUG) {
@@ -260,20 +264,29 @@ private fun DrawScope.drawSelectionHandles(
 /**
  * DrawScope 확장 함수: 물방울(Teardrop) 모양 그리기
  *
- * ## 모양 설명
- * - 위쪽: 뾰족한 삼각형 (세로 바에 연결)
- * - 아래쪽: 둥근 반원
- * - 전체 높이: radius * 2 (24dp)
+ * ## 모양 설명 (3차 수정)
+ * - 위쪽: 뾰족한 꼭짓점 (세로 바 하단 = bounds.bottom과 일치)
+ * - 아래쪽: 완전히 둥근 반원
+ * - 전체 높이: radius * 2.2 (약 26.4dp, 24dp 직경 기준)
  *
  * ## Path 구조
- * 1. 위쪽 뾰족한 부분: moveTo + lineTo
- * 2. 좌측 곡선: cubicTo
- * 3. 하단 반원: arcTo
- * 4. 우측 곡선: cubicTo
+ * ```
+ *     ▽  ← 뾰족한 꼭짓점 (center.y)
+ *    / \
+ *   /   \
+ *  (     ) ← 둥근 하단 (완전한 반원)
+ *   \___/
+ * ```
+ *
+ * ## 렌더링 순서
+ * 1. 뾰족한 꼭짓점에서 시작 (center.x, center.y)
+ * 2. 좌측으로 내려가며 곡선 (Quadratic Bezier)
+ * 3. 하단 반원 (arcTo, 180도)
+ * 4. 우측에서 꼭짓점으로 올라가며 곡선 (Quadratic Bezier)
  * 5. close()로 경로 닫기
  *
  * @param color 물방울 색상
- * @param center 물방울 중심 (세로 바 하단 위치)
+ * @param center 물방울 꼭짓점 위치 (세로 바 하단 = bounds.bottom)
  * @param radius 물방울 반지름 (12dp)
  */
 private fun DrawScope.drawTeardrop(
@@ -282,40 +295,45 @@ private fun DrawScope.drawTeardrop(
     radius: Float
 ) {
     val path = Path().apply {
-        // 위쪽 뾰족한 부분 (세로 바와 연결되는 지점)
-        val topPoint = Offset(center.x, center.y - radius * 0.7f)
-        moveTo(topPoint.x, topPoint.y)
+        // 1. 뾰족한 꼭짓점 (세로 바 하단, bounds.bottom)
+        val tipX = center.x
+        val tipY = center.y
+        moveTo(tipX, tipY)
 
-        // 좌측 곡선: 뾰족한 부분에서 원형으로 부드럽게 연결
-        val leftControl1 = Offset(center.x - radius * 0.3f, center.y - radius * 0.4f)
-        val leftControl2 = Offset(center.x - radius, center.y)
-        val leftPoint = Offset(center.x - radius, center.y)
-        cubicTo(
-            leftControl1.x, leftControl1.y,
-            leftControl2.x, leftControl2.y,
-            leftPoint.x, leftPoint.y
+        // 원의 중심 Y 좌표 (꼭짓점 아래)
+        val circleCenterY = tipY + radius * 1.2f
+
+        // 2. 좌측으로 내려가며 곡선 (Quadratic Bezier: 꼭짓점 -> 원의 좌측)
+        val leftCircleX = tipX - radius
+        val leftCircleY = circleCenterY
+        val controlLeftX = tipX - radius * 0.4f
+        val controlLeftY = tipY + radius * 0.5f
+
+        quadraticTo(
+            controlLeftX, controlLeftY,  // 제어점
+            leftCircleX, leftCircleY  // 원의 좌측
         )
 
-        // 하단 반원: 좌측 -> 우측
+        // 3. 하단 반원 (arcTo: 좌측 -> 하단 -> 우측)
         arcTo(
             rect = androidx.compose.ui.geometry.Rect(
-                left = center.x - radius,
-                top = center.y - radius,
-                right = center.x + radius,
-                bottom = center.y + radius
+                left = tipX - radius,
+                top = circleCenterY - radius,
+                right = tipX + radius,
+                bottom = circleCenterY + radius
             ),
-            startAngleDegrees = 180f,
-            sweepAngleDegrees = 180f,
+            startAngleDegrees = 180f,  // 좌측에서 시작
+            sweepAngleDegrees = 180f,  // 하단을 거쳐 우측까지
             forceMoveTo = false
         )
 
-        // 우측 곡선: 원형에서 뾰족한 부분으로 부드럽게 연결
-        val rightControl1 = Offset(center.x + radius, center.y)
-        val rightControl2 = Offset(center.x + radius * 0.3f, center.y - radius * 0.4f)
-        cubicTo(
-            rightControl1.x, rightControl1.y,
-            rightControl2.x, rightControl2.y,
-            topPoint.x, topPoint.y
+        // 4. 우측에서 꼭짓점으로 올라가며 곡선 (Quadratic Bezier: 원의 우측 -> 꼭짓점)
+        val controlRightX = tipX + radius * 0.4f
+        val controlRightY = tipY + radius * 0.5f
+
+        quadraticTo(
+            controlRightX, controlRightY,  // 제어점
+            tipX, tipY  // 꼭짓점으로 복귀
         )
 
         close()
