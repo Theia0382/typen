@@ -264,26 +264,20 @@ private fun DrawScope.drawSelectionHandles(
 /**
  * DrawScope 확장 함수: 물방울(Teardrop) 모양 그리기
  *
- * ## 모양 설명 (3차 수정)
- * - 위쪽: 뾰족한 꼭짓점 (세로 바 하단 = bounds.bottom과 일치)
- * - 아래쪽: 완전히 둥근 반원
- * - 전체 높이: radius * 2.2 (약 26.4dp, 24dp 직경 기준)
+ * ## 모양 설명 (4차 수정)
+ * - 위쪽: 뾰족한 꼭짓점 (세로 바 하단과 연결)
+ * - 아래쪽: 완전한 원
+ * - 구현: 원 + 삼각형 조합으로 깔끔한 물방울 형태
  *
- * ## Path 구조
+ * ## 구조
  * ```
  *     ▽  ← 뾰족한 꼭짓점 (center.y)
- *    / \
- *   /   \
- *  (     ) ← 둥근 하단 (완전한 반원)
- *   \___/
+ *    /|\
+ *   / | \
+ *  (  |  ) ← 완전한 원
+ *   \ | /
+ *    \|/
  * ```
- *
- * ## 렌더링 순서
- * 1. 뾰족한 꼭짓점에서 시작 (center.x, center.y)
- * 2. 좌측으로 내려가며 곡선 (Quadratic Bezier)
- * 3. 하단 반원 (arcTo, 180도)
- * 4. 우측에서 꼭짓점으로 올라가며 곡선 (Quadratic Bezier)
- * 5. close()로 경로 닫기
  *
  * @param color 물방울 색상
  * @param center 물방울 꼭짓점 위치 (세로 바 하단 = bounds.bottom)
@@ -294,53 +288,34 @@ private fun DrawScope.drawTeardrop(
     center: Offset,
     radius: Float
 ) {
-    val path = Path().apply {
-        // 1. 뾰족한 꼭짓점 (세로 바 하단, bounds.bottom)
-        val tipX = center.x
-        val tipY = center.y
+    // 꼭짓점 위치
+    val tipX = center.x
+    val tipY = center.y
+
+    // 원의 중심 (꼭짓점 아래로 radius만큼)
+    val circleCenterY = tipY + radius
+
+    // 1. 완전한 원 그리기
+    drawCircle(
+        color = color,
+        radius = radius,
+        center = Offset(tipX, circleCenterY)
+    )
+
+    // 2. 뾰족한 삼각형 그리기 (꼭짓점에서 원의 좌우 접선까지)
+    val trianglePath = Path().apply {
+        // 꼭짓점에서 시작
         moveTo(tipX, tipY)
-
-        // 원의 중심 Y 좌표 (꼭짓점 아래)
-        val circleCenterY = tipY + radius * 1.2f
-
-        // 2. 좌측으로 내려가며 곡선 (Quadratic Bezier: 꼭짓점 -> 원의 좌측)
-        val leftCircleX = tipX - radius
-        val leftCircleY = circleCenterY
-        val controlLeftX = tipX - radius * 0.4f
-        val controlLeftY = tipY + radius * 0.5f
-
-        quadraticTo(
-            controlLeftX, controlLeftY,  // 제어점
-            leftCircleX, leftCircleY  // 원의 좌측
-        )
-
-        // 3. 하단 반원 (arcTo: 좌측 -> 하단 -> 우측)
-        arcTo(
-            rect = androidx.compose.ui.geometry.Rect(
-                left = tipX - radius,
-                top = circleCenterY - radius,
-                right = tipX + radius,
-                bottom = circleCenterY + radius
-            ),
-            startAngleDegrees = 180f,  // 좌측에서 시작
-            sweepAngleDegrees = 180f,  // 하단을 거쳐 우측까지
-            forceMoveTo = false
-        )
-
-        // 4. 우측에서 꼭짓점으로 올라가며 곡선 (Quadratic Bezier: 원의 우측 -> 꼭짓점)
-        val controlRightX = tipX + radius * 0.4f
-        val controlRightY = tipY + radius * 0.5f
-
-        quadraticTo(
-            controlRightX, controlRightY,  // 제어점
-            tipX, tipY  // 꼭짓점으로 복귀
-        )
-
+        // 원의 좌측 접점 (원의 중심에서 약간 위)
+        lineTo(tipX - radius * 0.7f, circleCenterY - radius * 0.7f)
+        // 원의 우측 접점
+        lineTo(tipX + radius * 0.7f, circleCenterY - radius * 0.7f)
+        // 꼭짓점으로 복귀
         close()
     }
 
     drawPath(
-        path = path,
+        path = trianglePath,
         color = color,
         style = Fill
     )
