@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerType
@@ -119,6 +120,10 @@ fun UnifiedGestureLayer(
 ) {
     // DOCUNOTE-48 Stage 2: Compose Density 가져오기 (핸들 히트 테스트용)
     val density = LocalDensity.current
+
+    // DOCUNOTE-48 수정: rememberUpdatedState로 최신 selectionState 참조
+    val currentSelectionState = rememberUpdatedState(selectionState)
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -254,9 +259,10 @@ fun UnifiedGestureLayer(
                         // Case 3: 터치 + TextInput → 핸들 히트 테스트 후 텍스트 제스처 처리 (Stage 12, DOCUNOTE-48 Stage 2)
                         isTouch && inputMode == InputMode.TextInput -> {
                             // DOCUNOTE-48 Stage 2: 핸들 히트 테스트
+                            // DOCUNOTE-48 수정: currentSelectionState.value로 최신 상태 참조
                             val hitHandleType = SelectionHandleCalculator.getHitHandleType(
                                 touchPosition = down.position,
-                                selectionState = selectionState,
+                                selectionState = currentSelectionState.value,
                                 density = density
                             )
 
