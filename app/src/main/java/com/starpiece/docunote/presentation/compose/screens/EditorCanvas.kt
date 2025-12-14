@@ -652,10 +652,52 @@ fun EditorCanvas(
                 }
             },
             onHandleDragStart = { handleType ->
-                // DOCUNOTE-48 Stage 2: 핸들 드래그 시작 (로그만 출력, Stage 3에서 실제 드래그 처리)
+                // DOCUNOTE-48 Stage 3: 핸들 드래그 시작
                 if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[DOCUNOTE-48 Stage 2] onHandleDragStart: handleType=$handleType")
+                    Log.d("EditorCanvas", "[DOCUNOTE-48 Stage 3] onHandleDragStart: handleType=$handleType")
                 }
+                // Hidden 상태로 전환하여 드래그 중 핸들 위치 업데이트 가능하도록 준비
+            },
+            onHandleDrag = { handleType, offset ->
+                // DOCUNOTE-48 Stage 3: 핸들 드래그 중
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorCanvas", "[DOCUNOTE-48 Stage 3] onHandleDrag: handleType=$handleType, offset=$offset")
+                }
+
+                // ViewportState 생성 (PositionCalculator에 전달)
+                val dpi = (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
+                val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
+                val tempViewportState = ViewportState(
+                    viewport = tempRect,
+                    dpi = dpi
+                )
+
+                // ParagraphViewModel의 핸들 업데이트 메서드 호출
+                when (handleType) {
+                    com.starpiece.docunote.presentation.compose.selection.HandleType.START -> {
+                        paragraphViewModel.updateSelectionByStartHandle(
+                            screenX = offset.x,
+                            screenY = offset.y,
+                            positionCalculator = editorDependencies.positionCalculator,
+                            viewportState = tempViewportState
+                        )
+                    }
+                    com.starpiece.docunote.presentation.compose.selection.HandleType.END -> {
+                        paragraphViewModel.updateSelectionByEndHandle(
+                            screenX = offset.x,
+                            screenY = offset.y,
+                            positionCalculator = editorDependencies.positionCalculator,
+                            viewportState = tempViewportState
+                        )
+                    }
+                }
+            },
+            onHandleDragEnd = { handleType ->
+                // DOCUNOTE-48 Stage 3: 핸들 드래그 종료
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorCanvas", "[DOCUNOTE-48 Stage 3] onHandleDragEnd: handleType=$handleType")
+                }
+                // 드래그 종료 후 처리 (Context Menu 표시 등은 추후 고려)
             },
             modifier = Modifier.zIndex(5f)
         )

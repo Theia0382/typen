@@ -556,6 +556,281 @@ class ParagraphViewModel(
         }
     }
 
+    // ========================================
+    // DOCUNOTE-48 Stage 3: Selection Handle 드래그 메서드
+    // ========================================
+
+    /**
+     * 시작 핸들 드래그로 선택 영역 업데이트 (DOCUNOTE-48 Stage 3)
+     *
+     * 알고리즘:
+     * 1. hitTest로 새 시작 위치 계산
+     * 2. 현재 선택의 끝 위치 유지
+     * 3. 새 시작 < 현재 끝: 정상 선택 업데이트
+     * 4. 새 시작 >= 현재 끝: 핸들 swap (시작 <-> 끝 교체)
+     *
+     * @param screenX 화면 X 좌표
+     * @param screenY 화면 Y 좌표
+     * @param positionCalculator 좌표 변환기
+     * @param viewportState 뷰포트 상태
+     */
+    fun updateSelectionByStartHandle(
+        screenX: Float,
+        screenY: Float,
+        positionCalculator: PositionCalculator,
+        viewportState: ViewportState
+    ) {
+        viewModelScope.launch {
+            try {
+                // 1. 터치 좌표 → HitTestResult 변환
+                val result = positionCalculator.hitTest(screenX, screenY, viewportState)
+
+                when (result) {
+                    is com.starpiece.docunote.domain.layout.HitTestResult.Success -> {
+                        // 2. 새 시작 위치 (Paragraph offset 계산)
+                        val newStartParagraph = result.paragraph
+                        val newStartOffset = if (result.run != null) {
+                            result.paragraph.runs
+                                .takeWhile { it != result.run }
+                                .sumOf { it.text.length } + result.localOffset
+                        } else {
+                            result.localOffset
+                        }
+
+                        // 3. 현재 선택의 끝 위치 추출
+                        if (selectionManager is SelectionManagerImpl) {
+                            val currentSelectionV2 = selectionManager.getSelectionV2()
+
+                            if (currentSelectionV2 == null) {
+                                if (BuildConfig.DEBUG) {
+                                    Log.w(TAG, "[DOCUNOTE-48 Stage 3] No selection found, cannot update start handle")
+                                }
+                                return@launch
+                            }
+
+                            // 끝 위치 추출 (Single/Multi 모두 처리)
+                            val (endParagraph, endOffset) = when (currentSelectionV2) {
+                                is com.starpiece.docunote.domain.editor.model.Selection.Single -> {
+                                    currentSelectionV2.paragraph to currentSelectionV2.endOffset
+                                }
+                                is com.starpiece.docunote.domain.editor.model.Selection.Multi -> {
+                                    currentSelectionV2.endParagraph to currentSelectionV2.endOffset
+                                }
+                            }
+
+                            // 4. 핸들 swap 고려하여 선택 영역 업데이트
+                            updateSelectionWithHandleSwap(
+                                newStartParagraph = newStartParagraph,
+                                newStartOffset = newStartOffset,
+                                endParagraph = endParagraph,
+                                endOffset = endOffset,
+                                positionCalculator = positionCalculator,
+                                isStartHandle = true
+                            )
+                        }
+
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "[DOCUNOTE-48 Stage 3] Start handle updated at ($screenX, $screenY)")
+                        }
+                    }
+                    else -> {
+                        if (BuildConfig.DEBUG) {
+                            Log.w(TAG, "[DOCUNOTE-48 Stage 3] Hit test failed for start handle update")
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "[DOCUNOTE-48 Stage 3] Failed to update selection by start handle", e)
+            }
+        }
+    }
+
+    /**
+     * 끝 핸들 드래그로 선택 영역 업데이트 (DOCUNOTE-48 Stage 3)
+     *
+     * 알고리즘:
+     * 1. hitTest로 새 끝 위치 계산
+     * 2. 현재 선택의 시작 위치 유지
+     * 3. 현재 시작 < 새 끝: 정상 선택 업데이트
+     * 4. 현재 시작 >= 새 끝: 핸들 swap (시작 <-> 끝 교체)
+     *
+     * @param screenX 화면 X 좌표
+     * @param screenY 화면 Y 좌표
+     * @param positionCalculator 좌표 변환기
+     * @param viewportState 뷰포트 상태
+     */
+    fun updateSelectionByEndHandle(
+        screenX: Float,
+        screenY: Float,
+        positionCalculator: PositionCalculator,
+        viewportState: ViewportState
+    ) {
+        viewModelScope.launch {
+            try {
+                // 1. 터치 좌표 → HitTestResult 변환
+                val result = positionCalculator.hitTest(screenX, screenY, viewportState)
+
+                when (result) {
+                    is com.starpiece.docunote.domain.layout.HitTestResult.Success -> {
+                        // 2. 새 끝 위치 (Paragraph offset 계산)
+                        val newEndParagraph = result.paragraph
+                        val newEndOffset = if (result.run != null) {
+                            result.paragraph.runs
+                                .takeWhile { it != result.run }
+                                .sumOf { it.text.length } + result.localOffset
+                        } else {
+                            result.localOffset
+                        }
+
+                        // 3. 현재 선택의 시작 위치 추출
+                        if (selectionManager is SelectionManagerImpl) {
+                            val currentSelectionV2 = selectionManager.getSelectionV2()
+
+                            if (currentSelectionV2 == null) {
+                                if (BuildConfig.DEBUG) {
+                                    Log.w(TAG, "[DOCUNOTE-48 Stage 3] No selection found, cannot update end handle")
+                                }
+                                return@launch
+                            }
+
+                            // 시작 위치 추출 (Single/Multi 모두 처리)
+                            val (startParagraph, startOffset) = when (currentSelectionV2) {
+                                is com.starpiece.docunote.domain.editor.model.Selection.Single -> {
+                                    currentSelectionV2.paragraph to currentSelectionV2.startOffset
+                                }
+                                is com.starpiece.docunote.domain.editor.model.Selection.Multi -> {
+                                    currentSelectionV2.startParagraph to currentSelectionV2.startOffset
+                                }
+                            }
+
+                            // 4. 핸들 swap 고려하여 선택 영역 업데이트
+                            updateSelectionWithHandleSwap(
+                                newStartParagraph = startParagraph,
+                                newStartOffset = startOffset,
+                                endParagraph = newEndParagraph,
+                                endOffset = newEndOffset,
+                                positionCalculator = positionCalculator,
+                                isStartHandle = false
+                            )
+                        }
+
+                        if (BuildConfig.DEBUG) {
+                            Log.d(TAG, "[DOCUNOTE-48 Stage 3] End handle updated at ($screenX, $screenY)")
+                        }
+                    }
+                    else -> {
+                        if (BuildConfig.DEBUG) {
+                            Log.w(TAG, "[DOCUNOTE-48 Stage 3] Hit test failed for end handle update")
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "[DOCUNOTE-48 Stage 3] Failed to update selection by end handle", e)
+            }
+        }
+    }
+
+    /**
+     * 핸들 swap 고려하여 선택 영역 업데이트 (DOCUNOTE-48 Stage 3, 내부 헬퍼)
+     *
+     * Paragraph 순서와 offset를 비교하여 핸들 swap 필요 여부를 판단합니다.
+     *
+     * @param newStartParagraph 새 시작 Paragraph
+     * @param newStartOffset 새 시작 offset
+     * @param endParagraph 끝 Paragraph
+     * @param endOffset 끝 offset
+     * @param positionCalculator 좌표 변환기
+     * @param isStartHandle 시작 핸들을 드래그 중인지 (true: 시작, false: 끝)
+     */
+    private fun updateSelectionWithHandleSwap(
+        newStartParagraph: com.starpiece.docunote.domain.document.model.Paragraph,
+        newStartOffset: Int,
+        endParagraph: com.starpiece.docunote.domain.document.model.Paragraph,
+        endOffset: Int,
+        positionCalculator: PositionCalculator,
+        isStartHandle: Boolean
+    ) {
+        val document = getDocument()
+        val allParagraphs = document.getAllParagraphs()
+
+        // Paragraph 순서 인덱스
+        val newStartIndex = allParagraphs.indexOf(newStartParagraph)
+        val endIndex = allParagraphs.indexOf(endParagraph)
+
+        // Swap 판별: 새 시작이 끝보다 뒤에 있는지
+        val needsSwap = if (newStartIndex == endIndex) {
+            // 같은 Paragraph: offset 비교
+            newStartOffset >= endOffset
+        } else {
+            // 다른 Paragraph: 인덱스 비교
+            newStartIndex > endIndex
+        }
+
+        if (needsSwap) {
+            // Swap: 새 시작이 끝이 되고, 끝이 시작이 됨
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "[DOCUNOTE-48 Stage 3] Handle swap detected (isStartHandle=$isStartHandle)")
+            }
+
+            // Swap 후: endParagraph가 새 시작, newStartParagraph가 새 끝
+            if (newStartParagraph != endParagraph) {
+                // Multi Paragraph
+                selectionManager?.setSelectionMulti(
+                    startParagraph = endParagraph,
+                    startOffset = endOffset,
+                    endParagraph = newStartParagraph,
+                    endOffset = newStartOffset,
+                    documentParagraphs = allParagraphs,
+                    positionCalculator = positionCalculator
+                )
+            } else {
+                // Single Paragraph
+                val bounds = calculateSelectionBounds(
+                    paragraph = endParagraph,
+                    startOffset = endOffset,
+                    endOffset = newStartOffset,
+                    positionCalculator = positionCalculator
+                )
+                (selectionManager as? SelectionManagerImpl)?.transitionToRange(
+                    paragraph = endParagraph,
+                    start = endOffset,
+                    end = newStartOffset,
+                    bounds = bounds
+                )
+            }
+        } else {
+            // 정상 업데이트: swap 없음
+            if (newStartParagraph != endParagraph) {
+                // Multi Paragraph
+                selectionManager?.setSelectionMulti(
+                    startParagraph = newStartParagraph,
+                    startOffset = newStartOffset,
+                    endParagraph = endParagraph,
+                    endOffset = endOffset,
+                    documentParagraphs = allParagraphs,
+                    positionCalculator = positionCalculator
+                )
+            } else {
+                // Single Paragraph
+                val start = minOf(newStartOffset, endOffset)
+                val end = maxOf(newStartOffset, endOffset)
+
+                val bounds = calculateSelectionBounds(
+                    paragraph = newStartParagraph,
+                    startOffset = start,
+                    endOffset = end,
+                    positionCalculator = positionCalculator
+                )
+                (selectionManager as? SelectionManagerImpl)?.transitionToRange(
+                    paragraph = newStartParagraph,
+                    start = start,
+                    end = end,
+                    bounds = bounds
+                )
+            }
+        }
+    }
+
     /**
      * 단어 경계 탐지 헬퍼 메서드 (DOCUNOTE-74 Stage 8)
      */

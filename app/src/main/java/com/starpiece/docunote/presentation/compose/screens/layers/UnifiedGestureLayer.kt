@@ -87,6 +87,8 @@ import androidx.compose.ui.platform.LocalDensity
  * @param onTextDrag 텍스트 Drag 제스처 콜백 (Offset - 현재 위치)
  * @param onTextDragEnd 텍스트 Drag 종료 콜백
  * @param onHandleDragStart 핸들 드래그 시작 콜백 (HandleType, DOCUNOTE-48 Stage 2)
+ * @param onHandleDrag 핸들 드래그 중 콜백 (HandleType, Offset, DOCUNOTE-48 Stage 3)
+ * @param onHandleDragEnd 핸들 드래그 종료 콜백 (HandleType, DOCUNOTE-48 Stage 3)
  * @param onEraseMove 지우개 이동 콜백 (Offset - 지우개 위치)
  * @param onEraseEnd 지우개 종료 콜백
  * @param modifier 레이아웃 모디파이어
@@ -109,6 +111,8 @@ fun UnifiedGestureLayer(
     onTextDrag: (Offset) -> Unit,
     onTextDragEnd: () -> Unit,
     onHandleDragStart: (HandleType) -> Unit,
+    onHandleDrag: (HandleType, Offset) -> Unit,
+    onHandleDragEnd: (HandleType) -> Unit,
     onEraseMove: (Offset) -> Unit,
     onEraseEnd: () -> Unit,
     modifier: Modifier = Modifier
@@ -257,14 +261,52 @@ fun UnifiedGestureLayer(
                             )
 
                             if (hitHandleType != null) {
-                                // 핸들 터치 감지됨
+                                // DOCUNOTE-48 Stage 3: 핸들 드래그 루프 구현
                                 Log.d(
                                     "UnifiedGestureLayer",
-                                    "[DOCUNOTE-48 Stage 2] Handle touch detected: handleType=$hitHandleType at ${down.position}"
+                                    "[DOCUNOTE-48 Stage 3] Handle touch detected: handleType=$hitHandleType at ${down.position}"
                                 )
                                 onHandleDragStart(hitHandleType)
                                 down.consume()
-                                // Stage 3에서 드래그 루프 구현 예정
+
+                                // Stage 3: 드래그 루프
+                                var isDraggingHandle = true
+                                var lastPosition = down.position
+
+                                while (isDraggingHandle) {
+                                    val event = awaitPointerEvent()
+                                    val changes = event.changes
+
+                                    // 멀티터치 감지 시 드래그 종료
+                                    if (changes.size > 1) {
+                                        onHandleDragEnd(hitHandleType)
+                                        isDraggingHandle = false
+                                        break
+                                    }
+
+                                    val change = changes.firstOrNull() ?: break
+
+                                    if (!change.pressed) {
+                                        // 포인터 업: 드래그 종료
+                                        onHandleDragEnd(hitHandleType)
+                                        isDraggingHandle = false
+                                        if (BuildConfig.DEBUG) {
+                                            Log.d("UnifiedGestureLayer", "[DOCUNOTE-48 Stage 3] Handle drag ended: handleType=$hitHandleType")
+                                        }
+                                        break
+                                    }
+
+                                    // 포인터 이동: 드래그 업데이트
+                                    if (change.position != lastPosition) {
+                                        onHandleDrag(hitHandleType, change.position)
+                                        lastPosition = change.position
+                                        change.consume()
+
+                                        if (BuildConfig.DEBUG) {
+                                            Log.d("UnifiedGestureLayer", "[DOCUNOTE-48 Stage 3] Handle drag: handleType=$hitHandleType, position=${change.position}")
+                                        }
+                                    }
+                                }
                             } else {
                                 // 일반 텍스트 제스처 처리
                                 Log.d(
