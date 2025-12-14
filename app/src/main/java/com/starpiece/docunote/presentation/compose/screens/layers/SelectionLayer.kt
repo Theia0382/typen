@@ -215,8 +215,8 @@ private fun DrawScope.drawSelectionHandles(
                 strokeWidth = barWidthPx
             )
 
-            // 물방울: 세로 바 하단(bounds.bottom)에 연결 (24dp Teardrop)
-            drawTeardrop(
+            // 핸들: 세로 바 하단에 연결 (24dp 원형)
+            drawHandle(
                 color = handleColor,
                 center = Offset(center.x, bounds.bottom),
                 radius = teardropRadiusPx
@@ -243,8 +243,8 @@ private fun DrawScope.drawSelectionHandles(
                 strokeWidth = barWidthPx
             )
 
-            // 물방울: 세로 바 하단(bounds.bottom)에 연결 (24dp Teardrop)
-            drawTeardrop(
+            // 핸들: 세로 바 하단에 연결 (24dp 원형)
+            drawHandle(
                 color = handleColor,
                 center = Offset(center.x, bounds.bottom),
                 radius = teardropRadiusPx
@@ -262,90 +262,23 @@ private fun DrawScope.drawSelectionHandles(
 }
 
 /**
- * DrawScope 확장 함수: 물방울(Teardrop) 모양 그리기
+ * DrawScope 확장 함수: 선택 핸들 원형 그리기
  *
- * ## 모양 설명 (5차 수정)
- * - 위쪽: 뾰족한 꼭짓점 (세로 바 하단과 연결)
- * - 아래쪽: 원호
- * - 구현: 꼭짓점에서 원의 접선 2개 + 원호로 구성
- *
- * ## 구조
- * ```
- *     ▽  ← 뾰족한 꼭짓점
- *    / \
- *   /   \ ← 접선
- *  (     ) ← 원호 (약 270도)
- *   \___/
- * ```
- *
- * @param color 물방울 색상
- * @param center 물방울 꼭짓점 위치 (세로 바 하단 = bounds.bottom)
- * @param radius 물방울 반지름 (12dp)
+ * @param color 핸들 색상
+ * @param center 핸들 위치 (세로 바 하단)
+ * @param radius 핸들 반지름 (12dp)
  */
-private fun DrawScope.drawTeardrop(
+private fun DrawScope.drawHandle(
     color: Color,
     center: Offset,
     radius: Float
 ) {
-    // 꼭짓점 위치
-    val tipX = center.x
-    val tipY = center.y
+    // 원의 중심 (바 하단 아래로 radius만큼)
+    val circleCenterY = center.y + radius
 
-    // 원의 중심 (꼭짓점 아래로 radius * 1.5 만큼)
-    val circleCenterY = tipY + radius * 1.5f
-
-    // 꼭짓점에서 원 중심까지 거리
-    val distToCenter = circleCenterY - tipY
-
-    // 접점 계산 (기하학적으로 정확한 접선)
-    // 접점 각도: θ = arcsin(r / d)
-    val sinTheta = radius / distToCenter
-    val cosTheta = kotlin.math.sqrt(1 - sinTheta * sinTheta)
-
-    // 좌측 접점 (원의 위쪽-왼쪽)
-    val leftTangentX = tipX - radius * sinTheta
-    val leftTangentY = circleCenterY - radius * cosTheta
-
-    // 우측 접점 (원의 위쪽-오른쪽)
-    val rightTangentX = tipX + radius * sinTheta
-    val rightTangentY = circleCenterY - radius * cosTheta
-
-    // 접선 각도 (도 단위)
-    val tangentAngleDegrees = kotlin.math.asin(sinTheta.toDouble()) * 180 / kotlin.math.PI
-
-    // 원호 시작/끝 각도
-    val arcStartAngle = (-90 - tangentAngleDegrees).toFloat()  // 좌측 접점
-    val arcSweepAngle = (180 + 2 * tangentAngleDegrees).toFloat()  // 좌측 → 하단 → 우측
-
-    val path = Path().apply {
-        // 1. 꼭짓점에서 시작
-        moveTo(tipX, tipY)
-
-        // 2. 좌측 접점까지 직선
-        lineTo(leftTangentX, leftTangentY)
-
-        // 3. 원호 (좌측 접점 → 하단 → 우측 접점)
-        arcTo(
-            rect = androidx.compose.ui.geometry.Rect(
-                left = tipX - radius,
-                top = circleCenterY - radius,
-                right = tipX + radius,
-                bottom = circleCenterY + radius
-            ),
-            startAngleDegrees = arcStartAngle,
-            sweepAngleDegrees = arcSweepAngle,
-            forceMoveTo = false
-        )
-
-        // 4. 우측 접점에서 꼭짓점으로 직선
-        lineTo(tipX, tipY)
-
-        close()
-    }
-
-    drawPath(
-        path = path,
+    drawCircle(
         color = color,
-        style = Fill
+        radius = radius,
+        center = Offset(center.x, circleCenterY)
     )
 }
