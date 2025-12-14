@@ -386,6 +386,7 @@ fun EditorCanvas(
         var strokeStartBrush by remember { mutableStateOf<Brush?>(null) }
         UnifiedGestureLayer(
             inputMode = inputMode,
+            selectionState = selectionState,  // DOCUNOTE-48 Stage 2: SelectionState 전달
             currentPenConfig = penConfig,
             positionCalculator = editorDependencies.positionCalculator,
             onEraseMove = { screenOffset ->
@@ -648,6 +649,12 @@ fun EditorCanvas(
                     }
 
                     onShowContextMenu(menuPosition, contextMenuItems)
+                }
+            },
+            onHandleDragStart = { handleType ->
+                // DOCUNOTE-48 Stage 2: 핸들 드래그 시작 (로그만 출력, Stage 3에서 실제 드래그 처리)
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorCanvas", "[DOCUNOTE-48 Stage 2] onHandleDragStart: handleType=$handleType")
                 }
             },
             modifier = Modifier.zIndex(5f)
