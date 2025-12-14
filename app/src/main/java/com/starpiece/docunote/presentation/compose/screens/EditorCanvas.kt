@@ -275,6 +275,57 @@ fun EditorCanvas(
         }
     }
 
+    // DOCUNOTE-48 Stage 6: Context Menu 표시 공통 함수 (DRY 원칙 적용)
+    val showContextMenuForSelection: () -> Unit = {
+        val currentSelection = paragraphViewModel.selectionStateFlow.value
+
+        val menuPosition: Offset? = when (currentSelection) {
+            is SelectionState.Range -> Offset(
+                currentSelection.bounds.centerX(),
+                currentSelection.bounds.top
+            )
+            is SelectionState.MultiRange -> Offset(
+                currentSelection.totalBounds.centerX(),
+                currentSelection.totalBounds.top
+            )
+            else -> null
+        }
+
+        if (menuPosition != null) {
+            val contextMenuItems = mutableListOf<ContextMenuItem>()
+            if (paragraphViewModel.canCopy()) {
+                contextMenuItems.add(ContextMenuItem(
+                    id = "cut",
+                    title = "잘라내기",
+                    isEnabled = true,
+                    action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Cut
+                ))
+                contextMenuItems.add(ContextMenuItem(
+                    id = "copy",
+                    title = "복사",
+                    isEnabled = true,
+                    action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Copy
+                ))
+            }
+            contextMenuItems.add(ContextMenuItem(
+                id = "paste",
+                title = "붙여넣기",
+                isEnabled = true,
+                action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Paste
+            ))
+            if (paragraphViewModel.canDelete()) {
+                contextMenuItems.add(ContextMenuItem(
+                    id = "delete",
+                    title = "삭제",
+                    isEnabled = true,
+                    action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Delete
+                ))
+            }
+
+            onShowContextMenu(menuPosition, contextMenuItems)
+        }
+    }
+
     // Stage 16: Box는 레이어 컨테이너로만 사용 (제스처 처리는 TextGestureLayer로 이동)
     Box(modifier = modifier.fillMaxSize()) {
         // Stage 28, Stage 35: Context Menu Rendering (Material 3 DropdownMenu)
@@ -386,6 +437,7 @@ fun EditorCanvas(
         var strokeStartBrush by remember { mutableStateOf<Brush?>(null) }
         UnifiedGestureLayer(
             inputMode = inputMode,
+            selectionState = selectionState,  // DOCUNOTE-48 Stage 2: SelectionState 전달
             currentPenConfig = penConfig,
             positionCalculator = editorDependencies.positionCalculator,
             onEraseMove = { screenOffset ->
@@ -599,56 +651,57 @@ fun EditorCanvas(
                 if (BuildConfig.DEBUG) {
                     Log.d("EditorCanvas", "[Stage 13] onTextDragEnd")
                 }
-
-                // Selection이 있는 경우에만 Context Menu 표시
-                val currentSelection = paragraphViewModel.selectionStateFlow.value
-
-                // when 분기로 Range와 MultiRange 모두 처리
-                val menuPosition: Offset? = when (currentSelection) {
-                    is SelectionState.Range -> Offset(
-                        currentSelection.bounds.centerX(),
-                        currentSelection.bounds.top
-                    )
-                    is SelectionState.MultiRange -> Offset(
-                        currentSelection.totalBounds.centerX(),
-                        currentSelection.totalBounds.top
-                    )
-                    else -> null
+                // DOCUNOTE-48 Stage 6: 공통 함수 사용 (DRY 원칙)
+                showContextMenuForSelection()
+            },
+            onHandleDragStart = { handleType ->
+                // DOCUNOTE-48 Stage 3: 핸들 드래그 시작
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorCanvas", "[DOCUNOTE-48 Stage 3] onHandleDragStart: handleType=$handleType")
+                }
+                // Hidden 상태로 전환하여 드래그 중 핸들 위치 업데이트 가능하도록 준비
+            },
+            onHandleDrag = { handleType, offset ->
+                // DOCUNOTE-48 Stage 3: 핸들 드래그 중
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorCanvas", "[DOCUNOTE-48 Stage 3] onHandleDrag: handleType=$handleType, offset=$offset")
                 }
 
-                if (menuPosition != null) {
-                    val contextMenuItems = mutableListOf<ContextMenuItem>()
-                    if (paragraphViewModel.canCopy()) {
-                        contextMenuItems.add(ContextMenuItem(
-                            id = "cut",
-                            title = "잘라내기",
-                            isEnabled = true,
-                            action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Cut
-                        ))
-                        contextMenuItems.add(ContextMenuItem(
-                            id = "copy",
-                            title = "복사",
-                            isEnabled = true,
-                            action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Copy
-                        ))
-                    }
-                    contextMenuItems.add(ContextMenuItem(
-                        id = "paste",
-                        title = "붙여넣기",
-                        isEnabled = true,
-                        action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Paste
-                    ))
-                    if (paragraphViewModel.canDelete()) {
-                        contextMenuItems.add(ContextMenuItem(
-                            id = "delete",
-                            title = "삭제",
-                            isEnabled = true,
-                            action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Delete
-                        ))
-                    }
+                // ViewportState 생성 (PositionCalculator에 전달)
+                val dpi = (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
+                val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
+                val tempViewportState = ViewportState(
+                    viewport = tempRect,
+                    dpi = dpi
+                )
 
-                    onShowContextMenu(menuPosition, contextMenuItems)
+                // ParagraphViewModel의 핸들 업데이트 메서드 호출
+                when (handleType) {
+                    com.starpiece.docunote.presentation.compose.selection.HandleType.START -> {
+                        paragraphViewModel.updateSelectionByStartHandle(
+                            screenX = offset.x,
+                            screenY = offset.y,
+                            positionCalculator = editorDependencies.positionCalculator,
+                            viewportState = tempViewportState
+                        )
+                    }
+                    com.starpiece.docunote.presentation.compose.selection.HandleType.END -> {
+                        paragraphViewModel.updateSelectionByEndHandle(
+                            screenX = offset.x,
+                            screenY = offset.y,
+                            positionCalculator = editorDependencies.positionCalculator,
+                            viewportState = tempViewportState
+                        )
+                    }
                 }
+            },
+            onHandleDragEnd = { handleType ->
+                // DOCUNOTE-48 Stage 6: 핸들 드래그 종료 시 Context Menu 표시
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorCanvas", "[DOCUNOTE-48 Stage 6] onHandleDragEnd: handleType=$handleType")
+                }
+                // DOCUNOTE-48 Stage 6: 공통 함수 사용 (DRY 원칙)
+                showContextMenuForSelection()
             },
             modifier = Modifier.zIndex(5f)
         )

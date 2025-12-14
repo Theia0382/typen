@@ -159,27 +159,53 @@ class SelectionManagerImpl(
     }
 
     /**
-     * Range → Hidden: Handle Drag 시작 또는 Scroll 시작 (DOCUNOTE-63 Stage 2)
+     * Range/MultiRange → Hidden: Handle Drag 시작 또는 Scroll 시작 (DOCUNOTE-63 Stage 2, DOCUNOTE-48 Stage 4)
      *
      * Menu를 임시로 숨기되 Selection 정보는 보존합니다.
      *
+     * DOCUNOTE-48 Stage 4: MultiRange 지원 추가
+     * - Range → Hidden (previousRange 보존)
+     * - MultiRange → Hidden (previousMultiRange 보존)
+     * - Hidden → Hidden (기존 previous 정보 유지)
+     *
      * @param preserveRange Hidden 상태로 전환 전의 Range 정보 (SelectionState.Range의 bounds는 RectF)
      *                     (null이면 현재 상태에서 추출)
+     * @param preserveMultiRange Hidden 상태로 전환 전의 MultiRange 정보
+     *                          (null이면 현재 상태에서 추출)
      */
-    fun transitionToHidden(preserveRange: SelectionState.Range? = null) {
+    fun transitionToHidden(
+        preserveRange: SelectionState.Range? = null,
+        preserveMultiRange: SelectionState.MultiRange? = null
+    ) {
         val currentState = _selectionState.value
 
-        // previousRange 결정: 인자로 받거나 현재 상태에서 추출
-        val rangeToPreserve = preserveRange ?: when (currentState) {
-            is SelectionState.Range -> currentState
-            is SelectionState.Hidden -> currentState.previousRange
+        // DOCUNOTE-48 Stage 4: Range 또는 MultiRange 결정
+        val (rangeToPreserve, multiRangeToPreserve) = when {
+            // 1. 인자로 받은 경우: 인자 우선
+            preserveRange != null -> Pair(preserveRange, null)
+            preserveMultiRange != null -> Pair(null, preserveMultiRange)
+
+            // 2. 현재 상태에서 추출
+            currentState is SelectionState.Range -> Pair(currentState, null)
+            currentState is SelectionState.MultiRange -> Pair(null, currentState)
+            currentState is SelectionState.Hidden -> Pair(currentState.previousRange, currentState.previousMultiRange)
+
             else -> {
-                logger.warning(TAG, "Cannot transition ${currentState::class.simpleName} → Hidden (SSoT: only Range can transition to Hidden)")
+                logger.warning(TAG, "Cannot transition ${currentState::class.simpleName} → Hidden (SSoT: only Range/MultiRange can transition to Hidden)")
                 return
             }
         }
 
-        val newState = SelectionState.Hidden(rangeToPreserve)
+        // previousRange 또는 previousMultiRange 중 하나는 반드시 non-null이어야 함
+        if (rangeToPreserve == null && multiRangeToPreserve == null) {
+            logger.warning(TAG, "transitionToHidden: both previousRange and previousMultiRange are null, cannot create Hidden state")
+            return
+        }
+
+        val newState = SelectionState.Hidden(
+            previousRange = rangeToPreserve,
+            previousMultiRange = multiRangeToPreserve
+        )
         logStateTransition(currentState, newState, "Handle Drag Start / Scroll Start")
         _selectionState.value = newState
     }

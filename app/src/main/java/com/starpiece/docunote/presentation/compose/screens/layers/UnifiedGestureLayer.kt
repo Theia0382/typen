@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerType
@@ -17,6 +18,10 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.presentation.compose.selection.SelectionState
+import com.starpiece.docunote.presentation.compose.selection.SelectionHandleCalculator
+import com.starpiece.docunote.presentation.compose.selection.HandleType
+import androidx.compose.ui.platform.LocalDensity
 
 /**
  * 통합 제스처 레이어
@@ -70,8 +75,10 @@ import com.starpiece.docunote.presentation.input.InputMode
  * - Stage 14: InkLayer 렌더링 전용 변경
  * - Stage 15: 정리 및 최종 테스트
  * - Stage 21: 지우개 콜백 추가
+ * - DOCUNOTE-48 Stage 2: 핸들 터치 감지 추가
  *
  * @param inputMode 현재 입력 모드 (TextInput, HandwritingInput)
+ * @param selectionState 현재 선택 상태 (핸들 히트 테스트용, DOCUNOTE-48 Stage 2)
  * @param positionCalculator 화면 좌표 → EMU 좌표 변환기
  * @param onHandwritingStart 손글씨 시작 콜백 (StrokePoint)
  * @param onHandwritingMove 손글씨 포인트 추가 콜백 (StrokePoint)
@@ -80,6 +87,9 @@ import com.starpiece.docunote.presentation.input.InputMode
  * @param onTextLongPress 텍스트 Long Press 제스처 콜백 (Offset - Long Press 위치)
  * @param onTextDrag 텍스트 Drag 제스처 콜백 (Offset - 현재 위치)
  * @param onTextDragEnd 텍스트 Drag 종료 콜백
+ * @param onHandleDragStart 핸들 드래그 시작 콜백 (HandleType, DOCUNOTE-48 Stage 2)
+ * @param onHandleDrag 핸들 드래그 중 콜백 (HandleType, Offset, DOCUNOTE-48 Stage 3)
+ * @param onHandleDragEnd 핸들 드래그 종료 콜백 (HandleType, DOCUNOTE-48 Stage 3)
  * @param onEraseMove 지우개 이동 콜백 (Offset - 지우개 위치)
  * @param onEraseEnd 지우개 종료 콜백
  * @param modifier 레이아웃 모디파이어
@@ -91,6 +101,7 @@ import com.starpiece.docunote.presentation.input.InputMode
 @Composable
 fun UnifiedGestureLayer(
     inputMode: InputMode,
+    selectionState: SelectionState,
     currentPenConfig: PenConfig,
     positionCalculator: PositionCalculator,
     onHandwritingStart: (StrokePoint) -> Unit,
@@ -100,10 +111,19 @@ fun UnifiedGestureLayer(
     onTextLongPress: (Offset) -> Unit,
     onTextDrag: (Offset) -> Unit,
     onTextDragEnd: () -> Unit,
+    onHandleDragStart: (HandleType) -> Unit,
+    onHandleDrag: (HandleType, Offset) -> Unit,
+    onHandleDragEnd: (HandleType) -> Unit,
     onEraseMove: (Offset) -> Unit,
     onEraseEnd: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // DOCUNOTE-48 Stage 2: Compose Density 가져오기 (핸들 히트 테스트용)
+    val density = LocalDensity.current
+
+    // DOCUNOTE-48 수정: rememberUpdatedState로 최신 selectionState 참조
+    val currentSelectionState = rememberUpdatedState(selectionState)
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -236,41 +256,99 @@ fun UnifiedGestureLayer(
                             }
                         }
 
-                        // Case 3: 터치 + TextInput → 텍스트 제스처 처리 (Stage 12)
+                        // Case 3: 터치 + TextInput → 핸들 히트 테스트 후 텍스트 제스처 처리 (Stage 12, DOCUNOTE-48 Stage 2)
                         isTouch && inputMode == InputMode.TextInput -> {
-                            Log.d(
-                                "UnifiedGestureLayer",
-                                "[Stage 12] Touch input (TextInput mode) detected at ${down.position}. " +
-                                    "Handling with TextGestureHandler"
+                            // DOCUNOTE-48 Stage 2: 핸들 히트 테스트
+                            // DOCUNOTE-48 수정: currentSelectionState.value로 최신 상태 참조
+                            val hitHandleType = SelectionHandleCalculator.getHitHandleType(
+                                touchPosition = down.position,
+                                selectionState = currentSelectionState.value,
+                                density = density
                             )
-                            with(TextGestureHandler) {
-                                handleTextGestures(
-                                    down = down,
-                                    onTap = { offset ->
-                                        if (BuildConfig.DEBUG) {
-                                            Log.d("UnifiedGestureLayer", "[Stage 12] TextGestureHandler.onTap: $offset")
-                                        }
-                                        onTextTap(offset)
-                                    },
-                                    onLongPress = { offset ->
-                                        if (BuildConfig.DEBUG) {
-                                            Log.d("UnifiedGestureLayer", "[Stage 12] TextGestureHandler.onLongPress: $offset")
-                                        }
-                                        onTextLongPress(offset)
-                                    },
-                                    onDrag = { offset ->
-                                        if (BuildConfig.DEBUG) {
-                                            Log.d("UnifiedGestureLayer", "[Stage 12] TextGestureHandler.onDrag: $offset")
-                                        }
-                                        onTextDrag(offset)
-                                    },
-                                    onDragEnd = {
-                                        if (BuildConfig.DEBUG) {
-                                            Log.d("UnifiedGestureLayer", "[Stage 12] TextGestureHandler.onDragEnd")
-                                        }
-                                        onTextDragEnd()
-                                    }
+
+                            if (hitHandleType != null) {
+                                // DOCUNOTE-48 Stage 3: 핸들 드래그 루프 구현
+                                Log.d(
+                                    "UnifiedGestureLayer",
+                                    "[DOCUNOTE-48 Stage 3] Handle touch detected: handleType=$hitHandleType at ${down.position}"
                                 )
+                                onHandleDragStart(hitHandleType)
+                                down.consume()
+
+                                // Stage 3: 드래그 루프
+                                var isDraggingHandle = true
+                                var lastPosition = down.position
+
+                                while (isDraggingHandle) {
+                                    val event = awaitPointerEvent()
+                                    val changes = event.changes
+
+                                    // 멀티터치 감지 시 드래그 종료
+                                    if (changes.size > 1) {
+                                        onHandleDragEnd(hitHandleType)
+                                        isDraggingHandle = false
+                                        break
+                                    }
+
+                                    val change = changes.firstOrNull() ?: break
+
+                                    if (!change.pressed) {
+                                        // 포인터 업: 드래그 종료
+                                        onHandleDragEnd(hitHandleType)
+                                        isDraggingHandle = false
+                                        if (BuildConfig.DEBUG) {
+                                            Log.d("UnifiedGestureLayer", "[DOCUNOTE-48 Stage 3] Handle drag ended: handleType=$hitHandleType")
+                                        }
+                                        break
+                                    }
+
+                                    // 포인터 이동: 드래그 업데이트
+                                    if (change.position != lastPosition) {
+                                        onHandleDrag(hitHandleType, change.position)
+                                        lastPosition = change.position
+                                        change.consume()
+
+                                        if (BuildConfig.DEBUG) {
+                                            Log.d("UnifiedGestureLayer", "[DOCUNOTE-48 Stage 3] Handle drag: handleType=$hitHandleType, position=${change.position}")
+                                        }
+                                    }
+                                }
+                            } else {
+                                // 일반 텍스트 제스처 처리
+                                Log.d(
+                                    "UnifiedGestureLayer",
+                                    "[Stage 12] Touch input (TextInput mode) detected at ${down.position}. " +
+                                        "Handling with TextGestureHandler"
+                                )
+                                with(TextGestureHandler) {
+                                    handleTextGestures(
+                                        down = down,
+                                        onTap = { offset ->
+                                            if (BuildConfig.DEBUG) {
+                                                Log.d("UnifiedGestureLayer", "[Stage 12] TextGestureHandler.onTap: $offset")
+                                            }
+                                            onTextTap(offset)
+                                        },
+                                        onLongPress = { offset ->
+                                            if (BuildConfig.DEBUG) {
+                                                Log.d("UnifiedGestureLayer", "[Stage 12] TextGestureHandler.onLongPress: $offset")
+                                            }
+                                            onTextLongPress(offset)
+                                        },
+                                        onDrag = { offset ->
+                                            if (BuildConfig.DEBUG) {
+                                                Log.d("UnifiedGestureLayer", "[Stage 12] TextGestureHandler.onDrag: $offset")
+                                            }
+                                            onTextDrag(offset)
+                                        },
+                                        onDragEnd = {
+                                            if (BuildConfig.DEBUG) {
+                                                Log.d("UnifiedGestureLayer", "[Stage 12] TextGestureHandler.onDragEnd")
+                                            }
+                                            onTextDragEnd()
+                                        }
+                                    )
+                                }
                             }
                         }
 
