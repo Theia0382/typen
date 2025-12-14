@@ -11,7 +11,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -152,11 +154,11 @@ fun SelectionLayer(
  * ## 렌더링 내용
  * - 시작 핸들: SelectionHandleCalculator.calculateStartHandlePosition()
  * - 끝 핸들: SelectionHandleCalculator.calculateEndHandlePosition()
- * - 핸들 스펙: 세로 바 (2dp x 20dp) + 물방울 (12dp 원형), #2196F3 색상
+ * - 핸들 스펙: 세로 바 (2dp x 선택 영역 높이) + 물방울 (24dp Teardrop), #2196F3 색상
  *
- * ## 디자인 스펙
- * - 세로 바: 2dp 너비, 20dp 높이, 핸들 중심에서 위로 연장
- * - 물방울: 12dp 직경, 세로 바 하단에 연결
+ * ## 디자인 스펙 (2차 수정)
+ * - 세로 바: 2dp 너비, 선택 영역 높이와 동일, 핸들 중심에서 위로 연장
+ * - 물방울: 24dp 직경 Teardrop 모양 (Path 사용), 세로 바 하단에 연결
  * - 색상: Material Blue 500 (#2196F3)
  *
  * ## 상태별 처리
@@ -174,11 +176,23 @@ private fun DrawScope.drawSelectionHandles(
 ) {
     // 핸들 디자인 파라미터
     val barWidthPx = with(density) { 2.dp.toPx() }  // 세로 바 너비: 2dp
-    val barHeightPx = with(density) { 20.dp.toPx() }  // 세로 바 높이: 20dp
-    val teardropRadiusPx = with(density) { 6.dp.toPx() }  // 물방울 반지름: 12dp / 2 = 6dp
+    val teardropDiameterPx = with(density) { 24.dp.toPx() }  // 물방울 직경: 24dp
+    val teardropRadiusPx = teardropDiameterPx / 2f  // 물방울 반지름: 12dp
 
     // 핸들 색상: Material Blue 500 (#2196F3)
     val handleColor = Color(0xFF2196F3)
+
+    // 선택 영역 bounds 가져오기 (바 높이 계산용)
+    val selectionBounds = when (selectionState) {
+        is SelectionState.Range -> selectionState.bounds
+        is SelectionState.MultiRange -> selectionState.totalBounds
+        is SelectionState.Hidden -> selectionState.previousRange?.bounds
+            ?: selectionState.previousMultiRange?.totalBounds
+        SelectionState.None -> null
+    }
+
+    // 바 높이: 선택 영역 높이와 동일
+    val barHeightPx = selectionBounds?.height() ?: with(density) { 20.dp.toPx() }
 
     // 시작 핸들 위치 계산
     val startHandleCenter = SelectionHandleCalculator.calculateStartHandlePosition(
@@ -192,7 +206,7 @@ private fun DrawScope.drawSelectionHandles(
 
     // 시작 핸들 렌더링 (세로 바 + 물방울)
     startHandleCenter?.let { center ->
-        // 세로 바: 중심에서 위로 20dp 연장
+        // 세로 바: 중심에서 위로 선택 영역 높이만큼 연장
         drawLine(
             color = handleColor,
             start = Offset(center.x, center.y - barHeightPx),
@@ -200,11 +214,11 @@ private fun DrawScope.drawSelectionHandles(
             strokeWidth = barWidthPx
         )
 
-        // 물방울: 세로 바 하단에 연결 (12dp 원형)
-        drawCircle(
+        // 물방울: 세로 바 하단에 연결 (24dp Teardrop)
+        drawTeardrop(
             color = handleColor,
-            radius = teardropRadiusPx,
-            center = center
+            center = center,
+            radius = teardropRadiusPx
         )
 
         // LOG: 시작 핸들 위치
@@ -218,7 +232,7 @@ private fun DrawScope.drawSelectionHandles(
 
     // 끝 핸들 렌더링 (세로 바 + 물방울)
     endHandleCenter?.let { center ->
-        // 세로 바: 중심에서 위로 20dp 연장
+        // 세로 바: 중심에서 위로 선택 영역 높이만큼 연장
         drawLine(
             color = handleColor,
             start = Offset(center.x, center.y - barHeightPx),
@@ -226,11 +240,11 @@ private fun DrawScope.drawSelectionHandles(
             strokeWidth = barWidthPx
         )
 
-        // 물방울: 세로 바 하단에 연결 (12dp 원형)
-        drawCircle(
+        // 물방울: 세로 바 하단에 연결 (24dp Teardrop)
+        drawTeardrop(
             color = handleColor,
-            radius = teardropRadiusPx,
-            center = center
+            center = center,
+            radius = teardropRadiusPx
         )
 
         // LOG: 끝 핸들 위치
@@ -241,4 +255,75 @@ private fun DrawScope.drawSelectionHandles(
             )
         }
     }
+}
+
+/**
+ * DrawScope 확장 함수: 물방울(Teardrop) 모양 그리기
+ *
+ * ## 모양 설명
+ * - 위쪽: 뾰족한 삼각형 (세로 바에 연결)
+ * - 아래쪽: 둥근 반원
+ * - 전체 높이: radius * 2 (24dp)
+ *
+ * ## Path 구조
+ * 1. 위쪽 뾰족한 부분: moveTo + lineTo
+ * 2. 좌측 곡선: cubicTo
+ * 3. 하단 반원: arcTo
+ * 4. 우측 곡선: cubicTo
+ * 5. close()로 경로 닫기
+ *
+ * @param color 물방울 색상
+ * @param center 물방울 중심 (세로 바 하단 위치)
+ * @param radius 물방울 반지름 (12dp)
+ */
+private fun DrawScope.drawTeardrop(
+    color: Color,
+    center: Offset,
+    radius: Float
+) {
+    val path = Path().apply {
+        // 위쪽 뾰족한 부분 (세로 바와 연결되는 지점)
+        val topPoint = Offset(center.x, center.y - radius * 0.7f)
+        moveTo(topPoint.x, topPoint.y)
+
+        // 좌측 곡선: 뾰족한 부분에서 원형으로 부드럽게 연결
+        val leftControl1 = Offset(center.x - radius * 0.3f, center.y - radius * 0.4f)
+        val leftControl2 = Offset(center.x - radius, center.y)
+        val leftPoint = Offset(center.x - radius, center.y)
+        cubicTo(
+            leftControl1.x, leftControl1.y,
+            leftControl2.x, leftControl2.y,
+            leftPoint.x, leftPoint.y
+        )
+
+        // 하단 반원: 좌측 -> 우측
+        arcTo(
+            rect = androidx.compose.ui.geometry.Rect(
+                left = center.x - radius,
+                top = center.y - radius,
+                right = center.x + radius,
+                bottom = center.y + radius
+            ),
+            startAngleDegrees = 180f,
+            sweepAngleDegrees = 180f,
+            forceMoveTo = false
+        )
+
+        // 우측 곡선: 원형에서 뾰족한 부분으로 부드럽게 연결
+        val rightControl1 = Offset(center.x + radius, center.y)
+        val rightControl2 = Offset(center.x + radius * 0.3f, center.y - radius * 0.4f)
+        cubicTo(
+            rightControl1.x, rightControl1.y,
+            rightControl2.x, rightControl2.y,
+            topPoint.x, topPoint.y
+        )
+
+        close()
+    }
+
+    drawPath(
+        path = path,
+        color = color,
+        style = Fill
+    )
 }
