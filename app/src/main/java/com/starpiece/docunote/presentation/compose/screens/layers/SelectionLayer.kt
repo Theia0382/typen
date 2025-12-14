@@ -182,17 +182,9 @@ private fun DrawScope.drawSelectionHandles(
     // 핸들 색상: Material Blue 500 (#2196F3)
     val handleColor = Color(0xFF2196F3)
 
-    // 선택 영역 bounds 가져오기 (바 높이 계산용)
-    val selectionBounds = when (selectionState) {
-        is SelectionState.Range -> selectionState.bounds
-        is SelectionState.MultiRange -> selectionState.totalBounds
-        is SelectionState.Hidden -> selectionState.previousRange?.bounds
-            ?: selectionState.previousMultiRange?.totalBounds
-        SelectionState.None -> null
-    }
-
-    // 바 높이: 선택 영역 높이와 동일
-    val barHeightPx = selectionBounds?.height() ?: with(density) { 20.dp.toPx() }
+    // Stage 7: 시작/끝 핸들 각각의 bounds 계산 (다중 Paragraph 지원)
+    val startHandleBounds = SelectionHandleCalculator.getStartHandleBounds(selectionState)
+    val endHandleBounds = SelectionHandleCalculator.getEndHandleBounds(selectionState)
 
     // 시작 핸들 위치 계산
     val startHandleCenter = SelectionHandleCalculator.calculateStartHandlePosition(
@@ -204,10 +196,10 @@ private fun DrawScope.drawSelectionHandles(
         selectionState, density
     )
 
-    // 시작 핸들 렌더링 (세로 바 + 물방울)
+    // 시작 핸들 렌더링 (세로 바 + 원형 핸들)
     startHandleCenter?.let { center ->
-        selectionBounds?.let { bounds ->
-            // 세로 바: 선택 영역 상단부터 하단까지 정확히 일치
+        startHandleBounds?.let { bounds ->
+            // 세로 바: 시작 Paragraph bounds 기준
             drawLine(
                 color = handleColor,
                 start = Offset(center.x, bounds.top),
@@ -227,15 +219,15 @@ private fun DrawScope.drawSelectionHandles(
         if (BuildConfig.DEBUG) {
             Log.d(
                 "SelectionLayer",
-                "Start Handle: center=$center, barHeight=$barHeightPx, teardropRadius=$teardropRadiusPx"
+                "Start Handle: center=$center, bounds=$startHandleBounds"
             )
         }
     }
 
-    // 끝 핸들 렌더링 (세로 바 + 물방울)
+    // 끝 핸들 렌더링 (세로 바 + 원형 핸들)
     endHandleCenter?.let { center ->
-        selectionBounds?.let { bounds ->
-            // 세로 바: 선택 영역 상단부터 하단까지 정확히 일치
+        endHandleBounds?.let { bounds ->
+            // 세로 바: 끝 Paragraph bounds 기준
             drawLine(
                 color = handleColor,
                 start = Offset(center.x, bounds.top),
@@ -255,7 +247,7 @@ private fun DrawScope.drawSelectionHandles(
         if (BuildConfig.DEBUG) {
             Log.d(
                 "SelectionLayer",
-                "End Handle: center=$center, barHeight=$barHeightPx, teardropRadius=$teardropRadiusPx"
+                "End Handle: center=$center, bounds=$endHandleBounds"
             )
         }
     }

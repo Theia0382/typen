@@ -238,6 +238,68 @@ object SelectionHandleCalculator {
     }
 
     /**
+     * 시작 핸들의 바 렌더링에 사용할 bounds 반환
+     *
+     * ## 반환 값
+     * - Range: selectionState.bounds (단일 Paragraph)
+     * - MultiRange: 첫 번째 Paragraph의 bounds (boundsPerParagraph.values.firstOrNull())
+     * - Hidden(Range): previousRange.bounds
+     * - Hidden(MultiRange): previousMultiRange.boundsPerParagraph.values.firstOrNull()
+     * - None: null (핸들 표시 안 함)
+     *
+     * ## 설계 근거
+     * - 기존 calculateStartHandlePosition()과 동일한 로직 패턴
+     * - MultiRange에서 boundsPerParagraph.values.firstOrNull() 사용
+     * - LinkedHashMap이므로 삽입 순서(= Paragraph 순서) 보장
+     *
+     * @param selectionState 현재 선택 상태
+     * @return 시작 핸들의 바 렌더링에 사용할 RectF, null이면 핸들 표시 안 함
+     */
+    fun getStartHandleBounds(selectionState: SelectionState): android.graphics.RectF? {
+        return when (selectionState) {
+            is SelectionState.Range -> selectionState.bounds
+            is SelectionState.MultiRange ->
+                selectionState.boundsPerParagraph.values.firstOrNull()
+            is SelectionState.Hidden -> {
+                selectionState.previousRange?.bounds
+                    ?: selectionState.previousMultiRange?.boundsPerParagraph?.values?.firstOrNull()
+            }
+            SelectionState.None -> null
+        }
+    }
+
+    /**
+     * 끝 핸들의 바 렌더링에 사용할 bounds 반환
+     *
+     * ## 반환 값
+     * - Range: selectionState.bounds (단일 Paragraph이므로 동일)
+     * - MultiRange: 마지막 Paragraph의 bounds (boundsPerParagraph.values.lastOrNull())
+     * - Hidden(Range): previousRange.bounds
+     * - Hidden(MultiRange): previousMultiRange.boundsPerParagraph.values.lastOrNull()
+     * - None: null (핸들 표시 안 함)
+     *
+     * ## 설계 근거
+     * - 기존 calculateEndHandlePosition()과 동일한 로직 패턴
+     * - MultiRange에서 boundsPerParagraph.values.lastOrNull() 사용
+     * - LinkedHashMap이므로 삽입 순서(= Paragraph 순서) 보장
+     *
+     * @param selectionState 현재 선택 상태
+     * @return 끝 핸들의 바 렌더링에 사용할 RectF, null이면 핸들 표시 안 함
+     */
+    fun getEndHandleBounds(selectionState: SelectionState): android.graphics.RectF? {
+        return when (selectionState) {
+            is SelectionState.Range -> selectionState.bounds
+            is SelectionState.MultiRange ->
+                selectionState.boundsPerParagraph.values.lastOrNull()
+            is SelectionState.Hidden -> {
+                selectionState.previousRange?.bounds
+                    ?: selectionState.previousMultiRange?.boundsPerParagraph?.values?.lastOrNull()
+            }
+            SelectionState.None -> null
+        }
+    }
+
+    /**
      * 두 점 사이의 거리 계산 (유클리드 거리)
      *
      * @param p1 첫 번째 점
