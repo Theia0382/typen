@@ -25,20 +25,25 @@ import com.starpiece.docunote.domain.document.model.Run
  * - 선택 핸들 (시작/종료) 렌더링
  * - 단어/문장 단위 선택 시각적 피드백
  *
+ * DOCUNOTE-41 Stage 6:
+ * - PaintPool 통합으로 Paint 생성 비용 제거
+ *
  * 설계 문서: DOCUNOTE-33 선택 영역 구현 계획 Section 2.3.1
  *
  * @property positionCalculator 좌표 변환기
  * @property textRenderer 텍스트 메트릭 계산용
+ * @property paintPool Paint 객체 풀
  *
  * 사용 예시:
  * ```kotlin
- * val selectionRenderer = SelectionRenderer(positionCalculator, textRenderer)
+ * val selectionRenderer = SelectionRenderer(positionCalculator, textRenderer, paintPool)
  * selection?.let { selectionRenderer.renderSelection(canvas, it) }
  * ```
  */
 class SelectionRenderer(
     private val positionCalculator: PositionCalculator,
-    private val textRenderer: TextRenderer
+    private val textRenderer: TextRenderer,
+    private val paintPool: com.starpiece.docunote.presentation.layout.PaintPool
 ) {
 
     /**
@@ -226,39 +231,23 @@ class SelectionRenderer(
 
 
     /**
-     * Run을 위한 Paint 생성
+     * Run을 위한 Paint 획득
      *
-     * TextRenderer의 createPaint()와 동일한 로직을 사용하여
+     * DOCUNOTE-41 Stage 6:
+     * - PaintPool에서 Paint 획득
+     * - Paint 직접 생성 대신 풀에서 재사용
+     * - releasePaint() 호출 불필요 (순환 재사용 방식)
+     *
+     * TextRenderer의 Paint 설정과 동일한 로직을 사용하여
      * 텍스트 너비 측정이 실제 렌더링과 일치하도록 합니다.
      *
      * @param run 대상 Run
-     * @param actualDPI 실제 화면 DPI
+     * @param actualDPI 실제 화면 DPI (사용되지 않음, PaintPool이 DPI 관리)
      * @return 설정된 Paint 객체
      */
     private fun createPaintForRun(run: Run, actualDPI: Float): Paint {
-        val format = run.format
-
-        return Paint().apply {
-            // 스타일 플래그 계산
-            val style = when {
-                format.bold && format.italic -> android.graphics.Typeface.BOLD_ITALIC
-                format.bold -> android.graphics.Typeface.BOLD
-                format.italic -> android.graphics.Typeface.ITALIC
-                else -> android.graphics.Typeface.NORMAL
-            }
-
-            // 폰트 패밀리 및 스타일 설정
-            typeface = android.graphics.Typeface.create(
-                format.fontFamily.toAndroidFontFamily(),
-                style
-            )
-
-            // 폰트 크기 설정 (TextRenderer와 동일한 변환 로직)
-            val fontSizeInPoints = format.fontSize / 2.0f
-            textSize = fontSizeInPoints * (actualDPI / 72f)
-
-            isAntiAlias = true
-        }
+        // PaintPool에서 Paint 획득 (내부에서 Typeface 캐싱 및 모든 속성 설정)
+        return paintPool.acquirePaint(run.format)
     }
 
     /**

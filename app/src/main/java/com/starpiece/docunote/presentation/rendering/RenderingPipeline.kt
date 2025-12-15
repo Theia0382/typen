@@ -47,6 +47,9 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  * - Hardware acceleration
  * - 120Hz 최적화
  *
+ * DOCUNOTE-41 Stage 6:
+ * - SelectionRenderer에 PaintPool 주입
+ *
  * 렌더링 순서:
  * 1. 용지 배경
  * 2. 텍스트 레이어 (Document 텍스트)
@@ -55,17 +58,18 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  *
  * 사용 예:
  * ```kotlin
- * val pipeline = RenderingPipeline(positionCalculator)
+ * val pipeline = RenderingPipeline(positionCalculator, textRenderer, paintPool = paintPool)
  * pipeline.updateViewport(Rect(0, 0, screenWidth, screenHeight))
  * pipeline.renderDocument(canvas, document, cursorPosition, getParagraphBounds)
  * ```
  *
  * @property positionCalculator 좌표 변환기 (EMU ↔ Pixel)
- * @property textRenderer 텍스트 렌더러 (기본값: 새 인스턴스)
+ * @property textRenderer 텍스트 렌더러 (DOCUNOTE-69: Factory에서 PaintPool과 함께 주입)
  * @property cursorRenderer 커서 렌더러 (기본값: 새 인스턴스)
  * @property handwritingRenderer 손글씨 렌더러 (기본값: 새 인스턴스, Phase 2+)
  * @property viewportManager 뷰포트 관리자 (기본값: 새 인스턴스)
  * @property renderCache 렌더링 캐시 (기본값: 새 인스턴스)
+ * @property paintPool Paint 객체 풀 (DOCUNOTE-41: SelectionRenderer에 주입)
  *
  * @see TextRenderer
  * @see CursorRenderer
@@ -82,9 +86,16 @@ class RenderingPipeline(
     private val renderCache: RenderCache = RenderCache(),
     private val layerManager: com.starpiece.docunote.presentation.rendering.layer.LayerManager? = null,  // Phase 3: LayerManager 통합
     private val compositeRenderer: com.starpiece.docunote.presentation.rendering.layer.CompositeRenderer? = null,  // Phase 3: CompositeRenderer 통합
-    private val selectionRenderer: SelectionRenderer = SelectionRenderer(positionCalculator, textRenderer),  // Phase 2: 선택 영역 렌더러 추가
+    paintPool: com.starpiece.docunote.presentation.layout.PaintPool? = null,  // DOCUNOTE-41 Stage 6: SelectionRenderer에 주입
     private val backgroundRenderer: BackgroundRenderer? = null  // DOCUNOTE-41 Stage 3: 배경 렌더링 전담 클래스
 ) {
+    // DOCUNOTE-41 Stage 6: paintPool을 사용하여 SelectionRenderer 생성
+    private val selectionRenderer: SelectionRenderer = if (paintPool != null) {
+        SelectionRenderer(positionCalculator, textRenderer, paintPool)
+    } else {
+        // Fallback: paintPool이 없는 경우 (테스트 또는 레거시 코드)
+        throw IllegalArgumentException("PaintPool must be provided for SelectionRenderer")
+    }
     companion object {
         private const val TAG = "RenderingPipeline"
     }
