@@ -195,14 +195,14 @@ class RenderingPipelineFactoryImpl(
     ): LayerManager {
         val layerManager = LayerManager()
 
-        // DOCUNOTE-41 Stage 2: BackgroundRenderer 생성 완료
-        // Stage 4에서 TextLayer 생성자에 backgroundRenderer 파라미터 추가 예정
+        // DOCUNOTE-41 Stage 4: BackgroundRenderer 주입 완료
         val textLayer = TextLayer(
             document = document,
             positionCalculator = positionCalculator,
             textRenderer = TextRenderer(dpi, paintPool),  // ✅ Phase 6 Iteration 2: DPI 주입
             viewportManager = viewportManager,  // ✅ 공유 인스턴스
             renderCache = renderCache,           // ✅ 공유 인스턴스
+            backgroundRenderer = backgroundRenderer,  // ✅ DOCUNOTE-41 Stage 4: 배경 렌더러 주입
             getParagraphBounds = { paragraph: Paragraph ->
                 paragraphViewModel.getParagraphBounds(paragraph)
             }
