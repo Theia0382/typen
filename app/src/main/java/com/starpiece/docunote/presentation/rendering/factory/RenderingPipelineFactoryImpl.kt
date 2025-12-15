@@ -140,8 +140,7 @@ class RenderingPipelineFactoryImpl(
         // 4. RenderingPipeline 생성 및 조립
         val handwritingRenderer = HandwritingRenderer(dpi)
 
-        // DOCUNOTE-41 Stage 2: BackgroundRenderer 생성 완료
-        // Stage 3에서 RenderingPipeline 생성자에 backgroundRenderer 파라미터 추가 예정
+        // DOCUNOTE-41 Stage 3: BackgroundRenderer를 RenderingPipeline에 주입
         val pipeline = RenderingPipeline(
             positionCalculator = positionCalculator,
             textRenderer = TextRenderer(dpi, paintPool),  // ✅ Phase 6 Iteration 2: DPI 주입
@@ -150,7 +149,8 @@ class RenderingPipelineFactoryImpl(
             viewportManager = viewportManager,  // ✅ 공유 인스턴스
             renderCache = renderCache,           // ✅ 공유 인스턴스
             layerManager = layerManager,
-            compositeRenderer = compositeRenderer
+            compositeRenderer = compositeRenderer,
+            backgroundRenderer = backgroundRenderer  // ✅ DOCUNOTE-41 Stage 3: 배경 렌더러 주입
         )
 
         Log.d(TAG, "create() - RenderingPipeline created successfully")
