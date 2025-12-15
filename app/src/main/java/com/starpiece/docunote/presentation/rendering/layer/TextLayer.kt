@@ -1,8 +1,6 @@
 package com.starpiece.docunote.presentation.rendering.layer
 
 import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.Rect
 import android.util.Log
 import com.starpiece.docunote.domain.document.model.Document
@@ -21,7 +19,7 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  *
  * 책임:
  * - Document의 텍스트 콘텐츠 렌더링 (Run)
- * - 용지 배경 렌더링
+ * - 용지 배경 렌더링 (BackgroundRenderer 위임)
  * - TextRenderer 사용
  *
  * Phase 2 기존 렌더링 로직 래핑:
@@ -33,6 +31,10 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  * - Baseline 캐싱 활용 (기존 로직 유지)
  * - RenderCache로 무효화 관리 (기존 로직 유지)
  *
+ * DOCUNOTE-41 Stage 4:
+ * - BackgroundRenderer 통합으로 Paint 생성 제거
+ * - renderPageBackground() 로직 BackgroundRenderer 위임
+ *
  * 사용 예:
  * ```kotlin
  * val textLayer = TextLayer(
@@ -41,6 +43,7 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  *     textRenderer = textRenderer,
  *     viewportManager = viewportManager,
  *     renderCache = renderCache,
+ *     backgroundRenderer = backgroundRenderer,
  *     getParagraphBounds = { paragraph -> layoutEngine.getParagraphBounds(paragraph) }
  * )
  * layerManager.addLayer(textLayer)
@@ -51,6 +54,7 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  * @property textRenderer 텍스트 렌더러
  * @property viewportManager 뷰포트 관리자
  * @property renderCache 렌더링 캐시
+ * @property backgroundRenderer 배경 렌더러 (DOCUNOTE-41)
  * @property getParagraphBounds Paragraph bounds 조회 함수
  */
 class TextLayer(
@@ -59,6 +63,7 @@ class TextLayer(
     private val textRenderer: TextRenderer,
     private val viewportManager: ViewportManager,
     private val renderCache: RenderCache,
+    private val backgroundRenderer: com.starpiece.docunote.presentation.rendering.BackgroundRenderer,
     private val getParagraphBounds: (Paragraph) -> RectEMU
 ) : Layer {
 
@@ -76,6 +81,7 @@ class TextLayer(
      * 실제 화면 DPI (멤버 변수화)
      *
      * RenderingPipeline과 동일한 방식으로 DPI 계산
+     * renderParagraph()에서 사용 (BackgroundRenderer는 내부적으로 DPI 계산)
      */
     private val actualDPI: Float by lazy {
         (positionCalculator as? PositionCalculatorImpl)?.getDPI()
@@ -143,67 +149,19 @@ class TextLayer(
     /**
      * 용지 배경 렌더링
      *
-     * RenderingPipeline.renderPageBackground() 로직 재사용
+     * DOCUNOTE-41 Stage 4: BackgroundRenderer 위임
      *
      * 책임:
-     * - 흰색 A4 용지 렌더링
-     * - 그림자 효과
-     * - 용지 테두리
+     * - BackgroundRenderer.renderPageBackground() 호출
+     * - Paint 생성 로직 제거 (BackgroundRenderer가 캐싱)
+     *
+     * 이점:
+     * - DRY 원칙: 배경 렌더링 로직이 BackgroundRenderer에만 존재
+     * - GC 최적화: Paint 객체 생성 제거
+     * - 유지보수성: 배경 렌더링 변경 시 한 곳만 수정
      */
     private fun renderPageBackground(canvas: Canvas) {
-        val section = document.sections.firstOrNull() ?: return
-        val pageSettings = section.pageSettings
-
-        // EMU → Pixel 변환
-        val pageWidthPx = CoordinateSystem.emuToPixel(pageSettings.pageWidth, actualDPI)
-        val pageHeightPx = CoordinateSystem.emuToPixel(pageSettings.pageHeight, actualDPI)
-
-        // 용지 시작 위치
-        val pageLeft = 0f
-        val pageTop = 0f
-
-        // 그림자 렌더링
-        val shadowPaint = Paint().apply {
-            color = Color.parseColor("#CCCCCC")
-            style = Paint.Style.FILL
-        }
-        val shadowOffset = 4f
-        canvas.drawRect(
-            pageLeft + shadowOffset,
-            pageTop + shadowOffset,
-            pageLeft + pageWidthPx + shadowOffset,
-            pageTop + pageHeightPx + shadowOffset,
-            shadowPaint
-        )
-
-        // 흰색 용지 렌더링
-        val pagePaint = Paint().apply {
-            color = Color.WHITE
-            style = Paint.Style.FILL
-        }
-        canvas.drawRect(
-            pageLeft,
-            pageTop,
-            pageLeft + pageWidthPx,
-            pageTop + pageHeightPx,
-            pagePaint
-        )
-
-        // 용지 테두리
-        val borderPaint = Paint().apply {
-            color = Color.parseColor("#DDDDDD")
-            style = Paint.Style.STROKE
-            strokeWidth = 1f
-        }
-        canvas.drawRect(
-            pageLeft,
-            pageTop,
-            pageLeft + pageWidthPx,
-            pageTop + pageHeightPx,
-            borderPaint
-        )
-
-        Log.d(TAG, "renderPageBackground() - rendered ${pageWidthPx}x${pageHeightPx}px (DPI=$actualDPI)")
+        backgroundRenderer.renderPageBackground(canvas, document)
     }
 
     /**

@@ -209,12 +209,14 @@ val viewModelModule = module {
      * @param positionCalculator PositionCalculator 인스턴스
      * @param textRenderer TextRenderer 인스턴스
      * @param handwritingRenderer HandwritingRenderer 인스턴스
+     * @param paintPool PaintPool 인스턴스 (DOCUNOTE-41 Stage 6)
      */
-    factory { (positionCalculator: PositionCalculator, textRenderer: TextRenderer, handwritingRenderer: HandwritingRenderer) ->
+    factory { (positionCalculator: PositionCalculator, textRenderer: TextRenderer, handwritingRenderer: HandwritingRenderer, paintPool: PaintPool) ->
         RenderingPipeline(
             positionCalculator = positionCalculator,
             textRenderer = textRenderer,
-            handwritingRenderer = handwritingRenderer
+            handwritingRenderer = handwritingRenderer,
+            paintPool = paintPool  // DOCUNOTE-41: SelectionRenderer용 PaintPool 주입
         )
     }
 
@@ -343,7 +345,7 @@ val viewModelModule = module {
         val selectionManager: SelectionManager = get { parametersOf(textEditorEngine, layoutEngine) }
         val cursorManager: CursorManager = get()
         val handwritingRenderer: HandwritingRenderer = get { parametersOf(dpi) }
-        val renderingPipeline: RenderingPipeline = get { parametersOf(positionCalculator, textRenderer, handwritingRenderer) }
+        val renderingPipeline: RenderingPipeline = get { parametersOf(positionCalculator, textRenderer, handwritingRenderer, paintPool) }  // DOCUNOTE-41: paintPool 추가
 
         // 초기 레이아웃 계산
         layoutEngine.calculateLayout(document)
