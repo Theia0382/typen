@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
+import com.starpiece.docunote.presentation.rendering.BackgroundRenderer
 import com.starpiece.docunote.presentation.rendering.CursorRenderer
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.TextRenderer
@@ -71,6 +72,7 @@ class RenderingPipelineFactoryImpl(
     private var sharedViewportManager: ViewportManager? = null
     private var sharedRenderCache: RenderCache? = null
     private var sharedPaintPool: com.starpiece.docunote.presentation.layout.PaintPool? = null
+    private var sharedBackgroundRenderer: BackgroundRenderer? = null
 
     /**
      * RenderingPipeline 생성
@@ -112,6 +114,11 @@ class RenderingPipelineFactoryImpl(
             Log.d(TAG, "create() - PaintPool created (single instance)")
         }
 
+        val backgroundRenderer = BackgroundRenderer(positionCalculator).also {
+            sharedBackgroundRenderer = it
+            Log.d(TAG, "create() - BackgroundRenderer created (single instance)")
+        }
+
         // 2. LayerManager 생성 및 Layer 추가
         val layerManager = createLayerManager(
             document = document,
@@ -119,7 +126,8 @@ class RenderingPipelineFactoryImpl(
             positionCalculator = positionCalculator,
             viewportManager = viewportManager,
             renderCache = renderCache,
-            paintPool = paintPool
+            paintPool = paintPool,
+            backgroundRenderer = backgroundRenderer
         )
 
         Log.d(TAG, "create() - LayerManager created with ${layerManager.getLayers().size} layers")
@@ -132,6 +140,8 @@ class RenderingPipelineFactoryImpl(
         // 4. RenderingPipeline 생성 및 조립
         val handwritingRenderer = HandwritingRenderer(dpi)
 
+        // DOCUNOTE-41 Stage 2: BackgroundRenderer 생성 완료
+        // Stage 3에서 RenderingPipeline 생성자에 backgroundRenderer 파라미터 추가 예정
         val pipeline = RenderingPipeline(
             positionCalculator = positionCalculator,
             textRenderer = TextRenderer(dpi, paintPool),  // ✅ Phase 6 Iteration 2: DPI 주입
@@ -162,12 +172,16 @@ class RenderingPipelineFactoryImpl(
      * DOCUNOTE-69 Stage 3:
      * - PaintPool을 TextRenderer에 주입
      *
+     * DOCUNOTE-41 Stage 2:
+     * - BackgroundRenderer를 TextLayer에 주입
+     *
      * @param document 렌더링할 Document
      * @param dpi 화면 DPI
      * @param positionCalculator 좌표 변환기
      * @param viewportManager 공유 ViewportManager
      * @param renderCache 공유 RenderCache
      * @param paintPool 공유 PaintPool (DOCUNOTE-69)
+     * @param backgroundRenderer 공유 BackgroundRenderer (DOCUNOTE-41)
      * @return 초기화된 LayerManager
      */
     private fun createLayerManager(
@@ -176,11 +190,13 @@ class RenderingPipelineFactoryImpl(
         positionCalculator: PositionCalculator,
         viewportManager: ViewportManager,
         renderCache: RenderCache,
-        paintPool: com.starpiece.docunote.presentation.layout.PaintPool
+        paintPool: com.starpiece.docunote.presentation.layout.PaintPool,
+        backgroundRenderer: BackgroundRenderer
     ): LayerManager {
         val layerManager = LayerManager()
 
-        // TextLayer 생성 및 추가
+        // DOCUNOTE-41 Stage 2: BackgroundRenderer 생성 완료
+        // Stage 4에서 TextLayer 생성자에 backgroundRenderer 파라미터 추가 예정
         val textLayer = TextLayer(
             document = document,
             positionCalculator = positionCalculator,
@@ -220,6 +236,7 @@ class RenderingPipelineFactoryImpl(
      * - ViewportManager 리셋
      * - RenderCache 리셋
      * - PaintPool 정리 (DOCUNOTE-69)
+     * - BackgroundRenderer 참조 해제 (DOCUNOTE-41)
      * - 참조 해제 (메모리 누수 방지)
      *
      * 호출 시점:
@@ -237,6 +254,8 @@ class RenderingPipelineFactoryImpl(
 
         sharedPaintPool?.cleanup()
         sharedPaintPool = null
+
+        sharedBackgroundRenderer = null
 
         Log.d(TAG, "cleanup() - completed")
     }
