@@ -64,8 +64,8 @@ class AndroidTextMeasurement(
     }
 
     override fun getTextHeight(format: TextFormat): Float {
-        val paint = paintPool.acquirePaint(format)
-        val metrics = paint.fontMetrics
+        // DOCUNOTE-43: FontMetricCache 사용
+        val metrics = paintPool.getFontMetrics(format)
         return metrics.descent - metrics.ascent
     }
 

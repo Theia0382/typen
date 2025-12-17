@@ -159,9 +159,8 @@ class SelectionRenderer(
         val endX = calculateParagraphOffsetX(selection.paragraph, selection.endOffset, actualDPI)
 
         // 5. 높이 계산 (첫 Run의 폰트 메트릭 기반)
-        val paint = createPaintForRun(startRun, actualDPI)
-        val metrics = paint.fontMetrics
-        val height = metrics.descent - metrics.ascent  // ascent(음수) ~ descent(양수)
+        // DOCUNOTE-43: FontMetricCache 사용
+        val metrics = paintPool.getFontMetrics(startRun.format)
 
         // 6. Y 좌표 계산 (baseline 기준)
         val topY = paragraphBaselineY + metrics.ascent  // ascent는 음수이므로 baseline 위로
