@@ -1,8 +1,12 @@
 package com.starpiece.docunote.domain.layout
 
+import android.graphics.RectF
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.Section
+import com.starpiece.docunote.domain.layout.model.PageInfo
+import com.starpiece.docunote.domain.layout.model.ParagraphInPage
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.rendering.TextRenderer
 
@@ -24,6 +28,12 @@ import com.starpiece.docunote.presentation.rendering.TextRenderer
  * Phase 1.5 개선:
  * - TextRenderer 통합으로 정밀한 텍스트 폭 측정
  * - Selection bounds 정확도 개선
+ *
+ * v1.1 (DOCUNOTE-101) 개선:
+ * - Page model support (PageInfo, ParagraphInPage)
+ * - Page boundary detection and paragraph distribution
+ * - getPages(), getPageForY(), getVisiblePages() methods
+ * - pageInfoCache for efficient page lookups
  *
  * Phase 2+ 개선 계획:
  * - TextRenderer 통합으로 정확한 높이 측정
@@ -63,6 +73,19 @@ class LayoutEngineImpl(
     private val layoutCache: MutableMap<String, RectEMU> = mutableMapOf()
 
     /**
+     * Page information cache (v1.1 - DOCUNOTE-101)
+     *
+     * Contains PageInfo objects for each page in the document.
+     * Recalculated when calculateLayout() is called.
+     *
+     * Key characteristics:
+     * - Ordered by page number (index 0 = page 1)
+     * - Each PageInfo contains paragraphs on that page
+     * - Cleared and rebuilt on layout recalculation
+     */
+    private val pageInfoCache: MutableList<PageInfo> = mutableListOf()
+
+    /**
      * 레이아웃 유효성 플래그
      *
      * true: 레이아웃 계산 완료, getParagraphBounds() 사용 가능
@@ -79,76 +102,204 @@ class LayoutEngineImpl(
      * 모든 Section과 Paragraph를 순회하며 레이아웃을 계산합니다.
      * Section의 여백(margin)을 고려하여 Paragraph의 위치를 결정합니다.
      *
+     * v1.1 (DOCUNOTE-101) 업데이트:
+     * - Page boundary detection added
+     * - pageInfoCache populated during layout calculation
+     * - Paragraphs are moved to next page if they exceed page boundary
+     *
      * 알고리즘:
-     * 1. layoutCache 초기화
+     * 1. layoutCache 및 pageInfoCache 초기화
      * 2. 문서 전체 Y 좌표(globalY)를 0으로 초기화
      * 3. 각 Section에 대해:
-     *    a. Section 내 Y 좌표(sectionY)를 marginTop으로 초기화
+     *    a. 페이지 정보 초기화 (pageNumber, contentY)
      *    b. 각 Paragraph에 대해:
      *       i.   Paragraph 높이 추정
-     *       ii.  RectEMU 계산 (marginLeft, globalY+sectionY, pageWidth-marginRight, globalY+sectionY+height)
-     *       iii. layoutCache에 저장
-     *       iv.  sectionY에 height 누적
-     *    c. globalY에 sectionY + marginBottom 누적
+     *       ii.  페이지 경계 체크 - 넘어가면 새 페이지 시작
+     *       iii. RectEMU 계산 및 layoutCache에 저장
+     *       iv.  ParagraphInPage 생성 및 현재 페이지에 추가
+     *       v.   contentY에 height 누적
+     *    c. 마지막 페이지 저장
      * 4. layoutValid = true
      *
      * 시간 복잡도: O(n), n = Paragraph 개수
-     * 공간 복잡도: O(n), layoutCache 크기
+     * 공간 복잡도: O(n + p), layoutCache + pageInfoCache
      *
      * MVP 제약사항:
      * - 모든 Paragraph 재계산 (증분 업데이트 없음)
      * - 줄 바꿈 무시 (항상 1줄로 가정)
      * - DrawingElement 높이 무시
+     * - Paragraph가 페이지 경계를 넘으면 통째로 다음 페이지로 이동 (줄 단위 분할 없음)
      *
      * @param document 계산할 문서
      */
     override fun calculateLayout(document: Document) {
         layoutCache.clear()
+        pageInfoCache.clear()
         layoutValid = false
 
         var globalY = 0  // 문서 전체 기준 Y 좌표 (EMU)
 
         for (section in document.sections) {
-            val marginTop = section.pageSettings.marginTop
-            val marginLeft = section.pageSettings.marginLeft
-            val marginRight = section.pageSettings.marginRight
-            val marginBottom = section.pageSettings.marginBottom
-            val pageWidth = section.pageSettings.pageWidth
+            calculateSectionLayout(section, globalY)
 
-            // Section 시작: 상단 여백
-            var sectionY = marginTop
-
-            for (paragraph in section.paragraphs) {
-                // Paragraph 높이 계산 (간단한 추정)
-                val paragraphHeight = estimateParagraphHeight(paragraph)
-
-                // MVP: 첫 Paragraph에 추가 오프셋 적용하여 헤더 아래 충분한 공간 확보
-                val isFirstParagraph = (globalY == 0 && sectionY == marginTop)
-                val topOffset = if (isFirstParagraph) {
-                    CoordinateSystem.pointToEMU(LayoutConstants.FIRST_PARAGRAPH_OFFSET_PT)
-                } else 0
-
-                // Paragraph 경계 계산
-                val bounds = RectEMU(
-                    left = marginLeft,
-                    top = globalY + sectionY + topOffset,
-                    right = pageWidth - marginRight,
-                    bottom = globalY + sectionY + paragraphHeight + topOffset
-                )
-
-                // 캐시에 저장 (Paragraph ID를 키로 사용)
-                layoutCache[paragraph.id] = bounds
-
-                // 다음 Paragraph 위치로 이동
-                sectionY += paragraphHeight + topOffset
+            // Update globalY for next section
+            // Use the bottom of the last page in this section
+            if (pageInfoCache.isNotEmpty()) {
+                val lastPage = pageInfoCache.last()
+                globalY = lastPage.pageBottomY
             }
-
-            // Section 끝: 하단 여백 추가
-            sectionY += marginBottom
-            globalY += sectionY
         }
 
         layoutValid = true
+    }
+
+    /**
+     * Calculate layout for a single section with page boundary handling
+     *
+     * v1.1 (DOCUNOTE-101): New method for section-level layout with pages
+     *
+     * @param section The section to calculate layout for
+     * @param sectionStartY The starting Y coordinate for this section (EMU)
+     */
+    private fun calculateSectionLayout(section: Section, sectionStartY: Int) {
+        val pageSettings = section.pageSettings
+        val marginTop = pageSettings.marginTop
+        val marginLeft = pageSettings.marginLeft
+        val marginRight = pageSettings.marginRight
+        val marginBottom = pageSettings.marginBottom
+        val pageWidth = pageSettings.pageWidth
+        val pageHeight = pageSettings.pageHeight
+
+        // Content area height (usable area between margins)
+        val contentAreaHeight = pageHeight - marginTop - marginBottom
+
+        // Page tracking
+        var currentPageNumber = pageInfoCache.size + 1
+        var pageOffsetY = sectionStartY
+        var contentY = marginTop  // Y position within current page content area
+        val currentPageParagraphs = mutableListOf<ParagraphInPage>()
+
+        // Track if this is the very first paragraph of the document
+        var isFirstParagraphInDocument = (sectionStartY == 0 && pageInfoCache.isEmpty())
+
+        for (paragraph in section.paragraphs) {
+            // Paragraph 높이 계산 (간단한 추정)
+            val paragraphHeight = estimateParagraphHeight(paragraph)
+
+            // MVP: 첫 Paragraph에 추가 오프셋 적용하여 헤더 아래 충분한 공간 확보
+            val topOffset = if (isFirstParagraphInDocument) {
+                CoordinateSystem.pointToEMU(LayoutConstants.FIRST_PARAGRAPH_OFFSET_PT)
+            } else 0
+
+            isFirstParagraphInDocument = false
+
+            val totalParagraphHeight = paragraphHeight + topOffset
+
+            // Check if paragraph fits on current page
+            // If it doesn't fit AND current page has content, start new page
+            val currentContentY = contentY + topOffset
+            val paragraphEndY = currentContentY + paragraphHeight
+            val contentEndY = contentAreaHeight
+
+            if (paragraphEndY > contentEndY && currentPageParagraphs.isNotEmpty()) {
+                // Save current page
+                saveCurrentPage(
+                    pageNumber = currentPageNumber,
+                    pageOffsetY = pageOffsetY,
+                    pageHeight = pageHeight,
+                    marginTop = marginTop,
+                    marginBottom = marginBottom,
+                    paragraphs = currentPageParagraphs.toList()
+                )
+
+                // Start new page
+                currentPageNumber++
+                pageOffsetY += pageHeight
+                contentY = marginTop
+                currentPageParagraphs.clear()
+            }
+
+            // Calculate paragraph bounds in document coordinates
+            val paragraphTop = pageOffsetY + contentY + topOffset
+            val paragraphBottom = paragraphTop + paragraphHeight
+
+            val bounds = RectEMU(
+                left = marginLeft,
+                top = paragraphTop,
+                right = pageWidth - marginRight,
+                bottom = paragraphBottom
+            )
+
+            // 캐시에 저장 (Paragraph ID를 키로 사용)
+            layoutCache[paragraph.id] = bounds
+
+            // Calculate bounds relative to page
+            val boundsInPage = RectEMU(
+                left = marginLeft,
+                top = contentY + topOffset,
+                right = pageWidth - marginRight,
+                bottom = contentY + topOffset + paragraphHeight
+            )
+
+            // Add paragraph to current page
+            currentPageParagraphs.add(
+                ParagraphInPage(
+                    paragraph = paragraph,
+                    startLine = 0,  // MVP: single line per paragraph
+                    endLine = 1,
+                    boundsInPage = boundsInPage
+                )
+            )
+
+            // 다음 Paragraph 위치로 이동
+            contentY += totalParagraphHeight
+        }
+
+        // Save the last page if it has content
+        if (currentPageParagraphs.isNotEmpty()) {
+            saveCurrentPage(
+                pageNumber = currentPageNumber,
+                pageOffsetY = pageOffsetY,
+                pageHeight = pageHeight,
+                marginTop = marginTop,
+                marginBottom = marginBottom,
+                paragraphs = currentPageParagraphs.toList()
+            )
+        } else if (section.paragraphs.isEmpty() && pageInfoCache.isEmpty()) {
+            // Create at least one empty page for empty document
+            saveCurrentPage(
+                pageNumber = currentPageNumber,
+                pageOffsetY = pageOffsetY,
+                pageHeight = pageHeight,
+                marginTop = marginTop,
+                marginBottom = marginBottom,
+                paragraphs = emptyList()
+            )
+        }
+    }
+
+    /**
+     * Save a completed page to the page cache
+     *
+     * v1.1 (DOCUNOTE-101): Helper method for page creation
+     */
+    private fun saveCurrentPage(
+        pageNumber: Int,
+        pageOffsetY: Int,
+        pageHeight: Int,
+        marginTop: Int,
+        marginBottom: Int,
+        paragraphs: List<ParagraphInPage>
+    ) {
+        val pageInfo = PageInfo(
+            pageNumber = pageNumber,
+            pageOffsetY = pageOffsetY,
+            pageHeight = pageHeight,
+            contentStartY = pageOffsetY + marginTop,
+            contentEndY = pageOffsetY + pageHeight - marginBottom,
+            paragraphs = paragraphs
+        )
+        pageInfoCache.add(pageInfo)
     }
 
     /**
@@ -161,6 +312,8 @@ class LayoutEngineImpl(
      * - 실제 재계산은 명시적 calculateLayout() 호출 필요
      * - 모든 Paragraph 재계산 (특정 Paragraph만 재계산 불가)
      *
+     * v1.1 (DOCUNOTE-101): pageInfoCache도 무효화됨
+     *
      * Phase 2+ 개선:
      * - dirty Paragraph 추적
      * - 영향받는 후속 Paragraph만 재계산
@@ -171,6 +324,11 @@ class LayoutEngineImpl(
     override fun invalidate(paragraph: Paragraph) {
         // MVP: 플래그만 설정 (전체 재계산 필요 표시)
         layoutValid = false
+
+        // v1.1: Page cache is also invalidated and will be recalculated
+        // on next calculateLayout() call
+        // Note: We don't clear pageInfoCache here to allow read-only access
+        // until the next layout calculation
 
         // Phase 2+: 영향받는 Paragraph 식별 및 재계산
         // dirtyParagraphs.add(paragraph.id)
@@ -397,5 +555,121 @@ class LayoutEngineImpl(
         val estimatedLines = 1
 
         return maxRunHeight * estimatedLines
+    }
+
+    // ========================================================================
+    // Page Model Methods (v1.1 - DOCUNOTE-101)
+    // ========================================================================
+
+    /**
+     * Get all pages in the document
+     *
+     * Returns a list of PageInfo objects representing each page in the document.
+     * Pages are calculated during calculateLayout() and cached.
+     *
+     * v1.1 (DOCUNOTE-101): New method for multi-page document support.
+     *
+     * @return List of PageInfo objects, empty if layout not calculated
+     */
+    override fun getPages(): List<PageInfo> {
+        return pageInfoCache.toList()
+    }
+
+    /**
+     * Get the page containing a specific Y coordinate
+     *
+     * Finds which page contains the given document Y coordinate (EMU).
+     * Uses binary search for O(log n) lookup performance.
+     *
+     * v1.1 (DOCUNOTE-101): New method for page navigation.
+     *
+     * @param y Document Y coordinate (EMU)
+     * @return PageInfo for the page containing y, or null if y is out of bounds
+     */
+    override fun getPageForY(y: Int): PageInfo? {
+        if (pageInfoCache.isEmpty() || y < 0) {
+            return null
+        }
+
+        // Binary search for the page containing y
+        var low = 0
+        var high = pageInfoCache.size - 1
+
+        while (low <= high) {
+            val mid = (low + high) / 2
+            val page = pageInfoCache[mid]
+
+            when {
+                y < page.pageOffsetY -> high = mid - 1
+                y >= page.pageBottomY -> low = mid + 1
+                else -> return page  // y is within this page
+            }
+        }
+
+        // Check if y is beyond the last page
+        val lastPage = pageInfoCache.lastOrNull()
+        if (lastPage != null && y >= lastPage.pageOffsetY && y < lastPage.pageBottomY) {
+            return lastPage
+        }
+
+        return null
+    }
+
+    /**
+     * Get pages visible within the current viewport
+     *
+     * Returns a list of PageInfo objects that intersect with the given viewport.
+     * Used for efficient rendering (only render visible pages).
+     *
+     * v1.1 (DOCUNOTE-101): New method for viewport-based page culling.
+     *
+     * Algorithm:
+     * 1. Convert viewport from content pixels to EMU
+     * 2. Find first page that intersects with viewport top
+     * 3. Collect all pages until viewport bottom
+     *
+     * @param viewport Visible area in content pixels (after reverse transform)
+     * @return List of PageInfo objects visible in the viewport
+     */
+    override fun getVisiblePages(viewport: RectF): List<PageInfo> {
+        if (pageInfoCache.isEmpty()) {
+            return emptyList()
+        }
+
+        // Convert viewport to EMU
+        val dpi = getDPI()
+        val viewportTopEMU = CoordinateSystem.pixelToEMU(viewport.top, dpi)
+        val viewportBottomEMU = CoordinateSystem.pixelToEMU(viewport.bottom, dpi)
+
+        val visiblePages = mutableListOf<PageInfo>()
+
+        for (page in pageInfoCache) {
+            // Check if page intersects with viewport
+            val pageTop = page.pageOffsetY
+            val pageBottom = page.pageBottomY
+
+            // Page is visible if: pageBottom > viewportTop AND pageTop < viewportBottom
+            if (pageBottom > viewportTopEMU && pageTop < viewportBottomEMU) {
+                visiblePages.add(page)
+            }
+
+            // Early exit if we've passed the viewport
+            if (pageTop >= viewportBottomEMU) {
+                break
+            }
+        }
+
+        return visiblePages
+    }
+
+    /**
+     * Get total number of pages in the document
+     *
+     * v1.1 (DOCUNOTE-101): New method for page count display.
+     *
+     * @return Total page count, 0 if layout not calculated
+     */
+    override fun getPageCount(): Int {
+        return pageInfoCache.size
     }
 }
