@@ -73,7 +73,7 @@ class ViewportStateTest : BaseTest() {
     @Test
     fun `copy 메서드 기본 동작 테스트`() {
         // Given
-        val original = ViewportState(Rectangle2D(0f, 0f, 1920f, 1080f), 160f, 1000L)
+        val original = ViewportState(Rectangle2D(0f, 0f, 1920f, 1080f), 160f, capturedAt = 1000L)
 
         // When - copy without parameters (using data class copy)
         val copied = original.copy()
@@ -89,7 +89,7 @@ class ViewportStateTest : BaseTest() {
     @Test
     fun `copy 메서드 파라미터 변경 테스트`() {
         // Given
-        val original = ViewportState(Rectangle2D(0f, 0f, 1920f, 1080f), 160f, 1000L)
+        val original = ViewportState(Rectangle2D(0f, 0f, 1920f, 1080f), 160f, capturedAt = 1000L)
         val newViewport = Rectangle2D(0f, 0f, 2560f, 1440f)
         val newDpi = 240f
         val newTime = 2000L
@@ -145,9 +145,9 @@ class ViewportStateTest : BaseTest() {
         // Given
         val viewport1 = Rectangle2D(0f, 0f, 1920f, 1080f)
         val viewport2 = viewport1 // Same instance
-        val state1 = ViewportState(viewport1, 160f, 1000L)
-        val state2 = ViewportState(viewport2, 160f, 1000L)
-        val state3 = ViewportState(viewport1, 240f, 1000L) // 다른 DPI
+        val state1 = ViewportState(viewport1, 160f, capturedAt = 1000L)
+        val state2 = ViewportState(viewport2, 160f, capturedAt = 1000L)
+        val state3 = ViewportState(viewport1, 240f, capturedAt = 1000L) // 다른 DPI
 
         // Then
         // Note: Android's Rect.equals() compares values, not references
@@ -157,7 +157,7 @@ class ViewportStateTest : BaseTest() {
 
         // Also test with separate instances but same values
         val viewport3 = Rectangle2D(0f, 0f, 1920f, 1080f) // Different instance, same values
-        val state4 = ViewportState(viewport3, 160f, 1000L)
+        val state4 = ViewportState(viewport3, 160f, capturedAt = 1000L)
         assertEquals(state1, state4) // Should be equal (Rect.equals() compares values)
     }
 
@@ -165,8 +165,8 @@ class ViewportStateTest : BaseTest() {
     fun `hashCode 일관성 테스트`() {
         // Given
         val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
-        val state1 = ViewportState(viewport, 160f, 1000L)
-        val state2 = ViewportState(viewport, 160f, 1000L) // Same viewport instance
+        val state1 = ViewportState(viewport, 160f, capturedAt = 1000L)
+        val state2 = ViewportState(viewport, 160f, capturedAt = 1000L) // Same viewport instance
 
         // Then - 같은 값이면 같은 hashCode
         assertEquals(state1.hashCode(), state2.hashCode())
@@ -176,7 +176,7 @@ class ViewportStateTest : BaseTest() {
     fun `toString 테스트`() {
         // Given
         val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
-        val state = ViewportState(viewport, 160f, 1000L)
+        val state = ViewportState(viewport, 160f, capturedAt = 1000L)
 
         // When
         val string = state.toString()
@@ -216,5 +216,211 @@ class ViewportStateTest : BaseTest() {
             val state = ViewportState(viewport, dpi)
             assertRectEquals(viewport, state.viewport)
         }
+    }
+
+    // ========================================================================
+    // v1.1 Transform 확장 테스트 (DOCUNOTE-101)
+    // ========================================================================
+
+    @Test
+    fun `기본 생성자는 scale 1, offset 0으로 생성`() {
+        // Given
+        val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
+        val dpi = 160f
+
+        // When
+        val state = ViewportState(viewport, dpi)
+
+        // Then
+        assertEquals(1.0f, state.scale, 0.001f)
+        assertEquals(0f, state.offsetX, 0.001f)
+        assertEquals(0f, state.offsetY, 0.001f)
+    }
+
+    @Test
+    fun `scale, offset 포함 생성 테스트`() {
+        // Given
+        val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
+        val dpi = 160f
+        val scale = 2.0f
+        val offsetX = 100f
+        val offsetY = 50f
+
+        // When
+        val state = ViewportState(viewport, dpi, scale, offsetX, offsetY)
+
+        // Then
+        assertEquals(scale, state.scale, 0.001f)
+        assertEquals(offsetX, state.offsetX, 0.001f)
+        assertEquals(offsetY, state.offsetY, 0.001f)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `scale below MIN_SCALE throws exception`() {
+        val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
+        ViewportState(viewport, 160f, scale = 0.24f) // Below 0.25
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `scale above MAX_SCALE throws exception`() {
+        val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
+        ViewportState(viewport, 160f, scale = 4.01f) // Above 4.0
+    }
+
+    @Test
+    fun `getContentViewport with identity returns viewport dimensions`() {
+        // Given
+        val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
+        val state = ViewportState(viewport, 160f)
+
+        // When
+        val contentViewport = state.getContentViewport()
+
+        // Then - scale=1, offset=0이므로 viewport와 동일 크기
+        assertEquals(0f, contentViewport.left, 0.001f)
+        assertEquals(0f, contentViewport.top, 0.001f)
+        assertEquals(1920f, contentViewport.right, 0.001f)
+        assertEquals(1080f, contentViewport.bottom, 0.001f)
+    }
+
+    @Test
+    fun `getContentViewport with zoom 2x returns half size`() {
+        // Given
+        val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
+        val state = ViewportState(viewport, 160f, scale = 2.0f)
+
+        // When
+        val contentViewport = state.getContentViewport()
+
+        // Then - 2배 확대 시 보이는 콘텐츠 영역은 절반
+        assertEquals(0f, contentViewport.left, 0.001f)
+        assertEquals(0f, contentViewport.top, 0.001f)
+        assertEquals(960f, contentViewport.width, 0.001f)  // 1920 / 2
+        assertEquals(540f, contentViewport.height, 0.001f) // 1080 / 2
+    }
+
+    @Test
+    fun `getContentViewport with offset shifts content area`() {
+        // Given
+        val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
+        val state = ViewportState(viewport, 160f, offsetX = 100f, offsetY = 50f)
+
+        // When
+        val contentViewport = state.getContentViewport()
+
+        // Then
+        assertEquals(100f, contentViewport.left, 0.001f)
+        assertEquals(50f, contentViewport.top, 0.001f)
+        assertEquals(2020f, contentViewport.right, 0.001f)  // 100 + 1920
+        assertEquals(1130f, contentViewport.bottom, 0.001f) // 50 + 1080
+    }
+
+    @Test
+    fun `getContentViewport with zoom and offset combined`() {
+        // Given
+        val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
+        val state = ViewportState(viewport, 160f, scale = 2.0f, offsetX = 200f, offsetY = 100f)
+
+        // When
+        val contentViewport = state.getContentViewport()
+
+        // Then
+        // contentWidth = 1920 / 2 = 960
+        // contentHeight = 1080 / 2 = 540
+        assertEquals(200f, contentViewport.left, 0.001f)
+        assertEquals(100f, contentViewport.top, 0.001f)
+        assertEquals(1160f, contentViewport.right, 0.001f)  // 200 + 960
+        assertEquals(640f, contentViewport.bottom, 0.001f)  // 100 + 540
+    }
+
+    @Test
+    fun `toTransformState converts correctly`() {
+        // Given
+        val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
+        val state = ViewportState(viewport, 160f, scale = 1.5f, offsetX = 100f, offsetY = 50f)
+
+        // When
+        val transformState = state.toTransformState()
+
+        // Then
+        assertEquals(state.scale, transformState.scale, 0.001f)
+        assertEquals(state.offsetX, transformState.offsetX, 0.001f)
+        assertEquals(state.offsetY, transformState.offsetY, 0.001f)
+    }
+
+    @Test
+    fun `withTransform creates new state with updated transform`() {
+        // Given
+        val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
+        val originalState = ViewportState(viewport, 160f)
+        val transformState = TransformState(scale = 2.0f, offsetX = 200f, offsetY = 100f)
+
+        // When
+        val newState = originalState.withTransform(transformState)
+
+        // Then
+        assertEquals(2.0f, newState.scale, 0.001f)
+        assertEquals(200f, newState.offsetX, 0.001f)
+        assertEquals(100f, newState.offsetY, 0.001f)
+        assertRectEquals(viewport, newState.viewport) // viewport 유지
+        assertEquals(originalState.dpi, newState.dpi, 0.001f) // dpi 유지
+    }
+
+    @Test
+    fun `hasTransform returns false for default state`() {
+        // Given
+        val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
+        val state = ViewportState(viewport, 160f)
+
+        // Then
+        assertFalse(state.hasTransform())
+    }
+
+    @Test
+    fun `hasTransform returns true when scale is not 1`() {
+        // Given
+        val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
+        val state = ViewportState(viewport, 160f, scale = 1.5f)
+
+        // Then
+        assertTrue(state.hasTransform())
+    }
+
+    @Test
+    fun `hasTransform returns true when offsetX is not 0`() {
+        // Given
+        val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
+        val state = ViewportState(viewport, 160f, offsetX = 10f)
+
+        // Then
+        assertTrue(state.hasTransform())
+    }
+
+    @Test
+    fun `hasTransform returns true when offsetY is not 0`() {
+        // Given
+        val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
+        val state = ViewportState(viewport, 160f, offsetY = 10f)
+
+        // Then
+        assertTrue(state.hasTransform())
+    }
+
+    @Test
+    fun `역호환성 - 기존 2개 파라미터로 생성 가능`() {
+        // Given - 기존 코드와 동일한 방식
+        val viewport = Rectangle2D(0f, 0f, 1920f, 1080f)
+        val dpi = 160f
+
+        // When - 기존 2개 파라미터만 사용
+        val state = ViewportState(viewport, dpi)
+
+        // Then - 기본값으로 생성되어 기존 동작과 동일
+        assertRectEquals(viewport, state.viewport)
+        assertEquals(dpi, state.dpi, 0.001f)
+        assertEquals(1.0f, state.scale, 0.001f)
+        assertEquals(0f, state.offsetX, 0.001f)
+        assertEquals(0f, state.offsetY, 0.001f)
+        assertFalse(state.hasTransform())
     }
 }
