@@ -435,6 +435,12 @@ fun EditorCanvas(
         var strokeStartPenConfig by remember { mutableStateOf<com.starpiece.docunote.domain.handwriting.model.PenConfig?>(null) }
         // Stage 19: 스트로크 시작 시점의 Brush 저장 (실시간 렌더링 일관성)
         var strokeStartBrush by remember { mutableStateOf<Brush?>(null) }
+
+        // DOCUNOTE-101 Stage 7: ViewportManager 추출 (줌/패닝 제스처 처리용)
+        val viewportManager = remember {
+            renderingViewModel.renderingPipeline.getViewportManager()
+        }
+
         UnifiedGestureLayer(
             inputMode = inputMode,
             selectionState = selectionState,  // DOCUNOTE-48 Stage 2: SelectionState 전달
@@ -702,6 +708,12 @@ fun EditorCanvas(
                 }
                 // DOCUNOTE-48 Stage 6: 공통 함수 사용 (DRY 원칙)
                 showContextMenuForSelection()
+            },
+            // DOCUNOTE-101 Stage 7: ViewportManager 전달 (줌/패닝 제스처 처리용)
+            viewportManager = viewportManager,
+            onTransformChanged = {
+                // 줌/패닝 변경 시 재렌더링 트리거
+                renderingViewModel.triggerRender()
             },
             modifier = Modifier.zIndex(5f)
         )

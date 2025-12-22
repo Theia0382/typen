@@ -670,6 +670,23 @@ class RenderingPipeline(
     }
 
     /**
+     * ViewportManager 접근자 (DOCUNOTE-101 Stage 7 Bug Fix)
+     *
+     * UnifiedGestureLayer에서 줌/패닝 제스처 처리를 위해
+     * ViewportManager에 접근해야 합니다.
+     *
+     * Usage:
+     * ```kotlin
+     * val viewportManager = renderingViewModel.renderingPipeline.getViewportManager()
+     * viewportManager.zoom(zoomChange, centroid.x, centroid.y)
+     * viewportManager.pan(deltaX, deltaY)
+     * ```
+     *
+     * @return ViewportManager 인스턴스
+     */
+    fun getViewportManager(): ViewportManager = viewportManager
+
+    /**
      * Paragraph의 baseline Y 좌표 계산
      *
      * Paragraph의 경계 영역으로부터 baseline 위치를 계산합니다.

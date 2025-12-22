@@ -169,6 +169,44 @@ fun UnifiedGestureLayer(
                                     val event = awaitPointerEvent()
                                     val changes = event.changes
 
+                                    // DOCUNOTE-101 Stage 7: 2-finger zoom/pan 처리
+                                    if (changes.size >= 2 && viewportManager != null) {
+                                        onEraseEnd()
+                                        Log.d("UnifiedGestureLayer", "[Stage 7] 2-finger detected (Stylus + ERASER penType case), entering zoom/pan mode")
+
+                                        // 2-finger zoom/pan 루프
+                                        var isZoomPanActive = true
+                                        while (isZoomPanActive) {
+                                            val zoomPanEvent = awaitPointerEvent()
+                                            val touchPointers = zoomPanEvent.changes.filter { it.pressed }
+
+                                            if (touchPointers.size < 2) {
+                                                isZoomPanActive = false
+                                                onTransformChanged()
+                                                Log.d("UnifiedGestureLayer", "[Stage 7] 2-finger ended (Stylus + ERASER penType case)")
+                                                break
+                                            }
+
+                                            val zoomChange = zoomPanEvent.calculateZoom()
+                                            val panChange = zoomPanEvent.calculatePan()
+                                            val centroid = zoomPanEvent.calculateCentroid(useCurrent = true)
+
+                                            if (kotlin.math.abs(zoomChange - 1f) > 0.01f) {
+                                                viewportManager.zoom(zoomChange, centroid.x, centroid.y)
+                                            }
+
+                                            val panDistance = kotlin.math.sqrt(panChange.x * panChange.x + panChange.y * panChange.y)
+                                            if (panDistance > 1f) {
+                                                val scale = viewportManager.getCurrentTransform().scale
+                                                viewportManager.pan(-panChange.x / scale, -panChange.y / scale)
+                                            }
+
+                                            onTransformChanged()
+                                            zoomPanEvent.changes.forEach { it.consume() }
+                                        }
+                                        break
+                                    }
+
                                     if (changes.size > 1) {
                                         onEraseEnd()
                                         break
@@ -206,6 +244,48 @@ fun UnifiedGestureLayer(
                                 while (true) {
                                     val event = awaitPointerEvent()
                                     val changes = event.changes
+
+                                    // DOCUNOTE-101 Stage 7: 2-finger zoom/pan 처리
+                                    if (changes.size >= 2 && viewportManager != null) {
+                                        onHandwritingEnd()
+                                        Log.d("UnifiedGestureLayer", "[Stage 7] 2-finger detected (Stylus case), entering zoom/pan mode")
+
+                                        // 2-finger zoom/pan 루프
+                                        var isZoomPanActive = true
+                                        while (isZoomPanActive) {
+                                            val zoomPanEvent = awaitPointerEvent()
+                                            val touchPointers = zoomPanEvent.changes.filter { it.pressed }
+
+                                            if (touchPointers.size < 2) {
+                                                // 2-finger 종료
+                                                isZoomPanActive = false
+                                                onTransformChanged()
+                                                Log.d("UnifiedGestureLayer", "[Stage 7] 2-finger ended (Stylus case)")
+                                                break
+                                            }
+
+                                            // 줌/패닝 계산 및 적용
+                                            val zoomChange = zoomPanEvent.calculateZoom()
+                                            val panChange = zoomPanEvent.calculatePan()
+                                            val centroid = zoomPanEvent.calculateCentroid(useCurrent = true)
+
+                                            // 줌 적용 (threshold 이상일 때만)
+                                            if (kotlin.math.abs(zoomChange - 1f) > 0.01f) {
+                                                viewportManager.zoom(zoomChange, centroid.x, centroid.y)
+                                            }
+
+                                            // 패닝 적용
+                                            val panDistance = kotlin.math.sqrt(panChange.x * panChange.x + panChange.y * panChange.y)
+                                            if (panDistance > 1f) {
+                                                val scale = viewportManager.getCurrentTransform().scale
+                                                viewportManager.pan(-panChange.x / scale, -panChange.y / scale)
+                                            }
+
+                                            onTransformChanged()
+                                            zoomPanEvent.changes.forEach { it.consume() }
+                                        }
+                                        break
+                                    }
 
                                     if (changes.size > 1) {
                                         onHandwritingEnd()
@@ -245,6 +325,44 @@ fun UnifiedGestureLayer(
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val changes = event.changes
+
+                                // DOCUNOTE-101 Stage 7: 2-finger zoom/pan 처리
+                                if (changes.size >= 2 && viewportManager != null) {
+                                    onEraseEnd()
+                                    Log.d("UnifiedGestureLayer", "[Stage 7] 2-finger detected (Eraser case), entering zoom/pan mode")
+
+                                    // 2-finger zoom/pan 루프
+                                    var isZoomPanActive = true
+                                    while (isZoomPanActive) {
+                                        val zoomPanEvent = awaitPointerEvent()
+                                        val touchPointers = zoomPanEvent.changes.filter { it.pressed }
+
+                                        if (touchPointers.size < 2) {
+                                            isZoomPanActive = false
+                                            onTransformChanged()
+                                            Log.d("UnifiedGestureLayer", "[Stage 7] 2-finger ended (Eraser case)")
+                                            break
+                                        }
+
+                                        val zoomChange = zoomPanEvent.calculateZoom()
+                                        val panChange = zoomPanEvent.calculatePan()
+                                        val centroid = zoomPanEvent.calculateCentroid(useCurrent = true)
+
+                                        if (kotlin.math.abs(zoomChange - 1f) > 0.01f) {
+                                            viewportManager.zoom(zoomChange, centroid.x, centroid.y)
+                                        }
+
+                                        val panDistance = kotlin.math.sqrt(panChange.x * panChange.x + panChange.y * panChange.y)
+                                        if (panDistance > 1f) {
+                                            val scale = viewportManager.getCurrentTransform().scale
+                                            viewportManager.pan(-panChange.x / scale, -panChange.y / scale)
+                                        }
+
+                                        onTransformChanged()
+                                        zoomPanEvent.changes.forEach { it.consume() }
+                                    }
+                                    break
+                                }
 
                                 if (changes.size > 1) {
                                     onEraseEnd()
@@ -294,7 +412,46 @@ fun UnifiedGestureLayer(
                                     val event = awaitPointerEvent()
                                     val changes = event.changes
 
-                                    // 멀티터치 감지 시 드래그 종료
+                                    // DOCUNOTE-101 Stage 7: 2-finger zoom/pan 처리
+                                    if (changes.size >= 2 && viewportManager != null) {
+                                        onHandleDragEnd(hitHandleType)
+                                        isDraggingHandle = false
+                                        Log.d("UnifiedGestureLayer", "[Stage 7] 2-finger detected (Handle drag case), entering zoom/pan mode")
+
+                                        // 2-finger zoom/pan 루프
+                                        var isZoomPanActive = true
+                                        while (isZoomPanActive) {
+                                            val zoomPanEvent = awaitPointerEvent()
+                                            val touchPointers = zoomPanEvent.changes.filter { it.pressed }
+
+                                            if (touchPointers.size < 2) {
+                                                isZoomPanActive = false
+                                                onTransformChanged()
+                                                Log.d("UnifiedGestureLayer", "[Stage 7] 2-finger ended (Handle drag case)")
+                                                break
+                                            }
+
+                                            val zoomChange = zoomPanEvent.calculateZoom()
+                                            val panChange = zoomPanEvent.calculatePan()
+                                            val centroid = zoomPanEvent.calculateCentroid(useCurrent = true)
+
+                                            if (kotlin.math.abs(zoomChange - 1f) > 0.01f) {
+                                                viewportManager.zoom(zoomChange, centroid.x, centroid.y)
+                                            }
+
+                                            val panDistance = kotlin.math.sqrt(panChange.x * panChange.x + panChange.y * panChange.y)
+                                            if (panDistance > 1f) {
+                                                val scale = viewportManager.getCurrentTransform().scale
+                                                viewportManager.pan(-panChange.x / scale, -panChange.y / scale)
+                                            }
+
+                                            onTransformChanged()
+                                            zoomPanEvent.changes.forEach { it.consume() }
+                                        }
+                                        break
+                                    }
+
+                                    // 멀티터치 감지 시 드래그 종료 (viewportManager가 없는 경우)
                                     if (changes.size > 1) {
                                         onHandleDragEnd(hitHandleType)
                                         isDraggingHandle = false
@@ -378,6 +535,44 @@ fun UnifiedGestureLayer(
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val changes = event.changes
+
+                                // DOCUNOTE-101 Stage 7: 2-finger zoom/pan 처리
+                                if (changes.size >= 2 && viewportManager != null) {
+                                    onHandwritingEnd()
+                                    Log.d("UnifiedGestureLayer", "[Stage 7] 2-finger detected (Touch + Handwriting case), entering zoom/pan mode")
+
+                                    // 2-finger zoom/pan 루프
+                                    var isZoomPanActive = true
+                                    while (isZoomPanActive) {
+                                        val zoomPanEvent = awaitPointerEvent()
+                                        val touchPointers = zoomPanEvent.changes.filter { it.pressed }
+
+                                        if (touchPointers.size < 2) {
+                                            isZoomPanActive = false
+                                            onTransformChanged()
+                                            Log.d("UnifiedGestureLayer", "[Stage 7] 2-finger ended (Touch + Handwriting case)")
+                                            break
+                                        }
+
+                                        val zoomChange = zoomPanEvent.calculateZoom()
+                                        val panChange = zoomPanEvent.calculatePan()
+                                        val centroid = zoomPanEvent.calculateCentroid(useCurrent = true)
+
+                                        if (kotlin.math.abs(zoomChange - 1f) > 0.01f) {
+                                            viewportManager.zoom(zoomChange, centroid.x, centroid.y)
+                                        }
+
+                                        val panDistance = kotlin.math.sqrt(panChange.x * panChange.x + panChange.y * panChange.y)
+                                        if (panDistance > 1f) {
+                                            val scale = viewportManager.getCurrentTransform().scale
+                                            viewportManager.pan(-panChange.x / scale, -panChange.y / scale)
+                                        }
+
+                                        onTransformChanged()
+                                        zoomPanEvent.changes.forEach { it.consume() }
+                                    }
+                                    break
+                                }
 
                                 if (changes.size > 1) {
                                     onHandwritingEnd()
