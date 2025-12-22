@@ -312,6 +312,146 @@ interface PositionCalculator {
      * ```
      */
     fun calculateCursorRect(position: DocumentPosition): Rectangle2D
+
+    // ========================================================================
+    // v1.1 Transform Support (DOCUNOTE-101 Stage 3)
+    // ========================================================================
+
+    /**
+     * Screen 좌표를 Content 좌표로 변환 (Transform 적용)
+     *
+     * 줌/패닝 상태를 고려하여 화면 좌표를 콘텐츠 좌표로 변환합니다.
+     * 터치 이벤트 처리 시 실제 문서 위치를 찾는 데 사용됩니다.
+     *
+     * 좌표 변환 공식:
+     * - contentX = screenX / scale + offsetX
+     * - contentY = screenY / scale + offsetY
+     *
+     * @param screenX Screen Space X 좌표 (픽셀)
+     * @param screenY Screen Space Y 좌표 (픽셀)
+     * @param transformState 줌/패닝 Transform 상태
+     * @return Content Space 좌표 (픽셀)
+     *
+     * 사용 예:
+     * ```kotlin
+     * val touchX = event.x
+     * val touchY = event.y
+     * val transformState = viewportManager.transformState
+     * val contentPos = positionCalculator.screenToContentWithTransform(touchX, touchY, transformState)
+     * // contentPos: 줌/패닝 적용 후 실제 콘텐츠 위치
+     * ```
+     *
+     * @see TransformState.screenToContent
+     */
+    fun screenToContentWithTransform(
+        screenX: Float,
+        screenY: Float,
+        transformState: TransformState
+    ): Point2D = Point2D(screenX, screenY) // Default implementation (IDENTITY)
+
+    /**
+     * Content 좌표를 Screen 좌표로 변환 (Transform 적용)
+     *
+     * 줌/패닝 상태를 고려하여 콘텐츠 좌표를 화면 좌표로 변환합니다.
+     * 렌더링 시 콘텐츠 요소의 화면 위치를 계산하는 데 사용됩니다.
+     *
+     * 좌표 변환 공식:
+     * - screenX = (contentX - offsetX) * scale
+     * - screenY = (contentY - offsetY) * scale
+     *
+     * @param contentX Content Space X 좌표 (픽셀)
+     * @param contentY Content Space Y 좌표 (픽셀)
+     * @param transformState 줌/패닝 Transform 상태
+     * @return Screen Space 좌표 (픽셀)
+     *
+     * 사용 예:
+     * ```kotlin
+     * val contentX = 500f
+     * val contentY = 300f
+     * val transformState = viewportManager.transformState
+     * val screenPos = positionCalculator.contentToScreenWithTransform(contentX, contentY, transformState)
+     * canvas.drawCircle(screenPos.x, screenPos.y, radius, paint)
+     * ```
+     *
+     * @see TransformState.contentToScreen
+     */
+    fun contentToScreenWithTransform(
+        contentX: Float,
+        contentY: Float,
+        transformState: TransformState
+    ): Point2D = Point2D(contentX, contentY) // Default implementation (IDENTITY)
+
+    /**
+     * 문서 EMU 좌표를 화면 픽셀 좌표로 변환 (Transform 적용)
+     *
+     * 문서 내 요소의 EMU 좌표를 줌/패닝을 고려한 화면 픽셀 좌표로 변환합니다.
+     * 렌더링 시 문서 요소의 화면 위치 계산에 사용됩니다.
+     *
+     * 변환 순서:
+     * 1. EMU -> Content (픽셀) via CoordinateSystem.emuToPixel()
+     * 2. Content -> Screen via TransformState.contentToScreen()
+     *
+     * @param emuX 문서 EMU X 좌표
+     * @param emuY 문서 EMU Y 좌표
+     * @param transformState 줌/패닝 Transform 상태
+     * @return 화면 픽셀 좌표
+     * @throws IllegalArgumentException emuX 또는 emuY가 음수이거나 범위 초과 시
+     *
+     * 사용 예:
+     * ```kotlin
+     * val transformState = TransformState(scale = 2.0f, offsetX = 100f, offsetY = 50f)
+     * val screenCoord = positionCalculator.documentToScreenPixelWithTransform(
+     *     emuX = 914400,  // 1 inch
+     *     emuY = 1828800, // 2 inches
+     *     transformState = transformState
+     * )
+     * // screenCoord: 줌 및 오프셋이 적용된 화면 좌표
+     * ```
+     *
+     * @see documentToScreenPixel
+     * @see TransformState
+     */
+    @Throws(IllegalArgumentException::class)
+    fun documentToScreenPixelWithTransform(
+        emuX: Int,
+        emuY: Int,
+        transformState: TransformState
+    ): ScreenCoordinate = documentToScreenPixel(emuX, emuY) // Default implementation
+
+    /**
+     * 화면 픽셀 좌표를 문서 EMU 좌표로 변환 (Transform 적용)
+     *
+     * 줌/패닝 상태를 고려하여 화면 터치 좌표를 문서 EMU 좌표로 변환합니다.
+     * 손글씨/도형 입력 시 터치 좌표를 문서 좌표로 변환하는 데 사용됩니다.
+     *
+     * 변환 순서:
+     * 1. Screen -> Content via TransformState.screenToContent()
+     * 2. Content (픽셀) -> EMU via CoordinateSystem.pixelToEMU()
+     *
+     * @param screenX 화면 픽셀 X 좌표 (Screen Space)
+     * @param screenY 화면 픽셀 Y 좌표 (Screen Space)
+     * @param transformState 줌/패닝 Transform 상태
+     * @return 문서 EMU 좌표 + 소속 Section/Paragraph
+     *
+     * 사용 예:
+     * ```kotlin
+     * val transformState = viewportManager.transformState
+     * val docCoord = positionCalculator.screenToDocumentEMUWithTransform(
+     *     screenX = event.x,
+     *     screenY = event.y,
+     *     transformState = transformState
+     * )
+     * handwritingEngine.addStrokePoint(docCoord.x_EMU, docCoord.y_EMU)
+     * ```
+     *
+     * @see screenToDocumentEMU
+     * @see TransformState
+     */
+    fun screenToDocumentEMUWithTransform(
+        screenX: Float,
+        screenY: Float,
+        transformState: TransformState
+    ): DocumentCoordinate = screenToDocumentEMU(screenX, screenY) // Default implementation
 }
 
 /**
@@ -1175,5 +1315,152 @@ class PositionCalculatorImpl(
         }
 
         return result
+    }
+
+    // ========================================================================
+    // v1.1 Transform Support (DOCUNOTE-101 Stage 3)
+    // ========================================================================
+
+    /**
+     * Screen 좌표를 Content 좌표로 변환 (Transform 적용)
+     *
+     * 줌/패닝 상태를 고려하여 화면 좌표를 콘텐츠 좌표로 변환합니다.
+     *
+     * @param screenX Screen Space X 좌표 (픽셀)
+     * @param screenY Screen Space Y 좌표 (픽셀)
+     * @param transformState 줌/패닝 Transform 상태
+     * @return Content Space 좌표 (픽셀)
+     */
+    override fun screenToContentWithTransform(
+        screenX: Float,
+        screenY: Float,
+        transformState: TransformState
+    ): Point2D {
+        val (contentX, contentY) = transformState.screenToContent(screenX, screenY)
+
+        if (BuildConfig.DEBUG) {
+            println("[PositionCalculator] screenToContentWithTransform() - " +
+                    "screen($screenX, $screenY) → content($contentX, $contentY) " +
+                    "[scale=${transformState.scale}, offset=(${transformState.offsetX}, ${transformState.offsetY})]")
+        }
+
+        return Point2D(contentX, contentY)
+    }
+
+    /**
+     * Content 좌표를 Screen 좌표로 변환 (Transform 적용)
+     *
+     * 줌/패닝 상태를 고려하여 콘텐츠 좌표를 화면 좌표로 변환합니다.
+     *
+     * @param contentX Content Space X 좌표 (픽셀)
+     * @param contentY Content Space Y 좌표 (픽셀)
+     * @param transformState 줌/패닝 Transform 상태
+     * @return Screen Space 좌표 (픽셀)
+     */
+    override fun contentToScreenWithTransform(
+        contentX: Float,
+        contentY: Float,
+        transformState: TransformState
+    ): Point2D {
+        val (screenX, screenY) = transformState.contentToScreen(contentX, contentY)
+
+        if (BuildConfig.DEBUG) {
+            println("[PositionCalculator] contentToScreenWithTransform() - " +
+                    "content($contentX, $contentY) → screen($screenX, $screenY) " +
+                    "[scale=${transformState.scale}, offset=(${transformState.offsetX}, ${transformState.offsetY})]")
+        }
+
+        return Point2D(screenX, screenY)
+    }
+
+    /**
+     * 문서 EMU 좌표를 화면 픽셀 좌표로 변환 (Transform 적용)
+     *
+     * 변환 순서:
+     * 1. EMU -> Content (픽셀) via CoordinateSystem.emuToPixel()
+     * 2. Content -> Screen via TransformState.contentToScreen()
+     *
+     * @param emuX 문서 EMU X 좌표
+     * @param emuY 문서 EMU Y 좌표
+     * @param transformState 줌/패닝 Transform 상태
+     * @return 화면 픽셀 좌표
+     */
+    @Throws(IllegalArgumentException::class)
+    override fun documentToScreenPixelWithTransform(
+        emuX: Int,
+        emuY: Int,
+        transformState: TransformState
+    ): ScreenCoordinate {
+        // Step 1: Validate input
+        CoordinateValidator.requireValidEMU(emuX, "emuX")
+        CoordinateValidator.requireValidEMU(emuY, "emuY")
+
+        // Step 2: EMU -> Content (픽셀)
+        val dpi = getDPI()
+        val contentX = CoordinateSystem.emuToPixel(emuX, dpi)
+        val contentY = CoordinateSystem.emuToPixel(emuY, dpi)
+
+        // Step 3: Content -> Screen (Transform 적용)
+        val (screenX, screenY) = transformState.contentToScreen(contentX, contentY)
+
+        if (BuildConfig.DEBUG) {
+            println("[PositionCalculator] documentToScreenPixelWithTransform() - " +
+                    "EMU($emuX, $emuY) → content($contentX, $contentY) → screen($screenX, $screenY) " +
+                    "[dpi=$dpi, scale=${transformState.scale}, offset=(${transformState.offsetX}, ${transformState.offsetY})]")
+        }
+
+        return ScreenCoordinate(screenX, screenY)
+    }
+
+    /**
+     * 화면 픽셀 좌표를 문서 EMU 좌표로 변환 (Transform 적용)
+     *
+     * 변환 순서:
+     * 1. Screen -> Content via TransformState.screenToContent()
+     * 2. Content (픽셀) -> EMU via CoordinateSystem.pixelToEMU()
+     *
+     * @param screenX 화면 픽셀 X 좌표 (Screen Space)
+     * @param screenY 화면 픽셀 Y 좌표 (Screen Space)
+     * @param transformState 줌/패닝 Transform 상태
+     * @return 문서 EMU 좌표 + 소속 Section/Paragraph
+     */
+    override fun screenToDocumentEMUWithTransform(
+        screenX: Float,
+        screenY: Float,
+        transformState: TransformState
+    ): DocumentCoordinate {
+        // Step 1: Screen -> Content (역Transform)
+        val (contentX, contentY) = transformState.screenToContent(screenX, screenY)
+
+        // Step 2: Content 좌표 클램핑 (화면 범위 내)
+        val clampedContentX = contentX.coerceIn(0f, screenWidth)
+        val clampedContentY = contentY.coerceIn(0f, screenHeight)
+
+        // Step 3: Content (픽셀) -> EMU
+        val dpi = getDPI()
+        val emuX = CoordinateSystem.pixelToEMU(clampedContentX, dpi)
+        val emuY = CoordinateSystem.pixelToEMU(clampedContentY, dpi)
+
+        if (BuildConfig.DEBUG) {
+            println("[PositionCalculator] screenToDocumentEMUWithTransform() - " +
+                    "screen($screenX, $screenY) → content($contentX, $contentY) → EMU($emuX, $emuY) " +
+                    "[dpi=$dpi, scale=${transformState.scale}, offset=(${transformState.offsetX}, ${transformState.offsetY})]")
+        }
+
+        // Step 4: EMU 좌표로 Section/Paragraph 찾기
+        val section = findSectionAt(emuY) ?: run {
+            document.sections.firstOrNull() ?: createDefaultSection()
+        }
+
+        val paragraph = findParagraphAt(section, emuY) ?: run {
+            section.paragraphs.firstOrNull() ?: createEmptyParagraph(section)
+        }
+
+        return DocumentCoordinate(
+            section = section,
+            paragraph = paragraph,
+            x_EMU = emuX,
+            y_EMU = emuY
+        )
     }
 }
