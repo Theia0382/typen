@@ -3,6 +3,9 @@ package com.starpiece.docunote.presentation.compose.screens.layers
 import android.util.Log
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -18,9 +21,11 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.presentation.input.ZoomPanGestureHandler
 import com.starpiece.docunote.presentation.compose.selection.SelectionState
 import com.starpiece.docunote.presentation.compose.selection.SelectionHandleCalculator
 import com.starpiece.docunote.presentation.compose.selection.HandleType
+import com.starpiece.docunote.presentation.rendering.ViewportManager
 import androidx.compose.ui.platform.LocalDensity
 
 /**
@@ -76,6 +81,7 @@ import androidx.compose.ui.platform.LocalDensity
  * - Stage 15: 정리 및 최종 테스트
  * - Stage 21: 지우개 콜백 추가
  * - DOCUNOTE-48 Stage 2: 핸들 터치 감지 추가
+ * - DOCUNOTE-101 Stage 5: 줌/패닝 제스처 통합 (2-finger gestures)
  *
  * @param inputMode 현재 입력 모드 (TextInput, HandwritingInput)
  * @param selectionState 현재 선택 상태 (핸들 히트 테스트용, DOCUNOTE-48 Stage 2)
@@ -92,11 +98,14 @@ import androidx.compose.ui.platform.LocalDensity
  * @param onHandleDragEnd 핸들 드래그 종료 콜백 (HandleType, DOCUNOTE-48 Stage 3)
  * @param onEraseMove 지우개 이동 콜백 (Offset - 지우개 위치)
  * @param onEraseEnd 지우개 종료 콜백
+ * @param viewportManager 뷰포트 매니저 (줌/패닝용, null이면 줌/패닝 비활성화)
+ * @param onTransformChanged Transform 변경 콜백 (재렌더링 요청)
  * @param modifier 레이아웃 모디파이어
  *
  * @see com.starpiece.docunote.presentation.input.InputMode 입력 모드 정의
  * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas 상위 컴포저블
  * @see TextGestureHandler 텍스트 제스처 처리
+ * @see ZoomPanGestureHandler 줌/패닝 제스처 처리
  */
 @Composable
 fun UnifiedGestureLayer(
@@ -116,6 +125,8 @@ fun UnifiedGestureLayer(
     onHandleDragEnd: (HandleType) -> Unit,
     onEraseMove: (Offset) -> Unit,
     onEraseEnd: () -> Unit,
+    viewportManager: ViewportManager? = null,
+    onTransformChanged: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // DOCUNOTE-48 Stage 2: Compose Density 가져오기 (핸들 히트 테스트용)
