@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.rendering.layer
 
 import android.graphics.Canvas
 import android.graphics.Rect
+import com.starpiece.docunote.domain.layout.TransformState
 
 /**
  * 렌더링 레이어 인터페이스
@@ -13,6 +14,10 @@ import android.graphics.Rect
  *
  * Phase 2: TextLayer, HandwritingLayer
  * Phase 3+: ShapeLayer, ImageLayer, FormulaLayer
+ *
+ * v1.1 Update (DOCUNOTE-101 Stage 6):
+ * - Added TransformState parameter to render() for zoom/pan support
+ * - Canvas transformation (scale, translate) applied based on TransformState
  *
  * Clean Architecture 원칙:
  * - SRP (Single Responsibility): 각 레이어는 한 가지 콘텐츠 타입만 렌더링
@@ -48,7 +53,42 @@ interface Layer {
     var isVisible: Boolean
 
     /**
-     * 레이어 렌더링
+     * 레이어 렌더링 (with Transform support)
+     *
+     * v1.1 Update (DOCUNOTE-101 Stage 6):
+     * - Added TransformState parameter for zoom/pan support
+     * - Default implementation delegates to legacy render() for backward compatibility
+     *
+     * @param canvas Android Canvas 객체
+     * @param viewport 가시 영역 (픽셀 좌표)
+     * @param dpi 화면 DPI (EMU → Pixel 변환용)
+     * @param transformState Transform state for zoom/pan (default: IDENTITY)
+     *
+     * 책임:
+     * - viewport 내 콘텐츠만 렌더링 (최적화)
+     * - Canvas Transform 적용 (scale, translate based on transformState)
+     * - Canvas 상태 보존 (save/restore는 CompositeRenderer가 담당)
+     * - 에러 처리 (예외 발생 시 로그만 남기고 계속 진행)
+     *
+     * Transform 적용 순서:
+     * 1. canvas.save()
+     * 2. canvas.scale(transformState.scale, transformState.scale)
+     * 3. canvas.translate(-transformState.offsetX, -transformState.offsetY)
+     * 4. 콘텐츠 렌더링 (Content 좌표계)
+     * 5. canvas.restore()
+     */
+    fun render(
+        canvas: Canvas,
+        viewport: Rect,
+        dpi: Float,
+        transformState: TransformState = TransformState.IDENTITY
+    ) {
+        // Default implementation: delegate to legacy render() for backward compatibility
+        render(canvas, viewport, dpi)
+    }
+
+    /**
+     * 레이어 렌더링 (Legacy - without Transform)
      *
      * @param canvas Android Canvas 객체
      * @param viewport 가시 영역 (픽셀 좌표)
@@ -58,6 +98,8 @@ interface Layer {
      * - viewport 내 콘텐츠만 렌더링 (최적화)
      * - Canvas 상태 보존 (save/restore는 CompositeRenderer가 담당)
      * - 에러 처리 (예외 발생 시 로그만 남기고 계속 진행)
+     *
+     * @deprecated Use render(canvas, viewport, dpi, transformState) instead
      */
     fun render(canvas: Canvas, viewport: Rect, dpi: Float)
 

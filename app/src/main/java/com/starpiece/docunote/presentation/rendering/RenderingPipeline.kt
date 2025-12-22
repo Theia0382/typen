@@ -16,6 +16,7 @@ import com.starpiece.docunote.domain.editor.model.Selection
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.rendering.cache.RenderCache
@@ -50,6 +51,11 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  * DOCUNOTE-41 Stage 6:
  * - SelectionRenderer에 PaintPool 주입
  *
+ * DOCUNOTE-101 Stage 6 (v1.1):
+ * - TransformState 지원 추가 (renderDocumentOnly, renderDocumentOnlyWithTransform)
+ * - ViewportManager.transformState와 통합
+ * - CompositeRenderer에 TransformState 전달
+ *
  * 렌더링 순서:
  * 1. 용지 배경
  * 2. 텍스트 레이어 (Document 텍스트)
@@ -61,6 +67,10 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  * val pipeline = RenderingPipeline(positionCalculator, textRenderer, paintPool = paintPool)
  * pipeline.updateViewport(Rect(0, 0, screenWidth, screenHeight))
  * pipeline.renderDocument(canvas, document, cursorPosition, getParagraphBounds)
+ *
+ * // With transform (v1.1)
+ * val transformState = viewportManager.getCurrentTransform()
+ * pipeline.renderDocumentOnlyWithTransform(canvas, document, getParagraphBounds, transformState)
  * ```
  *
  * @property positionCalculator 좌표 변환기 (EMU ↔ Pixel)
@@ -76,6 +86,7 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  * @see com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
  * @see ViewportManager
  * @see RenderCache
+ * @see TransformState
  */
 class RenderingPipeline(
     private val positionCalculator: PositionCalculator,
@@ -465,6 +476,197 @@ class RenderingPipeline(
 
         // 4. 무효화 목록 초기화
         renderCache.clear()
+    }
+
+    /**
+     * Document 렌더링 (Transform 적용 버전)
+     *
+     * v1.1 Update (DOCUNOTE-101 Stage 6):
+     * - TransformState를 받아 Canvas 변환 적용
+     * - LayerManager/CompositeRenderer 경로 및 레거시 경로 모두 지원
+     *
+     * Canvas Transform 적용 순서:
+     * 1. canvas.save()
+     * 2. canvas.scale(transformState.scale, transformState.scale)
+     * 3. canvas.translate(-transformState.offsetX, -transformState.offsetY)
+     * 4. 콘텐츠 렌더링 (Content 좌표계)
+     * 5. canvas.restore()
+     *
+     * @param canvas 렌더링 대상 Canvas
+     * @param document 렌더링할 Document
+     * @param getParagraphBounds Paragraph의 EMU 좌표 조회 함수
+     * @param transformState Transform state for zoom/pan
+     * @param selection 선택 영역 (null이면 렌더링 안 함, Phase 2+)
+     * @param composingText 조합 중인 텍스트 (Phase 5+, 빈 문자열이면 렌더링 안 함)
+     * @param composingPosition Composing text 렌더링 위치 (Phase 5+, null이면 렌더링 안 함)
+     *
+     * 사용 예:
+     * ```kotlin
+     * val transformState = viewportManager.getCurrentTransform()
+     * pipeline.renderDocumentOnlyWithTransform(canvas, document, getParagraphBounds, transformState)
+     * ```
+     */
+    fun renderDocumentOnlyWithTransform(
+        canvas: Canvas,
+        document: Document,
+        getParagraphBounds: (Paragraph) -> RectEMU,
+        transformState: TransformState,
+        selection: com.starpiece.docunote.domain.editor.model.Selection? = null,
+        composingText: String = "",
+        composingPosition: DocumentPosition? = null
+    ) {
+        // Phase 3: LayerManager + CompositeRenderer 사용 (있는 경우)
+        if (layerManager != null && compositeRenderer != null) {
+            Log.d(TAG, "renderDocumentOnlyWithTransform() - using LayerManager + CompositeRenderer")
+
+            // CompositeRenderer로 모든 레이어 렌더링 (TransformState 전달)
+            val viewport = viewportManager.getViewport()
+            compositeRenderer.render(canvas, viewport, actualDPI, transformState)
+
+            // 선택 영역 렌더링 (LayerManager 경로에서도 필요)
+            renderSelectionWithTransform(canvas, selection, getParagraphBounds, transformState)
+
+            // 무효화 목록 초기화
+            renderCache.clear()
+            return
+        }
+
+        // Phase 2 이전 로직: 레거시 렌더링 (TransformState 적용)
+        Log.d(TAG, "renderDocumentOnlyWithTransform() - using legacy rendering with transform: scale=${transformState.scale}")
+
+        // Apply transform if not identity
+        val hasTransform = !transformState.isIdentity()
+        if (hasTransform) {
+            canvas.save()
+            canvas.scale(transformState.scale, transformState.scale)
+            canvas.translate(-transformState.offsetX, -transformState.offsetY)
+            Log.d(TAG, "renderDocumentOnlyWithTransform() - applied transform: scale=${transformState.scale}, offset=(${transformState.offsetX}, ${transformState.offsetY})")
+        }
+
+        // 1. 용지 배경 렌더링
+        renderPageBackground(canvas, document)
+
+        // 2. 가시 영역 Paragraph 조회
+        val visibleParagraphs = viewportManager.getVisibleParagraphs(document, getParagraphBounds)
+
+        Log.d(TAG, "renderDocumentOnlyWithTransform() - visibleParagraphs=${visibleParagraphs.size}")
+
+        // 3. 각 Paragraph 렌더링 (텍스트 레이어)
+        visibleParagraphs.forEach { paragraph ->
+            val bounds = getParagraphBounds(paragraph)
+
+            if (bounds.isEmpty()) {
+                Log.w(TAG, "renderDocumentOnlyWithTransform() - skipping paragraph with empty bounds")
+                return@forEach
+            }
+
+            // Composing text 주입 및 렌더링
+            val paragraphToRender = if (shouldInjectComposing(paragraph, composingPosition, composingText)) {
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "[Transform] Injecting composing text: '$composingText'")
+                }
+                injectComposingText(paragraph, composingText, composingPosition!!)
+            } else {
+                paragraph
+            }
+
+            // Paragraph 렌더링
+            renderParagraph(canvas, paragraphToRender, bounds)
+        }
+
+        // 3.5. 손글씨 레이어 렌더링 (Phase 2+)
+        renderHandwritingLayer(canvas, document, getParagraphBounds)
+
+        // Restore canvas if transform was applied
+        if (hasTransform) {
+            canvas.restore()
+        }
+
+        // 3.6. 선택 영역 렌더링 (Phase 2+) - Transform 복원 후
+        // 선택 영역은 Screen 좌표계로 렌더링하므로 Transform 밖에서 처리
+        renderSelectionWithTransform(canvas, selection, getParagraphBounds, transformState)
+
+        // 4. 무효화 목록 초기화
+        renderCache.clear()
+    }
+
+    /**
+     * 선택 영역 렌더링 (Transform 적용 버전)
+     *
+     * v1.1 Update (DOCUNOTE-101 Stage 6):
+     * - Transform 적용 상태에서 선택 영역 렌더링
+     * - 선택 영역은 Content 좌표계로 렌더링되므로 Transform 적용 필요
+     *
+     * @param canvas Android Canvas 객체
+     * @param selection 선택 영역 (null이면 렌더링 안 함)
+     * @param getParagraphBounds Paragraph의 EMU 좌표 조회 함수
+     * @param transformState Transform state for zoom/pan
+     */
+    private fun renderSelectionWithTransform(
+        canvas: Canvas,
+        selection: Selection?,
+        getParagraphBounds: (Paragraph) -> RectEMU,
+        transformState: TransformState
+    ) {
+        if (selection !is Selection.Single) return
+        if (selection.isEmpty) return
+
+        // Paragraph의 baseline Y 좌표 가져오기 (캐시에서, 또는 즉시 계산)
+        val baselineY = getBaselineY(selection.paragraph) ?: run {
+            val bounds = getParagraphBounds(selection.paragraph)
+            if (bounds.isEmpty()) return
+            val calculated = calculateBaselineY(selection.paragraph, bounds)
+            baselineCache[selection.paragraph] = calculated
+            Log.d(TAG, "renderSelectionWithTransform() - baseline calculated on-the-fly: $calculated")
+            calculated
+        }
+
+        val bounds = getParagraphBounds(selection.paragraph)
+        if (bounds.isEmpty()) {
+            Log.w(TAG, "renderSelectionWithTransform() - empty bounds for selected paragraph, skipping")
+            return
+        }
+
+        val topLeft = positionCalculator.documentToScreenPixel(bounds.left, bounds.top)
+
+        // Apply transform for selection rendering
+        val hasTransform = !transformState.isIdentity()
+        if (hasTransform) {
+            canvas.save()
+            canvas.scale(transformState.scale, transformState.scale)
+            canvas.translate(-transformState.offsetX, -transformState.offsetY)
+        }
+
+        // Canvas 상태 저장
+        canvas.save()
+
+        // Paragraph 시작점으로 translate
+        canvas.translate(topLeft.x, 0f)
+
+        // 선택 영역 렌더링 (baseline Y 전달)
+        selectionRenderer.renderSelection(canvas, selection, baselineY)
+
+        // Canvas 상태 복원
+        canvas.restore()
+
+        // Restore transform
+        if (hasTransform) {
+            canvas.restore()
+        }
+
+        Log.d(TAG, "renderSelectionWithTransform() - selection rendered at baselineY=$baselineY")
+    }
+
+    /**
+     * 현재 ViewportManager의 TransformState 조회
+     *
+     * v1.1 Update (DOCUNOTE-101 Stage 6):
+     * - EditorCanvas에서 TransformState를 조회하는 편의 메서드
+     *
+     * @return 현재 TransformState
+     */
+    fun getCurrentTransform(): TransformState {
+        return viewportManager.getCurrentTransform()
     }
 
     /**
