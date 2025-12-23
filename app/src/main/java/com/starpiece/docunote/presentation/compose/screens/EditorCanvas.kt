@@ -626,8 +626,11 @@ fun EditorCanvas(
                 }
             },
             onTextTap = { offset ->
+                // DOCUNOTE-101 Stage 12: Screen -> Content coordinate conversion
+                val (contentX, contentY) = transformState.screenToContent(offset.x, offset.y)
+
                 if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 13] onTextTap: $offset")
+                    Log.d("EditorCanvas", "[Stage 12] onTextTap: screen=$offset, content=($contentX, $contentY), scale=${transformState.scale}")
                 }
                 val dpi = (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
                 val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
@@ -636,15 +639,18 @@ fun EditorCanvas(
                     dpi = dpi
                 )
                 cursorViewModel.setCursorByScreenTouch(
-                    screenX = offset.x,
-                    screenY = offset.y,
+                    screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
+                    screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
                     viewportState = tempViewportState
                 )
                 focusRequester.requestFocus()
             },
             onTextLongPress = { offset ->
+                // DOCUNOTE-101 Stage 12: Screen -> Content coordinate conversion
+                val (contentX, contentY) = transformState.screenToContent(offset.x, offset.y)
+
                 if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 2] onTextLongPress: $offset")
+                    Log.d("EditorCanvas", "[Stage 12] onTextLongPress: screen=$offset, content=($contentX, $contentY), scale=${transformState.scale}")
                 }
                 val dpi = (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
                 val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
@@ -653,15 +659,18 @@ fun EditorCanvas(
                     dpi = dpi
                 )
                 paragraphViewModel.startSelection(
-                    screenX = offset.x,
-                    screenY = offset.y,
+                    screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
+                    screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
                     positionCalculator = editorDependencies.positionCalculator,
                     viewportState = tempViewportState
                 )
             },
             onTextDrag = { offset ->
+                // DOCUNOTE-101 Stage 12: Screen -> Content coordinate conversion
+                val (contentX, contentY) = transformState.screenToContent(offset.x, offset.y)
+
                 if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 1] onTextDrag: $offset")
+                    Log.d("EditorCanvas", "[Stage 12] onTextDrag: screen=$offset, content=($contentX, $contentY), scale=${transformState.scale}")
                 }
                 val dpi = (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
                 val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
@@ -670,8 +679,8 @@ fun EditorCanvas(
                     dpi = dpi
                 )
                 paragraphViewModel.updateSelection(
-                    screenX = offset.x,
-                    screenY = offset.y,
+                    screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
+                    screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
                     positionCalculator = editorDependencies.positionCalculator,
                     viewportState = tempViewportState
                 )
@@ -691,9 +700,11 @@ fun EditorCanvas(
                 // Hidden 상태로 전환하여 드래그 중 핸들 위치 업데이트 가능하도록 준비
             },
             onHandleDrag = { handleType, offset ->
-                // DOCUNOTE-48 Stage 3: 핸들 드래그 중
+                // DOCUNOTE-101 Stage 12: Screen -> Content coordinate conversion
+                val (contentX, contentY) = transformState.screenToContent(offset.x, offset.y)
+
                 if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[DOCUNOTE-48 Stage 3] onHandleDrag: handleType=$handleType, offset=$offset")
+                    Log.d("EditorCanvas", "[Stage 12] onHandleDrag: handleType=$handleType, screen=$offset, content=($contentX, $contentY)")
                 }
 
                 // ViewportState 생성 (PositionCalculator에 전달)
@@ -708,16 +719,16 @@ fun EditorCanvas(
                 when (handleType) {
                     com.starpiece.docunote.presentation.compose.selection.HandleType.START -> {
                         paragraphViewModel.updateSelectionByStartHandle(
-                            screenX = offset.x,
-                            screenY = offset.y,
+                            screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
+                            screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
                             positionCalculator = editorDependencies.positionCalculator,
                             viewportState = tempViewportState
                         )
                     }
                     com.starpiece.docunote.presentation.compose.selection.HandleType.END -> {
                         paragraphViewModel.updateSelectionByEndHandle(
-                            screenX = offset.x,
-                            screenY = offset.y,
+                            screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
+                            screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
                             positionCalculator = editorDependencies.positionCalculator,
                             viewportState = tempViewportState
                         )
