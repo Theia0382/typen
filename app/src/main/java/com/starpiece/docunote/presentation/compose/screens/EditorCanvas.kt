@@ -470,16 +470,20 @@ fun EditorCanvas(
             currentPenConfig = penConfig,
             positionCalculator = editorDependencies.positionCalculator,
             onEraseMove = { screenOffset ->
-                // Stage 21: 지우개 위치 업데이트
+                // Stage 21: 지우개 커서 위치 업데이트 (Screen 좌표 유지)
                 eraserPosition = screenOffset
 
+                // DOCUNOTE-101 Stage 17: Transform 적용 - Screen -> Content 변환
+                // 지우개 삭제 위치는 Content 좌표로 변환해야 정확한 DrawingElement 삭제 가능
+                val (contentX, contentY) = transformState.screenToContent(screenOffset.x, screenOffset.y)
+
                 if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 21] onEraseMove: $screenOffset")
+                    Log.d("EditorCanvas", "[Stage 17] onEraseMove: screen=$screenOffset, content=($contentX, $contentY)")
                 }
 
-                // 화면 좌표 -> EMU 변환
-                val emuX = CoordinateSystem.pixelToEMU(screenOffset.x, dpi)
-                val emuY = CoordinateSystem.pixelToEMU(screenOffset.y, dpi)
+                // Content 좌표 -> EMU 변환
+                val emuX = CoordinateSystem.pixelToEMU(contentX, dpi)
+                val emuY = CoordinateSystem.pixelToEMU(contentY, dpi)
 
                 // 첫 번째 Paragraph ID 가져오기
                 val paragraphId = doc.sections.firstOrNull()

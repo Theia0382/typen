@@ -51,8 +51,9 @@ import com.starpiece.docunote.domain.layout.TransformState
  *   └─ Canvas를 사용한 간단한 렌더링
  * ```
  *
- * DOCUNOTE-101 Stage 11: TransformState 적용
- * - liveStroke 렌더링에 Canvas scale/translate 변환 적용
+ * DOCUNOTE-101 Stage 11 -> Stage 17:
+ * - Stage 11: TransformState 파라미터 추가
+ * - Stage 17: liveStroke Canvas Transform 제거 (Stage 16에서 입력이 Content 좌표로 저장됨)
  * - 지우개 커서는 Screen 좌표이므로 Transform 미적용
  *
  * @param liveStroke 실시간 그리는 스트로크 (UnifiedGestureLayer 상태)
@@ -91,21 +92,15 @@ fun InkLayer(
         ) {
             val canvas = drawContext.canvas.nativeCanvas
 
-            // DOCUNOTE-101 Stage 11: liveStroke 렌더링에 Transform 적용
+            // DOCUNOTE-101 Stage 17: liveStroke 렌더링 (Transform 제거)
+            // - Stage 16에서 손글씨 입력이 이미 Content 좌표로 저장됨
+            // - liveStroke의 좌표가 Content 좌표이므로 Canvas Transform 불필요
             // - 완성된 스트로크는 RenderingPipeline이 담당
             if (currentPenConfig.penType != PenType.ERASER && liveStroke != null) {
-                // Transform 적용
-                canvas.save()
-                canvas.scale(transformState.scale, transformState.scale)
-                canvas.translate(-transformState.offsetX, -transformState.offsetY)
-
                 renderer.draw(canvas, liveStroke, identityTransform)
 
-                // Transform 복원
-                canvas.restore()
-
                 if (BuildConfig.DEBUG) {
-                    Log.v("InkLayer", "[Stage 11] Rendered live stroke with transform scale=${transformState.scale}")
+                    Log.v("InkLayer", "[Stage 17] Rendered live stroke (no transform, content coords)")
                 }
             }
 
