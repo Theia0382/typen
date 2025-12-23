@@ -642,10 +642,13 @@ fun EditorCanvas(
                     viewport = tempRect,
                     dpi = dpi
                 )
+                // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
+                // 이미 screenToContent()로 변환되었으므로, hitTest 내부에서 재변환 방지
                 cursorViewModel.setCursorByScreenTouch(
                     screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
                     screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
-                    viewportState = tempViewportState
+                    viewportState = tempViewportState,
+                    isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
                 )
                 focusRequester.requestFocus()
             },
@@ -662,11 +665,13 @@ fun EditorCanvas(
                     viewport = tempRect,
                     dpi = dpi
                 )
+                // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
                 paragraphViewModel.startSelection(
                     screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
                     screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
                     positionCalculator = editorDependencies.positionCalculator,
-                    viewportState = tempViewportState
+                    viewportState = tempViewportState,
+                    isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
                 )
             },
             onTextDrag = { offset ->

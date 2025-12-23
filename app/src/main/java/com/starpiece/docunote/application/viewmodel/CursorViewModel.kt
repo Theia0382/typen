@@ -75,15 +75,26 @@ class CursorViewModel(
      * Phase 2:
      * - 정확한 Run 내 offset 계산
      *
-     * @param screenX 화면 X 좌표 (픽셀)
-     * @param screenY 화면 Y 좌표 (픽셀)
+     * **DOCUNOTE-101 Stage 22**:
+     * - isContentCoordinate 파라미터 추가
+     * - EditorCanvas에서 screenToContent() 호출 후 이 메서드를 호출할 때 true 전달
+     * - hitTest() 내부에서 이중 변환 방지
+     *
+     * @param screenX 화면 X 좌표 (또는 Content X 좌표, isContentCoordinate에 따라)
+     * @param screenY 화면 Y 좌표 (또는 Content Y 좌표, isContentCoordinate에 따라)
      * @param viewportState 현재 viewport 상태
+     * @param isContentCoordinate true이면 screenX/screenY가 이미 Content 좌표임 (기본값: false)
      */
-    fun setCursorByScreenTouch(screenX: Float, screenY: Float, viewportState: ViewportState) {
+    fun setCursorByScreenTouch(
+        screenX: Float,
+        screenY: Float,
+        viewportState: ViewportState,
+        isContentCoordinate: Boolean = false
+    ) {
         viewModelScope.launch {
-            Log.d(TAG, "setCursorByScreenTouch() called at ($screenX, $screenY)")
+            Log.d(TAG, "setCursorByScreenTouch() called at ($screenX, $screenY), isContentCoordinate=$isContentCoordinate")
 
-            val result = positionCalculator.hitTest(screenX, screenY, viewportState)
+            val result = positionCalculator.hitTest(screenX, screenY, viewportState, isContentCoordinate)
 
             when (result) {
                 is HitTestResult.Success -> {

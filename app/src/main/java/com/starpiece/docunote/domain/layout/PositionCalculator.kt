@@ -640,27 +640,40 @@ class PositionCalculatorImpl(
 
 
     /**
-     * 신규 Stateless hitTest 구현 (Phase 2)
+     * 신규 Stateless hitTest 구현 (Phase 2, DOCUNOTE-101 Stage 22 수정)
      *
      * Viewport 상태를 파라미터로 받아 정확한 좌표 변환을 수행합니다.
      * 실패 시 구체적인 원인을 HitTestResult로 반환합니다.
+     *
+     * **DOCUNOTE-101 Stage 22**: isContentCoordinate 파라미터 추가
+     * - true: 입력 좌표가 이미 Content Space -> screenToContentCoordinatesStateless 호출 생략
+     * - false (기본): 입력 좌표가 Screen Space -> 변환 수행
+     * - 이 변경으로 EditorCanvas에서 screenToContent() 호출 후 hitTest() 호출 시 이중 변환 방지
      */
     @Throws(IllegalArgumentException::class, IllegalStateException::class)
     override fun hitTest(
         screenX: Float,
         screenY: Float,
-        viewportState: ViewportState
+        viewportState: ViewportState,
+        isContentCoordinate: Boolean
     ): HitTestResult {
         // 검증 (CoordinateValidator 사용)
         CoordinateValidator.requireValidScreenCoordinate(screenX, "screenX")
         CoordinateValidator.requireValidScreenCoordinate(screenY, "screenY")
 
         if (BuildConfig.DEBUG) {
-            println("[PositionCalculator] hitTest(stateless) - screen=($screenX, $screenY), viewport=${viewportState.viewport}")
+            println("[PositionCalculator] hitTest(stateless) - input=($screenX, $screenY), isContentCoordinate=$isContentCoordinate, viewport=${viewportState.viewport}")
         }
 
-        // 1. Screen Space → Content Space 변환 (viewportState 사용)
-        val (contentX, contentY) = screenToContentCoordinatesStateless(screenX, screenY, viewportState)
+        // 1. Screen Space → Content Space 변환 (isContentCoordinate가 true면 생략)
+        // DOCUNOTE-101 Stage 22: 이중 변환 방지
+        val (contentX, contentY) = if (isContentCoordinate) {
+            // 이미 Content 좌표이면 변환 생략
+            screenX to screenY
+        } else {
+            // Screen 좌표이면 Content로 변환
+            screenToContentCoordinatesStateless(screenX, screenY, viewportState)
+        }
 
         // 2. 화면 범위 클램핑
         val clampedX = contentX.coerceIn(0f, screenWidth)
@@ -670,7 +683,7 @@ class PositionCalculatorImpl(
         val emuX = CoordinateSystem.pixelToEMU(clampedX, viewportState.dpi)
         val emuY = CoordinateSystem.pixelToEMU(clampedY, viewportState.dpi)
 
-        println("[PositionCalculator]   → content=($contentX, $contentY) → EMU=($emuX, $emuY)")
+        println("[PositionCalculator]   → content=($contentX, $contentY) [isContentCoordinate=$isContentCoordinate] → EMU=($emuX, $emuY)")
 
         // 4. Section 찾기
         val section = findSectionAt(emuY)

@@ -38,14 +38,14 @@ import com.starpiece.docunote.presentation.util.PerformanceMonitor
  * - ✅ BuildConfig.DEBUG 조건부 로그
  * - ❌ derivedStateOf 사용 금지
  *
- * DOCUNOTE-101 Stage 15: Canvas Transform 제거
- * - cursorRect는 이미 Screen 좌표로 계산됨 (PositionCalculator에서 Transform 적용)
- * - Canvas Transform 적용 시 Double Transformation 발생
- * - TransformState 파라미터 유지 (향후 필요 시 활용)
+ * DOCUNOTE-101 Stage 20: 좌표 변환 수정 (좌표 변환 아키텍처 재설계)
+ * - calculateCursorRect()는 zoomLevel=1.0 고정으로 Content 좌표 반환
+ * - transformState.contentToScreen()으로 Screen 좌표 변환 필수
+ * - 줌/패닝 상태에서 커서가 올바른 위치에 렌더링됨
  *
  * @param cursorPosition 커서 위치 (null이면 렌더링 스킵)
- * @param positionCalculator 좌표 계산기 (DocumentPosition -> Rect 변환)
- * @param transformState 줌/패닝 변환 상태 (현재 미사용, 향후 확장용)
+ * @param positionCalculator 좌표 계산기 (DocumentPosition -> Rect 변환, Content 좌표)
+ * @param transformState 줌/패닝 변환 상태 (Content -> Screen 변환에 사용)
  * @param modifier Compose Modifier
  */
 @Composable
@@ -83,12 +83,21 @@ fun CursorLayer(
 
                 // 조건부 렌더링: cursorPosition이 null이면 스킵
                 if (cursorPosition != null) {
-                    // DOCUNOTE-101 Stage 15: Canvas Transform 제거
-                    // cursorRect는 이미 Screen 좌표로 계산됨 (PositionCalculator에서 Transform 적용)
-                    // Canvas Transform 적용 시 Double Transformation 발생하므로 제거
+                    // DOCUNOTE-101 Stage 20: 좌표 변환 수정
+                    // calculateCursorRect()는 zoomLevel=1.0 고정으로 Content 좌표 반환
+                    // transformState.contentToScreen()으로 Screen 좌표 변환 필수
 
                     // DOCUNOTE-86 Stage 1: PositionCalculator.calculateCursorRect() 통합
-                    val cursorRect = positionCalculator.calculateCursorRect(cursorPosition)
+                    // Content 좌표로 커서 영역 계산
+                    val contentCursorRect = positionCalculator.calculateCursorRect(cursorPosition)
+
+                    // DOCUNOTE-101 Stage 20: Content -> Screen 좌표 변환
+                    val (screenLeft, screenTop) = transformState.contentToScreen(
+                        contentCursorRect.left, contentCursorRect.top
+                    )
+                    val (_, screenBottom) = transformState.contentToScreen(
+                        contentCursorRect.left, contentCursorRect.bottom
+                    )
 
                     // DOCUNOTE-88 Stage 23: 빈 단락 선택 시각적 피드백
                     val paragraph = cursorPosition.paragraph
@@ -96,6 +105,7 @@ fun CursorLayer(
                     // DOCUNOTE-90: 가설 C 검증 - Compose recomposition 시점의 paragraph.runs 상태
                     if (com.starpiece.docunote.BuildConfig.DEBUG) {
                         android.util.Log.d("CURSOR_LAYER", "[Render] paragraph.id=${paragraph.id}, runs=${paragraph.runs.map { it.text }}, runs.size=${paragraph.runs.size}, isEmpty=${paragraph.isEmpty()}")
+                        android.util.Log.d("CURSOR_LAYER", "[Transform] content=(${contentCursorRect.left}, ${contentCursorRect.top}) -> screen=($screenLeft, $screenTop), scale=${transformState.scale}")
                     }
 
                     val isEmptyParagraph = paragraph.isEmpty()
@@ -112,18 +122,18 @@ fun CursorLayer(
                         val indicatorWidth = 2.dp.toPx()
                         drawRect(
                             color = Color.Blue.copy(alpha = 0.3f * alpha), // 애니메이션 적용
-                            topLeft = Offset(cursorRect.left, cursorRect.top),
+                            topLeft = Offset(screenLeft, screenTop),
                             size = androidx.compose.ui.geometry.Size(
                                 width = indicatorWidth,
-                                height = cursorRect.bottom - cursorRect.top
+                                height = screenBottom - screenTop
                             )
                         )
                     } else {
                         // 일반 커서: 깜빡이는 검은색 세로선 (2.dp 굵기)
                         drawLine(
                             color = Color.Black.copy(alpha = alpha),
-                            start = Offset(cursorRect.left, cursorRect.top),
-                            end = Offset(cursorRect.left, cursorRect.bottom),
+                            start = Offset(screenLeft, screenTop),
+                            end = Offset(screenLeft, screenBottom),
                             strokeWidth = 2.dp.toPx()
                         )
                     }
@@ -139,9 +149,21 @@ fun CursorLayer(
     // Recomposition 추적 (디버깅용)
     SideEffect {
         if (BuildConfig.DEBUG) {
-            // DOCUNOTE-88 Stage 55: 상세 로깅 확장
-            val cursorRect = if (cursorPosition != null) {
+            // DOCUNOTE-101 Stage 20: 좌표 변환 정보 포함
+            val contentCursorRect = if (cursorPosition != null) {
                 positionCalculator.calculateCursorRect(cursorPosition)
+            } else {
+                null
+            }
+
+            val screenCoords = if (contentCursorRect != null) {
+                val (screenLeft, screenTop) = transformState.contentToScreen(
+                    contentCursorRect.left, contentCursorRect.top
+                )
+                val (_, screenBottom) = transformState.contentToScreen(
+                    contentCursorRect.left, contentCursorRect.bottom
+                )
+                Triple(screenLeft, screenTop, screenBottom)
             } else {
                 null
             }
@@ -150,9 +172,11 @@ fun CursorLayer(
                 ===== CursorLayer SideEffect =====
                 cursorPosition: $cursorPosition
                 cursorPosition.run: ${cursorPosition?.run}
-                cursorRect: left=${cursorRect?.left}, top=${cursorRect?.top},
-                           width=${cursorRect?.width}, height=${cursorRect?.height}
-                visible: ${cursorRect != null && cursorRect.height > 0}
+                contentRect: left=${contentCursorRect?.left}, top=${contentCursorRect?.top},
+                           width=${contentCursorRect?.width}, height=${contentCursorRect?.height}
+                screenCoords: left=${screenCoords?.first}, top=${screenCoords?.second}, bottom=${screenCoords?.third}
+                transformState: scale=${transformState.scale}, offset=(${transformState.offsetX}, ${transformState.offsetY})
+                visible: ${contentCursorRect != null && contentCursorRect.height > 0}
                 alpha: $alpha
                 ===================================
             """.trimIndent())
