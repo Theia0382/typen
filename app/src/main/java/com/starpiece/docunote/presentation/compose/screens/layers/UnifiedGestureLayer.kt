@@ -84,6 +84,7 @@ import androidx.compose.ui.platform.LocalDensity
  * - DOCUNOTE-48 Stage 2: 핸들 터치 감지 추가
  * - DOCUNOTE-101 Stage 5: 줌/패닝 제스처 통합 (2-finger gestures)
  * - DOCUNOTE-101 Stage 16: 손글씨 입력 Transform 적용 (Screen -> Content 변환)
+ * - DOCUNOTE-101 Stage 23: 선택 핸들 히트 테스트 Transform 적용 (screenToContent)
  *
  * @param inputMode 현재 입력 모드 (TextInput, HandwritingInput)
  * @param selectionState 현재 선택 상태 (핸들 히트 테스트용, DOCUNOTE-48 Stage 2)
@@ -402,8 +403,15 @@ fun UnifiedGestureLayer(
                         isTouch && inputMode == InputMode.TextInput -> {
                             // DOCUNOTE-48 Stage 2: 핸들 히트 테스트
                             // DOCUNOTE-48 수정: currentSelectionState.value로 최신 상태 참조
+                            // DOCUNOTE-101 Stage 23: Screen 좌표를 Content 좌표로 변환하여 핸들 히트 테스트
+                            // selectionState.bounds는 Content 좌표이므로 터치 위치도 Content 좌표로 변환 필요
+                            val screenPos = down.position
+                            val transformState = viewportManager?.getCurrentTransform() ?: TransformState.IDENTITY
+                            val (contentX, contentY) = transformState.screenToContent(screenPos.x, screenPos.y)
+                            val contentTouchPosition = Offset(contentX, contentY)
+
                             val hitHandleType = SelectionHandleCalculator.getHitHandleType(
-                                touchPosition = down.position,
+                                touchPosition = contentTouchPosition,
                                 selectionState = currentSelectionState.value,
                                 density = density
                             )
