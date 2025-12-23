@@ -51,9 +51,12 @@ import com.starpiece.docunote.domain.layout.TransformState
  *   └─ Canvas를 사용한 간단한 렌더링
  * ```
  *
- * DOCUNOTE-101 Stage 11 -> Stage 17:
+ * DOCUNOTE-101 Stage 11 -> Stage 17 -> Stage 24:
  * - Stage 11: TransformState 파라미터 추가
  * - Stage 17: liveStroke Canvas Transform 제거 (Stage 16에서 입력이 Content 좌표로 저장됨)
+ * - Stage 24: liveStroke Canvas Transform 적용 (Content -> Screen 변환 필요)
+ *   - Stage 17은 잘못된 수정이었음: Content 좌표를 Screen Canvas에 직접 렌더링했기 때문
+ *   - 올바른 방식: Canvas Transform (translate + scale) 적용
  * - 지우개 커서는 Screen 좌표이므로 Transform 미적용
  *
  * @param liveStroke 실시간 그리는 스트로크 (UnifiedGestureLayer 상태)
@@ -92,15 +95,27 @@ fun InkLayer(
         ) {
             val canvas = drawContext.canvas.nativeCanvas
 
-            // DOCUNOTE-101 Stage 17: liveStroke 렌더링 (Transform 제거)
-            // - Stage 16에서 손글씨 입력이 이미 Content 좌표로 저장됨
-            // - liveStroke의 좌표가 Content 좌표이므로 Canvas Transform 불필요
+            // DOCUNOTE-101 Stage 24: liveStroke 렌더링 (Canvas Transform 적용)
+            // - Stage 16에서 손글씨 입력이 Content 좌표로 저장됨
+            // - liveStroke의 좌표가 Content 좌표이므로 Canvas Transform 필요
+            // - Content -> Screen 변환: screenX = (contentX - offsetX) * scale
             // - 완성된 스트로크는 RenderingPipeline이 담당
             if (currentPenConfig.penType != PenType.ERASER && liveStroke != null) {
+                // Canvas Transform 적용: Content -> Screen 변환
+                canvas.save()
+                canvas.translate(
+                    -transformState.offsetX * transformState.scale,
+                    -transformState.offsetY * transformState.scale
+                )
+                canvas.scale(transformState.scale, transformState.scale)
+
                 renderer.draw(canvas, liveStroke, identityTransform)
 
+                canvas.restore()
+
                 if (BuildConfig.DEBUG) {
-                    Log.v("InkLayer", "[Stage 17] Rendered live stroke (no transform, content coords)")
+                    Log.v("InkLayer", "[Stage 24] Rendered live stroke with transform " +
+                            "(scale=${transformState.scale}, offset=${transformState.offsetX},${transformState.offsetY})")
                 }
             }
 
