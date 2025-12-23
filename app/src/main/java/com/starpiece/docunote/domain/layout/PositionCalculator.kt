@@ -194,11 +194,32 @@ interface PositionCalculator {
      * }
      * ```
      */
+    /**
+     * 화면 터치 좌표로 문서 위치 찾기 (Stateless 버전)
+     *
+     * 사용자가 화면을 터치한 위치를 문서 구조(Section, Paragraph, Run)로 매핑합니다.
+     *
+     * **Phase 2 개선**:
+     * - Viewport 상태를 파라미터로 전달받아 Stateless 보장
+     * - 실패 시 구체적인 원인을 HitTestResult로 반환
+     * - when 표현식으로 모든 케이스 처리 강제
+     *
+     * **DOCUNOTE-101 Stage 22 개선**:
+     * - isContentCoordinate 파라미터 추가
+     * - 이미 Content 좌표로 변환된 경우 중복 변환 방지
+     *
+     * @param screenX 화면 픽셀 X 좌표 (또는 Content X 좌표, isContentCoordinate에 따라)
+     * @param screenY 화면 픽셀 Y 좌표 (또는 Content Y 좌표, isContentCoordinate에 따라)
+     * @param viewportState Viewport 상태 스냅샷
+     * @param isContentCoordinate true이면 screenX/screenY가 이미 Content 좌표임 (Screen->Content 변환 생략)
+     * @return HitTestResult (성공 또는 실패 원인)
+     */
     @Throws(IllegalArgumentException::class, IllegalStateException::class)
     fun hitTest(
         screenX: Float,
         screenY: Float,
-        viewportState: ViewportState
+        viewportState: ViewportState,
+        isContentCoordinate: Boolean = false
     ): HitTestResult
 
     /**
@@ -525,9 +546,11 @@ class PositionCalculatorImpl(
         // MVP Phase 3: 단순 픽셀 → EMU 변환 (viewport 변환 없음)
         // 손글씨 모듈은 스크롤 없이 고정 화면에서 동작한다고 가정
 
-        // 1. 화면 범위 클램핑 (화면 밖 좌표 보정)
-        val clampedX = screenX.coerceIn(0f, screenWidth)
-        val clampedY = screenY.coerceIn(0f, screenHeight)
+        // 1. 좌표 클램핑 (음수만 방지)
+        // Stage 16에서 screenToContent() 적용 후 Content 좌표가 전달되므로
+        // 패닝 후 화면 크기를 초과할 수 있음 - 상한 제한 제거
+        val clampedX = screenX.coerceAtLeast(0f)
+        val clampedY = screenY.coerceAtLeast(0f)
 
         // 2. 픽셀 → EMU 변환 (DPI 사용)
         val dpi = getDPI() // screenDensity × 160
