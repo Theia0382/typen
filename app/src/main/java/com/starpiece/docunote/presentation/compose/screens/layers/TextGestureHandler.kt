@@ -211,6 +211,14 @@ object TextGestureHandler {
 
             // === PRIORITY 6: All pointers released = exit ===
             if (event?.changes?.none { it.pressed } == true) {
+                // Stage 26: Long Press 후 드래그 없이 릴리스 시에도 onDragEnd 호출
+                // (Context Menu 표시를 위해)
+                if (isLongPressDetected && !isDragging) {
+                    if (BuildConfig.DEBUG) {
+                        Log.d("TextGestureHandler", "[Stage 26] Long press released without drag, calling onDragEnd")
+                    }
+                    onDragEnd()
+                }
                 if (BuildConfig.DEBUG) {
                     Log.d("TextGestureHandler", "[Stage 14] All pointers released, exiting loop")
                 }
