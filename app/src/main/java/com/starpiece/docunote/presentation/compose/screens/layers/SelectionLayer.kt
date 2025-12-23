@@ -52,8 +52,13 @@ import com.starpiece.docunote.presentation.compose.selection.SelectionHandleCalc
  * - Canvas Transform 적용 시 Double Transformation 발생
  * - TransformState 파라미터 유지 (향후 필요 시 활용)
  *
+ * DOCUNOTE-101 Stage 21: 좌표 변환 수정 (좌표 변환 아키텍처 재설계)
+ * - calculateSelectionBounds()는 zoomLevel=1.0 고정으로 Content 좌표 반환
+ * - transformState.contentToScreen()으로 Screen 좌표 변환 필수
+ * - 줌/패닝 상태에서 선택 영역 및 핸들이 올바른 위치에 렌더링됨
+ *
  * @param selectionState 선택 영역 상태 (SelectionManager에서 제공)
- * @param transformState 줌/패닝 변환 상태 (현재 미사용, 향후 확장용)
+ * @param transformState 줌/패닝 변환 상태 (Content -> Screen 변환에 사용)
  * @param modifier Compose Modifier
  */
 @Composable
@@ -75,22 +80,31 @@ fun SelectionLayer(
                 // DOCUNOTE-86 Stage 5: 프레임 시작 기록
                 performanceMonitor.recordFrame()
 
-                // DOCUNOTE-101 Stage 15: Canvas Transform 제거
-                // bounds는 이미 Screen 좌표로 계산됨 (PositionCalculator에서 Transform 적용)
-                // Canvas Transform 적용 시 Double Transformation 발생하므로 제거
+                // DOCUNOTE-101 Stage 15/21: Canvas Transform 제거 & 좌표 변환 수정
+                // - Stage 15: Canvas Transform 제거 (Double Transformation 방지)
+                // - Stage 21: bounds는 Content 좌표 (zoomLevel=1.0 고정)
+                //             transformState.contentToScreen()으로 Screen 좌표 변환 필수
 
                 // 선택 영역 하이라이트 렌더링 (Range 또는 MultiRange)
+                // DOCUNOTE-101 Stage 21: bounds는 Content 좌표 -> Screen 좌표 변환 필요
                 when (selectionState) {
                     is SelectionState.Range -> {
                         // 단일 Paragraph 선택: 단일 사각형 렌더링
-                        // selectionState.bounds는 이미 RectF 화면 좌표
-                        // PositionCalculator 변환 불필요
+                        // DOCUNOTE-101 Stage 21: Content -> Screen 좌표 변환
+                        val contentBounds = selectionState.bounds
+                        val (screenLeft, screenTop) = transformState.contentToScreen(
+                            contentBounds.left, contentBounds.top
+                        )
+                        val (screenRight, screenBottom) = transformState.contentToScreen(
+                            contentBounds.right, contentBounds.bottom
+                        )
+
                         drawRect(
                             color = Color(0x6633B5E5),  // 반투명 파란색 (#33B5E5, alpha=0.4)
-                            topLeft = Offset(selectionState.bounds.left, selectionState.bounds.top),
+                            topLeft = Offset(screenLeft, screenTop),
                             size = Size(
-                                selectionState.bounds.width(),
-                                selectionState.bounds.height()
+                                screenRight - screenLeft,
+                                screenBottom - screenTop
                             )
                         )
 
@@ -98,20 +112,30 @@ fun SelectionLayer(
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 "SelectionLayer",
-                                "Highlight (Range): bounds=${selectionState.bounds}, " +
-                                        "start=${selectionState.start}, end=${selectionState.end}"
+                                "Highlight (Range): contentBounds=$contentBounds, " +
+                                        "screenBounds=($screenLeft, $screenTop, $screenRight, $screenBottom), " +
+                                        "start=${selectionState.start}, end=${selectionState.end}, " +
+                                        "scale=${transformState.scale}"
                             )
                         }
                     }
                     is SelectionState.MultiRange -> {
                         // 다중 Paragraph 선택: 각 Paragraph별 사각형 렌더링
-                        selectionState.boundsPerParagraph.forEach { (paragraphId, bounds) ->
+                        // DOCUNOTE-101 Stage 21: 각 bounds에 Content -> Screen 변환 적용
+                        selectionState.boundsPerParagraph.forEach { (paragraphId, contentBounds) ->
+                            val (screenLeft, screenTop) = transformState.contentToScreen(
+                                contentBounds.left, contentBounds.top
+                            )
+                            val (screenRight, screenBottom) = transformState.contentToScreen(
+                                contentBounds.right, contentBounds.bottom
+                            )
+
                             drawRect(
                                 color = Color(0x6633B5E5),  // 반투명 파란색 (#33B5E5, alpha=0.4)
-                                topLeft = Offset(bounds.left, bounds.top),
+                                topLeft = Offset(screenLeft, screenTop),
                                 size = Size(
-                                    bounds.width(),
-                                    bounds.height()
+                                    screenRight - screenLeft,
+                                    screenBottom - screenTop
                                 )
                             )
                         }
@@ -123,7 +147,8 @@ fun SelectionLayer(
                                 "Highlight (MultiRange): start=${selectionState.startParagraphId}:${selectionState.startOffset}, " +
                                         "end=${selectionState.endParagraphId}:${selectionState.endOffset}, " +
                                         "paragraphs=${selectionState.boundsPerParagraph.size}, " +
-                                        "totalBounds=${selectionState.totalBounds}"
+                                        "totalBounds=${selectionState.totalBounds}, " +
+                                        "scale=${transformState.scale}"
                             )
                         }
                     }
@@ -136,8 +161,9 @@ fun SelectionLayer(
                 }
 
                 // DOCUNOTE-48 Stage 1: 선택 핸들 렌더링
+                // DOCUNOTE-101 Stage 21: transformState 전달하여 Content -> Screen 변환 적용
                 if (selectionState.shouldShowSelectionHandles()) {
-                    drawSelectionHandles(selectionState, density)
+                    drawSelectionHandles(selectionState, density, transformState)
                 }
 
                 // DOCUNOTE-86 Stage 5: FPS 통계 로그 (DEBUG 빌드에서만)
@@ -179,12 +205,18 @@ fun SelectionLayer(
  * - Hidden: 드래그 중 -> 2개 핸들 유지 (previousRange/previousMultiRange 기반)
  * - None: 핸들 표시 안 함
  *
+ * DOCUNOTE-101 Stage 21: 좌표 변환 수정
+ * - SelectionHandleCalculator가 반환하는 좌표는 Content 좌표
+ * - transformState.contentToScreen()으로 Screen 좌표 변환 필수
+ *
  * @param selectionState 현재 선택 상태
  * @param density Compose Density (dp -> px 변환용)
+ * @param transformState 줌/패닝 변환 상태 (Content -> Screen 변환에 사용)
  */
 private fun DrawScope.drawSelectionHandles(
     selectionState: SelectionState,
-    density: Density
+    density: Density,
+    transformState: TransformState
 ) {
     // 핸들 디자인 파라미터
     val barWidthPx = with(density) { 2.dp.toPx() }  // 세로 바 너비: 2dp
@@ -195,71 +227,86 @@ private fun DrawScope.drawSelectionHandles(
     val handleColor = Color(0xFF2196F3)
 
     // Stage 7: 시작/끝 핸들 각각의 bounds 계산 (다중 Paragraph 지원)
+    // DOCUNOTE-101 Stage 21: bounds는 Content 좌표 (Screen 변환 필요)
     val startHandleBounds = SelectionHandleCalculator.getStartHandleBounds(selectionState)
     val endHandleBounds = SelectionHandleCalculator.getEndHandleBounds(selectionState)
 
-    // 시작 핸들 위치 계산
+    // 시작 핸들 위치 계산 (Content 좌표)
     val startHandleCenter = SelectionHandleCalculator.calculateStartHandlePosition(
         selectionState, density
     )
 
-    // 끝 핸들 위치 계산
+    // 끝 핸들 위치 계산 (Content 좌표)
     val endHandleCenter = SelectionHandleCalculator.calculateEndHandlePosition(
         selectionState, density
     )
 
     // 시작 핸들 렌더링 (세로 바 + 원형 핸들)
-    startHandleCenter?.let { center ->
-        startHandleBounds?.let { bounds ->
-            // 세로 바: 시작 Paragraph bounds 기준
+    startHandleCenter?.let { contentCenter ->
+        startHandleBounds?.let { contentBounds ->
+            // DOCUNOTE-101 Stage 21: Content -> Screen 좌표 변환
+            val (screenCenterX, _) = transformState.contentToScreen(contentCenter.x, contentCenter.y)
+            val (_, screenBoundsTop) = transformState.contentToScreen(contentBounds.left, contentBounds.top)
+            val (_, screenBoundsBottom) = transformState.contentToScreen(contentBounds.left, contentBounds.bottom)
+
+            // 세로 바: 시작 Paragraph bounds 기준 (Screen 좌표)
             drawLine(
                 color = handleColor,
-                start = Offset(center.x, bounds.top),
-                end = Offset(center.x, bounds.bottom),
+                start = Offset(screenCenterX, screenBoundsTop),
+                end = Offset(screenCenterX, screenBoundsBottom),
                 strokeWidth = barWidthPx
             )
 
-            // 핸들: 세로 바 하단에 연결 (24dp 원형)
+            // 핸들: 세로 바 하단에 연결 (24dp 원형) (Screen 좌표)
             drawHandle(
                 color = handleColor,
-                center = Offset(center.x, bounds.bottom),
-                radius = teardropRadiusPx
+                center = Offset(screenCenterX, screenBoundsBottom),
+                radius = teardropRadiusPx * transformState.scale // 핸들 크기도 scale 적용
             )
         }
 
         // LOG: 시작 핸들 위치
         if (BuildConfig.DEBUG) {
+            val (screenX, screenY) = transformState.contentToScreen(contentCenter.x, contentCenter.y)
             Log.d(
                 "SelectionLayer",
-                "Start Handle: center=$center, bounds=$startHandleBounds"
+                "Start Handle: contentCenter=$contentCenter, contentBounds=$startHandleBounds, " +
+                        "screenCenter=($screenX, $screenY), scale=${transformState.scale}"
             )
         }
     }
 
     // 끝 핸들 렌더링 (세로 바 + 원형 핸들)
-    endHandleCenter?.let { center ->
-        endHandleBounds?.let { bounds ->
-            // 세로 바: 끝 Paragraph bounds 기준
+    endHandleCenter?.let { contentCenter ->
+        endHandleBounds?.let { contentBounds ->
+            // DOCUNOTE-101 Stage 21: Content -> Screen 좌표 변환
+            val (screenCenterX, _) = transformState.contentToScreen(contentCenter.x, contentCenter.y)
+            val (_, screenBoundsTop) = transformState.contentToScreen(contentBounds.left, contentBounds.top)
+            val (_, screenBoundsBottom) = transformState.contentToScreen(contentBounds.left, contentBounds.bottom)
+
+            // 세로 바: 끝 Paragraph bounds 기준 (Screen 좌표)
             drawLine(
                 color = handleColor,
-                start = Offset(center.x, bounds.top),
-                end = Offset(center.x, bounds.bottom),
+                start = Offset(screenCenterX, screenBoundsTop),
+                end = Offset(screenCenterX, screenBoundsBottom),
                 strokeWidth = barWidthPx
             )
 
-            // 핸들: 세로 바 하단에 연결 (24dp 원형)
+            // 핸들: 세로 바 하단에 연결 (24dp 원형) (Screen 좌표)
             drawHandle(
                 color = handleColor,
-                center = Offset(center.x, bounds.bottom),
-                radius = teardropRadiusPx
+                center = Offset(screenCenterX, screenBoundsBottom),
+                radius = teardropRadiusPx * transformState.scale // 핸들 크기도 scale 적용
             )
         }
 
         // LOG: 끝 핸들 위치
         if (BuildConfig.DEBUG) {
+            val (screenX, screenY) = transformState.contentToScreen(contentCenter.x, contentCenter.y)
             Log.d(
                 "SelectionLayer",
-                "End Handle: center=$center, bounds=$endHandleBounds"
+                "End Handle: contentCenter=$contentCenter, contentBounds=$endHandleBounds, " +
+                        "screenCenter=($screenX, $screenY), scale=${transformState.scale}"
             )
         }
     }
