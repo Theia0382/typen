@@ -514,7 +514,10 @@ fun UnifiedGestureLayer(
                                                 Log.d("UnifiedGestureLayer", "[Stage 12] TextGestureHandler.onDragEnd")
                                             }
                                             onTextDragEnd()
-                                        }
+                                        },
+                                        // DOCUNOTE-101 Stage 10: 2-finger zoom/pan 지원
+                                        viewportManager = viewportManager,
+                                        onTransformChanged = onTransformChanged
                                     )
                                 }
                             }
@@ -630,7 +633,10 @@ fun UnifiedGestureLayer(
                                             Log.d("UnifiedGestureLayer", "[Stage 12] TextGestureHandler.onDragEnd (fallback)")
                                         }
                                         onTextDragEnd()
-                                    }
+                                    },
+                                    // DOCUNOTE-101 Stage 10: 2-finger zoom/pan 지원
+                                    viewportManager = viewportManager,
+                                    onTransformChanged = onTransformChanged
                                 )
                             }
                         }
