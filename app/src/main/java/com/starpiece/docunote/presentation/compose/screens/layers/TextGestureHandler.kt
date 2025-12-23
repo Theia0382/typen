@@ -110,7 +110,6 @@ object TextGestureHandler {
         val startTime = System.currentTimeMillis()
         var isLongPressDetected = false
         var isDragging = false
-        var isZoomPanActivated = false  // Stage 27: 2-finger zoom/pan 활성화 플래그
 
         if (BuildConfig.DEBUG) {
             Log.d("TextGestureHandler", "[Stage 14] Custom event loop started, timeout=${longPressTimeout}ms")
@@ -130,9 +129,6 @@ object TextGestureHandler {
 
             // === PRIORITY 1: 2-finger detection (immediate, never blocks) ===
             if (event != null && event.changes.size >= 2 && viewportManager != null) {
-                // Stage 27: 2-finger 감지 시 플래그 설정 (이후 Tap/LongPress 방지)
-                isZoomPanActivated = true
-
                 // End any ongoing drag before entering zoom/pan mode
                 if (isDragging) {
                     onDragEnd()
@@ -140,7 +136,7 @@ object TextGestureHandler {
                 }
 
                 if (BuildConfig.DEBUG) {
-                    Log.d("TextGestureHandler", "[Stage 27] 2-finger detected, isZoomPanActivated=true")
+                    Log.d("TextGestureHandler", "[Stage 14] 2-finger detected, entering zoom/pan mode")
                 }
 
                 // Calculate and apply zoom/pan
@@ -166,8 +162,7 @@ object TextGestureHandler {
             }
 
             // === PRIORITY 2: Timeout = Long Press ===
-            // Stage 27: zoom/pan 활성화 시 Long Press 방지
-            if (event == null && !isLongPressDetected && !isZoomPanActivated) {
+            if (event == null && !isLongPressDetected) {
                 isLongPressDetected = true
                 if (BuildConfig.DEBUG) {
                     Log.d("TextGestureHandler", "[Stage 14] Long press detected at: ${down.position}")
@@ -179,8 +174,7 @@ object TextGestureHandler {
             val change = event?.changes?.firstOrNull()
 
             // === PRIORITY 3: Pointer released before long press = Tap ===
-            // Stage 27: zoom/pan 활성화 시 Tap 방지
-            if (change != null && !change.pressed && !isLongPressDetected && !isZoomPanActivated) {
+            if (change != null && !change.pressed && !isLongPressDetected) {
                 if (BuildConfig.DEBUG) {
                     Log.d("TextGestureHandler", "[Stage 14] Tap detected at: ${down.position}")
                 }
