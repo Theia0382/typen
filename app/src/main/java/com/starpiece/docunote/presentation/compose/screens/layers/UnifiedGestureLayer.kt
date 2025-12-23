@@ -26,6 +26,7 @@ import com.starpiece.docunote.presentation.compose.selection.SelectionState
 import com.starpiece.docunote.presentation.compose.selection.SelectionHandleCalculator
 import com.starpiece.docunote.presentation.compose.selection.HandleType
 import com.starpiece.docunote.presentation.rendering.ViewportManager
+import com.starpiece.docunote.domain.layout.TransformState
 import androidx.compose.ui.platform.LocalDensity
 
 /**
@@ -82,6 +83,7 @@ import androidx.compose.ui.platform.LocalDensity
  * - Stage 21: 지우개 콜백 추가
  * - DOCUNOTE-48 Stage 2: 핸들 터치 감지 추가
  * - DOCUNOTE-101 Stage 5: 줌/패닝 제스처 통합 (2-finger gestures)
+ * - DOCUNOTE-101 Stage 16: 손글씨 입력 Transform 적용 (Screen -> Content 변환)
  *
  * @param inputMode 현재 입력 모드 (TextInput, HandwritingInput)
  * @param selectionState 현재 선택 상태 (핸들 히트 테스트용, DOCUNOTE-48 Stage 2)
@@ -145,7 +147,13 @@ fun UnifiedGestureLayer(
             .zIndex(5f)
             .pointerInput("unified_gestures", inputMode) {
                 // HandwritingGestureHandler 인스턴스 생성 (pointerInput 스코프 내)
-                val handwritingHandler = HandwritingGestureHandler(positionCalculator)
+                // DOCUNOTE-101 Stage 16: transformStateProvider 추가 - 줌/패닝 상태에 따른 좌표 변환
+                val handwritingHandler = HandwritingGestureHandler(
+                    positionCalculator = positionCalculator,
+                    transformStateProvider = {
+                        viewportManager?.getCurrentTransform() ?: TransformState.IDENTITY
+                    }
+                )
 
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
