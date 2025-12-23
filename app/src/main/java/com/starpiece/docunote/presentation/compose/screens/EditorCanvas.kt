@@ -57,6 +57,7 @@ import com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenu
 import com.starpiece.docunote.domain.layout.ViewportState
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.handwriting.compose.BrushFactory
 import java.util.UUID
 import com.starpiece.docunote.domain.document.model.Document
@@ -439,6 +440,19 @@ fun EditorCanvas(
         // DOCUNOTE-101 Stage 7: ViewportManager 추출 (줌/패닝 제스처 처리용)
         val viewportManager = remember {
             renderingViewModel.renderingPipeline.getViewportManager()
+        }
+
+        // DOCUNOTE-101 Stage 9: TransformState 구독 추가
+        // StateFlow를 collectAsState()로 구독하여 TransformState 변경 시 EditorCanvas recomposition 트리거
+        // 이를 통해 TextLayer, CursorLayer, SelectionLayer 등 하위 레이어도 자동으로 업데이트됨
+        val transformState by viewportManager.transformState.collectAsState()
+
+        // DOCUNOTE-101 Stage 9: TransformState 변경 디버그 로그
+        SideEffect {
+            if (BuildConfig.DEBUG) {
+                Log.d("EditorCanvas", "[Stage 9] TransformState updated: scale=${transformState.scale}, " +
+                    "offset=(${transformState.offsetX}, ${transformState.offsetY})")
+            }
         }
 
         UnifiedGestureLayer(
