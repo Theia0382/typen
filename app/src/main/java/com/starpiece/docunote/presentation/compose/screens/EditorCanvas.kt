@@ -329,6 +329,25 @@ fun EditorCanvas(
 
     // Stage 16: Box는 레이어 컨테이너로만 사용 (제스처 처리는 TextGestureLayer로 이동)
     Box(modifier = modifier.fillMaxSize()) {
+        // DOCUNOTE-101 Stage 9, Stage 11: ViewportManager와 TransformState 선언
+        // 모든 레이어에서 사용할 수 있도록 Box 블록 최상단에 선언
+        val viewportManager = remember {
+            renderingViewModel.renderingPipeline.getViewportManager()
+        }
+
+        // DOCUNOTE-101 Stage 9: TransformState 구독 추가
+        // StateFlow를 collectAsState()로 구독하여 TransformState 변경 시 EditorCanvas recomposition 트리거
+        // 이를 통해 TextLayer, CursorLayer, SelectionLayer 등 하위 레이어도 자동으로 업데이트됨
+        val transformState by viewportManager.transformState.collectAsState()
+
+        // DOCUNOTE-101 Stage 9: TransformState 변경 디버그 로그
+        SideEffect {
+            if (BuildConfig.DEBUG) {
+                Log.d("EditorCanvas", "[Stage 9] TransformState updated: scale=${transformState.scale}, " +
+                    "offset=(${transformState.offsetX}, ${transformState.offsetY})")
+            }
+        }
+
         // Stage 28, Stage 35: Context Menu Rendering (Material 3 DropdownMenu)
         // Stage 35: onClick에서 EditorViewModel handle* 메서드 호출 추가
         if (showContextMenu) {
@@ -380,8 +399,10 @@ fun EditorCanvas(
 
         // Task 5.1: Z-Order 1 - SelectionLayer (선택 영역)
         // DOCUNOTE-90 Stage 18-19: ui.selection.SelectionState 사용, selectionStateFlow 연결 완료
+        // DOCUNOTE-101 Stage 11: transformState 전달
         SelectionLayer(
             selectionState = selectionState,
+            transformState = transformState,
             modifier = Modifier.zIndex(1f)
         )
 
@@ -409,18 +430,22 @@ fun EditorCanvas(
             brush
         }
 
+        // DOCUNOTE-101 Stage 11: transformState 전달
         InkLayer(
             liveStroke = liveStroke,
             eraserPosition = eraserPosition,
             currentPenConfig = penConfig,
+            transformState = transformState,
             modifier = Modifier.fillMaxSize().zIndex(2f)
         )
 
         // Task 5.1: Z-Order 3 - CursorLayer (커서)
         // DOCUNOTE-74 Stage 8-2: editorViewModel → editorDependencies 변경
+        // DOCUNOTE-101 Stage 11: transformState 전달
         CursorLayer(
             cursorPosition = editorViewState.cursorPosition,
             positionCalculator = editorDependencies.positionCalculator,
+            transformState = transformState,
             modifier = Modifier.fillMaxSize().zIndex(3f)
         )
 
@@ -437,23 +462,7 @@ fun EditorCanvas(
         // Stage 19: 스트로크 시작 시점의 Brush 저장 (실시간 렌더링 일관성)
         var strokeStartBrush by remember { mutableStateOf<Brush?>(null) }
 
-        // DOCUNOTE-101 Stage 7: ViewportManager 추출 (줌/패닝 제스처 처리용)
-        val viewportManager = remember {
-            renderingViewModel.renderingPipeline.getViewportManager()
-        }
-
-        // DOCUNOTE-101 Stage 9: TransformState 구독 추가
-        // StateFlow를 collectAsState()로 구독하여 TransformState 변경 시 EditorCanvas recomposition 트리거
-        // 이를 통해 TextLayer, CursorLayer, SelectionLayer 등 하위 레이어도 자동으로 업데이트됨
-        val transformState by viewportManager.transformState.collectAsState()
-
-        // DOCUNOTE-101 Stage 9: TransformState 변경 디버그 로그
-        SideEffect {
-            if (BuildConfig.DEBUG) {
-                Log.d("EditorCanvas", "[Stage 9] TransformState updated: scale=${transformState.scale}, " +
-                    "offset=(${transformState.offsetX}, ${transformState.offsetY})")
-            }
-        }
+        // DOCUNOTE-101 Stage 7, Stage 11: viewportManager는 Box 블록 최상단에서 선언됨
 
         UnifiedGestureLayer(
             inputMode = inputMode,
