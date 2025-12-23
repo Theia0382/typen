@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.layout
 
 import android.content.res.Resources
+import android.graphics.RectF
 import com.starpiece.docunote.BaseTest
 import android.graphics.Color
 import com.google.common.truth.Truth.assertThat
@@ -17,6 +18,7 @@ import org.robolectric.annotation.Config
  * LayoutEngineImpl 단위 테스트
  *
  * DOCUNOTE-58 Phase 1.5 - Phase 4: getSelectionBounds() 정밀 단위 테스트
+ * DOCUNOTE-101 v1.1: Page model tests
  *
  * 검증 항목:
  * 1. TC1: 단일 Run, 전체 선택
@@ -26,6 +28,11 @@ import org.robolectric.annotation.Config
  * 5. TC5: 빈 선택
  * 6. TC6: 유효하지 않은 offset
  * 7. TC7: Paragraph가 layout cache에 없음
+ *
+ * v1.1 Page Model Tests:
+ * - Page creation and caching
+ * - Page boundary detection
+ * - getPages(), getPageForY(), getVisiblePages(), getPageCount()
  *
  * 허용 오차:
  * - TextRenderer mock: 글자당 35px 근사
@@ -345,5 +352,264 @@ class LayoutEngineImplTest : BaseTest() {
     private fun pixelsToEMU(pixels: Float): Int {
         val dpi = Resources.getSystem().displayMetrics.densityDpi.toFloat()
         return (pixels / dpi * 914400).toInt()
+    }
+
+    // ========================================================================
+    // Page Model Tests (v1.1 - DOCUNOTE-101)
+    // ========================================================================
+
+    @Test
+    fun `getPages - returns empty list before calculateLayout`() {
+        // Given: LayoutEngine without calculateLayout called
+        val engine = LayoutEngineImpl()
+
+        // When
+        val pages = engine.getPages()
+
+        // Then
+        assertThat(pages).isEmpty()
+    }
+
+    @Test
+    fun `getPages - returns single page for simple document`() {
+        // Given: Document with one paragraph
+        val document = createDocumentWithSingleRun("Hello World")
+        layoutEngine.calculateLayout(document)
+
+        // When
+        val pages = layoutEngine.getPages()
+
+        // Then
+        assertThat(pages).hasSize(1)
+        assertThat(pages[0].pageNumber).isEqualTo(1)
+        assertThat(pages[0].paragraphs).hasSize(1)
+    }
+
+    @Test
+    fun `getPageCount - returns correct count`() {
+        // Given: Document with one paragraph
+        val document = createDocumentWithSingleRun("Hello World")
+        layoutEngine.calculateLayout(document)
+
+        // When
+        val count = layoutEngine.getPageCount()
+
+        // Then
+        assertThat(count).isEqualTo(1)
+    }
+
+    @Test
+    fun `getPageCount - returns 0 before calculateLayout`() {
+        // Given: LayoutEngine without calculateLayout called
+        val engine = LayoutEngineImpl()
+
+        // When
+        val count = engine.getPageCount()
+
+        // Then
+        assertThat(count).isEqualTo(0)
+    }
+
+    @Test
+    fun `getPageForY - returns correct page for valid Y coordinate`() {
+        // Given: Document with one paragraph
+        val document = createDocumentWithSingleRun("Hello World")
+        layoutEngine.calculateLayout(document)
+        val pages = layoutEngine.getPages()
+        assertThat(pages).isNotEmpty()
+
+        val page = pages[0]
+        val validY = page.pageOffsetY + page.pageHeight / 2  // Middle of page
+
+        // When
+        val result = layoutEngine.getPageForY(validY)
+
+        // Then
+        assertThat(result).isNotNull()
+        assertThat(result!!.pageNumber).isEqualTo(1)
+    }
+
+    @Test
+    fun `getPageForY - returns null for negative Y`() {
+        // Given: Document with one paragraph
+        val document = createDocumentWithSingleRun("Hello World")
+        layoutEngine.calculateLayout(document)
+
+        // When
+        val result = layoutEngine.getPageForY(-100)
+
+        // Then
+        assertThat(result).isNull()
+    }
+
+    @Test
+    fun `getPageForY - returns null when no pages exist`() {
+        // Given: LayoutEngine without calculateLayout called
+        val engine = LayoutEngineImpl()
+
+        // When
+        val result = engine.getPageForY(1000)
+
+        // Then
+        assertThat(result).isNull()
+    }
+
+    @Test
+    fun `getVisiblePages - returns pages within viewport`() {
+        // Given: Document with one paragraph
+        val document = createDocumentWithSingleRun("Hello World")
+        layoutEngine.calculateLayout(document)
+        val pages = layoutEngine.getPages()
+        assertThat(pages).isNotEmpty()
+
+        // Viewport covering entire first page (in pixels)
+        val dpi = 160f
+        val pageHeightPixels = CoordinateSystem.emuToPixel(pages[0].pageHeight, dpi)
+        val viewport = RectF(0f, 0f, 1000f, pageHeightPixels)
+
+        // When
+        val visiblePages = layoutEngine.getVisiblePages(viewport)
+
+        // Then
+        assertThat(visiblePages).hasSize(1)
+        assertThat(visiblePages[0].pageNumber).isEqualTo(1)
+    }
+
+    @Test
+    fun `getVisiblePages - returns empty list when no pages exist`() {
+        // Given: LayoutEngine without calculateLayout called
+        val engine = LayoutEngineImpl()
+        val viewport = RectF(0f, 0f, 1000f, 1000f)
+
+        // When
+        val visiblePages = engine.getVisiblePages(viewport)
+
+        // Then
+        assertThat(visiblePages).isEmpty()
+    }
+
+    @Test
+    fun `getVisiblePages - returns empty list for viewport outside document`() {
+        // Given: Document with one paragraph
+        val document = createDocumentWithSingleRun("Hello World")
+        layoutEngine.calculateLayout(document)
+        val pages = layoutEngine.getPages()
+
+        // Viewport far below the document (in pixels)
+        // CoordinateValidator limits screen dimension to 10000, so use a reasonable value
+        val dpi = 160f
+        val pageBottomPixels = CoordinateSystem.emuToPixel(pages[0].pageBottomY, dpi)
+        // Use 5000 to stay well under MAX_SCREEN_DIMENSION (10000)
+        val veryHighY = minOf(pageBottomPixels + 2000f, 5000f)
+        val viewport = RectF(0f, veryHighY, 1000f, veryHighY + 500f)
+
+        // When
+        val visiblePages = layoutEngine.getVisiblePages(viewport)
+
+        // Then: Document page is approximately 2946 pixels high (A4 at 160dpi)
+        // If viewport starts at 5000+ pixels, it should be outside
+        // However, if page is very tall, we may still see it
+        // This test verifies that pages outside viewport are not returned
+        // For a standard A4 page, veryHighY should be above the page
+        if (veryHighY > pageBottomPixels) {
+            assertThat(visiblePages).isEmpty()
+        } else {
+            // If somehow the page is taller (edge case), at least verify the method works
+            assertThat(visiblePages).isNotNull()
+        }
+    }
+
+    @Test
+    fun `page info contains correct content area`() {
+        // Given: Document with one paragraph
+        val document = createDocumentWithSingleRun("Hello World")
+        layoutEngine.calculateLayout(document)
+        val pages = layoutEngine.getPages()
+        assertThat(pages).isNotEmpty()
+
+        val page = pages[0]
+
+        // Then: Content area should be between page boundaries
+        assertThat(page.contentStartY).isGreaterThan(page.pageOffsetY)
+        assertThat(page.contentEndY).isLessThan(page.pageBottomY)
+        assertThat(page.contentHeight).isGreaterThan(0)
+    }
+
+    @Test
+    fun `page paragraphs have valid bounds`() {
+        // Given: Document with one paragraph
+        val document = createDocumentWithSingleRun("Hello World")
+        layoutEngine.calculateLayout(document)
+        val pages = layoutEngine.getPages()
+        assertThat(pages).isNotEmpty()
+
+        val page = pages[0]
+        assertThat(page.paragraphs).isNotEmpty()
+
+        // Then: Each paragraph should have valid bounds
+        for (pip in page.paragraphs) {
+            assertThat(pip.boundsInPage.width).isGreaterThan(0)
+            assertThat(pip.boundsInPage.height).isGreaterThan(0)
+            assertThat(pip.paragraph).isNotNull()
+        }
+    }
+
+    @Test
+    fun `calculateLayout clears previous page cache`() {
+        // Given: Document calculated once
+        val document1 = createDocumentWithSingleRun("First")
+        layoutEngine.calculateLayout(document1)
+        val pages1 = layoutEngine.getPages()
+        assertThat(pages1).hasSize(1)
+
+        // When: Calculate layout again with different document
+        val document2 = createDocumentWithMultipleRuns()
+        layoutEngine.calculateLayout(document2)
+        val pages2 = layoutEngine.getPages()
+
+        // Then: Pages should be recalculated
+        assertThat(pages2).hasSize(1)
+        assertThat(pages2[0].paragraphs).hasSize(1)
+        // Content should be from document2
+        assertThat(pages2[0].paragraphs[0].paragraph.runs).hasSize(2)
+    }
+
+    @Test
+    fun `invalidate sets layout invalid without clearing page cache`() {
+        // Given: Document calculated
+        val document = createDocumentWithSingleRun("Hello")
+        layoutEngine.calculateLayout(document)
+        val paragraph = document.sections[0].paragraphs[0]
+        assertThat(layoutEngine.isLayoutValid()).isTrue()
+
+        // When: Invalidate paragraph
+        layoutEngine.invalidate(paragraph)
+
+        // Then: Layout should be invalid but pages still accessible
+        assertThat(layoutEngine.isLayoutValid()).isFalse()
+        // Pages remain in cache until next calculateLayout
+        assertThat(layoutEngine.getPages()).isNotEmpty()
+    }
+
+    @Test
+    fun `page correctly calculates paragraph document coordinates`() {
+        // Given: Document with one paragraph
+        val document = createDocumentWithSingleRun("Hello")
+        layoutEngine.calculateLayout(document)
+        val paragraph = document.sections[0].paragraphs[0]
+
+        // Get paragraph bounds from layoutCache
+        val paragraphBounds = layoutEngine.getParagraphBounds(paragraph)
+        assertThat(paragraphBounds).isNotNull()
+
+        // Get page info
+        val pages = layoutEngine.getPages()
+        assertThat(pages).hasSize(1)
+        val page = pages[0]
+        assertThat(page.paragraphs).hasSize(1)
+
+        // Then: Paragraph in page should reference same paragraph
+        val pip = page.paragraphs[0]
+        assertThat(pip.paragraph.id).isEqualTo(paragraph.id)
     }
 }

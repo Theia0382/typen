@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -57,6 +58,7 @@ import com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenu
 import com.starpiece.docunote.domain.layout.ViewportState
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.handwriting.compose.BrushFactory
 import java.util.UUID
 import com.starpiece.docunote.domain.document.model.Document
@@ -176,6 +178,9 @@ fun EditorCanvas(
 
     // Stage 16: FocusRequester for BasicTextField (off-screen, IME only)
     val focusRequester = remember { FocusRequester() }
+
+    // Stage 25: SoftwareKeyboardController for explicit IME show
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     // Task 5.1: EditorState (domain) 생성 (TextLayer 호환성)
     // TextLayer는 EditorState(domain)를 기대하지만 현재 EditorViewState(presentation)만 있음
@@ -328,6 +333,25 @@ fun EditorCanvas(
 
     // Stage 16: Box는 레이어 컨테이너로만 사용 (제스처 처리는 TextGestureLayer로 이동)
     Box(modifier = modifier.fillMaxSize()) {
+        // DOCUNOTE-101 Stage 9, Stage 11: ViewportManager와 TransformState 선언
+        // 모든 레이어에서 사용할 수 있도록 Box 블록 최상단에 선언
+        val viewportManager = remember {
+            renderingViewModel.renderingPipeline.getViewportManager()
+        }
+
+        // DOCUNOTE-101 Stage 9: TransformState 구독 추가
+        // StateFlow를 collectAsState()로 구독하여 TransformState 변경 시 EditorCanvas recomposition 트리거
+        // 이를 통해 TextLayer, CursorLayer, SelectionLayer 등 하위 레이어도 자동으로 업데이트됨
+        val transformState by viewportManager.transformState.collectAsState()
+
+        // DOCUNOTE-101 Stage 9: TransformState 변경 디버그 로그
+        SideEffect {
+            if (BuildConfig.DEBUG) {
+                Log.d("EditorCanvas", "[Stage 9] TransformState updated: scale=${transformState.scale}, " +
+                    "offset=(${transformState.offsetX}, ${transformState.offsetY})")
+            }
+        }
+
         // Stage 28, Stage 35: Context Menu Rendering (Material 3 DropdownMenu)
         // Stage 35: onClick에서 EditorViewModel handle* 메서드 호출 추가
         if (showContextMenu) {
@@ -379,8 +403,10 @@ fun EditorCanvas(
 
         // Task 5.1: Z-Order 1 - SelectionLayer (선택 영역)
         // DOCUNOTE-90 Stage 18-19: ui.selection.SelectionState 사용, selectionStateFlow 연결 완료
+        // DOCUNOTE-101 Stage 11: transformState 전달
         SelectionLayer(
             selectionState = selectionState,
+            transformState = transformState,
             modifier = Modifier.zIndex(1f)
         )
 
@@ -408,18 +434,22 @@ fun EditorCanvas(
             brush
         }
 
+        // DOCUNOTE-101 Stage 11: transformState 전달
         InkLayer(
             liveStroke = liveStroke,
             eraserPosition = eraserPosition,
             currentPenConfig = penConfig,
+            transformState = transformState,
             modifier = Modifier.fillMaxSize().zIndex(2f)
         )
 
         // Task 5.1: Z-Order 3 - CursorLayer (커서)
         // DOCUNOTE-74 Stage 8-2: editorViewModel → editorDependencies 변경
+        // DOCUNOTE-101 Stage 11: transformState 전달
         CursorLayer(
             cursorPosition = editorViewState.cursorPosition,
             positionCalculator = editorDependencies.positionCalculator,
+            transformState = transformState,
             modifier = Modifier.fillMaxSize().zIndex(3f)
         )
 
@@ -435,22 +465,29 @@ fun EditorCanvas(
         var strokeStartPenConfig by remember { mutableStateOf<com.starpiece.docunote.domain.handwriting.model.PenConfig?>(null) }
         // Stage 19: 스트로크 시작 시점의 Brush 저장 (실시간 렌더링 일관성)
         var strokeStartBrush by remember { mutableStateOf<Brush?>(null) }
+
+        // DOCUNOTE-101 Stage 7, Stage 11: viewportManager는 Box 블록 최상단에서 선언됨
+
         UnifiedGestureLayer(
             inputMode = inputMode,
             selectionState = selectionState,  // DOCUNOTE-48 Stage 2: SelectionState 전달
             currentPenConfig = penConfig,
             positionCalculator = editorDependencies.positionCalculator,
             onEraseMove = { screenOffset ->
-                // Stage 21: 지우개 위치 업데이트
+                // Stage 21: 지우개 커서 위치 업데이트 (Screen 좌표 유지)
                 eraserPosition = screenOffset
 
+                // DOCUNOTE-101 Stage 17: Transform 적용 - Screen -> Content 변환
+                // 지우개 삭제 위치는 Content 좌표로 변환해야 정확한 DrawingElement 삭제 가능
+                val (contentX, contentY) = transformState.screenToContent(screenOffset.x, screenOffset.y)
+
                 if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 21] onEraseMove: $screenOffset")
+                    Log.d("EditorCanvas", "[Stage 17] onEraseMove: screen=$screenOffset, content=($contentX, $contentY)")
                 }
 
-                // 화면 좌표 -> EMU 변환
-                val emuX = CoordinateSystem.pixelToEMU(screenOffset.x, dpi)
-                val emuY = CoordinateSystem.pixelToEMU(screenOffset.y, dpi)
+                // Content 좌표 -> EMU 변환
+                val emuX = CoordinateSystem.pixelToEMU(contentX, dpi)
+                val emuY = CoordinateSystem.pixelToEMU(contentY, dpi)
 
                 // 첫 번째 Paragraph ID 가져오기
                 val paragraphId = doc.sections.firstOrNull()
@@ -597,8 +634,11 @@ fun EditorCanvas(
                 }
             },
             onTextTap = { offset ->
+                // DOCUNOTE-101 Stage 12: Screen -> Content coordinate conversion
+                val (contentX, contentY) = transformState.screenToContent(offset.x, offset.y)
+
                 if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 13] onTextTap: $offset")
+                    Log.d("EditorCanvas", "[Stage 12] onTextTap: screen=$offset, content=($contentX, $contentY), scale=${transformState.scale}")
                 }
                 val dpi = (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
                 val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
@@ -606,16 +646,23 @@ fun EditorCanvas(
                     viewport = tempRect,
                     dpi = dpi
                 )
+                // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
+                // 이미 screenToContent()로 변환되었으므로, hitTest 내부에서 재변환 방지
                 cursorViewModel.setCursorByScreenTouch(
-                    screenX = offset.x,
-                    screenY = offset.y,
-                    viewportState = tempViewportState
+                    screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
+                    screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
+                    viewportState = tempViewportState,
+                    isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
                 )
                 focusRequester.requestFocus()
+                keyboardController?.show()  // Stage 25: IME 표시 보장 (줌/패닝 후에도 동작)
             },
             onTextLongPress = { offset ->
+                // DOCUNOTE-101 Stage 12: Screen -> Content coordinate conversion
+                val (contentX, contentY) = transformState.screenToContent(offset.x, offset.y)
+
                 if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 2] onTextLongPress: $offset")
+                    Log.d("EditorCanvas", "[Stage 12] onTextLongPress: screen=$offset, content=($contentX, $contentY), scale=${transformState.scale}")
                 }
                 val dpi = (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
                 val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
@@ -623,16 +670,21 @@ fun EditorCanvas(
                     viewport = tempRect,
                     dpi = dpi
                 )
+                // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
                 paragraphViewModel.startSelection(
-                    screenX = offset.x,
-                    screenY = offset.y,
+                    screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
+                    screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
                     positionCalculator = editorDependencies.positionCalculator,
-                    viewportState = tempViewportState
+                    viewportState = tempViewportState,
+                    isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
                 )
             },
             onTextDrag = { offset ->
+                // DOCUNOTE-101 Stage 12: Screen -> Content coordinate conversion
+                val (contentX, contentY) = transformState.screenToContent(offset.x, offset.y)
+
                 if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 1] onTextDrag: $offset")
+                    Log.d("EditorCanvas", "[Stage 12] onTextDrag: screen=$offset, content=($contentX, $contentY), scale=${transformState.scale}")
                 }
                 val dpi = (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
                 val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
@@ -640,11 +692,13 @@ fun EditorCanvas(
                     viewport = tempRect,
                     dpi = dpi
                 )
+                // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
                 paragraphViewModel.updateSelection(
-                    screenX = offset.x,
-                    screenY = offset.y,
+                    screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
+                    screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
                     positionCalculator = editorDependencies.positionCalculator,
-                    viewportState = tempViewportState
+                    viewportState = tempViewportState,
+                    isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
                 )
             },
             onTextDragEnd = {
@@ -662,9 +716,11 @@ fun EditorCanvas(
                 // Hidden 상태로 전환하여 드래그 중 핸들 위치 업데이트 가능하도록 준비
             },
             onHandleDrag = { handleType, offset ->
-                // DOCUNOTE-48 Stage 3: 핸들 드래그 중
+                // DOCUNOTE-101 Stage 12: Screen -> Content coordinate conversion
+                val (contentX, contentY) = transformState.screenToContent(offset.x, offset.y)
+
                 if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[DOCUNOTE-48 Stage 3] onHandleDrag: handleType=$handleType, offset=$offset")
+                    Log.d("EditorCanvas", "[Stage 12] onHandleDrag: handleType=$handleType, screen=$offset, content=($contentX, $contentY)")
                 }
 
                 // ViewportState 생성 (PositionCalculator에 전달)
@@ -676,21 +732,24 @@ fun EditorCanvas(
                 )
 
                 // ParagraphViewModel의 핸들 업데이트 메서드 호출
+                // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
                 when (handleType) {
                     com.starpiece.docunote.presentation.compose.selection.HandleType.START -> {
                         paragraphViewModel.updateSelectionByStartHandle(
-                            screenX = offset.x,
-                            screenY = offset.y,
+                            screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
+                            screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
                             positionCalculator = editorDependencies.positionCalculator,
-                            viewportState = tempViewportState
+                            viewportState = tempViewportState,
+                            isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
                         )
                     }
                     com.starpiece.docunote.presentation.compose.selection.HandleType.END -> {
                         paragraphViewModel.updateSelectionByEndHandle(
-                            screenX = offset.x,
-                            screenY = offset.y,
+                            screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
+                            screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
                             positionCalculator = editorDependencies.positionCalculator,
-                            viewportState = tempViewportState
+                            viewportState = tempViewportState,
+                            isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
                         )
                     }
                 }
@@ -702,6 +761,12 @@ fun EditorCanvas(
                 }
                 // DOCUNOTE-48 Stage 6: 공통 함수 사용 (DRY 원칙)
                 showContextMenuForSelection()
+            },
+            // DOCUNOTE-101 Stage 7: ViewportManager 전달 (줌/패닝 제스처 처리용)
+            viewportManager = viewportManager,
+            onTransformChanged = {
+                // 줌/패닝 변경 시 재렌더링 트리거
+                renderingViewModel.triggerRender()
             },
             modifier = Modifier.zIndex(5f)
         )

@@ -5,104 +5,407 @@ import android.graphics.RectF
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.ViewportState
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.layout.model.Rectangle2D
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * 뷰포트 관리자
+ * Viewport Manager
  *
- * 책임:
- * - 현재 화면 영역(뷰포트) 관리
- * - Paragraph 가시성 판단
- * - 가시 Paragraph 목록 조회
+ * Responsibilities:
+ * - Manage current viewport (screen area)
+ * - Manage zoom/pan transform state (v1.1)
+ * - Determine Paragraph visibility
+ * - Query visible Paragraph list
  *
- * MVP Phase 1 간소화:
- * - 단순 Rect 교차 검사
- * - 순차 탐색 (공간 인덱싱 없음)
- * - 고정 DPI (160) 사용
+ * v1.1 Update (DOCUNOTE-101):
+ * - Added TransformState management via StateFlow
+ * - Added zoom(), pan(), resetTransform() methods
+ * - Added boundary constraints (MIN_SCALE ~ MAX_SCALE, content bounds)
+ * - Added captureViewportState() for ViewportState snapshot
+ * - Updated isVisible() to consider transform
  *
- * Phase 2+ 추가:
- * - 줌 레벨 고려
- * - 마진 추가 (viewport 외곽 영역도 일부 렌더링)
+ * MVP Phase 1:
+ * - Simple Rect intersection check
+ * - Sequential traversal (no spatial indexing)
+ * - Fixed DPI (160)
  *
- * Phase 3 최적화:
- * - R-Tree 공간 인덱싱
- * - 이진 탐색
- * - 실시간 DPI 변경 지원
+ * Phase 2+:
+ * - Zoom level consideration
+ * - Margin addition (render some area outside viewport)
  *
- * 사용 예:
+ * Phase 3 Optimization:
+ * - R-Tree spatial indexing
+ * - Binary search
+ * - Real-time DPI change support
+ *
+ * Usage Example:
  * ```kotlin
  * val viewportManager = ViewportManager()
  * viewportManager.setViewport(Rect(0, 0, screenWidth, screenHeight))
+ *
+ * // Apply zoom (pinch gesture)
+ * viewportManager.zoom(1.5f, pivotX = 500f, pivotY = 300f)
+ *
+ * // Apply pan (drag gesture)
+ * viewportManager.pan(deltaX = 100f, deltaY = 50f)
+ *
+ * // Get visible paragraphs (considers transform)
  * val visibleParagraphs = viewportManager.getVisibleParagraphs(document, layoutEngine)
+ *
+ * // Capture viewport state for PositionCalculator
+ * val viewportState = viewportManager.captureViewportState()
  * ```
  *
  * @see RenderingPipeline
  * @see TextRenderer
+ * @see TransformState
  */
 class ViewportManager {
 
-    // 현재 화면 영역 (픽셀 좌표)
+    // Current screen area (pixel coordinates)
     private var currentViewport: Rect = Rect(0, 0, 0, 0)
 
-    // 화면 DPI (MVP: 고정값, Phase 3: 동적)
+    // Screen DPI (MVP: fixed, Phase 3: dynamic)
     private val dpi: Float = CoordinateSystem.DEFAULT_DPI
 
+    // Transform state (v1.1: zoom/pan support)
+    private val _transformState = MutableStateFlow(TransformState.IDENTITY)
+
     /**
-     * 뷰포트 설정
+     * Transform state as observable StateFlow
      *
-     * 화면 영역을 업데이트합니다.
-     * 일반적으로 스크롤 시 호출됩니다.
+     * Observe this to react to zoom/pan changes in the UI layer.
      *
-     * @param viewport 화면 영역 (픽셀 좌표)
+     * Usage:
+     * ```kotlin
+     * viewportManager.transformState.collect { transform ->
+     *     // Update canvas rendering with new transform
+     *     canvas.scale(transform.scale, transform.scale)
+     *     canvas.translate(-transform.offsetX, -transform.offsetY)
+     * }
+     * ```
+     */
+    val transformState: StateFlow<TransformState> = _transformState.asStateFlow()
+
+    // Content bounds for boundary constraints (set by LayoutEngine)
+    private var contentWidth: Float = 0f
+    private var contentHeight: Float = 0f
+
+    // ==============================
+    // Viewport Management
+    // ==============================
+
+    /**
+     * Set viewport
      *
-     * MVP 간소화:
-     * - 단순 Rect 교체
-     * - 이벤트 발행 없음
+     * Updates the screen area.
+     * Typically called on scroll.
      *
-     * Phase 2+:
-     * - 뷰포트 변경 이벤트 발행
-     * - 줌 레벨 적용
-     * - 마진 영역 추가 (viewport 확장)
+     * @param viewport Screen area (pixel coordinates)
      */
     fun setViewport(viewport: Rect) {
         currentViewport = viewport
     }
 
     /**
-     * 현재 뷰포트 조회
+     * Get current viewport
      *
-     * @return 현재 화면 영역 (픽셀 좌표)
+     * @return Current screen area (pixel coordinates)
      */
     fun getViewport(): Rect = currentViewport
 
     /**
-     * 특정 영역이 화면에 보이는지 확인
+     * Set content bounds for boundary constraints
      *
-     * 주어진 EMU 좌표 영역이 현재 뷰포트와 교차하는지 판단합니다.
+     * Should be called when document layout changes.
+     * Used by constrainTransform() to prevent panning beyond content.
      *
-     * @param bounds EMU 좌표계 경계
-     * @return 가시 여부 (true: 화면에 보임, false: 화면 밖)
+     * @param width Content width in pixels
+     * @param height Content height in pixels
+     */
+    fun setContentBounds(width: Float, height: Float) {
+        contentWidth = width
+        contentHeight = height
+    }
+
+    /**
+     * Get content bounds
      *
-     * MVP 간소화:
-     * - 단순 교차 검사 (Rect.intersects)
-     * - 고정 DPI 사용
+     * @return Pair of (width, height) in pixels
+     */
+    fun getContentBounds(): Pair<Float, Float> = Pair(contentWidth, contentHeight)
+
+    // ==============================
+    // Transform Management (v1.1)
+    // ==============================
+
+    /**
+     * Update transform state directly
      *
-     * Phase 2+:
-     * - 줌 레벨 고려
-     * - 마진 영역 포함 (viewport 확장)
-     * - 부분 가시성 판단 (전체 vs 일부)
+     * Use this for batch updates or restoring saved state.
+     * For user gestures, prefer zoom() and pan() methods.
      *
-     * 주의:
-     * - EMU → Pixel 변환 후 교차 검사
-     * - 빈 bounds는 invisible로 처리
+     * @param transform New transform state
+     */
+    fun updateTransform(transform: TransformState) {
+        _transformState.value = constrainTransform(transform)
+    }
+
+    /**
+     * Get current transform state (snapshot)
+     *
+     * @return Current TransformState
+     */
+    fun getCurrentTransform(): TransformState = _transformState.value
+
+    /**
+     * Apply zoom transformation
+     *
+     * Zooms around a pivot point (usually the center of the pinch gesture).
+     * The pivot point remains stationary on screen during the zoom.
+     *
+     * Scale is constrained to [MIN_SCALE, MAX_SCALE] (0.25x ~ 4.0x).
+     * Offset is constrained to keep content within bounds.
+     *
+     * @param factor Zoom factor (e.g., 1.5 = 150% of current zoom)
+     * @param pivotX Zoom center X coordinate (screen pixels)
+     * @param pivotY Zoom center Y coordinate (screen pixels)
+     *
+     * Usage:
+     * ```kotlin
+     * // Double the zoom, centered at (500, 300)
+     * viewportManager.zoom(factor = 2.0f, pivotX = 500f, pivotY = 300f)
+     * ```
+     */
+    fun zoom(factor: Float, pivotX: Float, pivotY: Float) {
+        val current = _transformState.value
+        val newTransform = current.zoom(factor, pivotX, pivotY)
+        _transformState.value = constrainTransform(newTransform)
+    }
+
+    /**
+     * Apply pan transformation
+     *
+     * Moves the content offset by the specified delta.
+     * Positive delta moves the viewport (shows content that was to the left/top).
+     *
+     * Offset is constrained to keep content within bounds.
+     *
+     * @param deltaX X direction movement (content pixels)
+     * @param deltaY Y direction movement (content pixels)
+     *
+     * Usage:
+     * ```kotlin
+     * // Pan right by 100 pixels, down by 50 pixels
+     * viewportManager.pan(deltaX = 100f, deltaY = 50f)
+     * ```
+     */
+    fun pan(deltaX: Float, deltaY: Float) {
+        val current = _transformState.value
+        val newTransform = current.pan(deltaX, deltaY)
+        _transformState.value = constrainTransform(newTransform)
+    }
+
+    /**
+     * Reset to identity transform
+     *
+     * Returns to default state (100% zoom, no offset).
+     *
+     * Usage:
+     * ```kotlin
+     * // Reset after user double-taps
+     * viewportManager.resetTransform()
+     * ```
+     */
+    fun resetTransform() {
+        _transformState.value = TransformState.IDENTITY
+    }
+
+    /**
+     * Constrain transform to valid bounds
+     *
+     * Ensures:
+     * - Scale is within [MIN_SCALE, MAX_SCALE]
+     * - Offset keeps content visible (doesn't pan beyond bounds)
+     *
+     * @param transform Transform to constrain
+     * @return Constrained transform
+     */
+    private fun constrainTransform(transform: TransformState): TransformState {
+        // Scale is already constrained by TransformState.zoom()
+        // Here we constrain the offset to keep content within bounds
+
+        if (contentWidth <= 0f || contentHeight <= 0f) {
+            // No content bounds set, return as-is
+            return transform
+        }
+
+        if (currentViewport.isEmpty) {
+            // No viewport set, return as-is
+            return transform
+        }
+
+        return transform.constrainToBounds(
+            contentWidth = contentWidth,
+            contentHeight = contentHeight,
+            viewportWidth = currentViewport.width().toFloat(),
+            viewportHeight = currentViewport.height().toFloat()
+        )
+    }
+
+    // ==============================
+    // ViewportState Capture (v1.1)
+    // ==============================
+
+    /**
+     * Capture current viewport state
+     *
+     * Creates an immutable snapshot of the current viewport and transform.
+     * Use this for passing to PositionCalculator methods.
+     *
+     * @return ViewportState snapshot
+     * @throws IllegalStateException if viewport is empty
+     *
+     * Usage:
+     * ```kotlin
+     * val viewportState = viewportManager.captureViewportState()
+     * val screenCoord = positionCalculator.documentToScreenPixelWithTransform(
+     *     emuX, emuY, viewportState.toTransformState()
+     * )
+     * ```
+     */
+    fun captureViewportState(): ViewportState {
+        check(!currentViewport.isEmpty) {
+            "Cannot capture viewport state: viewport is empty"
+        }
+
+        val transform = _transformState.value
+        return ViewportState(
+            viewport = Rectangle2D.from(currentViewport),
+            dpi = dpi,
+            scale = transform.scale,
+            offsetX = transform.offsetX,
+            offsetY = transform.offsetY
+        )
+    }
+
+    /**
+     * Get the content area visible through the viewport
+     *
+     * Takes zoom and pan into account.
+     * Returns the area in content space that is visible on screen.
+     *
+     * @return Rectangle2D representing visible content area
+     *
+     * Usage:
+     * ```kotlin
+     * val contentArea = viewportManager.getContentViewport()
+     * // contentArea.left/top is the content offset
+     * // contentArea.width/height is the visible size at current zoom
+     * ```
+     */
+    fun getContentViewport(): Rectangle2D {
+        val transform = _transformState.value
+        val viewportWidth = currentViewport.width().toFloat()
+        val viewportHeight = currentViewport.height().toFloat()
+
+        val contentWidth = viewportWidth / transform.scale
+        val contentHeight = viewportHeight / transform.scale
+
+        return Rectangle2D(
+            left = transform.offsetX,
+            top = transform.offsetY,
+            right = transform.offsetX + contentWidth,
+            bottom = transform.offsetY + contentHeight
+        )
+    }
+
+    /**
+     * Get transformed viewport as RectF
+     *
+     * Returns the viewport in screen coordinates (same as currentViewport).
+     * This is useful for Canvas clipping.
+     *
+     * @return RectF representing screen viewport
+     */
+    fun getTransformedViewport(): RectF {
+        return RectF(
+            currentViewport.left.toFloat(),
+            currentViewport.top.toFloat(),
+            currentViewport.right.toFloat(),
+            currentViewport.bottom.toFloat()
+        )
+    }
+
+    // ==============================
+    // Visibility Check
+    // ==============================
+
+    /**
+     * Check if a given area is visible on screen
+     *
+     * Determines if the given EMU coordinate area intersects with the current viewport.
+     * Transform (zoom/pan) is taken into account.
+     *
+     * v1.1 Update:
+     * - Added transform consideration (zoom/pan)
+     * - Converts EMU -> Content Space -> Screen Space
+     *
+     * Algorithm:
+     * 1. Convert EMU bounds to content pixels
+     * 2. Apply transform to get screen coordinates
+     * 3. Check intersection with viewport
+     *
+     * @param bounds EMU coordinate bounds
+     * @return true if visible, false if outside viewport
      */
     fun isVisible(bounds: RectEMU): Boolean {
-        // 빈 영역은 invisible
+        // Empty bounds are invisible
         if (bounds.isEmpty()) {
             return false
         }
 
-        // EMU → Pixel 변환
+        // EMU -> Content pixel conversion
+        val contentLeft = CoordinateSystem.emuToPixel(bounds.left, dpi)
+        val contentTop = CoordinateSystem.emuToPixel(bounds.top, dpi)
+        val contentRight = CoordinateSystem.emuToPixel(bounds.right, dpi)
+        val contentBottom = CoordinateSystem.emuToPixel(bounds.bottom, dpi)
+
+        // Apply transform (Content -> Screen)
+        val transform = _transformState.value
+        val (screenLeft, screenTop) = transform.contentToScreen(contentLeft, contentTop)
+        val (screenRight, screenBottom) = transform.contentToScreen(contentRight, contentBottom)
+
+        // Check intersection with viewport
+        return currentViewport.intersects(
+            screenLeft.toInt(),
+            screenTop.toInt(),
+            screenRight.toInt(),
+            screenBottom.toInt()
+        )
+    }
+
+    /**
+     * Check if a given area is visible (without transform)
+     *
+     * Legacy method for backward compatibility.
+     * Does not consider zoom/pan transform.
+     *
+     * @param bounds EMU coordinate bounds
+     * @return true if visible without transform, false otherwise
+     */
+    fun isVisibleWithoutTransform(bounds: RectEMU): Boolean {
+        // Empty bounds are invisible
+        if (bounds.isEmpty()) {
+            return false
+        }
+
+        // EMU -> Pixel conversion (no transform)
         val left = CoordinateSystem.emuToPixel(bounds.left, dpi)
         val top = CoordinateSystem.emuToPixel(bounds.top, dpi)
         val right = CoordinateSystem.emuToPixel(bounds.right, dpi)
@@ -110,7 +413,7 @@ class ViewportManager {
 
         val boundsPixel = RectF(left, top, right, bottom)
 
-        // 뷰포트와 교차 여부 확인
+        // Check intersection with viewport
         return currentViewport.intersects(
             boundsPixel.left.toInt(),
             boundsPixel.top.toInt(),
@@ -119,29 +422,26 @@ class ViewportManager {
         )
     }
 
+    // ==============================
+    // Paragraph Visibility
+    // ==============================
+
     /**
-     * 가시 Paragraph 목록 조회
+     * Get list of visible Paragraphs
      *
-     * 문서에서 현재 화면에 보이는 모든 Paragraph를 찾아 반환합니다.
-     * RenderingPipeline에서 렌더링할 Paragraph를 결정하는 데 사용됩니다.
+     * Finds all Paragraphs visible on screen (considering transform).
+     * Used by RenderingPipeline to determine which Paragraphs to render.
      *
-     * @param document 대상 문서
-     * @param getParagraphBounds Paragraph bounds 조회 함수 (LayoutEngine 대용)
-     * @return 화면에 보이는 Paragraph 목록
+     * v1.1 Update:
+     * - Uses isVisible() which now considers transform
      *
-     * MVP 간소화:
-     * - 순차 탐색 (O(n))
-     * - 모든 Section, 모든 Paragraph 검사
-     * - 레이아웃 미계산 Paragraph는 스킵
+     * @param document Target document
+     * @param getParagraphBounds Function to get Paragraph bounds (LayoutEngine)
+     * @return List of visible Paragraphs
      *
-     * Phase 3 최적화:
-     * - 공간 인덱싱 (R-Tree) 사용 → O(log n)
-     * - 이진 탐색 (Y 좌표 기준)
-     * - 캐싱 (viewport 변경 시에만 재계산)
-     *
-     * 주의:
-     * - getParagraphBounds가 RectEMU.empty()를 반환하면 해당 Paragraph는 스킵
-     * - 반환 순서는 문서 순서와 동일 (Section → Paragraph 순)
+     * Note:
+     * - Paragraphs with empty bounds are skipped
+     * - Return order matches document order (Section -> Paragraph)
      */
     fun getVisibleParagraphs(
         document: Document,
@@ -149,19 +449,19 @@ class ViewportManager {
     ): List<Paragraph> {
         val visibleParagraphs = mutableListOf<Paragraph>()
 
-        // 모든 Section 순회
+        // Traverse all Sections
         for (section in document.sections) {
-            // 각 Section의 모든 Paragraph 순회
+            // Traverse all Paragraphs in Section
             for (paragraph in section.paragraphs) {
-                // Paragraph bounds 조회
+                // Get Paragraph bounds
                 val bounds = getParagraphBounds(paragraph)
 
-                // 레이아웃 미계산 시 스킵
+                // Skip if layout not calculated
                 if (bounds.isEmpty()) {
                     continue
                 }
 
-                // 가시성 확인
+                // Check visibility (considers transform)
                 if (isVisible(bounds)) {
                     visibleParagraphs.add(paragraph)
                 }
@@ -171,17 +471,28 @@ class ViewportManager {
         return visibleParagraphs
     }
 
+    // ==============================
+    // Utility Methods
+    // ==============================
+
     /**
-     * 뷰포트 크기 반환
+     * Get viewport size
      *
-     * @return 화면 크기 (너비, 높이) in pixels
+     * @return Pair of (width, height) in pixels
      */
     fun getViewportSize(): Pair<Int, Int> {
         return Pair(currentViewport.width(), currentViewport.height())
     }
 
     /**
-     * 뷰포트가 빈 영역인지 확인
+     * Get current DPI
+     *
+     * @return DPI value
+     */
+    fun getDpi(): Float = dpi
+
+    /**
+     * Check if viewport is empty
      *
      * @return true if empty, false otherwise
      */
@@ -190,13 +501,36 @@ class ViewportManager {
     }
 
     /**
-     * 뷰포트 리셋 (0, 0, 0, 0)
+     * Check if any transform is applied
      *
-     * 용도:
-     * - Activity 일시 정지 시
-     * - 문서 닫기 시
+     * @return true if scale != 1.0 or any offset != 0
+     */
+    fun hasTransform(): Boolean {
+        return !_transformState.value.isIdentity()
+    }
+
+    /**
+     * Reset viewport and transform
+     *
+     * Resets viewport to (0, 0, 0, 0) and transform to identity.
+     *
+     * Use cases:
+     * - Activity pause
+     * - Document close
      */
     fun reset() {
+        currentViewport = Rect(0, 0, 0, 0)
+        _transformState.value = TransformState.IDENTITY
+        contentWidth = 0f
+        contentHeight = 0f
+    }
+
+    /**
+     * Reset viewport only (keep transform)
+     *
+     * Legacy method for backward compatibility.
+     */
+    fun resetViewport() {
         currentViewport = Rect(0, 0, 0, 0)
     }
 }

@@ -6,6 +6,7 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.domain.layout.TransformState
 
 /**
  * 손글씨 제스처 핸들러 (Compose PointerInput 기반)
@@ -41,11 +42,14 @@ import com.starpiece.docunote.domain.layout.PositionCalculator
  * - Stage 11 (현재): 기본 손글씨 처리 (스타일러스, 터치)
  * - Stage 12: 지우개 처리 (DrawingElement 삭제)
  * - Stage 13+: 속도 기반 필압 시뮬레이션 (터치용)
+ * - DOCUNOTE-101 Stage 16: Transform 적용 (Screen -> Content 변환)
  *
  * @param positionCalculator 화면 좌표 → EMU 좌표 변환기
+ * @param transformStateProvider 현재 TransformState를 제공하는 람다 (Screen -> Content 변환용)
  */
 class HandwritingGestureHandler(
-    private val positionCalculator: PositionCalculator
+    private val positionCalculator: PositionCalculator,
+    private val transformStateProvider: () -> TransformState = { TransformState.IDENTITY }
 ) {
     companion object {
         private const val TAG = "HandwritingGestureHandler"
@@ -63,6 +67,20 @@ class HandwritingGestureHandler(
      * - **타임스탬프**: System.currentTimeMillis()
      * - **EMU 변환**: positionCalculator.screenToDocumentEMU()
      *
+     * ## 좌표 변환 흐름 (DOCUNOTE-101 Stage 16)
+     *
+     * ```
+     * Screen Space (터치 좌표)
+     *     |
+     *     | TransformState.screenToContent() (줌/패닝 역변환)
+     *     v
+     * Content Space (스케일 1.0 기준 좌표)
+     *     |
+     *     | PositionCalculator.screenToDocumentEMU()
+     *     v
+     * Document Space (EMU 좌표)
+     * ```
+     *
      * @param change PointerInputChange
      * @return StrokePoint (EMU 좌표)
      */
@@ -71,8 +89,12 @@ class HandwritingGestureHandler(
         val screenY = change.position.y
         val pressure = change.pressure.coerceIn(0.0f, 1.0f)
 
-        // 화면 좌표 → EMU 좌표 변환
-        val coord = positionCalculator.screenToDocumentEMU(screenX, screenY)
+        // DOCUNOTE-101 Stage 16: Screen -> Content 변환 (줌/패닝 역변환)
+        val transformState = transformStateProvider()
+        val (contentX, contentY) = transformState.screenToContent(screenX, screenY)
+
+        // Content 좌표 → EMU 좌표 변환
+        val coord = positionCalculator.screenToDocumentEMU(contentX, contentY)
 
         return StrokePoint(
             x = coord.x_EMU,

@@ -9,6 +9,7 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
+import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.rendering.TextRenderer
 import com.starpiece.docunote.presentation.rendering.ViewportManager
@@ -25,6 +26,11 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  * Phase 2 기존 렌더링 로직 래핑:
  * - RenderingPipeline.renderPageBackground()
  * - RenderingPipeline.renderParagraph()
+ *
+ * v1.1 Update (DOCUNOTE-101 Stage 6):
+ * - Added Transform support via render(canvas, viewport, dpi, transformState)
+ * - Canvas.save/scale/translate/restore pattern for zoom/pan
+ * - Backward compatible: render(canvas, viewport, dpi) delegates with IDENTITY
  *
  * 최적화:
  * - ViewportManager로 가시 영역 Paragraph만 렌더링
@@ -47,6 +53,9 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  *     getParagraphBounds = { paragraph -> layoutEngine.getParagraphBounds(paragraph) }
  * )
  * layerManager.addLayer(textLayer)
+ *
+ * // With transform (v1.1)
+ * textLayer.render(canvas, viewport, dpi, transformState)
  * ```
  *
  * @property document 렌더링할 Document
@@ -89,21 +98,54 @@ class TextLayer(
     }
 
     /**
-     * 레이어 렌더링
+     * 레이어 렌더링 (Legacy - without Transform)
      *
      * RenderingPipeline.renderDocumentOnly()에서 텍스트 렌더링 부분을 이전.
+     * Delegates to render(canvas, viewport, dpi, TransformState.IDENTITY).
      *
      * @param canvas Android Canvas 객체
      * @param viewport 가시 영역 (픽셀 좌표)
      * @param dpi 화면 DPI (EMU → Pixel 변환용)
      */
     override fun render(canvas: Canvas, viewport: Rect, dpi: Float) {
+        render(canvas, viewport, dpi, TransformState.IDENTITY)
+    }
+
+    /**
+     * 레이어 렌더링 (with Transform support)
+     *
+     * v1.1 Update (DOCUNOTE-101 Stage 6):
+     * - Added TransformState parameter for zoom/pan support
+     * - Applies Canvas.save/scale/translate/restore pattern
+     *
+     * @param canvas Android Canvas 객체
+     * @param viewport 가시 영역 (픽셀 좌표)
+     * @param dpi 화면 DPI (EMU → Pixel 변환용)
+     * @param transformState Transform state for zoom/pan
+     *
+     * Transform 적용 순서:
+     * 1. canvas.save()
+     * 2. canvas.scale(transformState.scale, transformState.scale)
+     * 3. canvas.translate(-transformState.offsetX, -transformState.offsetY)
+     * 4. 콘텐츠 렌더링 (Content 좌표계)
+     * 5. canvas.restore()
+     */
+    override fun render(canvas: Canvas, viewport: Rect, dpi: Float, transformState: TransformState) {
         if (!isVisible) {
             Log.d(TAG, "render() - layer not visible, skipping")
             return
         }
 
         try {
+            // Apply transform if not identity
+            val hasTransform = !transformState.isIdentity()
+            if (hasTransform) {
+                canvas.save()
+                canvas.scale(transformState.scale, transformState.scale)
+                canvas.translate(-transformState.offsetX, -transformState.offsetY)
+                Log.d(TAG, "render() - applied transform: scale=${transformState.scale}, offset=(${transformState.offsetX}, ${transformState.offsetY})")
+            }
+
             // 1. 용지 배경 렌더링
             renderPageBackground(canvas)
 
@@ -122,6 +164,11 @@ class TextLayer(
                 }
 
                 renderParagraph(canvas, paragraph, bounds)
+            }
+
+            // Restore canvas if transform was applied
+            if (hasTransform) {
+                canvas.restore()
             }
 
             // 4. Dirty 플래그 초기화

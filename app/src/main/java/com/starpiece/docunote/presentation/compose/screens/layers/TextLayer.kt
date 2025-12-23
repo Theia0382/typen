@@ -159,19 +159,24 @@ fun TextLayer(
                     "cursorPosition=$cursorPosition")
             }
 
-            renderingViewModel.renderingPipeline.renderDocumentOnly(
+            // DOCUNOTE-101 Stage 8: Apply TransformState for zoom/pan support
+            // Get current transform from ViewportManager via RenderingPipeline
+            val transformState = renderingViewModel.renderingPipeline.getCurrentTransform()
+            renderingViewModel.renderingPipeline.renderDocumentOnlyWithTransform(
                 nativeCanvas,
                 document,
                 getParagraphBounds,
+                transformState,
                 editorState.selection,
                 composingText = textInputViewState.value?.composingText ?: "",
                 composingPosition = cursorPosition.takeIf { textInputViewState.value?.composingText?.isNotEmpty() == true }
             )
 
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "[Task 1.3] RenderingPipeline.renderDocumentOnly() called")
+                Log.d(TAG, "[Task 1.3] RenderingPipeline.renderDocumentOnlyWithTransform() called")
                 Log.d(TAG, "  - document sections: ${document.sections.size}")
                 Log.d(TAG, "  - selection: ${editorState.selection}")
+                Log.d(TAG, "  - transform: scale=${transformState.scale}, offset=(${transformState.offsetX}, ${transformState.offsetY})")
             }
 
             val renderTime = System.nanoTime() - renderStartTime

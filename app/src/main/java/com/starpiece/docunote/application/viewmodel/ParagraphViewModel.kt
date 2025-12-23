@@ -382,21 +382,26 @@ class ParagraphViewModel(
      * 터치 위치에서 단어 선택을 시작합니다.
      * 이는 EditorViewModel의 startSelection 로직을 위임합니다.
      *
-     * @param screenX 화면 X 좌표
-     * @param screenY 화면 Y 좌표
+     * **DOCUNOTE-101 Stage 22**: isContentCoordinate 파라미터 추가
+     *
+     * @param screenX 화면 X 좌표 (또는 Content X 좌표, isContentCoordinate에 따라)
+     * @param screenY 화면 Y 좌표 (또는 Content Y 좌표, isContentCoordinate에 따라)
      * @param positionCalculator 좌표 변환기
      * @param viewportState 뷰포트 상태
+     * @param isContentCoordinate true이면 screenX/screenY가 이미 Content 좌표임 (기본값: false)
      */
     fun startSelection(
         screenX: Float,
         screenY: Float,
         positionCalculator: PositionCalculator,
-        viewportState: ViewportState
+        viewportState: ViewportState,
+        isContentCoordinate: Boolean = false
     ) {
         viewModelScope.launch {
             try {
                 // 1. 터치 좌표 → HitTestResult 변환
-                val result = positionCalculator.hitTest(screenX, screenY, viewportState)
+                // DOCUNOTE-101 Stage 22: isContentCoordinate 전달
+                val result = positionCalculator.hitTest(screenX, screenY, viewportState, isContentCoordinate)
 
                 when (result) {
                     is com.starpiece.docunote.domain.layout.HitTestResult.Success -> {
@@ -449,21 +454,26 @@ class ParagraphViewModel(
      *
      * 드래그 중 선택 영역을 확장합니다.
      *
-     * @param screenX 화면 X 좌표
-     * @param screenY 화면 Y 좌표
+     * **DOCUNOTE-101 Stage 22**: isContentCoordinate 파라미터 추가
+     *
+     * @param screenX 화면 X 좌표 (또는 Content X 좌표, isContentCoordinate에 따라)
+     * @param screenY 화면 Y 좌표 (또는 Content Y 좌표, isContentCoordinate에 따라)
      * @param positionCalculator 좌표 변환기
      * @param viewportState 뷰포트 상태
+     * @param isContentCoordinate true이면 screenX/screenY가 이미 Content 좌표임 (기본값: false)
      */
     fun updateSelection(
         screenX: Float,
         screenY: Float,
         positionCalculator: PositionCalculator,
-        viewportState: ViewportState
+        viewportState: ViewportState,
+        isContentCoordinate: Boolean = false
     ) {
         viewModelScope.launch {
             try {
                 // 1. 터치 좌표 → HitTestResult 변환
-                val result = positionCalculator.hitTest(screenX, screenY, viewportState)
+                // DOCUNOTE-101 Stage 22: isContentCoordinate 전달
+                val result = positionCalculator.hitTest(screenX, screenY, viewportState, isContentCoordinate)
 
                 when (result) {
                     is com.starpiece.docunote.domain.layout.HitTestResult.Success -> {
@@ -569,21 +579,26 @@ class ParagraphViewModel(
      * 3. 새 시작 < 현재 끝: 정상 선택 업데이트
      * 4. 새 시작 >= 현재 끝: 핸들 swap (시작 <-> 끝 교체)
      *
-     * @param screenX 화면 X 좌표
-     * @param screenY 화면 Y 좌표
+     * **DOCUNOTE-101 Stage 22**: isContentCoordinate 파라미터 추가
+     *
+     * @param screenX 화면 X 좌표 (또는 Content X 좌표, isContentCoordinate에 따라)
+     * @param screenY 화면 Y 좌표 (또는 Content Y 좌표, isContentCoordinate에 따라)
      * @param positionCalculator 좌표 변환기
      * @param viewportState 뷰포트 상태
+     * @param isContentCoordinate true이면 screenX/screenY가 이미 Content 좌표임 (기본값: false)
      */
     fun updateSelectionByStartHandle(
         screenX: Float,
         screenY: Float,
         positionCalculator: PositionCalculator,
-        viewportState: ViewportState
+        viewportState: ViewportState,
+        isContentCoordinate: Boolean = false
     ) {
         viewModelScope.launch {
             try {
                 // 1. 터치 좌표 → HitTestResult 변환
-                val result = positionCalculator.hitTest(screenX, screenY, viewportState)
+                // DOCUNOTE-101 Stage 22: isContentCoordinate 전달
+                val result = positionCalculator.hitTest(screenX, screenY, viewportState, isContentCoordinate)
 
                 when (result) {
                     is com.starpiece.docunote.domain.layout.HitTestResult.Success -> {
@@ -654,21 +669,26 @@ class ParagraphViewModel(
      * 3. 현재 시작 < 새 끝: 정상 선택 업데이트
      * 4. 현재 시작 >= 새 끝: 핸들 swap (시작 <-> 끝 교체)
      *
-     * @param screenX 화면 X 좌표
-     * @param screenY 화면 Y 좌표
+     * **DOCUNOTE-101 Stage 22**: isContentCoordinate 파라미터 추가
+     *
+     * @param screenX 화면 X 좌표 (또는 Content X 좌표, isContentCoordinate에 따라)
+     * @param screenY 화면 Y 좌표 (또는 Content Y 좌표, isContentCoordinate에 따라)
      * @param positionCalculator 좌표 변환기
      * @param viewportState 뷰포트 상태
+     * @param isContentCoordinate true이면 screenX/screenY가 이미 Content 좌표임 (기본값: false)
      */
     fun updateSelectionByEndHandle(
         screenX: Float,
         screenY: Float,
         positionCalculator: PositionCalculator,
-        viewportState: ViewportState
+        viewportState: ViewportState,
+        isContentCoordinate: Boolean = false
     ) {
         viewModelScope.launch {
             try {
                 // 1. 터치 좌표 → HitTestResult 변환
-                val result = positionCalculator.hitTest(screenX, screenY, viewportState)
+                // DOCUNOTE-101 Stage 22: isContentCoordinate 전달
+                val result = positionCalculator.hitTest(screenX, screenY, viewportState, isContentCoordinate)
 
                 when (result) {
                     is com.starpiece.docunote.domain.layout.HitTestResult.Success -> {

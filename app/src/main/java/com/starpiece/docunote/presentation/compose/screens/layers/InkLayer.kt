@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.layout.TransformState
 
 /**
  * InkLayer Composable - 손글씨 렌더링 레이어 (DOCUNOTE-50 Stage 14)
@@ -50,9 +51,18 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
  *   └─ Canvas를 사용한 간단한 렌더링
  * ```
  *
+ * DOCUNOTE-101 Stage 11 -> Stage 17 -> Stage 24:
+ * - Stage 11: TransformState 파라미터 추가
+ * - Stage 17: liveStroke Canvas Transform 제거 (Stage 16에서 입력이 Content 좌표로 저장됨)
+ * - Stage 24: liveStroke Canvas Transform 적용 (Content -> Screen 변환 필요)
+ *   - Stage 17은 잘못된 수정이었음: Content 좌표를 Screen Canvas에 직접 렌더링했기 때문
+ *   - 올바른 방식: Canvas Transform (translate + scale) 적용
+ * - 지우개 커서는 Screen 좌표이므로 Transform 미적용
+ *
  * @param liveStroke 실시간 그리는 스트로크 (UnifiedGestureLayer 상태)
  * @param eraserPosition 지우개 커서 위치 (UnifiedGestureLayer 상태)
  * @param currentPenConfig 현재 펜 설정 (penType, color, width)
+ * @param transformState 줌/패닝 변환 상태 (DOCUNOTE-101 Stage 11)
  * @param modifier Compose Modifier
  *
  * @see com.starpiece.docunote.presentation.compose.screens.layers.UnifiedGestureLayer 입력 처리
@@ -63,6 +73,7 @@ fun InkLayer(
     liveStroke: androidx.ink.strokes.Stroke?,
     eraserPosition: androidx.compose.ui.geometry.Offset?,
     currentPenConfig: com.starpiece.docunote.domain.handwriting.model.PenConfig,
+    transformState: TransformState = TransformState.IDENTITY,
     modifier: Modifier = Modifier
 ) {
     // DPI 계산 (지우개 반경 렌더링용)
@@ -84,18 +95,33 @@ fun InkLayer(
         ) {
             val canvas = drawContext.canvas.nativeCanvas
 
-            // Stage 14: 실시간 스트로크만 렌더링 (펜 모드)
+            // DOCUNOTE-101 Stage 24: liveStroke 렌더링 (Canvas Transform 적용)
+            // - Stage 16에서 손글씨 입력이 Content 좌표로 저장됨
+            // - liveStroke의 좌표가 Content 좌표이므로 Canvas Transform 필요
+            // - Content -> Screen 변환: screenX = (contentX - offsetX) * scale
             // - 완성된 스트로크는 RenderingPipeline이 담당
             if (currentPenConfig.penType != PenType.ERASER && liveStroke != null) {
+                // Canvas Transform 적용: Content -> Screen 변환
+                canvas.save()
+                canvas.translate(
+                    -transformState.offsetX * transformState.scale,
+                    -transformState.offsetY * transformState.scale
+                )
+                canvas.scale(transformState.scale, transformState.scale)
+
                 renderer.draw(canvas, liveStroke, identityTransform)
 
+                canvas.restore()
+
                 if (BuildConfig.DEBUG) {
-                    Log.v("InkLayer", "[Stage 14] Rendered live stroke")
+                    Log.v("InkLayer", "[Stage 24] Rendered live stroke with transform " +
+                            "(scale=${transformState.scale}, offset=${transformState.offsetX},${transformState.offsetY})")
                 }
             }
 
             // Stage 14: 지우개 커서 렌더링 (지우개 모드)
-            // - Compose Canvas의 drawCircle을 사용한 간단한 원형 커서
+            // DOCUNOTE-101 Stage 11: 지우개 커서는 Screen 좌표이므로 Transform 미적용
+            // - 사용자 터치 위치에 항상 커서 표시
             if (currentPenConfig.penType == PenType.ERASER && eraserPosition != null) {
                 drawCircle(
                     color = androidx.compose.ui.graphics.Color.Gray.copy(alpha = 0.5f),

@@ -1,7 +1,9 @@
 package com.starpiece.docunote.domain.layout
 
+import android.graphics.RectF
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.layout.model.PageInfo
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
@@ -151,4 +153,88 @@ interface LayoutEngine {
         startOffset: Int,
         endOffset: Int
     ): RectEMU?
+
+    // ========================================================================
+    // Page Model Methods (v1.1 - DOCUNOTE-101)
+    // ========================================================================
+
+    /**
+     * Get all pages in the document
+     *
+     * Returns a list of PageInfo objects representing each page in the document.
+     * Pages are calculated based on PageSettings (pageHeight, margins) from each Section.
+     *
+     * v1.1 (DOCUNOTE-101): New method for multi-page document support.
+     *
+     * @return List of PageInfo objects, empty if layout not calculated
+     *
+     * Usage:
+     * ```kotlin
+     * val pages = layoutEngine.getPages()
+     * for (page in pages) {
+     *     println("Page ${page.pageNumber}: ${page.paragraphs.size} paragraphs")
+     * }
+     * ```
+     *
+     * @see PageInfo
+     */
+    fun getPages(): List<PageInfo> = emptyList()
+
+    /**
+     * Get the page containing a specific Y coordinate
+     *
+     * Finds which page contains the given document Y coordinate (EMU).
+     *
+     * v1.1 (DOCUNOTE-101): New method for page navigation.
+     *
+     * @param y Document Y coordinate (EMU)
+     * @return PageInfo for the page containing y, or null if y is out of bounds
+     *
+     * Usage:
+     * ```kotlin
+     * val cursorY = 5_000_000 // EMU
+     * val page = layoutEngine.getPageForY(cursorY)
+     * if (page != null) {
+     *     println("Cursor is on page ${page.pageNumber}")
+     * }
+     * ```
+     */
+    fun getPageForY(y: Int): PageInfo? = null
+
+    /**
+     * Get pages visible within the current viewport
+     *
+     * Returns a list of PageInfo objects that intersect with the given viewport.
+     * Used for efficient rendering (only render visible pages).
+     *
+     * v1.1 (DOCUNOTE-101): New method for viewport-based page culling.
+     *
+     * @param viewport Visible area in content pixels (after reverse transform)
+     * @return List of PageInfo objects visible in the viewport
+     *
+     * Usage:
+     * ```kotlin
+     * val viewportState = viewportManager.captureViewportState()
+     * val contentViewport = viewportState.getContentViewport()
+     * val visiblePages = layoutEngine.getVisiblePages(RectF(
+     *     contentViewport.left,
+     *     contentViewport.top,
+     *     contentViewport.right,
+     *     contentViewport.bottom
+     * ))
+     * for (page in visiblePages) {
+     *     renderPage(page)
+     * }
+     * ```
+     */
+    fun getVisiblePages(viewport: RectF): List<PageInfo> = emptyList()
+
+    /**
+     * Get total number of pages in the document
+     *
+     * v1.1 (DOCUNOTE-101): New method for page count display.
+     *
+     * @return Total page count, 0 if layout not calculated
+     */
+    fun getPageCount(): Int = 0
 }

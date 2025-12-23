@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.document.model.DrawingElement
 import com.starpiece.docunote.domain.handwriting.model.Stroke
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
 
 /**
@@ -23,6 +24,11 @@ import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRend
  * - MainEditorView.renderLiveStroke() 로직 이전
  * - ViewportManager와 통합 (화면 밖 DrawingElement 스킵)
  *
+ * v1.1 Update (DOCUNOTE-101 Stage 6):
+ * - Added Transform support via render(canvas, viewport, dpi, transformState)
+ * - Canvas.save/scale/translate/restore pattern for zoom/pan
+ * - Backward compatible: render(canvas, viewport, dpi) delegates with IDENTITY
+ *
  * 최적화:
  * - DrawingElement.bounds와 viewport 교차 검사
  * - 실시간 스트로크 캐싱 안 함 (동적 변화)
@@ -36,6 +42,9 @@ import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRend
  *     getCurrentStroke = { strokeEngine.getCurrentStroke() }
  * )
  * layerManager.addLayer(handwritingLayer)
+ *
+ * // With transform (v1.1)
+ * handwritingLayer.render(canvas, viewport, dpi, transformState)
  * ```
  *
  * @property document 렌더링할 Document
@@ -61,27 +70,65 @@ class HandwritingLayer(
     private var isDirty: Boolean = true
 
     /**
-     * 레이어 렌더링
+     * 레이어 렌더링 (Legacy - without Transform)
      *
      * RenderingPipeline.renderHandwritingLayer()와
      * MainEditorView.renderLiveStroke()에서 로직 이전.
+     * Delegates to render(canvas, viewport, dpi, TransformState.IDENTITY).
      *
      * @param canvas Android Canvas 객체
      * @param viewport 가시 영역 (픽셀 좌표)
      * @param dpi 화면 DPI (EMU → Pixel 변환용)
      */
     override fun render(canvas: Canvas, viewport: Rect, dpi: Float) {
+        render(canvas, viewport, dpi, TransformState.IDENTITY)
+    }
+
+    /**
+     * 레이어 렌더링 (with Transform support)
+     *
+     * v1.1 Update (DOCUNOTE-101 Stage 6):
+     * - Added TransformState parameter for zoom/pan support
+     * - Applies Canvas.save/scale/translate/restore pattern
+     *
+     * @param canvas Android Canvas 객체
+     * @param viewport 가시 영역 (픽셀 좌표)
+     * @param dpi 화면 DPI (EMU → Pixel 변환용)
+     * @param transformState Transform state for zoom/pan
+     *
+     * Transform 적용 순서:
+     * 1. canvas.save()
+     * 2. canvas.scale(transformState.scale, transformState.scale)
+     * 3. canvas.translate(-transformState.offsetX, -transformState.offsetY)
+     * 4. 콘텐츠 렌더링 (Content 좌표계)
+     * 5. canvas.restore()
+     */
+    override fun render(canvas: Canvas, viewport: Rect, dpi: Float, transformState: TransformState) {
         if (!isVisible) {
             Log.d(TAG, "render() - layer not visible, skipping")
             return
         }
 
         try {
+            // Apply transform if not identity
+            val hasTransform = !transformState.isIdentity()
+            if (hasTransform) {
+                canvas.save()
+                canvas.scale(transformState.scale, transformState.scale)
+                canvas.translate(-transformState.offsetX, -transformState.offsetY)
+                Log.d(TAG, "render() - applied transform: scale=${transformState.scale}, offset=(${transformState.offsetX}, ${transformState.offsetY})")
+            }
+
             // 1. 완성된 DrawingElement 렌더링
             renderCompletedDrawings(canvas, viewport, dpi)
 
             // 2. 실시간 스트로크 렌더링 (그리는 중)
             renderLiveStroke(canvas)
+
+            // Restore canvas if transform was applied
+            if (hasTransform) {
+                canvas.restore()
+            }
 
             // 3. Dirty 플래그 초기화
             isDirty = false
