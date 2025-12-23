@@ -135,11 +135,15 @@ fun UnifiedGestureLayer(
     // DOCUNOTE-48 수정: rememberUpdatedState로 최신 selectionState 참조
     val currentSelectionState = rememberUpdatedState(selectionState)
 
+    // DOCUNOTE-101 Stage 13: rememberUpdatedState로 최신 penConfig 참조
+    // pointerInput key에서 currentPenConfig를 제거하여 penConfig 변경 시 제스처 취소 방지
+    val currentPenConfigState = rememberUpdatedState(currentPenConfig)
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .zIndex(5f)
-            .pointerInput("unified_gestures", inputMode, currentPenConfig) {
+            .pointerInput("unified_gestures", inputMode) {
                 // HandwritingGestureHandler 인스턴스 생성 (pointerInput 스코프 내)
                 val handwritingHandler = HandwritingGestureHandler(positionCalculator)
 
@@ -154,7 +158,8 @@ fun UnifiedGestureLayer(
                         // Case 1: 스타일러스
                         isStylus -> {
                             // Stage 22: PenType.ERASER 체크 - UI에서 지우개 선택 시에도 지우개 처리
-                            if (currentPenConfig.penType == PenType.ERASER) {
+                            // DOCUNOTE-101 Stage 13: currentPenConfigState.value로 최신 상태 참조
+                            if (currentPenConfigState.value.penType == PenType.ERASER) {
                                 Log.d(
                                     "UnifiedGestureLayer",
                                     "[Stage 22] Stylus input detected at ${down.position}, " +
