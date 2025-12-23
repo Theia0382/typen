@@ -687,11 +687,13 @@ fun EditorCanvas(
                     viewport = tempRect,
                     dpi = dpi
                 )
+                // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
                 paragraphViewModel.updateSelection(
                     screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
                     screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
                     positionCalculator = editorDependencies.positionCalculator,
-                    viewportState = tempViewportState
+                    viewportState = tempViewportState,
+                    isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
                 )
             },
             onTextDragEnd = {
@@ -725,13 +727,15 @@ fun EditorCanvas(
                 )
 
                 // ParagraphViewModel의 핸들 업데이트 메서드 호출
+                // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
                 when (handleType) {
                     com.starpiece.docunote.presentation.compose.selection.HandleType.START -> {
                         paragraphViewModel.updateSelectionByStartHandle(
                             screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
                             screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
                             positionCalculator = editorDependencies.positionCalculator,
-                            viewportState = tempViewportState
+                            viewportState = tempViewportState,
+                            isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
                         )
                     }
                     com.starpiece.docunote.presentation.compose.selection.HandleType.END -> {
@@ -739,7 +743,8 @@ fun EditorCanvas(
                             screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
                             screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
                             positionCalculator = editorDependencies.positionCalculator,
-                            viewportState = tempViewportState
+                            viewportState = tempViewportState,
+                            isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
                         )
                     }
                 }
