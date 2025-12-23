@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -177,6 +178,9 @@ fun EditorCanvas(
 
     // Stage 16: FocusRequester for BasicTextField (off-screen, IME only)
     val focusRequester = remember { FocusRequester() }
+
+    // Stage 25: SoftwareKeyboardController for explicit IME show
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     // Task 5.1: EditorState (domain) 생성 (TextLayer 호환성)
     // TextLayer는 EditorState(domain)를 기대하지만 현재 EditorViewState(presentation)만 있음
@@ -651,6 +655,7 @@ fun EditorCanvas(
                     isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
                 )
                 focusRequester.requestFocus()
+                keyboardController?.show()  // Stage 25: IME 표시 보장 (줌/패닝 후에도 동작)
             },
             onTextLongPress = { offset ->
                 // DOCUNOTE-101 Stage 12: Screen -> Content coordinate conversion
