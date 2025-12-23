@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.layout.PositionCalculator
@@ -39,13 +38,14 @@ import com.starpiece.docunote.presentation.util.PerformanceMonitor
  * - ✅ BuildConfig.DEBUG 조건부 로그
  * - ❌ derivedStateOf 사용 금지
  *
- * DOCUNOTE-101 Stage 11: TransformState 적용
- * - Canvas에 scale/translate 변환 적용
- * - 줌/패닝 시 커서 위치가 텍스트와 동기화됨
+ * DOCUNOTE-101 Stage 15: Canvas Transform 제거
+ * - cursorRect는 이미 Screen 좌표로 계산됨 (PositionCalculator에서 Transform 적용)
+ * - Canvas Transform 적용 시 Double Transformation 발생
+ * - TransformState 파라미터 유지 (향후 필요 시 활용)
  *
  * @param cursorPosition 커서 위치 (null이면 렌더링 스킵)
- * @param positionCalculator 좌표 계산기 (DocumentPosition → Rect 변환)
- * @param transformState 줌/패닝 변환 상태 (DOCUNOTE-101 Stage 11)
+ * @param positionCalculator 좌표 계산기 (DocumentPosition -> Rect 변환)
+ * @param transformState 줌/패닝 변환 상태 (현재 미사용, 향후 확장용)
  * @param modifier Compose Modifier
  */
 @Composable
@@ -83,11 +83,9 @@ fun CursorLayer(
 
                 // 조건부 렌더링: cursorPosition이 null이면 스킵
                 if (cursorPosition != null) {
-                    // DOCUNOTE-101 Stage 11: Canvas Transform 적용
-                    val nativeCanvas = drawContext.canvas.nativeCanvas
-                    nativeCanvas.save()
-                    nativeCanvas.scale(transformState.scale, transformState.scale)
-                    nativeCanvas.translate(-transformState.offsetX, -transformState.offsetY)
+                    // DOCUNOTE-101 Stage 15: Canvas Transform 제거
+                    // cursorRect는 이미 Screen 좌표로 계산됨 (PositionCalculator에서 Transform 적용)
+                    // Canvas Transform 적용 시 Double Transformation 발생하므로 제거
 
                     // DOCUNOTE-86 Stage 1: PositionCalculator.calculateCursorRect() 통합
                     val cursorRect = positionCalculator.calculateCursorRect(cursorPosition)
@@ -129,9 +127,6 @@ fun CursorLayer(
                             strokeWidth = 2.dp.toPx()
                         )
                     }
-
-                    // DOCUNOTE-101 Stage 11: Transform 복원
-                    nativeCanvas.restore()
                 }
 
                 // DOCUNOTE-86 Stage 5: FPS 통계 로그 (DEBUG 빌드에서만)

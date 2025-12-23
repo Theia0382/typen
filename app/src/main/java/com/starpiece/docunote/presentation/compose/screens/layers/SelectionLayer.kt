@@ -14,7 +14,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -48,12 +47,13 @@ import com.starpiece.docunote.presentation.compose.selection.SelectionHandleCalc
  * - Range, MultiRange, Hidden 상태일 때 핸들 표시
  * - 핸들 스펙: 24dp 원형, #2196F3 색상, bounds.bottom + 4dp 위치
  *
- * DOCUNOTE-101 Stage 11: TransformState 적용
- * - Canvas에 scale/translate 변환 적용
- * - 줌/패닝 시 선택 영역과 핸들이 텍스트와 동기화됨
+ * DOCUNOTE-101 Stage 15: Canvas Transform 제거
+ * - bounds는 이미 Screen 좌표로 계산됨 (PositionCalculator에서 Transform 적용)
+ * - Canvas Transform 적용 시 Double Transformation 발생
+ * - TransformState 파라미터 유지 (향후 필요 시 활용)
  *
  * @param selectionState 선택 영역 상태 (SelectionManager에서 제공)
- * @param transformState 줌/패닝 변환 상태 (DOCUNOTE-101 Stage 11)
+ * @param transformState 줌/패닝 변환 상태 (현재 미사용, 향후 확장용)
  * @param modifier Compose Modifier
  */
 @Composable
@@ -75,11 +75,9 @@ fun SelectionLayer(
                 // DOCUNOTE-86 Stage 5: 프레임 시작 기록
                 performanceMonitor.recordFrame()
 
-                // DOCUNOTE-101 Stage 11: Canvas Transform 적용
-                val nativeCanvas = drawContext.canvas.nativeCanvas
-                nativeCanvas.save()
-                nativeCanvas.scale(transformState.scale, transformState.scale)
-                nativeCanvas.translate(-transformState.offsetX, -transformState.offsetY)
+                // DOCUNOTE-101 Stage 15: Canvas Transform 제거
+                // bounds는 이미 Screen 좌표로 계산됨 (PositionCalculator에서 Transform 적용)
+                // Canvas Transform 적용 시 Double Transformation 발생하므로 제거
 
                 // 선택 영역 하이라이트 렌더링 (Range 또는 MultiRange)
                 when (selectionState) {
@@ -141,9 +139,6 @@ fun SelectionLayer(
                 if (selectionState.shouldShowSelectionHandles()) {
                     drawSelectionHandles(selectionState, density)
                 }
-
-                // DOCUNOTE-101 Stage 11: Transform 복원
-                nativeCanvas.restore()
 
                 // DOCUNOTE-86 Stage 5: FPS 통계 로그 (DEBUG 빌드에서만)
                 if (BuildConfig.DEBUG) {
