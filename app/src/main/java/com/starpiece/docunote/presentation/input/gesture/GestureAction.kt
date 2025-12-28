@@ -1,4 +1,4 @@
-package com.starpiece.docunote.domain.gesture
+package com.starpiece.docunote.presentation.input.gesture
 
 import androidx.compose.ui.geometry.Offset
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint

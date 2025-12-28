@@ -1,4 +1,4 @@
-package com.starpiece.docunote.domain.gesture
+package com.starpiece.docunote.presentation.input.gesture
 
 /**
  * 선택 영역의 핸들 타입을 정의합니다.
