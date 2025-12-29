@@ -342,6 +342,30 @@ class DefaultGestureManager : GestureManager {
     }
 
     /**
+     * PointerMove 이벤트로부터 StrokePoint를 생성합니다.
+     *
+     * Compose Offset (픽셀 좌표)을 EMU 좌표로 변환합니다.
+     * Handwriting 상태에서 스트로크 포인트 추가에 사용됩니다.
+     *
+     * ## EMU 변환 공식
+     *
+     * 96 DPI 기준:
+     * - 1 inch = 914400 EMU
+     * - 1 pixel = 914400 / 96 = 9525 EMU
+     *
+     * @param event PointerMove 이벤트
+     * @return EMU 좌표로 변환된 StrokePoint
+     */
+    private fun createStrokePointFromMove(event: GestureEvent.PointerMove): StrokePoint {
+        return StrokePoint(
+            x = (event.position.x * EMU_PER_PIXEL).toInt(),
+            y = (event.position.y * EMU_PER_PIXEL).toInt(),
+            pressure = event.pressure,
+            timestamp = event.timestamp
+        )
+    }
+
+    /**
      * 두 점 사이의 유클리드 거리를 계산합니다.
      *
      * 드래그 threshold 판단에 사용됩니다.
@@ -609,41 +633,96 @@ class DefaultGestureManager : GestureManager {
     /**
      * Handwriting 상태에서의 이벤트 처리.
      *
-     * Stage 7에서 구현 예정:
-     * - PointerMove -> Handwriting + HandwritingMove
-     * - PointerUp -> Idle + HandwritingEnd
+     * 손글씨 입력 중 PointerMove/PointerUp 이벤트를 처리합니다.
+     *
+     * ## 상태 전이 규칙
+     *
+     * | Event | Context Condition | Next State | Actions |
+     * |-------|-------------------|------------|---------|
+     * | PointerMove | - | Handwriting | [HandwritingMove] |
+     * | PointerUp | - | Idle | [HandwritingEnd] |
+     * | 기타 이벤트 | - | Handwriting | [NoAction] |
      *
      * @param event 처리할 이벤트
      * @param context 전이 컨텍스트
      * @param state 현재 Handwriting 상태
-     * @return 전이 결과 (현재는 상태 유지)
+     * @return 전이 결과
      */
     private fun handleHandwritingState(
         event: GestureEvent,
         context: GestureContext,
         state: GestureState.Handwriting
     ): GestureResult {
-        return GestureResult.noChange(_currentState)
+        return when (event) {
+            is GestureEvent.PointerMove -> {
+                // 손글씨 진행: 새 스트로크 포인트 추가
+                val strokePoint = createStrokePointFromMove(event)
+                GestureResult(
+                    newState = GestureState.Handwriting(
+                        startPosition = state.startPosition,
+                        lastPosition = event.position,
+                        pointerType = state.pointerType
+                    ),
+                    actions = listOf(GestureAction.HandwritingMove(strokePoint))
+                )
+            }
+
+            is GestureEvent.PointerUp -> {
+                // 손글씨 종료: Idle 상태로 전이
+                GestureResult(
+                    newState = GestureState.Idle,
+                    actions = listOf(GestureAction.HandwritingEnd)
+                )
+            }
+
+            // 기타 이벤트는 상태 유지
+            else -> GestureResult.noChange(_currentState)
+        }
     }
 
     /**
      * Erasing 상태에서의 이벤트 처리.
      *
-     * Stage 7에서 구현 예정:
-     * - PointerMove -> Erasing + EraseMove
-     * - PointerUp -> Idle + EraseEnd
+     * 지우개 동작 중 PointerMove/PointerUp 이벤트를 처리합니다.
+     *
+     * ## 상태 전이 규칙
+     *
+     * | Event | Context Condition | Next State | Actions |
+     * |-------|-------------------|------------|---------|
+     * | PointerMove | - | Erasing | [EraseMove] |
+     * | PointerUp | - | Idle | [EraseEnd] |
+     * | 기타 이벤트 | - | Erasing | [NoAction] |
      *
      * @param event 처리할 이벤트
      * @param context 전이 컨텍스트
      * @param state 현재 Erasing 상태
-     * @return 전이 결과 (현재는 상태 유지)
+     * @return 전이 결과
      */
     private fun handleErasingState(
         event: GestureEvent,
         context: GestureContext,
         state: GestureState.Erasing
     ): GestureResult {
-        return GestureResult.noChange(_currentState)
+        return when (event) {
+            is GestureEvent.PointerMove -> {
+                // 지우개 진행: lastPosition 업데이트, EraseMove 액션 발생
+                GestureResult(
+                    newState = GestureState.Erasing(lastPosition = event.position),
+                    actions = listOf(GestureAction.EraseMove(event.position))
+                )
+            }
+
+            is GestureEvent.PointerUp -> {
+                // 지우개 종료: Idle 상태로 전이
+                GestureResult(
+                    newState = GestureState.Idle,
+                    actions = listOf(GestureAction.EraseEnd)
+                )
+            }
+
+            // 기타 이벤트는 상태 유지
+            else -> GestureResult.noChange(_currentState)
+        }
     }
 
     /**
