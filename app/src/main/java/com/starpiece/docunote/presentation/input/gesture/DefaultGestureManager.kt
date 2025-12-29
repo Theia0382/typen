@@ -1,6 +1,8 @@
 package com.starpiece.docunote.presentation.input.gesture
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerType
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 
 /**
  * GestureManager의 기본 구현체.
@@ -184,23 +186,167 @@ class DefaultGestureManager : GestureManager {
     /**
      * Idle 상태에서의 이벤트 처리.
      *
-     * Stage 4에서 구현 예정:
-     * - PointerDown + Touch + TextInput -> SingleTouch
-     * - PointerDown + Touch + HandwritingInput -> Handwriting
-     * - PointerDown + Stylus -> Handwriting
-     * - PointerDown + Eraser -> Erasing
-     * - PointerDown + handleHit -> HandleDragging
+     * ## 상태 전이 규칙
+     *
+     * | Event | Context Condition | Next State | Actions |
+     * |-------|-------------------|------------|---------|
+     * | PointerDown | Touch + TextInput + handleHit != null | HandleDragging | [HandleDragStart] |
+     * | PointerDown | Touch + TextInput | SingleTouch | [] |
+     * | PointerDown | Touch + HandwritingInput | Handwriting | [HandwritingStart] |
+     * | PointerDown | Stylus + penType=ERASER | Erasing | [EraseMove] |
+     * | PointerDown | Stylus (else) | Handwriting | [HandwritingStart] |
+     * | PointerDown | Eraser (PointerType) | Erasing | [EraseMove] |
+     * | 기타 이벤트 | - | Idle | [NoAction] |
      *
      * @param event 처리할 이벤트
      * @param context 전이 컨텍스트
-     * @return 전이 결과 (현재는 상태 유지)
+     * @return 전이 결과
      */
     private fun handleIdleState(
         event: GestureEvent,
         context: GestureContext
     ): GestureResult {
-        // Stage 4에서 구현
-        return GestureResult.noChange(_currentState)
+        return when (event) {
+            is GestureEvent.PointerDown -> handleIdlePointerDown(event, context)
+            else -> GestureResult.noChange(_currentState)
+        }
+    }
+
+    /**
+     * Idle 상태에서 PointerDown 이벤트 처리.
+     *
+     * PointerType과 InputMode에 따라 적절한 상태로 전이합니다.
+     *
+     * ## 처리 우선순위
+     *
+     * 1. PointerType.Eraser: 항상 Erasing 상태로 전이
+     * 2. PointerType.Stylus: penType에 따라 Erasing 또는 Handwriting
+     * 3. PointerType.Touch/Mouse: inputMode에 따라 분기
+     *    - handleHitResult != null: HandleDragging
+     *    - TextInput: SingleTouch
+     *    - HandwritingInput: Handwriting
+     *
+     * @param event PointerDown 이벤트
+     * @param context 전이 컨텍스트
+     * @return 전이 결과
+     */
+    private fun handleIdlePointerDown(
+        event: GestureEvent.PointerDown,
+        context: GestureContext
+    ): GestureResult {
+        return when (event.pointerType) {
+            // 1. PointerType.Eraser: 항상 Erasing 상태로 전이
+            PointerType.Eraser -> {
+                GestureResult(
+                    newState = GestureState.Erasing(lastPosition = event.position),
+                    actions = listOf(GestureAction.EraseMove(event.position))
+                )
+            }
+
+            // 2. PointerType.Stylus: penType에 따라 분기
+            PointerType.Stylus -> {
+                if (context.isEraserMode()) {
+                    GestureResult(
+                        newState = GestureState.Erasing(lastPosition = event.position),
+                        actions = listOf(GestureAction.EraseMove(event.position))
+                    )
+                } else {
+                    // Handwriting 시작
+                    val strokePoint = createStrokePoint(event)
+                    GestureResult(
+                        newState = GestureState.Handwriting(
+                            startPosition = event.position,
+                            lastPosition = event.position,
+                            pointerType = event.pointerType
+                        ),
+                        actions = listOf(GestureAction.HandwritingStart(strokePoint))
+                    )
+                }
+            }
+
+            // 3. PointerType.Touch/Mouse: inputMode에 따라 분기
+            PointerType.Touch, PointerType.Mouse -> {
+                when {
+                    // 3-1. Handle 히트 테스트 성공
+                    context.handleHitResult != null -> {
+                        GestureResult(
+                            newState = GestureState.HandleDragging(
+                                handleType = context.handleHitResult,
+                                startPosition = event.position,
+                                currentPosition = event.position
+                            ),
+                            actions = listOf(GestureAction.HandleDragStart(context.handleHitResult))
+                        )
+                    }
+
+                    // 3-2. TextInput 모드
+                    context.isTextInputMode() -> {
+                        GestureResult.transitionOnly(
+                            GestureState.SingleTouch(
+                                downPosition = event.position,
+                                downTime = event.timestamp,
+                                pointerType = event.pointerType,
+                                pointerId = event.pointerId
+                            )
+                        )
+                    }
+
+                    // 3-3. HandwritingInput 모드
+                    context.isHandwritingMode() -> {
+                        val strokePoint = createStrokePoint(event)
+                        GestureResult(
+                            newState = GestureState.Handwriting(
+                                startPosition = event.position,
+                                lastPosition = event.position,
+                                pointerType = event.pointerType
+                            ),
+                            actions = listOf(GestureAction.HandwritingStart(strokePoint))
+                        )
+                    }
+
+                    // 3-4. 기타 (ShapeDrawing 등): 상태 유지
+                    else -> GestureResult.noChange(_currentState)
+                }
+            }
+
+            // 4. Unknown PointerType: 상태 유지
+            else -> GestureResult.noChange(_currentState)
+        }
+    }
+
+    // ==================== 헬퍼 메서드 ====================
+
+    /**
+     * PointerDown 이벤트로부터 StrokePoint를 생성합니다.
+     *
+     * Compose Offset (픽셀 좌표)을 EMU 좌표로 변환합니다.
+     *
+     * ## EMU 변환 공식
+     *
+     * 96 DPI 기준:
+     * - 1 inch = 914400 EMU
+     * - 1 pixel = 914400 / 96 = 9525 EMU
+     *
+     * @param event PointerDown 이벤트
+     * @return EMU 좌표로 변환된 StrokePoint
+     */
+    private fun createStrokePoint(event: GestureEvent.PointerDown): StrokePoint {
+        return StrokePoint(
+            x = (event.position.x * EMU_PER_PIXEL).toInt(),
+            y = (event.position.y * EMU_PER_PIXEL).toInt(),
+            pressure = event.pressure,
+            timestamp = event.timestamp
+        )
+    }
+
+    companion object {
+        /**
+         * 픽셀당 EMU 값 (96 DPI 기준).
+         *
+         * 1 inch = 914400 EMU
+         * 1 pixel = 914400 / 96 = 9525 EMU
+         */
+        private const val EMU_PER_PIXEL = 9525
     }
 
     /**
@@ -221,7 +367,6 @@ class DefaultGestureManager : GestureManager {
         context: GestureContext,
         state: GestureState.SingleTouch
     ): GestureResult {
-        // Stage 5에서 구현
         return GestureResult.noChange(_currentState)
     }
 
@@ -242,7 +387,6 @@ class DefaultGestureManager : GestureManager {
         context: GestureContext,
         state: GestureState.LongPressDetected
     ): GestureResult {
-        // Stage 5에서 구현
         return GestureResult.noChange(_currentState)
     }
 
@@ -263,7 +407,6 @@ class DefaultGestureManager : GestureManager {
         context: GestureContext,
         state: GestureState.Dragging
     ): GestureResult {
-        // Stage 6에서 구현
         return GestureResult.noChange(_currentState)
     }
 
@@ -284,7 +427,6 @@ class DefaultGestureManager : GestureManager {
         context: GestureContext,
         state: GestureState.ZoomPan
     ): GestureResult {
-        // Stage 8에서 구현
         return GestureResult.noChange(_currentState)
     }
 
@@ -305,7 +447,6 @@ class DefaultGestureManager : GestureManager {
         context: GestureContext,
         state: GestureState.Handwriting
     ): GestureResult {
-        // Stage 7에서 구현
         return GestureResult.noChange(_currentState)
     }
 
@@ -326,7 +467,6 @@ class DefaultGestureManager : GestureManager {
         context: GestureContext,
         state: GestureState.Erasing
     ): GestureResult {
-        // Stage 7에서 구현
         return GestureResult.noChange(_currentState)
     }
 
@@ -347,7 +487,6 @@ class DefaultGestureManager : GestureManager {
         context: GestureContext,
         state: GestureState.HandleDragging
     ): GestureResult {
-        // Stage 8에서 구현
         return GestureResult.noChange(_currentState)
     }
 }
