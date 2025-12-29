@@ -1,0 +1,353 @@
+package com.starpiece.docunote.presentation.input.gesture
+
+import androidx.compose.ui.geometry.Offset
+
+/**
+ * GestureManager의 기본 구현체.
+ *
+ * Pure State Machine 패턴으로 상태 전이 로직을 캡슐화합니다.
+ * 타이머 관리, 이벤트 수집, 액션 디스패치는 호출자(UnifiedGestureLayer)가 담당합니다.
+ *
+ * ## 2-finger 우선순위
+ *
+ * [processEvent] 최상단에서 2-finger 이벤트를 감지하고,
+ * 어떤 상태에서든 즉시 ZoomPan으로 전이합니다.
+ *
+ * ## 상태 전이 흐름
+ *
+ * 1. 2-finger 우선순위 체크 ([shouldTransitionToZoomPan])
+ * 2. 현재 상태별 핸들러 호출 (handleXxxState)
+ * 3. 새 상태와 액션 반환 ([GestureResult])
+ *
+ * ## 설계 원칙
+ *
+ * - **SRP**: 상태 전이 로직만 담당, 타이머/콜백/UI는 외부 책임
+ * - **DIP**: GestureManager 인터페이스 구현
+ * - **Exhaustive When**: 모든 상태/이벤트 조합 명시적 처리
+ * - **Stateless Logic**: 상태 변경은 _currentState만, 나머지는 순수 함수
+ *
+ * @see GestureManager 인터페이스 정의
+ * @see GestureConflictResolver 2-finger 충돌 해결
+ * @see GestureResult 전이 결과
+ */
+class DefaultGestureManager : GestureManager {
+
+    /**
+     * 현재 상태를 저장하는 내부 변수.
+     *
+     * 외부에서는 [currentState] 프로퍼티로만 접근 가능합니다.
+     */
+    private var _currentState: GestureState = GestureState.Idle
+
+    /**
+     * 현재 상태.
+     *
+     * 읽기 전용으로 외부에서 상태 조회에 사용합니다.
+     * 상태 변경은 [processEvent]를 통해서만 가능합니다.
+     */
+    override val currentState: GestureState
+        get() = _currentState
+
+    /**
+     * 이벤트를 처리하고 상태 전이 결과를 반환합니다.
+     *
+     * ## 처리 순서
+     *
+     * 1. **2-finger 최우선 처리**: 2-finger 이벤트가 감지되면 즉시 ZoomPan으로 전이
+     * 2. **상태별 핸들러 호출**: 현재 상태에 맞는 핸들러에서 전이 로직 처리
+     * 3. **상태 업데이트**: 결과의 newState로 _currentState 업데이트
+     *
+     * @param event 처리할 제스처 이벤트
+     * @param context 전이 결정에 필요한 컨텍스트 정보
+     * @return 새 상태와 발생한 액션 목록을 포함한 결과
+     */
+    override fun processEvent(
+        event: GestureEvent,
+        context: GestureContext
+    ): GestureResult {
+        // 1. 2-finger 최우선 처리
+        if (shouldTransitionToZoomPan(event)) {
+            return handleTransitionToZoomPan(event)
+        }
+
+        // 2. 현재 상태별 처리
+        val result = when (val state = _currentState) {
+            is GestureState.Idle -> handleIdleState(event, context)
+            is GestureState.SingleTouch -> handleSingleTouchState(event, context, state)
+            is GestureState.LongPressDetected -> handleLongPressDetectedState(event, context, state)
+            is GestureState.Dragging -> handleDraggingState(event, context, state)
+            is GestureState.ZoomPan -> handleZoomPanState(event, context, state)
+            is GestureState.Handwriting -> handleHandwritingState(event, context, state)
+            is GestureState.Erasing -> handleErasingState(event, context, state)
+            is GestureState.HandleDragging -> handleHandleDraggingState(event, context, state)
+        }
+
+        // 3. 상태 업데이트
+        _currentState = result.newState
+        return result
+    }
+
+    /**
+     * 상태를 Idle로 리셋합니다.
+     *
+     * 다음 상황에서 사용합니다:
+     * - 제스처 취소 (예: 화면 밖으로 손가락 이동)
+     * - 화면 전환
+     * - 입력 모드 변경
+     * - 에러 복구
+     *
+     * 리셋 시 현재 상태에 따른 종료 액션은 발생하지 않습니다.
+     */
+    override fun reset() {
+        _currentState = GestureState.Idle
+    }
+
+    // ==================== 2-finger 우선순위 처리 ====================
+
+    /**
+     * 2-finger 제스처로 전이해야 하는지 판단합니다.
+     *
+     * 다음 조건 중 하나라도 만족하면 2-finger 제스처로 전이합니다:
+     * - [GestureEvent.MultiFingerMove]: pointerCount >= 2
+     * - [GestureEvent.PointerMove]: pointerCount >= 2
+     *
+     * @param event 처리할 이벤트
+     * @return 2-finger 제스처로 전이해야 하면 true
+     */
+    private fun shouldTransitionToZoomPan(event: GestureEvent): Boolean {
+        return when (event) {
+            is GestureEvent.MultiFingerMove -> event.pointerCount >= 2
+            is GestureEvent.PointerMove -> event.pointerCount >= 2
+            else -> false
+        }
+    }
+
+    /**
+     * 2-finger 제스처로 전이합니다.
+     *
+     * 현재 상태에 따라 적절한 종료 액션을 발생시키고,
+     * ZoomPan 상태로 전이하며 Zoom/Pan 액션을 생성합니다.
+     *
+     * ## 처리 흐름
+     *
+     * 1. [GestureConflictResolver]로 현재 제스처 종료 액션 획득
+     * 2. 이벤트 타입에 따라 Zoom/Pan 액션 생성
+     * 3. ZoomPan 상태로 전이
+     * 4. 종료 액션 + Zoom/Pan 액션 반환
+     *
+     * @param event 2-finger 이벤트 (MultiFingerMove 또는 PointerMove)
+     * @return ZoomPan 상태 전이 결과
+     */
+    private fun handleTransitionToZoomPan(event: GestureEvent): GestureResult {
+        // 1. 기존 제스처 종료 액션
+        val endActions = GestureConflictResolver.resolveConflict(_currentState)
+
+        // 2. ZoomPan 액션 생성
+        val zoomPanActions = when (event) {
+            is GestureEvent.MultiFingerMove -> buildList {
+                if (event.zoomChange != 1.0f) {
+                    add(GestureAction.Zoom(event.zoomChange, event.centroid))
+                }
+                if (event.panChange != Offset.Zero) {
+                    add(GestureAction.Pan(event.panChange))
+                }
+            }
+            else -> emptyList()
+        }
+
+        // 3. ZoomPan 상태 생성
+        val newState = when (event) {
+            is GestureEvent.MultiFingerMove -> GestureState.ZoomPan(
+                initialCentroid = event.centroid,
+                previousCentroid = event.centroid
+            )
+            is GestureEvent.PointerMove -> GestureState.ZoomPan(
+                initialCentroid = event.position,
+                previousCentroid = event.position
+            )
+            else -> GestureState.ZoomPan(
+                initialCentroid = Offset.Zero,
+                previousCentroid = Offset.Zero
+            )
+        }
+
+        // 4. 상태 업데이트 및 결과 반환
+        _currentState = newState
+        return GestureResult(
+            newState = newState,
+            actions = endActions + zoomPanActions
+        )
+    }
+
+    // ==================== 상태별 핸들러 (Stage 4-8에서 구현) ====================
+
+    /**
+     * Idle 상태에서의 이벤트 처리.
+     *
+     * Stage 4에서 구현 예정:
+     * - PointerDown + Touch + TextInput -> SingleTouch
+     * - PointerDown + Touch + HandwritingInput -> Handwriting
+     * - PointerDown + Stylus -> Handwriting
+     * - PointerDown + Eraser -> Erasing
+     * - PointerDown + handleHit -> HandleDragging
+     *
+     * @param event 처리할 이벤트
+     * @param context 전이 컨텍스트
+     * @return 전이 결과 (현재는 상태 유지)
+     */
+    private fun handleIdleState(
+        event: GestureEvent,
+        context: GestureContext
+    ): GestureResult {
+        // Stage 4에서 구현
+        return GestureResult.noChange(_currentState)
+    }
+
+    /**
+     * SingleTouch 상태에서의 이벤트 처리.
+     *
+     * Stage 5에서 구현 예정:
+     * - PointerUp -> Idle + Tap
+     * - Timeout(LONG_PRESS) -> LongPressDetected + LongPress
+     * - PointerMove (threshold 초과) -> Dragging + DragStart
+     *
+     * @param event 처리할 이벤트
+     * @param context 전이 컨텍스트
+     * @param state 현재 SingleTouch 상태
+     * @return 전이 결과 (현재는 상태 유지)
+     */
+    private fun handleSingleTouchState(
+        event: GestureEvent,
+        context: GestureContext,
+        state: GestureState.SingleTouch
+    ): GestureResult {
+        // Stage 5에서 구현
+        return GestureResult.noChange(_currentState)
+    }
+
+    /**
+     * LongPressDetected 상태에서의 이벤트 처리.
+     *
+     * Stage 5에서 구현 예정:
+     * - PointerMove -> Dragging + Drag
+     * - PointerUp -> Idle + DragEnd
+     *
+     * @param event 처리할 이벤트
+     * @param context 전이 컨텍스트
+     * @param state 현재 LongPressDetected 상태
+     * @return 전이 결과 (현재는 상태 유지)
+     */
+    private fun handleLongPressDetectedState(
+        event: GestureEvent,
+        context: GestureContext,
+        state: GestureState.LongPressDetected
+    ): GestureResult {
+        // Stage 5에서 구현
+        return GestureResult.noChange(_currentState)
+    }
+
+    /**
+     * Dragging 상태에서의 이벤트 처리.
+     *
+     * Stage 6에서 구현 예정:
+     * - PointerMove -> Dragging + Drag
+     * - PointerUp -> Idle + DragEnd
+     *
+     * @param event 처리할 이벤트
+     * @param context 전이 컨텍스트
+     * @param state 현재 Dragging 상태
+     * @return 전이 결과 (현재는 상태 유지)
+     */
+    private fun handleDraggingState(
+        event: GestureEvent,
+        context: GestureContext,
+        state: GestureState.Dragging
+    ): GestureResult {
+        // Stage 6에서 구현
+        return GestureResult.noChange(_currentState)
+    }
+
+    /**
+     * ZoomPan 상태에서의 이벤트 처리.
+     *
+     * Stage 8에서 구현 예정:
+     * - MultiFingerMove -> ZoomPan + Zoom/Pan
+     * - PointerUp (remainingPointerCount < 2) -> Idle
+     *
+     * @param event 처리할 이벤트
+     * @param context 전이 컨텍스트
+     * @param state 현재 ZoomPan 상태
+     * @return 전이 결과 (현재는 상태 유지)
+     */
+    private fun handleZoomPanState(
+        event: GestureEvent,
+        context: GestureContext,
+        state: GestureState.ZoomPan
+    ): GestureResult {
+        // Stage 8에서 구현
+        return GestureResult.noChange(_currentState)
+    }
+
+    /**
+     * Handwriting 상태에서의 이벤트 처리.
+     *
+     * Stage 7에서 구현 예정:
+     * - PointerMove -> Handwriting + HandwritingMove
+     * - PointerUp -> Idle + HandwritingEnd
+     *
+     * @param event 처리할 이벤트
+     * @param context 전이 컨텍스트
+     * @param state 현재 Handwriting 상태
+     * @return 전이 결과 (현재는 상태 유지)
+     */
+    private fun handleHandwritingState(
+        event: GestureEvent,
+        context: GestureContext,
+        state: GestureState.Handwriting
+    ): GestureResult {
+        // Stage 7에서 구현
+        return GestureResult.noChange(_currentState)
+    }
+
+    /**
+     * Erasing 상태에서의 이벤트 처리.
+     *
+     * Stage 7에서 구현 예정:
+     * - PointerMove -> Erasing + EraseMove
+     * - PointerUp -> Idle + EraseEnd
+     *
+     * @param event 처리할 이벤트
+     * @param context 전이 컨텍스트
+     * @param state 현재 Erasing 상태
+     * @return 전이 결과 (현재는 상태 유지)
+     */
+    private fun handleErasingState(
+        event: GestureEvent,
+        context: GestureContext,
+        state: GestureState.Erasing
+    ): GestureResult {
+        // Stage 7에서 구현
+        return GestureResult.noChange(_currentState)
+    }
+
+    /**
+     * HandleDragging 상태에서의 이벤트 처리.
+     *
+     * Stage 8에서 구현 예정:
+     * - PointerMove -> HandleDragging + HandleDrag
+     * - PointerUp -> Idle + HandleDragEnd
+     *
+     * @param event 처리할 이벤트
+     * @param context 전이 컨텍스트
+     * @param state 현재 HandleDragging 상태
+     * @return 전이 결과 (현재는 상태 유지)
+     */
+    private fun handleHandleDraggingState(
+        event: GestureEvent,
+        context: GestureContext,
+        state: GestureState.HandleDragging
+    ): GestureResult {
+        // Stage 8에서 구현
+        return GestureResult.noChange(_currentState)
+    }
+}
