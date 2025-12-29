@@ -3,6 +3,8 @@ package com.starpiece.docunote.presentation.input.gesture
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import kotlin.math.pow
+import kotlin.math.sqrt
 
 /**
  * GestureManager의 기본 구현체.
@@ -339,6 +341,19 @@ class DefaultGestureManager : GestureManager {
         )
     }
 
+    /**
+     * 두 점 사이의 유클리드 거리를 계산합니다.
+     *
+     * 드래그 threshold 판단에 사용됩니다.
+     *
+     * @param from 시작 좌표
+     * @param to 끝 좌표
+     * @return 두 점 사이의 픽셀 거리
+     */
+    private fun calculateDistance(from: Offset, to: Offset): Float {
+        return sqrt((to.x - from.x).pow(2) + (to.y - from.y).pow(2))
+    }
+
     companion object {
         /**
          * 픽셀당 EMU 값 (96 DPI 기준).
@@ -347,6 +362,14 @@ class DefaultGestureManager : GestureManager {
          * 1 pixel = 914400 / 96 = 9525 EMU
          */
         private const val EMU_PER_PIXEL = 9525
+
+        /**
+         * 드래그 시작 판정 threshold (픽셀 단위).
+         *
+         * 포인터가 이 거리 이상 이동하면 드래그로 판정합니다.
+         * Android 기본값은 보통 8~16dp이며, 여기서는 10px을 사용합니다.
+         */
+        private const val DRAG_THRESHOLD = 10f
     }
 
     /**
@@ -393,41 +416,109 @@ class DefaultGestureManager : GestureManager {
     /**
      * Dragging 상태에서의 이벤트 처리.
      *
-     * Stage 6에서 구현 예정:
-     * - PointerMove -> Dragging + Drag
-     * - PointerUp -> Idle + DragEnd
+     * 텍스트 선택 영역 드래그 중 이벤트를 처리합니다.
+     *
+     * ## 상태 전이 규칙
+     *
+     * | Event | Next State | Actions |
+     * |-------|------------|---------|
+     * | PointerMove | Dragging (currentPosition 업데이트) | [Drag] |
+     * | PointerUp | Idle | [DragEnd] |
+     * | 기타 이벤트 | Dragging (유지) | [] |
      *
      * @param event 처리할 이벤트
      * @param context 전이 컨텍스트
      * @param state 현재 Dragging 상태
-     * @return 전이 결과 (현재는 상태 유지)
+     * @return 전이 결과
      */
     private fun handleDraggingState(
         event: GestureEvent,
         context: GestureContext,
         state: GestureState.Dragging
     ): GestureResult {
-        return GestureResult.noChange(_currentState)
+        return when (event) {
+            // 드래그 진행: currentPosition 업데이트, Drag 액션 발생
+            is GestureEvent.PointerMove -> {
+                GestureResult(
+                    newState = GestureState.Dragging(
+                        startPosition = state.startPosition,
+                        currentPosition = event.position
+                    ),
+                    actions = listOf(GestureAction.Drag(event.position))
+                )
+            }
+
+            // 드래그 종료: Idle 상태로 전이, DragEnd 액션 발생
+            is GestureEvent.PointerUp -> {
+                GestureResult(
+                    newState = GestureState.Idle,
+                    actions = listOf(GestureAction.DragEnd)
+                )
+            }
+
+            // 기타 이벤트: 상태 유지
+            else -> GestureResult.noChange(_currentState)
+        }
     }
 
     /**
      * ZoomPan 상태에서의 이벤트 처리.
      *
-     * Stage 8에서 구현 예정:
-     * - MultiFingerMove -> ZoomPan + Zoom/Pan
-     * - PointerUp (remainingPointerCount < 2) -> Idle
+     * ## 상태 전이 규칙
+     *
+     * | Event | Context Condition | Next State | Actions |
+     * |-------|-------------------|------------|---------|
+     * | MultiFingerMove | - | ZoomPan | [Zoom, Pan] |
+     * | PointerUp | remainingPointerCount < 2 | Idle | [] |
+     * | PointerUp | remainingPointerCount >= 2 | ZoomPan | [NoAction] |
+     * | 기타 이벤트 | - | ZoomPan | [NoAction] |
+     *
+     * ## 주의사항
+     *
+     * ZoomPan으로의 전이는 [handleTransitionToZoomPan]에서 처리합니다.
+     * 이 핸들러는 이미 ZoomPan 상태일 때의 이벤트 처리만 담당합니다.
      *
      * @param event 처리할 이벤트
      * @param context 전이 컨텍스트
      * @param state 현재 ZoomPan 상태
-     * @return 전이 결과 (현재는 상태 유지)
+     * @return 전이 결과
      */
     private fun handleZoomPanState(
         event: GestureEvent,
         context: GestureContext,
         state: GestureState.ZoomPan
     ): GestureResult {
-        return GestureResult.noChange(_currentState)
+        return when (event) {
+            is GestureEvent.MultiFingerMove -> {
+                // ZoomPan 진행
+                val actions = buildList {
+                    if (event.zoomChange != 1.0f) {
+                        add(GestureAction.Zoom(event.zoomChange, event.centroid))
+                    }
+                    if (event.panChange != Offset.Zero) {
+                        add(GestureAction.Pan(event.panChange))
+                    }
+                }
+                GestureResult(
+                    newState = GestureState.ZoomPan(
+                        initialCentroid = state.initialCentroid,
+                        previousCentroid = event.centroid
+                    ),
+                    actions = actions.ifEmpty { listOf(GestureAction.NoAction) }
+                )
+            }
+            is GestureEvent.PointerUp -> {
+                // 손가락 수 감소
+                if (event.remainingPointerCount < 2) {
+                    // 2개 미만이면 ZoomPan 종료
+                    GestureResult.transitionOnly(GestureState.Idle)
+                } else {
+                    // 아직 2개 이상이면 유지
+                    GestureResult.noChange(_currentState)
+                }
+            }
+            else -> GestureResult.noChange(_currentState)
+        }
     }
 
     /**
@@ -473,20 +564,44 @@ class DefaultGestureManager : GestureManager {
     /**
      * HandleDragging 상태에서의 이벤트 처리.
      *
-     * Stage 8에서 구현 예정:
-     * - PointerMove -> HandleDragging + HandleDrag
-     * - PointerUp -> Idle + HandleDragEnd
+     * ## 상태 전이 규칙
+     *
+     * | Event | Context Condition | Next State | Actions |
+     * |-------|-------------------|------------|---------|
+     * | PointerMove | - | HandleDragging | [HandleDrag] |
+     * | PointerUp | - | Idle | [HandleDragEnd] |
+     * | 기타 이벤트 | - | HandleDragging | [NoAction] |
      *
      * @param event 처리할 이벤트
      * @param context 전이 컨텍스트
      * @param state 현재 HandleDragging 상태
-     * @return 전이 결과 (현재는 상태 유지)
+     * @return 전이 결과
      */
     private fun handleHandleDraggingState(
         event: GestureEvent,
         context: GestureContext,
         state: GestureState.HandleDragging
     ): GestureResult {
-        return GestureResult.noChange(_currentState)
+        return when (event) {
+            is GestureEvent.PointerMove -> {
+                // 핸들 드래그 진행
+                GestureResult(
+                    newState = GestureState.HandleDragging(
+                        handleType = state.handleType,
+                        startPosition = state.startPosition,
+                        currentPosition = event.position
+                    ),
+                    actions = listOf(GestureAction.HandleDrag(state.handleType, event.position))
+                )
+            }
+            is GestureEvent.PointerUp -> {
+                // 핸들 드래그 종료
+                GestureResult(
+                    newState = GestureState.Idle,
+                    actions = listOf(GestureAction.HandleDragEnd(state.handleType))
+                )
+            }
+            else -> GestureResult.noChange(_currentState)
+        }
     }
 }
