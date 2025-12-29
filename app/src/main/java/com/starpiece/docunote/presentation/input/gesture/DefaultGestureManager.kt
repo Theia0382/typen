@@ -375,42 +375,127 @@ class DefaultGestureManager : GestureManager {
     /**
      * SingleTouch 상태에서의 이벤트 처리.
      *
-     * Stage 5에서 구현 예정:
-     * - PointerUp -> Idle + Tap
-     * - Timeout(LONG_PRESS) -> LongPressDetected + LongPress
-     * - PointerMove (threshold 초과) -> Dragging + DragStart
+     * 단일 터치가 감지된 후 제스처 종류를 결정하는 상태입니다.
+     * 터치 지속 시간, 이동 거리에 따라 Tap, LongPress, Drag로 분기합니다.
+     *
+     * ## 상태 전이 규칙
+     *
+     * | Event | Context Condition | Next State | Actions |
+     * |-------|-------------------|------------|---------|
+     * | PointerUp | - | Idle | [Tap] |
+     * | Timeout | LONG_PRESS | LongPressDetected | [LongPress] |
+     * | PointerMove | threshold exceeded | Dragging | [DragStart, Drag] |
+     * | PointerMove | threshold not exceeded | SingleTouch (유지) | [] |
+     * | 기타 | - | SingleTouch (유지) | [] |
      *
      * @param event 처리할 이벤트
      * @param context 전이 컨텍스트
      * @param state 현재 SingleTouch 상태
-     * @return 전이 결과 (현재는 상태 유지)
+     * @return 전이 결과
      */
     private fun handleSingleTouchState(
         event: GestureEvent,
         context: GestureContext,
         state: GestureState.SingleTouch
     ): GestureResult {
-        return GestureResult.noChange(_currentState)
+        return when (event) {
+            // 1. PointerUp: Tap 액션 발생 후 Idle로 전이
+            is GestureEvent.PointerUp -> {
+                GestureResult(
+                    newState = GestureState.Idle,
+                    actions = listOf(GestureAction.Tap(event.position))
+                )
+            }
+
+            // 2. Timeout: Long Press 타임아웃이면 LongPressDetected로 전이
+            is GestureEvent.Timeout -> {
+                if (event.timeoutType == TimeoutType.LONG_PRESS) {
+                    GestureResult(
+                        newState = GestureState.LongPressDetected(position = event.position),
+                        actions = listOf(GestureAction.LongPress(event.position))
+                    )
+                } else {
+                    GestureResult.noChange(_currentState)
+                }
+            }
+
+            // 3. PointerMove: threshold 초과 시 Dragging으로 전이
+            is GestureEvent.PointerMove -> {
+                val distance = calculateDistance(state.downPosition, event.position)
+                if (distance > DRAG_THRESHOLD) {
+                    GestureResult(
+                        newState = GestureState.Dragging(
+                            startPosition = state.downPosition,
+                            currentPosition = event.position
+                        ),
+                        actions = listOf(
+                            GestureAction.DragStart(state.downPosition),
+                            GestureAction.Drag(event.position)
+                        )
+                    )
+                } else {
+                    // threshold 미달, 상태 유지
+                    GestureResult.noChange(_currentState)
+                }
+            }
+
+            // 4. 기타 이벤트: 상태 유지
+            else -> GestureResult.noChange(_currentState)
+        }
     }
 
     /**
      * LongPressDetected 상태에서의 이벤트 처리.
      *
-     * Stage 5에서 구현 예정:
-     * - PointerMove -> Dragging + Drag
-     * - PointerUp -> Idle + DragEnd
+     * Long Press가 감지된 후 드래그로 전환하거나 종료하는 상태입니다.
+     * 텍스트 선택 모드에서 손가락을 움직이면 선택 영역이 확장됩니다.
+     *
+     * ## 상태 전이 규칙
+     *
+     * | Event | Context Condition | Next State | Actions |
+     * |-------|-------------------|------------|---------|
+     * | PointerMove | - | Dragging | [Drag] |
+     * | PointerUp | - | Idle | [DragEnd] |
+     * | 기타 | - | LongPressDetected (유지) | [] |
+     *
+     * ## 설계 결정
+     *
+     * LongPress 후 드래그 없이 손가락을 떼면 DragEnd 액션을 발생시킵니다.
+     * 이는 선택 모드가 활성화되었다가 종료되는 것을 나타냅니다.
      *
      * @param event 처리할 이벤트
      * @param context 전이 컨텍스트
      * @param state 현재 LongPressDetected 상태
-     * @return 전이 결과 (현재는 상태 유지)
+     * @return 전이 결과
      */
     private fun handleLongPressDetectedState(
         event: GestureEvent,
         context: GestureContext,
         state: GestureState.LongPressDetected
     ): GestureResult {
-        return GestureResult.noChange(_currentState)
+        return when (event) {
+            // 1. PointerMove: Dragging으로 전이, Drag 액션 발생
+            is GestureEvent.PointerMove -> {
+                GestureResult(
+                    newState = GestureState.Dragging(
+                        startPosition = state.position,
+                        currentPosition = event.position
+                    ),
+                    actions = listOf(GestureAction.Drag(event.position))
+                )
+            }
+
+            // 2. PointerUp: LongPress 후 드래그 없이 손가락 뗌
+            is GestureEvent.PointerUp -> {
+                GestureResult(
+                    newState = GestureState.Idle,
+                    actions = listOf(GestureAction.DragEnd)
+                )
+            }
+
+            // 3. 기타 이벤트: 상태 유지
+            else -> GestureResult.noChange(_currentState)
+        }
     }
 
     /**
