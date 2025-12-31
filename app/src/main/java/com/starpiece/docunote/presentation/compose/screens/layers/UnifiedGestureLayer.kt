@@ -12,8 +12,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.zIndex
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
@@ -25,6 +28,8 @@ import com.starpiece.docunote.presentation.input.ZoomPanGestureHandler
 import com.starpiece.docunote.presentation.compose.selection.SelectionState
 import com.starpiece.docunote.presentation.compose.selection.SelectionHandleCalculator
 import com.starpiece.docunote.presentation.compose.selection.HandleType
+import com.starpiece.docunote.presentation.input.gesture.GestureContext
+import com.starpiece.docunote.presentation.input.gesture.GestureEvent
 import com.starpiece.docunote.presentation.rendering.ViewportManager
 import com.starpiece.docunote.domain.layout.TransformState
 import androidx.compose.ui.platform.LocalDensity
@@ -666,6 +671,184 @@ fun UnifiedGestureLayer(
             }
     ) {
         // 렌더링 레이어는 Stage 13에서 통합
+    }
+}
+
+// ============================================================================
+// DOCUNOTE-105: GestureManager 통합을 위한 헬퍼 함수들
+// Stage 1: 이벤트 변환 함수 및 GestureCallbacks
+// ============================================================================
+
+/**
+ * 제스처 처리 결과를 전달받는 콜백 그룹.
+ *
+ * UnifiedGestureLayer의 콜백 파라미터들을 캡슐화하여
+ * dispatchActions 함수에 전달합니다.
+ *
+ * @property onHandwritingStart 손글씨 시작 콜백
+ * @property onHandwritingMove 손글씨 이동 콜백
+ * @property onHandwritingEnd 손글씨 종료 콜백
+ * @property onTextTap 텍스트 Tap 제스처 콜백
+ * @property onTextLongPress 텍스트 Long Press 제스처 콜백
+ * @property onTextDrag 텍스트 Drag 제스처 콜백
+ * @property onTextDragEnd 텍스트 Drag 종료 콜백
+ * @property onHandleDragStart 핸들 드래그 시작 콜백
+ * @property onHandleDrag 핸들 드래그 중 콜백
+ * @property onHandleDragEnd 핸들 드래그 종료 콜백
+ * @property onEraseMove 지우개 이동 콜백
+ * @property onEraseEnd 지우개 종료 콜백
+ * @property onTransformChanged Transform 변경 콜백 (재렌더링 요청)
+ */
+data class GestureCallbacks(
+    val onHandwritingStart: (StrokePoint) -> Unit,
+    val onHandwritingMove: (StrokePoint) -> Unit,
+    val onHandwritingEnd: () -> Unit,
+    val onTextTap: (Offset) -> Unit,
+    val onTextLongPress: (Offset) -> Unit,
+    val onTextDrag: (Offset) -> Unit,
+    val onTextDragEnd: () -> Unit,
+    val onHandleDragStart: (HandleType) -> Unit,
+    val onHandleDrag: (HandleType, Offset) -> Unit,
+    val onHandleDragEnd: (HandleType) -> Unit,
+    val onEraseMove: (Offset) -> Unit,
+    val onEraseEnd: () -> Unit,
+    val onTransformChanged: () -> Unit
+)
+
+/**
+ * PointerInputChange를 GestureEvent.PointerDown으로 변환합니다.
+ *
+ * Compose의 PointerInputChange를 GestureManager가 처리할 수 있는
+ * GestureEvent.PointerDown으로 변환합니다.
+ *
+ * @return 변환된 GestureEvent.PointerDown
+ */
+private fun PointerInputChange.toPointerDown(): GestureEvent.PointerDown {
+    return GestureEvent.PointerDown(
+        position = this.position,
+        pointerType = this.type,
+        pressure = this.pressure,
+        pointerId = this.id.value,
+        timestamp = System.currentTimeMillis()
+    )
+}
+
+/**
+ * PointerEvent를 GestureEvent로 변환합니다.
+ *
+ * 2-finger 이상이면 MultiFingerMove, 그렇지 않으면 PointerMove/PointerUp.
+ *
+ * @param primaryPointerId 주 포인터 ID (첫 번째 터치 포인터)
+ * @return 변환된 GestureEvent
+ */
+private fun PointerEvent.toGestureEvent(primaryPointerId: Long): GestureEvent {
+    val activeChanges = changes.filter { it.pressed }
+
+    return when {
+        activeChanges.size >= 2 -> {
+            GestureEvent.MultiFingerMove(
+                zoomChange = calculateZoom(),
+                panChange = calculatePan(),
+                centroid = calculateCentroid(useCurrent = true),
+                pointerCount = activeChanges.size
+            )
+        }
+        activeChanges.isNotEmpty() -> {
+            val primary = changes.find { it.id.value == primaryPointerId }
+                ?: changes.first()
+            GestureEvent.PointerMove(
+                position = primary.position,
+                pointerCount = activeChanges.size,
+                pressure = primary.pressure,
+                pointerId = primary.id.value,
+                timestamp = System.currentTimeMillis()
+            )
+        }
+        else -> {
+            val lastChange = changes.first()
+            GestureEvent.PointerUp(
+                position = lastChange.position,
+                pointerId = lastChange.id.value,
+                remainingPointerCount = 0,
+                timestamp = System.currentTimeMillis()
+            )
+        }
+    }
+}
+
+/**
+ * PointerInputChange와 현재 상태로부터 GestureContext를 생성합니다.
+ *
+ * GestureManager가 올바른 상태 전이를 결정하기 위해 필요한 컨텍스트 정보를 생성합니다.
+ * 핸들 히트 테스트 시 Screen 좌표를 Content 좌표로 변환하여 수행합니다.
+ *
+ * @param change 현재 PointerInputChange
+ * @param inputMode 현재 입력 모드
+ * @param penConfig 현재 펜 설정
+ * @param selectionState 현재 선택 상태
+ * @param density Compose Density (핸들 히트 테스트용)
+ * @param transformState 현재 Transform 상태 (좌표 변환용)
+ * @return 생성된 GestureContext
+ */
+private fun createGestureContext(
+    change: PointerInputChange,
+    inputMode: InputMode,
+    penConfig: PenConfig,
+    selectionState: SelectionState,
+    density: Density,
+    transformState: TransformState
+): GestureContext {
+    // 핸들 히트 테스트 (Screen -> Content 변환 후)
+    val screenPos = change.position
+    val (contentX, contentY) = transformState.screenToContent(screenPos.x, screenPos.y)
+    val contentTouchPosition = Offset(contentX, contentY)
+
+    val hitHandleType = SelectionHandleCalculator.getHitHandleType(
+        touchPosition = contentTouchPosition,
+        selectionState = selectionState,
+        density = density
+    )
+
+    // selection HandleType -> gesture HandleType 변환
+    val gestureHandleType = hitHandleType?.toGestureHandleType()
+
+    return GestureContext(
+        inputMode = inputMode,
+        penType = penConfig.penType,
+        handleHitResult = gestureHandleType,
+        pointerType = change.type
+    )
+}
+
+/**
+ * selection HandleType을 gesture HandleType으로 변환합니다.
+ *
+ * presentation/compose/selection/HandleType (typealias)에서
+ * presentation/input/gesture/HandleType으로 변환합니다.
+ * 실제로 둘은 같은 타입이지만, 명시적 변환으로 코드 의도를 명확히 합니다.
+ *
+ * @return gesture 패키지의 HandleType
+ */
+private fun HandleType.toGestureHandleType(): com.starpiece.docunote.presentation.input.gesture.HandleType {
+    return when (this) {
+        HandleType.START -> com.starpiece.docunote.presentation.input.gesture.HandleType.START
+        HandleType.END -> com.starpiece.docunote.presentation.input.gesture.HandleType.END
+    }
+}
+
+/**
+ * gesture HandleType을 selection HandleType으로 변환합니다.
+ *
+ * presentation/input/gesture/HandleType에서
+ * presentation/compose/selection/HandleType (typealias)으로 변환합니다.
+ * 실제로 둘은 같은 타입이지만, 명시적 변환으로 코드 의도를 명확히 합니다.
+ *
+ * @return selection 패키지의 HandleType (typealias)
+ */
+private fun com.starpiece.docunote.presentation.input.gesture.HandleType.toSelectionHandleType(): HandleType {
+    return when (this) {
+        com.starpiece.docunote.presentation.input.gesture.HandleType.START -> HandleType.START
+        com.starpiece.docunote.presentation.input.gesture.HandleType.END -> HandleType.END
     }
 }
 
