@@ -71,6 +71,14 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * @see UnifiedGestureLayer
  */
+@Deprecated(
+    message = "TextGestureHandler is deprecated. Use GestureManager-based UnifiedGestureLayer instead.",
+    replaceWith = ReplaceWith(
+        expression = "DefaultGestureManager()",
+        imports = ["com.starpiece.docunote.presentation.input.gesture.DefaultGestureManager"]
+    ),
+    level = DeprecationLevel.WARNING
+)
 object TextGestureHandler {
 
     /**
