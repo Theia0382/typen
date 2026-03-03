@@ -1,7 +1,6 @@
 package com.starpiece.docunote.presentation.input.gesture
 
 import androidx.compose.ui.geometry.Offset
-import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 
 /**
  * 제스처 State Machine이 출력하는 액션을 정의하는 sealed interface.
@@ -113,10 +112,14 @@ sealed interface GestureAction {
      *
      * 펜/손가락이 화면에 닿을 때 발생합니다. 새 스트로크를 시작합니다.
      *
-     * @property point 시작 포인트 (EMU 좌표, 필압, 타임스탬프 포함)
-     * @see StrokePoint EMU 좌표계 사용
+     * GestureManager는 순수 상태 머신으로, 좌표 변환 책임이 없습니다.
+     * 정확한 EMU 좌표의 StrokePoint 생성은 HandwritingGestureHandler가 담당합니다.
+     * 이 액션의 position/pressure는 상태 전이 기록 목적으로만 사용됩니다.
+     *
+     * @property position 터치 좌표 (Compose Offset, 픽셀 단위)
+     * @property pressure 필압 (0.0 ~ 1.0)
      */
-    data class HandwritingStart(val point: StrokePoint) : GestureAction
+    data class HandwritingStart(val position: Offset, val pressure: Float) : GestureAction
 
     /**
      * 손글씨 스트로크 진행 중.
@@ -124,10 +127,14 @@ sealed interface GestureAction {
      * 펜/손가락이 화면 위에서 이동할 때 발생합니다.
      * 스트로크에 새 포인트를 추가합니다.
      *
-     * @property point 현재 포인트 (EMU 좌표, 필압, 타임스탬프 포함)
-     * @see StrokePoint EMU 좌표계 사용
+     * GestureManager는 순수 상태 머신으로, 좌표 변환 책임이 없습니다.
+     * 정확한 EMU 좌표의 StrokePoint 생성은 HandwritingGestureHandler가 담당합니다.
+     * 이 액션의 position/pressure는 상태 전이 기록 목적으로만 사용됩니다.
+     *
+     * @property position 현재 좌표 (Compose Offset, 픽셀 단위)
+     * @property pressure 필압 (0.0 ~ 1.0)
      */
-    data class HandwritingMove(val point: StrokePoint) : GestureAction
+    data class HandwritingMove(val position: Offset, val pressure: Float) : GestureAction
 
     /**
      * 손글씨 스트로크 종료.

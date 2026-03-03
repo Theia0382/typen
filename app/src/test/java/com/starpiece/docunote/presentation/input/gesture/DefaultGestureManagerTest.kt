@@ -5,7 +5,6 @@ import androidx.compose.ui.input.pointer.PointerType
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.handwriting.model.PenType
-import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.presentation.input.InputMode
 import org.junit.Before
 import org.junit.Test
@@ -1244,10 +1243,10 @@ class DefaultGestureManagerTest : BaseTest() {
         assertThat(result.newState).isInstanceOf(GestureState.SingleTouch::class.java)
     }
 
-    // ==================== StrokePoint Conversion Tests ====================
+    // ==================== Handwriting Action Data Tests ====================
 
     @Test
-    fun `HandwritingStart 액션의 StrokePoint는 EMU 좌표로 변환됨`() {
+    fun `HandwritingStart 액션의 position과 pressure가 이벤트 값과 일치`() {
         // Given
         val context = createContext(inputMode = InputMode.HandwritingInput)
         val position = Offset(100f, 200f)
@@ -1264,16 +1263,13 @@ class DefaultGestureManagerTest : BaseTest() {
         assertThat(result.actions).hasSize(1)
         val handwritingStart = result.actions[0] as GestureAction.HandwritingStart
 
-        // EMU 변환 검증 (1 pixel = 9525 EMU at 96 DPI)
-        val expectedX = (position.x * 9525).toInt()
-        val expectedY = (position.y * 9525).toInt()
-        assertThat(handwritingStart.point.x).isEqualTo(expectedX)
-        assertThat(handwritingStart.point.y).isEqualTo(expectedY)
-        assertThat(handwritingStart.point.pressure).isEqualTo(0.8f)
+        // GestureManager는 순수 상태 머신으로 좌표 변환 없이 원본 position/pressure를 전달
+        assertThat(handwritingStart.position).isEqualTo(position)
+        assertThat(handwritingStart.pressure).isEqualTo(0.8f)
     }
 
     @Test
-    fun `HandwritingMove 액션의 StrokePoint는 EMU 좌표로 변환됨`() {
+    fun `HandwritingMove 액션의 position과 pressure가 이벤트 값과 일치`() {
         // Given
         val handwritingState = GestureState.Handwriting(
             startPosition = Offset(100f, 100f),
@@ -1290,11 +1286,10 @@ class DefaultGestureManagerTest : BaseTest() {
 
         // Then
         val handwritingMove = result.actions[0] as GestureAction.HandwritingMove
-        val expectedX = (movePosition.x * 9525).toInt()
-        val expectedY = (movePosition.y * 9525).toInt()
-        assertThat(handwritingMove.point.x).isEqualTo(expectedX)
-        assertThat(handwritingMove.point.y).isEqualTo(expectedY)
-        assertThat(handwritingMove.point.pressure).isEqualTo(0.6f)
+
+        // GestureManager는 순수 상태 머신으로 좌표 변환 없이 원본 position/pressure를 전달
+        assertThat(handwritingMove.position).isEqualTo(movePosition)
+        assertThat(handwritingMove.pressure).isEqualTo(0.6f)
     }
 
     // ==================== GestureResult Helper Tests ====================

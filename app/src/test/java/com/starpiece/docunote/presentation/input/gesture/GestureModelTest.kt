@@ -4,7 +4,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerType
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -504,30 +503,33 @@ class GestureModelTest : BaseTest() {
     }
 
     @Test
-    fun `HandwritingStart 액션은 StrokePoint를 포함한다`() {
+    fun `HandwritingStart 액션은 position과 pressure를 포함한다`() {
         // Given
-        val point = StrokePoint(x = 100000, y = 200000, pressure = 0.5f, timestamp = 123456789L)
+        val position = Offset(100f, 200f)
+        val pressure = 0.5f
 
         // When
-        val action = GestureAction.HandwritingStart(point = point)
+        val action = GestureAction.HandwritingStart(position = position, pressure = pressure)
 
         // Then
-        assertThat(action.point).isEqualTo(point)
-        assertThat(action.point.x).isEqualTo(100000)
-        assertThat(action.point.y).isEqualTo(200000)
-        assertThat(action.point.pressure).isEqualTo(0.5f)
+        assertThat(action.position).isEqualTo(position)
+        assertThat(action.position.x).isEqualTo(100f)
+        assertThat(action.position.y).isEqualTo(200f)
+        assertThat(action.pressure).isEqualTo(0.5f)
     }
 
     @Test
-    fun `HandwritingMove 액션은 StrokePoint를 포함한다`() {
+    fun `HandwritingMove 액션은 position과 pressure를 포함한다`() {
         // Given
-        val point = StrokePoint(x = 150000, y = 250000, pressure = 0.7f, timestamp = 123456790L)
+        val position = Offset(150f, 250f)
+        val pressure = 0.7f
 
         // When
-        val action = GestureAction.HandwritingMove(point = point)
+        val action = GestureAction.HandwritingMove(position = position, pressure = pressure)
 
         // Then
-        assertThat(action.point).isEqualTo(point)
+        assertThat(action.position).isEqualTo(position)
+        assertThat(action.pressure).isEqualTo(0.7f)
     }
 
     @Test
@@ -613,7 +615,6 @@ class GestureModelTest : BaseTest() {
     @Test
     fun `GestureAction sealed interface는 exhaustive when을 보장한다`() {
         // Given
-        val samplePoint = StrokePoint(x = 100000, y = 200000, pressure = 0.5f)
         val actions = listOf<GestureAction>(
             // Text 액션
             GestureAction.Tap(Offset.Zero),
@@ -625,8 +626,8 @@ class GestureModelTest : BaseTest() {
             GestureAction.Zoom(1.0f, Offset.Zero),
             GestureAction.Pan(Offset.Zero),
             // Handwriting 액션
-            GestureAction.HandwritingStart(samplePoint),
-            GestureAction.HandwritingMove(samplePoint),
+            GestureAction.HandwritingStart(Offset.Zero, 0.5f),
+            GestureAction.HandwritingMove(Offset.Zero, 0.5f),
             GestureAction.HandwritingEnd,
             // Eraser 액션
             GestureAction.EraseMove(Offset.Zero),
@@ -752,7 +753,6 @@ class GestureModelTest : BaseTest() {
     @Test
     fun `모든 GestureAction은 sealed interface의 하위 타입이다`() {
         // Given
-        val samplePoint = StrokePoint(x = 100000, y = 200000, pressure = 0.5f)
         val actions: List<GestureAction> = listOf(
             GestureAction.Tap(Offset.Zero),
             GestureAction.LongPress(Offset.Zero),
@@ -761,8 +761,8 @@ class GestureModelTest : BaseTest() {
             GestureAction.DragEnd,
             GestureAction.Zoom(1.0f, Offset.Zero),
             GestureAction.Pan(Offset.Zero),
-            GestureAction.HandwritingStart(samplePoint),
-            GestureAction.HandwritingMove(samplePoint),
+            GestureAction.HandwritingStart(Offset.Zero, 0.5f),
+            GestureAction.HandwritingMove(Offset.Zero, 0.5f),
             GestureAction.HandwritingEnd,
             GestureAction.EraseMove(Offset.Zero),
             GestureAction.EraseEnd,

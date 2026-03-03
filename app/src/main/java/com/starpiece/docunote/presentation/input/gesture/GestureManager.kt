@@ -23,7 +23,7 @@ package com.starpiece.docunote.presentation.input.gesture
  * result.actions.forEach { action ->
  *     when (action) {
  *         is GestureAction.Tap -> onTap(action.position)
- *         is GestureAction.HandwritingStart -> onHandwritingStart(action.point)
+ *         is GestureAction.HandwritingStart -> onHandwritingStart(action.position)
  *         // ...
  *     }
  * }

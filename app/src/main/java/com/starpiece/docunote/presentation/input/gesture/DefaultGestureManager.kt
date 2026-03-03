@@ -2,7 +2,6 @@ package com.starpiece.docunote.presentation.input.gesture
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerType
-import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import kotlin.math.pow
 import kotlin.math.sqrt
 
@@ -254,14 +253,15 @@ class DefaultGestureManager : GestureManager {
                     )
                 } else {
                     // Handwriting 시작
-                    val strokePoint = createStrokePoint(event)
                     GestureResult(
                         newState = GestureState.Handwriting(
                             startPosition = event.position,
                             lastPosition = event.position,
                             pointerType = event.pointerType
                         ),
-                        actions = listOf(GestureAction.HandwritingStart(strokePoint))
+                        actions = listOf(
+                            GestureAction.HandwritingStart(event.position, event.pressure)
+                        )
                     )
                 }
             }
@@ -295,14 +295,15 @@ class DefaultGestureManager : GestureManager {
 
                     // 3-3. HandwritingInput 모드
                     context.isHandwritingMode() -> {
-                        val strokePoint = createStrokePoint(event)
                         GestureResult(
                             newState = GestureState.Handwriting(
                                 startPosition = event.position,
                                 lastPosition = event.position,
                                 pointerType = event.pointerType
                             ),
-                            actions = listOf(GestureAction.HandwritingStart(strokePoint))
+                            actions = listOf(
+                                GestureAction.HandwritingStart(event.position, event.pressure)
+                            )
                         )
                     }
 
@@ -319,53 +320,6 @@ class DefaultGestureManager : GestureManager {
     // ==================== 헬퍼 메서드 ====================
 
     /**
-     * PointerDown 이벤트로부터 StrokePoint를 생성합니다.
-     *
-     * Compose Offset (픽셀 좌표)을 EMU 좌표로 변환합니다.
-     *
-     * ## EMU 변환 공식
-     *
-     * 96 DPI 기준:
-     * - 1 inch = 914400 EMU
-     * - 1 pixel = 914400 / 96 = 9525 EMU
-     *
-     * @param event PointerDown 이벤트
-     * @return EMU 좌표로 변환된 StrokePoint
-     */
-    private fun createStrokePoint(event: GestureEvent.PointerDown): StrokePoint {
-        return StrokePoint(
-            x = (event.position.x * EMU_PER_PIXEL).toInt(),
-            y = (event.position.y * EMU_PER_PIXEL).toInt(),
-            pressure = event.pressure,
-            timestamp = event.timestamp
-        )
-    }
-
-    /**
-     * PointerMove 이벤트로부터 StrokePoint를 생성합니다.
-     *
-     * Compose Offset (픽셀 좌표)을 EMU 좌표로 변환합니다.
-     * Handwriting 상태에서 스트로크 포인트 추가에 사용됩니다.
-     *
-     * ## EMU 변환 공식
-     *
-     * 96 DPI 기준:
-     * - 1 inch = 914400 EMU
-     * - 1 pixel = 914400 / 96 = 9525 EMU
-     *
-     * @param event PointerMove 이벤트
-     * @return EMU 좌표로 변환된 StrokePoint
-     */
-    private fun createStrokePointFromMove(event: GestureEvent.PointerMove): StrokePoint {
-        return StrokePoint(
-            x = (event.position.x * EMU_PER_PIXEL).toInt(),
-            y = (event.position.y * EMU_PER_PIXEL).toInt(),
-            pressure = event.pressure,
-            timestamp = event.timestamp
-        )
-    }
-
-    /**
      * 두 점 사이의 유클리드 거리를 계산합니다.
      *
      * 드래그 threshold 판단에 사용됩니다.
@@ -379,14 +333,6 @@ class DefaultGestureManager : GestureManager {
     }
 
     companion object {
-        /**
-         * 픽셀당 EMU 값 (96 DPI 기준).
-         *
-         * 1 inch = 914400 EMU
-         * 1 pixel = 914400 / 96 = 9525 EMU
-         */
-        private const val EMU_PER_PIXEL = 9525
-
         /**
          * 드래그 시작 판정 threshold (픽셀 단위).
          *
@@ -655,15 +601,16 @@ class DefaultGestureManager : GestureManager {
     ): GestureResult {
         return when (event) {
             is GestureEvent.PointerMove -> {
-                // 손글씨 진행: 새 스트로크 포인트 추가
-                val strokePoint = createStrokePointFromMove(event)
+                // 손글씨 진행: 새 포인트 위치 기록
                 GestureResult(
                     newState = GestureState.Handwriting(
                         startPosition = state.startPosition,
                         lastPosition = event.position,
                         pointerType = state.pointerType
                     ),
-                    actions = listOf(GestureAction.HandwritingMove(strokePoint))
+                    actions = listOf(
+                        GestureAction.HandwritingMove(event.position, event.pressure)
+                    )
                 )
             }
 
