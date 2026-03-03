@@ -24,155 +24,72 @@ import com.starpiece.docunote.presentation.input.gesture.DefaultGestureManager
 import com.starpiece.docunote.presentation.rendering.ViewportManager
 
 /**
- * 통합 제스처 레이어 (GestureManager 기반)
+ * 통합 제스처 레이어 (GestureManager 기반).
  *
- * 모든 포인터 입력(스타일러스, 지우개, 터치)을 단일 pointerInput에서 처리하여
- * 포인터 캡처 충돌 문제를 해결합니다.
+ * 모든 포인터 입력을 단일 pointerInput에서 처리하여
+ * GestureManager 상태 머신으로 라우팅합니다. Z=5.
  *
- * ## 아키텍처
- *
- * ```
- * UnifiedGestureLayer
- *   │
- *   ├─ 이벤트 변환: PointerEvent -> GestureEvent
- *   ├─ 상태 처리: GestureManager.processEvent()
- *   └─ 액션 디스패치: GestureAction -> Callbacks
- *         │
- *         ▼
- * GestureManager (상태 머신)
- *   │
- *   ├─ 8개 상태: Idle, SingleTouch, LongPressDetected, Dragging, ZoomPan, Handwriting, Erasing, HandleDragging
- *   ├─ 2-finger 최우선 처리: 어떤 상태에서든 즉시 ZoomPan 전이
- *   └─ GestureConflictResolver: 상태 충돌 해결
- * ```
- *
- * ## Z-Order
- *
- * Z=5로 설정하여 모든 렌더링 레이어 위에 위치
- * - Z=0: TextLayer
- * - Z=1: SelectionLayer
- * - Z=2: InkRenderLayer (손글씨 렌더링)
- * - Z=3: CursorLayer
- * - Z=5: UnifiedGestureLayer (입력 처리)
- *
- * @param inputMode 현재 입력 모드 (TextInput, HandwritingInput)
- * @param selectionState 현재 선택 상태 (핸들 히트 테스트용)
- * @param currentPenConfig 현재 펜 설정
- * @param positionCalculator 화면 좌표 -> EMU 좌표 변환기
- * @param onHandwritingStart 손글씨 시작 콜백 (StrokePoint)
- * @param onHandwritingMove 손글씨 포인트 추가 콜백 (StrokePoint)
- * @param onHandwritingEnd 손글씨 종료 콜백
- * @param onTextTap 텍스트 Tap 제스처 콜백 (Offset)
- * @param onTextLongPress 텍스트 Long Press 제스처 콜백 (Offset)
- * @param onTextDrag 텍스트 Drag 제스처 콜백 (Offset)
- * @param onTextDragEnd 텍스트 Drag 종료 콜백
- * @param onHandleDragStart 핸들 드래그 시작 콜백 (HandleType)
- * @param onHandleDrag 핸들 드래그 중 콜백 (HandleType, Offset)
- * @param onHandleDragEnd 핸들 드래그 종료 콜백 (HandleType)
- * @param onEraseMove 지우개 이동 콜백 (Offset)
- * @param onEraseEnd 지우개 종료 콜백
- * @param viewportManager 뷰포트 매니저 (줌/패닝용, null이면 줌/패닝 비활성화)
- * @param onTransformChanged Transform 변경 콜백 (재렌더링 요청)
- * @param modifier 레이아웃 모디파이어
- *
- * @see com.starpiece.docunote.presentation.input.gesture.GestureManager 제스처 상태 머신
- * @see com.starpiece.docunote.presentation.input.gesture.DefaultGestureManager 기본 구현
+ * @see com.starpiece.docunote.presentation.input.gesture.GestureManager
  */
 @Composable
 fun UnifiedGestureLayer(
-    inputMode: InputMode,
-    selectionState: SelectionState,
-    currentPenConfig: PenConfig,
-    positionCalculator: PositionCalculator,
-    onHandwritingStart: (StrokePoint) -> Unit,
-    onHandwritingMove: (StrokePoint) -> Unit,
-    onHandwritingEnd: () -> Unit,
-    onTextTap: (Offset) -> Unit,
-    onTextLongPress: (Offset) -> Unit,
-    onTextDrag: (Offset) -> Unit,
-    onTextDragEnd: () -> Unit,
-    onHandleDragStart: (HandleType) -> Unit,
-    onHandleDrag: (HandleType, Offset) -> Unit,
-    onHandleDragEnd: (HandleType) -> Unit,
-    onEraseMove: (Offset) -> Unit,
-    onEraseEnd: () -> Unit,
-    viewportManager: ViewportManager? = null,
-    onTransformChanged: () -> Unit = {},
+    inputMode: InputMode, selectionState: SelectionState,
+    currentPenConfig: PenConfig, positionCalculator: PositionCalculator,
+    onHandwritingStart: (StrokePoint) -> Unit, onHandwritingMove: (StrokePoint) -> Unit,
+    onHandwritingEnd: () -> Unit, onTextTap: (Offset) -> Unit,
+    onTextLongPress: (Offset) -> Unit, onTextDrag: (Offset) -> Unit,
+    onTextDragEnd: () -> Unit, onHandleDragStart: (HandleType) -> Unit,
+    onHandleDrag: (HandleType, Offset) -> Unit, onHandleDragEnd: (HandleType) -> Unit,
+    onEraseMove: (Offset) -> Unit, onEraseEnd: () -> Unit,
+    viewportManager: ViewportManager? = null, onTransformChanged: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
     val viewConfiguration = LocalViewConfiguration.current
     val currentSelectionState = rememberUpdatedState(selectionState)
     val currentPenConfigState = rememberUpdatedState(currentPenConfig)
-
-    // GestureManager 인스턴스 (상태 머신)
     val gestureManager = remember { DefaultGestureManager() }
-
-    // 콜백 그룹 캡슐화
     val callbacks = remember(
-        onHandwritingStart, onHandwritingMove, onHandwritingEnd,
-        onTextTap, onTextLongPress, onTextDrag, onTextDragEnd,
-        onHandleDragStart, onHandleDrag, onHandleDragEnd,
-        onEraseMove, onEraseEnd, onTransformChanged
+        onHandwritingStart, onHandwritingMove, onHandwritingEnd, onTextTap,
+        onTextLongPress, onTextDrag, onTextDragEnd, onHandleDragStart,
+        onHandleDrag, onHandleDragEnd, onEraseMove, onEraseEnd, onTransformChanged
     ) {
         GestureCallbacks(
-            onHandwritingStart = onHandwritingStart,
-            onHandwritingMove = onHandwritingMove,
-            onHandwritingEnd = onHandwritingEnd,
-            onTextTap = onTextTap,
-            onTextLongPress = onTextLongPress,
-            onTextDrag = onTextDrag,
-            onTextDragEnd = onTextDragEnd,
-            onHandleDragStart = onHandleDragStart,
-            onHandleDrag = onHandleDrag,
-            onHandleDragEnd = onHandleDragEnd,
-            onEraseMove = onEraseMove,
-            onEraseEnd = onEraseEnd,
-            onTransformChanged = onTransformChanged
+            onHandwritingStart, onHandwritingMove, onHandwritingEnd, onTextTap,
+            onTextLongPress, onTextDrag, onTextDragEnd, onHandleDragStart,
+            onHandleDrag, onHandleDragEnd, onEraseMove, onEraseEnd, onTransformChanged
         )
     }
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .zIndex(5f)
-            .pointerInput("unified_gestures", inputMode) {
-                // HandwritingGestureHandler 인스턴스 (pointerInput 스코프 내)
-                val handwritingHandler = HandwritingGestureHandler(
-                    positionCalculator = positionCalculator,
-                    transformStateProvider = {
-                        viewportManager?.getCurrentTransform() ?: TransformState.IDENTITY
-                    }
-                )
-
-                val longPressTimeoutMillis = viewConfiguration.longPressTimeoutMillis
-
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-
-                    // GestureContext 생성 (입력 모드, 펜 타입, 핸들 히트 테스트)
-                    val context = createGestureContext(
-                        change = down,
-                        inputMode = inputMode,
-                        penConfig = currentPenConfigState.value,
-                        selectionState = currentSelectionState.value,
-                        density = density,
-                        transformState = viewportManager?.getCurrentTransform() ?: TransformState.IDENTITY
-                    )
-
-                    // GestureManager 기반 이벤트 루프
-                    processGestureLoop(
-                        down = down,
-                        gestureManager = gestureManager,
-                        context = context,
-                        callbacks = callbacks,
-                        viewportManager = viewportManager,
-                        handwritingHandler = handwritingHandler,
-                        longPressTimeoutMillis = longPressTimeoutMillis
-                    )
+    Box(modifier = modifier.fillMaxSize().zIndex(5f)
+        .pointerInput("unified_gestures", inputMode) {
+            val handwritingHandler = HandwritingGestureHandler(
+                positionCalculator = positionCalculator,
+                transformStateProvider = {
+                    viewportManager?.getCurrentTransform() ?: TransformState.IDENTITY
                 }
+            )
+            val longPressTimeoutMillis = viewConfiguration.longPressTimeoutMillis
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val context = createGestureContext(
+                    change = down,
+                    inputMode = inputMode,
+                    penConfig = currentPenConfigState.value,
+                    selectionState = currentSelectionState.value,
+                    density = density,
+                    transformState = viewportManager?.getCurrentTransform()
+                        ?: TransformState.IDENTITY
+                )
+                processGestureLoop(
+                    down = down,
+                    gestureManager = gestureManager,
+                    context = context,
+                    callbacks = callbacks,
+                    viewportManager = viewportManager,
+                    handwritingHandler = handwritingHandler,
+                    longPressTimeoutMillis = longPressTimeoutMillis
+                )
             }
-    ) {
-        // 렌더링 없음 - 제스처 캡처 전용 레이어
-    }
+        }
+    )
 }
