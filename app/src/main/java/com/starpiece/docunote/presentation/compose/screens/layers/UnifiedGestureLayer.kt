@@ -321,47 +321,13 @@ private fun createGestureContext(
         density = density
     )
 
-    // selection HandleType -> gesture HandleType 변환
-    val gestureHandleType = hitHandleType?.toGestureHandleType()
-
+    // HandleType은 typealias이므로 변환 없이 직접 사용
     return GestureContext(
         inputMode = inputMode,
         penType = penConfig.penType,
-        handleHitResult = gestureHandleType,
+        handleHitResult = hitHandleType,
         pointerType = change.type
     )
-}
-
-/**
- * selection HandleType을 gesture HandleType으로 변환합니다.
- *
- * presentation/compose/selection/HandleType (typealias)에서
- * presentation/input/gesture/HandleType으로 변환합니다.
- * 실제로 둘은 같은 타입이지만, 명시적 변환으로 코드 의도를 명확히 합니다.
- *
- * @return gesture 패키지의 HandleType
- */
-private fun HandleType.toGestureHandleType(): com.starpiece.docunote.presentation.input.gesture.HandleType {
-    return when (this) {
-        HandleType.START -> com.starpiece.docunote.presentation.input.gesture.HandleType.START
-        HandleType.END -> com.starpiece.docunote.presentation.input.gesture.HandleType.END
-    }
-}
-
-/**
- * gesture HandleType을 selection HandleType으로 변환합니다.
- *
- * presentation/input/gesture/HandleType에서
- * presentation/compose/selection/HandleType (typealias)으로 변환합니다.
- * 실제로 둘은 같은 타입이지만, 명시적 변환으로 코드 의도를 명확히 합니다.
- *
- * @return selection 패키지의 HandleType (typealias)
- */
-private fun com.starpiece.docunote.presentation.input.gesture.HandleType.toSelectionHandleType(): HandleType {
-    return when (this) {
-        com.starpiece.docunote.presentation.input.gesture.HandleType.START -> HandleType.START
-        com.starpiece.docunote.presentation.input.gesture.HandleType.END -> HandleType.END
-    }
 }
 
 // ============================================================================
@@ -448,17 +414,15 @@ private fun dispatchActions(
             }
 
             // ==================== Handle 액션 ====================
+            // HandleType은 typealias이므로 변환 없이 직접 전달
             is com.starpiece.docunote.presentation.input.gesture.GestureAction.HandleDragStart -> {
-                val selectionHandleType = action.handleType.toSelectionHandleType()
-                callbacks.onHandleDragStart(selectionHandleType)
+                callbacks.onHandleDragStart(action.handleType)
             }
             is com.starpiece.docunote.presentation.input.gesture.GestureAction.HandleDrag -> {
-                val selectionHandleType = action.handleType.toSelectionHandleType()
-                callbacks.onHandleDrag(selectionHandleType, action.position)
+                callbacks.onHandleDrag(action.handleType, action.position)
             }
             is com.starpiece.docunote.presentation.input.gesture.GestureAction.HandleDragEnd -> {
-                val selectionHandleType = action.handleType.toSelectionHandleType()
-                callbacks.onHandleDragEnd(selectionHandleType)
+                callbacks.onHandleDragEnd(action.handleType)
             }
 
             // ==================== Utility ====================
