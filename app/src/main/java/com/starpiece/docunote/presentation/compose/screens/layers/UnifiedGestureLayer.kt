@@ -34,20 +34,15 @@ import com.starpiece.docunote.presentation.input.gesture.TimeoutType
 import com.starpiece.docunote.presentation.rendering.ViewportManager
 
 /**
- * 통합 제스처 레이어 (GestureManager 기반 재작성)
+ * 통합 제스처 레이어 (GestureManager 기반)
  *
  * 모든 포인터 입력(스타일러스, 지우개, 터치)을 단일 pointerInput에서 처리하여
  * 포인터 캡처 충돌 문제를 해결합니다.
  *
- * ## DOCUNOTE-105 리팩토링
- *
- * 기존 Case 1-5 분기 코드(약 500줄)를 GestureManager 상태 머신 기반으로 완전 재작성했습니다.
- * 6개의 중복된 ZoomPan 루프가 GestureManager 내부의 단일 상태 전이 로직으로 통합되었습니다.
- *
  * ## 아키텍처
  *
  * ```
- * UnifiedGestureLayer (~150줄)
+ * UnifiedGestureLayer
  *   │
  *   ├─ 이벤트 변환: PointerEvent -> GestureEvent
  *   ├─ 상태 처리: GestureManager.processEvent()
@@ -193,8 +188,7 @@ fun UnifiedGestureLayer(
 }
 
 // ============================================================================
-// DOCUNOTE-105: GestureManager 통합을 위한 헬퍼 함수들
-// Stage 1: 이벤트 변환 함수 및 GestureCallbacks
+// 이벤트 변환 함수 및 GestureCallbacks
 // ============================================================================
 
 /**
@@ -371,8 +365,7 @@ private fun com.starpiece.docunote.presentation.input.gesture.HandleType.toSelec
 }
 
 // ============================================================================
-// DOCUNOTE-105: Stage 2 - 액션 디스패처 (dispatchActions)
-// Stage 3 - 메인 이벤트 루프에서 사용
+// 액션 디스패처 (dispatchActions)
 // ============================================================================
 
 /**
@@ -429,7 +422,8 @@ private fun dispatchActions(
 
             // ==================== Handwriting 액션 ====================
             is com.starpiece.docunote.presentation.input.gesture.GestureAction.HandwritingStart -> {
-                // GestureManager의 StrokePoint 대신 HandwritingGestureHandler로 정확한 좌표 변환
+                // HandwritingGestureHandler가 정확한 DPI/TransformState 기반 EMU 좌표 변환 수행
+                // (action.position/pressure는 상태 전이 기록 목적, 실제 StrokePoint는 여기서 생성)
                 lastPointerChange?.let { change ->
                     val point = handwritingHandler.createStrokePoint(change)
                     callbacks.onHandwritingStart(point)
@@ -476,7 +470,7 @@ private fun dispatchActions(
 }
 
 // ============================================================================
-// DOCUNOTE-105: Stage 3 - 메인 이벤트 루프 (Timeout 포함)
+// 메인 이벤트 루프 (Timeout 포함)
 // ============================================================================
 
 /**
