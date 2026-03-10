@@ -68,12 +68,12 @@ import com.starpiece.docunote.application.events.DocumentEvent
  * MVP Phase 1 간소화:
  * - 단일 Activity (멀티 액티비티 없음)
  * - 3단 레이아웃 (좌측 썸네일, 중앙 편집, 우측 도구)
- * - Phase 2 컴포넌트는 기본 구조만 (PageThumbnailPanel, EditorToolbar, StatusBar)
+ * - Phase 2 컴포넌트는 기본 구조만 (PageThumbnailPanel, ToolbarPanel, StatusBar)
  * - 기본 상태 복원 (Phase 2: 완전한 상태 복원)
  *
  * Phase 2 확장:
  * - PageThumbnailPanel 활성화
- * - EditorToolbar 활성화 (Undo/Redo, 줌)
+ * - ToolbarPanel 활성화 (Undo/Redo, 줌)
  * - StatusBar 활성화 (페이지 정보, 단어 수)
  * - 완전한 상태 복원
  * - 키보드 단축키 지원
@@ -373,7 +373,7 @@ class EditorActivity : ComponentActivity() {
      */
     internal fun restoreInstanceState(savedState: Bundle) {
         // Phase 4: Pure Compose 전환 완료, State는 ViewModel에서 관리
-        // TODO: ViewModel State Hoisting으로 스크롤 위치 복원 구현
+        // Phase 3+: ViewModel State Hoisting으로 스크롤 위치 복원 구현 예정
 
         val scrollY = savedState.getFloat(KEY_SCROLL_Y, 0f)
         if (BuildConfig.DEBUG) {
@@ -602,7 +602,7 @@ class EditorActivity : ComponentActivity() {
     // - documentManager.documentState → EditorScreen/PageThumbnailPanel에서 collect
     // - textInputViewModel.inputState → EditorScreen에서 collect
     //
-    // TODO Phase 3: Context Menu 처리는 Composable 방식으로 재구현
+    // Phase 3+: Context Menu 처리는 Composable 방식으로 재구현 예정
     // - paragraphViewModel.clipboardEvent → Composable에서 처리
     // - paragraphViewModel.selectionStateFlow → Composable에서 처리
 
@@ -767,7 +767,7 @@ class EditorActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
 
         // Phase 4: Pure Compose 전환 완료, State는 ViewModel에서 관리
-        // TODO: ViewModel State Hoisting으로 스크롤 위치 저장 구현
+        // Phase 3+: ViewModel State Hoisting으로 스크롤 위치 저장 구현 예정
 
         // 스크롤 위치 저장 (임시로 0f 저장)
         outState.putFloat(KEY_SCROLL_Y, 0f)
@@ -899,8 +899,7 @@ class EditorActivity : ComponentActivity() {
             result.fold(
                 onSuccess = { doc ->
                     showToast("문서를 불러왔습니다")
-                    // Phase 2 Stage 4: renderingViewModel을 통한 렌더링 트리거
-                    // TODO: Phase 3에서 renderingViewModel.triggerRender() 구현
+                    renderingViewModel.triggerRender()
                     Log.i(TAG, "Document loaded successfully from URI: $uri")
                 },
                 onFailure = { e ->

@@ -54,8 +54,8 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  * - ViewportManager.transformState와 통합
  *
  * DOCUNOTE-110 Stage 3:
- * - Legacy Layer 시스템 제거 (LayerManager, CompositeRenderer)
- * - LayerManager/CompositeRenderer dead path 제거
+ * - Legacy Layer 시스템 제거
+ * - Legacy dead path 제거
  * - 순차 렌더링 경로만 유지
  *
  * 렌더링 순서:
@@ -267,10 +267,8 @@ class RenderingPipeline(
         // 3.5. 손글씨 레이어 렌더링 (Phase 2+)
         renderHandwritingLayer(canvas, document, getParagraphBounds)
 
-        // 4. 커서 렌더링
-        cursorPosition?.let { position ->
-            renderCursor(canvas, position, getParagraphBounds)
-        }
+        // 4. 커서 렌더링 (CursorRenderer에서 SSoT 패턴으로 처리)
+        // renderCursor()는 DOCUNOTE-63 Stage 4에서 deprecated됨
 
         // 5. 무효화 목록 초기화
         renderCache.clear()
@@ -956,94 +954,9 @@ class RenderingPipeline(
         Log.d("RenderingPipeline", "renderHandwritingLayer() - completed, drawingElements=$drawingElementCount")
     }
 
-    /**
-     * 커서 렌더링
-     *
-     * 지정된 위치에 커서를 렌더링합니다.
-     *
-     * @param canvas Android Canvas 객체
-     * @param cursorPosition 커서 위치
-     * @param getParagraphBounds Paragraph bounds 조회 함수
-     *
-     * 개선 사항 (2025-10-08):
-     * - Run 레벨 정밀도 지원
-     * - 문자 단위 정확한 offset 계산
-     * - 커서 높이를 폰트 메트릭(ascent-descent)에 맞춤
-     * - Baseline 정렬로 정확한 위치 계산
-     *
-     * 주의:
-     * - Paragraph bounds가 비어있으면 렌더링하지 않습니다.
-     * - Run이 null인 경우 Paragraph 시작 위치에 기본 커서 표시
-     */
-    /**
-     * DOCUNOTE-63 Stage 4: DEPRECATED
-     *
-     * Cursor rendering is now handled by CursorRenderer directly using SSoT pattern.
-     * This method is no longer used and will be removed in future versions.
-     *
-     * @see CursorRenderer.render
-     */
-    @Deprecated(
-        message = "Cursor rendering moved to CursorRenderer with SSoT pattern",
-        level = DeprecationLevel.WARNING
-    )
-    fun renderCursor(
-        canvas: Canvas,
-        cursorPosition: DocumentPosition,
-        getParagraphBounds: (Paragraph) -> RectEMU
-    ) {
-        val paragraph = cursorPosition.paragraph
-        val bounds = getParagraphBounds(paragraph)
-
-        // 레이아웃 미계산 시 스킵
-        if (bounds.isEmpty()) {
-            Log.w("RenderingPipeline", "renderCursor() - empty bounds")
-            return
-        }
-
-        // Paragraph 시작 위치 (픽셀)
-        val paragraphTopLeft = positionCalculator.documentToScreenPixel(bounds.left, bounds.top)
-
-        // Baseline Y 좌표 계산 (renderParagraph와 동일한 방식, actualDPI 멤버 변수 사용)
-        val boundsHeight = CoordinateSystem.emuToPixel(bounds.height, actualDPI)
-        val baselineY = paragraphTopLeft.y + boundsHeight * 0.8f
-
-        // 1. 커서 X 좌표 계산 (Run 레벨 + offset)
-        var cursorX = paragraphTopLeft.x
-        val targetRun = cursorPosition.run
-        val offsetInRun = cursorPosition.offset
-
-        if (targetRun != null && paragraph.runs.contains(targetRun)) {
-            // 커서가 위치한 Run까지의 모든 이전 Run 너비 누적
-            var currentX = paragraphTopLeft.x
-
-            // DOCUNOTE-69 Stage 4: createPaintForRun() 제거됨
-            // 이 deprecated 메서드는 향후 완전히 제거될 예정
-            Log.w("RenderingPipeline", "renderCursor() is deprecated - cannot calculate cursor position without createPaintForRun()")
-            return
-        } else {
-            // Run이 null이거나 찾을 수 없는 경우: Paragraph 시작 위치
-            Log.w("RenderingPipeline", "renderCursor() - run not found or null, using paragraph start")
-        }
-
-        // 2. 커서 높이 계산 (폰트 메트릭 기반)
-        // DOCUNOTE-69 Stage 4: createPaintForRun() 제거됨
-        val cursorHeight = 0f  // Deprecated method, no longer functional
-
-        // 3. 커서 Y 좌표 계산 (baseline 기준)
-        // DOCUNOTE-69 Stage 4: createPaintForRun() 제거됨
-        val cursorTopY = 0f  // Deprecated method, no longer functional
-
-        Log.d("RenderingPipeline", "renderCursor() - x=$cursorX, y=$cursorTopY, height=$cursorHeight, baselineY=$baselineY")
-
-        // 4. 커서 렌더링 (DOCUNOTE-63 Stage 4: Deprecated - CursorRenderer handles it now)
-        // cursorRenderer.render(canvas, cursorX, cursorTopY, cursorHeight)  // Old signature, no longer exists
-        Log.w("RenderingPipeline", "renderCursor() is deprecated - cursor rendering handled by CursorRenderer with SSoT pattern")
-    }
-
-    // createPaintForRun() 메서드 제거됨 (DOCUNOTE-69 Stage 4)
-    // - 커서 렌더링은 DOCUNOTE-63에서 CursorRenderer로 이동
-    // - renderCursor() 메서드도 Deprecated
+    // DOCUNOTE-110 Stage 4: renderCursor() 제거됨
+    // - DOCUNOTE-63 Stage 4에서 deprecated 후 완전 제거
+    // - 커서 렌더링은 CursorRenderer가 SSoT 패턴으로 처리
     // - Paint 생성은 PaintPool을 통해 TextRenderer에서 처리
 
     /**

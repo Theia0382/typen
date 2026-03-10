@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.update
  * Phase 3 사용처:
  * - Stage 2: ToolbarPanel (setPenConfig, setStylusOnlyMode)
  * - Stage 3: HandwritingCanvas (getStylusOnlyMode, triggerRender)
- * - Stage 5: RenderingPipelineFactory (renderingPipeline, strokeEngine)
+ * - Stage 5: EditorScreen (renderingPipeline, strokeEngine)
  *
  * 의존성:
  * - RenderingPipeline: 렌더링 파이프라인
@@ -61,8 +61,8 @@ class RenderingViewModel(
     val penConfig: StateFlow<PenConfig> = _penConfig.asStateFlow()
 
     // Phase 3 Stage 3: 손글씨 스트로크 상태 (HandwritingCanvas용)
-    // TODO: Document의 모든 DrawingElement에서 스트로크를 수집하는 로직 구현 필요
     // 현재는 빈 리스트로 초기화 (HandwritingCanvas 통합을 위한 구조적 준비)
+    // Document의 모든 DrawingElement에서 스트로크를 수집하는 로직은 Phase 3+ 구현 예정
     private val _strokes = MutableStateFlow<List<com.starpiece.docunote.domain.handwriting.model.Stroke>>(emptyList())
     val strokes: StateFlow<List<com.starpiece.docunote.domain.handwriting.model.Stroke>> = _strokes.asStateFlow()
 
@@ -149,7 +149,7 @@ class RenderingViewModel(
 
     // ===== Phase 3 Stage 5: 프로퍼티 접근 =====
     // renderingPipeline, strokeEngine은 생성자 파라미터로 이미 public 노출됨
-    // MainEditorView와 RenderingPipelineFactory에서 접근 가능
+    // EditorScreen에서 접근 가능
 }
 
 /**

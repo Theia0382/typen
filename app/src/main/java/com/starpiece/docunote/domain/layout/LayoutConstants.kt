@@ -14,7 +14,7 @@ object LayoutConstants {
     /**
      * 첫 Paragraph 추가 오프셋 (포인트 단위)
      *
-     * 헤더 영역(EditorToolbar) 아래 충분한 공간을 확보하기 위한 값입니다.
+     * 헤더 영역(ToolbarPanel) 아래 충분한 공간을 확보하기 위한 값입니다.
      * 이 오프셋은 문서의 첫 번째 Paragraph가 헤더에 가려지지 않도록 합니다.
      *
      * **사용 위치**:
