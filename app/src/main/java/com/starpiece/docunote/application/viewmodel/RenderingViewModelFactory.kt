@@ -17,7 +17,7 @@ import com.starpiece.docunote.domain.handwriting.StrokeEngine
  * 해결:
  * - ViewModelProvider.Factory 구현
  * - RenderingPipeline, StrokeEngine 주입
- * - InputHandlerManager는 나중에 setInputHandlerManager()로 설정 (순환 참조 방지)
+ * - RenderingPipeline, StrokeEngine을 생성자에서 주입
  *
  * 나머지 5개 ViewModel은 EditorViewModel이 내부에서 생성하므로
  * EditorActivity에서 viewModel.cursorViewModel 형식으로 접근

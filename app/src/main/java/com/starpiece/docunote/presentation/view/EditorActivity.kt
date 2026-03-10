@@ -30,7 +30,7 @@ import com.starpiece.docunote.DocunoteApplication
 import com.starpiece.docunote.R
 import android.view.KeyEvent
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.presentation.input.InputHandlerManager
+
 import org.koin.android.ext.android.get
 import org.koin.androidx.viewmodel.ext.android.getViewModel
 import org.koin.androidx.viewmodel.ext.android.viewModel
@@ -80,7 +80,6 @@ import com.starpiece.docunote.application.events.DocumentEvent
  *
  * Phase 2 재설계:
  * - TextInputViewProvider 구현 (Android 의존성 추상화)
- * - InputHandlerManager를 ViewModel에서 관리
  * - Activity는 순수 렌더링만 수행
  *
  * Clean Architecture 준수:
@@ -371,16 +370,8 @@ class EditorActivity : ComponentActivity() {
             Log.d(TAG, "DocumentManager created via Koin DI")
         }
 
-        // 4. InputHandlerManager 생성
-        val inputHandlerManager = InputHandlerManager(
-            renderingViewModel = renderingViewModel,
-            textInputViewModel = textInputViewModel,
-            cursorViewModel = cursorViewModel
-        )
-        renderingViewModel.setInputHandlerManager(inputHandlerManager)
-
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "InputHandlerManager created and connected")
+            Log.d(TAG, "ViewModel initialization complete")
         }
     }
 
@@ -718,9 +709,7 @@ class EditorActivity : ComponentActivity() {
         // Phase 2: 줌 레벨
         // mainEditorView.setZoom(state.zoomLevel)
 
-        // Phase 2 개선: InputHandlerManager 호출 제거
-        // ViewModel.setInputMode()에서 직접 switchMode() 호출
-        // Activity는 State 관찰만
+        // Phase 2 개선: Activity는 State 관찰만
 
         // 저장 상태
         when (state.savingState) {
@@ -741,7 +730,6 @@ class EditorActivity : ComponentActivity() {
     }
 
     // Phase 2 개선: setupKeyboardInput() 제거
-    // InputHandlerManager는 ViewModel에서 관리
     // Activity는 TextInputViewProvider 구현만
 
     /**
@@ -852,7 +840,6 @@ class EditorActivity : ComponentActivity() {
      * 모든 리스너와 리소스를 해제하여 메모리 누수를 방지합니다.
      *
      * Phase 2 개선:
-     * - InputHandlerManager는 ViewModel.onCleared()에서 정리
      * - Activity는 View 리소스만 정리
      *
      * 해제 대상:
@@ -873,9 +860,6 @@ class EditorActivity : ComponentActivity() {
                 Log.d("EditorActivity", "RenderingPipelineFactory cleanup() called")
             }
         }
-
-        // Phase 2 개선: InputHandlerManager는 ViewModel에서 정리
-        // viewModel.onCleared()에서 inputHandlerManager.cleanup() 호출
 
         // Phase 2 Stage 4: mainEditorView는 Composable에서 관리되므로 직접 정리 불필요
         // Phase 4: EditorCanvas Composable이므로 별도 cleanup 불필요

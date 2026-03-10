@@ -6,7 +6,7 @@ import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
-import com.starpiece.docunote.presentation.input.InputHandlerManager
+
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,13 +26,12 @@ import kotlinx.coroutines.flow.update
  *
  * Phase 3 사용처:
  * - Stage 2: ToolbarPanel (setPenConfig, setStylusOnlyMode)
- * - Stage 3: HandwritingInputHandler (getStylusOnlyMode, triggerRender)
- * - Stage 5: MainEditorView, RenderingPipelineFactory (renderingPipeline, strokeEngine)
+ * - Stage 3: HandwritingCanvas (getStylusOnlyMode, triggerRender)
+ * - Stage 5: RenderingPipelineFactory (renderingPipeline, strokeEngine)
  *
  * 의존성:
  * - RenderingPipeline: 렌더링 파이프라인
  * - StrokeEngine: 손글씨 엔진
- * - InputHandlerManager: 입력 핸들러 관리자 (지연 초기화)
  *
  * 생명주기: EditorActivity의 생명주기를 따름
  *
@@ -46,21 +45,6 @@ class RenderingViewModel(
 
     companion object {
         private const val TAG = "RenderingViewModel"
-    }
-
-    // Phase 3 Stage 5: InputHandlerManager 지연 초기화 (순환 참조 방지)
-    private var _inputHandlerManager: InputHandlerManager? = null
-    private val inputHandlerManager: InputHandlerManager
-        get() = _inputHandlerManager ?: error("InputHandlerManager not initialized. Call setInputHandlerManager() first.")
-
-    /**
-     * InputHandlerManager 설정 (Phase 3 Stage 5)
-     *
-     * EditorActivity에서 InputHandlerManager 생성 후 호출합니다.
-     * 순환 참조를 방지하기 위해 지연 초기화를 사용합니다.
-     */
-    fun setInputHandlerManager(manager: InputHandlerManager) {
-        _inputHandlerManager = manager
     }
 
     // 렌더링 상태
@@ -114,7 +98,7 @@ class RenderingViewModel(
      * Stylus 전용 모드 설정
      *
      * 손글씨 입력 시 Stylus 펜만 인식할지, 터치도 인식할지 설정합니다.
-     * HandwritingInputHandler에서 이 설정값을 참조하여 터치 입력을 필터링합니다.
+     * HandwritingCanvas에서 이 설정값을 참조하여 터치 입력을 필터링합니다.
      *
      * @param enabled true: Stylus 전용 모드, false: 터치도 인식
      *
@@ -131,12 +115,12 @@ class RenderingViewModel(
         Log.d(TAG, "Stylus only mode: $enabled")
     }
 
-    // ===== Phase 3 Stage 3: HandwritingInputHandler 메서드 =====
+    // ===== Phase 3 Stage 3: 손글씨 입력 관련 메서드 =====
 
     /**
      * Stylus 전용 모드 확인
      *
-     * HandwritingInputHandler에서 터치 입력을 필터링할 때 사용합니다.
+     * HandwritingCanvas에서 터치 입력을 필터링할 때 사용합니다.
      *
      * @return true: Stylus 전용 모드, false: 터치도 인식
      */
@@ -147,16 +131,15 @@ class RenderingViewModel(
     /**
      * 렌더링 트리거
      *
-     * HandwritingInputHandler에서 실시간 렌더링을 요청할 때 호출됩니다.
-     * renderVersion을 증가시켜 MainEditorView가 renderingState를 observe하여
-     * invalidate()를 호출하도록 합니다.
+     * 실시간 렌더링을 요청할 때 호출됩니다.
+     * renderVersion을 증가시켜 UI가 renderingState를 observe하여
+     * 재렌더링하도록 합니다.
      *
      * Flow:
-     * 1. HandwritingInputHandler가 스트로크 추가 시 triggerRender() 호출
+     * 1. 스트로크 추가 또는 문서 변경 시 triggerRender() 호출
      * 2. renderVersion 증가
-     * 3. MainEditorView가 renderingState.collect { }에서 감지
-     * 4. MainEditorView.invalidate() 호출
-     * 5. 화면 렌더링
+     * 3. EditorCanvas가 renderingState를 collect하여 감지
+     * 4. 화면 렌더링
      */
     fun triggerRender() {
         _renderingState.update {

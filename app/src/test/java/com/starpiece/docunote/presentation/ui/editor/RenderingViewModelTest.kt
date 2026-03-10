@@ -5,8 +5,7 @@ import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
-import com.starpiece.docunote.presentation.input.InputHandlerManager
-import com.starpiece.docunote.presentation.input.InputMode
+
 import com.starpiece.docunote.application.viewmodel.RenderingViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
@@ -48,7 +47,6 @@ class RenderingViewModelTest : BaseTest() {
 
     private lateinit var mockRenderingPipeline: RenderingPipeline
     private lateinit var mockStrokeEngine: StrokeEngine
-    private lateinit var mockInputHandlerManager: InputHandlerManager
     private lateinit var renderingViewModel: RenderingViewModel
 
     @Before
@@ -56,14 +54,11 @@ class RenderingViewModelTest : BaseTest() {
         // Mock dependencies
         mockRenderingPipeline = mock()
         mockStrokeEngine = mock()
-        mockInputHandlerManager = mock()
-
         // Create RenderingViewModel
         renderingViewModel = RenderingViewModel(
             renderingPipeline = mockRenderingPipeline,
             strokeEngine = mockStrokeEngine
         )
-        renderingViewModel.setInputHandlerManager(mockInputHandlerManager)
     }
 
     // ===== P0 테스트 (7개): Phase 3 필수 메서드 =====
