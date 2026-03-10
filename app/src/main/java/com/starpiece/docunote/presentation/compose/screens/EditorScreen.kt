@@ -31,7 +31,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BuildConfig
-import com.starpiece.docunote.presentation.handwriting.compose.HandwritingCanvas
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.application.manager.DocumentManager
