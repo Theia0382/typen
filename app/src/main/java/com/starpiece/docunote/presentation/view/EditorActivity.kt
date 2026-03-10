@@ -158,9 +158,6 @@ class EditorActivity : ComponentActivity() {
     // 키보드 단축키 관리 (Phase 2)
     private lateinit var keyboardShortcutManager: KeyboardShortcutManager
 
-    // RenderingPipeline Factory (Phase 2: Factory 패턴 도입)
-    private lateinit var pipelineFactory: com.starpiece.docunote.presentation.rendering.factory.RenderingPipelineFactory
-
     // SAF Launchers (Storage Access Framework)
     private val saveDocumentLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -267,16 +264,6 @@ class EditorActivity : ComponentActivity() {
         setupKeyboardShortcuts()
         setupBackPressHandler()
 
-        // Phase 2 Stage 7: RenderingPipeline 초기화
-        pipelineFactory = com.starpiece.docunote.presentation.rendering.factory.RenderingPipelineFactoryImpl(
-            context = this,
-            documentManager = documentManager,
-            cursorViewModel = cursorViewModel,
-            paragraphViewModel = paragraphViewModel,
-            strokeEngine = editorDeps.strokeEngine
-        )
-        initRenderingPipeline()
-
         // 5. State restoration (if needed)
         if (savedInstanceState != null) {
             restoreInstanceState(savedInstanceState)
@@ -372,47 +359,6 @@ class EditorActivity : ComponentActivity() {
 
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "ViewModel initialization complete")
-        }
-    }
-
-    /**
-     * RenderingPipeline 초기화 (Phase 2: Factory 패턴 적용)
-     *
-     * RenderingPipelineFactory를 사용하여 RenderingPipeline을 생성합니다.
-     *
-     * Before (130줄):
-     * - EditorActivity가 직접 LayerManager, TextLayer, HandwritingLayer 생성
-     * - ViewportManager 중복 생성 버그 (DOCUNOTE-53)
-     * - 책임 과다 (SRP 위배)
-     *
-     * After (15줄):
-     * - Factory.create()로 간소화
-     * - ViewportManager 단일 인스턴스 보장
-     * - Clean Architecture 준수 (DIP)
-     *
-     * 책임:
-     * - Factory.create() 호출
-     * - MainEditorView.renderingPipeline 설정
-     *
-     * Factory가 생성하는 컴포넌트:
-     * - ViewportManager (단일 인스턴스)
-     * - RenderCache (단일 인스턴스)
-     * - LayerManager (TextLayer, HandwritingLayer)
-     * - CompositeRenderer
-     * - RenderingPipeline
-     */
-    private fun initRenderingPipeline() {
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "initRenderingPipeline() - Starting RenderingPipeline creation via Factory")
-        }
-
-        // Factory로 RenderingPipeline 생성 (단일 호출로 모든 컴포넌트 생성)
-        val pipeline = pipelineFactory.create()
-
-        // Phase 4: EditorCanvas Composable이 RenderingViewModel을 통해 pipeline에 접근
-
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "initRenderingPipeline() - RenderingPipeline created successfully via Factory")
         }
     }
 
@@ -851,14 +797,6 @@ class EditorActivity : ComponentActivity() {
 
         if (BuildConfig.DEBUG) {
             Log.d("EditorActivity", "onDestroy() called - cleaning up resources")
-        }
-
-        // Phase 2: Factory 리소스 정리
-        if (::pipelineFactory.isInitialized) {
-            pipelineFactory.cleanup()
-            if (BuildConfig.DEBUG) {
-                Log.d("EditorActivity", "RenderingPipelineFactory cleanup() called")
-            }
         }
 
         // Phase 2 Stage 4: mainEditorView는 Composable에서 관리되므로 직접 정리 불필요

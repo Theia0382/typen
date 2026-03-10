@@ -32,14 +32,12 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  *
  * MVP Phase 1 간소화:
  * - 단일 레이어 (텍스트만)
- * - LayerManager 없음
  * - 단순 무효화 (전체 vs Paragraph 단위)
  * - 순차 렌더링 (병렬 처리 없음)
  *
  * Phase 2 확장 (현재):
- * - LayerManager 없이 순차 렌더링
+ * - 순차 렌더링
  * - 손글씨 레이어 추가 (텍스트 위에 렌더링)
- * - 레이어별 무효화
  * - 60Hz 성능 목표
  *
  * Phase 3 최적화:
@@ -54,7 +52,11 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  * DOCUNOTE-101 Stage 6 (v1.1):
  * - TransformState 지원 추가 (renderDocumentOnly, renderDocumentOnlyWithTransform)
  * - ViewportManager.transformState와 통합
- * - CompositeRenderer에 TransformState 전달
+ *
+ * DOCUNOTE-110 Stage 3:
+ * - Legacy Layer 시스템 제거 (LayerManager, CompositeRenderer)
+ * - LayerManager/CompositeRenderer dead path 제거
+ * - 순차 렌더링 경로만 유지
  *
  * 렌더링 순서:
  * 1. 용지 배경
@@ -95,8 +97,6 @@ class RenderingPipeline(
     internal val handwritingRenderer: com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer? = null,  // private → internal (Phase 2 변경)
     private val viewportManager: ViewportManager = ViewportManager(),
     private val renderCache: RenderCache = RenderCache(),
-    private val layerManager: com.starpiece.docunote.presentation.rendering.layer.LayerManager? = null,  // Phase 3: LayerManager 통합
-    private val compositeRenderer: com.starpiece.docunote.presentation.rendering.layer.CompositeRenderer? = null,  // Phase 3: CompositeRenderer 통합
     paintPool: com.starpiece.docunote.presentation.layout.PaintPool? = null,  // DOCUNOTE-41 Stage 6: SelectionRenderer에 주입
     private val backgroundRenderer: BackgroundRenderer? = null  // DOCUNOTE-41 Stage 3: 배경 렌더링 전담 클래스
 ) {
@@ -349,60 +349,8 @@ class RenderingPipeline(
         composingText: String = "",
         composingPosition: DocumentPosition? = null
     ) {
-        // Phase 3: LayerManager + CompositeRenderer 사용 (있는 경우)
-        if (layerManager != null && compositeRenderer != null) {
-            Log.d("RenderingPipeline", "renderDocumentOnly() - using LayerManager + CompositeRenderer")
-
-            // CompositeRenderer로 모든 레이어 렌더링
-            val viewport = viewportManager.getViewport()
-            compositeRenderer.render(canvas, viewport, actualDPI)
-
-            // 선택 영역 렌더링 (LayerManager 경로에서도 필요)
-            // Phase 2 MVP: Single selection만 지원
-            if (selection is Selection.Single) {
-                val sel = selection
-                if (!sel.isEmpty) {
-                    // Paragraph의 EMU 좌표 얻기
-                    val bounds = getParagraphBounds(sel.paragraph)
-
-                    if (!bounds.isEmpty()) {
-                        // Paragraph의 baseline Y 좌표 가져오기 (캐시에서, 또는 즉시 계산)
-                        val baselineY = getBaselineY(sel.paragraph) ?: run {
-                            // 캐시에 없으면 즉시 계산하고 캐싱
-                            val calculated = calculateBaselineY(sel.paragraph, bounds)
-                            baselineCache[sel.paragraph] = calculated
-                            Log.d("RenderingPipeline", "renderDocumentOnly() - baseline calculated on-the-fly: $calculated")
-                            calculated
-                        }
-
-                        val topLeft = positionCalculator.documentToScreenPixel(bounds.left, bounds.top)
-
-                        // Canvas 상태 저장
-                        canvas.save()
-
-                        // Paragraph 시작점으로 translate
-                        canvas.translate(topLeft.x, 0f)
-
-                        // 선택 영역 렌더링 (baseline Y 전달)
-                        selectionRenderer.renderSelection(canvas, sel, baselineY)
-
-                        // Canvas 상태 복원
-                        canvas.restore()
-
-                        Log.d("RenderingPipeline", "renderDocumentOnly() - selection rendered (LayerManager path) at baselineY=$baselineY")
-                    } else {
-                        Log.w("RenderingPipeline", "renderDocumentOnly() - empty bounds for selected paragraph, skipping selection rendering")
-                    }
-                }
-            }
-
-            // 무효화 목록 초기화
-            renderCache.clear()
-            return
-        }
-
-        // Phase 2 이전 로직: 기존 순차 렌더링 (호환성 유지)
-        Log.d("RenderingPipeline", "renderDocumentOnly() - using legacy rendering (no LayerManager)")
+        // 순차 렌더링 (텍스트 → 손글씨 → 선택 영역)
+        Log.d("RenderingPipeline", "renderDocumentOnly() - sequential rendering")
 
         // 1. 용지 배경 렌더링
         renderPageBackground(canvas, document)
@@ -483,7 +431,6 @@ class RenderingPipeline(
      *
      * v1.1 Update (DOCUNOTE-101 Stage 6):
      * - TransformState를 받아 Canvas 변환 적용
-     * - LayerManager/CompositeRenderer 경로 및 레거시 경로 모두 지원
      *
      * Canvas Transform 적용 순서:
      * 1. canvas.save()
@@ -515,24 +462,8 @@ class RenderingPipeline(
         composingText: String = "",
         composingPosition: DocumentPosition? = null
     ) {
-        // Phase 3: LayerManager + CompositeRenderer 사용 (있는 경우)
-        if (layerManager != null && compositeRenderer != null) {
-            Log.d(TAG, "renderDocumentOnlyWithTransform() - using LayerManager + CompositeRenderer")
-
-            // CompositeRenderer로 모든 레이어 렌더링 (TransformState 전달)
-            val viewport = viewportManager.getViewport()
-            compositeRenderer.render(canvas, viewport, actualDPI, transformState)
-
-            // 선택 영역 렌더링 (LayerManager 경로에서도 필요)
-            renderSelectionWithTransform(canvas, selection, getParagraphBounds, transformState)
-
-            // 무효화 목록 초기화
-            renderCache.clear()
-            return
-        }
-
-        // Phase 2 이전 로직: 레거시 렌더링 (TransformState 적용)
-        Log.d(TAG, "renderDocumentOnlyWithTransform() - using legacy rendering with transform: scale=${transformState.scale}")
+        // 순차 렌더링 (TransformState 적용)
+        Log.d(TAG, "renderDocumentOnlyWithTransform() - sequential rendering with transform: scale=${transformState.scale}")
 
         // Apply transform if not identity
         val hasTransform = !transformState.isIdentity()
@@ -1143,20 +1074,13 @@ class RenderingPipeline(
      *
      * MVP: 무효화 추적만, 실제 재렌더링은 renderDocument() 호출 시
      * Phase 2+: 자동 재렌더링 트리거
-     * Phase 3: LayerManager가 있으면 TextLayer 무효화
      *
      * 용도:
      * - TextEditorEngine에서 텍스트 변경 시 호출
      * - 서식 변경 시
      */
     fun invalidate(paragraph: Paragraph) {
-        // Phase 3: LayerManager가 있으면 TextLayer 무효화
-        if (layerManager != null) {
-            layerManager.invalidateLayer("text_layer")
-        } else {
-            // Phase 2 이전 로직: RenderCache 사용
-            renderCache.invalidate(paragraph)
-        }
+        renderCache.invalidate(paragraph)
 
         // Paragraph 무효화 시 baseline 캐시도 제거
         baselineCache.remove(paragraph)
@@ -1168,8 +1092,6 @@ class RenderingPipeline(
      * 모든 Paragraph를 무효화합니다.
      * 다음 렌더링 시 전체 문서를 재렌더링합니다.
      *
-     * Phase 3: LayerManager가 있으면 모든 레이어 무효화
-     *
      * 용도:
      * - 스크롤 시
      * - 줌 레벨 변경 시
@@ -1177,13 +1099,7 @@ class RenderingPipeline(
      * - 테마 변경 시
      */
     fun invalidateAll() {
-        // Phase 3: LayerManager가 있으면 모든 레이어 무효화
-        if (layerManager != null) {
-            layerManager.invalidateAll()
-        } else {
-            // Phase 2 이전 로직: RenderCache 사용
-            renderCache.invalidateAll()
-        }
+        renderCache.invalidateAll()
 
         // 전체 무효화 시 baseline 캐시도 전체 초기화
         baselineCache.clear()
