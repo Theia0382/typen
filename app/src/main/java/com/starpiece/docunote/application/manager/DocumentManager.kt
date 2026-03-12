@@ -67,7 +67,7 @@ class DocumentManager(
     /**
      * 현재 문서 조회 (Phase 3 Stage 7)
      *
-     * RenderingPipelineFactory가 렌더링할 Document를 가져오는 메서드입니다.
+     * EditorScreen에서 렌더링할 Document를 가져오는 메서드입니다.
      *
      * @return 현재 편집 중인 Document
      */

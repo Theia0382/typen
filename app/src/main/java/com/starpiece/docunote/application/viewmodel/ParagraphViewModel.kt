@@ -70,7 +70,7 @@ import kotlinx.coroutines.launch
  */
 class ParagraphViewModel(
     private val textEditorEngine: TextEditorEngine,
-    val layoutEngine: LayoutEngine, // public: RenderingPipelineFactory에서 접근 필요
+    val layoutEngine: LayoutEngine, // public: EditorScreen에서 접근 필요
     private val selectionManager: SelectionManager? = null,
     private val cursorViewModel: CursorViewModel? = null
 ) : BaseViewModel() {
@@ -94,7 +94,7 @@ class ParagraphViewModel(
     /**
      * Paragraph 경계 조회 (Phase 3 Stage 7)
      *
-     * RenderingPipelineFactory의 TextLayer 생성 시 필요한 메서드입니다.
+     * EditorScreen에서 TextLayer 렌더링 시 필요한 메서드입니다.
      *
      * @param paragraph 조회할 Paragraph
      * @return Paragraph의 EMU 단위 경계 사각형

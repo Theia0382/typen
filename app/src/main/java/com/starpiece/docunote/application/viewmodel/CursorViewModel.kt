@@ -53,7 +53,7 @@ import kotlinx.coroutines.launch
 class CursorViewModel(
     private val textEditorEngine: TextEditorEngine,
     private val cursorManager: CursorManager,
-    val positionCalculator: PositionCalculator // public: RenderingPipelineFactory에서 접근 필요 (Phase 3 Stage 7)
+    val positionCalculator: PositionCalculator // public: EditorScreen에서 접근 필요
 ) : BaseViewModel() {
     companion object {
         private const val TAG = "CursorViewModel"

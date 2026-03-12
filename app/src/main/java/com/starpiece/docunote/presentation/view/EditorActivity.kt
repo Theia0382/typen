@@ -30,7 +30,7 @@ import com.starpiece.docunote.DocunoteApplication
 import com.starpiece.docunote.R
 import android.view.KeyEvent
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.presentation.input.InputHandlerManager
+
 import org.koin.android.ext.android.get
 import org.koin.androidx.viewmodel.ext.android.getViewModel
 import org.koin.androidx.viewmodel.ext.android.viewModel
@@ -68,19 +68,18 @@ import com.starpiece.docunote.application.events.DocumentEvent
  * MVP Phase 1 간소화:
  * - 단일 Activity (멀티 액티비티 없음)
  * - 3단 레이아웃 (좌측 썸네일, 중앙 편집, 우측 도구)
- * - Phase 2 컴포넌트는 기본 구조만 (PageThumbnailPanel, EditorToolbar, StatusBar)
+ * - Phase 2 컴포넌트는 기본 구조만 (PageThumbnailPanel, ToolbarPanel, StatusBar)
  * - 기본 상태 복원 (Phase 2: 완전한 상태 복원)
  *
  * Phase 2 확장:
  * - PageThumbnailPanel 활성화
- * - EditorToolbar 활성화 (Undo/Redo, 줌)
+ * - ToolbarPanel 활성화 (Undo/Redo, 줌)
  * - StatusBar 활성화 (페이지 정보, 단어 수)
  * - 완전한 상태 복원
  * - 키보드 단축키 지원
  *
  * Phase 2 재설계:
  * - TextInputViewProvider 구현 (Android 의존성 추상화)
- * - InputHandlerManager를 ViewModel에서 관리
  * - Activity는 순수 렌더링만 수행
  *
  * Clean Architecture 준수:
@@ -158,9 +157,6 @@ class EditorActivity : ComponentActivity() {
 
     // 키보드 단축키 관리 (Phase 2)
     private lateinit var keyboardShortcutManager: KeyboardShortcutManager
-
-    // RenderingPipeline Factory (Phase 2: Factory 패턴 도입)
-    private lateinit var pipelineFactory: com.starpiece.docunote.presentation.rendering.factory.RenderingPipelineFactory
 
     // SAF Launchers (Storage Access Framework)
     private val saveDocumentLauncher = registerForActivityResult(
@@ -268,16 +264,6 @@ class EditorActivity : ComponentActivity() {
         setupKeyboardShortcuts()
         setupBackPressHandler()
 
-        // Phase 2 Stage 7: RenderingPipeline 초기화
-        pipelineFactory = com.starpiece.docunote.presentation.rendering.factory.RenderingPipelineFactoryImpl(
-            context = this,
-            documentManager = documentManager,
-            cursorViewModel = cursorViewModel,
-            paragraphViewModel = paragraphViewModel,
-            strokeEngine = editorDeps.strokeEngine
-        )
-        initRenderingPipeline()
-
         // 5. State restoration (if needed)
         if (savedInstanceState != null) {
             restoreInstanceState(savedInstanceState)
@@ -371,57 +357,8 @@ class EditorActivity : ComponentActivity() {
             Log.d(TAG, "DocumentManager created via Koin DI")
         }
 
-        // 4. InputHandlerManager 생성
-        val inputHandlerManager = InputHandlerManager(
-            renderingViewModel = renderingViewModel,
-            textInputViewModel = textInputViewModel,
-            cursorViewModel = cursorViewModel
-        )
-        renderingViewModel.setInputHandlerManager(inputHandlerManager)
-
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "InputHandlerManager created and connected")
-        }
-    }
-
-    /**
-     * RenderingPipeline 초기화 (Phase 2: Factory 패턴 적용)
-     *
-     * RenderingPipelineFactory를 사용하여 RenderingPipeline을 생성합니다.
-     *
-     * Before (130줄):
-     * - EditorActivity가 직접 LayerManager, TextLayer, HandwritingLayer 생성
-     * - ViewportManager 중복 생성 버그 (DOCUNOTE-53)
-     * - 책임 과다 (SRP 위배)
-     *
-     * After (15줄):
-     * - Factory.create()로 간소화
-     * - ViewportManager 단일 인스턴스 보장
-     * - Clean Architecture 준수 (DIP)
-     *
-     * 책임:
-     * - Factory.create() 호출
-     * - MainEditorView.renderingPipeline 설정
-     *
-     * Factory가 생성하는 컴포넌트:
-     * - ViewportManager (단일 인스턴스)
-     * - RenderCache (단일 인스턴스)
-     * - LayerManager (TextLayer, HandwritingLayer)
-     * - CompositeRenderer
-     * - RenderingPipeline
-     */
-    private fun initRenderingPipeline() {
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "initRenderingPipeline() - Starting RenderingPipeline creation via Factory")
-        }
-
-        // Factory로 RenderingPipeline 생성 (단일 호출로 모든 컴포넌트 생성)
-        val pipeline = pipelineFactory.create()
-
-        // Phase 4: EditorCanvas Composable이 RenderingViewModel을 통해 pipeline에 접근
-
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "initRenderingPipeline() - RenderingPipeline created successfully via Factory")
+            Log.d(TAG, "ViewModel initialization complete")
         }
     }
 
@@ -436,7 +373,7 @@ class EditorActivity : ComponentActivity() {
      */
     internal fun restoreInstanceState(savedState: Bundle) {
         // Phase 4: Pure Compose 전환 완료, State는 ViewModel에서 관리
-        // TODO: ViewModel State Hoisting으로 스크롤 위치 복원 구현
+        // Phase 3+: ViewModel State Hoisting으로 스크롤 위치 복원 구현 예정
 
         val scrollY = savedState.getFloat(KEY_SCROLL_Y, 0f)
         if (BuildConfig.DEBUG) {
@@ -665,7 +602,7 @@ class EditorActivity : ComponentActivity() {
     // - documentManager.documentState → EditorScreen/PageThumbnailPanel에서 collect
     // - textInputViewModel.inputState → EditorScreen에서 collect
     //
-    // TODO Phase 3: Context Menu 처리는 Composable 방식으로 재구현
+    // Phase 3+: Context Menu 처리는 Composable 방식으로 재구현 예정
     // - paragraphViewModel.clipboardEvent → Composable에서 처리
     // - paragraphViewModel.selectionStateFlow → Composable에서 처리
 
@@ -718,9 +655,7 @@ class EditorActivity : ComponentActivity() {
         // Phase 2: 줌 레벨
         // mainEditorView.setZoom(state.zoomLevel)
 
-        // Phase 2 개선: InputHandlerManager 호출 제거
-        // ViewModel.setInputMode()에서 직접 switchMode() 호출
-        // Activity는 State 관찰만
+        // Phase 2 개선: Activity는 State 관찰만
 
         // 저장 상태
         when (state.savingState) {
@@ -741,7 +676,6 @@ class EditorActivity : ComponentActivity() {
     }
 
     // Phase 2 개선: setupKeyboardInput() 제거
-    // InputHandlerManager는 ViewModel에서 관리
     // Activity는 TextInputViewProvider 구현만
 
     /**
@@ -833,7 +767,7 @@ class EditorActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
 
         // Phase 4: Pure Compose 전환 완료, State는 ViewModel에서 관리
-        // TODO: ViewModel State Hoisting으로 스크롤 위치 저장 구현
+        // Phase 3+: ViewModel State Hoisting으로 스크롤 위치 저장 구현 예정
 
         // 스크롤 위치 저장 (임시로 0f 저장)
         outState.putFloat(KEY_SCROLL_Y, 0f)
@@ -852,7 +786,6 @@ class EditorActivity : ComponentActivity() {
      * 모든 리스너와 리소스를 해제하여 메모리 누수를 방지합니다.
      *
      * Phase 2 개선:
-     * - InputHandlerManager는 ViewModel.onCleared()에서 정리
      * - Activity는 View 리소스만 정리
      *
      * 해제 대상:
@@ -865,17 +798,6 @@ class EditorActivity : ComponentActivity() {
         if (BuildConfig.DEBUG) {
             Log.d("EditorActivity", "onDestroy() called - cleaning up resources")
         }
-
-        // Phase 2: Factory 리소스 정리
-        if (::pipelineFactory.isInitialized) {
-            pipelineFactory.cleanup()
-            if (BuildConfig.DEBUG) {
-                Log.d("EditorActivity", "RenderingPipelineFactory cleanup() called")
-            }
-        }
-
-        // Phase 2 개선: InputHandlerManager는 ViewModel에서 정리
-        // viewModel.onCleared()에서 inputHandlerManager.cleanup() 호출
 
         // Phase 2 Stage 4: mainEditorView는 Composable에서 관리되므로 직접 정리 불필요
         // Phase 4: EditorCanvas Composable이므로 별도 cleanup 불필요
@@ -977,8 +899,7 @@ class EditorActivity : ComponentActivity() {
             result.fold(
                 onSuccess = { doc ->
                     showToast("문서를 불러왔습니다")
-                    // Phase 2 Stage 4: renderingViewModel을 통한 렌더링 트리거
-                    // TODO: Phase 3에서 renderingViewModel.triggerRender() 구현
+                    renderingViewModel.triggerRender()
                     Log.i(TAG, "Document loaded successfully from URI: $uri")
                 },
                 onFailure = { e ->
