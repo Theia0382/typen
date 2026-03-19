@@ -7,11 +7,13 @@ import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.domain.shape.ShapeEngine
 import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.PaintPool
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.TextRenderer
+import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
 
 /**
  * Editor 모듈의 공유 의존성 (DOCUNOTE-74 Stage 7)
@@ -37,10 +39,12 @@ import com.starpiece.docunote.presentation.rendering.TextRenderer
  * ├── LayoutEngine ← (TextRenderer, densityDpi)
  * ├── TextEditorEngine ← (Document, PositionCalculator, LayoutEngine)
  * ├── StrokeEngine ← (Document)
+ * ├── ShapeEngine ← (Document)
  * ├── SelectionManager ← (TextEditorEngine, LayoutEngine)
  * ├── CursorManager ← ()
  * ├── HandwritingRenderer ← (dpi)
- * └── RenderingPipeline ← (PositionCalculator, TextRenderer, HandwritingRenderer)
+ * ├── ShapeRenderer ← (dpi)
+ * └── RenderingPipeline ← (PositionCalculator, TextRenderer, HandwritingRenderer, PaintPool, ShapeRenderer)
  * ```
  *
  * ## ViewModel별 의존성 매핑
@@ -50,6 +54,7 @@ import com.starpiece.docunote.presentation.rendering.TextRenderer
  * - **FormattingViewModel**: textEditorEngine, selectionManager
  * - **ParagraphViewModel**: textEditorEngine, layoutEngine, selectionManager
  * - **RenderingViewModel**: renderingPipeline, strokeEngine
+ * - **ShapeViewModel**: shapeEngine, textEditorEngine
  * - **DocumentManager**: textEditorEngine, layoutEngine, documentRepository(별도)
  *
  * ## 사용 예시
@@ -82,9 +87,11 @@ import com.starpiece.docunote.presentation.rendering.TextRenderer
  * @property layoutEngine 레이아웃 계산기
  * @property textEditorEngine 텍스트 편집 엔진
  * @property strokeEngine 손글씨 스트로크 엔진
+ * @property shapeEngine 도형 CRUD 엔진 (DOCUNOTE-21 Stage 8)
  * @property selectionManager 선택 영역 관리자
  * @property cursorManager 커서 관리자
  * @property handwritingRenderer 손글씨 렌더러
+ * @property shapeRenderer 도형 렌더러 (DOCUNOTE-21 Stage 8)
  * @property renderingPipeline 렌더링 파이프라인
  */
 data class EditorDependencies(
@@ -96,8 +103,10 @@ data class EditorDependencies(
     val layoutEngine: LayoutEngine,
     val textEditorEngine: TextEditorEngine,
     val strokeEngine: StrokeEngine,
+    val shapeEngine: ShapeEngine,
     val selectionManager: SelectionManager,
     val cursorManager: CursorManager,
     val handwritingRenderer: HandwritingRenderer,
+    val shapeRenderer: ShapeRenderer,
     val renderingPipeline: RenderingPipeline
 )
