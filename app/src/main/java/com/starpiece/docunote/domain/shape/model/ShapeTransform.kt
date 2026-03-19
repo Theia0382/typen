@@ -1,0 +1,92 @@
+package com.starpiece.docunote.domain.shape.model
+
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import kotlinx.serialization.Serializable
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * 도형에 적용되는 아핀 변환
+ *
+ * ISO/IEC 29500의 a:xfrm (CT_Transform2D)에 대응합니다.
+ * 변환 순서: Scale -> Rotate -> Translate
+ *
+ * 불변 데이터 클래스로 설계되어 스레드 안전성을 보장합니다.
+ * 변환을 결합하려면 [combine] 메서드를 사용합니다.
+ *
+ * @property offsetX X 이동량 (EMU)
+ * @property offsetY Y 이동량 (EMU)
+ * @property rotation 회전 각도 (도 단위, 시계 방향)
+ * @property scaleX X 스케일 (1.0 = 원본)
+ * @property scaleY Y 스케일 (1.0 = 원본)
+ *
+ * @see ShapeElement
+ */
+@Serializable
+data class ShapeTransform(
+    val offsetX: Int = 0,
+    val offsetY: Int = 0,
+    val rotation: Float = 0f,
+    val scaleX: Float = 1f,
+    val scaleY: Float = 1f
+) {
+    /**
+     * 항등 변환인지 확인 (변환 없음)
+     *
+     * @return 이동, 회전, 스케일 모두 기본값이면 true
+     */
+    fun isIdentity(): Boolean =
+        offsetX == 0 && offsetY == 0 && rotation == 0f && scaleX == 1f && scaleY == 1f
+
+    /**
+     * 점에 변환 적용
+     *
+     * 변환 순서: Scale -> Rotate -> Translate
+     * 회전과 스케일은 pivot 기준으로 적용됩니다.
+     *
+     * @param point 변환할 점
+     * @param pivotX 회전/스케일 중심 X (EMU). 기본값: 0
+     * @param pivotY 회전/스케일 중심 Y (EMU). 기본값: 0
+     * @return 변환된 점
+     */
+    fun apply(point: PointEMU, pivotX: Int = 0, pivotY: Int = 0): PointEMU {
+        // 1. Scale (중심 기준)
+        var x = ((point.x - pivotX) * scaleX + pivotX).toInt()
+        var y = ((point.y - pivotY) * scaleY + pivotY).toInt()
+
+        // 2. Rotate (중심 기준)
+        if (rotation != 0f) {
+            val rad = Math.toRadians(rotation.toDouble())
+            val cosR = cos(rad)
+            val sinR = sin(rad)
+            val dx = x - pivotX
+            val dy = y - pivotY
+            x = (dx * cosR - dy * sinR + pivotX).toInt()
+            y = (dx * sinR + dy * cosR + pivotY).toInt()
+        }
+
+        // 3. Translate
+        return PointEMU(x + offsetX, y + offsetY)
+    }
+
+    /**
+     * 두 변환 결합
+     *
+     * 이동량은 합산, 회전은 합산, 스케일은 곱산합니다.
+     *
+     * @param other 결합할 다른 변환
+     * @return 결합된 새 ShapeTransform
+     */
+    fun combine(other: ShapeTransform): ShapeTransform = ShapeTransform(
+        offsetX = offsetX + other.offsetX,
+        offsetY = offsetY + other.offsetY,
+        rotation = rotation + other.rotation,
+        scaleX = scaleX * other.scaleX,
+        scaleY = scaleY * other.scaleY
+    )
+
+    companion object {
+        /** 항등 변환 (변환 없음) */
+        val IDENTITY = ShapeTransform()
+    }
+}
