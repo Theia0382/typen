@@ -93,6 +93,7 @@ private val InputModeSaver = Saver<InputMode, String>(
  * - ViewModel StateFlow → Compose State 통합
  * - EditorCanvas를 통한 Pure Compose 렌더링 (AndroidView wrapper 제거 완료)
  * - HandwritingViewModel 생성 및 전달
+ * - ShapeViewModel 생성 및 전달 (DOCUNOTE-21 Stage 10)
  * - InputMode State 관리 (Single Source of Truth)
  *
  * ## Phase 4 Pure Compose Architecture
@@ -147,6 +148,16 @@ fun EditorScreen(
     // Stage 2: HandwritingViewModel 생성 (DOCUNOTE-74 Stage 7: TextEditorEngine 직접 주입)
     val handwritingViewModel = remember(textEditorEngine) {
         com.starpiece.docunote.application.viewmodel.HandwritingViewModel(textEditorEngine)
+    }
+
+    // DOCUNOTE-21 Stage 10: ShapeViewModel 생성
+    // HandwritingViewModel과 동일한 패턴 (remember + 직접 생성)
+    // ShapeEngine과 TextEditorEngine은 EditorDependencies에서 접근
+    val shapeViewModel = remember(editorDependencies) {
+        com.starpiece.docunote.application.viewmodel.ShapeViewModel(
+            shapeEngine = editorDependencies.shapeEngine,
+            textEditorEngine = editorDependencies.textEditorEngine
+        )
     }
     // Stage 5: Recomposition 추적
     val recompositionCount = remember { mutableIntStateOf(0) }
@@ -283,12 +294,13 @@ fun EditorScreen(
         )
 
         // 중앙: EditorCanvas (Stage 2: HandwritingViewModel 통합, Stage 36: inputMode 명시적 전달)
-        // EditorCanvas는 4개 레이어를 내부적으로 통합:
+        // EditorCanvas는 5개 렌더링 레이어를 내부적으로 통합:
         // - TextLayer (Z-Order 0)
         // - SelectionLayer (Z-Order 1)
         // - InkLayer (Z-Order 2, HandwritingViewModel 통합)
+        // - ShapeLayer (Z-Order 2.5, DOCUNOTE-21 Stage 10)
         // - CursorLayer (Z-Order 3)
-        // - BasicTextField (Z-Order 4, 투명)
+        // - BasicTextField (Z-Order -1, off-screen IME only)
         // DOCUNOTE-74 Stage 8-3: EditorViewModel 제거 → editorDependencies + StateFlow만 사용
         // DOCUNOTE-92 Stage 10: cursorViewModel 파라미터 추가
         EditorCanvas(
@@ -300,6 +312,7 @@ fun EditorScreen(
             handwritingViewModel = handwritingViewModel,  // Stage 2: 손글씨 ViewModel
             paragraphViewModel = paragraphViewModel,  // DOCUNOTE-90 Stage 19: SelectionState 제공
             cursorViewModel = cursorViewModel,  // DOCUNOTE-92 Stage 10: 커서 위치 관리
+            shapeViewModel = shapeViewModel,  // DOCUNOTE-21 Stage 10: 도형 ViewModel
             inputMode = inputMode,  // Stage 36: EditorScreen에서 명시적 전달
             onCut = onCutAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결
             onCopy = onCopyAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결

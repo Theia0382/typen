@@ -53,7 +53,9 @@ import com.starpiece.docunote.presentation.compose.editor.layers.TextLayer
 import com.starpiece.docunote.presentation.compose.editor.layers.SelectionLayer
 import com.starpiece.docunote.presentation.compose.editor.layers.CursorLayer
 import com.starpiece.docunote.presentation.compose.editor.layers.InkLayer
+import com.starpiece.docunote.presentation.compose.editor.layers.ShapeLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.UnifiedGestureLayer
+import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuItem
 import com.starpiece.docunote.domain.layout.ViewportState
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
@@ -105,12 +107,13 @@ import kotlinx.coroutines.flow.StateFlow
  * - 단일 State 시스템
  * - Compose 네이티브 포커스 시스템
  *
- * ## Layer Z-Order (DOCUNOTE-50 Stage 13: UnifiedGestureLayer 통합)
+ * ## Layer Z-Order (DOCUNOTE-50 Stage 13, DOCUNOTE-21 Stage 10)
  *
  * - Z=-1: BasicTextField (off-screen, IME only)
  * - Z=0: TextLayer (텍스트 렌더링, Composing Text inline 포함)
  * - Z=1: SelectionLayer (선택 영역 하이라이트)
  * - Z=2: InkLayer (손글씨 렌더링)
+ * - Z=2.5: ShapeLayer (도형 실시간 프리뷰 + 선택 핸들) (DOCUNOTE-21 Stage 10)
  * - Z=3: CursorLayer (커서)
  * - Z=5: UnifiedGestureLayer (모든 입력 제스처 처리)
  *
@@ -122,6 +125,7 @@ import kotlinx.coroutines.flow.StateFlow
  * @param handwritingViewModel 손글씨 ViewModel (스트로크 저장 관리)
  * @param paragraphViewModel 단락 관리 ViewModel (SelectionState 제공)
  * @param cursorViewModel 커서 ViewModel (커서 위치 관리)
+ * @param shapeViewModel 도형 ViewModel (도형 모드 상태 머신, 실시간 프리뷰, CRUD) (DOCUNOTE-21 Stage 10)
  * @param inputMode 현재 입력 모드 (EditorScreen에서 전달, Required)
  * @param onCut Cut 액션 콜백
  * @param onCopy Copy 액션 콜백
@@ -143,6 +147,7 @@ fun EditorCanvas(
     handwritingViewModel: com.starpiece.docunote.application.viewmodel.HandwritingViewModel,
     paragraphViewModel: ParagraphViewModel,
     cursorViewModel: CursorViewModel,
+    shapeViewModel: ShapeViewModel,
     inputMode: com.starpiece.docunote.presentation.input.InputMode,
     onCut: () -> Unit,
     onCopy: () -> Unit,
@@ -159,6 +164,10 @@ fun EditorCanvas(
 
     // Stage 19: SelectionState 수집 (SelectionLayer용)
     val selectionState by paragraphViewModel.selectionStateFlow.collectAsState()
+
+    // DOCUNOTE-21 Stage 10: ShapeViewModel State 수집 (ShapeLayer용)
+    val liveShapeState by shapeViewModel.liveShapeState.collectAsState()
+    val selectedShapeElement by shapeViewModel.selectedShapeElement.collectAsState()
 
     // Stage 51: PaintPool 생성 (ComposingTextLayer와 Document TextLayer의 SSoT)
     val context = LocalContext.current
@@ -441,6 +450,19 @@ fun EditorCanvas(
             currentPenConfig = penConfig,
             transformState = transformState,
             modifier = Modifier.fillMaxSize().zIndex(2f)
+        )
+
+        // DOCUNOTE-21 Stage 10: Z-Order 2.5 - ShapeLayer (도형 실시간 프리뷰 + 선택 핸들)
+        // InkLayer(Z=2) 위, CursorLayer(Z=3) 아래에 배치합니다.
+        // liveShapeState: 사용자가 터치/드래그로 도형을 그리고 있는 동안의 실시간 프리뷰
+        // selectedShapeElement: 선택된 도형의 편집 핸들(바운딩 박스, 리사이즈 핸들)
+        // shapeRenderer: EditorDependencies에서 주입받은 도형 렌더러
+        ShapeLayer(
+            liveShapeState = liveShapeState,
+            selectedShapeElement = selectedShapeElement,
+            shapeRenderer = editorDependencies.shapeRenderer,
+            transformState = transformState,
+            modifier = Modifier.fillMaxSize().zIndex(2.5f)
         )
 
         // Task 5.1: Z-Order 3 - CursorLayer (커서)
@@ -762,6 +784,60 @@ fun EditorCanvas(
                 // DOCUNOTE-48 Stage 6: 공통 함수 사용 (DRY 원칙)
                 showContextMenuForSelection()
             },
+            // DOCUNOTE-21 Stage 10: 도형 그리기 시작 콜백 (Screen 픽셀 → EMU 변환)
+            // LLD 섹션 9.1 데이터 흐름: UGL(Screen) → EC(Content→EMU) → SVM.startDrawing(EMU)
+            onShapeDrawStart = { screenOffset ->
+                // Screen → Content 좌표 변환 (DOCUNOTE-101 Stage 12 패턴)
+                val (contentX, contentY) = transformState.screenToContent(screenOffset.x, screenOffset.y)
+                // Content(Pixel) → EMU 변환
+                val emuX = CoordinateSystem.pixelToEMU(contentX, dpi).toInt()
+                val emuY = CoordinateSystem.pixelToEMU(contentY, dpi).toInt()
+                val startEMU = com.starpiece.docunote.domain.layout.model.PointEMU(emuX, emuY)
+
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorCanvas", "[DOCUNOTE-21 Stage 10] onShapeDrawStart: screen=$screenOffset, content=($contentX, $contentY), emu=($emuX, $emuY)")
+                }
+
+                shapeViewModel.startDrawing(startEMU)
+            },
+            // DOCUNOTE-21 Stage 10: 도형 그리기 이동 콜백 (Screen 픽셀 → EMU 변환)
+            onShapeDrawMove = { screenOffset ->
+                val (contentX, contentY) = transformState.screenToContent(screenOffset.x, screenOffset.y)
+                val emuX = CoordinateSystem.pixelToEMU(contentX, dpi).toInt()
+                val emuY = CoordinateSystem.pixelToEMU(contentY, dpi).toInt()
+                val currentEMU = com.starpiece.docunote.domain.layout.model.PointEMU(emuX, emuY)
+
+                shapeViewModel.updateDrawing(currentEMU)
+            },
+            // DOCUNOTE-21 Stage 10: 도형 그리기 종료 콜백
+            // commitShape()에서 최소 크기 검증 후 ShapeEngine을 통해 Document에 도형 추가
+            onShapeDrawEnd = {
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorCanvas", "[DOCUNOTE-21 Stage 10] onShapeDrawEnd")
+                }
+                shapeViewModel.commitShape()
+                // 도형 생성 후 렌더링 트리거 (RenderingPipeline에서 완성된 도형 렌더링)
+                renderingViewModel.triggerRender()
+            },
+            // DOCUNOTE-21 Stage 10: 도형 탭 콜백 (히트 테스트로 선택/해제)
+            // LLD 섹션 9.2 데이터 흐름: UGL(Screen) → EC(Content→EMU) → SVM.hitTest(EMU)
+            onShapeTap = { screenOffset ->
+                val (contentX, contentY) = transformState.screenToContent(screenOffset.x, screenOffset.y)
+                val emuX = CoordinateSystem.pixelToEMU(contentX, dpi).toInt()
+                val emuY = CoordinateSystem.pixelToEMU(contentY, dpi).toInt()
+
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorCanvas", "[DOCUNOTE-21 Stage 10] onShapeTap: screen=$screenOffset, emu=($emuX, $emuY)")
+                }
+
+                // 히트 테스트: 해당 좌표에 도형이 있으면 선택, 없으면 해제
+                val hitShapeId = shapeViewModel.hitTest(emuX, emuY)
+                if (hitShapeId != null) {
+                    shapeViewModel.selectShape(hitShapeId)
+                } else {
+                    shapeViewModel.deselectShape()
+                }
+            },
             // DOCUNOTE-101 Stage 7: ViewportManager 전달 (줌/패닝 제스처 처리용)
             viewportManager = viewportManager,
             onTransformChanged = {
@@ -862,6 +938,7 @@ fun EditorCanvas(
             Log.d("EditorCanvas", "  - TextLayer: zIndex=0f (텍스트 렌더링 + Composing Text inline)")
             Log.d("EditorCanvas", "  - SelectionLayer: zIndex=1f (선택 영역 하이라이트)")
             Log.d("EditorCanvas", "  - InkLayer: zIndex=2f (손글씨 렌더링)")
+            Log.d("EditorCanvas", "  - ShapeLayer: zIndex=2.5f (도형 프리뷰/핸들, liveShape=${liveShapeState != null}, selected=${selectedShapeElement != null})")
             Log.d("EditorCanvas", "  - CursorLayer: zIndex=3f (커서)")
             Log.d("EditorCanvas", "  - UnifiedGestureLayer: zIndex=5f (모든 입력 제스처 처리, InputMode=$inputMode)")
         }
