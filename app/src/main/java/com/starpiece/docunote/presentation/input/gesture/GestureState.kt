@@ -29,6 +29,9 @@ import androidx.compose.ui.input.pointer.PointerType
  *
  * HandleDragging:
  * Idle ──HandleTouchDown──> HandleDragging ──HandleUp──> Idle
+ *
+ * ShapeDrawing:
+ * Idle ──ShapePointerDown──> ShapeDrawing ──ShapeUp──> Idle (ShapeDrawEnd/ShapeTap)
  * ```
  *
  * ## 설계 원칙
@@ -158,5 +161,22 @@ sealed interface GestureState {
         val handleType: HandleType,
         val startPosition: Offset,
         val currentPosition: Offset
+    ) : GestureState
+
+    /**
+     * 도형 그리기 진행 중.
+     *
+     * InputMode.ShapeDrawing 모드에서 터치로 시작됩니다.
+     * 사용자가 드래그하는 동안 실시간 프리뷰가 표시되며,
+     * 손가락/펜을 떼면 도형이 확정되고 Idle로 돌아갑니다.
+     *
+     * @property startPosition 도형 그리기 시작 좌표 (Touch Down 위치)
+     * @property lastPosition 마지막으로 기록된 좌표 (최신 Touch Move 위치)
+     * @property pointerType 입력 장치 타입 (Touch, Stylus 등)
+     */
+    data class ShapeDrawing(
+        val startPosition: Offset,
+        val lastPosition: Offset,
+        val pointerType: PointerType
     ) : GestureState
 }

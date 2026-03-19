@@ -83,6 +83,7 @@ class DefaultGestureManager : GestureManager {
             is GestureState.Handwriting -> handleHandwritingState(event, context, state)
             is GestureState.Erasing -> handleErasingState(event, context, state)
             is GestureState.HandleDragging -> handleHandleDraggingState(event, context, state)
+            is GestureState.ShapeDrawing -> handleShapeDrawingState(event, context, state)
         }
 
         // 3. 상태 업데이트
@@ -307,7 +308,21 @@ class DefaultGestureManager : GestureManager {
                         )
                     }
 
-                    // 3-4. 기타 (ShapeDrawing 등): 상태 유지
+                    // 3-4. ShapeDrawing 모드
+                    context.isShapeDrawingMode() -> {
+                        GestureResult(
+                            newState = GestureState.ShapeDrawing(
+                                startPosition = event.position,
+                                lastPosition = event.position,
+                                pointerType = event.pointerType
+                            ),
+                            actions = listOf(
+                                GestureAction.ShapeDrawStart(event.position)
+                            )
+                        )
+                    }
+
+                    // 3-5. 기타: 상태 유지
                     else -> GestureResult.noChange(_currentState)
                 }
             }
@@ -665,6 +680,78 @@ class DefaultGestureManager : GestureManager {
                     newState = GestureState.Idle,
                     actions = listOf(GestureAction.EraseEnd)
                 )
+            }
+
+            // 기타 이벤트는 상태 유지
+            else -> GestureResult.noChange(_currentState)
+        }
+    }
+
+    /**
+     * ShapeDrawing 상태에서의 이벤트 처리.
+     *
+     * 도형 그리기 진행 중 PointerMove/PointerUp 이벤트를 처리합니다.
+     * Handwriting 상태 핸들러와 유사한 패턴을 따릅니다.
+     *
+     * ## 상태 전이 규칙
+     *
+     * | Event | Context Condition | Next State | Actions |
+     * |-------|-------------------|------------|---------|
+     * | PointerMove | threshold 미달 | ShapeDrawing (유지) | [NoAction] |
+     * | PointerMove | threshold 초과 | ShapeDrawing (lastPosition 업데이트) | [ShapeDrawMove] |
+     * | PointerUp | 이동 거리 < threshold | Idle | [ShapeTap] |
+     * | PointerUp | 이동 거리 >= threshold | Idle | [ShapeDrawEnd] |
+     * | 기타 이벤트 | - | ShapeDrawing (유지) | [NoAction] |
+     *
+     * ## 설계 결정
+     *
+     * PointerUp 시 시작점과의 거리가 DRAG_THRESHOLD 미만이면 드래그가 아닌 탭으로 간주합니다.
+     * 탭 제스처는 도형 선택(ShapeTap)에 사용되고, 드래그 제스처는 도형 생성(ShapeDrawEnd)에 사용됩니다.
+     *
+     * @param event 처리할 이벤트
+     * @param context 전이 컨텍스트
+     * @param state 현재 ShapeDrawing 상태
+     * @return 전이 결과
+     */
+    private fun handleShapeDrawingState(
+        event: GestureEvent,
+        context: GestureContext,
+        state: GestureState.ShapeDrawing
+    ): GestureResult {
+        return when (event) {
+            is GestureEvent.PointerMove -> {
+                val distance = calculateDistance(state.startPosition, event.position)
+                if (distance > DRAG_THRESHOLD) {
+                    // 도형 그리기 진행: lastPosition 업데이트, ShapeDrawMove 액션 발생
+                    GestureResult(
+                        newState = GestureState.ShapeDrawing(
+                            startPosition = state.startPosition,
+                            lastPosition = event.position,
+                            pointerType = state.pointerType
+                        ),
+                        actions = listOf(GestureAction.ShapeDrawMove(event.position))
+                    )
+                } else {
+                    // threshold 미달: 상태 유지, 아직 탭인지 드래그인지 불확실
+                    GestureResult.noChange(_currentState)
+                }
+            }
+
+            is GestureEvent.PointerUp -> {
+                val distance = calculateDistance(state.startPosition, event.position)
+                if (distance > DRAG_THRESHOLD) {
+                    // 드래그 후 릴리즈: 도형 생성 확정
+                    GestureResult(
+                        newState = GestureState.Idle,
+                        actions = listOf(GestureAction.ShapeDrawEnd)
+                    )
+                } else {
+                    // 탭: 도형 선택/해제
+                    GestureResult(
+                        newState = GestureState.Idle,
+                        actions = listOf(GestureAction.ShapeTap(event.position))
+                    )
+                }
             }
 
             // 기타 이벤트는 상태 유지

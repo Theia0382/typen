@@ -15,7 +15,10 @@ import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
+import com.starpiece.docunote.domain.shape.ShapeEngine
+import com.starpiece.docunote.domain.shape.ShapeEngineImpl
 import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
+import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.PaintPool
 import com.starpiece.docunote.presentation.logging.AndroidLogger
@@ -26,6 +29,7 @@ import com.starpiece.docunote.application.viewmodel.CursorViewModel
 import com.starpiece.docunote.application.viewmodel.FormattingViewModel
 import com.starpiece.docunote.application.viewmodel.ParagraphViewModel
 import com.starpiece.docunote.application.viewmodel.RenderingViewModel
+import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.TextInputViewModel
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.viewmodel.dsl.viewModel
@@ -52,6 +56,7 @@ import org.koin.dsl.module
  *   ├── CursorManager
  *   ├── DocumentRepository (from DataModule)
  *   ├── StrokeEngine ← (Document)
+ *   ├── ShapeEngine ← (Document) [DOCUNOTE-21 Stage 8]
  *   ├── SelectionManager ← (TextEditorEngine, LayoutEngine, Logger)
  *   ├── DocumentManager ← (TextEditorEngine, DocumentRepository, LayoutEngine)
  *   ├── CursorViewModel ← (TextEditorEngine, CursorManager, PositionCalculator)
@@ -62,6 +67,10 @@ import org.koin.dsl.module
  * RenderingViewModel
  *   ├── RenderingPipeline
  *   └── StrokeEngine
+ *
+ * ShapeViewModel [DOCUNOTE-21 Stage 8]
+ *   ├── ShapeEngine
+ *   └── TextEditorEngine
  * ```
  *
  * 사용 예시:
@@ -202,21 +211,51 @@ val viewModelModule = module {
     }
 
     /**
+     * ShapeEngine Factory (DOCUNOTE-21 Stage 8)
+     *
+     * 도형 CRUD 엔진입니다.
+     * Document를 순회하여 ShapeElement를 관리합니다.
+     * 패턴 참조: StrokeEngine Factory
+     *
+     * @param document Document 인스턴스
+     */
+    factory<ShapeEngine> { (document: Document) ->
+        ShapeEngineImpl(document)
+    }
+
+    /**
+     * ShapeRenderer Factory (DOCUNOTE-21 Stage 8)
+     *
+     * 도형 렌더링을 담당합니다.
+     * RenderingPipeline에서 완성된 도형 렌더링,
+     * Compose ShapeLayer에서 실시간 프리뷰 렌더링에 사용됩니다.
+     * 패턴 참조: HandwritingRenderer Factory
+     *
+     * @param dpi DPI 값
+     */
+    factory { (dpi: Float) ->
+        ShapeRenderer(dpi)
+    }
+
+    /**
      * RenderingPipeline Factory
      *
      * 렌더링 파이프라인입니다.
+     * DOCUNOTE-21 Stage 8: shapeRenderer 파라미터 추가
      *
      * @param positionCalculator PositionCalculator 인스턴스
      * @param textRenderer TextRenderer 인스턴스
      * @param handwritingRenderer HandwritingRenderer 인스턴스
      * @param paintPool PaintPool 인스턴스 (DOCUNOTE-41 Stage 6)
+     * @param shapeRenderer ShapeRenderer 인스턴스 (DOCUNOTE-21 Stage 8)
      */
-    factory { (positionCalculator: PositionCalculator, textRenderer: TextRenderer, handwritingRenderer: HandwritingRenderer, paintPool: PaintPool) ->
+    factory { (positionCalculator: PositionCalculator, textRenderer: TextRenderer, handwritingRenderer: HandwritingRenderer, paintPool: PaintPool, shapeRenderer: ShapeRenderer) ->
         RenderingPipeline(
             positionCalculator = positionCalculator,
             textRenderer = textRenderer,
             handwritingRenderer = handwritingRenderer,
-            paintPool = paintPool  // DOCUNOTE-41: SelectionRenderer용 PaintPool 주입
+            paintPool = paintPool,  // DOCUNOTE-41: SelectionRenderer용 PaintPool 주입
+            shapeRenderer = shapeRenderer  // DOCUNOTE-21: 도형 렌더러 주입
         )
     }
 
@@ -342,10 +381,12 @@ val viewModelModule = module {
         val layoutEngine: LayoutEngine = get { parametersOf(textRenderer, densityDpi) }
         val textEditorEngine: TextEditorEngine = get { parametersOf(document, positionCalculator, layoutEngine) }
         val strokeEngine: StrokeEngine = get { parametersOf(document) }
+        val shapeEngine: ShapeEngine = get { parametersOf(document) }  // DOCUNOTE-21 Stage 8: 도형 엔진
         val selectionManager: SelectionManager = get { parametersOf(textEditorEngine, layoutEngine) }
         val cursorManager: CursorManager = get()
         val handwritingRenderer: HandwritingRenderer = get { parametersOf(dpi) }
-        val renderingPipeline: RenderingPipeline = get { parametersOf(positionCalculator, textRenderer, handwritingRenderer, paintPool) }  // DOCUNOTE-41: paintPool 추가
+        val shapeRenderer: ShapeRenderer = get { parametersOf(dpi) }  // DOCUNOTE-21 Stage 8: 도형 렌더러
+        val renderingPipeline: RenderingPipeline = get { parametersOf(positionCalculator, textRenderer, handwritingRenderer, paintPool, shapeRenderer) }  // DOCUNOTE-21: shapeRenderer 추가
 
         // 초기 레이아웃 계산
         layoutEngine.calculateLayout(document)
@@ -359,9 +400,11 @@ val viewModelModule = module {
             layoutEngine = layoutEngine,
             textEditorEngine = textEditorEngine,
             strokeEngine = strokeEngine,
+            shapeEngine = shapeEngine,
             selectionManager = selectionManager,
             cursorManager = cursorManager,
             handwritingRenderer = handwritingRenderer,
+            shapeRenderer = shapeRenderer,
             renderingPipeline = renderingPipeline
         )
     }
@@ -429,6 +472,19 @@ val viewModelModule = module {
         RenderingViewModel(
             renderingPipeline = deps.renderingPipeline,
             strokeEngine = deps.strokeEngine
+        )
+    }
+
+    /**
+     * ShapeViewModel (viewModel scope, EditorDependencies 기반) (DOCUNOTE-21 Stage 8)
+     *
+     * 도형 모드 상태 머신, 실시간 프리뷰, 도형 CRUD를 관리합니다.
+     * ShapeEngine 인터페이스에 의존하며, TextEditorEngine에서 현재 Paragraph를 접근합니다.
+     */
+    viewModel { (deps: EditorDependencies) ->
+        ShapeViewModel(
+            shapeEngine = deps.shapeEngine,
+            textEditorEngine = deps.textEditorEngine
         )
     }
 

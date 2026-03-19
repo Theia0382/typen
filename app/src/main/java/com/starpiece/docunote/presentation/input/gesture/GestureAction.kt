@@ -14,12 +14,13 @@ import androidx.compose.ui.geometry.Offset
  *                  (State Machine)
  * ```
  *
- * ## 액션 분류 (총 16개)
+ * ## 액션 분류 (총 20개)
  * - **Text 액션**: 텍스트 편집 관련 (Tap, LongPress, DragStart, Drag, DragEnd)
  * - **ZoomPan 액션**: 뷰 확대/이동 관련 (Zoom, Pan)
  * - **Handwriting 액션**: 손글씨 입력 관련 (HandwritingStart, HandwritingMove, HandwritingEnd)
  * - **Eraser 액션**: 지우개 관련 (EraseMove, EraseEnd)
  * - **Handle 액션**: 선택 핸들 관련 (HandleDragStart, HandleDrag, HandleDragEnd)
+ * - **Shape 액션**: 도형 그리기 관련 (ShapeDrawStart, ShapeDrawMove, ShapeDrawEnd, ShapeTap)
  * - **Utility**: 상태 전이만 발생하는 경우 (NoAction)
  *
  * ## data class vs data object 사용 기준
@@ -199,6 +200,51 @@ sealed interface GestureAction {
      * @property handleType 드래그 종료한 핸들 타입
      */
     data class HandleDragEnd(val handleType: HandleType) : GestureAction
+
+    // ==================== Shape 액션 ====================
+
+    /**
+     * 도형 그리기 시작 (Touch Down).
+     *
+     * ShapeDrawing 모드에서 터치가 시작될 때 발생합니다.
+     * ShapeViewModel.startDrawing()의 트리거로 사용됩니다.
+     *
+     * GestureManager는 순수 상태 머신으로, 좌표 변환 책임이 없습니다.
+     * Screen -> Content -> EMU 좌표 변환은 UnifiedGestureLayer/EditorCanvas가 담당합니다.
+     * 이 액션의 position은 상태 전이 기록 및 콜백 전달 목적입니다.
+     *
+     * @property position 터치 좌표 (Compose Offset, 픽셀 단위)
+     */
+    data class ShapeDrawStart(val position: Offset) : GestureAction
+
+    /**
+     * 도형 그리기 진행 중 (Touch Move).
+     *
+     * ShapeDrawing 모드에서 터치가 이동할 때 발생합니다.
+     * ShapeViewModel.updateDrawing()을 통해 실시간 프리뷰를 업데이트합니다.
+     *
+     * @property position 현재 터치 좌표 (Compose Offset, 픽셀 단위)
+     */
+    data class ShapeDrawMove(val position: Offset) : GestureAction
+
+    /**
+     * 도형 그리기 종료 (Touch Up).
+     *
+     * ShapeDrawing 모드에서 터치가 종료될 때 발생합니다.
+     * ShapeViewModel.commitShape()를 통해 도형을 Document에 확정합니다.
+     */
+    data object ShapeDrawEnd : GestureAction
+
+    /**
+     * 도형 영역 탭 (Tap).
+     *
+     * ShapeDrawing 모드에서 드래그 없이 탭할 때 발생합니다.
+     * ShapeViewModel.hitTest()를 통해 해당 위치의 도형을 검색하고,
+     * 도형이 있으면 selectShape(), 없으면 deselectShape()을 호출합니다.
+     *
+     * @property position 탭 좌표 (Compose Offset, 픽셀 단위)
+     */
+    data class ShapeTap(val position: Offset) : GestureAction
 
     // ==================== Utility ====================
 

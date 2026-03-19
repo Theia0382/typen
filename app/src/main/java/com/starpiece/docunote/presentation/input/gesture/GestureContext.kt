@@ -81,6 +81,15 @@ data class GestureContext(
     }
 
     /**
+     * 현재 컨텍스트가 도형 그리기 모드인지 확인합니다.
+     *
+     * @return ShapeDrawing 모드이면 true
+     */
+    fun isShapeDrawingMode(): Boolean {
+        return inputMode is InputMode.ShapeDrawing
+    }
+
+    /**
      * 현재 입력이 스타일러스인지 확인합니다.
      *
      * @return Stylus 또는 Eraser 타입이면 true

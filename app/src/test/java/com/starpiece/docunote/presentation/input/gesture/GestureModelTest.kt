@@ -12,9 +12,9 @@ import org.robolectric.RobolectricTestRunner
  * 제스처 모델 단위 테스트
  *
  * 테스트 범위:
- * - GestureState: 8개 상태 (Idle, SingleTouch, ZoomPan, LongPressDetected, Dragging, Handwriting, Erasing, HandleDragging)
+ * - GestureState: 9개 상태 (Idle, SingleTouch, ZoomPan, LongPressDetected, Dragging, Handwriting, Erasing, HandleDragging, ShapeDrawing)
  * - GestureEvent: 5개 이벤트 (PointerDown, PointerMove, PointerUp, MultiFingerMove, Timeout)
- * - GestureAction: 16개 액션 (Text, ZoomPan, Handwriting, Eraser, Handle, Utility)
+ * - GestureAction: 20개 액션 (Text, ZoomPan, Handwriting, Eraser, Handle, Shape, Utility)
  * - HandleType: 2개 enum (START, END)
  * - TimeoutType: 1개 enum (LONG_PRESS)
  *
@@ -199,7 +199,8 @@ class GestureModelTest : BaseTest() {
             GestureState.Dragging(Offset.Zero, Offset.Zero),
             GestureState.Handwriting(Offset.Zero, Offset.Zero, PointerType.Stylus),
             GestureState.Erasing(Offset.Zero),
-            GestureState.HandleDragging(HandleType.START, Offset.Zero, Offset.Zero)
+            GestureState.HandleDragging(HandleType.START, Offset.Zero, Offset.Zero),
+            GestureState.ShapeDrawing(Offset.Zero, Offset.Zero, PointerType.Touch)
         )
 
         // When & Then - when 표현식이 컴파일되면 exhaustive 보장됨
@@ -213,12 +214,13 @@ class GestureModelTest : BaseTest() {
                 is GestureState.Handwriting -> "Handwriting"
                 is GestureState.Erasing -> "Erasing"
                 is GestureState.HandleDragging -> "HandleDragging"
+                is GestureState.ShapeDrawing -> "ShapeDrawing"
             }
             assertThat(name).isNotEmpty()
         }
 
         // 모든 상태 타입 확인
-        assertThat(states).hasSize(8)
+        assertThat(states).hasSize(9)
     }
 
     @Test
@@ -636,6 +638,11 @@ class GestureModelTest : BaseTest() {
             GestureAction.HandleDragStart(HandleType.START),
             GestureAction.HandleDrag(HandleType.END, Offset.Zero),
             GestureAction.HandleDragEnd(HandleType.START),
+            // Shape 액션
+            GestureAction.ShapeDrawStart(Offset.Zero),
+            GestureAction.ShapeDrawMove(Offset.Zero),
+            GestureAction.ShapeDrawEnd,
+            GestureAction.ShapeTap(Offset.Zero),
             // Utility
             GestureAction.NoAction
         )
@@ -658,13 +665,17 @@ class GestureModelTest : BaseTest() {
                 is GestureAction.HandleDragStart -> "HandleDragStart"
                 is GestureAction.HandleDrag -> "HandleDrag"
                 is GestureAction.HandleDragEnd -> "HandleDragEnd"
+                is GestureAction.ShapeDrawStart -> "ShapeDrawStart"
+                is GestureAction.ShapeDrawMove -> "ShapeDrawMove"
+                is GestureAction.ShapeDrawEnd -> "ShapeDrawEnd"
+                is GestureAction.ShapeTap -> "ShapeTap"
                 is GestureAction.NoAction -> "NoAction"
             }
             assertThat(name).isNotEmpty()
         }
 
-        // 모든 액션 타입 확인 (16개)
-        assertThat(actions).hasSize(16)
+        // 모든 액션 타입 확인 (20개)
+        assertThat(actions).hasSize(20)
     }
 
     @Test
@@ -724,7 +735,8 @@ class GestureModelTest : BaseTest() {
             GestureState.Dragging(Offset.Zero, Offset.Zero),
             GestureState.Handwriting(Offset.Zero, Offset.Zero, PointerType.Stylus),
             GestureState.Erasing(Offset.Zero),
-            GestureState.HandleDragging(HandleType.START, Offset.Zero, Offset.Zero)
+            GestureState.HandleDragging(HandleType.START, Offset.Zero, Offset.Zero),
+            GestureState.ShapeDrawing(Offset.Zero, Offset.Zero, PointerType.Touch)
         )
 
         // Then
@@ -769,6 +781,10 @@ class GestureModelTest : BaseTest() {
             GestureAction.HandleDragStart(HandleType.START),
             GestureAction.HandleDrag(HandleType.END, Offset.Zero),
             GestureAction.HandleDragEnd(HandleType.START),
+            GestureAction.ShapeDrawStart(Offset.Zero),
+            GestureAction.ShapeDrawMove(Offset.Zero),
+            GestureAction.ShapeDrawEnd,
+            GestureAction.ShapeTap(Offset.Zero),
             GestureAction.NoAction
         )
 

@@ -12,9 +12,10 @@ import org.robolectric.RobolectricTestRunner
  * GestureConflictResolver 단위 테스트
  *
  * 테스트 범위:
- * - 8개 GestureState에 대한 충돌 해결 액션 검증
+ * - 9개 GestureState에 대한 충돌 해결 액션 검증
  * - Exhaustive when 표현식 검증 (컴파일 시 모든 상태 처리 강제)
  * - HandleDragging의 START/END 핸들 타입별 검증
+ * - ShapeDrawing 상태의 ShapeDrawEnd 액션 검증
  *
  * 테스트 전략:
  * 1. 각 상태별로 올바른 종료 액션 반환 검증
@@ -208,7 +209,8 @@ class GestureConflictResolverTest : BaseTest() {
             GestureState.Dragging(Offset.Zero, Offset.Zero),
             GestureState.Handwriting(Offset.Zero, Offset.Zero, PointerType.Stylus),
             GestureState.Erasing(Offset.Zero),
-            GestureState.HandleDragging(HandleType.START, Offset.Zero, Offset.Zero)
+            GestureState.HandleDragging(HandleType.START, Offset.Zero, Offset.Zero),
+            GestureState.ShapeDrawing(Offset.Zero, Offset.Zero, PointerType.Touch)
         )
 
         // When & Then - 모든 상태에 대해 예외 없이 호출 가능
@@ -218,8 +220,8 @@ class GestureConflictResolverTest : BaseTest() {
             assertThat(result.size).isAtMost(1)
         }
 
-        // 8개 상태 모두 테스트됨 확인
-        assertThat(allStates).hasSize(8)
+        // 9개 상태 모두 테스트됨 확인
+        assertThat(allStates).hasSize(9)
     }
 
     @Test
@@ -237,7 +239,8 @@ class GestureConflictResolverTest : BaseTest() {
             GestureState.Handwriting(Offset.Zero, Offset.Zero, PointerType.Stylus),
             GestureState.Erasing(Offset.Zero),
             GestureState.HandleDragging(HandleType.START, Offset.Zero, Offset.Zero),
-            GestureState.HandleDragging(HandleType.END, Offset.Zero, Offset.Zero)
+            GestureState.HandleDragging(HandleType.END, Offset.Zero, Offset.Zero),
+            GestureState.ShapeDrawing(Offset.Zero, Offset.Zero, PointerType.Touch)
         )
 
         // Then - 빈 리스트 반환 상태
@@ -275,7 +278,8 @@ class GestureConflictResolverTest : BaseTest() {
             GestureState.Dragging(Offset(100f, 100f), Offset(150f, 150f)),
             GestureState.Handwriting(Offset(100f, 100f), Offset(150f, 150f), PointerType.Stylus),
             GestureState.Erasing(Offset(100f, 100f)),
-            GestureState.HandleDragging(HandleType.START, Offset(100f, 100f), Offset(150f, 150f))
+            GestureState.HandleDragging(HandleType.START, Offset(100f, 100f), Offset(150f, 150f)),
+            GestureState.ShapeDrawing(Offset(100f, 100f), Offset(150f, 150f), PointerType.Touch)
         )
 
         // 종료 액션 유형 정의
@@ -283,7 +287,8 @@ class GestureConflictResolverTest : BaseTest() {
             GestureAction.DragEnd::class,
             GestureAction.HandwritingEnd::class,
             GestureAction.EraseEnd::class,
-            GestureAction.HandleDragEnd::class
+            GestureAction.HandleDragEnd::class,
+            GestureAction.ShapeDrawEnd::class
         )
 
         // When & Then

@@ -89,6 +89,20 @@ internal fun dispatchActions(
                 callbacks.onHandleDragEnd(action.handleType)
             }
 
+            // Shape 액션
+            is GestureAction.ShapeDrawStart -> {
+                callbacks.onShapeDrawStart(action.position)
+            }
+            is GestureAction.ShapeDrawMove -> {
+                callbacks.onShapeDrawMove(action.position)
+            }
+            is GestureAction.ShapeDrawEnd -> {
+                callbacks.onShapeDrawEnd()
+            }
+            is GestureAction.ShapeTap -> {
+                callbacks.onShapeTap(action.position)
+            }
+
             // Utility
             is GestureAction.NoAction -> {
                 // 액션 없음 - 무시

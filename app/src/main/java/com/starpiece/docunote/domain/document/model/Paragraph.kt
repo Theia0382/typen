@@ -95,9 +95,11 @@ data class Paragraph(
         }
         _elements.add(index, element)
 
-        // 양방향 참조 설정 (Run의 경우)
-        if (element is Run) {
-            element.parentParagraph = this
+        // 양방향 참조 설정
+        when (element) {
+            is Run -> element.parentParagraph = this
+            is ShapeElement -> element.parentParagraph = this
+            else -> { /* DrawingElement 등은 양방향 참조 미사용 */ }
         }
     }
 
@@ -119,8 +121,12 @@ data class Paragraph(
     fun removeElement(element: ParagraphElement): Boolean {
         val removed = _elements.remove(element)
 
-        if (removed && element is Run) {
-            element.parentParagraph = null
+        if (removed) {
+            when (element) {
+                is Run -> element.parentParagraph = null
+                is ShapeElement -> element.parentParagraph = null
+                else -> { /* DrawingElement 등은 양방향 참조 미사용 */ }
+            }
         }
 
         return removed
@@ -139,8 +145,10 @@ data class Paragraph(
         }
         val element = _elements.removeAt(index)
 
-        if (element is Run) {
-            element.parentParagraph = null
+        when (element) {
+            is Run -> element.parentParagraph = null
+            is ShapeElement -> element.parentParagraph = null
+            else -> { /* DrawingElement 등은 양방향 참조 미사용 */ }
         }
 
         return element

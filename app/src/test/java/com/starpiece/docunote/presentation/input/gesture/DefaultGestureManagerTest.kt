@@ -1101,17 +1101,24 @@ class DefaultGestureManagerTest : BaseTest() {
     }
 
     @Test
-    fun `ShapeDrawing 모드에서 Touch는 상태 유지`() {
+    fun `ShapeDrawing 모드에서 Touch는 ShapeDrawing 상태로 전이`() {
         // Given
         val context = createContext(inputMode = InputMode.ShapeDrawing)
-        val event = createPointerDown(pointerType = PointerType.Touch)
+        val position = Offset(100f, 100f)
+        val event = createPointerDown(pointerType = PointerType.Touch, position = position)
 
         // When
         val result = gestureManager.processEvent(event, context)
 
         // Then
-        // ShapeDrawing 모드는 현재 구현되지 않아 상태 유지
-        assertThat(result.newState).isEqualTo(GestureState.Idle)
+        assertThat(result.newState).isInstanceOf(GestureState.ShapeDrawing::class.java)
+        val shapeState = result.newState as GestureState.ShapeDrawing
+        assertThat(shapeState.startPosition).isEqualTo(position)
+        assertThat(shapeState.lastPosition).isEqualTo(position)
+        assertThat(result.actions).hasSize(1)
+        assertThat(result.actions[0]).isInstanceOf(GestureAction.ShapeDrawStart::class.java)
+        val shapeDrawStart = result.actions[0] as GestureAction.ShapeDrawStart
+        assertThat(shapeDrawStart.position).isEqualTo(position)
     }
 
     @Test
@@ -1208,7 +1215,8 @@ class DefaultGestureManagerTest : BaseTest() {
             GestureState.Dragging(Offset.Zero, Offset.Zero),
             GestureState.Handwriting(Offset.Zero, Offset.Zero, PointerType.Stylus),
             GestureState.Erasing(Offset.Zero),
-            GestureState.HandleDragging(HandleType.START, Offset.Zero, Offset.Zero)
+            GestureState.HandleDragging(HandleType.START, Offset.Zero, Offset.Zero),
+            GestureState.ShapeDrawing(Offset.Zero, Offset.Zero, PointerType.Touch)
         )
 
         states.forEach { state ->
@@ -1408,7 +1416,8 @@ class DefaultGestureManagerTest : BaseTest() {
             GestureState.Dragging(Offset(100f, 100f), Offset(150f, 150f)),
             GestureState.Handwriting(Offset(100f, 100f), Offset(150f, 150f), PointerType.Stylus),
             GestureState.Erasing(Offset(100f, 100f)),
-            GestureState.HandleDragging(HandleType.START, Offset(100f, 100f), Offset(150f, 150f))
+            GestureState.HandleDragging(HandleType.START, Offset(100f, 100f), Offset(150f, 150f)),
+            GestureState.ShapeDrawing(Offset(100f, 100f), Offset(150f, 150f), PointerType.Touch)
         )
 
         val allEvents = listOf(

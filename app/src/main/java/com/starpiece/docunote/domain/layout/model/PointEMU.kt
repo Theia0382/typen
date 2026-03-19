@@ -1,0 +1,116 @@
+package com.starpiece.docunote.domain.layout.model
+
+import kotlinx.serialization.Serializable
+
+/**
+ * EMU 좌표계의 점
+ *
+ * ISO/IEC 29500 표준의 EMU (English Metric Unit) 좌표를 사용합니다.
+ * 1 inch = 914,400 EMU
+ *
+ * Layout Module에 소속되어 RectEMU와 동일한 패키지에 배치됩니다.
+ * Shape Module뿐 아니라 향후 Image, Math Formula 등 다른 모듈에서도 재사용 가능합니다.
+ *
+ * @property x X좌표 (EMU)
+ * @property y Y좌표 (EMU)
+ *
+ * @see RectEMU
+ */
+@Serializable
+data class PointEMU(
+    val x: Int,
+    val y: Int
+) {
+    /**
+     * 다른 점과의 유클리드 거리 (EMU 단위)
+     *
+     * @param other 대상 점
+     * @return 두 점 사이의 거리 (Double, EMU 단위)
+     */
+    fun distanceTo(other: PointEMU): Double {
+        val dx = (other.x - x).toDouble()
+        val dy = (other.y - y).toDouble()
+        return kotlin.math.sqrt(dx * dx + dy * dy)
+    }
+
+    /**
+     * 오프셋 적용하여 새 점 생성
+     *
+     * @param dx X축 이동량 (EMU)
+     * @param dy Y축 이동량 (EMU)
+     * @return 이동된 새 PointEMU
+     */
+    fun offset(dx: Int, dy: Int): PointEMU = PointEMU(x + dx, y + dy)
+
+    /**
+     * 두 점의 중간점 계산
+     *
+     * @param other 다른 점
+     * @return 중간점 PointEMU
+     */
+    fun midpoint(other: PointEMU): PointEMU = PointEMU(
+        (x + other.x) / 2,
+        (y + other.y) / 2
+    )
+
+    companion object {
+        /** 원점 (0, 0) */
+        val ZERO = PointEMU(0, 0)
+    }
+}
+
+// ========== RectEMU 상호운용 확장 ==========
+
+/**
+ * RectEMU의 중심점 반환
+ */
+val RectEMU.center: PointEMU
+    get() = PointEMU(centerX, centerY)
+
+/**
+ * RectEMU의 좌상단 점 반환
+ */
+val RectEMU.topLeft: PointEMU
+    get() = PointEMU(left, top)
+
+/**
+ * RectEMU의 우상단 점 반환
+ */
+val RectEMU.topRight: PointEMU
+    get() = PointEMU(right, top)
+
+/**
+ * RectEMU의 좌하단 점 반환
+ */
+val RectEMU.bottomLeft: PointEMU
+    get() = PointEMU(left, bottom)
+
+/**
+ * RectEMU의 우하단 점 반환
+ */
+val RectEMU.bottomRight: PointEMU
+    get() = PointEMU(right, bottom)
+
+/**
+ * RectEMU의 상단 중간점 반환
+ */
+val RectEMU.topCenter: PointEMU
+    get() = PointEMU(centerX, top)
+
+/**
+ * RectEMU의 하단 중간점 반환
+ */
+val RectEMU.bottomCenter: PointEMU
+    get() = PointEMU(centerX, bottom)
+
+/**
+ * RectEMU의 좌측 중간점 반환
+ */
+val RectEMU.middleLeft: PointEMU
+    get() = PointEMU(left, centerY)
+
+/**
+ * RectEMU의 우측 중간점 반환
+ */
+val RectEMU.middleRight: PointEMU
+    get() = PointEMU(right, centerY)
