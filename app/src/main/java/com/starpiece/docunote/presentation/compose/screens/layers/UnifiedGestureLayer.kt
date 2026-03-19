@@ -41,6 +41,8 @@ fun UnifiedGestureLayer(
     onTextDragEnd: () -> Unit, onHandleDragStart: (HandleType) -> Unit,
     onHandleDrag: (HandleType, Offset) -> Unit, onHandleDragEnd: (HandleType) -> Unit,
     onEraseMove: (Offset) -> Unit, onEraseEnd: () -> Unit,
+    onShapeDrawStart: (Offset) -> Unit = {}, onShapeDrawMove: (Offset) -> Unit = {},
+    onShapeDrawEnd: () -> Unit = {}, onShapeTap: (Offset) -> Unit = {},
     viewportManager: ViewportManager? = null, onTransformChanged: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -52,12 +54,16 @@ fun UnifiedGestureLayer(
     val callbacks = remember(
         onHandwritingStart, onHandwritingMove, onHandwritingEnd, onTextTap,
         onTextLongPress, onTextDrag, onTextDragEnd, onHandleDragStart,
-        onHandleDrag, onHandleDragEnd, onEraseMove, onEraseEnd, onTransformChanged
+        onHandleDrag, onHandleDragEnd, onEraseMove, onEraseEnd,
+        onShapeDrawStart, onShapeDrawMove, onShapeDrawEnd, onShapeTap,
+        onTransformChanged
     ) {
         GestureCallbacks(
             onHandwritingStart, onHandwritingMove, onHandwritingEnd, onTextTap,
             onTextLongPress, onTextDrag, onTextDragEnd, onHandleDragStart,
-            onHandleDrag, onHandleDragEnd, onEraseMove, onEraseEnd, onTransformChanged
+            onHandleDrag, onHandleDragEnd, onEraseMove, onEraseEnd,
+            onShapeDrawStart, onShapeDrawMove, onShapeDrawEnd, onShapeTap,
+            onTransformChanged
         )
     }
     Box(modifier = modifier.fillMaxSize().zIndex(5f)

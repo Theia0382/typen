@@ -25,6 +25,7 @@ package com.starpiece.docunote.presentation.input.gesture
  * | Handwriting | [HandwritingEnd] | 손글씨 스트로크 완료 |
  * | Erasing | [EraseEnd] | 지우개 동작 완료 |
  * | HandleDragging | [HandleDragEnd(type)] | 핸들 드래그 종료 |
+ * | ShapeDrawing | [ShapeDrawEnd] | 도형 그리기 종료 |
  *
  * ## 설계 원칙
  *
@@ -82,6 +83,9 @@ object GestureConflictResolver {
             is GestureState.HandleDragging -> listOf(
                 GestureAction.HandleDragEnd(currentState.handleType)
             )
+
+            // 도형 그리기 상태 -> ShapeDrawEnd로 종료
+            is GestureState.ShapeDrawing -> listOf(GestureAction.ShapeDrawEnd)
         }
     }
 }
