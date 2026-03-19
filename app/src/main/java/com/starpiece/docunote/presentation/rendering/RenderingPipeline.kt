@@ -12,6 +12,7 @@ import com.starpiece.docunote.domain.document.model.DrawingElement
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphElement
 import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.editor.model.Selection
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
@@ -58,11 +59,17 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  * - Legacy dead path 제거
  * - 순차 렌더링 경로만 유지
  *
+ * DOCUNOTE-21 Stage 5:
+ * - ShapeRenderer 통합 (도형 레이어 추가)
+ * - renderShapeLayer() 메서드 추가
+ * - renderHandwritingLayer() 이후에 도형 렌더링
+ *
  * 렌더링 순서:
  * 1. 용지 배경
  * 2. 텍스트 레이어 (Document 텍스트)
  * 3. 손글씨 레이어 (DrawingElement)
- * 4. 커서 레이어
+ * 4. 도형 레이어 (ShapeElement)
+ * 5. 커서 레이어
  *
  * 사용 예:
  * ```kotlin
@@ -82,10 +89,12 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  * @property viewportManager 뷰포트 관리자 (기본값: 새 인스턴스)
  * @property renderCache 렌더링 캐시 (기본값: 새 인스턴스)
  * @property paintPool Paint 객체 풀 (DOCUNOTE-41: SelectionRenderer에 주입)
+ * @property shapeRenderer 도형 렌더러 (기본값: null, DOCUNOTE-21 Stage 5)
  *
  * @see TextRenderer
  * @see CursorRenderer
  * @see com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
+ * @see com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * @see ViewportManager
  * @see RenderCache
  * @see TransformState
@@ -98,7 +107,8 @@ class RenderingPipeline(
     private val viewportManager: ViewportManager = ViewportManager(),
     private val renderCache: RenderCache = RenderCache(),
     paintPool: com.starpiece.docunote.presentation.layout.PaintPool? = null,  // DOCUNOTE-41 Stage 6: SelectionRenderer에 주입
-    private val backgroundRenderer: BackgroundRenderer? = null  // DOCUNOTE-41 Stage 3: 배경 렌더링 전담 클래스
+    private val backgroundRenderer: BackgroundRenderer? = null,  // DOCUNOTE-41 Stage 3: 배경 렌더링 전담 클래스
+    internal val shapeRenderer: com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer? = null  // DOCUNOTE-21 Stage 5: 도형 렌더러
 ) {
     // DOCUNOTE-41 Stage 6: paintPool을 사용하여 SelectionRenderer 생성
     private val selectionRenderer: SelectionRenderer = if (paintPool != null) {
@@ -267,6 +277,9 @@ class RenderingPipeline(
         // 3.5. 손글씨 레이어 렌더링 (Phase 2+)
         renderHandwritingLayer(canvas, document, getParagraphBounds)
 
+        // 3.6. 도형 레이어 렌더링 (DOCUNOTE-21 Stage 5)
+        renderShapeLayer(canvas, document, getParagraphBounds)
+
         // 4. 커서 렌더링 (CursorRenderer에서 SSoT 패턴으로 처리)
         // renderCursor()는 DOCUNOTE-63 Stage 4에서 deprecated됨
 
@@ -384,6 +397,9 @@ class RenderingPipeline(
 
         // 3.5. 손글씨 레이어 렌더링 (Phase 2+)
         renderHandwritingLayer(canvas, document, getParagraphBounds)
+
+        // 3.55. 도형 레이어 렌더링 (DOCUNOTE-21 Stage 5)
+        renderShapeLayer(canvas, document, getParagraphBounds)
 
         // 3.6. 선택 영역 렌더링 (Phase 2+)
         // Phase 2 MVP: Single selection만 지원
@@ -505,6 +521,9 @@ class RenderingPipeline(
 
         // 3.5. 손글씨 레이어 렌더링 (Phase 2+)
         renderHandwritingLayer(canvas, document, getParagraphBounds)
+
+        // 3.55. 도형 레이어 렌더링 (DOCUNOTE-21 Stage 5)
+        renderShapeLayer(canvas, document, getParagraphBounds)
 
         // Restore canvas if transform was applied
         if (hasTransform) {
@@ -954,6 +973,62 @@ class RenderingPipeline(
         Log.d("RenderingPipeline", "renderHandwritingLayer() - completed, drawingElements=$drawingElementCount")
     }
 
+    /**
+     * 도형 레이어 렌더링 (DOCUNOTE-21 Stage 5)
+     *
+     * Document를 순회하여 모든 [ShapeElement]를 [shapeRenderer]에 위임합니다.
+     * [renderHandwritingLayer] 패턴과 동일한 구조를 따릅니다.
+     *
+     * 호출 시점: renderDocument(), renderDocumentOnly(), renderDocumentOnlyWithTransform() 내부,
+     *           renderHandwritingLayer() 이후 (Canvas Transform 적용 상태)
+     *
+     * 역호환성: shapeRenderer가 null이면 아무것도 렌더링하지 않습니다. (Phase 1/2 호환)
+     *
+     * @param canvas Android Canvas 객체
+     * @param document 렌더링할 문서
+     * @param getParagraphBounds Paragraph bounds 조회 함수
+     */
+    private fun renderShapeLayer(
+        canvas: Canvas,
+        document: Document,
+        getParagraphBounds: (Paragraph) -> RectEMU
+    ) {
+        // shapeRenderer가 없으면 스킵 (Phase 1/2 호환성)
+        if (shapeRenderer == null) {
+            return
+        }
+
+        var shapeCount = 0
+
+        // 모든 Section, Paragraph를 순회
+        document.sections.forEach { section ->
+            section.paragraphs.forEach { paragraph ->
+                // Paragraph의 모든 요소 검사
+                paragraph.elements.forEach { element ->
+                    // ShapeElement만 처리
+                    if (element is ShapeElement) {
+                        // 빈 bounds의 ShapeElement 스킵
+                        if (element.bounds.isEmpty()) {
+                            return@forEach
+                        }
+
+                        // ShapeElement 렌더링
+                        try {
+                            shapeRenderer.renderShapeElement(canvas, element)
+                            shapeCount++
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Failed to render ShapeElement: ${element.id}", e)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (shapeCount > 0) {
+            Log.d(TAG, "renderShapeLayer() - completed, shapes=$shapeCount")
+        }
+    }
+
     // DOCUNOTE-110 Stage 4: renderCursor() 제거됨
     // - DOCUNOTE-63 Stage 4에서 deprecated 후 완전 제거
     // - 커서 렌더링은 CursorRenderer가 SSoT 패턴으로 처리
@@ -1102,6 +1177,7 @@ class RenderingPipeline(
      */
     fun cleanup() {
         cursorRenderer.cleanup()
+        shapeRenderer?.cleanup()  // DOCUNOTE-21 Stage 5: 도형 렌더러 리소스 정리
         renderCache.reset()
         viewportManager.reset()
     }
