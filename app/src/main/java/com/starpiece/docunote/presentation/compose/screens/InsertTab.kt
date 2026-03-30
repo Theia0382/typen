@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
-import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowRightAlt
@@ -31,7 +29,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -39,10 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.shape.model.FillType
 import com.starpiece.docunote.domain.shape.model.LineDash
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
@@ -103,12 +98,13 @@ object ShapeColors {
  * 도형 타입 선택, 선 색상/두께/패턴, 채우기 설정을 제공합니다.
  *
  * ## UI 섹션:
- * - Section 0: 도형 그리기 모드 Switch (DrawTab 패턴 동일)
  * - Section 1: 도형 타입 선택 (FlowRow + ShapeTypeButton, 3x2 그리드)
  * - Section 2: 선 색상 (ColorButton 재사용, 5색)
  * - Section 3: 선 두께 Slider (1~10pt)
  * - Section 4: 선 패턴 (SegmentedButton 4개: 실선/파선/점선/혼합)
  * - Section 5: 채우기 (닫힌 도형만: on/off + 색상 팔레트)
+ *
+ * 도형 타입 선택 시 자동으로 ShapeDrawing 모드로 전환됩니다 (별도 모드 Switch 불필요).
  *
  * ## Recomposition 최적화:
  * - ToolbarPanel에서 currentInputMode 직접 수신 (타입 안전성)
@@ -143,55 +139,6 @@ fun InsertTab(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ===== Section 0: 도형 그리기 모드 전환 =====
-        Text(
-            text = "입력 모드",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .toggleable(
-                    value = currentInputMode == InputMode.ShapeDrawing,
-                    role = Role.Switch,
-                    onValueChange = { enabled ->
-                        val newMode = if (enabled) InputMode.ShapeDrawing else InputMode.TextInput
-                        if (BuildConfig.DEBUG) {
-                            Log.d(
-                                "InsertTab",
-                                "InputMode toggled: enabled=$enabled, " +
-                                    "currentMode=${currentInputMode.displayName()}, " +
-                                    "newMode=${newMode.displayName()}"
-                            )
-                        }
-                        onInputModeChanged(newMode)
-                    }
-                )
-                .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "도형 그리기 모드",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Text(
-                    text = "활성화 시 화면 터치로 도형 그리기",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Switch(
-                checked = currentInputMode == InputMode.ShapeDrawing,
-                onCheckedChange = null  // Row의 toggleable이 제어
-            )
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
         // ===== Section 1: 도형 타입 선택 (FlowRow 3x2 그리드) =====
         Text(
             text = "도형 타입",
