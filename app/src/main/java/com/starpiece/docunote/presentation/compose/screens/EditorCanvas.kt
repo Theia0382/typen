@@ -153,6 +153,7 @@ fun EditorCanvas(
     onCopy: () -> Unit,
     onPaste: () -> Unit,
     onDelete: () -> Unit,
+    onShapeCommitted: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // Task 5.1: State 수집 (StateFlow → Compose State)
@@ -818,6 +819,8 @@ fun EditorCanvas(
                 shapeViewModel.commitShape()
                 // 도형 생성 후 렌더링 트리거 (RenderingPipeline에서 완성된 도형 렌더링)
                 renderingViewModel.triggerRender()
+                // 도형 그리기 완료 후 TextInput 모드 복귀
+                onShapeCommitted()
             },
             // DOCUNOTE-21 Stage 10: 도형 탭 콜백 (히트 테스트로 선택/해제)
             // LLD 섹션 9.2 데이터 흐름: UGL(Screen) → EC(Content→EMU) → SVM.hitTest(EMU)

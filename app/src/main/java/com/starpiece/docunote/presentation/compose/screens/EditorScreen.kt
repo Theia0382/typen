@@ -318,6 +318,7 @@ fun EditorScreen(
             onCopy = onCopyAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결
             onPaste = onPasteAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결
             onDelete = onDeleteAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결
+            onShapeCommitted = { inputMode = InputMode.TextInput },  // DOCUNOTE-112: 도형 그리기 후 TextInput 복귀
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
@@ -353,11 +354,19 @@ fun EditorScreen(
             selectedShapeType = selectedShapeType,
             currentShapeStyle = currentShapeStyle,
             onShapeTypeChanged = { type ->
-                shapeViewModel.setShapeType(type)
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorScreen", "ShapeType changed: $type, auto-switching to ShapeDrawing mode")
+                if (type == selectedShapeType && inputMode == InputMode.ShapeDrawing) {
+                    // 같은 도형 재클릭 → 선택 해제, TextInput 복귀
+                    inputMode = InputMode.TextInput
+                    if (BuildConfig.DEBUG) {
+                        Log.d("EditorScreen", "ShapeType deselected: $type, back to TextInput")
+                    }
+                } else {
+                    shapeViewModel.setShapeType(type)
+                    inputMode = InputMode.ShapeDrawing
+                    if (BuildConfig.DEBUG) {
+                        Log.d("EditorScreen", "ShapeType changed: $type, ShapeDrawing mode")
+                    }
                 }
-                inputMode = InputMode.ShapeDrawing  // 도형 타입 선택 시 자동으로 ShapeDrawing 모드 전환
             },
             onShapeStyleChanged = { style -> shapeViewModel.setStyle(style) }
         )
