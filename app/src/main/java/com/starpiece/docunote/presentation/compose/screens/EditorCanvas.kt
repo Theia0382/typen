@@ -663,22 +663,45 @@ fun EditorCanvas(
                 if (BuildConfig.DEBUG) {
                     Log.d("EditorCanvas", "[Stage 12] onTextTap: screen=$offset, content=($contentX, $contentY), scale=${transformState.scale}")
                 }
-                val dpi = (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
-                val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
-                val tempViewportState = ViewportState(
-                    viewport = tempRect,
-                    dpi = dpi
-                )
-                // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
-                // 이미 screenToContent()로 변환되었으므로, hitTest 내부에서 재변환 방지
-                cursorViewModel.setCursorByScreenTouch(
-                    screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
-                    screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
-                    viewportState = tempViewportState,
-                    isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
-                )
-                focusRequester.requestFocus()
-                keyboardController?.show()  // Stage 25: IME 표시 보장 (줌/패닝 후에도 동작)
+
+                // DOCUNOTE-112: TextInput 모드에서 도형 히트 테스트 우선 수행
+                // Content(Pixel) -> EMU 변환 후 도형 히트 테스트
+                val tapEmuX = CoordinateSystem.pixelToEMU(contentX, dpi).toInt()
+                val tapEmuY = CoordinateSystem.pixelToEMU(contentY, dpi).toInt()
+                val hitShapeId = shapeViewModel.hitTest(tapEmuX, tapEmuY)
+
+                if (hitShapeId != null) {
+                    // 도형 히트: 도형 선택 (핸들 표시), 텍스트 커서 처리 스킵
+                    shapeViewModel.selectShape(hitShapeId)
+                    if (BuildConfig.DEBUG) {
+                        Log.d("EditorCanvas", "[DOCUNOTE-112] Shape hit in TextInput mode: shapeId=$hitShapeId, emu=($tapEmuX, $tapEmuY)")
+                    }
+                } else {
+                    // 도형 미히트: 선택된 도형이 있으면 해제, 기존 텍스트 커서 처리 진행
+                    if (shapeViewModel.selectedShapeId.value != null) {
+                        shapeViewModel.deselectShape()
+                        if (BuildConfig.DEBUG) {
+                            Log.d("EditorCanvas", "[DOCUNOTE-112] Shape deselected in TextInput mode")
+                        }
+                    }
+
+                    val tapDpi = (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
+                    val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
+                    val tempViewportState = ViewportState(
+                        viewport = tempRect,
+                        dpi = tapDpi
+                    )
+                    // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
+                    // 이미 screenToContent()로 변환되었으므로, hitTest 내부에서 재변환 방지
+                    cursorViewModel.setCursorByScreenTouch(
+                        screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
+                        screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
+                        viewportState = tempViewportState,
+                        isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
+                    )
+                    focusRequester.requestFocus()
+                    keyboardController?.show()  // Stage 25: IME 표시 보장 (줌/패닝 후에도 동작)
+                }
             },
             onTextLongPress = { offset ->
                 // DOCUNOTE-101 Stage 12: Screen -> Content coordinate conversion
