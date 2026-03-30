@@ -343,7 +343,7 @@ class ShapeViewModelTest : BaseTest() {
     }
 
     @Test
-    fun `selectShape synchronizes currentStyle with shape style`() {
+    fun `selectShape preserves default currentStyle`() {
         val shapeId = "test-shape-id"
         val customStyle = ShapeStyle.DEFAULT.withLineColor(0xFFFF0000.toInt())
         val mockShape = ShapeElement(
@@ -354,9 +354,13 @@ class ShapeViewModelTest : BaseTest() {
         )
         every { shapeEngine.getShape(shapeId) } returns mockShape
 
+        val styleBefore = viewModel.currentStyle.value
         viewModel.selectShape(shapeId)
 
-        assertThat(viewModel.currentStyle.value).isEqualTo(customStyle)
+        // 선택 시 기본 스타일은 변경되지 않음 (선택 해제 시 복원을 위해 보존)
+        assertThat(viewModel.currentStyle.value).isEqualTo(styleBefore)
+        // 선택된 도형의 스타일은 selectedShapeElement에서 접근
+        assertThat(viewModel.selectedShapeElement.value?.style).isEqualTo(customStyle)
     }
 
     @Test
@@ -516,7 +520,7 @@ class ShapeViewModelTest : BaseTest() {
     // ========================================================================
 
     @Test
-    fun `updateSelectedStyle updates style via engine`() = runTest {
+    fun `updateSelectedStyle updates style via engine without changing default`() = runTest {
         val shapeId = "test-shape-id"
         val mockShape = createMockShapeElement(
             ShapeType.RECTANGLE,
@@ -527,6 +531,7 @@ class ShapeViewModelTest : BaseTest() {
         every { shapeEngine.getShape(shapeId) } returns mockShape
         every { shapeEngine.updateStyle(any(), any()) } returns true
 
+        val defaultStyle = viewModel.currentStyle.value
         viewModel.selectShape(shapeId)
         viewModel.updateSelectedStyle(newStyle)
 
@@ -535,7 +540,8 @@ class ShapeViewModelTest : BaseTest() {
         verify {
             shapeEngine.updateStyle(shapeId, newStyle)
         }
-        assertThat(viewModel.currentStyle.value).isEqualTo(newStyle)
+        // 기본 스타일은 변경되지 않음 (선택 해제 시 복원용)
+        assertThat(viewModel.currentStyle.value).isEqualTo(defaultStyle)
     }
 
     // ========================================================================
