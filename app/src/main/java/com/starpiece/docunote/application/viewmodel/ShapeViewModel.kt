@@ -555,6 +555,11 @@ class ShapeViewModel(
             localDeltaY = deltaY
         }
 
+        // POLYGON: 바운딩 박스 기반 비례 스케일링 (3+ vertices)
+        if (shape.shapeType == ShapeType.POLYGON && shape.geometry.vertices.size > 2) {
+            return resizePolygonGeometry(shape, handle, localDeltaX, localDeltaY)
+        }
+
         val nv = shape.geometry.normalizedVertices()
         if (nv.size < 2) return shape.geometry
 
@@ -622,5 +627,57 @@ class ShapeViewModel(
         }
 
         return shape.geometry.copy(vertices = listOf(newTopLeft, newBottomRight))
+    }
+
+    /**
+     * POLYGON 전용 리사이즈: 바운딩 박스 기반 비례 스케일링
+     *
+     * 핸들 드래그로 바운딩 박스가 변하면, 모든 꼭짓점을
+     * 기존 바운딩 박스 내 상대 비율을 유지하며 새 바운딩 박스로 매핑합니다.
+     */
+    private fun resizePolygonGeometry(
+        shape: ShapeElement,
+        handle: HandlePosition,
+        deltaX: Int,
+        deltaY: Int
+    ): ShapeGeometry {
+        val oldBounds = shape.geometry.calculateBounds()
+        val oldW = oldBounds.width.toDouble()
+        val oldH = oldBounds.height.toDouble()
+        if (oldW == 0.0 || oldH == 0.0) return shape.geometry
+
+        // 핸들에 따라 새 바운딩 박스 계산
+        var newLeft = oldBounds.left
+        var newTop = oldBounds.top
+        var newRight = oldBounds.right
+        var newBottom = oldBounds.bottom
+
+        when (handle) {
+            HandlePosition.TOP_LEFT -> { newLeft += deltaX; newTop += deltaY }
+            HandlePosition.TOP_CENTER -> { newTop += deltaY }
+            HandlePosition.TOP_RIGHT -> { newRight += deltaX; newTop += deltaY }
+            HandlePosition.MIDDLE_LEFT -> { newLeft += deltaX }
+            HandlePosition.MIDDLE_RIGHT -> { newRight += deltaX }
+            HandlePosition.BOTTOM_LEFT -> { newLeft += deltaX; newBottom += deltaY }
+            HandlePosition.BOTTOM_CENTER -> { newBottom += deltaY }
+            HandlePosition.BOTTOM_RIGHT -> { newRight += deltaX; newBottom += deltaY }
+            else -> return shape.geometry
+        }
+
+        val newW = (newRight - newLeft).toDouble()
+        val newH = (newBottom - newTop).toDouble()
+        if (newW <= 0 || newH <= 0) return shape.geometry
+
+        // 각 꼭짓점을 바운딩 박스 내 비율로 매핑
+        val newVertices = shape.geometry.vertices.map { v ->
+            val ratioX = (v.x - oldBounds.left).toDouble() / oldW
+            val ratioY = (v.y - oldBounds.top).toDouble() / oldH
+            PointEMU(
+                (newLeft + ratioX * newW).toInt(),
+                (newTop + ratioY * newH).toInt()
+            )
+        }
+
+        return shape.geometry.copy(vertices = newVertices)
     }
 }
