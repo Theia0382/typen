@@ -191,44 +191,22 @@ class ShapeRenderer(private val dpi: Float) {
         // 캐시에서 Path 조회 또는 생성
         val path = getOrCreatePath(element)
 
-        // Transform 적용 (offset, rotation, scale)
-        val t = element.transform
-        val hasTransform = !t.isIdentity()
-        if (hasTransform) {
-            canvas.save()
-            // Canvas transform 순서: translate → rotate → scale
-            // 포인트에는 역순 적용: scale → rotate(원본 중심) → translate
-            val bounds = element.geometry.calculateBounds()
-            val pivotX = CoordinateSystem.emuToPixel(bounds.centerX, dpi)
-            val pivotY = CoordinateSystem.emuToPixel(bounds.centerY, dpi)
-            val offsetX = CoordinateSystem.emuToPixel(t.offsetX, dpi)
-            val offsetY = CoordinateSystem.emuToPixel(t.offsetY, dpi)
-            canvas.translate(offsetX, offsetY)
-            if (t.rotation != 0f) {
-                canvas.rotate(t.rotation, pivotX, pivotY)
+        // Transform 적용 후 렌더링 (DRY: withShapeTransform 헬퍼 사용)
+        withShapeTransform(canvas, element) {
+            // 1. 채우기 렌더링 (닫힌 도형이고 SOLID 채우기인 경우)
+            if (element.shapeType.isClosed && element.style.fillStyle.type == FillType.SOLID) {
+                configureFillPaint(element.style.fillStyle)
+                canvas.drawPath(path, fillPaint)
             }
-            if (t.scaleX != 1f || t.scaleY != 1f) {
-                canvas.scale(t.scaleX, t.scaleY, pivotX, pivotY)
+
+            // 2. 선 렌더링
+            configureLinePaint(element.style.lineStyle)
+            canvas.drawPath(path, linePaint)
+
+            // 3. 화살표 머리 (ARROW 타입)
+            if (element.shapeType == ShapeType.ARROW) {
+                renderArrowHead(canvas, element)
             }
-        }
-
-        // 1. 채우기 렌더링 (닫힌 도형이고 SOLID 채우기인 경우)
-        if (element.shapeType.isClosed && element.style.fillStyle.type == FillType.SOLID) {
-            configureFillPaint(element.style.fillStyle)
-            canvas.drawPath(path, fillPaint)
-        }
-
-        // 2. 선 렌더링
-        configureLinePaint(element.style.lineStyle)
-        canvas.drawPath(path, linePaint)
-
-        // 3. 화살표 머리 (ARROW 타입)
-        if (element.shapeType == ShapeType.ARROW) {
-            renderArrowHead(canvas, element)
-        }
-
-        if (hasTransform) {
-            canvas.restore()
         }
 
         if (BuildConfig.DEBUG) {
@@ -316,6 +294,38 @@ class ShapeRenderer(private val dpi: Float) {
      * @param element 선택된 ShapeElement
      */
     fun renderHandles(canvas: Canvas, element: ShapeElement) {
+        // Transform 적용 후 핸들 렌더링 (DRY: withShapeTransform 헬퍼 사용)
+        withShapeTransform(canvas, element) {
+            val handles = element.getHandlePositions()
+            for ((_, point) in handles) {
+                val px = CoordinateSystem.emuToPixel(point.x, dpi)
+                val py = CoordinateSystem.emuToPixel(point.y, dpi)
+
+                // 흰색 채우기 원
+                canvas.drawCircle(px, py, HANDLE_RADIUS_PX, handleFillPaint)
+                // 파란색 테두리 원
+                canvas.drawCircle(px, py, HANDLE_RADIUS_PX, handlePaint)
+            }
+        }
+    }
+
+    // ========== Private: Canvas Transform 헬퍼 ==========
+
+    /**
+     * ShapeElement의 Transform을 Canvas에 적용한 뒤 [block]을 실행합니다.
+     *
+     * Transform이 identity(기본값)이면 save/restore 없이 바로 실행합니다.
+     * [renderShapeElement]과 [renderHandles]에서 동일한 transform 로직을
+     * 중복 없이 사용하기 위한 DRY 헬퍼입니다.
+     *
+     * Canvas transform 적용 순서: translate -> rotate -> scale
+     * (포인트에는 역순 적용: scale -> rotate(원본 중심) -> translate)
+     *
+     * @param canvas Android Canvas (nativeCanvas)
+     * @param element Transform을 적용할 ShapeElement
+     * @param block Transform이 적용된 Canvas 위에서 실행할 렌더링 블록
+     */
+    private inline fun withShapeTransform(canvas: Canvas, element: ShapeElement, block: () -> Unit) {
         val t = element.transform
         val hasTransform = !t.isIdentity()
         if (hasTransform) {
@@ -333,18 +343,7 @@ class ShapeRenderer(private val dpi: Float) {
                 canvas.scale(t.scaleX, t.scaleY, pivotX, pivotY)
             }
         }
-
-        val handles = element.getHandlePositions()
-        for ((_, point) in handles) {
-            val px = CoordinateSystem.emuToPixel(point.x, dpi)
-            val py = CoordinateSystem.emuToPixel(point.y, dpi)
-
-            // 흰색 채우기 원
-            canvas.drawCircle(px, py, HANDLE_RADIUS_PX, handleFillPaint)
-            // 파란색 테두리 원
-            canvas.drawCircle(px, py, HANDLE_RADIUS_PX, handlePaint)
-        }
-
+        block()
         if (hasTransform) {
             canvas.restore()
         }

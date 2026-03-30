@@ -186,6 +186,19 @@ fun EditorCanvas(
         com.starpiece.docunote.presentation.layout.PaintPool(dpi)
     }
 
+    // DOCUNOTE-112 DRY: ViewportState 캐싱 (여러 콜백에서 동일한 임시 객체 반복 생성 방지)
+    // PositionCalculator에서 실제 DPI를 조회하되, 불가능하면 160f 폴백
+    val viewportDpi = remember(editorDependencies.positionCalculator) {
+        (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
+    }
+    val cachedViewportState = remember(viewportDpi) {
+        val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
+        ViewportState(
+            viewport = tempRect,
+            dpi = viewportDpi
+        )
+    }
+
     // Stage 28: Density 계산 (픽셀 → DP 변환용)
     val density = LocalDensity.current.density
 
@@ -348,6 +361,18 @@ fun EditorCanvas(
 
             onShowContextMenu(menuPosition, contextMenuItems)
         }
+    }
+
+    // DOCUNOTE-112 DRY: 도형 Context Menu 아이템 빌더 (Long Press 2곳에서 동일 코드 중복 제거)
+    val buildShapeContextMenuItems: () -> List<ContextMenuItem> = {
+        listOf(
+            ContextMenuItem(
+                id = "shape_delete",
+                title = "도형 삭제",
+                isEnabled = true,
+                action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Delete
+            )
+        )
     }
 
     // Stage 16: Box는 레이어 컨테이너로만 사용 (제스처 처리는 TextGestureLayer로 이동)
@@ -698,18 +723,12 @@ fun EditorCanvas(
                         }
                     }
 
-                    val tapDpi = (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
-                    val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
-                    val tempViewportState = ViewportState(
-                        viewport = tempRect,
-                        dpi = tapDpi
-                    )
                     // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
                     // 이미 screenToContent()로 변환되었으므로, hitTest 내부에서 재변환 방지
                     cursorViewModel.setCursorByScreenTouch(
                         screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
                         screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
-                        viewportState = tempViewportState,
+                        viewportState = cachedViewportState,
                         isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
                     )
                     focusRequester.requestFocus()
@@ -737,15 +756,7 @@ fun EditorCanvas(
                             Log.d("EditorCanvas", "[DOCUNOTE-112] LongPress on selected shape (handle=$onHandle, body=$onBody), showing context menu")
                         }
                         // 도형 Long Press → Context Menu 표시
-                        val shapeMenuItems = mutableListOf<ContextMenuItem>(
-                            ContextMenuItem(
-                                id = "shape_delete",
-                                title = "도형 삭제",
-                                isEnabled = true,
-                                action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Delete
-                            )
-                        )
-                        onShowContextMenu(offset, shapeMenuItems)
+                        onShowContextMenu(offset, buildShapeContextMenuItems())
                         true
                     } else {
                         false
@@ -757,15 +768,7 @@ fun EditorCanvas(
                     val hitShapeId = shapeViewModel.hitTest(lpEmuX, lpEmuY)
                     if (hitShapeId != null) {
                         shapeViewModel.selectShape(hitShapeId)
-                        val shapeMenuItems = mutableListOf<ContextMenuItem>(
-                            ContextMenuItem(
-                                id = "shape_delete",
-                                title = "도형 삭제",
-                                isEnabled = true,
-                                action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Delete
-                            )
-                        )
-                        onShowContextMenu(offset, shapeMenuItems)
+                        onShowContextMenu(offset, buildShapeContextMenuItems())
                         true
                     } else {
                         false
@@ -773,18 +776,12 @@ fun EditorCanvas(
                 }
 
                 if (!skipTextSelection) {
-                    val lpDpi = (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
-                    val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
-                    val tempViewportState = ViewportState(
-                        viewport = tempRect,
-                        dpi = lpDpi
-                    )
                     // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
                     paragraphViewModel.startSelection(
                         screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
                         screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
                         positionCalculator = editorDependencies.positionCalculator,
-                        viewportState = tempViewportState,
+                        viewportState = cachedViewportState,
                         isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
                     )
                 }
@@ -900,18 +897,12 @@ fun EditorCanvas(
 
                 // 기존 텍스트 선택 동작 (도형 미선택 또는 도형 외부 드래그)
                 if (!handledByShape) {
-                    val dragDpi = (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
-                    val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
-                    val tempViewportState = ViewportState(
-                        viewport = tempRect,
-                        dpi = dragDpi
-                    )
                     // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
                     paragraphViewModel.updateSelection(
                         screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
                         screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
                         positionCalculator = editorDependencies.positionCalculator,
-                        viewportState = tempViewportState,
+                        viewportState = cachedViewportState,
                         isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
                     )
                 }
@@ -953,14 +944,6 @@ fun EditorCanvas(
                     Log.d("EditorCanvas", "[Stage 12] onHandleDrag: handleType=$handleType, screen=$offset, content=($contentX, $contentY)")
                 }
 
-                // ViewportState 생성 (PositionCalculator에 전달)
-                val dpi = (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
-                val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
-                val tempViewportState = ViewportState(
-                    viewport = tempRect,
-                    dpi = dpi
-                )
-
                 // ParagraphViewModel의 핸들 업데이트 메서드 호출
                 // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
                 when (handleType) {
@@ -969,7 +952,7 @@ fun EditorCanvas(
                             screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
                             screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
                             positionCalculator = editorDependencies.positionCalculator,
-                            viewportState = tempViewportState,
+                            viewportState = cachedViewportState,
                             isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
                         )
                     }
@@ -978,7 +961,7 @@ fun EditorCanvas(
                             screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
                             screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
                             positionCalculator = editorDependencies.positionCalculator,
-                            viewportState = tempViewportState,
+                            viewportState = cachedViewportState,
                             isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
                         )
                     }
