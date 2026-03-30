@@ -405,13 +405,16 @@ class ShapeRenderer(private val dpi: Float) {
             return createPolygonPath(element.geometry.vertices)
         }
 
-        // 2-vertex 도형: 정규화 후 타입별 Path 생성
-        val nv = element.geometry.normalizedVertices()
-        if (nv.size < 2) {
+        // 2-vertex 도형: LINE/ARROW는 원본 좌표 사용 (기울기 보존), 그 외는 정규화
+        val verts = when (element.shapeType) {
+            ShapeType.LINE, ShapeType.ARROW -> element.geometry.vertices
+            else -> element.geometry.normalizedVertices()
+        }
+        if (verts.size < 2) {
             Log.w(TAG, "createPathForElement: insufficient vertices for ${element.shapeType}")
             return Path()
         }
-        return createPathForType(element.shapeType, nv[0], nv[1])
+        return createPathForType(element.shapeType, verts[0], verts[1])
     }
 
     /**
