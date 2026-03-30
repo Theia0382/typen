@@ -195,7 +195,8 @@ class ShapeRenderer(private val dpi: Float) {
         val hasTransform = !t.isIdentity()
         if (hasTransform) {
             canvas.save()
-            // 도형 중심을 피벗으로 사용
+            // Canvas transform 순서: translate → rotate → scale
+            // 포인트에는 역순 적용: scale → rotate(원본 중심) → translate
             val bounds = element.geometry.calculateBounds()
             val pivotX = CoordinateSystem.emuToPixel(bounds.centerX, dpi)
             val pivotY = CoordinateSystem.emuToPixel(bounds.centerY, dpi)
@@ -203,10 +204,10 @@ class ShapeRenderer(private val dpi: Float) {
             val offsetY = CoordinateSystem.emuToPixel(t.offsetY, dpi)
             canvas.translate(offsetX, offsetY)
             if (t.rotation != 0f) {
-                canvas.rotate(t.rotation, pivotX + offsetX, pivotY + offsetY)
+                canvas.rotate(t.rotation, pivotX, pivotY)
             }
             if (t.scaleX != 1f || t.scaleY != 1f) {
-                canvas.scale(t.scaleX, t.scaleY, pivotX + offsetX, pivotY + offsetY)
+                canvas.scale(t.scaleX, t.scaleY, pivotX, pivotY)
             }
         }
 
@@ -321,10 +322,10 @@ class ShapeRenderer(private val dpi: Float) {
             val offsetY = CoordinateSystem.emuToPixel(t.offsetY, dpi)
             canvas.translate(offsetX, offsetY)
             if (t.rotation != 0f) {
-                canvas.rotate(t.rotation, pivotX + offsetX, pivotY + offsetY)
+                canvas.rotate(t.rotation, pivotX, pivotY)
             }
             if (t.scaleX != 1f || t.scaleY != 1f) {
-                canvas.scale(t.scaleX, t.scaleY, pivotX + offsetX, pivotY + offsetY)
+                canvas.scale(t.scaleX, t.scaleY, pivotX, pivotY)
             }
         }
 
