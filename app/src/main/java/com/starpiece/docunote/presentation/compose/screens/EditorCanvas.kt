@@ -837,10 +837,11 @@ fun EditorCanvas(
                                 }
                             }
                             ShapeDragMode.ROTATE -> {
-                                // 회전 각도 계산: 도형 중심을 기준으로 이전/현재 위치의 각도 차이
-                                val bounds = currentSelectedShape.bounds
-                                val centerX = bounds.centerX.toDouble()
-                                val centerY = bounds.centerY.toDouble()
+                                // 회전 각도 계산: 바운딩 박스 중심(transform 적용 후) 기준
+                                // geometry 중심 + offset = 화면상의 실제 중심
+                                val bounds = currentSelectedShape.geometry.calculateBounds()
+                                val centerX = bounds.centerX.toDouble() + currentSelectedShape.transform.offsetX
+                                val centerY = bounds.centerY.toDouble() + currentSelectedShape.transform.offsetY
                                 val prevAngle = kotlin.math.atan2(
                                     (prevEMU.y - centerY),
                                     (prevEMU.x - centerX)
