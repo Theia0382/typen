@@ -114,16 +114,20 @@ data class ShapeElement(
         val inv = inverseTransformPoint(x, y)
         val ix = inv.x
         val iy = inv.y
-        val nv = geometry.normalizedVertices()
 
         return when (shapeType) {
             ShapeType.LINE, ShapeType.ARROW -> {
-                pointToSegmentDistance(ix, iy, nv[0], nv[1]) <= threshold
+                // LINE/ARROW는 원본 vertices 사용 (normalizedVertices는 기울기를 왜곡)
+                val v = geometry.vertices
+                if (v.size < 2) return false
+                pointToSegmentDistance(ix, iy, v[0], v[1]) <= threshold
             }
             ShapeType.RECTANGLE, ShapeType.TEXT_BOX -> {
+                val nv = geometry.normalizedVertices()
                 ix in nv[0].x..nv[1].x && iy in nv[0].y..nv[1].y
             }
             ShapeType.ELLIPSE -> {
+                val nv = geometry.normalizedVertices()
                 val cx = (nv[0].x + nv[1].x) / 2.0
                 val cy = (nv[0].y + nv[1].y) / 2.0
                 val a = (nv[1].x - nv[0].x) / 2.0
