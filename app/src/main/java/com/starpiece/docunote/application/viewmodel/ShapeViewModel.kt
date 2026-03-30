@@ -421,9 +421,26 @@ class ShapeViewModel(
             val shape = shapeEngine.getShape(shapeId) ?: return@launch
             _shapeMode.value = ShapeMode.RESIZING
 
-            // 핸들 위치에 따라 geometry 조정
+            val oldBounds = shape.geometry.calculateBounds()
             val newGeometry = calculateResizedGeometry(shape, handle, deltaX, deltaY)
+
             if (shapeEngine.updateGeometry(shapeId, newGeometry)) {
+                // 회전된 도형: geometry 중심 이동에 의한 시각적 밀림 보정
+                // compensation = dc * (R(θ) - I) → θ=0이면 보정 없음
+                val rotation = shape.transform.rotation
+                if (rotation != 0f) {
+                    val newBounds = newGeometry.calculateBounds()
+                    val dcx = (newBounds.centerX - oldBounds.centerX).toDouble()
+                    val dcy = (newBounds.centerY - oldBounds.centerY).toDouble()
+                    val rad = Math.toRadians(rotation.toDouble())
+                    val cosR = kotlin.math.cos(rad)
+                    val sinR = kotlin.math.sin(rad)
+                    val compX = (dcx * (cosR - 1.0) - dcy * sinR).toInt()
+                    val compY = (dcx * sinR + dcy * (cosR - 1.0)).toInt()
+                    if (compX != 0 || compY != 0) {
+                        shapeEngine.applyTransform(shapeId, ShapeTransform(offsetX = compX, offsetY = compY))
+                    }
+                }
                 refreshSelectedShape()
                 Log.d(TAG, "resizeSelectedShape: $shapeId handle=$handle delta=($deltaX, $deltaY)")
             } else {
