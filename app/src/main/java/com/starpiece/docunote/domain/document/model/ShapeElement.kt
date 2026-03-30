@@ -110,14 +110,18 @@ data class ShapeElement(
      * @return 도형 내부이면 true
      */
     fun containsPoint(x: Int, y: Int, threshold: Int = DEFAULT_HIT_THRESHOLD): Boolean {
+        // 역변환: 터치 좌표를 원본 geometry 공간으로 변환
+        val inv = inverseTransformPoint(x, y)
+        val ix = inv.x
+        val iy = inv.y
         val nv = geometry.normalizedVertices()
 
         return when (shapeType) {
             ShapeType.LINE, ShapeType.ARROW -> {
-                pointToSegmentDistance(x, y, nv[0], nv[1]) <= threshold
+                pointToSegmentDistance(ix, iy, nv[0], nv[1]) <= threshold
             }
             ShapeType.RECTANGLE, ShapeType.TEXT_BOX -> {
-                x in nv[0].x..nv[1].x && y in nv[0].y..nv[1].y
+                ix in nv[0].x..nv[1].x && iy in nv[0].y..nv[1].y
             }
             ShapeType.ELLIPSE -> {
                 val cx = (nv[0].x + nv[1].x) / 2.0
@@ -125,12 +129,12 @@ data class ShapeElement(
                 val a = (nv[1].x - nv[0].x) / 2.0
                 val b = (nv[1].y - nv[0].y) / 2.0
                 if (a == 0.0 || b == 0.0) return false
-                val dx = (x - cx) / a
-                val dy = (y - cy) / b
+                val dx = (ix - cx) / a
+                val dy = (iy - cy) / b
                 (dx * dx + dy * dy) <= 1.0
             }
             ShapeType.POLYGON -> {
-                raycastContains(x, y, geometry.vertices)
+                raycastContains(ix, iy, geometry.vertices)
             }
         }
     }
@@ -144,9 +148,11 @@ data class ShapeElement(
      * @return 해당 위치의 HandlePosition, 없으면 null
      */
     fun getHandleAt(x: Int, y: Int, handleRadius: Int = DEFAULT_HANDLE_RADIUS): HandlePosition? {
+        // 역변환: 터치 좌표를 원본 geometry 공간으로 변환
+        val inv = inverseTransformPoint(x, y)
         val handles = getHandlePositions()
         for ((handle, point) in handles) {
-            if (point.distanceTo(PointEMU(x, y)) <= handleRadius) {
+            if (point.distanceTo(inv) <= handleRadius) {
                 return handle
             }
         }
@@ -184,6 +190,41 @@ data class ShapeElement(
     }
 
     // ========== Private 헬퍼 ==========
+
+    /**
+     * 터치 좌표를 원본 geometry 공간으로 역변환
+     *
+     * transform의 역순(Translate → Rotate → Scale)으로 적용하여
+     * 이동/회전/스케일된 도형의 히트 테스트를 정확하게 수행합니다.
+     */
+    private fun inverseTransformPoint(x: Int, y: Int): PointEMU {
+        if (transform.isIdentity()) return PointEMU(x, y)
+
+        val bounds = geometry.calculateBounds()
+        val cx = bounds.centerX.toDouble()
+        val cy = bounds.centerY.toDouble()
+
+        // 역순: 1. offset 역변환
+        var invX = (x - transform.offsetX).toDouble()
+        var invY = (y - transform.offsetY).toDouble()
+
+        // 2. rotation 역변환 (피벗 = geometry 중심)
+        if (transform.rotation != 0f) {
+            val rad = -Math.toRadians(transform.rotation.toDouble())
+            val dx = invX - cx
+            val dy = invY - cy
+            invX = dx * kotlin.math.cos(rad) - dy * kotlin.math.sin(rad) + cx
+            invY = dx * kotlin.math.sin(rad) + dy * kotlin.math.cos(rad) + cy
+        }
+
+        // 3. scale 역변환
+        if (transform.scaleX != 1f || transform.scaleY != 1f) {
+            invX = (invX - cx) / transform.scaleX + cx
+            invY = (invY - cy) / transform.scaleY + cy
+        }
+
+        return PointEMU(invX.toInt(), invY.toInt())
+    }
 
     /**
      * 점에서 선분까지의 최단 거리 (EMU 단위)

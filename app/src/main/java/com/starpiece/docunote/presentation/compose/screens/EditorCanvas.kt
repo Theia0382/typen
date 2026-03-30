@@ -777,6 +777,7 @@ fun EditorCanvas(
 
                     if (shapeDragMode == ShapeDragMode.NONE) {
                         // 첫 번째 드래그 이벤트: 드래그 시작점으로 조작 모드 결정
+                        // 역변환은 ShapeElement 내부에서 자동 처리 (containsPoint, getHandleAt)
                         val hitHandle = currentSelectedShape.getHandleAt(currentEmuX, currentEmuY)
 
                         when {
