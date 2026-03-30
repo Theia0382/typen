@@ -355,6 +355,10 @@ fun EditorScreen(
             selectedShapeType = selectedShapeElement?.shapeType ?: selectedShapeType,
             currentShapeStyle = selectedShapeElement?.style ?: currentShapeStyle,
             onShapeTypeChanged = { type ->
+                // 도형 선택 중이면 먼저 선택 해제
+                if (selectedShapeElement != null) {
+                    shapeViewModel.deselectShape()
+                }
                 if (type == selectedShapeType && inputMode == InputMode.ShapeDrawing) {
                     // 같은 도형 재클릭 → 선택 해제, TextInput 복귀
                     inputMode = InputMode.TextInput
