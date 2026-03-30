@@ -394,6 +394,10 @@ fun EditorCanvas(
                                 "복사" -> onCopy()
                                 "붙여넣기" -> onPaste()
                                 "삭제" -> onDelete()
+                                "도형 삭제" -> {
+                                    shapeViewModel.deleteSelectedShape()
+                                    renderingViewModel.triggerRender()
+                                }
                             }
                             onDismissContextMenu()
                         },
@@ -730,14 +734,42 @@ fun EditorCanvas(
                     val onBody = longPressShape.containsPoint(lpEmuX, lpEmuY)
                     if (onHandle || onBody) {
                         if (BuildConfig.DEBUG) {
-                            Log.d("EditorCanvas", "[DOCUNOTE-112] LongPress on selected shape (handle=$onHandle, body=$onBody), skipping text selection")
+                            Log.d("EditorCanvas", "[DOCUNOTE-112] LongPress on selected shape (handle=$onHandle, body=$onBody), showing context menu")
                         }
+                        // 도형 Long Press → Context Menu 표시
+                        val shapeMenuItems = mutableListOf<ContextMenuItem>(
+                            ContextMenuItem(
+                                id = "shape_delete",
+                                title = "도형 삭제",
+                                isEnabled = true,
+                                action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Delete
+                            )
+                        )
+                        onShowContextMenu(offset, shapeMenuItems)
                         true
                     } else {
                         false
                     }
                 } else {
-                    false
+                    // 미선택 상태: 도형 위 Long Press → 선택 + Context Menu
+                    val lpEmuX = CoordinateSystem.pixelToEMU(contentX, dpi).toInt()
+                    val lpEmuY = CoordinateSystem.pixelToEMU(contentY, dpi).toInt()
+                    val hitShapeId = shapeViewModel.hitTest(lpEmuX, lpEmuY)
+                    if (hitShapeId != null) {
+                        shapeViewModel.selectShape(hitShapeId)
+                        val shapeMenuItems = mutableListOf<ContextMenuItem>(
+                            ContextMenuItem(
+                                id = "shape_delete",
+                                title = "도형 삭제",
+                                isEnabled = true,
+                                action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Delete
+                            )
+                        )
+                        onShowContextMenu(offset, shapeMenuItems)
+                        true
+                    } else {
+                        false
+                    }
                 }
 
                 if (!skipTextSelection) {
