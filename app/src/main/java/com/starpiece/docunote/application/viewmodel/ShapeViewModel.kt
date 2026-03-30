@@ -525,6 +525,19 @@ class ShapeViewModel(
         deltaX: Int,
         deltaY: Int
     ): ShapeGeometry {
+        // 회전된 도형의 경우, 화면 delta를 geometry 로컬 공간으로 역회전
+        val rotation = shape.transform.rotation
+        val localDeltaX: Int
+        val localDeltaY: Int
+        if (rotation != 0f) {
+            val rad = -Math.toRadians(rotation.toDouble())
+            localDeltaX = (deltaX * kotlin.math.cos(rad) - deltaY * kotlin.math.sin(rad)).toInt()
+            localDeltaY = (deltaX * kotlin.math.sin(rad) + deltaY * kotlin.math.cos(rad)).toInt()
+        } else {
+            localDeltaX = deltaX
+            localDeltaY = deltaY
+        }
+
         val nv = shape.geometry.normalizedVertices()
         if (nv.size < 2) return shape.geometry
 
@@ -536,52 +549,52 @@ class ShapeViewModel(
 
         when (handle) {
             HandlePosition.TOP_LEFT -> {
-                newTopLeft = PointEMU(topLeft.x + deltaX, topLeft.y + deltaY)
+                newTopLeft = PointEMU(topLeft.x + localDeltaX, topLeft.y + localDeltaY)
                 newBottomRight = bottomRight
             }
             HandlePosition.TOP_CENTER -> {
-                newTopLeft = PointEMU(topLeft.x, topLeft.y + deltaY)
+                newTopLeft = PointEMU(topLeft.x, topLeft.y + localDeltaY)
                 newBottomRight = bottomRight
             }
             HandlePosition.TOP_RIGHT -> {
-                newTopLeft = PointEMU(topLeft.x, topLeft.y + deltaY)
-                newBottomRight = PointEMU(bottomRight.x + deltaX, bottomRight.y)
+                newTopLeft = PointEMU(topLeft.x, topLeft.y + localDeltaY)
+                newBottomRight = PointEMU(bottomRight.x + localDeltaX, bottomRight.y)
             }
             HandlePosition.MIDDLE_LEFT -> {
-                newTopLeft = PointEMU(topLeft.x + deltaX, topLeft.y)
+                newTopLeft = PointEMU(topLeft.x + localDeltaX, topLeft.y)
                 newBottomRight = bottomRight
             }
             HandlePosition.MIDDLE_RIGHT -> {
                 newTopLeft = topLeft
-                newBottomRight = PointEMU(bottomRight.x + deltaX, bottomRight.y)
+                newBottomRight = PointEMU(bottomRight.x + localDeltaX, bottomRight.y)
             }
             HandlePosition.BOTTOM_LEFT -> {
-                newTopLeft = PointEMU(topLeft.x + deltaX, topLeft.y)
-                newBottomRight = PointEMU(bottomRight.x, bottomRight.y + deltaY)
+                newTopLeft = PointEMU(topLeft.x + localDeltaX, topLeft.y)
+                newBottomRight = PointEMU(bottomRight.x, bottomRight.y + localDeltaY)
             }
             HandlePosition.BOTTOM_CENTER -> {
                 newTopLeft = topLeft
-                newBottomRight = PointEMU(bottomRight.x, bottomRight.y + deltaY)
+                newBottomRight = PointEMU(bottomRight.x, bottomRight.y + localDeltaY)
             }
             HandlePosition.BOTTOM_RIGHT -> {
                 newTopLeft = topLeft
-                newBottomRight = PointEMU(bottomRight.x + deltaX, bottomRight.y + deltaY)
+                newBottomRight = PointEMU(bottomRight.x + localDeltaX, bottomRight.y + localDeltaY)
             }
             HandlePosition.LINE_START -> {
-                // 선형 도형: 시작점만 이동
+                // 선형 도형: 시작점만 이동 (로컬 delta 적용)
                 return shape.geometry.copy(
                     vertices = listOf(
-                        shape.geometry.vertices[0].offset(deltaX, deltaY),
+                        shape.geometry.vertices[0].offset(localDeltaX, localDeltaY),
                         shape.geometry.vertices[1]
                     )
                 )
             }
             HandlePosition.LINE_END -> {
-                // 선형 도형: 끝점만 이동
+                // 선형 도형: 끝점만 이동 (로컬 delta 적용)
                 return shape.geometry.copy(
                     vertices = listOf(
                         shape.geometry.vertices[0],
-                        shape.geometry.vertices[1].offset(deltaX, deltaY)
+                        shape.geometry.vertices[1].offset(localDeltaX, localDeltaY)
                     )
                 )
             }
