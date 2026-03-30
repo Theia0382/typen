@@ -327,6 +327,7 @@ fun EditorScreen(
         // DOCUNOTE-112: ShapeViewModel StateFlow 수집 (InsertTab 연동)
         val selectedShapeType by shapeViewModel.selectedShapeType.collectAsState()
         val currentShapeStyle by shapeViewModel.currentStyle.collectAsState()
+        val selectedShapeElement by shapeViewModel.selectedShapeElement.collectAsState()
 
         // 우측: 툴바 패널 (Stage 2 구현 완료, Stage 8: penConfig 추가, Stage 36: currentInputMode 전달)
         // DOCUNOTE-112: 도형 관련 파라미터 추가 (InsertTab 활성화)
@@ -352,7 +353,7 @@ fun EditorScreen(
             onPenConfigChanged = { renderingViewModel.setPenConfig(it) },  // Phase 3 Stage 8: 구현 완료
             // DOCUNOTE-112: 도형 관련 파라미터
             selectedShapeType = selectedShapeType,
-            currentShapeStyle = currentShapeStyle,
+            currentShapeStyle = selectedShapeElement?.style ?: currentShapeStyle,
             onShapeTypeChanged = { type ->
                 if (type == selectedShapeType && inputMode == InputMode.ShapeDrawing) {
                     // 같은 도형 재클릭 → 선택 해제, TextInput 복귀
@@ -368,7 +369,16 @@ fun EditorScreen(
                     }
                 }
             },
-            onShapeStyleChanged = { style -> shapeViewModel.setStyle(style) }
+            onShapeStyleChanged = { style ->
+                if (selectedShapeElement != null) {
+                    shapeViewModel.updateSelectedStyle(style)
+                    // 스타일 변경 후 캐시 무효화 + 재렌더링
+                    editorDependencies.shapeRenderer.invalidateCache(selectedShapeElement!!.id)
+                    renderingViewModel.triggerRender()
+                } else {
+                    shapeViewModel.setStyle(style)
+                }
+            }
         )
     }
 }
