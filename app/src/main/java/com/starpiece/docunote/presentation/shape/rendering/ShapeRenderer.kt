@@ -190,6 +190,26 @@ class ShapeRenderer(private val dpi: Float) {
         // 캐시에서 Path 조회 또는 생성
         val path = getOrCreatePath(element)
 
+        // Transform 적용 (offset, rotation, scale)
+        val t = element.transform
+        val hasTransform = !t.isIdentity()
+        if (hasTransform) {
+            canvas.save()
+            // 도형 중심을 피벗으로 사용
+            val bounds = element.geometry.calculateBounds()
+            val pivotX = CoordinateSystem.emuToPixel(bounds.centerX, dpi)
+            val pivotY = CoordinateSystem.emuToPixel(bounds.centerY, dpi)
+            val offsetX = CoordinateSystem.emuToPixel(t.offsetX, dpi)
+            val offsetY = CoordinateSystem.emuToPixel(t.offsetY, dpi)
+            canvas.translate(offsetX, offsetY)
+            if (t.rotation != 0f) {
+                canvas.rotate(t.rotation, pivotX + offsetX, pivotY + offsetY)
+            }
+            if (t.scaleX != 1f || t.scaleY != 1f) {
+                canvas.scale(t.scaleX, t.scaleY, pivotX + offsetX, pivotY + offsetY)
+            }
+        }
+
         // 1. 채우기 렌더링 (닫힌 도형이고 SOLID 채우기인 경우)
         if (element.shapeType.isClosed && element.style.fillStyle.type == FillType.SOLID) {
             configureFillPaint(element.style.fillStyle)
@@ -203,6 +223,10 @@ class ShapeRenderer(private val dpi: Float) {
         // 3. 화살표 머리 (ARROW 타입)
         if (element.shapeType == ShapeType.ARROW) {
             renderArrowHead(canvas, element)
+        }
+
+        if (hasTransform) {
+            canvas.restore()
         }
 
         Log.d(TAG, "renderShapeElement: type=${element.shapeType}, id=${element.id}")

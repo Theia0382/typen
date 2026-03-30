@@ -824,16 +824,15 @@ fun EditorCanvas(
                         val deltaY = currentEmuY - prevEMU.y
                         previousDragEMU = currentEMU
 
+                        val shapeId = currentSelectedShape.id
                         when (shapeDragMode) {
                             ShapeDragMode.MOVE -> {
                                 shapeViewModel.moveSelectedShape(deltaX, deltaY)
-                                renderingViewModel.triggerRender()
                             }
                             ShapeDragMode.RESIZE -> {
                                 val handle = shapeDragHandle
                                 if (handle != null) {
                                     shapeViewModel.resizeSelectedShape(handle, deltaX, deltaY)
-                                    renderingViewModel.triggerRender()
                                 }
                             }
                             ShapeDragMode.ROTATE -> {
@@ -851,10 +850,12 @@ fun EditorCanvas(
                                 )
                                 val angleDelta = Math.toDegrees(currAngle - prevAngle).toFloat()
                                 shapeViewModel.rotateSelectedShape(angleDelta)
-                                renderingViewModel.triggerRender()
                             }
                             ShapeDragMode.NONE -> { /* 발생하지 않음 */ }
                         }
+                        // Path 캐시 무효화 + 재렌더링
+                        editorDependencies.shapeRenderer.invalidateCache(shapeId)
+                        renderingViewModel.triggerRender()
                         true  // 도형이 드래그를 처리함
                     } else {
                         false  // 도형 외부 드래그, 텍스트 선택으로 폴백
