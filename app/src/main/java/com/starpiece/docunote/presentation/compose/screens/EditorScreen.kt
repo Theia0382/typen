@@ -323,7 +323,12 @@ fun EditorScreen(
                 .fillMaxHeight()
         )
 
+        // DOCUNOTE-112: ShapeViewModel StateFlow 수집 (InsertTab 연동)
+        val selectedShapeType by shapeViewModel.selectedShapeType.collectAsState()
+        val currentShapeStyle by shapeViewModel.currentStyle.collectAsState()
+
         // 우측: 툴바 패널 (Stage 2 구현 완료, Stage 8: penConfig 추가, Stage 36: currentInputMode 전달)
+        // DOCUNOTE-112: 도형 관련 파라미터 추가 (InsertTab 활성화)
         ToolbarPanel(
             modifier = Modifier
                 .width(240.dp)
@@ -343,7 +348,18 @@ fun EditorScreen(
                 }
                 inputMode = mode  // State Hoisting: 로컬 상태만 업데이트
             },
-            onPenConfigChanged = { renderingViewModel.setPenConfig(it) }  // Phase 3 Stage 8: 구현 완료
+            onPenConfigChanged = { renderingViewModel.setPenConfig(it) },  // Phase 3 Stage 8: 구현 완료
+            // DOCUNOTE-112: 도형 관련 파라미터
+            selectedShapeType = selectedShapeType,
+            currentShapeStyle = currentShapeStyle,
+            onShapeTypeChanged = { type ->
+                shapeViewModel.setShapeType(type)
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorScreen", "ShapeType changed: $type, auto-switching to ShapeDrawing mode")
+                }
+                inputMode = InputMode.ShapeDrawing  // 도형 타입 선택 시 자동으로 ShapeDrawing 모드 전환
+            },
+            onShapeStyleChanged = { style -> shapeViewModel.setStyle(style) }
         )
     }
 }
