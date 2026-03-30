@@ -352,7 +352,7 @@ fun EditorScreen(
             },
             onPenConfigChanged = { renderingViewModel.setPenConfig(it) },  // Phase 3 Stage 8: 구현 완료
             // DOCUNOTE-112: 도형 관련 파라미터
-            selectedShapeType = selectedShapeType,
+            selectedShapeType = selectedShapeElement?.shapeType ?: selectedShapeType,
             currentShapeStyle = selectedShapeElement?.style ?: currentShapeStyle,
             onShapeTypeChanged = { type ->
                 if (type == selectedShapeType && inputMode == InputMode.ShapeDrawing) {
