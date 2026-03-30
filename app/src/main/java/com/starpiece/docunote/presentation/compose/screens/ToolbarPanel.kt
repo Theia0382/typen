@@ -163,7 +163,6 @@ fun ToolbarPanel(
                 currentInputMode = currentInputMode,
                 selectedShapeType = selectedShapeType,
                 currentShapeStyle = currentShapeStyle,
-                onInputModeChanged = onInputModeChanged,
                 onShapeTypeChanged = onShapeTypeChanged,
                 onShapeStyleChanged = onShapeStyleChanged,
                 modifier = Modifier.fillMaxWidth()

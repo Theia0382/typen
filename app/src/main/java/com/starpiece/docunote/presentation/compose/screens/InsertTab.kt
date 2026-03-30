@@ -34,7 +34,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -117,7 +116,6 @@ object ShapeColors {
  * @param currentInputMode 현재 입력 모드 (TextInput/HandwritingInput/ShapeDrawing)
  * @param selectedShapeType 현재 선택된 도형 타입
  * @param currentShapeStyle 현재 도형 스타일 (선 + 채우기)
- * @param onInputModeChanged 입력 모드 변경 콜백
  * @param onShapeTypeChanged 도형 타입 변경 콜백
  * @param onShapeStyleChanged 도형 스타일 변경 콜백
  * @param modifier Modifier
@@ -128,7 +126,6 @@ fun InsertTab(
     currentInputMode: InputMode,
     selectedShapeType: ShapeType,
     currentShapeStyle: ShapeStyle,
-    onInputModeChanged: (InputMode) -> Unit,
     onShapeTypeChanged: (ShapeType) -> Unit,
     onShapeStyleChanged: (ShapeStyle) -> Unit,
     modifier: Modifier = Modifier
@@ -430,7 +427,6 @@ fun InsertTabRectanglePreview() {
             currentInputMode = InputMode.ShapeDrawing,
             selectedShapeType = ShapeType.RECTANGLE,
             currentShapeStyle = ShapeStyle.DEFAULT,
-            onInputModeChanged = {},
             onShapeTypeChanged = {},
             onShapeStyleChanged = {}
         )
@@ -451,7 +447,6 @@ fun InsertTabLinePreview() {
             currentInputMode = InputMode.TextInput,
             selectedShapeType = ShapeType.LINE,
             currentShapeStyle = ShapeStyle.DEFAULT.withLineColor(ShapeColors.BLUE).withLineWidth(3f),
-            onInputModeChanged = {},
             onShapeTypeChanged = {},
             onShapeStyleChanged = {}
         )
@@ -476,7 +471,6 @@ fun InsertTabEllipseFillPreview() {
                 .withLineWidth(4f)
                 .withDashPattern(LineDash.DASH)
                 .withFillColor(0xFFFFCDD2.toInt()),  // 연한 빨강
-            onInputModeChanged = {},
             onShapeTypeChanged = {},
             onShapeStyleChanged = {}
         )
@@ -500,7 +494,6 @@ fun InsertTabArrowDashPreview() {
                 .withLineColor(ShapeColors.GREEN)
                 .withLineWidth(5f)
                 .withDashPattern(LineDash.DASH_DOT),
-            onInputModeChanged = {},
             onShapeTypeChanged = {},
             onShapeStyleChanged = {}
         )
@@ -519,7 +512,6 @@ fun InsertTabDarkPreview() {
             currentInputMode = InputMode.ShapeDrawing,
             selectedShapeType = ShapeType.POLYGON,
             currentShapeStyle = ShapeStyle.DEFAULT.withLineColor(ShapeColors.ORANGE).withLineWidth(6f),
-            onInputModeChanged = {},
             onShapeTypeChanged = {},
             onShapeStyleChanged = {}
         )
@@ -541,7 +533,6 @@ fun InsertTabTextBoxFillPreview() {
                 .withLineColor(ShapeColors.BLACK)
                 .withLineWidth(2f)
                 .withFillColor(0xFFFFFFFF.toInt()),  // 흰색
-            onInputModeChanged = {},
             onShapeTypeChanged = {},
             onShapeStyleChanged = {}
         )
