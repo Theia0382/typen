@@ -155,7 +155,7 @@ fun InsertTab(
             ShapeType.entries.forEach { type ->
                 ShapeTypeButton(
                     shapeType = type,
-                    selected = selectedShapeType == type,
+                    selected = currentInputMode == InputMode.ShapeDrawing && selectedShapeType == type,
                     onClick = { onShapeTypeChanged(type) }
                 )
             }
