@@ -310,6 +310,24 @@ class ShapeRenderer(private val dpi: Float) {
      * @param element 선택된 ShapeElement
      */
     fun renderHandles(canvas: Canvas, element: ShapeElement) {
+        val t = element.transform
+        val hasTransform = !t.isIdentity()
+        if (hasTransform) {
+            canvas.save()
+            val bounds = element.geometry.calculateBounds()
+            val pivotX = CoordinateSystem.emuToPixel(bounds.centerX, dpi)
+            val pivotY = CoordinateSystem.emuToPixel(bounds.centerY, dpi)
+            val offsetX = CoordinateSystem.emuToPixel(t.offsetX, dpi)
+            val offsetY = CoordinateSystem.emuToPixel(t.offsetY, dpi)
+            canvas.translate(offsetX, offsetY)
+            if (t.rotation != 0f) {
+                canvas.rotate(t.rotation, pivotX + offsetX, pivotY + offsetY)
+            }
+            if (t.scaleX != 1f || t.scaleY != 1f) {
+                canvas.scale(t.scaleX, t.scaleY, pivotX + offsetX, pivotY + offsetY)
+            }
+        }
+
         val handles = element.getHandlePositions()
         for ((_, point) in handles) {
             val px = CoordinateSystem.emuToPixel(point.x, dpi)
@@ -319,6 +337,10 @@ class ShapeRenderer(private val dpi: Float) {
             canvas.drawCircle(px, py, HANDLE_RADIUS_PX, handleFillPaint)
             // 파란색 테두리 원
             canvas.drawCircle(px, py, HANDLE_RADIUS_PX, handlePaint)
+        }
+
+        if (hasTransform) {
+            canvas.restore()
         }
     }
 
