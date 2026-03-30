@@ -368,7 +368,7 @@ class ShapeViewModel(
         viewModelScope.launch {
             val shapeId = _selectedShapeId.value ?: return@launch
             if (shapeEngine.updateStyle(shapeId, style)) {
-                _currentStyle.value = style
+                // 기본 스타일(_currentStyle)은 변경하지 않음 — 선택 해제 시 원래 상태 복원
                 refreshSelectedShape()
                 Log.d(TAG, "updateSelectedStyle: $shapeId")
             } else {
