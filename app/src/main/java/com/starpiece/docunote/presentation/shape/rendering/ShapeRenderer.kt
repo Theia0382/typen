@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.util.Log
 import android.util.LruCache
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -230,7 +231,9 @@ class ShapeRenderer(private val dpi: Float) {
             canvas.restore()
         }
 
-        Log.d(TAG, "renderShapeElement: type=${element.shapeType}, id=${element.id}")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "renderShapeElement: type=${element.shapeType}, id=${element.id}")
+        }
     }
 
     /**
@@ -249,7 +252,9 @@ class ShapeRenderer(private val dpi: Float) {
             renderShapeElement(canvas, element)
         }
 
-        Log.d(TAG, "renderAll: rendered ${elements.size} shapes")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "renderAll: rendered ${elements.size} shapes")
+        }
     }
 
     // ========== 공개 API: 실시간 프리뷰 렌더링 ==========
@@ -356,7 +361,9 @@ class ShapeRenderer(private val dpi: Float) {
      */
     fun invalidateCache(shapeId: String) {
         pathCache.remove(shapeId)
-        Log.d(TAG, "invalidateCache: removed shape $shapeId")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "invalidateCache: removed shape $shapeId")
+        }
     }
 
     /**
@@ -366,7 +373,9 @@ class ShapeRenderer(private val dpi: Float) {
      */
     fun clearCache() {
         pathCache.evictAll()
-        Log.d(TAG, "clearCache: all cache cleared")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "clearCache: all cache cleared")
+        }
     }
 
     /**
@@ -410,7 +419,9 @@ class ShapeRenderer(private val dpi: Float) {
         clearCache()
         cacheHits = 0
         cacheMisses = 0
-        Log.d(TAG, "cleanup: resources released")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "cleanup: resources released")
+        }
     }
 
     // ========== Private: Path 생성 및 캐싱 ==========

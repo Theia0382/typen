@@ -2,6 +2,7 @@ package com.starpiece.docunote.application.viewmodel
 
 import android.util.Log
 import androidx.lifecycle.ViewModel
+import com.starpiece.docunote.BuildConfig
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.editor.TextEditorEngine
@@ -403,7 +404,9 @@ class ShapeViewModel(
         val moveTransform = ShapeTransform(offsetX = deltaX, offsetY = deltaY)
         if (shapeEngine.applyTransform(shapeId, moveTransform)) {
             refreshSelectedShape()
-            Log.d(TAG, "moveSelectedShape: $shapeId delta=($deltaX, $deltaY)")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "moveSelectedShape: $shapeId delta=($deltaX, $deltaY)")
+            }
         } else {
             Log.w(TAG, "moveSelectedShape: failed for $shapeId")
         }
@@ -448,7 +451,9 @@ class ShapeViewModel(
                 }
             }
             refreshSelectedShape()
-            Log.d(TAG, "resizeSelectedShape: $shapeId handle=$handle delta=($deltaX, $deltaY)")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "resizeSelectedShape: $shapeId handle=$handle delta=($deltaX, $deltaY)")
+            }
         } else {
             Log.w(TAG, "resizeSelectedShape: failed for $shapeId")
         }
@@ -470,7 +475,9 @@ class ShapeViewModel(
         val rotateTransform = ShapeTransform(rotation = angleDelta)
         if (shapeEngine.applyTransform(shapeId, rotateTransform)) {
             refreshSelectedShape()
-            Log.d(TAG, "rotateSelectedShape: $shapeId angleDelta=$angleDelta")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "rotateSelectedShape: $shapeId angleDelta=$angleDelta")
+            }
         } else {
             Log.w(TAG, "rotateSelectedShape: failed for $shapeId")
         }
