@@ -135,6 +135,8 @@ class ShapeViewModel(
     val selectedShapeType: StateFlow<ShapeType> = _selectedShapeType.asStateFlow()
 
     private val _currentStyle = MutableStateFlow(ShapeStyle.DEFAULT)
+    /** 도형 선택 전 기본 스타일 백업 (선택 해제 시 복원용) */
+    private var _styleBeforeSelection: ShapeStyle? = null
     /**
      * 현재 도형 스타일 (읽기 전용)
      *
@@ -312,11 +314,13 @@ class ShapeViewModel(
      */
     fun selectShape(shapeId: String) {
         val shape = shapeEngine.getShape(shapeId) ?: return
+        // 선택 전 기본 스타일 백업 (최초 선택 시에만)
+        if (_styleBeforeSelection == null) {
+            _styleBeforeSelection = _currentStyle.value
+        }
         _selectedShapeId.value = shapeId
         _selectedShapeElement.value = shape
         _shapeMode.value = ShapeMode.SELECTED
-        // 선택 시 현재 스타일을 도형의 스타일로 동기화
-        _currentStyle.value = shape.style
         Log.d(TAG, "selectShape: $shapeId (${shape.shapeType})")
     }
 
@@ -331,6 +335,11 @@ class ShapeViewModel(
         _selectedShapeId.value = null
         _selectedShapeElement.value = null
         _shapeMode.value = ShapeMode.IDLE
+        // 선택 전 기본 스타일 복원
+        _styleBeforeSelection?.let {
+            _currentStyle.value = it
+            _styleBeforeSelection = null
+        }
         Log.d(TAG, "deselectShape")
     }
 
