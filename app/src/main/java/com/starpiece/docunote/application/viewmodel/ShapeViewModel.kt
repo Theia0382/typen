@@ -398,18 +398,16 @@ class ShapeViewModel(
      * @param deltaY Y 이동량 (EMU)
      */
     fun moveSelectedShape(deltaX: Int, deltaY: Int) {
-        viewModelScope.launch {
-            val shapeId = _selectedShapeId.value ?: return@launch
-            _shapeMode.value = ShapeMode.MOVING
-            val moveTransform = ShapeTransform(offsetX = deltaX, offsetY = deltaY)
-            if (shapeEngine.applyTransform(shapeId, moveTransform)) {
-                refreshSelectedShape()
-                Log.d(TAG, "moveSelectedShape: $shapeId delta=($deltaX, $deltaY)")
-            } else {
-                Log.w(TAG, "moveSelectedShape: failed for $shapeId")
-            }
-            _shapeMode.value = ShapeMode.SELECTED
+        val shapeId = _selectedShapeId.value ?: return
+        _shapeMode.value = ShapeMode.MOVING
+        val moveTransform = ShapeTransform(offsetX = deltaX, offsetY = deltaY)
+        if (shapeEngine.applyTransform(shapeId, moveTransform)) {
+            refreshSelectedShape()
+            Log.d(TAG, "moveSelectedShape: $shapeId delta=($deltaX, $deltaY)")
+        } else {
+            Log.w(TAG, "moveSelectedShape: failed for $shapeId")
         }
+        _shapeMode.value = ShapeMode.SELECTED
     }
 
     /**
@@ -425,38 +423,36 @@ class ShapeViewModel(
      * @param deltaY Y 변화량 (EMU)
      */
     fun resizeSelectedShape(handle: HandlePosition, deltaX: Int, deltaY: Int) {
-        viewModelScope.launch {
-            val shapeId = _selectedShapeId.value ?: return@launch
-            val shape = shapeEngine.getShape(shapeId) ?: return@launch
-            _shapeMode.value = ShapeMode.RESIZING
+        val shapeId = _selectedShapeId.value ?: return
+        val shape = shapeEngine.getShape(shapeId) ?: return
+        _shapeMode.value = ShapeMode.RESIZING
 
-            val oldBounds = shape.geometry.calculateBounds()
-            val newGeometry = calculateResizedGeometry(shape, handle, deltaX, deltaY)
+        val oldBounds = shape.geometry.calculateBounds()
+        val newGeometry = calculateResizedGeometry(shape, handle, deltaX, deltaY)
 
-            if (shapeEngine.updateGeometry(shapeId, newGeometry)) {
-                // 회전된 도형: geometry 중심 이동에 의한 시각적 밀림 보정
-                // compensation = dc * (R(θ) - I) → θ=0이면 보정 없음
-                val rotation = shape.transform.rotation
-                if (rotation != 0f) {
-                    val newBounds = newGeometry.calculateBounds()
-                    val dcx = (newBounds.centerX - oldBounds.centerX).toDouble()
-                    val dcy = (newBounds.centerY - oldBounds.centerY).toDouble()
-                    val rad = Math.toRadians(rotation.toDouble())
-                    val cosR = kotlin.math.cos(rad)
-                    val sinR = kotlin.math.sin(rad)
-                    val compX = (dcx * (cosR - 1.0) - dcy * sinR).toInt()
-                    val compY = (dcx * sinR + dcy * (cosR - 1.0)).toInt()
-                    if (compX != 0 || compY != 0) {
-                        shapeEngine.applyTransform(shapeId, ShapeTransform(offsetX = compX, offsetY = compY))
-                    }
+        if (shapeEngine.updateGeometry(shapeId, newGeometry)) {
+            // 회전된 도형: geometry 중심 이동에 의한 시각적 밀림 보정
+            // compensation = dc * (R(θ) - I) → θ=0이면 보정 없음
+            val rotation = shape.transform.rotation
+            if (rotation != 0f) {
+                val newBounds = newGeometry.calculateBounds()
+                val dcx = (newBounds.centerX - oldBounds.centerX).toDouble()
+                val dcy = (newBounds.centerY - oldBounds.centerY).toDouble()
+                val rad = Math.toRadians(rotation.toDouble())
+                val cosR = kotlin.math.cos(rad)
+                val sinR = kotlin.math.sin(rad)
+                val compX = (dcx * (cosR - 1.0) - dcy * sinR).toInt()
+                val compY = (dcx * sinR + dcy * (cosR - 1.0)).toInt()
+                if (compX != 0 || compY != 0) {
+                    shapeEngine.applyTransform(shapeId, ShapeTransform(offsetX = compX, offsetY = compY))
                 }
-                refreshSelectedShape()
-                Log.d(TAG, "resizeSelectedShape: $shapeId handle=$handle delta=($deltaX, $deltaY)")
-            } else {
-                Log.w(TAG, "resizeSelectedShape: failed for $shapeId")
             }
-            _shapeMode.value = ShapeMode.SELECTED
+            refreshSelectedShape()
+            Log.d(TAG, "resizeSelectedShape: $shapeId handle=$handle delta=($deltaX, $deltaY)")
+        } else {
+            Log.w(TAG, "resizeSelectedShape: failed for $shapeId")
         }
+        _shapeMode.value = ShapeMode.SELECTED
     }
 
     /**
@@ -469,18 +465,16 @@ class ShapeViewModel(
      * @param angleDelta 회전 각도 변화량 (도 단위, 시계 방향 양수)
      */
     fun rotateSelectedShape(angleDelta: Float) {
-        viewModelScope.launch {
-            val shapeId = _selectedShapeId.value ?: return@launch
-            _shapeMode.value = ShapeMode.ROTATING
-            val rotateTransform = ShapeTransform(rotation = angleDelta)
-            if (shapeEngine.applyTransform(shapeId, rotateTransform)) {
-                refreshSelectedShape()
-                Log.d(TAG, "rotateSelectedShape: $shapeId angleDelta=$angleDelta")
-            } else {
-                Log.w(TAG, "rotateSelectedShape: failed for $shapeId")
-            }
-            _shapeMode.value = ShapeMode.SELECTED
+        val shapeId = _selectedShapeId.value ?: return
+        _shapeMode.value = ShapeMode.ROTATING
+        val rotateTransform = ShapeTransform(rotation = angleDelta)
+        if (shapeEngine.applyTransform(shapeId, rotateTransform)) {
+            refreshSelectedShape()
+            Log.d(TAG, "rotateSelectedShape: $shapeId angleDelta=$angleDelta")
+        } else {
+            Log.w(TAG, "rotateSelectedShape: failed for $shapeId")
         }
+        _shapeMode.value = ShapeMode.SELECTED
     }
 
     // ==================== 히트 테스트 ====================
