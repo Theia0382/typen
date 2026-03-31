@@ -19,6 +19,7 @@ import com.starpiece.docunote.domain.shape.model.LineJoin
 import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 import java.lang.ref.WeakReference
 
 /**
@@ -191,8 +192,13 @@ class ShapeRenderer(private val dpi: Float) {
         // 캐시에서 Path 조회 또는 생성
         val path = getOrCreatePath(element)
 
-        // Transform 적용 후 렌더링 (DRY: withShapeTransform 헬퍼 사용)
-        withShapeTransform(canvas, element) {
+        // Transform 적용 후 렌더링 (DRY: CanvasTransformHelper 공유 유틸리티 사용)
+        CanvasTransformHelper.withElementTransform(
+            canvas = canvas,
+            transform = element.transform,
+            boundsEMU = element.geometry.calculateBounds(),
+            dpi = dpi
+        ) {
             // 1. 채우기 렌더링 (닫힌 도형이고 SOLID 채우기인 경우)
             if (element.shapeType.isClosed && element.style.fillStyle.type == FillType.SOLID) {
                 configureFillPaint(element.style.fillStyle)
@@ -294,8 +300,13 @@ class ShapeRenderer(private val dpi: Float) {
      * @param element 선택된 ShapeElement
      */
     fun renderHandles(canvas: Canvas, element: ShapeElement) {
-        // Transform 적용 후 핸들 렌더링 (DRY: withShapeTransform 헬퍼 사용)
-        withShapeTransform(canvas, element) {
+        // Transform 적용 후 핸들 렌더링 (DRY: CanvasTransformHelper 공유 유틸리티 사용)
+        CanvasTransformHelper.withElementTransform(
+            canvas = canvas,
+            transform = element.transform,
+            boundsEMU = element.geometry.calculateBounds(),
+            dpi = dpi
+        ) {
             val handles = element.getHandlePositions()
             for ((_, point) in handles) {
                 val px = CoordinateSystem.emuToPixel(point.x, dpi)
@@ -306,46 +317,6 @@ class ShapeRenderer(private val dpi: Float) {
                 // 파란색 테두리 원
                 canvas.drawCircle(px, py, HANDLE_RADIUS_PX, handlePaint)
             }
-        }
-    }
-
-    // ========== Private: Canvas Transform 헬퍼 ==========
-
-    /**
-     * ShapeElement의 Transform을 Canvas에 적용한 뒤 [block]을 실행합니다.
-     *
-     * Transform이 identity(기본값)이면 save/restore 없이 바로 실행합니다.
-     * [renderShapeElement]과 [renderHandles]에서 동일한 transform 로직을
-     * 중복 없이 사용하기 위한 DRY 헬퍼입니다.
-     *
-     * Canvas transform 적용 순서: translate -> rotate -> scale
-     * (포인트에는 역순 적용: scale -> rotate(원본 중심) -> translate)
-     *
-     * @param canvas Android Canvas (nativeCanvas)
-     * @param element Transform을 적용할 ShapeElement
-     * @param block Transform이 적용된 Canvas 위에서 실행할 렌더링 블록
-     */
-    private inline fun withShapeTransform(canvas: Canvas, element: ShapeElement, block: () -> Unit) {
-        val t = element.transform
-        val hasTransform = !t.isIdentity()
-        if (hasTransform) {
-            canvas.save()
-            val bounds = element.geometry.calculateBounds()
-            val pivotX = CoordinateSystem.emuToPixel(bounds.centerX, dpi)
-            val pivotY = CoordinateSystem.emuToPixel(bounds.centerY, dpi)
-            val offsetX = CoordinateSystem.emuToPixel(t.offsetX, dpi)
-            val offsetY = CoordinateSystem.emuToPixel(t.offsetY, dpi)
-            canvas.translate(offsetX, offsetY)
-            if (t.rotation != 0f) {
-                canvas.rotate(t.rotation, pivotX, pivotY)
-            }
-            if (t.scaleX != 1f || t.scaleY != 1f) {
-                canvas.scale(t.scaleX, t.scaleY, pivotX, pivotY)
-            }
-        }
-        block()
-        if (hasTransform) {
-            canvas.restore()
         }
     }
 
