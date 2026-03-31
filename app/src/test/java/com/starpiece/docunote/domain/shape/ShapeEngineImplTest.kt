@@ -11,7 +11,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.FillType
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
-import com.starpiece.docunote.domain.shape.model.ShapeTransform
+import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Before
 import org.junit.Test
@@ -428,11 +428,11 @@ class ShapeEngineImplTest : BaseTest() {
         )
 
         // 첫 번째 이동
-        val move1 = ShapeTransform(offsetX = 50000, offsetY = 30000)
+        val move1 = ElementTransform(offsetX = 50000, offsetY = 30000)
         engine.applyTransform(shape.id, move1)
 
         // 두 번째 이동
-        val move2 = ShapeTransform(offsetX = 20000, offsetY = 10000)
+        val move2 = ElementTransform(offsetX = 20000, offsetY = 10000)
         engine.applyTransform(shape.id, move2)
 
         val updated = engine.getShape(shape.id)
@@ -449,7 +449,7 @@ class ShapeEngineImplTest : BaseTest() {
             targetParagraph = paragraph
         )
 
-        val rotateTransform = ShapeTransform(rotation = 45f)
+        val rotateTransform = ElementTransform(rotation = 45f)
         engine.applyTransform(shape.id, rotateTransform)
 
         val updated = engine.getShape(shape.id)
@@ -464,7 +464,7 @@ class ShapeEngineImplTest : BaseTest() {
             targetParagraph = paragraph
         )
 
-        val scaleTransform = ShapeTransform(scaleX = 2f, scaleY = 1.5f)
+        val scaleTransform = ElementTransform(scaleX = 2f, scaleY = 1.5f)
         engine.applyTransform(shape.id, scaleTransform)
 
         val updated = engine.getShape(shape.id)
@@ -474,7 +474,7 @@ class ShapeEngineImplTest : BaseTest() {
 
     @Test
     fun `applyTransform returns false for non-existent shape`() {
-        val result = engine.applyTransform("non-existent-id", ShapeTransform(offsetX = 100))
+        val result = engine.applyTransform("non-existent-id", ElementTransform(offsetX = 100))
 
         assertThat(result).isFalse()
     }

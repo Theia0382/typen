@@ -5,7 +5,7 @@ import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
-import com.starpiece.docunote.domain.shape.model.ShapeTransform
+import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.shape.model.ShapeType
 
 /**
@@ -106,7 +106,7 @@ interface ShapeEngine {
      * @param transform 적용할 변환
      * @return 업데이트 성공 여부
      */
-    fun applyTransform(shapeId: String, transform: ShapeTransform): Boolean
+    fun applyTransform(shapeId: String, transform: ElementTransform): Boolean
 
     // ========== 삭제 ==========
 

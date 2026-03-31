@@ -8,10 +8,10 @@ import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.shape.ShapeEngine
-import com.starpiece.docunote.domain.shape.model.HandlePosition
+import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
-import com.starpiece.docunote.domain.shape.model.ShapeTransform
+import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -390,7 +390,7 @@ class ShapeViewModel(
     /**
      * 선택된 도형 이동
      *
-     * ShapeTransform을 이용하여 도형을 이동합니다.
+     * ElementTransform을 이용하여 도형을 이동합니다.
      * 터치 드래그 이벤트에서 delta 값을 전달받아 처리합니다.
      *
      * 상태 전이: SELECTED -> MOVING -> SELECTED
@@ -401,7 +401,7 @@ class ShapeViewModel(
     fun moveSelectedShape(deltaX: Int, deltaY: Int) {
         val shapeId = _selectedShapeId.value ?: return
         _shapeMode.value = ShapeMode.MOVING
-        val moveTransform = ShapeTransform(offsetX = deltaX, offsetY = deltaY)
+        val moveTransform = ElementTransform(offsetX = deltaX, offsetY = deltaY)
         if (shapeEngine.applyTransform(shapeId, moveTransform)) {
             refreshSelectedShape()
             if (BuildConfig.DEBUG) {
@@ -447,7 +447,7 @@ class ShapeViewModel(
                 val compX = (dcx * (cosR - 1.0) - dcy * sinR).toInt()
                 val compY = (dcx * sinR + dcy * (cosR - 1.0)).toInt()
                 if (compX != 0 || compY != 0) {
-                    shapeEngine.applyTransform(shapeId, ShapeTransform(offsetX = compX, offsetY = compY))
+                    shapeEngine.applyTransform(shapeId, ElementTransform(offsetX = compX, offsetY = compY))
                 }
             }
             refreshSelectedShape()
@@ -463,7 +463,7 @@ class ShapeViewModel(
     /**
      * 선택된 도형 회전
      *
-     * ShapeTransform의 rotation을 이용하여 도형을 회전합니다.
+     * ElementTransform의 rotation을 이용하여 도형을 회전합니다.
      *
      * 상태 전이: SELECTED -> ROTATING -> SELECTED
      *
@@ -472,7 +472,7 @@ class ShapeViewModel(
     fun rotateSelectedShape(angleDelta: Float) {
         val shapeId = _selectedShapeId.value ?: return
         _shapeMode.value = ShapeMode.ROTATING
-        val rotateTransform = ShapeTransform(rotation = angleDelta)
+        val rotateTransform = ElementTransform(rotation = angleDelta)
         if (shapeEngine.applyTransform(shapeId, rotateTransform)) {
             refreshSelectedShape()
             if (BuildConfig.DEBUG) {

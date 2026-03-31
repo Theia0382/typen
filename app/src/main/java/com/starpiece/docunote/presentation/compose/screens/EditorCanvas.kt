@@ -176,7 +176,7 @@ fun EditorCanvas(
     // shapeDragHandle: 리사이즈/회전 시 드래그 중인 핸들 위치
     // previousDragEMU: delta 계산용 이전 드래그 위치 (EMU)
     var shapeDragMode by remember { mutableStateOf(ShapeDragMode.NONE) }
-    var shapeDragHandle by remember { mutableStateOf<com.starpiece.docunote.domain.shape.model.HandlePosition?>(null) }
+    var shapeDragHandle by remember { mutableStateOf<com.starpiece.docunote.domain.layout.model.HandlePosition?>(null) }
     var previousDragEMU by remember { mutableStateOf<com.starpiece.docunote.domain.layout.model.PointEMU?>(null) }
 
     // Stage 51: PaintPool 생성 (ComposingTextLayer와 Document TextLayer의 SSoT)
@@ -394,7 +394,7 @@ fun EditorCanvas(
             val hitHandle = currentSelectedShape.getHandleAt(currentEmuX, currentEmuY)
 
             when {
-                hitHandle == com.starpiece.docunote.domain.shape.model.HandlePosition.ROTATION -> {
+                hitHandle == com.starpiece.docunote.domain.layout.model.HandlePosition.ROTATION -> {
                     shapeDragMode = ShapeDragMode.ROTATE
                     shapeDragHandle = hitHandle
                     previousDragEMU = currentEMU

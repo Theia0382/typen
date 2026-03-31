@@ -1,12 +1,11 @@
-package com.starpiece.docunote.domain.shape.model
+package com.starpiece.docunote.domain.layout.model
 
-import com.starpiece.docunote.domain.layout.model.PointEMU
 import kotlinx.serialization.Serializable
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * 도형에 적용되는 아핀 변환
+ * 요소에 적용되는 아핀 변환
  *
  * ISO/IEC 29500의 a:xfrm (CT_Transform2D)에 대응합니다.
  * 변환 순서: Scale -> Rotate -> Translate
@@ -14,16 +13,20 @@ import kotlin.math.sin
  * 불변 데이터 클래스로 설계되어 스레드 안전성을 보장합니다.
  * 변환을 결합하려면 [combine] 메서드를 사용합니다.
  *
+ * Shape/Image 등 다양한 요소 타입에서 공통으로 사용하는 변환 데이터입니다.
+ * 원래 domain.shape.model.ShapeTransform에서 domain.layout.model로 이동하여
+ * Shape 외 모듈(Image 등)에서도 재사용할 수 있도록 공유 인프라로 추출하였습니다.
+ *
  * @property offsetX X 이동량 (EMU)
  * @property offsetY Y 이동량 (EMU)
  * @property rotation 회전 각도 (도 단위, 시계 방향)
  * @property scaleX X 스케일 (1.0 = 원본)
  * @property scaleY Y 스케일 (1.0 = 원본)
  *
- * @see ShapeElement
+ * @see com.starpiece.docunote.domain.document.model.ShapeElement
  */
 @Serializable
-data class ShapeTransform(
+data class ElementTransform(
     val offsetX: Int = 0,
     val offsetY: Int = 0,
     val rotation: Float = 0f,
@@ -70,14 +73,56 @@ data class ShapeTransform(
     }
 
     /**
+     * 점에 역변환 적용
+     *
+     * [apply]의 역순(Translate -> Rotate -> Scale)으로 적용하여
+     * 변환된 좌표를 원본 좌표계로 되돌립니다.
+     *
+     * 히트 테스트에서 터치 좌표를 원본 geometry 공간으로 역변환할 때 사용합니다.
+     * 기존 ShapeElement.inverseTransformPoint()에서 추출하여 재사용 가능하도록 했습니다.
+     *
+     * @param point 역변환할 점
+     * @param pivotX 회전/스케일 중심 X (EMU)
+     * @param pivotY 회전/스케일 중심 Y (EMU)
+     * @return 역변환된 점
+     */
+    fun inverseApply(point: PointEMU, pivotX: Int, pivotY: Int): PointEMU {
+        if (isIdentity()) return point
+
+        val cx = pivotX.toDouble()
+        val cy = pivotY.toDouble()
+
+        // 역순: 1. offset 역변환
+        var invX = (point.x - offsetX).toDouble()
+        var invY = (point.y - offsetY).toDouble()
+
+        // 2. rotation 역변환 (피벗 = geometry 중심)
+        if (rotation != 0f) {
+            val rad = -Math.toRadians(rotation.toDouble())
+            val dx = invX - cx
+            val dy = invY - cy
+            invX = dx * cos(rad) - dy * sin(rad) + cx
+            invY = dx * sin(rad) + dy * cos(rad) + cy
+        }
+
+        // 3. scale 역변환
+        if (scaleX != 1f || scaleY != 1f) {
+            invX = (invX - cx) / scaleX + cx
+            invY = (invY - cy) / scaleY + cy
+        }
+
+        return PointEMU(invX.toInt(), invY.toInt())
+    }
+
+    /**
      * 두 변환 결합
      *
      * 이동량은 합산, 회전은 합산, 스케일은 곱산합니다.
      *
      * @param other 결합할 다른 변환
-     * @return 결합된 새 ShapeTransform
+     * @return 결합된 새 ElementTransform
      */
-    fun combine(other: ShapeTransform): ShapeTransform = ShapeTransform(
+    fun combine(other: ElementTransform): ElementTransform = ElementTransform(
         offsetX = offsetX + other.offsetX,
         offsetY = offsetY + other.offsetY,
         rotation = rotation + other.rotation,
@@ -87,6 +132,6 @@ data class ShapeTransform(
 
     companion object {
         /** 항등 변환 (변환 없음) */
-        val IDENTITY = ShapeTransform()
+        val IDENTITY = ElementTransform()
     }
 }

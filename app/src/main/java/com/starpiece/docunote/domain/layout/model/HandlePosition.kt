@@ -1,4 +1,4 @@
-package com.starpiece.docunote.domain.shape.model
+package com.starpiece.docunote.domain.layout.model
 
 import kotlinx.serialization.Serializable
 

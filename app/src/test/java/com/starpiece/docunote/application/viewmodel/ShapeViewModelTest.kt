@@ -9,10 +9,10 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.shape.ShapeEngine
 import com.starpiece.docunote.domain.shape.model.FillType
-import com.starpiece.docunote.domain.shape.model.HandlePosition
+import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
-import com.starpiece.docunote.domain.shape.model.ShapeTransform
+import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import io.mockk.every
 import io.mockk.mockk
@@ -456,7 +456,7 @@ class ShapeViewModelTest : BaseTest() {
         advanceUntilIdle()
 
         verify {
-            shapeEngine.applyTransform(shapeId, ShapeTransform(offsetX = 50000, offsetY = 30000))
+            shapeEngine.applyTransform(shapeId, ElementTransform(offsetX = 50000, offsetY = 30000))
         }
         // 이동 완료 후 SELECTED 상태로 복귀
         assertThat(viewModel.shapeMode.value).isEqualTo(ShapeMode.SELECTED)
@@ -510,7 +510,7 @@ class ShapeViewModelTest : BaseTest() {
         advanceUntilIdle()
 
         verify {
-            shapeEngine.applyTransform(shapeId, ShapeTransform(rotation = 45f))
+            shapeEngine.applyTransform(shapeId, ElementTransform(rotation = 45f))
         }
         assertThat(viewModel.shapeMode.value).isEqualTo(ShapeMode.SELECTED)
     }

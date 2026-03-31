@@ -2,10 +2,10 @@ package com.starpiece.docunote.domain.document.model
 
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.domain.shape.model.HandlePosition
+import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
-import com.starpiece.docunote.domain.shape.model.ShapeTransform
+import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -41,7 +41,7 @@ import java.util.UUID
  * @see ShapeType
  * @see ShapeGeometry
  * @see ShapeStyle
- * @see ShapeTransform
+ * @see ElementTransform
  */
 @Serializable
 @SerialName("ShapeElement")
@@ -50,7 +50,7 @@ data class ShapeElement(
     val shapeType: ShapeType,
     val geometry: ShapeGeometry,
     val style: ShapeStyle = ShapeStyle.DEFAULT,
-    val transform: ShapeTransform = ShapeTransform.IDENTITY,
+    val transform: ElementTransform = ElementTransform.IDENTITY,
     var bounds: RectEMU = RectEMU.empty()
 ) : ParagraphElement {
 
@@ -198,36 +198,18 @@ data class ShapeElement(
     /**
      * 터치 좌표를 원본 geometry 공간으로 역변환
      *
-     * transform의 역순(Translate → Rotate → Scale)으로 적용하여
-     * 이동/회전/스케일된 도형의 히트 테스트를 정확하게 수행합니다.
+     * ElementTransform.inverseApply()에 위임합니다.
+     * pivot은 geometry의 바운딩 박스 중심을 사용합니다.
      */
     private fun inverseTransformPoint(x: Int, y: Int): PointEMU {
         if (transform.isIdentity()) return PointEMU(x, y)
 
-        val bounds = geometry.calculateBounds()
-        val cx = bounds.centerX.toDouble()
-        val cy = bounds.centerY.toDouble()
-
-        // 역순: 1. offset 역변환
-        var invX = (x - transform.offsetX).toDouble()
-        var invY = (y - transform.offsetY).toDouble()
-
-        // 2. rotation 역변환 (피벗 = geometry 중심)
-        if (transform.rotation != 0f) {
-            val rad = -Math.toRadians(transform.rotation.toDouble())
-            val dx = invX - cx
-            val dy = invY - cy
-            invX = dx * kotlin.math.cos(rad) - dy * kotlin.math.sin(rad) + cx
-            invY = dx * kotlin.math.sin(rad) + dy * kotlin.math.cos(rad) + cy
-        }
-
-        // 3. scale 역변환
-        if (transform.scaleX != 1f || transform.scaleY != 1f) {
-            invX = (invX - cx) / transform.scaleX + cx
-            invY = (invY - cy) / transform.scaleY + cy
-        }
-
-        return PointEMU(invX.toInt(), invY.toInt())
+        val geoBounds = geometry.calculateBounds()
+        return transform.inverseApply(
+            point = PointEMU(x, y),
+            pivotX = geoBounds.centerX,
+            pivotY = geoBounds.centerY
+        )
     }
 
     /**
