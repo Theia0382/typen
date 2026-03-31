@@ -142,7 +142,7 @@ class ShapeViewModel(
      * 현재 도형 스타일 (읽기 전용)
      *
      * 새 도형 생성 시 적용되는 기본 스타일입니다.
-     * 도형 선택 시 해당 도형의 스타일로 동기화됩니다.
+     * 도형 선택/해제에 영향받지 않습니다 (선택된 도형 스타일은 selectedShapeElement에서 접근).
      */
     val currentStyle: StateFlow<ShapeStyle> = _currentStyle.asStateFlow()
 
@@ -307,7 +307,7 @@ class ShapeViewModel(
      * 도형 선택
      *
      * ShapeEngine에서 도형을 조회하여 선택 상태로 전환합니다.
-     * 선택된 도형의 스타일이 현재 스타일로 동기화됩니다.
+     * 선택 전 기본 스타일을 백업하고, 선택 해제 시 복원합니다.
      *
      * 상태 전이: IDLE -> SELECTED
      *
