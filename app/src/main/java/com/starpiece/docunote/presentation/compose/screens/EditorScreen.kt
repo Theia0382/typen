@@ -318,12 +318,19 @@ fun EditorScreen(
             onCopy = onCopyAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결
             onPaste = onPasteAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결
             onDelete = onDeleteAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결
+            onShapeCommitted = { inputMode = InputMode.TextInput },  // DOCUNOTE-112: 도형 그리기 후 TextInput 복귀
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
         )
 
+        // DOCUNOTE-112: ShapeViewModel StateFlow 수집 (InsertTab 연동)
+        val selectedShapeType by shapeViewModel.selectedShapeType.collectAsState()
+        val currentShapeStyle by shapeViewModel.currentStyle.collectAsState()
+        val selectedShapeElement by shapeViewModel.selectedShapeElement.collectAsState()
+
         // 우측: 툴바 패널 (Stage 2 구현 완료, Stage 8: penConfig 추가, Stage 36: currentInputMode 전달)
+        // DOCUNOTE-112: 도형 관련 파라미터 추가 (InsertTab 활성화)
         ToolbarPanel(
             modifier = Modifier
                 .width(240.dp)
@@ -343,7 +350,39 @@ fun EditorScreen(
                 }
                 inputMode = mode  // State Hoisting: 로컬 상태만 업데이트
             },
-            onPenConfigChanged = { renderingViewModel.setPenConfig(it) }  // Phase 3 Stage 8: 구현 완료
+            onPenConfigChanged = { renderingViewModel.setPenConfig(it) },  // Phase 3 Stage 8: 구현 완료
+            // DOCUNOTE-112: 도형 관련 파라미터
+            selectedShapeType = selectedShapeElement?.shapeType ?: selectedShapeType,
+            currentShapeStyle = selectedShapeElement?.style ?: currentShapeStyle,
+            onShapeTypeChanged = { type ->
+                // 도형 선택 중이면 먼저 선택 해제
+                if (selectedShapeElement != null) {
+                    shapeViewModel.deselectShape()
+                }
+                if (type == selectedShapeType && inputMode == InputMode.ShapeDrawing) {
+                    // 같은 도형 재클릭 → 선택 해제, TextInput 복귀
+                    inputMode = InputMode.TextInput
+                    if (BuildConfig.DEBUG) {
+                        Log.d("EditorScreen", "ShapeType deselected: $type, back to TextInput")
+                    }
+                } else {
+                    shapeViewModel.setShapeType(type)
+                    inputMode = InputMode.ShapeDrawing
+                    if (BuildConfig.DEBUG) {
+                        Log.d("EditorScreen", "ShapeType changed: $type, ShapeDrawing mode")
+                    }
+                }
+            },
+            onShapeStyleChanged = { style ->
+                if (selectedShapeElement != null) {
+                    shapeViewModel.updateSelectedStyle(style)
+                    // 스타일 변경 후 캐시 무효화 + 재렌더링
+                    editorDependencies.shapeRenderer.invalidateCache(selectedShapeElement!!.id)
+                    renderingViewModel.triggerRender()
+                } else {
+                    shapeViewModel.setStyle(style)
+                }
+            }
         )
     }
 }

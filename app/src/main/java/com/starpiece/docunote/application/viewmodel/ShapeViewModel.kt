@@ -2,6 +2,7 @@ package com.starpiece.docunote.application.viewmodel
 
 import android.util.Log
 import androidx.lifecycle.ViewModel
+import com.starpiece.docunote.BuildConfig
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.editor.TextEditorEngine
@@ -135,11 +136,13 @@ class ShapeViewModel(
     val selectedShapeType: StateFlow<ShapeType> = _selectedShapeType.asStateFlow()
 
     private val _currentStyle = MutableStateFlow(ShapeStyle.DEFAULT)
+    /** 도형 선택 전 기본 스타일 백업 (선택 해제 시 복원용) */
+    private var _styleBeforeSelection: ShapeStyle? = null
     /**
      * 현재 도형 스타일 (읽기 전용)
      *
      * 새 도형 생성 시 적용되는 기본 스타일입니다.
-     * 도형 선택 시 해당 도형의 스타일로 동기화됩니다.
+     * 도형 선택/해제에 영향받지 않습니다 (선택된 도형 스타일은 selectedShapeElement에서 접근).
      */
     val currentStyle: StateFlow<ShapeStyle> = _currentStyle.asStateFlow()
 
@@ -304,7 +307,7 @@ class ShapeViewModel(
      * 도형 선택
      *
      * ShapeEngine에서 도형을 조회하여 선택 상태로 전환합니다.
-     * 선택된 도형의 스타일이 현재 스타일로 동기화됩니다.
+     * 선택 전 기본 스타일을 백업하고, 선택 해제 시 복원합니다.
      *
      * 상태 전이: IDLE -> SELECTED
      *
@@ -312,11 +315,13 @@ class ShapeViewModel(
      */
     fun selectShape(shapeId: String) {
         val shape = shapeEngine.getShape(shapeId) ?: return
+        // 선택 전 기본 스타일 백업 (최초 선택 시에만)
+        if (_styleBeforeSelection == null) {
+            _styleBeforeSelection = _currentStyle.value
+        }
         _selectedShapeId.value = shapeId
         _selectedShapeElement.value = shape
         _shapeMode.value = ShapeMode.SELECTED
-        // 선택 시 현재 스타일을 도형의 스타일로 동기화
-        _currentStyle.value = shape.style
         Log.d(TAG, "selectShape: $shapeId (${shape.shapeType})")
     }
 
@@ -331,6 +336,11 @@ class ShapeViewModel(
         _selectedShapeId.value = null
         _selectedShapeElement.value = null
         _shapeMode.value = ShapeMode.IDLE
+        // 선택 전 기본 스타일 복원
+        _styleBeforeSelection?.let {
+            _currentStyle.value = it
+            _styleBeforeSelection = null
+        }
         Log.d(TAG, "deselectShape")
     }
 
@@ -368,7 +378,7 @@ class ShapeViewModel(
         viewModelScope.launch {
             val shapeId = _selectedShapeId.value ?: return@launch
             if (shapeEngine.updateStyle(shapeId, style)) {
-                _currentStyle.value = style
+                // 기본 스타일(_currentStyle)은 변경하지 않음 — 선택 해제 시 원래 상태 복원
                 refreshSelectedShape()
                 Log.d(TAG, "updateSelectedStyle: $shapeId")
             } else {
@@ -389,18 +399,18 @@ class ShapeViewModel(
      * @param deltaY Y 이동량 (EMU)
      */
     fun moveSelectedShape(deltaX: Int, deltaY: Int) {
-        viewModelScope.launch {
-            val shapeId = _selectedShapeId.value ?: return@launch
-            _shapeMode.value = ShapeMode.MOVING
-            val moveTransform = ShapeTransform(offsetX = deltaX, offsetY = deltaY)
-            if (shapeEngine.applyTransform(shapeId, moveTransform)) {
-                refreshSelectedShape()
+        val shapeId = _selectedShapeId.value ?: return
+        _shapeMode.value = ShapeMode.MOVING
+        val moveTransform = ShapeTransform(offsetX = deltaX, offsetY = deltaY)
+        if (shapeEngine.applyTransform(shapeId, moveTransform)) {
+            refreshSelectedShape()
+            if (BuildConfig.DEBUG) {
                 Log.d(TAG, "moveSelectedShape: $shapeId delta=($deltaX, $deltaY)")
-            } else {
-                Log.w(TAG, "moveSelectedShape: failed for $shapeId")
             }
-            _shapeMode.value = ShapeMode.SELECTED
+        } else {
+            Log.w(TAG, "moveSelectedShape: failed for $shapeId")
         }
+        _shapeMode.value = ShapeMode.SELECTED
     }
 
     /**
@@ -416,21 +426,38 @@ class ShapeViewModel(
      * @param deltaY Y 변화량 (EMU)
      */
     fun resizeSelectedShape(handle: HandlePosition, deltaX: Int, deltaY: Int) {
-        viewModelScope.launch {
-            val shapeId = _selectedShapeId.value ?: return@launch
-            val shape = shapeEngine.getShape(shapeId) ?: return@launch
-            _shapeMode.value = ShapeMode.RESIZING
+        val shapeId = _selectedShapeId.value ?: return
+        val shape = shapeEngine.getShape(shapeId) ?: return
+        _shapeMode.value = ShapeMode.RESIZING
 
-            // 핸들 위치에 따라 geometry 조정
-            val newGeometry = calculateResizedGeometry(shape, handle, deltaX, deltaY)
-            if (shapeEngine.updateGeometry(shapeId, newGeometry)) {
-                refreshSelectedShape()
-                Log.d(TAG, "resizeSelectedShape: $shapeId handle=$handle delta=($deltaX, $deltaY)")
-            } else {
-                Log.w(TAG, "resizeSelectedShape: failed for $shapeId")
+        val oldBounds = shape.geometry.calculateBounds()
+        val newGeometry = calculateResizedGeometry(shape, handle, deltaX, deltaY)
+
+        if (shapeEngine.updateGeometry(shapeId, newGeometry)) {
+            // 회전된 도형: geometry 중심 이동에 의한 시각적 밀림 보정
+            // compensation = dc * (R(θ) - I) → θ=0이면 보정 없음
+            val rotation = shape.transform.rotation
+            if (rotation != 0f) {
+                val newBounds = newGeometry.calculateBounds()
+                val dcx = (newBounds.centerX - oldBounds.centerX).toDouble()
+                val dcy = (newBounds.centerY - oldBounds.centerY).toDouble()
+                val rad = Math.toRadians(rotation.toDouble())
+                val cosR = kotlin.math.cos(rad)
+                val sinR = kotlin.math.sin(rad)
+                val compX = (dcx * (cosR - 1.0) - dcy * sinR).toInt()
+                val compY = (dcx * sinR + dcy * (cosR - 1.0)).toInt()
+                if (compX != 0 || compY != 0) {
+                    shapeEngine.applyTransform(shapeId, ShapeTransform(offsetX = compX, offsetY = compY))
+                }
             }
-            _shapeMode.value = ShapeMode.SELECTED
+            refreshSelectedShape()
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "resizeSelectedShape: $shapeId handle=$handle delta=($deltaX, $deltaY)")
+            }
+        } else {
+            Log.w(TAG, "resizeSelectedShape: failed for $shapeId")
         }
+        _shapeMode.value = ShapeMode.SELECTED
     }
 
     /**
@@ -443,18 +470,18 @@ class ShapeViewModel(
      * @param angleDelta 회전 각도 변화량 (도 단위, 시계 방향 양수)
      */
     fun rotateSelectedShape(angleDelta: Float) {
-        viewModelScope.launch {
-            val shapeId = _selectedShapeId.value ?: return@launch
-            _shapeMode.value = ShapeMode.ROTATING
-            val rotateTransform = ShapeTransform(rotation = angleDelta)
-            if (shapeEngine.applyTransform(shapeId, rotateTransform)) {
-                refreshSelectedShape()
+        val shapeId = _selectedShapeId.value ?: return
+        _shapeMode.value = ShapeMode.ROTATING
+        val rotateTransform = ShapeTransform(rotation = angleDelta)
+        if (shapeEngine.applyTransform(shapeId, rotateTransform)) {
+            refreshSelectedShape()
+            if (BuildConfig.DEBUG) {
                 Log.d(TAG, "rotateSelectedShape: $shapeId angleDelta=$angleDelta")
-            } else {
-                Log.w(TAG, "rotateSelectedShape: failed for $shapeId")
             }
-            _shapeMode.value = ShapeMode.SELECTED
+        } else {
+            Log.w(TAG, "rotateSelectedShape: failed for $shapeId")
         }
+        _shapeMode.value = ShapeMode.SELECTED
     }
 
     // ==================== 히트 테스트 ====================
@@ -525,6 +552,24 @@ class ShapeViewModel(
         deltaX: Int,
         deltaY: Int
     ): ShapeGeometry {
+        // 회전된 도형의 경우, 화면 delta를 geometry 로컬 공간으로 역회전
+        val rotation = shape.transform.rotation
+        val localDeltaX: Int
+        val localDeltaY: Int
+        if (rotation != 0f) {
+            val rad = -Math.toRadians(rotation.toDouble())
+            localDeltaX = (deltaX * kotlin.math.cos(rad) - deltaY * kotlin.math.sin(rad)).toInt()
+            localDeltaY = (deltaX * kotlin.math.sin(rad) + deltaY * kotlin.math.cos(rad)).toInt()
+        } else {
+            localDeltaX = deltaX
+            localDeltaY = deltaY
+        }
+
+        // POLYGON: 바운딩 박스 기반 비례 스케일링 (3+ vertices)
+        if (shape.shapeType == ShapeType.POLYGON && shape.geometry.vertices.size > 2) {
+            return resizePolygonGeometry(shape, handle, localDeltaX, localDeltaY)
+        }
+
         val nv = shape.geometry.normalizedVertices()
         if (nv.size < 2) return shape.geometry
 
@@ -536,52 +581,52 @@ class ShapeViewModel(
 
         when (handle) {
             HandlePosition.TOP_LEFT -> {
-                newTopLeft = PointEMU(topLeft.x + deltaX, topLeft.y + deltaY)
+                newTopLeft = PointEMU(topLeft.x + localDeltaX, topLeft.y + localDeltaY)
                 newBottomRight = bottomRight
             }
             HandlePosition.TOP_CENTER -> {
-                newTopLeft = PointEMU(topLeft.x, topLeft.y + deltaY)
+                newTopLeft = PointEMU(topLeft.x, topLeft.y + localDeltaY)
                 newBottomRight = bottomRight
             }
             HandlePosition.TOP_RIGHT -> {
-                newTopLeft = PointEMU(topLeft.x, topLeft.y + deltaY)
-                newBottomRight = PointEMU(bottomRight.x + deltaX, bottomRight.y)
+                newTopLeft = PointEMU(topLeft.x, topLeft.y + localDeltaY)
+                newBottomRight = PointEMU(bottomRight.x + localDeltaX, bottomRight.y)
             }
             HandlePosition.MIDDLE_LEFT -> {
-                newTopLeft = PointEMU(topLeft.x + deltaX, topLeft.y)
+                newTopLeft = PointEMU(topLeft.x + localDeltaX, topLeft.y)
                 newBottomRight = bottomRight
             }
             HandlePosition.MIDDLE_RIGHT -> {
                 newTopLeft = topLeft
-                newBottomRight = PointEMU(bottomRight.x + deltaX, bottomRight.y)
+                newBottomRight = PointEMU(bottomRight.x + localDeltaX, bottomRight.y)
             }
             HandlePosition.BOTTOM_LEFT -> {
-                newTopLeft = PointEMU(topLeft.x + deltaX, topLeft.y)
-                newBottomRight = PointEMU(bottomRight.x, bottomRight.y + deltaY)
+                newTopLeft = PointEMU(topLeft.x + localDeltaX, topLeft.y)
+                newBottomRight = PointEMU(bottomRight.x, bottomRight.y + localDeltaY)
             }
             HandlePosition.BOTTOM_CENTER -> {
                 newTopLeft = topLeft
-                newBottomRight = PointEMU(bottomRight.x, bottomRight.y + deltaY)
+                newBottomRight = PointEMU(bottomRight.x, bottomRight.y + localDeltaY)
             }
             HandlePosition.BOTTOM_RIGHT -> {
                 newTopLeft = topLeft
-                newBottomRight = PointEMU(bottomRight.x + deltaX, bottomRight.y + deltaY)
+                newBottomRight = PointEMU(bottomRight.x + localDeltaX, bottomRight.y + localDeltaY)
             }
             HandlePosition.LINE_START -> {
-                // 선형 도형: 시작점만 이동
+                // 선형 도형: 시작점만 이동 (로컬 delta 적용)
                 return shape.geometry.copy(
                     vertices = listOf(
-                        shape.geometry.vertices[0].offset(deltaX, deltaY),
+                        shape.geometry.vertices[0].offset(localDeltaX, localDeltaY),
                         shape.geometry.vertices[1]
                     )
                 )
             }
             HandlePosition.LINE_END -> {
-                // 선형 도형: 끝점만 이동
+                // 선형 도형: 끝점만 이동 (로컬 delta 적용)
                 return shape.geometry.copy(
                     vertices = listOf(
                         shape.geometry.vertices[0],
-                        shape.geometry.vertices[1].offset(deltaX, deltaY)
+                        shape.geometry.vertices[1].offset(localDeltaX, localDeltaY)
                     )
                 )
             }
@@ -592,5 +637,57 @@ class ShapeViewModel(
         }
 
         return shape.geometry.copy(vertices = listOf(newTopLeft, newBottomRight))
+    }
+
+    /**
+     * POLYGON 전용 리사이즈: 바운딩 박스 기반 비례 스케일링
+     *
+     * 핸들 드래그로 바운딩 박스가 변하면, 모든 꼭짓점을
+     * 기존 바운딩 박스 내 상대 비율을 유지하며 새 바운딩 박스로 매핑합니다.
+     */
+    private fun resizePolygonGeometry(
+        shape: ShapeElement,
+        handle: HandlePosition,
+        deltaX: Int,
+        deltaY: Int
+    ): ShapeGeometry {
+        val oldBounds = shape.geometry.calculateBounds()
+        val oldW = oldBounds.width.toDouble()
+        val oldH = oldBounds.height.toDouble()
+        if (oldW == 0.0 || oldH == 0.0) return shape.geometry
+
+        // 핸들에 따라 새 바운딩 박스 계산
+        var newLeft = oldBounds.left
+        var newTop = oldBounds.top
+        var newRight = oldBounds.right
+        var newBottom = oldBounds.bottom
+
+        when (handle) {
+            HandlePosition.TOP_LEFT -> { newLeft += deltaX; newTop += deltaY }
+            HandlePosition.TOP_CENTER -> { newTop += deltaY }
+            HandlePosition.TOP_RIGHT -> { newRight += deltaX; newTop += deltaY }
+            HandlePosition.MIDDLE_LEFT -> { newLeft += deltaX }
+            HandlePosition.MIDDLE_RIGHT -> { newRight += deltaX }
+            HandlePosition.BOTTOM_LEFT -> { newLeft += deltaX; newBottom += deltaY }
+            HandlePosition.BOTTOM_CENTER -> { newBottom += deltaY }
+            HandlePosition.BOTTOM_RIGHT -> { newRight += deltaX; newBottom += deltaY }
+            else -> return shape.geometry
+        }
+
+        val newW = (newRight - newLeft).toDouble()
+        val newH = (newBottom - newTop).toDouble()
+        if (newW <= 0 || newH <= 0) return shape.geometry
+
+        // 각 꼭짓점을 바운딩 박스 내 비율로 매핑
+        val newVertices = shape.geometry.vertices.map { v ->
+            val ratioX = (v.x - oldBounds.left).toDouble() / oldW
+            val ratioY = (v.y - oldBounds.top).toDouble() / oldH
+            PointEMU(
+                (newLeft + ratioX * newW).toInt(),
+                (newTop + ratioY * newH).toInt()
+            )
+        }
+
+        return shape.geometry.copy(vertices = newVertices)
     }
 }

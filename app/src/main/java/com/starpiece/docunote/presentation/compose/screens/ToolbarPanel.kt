@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.application.viewmodel.RenderingViewState
 import com.starpiece.docunote.application.viewstate.FormattingViewState
@@ -63,12 +65,17 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * @param onFontSizeChanged 폰트 크기 변경 콜백 (DOCUNOTE-39)
  * @param onAlignmentChanged 정렬 변경 콜백
  * @param onColorSelected 텍스트 색상 선택 콜백 (DOCUNOTE-36)
- * @param onInputModeChanged 입력 모드 변경 콜백 (DRAW 탭)
+ * @param onInputModeChanged 입력 모드 변경 콜백 (DRAW/INSERT 탭)
  * @param onPenConfigChanged 펜 설정 변경 콜백 (DRAW 탭)
+ * @param selectedShapeType 현재 선택된 도형 타입 (INSERT 탭용, DOCUNOTE-112)
+ * @param currentShapeStyle 현재 도형 스타일 (INSERT 탭용, DOCUNOTE-112)
+ * @param onShapeTypeChanged 도형 타입 변경 콜백 (INSERT 탭용, DOCUNOTE-112)
+ * @param onShapeStyleChanged 도형 스타일 변경 콜백 (INSERT 탭용, DOCUNOTE-112)
  * @param modifier Modifier
  *
  * @see com.starpiece.docunote.ui.editor.EditorScreen InputMode State 소유자
  * @see DrawTab 손글씨 모드 스위치 UI
+ * @see InsertTab 도형 도구 UI (DOCUNOTE-112)
  */
 @Composable
 fun ToolbarPanel(
@@ -82,6 +89,10 @@ fun ToolbarPanel(
     onColorSelected: (Int) -> Unit,
     onInputModeChanged: (InputMode) -> Unit,
     onPenConfigChanged: (PenConfig) -> Unit,
+    selectedShapeType: ShapeType = ShapeType.RECTANGLE,
+    currentShapeStyle: ShapeStyle = ShapeStyle.DEFAULT,
+    onShapeTypeChanged: (ShapeType) -> Unit = {},
+    onShapeStyleChanged: (ShapeStyle) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // Stage 5: Recomposition 추적
@@ -115,7 +126,7 @@ fun ToolbarPanel(
                 selected = selectedTabIndex == 2,
                 onClick = { selectedTabIndex = 2 },
                 text = { Text("INSERT") },
-                enabled = false // Phase 2: 비활성
+                enabled = true  // DOCUNOTE-112: 도형 메뉴 활성화
             )
             Tab(
                 selected = selectedTabIndex == 3,
@@ -148,7 +159,14 @@ fun ToolbarPanel(
                 onPenConfigChanged = onPenConfigChanged,
                 modifier = Modifier.fillMaxWidth()
             )
-            2 -> InsertTab(modifier = Modifier.fillMaxWidth())
+            2 -> InsertTab(
+                currentInputMode = currentInputMode,
+                selectedShapeType = selectedShapeType,
+                currentShapeStyle = currentShapeStyle,
+                onShapeTypeChanged = onShapeTypeChanged,
+                onShapeStyleChanged = onShapeStyleChanged,
+                modifier = Modifier.fillMaxWidth()
+            )
             3 -> LayoutTab(modifier = Modifier.fillMaxWidth())
         }
         }

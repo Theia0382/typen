@@ -153,6 +153,7 @@ fun EditorCanvas(
     onCopy: () -> Unit,
     onPaste: () -> Unit,
     onDelete: () -> Unit,
+    onShapeCommitted: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // Task 5.1: State 수집 (StateFlow → Compose State)
@@ -169,11 +170,33 @@ fun EditorCanvas(
     val liveShapeState by shapeViewModel.liveShapeState.collectAsState()
     val selectedShapeElement by shapeViewModel.selectedShapeElement.collectAsState()
 
+    // DOCUNOTE-112: 선택된 도형 이동/크기 변경/회전 제스처 상태 추적
+    // TextInput 모드에서 도형 선택 상태의 드래그를 텍스트 선택 대신 도형 조작으로 라우팅합니다.
+    // shapeDragMode: 현재 도형 드래그 종류 (None/Move/Resize/Rotate)
+    // shapeDragHandle: 리사이즈/회전 시 드래그 중인 핸들 위치
+    // previousDragEMU: delta 계산용 이전 드래그 위치 (EMU)
+    var shapeDragMode by remember { mutableStateOf(ShapeDragMode.NONE) }
+    var shapeDragHandle by remember { mutableStateOf<com.starpiece.docunote.domain.shape.model.HandlePosition?>(null) }
+    var previousDragEMU by remember { mutableStateOf<com.starpiece.docunote.domain.layout.model.PointEMU?>(null) }
+
     // Stage 51: PaintPool 생성 (ComposingTextLayer와 Document TextLayer의 SSoT)
     val context = LocalContext.current
     val dpi = remember { context.resources.displayMetrics.density * 160f }
     val paintPool = remember(dpi) {
         com.starpiece.docunote.presentation.layout.PaintPool(dpi)
+    }
+
+    // DOCUNOTE-112 DRY: ViewportState 캐싱 (여러 콜백에서 동일한 임시 객체 반복 생성 방지)
+    // PositionCalculator에서 실제 DPI를 조회하되, 불가능하면 160f 폴백
+    val viewportDpi = remember(editorDependencies.positionCalculator) {
+        (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
+    }
+    val cachedViewportState = remember(viewportDpi) {
+        val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
+        ViewportState(
+            viewport = tempRect,
+            dpi = viewportDpi
+        )
     }
 
     // Stage 28: Density 계산 (픽셀 → DP 변환용)
@@ -340,6 +363,87 @@ fun EditorCanvas(
         }
     }
 
+    // DOCUNOTE-112 DRY: 도형 Context Menu 아이템 빌더 (Long Press 2곳에서 동일 코드 중복 제거)
+    val buildShapeContextMenuItems: () -> List<ContextMenuItem> = {
+        listOf(
+            ContextMenuItem(
+                id = "shape_delete",
+                title = "도형 삭제",
+                isEnabled = true,
+                action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Delete
+            )
+        )
+    }
+
+    /**
+     * 도형 드래그 처리: 선택된 도형의 이동/리사이즈/회전
+     *
+     * @param contentX Content 좌표 X (Pixel)
+     * @param contentY Content 좌표 Y (Pixel)
+     * @return true: 도형이 드래그를 처리함, false: 텍스트 선택으로 폴백
+     */
+    fun handleShapeDrag(contentX: Float, contentY: Float): Boolean {
+        val currentSelectedShape = selectedShapeElement ?: return false
+
+        val currentEmuX = CoordinateSystem.pixelToEMU(contentX, dpi).toInt()
+        val currentEmuY = CoordinateSystem.pixelToEMU(contentY, dpi).toInt()
+        val currentEMU = com.starpiece.docunote.domain.layout.model.PointEMU(currentEmuX, currentEmuY)
+
+        // 첫 번째 드래그 이벤트: 드래그 시작점으로 조작 모드 결정
+        if (shapeDragMode == ShapeDragMode.NONE) {
+            val hitHandle = currentSelectedShape.getHandleAt(currentEmuX, currentEmuY)
+
+            when {
+                hitHandle == com.starpiece.docunote.domain.shape.model.HandlePosition.ROTATION -> {
+                    shapeDragMode = ShapeDragMode.ROTATE
+                    shapeDragHandle = hitHandle
+                    previousDragEMU = currentEMU
+                }
+                hitHandle != null -> {
+                    shapeDragMode = ShapeDragMode.RESIZE
+                    shapeDragHandle = hitHandle
+                    previousDragEMU = currentEMU
+                }
+                currentSelectedShape.containsPoint(currentEmuX, currentEmuY) -> {
+                    shapeDragMode = ShapeDragMode.MOVE
+                    previousDragEMU = currentEMU
+                }
+                else -> {
+                    // 도형 외부: 선택 해제, 텍스트 선택으로 폴백
+                    shapeViewModel.deselectShape()
+                    shapeDragMode = ShapeDragMode.NONE
+                    return false
+                }
+            }
+        }
+
+        // 도형 조작 실행
+        val prevEMU = previousDragEMU ?: return false
+        val deltaX = currentEmuX - prevEMU.x
+        val deltaY = currentEmuY - prevEMU.y
+        previousDragEMU = currentEMU
+
+        when (shapeDragMode) {
+            ShapeDragMode.MOVE -> shapeViewModel.moveSelectedShape(deltaX, deltaY)
+            ShapeDragMode.RESIZE -> {
+                shapeDragHandle?.let { shapeViewModel.resizeSelectedShape(it, deltaX, deltaY) }
+            }
+            ShapeDragMode.ROTATE -> {
+                val bounds = currentSelectedShape.geometry.calculateBounds()
+                val centerX = bounds.centerX.toDouble() + currentSelectedShape.transform.offsetX
+                val centerY = bounds.centerY.toDouble() + currentSelectedShape.transform.offsetY
+                val prevAngle = kotlin.math.atan2(prevEMU.y - centerY, prevEMU.x - centerX)
+                val currAngle = kotlin.math.atan2(currentEmuY - centerY, currentEmuX - centerX)
+                shapeViewModel.rotateSelectedShape(Math.toDegrees(currAngle - prevAngle).toFloat())
+            }
+            ShapeDragMode.NONE -> { /* 발생하지 않음 */ }
+        }
+
+        editorDependencies.shapeRenderer.invalidateCache(currentSelectedShape.id)
+        renderingViewModel.triggerRender()
+        return true
+    }
+
     // Stage 16: Box는 레이어 컨테이너로만 사용 (제스처 처리는 TextGestureLayer로 이동)
     Box(modifier = modifier.fillMaxSize()) {
         // DOCUNOTE-101 Stage 9, Stage 11: ViewportManager와 TransformState 선언
@@ -384,6 +488,10 @@ fun EditorCanvas(
                                 "복사" -> onCopy()
                                 "붙여넣기" -> onPaste()
                                 "삭제" -> onDelete()
+                                "도형 삭제" -> {
+                                    shapeViewModel.deleteSelectedShape()
+                                    renderingViewModel.triggerRender()
+                                }
                             }
                             onDismissContextMenu()
                         },
@@ -662,22 +770,39 @@ fun EditorCanvas(
                 if (BuildConfig.DEBUG) {
                     Log.d("EditorCanvas", "[Stage 12] onTextTap: screen=$offset, content=($contentX, $contentY), scale=${transformState.scale}")
                 }
-                val dpi = (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
-                val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
-                val tempViewportState = ViewportState(
-                    viewport = tempRect,
-                    dpi = dpi
-                )
-                // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
-                // 이미 screenToContent()로 변환되었으므로, hitTest 내부에서 재변환 방지
-                cursorViewModel.setCursorByScreenTouch(
-                    screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
-                    screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
-                    viewportState = tempViewportState,
-                    isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
-                )
-                focusRequester.requestFocus()
-                keyboardController?.show()  // Stage 25: IME 표시 보장 (줌/패닝 후에도 동작)
+
+                // DOCUNOTE-112: TextInput 모드에서 도형 히트 테스트 우선 수행
+                // Content(Pixel) -> EMU 변환 후 도형 히트 테스트
+                val tapEmuX = CoordinateSystem.pixelToEMU(contentX, dpi).toInt()
+                val tapEmuY = CoordinateSystem.pixelToEMU(contentY, dpi).toInt()
+                val hitShapeId = shapeViewModel.hitTest(tapEmuX, tapEmuY)
+
+                if (hitShapeId != null) {
+                    // 도형 히트: 도형 선택 (핸들 표시), 텍스트 커서 처리 스킵
+                    shapeViewModel.selectShape(hitShapeId)
+                    if (BuildConfig.DEBUG) {
+                        Log.d("EditorCanvas", "[DOCUNOTE-112] Shape hit in TextInput mode: shapeId=$hitShapeId, emu=($tapEmuX, $tapEmuY)")
+                    }
+                } else {
+                    // 도형 미히트: 선택된 도형이 있으면 해제, 기존 텍스트 커서 처리 진행
+                    if (shapeViewModel.selectedShapeId.value != null) {
+                        shapeViewModel.deselectShape()
+                        if (BuildConfig.DEBUG) {
+                            Log.d("EditorCanvas", "[DOCUNOTE-112] Shape deselected in TextInput mode")
+                        }
+                    }
+
+                    // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
+                    // 이미 screenToContent()로 변환되었으므로, hitTest 내부에서 재변환 방지
+                    cursorViewModel.setCursorByScreenTouch(
+                        screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
+                        screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
+                        viewportState = cachedViewportState,
+                        isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
+                    )
+                    focusRequester.requestFocus()
+                    keyboardController?.show()  // Stage 25: IME 표시 보장 (줌/패닝 후에도 동작)
+                }
             },
             onTextLongPress = { offset ->
                 // DOCUNOTE-101 Stage 12: Screen -> Content coordinate conversion
@@ -686,20 +811,49 @@ fun EditorCanvas(
                 if (BuildConfig.DEBUG) {
                     Log.d("EditorCanvas", "[Stage 12] onTextLongPress: screen=$offset, content=($contentX, $contentY), scale=${transformState.scale}")
                 }
-                val dpi = (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
-                val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
-                val tempViewportState = ViewportState(
-                    viewport = tempRect,
-                    dpi = dpi
-                )
-                // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
-                paragraphViewModel.startSelection(
-                    screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
-                    screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
-                    positionCalculator = editorDependencies.positionCalculator,
-                    viewportState = tempViewportState,
-                    isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
-                )
+
+                // DOCUNOTE-112: 도형 선택 상태에서 도형/핸들 위에서의 Long Press는
+                // 텍스트 선택을 시작하지 않음 (후속 드래그가 도형 조작에 사용됨)
+                val longPressShape = selectedShapeElement
+                val skipTextSelection = if (longPressShape != null) {
+                    val lpEmuX = CoordinateSystem.pixelToEMU(contentX, dpi).toInt()
+                    val lpEmuY = CoordinateSystem.pixelToEMU(contentY, dpi).toInt()
+                    val onHandle = longPressShape.getHandleAt(lpEmuX, lpEmuY) != null
+                    val onBody = longPressShape.containsPoint(lpEmuX, lpEmuY)
+                    if (onHandle || onBody) {
+                        if (BuildConfig.DEBUG) {
+                            Log.d("EditorCanvas", "[DOCUNOTE-112] LongPress on selected shape (handle=$onHandle, body=$onBody), showing context menu")
+                        }
+                        // 도형 Long Press → Context Menu 표시
+                        onShowContextMenu(offset, buildShapeContextMenuItems())
+                        true
+                    } else {
+                        false
+                    }
+                } else {
+                    // 미선택 상태: 도형 위 Long Press → 선택 + Context Menu
+                    val lpEmuX = CoordinateSystem.pixelToEMU(contentX, dpi).toInt()
+                    val lpEmuY = CoordinateSystem.pixelToEMU(contentY, dpi).toInt()
+                    val hitShapeId = shapeViewModel.hitTest(lpEmuX, lpEmuY)
+                    if (hitShapeId != null) {
+                        shapeViewModel.selectShape(hitShapeId)
+                        onShowContextMenu(offset, buildShapeContextMenuItems())
+                        true
+                    } else {
+                        false
+                    }
+                }
+
+                if (!skipTextSelection) {
+                    // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
+                    paragraphViewModel.startSelection(
+                        screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
+                        screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
+                        positionCalculator = editorDependencies.positionCalculator,
+                        viewportState = cachedViewportState,
+                        isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
+                    )
+                }
             },
             onTextDrag = { offset ->
                 // DOCUNOTE-101 Stage 12: Screen -> Content coordinate conversion
@@ -708,27 +862,42 @@ fun EditorCanvas(
                 if (BuildConfig.DEBUG) {
                     Log.d("EditorCanvas", "[Stage 12] onTextDrag: screen=$offset, content=($contentX, $contentY), scale=${transformState.scale}")
                 }
-                val dpi = (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
-                val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
-                val tempViewportState = ViewportState(
-                    viewport = tempRect,
-                    dpi = dpi
-                )
-                // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
-                paragraphViewModel.updateSelection(
-                    screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
-                    screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
-                    positionCalculator = editorDependencies.positionCalculator,
-                    viewportState = tempViewportState,
-                    isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
-                )
+
+                // DOCUNOTE-112: 도형 드래그 우선 처리, 미처리 시 텍스트 선택 폴백
+                val handledByShape = handleShapeDrag(contentX, contentY)
+
+                if (!handledByShape) {
+                    // 기존 텍스트 선택 동작
+                    paragraphViewModel.updateSelection(
+                        screenX = contentX,
+                        screenY = contentY,
+                        positionCalculator = editorDependencies.positionCalculator,
+                        viewportState = cachedViewportState,
+                        isContentCoordinate = true
+                    )
+                }
             },
             onTextDragEnd = {
                 if (BuildConfig.DEBUG) {
                     Log.d("EditorCanvas", "[Stage 13] onTextDragEnd")
                 }
-                // DOCUNOTE-48 Stage 6: 공통 함수 사용 (DRY 원칙)
-                showContextMenuForSelection()
+
+                // DOCUNOTE-112: 도형 드래그 종료 처리
+                if (shapeDragMode != ShapeDragMode.NONE) {
+                    if (BuildConfig.DEBUG) {
+                        Log.d("EditorCanvas", "[DOCUNOTE-112] Shape drag ended: mode=$shapeDragMode")
+                    }
+                    // 도형 조작 상태 초기화
+                    shapeDragMode = ShapeDragMode.NONE
+                    shapeDragHandle = null
+                    previousDragEMU = null
+                    // 렌더링 최종 트리거
+                    renderingViewModel.triggerRender()
+                } else {
+                    // 기존 텍스트 선택 드래그 종료 처리
+                    // DOCUNOTE-48 Stage 6: 공통 함수 사용 (DRY 원칙)
+                    showContextMenuForSelection()
+                }
             },
             onHandleDragStart = { handleType ->
                 // DOCUNOTE-48 Stage 3: 핸들 드래그 시작
@@ -745,14 +914,6 @@ fun EditorCanvas(
                     Log.d("EditorCanvas", "[Stage 12] onHandleDrag: handleType=$handleType, screen=$offset, content=($contentX, $contentY)")
                 }
 
-                // ViewportState 생성 (PositionCalculator에 전달)
-                val dpi = (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
-                val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
-                val tempViewportState = ViewportState(
-                    viewport = tempRect,
-                    dpi = dpi
-                )
-
                 // ParagraphViewModel의 핸들 업데이트 메서드 호출
                 // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
                 when (handleType) {
@@ -761,7 +922,7 @@ fun EditorCanvas(
                             screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
                             screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
                             positionCalculator = editorDependencies.positionCalculator,
-                            viewportState = tempViewportState,
+                            viewportState = cachedViewportState,
                             isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
                         )
                     }
@@ -770,7 +931,7 @@ fun EditorCanvas(
                             screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
                             screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
                             positionCalculator = editorDependencies.positionCalculator,
-                            viewportState = tempViewportState,
+                            viewportState = cachedViewportState,
                             isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
                         )
                     }
@@ -818,6 +979,8 @@ fun EditorCanvas(
                 shapeViewModel.commitShape()
                 // 도형 생성 후 렌더링 트리거 (RenderingPipeline에서 완성된 도형 렌더링)
                 renderingViewModel.triggerRender()
+                // 도형 그리기 완료 후 TextInput 모드 복귀
+                onShapeCommitted()
             },
             // DOCUNOTE-21 Stage 10: 도형 탭 콜백 (히트 테스트로 선택/해제)
             // LLD 섹션 9.2 데이터 흐름: UGL(Screen) → EC(Content→EMU) → SVM.hitTest(EMU)
@@ -957,6 +1120,26 @@ fun EditorCanvas(
  * @param newValue 새 TextFieldValue
  * @param textInputViewModel 텍스트 입력 ViewModel
  */
+/**
+ * 선택된 도형의 드래그 조작 모드
+ *
+ * TextInput 모드에서 도형이 선택된 상태의 드래그를 분류합니다.
+ * 드래그 시작점이 핸들 위인지, 도형 본체 위인지, 또는 도형 외부인지에 따라
+ * 다른 조작 모드로 전환됩니다.
+ *
+ * @see EditorCanvas onTextDrag 콜백에서 shapeDragMode로 사용
+ */
+private enum class ShapeDragMode {
+    /** 도형 조작 없음 (기본 텍스트 선택 동작) */
+    NONE,
+    /** 도형 본체 드래그 — moveSelectedShape */
+    MOVE,
+    /** 리사이즈 핸들 드래그 — resizeSelectedShape */
+    RESIZE,
+    /** 회전 핸들 드래그 — rotateSelectedShape */
+    ROTATE
+}
+
 private fun handleKeyboardInput(
     oldValue: TextFieldValue,
     newValue: TextFieldValue,

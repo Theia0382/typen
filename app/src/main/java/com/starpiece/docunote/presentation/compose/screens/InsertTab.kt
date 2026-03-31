@@ -1,57 +1,540 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowRightAlt
+import androidx.compose.material.icons.filled.ChangeHistory
+import androidx.compose.material.icons.filled.Circle
+import androidx.compose.material.icons.filled.CropSquare
+import androidx.compose.material.icons.filled.HorizontalRule
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.starpiece.docunote.domain.shape.model.FillType
+import com.starpiece.docunote.domain.shape.model.LineDash
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
+import com.starpiece.docunote.presentation.input.InputMode
 
 /**
- * INSERT 탭 컨텐츠 (Placeholder)
+ * 도형 선/채우기에 사용되는 색상 팔레트
  *
- * Phase 2 Stage 2: UI Shell 마이그레이션
+ * PenColors(5색)와 유사하게 문서 작성에 자주 사용되는 색상을 제공합니다.
+ * 240dp 툴바 폭에 맞춰 한 행에 5개씩 배치할 수 있도록 5색 기본 팔레트를 정의합니다.
  *
- * Phase 2 범위:
- * - 탭은 비활성 상태 (enabled = false)
- * - Placeholder 메시지만 표시
+ * ARGB Int 형식으로 ColorButton 컴포넌트와 호환됩니다.
+ */
+object ShapeColors {
+    /** 검정 */
+    val BLACK = 0xFF000000.toInt()
+    /** 진한 파랑 */
+    val BLUE = 0xFF1976D2.toInt()
+    /** 진한 빨강 */
+    val RED = 0xFFD32F2F.toInt()
+    /** 진한 초록 */
+    val GREEN = 0xFF388E3C.toInt()
+    /** 주황 */
+    val ORANGE = 0xFFF57C00.toInt()
+
+    /**
+     * 선 색상 팔레트
+     *
+     * 5개 색상: 검정, 파랑, 빨강, 초록, 주황
+     * 240dp 폭에서 36dp 버튼 5개 + 간격 = 212dp, 충분히 배치 가능합니다.
+     */
+    val LINE_PALETTE = listOf(BLACK, BLUE, RED, GREEN, ORANGE)
+
+    /**
+     * 채우기 색상 팔레트
+     *
+     * 선 색상과 동일한 색상에 밝은 계열 추가를 고려했으나,
+     * 일관성을 위해 동일한 팔레트를 사용합니다.
+     * 채우기 색상은 FillStyle.alpha로 투명도를 별도 조정할 수 있습니다.
+     */
+    val FILL_PALETTE = listOf(
+        0xFFFFFFFF.toInt(),  // 흰색
+        0xFFBBDEFB.toInt(),  // 연한 파랑
+        0xFFFFCDD2.toInt(),  // 연한 빨강
+        0xFFC8E6C9.toInt(),  // 연한 초록
+        0xFFFFE0B2.toInt()   // 연한 주황
+    )
+}
+
+/**
+ * INSERT 탭 컨텐츠 (도형 도구)
  *
- * Phase 3 구현 예정:
- * - 이미지 삽입
- * - 수식 삽입
- * - 도형 삽입
- * - 표 삽입 (Phase 4+)
+ * DOCUNOTE-112 Stage 1: InsertTab 도형 메뉴 구현
  *
+ * DrawTab의 UI 패턴(State Hoisting, Immutable Config, Material 3 컴포넌트)을 따라
+ * 도형 타입 선택, 선 색상/두께/패턴, 채우기 설정을 제공합니다.
+ *
+ * ## UI 섹션:
+ * - Section 1: 도형 타입 선택 (FlowRow + ShapeTypeButton, 3x2 그리드)
+ * - Section 2: 선 색상 (ColorButton 재사용, 5색)
+ * - Section 3: 선 두께 Slider (1~10pt)
+ * - Section 4: 선 패턴 (SegmentedButton 4개: 실선/파선/점선/혼합)
+ * - Section 5: 채우기 (닫힌 도형만: on/off + 색상 팔레트)
+ *
+ * 도형 타입 선택 시 자동으로 ShapeDrawing 모드로 전환됩니다 (별도 모드 Switch 불필요).
+ *
+ * ## Recomposition 최적화:
+ * - ToolbarPanel에서 currentInputMode 직접 수신 (타입 안전성)
+ * - ShapeType/ShapeStyle은 각각 개별 파라미터로 수신 (불필요한 recomposition 방지)
+ *
+ * ## 조건부 UI:
+ * - 채우기 섹션: ShapeType.isClosed == true인 경우에만 표시 (RECTANGLE, ELLIPSE, POLYGON, TEXT_BOX)
+ * - 채우기 색상: FillType.SOLID 선택 시에만 표시
+ *
+ * @param currentInputMode 현재 입력 모드 (TextInput/HandwritingInput/ShapeDrawing)
+ * @param selectedShapeType 현재 선택된 도형 타입
+ * @param currentShapeStyle 현재 도형 스타일 (선 + 채우기)
+ * @param onShapeTypeChanged 도형 타입 변경 콜백
+ * @param onShapeStyleChanged 도형 스타일 변경 콜백
+ * @param modifier Modifier
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun InsertTab(
+    currentInputMode: InputMode,
+    selectedShapeType: ShapeType,
+    currentShapeStyle: ShapeStyle,
+    onShapeTypeChanged: (ShapeType) -> Unit,
+    onShapeStyleChanged: (ShapeStyle) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .padding(16.dp)
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // ===== Section 1: 도형 타입 선택 (FlowRow 3x2 그리드) =====
+        Text(
+            text = "도형 타입",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        FlowRow(
+            maxItemsInEachRow = 3,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            ShapeType.entries.forEach { type ->
+                ShapeTypeButton(
+                    shapeType = type,
+                    selected = currentInputMode == InputMode.ShapeDrawing && selectedShapeType == type,
+                    onClick = { onShapeTypeChanged(type) }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // ===== Section 2: 선 색상 =====
+        Text(
+            text = "선 색상",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            ShapeColors.LINE_PALETTE.forEach { color ->
+                ColorButton(
+                    color = color,
+                    selected = currentShapeStyle.lineStyle.color == color,
+                    onClick = {
+                        onShapeStyleChanged(currentShapeStyle.withLineColor(color))
+                    },
+                    modifier = Modifier.size(36.dp)
+                )
+            }
+        }
+
+        // ===== Section 3: 선 두께 Slider =====
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "선 두께",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "${currentShapeStyle.lineStyle.width.toInt()}pt",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Slider(
+            value = currentShapeStyle.lineStyle.width,
+            onValueChange = { newWidth ->
+                onShapeStyleChanged(currentShapeStyle.withLineWidth(newWidth))
+            },
+            valueRange = 1f..10f,
+            steps = 8,  // 1, 2, 3, ..., 9, 10 (8개 중간점)
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        // ===== Section 4: 선 패턴 (SegmentedButton) =====
+        Text(
+            text = "선 패턴",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        SingleChoiceSegmentedButtonRow(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            val dashEntries = LineDash.entries
+            dashEntries.forEachIndexed { index, dash ->
+                SegmentedButton(
+                    selected = currentShapeStyle.lineStyle.dashPattern == dash,
+                    onClick = {
+                        onShapeStyleChanged(currentShapeStyle.withDashPattern(dash))
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(
+                        index = index,
+                        count = dashEntries.size
+                    )
+                ) {
+                    Text(
+                        text = dash.displayName(),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+        }
+
+        // ===== Section 5: 채우기 (닫힌 도형만) =====
+        if (selectedShapeType.isClosed) {
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = "채우기",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            // 채우기 타입: 없음 / 단색
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                SegmentedButton(
+                    selected = currentShapeStyle.fillStyle.type == FillType.NONE,
+                    onClick = {
+                        onShapeStyleChanged(currentShapeStyle.withFillType(FillType.NONE))
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                ) {
+                    Text("없음")
+                }
+                SegmentedButton(
+                    selected = currentShapeStyle.fillStyle.type == FillType.SOLID,
+                    onClick = {
+                        onShapeStyleChanged(currentShapeStyle.withFillType(FillType.SOLID))
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                ) {
+                    Text("단색")
+                }
+            }
+
+            // 채우기 색상 팔레트 (SOLID 선택 시만 표시)
+            if (currentShapeStyle.fillStyle.type == FillType.SOLID) {
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    ShapeColors.FILL_PALETTE.forEach { color ->
+                        ColorButton(
+                            color = color,
+                            selected = currentShapeStyle.fillStyle.color == color,
+                            onClick = {
+                                onShapeStyleChanged(currentShapeStyle.withFillColor(color))
+                            },
+                            modifier = Modifier.size(36.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ===== 도형 타입 버튼 컴포넌트 =====
+
+/**
+ * 도형 타입에 대응하는 Material Icon을 반환합니다.
+ *
+ * Material Icons Extended 의존성을 사용합니다.
+ * (build.gradle.kts: implementation("androidx.compose.material:material-icons-extended"))
+ *
+ * @return 도형 타입에 해당하는 ImageVector
+ */
+private fun ShapeType.icon(): ImageVector = when (this) {
+    ShapeType.LINE -> Icons.Default.HorizontalRule
+    ShapeType.RECTANGLE -> Icons.Default.CropSquare
+    ShapeType.ELLIPSE -> Icons.Default.Circle
+    ShapeType.ARROW -> Icons.AutoMirrored.Filled.ArrowRightAlt
+    ShapeType.POLYGON -> Icons.Default.ChangeHistory
+    ShapeType.TEXT_BOX -> Icons.Default.TextFields
+}
+
+/**
+ * 도형 타입의 한글 표시 이름을 반환합니다.
+ *
+ * @return 한글 도형 이름
+ */
+private fun ShapeType.displayLabel(): String = when (this) {
+    ShapeType.LINE -> "직선"
+    ShapeType.RECTANGLE -> "사각형"
+    ShapeType.ELLIPSE -> "타원"
+    ShapeType.ARROW -> "화살표"
+    ShapeType.POLYGON -> "다각형"
+    ShapeType.TEXT_BOX -> "텍스트"
+}
+
+/**
+ * 도형 타입 선택 버튼
+ *
+ * FlowRow 그리드에 배치되는 아이콘 + 텍스트 버튼입니다.
+ * 선택 상태에 따라 배경색과 테두리가 변경됩니다.
+ *
+ * **시각적 특성**:
+ * - 선택: Primary 배경 + onPrimary 텍스트/아이콘 + Primary 테두리(2dp)
+ * - 비선택: Surface 배경 + onSurface 텍스트/아이콘 + outline 테두리(1dp)
+ * - 크기: 아이콘 20dp + 텍스트, 패딩 포함
+ * - RoundedCorner 8dp
+ *
+ * @param shapeType 도형 타입
+ * @param selected 선택 상태
+ * @param onClick 클릭 콜백
  * @param modifier Modifier
  */
 @Composable
-fun InsertTab(modifier: Modifier = Modifier) {
-    Box(
+private fun ShapeTypeButton(
+    shapeType: ShapeType,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val backgroundColor = if (selected) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+    val contentColor = if (selected) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val borderColor = if (selected) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.outline
+    }
+    val borderWidth = if (selected) 2.dp else 1.dp
+
+    val shape = MaterialTheme.shapes.small  // RoundedCorner 4dp
+
+    Column(
         modifier = modifier
-            .padding(16.dp)
-            .fillMaxSize(),
-        contentAlignment = Alignment.Center
+            .clip(shape)
+            .background(backgroundColor, shape)
+            .border(borderWidth, borderColor, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
+        Icon(
+            imageVector = shapeType.icon(),
+            contentDescription = shapeType.displayLabel(),
+            tint = contentColor,
+            modifier = Modifier.size(20.dp)
+        )
         Text(
-            text = "INSERT 탭\n(Phase 3 구현 예정)",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            text = shapeType.displayLabel(),
+            style = MaterialTheme.typography.labelSmall,
+            color = contentColor
         )
     }
 }
 
 /**
- * InsertTab Preview
+ * LineDash의 한글 표시 이름을 반환합니다.
+ *
+ * InsertTab의 선 패턴 SegmentedButton에서 사용됩니다.
+ *
+ * @return 한글 패턴 이름
  */
-@Preview(showBackground = true, widthDp = 240, heightDp = 400)
+private fun LineDash.displayName(): String = when (this) {
+    LineDash.SOLID -> "실선"
+    LineDash.DASH -> "파선"
+    LineDash.DOT -> "점선"
+    LineDash.DASH_DOT -> "혼합"
+}
+
+// ===== Previews =====
+
+/**
+ * Preview 1: ShapeDrawing 모드, RECTANGLE 선택 (기본 상태)
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Preview(showBackground = true, widthDp = 240, heightDp = 700)
 @Composable
-fun InsertTabPreview() {
+fun InsertTabRectanglePreview() {
     DocunoteTheme {
-        InsertTab()
+        InsertTab(
+            currentInputMode = InputMode.ShapeDrawing,
+            selectedShapeType = ShapeType.RECTANGLE,
+            currentShapeStyle = ShapeStyle.DEFAULT,
+            onShapeTypeChanged = {},
+            onShapeStyleChanged = {}
+        )
+    }
+}
+
+/**
+ * Preview 2: TextInput 모드, LINE 선택 (도형 모드 비활성)
+ *
+ * 모드 스위치 OFF 상태. LINE은 isClosed=false이므로 채우기 섹션 숨김.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Preview(showBackground = true, widthDp = 240, heightDp = 700)
+@Composable
+fun InsertTabLinePreview() {
+    DocunoteTheme {
+        InsertTab(
+            currentInputMode = InputMode.TextInput,
+            selectedShapeType = ShapeType.LINE,
+            currentShapeStyle = ShapeStyle.DEFAULT.withLineColor(ShapeColors.BLUE).withLineWidth(3f),
+            onShapeTypeChanged = {},
+            onShapeStyleChanged = {}
+        )
+    }
+}
+
+/**
+ * Preview 3: ELLIPSE 선택, 단색 채우기 활성 (연한 빨강)
+ *
+ * 닫힌 도형이므로 채우기 섹션 표시. SOLID 선택 시 채우기 색상 팔레트 표시.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Preview(showBackground = true, widthDp = 240, heightDp = 750)
+@Composable
+fun InsertTabEllipseFillPreview() {
+    DocunoteTheme {
+        InsertTab(
+            currentInputMode = InputMode.ShapeDrawing,
+            selectedShapeType = ShapeType.ELLIPSE,
+            currentShapeStyle = ShapeStyle.DEFAULT
+                .withLineColor(ShapeColors.RED)
+                .withLineWidth(4f)
+                .withDashPattern(LineDash.DASH)
+                .withFillColor(0xFFFFCDD2.toInt()),  // 연한 빨강
+            onShapeTypeChanged = {},
+            onShapeStyleChanged = {}
+        )
+    }
+}
+
+/**
+ * Preview 4: ARROW 선택, 파선 패턴
+ *
+ * isClosed=false이므로 채우기 섹션 숨김.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Preview(showBackground = true, widthDp = 240, heightDp = 700)
+@Composable
+fun InsertTabArrowDashPreview() {
+    DocunoteTheme {
+        InsertTab(
+            currentInputMode = InputMode.ShapeDrawing,
+            selectedShapeType = ShapeType.ARROW,
+            currentShapeStyle = ShapeStyle.DEFAULT
+                .withLineColor(ShapeColors.GREEN)
+                .withLineWidth(5f)
+                .withDashPattern(LineDash.DASH_DOT),
+            onShapeTypeChanged = {},
+            onShapeStyleChanged = {}
+        )
+    }
+}
+
+/**
+ * Preview 5: Dark Theme, POLYGON 선택, 채우기 없음
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Preview(showBackground = true, widthDp = 240, heightDp = 700)
+@Composable
+fun InsertTabDarkPreview() {
+    DocunoteTheme(darkTheme = true) {
+        InsertTab(
+            currentInputMode = InputMode.ShapeDrawing,
+            selectedShapeType = ShapeType.POLYGON,
+            currentShapeStyle = ShapeStyle.DEFAULT.withLineColor(ShapeColors.ORANGE).withLineWidth(6f),
+            onShapeTypeChanged = {},
+            onShapeStyleChanged = {}
+        )
+    }
+}
+
+/**
+ * Preview 6: TEXT_BOX 선택, 단색 채우기 (흰색)
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Preview(showBackground = true, widthDp = 240, heightDp = 750)
+@Composable
+fun InsertTabTextBoxFillPreview() {
+    DocunoteTheme {
+        InsertTab(
+            currentInputMode = InputMode.ShapeDrawing,
+            selectedShapeType = ShapeType.TEXT_BOX,
+            currentShapeStyle = ShapeStyle.DEFAULT
+                .withLineColor(ShapeColors.BLACK)
+                .withLineWidth(2f)
+                .withFillColor(0xFFFFFFFF.toInt()),  // 흰색
+            onShapeTypeChanged = {},
+            onShapeStyleChanged = {}
+        )
     }
 }

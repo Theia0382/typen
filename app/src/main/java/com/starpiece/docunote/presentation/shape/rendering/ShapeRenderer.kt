@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.util.Log
 import android.util.LruCache
+import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -190,22 +191,27 @@ class ShapeRenderer(private val dpi: Float) {
         // 캐시에서 Path 조회 또는 생성
         val path = getOrCreatePath(element)
 
-        // 1. 채우기 렌더링 (닫힌 도형이고 SOLID 채우기인 경우)
-        if (element.shapeType.isClosed && element.style.fillStyle.type == FillType.SOLID) {
-            configureFillPaint(element.style.fillStyle)
-            canvas.drawPath(path, fillPaint)
+        // Transform 적용 후 렌더링 (DRY: withShapeTransform 헬퍼 사용)
+        withShapeTransform(canvas, element) {
+            // 1. 채우기 렌더링 (닫힌 도형이고 SOLID 채우기인 경우)
+            if (element.shapeType.isClosed && element.style.fillStyle.type == FillType.SOLID) {
+                configureFillPaint(element.style.fillStyle)
+                canvas.drawPath(path, fillPaint)
+            }
+
+            // 2. 선 렌더링
+            configureLinePaint(element.style.lineStyle)
+            canvas.drawPath(path, linePaint)
+
+            // 3. 화살표 머리 (ARROW 타입)
+            if (element.shapeType == ShapeType.ARROW) {
+                renderArrowHead(canvas, element)
+            }
         }
 
-        // 2. 선 렌더링
-        configureLinePaint(element.style.lineStyle)
-        canvas.drawPath(path, linePaint)
-
-        // 3. 화살표 머리 (ARROW 타입)
-        if (element.shapeType == ShapeType.ARROW) {
-            renderArrowHead(canvas, element)
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "renderShapeElement: type=${element.shapeType}, id=${element.id}")
         }
-
-        Log.d(TAG, "renderShapeElement: type=${element.shapeType}, id=${element.id}")
     }
 
     /**
@@ -224,7 +230,9 @@ class ShapeRenderer(private val dpi: Float) {
             renderShapeElement(canvas, element)
         }
 
-        Log.d(TAG, "renderAll: rendered ${elements.size} shapes")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "renderAll: rendered ${elements.size} shapes")
+        }
     }
 
     // ========== 공개 API: 실시간 프리뷰 렌더링 ==========
@@ -286,15 +294,58 @@ class ShapeRenderer(private val dpi: Float) {
      * @param element 선택된 ShapeElement
      */
     fun renderHandles(canvas: Canvas, element: ShapeElement) {
-        val handles = element.getHandlePositions()
-        for ((_, point) in handles) {
-            val px = CoordinateSystem.emuToPixel(point.x, dpi)
-            val py = CoordinateSystem.emuToPixel(point.y, dpi)
+        // Transform 적용 후 핸들 렌더링 (DRY: withShapeTransform 헬퍼 사용)
+        withShapeTransform(canvas, element) {
+            val handles = element.getHandlePositions()
+            for ((_, point) in handles) {
+                val px = CoordinateSystem.emuToPixel(point.x, dpi)
+                val py = CoordinateSystem.emuToPixel(point.y, dpi)
 
-            // 흰색 채우기 원
-            canvas.drawCircle(px, py, HANDLE_RADIUS_PX, handleFillPaint)
-            // 파란색 테두리 원
-            canvas.drawCircle(px, py, HANDLE_RADIUS_PX, handlePaint)
+                // 흰색 채우기 원
+                canvas.drawCircle(px, py, HANDLE_RADIUS_PX, handleFillPaint)
+                // 파란색 테두리 원
+                canvas.drawCircle(px, py, HANDLE_RADIUS_PX, handlePaint)
+            }
+        }
+    }
+
+    // ========== Private: Canvas Transform 헬퍼 ==========
+
+    /**
+     * ShapeElement의 Transform을 Canvas에 적용한 뒤 [block]을 실행합니다.
+     *
+     * Transform이 identity(기본값)이면 save/restore 없이 바로 실행합니다.
+     * [renderShapeElement]과 [renderHandles]에서 동일한 transform 로직을
+     * 중복 없이 사용하기 위한 DRY 헬퍼입니다.
+     *
+     * Canvas transform 적용 순서: translate -> rotate -> scale
+     * (포인트에는 역순 적용: scale -> rotate(원본 중심) -> translate)
+     *
+     * @param canvas Android Canvas (nativeCanvas)
+     * @param element Transform을 적용할 ShapeElement
+     * @param block Transform이 적용된 Canvas 위에서 실행할 렌더링 블록
+     */
+    private inline fun withShapeTransform(canvas: Canvas, element: ShapeElement, block: () -> Unit) {
+        val t = element.transform
+        val hasTransform = !t.isIdentity()
+        if (hasTransform) {
+            canvas.save()
+            val bounds = element.geometry.calculateBounds()
+            val pivotX = CoordinateSystem.emuToPixel(bounds.centerX, dpi)
+            val pivotY = CoordinateSystem.emuToPixel(bounds.centerY, dpi)
+            val offsetX = CoordinateSystem.emuToPixel(t.offsetX, dpi)
+            val offsetY = CoordinateSystem.emuToPixel(t.offsetY, dpi)
+            canvas.translate(offsetX, offsetY)
+            if (t.rotation != 0f) {
+                canvas.rotate(t.rotation, pivotX, pivotY)
+            }
+            if (t.scaleX != 1f || t.scaleY != 1f) {
+                canvas.scale(t.scaleX, t.scaleY, pivotX, pivotY)
+            }
+        }
+        block()
+        if (hasTransform) {
+            canvas.restore()
         }
     }
 
@@ -309,7 +360,9 @@ class ShapeRenderer(private val dpi: Float) {
      */
     fun invalidateCache(shapeId: String) {
         pathCache.remove(shapeId)
-        Log.d(TAG, "invalidateCache: removed shape $shapeId")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "invalidateCache: removed shape $shapeId")
+        }
     }
 
     /**
@@ -319,7 +372,9 @@ class ShapeRenderer(private val dpi: Float) {
      */
     fun clearCache() {
         pathCache.evictAll()
-        Log.d(TAG, "clearCache: all cache cleared")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "clearCache: all cache cleared")
+        }
     }
 
     /**
@@ -363,7 +418,9 @@ class ShapeRenderer(private val dpi: Float) {
         clearCache()
         cacheHits = 0
         cacheMisses = 0
-        Log.d(TAG, "cleanup: resources released")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "cleanup: resources released")
+        }
     }
 
     // ========== Private: Path 생성 및 캐싱 ==========
@@ -405,13 +462,16 @@ class ShapeRenderer(private val dpi: Float) {
             return createPolygonPath(element.geometry.vertices)
         }
 
-        // 2-vertex 도형: 정규화 후 타입별 Path 생성
-        val nv = element.geometry.normalizedVertices()
-        if (nv.size < 2) {
+        // 2-vertex 도형: LINE/ARROW는 원본 좌표 사용 (기울기 보존), 그 외는 정규화
+        val verts = when (element.shapeType) {
+            ShapeType.LINE, ShapeType.ARROW -> element.geometry.vertices
+            else -> element.geometry.normalizedVertices()
+        }
+        if (verts.size < 2) {
             Log.w(TAG, "createPathForElement: insufficient vertices for ${element.shapeType}")
             return Path()
         }
-        return createPathForType(element.shapeType, nv[0], nv[1])
+        return createPathForType(element.shapeType, verts[0], verts[1])
     }
 
     /**
