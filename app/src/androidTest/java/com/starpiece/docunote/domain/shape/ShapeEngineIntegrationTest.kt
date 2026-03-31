@@ -11,7 +11,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.shape.model.FillType
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
-import com.starpiece.docunote.domain.shape.model.ShapeTransform
+import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Before
 import org.junit.Test
@@ -336,15 +336,15 @@ class ShapeEngineIntegrationTest {
         engine.updateStyle(shapeId, redStyle)
 
         // Step 3: 이동 (Transform 적용)
-        val moveTransform = ShapeTransform(offsetX = 50000, offsetY = 30000)
+        val moveTransform = ElementTransform(offsetX = 50000, offsetY = 30000)
         engine.applyTransform(shapeId, moveTransform)
 
         // Step 4: 회전 (Transform 누적)
-        val rotateTransform = ShapeTransform(rotation = 45f)
+        val rotateTransform = ElementTransform(rotation = 45f)
         engine.applyTransform(shapeId, rotateTransform)
 
         // Step 5: 추가 이동 (Transform 누적)
-        val move2 = ShapeTransform(offsetX = 20000, offsetY = 10000)
+        val move2 = ElementTransform(offsetX = 20000, offsetY = 10000)
         engine.applyTransform(shapeId, move2)
 
         // 최종 상태 검증
@@ -568,7 +568,7 @@ class ShapeEngineIntegrationTest {
         assertThat(afterStyle!!.parentParagraph).isEqualTo(paragraph)
 
         // Transform 적용 후 parentParagraph 유지
-        engine.applyTransform(shape.id, ShapeTransform(offsetX = 10000))
+        engine.applyTransform(shape.id, ElementTransform(offsetX = 10000))
         val afterTransform = engine.getShape(shape.id)
         assertThat(afterTransform!!.parentParagraph).isEqualTo(paragraph)
     }
@@ -614,7 +614,7 @@ class ShapeEngineIntegrationTest {
         assertThat(paragraph.elements[2].id).isEqualTo(shape3.id)
 
         // 중간 도형 Transform 적용
-        engine.applyTransform(shape2.id, ShapeTransform(offsetX = 10000))
+        engine.applyTransform(shape2.id, ElementTransform(offsetX = 10000))
 
         // 순서 유지 확인
         assertThat(paragraph.elements[0].id).isEqualTo(shape1.id)
@@ -653,7 +653,7 @@ class ShapeEngineIntegrationTest {
         assertThat(engine.updateStyle(fakeId, ShapeStyle.DEFAULT)).isFalse()
 
         // applyTransform -> false
-        assertThat(engine.applyTransform(fakeId, ShapeTransform(offsetX = 100))).isFalse()
+        assertThat(engine.applyTransform(fakeId, ElementTransform(offsetX = 100))).isFalse()
 
         // deleteShape -> false
         assertThat(engine.deleteShape(fakeId)).isFalse()

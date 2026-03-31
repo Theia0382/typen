@@ -6,7 +6,7 @@ import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
-import com.starpiece.docunote.domain.shape.model.ShapeTransform
+import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.shape.model.ShapeType
 
 /**
@@ -111,7 +111,7 @@ class ShapeEngineImpl(
         return true
     }
 
-    override fun applyTransform(shapeId: String, transform: ShapeTransform): Boolean {
+    override fun applyTransform(shapeId: String, transform: ElementTransform): Boolean {
         val shape = getShape(shapeId) ?: return false
         val parent = shape.parentParagraph ?: return false
         val index = findElementIndex(parent, shapeId) ?: return false

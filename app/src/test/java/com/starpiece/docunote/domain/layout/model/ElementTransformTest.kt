@@ -1,20 +1,22 @@
-package com.starpiece.docunote.domain.shape.model
+package com.starpiece.docunote.domain.layout.model
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.domain.layout.model.PointEMU
 import org.junit.Test
 
 /**
- * ShapeTransform 단위 테스트 (DOCUNOTE-21 Stage 11)
+ * ElementTransform 단위 테스트 (DOCUNOTE-113 Stage 1)
+ *
+ * ShapeTransformTest에서 리네임.
  *
  * 테스트 범위:
  * - apply(): 점에 Scale -> Rotate -> Translate 변환 적용
+ * - inverseApply(): apply()의 역변환
  * - combine(): 두 변환 결합 (이동 합산, 회전 합산, 스케일 곱산)
  * - IDENTITY: 항등 변환 상수
  * - isIdentity(): 항등 변환 판별
  */
-class ShapeTransformTest : BaseTest() {
+class ElementTransformTest : BaseTest() {
 
     // ========================================================================
     // IDENTITY 및 isIdentity() 테스트
@@ -22,7 +24,7 @@ class ShapeTransformTest : BaseTest() {
 
     @Test
     fun `IDENTITY has default values`() {
-        val identity = ShapeTransform.IDENTITY
+        val identity = ElementTransform.IDENTITY
 
         assertThat(identity.offsetX).isEqualTo(0)
         assertThat(identity.offsetY).isEqualTo(0)
@@ -33,48 +35,48 @@ class ShapeTransformTest : BaseTest() {
 
     @Test
     fun `IDENTITY isIdentity returns true`() {
-        assertThat(ShapeTransform.IDENTITY.isIdentity()).isTrue()
+        assertThat(ElementTransform.IDENTITY.isIdentity()).isTrue()
     }
 
     @Test
     fun `default constructor is identity`() {
-        val transform = ShapeTransform()
+        val transform = ElementTransform()
 
         assertThat(transform.isIdentity()).isTrue()
-        assertThat(transform).isEqualTo(ShapeTransform.IDENTITY)
+        assertThat(transform).isEqualTo(ElementTransform.IDENTITY)
     }
 
     @Test
     fun `isIdentity returns false for non-zero offsetX`() {
-        val transform = ShapeTransform(offsetX = 100)
+        val transform = ElementTransform(offsetX = 100)
 
         assertThat(transform.isIdentity()).isFalse()
     }
 
     @Test
     fun `isIdentity returns false for non-zero offsetY`() {
-        val transform = ShapeTransform(offsetY = 100)
+        val transform = ElementTransform(offsetY = 100)
 
         assertThat(transform.isIdentity()).isFalse()
     }
 
     @Test
     fun `isIdentity returns false for non-zero rotation`() {
-        val transform = ShapeTransform(rotation = 45f)
+        val transform = ElementTransform(rotation = 45f)
 
         assertThat(transform.isIdentity()).isFalse()
     }
 
     @Test
     fun `isIdentity returns false for non-default scaleX`() {
-        val transform = ShapeTransform(scaleX = 2f)
+        val transform = ElementTransform(scaleX = 2f)
 
         assertThat(transform.isIdentity()).isFalse()
     }
 
     @Test
     fun `isIdentity returns false for non-default scaleY`() {
-        val transform = ShapeTransform(scaleY = 0.5f)
+        val transform = ElementTransform(scaleY = 0.5f)
 
         assertThat(transform.isIdentity()).isFalse()
     }
@@ -86,14 +88,14 @@ class ShapeTransformTest : BaseTest() {
     @Test
     fun `apply IDENTITY returns same point`() {
         val point = PointEMU(100000, 200000)
-        val result = ShapeTransform.IDENTITY.apply(point)
+        val result = ElementTransform.IDENTITY.apply(point)
 
         assertThat(result).isEqualTo(point)
     }
 
     @Test
     fun `apply translate only moves point`() {
-        val transform = ShapeTransform(offsetX = 50000, offsetY = 30000)
+        val transform = ElementTransform(offsetX = 50000, offsetY = 30000)
         val point = PointEMU(100000, 200000)
 
         val result = transform.apply(point)
@@ -104,7 +106,7 @@ class ShapeTransformTest : BaseTest() {
 
     @Test
     fun `apply negative translate`() {
-        val transform = ShapeTransform(offsetX = -50000, offsetY = -30000)
+        val transform = ElementTransform(offsetX = -50000, offsetY = -30000)
         val point = PointEMU(100000, 200000)
 
         val result = transform.apply(point)
@@ -119,7 +121,7 @@ class ShapeTransformTest : BaseTest() {
 
     @Test
     fun `apply scale 2x from origin`() {
-        val transform = ShapeTransform(scaleX = 2f, scaleY = 2f)
+        val transform = ElementTransform(scaleX = 2f, scaleY = 2f)
         val point = PointEMU(100000, 200000)
 
         val result = transform.apply(point)
@@ -130,7 +132,7 @@ class ShapeTransformTest : BaseTest() {
 
     @Test
     fun `apply scale 0_5x from origin`() {
-        val transform = ShapeTransform(scaleX = 0.5f, scaleY = 0.5f)
+        val transform = ElementTransform(scaleX = 0.5f, scaleY = 0.5f)
         val point = PointEMU(100000, 200000)
 
         val result = transform.apply(point)
@@ -142,7 +144,7 @@ class ShapeTransformTest : BaseTest() {
     @Test
     fun `apply scale with pivot center`() {
         // 사각형 중심 (300000, 300000) 기준으로 2배 확대
-        val transform = ShapeTransform(scaleX = 2f, scaleY = 2f)
+        val transform = ElementTransform(scaleX = 2f, scaleY = 2f)
         val point = PointEMU(200000, 200000)  // 중심에서 (-100000, -100000)
 
         val result = transform.apply(point, pivotX = 300000, pivotY = 300000)
@@ -154,7 +156,7 @@ class ShapeTransformTest : BaseTest() {
 
     @Test
     fun `apply asymmetric scale`() {
-        val transform = ShapeTransform(scaleX = 2f, scaleY = 3f)
+        val transform = ElementTransform(scaleX = 2f, scaleY = 3f)
         val point = PointEMU(100000, 100000)
 
         val result = transform.apply(point)
@@ -169,7 +171,7 @@ class ShapeTransformTest : BaseTest() {
 
     @Test
     fun `apply 90 degree rotation from origin`() {
-        val transform = ShapeTransform(rotation = 90f)
+        val transform = ElementTransform(rotation = 90f)
         val point = PointEMU(100000, 0)
 
         val result = transform.apply(point)
@@ -184,7 +186,7 @@ class ShapeTransformTest : BaseTest() {
 
     @Test
     fun `apply 0 degree rotation returns same point`() {
-        val transform = ShapeTransform(rotation = 0f)
+        val transform = ElementTransform(rotation = 0f)
         val point = PointEMU(100000, 200000)
 
         val result = transform.apply(point)
@@ -194,7 +196,7 @@ class ShapeTransformTest : BaseTest() {
 
     @Test
     fun `apply 360 degree rotation returns approximately same point`() {
-        val transform = ShapeTransform(rotation = 360f)
+        val transform = ElementTransform(rotation = 360f)
         val point = PointEMU(100000, 200000)
 
         val result = transform.apply(point)
@@ -207,7 +209,7 @@ class ShapeTransformTest : BaseTest() {
     @Test
     fun `apply rotation with pivot`() {
         // (100000, 0)을 (0, 0) 기준으로 180도 회전
-        val transform = ShapeTransform(rotation = 180f)
+        val transform = ElementTransform(rotation = 180f)
         val point = PointEMU(100000, 0)
 
         val result = transform.apply(point, pivotX = 0, pivotY = 0)
@@ -223,7 +225,7 @@ class ShapeTransformTest : BaseTest() {
 
     @Test
     fun `apply combined scale and translate`() {
-        val transform = ShapeTransform(
+        val transform = ElementTransform(
             offsetX = 50000,
             offsetY = 50000,
             scaleX = 2f,
@@ -240,39 +242,113 @@ class ShapeTransformTest : BaseTest() {
     }
 
     // ========================================================================
+    // inverseApply() 테스트
+    // ========================================================================
+
+    @Test
+    fun `inverseApply IDENTITY returns same point`() {
+        val point = PointEMU(100000, 200000)
+        val result = ElementTransform.IDENTITY.inverseApply(point, pivotX = 0, pivotY = 0)
+
+        assertThat(result).isEqualTo(point)
+    }
+
+    @Test
+    fun `inverseApply undoes translate`() {
+        val transform = ElementTransform(offsetX = 50000, offsetY = 30000)
+        val point = PointEMU(150000, 230000)
+
+        val result = transform.inverseApply(point, pivotX = 0, pivotY = 0)
+
+        assertThat(result.x).isEqualTo(100000)
+        assertThat(result.y).isEqualTo(200000)
+    }
+
+    @Test
+    fun `inverseApply undoes scale with pivot`() {
+        val transform = ElementTransform(scaleX = 2f, scaleY = 2f)
+        val pivotX = 300000
+        val pivotY = 300000
+
+        // apply: (200000 - 300000) * 2 + 300000 = 100000
+        val original = PointEMU(200000, 200000)
+        val applied = transform.apply(original, pivotX, pivotY)
+        assertThat(applied.x).isEqualTo(100000)
+
+        // inverseApply should recover original
+        val recovered = transform.inverseApply(applied, pivotX, pivotY)
+        assertThat(recovered.x).isIn(original.x - 1..original.x + 1)
+        assertThat(recovered.y).isIn(original.y - 1..original.y + 1)
+    }
+
+    @Test
+    fun `inverseApply undoes rotation with pivot`() {
+        val transform = ElementTransform(rotation = 90f)
+        val pivotX = 0
+        val pivotY = 0
+
+        val original = PointEMU(100000, 0)
+        val applied = transform.apply(original, pivotX, pivotY)
+        // 90도 회전: (100000, 0) -> (~0, 100000)
+
+        val recovered = transform.inverseApply(applied, pivotX, pivotY)
+        assertThat(recovered.x).isIn(original.x - 1..original.x + 1)
+        assertThat(recovered.y).isIn(original.y - 1..original.y + 1)
+    }
+
+    @Test
+    fun `inverseApply undoes combined transform`() {
+        val transform = ElementTransform(
+            offsetX = 50000, offsetY = 30000,
+            rotation = 45f,
+            scaleX = 2f, scaleY = 1.5f
+        )
+        val pivotX = 250000
+        val pivotY = 250000
+        val original = PointEMU(200000, 300000)
+
+        val applied = transform.apply(original, pivotX, pivotY)
+        val recovered = transform.inverseApply(applied, pivotX, pivotY)
+
+        // Int 변환 시 부동소수점 오차 허용 (최대 2 EMU)
+        assertThat(recovered.x).isIn(original.x - 2..original.x + 2)
+        assertThat(recovered.y).isIn(original.y - 2..original.y + 2)
+    }
+
+    // ========================================================================
     // combine() 테스트
     // ========================================================================
 
     @Test
     fun `combine with IDENTITY returns same transform`() {
-        val transform = ShapeTransform(
+        val transform = ElementTransform(
             offsetX = 100, offsetY = 200,
             rotation = 45f,
             scaleX = 2f, scaleY = 3f
         )
 
-        val combined = transform.combine(ShapeTransform.IDENTITY)
+        val combined = transform.combine(ElementTransform.IDENTITY)
 
         assertThat(combined).isEqualTo(transform)
     }
 
     @Test
     fun `IDENTITY combine with any returns that transform`() {
-        val transform = ShapeTransform(
+        val transform = ElementTransform(
             offsetX = 100, offsetY = 200,
             rotation = 45f,
             scaleX = 2f, scaleY = 3f
         )
 
-        val combined = ShapeTransform.IDENTITY.combine(transform)
+        val combined = ElementTransform.IDENTITY.combine(transform)
 
         assertThat(combined).isEqualTo(transform)
     }
 
     @Test
     fun `combine offsets are additive`() {
-        val t1 = ShapeTransform(offsetX = 100, offsetY = 200)
-        val t2 = ShapeTransform(offsetX = 300, offsetY = 400)
+        val t1 = ElementTransform(offsetX = 100, offsetY = 200)
+        val t2 = ElementTransform(offsetX = 300, offsetY = 400)
 
         val combined = t1.combine(t2)
 
@@ -282,8 +358,8 @@ class ShapeTransformTest : BaseTest() {
 
     @Test
     fun `combine rotations are additive`() {
-        val t1 = ShapeTransform(rotation = 30f)
-        val t2 = ShapeTransform(rotation = 60f)
+        val t1 = ElementTransform(rotation = 30f)
+        val t2 = ElementTransform(rotation = 60f)
 
         val combined = t1.combine(t2)
 
@@ -292,8 +368,8 @@ class ShapeTransformTest : BaseTest() {
 
     @Test
     fun `combine scales are multiplicative`() {
-        val t1 = ShapeTransform(scaleX = 2f, scaleY = 3f)
-        val t2 = ShapeTransform(scaleX = 4f, scaleY = 0.5f)
+        val t1 = ElementTransform(scaleX = 2f, scaleY = 3f)
+        val t2 = ElementTransform(scaleX = 4f, scaleY = 0.5f)
 
         val combined = t1.combine(t2)
 
@@ -303,12 +379,12 @@ class ShapeTransformTest : BaseTest() {
 
     @Test
     fun `combine two full transforms`() {
-        val t1 = ShapeTransform(
+        val t1 = ElementTransform(
             offsetX = 100, offsetY = 200,
             rotation = 30f,
             scaleX = 2f, scaleY = 1.5f
         )
-        val t2 = ShapeTransform(
+        val t2 = ElementTransform(
             offsetX = 50, offsetY = 75,
             rotation = 15f,
             scaleX = 0.5f, scaleY = 2f
@@ -325,8 +401,8 @@ class ShapeTransformTest : BaseTest() {
 
     @Test
     fun `combine with negative offset`() {
-        val t1 = ShapeTransform(offsetX = 500, offsetY = 300)
-        val t2 = ShapeTransform(offsetX = -200, offsetY = -100)
+        val t1 = ElementTransform(offsetX = 500, offsetY = 300)
+        val t2 = ElementTransform(offsetX = -200, offsetY = -100)
 
         val combined = t1.combine(t2)
 
@@ -340,15 +416,15 @@ class ShapeTransformTest : BaseTest() {
 
     @Test
     fun `data class equality`() {
-        val t1 = ShapeTransform(offsetX = 100, rotation = 45f, scaleX = 2f)
-        val t2 = ShapeTransform(offsetX = 100, rotation = 45f, scaleX = 2f)
+        val t1 = ElementTransform(offsetX = 100, rotation = 45f, scaleX = 2f)
+        val t2 = ElementTransform(offsetX = 100, rotation = 45f, scaleX = 2f)
 
         assertThat(t1).isEqualTo(t2)
     }
 
     @Test
     fun `data class copy modifies specified fields only`() {
-        val original = ShapeTransform(
+        val original = ElementTransform(
             offsetX = 100, offsetY = 200,
             rotation = 45f,
             scaleX = 2f, scaleY = 3f
