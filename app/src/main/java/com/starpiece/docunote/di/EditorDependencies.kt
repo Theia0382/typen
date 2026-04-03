@@ -7,8 +7,10 @@ import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
+import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.shape.ShapeEngine
 import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
+import com.starpiece.docunote.presentation.image.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.PaintPool
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
@@ -40,11 +42,13 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * ├── TextEditorEngine ← (Document, PositionCalculator, LayoutEngine)
  * ├── StrokeEngine ← (Document)
  * ├── ShapeEngine ← (Document)
+ * ├── ImageEngine ← (Document) [DOCUNOTE-22 Stage 4]
  * ├── SelectionManager ← (TextEditorEngine, LayoutEngine)
  * ├── CursorManager ← ()
  * ├── HandwritingRenderer ← (dpi)
  * ├── ShapeRenderer ← (dpi)
- * └── RenderingPipeline ← (PositionCalculator, TextRenderer, HandwritingRenderer, PaintPool, ShapeRenderer)
+ * ├── ImageRenderer ← (ImageBitmapCache, dpi) [DOCUNOTE-22 Stage 4]
+ * └── RenderingPipeline ← (PositionCalculator, TextRenderer, HandwritingRenderer, PaintPool, ShapeRenderer, ImageRenderer)
  * ```
  *
  * ## ViewModel별 의존성 매핑
@@ -88,10 +92,12 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * @property textEditorEngine 텍스트 편집 엔진
  * @property strokeEngine 손글씨 스트로크 엔진
  * @property shapeEngine 도형 CRUD 엔진 (DOCUNOTE-21 Stage 8)
+ * @property imageEngine 이미지 CRUD 엔진 (DOCUNOTE-22 Stage 4)
  * @property selectionManager 선택 영역 관리자
  * @property cursorManager 커서 관리자
  * @property handwritingRenderer 손글씨 렌더러
  * @property shapeRenderer 도형 렌더러 (DOCUNOTE-21 Stage 8)
+ * @property imageRenderer 이미지 렌더러 (DOCUNOTE-22 Stage 4)
  * @property renderingPipeline 렌더링 파이프라인
  */
 data class EditorDependencies(
@@ -104,9 +110,11 @@ data class EditorDependencies(
     val textEditorEngine: TextEditorEngine,
     val strokeEngine: StrokeEngine,
     val shapeEngine: ShapeEngine,
+    val imageEngine: ImageEngine,
     val selectionManager: SelectionManager,
     val cursorManager: CursorManager,
     val handwritingRenderer: HandwritingRenderer,
     val shapeRenderer: ShapeRenderer,
+    val imageRenderer: ImageRenderer,
     val renderingPipeline: RenderingPipeline
 )

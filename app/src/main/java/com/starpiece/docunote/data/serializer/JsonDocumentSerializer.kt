@@ -2,9 +2,11 @@ package com.starpiece.docunote.data.serializer
 
 import android.util.Log
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
+import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.exception.DeserializationException
 import com.starpiece.docunote.domain.exception.SerializationException
 import kotlinx.serialization.encodeToString
@@ -64,10 +66,12 @@ class JsonDocumentSerializer : DocumentSerializer {
          * Reflection Field 캐싱 (P1 최적화)
          *
          * getDeclaredField() 반복 호출을 방지하여 성능 최적화합니다.
-         * - Field 조회 횟수: 45회 → 3회 (최초 1회만)
+         * - Field 조회 횟수: 45회 → 5회 (최초 1회만)
          * - Reflection 오버헤드: 90% 감소
          *
          * lazy initialization을 사용하여 최초 사용 시점에 초기화합니다.
+         *
+         * DOCUNOTE-22 Stage 4: ShapeElement, ImageElement parentParagraph 필드 캐싱 추가
          */
         private val SECTION_PARENT_FIELD by lazy {
             Section::class.java.getDeclaredField("parentDocument").apply {
@@ -83,6 +87,29 @@ class JsonDocumentSerializer : DocumentSerializer {
 
         private val RUN_PARENT_FIELD by lazy {
             Run::class.java.getDeclaredField("parentParagraph").apply {
+                isAccessible = true
+            }
+        }
+
+        /**
+         * ShapeElement.parentParagraph Reflection 필드 캐시
+         *
+         * DOCUNOTE-22 Stage 4: 역직렬화 시 ShapeElement의 parentParagraph 복원을 위해 추가
+         * 기존에는 Run만 복원하고 있었으나, ShapeElement도 parentParagraph를 가지므로 복원 필요
+         */
+        private val SHAPE_PARENT_FIELD by lazy {
+            ShapeElement::class.java.getDeclaredField("parentParagraph").apply {
+                isAccessible = true
+            }
+        }
+
+        /**
+         * ImageElement.parentParagraph Reflection 필드 캐시
+         *
+         * DOCUNOTE-22 Stage 4: 역직렬화 시 ImageElement의 parentParagraph 복원을 위해 추가
+         */
+        private val IMAGE_PARENT_FIELD by lazy {
+            ImageElement::class.java.getDeclaredField("parentParagraph").apply {
                 isAccessible = true
             }
         }
@@ -142,6 +169,8 @@ class JsonDocumentSerializer : DocumentSerializer {
      * 1. Section.parentDocument = Document
      * 2. Paragraph.parentSection = Section
      * 3. Run.parentParagraph = Paragraph
+     * 4. ShapeElement.parentParagraph = Paragraph (DOCUNOTE-22 Stage 4)
+     * 5. ImageElement.parentParagraph = Paragraph (DOCUNOTE-22 Stage 4)
      *
      * @param document 역직렬화된 Document 객체
      */
@@ -164,10 +193,16 @@ class JsonDocumentSerializer : DocumentSerializer {
                     (paragraph as? Paragraph)?.let { p ->
                         setParentSection(p, s)
 
-                        // Run → Paragraph 참조 복원
+                        // ParagraphElement → Paragraph 참조 복원
+                        // DOCUNOTE-22 Stage 4: Run뿐 아니라 ShapeElement, ImageElement도 복원
                         p.elements.forEach { element ->
-                            (element as? Run)?.let { run ->
-                                setParentParagraph(run, p)
+                            when (element) {
+                                is Run -> setParentParagraph(element, p)
+                                is ShapeElement -> setShapeParentParagraph(element, p)
+                                is ImageElement -> setImageParentParagraph(element, p)
+                                else -> {
+                                    // DrawingElement 등 parentParagraph가 없는 요소는 스킵
+                                }
                             }
                         }
                     }
@@ -254,6 +289,54 @@ class JsonDocumentSerializer : DocumentSerializer {
                        "Document structure may be corrupted.", e)
             throw DeserializationException(
                 "Failed to restore parent paragraph reference for run ${run.id}. " +
+                "This may indicate class structure changes or security policy restrictions.",
+                e
+            )
+        }
+    }
+
+    /**
+     * ShapeElement의 parentParagraph 설정 (DOCUNOTE-22 Stage 4)
+     *
+     * Reflection을 사용하여 ShapeElement의 @Transient parentParagraph 필드를 복원합니다.
+     * 캐싱된 SHAPE_PARENT_FIELD 사용하여 성능 최적화.
+     *
+     * @param shape 대상 ShapeElement
+     * @param paragraph 부모 Paragraph
+     * @throws DeserializationException Reflection 실패 시
+     */
+    private fun setShapeParentParagraph(shape: ShapeElement, paragraph: Paragraph) {
+        try {
+            SHAPE_PARENT_FIELD.set(shape, paragraph)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to restore parent paragraph reference for shape ${shape.id}. " +
+                       "Document structure may be corrupted.", e)
+            throw DeserializationException(
+                "Failed to restore parent paragraph reference for shape ${shape.id}. " +
+                "This may indicate class structure changes or security policy restrictions.",
+                e
+            )
+        }
+    }
+
+    /**
+     * ImageElement의 parentParagraph 설정 (DOCUNOTE-22 Stage 4)
+     *
+     * Reflection을 사용하여 ImageElement의 @Transient parentParagraph 필드를 복원합니다.
+     * 캐싱된 IMAGE_PARENT_FIELD 사용하여 성능 최적화.
+     *
+     * @param image 대상 ImageElement
+     * @param paragraph 부모 Paragraph
+     * @throws DeserializationException Reflection 실패 시
+     */
+    private fun setImageParentParagraph(image: ImageElement, paragraph: Paragraph) {
+        try {
+            IMAGE_PARENT_FIELD.set(image, paragraph)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to restore parent paragraph reference for image ${image.id}. " +
+                       "Document structure may be corrupted.", e)
+            throw DeserializationException(
+                "Failed to restore parent paragraph reference for image ${image.id}. " +
                 "This may indicate class structure changes or security policy restrictions.",
                 e
             )
