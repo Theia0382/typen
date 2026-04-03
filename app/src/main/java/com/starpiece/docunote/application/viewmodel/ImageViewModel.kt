@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * 이미지 모듈의 상태 머신 (DOCUNOTE-22 Stage 5)
@@ -262,31 +264,89 @@ class ImageViewModel(
     }
 
     /**
-     * 선택된 이미지 크기 조절 (동기 호출)
+     * 선택된 이미지 크기 조절 (동기 호출, DOCUNOTE-114 Critical #18 수정)
      *
      * 종횡비 유지 리사이즈: 대각선 핸들은 종횡비를 유지합니다.
      * 중간 핸들도 종횡비를 유지합니다 (이미지 특성상).
      *
+     * 버그 수정 내용 (Critical #18):
+     * 1. delta 방향 보정: [HandlePosition.deltaXSign]/[HandlePosition.deltaYSign] 사용
+     *    - 기존: 핸들 방향에 무관하게 raw delta 적용 -> 좌상단 핸들 드래그 시 반대 방향 리사이즈
+     * 2. 회전 시 delta 역회전: 화면 공간 delta를 로컬 geometry 공간으로 변환
+     *    - ShapeViewModel.calculateResizedGeometry() 패턴 참조
+     * 3. 회전 리사이즈 시 밀림 보정: 중심 이동에 의한 시각적 밀림을 offset으로 보정
+     *    - ShapeViewModel.resizeSelectedShape()의 dc * (R(theta) - I) 보정 패턴 참조
+     *
      * 상태 전이: SELECTED -> RESIZING
      *
      * @param handle 드래그 중인 핸들 위치
-     * @param deltaX X 변화량 (EMU)
-     * @param deltaY Y 변화량 (EMU)
+     * @param deltaX X 변화량 (EMU, 화면 공간)
+     * @param deltaY Y 변화량 (EMU, 화면 공간)
      */
     fun resizeSelectedImage(handle: HandlePosition, deltaX: Int, deltaY: Int) {
         val imageId = _selectedImageId.value ?: return
         val image = _selectedImageElement.value ?: return
         _imageMode.value = ImageMode.RESIZING
 
-        // 종횡비 유지 스케일 계산
-        val aspectRatio = image.getAspectRatio()
-        val (scaleX, scaleY) = calculateAspectRatioScale(handle, deltaX, deltaY, image, aspectRatio)
+        // 1. 회전된 이미지의 경우, 화면 공간 delta를 로컬 geometry 공간으로 역회전
+        val rotation = image.transform.rotation
+        val localDeltaX: Int
+        val localDeltaY: Int
+        if (rotation != 0f) {
+            val rad = -Math.toRadians(rotation.toDouble())
+            localDeltaX = (deltaX * cos(rad) - deltaY * sin(rad)).toInt()
+            localDeltaY = (deltaX * sin(rad) + deltaY * cos(rad)).toInt()
+        } else {
+            localDeltaX = deltaX
+            localDeltaY = deltaY
+        }
 
-        val transform = ElementTransform(scaleX = scaleX, scaleY = scaleY)
-        if (imageEngine.applyTransform(imageId, transform)) {
+        // 2. delta 방향 보정: 핸들의 deltaXSign/deltaYSign으로 방향 통일
+        val effectiveDx = localDeltaX * handle.deltaXSign
+        val effectiveDy = localDeltaY * handle.deltaYSign
+
+        // 3. 종횡비 유지 스케일 계산 (보정된 delta 사용)
+        val (scaleX, scaleY) = calculateAspectRatioScale(handle, effectiveDx, effectiveDy, image)
+
+        // 4. scale 적용 전 bounds 중심 기록 (밀림 보정용)
+        val oldCenterX = image.bounds.centerX
+        val oldCenterY = image.bounds.centerY
+
+        val scaleTransform = ElementTransform(scaleX = scaleX, scaleY = scaleY)
+        if (imageEngine.applyTransform(imageId, scaleTransform)) {
+            // 5. 회전된 이미지: scale 변경에 의한 시각적 밀림 보정
+            // scale 적용 후 bounds 중심이 이동하면, 그 이동량을 회전 행렬로 보정합니다.
+            // compensation = dc * (R(theta) - I)
+            // 이미지의 bounds는 변하지 않지만 (scale은 transform에 누적됨),
+            // 시각적으로 scale 변화가 중심 기준이 아닌 경우 밀림이 발생합니다.
+            if (rotation != 0f) {
+                // 이미지는 scale 기반이므로 bounds 자체는 변하지 않으나,
+                // 시각적 크기 변화에 의한 중심 오프셋을 계산합니다.
+                // bounds width/height에 scale 변화량을 적용하여 시각적 중심 이동 추정
+                val boundsWidth = (image.bounds.right - image.bounds.left).toDouble()
+                val boundsHeight = (image.bounds.bottom - image.bounds.top).toDouble()
+                val dcx = boundsWidth * (scaleX - 1.0) / 2.0
+                val dcy = boundsHeight * (scaleY - 1.0) / 2.0
+
+                if (dcx != 0.0 || dcy != 0.0) {
+                    val rad = Math.toRadians(rotation.toDouble())
+                    val cosR = cos(rad)
+                    val sinR = sin(rad)
+                    val compX = (dcx * (cosR - 1.0) - dcy * sinR).toInt()
+                    val compY = (dcx * sinR + dcy * (cosR - 1.0)).toInt()
+                    if (compX != 0 || compY != 0) {
+                        imageEngine.applyTransform(
+                            imageId,
+                            ElementTransform(offsetX = compX, offsetY = compY)
+                        )
+                    }
+                }
+            }
             refreshSelectedImage()
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "resizeSelectedImage: $imageId handle=$handle delta=($deltaX, $deltaY)")
+                Log.d(TAG, "resizeSelectedImage: $imageId handle=$handle delta=($deltaX, $deltaY) " +
+                    "local=($localDeltaX, $localDeltaY) effective=($effectiveDx, $effectiveDy) " +
+                    "scale=($scaleX, $scaleY)")
             }
         } else {
             Log.w(TAG, "resizeSelectedImage: failed for $imageId")
@@ -471,46 +531,48 @@ class ImageViewModel(
     }
 
     /**
-     * 종횡비 유지 스케일 계산
+     * 종횡비 유지 스케일 계산 (DOCUNOTE-114 Critical #18 수정)
      *
      * 이미지 리사이즈 시 종횡비를 유지하도록 스케일 팩터를 계산합니다.
      * 대각선 핸들과 중간 핸들 모두 종횡비를 유지합니다 (이미지 특성).
      *
+     * effectiveDx/effectiveDy는 이미 방향 보정(deltaXSign/deltaYSign)이 적용된 값입니다.
+     * 따라서 모든 핸들에서 양수 delta = 확대, 음수 delta = 축소로 통일됩니다.
+     *
      * @param handle 드래그 중인 핸들 위치
-     * @param deltaX X 변화량 (EMU)
-     * @param deltaY Y 변화량 (EMU)
+     * @param effectiveDx 방향 보정된 X 변화량 (EMU). 양수 = 확대
+     * @param effectiveDy 방향 보정된 Y 변화량 (EMU). 양수 = 확대
      * @param image 대상 ImageElement
-     * @param aspectRatio 원본 종횡비
      * @return (scaleX, scaleY) 쌍
      */
     private fun calculateAspectRatioScale(
         handle: HandlePosition,
-        deltaX: Int,
-        deltaY: Int,
-        image: ImageElement,
-        aspectRatio: Float
+        effectiveDx: Int,
+        effectiveDy: Int,
+        image: ImageElement
     ): Pair<Float, Float> {
         val boundsWidth = (image.bounds.right - image.bounds.left).toFloat()
         val boundsHeight = (image.bounds.bottom - image.bounds.top).toFloat()
         if (boundsWidth == 0f || boundsHeight == 0f) return Pair(1f, 1f)
 
-        // 대각선 핸들: 종횡비 유지
-        // 중간 핸들: 해당 축만 변경하지만 종횡비 유지 (이미지 특성)
+        // effectiveDx/effectiveDy는 방향 보정 완료 → 양수 = 확대
         return when (handle) {
             HandlePosition.TOP_LEFT, HandlePosition.TOP_RIGHT,
             HandlePosition.BOTTOM_LEFT, HandlePosition.BOTTOM_RIGHT -> {
                 // 대각선: delta 중 큰 쪽 기준으로 종횡비 유지
-                val scaleByX = (boundsWidth + deltaX) / boundsWidth
-                val scaleByY = (boundsHeight + deltaY) / boundsHeight
+                val scaleByX = (boundsWidth + effectiveDx) / boundsWidth
+                val scaleByY = (boundsHeight + effectiveDy) / boundsHeight
                 val uniformScale = maxOf(scaleByX, scaleByY, 0.1f)
                 Pair(uniformScale, uniformScale)
             }
             HandlePosition.TOP_CENTER, HandlePosition.BOTTOM_CENTER -> {
-                val scaleY = ((boundsHeight + deltaY) / boundsHeight).coerceAtLeast(0.1f)
+                // 상/하 중간 핸들: Y축 기준 종횡비 유지
+                val scaleY = ((boundsHeight + effectiveDy) / boundsHeight).coerceAtLeast(0.1f)
                 Pair(scaleY, scaleY) // 종횡비 유지
             }
             HandlePosition.MIDDLE_LEFT, HandlePosition.MIDDLE_RIGHT -> {
-                val scaleX = ((boundsWidth + deltaX) / boundsWidth).coerceAtLeast(0.1f)
+                // 좌/우 중간 핸들: X축 기준 종횡비 유지
+                val scaleX = ((boundsWidth + effectiveDx) / boundsWidth).coerceAtLeast(0.1f)
                 Pair(scaleX, scaleX) // 종횡비 유지
             }
             else -> Pair(1f, 1f)

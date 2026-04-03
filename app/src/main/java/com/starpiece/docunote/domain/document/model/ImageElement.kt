@@ -4,13 +4,14 @@ import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.layout.model.SelectableElement
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import java.util.UUID
 
 /**
- * 이미지 요소 (ParagraphElement 구현체)
+ * 이미지 요소 (ParagraphElement + SelectableElement 구현체)
  *
  * Paragraph 내에 포함되는 이미지 데이터 모델입니다.
  * ShapeElement(도형), DrawingElement(손글씨)와 동일한 계층 위치에서 독립적으로 운영됩니다.
@@ -20,6 +21,11 @@ import java.util.UUID
  * - [DrawingElement] (손글씨) - Phase 2
  * - [ShapeElement] (도형) - Phase 3
  * - ImageElement (이미지) - Phase 3 (본 클래스)
+ *
+ * [SelectableElement] 인터페이스를 구현하여 바운딩 박스 기반의
+ * 선택/크기조절/회전 핸들 인터랙션을 제공합니다 (DOCUNOTE-114 Stage 2).
+ * 핸들 좌표 계산과 히트 테스트 로직은 [HandlePosition.boundsHandlePositions] 및
+ * [HandlePosition.findHandleAt] 공유 함수에 위임합니다.
  *
  * 패키지 배치: ShapeElement, DrawingElement와 동일하게 domain.document.model 패키지에 배치합니다.
  * Kotlin의 sealed interface는 같은 패키지 내에서만 구현할 수 있기 때문입니다.
@@ -37,6 +43,7 @@ import java.util.UUID
  * @property bounds 바운딩 박스 (EMU 좌표)
  *
  * @see ParagraphElement
+ * @see SelectableElement
  * @see ElementTransform
  * @see HandlePosition
  */
@@ -48,9 +55,9 @@ data class ImageElement(
     val mimeType: String,
     val originalWidth: Int,
     val originalHeight: Int,
-    val transform: ElementTransform = ElementTransform.IDENTITY,
-    var bounds: RectEMU = RectEMU.empty()
-) : ParagraphElement {
+    override val transform: ElementTransform = ElementTransform.IDENTITY,
+    override var bounds: RectEMU = RectEMU.empty()
+) : ParagraphElement, SelectableElement {
 
     /**
      * 소속 Paragraph 참조 (양방향)
@@ -93,7 +100,7 @@ data class ImageElement(
     }
 
     /**
-     * 바운딩 박스 업데이트 (외부에서 명시적 호출)
+     * 바운딩 박스 업데이트 (외부에서 명시적 호출 - 매개변수 버전)
      *
      * ImageEngine에서 이미지 생성/수정 시 호출합니다.
      * 이미지는 항상 직사각형이므로 bounds는 원본 크기 기반입니다.
@@ -105,61 +112,62 @@ data class ImageElement(
     }
 
     /**
-     * 점이 이미지 내부에 있는지 확인 (히트 테스트)
+     * 바운딩 박스 재계산 (SelectableElement 구현)
+     *
+     * 이미지는 geometry가 없으므로 현재 bounds를 유지합니다.
+     * 이미지의 bounds는 [updateBounds(left, top, right, bottom)]을 통해
+     * ImageEngine에서 명시적으로 설정됩니다.
+     *
+     * SelectableElement 인터페이스 계약을 충족하기 위한 no-op 구현입니다.
+     */
+    override fun updateBounds() {
+        // 이미지는 geometry.calculateBounds() 패턴이 아닌
+        // 외부에서 명시적으로 updateBounds(left, top, right, bottom)을 호출합니다.
+        // 현재 bounds를 유지합니다.
+    }
+
+    /**
+     * 점이 이미지 내부에 있는지 확인 (SelectableElement 구현)
      *
      * 이미지는 항상 직사각형이므로 바운딩 박스 내부 판정으로 충분합니다.
      * transform이 적용된 경우 역변환 후 판정합니다.
      *
      * @param x 검사할 X 좌표 (EMU)
      * @param y 검사할 Y 좌표 (EMU)
+     * @param threshold 근접 판정 임계값 (EMU). 이미지는 직사각형이므로 미사용
      * @return 이미지 내부이면 true
      */
-    fun containsPoint(x: Int, y: Int): Boolean {
+    override fun containsPoint(x: Int, y: Int, threshold: Int): Boolean {
         val inv = inverseTransformPoint(x, y)
         return inv.x in bounds.left..bounds.right &&
                inv.y in bounds.top..bounds.bottom
     }
 
     /**
-     * 지정한 좌표에 위치한 편집 핸들 반환
+     * 지정한 좌표에 위치한 편집 핸들 반환 (SelectableElement 구현)
+     *
+     * 역변환 후 [HandlePosition.findHandleAt] 공유 함수에 위임합니다.
      *
      * @param x 검사할 X 좌표 (EMU)
      * @param y 검사할 Y 좌표 (EMU)
-     * @param handleRadius 핸들 판정 반경 (EMU). 기본 91440 EMU (~1mm)
+     * @param handleRadius 핸들 판정 반경 (EMU). 기본값 [HandlePosition.DEFAULT_HANDLE_RADIUS]
      * @return 해당 위치의 HandlePosition, 없으면 null
      */
-    fun getHandleAt(x: Int, y: Int, handleRadius: Int = DEFAULT_HANDLE_RADIUS): HandlePosition? {
+    override fun getHandleAt(x: Int, y: Int, handleRadius: Int): HandlePosition? {
         val inv = inverseTransformPoint(x, y)
-        val handles = getHandlePositions()
-        for ((handle, point) in handles) {
-            if (point.distanceTo(inv) <= handleRadius) {
-                return handle
-            }
-        }
-        return null
+        return HandlePosition.findHandleAt(inv.x, inv.y, getHandlePositions(), handleRadius)
     }
 
     /**
-     * 이미지의 모든 편집 핸들 좌표 반환
+     * 이미지의 모든 편집 핸들 좌표 반환 (SelectableElement 구현)
      *
-     * 이미지는 항상 바운딩 박스 기반이므로 8방향 + 회전 핸들을 반환합니다.
+     * 이미지는 항상 바운딩 박스 기반이므로 [HandlePosition.boundsHandlePositions]에 위임합니다.
      * LINE_START/LINE_END는 사용하지 않습니다.
      *
-     * @return HandlePosition과 EMU 좌표의 Map
+     * @return HandlePosition과 EMU 좌표의 Map (9개: 8방향 + ROTATION)
      */
-    fun getHandlePositions(): Map<HandlePosition, PointEMU> {
-        val b = bounds
-        return mapOf(
-            HandlePosition.TOP_LEFT to PointEMU(b.left, b.top),
-            HandlePosition.TOP_CENTER to PointEMU(b.centerX, b.top),
-            HandlePosition.TOP_RIGHT to PointEMU(b.right, b.top),
-            HandlePosition.MIDDLE_LEFT to PointEMU(b.left, b.centerY),
-            HandlePosition.MIDDLE_RIGHT to PointEMU(b.right, b.centerY),
-            HandlePosition.BOTTOM_LEFT to PointEMU(b.left, b.bottom),
-            HandlePosition.BOTTOM_CENTER to PointEMU(b.centerX, b.bottom),
-            HandlePosition.BOTTOM_RIGHT to PointEMU(b.right, b.bottom),
-            HandlePosition.ROTATION to PointEMU(b.centerX, b.top - ROTATION_HANDLE_OFFSET)
-        )
+    override fun getHandlePositions(): Map<HandlePosition, PointEMU> {
+        return HandlePosition.boundsHandlePositions(bounds)
     }
 
     // ========== Private 헬퍼 ==========
@@ -182,11 +190,9 @@ data class ImageElement(
     }
 
     companion object {
-        /** 회전 핸들의 바운딩 박스 상단으로부터의 오프셋 (EMU, ~5mm) */
-        private const val ROTATION_HANDLE_OFFSET = 180000
-
-        /** 핸들 판정 기본 반경 (EMU, ~1mm) */
-        private const val DEFAULT_HANDLE_RADIUS = 91440
+        // 핸들 관련 상수는 공유 인프라로 이동 완료 (DOCUNOTE-114 Stage 2):
+        // - ROTATION_HANDLE_OFFSET -> HandlePosition.ROTATION_HANDLE_OFFSET
+        // - DEFAULT_HANDLE_RADIUS  -> HandlePosition.DEFAULT_HANDLE_RADIUS
 
         /** 이미지 최대 크기 (Base64 인코딩 전, 바이트) - 5MB */
         const val MAX_IMAGE_SIZE_BYTES = 5L * 1024 * 1024
