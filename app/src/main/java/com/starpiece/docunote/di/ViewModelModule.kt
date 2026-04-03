@@ -33,6 +33,7 @@ import com.starpiece.docunote.application.viewmodel.CursorViewModel
 import com.starpiece.docunote.application.viewmodel.FormattingViewModel
 import com.starpiece.docunote.application.viewmodel.ParagraphViewModel
 import com.starpiece.docunote.application.viewmodel.RenderingViewModel
+import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.TextInputViewModel
 import org.koin.android.ext.koin.androidContext
@@ -544,6 +545,23 @@ val viewModelModule = module {
         ShapeViewModel(
             shapeEngine = deps.shapeEngine,
             textEditorEngine = deps.textEditorEngine
+        )
+    }
+
+    /**
+     * ImageViewModel (viewModel scope, EditorDependencies 기반) (DOCUNOTE-22 Stage 5)
+     *
+     * 이미지 모드 상태 머신, SAF 이미지 삽입, 이미지 CRUD를 관리합니다.
+     * ImageEngine 인터페이스에 의존하며, TextEditorEngine에서 현재 Paragraph를 접근합니다.
+     * ContentResolver와 DPI는 Android Context에서 조회합니다.
+     */
+    viewModel { (deps: EditorDependencies) ->
+        val context = androidContext()
+        ImageViewModel(
+            imageEngine = deps.imageEngine,
+            textEditorEngine = deps.textEditorEngine,
+            contentResolver = context.contentResolver,
+            dpi = context.resources.displayMetrics.density * 160f
         )
     }
 
