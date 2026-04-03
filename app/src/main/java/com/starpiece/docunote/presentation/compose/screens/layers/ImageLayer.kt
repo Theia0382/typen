@@ -12,6 +12,7 @@ import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.image.rendering.ImageRenderer
+import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 
 /**
  * ImageLayer Composable - 이미지 편집 핸들 렌더링 레이어 (DOCUNOTE-22 Stage 7)
@@ -79,16 +80,10 @@ fun ImageLayer(
             // ImageRenderer.renderHandles() 내부에서 EMU -> Pixel 변환 후
             // Canvas Transform으로 Content -> Screen 변환합니다.
             if (selectedImageElement != null) {
-                canvas.save()
-                canvas.translate(
-                    -transformState.offsetX * transformState.scale,
-                    -transformState.offsetY * transformState.scale
-                )
-                canvas.scale(transformState.scale, transformState.scale)
-
-                imageRenderer.renderHandles(canvas, selectedImageElement)
-
-                canvas.restore()
+                // DOCUNOTE-114 Stage 4: CanvasTransformHelper 공유 확장 함수 사용
+                CanvasTransformHelper.withViewportTransform(canvas, transformState) {
+                    imageRenderer.renderHandles(canvas, selectedImageElement)
+                }
 
                 if (BuildConfig.DEBUG) {
                     Log.v(
