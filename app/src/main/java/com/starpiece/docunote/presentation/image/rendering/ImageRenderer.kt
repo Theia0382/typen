@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.image.rendering
 
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -9,9 +8,9 @@ import android.util.Log
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.layout.CoordinateSystem
-import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
+import com.starpiece.docunote.presentation.rendering.util.HandleRenderer
 
 /**
  * Canvas 기반 이미지 렌더러
@@ -45,19 +44,6 @@ class ImageRenderer(
 
     companion object {
         private const val TAG = "ImageRenderer"
-
-        /**
-         * 편집 핸들 반경 (픽셀)
-         *
-         * 선택된 이미지의 크기 조절 핸들 시각적 크기입니다.
-         * ShapeRenderer.HANDLE_RADIUS_PX와 동일합니다.
-         */
-        private const val HANDLE_RADIUS_PX = 8f
-
-        /**
-         * 편집 핸들 테두리 두께 (픽셀)
-         */
-        private const val HANDLE_STROKE_WIDTH_PX = 2f
     }
 
     // ========== Paint 풀링 (GC 압력 제거) ==========
@@ -74,29 +60,15 @@ class ImageRenderer(
     }
 
     /**
-     * 편집 핸들 테두리 Paint (고정 스타일)
+     * 편집 핸들 렌더러 (공유 유틸리티)
      *
-     * 선택된 이미지의 핸들 테두리를 파란색 원으로 렌더링합니다.
-     * ShapeRenderer.handlePaint와 동일한 스타일입니다.
-     */
-    private val handlePaint = Paint().apply {
-        isAntiAlias = true
-        color = Color.BLUE
-        style = Paint.Style.STROKE
-        strokeWidth = HANDLE_STROKE_WIDTH_PX
-    }
-
-    /**
-     * 편집 핸들 채우기 Paint (고정 스타일)
+     * 핸들 Paint 풀링과 렌더링 로직을 HandleRenderer에 위임합니다.
+     * ShapeRenderer, ImageRenderer 등 SelectableElement를 렌더링하는 모든 곳에서
+     * 동일한 핸들 스타일을 보장합니다.
      *
-     * 선택된 이미지의 핸들 내부를 흰색으로 채웁니다.
-     * ShapeRenderer.handleFillPaint와 동일한 스타일입니다.
+     * @see HandleRenderer
      */
-    private val handleFillPaint = Paint().apply {
-        isAntiAlias = true
-        color = Color.WHITE
-        style = Paint.Style.FILL
-    }
+    private val handleRenderer = HandleRenderer()
 
     /**
      * 디코딩 실패 시 플레이스홀더 Paint
@@ -220,29 +192,13 @@ class ImageRenderer(
      * 각 핸들은 흰색 채우기 + 파란색 테두리의 원으로 표시됩니다.
      * 핸들 위치는 [ImageElement.getHandlePositions]에서 계산됩니다.
      *
-     * 패턴 참조: [ShapeRenderer.renderHandles][com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer.renderHandles]
+     * DRY: [HandleRenderer]에 위임하여 ShapeRenderer와 동일한 핸들 스타일을 보장합니다.
      *
      * @param canvas Android Canvas (nativeCanvas)
      * @param element 선택된 ImageElement
      */
     fun renderHandles(canvas: Canvas, element: ImageElement) {
-        CanvasTransformHelper.withElementTransform(
-            canvas = canvas,
-            transform = element.transform,
-            boundsEMU = element.bounds,
-            dpi = dpi
-        ) {
-            val handles = element.getHandlePositions()
-            for ((_, point) in handles) {
-                val px = CoordinateSystem.emuToPixel(point.x, dpi)
-                val py = CoordinateSystem.emuToPixel(point.y, dpi)
-
-                // 흰색 채우기 원
-                canvas.drawCircle(px, py, HANDLE_RADIUS_PX, handleFillPaint)
-                // 파란색 테두리 원
-                canvas.drawCircle(px, py, HANDLE_RADIUS_PX, handlePaint)
-            }
-        }
+        handleRenderer.renderHandles(canvas, element, dpi)
     }
 
     // ========== 캐시 위임 ==========
@@ -273,6 +229,7 @@ class ImageRenderer(
      */
     fun cleanup() {
         imageBitmapCache.cleanup()
+        handleRenderer.cleanup()
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "cleanup: resources released")
         }

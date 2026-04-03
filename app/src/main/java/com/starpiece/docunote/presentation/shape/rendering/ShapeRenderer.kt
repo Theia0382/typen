@@ -1,7 +1,6 @@
 package com.starpiece.docunote.presentation.shape.rendering
 
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
@@ -20,6 +19,7 @@ import com.starpiece.docunote.domain.shape.model.LineStyle
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
+import com.starpiece.docunote.presentation.rendering.util.HandleRenderer
 import java.lang.ref.WeakReference
 
 /**
@@ -69,18 +69,6 @@ class ShapeRenderer(private val dpi: Float) {
          * HandwritingRenderer와 동일한 크기입니다.
          */
         private const val PATH_CACHE_SIZE = 100
-
-        /**
-         * 편집 핸들 반경 (픽셀)
-         *
-         * 선택된 도형의 크기 조절 핸들 시각적 크기입니다.
-         */
-        private const val HANDLE_RADIUS_PX = 8f
-
-        /**
-         * 편집 핸들 테두리 두께 (픽셀)
-         */
-        private const val HANDLE_STROKE_WIDTH_PX = 2f
 
         /**
          * 화살표 머리 각도 (라디안)
@@ -141,27 +129,15 @@ class ShapeRenderer(private val dpi: Float) {
     }
 
     /**
-     * 편집 핸들 테두리 Paint (고정 스타일)
+     * 편집 핸들 렌더러 (공유 유틸리티)
      *
-     * 선택된 도형의 핸들 테두리를 파란색 원으로 렌더링합니다.
-     */
-    private val handlePaint = Paint().apply {
-        isAntiAlias = true
-        color = Color.BLUE
-        style = Paint.Style.STROKE
-        strokeWidth = HANDLE_STROKE_WIDTH_PX
-    }
-
-    /**
-     * 편집 핸들 채우기 Paint (고정 스타일)
+     * 핸들 Paint 풀링과 렌더링 로직을 HandleRenderer에 위임합니다.
+     * ShapeRenderer, ImageRenderer 등 SelectableElement를 렌더링하는 모든 곳에서
+     * 동일한 핸들 스타일을 보장합니다.
      *
-     * 선택된 도형의 핸들 내부를 흰색으로 채웁니다.
+     * @see HandleRenderer
      */
-    private val handleFillPaint = Paint().apply {
-        isAntiAlias = true
-        color = Color.WHITE
-        style = Paint.Style.FILL
-    }
+    private val handleRenderer = HandleRenderer()
 
     // ========== 공개 API: 완성된 도형 렌더링 ==========
 
@@ -296,28 +272,13 @@ class ShapeRenderer(private val dpi: Float) {
      * 각 핸들은 흰색 채우기 + 파란색 테두리의 원으로 표시됩니다.
      * 핸들 위치는 ShapeElement.getHandlePositions()에서 계산됩니다.
      *
+     * DRY: [HandleRenderer]에 위임하여 ImageRenderer와 동일한 핸들 스타일을 보장합니다.
+     *
      * @param canvas Android Canvas (nativeCanvas)
      * @param element 선택된 ShapeElement
      */
     fun renderHandles(canvas: Canvas, element: ShapeElement) {
-        // Transform 적용 후 핸들 렌더링 (DRY: CanvasTransformHelper 공유 유틸리티 사용)
-        CanvasTransformHelper.withElementTransform(
-            canvas = canvas,
-            transform = element.transform,
-            boundsEMU = element.geometry.calculateBounds(),
-            dpi = dpi
-        ) {
-            val handles = element.getHandlePositions()
-            for ((_, point) in handles) {
-                val px = CoordinateSystem.emuToPixel(point.x, dpi)
-                val py = CoordinateSystem.emuToPixel(point.y, dpi)
-
-                // 흰색 채우기 원
-                canvas.drawCircle(px, py, HANDLE_RADIUS_PX, handleFillPaint)
-                // 파란색 테두리 원
-                canvas.drawCircle(px, py, HANDLE_RADIUS_PX, handlePaint)
-            }
-        }
+        handleRenderer.renderHandles(canvas, element, dpi)
     }
 
     // ========== 캐시 관리 ==========
@@ -387,6 +348,7 @@ class ShapeRenderer(private val dpi: Float) {
      */
     fun cleanup() {
         clearCache()
+        handleRenderer.cleanup()
         cacheHits = 0
         cacheMisses = 0
         if (BuildConfig.DEBUG) {
