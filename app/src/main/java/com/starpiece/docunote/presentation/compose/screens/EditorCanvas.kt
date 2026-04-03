@@ -54,8 +54,10 @@ import com.starpiece.docunote.presentation.compose.editor.layers.SelectionLayer
 import com.starpiece.docunote.presentation.compose.editor.layers.CursorLayer
 import com.starpiece.docunote.presentation.compose.editor.layers.InkLayer
 import com.starpiece.docunote.presentation.compose.editor.layers.ShapeLayer
+import com.starpiece.docunote.presentation.compose.editor.layers.ImageLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.UnifiedGestureLayer
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
+import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuItem
 import com.starpiece.docunote.domain.layout.ViewportState
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
@@ -107,13 +109,14 @@ import kotlinx.coroutines.flow.StateFlow
  * - 단일 State 시스템
  * - Compose 네이티브 포커스 시스템
  *
- * ## Layer Z-Order (DOCUNOTE-50 Stage 13, DOCUNOTE-21 Stage 10)
+ * ## Layer Z-Order (DOCUNOTE-50 Stage 13, DOCUNOTE-21 Stage 10, DOCUNOTE-22 Stage 7)
  *
  * - Z=-1: BasicTextField (off-screen, IME only)
  * - Z=0: TextLayer (텍스트 렌더링, Composing Text inline 포함)
  * - Z=1: SelectionLayer (선택 영역 하이라이트)
  * - Z=2: InkLayer (손글씨 렌더링)
  * - Z=2.5: ShapeLayer (도형 실시간 프리뷰 + 선택 핸들) (DOCUNOTE-21 Stage 10)
+ * - Z=2.7: ImageLayer (선택된 이미지 편집 핸들) (DOCUNOTE-22 Stage 7)
  * - Z=3: CursorLayer (커서)
  * - Z=5: UnifiedGestureLayer (모든 입력 제스처 처리)
  *
@@ -126,6 +129,7 @@ import kotlinx.coroutines.flow.StateFlow
  * @param paragraphViewModel 단락 관리 ViewModel (SelectionState 제공)
  * @param cursorViewModel 커서 ViewModel (커서 위치 관리)
  * @param shapeViewModel 도형 ViewModel (도형 모드 상태 머신, 실시간 프리뷰, CRUD) (DOCUNOTE-21 Stage 10)
+ * @param imageViewModel 이미지 ViewModel (이미지 삽입, 선택, 변환) (DOCUNOTE-22 Stage 7)
  * @param inputMode 현재 입력 모드 (EditorScreen에서 전달, Required)
  * @param onCut Cut 액션 콜백
  * @param onCopy Copy 액션 콜백
@@ -148,6 +152,7 @@ fun EditorCanvas(
     paragraphViewModel: ParagraphViewModel,
     cursorViewModel: CursorViewModel,
     shapeViewModel: ShapeViewModel,
+    imageViewModel: ImageViewModel,
     inputMode: com.starpiece.docunote.presentation.input.InputMode,
     onCut: () -> Unit,
     onCopy: () -> Unit,
@@ -170,6 +175,9 @@ fun EditorCanvas(
     val liveShapeState by shapeViewModel.liveShapeState.collectAsState()
     val selectedShapeElement by shapeViewModel.selectedShapeElement.collectAsState()
 
+    // DOCUNOTE-22 Stage 7: ImageViewModel State 수집 (ImageLayer용)
+    val selectedImageElement by imageViewModel.selectedImageElement.collectAsState()
+
     // DOCUNOTE-112: 선택된 도형 이동/크기 변경/회전 제스처 상태 추적
     // TextInput 모드에서 도형 선택 상태의 드래그를 텍스트 선택 대신 도형 조작으로 라우팅합니다.
     // shapeDragMode: 현재 도형 드래그 종류 (None/Move/Resize/Rotate)
@@ -178,6 +186,14 @@ fun EditorCanvas(
     var shapeDragMode by remember { mutableStateOf(ShapeDragMode.NONE) }
     var shapeDragHandle by remember { mutableStateOf<com.starpiece.docunote.domain.layout.model.HandlePosition?>(null) }
     var previousDragEMU by remember { mutableStateOf<com.starpiece.docunote.domain.layout.model.PointEMU?>(null) }
+
+    // DOCUNOTE-22 Stage 7: 이미지 드래그 상태 추적 (도형 드래그와 동일 패턴)
+    // imageDragMode: 현재 이미지 드래그 종류 (None/Move/Resize/Rotate)
+    // imageDragHandle: 리사이즈/회전 시 드래그 중인 핸들 위치
+    // previousImageDragEMU: delta 계산용 이전 드래그 위치 (EMU)
+    var imageDragMode by remember { mutableStateOf(ImageDragMode.NONE) }
+    var imageDragHandle by remember { mutableStateOf<com.starpiece.docunote.domain.layout.model.HandlePosition?>(null) }
+    var previousImageDragEMU by remember { mutableStateOf<com.starpiece.docunote.domain.layout.model.PointEMU?>(null) }
 
     // Stage 51: PaintPool 생성 (ComposingTextLayer와 Document TextLayer의 SSoT)
     val context = LocalContext.current
@@ -375,6 +391,91 @@ fun EditorCanvas(
         )
     }
 
+    // DOCUNOTE-22 Stage 7 DRY: 이미지 Context Menu 아이템 빌더
+    val buildImageContextMenuItems: () -> List<ContextMenuItem> = {
+        listOf(
+            ContextMenuItem(
+                id = "image_delete",
+                title = "이미지 삭제",
+                isEnabled = true,
+                action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Delete
+            )
+        )
+    }
+
+    /**
+     * 이미지 드래그 처리: 선택된 이미지의 이동/리사이즈/회전 (DOCUNOTE-22 Stage 7)
+     *
+     * handleShapeDrag()와 동일한 패턴으로, 이미지 선택 상태에서의 드래그를 처리합니다.
+     * 이미지는 종횡비를 유지하는 리사이즈가 기본 동작입니다.
+     *
+     * @param contentX Content 좌표 X (Pixel)
+     * @param contentY Content 좌표 Y (Pixel)
+     * @return true: 이미지가 드래그를 처리함, false: 다음 핸들러로 폴백
+     */
+    fun handleImageDrag(contentX: Float, contentY: Float): Boolean {
+        val currentSelectedImage = selectedImageElement ?: return false
+
+        val currentEmuX = CoordinateSystem.pixelToEMU(contentX, dpi).toInt()
+        val currentEmuY = CoordinateSystem.pixelToEMU(contentY, dpi).toInt()
+        val currentEMU = com.starpiece.docunote.domain.layout.model.PointEMU(currentEmuX, currentEmuY)
+
+        // 첫 번째 드래그 이벤트: 드래그 시작점으로 조작 모드 결정
+        if (imageDragMode == ImageDragMode.NONE) {
+            val hitHandle = currentSelectedImage.getHandleAt(currentEmuX, currentEmuY)
+
+            when {
+                hitHandle == com.starpiece.docunote.domain.layout.model.HandlePosition.ROTATION -> {
+                    imageDragMode = ImageDragMode.ROTATE
+                    imageDragHandle = hitHandle
+                    previousImageDragEMU = currentEMU
+                }
+                hitHandle != null -> {
+                    imageDragMode = ImageDragMode.RESIZE
+                    imageDragHandle = hitHandle
+                    previousImageDragEMU = currentEMU
+                }
+                currentSelectedImage.containsPoint(currentEmuX, currentEmuY) -> {
+                    imageDragMode = ImageDragMode.MOVE
+                    previousImageDragEMU = currentEMU
+                }
+                else -> {
+                    // 이미지 외부: 선택 해제, 다음 핸들러로 폴백
+                    imageViewModel.deselectImage()
+                    imageDragMode = ImageDragMode.NONE
+                    return false
+                }
+            }
+        }
+
+        // 이미지 조작 실행
+        val prevEMU = previousImageDragEMU ?: return false
+        val deltaX = currentEmuX - prevEMU.x
+        val deltaY = currentEmuY - prevEMU.y
+        previousImageDragEMU = currentEMU
+
+        when (imageDragMode) {
+            ImageDragMode.MOVE -> imageViewModel.moveSelectedImage(deltaX, deltaY)
+            ImageDragMode.RESIZE -> {
+                imageDragHandle?.let { imageViewModel.resizeSelectedImage(it, deltaX, deltaY) }
+            }
+            ImageDragMode.ROTATE -> {
+                val bounds = currentSelectedImage.bounds
+                val centerX = (bounds.left + bounds.right).toDouble() / 2 + currentSelectedImage.transform.offsetX
+                val centerY = (bounds.top + bounds.bottom).toDouble() / 2 + currentSelectedImage.transform.offsetY
+                val prevAngle = kotlin.math.atan2(prevEMU.y - centerY, prevEMU.x - centerX)
+                val currAngle = kotlin.math.atan2(currentEmuY - centerY, currentEmuX - centerX)
+                imageViewModel.rotateSelectedImage(Math.toDegrees(currAngle - prevAngle).toFloat())
+            }
+            ImageDragMode.NONE -> { /* 발생하지 않음 */ }
+        }
+
+        // 캐시 무효화 + 재렌더링
+        editorDependencies.imageRenderer.invalidateCache(currentSelectedImage.id)
+        renderingViewModel.triggerRender()
+        return true
+    }
+
     /**
      * 도형 드래그 처리: 선택된 도형의 이동/리사이즈/회전
      *
@@ -492,6 +593,10 @@ fun EditorCanvas(
                                     shapeViewModel.deleteSelectedShape()
                                     renderingViewModel.triggerRender()
                                 }
+                                "이미지 삭제" -> {
+                                    imageViewModel.deleteSelectedImage()
+                                    renderingViewModel.triggerRender()
+                                }
                             }
                             onDismissContextMenu()
                         },
@@ -571,6 +676,17 @@ fun EditorCanvas(
             shapeRenderer = editorDependencies.shapeRenderer,
             transformState = transformState,
             modifier = Modifier.fillMaxSize().zIndex(2.5f)
+        )
+
+        // DOCUNOTE-22 Stage 7: Z-Order 2.7 - ImageLayer (선택된 이미지의 편집 핸들)
+        // ShapeLayer(Z=2.5) 위, CursorLayer(Z=3) 아래에 배치합니다.
+        // selectedImageElement: 선택된 이미지의 편집 핸들(바운딩 박스, 리사이즈 핸들)
+        // imageRenderer: EditorDependencies에서 주입받은 이미지 렌더러
+        ImageLayer(
+            selectedImageElement = selectedImageElement,
+            imageRenderer = editorDependencies.imageRenderer,
+            transformState = transformState,
+            modifier = Modifier.fillMaxSize().zIndex(2.7f)
         )
 
         // Task 5.1: Z-Order 3 - CursorLayer (커서)
@@ -771,37 +887,59 @@ fun EditorCanvas(
                     Log.d("EditorCanvas", "[Stage 12] onTextTap: screen=$offset, content=($contentX, $contentY), scale=${transformState.scale}")
                 }
 
-                // DOCUNOTE-112: TextInput 모드에서 도형 히트 테스트 우선 수행
-                // Content(Pixel) -> EMU 변환 후 도형 히트 테스트
+                // DOCUNOTE-22 Stage 7 + DOCUNOTE-112: TextInput 모드에서 히트 테스트 순서
+                // 1. 이미지 히트 테스트 (최상위 레이어)
+                // 2. 도형 히트 테스트
+                // 3. 텍스트 커서 처리
                 val tapEmuX = CoordinateSystem.pixelToEMU(contentX, dpi).toInt()
                 val tapEmuY = CoordinateSystem.pixelToEMU(contentY, dpi).toInt()
-                val hitShapeId = shapeViewModel.hitTest(tapEmuX, tapEmuY)
 
-                if (hitShapeId != null) {
-                    // 도형 히트: 도형 선택 (핸들 표시), 텍스트 커서 처리 스킵
-                    shapeViewModel.selectShape(hitShapeId)
-                    if (BuildConfig.DEBUG) {
-                        Log.d("EditorCanvas", "[DOCUNOTE-112] Shape hit in TextInput mode: shapeId=$hitShapeId, emu=($tapEmuX, $tapEmuY)")
-                    }
-                } else {
-                    // 도형 미히트: 선택된 도형이 있으면 해제, 기존 텍스트 커서 처리 진행
+                // 1. 이미지 히트 테스트 (DOCUNOTE-22 Stage 7)
+                val hitImage = imageViewModel.findImageAt(tapEmuX, tapEmuY)
+                if (hitImage != null) {
+                    // 이미지 히트: 이미지 선택, 도형/텍스트 처리 스킵
+                    // 기존 도형 선택이 있으면 해제
                     if (shapeViewModel.selectedShapeId.value != null) {
                         shapeViewModel.deselectShape()
-                        if (BuildConfig.DEBUG) {
-                            Log.d("EditorCanvas", "[DOCUNOTE-112] Shape deselected in TextInput mode")
-                        }
+                    }
+                    imageViewModel.selectImage(hitImage.id)
+                    if (BuildConfig.DEBUG) {
+                        Log.d("EditorCanvas", "[DOCUNOTE-22] Image hit in TextInput mode: imageId=${hitImage.id}, emu=($tapEmuX, $tapEmuY)")
+                    }
+                } else {
+                    // 이미지 미히트: 선택된 이미지가 있으면 해제
+                    if (imageViewModel.selectedImageId.value != null) {
+                        imageViewModel.deselectImage()
                     }
 
-                    // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
-                    // 이미 screenToContent()로 변환되었으므로, hitTest 내부에서 재변환 방지
-                    cursorViewModel.setCursorByScreenTouch(
-                        screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
-                        screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
-                        viewportState = cachedViewportState,
-                        isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
-                    )
-                    focusRequester.requestFocus()
-                    keyboardController?.show()  // Stage 25: IME 표시 보장 (줌/패닝 후에도 동작)
+                    // 2. 도형 히트 테스트 (DOCUNOTE-112)
+                    val hitShapeId = shapeViewModel.hitTest(tapEmuX, tapEmuY)
+                    if (hitShapeId != null) {
+                        // 도형 히트: 도형 선택 (핸들 표시), 텍스트 커서 처리 스킵
+                        shapeViewModel.selectShape(hitShapeId)
+                        if (BuildConfig.DEBUG) {
+                            Log.d("EditorCanvas", "[DOCUNOTE-112] Shape hit in TextInput mode: shapeId=$hitShapeId, emu=($tapEmuX, $tapEmuY)")
+                        }
+                    } else {
+                        // 도형 미히트: 선택된 도형이 있으면 해제, 기존 텍스트 커서 처리 진행
+                        if (shapeViewModel.selectedShapeId.value != null) {
+                            shapeViewModel.deselectShape()
+                            if (BuildConfig.DEBUG) {
+                                Log.d("EditorCanvas", "[DOCUNOTE-112] Shape deselected in TextInput mode")
+                            }
+                        }
+
+                        // 3. 텍스트 커서 처리
+                        // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
+                        cursorViewModel.setCursorByScreenTouch(
+                            screenX = contentX,
+                            screenY = contentY,
+                            viewportState = cachedViewportState,
+                            isContentCoordinate = true
+                        )
+                        focusRequester.requestFocus()
+                        keyboardController?.show()
+                    }
                 }
             },
             onTextLongPress = { offset ->
@@ -812,38 +950,67 @@ fun EditorCanvas(
                     Log.d("EditorCanvas", "[Stage 12] onTextLongPress: screen=$offset, content=($contentX, $contentY), scale=${transformState.scale}")
                 }
 
-                // DOCUNOTE-112: 도형 선택 상태에서 도형/핸들 위에서의 Long Press는
-                // 텍스트 선택을 시작하지 않음 (후속 드래그가 도형 조작에 사용됨)
-                val longPressShape = selectedShapeElement
-                val skipTextSelection = if (longPressShape != null) {
-                    val lpEmuX = CoordinateSystem.pixelToEMU(contentX, dpi).toInt()
-                    val lpEmuY = CoordinateSystem.pixelToEMU(contentY, dpi).toInt()
-                    val onHandle = longPressShape.getHandleAt(lpEmuX, lpEmuY) != null
-                    val onBody = longPressShape.containsPoint(lpEmuX, lpEmuY)
-                    if (onHandle || onBody) {
+                // DOCUNOTE-22 Stage 7 + DOCUNOTE-112: Long Press 히트 테스트 순서
+                // 1. 이미지 (선택됨 → Context Menu, 미선택 → 선택 + Context Menu)
+                // 2. 도형 (선택됨 → Context Menu, 미선택 → 선택 + Context Menu)
+                // 3. 텍스트 선택 시작
+                val lpEmuX = CoordinateSystem.pixelToEMU(contentX, dpi).toInt()
+                val lpEmuY = CoordinateSystem.pixelToEMU(contentY, dpi).toInt()
+
+                // 1. 이미지 Long Press 처리 (DOCUNOTE-22 Stage 7)
+                val longPressImage = selectedImageElement
+                val skipByImage = if (longPressImage != null) {
+                    val onImageHandle = longPressImage.getHandleAt(lpEmuX, lpEmuY) != null
+                    val onImageBody = longPressImage.containsPoint(lpEmuX, lpEmuY)
+                    if (onImageHandle || onImageBody) {
                         if (BuildConfig.DEBUG) {
-                            Log.d("EditorCanvas", "[DOCUNOTE-112] LongPress on selected shape (handle=$onHandle, body=$onBody), showing context menu")
+                            Log.d("EditorCanvas", "[DOCUNOTE-22] LongPress on selected image (handle=$onImageHandle, body=$onImageBody), showing context menu")
                         }
-                        // 도형 Long Press → Context Menu 표시
-                        onShowContextMenu(offset, buildShapeContextMenuItems())
+                        onShowContextMenu(offset, buildImageContextMenuItems())
                         true
                     } else {
                         false
                     }
                 } else {
-                    // 미선택 상태: 도형 위 Long Press → 선택 + Context Menu
-                    val lpEmuX = CoordinateSystem.pixelToEMU(contentX, dpi).toInt()
-                    val lpEmuY = CoordinateSystem.pixelToEMU(contentY, dpi).toInt()
-                    val hitShapeId = shapeViewModel.hitTest(lpEmuX, lpEmuY)
-                    if (hitShapeId != null) {
-                        shapeViewModel.selectShape(hitShapeId)
-                        onShowContextMenu(offset, buildShapeContextMenuItems())
+                    // 미선택 상태: 이미지 위 Long Press → 선택 + Context Menu
+                    val hitImage = imageViewModel.findImageAt(lpEmuX, lpEmuY)
+                    if (hitImage != null) {
+                        imageViewModel.selectImage(hitImage.id)
+                        onShowContextMenu(offset, buildImageContextMenuItems())
                         true
                     } else {
                         false
                     }
                 }
 
+                // 2. 도형 Long Press 처리 (DOCUNOTE-112)
+                val skipTextSelection = skipByImage || run {
+                    val longPressShape = selectedShapeElement
+                    if (longPressShape != null) {
+                        val onHandle = longPressShape.getHandleAt(lpEmuX, lpEmuY) != null
+                        val onBody = longPressShape.containsPoint(lpEmuX, lpEmuY)
+                        if (onHandle || onBody) {
+                            if (BuildConfig.DEBUG) {
+                                Log.d("EditorCanvas", "[DOCUNOTE-112] LongPress on selected shape (handle=$onHandle, body=$onBody), showing context menu")
+                            }
+                            onShowContextMenu(offset, buildShapeContextMenuItems())
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        val hitShapeId = shapeViewModel.hitTest(lpEmuX, lpEmuY)
+                        if (hitShapeId != null) {
+                            shapeViewModel.selectShape(hitShapeId)
+                            onShowContextMenu(offset, buildShapeContextMenuItems())
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                }
+
+                // 3. 텍스트 선택 시작
                 if (!skipTextSelection) {
                     // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
                     paragraphViewModel.startSelection(
@@ -863,18 +1030,25 @@ fun EditorCanvas(
                     Log.d("EditorCanvas", "[Stage 12] onTextDrag: screen=$offset, content=($contentX, $contentY), scale=${transformState.scale}")
                 }
 
-                // DOCUNOTE-112: 도형 드래그 우선 처리, 미처리 시 텍스트 선택 폴백
-                val handledByShape = handleShapeDrag(contentX, contentY)
+                // DOCUNOTE-22 Stage 7 + DOCUNOTE-112: 드래그 우선순위
+                // 1. 이미지 드래그 (선택된 이미지가 있는 경우)
+                // 2. 도형 드래그 (선택된 도형이 있는 경우)
+                // 3. 텍스트 선택 (기본 동작)
+                val handledByImage = handleImageDrag(contentX, contentY)
 
-                if (!handledByShape) {
-                    // 기존 텍스트 선택 동작
-                    paragraphViewModel.updateSelection(
-                        screenX = contentX,
-                        screenY = contentY,
-                        positionCalculator = editorDependencies.positionCalculator,
-                        viewportState = cachedViewportState,
-                        isContentCoordinate = true
-                    )
+                if (!handledByImage) {
+                    val handledByShape = handleShapeDrag(contentX, contentY)
+
+                    if (!handledByShape) {
+                        // 기존 텍스트 선택 동작
+                        paragraphViewModel.updateSelection(
+                            screenX = contentX,
+                            screenY = contentY,
+                            positionCalculator = editorDependencies.positionCalculator,
+                            viewportState = cachedViewportState,
+                            isContentCoordinate = true
+                        )
+                    }
                 }
             },
             onTextDragEnd = {
@@ -882,8 +1056,19 @@ fun EditorCanvas(
                     Log.d("EditorCanvas", "[Stage 13] onTextDragEnd")
                 }
 
+                // DOCUNOTE-22 Stage 7: 이미지 드래그 종료 처리
+                if (imageDragMode != ImageDragMode.NONE) {
+                    if (BuildConfig.DEBUG) {
+                        Log.d("EditorCanvas", "[DOCUNOTE-22] Image drag ended: mode=$imageDragMode")
+                    }
+                    imageDragMode = ImageDragMode.NONE
+                    imageDragHandle = null
+                    previousImageDragEMU = null
+                    imageViewModel.finishTransform()
+                    renderingViewModel.triggerRender()
+                }
                 // DOCUNOTE-112: 도형 드래그 종료 처리
-                if (shapeDragMode != ShapeDragMode.NONE) {
+                else if (shapeDragMode != ShapeDragMode.NONE) {
                     if (BuildConfig.DEBUG) {
                         Log.d("EditorCanvas", "[DOCUNOTE-112] Shape drag ended: mode=$shapeDragMode")
                     }
@@ -1102,6 +1287,7 @@ fun EditorCanvas(
             Log.d("EditorCanvas", "  - SelectionLayer: zIndex=1f (선택 영역 하이라이트)")
             Log.d("EditorCanvas", "  - InkLayer: zIndex=2f (손글씨 렌더링)")
             Log.d("EditorCanvas", "  - ShapeLayer: zIndex=2.5f (도형 프리뷰/핸들, liveShape=${liveShapeState != null}, selected=${selectedShapeElement != null})")
+            Log.d("EditorCanvas", "  - ImageLayer: zIndex=2.7f (이미지 핸들, selected=${selectedImageElement != null})")
             Log.d("EditorCanvas", "  - CursorLayer: zIndex=3f (커서)")
             Log.d("EditorCanvas", "  - UnifiedGestureLayer: zIndex=5f (모든 입력 제스처 처리, InputMode=$inputMode)")
         }
@@ -1137,6 +1323,26 @@ private enum class ShapeDragMode {
     /** 리사이즈 핸들 드래그 — resizeSelectedShape */
     RESIZE,
     /** 회전 핸들 드래그 — rotateSelectedShape */
+    ROTATE
+}
+
+/**
+ * 선택된 이미지의 드래그 조작 모드 (DOCUNOTE-22 Stage 7)
+ *
+ * [ShapeDragMode]와 동일한 패턴으로, TextInput 모드에서 이미지가 선택된 상태의
+ * 드래그를 분류합니다. 드래그 시작점이 핸들 위인지, 이미지 본체 위인지,
+ * 또는 이미지 외부인지에 따라 다른 조작 모드로 전환됩니다.
+ *
+ * @see EditorCanvas onTextDrag 콜백에서 imageDragMode로 사용
+ */
+private enum class ImageDragMode {
+    /** 이미지 조작 없음 (다음 핸들러로 폴백) */
+    NONE,
+    /** 이미지 본체 드래그 — moveSelectedImage */
+    MOVE,
+    /** 리사이즈 핸들 드래그 — resizeSelectedImage (종횡비 유지) */
+    RESIZE,
+    /** 회전 핸들 드래그 — rotateSelectedImage */
     ROTATE
 }
 
