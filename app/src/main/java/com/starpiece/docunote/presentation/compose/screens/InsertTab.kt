@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -21,10 +22,13 @@ import androidx.compose.material.icons.filled.ChangeHistory
 import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.CropSquare
 import androidx.compose.material.icons.filled.HorizontalRule
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -118,6 +122,7 @@ object ShapeColors {
  * @param currentShapeStyle 현재 도형 스타일 (선 + 채우기)
  * @param onShapeTypeChanged 도형 타입 변경 콜백
  * @param onShapeStyleChanged 도형 스타일 변경 콜백
+ * @param onImageInsertRequested 이미지 삽입 요청 콜백 (SAF 갤러리 열기, DOCUNOTE-22 Stage 6)
  * @param modifier Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -128,6 +133,7 @@ fun InsertTab(
     currentShapeStyle: ShapeStyle,
     onShapeTypeChanged: (ShapeType) -> Unit,
     onShapeStyleChanged: (ShapeStyle) -> Unit,
+    onImageInsertRequested: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -136,6 +142,29 @@ fun InsertTab(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // ===== 이미지 삽입 섹션 (DOCUNOTE-22 Stage 6) =====
+        Text(
+            text = "이미지",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        OutlinedButton(
+            onClick = onImageInsertRequested,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(
+                imageVector = Icons.Default.Image,
+                contentDescription = "이미지 삽입",
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("갤러리에서 선택")
+        }
+
+        // ===== 구분선 =====
+        HorizontalDivider()
+
         // ===== Section 1: 도형 타입 선택 (FlowRow 3x2 그리드) =====
         Text(
             text = "도형 타입",

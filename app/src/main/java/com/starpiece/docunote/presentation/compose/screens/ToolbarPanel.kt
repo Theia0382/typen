@@ -71,6 +71,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * @param currentShapeStyle 현재 도형 스타일 (INSERT 탭용, DOCUNOTE-112)
  * @param onShapeTypeChanged 도형 타입 변경 콜백 (INSERT 탭용, DOCUNOTE-112)
  * @param onShapeStyleChanged 도형 스타일 변경 콜백 (INSERT 탭용, DOCUNOTE-112)
+ * @param onImageInsertRequested 이미지 삽입 요청 콜백 (INSERT 탭용, DOCUNOTE-22)
  * @param modifier Modifier
  *
  * @see com.starpiece.docunote.ui.editor.EditorScreen InputMode State 소유자
@@ -93,6 +94,7 @@ fun ToolbarPanel(
     currentShapeStyle: ShapeStyle = ShapeStyle.DEFAULT,
     onShapeTypeChanged: (ShapeType) -> Unit = {},
     onShapeStyleChanged: (ShapeStyle) -> Unit = {},
+    onImageInsertRequested: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // Stage 5: Recomposition 추적
@@ -165,6 +167,7 @@ fun ToolbarPanel(
                 currentShapeStyle = currentShapeStyle,
                 onShapeTypeChanged = onShapeTypeChanged,
                 onShapeStyleChanged = onShapeStyleChanged,
+                onImageInsertRequested = onImageInsertRequested,
                 modifier = Modifier.fillMaxWidth()
             )
             3 -> LayoutTab(modifier = Modifier.fillMaxWidth())
