@@ -3,6 +3,8 @@ package com.starpiece.docunote.domain.image
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.findElementIndex
+import com.starpiece.docunote.domain.document.model.iterateElements
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 
 /**
@@ -65,7 +67,7 @@ class ImageEngineImpl(
     // ========== 조회 ==========
 
     override fun getImage(imageId: String): ImageElement? {
-        return iterateAllImages().find { it.id == imageId }
+        return document.iterateElements<ImageElement>().find { it.id == imageId }
     }
 
     override fun getImagesInParagraph(paragraph: Paragraph): List<ImageElement> {
@@ -77,7 +79,7 @@ class ImageEngineImpl(
     override fun applyTransform(imageId: String, transform: ElementTransform): Boolean {
         val image = getImage(imageId) ?: return false
         val parent = image.parentParagraph ?: return false
-        val index = findElementIndex(parent, imageId) ?: return false
+        val index = parent.findElementIndex(imageId) ?: return false
 
         // 기존 transform과 새 transform을 결합
         val combined = image.transform.combine(transform)
@@ -103,44 +105,8 @@ class ImageEngineImpl(
 
     override fun findImageAt(x: Int, y: Int): ImageElement? {
         // 역순 순회: 나중에 추가된 이미지가 Z-order 상위이므로 우선 반환
-        return iterateAllImages()
+        return document.iterateElements<ImageElement>()
             .filter { it.containsPoint(x, y) }
             .lastOrNull()
-    }
-
-    // ========== Private ==========
-
-    /**
-     * Document 전체의 ImageElement를 순회하는 Sequence
-     *
-     * 패턴 참조: ShapeEngineImpl.iterateAllShapes()
-     */
-    private fun iterateAllImages(): Sequence<ImageElement> = sequence {
-        document.sections.forEach { section ->
-            section.paragraphs.forEach { paragraph ->
-                paragraph.elements.forEach { element ->
-                    if (element is ImageElement) {
-                        yield(element)
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * Paragraph 내에서 특정 ID를 가진 요소의 인덱스를 찾습니다.
-     *
-     * data class 교체 패턴에서 원본 요소를 제거하고 같은 위치에
-     * 새 요소를 삽입하기 위해 인덱스가 필요합니다.
-     *
-     * 패턴 참조: ShapeEngineImpl.findElementIndex()
-     *
-     * @param paragraph 대상 Paragraph
-     * @param imageId 검색할 이미지 ID
-     * @return 요소 인덱스, 찾지 못하면 null
-     */
-    private fun findElementIndex(paragraph: Paragraph, imageId: String): Int? {
-        val index = paragraph.elements.indexOfFirst { it.id == imageId }
-        return if (index >= 0) index else null
     }
 }

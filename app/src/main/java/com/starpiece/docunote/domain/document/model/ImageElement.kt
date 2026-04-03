@@ -175,18 +175,13 @@ data class ImageElement(
     /**
      * 터치 좌표를 원본 이미지 공간으로 역변환
      *
-     * ElementTransform.inverseApply()에 위임합니다.
+     * ElementTransform.inverseApplyWithBounds()에 위임합니다.
      * pivot은 bounds의 중심점을 사용합니다.
      *
      * 패턴 참조: ShapeElement.inverseTransformPoint()
      */
     private fun inverseTransformPoint(x: Int, y: Int): PointEMU {
-        if (transform.isIdentity()) return PointEMU(x, y)
-        return transform.inverseApply(
-            point = PointEMU(x, y),
-            pivotX = bounds.centerX,
-            pivotY = bounds.centerY
-        )
+        return transform.inverseApplyWithBounds(PointEMU(x, y), bounds)
     }
 
     companion object {

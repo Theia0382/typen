@@ -189,18 +189,11 @@ data class ShapeElement(
     /**
      * 터치 좌표를 원본 geometry 공간으로 역변환
      *
-     * ElementTransform.inverseApply()에 위임합니다.
+     * ElementTransform.inverseApplyWithBounds()에 위임합니다.
      * pivot은 geometry의 바운딩 박스 중심을 사용합니다.
      */
     private fun inverseTransformPoint(x: Int, y: Int): PointEMU {
-        if (transform.isIdentity()) return PointEMU(x, y)
-
-        val geoBounds = geometry.calculateBounds()
-        return transform.inverseApply(
-            point = PointEMU(x, y),
-            pivotX = geoBounds.centerX,
-            pivotY = geoBounds.centerY
-        )
+        return transform.inverseApplyWithBounds(PointEMU(x, y), geometry.calculateBounds())
     }
 
     /**
