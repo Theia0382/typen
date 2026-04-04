@@ -138,7 +138,7 @@ class ImageViewModel(
      *
      * @param contentUri SAF에서 반환된 Content URI
      */
-    fun insertImage(contentUri: Uri) {
+    fun insertImage(contentUri: Uri, onComplete: () -> Unit = {}) {
         if (_imageMode.value != ImageMode.IDLE) {
             Log.w(TAG, "insertImage() ignored: mode=${_imageMode.value}")
             return
@@ -175,6 +175,7 @@ class ImageViewModel(
                 Log.e(TAG, "Image insertion failed", e)
             } finally {
                 _imageMode.value = ImageMode.IDLE
+                onComplete()
             }
         }
     }

@@ -183,9 +183,10 @@ fun EditorScreen(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         uri?.let {
-            imageViewModel.insertImage(it)
-            // 이미지 삽입 후 렌더링 트리거
-            renderingViewModel.triggerRender()
+            imageViewModel.insertImage(it) {
+                // 이미지 삽입 완료 후 렌더링 트리거 (비동기 완료 콜백)
+                renderingViewModel.triggerRender()
+            }
             if (BuildConfig.DEBUG) {
                 Log.d("EditorScreen", "[DOCUNOTE-22] Image selected from SAF: $it")
             }
