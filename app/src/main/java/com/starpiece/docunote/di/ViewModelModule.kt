@@ -11,6 +11,8 @@ import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.editor.TextEditorEngineImpl
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.handwriting.StrokeEngineImpl
+import com.starpiece.docunote.domain.image.ImageEngine
+import com.starpiece.docunote.domain.image.ImageEngineImpl
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.PositionCalculator
@@ -18,6 +20,8 @@ import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.shape.ShapeEngine
 import com.starpiece.docunote.domain.shape.ShapeEngineImpl
 import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
+import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
+import com.starpiece.docunote.presentation.image.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.PaintPool
@@ -29,6 +33,7 @@ import com.starpiece.docunote.application.viewmodel.CursorViewModel
 import com.starpiece.docunote.application.viewmodel.FormattingViewModel
 import com.starpiece.docunote.application.viewmodel.ParagraphViewModel
 import com.starpiece.docunote.application.viewmodel.RenderingViewModel
+import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.TextInputViewModel
 import org.koin.android.ext.koin.androidContext
@@ -238,24 +243,74 @@ val viewModelModule = module {
     }
 
     /**
+     * ImageEngine Factory (DOCUNOTE-22 Stage 4)
+     *
+     * 이미지 CRUD 엔진입니다.
+     * Document를 순회하여 ImageElement를 관리합니다.
+     * 패턴 참조: ShapeEngine Factory
+     *
+     * @param document Document 인스턴스
+     */
+    factory<ImageEngine> { (document: Document) ->
+        ImageEngineImpl(document)
+    }
+
+    /**
+     * ImageBitmapCache Singleton (DOCUNOTE-22 Stage 4)
+     *
+     * Base64 -> Bitmap 디코딩 + LRU 캐시입니다.
+     * 모든 ImageRenderer가 동일한 캐시 인스턴스를 공유합니다.
+     * Document 변경 시에도 캐시된 Bitmap을 재활용할 수 있습니다.
+     */
+    single {
+        ImageBitmapCache()
+    }
+
+    /**
+     * ImageRenderer Factory (DOCUNOTE-22 Stage 4)
+     *
+     * 이미지 렌더링을 담당합니다.
+     * RenderingPipeline에서 완성된 이미지 렌더링에 사용됩니다.
+     * 패턴 참조: ShapeRenderer Factory
+     *
+     * @param imageBitmapCache ImageBitmapCache 인스턴스
+     * @param dpi DPI 값
+     */
+    factory { (imageBitmapCache: ImageBitmapCache, dpi: Float) ->
+        ImageRenderer(imageBitmapCache, dpi)
+    }
+
+    /**
      * RenderingPipeline Factory
      *
      * 렌더링 파이프라인입니다.
      * DOCUNOTE-21 Stage 8: shapeRenderer 파라미터 추가
+     * DOCUNOTE-22 Stage 4: imageRenderer 파라미터 추가
      *
      * @param positionCalculator PositionCalculator 인스턴스
      * @param textRenderer TextRenderer 인스턴스
      * @param handwritingRenderer HandwritingRenderer 인스턴스
      * @param paintPool PaintPool 인스턴스 (DOCUNOTE-41 Stage 6)
      * @param shapeRenderer ShapeRenderer 인스턴스 (DOCUNOTE-21 Stage 8)
+     * @param imageRenderer ImageRenderer 인스턴스 (DOCUNOTE-22 Stage 4)
      */
-    factory { (positionCalculator: PositionCalculator, textRenderer: TextRenderer, handwritingRenderer: HandwritingRenderer, paintPool: PaintPool, shapeRenderer: ShapeRenderer) ->
+    factory { params ->
+        // Koin ParametersHolder는 destructuring을 component1~component5까지만 지원합니다.
+        // 6개 파라미터를 넘기기 위해 인덱스 접근 방식을 사용합니다.
+        val positionCalculator: PositionCalculator = params[0]
+        val textRenderer: TextRenderer = params[1]
+        val handwritingRenderer: HandwritingRenderer = params[2]
+        val paintPool: PaintPool = params[3]
+        val shapeRenderer: ShapeRenderer = params[4]
+        val imageRenderer: ImageRenderer = params[5]
+
         RenderingPipeline(
             positionCalculator = positionCalculator,
             textRenderer = textRenderer,
             handwritingRenderer = handwritingRenderer,
             paintPool = paintPool,  // DOCUNOTE-41: SelectionRenderer용 PaintPool 주입
-            shapeRenderer = shapeRenderer  // DOCUNOTE-21: 도형 렌더러 주입
+            shapeRenderer = shapeRenderer,  // DOCUNOTE-21: 도형 렌더러 주입
+            imageRenderer = imageRenderer  // DOCUNOTE-22: 이미지 렌더러 주입
         )
     }
 
@@ -382,11 +437,14 @@ val viewModelModule = module {
         val textEditorEngine: TextEditorEngine = get { parametersOf(document, positionCalculator, layoutEngine) }
         val strokeEngine: StrokeEngine = get { parametersOf(document) }
         val shapeEngine: ShapeEngine = get { parametersOf(document) }  // DOCUNOTE-21 Stage 8: 도형 엔진
+        val imageEngine: ImageEngine = get { parametersOf(document) }  // DOCUNOTE-22 Stage 4: 이미지 엔진
         val selectionManager: SelectionManager = get { parametersOf(textEditorEngine, layoutEngine) }
         val cursorManager: CursorManager = get()
         val handwritingRenderer: HandwritingRenderer = get { parametersOf(dpi) }
         val shapeRenderer: ShapeRenderer = get { parametersOf(dpi) }  // DOCUNOTE-21 Stage 8: 도형 렌더러
-        val renderingPipeline: RenderingPipeline = get { parametersOf(positionCalculator, textRenderer, handwritingRenderer, paintPool, shapeRenderer) }  // DOCUNOTE-21: shapeRenderer 추가
+        val imageBitmapCache: ImageBitmapCache = get()  // DOCUNOTE-22 Stage 4: Bitmap 캐시 (singleton)
+        val imageRenderer: ImageRenderer = get { parametersOf(imageBitmapCache, dpi) }  // DOCUNOTE-22 Stage 4: 이미지 렌더러
+        val renderingPipeline: RenderingPipeline = get { parametersOf(positionCalculator, textRenderer, handwritingRenderer, paintPool, shapeRenderer, imageRenderer) }  // DOCUNOTE-22: imageRenderer 추가
 
         // 초기 레이아웃 계산
         layoutEngine.calculateLayout(document)
@@ -401,10 +459,12 @@ val viewModelModule = module {
             textEditorEngine = textEditorEngine,
             strokeEngine = strokeEngine,
             shapeEngine = shapeEngine,
+            imageEngine = imageEngine,
             selectionManager = selectionManager,
             cursorManager = cursorManager,
             handwritingRenderer = handwritingRenderer,
             shapeRenderer = shapeRenderer,
+            imageRenderer = imageRenderer,
             renderingPipeline = renderingPipeline
         )
     }
@@ -485,6 +545,23 @@ val viewModelModule = module {
         ShapeViewModel(
             shapeEngine = deps.shapeEngine,
             textEditorEngine = deps.textEditorEngine
+        )
+    }
+
+    /**
+     * ImageViewModel (viewModel scope, EditorDependencies 기반) (DOCUNOTE-22 Stage 5)
+     *
+     * 이미지 모드 상태 머신, SAF 이미지 삽입, 이미지 CRUD를 관리합니다.
+     * ImageEngine 인터페이스에 의존하며, TextEditorEngine에서 현재 Paragraph를 접근합니다.
+     * ContentResolver와 DPI는 Android Context에서 조회합니다.
+     */
+    viewModel { (deps: EditorDependencies) ->
+        val context = androidContext()
+        ImageViewModel(
+            imageEngine = deps.imageEngine,
+            textEditorEngine = deps.textEditorEngine,
+            contentResolver = context.contentResolver,
+            dpi = context.resources.displayMetrics.density * 160f
         )
     }
 

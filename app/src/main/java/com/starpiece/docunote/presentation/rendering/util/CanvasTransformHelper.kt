@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.rendering.util
 
 import android.graphics.Canvas
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
@@ -73,6 +74,62 @@ object CanvasTransformHelper {
         }
         block()
         if (hasTransform) {
+            canvas.restore()
+        }
+    }
+
+    /**
+     * [TransformState]의 줌/패닝 변환을 Canvas에 적용한 뒤 [block]을 실행합니다.
+     *
+     * Content -> Screen 좌표 변환을 위한 Canvas Transform 패턴입니다.
+     * ShapeLayer, ImageLayer 등에서 반복되던 동일한 save/translate/scale/restore
+     * 패턴을 공통화합니다.
+     *
+     * 항등 변환([TransformState.isIdentity])인 경우 save/restore 없이
+     * [block]을 바로 실행하여 불필요한 오버헤드를 제거합니다.
+     *
+     * Transform 공식 (Content -> Screen):
+     * ```
+     * screenX = (contentX - offsetX) * scale
+     * screenY = (contentY - offsetY) * scale
+     * ```
+     *
+     * Canvas에서의 등가 연산:
+     * ```
+     * canvas.translate(-offsetX * scale, -offsetY * scale)
+     * canvas.scale(scale, scale)
+     * ```
+     *
+     * 사용 예시:
+     * ```kotlin
+     * CanvasTransformHelper.withViewportTransform(canvas, transformState) {
+     *     shapeRenderer.renderLiveShape(canvas, type, start, end, style)
+     * }
+     * ```
+     *
+     * @param canvas Android Canvas (nativeCanvas)
+     * @param transformState 줌/패닝 변환 상태
+     * @param block Transform이 적용된 Canvas 위에서 실행할 렌더링 블록
+     *
+     * @see TransformState
+     * @see withElementTransform
+     */
+    inline fun withViewportTransform(
+        canvas: Canvas,
+        transformState: TransformState,
+        block: () -> Unit
+    ) {
+        val isIdentity = transformState.isIdentity()
+        if (!isIdentity) {
+            canvas.save()
+            canvas.translate(
+                -transformState.offsetX * transformState.scale,
+                -transformState.offsetY * transformState.scale
+            )
+            canvas.scale(transformState.scale, transformState.scale)
+        }
+        block()
+        if (!isIdentity) {
             canvas.restore()
         }
     }

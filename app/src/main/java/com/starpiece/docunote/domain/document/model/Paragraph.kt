@@ -99,6 +99,7 @@ data class Paragraph(
         when (element) {
             is Run -> element.parentParagraph = this
             is ShapeElement -> element.parentParagraph = this
+            is ImageElement -> element.parentParagraph = this
             else -> { /* DrawingElement 등은 양방향 참조 미사용 */ }
         }
     }
@@ -125,6 +126,7 @@ data class Paragraph(
             when (element) {
                 is Run -> element.parentParagraph = null
                 is ShapeElement -> element.parentParagraph = null
+                is ImageElement -> element.parentParagraph = null
                 else -> { /* DrawingElement 등은 양방향 참조 미사용 */ }
             }
         }
@@ -148,6 +150,7 @@ data class Paragraph(
         when (element) {
             is Run -> element.parentParagraph = null
             is ShapeElement -> element.parentParagraph = null
+            is ImageElement -> element.parentParagraph = null
             else -> { /* DrawingElement 등은 양방향 참조 미사용 */ }
         }
 

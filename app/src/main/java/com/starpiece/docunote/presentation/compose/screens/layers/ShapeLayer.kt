@@ -12,6 +12,7 @@ import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.LiveShapeState
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
 
 /**
@@ -81,24 +82,17 @@ fun ShapeLayer(
             // ShapeRenderer 내부에서 EMU -> Pixel 변환 후 Canvas Transform으로 Content -> Screen 변환합니다.
             // InkLayer Stage 24 패턴과 동일한 Canvas Transform 방식입니다.
             if (liveShapeState != null) {
+                // DOCUNOTE-114 Stage 4: CanvasTransformHelper 공유 확장 함수 사용
                 // Content -> Screen 변환 (InkLayer Stage 24 패턴)
-                // screenX = (contentX - offsetX) * scale
-                canvas.save()
-                canvas.translate(
-                    -transformState.offsetX * transformState.scale,
-                    -transformState.offsetY * transformState.scale
-                )
-                canvas.scale(transformState.scale, transformState.scale)
-
-                shapeRenderer.renderLiveShape(
-                    canvas = canvas,
-                    type = liveShapeState.shapeType,
-                    start = liveShapeState.start,
-                    end = liveShapeState.end,
-                    style = liveShapeState.style
-                )
-
-                canvas.restore()
+                CanvasTransformHelper.withViewportTransform(canvas, transformState) {
+                    shapeRenderer.renderLiveShape(
+                        canvas = canvas,
+                        type = liveShapeState.shapeType,
+                        start = liveShapeState.start,
+                        end = liveShapeState.end,
+                        style = liveShapeState.style
+                    )
+                }
 
                 if (BuildConfig.DEBUG) {
                     Log.v(
@@ -117,16 +111,9 @@ fun ShapeLayer(
             // ShapeRenderer.renderHandles() 내부에서 EMU -> Pixel 변환 후
             // Canvas Transform으로 Content -> Screen 변환합니다.
             if (selectedShapeElement != null) {
-                canvas.save()
-                canvas.translate(
-                    -transformState.offsetX * transformState.scale,
-                    -transformState.offsetY * transformState.scale
-                )
-                canvas.scale(transformState.scale, transformState.scale)
-
-                shapeRenderer.renderHandles(canvas, selectedShapeElement)
-
-                canvas.restore()
+                CanvasTransformHelper.withViewportTransform(canvas, transformState) {
+                    shapeRenderer.renderHandles(canvas, selectedShapeElement)
+                }
 
                 if (BuildConfig.DEBUG) {
                     Log.v(

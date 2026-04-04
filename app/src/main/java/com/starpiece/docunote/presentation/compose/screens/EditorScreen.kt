@@ -1,6 +1,9 @@
 package com.starpiece.docunote.presentation.compose.editor
 
+import android.net.Uri
 import android.util.Log
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -159,6 +162,37 @@ fun EditorScreen(
             textEditorEngine = editorDependencies.textEditorEngine
         )
     }
+
+    // DOCUNOTE-22 Stage 6: ImageViewModel 생성
+    // ShapeViewModel과 동일한 패턴 (remember + 직접 생성)
+    // ContentResolver는 Context에서 획득, DPI는 DisplayMetrics에서 계산
+    val context = LocalContext.current
+    val imageViewModel = remember(editorDependencies) {
+        val dpi = context.resources.displayMetrics.density * 160f
+        com.starpiece.docunote.application.viewmodel.ImageViewModel(
+            imageEngine = editorDependencies.imageEngine,
+            textEditorEngine = editorDependencies.textEditorEngine,
+            contentResolver = context.contentResolver,
+            dpi = dpi
+        )
+    }
+
+    // DOCUNOTE-22 Stage 6: SAF ActivityResultLauncher 등록
+    // "image/*" MIME 타입으로 갤러리 UI를 열고, 선택된 URI를 ImageViewModel에 전달합니다.
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        uri?.let {
+            imageViewModel.insertImage(it) {
+                // 이미지 삽입 완료 후 렌더링 트리거 (비동기 완료 콜백)
+                renderingViewModel.triggerRender()
+            }
+            if (BuildConfig.DEBUG) {
+                Log.d("EditorScreen", "[DOCUNOTE-22] Image selected from SAF: $it")
+            }
+        }
+    }
+
     // Stage 5: Recomposition 추적
     val recompositionCount = remember { mutableIntStateOf(0) }
     SideEffect {
@@ -313,6 +347,7 @@ fun EditorScreen(
             paragraphViewModel = paragraphViewModel,  // DOCUNOTE-90 Stage 19: SelectionState 제공
             cursorViewModel = cursorViewModel,  // DOCUNOTE-92 Stage 10: 커서 위치 관리
             shapeViewModel = shapeViewModel,  // DOCUNOTE-21 Stage 10: 도형 ViewModel
+            imageViewModel = imageViewModel,  // DOCUNOTE-22 Stage 6: 이미지 ViewModel
             inputMode = inputMode,  // Stage 36: EditorScreen에서 명시적 전달
             onCut = onCutAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결
             onCopy = onCopyAction,  // DOCUNOTE-92 Stage 5: Activity 콜백 연결
@@ -381,6 +416,13 @@ fun EditorScreen(
                     renderingViewModel.triggerRender()
                 } else {
                     shapeViewModel.setStyle(style)
+                }
+            },
+            // DOCUNOTE-22 Stage 6: 이미지 삽입 요청 콜백
+            onImageInsertRequested = {
+                imagePickerLauncher.launch("image/*")
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorScreen", "[DOCUNOTE-22] Image picker launched")
                 }
             }
         )
