@@ -3,6 +3,7 @@ package com.starpiece.docunote.domain.document.model
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.HandlePosition
+import com.starpiece.docunote.domain.layout.model.SelectableElement
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.layout.model.ElementTransform
@@ -13,7 +14,7 @@ import kotlinx.serialization.Transient
 import java.util.UUID
 
 /**
- * 도형 요소 (ParagraphElement 구현체)
+ * 도형 요소 (ParagraphElement + SelectableElement 구현체)
  *
  * Paragraph 내에 포함되는 도형 데이터 모델입니다.
  * DrawingElement(손글씨)와 동일한 계층 위치에서 독립적으로 운영됩니다.
@@ -22,6 +23,11 @@ import java.util.UUID
  * - [Run] (텍스트) - Phase 1
  * - [DrawingElement] (손글씨) - Phase 2
  * - ShapeElement (도형) - Phase 3 (본 클래스)
+ *
+ * [SelectableElement] 인터페이스를 구현하여 바운딩 박스 기반의
+ * 선택/크기조절/회전 핸들 인터랙션을 제공합니다 (DOCUNOTE-114 Stage 2).
+ * 핸들 좌표 계산과 히트 테스트 로직은 [HandlePosition.boundsHandlePositions] 및
+ * [HandlePosition.findHandleAt] 공유 함수에 위임합니다.
  *
  * 패키지 배치: DrawingElement와 동일하게 domain.document.model 패키지에 배치합니다.
  * Kotlin의 sealed interface는 같은 패키지 내에서만 구현할 수 있기 때문입니다.
@@ -38,6 +44,7 @@ import java.util.UUID
  * @property bounds 바운딩 박스 (EMU 좌표, [updateBounds]로 계산)
  *
  * @see ParagraphElement
+ * @see SelectableElement
  * @see ShapeType
  * @see ShapeGeometry
  * @see ShapeStyle
@@ -50,9 +57,9 @@ data class ShapeElement(
     val shapeType: ShapeType,
     val geometry: ShapeGeometry,
     val style: ShapeStyle = ShapeStyle.DEFAULT,
-    val transform: ElementTransform = ElementTransform.IDENTITY,
-    var bounds: RectEMU = RectEMU.empty()
-) : ParagraphElement {
+    override val transform: ElementTransform = ElementTransform.IDENTITY,
+    override var bounds: RectEMU = RectEMU.empty()
+) : ParagraphElement, SelectableElement {
 
     /**
      * 소속 Paragraph 참조 (양방향)
@@ -84,19 +91,19 @@ data class ShapeElement(
     }
 
     /**
-     * 바운딩 박스 업데이트
+     * 바운딩 박스 업데이트 (SelectableElement 구현)
      *
      * geometry로부터 바운딩 박스를 재계산합니다.
      * ShapeEngine에서 도형 생성/수정 시 호출합니다.
      *
      * 패턴 참조: DrawingElement.updateBounds() (domain/document/model/DrawingElement.kt:89)
      */
-    fun updateBounds() {
+    override fun updateBounds() {
         bounds = geometry.calculateBounds()
     }
 
     /**
-     * 점이 도형 내부에 있는지 확인 (히트 테스트)
+     * 점이 도형 내부에 있는지 확인 (SelectableElement 구현)
      *
      * 도형 타입별로 다른 알고리즘을 적용합니다:
      * - LINE/ARROW: 점-선분 거리 기반 (threshold 이내)
@@ -106,10 +113,10 @@ data class ShapeElement(
      *
      * @param x 검사할 X 좌표 (EMU)
      * @param y 검사할 Y 좌표 (EMU)
-     * @param threshold 선형 도형의 근접 판정 임계값 (EMU). 기본 45720 EMU (~0.5mm)
+     * @param threshold 선형 도형의 근접 판정 임계값 (EMU). 기본값 [SelectableElement.DEFAULT_HIT_THRESHOLD]
      * @return 도형 내부이면 true
      */
-    fun containsPoint(x: Int, y: Int, threshold: Int = DEFAULT_HIT_THRESHOLD): Boolean {
+    override fun containsPoint(x: Int, y: Int, threshold: Int): Boolean {
         // 역변환: 터치 좌표를 원본 geometry 공간으로 변환
         val inv = inverseTransformPoint(x, y)
         val ix = inv.x
@@ -144,52 +151,36 @@ data class ShapeElement(
     }
 
     /**
-     * 지정한 좌표에 위치한 편집 핸들 반환
+     * 지정한 좌표에 위치한 편집 핸들 반환 (SelectableElement 구현)
+     *
+     * 역변환 후 [HandlePosition.findHandleAt] 공유 함수에 위임합니다.
      *
      * @param x 검사할 X 좌표 (EMU)
      * @param y 검사할 Y 좌표 (EMU)
-     * @param handleRadius 핸들 판정 반경 (EMU). 기본 91440 EMU (~1mm)
+     * @param handleRadius 핸들 판정 반경 (EMU). 기본값 [HandlePosition.DEFAULT_HANDLE_RADIUS]
      * @return 해당 위치의 HandlePosition, 없으면 null
      */
-    fun getHandleAt(x: Int, y: Int, handleRadius: Int = DEFAULT_HANDLE_RADIUS): HandlePosition? {
+    override fun getHandleAt(x: Int, y: Int, handleRadius: Int): HandlePosition? {
         // 역변환: 터치 좌표를 원본 geometry 공간으로 변환
         val inv = inverseTransformPoint(x, y)
-        val handles = getHandlePositions()
-        for ((handle, point) in handles) {
-            if (point.distanceTo(inv) <= handleRadius) {
-                return handle
-            }
-        }
-        return null
+        return HandlePosition.findHandleAt(inv.x, inv.y, getHandlePositions(), handleRadius)
     }
 
     /**
-     * 도형의 모든 편집 핸들 좌표 반환
+     * 도형의 모든 편집 핸들 좌표 반환 (SelectableElement 구현)
      *
      * 선형 도형(LINE, ARROW)은 시작점/끝점 핸들만 반환합니다.
-     * 닫힌 도형은 8방향 + 회전 핸들을 반환합니다.
+     * 닫힌 도형은 [HandlePosition.boundsHandlePositions] 공유 함수에 위임합니다.
      *
      * @return HandlePosition과 EMU 좌표의 Map
      */
-    fun getHandlePositions(): Map<HandlePosition, PointEMU> {
-        val b = bounds
-
+    override fun getHandlePositions(): Map<HandlePosition, PointEMU> {
         return when (shapeType) {
             ShapeType.LINE, ShapeType.ARROW -> mapOf(
                 HandlePosition.LINE_START to geometry.vertices[0],
                 HandlePosition.LINE_END to geometry.vertices[1]
             )
-            else -> mapOf(
-                HandlePosition.TOP_LEFT to PointEMU(b.left, b.top),
-                HandlePosition.TOP_CENTER to PointEMU(b.centerX, b.top),
-                HandlePosition.TOP_RIGHT to PointEMU(b.right, b.top),
-                HandlePosition.MIDDLE_LEFT to PointEMU(b.left, b.centerY),
-                HandlePosition.MIDDLE_RIGHT to PointEMU(b.right, b.centerY),
-                HandlePosition.BOTTOM_LEFT to PointEMU(b.left, b.bottom),
-                HandlePosition.BOTTOM_CENTER to PointEMU(b.centerX, b.bottom),
-                HandlePosition.BOTTOM_RIGHT to PointEMU(b.right, b.bottom),
-                HandlePosition.ROTATION to PointEMU(b.centerX, b.top - ROTATION_HANDLE_OFFSET)
-            )
+            else -> HandlePosition.boundsHandlePositions(bounds)
         }
     }
 
@@ -198,18 +189,11 @@ data class ShapeElement(
     /**
      * 터치 좌표를 원본 geometry 공간으로 역변환
      *
-     * ElementTransform.inverseApply()에 위임합니다.
+     * ElementTransform.inverseApplyWithBounds()에 위임합니다.
      * pivot은 geometry의 바운딩 박스 중심을 사용합니다.
      */
     private fun inverseTransformPoint(x: Int, y: Int): PointEMU {
-        if (transform.isIdentity()) return PointEMU(x, y)
-
-        val geoBounds = geometry.calculateBounds()
-        return transform.inverseApply(
-            point = PointEMU(x, y),
-            pivotX = geoBounds.centerX,
-            pivotY = geoBounds.centerY
-        )
+        return transform.inverseApplyWithBounds(PointEMU(x, y), geometry.calculateBounds())
     }
 
     /**
@@ -256,14 +240,8 @@ data class ShapeElement(
         return inside
     }
 
-    companion object {
-        /** 회전 핸들의 바운딩 박스 상단으로부터의 오프셋 (EMU, ~5mm) */
-        private const val ROTATION_HANDLE_OFFSET = 180000
-
-        /** 히트 테스트 기본 임계값 (EMU, ~0.5mm). 스타일러스 정밀도 고려 */
-        private const val DEFAULT_HIT_THRESHOLD = 45720
-
-        /** 핸들 판정 기본 반경 (EMU, ~1mm) */
-        private const val DEFAULT_HANDLE_RADIUS = 91440
-    }
+    // 상수는 공유 인프라로 이동 완료 (DOCUNOTE-114 Stage 2):
+    // - ROTATION_HANDLE_OFFSET -> HandlePosition.ROTATION_HANDLE_OFFSET
+    // - DEFAULT_HANDLE_RADIUS  -> HandlePosition.DEFAULT_HANDLE_RADIUS
+    // - DEFAULT_HIT_THRESHOLD  -> SelectableElement.DEFAULT_HIT_THRESHOLD
 }

@@ -3,6 +3,8 @@ package com.starpiece.docunote.domain.shape
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.findElementIndex
+import com.starpiece.docunote.domain.document.model.iterateElements
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
@@ -65,7 +67,7 @@ class ShapeEngineImpl(
     // ========== 조회 ==========
 
     override fun getShape(shapeId: String): ShapeElement? {
-        return iterateAllShapes().find { it.id == shapeId }
+        return document.iterateElements<ShapeElement>().find { it.id == shapeId }
     }
 
     override fun getShapesInParagraph(paragraph: Paragraph): List<ShapeElement> {
@@ -73,7 +75,7 @@ class ShapeEngineImpl(
     }
 
     override fun getAllShapes(): List<ShapeElement> {
-        return iterateAllShapes().toList()
+        return document.iterateElements<ShapeElement>().toList()
     }
 
     // ========== 수정 ==========
@@ -81,7 +83,7 @@ class ShapeEngineImpl(
     override fun updateGeometry(shapeId: String, geometry: ShapeGeometry): Boolean {
         val shape = getShape(shapeId) ?: return false
         val parent = shape.parentParagraph ?: return false
-        val index = findElementIndex(parent, shapeId) ?: return false
+        val index = parent.findElementIndex(shapeId) ?: return false
 
         val updated = shape.copy(geometry = geometry)
         updated.updateBounds()
@@ -97,7 +99,7 @@ class ShapeEngineImpl(
     override fun updateStyle(shapeId: String, style: ShapeStyle): Boolean {
         val shape = getShape(shapeId) ?: return false
         val parent = shape.parentParagraph ?: return false
-        val index = findElementIndex(parent, shapeId) ?: return false
+        val index = parent.findElementIndex(shapeId) ?: return false
 
         val updated = shape.copy(style = style)
         // bounds는 스타일 변경으로 영향받지 않지만, 일관성을 위해 재계산
@@ -114,7 +116,7 @@ class ShapeEngineImpl(
     override fun applyTransform(shapeId: String, transform: ElementTransform): Boolean {
         val shape = getShape(shapeId) ?: return false
         val parent = shape.parentParagraph ?: return false
-        val index = findElementIndex(parent, shapeId) ?: return false
+        val index = parent.findElementIndex(shapeId) ?: return false
 
         // 기존 transform과 새 transform을 결합
         val combined = shape.transform.combine(transform)
@@ -144,48 +146,8 @@ class ShapeEngineImpl(
         // Sequence의 lastOrNull은 전체를 순회해야 하므로,
         // toList() 후 reversed().firstOrNull() 패턴 대신
         // filter 결과의 마지막 요소를 반환합니다.
-        return iterateAllShapes()
+        return document.iterateElements<ShapeElement>()
             .filter { it.containsPoint(x, y) }
             .lastOrNull()
-    }
-
-    // ========== Private ==========
-
-    /**
-     * Document 전체의 ShapeElement를 순회하는 Sequence
-     *
-     * Section -> Paragraph -> Element 순서로 순회하며,
-     * ShapeElement 타입인 요소만 yield합니다.
-     *
-     * Sequence를 사용하여 lazy 순회하므로, find/firstOrNull 등에서
-     * 조건을 만족하는 첫 요소를 찾으면 즉시 순회를 중단합니다.
-     *
-     * 패턴 참조: RenderingPipeline.renderHandwritingLayer() (line 929-932)
-     */
-    private fun iterateAllShapes(): Sequence<ShapeElement> = sequence {
-        document.sections.forEach { section ->
-            section.paragraphs.forEach { paragraph ->
-                paragraph.elements.forEach { element ->
-                    if (element is ShapeElement) {
-                        yield(element)
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * Paragraph 내에서 특정 ID를 가진 요소의 인덱스를 찾습니다.
-     *
-     * data class 교체 패턴에서 원본 요소를 제거하고 같은 위치에
-     * 새 요소를 삽입하기 위해 인덱스가 필요합니다.
-     *
-     * @param paragraph 대상 Paragraph
-     * @param shapeId 검색할 도형 ID
-     * @return 요소 인덱스, 찾지 못하면 null
-     */
-    private fun findElementIndex(paragraph: Paragraph, shapeId: String): Int? {
-        val index = paragraph.elements.indexOfFirst { it.id == shapeId }
-        return if (index >= 0) index else null
     }
 }

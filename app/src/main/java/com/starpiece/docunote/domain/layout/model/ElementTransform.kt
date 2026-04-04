@@ -115,6 +115,38 @@ data class ElementTransform(
     }
 
     /**
+     * 바운딩 박스 중심을 pivot으로 사용하는 역변환 편의 메서드
+     *
+     * ShapeElement, ImageElement 등에서 터치 좌표를 원본 geometry 공간으로
+     * 역변환할 때 공통적으로 bounds 중심을 pivot으로 사용합니다.
+     * 이 패턴을 1줄로 호출할 수 있도록 편의 메서드를 제공합니다.
+     *
+     * identity 변환인 경우 역변환 없이 원본 point를 그대로 반환합니다.
+     *
+     * 사용 예시:
+     * ```kotlin
+     * // 기존 패턴 (3줄):
+     * // val bounds = geometry.calculateBounds()
+     * // transform.inverseApply(point, bounds.centerX, bounds.centerY)
+     *
+     * // 새 패턴 (1줄):
+     * transform.inverseApplyWithBounds(PointEMU(x, y), bounds)
+     * ```
+     *
+     * @param point 역변환할 점 (EMU)
+     * @param bounds pivot 계산에 사용할 바운딩 박스 (EMU). 중심점을 pivot으로 사용
+     * @return 역변환된 점 (EMU)
+     *
+     * @see inverseApply
+     * @see RectEMU.centerX
+     * @see RectEMU.centerY
+     */
+    fun inverseApplyWithBounds(point: PointEMU, bounds: RectEMU): PointEMU {
+        if (isIdentity()) return point
+        return inverseApply(point, bounds.centerX, bounds.centerY)
+    }
+
+    /**
      * 두 변환 결합
      *
      * 이동량은 합산, 회전은 합산, 스케일은 곱산합니다.
