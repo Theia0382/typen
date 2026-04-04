@@ -274,8 +274,8 @@ class ImageViewModel(
      *    - 기존: 핸들 방향에 무관하게 raw delta 적용 -> 좌상단 핸들 드래그 시 반대 방향 리사이즈
      * 2. 회전 시 delta 역회전: 화면 공간 delta를 로컬 geometry 공간으로 변환
      *    - ShapeViewModel.calculateResizedGeometry() 패턴 참조
-     * 3. 회전 리사이즈 시 밀림 보정: 중심 이동에 의한 시각적 밀림을 offset으로 보정
-     *    - ShapeViewModel.resizeSelectedShape()의 dc * (R(theta) - I) 보정 패턴 참조
+     * 이미지는 scale 기반 리사이즈이므로 도형과 달리 밀림 보정(dc * (R(θ) - I))이 불필요합니다.
+     * (렌더러에서 canvas.scale의 pivot이 geometry 중심이므로 scale 변화 시 중심 고정)
      *
      * 상태 전이: SELECTED -> RESIZING
      *
@@ -308,40 +308,11 @@ class ImageViewModel(
         // 3. 종횡비 유지 스케일 계산 (보정된 delta 사용)
         val (scaleX, scaleY) = calculateAspectRatioScale(handle, effectiveDx, effectiveDy, image)
 
-        // 4. scale 적용 전 bounds 중심 기록 (밀림 보정용)
-        val oldCenterX = image.bounds.centerX
-        val oldCenterY = image.bounds.centerY
-
         val scaleTransform = ElementTransform(scaleX = scaleX, scaleY = scaleY)
         if (imageEngine.applyTransform(imageId, scaleTransform)) {
-            // 5. 회전된 이미지: scale 변경에 의한 시각적 밀림 보정
-            // scale 적용 후 bounds 중심이 이동하면, 그 이동량을 회전 행렬로 보정합니다.
-            // compensation = dc * (R(theta) - I)
-            // 이미지의 bounds는 변하지 않지만 (scale은 transform에 누적됨),
-            // 시각적으로 scale 변화가 중심 기준이 아닌 경우 밀림이 발생합니다.
-            if (rotation != 0f) {
-                // 이미지는 scale 기반이므로 bounds 자체는 변하지 않으나,
-                // 시각적 크기 변화에 의한 중심 오프셋을 계산합니다.
-                // bounds width/height에 scale 변화량을 적용하여 시각적 중심 이동 추정
-                val boundsWidth = (image.bounds.right - image.bounds.left).toDouble()
-                val boundsHeight = (image.bounds.bottom - image.bounds.top).toDouble()
-                val dcx = boundsWidth * (scaleX - 1.0) / 2.0
-                val dcy = boundsHeight * (scaleY - 1.0) / 2.0
-
-                if (dcx != 0.0 || dcy != 0.0) {
-                    val rad = Math.toRadians(rotation.toDouble())
-                    val cosR = cos(rad)
-                    val sinR = sin(rad)
-                    val compX = (dcx * (cosR - 1.0) - dcy * sinR).toInt()
-                    val compY = (dcx * sinR + dcy * (cosR - 1.0)).toInt()
-                    if (compX != 0 || compY != 0) {
-                        imageEngine.applyTransform(
-                            imageId,
-                            ElementTransform(offsetX = compX, offsetY = compY)
-                        )
-                    }
-                }
-            }
+            // 이미지는 scale 기반 리사이즈: 렌더러에서 canvas.scale(sx, sy, pivot)로 적용되며
+            // pivot이 geometry 중심이므로, scale 변화 시 중심은 이동하지 않음
+            // → 도형과 달리 밀림 보정(dc * (R(θ) - I))이 불필요
             refreshSelectedImage()
             if (BuildConfig.DEBUG) {
                 Log.d(TAG, "resizeSelectedImage: $imageId handle=$handle delta=($deltaX, $deltaY) " +
