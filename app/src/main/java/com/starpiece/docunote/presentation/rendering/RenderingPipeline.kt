@@ -160,21 +160,40 @@ class RenderingPipeline(
      * 용지 배경 렌더링
      *
      * DOCUNOTE-41 Stage 3: BackgroundRenderer로 위임
+     * DOCUNOTE-115 Stage 6: 다중 페이지 배경 렌더링 지원
      *
      * 책임:
-     * - backgroundRenderer가 있으면 위임
-     * - 없으면 fallback 로직 사용 (호환성)
+     * - layoutEngine이 있으면 다중 페이지 배경 렌더링 (renderMultiPageBackground)
+     * - backgroundRenderer만 있으면 단일 페이지 위임
+     * - 둘 다 없으면 fallback 로직 사용 (호환성)
      *
-     * 기존 로직 제거:
-     * - Paint 생성 코드 약 40줄 제거
-     * - GC 압력 감소: 360개/초 Paint 생성 → 0개/초
+     * 우선순위:
+     * 1. backgroundRenderer + layoutEngine → 다중 페이지 배경
+     * 2. backgroundRenderer만 → 단일 페이지 배경
+     * 3. 둘 다 없음 → inline fallback
      *
      * @param canvas Android Canvas 객체
      * @param document 렌더링할 문서
      */
     private fun renderPageBackground(canvas: Canvas, document: Document) {
-        if (backgroundRenderer != null) {
-            // DOCUNOTE-41 Stage 3: BackgroundRenderer 위임
+        if (backgroundRenderer != null && layoutEngine != null) {
+            // DOCUNOTE-115 Stage 6: 다중 페이지 배경 렌더링
+            val pages = layoutEngine.getPages()
+            if (pages.isNotEmpty()) {
+                val section = document.sections.firstOrNull()
+                val pageWidthEMU = section?.pageSettings?.pageWidth
+                if (pageWidthEMU != null) {
+                    backgroundRenderer.renderMultiPageBackground(canvas, pages, pageWidthEMU)
+                } else {
+                    // pageSettings 조회 실패: 단일 페이지 fallback
+                    backgroundRenderer.renderPageBackground(canvas, document)
+                }
+            } else {
+                // 레이아웃 미계산 또는 빈 문서: 단일 페이지 fallback
+                backgroundRenderer.renderPageBackground(canvas, document)
+            }
+        } else if (backgroundRenderer != null) {
+            // DOCUNOTE-41 Stage 3: BackgroundRenderer 위임 (LayoutEngine 없을 때)
             backgroundRenderer.renderPageBackground(canvas, document)
         } else {
             // Fallback: 기존 로직 유지 (호환성)
