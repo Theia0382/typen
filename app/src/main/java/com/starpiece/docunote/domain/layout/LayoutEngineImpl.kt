@@ -178,13 +178,16 @@ class LayoutEngineImpl(
      *
      * v1.1 (DOCUNOTE-101): New method for section-level layout with pages
      * DOCUNOTE-115 Stage 3: ILineBreaker 통합으로 실제 줄 바꿈 기반 정확한 높이 계산
+     * DOCUNOTE-115 Stage 4: 줄 단위 페이지 분할 - Paragraph를 페이지 경계에서 줄 단위로 분할
      *
      * 알고리즘:
      * 1. lineBreaker가 있으면 ILineBreaker.calculateLineLayout()으로 줄 바꿈 계산
      * 2. lineBreaker가 없으면 createSingleLineLayout()으로 기존 1줄 가정 fallback
      * 3. 줄 바꿈 결과(ParagraphLineLayout)를 lineLayoutCache에 저장
-     * 4. lineLayout.totalHeight를 실제 Paragraph 높이로 사용
-     * 5. ParagraphInPage 생성 시 실제 줄 수(lineLayout.lineCount) 반영
+     * 4. 각 줄을 순회하면서 페이지 경계 확인:
+     *    - 줄이 현재 페이지에 들어가면 누적
+     *    - 줄이 페이지를 넘으면 현재까지의 줄로 ParagraphInPage 생성, 새 페이지 시작
+     * 5. 하나의 Paragraph가 여러 ParagraphInPage로 분할될 수 있음
      *
      * @param section The section to calculate layout for
      * @param sectionStartY The starting Y coordinate for this section (EMU)
@@ -233,67 +236,162 @@ class LayoutEngineImpl(
 
             isFirstParagraphInDocument = false
 
-            val totalParagraphHeight = paragraphHeight + topOffset
+            // -------------------------------------------------------------------
+            // DOCUNOTE-115 Stage 4: 줄 단위 페이지 분할
+            //
+            // Paragraph의 각 줄을 순회하면서 페이지 경계를 확인한다.
+            // 현재 줄이 페이지에 들어가지 않으면:
+            //   1) 현재까지의 줄들로 ParagraphInPage 생성 (부분 Paragraph)
+            //   2) 새 페이지 시작
+            //   3) 남은 줄들을 새 페이지에서 계속 처리
+            // -------------------------------------------------------------------
 
-            // Check if paragraph fits on current page
-            // If it doesn't fit AND current page has content, start new page
-            val currentContentY = contentY + topOffset
-            val paragraphEndY = currentContentY + paragraphHeight
-            val contentEndY = contentAreaHeight
+            // 현재 Paragraph에서 현재 페이지의 시작 줄 인덱스
+            var startLineInCurrentPage = 0
+            // 현재 줄 위치 (페이지 내 content area 기준)
+            var lineContentY = contentY + topOffset
 
-            if (paragraphEndY > contentEndY && currentPageParagraphs.isNotEmpty()) {
-                // Save current page
-                saveCurrentPage(
-                    pageNumber = currentPageNumber,
-                    pageOffsetY = pageOffsetY,
-                    pageHeight = pageHeight,
-                    marginTop = marginTop,
-                    marginBottom = marginBottom,
-                    paragraphs = currentPageParagraphs.toList()
-                )
+            // Document 좌표계에서 이 Paragraph 전체의 top/bottom (layoutCache 저장용)
+            val paragraphDocTop = pageOffsetY + contentY + topOffset
+            // paragraphDocBottom은 분할 여부와 관계없이 전체 Paragraph 높이 기반
+            val paragraphDocBottom = paragraphDocTop + paragraphHeight
 
-                // Start new page
-                currentPageNumber++
-                pageOffsetY += pageHeight
-                contentY = marginTop
-                currentPageParagraphs.clear()
-            }
-
-            // Calculate paragraph bounds in document coordinates
-            val paragraphTop = pageOffsetY + contentY + topOffset
-            val paragraphBottom = paragraphTop + paragraphHeight
-
+            // Document 좌표 기준 전체 Paragraph bounds (기존 API 호환성 유지)
             val bounds = RectEMU(
                 left = marginLeft,
-                top = paragraphTop,
+                top = paragraphDocTop,
                 right = pageWidth - marginRight,
-                bottom = paragraphBottom
+                bottom = paragraphDocBottom
             )
-
-            // 캐시에 저장 (Paragraph ID를 키로 사용)
             layoutCache[paragraph.id] = bounds
 
-            // Calculate bounds relative to page
-            val boundsInPage = RectEMU(
-                left = marginLeft,
-                top = contentY + topOffset,
-                right = pageWidth - marginRight,
-                bottom = contentY + topOffset + paragraphHeight
-            )
+            for ((lineIdx, line) in lineLayout.lines.withIndex()) {
+                val lineHeight = line.lineHeight
 
-            // Add paragraph to current page
-            // DOCUNOTE-115 Stage 3: 실제 줄 수(lineLayout.lineCount) 반영
-            currentPageParagraphs.add(
-                ParagraphInPage(
-                    paragraph = paragraph,
-                    startLine = 0,
-                    endLine = lineLayout.lineCount,
-                    boundsInPage = boundsInPage
+                // 현재 줄이 페이지에 들어가는지 확인
+                // contentAreaHeight는 marginTop 기준이 아닌 content area 자체의 높이이므로
+                // lineContentY는 marginTop부터 시작하므로 (marginTop + contentAreaHeight)와 비교
+                val pageContentLimit = marginTop + contentAreaHeight
+
+                if (lineContentY + lineHeight > pageContentLimit) {
+                    // 줄이 페이지를 넘음
+
+                    // 현재까지 이 Paragraph의 줄들이 현재 페이지에 있는 경우 저장
+                    if (lineIdx > startLineInCurrentPage) {
+                        // 부분 줄들의 높이 합산
+                        val partialHeight = calculateLineRangeHeight(lineLayout, startLineInCurrentPage, lineIdx)
+                        val partialBoundsInPage = RectEMU(
+                            left = marginLeft,
+                            top = contentY + topOffset + lineLayout.getLineTopOffset(startLineInCurrentPage),
+                            right = pageWidth - marginRight,
+                            bottom = contentY + topOffset + lineLayout.getLineTopOffset(startLineInCurrentPage) + partialHeight
+                        )
+                        currentPageParagraphs.add(
+                            ParagraphInPage(
+                                paragraph = paragraph,
+                                startLine = startLineInCurrentPage,
+                                endLine = lineIdx,
+                                boundsInPage = partialBoundsInPage
+                            )
+                        )
+                    } else if (currentPageParagraphs.isEmpty()) {
+                        // 현재 페이지에 아무 내용도 없고, 이 Paragraph의 첫 줄도 안 들어가는 경우
+                        // 무한 루프 방지: 최소 1줄은 현재 페이지에 배치
+                        val singleLineHeight = lineHeight
+                        val singleLineBounds = RectEMU(
+                            left = marginLeft,
+                            top = contentY + topOffset,
+                            right = pageWidth - marginRight,
+                            bottom = contentY + topOffset + singleLineHeight
+                        )
+                        currentPageParagraphs.add(
+                            ParagraphInPage(
+                                paragraph = paragraph,
+                                startLine = startLineInCurrentPage,
+                                endLine = lineIdx + 1,
+                                boundsInPage = singleLineBounds
+                            )
+                        )
+
+                        // 현재 페이지 저장
+                        saveCurrentPage(
+                            pageNumber = currentPageNumber,
+                            pageOffsetY = pageOffsetY,
+                            pageHeight = pageHeight,
+                            marginTop = marginTop,
+                            marginBottom = marginBottom,
+                            paragraphs = currentPageParagraphs.toList()
+                        )
+
+                        // 새 페이지 시작
+                        currentPageNumber++
+                        pageOffsetY += pageHeight
+                        contentY = marginTop
+                        lineContentY = marginTop
+                        currentPageParagraphs.clear()
+                        startLineInCurrentPage = lineIdx + 1
+                        // topOffset은 페이지 넘어가면 리셋
+                        continue
+                    }
+
+                    // 현재 페이지 저장 (비어있지 않은 경우)
+                    if (currentPageParagraphs.isNotEmpty()) {
+                        saveCurrentPage(
+                            pageNumber = currentPageNumber,
+                            pageOffsetY = pageOffsetY,
+                            pageHeight = pageHeight,
+                            marginTop = marginTop,
+                            marginBottom = marginBottom,
+                            paragraphs = currentPageParagraphs.toList()
+                        )
+                    }
+
+                    // 새 페이지 시작
+                    currentPageNumber++
+                    pageOffsetY += pageHeight
+                    contentY = marginTop
+                    lineContentY = marginTop
+                    currentPageParagraphs.clear()
+                    startLineInCurrentPage = lineIdx
+                    // topOffset은 페이지 넘어가면 리셋 (첫 Paragraph 오프셋은 문서 첫 페이지에만 적용)
+                }
+
+                // 줄을 현재 페이지에 누적
+                lineContentY += lineHeight
+            }
+
+            // Paragraph 완료: 남은 줄들을 현재 페이지에 추가
+            if (startLineInCurrentPage < lineLayout.lineCount) {
+                val remainingHeight = calculateLineRangeHeight(lineLayout, startLineInCurrentPage, lineLayout.lineCount)
+
+                // 첫 줄의 top offset 결정
+                val boundsTop = if (startLineInCurrentPage == 0) {
+                    // 분할 안 된 경우: 원래 위치
+                    contentY + topOffset
+                } else {
+                    // 분할된 경우 (새 페이지에서 시작): marginTop 위치
+                    contentY
+                }
+
+                val remainingBoundsInPage = RectEMU(
+                    left = marginLeft,
+                    top = boundsTop,
+                    right = pageWidth - marginRight,
+                    bottom = boundsTop + remainingHeight
                 )
-            )
+                currentPageParagraphs.add(
+                    ParagraphInPage(
+                        paragraph = paragraph,
+                        startLine = startLineInCurrentPage,
+                        endLine = lineLayout.lineCount,
+                        boundsInPage = remainingBoundsInPage
+                    )
+                )
+            }
 
-            // 다음 Paragraph 위치로 이동
-            contentY += totalParagraphHeight
+            // 다음 Paragraph의 contentY 업데이트
+            // lineContentY는 이미 모든 줄 높이가 누적된 상태
+            contentY = lineContentY
         }
 
         // Save the last page if it has content
@@ -317,6 +415,25 @@ class LayoutEngineImpl(
                 paragraphs = emptyList()
             )
         }
+    }
+
+    /**
+     * 줄 범위의 높이 합산
+     *
+     * DOCUNOTE-115 Stage 4: 줄 단위 페이지 분할에서 부분 Paragraph의 높이를 계산할 때 사용.
+     * startLine(inclusive)부터 endLine(exclusive)까지의 줄 높이를 합산한다.
+     *
+     * @param lineLayout Paragraph의 줄 바꿈 레이아웃
+     * @param startLine 시작 줄 인덱스 (inclusive)
+     * @param endLine 끝 줄 인덱스 (exclusive)
+     * @return 줄 높이 합산 (EMU)
+     */
+    private fun calculateLineRangeHeight(lineLayout: ParagraphLineLayout, startLine: Int, endLine: Int): Int {
+        var height = 0
+        for (i in startLine until endLine.coerceAtMost(lineLayout.lineCount)) {
+            height += lineLayout.lines[i].lineHeight
+        }
+        return height
     }
 
     /**
