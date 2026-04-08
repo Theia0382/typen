@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
+import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.layout.LayoutConstants
 import com.starpiece.docunote.domain.layout.model.*
 
@@ -184,6 +185,10 @@ class PositionCalculatorImpl(
      * - true: 입력 좌표가 이미 Content Space -> screenToContentCoordinatesStateless 호출 생략
      * - false (기본): 입력 좌표가 Screen Space -> 변환 수행
      * - 이 변경으로 EditorCanvas에서 screenToContent() 호출 후 hitTest() 호출 시 이중 변환 방지
+     *
+     * **DOCUNOTE-115 Stage 7**: 다중 줄 Hit Test 지원
+     * - contentY를 findRunAt()에 전달하여 줄 탐색
+     * - LayoutEngine의 ParagraphLineLayout 활용
      */
     @Throws(IllegalArgumentException::class, IllegalStateException::class)
     override fun hitTest(
@@ -238,17 +243,21 @@ class PositionCalculatorImpl(
         val firstRunText = paragraph.runs.filterIsInstance<Run>().firstOrNull()?.text ?: "(empty)"
         println("[PositionCalculator]   → Found paragraph[$paragraphIndex] text='$firstRunText'")
 
-        // 6. Run 찾기
-        val runResult = findRunAt(paragraph, screenX, viewportState)
+        // 6. Run 찾기 (DOCUNOTE-115: contentX, contentY 전달로 다중 줄 지원)
+        val runResult = findRunAt(paragraph, contentX, contentY, viewportState)
         if (runResult == null) {
             println("[PositionCalculator]   → No run found in paragraph")
             return HitTestResult.NoRunFound(paragraph = paragraph)
         }
 
-        val (targetRun, runStartX) = runResult
+        val (targetRun, runStartX, segment) = runResult
 
-        // 7. Run 내 offset 계산
-        val offset = getOffsetInRun(targetRun, screenX, runStartX)
+        // 7. Run 내 offset 계산 (DOCUNOTE-115: segment 기반 offset 계산)
+        val offset = if (segment != null) {
+            getOffsetInRunWithLineLayout(targetRun, contentX, runStartX, segment)
+        } else {
+            getOffsetInRun(targetRun, contentX, runStartX)
+        }
 
         println("[PositionCalculator]   → Success: run='${targetRun.text}', offset=$offset")
 
@@ -535,32 +544,168 @@ class PositionCalculatorImpl(
     }
 
     /**
-     * Paragraph 내에서 화면 X 좌표로 Run 찾기
+     * findRunAt 결과: Run, 해당 세그먼트/Run의 화면 시작 X 좌표, 줄 레이아웃의 LineSegment(있으면)
      *
-     * Paragraph의 모든 Run을 순회하며 화면 X 좌표에 해당하는 Run을 찾습니다.
-     * 각 Run의 시작 X 좌표도 함께 반환하여 offset 계산에 사용합니다.
+     * segment가 null이 아니면 다중 줄 모드에서 찾은 결과이며,
+     * getOffsetInRunWithLineLayout()으로 offset을 계산해야 한다.
+     */
+    private data class FindRunResult(
+        val run: Run,
+        val startX: Float,
+        val segment: LineSegment?
+    )
+
+    /**
+     * Paragraph 내에서 화면 좌표(X, Y)로 Run 찾기
+     *
+     * DOCUNOTE-115 Stage 7: 다중 줄 Hit Test 지원
+     * - Y 좌표로 먼저 줄(line)을 찾고, 그 줄 내에서 X 좌표로 segment/Run 결정
+     * - LayoutEngine의 ParagraphLineLayout 활용
+     * - lineLayout이 없으면 기존 단일 줄 로직 fallback
      *
      * DOCUNOTE-33 FIX: getParagraphScreenPosition() 사용하여 DRY 준수
      *
      * @param paragraph 대상 Paragraph
-     * @param screenX 화면 X 좌표 (픽셀)
+     * @param screenX 화면 X 좌표 (Content Space 픽셀)
+     * @param screenY 화면 Y 좌표 (Content Space 픽셀) - 줄 탐색용
      * @param viewportState Viewport 상태
-     * @return (타겟 Run, Run 시작 X 좌표) 또는 null (Run을 찾지 못한 경우)
+     * @return FindRunResult 또는 null (Run을 찾지 못한 경우)
      */
-    private fun findRunAt(paragraph: Paragraph, screenX: Float, viewportState: ViewportState): Pair<Run, Float>? {
-        // Paragraph의 경계 영역 가져오기 (LayoutEngine 없이 직접 계산)
+    private fun findRunAt(
+        paragraph: Paragraph,
+        screenX: Float,
+        screenY: Float,
+        viewportState: ViewportState
+    ): FindRunResult? {
         val paragraphBounds = getParagraphBoundsDirectly(paragraph)
         if (paragraphBounds.isEmpty()) {
             println("[PositionCalculator] findRunAt: Paragraph bounds empty")
             return null
         }
 
+        // LayoutEngine 기반 다중 줄 탐색 시도
+        val lineLayout = layoutEngine?.let { engine ->
+            if (engine.isLayoutValid()) engine.getLineLayout(paragraph.id) else null
+        }
+
+        if (lineLayout != null && lineLayout.lines.isNotEmpty()) {
+            return findRunAtWithLineLayout(paragraph, screenX, screenY, viewportState, paragraphBounds, lineLayout)
+        }
+
+        // Fallback: 기존 단일 줄 로직
+        return findRunAtLegacy(paragraph, screenX, viewportState, paragraphBounds)
+    }
+
+    /**
+     * 다중 줄 Run 탐색 (DOCUNOTE-115 Stage 7)
+     *
+     * Y 좌표로 줄을 찾고, 해당 줄의 segments에서 X 좌표로 Run을 찾는다.
+     * 정렬(LEFT, CENTER, RIGHT, JUSTIFY)을 적용하여 정확한 X 좌표를 계산한다.
+     *
+     * @param paragraph 대상 Paragraph
+     * @param screenX 화면 X 좌표 (Content Space 픽셀)
+     * @param screenY 화면 Y 좌표 (Content Space 픽셀)
+     * @param viewportState Viewport 상태
+     * @param paragraphBounds Paragraph EMU 경계
+     * @param lineLayout 줄 바꿈 레이아웃 정보
+     * @return FindRunResult 또는 null
+     */
+    private fun findRunAtWithLineLayout(
+        paragraph: Paragraph,
+        screenX: Float,
+        screenY: Float,
+        viewportState: ViewportState,
+        paragraphBounds: RectEMU,
+        lineLayout: ParagraphLineLayout
+    ): FindRunResult? {
+        val position = getParagraphScreenPosition(paragraphBounds, viewportState)
+        val paragraphStartX = position.x
+        val paragraphTopY = position.y
+        val dpi = getDPI()
+
+        // Paragraph 콘텐츠 영역 너비 (정렬 계산용)
+        val contentWidthPixel = CoordinateSystem.emuToPixel(
+            paragraphBounds.right - paragraphBounds.left, dpi
+        )
+
+        println("[PositionCalculator] findRunAtWithLineLayout: paragraphStartX=$paragraphStartX, paragraphTopY=$paragraphTopY, screenY=$screenY, lines=${lineLayout.lineCount}")
+
+        // 1. Y 좌표로 줄 인덱스 찾기
+        var currentY = paragraphTopY
+        var targetLineIdx = 0
+        for ((idx, line) in lineLayout.lines.withIndex()) {
+            val lineHeightPx = CoordinateSystem.emuToPixel(line.lineHeight, dpi)
+            if (screenY < currentY + lineHeightPx) {
+                targetLineIdx = idx
+                break
+            }
+            currentY += lineHeightPx
+            targetLineIdx = idx  // 마지막 줄로 설정 (screenY가 모든 줄 아래일 때)
+        }
+
+        val targetLine = lineLayout.lines[targetLineIdx]
+        println("[PositionCalculator] findRunAtWithLineLayout: targetLine=$targetLineIdx, segments=${targetLine.segments.size}")
+
+        if (targetLine.segments.isEmpty()) {
+            println("[PositionCalculator] findRunAtWithLineLayout: target line has no segments")
+            return null
+        }
+
+        // 2. 정렬 적용하여 줄 시작 X 좌표 계산
+        val lineWidthPixel = CoordinateSystem.emuToPixel(targetLine.width, dpi)
+        val lineStartX = when (paragraph.format.alignment) {
+            TextAlignment.LEFT -> paragraphStartX
+            TextAlignment.CENTER -> paragraphStartX + (contentWidthPixel - lineWidthPixel) / 2
+            TextAlignment.RIGHT -> paragraphStartX + contentWidthPixel - lineWidthPixel
+            TextAlignment.JUSTIFY -> paragraphStartX
+        }
+
+        println("[PositionCalculator] findRunAtWithLineLayout: lineStartX=$lineStartX, lineWidth=$lineWidthPixel, alignment=${paragraph.format.alignment}")
+
+        // 3. X 좌표로 세그먼트 내 Run 찾기
+        var segmentX = lineStartX
+        for (segment in targetLine.segments) {
+            val segmentWidthPx = CoordinateSystem.emuToPixel(segment.widthEMU, dpi)
+            println("[PositionCalculator] findRunAtWithLineLayout: segment run='${segment.run.text}' [${segment.startOffset}..${segment.endOffset}], segmentX=$segmentX, width=$segmentWidthPx")
+
+            if (screenX <= segmentX + segmentWidthPx) {
+                return FindRunResult(segment.run, segmentX, segment)
+            }
+            segmentX += segmentWidthPx
+        }
+
+        // 줄의 마지막 세그먼트 반환 (클릭이 줄 끝을 넘은 경우)
+        val lastSegment = targetLine.segments.last()
+        var lastSegStartX = lineStartX
+        for (segment in targetLine.segments) {
+            if (segment == lastSegment) break
+            lastSegStartX += CoordinateSystem.emuToPixel(segment.widthEMU, dpi)
+        }
+        return FindRunResult(lastSegment.run, lastSegStartX, lastSegment)
+    }
+
+    /**
+     * 단일 줄 Run 탐색 (Fallback, 기존 로직 유지)
+     *
+     * LayoutEngine이 없거나 lineLayout이 없을 때 사용하는 기존 단일 줄 로직.
+     *
+     * @param paragraph 대상 Paragraph
+     * @param screenX 화면 X 좌표 (픽셀)
+     * @param viewportState Viewport 상태
+     * @param paragraphBounds Paragraph EMU 경계
+     * @return FindRunResult 또는 null
+     */
+    private fun findRunAtLegacy(
+        paragraph: Paragraph,
+        screenX: Float,
+        viewportState: ViewportState,
+        paragraphBounds: RectEMU
+    ): FindRunResult? {
         // FIX: getParagraphScreenPosition() 사용 (DRY 준수)
-        // RenderingPipeline.renderParagraph()와 정확히 동일한 좌표 계산
         val position = getParagraphScreenPosition(paragraphBounds, viewportState)
         val paragraphStartX = position.x
 
-        println("[PositionCalculator] findRunAt: paragraphStartX=$paragraphStartX (from bounds.left=${paragraphBounds.left} EMU)")
+        println("[PositionCalculator] findRunAtLegacy: paragraphStartX=$paragraphStartX (from bounds.left=${paragraphBounds.left} EMU)")
 
         // 각 Run의 시작 X 좌표 누적
         var currentX = paragraphStartX
@@ -574,11 +719,11 @@ class PositionCalculatorImpl(
             // Run의 텍스트 폭 측정 (픽셀)
             val runWidth = measureRunWidth(run)
 
-            println("[PositionCalculator] findRunAt: run='${run.text}', currentX=$currentX, runWidth=$runWidth, screenX=$screenX")
+            println("[PositionCalculator] findRunAtLegacy: run='${run.text}', currentX=$currentX, runWidth=$runWidth, screenX=$screenX")
 
             // 클릭 위치가 이 Run 범위 내에 있는지 확인
             if (screenX >= currentX && screenX <= currentX + runWidth) {
-                return Pair(run, currentX)
+                return FindRunResult(run, currentX, null)
             }
 
             // 다음 Run 위치로 이동
@@ -595,7 +740,7 @@ class PositionCalculatorImpl(
                 if (element == lastRun) break
                 lastRunStartX += measureRunWidth(element)
             }
-            return Pair(lastRun, lastRunStartX)
+            return FindRunResult(lastRun, lastRunStartX, null)
         }
 
         return null
@@ -646,6 +791,50 @@ class PositionCalculatorImpl(
         // 텍스트 끝 이후
         println("[PositionCalculator]   → offset=${run.text.length} (end)")
         return run.text.length
+    }
+
+    /**
+     * LineSegment 기반 Run 내 offset 계산 (DOCUNOTE-115 Stage 7)
+     *
+     * 다중 줄 환경에서 LineSegment가 Run의 일부만 포함할 수 있으므로,
+     * segment의 startOffset/endOffset 범위 내에서만 offset을 계산한다.
+     *
+     * @param run 대상 Run
+     * @param screenX 화면 X 좌표 (Content Space 픽셀)
+     * @param segmentStartX 세그먼트 시작 X 좌표 (픽셀)
+     * @param segment 줄 내 세그먼트 정보
+     * @return Run 내 문자 offset (segment.startOffset ~ segment.endOffset)
+     */
+    private fun getOffsetInRunWithLineLayout(
+        run: Run,
+        screenX: Float,
+        segmentStartX: Float,
+        segment: LineSegment
+    ): Int {
+        val relativeX = screenX - segmentStartX
+
+        println("[PositionCalculator] getOffsetInRunWithLineLayout: text='${run.text}', segment=[${segment.startOffset}..${segment.endOffset}], relativeX=$relativeX")
+
+        if (relativeX < 0) {
+            return segment.startOffset
+        }
+
+        // 세그먼트 범위 내 각 문자의 누적 폭을 계산하며 offset 찾기
+        var accumulatedWidth = 0f
+        for (i in segment.startOffset until segment.endOffset) {
+            val charWidth = textMeasurement.measureTextWidth(run.format, run.text, i, i + 1)
+
+            // 클릭 위치가 이 문자의 중간보다 왼쪽이면 현재 offset
+            if (relativeX < accumulatedWidth + charWidth / 2) {
+                println("[PositionCalculator] getOffsetInRunWithLineLayout: → offset=$i")
+                return i
+            }
+            accumulatedWidth += charWidth
+        }
+
+        // 세그먼트 끝을 넘은 경우
+        println("[PositionCalculator] getOffsetInRunWithLineLayout: → offset=${segment.endOffset} (end)")
+        return segment.endOffset
     }
 
     /**
@@ -767,6 +956,129 @@ class PositionCalculatorImpl(
             return Rectangle2D.EMPTY
         }
 
+        // DOCUNOTE-115 Stage 7: 다중 줄 Rect 계산
+        val lineLayout = layoutEngine?.let { engine ->
+            if (engine.isLayoutValid()) engine.getLineLayout(paragraph.id) else null
+        }
+
+        if (lineLayout != null && lineLayout.lines.isNotEmpty()) {
+            return calculateRectWithLineLayout(paragraph, paragraphBounds, lineLayout, run, offset)
+        }
+
+        // Fallback: 기존 단일 줄 Rect 계산
+        return calculateRectLegacy(paragraph, paragraphBounds, run, offset)
+    }
+
+    /**
+     * 다중 줄 Rect 계산 (DOCUNOTE-115 Stage 7)
+     *
+     * 문자 위치가 속한 줄을 찾고, 해당 줄의 좌표에서 문자 rect를 계산한다.
+     *
+     * @param paragraph 대상 Paragraph
+     * @param paragraphBounds Paragraph EMU 경계
+     * @param lineLayout 줄 바꿈 레이아웃
+     * @param run 대상 Run
+     * @param offset Run 내 문자 offset
+     * @return 문자 사각형 (픽셀)
+     */
+    private fun calculateRectWithLineLayout(
+        paragraph: Paragraph,
+        paragraphBounds: RectEMU,
+        lineLayout: ParagraphLineLayout,
+        run: Run,
+        offset: Int
+    ): Rectangle2D {
+        val dpi = getDPI()
+        val paragraphTopLeft = documentToScreenPixel(paragraphBounds.left, paragraphBounds.top)
+
+        // Run offset을 Paragraph offset으로 변환
+        val paragraphOffset = paragraph.mapFromRun(run, offset)
+
+        // 어느 줄에 있는지 찾기
+        val lineIdx = lineLayout.findLineIndexForOffset(paragraphOffset)
+        val line = lineLayout.lines[lineIdx]
+
+        // 줄의 Y 좌표 계산
+        val lineTopOffsetEMU = lineLayout.getLineTopOffset(lineIdx)
+        val lineTopPx = paragraphTopLeft.y + CoordinateSystem.emuToPixel(lineTopOffsetEMU, dpi)
+        val lineHeightPx = CoordinateSystem.emuToPixel(line.lineHeight, dpi)
+
+        // 정렬 적용하여 줄 시작 X
+        val contentWidthPixel = CoordinateSystem.emuToPixel(
+            paragraphBounds.right - paragraphBounds.left, dpi
+        )
+        val lineWidthPixel = CoordinateSystem.emuToPixel(line.width, dpi)
+        val lineStartX = when (paragraph.format.alignment) {
+            TextAlignment.LEFT -> paragraphTopLeft.x
+            TextAlignment.CENTER -> paragraphTopLeft.x + (contentWidthPixel - lineWidthPixel) / 2
+            TextAlignment.RIGHT -> paragraphTopLeft.x + contentWidthPixel - lineWidthPixel
+            TextAlignment.JUSTIFY -> paragraphTopLeft.x
+        }
+
+        // 이 줄 이전 줄들의 문자 수 계산
+        var charsBeforeLine = 0
+        for (i in 0 until lineIdx) {
+            charsBeforeLine += lineLayout.lines[i].segments.sumOf { it.length }
+        }
+        var remainingOffset = paragraphOffset - charsBeforeLine
+
+        // 세그먼트를 순회하며 문자의 X 좌표 및 너비 계산
+        var charStartX = lineStartX
+        var charWidth = 5f  // default width
+        var found = false
+
+        for (segment in line.segments) {
+            if (remainingOffset < segment.length) {
+                // 이 세그먼트 내에 문자 위치
+                if (remainingOffset > 0) {
+                    val textBefore = segment.run.text.substring(
+                        segment.startOffset,
+                        (segment.startOffset + remainingOffset).coerceAtMost(segment.endOffset)
+                    )
+                    charStartX += textMeasurement.measureTextWidth(segment.run.format, textBefore)
+                }
+                // 문자 너비 계산
+                val charIdx = segment.startOffset + remainingOffset
+                if (charIdx < segment.endOffset) {
+                    charWidth = textMeasurement.measureTextWidth(
+                        segment.run.format, segment.run.text, charIdx, charIdx + 1
+                    )
+                }
+                found = true
+                break
+            }
+            charStartX += CoordinateSystem.emuToPixel(segment.widthEMU, dpi)
+            remainingOffset -= segment.length
+        }
+
+        // 세그먼트 끝에 있는 경우 (줄 끝 커서 위치)
+        if (!found) {
+            charWidth = 5f
+        }
+
+        val result = Rectangle2D(
+            left = charStartX,
+            top = lineTopPx,
+            right = charStartX + charWidth,
+            bottom = lineTopPx + lineHeightPx
+        )
+
+        if (BuildConfig.DEBUG) {
+            println("[PositionCalculator]   → rect(multiLine)=[${result.left}, ${result.top}, ${result.right}, ${result.bottom}], lineIdx=$lineIdx")
+        }
+
+        return result
+    }
+
+    /**
+     * 단일 줄 Rect 계산 (Fallback, 기존 로직 유지)
+     */
+    private fun calculateRectLegacy(
+        paragraph: Paragraph,
+        paragraphBounds: RectEMU,
+        run: Run,
+        offset: Int
+    ): Rectangle2D {
         // 2. Convert paragraph top-left to screen pixels
         val paragraphTopLeft = documentToScreenPixel(paragraphBounds.left, paragraphBounds.top)
         val paragraphBottom = documentToScreenPixel(paragraphBounds.left, paragraphBounds.bottom)
@@ -823,7 +1135,6 @@ class PositionCalculatorImpl(
         }
 
         val paragraph = position.paragraph
-        val offset = position.offset
 
         // Stage 5 수정: mapToRun()으로 최신 Run 획득
         // 1. Position의 (Run, offset)을 Paragraph offset으로 변환
@@ -903,6 +1214,136 @@ class PositionCalculatorImpl(
             println("[PositionCalculator] calculateCursorRect() - paragraph=${paragraph.id}, run.text='${latestRun.text}', offset=$latestRunOffset")
         }
 
+        // DOCUNOTE-115 Stage 7: 다중 줄 커서 위치 계산
+        val lineLayout = layoutEngine?.let { engine ->
+            if (engine.isLayoutValid()) engine.getLineLayout(paragraph.id) else null
+        }
+
+        if (lineLayout != null && lineLayout.lines.isNotEmpty()) {
+            return calculateCursorRectWithLineLayout(
+                paragraph, paragraphBounds, lineLayout, paragraphOffset, latestRun, latestRunOffset
+            )
+        }
+
+        // Fallback: 기존 단일 줄 커서 계산
+        return calculateCursorRectLegacy(paragraph, paragraphBounds, latestRun, latestRunOffset)
+    }
+
+    /**
+     * 다중 줄 커서 Rect 계산 (DOCUNOTE-115 Stage 7)
+     *
+     * lineLayout에서 paragraphOffset이 어느 줄에 있는지 찾고,
+     * 해당 줄의 Y 좌표 + segment 내 X 좌표로 커서 rect를 생성한다.
+     *
+     * @param paragraph 대상 Paragraph
+     * @param paragraphBounds Paragraph EMU 경계
+     * @param lineLayout 줄 바꿈 레이아웃 정보
+     * @param paragraphOffset Paragraph 전체 내 문자 offset
+     * @param latestRun 최신 Run
+     * @param latestRunOffset Run 내 offset
+     * @return 커서 사각형 (픽셀)
+     */
+    private fun calculateCursorRectWithLineLayout(
+        paragraph: Paragraph,
+        paragraphBounds: RectEMU,
+        lineLayout: ParagraphLineLayout,
+        paragraphOffset: Int,
+        latestRun: Run,
+        latestRunOffset: Int
+    ): Rectangle2D {
+        val dpi = getDPI()
+
+        // 1. Paragraph 화면 좌표 계산
+        val paragraphTopLeft = documentToScreenPixel(paragraphBounds.left, paragraphBounds.top)
+
+        // 2. paragraphOffset이 어느 줄에 있는지 찾기
+        val lineIdx = lineLayout.findLineIndexForOffset(paragraphOffset)
+        val line = lineLayout.lines[lineIdx]
+
+        // 3. 해당 줄의 Y 좌표 계산
+        val lineTopOffsetEMU = lineLayout.getLineTopOffset(lineIdx)
+        val lineTopPx = paragraphTopLeft.y + CoordinateSystem.emuToPixel(lineTopOffsetEMU, dpi)
+        val lineHeightPx = CoordinateSystem.emuToPixel(line.lineHeight, dpi)
+
+        // 4. 정렬 적용하여 줄 시작 X 좌표 계산
+        val contentWidthPixel = CoordinateSystem.emuToPixel(
+            paragraphBounds.right - paragraphBounds.left, dpi
+        )
+        val lineWidthPixel = CoordinateSystem.emuToPixel(line.width, dpi)
+        val lineStartX = when (paragraph.format.alignment) {
+            TextAlignment.LEFT -> paragraphTopLeft.x
+            TextAlignment.CENTER -> paragraphTopLeft.x + (contentWidthPixel - lineWidthPixel) / 2
+            TextAlignment.RIGHT -> paragraphTopLeft.x + contentWidthPixel - lineWidthPixel
+            TextAlignment.JUSTIFY -> paragraphTopLeft.x
+        }
+
+        // 5. 이 줄 이전 줄들의 문자 수 계산하여 줄 내 상대 offset 구하기
+        var charsBeforeLine = 0
+        for (i in 0 until lineIdx) {
+            charsBeforeLine += lineLayout.lines[i].segments.sumOf { it.length }
+        }
+        var remainingOffset = paragraphOffset - charsBeforeLine
+
+        // 6. 줄의 세그먼트들을 순회하며 X 좌표 계산
+        var cursorX = lineStartX
+        for (segment in line.segments) {
+            if (remainingOffset <= segment.length) {
+                // 이 세그먼트 내에 커서 위치
+                if (remainingOffset > 0) {
+                    val textBeforeCursor = segment.run.text.substring(
+                        segment.startOffset,
+                        (segment.startOffset + remainingOffset).coerceAtMost(segment.endOffset)
+                    )
+                    cursorX += textMeasurement.measureTextWidth(segment.run.format, textBeforeCursor)
+                }
+                break
+            }
+            cursorX += CoordinateSystem.emuToPixel(segment.widthEMU, dpi)
+            remainingOffset -= segment.length
+        }
+
+        val result = Rectangle2D(
+            left = cursorX,
+            top = lineTopPx,
+            right = cursorX,  // 세로선
+            bottom = lineTopPx + lineHeightPx
+        )
+
+        if (BuildConfig.DEBUG) {
+            logger.debug("CursorCalc", "[MultiLine] lineIdx=$lineIdx, paragraphOffset=$paragraphOffset, charsBeforeLine=$charsBeforeLine, cursorX=$cursorX, lineTopPx=$lineTopPx, lineHeightPx=$lineHeightPx")
+            logger.debug("CursorDebug", """
+                ===== calculateCursorRect 다중 줄 완료 =====
+                lineIdx: $lineIdx / ${lineLayout.lineCount}
+                paragraphOffset: $paragraphOffset
+                cursorX: $cursorX
+                lineTopPx: $lineTopPx
+                lineHeightPx: $lineHeightPx
+                result: (${result.left}, ${result.top}, ${result.right}, ${result.bottom})
+                ========================================
+            """.trimIndent())
+            println("[PositionCalculator]   → cursorRect(multiLine)=[${result.left}, ${result.top}, ${result.right}, ${result.bottom}], height=${result.height}")
+        }
+
+        return result
+    }
+
+    /**
+     * 단일 줄 커서 Rect 계산 (Fallback, 기존 로직 유지)
+     *
+     * LayoutEngine이 없거나 lineLayout이 없을 때 사용하는 기존 커서 계산 로직.
+     *
+     * @param paragraph 대상 Paragraph
+     * @param paragraphBounds Paragraph EMU 경계
+     * @param latestRun 최신 Run
+     * @param latestRunOffset Run 내 offset
+     * @return 커서 사각형 (픽셀)
+     */
+    private fun calculateCursorRectLegacy(
+        paragraph: Paragraph,
+        paragraphBounds: RectEMU,
+        latestRun: Run,
+        latestRunOffset: Int
+    ): Rectangle2D {
         // 5. Convert paragraph top-left to screen pixels
         val paragraphTopLeft = documentToScreenPixel(paragraphBounds.left, paragraphBounds.top)
         val paragraphBottom = documentToScreenPixel(paragraphBounds.left, paragraphBounds.bottom)
