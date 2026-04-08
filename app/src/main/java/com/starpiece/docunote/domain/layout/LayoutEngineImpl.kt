@@ -7,6 +7,8 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.layout.model.PageInfo
 import com.starpiece.docunote.domain.layout.model.ParagraphInPage
+import com.starpiece.docunote.domain.layout.model.LineInfo
+import com.starpiece.docunote.domain.layout.model.LineSegment
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.rendering.TextRenderer
@@ -175,6 +177,14 @@ class LayoutEngineImpl(
      * Calculate layout for a single section with page boundary handling
      *
      * v1.1 (DOCUNOTE-101): New method for section-level layout with pages
+     * DOCUNOTE-115 Stage 3: ILineBreaker 통합으로 실제 줄 바꿈 기반 정확한 높이 계산
+     *
+     * 알고리즘:
+     * 1. lineBreaker가 있으면 ILineBreaker.calculateLineLayout()으로 줄 바꿈 계산
+     * 2. lineBreaker가 없으면 createSingleLineLayout()으로 기존 1줄 가정 fallback
+     * 3. 줄 바꿈 결과(ParagraphLineLayout)를 lineLayoutCache에 저장
+     * 4. lineLayout.totalHeight를 실제 Paragraph 높이로 사용
+     * 5. ParagraphInPage 생성 시 실제 줄 수(lineLayout.lineCount) 반영
      *
      * @param section The section to calculate layout for
      * @param sectionStartY The starting Y coordinate for this section (EMU)
@@ -191,6 +201,9 @@ class LayoutEngineImpl(
         // Content area height (usable area between margins)
         val contentAreaHeight = pageHeight - marginTop - marginBottom
 
+        // Content width for line breaking (EMU, margins excluded)
+        val contentWidthEMU = pageWidth - marginLeft - marginRight
+
         // Page tracking
         var currentPageNumber = pageInfoCache.size + 1
         var pageOffsetY = sectionStartY
@@ -201,8 +214,17 @@ class LayoutEngineImpl(
         var isFirstParagraphInDocument = (sectionStartY == 0 && pageInfoCache.isEmpty())
 
         for (paragraph in section.paragraphs) {
-            // Paragraph 높이 계산 (간단한 추정)
-            val paragraphHeight = estimateParagraphHeight(paragraph)
+            // DOCUNOTE-115 Stage 3: ILineBreaker를 사용하여 줄 바꿈 계산
+            // lineBreaker가 null이면 기존 1줄 가정 fallback 사용
+            val lineLayout = if (lineBreaker != null) {
+                lineBreaker.calculateLineLayout(paragraph, contentWidthEMU, getDPI())
+            } else {
+                createSingleLineLayout(paragraph)
+            }
+            lineLayoutCache[paragraph.id] = lineLayout
+
+            // 실제 줄 바꿈 결과의 총 높이를 Paragraph 높이로 사용
+            val paragraphHeight = lineLayout.totalHeight
 
             // MVP: 첫 Paragraph에 추가 오프셋 적용하여 헤더 아래 충분한 공간 확보
             val topOffset = if (isFirstParagraphInDocument) {
@@ -260,11 +282,12 @@ class LayoutEngineImpl(
             )
 
             // Add paragraph to current page
+            // DOCUNOTE-115 Stage 3: 실제 줄 수(lineLayout.lineCount) 반영
             currentPageParagraphs.add(
                 ParagraphInPage(
                     paragraph = paragraph,
-                    startLine = 0,  // MVP: single line per paragraph
-                    endLine = 1,
+                    startLine = 0,
+                    endLine = lineLayout.lineCount,
                     boundsInPage = boundsInPage
                 )
             )
@@ -576,6 +599,51 @@ class LayoutEngineImpl(
         val estimatedLines = 1
 
         return maxRunHeight * estimatedLines
+    }
+
+    /**
+     * ILineBreaker가 없을 때 기존 1줄 가정 동작을 유지하는 fallback 메서드
+     *
+     * DOCUNOTE-115 Stage 3: calculateSectionLayout()에서 lineBreaker가 null일 때 호출.
+     * 기존 estimateParagraphHeight()의 높이를 사용하여 1줄짜리 ParagraphLineLayout을 생성한다.
+     *
+     * 이 메서드는 ILineBreaker가 주입되면 호출되지 않으므로 사실상 dead code가 되지만,
+     * lineBreaker 미주입 시의 안전한 fallback으로 유지한다.
+     *
+     * @param paragraph 레이아웃을 생성할 Paragraph
+     * @return 1줄짜리 ParagraphLineLayout (기존 estimateParagraphHeight 높이 사용)
+     */
+    private fun createSingleLineLayout(paragraph: Paragraph): ParagraphLineLayout {
+        val height = estimateParagraphHeight(paragraph)
+        val segments = paragraph.runs.map { run ->
+            val widthEMU = try {
+                textRenderer?.measureText(run, getDPI())?.width ?: 0
+            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+                // Fallback: textRenderer 측정 실패 시 0으로 대체
+                // 이 경로는 lineBreaker 미주입 시의 fallback이므로 정확한 폭은 필수가 아님
+                0
+            }
+            LineSegment(
+                run = run,
+                startOffset = 0,
+                endOffset = run.text.length,
+                widthEMU = widthEMU
+            )
+        }
+        val baselineOffset = (height * 0.8).toInt()
+        return ParagraphLineLayout(
+            paragraphId = paragraph.id,
+            lines = listOf(
+                LineInfo(
+                    lineIndex = 0,
+                    segments = segments,
+                    lineHeight = height,
+                    baselineOffset = baselineOffset,
+                    width = segments.sumOf { it.widthEMU }
+                )
+            ),
+            totalHeight = height
+        )
     }
 
     // ========================================================================
