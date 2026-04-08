@@ -297,16 +297,19 @@ val viewModelModule = module {
      * @param paintPool PaintPool 인스턴스 (DOCUNOTE-41 Stage 6)
      * @param shapeRenderer ShapeRenderer 인스턴스 (DOCUNOTE-21 Stage 8)
      * @param imageRenderer ImageRenderer 인스턴스 (DOCUNOTE-22 Stage 4)
+     * @param layoutEngine LayoutEngine 인스턴스 (DOCUNOTE-115 Stage 5)
+     * @param lineBreaker ILineBreaker 인스턴스 (DOCUNOTE-115 Stage 5)
      */
     factory { params ->
         // Koin ParametersHolder는 destructuring을 component1~component5까지만 지원합니다.
-        // 6개 파라미터를 넘기기 위해 인덱스 접근 방식을 사용합니다.
+        // 7개 파라미터를 넘기기 위해 인덱스 접근 방식을 사용합니다.
         val positionCalculator: PositionCalculator = params[0]
         val textRenderer: TextRenderer = params[1]
         val handwritingRenderer: HandwritingRenderer = params[2]
         val paintPool: PaintPool = params[3]
         val shapeRenderer: ShapeRenderer = params[4]
         val imageRenderer: ImageRenderer = params[5]
+        val layoutEngine: LayoutEngine = params[6]
 
         RenderingPipeline(
             positionCalculator = positionCalculator,
@@ -314,7 +317,9 @@ val viewModelModule = module {
             handwritingRenderer = handwritingRenderer,
             paintPool = paintPool,  // DOCUNOTE-41: SelectionRenderer용 PaintPool 주입
             shapeRenderer = shapeRenderer,  // DOCUNOTE-21: 도형 렌더러 주입
-            imageRenderer = imageRenderer  // DOCUNOTE-22: 이미지 렌더러 주입
+            imageRenderer = imageRenderer,  // DOCUNOTE-22: 이미지 렌더러 주입
+            layoutEngine = layoutEngine  // DOCUNOTE-115: 다중 줄 렌더링용
+            // lineBreaker: Stage 8에서 AndroidLineBreaker DI 등록 후 추가 예정
         )
     }
 
@@ -450,7 +455,7 @@ val viewModelModule = module {
         val shapeRenderer: ShapeRenderer = get { parametersOf(dpi) }  // DOCUNOTE-21 Stage 8: 도형 렌더러
         val imageBitmapCache: ImageBitmapCache = get()  // DOCUNOTE-22 Stage 4: Bitmap 캐시 (singleton)
         val imageRenderer: ImageRenderer = get { parametersOf(imageBitmapCache, dpi) }  // DOCUNOTE-22 Stage 4: 이미지 렌더러
-        val renderingPipeline: RenderingPipeline = get { parametersOf(positionCalculator, textRenderer, handwritingRenderer, paintPool, shapeRenderer, imageRenderer) }  // DOCUNOTE-22: imageRenderer 추가
+        val renderingPipeline: RenderingPipeline = get { parametersOf(positionCalculator, textRenderer, handwritingRenderer, paintPool, shapeRenderer, imageRenderer, layoutEngine) }  // DOCUNOTE-115: layoutEngine 추가
 
         // 초기 레이아웃 계산
         layoutEngine.calculateLayout(document)

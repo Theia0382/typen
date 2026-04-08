@@ -14,12 +14,15 @@ import com.starpiece.docunote.domain.document.model.ParagraphElement
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.Selection
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
+import com.starpiece.docunote.domain.layout.model.ParagraphInPage
+import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.rendering.cache.RenderCache
 
@@ -113,7 +116,9 @@ class RenderingPipeline(
     paintPool: com.starpiece.docunote.presentation.layout.PaintPool? = null,  // DOCUNOTE-41 Stage 6: SelectionRenderer에 주입
     private val backgroundRenderer: BackgroundRenderer? = null,  // DOCUNOTE-41 Stage 3: 배경 렌더링 전담 클래스
     internal val shapeRenderer: com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer? = null,  // DOCUNOTE-21 Stage 5: 도형 렌더러
-    internal val imageRenderer: com.starpiece.docunote.presentation.image.rendering.ImageRenderer? = null  // DOCUNOTE-22 Stage 3: 이미지 렌더러
+    internal val imageRenderer: com.starpiece.docunote.presentation.image.rendering.ImageRenderer? = null,  // DOCUNOTE-22 Stage 3: 이미지 렌더러
+    private val layoutEngine: com.starpiece.docunote.domain.layout.LayoutEngine? = null,  // DOCUNOTE-115 Stage 5: 다중 줄 렌더링용
+    private val lineBreaker: com.starpiece.docunote.domain.layout.ILineBreaker? = null  // DOCUNOTE-115 Stage 5: composingText 재계산용
 ) {
     // DOCUNOTE-41 Stage 6: paintPool을 사용하여 SelectionRenderer 생성
     private val selectionRenderer: SelectionRenderer = if (paintPool != null) {
@@ -369,38 +374,38 @@ class RenderingPipeline(
         composingPosition: DocumentPosition? = null
     ) {
         // 순차 렌더링 (텍스트 → 손글씨 → 선택 영역)
-        Log.d("RenderingPipeline", "renderDocumentOnly() - sequential rendering")
+        Log.d(TAG, "renderDocumentOnly() - sequential rendering")
 
         // 1. 용지 배경 렌더링
         renderPageBackground(canvas, document)
 
-        // 2. 가시 영역 Paragraph 조회
-        val visibleParagraphs = viewportManager.getVisibleParagraphs(document, getParagraphBounds)
+        // 2-3. Paragraph 렌더링 (텍스트 레이어)
+        // DOCUNOTE-115 Stage 5: ParagraphInPage 기반 렌더링 (페이지 분할 대응)
+        val pages = layoutEngine?.getPages()
+        if (pages != null && pages.isNotEmpty()) {
+            // ParagraphInPage 기반 렌더링 (다중 줄, 페이지 분할 지원)
+            renderParagraphsByPages(canvas, pages, getParagraphBounds, composingText, composingPosition)
+        } else {
+            // Fallback: 기존 visibleParagraphs 기반 렌더링
+            val visibleParagraphs = viewportManager.getVisibleParagraphs(document, getParagraphBounds)
+            Log.d(TAG, "renderDocumentOnly() - fallback: visibleParagraphs=${visibleParagraphs.size}")
 
-        Log.d("RenderingPipeline", "renderDocumentOnly() - visibleParagraphs=${visibleParagraphs.size}")
-
-        // 3. 각 Paragraph 렌더링 (텍스트 레이어)
-        visibleParagraphs.forEach { paragraph ->
-            val bounds = getParagraphBounds(paragraph)
-
-            if (bounds.isEmpty()) {
-                Log.w("RenderingPipeline", "renderDocumentOnly() - skipping paragraph with empty bounds")
-                return@forEach
-            }
-
-            // DOCUNOTE-88 Stage 70: True Inline 방식 적용
-            // Composing text를 Paragraph에 주입 후 한 번에 렌더링
-            val paragraphToRender = if (shouldInjectComposing(paragraph, composingPosition, composingText)) {
-                if (BuildConfig.DEBUG) {
-                    Log.d("RenderingPipeline", "[Stage 70] Injecting composing text: '$composingText'")
+            visibleParagraphs.forEach { paragraph ->
+                val bounds = getParagraphBounds(paragraph)
+                if (bounds.isEmpty()) {
+                    Log.w(TAG, "renderDocumentOnly() - skipping paragraph with empty bounds")
+                    return@forEach
                 }
-                injectComposingText(paragraph, composingText, composingPosition!!)
-            } else {
-                paragraph
+                val paragraphToRender = if (shouldInjectComposing(paragraph, composingPosition, composingText)) {
+                    if (BuildConfig.DEBUG) {
+                        Log.d(TAG, "[Stage 70] Injecting composing text: '$composingText'")
+                    }
+                    injectComposingText(paragraph, composingText, composingPosition!!)
+                } else {
+                    paragraph
+                }
+                renderParagraph(canvas, paragraphToRender, bounds)
             }
-
-            // Paragraph 렌더링 (composing text 포함 또는 원본)
-            renderParagraph(canvas, paragraphToRender, bounds)
         }
 
         // 3.5. 손글씨 레이어 렌더링 (Phase 2+)
@@ -502,32 +507,33 @@ class RenderingPipeline(
         // 1. 용지 배경 렌더링
         renderPageBackground(canvas, document)
 
-        // 2. 가시 영역 Paragraph 조회
-        val visibleParagraphs = viewportManager.getVisibleParagraphs(document, getParagraphBounds)
+        // 2-3. Paragraph 렌더링 (텍스트 레이어)
+        // DOCUNOTE-115 Stage 5: ParagraphInPage 기반 렌더링 (페이지 분할 대응)
+        val pages = layoutEngine?.getPages()
+        if (pages != null && pages.isNotEmpty()) {
+            // ParagraphInPage 기반 렌더링 (다중 줄, 페이지 분할 지원)
+            renderParagraphsByPages(canvas, pages, getParagraphBounds, composingText, composingPosition)
+        } else {
+            // Fallback: 기존 visibleParagraphs 기반 렌더링 (layoutEngine 미주입 시)
+            val visibleParagraphs = viewportManager.getVisibleParagraphs(document, getParagraphBounds)
+            Log.d(TAG, "renderDocumentOnlyWithTransform() - fallback: visibleParagraphs=${visibleParagraphs.size}")
 
-        Log.d(TAG, "renderDocumentOnlyWithTransform() - visibleParagraphs=${visibleParagraphs.size}")
-
-        // 3. 각 Paragraph 렌더링 (텍스트 레이어)
-        visibleParagraphs.forEach { paragraph ->
-            val bounds = getParagraphBounds(paragraph)
-
-            if (bounds.isEmpty()) {
-                Log.w(TAG, "renderDocumentOnlyWithTransform() - skipping paragraph with empty bounds")
-                return@forEach
-            }
-
-            // Composing text 주입 및 렌더링
-            val paragraphToRender = if (shouldInjectComposing(paragraph, composingPosition, composingText)) {
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "[Transform] Injecting composing text: '$composingText'")
+            visibleParagraphs.forEach { paragraph ->
+                val bounds = getParagraphBounds(paragraph)
+                if (bounds.isEmpty()) {
+                    Log.w(TAG, "renderDocumentOnlyWithTransform() - skipping paragraph with empty bounds")
+                    return@forEach
                 }
-                injectComposingText(paragraph, composingText, composingPosition!!)
-            } else {
-                paragraph
+                val paragraphToRender = if (shouldInjectComposing(paragraph, composingPosition, composingText)) {
+                    if (BuildConfig.DEBUG) {
+                        Log.d(TAG, "[Transform] Injecting composing text: '$composingText'")
+                    }
+                    injectComposingText(paragraph, composingText, composingPosition!!)
+                } else {
+                    paragraph
+                }
+                renderParagraph(canvas, paragraphToRender, bounds)
             }
-
-            // Paragraph 렌더링
-            renderParagraph(canvas, paragraphToRender, bounds)
         }
 
         // 3.5. 손글씨 레이어 렌더링 (Phase 2+)
@@ -702,49 +708,205 @@ class RenderingPipeline(
     }
 
     /**
-     * 단일 Paragraph 렌더링
+     * 단일 Paragraph 렌더링 (다중 줄 지원)
      *
-     * Paragraph의 모든 Run을 렌더링합니다.
+     * DOCUNOTE-115 Stage 5: LineInfo 기반 줄별 렌더링.
+     * LayoutEngine에서 ParagraphLineLayout을 가져와 줄별로 렌더링한다.
+     * lineLayout이 null이면 기존 단일 줄 렌더링(renderParagraphLegacy)으로 fallback.
      *
-     * Phase 5 개선:
-     * - baseline Y 좌표 반환 (Composing Text 렌더링에서 재사용)
+     * @param canvas Android Canvas 객체
+     * @param paragraph 렌더링할 Paragraph
+     * @param bounds Paragraph의 EMU 좌표 경계 (Document 좌표계)
+     * @param startLine 렌더링할 시작 줄 인덱스 (0-based, inclusive, 페이지 분할 시 사용)
+     * @param endLine 렌더링할 끝 줄 인덱스 (exclusive, Int.MAX_VALUE이면 모든 줄)
+     * @param lineYOffsetPixel 줄 렌더링 시작 Y 오프셋 보정값 (pixel, 페이지 분할 시 사용)
+     * @return 마지막 줄의 Baseline Y 좌표 (픽셀)
+     *
+     * 렌더링 흐름:
+     * 1. LayoutEngine에서 lineLayout 조회
+     * 2. null이면 renderParagraphLegacy() fallback
+     * 3. lineLayout이 있으면 startLine~endLine 범위의 줄을 순회
+     * 4. 각 줄의 정렬(LEFT/CENTER/RIGHT/JUSTIFY) 적용
+     * 5. 각 줄의 segment(LineSegment)를 TextRenderer.renderRunSegment()로 렌더링
+     * 6. Baseline 캐시 갱신
+     */
+    fun renderParagraph(
+        canvas: Canvas,
+        paragraph: Paragraph,
+        bounds: RectEMU,
+        startLine: Int = 0,
+        endLine: Int = Int.MAX_VALUE,
+        lineYOffsetPixel: Float = 0f
+    ): Float {
+        // 레이아웃 미계산 시 스킵
+        if (bounds.isEmpty()) {
+            Log.w(TAG, "renderParagraph() - empty bounds")
+            return 0f
+        }
+
+        // LayoutEngine에서 lineLayout 조회
+        val lineLayout = resolveLineLayout(paragraph)
+
+        if (lineLayout == null) {
+            // fallback: 기존 단일 줄 렌더링
+            return renderParagraphLegacy(canvas, paragraph, bounds)
+        }
+
+        // 실제 endLine 결정 (lineCount 초과 방지)
+        val effectiveEndLine = endLine.coerceAtMost(lineLayout.lineCount)
+
+        // 줄이 없거나 범위가 유효하지 않으면 스킵
+        if (startLine >= effectiveEndLine || lineLayout.lines.isEmpty()) {
+            val fallbackBaselineY = calculateBaselineY(paragraph, bounds)
+            baselineCache[paragraph] = fallbackBaselineY
+            Log.d(TAG, "renderParagraph() - no lines to render (startLine=$startLine, endLine=$effectiveEndLine)")
+            return fallbackBaselineY
+        }
+
+        // 화면 좌표 계산
+        val viewportState = com.starpiece.docunote.domain.layout.ViewportState(
+            viewport = com.starpiece.docunote.domain.layout.model.Rectangle2D.from(viewportManager.getViewport()),
+            dpi = actualDPI
+        )
+        val position = positionCalculator.getParagraphScreenPosition(bounds, viewportState)
+        val paragraphStartX = position.x
+        val paragraphTopY = position.y
+
+        // 콘텐츠 너비 (정렬 계산용)
+        val contentWidthPixel = CoordinateSystem.emuToPixel(
+            bounds.right - bounds.left, actualDPI
+        )
+
+        // startLine까지의 Y 오프셋 계산 (EMU -> Pixel)
+        val startLineTopOffsetEMU = lineLayout.getLineTopOffset(startLine)
+        val startLineTopOffsetPixel = CoordinateSystem.emuToPixel(startLineTopOffsetEMU, actualDPI)
+
+        // 현재 Y 좌표: paragraph 상단 + lineYOffsetPixel 보정 (페이지 분할 시 사용)
+        // lineYOffsetPixel이 0이면 (전체 렌더링) paragraphTopY + startLine까지의 오프셋
+        var currentY = if (lineYOffsetPixel != 0f) {
+            lineYOffsetPixel
+        } else {
+            paragraphTopY + startLineTopOffsetPixel
+        }
+        var lastBaselineY = currentY
+
+        for (lineIdx in startLine until effectiveEndLine) {
+            val line = lineLayout.lines[lineIdx]
+            val baselineY = currentY + CoordinateSystem.emuToPixel(line.baselineOffset, actualDPI)
+
+            // 정렬 적용
+            val lineWidthPixel = CoordinateSystem.emuToPixel(line.width, actualDPI)
+            val lineStartX = when (paragraph.format.alignment) {
+                TextAlignment.LEFT -> paragraphStartX
+                TextAlignment.CENTER -> paragraphStartX + (contentWidthPixel - lineWidthPixel) / 2f
+                TextAlignment.RIGHT -> paragraphStartX + contentWidthPixel - lineWidthPixel
+                TextAlignment.JUSTIFY -> paragraphStartX  // JUSTIFY는 LEFT와 동일 (Phase 3+에서 구현)
+            }
+
+            var currentX = lineStartX
+
+            for (segment in line.segments) {
+                val text = segment.text
+                if (text.isEmpty()) continue
+
+                // Run의 서식으로 segment 텍스트 렌더링
+                textRenderer.renderRunSegment(canvas, segment.run, text, currentX, baselineY)
+                currentX += CoordinateSystem.emuToPixel(segment.widthEMU, actualDPI)
+            }
+
+            lastBaselineY = baselineY
+            currentY += CoordinateSystem.emuToPixel(line.lineHeight, actualDPI)
+        }
+
+        // Baseline 캐시 저장 (첫 줄의 baseline, 전체 렌더링 시)
+        if (startLine == 0) {
+            val firstLineBaseline = if (lineLayout.lines.isNotEmpty()) {
+                paragraphTopY + CoordinateSystem.emuToPixel(lineLayout.lines[0].baselineOffset, actualDPI)
+            } else {
+                paragraphTopY
+            }
+            baselineCache[paragraph] = firstLineBaseline
+        } else {
+            // 페이지 분할 시: 현재 페이지에서의 첫 줄 baseline 캐시
+            baselineCache[paragraph] = lastBaselineY
+        }
+
+        Log.d(TAG, "renderParagraph() - multiline: lines[$startLine..$effectiveEndLine), lastBaseline=$lastBaselineY")
+
+        return lastBaselineY
+    }
+
+    /**
+     * Paragraph의 lineLayout을 결정하는 헬퍼
+     *
+     * composing text가 주입된 Paragraph(_composing suffix)인 경우
+     * lineBreaker로 즉석 재계산한다.
+     * 일반 Paragraph는 LayoutEngine 캐시에서 조회한다.
+     *
+     * @param paragraph 대상 Paragraph
+     * @return ParagraphLineLayout 또는 null
+     */
+    private fun resolveLineLayout(paragraph: Paragraph): ParagraphLineLayout? {
+        // composing text가 주입된 임시 Paragraph인지 확인
+        if (paragraph.id.endsWith("_composing") && lineBreaker != null && layoutEngine != null) {
+            // 원본 Paragraph의 lineLayout에서 contentWidth를 추정하기 위해
+            // LayoutEngine의 페이지 설정 사용
+            val pages = layoutEngine.getPages()
+            if (pages.isNotEmpty()) {
+                val page = pages.first()
+                // contentWidth = page content area width (contentEndY - contentStartY는 height이므로, width는 별도)
+                // pageSettings에서 직접 가져와야 하지만 LayoutEngine 인터페이스에는 없으므로
+                // 원본 paragraph ID에서 lineLayout을 가져와 contentWidth를 역산
+                val originalId = paragraph.id.removeSuffix("_composing")
+                val originalLayout = layoutEngine.getLineLayout(originalId)
+                if (originalLayout != null) {
+                    // 원본 lineLayout의 첫 줄 width를 기반으로 contentWidth 추정 대신
+                    // 원본 paragraph의 bounds로 contentWidth 계산
+                    val originalBounds = try {
+                        layoutEngine.getParagraphBounds(
+                            com.starpiece.docunote.domain.document.model.Paragraph(id = originalId)
+                        )
+                    } catch (e: Exception) {
+                        null
+                    }
+                    // bounds에서 contentWidth 계산
+                    if (originalBounds != null && !originalBounds.isEmpty()) {
+                        val contentWidthEMU = originalBounds.right - originalBounds.left
+                        return lineBreaker.calculateLineLayout(paragraph, contentWidthEMU, actualDPI)
+                    }
+                }
+            }
+            // contentWidth를 알 수 없는 경우 null fallback (legacy 렌더링)
+            return null
+        }
+
+        // 일반 Paragraph: LayoutEngine 캐시에서 조회
+        return layoutEngine?.getLineLayout(paragraph.id)
+    }
+
+    /**
+     * 기존 단일 줄 렌더링 (Legacy fallback)
+     *
+     * DOCUNOTE-115 Stage 5: lineLayout이 null일 때 사용하는 fallback.
+     * 기존 renderParagraph()의 원본 로직을 그대로 유지한다.
+     * LayoutEngine 또는 ILineBreaker가 미주입된 환경에서 100% 호환.
      *
      * @param canvas Android Canvas 객체
      * @param paragraph 렌더링할 Paragraph
      * @param bounds Paragraph의 EMU 좌표 경계
      * @return Baseline Y 좌표 (픽셀)
-     *
-     * 플로우:
-     * 1. Paragraph bounds → 화면 좌표 변환
-     * 2. 각 Run 렌더링
-     * 3. Run 위치 누적 (다음 Run 시작 위치 계산)
-     *
-     * MVP 간소화:
-     * - 모든 Run을 한 줄로 가정 (줄바꿈 없음)
-     * - 단락 정렬 무시 (항상 왼쪽 정렬)
-     * - 들여쓰기 무시
-     *
-     * Phase 2+:
-     * - 줄바꿈 지원 (다중 라인)
-     * - 단락 정렬 (좌, 중앙, 우, 양쪽)
-     * - 들여쓰기, 여백 지원
-     *
-     * 주의:
-     * - bounds가 비어있으면 렌더링하지 않습니다.
-     * - Run이 없으면 렌더링하지 않습니다.
      */
-    fun renderParagraph(
+    private fun renderParagraphLegacy(
         canvas: Canvas,
         paragraph: Paragraph,
         bounds: RectEMU
     ): Float {
         // 레이아웃 미계산 시 스킵
         if (bounds.isEmpty()) {
-            Log.w("RenderingPipeline", "renderParagraph() - empty bounds")
+            Log.w(TAG, "renderParagraphLegacy() - empty bounds")
             return 0f
         }
 
-        // ✅ 방안 C: calculateBaselineY() 메서드 사용
         val baselineY = calculateBaselineY(paragraph, bounds)
 
         // Baseline 캐시에 저장 (빈 Paragraph도 포함)
@@ -752,12 +914,10 @@ class RenderingPipeline(
 
         // Run이 없으면 렌더링 스킵 (baseline은 이미 캐시됨)
         if (paragraph.runs.isEmpty()) {
-            Log.d("RenderingPipeline", "renderParagraph() - no runs, baseline cached: $baselineY")
+            Log.d(TAG, "renderParagraphLegacy() - no runs, baseline cached: $baselineY")
             return baselineY
         }
 
-        // ✅ FIX: getParagraphScreenPosition() 사용 (DRY 준수)
-        // PositionCalculator.findRunAt()과 정확히 동일한 좌표 계산
         val viewportState = com.starpiece.docunote.domain.layout.ViewportState(
             viewport = com.starpiece.docunote.domain.layout.model.Rectangle2D.from(viewportManager.getViewport()),
             dpi = actualDPI
@@ -766,26 +926,21 @@ class RenderingPipeline(
         val paragraphStartX = position.x
 
         val firstRunText = paragraph.runs.filterIsInstance<Run>().firstOrNull()?.text ?: "(empty)"
-        Log.d("RenderingPipeline", "renderParagraph() - text='$firstRunText', boundsEMU(top=${bounds.top}, bottom=${bounds.bottom}), paragraphStartX=$paragraphStartX, baselineY=$baselineY, runs=${paragraph.runs.size}")
+        Log.d(TAG, "renderParagraphLegacy() - text='$firstRunText', paragraphStartX=$paragraphStartX, baselineY=$baselineY, runs=${paragraph.runs.size}")
 
         // 현재 X 위치 (Run 누적)
         var currentX = paragraphStartX
 
         // 각 Run 렌더링
         paragraph.runs.forEach { element ->
-            // MVP: Run만 처리 (DrawingElement는 Phase 2)
             if (element is Run) {
-                // 빈 Run은 스킵 (DELETE로 생성된 빈 Run 처리)
                 if (element.text.isEmpty()) {
-                    Log.d("RenderingPipeline", "Skipping empty Run at currentX=$currentX")
+                    Log.d(TAG, "Skipping empty Run at currentX=$currentX")
                     return@forEach
                 }
 
-                // Run 렌더링
                 textRenderer.renderRun(canvas, element, currentX, baselineY)
 
-                // Run 너비 측정하여 다음 Run 위치 계산
-                // 🔧 FIX: actualDPI를 전달하여 DPI 불일치 해결
                 val runSize = textRenderer.measureText(element, actualDPI)
                 val runWidthPixel = CoordinateSystem.emuToPixel(
                     runSize.width,
@@ -794,11 +949,83 @@ class RenderingPipeline(
 
                 currentX += runWidthPixel
             }
-            // Phase 2: DrawingElement 처리
-            // Phase 3: ImageElement, MathElement 처리
         }
 
         return baselineY
+    }
+
+    /**
+     * ParagraphInPage 기반 Paragraph 렌더링
+     *
+     * DOCUNOTE-115 Stage 5: 페이지 목록에서 ParagraphInPage를 순회하며
+     * 각 항목의 startLine/endLine에 따라 부분 줄만 렌더링한다.
+     * 같은 Paragraph가 여러 페이지에 분할된 경우 각 페이지에서
+     * 해당 줄 범위만 렌더링.
+     *
+     * @param canvas Android Canvas 객체
+     * @param pages 페이지 목록 (LayoutEngine.getPages())
+     * @param getParagraphBounds Paragraph의 EMU 좌표 조회 함수
+     * @param composingText 조합 중인 텍스트
+     * @param composingPosition Composing text 위치
+     */
+    private fun renderParagraphsByPages(
+        canvas: Canvas,
+        pages: List<com.starpiece.docunote.domain.layout.model.PageInfo>,
+        getParagraphBounds: (Paragraph) -> RectEMU,
+        composingText: String,
+        composingPosition: DocumentPosition?
+    ) {
+        var totalParagraphsRendered = 0
+
+        for (page in pages) {
+            for (pip in page.paragraphs) {
+                val paragraph = pip.paragraph
+                val bounds = getParagraphBounds(paragraph)
+
+                if (bounds.isEmpty()) {
+                    Log.w(TAG, "renderParagraphsByPages() - skipping paragraph with empty bounds on page ${page.pageNumber}")
+                    continue
+                }
+
+                // Composing text 주입 처리
+                val paragraphToRender = if (shouldInjectComposing(paragraph, composingPosition, composingText)) {
+                    if (BuildConfig.DEBUG) {
+                        Log.d(TAG, "[PIP] Injecting composing text: '$composingText' on page ${page.pageNumber}")
+                    }
+                    injectComposingText(paragraph, composingText, composingPosition!!)
+                } else {
+                    paragraph
+                }
+
+                // ParagraphInPage의 startLine/endLine으로 부분 줄 렌더링
+                // boundsInPage의 top이 이 부분 paragraph의 페이지 내 Y 좌표를 나타냄
+                val pipBoundsTop = pip.boundsInPage.top
+                val pipBoundsLeft = pip.boundsInPage.left
+                val pipBoundsRight = pip.boundsInPage.right
+
+                // pip의 boundsInPage를 이용하여 렌더링할 영역의 bounds 생성
+                // 페이지 내 bounds를 document 좌표계로 변환하기 위해:
+                // boundsInPage.top은 page content area 기준이므로
+                // document Y = pageOffsetY + boundsInPage.top
+                val documentBoundsForPip = RectEMU(
+                    left = bounds.left,  // X 좌표는 원본 paragraph와 동일
+                    top = page.pageOffsetY + pipBoundsTop,
+                    right = bounds.right,
+                    bottom = page.pageOffsetY + pipBoundsTop + (pip.boundsInPage.bottom - pipBoundsTop)
+                )
+
+                renderParagraph(
+                    canvas = canvas,
+                    paragraph = paragraphToRender,
+                    bounds = documentBoundsForPip,
+                    startLine = pip.startLine,
+                    endLine = pip.endLine
+                )
+                totalParagraphsRendered++
+            }
+        }
+
+        Log.d(TAG, "renderParagraphsByPages() - rendered $totalParagraphsRendered paragraph entries across ${pages.size} pages")
     }
 
     /**
