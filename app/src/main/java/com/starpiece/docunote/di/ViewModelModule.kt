@@ -134,16 +134,20 @@ val viewModelModule = module {
      *
      * 좌표 변환 및 HitTest를 담당합니다.
      *
+     * DOCUNOTE-115 Stage 1: layoutEngine 파라미터 추가 (SSoT)
+     *
      * @param document Document 인스턴스
      * @param screenDensity 화면 밀도
      * @param textMeasurement 텍스트 측정기
+     * @param layoutEngine LayoutEngine 인스턴스
      */
-    factory<PositionCalculator> { (document: Document, screenDensity: Float, textMeasurement: AndroidTextMeasurement) ->
+    factory<PositionCalculator> { (document: Document, screenDensity: Float, textMeasurement: AndroidTextMeasurement, layoutEngine: LayoutEngine) ->
         PositionCalculatorImpl(
             document = document,
             screenDensity = screenDensity,
             textMeasurement = textMeasurement,
-            logger = get()  // Logger from DomainModule
+            logger = get(),  // Logger from DomainModule
+            layoutEngine = layoutEngine
         )
     }
 
@@ -429,11 +433,13 @@ val viewModelModule = module {
         val densityDpi = context.resources.displayMetrics.densityDpi.toFloat()
 
         // 의존성 생성 (명확한 순서)
+        // DOCUNOTE-115 Stage 1: layoutEngine을 positionCalculator보다 먼저 생성
+        // PositionCalculatorImpl이 LayoutEngine을 SSoT로 사용하기 위해 주입 순서 변경
         val paintPool: PaintPool = get { parametersOf(dpi) }
         val textMeasurement: AndroidTextMeasurement = get { parametersOf(paintPool) }
         val textRenderer: TextRenderer = get { parametersOf(dpi, paintPool) }
-        val positionCalculator: PositionCalculator = get { parametersOf(document, screenDensity, textMeasurement) }
         val layoutEngine: LayoutEngine = get { parametersOf(textRenderer, densityDpi) }
+        val positionCalculator: PositionCalculator = get { parametersOf(document, screenDensity, textMeasurement, layoutEngine) }
         val textEditorEngine: TextEditorEngine = get { parametersOf(document, positionCalculator, layoutEngine) }
         val strokeEngine: StrokeEngine = get { parametersOf(document) }
         val shapeEngine: ShapeEngine = get { parametersOf(document) }  // DOCUNOTE-21 Stage 8: 도형 엔진

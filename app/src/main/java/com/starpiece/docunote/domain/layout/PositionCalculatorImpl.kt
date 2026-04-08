@@ -38,7 +38,8 @@ class PositionCalculatorImpl(
     private val document: Document,
     val screenDensity: Float,
     private val textMeasurement: ITextMeasurement,
-    private val logger: Logger
+    private val logger: Logger,
+    private val layoutEngine: LayoutEngine? = null
 ) : PositionCalculator {
 
     // MVP: 줌 레벨 고정 (Phase 3에서 가변으로)
@@ -328,7 +329,8 @@ class PositionCalculatorImpl(
     /**
      * Section 내에서 Y 좌표로 Paragraph 찾기
      *
-     * MVP: 순차 탐색
+     * DOCUNOTE-115 Stage 1: LayoutEngine이 주입된 경우 bounds 기반 탐색 (SSoT).
+     * LayoutEngine이 없는 경우 직접 계산 (하위 호환성).
      *
      * @param section 대상 Section
      * @param globalEmuY 문서 전체 기준 Y 좌표 (EMU)
@@ -345,8 +347,60 @@ class PositionCalculatorImpl(
             return null
         }
 
-        // LayoutEngine에서 계산된 bounds와 동일한 좌표계 사용
-        // globalY 기준으로 비교 (sectionStartY 고려)
+        // DOCUNOTE-115: LayoutEngine이 주입된 경우 bounds 기반 탐색
+        if (layoutEngine != null && layoutEngine.isLayoutValid()) {
+            return findParagraphAtWithLayoutEngine(section, globalEmuY)
+        }
+
+        // Fallback: 직접 계산 (LayoutEngine 미주입 시 하위 호환성)
+        return findParagraphAtFallback(section, globalEmuY, sectionStartY)
+    }
+
+    /**
+     * LayoutEngine bounds 기반 Paragraph 탐색 (DOCUNOTE-115)
+     *
+     * LayoutEngine.getParagraphBounds()를 사용하여 각 Paragraph의
+     * 정확한 경계를 기준으로 탐색한다.
+     *
+     * @param section 대상 Section
+     * @param globalEmuY 문서 전체 기준 Y 좌표 (EMU)
+     * @return 해당 Paragraph 또는 null
+     */
+    private fun findParagraphAtWithLayoutEngine(section: Section, globalEmuY: Int): Paragraph? {
+        for ((index, paragraph) in section.paragraphs.withIndex()) {
+            val bounds = layoutEngine!!.getParagraphBounds(paragraph)
+
+            val firstRunText = paragraph.runs.filterIsInstance<Run>().firstOrNull()?.text ?: "(empty)"
+            println("[PositionCalculator]   Paragraph[$index] text='$firstRunText', top=${bounds.top} EMU, bottom=${bounds.bottom} EMU, height=${bounds.height} EMU (LayoutEngine)")
+
+            // 첫 번째 Paragraph인 경우, Y 좌표가 top보다 작으면 첫 줄 위를 터치한 것으로 간주
+            if (index == 0 && globalEmuY < bounds.top) {
+                println("[PositionCalculator]   → Y coordinate above first paragraph, returning first paragraph")
+                return paragraph
+            }
+
+            if (globalEmuY >= bounds.top && globalEmuY < bounds.bottom) {
+                println("[PositionCalculator]   → Found! Paragraph[$index] (globalEmuY=$globalEmuY)")
+                return paragraph
+            }
+        }
+
+        // 모든 Paragraph를 벗어난 경우: 마지막 Paragraph 반환
+        println("[PositionCalculator]   → Y coordinate beyond all paragraphs, returning last paragraph")
+        return section.paragraphs.lastOrNull()
+    }
+
+    /**
+     * Paragraph 직접 계산 탐색 (Fallback)
+     *
+     * LayoutEngine이 없을 때 사용하는 폴백 구현.
+     *
+     * @param section 대상 Section
+     * @param globalEmuY 문서 전체 기준 Y 좌표 (EMU)
+     * @param sectionStartY Section 시작 Y 좌표 (EMU)
+     * @return 해당 Paragraph 또는 null
+     */
+    private fun findParagraphAtFallback(section: Section, globalEmuY: Int, sectionStartY: Int): Paragraph? {
         var currentY = sectionStartY + section.pageSettings.marginTop
 
         for ((index, paragraph) in section.paragraphs.withIndex()) {
@@ -379,7 +433,6 @@ class PositionCalculatorImpl(
         }
 
         // 모든 Paragraph를 벗어난 경우: 마지막 Paragraph 반환
-        // (문서 끝 아래를 터치한 경우, 마지막 줄 끝에 커서를 위치시키기 위함)
         println("[PositionCalculator]   → Y coordinate beyond all paragraphs, returning last paragraph")
         return section.paragraphs.lastOrNull()
     }
@@ -402,10 +455,28 @@ class PositionCalculatorImpl(
     /**
      * Section 전체 높이 계산
      *
+     * DOCUNOTE-115 Stage 1: LayoutEngine이 주입된 경우 bounds 기반 계산 (SSoT).
+     * LayoutEngine이 없는 경우 직접 추정 (하위 호환성).
+     *
      * @param section 대상 Section
      * @return 높이 (EMU)
      */
     private fun calculateSectionHeight(section: Section): Int {
+        // DOCUNOTE-115: LayoutEngine이 주입된 경우, bounds의 bottom 최댓값으로 계산
+        if (layoutEngine != null && layoutEngine.isLayoutValid() && section.paragraphs.isNotEmpty()) {
+            val sectionStartY = getSectionStartY(section)
+            val maxBottom = section.paragraphs.maxOfOrNull { paragraph ->
+                val bounds = layoutEngine.getParagraphBounds(paragraph)
+                bounds.bottom
+            } ?: 0
+            // Section 높이 = 마지막 Paragraph bottom - Section 시작 Y + 하단 마진
+            val height = maxBottom - sectionStartY + section.pageSettings.marginBottom
+            if (height > 0) {
+                return height
+            }
+        }
+
+        // Fallback: 직접 추정
         val contentHeight = section.paragraphs.sumOf { paragraph ->
             estimateParagraphHeight(paragraph)
         }
@@ -578,10 +649,10 @@ class PositionCalculatorImpl(
     }
 
     /**
-     * Paragraph의 경계 영역 직접 계산
+     * Paragraph의 경계 영역 계산
      *
-     * LayoutEngine을 사용하지 않고 Paragraph의 위치를 직접 계산합니다.
-     * (LayoutEngine이 의존성으로 없으므로 직접 계산)
+     * DOCUNOTE-115 Stage 1: LayoutEngine이 주입된 경우 위임하여 SSoT 보장.
+     * LayoutEngine이 없는 경우(하위 호환성) 직접 계산.
      *
      * 주의: LayoutEngineImpl과 동일한 로직을 사용하여 일관성 유지
      * - 첫 Paragraph에 추가 오프셋 적용 (헤더 아래 공간 확보)
@@ -590,6 +661,28 @@ class PositionCalculatorImpl(
      * @return Paragraph 경계 영역 (EMU)
      */
     private fun getParagraphBoundsDirectly(paragraph: Paragraph): RectEMU {
+        // DOCUNOTE-115: LayoutEngine 위임 (SSoT)
+        if (layoutEngine != null) {
+            val bounds = layoutEngine.getParagraphBounds(paragraph)
+            if (!bounds.isEmpty()) {
+                return bounds
+            }
+        }
+
+        // Fallback: 직접 계산 (LayoutEngine 미주입 시 하위 호환성)
+        return calculateParagraphBoundsFallback(paragraph)
+    }
+
+    /**
+     * Paragraph 경계 영역 직접 계산 (Fallback)
+     *
+     * LayoutEngine이 없거나 bounds가 비어있을 때 사용하는 폴백 구현.
+     * LayoutEngineImpl.estimateParagraphHeight()와 동일한 로직 사용.
+     *
+     * @param paragraph 대상 Paragraph
+     * @return Paragraph 경계 영역 (EMU)
+     */
+    private fun calculateParagraphBoundsFallback(paragraph: Paragraph): RectEMU {
         // Section 찾기
         val section = document.sections.find { section ->
             section.paragraphs.contains(paragraph)

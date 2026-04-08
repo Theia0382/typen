@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.layout.model.PageInfo
 import com.starpiece.docunote.domain.layout.model.ParagraphInPage
+import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.rendering.TextRenderer
 
@@ -51,6 +52,7 @@ import com.starpiece.docunote.presentation.rendering.TextRenderer
  * ```
  *
  * @property textRenderer 텍스트 폭 측정용 렌더러 (Phase 1.5+)
+ * @property lineBreaker 줄 바꿈 계산기 (DOCUNOTE-115, nullable: 미제공 시 1줄 가정)
  *
  * @see LayoutEngine
  * @see CoordinateSystem
@@ -58,7 +60,8 @@ import com.starpiece.docunote.presentation.rendering.TextRenderer
  */
 class LayoutEngineImpl(
     private val textRenderer: TextRenderer? = null,
-    private val defaultDpi: Float = 160f
+    private val defaultDpi: Float = 160f,
+    private val lineBreaker: ILineBreaker? = null
 ) : LayoutEngine {
 
     /**
@@ -84,6 +87,20 @@ class LayoutEngineImpl(
      * - Cleared and rebuilt on layout recalculation
      */
     private val pageInfoCache: MutableList<PageInfo> = mutableListOf()
+
+    /**
+     * 줄 바꿈 레이아웃 캐시 (DOCUNOTE-115 Stage 1)
+     *
+     * ILineBreaker가 계산한 줄 바꿈 결과를 Paragraph ID로 캐싱한다.
+     * PositionCalculatorImpl, RenderingPipeline에서 조회한다.
+     *
+     * Key: Paragraph.id (String, UUID)
+     * Value: ParagraphLineLayout (줄 바꿈 결과)
+     *
+     * calculateLayout() 호출 시 전체 재계산,
+     * invalidate() 호출 시 해당 Paragraph의 캐시 무효화.
+     */
+    private val lineLayoutCache: MutableMap<String, ParagraphLineLayout> = mutableMapOf()
 
     /**
      * 레이아웃 유효성 플래그
@@ -135,6 +152,7 @@ class LayoutEngineImpl(
     override fun calculateLayout(document: Document) {
         layoutCache.clear()
         pageInfoCache.clear()
+        lineLayoutCache.clear()
         layoutValid = false
 
         var globalY = 0  // 문서 전체 기준 Y 좌표 (EMU)
@@ -324,6 +342,9 @@ class LayoutEngineImpl(
     override fun invalidate(paragraph: Paragraph) {
         // MVP: 플래그만 설정 (전체 재계산 필요 표시)
         layoutValid = false
+
+        // DOCUNOTE-115: 해당 Paragraph의 lineLayout 캐시 무효화
+        lineLayoutCache.remove(paragraph.id)
 
         // v1.1: Page cache is also invalidated and will be recalculated
         // on next calculateLayout() call
@@ -555,6 +576,23 @@ class LayoutEngineImpl(
         val estimatedLines = 1
 
         return maxRunHeight * estimatedLines
+    }
+
+    // ========================================================================
+    // Line Layout Methods (DOCUNOTE-115)
+    // ========================================================================
+
+    /**
+     * 특정 Paragraph의 줄 바꿈 레이아웃 결과 조회
+     *
+     * calculateLayout() 호출 후 캐싱된 줄 바꿈 결과를 반환한다.
+     * lineBreaker가 null이면 (Stage 1 상태) null을 반환한다.
+     *
+     * @param paragraphId Paragraph UUID
+     * @return ParagraphLineLayout 또는 null (레이아웃 미계산 또는 lineBreaker 미설정 시)
+     */
+    override fun getLineLayout(paragraphId: String): ParagraphLineLayout? {
+        return lineLayoutCache[paragraphId]
     }
 
     // ========================================================================
