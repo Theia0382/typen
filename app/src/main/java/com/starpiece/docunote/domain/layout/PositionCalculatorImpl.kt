@@ -215,9 +215,9 @@ class PositionCalculatorImpl(
             screenToContentCoordinatesStateless(screenX, screenY, viewportState)
         }
 
-        // 2. 화면 범위 클램핑
-        val clampedX = contentX.coerceIn(0f, screenWidth)
-        val clampedY = contentY.coerceIn(0f, screenHeight)
+        // 2. 하한 클램핑 (Content 좌표는 문서 전체 좌표계이므로 상한 제한 불가)
+        val clampedX = contentX.coerceAtLeast(0f)
+        val clampedY = contentY.coerceAtLeast(0f)
 
         // 3. 픽셀 → EMU 변환
         val emuX = CoordinateSystem.pixelToEMU(clampedX, viewportState.dpi)
@@ -1540,9 +1540,9 @@ class PositionCalculatorImpl(
         // Step 1: Screen -> Content (역Transform)
         val (contentX, contentY) = transformState.screenToContent(screenX, screenY)
 
-        // Step 2: Content 좌표 클램핑 (화면 범위 내)
-        val clampedContentX = contentX.coerceIn(0f, screenWidth)
-        val clampedContentY = contentY.coerceIn(0f, screenHeight)
+        // Step 2: 하한 클램핑 (Content 좌표는 문서 전체 좌표계이므로 상한 제한 불가)
+        val clampedContentX = contentX.coerceAtLeast(0f)
+        val clampedContentY = contentY.coerceAtLeast(0f)
 
         // Step 3: Content (픽셀) -> EMU
         val dpi = getDPI()
