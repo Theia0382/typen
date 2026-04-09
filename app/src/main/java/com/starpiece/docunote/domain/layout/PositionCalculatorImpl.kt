@@ -372,14 +372,106 @@ class PositionCalculatorImpl(
     /**
      * LayoutEngine bounds 기반 Paragraph 탐색 (DOCUNOTE-115)
      *
-     * LayoutEngine.getParagraphBounds()를 사용하여 각 Paragraph의
-     * 정확한 경계를 기준으로 탐색한다.
+     * DOCUNOTE-115 bugfix: pageInfoCache 기반 탐색으로 전환.
+     * 기존 getParagraphBounds()는 페이지 분할된 Paragraph의 연속 좌표를 반환하므로
+     * 두 번째 페이지 이후의 좌표가 bounds 범위에 들어가지 않는 문제가 있었다.
+     *
+     * 수정된 알고리즘:
+     * 1. getPages()로 pageInfoCache를 조회하여 globalEmuY가 속하는 페이지를 찾는다.
+     * 2. 해당 페이지의 ParagraphInPage 목록에서 boundsInPage + pageOffsetY로 정확한 매칭.
+     * 3. pageInfoCache가 없으면 기존 bounds 기반 탐색으로 fallback.
      *
      * @param section 대상 Section
      * @param globalEmuY 문서 전체 기준 Y 좌표 (EMU)
      * @return 해당 Paragraph 또는 null
      */
     private fun findParagraphAtWithLayoutEngine(section: Section, globalEmuY: Int): Paragraph? {
+        // pageInfoCache 기반 탐색 시도
+        val pages = layoutEngine!!.getPages()
+        if (pages.isNotEmpty()) {
+            val result = findParagraphAtWithPageInfo(section, globalEmuY, pages)
+            if (result != null) return result
+        }
+
+        // Fallback: 기존 bounds 기반 탐색 (pageInfoCache가 비어있는 경우)
+        return findParagraphAtWithBounds(section, globalEmuY)
+    }
+
+    /**
+     * pageInfoCache 기반 Paragraph 탐색
+     *
+     * globalEmuY가 속하는 페이지를 찾고, 그 페이지의 ParagraphInPage에서
+     * boundsInPage + pageOffsetY로 정확한 Paragraph를 매칭한다.
+     *
+     * @param section 대상 Section
+     * @param globalEmuY 문서 전체 기준 Y 좌표 (EMU)
+     * @param pages pageInfoCache 목록
+     * @return 해당 Paragraph 또는 null
+     */
+    private fun findParagraphAtWithPageInfo(
+        section: Section,
+        globalEmuY: Int,
+        pages: List<PageInfo>
+    ): Paragraph? {
+        // globalEmuY가 속하는 페이지 찾기
+        val page = pages.find { it.containsY(globalEmuY) }
+
+        if (page != null) {
+            println("[PositionCalculator]   findParagraphAtWithPageInfo: page=${page.pageNumber}, globalEmuY=$globalEmuY, paragraphs=${page.paragraphs.size}")
+
+            // 이 페이지의 ParagraphInPage 목록에서 탐색
+            for (pip in page.paragraphs) {
+                // pip.boundsInPage는 페이지 내 상대 좌표이므로 pageOffsetY를 더해 문서 좌표로 변환
+                val pipTopInDoc = page.pageOffsetY + pip.boundsInPage.top
+                val pipBottomInDoc = page.pageOffsetY + pip.boundsInPage.bottom
+
+                val firstRunText = pip.paragraph.runs.filterIsInstance<Run>().firstOrNull()?.text ?: "(empty)"
+                println("[PositionCalculator]     ParagraphInPage text='$firstRunText', lines=[${pip.startLine}..${pip.endLine}), docTop=$pipTopInDoc, docBottom=$pipBottomInDoc")
+
+                // 첫 번째 ParagraphInPage이면서 Y가 top보다 위인 경우
+                if (pip == page.paragraphs.first() && globalEmuY < pipTopInDoc) {
+                    println("[PositionCalculator]     → Y above first paragraph in page, returning it")
+                    return pip.paragraph
+                }
+
+                if (globalEmuY >= pipTopInDoc && globalEmuY < pipBottomInDoc) {
+                    println("[PositionCalculator]     → Found! (globalEmuY=$globalEmuY)")
+                    return pip.paragraph
+                }
+            }
+
+            // 페이지 내에서 찾지 못한 경우 마지막 ParagraphInPage 반환
+            if (page.paragraphs.isNotEmpty()) {
+                println("[PositionCalculator]     → Y beyond all paragraphs in page, returning last")
+                return page.paragraphs.last().paragraph
+            }
+        }
+
+        // 첫 페이지보다 위인 경우: 첫 Paragraph 반환
+        if (pages.isNotEmpty() && globalEmuY < pages.first().pageOffsetY) {
+            println("[PositionCalculator]   → Y above first page, returning first paragraph")
+            return section.paragraphs.firstOrNull()
+        }
+
+        // 마지막 페이지보다 아래인 경우: 마지막 Paragraph 반환
+        if (pages.isNotEmpty() && globalEmuY >= pages.last().pageBottomY) {
+            println("[PositionCalculator]   → Y beyond last page, returning last paragraph")
+            return section.paragraphs.lastOrNull()
+        }
+
+        return null
+    }
+
+    /**
+     * Bounds 기반 Paragraph 탐색 (Fallback)
+     *
+     * pageInfoCache가 없을 때 사용하는 기존 getParagraphBounds() 기반 탐색.
+     *
+     * @param section 대상 Section
+     * @param globalEmuY 문서 전체 기준 Y 좌표 (EMU)
+     * @return 해당 Paragraph 또는 null
+     */
+    private fun findParagraphAtWithBounds(section: Section, globalEmuY: Int): Paragraph? {
         for ((index, paragraph) in section.paragraphs.withIndex()) {
             val bounds = layoutEngine!!.getParagraphBounds(paragraph)
 
@@ -608,6 +700,17 @@ class PositionCalculatorImpl(
      * Y 좌표로 줄을 찾고, 해당 줄의 segments에서 X 좌표로 Run을 찾는다.
      * 정렬(LEFT, CENTER, RIGHT, JUSTIFY)을 적용하여 정확한 X 좌표를 계산한다.
      *
+     * DOCUNOTE-115 bugfix: pageInfoCache 기반 줄 탐색으로 수정.
+     * 기존 코드는 paragraphTopY에서 모든 줄 높이를 연속 누적하여 Y 매핑했으나,
+     * 페이지 분할된 Paragraph에서는 페이지 갭(마진)을 건너뛰므로
+     * 연속 누적이 실제 화면 좌표와 일치하지 않는 문제가 있었다.
+     *
+     * 수정된 알고리즘:
+     * 1. pageInfoCache에서 현재 Paragraph의 ParagraphInPage 목록을 수집
+     * 2. screenY(EMU)가 속하는 ParagraphInPage를 찾아 해당 줄 범위 내에서 탐색
+     * 3. ParagraphInPage의 boundsInPage + pageOffsetY로 정확한 화면 Y 계산
+     * 4. pageInfoCache가 없으면 기존 연속 누적 방식으로 fallback
+     *
      * @param paragraph 대상 Paragraph
      * @param screenX 화면 X 좌표 (Content Space 픽셀)
      * @param screenY 화면 Y 좌표 (Content Space 픽셀)
@@ -626,7 +729,6 @@ class PositionCalculatorImpl(
     ): FindRunResult? {
         val position = getParagraphScreenPosition(paragraphBounds, viewportState)
         val paragraphStartX = position.x
-        val paragraphTopY = position.y
         val dpi = getDPI()
 
         // Paragraph 콘텐츠 영역 너비 (정렬 계산용)
@@ -634,20 +736,11 @@ class PositionCalculatorImpl(
             paragraphBounds.right - paragraphBounds.left, dpi
         )
 
-        println("[PositionCalculator] findRunAtWithLineLayout: paragraphStartX=$paragraphStartX, paragraphTopY=$paragraphTopY, screenY=$screenY, lines=${lineLayout.lineCount}")
+        println("[PositionCalculator] findRunAtWithLineLayout: paragraphStartX=$paragraphStartX, screenY=$screenY, lines=${lineLayout.lineCount}")
 
-        // 1. Y 좌표로 줄 인덱스 찾기
-        var currentY = paragraphTopY
-        var targetLineIdx = 0
-        for ((idx, line) in lineLayout.lines.withIndex()) {
-            val lineHeightPx = CoordinateSystem.emuToPixel(line.lineHeight, dpi)
-            if (screenY < currentY + lineHeightPx) {
-                targetLineIdx = idx
-                break
-            }
-            currentY += lineHeightPx
-            targetLineIdx = idx  // 마지막 줄로 설정 (screenY가 모든 줄 아래일 때)
-        }
+        // 1. pageInfoCache 기반 줄 인덱스 탐색 시도
+        val targetLineIdx = findTargetLineWithPageInfo(paragraph, screenY, dpi, lineLayout)
+            ?: findTargetLineFallback(screenY, position.y, dpi, lineLayout)
 
         val targetLine = lineLayout.lines[targetLineIdx]
         println("[PositionCalculator] findRunAtWithLineLayout: targetLine=$targetLineIdx, segments=${targetLine.segments.size}")
@@ -688,6 +781,212 @@ class PositionCalculatorImpl(
             lastSegStartX += CoordinateSystem.emuToPixel(segment.widthEMU, dpi)
         }
         return FindRunResult(lastSegment.run, lastSegStartX, lastSegment)
+    }
+
+    /**
+     * pageInfoCache 기반 타겟 줄 인덱스 탐색
+     *
+     * DOCUNOTE-115 bugfix: 페이지 분할된 Paragraph에서 정확한 줄을 찾기 위해
+     * pageInfoCache의 ParagraphInPage 정보를 활용한다.
+     *
+     * 알고리즘:
+     * 1. 모든 페이지에서 현재 Paragraph의 ParagraphInPage를 수집
+     * 2. screenY(EMU)가 속하는 ParagraphInPage를 찾음
+     * 3. 해당 ParagraphInPage의 startLine~endLine 범위 내에서 Y 좌표 매칭
+     *
+     * @param paragraph 대상 Paragraph
+     * @param screenY 화면 Y 좌표 (Content Space 픽셀)
+     * @param dpi 화면 DPI
+     * @param lineLayout 줄 바꿈 레이아웃 정보
+     * @return 줄 인덱스 또는 null (pageInfoCache가 없거나 매칭 실패)
+     */
+    private fun findTargetLineWithPageInfo(
+        paragraph: Paragraph,
+        screenY: Float,
+        dpi: Float,
+        lineLayout: ParagraphLineLayout
+    ): Int? {
+        val pages = layoutEngine?.getPages() ?: return null
+        if (pages.isEmpty()) return null
+
+        // screenY를 EMU로 변환하여 어느 페이지에 속하는지 찾기
+        val screenYEmu = CoordinateSystem.pixelToEMU(screenY, dpi)
+
+        // screenY가 속하는 페이지에서 이 Paragraph의 ParagraphInPage 찾기
+        for (page in pages) {
+            if (!page.containsY(screenYEmu)) continue
+
+            // 이 페이지에서 해당 Paragraph의 ParagraphInPage 찾기
+            val pip = page.paragraphs.find { it.paragraph === paragraph }
+                ?: continue
+
+            // ParagraphInPage의 문서 좌표 계산
+            val pipTopInDoc = page.pageOffsetY + pip.boundsInPage.top
+            val pipTopPx = CoordinateSystem.emuToPixel(pipTopInDoc, dpi)
+
+            println("[PositionCalculator] findTargetLineWithPageInfo: page=${page.pageNumber}, pip.lines=[${pip.startLine}..${pip.endLine}), pipTopPx=$pipTopPx, screenY=$screenY")
+
+            // pip의 줄 범위(startLine ~ endLine) 내에서 Y 매칭
+            var currentY = pipTopPx
+            for (lineIdx in pip.startLine until pip.endLine) {
+                val line = lineLayout.lines[lineIdx]
+                val lineHeightPx = CoordinateSystem.emuToPixel(line.lineHeight, dpi)
+
+                if (screenY < currentY + lineHeightPx) {
+                    println("[PositionCalculator] findTargetLineWithPageInfo: → lineIdx=$lineIdx (matched)")
+                    return lineIdx
+                }
+                currentY += lineHeightPx
+            }
+
+            // screenY가 이 ParagraphInPage 범위 내의 모든 줄 아래인 경우: 마지막 줄 반환
+            val lastLineIdx = (pip.endLine - 1).coerceAtLeast(pip.startLine)
+            println("[PositionCalculator] findTargetLineWithPageInfo: → lastLineIdx=$lastLineIdx (beyond all lines in pip)")
+            return lastLineIdx
+        }
+
+        // screenY가 어느 페이지에도 속하지 않는 경우 (페이지 갭 영역 등)
+        // 가장 가까운 페이지의 ParagraphInPage에서 찾기
+        return findTargetLineInNearestPage(paragraph, screenYEmu, dpi, lineLayout, pages)
+    }
+
+    /**
+     * 가장 가까운 페이지에서 타겟 줄 찾기
+     *
+     * screenY가 페이지 갭 영역(마진)에 있는 경우,
+     * 가장 가까운 페이지의 ParagraphInPage에서 적절한 줄을 반환한다.
+     *
+     * @param paragraph 대상 Paragraph
+     * @param screenYEmu 화면 Y 좌표 (EMU)
+     * @param dpi 화면 DPI
+     * @param lineLayout 줄 바꿈 레이아웃 정보
+     * @param pages pageInfoCache 목록
+     * @return 줄 인덱스 또는 null
+     */
+    private fun findTargetLineInNearestPage(
+        paragraph: Paragraph,
+        screenYEmu: Int,
+        dpi: Float,
+        lineLayout: ParagraphLineLayout,
+        pages: List<PageInfo>
+    ): Int? {
+        // 해당 Paragraph를 포함하는 모든 ParagraphInPage를 수집
+        data class PipWithPage(val pip: ParagraphInPage, val page: PageInfo)
+        val pipsForParagraph = mutableListOf<PipWithPage>()
+        for (page in pages) {
+            for (pip in page.paragraphs) {
+                if (pip.paragraph === paragraph) {
+                    pipsForParagraph.add(PipWithPage(pip, page))
+                }
+            }
+        }
+
+        if (pipsForParagraph.isEmpty()) return null
+
+        // screenYEmu보다 위에 있는 가장 가까운 pip 또는 아래에 있는 가장 가까운 pip
+        for ((pipIdx, pipWithPage) in pipsForParagraph.withIndex()) {
+            val pipTopInDoc = pipWithPage.page.pageOffsetY + pipWithPage.pip.boundsInPage.top
+            val pipBottomInDoc = pipWithPage.page.pageOffsetY + pipWithPage.pip.boundsInPage.bottom
+
+            if (screenYEmu < pipTopInDoc) {
+                // screenY가 이 pip보다 위에 있음 → 이 pip의 첫 줄
+                return pipWithPage.pip.startLine
+            }
+            if (screenYEmu >= pipTopInDoc && screenYEmu < pipBottomInDoc) {
+                // screenY가 이 pip 범위 내 → 기본적으로 첫 줄
+                return pipWithPage.pip.startLine
+            }
+        }
+
+        // 모든 pip보다 아래에 있음 → 마지막 pip의 마지막 줄
+        val lastPip = pipsForParagraph.last()
+        return (lastPip.pip.endLine - 1).coerceAtLeast(lastPip.pip.startLine)
+    }
+
+    /**
+     * 연속 누적 기반 타겟 줄 인덱스 탐색 (Fallback)
+     *
+     * pageInfoCache가 없는 경우 사용하는 기존 로직.
+     * paragraphTopY에서 모든 줄 높이를 연속 누적하여 Y 매핑한다.
+     * 단일 페이지 Paragraph에서는 정확하게 동작한다.
+     *
+     * @param screenY 화면 Y 좌표 (Content Space 픽셀)
+     * @param paragraphTopY Paragraph 상단 Y 좌표 (픽셀)
+     * @param dpi 화면 DPI
+     * @param lineLayout 줄 바꿈 레이아웃 정보
+     * @return 줄 인덱스
+     */
+    private fun findTargetLineFallback(
+        screenY: Float,
+        paragraphTopY: Float,
+        dpi: Float,
+        lineLayout: ParagraphLineLayout
+    ): Int {
+        var currentY = paragraphTopY
+        var targetLineIdx = 0
+        for ((idx, line) in lineLayout.lines.withIndex()) {
+            val lineHeightPx = CoordinateSystem.emuToPixel(line.lineHeight, dpi)
+            if (screenY < currentY + lineHeightPx) {
+                targetLineIdx = idx
+                return targetLineIdx
+            }
+            currentY += lineHeightPx
+            targetLineIdx = idx
+        }
+        return targetLineIdx
+    }
+
+    /**
+     * 특정 줄의 화면 상단 Y 좌표를 pageInfoCache 기반으로 계산
+     *
+     * DOCUNOTE-115 bugfix: 페이지 분할된 Paragraph에서 줄의 정확한 Y좌표를 반환.
+     *
+     * 알고리즘:
+     * 1. 모든 페이지에서 현재 Paragraph의 ParagraphInPage를 찾음
+     * 2. lineIdx가 속하는 ParagraphInPage를 결정
+     * 3. ParagraphInPage의 boundsInPage.top + pageOffsetY → 문서 좌표
+     * 4. pip 내에서의 상대 줄 오프셋 추가
+     * 5. 문서 좌표를 화면 픽셀로 변환
+     *
+     * @param paragraph 대상 Paragraph
+     * @param lineIdx 줄 인덱스 (0-based, lineLayout 기준)
+     * @param lineLayout 줄 바꿈 레이아웃 정보
+     * @param dpi 화면 DPI
+     * @return 화면 Y 좌표 (픽셀), pageInfoCache가 없으면 null
+     */
+    private fun getLineTopPixelWithPageInfo(
+        paragraph: Paragraph,
+        lineIdx: Int,
+        lineLayout: ParagraphLineLayout,
+        dpi: Float
+    ): Float? {
+        val pages = layoutEngine?.getPages() ?: return null
+        if (pages.isEmpty()) return null
+
+        // lineIdx가 속하는 ParagraphInPage 찾기
+        for (page in pages) {
+            val pip = page.paragraphs.find {
+                it.paragraph === paragraph && lineIdx >= it.startLine && lineIdx < it.endLine
+            } ?: continue
+
+            // pip 내에서의 줄 상대 오프셋 계산
+            // startLine부터 lineIdx까지의 줄 높이 합산
+            var lineOffsetInPip = 0
+            for (i in pip.startLine until lineIdx) {
+                lineOffsetInPip += lineLayout.lines[i].lineHeight
+            }
+
+            // 문서 좌표: pageOffsetY + boundsInPage.top + lineOffsetInPip
+            val lineTopEMU = page.pageOffsetY + pip.boundsInPage.top + lineOffsetInPip
+            val lineTopPx = CoordinateSystem.emuToPixel(lineTopEMU, dpi)
+
+            println("[PositionCalculator] getLineTopPixelWithPageInfo: page=${page.pageNumber}, pip.lines=[${pip.startLine}..${pip.endLine}), lineIdx=$lineIdx, lineOffsetInPip=$lineOffsetInPip, lineTopEMU=$lineTopEMU, lineTopPx=$lineTopPx")
+
+            return lineTopPx
+        }
+
+        // lineIdx에 맞는 ParagraphInPage를 찾지 못한 경우
+        return null
     }
 
     /**
@@ -979,6 +1278,11 @@ class PositionCalculatorImpl(
      *
      * 문자 위치가 속한 줄을 찾고, 해당 줄의 좌표에서 문자 rect를 계산한다.
      *
+     * DOCUNOTE-115 bugfix: 페이지 분할된 Paragraph의 줄 Y좌표를 pageInfoCache 기반으로 계산.
+     * 기존 코드는 paragraphBounds.top + lineTopOffset으로 연속 좌표를 사용했으나,
+     * 페이지 분할 시 줄이 다른 페이지에 있으면 Y좌표가 불연속적이므로
+     * ParagraphInPage의 boundsInPage + pageOffsetY를 사용해야 한다.
+     *
      * @param paragraph 대상 Paragraph
      * @param paragraphBounds Paragraph EMU 경계
      * @param lineLayout 줄 바꿈 레이아웃
@@ -1003,9 +1307,9 @@ class PositionCalculatorImpl(
         val lineIdx = lineLayout.findLineIndexForOffset(paragraphOffset)
         val line = lineLayout.lines[lineIdx]
 
-        // 줄의 Y 좌표 계산
-        val lineTopOffsetEMU = lineLayout.getLineTopOffset(lineIdx)
-        val lineTopPx = paragraphTopLeft.y + CoordinateSystem.emuToPixel(lineTopOffsetEMU, dpi)
+        // 줄의 Y 좌표 계산 (pageInfoCache 기반)
+        val lineTopPx = getLineTopPixelWithPageInfo(paragraph, lineIdx, lineLayout, dpi)
+            ?: (paragraphTopLeft.y + CoordinateSystem.emuToPixel(lineLayout.getLineTopOffset(lineIdx), dpi))
         val lineHeightPx = CoordinateSystem.emuToPixel(line.lineHeight, dpi)
 
         // 정렬 적용하여 줄 시작 X
@@ -1239,6 +1543,8 @@ class PositionCalculatorImpl(
      * lineLayout에서 paragraphOffset이 어느 줄에 있는지 찾고,
      * 해당 줄의 Y 좌표 + segment 내 X 좌표로 커서 rect를 생성한다.
      *
+     * DOCUNOTE-115 bugfix: 페이지 분할된 Paragraph의 줄 Y좌표를 pageInfoCache 기반으로 계산.
+     *
      * @param paragraph 대상 Paragraph
      * @param paragraphBounds Paragraph EMU 경계
      * @param lineLayout 줄 바꿈 레이아웃 정보
@@ -1264,9 +1570,9 @@ class PositionCalculatorImpl(
         val lineIdx = lineLayout.findLineIndexForOffset(paragraphOffset)
         val line = lineLayout.lines[lineIdx]
 
-        // 3. 해당 줄의 Y 좌표 계산
-        val lineTopOffsetEMU = lineLayout.getLineTopOffset(lineIdx)
-        val lineTopPx = paragraphTopLeft.y + CoordinateSystem.emuToPixel(lineTopOffsetEMU, dpi)
+        // 3. 해당 줄의 Y 좌표 계산 (pageInfoCache 기반)
+        val lineTopPx = getLineTopPixelWithPageInfo(paragraph, lineIdx, lineLayout, dpi)
+            ?: (paragraphTopLeft.y + CoordinateSystem.emuToPixel(lineLayout.getLineTopOffset(lineIdx), dpi))
         val lineHeightPx = CoordinateSystem.emuToPixel(line.lineHeight, dpi)
 
         // 4. 정렬 적용하여 줄 시작 X 좌표 계산
