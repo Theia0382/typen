@@ -70,4 +70,27 @@ interface ITextMeasurement {
      * @return 텍스트 너비 (픽셀)
      */
     fun measureTextWidth(format: TextFormat, text: String, start: Int, end: Int): Float
+
+    /**
+     * 텍스트 줄 바꿈 위치 계산
+     *
+     * 주어진 최대 너비 내에 들어갈 수 있는 최대 문자 수를 반환한다.
+     * Android Paint.breakText()의 Domain Layer 추상화.
+     *
+     * ILineBreaker 구현체(AndroidLineBreaker)에서 줄 바꿈 계산 시 사용한다.
+     *
+     * @param format TextFormat (폰트, 크기, 스타일)
+     * @param text 전체 텍스트
+     * @param start 시작 인덱스 (inclusive)
+     * @param end 종료 인덱스 (exclusive)
+     * @param maxWidthPixel 최대 너비 (픽셀)
+     * @return maxWidthPixel 내에 들어가는 문자 수
+     */
+    fun breakText(
+        format: TextFormat,
+        text: String,
+        start: Int,
+        end: Int,
+        maxWidthPixel: Float
+    ): Int
 }

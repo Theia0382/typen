@@ -58,6 +58,16 @@ fun createMockTextMeasurement(): ITextMeasurement {
             val format = it.invocation.args[0] as TextFormat
             format.fontSize * 1.2f
         }
+
+        // DOCUNOTE-115: breakText 기본 동작 - 글자당 35px 가정, maxWidth 내 최대 문자 수 반환
+        every { breakText(any(), any(), any(), any(), any()) } answers {
+            val start = it.invocation.args[2] as Int
+            val end = it.invocation.args[3] as Int
+            val maxWidthPixel = it.invocation.args[4] as Float
+            val charWidth = 35.0f
+            val availableChars = (maxWidthPixel / charWidth).toInt()
+            minOf(availableChars, end - start)
+        }
     }
 }
 

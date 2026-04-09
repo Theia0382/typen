@@ -1,0 +1,386 @@
+package com.starpiece.docunote.presentation.layout
+
+import android.util.Log
+import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.ILineBreaker
+import com.starpiece.docunote.domain.layout.ITextMeasurement
+import com.starpiece.docunote.domain.layout.LayoutConstants
+import com.starpiece.docunote.domain.layout.model.LineInfo
+import com.starpiece.docunote.domain.layout.model.LineSegment
+import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
+import kotlin.math.abs
+import kotlin.math.max
+
+/**
+ * Android Paint.breakText() 기반 줄 바꿈 구현체
+ *
+ * Paragraph의 Run들을 순회하면서 주어진 contentWidth 내에서
+ * 줄 바꿈 위치를 결정하고 ParagraphLineLayout을 생성한다.
+ *
+ * Clean Architecture:
+ * - Presentation Layer (Android Framework 의존성 허용)
+ * - ILineBreaker 인터페이스 구현 (Domain Layer에 정의)
+ * - ITextMeasurement를 통해 Paint.breakText() 사용 (추상화 유지)
+ *
+ * 알고리즘:
+ * 1. Paragraph의 Run 목록을 순서대로 순회
+ * 2. 각 Run의 텍스트에 대해 ITextMeasurement.breakText()로 줄 바꿈 위치 결정
+ * 3. 줄이 가득 차면 LineInfo를 생성하고 새 줄 시작
+ * 4. 줄 높이는 해당 줄의 모든 세그먼트 중 최대 ascent + 최대 descent로 결정
+ * 5. lineSpacing 배수를 줄 높이에 적용
+ *
+ * 엣지 케이스 처리:
+ * - 빈 Paragraph: 기본 높이 1줄 반환
+ * - 단일 문자 > contentWidth: 강제 1문자 배치 (무한루프 방지)
+ * - lineSpacing 0 이하: 최소 0.5로 보정
+ * - contentWidthEMU 0 이하: 최소 1 EMU로 방어
+ *
+ * 성능 고려:
+ * - MutableList 재사용으로 GC 압력 최소화
+ * - PaintPool의 FontMetrics 캐싱 활용
+ * - Run별 breakText() 호출 최소화
+ *
+ * @property textMeasurement 텍스트 측정 인터페이스 (breakText, measureTextWidth)
+ * @property paintPool Paint 객체 풀 (FontMetrics 조회용)
+ *
+ * @see ILineBreaker
+ * @see ITextMeasurement
+ * @see PaintPool
+ * @see ParagraphLineLayout
+ */
+class AndroidLineBreaker(
+    private val textMeasurement: ITextMeasurement,
+    private val paintPool: PaintPool
+) : ILineBreaker {
+
+    companion object {
+        private const val TAG = "AndroidLineBreaker"
+
+        /**
+         * lineSpacing 최소값
+         *
+         * lineSpacing이 0이면 줄이 겹치므로 최소 0.5로 보정한다.
+         */
+        private const val MIN_LINE_SPACING = 0.5f
+
+        /**
+         * contentWidthEMU 최소값
+         *
+         * 0 이하의 contentWidth는 레이아웃 계산이 불가능하므로
+         * 최소 1 EMU를 보장한다.
+         */
+        private const val MIN_CONTENT_WIDTH_EMU = 1
+    }
+
+    /**
+     * Paragraph의 줄 바꿈 레이아웃 계산
+     *
+     * Paragraph의 모든 Run을 순회하면서 contentWidthEMU 내에서
+     * 줄 바꿈을 계산하고, 각 줄의 높이와 baseline을 결정한다.
+     *
+     * @param paragraph 줄 바꿈할 Paragraph
+     * @param contentWidthEMU 콘텐츠 영역 너비 (EMU, 여백 제외)
+     * @param dpi 화면 DPI (EMU-Pixel 변환용)
+     * @return 줄 바꿈 결과 (ParagraphLineLayout)
+     */
+    override fun calculateLineLayout(
+        paragraph: Paragraph,
+        contentWidthEMU: Int,
+        dpi: Float
+    ): ParagraphLineLayout {
+        // 방어적 처리: contentWidthEMU 최소값 보장
+        val safeContentWidthEMU = max(contentWidthEMU, MIN_CONTENT_WIDTH_EMU)
+        val contentWidthPixel = CoordinateSystem.emuToPixel(safeContentWidthEMU, dpi)
+
+        // lineSpacing 보정: 0 이하이면 최소 0.5
+        val lineSpacing = max(paragraph.format.lineSpacing, MIN_LINE_SPACING)
+
+        // firstLineIndent를 Pixel로 변환
+        val firstLineIndentPixel = if (paragraph.format.firstLineIndent != 0) {
+            CoordinateSystem.emuToPixel(paragraph.format.firstLineIndent, dpi)
+        } else {
+            0f
+        }
+
+        val runs = paragraph.runs
+
+        // 빈 Paragraph 처리: 기본 높이의 빈 줄 1개 반환
+        if (runs.isEmpty() || runs.all { it.text.isEmpty() }) {
+            return createEmptyParagraphLayout(paragraph.id, lineSpacing, dpi)
+        }
+
+        val lines = mutableListOf<LineInfo>()
+        val currentLineSegments = mutableListOf<LineSegment>()
+        var currentLineWidthPixel = 0f
+        var currentLineMaxAscent = 0f
+        var currentLineMaxDescent = 0f
+        var lineIndex = 0
+
+        // 첫 줄에 firstLineIndent 적용
+        var availableWidthPixel = contentWidthPixel - firstLineIndentPixel
+
+        for (run in runs) {
+            // 빈 Run 스킵
+            if (run.text.isEmpty()) {
+                continue
+            }
+
+            var runOffset = 0
+
+            while (runOffset < run.text.length) {
+                var remainingWidthPixel = availableWidthPixel - currentLineWidthPixel
+
+                // 현재 줄에 남은 공간이 없으면 줄 마무리
+                if (remainingWidthPixel <= 0f) {
+                    finishLine(
+                        lines = lines,
+                        segments = currentLineSegments,
+                        lineIndex = lineIndex,
+                        maxAscent = currentLineMaxAscent,
+                        maxDescent = currentLineMaxDescent,
+                        lineSpacing = lineSpacing,
+                        dpi = dpi
+                    )
+                    lineIndex++
+                    // 두 번째 줄부터는 firstLineIndent 미적용
+                    availableWidthPixel = contentWidthPixel
+                    currentLineWidthPixel = 0f
+                    currentLineMaxAscent = 0f
+                    currentLineMaxDescent = 0f
+                    remainingWidthPixel = availableWidthPixel
+                }
+
+                // Paint.breakText()로 들어가는 문자 수 계산
+                var charCount = textMeasurement.breakText(
+                    format = run.format,
+                    text = run.text,
+                    start = runOffset,
+                    end = run.text.length,
+                    maxWidthPixel = remainingWidthPixel
+                )
+
+                if (charCount == 0) {
+                    if (currentLineSegments.isEmpty()) {
+                        // 첫 문자도 안 들어감 -> 강제로 1문자 넣기 (무한루프 방지)
+                        charCount = 1
+                    } else {
+                        // 줄 마무리 후 재시도 (현재 Run의 다음 부분을 새 줄에서 처리)
+                        finishLine(
+                            lines = lines,
+                            segments = currentLineSegments,
+                            lineIndex = lineIndex,
+                            maxAscent = currentLineMaxAscent,
+                            maxDescent = currentLineMaxDescent,
+                            lineSpacing = lineSpacing,
+                            dpi = dpi
+                        )
+                        lineIndex++
+                        availableWidthPixel = contentWidthPixel
+                        currentLineWidthPixel = 0f
+                        currentLineMaxAscent = 0f
+                        currentLineMaxDescent = 0f
+                        continue
+                    }
+                }
+
+                // 세그먼트 생성
+                val segmentStart = runOffset
+                val segmentEnd = runOffset + charCount
+
+                // 세그먼트 너비 측정
+                val segmentWidthPixel = textMeasurement.measureTextWidth(
+                    run.format, run.text, segmentStart, segmentEnd
+                )
+                val segmentWidthEMU = CoordinateSystem.pixelToEMU(segmentWidthPixel, dpi)
+
+                // FontMetrics 갱신 (줄 높이 계산용)
+                val fontMetrics = paintPool.getFontMetrics(run.format)
+                currentLineMaxAscent = max(currentLineMaxAscent, abs(fontMetrics.ascent))
+                currentLineMaxDescent = max(currentLineMaxDescent, fontMetrics.descent)
+
+                val segment = LineSegment(
+                    run = run,
+                    startOffset = segmentStart,
+                    endOffset = segmentEnd,
+                    widthEMU = segmentWidthEMU
+                )
+                currentLineSegments.add(segment)
+                currentLineWidthPixel += segmentWidthPixel
+
+                // 다음 처리 준비
+                runOffset = segmentEnd
+            }
+        }
+
+        // 마지막 줄 마무리
+        // 남은 세그먼트가 있거나, 아직 줄이 하나도 없으면 마무리
+        if (currentLineSegments.isNotEmpty() || lines.isEmpty()) {
+            finishLine(
+                lines = lines,
+                segments = currentLineSegments,
+                lineIndex = lineIndex,
+                maxAscent = currentLineMaxAscent,
+                maxDescent = currentLineMaxDescent,
+                lineSpacing = lineSpacing,
+                dpi = dpi
+            )
+        }
+
+        // totalHeight 계산
+        val totalHeight = lines.sumOf { it.lineHeight }
+
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, """
+                ===== calculateLineLayout 완료 =====
+                paragraphId: ${paragraph.id}
+                runs: ${runs.size}
+                contentWidthEMU: $safeContentWidthEMU
+                contentWidthPixel: $contentWidthPixel
+                lineSpacing: $lineSpacing
+                firstLineIndentPixel: $firstLineIndentPixel
+                lineCount: ${lines.size}
+                totalHeight: $totalHeight EMU
+                ===================================
+            """.trimIndent())
+        }
+
+        return ParagraphLineLayout(
+            paragraphId = paragraph.id,
+            lines = lines.toList(),
+            totalHeight = totalHeight
+        )
+    }
+
+    /**
+     * 현재 줄을 마무리하고 lines에 추가한다.
+     *
+     * 줄 높이 계산:
+     * - rawLineHeight = maxAscent + maxDescent (줄에서 가장 큰 폰트 기준)
+     * - rawLineHeightEMU로 변환 후 lineSpacing 배수 적용
+     *
+     * baseline 계산:
+     * - baselineOffset = maxAscent (줄 상단에서 baseline까지의 거리)
+     *
+     * @param lines 줄 목록 (여기에 새 줄이 추가됨)
+     * @param segments 현재 줄의 세그먼트 목록 (마무리 후 clear됨)
+     * @param lineIndex 현재 줄 인덱스
+     * @param maxAscent 현재 줄의 최대 ascent (pixel, 양수)
+     * @param maxDescent 현재 줄의 최대 descent (pixel, 양수)
+     * @param lineSpacing 줄 간격 배수
+     * @param dpi 화면 DPI
+     */
+    private fun finishLine(
+        lines: MutableList<LineInfo>,
+        segments: MutableList<LineSegment>,
+        lineIndex: Int,
+        maxAscent: Float,
+        maxDescent: Float,
+        lineSpacing: Float,
+        dpi: Float
+    ) {
+        // lineHeight 계산 (EMU)
+        val rawLineHeightPixel = maxAscent + maxDescent
+
+        // ascent/descent가 둘 다 0인 경우 (세그먼트 없는 빈 줄 등) 기본 높이 사용
+        val rawLineHeightEMU = if (rawLineHeightPixel > 0f) {
+            CoordinateSystem.pixelToEMU(rawLineHeightPixel, dpi)
+        } else {
+            CoordinateSystem.pointToEMU(LayoutConstants.DEFAULT_LINE_HEIGHT_PT)
+        }
+
+        // lineSpacing 적용
+        val lineHeightEMU = (rawLineHeightEMU * lineSpacing).toInt()
+
+        // baseline offset (EMU, 줄 top 기준)
+        // lineSpacing이 적용된 줄 높이 내에서 baseline 위치:
+        // baseline은 ascent 위치에 있음 (줄 상단에서 ascent만큼 내려간 곳)
+        val baselineOffsetEMU = if (maxAscent > 0f) {
+            CoordinateSystem.pixelToEMU(maxAscent, dpi)
+        } else {
+            (rawLineHeightEMU * 0.8f).toInt()
+        }
+
+        // 줄 실제 너비 (EMU)
+        val lineWidthEMU = segments.sumOf { it.widthEMU }
+
+        val line = LineInfo(
+            lineIndex = lineIndex,
+            segments = segments.toList(),
+            lineHeight = lineHeightEMU,
+            baselineOffset = baselineOffsetEMU,
+            width = lineWidthEMU
+        )
+        lines.add(line)
+
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, """
+                ===== finishLine =====
+                lineIndex: $lineIndex
+                segmentCount: ${segments.size}
+                maxAscent: $maxAscent px
+                maxDescent: $maxDescent px
+                rawLineHeightPixel: $rawLineHeightPixel
+                rawLineHeightEMU: $rawLineHeightEMU
+                lineHeightEMU (lineSpacing=$lineSpacing): $lineHeightEMU
+                baselineOffsetEMU: $baselineOffsetEMU
+                lineWidthEMU: $lineWidthEMU
+                ======================
+            """.trimIndent())
+        }
+
+        // 상태 초기화
+        segments.clear()
+    }
+
+    /**
+     * 빈 Paragraph의 레이아웃 생성
+     *
+     * Run이 없거나 모든 Run의 텍스트가 비어있는 경우,
+     * 기본 줄 높이의 빈 줄 1개를 반환한다.
+     *
+     * 기본 높이: LayoutConstants.DEFAULT_LINE_HEIGHT_PT를 EMU로 변환
+     * 기본 baseline: 높이의 80% (타이포그래피 관례)
+     *
+     * @param paragraphId Paragraph UUID
+     * @param lineSpacing 줄 간격 배수
+     * @param dpi 화면 DPI (사용되지 않지만 일관성을 위해 전달)
+     * @return 빈 줄 1개의 ParagraphLineLayout
+     */
+    private fun createEmptyParagraphLayout(
+        paragraphId: String,
+        lineSpacing: Float,
+        @Suppress("UNUSED_PARAMETER") dpi: Float
+    ): ParagraphLineLayout {
+        val rawHeightEMU = CoordinateSystem.pointToEMU(LayoutConstants.DEFAULT_LINE_HEIGHT_PT)
+        val lineHeightEMU = (rawHeightEMU * lineSpacing).toInt()
+        val baselineOffsetEMU = (rawHeightEMU * 0.8f).toInt()
+
+        val emptyLine = LineInfo(
+            lineIndex = 0,
+            segments = emptyList(),
+            lineHeight = lineHeightEMU,
+            baselineOffset = baselineOffsetEMU,
+            width = 0
+        )
+
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, """
+                ===== createEmptyParagraphLayout =====
+                paragraphId: $paragraphId
+                rawHeightEMU: $rawHeightEMU
+                lineHeightEMU (lineSpacing=$lineSpacing): $lineHeightEMU
+                baselineOffsetEMU: $baselineOffsetEMU
+                ======================================
+            """.trimIndent())
+        }
+
+        return ParagraphLineLayout(
+            paragraphId = paragraphId,
+            lines = listOf(emptyLine),
+            totalHeight = lineHeightEMU
+        )
+    }
+}

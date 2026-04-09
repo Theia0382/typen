@@ -133,6 +133,31 @@ class TextRenderer(
     }
 
     /**
+     * Run의 일부 텍스트를 렌더링 (LineSegment 단위)
+     *
+     * DOCUNOTE-115 Stage 5: 다중 줄 렌더링을 위해 추가.
+     * LineSegment의 부분 텍스트를 렌더링할 때 사용.
+     * 원본 Run의 서식(format)을 적용하여 일관성을 보장한다.
+     *
+     * @param canvas Android Canvas
+     * @param run 원본 Run (서식 참조용)
+     * @param text 렌더링할 텍스트 (segment.text)
+     * @param x 시작 X 좌표 (Pixel)
+     * @param y Baseline Y 좌표 (Pixel)
+     */
+    fun renderRunSegment(
+        canvas: Canvas,
+        run: Run,
+        text: String,
+        x: Float,
+        y: Float
+    ) {
+        if (text.isEmpty()) return
+        val paint = paintPool.acquirePaint(run.format)
+        canvas.drawText(text, x, y, paint)
+    }
+
+    /**
      * Run 텍스트 크기 측정
      *
      * Run의 텍스트가 차지하는 화면 크기를 측정합니다.

@@ -1,0 +1,119 @@
+package com.starpiece.docunote.domain.layout.model
+
+import com.starpiece.docunote.domain.document.model.Run
+
+/**
+ * 줄 바꿈 계산 결과
+ *
+ * 하나의 Paragraph를 여러 줄로 분할한 레이아웃 정보.
+ * ILineBreaker.calculateLineLayout()의 반환 타입.
+ *
+ * 설계 결정:
+ * - data class 사용: 순수 데이터 전달 객체이므로 data class가 적합 (equals, hashCode, copy 자동 생성)
+ * - 줄 수가 적으므로 (대부분 1~20줄) 순차 탐색이 충분
+ *
+ * @property paragraphId Paragraph UUID
+ * @property lines 각 줄의 레이아웃 정보 (순서 보장)
+ * @property totalHeight 모든 줄 높이 합산 (EMU, lineSpacing 적용 후)
+ *
+ * @see com.starpiece.docunote.domain.layout.ILineBreaker
+ * @see LineInfo
+ * @see LineSegment
+ */
+data class ParagraphLineLayout(
+    val paragraphId: String,
+    val lines: List<LineInfo>,
+    val totalHeight: Int
+) {
+    /** 총 줄 수 */
+    val lineCount: Int get() = lines.size
+
+    /**
+     * Paragraph offset이 몇 번째 줄에 있는지 찾는다.
+     *
+     * 각 줄의 segment들의 문자 수를 누적하여 offset이 속하는 줄을 찾는다.
+     * 줄 수가 적으므로 (대부분 1~20줄) 순차 탐색이 충분하다.
+     *
+     * @param paragraphOffset Paragraph 내 문자 offset (0-based)
+     * @return 줄 인덱스 (0-based), 찾지 못하면 마지막 줄 인덱스
+     */
+    fun findLineIndexForOffset(paragraphOffset: Int): Int {
+        var accumulatedOffset = 0
+        for ((index, line) in lines.withIndex()) {
+            val lineCharCount = line.segments.sumOf { it.endOffset - it.startOffset }
+            if (paragraphOffset < accumulatedOffset + lineCharCount) {
+                return index
+            }
+            accumulatedOffset += lineCharCount
+        }
+        return (lines.size - 1).coerceAtLeast(0)
+    }
+
+    /**
+     * 특정 줄의 시작 Y 오프셋 (EMU, Paragraph 상단 기준)
+     *
+     * 0번째 줄부터 lineIndex-1번째 줄까지의 lineHeight를 합산한다.
+     *
+     * @param lineIndex 줄 인덱스 (0-based)
+     * @return Y 오프셋 (EMU)
+     */
+    fun getLineTopOffset(lineIndex: Int): Int {
+        var y = 0
+        for (i in 0 until lineIndex.coerceIn(0, lines.size)) {
+            y += lines[i].lineHeight
+        }
+        return y
+    }
+}
+
+/**
+ * 단일 줄의 레이아웃 정보
+ *
+ * Paragraph 내 한 줄의 위치, 크기, 포함된 Run 조각들을 기술한다.
+ *
+ * @property lineIndex 0-based 줄 인덱스
+ * @property segments 이 줄에 포함된 Run 조각들 (왼쪽 -> 오른쪽 순서)
+ * @property lineHeight 이 줄의 높이 (EMU, lineSpacing 적용 후)
+ * @property baselineOffset 이 줄의 baseline 오프셋 (EMU, 줄 top 기준)
+ * @property width 이 줄의 실제 텍스트 너비 (EMU)
+ *
+ * @see LineSegment
+ */
+data class LineInfo(
+    val lineIndex: Int,
+    val segments: List<LineSegment>,
+    val lineHeight: Int,
+    val baselineOffset: Int,
+    val width: Int
+)
+
+/**
+ * 줄 내 Run 조각
+ *
+ * Run이 줄 경계에서 분할될 수 있으므로, 원본 Run의 일부를 표현한다.
+ * 예: "Hello World"가 "Hello " (줄 1) + "World" (줄 2)로 분할.
+ *
+ * startOffset/endOffset는 원본 Run.text 내의 인덱스이다.
+ *
+ * 설계 결정:
+ * - run 필드는 원본 Run 참조: Run 복사 비용 절감, 서식 정보 직접 접근 가능
+ *
+ * @property run 원본 Run 참조
+ * @property startOffset Run.text 내 시작 offset (inclusive)
+ * @property endOffset Run.text 내 끝 offset (exclusive)
+ * @property widthEMU 이 조각의 너비 (EMU)
+ *
+ * @see LineInfo
+ */
+data class LineSegment(
+    val run: Run,
+    val startOffset: Int,
+    val endOffset: Int,
+    val widthEMU: Int
+) {
+    /** 이 세그먼트의 텍스트 */
+    val text: String get() = run.text.substring(startOffset, endOffset)
+
+    /** 이 세그먼트의 문자 수 */
+    val length: Int get() = endOffset - startOffset
+}

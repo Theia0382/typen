@@ -23,10 +23,13 @@ import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRend
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.image.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
+import com.starpiece.docunote.domain.layout.ILineBreaker
+import com.starpiece.docunote.presentation.layout.AndroidLineBreaker
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.PaintPool
 import com.starpiece.docunote.presentation.logging.AndroidLogger
 import com.starpiece.docunote.application.manager.DocumentManager
+import com.starpiece.docunote.presentation.rendering.BackgroundRenderer
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.TextRenderer
 import com.starpiece.docunote.application.viewmodel.CursorViewModel
@@ -66,7 +69,7 @@ import org.koin.dsl.module
  *   ├── DocumentManager ← (TextEditorEngine, DocumentRepository, LayoutEngine)
  *   ├── CursorViewModel ← (TextEditorEngine, CursorManager, PositionCalculator)
  *   ├── TextInputViewModel ← (TextEditorEngine, LayoutEngine)
- *   ├── FormattingViewModel ← (TextEditorEngine, SelectionManager)
+ *   ├── FormattingViewModel ← (TextEditorEngine, SelectionManager, LayoutEngine) [DOCUNOTE-115 bugfix]
  *   └── ParagraphViewModel ← (TextEditorEngine, LayoutEngine, SelectionManager)
  *
  * RenderingViewModel
@@ -134,17 +137,36 @@ val viewModelModule = module {
      *
      * 좌표 변환 및 HitTest를 담당합니다.
      *
+     * DOCUNOTE-115 Stage 1: layoutEngine 파라미터 추가 (SSoT)
+     *
      * @param document Document 인스턴스
      * @param screenDensity 화면 밀도
      * @param textMeasurement 텍스트 측정기
+     * @param layoutEngine LayoutEngine 인스턴스
      */
-    factory<PositionCalculator> { (document: Document, screenDensity: Float, textMeasurement: AndroidTextMeasurement) ->
+    factory<PositionCalculator> { (document: Document, screenDensity: Float, textMeasurement: AndroidTextMeasurement, layoutEngine: LayoutEngine) ->
         PositionCalculatorImpl(
             document = document,
             screenDensity = screenDensity,
             textMeasurement = textMeasurement,
-            logger = get()  // Logger from DomainModule
+            logger = get(),  // Logger from DomainModule
+            layoutEngine = layoutEngine
         )
+    }
+
+    /**
+     * AndroidLineBreaker Factory
+     *
+     * Paint.breakText() 기반 줄 바꿈 계산을 담당합니다.
+     * ILineBreaker 인터페이스의 구현체입니다.
+     *
+     * DOCUNOTE-115 Stage 8: DI 등록 추가
+     *
+     * @param textMeasurement ITextMeasurement 인스턴스
+     * @param paintPool PaintPool 인스턴스
+     */
+    factory<ILineBreaker> { (textMeasurement: AndroidTextMeasurement, paintPool: PaintPool) ->
+        AndroidLineBreaker(textMeasurement, paintPool)
     }
 
     /**
@@ -152,11 +174,14 @@ val viewModelModule = module {
      *
      * 레이아웃 계산을 담당합니다.
      *
+     * DOCUNOTE-115 Stage 8: lineBreaker 파라미터 추가
+     *
      * @param textRenderer TextRenderer 인스턴스
      * @param densityDpi DPI 값
+     * @param lineBreaker ILineBreaker 인스턴스
      */
-    factory<LayoutEngine> { (textRenderer: TextRenderer, densityDpi: Float) ->
-        LayoutEngineImpl(textRenderer, densityDpi)
+    factory<LayoutEngine> { (textRenderer: TextRenderer, densityDpi: Float, lineBreaker: ILineBreaker) ->
+        LayoutEngineImpl(textRenderer, densityDpi, lineBreaker)
     }
 
     /**
@@ -286,6 +311,7 @@ val viewModelModule = module {
      * 렌더링 파이프라인입니다.
      * DOCUNOTE-21 Stage 8: shapeRenderer 파라미터 추가
      * DOCUNOTE-22 Stage 4: imageRenderer 파라미터 추가
+     * DOCUNOTE-115 Stage 8: lineBreaker 파라미터 추가 (DI 완성)
      *
      * @param positionCalculator PositionCalculator 인스턴스
      * @param textRenderer TextRenderer 인스턴스
@@ -293,16 +319,22 @@ val viewModelModule = module {
      * @param paintPool PaintPool 인스턴스 (DOCUNOTE-41 Stage 6)
      * @param shapeRenderer ShapeRenderer 인스턴스 (DOCUNOTE-21 Stage 8)
      * @param imageRenderer ImageRenderer 인스턴스 (DOCUNOTE-22 Stage 4)
+     * @param layoutEngine LayoutEngine 인스턴스 (DOCUNOTE-115 Stage 5)
+     * @param lineBreaker ILineBreaker 인스턴스 (DOCUNOTE-115 Stage 8)
      */
     factory { params ->
         // Koin ParametersHolder는 destructuring을 component1~component5까지만 지원합니다.
-        // 6개 파라미터를 넘기기 위해 인덱스 접근 방식을 사용합니다.
+        // 8개 파라미터를 넘기기 위해 인덱스 접근 방식을 사용합니다.
         val positionCalculator: PositionCalculator = params[0]
         val textRenderer: TextRenderer = params[1]
         val handwritingRenderer: HandwritingRenderer = params[2]
         val paintPool: PaintPool = params[3]
         val shapeRenderer: ShapeRenderer = params[4]
         val imageRenderer: ImageRenderer = params[5]
+        val layoutEngine: LayoutEngine = params[6]
+        val lineBreaker: ILineBreaker = params[7]
+
+        val backgroundRenderer = BackgroundRenderer(positionCalculator)
 
         RenderingPipeline(
             positionCalculator = positionCalculator,
@@ -310,7 +342,10 @@ val viewModelModule = module {
             handwritingRenderer = handwritingRenderer,
             paintPool = paintPool,  // DOCUNOTE-41: SelectionRenderer용 PaintPool 주입
             shapeRenderer = shapeRenderer,  // DOCUNOTE-21: 도형 렌더러 주입
-            imageRenderer = imageRenderer  // DOCUNOTE-22: 이미지 렌더러 주입
+            imageRenderer = imageRenderer,  // DOCUNOTE-22: 이미지 렌더러 주입
+            backgroundRenderer = backgroundRenderer,  // DOCUNOTE-115: 다중 페이지 배경 렌더링
+            layoutEngine = layoutEngine,  // DOCUNOTE-115: 다중 줄 렌더링용
+            lineBreaker = lineBreaker  // DOCUNOTE-115 Stage 8: composingText 재계산용
         )
     }
 
@@ -360,13 +395,18 @@ val viewModelModule = module {
      *
      * 서식 관리 ViewModel입니다.
      *
+     * DOCUNOTE-115 bugfix: layoutEngine 의존성 추가
+     * 서식 변경 후 레이아웃 재계산을 위해 LayoutEngine이 필요합니다.
+     *
      * @param textEditorEngine TextEditorEngine 인스턴스
      * @param selectionManager SelectionManager 인스턴스
+     * @param layoutEngine LayoutEngine 인스턴스
      */
-    factory { (textEditorEngine: TextEditorEngine, selectionManager: SelectionManager) ->
+    factory { (textEditorEngine: TextEditorEngine, selectionManager: SelectionManager, layoutEngine: LayoutEngine) ->
         FormattingViewModel(
             textEditorEngine = textEditorEngine,
-            selectionManager = selectionManager
+            selectionManager = selectionManager,
+            layoutEngine = layoutEngine
         )
     }
 
@@ -429,11 +469,15 @@ val viewModelModule = module {
         val densityDpi = context.resources.displayMetrics.densityDpi.toFloat()
 
         // 의존성 생성 (명확한 순서)
+        // DOCUNOTE-115 Stage 1: layoutEngine을 positionCalculator보다 먼저 생성
+        // PositionCalculatorImpl이 LayoutEngine을 SSoT로 사용하기 위해 주입 순서 변경
+        // DOCUNOTE-115 Stage 8: AndroidLineBreaker DI 완성
         val paintPool: PaintPool = get { parametersOf(dpi) }
         val textMeasurement: AndroidTextMeasurement = get { parametersOf(paintPool) }
         val textRenderer: TextRenderer = get { parametersOf(dpi, paintPool) }
-        val positionCalculator: PositionCalculator = get { parametersOf(document, screenDensity, textMeasurement) }
-        val layoutEngine: LayoutEngine = get { parametersOf(textRenderer, densityDpi) }
+        val lineBreaker: ILineBreaker = get { parametersOf(textMeasurement, paintPool) }
+        val layoutEngine: LayoutEngine = get { parametersOf(textRenderer, densityDpi, lineBreaker) }
+        val positionCalculator: PositionCalculator = get { parametersOf(document, screenDensity, textMeasurement, layoutEngine) }
         val textEditorEngine: TextEditorEngine = get { parametersOf(document, positionCalculator, layoutEngine) }
         val strokeEngine: StrokeEngine = get { parametersOf(document) }
         val shapeEngine: ShapeEngine = get { parametersOf(document) }  // DOCUNOTE-21 Stage 8: 도형 엔진
@@ -444,7 +488,7 @@ val viewModelModule = module {
         val shapeRenderer: ShapeRenderer = get { parametersOf(dpi) }  // DOCUNOTE-21 Stage 8: 도형 렌더러
         val imageBitmapCache: ImageBitmapCache = get()  // DOCUNOTE-22 Stage 4: Bitmap 캐시 (singleton)
         val imageRenderer: ImageRenderer = get { parametersOf(imageBitmapCache, dpi) }  // DOCUNOTE-22 Stage 4: 이미지 렌더러
-        val renderingPipeline: RenderingPipeline = get { parametersOf(positionCalculator, textRenderer, handwritingRenderer, paintPool, shapeRenderer, imageRenderer) }  // DOCUNOTE-22: imageRenderer 추가
+        val renderingPipeline: RenderingPipeline = get { parametersOf(positionCalculator, textRenderer, handwritingRenderer, paintPool, shapeRenderer, imageRenderer, layoutEngine, lineBreaker) }  // DOCUNOTE-115 Stage 8: lineBreaker 추가
 
         // 초기 레이아웃 계산
         layoutEngine.calculateLayout(document)
@@ -502,11 +546,14 @@ val viewModelModule = module {
 
     /**
      * FormattingViewModel (viewModel scope, EditorDependencies 기반)
+     *
+     * DOCUNOTE-115 bugfix: layoutEngine 의존성 추가
      */
     viewModel { (deps: EditorDependencies) ->
         FormattingViewModel(
             textEditorEngine = deps.textEditorEngine,
-            selectionManager = deps.selectionManager
+            selectionManager = deps.selectionManager,
+            layoutEngine = deps.layoutEngine
         )
     }
 

@@ -94,4 +94,45 @@ class AndroidTextMeasurement(
 
         return width
     }
+
+    /**
+     * 텍스트 줄 바꿈 위치 계산 (DOCUNOTE-115 Stage 1)
+     *
+     * Android Paint.breakText()를 사용하여 주어진 최대 너비 내에
+     * 들어갈 수 있는 최대 문자 수를 반환한다.
+     *
+     * @param format TextFormat (폰트, 크기, 스타일)
+     * @param text 전체 텍스트
+     * @param start 시작 인덱스 (inclusive)
+     * @param end 종료 인덱스 (exclusive)
+     * @param maxWidthPixel 최대 너비 (픽셀)
+     * @return maxWidthPixel 내에 들어가는 문자 수
+     */
+    override fun breakText(
+        format: TextFormat,
+        text: String,
+        start: Int,
+        end: Int,
+        maxWidthPixel: Float
+    ): Int {
+        if (text.isEmpty() || start >= end || maxWidthPixel <= 0f) return 0
+        val paint = paintPool.acquirePaint(format)
+        val measuredWidth = FloatArray(1)
+        val count = paint.breakText(text, start, end, true, maxWidthPixel, measuredWidth)
+
+        if (BuildConfig.DEBUG) {
+            Log.d("TextMeasurement", """
+                ===== breakText 호출 =====
+                format.fontSize: ${format.fontSize}
+                text: '${text.substring(start, end)}'
+                start: $start, end: $end
+                maxWidthPixel: $maxWidthPixel
+                결과 (count): $count
+                결과 (measuredWidth): ${measuredWidth[0]}
+                ========================================
+            """.trimIndent())
+        }
+
+        return count
+    }
 }

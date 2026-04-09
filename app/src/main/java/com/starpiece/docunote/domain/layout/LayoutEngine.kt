@@ -4,6 +4,7 @@ import android.graphics.RectF
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.layout.model.PageInfo
+import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
@@ -153,6 +154,26 @@ interface LayoutEngine {
         startOffset: Int,
         endOffset: Int
     ): RectEMU?
+
+    // ========================================================================
+    // Line Layout Methods (DOCUNOTE-115)
+    // ========================================================================
+
+    /**
+     * 특정 Paragraph의 줄 바꿈 레이아웃 결과 조회
+     *
+     * calculateLayout() 호출 후 캐싱된 줄 바꿈 결과를 반환한다.
+     * PositionCalculatorImpl, RenderingPipeline에서 사용.
+     *
+     * DOCUNOTE-115 Stage 1: 기본 구현은 null 반환 (하위 호환성).
+     * LayoutEngineImpl에서 lineLayoutCache 기반 구현 제공.
+     *
+     * @param paragraphId Paragraph UUID
+     * @return ParagraphLineLayout 또는 null (레이아웃 미계산 시)
+     *
+     * @see com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
+     */
+    fun getLineLayout(paragraphId: String): ParagraphLineLayout? = null
 
     // ========================================================================
     // Page Model Methods (v1.1 - DOCUNOTE-101)
