@@ -81,13 +81,6 @@ class FormattingViewModel(
         viewModelScope.launch {
             textEditorEngine.applyFormat(format)
 
-            // DOCUNOTE-115 bugfix: 서식 변경 후 레이아웃 재계산
-            // applyFormat()은 TextEditorEngine 내부에서 layoutEngine.invalidate(paragraph)를 호출하여
-            // 해당 paragraph의 lineLayoutCache를 제거하고 layoutValid = false로 설정한다.
-            // 이후 calculateLayout()을 호출하지 않으면 PositionCalculator가 다중 줄 레이아웃 정보 없이
-            // 단일 줄 fallback으로 커서 위치를 계산하여 잘못된 커서 위치가 표시된다.
-            layoutEngine.calculateLayout(textEditorEngine.getDocument())
-
             _formattingState.value = _formattingState.value.copy(currentFormat = format)
 
             // StateFlow 기반 이벤트 발행
