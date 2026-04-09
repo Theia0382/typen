@@ -29,6 +29,7 @@ import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.PaintPool
 import com.starpiece.docunote.presentation.logging.AndroidLogger
 import com.starpiece.docunote.application.manager.DocumentManager
+import com.starpiece.docunote.presentation.rendering.BackgroundRenderer
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.TextRenderer
 import com.starpiece.docunote.application.viewmodel.CursorViewModel
@@ -333,6 +334,8 @@ val viewModelModule = module {
         val layoutEngine: LayoutEngine = params[6]
         val lineBreaker: ILineBreaker = params[7]
 
+        val backgroundRenderer = BackgroundRenderer(positionCalculator)
+
         RenderingPipeline(
             positionCalculator = positionCalculator,
             textRenderer = textRenderer,
@@ -340,6 +343,7 @@ val viewModelModule = module {
             paintPool = paintPool,  // DOCUNOTE-41: SelectionRenderer용 PaintPool 주입
             shapeRenderer = shapeRenderer,  // DOCUNOTE-21: 도형 렌더러 주입
             imageRenderer = imageRenderer,  // DOCUNOTE-22: 이미지 렌더러 주입
+            backgroundRenderer = backgroundRenderer,  // DOCUNOTE-115: 다중 페이지 배경 렌더링
             layoutEngine = layoutEngine,  // DOCUNOTE-115: 다중 줄 렌더링용
             lineBreaker = lineBreaker  // DOCUNOTE-115 Stage 8: composingText 재계산용
         )
