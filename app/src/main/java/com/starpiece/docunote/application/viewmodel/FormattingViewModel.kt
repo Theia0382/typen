@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.SelectionManager
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.model.FontSizePresets
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.application.events.FormatEvent
@@ -51,10 +52,12 @@ import kotlinx.coroutines.launch
  *
  * @property textEditorEngine 텍스트 편집 엔진
  * @property selectionManager 선택 영역 관리자 (선택 영역 서식 적용)
+ * @property layoutEngine 레이아웃 엔진 (서식 변경 후 레이아웃 재계산, DOCUNOTE-115 bugfix)
  */
 class FormattingViewModel(
     private val textEditorEngine: TextEditorEngine,
-    private val selectionManager: SelectionManager
+    private val selectionManager: SelectionManager,
+    private val layoutEngine: LayoutEngine
 ) : BaseViewModel() {
     companion object {
         private const val TAG = "FormattingViewModel"
@@ -77,6 +80,14 @@ class FormattingViewModel(
     fun applyFormat(format: SimpleTextFormat) {
         viewModelScope.launch {
             textEditorEngine.applyFormat(format)
+
+            // DOCUNOTE-115 bugfix: 서식 변경 후 레이아웃 재계산
+            // applyFormat()은 TextEditorEngine 내부에서 layoutEngine.invalidate(paragraph)를 호출하여
+            // 해당 paragraph의 lineLayoutCache를 제거하고 layoutValid = false로 설정한다.
+            // 이후 calculateLayout()을 호출하지 않으면 PositionCalculator가 다중 줄 레이아웃 정보 없이
+            // 단일 줄 fallback으로 커서 위치를 계산하여 잘못된 커서 위치가 표시된다.
+            layoutEngine.calculateLayout(textEditorEngine.getDocument())
+
             _formattingState.value = _formattingState.value.copy(currentFormat = format)
 
             // StateFlow 기반 이벤트 발행
@@ -169,6 +180,13 @@ class FormattingViewModel(
             try {
                 val textFormat = simpleFormatToTextFormat(format)
                 if (selectionManager.applyFormatToSelection(textFormat)) {
+                    // DOCUNOTE-115 bugfix: 선택 영역 서식 변경 후 레이아웃 재계산
+                    // applyFormatToSelection()은 내부에서 textEditorEngine.applyFormatToRange()를 호출하며,
+                    // 이는 layoutEngine.invalidate(paragraph)를 트리거한다.
+                    // calculateLayout()을 호출하여 변경된 서식에 맞는 줄 바꿈을 재계산해야
+                    // PositionCalculator가 정확한 커서/선택 위치를 계산할 수 있다.
+                    layoutEngine.calculateLayout(textEditorEngine.getDocument())
+
                     _formattingState.value = _formattingState.value.copy(currentFormat = format)
 
                     // StateFlow 기반 이벤트 발행

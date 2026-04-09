@@ -357,7 +357,11 @@ class PositionCalculatorImpl(
         }
 
         // DOCUNOTE-115: LayoutEngine이 주입된 경우 bounds 기반 탐색
-        if (layoutEngine != null && layoutEngine.isLayoutValid()) {
+        // DOCUNOTE-115 bugfix: isLayoutValid() 전역 플래그 체크 제거.
+        // invalidate(paragraph)는 해당 paragraph의 lineLayoutCache만 제거하므로,
+        // 다른 paragraph의 bounds 캐시(layoutCache)는 여전히 유효하다.
+        // 전역 플래그에 의존하면 하나의 paragraph invalidate로 모든 paragraph가 fallback되는 버그 발생.
+        if (layoutEngine != null) {
             return findParagraphAtWithLayoutEngine(section, globalEmuY)
         }
 
@@ -472,7 +476,8 @@ class PositionCalculatorImpl(
      */
     private fun calculateSectionHeight(section: Section): Int {
         // DOCUNOTE-115: LayoutEngine이 주입된 경우, bounds의 bottom 최댓값으로 계산
-        if (layoutEngine != null && layoutEngine.isLayoutValid() && section.paragraphs.isNotEmpty()) {
+        // DOCUNOTE-115 bugfix: isLayoutValid() 전역 플래그 체크 제거 (개별 캐시 유효성으로 판단)
+        if (layoutEngine != null && section.paragraphs.isNotEmpty()) {
             val sectionStartY = getSectionStartY(section)
             val maxBottom = section.paragraphs.maxOfOrNull { paragraph ->
                 val bounds = layoutEngine.getParagraphBounds(paragraph)
@@ -584,9 +589,10 @@ class PositionCalculatorImpl(
         }
 
         // LayoutEngine 기반 다중 줄 탐색 시도
-        val lineLayout = layoutEngine?.let { engine ->
-            if (engine.isLayoutValid()) engine.getLineLayout(paragraph.id) else null
-        }
+        // DOCUNOTE-115 bugfix: isLayoutValid() 전역 플래그 대신 getLineLayout() null 체크로 판단.
+        // invalidate(paragraph)는 해당 paragraph의 lineLayoutCache만 제거하므로,
+        // null이면 자연스럽게 fallback, 캐시가 있으면 사용.
+        val lineLayout = layoutEngine?.getLineLayout(paragraph.id)
 
         if (lineLayout != null && lineLayout.lines.isNotEmpty()) {
             return findRunAtWithLineLayout(paragraph, screenX, screenY, viewportState, paragraphBounds, lineLayout)
@@ -957,9 +963,8 @@ class PositionCalculatorImpl(
         }
 
         // DOCUNOTE-115 Stage 7: 다중 줄 Rect 계산
-        val lineLayout = layoutEngine?.let { engine ->
-            if (engine.isLayoutValid()) engine.getLineLayout(paragraph.id) else null
-        }
+        // DOCUNOTE-115 bugfix: isLayoutValid() 전역 플래그 대신 getLineLayout() null 체크로 판단
+        val lineLayout = layoutEngine?.getLineLayout(paragraph.id)
 
         if (lineLayout != null && lineLayout.lines.isNotEmpty()) {
             return calculateRectWithLineLayout(paragraph, paragraphBounds, lineLayout, run, offset)
@@ -1215,9 +1220,8 @@ class PositionCalculatorImpl(
         }
 
         // DOCUNOTE-115 Stage 7: 다중 줄 커서 위치 계산
-        val lineLayout = layoutEngine?.let { engine ->
-            if (engine.isLayoutValid()) engine.getLineLayout(paragraph.id) else null
-        }
+        // DOCUNOTE-115 bugfix: isLayoutValid() 전역 플래그 대신 getLineLayout() null 체크로 판단
+        val lineLayout = layoutEngine?.getLineLayout(paragraph.id)
 
         if (lineLayout != null && lineLayout.lines.isNotEmpty()) {
             return calculateCursorRectWithLineLayout(

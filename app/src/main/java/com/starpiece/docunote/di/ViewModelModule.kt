@@ -69,7 +69,7 @@ import org.koin.dsl.module
  *   ├── DocumentManager ← (TextEditorEngine, DocumentRepository, LayoutEngine)
  *   ├── CursorViewModel ← (TextEditorEngine, CursorManager, PositionCalculator)
  *   ├── TextInputViewModel ← (TextEditorEngine, LayoutEngine)
- *   ├── FormattingViewModel ← (TextEditorEngine, SelectionManager)
+ *   ├── FormattingViewModel ← (TextEditorEngine, SelectionManager, LayoutEngine) [DOCUNOTE-115 bugfix]
  *   └── ParagraphViewModel ← (TextEditorEngine, LayoutEngine, SelectionManager)
  *
  * RenderingViewModel
@@ -395,13 +395,18 @@ val viewModelModule = module {
      *
      * 서식 관리 ViewModel입니다.
      *
+     * DOCUNOTE-115 bugfix: layoutEngine 의존성 추가
+     * 서식 변경 후 레이아웃 재계산을 위해 LayoutEngine이 필요합니다.
+     *
      * @param textEditorEngine TextEditorEngine 인스턴스
      * @param selectionManager SelectionManager 인스턴스
+     * @param layoutEngine LayoutEngine 인스턴스
      */
-    factory { (textEditorEngine: TextEditorEngine, selectionManager: SelectionManager) ->
+    factory { (textEditorEngine: TextEditorEngine, selectionManager: SelectionManager, layoutEngine: LayoutEngine) ->
         FormattingViewModel(
             textEditorEngine = textEditorEngine,
-            selectionManager = selectionManager
+            selectionManager = selectionManager,
+            layoutEngine = layoutEngine
         )
     }
 
@@ -541,11 +546,14 @@ val viewModelModule = module {
 
     /**
      * FormattingViewModel (viewModel scope, EditorDependencies 기반)
+     *
+     * DOCUNOTE-115 bugfix: layoutEngine 의존성 추가
      */
     viewModel { (deps: EditorDependencies) ->
         FormattingViewModel(
             textEditorEngine = deps.textEditorEngine,
-            selectionManager = deps.selectionManager
+            selectionManager = deps.selectionManager,
+            layoutEngine = deps.layoutEngine
         )
     }
 
