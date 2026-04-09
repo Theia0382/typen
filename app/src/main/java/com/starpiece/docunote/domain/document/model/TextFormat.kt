@@ -1,5 +1,7 @@
 package com.starpiece.docunote.domain.document.model
 
+import com.starpiece.docunote.domain.layout.model.MarginPreset
+import com.starpiece.docunote.domain.layout.model.PageSizePreset
 import kotlinx.serialization.Serializable
 
 /**
@@ -152,11 +154,13 @@ enum class TextAlignment {
 data class PageSettings(
     val pageWidth: Int = 11_906_000, // A4 가로 (210mm)
     val pageHeight: Int = 16_838_000, // A4 세로 (297mm)
-    val marginTop: Int = 1_440_000, // 1 inch (25.4mm)
-    val marginBottom: Int = 1_440_000, // 1 inch
-    val marginLeft: Int = 1_440_000, // 1 inch
-    val marginRight: Int = 1_440_000, // 1 inch
-    val orientation: PageOrientation = PageOrientation.PORTRAIT
+    val marginTop: Int = 1_440_000, // 40mm
+    val marginBottom: Int = 1_440_000, // 40mm
+    val marginLeft: Int = 1_440_000, // 40mm
+    val marginRight: Int = 1_440_000, // 40mm
+    val orientation: PageOrientation = PageOrientation.PORTRAIT,
+    val preset: PageSizePreset = PageSizePreset.A4,
+    val marginPreset: MarginPreset = MarginPreset.NORMAL
 ) {
     /**
      * 콘텐츠 영역 너비 계산 (여백 제외)
@@ -174,6 +178,155 @@ data class PageSettings(
      */
     fun getContentHeight(): Int {
         return pageHeight - marginTop - marginBottom
+    }
+
+    /**
+     * 용지 크기 프리셋 적용
+     *
+     * 프리셋의 EMU 값을 pageWidth/pageHeight에 반영합니다.
+     * CUSTOM 프리셋인 경우 preset 필드만 변경하고 크기는 유지합니다.
+     * 현재 orientation에 따라 width/height를 swap합니다.
+     *
+     * @param newPreset 적용할 용지 크기 프리셋
+     * @return 프리셋이 적용된 새 PageSettings
+     */
+    fun withPreset(newPreset: PageSizePreset): PageSettings {
+        if (newPreset == PageSizePreset.CUSTOM) {
+            return this.copy(preset = newPreset)
+        }
+        val (w, h) = if (orientation == PageOrientation.LANDSCAPE) {
+            newPreset.heightEMU to newPreset.widthEMU
+        } else {
+            newPreset.widthEMU to newPreset.heightEMU
+        }
+        return this.copy(
+            pageWidth = w,
+            pageHeight = h,
+            preset = newPreset
+        )
+    }
+
+    /**
+     * 페이지 방향 전환
+     *
+     * Portrait <-> Landscape 전환 시 width/height를 swap합니다.
+     * 동일한 방향이면 변경 없이 반환합니다.
+     *
+     * @param newOrientation 새 페이지 방향
+     * @return 방향이 변경된 새 PageSettings
+     */
+    fun withOrientation(newOrientation: PageOrientation): PageSettings {
+        if (newOrientation == orientation) return this
+        return this.copy(
+            pageWidth = pageHeight,
+            pageHeight = pageWidth,
+            orientation = newOrientation
+        )
+    }
+
+    /**
+     * 여백 프리셋 적용
+     *
+     * 프리셋의 EMU 값을 margin 4면에 반영합니다.
+     * CUSTOM 프리셋인 경우 marginPreset 필드만 변경하고 여백은 유지합니다.
+     *
+     * @param newMarginPreset 적용할 여백 프리셋
+     * @return 여백이 변경된 새 PageSettings
+     */
+    fun withMarginPreset(newMarginPreset: MarginPreset): PageSettings {
+        if (newMarginPreset == MarginPreset.CUSTOM) {
+            return this.copy(marginPreset = newMarginPreset)
+        }
+        return this.copy(
+            marginTop = newMarginPreset.topEMU,
+            marginBottom = newMarginPreset.bottomEMU,
+            marginLeft = newMarginPreset.leftEMU,
+            marginRight = newMarginPreset.rightEMU,
+            marginPreset = newMarginPreset
+        )
+    }
+
+    /**
+     * 개별 여백 변경
+     *
+     * 특정 면의 여백을 EMU 단위로 변경합니다.
+     * 변경 결과가 기존 프리셋과 일치하면 해당 프리셋으로 자동 감지하고,
+     * 일치하지 않으면 CUSTOM으로 설정합니다.
+     *
+     * @param top 상단 여백 (EMU, null이면 기존값 유지)
+     * @param bottom 하단 여백 (EMU, null이면 기존값 유지)
+     * @param left 좌측 여백 (EMU, null이면 기존값 유지)
+     * @param right 우측 여백 (EMU, null이면 기존값 유지)
+     * @return 여백이 변경된 새 PageSettings
+     */
+    fun withMargins(
+        top: Int? = null,
+        bottom: Int? = null,
+        left: Int? = null,
+        right: Int? = null
+    ): PageSettings {
+        val newTop = top ?: marginTop
+        val newBottom = bottom ?: marginBottom
+        val newLeft = left ?: marginLeft
+        val newRight = right ?: marginRight
+        val detectedPreset = MarginPreset.fromMargins(newTop, newBottom, newLeft, newRight)
+        return this.copy(
+            marginTop = newTop,
+            marginBottom = newBottom,
+            marginLeft = newLeft,
+            marginRight = newRight,
+            marginPreset = detectedPreset
+        )
+    }
+
+    /**
+     * 사용자 정의 용지 크기 설정 (EMU 단위)
+     *
+     * CUSTOM 프리셋으로 변경하고 지정된 크기를 적용합니다.
+     *
+     * @param widthEMU 용지 너비 (EMU)
+     * @param heightEMU 용지 높이 (EMU)
+     * @return 크기가 변경된 새 PageSettings
+     */
+    fun withCustomSize(widthEMU: Int, heightEMU: Int): PageSettings {
+        return this.copy(
+            pageWidth = widthEMU,
+            pageHeight = heightEMU,
+            preset = PageSizePreset.CUSTOM
+        )
+    }
+
+    companion object {
+        /** 여백 최소값: 0mm (EMU) */
+        const val MIN_MARGIN_EMU = 0
+
+        /** 여백 최대값: 100mm = 3,600,000 EMU */
+        const val MAX_MARGIN_EMU = 3_600_000
+
+        /** 사용자 정의 용지 최소 크기: 50mm = 1,800,000 EMU */
+        const val MIN_PAGE_SIZE_EMU = 1_800_000
+
+        /** 사용자 정의 용지 최대 크기: 1000mm = 36,000,000 EMU */
+        const val MAX_PAGE_SIZE_EMU = 36_000_000
+
+        /** EMU <-> mm 변환 계수: 1mm = 36,000 EMU */
+        const val EMU_PER_MM = 36_000
+
+        /**
+         * EMU를 mm로 변환 (UI 표시용)
+         *
+         * @param emu EMU 값
+         * @return mm 값 (소수점 첫째 자리까지)
+         */
+        fun emuToMm(emu: Int): Float = emu.toFloat() / EMU_PER_MM
+
+        /**
+         * mm를 EMU로 변환 (사용자 입력 -> 내부 저장)
+         *
+         * @param mm mm 값
+         * @return EMU 값
+         */
+        fun mmToEmu(mm: Float): Int = (mm * EMU_PER_MM).toInt()
     }
 }
 
