@@ -380,51 +380,73 @@ class TransformStateTest : BaseTest() {
     }
 
     @Test
-    fun `constrainToBounds clamps negative offset to zero`() {
+    fun `constrainToBounds clamps negative offset to negative visibleSize`() {
         // Given
-        val state = TransformState(scale = 1.0f, offsetX = -100f, offsetY = -50f)
+        val state = TransformState(scale = 1.0f, offsetX = -600f, offsetY = -500f)
+        // visibleWidth = 500/1.0 = 500, visibleHeight = 400/1.0 = 400
+        // minOffsetX = -500, minOffsetY = -400
 
         // When
         val constrained = state.constrainToBounds(1000f, 800f, 500f, 400f)
 
-        // Then
-        assertEquals(0f, constrained.offsetX, 0.001f)
-        assertEquals(0f, constrained.offsetY, 0.001f)
+        // Then - clamped to -visibleSize (padding allows scrolling beyond content start)
+        assertEquals(-500f, constrained.offsetX, 0.001f)
+        assertEquals(-400f, constrained.offsetY, 0.001f)
     }
 
     @Test
-    fun `constrainToBounds clamps excessive offset to max`() {
+    fun `constrainToBounds allows moderate negative offset within padding`() {
+        // Given - offset within [-visibleSize, contentSize] range
+        val state = TransformState(scale = 1.0f, offsetX = -100f, offsetY = -50f)
+        // visibleWidth = 500/1.0 = 500, visibleHeight = 400/1.0 = 400
+        // minOffsetX = -500, minOffsetY = -400
+        // -100 and -50 are within allowed range
+
+        // When
+        val constrained = state.constrainToBounds(1000f, 800f, 500f, 400f)
+
+        // Then - offset is within bounds, no clamping needed
+        assertEquals(-100f, constrained.offsetX, 0.001f)
+        assertEquals(-50f, constrained.offsetY, 0.001f)
+    }
+
+    @Test
+    fun `constrainToBounds clamps excessive offset to contentSize`() {
         // Given
-        val state = TransformState(scale = 1.0f, offsetX = 800f, offsetY = 600f)
+        val state = TransformState(scale = 1.0f, offsetX = 1200f, offsetY = 1000f)
         val contentWidth = 1000f
         val contentHeight = 800f
         val viewportWidth = 500f
         val viewportHeight = 400f
+        // maxOffsetX = max(-visibleWidth, contentWidth) = max(-500, 1000) = 1000
+        // maxOffsetY = max(-visibleHeight, contentHeight) = max(-400, 800) = 800
 
         // When
         val constrained = state.constrainToBounds(contentWidth, contentHeight, viewportWidth, viewportHeight)
 
-        // Then - max offset = content - (viewport / scale)
-        assertEquals(500f, constrained.offsetX, 0.001f) // 1000 - 500
-        assertEquals(400f, constrained.offsetY, 0.001f) // 800 - 400
+        // Then - max offset = contentSize (padding allows scrolling content fully off-screen)
+        assertEquals(1000f, constrained.offsetX, 0.001f) // contentWidth
+        assertEquals(800f, constrained.offsetY, 0.001f)  // contentHeight
     }
 
     @Test
     fun `constrainToBounds with zoom adjusts for visible area`() {
         // Given - at 2x zoom, visible area is half of viewport
-        val state = TransformState(scale = 2.0f, offsetX = 900f, offsetY = 700f)
+        val state = TransformState(scale = 2.0f, offsetX = 1100f, offsetY = 900f)
         val contentWidth = 1000f
         val contentHeight = 800f
         val viewportWidth = 500f
         val viewportHeight = 400f
+        // visibleWidth = 500/2.0 = 250, visibleHeight = 400/2.0 = 200
+        // minOffsetX = -250, maxOffsetX = max(-250, 1000) = 1000
+        // minOffsetY = -200, maxOffsetY = max(-200, 800) = 800
 
         // When
         val constrained = state.constrainToBounds(contentWidth, contentHeight, viewportWidth, viewportHeight)
 
-        // Then - visible = viewport / scale = 250, 200
-        // max offset = content - visible = 750, 600
-        assertEquals(750f, constrained.offsetX, 0.001f)
-        assertEquals(600f, constrained.offsetY, 0.001f)
+        // Then - max offset = contentSize (zoom affects visible area but not max offset limit)
+        assertEquals(1000f, constrained.offsetX, 0.001f) // contentWidth
+        assertEquals(800f, constrained.offsetY, 0.001f)   // contentHeight
     }
 
     // ========================================================================

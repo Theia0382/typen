@@ -141,13 +141,18 @@ class ViewportManagerTest : BaseTest() {
     fun `pan is constrained when content bounds set`() = runTest {
         viewportManager.setContentBounds(1000f, 800f) // Same as viewport
 
-        // Try to pan beyond bounds
+        // Try to pan beyond max bounds
+        // With DOCUNOTE-118 padding: min=-visibleSize, max=max(-visibleSize, contentSize)
+        // visibleWidth = 1000/1.0 = 1000, visibleHeight = 800/1.0 = 800
+        // minOffsetX = -1000, maxOffsetX = max(-1000, 1000) = 1000
+        // minOffsetY = -800, maxOffsetY = max(-800, 800) = 800
+        // deltaX=100, deltaY=50 are within bounds
         viewportManager.pan(deltaX = 100f, deltaY = 50f)
 
         val state = viewportManager.transformState.first()
-        // Should be clamped to 0 since content fits entirely in viewport
-        assertThat(state.offsetX).isEqualTo(0f)
-        assertThat(state.offsetY).isEqualTo(0f)
+        // With viewport-sized padding, moderate panning is allowed even when content fits viewport
+        assertThat(state.offsetX).isEqualTo(100f)
+        assertThat(state.offsetY).isEqualTo(50f)
     }
 
     @Test

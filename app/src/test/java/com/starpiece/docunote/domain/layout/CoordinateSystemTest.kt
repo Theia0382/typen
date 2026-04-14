@@ -516,18 +516,16 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     @Test
-    fun `pixelToEMU should throw exception for pixel exceeding MAX_SCREEN_DIMENSION in DEBUG`() {
-        // Given: 최대값 초과 픽셀 값
-        val tooLargePixel = CoordinateValidator.MAX_SCREEN_DIMENSION + 1000f
+    fun `pixelToEMU should accept pixel exceeding MAX_SCREEN_DIMENSION`() {
+        // Given: 최대값 초과 픽셀 값 (DOCUNOTE-118: content-space 좌표는 screen dimension 제한 없음)
+        val largePixel = CoordinateValidator.MAX_SCREEN_DIMENSION + 1000f
         val dpi = 320f
 
-        // When & Then: DEBUG 빌드에서 예외 발생
-        // (BuildConfig.DEBUG = false인 경우 이 테스트는 건너뛰기 가능)
-        if (com.starpiece.docunote.BuildConfig.DEBUG) {
-            assertThrows(IllegalArgumentException::class.java) {
-                CoordinateSystem.pixelToEMU(tooLargePixel, dpi)
-            }
-        }
+        // When: 변환 실행
+        val emu = CoordinateSystem.pixelToEMU(largePixel, dpi)
+
+        // Then: 정상 변환 (큰 content-space 좌표는 허용됨)
+        assertThat(emu).isGreaterThan(0)
     }
 
     @Test
