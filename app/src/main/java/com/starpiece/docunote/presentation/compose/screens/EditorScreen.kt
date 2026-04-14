@@ -27,6 +27,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -420,6 +421,44 @@ fun EditorScreen(
                             Log.d("EditorScreen", "Delete detected, calling deleteForward()")
                             textInputViewModel.deleteForward()
                             true
+                        }
+                        // DOCUNOTE-118 Stage 5 Step 1: Page Up — 이전 페이지로 이동
+                        Key.PageUp -> {
+                            Log.d("EditorScreen", "Page UP detected, currentPage=${documentState.currentPage}")
+                            val current = documentState.currentPage
+                            if (current > 1) {
+                                navigateToPage(current - 1)
+                            }
+                            true
+                        }
+                        // DOCUNOTE-118 Stage 5 Step 1: Page Down — 다음 페이지로 이동
+                        Key.PageDown -> {
+                            Log.d("EditorScreen", "Page DOWN detected, currentPage=${documentState.currentPage}")
+                            val current = documentState.currentPage
+                            if (current < documentState.totalPages) {
+                                navigateToPage(current + 1)
+                            }
+                            true
+                        }
+                        // DOCUNOTE-118 Stage 5 Step 2: Ctrl+Home — 첫 페이지로 이동
+                        Key.MoveHome -> {
+                            if (keyEvent.isCtrlPressed) {
+                                Log.d("EditorScreen", "Ctrl+Home detected, navigating to page 1")
+                                navigateToPage(1)
+                                true
+                            } else {
+                                false  // 일반 Home 키는 미처리 (향후 줄 시작 이동 등에 사용 가능)
+                            }
+                        }
+                        // DOCUNOTE-118 Stage 5 Step 2: Ctrl+End — 마지막 페이지로 이동
+                        Key.MoveEnd -> {
+                            if (keyEvent.isCtrlPressed) {
+                                Log.d("EditorScreen", "Ctrl+End detected, navigating to page ${documentState.totalPages}")
+                                navigateToPage(documentState.totalPages)
+                                true
+                            } else {
+                                false  // 일반 End 키는 미처리
+                            }
                         }
                         else -> {
                             Log.d("EditorScreen", "Key not handled: ${keyEvent.key}")
