@@ -221,28 +221,42 @@ data class TransformState(
      * Constrain offset to keep content within bounds
      *
      * Prevents panning beyond the document boundaries.
+     * Padding allows extra scrollable space beyond the content area.
+     *
+     * DOCUNOTE-118: Added padding parameters to allow scrolling beyond document edges.
+     * This provides extra space (e.g., 1 page width/height) around the document
+     * for a more comfortable editing experience.
      *
      * @param contentWidth Total content width (pixels)
      * @param contentHeight Total content height (pixels)
      * @param viewportWidth Viewport width (pixels)
      * @param viewportHeight Viewport height (pixels)
+     * @param paddingLeft Extra scrollable space to the left of content (pixels, default 0)
+     * @param paddingTop Extra scrollable space above content (pixels, default 0)
+     * @param paddingRight Extra scrollable space to the right of content (pixels, default 0)
+     * @param paddingBottom Extra scrollable space below content (pixels, default 0)
      * @return New TransformState with constrained offset
      */
     fun constrainToBounds(
         contentWidth: Float,
         contentHeight: Float,
         viewportWidth: Float,
-        viewportHeight: Float
+        viewportHeight: Float,
+        paddingLeft: Float = 0f,
+        paddingTop: Float = 0f,
+        paddingRight: Float = 0f,
+        paddingBottom: Float = 0f
     ): TransformState {
         // Calculate visible content size at current scale
         val visibleWidth = viewportWidth / scale
         val visibleHeight = viewportHeight / scale
 
-        // Calculate valid offset ranges
-        val minOffsetX = 0f
-        val maxOffsetX = maxOf(0f, contentWidth - visibleWidth)
-        val minOffsetY = 0f
-        val maxOffsetY = maxOf(0f, contentHeight - visibleHeight)
+        // Calculate valid offset ranges with padding
+        // Negative padding allows scrolling before the content origin
+        val minOffsetX = -paddingLeft
+        val maxOffsetX = maxOf(-paddingLeft, contentWidth + paddingRight - visibleWidth)
+        val minOffsetY = -paddingTop
+        val maxOffsetY = maxOf(-paddingTop, contentHeight + paddingBottom - visibleHeight)
 
         // Constrain offsets
         val constrainedOffsetX = offsetX.coerceIn(minOffsetX, maxOffsetX)

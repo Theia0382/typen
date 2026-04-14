@@ -314,9 +314,24 @@ fun EditorScreen(
 
             viewportManager.setContentBounds(docWidthPixels, docHeightPixels)
 
+            // DOCUNOTE-118: 스크롤 영역 패딩 (상하좌우 1페이지씩 여유 공간)
+            val pageHeightEMU = editorDependencies.textEditorEngine.getDocument()
+                .sections.firstOrNull()?.pageSettings?.pageHeight
+                ?: PageSettings().pageHeight  // A4 기본값 fallback
+            val pageHeightPixels = CoordinateSystem.emuToPixel(pageHeightEMU, dpi)
+            val pageWidthPixels = CoordinateSystem.emuToPixel(pageWidthEMU, dpi)
+
+            viewportManager.setScrollPadding(
+                left = pageWidthPixels,
+                top = pageHeightPixels,
+                right = pageWidthPixels,
+                bottom = pageHeightPixels
+            )
+
             if (BuildConfig.DEBUG) {
                 Log.d("EditorScreen", "[DOCUNOTE-118] totalPages=$total, " +
-                    "contentBounds=(${docWidthPixels}, ${docHeightPixels})")
+                    "contentBounds=(${docWidthPixels}, ${docHeightPixels}), " +
+                    "scrollPadding=(${pageWidthPixels}, ${pageHeightPixels})")
             }
         }
     }
