@@ -290,11 +290,15 @@ fun EditorScreen(
     val transformState by viewportManager.transformState.collectAsState()
 
     // DOCUNOTE-118 Stage 4 Step 1: totalPages 동기화 + setContentBounds 초기화
+    // 실제 디바이스 DPI (렌더링과 동일한 DPI 사용)
+    val screenDensity = LocalDensity.current.density
+    val deviceDpi = screenDensity * 160f
+
     // renderVersion 변경 = 레이아웃 재계산 완료 → 페이지 수 업데이트 + 콘텐츠 경계 설정
     LaunchedEffect(renderingState.renderVersion) {
         val layoutEngine = editorDependencies.layoutEngine
         val total = layoutEngine.getPageCount()
-        val dpi = CoordinateSystem.DEFAULT_DPI
+        val dpi = deviceDpi
 
         if (total > 0) {
             // totalPages 업데이트 (변경 시에만)
@@ -327,7 +331,7 @@ fun EditorScreen(
         val viewportSize = viewportManager.getViewportSize()
         if (viewportSize.second <= 0) return@LaunchedEffect  // 뷰포트 미초기화
 
-        val dpi = CoordinateSystem.DEFAULT_DPI
+        val dpi = deviceDpi
 
         // 콘텐츠 공간에서 뷰포트 중심 Y 계산
         val visibleContentHeight = viewportSize.second.toFloat() / transformState.scale
@@ -360,7 +364,7 @@ fun EditorScreen(
                 val targetPage = pages[clampedPage - 1]
 
                 // EMU → 픽셀 변환
-                val dpi = CoordinateSystem.DEFAULT_DPI
+                val dpi = deviceDpi
                 val targetPixelY = CoordinateSystem.emuToPixel(targetPage.pageOffsetY, dpi)
 
                 // 현재 scale, offsetX 유지, offsetY만 변경
