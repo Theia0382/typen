@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
@@ -72,6 +73,8 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * @param onShapeTypeChanged 도형 타입 변경 콜백 (INSERT 탭용, DOCUNOTE-112)
  * @param onShapeStyleChanged 도형 스타일 변경 콜백 (INSERT 탭용, DOCUNOTE-112)
  * @param onImageInsertRequested 이미지 삽입 요청 콜백 (INSERT 탭용, DOCUNOTE-22)
+ * @param currentPageSettings 현재 페이지 설정 (LAYOUT 탭용, DOCUNOTE-117)
+ * @param onPageSettingsChanged 페이지 설정 변경 콜백 (LAYOUT 탭용, DOCUNOTE-117)
  * @param modifier Modifier
  *
  * @see com.starpiece.docunote.ui.editor.EditorScreen InputMode State 소유자
@@ -95,6 +98,9 @@ fun ToolbarPanel(
     onShapeTypeChanged: (ShapeType) -> Unit = {},
     onShapeStyleChanged: (ShapeStyle) -> Unit = {},
     onImageInsertRequested: () -> Unit = {},
+    // DOCUNOTE-117: LayoutTab 파라미터 추가
+    currentPageSettings: PageSettings = PageSettings(),
+    onPageSettingsChanged: (PageSettings) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // Stage 5: Recomposition 추적
@@ -134,7 +140,7 @@ fun ToolbarPanel(
                 selected = selectedTabIndex == 3,
                 onClick = { selectedTabIndex = 3 },
                 text = { Text("LAYOUT") },
-                enabled = false // Phase 2: 비활성
+                enabled = true  // DOCUNOTE-117: 용지 설정 활성화
             )
         }
 
@@ -170,7 +176,11 @@ fun ToolbarPanel(
                 onImageInsertRequested = onImageInsertRequested,
                 modifier = Modifier.fillMaxWidth()
             )
-            3 -> LayoutTab(modifier = Modifier.fillMaxWidth())
+            3 -> LayoutTab(
+                    currentPageSettings = currentPageSettings,
+                    onPageSettingsChanged = onPageSettingsChanged,
+                    modifier = Modifier.fillMaxWidth()
+                )
         }
         }
     }

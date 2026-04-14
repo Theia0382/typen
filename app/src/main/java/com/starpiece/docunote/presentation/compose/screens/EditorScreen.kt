@@ -41,6 +41,7 @@ import com.starpiece.docunote.application.viewmodel.CursorViewModel
 import com.starpiece.docunote.application.viewmodel.FormattingViewModel
 import com.starpiece.docunote.application.viewmodel.ParagraphViewModel
 import com.starpiece.docunote.application.viewmodel.RenderingViewModel
+import com.starpiece.docunote.application.viewmodel.LayoutViewModel
 import com.starpiece.docunote.application.viewmodel.TextInputViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -177,6 +178,18 @@ fun EditorScreen(
         )
     }
 
+    // DOCUNOTE-117 Stage 3: LayoutViewModel 생성
+    // HandwritingViewModel, ShapeViewModel과 동일한 패턴 (remember + 직접 생성)
+    // textEditorEngine: Document 접근, layoutEngine: 레이아웃 재계산
+    // onLayoutChanged: renderingViewModel.triggerRender() 호출로 화면 갱신
+    val layoutViewModel = remember(editorDependencies) {
+        LayoutViewModel(
+            textEditorEngine = editorDependencies.textEditorEngine,
+            layoutEngine = editorDependencies.layoutEngine,
+            onLayoutChanged = { renderingViewModel.triggerRender() }
+        )
+    }
+
     // DOCUNOTE-22 Stage 6: SAF ActivityResultLauncher 등록
     // "image/*" MIME 타입으로 갤러리 UI를 열고, 선택된 URI를 ImageViewModel에 전달합니다.
     val imagePickerLauncher = rememberLauncherForActivityResult(
@@ -209,6 +222,7 @@ fun EditorScreen(
     val documentState by documentManager.documentState.collectAsState()
     val inputState by textInputViewModel.inputState.collectAsState()
     val currentPenConfig by renderingViewModel.penConfig.collectAsState()  // Phase 3 Stage 8
+    val pageSettingsState by layoutViewModel.pageSettingsState.collectAsState()  // DOCUNOTE-117 Stage 3
 
     // DOCUNOTE-74 Stage 8-3: Document StateFlow 생성 (EditorCanvas 전달용)
     val documentStateFlow = remember(editorDependencies.document) {
@@ -424,6 +438,11 @@ fun EditorScreen(
                 if (BuildConfig.DEBUG) {
                     Log.d("EditorScreen", "[DOCUNOTE-22] Image picker launched")
                 }
+            },
+            // DOCUNOTE-117 Stage 3: LayoutViewModel 연결
+            currentPageSettings = pageSettingsState,
+            onPageSettingsChanged = { newSettings ->
+                layoutViewModel.updatePageSettings(newSettings)
             }
         )
     }
