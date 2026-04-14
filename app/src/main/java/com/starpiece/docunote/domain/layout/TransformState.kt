@@ -223,40 +223,30 @@ data class TransformState(
      * Prevents panning beyond the document boundaries.
      * Padding allows extra scrollable space beyond the content area.
      *
-     * DOCUNOTE-118: Added padding parameters to allow scrolling beyond document edges.
-     * This provides extra space (e.g., 1 page width/height) around the document
-     * for a more comfortable editing experience.
+     * DOCUNOTE-118: 뷰포트 크기만큼의 패딩을 자동 적용하여 문서를 캔버스 끝까지 스크롤 가능.
+     * 페이지를 화면 어느 쪽 끝으로든 밀어낼 수 있도록 visibleWidth/visibleHeight를 패딩으로 사용.
      *
      * @param contentWidth Total content width (pixels)
      * @param contentHeight Total content height (pixels)
      * @param viewportWidth Viewport width (pixels)
      * @param viewportHeight Viewport height (pixels)
-     * @param paddingLeft Extra scrollable space to the left of content (pixels, default 0)
-     * @param paddingTop Extra scrollable space above content (pixels, default 0)
-     * @param paddingRight Extra scrollable space to the right of content (pixels, default 0)
-     * @param paddingBottom Extra scrollable space below content (pixels, default 0)
      * @return New TransformState with constrained offset
      */
     fun constrainToBounds(
         contentWidth: Float,
         contentHeight: Float,
         viewportWidth: Float,
-        viewportHeight: Float,
-        paddingLeft: Float = 0f,
-        paddingTop: Float = 0f,
-        paddingRight: Float = 0f,
-        paddingBottom: Float = 0f
+        viewportHeight: Float
     ): TransformState {
         // Calculate visible content size at current scale
         val visibleWidth = viewportWidth / scale
         val visibleHeight = viewportHeight / scale
 
-        // Calculate valid offset ranges with padding
-        // Negative padding allows scrolling before the content origin
-        val minOffsetX = -paddingLeft
-        val maxOffsetX = maxOf(-paddingLeft, contentWidth + paddingRight - visibleWidth)
-        val minOffsetY = -paddingTop
-        val maxOffsetY = maxOf(-paddingTop, contentHeight + paddingBottom - visibleHeight)
+        // 뷰포트 크기를 패딩으로 사용: 페이지를 캔버스 끝까지 밀 수 있음
+        val minOffsetX = -visibleWidth
+        val maxOffsetX = maxOf(-visibleWidth, contentWidth)
+        val minOffsetY = -visibleHeight
+        val maxOffsetY = maxOf(-visibleHeight, contentHeight)
 
         // Constrain offsets
         val constrainedOffsetX = offsetX.coerceIn(minOffsetX, maxOffsetX)

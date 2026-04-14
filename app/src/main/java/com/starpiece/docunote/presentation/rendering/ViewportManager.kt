@@ -96,12 +96,6 @@ class ViewportManager {
     private var contentWidth: Float = 0f
     private var contentHeight: Float = 0f
 
-    // DOCUNOTE-118: Scroll padding (extra scrollable space beyond content bounds)
-    // Allows scrolling beyond the document edges for a more comfortable editing experience
-    private var scrollPaddingLeft: Float = 0f
-    private var scrollPaddingTop: Float = 0f
-    private var scrollPaddingRight: Float = 0f
-    private var scrollPaddingBottom: Float = 0f
 
     // ==============================
     // Viewport Management
@@ -146,24 +140,6 @@ class ViewportManager {
      * @return Pair of (width, height) in pixels
      */
     fun getContentBounds(): Pair<Float, Float> = Pair(contentWidth, contentHeight)
-
-    /**
-     * Set scroll padding (extra scrollable space beyond content bounds)
-     *
-     * DOCUNOTE-118: Allows scrolling beyond the document edges.
-     * Typical usage: set padding to 1 page width/height for comfortable editing.
-     *
-     * @param left Extra scrollable space to the left of content (pixels)
-     * @param top Extra scrollable space above content (pixels)
-     * @param right Extra scrollable space to the right of content (pixels)
-     * @param bottom Extra scrollable space below content (pixels)
-     */
-    fun setScrollPadding(left: Float, top: Float, right: Float, bottom: Float) {
-        scrollPaddingLeft = left
-        scrollPaddingTop = top
-        scrollPaddingRight = right
-        scrollPaddingBottom = bottom
-    }
 
     // ==============================
     // Transform Management (v1.1)
@@ -279,11 +255,7 @@ class ViewportManager {
             contentWidth = contentWidth,
             contentHeight = contentHeight,
             viewportWidth = currentViewport.width().toFloat(),
-            viewportHeight = currentViewport.height().toFloat(),
-            paddingLeft = scrollPaddingLeft,
-            paddingTop = scrollPaddingTop,
-            paddingRight = scrollPaddingRight,
-            paddingBottom = scrollPaddingBottom
+            viewportHeight = currentViewport.height().toFloat()
         )
     }
 
@@ -552,10 +524,6 @@ class ViewportManager {
         _transformState.value = TransformState.IDENTITY
         contentWidth = 0f
         contentHeight = 0f
-        scrollPaddingLeft = 0f
-        scrollPaddingTop = 0f
-        scrollPaddingRight = 0f
-        scrollPaddingBottom = 0f
     }
 
     /**
