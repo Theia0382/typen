@@ -87,8 +87,9 @@ object CoordinateSystem {
      */
     @Throws(IllegalArgumentException::class)
     fun pixelToEMU(pixel: Float, dpi: Float): Int {
-        // 검증 (CoordinateValidator 사용)
-        CoordinateValidator.requireValidScreenCoordinate(pixel, "pixel")
+        // Content-space 좌표는 screen dimension을 초과할 수 있으므로 NaN/Infinite만 검증
+        require(!pixel.isNaN()) { "pixel must not be NaN" }
+        require(!pixel.isInfinite()) { "pixel must not be Infinite" }
         val validDpi = CoordinateValidator.requireValidDPI(dpi, "dpi")
 
         // 변환 공식 적용

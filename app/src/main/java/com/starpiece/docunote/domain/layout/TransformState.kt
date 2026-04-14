@@ -221,6 +221,10 @@ data class TransformState(
      * Constrain offset to keep content within bounds
      *
      * Prevents panning beyond the document boundaries.
+     * Padding allows extra scrollable space beyond the content area.
+     *
+     * DOCUNOTE-118: 뷰포트 크기만큼의 패딩을 자동 적용하여 문서를 캔버스 끝까지 스크롤 가능.
+     * 페이지를 화면 어느 쪽 끝으로든 밀어낼 수 있도록 visibleWidth/visibleHeight를 패딩으로 사용.
      *
      * @param contentWidth Total content width (pixels)
      * @param contentHeight Total content height (pixels)
@@ -238,11 +242,11 @@ data class TransformState(
         val visibleWidth = viewportWidth / scale
         val visibleHeight = viewportHeight / scale
 
-        // Calculate valid offset ranges
-        val minOffsetX = 0f
-        val maxOffsetX = maxOf(0f, contentWidth - visibleWidth)
-        val minOffsetY = 0f
-        val maxOffsetY = maxOf(0f, contentHeight - visibleHeight)
+        // 뷰포트 크기를 패딩으로 사용: 페이지를 캔버스 끝까지 밀 수 있음
+        val minOffsetX = -visibleWidth
+        val maxOffsetX = maxOf(-visibleWidth, contentWidth)
+        val minOffsetY = -visibleHeight
+        val maxOffsetY = maxOf(-visibleHeight, contentHeight)
 
         // Constrain offsets
         val constrainedOffsetX = offsetX.coerceIn(minOffsetX, maxOffsetX)
