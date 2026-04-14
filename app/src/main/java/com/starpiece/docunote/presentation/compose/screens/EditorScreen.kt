@@ -34,6 +34,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.application.manager.DocumentManager
@@ -257,7 +259,7 @@ fun EditorScreen(
             stylusOnlyMode = renderingState.stylusOnlyMode,
             canUndo = false,  // Phase 2에서 구현 예정
             canRedo = false,  // Phase 2에서 구현 예정
-            currentPage = 1,  // Phase 2에서 DocumentManager에서 가져올 예정
+            currentPage = documentState.currentPage,  // DOCUNOTE-118: DocumentViewState에서 동기화
             totalPages = documentState.totalPages,
             zoomLevel = documentState.zoomLevel,
             documentModified = documentState.documentModified,
@@ -276,6 +278,105 @@ fun EditorScreen(
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
         cursorViewModel.initializeCursor()
+    }
+
+    // DOCUNOTE-118 Stage 4: ViewportManager 참조 (navigateToPage, currentPage 추적에서 공유)
+    val viewportManager = remember {
+        editorDependencies.renderingPipeline.getViewportManager()
+    }
+
+    // DOCUNOTE-118 Stage 4: TransformState 구독 (currentPage 추적용)
+    val transformState by viewportManager.transformState.collectAsState()
+
+    // DOCUNOTE-118 Stage 4 Step 1: totalPages 동기화 + setContentBounds 초기화
+    // renderVersion 변경 = 레이아웃 재계산 완료 → 페이지 수 업데이트 + 콘텐츠 경계 설정
+    LaunchedEffect(renderingState.renderVersion) {
+        val layoutEngine = editorDependencies.layoutEngine
+        val total = layoutEngine.getPageCount()
+        val dpi = CoordinateSystem.DEFAULT_DPI
+
+        if (total > 0) {
+            // totalPages 업데이트 (변경 시에만)
+            if (total != documentState.totalPages) {
+                documentManager.updatePageState(documentState.currentPage, total)
+            }
+
+            // setContentBounds 업데이트 (문서 크기 변경에 따른 스크롤 범위 제한)
+            val pages = layoutEngine.getPages()
+            val lastPage = pages.last()
+            val docHeightPixels = CoordinateSystem.emuToPixel(lastPage.pageBottomY, dpi)
+            // pageWidth는 첫 번째 Section의 PageSettings에서 가져옴
+            val pageWidthEMU = editorDependencies.textEditorEngine.getDocument()
+                .sections.firstOrNull()?.pageSettings?.pageWidth
+                ?: PageSettings().pageWidth  // A4 기본값 fallback
+            val docWidthPixels = CoordinateSystem.emuToPixel(pageWidthEMU, dpi)
+
+            viewportManager.setContentBounds(docWidthPixels, docHeightPixels)
+
+            if (BuildConfig.DEBUG) {
+                Log.d("EditorScreen", "[DOCUNOTE-118] totalPages=$total, " +
+                    "contentBounds=(${docWidthPixels}, ${docHeightPixels})")
+            }
+        }
+    }
+
+    // DOCUNOTE-118 Stage 4 Step 2: currentPage 실시간 추적
+    // TransformState(offsetY, scale) 변경 → 뷰포트 중심 Y → 현재 페이지 판별
+    LaunchedEffect(transformState.offsetY, transformState.scale) {
+        val viewportSize = viewportManager.getViewportSize()
+        if (viewportSize.second <= 0) return@LaunchedEffect  // 뷰포트 미초기화
+
+        val dpi = CoordinateSystem.DEFAULT_DPI
+
+        // 콘텐츠 공간에서 뷰포트 중심 Y 계산
+        val visibleContentHeight = viewportSize.second.toFloat() / transformState.scale
+        val centerContentY = transformState.offsetY + visibleContentHeight / 2f
+
+        // 픽셀 → EMU 변환
+        val centerYEMU = CoordinateSystem.pixelToEMU(centerContentY, dpi)
+
+        // 현재 페이지 판별
+        val page = editorDependencies.layoutEngine.getPageForY(centerYEMU)
+        if (page != null && page.pageNumber != documentState.currentPage) {
+            documentManager.updatePageState(page.pageNumber, documentState.totalPages)
+
+            if (BuildConfig.DEBUG) {
+                Log.d("EditorScreen", "[DOCUNOTE-118] currentPage=${page.pageNumber} " +
+                    "(centerY=${centerContentY}px, ${centerYEMU}EMU)")
+            }
+        }
+    }
+
+    // DOCUNOTE-118 Stage 4 Step 3: navigateToPage 공유 함수
+    // 썸네일 클릭, Page Up/Down, Ctrl+Home/End에서 재사용
+    // remember(editorDependencies)로 안정적 참조 유지
+    val navigateToPage: (Int) -> Unit = remember(editorDependencies) {
+        { pageNumber: Int ->
+            val pages = editorDependencies.layoutEngine.getPages()
+            if (pages.isNotEmpty()) {
+                // 범위 검사 (1-based)
+                val clampedPage = pageNumber.coerceIn(1, pages.size)
+                val targetPage = pages[clampedPage - 1]
+
+                // EMU → 픽셀 변환
+                val dpi = CoordinateSystem.DEFAULT_DPI
+                val targetPixelY = CoordinateSystem.emuToPixel(targetPage.pageOffsetY, dpi)
+
+                // 현재 scale, offsetX 유지, offsetY만 변경
+                val currentTransform = viewportManager.getCurrentTransform()
+                viewportManager.updateTransform(
+                    currentTransform.copy(offsetY = targetPixelY)
+                )
+
+                // 재렌더링 트리거
+                renderingViewModel.triggerRender()
+
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorScreen", "[DOCUNOTE-118] navigateToPage($clampedPage): " +
+                        "pageOffsetY=${targetPage.pageOffsetY}EMU -> ${targetPixelY}px")
+                }
+            }
+        }
     }
 
     // 3단 레이아웃
@@ -337,7 +438,8 @@ fun EditorScreen(
                 .fillMaxHeight(),
             documentState = documentState,
             onPageSelected = { pageNumber ->
-                // TODO: Phase 3 - DocumentManager.navigateToPage(pageNumber)
+                // DOCUNOTE-118 Stage 4 Step 4: 썸네일 클릭 → 페이지 이동
+                navigateToPage(pageNumber)
             }
         )
 
