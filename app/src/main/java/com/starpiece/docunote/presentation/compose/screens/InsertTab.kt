@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.CropSquare
 import androidx.compose.material.icons.filled.HorizontalRule
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.InsertPageBreak
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -123,6 +124,7 @@ object ShapeColors {
  * @param onShapeTypeChanged 도형 타입 변경 콜백
  * @param onShapeStyleChanged 도형 스타일 변경 콜백
  * @param onImageInsertRequested 이미지 삽입 요청 콜백 (SAF 갤러리 열기, DOCUNOTE-22 Stage 6)
+ * @param onPageBreakInsertRequested 페이지 나누기 삽입 요청 콜백 (DOCUNOTE-119)
  * @param modifier Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -134,6 +136,7 @@ fun InsertTab(
     onShapeTypeChanged: (ShapeType) -> Unit,
     onShapeStyleChanged: (ShapeStyle) -> Unit,
     onImageInsertRequested: () -> Unit = {},
+    onPageBreakInsertRequested: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -142,6 +145,28 @@ fun InsertTab(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // ===== 페이지 나누기 섹션 (DOCUNOTE-119) =====
+        Text(
+            text = "페이지",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        OutlinedButton(
+            onClick = onPageBreakInsertRequested,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(
+                imageVector = Icons.Filled.InsertPageBreak,
+                contentDescription = "페이지 나누기 삽입",
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("페이지 나누기")
+        }
+
+        HorizontalDivider()
+
         // ===== 이미지 삽입 섹션 (DOCUNOTE-22 Stage 6) =====
         Text(
             text = "이미지",

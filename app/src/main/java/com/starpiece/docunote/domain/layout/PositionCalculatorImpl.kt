@@ -197,9 +197,14 @@ class PositionCalculatorImpl(
         viewportState: ViewportState,
         isContentCoordinate: Boolean
     ): HitTestResult {
-        // 검증 (CoordinateValidator 사용)
-        CoordinateValidator.requireValidScreenCoordinate(screenX, "screenX")
-        CoordinateValidator.requireValidScreenCoordinate(screenY, "screenY")
+        // 좌표 검증: content 좌표는 문서 전체 좌표계이므로 screen 상한 제한 부적합
+        if (isContentCoordinate) {
+            require(!screenX.isNaN() && !screenX.isInfinite()) { "screenX (content) must be finite: $screenX" }
+            require(!screenY.isNaN() && !screenY.isInfinite()) { "screenY (content) must be finite: $screenY" }
+        } else {
+            CoordinateValidator.requireValidScreenCoordinate(screenX, "screenX")
+            CoordinateValidator.requireValidScreenCoordinate(screenY, "screenY")
+        }
 
         if (BuildConfig.DEBUG) {
             println("[PositionCalculator] hitTest(stateless) - input=($screenX, $screenY), isContentCoordinate=$isContentCoordinate, viewport=${viewportState.viewport}")
