@@ -73,6 +73,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * @param onShapeTypeChanged 도형 타입 변경 콜백 (INSERT 탭용, DOCUNOTE-112)
  * @param onShapeStyleChanged 도형 스타일 변경 콜백 (INSERT 탭용, DOCUNOTE-112)
  * @param onImageInsertRequested 이미지 삽입 요청 콜백 (INSERT 탭용, DOCUNOTE-22)
+ * @param onPageBreakInsertRequested 페이지 나누기 삽입 요청 콜백 (INSERT 탭용, DOCUNOTE-119)
  * @param currentPageSettings 현재 페이지 설정 (LAYOUT 탭용, DOCUNOTE-117)
  * @param onPageSettingsChanged 페이지 설정 변경 콜백 (LAYOUT 탭용, DOCUNOTE-117)
  * @param modifier Modifier
@@ -98,6 +99,7 @@ fun ToolbarPanel(
     onShapeTypeChanged: (ShapeType) -> Unit = {},
     onShapeStyleChanged: (ShapeStyle) -> Unit = {},
     onImageInsertRequested: () -> Unit = {},
+    onPageBreakInsertRequested: () -> Unit = {},
     // DOCUNOTE-117: LayoutTab 파라미터 추가
     currentPageSettings: PageSettings = PageSettings(),
     onPageSettingsChanged: (PageSettings) -> Unit = {},
@@ -174,6 +176,7 @@ fun ToolbarPanel(
                 onShapeTypeChanged = onShapeTypeChanged,
                 onShapeStyleChanged = onShapeStyleChanged,
                 onImageInsertRequested = onImageInsertRequested,
+                onPageBreakInsertRequested = onPageBreakInsertRequested,
                 modifier = Modifier.fillMaxWidth()
             )
             3 -> LayoutTab(

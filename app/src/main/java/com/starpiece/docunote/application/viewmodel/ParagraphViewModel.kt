@@ -139,6 +139,61 @@ class ParagraphViewModel(
     }
 
     /**
+     * 수동 Page Break 삽입 (DOCUNOTE-119)
+     *
+     * InsertTab "페이지 나누기" 버튼에서 호출된다.
+     * 선택 영역이 있으면 먼저 삭제한 후 Break를 삽입한다.
+     *
+     * 처리 순서 (applyAlignment 패턴과 동일 + 선택 영역 처리):
+     *  1. 선택 영역이 있으면 삭제 (SelectionManager)
+     *  2. TextEditorEngine.insertPageBreak() 호출
+     *  3. LayoutEngine.calculateLayout() - 페이지 재계산
+     *  4. CursorViewModel.syncCursorState() - 커서 동기화
+     *  5. DocumentEvent.DocumentChanged 이벤트 발행
+     *
+     * 엣지 케이스는 TextEditorEngineImpl.insertPageBreak()가 내부 처리한다
+     * (빈 문서 no-op, offset=0 시 분할 없이 토글).
+     *
+     * @see TextEditorEngine.insertPageBreak
+     */
+    fun insertPageBreak() {
+        viewModelScope.launch {
+            try {
+                // 1. 선택 영역 삭제 (있는 경우)
+                val manager = selectionManager
+                if (manager != null && manager.hasSelection()) {
+                    val deleted = if (manager.isMultiParagraphSelection()) {
+                        manager.deleteMultiSelection()
+                    } else {
+                        manager.deleteSelection()
+                    }
+                    if (BuildConfig.DEBUG) {
+                        Log.d(TAG, "insertPageBreak: deleted selection (success=$deleted)")
+                    }
+                }
+
+                // 2. TextEditorEngine에 위임
+                textEditorEngine.insertPageBreak()
+
+                // 3. 전체 레이아웃 재계산 (pageBreakBefore 변화는 이후 모든 페이지에 영향)
+                layoutEngine.calculateLayout(textEditorEngine.getDocument())
+
+                // 4. 커서 위치 동기화
+                cursorViewModel?.syncCursorState()
+
+                // 5. UI 갱신 이벤트 발행
+                emitEvent(DocumentEvent.DocumentChanged)
+
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "Page break inserted")
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to insert page break", e)
+            }
+        }
+    }
+
+    /**
      * Clipboard 복사 요청 (DOCUNOTE-64 Stage 8-1)
      *
      * EditorViewModel에서 마이그레이션된 메서드입니다.

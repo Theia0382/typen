@@ -252,6 +252,30 @@ interface TextEditorEngine {
     fun createNewParagraph()
 
     /**
+     * 현재 커서 위치에 수동 Page Break 삽입 (DOCUNOTE-119)
+     *
+     * Paragraph 구조를 조작하여 "여기서부터 새 페이지"를 표현한다.
+     * 레이아웃 상의 페이지 전환은 LayoutEngine의 pageBreakBefore 해석으로 이루어진다.
+     *
+     * 동작 시나리오:
+     *  - 커서가 Paragraph 중간/끝: createNewParagraph() 후 새 Paragraph의
+     *    format.pageBreakBefore를 true로 설정. 커서는 새 Paragraph 시작.
+     *  - 커서가 Paragraph 맨 앞(offset == 0): 분할 없이 현재 Paragraph의
+     *    pageBreakBefore만 true로 토글. 커서 위치 불변.
+     *  - 빈 문서 (Section에 단일 빈 Paragraph): 아무 작업 없이 반환.
+     *
+     * **선택 영역 삭제는 호출자(ParagraphViewModel) 책임이다.**
+     * 이 메서드는 현재 커서만을 사용한다.
+     *
+     * 레이아웃 무효화: 영향받는 모든 Paragraph에 대해 invalidate 호출.
+     * 실제 페이지 재계산은 호출자가 layoutEngine.calculateLayout(document)으로 수행.
+     *
+     * @see com.starpiece.docunote.domain.document.model.ParagraphFormat.pageBreakBefore
+     * @see createNewParagraph
+     */
+    fun insertPageBreak()
+
+    /**
      * 현재 Document 반환
      *
      * EditorViewModel이 최신 Document 상태를 가져오기 위해 사용합니다.

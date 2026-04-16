@@ -584,6 +584,13 @@ fun EditorScreen(
                     Log.d("EditorScreen", "[DOCUNOTE-22] Image picker launched")
                 }
             },
+            // DOCUNOTE-119: 페이지 나누기 삽입 요청 콜백
+            onPageBreakInsertRequested = {
+                paragraphViewModel.insertPageBreak()
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorScreen", "[DOCUNOTE-119] Page break insert requested")
+                }
+            },
             // DOCUNOTE-117 Stage 3: LayoutViewModel 연결
             currentPageSettings = pageSettingsState,
             onPageSettingsChanged = { newSettings ->

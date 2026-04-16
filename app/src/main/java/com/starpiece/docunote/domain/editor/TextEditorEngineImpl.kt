@@ -620,6 +620,49 @@ class TextEditorEngineImpl(
         layoutEngine.invalidate(newParagraph)
     }
 
+    override fun insertPageBreak() {
+        val currentSection = cursorPosition.section
+        val currentParagraph = cursorPosition.paragraph
+        val paragraphOffset = cursorPosition.offset
+
+        // === E5: 빈 문서 (단일 빈 Paragraph) ===
+        if (currentSection.paragraphs.size == 1 && currentParagraph.isEmpty()) {
+            if (BuildConfig.DEBUG) {
+                logger.debug(TAG, "insertPageBreak() ignored: empty document")
+            }
+            return
+        }
+
+        // === E2: 커서가 Paragraph 맨 앞 ===
+        if (paragraphOffset == 0) {
+            // 분할 없이 현재 Paragraph에 pageBreakBefore 설정
+            currentParagraph.format = currentParagraph.format.copy(pageBreakBefore = true)
+            layoutEngine.invalidate(currentParagraph)
+            if (BuildConfig.DEBUG) {
+                logger.debug(TAG, "insertPageBreak() toggled current paragraph (offset=0)")
+            }
+            return
+        }
+
+        // === E1, E3: Paragraph 분할 후 새 Paragraph에 pageBreakBefore 설정 ===
+        // createNewParagraph()는 다음을 수행한다:
+        //  1. 현재 Paragraph를 커서 위치에서 분할
+        //  2. 새 Paragraph 생성 (format 복사)
+        //  3. Section에 삽입
+        //  4. 커서를 새 Paragraph 시작으로 이동
+        //  5. 양쪽 Paragraph invalidate
+        createNewParagraph()
+
+        // createNewParagraph 후 cursorPosition은 이미 새 Paragraph의 시작을 가리킴
+        val newParagraph = cursorPosition.paragraph
+        newParagraph.format = newParagraph.format.copy(pageBreakBefore = true)
+        layoutEngine.invalidate(newParagraph)
+
+        if (BuildConfig.DEBUG) {
+            logger.debug(TAG, "insertPageBreak() split paragraph and set pageBreakBefore=true")
+        }
+    }
+
     override fun getDocument(): Document {
         return document
     }
