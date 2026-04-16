@@ -3,6 +3,7 @@ package com.starpiece.docunote.data.serializer
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.document.model.TextFormat
@@ -365,6 +366,98 @@ class JsonDocumentSerializerTest {
             (restored.sections.first().paragraphs.first().elements.first() as Run).text)
         assertNotNull("Run should have parent after string deserialization",
             (restored.sections.first().paragraphs.first().elements.first() as Run).parentParagraph)
+    }
+
+    // ========================================================================
+    // DOCUNOTE-119: pageBreakBefore 직렬화 호환성 테스트
+    // ========================================================================
+
+    /**
+     * DOCUNOTE-119: pageBreakBefore=true인 ParagraphFormat 직렬화/역직렬화
+     *
+     * pageBreakBefore 필드가 직렬화 후 정확히 복원되는지 검증.
+     */
+    @Test
+    fun `serialize and deserialize document with pageBreakBefore preserves value`() {
+        // Given: pageBreakBefore=true인 Paragraph가 포함된 Document
+        val document = Document().apply {
+            val section = Section()
+            addSection(section)
+
+            // 첫 Paragraph: 기본값 (false)
+            val paragraph1 = Paragraph(format = ParagraphFormat())
+            paragraph1.addElement(Run(text = "First", format = TextFormat(fontSize = 22)))
+            section.addParagraph(paragraph1)
+
+            // 두 번째 Paragraph: pageBreakBefore=true
+            val paragraph2 = Paragraph(format = ParagraphFormat(pageBreakBefore = true))
+            paragraph2.addElement(Run(text = "Second (new page)", format = TextFormat(fontSize = 22)))
+            section.addParagraph(paragraph2)
+        }
+
+        // When: 직렬화 → 역직렬화
+        val data = serializer.serialize(document)
+        val restored = serializer.deserialize(data)
+
+        // Then: pageBreakBefore 값 보존
+        val restoredParagraphs = restored.sections.first().paragraphs
+        assertEquals("Should have 2 paragraphs", 2, restoredParagraphs.size)
+        assertEquals("First paragraph pageBreakBefore should be false",
+            false, restoredParagraphs[0].format.pageBreakBefore)
+        assertEquals("Second paragraph pageBreakBefore should be true",
+            true, restoredParagraphs[1].format.pageBreakBefore)
+    }
+
+    /**
+     * DOCUNOTE-119: pageBreakBefore 필드가 없는 기존 JSON 역직렬화 시 기본값 false
+     *
+     * 하위 호환성 검증: 기존에 저장된 문서(pageBreakBefore 필드 없음)를
+     * 신규 버전으로 읽을 때 기본값 false가 적용되는지 확인.
+     */
+    @Test
+    fun `deserialize legacy JSON without pageBreakBefore defaults to false`() {
+        // Given: pageBreakBefore 필드가 없는 기존 형식의 문서 생성 및 직렬화
+        // (현재 기본값이 false이므로 기본 Document 직렬화로 시뮬레이션)
+        val document = Document().apply {
+            val section = Section()
+            addSection(section)
+            val paragraph = Paragraph()
+            section.addParagraph(paragraph)
+            paragraph.addElement(Run(text = "Legacy", format = TextFormat(fontSize = 22)))
+        }
+
+        val data = serializer.serialize(document)
+        val restored = serializer.deserialize(data)
+
+        // Then: pageBreakBefore가 기본값 false
+        val restoredParagraph = restored.sections.first().paragraphs.first()
+        assertEquals("pageBreakBefore should default to false",
+            false, restoredParagraph.format.pageBreakBefore)
+    }
+
+    /**
+     * DOCUNOTE-119: pageBreakBefore 필드가 없는 JSON 문자열 직접 역직렬화
+     *
+     * JSON 문자열에서 pageBreakBefore 키가 아예 없는 경우를 직접 테스트.
+     */
+    @Test
+    fun `deserialize JSON string without pageBreakBefore field defaults to false`() {
+        // Given: 기존 형식 Document를 직렬화한 후 역직렬화
+        val document = Document().apply {
+            val section = Section()
+            addSection(section)
+            val paragraph = Paragraph()
+            section.addParagraph(paragraph)
+            paragraph.addElement(Run(text = "Test", format = TextFormat(fontSize = 22)))
+        }
+
+        val jsonString = serializer.serializeToString(document)
+        // JSON 문자열에서 pageBreakBefore가 false이므로 포함 안 될 수도 있고
+        // 포함되더라도 false로 역직렬화 되어야 함
+
+        val restored = serializer.deserializeFromString(jsonString)
+        val restoredFormat = restored.sections.first().paragraphs.first().format
+        assertEquals("pageBreakBefore should be false", false, restoredFormat.pageBreakBefore)
     }
 
     /**

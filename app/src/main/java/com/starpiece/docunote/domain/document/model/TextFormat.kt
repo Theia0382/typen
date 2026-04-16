@@ -75,6 +75,7 @@ data class TextFormat(
  * - 텍스트 정렬 (좌, 중앙, 우, 양쪽)
  * - 들여쓰기 (좌, 우, 첫 줄)
  * - 줄 간격 (배수)
+ * - 수동 Page Break (DOCUNOTE-119)
  *
  * Phase 2 추가:
  * - 테두리, 음영
@@ -86,6 +87,7 @@ data class TextFormat(
  * @property rightIndent 오른쪽 들여쓰기 (EMU 단위)
  * @property firstLineIndent 첫 줄 들여쓰기 (EMU 단위, 음수 가능)
  * @property lineSpacing 줄 간격 배수 (1.0 = 100%, 1.5 = 150%)
+ * @property pageBreakBefore 이 단락 앞에서 페이지 나누기 (true = 강제 새 페이지 시작)
  *
  * @see <a href="https://docs.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.paragraphproperties">Office Open XML w:pPr</a>
  */
@@ -95,7 +97,8 @@ data class ParagraphFormat(
     val leftIndent: Int = 0, // EMU 단위
     val rightIndent: Int = 0, // EMU 단위
     val firstLineIndent: Int = 0, // EMU 단위 (음수 가능: 내어쓰기)
-    val lineSpacing: Float = 1.0f // 배수 (1.0 = 단일 간격)
+    val lineSpacing: Float = 1.0f, // 배수 (1.0 = 단일 간격)
+    val pageBreakBefore: Boolean = false // DOCUNOTE-119: 수동 페이지 나누기 (.docx w:pageBreakBefore 매핑)
 )
 
 /**

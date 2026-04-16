@@ -6,6 +6,9 @@ import com.starpiece.docunote.BaseTest
 import android.graphics.Color
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.*
+import com.starpiece.docunote.domain.layout.model.LineInfo
+import com.starpiece.docunote.domain.layout.model.LineSegment
+import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.presentation.rendering.TextRenderer
 import org.junit.Before
 import org.junit.Test
@@ -572,6 +575,376 @@ class LayoutEngineImplTest : BaseTest() {
         assertThat(pages2[0].paragraphs).hasSize(1)
         // Content should be from document2
         assertThat(pages2[0].paragraphs[0].paragraph.runs).hasSize(2)
+    }
+
+    // ========================================================================
+    // Page Break Before Tests (DOCUNOTE-119)
+    // ========================================================================
+
+    /**
+     * pageBreakBefore=true인 Paragraph가 첫 번째인 경우 무시됨.
+     * 첫 Paragraph는 이미 1페이지에서 시작하므로 빈 페이지가 만들어져서는 안 된다.
+     */
+    @Test
+    fun `pageBreakBefore on first paragraph is ignored`() {
+        // Given: 첫 Paragraph에 pageBreakBefore=true
+        val document = createDocumentWithPageBreaks(
+            "First paragraph" to true,
+            "Second paragraph" to false
+        )
+        val engine = createEngineWithLineBreaker()
+        engine.calculateLayout(document)
+
+        // Then: 페이지가 1개여야 함 (빈 페이지 생성 없음)
+        val pages = engine.getPages()
+        assertThat(pages).hasSize(1)
+        assertThat(pages[0].pageNumber).isEqualTo(1)
+    }
+
+    /**
+     * 중간 Paragraph에 pageBreakBefore=true이면 강제 새 페이지 시작.
+     */
+    @Test
+    fun `pageBreakBefore on mid paragraph forces new page`() {
+        // Given: 세 번째 Paragraph에 pageBreakBefore=true
+        val document = createDocumentWithPageBreaks(
+            "First paragraph" to false,
+            "Second paragraph" to false,
+            "Third paragraph (new page)" to true
+        )
+        val engine = createEngineWithLineBreaker()
+        engine.calculateLayout(document)
+
+        // Then: 2페이지 이상
+        val pages = engine.getPages()
+        assertThat(pages.size).isAtLeast(2)
+
+        // 첫 페이지에 Paragraph 1, 2가 있어야 함
+        val page1Paragraphs = pages[0].paragraphs.map { it.paragraph.id }.distinct()
+        val para1Id = document.sections[0].paragraphs[0].id
+        val para2Id = document.sections[0].paragraphs[1].id
+        val para3Id = document.sections[0].paragraphs[2].id
+
+        assertThat(page1Paragraphs).contains(para1Id)
+        assertThat(page1Paragraphs).contains(para2Id)
+
+        // 두 번째 페이지에 Paragraph 3이 있어야 함
+        val page2Paragraphs = pages[1].paragraphs.map { it.paragraph.id }.distinct()
+        assertThat(page2Paragraphs).contains(para3Id)
+    }
+
+    /**
+     * 자동 분할로 빈 페이지 상태에서 pageBreakBefore=true는 무시되어야 함.
+     * (빈 페이지 생성 방지)
+     */
+    @Test
+    fun `pageBreakBefore after auto split with empty page is ignored`() {
+        // Given: 매우 긴 Paragraph가 자동 분할되어 새 페이지를 시작한 직후,
+        //        다음 Paragraph에 pageBreakBefore=true인 경우
+
+        // 페이지 높이를 매우 작게 설정하여 자동 분할을 강제
+        val smallPageSettings = PageSettings(
+            pageHeight = 3_600_000,   // 약 100mm (매우 작은 페이지)
+            marginTop = 360_000,      // 10mm
+            marginBottom = 360_000    // 10mm
+        )
+
+        // 첫 번째 Paragraph를 매우 길게 만들어 자동 분할이 일어나게 함
+        val longText = "A".repeat(500)  // 매우 긴 텍스트
+        val para1 = Paragraph(format = ParagraphFormat())
+        para1.addElement(Run(text = longText, format = TextFormat(fontSize = 48)))
+
+        // 두 번째 Paragraph에 pageBreakBefore=true
+        val para2 = Paragraph(format = ParagraphFormat(pageBreakBefore = true))
+        para2.addElement(Run(text = "After break", format = TextFormat(fontSize = 48)))
+
+        val section = Section(pageSettings = smallPageSettings)
+        section.addParagraph(para1)
+        section.addParagraph(para2)
+
+        val document = Document()
+        document.addSection(section)
+
+        // lineBreaker mock: 줄 높이를 페이지 높이를 넘을 정도로 크게 설정
+        val mockLineBreaker = mock<ILineBreaker>()
+        whenever(mockLineBreaker.calculateLineLayout(any(), any(), any())).thenAnswer { invocation ->
+            val para = invocation.getArgument<Paragraph>(0)
+            val text = para.runs.firstOrNull()?.text ?: ""
+            val lineHeight = 1_000_000 // 약 27mm per line
+
+            if (text.length > 100) {
+                // 긴 Paragraph: 여러 줄로 분할 (페이지를 넘길 정도)
+                val numLines = 5
+                val lines = (0 until numLines).map { idx ->
+                    LineInfo(
+                        lineIndex = idx,
+                        segments = listOf(
+                            LineSegment(
+                                run = para.runs[0],
+                                startOffset = idx * (text.length / numLines),
+                                endOffset = (idx + 1) * (text.length / numLines),
+                                widthEMU = 5_000_000
+                            )
+                        ),
+                        lineHeight = lineHeight,
+                        baselineOffset = (lineHeight * 0.8).toInt(),
+                        width = 5_000_000
+                    )
+                }
+                ParagraphLineLayout(
+                    paragraphId = para.id,
+                    lines = lines,
+                    totalHeight = lineHeight * numLines
+                )
+            } else {
+                // 짧은 Paragraph: 1줄
+                ParagraphLineLayout(
+                    paragraphId = para.id,
+                    lines = listOf(
+                        LineInfo(
+                            lineIndex = 0,
+                            segments = listOf(
+                                LineSegment(
+                                    run = para.runs[0],
+                                    startOffset = 0,
+                                    endOffset = text.length,
+                                    widthEMU = 3_000_000
+                                )
+                            ),
+                            lineHeight = lineHeight,
+                            baselineOffset = (lineHeight * 0.8).toInt(),
+                            width = 3_000_000
+                        )
+                    ),
+                    totalHeight = lineHeight
+                )
+            }
+        }
+
+        val engine = LayoutEngineImpl(lineBreaker = mockLineBreaker)
+        engine.calculateLayout(document)
+
+        val pages = engine.getPages()
+
+        // 빈 페이지가 없어야 함: 모든 페이지에 최소 1개의 ParagraphInPage
+        for (page in pages) {
+            assertThat(page.paragraphs).isNotEmpty()
+        }
+    }
+
+    /**
+     * 연속 pageBreakBefore=true인 Paragraph들이 각각 별도 페이지에 배치됨.
+     */
+    @Test
+    fun `consecutive pageBreakBefore creates separate pages`() {
+        // Given: 연속 3개 Paragraph, 2번째와 3번째 모두 pageBreakBefore=true
+        val document = createDocumentWithPageBreaks(
+            "Page 1 content" to false,
+            "Page 2 content" to true,
+            "Page 3 content" to true
+        )
+        val engine = createEngineWithLineBreaker()
+        engine.calculateLayout(document)
+
+        // Then: 3페이지
+        val pages = engine.getPages()
+        assertThat(pages).hasSize(3)
+
+        val para1Id = document.sections[0].paragraphs[0].id
+        val para2Id = document.sections[0].paragraphs[1].id
+        val para3Id = document.sections[0].paragraphs[2].id
+
+        // 각 페이지에 해당 Paragraph가 있어야 함
+        assertThat(pages[0].paragraphs.map { it.paragraph.id }).contains(para1Id)
+        assertThat(pages[1].paragraphs.map { it.paragraph.id }).contains(para2Id)
+        assertThat(pages[2].paragraphs.map { it.paragraph.id }).contains(para3Id)
+    }
+
+    /**
+     * pageBreakBefore=true인 Paragraph가 매우 길어 자동 분할까지 필요한 경우도 정상 동작.
+     */
+    @Test
+    fun `pageBreakBefore on very long paragraph still works with auto split`() {
+        // Given: 두 번째 Paragraph에 pageBreakBefore=true이면서 매우 긴 텍스트
+        val smallPageSettings = PageSettings(
+            pageHeight = 3_600_000,   // 약 100mm
+            marginTop = 360_000,      // 10mm
+            marginBottom = 360_000    // 10mm
+        )
+
+        val para1 = Paragraph(format = ParagraphFormat())
+        para1.addElement(Run(text = "Short first", format = TextFormat(fontSize = 48)))
+
+        // pageBreakBefore=true이면서 긴 텍스트
+        val para2 = Paragraph(format = ParagraphFormat(pageBreakBefore = true))
+        para2.addElement(Run(text = "A".repeat(500), format = TextFormat(fontSize = 48)))
+
+        val section = Section(pageSettings = smallPageSettings)
+        section.addParagraph(para1)
+        section.addParagraph(para2)
+
+        val document = Document()
+        document.addSection(section)
+
+        val lineHeight = 1_000_000 // 약 27mm per line
+        val mockLineBreaker = mock<ILineBreaker>()
+        whenever(mockLineBreaker.calculateLineLayout(any(), any(), any())).thenAnswer { invocation ->
+            val para = invocation.getArgument<Paragraph>(0)
+            val text = para.runs.firstOrNull()?.text ?: ""
+
+            if (text.length > 100) {
+                // 매우 긴 Paragraph: 5줄로 분할
+                val numLines = 5
+                val lines = (0 until numLines).map { idx ->
+                    LineInfo(
+                        lineIndex = idx,
+                        segments = listOf(
+                            LineSegment(
+                                run = para.runs[0],
+                                startOffset = idx * (text.length / numLines),
+                                endOffset = (idx + 1) * (text.length / numLines),
+                                widthEMU = 5_000_000
+                            )
+                        ),
+                        lineHeight = lineHeight,
+                        baselineOffset = (lineHeight * 0.8).toInt(),
+                        width = 5_000_000
+                    )
+                }
+                ParagraphLineLayout(
+                    paragraphId = para.id,
+                    lines = lines,
+                    totalHeight = lineHeight * numLines
+                )
+            } else {
+                ParagraphLineLayout(
+                    paragraphId = para.id,
+                    lines = listOf(
+                        LineInfo(
+                            lineIndex = 0,
+                            segments = listOf(
+                                LineSegment(
+                                    run = para.runs[0],
+                                    startOffset = 0,
+                                    endOffset = text.length,
+                                    widthEMU = 3_000_000
+                                )
+                            ),
+                            lineHeight = lineHeight,
+                            baselineOffset = (lineHeight * 0.8).toInt(),
+                            width = 3_000_000
+                        )
+                    ),
+                    totalHeight = lineHeight
+                )
+            }
+        }
+
+        val engine = LayoutEngineImpl(lineBreaker = mockLineBreaker)
+        engine.calculateLayout(document)
+
+        val pages = engine.getPages()
+
+        // 첫 페이지에는 para1이 있어야 함
+        assertThat(pages[0].paragraphs.map { it.paragraph.id }).contains(para1.id)
+        // 두 번째 Paragraph는 첫 페이지에 없어야 함 (pageBreakBefore로 새 페이지)
+        assertThat(pages[0].paragraphs.map { it.paragraph.id }).doesNotContain(para2.id)
+
+        // para2는 두 번째 페이지 이후에 존재
+        val para2Pages = pages.filter { page ->
+            page.paragraphs.any { it.paragraph.id == para2.id }
+        }
+        assertThat(para2Pages).isNotEmpty()
+        // para2가 새 페이지(2번째 이후)에서 시작
+        assertThat(para2Pages.first().pageNumber).isAtLeast(2)
+    }
+
+    // ========================================================================
+    // ParagraphFormat pageBreakBefore Serialization Tests (DOCUNOTE-119)
+    // ========================================================================
+
+    @Test
+    fun `ParagraphFormat default pageBreakBefore is false`() {
+        val format = ParagraphFormat()
+        assertThat(format.pageBreakBefore).isFalse()
+    }
+
+    @Test
+    fun `ParagraphFormat equals with default pageBreakBefore`() {
+        val format1 = ParagraphFormat()
+        val format2 = ParagraphFormat(pageBreakBefore = false)
+        assertThat(format1).isEqualTo(format2)
+    }
+
+    @Test
+    fun `ParagraphFormat copy with pageBreakBefore true`() {
+        val format = ParagraphFormat()
+        val updated = format.copy(pageBreakBefore = true)
+        assertThat(updated.pageBreakBefore).isTrue()
+        // 다른 필드 보존
+        assertThat(updated.alignment).isEqualTo(format.alignment)
+        assertThat(updated.lineSpacing).isEqualTo(format.lineSpacing)
+    }
+
+    // ========================================================================
+    // Page Break Before Helper Methods
+    // ========================================================================
+
+    /**
+     * pageBreakBefore 테스트용 Document 생성.
+     *
+     * @param paragraphs text-to-pageBreakBefore 쌍의 가변 인자
+     * @return 생성된 Document
+     */
+    private fun createDocumentWithPageBreaks(vararg paragraphs: Pair<String, Boolean>): Document {
+        val section = Section()
+        for ((text, pageBreak) in paragraphs) {
+            val para = Paragraph(format = ParagraphFormat(pageBreakBefore = pageBreak))
+            para.addElement(
+                Run(
+                    text = text,
+                    format = TextFormat(fontSize = 48, fontFamily = FontFamily.SANS_SERIF, color = Color.BLACK)
+                )
+            )
+            section.addParagraph(para)
+        }
+        val document = Document()
+        document.addSection(section)
+        return document
+    }
+
+    /**
+     * ILineBreaker를 mock으로 가진 LayoutEngineImpl을 생성.
+     * 각 Paragraph를 1줄(높이 500,000 EMU = 약 14mm)로 처리한다.
+     * A4 기본 페이지에서 1줄 Paragraph는 여러 개가 한 페이지에 들어간다.
+     */
+    private fun createEngineWithLineBreaker(): LayoutEngineImpl {
+        val mockLineBreaker = mock<ILineBreaker>()
+        whenever(mockLineBreaker.calculateLineLayout(any(), any(), any())).thenAnswer { invocation ->
+            val para = invocation.getArgument<Paragraph>(0)
+            val lineHeight = 500_000 // 약 14mm
+            ParagraphLineLayout(
+                paragraphId = para.id,
+                lines = listOf(
+                    LineInfo(
+                        lineIndex = 0,
+                        segments = para.runs.mapIndexed { idx, run ->
+                            LineSegment(
+                                run = run,
+                                startOffset = 0,
+                                endOffset = run.text.length,
+                                widthEMU = run.text.length * 100_000
+                            )
+                        },
+                        lineHeight = lineHeight,
+                        baselineOffset = (lineHeight * 0.8).toInt(),
+                        width = para.runs.sumOf { it.text.length * 100_000 }
+                    )
+                ),
+                totalHeight = lineHeight
+            )
+        }
+        return LayoutEngineImpl(lineBreaker = mockLineBreaker)
     }
 
     @Test

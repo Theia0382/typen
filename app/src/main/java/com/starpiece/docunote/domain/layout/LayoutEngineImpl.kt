@@ -217,6 +217,35 @@ class LayoutEngineImpl(
         var isFirstParagraphInDocument = (sectionStartY == 0 && pageInfoCache.isEmpty())
 
         for (paragraph in section.paragraphs) {
+            // =================================================================
+            // DOCUNOTE-119: 수동 Page Break 처리
+            //
+            // Paragraph의 pageBreakBefore 속성이 true이고, 의미있는 페이지 전환이
+            // 되는 경우(shouldHonorPageBreak == true)에만 현재 페이지를 flush하고
+            // 새 페이지로 전환한다.
+            //
+            // 무시되는 경우 (shouldHonorPageBreak == false):
+            //  1. 문서의 첫 Paragraph인 경우 (어차피 1페이지부터 시작)
+            //  2. 현재 페이지에 아무 Paragraph도 없는 경우 (자동 분할 직후 등)
+            // =================================================================
+            if (paragraph.format.pageBreakBefore &&
+                shouldHonorPageBreak(currentPageParagraphs, isFirstParagraphInDocument)) {
+
+                saveCurrentPage(
+                    pageNumber = currentPageNumber,
+                    pageOffsetY = pageOffsetY,
+                    pageHeight = pageHeight,
+                    marginTop = marginTop,
+                    marginBottom = marginBottom,
+                    paragraphs = currentPageParagraphs.toList()
+                )
+
+                currentPageNumber++
+                pageOffsetY += pageHeight
+                contentY = marginTop
+                currentPageParagraphs.clear()
+            }
+
             // DOCUNOTE-115 Stage 3: ILineBreaker를 사용하여 줄 바꿈 계산
             // lineBreaker가 null이면 기존 1줄 가정 fallback 사용
             val lineLayout = if (lineBreaker != null) {
@@ -415,6 +444,34 @@ class LayoutEngineImpl(
                 paragraphs = emptyList()
             )
         }
+    }
+
+    /**
+     * 수동 Page Break를 실제로 적용할지 판단한다 (DOCUNOTE-119).
+     *
+     * 의미없는 페이지 분할(빈 페이지 생성)을 방지하기 위해 다음 조건에서는
+     * pageBreakBefore 속성을 무시한다. MS Word 동작과 일치한다.
+     *
+     * 적용(honor):
+     *  - 현재 페이지에 1개 이상의 ParagraphInPage가 누적되어 있고,
+     *  - 문서의 첫 Paragraph가 아닌 경우
+     *
+     * 무시(ignore):
+     *  1. 문서 전체의 첫 Paragraph: 이미 1페이지부터 시작하므로 Break 불필요
+     *  2. 현재 페이지가 비어있는 경우: 직전 Paragraph가 자동 분할로 페이지를
+     *     넘겨버려 이미 빈 페이지 상태 → 또 다른 페이지를 만들면 빈 페이지 발생
+     *
+     * @param currentPageParagraphs 현재 축적 중인 페이지의 Paragraph 조각 목록
+     * @param isFirstParagraphInDocument 문서 전체에서 이 Paragraph가 처음인지
+     * @return true: pageBreakBefore 적용, false: 무시
+     */
+    private fun shouldHonorPageBreak(
+        currentPageParagraphs: List<ParagraphInPage>,
+        isFirstParagraphInDocument: Boolean
+    ): Boolean {
+        if (isFirstParagraphInDocument) return false
+        if (currentPageParagraphs.isEmpty()) return false
+        return true
     }
 
     /**
