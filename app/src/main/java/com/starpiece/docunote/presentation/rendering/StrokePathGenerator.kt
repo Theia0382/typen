@@ -195,13 +195,14 @@ class StrokePathGenerator(
 
         // Step 3: 경계 케이스 처리
         if (filteredPoints.isEmpty()) return
-        if (filteredPoints.size == 1) {
-            path.addCircle(
-                filteredPoints[0].x,
-                filteredPoints[0].y,
-                filteredPoints[0].halfWidth,
-                Path.Direction.CW
-            )
+
+        val maxHalfWidth = filteredPoints.maxOf { it.halfWidth }
+
+        if (filteredPoints.size == 1 || isSpatiallyTrivial(filteredPoints, maxHalfWidth)) {
+            // 단일 포인트이거나 이동 거리가 무의미한 "정지 스트로크" → 원으로 렌더링
+            val centerX = filteredPoints.map { it.x }.average().toFloat()
+            val centerY = filteredPoints.map { it.y }.average().toFloat()
+            path.addCircle(centerX, centerY, maxHalfWidth, Path.Direction.CW)
             return
         }
 
@@ -351,6 +352,40 @@ class StrokePathGenerator(
     }
 
     // ===== Step 3: 경계 케이스 처리 =====
+
+    /**
+     * 이동 거리가 무의미한 "정지 스트로크"인지 판단
+     *
+     * 바운딩 박스 대각선 길이가 최대 반폭(maxHalfWidth)보다 작으면,
+     * 외곽선 알고리즘이 불안정해지므로 원으로 렌더링하는 것이 안전합니다.
+     *
+     * @param points 필터링된 포인트 리스트
+     * @param maxHalfWidth 포인트 중 최대 반폭
+     * @return true이면 정지 스트로크 (원으로 렌더링)
+     */
+    private fun isSpatiallyTrivial(
+        points: List<PixelPointWithWidth>,
+        maxHalfWidth: Float
+    ): Boolean {
+        if (points.size <= 1) return true
+
+        var minX = Float.MAX_VALUE
+        var minY = Float.MAX_VALUE
+        var maxX = Float.MIN_VALUE
+        var maxY = Float.MIN_VALUE
+
+        for (p in points) {
+            if (p.x < minX) minX = p.x
+            if (p.y < minY) minY = p.y
+            if (p.x > maxX) maxX = p.x
+            if (p.y > maxY) maxY = p.y
+        }
+
+        val dx = maxX - minX
+        val dy = maxY - minY
+        val diagonalSq = dx * dx + dy * dy
+        return diagonalSq < maxHalfWidth * maxHalfWidth
+    }
 
     // ===== Step 4: 법선(Normal) 벡터 계산 =====
 
