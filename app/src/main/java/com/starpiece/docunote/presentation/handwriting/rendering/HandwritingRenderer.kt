@@ -16,6 +16,7 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.presentation.handwriting.compose.InkStrokeConverter
 import com.starpiece.docunote.presentation.handwriting.compose.BrushFactory
 import com.starpiece.docunote.presentation.rendering.StrokePathConverter
+import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
 import java.lang.ref.WeakReference
 
 /**
@@ -232,6 +233,28 @@ class HandwritingRenderer(
     )
 
     /**
+     * 가변 굵기 외곽선 Path 생성기
+     *
+     * PRESSURE_PEN의 가변 굵기 렌더링에 사용됩니다.
+     * Paint.style = FILL 방식의 Outline Path를 생성합니다.
+     *
+     * @see StrokePathGenerator
+     */
+    private val strokePathGenerator = StrokePathGenerator(dpi)
+
+    /**
+     * 가변 굵기 외곽선 채우기 Paint
+     *
+     * [StrokePathGenerator]가 생성한 Outline Path를 채우는 데 사용됩니다.
+     * Paint.style = FILL이므로 strokeWidth, strokeCap, strokeJoin은 불필요합니다.
+     * 가변 굵기 정보는 Path 자체에 인코딩되어 있습니다.
+     */
+    private val outlineFillPaint = Paint().apply {
+        style = Paint.Style.FILL
+        isAntiAlias = true
+    }
+
+    /**
      * Paint 객체 풀 (재사용)
      *
      * Paint 생성 비용을 줄이기 위해 펜 타입별로 미리 생성해둡니다.
@@ -392,11 +415,68 @@ class HandwritingRenderer(
      * 기존 Path 기반 렌더링입니다.
      * Ink API 실패 시 또는 useInkApi=false일 때 사용됩니다.
      *
+     * PenType에 따라 렌더링 방식을 분기합니다:
+     * - **PRESSURE_PEN** ([PenType.supportsVariableWidth] = true):
+     *   [StrokePathGenerator]로 가변 굵기 Outline Path를 생성하고
+     *   Paint.style = FILL로 채워서 렌더링합니다.
+     * - **PEN, HIGHLIGHTER, ERASER** (균일 굵기):
+     *   기존 [StrokePathConverter]로 중심선 Path를 생성하고
+     *   Paint.style = STROKE로 렌더링합니다.
+     *
      * @param canvas Android Canvas
      * @param stroke 렌더링할 Stroke
      * @param isLive 실시간 렌더링 여부 (true면 캐싱 안 함)
      */
     private fun renderStrokeWithPath(canvas: Canvas, stroke: Stroke, isLive: Boolean) {
+        if (stroke.penType.supportsVariableWidth()) {
+            // 가변 굵기 -> Outline Path + FILL
+            renderVariableWidthStroke(canvas, stroke, isLive)
+        } else {
+            // 균일 굵기 -> 기존 STROKE 방식
+            renderUniformWidthStroke(canvas, stroke, isLive)
+        }
+    }
+
+    /**
+     * 가변 굵기 스트로크 렌더링 (PRESSURE_PEN)
+     *
+     * [StrokePathGenerator]로 Outline Path를 생성하고
+     * [outlineFillPaint] (Paint.style = FILL)로 채워서 렌더링합니다.
+     *
+     * 가변 굵기 정보는 Outline Path 자체에 인코딩되어 있으므로
+     * Paint의 strokeWidth는 설정하지 않습니다.
+     *
+     * @param canvas Android Canvas
+     * @param stroke 렌더링할 Stroke (PRESSURE_PEN)
+     * @param isLive 실시간 렌더링 여부 (true면 캐싱 안 함)
+     */
+    private fun renderVariableWidthStroke(canvas: Canvas, stroke: Stroke, isLive: Boolean) {
+        val outlinePath = if (isLive) {
+            strokePathGenerator.generateOutlinePath(stroke)
+        } else {
+            getCachedOutlinePath(stroke)
+        }
+        val paint = configureOutlineFillPaint(stroke)
+        canvas.drawPath(outlinePath, paint)
+
+        // 디버깅 (성능 영향 최소화)
+        if (Log.isLoggable(TAG, Log.DEBUG)) {
+            Log.d(TAG, "renderVariableWidthStroke: stroke=${stroke.id}, points=${stroke.getPointCount()}, isLive=$isLive")
+        }
+    }
+
+    /**
+     * 균일 굵기 스트로크 렌더링 (PEN, HIGHLIGHTER, ERASER)
+     *
+     * 기존 [StrokePathConverter]로 중심선 Path를 생성하고
+     * Paint.style = STROKE로 렌더링합니다.
+     * 기존 동작을 그대로 유지합니다.
+     *
+     * @param canvas Android Canvas
+     * @param stroke 렌더링할 Stroke (PEN, HIGHLIGHTER, ERASER)
+     * @param isLive 실시간 렌더링 여부 (true면 캐싱 안 함)
+     */
+    private fun renderUniformWidthStroke(canvas: Canvas, stroke: Stroke, isLive: Boolean) {
         // Paint 설정
         val paint = configurePaint(stroke)
 
@@ -415,7 +495,7 @@ class HandwritingRenderer(
 
         // 디버깅 (성능 영향 최소화)
         if (Log.isLoggable(TAG, Log.DEBUG)) {
-            Log.d(TAG, "renderStrokeWithPath: stroke=${stroke.id}, points=${stroke.getPointCount()}, isLive=$isLive")
+            Log.d(TAG, "renderUniformWidthStroke: stroke=${stroke.id}, points=${stroke.getPointCount()}, isLive=$isLive")
         }
     }
 
@@ -587,6 +667,70 @@ class HandwritingRenderer(
         }
         // Domain Stroke를 Presentation Path로 변환 (StrokePathConverter 사용)
         val newPath = StrokePathConverter.toPath(stroke, dpi)
+        val cachedPath = CachedPath(newPath)
+
+        // 캐시에 저장 (WeakReference로)
+        pathCache.put(strokeId, WeakReference(cachedPath))
+
+        return newPath
+    }
+
+    /**
+     * 가변 굵기 외곽선 채우기 Paint 설정
+     *
+     * [StrokePathGenerator]가 생성한 Outline Path를 FILL로 채울 때의 Paint를 구성합니다.
+     * 가변 굵기 정보는 Path 자체에 인코딩되어 있으므로
+     * STROKE 관련 속성(strokeWidth, strokeCap, strokeJoin)은 불필요합니다.
+     *
+     * color와 alpha만 설정합니다.
+     *
+     * @param stroke Stroke 객체 (PRESSURE_PEN)
+     * @return 설정된 Paint (style = FILL)
+     */
+    private fun configureOutlineFillPaint(stroke: Stroke): Paint {
+        val profile = DeterministicBrush.getProfile(stroke.penType)
+        outlineFillPaint.color = stroke.color
+        outlineFillPaint.alpha = profile.alpha
+        return outlineFillPaint
+    }
+
+    /**
+     * 캐시에서 Outline Path 가져오기
+     *
+     * [StrokePathGenerator]가 생성한 Outline Path를 캐시합니다.
+     * 기존 [pathCache]를 동일하게 사용합니다.
+     *
+     * 캐시 키: stroke.id (기존과 동일)
+     * 캐시 크기: LRU [PATH_CACHE_SIZE] (기존과 동일)
+     *
+     * PRESSURE_PEN 스트로크와 다른 PenType의 스트로크는
+     * stroke.id가 고유하므로 캐시 키 충돌이 발생하지 않습니다.
+     *
+     * @param stroke Stroke 객체 (PRESSURE_PEN)
+     * @return Outline Path (Paint.style = FILL용)
+     */
+    private fun getCachedOutlinePath(stroke: Stroke): Path {
+        val strokeId = stroke.id
+
+        // 캐시 조회
+        val cachedRef = pathCache.get(strokeId)
+        val cached = cachedRef?.get()
+
+        if (cached != null) {
+            // 캐시 히트
+            pathCacheStats.hits++
+            if (Log.isLoggable(TAG, Log.DEBUG)) {
+                Log.d(TAG, "getCachedOutlinePath: Cache HIT for stroke $strokeId (hits=${pathCacheStats.hits})")
+            }
+            return cached.path
+        }
+
+        // 캐시 미스 -> StrokePathGenerator로 Outline Path 생성
+        pathCacheStats.misses++
+        if (Log.isLoggable(TAG, Log.DEBUG)) {
+            Log.d(TAG, "getCachedOutlinePath: Cache MISS for stroke $strokeId, generating outline Path (misses=${pathCacheStats.misses})")
+        }
+        val newPath = strokePathGenerator.generateOutlinePath(stroke)
         val cachedPath = CachedPath(newPath)
 
         // 캐시에 저장 (WeakReference로)
