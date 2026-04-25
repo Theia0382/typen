@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalDensity
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.presentation.rendering.LiveStrokeState
 
 /**
  * InkLayer Composable - 손글씨 렌더링 레이어 (DOCUNOTE-50 Stage 14)
@@ -59,7 +60,7 @@ import com.starpiece.docunote.domain.layout.TransformState
  *   - 올바른 방식: Canvas Transform (translate + scale) 적용
  * - 지우개 커서는 Screen 좌표이므로 Transform 미적용
  *
- * @param liveStroke 실시간 그리는 스트로크 (UnifiedGestureLayer 상태)
+ * @param liveStrokeState 실시간 스트로크 렌더링 상태 (Path + Paint 캡슐화)
  * @param eraserPosition 지우개 커서 위치 (UnifiedGestureLayer 상태)
  * @param currentPenConfig 현재 펜 설정 (penType, color, width)
  * @param transformState 줌/패닝 변환 상태 (DOCUNOTE-101 Stage 11)
@@ -67,10 +68,11 @@ import com.starpiece.docunote.domain.layout.TransformState
  *
  * @see com.starpiece.docunote.presentation.compose.screens.layers.UnifiedGestureLayer 입력 처리
  * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas 상태 관리
+ * @see LiveStrokeState 실시간 스트로크 렌더링 데이터 (DOCUNOTE-98 Stage 3)
  */
 @Composable
 fun InkLayer(
-    liveStroke: androidx.ink.strokes.Stroke?,
+    liveStrokeState: LiveStrokeState?,
     eraserPosition: androidx.compose.ui.geometry.Offset?,
     currentPenConfig: com.starpiece.docunote.domain.handwriting.model.PenConfig,
     transformState: TransformState = TransformState.IDENTITY,
@@ -84,10 +86,6 @@ fun InkLayer(
         currentPenConfig.baseWidth / 2f * dpi / 160f
     }
 
-    // CanvasStrokeRenderer (liveStroke 렌더링용)
-    val renderer = remember { androidx.ink.rendering.android.canvas.CanvasStrokeRenderer.create() }
-    val identityTransform = remember { androidx.ink.geometry.AffineTransform.IDENTITY }
-
     Box(modifier = modifier.fillMaxSize()) {
         // Canvas를 사용하여 실시간 스트로크 및 지우개 커서 렌더링
         androidx.compose.foundation.Canvas(
@@ -95,12 +93,12 @@ fun InkLayer(
         ) {
             val canvas = drawContext.canvas.nativeCanvas
 
-            // DOCUNOTE-101 Stage 24: liveStroke 렌더링 (Canvas Transform 적용)
-            // - Stage 16에서 손글씨 입력이 Content 좌표로 저장됨
-            // - liveStroke의 좌표가 Content 좌표이므로 Canvas Transform 필요
-            // - Content -> Screen 변환: screenX = (contentX - offsetX) * scale
+            // DOCUNOTE-98 Stage 3: 커스텀 Path + Paint 렌더링 (Ink API 대체)
+            // - liveStrokeState.path: Pixel 좌표 (Content 좌표계)
+            // - liveStrokeState.paint: PenType에 따른 FILL 또는 STROKE
+            // - Canvas Transform: Content -> Screen 변환 (줌/패닝 적용)
             // - 완성된 스트로크는 RenderingPipeline이 담당
-            if (currentPenConfig.penType != PenType.ERASER && liveStroke != null) {
+            if (currentPenConfig.penType != PenType.ERASER && liveStrokeState != null) {
                 // Canvas Transform 적용: Content -> Screen 변환
                 canvas.save()
                 canvas.translate(
@@ -109,12 +107,13 @@ fun InkLayer(
                 )
                 canvas.scale(transformState.scale, transformState.scale)
 
-                renderer.draw(canvas, liveStroke, identityTransform)
+                // 커스텀 Path + Paint 렌더링 (canvas.drawPath)
+                canvas.drawPath(liveStrokeState.path, liveStrokeState.paint)
 
                 canvas.restore()
 
                 if (BuildConfig.DEBUG) {
-                    Log.v("InkLayer", "[Stage 24] Rendered live stroke with transform " +
+                    Log.v("InkLayer", "[DOCUNOTE-98] Rendered live stroke with custom Path " +
                             "(scale=${transformState.scale}, offset=${transformState.offsetX},${transformState.offsetY})")
                 }
             }
@@ -137,10 +136,10 @@ fun InkLayer(
         }
     }
 
-    // LOG-5.3.1: InkLayer 렌더링 전용 (Stage 14)
+    // DOCUNOTE-98 Stage 3: InkLayer 렌더링 전용 (Ink API → 커스텀 Path 전환)
     SideEffect {
         if (BuildConfig.DEBUG) {
-            Log.d("InkLayer", "[Stage 14] InkLayer visible (rendering only, no input processing)")
+            Log.d("InkLayer", "[DOCUNOTE-98] InkLayer visible (custom Path rendering, no Ink API)")
         }
     }
 }

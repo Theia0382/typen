@@ -131,14 +131,17 @@ class HandwritingRenderer(
     /**
      * Ink API 사용 여부
      *
-     * true: Ink API 기반 렌더링 사용 (Phase 2+)
-     * false: Path 기반 렌더링 사용 (현재, Phase 1/2)
+     * true: Ink API 기반 렌더링 사용
+     * false: Path 기반 렌더링 사용 (커스텀 StrokePathGenerator/StrokePathConverter)
      *
-     * Stage 2에서 렌더링 로직 변경에 따라 동적 전환 가능
+     * DOCUNOTE-98 Stage 1: 기본값을 false로 변경하여 완성 스트로크를 커스텀 Path 경로로 전환.
+     * - PRESSURE_PEN: StrokePathGenerator.generateOutlinePath() + Paint.FILL
+     * - PEN/HIGHLIGHTER/ERASER: StrokePathConverter.toPath() + Paint.STROKE
      *
-     * DOCUNOTE-50 Stage 4: 기본값을 true로 변경하여 압력 감지 렌더링 활성화
+     * Ink API 관련 코드(renderStrokeWithInkApi, getCachedInkStroke 등)는
+     * DOCUNOTE-95에서 일괄 제거 예정이므로 이 파일에서는 삭제하지 않습니다.
      */
-    private var useInkApi: Boolean = true
+    private var useInkApi: Boolean = false
 
     /**
      * InkStroke 캐시 (LRU)

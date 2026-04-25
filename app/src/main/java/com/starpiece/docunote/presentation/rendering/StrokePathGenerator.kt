@@ -22,29 +22,34 @@ import kotlin.math.sqrt
  * 2. **중복 필터링**: 연속 근접 포인트 제거 (영벡터 방지)
  *    - 기준: 인접 포인트 간 유클리드 거리 < [MIN_SEGMENT_DISTANCE] (0.5px)
  *
- * 3. **법선(Normal) 벡터 계산**:
+ * 3. **테이퍼(Taper) 적용**: 양끝 halfWidth를 거리 기반 smoothstep으로 감쇠
+ *    - 테이퍼 범위: `taperDistance = endHalfWidth * TAPER_DISTANCE_RATIO`
+ *    - 감쇠 곡선: smoothstep `t²(3-2t)` (ease-in-out S자 곡선)
+ *    - 내부 감쇠: 기존 포인트의 halfWidth만 수정, 스트로크 길이 변화 없음
+ *    - 겹침 처리: 짧은 스트로크에서 `min(startFactor, endFactor)` 적용
+ *
+ * 4. **법선(Normal) 벡터 계산**:
  *    - 접선(Tangent): 중앙 차분 (내부 포인트), 단방향 차분 (끝점)
  *    - 법선: 접선의 왼쪽 수직 방향 `N = (-Ty, Tx)`
  *
- * 4. **외곽선 포인트 생성**:
+ * 5. **외곽선 포인트 생성**:
  *    - 좌측: `P[i] + N[i] * halfWidth[i]`
  *    - 우측: `P[i] - N[i] * halfWidth[i]`
  *
- * 5. **Catmull-Rom -> cubicTo 변환**:
+ * 6. **Catmull-Rom -> cubicTo 변환**:
  *    - `tau = 0.5`, `t = tau / 3.0`
  *    - 4개 연속 포인트 P0, P1, P2, P3에서:
  *      - `CP1 = P1 + (P2 - P0) * t`
  *      - `CP2 = P2 - (P3 - P1) * t`
  *      - `cubicTo(CP1, CP2, P2)`
  *
- * 6. **Path 조립**:
+ * 7. **Path 조립**:
  *    ```
  *    moveTo(left[0])
  *    -> Catmull-Rom(left[0..N-1]) 정방향
- *    -> 반원 캡 (left[N-1] -> right[N-1])
+ *    -> lineTo(right[N-1])  (테이퍼 수렴: left≈right)
  *    -> Catmull-Rom(right[N-1..0]) 역방향
- *    -> 반원 캡 (right[0] -> left[0])
- *    -> close()
+ *    -> close()  (테이퍼 수렴: left[0]≈right[0])
  *    ```
  *
  * ## 성능 목표
@@ -94,12 +99,46 @@ class StrokePathGenerator(
         const val MIN_SEGMENT_DISTANCE: Float = 0.5f
 
         /**
+         * halfWidth 대비 최소 세그먼트 거리 비율
+         *
+         * 큰 halfWidth를 가진 포인트 근처에서는 외곽선 오프셋이 크므로,
+         * 인접 포인트 간 공간 거리도 비례하여 커야 외곽선이 안정적입니다.
+         * 동적 최소 거리 = max(MIN_SEGMENT_DISTANCE, maxHalfWidth * 이 비율)
+         */
+        const val HALF_WIDTH_DISTANCE_RATIO: Float = 0.5f
+
+        /**
          * 영벡터 판정 임계값
          *
          * 접선 벡터의 길이가 이 값 미만이면 영벡터로 간주하고
          * 이전 법선 벡터를 재사용합니다.
          */
         private const val ZERO_VECTOR_THRESHOLD: Float = 1e-6f
+
+        /**
+         * 테이퍼 거리 대 반폭 비율
+         *
+         * 테이퍼 범위를 끝점 halfWidth에 비례하여 결정합니다.
+         * `taperDistance = halfWidth * TAPER_DISTANCE_RATIO`
+         *
+         * 예: halfWidth=10px, ratio=2.0 -> 끝점에서 20px 이내의 포인트만 감쇠
+         *
+         * 업계 표준 방식(Wacom WILL SDK 등)에서 테이퍼 범위를 끝점의
+         * 반폭에 비례시키면, 굵은 스트로크는 긴 테이퍼, 얇은 스트로크는
+         * 짧은 테이퍼를 자연스럽게 적용합니다.
+         *
+         * 튜닝: 1.5~3.0 범위 권장 (작을수록 급격한 수렴, 클수록 완만한 수렴)
+         */
+        const val TAPER_DISTANCE_RATIO: Float = 2.0f
+
+        /**
+         * 테이퍼 적용 후 최소 halfWidth (Pixel)
+         *
+         * 0으로 수렴하면 외곽선 좌/우 포인트가 완전히 겹쳐
+         * degenerate segment가 발생할 수 있으므로,
+         * 서브픽셀 최소값을 유지합니다.
+         */
+        private const val TAPER_MIN_HALF_WIDTH: Float = 0.01f
     }
 
     /**
@@ -133,7 +172,59 @@ class StrokePathGenerator(
      */
     fun generateOutlinePath(stroke: Stroke): Path {
         val path = Path()
-        if (stroke.points.isEmpty()) return path
+        buildOutlineInto(stroke, path)
+        return path
+    }
+
+    /**
+     * 완성된 Stroke의 전체 Outline Path 생성 (Path 재사용 버전)
+     *
+     * 기존 [generateOutlinePath]와 동일한 알고리즘이나,
+     * 외부에서 제공한 Path 객체를 재사용하여 GC 압력을 최소화합니다.
+     *
+     * 실시간 렌더링(120Hz)에서 매 프레임 Path 객체를 새로 생성하는 대신,
+     * `reusePath.reset()` 후 재빌드하여 메모리 할당을 방지합니다.
+     *
+     * @param stroke Domain Stroke (EMU 좌표, 필압 포함)
+     * @param reusePath 재사용할 Path 객체 (내부에서 reset() 호출)
+     * @return 전달받은 reusePath (Outline Path로 채워짐, FILL용)
+     */
+    fun generateOutlinePath(stroke: Stroke, reusePath: Path): Path {
+        reusePath.reset()
+        buildOutlineInto(stroke, reusePath)
+        return reusePath
+    }
+
+    /**
+     * Stroke의 중심선 Path 생성 (균일 굵기용)
+     *
+     * PEN, HIGHLIGHTER 등 가변 굵기가 불필요한 PenType용.
+     * `Paint.style = Paint.Style.STROKE` + `Paint.strokeWidth`로 렌더링합니다.
+     * Catmull-Rom 스플라인으로 부드러운 곡선을 생성하여,
+     * [StrokePathConverter.toPath]의 lineTo 방식 대비 곡선 품질이 향상됩니다.
+     *
+     * @param stroke 변환할 Stroke (EMU 좌표)
+     * @param reusePath 재사용할 Path 객체 (null이면 새로 생성)
+     * @return 중심선 Path (Pixel 좌표)
+     */
+    fun generateCenterPath(stroke: Stroke, reusePath: Path? = null): Path {
+        val path = reusePath?.also { it.reset() } ?: Path()
+        buildCenterInto(stroke, path)
+        return path
+    }
+
+    /**
+     * Outline Path 빌드 핵심 로직 (내부 공유)
+     *
+     * [generateOutlinePath] 두 오버로드가 공유하는 핵심 구현입니다.
+     * 전달된 path에 직접 외곽선을 빌드합니다.
+     * path는 빈 상태로 전달되어야 합니다 (reset은 호출자 책임).
+     *
+     * @param stroke Domain Stroke (EMU 좌표, 필압 포함)
+     * @param path 외곽선을 빌드할 대상 Path
+     */
+    private fun buildOutlineInto(stroke: Stroke, path: Path) {
+        if (stroke.points.isEmpty()) return
 
         // Step 1: EMU -> Pixel 변환 + 포인트별 halfWidth 계산
         val pixelPoints = convertToPixelPoints(stroke)
@@ -142,9 +233,16 @@ class StrokePathGenerator(
         val filteredPoints = filterDuplicatePoints(pixelPoints)
 
         // Step 3: 경계 케이스 처리
-        if (filteredPoints.isEmpty()) return path
-        if (filteredPoints.size == 1) {
-            return buildSinglePointPath(filteredPoints[0])
+        if (filteredPoints.isEmpty()) return
+
+        val maxHalfWidth = filteredPoints.maxOf { it.halfWidth }
+
+        if (filteredPoints.size == 1 || isSpatiallyTrivial(filteredPoints, maxHalfWidth)) {
+            // 단일 포인트이거나 이동 거리가 무의미한 "정지 스트로크" → 원으로 렌더링
+            val centerX = filteredPoints.map { it.x }.average().toFloat()
+            val centerY = filteredPoints.map { it.y }.average().toFloat()
+            path.addCircle(centerX, centerY, maxHalfWidth, Path.Direction.CW)
+            return
         }
 
         // Step 4: 법선 벡터 계산
@@ -153,10 +251,53 @@ class StrokePathGenerator(
         // Step 5: 좌/우 외곽선 포인트 생성
         val (leftOutline, rightOutline) = buildOutlinePoints(filteredPoints, normals)
 
-        // Step 6: Path 조립 (Catmull-Rom 보간 + 라운드 캡)
+        // Step 6: Path 조립 (Catmull-Rom 보간 + 접선 연속 캡)
         buildOutlinePath(path, leftOutline, rightOutline)
+    }
 
-        return path
+    /**
+     * Center Path 빌드 핵심 로직 (내부 공유)
+     *
+     * [generateCenterPath]의 핵심 구현입니다.
+     * EMU 좌표를 Pixel로 변환하고, 중복 포인트를 필터링한 뒤,
+     * Catmull-Rom 스플라인으로 부드러운 중심선 곡선을 생성합니다.
+     *
+     * @param stroke Domain Stroke (EMU 좌표)
+     * @param path 중심선을 빌드할 대상 Path
+     */
+    private fun buildCenterInto(stroke: Stroke, path: Path) {
+        val points = stroke.points
+        if (points.isEmpty()) return
+
+        // 0포인트: 빈 Path (위에서 처리됨)
+        // Step 1: EMU -> Pixel 변환 (halfWidth는 사용하지 않지만 convertToPixelPoints 재사용)
+        val pixelPoints = convertToPixelPoints(stroke)
+
+        // Step 2: 중복 포인트 필터링
+        val filteredPoints = filterDuplicatePoints(pixelPoints)
+        if (filteredPoints.isEmpty()) return
+
+        // 1포인트: 점 (moveTo만)
+        if (filteredPoints.size == 1) {
+            path.moveTo(filteredPoints[0].x, filteredPoints[0].y)
+            return
+        }
+
+        // 2포인트: 직선
+        if (filteredPoints.size == 2) {
+            path.moveTo(filteredPoints[0].x, filteredPoints[0].y)
+            path.lineTo(filteredPoints[1].x, filteredPoints[1].y)
+            return
+        }
+
+        // 3+ 포인트: Catmull-Rom 스플라인
+        val centerPoints = ArrayList<PointF>(filteredPoints.size)
+        for (fp in filteredPoints) {
+            centerPoints.add(PointF(fp.x, fp.y))
+        }
+
+        path.moveTo(centerPoints[0].x, centerPoints[0].y)
+        appendCatmullRomCurve(path, centerPoints)
     }
 
     /**
@@ -221,7 +362,11 @@ class StrokePathGenerator(
      * 스타일러스 정지 시 동일 좌표의 포인트가 연속으로 수집될 수 있습니다.
      * 이런 포인트가 있으면 접선 벡터가 영벡터가 되어 법선 계산이 불가합니다.
      *
-     * 필터링 기준: 인접 포인트 간 유클리드 거리 < [MIN_SEGMENT_DISTANCE] (0.5px)
+     * 필터링 기준: 인접 포인트 간 유클리드 거리 < 동적 최소 거리
+     * 동적 최소 거리 = max([MIN_SEGMENT_DISTANCE], maxHalfWidth * [HALF_WIDTH_DISTANCE_RATIO])
+     *
+     * halfWidth가 클수록 외곽선 오프셋이 크므로, 인접 포인트 간
+     * 공간 거리도 비례하여 커야 외곽선 self-intersection을 방지합니다.
      *
      * @param points 원본 PixelPointWithWidth 리스트
      * @return 필터링된 리스트 (원본이 비어있지 않으면 최소 1개 보장)
@@ -240,10 +385,129 @@ class StrokePathGenerator(
             val dx = curr.x - prev.x
             val dy = curr.y - prev.y
             val distSq = dx * dx + dy * dy
-            // sqrt 회피: MIN_SEGMENT_DISTANCE^2 와 비교
-            if (distSq >= MIN_SEGMENT_DISTANCE * MIN_SEGMENT_DISTANCE) {
+
+            // 동적 최소 거리: halfWidth에 비례
+            val maxHw = maxOf(prev.halfWidth, curr.halfWidth)
+            val dynamicMin = maxOf(MIN_SEGMENT_DISTANCE, maxHw * HALF_WIDTH_DISTANCE_RATIO)
+
+            if (distSq >= dynamicMin * dynamicMin) {
                 result.add(curr)
             }
+        }
+
+        return result
+    }
+
+    // ===== Step 2.5: 테이퍼(Taper) 적용 =====
+
+    /**
+     * Hermite smoothstep 보간 함수
+     *
+     * `t * t * (3 - 2 * t)` — 0에서 시작하여 부드럽게 1에 도달하는 S자 곡선(ease-in-out)
+     *
+     * 선형 보간 대비 장점:
+     * - 끝점 근처(t≈0)에서 거의 0으로 부드럽게 시작 (자연스러운 뾰족함)
+     * - 테이퍼 경계(t≈1)에서 부드럽게 1에 수렴 (감쇠-비감쇠 경계 불연속 방지)
+     * - 미분값: f'(0)=0, f'(1)=0 (양 끝에서 접선 기울기 0)
+     *
+     * @param t 보간 매개변수 [0.0, 1.0] 범위 (clamp 없음, 호출자 책임)
+     * @return smoothstep 결과 [0.0, 1.0]
+     */
+    private fun smoothstep(t: Float): Float {
+        return t * t * (3f - 2f * t)
+    }
+
+    /**
+     * 스트로크 양끝에 거리 기반 smoothstep 테이퍼를 적용
+     *
+     * 업계 표준 테이퍼 설계 원칙:
+     * 1. **내부 감쇠**: 스트로크를 늘리지 않고, 기존 포인트의 halfWidth만 수정
+     * 2. **거리 기반 범위**: 포인트 수가 아닌, 끝점에서의 누적 거리로 테이퍼 범위 결정
+     * 3. **halfWidth 비례 테이퍼 길이**: `taperDistance = endHalfWidth * TAPER_DISTANCE_RATIO`
+     * 4. **smoothstep 감쇠**: 선형이 아닌 S자 곡선으로 자연스러운 수렴
+     * 5. **최소 halfWidth 유지**: 0이 아닌 서브픽셀 최소값 ([TAPER_MIN_HALF_WIDTH])
+     *
+     * ### 알고리즘
+     *
+     * **시작 테이퍼** (P[0] 근처):
+     * ```
+     * taperDistance = P[0].halfWidth * TAPER_DISTANCE_RATIO
+     * P[0]에서 정방향으로 누적 거리를 계산하며,
+     * taperDistance 이내의 포인트만 감쇠:
+     *   factor = smoothstep(accumulatedDistance / taperDistance)
+     *   newHalfWidth = max(TAPER_MIN_HALF_WIDTH, originalHalfWidth * factor)
+     * ```
+     *
+     * **끝 테이퍼** (P[N-1] 근처):
+     * ```
+     * taperDistance = P[N-1].halfWidth * TAPER_DISTANCE_RATIO
+     * P[N-1]에서 역방향으로 누적 거리를 계산하며,
+     * taperDistance 이내의 포인트만 감쇠:
+     *   factor = smoothstep(accumulatedDistance / taperDistance)
+     *   newHalfWidth = max(TAPER_MIN_HALF_WIDTH, originalHalfWidth * factor)
+     * ```
+     *
+     * **겹침 처리**: 짧은 스트로크에서 시작/끝 테이퍼가 겹치면
+     * 두 factor 중 작은 값을 적용: `finalFactor = min(startFactor, endFactor)`
+     *
+     * @param points 필터링된 포인트 리스트 (2개 이상)
+     * @return 테이퍼가 적용된 새 포인트 리스트 (원본 불변)
+     */
+    private fun applyTaper(points: List<PixelPointWithWidth>): List<PixelPointWithWidth> {
+        val n = points.size
+        if (n < 2) return points
+
+        // 시작 테이퍼 거리 (P[0]의 halfWidth 기반)
+        val startTaperDist = points[0].halfWidth * TAPER_DISTANCE_RATIO
+        // 끝 테이퍼 거리 (P[N-1]의 halfWidth 기반)
+        val endTaperDist = points[n - 1].halfWidth * TAPER_DISTANCE_RATIO
+
+        // 테이퍼 거리가 둘 다 무의미하면 원본 반환
+        if (startTaperDist <= 0f && endTaperDist <= 0f) return points
+
+        // Step 1: 시작점에서부터의 누적 거리 배열
+        val distFromStart = FloatArray(n)
+        distFromStart[0] = 0f
+        for (i in 1 until n) {
+            val dx = points[i].x - points[i - 1].x
+            val dy = points[i].y - points[i - 1].y
+            distFromStart[i] = distFromStart[i - 1] + sqrt(dx * dx + dy * dy)
+        }
+        val totalLength = distFromStart[n - 1]
+
+        // Step 2: 끝점에서부터의 누적 거리 배열
+        val distFromEnd = FloatArray(n)
+        distFromEnd[n - 1] = 0f
+        for (i in n - 2 downTo 0) {
+            val dx = points[i + 1].x - points[i].x
+            val dy = points[i + 1].y - points[i].y
+            distFromEnd[i] = distFromEnd[i + 1] + sqrt(dx * dx + dy * dy)
+        }
+
+        // Step 3: 각 포인트에 테이퍼 factor 적용
+        val result = ArrayList<PixelPointWithWidth>(n)
+        for (i in 0 until n) {
+            // 시작 테이퍼 factor
+            val startFactor = if (startTaperDist > 0f && distFromStart[i] < startTaperDist) {
+                smoothstep(distFromStart[i] / startTaperDist)
+            } else {
+                1f
+            }
+
+            // 끝 테이퍼 factor
+            val endFactor = if (endTaperDist > 0f && distFromEnd[i] < endTaperDist) {
+                smoothstep(distFromEnd[i] / endTaperDist)
+            } else {
+                1f
+            }
+
+            // 겹침 처리: 두 factor 중 작은 값 적용
+            val factor = minOf(startFactor, endFactor)
+
+            // 최소 halfWidth: 원래 값의 25% (뾰족하지 않고 자연스럽게 둥글어짐)
+            val minHw = maxOf(TAPER_MIN_HALF_WIDTH, points[i].halfWidth * 0.25f)
+            val newHalfWidth = maxOf(minHw, points[i].halfWidth * factor)
+            result.add(PixelPointWithWidth(points[i].x, points[i].y, newHalfWidth))
         }
 
         return result
@@ -252,21 +516,37 @@ class StrokePathGenerator(
     // ===== Step 3: 경계 케이스 처리 =====
 
     /**
-     * 단일 포인트 Path 생성 (원)
+     * 이동 거리가 무의미한 "정지 스트로크"인지 판단
      *
-     * 포인트가 1개뿐인 경우, 해당 위치에 원을 그립니다.
-     * 원의 반지름은 포인트의 halfWidth입니다.
+     * 바운딩 박스 대각선 길이가 최대 반폭(maxHalfWidth)보다 작으면,
+     * 외곽선 알고리즘이 불안정해지므로 원으로 렌더링하는 것이 안전합니다.
      *
-     * [Path.addCircle]는 내부적으로 4개의 cubicTo로 구성되므로
-     * 렌더링 시 안티앨리어싱이 자연스럽게 적용됩니다.
-     *
-     * @param point 단일 PixelPointWithWidth
-     * @return 원 Path (Paint.style = FILL용)
+     * @param points 필터링된 포인트 리스트
+     * @param maxHalfWidth 포인트 중 최대 반폭
+     * @return true이면 정지 스트로크 (원으로 렌더링)
      */
-    private fun buildSinglePointPath(point: PixelPointWithWidth): Path {
-        val path = Path()
-        path.addCircle(point.x, point.y, point.halfWidth, Path.Direction.CW)
-        return path
+    private fun isSpatiallyTrivial(
+        points: List<PixelPointWithWidth>,
+        maxHalfWidth: Float
+    ): Boolean {
+        if (points.size <= 1) return true
+
+        var minX = Float.MAX_VALUE
+        var minY = Float.MAX_VALUE
+        var maxX = Float.MIN_VALUE
+        var maxY = Float.MIN_VALUE
+
+        for (p in points) {
+            if (p.x < minX) minX = p.x
+            if (p.y < minY) minY = p.y
+            if (p.x > maxX) maxX = p.x
+            if (p.y > maxY) maxY = p.y
+        }
+
+        val dx = maxX - minX
+        val dy = maxY - minY
+        val diagonalSq = dx * dx + dy * dy
+        return diagonalSq < maxHalfWidth * maxHalfWidth
     }
 
     // ===== Step 4: 법선(Normal) 벡터 계산 =====
@@ -386,24 +666,11 @@ class StrokePathGenerator(
     // ===== Step 6: Path 조립 =====
 
     /**
-     * 외곽선 포인트들을 Path로 조립
+     * 외곽선 포인트들을 Path로 조립 (접선 연속 캡)
      *
-     * Path 구조:
-     * ```
-     *        left[0] ---- left[1] ---- ... ---- left[N-1]
-     *       /                                         \
-     *  start cap                                    end cap
-     *       \                                         /
-     *       right[0] ---- right[1] ---- ... ---- right[N-1]
-     * ```
-     *
-     * Path 순서:
-     * 1. `moveTo(leftOutline[0])`
-     * 2. 좌측 외곽선: `left[0] -> left[N-1]` (정방향, Catmull-Rom)
-     * 3. 끝 캡: `left[N-1] -> 반원 -> right[N-1]`
-     * 4. 우측 외곽선: `right[N-1] -> right[0]` (역방향, Catmull-Rom)
-     * 5. 시작 캡: `right[0] -> 반원 -> left[0]`
-     * 6. `close()`
+     * 좌/우 외곽선 끝에서의 접선 방향을 따라가는 cubicTo 캡을 사용합니다.
+     * 외곽선 곡선과 G1 연속(접선 연속)이 보장되어,
+     * 가변 굵기에서도 캡이 외곽선과 자연스럽게 이어집니다.
      *
      * @param path 대상 Path (비어 있는 상태)
      * @param leftOutline 좌측 외곽선 포인트 리스트 (정방향)
@@ -422,27 +689,109 @@ class StrokePathGenerator(
         // 2. 좌측 외곽선 (정방향 Catmull-Rom)
         appendCatmullRomCurve(path, leftOutline)
 
-        // 3. 끝 캡 (반원: left[N-1] -> right[N-1])
-        //    center = 마지막 중심점 (left[N-1]과 right[N-1]의 중점)
-        val endCenter = PointF(
-            (leftOutline[n - 1].x + rightOutline[n - 1].x) / 2f,
-            (leftOutline[n - 1].y + rightOutline[n - 1].y) / 2f
+        // 3. 끝 캡: left[N-1] → right[N-1] (접선 연속 cubicTo)
+        appendTangentContinuousCap(
+            path,
+            from = leftOutline[n - 1],
+            to = rightOutline[n - 1],
+            fromPrev = leftOutline[maxOf(0, n - 2)],
+            toNext = rightOutline[maxOf(0, n - 2)]
         )
-        appendSemiCircleCap(path, endCenter, leftOutline[n - 1], rightOutline[n - 1])
 
         // 4. 우측 외곽선 (역방향 Catmull-Rom)
         val rightReversed = rightOutline.asReversed()
         appendCatmullRomCurve(path, rightReversed)
 
-        // 5. 시작 캡 (반원: right[0] -> left[0])
-        val startCenter = PointF(
-            (leftOutline[0].x + rightOutline[0].x) / 2f,
-            (leftOutline[0].y + rightOutline[0].y) / 2f
+        // 5. 시작 캡: right[0] → left[0] (접선 연속 cubicTo)
+        appendTangentContinuousCap(
+            path,
+            from = rightOutline[0],
+            to = leftOutline[0],
+            fromPrev = rightOutline[minOf(1, n - 1)],
+            toNext = leftOutline[minOf(1, n - 1)]
         )
-        appendSemiCircleCap(path, startCenter, rightOutline[0], leftOutline[0])
 
         // 6. Path 닫기
         path.close()
+    }
+
+    /**
+     * 접선 연속 캡 (Tangent-Continuous Cap)
+     *
+     * 외곽선의 끝 접선 방향을 따라가는 cubicTo 곡선으로 캡을 생성합니다.
+     * 외곽선과 G1 연속(접선 연속)이 보장됩니다.
+     *
+     * 알고리즘:
+     * - from에서의 접선: normalize(from - fromPrev) (외곽선이 도착한 방향의 연장)
+     * - to에서의 접선: normalize(toNext - to) (다음 외곽선이 출발할 방향의 역방향)
+     * - CP1 = from + tangentFrom * k (접선 방향으로 진행)
+     * - CP2 = to - tangentTo * k (도착 방향에서 역방향으로 진입)
+     * - k = distance(from, to) * 0.45 (둥근 정도, 반원에 가까운 값)
+     *
+     * @param path 대상 Path
+     * @param from 캡 시작점 (직전 외곽선의 마지막 점)
+     * @param to 캡 끝점 (다음 외곽선의 시작점)
+     * @param fromPrev from 직전 외곽선 포인트 (접선 계산용)
+     * @param toNext to 다음 외곽선 포인트 (접선 계산용)
+     */
+    private fun appendTangentContinuousCap(
+        path: Path,
+        from: PointF,
+        to: PointF,
+        fromPrev: PointF,
+        toNext: PointF
+    ) {
+        // from→to 거리
+        val dx = to.x - from.x
+        val dy = to.y - from.y
+        val dist = sqrt(dx * dx + dy * dy)
+
+        if (dist < ZERO_VECTOR_THRESHOLD) {
+            // from ≈ to (폭이 0에 가까움), 직접 연결
+            path.lineTo(to.x, to.y)
+            return
+        }
+
+        // 제어점 오프셋 크기 (둥근 정도)
+        val k = dist * 0.75f
+
+        // from에서의 접선: 외곽선이 도착한 방향의 연장
+        val ftx = from.x - fromPrev.x
+        val fty = from.y - fromPrev.y
+        val ftLen = sqrt(ftx * ftx + fty * fty)
+        val fnx: Float
+        val fny: Float
+        if (ftLen > ZERO_VECTOR_THRESHOLD) {
+            fnx = ftx / ftLen
+            fny = fty / ftLen
+        } else {
+            // 폴백: from→to의 수직 방향
+            fnx = -dy / dist
+            fny = dx / dist
+        }
+
+        // to에서의 접선: 다음 외곽선이 출발할 방향
+        val ttx = toNext.x - to.x
+        val tty = toNext.y - to.y
+        val ttLen = sqrt(ttx * ttx + tty * tty)
+        val tnx: Float
+        val tny: Float
+        if (ttLen > ZERO_VECTOR_THRESHOLD) {
+            tnx = ttx / ttLen
+            tny = tty / ttLen
+        } else {
+            // 폴백: from→to의 수직 방향
+            tnx = dy / dist
+            tny = -dx / dist
+        }
+
+        // 제어점
+        val cp1x = from.x + fnx * k
+        val cp1y = from.y + fny * k
+        val cp2x = to.x - tnx * k
+        val cp2y = to.y - tny * k
+
+        path.cubicTo(cp1x, cp1y, cp2x, cp2y, to.x, to.y)
     }
 
     // ===== Catmull-Rom -> cubicTo 변환 =====
@@ -556,7 +905,7 @@ class StrokePathGenerator(
         // cross product z 성분으로 회전 방향 결정
         // A x B = ax * (to.y - center.y) - ay * (to.x - center.x)
         val crossZ = ax * (to.y - center.y) - ay * (to.x - center.x)
-        val sign = if (crossZ >= 0f) 1f else -1f
+        val sign = if (crossZ >= 0f) -1f else 1f
 
         // 90도 회전 벡터: (-ay * sign, ax * sign)
         // mid = center + rotate90(A) * sign

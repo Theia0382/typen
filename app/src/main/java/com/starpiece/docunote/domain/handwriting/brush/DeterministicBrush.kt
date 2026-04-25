@@ -53,8 +53,8 @@ object DeterministicBrush {
             usePressure = false
         ),
         PenType.PRESSURE_PEN to BrushProfile(
-            minWidthFactor = 0.5f,
-            maxWidthFactor = 1.5f,
+            minWidthFactor = 0.2f,
+            maxWidthFactor = 1.0f,
             widthMultiplier = 1.0f,
             alpha = 255,
             usePressure = true

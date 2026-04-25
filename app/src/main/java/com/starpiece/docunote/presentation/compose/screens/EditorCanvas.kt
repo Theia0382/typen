@@ -37,11 +37,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.ink.brush.InputToolType
-import androidx.ink.brush.Brush
-import androidx.ink.strokes.MutableStrokeInputBatch
-import androidx.ink.strokes.Stroke as InkStroke
+import androidx.compose.runtime.neverEqualPolicy
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.application.viewmodel.CursorViewModel
@@ -63,7 +59,10 @@ import com.starpiece.docunote.domain.layout.ViewportState
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
-import com.starpiece.docunote.presentation.handwriting.compose.BrushFactory
+import com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.presentation.rendering.LiveStrokeState
+import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
 import java.util.UUID
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.model.EditorState
@@ -530,30 +529,32 @@ fun EditorCanvas(
         // DOCUNOTE-88 Stage 59: ComposingTextLayer 제거
         // Composing Text는 이제 TextLayer에서 inline으로 렌더링됨 (Stage 57-58 완료)
 
-        // DOCUNOTE-50 Stage 16: Z-Order 2 - InkLayer 렌더링 전용으로 변경
-        // Stage 14: 입력 처리 제거, liveStroke와 eraserPosition을 파라미터로 받음
-        // 렌더링만 담당 (입력 처리는 UnifiedGestureLayer에서 담당)
-        // Stage 16: liveStroke 실시간 업데이트 구현 (MutableStrokeInputBatch 사용)
-        var liveStroke by remember { mutableStateOf<InkStroke?>(null) }
+        // DOCUNOTE-98 Stage 4: 커스텀 Path 기반 실시간 렌더링 상태
+        // Ink API 상태(InkStroke, MutableStrokeInputBatch, Brush)를 커스텀 상태로 완전 교체
         var eraserPosition by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
 
-        // Stage 16: 실시간 렌더링을 위한 상태 관리
-        var currentInputBatch by remember { mutableStateOf<MutableStrokeInputBatch?>(null) }
-        var strokeStartTime by remember { mutableLongStateOf(0L) }
+        // 실시간 스트로크 렌더링 상태 (InkLayer에 전달, recomposition 트리거)
+        // neverEqualPolicy(): 동일 Path 인스턴스를 재사용해도 할당 시마다 변경으로 인식 → recomposition 보장
+        var liveStrokeState by remember { mutableStateOf<LiveStrokeState?>(null, neverEqualPolicy()) }
 
-        // Stage 16: Brush 생성 (penConfig 변화 시 재생성)
+        // 실시간 도메인 스트로크 (포인트 축적 + Path 생성용, Compose 상태 아님)
+        var liveDomainStroke: com.starpiece.docunote.domain.handwriting.model.Stroke? = null
+
+        // Path 재사용 객체 (GC 압력 최소화, 매 프레임 reset() + 재빌드)
+        val reusablePath = remember { android.graphics.Path() }
+
+        // Paint 재사용 객체 (onHandwritingStart에서 설정, Move에서 재사용)
+        val reusablePaint = remember { android.graphics.Paint().apply { isAntiAlias = true } }
+
+        // PenConfig 구독
         val penConfig by renderingViewModel.penConfig.collectAsState()
-        val currentBrush = remember(penConfig) {
-            val widthPixel = CoordinateSystem.pointToPixel(penConfig.baseWidth, dpi)
-            val brush = BrushFactory.createBrush(penConfig.penType, penConfig.color, widthPixel)
-            // 디버그 로그: 실시간 렌더링 Brush
-            Log.d("BrushDebug", "[LIVE] penConfig.baseWidth=${penConfig.baseWidth}, dpi=$dpi, widthPixel=$widthPixel, brush.size=${brush.size}")
-            brush
-        }
 
-        // DOCUNOTE-101 Stage 11: transformState 전달
+        // StrokePathGenerator 인스턴스 (DPI 변경 시 재생성)
+        val strokePathGenerator = remember(dpi) { StrokePathGenerator(dpi) }
+
+        // DOCUNOTE-98 Stage 4: InkLayer에 실시간 liveStrokeState 연결
         InkLayer(
-            liveStroke = liveStroke,
+            liveStrokeState = liveStrokeState,
             eraserPosition = eraserPosition,
             currentPenConfig = penConfig,
             transformState = transformState,
@@ -604,8 +605,6 @@ fun EditorCanvas(
         var currentStrokePoints by remember { mutableStateOf<MutableList<com.starpiece.docunote.domain.handwriting.model.StrokePoint>>(mutableListOf()) }
         // Stage 18: 스트로크 시작 시점의 penConfig 저장 (펜 업 시 동일한 값 사용)
         var strokeStartPenConfig by remember { mutableStateOf<com.starpiece.docunote.domain.handwriting.model.PenConfig?>(null) }
-        // Stage 19: 스트로크 시작 시점의 Brush 저장 (실시간 렌더링 일관성)
-        var strokeStartBrush by remember { mutableStateOf<Brush?>(null) }
 
         // DOCUNOTE-101 Stage 7, Stage 11: viewportManager는 Box 블록 최상단에서 선언됨
 
@@ -630,22 +629,20 @@ fun EditorCanvas(
                 val emuX = CoordinateSystem.pixelToEMU(contentX, dpi)
                 val emuY = CoordinateSystem.pixelToEMU(contentY, dpi)
 
-                // 첫 번째 Paragraph ID 가져오기
-                val paragraphId = doc.sections.firstOrNull()
-                    ?.paragraphs?.firstOrNull()?.id
+                // 지우개 반지름: 현재 펜 설정의 기본 너비 * 2 (원형 지우개)
+                val latestPenConfig = renderingViewModel.penConfig.value
+                val eraserRadiusEmu = CoordinateSystem.pointToEMU(latestPenConfig.baseWidth * 2)
 
-                if (paragraphId != null) {
-                    // 지우개 반지름: 현재 펜 설정의 기본 너비 * 2 (원형 지우개)
-                    val latestPenConfig = renderingViewModel.penConfig.value
-                    val eraserRadiusEmu = CoordinateSystem.pointToEMU(latestPenConfig.baseWidth * 2)
-
-                    // 지우개 실행
-                    handwritingViewModel.eraseDrawingElementsAt(
-                        paragraphId,
-                        emuX.toInt(),
-                        emuY.toInt(),
-                        eraserRadiusEmu
-                    )
+                // 모든 Paragraph에 대해 지우개 실행
+                doc.sections.forEach { section ->
+                    section.paragraphs.forEach { paragraph ->
+                        handwritingViewModel.eraseDrawingElementsAt(
+                            paragraph.id,
+                            emuX.toInt(),
+                            emuY.toInt(),
+                            eraserRadiusEmu
+                        )
+                    }
                 }
             },
             onEraseEnd = {
@@ -657,105 +654,89 @@ fun EditorCanvas(
                 }
             },
             onHandwritingStart = { point ->
+                // DOCUNOTE-98 Stage 4: 커스텀 Path 실시간 렌더링 시작
                 // Stage 20: StateFlow에서 직접 최신 PenConfig 읽기 (recomposition 타이밍 문제 해결)
                 val latestPenConfig = renderingViewModel.penConfig.value
                 strokeStartPenConfig = latestPenConfig
 
-                // Stage 20: 최신 PenConfig로 Brush 새로 생성 (stale currentBrush 참조 대신)
-                val widthPixel = CoordinateSystem.pointToPixel(latestPenConfig.baseWidth, dpi)
-                strokeStartBrush = BrushFactory.createBrush(
-                    latestPenConfig.penType,
-                    latestPenConfig.color,
-                    widthPixel
-                )
-
-                // Stage 17: Pressure 디버그 로그
-                Log.d("PressureDebug", "=== STROKE START ===")
-                Log.d("PressureDebug", "StrokePoint.pressure = ${point.pressure}")
-                Log.d("PressureDebug", "penType = ${latestPenConfig.penType}")
-                Log.d("PressureDebug", "baseWidth = ${latestPenConfig.baseWidth}")
-
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 16] onHandwritingStart: $point")
-                }
-                // Domain 모델 StrokePoint 저장
+                // Domain 모델 StrokePoint 저장 (완성 스트로크 생성용)
                 currentStrokePoints = mutableListOf(point)
 
-                // Stage 16: 실시간 렌더링 시작
-                strokeStartTime = System.currentTimeMillis()
-                currentInputBatch = MutableStrokeInputBatch()
+                // 실시간 렌더링: Domain Stroke 생성 (포인트 축적 + Path 생성용)
+                liveDomainStroke = com.starpiece.docunote.domain.handwriting.model.Stroke(
+                    id = UUID.randomUUID().toString(),
+                    penType = latestPenConfig.penType,
+                    color = latestPenConfig.color,
+                    baseWidth = latestPenConfig.baseWidth
+                ).apply { addPoint(point) }
 
-                // StrokePoint (EMU) -> StrokeInput (Pixel) 변환
-                val pixelX = CoordinateSystem.emuToPixel(point.x, dpi)
-                val pixelY = CoordinateSystem.emuToPixel(point.y, dpi)
+                // Paint 설정 (Start 시 1회, Move에서 재사용)
+                configureLivePaint(latestPenConfig, reusablePaint, dpi)
 
-                currentInputBatch?.addOrThrow(
-                    type = InputToolType.STYLUS,
-                    x = pixelX,
-                    y = pixelY,
-                    elapsedTimeMillis = 0L,
-                    pressure = point.pressure
-                )
-
-                // InkStroke 생성 및 liveStroke 업데이트
-                currentInputBatch?.let { batch ->
-                    liveStroke = InkStroke(strokeStartBrush ?: currentBrush, batch)
-                    if (BuildConfig.DEBUG) {
-                        Log.d("EditorCanvas", "[Stage 16] liveStroke created at start")
+                // 초기 Path 생성
+                reusablePath.reset()
+                liveDomainStroke?.let { stroke ->
+                    if (latestPenConfig.penType.supportsVariableWidth()) {
+                        strokePathGenerator.generateOutlinePath(stroke, reusablePath)
+                    } else {
+                        strokePathGenerator.generateCenterPath(stroke, reusablePath)
                     }
+                }
+                liveStrokeState = LiveStrokeState(reusablePath, reusablePaint)
+
+                if (BuildConfig.DEBUG) {
+                    Log.d("EditorCanvas", "[DOCUNOTE-98] onHandwritingStart: penType=${latestPenConfig.penType}, point=$point")
+                    Log.d("PressureDebug", "=== STROKE START ===")
+                    Log.d("PressureDebug", "StrokePoint.pressure = ${point.pressure}")
+                    Log.d("PressureDebug", "penType = ${latestPenConfig.penType}")
+                    Log.d("PressureDebug", "baseWidth = ${latestPenConfig.baseWidth}")
                 }
             },
             onHandwritingMove = { point ->
-                // Stage 17: Pressure 디버그 로그 (10번째마다 출력하여 로그 폭주 방지)
+                // DOCUNOTE-98 Stage 4: 커스텀 Path 실시간 렌더링 업데이트
+                // Domain 모델 StrokePoint 저장 (완성 스트로크 생성용)
+                currentStrokePoints = currentStrokePoints.apply { add(point) }
+
+                // 실시간 렌더링: Path 재생성 (Option A: 전체 Path 재빌드)
+                liveDomainStroke?.let { stroke ->
+                    stroke.addPoint(point)
+
+                    // 전체 Path 재빌드 (reusablePath를 reset 후 재사용)
+                    reusablePath.reset()
+                    if (stroke.penType.supportsVariableWidth()) {
+                        strokePathGenerator.generateOutlinePath(stroke, reusablePath)
+                    } else {
+                        strokePathGenerator.generateCenterPath(stroke, reusablePath)
+                    }
+
+                    // liveStrokeState 갱신 → InkLayer recomposition 트리거
+                    // neverEqualPolicy() 덕분에 동일 참조 할당도 변경으로 인식
+                    liveStrokeState = LiveStrokeState(reusablePath, reusablePaint)
+                }
+
+                if (BuildConfig.DEBUG && currentStrokePoints.size % 50 == 0) {
+                    Log.d("EditorCanvas", "[DOCUNOTE-98] onHandwritingMove: points=${currentStrokePoints.size}")
+                }
                 if (currentStrokePoints.size % 10 == 0) {
                     Log.d("PressureDebug", "Move[${currentStrokePoints.size}] pressure=${point.pressure}")
                 }
-
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 16] onHandwritingMove: $point")
-                }
-                // Domain 모델 StrokePoint 저장
-                currentStrokePoints = currentStrokePoints.apply { add(point) }
-
-                // Stage 16: 실시간 렌더링 업데이트
-                val elapsed = System.currentTimeMillis() - strokeStartTime
-
-                // StrokePoint (EMU) -> StrokeInput (Pixel) 변환
-                val pixelX = CoordinateSystem.emuToPixel(point.x, dpi)
-                val pixelY = CoordinateSystem.emuToPixel(point.y, dpi)
-
-                currentInputBatch?.addOrThrow(
-                    type = InputToolType.STYLUS,
-                    x = pixelX,
-                    y = pixelY,
-                    elapsedTimeMillis = elapsed,
-                    pressure = point.pressure
-                )
-
-                // InkStroke 재생성 및 liveStroke 업데이트
-                currentInputBatch?.let { batch ->
-                    liveStroke = InkStroke(strokeStartBrush ?: currentBrush, batch)
-                    if (BuildConfig.DEBUG) {
-                        Log.d("EditorCanvas", "[Stage 16] liveStroke updated (move)")
-                    }
-                }
             },
             onHandwritingEnd = {
-                // Stage 17: Pressure 디버그 로그
+                // DOCUNOTE-98 Stage 4: 실시간 렌더링 종료 + 완성 스트로크 저장
                 Log.d("PressureDebug", "=== STROKE END === (total points: ${currentStrokePoints.size})")
 
                 if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 16] onHandwritingEnd - points: ${currentStrokePoints.size}")
+                    Log.d("EditorCanvas", "[DOCUNOTE-98] onHandwritingEnd - points: ${currentStrokePoints.size}")
                 }
-                // Stage 16: 실시간 렌더링 클리어
-                liveStroke = null
-                currentInputBatch = null
-                strokeStartTime = 0L
+
+                // 실시간 렌더링 상태 초기화
+                liveStrokeState = null
+                liveDomainStroke = null
+                reusablePath.reset()
 
                 // 완성된 스트로크 저장 (Stage 18: 스트로크 시작 시점의 penConfig 사용)
                 if (currentStrokePoints.isNotEmpty() && strokeStartPenConfig != null) {
                     val savedPenConfig = strokeStartPenConfig!!
-                    // 디버그 로그: 펜 업 시 저장되는 baseWidth (시작 시점 값)
                     Log.d("BrushDebug", "[SAVE] strokeStartPenConfig.baseWidth=${savedPenConfig.baseWidth}, penType=${savedPenConfig.penType}")
                     val stroke = com.starpiece.docunote.domain.handwriting.model.Stroke(
                         id = UUID.randomUUID().toString(),
@@ -768,9 +749,8 @@ fun EditorCanvas(
                     handwritingViewModel.addStroke(stroke)
                     currentStrokePoints = mutableListOf()
                     strokeStartPenConfig = null  // Stage 18: 초기화
-                    strokeStartBrush = null  // Stage 19: 초기화
                     if (BuildConfig.DEBUG) {
-                        Log.d("EditorCanvas", "[Stage 16] Stroke saved and liveStroke cleared")
+                        Log.d("EditorCanvas", "[DOCUNOTE-98] Stroke saved, liveStrokeState cleared")
                     }
                 }
             },
@@ -1177,6 +1157,48 @@ fun EditorCanvas(
             Log.d("EditorCanvas", "  - CursorLayer: zIndex=3f (커서)")
             Log.d("EditorCanvas", "  - UnifiedGestureLayer: zIndex=5f (모든 입력 제스처 처리, InputMode=$inputMode)")
         }
+    }
+}
+
+/**
+ * 실시간 렌더링용 Paint 설정 (DOCUNOTE-98 Stage 4)
+ *
+ * PenType에 따라 reusablePaint를 FILL 또는 STROKE 모드로 설정합니다.
+ * onHandwritingStart 시점에 1회 호출되며, Move 중에는 재설정하지 않습니다.
+ *
+ * - PRESSURE_PEN: Outline Path (FILL) — 가변 굵기가 Path 외곽선에 인코딩됨
+ * - PEN/HIGHLIGHTER: Center Path (STROKE) — 균일 굵기는 Paint.strokeWidth로 설정
+ *
+ * @param penConfig 현재 펜 설정 (penType, color, baseWidth)
+ * @param paint 재사용할 Paint 객체 (reset() 후 설정)
+ * @param dpi 디스플레이 DPI (Points → Pixel 변환용)
+ */
+private fun configureLivePaint(
+    penConfig: com.starpiece.docunote.domain.handwriting.model.PenConfig,
+    paint: android.graphics.Paint,
+    dpi: Float
+) {
+    val profile = DeterministicBrush.getProfile(penConfig.penType)
+    paint.reset()
+    paint.isAntiAlias = true
+    paint.color = penConfig.color
+
+    if (penConfig.penType.supportsVariableWidth()) {
+        // PRESSURE_PEN: Outline Path → FILL 모드
+        // 가변 굵기는 Path 외곽선에 인코딩되어 있으므로 Paint는 FILL만 하면 됨
+        paint.style = android.graphics.Paint.Style.FILL
+        paint.alpha = profile.alpha
+    } else {
+        // PEN, HIGHLIGHTER: Center Path → STROKE 모드
+        // 균일 굵기는 Paint.strokeWidth로 설정
+        paint.style = android.graphics.Paint.Style.STROKE
+        val effectiveWidth = DeterministicBrush.calculateWidth(
+            profile, penConfig.baseWidth, pressure = 0f
+        )
+        paint.strokeWidth = CoordinateSystem.pointToPixel(effectiveWidth, dpi)
+        paint.strokeCap = android.graphics.Paint.Cap.ROUND
+        paint.strokeJoin = android.graphics.Paint.Join.ROUND
+        paint.alpha = profile.alpha
     }
 }
 
