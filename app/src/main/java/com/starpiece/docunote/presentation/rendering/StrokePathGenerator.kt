@@ -508,7 +508,9 @@ class StrokePathGenerator(
             // 겹침 처리: 두 factor 중 작은 값 적용
             val factor = minOf(startFactor, endFactor)
 
-            val newHalfWidth = maxOf(TAPER_MIN_HALF_WIDTH, points[i].halfWidth * factor)
+            // 최소 halfWidth: 원래 값의 25% (뾰족하지 않고 자연스럽게 둥글어짐)
+            val minHw = maxOf(TAPER_MIN_HALF_WIDTH, points[i].halfWidth * 0.25f)
+            val newHalfWidth = maxOf(minHw, points[i].halfWidth * factor)
             result.add(PixelPointWithWidth(points[i].x, points[i].y, newHalfWidth))
         }
 
