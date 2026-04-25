@@ -269,56 +269,67 @@ class StrokePathGeneratorTest : BaseTest() {
 
     @Test
     fun `외곽선 포인트가 가변 굵기를 반영`() {
-        // Arrange: 필압이 증가하는 수평 포인트
+        // Arrange: 필압이 증가하는 수평 포인트 (충분한 포인트 수로 테이퍼 영향 범위 밖 확보)
         val points = listOf(
-            pointFromPixel(10f, 100f, 0.2f),   // 낮은 필압
-            pointFromPixel(30f, 100f, 0.5f),   // 중간 필압
-            pointFromPixel(50f, 100f, 0.8f),   // 높은 필압
-            pointFromPixel(70f, 100f, 1.0f)    // 최대 필압
+            pointFromPixel(10f, 100f, 0.2f),   // 낮은 필압 (테이퍼 감쇠 영역)
+            pointFromPixel(30f, 100f, 0.3f),   // 낮은 필압
+            pointFromPixel(50f, 100f, 0.4f),   // 중간 필압
+            pointFromPixel(70f, 100f, 0.5f),   // 중간 필압
+            pointFromPixel(90f, 100f, 0.6f),   // 중간-높은 필압
+            pointFromPixel(110f, 100f, 0.7f),  // 높은 필압
+            pointFromPixel(130f, 100f, 0.8f),  // 높은 필압
+            pointFromPixel(150f, 100f, 0.9f),  // 매우 높은 필압
+            pointFromPixel(170f, 100f, 1.0f)   // 최대 필압 (테이퍼 감쇠 영역)
         )
         val stroke = createStroke(points = points, baseWidth = 4.0f)
 
         // Act
         val (left, right) = generator.generateOutlinePoints(stroke)
 
-        // Assert: 필압이 높을수록 left/right 간 거리(= 2*halfWidth)가 증가
-        assertThat(left.size).isAtLeast(2)
+        // Assert: 테이퍼 범위 밖의 내부 포인트에서 가변 굵기 비교
+        // 중간 부분의 낮은 필압 포인트 vs 높은 필압 포인트
+        assertThat(left.size).isAtLeast(5)
         val widths = left.indices.map { i ->
             val dx = left[i].x - right[i].x
             val dy = left[i].y - right[i].y
             sqrt(dx * dx + dy * dy)
         }
 
-        // 첫 포인트 폭 < 마지막 포인트 폭 (가변 굵기 반영)
-        assertWithMessage("Last point width should be wider than first (variable width)")
-            .that(widths.last()).isGreaterThan(widths.first())
+        // 내부 포인트 비교 (index 2 vs index 6): 필압 증가에 따른 폭 증가
+        val midIdx = left.size / 2
+        val earlyInnerIdx = (midIdx - 2).coerceAtLeast(1)
+        val lateInnerIdx = (midIdx + 2).coerceAtMost(left.size - 2)
+        assertWithMessage("Higher pressure inner point should be wider than lower pressure inner point")
+            .that(widths[lateInnerIdx]).isGreaterThan(widths[earlyInnerIdx])
     }
 
     @Test
     fun `높은 필압은 넓은 외곽선 생성`() {
-        // Arrange: 모든 포인트 pressure=1.0
-        val highPressurePoints = createHorizontalPoints(count = 5, pressure = 1.0f)
+        // Arrange: 모든 포인트 pressure=1.0 (충분한 포인트 수 + 넓은 간격으로 테이퍼 범위 밖 확보)
+        val highPressurePoints = createHorizontalPoints(count = 10, spacing = 10f, pressure = 1.0f)
         val highPressureStroke = createStroke(points = highPressurePoints, baseWidth = 4.0f)
 
         // 모든 포인트 pressure=0.0
-        val lowPressurePoints = createHorizontalPoints(count = 5, pressure = 0.0f)
+        val lowPressurePoints = createHorizontalPoints(count = 10, spacing = 10f, pressure = 0.0f)
         val lowPressureStroke = createStroke(points = lowPressurePoints, baseWidth = 4.0f)
 
         // Act
         val (highLeft, highRight) = generator.generateOutlinePoints(highPressureStroke)
         val (lowLeft, lowRight) = generator.generateOutlinePoints(lowPressureStroke)
 
-        // Assert: 높은 필압 Path가 더 넓음
+        // Assert: 높은 필압 Path가 더 넓음 (중간 포인트에서 비교하여 테이퍼 영향 배제)
         if (highLeft.isNotEmpty() && lowLeft.isNotEmpty()) {
+            val highMidIdx = highLeft.size / 2
+            val lowMidIdx = lowLeft.size / 2
             val highWidth = sqrt(
-                (highLeft[0].x - highRight[0].x).let { it * it } +
-                    (highLeft[0].y - highRight[0].y).let { it * it }
+                (highLeft[highMidIdx].x - highRight[highMidIdx].x).let { it * it } +
+                    (highLeft[highMidIdx].y - highRight[highMidIdx].y).let { it * it }
             )
             val lowWidth = sqrt(
-                (lowLeft[0].x - lowRight[0].x).let { it * it } +
-                    (lowLeft[0].y - lowRight[0].y).let { it * it }
+                (lowLeft[lowMidIdx].x - lowRight[lowMidIdx].x).let { it * it } +
+                    (lowLeft[lowMidIdx].y - lowRight[lowMidIdx].y).let { it * it }
             )
-            assertWithMessage("High pressure should produce wider outline")
+            assertWithMessage("High pressure should produce wider outline at mid point")
                 .that(highWidth).isGreaterThan(lowWidth)
         }
     }
@@ -535,34 +546,33 @@ class StrokePathGeneratorTest : BaseTest() {
 
     @Test
     fun `PRESSURE_PEN 프로파일 가변 굵기 적용 확인`() {
-        // Arrange: 압력이 0.0 -> 1.0 으로 변하는 스트로크
-        val points = listOf(
-            pointFromPixel(10f, 100f, 0.0f),
-            pointFromPixel(30f, 100f, 0.25f),
-            pointFromPixel(50f, 100f, 0.5f),
-            pointFromPixel(70f, 100f, 0.75f),
-            pointFromPixel(90f, 100f, 1.0f)
-        )
+        // Arrange: 충분히 긴 스트로크에서 테이퍼 영향 범위 밖의 내부 포인트만 검증
+        // 포인트 간 간격 20px, 20포인트 = 총 380px → 테이퍼 범위(~수px)는 양끝 소수 포인트만 영향
+        val pressureValues = (0 until 20).map { i -> i / 19f } // 0.0 → 1.0
+        val points = pressureValues.mapIndexed { i, pressure ->
+            pointFromPixel(10f + i * 20f, 100f, pressure)
+        }
         val baseWidth = 4.0f
         val stroke = createStroke(points = points, penType = PenType.PRESSURE_PEN, baseWidth = baseWidth)
 
         // Act
         val (left, right) = generator.generateOutlinePoints(stroke)
 
-        // Assert: 각 포인트의 폭이 DeterministicBrush 계산과 일치
+        // Assert: 테이퍼 범위 밖(양끝 25% 제외)의 내부 포인트에서 DeterministicBrush 계산과 일치
         val profile = DeterministicBrush.getProfile(PenType.PRESSURE_PEN)
-        val pressures = listOf(0.0f, 0.25f, 0.5f, 0.75f, 1.0f)
+        val startIdx = left.size / 4
+        val endIdx = left.size * 3 / 4
 
-        for (i in left.indices) {
+        for (i in startIdx until endIdx) {
             val actualWidth = sqrt(
                 (left[i].x - right[i].x).let { it * it } +
                     (left[i].y - right[i].y).let { it * it }
             )
 
-            val expectedWidthPt = DeterministicBrush.calculateWidth(profile, baseWidth, pressures[i])
+            val expectedWidthPt = DeterministicBrush.calculateWidth(profile, baseWidth, pressureValues[i])
             val expectedWidthPx = CoordinateSystem.pointToPixel(expectedWidthPt, testDpi)
 
-            assertWithMessage("Width at index $i (pressure=${pressures[i]}) should match DeterministicBrush")
+            assertWithMessage("Width at index $i (pressure=${pressureValues[i]}) should match DeterministicBrush")
                 .that(actualWidth).isWithin(expectedWidthPx * 0.15f).of(expectedWidthPx)
         }
     }
@@ -744,21 +754,17 @@ class StrokePathGeneratorTest : BaseTest() {
     }
 
     @Test
-    fun `PEN 균일 굵기 - 모든 포인트에서 동일한 폭`() {
-        // Arrange
-        val points = listOf(
-            pointFromPixel(10f, 100f, 0.1f),
-            pointFromPixel(30f, 100f, 0.5f),
-            pointFromPixel(50f, 100f, 0.9f),
-            pointFromPixel(70f, 100f, 0.3f),
-            pointFromPixel(90f, 100f, 0.7f)
-        )
+    fun `PEN 균일 굵기 - 테이퍼 범위 밖 내부 포인트에서 동일한 폭`() {
+        // Arrange: 충분한 포인트 수 + 넓은 간격으로 테이퍼 범위 밖의 내부 포인트 확보
+        val points = (0 until 20).map { i ->
+            pointFromPixel(10f + i * 10f, 100f, listOf(0.1f, 0.5f, 0.9f, 0.3f, 0.7f)[i % 5])
+        }
         val stroke = createStroke(points = points, penType = PenType.PEN, baseWidth = 4.0f)
 
         // Act
         val (left, right) = generator.generateOutlinePoints(stroke)
 
-        // Assert: PEN은 pressure 무시 -> 모든 포인트에서 동일한 폭
+        // Assert: PEN은 pressure 무시 -> 테이퍼 범위 밖의 내부 포인트에서 동일한 폭
         val widths = left.indices.map { i ->
             sqrt(
                 (left[i].x - right[i].x).let { it * it } +
@@ -766,10 +772,16 @@ class StrokePathGeneratorTest : BaseTest() {
             )
         }
 
-        val firstWidth = widths.first()
-        for (i in widths.indices) {
-            assertWithMessage("PEN width should be uniform at all points (index=$i)")
-                .that(widths[i]).isWithin(firstWidth * 0.05f).of(firstWidth)
+        // 테이퍼 범위 밖: 전체 길이가 충분히 긴 스트로크에서 중앙 부분만 비교
+        // 양끝 25% 제외, 중앙 50% 포인트만 검증
+        val startIdx = widths.size / 4
+        val endIdx = widths.size * 3 / 4
+        val innerWidths = widths.subList(startIdx, endIdx)
+        val referenceWidth = innerWidths.first()
+
+        for (i in innerWidths.indices) {
+            assertWithMessage("PEN width should be uniform at inner points (innerIndex=$i)")
+                .that(innerWidths[i]).isWithin(referenceWidth * 0.05f).of(referenceWidth)
         }
     }
 
