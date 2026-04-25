@@ -37,14 +37,15 @@ import kotlin.math.sqrt
  *      - `CP2 = P2 - (P3 - P1) * t`
  *      - `cubicTo(CP1, CP2, P2)`
  *
- * 6. **Path 조립**:
+ * 6. **테이퍼 포인트 삽입**: 시작/끝에 halfWidth -> 0 가상 포인트 추가
+ *
+ * 7. **Path 조립**:
  *    ```
  *    moveTo(left[0])
  *    -> Catmull-Rom(left[0..N-1]) 정방향
- *    -> 반원 캡 (left[N-1] -> right[N-1])
+ *    -> lineTo(right[N-1])  (테이퍼로 left ≈ right, 거의 0 길이)
  *    -> Catmull-Rom(right[N-1..0]) 역방향
- *    -> 반원 캡 (right[0] -> left[0])
- *    -> close()
+ *    -> close()  (시작 테이퍼로 left[0] ≈ right[0])
  *    ```
  *
  * ## 성능 목표
@@ -109,6 +110,27 @@ class StrokePathGenerator(
          * 이전 법선 벡터를 재사용합니다.
          */
         private const val ZERO_VECTOR_THRESHOLD: Float = 1e-6f
+
+        /**
+         * 테이퍼 길이 대 반폭 비율
+         *
+         * 캡 부분의 테이퍼 길이를 해당 끝점의 halfWidth 대비 비율로 결정합니다.
+         * 1.5 = halfWidth의 1.5배 길이로 테이퍼 (자연스러운 만년필 느낌)
+         *
+         * 튜닝 가이드:
+         * - < 1.0: 뭉뚝한 느낌
+         * - 1.0 ~ 2.0: 자연스러운 범위 (권장)
+         * - > 3.0: 과도하게 뾰족
+         */
+        const val TAPER_LENGTH_RATIO: Float = 1.5f
+
+        /**
+         * 테이퍼 중간 포인트의 halfWidth 비율
+         *
+         * 테이퍼 구간에서 halfWidth가 0 -> TAPER_MID_WIDTH_RATIO * hw -> hw 순서로 변화합니다.
+         * 중간 포인트를 두어 Catmull-Rom 보간 시 자연스러운 곡선 수렴을 유도합니다.
+         */
+        const val TAPER_MID_WIDTH_RATIO: Float = 0.33f
     }
 
     /**
@@ -215,13 +237,16 @@ class StrokePathGenerator(
             return
         }
 
+        // Step 3.5: 테이퍼 포인트 삽입 (시작/끝 halfWidth -> 0 점진 감소)
+        val taperedPoints = applyTaper(filteredPoints)
+
         // Step 4: 법선 벡터 계산
-        val normals = calculateNormals(filteredPoints)
+        val normals = calculateNormals(taperedPoints)
 
         // Step 5: 좌/우 외곽선 포인트 생성
-        val (leftOutline, rightOutline) = buildOutlinePoints(filteredPoints, normals)
+        val (leftOutline, rightOutline) = buildOutlinePoints(taperedPoints, normals)
 
-        // Step 6: Path 조립 (Catmull-Rom 보간 + 라운드 캡)
+        // Step 6: Path 조립 (Catmull-Rom 보간 + 테이퍼 끝 lineTo 연결)
         buildOutlinePath(path, leftOutline, rightOutline)
     }
 
@@ -404,6 +429,104 @@ class StrokePathGenerator(
         return diagonalSq < maxHalfWidth * maxHalfWidth
     }
 
+    // ===== Step 3.5: 테이퍼 포인트 삽입 =====
+
+    /**
+     * 스트로크 시작/끝에 테이퍼 포인트를 삽입
+     *
+     * 가변 굵기 스트로크의 시작/끝에서 halfWidth를 점진적으로 0까지 줄여
+     * 자연스러운 뾰족한 끝(taper)을 만듭니다.
+     * 반원 캡(appendSemiCircleCap) 대신 사용하여 G1 연속성을 보장합니다.
+     *
+     * ### 알고리즘
+     *
+     * **시작 테이퍼**: P0에서 스트로크 시작 방향의 반대로 taperLength만큼 뒤로 이동
+     * ```
+     * T0(hw=0.01) ---- T1(hw=startHw*0.33) ---- P0(hw=startHw) ---- P1 ...
+     *              <-- taperLength -->
+     * ```
+     *
+     * **끝 테이퍼**: PN-1에서 스트로크 진행 방향으로 taperLength만큼 앞으로 이동
+     * ```
+     * ... PN-2 ---- PN-1(hw=endHw) ---- T2(hw=endHw*0.33) ---- T3(hw=0.01)
+     *                              <-- taperLength -->
+     * ```
+     *
+     * halfWidth 또는 벡터 길이가 [ZERO_VECTOR_THRESHOLD] 미만이면
+     * 해당 쪽 테이퍼를 생략합니다.
+     *
+     * @param points 필터링된 포인트 리스트 (2개 이상)
+     * @return 테이퍼 포인트가 삽입된 새 리스트
+     */
+    private fun applyTaper(points: List<PixelPointWithWidth>): List<PixelPointWithWidth> {
+        // 최대 4개 테이퍼 포인트 추가 (시작 2 + 끝 2)
+        val result = ArrayList<PixelPointWithWidth>(points.size + 4)
+
+        // --- 시작 테이퍼 ---
+        val startHw = points[0].halfWidth
+        if (startHw >= ZERO_VECTOR_THRESHOLD) {
+            // 방향: P0 <- P1 (역방향, P0에서 뒤로)
+            val dx = points[0].x - points[1].x
+            val dy = points[0].y - points[1].y
+            val len = sqrt(dx * dx + dy * dy)
+
+            if (len >= ZERO_VECTOR_THRESHOLD) {
+                val nx = dx / len  // 정규화된 역방향 벡터
+                val ny = dy / len
+                val taperLength = startHw * TAPER_LENGTH_RATIO
+
+                // T0: 첨점 (halfWidth = 0.01f, 서브픽셀 최소값)
+                result.add(PixelPointWithWidth(
+                    x = points[0].x + nx * taperLength,
+                    y = points[0].y + ny * taperLength,
+                    halfWidth = 0.01f
+                ))
+
+                // T1: 중간점 (halfWidth = startHw * TAPER_MID_WIDTH_RATIO)
+                result.add(PixelPointWithWidth(
+                    x = points[0].x + nx * (taperLength * 0.5f),
+                    y = points[0].y + ny * (taperLength * 0.5f),
+                    halfWidth = startHw * TAPER_MID_WIDTH_RATIO
+                ))
+            }
+        }
+
+        // --- 원본 포인트 ---
+        result.addAll(points)
+
+        // --- 끝 테이퍼 ---
+        val lastIdx = points.size - 1
+        val endHw = points[lastIdx].halfWidth
+        if (endHw >= ZERO_VECTOR_THRESHOLD) {
+            // 방향: PN-2 -> PN-1 (정방향, PN-1에서 앞으로)
+            val dx = points[lastIdx].x - points[lastIdx - 1].x
+            val dy = points[lastIdx].y - points[lastIdx - 1].y
+            val len = sqrt(dx * dx + dy * dy)
+
+            if (len >= ZERO_VECTOR_THRESHOLD) {
+                val nx = dx / len  // 정규화된 정방향 벡터
+                val ny = dy / len
+                val taperLength = endHw * TAPER_LENGTH_RATIO
+
+                // T2: 중간점 (halfWidth = endHw * TAPER_MID_WIDTH_RATIO)
+                result.add(PixelPointWithWidth(
+                    x = points[lastIdx].x + nx * (taperLength * 0.5f),
+                    y = points[lastIdx].y + ny * (taperLength * 0.5f),
+                    halfWidth = endHw * TAPER_MID_WIDTH_RATIO
+                ))
+
+                // T3: 첨점 (halfWidth = 0.01f)
+                result.add(PixelPointWithWidth(
+                    x = points[lastIdx].x + nx * taperLength,
+                    y = points[lastIdx].y + ny * taperLength,
+                    halfWidth = 0.01f
+                ))
+            }
+        }
+
+        return result
+    }
+
     // ===== Step 4: 법선(Normal) 벡터 계산 =====
 
     /**
@@ -521,24 +644,27 @@ class StrokePathGenerator(
     // ===== Step 6: Path 조립 =====
 
     /**
-     * 외곽선 포인트들을 Path로 조립
+     * 외곽선 포인트들을 Path로 조립 (테이퍼 캡 방식)
+     *
+     * [applyTaper]에 의해 시작/끝의 halfWidth가 0에 수렴하므로,
+     * left[0] ≈ right[0], left[N-1] ≈ right[N-1] 입니다.
+     * 별도의 캡 도형 없이 lineTo로 연결하면 외곽선이 자연스럽게 닫힙니다.
      *
      * Path 구조:
      * ```
      *        left[0] ---- left[1] ---- ... ---- left[N-1]
-     *       /                                         \
-     *  start cap                                    end cap
-     *       \                                         /
+     *            \                                    |
+     *             \  (taper: left ≈ right at ends)    | lineTo
+     *              \                                  |
      *       right[0] ---- right[1] ---- ... ---- right[N-1]
      * ```
      *
      * Path 순서:
      * 1. `moveTo(leftOutline[0])`
      * 2. 좌측 외곽선: `left[0] -> left[N-1]` (정방향, Catmull-Rom)
-     * 3. 끝 캡: `left[N-1] -> 반원 -> right[N-1]`
+     * 3. 끝점 연결: `lineTo(right[N-1])` (테이퍼로 거의 0 길이)
      * 4. 우측 외곽선: `right[N-1] -> right[0]` (역방향, Catmull-Rom)
-     * 5. 시작 캡: `right[0] -> 반원 -> left[0]`
-     * 6. `close()`
+     * 5. `close()` (시작 테이퍼에서 left[0] ≈ right[0]이므로 자연스럽게 닫힘)
      *
      * @param path 대상 Path (비어 있는 상태)
      * @param leftOutline 좌측 외곽선 포인트 리스트 (정방향)
@@ -557,26 +683,14 @@ class StrokePathGenerator(
         // 2. 좌측 외곽선 (정방향 Catmull-Rom)
         appendCatmullRomCurve(path, leftOutline)
 
-        // 3. 끝 캡 (반원: left[N-1] -> right[N-1])
-        //    center = 마지막 중심점 (left[N-1]과 right[N-1]의 중점)
-        val endCenter = PointF(
-            (leftOutline[n - 1].x + rightOutline[n - 1].x) / 2f,
-            (leftOutline[n - 1].y + rightOutline[n - 1].y) / 2f
-        )
-        appendSemiCircleCap(path, endCenter, leftOutline[n - 1], rightOutline[n - 1])
+        // 3. 끝점 연결 (테이퍼로 left[N-1] ≈ right[N-1], 거의 0 길이)
+        path.lineTo(rightOutline[n - 1].x, rightOutline[n - 1].y)
 
         // 4. 우측 외곽선 (역방향 Catmull-Rom)
         val rightReversed = rightOutline.asReversed()
         appendCatmullRomCurve(path, rightReversed)
 
-        // 5. 시작 캡 (반원: right[0] -> left[0])
-        val startCenter = PointF(
-            (leftOutline[0].x + rightOutline[0].x) / 2f,
-            (leftOutline[0].y + rightOutline[0].y) / 2f
-        )
-        appendSemiCircleCap(path, startCenter, rightOutline[0], leftOutline[0])
-
-        // 6. Path 닫기
+        // 5. Path 닫기 (시작 테이퍼에서 left[0] ≈ right[0]이므로 자연스럽게 닫힘)
         path.close()
     }
 
@@ -651,6 +765,9 @@ class StrokePathGenerator(
 
     /**
      * 반원 캡 추가 (180도 = 90도 * 2 cubicTo)
+     *
+     * NOTE: 가변 굵기 스트로크에서는 [applyTaper]로 대체되어 현재 호출되지 않습니다.
+     * 향후 균일 굵기 Outline Path 생성 시 사용할 수 있도록 유지합니다.
      *
      * from과 to가 center 기준 정확히 180도(반대편)에 있다고 가정합니다.
      * 이는 좌측 외곽선 <-> 우측 외곽선 전환에 해당합니다.
