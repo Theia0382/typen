@@ -122,7 +122,7 @@ class StrokePathGenerator(
          * - 1.0 ~ 2.0: 자연스러운 범위 (권장)
          * - > 3.0: 과도하게 뾰족
          */
-        const val TAPER_LENGTH_RATIO: Float = 1.5f
+        const val TAPER_LENGTH_RATIO: Float = 1.0f
 
         /**
          * 테이퍼 중간 포인트의 halfWidth 비율
@@ -459,69 +459,41 @@ class StrokePathGenerator(
      * @return 테이퍼 포인트가 삽입된 새 리스트
      */
     private fun applyTaper(points: List<PixelPointWithWidth>): List<PixelPointWithWidth> {
-        // 최대 4개 테이퍼 포인트 추가 (시작 2 + 끝 2)
-        val result = ArrayList<PixelPointWithWidth>(points.size + 4)
+        if (points.size < 2) return points
 
-        // --- 시작 테이퍼 ---
-        val startHw = points[0].halfWidth
-        if (startHw >= ZERO_VECTOR_THRESHOLD) {
-            // 방향: P0 <- P1 (역방향, P0에서 뒤로)
-            val dx = points[0].x - points[1].x
-            val dy = points[0].y - points[1].y
-            val len = sqrt(dx * dx + dy * dy)
+        val result = ArrayList<PixelPointWithWidth>(points.size)
 
-            if (len >= ZERO_VECTOR_THRESHOLD) {
-                val nx = dx / len  // 정규화된 역방향 벡터
-                val ny = dy / len
-                val taperLength = startHw * TAPER_LENGTH_RATIO
+        // 테이퍼 적용할 포인트 수: 시작/끝 각각 최대 포인트의 20% 또는 최소 2개
+        val taperCount = maxOf(2, (points.size * TAPER_LENGTH_RATIO / 5f).toInt())
+            .coerceAtMost(points.size / 2)  // 시작/끝이 겹치지 않도록
 
-                // T0: 첨점 (halfWidth = 0.01f, 서브픽셀 최소값)
-                result.add(PixelPointWithWidth(
-                    x = points[0].x + nx * taperLength,
-                    y = points[0].y + ny * taperLength,
-                    halfWidth = 0.01f
-                ))
+        for (i in points.indices) {
+            val original = points[i]
 
-                // T1: 중간점 (halfWidth = startHw * TAPER_MID_WIDTH_RATIO)
-                result.add(PixelPointWithWidth(
-                    x = points[0].x + nx * (taperLength * 0.5f),
-                    y = points[0].y + ny * (taperLength * 0.5f),
-                    halfWidth = startHw * TAPER_MID_WIDTH_RATIO
-                ))
+            // 시작 테이퍼: 처음 taperCount개 포인트의 halfWidth를 점진적으로 감쇠
+            val startFactor = if (i < taperCount) {
+                val t = i.toFloat() / taperCount  // 0.0 → 1.0
+                t * t  // 이차 곡선 (처음에 급격히 증가, 끝에서 완만)
+            } else {
+                1.0f
             }
-        }
 
-        // --- 원본 포인트 ---
-        result.addAll(points)
-
-        // --- 끝 테이퍼 ---
-        val lastIdx = points.size - 1
-        val endHw = points[lastIdx].halfWidth
-        if (endHw >= ZERO_VECTOR_THRESHOLD) {
-            // 방향: PN-2 -> PN-1 (정방향, PN-1에서 앞으로)
-            val dx = points[lastIdx].x - points[lastIdx - 1].x
-            val dy = points[lastIdx].y - points[lastIdx - 1].y
-            val len = sqrt(dx * dx + dy * dy)
-
-            if (len >= ZERO_VECTOR_THRESHOLD) {
-                val nx = dx / len  // 정규화된 정방향 벡터
-                val ny = dy / len
-                val taperLength = endHw * TAPER_LENGTH_RATIO
-
-                // T2: 중간점 (halfWidth = endHw * TAPER_MID_WIDTH_RATIO)
-                result.add(PixelPointWithWidth(
-                    x = points[lastIdx].x + nx * (taperLength * 0.5f),
-                    y = points[lastIdx].y + ny * (taperLength * 0.5f),
-                    halfWidth = endHw * TAPER_MID_WIDTH_RATIO
-                ))
-
-                // T3: 첨점 (halfWidth = 0.01f)
-                result.add(PixelPointWithWidth(
-                    x = points[lastIdx].x + nx * taperLength,
-                    y = points[lastIdx].y + ny * taperLength,
-                    halfWidth = 0.01f
-                ))
+            // 끝 테이퍼: 마지막 taperCount개 포인트의 halfWidth를 점진적으로 감쇠
+            val endFactor = if (i >= points.size - taperCount) {
+                val t = (points.size - 1 - i).toFloat() / taperCount  // 1.0 → 0.0
+                t * t  // 이차 곡선
+            } else {
+                1.0f
             }
+
+            val factor = minOf(startFactor, endFactor)
+            val taperHw = maxOf(0.01f, original.halfWidth * factor)
+
+            result.add(PixelPointWithWidth(
+                x = original.x,
+                y = original.y,
+                halfWidth = taperHw
+            ))
         }
 
         return result
