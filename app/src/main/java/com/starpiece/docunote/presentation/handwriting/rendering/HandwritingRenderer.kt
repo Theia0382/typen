@@ -13,8 +13,6 @@ import com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.Stroke
 import com.starpiece.docunote.domain.layout.CoordinateSystem
-import com.starpiece.docunote.presentation.handwriting.compose.InkStrokeConverter
-import com.starpiece.docunote.presentation.handwriting.compose.BrushFactory
 import com.starpiece.docunote.presentation.rendering.StrokePathConverter
 import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
 import java.lang.ref.WeakReference
@@ -376,8 +374,8 @@ class HandwritingRenderer(
             // 1. InkStroke 변환 또는 캐시에서 조회
             val strokeId = stroke.id
             val inkStroke = if (isLive) {
-                // 실시간: 캐싱하지 않음
-                InkStrokeConverter.toInkStroke(stroke, dpi)
+                // Ink API 제거됨 (DOCUNOTE-95) - renderStrokeWithInkApi 전체가 Stage 2에서 삭제 예정
+                throw NotImplementedError("Ink API removed (DOCUNOTE-95). This code path should not be reached as useInkApi=false.")
             } else {
                 // 완성: 캐시 사용
                 getCachedInkStroke(stroke)
@@ -775,14 +773,8 @@ class HandwritingRenderer(
         if (Log.isLoggable(TAG, Log.DEBUG)) {
             Log.d(TAG, "getCachedInkStroke: Cache MISS for stroke $strokeId, creating new InkStroke (misses=${inkStrokeCacheStats.misses})")
         }
-        // Domain Stroke를 Ink API InkStroke로 변환 (InkStrokeConverter 사용)
-        val newInkStroke = InkStrokeConverter.toInkStroke(stroke, dpi)
-        val cachedInkStroke = CachedInkStroke(newInkStroke)
-
-        // 캐시에 저장 (WeakReference로)
-        inkStrokeCache.put(strokeId, WeakReference(cachedInkStroke))
-
-        return newInkStroke
+        // Ink API 제거됨 (DOCUNOTE-95) - getCachedInkStroke 전체가 Stage 2에서 삭제 예정
+        throw NotImplementedError("Ink API removed (DOCUNOTE-95). This code path should not be reached as useInkApi=false.")
     }
 
     /**
