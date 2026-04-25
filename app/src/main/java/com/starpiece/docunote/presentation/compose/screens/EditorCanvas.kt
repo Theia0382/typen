@@ -530,7 +530,6 @@ fun EditorCanvas(
         // Composing Text는 이제 TextLayer에서 inline으로 렌더링됨 (Stage 57-58 완료)
 
         // DOCUNOTE-98 Stage 4: 커스텀 Path 기반 실시간 렌더링 상태
-        // Ink API 상태(InkStroke, MutableStrokeInputBatch, Brush)를 커스텀 상태로 완전 교체
         var eraserPosition by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
 
         // 실시간 스트로크 렌더링 상태 (InkLayer에 전달, recomposition 트리거)

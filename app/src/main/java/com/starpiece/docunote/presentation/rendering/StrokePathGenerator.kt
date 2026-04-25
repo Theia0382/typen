@@ -22,28 +22,22 @@ import kotlin.math.sqrt
  * 2. **중복 필터링**: 연속 근접 포인트 제거 (영벡터 방지)
  *    - 기준: 인접 포인트 간 유클리드 거리 < [MIN_SEGMENT_DISTANCE] (0.5px)
  *
- * 3. **테이퍼(Taper) 적용**: 양끝 halfWidth를 거리 기반 smoothstep으로 감쇠
- *    - 테이퍼 범위: `taperDistance = endHalfWidth * TAPER_DISTANCE_RATIO`
- *    - 감쇠 곡선: smoothstep `t²(3-2t)` (ease-in-out S자 곡선)
- *    - 내부 감쇠: 기존 포인트의 halfWidth만 수정, 스트로크 길이 변화 없음
- *    - 겹침 처리: 짧은 스트로크에서 `min(startFactor, endFactor)` 적용
- *
- * 4. **법선(Normal) 벡터 계산**:
+ * 3. **법선(Normal) 벡터 계산**:
  *    - 접선(Tangent): 중앙 차분 (내부 포인트), 단방향 차분 (끝점)
  *    - 법선: 접선의 왼쪽 수직 방향 `N = (-Ty, Tx)`
  *
- * 5. **외곽선 포인트 생성**:
+ * 4. **외곽선 포인트 생성**:
  *    - 좌측: `P[i] + N[i] * halfWidth[i]`
  *    - 우측: `P[i] - N[i] * halfWidth[i]`
  *
- * 6. **Catmull-Rom -> cubicTo 변환**:
+ * 5. **Catmull-Rom -> cubicTo 변환**:
  *    - `tau = 0.5`, `t = tau / 3.0`
  *    - 4개 연속 포인트 P0, P1, P2, P3에서:
  *      - `CP1 = P1 + (P2 - P0) * t`
  *      - `CP2 = P2 - (P3 - P1) * t`
  *      - `cubicTo(CP1, CP2, P2)`
  *
- * 7. **Path 조립**:
+ * 6. **Path 조립**:
  *    ```
  *    moveTo(left[0])
  *    -> Catmull-Rom(left[0..N-1]) 정방향
@@ -80,17 +74,6 @@ class StrokePathGenerator(
         const val DEFAULT_TENSION: Float = 0.5f
 
         /**
-         * 원호 근사 상수 (90도 원호를 cubicTo로 근사)
-         *
-         * `k = 4/3 * (sqrt(2) - 1) = 0.5522847498...`
-         *
-         * 90도 원호를 하나의 cubicTo로 표현할 때,
-         * 제어점 오프셋으로 이 상수를 사용합니다.
-         * 반원(180도)은 2개의 cubicTo (각 90도)로 분할합니다.
-         */
-        const val ARC_APPROXIMATION_CONSTANT: Float = 0.5522847498f
-
-        /**
          * 최소 세그먼트 거리 (Pixel)
          *
          * 이 거리 미만의 연속 포인트는 중복으로 간주하여 필터링합니다.
@@ -115,30 +98,6 @@ class StrokePathGenerator(
          */
         private const val ZERO_VECTOR_THRESHOLD: Float = 1e-6f
 
-        /**
-         * 테이퍼 거리 대 반폭 비율
-         *
-         * 테이퍼 범위를 끝점 halfWidth에 비례하여 결정합니다.
-         * `taperDistance = halfWidth * TAPER_DISTANCE_RATIO`
-         *
-         * 예: halfWidth=10px, ratio=2.0 -> 끝점에서 20px 이내의 포인트만 감쇠
-         *
-         * 업계 표준 방식(Wacom WILL SDK 등)에서 테이퍼 범위를 끝점의
-         * 반폭에 비례시키면, 굵은 스트로크는 긴 테이퍼, 얇은 스트로크는
-         * 짧은 테이퍼를 자연스럽게 적용합니다.
-         *
-         * 튜닝: 1.5~3.0 범위 권장 (작을수록 급격한 수렴, 클수록 완만한 수렴)
-         */
-        const val TAPER_DISTANCE_RATIO: Float = 2.0f
-
-        /**
-         * 테이퍼 적용 후 최소 halfWidth (Pixel)
-         *
-         * 0으로 수렴하면 외곽선 좌/우 포인트가 완전히 겹쳐
-         * degenerate segment가 발생할 수 있으므로,
-         * 서브픽셀 최소값을 유지합니다.
-         */
-        private const val TAPER_MIN_HALF_WIDTH: Float = 0.01f
     }
 
     /**
@@ -393,121 +352,6 @@ class StrokePathGenerator(
             if (distSq >= dynamicMin * dynamicMin) {
                 result.add(curr)
             }
-        }
-
-        return result
-    }
-
-    // ===== Step 2.5: 테이퍼(Taper) 적용 =====
-
-    /**
-     * Hermite smoothstep 보간 함수
-     *
-     * `t * t * (3 - 2 * t)` — 0에서 시작하여 부드럽게 1에 도달하는 S자 곡선(ease-in-out)
-     *
-     * 선형 보간 대비 장점:
-     * - 끝점 근처(t≈0)에서 거의 0으로 부드럽게 시작 (자연스러운 뾰족함)
-     * - 테이퍼 경계(t≈1)에서 부드럽게 1에 수렴 (감쇠-비감쇠 경계 불연속 방지)
-     * - 미분값: f'(0)=0, f'(1)=0 (양 끝에서 접선 기울기 0)
-     *
-     * @param t 보간 매개변수 [0.0, 1.0] 범위 (clamp 없음, 호출자 책임)
-     * @return smoothstep 결과 [0.0, 1.0]
-     */
-    private fun smoothstep(t: Float): Float {
-        return t * t * (3f - 2f * t)
-    }
-
-    /**
-     * 스트로크 양끝에 거리 기반 smoothstep 테이퍼를 적용
-     *
-     * 업계 표준 테이퍼 설계 원칙:
-     * 1. **내부 감쇠**: 스트로크를 늘리지 않고, 기존 포인트의 halfWidth만 수정
-     * 2. **거리 기반 범위**: 포인트 수가 아닌, 끝점에서의 누적 거리로 테이퍼 범위 결정
-     * 3. **halfWidth 비례 테이퍼 길이**: `taperDistance = endHalfWidth * TAPER_DISTANCE_RATIO`
-     * 4. **smoothstep 감쇠**: 선형이 아닌 S자 곡선으로 자연스러운 수렴
-     * 5. **최소 halfWidth 유지**: 0이 아닌 서브픽셀 최소값 ([TAPER_MIN_HALF_WIDTH])
-     *
-     * ### 알고리즘
-     *
-     * **시작 테이퍼** (P[0] 근처):
-     * ```
-     * taperDistance = P[0].halfWidth * TAPER_DISTANCE_RATIO
-     * P[0]에서 정방향으로 누적 거리를 계산하며,
-     * taperDistance 이내의 포인트만 감쇠:
-     *   factor = smoothstep(accumulatedDistance / taperDistance)
-     *   newHalfWidth = max(TAPER_MIN_HALF_WIDTH, originalHalfWidth * factor)
-     * ```
-     *
-     * **끝 테이퍼** (P[N-1] 근처):
-     * ```
-     * taperDistance = P[N-1].halfWidth * TAPER_DISTANCE_RATIO
-     * P[N-1]에서 역방향으로 누적 거리를 계산하며,
-     * taperDistance 이내의 포인트만 감쇠:
-     *   factor = smoothstep(accumulatedDistance / taperDistance)
-     *   newHalfWidth = max(TAPER_MIN_HALF_WIDTH, originalHalfWidth * factor)
-     * ```
-     *
-     * **겹침 처리**: 짧은 스트로크에서 시작/끝 테이퍼가 겹치면
-     * 두 factor 중 작은 값을 적용: `finalFactor = min(startFactor, endFactor)`
-     *
-     * @param points 필터링된 포인트 리스트 (2개 이상)
-     * @return 테이퍼가 적용된 새 포인트 리스트 (원본 불변)
-     */
-    private fun applyTaper(points: List<PixelPointWithWidth>): List<PixelPointWithWidth> {
-        val n = points.size
-        if (n < 2) return points
-
-        // 시작 테이퍼 거리 (P[0]의 halfWidth 기반)
-        val startTaperDist = points[0].halfWidth * TAPER_DISTANCE_RATIO
-        // 끝 테이퍼 거리 (P[N-1]의 halfWidth 기반)
-        val endTaperDist = points[n - 1].halfWidth * TAPER_DISTANCE_RATIO
-
-        // 테이퍼 거리가 둘 다 무의미하면 원본 반환
-        if (startTaperDist <= 0f && endTaperDist <= 0f) return points
-
-        // Step 1: 시작점에서부터의 누적 거리 배열
-        val distFromStart = FloatArray(n)
-        distFromStart[0] = 0f
-        for (i in 1 until n) {
-            val dx = points[i].x - points[i - 1].x
-            val dy = points[i].y - points[i - 1].y
-            distFromStart[i] = distFromStart[i - 1] + sqrt(dx * dx + dy * dy)
-        }
-        val totalLength = distFromStart[n - 1]
-
-        // Step 2: 끝점에서부터의 누적 거리 배열
-        val distFromEnd = FloatArray(n)
-        distFromEnd[n - 1] = 0f
-        for (i in n - 2 downTo 0) {
-            val dx = points[i + 1].x - points[i].x
-            val dy = points[i + 1].y - points[i].y
-            distFromEnd[i] = distFromEnd[i + 1] + sqrt(dx * dx + dy * dy)
-        }
-
-        // Step 3: 각 포인트에 테이퍼 factor 적용
-        val result = ArrayList<PixelPointWithWidth>(n)
-        for (i in 0 until n) {
-            // 시작 테이퍼 factor
-            val startFactor = if (startTaperDist > 0f && distFromStart[i] < startTaperDist) {
-                smoothstep(distFromStart[i] / startTaperDist)
-            } else {
-                1f
-            }
-
-            // 끝 테이퍼 factor
-            val endFactor = if (endTaperDist > 0f && distFromEnd[i] < endTaperDist) {
-                smoothstep(distFromEnd[i] / endTaperDist)
-            } else {
-                1f
-            }
-
-            // 겹침 처리: 두 factor 중 작은 값 적용
-            val factor = minOf(startFactor, endFactor)
-
-            // 최소 halfWidth: 원래 값의 25% (뾰족하지 않고 자연스럽게 둥글어짐)
-            val minHw = maxOf(TAPER_MIN_HALF_WIDTH, points[i].halfWidth * 0.25f)
-            val newHalfWidth = maxOf(minHw, points[i].halfWidth * factor)
-            result.add(PixelPointWithWidth(points[i].x, points[i].y, newHalfWidth))
         }
 
         return result
@@ -861,76 +705,4 @@ class StrokePathGenerator(
         }
     }
 
-    // ===== 라운드 캡 처리 =====
-
-    /**
-     * 반원 캡 추가 (180도 = 90도 * 2 cubicTo)
-     *
-     * from과 to가 center 기준 정확히 180도(반대편)에 있다고 가정합니다.
-     * 이는 좌측 외곽선 <-> 우측 외곽선 전환에 해당합니다.
-     *
-     * ### 알고리즘
-     *
-     * 1. from 벡터 (center -> from) 계산: `A = from - center`
-     * 2. cross product로 회전 방향 결정: `sign = sign(A x B)`
-     * 3. 90도 중간점 계산: `mid = center + rotate90(A) * sign`
-     * 4. 첫 90도 원호: from -> mid (cubicTo, k=[ARC_APPROXIMATION_CONSTANT])
-     * 5. 둘째 90도 원호: mid -> to (cubicTo)
-     *
-     * ### 90도 원호 근사
-     *
-     * `k = 4/3 * (sqrt(2) - 1) = 0.5522847498`
-     *
-     * 시작점 S에서 끝점 E로의 90도 원호를 cubicTo로 표현할 때:
-     * - CP1 = S + tangent_at_S * k * radius
-     * - CP2 = E + tangent_at_E * k * radius
-     *
-     * @param path 대상 Path (현재 위치 = from)
-     * @param center 반원 중심점
-     * @param from 시작 포인트 (현재 Path 위치)
-     * @param to 끝 포인트 (반원 완료 후 위치)
-     */
-    private fun appendSemiCircleCap(
-        path: Path,
-        center: PointF,
-        from: PointF,
-        to: PointF
-    ) {
-        val k = ARC_APPROXIMATION_CONSTANT
-
-        // from 벡터 (center -> from)
-        val ax = from.x - center.x
-        val ay = from.y - center.y
-
-        // cross product z 성분으로 회전 방향 결정
-        // A x B = ax * (to.y - center.y) - ay * (to.x - center.x)
-        val crossZ = ax * (to.y - center.y) - ay * (to.x - center.x)
-        val sign = if (crossZ >= 0f) -1f else 1f
-
-        // 90도 회전 벡터: (-ay * sign, ax * sign)
-        // mid = center + rotate90(A) * sign
-        val mx = center.x + (-ay * sign)
-        val my = center.y + (ax * sign)
-        val mid = PointF(mx, my)
-
-        // 첫 90도 원호: from -> mid
-        // 제어점 공식 (표준 원호 근사):
-        //   CP1 = from + (mid - center) * k
-        //   CP2 = mid  + (from - center) * k
-        val cp1x = from.x + (-ay * sign) * k
-        val cp1y = from.y + (ax * sign) * k
-        val cp2x = mid.x + ax * k
-        val cp2y = mid.y + ay * k
-        path.cubicTo(cp1x, cp1y, cp2x, cp2y, mid.x, mid.y)
-
-        // 둘째 90도 원호: mid -> to
-        // 제어점 공식 (표준 원호 근사):
-        //   CP3 = mid + (to - center) * k  = mid + (-ax, -ay) * k
-        //   CP4 = to  + (mid - center) * k = to + (-ay*sign, ax*sign) * k
-        val cp3x = mid.x + (-ax) * k
-        val cp3y = mid.y + (-ay) * k
-        val cp4x = to.x + (-ay * sign) * k
-        val cp4y = to.y + (ax * sign) * k
-        path.cubicTo(cp3x, cp3y, cp4x, cp4y, to.x, to.y)
-    }
 }
