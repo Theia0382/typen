@@ -753,7 +753,7 @@ class StrokePathGenerator(
         }
 
         // 제어점 오프셋 크기 (둥근 정도)
-        val k = dist * 0.45f
+        val k = dist * 0.75f
 
         // from에서의 접선: 외곽선이 도착한 방향의 연장
         val ftx = from.x - fromPrev.x
