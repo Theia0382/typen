@@ -69,6 +69,8 @@ data class PenConfig(
         return copy(
             penType = newType,
             baseWidth = newType.getDefaultWidth(),
+            minWidth = newType.getDefaultMinWidth(),
+            maxWidth = newType.getDefaultMaxWidth(),
             alpha = newType.getAlpha()
         )
     }
@@ -101,51 +103,59 @@ data class PenConfig(
          * 기본 펜 설정
          *
          * PEN 타입의 기본 설정을 반환합니다.
+         * baseWidth, minWidth, maxWidth, alpha는 PenType.PEN의 SSoT 값을 참조합니다.
          *
          * @return 기본 PenConfig 인스턴스
          */
         fun default(): PenConfig {
+            val type = PenType.PEN
             return PenConfig(
-                penType = PenType.PEN,
+                penType = type,
                 color = 0xFF000000.toInt(),
-                baseWidth = 2.0f,
-                minWidth = 1.0f,
-                maxWidth = 4.0f,
-                alpha = 255
+                baseWidth = type.getDefaultWidth(),
+                minWidth = type.getDefaultMinWidth(),
+                maxWidth = type.getDefaultMaxWidth(),
+                alpha = type.getAlpha()
             )
         }
 
         /**
          * 형광펜 설정 프리셋
          *
+         * baseWidth, minWidth, maxWidth, alpha는 PenType.HIGHLIGHTER의 SSoT 값을 참조합니다.
+         *
          * @param color 형광펜 색상 (기본값: 노랑)
          * @return 형광펜 PenConfig 인스턴스
          */
         fun highlighter(color: Int = HighlighterColors.YELLOW): PenConfig {
+            val type = PenType.HIGHLIGHTER
             return PenConfig(
-                penType = PenType.HIGHLIGHTER,
+                penType = type,
                 color = color,
-                baseWidth = 10.0f,
-                minWidth = 10.0f,
-                maxWidth = 10.0f,
-                alpha = 128
+                baseWidth = type.getDefaultWidth(),
+                minWidth = type.getDefaultMinWidth(),
+                maxWidth = type.getDefaultMaxWidth(),
+                alpha = type.getAlpha()
             )
         }
 
         /**
          * 압력 펜 설정 프리셋
          *
+         * baseWidth, minWidth, maxWidth, alpha는 PenType.PRESSURE_PEN의 SSoT 값을 참조합니다.
+         *
          * @param color 펜 색상 (기본값: 검정)
          * @return 압력 펜 PenConfig 인스턴스
          */
         fun pressurePen(color: Int = 0xFF000000.toInt()): PenConfig {
+            val type = PenType.PRESSURE_PEN
             return PenConfig(
-                penType = PenType.PRESSURE_PEN,
+                penType = type,
                 color = color,
-                baseWidth = 5.0f,
-                minWidth = 2.5f,
-                maxWidth = 10.0f,
-                alpha = 255
+                baseWidth = type.getDefaultWidth(),
+                minWidth = type.getDefaultMinWidth(),
+                maxWidth = type.getDefaultMaxWidth(),
+                alpha = type.getAlpha()
             )
         }
 
@@ -154,17 +164,19 @@ data class PenConfig(
          *
          * 지우개의 기본 설정을 반환합니다.
          * 색상은 사용되지 않으므로 검정으로 고정되어 있습니다.
+         * baseWidth, minWidth, maxWidth, alpha는 PenType.ERASER의 SSoT 값을 참조합니다.
          *
          * @return 지우개 PenConfig 인스턴스
          */
         fun eraser(): PenConfig {
+            val type = PenType.ERASER
             return PenConfig(
-                penType = PenType.ERASER,
+                penType = type,
                 color = 0xFF000000.toInt(),  // 색상 미사용, 검정으로 고정
-                baseWidth = 15.0f,           // 지우개 팁 크기
-                minWidth = 15.0f,            // 고정 굵기
-                maxWidth = 15.0f,            // 고정 굵기
-                alpha = 255                  // 불투명
+                baseWidth = type.getDefaultWidth(),
+                minWidth = type.getDefaultMinWidth(),
+                maxWidth = type.getDefaultMaxWidth(),
+                alpha = type.getAlpha()
             )
         }
     }

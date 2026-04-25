@@ -87,12 +87,49 @@ enum class PenType {
     /**
      * 기본 선 굵기 (Points 단위)
      *
+     * 각 펜 타입의 기본 baseWidth를 정의합니다.
+     * PenConfig 팩토리 메서드 등에서 SSoT(Single Source of Truth)로 참조됩니다.
+     *
      * @return 펜 타입별 기본 굵기 (pt)
      */
     fun getDefaultWidth(): Float {
         return when (this) {
             PEN -> 2.0f
             PRESSURE_PEN -> 2.0f
+            HIGHLIGHTER -> 10.0f
+            ERASER -> 15.0f
+        }
+    }
+
+    /**
+     * 기본 최소 굵기 (Points 단위)
+     *
+     * PRESSURE_PEN에서 필압이 최소일 때의 굵기입니다.
+     * 고정 굵기 펜(PEN, HIGHLIGHTER, ERASER)은 baseWidth와 동일합니다.
+     *
+     * @return 펜 타입별 기본 최소 굵기 (pt)
+     */
+    fun getDefaultMinWidth(): Float {
+        return when (this) {
+            PEN -> 1.0f
+            PRESSURE_PEN -> 1.0f
+            HIGHLIGHTER -> 10.0f
+            ERASER -> 15.0f
+        }
+    }
+
+    /**
+     * 기본 최대 굵기 (Points 단위)
+     *
+     * PRESSURE_PEN에서 필압이 최대일 때의 굵기입니다.
+     * 고정 굵기 펜(HIGHLIGHTER, ERASER)은 baseWidth와 동일합니다.
+     *
+     * @return 펜 타입별 기본 최대 굵기 (pt)
+     */
+    fun getDefaultMaxWidth(): Float {
+        return when (this) {
+            PEN -> 4.0f
+            PRESSURE_PEN -> 4.0f
             HIGHLIGHTER -> 10.0f
             ERASER -> 15.0f
         }
