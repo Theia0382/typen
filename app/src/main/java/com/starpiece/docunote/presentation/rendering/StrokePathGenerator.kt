@@ -670,25 +670,19 @@ class StrokePathGenerator(
     // ===== Step 6: Path 조립 =====
 
     /**
-     * 외곽선 포인트들을 Path로 조립 (테이퍼 수렴 캡)
+     * 외곽선 포인트들을 Path로 조립 (테이퍼 + 작은 반원 캡 하이브리드)
      *
-     * 테이퍼에 의해 양끝의 halfWidth가 거의 0([TAPER_MIN_HALF_WIDTH])으로 수렴하므로,
-     * left[0]≈right[0], left[N-1]≈right[N-1] 상태입니다.
-     * 반원 캡 대신 lineTo로 직접 연결하면 자연스러운 뾰족한 끝(pointed tip)이 됩니다.
-     *
-     * Path 구조:
-     * ```
-     *        left[0] ---- left[1] ---- ... ---- left[N-1]
-     *       ↗ (close)                              ↘ (lineTo)
-     *       right[0] ---- right[1] ---- ... ---- right[N-1]
-     * ```
+     * 테이퍼에 의해 양끝 halfWidth가 줄어든 상태에서,
+     * 작은 반원 캡으로 둥글게 마무리합니다.
+     * 캡이 작으므로 G1 불연속이 눈에 띄지 않고, 끝이 자연스럽게 둥급니다.
      *
      * Path 순서:
-     * 1. `moveTo(leftOutline[0])` (시작: left≈right, 사실상 한 점)
-     * 2. 좌측 외곽선: `left[0] -> left[N-1]` (정방향, Catmull-Rom)
-     * 3. 끝 연결: `lineTo(right[N-1])` (끝: left≈right, 사실상 한 점)
-     * 4. 우측 외곽선: `right[N-1] -> right[0]` (역방향, Catmull-Rom)
-     * 5. `close()` (시작점으로 자동 연결)
+     * 1. `moveTo(left[0])`
+     * 2. 좌측 외곽선: Catmull-Rom (정방향)
+     * 3. 끝 반원 캡: left[N-1] → right[N-1] (테이퍼로 줄어든 작은 캡)
+     * 4. 우측 외곽선: Catmull-Rom (역방향)
+     * 5. 시작 반원 캡: right[0] → left[0] (테이퍼로 줄어든 작은 캡)
+     * 6. `close()`
      *
      * @param path 대상 Path (비어 있는 상태)
      * @param leftOutline 좌측 외곽선 포인트 리스트 (정방향)
@@ -707,14 +701,25 @@ class StrokePathGenerator(
         // 2. 좌측 외곽선 (정방향 Catmull-Rom)
         appendCatmullRomCurve(path, leftOutline)
 
-        // 3. 끝 연결 (테이퍼 수렴으로 left[N-1]≈right[N-1], lineTo로 직접 연결)
-        path.lineTo(rightOutline[n - 1].x, rightOutline[n - 1].y)
+        // 3. 끝 반원 캡 (left[N-1] → right[N-1], 테이퍼로 줄어든 작은 캡)
+        val endCenter = PointF(
+            (leftOutline[n - 1].x + rightOutline[n - 1].x) / 2f,
+            (leftOutline[n - 1].y + rightOutline[n - 1].y) / 2f
+        )
+        appendSemiCircleCap(path, endCenter, leftOutline[n - 1], rightOutline[n - 1])
 
         // 4. 우측 외곽선 (역방향 Catmull-Rom)
         val rightReversed = rightOutline.asReversed()
         appendCatmullRomCurve(path, rightReversed)
 
-        // 5. Path 닫기 (시작점 left[0]≈right[0]으로 자동 수렴)
+        // 5. 시작 반원 캡 (right[0] → left[0], 테이퍼로 줄어든 작은 캡)
+        val startCenter = PointF(
+            (leftOutline[0].x + rightOutline[0].x) / 2f,
+            (leftOutline[0].y + rightOutline[0].y) / 2f
+        )
+        appendSemiCircleCap(path, startCenter, rightOutline[0], leftOutline[0])
+
+        // 6. Path 닫기
         path.close()
     }
 
