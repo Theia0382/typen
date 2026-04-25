@@ -133,7 +133,59 @@ class StrokePathGenerator(
      */
     fun generateOutlinePath(stroke: Stroke): Path {
         val path = Path()
-        if (stroke.points.isEmpty()) return path
+        buildOutlineInto(stroke, path)
+        return path
+    }
+
+    /**
+     * 완성된 Stroke의 전체 Outline Path 생성 (Path 재사용 버전)
+     *
+     * 기존 [generateOutlinePath]와 동일한 알고리즘이나,
+     * 외부에서 제공한 Path 객체를 재사용하여 GC 압력을 최소화합니다.
+     *
+     * 실시간 렌더링(120Hz)에서 매 프레임 Path 객체를 새로 생성하는 대신,
+     * `reusePath.reset()` 후 재빌드하여 메모리 할당을 방지합니다.
+     *
+     * @param stroke Domain Stroke (EMU 좌표, 필압 포함)
+     * @param reusePath 재사용할 Path 객체 (내부에서 reset() 호출)
+     * @return 전달받은 reusePath (Outline Path로 채워짐, FILL용)
+     */
+    fun generateOutlinePath(stroke: Stroke, reusePath: Path): Path {
+        reusePath.reset()
+        buildOutlineInto(stroke, reusePath)
+        return reusePath
+    }
+
+    /**
+     * Stroke의 중심선 Path 생성 (균일 굵기용)
+     *
+     * PEN, HIGHLIGHTER 등 가변 굵기가 불필요한 PenType용.
+     * `Paint.style = Paint.Style.STROKE` + `Paint.strokeWidth`로 렌더링합니다.
+     * Catmull-Rom 스플라인으로 부드러운 곡선을 생성하여,
+     * [StrokePathConverter.toPath]의 lineTo 방식 대비 곡선 품질이 향상됩니다.
+     *
+     * @param stroke 변환할 Stroke (EMU 좌표)
+     * @param reusePath 재사용할 Path 객체 (null이면 새로 생성)
+     * @return 중심선 Path (Pixel 좌표)
+     */
+    fun generateCenterPath(stroke: Stroke, reusePath: Path? = null): Path {
+        val path = reusePath?.also { it.reset() } ?: Path()
+        buildCenterInto(stroke, path)
+        return path
+    }
+
+    /**
+     * Outline Path 빌드 핵심 로직 (내부 공유)
+     *
+     * [generateOutlinePath] 두 오버로드가 공유하는 핵심 구현입니다.
+     * 전달된 path에 직접 외곽선을 빌드합니다.
+     * path는 빈 상태로 전달되어야 합니다 (reset은 호출자 책임).
+     *
+     * @param stroke Domain Stroke (EMU 좌표, 필압 포함)
+     * @param path 외곽선을 빌드할 대상 Path
+     */
+    private fun buildOutlineInto(stroke: Stroke, path: Path) {
+        if (stroke.points.isEmpty()) return
 
         // Step 1: EMU -> Pixel 변환 + 포인트별 halfWidth 계산
         val pixelPoints = convertToPixelPoints(stroke)
@@ -142,9 +194,15 @@ class StrokePathGenerator(
         val filteredPoints = filterDuplicatePoints(pixelPoints)
 
         // Step 3: 경계 케이스 처리
-        if (filteredPoints.isEmpty()) return path
+        if (filteredPoints.isEmpty()) return
         if (filteredPoints.size == 1) {
-            return buildSinglePointPath(filteredPoints[0])
+            path.addCircle(
+                filteredPoints[0].x,
+                filteredPoints[0].y,
+                filteredPoints[0].halfWidth,
+                Path.Direction.CW
+            )
+            return
         }
 
         // Step 4: 법선 벡터 계산
@@ -155,8 +213,51 @@ class StrokePathGenerator(
 
         // Step 6: Path 조립 (Catmull-Rom 보간 + 라운드 캡)
         buildOutlinePath(path, leftOutline, rightOutline)
+    }
 
-        return path
+    /**
+     * Center Path 빌드 핵심 로직 (내부 공유)
+     *
+     * [generateCenterPath]의 핵심 구현입니다.
+     * EMU 좌표를 Pixel로 변환하고, 중복 포인트를 필터링한 뒤,
+     * Catmull-Rom 스플라인으로 부드러운 중심선 곡선을 생성합니다.
+     *
+     * @param stroke Domain Stroke (EMU 좌표)
+     * @param path 중심선을 빌드할 대상 Path
+     */
+    private fun buildCenterInto(stroke: Stroke, path: Path) {
+        val points = stroke.points
+        if (points.isEmpty()) return
+
+        // 0포인트: 빈 Path (위에서 처리됨)
+        // Step 1: EMU -> Pixel 변환 (halfWidth는 사용하지 않지만 convertToPixelPoints 재사용)
+        val pixelPoints = convertToPixelPoints(stroke)
+
+        // Step 2: 중복 포인트 필터링
+        val filteredPoints = filterDuplicatePoints(pixelPoints)
+        if (filteredPoints.isEmpty()) return
+
+        // 1포인트: 점 (moveTo만)
+        if (filteredPoints.size == 1) {
+            path.moveTo(filteredPoints[0].x, filteredPoints[0].y)
+            return
+        }
+
+        // 2포인트: 직선
+        if (filteredPoints.size == 2) {
+            path.moveTo(filteredPoints[0].x, filteredPoints[0].y)
+            path.lineTo(filteredPoints[1].x, filteredPoints[1].y)
+            return
+        }
+
+        // 3+ 포인트: Catmull-Rom 스플라인
+        val centerPoints = ArrayList<PointF>(filteredPoints.size)
+        for (fp in filteredPoints) {
+            centerPoints.add(PointF(fp.x, fp.y))
+        }
+
+        path.moveTo(centerPoints[0].x, centerPoints[0].y)
+        appendCatmullRomCurve(path, centerPoints)
     }
 
     /**
@@ -250,24 +351,6 @@ class StrokePathGenerator(
     }
 
     // ===== Step 3: 경계 케이스 처리 =====
-
-    /**
-     * 단일 포인트 Path 생성 (원)
-     *
-     * 포인트가 1개뿐인 경우, 해당 위치에 원을 그립니다.
-     * 원의 반지름은 포인트의 halfWidth입니다.
-     *
-     * [Path.addCircle]는 내부적으로 4개의 cubicTo로 구성되므로
-     * 렌더링 시 안티앨리어싱이 자연스럽게 적용됩니다.
-     *
-     * @param point 단일 PixelPointWithWidth
-     * @return 원 Path (Paint.style = FILL용)
-     */
-    private fun buildSinglePointPath(point: PixelPointWithWidth): Path {
-        val path = Path()
-        path.addCircle(point.x, point.y, point.halfWidth, Path.Direction.CW)
-        return path
-    }
 
     // ===== Step 4: 법선(Normal) 벡터 계산 =====
 
