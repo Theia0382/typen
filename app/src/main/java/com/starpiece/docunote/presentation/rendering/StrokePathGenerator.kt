@@ -639,7 +639,7 @@ class StrokePathGenerator(
         // cross product z 성분으로 회전 방향 결정
         // A x B = ax * (to.y - center.y) - ay * (to.x - center.x)
         val crossZ = ax * (to.y - center.y) - ay * (to.x - center.x)
-        val sign = if (crossZ >= 0f) 1f else -1f
+        val sign = if (crossZ >= 0f) -1f else 1f
 
         // 90도 회전 벡터: (-ay * sign, ax * sign)
         // mid = center + rotate90(A) * sign
