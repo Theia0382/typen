@@ -245,16 +245,13 @@ class StrokePathGenerator(
             return
         }
 
-        // Step 4: 테이퍼 적용 (양끝 halfWidth 거리 기반 smoothstep 감쇠)
-        val taperedPoints = applyTaper(filteredPoints)
+        // Step 4: 법선 벡터 계산
+        val normals = calculateNormals(filteredPoints)
 
-        // Step 5: 법선 벡터 계산
-        val normals = calculateNormals(taperedPoints)
+        // Step 5: 좌/우 외곽선 포인트 생성
+        val (leftOutline, rightOutline) = buildOutlinePoints(filteredPoints, normals)
 
-        // Step 6: 좌/우 외곽선 포인트 생성
-        val (leftOutline, rightOutline) = buildOutlinePoints(taperedPoints, normals)
-
-        // Step 7: Path 조립 (Catmull-Rom 보간 + 테이퍼 수렴 캡)
+        // Step 6: Path 조립 (Catmull-Rom 보간 + 접선 연속 캡)
         buildOutlinePath(path, leftOutline, rightOutline)
     }
 
@@ -321,9 +318,8 @@ class StrokePathGenerator(
 
         if (filteredPoints.size < 2) return Pair(emptyList(), emptyList())
 
-        val taperedPoints = applyTaper(filteredPoints)
-        val normals = calculateNormals(taperedPoints)
-        return buildOutlinePoints(taperedPoints, normals)
+        val normals = calculateNormals(filteredPoints)
+        return buildOutlinePoints(filteredPoints, normals)
     }
 
     // ===== Step 1: EMU -> Pixel 변환 + halfWidth 계산 =====
@@ -670,19 +666,11 @@ class StrokePathGenerator(
     // ===== Step 6: Path 조립 =====
 
     /**
-     * 외곽선 포인트들을 Path로 조립 (테이퍼 + 작은 반원 캡 하이브리드)
+     * 외곽선 포인트들을 Path로 조립 (접선 연속 캡)
      *
-     * 테이퍼에 의해 양끝 halfWidth가 줄어든 상태에서,
-     * 작은 반원 캡으로 둥글게 마무리합니다.
-     * 캡이 작으므로 G1 불연속이 눈에 띄지 않고, 끝이 자연스럽게 둥급니다.
-     *
-     * Path 순서:
-     * 1. `moveTo(left[0])`
-     * 2. 좌측 외곽선: Catmull-Rom (정방향)
-     * 3. 끝 반원 캡: left[N-1] → right[N-1] (테이퍼로 줄어든 작은 캡)
-     * 4. 우측 외곽선: Catmull-Rom (역방향)
-     * 5. 시작 반원 캡: right[0] → left[0] (테이퍼로 줄어든 작은 캡)
-     * 6. `close()`
+     * 좌/우 외곽선 끝에서의 접선 방향을 따라가는 cubicTo 캡을 사용합니다.
+     * 외곽선 곡선과 G1 연속(접선 연속)이 보장되어,
+     * 가변 굵기에서도 캡이 외곽선과 자연스럽게 이어집니다.
      *
      * @param path 대상 Path (비어 있는 상태)
      * @param leftOutline 좌측 외곽선 포인트 리스트 (정방향)
@@ -701,26 +689,109 @@ class StrokePathGenerator(
         // 2. 좌측 외곽선 (정방향 Catmull-Rom)
         appendCatmullRomCurve(path, leftOutline)
 
-        // 3. 끝 반원 캡 (left[N-1] → right[N-1], 테이퍼로 줄어든 작은 캡)
-        val endCenter = PointF(
-            (leftOutline[n - 1].x + rightOutline[n - 1].x) / 2f,
-            (leftOutline[n - 1].y + rightOutline[n - 1].y) / 2f
+        // 3. 끝 캡: left[N-1] → right[N-1] (접선 연속 cubicTo)
+        appendTangentContinuousCap(
+            path,
+            from = leftOutline[n - 1],
+            to = rightOutline[n - 1],
+            fromPrev = leftOutline[maxOf(0, n - 2)],
+            toNext = rightOutline[maxOf(0, n - 2)]
         )
-        appendSemiCircleCap(path, endCenter, leftOutline[n - 1], rightOutline[n - 1])
 
         // 4. 우측 외곽선 (역방향 Catmull-Rom)
         val rightReversed = rightOutline.asReversed()
         appendCatmullRomCurve(path, rightReversed)
 
-        // 5. 시작 반원 캡 (right[0] → left[0], 테이퍼로 줄어든 작은 캡)
-        val startCenter = PointF(
-            (leftOutline[0].x + rightOutline[0].x) / 2f,
-            (leftOutline[0].y + rightOutline[0].y) / 2f
+        // 5. 시작 캡: right[0] → left[0] (접선 연속 cubicTo)
+        appendTangentContinuousCap(
+            path,
+            from = rightOutline[0],
+            to = leftOutline[0],
+            fromPrev = rightOutline[minOf(1, n - 1)],
+            toNext = leftOutline[minOf(1, n - 1)]
         )
-        appendSemiCircleCap(path, startCenter, rightOutline[0], leftOutline[0])
 
         // 6. Path 닫기
         path.close()
+    }
+
+    /**
+     * 접선 연속 캡 (Tangent-Continuous Cap)
+     *
+     * 외곽선의 끝 접선 방향을 따라가는 cubicTo 곡선으로 캡을 생성합니다.
+     * 외곽선과 G1 연속(접선 연속)이 보장됩니다.
+     *
+     * 알고리즘:
+     * - from에서의 접선: normalize(from - fromPrev) (외곽선이 도착한 방향의 연장)
+     * - to에서의 접선: normalize(toNext - to) (다음 외곽선이 출발할 방향의 역방향)
+     * - CP1 = from + tangentFrom * k (접선 방향으로 진행)
+     * - CP2 = to - tangentTo * k (도착 방향에서 역방향으로 진입)
+     * - k = distance(from, to) * 0.45 (둥근 정도, 반원에 가까운 값)
+     *
+     * @param path 대상 Path
+     * @param from 캡 시작점 (직전 외곽선의 마지막 점)
+     * @param to 캡 끝점 (다음 외곽선의 시작점)
+     * @param fromPrev from 직전 외곽선 포인트 (접선 계산용)
+     * @param toNext to 다음 외곽선 포인트 (접선 계산용)
+     */
+    private fun appendTangentContinuousCap(
+        path: Path,
+        from: PointF,
+        to: PointF,
+        fromPrev: PointF,
+        toNext: PointF
+    ) {
+        // from→to 거리
+        val dx = to.x - from.x
+        val dy = to.y - from.y
+        val dist = sqrt(dx * dx + dy * dy)
+
+        if (dist < ZERO_VECTOR_THRESHOLD) {
+            // from ≈ to (폭이 0에 가까움), 직접 연결
+            path.lineTo(to.x, to.y)
+            return
+        }
+
+        // 제어점 오프셋 크기 (둥근 정도)
+        val k = dist * 0.45f
+
+        // from에서의 접선: 외곽선이 도착한 방향의 연장
+        val ftx = from.x - fromPrev.x
+        val fty = from.y - fromPrev.y
+        val ftLen = sqrt(ftx * ftx + fty * fty)
+        val fnx: Float
+        val fny: Float
+        if (ftLen > ZERO_VECTOR_THRESHOLD) {
+            fnx = ftx / ftLen
+            fny = fty / ftLen
+        } else {
+            // 폴백: from→to의 수직 방향
+            fnx = -dy / dist
+            fny = dx / dist
+        }
+
+        // to에서의 접선: 다음 외곽선이 출발할 방향
+        val ttx = toNext.x - to.x
+        val tty = toNext.y - to.y
+        val ttLen = sqrt(ttx * ttx + tty * tty)
+        val tnx: Float
+        val tny: Float
+        if (ttLen > ZERO_VECTOR_THRESHOLD) {
+            tnx = ttx / ttLen
+            tny = tty / ttLen
+        } else {
+            // 폴백: from→to의 수직 방향
+            tnx = dy / dist
+            tny = -dx / dist
+        }
+
+        // 제어점
+        val cp1x = from.x + fnx * k
+        val cp1y = from.y + fny * k
+        val cp2x = to.x - tnx * k
+        val cp2y = to.y - tny * k
+
+        path.cubicTo(cp1x, cp1y, cp2x, cp2y, to.x, to.y)
     }
 
     // ===== Catmull-Rom -> cubicTo 변환 =====
