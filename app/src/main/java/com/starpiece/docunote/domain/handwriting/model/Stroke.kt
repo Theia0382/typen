@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.handwriting.model
 
 import com.starpiece.docunote.domain.document.model.DrawingElement
+import com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import kotlinx.serialization.Serializable
@@ -86,14 +87,10 @@ data class Stroke(
             if (point.y > maxY) maxY = point.y
         }
 
-        // 선 굵기를 고려한 여백 추가
-        // PRESSURE_PEN의 경우 최대 굵기 (baseWidth * 1.5) 사용
-        val effectiveWidth = if (penType == PenType.PRESSURE_PEN) {
-            baseWidth * 1.5f
-        } else {
-            baseWidth
-        }
-        val widthMarginEMU = CoordinateSystem.pointToEMU(effectiveWidth / 2)
+        // 선 굵기를 고려한 여백 추가 (DeterministicBrush SSoT 사용)
+        val profile = DeterministicBrush.getProfile(penType)
+        val maxEffectiveWidth = DeterministicBrush.calculateMaxWidth(profile, baseWidth)
+        val widthMarginEMU = CoordinateSystem.pointToEMU(maxEffectiveWidth / 2)
 
         minX -= widthMarginEMU
         minY -= widthMarginEMU

@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.handwriting.model
 
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import org.junit.Assert.*
 import org.junit.Test
@@ -194,12 +195,67 @@ class StrokeTest : BaseTest() {
         val bounds = stroke.getBounds()
 
         // Assert
-        // PRESSURE_PEN uses effectiveWidth = baseWidth * 1.5
-        val effectiveWidth = baseWidth * 1.5f
-        val widthMargin = CoordinateSystem.pointToEMU(effectiveWidth / 2)
+        // PRESSURE_PEN: maxWidthFactor=1.5, widthMultiplier=1.0 -> maxWidth = baseWidth * 1.5
+        val profile = DeterministicBrush.getProfile(PenType.PRESSURE_PEN)
+        val maxEffectiveWidth = DeterministicBrush.calculateMaxWidth(profile, baseWidth)
+        val widthMargin = CoordinateSystem.pointToEMU(maxEffectiveWidth / 2)
 
         assertEquals("Left bound should include pressure pen margin", 100000 - widthMargin, bounds.left)
         assertEquals("Right bound should include pressure pen margin", 200000 + widthMargin, bounds.right)
+    }
+
+    @Test
+    fun `getBounds includes highlighter margin for HIGHLIGHTER`() {
+        // Arrange
+        val baseWidth = 10.0f
+        val stroke = Stroke(
+            penType = PenType.HIGHLIGHTER,
+            baseWidth = baseWidth
+        )
+        stroke.addPoint(StrokePoint(100000, 200000, 0.5f))
+        stroke.addPoint(StrokePoint(300000, 400000, 0.7f))
+
+        // Act
+        val bounds = stroke.getBounds()
+
+        // Assert
+        // HIGHLIGHTER: maxWidthFactor=1.0, widthMultiplier=3.0 -> maxWidth = baseWidth * 3.0
+        val profile = DeterministicBrush.getProfile(PenType.HIGHLIGHTER)
+        val maxEffectiveWidth = DeterministicBrush.calculateMaxWidth(profile, baseWidth)
+        assertEquals("HIGHLIGHTER maxWidth should be baseWidth * 3.0", 30.0f, maxEffectiveWidth, 0.001f)
+
+        val widthMargin = CoordinateSystem.pointToEMU(maxEffectiveWidth / 2)
+
+        assertEquals("Left bound should include highlighter margin", 100000 - widthMargin, bounds.left)
+        assertEquals("Top bound should include highlighter margin", 200000 - widthMargin, bounds.top)
+        assertEquals("Right bound should include highlighter margin", 300000 + widthMargin, bounds.right)
+        assertEquals("Bottom bound should include highlighter margin", 400000 + widthMargin, bounds.bottom)
+    }
+
+    @Test
+    fun `getBounds includes eraser margin for ERASER`() {
+        // Arrange
+        val baseWidth = 15.0f
+        val stroke = Stroke(
+            penType = PenType.ERASER,
+            baseWidth = baseWidth
+        )
+        stroke.addPoint(StrokePoint(100000, 200000, 0.5f))
+        stroke.addPoint(StrokePoint(200000, 300000, 0.7f))
+
+        // Act
+        val bounds = stroke.getBounds()
+
+        // Assert
+        // ERASER: maxWidthFactor=1.0, widthMultiplier=1.0 -> maxWidth = baseWidth
+        val profile = DeterministicBrush.getProfile(PenType.ERASER)
+        val maxEffectiveWidth = DeterministicBrush.calculateMaxWidth(profile, baseWidth)
+        assertEquals("ERASER maxWidth should be baseWidth", 15.0f, maxEffectiveWidth, 0.001f)
+
+        val widthMargin = CoordinateSystem.pointToEMU(maxEffectiveWidth / 2)
+
+        assertEquals("Left bound should include eraser margin", 100000 - widthMargin, bounds.left)
+        assertEquals("Right bound should include eraser margin", 200000 + widthMargin, bounds.right)
     }
 
     // ========================================

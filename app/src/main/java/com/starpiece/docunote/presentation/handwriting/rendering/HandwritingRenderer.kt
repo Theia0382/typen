@@ -9,6 +9,7 @@ import android.util.LruCache
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import androidx.ink.strokes.Stroke as InkStroke
 import com.starpiece.docunote.domain.document.model.DrawingElement
+import com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.Stroke
 import com.starpiece.docunote.domain.layout.CoordinateSystem
@@ -76,15 +77,6 @@ class HandwritingRenderer(
          * Phase 2: Ink API 통합 시 사용
          */
         private const val INK_STROKE_CACHE_SIZE = 100
-
-        /**
-         * 필압 기반 굵기 승수
-         *
-         * PRESSURE_PEN에서 사용됩니다.
-         * baseWidth * (MIN_PRESSURE_MULTIPLIER ~ MAX_PRESSURE_MULTIPLIER)
-         */
-        private const val MIN_PRESSURE_MULTIPLIER = 0.5f
-        private const val MAX_PRESSURE_MULTIPLIER = 1.5f
 
         /**
          * Ink API 최대 연속 실패 횟수 (Stage 3)
@@ -452,15 +444,20 @@ class HandwritingRenderer(
      * @return 설정된 Paint
      */
     private fun configurePenPaint(stroke: Stroke, paint: Paint): Paint {
+        val profile = DeterministicBrush.getProfile(stroke.penType)
+
         // 색상 설정
         paint.color = stroke.color
 
-        // 선 굵기 설정 (Points → Pixels 변환)
-        val strokeWidthPixel = CoordinateSystem.pointToPixel(stroke.baseWidth, dpi)
+        // 선 굵기 설정 (DeterministicBrush SSoT → Points → Pixels 변환)
+        val effectiveWidth = DeterministicBrush.calculateWidth(
+            profile, stroke.baseWidth, pressure = 0f
+        )
+        val strokeWidthPixel = CoordinateSystem.pointToPixel(effectiveWidth, dpi)
         paint.strokeWidth = strokeWidthPixel
 
-        // 투명도 복원 (HIGHLIGHTER에서 변경했을 수 있음)
-        paint.alpha = 255
+        // 투명도 설정 (BrushProfile SSoT)
+        paint.alpha = profile.alpha
 
         return paint
     }
@@ -477,22 +474,23 @@ class HandwritingRenderer(
      * @return 설정된 Paint
      */
     private fun configurePressurePenPaint(stroke: Stroke, paint: Paint): Paint {
+        val profile = DeterministicBrush.getProfile(stroke.penType)
+
         // 색상 설정
         paint.color = stroke.color
 
-        // 필압 기반 선 굵기 계산
+        // 필압 기반 선 굵기 계산 (DeterministicBrush SSoT)
         val avgPressure = stroke.getAveragePressure()
-        val pressureMultiplier = MIN_PRESSURE_MULTIPLIER +
-                (MAX_PRESSURE_MULTIPLIER - MIN_PRESSURE_MULTIPLIER) * avgPressure
-
-        val adjustedWidth = stroke.baseWidth * pressureMultiplier
-        val strokeWidthPixel = CoordinateSystem.pointToPixel(adjustedWidth, dpi)
+        val effectiveWidth = DeterministicBrush.calculateStrokeWidth(
+            profile, stroke.baseWidth, avgPressure
+        )
+        val strokeWidthPixel = CoordinateSystem.pointToPixel(effectiveWidth, dpi)
         paint.strokeWidth = strokeWidthPixel
 
-        // 투명도 복원
-        paint.alpha = 255
+        // 투명도 설정 (BrushProfile SSoT)
+        paint.alpha = profile.alpha
 
-        Log.d(TAG, "configurePressurePenPaint: avgPressure=$avgPressure, multiplier=$pressureMultiplier, width=$strokeWidthPixel")
+        Log.d(TAG, "configurePressurePenPaint: avgPressure=$avgPressure, effectiveWidth=$effectiveWidth, widthPixel=$strokeWidthPixel")
 
         return paint
     }
@@ -507,16 +505,20 @@ class HandwritingRenderer(
      * @return 설정된 Paint
      */
     private fun configureHighlighterPaint(stroke: Stroke, paint: Paint): Paint {
+        val profile = DeterministicBrush.getProfile(stroke.penType)
+
         // 색상 설정
         paint.color = stroke.color
 
-        // 형광펜은 일반 펜보다 3배 굵게
-        val highlighterWidth = stroke.baseWidth * 3.0f
-        val strokeWidthPixel = CoordinateSystem.pointToPixel(highlighterWidth, dpi)
+        // 형광펜 선 굵기 설정 (DeterministicBrush SSoT: widthMultiplier=3.0x)
+        val effectiveWidth = DeterministicBrush.calculateWidth(
+            profile, stroke.baseWidth, pressure = 0f
+        )
+        val strokeWidthPixel = CoordinateSystem.pointToPixel(effectiveWidth, dpi)
         paint.strokeWidth = strokeWidthPixel
 
-        // 50% 투명도
-        paint.alpha = 128
+        // 투명도 설정 (BrushProfile SSoT: alpha=128)
+        paint.alpha = profile.alpha
 
         return paint
     }
@@ -533,15 +535,20 @@ class HandwritingRenderer(
      * @return 설정된 Paint
      */
     private fun configureEraserPaint(stroke: Stroke, paint: Paint): Paint {
+        val profile = DeterministicBrush.getProfile(stroke.penType)
+
         // 지우개 색상: 흰색 (시각적 표시용)
         paint.color = Color.WHITE
 
-        // 지우개 팁 크기 설정
-        val strokeWidthPixel = CoordinateSystem.pointToPixel(stroke.baseWidth, dpi)
+        // 지우개 팁 크기 설정 (DeterministicBrush SSoT)
+        val effectiveWidth = DeterministicBrush.calculateWidth(
+            profile, stroke.baseWidth, pressure = 0f
+        )
+        val strokeWidthPixel = CoordinateSystem.pointToPixel(effectiveWidth, dpi)
         paint.strokeWidth = strokeWidthPixel
 
-        // 투명도 복원
-        paint.alpha = 255
+        // 투명도 설정 (BrushProfile SSoT)
+        paint.alpha = profile.alpha
 
         return paint
     }
