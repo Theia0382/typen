@@ -152,13 +152,6 @@ dependencies {
     testImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
 
-    // ===== Android Ink API =====
-    implementation("androidx.ink:ink-strokes:1.0.0-alpha01")
-    implementation("androidx.ink:ink-brush:1.0.0-alpha01")
-    implementation("androidx.ink:ink-authoring:1.0.0-alpha01")
-    implementation("androidx.ink:ink-rendering:1.0.0-alpha01")
-    implementation("androidx.ink:ink-geometry:1.0.0-alpha01")
-
     // ===== Core Android =====
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)

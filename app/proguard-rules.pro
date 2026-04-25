@@ -19,7 +19,3 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
-
-# Android Ink API (Phase 3)
--keep class androidx.ink.** { *; }
--dontwarn androidx.ink.**
