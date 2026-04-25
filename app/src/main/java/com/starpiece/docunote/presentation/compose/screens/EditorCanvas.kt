@@ -551,9 +551,11 @@ fun EditorCanvas(
             brush
         }
 
-        // DOCUNOTE-101 Stage 11: transformState 전달
+        // DOCUNOTE-98 Stage 3: InkLayer 파라미터 변경 (InkStroke → LiveStrokeState)
+        // 임시로 liveStrokeState = null 전달 (실시간 렌더링 일시 비활성화)
+        // Stage 4에서 EditorCanvas 실시간 파이프라인을 전면 교체하면 실제 연결됨
         InkLayer(
-            liveStroke = liveStroke,
+            liveStrokeState = null,
             eraserPosition = eraserPosition,
             currentPenConfig = penConfig,
             transformState = transformState,
