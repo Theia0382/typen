@@ -93,7 +93,7 @@ fun InkLayer(
         ) {
             val canvas = drawContext.canvas.nativeCanvas
 
-            // DOCUNOTE-98 Stage 3: 커스텀 Path + Paint 렌더링 (Ink API 대체)
+            // DOCUNOTE-98 Stage 3: 커스텀 Path + Paint 렌더링
             // - liveStrokeState.path: Pixel 좌표 (Content 좌표계)
             // - liveStrokeState.paint: PenType에 따른 FILL 또는 STROKE
             // - Canvas Transform: Content -> Screen 변환 (줌/패닝 적용)
@@ -136,10 +136,10 @@ fun InkLayer(
         }
     }
 
-    // DOCUNOTE-98 Stage 3: InkLayer 렌더링 전용 (Ink API → 커스텀 Path 전환)
+    // DOCUNOTE-98 Stage 3: InkLayer 렌더링 전용 (커스텀 Path 렌더링)
     SideEffect {
         if (BuildConfig.DEBUG) {
-            Log.d("InkLayer", "[DOCUNOTE-98] InkLayer visible (custom Path rendering, no Ink API)")
+            Log.d("InkLayer", "[DOCUNOTE-98] InkLayer visible (custom Path rendering)")
         }
     }
 }

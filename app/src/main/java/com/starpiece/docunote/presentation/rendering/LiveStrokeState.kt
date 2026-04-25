@@ -12,7 +12,6 @@ import android.graphics.Path
  * Path와 Paint를 함께 캡슐화하여 InkLayer가 별도의 렌더링 설정 없이
  * 바로 canvas.drawPath(path, paint)를 호출할 수 있도록 합니다.
  *
- * Ink API의 InkStroke를 대체하는 커스텀 타입으로,
  * Stage 3에서 InkLayer 파라미터로, Stage 4에서 EditorCanvas 상태로 사용됩니다.
  *
  * @property path 렌더링할 Path (Pixel 좌표, Outline 또는 Center Path)
