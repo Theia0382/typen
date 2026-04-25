@@ -94,6 +94,15 @@ class StrokePathGenerator(
         const val MIN_SEGMENT_DISTANCE: Float = 0.5f
 
         /**
+         * halfWidth 대비 최소 세그먼트 거리 비율
+         *
+         * 큰 halfWidth를 가진 포인트 근처에서는 외곽선 오프셋이 크므로,
+         * 인접 포인트 간 공간 거리도 비례하여 커야 외곽선이 안정적입니다.
+         * 동적 최소 거리 = max(MIN_SEGMENT_DISTANCE, maxHalfWidth * 이 비율)
+         */
+        const val HALF_WIDTH_DISTANCE_RATIO: Float = 0.5f
+
+        /**
          * 영벡터 판정 임계값
          *
          * 접선 벡터의 길이가 이 값 미만이면 영벡터로 간주하고
@@ -323,7 +332,11 @@ class StrokePathGenerator(
      * 스타일러스 정지 시 동일 좌표의 포인트가 연속으로 수집될 수 있습니다.
      * 이런 포인트가 있으면 접선 벡터가 영벡터가 되어 법선 계산이 불가합니다.
      *
-     * 필터링 기준: 인접 포인트 간 유클리드 거리 < [MIN_SEGMENT_DISTANCE] (0.5px)
+     * 필터링 기준: 인접 포인트 간 유클리드 거리 < 동적 최소 거리
+     * 동적 최소 거리 = max([MIN_SEGMENT_DISTANCE], maxHalfWidth * [HALF_WIDTH_DISTANCE_RATIO])
+     *
+     * halfWidth가 클수록 외곽선 오프셋이 크므로, 인접 포인트 간
+     * 공간 거리도 비례하여 커야 외곽선 self-intersection을 방지합니다.
      *
      * @param points 원본 PixelPointWithWidth 리스트
      * @return 필터링된 리스트 (원본이 비어있지 않으면 최소 1개 보장)
@@ -342,8 +355,12 @@ class StrokePathGenerator(
             val dx = curr.x - prev.x
             val dy = curr.y - prev.y
             val distSq = dx * dx + dy * dy
-            // sqrt 회피: MIN_SEGMENT_DISTANCE^2 와 비교
-            if (distSq >= MIN_SEGMENT_DISTANCE * MIN_SEGMENT_DISTANCE) {
+
+            // 동적 최소 거리: halfWidth에 비례
+            val maxHw = maxOf(prev.halfWidth, curr.halfWidth)
+            val dynamicMin = maxOf(MIN_SEGMENT_DISTANCE, maxHw * HALF_WIDTH_DISTANCE_RATIO)
+
+            if (distSq >= dynamicMin * dynamicMin) {
                 result.add(curr)
             }
         }
