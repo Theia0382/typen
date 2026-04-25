@@ -112,25 +112,16 @@ class StrokePathGenerator(
         private const val ZERO_VECTOR_THRESHOLD: Float = 1e-6f
 
         /**
-         * 테이퍼 길이 대 반폭 비율
+         * 테이퍼 적용 포인트 수 (시작/끝 각각)
          *
-         * 캡 부분의 테이퍼 길이를 해당 끝점의 halfWidth 대비 비율로 결정합니다.
-         * 1.5 = halfWidth의 1.5배 길이로 테이퍼 (자연스러운 만년필 느낌)
+         * 스트로크 시작/끝에서 이 개수만큼의 포인트에 halfWidth 감쇠를 적용합니다.
+         * 스트로크 길이와 무관한 고정값으로, 자연스러운 캡 형태를 만듭니다.
          *
          * 튜닝 가이드:
-         * - < 1.0: 뭉뚝한 느낌
-         * - 1.0 ~ 2.0: 자연스러운 범위 (권장)
-         * - > 3.0: 과도하게 뾰족
+         * - 2~3: 짧고 부드러운 감쇠 (권장)
+         * - 5+: 긴 테이퍼 (만년필 느낌)
          */
-        const val TAPER_LENGTH_RATIO: Float = 1.0f
-
-        /**
-         * 테이퍼 중간 포인트의 halfWidth 비율
-         *
-         * 테이퍼 구간에서 halfWidth가 0 -> TAPER_MID_WIDTH_RATIO * hw -> hw 순서로 변화합니다.
-         * 중간 포인트를 두어 Catmull-Rom 보간 시 자연스러운 곡선 수렴을 유도합니다.
-         */
-        const val TAPER_MID_WIDTH_RATIO: Float = 0.33f
+        const val TAPER_POINT_COUNT: Int = 3
     }
 
     /**
@@ -463,25 +454,24 @@ class StrokePathGenerator(
 
         val result = ArrayList<PixelPointWithWidth>(points.size)
 
-        // 테이퍼 적용할 포인트 수: 시작/끝 각각 최대 포인트의 20% 또는 최소 2개
-        val taperCount = maxOf(2, (points.size * TAPER_LENGTH_RATIO / 5f).toInt())
-            .coerceAtMost(points.size / 2)  // 시작/끝이 겹치지 않도록
+        // 고정된 테이퍼 포인트 수 (시작/끝 각각, 스트로크 길이와 무관)
+        val taperCount = TAPER_POINT_COUNT.coerceAtMost(points.size / 2)
 
         for (i in points.indices) {
             val original = points[i]
 
-            // 시작 테이퍼: 처음 taperCount개 포인트의 halfWidth를 점진적으로 감쇠
+            // 시작 테이퍼: 처음 taperCount개
             val startFactor = if (i < taperCount) {
-                val t = i.toFloat() / taperCount  // 0.0 → 1.0
-                t * t  // 이차 곡선 (처음에 급격히 증가, 끝에서 완만)
+                val t = (i + 1).toFloat() / (taperCount + 1)  // 0에서 시작하지 않도록 +1
+                t  // 선형 증가
             } else {
                 1.0f
             }
 
-            // 끝 테이퍼: 마지막 taperCount개 포인트의 halfWidth를 점진적으로 감쇠
-            val endFactor = if (i >= points.size - taperCount) {
-                val t = (points.size - 1 - i).toFloat() / taperCount  // 1.0 → 0.0
-                t * t  // 이차 곡선
+            // 끝 테이퍼: 마지막 taperCount개
+            val endFactor = if (i > points.size - 1 - taperCount) {
+                val t = (points.size - i).toFloat() / (taperCount + 1)
+                t  // 선형 감소
             } else {
                 1.0f
             }
