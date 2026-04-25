@@ -629,22 +629,20 @@ fun EditorCanvas(
                 val emuX = CoordinateSystem.pixelToEMU(contentX, dpi)
                 val emuY = CoordinateSystem.pixelToEMU(contentY, dpi)
 
-                // 첫 번째 Paragraph ID 가져오기
-                val paragraphId = doc.sections.firstOrNull()
-                    ?.paragraphs?.firstOrNull()?.id
+                // 지우개 반지름: 현재 펜 설정의 기본 너비 * 2 (원형 지우개)
+                val latestPenConfig = renderingViewModel.penConfig.value
+                val eraserRadiusEmu = CoordinateSystem.pointToEMU(latestPenConfig.baseWidth * 2)
 
-                if (paragraphId != null) {
-                    // 지우개 반지름: 현재 펜 설정의 기본 너비 * 2 (원형 지우개)
-                    val latestPenConfig = renderingViewModel.penConfig.value
-                    val eraserRadiusEmu = CoordinateSystem.pointToEMU(latestPenConfig.baseWidth * 2)
-
-                    // 지우개 실행
-                    handwritingViewModel.eraseDrawingElementsAt(
-                        paragraphId,
-                        emuX.toInt(),
-                        emuY.toInt(),
-                        eraserRadiusEmu
-                    )
+                // 모든 Paragraph에 대해 지우개 실행
+                doc.sections.forEach { section ->
+                    section.paragraphs.forEach { paragraph ->
+                        handwritingViewModel.eraseDrawingElementsAt(
+                            paragraph.id,
+                            emuX.toInt(),
+                            emuY.toInt(),
+                            eraserRadiusEmu
+                        )
+                    }
                 }
             },
             onEraseEnd = {
