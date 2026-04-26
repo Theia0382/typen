@@ -158,6 +158,56 @@ data class Paragraph(
     }
 
     /**
+     * 인덱스 위치의 요소를 새 요소로 교체합니다.
+     *
+     * 양방향 참조를 자동으로 갱신합니다:
+     * - 기존 요소의 parentParagraph = null
+     * - 새 요소의 parentParagraph = this
+     *
+     * 사용 시점:
+     * - 직렬화/역직렬화 후 ImageElement.imageData 복원 (referenceKey → Base64)
+     * - 향후 Run 서식 적용으로 새 Run 생성 (불변 패턴)
+     *
+     * 기존 [addElement] / [removeElementAt] 와 동일한 양방향 참조 처리 규칙을 따릅니다.
+     *
+     * @param index 교체할 요소의 인덱스 (0-based)
+     * @param newElement 교체할 새 요소
+     * @throws IllegalArgumentException 인덱스가 범위를 벗어난 경우
+     *
+     * 예시:
+     * ```kotlin
+     * val old = paragraph.getElementAt(2) as ImageElement
+     * val new = old.copy(imageData = restoredBase64)
+     * paragraph.replaceElement(2, new)
+     * ```
+     */
+    fun replaceElement(index: Int, newElement: ParagraphElement) {
+        require(index in _elements.indices) {
+            "Invalid index: $index. Must be in range [0, ${_elements.size - 1}]"
+        }
+
+        // 기존 요소의 양방향 참조 해제
+        val oldElement = _elements[index]
+        when (oldElement) {
+            is Run -> oldElement.parentParagraph = null
+            is ShapeElement -> oldElement.parentParagraph = null
+            is ImageElement -> oldElement.parentParagraph = null
+            else -> { /* DrawingElement 등은 양방향 참조 미사용 */ }
+        }
+
+        // 교체
+        _elements[index] = newElement
+
+        // 새 요소의 양방향 참조 설정
+        when (newElement) {
+            is Run -> newElement.parentParagraph = this
+            is ShapeElement -> newElement.parentParagraph = this
+            is ImageElement -> newElement.parentParagraph = this
+            else -> { /* DrawingElement 등은 양방향 참조 미사용 */ }
+        }
+    }
+
+    /**
      * 특정 인덱스의 Run 가져오기
      *
      * Run만 필터링한 목록에서 인덱스로 접근합니다.
