@@ -9,8 +9,13 @@ import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.exception.DeserializationException
 import com.starpiece.docunote.domain.exception.SerializationException
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
+import java.io.InputStream
+import java.io.OutputStream
 
 /**
  * JSON 기반 Document 직렬화기
@@ -22,6 +27,8 @@ import kotlinx.serialization.json.Json
  * - 사람이 읽을 수 있는 구조 (pretty print)
  * - 디버깅 용이성
  * - UTF-8 인코딩
+ * - Stream API 기반 (kotlinx.serialization 1.7.3 `encodeToStream`/`decodeFromStream` 사용,
+ *   `@ExperimentalSerializationApi` 메서드 단위 opt-in)
  *
  * JSON 구조:
  * ```json
@@ -127,36 +134,69 @@ class JsonDocumentSerializer : DocumentSerializer {
         encodeDefaults = true // 기본값도 명시적으로 인코딩
     }
 
-    override fun serialize(document: Document): ByteArray {
-        return try {
-            val jsonString = json.encodeToString(document)
-            jsonString.toByteArray(Charsets.UTF_8)
-        } catch (e: Exception) {
+    /**
+     * Document를 JSON으로 직렬화하여 [output] 스트림에 기록합니다.
+     *
+     * 내부적으로 [kotlinx.serialization.json.Json.encodeToStream]을 사용해 UTF-8로
+     * 인코딩하며, 중간 ByteArray를 생성하지 않아 큰 문서도 메모리 효율적으로 처리합니다.
+     *
+     * 자원 관리:
+     * - [output] 스트림을 close 하지 않습니다 (인터페이스 계약).
+     *
+     * @param document 직렬화할 Document
+     * @param output 직렬화 결과를 받을 OutputStream
+     * @throws SerializationException kotlinx.serialization 실패 또는 도메인 무결성 오류
+     * @throws java.io.IOException 스트림 쓰기 실패
+     */
+    @OptIn(ExperimentalSerializationApi::class)
+    override fun serialize(document: Document, output: OutputStream) {
+        try {
+            json.encodeToStream(document, output)
+        } catch (e: kotlinx.serialization.SerializationException) {
             throw SerializationException(
                 "Failed to serialize document: ${document.id}",
                 e
             )
         }
+        // IOException은 그대로 전파 (인터페이스 계약)
     }
 
-    override fun deserialize(data: ByteArray): Document {
+    /**
+     * [input] 스트림에서 JSON을 읽어 Document로 역직렬화합니다.
+     *
+     * 내부적으로 [kotlinx.serialization.json.Json.decodeFromStream]을 사용해 UTF-8로
+     * 디코딩한 뒤, [restoreParentReferences]로 양방향 부모 참조를 복원합니다.
+     *
+     * 자원 관리:
+     * - [input] 스트림을 close 하지 않습니다 (인터페이스 계약).
+     *
+     * @param input JSON 데이터를 제공하는 InputStream
+     * @return 복원된 Document
+     * @throws DeserializationException JSON 파싱 실패, 무결성 손상, Reflection 실패 등
+     * @throws java.io.IOException 스트림 읽기 실패
+     */
+    @OptIn(ExperimentalSerializationApi::class)
+    override fun deserialize(input: InputStream): Document {
         return try {
-            val jsonString = String(data, Charsets.UTF_8)
-            val document = json.decodeFromString<Document>(jsonString)
+            val document = json.decodeFromStream<Document>(input)
 
             // 양방향 참조 복원
             restoreParentReferences(document)
 
             document
         } catch (e: SerializationException) {
-            // 이미 SerializationException이면 재throw
+            // 도메인 SerializationException(restoreParentReferences 내부 등)은 그대로
             throw e
-        } catch (e: Exception) {
+        } catch (e: DeserializationException) {
+            // restoreParentReferences가 던진 예외는 그대로
+            throw e
+        } catch (e: kotlinx.serialization.SerializationException) {
             throw DeserializationException(
                 "Failed to deserialize document",
                 e
             )
         }
+        // IOException은 그대로 전파 (인터페이스 계약)
     }
 
     /**

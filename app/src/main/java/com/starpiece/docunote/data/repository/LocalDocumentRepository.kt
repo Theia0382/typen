@@ -79,9 +79,12 @@ class LocalDocumentRepository(
      * 로드 과정:
      * 1. 파일 존재 확인
      * 2. 파일 읽기 (바이트 배열)
-     * 3. 역직렬화 (바이트 배열 → Document)
+     * 3. 역직렬화 (ByteArrayInputStream으로 어댑팅하여 Stream API 호출)
      * 4. 문서 검증 (validate())
      * 5. Document 객체 반환
+     *
+     * 본 시점에서는 FileManager가 ByteArray API만 지원하므로 ByteArrayInputStream으로
+     * 임시 어댑팅합니다 (DOCUNOTE-125 FileManager Stream API 완료 시 제거).
      *
      * @param path 문서 파일 절대 경로
      * @return 로드된 Document 객체
@@ -101,9 +104,12 @@ class LocalDocumentRepository(
                 // 2. 파일 읽기
                 val data = fileManager.readFile(path)
 
-                // 3. 역직렬화
+                // 3. 역직렬화 (임시 어댑터: ByteArray → InputStream)
+                // DOCUNOTE-125 완료 시 제거 예정 (FileManager Stream 지원 시 직접 Stream 전달)
                 val document = try {
-                    serializer.deserialize(data)
+                    java.io.ByteArrayInputStream(data).use { input ->
+                        serializer.deserialize(input)
+                    }
                 } catch (e: DeserializationException) {
                     throw e
                 } catch (e: Exception) {
@@ -138,8 +144,11 @@ class LocalDocumentRepository(
      *
      * 저장 과정:
      * 1. 문서 검증 (validate())
-     * 2. 직렬화 (Document → 바이트 배열)
+     * 2. 직렬화 (ByteArrayOutputStream으로 어댑팅하여 Stream API 호출)
      * 3. 파일 쓰기
+     *
+     * 본 시점에서는 FileManager가 ByteArray API만 지원하므로 ByteArrayOutputStream으로
+     * 임시 어댑팅합니다 (DOCUNOTE-125 FileManager Stream API 완료 시 제거).
      *
      * @param document 저장할 Document 객체
      * @param path 저장 경로 (절대 경로)
@@ -160,9 +169,13 @@ class LocalDocumentRepository(
                     )
                 }
 
-                // 2. 직렬화
+                // 2. 직렬화 (임시 어댑터: OutputStream → ByteArray)
+                // DOCUNOTE-125 완료 시 제거 예정 (FileManager Stream 지원 시 직접 Stream 전달)
                 val data = try {
-                    serializer.serialize(document)
+                    java.io.ByteArrayOutputStream().use { output ->
+                        serializer.serialize(document, output)
+                        output.toByteArray()
+                    }
                 } catch (e: SerializationException) {
                     throw e
                 } catch (e: Exception) {

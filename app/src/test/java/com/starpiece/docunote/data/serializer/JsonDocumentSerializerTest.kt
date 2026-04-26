@@ -51,6 +51,28 @@ class JsonDocumentSerializerTest {
     }
 
     /**
+     * Stream API 기반 round-trip 헬퍼.
+     *
+     * Stream API 시그니처(serialize: OutputStream, deserialize: InputStream)를
+     * 기존 ByteArray 기반 테스트 패턴과 호환되도록 감쌉니다.
+     *
+     * 본 헬퍼는 ByteArrayOutputStream/ByteArrayInputStream을 사용하므로 close 비용이 없습니다.
+     */
+    private fun roundTrip(document: Document): Document {
+        val baos = java.io.ByteArrayOutputStream()
+        serializer.serialize(document, baos)
+        val data = baos.toByteArray()
+        return serializer.deserialize(java.io.ByteArrayInputStream(data))
+    }
+
+    /** 직렬화 결과만 ByteArray로 얻는 헬퍼 (size 검증, isValidJson 등에 사용) */
+    private fun serializeToBytes(document: Document): ByteArray {
+        val baos = java.io.ByteArrayOutputStream()
+        serializer.serialize(document, baos)
+        return baos.toByteArray()
+    }
+
+    /**
      * P0 테스트: 정상 케이스 - 부모 참조 복원 검증
      *
      * 시나리오:
@@ -79,8 +101,7 @@ class JsonDocumentSerializerTest {
         }
 
         // When: 직렬화 → 역직렬화
-        val data = serializer.serialize(document)
-        val restored = serializer.deserialize(data)
+        val restored = roundTrip(document)
 
         // Then: 부모 참조 정상 복원
         val restoredSection = restored.sections.first()
@@ -131,8 +152,7 @@ class JsonDocumentSerializerTest {
         val emptyDoc = Document()
 
         // When: 직렬화 → 역직렬화
-        val data = serializer.serialize(emptyDoc)
-        val restored = serializer.deserialize(data)
+        val restored = roundTrip(emptyDoc)
 
         // Then: 정상 복원
         assertTrue(
@@ -183,8 +203,7 @@ class JsonDocumentSerializerTest {
         }
 
         // When: 직렬화 → 역직렬화
-        val data = serializer.serialize(document)
-        val restored = serializer.deserialize(data)
+        val restored = roundTrip(document)
 
         // Then: 모든 부모 참조 정상 복원
         var totalRuns = 0
@@ -261,8 +280,7 @@ class JsonDocumentSerializerTest {
         }
 
         // When: 직렬화 → 역직렬화
-        val data = serializer.serialize(document)
-        val restored = serializer.deserialize(data)
+        val restored = roundTrip(document)
 
         // Then: 정상 복원
         assertEquals("Should have 1 section", 1, restored.sections.size)
@@ -300,8 +318,7 @@ class JsonDocumentSerializerTest {
         }
 
         // When: 직렬화 → 역직렬화
-        val data = serializer.serialize(document)
-        val restored = serializer.deserialize(data)
+        val restored = roundTrip(document)
 
         // Then: 모든 Run의 부모 참조 정상
         val restoredParagraph = restored.sections.first().paragraphs.first()
@@ -332,8 +349,8 @@ class JsonDocumentSerializerTest {
             paragraph.addElement(run)
         }
 
-        // When: 직렬화
-        val data = serializer.serialize(document)
+        // When: 직렬화 (Stream API 결과를 ByteArray로 추출하여 isValidJson 호출)
+        val data = serializeToBytes(document)
 
         // Then: JSON 유효성 검증
         assertTrue("Serialized data should be valid JSON", serializer.isValidJson(data))
@@ -396,8 +413,7 @@ class JsonDocumentSerializerTest {
         }
 
         // When: 직렬화 → 역직렬화
-        val data = serializer.serialize(document)
-        val restored = serializer.deserialize(data)
+        val restored = roundTrip(document)
 
         // Then: pageBreakBefore 값 보존
         val restoredParagraphs = restored.sections.first().paragraphs
@@ -426,8 +442,7 @@ class JsonDocumentSerializerTest {
             paragraph.addElement(Run(text = "Legacy", format = TextFormat(fontSize = 22)))
         }
 
-        val data = serializer.serialize(document)
-        val restored = serializer.deserialize(data)
+        val restored = roundTrip(document)
 
         // Then: pageBreakBefore가 기본값 false
         val restoredParagraph = restored.sections.first().paragraphs.first()
@@ -490,8 +505,7 @@ class JsonDocumentSerializerTest {
         }
 
         // When: 직렬화 → 역직렬화
-        val data = serializer.serialize(document)
-        val restored = serializer.deserialize(data)
+        val restored = roundTrip(document)
 
         // Then: 모든 텍스트 내용 보존
         val restoredTexts = restored.sections.first().paragraphs.map { paragraph ->
