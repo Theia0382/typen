@@ -136,10 +136,12 @@ class SerializationCycleTest : BaseTest() {
         strokeEngine.continueStroke(1200000, 2200000, 0.85f)
         strokeEngine.endStroke()  // DrawingElement 추가됨
 
-        // When: Document 직렬화 → 역직렬화
+        // When: Document 직렬화 → 역직렬화 (Stream API)
         val serializer = JsonDocumentSerializer()
-        val data = serializer.serialize(document)
-        val deserializedDoc = serializer.deserialize(data)
+        val baos = java.io.ByteArrayOutputStream()
+        serializer.serialize(document, baos)
+        val data = baos.toByteArray()
+        val deserializedDoc = serializer.deserialize(java.io.ByteArrayInputStream(data))
 
         // Then: Document 구조 검증
         assertEquals("Section count should match", 1, deserializedDoc.sections.size)
@@ -192,19 +194,21 @@ class SerializationCycleTest : BaseTest() {
             strokeEngine.endStroke()
         }
 
-        // When: 직렬화 성능 측정
+        // When: 직렬화 성능 측정 (Stream API)
         val serializer = JsonDocumentSerializer()
         val startTime = System.currentTimeMillis()
-        val data = serializer.serialize(document)
+        val baos = java.io.ByteArrayOutputStream()
+        serializer.serialize(document, baos)
+        val data = baos.toByteArray()
         val serializeTime = System.currentTimeMillis() - startTime
 
         // Then: 성능 검증 (100개 스트로크 < 1초)
         assertTrue("Serialization should complete within 1 second (took ${serializeTime}ms)",
             serializeTime < 1000)
 
-        // When: 역직렬화 성능 측정
+        // When: 역직렬화 성능 측정 (Stream API)
         val deserializeStart = System.currentTimeMillis()
-        val deserializedDoc = serializer.deserialize(data)
+        val deserializedDoc = serializer.deserialize(java.io.ByteArrayInputStream(data))
         val deserializeTime = System.currentTimeMillis() - deserializeStart
 
         // Then: 역직렬화 성능 검증 (< 1초)

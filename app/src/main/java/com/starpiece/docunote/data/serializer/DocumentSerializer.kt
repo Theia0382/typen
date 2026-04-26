@@ -3,26 +3,29 @@ package com.starpiece.docunote.data.serializer
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.exception.DeserializationException
 import com.starpiece.docunote.domain.exception.SerializationException
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 
 /**
  * Document 직렬화/역직렬화 인터페이스
  *
  * Document 객체와 파일 형식 간의 변환을 추상화합니다.
+ * 모든 직렬화는 Stream API를 통해 이루어지며, 큰 미디어가 포함된 문서도
+ * 메모리에 전체를 로드하지 않고 점진적으로 처리할 수 있습니다.
  *
- * MVP Phase 1 구현:
- * - JsonDocumentSerializer: JSON 형식 직렬화 (Kotlinx Serialization 사용)
+ * 구현체:
+ * - JsonDocumentSerializer: JSON 형식 (개발/디버깅, DOCUNOTE-126에서 제거 예정)
+ * - DnoteDocumentSerializer: .dnote 형식 (Docunote 독자 ZIP 컨테이너, DOCUNOTE-126)
  *
- * Phase 2 추가:
- * - DocxDocumentSerializer: .docx 형식 직렬화 (ISO/IEC 29500 준수)
+ * Phase 3 추가 예정:
+ * - DocxDocumentSerializer: .docx 형식 (ISO/IEC 29500 호환)
  *
- * Phase 3 추가:
- * - BinaryDocumentSerializer: 바이너리 형식 (성능 최적화)
- * - CompressedDocumentSerializer: 압축된 JSON 형식
- *
- * 직렬화 형식 선택 기준:
- * - MVP: JSON (단순성, 디버깅 용이성)
- * - Phase 2: .docx (호환성, 표준 준수)
- * - Phase 3: Binary (성능, 파일 크기)
+ * 자원 관리 계약:
+ * - 본 인터페이스의 어떤 메서드도 전달받은 [InputStream]/[OutputStream]을 close 하지 않습니다.
+ * - 호출자가 `use {}` 블록 또는 명시적 close()로 자원을 해제해야 합니다.
+ * - 이 계약은 `kotlinx.serialization.json.Json.encodeToStream`/`decodeFromStream`의
+ *   기본 동작 및 표준 Java I/O 관례와 일치합니다.
  *
  * @see Document
  * @see com.starpiece.docunote.data.serializer.JsonDocumentSerializer
@@ -30,61 +33,57 @@ import com.starpiece.docunote.domain.exception.SerializationException
 interface DocumentSerializer {
 
     /**
-     * Document를 바이트 배열로 직렬화
+     * Document를 OutputStream으로 직렬화합니다.
      *
-     * Document 객체를 파일에 저장할 수 있는 바이트 배열로 변환합니다.
-     * MVP Phase 1에서는 JSON 형식으로 직렬화합니다.
+     * Document 객체를 파일 형식에 맞춰 [output] 스트림에 기록합니다.
+     * 실제 인코딩 형식(JSON / .dnote / .docx)은 구현체가 결정합니다.
      *
-     * 직렬화 과정:
-     * 1. Document 객체 순회
-     * 2. JSON 형식으로 변환 (Kotlinx Serialization)
-     * 3. UTF-8 바이트 배열로 인코딩
+     * 자원 관리:
+     * - 이 메서드는 [output] 스트림을 close 하지 않습니다.
+     * - 호출자는 `use {}` 패턴 등으로 명시적으로 자원을 해제해야 합니다.
+     * - 직렬화 도중 발생한 IOException은 그대로 전파됩니다.
+     *
+     * 예시:
+     * ```kotlin
+     * context.contentResolver.openOutputStream(uri)?.use { output ->
+     *     serializer.serialize(document, output)
+     * }
+     * ```
      *
      * @param document 직렬화할 Document 객체
-     * @return 직렬화된 데이터 (바이트 배열)
-     * @throws SerializationException 직렬화 실패 시
-     *
-     * 예시:
-     * ```kotlin
-     * val document = Document.createEmpty()
-     * try {
-     *     val data = serializer.serialize(document)
-     *     // data를 파일로 저장
-     * } catch (e: SerializationException) {
-     *     // 직렬화 실패 처리
-     * }
-     * ```
+     * @param output 직렬화 결과를 기록할 OutputStream (호출자가 close 책임)
+     * @throws SerializationException 도메인 직렬화 실패 시 (예: 잘못된 Document 구조)
+     * @throws IOException 스트림 쓰기 실패 시 (디스크 가득 참, URI 오류 등)
      */
-    @Throws(SerializationException::class)
-    fun serialize(document: Document): ByteArray
+    @Throws(SerializationException::class, IOException::class)
+    fun serialize(document: Document, output: OutputStream)
 
     /**
-     * 바이트 배열을 Document로 역직렬화
+     * InputStream으로부터 Document를 역직렬화합니다.
      *
-     * 파일에서 읽은 바이트 배열을 Document 객체로 변환합니다.
-     * MVP Phase 1에서는 JSON 형식을 역직렬화합니다.
+     * [input] 스트림에서 데이터를 읽어 Document 객체로 복원합니다.
+     * 실제 디코딩 형식은 구현체가 결정합니다.
      *
-     * 역직렬화 과정:
-     * 1. 바이트 배열을 UTF-8 문자열로 디코딩
-     * 2. JSON 파싱 (Kotlinx Serialization)
-     * 3. Document 객체 생성
-     * 4. 양방향 참조 복원 (parentDocument, parentSection 등)
+     * 자원 관리:
+     * - 이 메서드는 [input] 스트림을 close 하지 않습니다.
+     * - 호출자는 `use {}` 패턴 등으로 명시적으로 자원을 해제해야 합니다.
+     * - 역직렬화 도중 발생한 IOException은 그대로 전파됩니다.
      *
-     * @param data 직렬화된 데이터 (바이트 배열)
-     * @return Document 객체
-     * @throws DeserializationException 역직렬화 실패 시
+     * 후처리:
+     * - 구현체는 역직렬화 후 양방향 부모 참조 등 도메인 무결성을 복원해야 합니다.
      *
      * 예시:
      * ```kotlin
-     * val data = fileManager.readFile("/path/to/document.json")
-     * try {
-     *     val document = serializer.deserialize(data)
-     *     // 로드 성공
-     * } catch (e: DeserializationException) {
-     *     // 역직렬화 실패 처리 (파일 손상 등)
-     * }
+     * val document = context.contentResolver.openInputStream(uri)?.use { input ->
+     *     serializer.deserialize(input)
+     * } ?: throw IOException("Failed to open input stream")
      * ```
+     *
+     * @param input 직렬화된 데이터를 제공하는 InputStream (호출자가 close 책임)
+     * @return 복원된 Document 객체
+     * @throws DeserializationException 역직렬화 실패 시 (잘못된 형식, 무결성 손상 등)
+     * @throws IOException 스트림 읽기 실패 시
      */
-    @Throws(DeserializationException::class)
-    fun deserialize(data: ByteArray): Document
+    @Throws(DeserializationException::class, IOException::class)
+    fun deserialize(input: InputStream): Document
 }

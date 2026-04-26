@@ -6,8 +6,12 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.exception.DeserializationException
 import com.starpiece.docunote.domain.exception.SerializationException
-import kotlinx.serialization.encodeToString
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
+import java.io.InputStream
+import java.io.OutputStream
 
 /**
  * 테스트 전용 JSON Document Serializer (P2 최적화)
@@ -88,22 +92,23 @@ class TestJsonDocumentSerializer : DocumentSerializer {
         encodeDefaults = false  // P1: 기본값 생략
     }
 
-    override fun serialize(document: Document): ByteArray {
-        return try {
-            val jsonString = json.encodeToString(document)
-            jsonString.toByteArray(Charsets.UTF_8)
-        } catch (e: Exception) {
+    @OptIn(ExperimentalSerializationApi::class)
+    override fun serialize(document: Document, output: OutputStream) {
+        try {
+            json.encodeToStream(document, output)
+        } catch (e: kotlinx.serialization.SerializationException) {
             throw SerializationException(
                 "Failed to serialize document: ${document.id}",
                 e
             )
         }
+        // IOException은 그대로 전파 (인터페이스 계약)
     }
 
-    override fun deserialize(data: ByteArray): Document {
+    @OptIn(ExperimentalSerializationApi::class)
+    override fun deserialize(input: InputStream): Document {
         return try {
-            val jsonString = String(data, Charsets.UTF_8)
-            val document = json.decodeFromString<Document>(jsonString)
+            val document = json.decodeFromStream<Document>(input)
 
             // 양방향 참조 복원 (JsonDocumentSerializer와 동일)
             restoreParentReferences(document)
@@ -112,12 +117,13 @@ class TestJsonDocumentSerializer : DocumentSerializer {
         } catch (e: SerializationException) {
             // 이미 SerializationException이면 재throw
             throw e
-        } catch (e: Exception) {
+        } catch (e: kotlinx.serialization.SerializationException) {
             throw DeserializationException(
                 "Failed to deserialize document",
                 e
             )
         }
+        // IOException은 그대로 전파 (인터페이스 계약)
     }
 
     /**

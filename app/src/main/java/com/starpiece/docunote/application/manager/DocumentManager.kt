@@ -238,11 +238,10 @@ class DocumentManager(
                 }
 
                 // ContentResolver를 통해 URI에 쓰기
+                // Stream API 직접 사용 (ByteArray 중간 생성 제거)
+                // outputStream은 use 블록이 close, Serializer는 close 안 함 (인터페이스 계약)
                 context.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                    // P1.5: 주입된 serializer 사용
-                    val data = serializer.serialize(document)
-                    outputStream.write(data)
-                    outputStream.flush()
+                    serializer.serialize(document, outputStream)
                 } ?: throw IOException("Failed to open output stream for URI: $uri")
 
                 _documentState.value = _documentState.value.copy(
@@ -305,12 +304,11 @@ class DocumentManager(
         return withContext(Dispatchers.IO) {
             try {
                 // ContentResolver를 통해 URI에서 읽기
-                val data = context.contentResolver.openInputStream(uri)?.use { inputStream ->
-                    inputStream.readBytes()
+                // Stream API 직접 사용 (inputStream.readBytes() 제거 → 큰 파일 메모리 안전)
+                // inputStream은 use 블록이 close, Serializer는 close 안 함 (인터페이스 계약)
+                val document = context.contentResolver.openInputStream(uri)?.use { inputStream ->
+                    serializer.deserialize(inputStream)
                 } ?: throw IOException("Failed to open input stream for URI: $uri")
-
-                // P1.5: 주입된 serializer 사용
-                val document = serializer.deserialize(data)
 
                 // 문서 검증
                 if (!document.validate()) {
