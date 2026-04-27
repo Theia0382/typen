@@ -441,7 +441,8 @@ val viewModelModule = module {
             textEditorEngine = textEditorEngine,
             documentRepository = get(),  // DocumentRepository from DataModule
             layoutEngine = layoutEngine,
-            onDocumentChanged = onDocumentChanged
+            onDocumentChanged = onDocumentChanged,
+            fileManager = get()  // DOCUNOTE-125: FileManager from DataModule (SAF Atomic Write)
         )
     }
 
@@ -625,7 +626,8 @@ val viewModelModule = module {
             textEditorEngine = deps.textEditorEngine,
             documentRepository = get(),  // DocumentRepository from DataModule
             layoutEngine = deps.layoutEngine,
-            onDocumentChanged = onDocumentChanged
+            onDocumentChanged = onDocumentChanged,
+            fileManager = get()  // DOCUNOTE-125: FileManager from DataModule (SAF Atomic Write)
         )
     }
 

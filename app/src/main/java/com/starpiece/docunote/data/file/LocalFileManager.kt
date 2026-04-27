@@ -1,6 +1,7 @@
 package com.starpiece.docunote.data.file
 
 import android.content.Context
+import android.net.Uri
 import android.os.Environment
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.exception.InsufficientStorageException
@@ -8,27 +9,41 @@ import com.starpiece.docunote.domain.exception.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 /**
- * FileManager 구현 (Android External Storage)
+ * FileManager 구현 (Android Local Storage + SAF)
  *
- * Android External Storage API를 사용한 로컬 파일 시스템 관리자입니다.
+ * Android Storage API를 사용한 로컬 파일 시스템 관리자입니다.
+ * Stream 기반 atomic write/read를 제공합니다 (DOCUNOTE-125).
  *
- * MVP Phase 1 기능:
+ * # MVP Phase 1 기능
  * - getExternalFilesDir() 사용 (권한 불필요)
  * - 기본 디렉터리: /storage/emulated/0/Android/data/[package]/files/Documents/Docunote
+ * - Atomic Write (cache tmp + 복사 패턴) — Path / Uri 모두 동일 방식
+ * - Stream 기반 I/O (ByteArray 메모리 적재 회피)
  * - 자동 디렉터리 생성
  * - 저장 공간 확인
  *
- * Phase 2 추가:
- * - Storage Access Framework 통합
+ * # Atomic Write 알고리즘 (DOCUNOTE-125 옵션 A)
+ *
+ * 1. `context.cacheDir/dnote-tmp/{uuid}.tmp`에 writer 콜백을 통해 결과 작성
+ * 2. tmp 파일을 사용자 path/uri로 복사
+ * 3. 정상 시 tmp 파일 즉시 삭제, 실패 시 tmp 파일 보존
+ *
+ * # Phase 2 추가
+ * - Storage Access Framework 추가 통합
  * - 사용자 지정 저장 위치
  * - 파일 브라우저 UI 연동
  *
- * Phase 3 추가:
+ * # Phase 3 추가
  * - Scoped Storage 완전 지원
  * - MediaStore API 통합
  *
@@ -39,7 +54,7 @@ class LocalFileManager(
 ) : FileManager {
 
     /**
-     * 기본 저장 디렉터리
+     * 기본 저장 디렉터리.
      *
      * Lazy initialization으로 필요 시 생성됩니다.
      * 디렉터리 구조: /Android/data/com.starpiece.docunote/files/Documents/Docunote
@@ -55,54 +70,152 @@ class LocalFileManager(
         }
     }
 
-    override suspend fun readFile(path: String): ByteArray {
+    // ---------------------------------------------------------------------
+    // Stream API (DOCUNOTE-125)
+    // ---------------------------------------------------------------------
+
+    override suspend fun writeAtomic(path: String, writer: (OutputStream) -> Unit) {
+        return withContext(Dispatchers.IO) {
+            val targetFile = File(path)
+
+            // 사용자 path의 부모 디렉토리 자동 생성 (기존 writeFile 동작 유지)
+            targetFile.parentFile?.let { parent ->
+                if (!parent.exists() && !parent.mkdirs()) {
+                    throw IOException("Failed to create parent directory: ${parent.absolutePath}")
+                }
+            }
+
+            val tmp = newTmpFile()
+            var copied = false
+            try {
+                // 1) tmp에 writer 결과 작성 (자동 close)
+                FileOutputStream(tmp).use { os ->
+                    writer(os)
+                    os.flush()
+                }
+
+                // 2) 디스크 풀 사전 체크 (path는 usableSpace 사용 가능)
+                val available = targetFile.parentFile?.usableSpace ?: 0L
+                val tmpSize = tmp.length()
+                if (available < tmpSize) {
+                    throw InsufficientStorageException(
+                        "Not enough storage space. Required: ${formatBytes(tmpSize)}, " +
+                                "Available: ${formatBytes(available)}. " +
+                                "Temporary file preserved at: ${tmp.absolutePath}"
+                    )
+                }
+
+                // 3) tmp → 사용자 path 복사
+                try {
+                    FileInputStream(tmp).use { input ->
+                        FileOutputStream(targetFile).use { out ->
+                            input.copyTo(out)
+                            out.flush()
+                        }
+                    }
+                } catch (e: InsufficientStorageException) {
+                    throw e
+                } catch (e: java.io.IOException) {
+                    throw IOException(
+                        "Failed to copy temporary file to target: $path. " +
+                                "Temporary file preserved at: ${tmp.absolutePath}",
+                        e
+                    )
+                }
+
+                copied = true
+            } finally {
+                // P4: 정상 시 즉시 삭제, 실패 시 보존
+                if (copied) {
+                    tmp.delete()
+                }
+            }
+        }
+    }
+
+    override suspend fun writeAtomic(uri: Uri, writer: (OutputStream) -> Unit) {
+        return withContext(Dispatchers.IO) {
+            val tmp = newTmpFile()
+            var copied = false
+            try {
+                // 1) tmp에 writer 결과 작성 (자동 close)
+                FileOutputStream(tmp).use { os ->
+                    writer(os)
+                    os.flush()
+                }
+
+                // 2) tmp → 사용자 uri 복사 (ContentResolver)
+                // SAF는 usableSpace API 부재 → 사전 체크 불가, 복사 도중 OS 예외에 의존
+                val outStream: OutputStream = context.contentResolver.openOutputStream(uri)
+                    ?: throw IOException(
+                        "Cannot open output stream for URI: $uri. " +
+                                "Temporary file preserved at: ${tmp.absolutePath}"
+                    )
+
+                try {
+                    outStream.use { out ->
+                        FileInputStream(tmp).use { input ->
+                            input.copyTo(out)
+                            out.flush()
+                        }
+                    }
+                } catch (e: java.io.IOException) {
+                    throw IOException(
+                        "Failed to copy temporary file to URI: $uri. " +
+                                "Temporary file preserved at: ${tmp.absolutePath}",
+                        e
+                    )
+                }
+
+                copied = true
+            } finally {
+                // P4: 정상 시 즉시 삭제, 실패 시 보존
+                if (copied) {
+                    tmp.delete()
+                }
+            }
+        }
+    }
+
+    override suspend fun <T> readStream(path: String, reader: (InputStream) -> T): T {
         return withContext(Dispatchers.IO) {
             val file = File(path)
 
             if (!file.exists()) {
                 throw FileNotFoundException("File not found: $path")
             }
-
             if (!file.isFile) {
                 throw IOException("Path is not a file: $path")
             }
 
             try {
-                file.readBytes()
-            } catch (e: Exception) {
+                FileInputStream(file).use { input -> reader(input) }
+            } catch (e: FileNotFoundException) {
+                throw e
+            } catch (e: IOException) {
+                throw e
+            } catch (e: java.io.FileNotFoundException) {
+                throw FileNotFoundException("File not found: $path")
+            } catch (e: java.io.IOException) {
                 throw IOException("Failed to read file: $path", e)
             }
+            // reader 콜백 내부 도메인 예외 (DeserializationException 등)는 그대로 전파
         }
     }
 
-    override suspend fun writeFile(path: String, data: ByteArray) {
+    override suspend fun <T> readStream(uri: Uri, reader: (InputStream) -> T): T {
         return withContext(Dispatchers.IO) {
-            val file = File(path)
+            val inStream: InputStream = context.contentResolver.openInputStream(uri)
+                ?: throw IOException("Cannot open input stream for URI: $uri")
 
-            // 디렉터리 생성 (필요한 경우)
-            file.parentFile?.let { parent ->
-                if (!parent.exists()) {
-                    if (!parent.mkdirs()) {
-                        throw IOException("Failed to create parent directory: ${parent.absolutePath}")
-                    }
-                }
-            }
-
-            // 저장 공간 확인
-            val availableSpace = file.parentFile?.usableSpace ?: 0L
-            if (availableSpace < data.size) {
-                throw InsufficientStorageException(
-                    "Not enough storage space. Required: ${formatBytes(data.size.toLong())}, " +
-                            "Available: ${formatBytes(availableSpace)}"
-                )
-            }
-
-            // 파일 쓰기
             try {
-                file.writeBytes(data)
-            } catch (e: Exception) {
-                throw IOException("Failed to write file: $path", e)
+                inStream.use { input -> reader(input) }
+            } catch (e: IOException) {
+                throw e
+            } catch (e: java.io.IOException) {
+                throw IOException("Failed to read URI: $uri", e)
             }
+            // reader 콜백 내부 도메인 예외는 그대로 전파
         }
     }
 
@@ -113,7 +226,6 @@ class LocalFileManager(
             if (!file.exists()) {
                 throw FileNotFoundException("File not found: $path")
             }
-
             if (!file.isFile) {
                 throw IOException("Path is not a file: $path")
             }
@@ -122,6 +234,8 @@ class LocalFileManager(
                 if (!file.delete()) {
                     throw IOException("Failed to delete file: $path")
                 }
+            } catch (e: IOException) {
+                throw e
             } catch (e: Exception) {
                 throw IOException("Failed to delete file: $path", e)
             }
@@ -135,8 +249,40 @@ class LocalFileManager(
         }
     }
 
+    // ---------------------------------------------------------------------
+    // 내부 헬퍼
+    // ---------------------------------------------------------------------
+
     /**
-     * 기본 저장 디렉터리 경로 가져오기
+     * 임시 파일 디렉토리 경로.
+     *
+     * `cacheDir/dnote-tmp/`. 필요 시 mkdirs()를 자동 수행합니다.
+     *
+     * Android cache 디렉토리는 시스템이 디스크 부족 시 자동 정리하므로
+     * stale 파일에 대한 별도 정리 로직 없이도 안전합니다.
+     */
+    private fun tmpDir(): File {
+        val dir = File(context.cacheDir, "dnote-tmp")
+        if (!dir.exists()) {
+            dir.mkdirs()
+        }
+        return dir
+    }
+
+    /**
+     * UUID 기반 신규 tmp 파일 경로 (파일은 생성하지 않음).
+     *
+     * 동시 저장 시나리오에서 tmp 충돌을 방지합니다.
+     */
+    private fun newTmpFile(): File =
+        File(tmpDir(), "${UUID.randomUUID()}.tmp")
+
+    // ---------------------------------------------------------------------
+    // 보조 메서드 (인터페이스 외 노출)
+    // ---------------------------------------------------------------------
+
+    /**
+     * 기본 저장 디렉터리 경로 가져오기.
      *
      * UI에서 기본 저장 위치를 표시할 때 사용합니다.
      *
@@ -147,10 +293,12 @@ class LocalFileManager(
     }
 
     /**
-     * 기본 파일 이름 생성
+     * 기본 파일 이름 생성.
      *
      * 새 문서 생성 시 기본 파일 이름을 생성합니다.
      * 형식: document_YYYYMMDD_HHmmss.json
+     *
+     * 주의: `.json` 확장자는 DOCUNOTE-127에서 `.dnote`로 전환 예정.
      *
      * @return 생성된 파일 이름 (경로 제외)
      *
@@ -163,25 +311,19 @@ class LocalFileManager(
     }
 
     /**
-     * 절대 경로 생성
+     * 절대 경로 생성.
      *
      * 파일 이름을 기본 디렉터리의 절대 경로로 변환합니다.
      *
      * @param fileName 파일 이름 (경로 제외)
      * @return 절대 경로
-     *
-     * 예시:
-     * ```kotlin
-     * val path = fileManager.getAbsolutePath("document.json")
-     * // /storage/emulated/0/Android/data/.../files/Documents/Docunote/document.json
-     * ```
      */
     fun getAbsolutePath(fileName: String): String {
         return File(baseDir, fileName).absolutePath
     }
 
     /**
-     * 파일 크기 가져오기
+     * 파일 크기 가져오기.
      *
      * @param path 파일 경로
      * @return 파일 크기 (바이트)
@@ -198,7 +340,7 @@ class LocalFileManager(
     }
 
     /**
-     * 사용 가능한 저장 공간 가져오기
+     * 사용 가능한 저장 공간 가져오기.
      *
      * 기본 디렉터리의 사용 가능한 저장 공간을 반환합니다.
      *
@@ -209,7 +351,7 @@ class LocalFileManager(
     }
 
     /**
-     * 바이트 크기를 사람이 읽기 쉬운 형식으로 변환
+     * 바이트 크기를 사람이 읽기 쉬운 형식으로 변환.
      *
      * @param bytes 바이트 크기
      * @return 포맷된 문자열 (예: "1.5 MB")
