@@ -4,7 +4,7 @@ import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.repository.LocalDocumentRepository
 import com.starpiece.docunote.data.serializer.DocumentSerializer
-import com.starpiece.docunote.data.serializer.JsonDocumentSerializer
+import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
@@ -24,7 +24,7 @@ import org.koin.dsl.module
  *   ↑ 구현
  * LocalDocumentRepository
  *   ├── FileManager (Interface) ← LocalFileManager
- *   └── DocumentSerializer (Interface) ← JsonDocumentSerializer
+ *   └── DocumentSerializer (Interface) ← DnoteDocumentSerializer
  * ```
  *
  * 사용 예시:
@@ -51,10 +51,12 @@ val dataModule = module {
     /**
      * DocumentSerializer (Singleton)
      *
-     * JSON 직렬화/역직렬화를 담당합니다.
-     * 상태가 없으므로 Singleton으로 공유합니다.
+     * .dnote (ZIP 컨테이너) 직렬화/역직렬화를 담당합니다.
+     * 상태가 없으므로 Singleton으로 공유합니다 (ParentReferenceRestorer 도 stateless).
+     *
+     * DOCUNOTE-126: JsonDocumentSerializer → DnoteDocumentSerializer 전환 완료.
      */
-    single<DocumentSerializer> { JsonDocumentSerializer() }
+    single<DocumentSerializer> { DnoteDocumentSerializer() }
 
     /**
      * DocumentRepository (Singleton)

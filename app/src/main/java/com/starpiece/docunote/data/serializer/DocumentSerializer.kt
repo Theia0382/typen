@@ -15,8 +15,7 @@ import java.io.OutputStream
  * 메모리에 전체를 로드하지 않고 점진적으로 처리할 수 있습니다.
  *
  * 구현체:
- * - JsonDocumentSerializer: JSON 형식 (개발/디버깅, DOCUNOTE-126에서 제거 예정)
- * - DnoteDocumentSerializer: .dnote 형식 (Docunote 독자 ZIP 컨테이너, DOCUNOTE-126)
+ * - DnoteDocumentSerializer: .dnote 형식 (Docunote 독자 ZIP 컨테이너, 기본 직렬화기)
  *
  * Phase 3 추가 예정:
  * - DocxDocumentSerializer: .docx 형식 (ISO/IEC 29500 호환)
@@ -28,7 +27,7 @@ import java.io.OutputStream
  *   기본 동작 및 표준 Java I/O 관례와 일치합니다.
  *
  * @see Document
- * @see com.starpiece.docunote.data.serializer.JsonDocumentSerializer
+ * @see com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
  */
 interface DocumentSerializer {
 
