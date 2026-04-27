@@ -31,7 +31,7 @@ import java.util.UUID
  * Kotlin의 sealed interface는 같은 패키지 내에서만 구현할 수 있기 때문입니다.
  *
  * 좌표계: 모든 좌표는 EMU (English Metric Unit) 단위
- * 직렬화: @SerialName("ImageElement")으로 ParagraphElement 다형적 직렬화 자동 지원
+ * 직렬화: @SerialName("image")으로 ParagraphElement 다형적 직렬화 자동 지원
  * 이미지 데이터: Base64 인코딩 문자열로 인라인 저장 (Phase 1)
  *
  * @property id 요소 고유 ID (UUID)
@@ -48,7 +48,7 @@ import java.util.UUID
  * @see HandlePosition
  */
 @Serializable
-@SerialName("ImageElement")
+@SerialName("image")
 data class ImageElement(
     override val id: String = UUID.randomUUID().toString(),
     val imageData: String,

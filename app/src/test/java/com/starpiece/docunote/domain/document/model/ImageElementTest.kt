@@ -504,7 +504,9 @@ class ImageElementTest : BaseTest() {
 
         val json = Json.encodeToString<ParagraphElement>(image)
 
-        assertThat(json).contains("ImageElement")
+        // DOCUNOTE-128: ParagraphElement 하위 타입 SerialName 통일 - 소문자 짧은 이름 ("image").
+        // 기존 "ImageElement" 에서 변경됨 (v0.x 프리알파, 사용자 데이터 0건).
+        assertThat(json).contains("\"type\":\"image\"")
     }
 
     @Test

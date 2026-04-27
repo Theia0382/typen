@@ -2,6 +2,7 @@ package com.starpiece.docunote.domain.document.model
 
 import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.layout.model.PageSizePreset
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
@@ -111,22 +112,26 @@ enum class TextAlignment {
     /**
      * 왼쪽 정렬 (기본값)
      */
+    @SerialName("LEFT")
     LEFT,
 
     /**
      * 가운데 정렬
      */
+    @SerialName("CENTER")
     CENTER,
 
     /**
      * 오른쪽 정렬
      */
+    @SerialName("RIGHT")
     RIGHT,
 
     /**
      * 양쪽 정렬
      * MVP에서는 LEFT와 동일하게 동작하며 Phase 2에서 구현됩니다.
      */
+    @SerialName("JUSTIFY")
     JUSTIFY
 }
 
@@ -345,10 +350,12 @@ enum class PageOrientation {
      * 세로 방향 (Portrait)
      * MVP 기본값
      */
+    @SerialName("PORTRAIT")
     PORTRAIT,
 
     /**
      * 가로 방향 (Landscape)
      */
+    @SerialName("LANDSCAPE")
     LANDSCAPE
 }

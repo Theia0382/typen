@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.layout.model
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
@@ -34,21 +35,27 @@ enum class PageSizePreset(
     val heightMM: Float
 ) {
     /** A4 (210 x 297 mm) - ISO 216 국제 표준, 기본값 */
+    @SerialName("A4")
     A4("A4 (210 x 297 mm)", 11_906_000, 16_838_000, 210f, 297f),
 
     /** A5 (148 x 210 mm) - ISO 216, A4의 절반 */
+    @SerialName("A5")
     A5("A5 (148 x 210 mm)", 8_391_000, 11_906_000, 148f, 210f),
 
     /** B5 (176 x 250 mm) - ISO 216 */
+    @SerialName("B5")
     B5("B5 (176 x 250 mm)", 9_842_000, 13_919_000, 176f, 250f),
 
     /** US Letter (215.9 x 279.4 mm) - 북미 표준 */
+    @SerialName("LETTER")
     LETTER("Letter (216 x 279 mm)", 10_972_800, 14_198_400, 215.9f, 279.4f),
 
     /** US Legal (215.9 x 355.6 mm) - 북미 법률 문서 표준 */
+    @SerialName("LEGAL")
     LEGAL("Legal (216 x 356 mm)", 10_972_800, 18_288_000, 215.9f, 355.6f),
 
     /** 사용자 정의 - widthEMU/heightEMU는 사용하지 않음 (0으로 설정) */
+    @SerialName("CUSTOM")
     CUSTOM("사용자 정의", 0, 0, 0f, 0f);
 
     companion object {

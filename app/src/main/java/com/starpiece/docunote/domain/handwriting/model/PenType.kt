@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.handwriting.model
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
@@ -35,6 +36,7 @@ enum class PenType {
      * - 도형 그리기
      * - 서명
      */
+    @SerialName("PEN")
     PEN,
 
     /**
@@ -50,6 +52,7 @@ enum class PenType {
      * - 캘리그라피
      * - 예술적 스케치
      */
+    @SerialName("PRESSURE_PEN")
     PRESSURE_PEN,
 
     /**
@@ -66,6 +69,7 @@ enum class PenType {
      * - 중요 부분 마킹
      * - 색상 구분
      */
+    @SerialName("HIGHLIGHTER")
     HIGHLIGHTER,
 
     /**
@@ -82,6 +86,7 @@ enum class PenType {
      * - 손글씨 수정
      * - 개별 스트로크 제거
      */
+    @SerialName("ERASER")
     ERASER;
 
     /**

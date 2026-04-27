@@ -678,11 +678,15 @@ class DnoteDocumentSerializer private constructor(
          * - prettyPrint = false: 파일 크기 최적화 (디버깅보다 효율 우선)
          * - ignoreUnknownKeys = true: forward compat (필드 추가 시 reader 안전)
          * - encodeDefaults = true: 기본값 명시적 인코딩 (호환성 보장)
+         * - classDiscriminator = "type": ParagraphElement 다형적 직렬화의 discriminator 키 명시.
+         *   kotlinx.serialization 기본값과 동일하나, 자기문서화 + 라이브러리 기본값
+         *   변경에 대한 wire format 안정성 확보 목적으로 명시화 (DOCUNOTE-128).
          */
         fun createDefaultJson(): Json = Json {
             prettyPrint = false
             ignoreUnknownKeys = true
             encodeDefaults = true
+            classDiscriminator = "type"
         }
 
         /**

@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.shape.model
 
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
@@ -24,21 +25,27 @@ enum class ShapeType(
     val supportsText: Boolean
 ) {
     /** 직선 (두 끝점) */
+    @SerialName("LINE")
     LINE(minVertices = 2, isClosed = false, supportsText = false),
 
     /** 사각형 (대각선 두 꼭짓점) */
+    @SerialName("RECTANGLE")
     RECTANGLE(minVertices = 2, isClosed = true, supportsText = false),
 
     /** 타원 (바운딩 박스 두 꼭짓점) */
+    @SerialName("ELLIPSE")
     ELLIPSE(minVertices = 2, isClosed = true, supportsText = false),
 
     /** 화살표 (시작점 + 끝점) */
+    @SerialName("ARROW")
     ARROW(minVertices = 2, isClosed = false, supportsText = false),
 
     /** 다각형 (N개 꼭짓점) */
+    @SerialName("POLYGON")
     POLYGON(minVertices = 3, isClosed = true, supportsText = false),
 
     /** 텍스트 박스 (사각형 + 텍스트) */
+    @SerialName("TEXT_BOX")
     TEXT_BOX(minVertices = 2, isClosed = true, supportsText = true);
 
     /**
