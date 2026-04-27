@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.layout.model
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
@@ -42,26 +43,37 @@ enum class HandlePosition(
     val deltaYSign: Int
 ) {
     /** 좌상단 */
+    @SerialName("TOP_LEFT")
     TOP_LEFT(deltaXSign = -1, deltaYSign = -1),
     /** 상단 중앙 */
+    @SerialName("TOP_CENTER")
     TOP_CENTER(deltaXSign = 0, deltaYSign = -1),
     /** 우상단 */
+    @SerialName("TOP_RIGHT")
     TOP_RIGHT(deltaXSign = 1, deltaYSign = -1),
     /** 좌측 중앙 */
+    @SerialName("MIDDLE_LEFT")
     MIDDLE_LEFT(deltaXSign = -1, deltaYSign = 0),
     /** 우측 중앙 */
+    @SerialName("MIDDLE_RIGHT")
     MIDDLE_RIGHT(deltaXSign = 1, deltaYSign = 0),
     /** 좌하단 */
+    @SerialName("BOTTOM_LEFT")
     BOTTOM_LEFT(deltaXSign = -1, deltaYSign = 1),
     /** 하단 중앙 */
+    @SerialName("BOTTOM_CENTER")
     BOTTOM_CENTER(deltaXSign = 0, deltaYSign = 1),
     /** 우하단 */
+    @SerialName("BOTTOM_RIGHT")
     BOTTOM_RIGHT(deltaXSign = 1, deltaYSign = 1),
     /** 회전 핸들 (바운딩 박스 상단 위) */
+    @SerialName("ROTATION")
     ROTATION(deltaXSign = 0, deltaYSign = 0),
     /** 선형 도형 시작점 핸들 */
+    @SerialName("LINE_START")
     LINE_START(deltaXSign = 0, deltaYSign = 0),
     /** 선형 도형 끝점 핸들 */
+    @SerialName("LINE_END")
     LINE_END(deltaXSign = 0, deltaYSign = 0);
 
     /**

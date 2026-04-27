@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.handwriting.model
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
@@ -43,6 +44,7 @@ enum class EraserMode {
      * - 잘못 그린 도형 삭제
      * - 손글씨 수정
      */
+    @SerialName("STROKE_GROUP")
     STROKE_GROUP,
 
     /**
@@ -67,5 +69,6 @@ enum class EraserMode {
      *
      * Phase 3+ 예정 (현재 미구현)
      */
+    @SerialName("PARTIAL")
     PARTIAL
 }

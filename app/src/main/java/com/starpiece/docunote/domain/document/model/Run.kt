@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.document.model
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import java.util.UUID
@@ -35,6 +36,7 @@ import java.util.UUID
  * @see <a href="https://docs.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.run">Office Open XML w:r</a>
  */
 @Serializable
+@SerialName("run")
 data class Run(
     override val id: String = UUID.randomUUID().toString(),
     var text: String = "",

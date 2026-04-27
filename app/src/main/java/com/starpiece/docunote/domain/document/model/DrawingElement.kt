@@ -2,6 +2,7 @@ package com.starpiece.docunote.domain.document.model
 
 import com.starpiece.docunote.domain.handwriting.model.Stroke
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.util.UUID
@@ -27,9 +28,10 @@ import java.util.UUID
  * @property bounds 바운딩 박스 (EMU 좌표계)
  */
 @Serializable
+@SerialName("drawing")
 data class DrawingElement(
     override val id: String = UUID.randomUUID().toString(),
-    @kotlinx.serialization.SerialName("strokes")
+    @SerialName("strokes")
     private val _strokes: MutableList<Stroke> = mutableListOf(),
     var bounds: RectEMU = RectEMU.empty()
 ) : ParagraphElement {

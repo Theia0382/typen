@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.layout.model
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
@@ -33,6 +34,7 @@ enum class MarginPreset(
     val descriptionMM: String
 ) {
     /** 보통: 사방 40mm (1,440,000 EMU) - 기본값, 기존 PageSettings 기본값과 동일 */
+    @SerialName("NORMAL")
     NORMAL(
         "보통",
         1_440_000, 1_440_000, 1_440_000, 1_440_000,
@@ -40,6 +42,7 @@ enum class MarginPreset(
     ),
 
     /** 좁게: 사방 12.7mm (0.5 inch = 457,200 EMU) */
+    @SerialName("NARROW")
     NARROW(
         "좁게",
         457_200, 457_200, 457_200, 457_200,
@@ -47,6 +50,7 @@ enum class MarginPreset(
     ),
 
     /** 넓게: 상하 40mm, 좌우 38.1mm (좌우 1.5 inch = 1,371,600 EMU) */
+    @SerialName("WIDE")
     WIDE(
         "넓게",
         1_440_000, 1_440_000, 1_371_600, 1_371_600,
@@ -54,6 +58,7 @@ enum class MarginPreset(
     ),
 
     /** 사용자 정의 - EMU 값은 사용하지 않음 (0으로 설정) */
+    @SerialName("CUSTOM")
     CUSTOM(
         "사용자 정의",
         0, 0, 0, 0,

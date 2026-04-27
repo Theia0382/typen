@@ -34,7 +34,7 @@ import java.util.UUID
  * Shape 관련 보조 타입(ShapeType, ShapeGeometry 등)은 domain.shape.model에 위치합니다.
  *
  * 좌표계: 모든 좌표는 EMU (English Metric Unit) 단위
- * 직렬화: @SerialName("ShapeElement")으로 ParagraphElement 다형적 직렬화 자동 지원
+ * 직렬화: @SerialName("shape")으로 ParagraphElement 다형적 직렬화 자동 지원
  *
  * @property id 요소 고유 ID (UUID)
  * @property shapeType 도형 타입
@@ -51,7 +51,7 @@ import java.util.UUID
  * @see ElementTransform
  */
 @Serializable
-@SerialName("ShapeElement")
+@SerialName("shape")
 data class ShapeElement(
     override val id: String = UUID.randomUUID().toString(),
     val shapeType: ShapeType,

@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.shape.model
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
@@ -10,10 +11,13 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class LineCap {
     /** 끝이 잘린 형태 (기본) */
+    @SerialName("BUTT")
     BUTT,
     /** 둥근 끝 */
+    @SerialName("ROUND")
     ROUND,
     /** 사각형 끝 (선 두께만큼 연장) */
+    @SerialName("SQUARE")
     SQUARE
 }
 
@@ -25,10 +29,13 @@ enum class LineCap {
 @Serializable
 enum class LineJoin {
     /** 뾰족한 연결 */
+    @SerialName("MITER")
     MITER,
     /** 둥근 연결 */
+    @SerialName("ROUND")
     ROUND,
     /** 잘린 연결 */
+    @SerialName("BEVEL")
     BEVEL
 }
 
@@ -40,12 +47,16 @@ enum class LineJoin {
 @Serializable
 enum class LineDash {
     /** 실선 */
+    @SerialName("SOLID")
     SOLID,
     /** 파선 */
+    @SerialName("DASH")
     DASH,
     /** 점선 */
+    @SerialName("DOT")
     DOT,
     /** 파선-점선 혼합 */
+    @SerialName("DASH_DOT")
     DASH_DOT;
 
     /**
@@ -75,8 +86,10 @@ enum class LineDash {
 @Serializable
 enum class FillType {
     /** 채우기 없음 */
+    @SerialName("NONE")
     NONE,
     /** 단색 채우기 */
+    @SerialName("SOLID")
     SOLID
 }
 
