@@ -3,6 +3,7 @@ package com.starpiece.docunote.data.file
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
+import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.exception.InsufficientStorageException
 import com.starpiece.docunote.domain.exception.IOException
@@ -296,18 +297,19 @@ class LocalFileManager(
      * 기본 파일 이름 생성.
      *
      * 새 문서 생성 시 기본 파일 이름을 생성합니다.
-     * 형식: document_YYYYMMDD_HHmmss.json
+     * 형식: docunote_YYYYMMDD_HHmmss.dnote
      *
-     * 주의: `.json` 확장자는 DOCUNOTE-127에서 `.dnote`로 전환 예정.
+     * Prefix 와 확장자를 [com.starpiece.docunote.presentation.view.EditorActivity.generateDefaultFileName]
+     * 와 통일하여 단일 진실 공급원(SSoT)을 유지합니다 (DRY, DOCUNOTE-127).
      *
      * @return 생성된 파일 이름 (경로 제외)
      *
-     * 예시: "document_20251007_143000.json"
+     * 예시: "docunote_20260427_143000.dnote"
      */
     fun generateDefaultFileName(): String {
         val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
             .format(Date())
-        return "document_$timestamp.json"
+        return "docunote_$timestamp${DnoteFormat.EXTENSION_WITH_DOT}"
     }
 
     /**
