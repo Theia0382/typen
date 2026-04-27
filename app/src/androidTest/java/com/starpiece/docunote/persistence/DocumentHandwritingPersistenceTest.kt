@@ -2,7 +2,7 @@ package com.starpiece.docunote.persistence
 
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.starpiece.docunote.data.serializer.JsonDocumentSerializer
+import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.document.model.Paragraph
@@ -42,7 +42,23 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class DocumentHandwritingPersistenceTest {
 
-    private val serializer = JsonDocumentSerializer()
+    // DOCUNOTE-126: JsonDocumentSerializer → DnoteDocumentSerializer 마이그레이션
+    private val serializer = DnoteDocumentSerializer()
+
+    /**
+     * Document 라운드트립 헬퍼 (Stream API).
+     *
+     * .dnote 는 ZIP 바이너리이므로 String 표현이 무의미합니다 (DnoteDocumentSerializer 는
+     * serializeToString/deserializeFromString 디버그 메서드를 제공하지 않음). 따라서 본
+     * 테스트는 ByteArrayOutputStream/ByteArrayInputStream 을 통한 Stream API 헬퍼로
+     * 라운드트립을 수행합니다.
+     */
+    private fun roundTrip(document: Document): Document {
+        val baos = java.io.ByteArrayOutputStream()
+        serializer.serialize(document, baos)
+        val bytes = baos.toByteArray()
+        return serializer.deserialize(java.io.ByteArrayInputStream(bytes))
+    }
 
     /**
      * Test: Single DrawingElement 저장 및 로드
@@ -83,9 +99,8 @@ class DocumentHandwritingPersistenceTest {
             addSection(section)
         }
 
-        // When: Serialize and deserialize
-        val json = serializer.serializeToString(originalDocument)
-        val restoredDocument = serializer.deserializeFromString(json)
+        // When: Serialize and deserialize (.dnote ZIP 컨테이너 라운드트립)
+        val restoredDocument = roundTrip(originalDocument)
 
         // Then: Verify document structure
         assertEquals(
@@ -227,9 +242,8 @@ class DocumentHandwritingPersistenceTest {
             addSection(section)
         }
 
-        // When: Serialize and deserialize
-        val json = serializer.serializeToString(originalDocument)
-        val restoredDocument = serializer.deserializeFromString(json)
+        // When: Serialize and deserialize (.dnote ZIP 컨테이너 라운드트립)
+        val restoredDocument = roundTrip(originalDocument)
 
         // Then: Verify document structure
         assertEquals("Should have 1 section", 1, restoredDocument.sections.size)

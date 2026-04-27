@@ -442,6 +442,7 @@ val viewModelModule = module {
             documentRepository = get(),  // DocumentRepository from DataModule
             layoutEngine = layoutEngine,
             onDocumentChanged = onDocumentChanged,
+            serializer = get(),  // DOCUNOTE-126: DocumentSerializer (DnoteDocumentSerializer) DI 명시 주입
             fileManager = get()  // DOCUNOTE-125: FileManager from DataModule (SAF Atomic Write)
         )
     }
@@ -627,6 +628,7 @@ val viewModelModule = module {
             documentRepository = get(),  // DocumentRepository from DataModule
             layoutEngine = deps.layoutEngine,
             onDocumentChanged = onDocumentChanged,
+            serializer = get(),  // DOCUNOTE-126: DocumentSerializer (DnoteDocumentSerializer) DI 명시 주입
             fileManager = get()  // DOCUNOTE-125: FileManager from DataModule (SAF Atomic Write)
         )
     }

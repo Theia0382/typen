@@ -25,13 +25,10 @@ import com.starpiece.docunote.domain.exception.DeserializationException
  * - Reflection [java.lang.reflect.Field] 는 lazy 캐싱 (반복 호출 시 오버헤드 최소화)
  * - 본 클래스는 stateless (instance state 없음) 이므로 단일 인스턴스 재사용 안전
  *
- * 본 이슈에서는 [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer]
- * 에서만 사용하며, [com.starpiece.docunote.data.serializer.JsonDocumentSerializer]
- * 의 동일 로직 통합은 DOCUNOTE-126에서 처리합니다.
+ * [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer] 의 단일 SSoT
+ * (DOCUNOTE-126 에서 JsonDocumentSerializer 삭제로 양방향 참조 복원 로직 통합 완료).
  *
  * Phase 4 계획: 도메인에 setter 추가하여 Reflection 제거.
- *
- * @see com.starpiece.docunote.data.serializer.JsonDocumentSerializer Reflection 패턴 원본
  */
 internal class ParentReferenceRestorer {
 

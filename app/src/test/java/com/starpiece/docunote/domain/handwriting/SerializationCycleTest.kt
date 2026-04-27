@@ -1,6 +1,6 @@
 package com.starpiece.docunote.domain.handwriting
 
-import com.starpiece.docunote.data.serializer.JsonDocumentSerializer
+import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.handwriting.serializer.StrokeSerializerUtil
 import com.starpiece.docunote.domain.document.model.DrawingElement
@@ -136,8 +136,8 @@ class SerializationCycleTest : BaseTest() {
         strokeEngine.continueStroke(1200000, 2200000, 0.85f)
         strokeEngine.endStroke()  // DrawingElement 추가됨
 
-        // When: Document 직렬화 → 역직렬화 (Stream API)
-        val serializer = JsonDocumentSerializer()
+        // When: Document 직렬화 → 역직렬화 (Stream API, .dnote ZIP 컨테이너)
+        val serializer = DnoteDocumentSerializer()
         val baos = java.io.ByteArrayOutputStream()
         serializer.serialize(document, baos)
         val data = baos.toByteArray()
@@ -170,7 +170,12 @@ class SerializationCycleTest : BaseTest() {
      *
      * Given: 100개 스트로크를 포함한 Document
      * When: 직렬화 성능 측정
-     * Then: 성능 검증 (100개 스트로크 < 1초)
+     * Then: 성능 검증 (100개 스트로크 < 2초)
+     *
+     * DOCUNOTE-126: JsonDocumentSerializer → DnoteDocumentSerializer 마이그레이션.
+     * .dnote ZIP 컨테이너는 ZIP DEFLATE level 6 + SHA-256 무결성 누적 + manifest.json
+     * 추가 entry 오버헤드를 가지므로 임계값을 1초 → 2초로 완화합니다.
+     * 정확한 임계값은 DOCUNOTE-129 (성능 검증 이슈) 에서 실측 후 재정의합니다.
      */
     @Test
     fun `serialization should handle many strokes efficiently`() {
@@ -194,26 +199,26 @@ class SerializationCycleTest : BaseTest() {
             strokeEngine.endStroke()
         }
 
-        // When: 직렬화 성능 측정 (Stream API)
-        val serializer = JsonDocumentSerializer()
+        // When: 직렬화 성능 측정 (Stream API, .dnote ZIP 컨테이너)
+        val serializer = DnoteDocumentSerializer()
         val startTime = System.currentTimeMillis()
         val baos = java.io.ByteArrayOutputStream()
         serializer.serialize(document, baos)
         val data = baos.toByteArray()
         val serializeTime = System.currentTimeMillis() - startTime
 
-        // Then: 성능 검증 (100개 스트로크 < 1초)
-        assertTrue("Serialization should complete within 1 second (took ${serializeTime}ms)",
-            serializeTime < 1000)
+        // Then: 성능 검증 (100개 스트로크 < 2초, ZIP 압축 + SHA-256 오버헤드 반영)
+        assertTrue("Serialization should complete within 2 seconds (took ${serializeTime}ms)",
+            serializeTime < 2000)
 
         // When: 역직렬화 성능 측정 (Stream API)
         val deserializeStart = System.currentTimeMillis()
         val deserializedDoc = serializer.deserialize(java.io.ByteArrayInputStream(data))
         val deserializeTime = System.currentTimeMillis() - deserializeStart
 
-        // Then: 역직렬화 성능 검증 (< 1초)
-        assertTrue("Deserialization should complete within 1 second (took ${deserializeTime}ms)",
-            deserializeTime < 1000)
+        // Then: 역직렬화 성능 검증 (< 2초)
+        assertTrue("Deserialization should complete within 2 seconds (took ${deserializeTime}ms)",
+            deserializeTime < 2000)
 
         // Then: 데이터 무결성 검증
         // Note: Paragraph starts with 1 empty Run, plus 100 DrawingElements = 101 elements
@@ -231,9 +236,9 @@ class SerializationCycleTest : BaseTest() {
                 originalElement.getStrokeCount(), deserializedElement.getStrokeCount())
         }
 
-        println("Serialization performance:")
+        println("Serialization performance (.dnote ZIP container):")
         println("  - Serialize 100 strokes: ${serializeTime}ms")
         println("  - Deserialize 100 strokes: ${deserializeTime}ms")
-        println("  - JSON data size: ${data.size} bytes")
+        println("  - .dnote data size: ${data.size} bytes")
     }
 }

@@ -5,7 +5,6 @@ import android.net.Uri
 import android.util.Log
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.serializer.DocumentSerializer
-import com.starpiece.docunote.data.serializer.JsonDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.editor.TextEditorEngine
@@ -42,7 +41,7 @@ import java.io.IOException
  *
  * # P1.5: DocumentSerializer 의존성 주입 추가 (DOCUNOTE-64)
  * - Clean Architecture 원칙 준수 (DIP)
- * - 테스트 가능성 향상 (TestJsonDocumentSerializer 주입)
+ * - 테스트 가능성 향상 (Mock DocumentSerializer 주입)
  * - 향후 .docx serializer 교체 시 확장 용이
  *
  * # DOCUNOTE-125: FileManager 의존성 추가, ContentResolver 직접 호출 제거
@@ -54,7 +53,7 @@ import java.io.IOException
  * @property documentRepository 문서 저장소
  * @property layoutEngine 레이아웃 엔진
  * @property onDocumentChanged 문서 변경 콜백
- * @property serializer Document 직렬화/역직렬화 담당 (P1.5: 기본값 JsonDocumentSerializer)
+ * @property serializer Document 직렬화/역직렬화 담당 (DOCUNOTE-126: DI 강제, default 값 제거)
  * @property fileManager 파일 시스템 Stream 매니저 (DOCUNOTE-125)
  */
 class DocumentManager(
@@ -62,7 +61,7 @@ class DocumentManager(
     private val documentRepository: DocumentRepository,
     private val layoutEngine: LayoutEngine,
     private val onDocumentChanged: (Document) -> Unit,
-    private val serializer: DocumentSerializer = JsonDocumentSerializer(),
+    private val serializer: DocumentSerializer,  // DOCUNOTE-126: default 값 제거 (DI 강제)
     private val fileManager: FileManager
 ) {
     companion object {
