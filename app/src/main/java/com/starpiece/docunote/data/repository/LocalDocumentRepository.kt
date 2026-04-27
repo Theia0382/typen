@@ -17,32 +17,33 @@ import kotlinx.coroutines.withContext
  * DocumentRepository 로컬 구현
  *
  * Android 로컬 파일 시스템을 사용한 문서 저장소 구현입니다.
- * FileManager와 DocumentSerializer를 조합하여 문서 CRUD를 제공합니다.
+ * FileManager의 Stream API를 직접 사용하여 ByteArray 중간 적재 없이 atomic write/read를 수행합니다.
  *
- * MVP Phase 1 기능:
+ * # MVP Phase 1 기능
  * - JSON 기반 단순 구현
  * - 메모리 내 단일 문서 관리
  * - 기본 CRUD 연산
  *
- * Phase 2 추가:
+ * # DOCUNOTE-125: Stream API 직접 사용 + Atomic Write
+ *
+ * - DOCUNOTE-122에서 도입한 ByteArrayInputStream/OutputStream 임시 어댑터 4곳을 모두 제거
+ * - FileManager.writeAtomic / readStream 콜백 API 직접 호출
+ * - 효과:
+ *   - Atomic write 자동 적용 (사용자 데이터 보호)
+ *   - ByteArray 중간 단계 제거 → 메모리 효과 회복 (큰 .dnote 파일 안전)
+ *
+ * # Phase 2 추가
  * - .docx 형식 지원
  * - 문서 캐싱 (메모리 최적화)
  * - 자동 저장 (Auto-save)
  * - 문서 목록 관리
  *
- * Phase 3 추가:
+ * # Phase 3 추가
  * - 여러 문서 동시 관리
  * - 버전 히스토리
  * - 클라우드 동기화
  *
- * 의존성 주입:
- * ```kotlin
- * val fileManager = LocalFileManager(context)
- * val serializer = JsonDocumentSerializer()
- * val repository = LocalDocumentRepository(fileManager, serializer)
- * ```
- *
- * @param fileManager 파일 시스템 관리자
+ * @param fileManager 파일 시스템 관리자 (Stream API)
  * @param serializer 문서 직렬화기
  */
 class LocalDocumentRepository(
@@ -51,7 +52,7 @@ class LocalDocumentRepository(
 ) : DocumentRepository {
 
     /**
-     * 새 문서 생성
+     * 새 문서 생성.
      *
      * 기본 구조를 가진 빈 문서를 생성합니다.
      * Document.createEmpty()를 사용하여 최소 유효 구조를 보장합니다.
@@ -71,20 +72,16 @@ class LocalDocumentRepository(
     }
 
     /**
-     * 파일에서 문서 로드
+     * 파일에서 문서 로드.
      *
      * 지정된 경로의 파일을 읽어 Document 객체로 역직렬화합니다.
      * 역직렬화 후 문서 검증을 수행하여 무결성을 보장합니다.
      *
      * 로드 과정:
      * 1. 파일 존재 확인
-     * 2. 파일 읽기 (바이트 배열)
-     * 3. 역직렬화 (ByteArrayInputStream으로 어댑팅하여 Stream API 호출)
-     * 4. 문서 검증 (validate())
-     * 5. Document 객체 반환
-     *
-     * 본 시점에서는 FileManager가 ByteArray API만 지원하므로 ByteArrayInputStream으로
-     * 임시 어댑팅합니다 (DOCUNOTE-125 FileManager Stream API 완료 시 제거).
+     * 2. FileManager.readStream으로 Stream 직접 역직렬화 (ByteArray 적재 없음)
+     * 3. 문서 검증 (validate())
+     * 4. Document 객체 반환
      *
      * @param path 문서 파일 절대 경로
      * @return 로드된 Document 객체
@@ -101,27 +98,27 @@ class LocalDocumentRepository(
                     throw FileNotFoundException("Document not found: $path")
                 }
 
-                // 2. 파일 읽기
-                val data = fileManager.readFile(path)
-
-                // 3. 역직렬화 (임시 어댑터: ByteArray → InputStream)
-                // DOCUNOTE-125 완료 시 제거 예정 (FileManager Stream 지원 시 직접 Stream 전달)
+                // 2. Stream 직접 역직렬화 (DOCUNOTE-125: ByteArray 어댑터 제거)
                 val document = try {
-                    java.io.ByteArrayInputStream(data).use { input ->
+                    fileManager.readStream(path) { input ->
                         serializer.deserialize(input)
                     }
                 } catch (e: DeserializationException) {
+                    throw e
+                } catch (e: FileNotFoundException) {
+                    throw e
+                } catch (e: IOException) {
                     throw e
                 } catch (e: Exception) {
                     throw DeserializationException("Failed to deserialize document: $path", e)
                 }
 
-                // 4. 검증
+                // 3. 검증
                 if (!document.validate()) {
                     throw InvalidDocumentException("Document validation failed: $path")
                 }
 
-                // 5. 반환
+                // 4. 반환
                 document
 
             } catch (e: Exception) {
@@ -138,17 +135,17 @@ class LocalDocumentRepository(
     }
 
     /**
-     * 문서를 파일로 저장
+     * 문서를 파일로 저장.
      *
      * Document 객체를 검증한 후 직렬화하여 파일에 저장합니다.
      *
      * 저장 과정:
      * 1. 문서 검증 (validate())
-     * 2. 직렬화 (ByteArrayOutputStream으로 어댑팅하여 Stream API 호출)
-     * 3. 파일 쓰기
+     * 2. FileManager.writeAtomic으로 Stream 직접 직렬화 + Atomic Write (ByteArray 적재 없음)
      *
-     * 본 시점에서는 FileManager가 ByteArray API만 지원하므로 ByteArrayOutputStream으로
-     * 임시 어댑팅합니다 (DOCUNOTE-125 FileManager Stream API 완료 시 제거).
+     * Atomic Write 정책 (DOCUNOTE-125):
+     * - cache tmp 파일에 직렬화 후 사용자 path로 복사
+     * - 직렬화 도중 실패 시 사용자 파일 미변경 (사용자 데이터 보호)
      *
      * @param document 저장할 Document 객체
      * @param path 저장 경로 (절대 경로)
@@ -169,21 +166,20 @@ class LocalDocumentRepository(
                     )
                 }
 
-                // 2. 직렬화 (임시 어댑터: OutputStream → ByteArray)
-                // DOCUNOTE-125 완료 시 제거 예정 (FileManager Stream 지원 시 직접 Stream 전달)
-                val data = try {
-                    java.io.ByteArrayOutputStream().use { output ->
+                // 2. Stream 직접 직렬화 + Atomic Write (DOCUNOTE-125: ByteArray 어댑터 제거)
+                try {
+                    fileManager.writeAtomic(path) { output ->
                         serializer.serialize(document, output)
-                        output.toByteArray()
                     }
                 } catch (e: SerializationException) {
+                    throw e
+                } catch (e: InsufficientStorageException) {
+                    throw e
+                } catch (e: IOException) {
                     throw e
                 } catch (e: Exception) {
                     throw SerializationException("Failed to serialize document: ${document.id}", e)
                 }
-
-                // 3. 파일 쓰기
-                fileManager.writeFile(path, data)
 
             } catch (e: Exception) {
                 // 예외 타입별 처리
@@ -199,7 +195,7 @@ class LocalDocumentRepository(
     }
 
     /**
-     * 문서 파일 삭제
+     * 문서 파일 삭제.
      *
      * 지정된 경로의 문서 파일을 삭제합니다.
      * 파일이 존재하지 않으면 FileNotFoundException을 발생시킵니다.
@@ -233,10 +229,9 @@ class LocalDocumentRepository(
     }
 
     /**
-     * 문서 존재 여부 확인 (추가 유틸리티)
+     * 문서 존재 여부 확인 (추가 유틸리티).
      *
      * 지정된 경로에 문서 파일이 존재하는지 확인합니다.
-     * MVP Phase 1에는 포함되지 않지만 유용한 헬퍼 메서드입니다.
      *
      * @param path 확인할 파일 경로
      * @return 파일이 존재하면 true

@@ -3,12 +3,14 @@ package com.starpiece.docunote.application.manager
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.serializer.DocumentSerializer
 import com.starpiece.docunote.data.serializer.JsonDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.editor.TextEditorEngineImpl
+import com.starpiece.docunote.domain.exception.IOException as DomainIOException
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.application.viewstate.DocumentViewState
 import com.starpiece.docunote.application.viewstate.SavingState
@@ -27,8 +29,8 @@ import java.io.IOException
  *
  * 책임:
  * - 새 문서 생성
- * - 파일 경로 기반 문서 저장/불러오기
- * - URI 기반 문서 저장/불러오기 (SAF 지원)
+ * - 파일 경로 기반 문서 저장/불러오기 (DocumentRepository 위임)
+ * - URI 기반 문서 저장/불러오기 (FileManager 위임 — DOCUNOTE-125)
  * - TextEditorEngine 및 LayoutEngine과의 연동
  *
  * 분리된 함수:
@@ -38,23 +40,30 @@ import java.io.IOException
  * - saveDocumentToUri(uri, context)
  * - loadDocumentFromUri(uri, context)
  *
- * P1.5: DocumentSerializer 의존성 주입 추가 (DOCUNOTE-64)
+ * # P1.5: DocumentSerializer 의존성 주입 추가 (DOCUNOTE-64)
  * - Clean Architecture 원칙 준수 (DIP)
  * - 테스트 가능성 향상 (TestJsonDocumentSerializer 주입)
  * - 향후 .docx serializer 교체 시 확장 용이
+ *
+ * # DOCUNOTE-125: FileManager 의존성 추가, ContentResolver 직접 호출 제거
+ * - URI 메서드의 atomic write 자동 적용 (사용자 데이터 보호)
+ * - SRP 강화: ContentResolver (Android API) 직접 의존 제거
+ * - `context` 매개변수는 호환 유지 (DOCUNOTE-126에서 정리 예정)
  *
  * @property textEditorEngine 텍스트 편집 엔진
  * @property documentRepository 문서 저장소
  * @property layoutEngine 레이아웃 엔진
  * @property onDocumentChanged 문서 변경 콜백
  * @property serializer Document 직렬화/역직렬화 담당 (P1.5: 기본값 JsonDocumentSerializer)
+ * @property fileManager 파일 시스템 Stream 매니저 (DOCUNOTE-125)
  */
 class DocumentManager(
     private val textEditorEngine: TextEditorEngine,
     private val documentRepository: DocumentRepository,
     private val layoutEngine: LayoutEngine,
     private val onDocumentChanged: (Document) -> Unit,
-    private val serializer: DocumentSerializer = JsonDocumentSerializer()
+    private val serializer: DocumentSerializer = JsonDocumentSerializer(),
+    private val fileManager: FileManager
 ) {
     companion object {
         private const val TAG = "DocumentManager"
@@ -205,13 +214,16 @@ class DocumentManager(
     }
 
     /**
-     * URI를 통해 문서 저장 (SAF 지원)
+     * URI를 통해 문서 저장 (SAF 지원).
      *
      * Storage Access Framework를 통해 사용자가 선택한 위치에 문서를 저장합니다.
-     * URI를 ContentResolver를 통해 OutputStream으로 변환하여 저장합니다.
+     *
+     * # DOCUNOTE-125: FileManager 위임으로 atomic write 자동 적용
+     * - 기존: ContentResolver.openOutputStream 직접 호출 → 부분 쓰기 위험
+     * - 변경: FileManager.writeAtomic(uri) { ... } → cache tmp + 복사 패턴
      *
      * @param uri 저장 위치 URI (SAF CREATE_DOCUMENT 결과)
-     * @param context Context (ContentResolver 접근용)
+     * @param context Context (호환 유지용; FileManager가 자체 Context 보유하므로 미사용 — DOCUNOTE-126에서 제거 예정)
      * @return Result<Unit> 성공/실패 결과
      *
      * 사용 예시:
@@ -225,6 +237,7 @@ class DocumentManager(
      * }
      * ```
      */
+    @Suppress("UNUSED_PARAMETER")
     suspend fun saveDocumentToUri(uri: Uri, context: Context): Result<Unit> {
         return withContext(Dispatchers.IO) {
             _documentState.value = _documentState.value.copy(savingState = SavingState.Saving)
@@ -237,12 +250,11 @@ class DocumentManager(
                     throw IllegalStateException("Cannot save invalid document")
                 }
 
-                // ContentResolver를 통해 URI에 쓰기
-                // Stream API 직접 사용 (ByteArray 중간 생성 제거)
-                // outputStream은 use 블록이 close, Serializer는 close 안 함 (인터페이스 계약)
-                context.contentResolver.openOutputStream(uri)?.use { outputStream ->
+                // FileManager.writeAtomic 위임 (DOCUNOTE-125: ContentResolver 직접 호출 제거)
+                // tmp 파일에 직렬화 후 URI로 복사 → 사용자 데이터 보호
+                fileManager.writeAtomic(uri) { outputStream ->
                     serializer.serialize(document, outputStream)
-                } ?: throw IOException("Failed to open output stream for URI: $uri")
+                }
 
                 _documentState.value = _documentState.value.copy(
                     savingState = SavingState.Idle,
@@ -256,6 +268,12 @@ class DocumentManager(
                     savingState = SavingState.Error(e.message ?: "Invalid document")
                 )
                 Log.e(TAG, "Invalid document: ${e.message}", e)
+                Result.failure(e)
+            } catch (e: DomainIOException) {
+                _documentState.value = _documentState.value.copy(
+                    savingState = SavingState.Error(e.message ?: "IO error")
+                )
+                Log.e(TAG, "IO error: ${e.message}", e)
                 Result.failure(e)
             } catch (e: IOException) {
                 _documentState.value = _documentState.value.copy(
@@ -280,13 +298,16 @@ class DocumentManager(
     }
 
     /**
-     * URI를 통해 문서 불러오기 (SAF 지원)
+     * URI를 통해 문서 불러오기 (SAF 지원).
      *
      * Storage Access Framework를 통해 사용자가 선택한 파일을 불러옵니다.
-     * URI를 ContentResolver를 통해 InputStream으로 변환하여 읽습니다.
+     *
+     * # DOCUNOTE-125: FileManager 위임으로 ContentResolver 의존 제거
+     * - 기존: ContentResolver.openInputStream 직접 호출
+     * - 변경: FileManager.readStream(uri) { ... } → 자원 close 책임 봉인
      *
      * @param uri 불러올 파일 URI (SAF OPEN_DOCUMENT 결과)
-     * @param context Context (ContentResolver 접근용)
+     * @param context Context (호환 유지용; FileManager가 자체 Context 보유하므로 미사용 — DOCUNOTE-126에서 제거 예정)
      * @return Result<Document> 불러온 Document 또는 에러
      *
      * 사용 예시:
@@ -300,15 +321,14 @@ class DocumentManager(
      * }
      * ```
      */
+    @Suppress("UNUSED_PARAMETER")
     suspend fun loadDocumentFromUri(uri: Uri, context: Context): Result<Document> {
         return withContext(Dispatchers.IO) {
             try {
-                // ContentResolver를 통해 URI에서 읽기
-                // Stream API 직접 사용 (inputStream.readBytes() 제거 → 큰 파일 메모리 안전)
-                // inputStream은 use 블록이 close, Serializer는 close 안 함 (인터페이스 계약)
-                val document = context.contentResolver.openInputStream(uri)?.use { inputStream ->
+                // FileManager.readStream 위임 (DOCUNOTE-125: ContentResolver 직접 호출 제거)
+                val document = fileManager.readStream(uri) { inputStream ->
                     serializer.deserialize(inputStream)
-                } ?: throw IOException("Failed to open input stream for URI: $uri")
+                }
 
                 // 문서 검증
                 if (!document.validate()) {
@@ -332,6 +352,9 @@ class DocumentManager(
                 Result.failure(e)
             } catch (e: IllegalStateException) {
                 Log.e(TAG, "Invalid document: ${e.message}", e)
+                Result.failure(e)
+            } catch (e: DomainIOException) {
+                Log.e(TAG, "IO error: ${e.message}", e)
                 Result.failure(e)
             } catch (e: IOException) {
                 Log.e(TAG, "IO error: ${e.message}", e)
