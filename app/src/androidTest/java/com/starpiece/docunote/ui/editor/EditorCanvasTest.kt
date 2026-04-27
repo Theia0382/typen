@@ -20,7 +20,7 @@ import com.starpiece.docunote.application.viewmodel.RenderingViewModel
 import com.starpiece.docunote.application.viewmodel.TextInputViewModel
 import com.starpiece.docunote.test.TestFixtures
 import com.starpiece.docunote.data.repository.LocalDocumentRepository
-import com.starpiece.docunote.data.serializer.JsonDocumentSerializer
+import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.data.file.LocalFileManager
 import android.view.View
 import org.junit.After
@@ -81,7 +81,7 @@ class EditorCanvasTest {
 
         // Initialize ViewModels using Factory
         val fileManager = LocalFileManager(context)
-        val serializer = JsonDocumentSerializer()
+        val serializer = DnoteDocumentSerializer()  // DOCUNOTE-126: .dnote 형식으로 마이그레이션
         val documentRepository = LocalDocumentRepository(fileManager, serializer)
         val mockEditorView = View(context)  // Mock View for testing
         val factory = EditorViewModelFactory(context, documentRepository, mockEditorView)
