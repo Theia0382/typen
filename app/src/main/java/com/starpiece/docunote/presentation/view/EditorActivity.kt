@@ -55,6 +55,10 @@ import com.starpiece.docunote.application.events.CursorEvent
 import com.starpiece.docunote.application.events.FormatEvent
 import com.starpiece.docunote.application.events.ParagraphEvent
 import com.starpiece.docunote.application.events.DocumentEvent
+import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
+import com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
+import com.starpiece.docunote.domain.exception.CorruptedContainerException
+import com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException
 
 /**
  * 메인 편집 Activity (MVP Phase 1 - 3단 레이아웃)
@@ -159,8 +163,9 @@ class EditorActivity : ComponentActivity() {
     private lateinit var keyboardShortcutManager: KeyboardShortcutManager
 
     // SAF Launchers (Storage Access Framework)
+    // DOCUNOTE-127: .dnote 형식 (vendor MIME) 으로 전환
     private val saveDocumentLauncher = registerForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json")
+        ActivityResultContracts.CreateDocument(DnoteFormat.MIME_TYPE)
     ) { uri ->
         uri?.let { handleSaveResult(it) }
     }
@@ -842,7 +847,8 @@ class EditorActivity : ComponentActivity() {
      * Storage Access Framework를 사용하여 파일을 선택합니다.
      */
     fun loadDocument() {
-        openDocumentLauncher.launch(arrayOf("application/json"))
+        // DOCUNOTE-127: .dnote 형식 (vendor MIME) 으로 전환
+        openDocumentLauncher.launch(arrayOf(DnoteFormat.MIME_TYPE))
     }
 
     /**
@@ -904,6 +910,12 @@ class EditorActivity : ComponentActivity() {
                 },
                 onFailure = { e ->
                     val errorMessage = when (e) {
+                        // DOCUNOTE-127: .dnote 형식 검증 실패 (DnoteException 3종)
+                        // 한국어 사용자 메시지는 buildMessage 에서 이미 제공 → e.message 그대로 사용
+                        is InvalidDnoteFormatException -> e.message ?: "유효한 .dnote 파일이 아닙니다"
+                        is CorruptedContainerException -> e.message ?: "문서가 손상되었습니다"
+                        is UnsupportedFormatVersionException -> e.message ?: "지원하지 않는 .dnote 형식 버전입니다"
+                        // 기존 분기
                         is java.io.FileNotFoundException -> "파일을 찾을 수 없습니다"
                         is IllegalStateException -> "손상된 문서 파일입니다"
                         is java.io.IOException -> "문서 불러오기 실패: 파일 읽기 오류"
@@ -920,15 +932,18 @@ class EditorActivity : ComponentActivity() {
     /**
      * 기본 파일명 생성
      *
-     * 형식: docunote_YYYYMMDD_HHmmss.json
-     * 예: docunote_20251013_153000.json
+     * 형식: docunote_YYYYMMDD_HHmmss.dnote
+     * 예: docunote_20260427_153000.dnote
      *
-     * @return 기본 파일명
+     * SAF CreateDocument 다이얼로그가 MIME → 확장자 자동 부여를 보장하지 않으므로,
+     * 파일명에 명시적으로 .dnote 확장자를 포함합니다 (DOCUNOTE-127).
+     *
+     * @return 기본 파일명 (.dnote 확장자 포함)
      */
     private fun generateDefaultFileName(): String {
         val dateFormat = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault())
         val timestamp = dateFormat.format(Date())
-        return "docunote_$timestamp.json"
+        return "docunote_$timestamp${DnoteFormat.EXTENSION_WITH_DOT}"
     }
 
     /**

@@ -19,9 +19,35 @@
             android:exported="true"
             android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize">
+
+            <!-- 런처 진입점 -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- DOCUNOTE-127: .dnote 파일 열기 (vendor MIME 매칭) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:mimeType="application/vnd.docunote.document+zip" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+            </intent-filter>
+
+            <!-- DOCUNOTE-127: .dnote 파일 열기 (확장자 패턴 매칭, vendor MIME 미인식 폴백) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:mimeType="*/*" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:pathPattern=".*\\.dnote" />
+                <data android:pathPattern=".*\\..*\\.dnote" />
+                <data android:pathPattern=".*\\..*\\..*\\.dnote" />
             </intent-filter>
         </activity>
 
