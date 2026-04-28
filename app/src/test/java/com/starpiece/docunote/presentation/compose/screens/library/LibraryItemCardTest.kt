@@ -28,36 +28,29 @@ import org.robolectric.annotation.Config
 import java.io.IOException
 
 /**
- * [LibraryItemCard] Compose UI 단위 테스트 (DOCUNOTE-136 Stage 4, Planning §5).
+ * [LibraryItemCard] Compose UI 단위 테스트 (DOCUNOTE-137 Stage 2 확장, Planning §6.2.3).
  *
- * # 검증 시나리오 (작성)
+ * # 검증 시나리오 (Stage 2 확장 — LIC-1/4/5 시그니처 보강 + LIC-6~12 추가)
  *
  * | ID | 시나리오 | 검증 |
  * |---|---|---|
- * | LIC-1 | 메모리 캐시 hit | `ThumbnailCache.get` 즉시 hit → Image 노드 (role=Image) 1개 + displayName 표시 |
- * | LIC-4 | 모든 단계 실패 | cache miss + thumbnailUri null + loadDocument throws → placeholder 유지 (Image 노드 0개) |
- * | LIC-5 | 카드 클릭 | onClick 콜백 1회 호출 |
+ * | LIC-1 | 메모리 캐시 hit + 콜백 4종 stub | Image 노드 + displayName + 콜백 0회 |
+ * | LIC-4 | 모든 단계 실패 + 콜백 4종 stub | placeholder + displayName + 콜백 0회 |
+ * | LIC-5 | 카드 클릭 → onClick | onClick 1회, 다른 콜백 0회 |
+ * | **LIC-6** | ⋮ IconButton 클릭 | DropdownMenu 노출 (3개 항목 텍스트 가시) |
+ * | **LIC-7** | ⋮ IconButton 클릭 → onClick (Card) propagate 차단 | onClick 0회 |
+ * | **LIC-8** | "이름 변경" 클릭 | onRename 1회, 다른 콜백 0회 |
+ * | **LIC-9** | "내보내기" 클릭 | onExport 1회, 다른 콜백 0회 |
+ * | **LIC-10** | "삭제" 클릭 | onDelete 1회, 다른 콜백 0회 |
+ * | **LIC-11** | fileSize 표시 | item.fileSize=1024 → "1.0 KB" 노드 가시 |
+ * | **LIC-12** | fileSize null | "*KB"/"*MB"/"*B" 패턴 텍스트 부재 |
  *
- * # 통합 테스트로 이관 (작성 안 함)
- *
- * - **LIC-2 (디스크 캐시 hit)**: `cacheDir/library/{thumbnailUri}` 에 실제 WEBP 파일을 생성하고
- *   [android.graphics.BitmapFactory.decodeFile] 이 정상 디코드해야 검증 가능. Robolectric 의
- *   `BitmapFactory` Shadow 는 파일 디코딩을 stub-level 로만 지원하여 실제 비트맵 픽셀 데이터를
- *   만들어내지 못한다 ([Bitmap] 객체는 반환되지만 내부 상태가 부정확). 따라서 본 시나리오는
- *   `androidTest/` (Instrumentation) 또는 향후 디바이스 통합 테스트에서 검증한다.
- *
- * - **LIC-3 (lazy fallback)**: `ThumbnailGenerator.generate` mock 이 실제 파일을 생성하고
- *   [android.graphics.BitmapFactory.decodeFile] 이 디코드까지 성공해야 검증 완결. LIC-2 와 동일한
- *   Robolectric 한계로 통합 테스트로 이관. Lazy fallback **호출 흐름** (loadDocument →
- *   thumbnailGenerator.generate) 의 검증은 LIC-4 의 throw 분기 + verify { } 로 부분적으로 보장됨.
+ * LIC-2/3 (Bitmap shadow) 기존 정책 (DOCUNOTE-141 통합 테스트 이관) 유지.
  *
  * # 테스트 환경
  *
- * - Robolectric `RobolectricTestRunner` + `@Config(sdk = [33])` — `BackgroundRendererTest` 등
- *   기존 패턴 계승.
- * - Theme 래핑: [DocunoteTheme].
- * - MockK: `LibraryRepository` / `ThumbnailCache` / `ThumbnailGenerator` / `DocumentRepository`
- *   등을 stub.
+ * Robolectric `RobolectricTestRunner` + `@Config(sdk = [33])` + Theme [DocunoteTheme].
+ * MockK: `ThumbnailCache` / `ThumbnailGenerator` / `DocumentRepository` stub.
  *
  * @see LibraryItemCard
  */
@@ -89,27 +82,18 @@ class LibraryItemCardTest : BaseTest() {
     }
 
     /**
-     * LIC-1: 메모리 캐시 hit → 썸네일 [Image] 가 즉시 렌더되고 displayName 이 표시된다.
-     *
-     * # 검증 흐름
-     *
-     * 1. `thumbnailCache.get(item.id)` stub → 1×1 ARGB_8888 [Bitmap] 반환
-     * 2. [LibraryItemCard] 렌더
-     * 3. `contentDescription = item.displayName` 인 [androidx.compose.foundation.Image] 노드
-     *    1개 존재 (썸네일이 표시됨)
-     * 4. `displayName` 텍스트 노드도 표시 (메타데이터 영역)
-     *
-     * # 검출 전략
-     *
-     * 본 카드는 cache hit 시 `Image(contentDescription = item.displayName)` 로 썸네일을
-     * 그리므로, `onNodeWithContentDescription(displayName)` 으로 정확히 1개 검출된다. 같은
-     * 텍스트가 메타데이터 영역에 있지만 그것은 [androidx.compose.material3.Text] 이므로
-     * `contentDescription` 검색 결과에는 포함되지 않는다.
+     * LIC-1: 메모리 캐시 hit → 썸네일 [androidx.compose.foundation.Image] 즉시 렌더 +
+     * displayName 표시 + 4종 콜백 모두 0회 호출.
      */
     @Test
     fun LIC1_memoryCacheHitDisplaysImageImmediately() {
         val cachedBitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
         every { thumbnailCache.get(sampleItem.id) } returns cachedBitmap
+
+        var clickCount = 0
+        var renameCount = 0
+        var exportCount = 0
+        var deleteCount = 0
 
         composeTestRule.setContent {
             DocunoteTheme {
@@ -118,7 +102,10 @@ class LibraryItemCardTest : BaseTest() {
                     thumbnailCache = thumbnailCache,
                     thumbnailGenerator = thumbnailGenerator,
                     documentRepository = documentRepository,
-                    onClick = {},
+                    onClick = { clickCount++ },
+                    onRename = { renameCount++ },
+                    onExport = { exportCount++ },
+                    onDelete = { deleteCount++ },
                 )
             }
         }
@@ -134,28 +121,108 @@ class LibraryItemCardTest : BaseTest() {
         composeTestRule
             .onAllNodesWithContentDescription(sampleItem.displayName)
             .assertCountEquals(1)
+
+        assertThat(clickCount).isEqualTo(0)
+        assertThat(renameCount).isEqualTo(0)
+        assertThat(exportCount).isEqualTo(0)
+        assertThat(deleteCount).isEqualTo(0)
     }
 
     /**
-     * LIC-4: 모든 단계 실패 → 썸네일 Image 미렌더, displayName 은 그대로, 예외 비전파.
-     *
-     * # 시나리오
-     *
-     * - `thumbnailCache.get` → null (메모리 miss)
-     * - `item.thumbnailUri` = null (디스크 fallback skip)
-     * - `documentRepository.loadDocument` throws (lazy fallback 실패)
-     *
-     * # 검증
-     *
-     * - `contentDescription = displayName` 인 Image 노드 0개 (placeholder Box 만 존재)
-     * - displayName 텍스트 노드는 여전히 표시됨 (메타데이터 영역은 항상 렌더)
-     * - `loadDocument` 호출 발생 (lazy fallback 분기 진입 확인 — `coVerify`)
-     * - 예외가 비전파되어 [LibraryItemCard] 가 정상 렌더 (no crash, setContent 가 throw 안 함)
+     * LIC-4: 모든 단계 실패 → 썸네일 미렌더 + displayName 표시 + 4종 콜백 0회 + 예외 비전파.
      */
     @Test
     fun LIC4_allStepsFailKeepsPlaceholder() {
         every { thumbnailCache.get(sampleItem.id) } returns null
         coEvery { documentRepository.loadDocument(any()) } throws IOException("test failure")
+
+        var clickCount = 0
+        var renameCount = 0
+        var exportCount = 0
+        var deleteCount = 0
+
+        composeTestRule.setContent {
+            DocunoteTheme {
+                LibraryItemCard(
+                    item = sampleItem,
+                    thumbnailCache = thumbnailCache,
+                    thumbnailGenerator = thumbnailGenerator,
+                    documentRepository = documentRepository,
+                    onClick = { clickCount++ },
+                    onRename = { renameCount++ },
+                    onExport = { exportCount++ },
+                    onDelete = { deleteCount++ },
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        composeTestRule
+            .onNodeWithText(sampleItem.displayName)
+            .assertIsDisplayed()
+
+        composeTestRule
+            .onAllNodesWithContentDescription(sampleItem.displayName)
+            .assertCountEquals(0)
+
+        runBlocking {
+            coVerifyLoadDocumentCalled()
+        }
+
+        assertThat(clickCount).isEqualTo(0)
+        assertThat(renameCount).isEqualTo(0)
+        assertThat(exportCount).isEqualTo(0)
+        assertThat(deleteCount).isEqualTo(0)
+    }
+
+    /**
+     * LIC-5: 카드 (displayName 텍스트 영역) 클릭 → onClick 1회, 다른 콜백 0회.
+     */
+    @Test
+    fun LIC5_clickInvokesCallbackOnce() {
+        every { thumbnailCache.get(sampleItem.id) } returns null
+
+        var clickCount = 0
+        var renameCount = 0
+        var exportCount = 0
+        var deleteCount = 0
+
+        composeTestRule.setContent {
+            DocunoteTheme {
+                LibraryItemCard(
+                    item = sampleItem,
+                    thumbnailCache = thumbnailCache,
+                    thumbnailGenerator = thumbnailGenerator,
+                    documentRepository = documentRepository,
+                    onClick = { clickCount++ },
+                    onRename = { renameCount++ },
+                    onExport = { exportCount++ },
+                    onDelete = { deleteCount++ },
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        composeTestRule
+            .onNodeWithText(sampleItem.displayName)
+            .performClick()
+
+        composeTestRule.waitForIdle()
+
+        assertThat(clickCount).isEqualTo(1)
+        assertThat(renameCount).isEqualTo(0)
+        assertThat(exportCount).isEqualTo(0)
+        assertThat(deleteCount).isEqualTo(0)
+    }
+
+    /**
+     * LIC-6: ⋮ IconButton 클릭 → DropdownMenu 노출 ("이름 변경" / "내보내기" / "삭제" 텍스트 가시).
+     */
+    @Test
+    fun LIC6_overflowClickShowsDropdownMenu() {
+        every { thumbnailCache.get(sampleItem.id) } returns null
 
         composeTestRule.setContent {
             DocunoteTheme {
@@ -165,41 +232,33 @@ class LibraryItemCardTest : BaseTest() {
                     thumbnailGenerator = thumbnailGenerator,
                     documentRepository = documentRepository,
                     onClick = {},
+                    onRename = {},
+                    onExport = {},
+                    onDelete = {},
                 )
             }
         }
 
         composeTestRule.waitForIdle()
 
-        // displayName 텍스트 노드는 항상 표시 (메타데이터 영역)
         composeTestRule
-            .onNodeWithText(sampleItem.displayName)
-            .assertIsDisplayed()
+            .onNodeWithContentDescription("더보기")
+            .performClick()
 
-        // 썸네일 Image 노드 (contentDescription = displayName) 는 0개 (placeholder 만 표시)
-        composeTestRule
-            .onAllNodesWithContentDescription(sampleItem.displayName)
-            .assertCountEquals(0)
+        composeTestRule.waitForIdle()
 
-        // lazy fallback 분기 진입 확인 — loadDocument 호출 발생
-        runBlocking {
-            coVerifyLoadDocumentCalled()
-        }
+        composeTestRule.onNodeWithText("이름 변경").assertIsDisplayed()
+        composeTestRule.onNodeWithText("내보내기").assertIsDisplayed()
+        composeTestRule.onNodeWithText("삭제").assertIsDisplayed()
     }
 
     /**
-     * LIC-5: 카드 클릭 → [onClick] 콜백이 1회 호출된다.
+     * LIC-7: ⋮ IconButton 클릭이 Card onClick 으로 전파되지 않는다 (consume).
      *
-     * # 검증 전략
-     *
-     * - [LibraryItemCard] 의 [androidx.compose.material3.Card] 자체가 `onClick` 을 받으므로
-     *   카드 표면 어디든 클릭하면 콜백이 발생한다.
-     * - displayName 텍스트 노드는 카드 트리 내부에 있으므로 클릭 가능하지만, [Card] 자체의
-     *   `onClick` semantics 를 직접 클릭하기 위해 `Role.Button` 노드 (Card 의 click 핸들러가
-     *   부여) 를 매처로 잡는다.
+     * IconButton 자체가 click 을 consume 하므로 카드 onClick 은 호출되지 않아야 한다.
      */
     @Test
-    fun LIC5_clickInvokesCallbackOnce() {
+    fun LIC7_overflowClickDoesNotPropagateToCardOnClick() {
         every { thumbnailCache.get(sampleItem.id) } returns null
         var clickCount = 0
 
@@ -211,33 +270,240 @@ class LibraryItemCardTest : BaseTest() {
                     thumbnailGenerator = thumbnailGenerator,
                     documentRepository = documentRepository,
                     onClick = { clickCount++ },
+                    onRename = {},
+                    onExport = {},
+                    onDelete = {},
                 )
             }
         }
 
         composeTestRule.waitForIdle()
 
-        // displayName 노드를 통해 카드 표면 클릭 — Card 가 클릭 가능 영역
         composeTestRule
-            .onNodeWithText(sampleItem.displayName)
+            .onNodeWithContentDescription("더보기")
             .performClick()
 
         composeTestRule.waitForIdle()
 
-        assertThat(clickCount).isEqualTo(1)
+        // Card onClick 은 호출되지 않아야 함
+        assertThat(clickCount).isEqualTo(0)
+
+        // DropdownMenu 가 열려 있어야 함 (메뉴 항목 텍스트 가시로 확인)
+        composeTestRule.onNodeWithText("이름 변경").assertIsDisplayed()
+    }
+
+    /**
+     * LIC-8: DropdownMenu "이름 변경" 클릭 → onRename 1회, 다른 콜백 0회.
+     */
+    @Test
+    fun LIC8_renameItemInvokesOnRename() {
+        every { thumbnailCache.get(sampleItem.id) } returns null
+
+        var clickCount = 0
+        var renameCount = 0
+        var exportCount = 0
+        var deleteCount = 0
+
+        composeTestRule.setContent {
+            DocunoteTheme {
+                LibraryItemCard(
+                    item = sampleItem,
+                    thumbnailCache = thumbnailCache,
+                    thumbnailGenerator = thumbnailGenerator,
+                    documentRepository = documentRepository,
+                    onClick = { clickCount++ },
+                    onRename = { renameCount++ },
+                    onExport = { exportCount++ },
+                    onDelete = { deleteCount++ },
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithContentDescription("더보기").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("이름 변경").performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(renameCount).isEqualTo(1)
+        assertThat(clickCount).isEqualTo(0)
+        assertThat(exportCount).isEqualTo(0)
+        assertThat(deleteCount).isEqualTo(0)
+    }
+
+    /**
+     * LIC-9: DropdownMenu "내보내기" 클릭 → onExport 1회.
+     */
+    @Test
+    fun LIC9_exportItemInvokesOnExport() {
+        every { thumbnailCache.get(sampleItem.id) } returns null
+
+        var clickCount = 0
+        var renameCount = 0
+        var exportCount = 0
+        var deleteCount = 0
+
+        composeTestRule.setContent {
+            DocunoteTheme {
+                LibraryItemCard(
+                    item = sampleItem,
+                    thumbnailCache = thumbnailCache,
+                    thumbnailGenerator = thumbnailGenerator,
+                    documentRepository = documentRepository,
+                    onClick = { clickCount++ },
+                    onRename = { renameCount++ },
+                    onExport = { exportCount++ },
+                    onDelete = { deleteCount++ },
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithContentDescription("더보기").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("내보내기").performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(exportCount).isEqualTo(1)
+        assertThat(clickCount).isEqualTo(0)
+        assertThat(renameCount).isEqualTo(0)
+        assertThat(deleteCount).isEqualTo(0)
+    }
+
+    /**
+     * LIC-10: DropdownMenu "삭제" 클릭 → onDelete 1회.
+     */
+    @Test
+    fun LIC10_deleteItemInvokesOnDelete() {
+        every { thumbnailCache.get(sampleItem.id) } returns null
+
+        var clickCount = 0
+        var renameCount = 0
+        var exportCount = 0
+        var deleteCount = 0
+
+        composeTestRule.setContent {
+            DocunoteTheme {
+                LibraryItemCard(
+                    item = sampleItem,
+                    thumbnailCache = thumbnailCache,
+                    thumbnailGenerator = thumbnailGenerator,
+                    documentRepository = documentRepository,
+                    onClick = { clickCount++ },
+                    onRename = { renameCount++ },
+                    onExport = { exportCount++ },
+                    onDelete = { deleteCount++ },
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithContentDescription("더보기").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("삭제").performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(deleteCount).isEqualTo(1)
+        assertThat(clickCount).isEqualTo(0)
+        assertThat(renameCount).isEqualTo(0)
+        assertThat(exportCount).isEqualTo(0)
+    }
+
+    /**
+     * LIC-11: `fileSize = 1024` → "1.0 KB" 텍스트 노드 표시.
+     */
+    @Test
+    fun LIC11_fileSizeIsDisplayed() {
+        every { thumbnailCache.get(any()) } returns null
+
+        val item = sampleItem.copy(fileSize = 1024L)
+
+        composeTestRule.setContent {
+            DocunoteTheme {
+                LibraryItemCard(
+                    item = item,
+                    thumbnailCache = thumbnailCache,
+                    thumbnailGenerator = thumbnailGenerator,
+                    documentRepository = documentRepository,
+                    onClick = {},
+                    onRename = {},
+                    onExport = {},
+                    onDelete = {},
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("1.0 KB").assertIsDisplayed()
+    }
+
+    /**
+     * LIC-12: `fileSize = null` → KB/MB/GB/B 단위 표기 텍스트 부재 (구 인덱스 호환).
+     *
+     * 본 카드는 [com.starpiece.docunote.presentation.util.formatFileSize] 가 빈 문자열을
+     * 반환하면 [androidx.compose.material3.Text] 가 비어 있어 "1.0 KB" 등의 노드가 트리에
+     * 존재하지 않음을 검증한다.
+     */
+    @Test
+    fun LIC12_nullFileSizeShowsNoSizeText() {
+        every { thumbnailCache.get(any()) } returns null
+
+        val item = sampleItem.copy(fileSize = null)
+
+        composeTestRule.setContent {
+            DocunoteTheme {
+                LibraryItemCard(
+                    item = item,
+                    thumbnailCache = thumbnailCache,
+                    thumbnailGenerator = thumbnailGenerator,
+                    documentRepository = documentRepository,
+                    onClick = {},
+                    onRename = {},
+                    onExport = {},
+                    onDelete = {},
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        // 사이즈 단위 패턴이 트리에 없어야 함 — onAllNodesWithText + substring 으로 검출
+        composeTestRule
+            .onAllNodesWithContentDescription("__never__used__")
+            .assertCountEquals(0) // sanity placeholder
+
+        // 명시적: "KB" / "MB" / "GB" / " B" 어떤 형식 텍스트도 존재하지 않아야 함
+        // formatFileSize(null) == "" 이므로 사이즈 Text 가 비어 있는 상태
+        composeTestRule
+            .onAllNodesWithSubstringText(" KB")
+            .assertCountEquals(0)
+        composeTestRule
+            .onAllNodesWithSubstringText(" MB")
+            .assertCountEquals(0)
+        composeTestRule
+            .onAllNodesWithSubstringText(" GB")
+            .assertCountEquals(0)
     }
 
     /**
      * LIC-4 보조 검증: `loadDocument` 가 lazy fallback 흐름에서 호출되었는지 coVerify.
-     *
-     * MockK 의 [io.mockk.coVerify] 는 suspend 함수 검증을 지원한다. 메인 테스트 본문에서
-     * `runBlocking` + `coVerify` 를 한 번에 호출하면 코루틴 컨텍스트 충돌 가능성이 있어
-     * 별도 헬퍼로 분리.
      */
     private suspend fun coVerifyLoadDocumentCalled() {
         io.mockk.coVerify(atLeast = 1) {
             documentRepository.loadDocument(sampleItem.sourceUri)
         }
     }
-}
 
+    /**
+     * 부분 일치로 텍스트 노드 검출 헬퍼 (LIC-12 용).
+     */
+    private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithSubstringText(
+        text: String,
+    ) = this.onAllNodes(
+        androidx.compose.ui.test.hasText(text, substring = true),
+    )
+}

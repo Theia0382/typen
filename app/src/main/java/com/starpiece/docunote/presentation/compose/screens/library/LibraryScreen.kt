@@ -214,6 +214,10 @@ internal fun LibraryScreenContent(
                         thumbnailGenerator = thumbnailGenerator,
                         documentRepository = documentRepository,
                         onClick = { onOpenEditor(item.id) },
+                        // Stage 2: 임시 빈 람다 stub — Stage 3 에서 SAF launcher / Dialog 와 결선 (Planning §7.2)
+                        onRename = {},
+                        onExport = {},
+                        onDelete = {},
                     )
                 }
             }
