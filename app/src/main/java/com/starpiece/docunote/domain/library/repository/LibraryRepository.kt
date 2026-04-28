@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.library.repository
 
+import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import kotlinx.coroutines.flow.Flow
 
@@ -88,4 +89,32 @@ interface LibraryRepository {
      * @return 변경 성공 시 `true`, 항목이 없으면 `false`
      */
     suspend fun rename(itemId: String, newName: String): Boolean
+
+    /**
+     * 문서 저장 직후 호출 — 백그라운드로 썸네일을 생성하고 인덱스를 갱신한다 (DOCUNOTE-135).
+     *
+     * # 동작
+     *
+     * 본 메서드는 즉시 반환하며, 실제 썸네일 생성은 구현체의 `applicationScope`에서 비동기로 수행된다.
+     * 생성 성공 시 [LibraryItem.thumbnailUri] (상대 경로) 가 갱신되고 `library_index.json` 도 영속화된다.
+     *
+     * # 실패 처리 (Planning P4, P7)
+     *
+     * 생성 실패 시 로그만 남기고 [LibraryItem.thumbnailUri] 는 `null` 유지 (lazy fallback).
+     * Library UI 는 placeholder 표시 후 사용자 액션에 따라 재시도 (DOCUNOTE-136).
+     *
+     * # 라이프사이클 가정
+     *
+     * - 호출 시 [itemId] 가 인덱스에 존재해야 한다 (없으면 no-op).
+     * - 비동기 생성 도중 [delete] 가 호출되어 항목이 사라진 경우, 생성된 썸네일 파일은 즉시 정리된다.
+     *
+     * # 호출자
+     *
+     * - [createDocument] 내부 자체 호출 (신규 항목 첫 카드 인상)
+     * - DocumentManager.save() 직후 (DOCUNOTE-138 wiring 예정)
+     *
+     * @param itemId 썸네일을 생성할 항목 ID (인덱스에 존재해야 함)
+     * @param document 썸네일 소스가 될 [Document] 인스턴스 (첫 페이지만 렌더링됨, P9)
+     */
+    suspend fun notifyDocumentSaved(itemId: String, document: Document)
 }

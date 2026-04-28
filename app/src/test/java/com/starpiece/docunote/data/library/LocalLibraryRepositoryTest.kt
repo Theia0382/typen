@@ -6,12 +6,14 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.index.LibraryIndexFile
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
+import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.library.model.LibraryItem
+import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -77,7 +79,15 @@ class LocalLibraryRepositoryTest : BaseTest() {
     private lateinit var dnoteSerializer: DnoteDocumentSerializer
     private lateinit var indexStore: LibraryIndexStore
     private lateinit var applicationScope: CoroutineScope
+    private lateinit var thumbnailGenerator: ThumbnailGenerator
+    private lateinit var thumbnailCache: ThumbnailCache
     private lateinit var repository: LocalLibraryRepository
+
+    /** 가짜 ThumbnailGenerator 가 생성을 시도한 itemId 목록 (T21~T25 검증) */
+    private val generatedThumbnailFiles = mutableListOf<File>()
+
+    /** 가짜 ThumbnailGenerator 가 반환할 결과 (true=성공, false=실패). 기본 true. */
+    private var thumbnailGenerateResult: Boolean = true
 
     @Before
     fun setup() {
@@ -133,12 +143,32 @@ class LocalLibraryRepositoryTest : BaseTest() {
         )
         applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+        // DOCUNOTE-135: 썸네일 의존성 — 비트맵 없이 빈 .webp 파일만 생성하는 fake
+        generatedThumbnailFiles.clear()
+        thumbnailGenerateResult = true
+        thumbnailGenerator = object : ThumbnailGenerator {
+            override suspend fun generate(document: Document, outputFile: File): Boolean {
+                generatedThumbnailFiles.add(outputFile)
+                return if (thumbnailGenerateResult) {
+                    outputFile.parentFile?.mkdirs()
+                    outputFile.writeBytes(byteArrayOf(0x52, 0x49, 0x46, 0x46))  // RIFF magic prefix
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+        thumbnailCache = ThumbnailCache()
+
         repository = LocalLibraryRepository(
             fileManager = fileManager,
             documentRepository = documentRepository,
             dnoteSerializer = dnoteSerializer,
             indexStore = indexStore,
             applicationScope = applicationScope,
+            thumbnailGenerator = thumbnailGenerator,
+            thumbnailCache = thumbnailCache,
+            context = context,
         )
     }
 
@@ -151,6 +181,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
                 if (it.isDirectory) it.deleteRecursively()
             }
             File(context.filesDir, "library").deleteRecursively()
+            // DOCUNOTE-135: 썸네일 cacheDir 정리
+            File(context.cacheDir, "library").deleteRecursively()
         } catch (e: Exception) {
             // 정리 실패 무시
         }
@@ -175,16 +207,19 @@ class LocalLibraryRepositoryTest : BaseTest() {
         assertThat(item.sourceUri).endsWith(".dnote")
         assertThat(item.createdAt).isAtLeast(0L)
         assertThat(item.modifiedAt).isEqualTo(item.createdAt)
+        // DOCUNOTE-135: createDocument 반환 시점에는 썸네일 미생성 (async launch)
         assertThat(item.thumbnailUri).isNull()
         assertThat(item.previewText).isNull()
 
         // 디스크 파일 존재
         assertThat(File(item.sourceUri).exists()).isTrue()
 
-        // observeAll Flow 추가
+        // observeAll Flow 추가 (id/sourceUri 기준 비교 — 썸네일 비동기 갱신과 race 회피)
         val items = repository.observeAll().first()
         assertThat(items).hasSize(1)
-        assertThat(items.first()).isEqualTo(item)
+        assertThat(items.first().id).isEqualTo(item.id)
+        assertThat(items.first().sourceUri).isEqualTo(item.sourceUri)
+        assertThat(items.first().displayName).isEqualTo(item.displayName)
 
         // fileName = "{uuid}.dnote" 검증 (DOCUNOTE-134)
         assertThat(File(item.sourceUri).name).isEqualTo("${item.id}${DnoteFormat.EXTENSION_WITH_DOT}")
@@ -209,8 +244,11 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
         val retrieved = repository.get(created.id)
 
-        assertThat(retrieved).isEqualTo(created)
-        assertThat(retrieved?.displayName).isEqualTo("테스트 문서")
+        // DOCUNOTE-135: 썸네일 비동기 갱신 race 회피 — 핵심 필드만 검증
+        assertThat(retrieved).isNotNull()
+        assertThat(retrieved!!.id).isEqualTo(created.id)
+        assertThat(retrieved.sourceUri).isEqualTo(created.sourceUri)
+        assertThat(retrieved.displayName).isEqualTo("테스트 문서")
     }
 
     /** T4: get(잘못된 id) → null 반환 */
@@ -379,6 +417,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
             dnoteSerializer = dnoteSerializer,
             indexStore = indexStore,
             applicationScope = newScope,
+            thumbnailGenerator = thumbnailGenerator,
+            thumbnailCache = thumbnailCache,
+            context = ApplicationProvider.getApplicationContext<android.content.Context>(),
         )
 
         // ensureLoaded 가 join 으로 init 완료 보장
@@ -412,6 +453,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
             dnoteSerializer = dnoteSerializer,
             indexStore = indexStore,
             applicationScope = newScope,
+            thumbnailGenerator = thumbnailGenerator,
+            thumbnailCache = thumbnailCache,
+            context = ApplicationProvider.getApplicationContext<android.content.Context>(),
         )
 
         // Then: 자가 복구로 .dnote manifest 에서 displayName 복원
@@ -437,6 +481,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
             dnoteSerializer = dnoteSerializer,
             indexStore = indexStore,
             applicationScope = newScope,
+            thumbnailGenerator = thumbnailGenerator,
+            thumbnailCache = thumbnailCache,
+            context = ApplicationProvider.getApplicationContext<android.content.Context>(),
         )
 
         // Then: missing 항목이 자동 제거됨
@@ -470,6 +517,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
             dnoteSerializer = dnoteSerializer,
             indexStore = indexStore,
             applicationScope = newScope,
+            thumbnailGenerator = thumbnailGenerator,
+            thumbnailCache = thumbnailCache,
+            context = ApplicationProvider.getApplicationContext<android.content.Context>(),
         )
 
         // Then: orphan 이 인덱스에 흡수됨 + displayName 복원
@@ -495,6 +545,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
             dnoteSerializer = dnoteSerializer,
             indexStore = indexStore,
             applicationScope = newScope,
+            thumbnailGenerator = thumbnailGenerator,
+            thumbnailCache = thumbnailCache,
+            context = ApplicationProvider.getApplicationContext<android.content.Context>(),
         )
 
         // Then: get() 으로 init 완료 보장 후 검증
@@ -531,10 +584,164 @@ class LocalLibraryRepositoryTest : BaseTest() {
             dnoteSerializer = dnoteSerializer,
             indexStore = indexStore,
             applicationScope = newScope,
+            thumbnailGenerator = thumbnailGenerator,
+            thumbnailCache = thumbnailCache,
+            context = ApplicationProvider.getApplicationContext<android.content.Context>(),
         )
         val restored = newRepo.get(item.id)
         assertThat(restored).isNotNull()
         assertThat(restored!!.displayName).isEqualTo("T19 변경됨")
+    }
+
+    // ================================================================
+    // DOCUNOTE-135: 썸네일 통합 검증 (T21~T25)
+    // ================================================================
+
+    /** T21: createDocument 후 백그라운드 썸네일 생성 → eventually thumbnailUri 갱신 */
+    @Test
+    fun T21_createDocument_eventuallySetsThumbnailUri() = runTest {
+        val item = repository.createDocument(displayName = "T21 썸네일")
+
+        // 백그라운드 launch 완료 대기 (applicationScope = Dispatchers.IO)
+        awaitThumbnailRegistered(item.id)
+
+        val updated = repository.get(item.id)
+        assertThat(updated).isNotNull()
+        assertThat(updated!!.thumbnailUri).isEqualTo("thumbnails/${item.id}.webp")
+
+        // 디스크 썸네일 파일 존재 (cacheDir/library/thumbnails/{id}.webp)
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val thumbFile = File(context.cacheDir, "library/thumbnails/${item.id}.webp")
+        assertThat(thumbFile.exists()).isTrue()
+    }
+
+    /** T22: notifyDocumentSaved → thumbnailUri 갱신 + 인덱스 영속화 */
+    @Test
+    fun T22_notifyDocumentSaved_updatesIndex() = runTest {
+        val item = repository.createDocument(displayName = "T22 알림")
+        awaitThumbnailRegistered(item.id)
+
+        // 새 Document 로 다시 알림 (썸네일 갱신 시뮬레이션)
+        val newDoc = Document.createEmpty()
+        repository.notifyDocumentSaved(item.id, newDoc)
+        awaitThumbnailGenerationCount(2)  // createDocument + notifyDocumentSaved
+
+        val updated = repository.get(item.id)
+        assertThat(updated!!.thumbnailUri).isEqualTo("thumbnails/${item.id}.webp")
+
+        // 인덱스 파일에도 thumbnailUri 영속화 (idempotent — 같은 경로)
+        val indexText = indexFilePath().readText(Charsets.UTF_8)
+        assertThat(indexText).contains("thumbnails/${item.id}.webp")
+    }
+
+    /** T23: delete 시 썸네일 파일 + 메모리 캐시 정리 */
+    @Test
+    fun T23_delete_cleansThumbnailFileAndCache() = runTest {
+        val item = repository.createDocument(displayName = "T23 삭제")
+        awaitThumbnailRegistered(item.id)
+
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val thumbFile = File(context.cacheDir, "library/thumbnails/${item.id}.webp")
+        assertThat(thumbFile.exists()).isTrue()
+
+        // 메모리 캐시 시뮬레이션 (DOCUNOTE-136 까지는 자동 채우지 않음 — 직접 put)
+        val fakeBitmap = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
+        thumbnailCache.put(item.id, fakeBitmap)
+        assertThat(thumbnailCache.get(item.id)).isNotNull()
+
+        // 삭제 → 디스크 + 캐시 정리
+        repository.delete(item.id)
+
+        assertThat(thumbFile.exists()).isFalse()
+        assertThat(thumbnailCache.get(item.id)).isNull()
+    }
+
+    /** T24: 생성 실패 시 thumbnailUri null 유지 (lazy fallback) */
+    @Test
+    fun T24_generationFailure_keepsThumbnailUriNull() = runTest {
+        thumbnailGenerateResult = false  // fake 가 false 반환
+
+        val item = repository.createDocument(displayName = "T24 실패")
+        // 백그라운드 launch 완료 대기 (실패 시에도 generatedThumbnailFiles 에는 추가됨)
+        awaitThumbnailGenerationCount(1)
+
+        val stored = repository.get(item.id)
+        assertThat(stored).isNotNull()
+        assertThat(stored!!.thumbnailUri).isNull()  // 실패 시 null 유지
+    }
+
+    /** T25: 생성 도중 delete race → orphan 썸네일 파일 정리 */
+    @Test
+    fun T25_deleteRaceCleansOrphanThumbnail() = runTest {
+        // 느린 생성 시뮬레이션을 위해 직접 generator 교체
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val orphanFiles = mutableListOf<File>()
+        val slowGenerator = object : ThumbnailGenerator {
+            override suspend fun generate(document: Document, outputFile: File): Boolean {
+                // 100ms 지연 — delete 가 그 사이에 발생할 시간 확보
+                kotlinx.coroutines.delay(100)
+                orphanFiles.add(outputFile)
+                outputFile.parentFile?.mkdirs()
+                outputFile.writeBytes(byteArrayOf(0x52, 0x49, 0x46, 0x46))
+                return true
+            }
+        }
+        val raceRepo = LocalLibraryRepository(
+            fileManager = fileManager,
+            documentRepository = documentRepository,
+            dnoteSerializer = dnoteSerializer,
+            indexStore = indexStore,
+            applicationScope = applicationScope,
+            thumbnailGenerator = slowGenerator,
+            thumbnailCache = thumbnailCache,
+            context = context,
+        )
+
+        val item = raceRepo.createDocument(displayName = "T25 race")
+
+        // 즉시 delete (썸네일 생성 중)
+        raceRepo.delete(item.id)
+
+        // 생성 완료 + race 정리 대기
+        var attempts = 0
+        while (attempts < 30 && orphanFiles.isEmpty()) {
+            kotlinx.coroutines.delay(50)
+            attempts++
+        }
+        // 추가 정리 대기 (mutex.withLock orphan delete)
+        kotlinx.coroutines.delay(200)
+
+        // 생성된 파일은 orphan 정리되어 디스크에서 삭제됨
+        val thumbFile = File(context.cacheDir, "library/thumbnails/${item.id}.webp")
+        assertThat(thumbFile.exists()).isFalse()
+    }
+
+    /**
+     * 백그라운드 썸네일 생성 완료 + 인덱스 갱신 대기 헬퍼.
+     *
+     * applicationScope 가 Dispatchers.IO 라 runTest 의 가상 시간과 격리되어 있으므로
+     * 실제 polling 으로 대기한다. 최대 5초.
+     */
+    private suspend fun awaitThumbnailRegistered(itemId: String) {
+        var attempts = 0
+        while (attempts < 100) {
+            val updated = repository.get(itemId)
+            if (updated?.thumbnailUri != null) return
+            kotlinx.coroutines.delay(50)
+            attempts++
+        }
+        throw AssertionError("Thumbnail not registered for $itemId within 5s")
+    }
+
+    /** 가짜 generator 의 generate 호출 횟수가 [count] 에 도달할 때까지 대기 */
+    private suspend fun awaitThumbnailGenerationCount(count: Int) {
+        var attempts = 0
+        while (attempts < 100) {
+            if (generatedThumbnailFiles.size >= count) return
+            kotlinx.coroutines.delay(50)
+            attempts++
+        }
+        throw AssertionError("Generator call count ${generatedThumbnailFiles.size} did not reach $count within 5s")
     }
 
     /**
