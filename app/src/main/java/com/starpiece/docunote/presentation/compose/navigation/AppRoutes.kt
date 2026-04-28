@@ -7,16 +7,17 @@ package com.starpiece.docunote.presentation.compose.navigation
  * [Library Module v1.0 §6.2](/Docs/HLD/Modules/Library/library-module-hld-v1.0)에 일치한다.
  *
  * - [LIBRARY]: 시작 destination, Library 목록 (DOCUNOTE-136에서 실제 LibraryScreen 교체)
- * - [EDITOR_PATTERN]: `editor/{itemId}` 패턴, itemId는 LibraryItem.id 또는 [EDITOR_NEW_ID]
+ * - [EDITOR_PATTERN]: `editor/{itemId}` 패턴, itemId는 항상 유효한 [LibraryItem.id] (UUID)
  *
- * 본 이슈(DOCUNOTE-132)에서는 인프라 skeleton만 도입하며, itemId는 미사용
- * (DOCUNOTE-134에서 itemId → Document load 전환).
+ * # DOCUNOTE-138 변경
+ *
+ * - `EDITOR_NEW_ID` sentinel 완전 제거 (Planning P5).
+ *   Library 진입 시 [com.starpiece.docunote.domain.library.repository.LibraryRepository.createDocument]
+ *   를 선행하여 유효한 itemId 를 발급받은 후 [editor] 라우트로 navigate 한다.
  *
  * 후속 이슈:
- * - DOCUNOTE-133: LibraryRepository
- * - DOCUNOTE-134: DocumentManager NavGraph scoping + itemId 기반 Document load
- * - DOCUNOTE-135: 6 Specialized ViewModel `koinNavViewModel` 전환
  * - DOCUNOTE-136: 실제 LibraryScreen UI
+ * - DOCUNOTE-137: Library CRUD UI 트리거 (FAB / 메뉴)
  * - DOCUNOTE-139: .dnote VIEW deep link 처리
  */
 object AppRoutes {
@@ -30,18 +31,10 @@ object AppRoutes {
     const val EDITOR_ARG_ITEM_ID = "itemId"
 
     /**
-     * 신규 문서 sentinel.
-     *
-     * Library v1.0 §5.2: LibraryItem 선생성 패턴이 정식이지만,
-     * 본 이슈 placeholder 단계에서는 sentinel 값으로 신규 문서 진입을 표현한다.
-     */
-    const val EDITOR_NEW_ID = "new"
-
-    /**
      * Editor destination 라우트 빌더.
      *
-     * @param itemId LibraryItem.id 또는 [EDITOR_NEW_ID]
-     * @return 완성된 라우트 문자열 (예: `editor/abc-123`, `editor/new`)
+     * @param itemId LibraryItem.id (UUID, 항상 유효 — DOCUNOTE-138)
+     * @return 완성된 라우트 문자열 (예: `editor/abc-123`)
      */
     fun editor(itemId: String): String = "editor/$itemId"
 }

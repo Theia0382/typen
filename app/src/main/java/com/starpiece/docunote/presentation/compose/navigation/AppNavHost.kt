@@ -21,13 +21,17 @@ import com.starpiece.docunote.presentation.compose.screens.library.LibraryPlaceh
  * - [AppRoutes.LIBRARY] (start): Library placeholder
  *   → DOCUNOTE-136에서 실제 LibraryScreen으로 교체
  * - [AppRoutes.EDITOR_PATTERN]: EditorScreenHost 어댑터
- *   → DOCUNOTE-134/135에서 NavGraph scoped ViewModel + itemId 기반 Document load 전환
+ *   → DOCUNOTE-138에서 itemId 기반 파일 로드 + 자동 저장 도입
  *
- * 본 이슈(DOCUNOTE-132): 인프라 skeleton만. itemId는 EditorScreenHost로 전달되지만 미사용
- * (Document.createEmpty() 패턴 잔존).
+ * # DOCUNOTE-138 변경
+ *
+ * - `EDITOR_NEW_ID` sentinel 분기 제거. itemId 는 항상 유효 UUID 가정 (Planning P5).
+ *   LibraryPlaceholderScreen 의 "새 문서" 흐름이 `LibraryRepository.createDocument()` 를
+ *   선행한 후 발급된 id 로 navigate 한다.
+ * - itemId 누락 시 즉시 `error()` — 잘못된 호출 경로를 fail-fast 로 감지.
  *
  * SRP: NavHost = 라우팅 책임만. ViewModel 초기화는 EditorScreenHost가, Activity-level 책임
- * (SAF launcher, Clipboard, KeyboardShortcut)은 MainActivity가 담당한다.
+ * (Clipboard, KeyboardShortcut)은 MainActivity가 담당한다.
  *
  * @param navController NavController 인스턴스 (기본값: rememberNavController). 테스트/Preview 용이성.
  * @param modifier Compose Modifier
@@ -57,7 +61,7 @@ fun AppNavHost(
         ) { backStackEntry ->
             val itemId = backStackEntry.arguments
                 ?.getString(AppRoutes.EDITOR_ARG_ITEM_ID)
-                ?: AppRoutes.EDITOR_NEW_ID
+                ?: error("itemId is required for editor destination (DOCUNOTE-138)")
             EditorScreenHost(
                 itemId = itemId,
                 onNavigateUp = { navController.popBackStack() }

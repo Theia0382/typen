@@ -10,6 +10,7 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
 import com.starpiece.docunote.domain.editor.model.DeleteDirection
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * 텍스트 편집 엔진 인터페이스 (MVP Phase 1)
@@ -49,6 +50,50 @@ import com.starpiece.docunote.domain.layout.model.DocumentPosition
  * @see InputHandler
  */
 interface TextEditorEngine {
+
+    /**
+     * 문서 mutation 발생 시점마다 1씩 증가하는 SSoT 버전 카운터 (DOCUNOTE-138, Planning P2).
+     *
+     * # 용도
+     *
+     * 자동 저장 트리거 — `EditorScreenHost` 가 본 [StateFlow] 를 collect 하여
+     * 변경 감지 후 debounce 기반 저장 흐름을 구동한다.
+     *
+     * # SSoT 부착 근거
+     *
+     * 모든 텍스트 편집 mutation 이 [TextEditorEngine] 단일 진입점을 통과하므로
+     * 단일 `bump()` hook 으로 모든 변경을 포착할 수 있다 (DRY).
+     *
+     * # 라이프사이클
+     *
+     * - [setDocument] (load 흐름) 호출 시 `0L` 로 초기화 → load 직후 자동 저장 회피
+     * - 외부 모듈 (StrokeEngine 등) 이 Document 를 직접 수정한 후 [markModified] 호출 시 증가
+     *
+     * # 호환성
+     *
+     * 본 필드는 자동 저장 외 다른 용도로 의존하지 않을 것 — 의미는 "변경되었다" 만 표현하며
+     * 절대값에 의미를 두지 않는다 (예: 마지막 저장 시점의 값과 비교하는 것은 비권장).
+     */
+    val documentVersion: StateFlow<Long>
+
+    /**
+     * 외부 모듈 (StrokeEngine, ShapeEngine, ImageEngine) 이 Document 를 직접 수정한 후
+     * 자동 저장 트리거를 위해 호출 (DOCUNOTE-138, Planning P2).
+     *
+     * 본 메서드는 [documentVersion] 을 1 증가시키는 역할만 수행한다 (idempotent 아님).
+     *
+     * # 호출 위치 (현재 / 미래)
+     *
+     * - **현재**: 미사용 (텍스트 mutation 만 자동 저장 대상)
+     * - **미래**: 손글씨 / 도형 / 이미지 mutation 후 호출 — 후속 이슈에서 부착 예정
+     *
+     * # SRP
+     *
+     * 외부 호출자는 자신이 Document 를 변경했음만 알린다. 어떤 변경인지 / 어디인지는
+     * 본 메서드의 관심사가 아니다.
+     */
+    fun markModified()
+
     /**
      * 현재 커서 위치에 텍스트 삽입
      *

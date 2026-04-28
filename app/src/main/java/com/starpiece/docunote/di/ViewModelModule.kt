@@ -19,6 +19,7 @@ import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.shape.ShapeEngine
 import com.starpiece.docunote.domain.shape.ShapeEngineImpl
+import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.image.rendering.ImageRenderer
@@ -443,7 +444,8 @@ val viewModelModule = module {
             layoutEngine = layoutEngine,
             onDocumentChanged = onDocumentChanged,
             serializer = get(),  // DOCUNOTE-126: DocumentSerializer (DnoteDocumentSerializer) DI 명시 주입
-            fileManager = get()  // DOCUNOTE-125: FileManager from DataModule (SAF Atomic Write)
+            fileManager = get(),  // DOCUNOTE-125: FileManager from DataModule (SAF Atomic Write)
+            dnoteSerializer = get<DnoteDocumentSerializer>()  // DOCUNOTE-138: displayName overload 호출용
         )
     }
 
@@ -552,7 +554,8 @@ val viewModelModule = module {
                 layoutEngine = deps.layoutEngine,
                 onDocumentChanged = onDocumentChanged,
                 serializer = get(),  // DOCUNOTE-126: DocumentSerializer (DnoteDocumentSerializer) DI 명시 주입
-                fileManager = get()  // DOCUNOTE-125: FileManager from DataModule (SAF Atomic Write)
+                fileManager = get(),  // DOCUNOTE-125: FileManager from DataModule (SAF Atomic Write)
+                dnoteSerializer = get<DnoteDocumentSerializer>()  // DOCUNOTE-138: displayName overload 호출용
             )
         }
     }
