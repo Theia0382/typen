@@ -448,71 +448,113 @@ val viewModelModule = module {
     }
 
     // ========================================
-    // EditorDependencies Factory (DOCUNOTE-74 Stage 7)
+    // EditorDependencies + DocumentManager (Editor Scope, DOCUNOTE-133)
     // ========================================
 
     /**
-     * EditorDependencies Factory
+     * EditorDependencies / DocumentManager Editor Scope (DOCUNOTE-133)
      *
-     * 모든 Editor ViewModel이 공유하는 의존성을 한 번에 생성합니다.
-     * Document를 parametersOf로 전달받아 의존성 그래프를 구축합니다.
+     * Editor destination 라이프사이클에 묶이는 scoped 인스턴스를 정의합니다.
      *
-     * 사용 예시:
-     * ```kotlin
-     * val editorDeps = get<EditorDependencies> { parametersOf(document) }
-     * ```
+     * # 도입 배경 (DOCUNOTE-133)
      *
-     * @param document Document 인스턴스
+     * 다중 문서 패러다임 도입에 따라, EditorDependencies가 단일 Document에 묶여 있던
+     * 기존 factory 정의를 Koin custom scope로 이전합니다. NavGraph의 `editor/{itemId}`
+     * destination 진입 시 새 scope가 생성되며, popBackStack 시 EditorScreenHost의
+     * `DisposableEffect.onDispose`에서 명시적으로 close됩니다.
+     *
+     * # scoped vs factory 정책 (Planning §4.1)
+     *
+     * - **scoped**: EditorDependencies, DocumentManager — scope close에 묶이는 SSoT
+     * - **factory (변경 없음)**: 12개 하위 의존성 (PaintPool, TextRenderer, ...) —
+     *   scope 내부에서 한 번씩 호출되어 scoped EditorDependencies가 캡슐화하므로
+     *   결과적으로 EditorDependencies와 운명을 같이함 (ImageBitmapCache는 single 유지)
+     *
+     * # 6 ViewModel 정책
+     *
+     * 6 ViewModel은 NavBackStackEntry의 ViewModelStoreOwner가 자동 onCleared() 처리
+     * (Compose Navigation 기본 동작). 본 이슈에서는 변경 없이 모듈 최상위에 그대로 유지.
      */
-    factory { (document: Document) ->
-        val context = androidContext()
-        val screenDensity = context.resources.displayMetrics.density
-        val dpi = screenDensity * 160f
-        val densityDpi = context.resources.displayMetrics.densityDpi.toFloat()
+    scope(EDITOR_SCOPE_QUALIFIER) {
 
-        // 의존성 생성 (명확한 순서)
-        // DOCUNOTE-115 Stage 1: layoutEngine을 positionCalculator보다 먼저 생성
-        // PositionCalculatorImpl이 LayoutEngine을 SSoT로 사용하기 위해 주입 순서 변경
-        // DOCUNOTE-115 Stage 8: AndroidLineBreaker DI 완성
-        val paintPool: PaintPool = get { parametersOf(dpi) }
-        val textMeasurement: AndroidTextMeasurement = get { parametersOf(paintPool) }
-        val textRenderer: TextRenderer = get { parametersOf(dpi, paintPool) }
-        val lineBreaker: ILineBreaker = get { parametersOf(textMeasurement, paintPool) }
-        val layoutEngine: LayoutEngine = get { parametersOf(textRenderer, densityDpi, lineBreaker) }
-        val positionCalculator: PositionCalculator = get { parametersOf(document, screenDensity, textMeasurement, layoutEngine) }
-        val textEditorEngine: TextEditorEngine = get { parametersOf(document, positionCalculator, layoutEngine) }
-        val strokeEngine: StrokeEngine = get { parametersOf(document) }
-        val shapeEngine: ShapeEngine = get { parametersOf(document) }  // DOCUNOTE-21 Stage 8: 도형 엔진
-        val imageEngine: ImageEngine = get { parametersOf(document) }  // DOCUNOTE-22 Stage 4: 이미지 엔진
-        val selectionManager: SelectionManager = get { parametersOf(textEditorEngine, layoutEngine) }
-        val cursorManager: CursorManager = get()
-        val handwritingRenderer: HandwritingRenderer = get { parametersOf(dpi) }
-        val shapeRenderer: ShapeRenderer = get { parametersOf(dpi) }  // DOCUNOTE-21 Stage 8: 도형 렌더러
-        val imageBitmapCache: ImageBitmapCache = get()  // DOCUNOTE-22 Stage 4: Bitmap 캐시 (singleton)
-        val imageRenderer: ImageRenderer = get { parametersOf(imageBitmapCache, dpi) }  // DOCUNOTE-22 Stage 4: 이미지 렌더러
-        val renderingPipeline: RenderingPipeline = get { parametersOf(positionCalculator, textRenderer, handwritingRenderer, paintPool, shapeRenderer, imageRenderer, layoutEngine, lineBreaker) }  // DOCUNOTE-115 Stage 8: lineBreaker 추가
+        /**
+         * EditorDependencies (scoped, DOCUNOTE-133)
+         *
+         * Document를 parametersOf로 전달받아 12개 의존성 그래프를 구축합니다.
+         * scope close 시 EditorDependencies 참조가 끊어지면 12개 객체도 GC 대상이 됩니다.
+         *
+         * @param document Document 인스턴스
+         */
+        scoped { (document: Document) ->
+            val context = androidContext()
+            val screenDensity = context.resources.displayMetrics.density
+            val dpi = screenDensity * 160f
+            val densityDpi = context.resources.displayMetrics.densityDpi.toFloat()
 
-        // 초기 레이아웃 계산
-        layoutEngine.calculateLayout(document)
+            // 의존성 생성 (명확한 순서)
+            // DOCUNOTE-115 Stage 1: layoutEngine을 positionCalculator보다 먼저 생성
+            // PositionCalculatorImpl이 LayoutEngine을 SSoT로 사용하기 위해 주입 순서 변경
+            // DOCUNOTE-115 Stage 8: AndroidLineBreaker DI 완성
+            val paintPool: PaintPool = get { parametersOf(dpi) }
+            val textMeasurement: AndroidTextMeasurement = get { parametersOf(paintPool) }
+            val textRenderer: TextRenderer = get { parametersOf(dpi, paintPool) }
+            val lineBreaker: ILineBreaker = get { parametersOf(textMeasurement, paintPool) }
+            val layoutEngine: LayoutEngine = get { parametersOf(textRenderer, densityDpi, lineBreaker) }
+            val positionCalculator: PositionCalculator = get { parametersOf(document, screenDensity, textMeasurement, layoutEngine) }
+            val textEditorEngine: TextEditorEngine = get { parametersOf(document, positionCalculator, layoutEngine) }
+            val strokeEngine: StrokeEngine = get { parametersOf(document) }
+            val shapeEngine: ShapeEngine = get { parametersOf(document) }  // DOCUNOTE-21 Stage 8: 도형 엔진
+            val imageEngine: ImageEngine = get { parametersOf(document) }  // DOCUNOTE-22 Stage 4: 이미지 엔진
+            val selectionManager: SelectionManager = get { parametersOf(textEditorEngine, layoutEngine) }
+            val cursorManager: CursorManager = get()
+            val handwritingRenderer: HandwritingRenderer = get { parametersOf(dpi) }
+            val shapeRenderer: ShapeRenderer = get { parametersOf(dpi) }  // DOCUNOTE-21 Stage 8: 도형 렌더러
+            val imageBitmapCache: ImageBitmapCache = get()  // DOCUNOTE-22 Stage 4: Bitmap 캐시 (singleton)
+            val imageRenderer: ImageRenderer = get { parametersOf(imageBitmapCache, dpi) }  // DOCUNOTE-22 Stage 4: 이미지 렌더러
+            val renderingPipeline: RenderingPipeline = get { parametersOf(positionCalculator, textRenderer, handwritingRenderer, paintPool, shapeRenderer, imageRenderer, layoutEngine, lineBreaker) }  // DOCUNOTE-115 Stage 8: lineBreaker 추가
 
-        EditorDependencies(
-            document = document,
-            paintPool = paintPool,
-            textMeasurement = textMeasurement,
-            textRenderer = textRenderer,
-            positionCalculator = positionCalculator,
-            layoutEngine = layoutEngine,
-            textEditorEngine = textEditorEngine,
-            strokeEngine = strokeEngine,
-            shapeEngine = shapeEngine,
-            imageEngine = imageEngine,
-            selectionManager = selectionManager,
-            cursorManager = cursorManager,
-            handwritingRenderer = handwritingRenderer,
-            shapeRenderer = shapeRenderer,
-            imageRenderer = imageRenderer,
-            renderingPipeline = renderingPipeline
-        )
+            // 초기 레이아웃 계산
+            layoutEngine.calculateLayout(document)
+
+            EditorDependencies(
+                document = document,
+                paintPool = paintPool,
+                textMeasurement = textMeasurement,
+                textRenderer = textRenderer,
+                positionCalculator = positionCalculator,
+                layoutEngine = layoutEngine,
+                textEditorEngine = textEditorEngine,
+                strokeEngine = strokeEngine,
+                shapeEngine = shapeEngine,
+                imageEngine = imageEngine,
+                selectionManager = selectionManager,
+                cursorManager = cursorManager,
+                handwritingRenderer = handwritingRenderer,
+                shapeRenderer = shapeRenderer,
+                imageRenderer = imageRenderer,
+                renderingPipeline = renderingPipeline
+            )
+        }
+
+        /**
+         * DocumentManager (scoped, DOCUNOTE-133)
+         *
+         * EditorDependencies와 동일 라이프사이클을 공유합니다.
+         * 콜백을 받아야 하므로 parametersOf로 deps + onDocumentChanged 함께 전달.
+         *
+         * @param deps EditorDependencies 인스턴스
+         * @param onDocumentChanged 문서 변경 콜백
+         */
+        scoped { (deps: EditorDependencies, onDocumentChanged: (Document) -> Unit) ->
+            DocumentManager(
+                textEditorEngine = deps.textEditorEngine,
+                documentRepository = get(),  // DocumentRepository from DataModule (singleton)
+                layoutEngine = deps.layoutEngine,
+                onDocumentChanged = onDocumentChanged,
+                serializer = get(),  // DOCUNOTE-126: DocumentSerializer (DnoteDocumentSerializer) DI 명시 주입
+                fileManager = get()  // DOCUNOTE-125: FileManager from DataModule (SAF Atomic Write)
+            )
+        }
     }
 
     // ========================================
@@ -614,23 +656,8 @@ val viewModelModule = module {
         )
     }
 
-    /**
-     * DocumentManager Factory (EditorDependencies 기반)
-     *
-     * DocumentManager는 콜백이 필요하므로 factory로 유지합니다.
-     *
-     * @param deps EditorDependencies 인스턴스
-     * @param onDocumentChanged 문서 변경 콜백
-     */
-    factory { (deps: EditorDependencies, onDocumentChanged: (Document) -> Unit) ->
-        DocumentManager(
-            textEditorEngine = deps.textEditorEngine,
-            documentRepository = get(),  // DocumentRepository from DataModule
-            layoutEngine = deps.layoutEngine,
-            onDocumentChanged = onDocumentChanged,
-            serializer = get(),  // DOCUNOTE-126: DocumentSerializer (DnoteDocumentSerializer) DI 명시 주입
-            fileManager = get()  // DOCUNOTE-125: FileManager from DataModule (SAF Atomic Write)
-        )
-    }
+    // DocumentManager (EditorDependencies 기반) factory는 DOCUNOTE-133에서
+    // scope(EDITOR_SCOPE_QUALIFIER) 블록 내부의 scoped 정의로 이전되었습니다.
+    // (Editor destination 라이프사이클 일치를 위해)
 
 }

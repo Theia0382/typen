@@ -2,10 +2,12 @@ package com.starpiece.docunote.di
 
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.file.LocalFileManager
+import com.starpiece.docunote.data.library.LocalLibraryRepository
 import com.starpiece.docunote.data.repository.LocalDocumentRepository
 import com.starpiece.docunote.data.serializer.DocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
+import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
@@ -70,6 +72,30 @@ val dataModule = module {
         LocalDocumentRepository(
             fileManager = get(),
             serializer = get()
+        )
+    }
+
+    /**
+     * LibraryRepository (Singleton, DOCUNOTE-133)
+     *
+     * 다중 문서 패러다임의 라이브러리 항목 컬렉션 관리자입니다.
+     *
+     * # 본 이슈 (DOCUNOTE-133)
+     * - 인메모리 [LocalLibraryRepository] 구현 — 앱 라이프사이클 동안 _items 보유
+     * - 앱 재시작 시 항목 손실 (영속화는 DOCUNOTE-134)
+     *
+     * # Singleton 채택 근거
+     * - LibraryRepository는 앱 전역 SSoT (Library 화면 / Editor 진입 모두 동일 인스턴스 참조)
+     * - DOCUNOTE-134 영속화 도입 후에도 single 유지 (단일 인스턴스가 인덱스 SSoT 보장)
+     *
+     * # LocalFileManager 캐스팅 근거
+     * - `getAbsolutePath` / `generateDefaultFileName`은 [FileManager] 인터페이스에 없는 보조 메서드
+     * - DOCUNOTE-134에서 인터페이스 확장 검토 예정
+     */
+    single<LibraryRepository> {
+        LocalLibraryRepository(
+            fileManager = get<FileManager>() as LocalFileManager,
+            documentRepository = get(),
         )
     }
 }

@@ -1,0 +1,91 @@
+package com.starpiece.docunote.domain.library.repository
+
+import com.starpiece.docunote.domain.library.model.LibraryItem
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * 라이브러리 항목 컬렉션 추상화 (DOCUNOTE-133)
+ *
+ * 다중 문서 패러다임의 핵심 인터페이스. [LibraryItem]의 CRUD를 제공하며,
+ * 단일 Document I/O는 [com.starpiece.docunote.domain.document.repository.DocumentRepository]에 위임한다.
+ *
+ * # 본 이슈 (DOCUNOTE-133) 범위
+ *
+ * 본 이슈는 5개 메서드만 도입한다.
+ * - `importFromUri`: DOCUNOTE-137 (CRUD UI 트리거)에서 추가
+ * - `notifyDocumentSaved`: DOCUNOTE-135 (썸네일 트리거)에서 추가
+ *
+ * # Threading
+ *
+ * 모든 변경 메서드는 `suspend`로 정의되며, 구현체는 [kotlinx.coroutines.sync.Mutex]로 직렬화한다.
+ * 단일 사용자 가정 (Library Module HLD §10.2).
+ *
+ * # 라이프사이클
+ *
+ * - 본 이슈: 인메모리 [kotlinx.coroutines.flow.MutableStateFlow] 기반 (앱 재시작 시 손실)
+ * - DOCUNOTE-134: `library_index.json` atomic write로 영속화
+ *
+ * @see LibraryItem
+ * @see com.starpiece.docunote.domain.document.repository.DocumentRepository
+ */
+interface LibraryRepository {
+
+    /**
+     * 라이브러리 항목 목록을 [Flow]로 관찰한다.
+     *
+     * Compose의 `collectAsState()`로 자연스럽게 구독 가능하다.
+     *
+     * - 본 이슈: 인메모리 `MutableStateFlow` 기반
+     * - DOCUNOTE-134: `library_index.json` 변경 감지 추가 예정
+     *
+     * @return 항목 목록을 emit하는 hot flow (구독 즉시 현재 값 emit)
+     */
+    fun observeAll(): Flow<List<LibraryItem>>
+
+    /**
+     * 단일 항목을 ID로 조회한다.
+     *
+     * `EditorScreenHost`가 `itemId`로 `sourceUri`를 얻기 위해 사용한다.
+     *
+     * @param itemId [LibraryItem.id] (UUID)
+     * @return 항목이 없으면 `null`
+     */
+    suspend fun get(itemId: String): LibraryItem?
+
+    /**
+     * 새 문서를 생성한다.
+     *
+     * 빈 `.dnote` 파일을 즉시 디스크에 작성하고 [LibraryItem]을 발급한다 (P5).
+     * 호출 측은 반환된 `item.id`로 즉시 `editor/{itemId}`에 navigate할 수 있다.
+     *
+     * @param displayName 사용자 표시 이름. `null`이면 파일명에서 파생 (예: `docunote_20260428_115602`).
+     * @return 생성된 [LibraryItem] (id 발급 완료, sourceUri에 빈 파일 존재 보장)
+     * @throws com.starpiece.docunote.domain.exception.DocumentException 파일 쓰기 실패 등
+     */
+    suspend fun createDocument(displayName: String? = null): LibraryItem
+
+    /**
+     * 항목을 삭제한다.
+     *
+     * - 본 이슈: `.dnote` 파일 + 인덱스 항목만 제거 (P6)
+     * - DOCUNOTE-135: 썸네일 캐시/디스크 삭제 추가 예정
+     *
+     * 멱등성: 파일이 이미 디스크에서 사라진 경우에도 인덱스만 정리하고 `true`를 반환한다.
+     * 인덱스에서도 항목을 찾지 못한 경우에만 `false`를 반환한다.
+     *
+     * @param itemId 삭제할 항목 ID
+     * @return 삭제 성공 시 `true`, 항목이 인덱스에 없으면 `false`
+     */
+    suspend fun delete(itemId: String): Boolean
+
+    /**
+     * 항목 표시 이름을 변경한다.
+     *
+     * 파일명/`sourceUri`는 불변이며, `displayName` + `modifiedAt`만 갱신한다.
+     *
+     * @param itemId 변경할 항목 ID
+     * @param newName 새 표시 이름 (공백 허용 X)
+     * @return 변경 성공 시 `true`, 항목이 없으면 `false`
+     */
+    suspend fun rename(itemId: String, newName: String): Boolean
+}
