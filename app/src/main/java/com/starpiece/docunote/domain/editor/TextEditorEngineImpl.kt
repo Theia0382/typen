@@ -15,6 +15,9 @@ import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * TextEditorEngine 기본 구현 (MVP Phase 1)
@@ -53,6 +56,30 @@ class TextEditorEngineImpl(
 
     // 다음 입력에 적용될 서식 (MVP: 선택 영역 없으므로 이것만 사용)
     private var currentFormat: SimpleTextFormat = SimpleTextFormat()
+
+    /**
+     * 문서 mutation SSoT 버전 카운터 (DOCUNOTE-138).
+     *
+     * 모든 텍스트 mutation 메서드는 종료 직전 [bump] 를 호출하여 본 값을 1 증가시킨다.
+     * [setDocument] (load 흐름) 시 0L 로 초기화되어 load 직후 자동 저장을 회피한다.
+     */
+    private val _documentVersion = MutableStateFlow(0L)
+    override val documentVersion: StateFlow<Long> = _documentVersion.asStateFlow()
+
+    /**
+     * [_documentVersion] 을 1 증가시키는 단축 함수.
+     *
+     * 모든 텍스트 mutation 경로 (insertText, deleteText, applyFormat, applyAlignment,
+     * createNewParagraph, insertPageBreak, deleteRange, applyFormatToRange) 의 종료 직전에
+     * 호출된다.
+     */
+    private fun bump() {
+        _documentVersion.value = _documentVersion.value + 1
+    }
+
+    override fun markModified() {
+        bump()
+    }
 
     override fun insertText(text: String) {
         if (text.isEmpty()) return
@@ -144,6 +171,9 @@ class TextEditorEngineImpl(
         if (BuildConfig.DEBUG) {
             logger.debug("INSERT_TEXT", "[After insertText] paragraph.id=${paragraph.id}, runs=${paragraph.runs.map { it.text }}, runs.size=${paragraph.runs.size}")
         }
+
+        // DOCUNOTE-138: documentVersion 증가 → 자동 저장 트리거
+        bump()
     }
 
     override fun deleteText(direction: DeleteDirection) {
@@ -151,6 +181,11 @@ class TextEditorEngineImpl(
             DeleteDirection.BACKWARD -> deleteBackward()
             DeleteDirection.FORWARD -> deleteForward()
         }
+        // DOCUNOTE-138: documentVersion 증가 → 자동 저장 트리거
+        // (deleteBackward/deleteForward 가 분기별로 early return 가능하나, 여기서는 호출 자체를
+        //  변경 의도로 간주하여 무조건 bump. 실제 변경이 없는 경계 케이스는 false-positive 1회로
+        //  허용 가능 — Channel.CONFLATED + debounce 가 흡수)
+        bump()
     }
 
     /**
@@ -547,6 +582,11 @@ class TextEditorEngineImpl(
         // Phase 2: 선택 영역이 있으면 해당 Run들의 서식 변경
         //   - Run 분할 (서식이 다른 부분)
         //   - 새 Run 생성 또는 기존 Run 서식 수정
+
+        // DOCUNOTE-138: documentVersion 증가 → 자동 저장 트리거
+        // (currentFormat 만 변경되어도 사용자가 "다음 입력 서식을 바꿈"을 인지한 것으로 간주.
+        //  실제 Document mutation 은 다음 insertText 에서 발생하나, 사용자 의도 시그널은 본 시점에 발생)
+        bump()
     }
 
     override fun applyAlignment(alignment: TextAlignment) {
@@ -559,6 +599,9 @@ class TextEditorEngineImpl(
 
         // 레이아웃 무효화
         layoutEngine.invalidate(currentParagraph)
+
+        // DOCUNOTE-138: documentVersion 증가 → 자동 저장 트리거
+        bump()
     }
 
     override fun createNewParagraph() {
@@ -618,6 +661,9 @@ class TextEditorEngineImpl(
         // 7. 레이아웃 무효화 (두 Paragraph 모두)
         layoutEngine.invalidate(currentParagraph)
         layoutEngine.invalidate(newParagraph)
+
+        // DOCUNOTE-138: documentVersion 증가 → 자동 저장 트리거
+        bump()
     }
 
     override fun insertPageBreak() {
@@ -641,6 +687,8 @@ class TextEditorEngineImpl(
             if (BuildConfig.DEBUG) {
                 logger.debug(TAG, "insertPageBreak() toggled current paragraph (offset=0)")
             }
+            // DOCUNOTE-138: documentVersion 증가 → 자동 저장 트리거
+            bump()
             return
         }
 
@@ -651,6 +699,7 @@ class TextEditorEngineImpl(
         //  3. Section에 삽입
         //  4. 커서를 새 Paragraph 시작으로 이동
         //  5. 양쪽 Paragraph invalidate
+        //  6. bump (DOCUNOTE-138)
         createNewParagraph()
 
         // createNewParagraph 후 cursorPosition은 이미 새 Paragraph의 시작을 가리킴
@@ -661,6 +710,11 @@ class TextEditorEngineImpl(
         if (BuildConfig.DEBUG) {
             logger.debug(TAG, "insertPageBreak() split paragraph and set pageBreakBefore=true")
         }
+
+        // DOCUNOTE-138: pageBreakBefore 추가 변경에 대한 두 번째 bump.
+        // createNewParagraph 의 bump 와 합산 1 mutation 으로 보면 2회 bump 이지만
+        // Channel.CONFLATED + debounce 가 흡수하므로 false-positive 영향 없음.
+        bump()
     }
 
     override fun getDocument(): Document {
@@ -698,6 +752,10 @@ class TextEditorEngineImpl(
             paragraph = firstParagraph,
             offset = 0  // Paragraph 시작
         )
+
+        // DOCUNOTE-138: load 직후 자동 저장 회피 — documentVersion 0L 초기화.
+        // EditorScreenHost 가 documentVersion.drop(1) 으로 0 을 무시하므로 본 reset 만으로 충분.
+        _documentVersion.value = 0L
     }
 
     // --- Private Helper Methods ---
@@ -876,6 +934,8 @@ class TextEditorEngineImpl(
             }
 
             layoutEngine.invalidate(paragraph)
+            // DOCUNOTE-138: documentVersion 증가 → 자동 저장 트리거
+            bump()
             return
         }
 
@@ -920,6 +980,9 @@ class TextEditorEngineImpl(
         mergeAdjacentRunsWithSameFormat(paragraph)
 
         layoutEngine.invalidate(paragraph)
+
+        // DOCUNOTE-138: documentVersion 증가 → 자동 저장 트리거
+        bump()
     }
 
     /**
@@ -976,6 +1039,8 @@ class TextEditorEngineImpl(
             }
 
             layoutEngine.invalidate(paragraph)
+            // DOCUNOTE-138: documentVersion 증가 → 자동 저장 트리거
+            bump()
             return
         }
 
@@ -1024,6 +1089,9 @@ class TextEditorEngineImpl(
         mergeAdjacentRunsWithSameFormat(paragraph)
 
         layoutEngine.invalidate(paragraph)
+
+        // DOCUNOTE-138: documentVersion 증가 → 자동 저장 트리거
+        bump()
     }
 
     /**

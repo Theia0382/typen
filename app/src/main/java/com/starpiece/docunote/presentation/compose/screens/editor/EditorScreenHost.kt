@@ -1,10 +1,18 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
 import android.util.Log
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.starpiece.docunote.BuildConfig
@@ -14,69 +22,75 @@ import com.starpiece.docunote.application.viewmodel.FormattingViewModel
 import com.starpiece.docunote.application.viewmodel.ParagraphViewModel
 import com.starpiece.docunote.application.viewmodel.RenderingViewModel
 import com.starpiece.docunote.application.viewmodel.TextInputViewModel
+import com.starpiece.docunote.application.viewstate.SavingState
+import com.starpiece.docunote.data.file.FileManager
+import com.starpiece.docunote.data.serializer.DocumentSerializer
 import com.starpiece.docunote.di.EDITOR_SCOPE_QUALIFIER
 import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.editor.TextEditorEngineImpl
+import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.presentation.compose.editor.EditorScreen
-import com.starpiece.docunote.presentation.compose.navigation.AppRoutes
 import com.starpiece.docunote.presentation.view.MainActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.context.GlobalContext
 import org.koin.core.parameter.parametersOf
+import org.koin.core.qualifier.named
 
 private const val TAG = "EditorScreenHost"
 
 /**
- * Editor destination 어댑터 (DOCUNOTE-133).
+ * Editor destination 어댑터 (DOCUNOTE-133 → DOCUNOTE-138).
  *
- * AppNavHost의 `editor/{itemId}` destination에서 호출되어 itemId 기반 Document 로드,
- * Koin custom scope ([EDITOR_SCOPE_QUALIFIER]) 생성/관리, ViewModel 초기화,
- * MainActivity bind/unbind를 담당한다.
+ * AppNavHost 의 `editor/{itemId}` destination 에서 호출되어 다음을 담당한다:
  *
- * # DOCUNOTE-133 도입 변경
+ * 1. **itemId → 파일 로드** (DOCUNOTE-138, Planning §2.4):
+ *    - [LibraryRepository.get] 으로 [LibraryItem] 조회
+ *    - [FileManager.readStream] + [DocumentSerializer.deserialize] 로 .dnote 로드
+ *    - 실패 시 [LoadFailedDialog] 표시 → popBackStack
+ * 2. **Koin custom scope** ([EDITOR_SCOPE_QUALIFIER]):
+ *    - [EditorDependencies] + [DocumentManager] 를 itemId-named scope 에 묶고,
+ *      `DisposableEffect.onDispose` 에서 명시적 close
+ * 3. **Scaffold + EditorAppBar** (DOCUNOTE-138, Planning P3):
+ *    - [EditorAppBar] 가 displayName / 뒤로가기 / saving spinner 표시
+ *    - EditorScreen 시그니처 변경 0 (modifier 만 padding 전달)
+ * 4. **자동 저장** (DOCUNOTE-138, Planning P1 / P7):
+ *    - [AutoSaveEffect] 로 documentVersion 관찰 → debounce 2초 → saveToLibrary
+ *    - onPause / onDispose 즉시 flush
+ * 5. **MainActivity bind/unbind**: SAF launcher / Clipboard helper 가 Activity Context 를
+ *    요구하므로 임시 잔존
  *
- * 1. **itemId 기반 Document 로드**: [LibraryRepository]에서 [com.starpiece.docunote.domain.library.model.LibraryItem]
- *    조회 후 [Document] 로드. 단, 본 이슈에서는 파일 로드 흐름이 미구현 (DOCUNOTE-138)이므로
- *    기존 항목/[AppRoutes.EDITOR_NEW_ID] 모두 [Document.createEmpty]로 fallback.
+ * # DOCUNOTE-138 변경 사항
  *
- * 2. **Koin custom scope**: [EditorDependencies] + [DocumentManager]를 itemId-named scope에 묶고,
- *    `DisposableEffect.onDispose`에서 명시적 close. scope close 시 EditorDependencies가 보유한
- *    12개 의존성도 함께 GC 대상이 됨.
- *
- * 3. **6 ViewModel**: 기존 [koinViewModel] 패턴 그대로 유지 (NavBackStackEntry-default
- *    ViewModelStoreOwner). DOCUNOTE-135에서 `koinNavViewModel` 명시 전환 예정.
+ * - `EDITOR_NEW_ID` sentinel 분기 완전 제거 — itemId 는 항상 유효 UUID 가정 (Planning P5)
+ * - `Document.createEmpty()` fallback 제거 — 실제 파일 로드 흐름으로 대체
+ * - [Scaffold] + [EditorAppBar] 추가 (Planning P3)
+ * - [AutoSaveEffect] 결선 (Planning P1)
+ * - [LoadFailedDialog] 추가 (Planning P6)
  *
  * # 라이프사이클 (Planning §3.2)
  *
  * ```
  * [EditorScreenHost(itemId=A) 진입]
- *   ├─ produceState: itemId 기반 Document 결정 (현재 fallback to createEmpty)
- *   ├─ getOrCreateScope("editor-A", EDITOR_SCOPE_QUALIFIER) → 새 scope
- *   ├─ scope.get<EditorDependencies> { parametersOf(document) }
- *   │  └─ EditorDependencies + 12개 의존성 인스턴스화 (모두 scoped)
- *   ├─ scope.get<DocumentManager> { parametersOf(deps, callback) }
- *   ├─ koinViewModel × 5 (NavBackStackEntry-scoped, parametersOf(deps))
+ *   ├─ produceState: LibraryItem.get → FileManager.readStream → Document
+ *   │  └─ 실패 시 LoadResult.NotFound / Error → LoadFailedDialog
+ *   ├─ getOrCreateScope("editor-A") → EditorDependencies + DocumentManager
+ *   ├─ koinViewModel × 5 (NavBackStackEntry-scoped)
  *   ├─ MainActivity.bindEditorScope(...)
- *   └─ EditorScreen 렌더링
+ *   ├─ AutoSaveEffect 시작 (documentVersion collect + debounce save)
+ *   └─ Scaffold + EditorAppBar + EditorScreen 렌더링
  *
- * [popBackStack]
- *   ├─ NavBackStackEntry.lifecycle → DESTROYED → 5 ViewModel.onCleared()
- *   ├─ DisposableEffect.onDispose
- *   │  ├─ MainActivity.unbindEditorScope()
- *   │  └─ scope.close() → EditorDependencies + 12개 + DocumentManager 해제
- *   └─ Library 화면 복귀
+ * [popBackStack / 화면 전환]
+ *   ├─ AutoSaveEffect onDispose: runBlocking { saveToLibrary }
+ *   ├─ MainActivity.unbindEditorScope()
+ *   └─ scope.close() → EditorDependencies + DocumentManager 해제
  * ```
  *
- * # 본 이슈 (DOCUNOTE-133) 미구현 항목
- *
- * - **파일 로드 (DOCUNOTE-138)**: 기존 LibraryItem 진입 시 `documentRepository.loadDocument(item.sourceUri)`
- *   호출은 본 이슈에서 미구현. 모두 [Document.createEmpty]로 fallback (P9).
- * - **6 ViewModel scope (DOCUNOTE-135)**: NavBackStackEntry-default ViewModelStoreOwner 유지
- * - **MainActivity bind/unbind 회수 (DOCUNOTE-134/135)**: SAF launcher / Clipboard helper가
- *   Activity Context를 요구하므로 잔존
- *
- * @param itemId LibraryItem.id 또는 [AppRoutes.EDITOR_NEW_ID]
+ * @param itemId LibraryItem.id (UUID, 항상 유효 — DOCUNOTE-138)
  * @param onNavigateUp NavController.popBackStack 콜백
  * @param modifier Compose Modifier
  */
@@ -86,45 +100,107 @@ fun EditorScreenHost(
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val activity = context as? MainActivity
-
     if (BuildConfig.DEBUG) {
         Log.d(TAG, "EditorScreenHost composed - itemId=$itemId")
     }
 
-    // 1. itemId → Document 결정 (P9: fallback to createEmpty)
-    //    - EDITOR_NEW_ID: 빈 문서 생성
-    //    - 기존 itemId: LibraryRepository에서 조회 시도 후 createEmpty로 fallback
-    //    - 파일 로드 (documentRepository.loadDocument)는 DOCUNOTE-138 범위
     val koin = remember { GlobalContext.get() }
     val libraryRepository: LibraryRepository = remember { koin.get() }
+    val fileManager: FileManager = remember { koin.get() }
+    val documentSerializer: DocumentSerializer = remember { koin.get() }
+    val applicationScope: CoroutineScope = remember {
+        koin.get(named("applicationScope"))
+    }
 
-    val documentState = produceState<Document?>(initialValue = null, key1 = itemId) {
-        value = if (itemId == AppRoutes.EDITOR_NEW_ID) {
-            Document.createEmpty()
-        } else {
-            // DOCUNOTE-138: 본 이슈에서는 파일 로드 미구현. LibraryRepository 조회만 수행.
-            val item = libraryRepository.get(itemId)
-            if (item == null && BuildConfig.DEBUG) {
-                Log.w(TAG, "LibraryItem not found: itemId=$itemId — fallback to createEmpty (P9)")
+    // 1. itemId → LoadResult (DOCUNOTE-138 §2.4)
+    val loadState = produceState<LoadResult>(
+        initialValue = LoadResult.Loading,
+        key1 = itemId,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val item = libraryRepository.get(itemId)
+                if (item == null) {
+                    return@runCatching LoadResult.NotFound
+                }
+                val document = fileManager.readStream(item.sourceUri) { input ->
+                    documentSerializer.deserialize(input)
+                }
+                LoadResult.Success(item, document)
+            }.getOrElse { e ->
+                Log.e(TAG, "Failed to load document: itemId=$itemId", e)
+                LoadResult.Error(e)
             }
-            // 본 이슈 단순화: 항목 존재 여부와 무관하게 createEmpty 사용 (DOCUNOTE-138에서 loadDocument 도입)
-            Document.createEmpty()
         }
     }
-    val document = documentState.value ?: return  // 로딩 중에는 아무것도 렌더링 안 함
 
-    // 2. Koin custom scope 생성 — itemId를 scope ID로 사용
-    //    같은 itemId로 popBackStack 후 재진입 시 새 scope 인스턴스 생성됨 (이전 scope는 close됨)
-    val scopeId = remember(itemId) { "editor-$itemId" }
+    when (val state = loadState.value) {
+        LoadResult.Loading -> {
+            // 로딩 중 indicator (대부분 케이스 < 200ms 이내 완료)
+            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        }
+        LoadResult.NotFound -> {
+            LoadFailedDialog(
+                reason = "항목을 찾을 수 없습니다 (id=$itemId)",
+                onDismiss = onNavigateUp,
+            )
+        }
+        is LoadResult.Error -> {
+            LoadFailedDialog(
+                reason = "문서 열기 실패: ${state.cause.message ?: state.cause::class.simpleName}",
+                onDismiss = onNavigateUp,
+            )
+        }
+        is LoadResult.Success -> {
+            EditorContent(
+                item = state.item,
+                document = state.document,
+                libraryRepository = libraryRepository,
+                applicationScope = applicationScope,
+                onNavigateUp = onNavigateUp,
+                modifier = modifier,
+            )
+        }
+    }
+}
+
+/**
+ * 로드 성공 후 실제 Editor 렌더링 + 자동 저장 결선.
+ *
+ * EditorScreenHost 본체에서 분리 — produceState 분기 단순화 + 자동 저장 등 본체 로직 응집.
+ */
+@Composable
+private fun EditorContent(
+    item: LibraryItem,
+    document: Document,
+    libraryRepository: LibraryRepository,
+    applicationScope: CoroutineScope,
+    onNavigateUp: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val activity = context as? MainActivity
+
+    val koin = remember { GlobalContext.get() }
+
+    // 2. Koin custom scope 생성 — itemId 를 scope ID 로 사용
+    val scopeId = remember(item.id) { "editor-${item.id}" }
     val editorScope = remember(scopeId) {
         koin.getOrCreateScope(scopeId, EDITOR_SCOPE_QUALIFIER)
     }
 
-    // 3. EditorDependencies + DocumentManager를 scope에서 획득
+    // 3. EditorDependencies + DocumentManager 를 scope 에서 획득
     val editorDeps: EditorDependencies = remember(editorScope, document) {
         editorScope.get { parametersOf(document) }
+    }
+
+    // textEditorEngine 에 로드한 document 명시 적용 (load 직후 documentVersion = 0L)
+    DisposableEffect(editorDeps, document) {
+        (editorDeps.textEditorEngine as? TextEditorEngineImpl)?.setDocument(document)
+        editorDeps.layoutEngine.calculateLayout(document)
+        onDispose { /* 별도 cleanup 없음 — scope.close 가 처리 */ }
     }
 
     val documentManager: DocumentManager = remember(editorScope, editorDeps) {
@@ -136,8 +212,7 @@ fun EditorScreenHost(
         editorScope.get { parametersOf(editorDeps, callback) }
     }
 
-    // 4. ViewModel은 기존 koinViewModel 패턴 유지 (NavBackStackEntry-default ViewModelStoreOwner)
-    //    DOCUNOTE-135에서 koinNavViewModel 명시 전환 예정
+    // 4. ViewModel — 기존 koinViewModel 패턴 유지
     val cursorViewModel: CursorViewModel = koinViewModel(
         parameters = { parametersOf(editorDeps) }
     )
@@ -154,8 +229,7 @@ fun EditorScreenHost(
         parameters = { parametersOf(editorDeps) }
     )
 
-    // 5. scope 라이프사이클 — itemId 변경 또는 destination dispose 시 명시적 close
-    //    MainActivity bind/unbind도 동일 라이프사이클에 맞춤
+    // 5. scope 라이프사이클 + MainActivity bind/unbind
     DisposableEffect(scopeId, paragraphViewModel, renderingViewModel, documentManager) {
         activity?.bindEditorScope(
             paragraphViewModel = paragraphViewModel,
@@ -171,27 +245,75 @@ fun EditorScreenHost(
         }
     }
 
-    // 6. 기존 EditorScreen 호출 (시그니처 변경 0)
-    EditorScreen(
-        documentManager = documentManager,
-        cursorViewModel = cursorViewModel,
-        textInputViewModel = textInputViewModel,
-        formattingViewModel = formattingViewModel,
-        paragraphViewModel = paragraphViewModel,
-        renderingViewModel = renderingViewModel,
+    // 6. 자동 저장 (DOCUNOTE-138, Planning P1 / P7)
+    AutoSaveEffect(
         textEditorEngine = editorDeps.textEditorEngine,
-        editorDependencies = editorDeps,
-        onCutAction = {
-            activity?.handleCutFromHost(paragraphViewModel)
-        },
-        onCopyAction = {
-            activity?.handleCopyFromHost(paragraphViewModel)
-        },
-        onPasteAction = {
-            activity?.handlePasteFromHost(paragraphViewModel)
-        },
-        onDeleteAction = {
-            activity?.handleDeleteFromHost(paragraphViewModel)
-        },
+        documentManager = documentManager,
+        libraryRepository = libraryRepository,
+        item = item,
+        applicationScope = applicationScope,
     )
+
+    // 7. AppBar displayName 실시간 반영 (rename 자연 흡수, P10 일부)
+    val items by libraryRepository.observeAll().collectAsState(initial = emptyList())
+    val currentDisplayName = items.firstOrNull { it.id == item.id }?.displayName ?: item.displayName
+
+    // 8. saving 상태 — DocumentViewState.savingState
+    val documentState by documentManager.documentState.collectAsState()
+    val saving = documentState.savingState is SavingState.Saving
+
+    // 9. Scaffold + EditorAppBar + EditorScreen (DOCUNOTE-138, Planning §2.5 / §2.6)
+    Scaffold(
+        modifier = modifier,
+        topBar = {
+            EditorAppBar(
+                displayName = currentDisplayName,
+                saving = saving,
+                onNavigateUp = onNavigateUp,
+            )
+        },
+    ) { padding ->
+        EditorScreen(
+            modifier = Modifier.padding(padding),
+            documentManager = documentManager,
+            cursorViewModel = cursorViewModel,
+            textInputViewModel = textInputViewModel,
+            formattingViewModel = formattingViewModel,
+            paragraphViewModel = paragraphViewModel,
+            renderingViewModel = renderingViewModel,
+            textEditorEngine = editorDeps.textEditorEngine,
+            editorDependencies = editorDeps,
+            onCutAction = {
+                activity?.handleCutFromHost(paragraphViewModel)
+            },
+            onCopyAction = {
+                activity?.handleCopyFromHost(paragraphViewModel)
+            },
+            onPasteAction = {
+                activity?.handlePasteFromHost(paragraphViewModel)
+            },
+            onDeleteAction = {
+                activity?.handleDeleteFromHost(paragraphViewModel)
+            },
+        )
+    }
+}
+
+/**
+ * itemId → Document 로드 결과 (DOCUNOTE-138, Planning §2.4).
+ *
+ * 4-state sealed interface 로 명시적 분기를 강제한다.
+ */
+private sealed interface LoadResult {
+    /** 로드 진행 중 — CircularProgressIndicator 표시 */
+    data object Loading : LoadResult
+
+    /** 로드 성공 — EditorScreen 렌더링 */
+    data class Success(val item: LibraryItem, val document: Document) : LoadResult
+
+    /** LibraryItem 부재 — LoadFailedDialog ("항목을 찾을 수 없습니다") */
+    data object NotFound : LoadResult
+
+    /** I/O / 역직렬화 실패 — LoadFailedDialog ("문서 열기 실패: ...") */
+    data class Error(val cause: Throwable) : LoadResult
 }

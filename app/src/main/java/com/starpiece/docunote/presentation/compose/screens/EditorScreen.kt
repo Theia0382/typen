@@ -138,7 +138,9 @@ fun EditorScreen(
     onCutAction: () -> Unit = {},
     onCopyAction: () -> Unit = {},
     onPasteAction: () -> Unit = {},
-    onDeleteAction: () -> Unit = {}
+    onDeleteAction: () -> Unit = {},
+    // DOCUNOTE-138: Scaffold padding 전달용 (EditorScreenHost 가 AppBar 호스팅)
+    modifier: Modifier = Modifier,
 ) {
     // Stage 36: InputMode State Hoisting (Single Source of Truth)
     var inputMode by rememberSaveable(stateSaver = InputModeSaver) {
@@ -385,8 +387,9 @@ fun EditorScreen(
     }
 
     // 3단 레이아웃
+    // DOCUNOTE-138: 외부 modifier (Scaffold padding 등) 를 fillMaxSize 보다 먼저 적용
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .focusRequester(focusRequester)
             .focusable()

@@ -130,7 +130,8 @@ class DnoteEndToEndTest : BaseTest() {
             layoutEngine = mockLayout,
             onDocumentChanged = { state.lastChanged = it },
             serializer = serializer,
-            fileManager = fileManager
+            fileManager = fileManager,
+            dnoteSerializer = serializer  // DOCUNOTE-138: 동일 DnoteDocumentSerializer 인스턴스
         )
         return Pair(manager, state)
     }
@@ -207,7 +208,8 @@ class DnoteEndToEndTest : BaseTest() {
             layoutEngine = mockk<LayoutEngine>(relaxed = true),
             onDocumentChanged = { },
             serializer = serializer,
-            fileManager = mockFileManager
+            fileManager = mockFileManager,
+            dnoteSerializer = serializer  // DOCUNOTE-138: 동일 DnoteDocumentSerializer 인스턴스
         )
 
         try {
@@ -234,7 +236,8 @@ class DnoteEndToEndTest : BaseTest() {
                 layoutEngine = mockk<LayoutEngine>(relaxed = true),
                 onDocumentChanged = { state2.lastChanged = it },
                 serializer = serializer,
-                fileManager = mockFileManager
+                fileManager = mockFileManager,
+                dnoteSerializer = serializer  // DOCUNOTE-138: 동일 DnoteDocumentSerializer 인스턴스
             )
 
             val loadResult = managerLoad.loadDocumentFromUri(mockUri, mockContext)

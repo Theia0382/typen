@@ -5,11 +5,13 @@ import android.net.Uri
 import android.util.Log
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.serializer.DocumentSerializer
+import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.editor.TextEditorEngineImpl
 import com.starpiece.docunote.domain.exception.IOException as DomainIOException
+import com.starpiece.docunote.domain.exception.InvalidDocumentException
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.application.viewstate.DocumentViewState
 import com.starpiece.docunote.application.viewstate.SavingState
@@ -49,12 +51,20 @@ import java.io.IOException
  * - SRP 강화: ContentResolver (Android API) 직접 의존 제거
  * - `context` 매개변수는 호환 유지 (DOCUNOTE-126에서 정리 예정)
  *
+ * # DOCUNOTE-138: saveToLibrary 추가 + dnoteSerializer 의존성 추가
+ *
+ * - [saveToLibrary] 메서드 추가 — Library 흐름 전용 저장 (sourceUri + displayName + onSaved 람다)
+ * - [dnoteSerializer]: `displayName` overload 호출을 위해 구체 타입 직접 의존
+ *   (DOCUNOTE-134 [LocalLibraryRepository] 와 동일 패턴)
+ * - SAF Export 메서드 ([saveDocumentToUri] / [loadDocumentFromUri]) 는 Deprecated 처리
+ *
  * @property textEditorEngine 텍스트 편집 엔진
  * @property documentRepository 문서 저장소
  * @property layoutEngine 레이아웃 엔진
  * @property onDocumentChanged 문서 변경 콜백
  * @property serializer Document 직렬화/역직렬화 담당 (DOCUNOTE-126: DI 강제, default 값 제거)
  * @property fileManager 파일 시스템 Stream 매니저 (DOCUNOTE-125)
+ * @property dnoteSerializer .dnote 형식 직렬화기 (DOCUNOTE-138: displayName overload 호출용)
  */
 class DocumentManager(
     private val textEditorEngine: TextEditorEngine,
@@ -62,7 +72,8 @@ class DocumentManager(
     private val layoutEngine: LayoutEngine,
     private val onDocumentChanged: (Document) -> Unit,
     private val serializer: DocumentSerializer,  // DOCUNOTE-126: default 값 제거 (DI 강제)
-    private val fileManager: FileManager
+    private val fileManager: FileManager,
+    private val dnoteSerializer: DnoteDocumentSerializer  // DOCUNOTE-138: displayName overload 호출용
 ) {
     companion object {
         private const val TAG = "DocumentManager"
@@ -213,6 +224,120 @@ class DocumentManager(
     }
 
     /**
+     * Library 흐름 저장 (DOCUNOTE-138, Planning P11).
+     *
+     * 현재 편집 중인 [Document] 를 [sourceUri] 절대 경로에 .dnote 형식으로 저장하고,
+     * 저장 성공 시 [onSaved] 콜백을 호출한다 (썸네일 갱신 등 후속 작업용).
+     *
+     * # 콜백 패턴 채택 근거 (Planning P11)
+     *
+     * Document Management 모듈이 Library 모듈을 직접 의존하지 않도록 (DIP 준수) 람다 콜백으로
+     * `LibraryRepository.notifyDocumentSaved` 호출 시점만 노출한다. 결선 책임은
+     * [com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost] 가 담당.
+     *
+     * # 흐름
+     *
+     * 1. `savingState = Saving`
+     * 2. Document 검증 ([Document.validate]) — 실패 시 [InvalidDocumentException]
+     * 3. [FileManager.writeAtomic] 으로 tmp + 복사 패턴 (사용자 데이터 보호)
+     * 4. [DnoteDocumentSerializer.serialize] (displayName overload) 호출
+     * 5. `savingState = Idle`, `documentModified = false`
+     * 6. [onSaved] 콜백 호출 (suspend) — 백그라운드 썸네일 트리거
+     * 7. [Result.success] 반환
+     *
+     * # 실패 처리
+     *
+     * - 검증 실패: [Result.failure] + `savingState = Error`
+     * - I/O 실패: [Result.failure] + `savingState = Error` + tmp 파일 보존
+     * - [onSaved] 콜백 자체 실패: 로그만 — 저장 자체는 성공 (Result.success)
+     *
+     * # 사용 예시
+     *
+     * ```kotlin
+     * documentManager.saveToLibrary(
+     *     sourceUri = item.sourceUri,
+     *     displayName = item.displayName,
+     *     onSaved = { saved -> libraryRepository.notifyDocumentSaved(item.id, saved) }
+     * ).onFailure { e -> Log.e(TAG, "Save failed", e) }
+     * ```
+     *
+     * @param sourceUri 저장 대상 절대 경로 (LibraryItem.sourceUri)
+     * @param displayName manifest.displayName 영속화 값 (DOCUNOTE-134, formatVersion 1.1)
+     * @param onSaved 저장 성공 후 호출되는 suspend 콜백 (썸네일 트리거 등)
+     * @return [Result.success] 시 Unit, 실패 시 cause 포함 [Result.failure]
+     */
+    suspend fun saveToLibrary(
+        sourceUri: String,
+        displayName: String,
+        onSaved: suspend (Document) -> Unit
+    ): Result<Unit> {
+        return withContext(Dispatchers.IO) {
+            _documentState.value = _documentState.value.copy(savingState = SavingState.Saving)
+
+            try {
+                val document = textEditorEngine.getDocument()
+
+                // 검증
+                if (!document.validate()) {
+                    throw InvalidDocumentException("Cannot save invalid document")
+                }
+
+                // FileManager.writeAtomic 으로 tmp + 복사 패턴 적용 (사용자 데이터 보호)
+                fileManager.writeAtomic(sourceUri) { outputStream ->
+                    dnoteSerializer.serialize(document, outputStream, displayName = displayName)
+                }
+
+                _documentState.value = _documentState.value.copy(
+                    savingState = SavingState.Idle,
+                    documentModified = false
+                )
+                Log.d(TAG, "Document saved to library: sourceUri=$sourceUri, displayName=$displayName")
+
+                // 저장 성공 후 콜백 호출 (썸네일 갱신 등)
+                // 콜백 자체 실패는 저장 결과에 영향 없음 — 로그만 남김
+                try {
+                    onSaved(document)
+                } catch (e: Exception) {
+                    Log.w(TAG, "onSaved callback failed (save succeeded): ${e.message}", e)
+                }
+
+                Result.success(Unit)
+
+            } catch (e: InvalidDocumentException) {
+                _documentState.value = _documentState.value.copy(
+                    savingState = SavingState.Error(e.message ?: "Invalid document")
+                )
+                Log.e(TAG, "Invalid document: ${e.message}", e)
+                Result.failure(e)
+            } catch (e: DomainIOException) {
+                _documentState.value = _documentState.value.copy(
+                    savingState = SavingState.Error(e.message ?: "IO error")
+                )
+                Log.e(TAG, "IO error: ${e.message}", e)
+                Result.failure(e)
+            } catch (e: IOException) {
+                _documentState.value = _documentState.value.copy(
+                    savingState = SavingState.Error(e.message ?: "IO error")
+                )
+                Log.e(TAG, "IO error: ${e.message}", e)
+                Result.failure(e)
+            } catch (e: SecurityException) {
+                _documentState.value = _documentState.value.copy(
+                    savingState = SavingState.Error(e.message ?: "Security error")
+                )
+                Log.e(TAG, "Security error: ${e.message}", e)
+                Result.failure(e)
+            } catch (e: Exception) {
+                _documentState.value = _documentState.value.copy(
+                    savingState = SavingState.Error(e.message ?: "Unknown error")
+                )
+                Log.e(TAG, "Unexpected error: ${e.message}", e)
+                Result.failure(e)
+            }
+        }
+    }
+
+    /**
      * URI를 통해 문서 저장 (SAF 지원).
      *
      * Storage Access Framework를 통해 사용자가 선택한 위치에 문서를 저장합니다.
@@ -220,6 +345,10 @@ class DocumentManager(
      * # DOCUNOTE-125: FileManager 위임으로 atomic write 자동 적용
      * - 기존: ContentResolver.openOutputStream 직접 호출 → 부분 쓰기 위험
      * - 변경: FileManager.writeAtomic(uri) { ... } → cache tmp + 복사 패턴
+     *
+     * # DOCUNOTE-138: Deprecated
+     * - SAF Export 흐름은 본 이슈 범위 외 (Planning P9). Library 통합 저장은 [saveToLibrary] 사용.
+     * - 별도 이슈에서 Export 메뉴 도입 시 본 메서드 재활용 또는 제거 예정.
      *
      * @param uri 저장 위치 URI (SAF CREATE_DOCUMENT 결과)
      * @param context Context (호환 유지용; FileManager가 자체 Context 보유하므로 미사용 — DOCUNOTE-126에서 제거 예정)
@@ -236,6 +365,10 @@ class DocumentManager(
      * }
      * ```
      */
+    @Deprecated(
+        "DOCUNOTE-138: SAF Export 는 본 이슈 범위 외. Library 통합 저장은 saveToLibrary 사용.",
+        ReplaceWith("saveToLibrary(sourceUri, displayName, onSaved)")
+    )
     @Suppress("UNUSED_PARAMETER")
     suspend fun saveDocumentToUri(uri: Uri, context: Context): Result<Unit> {
         return withContext(Dispatchers.IO) {
@@ -305,6 +438,10 @@ class DocumentManager(
      * - 기존: ContentResolver.openInputStream 직접 호출
      * - 변경: FileManager.readStream(uri) { ... } → 자원 close 책임 봉인
      *
+     * # DOCUNOTE-138: Deprecated
+     * - Library 통합 진입은 [com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost]
+     *   가 itemId → sourceUri → loadDocument 직접 수행. SAF Import 흐름은 별도 이슈에서 재도입.
+     *
      * @param uri 불러올 파일 URI (SAF OPEN_DOCUMENT 결과)
      * @param context Context (호환 유지용; FileManager가 자체 Context 보유하므로 미사용 — DOCUNOTE-126에서 제거 예정)
      * @return Result<Document> 불러온 Document 또는 에러
@@ -320,6 +457,10 @@ class DocumentManager(
      * }
      * ```
      */
+    @Deprecated(
+        "DOCUNOTE-138: SAF Import 는 본 이슈 범위 외. Library 진입은 EditorScreenHost 가 직접 로드.",
+        ReplaceWith("documentRepository.loadDocument(path)")
+    )
     @Suppress("UNUSED_PARAMETER")
     suspend fun loadDocumentFromUri(uri: Uri, context: Context): Result<Document> {
         return withContext(Dispatchers.IO) {
