@@ -13,6 +13,8 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.library.model.LibraryItem
+import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
+import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -81,6 +83,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
     private lateinit var applicationScope: CoroutineScope
     private lateinit var thumbnailGenerator: ThumbnailGenerator
     private lateinit var thumbnailCache: ThumbnailCache
+    private lateinit var defaultFileNameGenerator: DefaultFileNameGenerator
     private lateinit var repository: LocalLibraryRepository
 
     /** 가짜 ThumbnailGenerator 가 생성을 시도한 itemId 목록 (T21~T25 검증) */
@@ -160,6 +163,9 @@ class LocalLibraryRepositoryTest : BaseTest() {
         }
         thumbnailCache = ThumbnailCache()
 
+        // DOCUNOTE-137 D5: DefaultFileNameGenerator 의존성 주입
+        defaultFileNameGenerator = DefaultFileNameGeneratorImpl()
+
         repository = LocalLibraryRepository(
             fileManager = fileManager,
             documentRepository = documentRepository,
@@ -169,6 +175,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             thumbnailGenerator = thumbnailGenerator,
             thumbnailCache = thumbnailCache,
             context = context,
+            defaultFileNameGenerator = defaultFileNameGenerator,
         )
     }
 
@@ -420,6 +427,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             thumbnailGenerator = thumbnailGenerator,
             thumbnailCache = thumbnailCache,
             context = ApplicationProvider.getApplicationContext<android.content.Context>(),
+            defaultFileNameGenerator = defaultFileNameGenerator,
         )
 
         // ensureLoaded 가 join 으로 init 완료 보장
@@ -456,6 +464,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             thumbnailGenerator = thumbnailGenerator,
             thumbnailCache = thumbnailCache,
             context = ApplicationProvider.getApplicationContext<android.content.Context>(),
+            defaultFileNameGenerator = defaultFileNameGenerator,
         )
 
         // Then: 자가 복구로 .dnote manifest 에서 displayName 복원
@@ -484,6 +493,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             thumbnailGenerator = thumbnailGenerator,
             thumbnailCache = thumbnailCache,
             context = ApplicationProvider.getApplicationContext<android.content.Context>(),
+            defaultFileNameGenerator = defaultFileNameGenerator,
         )
 
         // Then: missing 항목이 자동 제거됨
@@ -520,6 +530,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             thumbnailGenerator = thumbnailGenerator,
             thumbnailCache = thumbnailCache,
             context = ApplicationProvider.getApplicationContext<android.content.Context>(),
+            defaultFileNameGenerator = defaultFileNameGenerator,
         )
 
         // Then: orphan 이 인덱스에 흡수됨 + displayName 복원
@@ -548,6 +559,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             thumbnailGenerator = thumbnailGenerator,
             thumbnailCache = thumbnailCache,
             context = ApplicationProvider.getApplicationContext<android.content.Context>(),
+            defaultFileNameGenerator = defaultFileNameGenerator,
         )
 
         // Then: get() 으로 init 완료 보장 후 검증
@@ -587,6 +599,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             thumbnailGenerator = thumbnailGenerator,
             thumbnailCache = thumbnailCache,
             context = ApplicationProvider.getApplicationContext<android.content.Context>(),
+            defaultFileNameGenerator = defaultFileNameGenerator,
         )
         val restored = newRepo.get(item.id)
         assertThat(restored).isNotNull()
@@ -695,6 +708,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             thumbnailGenerator = slowGenerator,
             thumbnailCache = thumbnailCache,
             context = context,
+            defaultFileNameGenerator = defaultFileNameGenerator,
         )
 
         val item = raceRepo.createDocument(displayName = "T25 race")
@@ -769,5 +783,269 @@ class LocalLibraryRepositoryTest : BaseTest() {
         items.forEach { item ->
             assertThat(indexText).contains(item.id)
         }
+    }
+
+    // ================================================================
+    // DOCUNOTE-137: Import / Export / fileSize / DefaultFileNameGenerator
+    // (T26~T36, Planning §6.1.2 기준 — T21~T25 는 DOCUNOTE-135 썸네일 점유)
+    // ================================================================
+
+    /**
+     * 외부 .dnote 파일을 시뮬레이션하기 위해 내부 cacheDir 에 작성한 후
+     * `file://` URI 로 노출합니다. ContentResolver 는 file URI 의 openInputStream 을
+     * 자연 처리하므로 SAF 흐름과 동치 검증 가능합니다.
+     */
+    private fun createExternalDnoteFile(displayName: String): Pair<File, android.net.Uri> {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val externalDir = File(context.cacheDir, "external-test").apply { mkdirs() }
+        val externalFile = File(externalDir, "external-${System.nanoTime()}.dnote")
+        externalFile.outputStream().use { os ->
+            dnoteSerializer.serialize(Document.createEmpty(), os, displayName = displayName)
+        }
+        return externalFile to android.net.Uri.fromFile(externalFile)
+    }
+
+    /** T26: importFromUri 성공 — 새 UUID + parsedItem.displayName 보존 + fileSize 측정 */
+    @Test
+    fun T26_importFromUri_success() = runTest {
+        val (externalFile, externalUri) = createExternalDnoteFile("T26 외부 문서")
+        assertThat(externalFile.exists()).isTrue()
+
+        val item = repository.importFromUri(externalUri)
+
+        // 새 UUID (외부 파일과 다른 ID 보장 — D3)
+        assertThat(item.id).isNotEmpty()
+        assertThat(item.displayName).isEqualTo("T26 외부 문서")
+
+        // 내부 baseDir 으로 복사됨 (D4)
+        assertThat(item.sourceUri).isNotEqualTo(externalFile.absolutePath)
+        assertThat(item.sourceUri).startsWith(fileManager.getDefaultDirectory())
+        assertThat(File(item.sourceUri).exists()).isTrue()
+
+        // fileSize 측정됨 (D9)
+        assertThat(item.fileSize).isNotNull()
+        assertThat(item.fileSize!!).isGreaterThan(0L)
+        assertThat(item.fileSize).isEqualTo(File(item.sourceUri).length())
+
+        // observeAll 추가
+        val all = repository.observeAll().first()
+        assertThat(all.map { it.id }).contains(item.id)
+    }
+
+    /** T27: importFromUri 의 D3 (새 UUID) — 동일 파일 두 번 import 시 별개 항목 */
+    @Test
+    fun T27_importFromUri_alwaysNewUuid() = runTest {
+        val (_, externalUri) = createExternalDnoteFile("T27 중복 import")
+
+        val first = repository.importFromUri(externalUri)
+        val second = repository.importFromUri(externalUri)
+
+        assertThat(first.id).isNotEqualTo(second.id)
+        assertThat(first.sourceUri).isNotEqualTo(second.sourceUri)
+        assertThat(File(first.sourceUri).exists()).isTrue()
+        assertThat(File(second.sourceUri).exists()).isTrue()
+
+        val all = repository.observeAll().first()
+        assertThat(all).hasSize(2)
+    }
+
+    /** T28: importFromUri 손상 .dnote → IllegalArgumentException, 인덱스 무변경 */
+    @Test
+    fun T28_importFromUri_corruptedDnote_throws() = runTest {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val corruptDir = File(context.cacheDir, "external-corrupt").apply { mkdirs() }
+        val corruptFile = File(corruptDir, "corrupt-${System.nanoTime()}.dnote")
+        corruptFile.writeText("not a zip file")
+        val corruptUri = android.net.Uri.fromFile(corruptFile)
+
+        var thrown: Throwable? = null
+        try {
+            repository.importFromUri(corruptUri)
+        } catch (e: Throwable) {
+            thrown = e
+        }
+
+        assertThat(thrown).isNotNull()
+        // IllegalArgumentException (manifest 부재) 또는 IOException (ZIP 파싱 실패) 모두 허용
+        // 핵심: 인덱스에 추가되지 않음
+        assertThat(repository.observeAll().first()).isEmpty()
+    }
+
+    /** T29: exportToUri 성공 — byte copy, true 반환, 원본 LibraryItem 무변경 */
+    @Test
+    fun T29_exportToUri_success() = runTest {
+        val item = repository.createDocument(displayName = "T29 export")
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val destDir = File(context.cacheDir, "export-dest").apply { mkdirs() }
+        val destFile = File(destDir, "exported-${System.nanoTime()}.dnote")
+        val destUri = android.net.Uri.fromFile(destFile)
+
+        val result = repository.exportToUri(item.id, destUri)
+
+        assertThat(result).isTrue()
+        assertThat(destFile.exists()).isTrue()
+        assertThat(destFile.length()).isEqualTo(File(item.sourceUri).length())
+
+        // 원본 LibraryItem 불변
+        val unchanged = repository.get(item.id)
+        assertThat(unchanged).isNotNull()
+        assertThat(unchanged!!.id).isEqualTo(item.id)
+        assertThat(unchanged.sourceUri).isEqualTo(item.sourceUri)
+    }
+
+    /** T30: exportToUri 항목 부재 → false, 예외 미발생 */
+    @Test
+    fun T30_exportToUri_unknownId_returnsFalse() = runTest {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val destDir = File(context.cacheDir, "export-dest").apply { mkdirs() }
+        val destFile = File(destDir, "should-not-exist-${System.nanoTime()}.dnote")
+        val destUri = android.net.Uri.fromFile(destFile)
+
+        val result = repository.exportToUri("non-existent-uuid", destUri)
+
+        assertThat(result).isFalse()
+        // 파일이 작성되지 않음
+        assertThat(destFile.exists()).isFalse()
+    }
+
+    /** T31: createDocument 가 DefaultFileNameGenerator 위임 — generateDefault 호출 검증 */
+    @Test
+    fun T31_createDocument_delegatesToDefaultFileNameGenerator() = runTest {
+        // 첫 호출: 빈 컬렉션 → "새 문서"
+        val first = repository.createDocument()
+        assertThat(first.displayName).isEqualTo("새 문서")
+
+        // 두 번째 호출: "새 문서" 존재 → "새 문서 (2)"
+        val second = repository.createDocument()
+        assertThat(second.displayName).isEqualTo("새 문서 (2)")
+    }
+
+    /** T32: createDocument 의 fileSize 측정 */
+    @Test
+    fun T32_createDocument_setsFileSize() = runTest {
+        val item = repository.createDocument(displayName = "T32 fileSize")
+
+        assertThat(item.fileSize).isNotNull()
+        assertThat(item.fileSize!!).isGreaterThan(0L)
+        assertThat(item.fileSize).isEqualTo(File(item.sourceUri).length())
+    }
+
+    /** T33: rename 의 fileSize 갱신 — 재측정된 값 (manifest 변경으로 약간 다를 수 있음) */
+    @Test
+    fun T33_rename_updatesFileSize() = runTest {
+        val original = repository.createDocument(displayName = "T33 short")
+        val originalSize = original.fileSize
+        assertThat(originalSize).isNotNull()
+
+        // 매우 긴 이름으로 변경 — manifest displayName 도 변경되므로 fileSize 갱신
+        val newName = "T33 매우 긴 이름 ".repeat(20).trim()
+        repository.rename(original.id, newName)
+
+        val renamed = repository.get(original.id)!!
+        assertThat(renamed.fileSize).isNotNull()
+        assertThat(renamed.fileSize).isEqualTo(File(original.sourceUri).length())
+    }
+
+    /** T34: parseManifestFromDnote 의 fileSize 자가 복구 — orphan 흡수 시 file.length() */
+    @Test
+    fun T34_orphan_absorbsFileSize() = runTest {
+        // Given: 인덱스 외부에서 .dnote 파일을 직접 작성 (orphan)
+        val orphanId = "550e8400-e29b-41d4-a716-446655440334"
+        val orphanFileName = fileManager.generateLibraryFileName(orphanId)
+        val orphanFile = File(fileManager.getDefaultDirectory(), orphanFileName)
+        withContext(Dispatchers.IO) {
+            orphanFile.outputStream().use { os ->
+                dnoteSerializer.serialize(Document.createEmpty(), os, displayName = "T34 Orphan")
+            }
+        }
+        val expectedSize = orphanFile.length()
+        assertThat(expectedSize).isGreaterThan(0L)
+
+        // When: 새 Repository 시작 (init 자가 복구)
+        val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val newRepo = LocalLibraryRepository(
+            fileManager = fileManager,
+            documentRepository = documentRepository,
+            dnoteSerializer = dnoteSerializer,
+            indexStore = indexStore,
+            applicationScope = newScope,
+            thumbnailGenerator = thumbnailGenerator,
+            thumbnailCache = thumbnailCache,
+            context = ApplicationProvider.getApplicationContext<android.content.Context>(),
+            defaultFileNameGenerator = defaultFileNameGenerator,
+        )
+
+        // Then: fileSize 자가 복구
+        val restored = newRepo.get(orphanId)
+        assertThat(restored).isNotNull()
+        assertThat(restored!!.fileSize).isNotNull()
+        assertThat(restored.fileSize).isEqualTo(expectedSize)
+    }
+
+    /** T35: 구 인덱스 (fileSize 부재) 호환 — schemaVersion 1 + fileSize 필드 부재 → null */
+    @Test
+    fun T35_legacyIndex_fileSizeNullCompat() = runTest {
+        // Given: createDocument → 정상 인덱스 작성됨
+        val item = repository.createDocument(displayName = "T35 legacy")
+
+        // 인덱스 파일을 직접 수동으로 구 schemaVersion 1 (fileSize 부재) 형식으로 변조
+        val indexFile = indexFilePath()
+        val legacyJson = """
+            {
+              "schemaVersion": 1,
+              "items": [
+                {
+                  "id": "${item.id}",
+                  "displayName": "T35 legacy",
+                  "sourceUri": "${item.sourceUri.replace("\\", "\\\\")}",
+                  "createdAt": ${item.createdAt},
+                  "modifiedAt": ${item.modifiedAt},
+                  "thumbnailUri": null,
+                  "previewText": null
+                }
+              ],
+              "modifiedAt": "2026-04-28T00:00:00Z"
+            }
+        """.trimIndent()
+        indexFile.writeText(legacyJson, Charsets.UTF_8)
+
+        // When: 새 Repository 로 재시작 (구 인덱스 로드)
+        val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val newRepo = LocalLibraryRepository(
+            fileManager = fileManager,
+            documentRepository = documentRepository,
+            dnoteSerializer = dnoteSerializer,
+            indexStore = indexStore,
+            applicationScope = newScope,
+            thumbnailGenerator = thumbnailGenerator,
+            thumbnailCache = thumbnailCache,
+            context = ApplicationProvider.getApplicationContext<android.content.Context>(),
+            defaultFileNameGenerator = defaultFileNameGenerator,
+        )
+
+        // Then: forward-compat — fileSize == null 로 로드됨
+        val loaded = newRepo.get(item.id)
+        assertThat(loaded).isNotNull()
+        assertThat(loaded!!.id).isEqualTo(item.id)
+        assertThat(loaded.fileSize).isNull()
+
+        // 이후 mutation 시 fileSize 채워짐 (rename 으로 검증)
+        newRepo.rename(item.id, "T35 갱신됨")
+        val afterRename = newRepo.get(item.id)
+        assertThat(afterRename!!.fileSize).isNotNull()
+        assertThat(afterRename.fileSize!!).isGreaterThan(0L)
+    }
+
+    /** T36: importFromUri 의 fileSize 측정 + 새 UUID 디스크 파일 검증 */
+    @Test
+    fun T36_importFromUri_setsFileSize() = runTest {
+        val (externalFile, externalUri) = createExternalDnoteFile("T36 fileSize import")
+        val externalSize = externalFile.length()
+
+        val item = repository.importFromUri(externalUri)
+
+        assertThat(item.fileSize).isNotNull()
+        assertThat(item.fileSize).isEqualTo(externalSize)
+        assertThat(File(item.sourceUri).length()).isEqualTo(externalSize)
     }
 }

@@ -252,12 +252,21 @@ class LibraryIndexStore(
         val createdMillis = manifest.createdAt.toEpochMillisOrElse(fallbackMillis)
         val modifiedMillis = manifest.modifiedAt.toEpochMillisOrElse(fallbackMillis)
             .coerceAtLeast(createdMillis)  // LibraryItem.init: modifiedAt >= createdAt
+
+        // DOCUNOTE-137 D9: orphan 흡수 / rebuild 시 자가 복구 — file.length() 로 fileSize 채움
+        val fileSize: Long? = try {
+            if (file.exists() && file.isFile) file.length() else null
+        } catch (e: SecurityException) {
+            null
+        }
+
         return LibraryItem(
             id = id,
             displayName = manifest.displayName.ifBlank { id },
             sourceUri = file.absolutePath,
             createdAt = createdMillis,
-            modifiedAt = modifiedMillis
+            modifiedAt = modifiedMillis,
+            fileSize = fileSize,
         )
     }
 

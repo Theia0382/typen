@@ -12,6 +12,8 @@ import com.starpiece.docunote.data.serializer.DocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
+import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
+import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import kotlinx.coroutines.CoroutineScope
@@ -213,6 +215,24 @@ val dataModule = module {
         ThumbnailCache()
     }
 
+    // ============================================================
+    // 표시명 생성 (DOCUNOTE-137, D5 + A5)
+    // ============================================================
+
+    /**
+     * DefaultFileNameGenerator (Singleton, DOCUNOTE-137).
+     *
+     * DOCUNOTE-127 deferred #3 흡수 — 도메인 인터페이스이지만 데이터 영속화 흐름의 보조 헬퍼이므로
+     * `dataModule` 에 묶어 등록합니다 (A5).
+     *
+     * [LocalLibraryRepository.createDocument] 가 displayName=null 시 본 generator 의
+     * `generateDefault(existingNames)` 를 호출하여 사용자 친화적 기본명 ("새 문서", "새 문서 (2)" ...)
+     * 을 생성합니다.
+     */
+    single<DefaultFileNameGenerator> {
+        DefaultFileNameGeneratorImpl()
+    }
+
     single<LibraryRepository> {
         LocalLibraryRepository(
             fileManager = get<FileManager>() as LocalFileManager,
@@ -223,6 +243,7 @@ val dataModule = module {
             thumbnailGenerator = get(),
             thumbnailCache = get(),
             context = androidContext(),
+            defaultFileNameGenerator = get(),
         )
     }
 }

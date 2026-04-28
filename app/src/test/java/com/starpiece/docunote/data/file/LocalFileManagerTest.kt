@@ -437,6 +437,36 @@ class LocalFileManagerTest : BaseTest() {
     }
 
     // -----------------------------------------------------------------
+    // DOCUNOTE-137 LFM-1: baseDir D4 정책 검증
+    // -----------------------------------------------------------------
+
+    /**
+     * LFM-1: getDefaultDirectory 가 D4 정책 (`filesDir/library`) 경로를 반환한다.
+     *
+     * 이전: `getExternalFilesDir(DOCUMENTS)/Docunote`
+     * 이후: `filesDir/library` (앱 전용 내부 저장소)
+     */
+    @Test
+    fun getDefaultDirectory_returnsInternalLibraryPath_D4() {
+        val baseDirPath = realFileManager.getDefaultDirectory()
+        val expectedRoot = realContext.filesDir.absolutePath
+
+        // baseDir 가 filesDir 하위에 위치 (외부 저장소 미사용)
+        assertThat(baseDirPath).startsWith(expectedRoot)
+
+        // baseDir 의 마지막 segment 가 "library"
+        assertThat(File(baseDirPath).name).isEqualTo("library")
+
+        // 외부 저장소 경로 패턴 ("Documents/Docunote") 미포함
+        assertThat(baseDirPath).doesNotContain("Documents/Docunote")
+        assertThat(baseDirPath).doesNotContain("Android/data")
+
+        // 디렉토리 자동 생성됨 (lazy by 호출 시 mkdirs)
+        assertThat(File(baseDirPath).exists()).isTrue()
+        assertThat(File(baseDirPath).isDirectory).isTrue()
+    }
+
+    // -----------------------------------------------------------------
     // 헬퍼
     // -----------------------------------------------------------------
 

@@ -2,7 +2,6 @@ package com.starpiece.docunote.data.file
 
 import android.content.Context
 import android.net.Uri
-import android.os.Environment
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.exception.InsufficientStorageException
@@ -26,12 +25,24 @@ import java.util.UUID
  * Stream 기반 atomic write/read를 제공합니다 (DOCUNOTE-125).
  *
  * # MVP Phase 1 기능
- * - getExternalFilesDir() 사용 (권한 불필요)
- * - 기본 디렉터리: /storage/emulated/0/Android/data/[package]/files/Documents/Docunote
+ * - 앱 전용 내부 저장소 사용 (DOCUNOTE-137, D4)
+ * - 기본 디렉터리: `/data/data/[package]/files/library/`
  * - Atomic Write (cache tmp + 복사 패턴) — Path / Uri 모두 동일 방식
  * - Stream 기반 I/O (ByteArray 메모리 적재 회피)
  * - 자동 디렉터리 생성
  * - 저장 공간 확인
+ *
+ * # baseDir 정책 변경 (DOCUNOTE-137, D4)
+ *
+ * 이전: `getExternalFilesDir(DOCUMENTS)/Docunote` (외부 저장소 사용)
+ * 이후: `filesDir/library` (앱 전용 내부 저장소)
+ *
+ * 변경 이유:
+ * - 앱 제거 시 데이터 자동 정리 (사용자 명시적 export 외 잔존 방지)
+ * - 외부 저장소 접근 권한 불필요 (Scoped Storage 미고민)
+ * - SAF 통합 흐름 (Import / Export) 과 일관 (외부 ↔ 내부 명확 분리)
+ *
+ * 마이그레이션 코드는 도입하지 않습니다 (D8: 기존 사용자 데이터 없음).
  *
  * # Atomic Write 알고리즘 (DOCUNOTE-125 옵션 A)
  *
@@ -55,16 +66,15 @@ class LocalFileManager(
 ) : FileManager {
 
     /**
-     * 기본 저장 디렉터리.
+     * 기본 저장 디렉터리 (DOCUNOTE-137, D4).
      *
-     * Lazy initialization으로 필요 시 생성됩니다.
-     * 디렉터리 구조: /Android/data/com.starpiece.docunote/files/Documents/Docunote
+     * Lazy initialization 으로 필요 시 생성됩니다.
+     * 디렉터리 구조: `/data/data/com.starpiece.docunote/files/library/` (앱 전용 내부 저장소).
+     *
+     * 외부 저장소 접근 권한이 필요하지 않으며, 앱 제거 시 자동 정리됩니다.
      */
     private val baseDir: File by lazy {
-        File(
-            context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS),
-            "Docunote"
-        ).apply {
+        File(context.filesDir, "library").apply {
             if (!exists()) {
                 mkdirs()
             }
