@@ -193,17 +193,44 @@ class DnoteFormatVersionTest {
     }
 
     @Test
-    fun `toString should produce Major dot Minor and CURRENT should be 1 dot 0`() {
+    fun `toString should produce Major dot Minor format`() {
         // Given
         val v = DnoteFormatVersion(1, 0)
 
         // When
         val str = v.toString()
-        val currentStr = DnoteFormatVersion.CURRENT.toString()
 
         // Then
         assertThat(str).isEqualTo("1.0")
-        assertThat(currentStr).isEqualTo("1.0")
-        assertThat(DnoteFormatVersion.CURRENT).isEqualTo(DnoteFormatVersion(1, 0))
+    }
+
+    /**
+     * CURRENT 버전 검증 (DOCUNOTE-134, formatVersion 1.0 → 1.1).
+     *
+     * manifest.displayName 필드 추가에 따른 minor bump.
+     * Loose 호환성 (Major 일치) 정책으로 1.0 파일도 정상 로드됩니다.
+     */
+    @Test
+    fun `CURRENT should be 1 dot 1 (DOCUNOTE-134 displayName)`() {
+        // When
+        val current = DnoteFormatVersion.CURRENT
+
+        // Then
+        assertThat(current).isEqualTo(DnoteFormatVersion(1, 1))
+        assertThat(current.toString()).isEqualTo("1.1")
+    }
+
+    /**
+     * 1.0 파일 ↔ 1.1 reader 호환성 (DOCUNOTE-134).
+     */
+    @Test
+    fun `CURRENT 1_1 should be compatible with file version 1_0 (Loose)`() {
+        // Given
+        val current = DnoteFormatVersion.CURRENT  // 1.1
+        val fileV10 = DnoteFormatVersion(1, 0)
+
+        // When + Then
+        assertThat(current.isCompatibleWith(fileV10)).isTrue()
+        assertThat(fileV10.isCompatibleWith(current)).isTrue()
     }
 }

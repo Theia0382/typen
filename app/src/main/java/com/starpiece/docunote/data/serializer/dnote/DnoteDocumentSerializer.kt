@@ -89,22 +89,42 @@ class DnoteDocumentSerializer private constructor(
     /**
      * Document 를 .dnote ZIP 형식으로 [output] 에 직렬화합니다.
      *
-     * 단계:
-     * 1. ImageElement 추출 + Document deep-copy (imageData → referenceKey)
-     * 2. ZipOutputStream(NoCloseOutputStream(output)) 준비 (level 6)
-     * 3. mimetype entry (STORED) 작성
-     * 4. media entry (STORED) 작성, 각 SHA-256 누적
-     * 5. document.json entry (DEFLATED) 작성, SHA-256 누적 (DigestOutputStream tee)
-     * 6. manifest.json entry (DEFLATED) 작성 (parts 메타 포함, 자체 체크섬 없음)
-     * 7. ZipOutputStream.close() (underlying 보호)
+     * [DocumentSerializer] 인터페이스 계약 구현. `displayName = ""` 으로 처리합니다.
+     * 라이브러리 표시 이름을 manifest 에 영속화하려면 [serialize] (displayName 매개변수)
+     * 오버로드를 사용하세요 (DOCUNOTE-134).
      *
      * @param document 직렬화할 Document
      * @param output 직렬화 결과를 받을 OutputStream (호출자가 close 책임)
      * @throws SerializationException kotlinx.serialization 실패 또는 도메인 무결성 오류
      * @throws java.io.IOException 스트림 쓰기 실패
      */
-    @OptIn(ExperimentalSerializationApi::class)
     override fun serialize(document: Document, output: OutputStream) {
+        serialize(document, output, displayName = "")
+    }
+
+    /**
+     * Document 를 .dnote ZIP 형식으로 [output] 에 직렬화합니다 (displayName 포함, DOCUNOTE-134).
+     *
+     * 라이브러리 항목의 사용자 표시 이름을 manifest.displayName 에 영속화합니다.
+     * 인덱스 손상 시 자가 복구 (.dnote 스캔 + manifest 부분 파싱)로 displayName 복원 가능.
+     *
+     * 단계:
+     * 1. ImageElement 추출 + Document deep-copy (imageData → referenceKey)
+     * 2. ZipOutputStream(NoCloseOutputStream(output)) 준비 (level 6)
+     * 3. mimetype entry (STORED) 작성
+     * 4. media entry (STORED) 작성, 각 SHA-256 누적
+     * 5. document.json entry (DEFLATED) 작성, SHA-256 누적 (DigestOutputStream tee)
+     * 6. manifest.json entry (DEFLATED) 작성 (parts 메타 + displayName 포함, 자체 체크섬 없음)
+     * 7. ZipOutputStream.close() (underlying 보호)
+     *
+     * @param document 직렬화할 Document
+     * @param output 직렬화 결과를 받을 OutputStream (호출자가 close 책임)
+     * @param displayName manifest.displayName 값. 빈 문자열은 "displayName 미설정" 시그널 (기본값)
+     * @throws SerializationException kotlinx.serialization 실패 또는 도메인 무결성 오류
+     * @throws java.io.IOException 스트림 쓰기 실패
+     */
+    @OptIn(ExperimentalSerializationApi::class)
+    fun serialize(document: Document, output: OutputStream, displayName: String) {
         try {
             // Stage 1: 미디어 추출 + Document deep-copy
             val (transformedDoc, images) = extractAndReplaceImages(document)
@@ -133,6 +153,7 @@ class DnoteDocumentSerializer private constructor(
                     format = DnoteFormat.FORMAT_IDENTIFIER,
                     formatVersion = DnoteFormat.CURRENT_FORMAT_VERSION,
                     appVersion = BuildConfig.VERSION_NAME,
+                    displayName = displayName,
                     createdAt = now,
                     modifiedAt = now,
                     parts = parts

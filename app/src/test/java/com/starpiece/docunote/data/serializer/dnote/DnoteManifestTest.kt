@@ -42,8 +42,67 @@ class DnoteManifestTest {
         assertThat(manifest.formatVersion).isEqualTo(DnoteFormatVersion.CURRENT)
         assertThat(manifest.parts).isEmpty()
         assertThat(manifest.appVersion).isEmpty()
+        assertThat(manifest.displayName).isEmpty()  // DOCUNOTE-134 신규 필드, 기본값 ""
         assertThat(manifest.createdAt).isEmpty()
         assertThat(manifest.modifiedAt).isEmpty()
+    }
+
+    /**
+     * displayName 필드 (DOCUNOTE-134, formatVersion 1.1 도입).
+     */
+    @Test
+    fun `should accept displayName parameter (DOCUNOTE-134)`() {
+        // Given
+        val name = "회의록 2026-04-28"
+
+        // When
+        val manifest = DnoteManifest(displayName = name)
+
+        // Then
+        assertThat(manifest.displayName).isEqualTo(name)
+    }
+
+    /**
+     * displayName 라운드트립 (encoded JSON 에 포함되는지).
+     */
+    @Test
+    fun `displayName should roundtrip through JSON`() {
+        // Given
+        val original = DnoteManifest(displayName = "테스트 문서")
+        val configJson = Json { encodeDefaults = true }
+
+        // When
+        val encoded = configJson.encodeToString(DnoteManifest.serializer(), original)
+        val decoded = configJson.decodeFromString(DnoteManifest.serializer(), encoded)
+
+        // Then
+        assertThat(encoded).contains("\"displayName\":\"테스트 문서\"")
+        assertThat(decoded.displayName).isEqualTo("테스트 문서")
+    }
+
+    /**
+     * 1.0 파일 (displayName 필드 부재) → 1.1 reader 로드 시 default `""` 사용 (Loose / forward compat).
+     */
+    @Test
+    fun `should default displayName to empty when field missing (1_0 backward compat)`() {
+        // Given (1.0 파일 시뮬레이션 — displayName 필드 없음)
+        val rawJson = """
+            {
+              "format": "dnote",
+              "formatVersion": "1.0",
+              "appVersion": "0.1.0",
+              "createdAt": "2026-04-28T10:00:00Z",
+              "modifiedAt": "2026-04-28T10:00:00Z",
+              "parts": []
+            }
+        """.trimIndent()
+
+        // When
+        val decoded = lenientJson.decodeFromString(DnoteManifest.serializer(), rawJson)
+
+        // Then
+        assertThat(decoded.displayName).isEmpty()
+        assertThat(decoded.formatVersion).isEqualTo(DnoteFormatVersion(1, 0))
     }
 
     @Test

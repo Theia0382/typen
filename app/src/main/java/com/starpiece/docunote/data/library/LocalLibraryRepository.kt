@@ -2,48 +2,75 @@ package com.starpiece.docunote.data.library
 
 import android.util.Log
 import com.starpiece.docunote.data.file.LocalFileManager
+import com.starpiece.docunote.data.library.index.LibraryIndexFile
+import com.starpiece.docunote.data.library.index.LibraryIndexStore
+import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.File
+import java.time.Instant
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 /**
- * [LibraryRepository]의 로컬 인메모리 구현 (DOCUNOTE-133)
+ * [LibraryRepository] 의 로컬 영속화 구현 (DOCUNOTE-133 → DOCUNOTE-134)
  *
- * # 본 이슈 (DOCUNOTE-133) 단순화 (P4)
+ * # 책임
  *
- * - 인메모리 [MutableStateFlow]만 보유 — 앱 재시작 시 항목 손실
- * - DOCUNOTE-134에서 `library_index.json` atomic write로 영속화 예정
+ * - LibraryItem CRUD (createDocument / delete / rename) + observeAll
+ * - `library_index.json` 영속화 ([LibraryIndexStore] 위임, Planning P1 / P7)
+ * - 양방향 자가 복구 (missing 제거 + orphan 흡수, Planning P2)
+ * - .dnote manifest 와 인덱스의 displayName 동기화 (DOCUNOTE-134, formatVersion 1.1)
  *
- * # 동시성 (Mutex)
+ * # 라이프사이클 (Planning P3)
  *
- * 단일 사용자 가정(Library Module HLD §10.2)이지만,
- * - `createDocument` / `delete` / `rename`은 [Mutex.withLock]으로 직렬화한다.
- * - 인덱스 손상 / 부분 상태 (디스크와 메모리 불일치) 방지.
+ * 생성자 init 블록에서 [applicationScope] 로 비동기 로드를 시작합니다.
+ * 이후 모든 mutation 메서드는 [ensureLoaded] 로 init 완료를 보장한 뒤 진행합니다 — race 방지.
  *
- * # 부분 상태 방지 (T10)
+ * StateFlow 자연 emit 으로 첫 [observeAll] 호출은 빈 리스트로 시작했다가 로드 완료 시 자동 갱신됩니다.
  *
- * `createDocument`에서 디스크 쓰기 실패 시 인덱스에 추가하지 않는다.
- * 따라서 `_items`는 디스크의 SSoT 부분집합 (orphan 항목 없음)을 유지한다.
+ * # 동시성 (Planning §2.8)
  *
- * # 멱등성 (T6)
+ * 모든 mutation 은 [Mutex.withLock] 으로 직렬화합니다. 인덱스 SSoT 와 디스크 I/O 의 일관성을
+ * 단일 사용자 가정 하에 보장합니다 (Library Module HLD §10.2).
  *
- * `delete`에서 디스크 파일이 이미 사라진 경우에도 인덱스 정리만 진행하고 `true`를 반환한다.
- * 인덱스 자체에 항목이 없는 경우에만 `false`를 반환한다.
+ * # 자가 복구 알고리즘 (Planning §2.8)
  *
- * @property fileManager [LocalFileManager] (`getAbsolutePath`/`generateDefaultFileName` 보조 메서드 사용)
- * @property documentRepository 단일 문서 I/O 위임 (createDocument / saveDocument / deleteDocument)
+ * 1. `indexStore.load()` → null 시 `indexStore.rebuildFromScan()` (P5 자가 복구)
+ * 2. [reconcileWithFileSystem] :
+ *    - **Missing**: 인덱스에는 있으나 디스크 파일 부재 → 인덱스에서 제거 (로그)
+ *    - **Orphan**: 디스크에는 있으나 인덱스에 없는 .dnote → manifest 부분 파싱으로 흡수
+ * 3. 변경이 있으면 `indexStore.save(reconciled)` 로 즉시 영속화
+ *
+ * # rename 시 manifest 동기화
+ *
+ * 단순 인덱스 갱신만 하면 자가 복구 시 displayName 손실 → .dnote manifest 도 재직렬화하여
+ * 양쪽 SSoT 를 유지합니다 (DOCUNOTE-134).
+ *
+ * @property fileManager [LocalFileManager] (`getAbsolutePath` / `generateLibraryFileName` / `getDefaultDirectory` 보조 메서드 사용)
+ * @property documentRepository 단일 문서 I/O 위임 (createDocument / loadDocument / deleteDocument)
+ * @property dnoteSerializer .dnote ZIP 직렬화기 (displayName overload 호출용, DOCUNOTE-134)
+ * @property indexStore `library_index.json` 영속화 + 자가 복구 스토어
+ * @property applicationScope init 비동기 로드용 scope (Koin SupervisorJob+Dispatchers.IO)
  */
 class LocalLibraryRepository(
     private val fileManager: LocalFileManager,
     private val documentRepository: DocumentRepository,
+    private val dnoteSerializer: DnoteDocumentSerializer,
+    private val indexStore: LibraryIndexStore,
+    private val applicationScope: CoroutineScope,
 ) : LibraryRepository {
 
     companion object {
@@ -53,40 +80,80 @@ class LocalLibraryRepository(
     private val mutex = Mutex()
     private val _items = MutableStateFlow<List<LibraryItem>>(emptyList())
 
+    /**
+     * 첫 로드 완료 여부. mutex.withLock 내에서만 read/write.
+     *
+     * init 의 [initJob] 이 비동기로 자가 복구를 수행하지만, race 로 mutation 이 더 먼저
+     * lock 을 획득할 수 있으므로 mutation 진입 시 본 flag 를 확인하여 필요 시 직접 로드합니다.
+     */
+    private var initialized: Boolean = false
+
+    /**
+     * init 단계 비동기 로드 + 자가 복구 Job. [ensureLoaded] 가 join 으로 완료 보장.
+     *
+     * 본 Job 도 mutex.withLock 으로 진입하므로, mutation 보다 먼저 도달하면 init 가 수행되고
+     * 이후 mutation 은 [initialized] = true 를 보고 skip. mutation 이 먼저 lock 을 잡으면
+     * mutation 안에서 직접 [performLoadAndReconcile] 호출 → init 는 lock 획득 시 skip.
+     */
+    private val initJob: Job = applicationScope.launch {
+        mutex.withLock {
+            if (!initialized) {
+                performLoadAndReconcile()
+                initialized = true
+            }
+        }
+    }
+
     override fun observeAll(): Flow<List<LibraryItem>> = _items.asStateFlow()
 
-    override suspend fun get(itemId: String): LibraryItem? =
-        _items.value.firstOrNull { it.id == itemId }
+    override suspend fun get(itemId: String): LibraryItem? {
+        ensureLoaded()
+        return _items.value.firstOrNull { it.id == itemId }
+    }
 
     override suspend fun createDocument(displayName: String?): LibraryItem = mutex.withLock {
+        ensureLoadedInternal()
+
         val id = UUID.randomUUID().toString()
-        val fileName = fileManager.generateDefaultFileName()  // docunote_YYYYMMDD_HHmmss.dnote
+        val fileName = fileManager.generateLibraryFileName(id)  // "{uuid}.dnote"
         val sourceUri = fileManager.getAbsolutePath(fileName)
         val now = System.currentTimeMillis()
+        val name = displayName ?: deriveDefaultDisplayName(id)
 
-        // 빈 Document를 즉시 디스크에 저장 (LibraryItem과 파일 1:1 일관성, P5)
+        // 빈 Document 를 .dnote 로 직렬화 (manifest.displayName 포함)
         val emptyDocument = documentRepository.createDocument()
         try {
-            documentRepository.saveDocument(emptyDocument, sourceUri)
+            fileManager.writeAtomic(sourceUri) { os ->
+                dnoteSerializer.serialize(emptyDocument, os, displayName = name)
+            }
         } catch (e: Exception) {
-            // 부분 상태 방지: 인덱스에 추가하지 않음 (T10)
-            Log.e(TAG, "Failed to save empty document at $sourceUri", e)
+            // 부분 상태 방지 (T10 호환): 인덱스에 추가하지 않음
+            Log.e(TAG, "Failed to save .dnote at $sourceUri", e)
             throw e
         }
 
         val item = LibraryItem(
             id = id,
-            displayName = displayName ?: deriveDisplayName(fileName),
+            displayName = name,
             sourceUri = sourceUri,
             createdAt = now,
             modifiedAt = now,
         )
         _items.update { it + item }
+        try {
+            indexStore.save(currentIndexFile())
+        } catch (e: Exception) {
+            // 인덱스 영속화 실패는 로그만 — _items 는 SSoT 유지, 디스크 .dnote 도 정상 작성됨.
+            // 다음 mutation 시 다시 save 시도되거나, 재시작 시 자가 복구로 흡수됨.
+            Log.e(TAG, "Failed to persist library index after createDocument", e)
+        }
         Log.d(TAG, "Created LibraryItem: id=$id, sourceUri=$sourceUri")
         item
     }
 
     override suspend fun delete(itemId: String): Boolean = mutex.withLock {
+        ensureLoadedInternal()
+
         val item = _items.value.firstOrNull { it.id == itemId } ?: return@withLock false
 
         try {
@@ -97,35 +164,172 @@ class LocalLibraryRepository(
         }
 
         _items.update { list -> list.filterNot { it.id == itemId } }
+        try {
+            indexStore.save(currentIndexFile())
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to persist library index after delete", e)
+        }
         Log.d(TAG, "Deleted LibraryItem: id=$itemId")
         true
     }
 
     override suspend fun rename(itemId: String, newName: String): Boolean = mutex.withLock {
         require(newName.isNotBlank()) { "newName must not be blank" }
+        ensureLoadedInternal()
 
-        var changed = false
+        val item = _items.value.firstOrNull { it.id == itemId } ?: return@withLock false
         val now = System.currentTimeMillis()
-        _items.update { list ->
-            list.map { item ->
-                if (item.id == itemId) {
-                    changed = true
-                    // modifiedAt은 항상 createdAt 이상이어야 함 (LibraryItem.init 검증)
-                    item.copy(displayName = newName, modifiedAt = maxOf(now, item.createdAt))
-                } else {
-                    item
-                }
+
+        // 1. .dnote 재직렬화 (manifest.displayName 갱신, DOCUNOTE-134)
+        try {
+            val doc = documentRepository.loadDocument(item.sourceUri)
+            fileManager.writeAtomic(item.sourceUri) { os ->
+                dnoteSerializer.serialize(doc, os, displayName = newName)
             }
+        } catch (e: Exception) {
+            // .dnote 갱신 실패 시 인덱스 변경 없이 false 반환 (인덱스 ↔ manifest 일관성 유지)
+            Log.e(TAG, "Failed to update .dnote manifest for rename: id=$itemId", e)
+            return@withLock false
         }
-        if (changed) Log.d(TAG, "Renamed LibraryItem: id=$itemId, newName=$newName")
-        changed
+
+        // 2. 인덱스 갱신
+        val updated = item.copy(
+            displayName = newName,
+            modifiedAt = maxOf(now, item.createdAt)
+        )
+        _items.update { list -> list.map { if (it.id == itemId) updated else it } }
+        try {
+            indexStore.save(currentIndexFile())
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to persist library index after rename", e)
+        }
+        Log.d(TAG, "Renamed LibraryItem: id=$itemId, newName=$newName")
+        true
+    }
+
+    // ------------------------------------------------------------
+    // 내부 헬퍼
+    // ------------------------------------------------------------
+
+    /**
+     * [initJob] 완료를 보장합니다 (mutex 외부 진입 메서드용).
+     *
+     * [observeAll] 은 StateFlow 자연 emit 으로 race 없이 복원되지만, [get] 은 즉시 정확한 값을
+     * 반환해야 하므로 본 함수를 호출합니다.
+     */
+    private suspend fun ensureLoaded() {
+        if (!initialized && initJob.isActive) initJob.join()
     }
 
     /**
-     * 파일명에서 표시 이름 파생 (확장자 제거).
+     * mutex.withLock 블록 내에서 호출하는 내부 ensureLoaded.
      *
-     * 예: `docunote_20260428_114829.dnote` → `docunote_20260428_114829`
+     * mutation 진입 시 [initialized] 를 확인하여 미완료 시 직접 로드합니다.
+     * 본 호출 후 [initialized] = true 가 되어 후속 mutation 은 즉시 통과.
+     *
+     * # Race 처리
+     *
+     * - 시나리오 A: init 가 먼저 lock 획득 → 본 메서드 호출 시 [initialized] = true → skip
+     * - 시나리오 B: mutation 이 먼저 lock 획득 → 본 메서드가 직접 로드 → init 는 lock 획득 시 skip
+     *
+     * # 호출 위치
+     *
+     * 반드시 `mutex.withLock { ... }` 블록 내에서만 호출해야 합니다 — 호출자 책임.
      */
-    private fun deriveDisplayName(fileName: String): String =
-        fileName.removeSuffix(".dnote")
+    private suspend fun ensureLoadedInternal() {
+        if (!initialized) {
+            performLoadAndReconcile()
+            initialized = true
+        }
+    }
+
+    /**
+     * 인덱스 로드 + 자가 복구 + reconcile + 변경 시 저장.
+     *
+     * mutex.withLock 내부에서만 호출해야 합니다 (호출자 책임).
+     * idempotent — 여러 번 호출되어도 동일 상태 수렴.
+     */
+    private suspend fun performLoadAndReconcile() {
+        val loaded = indexStore.load() ?: indexStore.rebuildFromScan()
+        val reconciled = reconcileWithFileSystem(loaded)
+        _items.value = reconciled.items
+        if (reconciled != loaded) {
+            try {
+                indexStore.save(reconciled)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to persist reconciled index", e)
+            }
+        }
+    }
+
+    /**
+     * 양방향 자가 복구 (Planning P2).
+     *
+     * - **Missing**: 인덱스 항목의 sourceUri 파일이 디스크에 없으면 제거
+     * - **Orphan**: 디스크에 .dnote 가 있으나 인덱스에 없으면 manifest 부분 파싱으로 흡수
+     */
+    private suspend fun reconcileWithFileSystem(loaded: LibraryIndexFile): LibraryIndexFile {
+        val baseDir = File(fileManager.getDefaultDirectory())
+        val diskFiles: List<File> = baseDir.takeIf { it.exists() && it.isDirectory }
+            ?.listFiles()
+            ?.filter { it.isFile && it.name.endsWith(DnoteFormat.EXTENSION_WITH_DOT) }
+            ?: emptyList()
+        val diskFileNames: Set<String> = diskFiles.map { it.name }.toSet()
+
+        // (1) Missing 제거
+        val survived: List<LibraryItem> = loaded.items.filter { item ->
+            val fileName = File(item.sourceUri).name
+            val exists = fileName in diskFileNames
+            if (!exists) {
+                Log.w(TAG, "Missing file removed from index: ${item.sourceUri}")
+            }
+            exists
+        }
+
+        // (2) Orphan 흡수
+        val indexedFileNames: Set<String> = survived.map { File(it.sourceUri).name }.toSet()
+        val orphans: List<LibraryItem> = diskFiles
+            .filter { it.name !in indexedFileNames }
+            .mapNotNull { file ->
+                indexStore.parseManifestFromDnote(file).also { item ->
+                    if (item != null) {
+                        Log.i(TAG, "Orphan file absorbed into index: ${file.name}")
+                    } else {
+                        Log.w(TAG, "Orphan file ignored (parse failure): ${file.name}")
+                    }
+                }
+            }
+
+        if (loaded.items.size == survived.size && orphans.isEmpty()) {
+            // 변경 없음 — 동일 인스턴스 반환 (`loaded != reconciled` 비교 회피)
+            return loaded
+        }
+        return LibraryIndexFile(
+            schemaVersion = LibraryIndexFile.CURRENT_SCHEMA_VERSION,
+            items = survived + orphans,
+            modifiedAt = nowIsoUtc()
+        )
+    }
+
+    /** 현재 _items 를 [LibraryIndexFile] 로 스냅샷. */
+    private fun currentIndexFile(): LibraryIndexFile = LibraryIndexFile(
+        schemaVersion = LibraryIndexFile.CURRENT_SCHEMA_VERSION,
+        items = _items.value,
+        modifiedAt = nowIsoUtc()
+    )
+
+    /**
+     * displayName 미지정 시 기본값 파생.
+     *
+     * fileName = `{uuid}.dnote` 정책 도입 (DOCUNOTE-134) 으로 fileName 에서 의미 있는
+     * 표시 이름을 파생할 수 없으므로, id (UUID) 의 prefix 를 사용합니다.
+     *
+     * 향후 UI 단에서 사용자에게 "새 문서" + 순번 등을 제시하는 것이 더 자연스러울 수 있으나
+     * 본 이슈 (DOCUNOTE-134) 범위에서는 단순 fallback 만 제공합니다.
+     */
+    private fun deriveDefaultDisplayName(id: String): String =
+        "Untitled-${id.take(8)}"
+
+    private fun nowIsoUtc(): String =
+        DateTimeFormatter.ISO_INSTANT.format(Instant.now())
 }

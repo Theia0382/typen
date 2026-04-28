@@ -71,8 +71,14 @@ data class DnoteFormatVersion(
          * 현재 .dnote 형식 버전.
          *
          * 형식 변경 시 본 상수만 업데이트합니다 (SSoT).
+         *
+         * # 변경 이력
+         * - **v1.0** (DOCUNOTE-120): 최초 형식 정의
+         * - **v1.1** (DOCUNOTE-134): manifest.displayName 필드 추가.
+         *   Loose 호환성 (Major 일치) 정책으로 1.0 파일도 정상 로드되며,
+         *   1.1 파일도 1.0 reader 가 `ignoreUnknownKeys=true` 로 안전하게 로드 가능.
          */
-        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(1, 0)
+        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(1, 1)
 
         /**
          * "Major.Minor" 형식 정규식.
