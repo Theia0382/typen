@@ -24,8 +24,10 @@ import kotlinx.serialization.Serializable
  * @property sourceUri .dnote 파일 절대 경로 (Phase 2.5 기준 내부 baseDir, Phase 3+에서 SAF URI 수용 가능)
  * @property createdAt 생성 시각 (epochMillis, [System.currentTimeMillis] 기반)
  * @property modifiedAt 마지막 수정 시각 (epochMillis, createDocument/rename 시 갱신)
- * @property thumbnailUri 썸네일 PNG 경로 (본 이슈에서는 항상 null, DOCUNOTE-135에서 채워짐)
- * @property previewText 미리보기 텍스트 (본 이슈 미사용, DOCUNOTE-135에서 채워짐)
+ * @property thumbnailUri 썸네일 **상대 경로** (예: `thumbnails/{id}.webp`). `cacheDir/library/` 기준 (DOCUNOTE-135).
+ *   `null` 은 "썸네일 미생성/실패" 의미 — Library UI 는 placeholder 표시 + lazy 재시도 (DOCUNOTE-136).
+ *   상대 경로 정책으로 cacheDir 시스템 정리 후에도 안정적 (Planning §2.2).
+ * @property previewText 미리보기 텍스트 (본 이슈 미사용, 향후 채워질 예정)
  *
  * @see com.starpiece.docunote.domain.library.repository.LibraryRepository
  */

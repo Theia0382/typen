@@ -1,16 +1,21 @@
 package com.starpiece.docunote.data.library
 
+import android.content.Context
 import android.util.Log
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.index.LibraryIndexFile
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
+import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
+import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
+import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -59,11 +64,22 @@ import java.util.UUID
  * 단순 인덱스 갱신만 하면 자가 복구 시 displayName 손실 → .dnote manifest 도 재직렬화하여
  * 양쪽 SSoT 를 유지합니다 (DOCUNOTE-134).
  *
+ * # 썸네일 통합 (DOCUNOTE-135)
+ *
+ * - `notifyDocumentSaved`: [applicationScope] 에서 백그라운드 썸네일 생성 + 인덱스 갱신
+ * - `createDocument`: 빈 문서 저장 직후 자체적으로 [notifyDocumentSaved] 호출 (첫 카드 인상 보장)
+ * - `delete`: 디스크 썸네일 (`cacheDir/library/thumbnails/{id}.webp`) + 메모리 캐시 정리
+ * - 썸네일 경로는 [LibraryItem.thumbnailUri] 에 **상대 경로** (`thumbnails/{id}.webp`) 로 저장됨
+ *   (cacheDir 시스템 정리 대비, Planning §2.2)
+ *
  * @property fileManager [LocalFileManager] (`getAbsolutePath` / `generateLibraryFileName` / `getDefaultDirectory` 보조 메서드 사용)
  * @property documentRepository 단일 문서 I/O 위임 (createDocument / loadDocument / deleteDocument)
  * @property dnoteSerializer .dnote ZIP 직렬화기 (displayName overload 호출용, DOCUNOTE-134)
  * @property indexStore `library_index.json` 영속화 + 자가 복구 스토어
- * @property applicationScope init 비동기 로드용 scope (Koin SupervisorJob+Dispatchers.IO)
+ * @property applicationScope init 비동기 로드 + 썸네일 백그라운드 생성용 scope (Koin SupervisorJob+Dispatchers.IO)
+ * @property thumbnailGenerator [Document] → WEBP 비트맵 생성기 (DOCUNOTE-135)
+ * @property thumbnailCache 썸네일 LRU 메모리 캐시 (DOCUNOTE-135)
+ * @property context 썸네일 cacheDir 해석용 [Context] (DOCUNOTE-135)
  */
 class LocalLibraryRepository(
     private val fileManager: LocalFileManager,
@@ -71,10 +87,22 @@ class LocalLibraryRepository(
     private val dnoteSerializer: DnoteDocumentSerializer,
     private val indexStore: LibraryIndexStore,
     private val applicationScope: CoroutineScope,
+    private val thumbnailGenerator: ThumbnailGenerator,
+    private val thumbnailCache: ThumbnailCache,
+    private val context: Context,
 ) : LibraryRepository {
 
     companion object {
         private const val TAG = "LocalLibraryRepo"
+
+        /** 썸네일 디스크 캐시 루트 (Planning §2.2, P2 cacheDir) — `cacheDir/library/` 하위 */
+        private const val THUMBNAIL_CACHE_ROOT: String = "library"
+
+        /** 썸네일 상대 경로 prefix (`thumbnails/{id}.webp`) */
+        private const val THUMBNAIL_RELATIVE_DIR: String = "thumbnails"
+
+        /** 썸네일 파일 확장자 (Planning P3, WEBP_LOSSY) */
+        private const val THUMBNAIL_EXTENSION: String = ".webp"
     }
 
     private val mutex = Mutex()
@@ -148,6 +176,11 @@ class LocalLibraryRepository(
             Log.e(TAG, "Failed to persist library index after createDocument", e)
         }
         Log.d(TAG, "Created LibraryItem: id=$id, sourceUri=$sourceUri")
+
+        // DOCUNOTE-135: 빈 문서 썸네일 백그라운드 생성 → 첫 카드 인상 보장
+        // mutex.withLock 내부지만 launchThumbnailGeneration 자체는 즉시 반환 (launch 만 수행)
+        launchThumbnailGeneration(id, emptyDocument)
+
         item
     }
 
@@ -162,6 +195,18 @@ class LocalLibraryRepository(
             // 멱등성 (T6): 이미 디스크에서 삭제된 경우에도 인덱스 정리 진행
             Log.w(TAG, "File already deleted: ${item.sourceUri}")
         }
+
+        // DOCUNOTE-135: 썸네일 디스크 + 메모리 캐시 정리 (멱등)
+        try {
+            val thumbnailFile = thumbnailFileFor(itemId)
+            if (thumbnailFile.exists() && !thumbnailFile.delete()) {
+                Log.w(TAG, "Failed to delete thumbnail file: ${thumbnailFile.absolutePath}")
+            }
+        } catch (e: Exception) {
+            // 썸네일 정리 실패는 핵심 흐름과 무관 — 로그만
+            Log.w(TAG, "Thumbnail cleanup failed for id=$itemId", e)
+        }
+        thumbnailCache.remove(itemId)
 
         _items.update { list -> list.filterNot { it.id == itemId } }
         try {
@@ -207,9 +252,85 @@ class LocalLibraryRepository(
         true
     }
 
+    override suspend fun notifyDocumentSaved(itemId: String, document: Document) {
+        // DOCUNOTE-135: ensureLoaded 로 init 완료 보장 후 백그라운드 launch
+        ensureLoaded()
+        val exists = mutex.withLock { _items.value.any { it.id == itemId } }
+        if (!exists) {
+            // 이미 삭제된 항목 — no-op (race 방지)
+            Log.d(TAG, "notifyDocumentSaved: itemId=$itemId already removed, skip")
+            return
+        }
+        launchThumbnailGeneration(itemId, document)
+    }
+
     // ------------------------------------------------------------
     // 내부 헬퍼
     // ------------------------------------------------------------
+
+    /**
+     * 썸네일 백그라운드 생성 작업을 [applicationScope] 에 launch (DOCUNOTE-135).
+     *
+     * 즉시 반환 — 실제 생성 + 인덱스 갱신은 [Dispatchers.Default] 에서 비동기 수행.
+     *
+     * # Race 처리 (Planning §2.6 R5)
+     *
+     * 생성 도중 항목이 [delete] 된 경우:
+     * - mutex.withLock 진입 후 항목 부재 확인 → 생성된 썸네일 파일 즉시 정리 (orphan 방지)
+     *
+     * # 호출 위치
+     *
+     * - [createDocument] 끝 (mutex 내부에서 호출되어도 launch 자체는 비동기)
+     * - [notifyDocumentSaved] (mutex 외부)
+     *
+     * @param itemId 대상 항목 ID
+     * @param document 썸네일 소스 [Document]
+     */
+    private fun launchThumbnailGeneration(itemId: String, document: Document) {
+        applicationScope.launch(Dispatchers.Default) {
+            val relativePath = "$THUMBNAIL_RELATIVE_DIR/$itemId$THUMBNAIL_EXTENSION"
+            val absoluteFile = thumbnailFileFor(itemId)
+
+            val ok = thumbnailGenerator.generate(document, absoluteFile)
+            if (!ok) {
+                // P4: 실패 시 thumbnailUri null 유지 (lazy fallback, P7 — DOCUNOTE-136)
+                Log.w(TAG, "Thumbnail generation returned false for itemId=$itemId")
+                return@launch
+            }
+
+            // 인덱스 갱신 (mutex 직렬화)
+            mutex.withLock {
+                val current = _items.value.firstOrNull { it.id == itemId }
+                if (current == null) {
+                    // R5: 생성 도중 delete 됨 → orphan 파일 정리
+                    Log.i(TAG, "Item $itemId removed during thumbnail generation; cleaning up orphan file")
+                    if (absoluteFile.exists() && !absoluteFile.delete()) {
+                        Log.w(TAG, "Failed to delete orphan thumbnail file: ${absoluteFile.absolutePath}")
+                    }
+                    return@withLock
+                }
+                val updated = current.copy(
+                    thumbnailUri = relativePath,
+                    modifiedAt = maxOf(current.modifiedAt, System.currentTimeMillis()),
+                )
+                _items.update { list -> list.map { if (it.id == itemId) updated else it } }
+                try {
+                    indexStore.save(currentIndexFile())
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to persist library index after thumbnail generation", e)
+                }
+                Log.d(TAG, "Thumbnail registered: itemId=$itemId path=$relativePath")
+            }
+        }
+    }
+
+    /**
+     * 주어진 [itemId] 에 해당하는 디스크 썸네일 파일 ([File]) 을 반환한다 (DOCUNOTE-135).
+     *
+     * 경로: `cacheDir/library/thumbnails/{itemId}.webp` (Planning §2.2)
+     */
+    private fun thumbnailFileFor(itemId: String): File =
+        File(context.cacheDir, "$THUMBNAIL_CACHE_ROOT/$THUMBNAIL_RELATIVE_DIR/$itemId$THUMBNAIL_EXTENSION")
 
     /**
      * [initJob] 완료를 보장합니다 (mutex 외부 진입 메서드용).
