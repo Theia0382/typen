@@ -1,6 +1,7 @@
 package com.starpiece.docunote.data.library
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.library.index.LibraryIndexFile
@@ -12,6 +13,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.library.model.LibraryItem
+import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import kotlinx.coroutines.CoroutineScope
@@ -24,7 +26,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -79,7 +85,10 @@ import java.util.UUID
  * @property applicationScope init 비동기 로드 + 썸네일 백그라운드 생성용 scope (Koin SupervisorJob+Dispatchers.IO)
  * @property thumbnailGenerator [Document] → WEBP 비트맵 생성기 (DOCUNOTE-135)
  * @property thumbnailCache 썸네일 LRU 메모리 캐시 (DOCUNOTE-135)
- * @property context 썸네일 cacheDir 해석용 [Context] (DOCUNOTE-135)
+ * @property context 썸네일 cacheDir + ContentResolver (Import / Export) 용 [Context]
+ *   (DOCUNOTE-135 / DOCUNOTE-137)
+ * @property defaultFileNameGenerator 기본 표시명 생성 인터페이스 (DOCUNOTE-137, D5).
+ *   `displayName == null` 인 [createDocument] 호출 시 위임. DOCUNOTE-127 deferred #3 흡수.
  */
 class LocalLibraryRepository(
     private val fileManager: LocalFileManager,
@@ -90,6 +99,7 @@ class LocalLibraryRepository(
     private val thumbnailGenerator: ThumbnailGenerator,
     private val thumbnailCache: ThumbnailCache,
     private val context: Context,
+    private val defaultFileNameGenerator: DefaultFileNameGenerator,
 ) : LibraryRepository {
 
     companion object {
@@ -146,7 +156,9 @@ class LocalLibraryRepository(
         val fileName = fileManager.generateLibraryFileName(id)  // "{uuid}.dnote"
         val sourceUri = fileManager.getAbsolutePath(fileName)
         val now = System.currentTimeMillis()
-        val name = displayName ?: deriveDefaultDisplayName(id)
+        // DOCUNOTE-137 D5: deriveDefaultDisplayName private 헬퍼 → DefaultFileNameGenerator 위임
+        val name = displayName
+            ?: defaultFileNameGenerator.generateDefault(_items.value.map { it.displayName })
 
         // 빈 Document 를 .dnote 로 직렬화 (manifest.displayName 포함)
         val emptyDocument = documentRepository.createDocument()
@@ -160,12 +172,16 @@ class LocalLibraryRepository(
             throw e
         }
 
+        // DOCUNOTE-137 D9: fileSize 측정 (atomic write 직후 디스크 메타데이터 syscall)
+        val fileSize = File(sourceUri).safeLength()
+
         val item = LibraryItem(
             id = id,
             displayName = name,
             sourceUri = sourceUri,
             createdAt = now,
             modifiedAt = now,
+            fileSize = fileSize,
         )
         _items.update { it + item }
         try {
@@ -237,10 +253,11 @@ class LocalLibraryRepository(
             return@withLock false
         }
 
-        // 2. 인덱스 갱신
+        // 2. 인덱스 갱신 (DOCUNOTE-137 D9: fileSize 재측정)
         val updated = item.copy(
             displayName = newName,
-            modifiedAt = maxOf(now, item.createdAt)
+            modifiedAt = maxOf(now, item.createdAt),
+            fileSize = File(item.sourceUri).safeLength(),
         )
         _items.update { list -> list.map { if (it.id == itemId) updated else it } }
         try {
@@ -309,9 +326,12 @@ class LocalLibraryRepository(
                     }
                     return@withLock
                 }
+                // DOCUNOTE-137 D9: 썸네일 갱신 시점에도 fileSize 재측정 (.dnote 파일이 외부에서
+                // 수정된 경우 — 예: DocumentManager.save() 후 notifyDocumentSaved 경로 — 동기화).
                 val updated = current.copy(
                     thumbnailUri = relativePath,
                     modifiedAt = maxOf(current.modifiedAt, System.currentTimeMillis()),
+                    fileSize = File(current.sourceUri).safeLength(),
                 )
                 _items.update { list -> list.map { if (it.id == itemId) updated else it } }
                 try {
@@ -440,17 +460,172 @@ class LocalLibraryRepository(
     )
 
     /**
-     * displayName 미지정 시 기본값 파생.
+     * 파일 크기를 안전하게 측정합니다 (DOCUNOTE-137 D9 헬퍼).
      *
-     * fileName = `{uuid}.dnote` 정책 도입 (DOCUNOTE-134) 으로 fileName 에서 의미 있는
-     * 표시 이름을 파생할 수 없으므로, id (UUID) 의 prefix 를 사용합니다.
+     * `File.length()` 는 파일이 존재하지 않을 시 `0L` 을 반환하지만, 본 헬퍼는 의미를 명시화합니다.
+     * - 정상 측정: 실제 바이트 수
+     * - 측정 실패 (파일 부재 / I/O 예외): `null` ([LibraryItem.fileSize] 의 "미측정" semantics 유지)
      *
-     * 향후 UI 단에서 사용자에게 "새 문서" + 순번 등을 제시하는 것이 더 자연스러울 수 있으나
-     * 본 이슈 (DOCUNOTE-134) 범위에서는 단순 fallback 만 제공합니다.
+     * # 사용처
+     *
+     * createDocument / rename / importFromUri / launchThumbnailGeneration 의 인덱스 갱신 직전.
      */
-    private fun deriveDefaultDisplayName(id: String): String =
-        "Untitled-${id.take(8)}"
+    private fun File.safeLength(): Long? = try {
+        if (exists() && isFile) length() else null
+    } catch (e: SecurityException) {
+        Log.w(TAG, "SecurityException reading file size: $absolutePath", e)
+        null
+    }
 
     private fun nowIsoUtc(): String =
         DateTimeFormatter.ISO_INSTANT.format(Instant.now())
+
+    // ============================================================
+    // DOCUNOTE-137: Import / Export (D3, D4, D6, D9)
+    // ============================================================
+
+    /**
+     * 외부 SAF URI 의 .dnote 파일을 라이브러리에 Import 합니다 (DOCUNOTE-137).
+     *
+     * # 단계
+     *
+     * 1. URI → tmp 파일 byte stream 복사 (cacheDir/dnote-import)
+     * 2. `indexStore.parseManifestFromDnote(tmpFile)` 로 manifest 부분 파싱 + 무결성 검증
+     * 3. 새 UUID 발급 (D3 — 기존 manifest id 무시)
+     * 4. tmp → `baseDir/{newId}.dnote` 로 atomic 복사 (`fileManager.writeAtomic`)
+     * 5. fileSize 측정 + LibraryItem 발급 + 인덱스 영속화
+     * 6. 백그라운드 썸네일 생성 트리거 (실패는 import 성공에 영향 없음)
+     * 7. tmp 파일 삭제 (finally)
+     *
+     * # 예외 정책
+     *
+     * - `ContentResolver.openInputStream(uri) == null` → [IOException]
+     * - manifest 부분 파싱 실패 (손상 .dnote / manifest.json 부재) → [IllegalArgumentException]
+     * - I/O 실패 → [IOException] (도메인 또는 java.io)
+     */
+    override suspend fun importFromUri(uri: Uri): LibraryItem = mutex.withLock {
+        ensureLoadedInternal()
+
+        val tmpFile = withContext(Dispatchers.IO) {
+            File.createTempFile("import-", ".dnote", importTmpDir())
+        }
+
+        try {
+            // 1. URI → tmp 파일 byte stream 복사
+            withContext(Dispatchers.IO) {
+                val input = context.contentResolver.openInputStream(uri)
+                    ?: throw IOException("Cannot open input stream for URI: $uri")
+                input.use { src ->
+                    FileOutputStream(tmpFile).use { dst ->
+                        src.copyTo(dst)
+                        dst.flush()
+                    }
+                }
+            }
+
+            // 2. manifest 부분 파싱 (무결성 검증)
+            val parsedItem = indexStore.parseManifestFromDnote(tmpFile)
+                ?: throw IllegalArgumentException(
+                    "Invalid .dnote: manifest parse failed for $uri"
+                )
+
+            // 3. 새 UUID 발급 (D3) + 내부 baseDir 경로 결정 (D4)
+            val newId = UUID.randomUUID().toString()
+            val fileName = fileManager.generateLibraryFileName(newId)
+            val sourceUri = fileManager.getAbsolutePath(fileName)
+            val now = System.currentTimeMillis()
+
+            // 4. tmp → 내부 baseDir 로 atomic 복사 (DRY: writeAtomic 재사용)
+            fileManager.writeAtomic(sourceUri) { os ->
+                FileInputStream(tmpFile).use { input -> input.copyTo(os) }
+            }
+
+            // 5. fileSize 측정 + LibraryItem 발급 (D9)
+            val fileSize = File(sourceUri).safeLength()
+            val item = LibraryItem(
+                id = newId,
+                displayName = parsedItem.displayName,
+                sourceUri = sourceUri,
+                createdAt = now,
+                modifiedAt = now,
+                fileSize = fileSize,
+            )
+
+            _items.update { it + item }
+            try {
+                indexStore.save(currentIndexFile())
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to persist library index after import", e)
+            }
+            Log.d(TAG, "Imported LibraryItem: id=$newId, sourceUri=$sourceUri, from=$uri")
+
+            // 6. 백그라운드 썸네일 생성 트리거 (실패는 import 성공에 영향 없음)
+            try {
+                val doc = documentRepository.loadDocument(sourceUri)
+                launchThumbnailGeneration(newId, doc)
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to load document for thumbnail after import: id=$newId", e)
+                // lazy fallback — 카드 표시 시 재시도 (DOCUNOTE-136 정책)
+            }
+
+            item
+        } finally {
+            // 7. tmp 파일 정리
+            try {
+                if (tmpFile.exists() && !tmpFile.delete()) {
+                    Log.w(TAG, "Failed to delete tmp import file: ${tmpFile.absolutePath}")
+                }
+            } catch (e: SecurityException) {
+                Log.w(TAG, "SecurityException deleting tmp import file", e)
+            }
+        }
+    }
+
+    /**
+     * 라이브러리 항목을 외부 SAF URI 로 Export 합니다 (DOCUNOTE-137).
+     *
+     * # 단계
+     *
+     * 1. itemId 로 인덱스 조회 (mutex 진입은 read-only 단계만)
+     * 2. `fileManager.writeAtomic(destinationUri)` 재사용으로 atomic byte copy
+     * 3. 성공 시 `true`, 실패 시 `false` (예외 미전파, Logcat 으로 디버깅)
+     *
+     * # 원본 무변경
+     *
+     * `_items` / 인덱스 갱신 없음 (read-only 작업).
+     */
+    override suspend fun exportToUri(itemId: String, destinationUri: Uri): Boolean {
+        // 1. 항목 조회 (mutex 진입 read-only)
+        val item = mutex.withLock {
+            ensureLoadedInternal()
+            _items.value.firstOrNull { it.id == itemId }
+        }
+        if (item == null) {
+            Log.w(TAG, "Export failed: itemId=$itemId not found in index")
+            return false
+        }
+
+        // 2. 내부 .dnote → 외부 URI 로 atomic byte stream 복사
+        return try {
+            fileManager.writeAtomic(destinationUri) { os ->
+                FileInputStream(File(item.sourceUri)).use { input -> input.copyTo(os) }
+            }
+            Log.d(TAG, "Exported item $itemId to $destinationUri")
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Export failed: itemId=$itemId, dest=$destinationUri", e)
+            false
+        }
+    }
+
+    /**
+     * Import tmp 파일 디렉토리. `cacheDir/dnote-import/`.
+     *
+     * dnote-tmp ([LocalFileManager.writeAtomic] 의 atomic write tmp) 와 분리하여 디버깅 명확성 확보.
+     */
+    private fun importTmpDir(): File {
+        val dir = File(context.cacheDir, "dnote-import")
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
 }

@@ -1,7 +1,10 @@
 package com.starpiece.docunote.presentation.compose.screens.library
 
+import android.net.Uri
 import android.util.Log
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,25 +19,31 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
+import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
+import com.starpiece.docunote.presentation.compose.screens.library.dialogs.DeleteConfirmDialog
+import com.starpiece.docunote.presentation.compose.screens.library.dialogs.RenameDialog
+import com.starpiece.docunote.presentation.util.sanitizeForFileName
 import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
 
 private const val TAG = "LibraryScreen"
 
 /**
- * Library 화면 (DOCUNOTE-136 Stage 3, Planning §3.2 / §3.6, DOCUNOTE-140 흡수).
+ * Library 화면 (DOCUNOTE-136 Stage 3, DOCUNOTE-137 Stage 3 결선, Planning §3.4.7).
  *
  * # 책임
  *
@@ -43,41 +52,52 @@ private const val TAG = "LibraryScreen"
  * - FAB 클릭 시 [LibraryRepository.createDocument] 후 [onOpenEditor] 콜백 (Planning P8)
  * - 카드 클릭 시 [onOpenEditor] (Editor 진입은 NavHost 가 라우팅)
  *
+ * # DOCUNOTE-137 Stage 3 결선 (Planning §3.4.7 / §4.2~4.5)
+ *
+ * - **AppBar Import** ([Icons.Outlined.FileDownload]) 클릭 → SAF
+ *   [ActivityResultContracts.OpenDocument] launcher → [LibraryRepository.importFromUri] (D6)
+ * - **카드 ⋮ → "이름 변경"** → [RenameDialog] → [LibraryRepository.rename] (D2)
+ * - **카드 ⋮ → "내보내기"** → SAF [ActivityResultContracts.CreateDocument] launcher
+ *   (vendor MIME) → [LibraryRepository.exportToUri] (D6, D10, D11)
+ * - **카드 ⋮ → "삭제"** → [DeleteConfirmDialog] → [LibraryRepository.delete]
+ *
+ * # SAF launcher 2종 (Planning §3.4.7)
+ *
+ * - **Import**: [ActivityResultContracts.OpenDocument] — 사용자 선택 URI 로 부터 byte stream
+ *   복사 (transient 권한). MIME 필터 = vendor MIME ([DnoteFormat.MIME_TYPE], A7).
+ * - **Export**: [ActivityResultContracts.CreateDocument] — vendor MIME 으로 새 파일 생성.
+ *   suggestedName 은 `sanitizeForFileName(item.displayName).dnote` (D10).
+ *
+ * # Toast 안내 (사용자 결정 A1, A2)
+ *
+ * 실패는 모두 Toast 로 단일 패턴 (DOCUNOTE-136 계승). Import 실패는 일반 메시지 ("Import 실패:
+ * 손상된 .dnote 파일", A2) — 상세 원인은 Logcat 으로 확인.
+ *
+ * # Dialog 상태 관리
+ *
+ * `renameTarget` / `deleteTarget` `mutableStateOf<LibraryItem?>`. non-null 일 때 Dialog 노출.
+ * Dialog 의 onConfirm/onDismiss 가 상태를 null 로 되돌려 닫는다 (단방향 흐름).
+ *
+ * # Export pending state
+ *
+ * `pendingExportItemId` 는 SAF launcher 의 콜백 시점에 어떤 항목이 export 대상인지 추적하기 위한
+ * pendant. launcher.launch() 시점에 set, 콜백 진입 즉시 clear (idempotent). 사용자가 SAF UI 를
+ * 취소해도 pending 이 정확히 정리됨.
+ *
  * # DI 주입 (Koin GlobalContext, P11 보류)
  *
  * [com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost] 와 동일한
- * [GlobalContext.get] 패턴을 채택한다 (Planning §3.2). EditorScreenHost 와 차이:
- * - `applicationScope` **미사용** — FAB 트리거는 [rememberCoroutineScope] (화면 라이프사이클).
- *   `createDocument()` 자체는 짧은 atomic 동작이므로 화면 이탈 시 취소되어도 안전.
- * - `FileManager` / `DocumentSerializer` **직접 미사용** — [DocumentRepository.loadDocument]
- *   가 lazy fallback 경로를 캡슐화 ([LibraryItemCard] 내부에서 사용).
+ * [GlobalContext.get] 패턴.
  *
- * # 정렬 (Planning P7)
+ * # SRP / 테스트 가능성
  *
- * `remember(items) { items.sortedByDescending { it.modifiedAt } }` — 최근 수정 우선.
- * `items` 참조 변경 시에만 재계산 (recomposition 안정성).
+ * 본 Composable 은 DI 결선 + Flow 구독 + SAF launcher + Dialog 상태 관리 + 콜백 라우팅을
+ * 담당하고, 실제 UI 조립은 [LibraryScreenContent] 로 분리되어 있다. 단위 테스트는
+ * [LibraryScreenContent] 를 직접 호출하여 Koin 의존성 / SAF 환경 없이 검증.
  *
- * # 그리드 레이아웃 (Planning P3 / R1)
- *
- * - [LazyVerticalGrid] `columns = GridCells.Adaptive(minSize = 160.dp)` — 태블릿 화면폭에서
- *   10인치 → 약 7열. 카드 비율 5:7 ([LibraryItemCard]) 과 결합되어 자연스러운 thumbnail wall.
- * - `items(sortedItems, key = { it.id })` — stable key 로 빠른 스크롤 시 carry-over 보장 (R1).
- * - `contentPadding = 12dp`, `verticalArrangement = spacedBy(12.dp)`, `horizontalArrangement = spacedBy(12.dp)`.
- *
- * # FAB (Planning P8)
- *
- * 실패 시 [Toast] 만 표시 ([com.starpiece.docunote.presentation.compose.screens.library
- * .LibraryPlaceholderScreen] 패턴 계승, 본 이슈에서 placeholder 대체).
- *
- * # SRP / 테스트 가능성 (Stage 4)
- *
- * 본 Composable 은 DI 결선 + Flow 구독 + 코루틴 트리거만 담당하고, 실제 UI 조립은
- * [LibraryScreenContent] 로 분리되어 있다 (Stage 4 에서 추출). 단위 테스트는
- * [LibraryScreenContent] 를 직접 호출하여 Koin 의존성 없이 검증할 수 있다.
- *
- * - 본 Composable: 데이터 구독 + FAB 액션 라우팅 + DI 결선
+ * - 본 Composable: 데이터 구독 + SAF launcher + Dialog 상태 + DI 결선
  * - UI 조립 (Scaffold + AppBar + FAB + Grid + Empty): [LibraryScreenContent]
- * - 카드 단일 표시 / 썸네일 폴백: [LibraryItemCard]
+ * - 카드 단일 표시 / 썸네일 폴백 / DropdownMenu: [LibraryItemCard]
  * - Editor 라우팅: NavHost (콜백 위임)
  *
  * @param onOpenEditor Editor 진입 콜백 ([com.starpiece.docunote.domain.library.model.LibraryItem.id])
@@ -107,11 +127,70 @@ fun LibraryScreen(
         items.sortedByDescending { it.modifiedAt }
     }
 
+    // Dialog 상태 (DOCUNOTE-137 Stage 3, Planning §3.4.7)
+    var renameTarget by remember { mutableStateOf<LibraryItem?>(null) }
+    var deleteTarget by remember { mutableStateOf<LibraryItem?>(null) }
+
+    // Export pending state — SAF launcher 콜백 시점에 어떤 항목이 export 대상인지 추적
+    var pendingExportItemId by remember { mutableStateOf<String?>(null) }
+
+    // Import launcher (SAF OpenDocument, vendor MIME 필터 — A7)
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult // 사용자 취소
+        coroutineScope.launch {
+            try {
+                val item = libraryRepository.importFromUri(uri)
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "Imported document: id=${item.id}, displayName=${item.displayName}")
+                }
+                Toast.makeText(
+                    context,
+                    "Import 완료: ${item.displayName}",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } catch (t: Throwable) {
+                Log.w(TAG, "Import failed", t)
+                // A2: 일반 메시지 — 상세 원인은 Logcat
+                Toast.makeText(
+                    context,
+                    "Import 실패: 손상된 .dnote 파일",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+
+    // Export launcher (SAF CreateDocument, vendor MIME 만 발급)
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(DnoteFormat.MIME_TYPE),
+    ) { uri: Uri? ->
+        // pending 정리는 idempotent — 사용자 취소 시에도 안전
+        val itemId = pendingExportItemId
+        pendingExportItemId = null
+        if (uri == null || itemId == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            val ok = try {
+                libraryRepository.exportToUri(itemId, uri)
+            } catch (t: Throwable) {
+                // exportToUri 는 false 만 반환하지만 방어적으로 catch
+                Log.w(TAG, "Export failed (exception)", t)
+                false
+            }
+            Toast.makeText(
+                context,
+                if (ok) "내보내기 완료" else "내보내기 실패",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
     LibraryScreenContent(
         items = sortedItems,
         onOpenEditor = onOpenEditor,
         onCreateDocument = {
-            // P8: createDocument() 인자 생략 → 기본 displayName 자동 발급
+            // P8: createDocument() 인자 생략 → 기본 displayName 자동 발급 (DefaultFileNameGenerator)
             coroutineScope.launch {
                 try {
                     val item = libraryRepository.createDocument()
@@ -132,38 +211,103 @@ fun LibraryScreen(
                 }
             }
         },
+        onImport = {
+            // OpenDocument 의 input = MIME types 배열. vendor MIME only (A7).
+            importLauncher.launch(arrayOf(DnoteFormat.MIME_TYPE))
+        },
+        onRename = { item -> renameTarget = item },
+        onExport = { item ->
+            pendingExportItemId = item.id
+            // suggestedName: sanitize(displayName).dnote (D10)
+            exportLauncher.launch("${sanitizeForFileName(item.displayName)}.dnote")
+        },
+        onDelete = { item -> deleteTarget = item },
         thumbnailCache = thumbnailCache,
         thumbnailGenerator = thumbnailGenerator,
         documentRepository = documentRepository,
         modifier = modifier,
     )
+
+    // RenameDialog — renameTarget non-null 시 노출
+    renameTarget?.let { target ->
+        RenameDialog(
+            initialName = target.displayName,
+            onConfirm = { newName ->
+                coroutineScope.launch {
+                    val ok = try {
+                        libraryRepository.rename(target.id, newName)
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "Rename failed (exception)", t)
+                        false
+                    }
+                    if (!ok) {
+                        Toast.makeText(
+                            context,
+                            "이름 변경 실패",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+                renameTarget = null
+            },
+            onDismiss = { renameTarget = null },
+        )
+    }
+
+    // DeleteConfirmDialog — deleteTarget non-null 시 노출
+    deleteTarget?.let { target ->
+        DeleteConfirmDialog(
+            displayName = target.displayName,
+            onConfirm = {
+                coroutineScope.launch {
+                    val ok = try {
+                        libraryRepository.delete(target.id)
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "Delete failed (exception)", t)
+                        false
+                    }
+                    if (!ok) {
+                        Toast.makeText(
+                            context,
+                            "삭제 실패",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+                deleteTarget = null
+            },
+            onDismiss = { deleteTarget = null },
+        )
+    }
 }
 
 /**
- * Library 화면의 순수 UI 부분 (DOCUNOTE-136 Stage 4).
+ * Library 화면의 순수 UI 부분 (DOCUNOTE-136 Stage 4, DOCUNOTE-137 Stage 3 시그니처 확장).
  *
  * # 추출 사유 (테스트 가능성)
  *
- * [LibraryScreen] 은 [GlobalContext.get] 으로 Koin 의존성을 직접 acquire 하므로 단위 테스트에서
- * 직접 호출하기 어렵다. 본 Composable 은 모든 의존성을 파라미터로 받아 테스트 친화적이다 (DIP).
+ * [LibraryScreen] 은 [GlobalContext.get] 으로 Koin 의존성을 직접 acquire 하며 SAF launcher 와
+ * Dialog 상태를 관리하므로 단위 테스트에서 직접 호출하기 어렵다. 본 Composable 은 모든 의존성과
+ * 콜백을 파라미터로 받아 테스트 친화적이다 (DIP).
  *
  * # 책임
  *
  * - [Scaffold] 구성 (TopAppBar = [LibraryAppBar], FAB = [FloatingActionButton])
  * - [items] 가 비어 있으면 [LibraryEmptyState], 아니면 [LazyVerticalGrid] + [LibraryItemCard]
- * - FAB 클릭 시 [onCreateDocument] 콜백 호출 (코루틴 launch / Toast 표시는 호출자 책임)
- * - 카드 클릭 시 [onOpenEditor] (`item.id` 전달)
+ * - FAB / AppBar / 카드 / 카드 메뉴 클릭 → 콜백 위임 (실제 SAF / Repository / Toast / Dialog 트리거는 [LibraryScreen] 의 책임)
  *
  * # 정렬 가정
  *
  * 호출자 ([LibraryScreen]) 가 이미 [LibraryItem.modifiedAt] 내림차순으로 정렬한 리스트를
- * 전달한다고 가정한다 (Planning P7). 본 함수 내부에서 재정렬하지 않는다 — 테스트는 정렬된
- * 리스트를 직접 주입하여 검증.
+ * 전달한다고 가정한다 (Planning P7). 본 함수 내부에서 재정렬하지 않는다.
  *
  * @param items 표시할 라이브러리 항목 (호출자가 정렬 책임)
- * @param onOpenEditor 카드 / FAB 진입 콜백 — 인자: `LibraryItem.id` (FAB 의 경우 호출자가
- *   `createDocument()` 결과의 id 를 전달해야 함)
- * @param onCreateDocument FAB 클릭 콜백 — 호출자가 `createDocument()` + `onOpenEditor` 책임
+ * @param onOpenEditor 카드 / FAB 진입 콜백 — 인자: `LibraryItem.id`
+ * @param onCreateDocument FAB 클릭 콜백
+ * @param onImport AppBar Import IconButton 클릭 콜백 (DOCUNOTE-137 Stage 3, D7)
+ * @param onRename 카드 메뉴 "이름 변경" 콜백 — 인자: 대상 [LibraryItem]
+ * @param onExport 카드 메뉴 "내보내기" 콜백 — 인자: 대상 [LibraryItem]
+ * @param onDelete 카드 메뉴 "삭제" 콜백 — 인자: 대상 [LibraryItem]
  * @param thumbnailCache [LibraryItemCard] 에 전달
  * @param thumbnailGenerator [LibraryItemCard] 에 전달
  * @param documentRepository [LibraryItemCard] 에 전달
@@ -174,6 +318,10 @@ internal fun LibraryScreenContent(
     items: List<LibraryItem>,
     onOpenEditor: (itemId: String) -> Unit,
     onCreateDocument: () -> Unit,
+    onImport: () -> Unit,
+    onRename: (LibraryItem) -> Unit,
+    onExport: (LibraryItem) -> Unit,
+    onDelete: (LibraryItem) -> Unit,
     thumbnailCache: ThumbnailCache,
     thumbnailGenerator: ThumbnailGenerator,
     documentRepository: DocumentRepository,
@@ -181,7 +329,7 @@ internal fun LibraryScreenContent(
 ) {
     Scaffold(
         modifier = modifier,
-        topBar = { LibraryAppBar() },
+        topBar = { LibraryAppBar(onImport = onImport) },
         floatingActionButton = {
             FloatingActionButton(onClick = onCreateDocument) {
                 Icon(
@@ -214,6 +362,9 @@ internal fun LibraryScreenContent(
                         thumbnailGenerator = thumbnailGenerator,
                         documentRepository = documentRepository,
                         onClick = { onOpenEditor(item.id) },
+                        onRename = { onRename(item) },
+                        onExport = { onExport(item) },
+                        onDelete = { onDelete(item) },
                     )
                 }
             }

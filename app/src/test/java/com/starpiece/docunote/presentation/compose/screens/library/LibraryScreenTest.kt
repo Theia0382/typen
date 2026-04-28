@@ -27,40 +27,53 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [LibraryScreenContent] Compose UI 단위 테스트 (DOCUNOTE-136 Stage 4, Planning §5).
+ * [LibraryScreenContent] Compose UI 단위 테스트
+ * (DOCUNOTE-136 Stage 4 + DOCUNOTE-137 Stage 3 확장, Planning §6.3.2).
  *
  * # 검증 시나리오
+ *
+ * ## DOCUNOTE-136 기존 시나리오 (LS-1~6)
  *
  * | ID | 시나리오 | 검증 |
  * |---|---|---|
  * | LS-1 | 빈 라이브러리 (items = emptyList) | LibraryEmptyState "문서가 없습니다" 노드 존재 |
  * | LS-2 | 항목 1개 | LibraryItemCard 노드 1개, displayName 텍스트 표시 |
- * | LS-3 | 항목 다수 (정렬 검증) | 호출자 책임 정렬 가정 — 첫 카드의 displayName = 가장 최근 수정 |
+ * | LS-3 | 항목 다수 (정렬 검증) | 호출자 책임 정렬 가정 — 첫 카드 displayName = 가장 최근 수정 |
  * | LS-4 | 카드 클릭 | onOpenEditor 콜백 — 인자 = item.id |
- * | LS-5 | FAB 클릭 | onCreateDocument 콜백 호출 (실제 createDocument()/Toast 는 호출자 책임이므로 콜백 트리거만 검증) |
+ * | LS-5 | FAB 클릭 | onCreateDocument 콜백 호출 |
  * | LS-6 | "라이브러리" AppBar 제목 표시 | LibraryAppBar 노드 존재 |
  *
- * # 테스트 대상 변경 (Stage 4 리팩토링)
+ * ## DOCUNOTE-137 Stage 3 신규 시나리오 (LS-7~10)
  *
- * 본래 [LibraryScreen] 은 [org.koin.core.context.GlobalContext.get] 으로 4종 의존성을 직접
- * acquire 하므로 단위 테스트에서 직접 호출하기 어렵다. Stage 4 에서 순수 UI 부분을
- * [LibraryScreenContent] 로 추출하여 모든 의존성을 파라미터로 받도록 변경했다 (DIP).
+ * Planning §6.3.2 의 LS-4~7 매핑:
  *
- * 본 테스트는 [LibraryScreenContent] 를 직접 호출하여 Koin 결선 없이 검증한다. Koin 결선은
- * 통합 테스트 (`androidTest/`) 에서 별도 검증 영역.
+ * | ID | Planning ID | 시나리오 | 검증 |
+ * |---|---|---|---|
+ * | **LS-7** | LS-4 (NEW) | AppBar Import 클릭 | onImport 콜백 1회 |
+ * | **LS-8** | LS-5 (NEW) | 카드 ⋮ → "이름 변경" 클릭 | onRename(item) 콜백 1회 |
+ * | **LS-9** | LS-6 (NEW) | 카드 ⋮ → "내보내기" 클릭 | onExport(item) 콜백 1회 |
+ * | **LS-10** | LS-7 (NEW) | 카드 ⋮ → "삭제" 클릭 | onDelete(item) 콜백 1회 |
  *
- * # 정렬 책임
+ * Planning 의 NEW 시나리오 ID (LS-4~7) 와 기존 (LS-1~6) 가 충돌하므로 신규는 LS-7~10 으로
+ * 시프트한다 (Stage 1 의 T26~T36 시프트와 동일 자율 판단). 시나리오 의미는 Planning 보존.
  *
- * Planning §3.6 에 따라 정렬은 [LibraryScreen] 이 `remember(items) { items.sortedByDescending {
- * it.modifiedAt } }` 로 수행하고, [LibraryScreenContent] 는 정렬된 리스트를 그대로 받는다. LS-3
- * 은 "정렬된 리스트가 첫 카드 위치에 반영되는지" 를 검증 — 정렬 알고리즘 자체의 검증은 LS-3
- * 외 별도 단위 테스트 (`remember` 결과의 sortedByDescending 호출) 으로도 보장 가능하나,
- * KISS 원칙에 따라 정렬된 입력 → UI 출력 매핑만 검증.
+ * # 테스트 대상
+ *
+ * 본 테스트는 [LibraryScreenContent] 를 직접 호출한다 (Koin 결선 우회). [LibraryScreen] 자체의
+ * SAF launcher / Dialog 결선은 통합 테스트 (`androidTest/`) 또는 DOCUNOTE-141 으로 이관.
+ * Planning §6.3.2 마지막 노트: "SAF launcher / Dialog 흐름 통합 테스트는 본 이슈 단위 테스트
+ * 범위 외 (Robolectric 의 SAF 결과 콜백 mock 한계)" — DOCUNOTE-141 통합 테스트로 이관.
+ *
+ * # ContentDescription 정책
+ *
+ * - "새 문서": FAB 의 [androidx.compose.material.icons.filled.Add] (LibraryScreen.kt)
+ * - "가져오기": AppBar Import IconButton (LibraryAppBar.kt, DOCUNOTE-137 Stage 3)
+ * - "더보기": 카드 ⋮ IconButton (LibraryItemCard.kt)
  *
  * @see LibraryScreenContent
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE, sdk = [33])
+@Config(manifest = Config.NONE, sdk = [33], qualifiers = "w1280dp-h800dp-land")
 class LibraryScreenTest : BaseTest() {
 
     @get:Rule
@@ -80,12 +93,6 @@ class LibraryScreenTest : BaseTest() {
         every { thumbnailCache.get(any()) } returns null
     }
 
-    /**
-     * 테스트용 [LibraryItem] 생성 헬퍼.
-     *
-     * [LibraryItem] 의 init block 은 `modifiedAt >= createdAt` 을 require 하므로 본 헬퍼는
-     * `createdAt = 0L` 로 고정하여 임의의 [modifiedAt] (정렬 검증용 small int 포함) 을 허용한다.
-     */
     /**
      * 테스트용 [LibraryItem] 생성 헬퍼.
      *
@@ -132,6 +139,10 @@ class LibraryScreenTest : BaseTest() {
                     items = emptyList(),
                     onOpenEditor = {},
                     onCreateDocument = {},
+                    onImport = {},
+                    onRename = {},
+                    onExport = {},
+                    onDelete = {},
                     thumbnailCache = thumbnailCache,
                     thumbnailGenerator = thumbnailGenerator,
                     documentRepository = documentRepository,
@@ -157,6 +168,10 @@ class LibraryScreenTest : BaseTest() {
                     items = listOf(item),
                     onOpenEditor = {},
                     onCreateDocument = {},
+                    onImport = {},
+                    onRename = {},
+                    onExport = {},
+                    onDelete = {},
                     thumbnailCache = thumbnailCache,
                     thumbnailGenerator = thumbnailGenerator,
                     documentRepository = documentRepository,
@@ -177,19 +192,7 @@ class LibraryScreenTest : BaseTest() {
      * # 검증 한계 (Robolectric)
      *
      * Compose UI Test 는 [LazyVerticalGrid] 의 "첫 자식" 위치를 semantics 트리에서 직접 위치
-     * 단위로 검증하기 어렵다 (grid index 미노출). 또한 Robolectric 의 측정 단계는 실제 디스플레이
-     * 픽셀 사이즈를 모방하지 않으므로, 다수 cell 의 후속 항목은 viewport 측정 부족으로 트리
-     * placement 가 누락될 수 있다. 본 테스트는 정렬 알고리즘 검증의 핵심인 **첫 자리 항목** 만
-     * 검증한다:
-     *
-     * 1. 정렬된 리스트 (`[newest, mid, oldest]`) 를 [LibraryScreenContent] 에 전달
-     * 2. 첫 자리 (가장 최근 modifiedAt) 의 displayName 이 표시됨을 확인
-     *
-     * 정렬 알고리즘 자체 (sortedByDescending) 의 정확성은 [LibraryScreen] 호출자 측의 Kotlin
-     * stdlib 에 위임되며, 본 테스트는 "정렬된 입력 → 그대로 그리드 items 진입" 의 매핑을 검증.
-     *
-     * 전체 항목 가시성 / 위치 검증은 통합 테스트 (`androidTest/`) 또는 향후 스크린샷 테스트로
-     * 이관 — Planning §5 LS-3 의 "첫 카드 = 최근 수정 항목" 요구를 본 형태로 충족.
+     * 단위로 검증하기 어렵다. 본 테스트는 정렬 알고리즘 검증의 핵심인 **첫 자리 항목** 만 검증.
      */
     @Test
     fun LS3_sortedItemsRenderNewestFirst() {
@@ -207,6 +210,10 @@ class LibraryScreenTest : BaseTest() {
                         items = sorted,
                         onOpenEditor = {},
                         onCreateDocument = {},
+                        onImport = {},
+                        onRename = {},
+                        onExport = {},
+                        onDelete = {},
                         thumbnailCache = thumbnailCache,
                         thumbnailGenerator = thumbnailGenerator,
                         documentRepository = documentRepository,
@@ -235,6 +242,10 @@ class LibraryScreenTest : BaseTest() {
                     items = listOf(item),
                     onOpenEditor = { capturedIds.add(it) },
                     onCreateDocument = {},
+                    onImport = {},
+                    onRename = {},
+                    onExport = {},
+                    onDelete = {},
                     thumbnailCache = thumbnailCache,
                     thumbnailGenerator = thumbnailGenerator,
                     documentRepository = documentRepository,
@@ -255,16 +266,6 @@ class LibraryScreenTest : BaseTest() {
 
     /**
      * LS-5: FAB 클릭 → [onCreateDocument] 콜백이 호출된다.
-     *
-     * # 검증 범위 (Planning 보다 좁힘)
-     *
-     * Planning 의 LS-5 는 "mock createDocument() 호출 + onOpenEditor(반환된 id) 호출" 을 요구하나,
-     * Stage 4 리팩토링 (LibraryScreenContent 분리) 으로 `createDocument()` + Toast 결선은
-     * [LibraryScreen] 의 책임이 되었다. [LibraryScreenContent] 단위에서는 FAB 클릭이
-     * `onCreateDocument` 콜백을 트리거하는 것까지만 검증.
-     *
-     * `LibraryScreen` 레벨의 createDocument → onOpenEditor 결선은 통합 테스트 또는 별도
-     * `LibraryScreen` 자체 테스트로 분리 (현 단계 미작성).
      */
     @Test
     fun LS5_fabClickInvokesOnCreateDocument() {
@@ -276,6 +277,10 @@ class LibraryScreenTest : BaseTest() {
                     items = emptyList(),
                     onOpenEditor = {},
                     onCreateDocument = { createCount++ },
+                    onImport = {},
+                    onRename = {},
+                    onExport = {},
+                    onDelete = {},
                     thumbnailCache = thumbnailCache,
                     thumbnailGenerator = thumbnailGenerator,
                     documentRepository = documentRepository,
@@ -303,6 +308,10 @@ class LibraryScreenTest : BaseTest() {
                     items = emptyList(),
                     onOpenEditor = {},
                     onCreateDocument = {},
+                    onImport = {},
+                    onRename = {},
+                    onExport = {},
+                    onDelete = {},
                     thumbnailCache = thumbnailCache,
                     thumbnailGenerator = thumbnailGenerator,
                     documentRepository = documentRepository,
@@ -313,5 +322,162 @@ class LibraryScreenTest : BaseTest() {
         composeTestRule
             .onNodeWithText("라이브러리")
             .assertIsDisplayed()
+    }
+
+    /**
+     * LS-7 (Planning LS-4): AppBar Import IconButton 클릭 → [onImport] 콜백 1회 호출.
+     *
+     * # 검증 범위
+     *
+     * SAF launcher 자체는 [LibraryScreen] 의 책임이므로 본 단위 테스트는 콜백 트리거까지만 검증.
+     * SAF UI 결과 처리는 통합 테스트 영역.
+     */
+    @Test
+    fun LS7_appBarImportClickInvokesOnImport() {
+        var importCount = 0
+
+        composeTestRule.setContent {
+            DocunoteTheme {
+                LibraryScreenContent(
+                    items = emptyList(),
+                    onOpenEditor = {},
+                    onCreateDocument = {},
+                    onImport = { importCount++ },
+                    onRename = {},
+                    onExport = {},
+                    onDelete = {},
+                    thumbnailCache = thumbnailCache,
+                    thumbnailGenerator = thumbnailGenerator,
+                    documentRepository = documentRepository,
+                )
+            }
+        }
+
+        composeTestRule
+            .onNodeWithContentDescription("가져오기")
+            .performClick()
+
+        composeTestRule.waitForIdle()
+
+        assertThat(importCount).isEqualTo(1)
+    }
+
+    /**
+     * LS-8 (Planning LS-5): 카드 ⋮ → DropdownMenu "이름 변경" 클릭 → [onRename] 콜백 1회 + 인자 = item.
+     *
+     * # 검증 범위
+     *
+     * Dialog 표시 자체는 [LibraryScreen] 의 책임 (renameTarget mutableStateOf). 본 테스트는
+     * `LibraryItemCard` 의 메뉴 클릭이 [onRename] 콜백으로 정확히 결선되었는지만 검증.
+     */
+    @Test
+    fun LS8_cardMenuRenameInvokesOnRenameWithItem() {
+        val item = makeItem(id = "rename-target", displayName = "이름변경 대상", modifiedAt = 100L)
+        val capturedItems = mutableListOf<LibraryItem>()
+
+        composeTestRule.setContent {
+            DocunoteTheme {
+                TabletViewport {
+                    LibraryScreenContent(
+                        items = listOf(item),
+                        onOpenEditor = {},
+                        onCreateDocument = {},
+                        onImport = {},
+                        onRename = { capturedItems.add(it) },
+                        onExport = {},
+                        onDelete = {},
+                        thumbnailCache = thumbnailCache,
+                        thumbnailGenerator = thumbnailGenerator,
+                        documentRepository = documentRepository,
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        // 카드 ⋮ IconButton → DropdownMenu 노출
+        composeTestRule.onNodeWithContentDescription("더보기").performClick()
+        composeTestRule.waitForIdle()
+
+        // "이름 변경" 메뉴 클릭
+        composeTestRule.onNodeWithText("이름 변경").performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(capturedItems).containsExactly(item)
+    }
+
+    /**
+     * LS-9 (Planning LS-6): 카드 ⋮ → DropdownMenu "내보내기" 클릭 → [onExport] 콜백 1회 + 인자 = item.
+     */
+    @Test
+    fun LS9_cardMenuExportInvokesOnExportWithItem() {
+        val item = makeItem(id = "export-target", displayName = "내보내기 대상", modifiedAt = 100L)
+        val capturedItems = mutableListOf<LibraryItem>()
+
+        composeTestRule.setContent {
+            DocunoteTheme {
+                TabletViewport {
+                    LibraryScreenContent(
+                        items = listOf(item),
+                        onOpenEditor = {},
+                        onCreateDocument = {},
+                        onImport = {},
+                        onRename = {},
+                        onExport = { capturedItems.add(it) },
+                        onDelete = {},
+                        thumbnailCache = thumbnailCache,
+                        thumbnailGenerator = thumbnailGenerator,
+                        documentRepository = documentRepository,
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithContentDescription("더보기").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("내보내기").performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(capturedItems).containsExactly(item)
+    }
+
+    /**
+     * LS-10 (Planning LS-7): 카드 ⋮ → DropdownMenu "삭제" 클릭 → [onDelete] 콜백 1회 + 인자 = item.
+     */
+    @Test
+    fun LS10_cardMenuDeleteInvokesOnDeleteWithItem() {
+        val item = makeItem(id = "delete-target", displayName = "삭제 대상", modifiedAt = 100L)
+        val capturedItems = mutableListOf<LibraryItem>()
+
+        composeTestRule.setContent {
+            DocunoteTheme {
+                TabletViewport {
+                    LibraryScreenContent(
+                        items = listOf(item),
+                        onOpenEditor = {},
+                        onCreateDocument = {},
+                        onImport = {},
+                        onRename = {},
+                        onExport = {},
+                        onDelete = { capturedItems.add(it) },
+                        thumbnailCache = thumbnailCache,
+                        thumbnailGenerator = thumbnailGenerator,
+                        documentRepository = documentRepository,
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithContentDescription("더보기").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("삭제").performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(capturedItems).containsExactly(item)
     }
 }

@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.library.repository
 
+import android.net.Uri
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import kotlinx.coroutines.flow.Flow
@@ -117,4 +118,54 @@ interface LibraryRepository {
      * @param document 썸네일 소스가 될 [Document] 인스턴스 (첫 페이지만 렌더링됨, P9)
      */
     suspend fun notifyDocumentSaved(itemId: String, document: Document)
+
+    /**
+     * 외부 SAF URI 의 `.dnote` 파일을 라이브러리에 Import 합니다 (DOCUNOTE-137, D6).
+     *
+     * # 동작
+     *
+     * 1. URI 의 .dnote 무결성 검증 (manifest 부분 파싱)
+     * 2. 새 UUID 발급 (D3 - 항상 새 ID, 기존 manifest id 무시)
+     * 3. 내부 baseDir 의 `{newId}.dnote` 로 atomic byte stream 복사
+     * 4. fileSize 측정 + 인덱스 추가
+     * 5. 백그라운드 썸네일 생성 트리거
+     *
+     * # 외부 URI 권한
+     *
+     * `takePersistableUriPermission` 미사용 — 본 메서드는 콘텐츠를 내부로 복사하는 패턴이므로
+     * SAF transient 권한 (Activity 결과 시점에서 단발 read) 으로 충분합니다 (HLD §6.1).
+     *
+     * # 예외 정책
+     *
+     * - 손상된 .dnote / manifest 부재 → [IllegalArgumentException]
+     * - I/O 실패 → [com.starpiece.docunote.domain.exception.IOException] 또는 그 하위 타입
+     *
+     * @param uri SAF [androidx.activity.result.contract.ActivityResultContracts.OpenDocument] 결과 URI
+     * @return Import 된 [LibraryItem] (id 발급 완료, 내부 파일 존재 보장, fileSize 채워짐)
+     * @throws IllegalArgumentException 손상된 .dnote / manifest 부재
+     */
+    suspend fun importFromUri(uri: Uri): LibraryItem
+
+    /**
+     * 라이브러리 항목을 외부 SAF URI 로 Export 합니다 (DOCUNOTE-137, D6).
+     *
+     * # 동작
+     *
+     * 내부 .dnote 파일을 [destinationUri] 로 byte stream 복사합니다 (이미 ZIP 이므로 추가 인코딩 불필요).
+     * 원본 [LibraryItem] 은 변경되지 않으며, sourceUri 는 항상 내부 baseDir 을 유지합니다 (D4 정책 준수).
+     *
+     * # 충돌
+     *
+     * 동일 파일명이 destination 에 존재해도 SAF UI 가 자체 처리합니다 ("덮어쓰시겠습니까?" 등).
+     *
+     * # 예외 정책
+     *
+     * 본 메서드는 예외를 전파하지 않습니다. 실패 시 false 를 반환하며 호출자 (UI) 가 Toast 등으로
+     * 안내합니다. 상세 원인은 Logcat 의 stack trace 로 확인 가능합니다.
+     *
+     * @param itemId Export 대상 항목 ID
+     * @param destinationUri SAF [androidx.activity.result.contract.ActivityResultContracts.CreateDocument] 결과 URI
+     * @return 성공 시 `true`, 실패 (항목 부재 / I/O 실패 / ContentResolver 실패) 시 `false`
+     */
+    suspend fun exportToUri(itemId: String, destinationUri: Uri): Boolean
 }

@@ -28,6 +28,10 @@ import kotlinx.serialization.Serializable
  *   `null` 은 "썸네일 미생성/실패" 의미 — Library UI 는 placeholder 표시 + lazy 재시도 (DOCUNOTE-136).
  *   상대 경로 정책으로 cacheDir 시스템 정리 후에도 안정적 (Planning §2.2).
  * @property previewText 미리보기 텍스트 (본 이슈 미사용, 향후 채워질 예정)
+ * @property fileSize `.dnote` 파일의 바이트 단위 크기 (DOCUNOTE-137, D9).
+ *   `null` = 미측정 (구 인덱스 schemaVersion 1 호환 — `default = null` 로 forward-compat 보장).
+ *   Library UI 카드의 메타 영역 표시용. 음수일 수 없습니다 (`require(fileSize >= 0L)`).
+ *   갱신 시점: createDocument / saveToLibrary / rename / importFromUri / 자가 복구 (orphan 흡수).
  *
  * @see com.starpiece.docunote.domain.library.repository.LibraryRepository
  */
@@ -40,6 +44,7 @@ data class LibraryItem(
     val modifiedAt: Long,
     val thumbnailUri: String? = null,
     val previewText: String? = null,
+    val fileSize: Long? = null,
 ) {
     init {
         require(id.isNotBlank()) { "LibraryItem.id must not be blank" }
@@ -48,6 +53,9 @@ data class LibraryItem(
         require(modifiedAt >= 0L) { "LibraryItem.modifiedAt must be non-negative: $modifiedAt" }
         require(modifiedAt >= createdAt) {
             "LibraryItem.modifiedAt ($modifiedAt) must be >= createdAt ($createdAt)"
+        }
+        if (fileSize != null) {
+            require(fileSize >= 0L) { "LibraryItem.fileSize must be non-negative: $fileSize" }
         }
     }
 }
