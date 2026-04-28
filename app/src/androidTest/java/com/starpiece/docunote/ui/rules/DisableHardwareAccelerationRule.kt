@@ -30,7 +30,7 @@ import org.junit.runner.Description
  *     val disableHardwareAcceleration = DisableHardwareAccelerationRule()
  *
  *     @get:Rule(order = 1)
- *     val activityRule = ActivityScenarioRule(EditorActivity::class.java)
+ *     val activityRule = ActivityScenarioRule(MainActivity::class.java)
  *
  *     @Test
  *     fun testSomething() {

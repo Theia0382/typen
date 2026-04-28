@@ -13,20 +13,21 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Docunote">
 
-        <!-- MVP Phase 1: 메인 편집 Activity -->
+        <!-- DOCUNOTE-132: 단일 Activity (EditorActivity → MainActivity rename) -->
         <activity
-            android:name=".presentation.view.EditorActivity"
+            android:name=".presentation.view.MainActivity"
             android:exported="true"
             android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize">
 
-            <!-- 런처 진입점 -->
+            <!-- 런처 진입점 (단일 LAUNCHER) -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
             <!-- DOCUNOTE-127: .dnote 파일 열기 (vendor MIME 매칭) -->
+            <!-- DOCUNOTE-132: deep link 처리는 DOCUNOTE-139 예정 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -48,18 +49,6 @@
                 <data android:pathPattern=".*\\.dnote" />
                 <data android:pathPattern=".*\\..*\\.dnote" />
                 <data android:pathPattern=".*\\..*\\..*\\.dnote" />
-            </intent-filter>
-        </activity>
-
-        <!-- Compose 인프라 검증용 샘플 Activity (Phase 1 완료 검증) -->
-        <activity
-            android:name=".ui.sample.ComposeSampleActivity"
-            android:exported="true"
-            android:screenOrientation="landscape"
-            android:theme="@style/Theme.Docunote">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 

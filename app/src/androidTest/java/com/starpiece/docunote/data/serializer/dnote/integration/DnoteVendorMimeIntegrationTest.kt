@@ -106,7 +106,8 @@ class DnoteVendorMimeIntegrationTest {
 
     /**
      * V-4: AndroidManifest 의 vendor MIME intent-filter 가 등록되어
-     * `Intent.ACTION_VIEW` + vendor MIME 으로 [PackageManager] 가 EditorActivity 를 매칭함을 검증.
+     * `Intent.ACTION_VIEW` + vendor MIME 으로 [PackageManager] 가 MainActivity 를 매칭함을 검증.
+     * (DOCUNOTE-132: EditorActivity → MainActivity rename)
      */
     @Test
     fun v4_androidManifestVendorMimeIntentFilterRegistered() {
@@ -127,9 +128,9 @@ class DnoteVendorMimeIntegrationTest {
             it.activityInfo?.packageName == targetPackageName
         }
         assertThat(ourMatch).isNotNull()
-        // EditorActivity 가 핸들러여야 함
+        // MainActivity 가 핸들러여야 함 (DOCUNOTE-132: EditorActivity → MainActivity rename)
         assertThat(ourMatch!!.activityInfo.name)
-            .endsWith("EditorActivity")
+            .endsWith("MainActivity")
     }
 
     // ============================================================
@@ -164,12 +165,13 @@ class DnoteVendorMimeIntegrationTest {
             it.activityInfo?.packageName == targetPackageName
         }
         assertThat(ourMatch).isNotNull()
-        assertThat(ourMatch!!.activityInfo.name).endsWith("EditorActivity")
+        assertThat(ourMatch!!.activityInfo.name).endsWith("MainActivity")
     }
 
     /**
      * V-5 보강: PackageManager 의 ResolveInfo.filter 메타데이터로
-     * EditorActivity 가 mimeType + pathPattern 양쪽 intent-filter 를 모두 보유함을 검증합니다.
+     * MainActivity 가 mimeType + pathPattern 양쪽 intent-filter 를 모두 보유함을 검증합니다.
+     * (DOCUNOTE-132: EditorActivity → MainActivity rename)
      */
     @Test
     fun v5b_editorActivityHasBothMimeAndPathPatternFilters() {
