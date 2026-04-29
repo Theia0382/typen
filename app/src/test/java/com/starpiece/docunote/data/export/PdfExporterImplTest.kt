@@ -44,14 +44,18 @@ import java.io.File
  * - 실제 [FontResolver] 사용 (assets 공유 — `isIncludeAndroidResources = true`)
  * - 실제 [PdfRenderingStackFactory] 사용 (격리 보장)
  *
- * # Robolectric 한계 — 단순화 전략 (Planning §7.2 명시)
+ * # DOCUNOTE-99 Stage 6 (Hotfix) 적용
  *
- * Stage 5 단위 테스트 작성 중 발견된 환경 한계:
+ * Stage 5 가 발견한 DPI 검증 비호환 ([CoordinateValidator.MIN_DPI=100f] 가 PDF 표준 72f 거부) 은
+ * Stage 6 에서 [CoordinateValidator.MIN_DPI] 를 `72f` 로 완화하여 해소되었습니다. 이제 PDF Export 경로가
+ * 화면 렌더링 경로와 동일한 검증 경계를 공유합니다 — 화면 디스플레이 DPI 는 항상 100f 이상이므로 안전 마진은
+ * 보존됩니다.
  *
- * 1. **PaintPool DPI 최솟값 100f**: [com.starpiece.docunote.domain.layout.CoordinateValidator.requireValidDPI]
- *    가 `MIN_DPI = 100f` 를 강제하여 PDF 표준 DPI=72f 가 거부됩니다 ([PaintPool] → 내부 좌표 변환 단계).
- *    실 디바이스에서도 동일 분기를 타지만, [PdfExporterImpl] 가 [Result.failure] 로 안전하게 wrapping 하므로
- *    호출자 (UI / Repository) 는 영향 없음 — 단, **실제 PDF 출력은 Instrumented 환경에서만 검증 가능**.
+ * # Robolectric 한계 — 단순화 전략 (Planning §7.2 명시, Stage 6 후 갱신)
+ *
+ * 1. **DPI 검증 통과**: dpi=72f 가 [CoordinateValidator] 를 통과하므로 export() 가 [Result.success] 를
+ *    반환할 수 있습니다 (Stage 6 이전과 다름). 단, 본 테스트는 환경 무관 안전성만 검증하므로 success/failure
+ *    어느 쪽도 허용합니다.
  *
  * 2. **`PdfDocument` shadow 부정확성**: Robolectric 의 `PdfDocument.writeTo` 가 PDF 바이너리 정확성을
  *    완전히 모사하지 않음 (페이지 수 / 폰트 임베딩 픽셀 검증 불가).

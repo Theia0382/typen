@@ -125,6 +125,21 @@ class CoordinateValidatorTest {
     }
 
     @Test
+    fun `requireValidDPI - PDF 표준 DPI(72f) 허용 (DOCUNOTE-99 Stage 6 Hotfix)`() {
+        // PDF 표준 (1 point = 1/72 inch) DPI=72f 가 거부되지 않아야 함
+        // PdfRenderingStackFactory.PDF_DPI 와 정합
+        assertEquals(72f, CoordinateValidator.requireValidDPI(72f), 0.01f)
+    }
+
+    @Test
+    fun `requireValidDPI - 71f는 거부 (MIN_DPI=72 경계 직전)`() {
+        val exception = assertThrows(IllegalArgumentException::class.java) {
+            CoordinateValidator.requireValidDPI(71f, "testDPI")
+        }
+        assertTrue(exception.message!!.contains("testDPI below minimum"))
+    }
+
+    @Test
     fun `requireValidDPI - MAX_DPI 초과 입력 시 예외 발생`() {
         val exception = assertThrows(IllegalArgumentException::class.java) {
             CoordinateValidator.requireValidDPI(1000f, "testDPI")
