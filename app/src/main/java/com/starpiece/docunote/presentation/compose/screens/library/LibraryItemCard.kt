@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -76,14 +77,15 @@ private const val TAG = "LibraryItemCard"
  *             └─ Row: Text(formatFileSize, 좌) + Spacer(weight=1f) + Text(formatModifiedAt, 우)
  * ```
  *
- * # DropdownMenu 항목 (D7, A3)
+ * # DropdownMenu 항목 (D7, A3, DOCUNOTE-99 D2 확장)
  *
  * | 위치 | 텍스트 | leadingIcon | 동작 |
  * |---|---|---|---|
  * | 1 | 이름 변경 | [Icons.Filled.Edit] | [onRename] 호출 |
- * | 2 | 내보내기 | [Icons.Filled.FileUpload] (D11) | [onExport] 호출 |
+ * | 2 | 내보내기 | [Icons.Filled.FileUpload] (D11) | [onExport] 호출 (.dnote) |
+ * | 3 | PDF로 내보내기 | [Icons.Filled.PictureAsPdf] (DOCUNOTE-99) | [onPdfExport] 호출 |
  * | (구분선) | [HorizontalDivider] | — | 시각적 구분 (destructive 액션 격리) |
- * | 3 | 삭제 | [Icons.Filled.Delete] (error tint) | [onDelete] 호출 |
+ * | 4 | 삭제 | [Icons.Filled.Delete] (error tint) | [onDelete] 호출 |
  *
  * 항목 클릭 시 즉시 `menuExpanded = false` 로 메뉴 닫힘 + 콜백 호출.
  *
@@ -127,6 +129,9 @@ private const val TAG = "LibraryItemCard"
  *   .presentation.compose.screens.library.dialogs.RenameDialog] 표시
  * @param onExport "내보내기" 메뉴 콜백 — LibraryScreen 이 SAF CreateDocument launcher 를
  *   런칭하여 [com.starpiece.docunote.domain.library.repository.LibraryRepository.exportToUri] 호출
+ * @param onPdfExport "PDF로 내보내기" 메뉴 콜백 (DOCUNOTE-99 D2) — LibraryScreen 이 SAF
+ *   CreateDocument(application/pdf) launcher 를 런칭하여
+ *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.exportToPdfUri] 호출
  * @param onDelete "삭제" 메뉴 콜백 — LibraryScreen 이 [com.starpiece.docunote
  *   .presentation.compose.screens.library.dialogs.DeleteConfirmDialog] 표시
  * @param modifier Compose Modifier (호출자가 그리드 cell padding 적용)
@@ -140,6 +145,7 @@ fun LibraryItemCard(
     onClick: () -> Unit,
     onRename: () -> Unit,
     onExport: () -> Unit,
+    onPdfExport: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -277,6 +283,20 @@ fun LibraryItemCard(
                                 onClick = {
                                     menuExpanded = false
                                     onExport()
+                                },
+                            )
+                            // DOCUNOTE-99 D2: PDF Export 신규 항목
+                            DropdownMenuItem(
+                                text = { Text("PDF로 내보내기") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.PictureAsPdf,
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onPdfExport()
                                 },
                             )
                             HorizontalDivider()
