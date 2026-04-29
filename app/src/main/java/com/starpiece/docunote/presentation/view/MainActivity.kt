@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.view
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
@@ -31,6 +32,8 @@ import com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException
 import com.starpiece.docunote.presentation.compose.navigation.AppNavHost
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import com.starpiece.docunote.presentation.input.KeyboardShortcutManager
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -64,9 +67,11 @@ import java.util.Locale
  * - `TestCommandHandler reflection 초기화` → 제거 (사전 회귀 동의 항목,
  *   DOCUNOTE-134에서 EditorScreenHost 내부로 이전)
  *
- * VIEW intent (.dnote 파일 열기): AndroidManifest의 intent-filter는 보존되지만,
- * 본 이슈에서는 deep link 처리 미구현 → LibraryPlaceholder로 떨어짐 (사전 회귀 동의 항목,
- * DOCUNOTE-139에서 deep link 처리).
+ * VIEW intent (.dnote 파일 열기) — DOCUNOTE-139:
+ * - cold start: [onCreate] 의 `savedInstanceState == null` 분기에서 [extractViewIntent] 후
+ *   [pendingViewIntent] 로 hoist.
+ * - warm start (singleTop): [onNewIntent] 가 호출되면 `setIntent(intent)` 후 동일하게 hoist.
+ * - 실제 importFromUri + navigate 흐름은 [AppNavHost] 의 LaunchedEffect 가 담당 (Stage 2).
  */
 class MainActivity : ComponentActivity() {
 
@@ -75,6 +80,20 @@ class MainActivity : ComponentActivity() {
         const val KEY_KEYBOARD_VISIBLE = "keyboardVisible"
         const val TAG = "MainActivity"
     }
+
+    /**
+     * ACTION_VIEW intent 를 AppNavHost 로 hoist 하기 위한 state holder (DOCUNOTE-139, A2).
+     *
+     * - cold start: [onCreate] 에서 `savedInstanceState == null` 일 때만 set (R6 — recreate 재처리 방지).
+     * - warm start: [onNewIntent] 에서 set (singleTop, D5).
+     * - 소비: AppNavHost LaunchedEffect 가 importFromUri 성공/실패 후 `onViewIntentConsumed`
+     *   콜백으로 null 로 reset (Stage 2 결선).
+     *
+     * `MutableStateFlow` 사용 근거: NavHost LaunchedEffect 가 Compose 외부에서 emit 되는
+     * intent 변화를 collectAsState 로 안정적으로 관찰하기 위함. `mutableStateOf` 도 가능하지만
+     * Activity 필드로서 lifecycle-friendly 한 Flow 가 더 자연스럽다.
+     */
+    private val pendingViewIntent: MutableStateFlow<Intent?> = MutableStateFlow(null)
 
     /**
      * EditorScreenHost가 활성화되어 있는 동안 ViewModel 인스턴스를 보관하는 임시 스코프.
@@ -121,6 +140,17 @@ class MainActivity : ComponentActivity() {
         // System UI 설정
         setupSystemUI()
 
+        // DOCUNOTE-139: cold start ACTION_VIEW 처리 (R6 — savedInstanceState 가드로 recreate 재처리 방지).
+        // warm start 는 onNewIntent 에서 별도 처리.
+        if (savedInstanceState == null) {
+            extractViewIntent(intent)?.let { viewIntent ->
+                pendingViewIntent.value = viewIntent
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "Cold start ACTION_VIEW captured: data=${viewIntent.data}")
+                }
+            }
+        }
+
         // Compose UI: 단일 NavHost
         setContent {
             DocunoteTheme {
@@ -128,7 +158,10 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
                 ) {
-                    AppNavHost()
+                    AppNavHost(
+                        pendingViewIntent = pendingViewIntent.asStateFlow(),
+                        onViewIntentConsumed = { pendingViewIntent.value = null },
+                    )
                 }
             }
         }
@@ -144,6 +177,37 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "MainActivity.onCreate() complete - NavHost active")
         }
+    }
+
+    /**
+     * Warm start ACTION_VIEW 처리 (singleTop 패턴, DOCUNOTE-139 D5).
+     *
+     * `setIntent(intent)` 는 singleTop 표준 패턴 — 이후 `getIntent()` 호출이 새 intent 를
+     * 반환하도록 보장한다. 이후 [extractViewIntent] 로 ACTION_VIEW 만 필터하여 [pendingViewIntent]
+     * 로 hoist.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractViewIntent(intent)?.let { viewIntent ->
+            pendingViewIntent.value = viewIntent
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "Warm start ACTION_VIEW captured: data=${viewIntent.data}")
+            }
+        }
+    }
+
+    /**
+     * ACTION_VIEW + data != null 만 통과시키는 필터 (DOCUNOTE-139, A5 — KISS).
+     *
+     * vendor MIME 검증, 파일 헤더 검증 등은 importFromUri 단계에서 처리되므로 여기서는
+     * 최소 조건만 검사한다. LAUNCHER intent 등은 null 반환으로 무시된다.
+     */
+    private fun extractViewIntent(intent: Intent?): Intent? {
+        if (intent == null) return null
+        if (intent.action != Intent.ACTION_VIEW) return null
+        if (intent.data == null) return null
+        return intent
     }
 
     // ============================================

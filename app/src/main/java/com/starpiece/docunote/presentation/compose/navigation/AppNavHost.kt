@@ -1,15 +1,29 @@
 package com.starpiece.docunote.presentation.compose.navigation
 
+import android.content.Intent
+import android.util.Log
+import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost
 import com.starpiece.docunote.presentation.compose.screens.library.LibraryScreen
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.koin.core.context.GlobalContext
 
 /**
  * 앱 전역 NavHost.
@@ -33,17 +47,93 @@ import com.starpiece.docunote.presentation.compose.screens.library.LibraryScreen
  *   선행한 후 발급된 id 로 navigate 한다.
  * - itemId 누락 시 즉시 `error()` — 잘못된 호출 경로를 fail-fast 로 감지.
  *
- * SRP: NavHost = 라우팅 책임만. ViewModel 초기화는 EditorScreenHost가, Activity-level 책임
- * (Clipboard, KeyboardShortcut)은 MainActivity가 담당한다.
+ * # DOCUNOTE-139 변경 (Stage 1 + Stage 2)
+ *
+ * - Stage 1: 신규 파라미터 [pendingViewIntent], [onViewIntentConsumed] 추가 (D3 —
+ *   MainActivity 가 intent state 를 hoist 하여 NavHost 가 collect).
+ * - Stage 2: LaunchedEffect 결선 완료 — `pendingViewIntent` 가 emit 한 ACTION_VIEW
+ *   intent 를 [collectAsStateWithLifecycle] 로 관찰하고, [LibraryRepository.importFromUri]
+ *   suspend 호출 후 성공 시 [AppRoutes.editor] 로 navigate, 실패 시 Toast 표시 (D4).
+ *   try/catch/finally 구조에서 finally 의 [onViewIntentConsumed] 호출이 동일 intent 의
+ *   재처리를 차단한다 (R6 완화 — recompose 시 LaunchedEffect 재실행 방지).
+ *
+ * ## ACTION_VIEW 흐름 (D2/D3/D4/D8)
+ *
+ * 1. MainActivity (Stage 1) 가 cold/warm start 의 ACTION_VIEW intent 를 [pendingViewIntent]
+ *    StateFlow 로 hoist.
+ * 2. 본 NavHost 가 [collectAsStateWithLifecycle] 로 emit 을 관찰 → 변경 시 LaunchedEffect 트리거.
+ * 3. [LibraryRepository.importFromUri] 를 suspend 호출 (Dispatchers.IO 처리).
+ * 4. 성공: [navController] 가 startDestination(library) 위에 editor/{itemId} push →
+ *    백 스택 = [library, editor] (D2). 사용자 "뒤로" → library 표시 (D8).
+ * 5. 실패: Toast "Import 실패: 손상된 .dnote 파일" (LibraryScreen.importLauncher 와 동일
+ *    메시지, A3) + library 잔존 (startDestination 자동 — 별도 navigate 없음).
+ * 6. finally: [onViewIntentConsumed] 호출 → MainActivity 가 `pendingViewIntent.value = null`
+ *    로 reset → 다음 LaunchedEffect 트리거에서 `viewIntent == null` 분기로 즉시 return.
+ *
+ * SRP: NavHost = 라우팅 + 외부 진입 결선 책임. ViewModel 초기화는 EditorScreenHost가, Activity-level
+ * 책임 (Clipboard, KeyboardShortcut)은 MainActivity가 담당한다.
  *
  * @param navController NavController 인스턴스 (기본값: rememberNavController). 테스트/Preview 용이성.
+ * @param pendingViewIntent MainActivity 가 hoist 한 ACTION_VIEW intent state (DOCUNOTE-139).
+ *   기본값은 항상 `null` 을 emit 하는 빈 StateFlow — Preview / 테스트 / 외부 진입 미사용 시 안전.
+ * @param onViewIntentConsumed import 완료 후 (성공/실패 무관) 호출되는 콜백. MainActivity 의
+ *   `pendingViewIntent.value = null` 로 mapping 되어 동일 intent 재처리를 방지한다.
  * @param modifier Compose Modifier
  */
 @Composable
 fun AppNavHost(
     navController: NavHostController = rememberNavController(),
+    pendingViewIntent: StateFlow<Intent?> = MutableStateFlow<Intent?>(null).asStateFlow(),
+    onViewIntentConsumed: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    // DOCUNOTE-139 Stage 2: ACTION_VIEW intent 결선
+    // Koin DI — LibraryScreen / EditorScreenHost 와 동일 패턴 (P11 보류).
+    val context = LocalContext.current
+    val libraryRepository: LibraryRepository = remember { GlobalContext.get().get() }
+
+    // pendingViewIntent collect (lifecycle-aware, LibraryScreen.observeAll 와 동일 패턴)
+    val viewIntent: Intent? by pendingViewIntent.collectAsStateWithLifecycle()
+
+    // ACTION_VIEW intent 변경 시 importFromUri + navigate
+    // key = viewIntent: null → non-null 전이에서만 1회 트리거. finally 의 onViewIntentConsumed
+    // 가 즉시 null 로 reset 하므로 동일 intent 재처리는 발생하지 않는다.
+    LaunchedEffect(viewIntent) {
+        val intent = viewIntent ?: return@LaunchedEffect
+        val uri = intent.data ?: run {
+            // extractViewIntent 에서 이미 data != null 만 통과시키지만 방어적 분기.
+            onViewIntentConsumed()
+            return@LaunchedEffect
+        }
+        try {
+            val item = libraryRepository.importFromUri(uri)
+            if (BuildConfig.DEBUG) {
+                Log.d(
+                    TAG,
+                    "ACTION_VIEW import succeeded: id=${item.id}, " +
+                        "displayName=${item.displayName}",
+                )
+            }
+            // D2: stack=[library] 위에 editor/{itemId} push → [library, editor].
+            // D8: 사용자 "뒤로" → popBackStack → library 표시 (자연 동작, TaskStackBuilder 불필요).
+            navController.navigate(AppRoutes.editor(item.id))
+        } catch (t: Throwable) {
+            // D4: Library 잔존 (startDestination 자동, 별도 navigate 없음).
+            // A3: DOCUNOTE-137 LibraryScreen.importLauncher 와 동일 메시지 (DRY).
+            Log.w(TAG, "ACTION_VIEW import failed", t)
+            Toast.makeText(
+                context,
+                "Import 실패: 손상된 .dnote 파일",
+                Toast.LENGTH_SHORT,
+            ).show()
+        } finally {
+            // R6: 성공/실패 무관 항상 consume → recompose 시 LaunchedEffect 재실행 방지.
+            // MainActivity 가 pendingViewIntent.value = null 로 reset 하므로 다음 트리거는
+            // viewIntent == null 분기로 즉시 return.
+            onViewIntentConsumed()
+        }
+    }
+
     NavHost(
         navController = navController,
         startDestination = AppRoutes.LIBRARY,
@@ -72,3 +162,5 @@ fun AppNavHost(
         }
     }
 }
+
+private const val TAG = "AppNavHost"

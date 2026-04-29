@@ -14,9 +14,11 @@
         android:theme="@style/Theme.Docunote">
 
         <!-- DOCUNOTE-132: 단일 Activity (EditorActivity → MainActivity rename) -->
+        <!-- DOCUNOTE-139: launchMode=singleTop — ACTION_VIEW warm start 시 onNewIntent 활성화 -->
         <activity
             android:name=".presentation.view.MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize">
 
