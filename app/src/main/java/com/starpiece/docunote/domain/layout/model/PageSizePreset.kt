@@ -11,7 +11,14 @@ import kotlinx.serialization.Serializable
  *
  * EMU 변환:
  * - 1 mm = 36,000 EMU (CoordinateSystem.EMU_PER_CM / 10)
- * - A4: 210mm x 297mm = 7,560,000 x 10,692,000 EMU (반올림 보정 적용)
+ * - A4: 210mm x 297mm = 7,560,000 x 10,692,000 EMU (ISO 216 정확값)
+ * - A5: 148mm x 210mm = 5,328,000 x 7,560,000 EMU (ISO 216 정확값)
+ *
+ * # DOCUNOTE-99 Stage 1 (D12 옵션 B) — A4 / A5 EMU 보정
+ *
+ * v0.x 까지는 A4=11,906,000/16,838,000, A5=8,391,000/11,906,000 EMU 였으나,
+ * DOCUNOTE-99 (PDF Export) 와 함께 ISO 216 정확값으로 보정되었습니다.
+ * B5 / LETTER / LEGAL 은 본 이슈 범위 외 (후속 이슈 예정).
  *
  * 주의: EMU 값은 .docx 표준의 Twip 단위(1/20 point)와 다릅니다.
  * Phase 3 .docx 직렬화 시 Twip 변환이 필요합니다.
@@ -34,23 +41,23 @@ enum class PageSizePreset(
     val widthMM: Float,
     val heightMM: Float
 ) {
-    /** A4 (210 x 297 mm) - ISO 216 국제 표준, 기본값 */
+    /** A4 (210 x 297 mm) - ISO 216 국제 표준, 기본값 (DOCUNOTE-99: 7,560,000 × 10,692,000 EMU) */
     @SerialName("A4")
-    A4("A4 (210 x 297 mm)", 11_906_000, 16_838_000, 210f, 297f),
+    A4("A4 (210 x 297 mm)", 7_560_000, 10_692_000, 210f, 297f),
 
-    /** A5 (148 x 210 mm) - ISO 216, A4의 절반 */
+    /** A5 (148 x 210 mm) - ISO 216, A4의 절반 (DOCUNOTE-99: 5,328,000 × 7,560,000 EMU) */
     @SerialName("A5")
-    A5("A5 (148 x 210 mm)", 8_391_000, 11_906_000, 148f, 210f),
+    A5("A5 (148 x 210 mm)", 5_328_000, 7_560_000, 148f, 210f),
 
-    /** B5 (176 x 250 mm) - ISO 216 */
+    /** B5 (176 x 250 mm) - ISO 216 (DOCUNOTE-99 범위 외 — 후속 이슈) */
     @SerialName("B5")
     B5("B5 (176 x 250 mm)", 9_842_000, 13_919_000, 176f, 250f),
 
-    /** US Letter (215.9 x 279.4 mm) - 북미 표준 */
+    /** US Letter (215.9 x 279.4 mm) - 북미 표준 (DOCUNOTE-99 범위 외 — 후속 이슈) */
     @SerialName("LETTER")
     LETTER("Letter (216 x 279 mm)", 10_972_800, 14_198_400, 215.9f, 279.4f),
 
-    /** US Legal (215.9 x 355.6 mm) - 북미 법률 문서 표준 */
+    /** US Legal (215.9 x 355.6 mm) - 북미 법률 문서 표준 (DOCUNOTE-99 범위 외 — 후속 이슈) */
     @SerialName("LEGAL")
     LEGAL("Legal (216 x 356 mm)", 10_972_800, 18_288_000, 215.9f, 355.6f),
 

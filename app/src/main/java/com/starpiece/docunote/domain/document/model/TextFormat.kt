@@ -145,8 +145,19 @@ enum class TextAlignment {
  * - 1 inch = 914,400 EMU
  * - 1 cm = 360,000 EMU
  * - 1 mm = 36,000 EMU
- * - A4 가로(210mm) = 11,906,000 EMU
- * - A4 세로(297mm) = 16,838,000 EMU
+ * - ISO 216 표준 A4 — 210 × 297 mm = 7,560,000 × 10,692,000 EMU
+ *
+ * # DOCUNOTE-99 Stage 1 (D12 옵션 B) — 기본값 보정
+ *
+ * v0.x 까지는 기본값이 11,906,000 / 16,838,000 EMU 였으나,
+ * DOCUNOTE-99 (PDF Export) 와 함께 ISO 216 표준 EMU (1 mm = 36,000 EMU) 로 보정되었습니다.
+ *
+ * **호환성 정책 (§12.3 신규 파일만 보정)**:
+ * - `encodeDefaults = true` 로 인해 기존 .dnote 파일은 11,906,000 / 16,838,000 을 명시적으로
+ *   직렬화한 상태 → 로드 시 기존 값이 그대로 보존됨 (default 적용 안 됨).
+ * - 새로 생성하는 Document → 보정된 7,560,000 / 10,692,000 EMU 적용.
+ * - PDF Export 의 EMU → point 변환은 첫 Section 의 PageSettings 값을 그대로 사용하므로
+ *   기존 / 신규 문서 모두 정상 동작.
  *
  * @property pageWidth 페이지 너비 (EMU)
  * @property pageHeight 페이지 높이 (EMU)
@@ -157,11 +168,12 @@ enum class TextAlignment {
  * @property orientation 페이지 방향
  *
  * @see <a href="https://docs.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.sectionproperties">Office Open XML w:sectPr</a>
+ * @see PageSizePreset (DOCUNOTE-99 Stage 1: A4/A5 EMU 동기 보정)
  */
 @Serializable
 data class PageSettings(
-    val pageWidth: Int = 11_906_000, // A4 가로 (210mm)
-    val pageHeight: Int = 16_838_000, // A4 세로 (297mm)
+    val pageWidth: Int = 7_560_000, // A4 가로 (210mm) — ISO 216 (DOCUNOTE-99)
+    val pageHeight: Int = 10_692_000, // A4 세로 (297mm) — ISO 216 (DOCUNOTE-99)
     val marginTop: Int = 1_440_000, // 40mm
     val marginBottom: Int = 1_440_000, // 40mm
     val marginLeft: Int = 1_440_000, // 40mm
