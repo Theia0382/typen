@@ -248,6 +248,7 @@ val dataModule = module {
             thumbnailCache = get(),
             context = androidContext(),
             defaultFileNameGenerator = get(),
+            pdfExporter = get(),  // DOCUNOTE-99 Stage 3
         )
     }
 

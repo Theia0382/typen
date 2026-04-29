@@ -12,6 +12,7 @@ import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.exception.FileNotFoundException
+import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
@@ -89,6 +90,8 @@ import java.util.UUID
  *   (DOCUNOTE-135 / DOCUNOTE-137)
  * @property defaultFileNameGenerator 기본 표시명 생성 인터페이스 (DOCUNOTE-137, D5).
  *   `displayName == null` 인 [createDocument] 호출 시 위임. DOCUNOTE-127 deferred #3 흡수.
+ * @property pdfExporter Document → PDF 변환기 (DOCUNOTE-99). [exportToPdfUri] 가 .dnote
+ *   deserialize 후 본 인스턴스에 위임합니다. Mutex 미진입 (격리된 RenderingPipeline 사용).
  */
 class LocalLibraryRepository(
     private val fileManager: LocalFileManager,
@@ -100,6 +103,7 @@ class LocalLibraryRepository(
     private val thumbnailCache: ThumbnailCache,
     private val context: Context,
     private val defaultFileNameGenerator: DefaultFileNameGenerator,
+    private val pdfExporter: PdfExporter,
 ) : LibraryRepository {
 
     companion object {
@@ -627,5 +631,65 @@ class LocalLibraryRepository(
         val dir = File(context.cacheDir, "dnote-import")
         if (!dir.exists()) dir.mkdirs()
         return dir
+    }
+
+    // ============================================================
+    // DOCUNOTE-99: PDF Export
+    // ============================================================
+
+    /**
+     * 라이브러리 항목을 PDF 로 외부 SAF URI 에 Export 합니다 (DOCUNOTE-99).
+     *
+     * # 단계 (Planning §3.6.2)
+     *
+     * 1. itemId 로 인덱스 조회 (mutex 진입 read-only — 인덱스 mutation 없음)
+     * 2. .dnote → Document deserialize ([DocumentRepository.loadDocument])
+     * 3. [PdfExporter.export] 위임 (격리된 RenderingPipeline 으로 벡터 PDF 작성)
+     * 4. 성공 시 `true`, 실패 시 `false` (예외 미전파, [exportToUri] 패턴 1:1)
+     *
+     * # exportToUri 와의 차이
+     *
+     * - [exportToUri]: .dnote 바이트 스트림 복사 (zero-cost)
+     * - 본 메서드: .dnote → Document → PDF 변환 (PdfExporter 가 격리된
+     *   `PdfRenderingStack` 으로 화면과 동등한 벡터 PDF 생성, D4)
+     *
+     * # Mutex 미진입 근거
+     *
+     * 본 메서드는 인덱스를 변경하지 않습니다 (read-only 조회만). PdfExporter 도 격리된
+     * RenderingPipeline 을 사용하여 Editor 의 활성 인스턴스와 충돌하지 않습니다.
+     * 단, 인덱스 read 는 [mutex.withLock] 으로 [ensureLoadedInternal] 후 스냅샷합니다 —
+     * [exportToUri] 와 동일 패턴.
+     */
+    override suspend fun exportToPdfUri(itemId: String, destinationUri: Uri): Boolean {
+        // 1. 항목 조회 (mutex 진입 read-only — exportToUri 패턴 1:1)
+        val item = mutex.withLock {
+            ensureLoadedInternal()
+            _items.value.firstOrNull { it.id == itemId }
+        }
+        if (item == null) {
+            Log.w(TAG, "PDF Export failed: itemId=$itemId not found in index")
+            return false
+        }
+
+        // 2~3. .dnote → Document → PDF (예외 미전파)
+        return try {
+            val document = documentRepository.loadDocument(item.sourceUri)
+            val result = pdfExporter.export(document, destinationUri)
+            if (result.isSuccess) {
+                Log.d(TAG, "PDF exported: itemId=$itemId, dest=$destinationUri")
+                true
+            } else {
+                Log.e(
+                    TAG,
+                    "PDF Export failed: itemId=$itemId, dest=$destinationUri",
+                    result.exceptionOrNull(),
+                )
+                false
+            }
+        } catch (e: Exception) {
+            // loadDocument 예외 / 기타 (DocumentException, IOException 등)
+            Log.e(TAG, "PDF Export failed: itemId=$itemId, dest=$destinationUri", e)
+            false
+        }
     }
 }

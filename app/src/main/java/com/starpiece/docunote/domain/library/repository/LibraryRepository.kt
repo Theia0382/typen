@@ -168,4 +168,37 @@ interface LibraryRepository {
      * @return 성공 시 `true`, 실패 (항목 부재 / I/O 실패 / ContentResolver 실패) 시 `false`
      */
     suspend fun exportToUri(itemId: String, destinationUri: Uri): Boolean
+
+    /**
+     * 라이브러리 항목을 PDF 로 외부 SAF URI 에 Export 합니다 (DOCUNOTE-99).
+     *
+     * # 동작
+     *
+     * 1. itemId 로 인덱스 조회 + .dnote → [com.starpiece.docunote.domain.document.model.Document]
+     *    deserialize ([com.starpiece.docunote.domain.document.repository.DocumentRepository.loadDocument])
+     * 2. [com.starpiece.docunote.domain.export.PdfExporter.export] 위임 (벡터 PDF 출력)
+     * 3. 성공 시 `true`, 실패 시 `false` (예외 미전파)
+     *
+     * # [exportToUri] (.dnote) 와의 차이
+     *
+     * - [exportToUri]: .dnote 바이트 스트림 복사 (zero-cost, ZIP 이미 압축됨)
+     * - 본 메서드: .dnote → Document → PDF 변환 (벡터 렌더링 비용 발생)
+     *
+     * # 외부 URI 권한
+     *
+     * `takePersistableUriPermission` 미사용 — Activity 결과 시점 단발 write SAF transient
+     * 권한으로 충분합니다 (HLD §6.1).
+     *
+     * # 예외 정책
+     *
+     * 본 메서드는 예외를 전파하지 않습니다. 실패 (항목 부재 / .dnote 손상 / PDF 변환 실패 /
+     * I/O 실패) 시 false 반환 — 호출자 (UI) 가 Toast 등으로 안내합니다 (Planning §3.6.2).
+     *
+     * @param itemId Export 대상 항목 ID
+     * @param destinationUri SAF
+     *   [androidx.activity.result.contract.ActivityResultContracts.CreateDocument] 결과 URI
+     *   (MIME = `application/pdf`)
+     * @return 성공 시 `true`, 실패 시 `false`
+     */
+    suspend fun exportToPdfUri(itemId: String, destinationUri: Uri): Boolean
 }

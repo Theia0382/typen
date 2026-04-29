@@ -12,6 +12,7 @@ import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.exception.FileNotFoundException
+import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
@@ -84,6 +85,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
     private lateinit var thumbnailGenerator: ThumbnailGenerator
     private lateinit var thumbnailCache: ThumbnailCache
     private lateinit var defaultFileNameGenerator: DefaultFileNameGenerator
+    private lateinit var pdfExporter: PdfExporter
     private lateinit var repository: LocalLibraryRepository
 
     /** 가짜 ThumbnailGenerator 가 생성을 시도한 itemId 목록 (T21~T25 검증) */
@@ -166,6 +168,12 @@ class LocalLibraryRepositoryTest : BaseTest() {
         // DOCUNOTE-137 D5: DefaultFileNameGenerator 의존성 주입
         defaultFileNameGenerator = DefaultFileNameGeneratorImpl()
 
+        // DOCUNOTE-99 Stage 3: PdfExporter mock — LR-1~3 에서 기본 success.
+        // 개별 테스트가 필요 시 coEvery 로 재정의합니다.
+        pdfExporter = mockk(relaxed = true) {
+            coEvery { export(any(), any()) } returns Result.success(Unit)
+        }
+
         repository = LocalLibraryRepository(
             fileManager = fileManager,
             documentRepository = documentRepository,
@@ -176,6 +184,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             thumbnailCache = thumbnailCache,
             context = context,
             defaultFileNameGenerator = defaultFileNameGenerator,
+            pdfExporter = pdfExporter,
         )
     }
 
@@ -428,6 +437,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             thumbnailCache = thumbnailCache,
             context = ApplicationProvider.getApplicationContext<android.content.Context>(),
             defaultFileNameGenerator = defaultFileNameGenerator,
+            pdfExporter = pdfExporter,
         )
 
         // ensureLoaded 가 join 으로 init 완료 보장
@@ -465,6 +475,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             thumbnailCache = thumbnailCache,
             context = ApplicationProvider.getApplicationContext<android.content.Context>(),
             defaultFileNameGenerator = defaultFileNameGenerator,
+            pdfExporter = pdfExporter,
         )
 
         // Then: 자가 복구로 .dnote manifest 에서 displayName 복원
@@ -494,6 +505,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             thumbnailCache = thumbnailCache,
             context = ApplicationProvider.getApplicationContext<android.content.Context>(),
             defaultFileNameGenerator = defaultFileNameGenerator,
+            pdfExporter = pdfExporter,
         )
 
         // Then: missing 항목이 자동 제거됨
@@ -531,6 +543,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             thumbnailCache = thumbnailCache,
             context = ApplicationProvider.getApplicationContext<android.content.Context>(),
             defaultFileNameGenerator = defaultFileNameGenerator,
+            pdfExporter = pdfExporter,
         )
 
         // Then: orphan 이 인덱스에 흡수됨 + displayName 복원
@@ -560,6 +573,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             thumbnailCache = thumbnailCache,
             context = ApplicationProvider.getApplicationContext<android.content.Context>(),
             defaultFileNameGenerator = defaultFileNameGenerator,
+            pdfExporter = pdfExporter,
         )
 
         // Then: get() 으로 init 완료 보장 후 검증
@@ -600,6 +614,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             thumbnailCache = thumbnailCache,
             context = ApplicationProvider.getApplicationContext<android.content.Context>(),
             defaultFileNameGenerator = defaultFileNameGenerator,
+            pdfExporter = pdfExporter,
         )
         val restored = newRepo.get(item.id)
         assertThat(restored).isNotNull()
@@ -709,6 +724,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             thumbnailCache = thumbnailCache,
             context = context,
             defaultFileNameGenerator = defaultFileNameGenerator,
+            pdfExporter = pdfExporter,
         )
 
         val item = raceRepo.createDocument(displayName = "T25 race")
@@ -973,6 +989,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             thumbnailCache = thumbnailCache,
             context = ApplicationProvider.getApplicationContext<android.content.Context>(),
             defaultFileNameGenerator = defaultFileNameGenerator,
+            pdfExporter = pdfExporter,
         )
 
         // Then: fileSize 자가 복구
@@ -1021,6 +1038,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             thumbnailCache = thumbnailCache,
             context = ApplicationProvider.getApplicationContext<android.content.Context>(),
             defaultFileNameGenerator = defaultFileNameGenerator,
+            pdfExporter = pdfExporter,
         )
 
         // Then: forward-compat — fileSize == null 로 로드됨
@@ -1047,5 +1065,90 @@ class LocalLibraryRepositoryTest : BaseTest() {
         assertThat(item.fileSize).isNotNull()
         assertThat(item.fileSize).isEqualTo(externalSize)
         assertThat(File(item.sourceUri).length()).isEqualTo(externalSize)
+    }
+
+    // ================================================================
+    // DOCUNOTE-99 Stage 3: PDF Export (LR-1, LR-2, LR-3)
+    // Planning §3.6.2 / §7.5
+    // ================================================================
+
+    /**
+     * LR-1 (Planning §7.5): exportToPdfUri 의 itemId 부재 시나리오.
+     *
+     * - 검증 1: `false` 반환
+     * - 검증 2: PdfExporter.export 호출되지 않음 (`coVerify(exactly = 0)`)
+     * - 검증 3: 인덱스 무변경 (read-only)
+     */
+    @Test
+    fun LR1_exportToPdfUri_unknownId_returnsFalse() = runTest {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val destDir = File(context.cacheDir, "pdf-export-dest").apply { mkdirs() }
+        val destFile = File(destDir, "lr1-${System.nanoTime()}.pdf")
+        val destUri = android.net.Uri.fromFile(destFile)
+
+        val result = repository.exportToPdfUri("non-existent-uuid", destUri)
+
+        assertThat(result).isFalse()
+        // PdfExporter 호출 안 됨
+        coVerify(exactly = 0) { pdfExporter.export(any(), any()) }
+        // 인덱스 무변경
+        assertThat(repository.observeAll().first()).isEmpty()
+    }
+
+    /**
+     * LR-2 (Planning §7.5): exportToPdfUri 의 정상 흐름.
+     *
+     * - 흐름: itemId 조회 → loadDocument → PdfExporter.export → success
+     * - 검증 1: `true` 반환
+     * - 검증 2: PdfExporter.export 정확히 1회 호출
+     * - 검증 3: 원본 LibraryItem 무변경 (read-only)
+     */
+    @Test
+    fun LR2_exportToPdfUri_success_delegatesToPdfExporter() = runTest {
+        val item = repository.createDocument(displayName = "LR2 PDF export")
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val destDir = File(context.cacheDir, "pdf-export-dest").apply { mkdirs() }
+        val destFile = File(destDir, "lr2-${System.nanoTime()}.pdf")
+        val destUri = android.net.Uri.fromFile(destFile)
+
+        val result = repository.exportToPdfUri(item.id, destUri)
+
+        assertThat(result).isTrue()
+        // PdfExporter.export 1회 호출 (mock 은 setup 에서 Result.success 반환)
+        coVerify(exactly = 1) { pdfExporter.export(any(), destUri) }
+        // 원본 LibraryItem 무변경 (PDF Export 는 read-only)
+        val unchanged = repository.get(item.id)
+        assertThat(unchanged).isNotNull()
+        assertThat(unchanged!!.id).isEqualTo(item.id)
+        assertThat(unchanged.sourceUri).isEqualTo(item.sourceUri)
+    }
+
+    /**
+     * LR-3 (Planning §7.5): exportToPdfUri 의 PdfExporter 실패 시나리오.
+     *
+     * - 시나리오: PdfExporter.export 가 Result.failure 반환
+     * - 검증 1: `false` 반환 (예외 미전파)
+     * - 검증 2: 인덱스 무변경
+     */
+    @Test
+    fun LR3_exportToPdfUri_pdfExporterFailure_returnsFalse() = runTest {
+        val item = repository.createDocument(displayName = "LR3 PDF fail")
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val destDir = File(context.cacheDir, "pdf-export-dest").apply { mkdirs() }
+        val destFile = File(destDir, "lr3-${System.nanoTime()}.pdf")
+        val destUri = android.net.Uri.fromFile(destFile)
+
+        // PdfExporter 실패 시뮬레이션
+        coEvery { pdfExporter.export(any(), any()) } returns
+            Result.failure(java.io.IOException("simulated PDF export failure"))
+
+        val result = repository.exportToPdfUri(item.id, destUri)
+
+        assertThat(result).isFalse()
+        // 호출은 발생함 (실패 응답)
+        coVerify(exactly = 1) { pdfExporter.export(any(), destUri) }
+        // 인덱스 무변경 — 항목은 여전히 존재
+        val stillThere = repository.get(item.id)
+        assertThat(stillThere).isNotNull()
     }
 }
