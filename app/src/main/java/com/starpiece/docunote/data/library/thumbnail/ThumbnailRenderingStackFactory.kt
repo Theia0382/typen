@@ -12,6 +12,7 @@ import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.image.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.layout.AndroidLineBreaker
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
+import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
 import com.starpiece.docunote.presentation.rendering.BackgroundRenderer
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
@@ -54,6 +55,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  *
  * @property context Application [Context] (DPI / density 조회용)
  * @property logger Domain [Logger] ([PositionCalculatorImpl] 의존성)
+ * @property fontResolver [FontResolver] (DOCUNOTE-142 Stage 3, [PaintPool] 의존성, 앱 내장 폰트 + fallback chain)
  *
  * @see ThumbnailRenderingStack
  * @see CanvasThumbnailGenerator
@@ -61,6 +63,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
 class ThumbnailRenderingStackFactory(
     private val context: Context,
     private val logger: Logger,
+    private val fontResolver: FontResolver,
 ) {
 
     /**
@@ -79,7 +82,8 @@ class ThumbnailRenderingStackFactory(
         val density: Float = displayMetrics.density
 
         // ViewModelModule §325 factory 시그니처 1:1 미러링 (의존성 순서 동일)
-        val paintPool = PaintPool(dpi)
+        // DOCUNOTE-142 Stage 3: PaintPool 에 FontResolver 주입
+        val paintPool = PaintPool(dpi, fontResolver)
         val textRenderer = TextRenderer(dpi, paintPool)
         val textMeasurement = AndroidTextMeasurement(paintPool)
         val lineBreaker = AndroidLineBreaker(textMeasurement, paintPool)

@@ -27,6 +27,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
 import com.starpiece.docunote.domain.layout.ILineBreaker
 import com.starpiece.docunote.presentation.layout.AndroidLineBreaker
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
+import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
 import com.starpiece.docunote.presentation.logging.AndroidLogger
 import com.starpiece.docunote.application.manager.DocumentManager
@@ -99,15 +100,36 @@ val viewModelModule = module {
     // ========================================
 
     /**
+     * FontResolver (Singleton, DOCUNOTE-142 Stage 3)
+     *
+     * 앱 내장 폰트 (NotoSansKR / NotoSerifKR / NotoSansMono) 를 로드하여
+     * Domain `FontFamily` × bold → Android `Typeface` 로 매핑합니다.
+     *
+     * Singleton 채택 근거:
+     * - stateless (lazy fields read-only)
+     * - 내부 `AndroidFontFamily` 인스턴스는 lazy 1회 빌드 (mmap 영역 공유)
+     * - 모든 PaintPool 가 동일 FontResolver 를 공유하면 Typeface fallback chain 일관성 보장
+     *
+     * @see com.starpiece.docunote.presentation.layout.FontResolver
+     */
+    single<FontResolver> {
+        FontResolver(androidContext().assets)
+    }
+
+    /**
      * PaintPool Factory
      *
      * DPI를 기반으로 Paint 객체들을 관리합니다.
      * Document와 독립적이지만, 매번 새로 생성해야 합니다.
      *
+     * DOCUNOTE-142 Stage 3: FontResolver 의존성 주입
+     * - 모든 Typeface 로딩이 FontResolver 를 통해 일원화
+     * - 앱 내장 폰트 + fallback chain 적용된 Typeface 획득
+     *
      * @param dpi DPI 값 (screenDensity * 160)
      */
     factory { (dpi: Float) ->
-        PaintPool(dpi)
+        PaintPool(dpi, get<FontResolver>())
     }
 
     /**

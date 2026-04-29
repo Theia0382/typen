@@ -33,22 +33,31 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  *
  * 사용 예:
  * ```kotlin
- * val paintPool = PaintPool(dpi)
+ * val fontResolver = FontResolver(context.assets)
+ * val paintPool = PaintPool(dpi, fontResolver)
  * val paint = paintPool.acquirePaint(textFormat)
  * canvas.drawText(text, x, y, paint)
  * // release() 불필요 (자동 재사용)
  * ```
  *
+ * DOCUNOTE-142 Stage 3:
+ * - `Typeface.create("sans-serif"/"serif"/"monospace", style)` 시스템 호출 제거
+ * - 모든 Typeface 로딩을 [FontResolver] 통해 일원화 (앱 내장 폰트 + fallback chain)
+ * - Italic 은 Typeface 자체에 미반영 — Paint.textSkewX 로 처리 (D5 fake italic)
+ *
  * @property dpi 화면 DPI 값
+ * @property fontResolver 폰트 해석기 (DOCUNOTE-142 Stage 3, 앱 내장 폰트 + fallback chain)
  * @property maxPoolSize Paint 풀 크기 (기본 10)
  * @property maxTypefaceCache Typeface 캐시 크기 (기본 20)
  *
+ * @see FontResolver
  * @see com.starpiece.docunote.presentation.rendering.TextRenderer
  * @see AndroidTextMeasurement
  * @see com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
  */
 class PaintPool(
     private val dpi: Float,
+    private val fontResolver: FontResolver,
     private val maxPoolSize: Int = DEFAULT_POOL_SIZE,
     private val maxTypefaceCache: Int = DEFAULT_TYPEFACE_CACHE_SIZE,
     private val maxFontMetricCache: Int = DEFAULT_FONTMETRIC_CACHE_SIZE
@@ -80,6 +89,17 @@ class PaintPool(
          * 여유분 포함하여 50개로 설정.
          */
         private const val DEFAULT_FONTMETRIC_CACHE_SIZE = 50
+
+        /**
+         * Fake italic skew 계수 (DOCUNOTE-142 Stage 3, D5)
+         *
+         * Paint.textSkewX 에 적용하여 가상의 italic 효과를 생성합니다.
+         * `-0.25f` 는 Android 시스템 폰트 italic 변형의 기본 기울기와 동일 — 약 14° 기울임.
+         *
+         * 본 앱의 내장 폰트 (NotoSansKR / NotoSerifKR / NotoSansMono) 는 italic 폰트를
+         * 동봉하지 않으므로 모든 italic 표현은 Paint 레벨 fake italic 으로 처리됩니다.
+         */
+        const val ITALIC_SKEW_X = -0.25f
     }
 
     /**
@@ -247,12 +267,18 @@ class PaintPool(
     /**
      * Typeface 조회 또는 생성
      *
-     * 캐시에 있으면 반환, 없으면 생성하여 캐싱 후 반환.
+     * 캐시에 있으면 반환, 없으면 [FontResolver] 를 통해 생성하여 캐싱 후 반환.
+     *
+     * DOCUNOTE-142 Stage 3:
+     * - 기존 `Typeface.create("sans-serif"/"serif"/"monospace", style)` 시스템 호출 제거
+     * - [FontResolver.resolve] 를 통해 앱 내장 폰트 + fallback chain 적용된 Typeface 획득
+     * - Italic 은 Typeface 자체에 미반영 — Paint.textSkewX 로 처리 (D5 fake italic, [configurePaint])
+     * - 캐시 키 (TypefaceKey) 는 (fontFamily, bold, italic) 3-tuple 유지 — italic 별 Paint 분기 가능성 대비
      *
      * @param fontFamily 폰트 패밀리
      * @param isBold 굵게 여부
-     * @param isItalic 기울임 여부
-     * @return Typeface 인스턴스
+     * @param isItalic 기울임 여부 (Typeface 빌드 시 무시, Paint.textSkewX 로 처리)
+     * @return Typeface 인스턴스 (fallback chain 적용됨)
      */
     private fun getOrCreateTypeface(
         fontFamily: FontFamily,
@@ -268,26 +294,17 @@ class PaintPool(
             return cached
         }
 
-        // 캐시 미스 → 새로 생성
+        // 캐시 미스 → FontResolver 위임 (DOCUNOTE-142 Stage 3)
         typefaceCacheMisses++
         typefaceCreationCount++
 
-        val style = when {
-            isBold && isItalic -> Typeface.BOLD_ITALIC
-            isBold -> Typeface.BOLD
-            isItalic -> Typeface.ITALIC
-            else -> Typeface.NORMAL
-        }
-
-        val typeface = Typeface.create(
-            fontFamily.toAndroidFontFamily(),
-            style
-        )
+        // italic 은 Typeface 에 미반영 — Paint.textSkewX 로 처리 (D5)
+        val typeface = fontResolver.resolve(fontFamily, isBold)
 
         // 캐시에 저장
         typefaceCache.put(key, typeface)
 
-        android.util.Log.d(TAG, "Typeface created and cached: $key")
+        android.util.Log.d(TAG, "Typeface created via FontResolver and cached: $key")
 
         return typeface
     }
@@ -338,6 +355,18 @@ class PaintPool(
 
         // 취소선 설정
         paint.isStrikeThruText = format.strikethrough
+
+        // DOCUNOTE-142 Stage 3 (D5): Fake italic — Paint.textSkewX 로 처리
+        //
+        // 배경:
+        // - FontResolver.resolve() 는 항상 FONT_SLANT_UPRIGHT 로 Typeface 를 빌드
+        //   (NotoSansKR / NotoSerifKR / NotoSansMono 모두 italic 폰트 미동봉)
+        // - italic 효과는 Paint.textSkewX 로 fake italic 적용 (-0.25f 는 Android 표준 기울기)
+        //
+        // 풀 재사용 안전성:
+        // - Paint 는 풀에서 순환 재사용되므로 italic=false 인 경우에도 명시적으로 0f 설정 필요
+        // - 명시 미보장 시 직전 사용의 -0.25f 잔여값이 italic=false 호출에 누수
+        paint.textSkewX = if (format.italic) ITALIC_SKEW_X else 0f
     }
 
     /**
