@@ -190,6 +190,7 @@ val dataModule = module {
         ThumbnailRenderingStackFactory(
             context = androidContext(),
             logger = get<Logger>(),
+            fontResolver = get(),  // DOCUNOTE-142 Stage 3: PaintPool 의존성
         )
     }
 

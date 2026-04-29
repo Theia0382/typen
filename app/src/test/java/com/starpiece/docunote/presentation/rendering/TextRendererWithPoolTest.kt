@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Typeface
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.createMockTextMeasurement
@@ -13,10 +14,12 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
+import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.Before
 import org.junit.Test
-import io.mockk.mockk
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
@@ -45,7 +48,12 @@ class TextRendererWithPoolTest : BaseTest() {
         val screenDensity = 1.0f
         val dpi = CoordinateSystem.DEFAULT_DPI * screenDensity
         positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
-        paintPool = PaintPool(dpi, maxPoolSize = 5, maxTypefaceCache = 10)
+        // DOCUNOTE-142 Stage 4: FontResolver mockk 주입 — 실제 폰트 로드 회피
+        val fontResolver = mockk<FontResolver>(relaxed = true).apply {
+            every { resolve(any(), bold = false) } returns Typeface.DEFAULT
+            every { resolve(any(), bold = true) } returns Typeface.DEFAULT_BOLD
+        }
+        paintPool = PaintPool(dpi, fontResolver, maxPoolSize = 5, maxTypefaceCache = 10)
         textRenderer = TextRenderer(dpi, paintPool)
 
         // Real Canvas (Robolectric)
@@ -68,8 +76,9 @@ class TextRendererWithPoolTest : BaseTest() {
         // Paint 획득 후 통계
         val statsAfter = paintPool.getStatistics()
 
-        // acquireCount 증가 확인
-        assertThat(statsAfter.acquireCount).isEqualTo(statsBefore.acquireCount + 1)
+        // acquireCount 증가 확인 (DOCUNOTE-142 Stage 4: renderRun 내부에서 fontMetrics
+        // cache miss 시 추가 acquirePaint 1회 발생 가능 — 첫 렌더 시 +1 또는 +2)
+        assertThat(statsAfter.acquireCount).isAtLeast(statsBefore.acquireCount + 1)
     }
 
     @Test
@@ -142,8 +151,8 @@ class TextRendererWithPoolTest : BaseTest() {
 
         val statsAfter = paintPool.getStatistics()
 
-        // Paint 획득 확인
-        assertThat(statsAfter.acquireCount).isEqualTo(statsBefore.acquireCount + 1)
+        // Paint 획득 확인 (DOCUNOTE-142 Stage 4: fontMetrics cache miss 시 +1 추가 가능)
+        assertThat(statsAfter.acquireCount).isAtLeast(statsBefore.acquireCount + 1)
 
         // Typeface 생성 확인
         assertThat(statsAfter.typefaceCreationCount).isGreaterThan(statsBefore.typefaceCreationCount)

@@ -181,10 +181,12 @@ fun EditorCanvas(
     val selectedImageElement by imageViewModel.selectedImageElement.collectAsState()
 
     // Stage 51: PaintPool 생성 (ComposingTextLayer와 Document TextLayer의 SSoT)
+    // DOCUNOTE-142 Stage 3: FontResolver 를 Koin 에서 주입 (앱 내장 폰트 + fallback chain)
     val context = LocalContext.current
     val dpi = remember { context.resources.displayMetrics.density * 160f }
-    val paintPool = remember(dpi) {
-        com.starpiece.docunote.presentation.layout.PaintPool(dpi)
+    val fontResolver = org.koin.compose.koinInject<com.starpiece.docunote.presentation.layout.FontResolver>()
+    val paintPool = remember(dpi, fontResolver) {
+        com.starpiece.docunote.presentation.layout.PaintPool(dpi, fontResolver)
     }
 
     // DOCUNOTE-114 Stage 4: ElementDragHandler 통합

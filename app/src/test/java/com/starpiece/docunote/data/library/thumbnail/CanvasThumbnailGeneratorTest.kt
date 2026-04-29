@@ -5,6 +5,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.presentation.layout.FontResolver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -52,7 +53,10 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     @Before
     fun setup() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        stackFactory = ThumbnailRenderingStackFactory(context, noopLogger)
+        // DOCUNOTE-142 Stage 4: Robolectric 환경에서 실제 FontResolver 사용
+        // (isIncludeAndroidResources = true 로 main assets 공유, Stage 1 폰트 6개 로드 가능)
+        val fontResolver = FontResolver(context.assets)
+        stackFactory = ThumbnailRenderingStackFactory(context, noopLogger, fontResolver)
         generator = CanvasThumbnailGenerator(
             stackFactory = stackFactory,
             width = 100,    // 테스트 속도 위해 작은 사이즈
