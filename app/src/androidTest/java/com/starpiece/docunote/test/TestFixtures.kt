@@ -9,6 +9,7 @@ import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
+import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.application.viewmodel.RenderingViewModel
@@ -76,9 +77,10 @@ object TestFixtures {
             textMeasurement = mockTextMeasurement
         )
 
-        // Step 3: DPI 계산 및 PaintPool 생성
+        // Step 3: DPI 계산 및 PaintPool 생성 (DOCUNOTE-142 Stage 4: FontResolver 주입)
         val dpi = screenDensity * 160f
-        val paintPool = PaintPool(dpi)
+        val fontResolver = FontResolver(context.assets)
+        val paintPool = PaintPool(dpi, fontResolver)
 
         // Step 4: 실제 AndroidTextMeasurement 생성
         val textMeasurement = AndroidTextMeasurement(paintPool)
@@ -112,10 +114,11 @@ object TestFixtures {
         // Step 1: PositionCalculator 생성 (순환 의존성 해결 포함)
         val positionCalculator = createPositionCalculator(document)
 
-        // Step 2: DPI 계산 및 PaintPool 생성
+        // Step 2: DPI 계산 및 PaintPool 생성 (DOCUNOTE-142 Stage 4: FontResolver 주입)
         val context = getContext()
         val dpi = context.resources.displayMetrics.density * 160f
-        val paintPool = PaintPool(dpi)
+        val fontResolver = FontResolver(context.assets)
+        val paintPool = PaintPool(dpi, fontResolver)
 
         // Step 3: TextRenderer 생성
         val textRenderer = com.starpiece.docunote.presentation.rendering.TextRenderer(dpi, paintPool)
@@ -147,7 +150,9 @@ object TestFixtures {
     fun createPaintPool(document: Document): PaintPool {
         val context = getContext()
         val dpi = context.resources.displayMetrics.density * 160f
-        return PaintPool(dpi)
+        // DOCUNOTE-142 Stage 4: FontResolver 주입
+        val fontResolver = FontResolver(context.assets)
+        return PaintPool(dpi, fontResolver)
     }
 }
 

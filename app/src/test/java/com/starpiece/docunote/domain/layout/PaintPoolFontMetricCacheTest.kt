@@ -5,9 +5,13 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import android.graphics.Typeface
 import com.starpiece.docunote.presentation.layout.CachedFontMetrics
 import com.starpiece.docunote.presentation.layout.FontMetricKey
+import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
@@ -34,9 +38,14 @@ class PaintPoolFontMetricCacheTest : BaseTest() {
 
     @Before
     fun setup() {
+        // DOCUNOTE-142 Stage 4: FontResolver mockk 주입 — 실제 폰트 로드 회피
+        val fontResolver = mockk<FontResolver>(relaxed = true).apply {
+            every { resolve(any(), bold = false) } returns Typeface.DEFAULT
+            every { resolve(any(), bold = true) } returns Typeface.DEFAULT_BOLD
+        }
         val screenDensity = 1.0f
         val dpi = CoordinateSystem.DEFAULT_DPI * screenDensity
-        paintPool = PaintPool(dpi, maxPoolSize = 5, maxTypefaceCache = 10, maxFontMetricCache = 50)
+        paintPool = PaintPool(dpi, fontResolver, maxPoolSize = 5, maxTypefaceCache = 10, maxFontMetricCache = 50)
     }
 
     // ===== Section 1: FontMetricKey Tests =====

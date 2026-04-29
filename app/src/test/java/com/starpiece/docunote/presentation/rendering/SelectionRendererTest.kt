@@ -3,6 +3,7 @@ package com.starpiece.docunote.presentation.rendering
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Typeface
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.createMockTextMeasurement
@@ -15,7 +16,9 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.model.Selection
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
+import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
+import io.mockk.every
 import io.mockk.mockk
 import org.junit.Before
 import org.junit.Test
@@ -53,7 +56,12 @@ class SelectionRendererTest : BaseTest() {
         val screenDensity = 1.0f
         val dpi = CoordinateSystem.DEFAULT_DPI * screenDensity
         positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
-        paintPool = PaintPool(dpi, maxPoolSize = 5, maxTypefaceCache = 10)
+        // DOCUNOTE-142 Stage 4: FontResolver mockk 주입 — 실제 폰트 로드 회피
+        val fontResolver = mockk<FontResolver>(relaxed = true).apply {
+            every { resolve(any(), bold = false) } returns Typeface.DEFAULT
+            every { resolve(any(), bold = true) } returns Typeface.DEFAULT_BOLD
+        }
+        paintPool = PaintPool(dpi, fontResolver, maxPoolSize = 5, maxTypefaceCache = 10)
         textRenderer = TextRenderer(dpi, paintPool)
         selectionRenderer = SelectionRenderer(positionCalculator, textRenderer, paintPool)
 
