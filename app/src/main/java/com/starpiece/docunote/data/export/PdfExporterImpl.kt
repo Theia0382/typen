@@ -25,10 +25,18 @@ import kotlinx.coroutines.withContext
  * 첫 Section 의 PageSettings (EMU) → PDF point 변환 ([PdfFormat.emuToPoint]).
  * 1 point = 12,700 EMU ([com.starpiece.docunote.domain.layout.CoordinateSystem.EMU_PER_PT]).
  *
- * # 페이지 분리 (D3)
+ * # 페이지 분리 (D3 + DOCUNOTE-99 Stage 7)
  *
  * `LayoutEngineImpl.getPages()` 가 Section PageSettings + 줄 단위 자동 분할을
- * 처리합니다. 본 구현은 페이지별 startPage/finishPage 만 담당.
+ * 처리합니다. 본 구현은 페이지별 startPage/finishPage + 페이지 단위 진입점
+ * [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderPage] 호출만 담당.
+ *
+ * ## Stage 7 버그 fix (D1 B + D4)
+ *
+ * Stage 2 ~ 6 까지 사용된 `renderDocumentOnly` 직접 호출은 multi-page document 를
+ * 절대 EMU 좌표로 매 PDF page 캔버스에 그려, page 0 콘텐츠만 PDF 영역 안에
+ * 들어가는 버그가 있었다. Stage 7 에서 `renderPage` 신규 진입점 호출로 교체하여
+ * 정확성 회복 — `canvas.translate + clipRect` 자동 적용.
  *
  * # FontResolver (DOCUNOTE-142, R1 자연 해소)
  *
@@ -130,7 +138,14 @@ class PdfExporterImpl(
                 }
 
                 // 4. 페이지 단위 렌더링 (D11: 손글씨 화면과 동일)
-                pages.forEach { pageInfo ->
+                //
+                // DOCUNOTE-99 Stage 7 (버그 fix, D1 Option B + D4):
+                //   기존 `renderDocumentOnly` 직접 호출은 multi-page document 를 절대 EMU 좌표로
+                //   매 PDF page 캔버스에 그려, page 0 의 콘텐츠만 PDF 영역 (0..pageHeightPt) 안에
+                //   들어가고 page 1+ 의 콘텐츠는 영역 밖으로 잘려 사라지는 버그가 있었다.
+                //   `RenderingPipeline.renderPage` 가 페이지 단위 진입점 — `canvas.translate` +
+                //   `clipRect` 자동 적용으로 페이지별 콘텐츠를 정확히 분리한다.
+                pages.forEachIndexed { index, pageInfo ->
                     val info = PdfDocument.PageInfo.Builder(
                         pageWidthPt,
                         pageHeightPt,
@@ -138,13 +153,19 @@ class PdfExporterImpl(
                     ).create()
                     val page = pdfDocument.startPage(info)
                     try {
-                        // viewport = 페이지 전체 (point 단위)
+                        // viewport = 페이지 전체 (point 단위) — 본 viewport 는 RenderingPipeline 의
+                        // ViewportManager 가 fallback (LayoutEngine.getPages() 가 비어있을 때) 으로만
+                        // 사용한다. PDF 경로는 항상 layoutEngine 이 채워져 있으므로 fallback 미사용이지만,
+                        // 일관성 유지를 위해 호출 보존.
                         stack.pipeline.updateViewport(Rect(0, 0, pageWidthPt, pageHeightPt))
-                        // RenderingPipeline.renderDocumentOnly 단일 진입점 — D4 시각 동등성
-                        // selection / composingText 미전달 (Editor UI 상태 분리)
-                        stack.pipeline.renderDocumentOnly(
+                        // RenderingPipeline.renderPage — 페이지 단위 진입점 (D1 B / D4).
+                        // `canvas.translate(0, -pageOffsetYPx)` + `clipRect` 자동 적용 → 페이지별
+                        // 콘텐츠 분리. selection / composingText 는 출력 전용이므로 미전달.
+                        stack.pipeline.renderPage(
                             canvas = page.canvas,
                             document = document,
+                            pageIndex = index,
+                            pageInfo = pageInfo,
                             getParagraphBounds = stack.layoutEngine::getParagraphBounds,
                         )
                     } finally {

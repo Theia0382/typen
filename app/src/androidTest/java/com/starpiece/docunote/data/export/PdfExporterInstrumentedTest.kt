@@ -311,6 +311,90 @@ class PdfExporterInstrumentedTest {
         }
     }
 
+    /**
+     * PEI-PAGE-1 (DOCUNOTE-99 Stage 7, Planning §5.3 D3 옵션 A):
+     * 다중 페이지 문서 export → PdfRenderer 재오픈 → 페이지별 콘텐츠 차이 검증.
+     *
+     * # 핵심 회귀 검증
+     *
+     * Stage 2~6 의 버그 — `renderDocumentOnly` 직접 호출로 모든 PDF page 가 첫 페이지 콘텐츠와
+     * 동일하게 렌더된 사례 — 가 재발하면 본 테스트가 즉시 실패한다.
+     *
+     * # 검증 흐름
+     *
+     * 1. 충분한 단락으로 multi-page 분할 유도 (60 단락)
+     * 2. export() 성공 + pageCount ≥ 2
+     * 3. PdfRenderer 로 페이지 0, 1 을 비트맵으로 렌더
+     * 4. 두 비트맵의 non-white 픽셀 위치/패턴이 다름 (단순 hash 비교)
+     *
+     * # 단순화
+     *
+     * 정밀 픽셀 차이 (PSNR / SSIM) 는 시각 회귀 자동화 후속 이슈로 분리. 본 테스트는 "두 페이지가
+     * 1 비트라도 다르면 통과" 의 약한 비교로 핵심 회귀만 잡는다.
+     */
+    @Test
+    fun peiPage1_multiPageContentDiffersAcrossPages() = runBlocking {
+        // 충분한 단락으로 multi-page 분할 유도 (60 단락 ≈ 10+ 페이지)
+        val texts = (1..60).map { "Paragraph $it: Lorem ipsum dolor sit amet, consectetur adipiscing elit." }
+        val document = buildDocumentWithParagraphs(texts)
+        val outputFile = File(tempDir, "pei-page-1-multi.pdf")
+        val outputUri = Uri.fromFile(outputFile)
+
+        val result = exporter.export(document, outputUri)
+        assertThat(result.isSuccess).isTrue()
+
+        openPdfRenderer(outputFile).use { renderer ->
+            assertThat(renderer.pageCount).isAtLeast(2)
+
+            // 페이지 0, 1 의 비트맵 hash 비교
+            val hash0 = renderPageHash(renderer, pageIndex = 0)
+            val hash1 = renderPageHash(renderer, pageIndex = 1)
+
+            // Stage 7 회귀 검증 — 두 페이지의 콘텐츠가 달라야 함
+            // (Stage 2~6 버그 시 hash0 == hash1 이었음)
+            assertThat(hash1).isNotEqualTo(hash0)
+        }
+    }
+
+    /**
+     * PEI-PAGE-2 (DOCUNOTE-99 Stage 7, Planning §5.3 / D5):
+     * 1 페이지 문서 export — fix 후 신속 검증.
+     *
+     * # 검증
+     *
+     * - 단일 단락 문서 → export 성공 + pageCount == 1
+     * - 첫 페이지의 검은 픽셀 비율 > 1% (글리프 정상 렌더)
+     *
+     * # 의의 (D5)
+     *
+     * 1 페이지 문서는 `renderPage` 의 translate(0, -0) + clipRect 가 적용되어도 첫 페이지
+     * 콘텐츠 (절대 좌표 0..pageHeightPx) 가 캔버스 0..pageHeightPx 영역과 정확히 일치하므로
+     * 회귀 발생 가능성 0. 본 테스트는 "fix 가 1 페이지 문서를 깨뜨리지 않았음" 의 회귀 0 검증.
+     */
+    @Test
+    fun peiPage2_singlePageDocument_rendersCorrectlyAfterFix() = runBlocking {
+        val document = buildDocumentWithParagraphs(listOf("Single page content."))
+        val outputFile = File(tempDir, "pei-page-2-single.pdf")
+        val outputUri = Uri.fromFile(outputFile)
+
+        val result = exporter.export(document, outputUri)
+        assertThat(result.isSuccess).isTrue()
+
+        openPdfRenderer(outputFile).use { renderer ->
+            // 단일 단락 문서 → 1 페이지
+            assertThat(renderer.pageCount).isEqualTo(1)
+
+            renderer.openPage(0).use { page ->
+                val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                val nonWhiteRatio = countNonWhitePixels(bitmap).toDouble() / sampledPixelCount(bitmap)
+                bitmap.recycle()
+                // 글리프 정상 렌더 — 1% 이상 비-흰색 픽셀 (PEI-2 동등 기준)
+                assertThat(nonWhiteRatio).isGreaterThan(0.01)
+            }
+        }
+    }
+
     // ========== Helper Functions ==========
 
     /**
@@ -363,5 +447,35 @@ class PdfExporterInstrumentedTest {
         val xCount = (bitmap.width + 3) / 4
         val yCount = (bitmap.height + 3) / 4
         return xCount * yCount
+    }
+
+    /**
+     * PEI-PAGE-1 헬퍼: 특정 페이지를 비트맵으로 렌더 후 단순 픽셀 hash 반환.
+     *
+     * # 의도 (Planning §5.3 D3 옵션 A)
+     *
+     * Stage 2~6 의 버그 시 모든 PDF page 의 콘텐츠가 동일하므로 hash 도 동일.
+     * Stage 7 fix 후 페이지별 콘텐츠가 다르면 hash 도 달라야 한다.
+     *
+     * # 알고리즘 (단순 hash, 정확한 시각 비교는 후속 시각 회귀 자동화 이슈)
+     *
+     * - step=4 sampling 으로 픽셀 추출
+     * - 각 픽셀의 RGB 값을 누적 합산 (충돌 가능성 무시 가능 — 회귀 핵심 잡기 충분)
+     */
+    private fun renderPageHash(renderer: PdfRenderer, pageIndex: Int): Long {
+        return renderer.openPage(pageIndex).use { page ->
+            val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            var hash = 0L
+            for (y in 0 until bitmap.height step 4) {
+                for (x in 0 until bitmap.width step 4) {
+                    val pixel = bitmap.getPixel(x, y)
+                    // 위치 정보를 hash 에 포함하여 단순 픽셀 합산이 아닌 픽셀-위치 hash
+                    hash = hash * 31 + pixel.toLong() + (y.toLong() * 1000 + x)
+                }
+            }
+            bitmap.recycle()
+            hash
+        }
     }
 }

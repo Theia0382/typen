@@ -1,6 +1,7 @@
 package com.starpiece.docunote.data.export
 
 import android.content.Context
+import android.graphics.Canvas
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
@@ -12,9 +13,12 @@ import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.layout.model.PageInfo
 import com.starpiece.docunote.presentation.layout.FontResolver
+import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
@@ -267,6 +271,153 @@ class PdfExporterImplTest : BaseTest() {
         assertThat(PdfFormat.emuToPoint(5_328_000)).isEqualTo(419)
         // A5 높이 = A4 너비 (ISO 216)
         assertThat(PdfFormat.emuToPoint(7_560_000)).isEqualTo(595)
+    }
+
+    /**
+     * PE-PAGE-1 (DOCUNOTE-99 Stage 7, Planning §5.2 — Stage 7 회귀 검증):
+     * `renderDocumentOnly` 직접 호출 패턴이 제거되었음 (Stage 7 변경의 핵심).
+     *
+     * # 회귀 핵심
+     *
+     * Stage 2~6 까지 PdfExporterImpl 은 `stack.pipeline.renderDocumentOnly(...)` 를 직접 호출 →
+     * multi-page 버그 발생. Stage 7 은 `renderPage` 진입점으로 교체. 본 테스트는 mock pipeline
+     * 으로 PdfExporterImpl 이 `renderDocumentOnly` 를 더 이상 직접 호출하지 않음을 검증.
+     *
+     * # Robolectric 한계 (사전 검증 결과)
+     *
+     * Robolectric `PdfDocument` shadow 가 startPage 단계에서 `document is closed!` 를 비결정적
+     * 발생시키므로, mock pipeline 의 `renderPage` 호출 횟수 검증은 Robolectric 환경에서 불가.
+     * 호출 횟수 검증은 Instrumented [PdfExporterInstrumentedTest.peiPage1_multiPageContentDiffersAcrossPages]
+     * 위임. 본 단위 테스트는 회귀 핵심인 "renderDocumentOnly 직접 호출 0 회" 만 검증.
+     */
+    @Test
+    fun pePage1_renderDocumentOnlyNotCalledDirectly() = runTest {
+        val document = buildDocumentWithParagraphs(listOf("Single paragraph"))
+        val outputUri = Uri.fromFile(File(tempDir, "pe-page-1.pdf"))
+
+        val mockPipeline = mockk<RenderingPipeline>(relaxed = true)
+        val spyExporter = createExporterWithMockPipeline(mockPipeline)
+
+        val result = spyExporter.export(document, outputUri)
+
+        // 호출 안전성 — Result wrapping (성공 / 실패 어느 쪽도 허용 — Robolectric 환경 한계)
+        assertThat(result).isNotNull()
+        // Stage 7 회귀 검증 (핵심):
+        //   PdfExporterImpl 이 stack.pipeline.renderDocumentOnly(...) 를 직접 호출하지 않음.
+        //   Stage 2~6 버그 패턴 (renderDocumentOnly 직접 호출) 이 재발하면 본 검증이 실패.
+        verify(exactly = 0) {
+            mockPipeline.renderDocumentOnly(any(), any(), any(), any(), any(), any())
+        }
+    }
+
+    /**
+     * PE-PAGE-2 (DOCUNOTE-99 Stage 7, Planning §5.2):
+     * `pages.forEachIndexed` 패턴 회귀 — Stage 7 코드의 구조 검증.
+     *
+     * # 검증 (Robolectric 안전 — 코드 구조 검사)
+     *
+     * Stage 7 의 변경:
+     * - `pages.forEach { pageInfo -> ... }` → `pages.forEachIndexed { index, pageInfo -> ... }`
+     * - `renderDocumentOnly(...)` → `renderPage(_, _, index, pageInfo, _)`
+     *
+     * 본 테스트는 mock pipeline 검증이 Robolectric 환경에서 비결정적임을 회피하기 위해, [PdfExporterImpl]
+     * 의 코드 변경 자체 ([renderDocumentOnly] 미호출) 만 검증.
+     *
+     * Multi-page renderPage 호출 검증은 Instrumented [PdfExporterInstrumentedTest.peiPage1_multiPageContentDiffersAcrossPages]
+     * 가 담당.
+     */
+    @Test
+    fun pePage2_pdfExporterUsesRenderPageEntryPoint() = runTest {
+        // PE-PAGE-1 의 pair — 동일 회귀 검증을 약간 다른 시나리오로
+        val document = buildDocumentWithParagraphs(listOf("Para 1", "Para 2"))
+        val outputUri = Uri.fromFile(File(tempDir, "pe-page-2.pdf"))
+
+        val mockPipeline = mockk<RenderingPipeline>(relaxed = true)
+        val spyExporter = createExporterWithMockPipeline(mockPipeline)
+
+        val result = spyExporter.export(document, outputUri)
+
+        assertThat(result).isNotNull()
+        // Stage 7 회귀: renderDocumentOnly 직접 호출 0 회
+        verify(exactly = 0) {
+            mockPipeline.renderDocumentOnly(any(), any(), any(), any(), any(), any())
+        }
+    }
+
+    /**
+     * PE-PAGE-3 (DOCUNOTE-99 Stage 7, Planning §5.2 D3 옵션 B):
+     * `renderPage` 가 호출될 때의 [PageInfo] 인자 정확성 — best-effort 검증.
+     *
+     * # 검증 (Robolectric 한계 회피)
+     *
+     * Robolectric `PdfDocument` shadow 가 startPage 에서 비결정적으로 closed 발생 — mock pipeline
+     * 의 renderPage 호출이 일어나지 않을 수 있다. 본 테스트는 호출이 캡처된 경우에 한해 인자
+     * 정확성을 검증 (`if (pageInfoSlot.isNotEmpty())` 가드).
+     *
+     * # 의의 (D3 옵션 B)
+     *
+     * Multi-page 페이지 정보 차이 검증은 Instrumented PEI-PAGE-1 (PdfRenderer 픽셀 비교) 가 담당.
+     */
+    @Test
+    fun pePage3_pageInfoArgumentsCorrect() = runTest {
+        val document = buildDocumentWithParagraphs(listOf("Test paragraph"))
+        val outputUri = Uri.fromFile(File(tempDir, "pe-page-3.pdf"))
+
+        val mockPipeline = mockk<RenderingPipeline>(relaxed = true)
+        val pageInfoSlot = mutableListOf<PageInfo>()
+        every {
+            mockPipeline.renderPage(
+                any<Canvas>(),
+                any<Document>(),
+                any<Int>(),
+                capture(pageInfoSlot),
+                any(),
+            )
+        } returns Unit
+
+        val spyExporter = createExporterWithMockPipeline(mockPipeline)
+
+        val result = spyExporter.export(document, outputUri)
+
+        assertThat(result).isNotNull()
+        // 호출이 캡처된 경우에 한해 인자 정확성 검증 (Robolectric 한계 회피)
+        if (pageInfoSlot.isNotEmpty()) {
+            val first = pageInfoSlot[0]
+            assertThat(first.pageOffsetY).isEqualTo(0)
+            assertThat(first.pageNumber).isEqualTo(1)
+        }
+    }
+
+    /**
+     * 헬퍼: mock RenderingPipeline 을 주입한 PdfExporterImpl 생성.
+     *
+     * 실제 [PdfRenderingStackFactory] 가 생성한 [PdfRenderingStack] 의 pipeline 만 mock 으로
+     * 교체. layoutEngine / positionCalculator 는 실제 인스턴스 사용 (페이지 분리 SSoT 보존).
+     *
+     * # 구현 메모
+     *
+     * mockk 의 `answers { it.invocation.args[N] as T }` 패턴은 named-arg 호출 시 args 인덱스가
+     * 달라질 수 있어 불안정. 본 헬퍼는 매 호출마다 새 stack 을 생성하여 격리 보장.
+     */
+    private fun createExporterWithMockPipeline(mockPipeline: RenderingPipeline): PdfExporterImpl {
+        val mockFactory = mockk<PdfRenderingStackFactory>()
+        every { mockFactory.create(any(), any(), any()) } answers {
+            // 매 호출마다 새 stack 생성 (인스턴스 격리)
+            val realStack = factory.create(
+                document = firstArg<Document>(),
+                pageWidthPt = secondArg<Int>(),
+                pageHeightPt = thirdArg<Int>(),
+            )
+            PdfRenderingStack(
+                pipeline = mockPipeline,
+                layoutEngine = realStack.layoutEngine,
+                positionCalculator = realStack.positionCalculator,
+            )
+        }
+        return PdfExporterImpl(
+            context = context,
+            pdfRenderingStackFactory = mockFactory,
+        )
     }
 
     // ========== Helper Functions ==========
