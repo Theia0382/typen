@@ -160,6 +160,31 @@ class MainActivityTestHelper(
     }
 
     /**
+     * 외부에서 발급된 [LibraryItem.id] 를 본 helper 의 cleanup 추적 대상에 등록한다.
+     *
+     * 본 helper 의 [installFixtureToLibrary] 가 아닌 다른 경로 (예:
+     * [LibraryRepository.createDocument] 직접 호출, [LibraryRepository.importFromUri] 직접 호출)
+     * 로 라이브러리에 항목을 추가한 테스트가 [cleanupAll] / [cleanupInstalledItems] 의 일괄 cleanup
+     * 혜택을 받기 위한 진입점이다.
+     *
+     * # 사용 패턴 (Stage 7 LIB-INT-LIFECYCLE-1)
+     *
+     * ```kotlin
+     * val itemA = repository.createDocument(displayName = "Doc A")
+     * helper.trackInstalledItemId(itemA.id)   // tearDown 의 cleanupAll 가 itemA 도 정리
+     * ```
+     *
+     * idempotent — 이미 추적 중인 id 를 다시 등록해도 무시된다.
+     *
+     * @param itemId 추적할 [LibraryItem.id]
+     */
+    fun trackInstalledItemId(itemId: String) {
+        if (itemId !in installedItemIds) {
+            installedItemIds.add(itemId)
+        }
+    }
+
+    /**
      * cacheDir 에 임시 파일을 발급하고 추적한다 (ACTION_VIEW intent 첨부용 등).
      *
      * @param name 파일명 (cacheDir 의 `test-fixtures/` 하위)
