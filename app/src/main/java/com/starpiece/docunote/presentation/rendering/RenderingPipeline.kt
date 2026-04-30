@@ -132,12 +132,39 @@ class RenderingPipeline(
         private const val TAG = "RenderingPipeline"
     }
     /**
-     * 실제 화면 DPI (멤버 변수화)
+     * 실제 화면 DPI (멤버 변수화).
      *
      * Section 6.2 개선:
      * - DPI 계산을 한 번만 수행하여 성능 향상
      * - 모든 메서드에서 일관된 DPI 값 사용
      * - lazy 초기화로 PositionCalculator 접근 최소화
+     *
+     * # SSoT 의존성 (DOCUNOTE-99 Stage 8 좌표 버그 fix)
+     *
+     * 본 값은 [com.starpiece.docunote.domain.layout.PositionCalculatorImpl.getDPI] 에 lazy
+     * 의존합니다 — 외부 SSoT 의존이며 본 클래스에서 값을 자체 계산/하드코딩하지 않습니다.
+     *
+     * 매체별 SSoT 보장 책임:
+     * - **PDF**: [com.starpiece.docunote.data.export.PdfRenderingStackFactory] 가
+     *   `targetDPI = PDF_DPI = 72f` 를 단일 변수로 두고 PaintPool / PositionCalculator 등
+     *   모든 컴포넌트의 DPI 를 파생시킨다.
+     * - **화면**: `EditorCanvas` 가 디바이스 density (`displayMetrics.density`) 기반으로 결정
+     *   (자연 등식 `density × 160 = densityDpi`).
+     * - **썸네일**: [com.starpiece.docunote.data.library.thumbnail.ThumbnailRenderingStackFactory]
+     *   가 디바이스 density 기반으로 결정 (자연 등식 동일).
+     *
+     * # 좌표 버그 회귀 방지
+     *
+     * **하드코딩 금지**: 본 값을 직접 상수 (예: 72f, 160f) 로 변경하면 같은 스택의 PaintPool /
+     * TextRenderer / LayoutEngine / Renderer 의 DPI 와 분리되어 좌표계가 어긋납니다 (Stage 7
+     * 잔존 버그 root cause: PaintPool DPI=72f 와 actualDPI=160f 불일치 → 모든 위치가
+     * 160/72=2.222× 어긋남).
+     *
+     * **올바른 변경**: PdfRenderingStackFactory 의 `targetDPI` 단일 변수 (또는 다른 매체의 SSoT)
+     * 만 변경. 모든 컴포넌트의 DPI 가 자동 정합됩니다. PaintPool DPI 와 actualDPI 의 일치
+     * 검증은 RenderingStackFactory 책임 (각 매체별).
+     *
+     * @see DOCUNOTE-146 Layout Module SSoT 통합 시 PositionCalculator.getDPI 하드코딩 제거 예정
      */
     private val actualDPI: Float by lazy {
         (positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI()

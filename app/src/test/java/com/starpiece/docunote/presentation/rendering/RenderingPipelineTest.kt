@@ -87,17 +87,21 @@ class RenderingPipelineTest : BaseTest() {
     private val pageHeightPt = 841 // 10_692_000 EMU / 12_700 = 841.889... → 841
 
     /**
-     * RenderingPipeline.actualDPI 가 사용하는 DPI 값 (PDF 경로).
+     * RenderingPipeline.actualDPI 가 사용하는 DPI 값 (PDF 경로, DOCUNOTE-99 Stage 8 좌표 버그 fix 후).
      *
-     * `PositionCalculatorImpl.getDPI() = screenDensity × 160f`
-     * PdfRenderingStackFactory 가 `screenDensity = 1f` 로 PositionCalculator 를 초기화하므로
-     * actualDPI = 1 × 160 = 160f.
+     * `PositionCalculatorImpl.getDPI() = screenDensity × 160f`.
+     * PdfRenderingStackFactory 가 SSoT (`targetDPI = PDF_DPI = 72f`) 에서
+     * `screenDensity = virtualScreenDensity = targetDPI / DEFAULT_DENSITY_DPI = 0.45f`
+     * 를 derive 하여 PositionCalculator 에 주입하므로,
+     * `actualDPI = 0.45 × 160 = 72f`.
      *
-     * 주의: PaintPool / TextRenderer 는 PDF_DPI=72f 로 폰트 측정용 별도 DPI 를 가짐 — 좌표
-     * 변환 (RenderingPipeline / BackgroundRenderer / `renderPage`) 은 PositionCalculator 의
-     * DPI=160f 사용.
+     * 본 값이 PaintPool DPI (72f) 와 일치 — DPI SSoT 회복 (Stage 8 fix 핵심 효과).
+     *
+     * RP-PAGE-1~4 의 모든 expected 가 본 상수에서 자동 파생되므로, 본 값 변경은
+     * `emuToPixel(emu, 72f) = emuToPoint(emu)` 자연 정합으로 PDF 페이지 크기 595×841 과
+     * 1:1 일치합니다 (Stage 8 fix 정확성 검증으로 전환).
      */
-    private val expectedActualDpi = 160f
+    private val expectedActualDpi = 72f
 
     @Before
     fun setup() {

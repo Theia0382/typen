@@ -357,6 +357,144 @@ class PdfExporterInstrumentedTest {
     }
 
     /**
+     * PEI-COORD-1 (DOCUNOTE-99 Stage 8 좌표 버그 fix, D2 Instrumented):
+     * 단일 paragraph 1 페이지 export → PdfRenderer 재오픈 → 첫 검은 픽셀 y 좌표가
+     * 페이지 상단 영역 (y < 100pt) 에 위치 검증.
+     *
+     * # 핵심 회귀 검증
+     *
+     * Stage 1~7 의 좌표 버그 (PaintPool 72f vs RenderingPipeline.actualDPI 160f 불일치) 시
+     * 모든 콘텐츠 위치가 `160/72 = 2.222×` 어긋나, paragraph margin-top (예: 30pt) 가
+     * 약 67pt 로 잘못 표시되었거나 페이지 밖 (yPt > pageHeight) 으로 출력되었다.
+     *
+     * # 검증 흐름
+     *
+     * 1. 단일 paragraph 문서 → export 성공 + pageCount == 1
+     * 2. PdfRenderer 로 첫 페이지 비트맵 렌더 (DPI=72f → bitmap 크기 = pageWidth × pageHeight pt)
+     * 3. 비트맵 상단부터 검은 픽셀 스캔 → 첫 검은 픽셀 y 좌표 < 100pt 검증
+     * 4. SSoT 위반 (160f) 시 첫 검은 픽셀 y 가 100pt 초과 또는 페이지 밖
+     */
+    @Test
+    fun peiCoord1_singleParagraph_firstBlackPixelInPageTopArea() = runBlocking {
+        val document = buildDocumentWithParagraphs(listOf("Top paragraph for coord verification"))
+        val outputFile = File(tempDir, "pei-coord-1-top.pdf")
+        val outputUri = Uri.fromFile(outputFile)
+
+        val result = exporter.export(document, outputUri)
+        assertThat(result.isSuccess).isTrue()
+
+        openPdfRenderer(outputFile).use { renderer ->
+            assertThat(renderer.pageCount).isEqualTo(1)
+            renderer.openPage(0).use { page ->
+                // PdfRenderer 는 page.width/height 를 pt 단위로 반환 (DPI=72f 환경).
+                val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+
+                val firstBlackY = findFirstNonWhitePixelY(bitmap)
+                bitmap.recycle()
+
+                // 검증: 첫 검은 픽셀이 발견됨 (페이지 안에 콘텐츠가 존재)
+                assertThat(firstBlackY).isAtLeast(0)
+                // 검증: 첫 검은 픽셀이 페이지 상단 영역 (y < 100pt) — paragraph margin-top + line ascent 합산이
+                // 정상 범위. SSoT 위반 시 약 2.222× 어긋나 100pt 초과 또는 페이지 밖으로 사라짐
+                assertThat(firstBlackY).isLessThan(100)
+            }
+        }
+    }
+
+    /**
+     * PEI-COORD-2 (DOCUNOTE-99 Stage 8 좌표 버그 fix, D2 Instrumented):
+     * 다중 페이지 콘텐츠의 페이지별 절대 좌표 일관성 — 페이지 1, 2 의 첫 검은 픽셀 y 가
+     * 비슷한 절대 좌표 (±10pt) 에 위치.
+     *
+     * # 핵심 회귀 검증
+     *
+     * 같은 paragraph 스타일 (margin-top 동일) 의 콘텐츠가 페이지 N 와 페이지 N+1 의
+     * 동일 상대 위치에 렌더되어야 한다 (PDF 페이지 좌표는 매 페이지마다 (0,0) 부터 시작).
+     * SSoT 위반 시 비례 어긋남 (페이지마다 차이 누적) 발생.
+     *
+     * # 검증 흐름
+     *
+     * 1. 60 단락 문서 → 다중 페이지 분할 유도
+     * 2. 페이지 0, 1 각각 비트맵 렌더 → 첫 검은 픽셀 y 비교
+     * 3. 차이 < 10pt 검증 (margin-top + line ascent 동일하므로 거의 같은 절대 y)
+     */
+    @Test
+    fun peiCoord2_multiPageContent_pageRelativeYConsistent() = runBlocking {
+        val texts = (1..60).map { "Paragraph $it: Lorem ipsum dolor sit amet, consectetur adipiscing elit." }
+        val document = buildDocumentWithParagraphs(texts)
+        val outputFile = File(tempDir, "pei-coord-2-multi.pdf")
+        val outputUri = Uri.fromFile(outputFile)
+
+        val result = exporter.export(document, outputUri)
+        assertThat(result.isSuccess).isTrue()
+
+        openPdfRenderer(outputFile).use { renderer ->
+            assertThat(renderer.pageCount).isAtLeast(2)
+
+            val firstBlackY0 = renderPageFirstBlackY(renderer, pageIndex = 0)
+            val firstBlackY1 = renderPageFirstBlackY(renderer, pageIndex = 1)
+
+            // 검증: 두 페이지 모두 콘텐츠 존재
+            assertThat(firstBlackY0).isAtLeast(0)
+            assertThat(firstBlackY1).isAtLeast(0)
+            // 검증: 페이지 0, 1 의 첫 검은 픽셀 y 가 비슷한 절대 위치 (±10pt)
+            // SSoT 위반 시 비례 누적 어긋남 발생 — 페이지별 차이가 큼
+            assertThat(kotlin.math.abs(firstBlackY1 - firstBlackY0)).isLessThan(10)
+            // 추가 검증: 둘 다 페이지 상단 영역 (< 100pt)
+            assertThat(firstBlackY0).isLessThan(100)
+            assertThat(firstBlackY1).isLessThan(100)
+        }
+    }
+
+    /**
+     * PEI-COORD-3 (DOCUNOTE-99 Stage 8 좌표 버그 fix, D2 Instrumented):
+     * 다중 단락 출력 시 첫 단락이 페이지 상단부에 위치, 마지막 단락이 페이지 하단부에 위치.
+     *
+     * # 사용자 보고 회귀 검증
+     *
+     * 사용자 보고: "이미지도 그래" — 이미지 포함 .dnote 환경에서 좌표 어긋남.
+     * 본 이슈 instrumented fixture 환경에서 이미지 가용성 미보장 → 다수 단락의 분포 검증으로 대체.
+     *
+     * # 검증 흐름
+     *
+     * 1. 5 단락 문서 (충분히 페이지 차지) → 1 페이지 export
+     * 2. 비트맵 상하단 영역 분할 → 상단 / 하단에 각각 콘텐츠 존재 검증
+     * 3. SSoT 위반 시 모든 콘텐츠가 페이지 상단부 (y/2.222 정도) 로 압축 → 하단 영역 0 픽셀
+     */
+    @Test
+    fun peiCoord3_multipleParagraphs_distributedAcrossPageHeight() = runBlocking {
+        val texts = (1..5).map { "Paragraph line $it for vertical distribution check." }
+        val document = buildDocumentWithParagraphs(texts)
+        val outputFile = File(tempDir, "pei-coord-3-distribution.pdf")
+        val outputUri = Uri.fromFile(outputFile)
+
+        val result = exporter.export(document, outputUri)
+        assertThat(result.isSuccess).isTrue()
+
+        openPdfRenderer(outputFile).use { renderer ->
+            assertThat(renderer.pageCount).isAtLeast(1)
+            renderer.openPage(0).use { page ->
+                val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+
+                val firstBlackY = findFirstNonWhitePixelY(bitmap)
+                val lastBlackY = findLastNonWhitePixelY(bitmap)
+                bitmap.recycle()
+
+                // 검증: 첫/마지막 검은 픽셀 모두 발견
+                assertThat(firstBlackY).isAtLeast(0)
+                assertThat(lastBlackY).isAtLeast(0)
+                // 검증: 첫 픽셀이 페이지 상단부 (< 100pt)
+                assertThat(firstBlackY).isLessThan(100)
+                // 검증: 마지막 픽셀이 첫 픽셀보다 충분히 아래 (> 50pt 차이)
+                // SSoT 위반 시 모든 콘텐츠가 압축되어 차이가 작아짐
+                assertThat(lastBlackY - firstBlackY).isAtLeast(50)
+            }
+        }
+    }
+
+    /**
      * PEI-PAGE-2 (DOCUNOTE-99 Stage 7, Planning §5.3 / D5):
      * 1 페이지 문서 export — fix 후 신속 검증.
      *
@@ -476,6 +614,55 @@ class PdfExporterInstrumentedTest {
             }
             bitmap.recycle()
             hash
+        }
+    }
+
+    /**
+     * PEI-COORD-1, 3 헬퍼: 비트맵 상단부터 스캔하여 첫 비-흰색 픽셀의 y 좌표 반환.
+     *
+     * @return 첫 비-흰색 픽셀 y 좌표 (pt). 발견 실패 시 -1.
+     *
+     * Stage 8 fix 후 PDF DPI=72f 정합 → bitmap 좌표가 곧 pt 좌표 (1:1).
+     */
+    private fun findFirstNonWhitePixelY(bitmap: Bitmap): Int {
+        for (y in 0 until bitmap.height) {
+            for (x in 0 until bitmap.width step 2) {
+                val pixel = bitmap.getPixel(x, y)
+                if (pixel != Color.TRANSPARENT && pixel != Color.WHITE) {
+                    return y
+                }
+            }
+        }
+        return -1
+    }
+
+    /**
+     * PEI-COORD-3 헬퍼: 비트맵 하단부터 스캔하여 마지막 비-흰색 픽셀의 y 좌표 반환.
+     *
+     * @return 마지막 비-흰색 픽셀 y 좌표 (pt). 발견 실패 시 -1.
+     */
+    private fun findLastNonWhitePixelY(bitmap: Bitmap): Int {
+        for (y in bitmap.height - 1 downTo 0) {
+            for (x in 0 until bitmap.width step 2) {
+                val pixel = bitmap.getPixel(x, y)
+                if (pixel != Color.TRANSPARENT && pixel != Color.WHITE) {
+                    return y
+                }
+            }
+        }
+        return -1
+    }
+
+    /**
+     * PEI-COORD-2 헬퍼: 특정 페이지 비트맵을 렌더 후 [findFirstNonWhitePixelY] 결과 반환.
+     */
+    private fun renderPageFirstBlackY(renderer: PdfRenderer, pageIndex: Int): Int {
+        return renderer.openPage(pageIndex).use { page ->
+            val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            val firstBlackY = findFirstNonWhitePixelY(bitmap)
+            bitmap.recycle()
+            firstBlackY
         }
     }
 }
