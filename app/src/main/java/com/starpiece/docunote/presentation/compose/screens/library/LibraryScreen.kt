@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
+import com.starpiece.docunote.data.serializer.pdf.PdfFormat
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
@@ -60,6 +61,13 @@ private const val TAG = "LibraryScreen"
  * - **카드 ⋮ → "내보내기"** → SAF [ActivityResultContracts.CreateDocument] launcher
  *   (vendor MIME) → [LibraryRepository.exportToUri] (D6, D10, D11)
  * - **카드 ⋮ → "삭제"** → [DeleteConfirmDialog] → [LibraryRepository.delete]
+ *
+ * # DOCUNOTE-99 Stage 4 결선 (PDF Export, Planning §3.7.2)
+ *
+ * - **카드 ⋮ → "PDF로 내보내기"** → SAF
+ *   [ActivityResultContracts.CreateDocument] launcher (`application/pdf`) →
+ *   [LibraryRepository.exportToPdfUri] (D2)
+ * - 성공 시 "PDF 내보내기 완료" / 실패 시 "PDF 내보내기 실패" Toast (Planning §12.6).
  *
  * # SAF launcher 2종 (Planning §3.4.7)
  *
@@ -134,6 +142,9 @@ fun LibraryScreen(
     // Export pending state — SAF launcher 콜백 시점에 어떤 항목이 export 대상인지 추적
     var pendingExportItemId by remember { mutableStateOf<String?>(null) }
 
+    // DOCUNOTE-99 Stage 4 — PDF Export pending state (.dnote pending 과 분리하여 동시 진행 안전)
+    var pendingPdfExportItemId by remember { mutableStateOf<String?>(null) }
+
     // Import launcher (SAF OpenDocument, vendor MIME 필터 — A7)
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -186,6 +197,31 @@ fun LibraryScreen(
         }
     }
 
+    // DOCUNOTE-99 Stage 4 — PDF Export launcher (SAF CreateDocument, application/pdf MIME)
+    //
+    // .dnote launcher 와 동일 패턴 (pending state idempotent 정리, Toast §12.6).
+    // exportToPdfUri 는 예외 비전파 (false 만 반환) 이지만 방어적으로 try/catch.
+    val pdfExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(PdfFormat.MIME_TYPE),
+    ) { uri: Uri? ->
+        val itemId = pendingPdfExportItemId
+        pendingPdfExportItemId = null
+        if (uri == null || itemId == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            val ok = try {
+                libraryRepository.exportToPdfUri(itemId, uri)
+            } catch (t: Throwable) {
+                Log.w(TAG, "PDF Export failed (exception)", t)
+                false
+            }
+            Toast.makeText(
+                context,
+                if (ok) "PDF 내보내기 완료" else "PDF 내보내기 실패",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
     LibraryScreenContent(
         items = sortedItems,
         onOpenEditor = onOpenEditor,
@@ -220,6 +256,13 @@ fun LibraryScreen(
             pendingExportItemId = item.id
             // suggestedName: sanitize(displayName).dnote (D10)
             exportLauncher.launch("${sanitizeForFileName(item.displayName)}.dnote")
+        },
+        onPdfExport = { item ->
+            // DOCUNOTE-99 Stage 4 — sanitize(displayName).pdf (Planning §3.7.2)
+            pendingPdfExportItemId = item.id
+            pdfExportLauncher.launch(
+                "${sanitizeForFileName(item.displayName)}${PdfFormat.EXTENSION_WITH_DOT}",
+            )
         },
         onDelete = { item -> deleteTarget = item },
         thumbnailCache = thumbnailCache,
@@ -307,6 +350,7 @@ fun LibraryScreen(
  * @param onImport AppBar Import IconButton 클릭 콜백 (DOCUNOTE-137 Stage 3, D7)
  * @param onRename 카드 메뉴 "이름 변경" 콜백 — 인자: 대상 [LibraryItem]
  * @param onExport 카드 메뉴 "내보내기" 콜백 — 인자: 대상 [LibraryItem]
+ * @param onPdfExport 카드 메뉴 "PDF로 내보내기" 콜백 — 인자: 대상 [LibraryItem] (DOCUNOTE-99 D2)
  * @param onDelete 카드 메뉴 "삭제" 콜백 — 인자: 대상 [LibraryItem]
  * @param thumbnailCache [LibraryItemCard] 에 전달
  * @param thumbnailGenerator [LibraryItemCard] 에 전달
@@ -321,6 +365,7 @@ internal fun LibraryScreenContent(
     onImport: () -> Unit,
     onRename: (LibraryItem) -> Unit,
     onExport: (LibraryItem) -> Unit,
+    onPdfExport: (LibraryItem) -> Unit,
     onDelete: (LibraryItem) -> Unit,
     thumbnailCache: ThumbnailCache,
     thumbnailGenerator: ThumbnailGenerator,
@@ -364,6 +409,7 @@ internal fun LibraryScreenContent(
                         onClick = { onOpenEditor(item.id) },
                         onRename = { onRename(item) },
                         onExport = { onExport(item) },
+                        onPdfExport = { onPdfExport(item) },
                         onDelete = { onDelete(item) },
                     )
                 }

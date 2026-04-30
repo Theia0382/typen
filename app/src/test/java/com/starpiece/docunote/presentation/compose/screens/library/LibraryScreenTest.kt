@@ -57,6 +57,15 @@ import org.robolectric.annotation.Config
  * Planning 의 NEW 시나리오 ID (LS-4~7) 와 기존 (LS-1~6) 가 충돌하므로 신규는 LS-7~10 으로
  * 시프트한다 (Stage 1 의 T26~T36 시프트와 동일 자율 판단). 시나리오 의미는 Planning 보존.
  *
+ * ## DOCUNOTE-99 Stage 4 신규 시나리오 (LS-PDF1)
+ *
+ * | ID | 시나리오 | 검증 |
+ * |---|---|---|
+ * | **LS-PDF1** | 카드 ⋮ → "PDF로 내보내기" 클릭 | onPdfExport(item) 콜백 1회 |
+ *
+ * SAF launcher / Toast 결선은 [LibraryScreen] 의 책임 (Robolectric 의 SAF 결과 콜백 mock 한계로
+ * 단위 테스트 범위 외 — DOCUNOTE-141 통합 테스트 영역).
+ *
  * # 테스트 대상
  *
  * 본 테스트는 [LibraryScreenContent] 를 직접 호출한다 (Koin 결선 우회). [LibraryScreen] 자체의
@@ -142,6 +151,7 @@ class LibraryScreenTest : BaseTest() {
                     onImport = {},
                     onRename = {},
                     onExport = {},
+                    onPdfExport = {},
                     onDelete = {},
                     thumbnailCache = thumbnailCache,
                     thumbnailGenerator = thumbnailGenerator,
@@ -171,6 +181,7 @@ class LibraryScreenTest : BaseTest() {
                     onImport = {},
                     onRename = {},
                     onExport = {},
+                    onPdfExport = {},
                     onDelete = {},
                     thumbnailCache = thumbnailCache,
                     thumbnailGenerator = thumbnailGenerator,
@@ -213,6 +224,7 @@ class LibraryScreenTest : BaseTest() {
                         onImport = {},
                         onRename = {},
                         onExport = {},
+                        onPdfExport = {},
                         onDelete = {},
                         thumbnailCache = thumbnailCache,
                         thumbnailGenerator = thumbnailGenerator,
@@ -245,6 +257,7 @@ class LibraryScreenTest : BaseTest() {
                     onImport = {},
                     onRename = {},
                     onExport = {},
+                    onPdfExport = {},
                     onDelete = {},
                     thumbnailCache = thumbnailCache,
                     thumbnailGenerator = thumbnailGenerator,
@@ -280,6 +293,7 @@ class LibraryScreenTest : BaseTest() {
                     onImport = {},
                     onRename = {},
                     onExport = {},
+                    onPdfExport = {},
                     onDelete = {},
                     thumbnailCache = thumbnailCache,
                     thumbnailGenerator = thumbnailGenerator,
@@ -311,6 +325,7 @@ class LibraryScreenTest : BaseTest() {
                     onImport = {},
                     onRename = {},
                     onExport = {},
+                    onPdfExport = {},
                     onDelete = {},
                     thumbnailCache = thumbnailCache,
                     thumbnailGenerator = thumbnailGenerator,
@@ -345,6 +360,7 @@ class LibraryScreenTest : BaseTest() {
                     onImport = { importCount++ },
                     onRename = {},
                     onExport = {},
+                    onPdfExport = {},
                     onDelete = {},
                     thumbnailCache = thumbnailCache,
                     thumbnailGenerator = thumbnailGenerator,
@@ -385,6 +401,7 @@ class LibraryScreenTest : BaseTest() {
                         onImport = {},
                         onRename = { capturedItems.add(it) },
                         onExport = {},
+                        onPdfExport = {},
                         onDelete = {},
                         thumbnailCache = thumbnailCache,
                         thumbnailGenerator = thumbnailGenerator,
@@ -425,6 +442,7 @@ class LibraryScreenTest : BaseTest() {
                         onImport = {},
                         onRename = {},
                         onExport = { capturedItems.add(it) },
+                        onPdfExport = {},
                         onDelete = {},
                         thumbnailCache = thumbnailCache,
                         thumbnailGenerator = thumbnailGenerator,
@@ -462,6 +480,7 @@ class LibraryScreenTest : BaseTest() {
                         onImport = {},
                         onRename = {},
                         onExport = {},
+                        onPdfExport = {},
                         onDelete = { capturedItems.add(it) },
                         thumbnailCache = thumbnailCache,
                         thumbnailGenerator = thumbnailGenerator,
@@ -476,6 +495,51 @@ class LibraryScreenTest : BaseTest() {
         composeTestRule.onNodeWithContentDescription("더보기").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("삭제").performClick()
+        composeTestRule.waitForIdle()
+
+        assertThat(capturedItems).containsExactly(item)
+    }
+
+    /**
+     * LS-PDF1 (DOCUNOTE-99 Stage 4): 카드 ⋮ → DropdownMenu "PDF로 내보내기" 클릭 →
+     * [LibraryScreenContent.onPdfExport] 콜백 1회 + 인자 = 클릭 대상 [LibraryItem].
+     *
+     * # 검증 범위
+     *
+     * SAF launcher / `exportToPdfUri` 호출은 [LibraryScreen] 의 책임 (Robolectric 의 SAF
+     * mock 한계로 단위 테스트 영역 외 — DOCUNOTE-141 통합 테스트 영역). 본 테스트는
+     * [LibraryItemCard] 의 메뉴 클릭이 [onPdfExport] 콜백으로 정확히 결선되었는지만 검증.
+     */
+    @Test
+    fun LS_PDF1_cardMenuPdfExportInvokesOnPdfExportWithItem() {
+        val item = makeItem(id = "pdf-target", displayName = "PDF Export 대상", modifiedAt = 100L)
+        val capturedItems = mutableListOf<LibraryItem>()
+
+        composeTestRule.setContent {
+            DocunoteTheme {
+                TabletViewport {
+                    LibraryScreenContent(
+                        items = listOf(item),
+                        onOpenEditor = {},
+                        onCreateDocument = {},
+                        onImport = {},
+                        onRename = {},
+                        onExport = {},
+                        onPdfExport = { capturedItems.add(it) },
+                        onDelete = {},
+                        thumbnailCache = thumbnailCache,
+                        thumbnailGenerator = thumbnailGenerator,
+                        documentRepository = documentRepository,
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithContentDescription("더보기").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("PDF로 내보내기").performClick()
         composeTestRule.waitForIdle()
 
         assertThat(capturedItems).containsExactly(item)

@@ -24,8 +24,8 @@ import java.util.UUID
  * ```kotlin
  * val section = Section(
  *     pageSettings = PageSettings(
- *         pageWidth = 11_906_000,  // A4 가로
- *         pageHeight = 16_838_000  // A4 세로
+ *         pageWidth = 7_560_000,   // A4 가로 (210mm) — ISO 216
+ *         pageHeight = 10_692_000  // A4 세로 (297mm) — ISO 216
  *     )
  * )
  * val paragraph = Paragraph()

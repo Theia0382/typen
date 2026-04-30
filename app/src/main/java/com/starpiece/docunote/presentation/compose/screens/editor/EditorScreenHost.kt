@@ -1,6 +1,10 @@
 package com.starpiece.docunote.presentation.compose.screens.editor
 
+import android.net.Uri
 import android.util.Log
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -12,6 +16,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -25,16 +30,20 @@ import com.starpiece.docunote.application.viewmodel.TextInputViewModel
 import com.starpiece.docunote.application.viewstate.SavingState
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.serializer.DocumentSerializer
+import com.starpiece.docunote.data.serializer.pdf.PdfFormat
 import com.starpiece.docunote.di.EDITOR_SCOPE_QUALIFIER
 import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.TextEditorEngineImpl
+import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.presentation.compose.editor.EditorScreen
+import com.starpiece.docunote.presentation.util.sanitizeForFileName
 import com.starpiece.docunote.presentation.view.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.context.GlobalContext
@@ -182,8 +191,10 @@ private fun EditorContent(
 ) {
     val context = LocalContext.current
     val activity = context as? MainActivity
+    val coroutineScope = rememberCoroutineScope()
 
     val koin = remember { GlobalContext.get() }
+    val pdfExporter: PdfExporter = remember { koin.get() }
 
     // 2. Koin custom scope 생성 — itemId 를 scope ID 로 사용
     val scopeId = remember(item.id) { "editor-${item.id}" }
@@ -262,7 +273,34 @@ private fun EditorContent(
     val documentState by documentManager.documentState.collectAsState()
     val saving = documentState.savingState is SavingState.Saving
 
-    // 9. Scaffold + EditorAppBar + EditorScreen (DOCUNOTE-138, Planning §2.5 / §2.6)
+    // 9. DOCUNOTE-99 Stage 4 — PDF Export launcher (Planning §3.7.4 / §12.5)
+    //
+    // Editor 는 메모리 [Document] 를 직접 사용 (자동 저장 미완료 변경사항도 PDF 에 반영).
+    // [LibraryRepository.exportToPdfUri] 우회 — itemId → loadDocument 경로를 거치면 디스크에
+    // 영속된 마지막 저장본만 출력되어 사용자 직관 (UX) 과 어긋난다.
+    //
+    // [PdfExporter.export] 는 예외 비전파 ([Result] 반환) 이지만 방어적으로 try/catch.
+    val pdfExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(PdfFormat.MIME_TYPE),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            val ok = try {
+                pdfExporter.export(document, uri).isSuccess
+            } catch (t: Throwable) {
+                Log.w(TAG, "PDF Export failed (Editor)", t)
+                false
+            }
+            Toast.makeText(
+                context,
+                if (ok) "PDF 내보내기 완료" else "PDF 내보내기 실패",
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    // 10. Scaffold + EditorAppBar + EditorScreen (DOCUNOTE-138 Planning §2.5 / §2.6,
+    //     DOCUNOTE-99 Stage 4 onPdfExport 결선)
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -270,6 +308,11 @@ private fun EditorContent(
                 displayName = currentDisplayName,
                 saving = saving,
                 onNavigateUp = onNavigateUp,
+                onPdfExport = {
+                    pdfExportLauncher.launch(
+                        "${sanitizeForFileName(currentDisplayName)}${PdfFormat.EXTENSION_WITH_DOT}",
+                    )
+                },
             )
         },
     ) { padding ->

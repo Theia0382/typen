@@ -21,6 +21,7 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
+import com.starpiece.docunote.domain.layout.model.PageInfo
 import com.starpiece.docunote.domain.layout.model.ParagraphInPage
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -131,12 +132,39 @@ class RenderingPipeline(
         private const val TAG = "RenderingPipeline"
     }
     /**
-     * 실제 화면 DPI (멤버 변수화)
+     * 실제 화면 DPI (멤버 변수화).
      *
      * Section 6.2 개선:
      * - DPI 계산을 한 번만 수행하여 성능 향상
      * - 모든 메서드에서 일관된 DPI 값 사용
      * - lazy 초기화로 PositionCalculator 접근 최소화
+     *
+     * # SSoT 의존성 (DOCUNOTE-99 Stage 8 좌표 버그 fix)
+     *
+     * 본 값은 [com.starpiece.docunote.domain.layout.PositionCalculatorImpl.getDPI] 에 lazy
+     * 의존합니다 — 외부 SSoT 의존이며 본 클래스에서 값을 자체 계산/하드코딩하지 않습니다.
+     *
+     * 매체별 SSoT 보장 책임:
+     * - **PDF**: [com.starpiece.docunote.data.export.PdfRenderingStackFactory] 가
+     *   `targetDPI = PDF_DPI = 72f` 를 단일 변수로 두고 PaintPool / PositionCalculator 등
+     *   모든 컴포넌트의 DPI 를 파생시킨다.
+     * - **화면**: `EditorCanvas` 가 디바이스 density (`displayMetrics.density`) 기반으로 결정
+     *   (자연 등식 `density × 160 = densityDpi`).
+     * - **썸네일**: [com.starpiece.docunote.data.library.thumbnail.ThumbnailRenderingStackFactory]
+     *   가 디바이스 density 기반으로 결정 (자연 등식 동일).
+     *
+     * # 좌표 버그 회귀 방지
+     *
+     * **하드코딩 금지**: 본 값을 직접 상수 (예: 72f, 160f) 로 변경하면 같은 스택의 PaintPool /
+     * TextRenderer / LayoutEngine / Renderer 의 DPI 와 분리되어 좌표계가 어긋납니다 (Stage 7
+     * 잔존 버그 root cause: PaintPool DPI=72f 와 actualDPI=160f 불일치 → 모든 위치가
+     * 160/72=2.222× 어긋남).
+     *
+     * **올바른 변경**: PdfRenderingStackFactory 의 `targetDPI` 단일 변수 (또는 다른 매체의 SSoT)
+     * 만 변경. 모든 컴포넌트의 DPI 가 자동 정합됩니다. PaintPool DPI 와 actualDPI 의 일치
+     * 검증은 RenderingStackFactory 책임 (각 매체별).
+     *
+     * @see DOCUNOTE-146 Layout Module SSoT 통합 시 PositionCalculator.getDPI 하드코딩 제거 예정
      */
     private val actualDPI: Float by lazy {
         (positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI()
@@ -320,7 +348,116 @@ class RenderingPipeline(
     }
 
     /**
+     * 단일 페이지를 그리는 진입점 (DOCUNOTE-99 Stage 7, D1 Option B + D2 + D4).
+     *
+     * # 책임
+     *
+     * 주어진 [pageInfo] 가 가리키는 1 페이지를 [canvas] 의 (0, 0)..(pageWidthPx, pageHeightPx)
+     * 영역에 그린다. PDF / 단일 페이지 미리보기 / 페이지 단위 인쇄 등 "출력 단위 = 1 페이지" 인
+     * 경로 전용 진입점이다.
+     *
+     * multi-page document 를 한 캔버스에 길게 그리는 의도라면 [renderDocumentOnly] 또는
+     * [renderDocumentOnlyWithTransform] 를 사용한다 (화면 / Thumbnail 경로).
+     *
+     * # 동작 (wrapper 패턴 — KISS)
+     *
+     * 1. `canvas.save()`
+     * 2. `canvas.clipRect(0, 0, pageWidthPx, pageHeightPx)` — 페이지 경계 안전망 (D2, R5)
+     * 3. `canvas.translate(0, -pageOffsetYPx)` — 절대 document 좌표 → 캔버스 페이지 시작점 (0,0)
+     * 4. [renderDocumentOnly] 위임 (multi-page 그리기 → translate + clipRect 로 자연 잘림)
+     * 5. `canvas.restore()`
+     *
+     * 주의 — `translate` 는 `clipRect` **이후**에 호출되어야 한다. 그렇지 않으면 clipRect 의
+     * 인자 (0, 0, pageWidthPx, pageHeightPx) 가 캔버스 좌표계 기준이라 translate 후의 좌표계와
+     * 의미가 일치하지 않는다. 본 메서드의 순서는 검증된 순서이다.
+     *
+     * # 좌표 단위
+     *
+     * - 모든 px 인자는 [actualDPI] 에 의해 결정 (= [PaintPool] 의 DPI 와 동일).
+     * - PDF 모드에서는 [com.starpiece.docunote.data.export.PdfRenderingStackFactory.PDF_DPI] = 72f
+     *   이므로 px == point.
+     * - Thumbnail / 화면 모드에서는 px == 디바이스 픽셀.
+     *
+     * # 페이지 컬링 (현재 미구현 — KISS / YAGNI)
+     *
+     * 본 wrapper 는 매번 document 전체를 그리고 clipRect 로 잘라낸다. 페이지 외 콘텐츠는
+     * Canvas 가 자동 스킵하므로 정확성은 보장되며, 큰 문서에서의 N×M 비효율은 후속 이슈
+     * (시각 회귀 자동화 동반) 로 분리한다.
+     *
+     * # 출력 전용 — selection / composingText 미사용
+     *
+     * 향후 페이지 단위 화면 미리보기에서 selection 노출이 필요하면 default 인자 추가로 OCP
+     * 확장 가능. 현 단계 YAGNI.
+     *
+     * @param canvas 렌더링 대상 (px / pt 단위)
+     * @param document 그릴 문서
+     * @param pageIndex 0-based page index (검증 / 로깅 용도)
+     * @param pageInfo 해당 페이지의 [PageInfo] (절대 EMU 좌표 + 페이지 크기 SSoT)
+     * @param getParagraphBounds Paragraph EMU 좌표 조회 ([com.starpiece.docunote.domain.layout.LayoutEngine] 위임)
+     */
+    fun renderPage(
+        canvas: Canvas,
+        document: Document,
+        pageIndex: Int,
+        pageInfo: PageInfo,
+        getParagraphBounds: (Paragraph) -> RectEMU
+    ) {
+        val firstSection = document.sections.firstOrNull() ?: run {
+            Log.w(TAG, "renderPage(idx=$pageIndex) - skipped: document has no sections")
+            return
+        }
+        val pageWidthPx = CoordinateSystem.emuToPixel(firstSection.pageSettings.pageWidth, actualDPI)
+        val pageHeightPx = CoordinateSystem.emuToPixel(pageInfo.pageHeight, actualDPI)
+        val pageOffsetYPx = CoordinateSystem.emuToPixel(pageInfo.pageOffsetY, actualDPI)
+
+        Log.d(
+            TAG,
+            "renderPage(idx=$pageIndex, offsetY=${pageInfo.pageOffsetY}emu/${pageOffsetYPx}px, size=${pageWidthPx}x${pageHeightPx}px)"
+        )
+
+        canvas.save()
+        try {
+            // D2 / R5 — 페이지 경계 안전망 (손글씨/도형이 페이지 경계를 가로지를 때 다음 PDF page 누출 방지).
+            // clipRect 는 translate 전 (캔버스 좌표계 기준 0..pageHeightPx) 에 적용한다.
+            canvas.clipRect(0f, 0f, pageWidthPx, pageHeightPx)
+            // 절대 document 좌표 → 캔버스 페이지 시작점 (0,0).
+            // multi-page renderDocumentOnly 가 page N 의 콘텐츠를 절대 좌표 (pageOffsetYPx..) 에
+            // 그릴 것이므로, 미리 translate(0, -pageOffsetYPx) 로 캔버스 좌표계를 page N 시작점으로 옮긴다.
+            canvas.translate(0f, -pageOffsetYPx)
+            // multi-page 단일 캔버스 그리기에 위임 (clipRect 가 다른 페이지 콘텐츠를 자동 잘라냄).
+            renderDocumentOnly(
+                canvas = canvas,
+                document = document,
+                getParagraphBounds = getParagraphBounds,
+            )
+        } finally {
+            canvas.restore()
+        }
+    }
+
+    /**
      * Document 텍스트만 렌더링 (커서 제외)
+     *
+     * # 책임 — multi-page 단일 캔버스 그리기 (DOCUNOTE-99 Stage 7, D4)
+     *
+     * 본 메서드는 **document 전체를 단일 캔버스에 절대 EMU 좌표로** 그린다.
+     * 즉 page N 의 콘텐츠는 캔버스의 (pageOffsetYPx..pageOffsetYPx + pageHeightPx) 영역에
+     * 그려진다. 캔버스의 (0..pageHeightPx) 영역에는 첫 페이지만 표시된다.
+     *
+     * # 사용처
+     *
+     * - **화면 (TextLayer)**: [renderDocumentOnlyWithTransform] 의 위임 — viewport scroll 표현.
+     *   화면은 단일 Compose Canvas + `canvas.translate(-offsetY)` 로 multi-page 를 한 화면에 보여줌.
+     * - **Thumbnail (CanvasThumbnailGenerator)**: 첫 페이지만 비트맵에 들어가도록 의도된 단일 페이지 사용.
+     *
+     * # 사용 금지 — PDF / 단일 페이지 출력 (DOCUNOTE-99 Stage 7)
+     *
+     * **PDF / 단일 페이지 미리보기 / 페이지 단위 인쇄 등 "출력 단위 = 1 페이지" 인 경로에서는
+     * [renderPage] 를 사용한다.** 본 메서드를 PDF Canvas 에 직접 호출하면 page N 의 콘텐츠가
+     * 캔버스 0..pageHeightPx 영역 밖에 그려져 PDF page 영역 밖으로 잘려 사라진다 (DOCUNOTE-99
+     * 버그 보고 RCA — 모든 PDF page 가 첫 페이지 콘텐츠와 동일).
+     *
+     * # 설계 이력
      *
      * 하이브리드 패턴 (Phase 1.5):
      * - Document의 영속적 콘텐츠만 렌더링

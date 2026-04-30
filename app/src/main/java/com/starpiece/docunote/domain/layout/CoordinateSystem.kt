@@ -57,16 +57,16 @@ object CoordinateSystem {
      *
      * **CoordinateValidator 통합 (Stage 3)**:
      * - pixel 검증: NaN, Infinite, 범위 초과 거부
-     * - DPI 검증: NaN, Infinite, 유효 범위(100~800) 검증
+     * - DPI 검증: NaN, Infinite, 유효 범위(72~800) 검증 (DOCUNOTE-99 Stage 6: PDF 표준 72 허용)
      * - DOCUNOTE-19 버그(DPI=0) 방지
      *
      * @param pixel 픽셀 값 (Float)
-     * @param dpi 화면 DPI (일반적으로 160~640)
+     * @param dpi 화면 DPI (일반적으로 160~640) 또는 PDF 표준 DPI (72)
      * @return EMU 값 (Int)
      * @throws IllegalArgumentException 다음의 경우 예외 발생:
      * - pixel이 NaN 또는 Infinite인 경우
      * - pixel이 MAX_SCREEN_DIMENSION을 초과하는 경우 (DEBUG 빌드만)
-     * - dpi가 NaN, Infinite이거나 유효 범위(100~800) 밖인 경우
+     * - dpi가 NaN, Infinite이거나 유효 범위(72~800) 밖인 경우
      *
      * @see CoordinateValidator.requireValidScreenCoordinate
      * @see CoordinateValidator.requireValidDPI

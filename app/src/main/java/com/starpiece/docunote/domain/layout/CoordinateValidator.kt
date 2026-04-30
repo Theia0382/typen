@@ -80,17 +80,26 @@ internal object CoordinateValidator {
     /**
      * DPI 최소값
      *
-     * 화면 밀도(Dots Per Inch)의 최소 허용값입니다.
+     * Dots Per Inch 의 최소 허용값입니다.
      *
      * **근거**:
-     * - 실무 범위: 120 DPI (구형 태블릿)
-     * - 안전 최소값: 100 DPI
+     * - PDF 표준 (ISO 32000-1 / 32000-2): 1 point = 1/72 inch → 72 DPI
+     *   ([com.starpiece.docunote.data.export.PdfRenderingStackFactory.PDF_DPI])
+     * - 실무 범위 (화면 디스플레이): 120 DPI (구형 태블릿) ~ 640 DPI (프리미엄)
+     * - 안전 최소값: 72 DPI (PDF 표준 + DOCUNOTE-19 DPI=0 방어 유지)
      *
-     * **의미**: 100 DPI 미만의 화면 밀도는 비정상적인 값으로 간주합니다.
+     * **의미**: 72 DPI 미만의 DPI 는 비정상적인 값으로 간주합니다. PDF Export 경로
+     * (DOCUNOTE-99) 와 화면 렌더링 경로 모두 단일 검증 경계를 공유합니다.
+     *
+     * **DOCUNOTE-99 Stage 6 (Hotfix)**:
+     * 기존 100f 였던 값을 72f 로 완화. PDF 표준 DPI=72f 를 [requireValidDPI] 가 거부하던
+     * 회귀를 해소합니다. 화면 디스플레이 DPI 는 항상 100 DPI 이상이므로 화면 경로에는
+     * 영향 없음 (안전 마진 유지). DOCUNOTE-19 가 방어한 DPI=0 은 여전히 거부됩니다.
      *
      * @see requireValidDPI
+     * @see com.starpiece.docunote.data.export.PdfRenderingStackFactory.PDF_DPI
      */
-    const val MIN_DPI: Float = 100f
+    const val MIN_DPI: Float = 72f
 
     /**
      * DPI 최대값
@@ -219,7 +228,7 @@ internal object CoordinateValidator {
      * **검증 항목**:
      * - ✅ NaN 거부 (항상)
      * - ✅ Infinite 거부 (항상)
-     * - ✅ MIN_DPI (100) 미만 거부 (항상)
+     * - ✅ MIN_DPI (72) 미만 거부 (항상) — DOCUNOTE-99 Stage 6 Hotfix (PDF 표준 허용)
      * - ✅ MAX_DPI (800) 초과 거부 (항상)
      *
      * **DOCUNOTE-19 버그 사례**: DPI가 0이 되어 pixelToEMU() 계산 시 Infinity 발생.
@@ -230,7 +239,7 @@ internal object CoordinateValidator {
      * @param dpi 검증할 DPI 값
      * @param name 파라미터 이름 (에러 메시지용)
      * @return 검증된 DPI 값 (입력과 동일)
-     * @throws IllegalArgumentException dpi가 NaN, Infinite이거나 유효 범위(100~800) 밖인 경우
+     * @throws IllegalArgumentException dpi가 NaN, Infinite이거나 유효 범위(72~800) 밖인 경우
      *
      * @see MIN_DPI
      * @see MAX_DPI
@@ -242,7 +251,7 @@ internal object CoordinateValidator {
      * fun pixelToEMU(pixel: Float, dpi: Float): Int {
      *     CoordinateValidator.requireValidScreenCoordinate(pixel, "pixel")
      *     val validDpi = CoordinateValidator.requireValidDPI(dpi)
-     *     // 이제 dpi는 100~800 범위임이 보장됨
+     *     // 이제 dpi는 72~800 범위임이 보장됨
      *     val emuPerPixel = EMU_PER_INCH / validDpi
      *     return (pixel * emuPerPixel).toInt()
      * }
