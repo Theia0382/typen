@@ -44,13 +44,24 @@ class BackgroundRenderer(
         private const val TAG = "BackgroundRenderer"
 
         // ─────────────────────────────────────────────────────────────────────
-        // 페이지 배경 렌더링 SSoT (DOCUNOTE-146 Stage 6)
+        // 페이지 배경 렌더링 SSoT (DOCUNOTE-146 Stage 6 도입, Stage 8 KDoc 보강)
         //
         // BackgroundRenderer 본문과 외부 (RenderingPipeline 의 fallback 로직 등)
         // 에서 동일한 시각 결과를 보장하기 위한 단일 진실 공급원.
         //
-        // 외부에서 동일 색상/치수 값이 필요하면 본 const 를 참조하고,
-        // **직접 hex 리터럴 / magic number 사용 금지** (DRY).
+        // # 정책
+        //
+        // - **하드코딩 금지**: 직접 hex 리터럴 ("#CCCCCC" 등) / magic number (4f, 8f 등)
+        //   사용 시 Code Review 차단. 본 const 를 통해서만 참조.
+        // - **단일 변경점**: 색상 / 치수 변경 시 본 companion 1 곳만 수정.
+        // - **변경 시 영향**: 화면 (Editor) 페이지 배경 + 썸네일 (Library) 배경 +
+        //   PDF Export 페이지 배경 시각 결과 모두 영향.
+        //
+        // # 호출처
+        //
+        // - [BackgroundRenderer] 본문 (Paint 초기화 / 렌더링)
+        // - [com.starpiece.docunote.presentation.rendering.RenderingPipeline] fallback 분기
+        //   (SHADOW_COLOR_HEX / BORDER_COLOR_HEX 참조)
         // ─────────────────────────────────────────────────────────────────────
 
         /**

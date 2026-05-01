@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.document.model
 
+import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.layout.model.PageSizePreset
 import kotlinx.serialization.SerialName
@@ -372,19 +373,22 @@ data class PageSettings(
         /**
          * EMU <-> mm 변환 계수: 1mm = 36,000 EMU
          *
-         * # SSoT 정책 (DOCUNOTE-146)
+         * # SSoT 정책 (DOCUNOTE-146 Stage 8)
          *
-         * [com.starpiece.docunote.domain.layout.CoordinateSystem.EMU_PER_CM] (= 360,000) `/ 10`
-         * 산출값을 미러링한다. UI 변환 함수 ([emuToMm], [mmToEmu]) 응집을 위해 PageSettings
-         * companion 에 보존하되, 향후 Stage 7 에서 `CoordinateSystem.EMU_PER_MM` 신규 도입 시
-         * 그 값을 위임받는 방향으로 정리될 예정이다.
+         * [com.starpiece.docunote.domain.layout.CoordinateSystem.EMU_PER_MM] 를 직접 위임한다.
+         * Stage 8 에서 EMU SSoT 통합 일환으로, 본 const 는 자체 magic 36_000 을 보유하지 않고
+         * [CoordinateSystem.EMU_PER_MM] 의 값을 컴파일 타임 const 위임 받아 사용한다.
          *
-         * **단일 변경점**: `CoordinateSystem.EMU_PER_CM` 변경 시 본 const 도 동시 보정 필수.
-         * sync 보장은 단위 테스트로 강제.
+         * **단일 변경점**: ISO/IEC 29500 EMU 표준이 변경되면 [CoordinateSystem.EMU_PER_CM]
+         * (= 360_000) 만 수정하면 본 const 도 자동 sync 된다 ([CoordinateSystem.EMU_PER_MM]
+         * 가 `EMU_PER_CM / 10` 로 산출되므로).
          *
-         * @see com.starpiece.docunote.domain.layout.CoordinateSystem.EMU_PER_CM
+         * **하드코딩 금지**: `36_000` 또는 `36000` 직접 사용 금지. 본 const 또는
+         * [CoordinateSystem.EMU_PER_MM] 를 통해서만 참조.
+         *
+         * @see com.starpiece.docunote.domain.layout.CoordinateSystem.EMU_PER_MM
          */
-        const val EMU_PER_MM = 36_000  // = CoordinateSystem.EMU_PER_CM / 10
+        const val EMU_PER_MM: Int = CoordinateSystem.EMU_PER_MM
 
         /**
          * EMU를 mm로 변환 (UI 표시용)
