@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.rendering.LiveStrokeState
 
@@ -79,11 +80,15 @@ fun InkLayer(
     modifier: Modifier = Modifier
 ) {
     // DPI 계산 (지우개 반경 렌더링용)
-    val dpi = LocalDensity.current.density * 160f
+    // DOCUNOTE-146 Stage 7: DpiConstants.densityToDpi SSoT 위임 (등식 #8)
+    val density = LocalDensity.current.density
+    val dpi = DpiConstants.densityToDpi(density)
 
     // 지우개 반경 (Points → Pixel 변환)
-    val eraserRadiusPx = remember(currentPenConfig.baseWidth, dpi) {
-        currentPenConfig.baseWidth / 2f * dpi / 160f
+    // DOCUNOTE-146 Stage 7: 등식 #9 의미 명료화 — `dpi / 160f` = `density` 의 우회 표현이었음.
+    // `baseWidth` (dp 단위) × density = px 로 직접 변환하여 의도 자명.
+    val eraserRadiusPx = remember(currentPenConfig.baseWidth, density) {
+        currentPenConfig.baseWidth / 2f * density
     }
 
     Box(modifier = modifier.fillMaxSize()) {

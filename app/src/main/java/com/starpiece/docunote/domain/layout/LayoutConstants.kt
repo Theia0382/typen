@@ -59,4 +59,35 @@ object LayoutConstants {
      * **단위**: Points (pt)
      */
     const val DEFAULT_FONT_SIZE_PT = 14.0f
+
+    /**
+     * 텍스트 라인 baseline 위치 비율 (라인 높이 대비)
+     *
+     * Paragraph 라인 높이의 80% 위치에 baseline 을 배치합니다. typography 의 cap-height /
+     * x-height / descender 비율을 단순화한 근사값으로, 대부분의 라틴/한글 글꼴에서 자연스러운
+     * baseline 위치를 제공합니다.
+     *
+     * # SSoT 정책 (DOCUNOTE-146 Stage 7, UDQ-2)
+     *
+     * 본 상수는 이전에 [LayoutEngineImpl.createSingleLineLayout] 내부에 `0.8` magic literal 로
+     * 하드코딩되어 있었으며 (Investigation §2.7), Stage 7 에서 LayoutConstants 모범 SSoT 패턴을
+     * 적용하여 본 위치로 이관되었습니다.
+     *
+     * **사용 위치**:
+     * - LayoutEngineImpl.kt#createSingleLineLayout
+     *
+     * **변경 시 영향**:
+     * - 모든 텍스트 라인의 baseline Y 좌표 변동 → 글리프 vertical offset 시각 변화
+     * - 변경 시 시각 회귀 매트릭스 재실행 필요
+     *
+     * **하드코딩 금지**:
+     * - `* 0.8` 직접 사용 금지. 본 상수를 통해서만 참조.
+     *
+     * **단일 변경점**: 값 변경 시 본 위치 1 곳만 수정.
+     *
+     * **단위**: dimensionless ratio (0.0 ~ 1.0)
+     *
+     * @see com.starpiece.docunote.domain.layout.LayoutEngineImpl
+     */
+    const val BASELINE_OFFSET_RATIO: Double = 0.8
 }

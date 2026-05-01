@@ -57,6 +57,7 @@ import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuItem
 import com.starpiece.docunote.domain.layout.ViewportState
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
@@ -182,7 +183,8 @@ fun EditorCanvas(
     // Stage 51: PaintPool 생성 (ComposingTextLayer와 Document TextLayer의 SSoT)
     // DOCUNOTE-142 Stage 3: FontResolver 를 Koin 에서 주입 (앱 내장 폰트 + fallback chain)
     val context = LocalContext.current
-    val dpi = remember { context.resources.displayMetrics.density * 160f }
+    // DOCUNOTE-146 Stage 7: DpiConstants.densityToDpi SSoT 위임
+    val dpi = remember { DpiConstants.densityToDpi(context.resources.displayMetrics.density) }
     val fontResolver = org.koin.compose.koinInject<com.starpiece.docunote.presentation.layout.FontResolver>()
     val paintPool = remember(dpi, fontResolver) {
         com.starpiece.docunote.presentation.layout.PaintPool(dpi, fontResolver)

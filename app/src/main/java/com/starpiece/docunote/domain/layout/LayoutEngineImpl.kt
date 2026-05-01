@@ -804,7 +804,8 @@ class LayoutEngineImpl(
                 widthEMU = widthEMU
             )
         }
-        val baselineOffset = (height * 0.8).toInt()
+        // DOCUNOTE-146 Stage 7 (UDQ-2): magic 0.8 을 LayoutConstants.BASELINE_OFFSET_RATIO 로 위임
+        val baselineOffset = (height * LayoutConstants.BASELINE_OFFSET_RATIO).toInt()
         return ParagraphLineLayout(
             paragraphId = paragraph.id,
             lines = listOf(
