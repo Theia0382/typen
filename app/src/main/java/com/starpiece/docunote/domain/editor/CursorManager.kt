@@ -4,7 +4,6 @@ import com.starpiece.docunote.domain.editor.model.CursorPosition
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -143,15 +142,37 @@ class CursorManager {
      *
      * MVP 간소화:
      * - Paragraph 시작점에 커서 표시
-     * - 2px 너비, Paragraph 높이
+     * - [CURSOR_WIDTH_PX] (px) 너비, Paragraph 높이 (EMU → pixel)
      *
      * Phase 2 개선:
      * - Run 및 offset 정밀도 지원
      * - 정확한 문자 위치에 커서 표시
      *
-     * @param positionCalculator 좌표 변환기
+     * # DOCUNOTE-146 Stage 3 — 단위 혼용 버그 fix
+     *
+     * 본 메서드는 Stage 3 이전 다음 단위 혼용 버그를 가지고 있었습니다:
+     * - `screenDensity` (1.0~4.0, dimensionless density factor) 값을
+     *   `CoordinateSystem.emuToPixel(emu, dpi: Float)` 의 `dpi` 인자로 직접 전달
+     * - `requireValidDPI(MIN_DPI=72)` 검증 실패로 IllegalArgumentException 가능
+     * - `else { 320f }` magic fallback (xhdpi 의 densityDpi 값으로 단위 일치는 우연)
+     *
+     * Stage 3 fix:
+     * - `(positionCalculator as? PositionCalculatorImpl)?.screenDensity` cast 제거
+     * - [PositionCalculator.getDPI] 인터페이스 직접 호출 (DIP 충실, default impl 이 fallback 보장)
+     * - 320f magic fallback 제거 (default impl `CoordinateSystem.DEFAULT_DPI = 160f` 가 SSoT 기반 fallback)
+     * - `2f` cursor width → [CURSOR_WIDTH_PX] companion const (디자인 시스템 SSoT)
+     *
+     * 단위 명세:
+     * - `paragraphBounds.{left, top, height}` — EMU
+     * - `dpi` — DPI (72~800, dots per inch)
+     * - `screenCoord.{x, y}`, `cursorHeight`, `CURSOR_WIDTH_PX` — pixel
+     *
+     * @param positionCalculator 좌표 변환기 (DIP — 인터페이스 의존, [PositionCalculator.getDPI] 활용)
      * @param layoutEngine 레이아웃 엔진
      * @return 커서 표시 위치 (화면 좌표) 또는 null (커서 위치 미설정 시)
+     *
+     * @see PositionCalculator.getDPI
+     * @see CoordinateSystem.emuToPixel
      */
     fun getCursorRect(
         positionCalculator: PositionCalculator,
@@ -159,7 +180,7 @@ class CursorManager {
     ): Rectangle2D? {
         val pos = cursorPosition ?: return null
 
-        // 1. Paragraph 경계 가져오기
+        // 1. Paragraph 경계 가져오기 (EMU)
         val paragraphBounds = layoutEngine.getParagraphBounds(pos.paragraph)
 
         // 2. MVP: Paragraph 시작점에 커서 표시
@@ -170,21 +191,19 @@ class CursorManager {
         // 3. EMU → 화면 픽셀 변환
         val screenCoord = positionCalculator.documentToScreenPixel(cursorX_EMU, cursorY_EMU)
 
-        // 4. 커서 사각형 반환 (2px 너비, Paragraph 높이)
-        val screenDensity = if (positionCalculator is PositionCalculatorImpl) {
-            positionCalculator.screenDensity
-        } else {
-            320f // 기본값
-        }
+        // 4. 커서 사각형 반환 (CURSOR_WIDTH_PX 너비, Paragraph 높이 EMU → pixel)
+        //    DOCUNOTE-146 Stage 3: getDPI() 인터페이스 사용 (cast + screenDensity↔dpi 단위 혼용 fix).
+        //    PositionCalculator default impl 이 CoordinateSystem.DEFAULT_DPI fallback 보장.
+        val dpi = positionCalculator.getDPI()
         val cursorHeight = CoordinateSystem.emuToPixel(
             paragraphBounds.height,
-            screenDensity
+            dpi
         )
 
         return Rectangle2D(
             screenCoord.x,
             screenCoord.y,
-            screenCoord.x + 2f, // 2px 너비
+            screenCoord.x + CURSOR_WIDTH_PX,
             screenCoord.y + cursorHeight
         )
     }
@@ -218,5 +237,21 @@ class CursorManager {
     fun release() {
         stopBlinking()
         renderCallback = null
+    }
+
+    companion object {
+        /**
+         * 커서 너비 (px)
+         *
+         * 텍스트 편집 커서의 시각 디자인 너비. 디자인 시스템 변경 시 본 값만 조정합니다.
+         *
+         * # DOCUNOTE-146 Stage 3
+         *
+         * 본 상수는 Stage 3 이전 [getCursorRect] 본문에 직접 매직 리터럴 (`2f`) 로 하드코딩되어
+         * 있던 값을 SSoT 로 분리한 것입니다. 본 값은 px 단위이며, EMU 가 아님에 주의.
+         *
+         * 단위: pixel (px)
+         */
+        const val CURSOR_WIDTH_PX: Float = 2f
     }
 }
