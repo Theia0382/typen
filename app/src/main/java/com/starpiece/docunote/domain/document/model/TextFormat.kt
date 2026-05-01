@@ -172,12 +172,12 @@ enum class TextAlignment {
  */
 @Serializable
 data class PageSettings(
-    val pageWidth: Int = 7_560_000, // A4 가로 (210mm) — ISO 216 (DOCUNOTE-99)
-    val pageHeight: Int = 10_692_000, // A4 세로 (297mm) — ISO 216 (DOCUNOTE-99)
-    val marginTop: Int = 1_440_000, // 40mm
-    val marginBottom: Int = 1_440_000, // 40mm
-    val marginLeft: Int = 1_440_000, // 40mm
-    val marginRight: Int = 1_440_000, // 40mm
+    val pageWidth: Int = DEFAULT_PAGE_WIDTH,        // A4 가로 (210mm) — DOCUNOTE-146 Stage 5 (D8) SSoT 위임
+    val pageHeight: Int = DEFAULT_PAGE_HEIGHT,      // A4 세로 (297mm) — DOCUNOTE-146 Stage 5 (D8) SSoT 위임
+    val marginTop: Int = DEFAULT_MARGIN,            // 40mm — DOCUNOTE-146 Stage 5 (D8) SSoT 위임
+    val marginBottom: Int = DEFAULT_MARGIN,         // 40mm — DOCUNOTE-146 Stage 5 (D8) SSoT 위임
+    val marginLeft: Int = DEFAULT_MARGIN,           // 40mm — DOCUNOTE-146 Stage 5 (D8) SSoT 위임
+    val marginRight: Int = DEFAULT_MARGIN,          // 40mm — DOCUNOTE-146 Stage 5 (D8) SSoT 위임
     val orientation: PageOrientation = PageOrientation.PORTRAIT,
     val preset: PageSizePreset = PageSizePreset.A4,
     val marginPreset: MarginPreset = MarginPreset.NORMAL
@@ -317,6 +317,46 @@ data class PageSettings(
     }
 
     companion object {
+        /**
+         * 기본 페이지 너비 (EMU) — A4 (210mm)
+         *
+         * # SSoT 정책 (DOCUNOTE-146 Stage 5, D8)
+         *
+         * [com.starpiece.docunote.domain.layout.model.PageSizePreset.A4] 의 `widthEMU` 와
+         * 동일 값 (`7_560_000`) 을 미러링한다. enum entry 의 property 는 compile-time const 가
+         * 아니어서 data class default value 로 직접 사용 불가하므로, 본 const 가 그 값을
+         * 미러링하여 default value 표현을 가능하게 한다.
+         *
+         * **단일 변경점**: `PageSizePreset.A4.widthEMU` 보정 시 본 const 도 동시 보정 필수.
+         * 두 위치 sync 보장은 단위 테스트 (`PageSettingsCompanionTest`) 로 강제한다.
+         *
+         * @see com.starpiece.docunote.domain.layout.model.PageSizePreset.A4
+         */
+        const val DEFAULT_PAGE_WIDTH: Int = 7_560_000  // = PageSizePreset.A4.widthEMU
+
+        /**
+         * 기본 페이지 높이 (EMU) — A4 (297mm)
+         *
+         * [com.starpiece.docunote.domain.layout.model.PageSizePreset.A4] 의 `heightEMU` 미러링.
+         * 단일 변경점 정책은 [DEFAULT_PAGE_WIDTH] 와 동일.
+         *
+         * @see com.starpiece.docunote.domain.layout.model.PageSizePreset.A4
+         */
+        const val DEFAULT_PAGE_HEIGHT: Int = 10_692_000  // = PageSizePreset.A4.heightEMU
+
+        /**
+         * 기본 여백 (EMU) — 40mm (사방)
+         *
+         * [com.starpiece.docunote.domain.layout.model.MarginPreset.NORMAL] 의 `topEMU` /
+         * `bottomEMU` / `leftEMU` / `rightEMU` (모두 동일 값 `1_440_000`) 미러링.
+         *
+         * **단일 변경점**: `MarginPreset.NORMAL` 보정 시 본 const 도 동시 보정 필수.
+         * sync 보장은 단위 테스트로 강제.
+         *
+         * @see com.starpiece.docunote.domain.layout.model.MarginPreset.NORMAL
+         */
+        const val DEFAULT_MARGIN: Int = 1_440_000  // = MarginPreset.NORMAL.topEMU (40mm)
+
         /** 여백 최소값: 0mm (EMU) */
         const val MIN_MARGIN_EMU = 0
 
@@ -329,8 +369,22 @@ data class PageSettings(
         /** 사용자 정의 용지 최대 크기: 1000mm = 36,000,000 EMU */
         const val MAX_PAGE_SIZE_EMU = 36_000_000
 
-        /** EMU <-> mm 변환 계수: 1mm = 36,000 EMU */
-        const val EMU_PER_MM = 36_000
+        /**
+         * EMU <-> mm 변환 계수: 1mm = 36,000 EMU
+         *
+         * # SSoT 정책 (DOCUNOTE-146)
+         *
+         * [com.starpiece.docunote.domain.layout.CoordinateSystem.EMU_PER_CM] (= 360,000) `/ 10`
+         * 산출값을 미러링한다. UI 변환 함수 ([emuToMm], [mmToEmu]) 응집을 위해 PageSettings
+         * companion 에 보존하되, 향후 Stage 7 에서 `CoordinateSystem.EMU_PER_MM` 신규 도입 시
+         * 그 값을 위임받는 방향으로 정리될 예정이다.
+         *
+         * **단일 변경점**: `CoordinateSystem.EMU_PER_CM` 변경 시 본 const 도 동시 보정 필수.
+         * sync 보장은 단위 테스트로 강제.
+         *
+         * @see com.starpiece.docunote.domain.layout.CoordinateSystem.EMU_PER_CM
+         */
+        const val EMU_PER_MM = 36_000  // = CoordinateSystem.EMU_PER_CM / 10
 
         /**
          * EMU를 mm로 변환 (UI 표시용)

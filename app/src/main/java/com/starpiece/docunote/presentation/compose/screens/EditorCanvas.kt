@@ -242,15 +242,13 @@ fun EditorCanvas(
     // DOCUNOTE-112 DRY: ViewportState 캐싱 (여러 콜백에서 동일한 임시 객체 반복 생성 방지)
     // DOCUNOTE-146 Stage 2: PositionCalculator.getDPI() 인터페이스 활용 (cast + magic 동시 제거)
     // default impl 이 fallback 보장 — 별도 `?: 160f` 불필요.
+    // DOCUNOTE-146 Stage 5 (D6): ViewportState.dummy(dpi) companion 헬퍼로 magic 9144000f / 13716000f 제거
+    //   → hitTest placeholder 의도 명시 + SSoT 단일 변경점 정책 준수.
     val viewportDpi = remember(editorDependencies.positionCalculator) {
         editorDependencies.positionCalculator.getDPI()
     }
     val cachedViewportState = remember(viewportDpi) {
-        val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
-        ViewportState(
-            viewport = tempRect,
-            dpi = viewportDpi
-        )
+        ViewportState.dummy(viewportDpi)
     }
 
     // Stage 28: Density 계산 (픽셀 → DP 변환용)

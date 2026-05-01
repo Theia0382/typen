@@ -136,4 +136,67 @@ data class ViewportState(
     fun hasTransform(): Boolean {
         return scale != TransformState.DEFAULT_SCALE || offsetX != 0f || offsetY != 0f
     }
+
+    companion object {
+        /**
+         * Dummy viewport 너비 (EMU) — 10 inch placeholder
+         *
+         * `CoordinateSystem.EMU_PER_INCH * 10 = 914,400 * 10 = 9,144,000` 을 미러링.
+         * compile-time const 제약상 직접 산술이 불가하여 literal 로 표현하되, KDoc 에
+         * 산출 공식을 명시하여 SSoT 추적성을 확보한다.
+         */
+        private const val DUMMY_VIEWPORT_WIDTH_EMU: Float = 9_144_000f      // 10 inch
+        /**
+         * Dummy viewport 높이 (EMU) — 15 inch placeholder
+         *
+         * `CoordinateSystem.EMU_PER_INCH * 15 = 914,400 * 15 = 13,716,000` 을 미러링.
+         */
+        private const val DUMMY_VIEWPORT_HEIGHT_EMU: Float = 13_716_000f    // 15 inch
+
+        /**
+         * `hitTest()` 등 viewport rect 미사용 메서드 호출 시 placeholder ViewportState
+         *
+         * # 도입 배경 (DOCUNOTE-146 Stage 5, D6)
+         *
+         * 이전에는 `EditorCanvas.kt` 에서 `Rectangle2D(0f, 0f, 9144000f, 13716000f)` 를
+         * 직접 생성하여 dummy ViewportState 를 만들었으나, 매직 넘버 (10 × 15 inch EMU)
+         * 의 의도가 명확하지 않았다. 본 헬퍼는 의도를 명시 ("hitTest placeholder") 하고
+         * 재사용 가능한 dummy ViewportState 를 제공한다.
+         *
+         * # 의미
+         *
+         * - viewport: 10 inch × 15 inch EMU placeholder
+         *   ([com.starpiece.docunote.domain.layout.PositionCalculator.hitTest] 가 viewport rect 를 사용하지 않으므로
+         *   비어있지 않은 임의 사각형이면 OK — `init` 검증 통과 목적)
+         * - dpi: 호출자가 명시 (보통 `PositionCalculator.getDPI()` 결과)
+         *
+         * # 사용 예
+         *
+         * ```kotlin
+         * val viewportState = ViewportState.dummy(positionCalculator.getDPI())
+         * val result = positionCalculator.hitTest(touchX, touchY, viewportState)
+         * ```
+         *
+         * # 정책 (단일 변경점)
+         *
+         * 본 헬퍼는 `hitTest` 의 viewport 인자가 의미적으로 미사용일 때만 사용한다.
+         * 실제 viewport 가 필요한 경우 (예: 렌더링 / 가시 영역 판정) 정상 ViewportState 생성 필수.
+         * placeholder 차원 변경은 본 companion 단일 위치만 수정하면 된다.
+         *
+         * @param dpi 화면 DPI (기본값: [DpiConstants.DEFAULT_DENSITY_DPI])
+         * @return 10 × 15 inch EMU placeholder viewport + 명시된 DPI 의 ViewportState
+         *
+         * @see com.starpiece.docunote.domain.layout.DpiConstants.DEFAULT_DENSITY_DPI
+         * @see com.starpiece.docunote.domain.layout.CoordinateSystem.EMU_PER_INCH
+         */
+        fun dummy(dpi: Float = DpiConstants.DEFAULT_DENSITY_DPI): ViewportState = ViewportState(
+            viewport = Rectangle2D(
+                left = 0f,
+                top = 0f,
+                right = DUMMY_VIEWPORT_WIDTH_EMU,
+                bottom = DUMMY_VIEWPORT_HEIGHT_EMU
+            ),
+            dpi = dpi
+        )
+    }
 }
