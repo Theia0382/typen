@@ -231,6 +231,10 @@ class RenderingPipeline(
             backgroundRenderer.renderPageBackground(canvas, document)
         } else {
             // Fallback: 기존 로직 유지 (호환성)
+            //
+            // DOCUNOTE-146 Stage 6 (UDQ-1 Option A): 색상/치수 SSoT 위임.
+            // BackgroundRenderer.companion 의 const 를 참조하여 직접 hex/magic 사용 제거.
+            // (BackgroundRenderer 가 페이지 배경 렌더링의 주 책임 — RenderingPipeline 이 위임)
             val section = document.sections.firstOrNull() ?: return
             val pageSettings = section.pageSettings
 
@@ -241,10 +245,10 @@ class RenderingPipeline(
             val pageTop = 0f
 
             val shadowPaint = Paint().apply {
-                color = Color.parseColor("#CCCCCC")
+                color = Color.parseColor(BackgroundRenderer.SHADOW_COLOR_HEX)
                 style = Paint.Style.FILL
             }
-            val shadowOffset = 4f
+            val shadowOffset = BackgroundRenderer.SHADOW_OFFSET_PX
             canvas.drawRect(
                 pageLeft + shadowOffset,
                 pageTop + shadowOffset,
@@ -266,9 +270,9 @@ class RenderingPipeline(
             )
 
             val borderPaint = Paint().apply {
-                color = Color.parseColor("#DDDDDD")
+                color = Color.parseColor(BackgroundRenderer.BORDER_COLOR_HEX)
                 style = Paint.Style.STROKE
-                strokeWidth = 1f
+                strokeWidth = BackgroundRenderer.BORDER_STROKE_WIDTH_PX
             }
             canvas.drawRect(
                 pageLeft,
