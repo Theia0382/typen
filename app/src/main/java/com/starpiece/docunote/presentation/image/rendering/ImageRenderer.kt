@@ -44,6 +44,66 @@ class ImageRenderer(
 
     companion object {
         private const val TAG = "ImageRenderer"
+
+        // ─────────────────────────────────────────────────────────────────────
+        // 이미지 placeholder 시각 SSoT (DOCUNOTE-146 Stage 10, D10 + B8 + B9)
+        //
+        // ImageRenderer 가 Bitmap 디코딩 실패 시 placeholder 로 그리는 회색 박스 + X
+        // 표시의 시각적 표현을 단일 진실 공급원으로 응집.
+        //
+        // # BackgroundRenderer.companion 과의 의미 분리
+        //
+        // - PLACEHOLDER_STROKE_COLOR_HEX (#CCCCCC) 는
+        //   [com.starpiece.docunote.presentation.rendering.BackgroundRenderer.SHADOW_COLOR_HEX]
+        //   와 hex 값이 우연히 일치하지만 의미 분류가 다르다:
+        //   * BackgroundRenderer.SHADOW_COLOR_HEX = 페이지 그림자 (페이지 도메인)
+        //   * ImageRenderer.PLACEHOLDER_STROKE_COLOR_HEX = 디코딩 실패 fallback (이미지 도메인)
+        // - 향후 한쪽 도메인의 색상 정책이 변경되어도 다른 도메인에 영향 0
+        //   (의미적 결합 차단)
+        //
+        // # UDQ-1 패턴 미러링 (DOCUNOTE-146 Stage 6 결정 계승)
+        //
+        // BackgroundRenderer.companion 에서 색상 / 치수 SSoT 를 응집한 정책을 본
+        // 위치에서도 동일 패턴 적용 — 모든 Renderer 의 SSoT 위치 정책 통일.
+        //
+        // # 정책
+        //
+        // - **하드코딩 금지**: 직접 hex 리터럴 / strokeWidth magic 사용 시
+        //   Code Review 차단. 본 const 를 통해서만 참조.
+        // - **단일 변경점**: placeholder 시각 변경 시 본 companion 1 곳만 수정.
+        // - **변경 시 영향**: ImageElement 디코딩 실패 시 화면 / 썸네일 / PDF Export
+        //   모두 동일 표시.
+        //
+        // # 호출처
+        //
+        // - [ImageRenderer.placeholderFillPaint] (Paint 초기화)
+        // - [ImageRenderer.placeholderStrokePaint] (Paint 초기화)
+        // ─────────────────────────────────────────────────────────────────────
+
+        /**
+         * 이미지 placeholder 채우기 색상 (hex)
+         *
+         * Bitmap 디코딩 실패 시 placeholder 박스 내부 채우기 (밝은 회색).
+         */
+        const val PLACEHOLDER_FILL_COLOR_HEX = "#F0F0F0"
+
+        /**
+         * 이미지 placeholder 테두리 / X 표시 색상 (hex)
+         *
+         * Bitmap 디코딩 실패 시 placeholder 박스 외곽선 + 내부 X 표시 (회색).
+         *
+         * # 의미 분리 (DOCUNOTE-146 Stage 10)
+         *
+         * BackgroundRenderer.SHADOW_COLOR_HEX 와 hex 우연 일치하나 의미 분류 다름.
+         * 페이지 그림자 도메인과 이미지 placeholder 도메인의 시각적 응집은 우연이며
+         * 향후 한쪽이 변경되어도 다른 쪽 영향 0.
+         */
+        const val PLACEHOLDER_STROKE_COLOR_HEX = "#CCCCCC"
+
+        /**
+         * 이미지 placeholder 테두리 / X 표시 stroke 두께 (px)
+         */
+        const val PLACEHOLDER_STROKE_WIDTH_PX = 2f
     }
 
     // ========== Paint 풀링 (GC 압력 제거) ==========
@@ -77,15 +137,17 @@ class ImageRenderer(
      */
     private val placeholderFillPaint = Paint().apply {
         isAntiAlias = true
-        color = Color.parseColor("#F0F0F0")
+        // DOCUNOTE-146 Stage 10 (D10 + B8): 색상 SSoT (PLACEHOLDER_FILL_COLOR_HEX) 사용.
+        color = Color.parseColor(PLACEHOLDER_FILL_COLOR_HEX)
         style = Paint.Style.FILL
     }
 
     private val placeholderStrokePaint = Paint().apply {
         isAntiAlias = true
-        color = Color.parseColor("#CCCCCC")
+        // DOCUNOTE-146 Stage 10 (D10 + B9): 색상 / strokeWidth SSoT 사용.
+        color = Color.parseColor(PLACEHOLDER_STROKE_COLOR_HEX)
         style = Paint.Style.STROKE
-        strokeWidth = 2f
+        strokeWidth = PLACEHOLDER_STROKE_WIDTH_PX
     }
 
     /**
