@@ -70,10 +70,17 @@ class PositionCalculatorImpl(
      *
      * 렌더링 시 EMU → 픽셀 변환에 사용됩니다.
      *
-     * @return 화면 DPI (screenDensity × 160)
+     * **DOCUNOTE-146 Stage 2**:
+     * - `PositionCalculator` 인터페이스 시그니처로 격상 (DIP 강화, cast 4 곳 제거)
+     * - 본문 등식을 `DpiConstants.densityToDpi(screenDensity)` 로 통합 (DPI 등식 SSoT)
+     *
+     * @return 화면 DPI (`DpiConstants.densityToDpi(screenDensity)` = `screenDensity × 160`)
+     *
+     * @see DpiConstants.densityToDpi
+     * @see PositionCalculator.getDPI
      */
-    fun getDPI(): Float {
-        return screenDensity * 160f
+    override fun getDPI(): Float {
+        return DpiConstants.densityToDpi(screenDensity)
     }
 
 

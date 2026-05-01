@@ -139,9 +139,9 @@ class RenderingPipeline(
      * - 모든 메서드에서 일관된 DPI 값 사용
      * - lazy 초기화로 PositionCalculator 접근 최소화
      *
-     * # SSoT 의존성 (DOCUNOTE-99 Stage 8 좌표 버그 fix)
+     * # SSoT 의존성 (DOCUNOTE-99 Stage 8 좌표 버그 fix, DOCUNOTE-146 Stage 2 인터페이스 격상)
      *
-     * 본 값은 [com.starpiece.docunote.domain.layout.PositionCalculatorImpl.getDPI] 에 lazy
+     * 본 값은 [com.starpiece.docunote.domain.layout.PositionCalculator.getDPI] 에 lazy
      * 의존합니다 — 외부 SSoT 의존이며 본 클래스에서 값을 자체 계산/하드코딩하지 않습니다.
      *
      * 매체별 SSoT 보장 책임:
@@ -164,11 +164,17 @@ class RenderingPipeline(
      * 만 변경. 모든 컴포넌트의 DPI 가 자동 정합됩니다. PaintPool DPI 와 actualDPI 의 일치
      * 검증은 RenderingStackFactory 책임 (각 매체별).
      *
-     * @see DOCUNOTE-146 Layout Module SSoT 통합 시 PositionCalculator.getDPI 하드코딩 제거 예정
+     * # DOCUNOTE-146 Stage 2 (DIP 강화)
+     *
+     * `PositionCalculator.getDPI()` 인터페이스 시그니처를 활용 — cast 패턴 제거.
+     * default implementation (`CoordinateSystem.DEFAULT_DPI`) 이 모든 구현체의
+     * fallback 을 보장하므로 별도 `?: CoordinateSystem.DEFAULT_DPI` 불필요.
+     *
+     * @see DpiConstants.densityToDpi
+     * @see PositionCalculator.getDPI
      */
     private val actualDPI: Float by lazy {
-        (positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI()
-            ?: CoordinateSystem.DEFAULT_DPI
+        positionCalculator.getDPI()
     }
 
     /**

@@ -62,7 +62,7 @@ import com.starpiece.docunote.presentation.rendering.TextRenderer
  */
 class LayoutEngineImpl(
     private val textRenderer: TextRenderer? = null,
-    private val defaultDpi: Float = 160f,
+    private val defaultDpi: Float = CoordinateSystem.DEFAULT_DPI,    // DOCUNOTE-146 Stage 2: 160f 하드코딩 제거 → SSoT 위임
     private val lineBreaker: ILineBreaker? = null
 ) : LayoutEngine {
 

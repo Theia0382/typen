@@ -56,7 +56,6 @@ import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuItem
 import com.starpiece.docunote.domain.layout.ViewportState
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush
@@ -241,9 +240,10 @@ fun EditorCanvas(
     }
 
     // DOCUNOTE-112 DRY: ViewportState 캐싱 (여러 콜백에서 동일한 임시 객체 반복 생성 방지)
-    // PositionCalculator에서 실제 DPI를 조회하되, 불가능하면 160f 폴백
+    // DOCUNOTE-146 Stage 2: PositionCalculator.getDPI() 인터페이스 활용 (cast + magic 동시 제거)
+    // default impl 이 fallback 보장 — 별도 `?: 160f` 불필요.
     val viewportDpi = remember(editorDependencies.positionCalculator) {
-        (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
+        editorDependencies.positionCalculator.getDPI()
     }
     val cachedViewportState = remember(viewportDpi) {
         val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)

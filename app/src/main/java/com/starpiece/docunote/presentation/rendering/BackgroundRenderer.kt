@@ -7,7 +7,6 @@ import android.util.Log
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PositionCalculator
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.model.PageInfo
 
 /**
@@ -47,10 +46,12 @@ class BackgroundRenderer(
 
     /**
      * 실제 화면 DPI
+     *
+     * DOCUNOTE-146 Stage 2: `PositionCalculator.getDPI()` 인터페이스 활용.
+     * cast 패턴 제거 (DIP 충실). default implementation 이 fallback 보장.
      */
     private val actualDPI: Float by lazy {
-        (positionCalculator as? PositionCalculatorImpl)?.getDPI()
-            ?: CoordinateSystem.DEFAULT_DPI
+        positionCalculator.getDPI()
     }
 
     /**
