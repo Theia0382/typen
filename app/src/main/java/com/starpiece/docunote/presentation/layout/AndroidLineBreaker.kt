@@ -297,10 +297,16 @@ class AndroidLineBreaker(
         // baseline offset (EMU, 줄 top 기준)
         // lineSpacing이 적용된 줄 높이 내에서 baseline 위치:
         // baseline은 ascent 위치에 있음 (줄 상단에서 ascent만큼 내려간 곳)
+        //
+        // DOCUNOTE-146 Stage 9 (D9): magic 0.8f 을 LayoutConstants.BASELINE_OFFSET_RATIO 로 위임.
+        // LayoutEngineImpl 와 동일 SSoT (Double 0.8) 사용으로 baseline 비율 정책의 100% 산술 동등성 보장.
+        // Float (0.8f) → Double (0.8) 정밀도 통일 — 일반 production EMU 범위 (~6.35M EMU = 500pt 이하)
+        // 에서는 Int 결과 동일, 이론적으로 EMU ≥ 5,242,881 영역에서 ±1 EMU sub-pixel 차이 가능.
+        // (AndroidLineBreakerBaselineRatioTest 정밀도 회귀 격리 검증)
         val baselineOffsetEMU = if (maxAscent > 0f) {
             CoordinateSystem.pixelToEMU(maxAscent, dpi)
         } else {
-            (rawLineHeightEMU * 0.8f).toInt()
+            (rawLineHeightEMU * LayoutConstants.BASELINE_OFFSET_RATIO).toInt()
         }
 
         // 줄 실제 너비 (EMU)
@@ -356,7 +362,11 @@ class AndroidLineBreaker(
     ): ParagraphLineLayout {
         val rawHeightEMU = CoordinateSystem.pointToEMU(LayoutConstants.DEFAULT_LINE_HEIGHT_PT)
         val lineHeightEMU = (rawHeightEMU * lineSpacing).toInt()
-        val baselineOffsetEMU = (rawHeightEMU * 0.8f).toInt()
+        // DOCUNOTE-146 Stage 9 (D9): magic 0.8f 을 LayoutConstants.BASELINE_OFFSET_RATIO 로 위임.
+        // LayoutEngineImpl#createSingleLineLayout 와 동일 SSoT (Double 0.8) 사용 — 빈 Paragraph baseline
+        // 의 100% 산술 동등성 보장. 본 위치는 가장 자주 호출되는 fallback 경로 (Run 없는 빈 단락).
+        // (AndroidLineBreakerBaselineRatioTest 정밀도 회귀 격리 검증)
+        val baselineOffsetEMU = (rawHeightEMU * LayoutConstants.BASELINE_OFFSET_RATIO).toInt()
 
         val emptyLine = LineInfo(
             lineIndex = 0,
