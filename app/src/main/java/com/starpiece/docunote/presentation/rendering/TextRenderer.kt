@@ -62,6 +62,50 @@ class TextRenderer(
     private val dpi: Float,
     private val paintPool: com.starpiece.docunote.presentation.layout.PaintPool
 ) {
+
+    companion object {
+        // ─────────────────────────────────────────────────────────────────────
+        // IME 조합 텍스트 시각 SSoT (DOCUNOTE-146 Stage 11, D14 + UDQ-5)
+        //
+        // 한글, 중국어, 일본어 등 IME 에서 조합 중 (composing) 인 텍스트의
+        // 시각 표시 (baseline 아래 밑줄) 를 단일 진실 공급원으로 응집.
+        //
+        // # LayoutConstants 와의 도메인 분리 (UDQ-5 사용자 결정)
+        //
+        // - LayoutConstants.* — typography 정책 (line height / font size / baseline ratio)
+        //   * 텍스트 자체 시각 표현 정책
+        // - TextRenderer.IME_COMPOSITION_UNDERLINE_* — IME 입력 표시 (조합 중 시각 cue)
+        //   * 사용자 입력 진행 상태 시각 cue (조합 중 → 확정 전환)
+        //
+        // 두 도메인은 본질적으로 다르므로 LayoutConstants 에 통합하지 않고
+        // TextRenderer.companion 에 응집. UDQ-5 = TextRenderer.companion (입력 표시 도메인).
+        //
+        // # 정책
+        //
+        // - **하드코딩 금지**: 직접 strokeWidth / yOffset 리터럴 사용 시 Code Review 차단
+        // - **단일 변경점**: IME 조합 시각 변경 시 본 companion 1 곳만 수정
+        // - **변경 시 영향**: 한글 / 중국어 / 일본어 IME 조합 underline 시각 표시 통일
+        //
+        // # 호출처
+        //
+        // - [TextRenderer.renderComposingText] (Paint strokeWidth + drawLine y 좌표)
+        // ─────────────────────────────────────────────────────────────────────
+
+        /**
+         * IME 조합 underline strokeWidth (px).
+         *
+         * 한글 IME 조합 중 baseline 아래 밑줄 굵기.
+         */
+        const val IME_COMPOSITION_UNDERLINE_WIDTH_PX: Float = 2f
+
+        /**
+         * IME 조합 underline y offset (px).
+         *
+         * baseline 아래 밑줄 y 위치 오프셋 (텍스트 baseline + 본 offset = 밑줄 y).
+         */
+        const val IME_COMPOSITION_UNDERLINE_Y_OFFSET_PX: Float = 5f
+    }
+
     /**
      * TextMeasurement 인스턴스
      *
@@ -328,8 +372,16 @@ class TextRenderer(
             val textWidth = paint.measureText(text)
             // 밑줄용 Paint도 풀에서 획득 (색상만 다르므로 동일 format 재사용)
             val underlinePaint = paintPool.acquirePaint(textFormat)
-            underlinePaint.strokeWidth = 2f
-            canvas.drawLine(x, y + 5f, x + textWidth, y + 5f, underlinePaint)
+            // DOCUNOTE-146 Stage 11 (D14 + UDQ-5): IME 조합 underline SSoT 사용.
+            // 직접 magic literal (`2f`, `5f`) 대신 companion const 위임.
+            underlinePaint.strokeWidth = IME_COMPOSITION_UNDERLINE_WIDTH_PX
+            canvas.drawLine(
+                x,
+                y + IME_COMPOSITION_UNDERLINE_Y_OFFSET_PX,
+                x + textWidth,
+                y + IME_COMPOSITION_UNDERLINE_Y_OFFSET_PX,
+                underlinePaint
+            )
         }
     }
 

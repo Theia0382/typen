@@ -18,6 +18,55 @@ import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
 import com.starpiece.docunote.presentation.util.PerformanceMonitor
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Cursor 시각 SSoT (DOCUNOTE-146 Stage 11, D14)
+//
+// Cursor indicator (검은색 세로선) 의 Compose 영역 시각 너비를 단일 진실 공급원
+// 으로 응집.
+//
+// # CursorManager.CURSOR_WIDTH_PX 와의 도메인 분리
+//
+// - CursorManager.CURSOR_WIDTH_PX (= 2f, Domain Layer) — px 단위로 정의
+//   * CursorRenderer 등 Canvas 도메인에서 직접 픽셀 너비 사용
+// - CURSOR_INDICATOR_WIDTH_DP (= 2.dp, Compose Layer) — dp 단위로 정의
+//   * CursorLayer Compose 의 dp.toPx() 변환으로 사용
+//
+// 두 SSoT 는 동일 시각 결과 (2f px @ 1.0 density = 2dp.toPx()) 를 보장하면서
+// 도메인별 단위 정책 분리 (Domain = px / Compose = dp).
+//
+// # UDQ-4 사용자 결정 (Compose Density 자연 위치)
+//
+// dp 단위 정의는 file-private val 로 응집하고, 실제 px 변환은 호출 시점
+// `dp.toPx()` 패턴 그대로 유지. Compose Density 가 함수 단위 의존성이므로
+// file-private 위치가 자연스럽다.
+//
+// # 정책
+//
+// - **하드코딩 금지**: 직접 dp 리터럴 사용 시 Code Review 차단
+// - **단일 변경점**: cursor 너비 변경 시 본 file-private val + CursorManager.CURSOR_WIDTH_PX
+//   양쪽 sync 수정 (Compose 와 Canvas 도메인 동시 반영)
+// - **Theme 미참조**: Theme 무관 일정 표시 (Renderer 영역 정책 일관성)
+//
+// # 호출처
+//
+// - [CursorLayer] drawBehind 빈 단락 indicator 너비
+// - [CursorLayer] drawBehind 일반 커서 strokeWidth
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Cursor indicator 너비 (dp).
+ *
+ * 검은색 세로선 (커서 깜빡임) 의 Compose 영역 시각 너비.
+ *
+ * # CursorManager.CURSOR_WIDTH_PX 와의 동등성
+ *
+ * 1.0 density (mdpi) 에서 `2.dp.toPx() = 2f` 로 CursorManager.CURSOR_WIDTH_PX
+ * 와 동일 시각 결과. 변경 시 양쪽 sync 필수.
+ *
+ * @see com.starpiece.docunote.domain.editor.CursorManager
+ */
+private val CURSOR_INDICATOR_WIDTH_DP = 2.dp
+
 /**
  * CursorLayer: 깜빡이는 커서를 렌더링하는 독립 레이어
  *
@@ -119,7 +168,8 @@ fun CursorLayer(
                             )
                         }
 
-                        val indicatorWidth = 2.dp.toPx()
+                        // DOCUNOTE-146 Stage 11 (D14 + UDQ-4): Cursor indicator 너비 SSoT 사용.
+                        val indicatorWidth = CURSOR_INDICATOR_WIDTH_DP.toPx()
                         drawRect(
                             color = Color.Blue.copy(alpha = 0.3f * alpha), // 애니메이션 적용
                             topLeft = Offset(screenLeft, screenTop),
@@ -129,12 +179,13 @@ fun CursorLayer(
                             )
                         )
                     } else {
-                        // 일반 커서: 깜빡이는 검은색 세로선 (2.dp 굵기)
+                        // 일반 커서: 깜빡이는 검은색 세로선 (CURSOR_INDICATOR_WIDTH_DP 굵기)
+                        // DOCUNOTE-146 Stage 11 (D14 + UDQ-4): Cursor indicator 너비 SSoT 사용.
                         drawLine(
                             color = Color.Black.copy(alpha = alpha),
                             start = Offset(screenLeft, screenTop),
                             end = Offset(screenLeft, screenBottom),
-                            strokeWidth = 2.dp.toPx()
+                            strokeWidth = CURSOR_INDICATOR_WIDTH_DP.toPx()
                         )
                     }
                 }
