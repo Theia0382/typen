@@ -10,6 +10,7 @@ import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentMetadata
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.export.PdfExporter
@@ -113,10 +114,17 @@ class LocalLibraryRepositoryTest : BaseTest() {
         coEvery { documentRepository.createDocument() } returns Document.createEmpty()
         // loadDocument → 빈 Document (rename 시 호출됨)
         coEvery { documentRepository.loadDocument(any()) } returns Document.createEmpty()
-        // saveDocument: 본 Repository 는 직접 .dnote 직렬화하므로 호출되지 않음 (실제로는)
+        // DOCUNOTE-151 Stage 5 (D8 옵션 B): LocalLibraryRepository.createDocument / rename 이
+        //   더 이상 dnoteSerializer 직접 호출하지 않고 documentRepository.saveDocument 에 위임.
+        //   본 mock 은 production LocalDocumentRepository.saveDocument 와 동등한 동작을 제공
+        //   (DnoteDocumentSerializer 1-arg 호출 → manifest.displayName SSoT 영속화). T15 / T18 /
+        //   T19 의 .dnote scan-based 자가 복구가 정상 동작합니다.
         coEvery { documentRepository.saveDocument(any(), any()) } answers {
+            val doc = firstArg<Document>()
             val path = secondArg<String>()
-            File(path).writeText("test-content")
+            File(path).outputStream().use { os ->
+                dnoteSerializer.serialize(doc, os)
+            }
         }
         // deleteDocument는 실제로 파일을 삭제
         coEvery { documentRepository.deleteDocument(any()) } answers {
@@ -209,6 +217,25 @@ class LocalLibraryRepositoryTest : BaseTest() {
     private fun indexFilePath(): File {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         return File(File(context.filesDir, "library"), "library_index.json")
+    }
+
+    /**
+     * 빈 Document 에 [displayName] 을 metadata 로 사전 반영한 뒤 1-arg `serialize` 로
+     * .dnote 직렬화한 결과를 [target] 에 작성합니다 (DOCUNOTE-151 Stage 5 — D7 SSoT).
+     *
+     * Stage 4 의 1-arg API 정합 — 2-arg `serialize(doc, out, displayName)` 폐기에 따라
+     * 본 헬퍼는 외부 .dnote 파일 시뮬레이션 (T17 orphan / T34 orphan / T26~ external import)
+     * 의 단일 작성 진입점입니다 (DRY).
+     */
+    private fun writeDnoteWithDisplayName(target: File, displayName: String) {
+        val doc = Document(
+            id = Document.createEmpty().id,
+            pages = Document.createEmpty().pages,
+            metadata = DocumentMetadata(displayName = displayName),
+        )
+        target.outputStream().use { os ->
+            dnoteSerializer.serialize(doc, os)
+        }
     }
 
     // ================================================================
@@ -527,9 +554,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
         val orphanFile = File(fileManager.getDefaultDirectory(), orphanFileName)
 
         withContext(Dispatchers.IO) {
-            orphanFile.outputStream().use { os ->
-                dnoteSerializer.serialize(Document.createEmpty(), os, displayName = "T17 Orphan")
-            }
+            // DOCUNOTE-151 Stage 5 (D7) — 1-arg + metadata SSoT
+            writeDnoteWithDisplayName(orphanFile, "T17 Orphan")
         }
         assertThat(orphanFile.exists()).isTrue()
 
@@ -817,9 +843,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val externalDir = File(context.cacheDir, "external-test").apply { mkdirs() }
         val externalFile = File(externalDir, "external-${System.nanoTime()}.dnote")
-        externalFile.outputStream().use { os ->
-            dnoteSerializer.serialize(Document.createEmpty(), os, displayName = displayName)
-        }
+        // DOCUNOTE-151 Stage 5 (D7) — 1-arg + metadata SSoT
+        writeDnoteWithDisplayName(externalFile, displayName)
         return externalFile to android.net.Uri.fromFile(externalFile)
     }
 
@@ -1025,9 +1050,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
         val orphanFileName = fileManager.generateLibraryFileName(orphanId)
         val orphanFile = File(fileManager.getDefaultDirectory(), orphanFileName)
         withContext(Dispatchers.IO) {
-            orphanFile.outputStream().use { os ->
-                dnoteSerializer.serialize(Document.createEmpty(), os, displayName = "T34 Orphan")
-            }
+            // DOCUNOTE-151 Stage 5 (D7) — 1-arg + metadata SSoT
+            writeDnoteWithDisplayName(orphanFile, "T34 Orphan")
         }
         val expectedSize = orphanFile.length()
         assertThat(expectedSize).isGreaterThan(0L)
