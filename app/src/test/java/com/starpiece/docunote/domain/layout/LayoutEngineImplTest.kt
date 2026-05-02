@@ -1,7 +1,6 @@
 package com.starpiece.docunote.domain.layout
 
 import android.content.res.Resources
-import android.graphics.RectF
 import com.starpiece.docunote.BaseTest
 import android.graphics.Color
 import com.google.common.truth.Truth.assertThat
@@ -9,6 +8,7 @@ import com.starpiece.docunote.domain.document.model.*
 import com.starpiece.docunote.domain.layout.model.LineInfo
 import com.starpiece.docunote.domain.layout.model.LineSegment
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
+import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import com.starpiece.docunote.presentation.rendering.TextRenderer
 import org.junit.Before
 import org.junit.Test
@@ -468,7 +468,7 @@ class LayoutEngineImplTest : BaseTest() {
         // Viewport covering entire first page (in pixels)
         val dpi = 160f
         val pageHeightPixels = CoordinateSystem.emuToPixel(pages[0].pageHeight, dpi)
-        val viewport = RectF(0f, 0f, 1000f, pageHeightPixels)
+        val viewport = Rectangle2D(0f, 0f, 1000f, pageHeightPixels)
 
         // When
         val visiblePages = layoutEngine.getVisiblePages(viewport)
@@ -482,7 +482,7 @@ class LayoutEngineImplTest : BaseTest() {
     fun `getVisiblePages - returns empty list when no pages exist`() {
         // Given: LayoutEngine without calculateLayout called
         val engine = LayoutEngineImpl()
-        val viewport = RectF(0f, 0f, 1000f, 1000f)
+        val viewport = Rectangle2D(0f, 0f, 1000f, 1000f)
 
         // When
         val visiblePages = engine.getVisiblePages(viewport)
@@ -504,7 +504,7 @@ class LayoutEngineImplTest : BaseTest() {
         val pageBottomPixels = CoordinateSystem.emuToPixel(pages[0].pageBottomY, dpi)
         // Use 5000 to stay well under MAX_SCREEN_DIMENSION (10000)
         val veryHighY = minOf(pageBottomPixels + 2000f, 5000f)
-        val viewport = RectF(0f, veryHighY, 1000f, veryHighY + 500f)
+        val viewport = Rectangle2D(0f, veryHighY, 1000f, veryHighY + 500f)
 
         // When
         val visiblePages = layoutEngine.getVisiblePages(viewport)

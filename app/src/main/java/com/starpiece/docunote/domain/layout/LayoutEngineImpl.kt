@@ -1,6 +1,5 @@
 package com.starpiece.docunote.domain.layout
 
-import android.graphics.RectF
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
@@ -11,6 +10,7 @@ import com.starpiece.docunote.domain.layout.model.LineInfo
 import com.starpiece.docunote.domain.layout.model.LineSegment
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import com.starpiece.docunote.presentation.rendering.TextRenderer
 
 /**
@@ -907,6 +907,7 @@ class LayoutEngineImpl(
      * Used for efficient rendering (only render visible pages).
      *
      * v1.1 (DOCUNOTE-101): New method for viewport-based page culling.
+     * DOCUNOTE-149 Stage 1 (D7): RectF → Rectangle2D (Domain Layer 순수성 회복).
      *
      * Algorithm:
      * 1. Convert viewport from content pixels to EMU
@@ -914,9 +915,10 @@ class LayoutEngineImpl(
      * 3. Collect all pages until viewport bottom
      *
      * @param viewport Visible area in content pixels (after reverse transform)
+     *                 — Rectangle2D (Platform-agnostic, Domain Layer 타입)
      * @return List of PageInfo objects visible in the viewport
      */
-    override fun getVisiblePages(viewport: RectF): List<PageInfo> {
+    override fun getVisiblePages(viewport: Rectangle2D): List<PageInfo> {
         if (pageInfoCache.isEmpty()) {
             return emptyList()
         }

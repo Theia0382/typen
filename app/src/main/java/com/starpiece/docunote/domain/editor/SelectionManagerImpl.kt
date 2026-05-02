@@ -11,6 +11,9 @@ import com.starpiece.docunote.domain.layout.model.DocumentPosition
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import com.starpiece.docunote.presentation.compose.selection.SelectionState
 import com.starpiece.docunote.presentation.compose.selection.getActiveRange
+// DOCUNOTE-149 Stage 1 (D9): Rectangle2D.toAndroidRectF() extension import
+// 임시 잔존 — Stage 3 (D5 SelectionState Domain 이관) 시 자연 해소 예정
+import com.starpiece.docunote.presentation.layout.toAndroidRectF
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
