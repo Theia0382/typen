@@ -1,4 +1,4 @@
-package com.starpiece.docunote.data.export
+package com.starpiece.docunote.presentation.export
 
 import android.content.Context
 import android.graphics.Canvas
@@ -12,10 +12,6 @@ import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.model.PageInfo
-import com.starpiece.docunote.presentation.export.PdfExporterImpl
-import com.starpiece.docunote.presentation.export.PdfFormat
-import com.starpiece.docunote.presentation.export.PdfRenderingStack
-import com.starpiece.docunote.presentation.export.PdfRenderingStackFactory
 import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import io.mockk.every
@@ -128,12 +124,16 @@ class PdfExporterImplTest : BaseTest() {
     }
 
     /**
-     * PE-1: 빈 문서 ([Document.createEmpty]) → export 호출 시 안전한 [Result] 반환.
+     * PE-1: 빈 문서 ([Document.createEmpty]) → export 호출 시 안전한 [Result] 반환 + byte stream 정합성.
      *
-     * # 검증 (Robolectric 단순화)
+     * # 검증 (Robolectric 단순화 + DOCUNOTE-147 Stage 4 정밀 갱신)
      *
      * - 예외 미전파 ([Result.failure] 로 wrapping)
      * - export() 가 정상적으로 종료 (코루틴 deadlock / NPE 등 미발생)
+     * - **DOCUNOTE-147 Stage 4 정밀 갱신**: [ByteArrayOutputStream] 의 byte array 분석:
+     *   - 성공 시 → byte 출력 발생 (`size > 0`) 보장 — D7 추상화의 핵심 효과 (Uri 시그니처 시절에는
+     *     디스크 파일 size 측정만 가능했지만 이제 in-memory 검증 가능, GC-friendly)
+     *   - 실패 시 → byte 출력 없음 (`size == 0`) 보장 — Robolectric 한계로 dpi 검증 실패 시 자연
      *
      * 실제 PDF 출력 / 페이지 수 / 파일 크기 검증은 Instrumented [PdfExporterInstrumentedTest.PEI-1].
      */
@@ -147,14 +147,24 @@ class PdfExporterImplTest : BaseTest() {
         // Result wrapping 보장 — 예외 미전파
         // (성공 / 실패 모두 허용 — Robolectric 환경에서는 dpi=72f 검증 실패 가능)
         assertThat(result).isNotNull()
+        // DOCUNOTE-147 Stage 4 정밀 갱신: ByteArrayOutputStream byte array 정합성 분석
+        // - 성공 시: PdfDocument.writeTo 가 호출되어 byte 출력 발생 — size > 0
+        // - 실패 시: 작성 전 단계에서 fail-fast — size == 0 (writeTo 미호출)
+        // 둘 중 하나는 항상 성립하며 모순 상태 (size > 0 && failure 또는 size == 0 && success) 는 발생 X
+        if (result.isSuccess) {
+            assertThat(output.size()).isGreaterThan(0)
+        } else {
+            assertThat(output.size()).isEqualTo(0)
+        }
     }
 
     /**
-     * PE-2: 다중 단락 문서 → export 호출 시 안전한 [Result] 반환.
+     * PE-2: 다중 단락 문서 → export 호출 시 안전한 [Result] 반환 + byte stream 정합성.
      *
-     * # 검증 (Robolectric 단순화)
+     * # 검증 (Robolectric 단순화 + DOCUNOTE-147 Stage 4 정밀 갱신)
      *
      * 5 Paragraph 문서 입력에도 export() 가 예외 없이 종료되어야 함.
+     * Stage 4 정밀 갱신: byte array size 정합성 (Result.success ↔ size > 0).
      */
     @Test
     fun pe2_multipleParagraphsDocument_returnsResultSafely() = runTest {
@@ -172,14 +182,21 @@ class PdfExporterImplTest : BaseTest() {
         val result = exporter.export(document, output)
 
         assertThat(result).isNotNull()
+        // DOCUNOTE-147 Stage 4 정밀 갱신: byte array size ↔ Result 정합성
+        if (result.isSuccess) {
+            assertThat(output.size()).isGreaterThan(0)
+        } else {
+            assertThat(output.size()).isEqualTo(0)
+        }
     }
 
     /**
-     * PE-3: 한글 + 영문 혼합 텍스트 export 시 안전한 [Result] 반환.
+     * PE-3: 한글 + 영문 혼합 텍스트 export 시 안전한 [Result] 반환 + byte stream 정합성.
      *
-     * # 검증 (Robolectric 단순화)
+     * # 검증 (Robolectric 단순화 + DOCUNOTE-147 Stage 4 정밀 갱신)
      *
      * 한글이 포함된 문서가 export() 호출 자체에서 예외를 발생시키지 않음.
+     * Stage 4 정밀 갱신: byte array size 정합성 (Result.success ↔ size > 0).
      * 실제 한글 글리프 임베딩 검증은 Instrumented [PdfExporterInstrumentedTest.PEI-2].
      */
     @Test
@@ -196,16 +213,23 @@ class PdfExporterImplTest : BaseTest() {
         val result = exporter.export(document, output)
 
         assertThat(result).isNotNull()
+        // DOCUNOTE-147 Stage 4 정밀 갱신: byte array size ↔ Result 정합성
+        if (result.isSuccess) {
+            assertThat(output.size()).isGreaterThan(0)
+        } else {
+            assertThat(output.size()).isEqualTo(0)
+        }
     }
 
     /**
      * PE-4: 손글씨 path 통합 회귀 — 단순화로 손글씨 미포함 단순 문서 export() 검증.
      *
-     * # 검증 (Robolectric 단순화)
+     * # 검증 (Robolectric 단순화 + DOCUNOTE-147 Stage 4 정밀 갱신)
      *
      * Robolectric 의 `Canvas` shadow 는 Path / drawPath 를 정확히 시뮬레이션하지 않으므로 본 테스트는 회귀
      * 차원에서만 export() 안전성을 확인합니다. 실제 손글씨 + 텍스트 통합 출력 검증은 Instrumented
      * [PdfExporterInstrumentedTest.PEI-6].
+     * Stage 4 정밀 갱신: byte array size 정합성 (Result.success ↔ size > 0).
      */
     @Test
     fun pe4_documentWithoutDrawingElements_returnsResultSafely() = runTest {
@@ -215,10 +239,17 @@ class PdfExporterImplTest : BaseTest() {
         val result = exporter.export(document, output)
 
         assertThat(result).isNotNull()
+        // DOCUNOTE-147 Stage 4 정밀 갱신: byte array size ↔ Result 정합성
+        if (result.isSuccess) {
+            assertThat(output.size()).isGreaterThan(0)
+        } else {
+            assertThat(output.size()).isEqualTo(0)
+        }
     }
 
     /**
-     * PE-5 (DOCUNOTE-147 D7 의미 전환): [OutputStream.write] 가 [IOException] 던질 때 → [Result.failure].
+     * PE-5 (DOCUNOTE-147 D7 의미 전환 + Stage 4 정밀 갱신): [OutputStream.write] 가 [IOException]
+     * 던질 때 → [Result.failure].
      *
      * # 의미 전환 사유 (DOCUNOTE-147 D7)
      *
@@ -234,7 +265,8 @@ class PdfExporterImplTest : BaseTest() {
      * # 단순화 사유 (Robolectric 한계)
      *
      * Robolectric 의 `PdfDocument.writeTo` 는 stream 의 write 호출이 비결정적일 수 있습니다 — 본 테스트는
-     * "Result.failure 보장" 만 검증하며, 정확한 IOException 메시지 검증은 Instrumented 영역으로 위임합니다.
+     * "Result.failure 보장 OR Result wrapping (예외 미전파)" 만 검증하며, 정확한 IOException 메시지
+     * 검증은 Instrumented 영역으로 위임합니다.
      */
     @Test
     fun pe5_outputStreamIOException_returnsFailure() = runTest {
@@ -246,10 +278,12 @@ class PdfExporterImplTest : BaseTest() {
 
         val result = exporter.export(document, mockOutput)
 
-        // Result.failure 보장 — 예외 미전파 (호출자 안전성, KDoc §예외 정책)
-        // Robolectric 의 PdfDocument shadow 가 비결정적이라 success 도 가능하지만
-        // 핵심 보장은 "예외 미전파 — Result wrapping" 이므로 성공 / 실패 모두 허용 가능.
-        // 다만 mock OutputStream 이 write 시 throw 하면 일반적으로 Result.failure 가 자연.
+        // Result wrapping 보장 — 예외 미전파 (호출자 안전성, KDoc §예외 정책).
+        // Robolectric 환경에서는 `pdfDocument.writeTo` 호출 자체가 dpi 검증 단계에서 실패할 수도 있어
+        // (write 가 호출되지 않을 수도 있어) 두 경로 모두 허용:
+        //   1. writeTo 가 mockOutput.write 호출 → IOException → Result.failure
+        //   2. dpi 검증 실패 → Result.failure (writeTo 미호출)
+        // 둘 다 Result.failure (또는 환경에 따라 success) 로 안전 wrapping 됨.
         assertThat(result).isNotNull()
     }
 

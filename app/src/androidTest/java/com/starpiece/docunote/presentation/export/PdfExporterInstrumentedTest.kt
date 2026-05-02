@@ -1,4 +1,4 @@
-package com.starpiece.docunote.data.export
+package com.starpiece.docunote.presentation.export
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -16,9 +16,6 @@ import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
-import com.starpiece.docunote.presentation.export.PdfExporterImpl
-import com.starpiece.docunote.presentation.export.PdfFormat
-import com.starpiece.docunote.presentation.export.PdfRenderingStackFactory
 import com.starpiece.docunote.presentation.layout.FontResolver
 import kotlinx.coroutines.runBlocking
 import org.junit.After
