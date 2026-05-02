@@ -5,18 +5,14 @@ import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.file.SafFileBridge
 import com.starpiece.docunote.data.library.LocalLibraryRepository
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
-import com.starpiece.docunote.data.library.thumbnail.CanvasThumbnailGenerator
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
-import com.starpiece.docunote.data.library.thumbnail.ThumbnailRenderingStackFactory
 import com.starpiece.docunote.data.repository.LocalDocumentRepository
 import com.starpiece.docunote.data.serializer.DocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
-import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
-import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -199,44 +195,23 @@ val dataModule = module {
      * - 단일 인스턴스가 인덱스 SSoT 와 init Job 라이프사이클 보장
      */
     // ============================================================
-    // 썸네일 (DOCUNOTE-135)
+    // 썸네일 캐시 (DOCUNOTE-135 → DOCUNOTE-149 D3)
     // ============================================================
 
     /**
-     * ThumbnailRenderingStackFactory (Singleton, DOCUNOTE-135 Stage 1 Step 2).
-     *
-     * Editor 의 활성 RenderingPipeline 인스턴스를 재사용하지 않도록 호출 시마다 격리된
-     * 렌더링 스택을 생성하는 팩토리. Koin DSL 우회하여 직접 생성합니다 (Planning §2.4).
-     *
-     * 의존성:
-     * - androidContext: DPI / density 조회용
-     * - Logger (DomainModule 등록): PositionCalculatorImpl 의존성
-     */
-    single<ThumbnailRenderingStackFactory> {
-        ThumbnailRenderingStackFactory(
-            context = androidContext(),
-            logger = get<Logger>(),
-            fontResolver = get(),  // DOCUNOTE-142 Stage 3: PaintPool 의존성
-        )
-    }
-
-    /**
-     * ThumbnailGenerator (Singleton, DOCUNOTE-135 Stage 1 Step 3).
-     *
-     * Document 의 첫 페이지를 WEBP_LOSSY q=85, 400×560 px 로 렌더링합니다 (Planning P1, P3, P9).
-     * `withContext(Dispatchers.Default)` 로 컨텍스트 전환되므로 호출자 디스패처와 무관합니다.
-     */
-    single<ThumbnailGenerator> {
-        CanvasThumbnailGenerator(
-            stackFactory = get(),
-        )
-    }
-
-    /**
-     * ThumbnailCache (Singleton, DOCUNOTE-135 Stage 1 Step 4).
+     * ThumbnailCache (Singleton, DOCUNOTE-135 Stage 1 Step 4 → DOCUNOTE-149 Stage 6 D3).
      *
      * 라이브러리 화면이 표시할 비트맵을 메모리에 LRU 캐싱합니다 (기본 32 항목, Planning P5).
      * 디스크 → 메모리 디코딩 자체와 UI 표시는 본 이슈 범위 외 (DOCUNOTE-136).
+     *
+     * # 위치 유지 근거 (DOCUNOTE-149 D3)
+     *
+     * Cache/Repository 책임 (Bitmap 메모리 보관 + Library 메타데이터 양방향 캐시) 은
+     * Data Layer 의 외부 데이터 소스 본질에 정합하므로 본 모듈 잔존.
+     *
+     * Rendering 책임 (Document → Bitmap 변환) 은 Presentation Layer 로 분해 이동되었으며
+     * [presentationModule] 의 [com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator]
+     * 에서 등록됩니다.
      */
     single<ThumbnailCache> {
         ThumbnailCache()

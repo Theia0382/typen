@@ -1,4 +1,4 @@
-package com.starpiece.docunote.data.library.thumbnail
+package com.starpiece.docunote.presentation.library.thumbnail
 
 import android.content.Context
 import com.starpiece.docunote.domain.common.logging.Logger

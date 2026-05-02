@@ -1,4 +1,4 @@
-package com.starpiece.docunote.data.library.thumbnail
+package com.starpiece.docunote.presentation.library.thumbnail
 
 import android.graphics.Bitmap
 import android.graphics.Canvas

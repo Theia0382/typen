@@ -151,7 +151,7 @@ class RenderingPipeline(
      *   모든 컴포넌트의 DPI 를 파생시킨다.
      * - **화면**: `EditorCanvas` 가 디바이스 density (`displayMetrics.density`) 기반으로 결정
      *   (자연 등식 `density × 160 = densityDpi`).
-     * - **썸네일**: [com.starpiece.docunote.data.library.thumbnail.ThumbnailRenderingStackFactory]
+     * - **썸네일**: [com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory]
      *   가 디바이스 density 기반으로 결정 (자연 등식 동일).
      *
      * # 좌표 버그 회귀 방지

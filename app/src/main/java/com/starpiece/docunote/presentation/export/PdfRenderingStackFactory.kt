@@ -25,7 +25,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  *
  * # 책임
  *
- * [com.starpiece.docunote.data.library.thumbnail.ThumbnailRenderingStackFactory]
+ * [com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory]
  * (DOCUNOTE-135) 와 동일한 격리 보장 패턴을 적용하되, **DPI=72f** 차이로 PDF 표준
  * 좌표계 (1 point = 1/72 inch) 와 일치시킵니다.
  *
@@ -71,7 +71,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  *
  * 그 외 [PaintPool] / [TextRenderer] / [FontResolver] / [LayoutEngine] /
  * [RenderingPipeline] 의 ctor 시그니처와 의존성 순서는
- * [com.starpiece.docunote.data.library.thumbnail.ThumbnailRenderingStackFactory] 와
+ * [com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory] 와
  * 1:1 미러링합니다.
  *
  * # FontResolver (DOCUNOTE-142, R1 자연 해소)
@@ -111,7 +111,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  *
  * @see PdfRenderingStack
  * @see PdfExporterImpl
- * @see com.starpiece.docunote.data.library.thumbnail.ThumbnailRenderingStackFactory
+ * @see com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory
  */
 class PdfRenderingStackFactory(
     private val context: Context,
