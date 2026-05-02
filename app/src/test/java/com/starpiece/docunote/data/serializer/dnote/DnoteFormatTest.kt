@@ -1,6 +1,7 @@
 package com.starpiece.docunote.data.serializer.dnote
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
 import org.junit.Test
 
 /**

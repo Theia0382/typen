@@ -26,7 +26,7 @@ import java.io.File
  * `suspend` 함수로 정의되어 코루틴 컨텍스트에서 실행된다.
  * 구현체는 `Dispatchers.Default` 등 적절한 컨텍스트로 전환해야 한다.
  *
- * @see com.starpiece.docunote.data.library.thumbnail.CanvasThumbnailGenerator
+ * @see com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator
  */
 interface ThumbnailGenerator {
 

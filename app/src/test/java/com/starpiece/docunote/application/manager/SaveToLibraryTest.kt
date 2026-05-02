@@ -2,7 +2,6 @@ package com.starpiece.docunote.application.manager
 
 import com.starpiece.docunote.application.viewstate.SavingState
 import com.starpiece.docunote.data.file.FileManager
-import com.starpiece.docunote.data.serializer.DocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
@@ -44,7 +43,6 @@ class SaveToLibraryTest {
     private lateinit var textEditorEngine: TextEditorEngine
     private lateinit var documentRepository: DocumentRepository
     private lateinit var layoutEngine: LayoutEngine
-    private lateinit var serializer: DocumentSerializer
     private lateinit var dnoteSerializer: DnoteDocumentSerializer
     private lateinit var fileManager: FileManager
     private lateinit var manager: DocumentManager
@@ -54,9 +52,10 @@ class SaveToLibraryTest {
         textEditorEngine = mockk(relaxUnitFun = true)
         documentRepository = mockk(relaxUnitFun = true)
         layoutEngine = mockk(relaxUnitFun = true)
-        serializer = mockk(relaxUnitFun = true)
         dnoteSerializer = mockk(relaxUnitFun = true)
         fileManager = mockk(relaxUnitFun = true)
+        // DOCUNOTE-149 Stage 10 (D4 + UDQ-3): serializer / safFileBridge 인자 제거
+        // — Deprecated SAF Uri 메서드 dead code 정리에 따른 ctor 시그니처 갱신
 
         // documentVersion StateFlow Mock — 본 테스트 미사용이지만 인터페이스 계약 충족
         every { textEditorEngine.documentVersion } returns MutableStateFlow(0L)
@@ -66,7 +65,6 @@ class SaveToLibraryTest {
             documentRepository = documentRepository,
             layoutEngine = layoutEngine,
             onDocumentChanged = {},
-            serializer = serializer,
             fileManager = fileManager,
             dnoteSerializer = dnoteSerializer,
         )

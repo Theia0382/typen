@@ -1,4 +1,4 @@
-package com.starpiece.docunote.data.serializer.dnote
+package com.starpiece.docunote.domain.document.version
 
 import com.google.common.truth.Truth.assertThat
 import kotlinx.serialization.json.Json

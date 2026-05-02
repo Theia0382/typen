@@ -127,7 +127,8 @@ class MainActivityTestHelper(
      *
      * 알고리즘:
      * 1. cacheDir 의 임시 파일에 [fixture] 기록
-     * 2. file:// URI 로 [LibraryRepository.importFromUri] 호출 (DOCUNOTE-137 D6 흐름과 동등)
+     * 2. tempFile.inputStream() → [LibraryRepository.importFromStream] 호출
+     *    (DOCUNOTE-149 Stage 5 D1 stream 화 — DOCUNOTE-137 D6 흐름과 동등)
      * 3. 발급된 itemId 추적 + 반환
      *
      * # 사용 시점
@@ -148,10 +149,13 @@ class MainActivityTestHelper(
         tempFile.writeBytes(fixture)
         tempFiles.add(tempFile)
 
-        val uri = android.net.Uri.fromFile(tempFile)
-        val item = getLibraryRepository().importFromUri(uri)
+        // DOCUNOTE-149 Stage 5 (D1): importFromStream 으로 stream 화 — Domain Layer 순수성 회복.
+        // displayName = null → manifest.displayName 폴백 → 아래에서 명시적 rename 으로 동기화.
+        val item = tempFile.inputStream().use { stream ->
+            getLibraryRepository().importFromStream(stream, displayName = null)
+        }
         installedItemIds.add(item.id)
-        // displayName 동기화 — importFromUri 는 manifest.displayName 을 사용하지만,
+        // displayName 동기화 — importFromStream 은 manifest.displayName 을 사용하지만,
         // fixture 의 displayName 과 호출자 의도가 다를 수 있어 명시적 rename 보강.
         if (item.displayName != displayName) {
             getLibraryRepository().rename(item.id, displayName)
@@ -163,7 +167,7 @@ class MainActivityTestHelper(
      * 외부에서 발급된 [LibraryItem.id] 를 본 helper 의 cleanup 추적 대상에 등록한다.
      *
      * 본 helper 의 [installFixtureToLibrary] 가 아닌 다른 경로 (예:
-     * [LibraryRepository.createDocument] 직접 호출, [LibraryRepository.importFromUri] 직접 호출)
+     * [LibraryRepository.createDocument] 직접 호출, [LibraryRepository.importFromStream] 직접 호출)
      * 로 라이브러리에 항목을 추가한 테스트가 [cleanupAll] / [cleanupInstalledItems] 의 일괄 cleanup
      * 혜택을 받기 위한 진입점이다.
      *

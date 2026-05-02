@@ -9,7 +9,7 @@ import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.document.model.TextFormat
-import com.starpiece.docunote.presentation.compose.selection.SelectionState
+import com.starpiece.docunote.domain.editor.model.SelectionState
 
 /**
  * 커서 렌더러 (DOCUNOTE-63 Stage 4: SSoT 재설계)

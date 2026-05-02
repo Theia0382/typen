@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.util.PerformanceMonitor
-import com.starpiece.docunote.presentation.compose.selection.SelectionState
+import com.starpiece.docunote.domain.editor.model.SelectionState
 import com.starpiece.docunote.presentation.compose.selection.SelectionHandleCalculator
 
 // ─────────────────────────────────────────────────────────────────────────────

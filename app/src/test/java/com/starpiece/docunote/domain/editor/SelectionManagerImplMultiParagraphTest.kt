@@ -5,8 +5,8 @@ import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.editor.model.Selection
+import com.starpiece.docunote.domain.editor.model.SelectionState
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
-import com.starpiece.docunote.presentation.compose.selection.SelectionState
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Before

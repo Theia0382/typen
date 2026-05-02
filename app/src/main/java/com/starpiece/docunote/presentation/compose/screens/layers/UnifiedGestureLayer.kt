@@ -17,8 +17,8 @@ import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.editor.model.SelectionState
 import com.starpiece.docunote.presentation.compose.selection.HandleType
-import com.starpiece.docunote.presentation.compose.selection.SelectionState
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.input.gesture.DefaultGestureManager
 import com.starpiece.docunote.presentation.rendering.ViewportManager

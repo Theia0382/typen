@@ -69,7 +69,7 @@ import com.starpiece.docunote.domain.editor.model.EditorState
 import com.starpiece.docunote.domain.editor.model.CursorPosition
 import com.starpiece.docunote.presentation.compose.editor.model.ElementDragHandler
 import com.starpiece.docunote.presentation.compose.editor.model.ElementDragMode
-import com.starpiece.docunote.presentation.compose.selection.SelectionState
+import com.starpiece.docunote.domain.editor.model.SelectionState
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import kotlinx.coroutines.flow.StateFlow
 
@@ -371,12 +371,13 @@ fun EditorCanvas(
         val currentSelection = paragraphViewModel.selectionStateFlow.value
 
         val menuPosition: Offset? = when (currentSelection) {
+            // DOCUNOTE-149 Stage 3 (D5): Rectangle2D 의 centerX 는 프로퍼티 (RectF 는 method)
             is SelectionState.Range -> Offset(
-                currentSelection.bounds.centerX(),
+                currentSelection.bounds.centerX,
                 currentSelection.bounds.top
             )
             is SelectionState.MultiRange -> Offset(
-                currentSelection.totalBounds.centerX(),
+                currentSelection.totalBounds.centerX,
                 currentSelection.totalBounds.top
             )
             else -> null

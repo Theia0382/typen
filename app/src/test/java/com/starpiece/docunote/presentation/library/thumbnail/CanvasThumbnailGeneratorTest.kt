@@ -1,4 +1,4 @@
-package com.starpiece.docunote.data.library.thumbnail
+package com.starpiece.docunote.presentation.library.thumbnail
 
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat

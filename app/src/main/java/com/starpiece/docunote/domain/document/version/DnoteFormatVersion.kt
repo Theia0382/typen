@@ -1,4 +1,4 @@
-package com.starpiece.docunote.data.serializer.dnote
+package com.starpiece.docunote.domain.document.version
 
 import kotlinx.serialization.Serializable
 
@@ -18,7 +18,13 @@ import kotlinx.serialization.Serializable
  * - Major 우선, Minor 보조
  * - 예: (2, 0) > (1, 99), (1, 5) > (1, 3)
  *
- * 직렬화: [DnoteFormatVersionSerializer] 가 String "Major.Minor" 형식으로 변환.
+ * # Layer
+ *
+ * 본 클래스는 Domain Layer 에 위치합니다. .dnote 형식 버전은 .dnote 파일 포맷의
+ * 비즈니스 규칙 (호환성 정책 / 순서 비교 / 파싱) 을 표현하는 도메인 모델이며,
+ * Android Framework / Data Layer 의존이 없습니다 (`kotlinx.serialization` 만 의존).
+ *
+ * 직렬화는 [DnoteFormatVersionSerializer] 가 String "Major.Minor" 형식으로 처리합니다.
  *
  * @property major Major 버전 (>= 0)
  * @property minor Minor 버전 (>= 0)

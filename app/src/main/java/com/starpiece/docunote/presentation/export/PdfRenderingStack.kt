@@ -36,7 +36,7 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
  * @property positionCalculator 격리된 [PositionCalculator] 인스턴스 (screenSize 설정 완료)
  *
  * @see PdfRenderingStackFactory
- * @see com.starpiece.docunote.data.library.thumbnail.ThumbnailRenderingStack
+ * @see com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStack
  */
 data class PdfRenderingStack(
     val pipeline: RenderingPipeline,

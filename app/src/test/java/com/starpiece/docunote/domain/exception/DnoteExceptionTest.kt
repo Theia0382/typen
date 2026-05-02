@@ -1,7 +1,7 @@
 package com.starpiece.docunote.domain.exception
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.docunote.data.serializer.dnote.DnoteFormatVersion
+import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
 import org.junit.Test
 
 /**

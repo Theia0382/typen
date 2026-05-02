@@ -1,9 +1,10 @@
 package com.starpiece.docunote.domain.library.repository
 
-import android.net.Uri
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import kotlinx.coroutines.flow.Flow
+import java.io.InputStream
+import java.io.OutputStream
 
 /**
  * 라이브러리 항목 컬렉션 추상화 (DOCUNOTE-133)
@@ -11,10 +12,22 @@ import kotlinx.coroutines.flow.Flow
  * 다중 문서 패러다임의 핵심 인터페이스. [LibraryItem]의 CRUD를 제공하며,
  * 단일 Document I/O는 [com.starpiece.docunote.domain.document.repository.DocumentRepository]에 위임한다.
  *
+ * # Domain Layer 순수성 (DOCUNOTE-149 D1)
+ *
+ * 본 interface 는 Android Framework (`android.net.Uri` 등) 에 의존하지 않는다.
+ * Import / Export 는 Java 표준 [java.io.InputStream] / [java.io.OutputStream] 만 수신하며,
+ * SAF Uri ↔ stream 변환 ([android.content.ContentResolver.openInputStream] /
+ * [android.content.ContentResolver.openOutputStream]) 책임은 호출자
+ * (Presentation Layer 의 SAF launcher) 가 부담한다 — DOCUNOTE-147 D7 PdfExporter 패턴 일관.
+ *
+ * 이를 통해 Domain Layer 는 Platform-agnostic 으로 유지되며 (KMP 친화), Android Uri 의존성은
+ * Data Layer 어댑터 ([com.starpiece.docunote.data.file.SafFileBridge]) 또는 호출 사이트
+ * (LibraryScreen / AppNavHost) 에만 한정된다.
+ *
  * # 본 이슈 (DOCUNOTE-133) 범위
  *
  * 본 이슈는 5개 메서드만 도입한다.
- * - `importFromUri`: DOCUNOTE-137 (CRUD UI 트리거)에서 추가
+ * - `importFromStream`: DOCUNOTE-137 (CRUD UI 트리거)에서 추가 → DOCUNOTE-149 D1 으로 stream 화
  * - `notifyDocumentSaved`: DOCUNOTE-135 (썸네일 트리거)에서 추가
  *
  * # Threading
@@ -120,15 +133,34 @@ interface LibraryRepository {
     suspend fun notifyDocumentSaved(itemId: String, document: Document)
 
     /**
-     * 외부 SAF URI 의 `.dnote` 파일을 라이브러리에 Import 합니다 (DOCUNOTE-137, D6).
+     * 외부 [InputStream] 의 `.dnote` 데이터를 라이브러리에 Import 합니다
+     * (DOCUNOTE-137 → DOCUNOTE-149 D1 stream 화).
+     *
+     * # Domain Layer 순수성 (DOCUNOTE-149 D1)
+     *
+     * 본 메서드는 [java.io.InputStream] 만 수신합니다. SAF Uri →
+     * [android.content.ContentResolver.openInputStream] 변환은 호출자 (Presentation Layer
+     * SAF launcher) 의 책임입니다. `displayName` 도 호출자가 SAF 메타데이터
+     * (예: [android.provider.OpenableColumns.DISPLAY_NAME]) 에서 추출하여 전달합니다.
      *
      * # 동작
      *
-     * 1. URI 의 .dnote 무결성 검증 (manifest 부분 파싱)
-     * 2. 새 UUID 발급 (D3 - 항상 새 ID, 기존 manifest id 무시)
-     * 3. 내부 baseDir 의 `{newId}.dnote` 로 atomic byte stream 복사
-     * 4. fileSize 측정 + 인덱스 추가
-     * 5. 백그라운드 썸네일 생성 트리거
+     * 1. [input] 을 cacheDir 의 tmp 파일로 byte stream 복사
+     * 2. tmp 의 .dnote 무결성 검증 (manifest 부분 파싱)
+     * 3. 새 UUID 발급 (D3 - 항상 새 ID, 기존 manifest id 무시)
+     * 4. 내부 baseDir 의 `{newId}.dnote` 로 atomic byte stream 복사
+     * 5. fileSize 측정 + 인덱스 추가
+     * 6. 백그라운드 썸네일 생성 트리거
+     *
+     * # displayName 우선순위
+     *
+     * - [displayName] 이 non-null 이면 그 값을 사용 (SAF 메타데이터 반영)
+     * - null 이면 manifest.json 의 `displayName` 사용 (.dnote 자체 메타데이터 폴백)
+     *
+     * # 자원 관리
+     *
+     * 호출자가 [input] 의 close 책임을 가집니다 (use 블록 권장). 본 메서드는 stream 을
+     * 끝까지 read 하지만 close 는 하지 않습니다 — 호출자의 use 블록에 위임.
      *
      * # 외부 URI 권한
      *
@@ -140,23 +172,37 @@ interface LibraryRepository {
      * - 손상된 .dnote / manifest 부재 → [IllegalArgumentException]
      * - I/O 실패 → [com.starpiece.docunote.domain.exception.IOException] 또는 그 하위 타입
      *
-     * @param uri SAF [androidx.activity.result.contract.ActivityResultContracts.OpenDocument] 결과 URI
+     * @param input 외부 .dnote 의 [InputStream] (호출자 close 책임)
+     * @param displayName SAF 메타데이터에서 추출한 표시 이름 (null 시 manifest.displayName 사용)
      * @return Import 된 [LibraryItem] (id 발급 완료, 내부 파일 존재 보장, fileSize 채워짐)
      * @throws IllegalArgumentException 손상된 .dnote / manifest 부재
      */
-    suspend fun importFromUri(uri: Uri): LibraryItem
+    suspend fun importFromStream(input: InputStream, displayName: String? = null): LibraryItem
 
     /**
-     * 라이브러리 항목을 외부 SAF URI 로 Export 합니다 (DOCUNOTE-137, D6).
+     * 라이브러리 항목을 외부 [OutputStream] 으로 Export 합니다
+     * (DOCUNOTE-137 → DOCUNOTE-149 D1 stream 화).
+     *
+     * # Domain Layer 순수성 (DOCUNOTE-149 D1)
+     *
+     * 본 메서드는 [java.io.OutputStream] 만 수신합니다. SAF Uri →
+     * [android.content.ContentResolver.openOutputStream] 변환은 호출자 (Presentation Layer
+     * SAF launcher) 의 책임입니다.
      *
      * # 동작
      *
-     * 내부 .dnote 파일을 [destinationUri] 로 byte stream 복사합니다 (이미 ZIP 이므로 추가 인코딩 불필요).
+     * 내부 .dnote 파일을 [output] 으로 byte stream 복사합니다 (이미 ZIP 이므로 추가 인코딩 불필요).
      * 원본 [LibraryItem] 은 변경되지 않으며, sourceUri 는 항상 내부 baseDir 을 유지합니다 (D4 정책 준수).
      *
-     * # 충돌
+     * # 자원 관리
      *
-     * 동일 파일명이 destination 에 존재해도 SAF UI 가 자체 처리합니다 ("덮어쓰시겠습니까?" 등).
+     * 호출자가 [output] 의 close 책임을 가집니다 (use 블록 권장). 본 메서드는 [java.io.OutputStream.flush]
+     * 까지 호출한 뒤 반환합니다 — 호출자의 use 블록이 close 시점에 SAF flush 를 보장합니다.
+     *
+     * # Atomic Write
+     *
+     * 외부 OutputStream 의 atomic 의미는 SAF 레이어 (CreateDocument 결과 Uri) 가 보장합니다 —
+     * 본 메서드는 단순 byte copy 로 충분합니다 (DOCUNOTE-147 D7 PdfExporter 패턴 일관).
      *
      * # 예외 정책
      *
@@ -164,13 +210,20 @@ interface LibraryRepository {
      * 안내합니다. 상세 원인은 Logcat 의 stack trace 로 확인 가능합니다.
      *
      * @param itemId Export 대상 항목 ID
-     * @param destinationUri SAF [androidx.activity.result.contract.ActivityResultContracts.CreateDocument] 결과 URI
-     * @return 성공 시 `true`, 실패 (항목 부재 / I/O 실패 / ContentResolver 실패) 시 `false`
+     * @param output 외부 .dnote 의 [OutputStream] (호출자 close 책임)
+     * @return 성공 시 `true`, 실패 (항목 부재 / I/O 실패) 시 `false`
      */
-    suspend fun exportToUri(itemId: String, destinationUri: Uri): Boolean
+    suspend fun exportToStream(itemId: String, output: OutputStream): Boolean
 
     /**
-     * 라이브러리 항목을 PDF 로 외부 SAF URI 에 Export 합니다 (DOCUNOTE-99).
+     * 라이브러리 항목을 PDF 로 외부 [OutputStream] 에 Export 합니다
+     * (DOCUNOTE-99 → DOCUNOTE-149 D1 stream 화).
+     *
+     * # Domain Layer 순수성 (DOCUNOTE-149 D1)
+     *
+     * 본 메서드는 [java.io.OutputStream] 만 수신합니다. SAF Uri →
+     * [android.content.ContentResolver.openOutputStream] 변환은 호출자 (Presentation Layer
+     * SAF launcher) 의 책임입니다 — DOCUNOTE-147 D7 PdfExporter 패턴 일관.
      *
      * # 동작
      *
@@ -179,10 +232,14 @@ interface LibraryRepository {
      * 2. [com.starpiece.docunote.domain.export.PdfExporter.export] 위임 (벡터 PDF 출력)
      * 3. 성공 시 `true`, 실패 시 `false` (예외 미전파)
      *
-     * # [exportToUri] (.dnote) 와의 차이
+     * # [exportToStream] (.dnote) 와의 차이
      *
-     * - [exportToUri]: .dnote 바이트 스트림 복사 (zero-cost, ZIP 이미 압축됨)
+     * - [exportToStream]: .dnote 바이트 스트림 복사 (zero-cost, ZIP 이미 압축됨)
      * - 본 메서드: .dnote → Document → PDF 변환 (벡터 렌더링 비용 발생)
+     *
+     * # 자원 관리
+     *
+     * 호출자가 [output] 의 close 책임을 가집니다 (use 블록 권장).
      *
      * # 외부 URI 권한
      *
@@ -195,10 +252,8 @@ interface LibraryRepository {
      * I/O 실패) 시 false 반환 — 호출자 (UI) 가 Toast 등으로 안내합니다 (Planning §3.6.2).
      *
      * @param itemId Export 대상 항목 ID
-     * @param destinationUri SAF
-     *   [androidx.activity.result.contract.ActivityResultContracts.CreateDocument] 결과 URI
-     *   (MIME = `application/pdf`)
+     * @param output 외부 PDF 의 [OutputStream] (호출자 close 책임)
      * @return 성공 시 `true`, 실패 시 `false`
      */
-    suspend fun exportToPdfUri(itemId: String, destinationUri: Uri): Boolean
+    suspend fun exportToPdfStream(itemId: String, output: OutputStream): Boolean
 }

@@ -241,11 +241,13 @@ private fun EditorContent(
     )
 
     // 5. scope 라이프사이클 + MainActivity bind/unbind
-    DisposableEffect(scopeId, paragraphViewModel, renderingViewModel, documentManager) {
+    // DOCUNOTE-149 Stage 10 (D4 + UDQ-3): SAF Save/Load 흐름 제거에 따라 documentManager
+    // 인자 제거. Clipboard helper 4종 (Cut/Copy/Paste/Delete) 만 ParagraphViewModel /
+    // RenderingViewModel 에 접근하므로 두 VM 만 등록.
+    DisposableEffect(scopeId, paragraphViewModel, renderingViewModel) {
         activity?.bindEditorScope(
             paragraphViewModel = paragraphViewModel,
             renderingViewModel = renderingViewModel,
-            documentManager = documentManager,
         )
         onDispose {
             activity?.unbindEditorScope()
@@ -276,7 +278,7 @@ private fun EditorContent(
     // 9. DOCUNOTE-99 Stage 4 — PDF Export launcher (Planning §3.7.4 / §12.5)
     //
     // Editor 는 메모리 [Document] 를 직접 사용 (자동 저장 미완료 변경사항도 PDF 에 반영).
-    // [LibraryRepository.exportToPdfUri] 우회 — itemId → loadDocument 경로를 거치면 디스크에
+    // [LibraryRepository.exportToPdfStream] 우회 — itemId → loadDocument 경로를 거치면 디스크에
     // 영속된 마지막 저장본만 출력되어 사용자 직관 (UX) 과 어긋난다.
     //
     // [PdfExporter.export] 는 예외 비전파 ([Result] 반환) 이지만 방어적으로 try/catch.

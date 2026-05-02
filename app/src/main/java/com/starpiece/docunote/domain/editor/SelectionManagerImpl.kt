@@ -8,9 +8,13 @@ import com.starpiece.docunote.domain.editor.model.Selection as SelectionModel
 import com.starpiece.docunote.domain.editor.model.CursorPosition
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
+import com.starpiece.docunote.domain.editor.model.SelectionState
+import com.starpiece.docunote.domain.editor.model.getActiveRange
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
-import com.starpiece.docunote.presentation.compose.selection.SelectionState
-import com.starpiece.docunote.presentation.compose.selection.getActiveRange
+// DOCUNOTE-149 Stage 3 (D5): SelectionState Domain 이관 완료
+// → SelectionState.Range/MultiRange.bounds 가 Rectangle2D 를 직접 보유 (이전 RectF)
+// → Stage 1 임시 잔존 `presentation.layout.toAndroidRectF` import 제거
+// → Domain Layer Android Framework 의존 0 회복
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -146,7 +150,9 @@ class SelectionManagerImpl(
         require(start < end) { "transitionToRange requires start < end, got start=$start end=$end" }
 
         val currentState = _selectionState.value
-        val newState = SelectionState.Range(start, end, bounds.toAndroidRectF())
+        // DOCUNOTE-149 Stage 3 (D5): SelectionState.Range.bounds 가 Rectangle2D 를 직접 보유
+        // → bounds.toAndroidRectF() 변환 불필요
+        val newState = SelectionState.Range(start, end, bounds)
 
         logStateTransition(currentState, newState, "Long Press / Handle Drag End")
         _selectionState.value = newState
@@ -724,7 +730,10 @@ class SelectionManagerImpl(
      * @param endOffset 선택 끝 offset (endParagraph 기준)
      * @param documentParagraphs 문서의 모든 Paragraph 목록
      * @param positionCalculator 좌표 변환기 (viewport offset 적용용)
-     * @return Paragraph ID → RectF (화면 좌표) 매핑
+     * @return Paragraph ID → Rectangle2D (화면 좌표, Platform-agnostic) 매핑
+     *
+     * DOCUNOTE-149 Stage 3 (D5): 반환 타입 `Map<String, android.graphics.RectF>` →
+     * `Map<String, Rectangle2D>` 로 변경. SelectionState.MultiRange.boundsPerParagraph 와 동일 타입.
      */
     private fun calculateMultiRangeBounds(
         startParagraph: Paragraph,
@@ -733,8 +742,8 @@ class SelectionManagerImpl(
         endOffset: Int,
         documentParagraphs: List<Paragraph>,
         positionCalculator: com.starpiece.docunote.domain.layout.PositionCalculator?
-    ): Map<String, android.graphics.RectF> {
-        val boundsPerParagraph = mutableMapOf<String, android.graphics.RectF>()
+    ): Map<String, Rectangle2D> {
+        val boundsPerParagraph = mutableMapOf<String, Rectangle2D>()
 
         if (layoutEngine == null) {
             logger.warning(TAG, "calculateMultiRangeBounds: layoutEngine is null, returning empty bounds")
@@ -779,29 +788,28 @@ class SelectionManagerImpl(
 
             if (boundsEMU != null) {
                 // DOCUNOTE-35 Stage 12: positionCalculator 사용하여 viewport offset 적용
-                val rectF = if (positionCalculator != null) {
-                    // PositionCalculator.documentToScreenRect() 사용 (viewport 변환 포함)
-                    val screenRect = positionCalculator.documentToScreenRect(boundsEMU)
-                    // Rectangle2D → android.graphics.RectF 변환
-                    screenRect.toAndroidRectF()
+                // DOCUNOTE-149 Stage 3 (D5): Rectangle2D 직접 보유 — RectF 변환 제거
+                val rect2d: Rectangle2D = if (positionCalculator != null) {
+                    // PositionCalculator.documentToScreenRect() 는 Rectangle2D 반환
+                    positionCalculator.documentToScreenRect(boundsEMU)
                 } else {
-                    // Fallback: 기본 CoordinateSystem.emuToPixel() 사용
+                    // Fallback: 기본 CoordinateSystem.emuToPixel() 사용 → Rectangle2D 직접 생성
                     val dpi = CoordinateSystem.DEFAULT_DPI
-                    android.graphics.RectF(
-                        CoordinateSystem.emuToPixel(boundsEMU.left, dpi),
-                        CoordinateSystem.emuToPixel(boundsEMU.top, dpi),
-                        CoordinateSystem.emuToPixel(boundsEMU.right, dpi),
-                        CoordinateSystem.emuToPixel(boundsEMU.bottom, dpi)
+                    Rectangle2D(
+                        left = CoordinateSystem.emuToPixel(boundsEMU.left, dpi),
+                        top = CoordinateSystem.emuToPixel(boundsEMU.top, dpi),
+                        right = CoordinateSystem.emuToPixel(boundsEMU.right, dpi),
+                        bottom = CoordinateSystem.emuToPixel(boundsEMU.bottom, dpi)
                     )
                 }
 
-                boundsPerParagraph[paragraph.id] = rectF
+                boundsPerParagraph[paragraph.id] = rect2d
 
                 if (BuildConfig.DEBUG) {
                     val method = if (positionCalculator != null) "PositionCalculator" else "CoordinateSystem"
                     logger.debug(TAG, "calculateMultiRangeBounds: " +
                         "paragraph=${paragraph.id} range[$rangeStart, $rangeEnd) " +
-                        "boundsEMU=$boundsEMU → boundsPixel=$rectF (method=$method)")
+                        "boundsEMU=$boundsEMU → boundsPixel=$rect2d (method=$method)")
                 }
             } else {
                 logger.warning(TAG, "calculateMultiRangeBounds: " +

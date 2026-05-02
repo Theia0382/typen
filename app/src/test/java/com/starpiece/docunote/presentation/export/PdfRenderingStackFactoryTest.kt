@@ -44,7 +44,7 @@ import org.robolectric.annotation.Config
  * - screenDensity=virtualScreenDensity (Stage 8 SSoT) — derive 값 (이전 Stage 1~7 은 1f 하드코딩)
  *
  * @see PdfRenderingStackFactory
- * @see com.starpiece.docunote.data.library.thumbnail.CanvasThumbnailGeneratorTest
+ * @see com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGeneratorTest
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])

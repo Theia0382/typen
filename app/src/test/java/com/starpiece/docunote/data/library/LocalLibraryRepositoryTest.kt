@@ -104,6 +104,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         fileManager = LocalFileManager(context)
+        // DOCUNOTE-149 Stage 9 (D2): safFileBridge 제거 — 1차 Stage 5 (D1) 후 LocalLibraryRepository
+        //   에서 사용 0건의 데드 의존이었음. 본 테스트는 path 모드만 사용 (exportToUri 외).
         dnoteSerializer = DnoteDocumentSerializer()
         documentRepository = mockk(relaxed = true)
 
@@ -182,7 +184,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             applicationScope = applicationScope,
             thumbnailGenerator = thumbnailGenerator,
             thumbnailCache = thumbnailCache,
-            context = context,
+            cacheDir = context.cacheDir,
             defaultFileNameGenerator = defaultFileNameGenerator,
             pdfExporter = pdfExporter,
         )
@@ -435,7 +437,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             applicationScope = newScope,
             thumbnailGenerator = thumbnailGenerator,
             thumbnailCache = thumbnailCache,
-            context = ApplicationProvider.getApplicationContext<android.content.Context>(),
+            cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
             defaultFileNameGenerator = defaultFileNameGenerator,
             pdfExporter = pdfExporter,
         )
@@ -473,7 +475,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             applicationScope = newScope,
             thumbnailGenerator = thumbnailGenerator,
             thumbnailCache = thumbnailCache,
-            context = ApplicationProvider.getApplicationContext<android.content.Context>(),
+            cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
             defaultFileNameGenerator = defaultFileNameGenerator,
             pdfExporter = pdfExporter,
         )
@@ -503,7 +505,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             applicationScope = newScope,
             thumbnailGenerator = thumbnailGenerator,
             thumbnailCache = thumbnailCache,
-            context = ApplicationProvider.getApplicationContext<android.content.Context>(),
+            cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
             defaultFileNameGenerator = defaultFileNameGenerator,
             pdfExporter = pdfExporter,
         )
@@ -541,7 +543,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             applicationScope = newScope,
             thumbnailGenerator = thumbnailGenerator,
             thumbnailCache = thumbnailCache,
-            context = ApplicationProvider.getApplicationContext<android.content.Context>(),
+            cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
             defaultFileNameGenerator = defaultFileNameGenerator,
             pdfExporter = pdfExporter,
         )
@@ -571,7 +573,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             applicationScope = newScope,
             thumbnailGenerator = thumbnailGenerator,
             thumbnailCache = thumbnailCache,
-            context = ApplicationProvider.getApplicationContext<android.content.Context>(),
+            cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
             defaultFileNameGenerator = defaultFileNameGenerator,
             pdfExporter = pdfExporter,
         )
@@ -612,7 +614,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             applicationScope = newScope,
             thumbnailGenerator = thumbnailGenerator,
             thumbnailCache = thumbnailCache,
-            context = ApplicationProvider.getApplicationContext<android.content.Context>(),
+            cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
             defaultFileNameGenerator = defaultFileNameGenerator,
             pdfExporter = pdfExporter,
         )
@@ -722,7 +724,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             applicationScope = applicationScope,
             thumbnailGenerator = slowGenerator,
             thumbnailCache = thumbnailCache,
-            context = context,
+            cacheDir = context.cacheDir,
             defaultFileNameGenerator = defaultFileNameGenerator,
             pdfExporter = pdfExporter,
         )
@@ -821,13 +823,22 @@ class LocalLibraryRepositoryTest : BaseTest() {
         return externalFile to android.net.Uri.fromFile(externalFile)
     }
 
-    /** T26: importFromUri 성공 — 새 UUID + parsedItem.displayName 보존 + fileSize 측정 */
+    /**
+     * T26: importFromStream 성공 — 새 UUID + parsedItem.displayName 보존 + fileSize 측정
+     *
+     * DOCUNOTE-149 Stage 5 (D1): importFromUri → importFromStream 시그니처 변경.
+     * 호출자가 InputStream 직접 보유 (file.inputStream() use 블록).
+     */
     @Test
-    fun T26_importFromUri_success() = runTest {
-        val (externalFile, externalUri) = createExternalDnoteFile("T26 외부 문서")
+    fun T26_importFromStream_success() = runTest {
+        val (externalFile, _) = createExternalDnoteFile("T26 외부 문서")
         assertThat(externalFile.exists()).isTrue()
+        val externalSize = externalFile.length()
 
-        val item = repository.importFromUri(externalUri)
+        // displayName = null → manifest.displayName 폴백 ("T26 외부 문서")
+        val item = externalFile.inputStream().use { input ->
+            repository.importFromStream(input, displayName = null)
+        }
 
         // 새 UUID (외부 파일과 다른 ID 보장 — D3)
         assertThat(item.id).isNotEmpty()
@@ -842,19 +853,39 @@ class LocalLibraryRepositoryTest : BaseTest() {
         assertThat(item.fileSize).isNotNull()
         assertThat(item.fileSize!!).isGreaterThan(0L)
         assertThat(item.fileSize).isEqualTo(File(item.sourceUri).length())
+        assertThat(item.fileSize).isEqualTo(externalSize)
 
         // observeAll 추가
         val all = repository.observeAll().first()
         assertThat(all.map { it.id }).contains(item.id)
     }
 
-    /** T27: importFromUri 의 D3 (새 UUID) — 동일 파일 두 번 import 시 별개 항목 */
+    /**
+     * T26b: importFromStream 의 displayName 우선순위 (D1) — 호출자 전달 displayName 우선,
+     * null 시 manifest.displayName 폴백.
+     */
     @Test
-    fun T27_importFromUri_alwaysNewUuid() = runTest {
-        val (_, externalUri) = createExternalDnoteFile("T27 중복 import")
+    fun T26b_importFromStream_displayNamePriority() = runTest {
+        val (externalFile, _) = createExternalDnoteFile("manifest 이름")
 
-        val first = repository.importFromUri(externalUri)
-        val second = repository.importFromUri(externalUri)
+        // 호출자 displayName 명시 → manifest 무시하고 호출자 값 사용
+        val item = externalFile.inputStream().use { input ->
+            repository.importFromStream(input, displayName = "SAF 이름")
+        }
+        assertThat(item.displayName).isEqualTo("SAF 이름")
+    }
+
+    /** T27: importFromStream 의 D3 (새 UUID) — 동일 파일 두 번 import 시 별개 항목 */
+    @Test
+    fun T27_importFromStream_alwaysNewUuid() = runTest {
+        val (externalFile, _) = createExternalDnoteFile("T27 중복 import")
+
+        val first = externalFile.inputStream().use { input ->
+            repository.importFromStream(input, displayName = null)
+        }
+        val second = externalFile.inputStream().use { input ->
+            repository.importFromStream(input, displayName = null)
+        }
 
         assertThat(first.id).isNotEqualTo(second.id)
         assertThat(first.sourceUri).isNotEqualTo(second.sourceUri)
@@ -865,18 +896,19 @@ class LocalLibraryRepositoryTest : BaseTest() {
         assertThat(all).hasSize(2)
     }
 
-    /** T28: importFromUri 손상 .dnote → IllegalArgumentException, 인덱스 무변경 */
+    /** T28: importFromStream 손상 .dnote → IllegalArgumentException, 인덱스 무변경 */
     @Test
-    fun T28_importFromUri_corruptedDnote_throws() = runTest {
+    fun T28_importFromStream_corruptedDnote_throws() = runTest {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val corruptDir = File(context.cacheDir, "external-corrupt").apply { mkdirs() }
         val corruptFile = File(corruptDir, "corrupt-${System.nanoTime()}.dnote")
         corruptFile.writeText("not a zip file")
-        val corruptUri = android.net.Uri.fromFile(corruptFile)
 
         var thrown: Throwable? = null
         try {
-            repository.importFromUri(corruptUri)
+            corruptFile.inputStream().use { input ->
+                repository.importFromStream(input, displayName = null)
+            }
         } catch (e: Throwable) {
             thrown = e
         }
@@ -887,16 +919,22 @@ class LocalLibraryRepositoryTest : BaseTest() {
         assertThat(repository.observeAll().first()).isEmpty()
     }
 
-    /** T29: exportToUri 성공 — byte copy, true 반환, 원본 LibraryItem 무변경 */
+    /**
+     * T29: exportToStream 성공 — byte copy, true 반환, 원본 LibraryItem 무변경.
+     *
+     * DOCUNOTE-149 Stage 5 (D1): exportToUri → exportToStream 시그니처 변경.
+     * 호출자가 OutputStream 직접 보유 (java.io.ByteArrayOutputStream / FileOutputStream use 블록).
+     */
     @Test
-    fun T29_exportToUri_success() = runTest {
+    fun T29_exportToStream_success() = runTest {
         val item = repository.createDocument(displayName = "T29 export")
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val destDir = File(context.cacheDir, "export-dest").apply { mkdirs() }
         val destFile = File(destDir, "exported-${System.nanoTime()}.dnote")
-        val destUri = android.net.Uri.fromFile(destFile)
 
-        val result = repository.exportToUri(item.id, destUri)
+        val result = destFile.outputStream().use { output ->
+            repository.exportToStream(item.id, output)
+        }
 
         assertThat(result).isTrue()
         assertThat(destFile.exists()).isTrue()
@@ -909,19 +947,36 @@ class LocalLibraryRepositoryTest : BaseTest() {
         assertThat(unchanged.sourceUri).isEqualTo(item.sourceUri)
     }
 
-    /** T30: exportToUri 항목 부재 → false, 예외 미발생 */
+    /**
+     * T29b: exportToStream 정밀 byte-level 검증 (DOCUNOTE-147 Stage 4 패턴 미러링).
+     * ByteArrayOutputStream 으로 메모리 내에서 결과 byte 와 source 의 동일성 비교.
+     */
     @Test
-    fun T30_exportToUri_unknownId_returnsFalse() = runTest {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val destDir = File(context.cacheDir, "export-dest").apply { mkdirs() }
-        val destFile = File(destDir, "should-not-exist-${System.nanoTime()}.dnote")
-        val destUri = android.net.Uri.fromFile(destFile)
+    fun T29b_exportToStream_byteEqual() = runTest {
+        val item = repository.createDocument(displayName = "T29b byte-equal")
+        val sourceBytes = File(item.sourceUri).readBytes()
 
-        val result = repository.exportToUri("non-existent-uuid", destUri)
+        val baos = java.io.ByteArrayOutputStream()
+        val result = baos.use { output ->
+            repository.exportToStream(item.id, output)
+        }
+
+        assertThat(result).isTrue()
+        assertThat(baos.toByteArray()).isEqualTo(sourceBytes)
+    }
+
+    /** T30: exportToStream 항목 부재 → false, 예외 미발생 */
+    @Test
+    fun T30_exportToStream_unknownId_returnsFalse() = runTest {
+        val baos = java.io.ByteArrayOutputStream()
+
+        val result = baos.use { output ->
+            repository.exportToStream("non-existent-uuid", output)
+        }
 
         assertThat(result).isFalse()
-        // 파일이 작성되지 않음
-        assertThat(destFile.exists()).isFalse()
+        // OutputStream 에 byte 미작성
+        assertThat(baos.toByteArray()).isEmpty()
     }
 
     /** T31: createDocument 가 DefaultFileNameGenerator 위임 — generateDefault 호출 검증 */
@@ -987,7 +1042,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             applicationScope = newScope,
             thumbnailGenerator = thumbnailGenerator,
             thumbnailCache = thumbnailCache,
-            context = ApplicationProvider.getApplicationContext<android.content.Context>(),
+            cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
             defaultFileNameGenerator = defaultFileNameGenerator,
             pdfExporter = pdfExporter,
         )
@@ -1036,7 +1091,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
             applicationScope = newScope,
             thumbnailGenerator = thumbnailGenerator,
             thumbnailCache = thumbnailCache,
-            context = ApplicationProvider.getApplicationContext<android.content.Context>(),
+            cacheDir = ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir,
             defaultFileNameGenerator = defaultFileNameGenerator,
             pdfExporter = pdfExporter,
         )
@@ -1054,13 +1109,15 @@ class LocalLibraryRepositoryTest : BaseTest() {
         assertThat(afterRename.fileSize!!).isGreaterThan(0L)
     }
 
-    /** T36: importFromUri 의 fileSize 측정 + 새 UUID 디스크 파일 검증 */
+    /** T36: importFromStream 의 fileSize 측정 + 새 UUID 디스크 파일 검증 */
     @Test
-    fun T36_importFromUri_setsFileSize() = runTest {
-        val (externalFile, externalUri) = createExternalDnoteFile("T36 fileSize import")
+    fun T36_importFromStream_setsFileSize() = runTest {
+        val (externalFile, _) = createExternalDnoteFile("T36 fileSize import")
         val externalSize = externalFile.length()
 
-        val item = repository.importFromUri(externalUri)
+        val item = externalFile.inputStream().use { input ->
+            repository.importFromStream(input, displayName = null)
+        }
 
         assertThat(item.fileSize).isNotNull()
         assertThat(item.fileSize).isEqualTo(externalSize)
@@ -1073,51 +1130,56 @@ class LocalLibraryRepositoryTest : BaseTest() {
     // ================================================================
 
     /**
-     * LR-1 (Planning §7.5): exportToPdfUri 의 itemId 부재 시나리오.
+     * LR-1 (Planning §7.5): exportToPdfStream 의 itemId 부재 시나리오.
      *
      * - 검증 1: `false` 반환
      * - 검증 2: PdfExporter.export 호출되지 않음 (`coVerify(exactly = 0)`)
      * - 검증 3: 인덱스 무변경 (read-only)
+     *
+     * DOCUNOTE-149 Stage 5 (D1): exportToPdfUri → exportToPdfStream 시그니처 변경.
      */
     @Test
-    fun LR1_exportToPdfUri_unknownId_returnsFalse() = runTest {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val destDir = File(context.cacheDir, "pdf-export-dest").apply { mkdirs() }
-        val destFile = File(destDir, "lr1-${System.nanoTime()}.pdf")
-        val destUri = android.net.Uri.fromFile(destFile)
+    fun LR1_exportToPdfStream_unknownId_returnsFalse() = runTest {
+        val baos = java.io.ByteArrayOutputStream()
 
-        val result = repository.exportToPdfUri("non-existent-uuid", destUri)
+        val result = baos.use { output ->
+            repository.exportToPdfStream("non-existent-uuid", output)
+        }
 
         assertThat(result).isFalse()
         // PdfExporter 호출 안 됨
         coVerify(exactly = 0) { pdfExporter.export(any(), any()) }
+        // OutputStream 에 byte 미작성
+        assertThat(baos.toByteArray()).isEmpty()
         // 인덱스 무변경
         assertThat(repository.observeAll().first()).isEmpty()
     }
 
     /**
-     * LR-2 (Planning §7.5): exportToPdfUri 의 정상 흐름.
+     * LR-2 (Planning §7.5): exportToPdfStream 의 정상 흐름.
      *
      * - 흐름: itemId 조회 → loadDocument → PdfExporter.export → success
      * - 검증 1: `true` 반환
-     * - 검증 2: PdfExporter.export 정확히 1회 호출
+     * - 검증 2: PdfExporter.export 정확히 1회 호출 (OutputStream 타입 정밀 검증)
      * - 검증 3: 원본 LibraryItem 무변경 (read-only)
+     *
+     * DOCUNOTE-149 Stage 5 (D1): 호출자 (본 테스트) 가 OutputStream 직접 보유.
+     * Repository 는 위임받은 stream 을 그대로 PdfExporter 에 전달 (1:1 패턴).
      */
     @Test
-    fun LR2_exportToPdfUri_success_delegatesToPdfExporter() = runTest {
+    fun LR2_exportToPdfStream_success_delegatesToPdfExporter() = runTest {
         val item = repository.createDocument(displayName = "LR2 PDF export")
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val destDir = File(context.cacheDir, "pdf-export-dest").apply { mkdirs() }
-        val destFile = File(destDir, "lr2-${System.nanoTime()}.pdf")
-        val destUri = android.net.Uri.fromFile(destFile)
+        val baos = java.io.ByteArrayOutputStream()
 
-        val result = repository.exportToPdfUri(item.id, destUri)
+        val result = baos.use { output ->
+            repository.exportToPdfStream(item.id, output)
+        }
 
         assertThat(result).isTrue()
         // PdfExporter.export 1회 호출 (mock 은 setup 에서 Result.success 반환)
-        // DOCUNOTE-147 Stage 4 정밀 갱신: 두 번째 인자가 OutputStream 임을 타입으로 검증
-        // (Stage 1 시그니처 변경: Uri → OutputStream, LocalLibraryRepository 가
-        // ContentResolver.openOutputStream(uri)?.use { stream -> ... } 패턴으로 호출).
+        // DOCUNOTE-149 Stage 5 (D1) 정밀 갱신: 두 번째 인자가 OutputStream 임을 타입으로 검증
+        // (Repository 가 호출자 OutputStream 을 그대로 PdfExporter 에 위임 — ContentResolver
+        // 호출 사이트는 Presentation Layer LibraryScreen 의 pdfExportLauncher 콜백으로 단일화).
         coVerify(exactly = 1) { pdfExporter.export(any(), any<java.io.OutputStream>()) }
         // 원본 LibraryItem 무변경 (PDF Export 는 read-only)
         val unchanged = repository.get(item.id)
@@ -1127,31 +1189,27 @@ class LocalLibraryRepositoryTest : BaseTest() {
     }
 
     /**
-     * LR-3 (Planning §7.5): exportToPdfUri 의 PdfExporter 실패 시나리오.
+     * LR-3 (Planning §7.5): exportToPdfStream 의 PdfExporter 실패 시나리오.
      *
      * - 시나리오: PdfExporter.export 가 Result.failure 반환
      * - 검증 1: `false` 반환 (예외 미전파)
      * - 검증 2: 인덱스 무변경
      */
     @Test
-    fun LR3_exportToPdfUri_pdfExporterFailure_returnsFalse() = runTest {
+    fun LR3_exportToPdfStream_pdfExporterFailure_returnsFalse() = runTest {
         val item = repository.createDocument(displayName = "LR3 PDF fail")
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val destDir = File(context.cacheDir, "pdf-export-dest").apply { mkdirs() }
-        val destFile = File(destDir, "lr3-${System.nanoTime()}.pdf")
-        val destUri = android.net.Uri.fromFile(destFile)
 
         // PdfExporter 실패 시뮬레이션
         coEvery { pdfExporter.export(any(), any()) } returns
             Result.failure(java.io.IOException("simulated PDF export failure"))
 
-        val result = repository.exportToPdfUri(item.id, destUri)
+        val baos = java.io.ByteArrayOutputStream()
+        val result = baos.use { output ->
+            repository.exportToPdfStream(item.id, output)
+        }
 
         assertThat(result).isFalse()
-        // 호출은 발생함 (실패 응답)
-        // DOCUNOTE-147 Stage 4 정밀 갱신: 두 번째 인자가 OutputStream 임을 타입으로 검증
-        // (Stage 1 시그니처 변경: Uri → OutputStream, LocalLibraryRepository 가
-        // ContentResolver.openOutputStream(uri)?.use { stream -> ... } 패턴으로 호출).
+        // 호출은 발생함 (실패 응답) — OutputStream 타입 정밀 검증
         coVerify(exactly = 1) { pdfExporter.export(any(), any<java.io.OutputStream>()) }
         // 인덱스 무변경 — 항목은 여전히 존재
         val stillThere = repository.get(item.id)

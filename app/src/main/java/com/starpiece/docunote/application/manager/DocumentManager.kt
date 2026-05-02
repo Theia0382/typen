@@ -1,10 +1,7 @@
 package com.starpiece.docunote.application.manager
 
-import android.content.Context
-import android.net.Uri
 import android.util.Log
 import com.starpiece.docunote.data.file.FileManager
-import com.starpiece.docunote.data.serializer.DocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
@@ -31,39 +28,49 @@ import java.io.IOException
  * 책임:
  * - 새 문서 생성
  * - 파일 경로 기반 문서 저장/불러오기 (DocumentRepository 위임)
- * - URI 기반 문서 저장/불러오기 (FileManager 위임 — DOCUNOTE-125)
+ * - Library 흐름 저장 ([saveToLibrary]) — DOCUNOTE-138
  * - TextEditorEngine 및 LayoutEngine과의 연동
  *
  * 분리된 함수:
  * - createNewDocument()
  * - saveDocument(path)
  * - loadDocument(path)
- * - saveDocumentToUri(uri, context)
- * - loadDocumentFromUri(uri, context)
- *
- * # P1.5: DocumentSerializer 의존성 주입 추가 (DOCUNOTE-64)
- * - Clean Architecture 원칙 준수 (DIP)
- * - 테스트 가능성 향상 (Mock DocumentSerializer 주입)
- * - 향후 .docx serializer 교체 시 확장 용이
+ * - saveToLibrary(sourceUri, displayName, onSaved)
  *
  * # DOCUNOTE-125: FileManager 의존성 추가, ContentResolver 직접 호출 제거
- * - URI 메서드의 atomic write 자동 적용 (사용자 데이터 보호)
+ * - path 기반 atomic write 적용 (사용자 데이터 보호)
  * - SRP 강화: ContentResolver (Android API) 직접 의존 제거
- * - `context` 매개변수는 호환 유지 (DOCUNOTE-126에서 정리 예정)
  *
  * # DOCUNOTE-138: saveToLibrary 추가 + dnoteSerializer 의존성 추가
  *
  * - [saveToLibrary] 메서드 추가 — Library 흐름 전용 저장 (sourceUri + displayName + onSaved 람다)
  * - [dnoteSerializer]: `displayName` overload 호출을 위해 구체 타입 직접 의존
- *   (DOCUNOTE-134 [LocalLibraryRepository] 와 동일 패턴)
- * - SAF Export 메서드 ([saveDocumentToUri] / [loadDocumentFromUri]) 는 Deprecated 처리
+ *   (DOCUNOTE-134 [com.starpiece.docunote.data.repository.LocalLibraryRepository] 와 동일 패턴)
+ *
+ * # DOCUNOTE-149 Stage 10 (D4 + UDQ-3): SAF Export/Import dead code 제거
+ *
+ * 제거된 책임 (외부 호출 사이트 0건 실측 검증):
+ * - `saveDocumentToUri(uri, context)` — DOCUNOTE-138 부터 Deprecated, MainActivity SAF
+ *   launcher 흐름이 본 Stage 에서 함께 제거됨에 따라 dead code 가 됨.
+ * - `loadDocumentFromUri(uri, context)` — 동일 사유.
+ * - `safFileBridge: SafFileBridge` ctor 의존 — 위 두 메서드에서만 사용되었으므로 함께 제거.
+ *   `SafFileBridge` 클래스 자체는 [com.starpiece.docunote.data.file.SafFileBridge] 에 보존
+ *   (단위 테스트 + 향후 SAF 재설계 가능성 — DOCUNOTE-138 후속 이슈에서 재검토).
+ * - `serializer: DocumentSerializer` ctor 의존 — 위 두 Deprecated 메서드 본체에서만 사용되었으므로
+ *   함께 제거. path 모드 ([saveDocument] / [loadDocument]) 는 [DocumentRepository] 가 내부적으로
+ *   serializer 를 보유하며, Library 흐름 ([saveToLibrary]) 는 [dnoteSerializer] 직접 사용.
+ *
+ * # SAF Save/Load 흐름이 필요할 때
+ *
+ * Library Module 의 Import / Export 흐름 (`LibraryRepository.importFromStream` /
+ * `exportToStream` / `exportToPdfStream`) 를 사용하세요. 본 클래스는 더 이상 SAF Uri 를
+ * 직접 처리하지 않습니다.
  *
  * @property textEditorEngine 텍스트 편집 엔진
  * @property documentRepository 문서 저장소
  * @property layoutEngine 레이아웃 엔진
  * @property onDocumentChanged 문서 변경 콜백
- * @property serializer Document 직렬화/역직렬화 담당 (DOCUNOTE-126: DI 강제, default 값 제거)
- * @property fileManager 파일 시스템 Stream 매니저 (DOCUNOTE-125)
+ * @property fileManager 파일 시스템 Stream 매니저 (DOCUNOTE-125, path 모드)
  * @property dnoteSerializer .dnote 형식 직렬화기 (DOCUNOTE-138: displayName overload 호출용)
  */
 class DocumentManager(
@@ -71,7 +78,6 @@ class DocumentManager(
     private val documentRepository: DocumentRepository,
     private val layoutEngine: LayoutEngine,
     private val onDocumentChanged: (Document) -> Unit,
-    private val serializer: DocumentSerializer,  // DOCUNOTE-126: default 값 제거 (DI 강제)
     private val fileManager: FileManager,
     private val dnoteSerializer: DnoteDocumentSerializer  // DOCUNOTE-138: displayName overload 호출용
 ) {
@@ -337,175 +343,4 @@ class DocumentManager(
         }
     }
 
-    /**
-     * URI를 통해 문서 저장 (SAF 지원).
-     *
-     * Storage Access Framework를 통해 사용자가 선택한 위치에 문서를 저장합니다.
-     *
-     * # DOCUNOTE-125: FileManager 위임으로 atomic write 자동 적용
-     * - 기존: ContentResolver.openOutputStream 직접 호출 → 부분 쓰기 위험
-     * - 변경: FileManager.writeAtomic(uri) { ... } → cache tmp + 복사 패턴
-     *
-     * # DOCUNOTE-138: Deprecated
-     * - SAF Export 흐름은 본 이슈 범위 외 (Planning P9). Library 통합 저장은 [saveToLibrary] 사용.
-     * - 별도 이슈에서 Export 메뉴 도입 시 본 메서드 재활용 또는 제거 예정.
-     *
-     * @param uri 저장 위치 URI (SAF CREATE_DOCUMENT 결과)
-     * @param context Context (호환 유지용; FileManager가 자체 Context 보유하므로 미사용 — DOCUNOTE-126에서 제거 예정)
-     * @return Result<Unit> 성공/실패 결과
-     *
-     * 사용 예시:
-     * ```kotlin
-     * viewModelScope.launch {
-     *     val result = documentManager.saveDocumentToUri(uri, context)
-     *     result.fold(
-     *         onSuccess = { showToast("저장 완료") },
-     *         onFailure = { e -> showToast("저장 실패: ${e.message}") }
-     *     )
-     * }
-     * ```
-     */
-    @Deprecated(
-        "DOCUNOTE-138: SAF Export 는 본 이슈 범위 외. Library 통합 저장은 saveToLibrary 사용.",
-        ReplaceWith("saveToLibrary(sourceUri, displayName, onSaved)")
-    )
-    @Suppress("UNUSED_PARAMETER")
-    suspend fun saveDocumentToUri(uri: Uri, context: Context): Result<Unit> {
-        return withContext(Dispatchers.IO) {
-            _documentState.value = _documentState.value.copy(savingState = SavingState.Saving)
-
-            try {
-                val document = textEditorEngine.getDocument()
-
-                // 문서 검증
-                if (!document.validate()) {
-                    throw IllegalStateException("Cannot save invalid document")
-                }
-
-                // FileManager.writeAtomic 위임 (DOCUNOTE-125: ContentResolver 직접 호출 제거)
-                // tmp 파일에 직렬화 후 URI로 복사 → 사용자 데이터 보호
-                fileManager.writeAtomic(uri) { outputStream ->
-                    serializer.serialize(document, outputStream)
-                }
-
-                _documentState.value = _documentState.value.copy(
-                    savingState = SavingState.Idle,
-                    documentModified = false
-                )
-                Log.d(TAG, "Document saved to URI: $uri")
-                Result.success(Unit)
-
-            } catch (e: IllegalStateException) {
-                _documentState.value = _documentState.value.copy(
-                    savingState = SavingState.Error(e.message ?: "Invalid document")
-                )
-                Log.e(TAG, "Invalid document: ${e.message}", e)
-                Result.failure(e)
-            } catch (e: DomainIOException) {
-                _documentState.value = _documentState.value.copy(
-                    savingState = SavingState.Error(e.message ?: "IO error")
-                )
-                Log.e(TAG, "IO error: ${e.message}", e)
-                Result.failure(e)
-            } catch (e: IOException) {
-                _documentState.value = _documentState.value.copy(
-                    savingState = SavingState.Error(e.message ?: "IO error")
-                )
-                Log.e(TAG, "IO error: ${e.message}", e)
-                Result.failure(e)
-            } catch (e: SecurityException) {
-                _documentState.value = _documentState.value.copy(
-                    savingState = SavingState.Error(e.message ?: "Security error")
-                )
-                Log.e(TAG, "Security error: ${e.message}", e)
-                Result.failure(e)
-            } catch (e: Exception) {
-                _documentState.value = _documentState.value.copy(
-                    savingState = SavingState.Error(e.message ?: "Unknown error")
-                )
-                Log.e(TAG, "Unexpected error: ${e.message}", e)
-                Result.failure(IOException("Failed to save document", e))
-            }
-        }
-    }
-
-    /**
-     * URI를 통해 문서 불러오기 (SAF 지원).
-     *
-     * Storage Access Framework를 통해 사용자가 선택한 파일을 불러옵니다.
-     *
-     * # DOCUNOTE-125: FileManager 위임으로 ContentResolver 의존 제거
-     * - 기존: ContentResolver.openInputStream 직접 호출
-     * - 변경: FileManager.readStream(uri) { ... } → 자원 close 책임 봉인
-     *
-     * # DOCUNOTE-138: Deprecated
-     * - Library 통합 진입은 [com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost]
-     *   가 itemId → sourceUri → loadDocument 직접 수행. SAF Import 흐름은 별도 이슈에서 재도입.
-     *
-     * @param uri 불러올 파일 URI (SAF OPEN_DOCUMENT 결과)
-     * @param context Context (호환 유지용; FileManager가 자체 Context 보유하므로 미사용 — DOCUNOTE-126에서 제거 예정)
-     * @return Result<Document> 불러온 Document 또는 에러
-     *
-     * 사용 예시:
-     * ```kotlin
-     * viewModelScope.launch {
-     *     val result = documentManager.loadDocumentFromUri(uri, context)
-     *     result.fold(
-     *         onSuccess = { document -> showToast("불러오기 완료") },
-     *         onFailure = { e -> showToast("불러오기 실패: ${e.message}") }
-     *     )
-     * }
-     * ```
-     */
-    @Deprecated(
-        "DOCUNOTE-138: SAF Import 는 본 이슈 범위 외. Library 진입은 EditorScreenHost 가 직접 로드.",
-        ReplaceWith("documentRepository.loadDocument(path)")
-    )
-    @Suppress("UNUSED_PARAMETER")
-    suspend fun loadDocumentFromUri(uri: Uri, context: Context): Result<Document> {
-        return withContext(Dispatchers.IO) {
-            try {
-                // FileManager.readStream 위임 (DOCUNOTE-125: ContentResolver 직접 호출 제거)
-                val document = fileManager.readStream(uri) { inputStream ->
-                    serializer.deserialize(inputStream)
-                }
-
-                // 문서 검증
-                if (!document.validate()) {
-                    throw IllegalStateException("Loaded document is invalid")
-                }
-
-                // Document를 TextEditorEngine에 설정
-                (textEditorEngine as? TextEditorEngineImpl)?.setDocument(document)
-
-                // 레이아웃 재계산
-                layoutEngine.calculateLayout(document)
-
-                // 문서 변경 콜백
-                onDocumentChanged(document)
-
-                Log.d(TAG, "Document loaded from URI: $uri")
-                Result.success(document)
-
-            } catch (e: java.io.FileNotFoundException) {
-                Log.e(TAG, "File not found: ${e.message}", e)
-                Result.failure(e)
-            } catch (e: IllegalStateException) {
-                Log.e(TAG, "Invalid document: ${e.message}", e)
-                Result.failure(e)
-            } catch (e: DomainIOException) {
-                Log.e(TAG, "IO error: ${e.message}", e)
-                Result.failure(e)
-            } catch (e: IOException) {
-                Log.e(TAG, "IO error: ${e.message}", e)
-                Result.failure(e)
-            } catch (e: SecurityException) {
-                Log.e(TAG, "Security error: ${e.message}", e)
-                Result.failure(e)
-            } catch (e: Exception) {
-                Log.e(TAG, "Unexpected error: ${e.message}", e)
-                Result.failure(IOException("Failed to load document", e))
-            }
-        }
-    }
 }

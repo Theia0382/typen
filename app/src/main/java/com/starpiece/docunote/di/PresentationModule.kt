@@ -2,8 +2,11 @@ package com.starpiece.docunote.di
 
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.export.PdfExporter
+import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import com.starpiece.docunote.presentation.export.PdfExporterImpl
 import com.starpiece.docunote.presentation.export.PdfRenderingStackFactory
+import com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator
+import com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
@@ -19,8 +22,9 @@ import org.koin.dsl.module
  * 분리하여 모듈 위치 ↔ 아키텍처 Layer 의 응집성을 향상합니다.
  *
  * 본 이슈에서는 PDF Export 관련 의존성 (DOCUNOTE-99) 이 첫 등록 대상이며,
- * 향후 Thumbnail Rendering (DOCUNOTE-149) 등 추가 매체별 격리 스택 / Renderer 가
- * 본 모듈에 등록될 수 있습니다.
+ * DOCUNOTE-149 Stage 6 (D4) 에서 Thumbnail Rendering (CanvasThumbnailGenerator,
+ * ThumbnailRenderingStackFactory) 도 본 모듈로 이동되었습니다 — Cache (ThumbnailCache)
+ * 는 Data Layer 잔존 (D3, 메타데이터 양방향 캐시 책임).
  *
  * # ViewModelModule 와의 차이
  *
@@ -81,8 +85,10 @@ val presentationModule = module {
      * # OutputStream 추상화 (DOCUNOTE-147 D7, Stage 1 적용)
      *
      * 본 구현체는 [java.io.OutputStream] 을 직접 수신합니다. 호출자
-     * (LocalLibraryRepository.exportToPdfUri) 가 ContentResolver.openOutputStream() 으로
-     * stream 을 획득하고 use block 으로 close 책임을 가집니다.
+     * (LocalLibraryRepository.exportToPdfStream) 는 본 stream 을 그대로 위임받아 PdfExporter 에
+     * 전달합니다. SAF Uri ↔ OutputStream 변환 (ContentResolver.openOutputStream + use block)
+     * 책임은 다시 그 호출자 (Presentation Layer SAF launcher — LibraryScreen) 가 가집니다
+     * (DOCUNOTE-149 Stage 5 D1).
      *
      * # Context 의존 제거 (DOCUNOTE-147 UDQ-2 Option A, Stage 1 적용)
      *
@@ -95,6 +101,53 @@ val presentationModule = module {
     single<PdfExporter> {
         PdfExporterImpl(
             pdfRenderingStackFactory = get(),
+        )
+    }
+
+    // ============================================================
+    // Thumbnail Rendering (DOCUNOTE-135 → DOCUNOTE-149 D4 후속)
+    // ============================================================
+
+    /**
+     * ThumbnailRenderingStackFactory (Singleton, DOCUNOTE-135 Stage 1 Step 2 → DOCUNOTE-149 Stage 6 D4).
+     *
+     * Editor 의 활성 RenderingPipeline 인스턴스를 재사용하지 않도록 호출 시마다 격리된
+     * 렌더링 스택을 생성하는 팩토리. Koin DSL 우회하여 직접 생성합니다 (DOCUNOTE-135 Planning §2.4).
+     *
+     * # Layer 이동 근거 (DOCUNOTE-149 D4)
+     *
+     * Document → Bitmap 변환은 Presentation Layer 의 시각 출력 책임 — Canvas / Paint
+     * 등 Android UI primitive 의존이 본 Layer 정합. PdfRenderingStackFactory 패턴 (D3)
+     * 과 동일.
+     *
+     * 의존성:
+     * - androidContext: DPI / density 조회용
+     * - Logger (DomainModule 등록): PositionCalculatorImpl 의존성
+     * - FontResolver (DOCUNOTE-142): PaintPool 의존성, 앱 내장 폰트 + fallback chain
+     */
+    single<ThumbnailRenderingStackFactory> {
+        ThumbnailRenderingStackFactory(
+            context = androidContext(),
+            logger = get<Logger>(),
+            fontResolver = get(),  // DOCUNOTE-142 Stage 3: PaintPool 의존성
+        )
+    }
+
+    /**
+     * ThumbnailGenerator (Singleton, DOCUNOTE-135 Stage 1 Step 3 → DOCUNOTE-149 Stage 6 D4).
+     *
+     * Document 의 첫 페이지를 WEBP_LOSSY q=85, 400×560 px 로 렌더링합니다 (DOCUNOTE-135 P1, P3, P9).
+     * `withContext(Dispatchers.Default)` 로 컨텍스트 전환되므로 호출자 디스패처와 무관합니다.
+     *
+     * # Layer 이동 근거 (DOCUNOTE-149 D4)
+     *
+     * Bitmap 렌더링 책임은 Presentation Layer 정합 — Cache (ThumbnailCache) 만 Data Layer
+     * 잔존 (D3). LocalLibraryRepository 는 Domain interface (ThumbnailGenerator) 에 의존하므로
+     * Layer 이동에도 호출자 변경 0 (DIP 보존).
+     */
+    single<ThumbnailGenerator> {
+        CanvasThumbnailGenerator(
+            stackFactory = get(),
         )
     }
 }

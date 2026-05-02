@@ -3,24 +3,26 @@ package com.starpiece.docunote.domain.layout.model
 /**
  * 2D 좌표 (Platform-independent)
  *
- * Clean Architecture 원칙:
- * - Domain Layer는 플랫폼 독립적이어야 함
+ * Clean Architecture 원칙 (DOCUNOTE-149 Stage 1, D9):
+ * - Domain Layer 는 플랫폼 독립적이어야 함
  * - android.graphics.PointF 대체용 도메인 타입
+ * - **변환 책임은 Presentation Layer** (`presentation/layout/AndroidGeometryConversions.kt`)
  *
  * 용도:
  * - 화면 픽셀 좌표 표현
  * - PositionCalculator 반환 타입
  *
- * 변환:
- * - toAndroidPointF(): android.graphics.PointF로 변환 (Presentation Layer)
- * - from(android.graphics.PointF): Point2D로 변환 (Presentation Layer)
+ * 변환 (Presentation Layer 책임):
+ * - `Point2D.toAndroidPointF()` (extension): `presentation/layout/AndroidGeometryConversions.kt`
+ * - `PointF.toPoint2D()` (extension): 동일 파일
  *
  * 사용 예:
  * ```kotlin
- * // Domain Layer
+ * // Domain Layer (변환 없음)
  * val position: Point2D = positionCalculator.getParagraphScreenPosition(bounds, viewport)
  *
- * // Presentation Layer에서 Android 타입으로 변환
+ * // Presentation Layer (extension import 후 변환)
+ * import com.starpiece.docunote.presentation.layout.toAndroidPointF
  * val androidPoint: PointF = position.toAndroidPointF()
  * ```
  *
@@ -37,29 +39,10 @@ data class Point2D(
          */
         val ORIGIN = Point2D(0f, 0f)
 
-        /**
-         * android.graphics.PointF에서 변환
-         *
-         * Presentation Layer에서 사용
-         *
-         * @param point android.graphics.PointF
-         * @return Point2D
-         */
-        fun from(point: android.graphics.PointF): Point2D {
-            return Point2D(point.x, point.y)
-        }
+        // DOCUNOTE-149 Stage 1 (D9): from(android.graphics.PointF) 제거 — Presentation extension 으로 이관
     }
 
-    /**
-     * android.graphics.PointF로 변환
-     *
-     * Presentation Layer에서 사용
-     *
-     * @return android.graphics.PointF
-     */
-    fun toAndroidPointF(): android.graphics.PointF {
-        return android.graphics.PointF(x, y)
-    }
+    // DOCUNOTE-149 Stage 1 (D9): toAndroidPointF() 제거 — Presentation extension 으로 이관
 
     /**
      * 두 점 사이의 거리 계산

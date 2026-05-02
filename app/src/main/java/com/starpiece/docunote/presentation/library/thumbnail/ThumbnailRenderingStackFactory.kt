@@ -1,4 +1,4 @@
-package com.starpiece.docunote.data.library.thumbnail
+package com.starpiece.docunote.presentation.library.thumbnail
 
 import android.content.Context
 import com.starpiece.docunote.domain.common.logging.Logger
@@ -88,7 +88,8 @@ class ThumbnailRenderingStackFactory(
         val textMeasurement = AndroidTextMeasurement(paintPool)
         val lineBreaker = AndroidLineBreaker(textMeasurement, paintPool)
 
-        val layoutEngine: LayoutEngine = LayoutEngineImpl(textRenderer, dpi, lineBreaker)
+        // DOCUNOTE-149 Stage 2 (D6): TextRenderer → ITextMeasurement (Domain Layer DIP 강화)
+        val layoutEngine: LayoutEngine = LayoutEngineImpl(textMeasurement, dpi, lineBreaker)
         val positionCalculator: PositionCalculator = PositionCalculatorImpl(
             document = document,
             screenDensity = density,

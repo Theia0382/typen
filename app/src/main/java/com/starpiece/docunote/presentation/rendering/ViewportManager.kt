@@ -9,6 +9,7 @@ import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.ViewportState
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
+import com.starpiece.docunote.presentation.layout.toRectangle2D
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -287,7 +288,7 @@ class ViewportManager {
 
         val transform = _transformState.value
         return ViewportState(
-            viewport = Rectangle2D.from(currentViewport),
+            viewport = currentViewport.toRectangle2D(),
             dpi = dpi,
             scale = transform.scale,
             offsetX = transform.offsetX,

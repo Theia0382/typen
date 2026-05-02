@@ -2,20 +2,17 @@ package com.starpiece.docunote.di
 
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.file.LocalFileManager
+import com.starpiece.docunote.data.file.SafFileBridge
 import com.starpiece.docunote.data.library.LocalLibraryRepository
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
-import com.starpiece.docunote.data.library.thumbnail.CanvasThumbnailGenerator
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
-import com.starpiece.docunote.data.library.thumbnail.ThumbnailRenderingStackFactory
 import com.starpiece.docunote.data.repository.LocalDocumentRepository
 import com.starpiece.docunote.data.serializer.DocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
-import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
-import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -61,18 +58,48 @@ import java.io.File
  *   │     ├── Json (named "libraryIndexJson", prettyPrint=true)
  *   │     ├── Json (named "dnoteManifestJson", ignoreUnknownKeys=true)
  *   │     └── baseDirProvider: () -> File
- *   └── CoroutineScope (named "applicationScope", SupervisorJob+IO)
+ *   ├── CoroutineScope (named "applicationScope", SupervisorJob+IO)
+ *   ├── ThumbnailGenerator / ThumbnailCache
+ *   ├── File (named "appCacheDir", DOCUNOTE-149 Stage 9 D1 — Context.cacheDir SSoT)
+ *   ├── DefaultFileNameGenerator
+ *   └── PdfExporter (presentationModule 에서 등록)
  * ```
+ *
+ * # DOCUNOTE-149 Stage 9 변경 (D1 + D2)
+ *
+ * - **D1**: `LocalLibraryRepository` 의 `context: Context` ctor 인자가 `cacheDir: File` 로 적정화됨.
+ *   `single<File>(named("appCacheDir")) { androidContext().cacheDir }` 신규 등록.
+ * - **D2**: `LocalLibraryRepository` 의 `safFileBridge: SafFileBridge` ctor 인자 제거 (1차 Stage 5
+ *   D1 후 사용 0건의 데드 의존). `SafFileBridge` 클래스 자체는 [DocumentManager] 등 다른 호출자
+ *   가 보존하므로 single 등록 (line 90) 은 유지됨.
  */
 val dataModule = module {
 
     /**
-     * FileManager (Singleton)
+     * LocalFileManager (Singleton, 구체 타입).
      *
      * Android Context 를 사용하여 로컬 파일 시스템에 접근합니다.
      * Application Context 를 주입받아 메모리 누수를 방지합니다.
+     *
+     * DOCUNOTE-149 Stage 4: 구체 타입을 별도 등록하여 [SafFileBridge] 가 internal API
+     * (newTmpFile / tmpDir) 위임에 활용 + [FileManager] alias 와 동일 인스턴스 공유.
      */
-    single<FileManager> { LocalFileManager(androidContext()) }
+    single<LocalFileManager> { LocalFileManager(androidContext()) }
+
+    /**
+     * FileManager alias (동일 [LocalFileManager] 인스턴스).
+     *
+     * Path-only Stream API (DOCUNOTE-149 Stage 4 — Platform-agnostic interface).
+     */
+    single<FileManager> { get<LocalFileManager>() }
+
+    /**
+     * SafFileBridge (Singleton, DOCUNOTE-149 Stage 4 D2 = C Hybrid).
+     *
+     * SAF Uri ↔ atomic 정책 어댑터 — [FileManager] 의 Path-only interface 순수성과
+     * atomic write 정책 봉인을 동시에 보존하는 Hybrid 패턴.
+     */
+    single<SafFileBridge> { SafFileBridge(androidContext(), get<LocalFileManager>()) }
 
     /**
      * DnoteDocumentSerializer 구체 타입 (Singleton).
@@ -150,6 +177,27 @@ val dataModule = module {
     }
 
     /**
+     * 앱 캐시 디렉토리 (Singleton, DOCUNOTE-149 Stage 9 D1).
+     *
+     * `androidContext().cacheDir` 의 SSoT — [LocalLibraryRepository] 가 썸네일 디스크 캐시
+     * (`cacheDir/library/thumbnails/{id}.webp`) + import tmp 디렉토리 (`cacheDir/dnote-import/`)
+     * 의 루트로 사용합니다.
+     *
+     * # 명명 규약 근거 (Planning §3.2.3 UDQ-1)
+     *
+     * `appCacheDir` 접두사는 system 의 `cacheDir` 와 구분하기 위한 의미적 prefix 입니다.
+     * 현 단계는 Application Context.cacheDir 동등이지만, 향후 sub-dir 분리 (예: 썸네일 전용
+     * cacheDir) 시 자연 확장 가능합니다.
+     *
+     * # KMP / 테스트 용이성
+     *
+     * 본 등록을 named qualifier 로 분리하여 향후 Kotlin Multiplatform 마이그레이션 시
+     * actual 분리 (예: iOS NSCachesDirectory) 를 LocalLibraryRepository ctor 변경 0 건으로
+     * 수용할 수 있습니다 (LSP / DIP 정합).
+     */
+    single<File>(named("appCacheDir")) { androidContext().cacheDir }
+
+    /**
      * LibraryIndexStore (Singleton, DOCUNOTE-134).
      *
      * `library_index.json` 영속화 + .dnote 스캔 자가 복구 책임.
@@ -161,7 +209,7 @@ val dataModule = module {
             fileManager = get(),
             json = get(named("libraryIndexJson")),
             manifestJson = get(named("dnoteManifestJson")),
-            baseDirProvider = { File((get<FileManager>() as LocalFileManager).getDefaultDirectory()) }
+            baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) }
         )
     }
 
@@ -180,44 +228,23 @@ val dataModule = module {
      * - 단일 인스턴스가 인덱스 SSoT 와 init Job 라이프사이클 보장
      */
     // ============================================================
-    // 썸네일 (DOCUNOTE-135)
+    // 썸네일 캐시 (DOCUNOTE-135 → DOCUNOTE-149 D3)
     // ============================================================
 
     /**
-     * ThumbnailRenderingStackFactory (Singleton, DOCUNOTE-135 Stage 1 Step 2).
-     *
-     * Editor 의 활성 RenderingPipeline 인스턴스를 재사용하지 않도록 호출 시마다 격리된
-     * 렌더링 스택을 생성하는 팩토리. Koin DSL 우회하여 직접 생성합니다 (Planning §2.4).
-     *
-     * 의존성:
-     * - androidContext: DPI / density 조회용
-     * - Logger (DomainModule 등록): PositionCalculatorImpl 의존성
-     */
-    single<ThumbnailRenderingStackFactory> {
-        ThumbnailRenderingStackFactory(
-            context = androidContext(),
-            logger = get<Logger>(),
-            fontResolver = get(),  // DOCUNOTE-142 Stage 3: PaintPool 의존성
-        )
-    }
-
-    /**
-     * ThumbnailGenerator (Singleton, DOCUNOTE-135 Stage 1 Step 3).
-     *
-     * Document 의 첫 페이지를 WEBP_LOSSY q=85, 400×560 px 로 렌더링합니다 (Planning P1, P3, P9).
-     * `withContext(Dispatchers.Default)` 로 컨텍스트 전환되므로 호출자 디스패처와 무관합니다.
-     */
-    single<ThumbnailGenerator> {
-        CanvasThumbnailGenerator(
-            stackFactory = get(),
-        )
-    }
-
-    /**
-     * ThumbnailCache (Singleton, DOCUNOTE-135 Stage 1 Step 4).
+     * ThumbnailCache (Singleton, DOCUNOTE-135 Stage 1 Step 4 → DOCUNOTE-149 Stage 6 D3).
      *
      * 라이브러리 화면이 표시할 비트맵을 메모리에 LRU 캐싱합니다 (기본 32 항목, Planning P5).
      * 디스크 → 메모리 디코딩 자체와 UI 표시는 본 이슈 범위 외 (DOCUNOTE-136).
+     *
+     * # 위치 유지 근거 (DOCUNOTE-149 D3)
+     *
+     * Cache/Repository 책임 (Bitmap 메모리 보관 + Library 메타데이터 양방향 캐시) 은
+     * Data Layer 의 외부 데이터 소스 본질에 정합하므로 본 모듈 잔존.
+     *
+     * Rendering 책임 (Document → Bitmap 변환) 은 Presentation Layer 로 분해 이동되었으며
+     * [presentationModule] 의 [com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGenerator]
+     * 에서 등록됩니다.
      */
     single<ThumbnailCache> {
         ThumbnailCache()
@@ -249,14 +276,16 @@ val dataModule = module {
      */
     single<LibraryRepository> {
         LocalLibraryRepository(
-            fileManager = get<FileManager>() as LocalFileManager,
+            fileManager = get<LocalFileManager>(),
+            // DOCUNOTE-149 Stage 9 (D2): safFileBridge 인자 제거 — 1차 Stage 5 (D1) 후 사용 0건
             documentRepository = get(),
             dnoteSerializer = get(),
             indexStore = get(),
             applicationScope = get(named("applicationScope")),
             thumbnailGenerator = get(),
             thumbnailCache = get(),
-            context = androidContext(),
+            // DOCUNOTE-149 Stage 9 (D1): context = androidContext() → cacheDir 직접 주입
+            cacheDir = get(named("appCacheDir")),
             defaultFileNameGenerator = get(),
             pdfExporter = get(),  // DOCUNOTE-99 Stage 3 → DOCUNOTE-147 D3: PresentationModule 에서 등록
         )

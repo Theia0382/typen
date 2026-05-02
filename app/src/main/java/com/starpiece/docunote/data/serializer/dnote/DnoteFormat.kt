@@ -1,5 +1,7 @@
 package com.starpiece.docunote.data.serializer.dnote
 
+import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
+
 /**
  * .dnote 파일 형식 상수 정의 (SSoT).
  *

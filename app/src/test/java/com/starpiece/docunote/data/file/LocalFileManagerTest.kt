@@ -1,16 +1,10 @@
 package com.starpiece.docunote.data.file
 
-import android.content.ContentResolver
 import android.content.Context
-import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.exception.FileNotFoundException as DomainFileNotFoundException
-import com.starpiece.docunote.domain.exception.IOException as DomainIOException
-import io.mockk.every
-import io.mockk.mockk
-import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -19,32 +13,33 @@ import org.junit.runner.RunWith
 import org.koin.core.context.stopKoin
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.InputStream
 import java.io.OutputStream
 
 /**
- * LocalFileManager 단위 테스트 (DOCUNOTE-125)
+ * LocalFileManager 단위 테스트 (DOCUNOTE-125, DOCUNOTE-149 Stage 4 갱신)
  *
- * 검증 범위:
+ * # 검증 범위 (DOCUNOTE-149 Stage 4 — Path-only Platform-agnostic interface)
  * 1. writeAtomic(path) — 정상 + 예외 흐름 (5)
- * 2. writeAtomic(uri) — 정상 + ContentResolver mock 흐름 (3)
- * 3. readStream(path) — 정상 + 예외 흐름 (4)
- * 4. readStream(uri) — 정상 + ContentResolver mock 흐름 (2)
- * 5. 회귀 — cacheDir 디렉토리 자동 생성 (1)
+ * 2. readStream(path) — 정상 + 예외 흐름 (4)
+ * 3. 회귀 — cacheDir 디렉토리 자동 생성 (1)
+ * 4. baseDir D4 정책 (1)
  *
- * Mock 전략 (P8):
- * - Robolectric: 실제 cacheDir / external dir이 임시 디렉토리에 매핑됨
- * - MockK: ContentResolver 분리 테스트 시 Context를 mock + cacheDir만 실제 디렉토리로 위임
+ * # DOCUNOTE-149 Stage 4 변경 (D2 = C Hybrid)
+ *
+ * Uri 오버로드 (writeAtomic / readStream) 가 [FileManager] interface 에서 제거됨.
+ * 해당 흐름의 검증은 [SafFileBridgeTest] 로 마이그레이션 — atomic 정책 봉인 보존 검증을
+ * 동일한 의미로 수행.
+ *
+ * # Mock 전략 (P8)
+ * - Robolectric: 실제 cacheDir / external dir 가 임시 디렉토리에 매핑됨
  *
  * 자원 close 검증:
- * - InputStream/OutputStream은 콜백 종료 후 close되어야 함 → MockK verify 또는
- *   spy stream의 close 호출 검증
+ * - InputStream/OutputStream은 콜백 종료 후 close되어야 함 → use 블록 자동 close 의존
  *
  * @see LocalFileManager
  * @see FileManager
+ * @see SafFileBridgeTest
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
@@ -190,110 +185,12 @@ class LocalFileManagerTest : BaseTest() {
     }
 
     // -----------------------------------------------------------------
-    // T6~T8: writeAtomic(uri)
+    // DOCUNOTE-149 Stage 4: writeAtomic(uri) / readStream(uri) 테스트는
+    // SafFileBridgeTest 로 마이그레이션됨 (D2 = C Hybrid).
     // -----------------------------------------------------------------
 
-    /** T6: 정상 atomic write (URI) — ContentResolver에 byte 일치 작성, tmp 삭제 */
-    @Test
-    fun writeAtomic_uri_writesContentToContentResolverAndCleansTmp() = runTest {
-        val mockContext = mockk<Context>()
-        val mockResolver = mockk<ContentResolver>()
-        val capturedOutput = ByteArrayOutputStream()
-
-        // cacheDir은 실제 디렉토리로 위임 (LocalFileManager의 tmp 저장소)
-        val cacheDir = File(realContext.cacheDir, "uri-test-${System.nanoTime()}").apply { mkdirs() }
-        every { mockContext.cacheDir } returns cacheDir
-        every { mockContext.contentResolver } returns mockResolver
-        val mockUri = mockk<Uri>(relaxed = true)
-        every { mockResolver.openOutputStream(mockUri) } returns capturedOutput
-
-        val fileManager = LocalFileManager(mockContext)
-        val payload = "Hello via URI".toByteArray(Charsets.UTF_8)
-
-        try {
-            fileManager.writeAtomic(mockUri) { os ->
-                os.write(payload)
-            }
-
-            assertThat(capturedOutput.toByteArray()).isEqualTo(payload)
-            // tmp 정리 검증
-            val tmpRoot = File(cacheDir, "dnote-tmp")
-            val remaining = tmpRoot.listFiles()?.toList().orEmpty()
-            assertThat(remaining).isEmpty()
-            verify(exactly = 1) { mockResolver.openOutputStream(mockUri) }
-        } finally {
-            cacheDir.deleteRecursively()
-        }
-    }
-
-    /** T7: openOutputStream null — IOException + tmp 보존 */
-    @Test
-    fun writeAtomic_uri_openOutputStreamReturnsNull_throwsIOExceptionAndPreservesTmp() = runTest {
-        val mockContext = mockk<Context>()
-        val mockResolver = mockk<ContentResolver>()
-        val cacheDir = File(realContext.cacheDir, "uri-test-${System.nanoTime()}").apply { mkdirs() }
-        every { mockContext.cacheDir } returns cacheDir
-        every { mockContext.contentResolver } returns mockResolver
-        val mockUri = mockk<Uri>(relaxed = true)
-        every { mockResolver.openOutputStream(mockUri) } returns null
-
-        val fileManager = LocalFileManager(mockContext)
-
-        var thrown: Throwable? = null
-        try {
-            fileManager.writeAtomic(mockUri) { os ->
-                os.write("data".toByteArray(Charsets.UTF_8))
-            }
-        } catch (e: Throwable) {
-            thrown = e
-        }
-
-        try {
-            assertThat(thrown).isInstanceOf(DomainIOException::class.java)
-            assertThat(thrown!!.message).contains("Cannot open output stream")
-            // tmp 보존
-            val tmpRoot = File(cacheDir, "dnote-tmp")
-            val remaining = tmpRoot.listFiles()?.filter { it.extension == "tmp" }.orEmpty()
-            assertThat(remaining).hasSize(1)
-        } finally {
-            cacheDir.deleteRecursively()
-        }
-    }
-
-    /** T8: writer 콜백 예외 시 ContentResolver 호출 0회 + tmp 보존 */
-    @Test
-    fun writeAtomic_uri_writerThrows_doesNotInvokeContentResolverAndPreservesTmp() = runTest {
-        val mockContext = mockk<Context>()
-        val mockResolver = mockk<ContentResolver>(relaxed = true)
-        val cacheDir = File(realContext.cacheDir, "uri-test-${System.nanoTime()}").apply { mkdirs() }
-        every { mockContext.cacheDir } returns cacheDir
-        every { mockContext.contentResolver } returns mockResolver
-        val mockUri = mockk<Uri>(relaxed = true)
-
-        val fileManager = LocalFileManager(mockContext)
-        val expectedMessage = "writer failed before copy"
-
-        var thrown: Throwable? = null
-        try {
-            fileManager.writeAtomic(mockUri) { _ -> throw RuntimeException(expectedMessage) }
-        } catch (e: Throwable) {
-            thrown = e
-        }
-
-        try {
-            assertThat(thrown).isNotNull()
-            assertThat(findRootCauseMessage(thrown!!)).isEqualTo(expectedMessage)
-            verify(exactly = 0) { mockResolver.openOutputStream(any<Uri>()) }
-            val tmpRoot = File(cacheDir, "dnote-tmp")
-            val remaining = tmpRoot.listFiles()?.filter { it.extension == "tmp" }.orEmpty()
-            assertThat(remaining).hasSize(1)
-        } finally {
-            cacheDir.deleteRecursively()
-        }
-    }
-
     // -----------------------------------------------------------------
-    // T9~T12: readStream(path)
+    // T6~T9: readStream(path)
     // -----------------------------------------------------------------
 
     /** T9: 정상 read — reader 결과 일치 */
@@ -357,65 +254,11 @@ class LocalFileManagerTest : BaseTest() {
     }
 
     // -----------------------------------------------------------------
-    // T13~T14: readStream(uri)
+    // DOCUNOTE-149 Stage 4: readStream(uri) 테스트는 SafFileBridgeTest 로 마이그레이션됨.
     // -----------------------------------------------------------------
 
-    /** T13: 정상 read (URI) — reader 결과 일치 */
-    @Test
-    fun readStream_uri_returnsReaderResult() = runTest {
-        val mockContext = mockk<Context>()
-        val mockResolver = mockk<ContentResolver>()
-        val cacheDir = File(realContext.cacheDir, "uri-test-${System.nanoTime()}").apply { mkdirs() }
-        every { mockContext.cacheDir } returns cacheDir
-        every { mockContext.contentResolver } returns mockResolver
-        val mockUri = mockk<Uri>(relaxed = true)
-        val payload = "from URI".toByteArray(Charsets.UTF_8)
-        every { mockResolver.openInputStream(mockUri) } returns ByteArrayInputStream(payload)
-
-        val fileManager = LocalFileManager(mockContext)
-
-        try {
-            val result = fileManager.readStream(mockUri) { input: InputStream ->
-                input.readBytes()
-            }
-
-            assertThat(result).isEqualTo(payload)
-            verify(exactly = 1) { mockResolver.openInputStream(mockUri) }
-        } finally {
-            cacheDir.deleteRecursively()
-        }
-    }
-
-    /** T14: openInputStream null — DomainIOException */
-    @Test
-    fun readStream_uri_openInputStreamReturnsNull_throwsIOException() = runTest {
-        val mockContext = mockk<Context>()
-        val mockResolver = mockk<ContentResolver>()
-        val cacheDir = File(realContext.cacheDir, "uri-test-${System.nanoTime()}").apply { mkdirs() }
-        every { mockContext.cacheDir } returns cacheDir
-        every { mockContext.contentResolver } returns mockResolver
-        val mockUri = mockk<Uri>(relaxed = true)
-        every { mockResolver.openInputStream(mockUri) } returns null
-
-        val fileManager = LocalFileManager(mockContext)
-
-        var thrown: Throwable? = null
-        try {
-            fileManager.readStream<Unit>(mockUri) { _ -> }
-        } catch (e: Throwable) {
-            thrown = e
-        }
-
-        try {
-            assertThat(thrown).isInstanceOf(DomainIOException::class.java)
-            assertThat(thrown!!.message).contains("Cannot open input stream")
-        } finally {
-            cacheDir.deleteRecursively()
-        }
-    }
-
     // -----------------------------------------------------------------
-    // T15: 회귀 — cacheDir 자동 디렉토리 생성
+    // T10: 회귀 — cacheDir 자동 디렉토리 생성
     // -----------------------------------------------------------------
 
     /** T15: cacheDir에 dnote-tmp 디렉토리가 없어도 자동 생성됨 */

@@ -18,6 +18,7 @@ import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.Selection
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.presentation.layout.toRectangle2D
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
@@ -150,7 +151,7 @@ class RenderingPipeline(
      *   모든 컴포넌트의 DPI 를 파생시킨다.
      * - **화면**: `EditorCanvas` 가 디바이스 density (`displayMetrics.density`) 기반으로 결정
      *   (자연 등식 `density × 160 = densityDpi`).
-     * - **썸네일**: [com.starpiece.docunote.data.library.thumbnail.ThumbnailRenderingStackFactory]
+     * - **썸네일**: [com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory]
      *   가 디바이스 density 기반으로 결정 (자연 등식 동일).
      *
      * # 좌표 버그 회귀 방지
@@ -931,7 +932,7 @@ class RenderingPipeline(
 
         // 화면 좌표 계산
         val viewportState = com.starpiece.docunote.domain.layout.ViewportState(
-            viewport = com.starpiece.docunote.domain.layout.model.Rectangle2D.from(viewportManager.getViewport()),
+            viewport = viewportManager.getViewport().toRectangle2D(),
             dpi = actualDPI
         )
         val position = positionCalculator.getParagraphScreenPosition(bounds, viewportState)
@@ -1085,7 +1086,7 @@ class RenderingPipeline(
         }
 
         val viewportState = com.starpiece.docunote.domain.layout.ViewportState(
-            viewport = com.starpiece.docunote.domain.layout.model.Rectangle2D.from(viewportManager.getViewport()),
+            viewport = viewportManager.getViewport().toRectangle2D(),
             dpi = actualDPI
         )
         val position = positionCalculator.getParagraphScreenPosition(bounds, viewportState)

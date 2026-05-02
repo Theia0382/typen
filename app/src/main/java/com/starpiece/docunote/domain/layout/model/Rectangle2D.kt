@@ -3,25 +3,28 @@ package com.starpiece.docunote.domain.layout.model
 /**
  * 2D 사각형 (Platform-independent)
  *
- * Clean Architecture 원칙:
- * - Domain Layer는 플랫폼 독립적이어야 함
+ * Clean Architecture 원칙 (DOCUNOTE-149 Stage 1, D7 + D9):
+ * - Domain Layer 는 플랫폼 독립적이어야 함
  * - android.graphics.RectF 대체용 도메인 타입
+ * - **변환 책임은 Presentation Layer** (`presentation/layout/AndroidGeometryConversions.kt`)
  *
  * 용도:
  * - 화면 픽셀 좌표 사각형 표현
  * - PositionCalculator 반환 타입
  * - 선택 영역, Context Menu 위치 계산
  *
- * 변환:
- * - toAndroidRectF(): android.graphics.RectF로 변환 (Presentation Layer)
- * - from(android.graphics.RectF): Rectangle2D로 변환 (Presentation Layer)
+ * 변환 (Presentation Layer 책임):
+ * - `Rectangle2D.toAndroidRectF()` (extension): `presentation/layout/AndroidGeometryConversions.kt`
+ * - `RectF.toRectangle2D()` (extension): 동일 파일
+ * - `Rect.toRectangle2D()` (extension): 동일 파일
  *
  * 사용 예:
  * ```kotlin
- * // Domain Layer
+ * // Domain Layer (변환 없음)
  * val screenRect: Rectangle2D = positionCalculator.documentToScreenRect(emuRect)
  *
- * // Presentation Layer에서 Android 타입으로 변환
+ * // Presentation Layer (extension import 후 변환)
+ * import com.starpiece.docunote.presentation.layout.toAndroidRectF
  * val androidRect: RectF = screenRect.toAndroidRectF()
  * ```
  *
@@ -42,35 +45,8 @@ data class Rectangle2D(
          */
         val EMPTY = Rectangle2D(0f, 0f, 0f, 0f)
 
-        /**
-         * android.graphics.RectF에서 변환
-         *
-         * Presentation Layer에서 사용
-         *
-         * @param rect android.graphics.RectF
-         * @return Rectangle2D
-         */
-        fun from(rect: android.graphics.RectF): Rectangle2D {
-            return Rectangle2D(rect.left, rect.top, rect.right, rect.bottom)
-        }
-
-        /**
-         * android.graphics.Rect에서 변환 (Int → Float)
-         *
-         * 임시 변환 메서드 - 나중에 Presentation Layer로 이동 예정
-         * ViewportState의 Android 의존성 제거를 위해 사용
-         *
-         * @param rect android.graphics.Rect
-         * @return Rectangle2D
-         */
-        fun from(rect: android.graphics.Rect): Rectangle2D {
-            return Rectangle2D(
-                left = rect.left.toFloat(),
-                top = rect.top.toFloat(),
-                right = rect.right.toFloat(),
-                bottom = rect.bottom.toFloat()
-            )
-        }
+        // DOCUNOTE-149 Stage 1 (D9): from(android.graphics.RectF) 제거 — Presentation extension 으로 이관
+        // DOCUNOTE-149 Stage 1 (D9): from(android.graphics.Rect) 제거 — Presentation extension 으로 이관
     }
 
     /**
@@ -131,16 +107,7 @@ data class Rectangle2D(
         return contains(point.x, point.y)
     }
 
-    /**
-     * android.graphics.RectF로 변환
-     *
-     * Presentation Layer에서 사용
-     *
-     * @return android.graphics.RectF
-     */
-    fun toAndroidRectF(): android.graphics.RectF {
-        return android.graphics.RectF(left, top, right, bottom)
-    }
+    // DOCUNOTE-149 Stage 1 (D9): toAndroidRectF() 제거 — Presentation extension 으로 이관
 
     /**
      * 사각형 이동
