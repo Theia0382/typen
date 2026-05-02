@@ -217,7 +217,7 @@ class DnoteAtomicWriteIntegrationTest : BaseTest() {
         val (safFileBridge1, uri1, _) = makeMockedFileManager(target1)
         val (safFileBridge2, uri2, _) = makeMockedFileManager(target2)
 
-        // When: 두 saveDocumentToUri 호출 동시 실행
+        // When: 두 SafFileBridge.writeAtomic 호출 동시 실행 (DOCUNOTE-149 Stage 10)
         val deferred = listOf(
             async {
                 safFileBridge1.writeAtomic(uri1) { os ->

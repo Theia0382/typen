@@ -241,11 +241,13 @@ private fun EditorContent(
     )
 
     // 5. scope 라이프사이클 + MainActivity bind/unbind
-    DisposableEffect(scopeId, paragraphViewModel, renderingViewModel, documentManager) {
+    // DOCUNOTE-149 Stage 10 (D4 + UDQ-3): SAF Save/Load 흐름 제거에 따라 documentManager
+    // 인자 제거. Clipboard helper 4종 (Cut/Copy/Paste/Delete) 만 ParagraphViewModel /
+    // RenderingViewModel 에 접근하므로 두 VM 만 등록.
+    DisposableEffect(scopeId, paragraphViewModel, renderingViewModel) {
         activity?.bindEditorScope(
             paragraphViewModel = paragraphViewModel,
             renderingViewModel = renderingViewModel,
-            documentManager = documentManager,
         )
         onDispose {
             activity?.unbindEditorScope()

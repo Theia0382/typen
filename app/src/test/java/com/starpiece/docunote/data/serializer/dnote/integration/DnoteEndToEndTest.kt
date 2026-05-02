@@ -1,15 +1,12 @@
 package com.starpiece.docunote.data.serializer.dnote.integration
 
-import android.content.ContentResolver
 import android.content.Context
-import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.manager.DocumentManager
 import com.starpiece.docunote.application.viewstate.SavingState
 import com.starpiece.docunote.data.file.LocalFileManager
-import com.starpiece.docunote.data.file.SafFileBridge
 import com.starpiece.docunote.data.repository.LocalDocumentRepository
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
@@ -19,7 +16,6 @@ import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.document.model.ShapeElement
-import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.editor.TextEditorEngineImpl
 import com.starpiece.docunote.domain.editor.model.CursorPosition
 import com.starpiece.docunote.domain.layout.LayoutEngine
@@ -48,11 +44,17 @@ import java.io.File
  * | ID | 시나리오 |
  * |---|---|
  * | E-1 | DocumentManager + LocalDocumentRepository + LocalFileManager (path) 라운드트립 |
- * | E-2 | DocumentManager URI 저장/로드 라운드트립 (Robolectric ContentResolver mock) |
  * | E-3 | ParentReferences 복원 정확성 (DocumentManager 통합) |
  * | E-4 | SavingState Idle → Saving → Idle 전이 (DocumentViewState) |
  * | E-5 | 모든 [ParagraphElement] 타입 (Run, DrawingElement, ShapeElement, ImageElement) 통합 라운드트립 |
  * | E-6 | 빈 Document 라운드트립 (Document.createEmpty 기준) |
+ *
+ * # DOCUNOTE-149 Stage 10 (D4 + UDQ-3): E-2 제거
+ *
+ * E-2 시나리오 (DocumentManager URI 저장/로드 라운드트립) 는 Deprecated `saveDocumentToUri` /
+ * `loadDocumentFromUri` 메서드를 직접 검증하던 테스트로, 본 Stage 에서 두 메서드가 dead code
+ * 로 검증되어 일괄 제거됨에 따라 함께 제거됨. SAF Uri 흐름의 atomic 정책 검증은
+ * `SafFileBridgeTest` 에서 별도로 수행 중 (DOCUNOTE-149 Stage 4 마이그레이션 완료).
  *
  * 환경:
  * - Robolectric (실제 cacheDir + ApplicationProvider 사용)
@@ -130,10 +132,9 @@ class DnoteEndToEndTest : BaseTest() {
             documentRepository = repository,
             layoutEngine = mockLayout,
             onDocumentChanged = { state.lastChanged = it },
-            serializer = serializer,
             fileManager = fileManager,
-            // DOCUNOTE-149 Stage 4: SafFileBridge — E1 path 모드 테스트는 호출되지 않음
-            safFileBridge = SafFileBridge(realContext, fileManager),
+            // DOCUNOTE-149 Stage 10: serializer / safFileBridge 인자 제거 (Deprecated SAF
+            // Uri 메서드 dead code 정리)
             dnoteSerializer = serializer  // DOCUNOTE-138: 동일 DnoteDocumentSerializer 인스턴스
         )
         return Pair(manager, state)
@@ -173,92 +174,12 @@ class DnoteEndToEndTest : BaseTest() {
     }
 
     // ============================================================
-    // E-2: URI 기반 라운드트립
+    // E-2: 제거됨 — DOCUNOTE-149 Stage 10 (D4 + UDQ-3)
+    //
+    // DocumentManager.saveDocumentToUri / loadDocumentFromUri Deprecated 메서드를 직접
+    // 검증하던 시나리오. 두 메서드가 dead code 로 검증되어 일괄 제거됨에 따라 함께 삭제.
+    // SAF Uri 흐름의 atomic 정책 검증은 SafFileBridgeTest 에서 별도로 수행.
     // ============================================================
-
-    @Test
-    fun e2_documentManagerUriRoundtrip() = runTest {
-        // Given: ContentResolver 를 mock 한 Context 로 fileManager 구성
-        val mockContext = mockk<Context>()
-        val mockResolver = mockk<ContentResolver>()
-        val cacheDir = File(realContext.cacheDir, "e2-${System.nanoTime()}").apply { mkdirs() }
-        every { mockContext.cacheDir } returns cacheDir
-        every { mockContext.contentResolver } returns mockResolver
-        val mockUri = mockk<Uri>(relaxed = true)
-
-        val capturedOutput = ByteArrayOutputStream()
-        every { mockResolver.openOutputStream(mockUri) } returns capturedOutput
-
-        val mockFileManager = LocalFileManager(mockContext)
-        // DOCUNOTE-149 Stage 4: SafFileBridge 가 mock ContentResolver 를 통해 SAF 흐름 처리
-        val mockSafFileBridge = SafFileBridge(mockContext, mockFileManager)
-        val mockRepo = LocalDocumentRepository(mockFileManager, serializer)
-
-        val original = DnoteIntegrationFixtures.makeSmallDocument(seed = 22L)
-        val originalRun = original.sections[0].paragraphs[0].elements[0] as Run
-
-        val state = MockTextEditorState(original)
-        val mockEngine = mockk<TextEditorEngineImpl>(relaxed = true)
-        every { mockEngine.getDocument() } answers { state.document }
-        every { mockEngine.setDocument(any()) } answers { state.document = firstArg() }
-        val mockCursor = mockk<CursorPosition>(relaxed = true)
-        val mockSection = mockk<Section>(relaxed = true)
-        every { mockCursor.section } returns mockSection
-        every { mockSection.parentDocument } returns original
-        every { mockEngine.getCursorPosition() } returns mockCursor
-
-        val managerSave = DocumentManager(
-            textEditorEngine = mockEngine,
-            documentRepository = mockRepo,
-            layoutEngine = mockk<LayoutEngine>(relaxed = true),
-            onDocumentChanged = { },
-            serializer = serializer,
-            fileManager = mockFileManager,
-            safFileBridge = mockSafFileBridge,  // DOCUNOTE-149 Stage 4: SAF Uri 흐름
-            dnoteSerializer = serializer  // DOCUNOTE-138: 동일 DnoteDocumentSerializer 인스턴스
-        )
-
-        try {
-            // When: save 후 capturedOutput 의 byte 를 input 으로 load
-            val saveResult = managerSave.saveDocumentToUri(mockUri, mockContext)
-            assertThat(saveResult.isSuccess).isTrue()
-
-            val savedBytes = capturedOutput.toByteArray()
-            assertThat(savedBytes).isNotEmpty()
-
-            // load 시 입력 stream 을 ContentResolver mock 으로 연결
-            every { mockResolver.openInputStream(mockUri) } returns ByteArrayInputStream(savedBytes)
-
-            // 새 manager 로 로드
-            val state2 = MockTextEditorState(Document.createEmpty())
-            val mockEngine2 = mockk<TextEditorEngineImpl>(relaxed = true)
-            every { mockEngine2.getDocument() } answers { state2.document }
-            every { mockEngine2.setDocument(any()) } answers { state2.document = firstArg() }
-            every { mockEngine2.getCursorPosition() } returns mockCursor
-
-            val managerLoad = DocumentManager(
-                textEditorEngine = mockEngine2,
-                documentRepository = mockRepo,
-                layoutEngine = mockk<LayoutEngine>(relaxed = true),
-                onDocumentChanged = { state2.lastChanged = it },
-                serializer = serializer,
-                fileManager = mockFileManager,
-                safFileBridge = mockSafFileBridge,  // DOCUNOTE-149 Stage 4: SAF Uri 흐름
-                dnoteSerializer = serializer  // DOCUNOTE-138: 동일 DnoteDocumentSerializer 인스턴스
-            )
-
-            val loadResult = managerLoad.loadDocumentFromUri(mockUri, mockContext)
-
-            // Then
-            assertThat(loadResult.isSuccess).isTrue()
-            val restored = loadResult.getOrThrow()
-            assertThat(restored.id).isEqualTo(original.id)
-            val restoredRun = restored.sections[0].paragraphs[0].elements[0] as Run
-            assertThat(restoredRun.text).isEqualTo(originalRun.text)
-        } finally {
-            cacheDir.deleteRecursively()
-        }
-    }
 
     // ============================================================
     // E-3: ParentReferences 복원 정확성
