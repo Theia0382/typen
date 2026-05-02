@@ -58,7 +58,7 @@ import org.robolectric.annotation.Config
  * - 실제 [FontResolver] 사용 (assets 공유)
  *
  * @see RenderingPipeline.renderPage
- * @see com.starpiece.docunote.data.export.PdfExporterImpl
+ * @see com.starpiece.docunote.presentation.export.PdfExporterImpl
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])

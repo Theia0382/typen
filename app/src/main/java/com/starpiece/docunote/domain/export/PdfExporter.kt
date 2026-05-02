@@ -74,9 +74,9 @@ import java.io.OutputStream
  * }
  * ```
  *
- * @see com.starpiece.docunote.data.export.PdfExporterImpl  Android PdfDocument 기반 구현
- * @see com.starpiece.docunote.data.export.PdfRenderingStackFactory  격리 렌더링 스택 팩토리
- * @see com.starpiece.docunote.data.serializer.pdf.PdfFormat  형식 상수 / EMU↔point 변환
+ * @see com.starpiece.docunote.presentation.export.PdfExporterImpl  Android PdfDocument 기반 구현
+ * @see com.starpiece.docunote.presentation.export.PdfRenderingStackFactory  격리 렌더링 스택 팩토리
+ * @see com.starpiece.docunote.presentation.export.PdfFormat  형식 상수 / EMU↔point 변환
  */
 interface PdfExporter {
 

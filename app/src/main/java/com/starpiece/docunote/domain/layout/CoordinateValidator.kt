@@ -84,7 +84,7 @@ internal object CoordinateValidator {
      *
      * **근거**:
      * - PDF 표준 (ISO 32000-1 / 32000-2): 1 point = 1/72 inch → 72 DPI
-     *   ([com.starpiece.docunote.data.export.PdfRenderingStackFactory.PDF_DPI])
+     *   ([com.starpiece.docunote.presentation.export.PdfRenderingStackFactory.PDF_DPI])
      * - 실무 범위 (화면 디스플레이): 120 DPI (구형 태블릿) ~ 640 DPI (프리미엄)
      * - 안전 최소값: 72 DPI (PDF 표준 + DOCUNOTE-19 DPI=0 방어 유지)
      *
@@ -97,7 +97,7 @@ internal object CoordinateValidator {
      * 영향 없음 (안전 마진 유지). DOCUNOTE-19 가 방어한 DPI=0 은 여전히 거부됩니다.
      *
      * @see requireValidDPI
-     * @see com.starpiece.docunote.data.export.PdfRenderingStackFactory.PDF_DPI
+     * @see com.starpiece.docunote.presentation.export.PdfRenderingStackFactory.PDF_DPI
      */
     const val MIN_DPI: Float = 72f
 
