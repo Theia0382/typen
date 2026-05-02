@@ -1,6 +1,5 @@
 package com.starpiece.docunote.domain.document.version
 
-import com.starpiece.docunote.data.serializer.dnote.DnoteFormatVersionSerializer
 import kotlinx.serialization.Serializable
 
 /**
@@ -25,9 +24,7 @@ import kotlinx.serialization.Serializable
  * 비즈니스 규칙 (호환성 정책 / 순서 비교 / 파싱) 을 표현하는 도메인 모델이며,
  * Android Framework / Data Layer 의존이 없습니다 (`kotlinx.serialization` 만 의존).
  *
- * 직렬화는 [DnoteFormatVersionSerializer] (Data Layer) 가 String "Major.Minor"
- * 형식으로 처리합니다. `@Serializable(with = ...)` 어노테이션의 Custom Serializer
- * 참조는 kotlinx.serialization 표준 패턴 (어노테이션 메타데이터) 입니다.
+ * 직렬화는 [DnoteFormatVersionSerializer] 가 String "Major.Minor" 형식으로 처리합니다.
  *
  * @property major Major 버전 (>= 0)
  * @property minor Minor 버전 (>= 0)
