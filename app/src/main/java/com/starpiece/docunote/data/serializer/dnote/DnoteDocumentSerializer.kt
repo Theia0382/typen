@@ -5,8 +5,10 @@ import com.starpiece.docunote.data.serializer.DocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.internal.ImageData
 import com.starpiece.docunote.data.serializer.dnote.io.NoCloseInputStream
 import com.starpiece.docunote.data.serializer.dnote.io.NoCloseOutputStream
+import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
 import com.starpiece.docunote.domain.exception.CorruptedContainerException
 import com.starpiece.docunote.domain.exception.DeserializationException
@@ -14,6 +16,7 @@ import com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
 import com.starpiece.docunote.domain.exception.SerializationException
 import com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.ClassDiscriminatorMode
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
@@ -224,18 +227,62 @@ class DnoteDocumentSerializer(
      * 4. manifest.parts 체크섬 검증 (필수 part 존재 + SHA-256 일치)
      * 5. document.json 역직렬화 (Document, sealed Page / PageElement polymorphic decode)
      * 6. media entry → ImageElement referenceKey resolution (Stage 2)
+     * 7. **Domain invariant 검증** ([DocumentValidator.validate]) — Stage 6 (D10 / R-NEW1)
      *
      * v2 에서는 양방향 부모 참조가 폐기되었으므로 reflection 기반 부모 참조 복원기
      * 단계가 더 이상 존재하지 않습니다 (R4 회복).
      *
+     * # Stage 6 (DOCUNOTE-151) — schemaVersion loose 검증 + DocumentValidator 자동 호출
+     *
+     * **schemaVersion / formatVersion loose 검증 (D10):** 본 메서드의 step 3
+     * ([verifyVersion]) 은 [DnoteFormatVersion.isCompatibleWith] 의 *Major 일치* 정책
+     * 만으로 호환성을 판정합니다 (Loose). 즉:
+     *
+     * - reader v2.1 + file v1.x (major = 1) → [UnsupportedFormatVersionException]
+     * - reader v2.1 + file v2.99 (major = 2, minor = 99) → 정상 로드 (loose)
+     * - reader v2.1 + file v3.0 (major = 3) → [UnsupportedFormatVersionException]
+     *
+     * `document.json` 의 `schemaVersion` 필드 (만약 향후 추가된다면) 는 별도 검증을
+     * 수행하지 않으며 [Json.ignoreUnknownKeys] = `true` 로 자동 흡수됩니다 (forward
+     * compat). 검증의 단일 진실 공급원은 `manifest.formatVersion` 입니다 (.dnote spec
+     * v2.2 §8.3).
+     *
+     * **DocumentValidator 자동 호출 (Stage 6 — Q3 / R-NEW1):** step 5 의
+     * [parseDocument] 가 [Document] 인스턴스를 생성한 직후 (step 6 의 media 정합
+     * 검증을 통과한 뒤) [DocumentValidator.validate] 를 자동 호출하여 도메인 관계
+     * invariant (I-D2 / I-D3 / I-D4 / I-D5 / I-D6 / I-PP2 / I-PP3 / I-PP4 /
+     * I-EP2 / I-EP4 / I-TF1) 위반 여부를 검증합니다.
+     *
+     * 호출 위치는 본 메서드 내부 *단일 지점* — [parseDocument] 또는 [restoreImages]
+     * 에서 추가 호출하지 않으며, 다른 외부 호출 site (예:
+     * [com.starpiece.docunote.data.repository.LocalDocumentRepository]) 의 호출은
+     * Stage 4 의 별개 정책으로 보존됩니다 (방어적 다중 호출 무해 — 같은 결과 도달).
+     *
+     * 위반 시 [DomainInvariantViolation] 이 *그대로* 호출자에게 전파됩니다 — 본
+     * 메서드는 wrap 하지 않습니다. 호출자 (예:
+     * [com.starpiece.docunote.data.repository.LocalDocumentRepository.loadDocument])
+     * 가 `InvalidDocumentException` 등 application-level 예외로 wrap 할 책임을
+     * 갖습니다 (Stage 4 정책 일치).
+     *
+     * **forward compat — sealed unknown 자식 strict-fail (UDQ-5):** sealed
+     * [com.starpiece.docunote.domain.document.model.Page] / sealed
+     * [com.starpiece.docunote.domain.document.model.PageElement] 의 polymorphic
+     * decode 는 kotlinx.serialization 기본 동작에 따라 미등록 discriminator (예:
+     * `"chart"`) 만나면 [kotlinx.serialization.SerializationException] 을 throw 하며,
+     * [parseDocument] 의 catch 블록이 이를 [DeserializationException] 으로 wrap 합니다
+     * (P11). 명시 fallback class 는 도입하지 않으며 (UDQ-5 권장 채택), 본 정책으로
+     * 미래 도입될 sealed 자식 type 이 v2.x reader 에 의해 *조용히 누락 (silent drop)*
+     * 되는 위험을 차단합니다.
+     *
      * 자원 관리: [input] 스트림은 close 되지 않습니다 (인터페이스 계약).
      *
      * @param input .dnote ZIP 데이터를 제공하는 InputStream
-     * @return 복원된 Document
+     * @return 복원된 [Document] (도메인 관계 invariant 검증 통과)
      * @throws InvalidDnoteFormatException mimetype 검증 실패
      * @throws CorruptedContainerException 컨테이너 무결성 손상
-     * @throws UnsupportedFormatVersionException Major 버전 불일치
-     * @throws DeserializationException 도메인 역직렬화 실패
+     * @throws UnsupportedFormatVersionException Major 버전 불일치 (D10 loose)
+     * @throws DeserializationException 도메인 역직렬화 실패 (sealed unknown discriminator 포함)
+     * @throws DomainInvariantViolation 도메인 관계 invariant 위반 (Stage 6 — wrap 하지 않음)
      * @throws java.io.IOException 스트림 읽기 실패
      */
     @OptIn(ExperimentalSerializationApi::class)
@@ -250,13 +297,14 @@ class DnoteDocumentSerializer(
             )
         val manifest = parseManifest(manifestBytes)
 
-        // 3. 버전 호환성 검증 (Major 일치)
+        // 3. 버전 호환성 검증 (D10 — Loose, Major 일치)
         verifyVersion(manifest)
 
         // 4. 체크섬 검증 (필수 part 존재 + SHA-256 일치)
         verifyChecksums(manifest, entries)
 
-        // 5. document.json 역직렬화
+        // 5. document.json 역직렬화 (sealed unknown discriminator 는 strict-fail —
+        //    parseDocument 가 SerializationException → DeserializationException wrap, P11)
         val documentBytes = entries[DnoteFormat.DOCUMENT_ENTRY_NAME]
             ?: throw CorruptedContainerException(
                 "document.json 항목이 누락되었습니다 (.dnote 컨테이너 손상)"
@@ -267,6 +315,12 @@ class DnoteDocumentSerializer(
         //    ZIP entries 에 존재하는지 strict 검증 (누락 시 CorruptedContainerException).
         //    실제 바이너리 디코딩 / 외부 media 캐시 주입은 Stage 5 영역.
         restoreImages(document, entries)
+
+        // 7. Stage 6 — Domain 관계 invariant 검증 (DocumentValidator 자동 호출, Q3 / R-NEW1).
+        //    위반 시 DomainInvariantViolation 이 그대로 호출자에게 전파됨 (wrap 하지 않음 —
+        //    DocumentValidator 동작 그대로). 본 호출은 deserialize 내부 *단일 지점* 이며,
+        //    parseDocument / restoreImages 에서 추가 호출하지 않음.
+        DocumentValidator.validate(document)
 
         return document
     }
@@ -720,18 +774,27 @@ class DnoteDocumentSerializer(
         /**
          * 기본 Json 설정.
          *
-         * - prettyPrint = false: 파일 크기 최적화 (디버깅보다 효율 우선)
-         * - ignoreUnknownKeys = true: forward compat (필드 추가 시 reader 안전)
-         * - encodeDefaults = true: 기본값 명시적 인코딩 (호환성 보장)
-         * - classDiscriminator = "type": sealed `Page` / `PageElement` polymorphic 직렬화
-         *   discriminator 키 명시 (D3 — wire format 안정성). kotlinx.serialization 기본값
-         *   과 동일하나, 자기문서화 + 라이브러리 기본값 변경 대비 명시화 (DOCUNOTE-128 / 151).
+         * - `prettyPrint = false`: 파일 크기 최적화 (디버깅보다 효율 우선)
+         * - `ignoreUnknownKeys = true`: forward compat (필드 추가 시 reader 안전 — Stage 6 §8.2).
+         *   `document.json` 의 `schemaVersion` (향후 추가 필드) 도 본 옵션으로 자동 흡수됨.
+         * - `encodeDefaults = true`: 기본값 명시적 인코딩 (호환성 보장)
+         * - `classDiscriminator = "type"`: sealed [com.starpiece.docunote.domain.document.model.Page]
+         *   / [com.starpiece.docunote.domain.document.model.PageElement] polymorphic 직렬화
+         *   discriminator 키 명시 (D3 — wire format 안정성). kotlinx.serialization 기본값과
+         *   동일하나, 자기문서화 + 라이브러리 기본값 변경 대비 명시화 (DOCUNOTE-128 / 151).
+         * - `classDiscriminatorMode = ClassDiscriminatorMode.POLYMORPHIC`: sealed type 만
+         *   discriminator 추가 (Stage 6 — UDQ-5 wire format 안정성 anchoring). 미등록
+         *   discriminator (예: `"chart"`) 만나면 [kotlinx.serialization.SerializationException]
+         *   strict-fail (silent drop 차단). kotlinx.serialization 1.7.x 기본값과 동일하나,
+         *   DOCUNOTE-151 spec v2.2 §8.4 에 따라 명시화하여 향후 라이브러리 버전 변경 시
+         *   `ALL_JSON_OBJECTS` 등의 변경 위험을 차단.
          */
         fun createDefaultJson(): Json = Json {
             prettyPrint = false
             ignoreUnknownKeys = true
             encodeDefaults = true
             classDiscriminator = "type"
+            classDiscriminatorMode = ClassDiscriminatorMode.POLYMORPHIC
         }
 
         /**
