@@ -444,14 +444,48 @@ v0.x 에서는 위 3 개 필드만 정의합니다. 모든 필드 nullable.
 
 ### 3.12 식별자 (value class)
 
-모든 식별자는 `@JvmInline value class` 로 정의합니다. 컴파일 타임 typing 강화 + 런타임 box 비용 0.
+모든 식별자는 `@JvmInline value class` 로 정의합니다. 컴파일 타임 typing 강화 + 런타임 box 비용 0. 각 식별자는 직렬화 가능 (`@Serializable`) 하며, 신규 식별자 발급은 `companion object` factory method `generate()` 로 표준화됩니다.
 
 ```kotlin
-@JvmInline value class DocumentId(val raw: String)
-@JvmInline value class PageId(val raw: String)
-@JvmInline value class ElementId(val raw: String)
-@JvmInline value class ParagraphId(val raw: String)
-@JvmInline value class RunId(val raw: String)
+@JvmInline
+@Serializable
+value class DocumentId(val raw: String) {
+    companion object {
+        fun generate(): DocumentId = DocumentId(java.util.UUID.randomUUID().toString())
+    }
+}
+
+@JvmInline
+@Serializable
+value class PageId(val raw: String) {
+    companion object {
+        fun generate(): PageId = PageId(java.util.UUID.randomUUID().toString())
+    }
+}
+
+@JvmInline
+@Serializable
+value class ElementId(val raw: String) {
+    companion object {
+        fun generate(): ElementId = ElementId(java.util.UUID.randomUUID().toString())
+    }
+}
+
+@JvmInline
+@Serializable
+value class ParagraphId(val raw: String) {
+    companion object {
+        fun generate(): ParagraphId = ParagraphId(java.util.UUID.randomUUID().toString())
+    }
+}
+
+@JvmInline
+@Serializable
+value class RunId(val raw: String) {
+    companion object {
+        fun generate(): RunId = RunId(java.util.UUID.randomUUID().toString())
+    }
+}
 ```
 
 | 식별자 | 유일 범위 | 비고 |
@@ -462,7 +496,40 @@ v0.x 에서는 위 3 개 필드만 정의합니다. 모든 필드 nullable.
 | `ParagraphId` | TextFlow 안 (또는 TextBoxElement 안) | |
 | `RunId` | Paragraph 안 | |
 
-`raw` 의 실제 값 정책 (UUID 형식 등) 은 `.dnote` schema 영역에서 정의합니다. 본 명세는 형태만 규정합니다.
+#### 3.12.1 신규 식별자 발급 정책 — UUID v4
+
+신규 식별자는 **UUID v4** (`java.util.UUID.randomUUID()`) 로 발급합니다. 본 정책의 근거:
+
+- **충돌 확률 사실상 0**: 122-bit 랜덤 공간으로 한 Document 안 모든 식별자 (Page / Element / Paragraph / Run) 가 발급 시점에 추가 검증 없이 충돌을 회피. I-D6 (PageId / ElementId 유일) 와 paragraph / run 의 scope 별 유일성을 발급 시점에 자연 보장.
+- **인덱스 안정성**: 시간 기반 ID (예: snowflake / timestamp + counter) 와 달리 시간 의존이 없으므로 시계 skew / 디바이스 간 동시 발급 / 분산 환경 등에 영향 받지 않음. 외부 환경 가정을 줄여 모델의 결정성을 강화.
+- **JVM 표준 zero-dependency**: `java.util.UUID` 는 JDK 표준 API. 외부 라이브러리 의존성 0.
+- **직렬화 친화**: UUID 의 표준 36-char string 표현 (`xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx`) 이 `.dnote` JSON 에 그대로 저장되어 사람이 읽기 쉬움.
+
+**factory method 사용 패턴**:
+
+```kotlin
+val newPage: PermanentPage = PermanentPage(
+    id = PageId.generate(),
+    pageSettings = pageSettings,
+    flow = TextFlow(emptyList()))
+
+val newParagraph: Paragraph = Paragraph(
+    id = ParagraphId.generate(),
+    format = ParagraphFormat.default(),
+    runs = emptyList())
+```
+
+`generate()` 호출 외 경로 (예: 사용자 정의 raw String) 로 식별자를 구성하는 것은 **외부 입력 (.dnote / Import) 수용 시에만** 허용합니다 (§3.12.2).
+
+#### 3.12.2 외부 입력 수용 정책
+
+`.dnote` 파일 / 외부 Import 등 외부에서 들어오는 식별자의 raw 값은 **UUID 형식 강제 없이 그대로 수용**합니다. 타 시스템 / 이전 버전 / 사용자 정의 도구가 생성한 식별자와의 호환성을 유지하기 위함입니다.
+
+- 외부 입력 시 `PageId(rawString)`, `ParagraphId(rawString)` 등 primary constructor 로 직접 wrap
+- raw 값의 형식 (UUID 인지 여부 / 길이 등) 은 검증하지 않음
+- 충돌 검출은 발급 시점이 아닌 Document level invariant 검증에서 보장 (I-D6: Document 안 모든 PageId / ElementId 유일). reader 가 deserialization 후 invariant 검증 단계에서 충돌 시 reject
+
+신규 발급 (앱 안에서 새 페이지 / 새 paragraph 추가 등) 은 항상 `generate()` 를 사용하여 UUID v4 일관성을 유지합니다.
 
 ### 3.13 좌표 / 기하 타입
 

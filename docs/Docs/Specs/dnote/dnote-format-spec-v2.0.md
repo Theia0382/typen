@@ -175,7 +175,7 @@ DEFLATE level 6 근거: 압축비/속도 균형. `media/*` 는 PNG/JPEG/WebP 등
 | `format` | string | O | `== "dnote"` (정확히 일치, 대소문자 구분) | 다른 ZIP 기반 형식과 식별 |
 | `formatVersion` | string | O | `^(0\|[1-9]\d*)\.(0\|[1-9]\d*)$` | "Major.Minor" 형식. v2.0 schema 는 항상 `"2.0"` |
 | `appVersion` | string | O | 비어있을 수 있음 | `BuildConfig.VERSION_NAME` |
-| `displayName` | string | X (기본 `""`) | 비어있을 수 있음 | 라이브러리 차원 빠른 표시용. `Document.metadata.displayName` 과 별개로 manifest 에 보유. 라이브러리 인덱스 자가 복구에 사용 |
+| `displayName` | string | X (기본 `""`) | 비어있을 수 있음 | `Document.metadata.displayName` (SSoT) 의 직렬화 사본. DocumentRepository 가 `save` 시점에 자동 동기화 (§5.6). 라이브러리 그리드 fast path 와 인덱스 자가 복구에 사용 |
 | `createdAt` | string | O | ISO-8601 UTC | writer 가 `Instant.now().toString()` 주입 |
 | `modifiedAt` | string | O | ISO-8601 UTC | 저장 시점 갱신 |
 | `parts` | array | O | 빈 배열 허용 | document.json + media/* 의 메타데이터 |
@@ -194,13 +194,66 @@ DEFLATE level 6 근거: 압축비/속도 균형. `media/*` 는 PNG/JPEG/WebP 등
 - `manifest.json` **자체** 의 체크섬은 `parts` 에 포함하지 않음 (자기 참조 불가)
 - `mimetype` entry 의 체크섬도 `parts` 에 포함하지 않음 (관례, 내용 고정 + magic 검증으로 대체)
 
-### 5.6 displayName 정책 (manifest 차원)
+### 5.6 displayName 정책 — SSoT 와 동기화 책임
 
-manifest 의 `displayName` 은 라이브러리 그리드 / 외부 공유 시 빠르게 읽기 위한 메타데이터입니다. `document.json` 의 `metadata.displayName` 과는 다음 관계입니다:
+#### 5.6.1 SSoT (Single Source of Truth)
 
-- writer 는 두 위치에 동일한 값을 주입하는 것을 권장합니다 (rename 시 양쪽 동기 갱신).
-- reader 는 **manifest 우선** (라이브러리 그리드 등 빠른 경로). `document.json` 까지 파싱한 뒤에는 `Document.metadata.displayName` 이 `null` 이 아니면 그 값을 사용해도 됩니다.
-- 두 값이 불일치할 경우 표시 정합성은 reader 의 정책 영역이며 본 명세는 강제하지 않습니다.
+**`Document.metadata.displayName` (Domain Model) 이 displayName 의 단일 진북** 입니다. `manifest.json` 의 `displayName` 은 SSoT 의 직렬화 사본으로, 라이브러리 그리드 / 외부 공유 시점에 `document.json` 전체 파싱 없이 displayName 을 빠르게 읽기 위한 캐시 역할만 합니다.
+
+#### 5.6.2 동기화 책임자 — DocumentRepository
+
+`manifest.json.displayName` 은 **DocumentRepository (Data Layer) 가 `save` 시점에 자동 동기화** 합니다. writer 는 `Document.metadata.displayName` 만 다루며, manifest 의 displayName 필드를 별도로 다루지 않습니다.
+
+```kotlin
+// DocumentRepository (Data Layer) save 흐름
+suspend fun save(uri: Uri, document: Document) {
+    val displayName = document.metadata?.displayName ?: ""
+
+    val manifest = Manifest(
+        formatVersion = "2.0",
+        documentId = document.id.raw,
+        displayName = displayName,        // SSoT 로부터 자동 동기화
+        parts = listOf(
+            DnotePartEntry("document.json", documentChecksum),
+            // ...
+        )
+    )
+    // mimetype / manifest.json / document.json / media/ 를 ZIP 에 기록
+}
+```
+
+#### 5.6.3 책임 분배 (SRP)
+
+| 컴포넌트 | 책임 | manifest.json.displayName 직접 변경? |
+|---------|------|:---:|
+| **사용자 / Editor / Library UI** | `Document.metadata.displayName` 변경 (rename / 입력 등) | X |
+| **Application Layer (ViewModel / Use Case)** | `Document.metadata` 갱신 후 `DocumentRepository.save()` 호출 | X |
+| **DocumentRepository (Data Layer)** | save 시점에 SSoT → manifest.json.displayName 자동 동기화 | O (유일) |
+| **manifest.json reader (Library 빠른 리스팅)** | manifest 의 displayName 필드 읽기 (read-only) | X |
+
+**SRP**: manifest.json 의 displayName 직접 변경 권한은 DocumentRepository 단일 컴포넌트만 보유합니다. Editor / Library / 사용자 입력 path 는 `Document.metadata.displayName` 만 다룹니다 — 이로써 displayName 변경의 진입점이 단일화되고 동기화 누락을 정적으로 방지합니다.
+
+#### 5.6.4 reader 우선순위 — document.json 우선
+
+`document.json` 과 `manifest.json` 의 displayName 이 모두 존재하는 경우 reader 의 우선순위는 다음과 같습니다.
+
+1. **`document.json` 의 `metadata.displayName` 이 `null` 이 아닌 값으로 존재** → 이 값을 사용 (SSoT)
+2. **그 외** (`metadata` 자체가 없거나 `displayName` 이 `null`) → `manifest.json` 의 `displayName` 사용 (캐시 fallback)
+
+#### 5.6.5 Library 빠른 리스팅 — manifest.json 단독 읽기
+
+라이브러리 그리드 / 그리드 카드 표시 시 reader 는 **`manifest.json` 만 읽고 `document.json` 디시리얼라이즈를 건너뛸 수 있습니다**. document.json 은 일반적으로 manifest 보다 훨씬 큰 크기이므로 이 fast path 는 라이브러리 그리드 렌더의 핵심 성능 정책입니다.
+
+이 fast path 가 정확하게 동작하려면 §5.6.2 의 자동 동기화가 필수입니다 — manifest.json.displayName 이 SSoT 와 동기화되어 있지 않으면 그리드에 stale 이름이 표시됩니다.
+
+#### 5.6.6 불일치 발생 시 자가 복구
+
+reader 가 두 값의 불일치를 감지한 경우 (외부 도구가 manifest 만 변경했거나 부분 쓰기 / 외부 corruption 등):
+
+- **표시 시점**: §5.6.4 의 우선순위에 따라 `document.json` 의 값을 사용 (SSoT 우선)
+- **자가 복구**: 다음 `DocumentRepository.save()` 시점에 SSoT 기준으로 manifest.json 이 자동 재기록되어 정합성 회복
+
+reader 는 불일치를 즉시 수정하기 위해 추가 쓰기를 발생시키지 않습니다 (read-only 동작은 read-only 유지).
 
 ### 5.7 formatVersion
 
