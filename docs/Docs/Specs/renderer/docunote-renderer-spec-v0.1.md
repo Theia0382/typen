@@ -10,7 +10,7 @@
 | Editor | design-architect (Claude) |
 | Scope | Renderer 시각화 동작 (단일 `renderPage` entry point / 합성 순서 / sub-renderer 분배 / 매체별 처리 / 좌표 변환 / 캐싱) |
 | Related Issues | DOCUNOTE-144 |
-| Related Specs | [Domain Model v0.1](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.1), [LayoutEngine v0.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.1), [Editor v0.1](/Docs/Specs/editor/docunote-editor-spec-v0.1) |
+| Related Specs | [Domain Model v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2), [LayoutEngine v0.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.1), [Editor v0.1](/Docs/Specs/editor/docunote-editor-spec-v0.1) |
 
 ---
 
@@ -18,11 +18,11 @@
 
 ### 1.1 목적
 
-Docunote 의 **Renderer 시각화 동작**을 정의합니다. 본 명세는 [Domain Model v0.1](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.1) 의 정적 구조와 [LayoutEngine v0.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.1) 의 layout 결과 위에서 Renderer 가 책임지는 동작 — 매체 무관 단일 `renderPage` entry point, Page 단위 합성 순서, sub-renderer 분배 (Text / Stroke / Shape / Image / TextBox / Math / Background), 매체별 처리 (Screen / PDF / Thumbnail), EMU ↔ pixel/point 변환, 캐싱 — 을 다룹니다.
+Docunote 의 **Renderer 시각화 동작**을 정의합니다. 본 명세는 [Domain Model v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2) 의 정적 구조와 [LayoutEngine v0.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.1) 의 layout 결과 위에서 Renderer 가 책임지는 동작 — 매체 무관 단일 `renderPage` entry point, Page 단위 합성 순서, sub-renderer 분배 (Text / Stroke / Shape / Image / Background), 매체별 처리 (Screen / PDF / Thumbnail), EMU ↔ pixel/point 변환, 캐싱 — 을 다룹니다.
 
 본 명세는 Renderer 의 시그니처 / 합성 알고리즘에 한정합니다. 다음은 별도 명세 영역입니다 (§14 참조).
 
-- Domain Model 정적 구조 (클래스 / invariant) — [Domain Model v0.1](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.1)
+- Domain Model 정적 구조 (클래스 / invariant) — [Domain Model v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2)
 - LayoutEngine 동적 알고리즘 (Layout / Reflow / Promotion atomicity / Hit Test / 캐싱) — [LayoutEngine v0.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.1)
 - Editor 사용자 입력 → 모델 변경 — [Editor v0.1](/Docs/Specs/editor/docunote-editor-spec-v0.1)
 - `.dnote` 직렬화 형식
@@ -39,7 +39,7 @@ Renderer 는 Domain Model + LayoutEngine 의 결과 위에서 다음 시각화 �
 | **A. 단일 `renderPage` entry point** | 화면 / PDF / 썸네일 모두 동일 entry point. 매체 차이는 `RenderMediaContext` 만으로 표현 |
 | **B. Page 단위 합성 순서** | Background → TextFlow → overlays (zOrder ascending) 의 결정론적 순서 |
 | **C. PermanentPage / EphemeralPage 분기** | PermanentPage 는 자기 `flow.paragraphs` 전체, EphemeralPage 는 부모 `flow.paragraphs[flowRange]` viewport |
-| **D. Sub-renderer 분배** | Text / Stroke / Shape / Image / TextBox / Math / Background 각각 SRP 단위 위임 |
+| **D. Sub-renderer 분배** | Text / Stroke / Shape / Image / Background 각각 SRP 단위 위임 |
 | **E. 매체별 처리** | Screen (120Hz / Viewport / Dirty rect), PDF (PdfDocument API / 벡터 / 폰트 임베딩), Thumbnail (첫 PermanentPage / WEBP) |
 | **F. EMU → pixel / point 변환** | DPI 매체별 적용. Domain 측 EMU 좌표를 매체별 단위로 변환 |
 | **G. 캐싱** | Paint Pool / Typeface LRU / Bitmap 캐시. Baseline 캐시는 LayoutEngine 위임 |
@@ -52,7 +52,7 @@ Renderer 는 Domain Model + LayoutEngine 의 결과 위에서 다음 시각화 �
 - **Page 가 영속 모델의 1차 시민**: PermanentPage / EphemeralPage 모두 Document.pages 의 평탄 sequence. Renderer 는 sequence 를 순회하며 각 Page 에 동일 `renderPage` 를 호출. EphemeralPage 의 `flowRange` viewport 도출은 부모 PermanentPage lookup 으로만 표현 (캔버스 변환 0).
 - **합성 순서 결정론**: Background → TextFlow → overlays. overlays 는 `zOrder` ascending 정렬, 같은 zOrder 의 안정 tiebreaker 는 list 순서. 매체 무관 동일.
 - **EMU 입력 / 매체별 출력**: Renderer 의 input 좌표는 EMU. 매체별 단위 (screen px / PDF point / thumbnail px) 변환은 `RenderMediaContext.dpi` 만으로 결정.
-- **Sub-renderer SRP**: Text / Stroke / Shape / Image / TextBox / Math / Background 각각 독립 인터페이스. 새 element type 추가 시 sub-renderer 추가만 필요 (OCP).
+- **Sub-renderer SRP**: Text / Stroke / Shape / Image / Background 각각 독립 인터페이스. 새 element type 추가 시 sub-renderer 추가만 필요 (OCP).
 - **Domain Layer 순수성**: Renderer 인터페이스는 Presentation Layer 위치 (`presentation/rendering/`). Renderer 자체는 Android Canvas / Paint / Path API 를 사용 (Presentation 영역 정당). Domain Layer (Document / Page / TextFlow / Paragraph) 는 플랫폼 의존 0.
 - **PDF 시각 동등성**: Screen / PDF / Thumbnail 모두 동일 entry point + 동일 LayoutEngine cache + 동일 폰트 + 동일 결정론적 Brush 사용. 매체별 차이는 DPI 만.
 
@@ -60,7 +60,7 @@ Renderer 는 Domain Model + LayoutEngine 의 결과 위에서 다음 시각화 �
 
 본 명세는 다음 세 spec 의 정의를 1차 참조합니다. 본 명세 안에서 세 spec 의 정의를 재명세하지 않으며, 시그니처와 결과 cache 만 사용합니다.
 
-- [Domain Model v0.1](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.1) — `Document`, `Page` (sealed: `PermanentPage` / `EphemeralPage`), `TextFlow`, `FlowRange`, `Paragraph`, `Run`, `PageElement` (sealed: `StrokeElement` / `ShapeElement` / `ImageElement` / `TextBoxElement` / `MathFormulaElement`), `PageSettings`, `RectEMU`, `PointEMU` 정의
+- [Domain Model v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2) — `Document`, `Page` (sealed: `PermanentPage` / `EphemeralPage`), `TextFlow`, `FlowRange`, `Paragraph`, `Run`, `PageElement` (sealed: `StrokeElement` / `ShapeElement` / `ImageElement`), `PageSettings`, `RectEMU`, `PointEMU` 정의
 - [LayoutEngine v0.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.1) — `LayoutEngine.computeContentArea`, `LayoutEngine.getLineLayout`, `ParagraphLineLayout`, `ITextMeasurement` 시그니처 및 캐시 의미
 - [Editor v0.1](/Docs/Specs/editor/docunote-editor-spec-v0.1) — cursor / selection 의 Domain 식별자 표현 (Renderer 가 Editor 의 cursor / selection 시각화를 담당하므로 식별자 → RectEMU 매핑은 LayoutEngine `resolveCaretPosition` / `resolveSelectionBounds` 로 위임)
 
@@ -83,7 +83,7 @@ Renderer 자체는 매체별 DPI 만 보유합니다. EMU 변환 상수는 Domai
 
 ### 2.1 Domain Model 입력
 
-Renderer 는 [Domain Model v0.1](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.1) 의 다음 클래스를 입력으로 받습니다.
+Renderer 는 [Domain Model v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2) 의 다음 클래스를 입력으로 받습니다.
 
 - `Document` — `renderDocument` 의 최상위 입력
 - `Page` (sealed: `PermanentPage` / `EphemeralPage`) — `renderPage` 의 입력
@@ -118,7 +118,6 @@ Renderer 는 Android `Canvas`, `Paint`, `Path`, `Matrix`, `Typeface` API 를 직
 | StrokeRenderer | `Canvas.drawPath`, `Path`, `Paint` (FILL / STROKE) |
 | ShapeRenderer | `Canvas.drawPath`, `Canvas.drawRect`, `Canvas.drawOval`, `Path`, `Paint` |
 | ImageRenderer | `Canvas.drawBitmap`, `Bitmap`, `Matrix` |
-| TextBoxRenderer | TextRenderer 재사용 + `Canvas.drawRect` (border) |
 | BackgroundRenderer | `Canvas.drawColor`, `Canvas.drawLine`, `Paint` |
 
 PDF 매체에서는 `Canvas` 가 `PdfDocument.Page.getCanvas()` 로 반환된 Canvas 인스턴스이며, 동일 API 호출이 PDF stream 으로 기록됩니다. Thumbnail 매체에서는 Bitmap-backed Canvas 를 사용합니다.
@@ -224,7 +223,7 @@ fun renderPage(canvas: Canvas, document: Document, page: Page, mediaContext: Ren
 
 `buildMediaMatrix` 는 §8 의 EMU → 매체 단위 변환을 반환합니다. `renderPageElement` 는 element type 에 따라 §5 의 sub-renderer 로 분배됩니다.
 
-`Document.findParentPermanentPage(pageId: PageId): PermanentPage?` 는 Domain Model v0.1 의 helper API 입니다. EphemeralPage 의 부모 lookup 은 Document.pages sequence 를 거꾸로 순회하며 가장 가까운 PermanentPage 를 반환합니다.
+`Document.findParentPermanentPage(pageId: PageId): PermanentPage?` 는 Domain Model v0.2 의 helper API 입니다. EphemeralPage 의 부모 lookup 은 Document.pages sequence 를 거꾸로 순회하며 가장 가까운 PermanentPage 를 반환합니다.
 
 ---
 
@@ -296,7 +295,7 @@ fun renderTextFlow(
 
 EphemeralPage 는 부모 PermanentPage 의 `flow.paragraphs[flowRange.startParaIndex, flowRange.endParaIndex)` 만 표시합니다. EphemeralPage 의 contentArea 좌표 원점은 자기 자신의 좌상단 (0, 0) 이며, 부모 PermanentPage 의 좌표와 무관합니다.
 
-LayoutEngine 의 `getLineLayout` 은 paragraph 단위 cache (paragraphId × contentWidthEmu key, [LayoutEngine v0.1 §10.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.1)) 이므로, EphemeralPage 의 `pageSettings` 가 부모 PermanentPage 의 사본 (Domain Model v0.1 의 I-EP2) 인 한 동일 cache key 로 hit 합니다. 결과 layout 은 EphemeralPage 의 contentArea 안에 그대로 적용됩니다.
+LayoutEngine 의 `getLineLayout` 은 paragraph 단위 cache (paragraphId × contentWidthEmu key, [LayoutEngine v0.1 §10.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.1)) 이므로, EphemeralPage 의 `pageSettings` 가 부모 PermanentPage 의 사본 (Domain Model v0.2 의 I-EP2) 인 한 동일 cache key 로 hit 합니다. 결과 layout 은 EphemeralPage 의 contentArea 안에 그대로 적용됩니다.
 
 알고리즘은 §4.2.1 의 `renderTextFlow` 와 동일합니다. 차이는 `paragraphs` 인자가 `parent.flow.paragraphs.subList(flowRange.startParaIndex, flowRange.endParaIndex)` 로 전달되고, `paraIndexBase` 가 `flowRange.startParaIndex` 인 점만 다릅니다. 좌표 변환 트릭은 사용하지 않습니다 — LayoutEngine 이 산출한 paragraph 별 line layout 을 EphemeralPage 의 contentArea 상단부터 누적 배치합니다.
 
@@ -321,18 +320,16 @@ fun renderOverlays(canvas, page, mediaContext)
 
 fun renderPageElement(canvas: Canvas, element: PageElement, mediaContext: RenderMediaContext)
     when (element) is
-        StrokeElement      -> strokeRenderer.render(canvas, element, mediaContext)
-        ShapeElement       -> shapeRenderer.render(canvas, element, mediaContext)
-        ImageElement       -> imageRenderer.render(canvas, element, mediaContext)
-        TextBoxElement     -> textBoxRenderer.render(canvas, element, mediaContext)
-        MathFormulaElement -> mathFormulaRenderer.render(canvas, element, mediaContext)
+        StrokeElement -> strokeRenderer.render(canvas, element, mediaContext)
+        ShapeElement  -> shapeRenderer.render(canvas, element, mediaContext)
+        ImageElement  -> imageRenderer.render(canvas, element, mediaContext)
 ```
 
 **zOrder 정책**:
 
 - 작은 zOrder = 아래, 큰 zOrder = 위 (ascending sort 후 list 앞쪽이 먼저 그려져 아래에 위치)
 - 같은 zOrder 의 안정 tiebreaker: list 순서 (Kotlin `sortedBy` 가 stable sort)
-- EphemeralPage 의 overlays 는 항상 emptyList (Domain Model v0.1 의 I-EP1) 이므로 EphemeralPage 의 overlay 합성 결과는 항상 empty
+- EphemeralPage 의 overlays 는 항상 emptyList (Domain Model v0.2 의 I-EP1) 이므로 EphemeralPage 의 overlay 합성 결과는 항상 empty
 
 ---
 
@@ -385,7 +382,7 @@ fun renderParagraph(
 
 `paintPool.getOrCreate(format, mediaContext)` 은 §9.1 의 Paint 풀링 정책을 따릅니다. `emuToMedia(emu, mediaContext)` 는 §8 의 변환 함수입니다.
 
-**Italic 처리**: `TextFormat.italic = true` 이고 폰트가 native italic 미보유 시 `paint.textSkewX = -0.25f` (fake italic). 본 정책은 Domain Model v0.1 의 폰트 SSoT 정의에 따릅니다.
+**Italic 처리**: `TextFormat.italic = true` 이고 폰트가 native italic 미보유 시 `paint.textSkewX = -0.25f` (fake italic). 본 정책은 Domain Model v0.2 의 폰트 SSoT 정의에 따릅니다.
 
 **Color 처리**: `TextFormat.color` 를 `paint.color` 에 적용. 색공간은 sRGB.
 
@@ -439,7 +436,7 @@ fun render(canvas: Canvas, element: ShapeElement, mediaContext: RenderMediaConte
         ShapeKind.Arrow      -> drawArrow(canvas, mediaBounds, element.style, mediaContext)
 ```
 
-도형 종류 (`ShapeKind`) 의 정의는 [Domain Model v0.1](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.1) 영역.
+도형 종류 (`ShapeKind`) 의 정의는 [Domain Model v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2) 영역.
 
 ### 5.4 ImageRenderer
 
@@ -456,56 +453,9 @@ fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaConte
 
 `bitmapCache.getOrLoad(referenceKey)` 는 §9.3 의 정책을 따릅니다. `referenceKey` 의 의미와 `.dnote` `media/` 디렉터리 구조는 [.dnote v1.1](/Docs/Specs/dnote/dnote-format-spec-v1.1) 영역.
 
-회전 / crop 등의 변형은 `ImageElement` 의 추가 필드 (Domain Model v0.1 정의) 를 `buildBitmapMatrix` 에서 처리합니다.
+회전 / crop 등의 변형은 `ImageElement` 의 추가 필드 (Domain Model v0.2 정의) 를 `buildBitmapMatrix` 에서 처리합니다.
 
-### 5.5 TextBoxRenderer (TextRenderer 재사용)
-
-`TextBoxElement` 는 자기 boundary 안에 paragraph + run 을 보유합니다 (PermanentPage 의 흐름과 무관). 내부적으로 TextRenderer 를 재사용합니다 (DRY).
-
-```
-fun render(canvas: Canvas, element: TextBoxElement, mediaContext: RenderMediaContext)
-    // 1. TextBox border / background
-    val mediaBounds = toMediaRect(element.bounds, mediaContext)
-    if element.style.fill != null
-        canvas.drawRect(mediaBounds, paintPool.getFillPaint(element.style.fill, mediaContext))
-    if element.style.border != null
-        canvas.drawRect(mediaBounds, paintPool.getBorderPaint(element.style.border, mediaContext))
-
-    // 2. TextBox 안 paragraphs 를 TextRenderer 로 위임
-    //    TextBox 의 contentArea 는 element.bounds 에 element.padding 을 inset 한 영역
-    val textBoxContentArea = inset(element.bounds, element.padding)
-    var accumulatedY = 0L
-    for (paragraph in element.paragraphs)
-        val lineLayout = layoutEngine.getLineLayout(
-            document, paragraph.id, textBoxContentArea.width)
-            ?: continue
-        val paragraphTopPageLocal = PointEMU(
-            x = textBoxContentArea.x,
-            y = textBoxContentArea.y + accumulatedY + paragraph.format.spaceBeforeEmu)
-        textRenderer.renderParagraph(
-            canvas, paragraph, lineLayout, paragraphTopPageLocal, mediaContext)
-        accumulatedY += paragraph.format.spaceBeforeEmu +
-                        lineLayout.totalHeight +
-                        paragraph.format.spaceAfterEmu
-```
-
-TextBox 의 paragraph 는 PermanentPage 의 흐름과 무관하므로 LayoutEngine 의 cache key 도 별도 (paragraph 의 id 가 다름). LayoutEngine 의 cache 정책 ([LayoutEngine v0.1 §10.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.1)) 이 paragraphId × contentWidthEmu 이므로 자연 분리됩니다.
-
-### 5.6 MathFormulaRenderer (시그니처만)
-
-`MathFormulaElement` 의 시각화. LaTeX 기반 수식 렌더링 (인라인 / 블록). v0.1 본 명세는 시그니처만 제공하며, 알고리즘은 별도 명세 영역.
-
-```kotlin
-interface MathFormulaRenderer {
-    /**
-     * Math formula 를 매체에 그린다.
-     * v0.1: 시그니처만 제공. LaTeX → glyph layout 알고리즘은 별도 명세.
-     */
-    fun render(canvas: Canvas, element: MathFormulaElement, mediaContext: RenderMediaContext)
-}
-```
-
-### 5.7 BackgroundRenderer
+### 5.5 BackgroundRenderer
 
 §4.1 참조. PageSettings 의 배경 종류에 따른 분기 그리기.
 
@@ -647,7 +597,7 @@ Phase 미정. PSNR / SSIM 기반 시각 회귀 자동화는 본 명세 범위 �
 
 ### 8.1 변환 공식
 
-매체별 단위 변환의 SSoT 는 `domain/layout/CoordinateSystem` 입니다 (Domain Model v0.1 정의). Renderer 는 변환 상수를 직접 정의하지 않고 `CoordinateSystem` 을 호출합니다.
+매체별 단위 변환의 SSoT 는 `domain/layout/CoordinateSystem` 입니다 (Domain Model v0.2 정의). Renderer 는 변환 상수를 직접 정의하지 않고 `CoordinateSystem` 을 호출합니다.
 
 | 변환 | 공식 | 비고 |
 |------|------|------|
@@ -739,7 +689,7 @@ class TypefaceCache {
 }
 ```
 
-`FontFamily` 의 정의는 [Domain Model v0.1](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.1) 영역. `Typeface.CustomFallbackBuilder` (API 29+) 로 MONOSPACE 한글 fallback chain (NotoSansMono → NotoSansCJK → system) 산출.
+`FontFamily` 의 정의는 [Domain Model v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2) 영역. `Typeface.CustomFallbackBuilder` (API 29+) 로 MONOSPACE 한글 fallback chain (NotoSansMono → NotoSansCJK → system) 산출.
 
 ### 9.3 Bitmap 캐시 (Image)
 
@@ -907,16 +857,6 @@ interface ImageRenderer {
     fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext)
 }
 
-interface TextBoxRenderer {
-    /** TextBoxElement 를 매체에 그린다. 내부 paragraph 는 TextRenderer 재사용. */
-    fun render(canvas: Canvas, element: TextBoxElement, mediaContext: RenderMediaContext)
-}
-
-interface MathFormulaRenderer {
-    /** MathFormulaElement 를 매체에 그린다. v0.1 시그니처만 제공. */
-    fun render(canvas: Canvas, element: MathFormulaElement, mediaContext: RenderMediaContext)
-}
-
 interface BackgroundRenderer {
     /** Page 배경을 그린다. PageSettings.background 종류별 분기. */
     fun render(canvas: Canvas, pageSettings: PageSettings, mediaContext: RenderMediaContext)
@@ -961,10 +901,10 @@ class RenderingException(message: String, cause: Throwable? = null) : RuntimeExc
 /** 색공간 hint. v0.1 sRGB 만. */
 enum class ColorSpaceHint { SRGB }
 
-/** Page-local 좌표. EMU 단위. Domain Model v0.1 의 정의를 그대로 사용. */
+/** Page-local 좌표. EMU 단위. Domain Model v0.2 의 정의를 그대로 사용. */
 // data class PointEMU(val x: Long, val y: Long) — Domain Layer 정의
 
-/** EMU 단위 사각형. Domain Model v0.1 의 정의를 그대로 사용. */
+/** EMU 단위 사각형. Domain Model v0.2 의 정의를 그대로 사용. */
 // data class RectEMU(val x: Long, val y: Long, val width: Long, val height: Long) — Domain Layer 정의
 ```
 
@@ -1087,7 +1027,7 @@ fun generate(document: Document, sizePx: IntSize): Bitmap? {
 | Page 합성 순서 (Background → TextFlow → overlays) | - | - | - | O |
 | `renderPage` 단일 entry point (매체 무관) | - | - | - | O |
 | EMU → pixel / point 변환 (DPI 적용) | - | - | - | O |
-| Sub-renderer 분배 (Text / Stroke / Shape / Image / TextBox / Math) | - | - | - | O |
+| Sub-renderer 분배 (Text / Stroke / Shape / Image) | - | - | - | O |
 | Paint pool / Typeface LRU / Bitmap cache | - | - | - | O |
 | Baseline cache | - | O | - | - (위임 사용) |
 | 매체별 setup / teardown (PDF startPage 등) | - | - | - | - (callback 으로 외부 위임) |
@@ -1099,13 +1039,12 @@ fun generate(document: Document, sizePx: IntSize): Bitmap? {
 
 본 문서는 **Renderer 의 시각화 동작과 인터페이스 시그니처**만 명세합니다. 다음은 별도 명세 영역입니다.
 
-- **Domain Model 정적 구조**: 클래스 / 식별자 / 좌표 타입 / invariant — [Domain Model v0.1](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.1)
+- **Domain Model 정적 구조**: 클래스 / 식별자 / 좌표 타입 / invariant — [Domain Model v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2)
 - **LayoutEngine 동적 알고리즘**: Layout / Reflow / Promotion atomicity / Hit Test / 캐싱 — [LayoutEngine v0.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.1)
 - **Editor 사용자 입력 처리**: 격상 트리거 detection / Backspace 영향 범위 / IME / Undo·Redo / ViewModel 통합 — [Editor v0.1](/Docs/Specs/editor/docunote-editor-spec-v0.1)
 - **`.dnote` schema 직렬화 형식 명세**: ZIP container / manifest.json / document.json / media/ — [.dnote v1.1](/Docs/Specs/dnote/dnote-format-spec-v1.1)
 - **Library 모듈**: Index / Thumbnail cache 운용 / Document CRUD (Renderer 와의 협력만 §12.3 에 명시)
 - **PdfExporter 구현**: SAF 통합 / `PdfDocument.startPage` / `finishPage` 시퀀스 (Renderer 와의 협력만 §12.2 에 명시)
-- **MathFormulaRenderer 알고리즘**: LaTeX → glyph layout (v0.1 시그니처만 §5.6)
 - **테스트 전략**: 시각 회귀 자동화 (PSNR / SSIM 등 — §7.2 Open Issue)
 - **Compose / GraphicsLayer 최적화**: dirty rect propagation 의 Compose 측 구현 (Renderer 는 dirtyRect 입력만 받음)
 
@@ -1133,7 +1072,7 @@ fun generate(document: Document, sizePx: IntSize): Bitmap? {
 
 ### 15.2 관련 명세
 
-- [Domain Model Specification v0.1](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.1) — Page / PermanentPage / EphemeralPage / TextFlow / FlowRange / Paragraph / Run / PageElement 정적 구조 및 invariant
+- [Domain Model Specification v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2) — Page / PermanentPage / EphemeralPage / TextFlow / FlowRange / Paragraph / Run / PageElement 정적 구조 및 invariant
 - [LayoutEngine Specification v0.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.1) — Layout 계산 / EphemeralPage 자동 생성·소멸 / Reflow / 격상 atomicity / Hit Test / 캐싱
 - [Editor Specification v0.1](/Docs/Specs/editor/docunote-editor-spec-v0.1) — 사용자 입력 → 모델 변경 / 격상 트리거 / cursor·selection 보존 / IME / Undo·Redo / ViewModel 통합
 - [.dnote Format Specification v1.1](/Docs/Specs/dnote/dnote-format-spec-v1.1) — ZIP container / manifest.json / document.json / media/
