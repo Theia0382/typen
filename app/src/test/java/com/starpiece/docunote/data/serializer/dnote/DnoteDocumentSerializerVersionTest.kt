@@ -5,6 +5,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.Section
+import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
 import com.starpiece.docunote.domain.exception.CorruptedContainerException
 import com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException
 import kotlinx.serialization.json.Json
@@ -27,7 +28,7 @@ import java.util.zip.ZipOutputStream
 /**
  * [DnoteDocumentSerializer] 형식 버전 호환성 테스트 (Planning §5.3, V1~V6).
  *
- * 호환성 정책 (Loose, [com.starpiece.docunote.data.serializer.dnote.DnoteFormatVersion.isCompatibleWith]):
+ * 호환성 정책 (Loose, [com.starpiece.docunote.domain.document.version.DnoteFormatVersion.isCompatibleWith]):
  *  reader.major == file.major 일 때만 호환.
  *
  * 테스트 ID 매핑 (Planning §5.3):

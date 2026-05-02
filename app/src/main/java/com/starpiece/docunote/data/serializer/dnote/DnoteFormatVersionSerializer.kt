@@ -1,5 +1,6 @@
 package com.starpiece.docunote.data.serializer.dnote
 
+import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor

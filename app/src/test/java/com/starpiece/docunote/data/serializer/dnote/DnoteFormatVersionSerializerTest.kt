@@ -1,6 +1,7 @@
 package com.starpiece.docunote.data.serializer.dnote
 
 import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertThrows
 import org.junit.Test

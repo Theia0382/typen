@@ -1,6 +1,6 @@
 package com.starpiece.docunote.domain.exception
 
-import com.starpiece.docunote.data.serializer.dnote.DnoteFormatVersion
+import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
 
 /**
  * .dnote 파일 형식 검증 실패 예외.
