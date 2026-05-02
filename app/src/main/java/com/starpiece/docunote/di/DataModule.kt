@@ -2,6 +2,7 @@ package com.starpiece.docunote.di
 
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.file.LocalFileManager
+import com.starpiece.docunote.data.file.SafFileBridge
 import com.starpiece.docunote.data.library.LocalLibraryRepository
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.CanvasThumbnailGenerator
@@ -67,12 +68,30 @@ import java.io.File
 val dataModule = module {
 
     /**
-     * FileManager (Singleton)
+     * LocalFileManager (Singleton, 구체 타입).
      *
      * Android Context 를 사용하여 로컬 파일 시스템에 접근합니다.
      * Application Context 를 주입받아 메모리 누수를 방지합니다.
+     *
+     * DOCUNOTE-149 Stage 4: 구체 타입을 별도 등록하여 [SafFileBridge] 가 internal API
+     * (newTmpFile / tmpDir) 위임에 활용 + [FileManager] alias 와 동일 인스턴스 공유.
      */
-    single<FileManager> { LocalFileManager(androidContext()) }
+    single<LocalFileManager> { LocalFileManager(androidContext()) }
+
+    /**
+     * FileManager alias (동일 [LocalFileManager] 인스턴스).
+     *
+     * Path-only Stream API (DOCUNOTE-149 Stage 4 — Platform-agnostic interface).
+     */
+    single<FileManager> { get<LocalFileManager>() }
+
+    /**
+     * SafFileBridge (Singleton, DOCUNOTE-149 Stage 4 D2 = C Hybrid).
+     *
+     * SAF Uri ↔ atomic 정책 어댑터 — [FileManager] 의 Path-only interface 순수성과
+     * atomic write 정책 봉인을 동시에 보존하는 Hybrid 패턴.
+     */
+    single<SafFileBridge> { SafFileBridge(androidContext(), get<LocalFileManager>()) }
 
     /**
      * DnoteDocumentSerializer 구체 타입 (Singleton).
@@ -161,7 +180,7 @@ val dataModule = module {
             fileManager = get(),
             json = get(named("libraryIndexJson")),
             manifestJson = get(named("dnoteManifestJson")),
-            baseDirProvider = { File((get<FileManager>() as LocalFileManager).getDefaultDirectory()) }
+            baseDirProvider = { File(get<LocalFileManager>().getDefaultDirectory()) }
         )
     }
 
@@ -249,7 +268,8 @@ val dataModule = module {
      */
     single<LibraryRepository> {
         LocalLibraryRepository(
-            fileManager = get<FileManager>() as LocalFileManager,
+            fileManager = get<LocalFileManager>(),
+            safFileBridge = get(),  // DOCUNOTE-149 Stage 4: SAF Uri 흐름 위임
             documentRepository = get(),
             dnoteSerializer = get(),
             indexStore = get(),

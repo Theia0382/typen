@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import com.starpiece.docunote.data.file.FileManager
+import com.starpiece.docunote.data.file.SafFileBridge
 import com.starpiece.docunote.data.serializer.DocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
@@ -58,12 +59,20 @@ import java.io.IOException
  *   (DOCUNOTE-134 [LocalLibraryRepository] 와 동일 패턴)
  * - SAF Export 메서드 ([saveDocumentToUri] / [loadDocumentFromUri]) 는 Deprecated 처리
  *
+ * # DOCUNOTE-149 Stage 4: FileManager Hybrid SafFileBridge (D2 = C)
+ *
+ * - SAF Uri 흐름은 [SafFileBridge] 위임 — [FileManager] interface 의 Uri 오버로드 제거에 따른 정합
+ * - atomic write 정책 봉인 보존 (LocalFileManager.newTmpFile() internal API 활용)
+ * - [saveDocumentToUri] / [loadDocumentFromUri] 는 [SafFileBridge] 호출
+ * - path 기반 흐름은 [FileManager] 그대로 사용 ([saveToLibrary] 등)
+ *
  * @property textEditorEngine 텍스트 편집 엔진
  * @property documentRepository 문서 저장소
  * @property layoutEngine 레이아웃 엔진
  * @property onDocumentChanged 문서 변경 콜백
  * @property serializer Document 직렬화/역직렬화 담당 (DOCUNOTE-126: DI 강제, default 값 제거)
- * @property fileManager 파일 시스템 Stream 매니저 (DOCUNOTE-125)
+ * @property fileManager 파일 시스템 Stream 매니저 (DOCUNOTE-125, path 모드)
+ * @property safFileBridge SAF Uri ↔ atomic 정책 어댑터 (DOCUNOTE-149 Stage 4, uri 모드)
  * @property dnoteSerializer .dnote 형식 직렬화기 (DOCUNOTE-138: displayName overload 호출용)
  */
 class DocumentManager(
@@ -73,6 +82,7 @@ class DocumentManager(
     private val onDocumentChanged: (Document) -> Unit,
     private val serializer: DocumentSerializer,  // DOCUNOTE-126: default 값 제거 (DI 강제)
     private val fileManager: FileManager,
+    private val safFileBridge: SafFileBridge,  // DOCUNOTE-149 Stage 4: SAF Uri 흐름 위임
     private val dnoteSerializer: DnoteDocumentSerializer  // DOCUNOTE-138: displayName overload 호출용
 ) {
     companion object {
@@ -382,9 +392,11 @@ class DocumentManager(
                     throw IllegalStateException("Cannot save invalid document")
                 }
 
-                // FileManager.writeAtomic 위임 (DOCUNOTE-125: ContentResolver 직접 호출 제거)
+                // SafFileBridge.writeAtomic 위임 (DOCUNOTE-149 Stage 4: D2 = C Hybrid)
+                // - DOCUNOTE-125 atomic 정책 봉인 보존 (LocalFileManager.newTmpFile() 위임)
+                // - FileManager interface Uri 오버로드 제거에 따른 정합
                 // tmp 파일에 직렬화 후 URI로 복사 → 사용자 데이터 보호
-                fileManager.writeAtomic(uri) { outputStream ->
+                safFileBridge.writeAtomic(uri) { outputStream ->
                     serializer.serialize(document, outputStream)
                 }
 
@@ -465,8 +477,9 @@ class DocumentManager(
     suspend fun loadDocumentFromUri(uri: Uri, context: Context): Result<Document> {
         return withContext(Dispatchers.IO) {
             try {
-                // FileManager.readStream 위임 (DOCUNOTE-125: ContentResolver 직접 호출 제거)
-                val document = fileManager.readStream(uri) { inputStream ->
+                // SafFileBridge.readStream 위임 (DOCUNOTE-149 Stage 4: D2 = C Hybrid)
+                // - FileManager interface Uri 오버로드 제거에 따른 정합
+                val document = safFileBridge.readStream(uri) { inputStream ->
                     serializer.deserialize(inputStream)
                 }
 

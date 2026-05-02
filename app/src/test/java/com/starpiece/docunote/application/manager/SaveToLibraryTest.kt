@@ -2,6 +2,7 @@ package com.starpiece.docunote.application.manager
 
 import com.starpiece.docunote.application.viewstate.SavingState
 import com.starpiece.docunote.data.file.FileManager
+import com.starpiece.docunote.data.file.SafFileBridge
 import com.starpiece.docunote.data.serializer.DocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
@@ -47,6 +48,7 @@ class SaveToLibraryTest {
     private lateinit var serializer: DocumentSerializer
     private lateinit var dnoteSerializer: DnoteDocumentSerializer
     private lateinit var fileManager: FileManager
+    private lateinit var safFileBridge: SafFileBridge
     private lateinit var manager: DocumentManager
 
     @Before
@@ -57,6 +59,8 @@ class SaveToLibraryTest {
         serializer = mockk(relaxUnitFun = true)
         dnoteSerializer = mockk(relaxUnitFun = true)
         fileManager = mockk(relaxUnitFun = true)
+        // DOCUNOTE-149 Stage 4: SafFileBridge 신규 의존성 (uri 모드 흐름은 본 테스트 미사용)
+        safFileBridge = mockk(relaxUnitFun = true)
 
         // documentVersion StateFlow Mock — 본 테스트 미사용이지만 인터페이스 계약 충족
         every { textEditorEngine.documentVersion } returns MutableStateFlow(0L)
@@ -68,6 +72,7 @@ class SaveToLibraryTest {
             onDocumentChanged = {},
             serializer = serializer,
             fileManager = fileManager,
+            safFileBridge = safFileBridge,
             dnoteSerializer = dnoteSerializer,
         )
     }

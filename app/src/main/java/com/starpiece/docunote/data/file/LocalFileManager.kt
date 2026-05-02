@@ -1,7 +1,6 @@
 package com.starpiece.docunote.data.file
 
 import android.content.Context
-import android.net.Uri
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.exception.InsufficientStorageException
@@ -19,15 +18,25 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * FileManager 구현 (Android Local Storage + SAF)
+ * FileManager 구현 (Android Local Storage 기반)
  *
  * Android Storage API를 사용한 로컬 파일 시스템 관리자입니다.
  * Stream 기반 atomic write/read를 제공합니다 (DOCUNOTE-125).
  *
+ * # DOCUNOTE-149 Stage 4 — Hybrid SafFileBridge (D2 = C)
+ *
+ * Path-only Stream API 만 제공합니다. Uri 처리 책임은 [SafFileBridge] 가 위임받아
+ * 처리하며, atomic 정책 봉인은 보존됩니다.
+ *
+ * Atomic 정책 봉인 메커니즘 (UDQ-2 = A):
+ * - tmp 디렉토리 / 신규 tmp 파일 발급은 [newTmpFile] / [tmpDir] (internal 가시성)
+ * - [SafFileBridge] 가 동일 패키지 internal API 를 활용하여 SAF Uri 흐름에서도 동일 atomic
+ *   정책을 적용 → SSoT 보존
+ *
  * # MVP Phase 1 기능
  * - 앱 전용 내부 저장소 사용 (DOCUNOTE-137, D4)
  * - 기본 디렉터리: `/data/data/[package]/files/library/`
- * - Atomic Write (cache tmp + 복사 패턴) — Path / Uri 모두 동일 방식
+ * - Atomic Write (cache tmp + 복사 패턴)
  * - Stream 기반 I/O (ByteArray 메모리 적재 회피)
  * - 자동 디렉터리 생성
  * - 저장 공간 확인
@@ -47,7 +56,7 @@ import java.util.UUID
  * # Atomic Write 알고리즘 (DOCUNOTE-125 옵션 A)
  *
  * 1. `context.cacheDir/dnote-tmp/{uuid}.tmp`에 writer 콜백을 통해 결과 작성
- * 2. tmp 파일을 사용자 path/uri로 복사
+ * 2. tmp 파일을 사용자 path로 복사
  * 3. 정상 시 tmp 파일 즉시 삭제, 실패 시 tmp 파일 보존
  *
  * # Phase 2 추가
@@ -144,50 +153,6 @@ class LocalFileManager(
         }
     }
 
-    override suspend fun writeAtomic(uri: Uri, writer: (OutputStream) -> Unit) {
-        return withContext(Dispatchers.IO) {
-            val tmp = newTmpFile()
-            var copied = false
-            try {
-                // 1) tmp에 writer 결과 작성 (자동 close)
-                FileOutputStream(tmp).use { os ->
-                    writer(os)
-                    os.flush()
-                }
-
-                // 2) tmp → 사용자 uri 복사 (ContentResolver)
-                // SAF는 usableSpace API 부재 → 사전 체크 불가, 복사 도중 OS 예외에 의존
-                val outStream: OutputStream = context.contentResolver.openOutputStream(uri)
-                    ?: throw IOException(
-                        "Cannot open output stream for URI: $uri. " +
-                                "Temporary file preserved at: ${tmp.absolutePath}"
-                    )
-
-                try {
-                    outStream.use { out ->
-                        FileInputStream(tmp).use { input ->
-                            input.copyTo(out)
-                            out.flush()
-                        }
-                    }
-                } catch (e: java.io.IOException) {
-                    throw IOException(
-                        "Failed to copy temporary file to URI: $uri. " +
-                                "Temporary file preserved at: ${tmp.absolutePath}",
-                        e
-                    )
-                }
-
-                copied = true
-            } finally {
-                // P4: 정상 시 즉시 삭제, 실패 시 보존
-                if (copied) {
-                    tmp.delete()
-                }
-            }
-        }
-    }
-
     override suspend fun <T> readStream(path: String, reader: (InputStream) -> T): T {
         return withContext(Dispatchers.IO) {
             val file = File(path)
@@ -211,22 +176,6 @@ class LocalFileManager(
                 throw IOException("Failed to read file: $path", e)
             }
             // reader 콜백 내부 도메인 예외 (DeserializationException 등)는 그대로 전파
-        }
-    }
-
-    override suspend fun <T> readStream(uri: Uri, reader: (InputStream) -> T): T {
-        return withContext(Dispatchers.IO) {
-            val inStream: InputStream = context.contentResolver.openInputStream(uri)
-                ?: throw IOException("Cannot open input stream for URI: $uri")
-
-            try {
-                inStream.use { input -> reader(input) }
-            } catch (e: IOException) {
-                throw e
-            } catch (e: java.io.IOException) {
-                throw IOException("Failed to read URI: $uri", e)
-            }
-            // reader 콜백 내부 도메인 예외는 그대로 전파
         }
     }
 
@@ -271,8 +220,13 @@ class LocalFileManager(
      *
      * Android cache 디렉토리는 시스템이 디스크 부족 시 자동 정리하므로
      * stale 파일에 대한 별도 정리 로직 없이도 안전합니다.
+     *
+     * # DOCUNOTE-149 Stage 4 — internal 가시성 (UDQ-2 = A)
+     *
+     * [SafFileBridge] 가 동일 패키지 내에서 atomic write 정책을 위임받기 위한 internal API.
+     * 외부 모듈에서는 직접 사용 금지 — atomic write 봉인 메커니즘의 일부.
      */
-    private fun tmpDir(): File {
+    internal fun tmpDir(): File {
         val dir = File(context.cacheDir, "dnote-tmp")
         if (!dir.exists()) {
             dir.mkdirs()
@@ -284,8 +238,20 @@ class LocalFileManager(
      * UUID 기반 신규 tmp 파일 경로 (파일은 생성하지 않음).
      *
      * 동시 저장 시나리오에서 tmp 충돌을 방지합니다.
+     *
+     * # DOCUNOTE-149 Stage 4 — internal 가시성 (UDQ-2 = A)
+     *
+     * [SafFileBridge] 가 atomic 정책을 위임받기 위한 internal API.
+     *
+     * 호출 흐름:
+     * 1. [SafFileBridge.writeAtomic] 호출
+     * 2. [SafFileBridge] 가 [newTmpFile] 로 tmp 경로 획득
+     * 3. tmp 작성 + ContentResolver.openOutputStream(uri) 복사
+     * 4. [SafFileBridge] 가 정상 시 tmp 정리
+     *
+     * 외부 모듈에서는 직접 사용 금지 — atomic write 봉인 메커니즘의 일부.
      */
-    private fun newTmpFile(): File =
+    internal fun newTmpFile(): File =
         File(tmpDir(), "${UUID.randomUUID()}.tmp")
 
     // ---------------------------------------------------------------------

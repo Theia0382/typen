@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import com.starpiece.docunote.data.file.LocalFileManager
+import com.starpiece.docunote.data.file.SafFileBridge
 import com.starpiece.docunote.data.library.index.LibraryIndexFile
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
@@ -95,6 +96,7 @@ import java.util.UUID
  */
 class LocalLibraryRepository(
     private val fileManager: LocalFileManager,
+    private val safFileBridge: SafFileBridge,  // DOCUNOTE-149 Stage 4: SAF Uri 흐름 위임
     private val documentRepository: DocumentRepository,
     private val dnoteSerializer: DnoteDocumentSerializer,
     private val indexStore: LibraryIndexStore,
@@ -610,8 +612,9 @@ class LocalLibraryRepository(
         }
 
         // 2. 내부 .dnote → 외부 URI 로 atomic byte stream 복사
+        // DOCUNOTE-149 Stage 4: SafFileBridge 위임 (FileManager Uri 오버로드 제거 정합)
         return try {
-            fileManager.writeAtomic(destinationUri) { os ->
+            safFileBridge.writeAtomic(destinationUri) { os ->
                 FileInputStream(File(item.sourceUri)).use { input -> input.copyTo(os) }
             }
             Log.d(TAG, "Exported item $itemId to $destinationUri")

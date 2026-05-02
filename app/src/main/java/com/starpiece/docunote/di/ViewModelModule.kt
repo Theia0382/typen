@@ -469,7 +469,8 @@ val viewModelModule = module {
             layoutEngine = layoutEngine,
             onDocumentChanged = onDocumentChanged,
             serializer = get(),  // DOCUNOTE-126: DocumentSerializer (DnoteDocumentSerializer) DI 명시 주입
-            fileManager = get(),  // DOCUNOTE-125: FileManager from DataModule (SAF Atomic Write)
+            fileManager = get(),  // DOCUNOTE-125: FileManager from DataModule (path Atomic Write)
+            safFileBridge = get(),  // DOCUNOTE-149 Stage 4: SAF Uri 흐름 위임 (Hybrid)
             dnoteSerializer = get<DnoteDocumentSerializer>()  // DOCUNOTE-138: displayName overload 호출용
         )
     }
@@ -581,7 +582,8 @@ val viewModelModule = module {
                 layoutEngine = deps.layoutEngine,
                 onDocumentChanged = onDocumentChanged,
                 serializer = get(),  // DOCUNOTE-126: DocumentSerializer (DnoteDocumentSerializer) DI 명시 주입
-                fileManager = get(),  // DOCUNOTE-125: FileManager from DataModule (SAF Atomic Write)
+                fileManager = get(),  // DOCUNOTE-125: FileManager from DataModule (path Atomic Write)
+                safFileBridge = get(),  // DOCUNOTE-149 Stage 4: SAF Uri 흐름 위임 (Hybrid)
                 dnoteSerializer = get<DnoteDocumentSerializer>()  // DOCUNOTE-138: displayName overload 호출용
             )
         }

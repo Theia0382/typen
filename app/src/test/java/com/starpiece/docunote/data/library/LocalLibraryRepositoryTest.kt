@@ -4,6 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.file.LocalFileManager
+import com.starpiece.docunote.data.file.SafFileBridge
 import com.starpiece.docunote.data.library.index.LibraryIndexFile
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
@@ -78,6 +79,7 @@ import java.io.File
 class LocalLibraryRepositoryTest : BaseTest() {
 
     private lateinit var fileManager: LocalFileManager
+    private lateinit var safFileBridge: SafFileBridge
     private lateinit var documentRepository: DocumentRepository
     private lateinit var dnoteSerializer: DnoteDocumentSerializer
     private lateinit var indexStore: LibraryIndexStore
@@ -104,6 +106,8 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         fileManager = LocalFileManager(context)
+        // DOCUNOTE-149 Stage 4: SafFileBridge — 본 테스트는 path 모드만 사용 (exportToUri 외)
+        safFileBridge = SafFileBridge(context, fileManager)
         dnoteSerializer = DnoteDocumentSerializer()
         documentRepository = mockk(relaxed = true)
 
@@ -176,6 +180,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
         repository = LocalLibraryRepository(
             fileManager = fileManager,
+            safFileBridge = safFileBridge,
             documentRepository = documentRepository,
             dnoteSerializer = dnoteSerializer,
             indexStore = indexStore,
@@ -429,6 +434,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val newRepo = LocalLibraryRepository(
             fileManager = fileManager,
+            safFileBridge = safFileBridge,
             documentRepository = documentRepository,
             dnoteSerializer = dnoteSerializer,
             indexStore = indexStore,
@@ -467,6 +473,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val newRepo = LocalLibraryRepository(
             fileManager = fileManager,
+            safFileBridge = safFileBridge,
             documentRepository = documentRepository,
             dnoteSerializer = dnoteSerializer,
             indexStore = indexStore,
@@ -497,6 +504,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val newRepo = LocalLibraryRepository(
             fileManager = fileManager,
+            safFileBridge = safFileBridge,
             documentRepository = documentRepository,
             dnoteSerializer = dnoteSerializer,
             indexStore = indexStore,
@@ -535,6 +543,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val newRepo = LocalLibraryRepository(
             fileManager = fileManager,
+            safFileBridge = safFileBridge,
             documentRepository = documentRepository,
             dnoteSerializer = dnoteSerializer,
             indexStore = indexStore,
@@ -565,6 +574,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val newRepo = LocalLibraryRepository(
             fileManager = fileManager,
+            safFileBridge = safFileBridge,
             documentRepository = documentRepository,
             dnoteSerializer = dnoteSerializer,
             indexStore = indexStore,
@@ -606,6 +616,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val newRepo = LocalLibraryRepository(
             fileManager = fileManager,
+            safFileBridge = safFileBridge,
             documentRepository = documentRepository,
             dnoteSerializer = dnoteSerializer,
             indexStore = indexStore,
@@ -716,6 +727,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
         }
         val raceRepo = LocalLibraryRepository(
             fileManager = fileManager,
+            safFileBridge = safFileBridge,
             documentRepository = documentRepository,
             dnoteSerializer = dnoteSerializer,
             indexStore = indexStore,
@@ -981,6 +993,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val newRepo = LocalLibraryRepository(
             fileManager = fileManager,
+            safFileBridge = safFileBridge,
             documentRepository = documentRepository,
             dnoteSerializer = dnoteSerializer,
             indexStore = indexStore,
@@ -1030,6 +1043,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val newRepo = LocalLibraryRepository(
             fileManager = fileManager,
+            safFileBridge = safFileBridge,
             documentRepository = documentRepository,
             dnoteSerializer = dnoteSerializer,
             indexStore = indexStore,

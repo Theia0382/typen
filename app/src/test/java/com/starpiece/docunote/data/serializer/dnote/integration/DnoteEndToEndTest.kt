@@ -9,6 +9,7 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.application.manager.DocumentManager
 import com.starpiece.docunote.application.viewstate.SavingState
 import com.starpiece.docunote.data.file.LocalFileManager
+import com.starpiece.docunote.data.file.SafFileBridge
 import com.starpiece.docunote.data.repository.LocalDocumentRepository
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
@@ -131,6 +132,8 @@ class DnoteEndToEndTest : BaseTest() {
             onDocumentChanged = { state.lastChanged = it },
             serializer = serializer,
             fileManager = fileManager,
+            // DOCUNOTE-149 Stage 4: SafFileBridge — E1 path 모드 테스트는 호출되지 않음
+            safFileBridge = SafFileBridge(realContext, fileManager),
             dnoteSerializer = serializer  // DOCUNOTE-138: 동일 DnoteDocumentSerializer 인스턴스
         )
         return Pair(manager, state)
@@ -187,6 +190,8 @@ class DnoteEndToEndTest : BaseTest() {
         every { mockResolver.openOutputStream(mockUri) } returns capturedOutput
 
         val mockFileManager = LocalFileManager(mockContext)
+        // DOCUNOTE-149 Stage 4: SafFileBridge 가 mock ContentResolver 를 통해 SAF 흐름 처리
+        val mockSafFileBridge = SafFileBridge(mockContext, mockFileManager)
         val mockRepo = LocalDocumentRepository(mockFileManager, serializer)
 
         val original = DnoteIntegrationFixtures.makeSmallDocument(seed = 22L)
@@ -209,6 +214,7 @@ class DnoteEndToEndTest : BaseTest() {
             onDocumentChanged = { },
             serializer = serializer,
             fileManager = mockFileManager,
+            safFileBridge = mockSafFileBridge,  // DOCUNOTE-149 Stage 4: SAF Uri 흐름
             dnoteSerializer = serializer  // DOCUNOTE-138: 동일 DnoteDocumentSerializer 인스턴스
         )
 
@@ -237,6 +243,7 @@ class DnoteEndToEndTest : BaseTest() {
                 onDocumentChanged = { state2.lastChanged = it },
                 serializer = serializer,
                 fileManager = mockFileManager,
+                safFileBridge = mockSafFileBridge,  // DOCUNOTE-149 Stage 4: SAF Uri 흐름
                 dnoteSerializer = serializer  // DOCUNOTE-138: 동일 DnoteDocumentSerializer 인스턴스
             )
 

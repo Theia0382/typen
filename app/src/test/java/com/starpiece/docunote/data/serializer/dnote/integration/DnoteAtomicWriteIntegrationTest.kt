@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.file.LocalFileManager
+import com.starpiece.docunote.data.file.SafFileBridge
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import io.mockk.every
 import io.mockk.mockk
@@ -87,14 +88,19 @@ class DnoteAtomicWriteIntegrationTest : BaseTest() {
     // ============================================================
 
     /**
-     * mock [Context] (cacheDir + ContentResolver) 와 [LocalFileManager], [Uri] 를 생성합니다.
+     * mock [Context] (cacheDir + ContentResolver) 와 [SafFileBridge], [Uri] 를 생성합니다.
+     *
+     * # DOCUNOTE-149 Stage 4 갱신
+     *
+     * Uri 흐름은 [SafFileBridge] 가 위임받음. 따라서 본 helper 는 [SafFileBridge] 를
+     * 반환하며 동일 atomic 정책 (LocalFileManager.newTmpFile() 위임) 을 검증합니다.
      *
      * @param targetOutputStream URI 로 복사될 output stream (null 이면 ContentResolver 가 null 반환)
-     * @return Triple<LocalFileManager, Uri, mockResolver>
+     * @return Triple<SafFileBridge, Uri, mockResolver>
      */
     private fun makeMockedFileManager(
         targetOutputStream: OutputStream?
-    ): Triple<LocalFileManager, Uri, ContentResolver> {
+    ): Triple<SafFileBridge, Uri, ContentResolver> {
         val mockContext = mockk<Context>()
         val mockResolver = mockk<ContentResolver>()
         val mockUri = mockk<Uri>(relaxed = true)
@@ -103,8 +109,9 @@ class DnoteAtomicWriteIntegrationTest : BaseTest() {
         every { mockContext.contentResolver } returns mockResolver
         every { mockResolver.openOutputStream(mockUri) } returns targetOutputStream
 
-        val fileManager = LocalFileManager(mockContext)
-        return Triple(fileManager, mockUri, mockResolver)
+        val localFileManager = LocalFileManager(mockContext)
+        val safFileBridge = SafFileBridge(mockContext, localFileManager)
+        return Triple(safFileBridge, mockUri, mockResolver)
     }
 
     /** 현재 tmp 디렉토리 내 잔존 파일 목록. */
@@ -124,14 +131,14 @@ class DnoteAtomicWriteIntegrationTest : BaseTest() {
     fun aw1_writerThrowsOom_preservesTmpAndDoesNotMutateUri() = runTest {
         // Given: target stream 은 mock 되어 있으나, writer 가 OOM 던지므로 도달하지 않아야 함
         val targetCaptured = ByteArrayOutputStream()
-        val (fileManager, mockUri, mockResolver) = makeMockedFileManager(targetCaptured)
+        val (safFileBridge, mockUri, mockResolver) = makeMockedFileManager(targetCaptured)
 
         var writerInvoked = false
         var thrown: Throwable? = null
 
         // When
         try {
-            fileManager.writeAtomic(mockUri) { os ->
+            safFileBridge.writeAtomic(mockUri) { os ->
                 writerInvoked = true
                 // 일부만 write 후 OOM 시뮬레이션
                 os.write("partial".toByteArray(Charsets.UTF_8))
@@ -164,13 +171,13 @@ class DnoteAtomicWriteIntegrationTest : BaseTest() {
     fun aw2_successfulAtomicWrite_cleansTmpDirectory() = runTest {
         // Given: 실제 .dnote 직렬화 byte 를 ByteArrayOutputStream 으로 캡처
         val targetCaptured = ByteArrayOutputStream()
-        val (fileManager, mockUri, _) = makeMockedFileManager(targetCaptured)
+        val (safFileBridge, mockUri, _) = makeMockedFileManager(targetCaptured)
 
         val doc = DnoteIntegrationFixtures.makeSmallDocument(seed = 100L)
         val serializer = DnoteDocumentSerializer()
 
         // When: writeAtomic 통해 직렬화
-        fileManager.writeAtomic(mockUri) { outputStream ->
+        safFileBridge.writeAtomic(mockUri) { outputStream ->
             serializer.serialize(doc, outputStream)
         }
 
@@ -207,18 +214,18 @@ class DnoteAtomicWriteIntegrationTest : BaseTest() {
         val target2 = ByteArrayOutputStream()
 
         // 각 호출마다 독립된 fileManager + URI (단, 같은 cacheDir 공유)
-        val (fileManager1, uri1, _) = makeMockedFileManager(target1)
-        val (fileManager2, uri2, _) = makeMockedFileManager(target2)
+        val (safFileBridge1, uri1, _) = makeMockedFileManager(target1)
+        val (safFileBridge2, uri2, _) = makeMockedFileManager(target2)
 
         // When: 두 saveDocumentToUri 호출 동시 실행
         val deferred = listOf(
             async {
-                fileManager1.writeAtomic(uri1) { os ->
+                safFileBridge1.writeAtomic(uri1) { os ->
                     os.write("payload-1".toByteArray(Charsets.UTF_8))
                 }
             },
             async {
-                fileManager2.writeAtomic(uri2) { os ->
+                safFileBridge2.writeAtomic(uri2) { os ->
                     os.write("payload-2".toByteArray(Charsets.UTF_8))
                 }
             }
@@ -256,13 +263,13 @@ class DnoteAtomicWriteIntegrationTest : BaseTest() {
                 throw java.io.IOException("simulated disk full")
             }
         }
-        val (fileManager, mockUri, _) = makeMockedFileManager(brokenTarget)
+        val (safFileBridge, mockUri, _) = makeMockedFileManager(brokenTarget)
 
         var thrown: Throwable? = null
 
         // When
         try {
-            fileManager.writeAtomic(mockUri) { os ->
+            safFileBridge.writeAtomic(mockUri) { os ->
                 os.write("hello world".toByteArray(Charsets.UTF_8))
             }
         } catch (e: Throwable) {

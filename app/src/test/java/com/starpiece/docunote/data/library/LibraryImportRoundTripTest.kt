@@ -4,6 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.file.LocalFileManager
+import com.starpiece.docunote.data.file.SafFileBridge
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
@@ -92,6 +93,7 @@ import java.io.File
 class LibraryImportRoundTripTest : BaseTest() {
 
     private lateinit var fileManager: LocalFileManager
+    private lateinit var safFileBridge: SafFileBridge
     private lateinit var documentRepository: DocumentRepository
     private lateinit var dnoteSerializer: DnoteDocumentSerializer
     private lateinit var indexStore: LibraryIndexStore
@@ -117,6 +119,8 @@ class LibraryImportRoundTripTest : BaseTest() {
         }
 
         fileManager = LocalFileManager(context)
+        // DOCUNOTE-149 Stage 4: SafFileBridge — 본 테스트는 path 모드만 사용
+        safFileBridge = SafFileBridge(context, fileManager)
         dnoteSerializer = DnoteDocumentSerializer()
         documentRepository = mockk(relaxed = true)
 
@@ -166,6 +170,7 @@ class LibraryImportRoundTripTest : BaseTest() {
 
         repository = LocalLibraryRepository(
             fileManager = fileManager,
+            safFileBridge = safFileBridge,
             documentRepository = documentRepository,
             dnoteSerializer = dnoteSerializer,
             indexStore = indexStore,
@@ -350,6 +355,7 @@ class LibraryImportRoundTripTest : BaseTest() {
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val newRepository = LocalLibraryRepository(
             fileManager = fileManager,
+            safFileBridge = safFileBridge,
             documentRepository = documentRepository,
             dnoteSerializer = dnoteSerializer,
             indexStore = indexStore,
