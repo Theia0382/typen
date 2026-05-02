@@ -1,7 +1,6 @@
 package com.starpiece.docunote.data.library
 
 import android.content.Context
-import android.net.Uri
 import android.util.Log
 import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.file.SafFileBridge
@@ -32,7 +31,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -81,17 +81,22 @@ import java.util.UUID
  *   (cacheDir 시스템 정리 대비, Planning §2.2)
  *
  * @property fileManager [LocalFileManager] (`getAbsolutePath` / `generateLibraryFileName` / `getDefaultDirectory` 보조 메서드 사용)
+ * @property safFileBridge SAF Uri ↔ FileManager atomic 정책 어댑터 (DOCUNOTE-149 Stage 4 도입).
+ *   DOCUNOTE-149 Stage 5 (D1) 적용 후 본 Repository 에서는 직접 사용되지 않으나, ContentResolver
+ *   책임이 호출자 (Presentation Layer SAF launcher) 로 이관되었을 뿐 atomic 정책 SSoT 봉인은
+ *   유지되어야 하므로 ctor 파라미터로 보존합니다 (UDQ-5 동일 패턴 — 후속 이슈에서 정리 예정).
  * @property documentRepository 단일 문서 I/O 위임 (createDocument / loadDocument / deleteDocument)
  * @property dnoteSerializer .dnote ZIP 직렬화기 (displayName overload 호출용, DOCUNOTE-134)
  * @property indexStore `library_index.json` 영속화 + 자가 복구 스토어
  * @property applicationScope init 비동기 로드 + 썸네일 백그라운드 생성용 scope (Koin SupervisorJob+Dispatchers.IO)
  * @property thumbnailGenerator [Document] → WEBP 비트맵 생성기 (DOCUNOTE-135)
  * @property thumbnailCache 썸네일 LRU 메모리 캐시 (DOCUNOTE-135)
- * @property context 썸네일 cacheDir + ContentResolver (Import / Export) 용 [Context]
- *   (DOCUNOTE-135 / DOCUNOTE-137)
+ * @property context 썸네일 cacheDir + import tmp 디렉토리용 [Context] (DOCUNOTE-135 / DOCUNOTE-137).
+ *   DOCUNOTE-149 Stage 5 (D1) 적용 후 ContentResolver 직접 호출은 모두 제거되어 cacheDir
+ *   접근 (썸네일 / import tmp) 만 남았습니다.
  * @property defaultFileNameGenerator 기본 표시명 생성 인터페이스 (DOCUNOTE-137, D5).
  *   `displayName == null` 인 [createDocument] 호출 시 위임. DOCUNOTE-127 deferred #3 흡수.
- * @property pdfExporter Document → PDF 변환기 (DOCUNOTE-99). [exportToPdfUri] 가 .dnote
+ * @property pdfExporter Document → PDF 변환기 (DOCUNOTE-99). [exportToPdfStream] 가 .dnote
  *   deserialize 후 본 인스턴스에 위임합니다. Mutex 미진입 (격리된 RenderingPipeline 사용).
  */
 class LocalLibraryRepository(
@@ -474,7 +479,7 @@ class LocalLibraryRepository(
      *
      * # 사용처
      *
-     * createDocument / rename / importFromUri / launchThumbnailGeneration 의 인덱스 갱신 직전.
+     * createDocument / rename / importFromStream / launchThumbnailGeneration 의 인덱스 갱신 직전.
      */
     private fun File.safeLength(): Long? = try {
         if (exists() && isFile) length() else null
@@ -488,14 +493,17 @@ class LocalLibraryRepository(
 
     // ============================================================
     // DOCUNOTE-137: Import / Export (D3, D4, D6, D9)
+    //   → DOCUNOTE-149 Stage 5 (D1): InputStream / OutputStream 추상화
+    //     ContentResolver 책임은 호출자 (Presentation Layer SAF launcher) 로 이관
     // ============================================================
 
     /**
-     * 외부 SAF URI 의 .dnote 파일을 라이브러리에 Import 합니다 (DOCUNOTE-137).
+     * 외부 [InputStream] 의 .dnote 데이터를 라이브러리에 Import 합니다
+     * (DOCUNOTE-137 → DOCUNOTE-149 D1).
      *
      * # 단계
      *
-     * 1. URI → tmp 파일 byte stream 복사 (cacheDir/dnote-import)
+     * 1. [input] → tmp 파일 byte stream 복사 (cacheDir/dnote-import)
      * 2. `indexStore.parseManifestFromDnote(tmpFile)` 로 manifest 부분 파싱 + 무결성 검증
      * 3. 새 UUID 발급 (D3 — 기존 manifest id 무시)
      * 4. tmp → `baseDir/{newId}.dnote` 로 atomic 복사 (`fileManager.writeAtomic`)
@@ -503,13 +511,25 @@ class LocalLibraryRepository(
      * 6. 백그라운드 썸네일 생성 트리거 (실패는 import 성공에 영향 없음)
      * 7. tmp 파일 삭제 (finally)
      *
+     * # displayName 우선순위 (D1)
+     *
+     * - [displayName] non-null → 그 값 사용 (호출자가 SAF 메타데이터에서 추출)
+     * - null → manifest.displayName 폴백 (.dnote 자체 메타데이터)
+     *
+     * # 자원 관리
+     *
+     * 호출자가 [input] 의 close 책임을 가집니다 (use 블록 권장). 본 메서드는 stream 을
+     * 끝까지 read 하지만 직접 close 하지는 않습니다.
+     *
      * # 예외 정책
      *
-     * - `ContentResolver.openInputStream(uri) == null` → [IOException]
      * - manifest 부분 파싱 실패 (손상 .dnote / manifest.json 부재) → [IllegalArgumentException]
-     * - I/O 실패 → [IOException] (도메인 또는 java.io)
+     * - I/O 실패 → java.io.IOException 또는 도메인 IOException
      */
-    override suspend fun importFromUri(uri: Uri): LibraryItem = mutex.withLock {
+    override suspend fun importFromStream(
+        input: InputStream,
+        displayName: String?,
+    ): LibraryItem = mutex.withLock {
         ensureLoadedInternal()
 
         val tmpFile = withContext(Dispatchers.IO) {
@@ -517,22 +537,19 @@ class LocalLibraryRepository(
         }
 
         try {
-            // 1. URI → tmp 파일 byte stream 복사
+            // 1. InputStream → tmp 파일 byte stream 복사
+            // DOCUNOTE-149 D1: 호출자가 InputStream 직접 보유 → ContentResolver 의존 제거
             withContext(Dispatchers.IO) {
-                val input = context.contentResolver.openInputStream(uri)
-                    ?: throw IOException("Cannot open input stream for URI: $uri")
-                input.use { src ->
-                    FileOutputStream(tmpFile).use { dst ->
-                        src.copyTo(dst)
-                        dst.flush()
-                    }
+                FileOutputStream(tmpFile).use { dst ->
+                    input.copyTo(dst)
+                    dst.flush()
                 }
             }
 
             // 2. manifest 부분 파싱 (무결성 검증)
             val parsedItem = indexStore.parseManifestFromDnote(tmpFile)
                 ?: throw IllegalArgumentException(
-                    "Invalid .dnote: manifest parse failed for $uri"
+                    "Invalid .dnote: manifest parse failed (manifest.json missing or corrupted)"
                 )
 
             // 3. 새 UUID 발급 (D3) + 내부 baseDir 경로 결정 (D4)
@@ -543,14 +560,16 @@ class LocalLibraryRepository(
 
             // 4. tmp → 내부 baseDir 로 atomic 복사 (DRY: writeAtomic 재사용)
             fileManager.writeAtomic(sourceUri) { os ->
-                FileInputStream(tmpFile).use { input -> input.copyTo(os) }
+                FileInputStream(tmpFile).use { tmpIn -> tmpIn.copyTo(os) }
             }
 
             // 5. fileSize 측정 + LibraryItem 발급 (D9)
+            // displayName 우선순위 (D1): 호출자가 전달한 값 > manifest.displayName 폴백
+            val effectiveDisplayName = displayName ?: parsedItem.displayName
             val fileSize = File(sourceUri).safeLength()
             val item = LibraryItem(
                 id = newId,
-                displayName = parsedItem.displayName,
+                displayName = effectiveDisplayName,
                 sourceUri = sourceUri,
                 createdAt = now,
                 modifiedAt = now,
@@ -563,7 +582,7 @@ class LocalLibraryRepository(
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to persist library index after import", e)
             }
-            Log.d(TAG, "Imported LibraryItem: id=$newId, sourceUri=$sourceUri, from=$uri")
+            Log.d(TAG, "Imported LibraryItem: id=$newId, sourceUri=$sourceUri")
 
             // 6. 백그라운드 썸네일 생성 트리거 (실패는 import 성공에 영향 없음)
             try {
@@ -588,19 +607,33 @@ class LocalLibraryRepository(
     }
 
     /**
-     * 라이브러리 항목을 외부 SAF URI 로 Export 합니다 (DOCUNOTE-137).
+     * 라이브러리 항목을 외부 [OutputStream] 으로 Export 합니다
+     * (DOCUNOTE-137 → DOCUNOTE-149 D1).
      *
      * # 단계
      *
      * 1. itemId 로 인덱스 조회 (mutex 진입은 read-only 단계만)
-     * 2. `fileManager.writeAtomic(destinationUri)` 재사용으로 atomic byte copy
+     * 2. 내부 .dnote → [output] 으로 byte stream 복사 (zero-cost)
      * 3. 성공 시 `true`, 실패 시 `false` (예외 미전파, Logcat 으로 디버깅)
+     *
+     * # Atomic Write (D1 — DOCUNOTE-147 D7 패턴 일관)
+     *
+     * 외부 OutputStream 의 atomic 의미는 SAF 레이어 (CreateDocument 결과 Uri 가
+     * commit 시점에 처리) 가 보장하므로 본 메서드는 단순 byte copy 로 충분합니다.
+     * tmp → uri 단계는 호출자 (Presentation Layer 의 ContentResolver.openOutputStream
+     * + use 블록) 가 자연 처리합니다.
+     *
+     * # 자원 관리
+     *
+     * 호출자가 [output] 의 close 책임을 가집니다 (use 블록 권장).
+     * 본 메서드는 [OutputStream.flush] 까지 호출하고 반환합니다 — 호출자의 use 블록이
+     * close 시점에 SAF flush 를 보장합니다.
      *
      * # 원본 무변경
      *
      * `_items` / 인덱스 갱신 없음 (read-only 작업).
      */
-    override suspend fun exportToUri(itemId: String, destinationUri: Uri): Boolean {
+    override suspend fun exportToStream(itemId: String, output: OutputStream): Boolean {
         // 1. 항목 조회 (mutex 진입 read-only)
         val item = mutex.withLock {
             ensureLoadedInternal()
@@ -611,16 +644,20 @@ class LocalLibraryRepository(
             return false
         }
 
-        // 2. 내부 .dnote → 외부 URI 로 atomic byte stream 복사
-        // DOCUNOTE-149 Stage 4: SafFileBridge 위임 (FileManager Uri 오버로드 제거 정합)
+        // 2. 내부 .dnote → 외부 OutputStream 으로 byte stream 복사
+        // DOCUNOTE-149 D1: 호출자가 OutputStream 직접 보유 → ContentResolver 의존 제거.
+        // SAF atomic 의미는 호출자의 ContentResolver use 블록 close 시점에 보장됨.
         return try {
-            safFileBridge.writeAtomic(destinationUri) { os ->
-                FileInputStream(File(item.sourceUri)).use { input -> input.copyTo(os) }
+            withContext(Dispatchers.IO) {
+                FileInputStream(File(item.sourceUri)).use { input ->
+                    input.copyTo(output)
+                    output.flush()
+                }
             }
-            Log.d(TAG, "Exported item $itemId to $destinationUri")
+            Log.d(TAG, "Exported item $itemId to OutputStream")
             true
         } catch (e: Exception) {
-            Log.e(TAG, "Export failed: itemId=$itemId, dest=$destinationUri", e)
+            Log.e(TAG, "Export failed: itemId=$itemId", e)
             false
         }
     }
@@ -638,29 +675,29 @@ class LocalLibraryRepository(
 
     // ============================================================
     // DOCUNOTE-99: PDF Export
+    //   → DOCUNOTE-149 Stage 5 (D1): OutputStream 추상화
     // ============================================================
 
     /**
-     * 라이브러리 항목을 PDF 로 외부 SAF URI 에 Export 합니다 (DOCUNOTE-99 → DOCUNOTE-147 D7).
+     * 라이브러리 항목을 PDF 로 외부 [OutputStream] 에 Export 합니다
+     * (DOCUNOTE-99 → DOCUNOTE-147 D7 → DOCUNOTE-149 D1).
      *
      * # 단계
      *
      * 1. itemId 로 인덱스 조회 (mutex 진입 read-only — 인덱스 mutation 없음)
      * 2. .dnote → Document deserialize ([DocumentRepository.loadDocument])
-     * 3. [android.content.ContentResolver.openOutputStream] 으로 SAF URI → [java.io.OutputStream] 획득
-     * 4. [PdfExporter.export] 위임 (격리된 RenderingPipeline 으로 벡터 PDF 작성, stream 직접 전달)
-     * 5. `use` block 종료 시 자동 close → SAF flush
-     * 6. 성공 시 `true`, 실패 시 `false` (예외 미전파, [exportToUri] 패턴 1:1)
+     * 3. [PdfExporter.export] 위임 (격리된 RenderingPipeline 으로 벡터 PDF 작성, [output] 직접 전달)
+     * 4. 성공 시 `true`, 실패 시 `false` (예외 미전파, [exportToStream] 패턴 1:1)
      *
-     * # ContentResolver 책임 (DOCUNOTE-147 D7)
+     * # OutputStream 책임 (DOCUNOTE-147 D7 → DOCUNOTE-149 D1)
      *
-     * D7 (Domain Layer 순수성 회복) 적용으로 [PdfExporter] interface 가
-     * [java.io.OutputStream] 을 직접 수신하도록 변경되었습니다. 본 호출자가
-     * `ContentResolver.openOutputStream(uri)` 호출 + `use` block close 책임을 가집니다.
+     * 본 메서드는 호출자가 이미 ContentResolver.openOutputStream 으로 획득한 [output] 을
+     * 직접 수신합니다. SAF Uri ↔ OutputStream 변환 책임은 호출자 (Presentation Layer
+     * SAF launcher) 에 있습니다 — DOCUNOTE-147 D7 PdfExporter 패턴 일관.
      *
-     * # exportToUri 와의 차이
+     * # exportToStream 와의 차이
      *
-     * - [exportToUri]: .dnote 바이트 스트림 복사 (zero-cost)
+     * - [exportToStream]: .dnote 바이트 스트림 복사 (zero-cost)
      * - 본 메서드: .dnote → Document → PDF 변환 (PdfExporter 가 격리된
      *   `PdfRenderingStack` 으로 화면과 동등한 벡터 PDF 생성, D4)
      *
@@ -669,10 +706,14 @@ class LocalLibraryRepository(
      * 본 메서드는 인덱스를 변경하지 않습니다 (read-only 조회만). PdfExporter 도 격리된
      * RenderingPipeline 을 사용하여 Editor 의 활성 인스턴스와 충돌하지 않습니다.
      * 단, 인덱스 read 는 [mutex.withLock] 으로 [ensureLoadedInternal] 후 스냅샷합니다 —
-     * [exportToUri] 와 동일 패턴.
+     * [exportToStream] 와 동일 패턴.
+     *
+     * # 자원 관리
+     *
+     * 호출자가 [output] 의 close 책임을 가집니다 (use 블록 권장).
      */
-    override suspend fun exportToPdfUri(itemId: String, destinationUri: Uri): Boolean {
-        // 1. 항목 조회 (mutex 진입 read-only — exportToUri 패턴 1:1)
+    override suspend fun exportToPdfStream(itemId: String, output: OutputStream): Boolean {
+        // 1. 항목 조회 (mutex 진입 read-only — exportToStream 패턴 1:1)
         val item = mutex.withLock {
             ensureLoadedInternal()
             _items.value.firstOrNull { it.id == itemId }
@@ -682,35 +723,25 @@ class LocalLibraryRepository(
             return false
         }
 
-        // 2~5. .dnote → Document → ContentResolver.openOutputStream → PDF (예외 미전파)
+        // 2~3. .dnote → Document → PDF (예외 미전파)
+        // DOCUNOTE-149 D1: 호출자가 OutputStream 직접 보유 → ContentResolver 의존 제거
         return try {
             val document = documentRepository.loadDocument(item.sourceUri)
-            // DOCUNOTE-147 D7: ContentResolver 책임은 호출자 (본 Repository)
-            val outputStream = context.contentResolver.openOutputStream(destinationUri)
-            if (outputStream == null) {
-                Log.e(
-                    TAG,
-                    "PDF Export failed: cannot open OutputStream, itemId=$itemId, dest=$destinationUri",
-                )
-                return false
-            }
-            val result = outputStream.use { stream ->
-                pdfExporter.export(document, stream)
-            }
+            val result = pdfExporter.export(document, output)
             if (result.isSuccess) {
-                Log.d(TAG, "PDF exported: itemId=$itemId, dest=$destinationUri")
+                Log.d(TAG, "PDF exported: itemId=$itemId")
                 true
             } else {
                 Log.e(
                     TAG,
-                    "PDF Export failed: itemId=$itemId, dest=$destinationUri",
+                    "PDF Export failed: itemId=$itemId",
                     result.exceptionOrNull(),
                 )
                 false
             }
         } catch (e: Exception) {
-            // loadDocument / openOutputStream / 기타 예외 (DocumentException, IOException 등)
-            Log.e(TAG, "PDF Export failed: itemId=$itemId, dest=$destinationUri", e)
+            // loadDocument / 기타 예외 (DocumentException, IOException 등)
+            Log.e(TAG, "PDF Export failed: itemId=$itemId", e)
             false
         }
     }

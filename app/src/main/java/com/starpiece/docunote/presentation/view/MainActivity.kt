@@ -71,7 +71,8 @@ import java.util.Locale
  * - cold start: [onCreate] 의 `savedInstanceState == null` 분기에서 [extractViewIntent] 후
  *   [pendingViewIntent] 로 hoist.
  * - warm start (singleTop): [onNewIntent] 가 호출되면 `setIntent(intent)` 후 동일하게 hoist.
- * - 실제 importFromUri + navigate 흐름은 [AppNavHost] 의 LaunchedEffect 가 담당 (Stage 2).
+ * - 실제 importFromStream + navigate 흐름은 [AppNavHost] 의 LaunchedEffect 가 담당 (Stage 2,
+ *   DOCUNOTE-149 Stage 5 D1 stream 화).
  */
 class MainActivity : ComponentActivity() {
 
@@ -86,8 +87,8 @@ class MainActivity : ComponentActivity() {
      *
      * - cold start: [onCreate] 에서 `savedInstanceState == null` 일 때만 set (R6 — recreate 재처리 방지).
      * - warm start: [onNewIntent] 에서 set (singleTop, D5).
-     * - 소비: AppNavHost LaunchedEffect 가 importFromUri 성공/실패 후 `onViewIntentConsumed`
-     *   콜백으로 null 로 reset (Stage 2 결선).
+     * - 소비: AppNavHost LaunchedEffect 가 importFromStream 성공/실패 후 `onViewIntentConsumed`
+     *   콜백으로 null 로 reset (Stage 2 결선, DOCUNOTE-149 Stage 5 D1 stream 화).
      *
      * `MutableStateFlow` 사용 근거: NavHost LaunchedEffect 가 Compose 외부에서 emit 되는
      * intent 변화를 collectAsState 로 안정적으로 관찰하기 위함. `mutableStateOf` 도 가능하지만
@@ -200,7 +201,7 @@ class MainActivity : ComponentActivity() {
     /**
      * ACTION_VIEW + data != null 만 통과시키는 필터 (DOCUNOTE-139, A5 — KISS).
      *
-     * vendor MIME 검증, 파일 헤더 검증 등은 importFromUri 단계에서 처리되므로 여기서는
+     * vendor MIME 검증, 파일 헤더 검증 등은 importFromStream 단계에서 처리되므로 여기서는
      * 최소 조건만 검사한다. LAUNCHER intent 등은 null 반환으로 무시된다.
      */
     private fun extractViewIntent(intent: Intent?): Intent? {

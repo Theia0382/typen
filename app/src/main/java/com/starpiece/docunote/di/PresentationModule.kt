@@ -81,8 +81,10 @@ val presentationModule = module {
      * # OutputStream 추상화 (DOCUNOTE-147 D7, Stage 1 적용)
      *
      * 본 구현체는 [java.io.OutputStream] 을 직접 수신합니다. 호출자
-     * (LocalLibraryRepository.exportToPdfUri) 가 ContentResolver.openOutputStream() 으로
-     * stream 을 획득하고 use block 으로 close 책임을 가집니다.
+     * (LocalLibraryRepository.exportToPdfStream) 는 본 stream 을 그대로 위임받아 PdfExporter 에
+     * 전달합니다. SAF Uri ↔ OutputStream 변환 (ContentResolver.openOutputStream + use block)
+     * 책임은 다시 그 호출자 (Presentation Layer SAF launcher — LibraryScreen) 가 가집니다
+     * (DOCUNOTE-149 Stage 5 D1).
      *
      * # Context 의존 제거 (DOCUNOTE-147 UDQ-2 Option A, Stage 1 적용)
      *

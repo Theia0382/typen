@@ -48,10 +48,16 @@ import java.io.File
  *
  * # 검증 범위
  *
- * 본 테스트는 [LocalLibraryRepository] 의 `importFromUri` API 를 **`Uri.fromFile()` 직접 주입 패턴**
+ * 본 테스트는 [LocalLibraryRepository] 의 `importFromStream` API 를 **file InputStream 직접 주입 패턴**
  * (Planning §3.7 R4 — UDQ-2) 으로 검증한다. 즉, 외부 SAF Picker / FileProvider 를 우회하고,
- * cacheDir 의 임시 파일에 .dnote 바이트를 작성한 뒤 `Uri.fromFile()` 로 노출하여 ContentResolver 의
- * file URI 자연 처리 경로를 활용한다 (LocalLibraryRepositoryTest.T26~T28 패턴 인용 — Lines 814~888).
+ * cacheDir 의 임시 파일에 .dnote 바이트를 작성한 뒤 `file.inputStream()` use 블록으로 InputStream
+ * 을 노출하여 Stream API 자연 처리 경로를 활용한다 (LocalLibraryRepositoryTest.T26~T28 패턴 인용).
+ *
+ * # DOCUNOTE-149 Stage 5 (D1) 변경
+ *
+ * Domain Layer 순수성 회복으로 [LocalLibraryRepository.importFromUri] 가
+ * [LocalLibraryRepository.importFromStream] 으로 대체되었다 — Android Uri 의존 제거.
+ * `Uri.fromFile()` 패턴은 더 이상 필요 없으며, file 의 inputStream() 을 use 블록으로 직접 활용한다.
  *
  * # Tier
  *
@@ -76,7 +82,7 @@ import java.io.File
  * | C | 동일 displayName 중복 import — 두 개의 별도 id (충돌 차단 정책 없음) |
  * | D | 재시작 시뮬레이션 (인덱스 자가 복구) — 신규 Repository 가 import 항목 동일 발견 |
  * | E | 잘못된 .dnote (파일 손상) import — 인덱스 무변경 + 예외 전파 |
- * | F | import 후 export 라운드트립 — `exportToUri` 산출 .dnote 와 source .dnote 의 displayName 일치 |
+ * | F | import 후 export 라운드트립 — `exportToStream` 산출 .dnote 와 source .dnote 의 displayName 일치 |
  *
  * # Setup / Teardown (D7 — 메서드 단위 격리)
  *
@@ -125,7 +131,7 @@ class LibraryImportRoundTripTest : BaseTest() {
         documentRepository = mockk(relaxed = true)
 
         // mock 동작 정의: createDocument / loadDocument / deleteDocument.
-        // saveDocument 는 LocalLibraryRepository 의 importFromUri 흐름에서 호출되지 않음 (writeAtomic 직접).
+        // saveDocument 는 LocalLibraryRepository 의 importFromStream 흐름에서 호출되지 않음 (writeAtomic 직접).
         coEvery { documentRepository.createDocument() } returns Document.createEmpty()
         coEvery { documentRepository.loadDocument(any()) } returns Document.createEmpty()
         coEvery { documentRepository.deleteDocument(any()) } answers {
@@ -199,7 +205,13 @@ class LibraryImportRoundTripTest : BaseTest() {
 
     /**
      * 외부 .dnote 시뮬레이션 — cacheDir/import-roundtrip 에 fixture 바이트를 기록한 뒤
-     * `Uri.fromFile()` 로 노출한다 (UDQ-2 패턴, LocalLibraryRepositoryTest.createExternalDnoteFile 인용).
+     * [File] + [android.net.Uri] 페어로 노출한다.
+     *
+     * # DOCUNOTE-149 Stage 5 (D1) 이후
+     *
+     * importFromStream / exportToStream 호출 사이트는 더 이상 Uri 가 필요 없다 ([File.inputStream]
+     * / [java.io.ByteArrayOutputStream] 사용). Uri 는 후속 호환성 (혹시 추가될 SAF wrapper 테스트)
+     * 을 위해 반환값에 유지하지만, 본 테스트 대부분의 케이스는 destructuring 의 `_` 로 무시한다.
      */
     private fun writeExternalDnote(label: String, bytes: ByteArray): Pair<File, android.net.Uri> {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -216,6 +228,9 @@ class LibraryImportRoundTripTest : BaseTest() {
     /**
      * **LIB-INT-IMPORT-1-A**: valid .dnote 를 import 하면 새 UUID / 보존된 displayName /
      * 내부 baseDir 의 sourceUri / 측정된 fileSize 를 가진 LibraryItem 이 생성된다.
+     *
+     * DOCUNOTE-149 Stage 5 (D1): importFromUri → importFromStream 시그니처 변경.
+     * 호출자가 file.inputStream() use 블록으로 InputStream 보유.
      */
     @Test
     fun `LIB-INT-IMPORT-1-A basic import roundtrip preserves displayName and creates fresh item`() = runTest {
@@ -225,12 +240,14 @@ class LibraryImportRoundTripTest : BaseTest() {
             displayName = displayName,
             text = "Stage 3 import 검증 본문",
         )
-        val (externalFile, externalUri) = writeExternalDnote(label = "import-A", bytes = bytes)
+        val (externalFile, _) = writeExternalDnote(label = "import-A", bytes = bytes)
         assertThat(externalFile.exists()).isTrue()
         val externalSize = externalFile.length()
 
-        // act
-        val item = repository.importFromUri(externalUri)
+        // act — DOCUNOTE-149 D1: stream 화 (displayName = null → manifest 폴백)
+        val item = externalFile.inputStream().use { input ->
+            repository.importFromStream(input, displayName = null)
+        }
 
         // assert: id / displayName 보존
         assertThat(item.id).isNotEmpty()
@@ -276,10 +293,12 @@ class LibraryImportRoundTripTest : BaseTest() {
             displayName = displayName,
             paragraphCount = paragraphCount,
         ) { index -> "단락 #${index + 1} (LIB-INT-IMPORT-1-B)" }
-        val (externalFile, externalUri) = writeExternalDnote(label = "import-B", bytes = bytes)
+        val (externalFile, _) = writeExternalDnote(label = "import-B", bytes = bytes)
 
-        // act
-        val item = repository.importFromUri(externalUri)
+        // act — DOCUNOTE-149 D1: stream 화
+        val item = externalFile.inputStream().use { input ->
+            repository.importFromStream(input, displayName = null)
+        }
 
         // assert: 내부 baseDir 의 .dnote 가 외부와 byte-equal
         val importedFile = File(item.sourceUri)
@@ -310,12 +329,16 @@ class LibraryImportRoundTripTest : BaseTest() {
         // arrange
         val sharedName = "LIB-INT-IMPORT-1-C 공유 이름"
         val bytes = DnoteFixtureFactory.createDnoteWithText(displayName = sharedName, text = "원본")
-        val (_, uri1) = writeExternalDnote(label = "import-C-first", bytes = bytes)
-        val (_, uri2) = writeExternalDnote(label = "import-C-second", bytes = bytes)
+        val (file1, _) = writeExternalDnote(label = "import-C-first", bytes = bytes)
+        val (file2, _) = writeExternalDnote(label = "import-C-second", bytes = bytes)
 
-        // act
-        val first = repository.importFromUri(uri1)
-        val second = repository.importFromUri(uri2)
+        // act — DOCUNOTE-149 D1: stream 화
+        val first = file1.inputStream().use { input ->
+            repository.importFromStream(input, displayName = null)
+        }
+        val second = file2.inputStream().use { input ->
+            repository.importFromStream(input, displayName = null)
+        }
 
         // assert: 두 항목 모두 동일 displayName
         assertThat(first.displayName).isEqualTo(sharedName)
@@ -344,11 +367,13 @@ class LibraryImportRoundTripTest : BaseTest() {
      */
     @Test
     fun `LIB-INT-IMPORT-1-D restart preserves imported item via persisted index`() = runTest {
-        // arrange & act 1: import
+        // arrange & act 1: import — DOCUNOTE-149 D1: stream 화
         val displayName = "LIB-INT-IMPORT-1-D 재시작 검증"
         val bytes = DnoteFixtureFactory.createDnoteWithText(displayName = displayName, text = "재시작 본문")
-        val (_, externalUri) = writeExternalDnote(label = "import-D", bytes = bytes)
-        val originalItem = repository.importFromUri(externalUri)
+        val (externalFile, _) = writeExternalDnote(label = "import-D", bytes = bytes)
+        val originalItem = externalFile.inputStream().use { input ->
+            repository.importFromStream(input, displayName = null)
+        }
 
         // act 2: 새 Repository 로 재시작 시뮬레이션 (인덱스 파일은 보존됨)
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -386,22 +411,24 @@ class LibraryImportRoundTripTest : BaseTest() {
 
     /**
      * **LIB-INT-IMPORT-1-E**: 손상된 byte 시퀀스를 import 하면 [IllegalArgumentException] 또는
-     * I/O 계열 예외가 전파되며, 인덱스에 변동이 없다. (LocalLibraryRepository.importFromUri Lines 530~534
-     * + LocalLibraryRepositoryTest.T28 Lines 870~888 패턴 인용)
+     * I/O 계열 예외가 전파되며, 인덱스에 변동이 없다. (LocalLibraryRepository.importFromStream
+     * + LocalLibraryRepositoryTest.T28 패턴 인용)
      */
     @Test
     fun `LIB-INT-IMPORT-1-E corrupt dnote import does not mutate library state`() = runTest {
-        // arrange: 정상 baseline 1 건
+        // arrange: 정상 baseline 1 건 — DOCUNOTE-149 D1: stream 화
         val baselineBytes = DnoteFixtureFactory.createMinimalDnote(displayName = "baseline")
-        val (_, baselineUri) = writeExternalDnote(label = "import-E-baseline", bytes = baselineBytes)
-        val baseline = repository.importFromUri(baselineUri)
+        val (baselineFile, _) = writeExternalDnote(label = "import-E-baseline", bytes = baselineBytes)
+        val baseline = baselineFile.inputStream().use { input ->
+            repository.importFromStream(input, displayName = null)
+        }
 
         val before = repository.observeAll().first()
         assertThat(before).hasSize(1)
         assertThat(before.first().id).isEqualTo(baseline.id)
 
         // arrange: 손상된 .dnote (DnoteFixtureFactory.createCorruptDnote — ZIP 헤더 없는 byte 시퀀스)
-        val (_, corruptUri) = writeExternalDnote(
+        val (corruptFile, _) = writeExternalDnote(
             label = "import-E-corrupt",
             bytes = DnoteFixtureFactory.createCorruptDnote(),
         )
@@ -409,7 +436,9 @@ class LibraryImportRoundTripTest : BaseTest() {
         // act: 손상 import → 예외 전파
         var thrown: Throwable? = null
         try {
-            repository.importFromUri(corruptUri)
+            corruptFile.inputStream().use { input ->
+                repository.importFromStream(input, displayName = null)
+            }
         } catch (e: Throwable) {
             thrown = e
         }
@@ -428,7 +457,7 @@ class LibraryImportRoundTripTest : BaseTest() {
     // ════════════════════════════════════════════════════════════════
 
     /**
-     * **LIB-INT-IMPORT-1-F** (선택): import 후 [LocalLibraryRepository.exportToUri] 로 다시 외부에
+     * **LIB-INT-IMPORT-1-F** (선택): import 후 [LocalLibraryRepository.exportToStream] 로 다시 외부에
      * 내보낸 .dnote 가 source 와 byte-equal 하다 (zero-cost ZIP byte copy 정책 검증).
      *
      * Library Module 의 export 흐름은 .dnote → .dnote 의 zero-cost stream copy 이므로
@@ -437,16 +466,18 @@ class LibraryImportRoundTripTest : BaseTest() {
      */
     @Test
     fun `LIB-INT-IMPORT-1-F import then export produces byte-equal dnote`() = runTest {
-        // arrange: 외부 .dnote (3 단락)
+        // arrange: 외부 .dnote (3 단락) — DOCUNOTE-149 D1: stream 화
         val displayName = "LIB-INT-IMPORT-1-F 라운드트립"
         val bytes = DnoteFixtureFactory.createDnoteWithMultipleParagraphs(
             displayName = displayName,
             paragraphCount = 3,
         ) { i -> "라운드트립 단락 ${i + 1}" }
-        val (sourceFile, sourceUri) = writeExternalDnote(label = "import-F-source", bytes = bytes)
+        val (sourceFile, _) = writeExternalDnote(label = "import-F-source", bytes = bytes)
 
         // act 1: import
-        val item = repository.importFromUri(sourceUri)
+        val item = sourceFile.inputStream().use { input ->
+            repository.importFromStream(input, displayName = null)
+        }
         val importedFile = File(item.sourceUri)
         assertThat(importedFile.exists()).isTrue()
         // 내부 baseDir 의 .dnote 와 외부 source 가 byte-equal (atomic copy 검증)
@@ -456,8 +487,9 @@ class LibraryImportRoundTripTest : BaseTest() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val destDir = File(context.cacheDir, "import-roundtrip").apply { mkdirs() }
         val destFile = File(destDir, "import-F-export-${System.nanoTime()}.dnote")
-        val destUri = android.net.Uri.fromFile(destFile)
-        val exportResult = repository.exportToUri(item.id, destUri)
+        val exportResult = destFile.outputStream().use { output ->
+            repository.exportToStream(item.id, output)
+        }
 
         // assert: export 성공 + byte-equal 라운드트립
         assertThat(exportResult).isTrue()

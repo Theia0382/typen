@@ -15,10 +15,14 @@ import java.io.OutputStream
  * # OutputStream 추상화 (DOCUNOTE-147 D7)
  *
  * 본 구현체는 호출자가 제공한 [OutputStream] 을 직접 수신합니다. SAF [android.net.Uri]
- * 해석과 `ContentResolver.openOutputStream(uri)` 호출은 호출자 (예:
- * [com.starpiece.docunote.data.library.LocalLibraryRepository.exportToPdfUri])
- * 의 책임입니다 — Domain Layer 의 Android Framework 의존을 제거하고 SRP 정합성을
+ * 해석과 `ContentResolver.openOutputStream(uri)` 호출은 호출자 (Presentation Layer SAF
+ * launcher) 의 책임입니다 — Domain Layer 의 Android Framework 의존을 제거하고 SRP 정합성을
  * 강화합니다.
+ *
+ * DOCUNOTE-149 Stage 5 (D1) 적용으로
+ * [com.starpiece.docunote.data.library.LocalLibraryRepository.exportToPdfStream] 도
+ * [OutputStream] 만 수신하도록 정제되어, ContentResolver 호출 사이트는 LibraryScreen 의
+ * `pdfExportLauncher` 콜백으로 단일화되었습니다.
  *
  * ## Context 의존성 제거 (DOCUNOTE-147 UDQ-2 Option A)
  *

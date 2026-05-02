@@ -128,10 +128,10 @@ private const val TAG = "LibraryItemCard"
  * @param onRename "이름 변경" 메뉴 콜백 — LibraryScreen 이 [com.starpiece.docunote
  *   .presentation.compose.screens.library.dialogs.RenameDialog] 표시
  * @param onExport "내보내기" 메뉴 콜백 — LibraryScreen 이 SAF CreateDocument launcher 를
- *   런칭하여 [com.starpiece.docunote.domain.library.repository.LibraryRepository.exportToUri] 호출
+ *   런칭하여 [com.starpiece.docunote.domain.library.repository.LibraryRepository.exportToStream] 호출
  * @param onPdfExport "PDF로 내보내기" 메뉴 콜백 (DOCUNOTE-99 D2) — LibraryScreen 이 SAF
  *   CreateDocument(application/pdf) launcher 를 런칭하여
- *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.exportToPdfUri] 호출
+ *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.exportToPdfStream] 호출
  * @param onDelete "삭제" 메뉴 콜백 — LibraryScreen 이 [com.starpiece.docunote
  *   .presentation.compose.screens.library.dialogs.DeleteConfirmDialog] 표시
  * @param modifier Compose Modifier (호출자가 그리드 cell padding 적용)

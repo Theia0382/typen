@@ -28,7 +28,10 @@ import java.io.OutputStream
  *
  * - [com.starpiece.docunote.application.manager.DocumentManager.saveDocumentToUri]: SAF Export 흐름
  * - [com.starpiece.docunote.application.manager.DocumentManager.loadDocumentFromUri]: SAF Import 흐름
- * - LocalLibraryRepository.exportToUri (Stage 5 D1 적용 시 호출자 이관 후 자연 해소 예정)
+ * - (DOCUNOTE-149 Stage 5 D1 이후) LocalLibraryRepository 의 SafFileBridge 사용은 자연 해소됨 —
+ *   exportToStream / exportToPdfStream 이 호출자 (Presentation Layer LibraryScreen) 의
+ *   ContentResolver 책임으로 이관되어 LocalLibraryRepository 는 더 이상 SafFileBridge 를 호출하지
+ *   않습니다. 본 클래스는 DocumentManager (SAF Save / SAF Load 흐름) 가 계속 사용합니다.
  *
  * # Atomic Write 정책 (FileManager 와 동일, UDQ-2 = A)
  *
