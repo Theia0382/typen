@@ -1,9 +1,7 @@
 package com.starpiece.docunote.data.library
 
-import android.content.Context
 import android.util.Log
 import com.starpiece.docunote.data.file.LocalFileManager
-import com.starpiece.docunote.data.file.SafFileBridge
 import com.starpiece.docunote.data.library.index.LibraryIndexFile
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
@@ -81,19 +79,24 @@ import java.util.UUID
  *   (cacheDir 시스템 정리 대비, Planning §2.2)
  *
  * @property fileManager [LocalFileManager] (`getAbsolutePath` / `generateLibraryFileName` / `getDefaultDirectory` 보조 메서드 사용)
- * @property safFileBridge SAF Uri ↔ FileManager atomic 정책 어댑터 (DOCUNOTE-149 Stage 4 도입).
- *   DOCUNOTE-149 Stage 5 (D1) 적용 후 본 Repository 에서는 직접 사용되지 않으나, ContentResolver
- *   책임이 호출자 (Presentation Layer SAF launcher) 로 이관되었을 뿐 atomic 정책 SSoT 봉인은
- *   유지되어야 하므로 ctor 파라미터로 보존합니다 (UDQ-5 동일 패턴 — 후속 이슈에서 정리 예정).
  * @property documentRepository 단일 문서 I/O 위임 (createDocument / loadDocument / deleteDocument)
  * @property dnoteSerializer .dnote ZIP 직렬화기 (displayName overload 호출용, DOCUNOTE-134)
  * @property indexStore `library_index.json` 영속화 + 자가 복구 스토어
  * @property applicationScope init 비동기 로드 + 썸네일 백그라운드 생성용 scope (Koin SupervisorJob+Dispatchers.IO)
  * @property thumbnailGenerator [Document] → WEBP 비트맵 생성기 (DOCUNOTE-135)
  * @property thumbnailCache 썸네일 LRU 메모리 캐시 (DOCUNOTE-135)
- * @property context 썸네일 cacheDir + import tmp 디렉토리용 [Context] (DOCUNOTE-135 / DOCUNOTE-137).
- *   DOCUNOTE-149 Stage 5 (D1) 적용 후 ContentResolver 직접 호출은 모두 제거되어 cacheDir
- *   접근 (썸네일 / import tmp) 만 남았습니다.
+ * @property cacheDir 앱 캐시 디렉토리 ([android.content.Context.cacheDir] SSoT, DOCUNOTE-149 Stage 9 D1).
+ *   썸네일 디스크 캐시 (`cacheDir/library/thumbnails/{id}.webp`) + import tmp 디렉토리
+ *   (`cacheDir/dnote-import/`) 의 루트로 사용됩니다. 시스템 캐시 정리 시 자동 제거 대상이며,
+ *   본 Repository 는 [android.content.Context] full reference 가 아닌 [java.io.File] 단일 의존만
+ *   보유 (SRP / DIP 강화). DI 등록은 [com.starpiece.docunote.di.DataModule] 의
+ *   `single<File>(named("appCacheDir"))` 위임.
+ *
+ *   **DOCUNOTE-149 Stage 9 (D2) 변경**: `safFileBridge: SafFileBridge` ctor 인자가 제거되었습니다.
+ *   1차 사이클 Stage 5 (D1) 적용 후 본 Repository 에서 [com.starpiece.docunote.data.file.SafFileBridge]
+ *   직접 호출이 0건의 데드 의존이었으며, 본 Stage 에서 정리되었습니다 — atomic 정책 SSoT 봉인은
+ *   `SafFileBridge` 클래스 자체로 보존되며, ContentResolver 책임은 호출자 (Presentation Layer
+ *   SAF launcher) 로 이관 완료 (1차 Stage 5 D1 결과).
  * @property defaultFileNameGenerator 기본 표시명 생성 인터페이스 (DOCUNOTE-137, D5).
  *   `displayName == null` 인 [createDocument] 호출 시 위임. DOCUNOTE-127 deferred #3 흡수.
  * @property pdfExporter Document → PDF 변환기 (DOCUNOTE-99). [exportToPdfStream] 가 .dnote
@@ -101,14 +104,13 @@ import java.util.UUID
  */
 class LocalLibraryRepository(
     private val fileManager: LocalFileManager,
-    private val safFileBridge: SafFileBridge,  // DOCUNOTE-149 Stage 4: SAF Uri 흐름 위임
     private val documentRepository: DocumentRepository,
     private val dnoteSerializer: DnoteDocumentSerializer,
     private val indexStore: LibraryIndexStore,
     private val applicationScope: CoroutineScope,
     private val thumbnailGenerator: ThumbnailGenerator,
     private val thumbnailCache: ThumbnailCache,
-    private val context: Context,
+    private val cacheDir: File,
     private val defaultFileNameGenerator: DefaultFileNameGenerator,
     private val pdfExporter: PdfExporter,
 ) : LibraryRepository {
@@ -361,7 +363,7 @@ class LocalLibraryRepository(
      * 경로: `cacheDir/library/thumbnails/{itemId}.webp` (Planning §2.2)
      */
     private fun thumbnailFileFor(itemId: String): File =
-        File(context.cacheDir, "$THUMBNAIL_CACHE_ROOT/$THUMBNAIL_RELATIVE_DIR/$itemId$THUMBNAIL_EXTENSION")
+        File(cacheDir, "$THUMBNAIL_CACHE_ROOT/$THUMBNAIL_RELATIVE_DIR/$itemId$THUMBNAIL_EXTENSION")
 
     /**
      * [initJob] 완료를 보장합니다 (mutex 외부 진입 메서드용).
@@ -668,7 +670,7 @@ class LocalLibraryRepository(
      * dnote-tmp ([LocalFileManager.writeAtomic] 의 atomic write tmp) 와 분리하여 디버깅 명확성 확보.
      */
     private fun importTmpDir(): File {
-        val dir = File(context.cacheDir, "dnote-import")
+        val dir = File(cacheDir, "dnote-import")
         if (!dir.exists()) dir.mkdirs()
         return dir
     }

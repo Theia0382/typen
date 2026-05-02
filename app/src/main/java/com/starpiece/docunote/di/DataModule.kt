@@ -58,8 +58,20 @@ import java.io.File
  *   │     ├── Json (named "libraryIndexJson", prettyPrint=true)
  *   │     ├── Json (named "dnoteManifestJson", ignoreUnknownKeys=true)
  *   │     └── baseDirProvider: () -> File
- *   └── CoroutineScope (named "applicationScope", SupervisorJob+IO)
+ *   ├── CoroutineScope (named "applicationScope", SupervisorJob+IO)
+ *   ├── ThumbnailGenerator / ThumbnailCache
+ *   ├── File (named "appCacheDir", DOCUNOTE-149 Stage 9 D1 — Context.cacheDir SSoT)
+ *   ├── DefaultFileNameGenerator
+ *   └── PdfExporter (presentationModule 에서 등록)
  * ```
+ *
+ * # DOCUNOTE-149 Stage 9 변경 (D1 + D2)
+ *
+ * - **D1**: `LocalLibraryRepository` 의 `context: Context` ctor 인자가 `cacheDir: File` 로 적정화됨.
+ *   `single<File>(named("appCacheDir")) { androidContext().cacheDir }` 신규 등록.
+ * - **D2**: `LocalLibraryRepository` 의 `safFileBridge: SafFileBridge` ctor 인자 제거 (1차 Stage 5
+ *   D1 후 사용 0건의 데드 의존). `SafFileBridge` 클래스 자체는 [DocumentManager] 등 다른 호출자
+ *   가 보존하므로 single 등록 (line 90) 은 유지됨.
  */
 val dataModule = module {
 
@@ -165,6 +177,27 @@ val dataModule = module {
     }
 
     /**
+     * 앱 캐시 디렉토리 (Singleton, DOCUNOTE-149 Stage 9 D1).
+     *
+     * `androidContext().cacheDir` 의 SSoT — [LocalLibraryRepository] 가 썸네일 디스크 캐시
+     * (`cacheDir/library/thumbnails/{id}.webp`) + import tmp 디렉토리 (`cacheDir/dnote-import/`)
+     * 의 루트로 사용합니다.
+     *
+     * # 명명 규약 근거 (Planning §3.2.3 UDQ-1)
+     *
+     * `appCacheDir` 접두사는 system 의 `cacheDir` 와 구분하기 위한 의미적 prefix 입니다.
+     * 현 단계는 Application Context.cacheDir 동등이지만, 향후 sub-dir 분리 (예: 썸네일 전용
+     * cacheDir) 시 자연 확장 가능합니다.
+     *
+     * # KMP / 테스트 용이성
+     *
+     * 본 등록을 named qualifier 로 분리하여 향후 Kotlin Multiplatform 마이그레이션 시
+     * actual 분리 (예: iOS NSCachesDirectory) 를 LocalLibraryRepository ctor 변경 0 건으로
+     * 수용할 수 있습니다 (LSP / DIP 정합).
+     */
+    single<File>(named("appCacheDir")) { androidContext().cacheDir }
+
+    /**
      * LibraryIndexStore (Singleton, DOCUNOTE-134).
      *
      * `library_index.json` 영속화 + .dnote 스캔 자가 복구 책임.
@@ -244,14 +277,15 @@ val dataModule = module {
     single<LibraryRepository> {
         LocalLibraryRepository(
             fileManager = get<LocalFileManager>(),
-            safFileBridge = get(),  // DOCUNOTE-149 Stage 4: SAF Uri 흐름 위임
+            // DOCUNOTE-149 Stage 9 (D2): safFileBridge 인자 제거 — 1차 Stage 5 (D1) 후 사용 0건
             documentRepository = get(),
             dnoteSerializer = get(),
             indexStore = get(),
             applicationScope = get(named("applicationScope")),
             thumbnailGenerator = get(),
             thumbnailCache = get(),
-            context = androidContext(),
+            // DOCUNOTE-149 Stage 9 (D1): context = androidContext() → cacheDir 직접 주입
+            cacheDir = get(named("appCacheDir")),
             defaultFileNameGenerator = get(),
             pdfExporter = get(),  // DOCUNOTE-99 Stage 3 → DOCUNOTE-147 D3: PresentationModule 에서 등록
         )

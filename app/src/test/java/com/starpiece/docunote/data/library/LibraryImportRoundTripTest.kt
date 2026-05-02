@@ -4,7 +4,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.data.file.LocalFileManager
-import com.starpiece.docunote.data.file.SafFileBridge
 import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
@@ -99,7 +98,6 @@ import java.io.File
 class LibraryImportRoundTripTest : BaseTest() {
 
     private lateinit var fileManager: LocalFileManager
-    private lateinit var safFileBridge: SafFileBridge
     private lateinit var documentRepository: DocumentRepository
     private lateinit var dnoteSerializer: DnoteDocumentSerializer
     private lateinit var indexStore: LibraryIndexStore
@@ -125,8 +123,8 @@ class LibraryImportRoundTripTest : BaseTest() {
         }
 
         fileManager = LocalFileManager(context)
-        // DOCUNOTE-149 Stage 4: SafFileBridge — 본 테스트는 path 모드만 사용
-        safFileBridge = SafFileBridge(context, fileManager)
+        // DOCUNOTE-149 Stage 9 (D2): safFileBridge 제거 — 1차 Stage 5 (D1) 후 LocalLibraryRepository
+        //   에서 사용 0건의 데드 의존이었음. 본 테스트는 path 모드만 사용.
         dnoteSerializer = DnoteDocumentSerializer()
         documentRepository = mockk(relaxed = true)
 
@@ -176,14 +174,13 @@ class LibraryImportRoundTripTest : BaseTest() {
 
         repository = LocalLibraryRepository(
             fileManager = fileManager,
-            safFileBridge = safFileBridge,
             documentRepository = documentRepository,
             dnoteSerializer = dnoteSerializer,
             indexStore = indexStore,
             applicationScope = applicationScope,
             thumbnailGenerator = thumbnailGenerator,
             thumbnailCache = thumbnailCache,
-            context = context,
+            cacheDir = context.cacheDir,
             defaultFileNameGenerator = defaultFileNameGenerator,
             pdfExporter = pdfExporter,
         )
@@ -380,14 +377,13 @@ class LibraryImportRoundTripTest : BaseTest() {
         val newScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val newRepository = LocalLibraryRepository(
             fileManager = fileManager,
-            safFileBridge = safFileBridge,
             documentRepository = documentRepository,
             dnoteSerializer = dnoteSerializer,
             indexStore = indexStore,
             applicationScope = newScope,
             thumbnailGenerator = FakeThumbnailGenerator(),
             thumbnailCache = ThumbnailCache(),
-            context = context,
+            cacheDir = context.cacheDir,
             defaultFileNameGenerator = defaultFileNameGenerator,
             pdfExporter = pdfExporter,
         )
