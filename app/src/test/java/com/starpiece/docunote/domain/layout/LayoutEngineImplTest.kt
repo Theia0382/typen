@@ -9,7 +9,6 @@ import com.starpiece.docunote.domain.layout.model.LineInfo
 import com.starpiece.docunote.domain.layout.model.LineSegment
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
-import com.starpiece.docunote.presentation.rendering.TextRenderer
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,12 +37,12 @@ import org.robolectric.annotation.Config
  * - getPages(), getPageForY(), getVisiblePages(), getPageCount()
  *
  * 허용 오차:
- * - TextRenderer mock: 글자당 35px 근사
+ * - ITextMeasurement mock: 글자당 35px 근사
  * - EMU 변환 정확도: ±10% (픽셀 변환 오차 고려)
  *
  * 참고:
  * - Robolectric 사용 (Android SDK mock)
- * - TextRenderer mock으로 텍스트 측정 시뮬레이션
+ * - ITextMeasurement mock으로 텍스트 측정 시뮬레이션 (DOCUNOTE-149 Stage 2 D6)
  * - 실제 DPI는 Resources.getSystem()에서 가져옴
  */
 @RunWith(RobolectricTestRunner::class)
@@ -51,20 +50,21 @@ import org.robolectric.annotation.Config
 class LayoutEngineImplTest : BaseTest() {
 
     private lateinit var layoutEngine: LayoutEngineImpl
-    private lateinit var mockTextRenderer: TextRenderer
+    // DOCUNOTE-149 Stage 2 (D6): mockTextRenderer (TextRenderer) → mockTextMeasurement (ITextMeasurement)
+    private lateinit var mockTextMeasurement: ITextMeasurement
 
     @Before
     fun setUp() {
-        // TextRenderer mock 설정
-        mockTextRenderer = mock()
+        // ITextMeasurement mock 설정 (DOCUNOTE-149 Stage 2 D6)
+        mockTextMeasurement = mock()
 
-        // measureWidthPixel() 모킹: 글자당 35px 근사
-        whenever(mockTextRenderer.measureWidthPixel(any(), any())).thenAnswer { invocation ->
+        // measureTextWidth() 모킹: 글자당 35px 근사
+        whenever(mockTextMeasurement.measureTextWidth(any(), any<String>())).thenAnswer { invocation ->
             val text = invocation.getArgument<String>(1)
             text.length * 35.0f  // 간단한 근사: 글자당 35px
         }
 
-        layoutEngine = LayoutEngineImpl(mockTextRenderer)
+        layoutEngine = LayoutEngineImpl(mockTextMeasurement)
     }
 
     // ========================================================================
@@ -90,7 +90,7 @@ class LayoutEngineImplTest : BaseTest() {
         assertThat(bounds!!.width).isLessThan(paragraphBounds!!.width / 2)
 
         // 실제 텍스트 폭과 근사해야 함 (허용 오차 10%)
-        val expectedWidth = mockTextRenderer.measureWidthPixel(paragraph.runs[0], "Hello")
+        val expectedWidth = mockTextMeasurement.measureTextWidth(paragraph.runs[0].format, "Hello")
         val actualWidthPixels = emuToPixels(bounds.width)
         val tolerance = expectedWidth * 0.1f
         assertThat(actualWidthPixels).isWithin(tolerance).of(expectedWidth)
@@ -114,14 +114,14 @@ class LayoutEngineImplTest : BaseTest() {
         assertThat(bounds).isNotNull()
 
         // "ell"의 폭이어야 함
-        val expectedWidth = mockTextRenderer.measureWidthPixel(paragraph.runs[0], "ell")
+        val expectedWidth = mockTextMeasurement.measureTextWidth(paragraph.runs[0].format, "ell")
         val actualWidthPixels = emuToPixels(bounds!!.width)
         val tolerance = expectedWidth * 0.1f
         assertThat(actualWidthPixels).isWithin(tolerance).of(expectedWidth)
 
         // left offset이 "H"의 폭만큼 이동해야 함
         val paragraphBounds = layoutEngine.getParagraphBounds(paragraph)!!
-        val hWidth = mockTextRenderer.measureWidthPixel(paragraph.runs[0], "H")
+        val hWidth = mockTextMeasurement.measureTextWidth(paragraph.runs[0].format, "H")
         val expectedLeft = paragraphBounds.left + pixelsToEMU(hWidth)
         val toleranceEMU = pixelsToEMU(hWidth * 0.1f)
         assertThat(bounds.left).isAtMost(expectedLeft + toleranceEMU)
@@ -146,8 +146,8 @@ class LayoutEngineImplTest : BaseTest() {
         assertThat(bounds).isNotNull()
 
         // 두 Run의 폭 합계와 근사해야 함
-        val run1Width = mockTextRenderer.measureWidthPixel(paragraph.runs[0], "Hello")
-        val run2Width = mockTextRenderer.measureWidthPixel(paragraph.runs[1], "World")
+        val run1Width = mockTextMeasurement.measureTextWidth(paragraph.runs[0].format, "Hello")
+        val run2Width = mockTextMeasurement.measureTextWidth(paragraph.runs[1].format, "World")
         val expectedWidth = run1Width + run2Width
         val actualWidthPixels = emuToPixels(bounds!!.width)
         val tolerance = expectedWidth * 0.1f
@@ -172,8 +172,8 @@ class LayoutEngineImplTest : BaseTest() {
         assertThat(bounds).isNotNull()
 
         // "lo" (Run1) + "Wor" (Run2)의 폭이어야 함
-        val run1PartWidth = mockTextRenderer.measureWidthPixel(paragraph.runs[0], "lo")
-        val run2PartWidth = mockTextRenderer.measureWidthPixel(paragraph.runs[1], "Wor")
+        val run1PartWidth = mockTextMeasurement.measureTextWidth(paragraph.runs[0].format, "lo")
+        val run2PartWidth = mockTextMeasurement.measureTextWidth(paragraph.runs[1].format, "Wor")
         val expectedWidth = run1PartWidth + run2PartWidth
         val actualWidthPixels = emuToPixels(bounds!!.width)
         val tolerance = expectedWidth * 0.1f
@@ -243,7 +243,7 @@ class LayoutEngineImplTest : BaseTest() {
 
         // Then: 유효한 범위(3-5)에 대한 bounds 반환 ("lo")
         assertThat(bounds).isNotNull()
-        val expectedWidth = mockTextRenderer.measureWidthPixel(paragraph.runs[0], "lo")
+        val expectedWidth = mockTextMeasurement.measureTextWidth(paragraph.runs[0].format, "lo")
         val actualWidthPixels = emuToPixels(bounds!!.width)
         val tolerance = expectedWidth * 0.1f
         assertThat(actualWidthPixels).isWithin(tolerance).of(expectedWidth)

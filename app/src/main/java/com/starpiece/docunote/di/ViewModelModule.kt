@@ -26,6 +26,7 @@ import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.image.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
 import com.starpiece.docunote.domain.layout.ILineBreaker
+import com.starpiece.docunote.domain.layout.ITextMeasurement
 import com.starpiece.docunote.presentation.layout.AndroidLineBreaker
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.FontResolver
@@ -62,7 +63,7 @@ import org.koin.dsl.module
  * EditorViewModel
  *   ├── TextEditorEngine ← (Document, PositionCalculator, LayoutEngine, Logger)
  *   ├── RenderingPipeline ← (PositionCalculator, TextRenderer, HandwritingRenderer)
- *   ├── LayoutEngine ← (TextRenderer, DPI)
+ *   ├── LayoutEngine ← (ITextMeasurement, DPI, ILineBreaker)  // DOCUNOTE-149 Stage 2 D6
  *   ├── PositionCalculator ← (Document, screenDensity, ITextMeasurement, Logger)
  *   ├── CursorManager
  *   ├── DocumentRepository (from DataModule)
@@ -199,13 +200,14 @@ val viewModelModule = module {
      * 레이아웃 계산을 담당합니다.
      *
      * DOCUNOTE-115 Stage 8: lineBreaker 파라미터 추가
+     * DOCUNOTE-149 Stage 2 (D6): TextRenderer → ITextMeasurement (Domain Layer DIP 강화)
      *
-     * @param textRenderer TextRenderer 인스턴스
+     * @param textMeasurement ITextMeasurement 인스턴스 (Domain interface)
      * @param densityDpi DPI 값
      * @param lineBreaker ILineBreaker 인스턴스
      */
-    factory<LayoutEngine> { (textRenderer: TextRenderer, densityDpi: Float, lineBreaker: ILineBreaker) ->
-        LayoutEngineImpl(textRenderer, densityDpi, lineBreaker)
+    factory<LayoutEngine> { (textMeasurement: ITextMeasurement, densityDpi: Float, lineBreaker: ILineBreaker) ->
+        LayoutEngineImpl(textMeasurement, densityDpi, lineBreaker)
     }
 
     /**
@@ -525,7 +527,8 @@ val viewModelModule = module {
             val textMeasurement: AndroidTextMeasurement = get { parametersOf(paintPool) }
             val textRenderer: TextRenderer = get { parametersOf(dpi, paintPool) }
             val lineBreaker: ILineBreaker = get { parametersOf(textMeasurement, paintPool) }
-            val layoutEngine: LayoutEngine = get { parametersOf(textRenderer, densityDpi, lineBreaker) }
+            // DOCUNOTE-149 Stage 2 (D6): textRenderer → textMeasurement (Domain Layer DIP 강화)
+            val layoutEngine: LayoutEngine = get { parametersOf(textMeasurement, densityDpi, lineBreaker) }
             val positionCalculator: PositionCalculator = get { parametersOf(document, screenDensity, textMeasurement, layoutEngine) }
             val textEditorEngine: TextEditorEngine = get { parametersOf(document, positionCalculator, layoutEngine) }
             val strokeEngine: StrokeEngine = get { parametersOf(document) }

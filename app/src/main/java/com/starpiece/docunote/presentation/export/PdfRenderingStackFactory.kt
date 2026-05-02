@@ -174,7 +174,8 @@ class PdfRenderingStackFactory(
         val textMeasurement = AndroidTextMeasurement(paintPool)
         val lineBreaker = AndroidLineBreaker(textMeasurement, paintPool)
 
-        val layoutEngine: LayoutEngine = LayoutEngineImpl(textRenderer, targetDPI, lineBreaker)
+        // DOCUNOTE-149 Stage 2 (D6): TextRenderer → ITextMeasurement (Domain Layer DIP 강화)
+        val layoutEngine: LayoutEngine = LayoutEngineImpl(textMeasurement, targetDPI, lineBreaker)
         val positionCalculator: PositionCalculator = PositionCalculatorImpl(
             document = document,
             screenDensity = virtualScreenDensity, // SSoT 에서 derive (0.45f) → getDPI() = 72f

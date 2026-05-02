@@ -11,7 +11,6 @@ import com.starpiece.docunote.domain.layout.model.LineSegment
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
-import com.starpiece.docunote.presentation.rendering.TextRenderer
 
 /**
  * LayoutEngine 기본 구현 (MVP Phase 1)
@@ -29,7 +28,7 @@ import com.starpiece.docunote.presentation.rendering.TextRenderer
  * - 순차 탐색만 사용 (공간 인덱싱 없음)
  *
  * Phase 1.5 개선:
- * - TextRenderer 통합으로 정밀한 텍스트 폭 측정
+ * - 텍스트 측정으로 정밀한 텍스트 폭 측정
  * - Selection bounds 정확도 개선
  *
  * v1.1 (DOCUNOTE-101) 개선:
@@ -38,34 +37,43 @@ import com.starpiece.docunote.presentation.rendering.TextRenderer
  * - getPages(), getPageForY(), getVisiblePages() methods
  * - pageInfoCache for efficient page lookups
  *
+ * DOCUNOTE-149 Stage 2 (D6) 개선:
+ * - **DIP 강화**: `TextRenderer` (Presentation Layer 구현체) 의존을 `ITextMeasurement` (Domain Layer interface) 의존으로 전환.
+ * - Domain Layer Platform-agnostic 본질 회복 — Domain → Presentation import 1건 해소.
+ * - `textRenderer.measureWidthPixel(run, text)` → `textMeasurement.measureTextWidth(run.format, text)` 위임
+ *   (TextRenderer.measureWidthPixel 자체가 ITextMeasurement.measureTextWidth 1:1 위임이므로 의미 동등).
+ * - `textRenderer.measureText(run, dpi).width` → `textMeasurement.measureTextWidth(run.format, run.text)` + `CoordinateSystem.pixelToEMU(...)`
+ *   (EMU 변환은 호출자가 직접 수행 — Domain Layer 책임 영역 내).
+ *
  * Phase 2+ 개선 계획:
- * - TextRenderer 통합으로 정확한 높이 측정
+ * - 정확한 높이 측정 (ITextMeasurement.getTextHeight)
  * - 증분 레이아웃 업데이트 (변경된 Paragraph만 재계산)
  * - 공간 인덱싱 (R-Tree 등)으로 빠른 조회
  * - 줄 바꿈 계산
  *
  * 사용 예:
  * ```kotlin
- * val layoutEngine = LayoutEngineImpl(textRenderer)
+ * val layoutEngine = LayoutEngineImpl(textMeasurement)
  * layoutEngine.calculateLayout(document)
  *
  * val bounds = layoutEngine.getParagraphBounds(paragraph)
  * println("Paragraph 위치: (${bounds.left}, ${bounds.top})")
  * ```
  *
- * @property textRenderer 텍스트 폭 측정용 렌더러 (Phase 1.5+)
+ * @property textMeasurement 텍스트 폭 측정 인터페이스 (DOCUNOTE-149 Stage 2: TextRenderer → ITextMeasurement DIP 강화)
  * @property defaultDpi 기본 DPI (DOCUNOTE-146 Stage 2 — `CoordinateSystem.DEFAULT_DPI` 위임).
  *                      이전 (DOCUNOTE-99 이전) 에는 `160f` 직접 하드코딩 + DPI 등식 SSoT 우회.
  *                      Stage 2 에서 SSoT 위임으로 정정되어 본 const 변경 시 자동 sync 보장.
  * @property lineBreaker 줄 바꿈 계산기 (DOCUNOTE-115, nullable: 미제공 시 1줄 가정)
  *
  * @see LayoutEngine
+ * @see ITextMeasurement
  * @see CoordinateSystem
  * @see CoordinateSystem.DEFAULT_DPI
  * @see RectEMU
  */
 class LayoutEngineImpl(
-    private val textRenderer: TextRenderer? = null,
+    private val textMeasurement: ITextMeasurement? = null,    // DOCUNOTE-149 Stage 2 (D6): TextRenderer → ITextMeasurement (DIP 강화)
     private val defaultDpi: Float = CoordinateSystem.DEFAULT_DPI,    // DOCUNOTE-146 Stage 2: 160f 하드코딩 제거 → SSoT 위임
     private val lineBreaker: ILineBreaker? = null
 ) : LayoutEngine {
@@ -618,12 +626,12 @@ class LayoutEngineImpl(
      * 1. 유효성 검증 (offset 범위 체크)
      * 2. Paragraph bounds 가져오기 (기준점)
      * 3. 선택 영역에 해당하는 Run들 찾기 및 offset 매핑
-     * 4. TextRenderer로 각 Run의 실제 텍스트 폭 측정
+     * 4. ITextMeasurement로 각 Run의 실제 텍스트 폭 측정 (DOCUNOTE-149 Stage 2 D6)
      * 5. Screen Pixel → EMU 변환
      * 6. 정밀한 RectEMU 반환
      *
-     * Phase 1.5 구현:
-     * - TextRenderer.measureWidthPixel() 사용
+     * Phase 1.5 구현 (DOCUNOTE-149 Stage 2 D6 갱신):
+     * - ITextMeasurement.measureTextWidth(format, text) 사용 (DIP 강화)
      * - Run의 폰트 속성(family, size, style, weight) 반영
      * - 여러 Run에 걸친 selection 처리
      * - Context Menu 위치 정확도 개선 (3158px → ~100-200px)
@@ -631,7 +639,7 @@ class LayoutEngineImpl(
      * @param paragraph 선택 영역이 속한 Paragraph
      * @param startOffset Paragraph 내에서의 선택 시작 offset (inclusive)
      * @param endOffset Paragraph 내에서의 선택 종료 offset (exclusive)
-     * @return 선택 영역의 정밀한 bounds (EMU 단위), 유효하지 않거나 TextRenderer 없으면 null
+     * @return 선택 영역의 정밀한 bounds (EMU 단위), 유효하지 않거나 텍스트 측정기 없으면 null
      */
     override fun getSelectionBounds(
         paragraph: Paragraph,
@@ -643,8 +651,9 @@ class LayoutEngineImpl(
             return null
         }
 
-        // TextRenderer가 없으면 정밀 측정 불가 (fallback to Paragraph bounds)
-        if (textRenderer == null) {
+        // ITextMeasurement가 없으면 정밀 측정 불가 (fallback to Paragraph bounds)
+        // DOCUNOTE-149 Stage 2 (D6): TextRenderer null 체크 → ITextMeasurement null 체크
+        if (textMeasurement == null) {
             val paragraphBounds = getParagraphBounds(paragraph)
             return if (paragraphBounds == RectEMU.empty()) null else paragraphBounds
         }
@@ -676,7 +685,9 @@ class LayoutEngineImpl(
             return null
         }
 
-        // 4. TextRenderer를 사용한 실제 텍스트 폭 측정
+        // 4. ITextMeasurement를 사용한 실제 텍스트 폭 측정
+        // DOCUNOTE-149 Stage 2 (D6): TextRenderer.measureWidthPixel(run, text) → ITextMeasurement.measureTextWidth(run.format, text)
+        // (TextRenderer.measureWidthPixel 자체가 ITextMeasurement.measureTextWidth 위임이므로 측정 결과 동등)
         var accumulatedWidth = 0f
         var selectionStartX = 0f  // 선택 영역 시작 X 좌표 (픽셀)
         var isFirstRun = true
@@ -685,7 +696,7 @@ class LayoutEngineImpl(
             // Run 시작 전까지의 텍스트 폭 (offset)
             if (relativeStart > 0) {
                 val textBefore = run.text.substring(0, relativeStart)
-                val widthBefore = textRenderer.measureWidthPixel(run, textBefore)
+                val widthBefore = textMeasurement.measureTextWidth(run.format, textBefore)
 
                 if (isFirstRun) {
                     selectionStartX += widthBefore
@@ -694,7 +705,7 @@ class LayoutEngineImpl(
 
             // 선택된 부분의 텍스트 폭
             val selectedText = run.text.substring(relativeStart, relativeEnd)
-            val selectedWidth = textRenderer.measureWidthPixel(run, selectedText)
+            val selectedWidth = textMeasurement.measureTextWidth(run.format, selectedText)
             accumulatedWidth += selectedWidth
 
             isFirstRun = false
@@ -749,7 +760,7 @@ class LayoutEngineImpl(
      * - DrawingElement 높이 무시
      *
      * Phase 2+ 개선:
-     * - TextRenderer.measureText()로 정확한 측정
+     * - ITextMeasurement.measureTextWidth/getTextHeight 로 정확한 측정 (DOCUNOTE-149 Stage 2 D6)
      * - 줄 바꿈 계산 (pageWidth 고려)
      * - DrawingElement 높이 포함
      * - 줄 간격(lineSpacing) 고려
@@ -794,10 +805,15 @@ class LayoutEngineImpl(
     private fun createSingleLineLayout(paragraph: Paragraph): ParagraphLineLayout {
         val height = estimateParagraphHeight(paragraph)
         val segments = paragraph.runs.map { run ->
+            // DOCUNOTE-149 Stage 2 (D6): TextRenderer.measureText(run, dpi).width → ITextMeasurement.measureTextWidth(run.format, run.text) + EMU 변환
+            // (TextRenderer.measureText 본체가 ITextMeasurement.measureTextWidth + CoordinateSystem.pixelToEMU 위임이므로 의미 동등)
             val widthEMU = try {
-                textRenderer?.measureText(run, getDPI())?.width ?: 0
+                textMeasurement?.let {
+                    val widthPixel = it.measureTextWidth(run.format, run.text)
+                    CoordinateSystem.pixelToEMU(widthPixel, getDPI())
+                } ?: 0
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-                // Fallback: textRenderer 측정 실패 시 0으로 대체
+                // Fallback: 텍스트 측정 실패 시 0으로 대체
                 // 이 경로는 lineBreaker 미주입 시의 fallback이므로 정확한 폭은 필수가 아님
                 0
             }

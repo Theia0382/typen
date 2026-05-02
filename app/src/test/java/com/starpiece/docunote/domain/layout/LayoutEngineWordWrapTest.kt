@@ -49,9 +49,9 @@ class LayoutEngineWordWrapTest : BaseTest() {
             charWidthEMU = charWidthEMU,
             lineHeightEMU = lineHeightEMU
         )
-        // textRenderer = null (테스트에서는 불필요), defaultDpi는 기본값 사용
+        // DOCUNOTE-149 Stage 2 (D6): textRenderer → textMeasurement (테스트에서는 null, lineBreaker 만 사용)
         layoutEngine = LayoutEngineImpl(
-            textRenderer = null,
+            textMeasurement = null,
             defaultDpi = 160f,
             lineBreaker = lineBreaker
         )
@@ -451,9 +451,9 @@ class LayoutEngineWordWrapTest : BaseTest() {
 
     @Test
     fun `layout without lineBreaker should use fallback single line`() {
-        // Given: lineBreaker 없이 생성
+        // Given: lineBreaker 없이 생성 (DOCUNOTE-149 Stage 2 D6: textRenderer → textMeasurement)
         val noLineBreakerEngine = LayoutEngineImpl(
-            textRenderer = null,
+            textMeasurement = null,
             defaultDpi = 160f,
             lineBreaker = null
         )

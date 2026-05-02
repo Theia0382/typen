@@ -44,8 +44,9 @@ class LayoutEnginePageSplitTest : BaseTest() {
             charWidthEMU = charWidthEMU,
             lineHeightEMU = lineHeightEMU
         )
+        // DOCUNOTE-149 Stage 2 (D6): textRenderer → textMeasurement
         layoutEngine = LayoutEngineImpl(
-            textRenderer = null,
+            textMeasurement = null,
             defaultDpi = 160f,
             lineBreaker = lineBreaker
         )
