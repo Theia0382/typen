@@ -1,22 +1,39 @@
 package com.starpiece.docunote.domain.export
 
-import android.net.Uri
 import com.starpiece.docunote.domain.document.model.Document
+import java.io.OutputStream
 
 /**
- * Document → PDF 파일 출력 인터페이스 (DOCUNOTE-99).
+ * Document → PDF 파일 출력 인터페이스 (DOCUNOTE-99 → DOCUNOTE-147 D7).
  *
  * # 책임
  *
- * 메모리 [Document] 도메인 모델을 PDF 파일로 변환하여 SAF [Uri] 의
- * `OutputStream` 에 작성합니다. 호출자 (Repository / Editor / Library UI) 는 본
- * 인터페이스에만 의존하며, 구체 구현 (Android `PdfDocument`, 격리된 RenderingPipeline
- * 등) 은 알지 못합니다 (DIP).
+ * 메모리 [Document] 도메인 모델을 PDF 로 변환하여 호출자가 제공한 [OutputStream] 에
+ * 작성합니다. 호출자 (Repository / Editor / Library UI) 는 본 인터페이스에만 의존하며,
+ * 구체 구현 (Android `PdfDocument`, 격리된 RenderingPipeline 등) 은 알지 못합니다 (DIP).
+ *
+ * # Domain Layer 순수성 (DOCUNOTE-147 D7)
+ *
+ * 본 인터페이스는 `android.*` 패키지 의존이 없습니다. SAF [android.net.Uri] 해석과
+ * `ContentResolver.openOutputStream(uri)` 호출은 호출자 (Repository) 의 책임으로
+ * 분리되어, Domain Layer 가 Android Framework 에 의존하지 않습니다 — KMP (Kotlin
+ * Multiplatform) 전환 시 `java.io.OutputStream` 은 JVM 호환 기본 추상화입니다.
+ *
+ * # Stream 기반 직렬화 일관성
+ *
+ * `.dnote` 의 `kotlinx.serialization.encodeToStream(stream)` 패턴과 동일한 Stream 기반
+ * 직렬화 추상화 — Docunote 전반의 일관 패턴입니다.
+ *
+ * # OutputStream 생명주기 (close 책임)
+ *
+ * 호출자가 [OutputStream] 을 획득하고 close 합니다 (try-with-resources / `use` 패턴
+ * 권장). 본 인터페이스 구현은 `pdfDocument.writeTo(output)` 만 호출하며 stream 을
+ * 직접 close 하지 않습니다 — double-close 위험을 회피합니다.
  *
  * # 시각 동등성 (D4)
  *
- * `RenderingPipeline.renderDocumentOnly` 를 격리된 `PdfRenderingStack` 에서 호출하여
- * 화면 렌더링과 동일한 결과를 보장합니다. PDF 좌표계 차이 (DPI=72f, EMU→point 변환) 만
+ * `RenderingPipeline.renderPage` 를 격리된 `PdfRenderingStack` 에서 호출하여 화면
+ * 렌더링과 동일한 결과를 보장합니다. PDF 좌표계 차이 (DPI=72f, EMU→point 변환) 만
  * 존재하며, 텍스트 / 손글씨 / 도형 / 이미지 모두 화면과 동일한 위치·서식으로 출력됩니다.
  *
  * # 폰트 임베딩 (D9 / R1 자연 해소)
@@ -47,11 +64,13 @@ import com.starpiece.docunote.domain.document.model.Document
  *
  * ```kotlin
  * val pdfExporter: PdfExporter = ... // DI 주입
- * val result = pdfExporter.export(document, outputUri)
- * if (result.isSuccess) {
- *     Toast.makeText(context, "PDF 내보내기 완료", Toast.LENGTH_SHORT).show()
- * } else {
- *     Toast.makeText(context, "PDF 내보내기 실패", Toast.LENGTH_SHORT).show()
+ * contentResolver.openOutputStream(outputUri)?.use { stream ->
+ *     val result = pdfExporter.export(document, stream)
+ *     if (result.isSuccess) {
+ *         Toast.makeText(context, "PDF 내보내기 완료", Toast.LENGTH_SHORT).show()
+ *     } else {
+ *         Toast.makeText(context, "PDF 내보내기 실패", Toast.LENGTH_SHORT).show()
+ *     }
  * }
  * ```
  *
@@ -62,15 +81,21 @@ import com.starpiece.docunote.domain.document.model.Document
 interface PdfExporter {
 
     /**
-     * Document 를 PDF 로 출력합니다.
+     * Document 를 PDF 로 출력합니다 (DOCUNOTE-147 D7 — OutputStream 추상화).
      *
      * # 동작
      *
      * 1. 첫 Section 의 PageSettings 기준 페이지 크기 결정 (EMU → point 변환)
      * 2. 격리된 PdfRenderingStack 생성 (FontResolver + PaintPool 격리)
      * 3. `layoutEngine.calculateLayout(document)` → `getPages()` 페이지 분리
-     * 4. 페이지마다 `startPage` → `renderDocumentOnly` → `finishPage`
-     * 5. SAF [outputUri] 의 OutputStream 으로 `pdfDocument.writeTo()` 작성
+     * 4. 페이지마다 `startPage` → `renderPage` → `finishPage`
+     * 5. `pdfDocument.writeTo(output)` 으로 호출자 제공 [OutputStream] 에 작성
+     *
+     * # OutputStream 생명주기
+     *
+     * 호출자가 [OutputStream] 을 획득하고 close 합니다 (try-with-resources / `use`
+     * 패턴 권장). 본 메서드는 `pdfDocument.writeTo(output)` 만 호출하며 stream 을
+     * 직접 close 하지 않습니다 — 표준 Stream API 관행 (생성자가 close 책임).
      *
      * # 예외 정책
      *
@@ -78,8 +103,8 @@ interface PdfExporter {
      * 호출자 (Repository / Editor / Library) 가 Toast 등으로 안내합니다 (D6).
      *
      * @param document 출력 대상 (이미 로드된 Document 도메인 모델)
-     * @param outputUri SAF `CreateDocument("application/pdf")` 결과 URI
+     * @param output 호출자가 미리 획득한 [OutputStream] (사용 후 호출자가 close 책임)
      * @return Result.success(Unit) 성공, Result.failure(throwable) 실패
      */
-    suspend fun export(document: Document, outputUri: Uri): Result<Unit>
+    suspend fun export(document: Document, output: OutputStream): Result<Unit>
 }

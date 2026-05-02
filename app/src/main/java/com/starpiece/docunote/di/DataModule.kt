@@ -277,19 +277,28 @@ val dataModule = module {
     }
 
     /**
-     * PdfExporter (Singleton, DOCUNOTE-99 Stage 2).
+     * PdfExporter (Singleton, DOCUNOTE-99 Stage 2 → DOCUNOTE-147 D7 / UDQ-2).
      *
      * Document → PDF 변환을 담당하는 Domain interface 의 구현체. Android `PdfDocument`
      * API 와 격리된 [PdfRenderingStackFactory] 를 사용하여 화면과 시각적으로 동등한
      * 벡터 PDF 를 생성합니다 (D1, D4).
      *
+     * # OutputStream 추상화 (DOCUNOTE-147 D7)
+     *
+     * 본 구현체는 [java.io.OutputStream] 을 직접 수신합니다. 호출자
+     * (LocalLibraryRepository.exportToPdfUri) 가 ContentResolver.openOutputStream() 으로
+     * stream 을 획득하고 use block 으로 close 책임을 가집니다.
+     *
+     * # Context 의존 제거 (DOCUNOTE-147 UDQ-2 Option A)
+     *
+     * D7 적용 후 ContentResolver 사용이 사라져 Context ctor 인자가 불필요해졌습니다.
+     * KISS / SRP 정합 강화를 위해 ctor 에서 제거되었습니다.
+     *
      * 의존성:
-     * - androidContext: ContentResolver 사용 (SAF Output)
      * - PdfRenderingStackFactory: 격리된 RenderingPipeline 생성
      */
     single<PdfExporter> {
         PdfExporterImpl(
-            context = androidContext(),
             pdfRenderingStackFactory = get(),
         )
     }
