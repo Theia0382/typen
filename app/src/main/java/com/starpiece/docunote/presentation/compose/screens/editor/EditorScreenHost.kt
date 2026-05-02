@@ -30,7 +30,6 @@ import com.starpiece.docunote.application.viewmodel.TextInputViewModel
 import com.starpiece.docunote.application.viewstate.SavingState
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.serializer.DocumentSerializer
-import com.starpiece.docunote.data.serializer.pdf.PdfFormat
 import com.starpiece.docunote.di.EDITOR_SCOPE_QUALIFIER
 import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.document.model.Document
@@ -39,6 +38,7 @@ import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.presentation.compose.editor.EditorScreen
+import com.starpiece.docunote.presentation.export.PdfFormat
 import com.starpiece.docunote.presentation.util.sanitizeForFileName
 import com.starpiece.docunote.presentation.view.MainActivity
 import kotlinx.coroutines.CoroutineScope

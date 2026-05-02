@@ -6,6 +6,8 @@ import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
+import com.starpiece.docunote.presentation.export.PdfRenderingStack
+import com.starpiece.docunote.presentation.export.PdfRenderingStackFactory
 import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import org.junit.Before
