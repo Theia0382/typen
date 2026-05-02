@@ -7,14 +7,11 @@ import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.CanvasThumbnailGenerator
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailRenderingStackFactory
-import com.starpiece.docunote.presentation.export.PdfExporterImpl
-import com.starpiece.docunote.presentation.export.PdfRenderingStackFactory
 import com.starpiece.docunote.data.repository.LocalDocumentRepository
 import com.starpiece.docunote.data.serializer.DocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
-import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGenerator
 import com.starpiece.docunote.domain.library.naming.DefaultFileNameGeneratorImpl
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
@@ -31,7 +28,14 @@ import java.io.File
 /**
  * Data Layer 의존성 모듈
  *
- * Repository, Serializer, FileManager, IndexStore 를 Koin DI 로 정의합니다.
+ * Repository, Serializer, FileManager, IndexStore 등 외부 데이터 소스 책임을 가진
+ * Data Layer 컴포넌트를 Koin DI 로 정의합니다.
+ *
+ * # 책임 범위 (DOCUNOTE-147 D3 Layer 이동 후)
+ *
+ * - 외부 데이터 소스 (파일 시스템, .dnote 직렬화, 라이브러리 인덱스)
+ * - DOCUNOTE-147 이후 PDF Export 관련 컴포넌트 (PdfExporter / PdfRenderingStackFactory)
+ *   는 [presentationModule] 로 이관됨 — 본 모듈은 외부 데이터 소스 책임만 보유.
  *
  * Clean Architecture 준수:
  * - Domain Layer 인터페이스를 타입으로 사용
@@ -237,6 +241,12 @@ val dataModule = module {
         DefaultFileNameGeneratorImpl()
     }
 
+    /**
+     * LibraryRepository (Singleton).
+     *
+     * `pdfExporter` 의존성은 Koin 글로벌 컨테이너에서 [presentationModule] 의
+     * `single<PdfExporter>` 가 주입됩니다 (DOCUNOTE-147 D3 Layer 이동).
+     */
     single<LibraryRepository> {
         LocalLibraryRepository(
             fileManager = get<FileManager>() as LocalFileManager,
@@ -248,58 +258,7 @@ val dataModule = module {
             thumbnailCache = get(),
             context = androidContext(),
             defaultFileNameGenerator = get(),
-            pdfExporter = get(),  // DOCUNOTE-99 Stage 3
-        )
-    }
-
-    // ============================================================
-    // PDF Export (DOCUNOTE-99)
-    // ============================================================
-
-    /**
-     * PdfRenderingStackFactory (Singleton, DOCUNOTE-99 Stage 2).
-     *
-     * PDF Export 시마다 격리된 RenderingPipeline 그래프를 생성하는 팩토리.
-     * Editor 의 활성 RenderingPipeline 인스턴스 재사용을 회피하여 viewport / scale
-     * 상태 오염을 방지합니다 (DOCUNOTE-135 §1.2 패턴 준용).
-     *
-     * 의존성:
-     * - androidContext: PositionCalculator 의존성
-     * - Logger (DomainModule 등록): PositionCalculatorImpl 의존성
-     * - FontResolver (DOCUNOTE-142): PaintPool 의존성, 앱 내장 폰트 + fallback chain
-     */
-    single<PdfRenderingStackFactory> {
-        PdfRenderingStackFactory(
-            context = androidContext(),
-            logger = get<Logger>(),
-            fontResolver = get(),  // DOCUNOTE-142 Stage 3: PaintPool 의존성
-        )
-    }
-
-    /**
-     * PdfExporter (Singleton, DOCUNOTE-99 Stage 2 → DOCUNOTE-147 D7 / UDQ-2).
-     *
-     * Document → PDF 변환을 담당하는 Domain interface 의 구현체. Android `PdfDocument`
-     * API 와 격리된 [PdfRenderingStackFactory] 를 사용하여 화면과 시각적으로 동등한
-     * 벡터 PDF 를 생성합니다 (D1, D4).
-     *
-     * # OutputStream 추상화 (DOCUNOTE-147 D7)
-     *
-     * 본 구현체는 [java.io.OutputStream] 을 직접 수신합니다. 호출자
-     * (LocalLibraryRepository.exportToPdfUri) 가 ContentResolver.openOutputStream() 으로
-     * stream 을 획득하고 use block 으로 close 책임을 가집니다.
-     *
-     * # Context 의존 제거 (DOCUNOTE-147 UDQ-2 Option A)
-     *
-     * D7 적용 후 ContentResolver 사용이 사라져 Context ctor 인자가 불필요해졌습니다.
-     * KISS / SRP 정합 강화를 위해 ctor 에서 제거되었습니다.
-     *
-     * 의존성:
-     * - PdfRenderingStackFactory: 격리된 RenderingPipeline 생성
-     */
-    single<PdfExporter> {
-        PdfExporterImpl(
-            pdfRenderingStackFactory = get(),
+            pdfExporter = get(),  // DOCUNOTE-99 Stage 3 → DOCUNOTE-147 D3: PresentationModule 에서 등록
         )
     }
 }

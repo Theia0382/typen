@@ -3,6 +3,7 @@ package com.starpiece.docunote
 import android.app.Application
 import com.starpiece.docunote.di.dataModule
 import com.starpiece.docunote.di.domainModule
+import com.starpiece.docunote.di.presentationModule
 import com.starpiece.docunote.di.viewModelModule
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import org.koin.android.ext.koin.androidContext
@@ -87,6 +88,7 @@ class DocunoteApplication : Application() {
             modules(
                 dataModule,
                 domainModule,
+                presentationModule,  // DOCUNOTE-147 D3: PDF Export 등 Presentation Layer 의존성
                 viewModelModule
             )
         }
