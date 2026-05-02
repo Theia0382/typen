@@ -16,7 +16,7 @@ import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.editor.model.Selection
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.model.FontSizePresets
-import com.starpiece.docunote.presentation.compose.selection.SelectionState
+import com.starpiece.docunote.domain.editor.model.SelectionState
 import com.starpiece.docunote.domain.editor.model.Selection as SelectionInfo
 import android.util.Log
 import kotlinx.coroutines.flow.MutableSharedFlow

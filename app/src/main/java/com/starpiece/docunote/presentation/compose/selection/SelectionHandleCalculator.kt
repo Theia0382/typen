@@ -3,6 +3,8 @@ package com.starpiece.docunote.presentation.compose.selection
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.starpiece.docunote.domain.editor.model.SelectionState
+import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import kotlin.math.sqrt
 
 /**
@@ -253,9 +255,12 @@ object SelectionHandleCalculator {
      * - LinkedHashMap이므로 삽입 순서(= Paragraph 순서) 보장
      *
      * @param selectionState 현재 선택 상태
-     * @return 시작 핸들의 바 렌더링에 사용할 RectF, null이면 핸들 표시 안 함
+     * @return 시작 핸들의 바 렌더링에 사용할 Rectangle2D, null이면 핸들 표시 안 함
+     *
+     * DOCUNOTE-149 Stage 3 (D5): 반환 타입 `android.graphics.RectF?` → `Rectangle2D?` 변경
+     * (SelectionState.Range/MultiRange 의 bounds 가 Rectangle2D 보유)
      */
-    fun getStartHandleBounds(selectionState: SelectionState): android.graphics.RectF? {
+    fun getStartHandleBounds(selectionState: SelectionState): Rectangle2D? {
         return when (selectionState) {
             is SelectionState.Range -> selectionState.bounds
             is SelectionState.MultiRange ->
@@ -284,9 +289,11 @@ object SelectionHandleCalculator {
      * - LinkedHashMap이므로 삽입 순서(= Paragraph 순서) 보장
      *
      * @param selectionState 현재 선택 상태
-     * @return 끝 핸들의 바 렌더링에 사용할 RectF, null이면 핸들 표시 안 함
+     * @return 끝 핸들의 바 렌더링에 사용할 Rectangle2D, null이면 핸들 표시 안 함
+     *
+     * DOCUNOTE-149 Stage 3 (D5): 반환 타입 `android.graphics.RectF?` → `Rectangle2D?` 변경
      */
-    fun getEndHandleBounds(selectionState: SelectionState): android.graphics.RectF? {
+    fun getEndHandleBounds(selectionState: SelectionState): Rectangle2D? {
         return when (selectionState) {
             is SelectionState.Range -> selectionState.bounds
             is SelectionState.MultiRange ->
