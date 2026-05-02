@@ -99,9 +99,8 @@ import kotlinx.serialization.Serializable
  * `android.*` / `androidx.*` 의존 0. `SimpleTextFormat` 은 동일 Domain Layer
  * (`domain/editor/model`) 클래스. 직렬화는 [kotlinx.serialization] 으로 수행되며,
  * `pages` 가 sealed [Page] 의 polymorphic 직렬화 (`@SerialName("permanent" / "ephemeral")`)
- * 로 자연 처리됩니다. v1 의 `@Transient parentDocument` 양방향 참조 reflection 복원
- * (`data/serializer/dnote/internal/ParentReferenceRestorer.kt`) 이 더 이상 필요하지 않습니다
- * (Stage 8 영역).
+ * 로 자연 처리됩니다. v1 의 `@Transient parentDocument` 양방향 참조 reflection 복원기가
+ * 더 이상 필요하지 않습니다 (Stage 8 영역).
  *
  * @property id 문서 식별자 ([DocumentId], 라이브러리 항목 단위 유일).
  * @property pages PermanentPage / EphemeralPage 평탄 sequence (자식 EphemeralPage 들이
