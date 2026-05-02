@@ -638,14 +638,22 @@ class LocalLibraryRepository(
     // ============================================================
 
     /**
-     * 라이브러리 항목을 PDF 로 외부 SAF URI 에 Export 합니다 (DOCUNOTE-99).
+     * 라이브러리 항목을 PDF 로 외부 SAF URI 에 Export 합니다 (DOCUNOTE-99 → DOCUNOTE-147 D7).
      *
-     * # 단계 (Planning §3.6.2)
+     * # 단계
      *
      * 1. itemId 로 인덱스 조회 (mutex 진입 read-only — 인덱스 mutation 없음)
      * 2. .dnote → Document deserialize ([DocumentRepository.loadDocument])
-     * 3. [PdfExporter.export] 위임 (격리된 RenderingPipeline 으로 벡터 PDF 작성)
-     * 4. 성공 시 `true`, 실패 시 `false` (예외 미전파, [exportToUri] 패턴 1:1)
+     * 3. [android.content.ContentResolver.openOutputStream] 으로 SAF URI → [java.io.OutputStream] 획득
+     * 4. [PdfExporter.export] 위임 (격리된 RenderingPipeline 으로 벡터 PDF 작성, stream 직접 전달)
+     * 5. `use` block 종료 시 자동 close → SAF flush
+     * 6. 성공 시 `true`, 실패 시 `false` (예외 미전파, [exportToUri] 패턴 1:1)
+     *
+     * # ContentResolver 책임 (DOCUNOTE-147 D7)
+     *
+     * D7 (Domain Layer 순수성 회복) 적용으로 [PdfExporter] interface 가
+     * [java.io.OutputStream] 을 직접 수신하도록 변경되었습니다. 본 호출자가
+     * `ContentResolver.openOutputStream(uri)` 호출 + `use` block close 책임을 가집니다.
      *
      * # exportToUri 와의 차이
      *
@@ -671,10 +679,21 @@ class LocalLibraryRepository(
             return false
         }
 
-        // 2~3. .dnote → Document → PDF (예외 미전파)
+        // 2~5. .dnote → Document → ContentResolver.openOutputStream → PDF (예외 미전파)
         return try {
             val document = documentRepository.loadDocument(item.sourceUri)
-            val result = pdfExporter.export(document, destinationUri)
+            // DOCUNOTE-147 D7: ContentResolver 책임은 호출자 (본 Repository)
+            val outputStream = context.contentResolver.openOutputStream(destinationUri)
+            if (outputStream == null) {
+                Log.e(
+                    TAG,
+                    "PDF Export failed: cannot open OutputStream, itemId=$itemId, dest=$destinationUri",
+                )
+                return false
+            }
+            val result = outputStream.use { stream ->
+                pdfExporter.export(document, stream)
+            }
             if (result.isSuccess) {
                 Log.d(TAG, "PDF exported: itemId=$itemId, dest=$destinationUri")
                 true
@@ -687,7 +706,7 @@ class LocalLibraryRepository(
                 false
             }
         } catch (e: Exception) {
-            // loadDocument 예외 / 기타 (DocumentException, IOException 등)
+            // loadDocument / openOutputStream / 기타 예외 (DocumentException, IOException 등)
             Log.e(TAG, "PDF Export failed: itemId=$itemId, dest=$destinationUri", e)
             false
         }

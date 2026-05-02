@@ -1,16 +1,14 @@
-package com.starpiece.docunote.data.export
+package com.starpiece.docunote.presentation.export
 
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
-import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.docunote.data.serializer.pdf.PdfFormat
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.FontFamily
@@ -25,6 +23,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.FileOutputStream
 import kotlin.system.measureTimeMillis
 
 /**
@@ -88,8 +87,8 @@ class PdfExporterInstrumentedTest {
             logger = noopLogger,
             fontResolver = fontResolver,
         )
+        // DOCUNOTE-147 UDQ-2 Option A: Context ctor 인자 제거
         exporter = PdfExporterImpl(
-            context = context,
             pdfRenderingStackFactory = factory,
         )
         tempDir = File(context.cacheDir, "pdf-exporter-instrumented").apply {
@@ -117,9 +116,11 @@ class PdfExporterInstrumentedTest {
     fun pei1_basicExport_producesValidPdfFile() = runBlocking {
         val document = buildDocumentWithParagraphs(listOf("Hello PDF Export Test"))
         val outputFile = File(tempDir, "pei1-basic.pdf")
-        val outputUri = Uri.fromFile(outputFile)
 
-        val result = exporter.export(document, outputUri)
+        // DOCUNOTE-147 D7: FileOutputStream 으로 export — close 책임은 호출자
+        val result = FileOutputStream(outputFile).use { stream ->
+            exporter.export(document, stream)
+        }
 
         assertThat(result.isSuccess).isTrue()
         assertThat(outputFile.exists()).isTrue()
@@ -154,9 +155,11 @@ class PdfExporterInstrumentedTest {
             ),
         )
         val outputFile = File(tempDir, "pei2-korean.pdf")
-        val outputUri = Uri.fromFile(outputFile)
 
-        val result = exporter.export(document, outputUri)
+        // DOCUNOTE-147 D7
+        val result = FileOutputStream(outputFile).use { stream ->
+            exporter.export(document, stream)
+        }
         assertThat(result.isSuccess).isTrue()
 
         openPdfRenderer(outputFile).use { renderer ->
@@ -196,9 +199,11 @@ class PdfExporterInstrumentedTest {
             addSection(section)
         }
         val outputFile = File(tempDir, "pei3-monospace-korean.pdf")
-        val outputUri = Uri.fromFile(outputFile)
 
-        val result = exporter.export(document, outputUri)
+        // DOCUNOTE-147 D7
+        val result = FileOutputStream(outputFile).use { stream ->
+            exporter.export(document, stream)
+        }
         assertThat(result.isSuccess).isTrue()
 
         openPdfRenderer(outputFile).use { renderer ->
@@ -233,10 +238,14 @@ class PdfExporterInstrumentedTest {
         val texts = (1..60).map { "Paragraph $it: Lorem ipsum dolor sit amet, consectetur adipiscing elit." }
         val document = buildDocumentWithParagraphs(texts)
         val outputFile = File(tempDir, "pei4-perf.pdf")
-        val outputUri = Uri.fromFile(outputFile)
 
+        // DOCUNOTE-147 D7
         val durationMs = measureTimeMillis {
-            val result = runBlocking { exporter.export(document, outputUri) }
+            val result = runBlocking {
+                FileOutputStream(outputFile).use { stream ->
+                    exporter.export(document, stream)
+                }
+            }
             assertThat(result.isSuccess).isTrue()
         }
 
@@ -262,9 +271,11 @@ class PdfExporterInstrumentedTest {
     fun pei5_a4PageSize_matchesIso216Standard() = runBlocking {
         val document = Document.createEmpty() // 기본 PageSettings = A4
         val outputFile = File(tempDir, "pei5-a4.pdf")
-        val outputUri = Uri.fromFile(outputFile)
 
-        val result = exporter.export(document, outputUri)
+        // DOCUNOTE-147 D7
+        val result = FileOutputStream(outputFile).use { stream ->
+            exporter.export(document, stream)
+        }
         assertThat(result.isSuccess).isTrue()
 
         // PdfFormat 변환 검증 (단위 테스트 PE-6 회귀)
@@ -294,9 +305,11 @@ class PdfExporterInstrumentedTest {
     fun pei6_textOnlyDocument_rendersWithoutDrawingElements() = runBlocking {
         val document = buildDocumentWithParagraphs(listOf("Text-only regression check"))
         val outputFile = File(tempDir, "pei6-text-only.pdf")
-        val outputUri = Uri.fromFile(outputFile)
 
-        val result = exporter.export(document, outputUri)
+        // DOCUNOTE-147 D7
+        val result = FileOutputStream(outputFile).use { stream ->
+            exporter.export(document, stream)
+        }
         assertThat(result.isSuccess).isTrue()
 
         openPdfRenderer(outputFile).use { renderer ->
@@ -338,9 +351,11 @@ class PdfExporterInstrumentedTest {
         val texts = (1..60).map { "Paragraph $it: Lorem ipsum dolor sit amet, consectetur adipiscing elit." }
         val document = buildDocumentWithParagraphs(texts)
         val outputFile = File(tempDir, "pei-page-1-multi.pdf")
-        val outputUri = Uri.fromFile(outputFile)
 
-        val result = exporter.export(document, outputUri)
+        // DOCUNOTE-147 D7
+        val result = FileOutputStream(outputFile).use { stream ->
+            exporter.export(document, stream)
+        }
         assertThat(result.isSuccess).isTrue()
 
         openPdfRenderer(outputFile).use { renderer ->
@@ -378,9 +393,11 @@ class PdfExporterInstrumentedTest {
     fun peiCoord1_singleParagraph_firstBlackPixelInPageTopArea() = runBlocking {
         val document = buildDocumentWithParagraphs(listOf("Top paragraph for coord verification"))
         val outputFile = File(tempDir, "pei-coord-1-top.pdf")
-        val outputUri = Uri.fromFile(outputFile)
 
-        val result = exporter.export(document, outputUri)
+        // DOCUNOTE-147 D7
+        val result = FileOutputStream(outputFile).use { stream ->
+            exporter.export(document, stream)
+        }
         assertThat(result.isSuccess).isTrue()
 
         openPdfRenderer(outputFile).use { renderer ->
@@ -424,9 +441,11 @@ class PdfExporterInstrumentedTest {
         val texts = (1..60).map { "Paragraph $it: Lorem ipsum dolor sit amet, consectetur adipiscing elit." }
         val document = buildDocumentWithParagraphs(texts)
         val outputFile = File(tempDir, "pei-coord-2-multi.pdf")
-        val outputUri = Uri.fromFile(outputFile)
 
-        val result = exporter.export(document, outputUri)
+        // DOCUNOTE-147 D7
+        val result = FileOutputStream(outputFile).use { stream ->
+            exporter.export(document, stream)
+        }
         assertThat(result.isSuccess).isTrue()
 
         openPdfRenderer(outputFile).use { renderer ->
@@ -467,9 +486,11 @@ class PdfExporterInstrumentedTest {
         val texts = (1..5).map { "Paragraph line $it for vertical distribution check." }
         val document = buildDocumentWithParagraphs(texts)
         val outputFile = File(tempDir, "pei-coord-3-distribution.pdf")
-        val outputUri = Uri.fromFile(outputFile)
 
-        val result = exporter.export(document, outputUri)
+        // DOCUNOTE-147 D7
+        val result = FileOutputStream(outputFile).use { stream ->
+            exporter.export(document, stream)
+        }
         assertThat(result.isSuccess).isTrue()
 
         openPdfRenderer(outputFile).use { renderer ->
@@ -513,9 +534,11 @@ class PdfExporterInstrumentedTest {
     fun peiPage2_singlePageDocument_rendersCorrectlyAfterFix() = runBlocking {
         val document = buildDocumentWithParagraphs(listOf("Single page content."))
         val outputFile = File(tempDir, "pei-page-2-single.pdf")
-        val outputUri = Uri.fromFile(outputFile)
 
-        val result = exporter.export(document, outputUri)
+        // DOCUNOTE-147 D7
+        val result = FileOutputStream(outputFile).use { stream ->
+            exporter.export(document, stream)
+        }
         assertThat(result.isSuccess).isTrue()
 
         openPdfRenderer(outputFile).use { renderer ->

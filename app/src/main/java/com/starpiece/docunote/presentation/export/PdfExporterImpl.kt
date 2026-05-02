@@ -1,22 +1,37 @@
-package com.starpiece.docunote.data.export
+package com.starpiece.docunote.presentation.export
 
-import android.content.Context
 import android.graphics.Rect
 import android.graphics.pdf.PdfDocument
-import android.net.Uri
 import android.util.Log
-import com.starpiece.docunote.data.serializer.pdf.PdfFormat
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.export.PdfExporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.OutputStream
 
 /**
- * [PdfExporter] 의 Android `PdfDocument` 기반 구현 (DOCUNOTE-99 Stage 2, D1).
+ * [PdfExporter] 의 Android `PdfDocument` 기반 구현 (DOCUNOTE-99 Stage 2, D1 → DOCUNOTE-147 D7).
+ *
+ * # OutputStream 추상화 (DOCUNOTE-147 D7)
+ *
+ * 본 구현체는 호출자가 제공한 [OutputStream] 을 직접 수신합니다. SAF [android.net.Uri]
+ * 해석과 `ContentResolver.openOutputStream(uri)` 호출은 호출자 (예:
+ * [com.starpiece.docunote.data.library.LocalLibraryRepository.exportToPdfUri])
+ * 의 책임입니다 — Domain Layer 의 Android Framework 의존을 제거하고 SRP 정합성을
+ * 강화합니다.
+ *
+ * ## Context 의존성 제거 (DOCUNOTE-147 UDQ-2 Option A)
+ *
+ * D7 적용 후 `context.contentResolver.openOutputStream(uri)` 호출이 사라지면서
+ * `Context` 의존이 본 구현체에서 사용되지 않게 되었습니다. 따라서 ctor 에서 `context`
+ * 파라미터를 제거하여 KISS / SRP 정합을 강화했습니다 — DI 모듈도 1개 인자만큼 단순화됩니다.
+ *
+ * 향후 메타데이터 주입 / 폰트 등 Context 가 필요한 확장이 추가되면 그때 다시 추가하면
+ * 됩니다 (YAGNI).
  *
  * # 격리 보장 (D4)
  *
- * 호출 시마다 [pdfRenderingStackFactory] 가 격리된 [RenderingPipeline] 그래프를
+ * 호출 시마다 [pdfRenderingStackFactory] 가 격리된 `RenderingPipeline` 그래프를
  * 생성합니다. Editor 의 활성 RenderingPipeline 인스턴스는 절대 재사용하지 않으며,
  * viewport / scale 상태 오염을 회피합니다 (DOCUNOTE-135 §1.2 패턴 준용).
  *
@@ -64,14 +79,12 @@ import kotlinx.coroutines.withContext
  *
  * `Dispatchers.IO` 에서 실행 (큰 문서 메모리 부담 R3 완화 + I/O 차단 회피).
  *
- * @property context Application [Context] (ContentResolver 사용)
  * @property pdfRenderingStackFactory PDF 격리 렌더링 스택 팩토리
  *
  * @see PdfExporter
  * @see PdfRenderingStackFactory
  */
 class PdfExporterImpl(
-    private val context: Context,
     private val pdfRenderingStackFactory: PdfRenderingStackFactory,
 ) : PdfExporter {
 
@@ -80,15 +93,20 @@ class PdfExporterImpl(
     }
 
     /**
-     * Document 를 PDF 로 출력합니다.
+     * Document 를 PDF 로 출력합니다 (DOCUNOTE-147 D7).
      *
      * # 동작
      *
      * 1. 첫 Section 기준 페이지 크기 (EMU → point)
      * 2. 격리된 [PdfRenderingStack] 생성 (DPI=72f, FontResolver 자동 주입)
      * 3. `layoutEngine.calculateLayout(document)` → `getPages()` 페이지 분리 SSoT
-     * 4. 페이지 단위 렌더링 (RenderingPipeline.renderDocumentOnly 단일 진입점)
-     * 5. SAF [outputUri] OutputStream 으로 `pdfDocument.writeTo()` 작성
+     * 4. 페이지 단위 렌더링 (RenderingPipeline.renderPage 단일 진입점)
+     * 5. `pdfDocument.writeTo(output)` 으로 호출자 제공 [OutputStream] 에 작성
+     *
+     * # OutputStream 생명주기
+     *
+     * 호출자가 stream 을 획득하고 close 합니다. 본 메서드는 `writeTo(output)` 만
+     * 호출하며 stream 을 직접 close 하지 않습니다.
      *
      * # 예외 정책
      *
@@ -97,7 +115,6 @@ class PdfExporterImpl(
      *
      * 주요 예외 케이스:
      * - Document 에 Section 이 없음 → IllegalArgumentException
-     * - SAF OutputStream 획득 실패 → IllegalArgumentException
      * - PdfDocument.writeTo IOException → 자연 전파 (Result.failure)
      *
      * # 리소스 안전성
@@ -105,12 +122,12 @@ class PdfExporterImpl(
      * `try-finally` 로 [PdfDocument.close] 보장. writeTo 실패 시에도 리소스 누수 없음.
      *
      * @param document 출력 대상 (이미 로드된 Document 도메인 모델)
-     * @param outputUri SAF `CreateDocument("application/pdf")` 결과 URI
+     * @param output 호출자가 미리 획득한 [OutputStream] (사용 후 호출자가 close 책임)
      * @return Result.success(Unit) 성공, Result.failure(throwable) 실패
      */
     override suspend fun export(
         document: Document,
-        outputUri: Uri,
+        output: OutputStream,
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val pdfDocument = PdfDocument()
@@ -173,14 +190,12 @@ class PdfExporterImpl(
                     }
                 }
 
-                // 5. SAF Output 작성
-                val outputStream = context.contentResolver.openOutputStream(outputUri)
-                    ?: throw IllegalArgumentException("Cannot open OutputStream for uri=$outputUri")
-                outputStream.use { os ->
-                    pdfDocument.writeTo(os)
-                }
+                // 5. 호출자 제공 OutputStream 으로 작성 (DOCUNOTE-147 D7)
+                //   - stream close 책임은 호출자 (use block 패턴)
+                //   - 본 메서드는 writeTo 만 수행하여 double-close 회피
+                pdfDocument.writeTo(output)
 
-                Log.d(TAG, "PDF exported: pages=${pages.size}, uri=$outputUri")
+                Log.d(TAG, "PDF exported: pages=${pages.size}")
                 Unit
             } finally {
                 pdfDocument.close()

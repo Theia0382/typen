@@ -32,7 +32,7 @@ package com.starpiece.docunote.domain.layout
  * - `domain/layout/PositionCalculatorImpl.kt#getDPI()` — `screenDensity → dpi` 변환 (Stage 2)
  * - `domain/layout/LayoutEngineImpl.kt` — `defaultDpi` 정정 (Stage 2)
  * - `domain/editor/CursorManager.kt` — 단위 혼용 fix (Stage 3)
- * - `data/export/PdfRenderingStackFactory.kt` — `targetDPI / 160` 역산 (Stage 7)
+ * - `presentation/export/PdfRenderingStackFactory.kt` — `targetDPI / 160` 역산 (Stage 7)
  * - `di/ViewModelModule.kt` (2 곳) — Editor / 위젯 DPI 계산 (Stage 7)
  * - `presentation/compose/screens/EditorScreen.kt` (2 곳) — Compose DPI 계산 (Stage 7)
  * - `presentation/compose/screens/EditorCanvas.kt` (2 곳) — Canvas DPI / fallback (Stage 5)

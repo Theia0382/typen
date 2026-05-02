@@ -1115,7 +1115,10 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
         assertThat(result).isTrue()
         // PdfExporter.export 1회 호출 (mock 은 setup 에서 Result.success 반환)
-        coVerify(exactly = 1) { pdfExporter.export(any(), destUri) }
+        // DOCUNOTE-147 Stage 4 정밀 갱신: 두 번째 인자가 OutputStream 임을 타입으로 검증
+        // (Stage 1 시그니처 변경: Uri → OutputStream, LocalLibraryRepository 가
+        // ContentResolver.openOutputStream(uri)?.use { stream -> ... } 패턴으로 호출).
+        coVerify(exactly = 1) { pdfExporter.export(any(), any<java.io.OutputStream>()) }
         // 원본 LibraryItem 무변경 (PDF Export 는 read-only)
         val unchanged = repository.get(item.id)
         assertThat(unchanged).isNotNull()
@@ -1146,7 +1149,10 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
         assertThat(result).isFalse()
         // 호출은 발생함 (실패 응답)
-        coVerify(exactly = 1) { pdfExporter.export(any(), destUri) }
+        // DOCUNOTE-147 Stage 4 정밀 갱신: 두 번째 인자가 OutputStream 임을 타입으로 검증
+        // (Stage 1 시그니처 변경: Uri → OutputStream, LocalLibraryRepository 가
+        // ContentResolver.openOutputStream(uri)?.use { stream -> ... } 패턴으로 호출).
+        coVerify(exactly = 1) { pdfExporter.export(any(), any<java.io.OutputStream>()) }
         // 인덱스 무변경 — 항목은 여전히 존재
         val stillThere = repository.get(item.id)
         assertThat(stillThere).isNotNull()

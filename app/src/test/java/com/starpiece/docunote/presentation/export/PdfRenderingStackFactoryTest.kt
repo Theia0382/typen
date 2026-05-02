@@ -1,4 +1,4 @@
-package com.starpiece.docunote.data.export
+package com.starpiece.docunote.presentation.export
 
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat

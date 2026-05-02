@@ -30,7 +30,6 @@ import com.starpiece.docunote.application.viewmodel.TextInputViewModel
 import com.starpiece.docunote.application.viewstate.SavingState
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.serializer.DocumentSerializer
-import com.starpiece.docunote.data.serializer.pdf.PdfFormat
 import com.starpiece.docunote.di.EDITOR_SCOPE_QUALIFIER
 import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.document.model.Document
@@ -39,6 +38,7 @@ import com.starpiece.docunote.domain.export.PdfExporter
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import com.starpiece.docunote.domain.library.repository.LibraryRepository
 import com.starpiece.docunote.presentation.compose.editor.EditorScreen
+import com.starpiece.docunote.presentation.export.PdfFormat
 import com.starpiece.docunote.presentation.util.sanitizeForFileName
 import com.starpiece.docunote.presentation.view.MainActivity
 import kotlinx.coroutines.CoroutineScope
@@ -280,13 +280,29 @@ private fun EditorContent(
     // 영속된 마지막 저장본만 출력되어 사용자 직관 (UX) 과 어긋난다.
     //
     // [PdfExporter.export] 는 예외 비전파 ([Result] 반환) 이지만 방어적으로 try/catch.
+    //
+    // # DOCUNOTE-147 D7
+    //
+    // PdfExporter 는 OutputStream 을 직접 수신 — ContentResolver 책임은 호출자 (본 launcher).
+    // Editor 도 LocalLibraryRepository 와 동일하게 `contentResolver.openOutputStream(uri)?.use`
+    // 패턴으로 stream 획득 + close 를 책임진다.
     val pdfExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(PdfFormat.MIME_TYPE),
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         coroutineScope.launch {
             val ok = try {
-                pdfExporter.export(document, uri).isSuccess
+                // DOCUNOTE-147 D7: ContentResolver.openOutputStream + use block 으로
+                // stream lifecycle 책임 — PdfExporter 는 stream 을 close 하지 않음.
+                val outputStream = context.contentResolver.openOutputStream(uri)
+                if (outputStream == null) {
+                    Log.w(TAG, "PDF Export failed (Editor): cannot open OutputStream uri=$uri")
+                    false
+                } else {
+                    outputStream.use { stream ->
+                        pdfExporter.export(document, stream).isSuccess
+                    }
+                }
             } catch (t: Throwable) {
                 Log.w(TAG, "PDF Export failed (Editor)", t)
                 false

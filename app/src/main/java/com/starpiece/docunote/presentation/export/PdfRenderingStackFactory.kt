@@ -1,4 +1,4 @@
-package com.starpiece.docunote.data.export
+package com.starpiece.docunote.presentation.export
 
 import android.content.Context
 import com.starpiece.docunote.domain.common.logging.Logger
@@ -110,7 +110,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * @property fontResolver [FontResolver] (DOCUNOTE-142 Stage 3, [PaintPool] 의존성, 앱 내장 폰트 + fallback chain)
  *
  * @see PdfRenderingStack
- * @see com.starpiece.docunote.data.export.PdfExporterImpl
+ * @see PdfExporterImpl
  * @see com.starpiece.docunote.data.library.thumbnail.ThumbnailRenderingStackFactory
  */
 class PdfRenderingStackFactory(
@@ -124,7 +124,7 @@ class PdfRenderingStackFactory(
          * PDF 표준 DPI = 72f.
          *
          * PDF 좌표계는 1 point = 1/72 inch 표준을 사용합니다. EMU → point 변환
-         * ([com.starpiece.docunote.data.serializer.pdf.PdfFormat.emuToPoint])
+         * ([PdfFormat.emuToPoint])
          * 와 일치시켜 시각 동등성을 보장합니다.
          *
          * 사용처 (Stage 8 SSoT 통합 후 — `targetDPI` 단일 변수의 원천):

@@ -145,7 +145,7 @@ class RenderingPipeline(
      * 의존합니다 — 외부 SSoT 의존이며 본 클래스에서 값을 자체 계산/하드코딩하지 않습니다.
      *
      * 매체별 SSoT 보장 책임:
-     * - **PDF**: [com.starpiece.docunote.data.export.PdfRenderingStackFactory] 가
+     * - **PDF**: [com.starpiece.docunote.presentation.export.PdfRenderingStackFactory] 가
      *   `targetDPI = PDF_DPI = 72f` 를 단일 변수로 두고 PaintPool / PositionCalculator 등
      *   모든 컴포넌트의 DPI 를 파생시킨다.
      * - **화면**: `EditorCanvas` 가 디바이스 density (`displayMetrics.density`) 기반으로 결정
@@ -384,7 +384,7 @@ class RenderingPipeline(
      * # 좌표 단위
      *
      * - 모든 px 인자는 [actualDPI] 에 의해 결정 (= [PaintPool] 의 DPI 와 동일).
-     * - PDF 모드에서는 [com.starpiece.docunote.data.export.PdfRenderingStackFactory.PDF_DPI] = 72f
+     * - PDF 모드에서는 [com.starpiece.docunote.presentation.export.PdfRenderingStackFactory.PDF_DPI] = 72f
      *   이므로 px == point.
      * - Thumbnail / 화면 모드에서는 px == 디바이스 픽셀.
      *
