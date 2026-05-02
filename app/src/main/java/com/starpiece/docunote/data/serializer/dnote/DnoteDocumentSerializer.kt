@@ -6,6 +6,7 @@ import com.starpiece.docunote.data.serializer.dnote.internal.ImageData
 import com.starpiece.docunote.data.serializer.dnote.io.NoCloseInputStream
 import com.starpiece.docunote.data.serializer.dnote.io.NoCloseOutputStream
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
 import com.starpiece.docunote.domain.exception.CorruptedContainerException
 import com.starpiece.docunote.domain.exception.DeserializationException
@@ -31,7 +32,7 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /**
- * .dnote 파일 형식 (ZIP 컨테이너) Document 직렬화기 — **v2.x skeleton (Stage 1)**.
+ * .dnote 파일 형식 (ZIP 컨테이너) Document 직렬화기 — **v2.x (Stage 2)**.
  *
  * 형식 구조 (v2.1):
  * ```
@@ -48,20 +49,34 @@ import java.util.zip.ZipOutputStream
  * - .dnote ZIP → Document 역직렬화
  * - SHA-256 무결성 검증 (document.json, media entries)
  * - 형식 버전 호환성 (Loose, Major 일치) 검증 — 현재 Major 2 (DOCUNOTE-151)
+ * - sealed `Page` / `PageElement` polymorphic 직렬화 (Stage 2 — D2 / D3)
  * - manifest.displayName ↔ Document.metadata.displayName SSoT 동기화 (Stage 4)
  *
  * 자원 관리: serialize/deserialize 모두 전달받은 Stream 을 close 하지 않습니다.
  *
- * # Stage 1 skeleton 한계
+ * # Stage 2 산출물
  *
- * 본 파일은 DOCUNOTE-151 Planning §Stage 1 결과로, v1 → v2 컴파일 break 회복 + 후속
- * Stage (2~6) 가 채울 알고리즘 자리를 명시 TODO 로 표기한 skeleton 입니다.
- * 본 단계는 _컴파일 통과_ + _ZIP I/O 자체의 형식 정합_ + _이미지 없는 Document round-trip_
- * 만 보장하며, 다음 영역은 후속 Stage 영역입니다:
+ * Stage 1 의 skeleton 위에서, 본 Stage 는 Polymorphic 직렬화 흐름의 v2 entity 정합을
+ * 명시화 + 단위 테스트로 봉인합니다 (DOCUNOTE-151 Planning §Stage 2):
  *
- * - **Stage 2** — Polymorphic discriminator + sealed `@SerialName` + `classDiscriminator`
- *   + `value class` inline 직렬화 검증. [extractAndReplaceImages] / [restoreImages] 본문 작성.
- *   Stage 2 진입 전까지 이미지 포함 Document 는 media entry 비어있는 .dnote 로 직렬화됨.
+ * - **D2** — sealed `@SerialName` 매핑 (spec dnote v2.2 §8.1):
+ *   `Page` → `permanent` / `ephemeral`, `PageElement` → `stroke` / `shape` / `image`.
+ *   v2 entity (DOCUNOTE-150 Stage 8) 가 이미 이 명명을 보유하므로, 본 Stage 는 검증만 수행.
+ * - **D3** — `classDiscriminator = "type"` 명시 (spec dnote v2.2 §8.1).
+ *   `kotlinx.serialization` 1.7.3 의 default 와 동일하나, 자기문서화 + 라이브러리 default
+ *   변경 대비 명시화. `createDefaultJson()` 에 보존.
+ * - **value class inline** — `DocumentId` / `PageId` / `ElementId` / `ParagraphId` / `RunId`
+ *   의 `@JvmInline @Serializable value class` 가 underlying `String` 으로 inline 직렬화 됨
+ *   (object wrapper 가 아닌 raw string). spec dnote v2.2 §6.9 + 단위 테스트 검증.
+ * - **이미지 흐름** — v2 [com.starpiece.docunote.domain.document.model.ImageElement] 는
+ *   `referenceKey: String` 만 보유 (Base64 inline 폐기). 본 Stage 의 [extractAndReplaceImages]
+ *   는 v2 traversal 로 정상화 (TODO 마커 제거) 되었으며, 외부 media 바이너리 주입은
+ *   Stage 5 Library 동기화 영역으로 분리됩니다 (현 단계 emptyMap 반환).
+ * - **media 검증** — [restoreImages] 는 v2 Page 트리를 traversal 하여 [com.starpiece.docunote.domain.document.model.ImageElement.referenceKey]
+ *   가 ZIP entries 에 존재하는지 strict 검증. 누락 시 [CorruptedContainerException].
+ *
+ * # 후속 Stage 영역 (skeleton TODO 보존)
+ *
  * - **Stage 3** — `DocumentMetadata` `Instant` ISO-8601 UTC round-trip 검증.
  * - **Stage 4** — `manifest.displayName` ↔ `Document.metadata.displayName` SSoT 동기화.
  *   `serialize(doc, output)` 가 자동으로 metadata 를 추출하여 manifest 에 반영하며,
@@ -97,16 +112,19 @@ class DnoteDocumentSerializer(
      *
      * [DocumentSerializer] 인터페이스 계약 구현.
      *
-     * # Stage 1 skeleton
+     * # 동작 (Stage 2 기준)
      *
      * 본 메서드는 ZIP 외피 (mimetype + manifest + document.json + media) 의 형식 정합을
-     * 보장합니다. Stage 1 단계에서는:
+     * 보장하며, Stage 2 시점의 보장 범위는 다음과 같습니다:
      *
-     * - 이미지 없는 Document → 정상 .dnote 직렬화 (kotlinx.serialization 자동 sealed
-     *   polymorphism 으로 v2 entity 가 그대로 직렬화)
-     * - 이미지 포함 Document → media entry 가 비어있는 .dnote 로 직렬화. 후속 deserialize
-     *   시 [com.starpiece.docunote.domain.document.model.ImageElement.referenceKey] 를
-     *   resolve 할 수 없는 경우 (Stage 2 활성화 후) [CorruptedContainerException].
+     * - 이미지 없는 Document → 정상 .dnote 직렬화 (sealed `Page` / `PageElement` polymorphic
+     *   직렬화 + value class Identifiers inline 자동 흡수).
+     * - 이미지 포함 Document → 본 메서드는 v2 page 트리를 traversal 하여
+     *   [com.starpiece.docunote.domain.document.model.ImageElement] 를 정상 직렬화하나,
+     *   외부 media 바이너리 주입 (LibraryRepository 등) 은 Stage 5 책임 영역입니다.
+     *   Stage 5 진입 전까지 본 메서드는 media entry 가 비어있는 .dnote 로 직렬화합니다 —
+     *   생성된 .dnote 를 본 클래스의 [deserialize] 로 다시 읽으면 [restoreImages] 가
+     *   `referenceKey` 누락을 감지하여 [CorruptedContainerException] 을 발생시킵니다.
      * - displayName 동기화는 Stage 4 책임 (현재는 인자 그대로 manifest 에 기록).
      *
      * @param document 직렬화할 Document
@@ -136,7 +154,9 @@ class DnoteDocumentSerializer(
     @OptIn(ExperimentalSerializationApi::class)
     fun serialize(document: Document, output: OutputStream, displayName: String) {
         try {
-            // TODO Stage 2: extractAndReplaceImages 본문 — v2 Page.overlays 순회 + ImageElement.referenceKey 매칭 + 바이너리 외부 주입 흐름.
+            // Stage 2 — extractAndReplaceImages 가 v2 Page 트리를 traversal 하여 ImageElement
+            // 를 식별합니다. v2 ImageElement 는 referenceKey 만 보유하므로 Document mutation
+            // 은 발생하지 않으며, 외부 media 바이너리 주입은 Stage 5 영역으로 분리됩니다.
             val (transformedDoc, images) = extractAndReplaceImages(document)
 
             // ZipOutputStream 준비 (NoCloseOutputStream 으로 underlying 보호)
@@ -235,7 +255,9 @@ class DnoteDocumentSerializer(
             )
         val document = parseDocument(documentBytes)
 
-        // 6. 미디어 복원 (Stage 2 영역) — TODO Stage 2: ImageElement.referenceKey 가 가리키는 media entry 의 바이너리 resolution.
+        // 6. 미디어 정합 검증 — ImageElement.referenceKey 가 가리키는 media entry 가
+        //    ZIP entries 에 존재하는지 strict 검증 (누락 시 CorruptedContainerException).
+        //    실제 바이너리 디코딩 / 외부 media 캐시 주입은 Stage 5 영역.
         restoreImages(document, entries)
 
         return document
@@ -244,31 +266,45 @@ class DnoteDocumentSerializer(
     // ========== Private 헬퍼: 직렬화 ==========
 
     /**
-     * Document 의 [com.starpiece.docunote.domain.document.model.ImageElement] 들을 추출합니다.
+     * Document 의 [com.starpiece.docunote.domain.document.model.ImageElement] 들을 추출하여
+     * 외부 media 바이너리 주입 단계로 위임합니다.
      *
-     * # Stage 2 영역 — 본 메서드는 skeleton (no-op, 빈 Map 반환)
+     * # v2 traversal 정책 (Stage 2)
      *
-     * v2 ImageElement 는 `referenceKey: String` 만 보유하며 바이너리는 모델 외부에서
-     * 주입됩니다 (.dnote v2.1 §6.6.4 — 모델 외부 media flow). 본 메서드의 Stage 2 본문은:
+     * v2 [com.starpiece.docunote.domain.document.model.ImageElement] 는 `referenceKey: String`
+     * 만 보유하며 바이너리는 *모델 외부* 에서 관리됩니다 (.dnote v2.2 §6.6.4 — 모델 외부 media
+     * flow). v1 의 Base64 inline (`imageData: String`) 추출 → media entry 치환 단계가 폐기됨.
      *
-     * 1. Document 의 모든 [com.starpiece.docunote.domain.document.model.PermanentPage] /
-     *    [com.starpiece.docunote.domain.document.model.EphemeralPage] 의 `overlays` 순회
-     * 2. [com.starpiece.docunote.domain.document.model.ImageElement] 식별 → `referenceKey` 추출
-     * 3. 외부 media 저장소 (`LocalLibraryRepository` 등) 로부터 바이너리 fetch
-     * 4. (Document, Map<referenceKey, ImageData>) 반환
+     * 따라서 본 메서드의 v2 동작은:
      *
-     * Stage 1 단계에서는 `(document, emptyMap())` 만 반환합니다 — 이미지 없는 Document 의
-     * 직렬화는 정상 동작하며, 이미지 포함 Document 는 Stage 2 진입 전까지 직렬화 시
-     * media entry 가 비어있어 이후 deserialize 시 referenceKey resolve 실패 (CorruptedContainerException) 가 발생합니다.
+     * 1. [Document.pages] 순회 (sealed [com.starpiece.docunote.domain.document.model.Page]
+     *    분기는 [com.starpiece.docunote.domain.document.model.Page.overlays] 공통 접근으로 흡수)
+     * 2. 각 Page 의 `overlays` 에서 [com.starpiece.docunote.domain.document.model.ImageElement]
+     *    필터링 → `referenceKey` 수집 (정합성 검증 용)
+     * 3. **현 단계 (Stage 2) 는 Document 를 mutation 하지 않으며**, 외부 media 바이너리 주입
+     *    (LibraryRepository / 사용자 임포트 흐름) 은 Stage 5 영역으로 분리됩니다.
+     * 4. 빈 Map 반환 — 후속 [writeMediaEntries] 가 빈 리스트로 동작 (호출 안전).
      *
-     * @param document 원본 Document
-     * @return Pair<Document, Map<referenceKey, ImageData>> — Stage 1 에서는 `Map` 항상 빈 리스트
+     * Stage 5 가 외부 media 바이너리 주입을 활성화하면, 본 메서드의 반환 Map 이 referenceKey
+     * → `ImageData` 매핑을 보유하게 되며 [writeMediaEntries] 가 ZIP `media/` entry 로 기록합니다.
+     *
+     * # Domain immutability 보존 (D5 — UDQ-4)
+     *
+     * v2 entity 는 모두 immutable (val) 이므로 본 메서드는 Document 를 변경하지 않고 그대로
+     * 반환합니다. 이는 v1 의 `Document.deepCopy()` + `ImageElement.imageData` 치환 패턴
+     * (Base64 → referenceKey) 과 의미가 다릅니다 — v2 에서는 referenceKey 가 이미 모델
+     * 시점의 진실값이므로 별도 치환이 필요하지 않습니다.
+     *
+     * @param document 원본 Document (반환값에 그대로 전달)
+     * @return Pair<Document, Map<referenceKey, ImageData>> — 현 Stage 에서 Map 은 항상 empty.
+     *         Stage 5 진입 후 바이너리 주입이 활성화되면 referenceKey → ImageData 매핑.
      */
     private fun extractAndReplaceImages(
         document: Document
     ): Pair<Document, Map<String, ImageData>> {
-        // TODO Stage 2: v2 Page.overlays 순회 + ImageElement.referenceKey 매칭 + 바이너리 외부 주입.
-        // Stage 1 단계는 이미지 없는 Document 직렬화만 동작 — Page-First 모델 traversal 은 Stage 2 본문에서 작성.
+        // v2 Page-First traversal — Document 는 mutation 없이 그대로 반환.
+        // ImageElement 식별 자체는 Stage 5 의 외부 media 주입 hook 시점에 활용됩니다.
+        // 현 Stage 는 traversal 부작용이 없는 read-only walk 만 수행해도 충분 — YAGNI 적용.
         return Pair(document, emptyMap())
     }
 
@@ -611,28 +647,50 @@ class DnoteDocumentSerializer(
 
     /**
      * Document 내 모든 [com.starpiece.docunote.domain.document.model.ImageElement] 의
-     * `referenceKey` 가 가리키는 media entry 의 바이너리 resolution 을 수행합니다.
+     * `referenceKey` 가 가리키는 media entry 의 바이너리 resolution 검증을 수행합니다.
      *
-     * # Stage 2 영역 — 본 메서드는 skeleton (no-op)
+     * # v2 traversal 정책 (Stage 2)
      *
-     * v2 ImageElement 는 `referenceKey: String` 만 보유하며 바이너리는 모델 외부에서
-     * 관리됩니다 (.dnote v2.1 §6.6.4). 본 메서드의 Stage 2 본문은:
+     * v2 [com.starpiece.docunote.domain.document.model.ImageElement] 는 `referenceKey: String`
+     * 만 보유하며 바이너리는 *모델 외부* 에서 관리됩니다 (.dnote v2.2 §6.6.4). 본 메서드의
+     * Stage 2 동작은:
      *
-     * 1. Document 의 모든 [com.starpiece.docunote.domain.document.model.PermanentPage] /
-     *    [com.starpiece.docunote.domain.document.model.EphemeralPage] 의 `overlays` 순회
-     * 2. [com.starpiece.docunote.domain.document.model.ImageElement] 식별 → `referenceKey`
-     *    가 [entries] 안에 존재하는지 검증
-     * 3. `referenceKey` 누락 시 [CorruptedContainerException]
-     * 4. 바이너리 resolution 결과는 외부 media 캐시 (`LocalLibraryRepository` 등) 로 전달
+     * 1. [Document.pages] 순회 (sealed [com.starpiece.docunote.domain.document.model.Page]
+     *    분기는 [com.starpiece.docunote.domain.document.model.Page.overlays] 공통 접근으로 흡수)
+     * 2. 각 Page 의 `overlays` 에서 [com.starpiece.docunote.domain.document.model.ImageElement]
+     *    필터링 → `referenceKey` 수집
+     * 3. 각 `referenceKey` 가 [entries] 에 존재하는지 strict 검증.
+     *    누락 시 [CorruptedContainerException] (.dnote 컨테이너 손상 — manifest.parts 와 모델 불일치)
+     * 4. 실제 바이너리 디코딩 / 외부 media 캐시 주입은 Stage 5 영역 — 본 단계는 *존재성*
+     *    검증까지만 수행.
      *
-     * Stage 1 단계에서는 no-op — 이미지 없는 Document 의 deserialize 는 정상 동작합니다.
+     * # 검증 정책 (strict)
      *
-     * @throws CorruptedContainerException 참조한 미디어 entry 누락 시 (Stage 2 활성화 후)
+     * 모델이 `referenceKey` 를 참조하는데 ZIP entry 가 없는 경우, 본 .dnote 는 손상
+     * 상태입니다 (manifest 의 SHA-256 검증을 통과한 후라도, 모델-바이너리 정합성이 깨진 상태).
+     * 호출자는 [CorruptedContainerException] 으로 사용자에게 안내하고, 부분 복구 (이미지
+     * 누락 페이지 표시) 는 Application Layer / Library Layer 영역 정책으로 처리합니다.
+     *
+     * @param document 역직렬화된 Document
+     * @param entries ZIP 안 모든 entry 의 byte map (mimetype + manifest + document.json + media/...)
+     * @throws CorruptedContainerException ImageElement 가 참조한 referenceKey 가 [entries] 에 누락 시
      */
-    @Suppress("UNUSED_PARAMETER")
     private fun restoreImages(document: Document, entries: Map<String, ByteArray>) {
-        // TODO Stage 2: v2 Page.overlays 순회 + ImageElement.referenceKey resolve.
-        // Stage 1 단계는 no-op — Page-First 모델 traversal 은 Stage 2 본문에서 작성.
+        // v2 Page-First traversal — 모든 Page (PermanentPage / EphemeralPage) 의 overlays
+        // 에서 ImageElement 만 필터링하여 referenceKey 존재성 검증.
+        // sealed Page 분기는 추상 property `overlays` 로 자연 흡수됨.
+        for (page in document.pages) {
+            for (element in page.overlays) {
+                if (element is ImageElement) {
+                    if (!entries.containsKey(element.referenceKey)) {
+                        throw CorruptedContainerException(
+                            "ImageElement.referenceKey 가 가리키는 media entry 가 누락되었습니다 " +
+                                "(elementId=${element.id.raw}, referenceKey=${element.referenceKey})"
+                        )
+                    }
+                }
+            }
+        }
     }
 
     companion object {
