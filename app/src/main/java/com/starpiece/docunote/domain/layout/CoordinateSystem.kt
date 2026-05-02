@@ -17,14 +17,81 @@ package com.starpiece.docunote.domain.layout
  */
 object CoordinateSystem {
 
-    // EMU 상수 정의
-    // 1 inch = 914,400 EMU (표준 정의)
+    // ─────────────────────────────────────────────────────────────────────
+    // EMU 상수 정의 (SSoT — DOCUNOTE-146 Stage 8)
+    //
+    // ISO/IEC 29500 (Office Open XML) EMU 기준값. 본 객체가 코드베이스 전체의
+    // EMU SSoT 이며, 외부 사용처는 `CoordinateSystem.EMU_PER_*` 를 통해서만
+    // 참조하고 직접 magic 리터럴 (914_400 / 360_000 / 36_000 / 12_700) 사용 금지.
+    //
+    // 정책:
+    // - 하드코딩 금지: 직접 magic 사용 시 Code Review 차단
+    // - 단일 변경점: 표준 변경 시 본 위치 1 곳만 수정
+    // - 변경 시 영향: 모든 EMU ↔ 단위 변환 + .dnote 시각 결과 + PDF Export
+    //
+    // 호출처 (DOCUNOTE-146 Stage 7~8 통합 후):
+    // - PageSizePreset.kt — 표준 용지 EMU 산출 (KDoc 산출 공식)
+    // - PageSettings.companion (TextFormat.kt) — EMU_PER_MM 위임 (Stage 8)
+    // - ImageEngineImpl.kt — EMU_PER_INCH 위임 (Stage 7)
+    // - ViewportState.dummy() — EMU_PER_INCH 산출 KDoc (Stage 5)
+    // - LayoutEngineImpl.defaultDpi — DEFAULT_DPI 위임 (Stage 2)
+    // ─────────────────────────────────────────────────────────────────────
+
+    /**
+     * 1 inch = 914,400 EMU (ISO/IEC 29500 표준 정의)
+     *
+     * EMU SSoT 의 기본값. 모든 inch 기반 EMU 산출 (LETTER/LEGAL/A 시리즈 변환 등) 의 SSoT.
+     *
+     * **단위**: EMU/inch
+     */
     const val EMU_PER_INCH: Int = 914_400
 
-    // 1 cm = 360,000 EMU
+    /**
+     * 1 cm = 360,000 EMU
+     *
+     * 미터법 cm 변환의 SSoT. [EMU_PER_MM] 의 부모 (× 10) 이며, [PageSizePreset] 의
+     * mm 기반 표준 (A4/A5/B5) 산출에도 사용된다 (`mm × EMU_PER_CM / 10`).
+     *
+     * **단위**: EMU/cm
+     */
     const val EMU_PER_CM: Int = 360_000
 
-    // 1 point = 12,700 EMU
+    /**
+     * 1 mm = 36,000 EMU = [EMU_PER_CM] / 10
+     *
+     * # 도입 배경 (DOCUNOTE-146 Stage 8)
+     *
+     * 본 const 는 [com.starpiece.docunote.domain.document.model.PageSettings.Companion.EMU_PER_MM]
+     * 가 자체 보유하던 magic 36_000 을 EMU SSoT 로 통합하기 위해 신규 도입되었다.
+     *
+     * Kotlin `const val` 의 컴파일 타임 산술 평가 정책상 `EMU_PER_CM / 10` 표현이
+     * 다른 `const val Int` 정의에 사용 가능하며, 본 const 는 그 산출값을 명시한다.
+     *
+     * # 정책 (단일 변경점)
+     *
+     * - **하드코딩 금지**: `36_000` 또는 `36000` 직접 사용 금지.
+     * - 표준 변경 시 [EMU_PER_CM] 만 수정하면 본 const 도 자동 sync.
+     * - 변경 시 영향: PageSettings UI 마진 mm 표시 + .dnote 직렬화 호환성.
+     *
+     * # 호출처
+     *
+     * - [com.starpiece.docunote.domain.document.model.PageSettings.Companion.EMU_PER_MM] —
+     *   본 const 위임 (DOCUNOTE-146 Stage 8 이관 완료)
+     *
+     * **단위**: EMU/mm
+     *
+     * @see EMU_PER_CM
+     * @see com.starpiece.docunote.domain.document.model.PageSettings.Companion.EMU_PER_MM
+     */
+    const val EMU_PER_MM: Int = EMU_PER_CM / 10
+
+    /**
+     * 1 point = 12,700 EMU (Adobe/DTP 표준 타이포그래피 단위)
+     *
+     * 폰트 크기 / 줄 간격 등 타이포그래피 계산의 SSoT.
+     *
+     * **단위**: EMU/pt
+     */
     const val EMU_PER_PT: Int = 12_700
 
     /**
@@ -42,7 +109,30 @@ object CoordinateSystem {
      */
     const val POINTS_PER_INCH = 72f
 
-    // 기본 DPI (Android 기본값)
+    /**
+     * 기본 DPI (Android `mdpi` bucket 기준값)
+     *
+     * Android `DisplayMetrics.DENSITY_MEDIUM` (= 160) 을 Float 로 표현한 값. EMU 변환 함수의
+     * default DPI 로 사용되며, [DpiConstants.DEFAULT_DENSITY_DPI] 와 동일한 값을 공유한다.
+     *
+     * # DpiConstants 와의 관계 (DOCUNOTE-146 Stage 8)
+     *
+     * - **본 const ([CoordinateSystem.DEFAULT_DPI])**: EMU 변환 함수의 default DPI 의미
+     * - **[DpiConstants.DEFAULT_DENSITY_DPI]**: density × dpi 등식 (`density × 160 = dpi`) 의 분모 의미
+     *
+     * 두 const 는 동일 값 (160f) 을 공유하지만 의미 분담이 다르며, [DpiConstants.DEFAULT_DENSITY_DPI]
+     * 가 본 const 를 직접 재export 함으로써 SSoT 단일 진실을 보장한다 (한쪽 변경 시 자동 동기화).
+     *
+     * # 정책 (단일 변경점)
+     *
+     * - **하드코딩 금지**: `160f` 또는 `160.0f` 직접 사용 금지. 본 const 또는 [DpiConstants] 헬퍼 사용.
+     * - 변경 시 영향: 모든 EMU 변환 default + density 등식 + `LayoutEngineImpl.defaultDpi` +
+     *   화면 / 썸네일 / PDF Export 시각 결과 (단, PDF 는 `PDF_DPI = 72f` 별도).
+     *
+     * **단위**: dpi (dots per inch)
+     *
+     * @see DpiConstants.DEFAULT_DENSITY_DPI
+     */
     const val DEFAULT_DPI: Float = 160f
 
 

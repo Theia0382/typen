@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.application.manager.DocumentManager
@@ -174,7 +175,8 @@ fun EditorScreen(
     // ContentResolver는 Context에서 획득, DPI는 DisplayMetrics에서 계산
     val context = LocalContext.current
     val imageViewModel = remember(editorDependencies) {
-        val dpi = context.resources.displayMetrics.density * 160f
+        // DOCUNOTE-146 Stage 7: DpiConstants.densityToDpi SSoT 위임
+        val dpi = DpiConstants.densityToDpi(context.resources.displayMetrics.density)
         com.starpiece.docunote.application.viewmodel.ImageViewModel(
             imageEngine = editorDependencies.imageEngine,
             textEditorEngine = editorDependencies.textEditorEngine,
@@ -293,8 +295,9 @@ fun EditorScreen(
 
     // DOCUNOTE-118 Stage 4 Step 1: totalPages 동기화 + setContentBounds 초기화
     // 실제 디바이스 DPI (렌더링과 동일한 DPI 사용)
+    // DOCUNOTE-146 Stage 7: DpiConstants.densityToDpi SSoT 위임
     val screenDensity = LocalDensity.current.density
-    val deviceDpi = screenDensity * 160f
+    val deviceDpi = DpiConstants.densityToDpi(screenDensity)
 
     // renderVersion 변경 = 레이아웃 재계산 완료 → 페이지 수 업데이트 + 콘텐츠 경계 설정
     LaunchedEffect(renderingState.renderVersion) {

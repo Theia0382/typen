@@ -3,6 +3,7 @@ package com.starpiece.docunote.data.export
 import android.content.Context
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.PositionCalculator
@@ -97,13 +98,12 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * stack.pipeline.renderDocumentOnly(canvas, document, stack.layoutEngine::getParagraphBounds)
  * ```
  *
- * # 후속 이슈 (DOCUNOTE-146)
+ * # SSoT 통합 이력 (DOCUNOTE-146 Stage 7)
  *
- * 본 팩토리의 SSoT 는 PDF 격리 스택 내부에 한정. Layout Module 전반의 25+ 종 하드코딩
- * (특히 `screenDensity × 160f` 9 곳 분산) 은 별도 후속 이슈 DOCUNOTE-146 에서
- * `DpiConstants` 신규 + `PositionCalculatorImpl.getDPI()` SSoT 참조 등으로 통합됩니다.
- * [DEFAULT_DENSITY_DPI] 는 DOCUNOTE-146 에서 `DpiConstants.DEFAULT_DENSITY_DPI` 로 이관
- * 예정입니다.
+ * 이전에는 본 팩토리에 임시 `DEFAULT_DENSITY_DPI = 160f` const 가 존재했으나 (DOCUNOTE-99
+ * Stage 8 PDF 격리 SSoT 시점), DOCUNOTE-146 Stage 7 에서 [DpiConstants.DEFAULT_DENSITY_DPI] /
+ * [DpiConstants.dpiToDensity] 로 이관 완료되었습니다. Layout Module 전반의 DPI 등식 9 곳 분산
+ * 하드코딩도 [DpiConstants] SSoT 로 통합되었습니다.
  *
  * @property context Application [Context] (PositionCalculator 의존성)
  * @property logger Domain [Logger] ([PositionCalculatorImpl] 의존성)
@@ -133,28 +133,12 @@ class PdfRenderingStackFactory(
          * - [LayoutEngineImpl] / [HandwritingRenderer] / [ShapeRenderer] /
          *   [ImageRenderer] 의 dpi 파라미터
          * - [PositionCalculatorImpl] 의 `screenDensity` 역산 derive
-         *   (`targetDPI / DEFAULT_DENSITY_DPI`)
+         *   ([DpiConstants.dpiToDensity] 사용)
          */
         const val PDF_DPI: Float = 72f
 
-        /**
-         * `PositionCalculatorImpl.getDPI() = screenDensity × 160f` 등식의 분모.
-         *
-         * Android `DisplayMetrics.density` 정의 (`density × 160 = densityDpi`) 에서 유래한
-         * 등식 상수. 본 팩토리는 [PDF_DPI] 로부터 가상 `screenDensity` 를 역산하기 위해 사용합니다
-         * (`virtualScreenDensity = PDF_DPI / DEFAULT_DENSITY_DPI = 0.45f`). 그 결과
-         * `PositionCalculator.getDPI() = 0.45 × 160 = 72f` 가 [PDF_DPI] 와 자연 정합되어
-         * PaintPool DPI 와 일치합니다.
-         *
-         * # 임시 위치 (DOCUNOTE-146 이관 예정)
-         *
-         * 본 상수는 코드베이스 9 곳에 분산 하드코딩된 등식 (`density × 160f`) 의 일부입니다.
-         * Layout Module SSoT 통합 이슈 (DOCUNOTE-146) 에서
-         * `DpiConstants.DEFAULT_DENSITY_DPI` 또는 `CoordinateSystem.DEFAULT_DPI` 재사용으로
-         * 이관될 예정. 본 이슈 (DOCUNOTE-99) 는 PDF 격리 SSoT 에 집중하므로 임시로 본 위치에
-         * 둡니다.
-         */
-        private const val DEFAULT_DENSITY_DPI: Float = 160f
+        // DOCUNOTE-146 Stage 7: 임시 const `DEFAULT_DENSITY_DPI = 160f` 제거.
+        // [DpiConstants.DEFAULT_DENSITY_DPI] / [DpiConstants.dpiToDensity] 직접 참조로 SSoT 통합.
     }
 
     /**
@@ -176,7 +160,8 @@ class PdfRenderingStackFactory(
     ): PdfRenderingStack {
         // === SSoT (DOCUNOTE-99 Stage 8, D1 Option B-4): PDF 경로의 모든 DPI 는 본 변수에서 파생 ===
         val targetDPI: Float = PDF_DPI                                       // 72f — 진실의 단일 공급원
-        val virtualScreenDensity: Float = targetDPI / DEFAULT_DENSITY_DPI    // 0.45f (= 72 / 160)
+        // DOCUNOTE-146 Stage 7: DpiConstants.dpiToDensity SSoT 위임 (등식 분모 단일화)
+        val virtualScreenDensity: Float = DpiConstants.dpiToDensity(targetDPI)  // 0.45f (= 72 / 160)
         // virtualScreenDensity 는 PositionCalculatorImpl.getDPI() 의 등식
         // (`screenDensity × 160 = DPI`) 을 역산하여, getDPI() 가 targetDPI 와 일치하도록 한다.
         // 결과: 모든 컴포넌트 (PaintPool / RenderingPipeline.actualDPI / BackgroundRenderer.actualDPI)

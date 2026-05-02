@@ -159,4 +159,66 @@ class BackgroundRendererTest : BaseTest() {
 
         assertThat(sectionCountAfter).isEqualTo(sectionCountBefore)
     }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // DOCUNOTE-146 Stage 6: companion const SSoT 값 검증
+    //
+    // 이 테스트들은 색상/치수 const 가 의도된 값을 유지하는지 검증한다.
+    // 외부 (RenderingPipeline fallback) 가 본 const 를 참조하므로,
+    // 값 변경 시 양쪽 모두 자동 반영됨이 SSoT 정책의 핵심이다.
+    // ─────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun `companion const - SHADOW_COLOR_HEX is grey CCCCCC`() {
+        assertThat(BackgroundRenderer.SHADOW_COLOR_HEX).isEqualTo("#CCCCCC")
+    }
+
+    @Test
+    fun `companion const - BORDER_COLOR_HEX is grey DDDDDD`() {
+        assertThat(BackgroundRenderer.BORDER_COLOR_HEX).isEqualTo("#DDDDDD")
+    }
+
+    @Test
+    fun `companion const - PAGE_NUMBER_COLOR_HEX is grey AAAAAA`() {
+        assertThat(BackgroundRenderer.PAGE_NUMBER_COLOR_HEX).isEqualTo("#AAAAAA")
+    }
+
+    @Test
+    fun `companion const - SHADOW_OFFSET_PX is 4f`() {
+        assertThat(BackgroundRenderer.SHADOW_OFFSET_PX).isEqualTo(4f)
+    }
+
+    @Test
+    fun `companion const - PAGE_NUMBER_PADDING_PX is 8f`() {
+        assertThat(BackgroundRenderer.PAGE_NUMBER_PADDING_PX).isEqualTo(8f)
+    }
+
+    @Test
+    fun `companion const - PAGE_NUMBER_TEXT_SIZE_PX is 24f`() {
+        assertThat(BackgroundRenderer.PAGE_NUMBER_TEXT_SIZE_PX).isEqualTo(24f)
+    }
+
+    @Test
+    fun `companion const - BORDER_STROKE_WIDTH_PX is 1f`() {
+        assertThat(BackgroundRenderer.BORDER_STROKE_WIDTH_PX).isEqualTo(1f)
+    }
+
+    @Test
+    fun `companion const - colors are parseable by Color parseColor`() {
+        // SSoT 색상 const 는 Android Color.parseColor 로 모두 유효하게 파싱되어야 함
+        // (RenderingPipeline / BackgroundRenderer 양쪽이 parseColor 로 동일 사용)
+        val shadowColor = android.graphics.Color.parseColor(BackgroundRenderer.SHADOW_COLOR_HEX)
+        val borderColor = android.graphics.Color.parseColor(BackgroundRenderer.BORDER_COLOR_HEX)
+        val pageNumberColor = android.graphics.Color.parseColor(BackgroundRenderer.PAGE_NUMBER_COLOR_HEX)
+
+        // 회색 계열이므로 RGB 동일 채널 (회색조 검증)
+        assertThat(android.graphics.Color.red(shadowColor)).isEqualTo(android.graphics.Color.green(shadowColor))
+        assertThat(android.graphics.Color.green(shadowColor)).isEqualTo(android.graphics.Color.blue(shadowColor))
+
+        assertThat(android.graphics.Color.red(borderColor)).isEqualTo(android.graphics.Color.green(borderColor))
+        assertThat(android.graphics.Color.green(borderColor)).isEqualTo(android.graphics.Color.blue(borderColor))
+
+        assertThat(android.graphics.Color.red(pageNumberColor)).isEqualTo(android.graphics.Color.green(pageNumberColor))
+        assertThat(android.graphics.Color.green(pageNumberColor)).isEqualTo(android.graphics.Color.blue(pageNumberColor))
+    }
 }

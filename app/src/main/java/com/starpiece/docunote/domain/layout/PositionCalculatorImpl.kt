@@ -48,8 +48,10 @@ class PositionCalculatorImpl(
 
     // 화면 크기 (클램핑용)
     // MVP: 고정값 사용, Phase 2에서 동적으로 변경
-    private var screenWidth: Float = 2560f  // 일반적인 태블릿 가로 해상도
-    private var screenHeight: Float = 1600f // 일반적인 태블릿 세로 해상도
+    // DOCUNOTE-146 Stage 8: 표준 태블릿 fallback 해상도 (2560 × 1600 px) 를 [Companion]
+    // const 로 분리하여 단일 변경점 보장. UI Module 이 [setScreenSize] 로 실제 값 주입.
+    private var screenWidth: Float = DEFAULT_SCREEN_WIDTH_PX
+    private var screenHeight: Float = DEFAULT_SCREEN_HEIGHT_PX
 
 
     /**
@@ -70,10 +72,17 @@ class PositionCalculatorImpl(
      *
      * 렌더링 시 EMU → 픽셀 변환에 사용됩니다.
      *
-     * @return 화면 DPI (screenDensity × 160)
+     * **DOCUNOTE-146 Stage 2**:
+     * - `PositionCalculator` 인터페이스 시그니처로 격상 (DIP 강화, cast 4 곳 제거)
+     * - 본문 등식을 `DpiConstants.densityToDpi(screenDensity)` 로 통합 (DPI 등식 SSoT)
+     *
+     * @return 화면 DPI (`DpiConstants.densityToDpi(screenDensity)` = `screenDensity × 160`)
+     *
+     * @see DpiConstants.densityToDpi
+     * @see PositionCalculator.getDPI
      */
-    fun getDPI(): Float {
-        return screenDensity * 160f
+    override fun getDPI(): Float {
+        return DpiConstants.densityToDpi(screenDensity)
     }
 
 
@@ -1881,5 +1890,65 @@ class PositionCalculatorImpl(
             x_EMU = emuX,
             y_EMU = emuY
         )
+    }
+
+    companion object {
+        // ─────────────────────────────────────────────────────────────────────
+        // 화면 크기 fallback SSoT (DOCUNOTE-146 Stage 8)
+        //
+        // PositionCalculatorImpl 의 [screenWidth] / [screenHeight] 는 UI Module 이
+        // [setScreenSize] 로 실제 디바이스 화면 크기를 주입하기 전까지 사용되는
+        // 안전 기본값이다. 본 const 는 그 fallback 의 SSoT 위치이며, 표준 태블릿
+        // 가로 해상도 (2560 × 1600 px) 를 표현한다.
+        //
+        // **시각 영향**: fallback 값은 hit test / 좌표 변환의 클램핑 상한에만
+        // 사용되며, 실제 좌표 변환 결과 (EMU ↔ pixel) 에 영향을 주지 않으므로
+        // 본 값 변경 시 시각 회귀 없음. 단, hit test 클램핑 상한이 변경되어
+        // 화면 외 좌표 처리 동작이 변할 수 있음.
+        //
+        // **하드코딩 금지**: `2560f` / `1600f` 직접 사용 금지. 본 const 참조.
+        // ─────────────────────────────────────────────────────────────────────
+
+        /**
+         * Fallback 화면 너비 (px) — 일반적인 태블릿 가로 해상도 (2560 px).
+         *
+         * UI Module 이 [setScreenSize] 로 실제 값 주입하기 전까지 사용되는 안전 기본값.
+         *
+         * # 정책 (단일 변경점)
+         *
+         * - 표준 태블릿 fallback 해상도 변경 시 본 const 1 곳만 수정.
+         * - **하드코딩 금지**: `2560f` 직접 사용 시 Code Review 차단.
+         *
+         * # 호출처
+         *
+         * - [PositionCalculatorImpl.screenWidth] init 값
+         *
+         * **단위**: px
+         *
+         * @see DEFAULT_SCREEN_HEIGHT_PX
+         * @see setScreenSize
+         */
+        const val DEFAULT_SCREEN_WIDTH_PX: Float = 2560f
+
+        /**
+         * Fallback 화면 높이 (px) — 일반적인 태블릿 세로 해상도 (1600 px).
+         *
+         * UI Module 이 [setScreenSize] 로 실제 값 주입하기 전까지 사용되는 안전 기본값.
+         *
+         * # 정책 (단일 변경점)
+         *
+         * - 표준 태블릿 fallback 해상도 변경 시 본 const 1 곳만 수정.
+         * - **하드코딩 금지**: `1600f` 직접 사용 시 Code Review 차단.
+         *
+         * # 호출처
+         *
+         * - [PositionCalculatorImpl.screenHeight] init 값
+         *
+         * **단위**: px
+         *
+         * @see DEFAULT_SCREEN_WIDTH_PX
+         * @see setScreenSize
+         */
+        const val DEFAULT_SCREEN_HEIGHT_PX: Float = 1600f
     }
 }

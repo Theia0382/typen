@@ -7,7 +7,6 @@ import android.util.Log
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PositionCalculator
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.model.PageInfo
 
 /**
@@ -43,21 +42,102 @@ class BackgroundRenderer(
 ) {
     companion object {
         private const val TAG = "BackgroundRenderer"
+
+        // ─────────────────────────────────────────────────────────────────────
+        // 페이지 배경 렌더링 SSoT (DOCUNOTE-146 Stage 6 도입, Stage 8 KDoc 보강)
+        //
+        // BackgroundRenderer 본문과 외부 (RenderingPipeline 의 fallback 로직 등)
+        // 에서 동일한 시각 결과를 보장하기 위한 단일 진실 공급원.
+        //
+        // # 정책
+        //
+        // - **하드코딩 금지**: 직접 hex 리터럴 ("#CCCCCC" 등) / magic number (4f, 8f 등)
+        //   사용 시 Code Review 차단. 본 const 를 통해서만 참조.
+        // - **단일 변경점**: 색상 / 치수 변경 시 본 companion 1 곳만 수정.
+        // - **변경 시 영향**: 화면 (Editor) 페이지 배경 + 썸네일 (Library) 배경 +
+        //   PDF Export 페이지 배경 시각 결과 모두 영향.
+        //
+        // # 호출처
+        //
+        // - [BackgroundRenderer] 본문 (Paint 초기화 / 렌더링)
+        // - [com.starpiece.docunote.presentation.rendering.RenderingPipeline] fallback 분기
+        //   (SHADOW_COLOR_HEX / BORDER_COLOR_HEX 참조)
+        // ─────────────────────────────────────────────────────────────────────
+
+        /**
+         * 페이지 그림자 오프셋 (px)
+         *
+         * 페이지 카드 시각적 부유 효과를 위한 그림자 위치 오프셋.
+         * Material Design elevation 4dp 와 유사한 시각 거리.
+         */
+        const val SHADOW_OFFSET_PX = 4f
+
+        /**
+         * 페이지 번호 padding (px)
+         *
+         * 페이지 하단 여백 안쪽에서 페이지 번호 텍스트가 띄워지는 거리.
+         */
+        const val PAGE_NUMBER_PADDING_PX = 8f
+
+        /**
+         * 페이지 번호 textSize (px)
+         */
+        const val PAGE_NUMBER_TEXT_SIZE_PX = 24f
+
+        /**
+         * 페이지 테두리 stroke 두께 (px)
+         */
+        const val BORDER_STROKE_WIDTH_PX = 1f
+
+        /**
+         * 페이지 그림자 색상 (hex)
+         *
+         * # DRY 정책 (DOCUNOTE-146 Stage 6)
+         *
+         * 본 색상은 `RenderingPipeline` fallback 로직에서도 사용된다.
+         * 외부 사용처는 본 const 를 참조하며, 직접 hex 리터럴 (`"#CCCCCC"`) 사용 금지.
+         *
+         * @see RenderingPipeline.renderPageBackground (fallback 분기)
+         */
+        const val SHADOW_COLOR_HEX = "#CCCCCC"
+
+        /**
+         * 페이지 테두리 색상 (hex)
+         *
+         * # DRY 정책 (DOCUNOTE-146 Stage 6)
+         *
+         * 본 색상은 `RenderingPipeline` fallback 로직에서도 사용된다.
+         * 외부 사용처는 본 const 를 참조하며, 직접 hex 리터럴 (`"#DDDDDD"`) 사용 금지.
+         *
+         * @see RenderingPipeline.renderPageBackground (fallback 분기)
+         */
+        const val BORDER_COLOR_HEX = "#DDDDDD"
+
+        /**
+         * 페이지 번호 색상 (hex)
+         *
+         * 본 색상은 현재 BackgroundRenderer 내부에서만 사용. 외부 위임 시 본 const 참조.
+         */
+        const val PAGE_NUMBER_COLOR_HEX = "#AAAAAA"
     }
 
     /**
      * 실제 화면 DPI
+     *
+     * DOCUNOTE-146 Stage 2: `PositionCalculator.getDPI()` 인터페이스 활용.
+     * cast 패턴 제거 (DIP 충실). default implementation 이 fallback 보장.
      */
     private val actualDPI: Float by lazy {
-        (positionCalculator as? PositionCalculatorImpl)?.getDPI()
-            ?: CoordinateSystem.DEFAULT_DPI
+        positionCalculator.getDPI()
     }
 
     /**
      * 그림자 Paint (캐싱)
+     *
+     * DOCUNOTE-146 Stage 6: 색상 SSoT (`SHADOW_COLOR_HEX`) 사용.
      */
     private val shadowPaint = Paint().apply {
-        color = Color.parseColor("#CCCCCC")
+        color = Color.parseColor(SHADOW_COLOR_HEX)
         style = Paint.Style.FILL
     }
 
@@ -71,21 +151,24 @@ class BackgroundRenderer(
 
     /**
      * 테두리 Paint (캐싱)
+     *
+     * DOCUNOTE-146 Stage 6: 색상/stroke SSoT (`BORDER_COLOR_HEX`, `BORDER_STROKE_WIDTH_PX`) 사용.
      */
     private val borderPaint = Paint().apply {
-        color = Color.parseColor("#DDDDDD")
+        color = Color.parseColor(BORDER_COLOR_HEX)
         style = Paint.Style.STROKE
-        strokeWidth = 1f
+        strokeWidth = BORDER_STROKE_WIDTH_PX
     }
 
     /**
      * 페이지 번호 텍스트 Paint (캐싱)
      *
      * DOCUNOTE-115 Stage 6: 각 페이지 하단에 페이지 번호 표시용
+     * DOCUNOTE-146 Stage 6: 색상/textSize SSoT (`PAGE_NUMBER_COLOR_HEX`, `PAGE_NUMBER_TEXT_SIZE_PX`) 사용.
      */
     private val pageNumberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#AAAAAA")
-        textSize = 24f
+        color = Color.parseColor(PAGE_NUMBER_COLOR_HEX)
+        textSize = PAGE_NUMBER_TEXT_SIZE_PX
         textAlign = Paint.Align.CENTER
     }
 
@@ -113,7 +196,7 @@ class BackgroundRenderer(
 
         val pageWidthPx = CoordinateSystem.emuToPixel(pageWidthEMU, actualDPI)
         val pageLeft = 0f
-        val shadowOffset = 4f
+        val shadowOffset = SHADOW_OFFSET_PX
         val totalPageCount = pages.last().pageNumber
 
         for (page in pages) {
@@ -150,7 +233,8 @@ class BackgroundRenderer(
             // 4. 페이지 번호 표시 (페이지 하단 중앙, 여백 영역)
             val pageNumberText = "${page.pageNumber} / $totalPageCount"
             val bottomMarginPx = pageTopPx + pageHeightPx
-            val pageNumberY = bottomMarginPx - 8f  // 하단 여백 안쪽 8px 위
+            // DOCUNOTE-146 Stage 6: PAGE_NUMBER_PADDING_PX (하단 여백 안쪽 거리, px)
+            val pageNumberY = bottomMarginPx - PAGE_NUMBER_PADDING_PX
             val pageNumberX = pageLeft + pageWidthPx / 2f
             canvas.drawText(pageNumberText, pageNumberX, pageNumberY, pageNumberPaint)
         }
@@ -182,7 +266,7 @@ class BackgroundRenderer(
         // 용지 시작 위치 (MVP: 왼쪽 정렬)
         val pageLeft = 0f
         val pageTop = 0f
-        val shadowOffset = 4f
+        val shadowOffset = SHADOW_OFFSET_PX
 
         // 1. 그림자 렌더링
         canvas.drawRect(

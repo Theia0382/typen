@@ -54,15 +54,19 @@ import com.starpiece.docunote.presentation.rendering.TextRenderer
  * ```
  *
  * @property textRenderer 텍스트 폭 측정용 렌더러 (Phase 1.5+)
+ * @property defaultDpi 기본 DPI (DOCUNOTE-146 Stage 2 — `CoordinateSystem.DEFAULT_DPI` 위임).
+ *                      이전 (DOCUNOTE-99 이전) 에는 `160f` 직접 하드코딩 + DPI 등식 SSoT 우회.
+ *                      Stage 2 에서 SSoT 위임으로 정정되어 본 const 변경 시 자동 sync 보장.
  * @property lineBreaker 줄 바꿈 계산기 (DOCUNOTE-115, nullable: 미제공 시 1줄 가정)
  *
  * @see LayoutEngine
  * @see CoordinateSystem
+ * @see CoordinateSystem.DEFAULT_DPI
  * @see RectEMU
  */
 class LayoutEngineImpl(
     private val textRenderer: TextRenderer? = null,
-    private val defaultDpi: Float = 160f,
+    private val defaultDpi: Float = CoordinateSystem.DEFAULT_DPI,    // DOCUNOTE-146 Stage 2: 160f 하드코딩 제거 → SSoT 위임
     private val lineBreaker: ILineBreaker? = null
 ) : LayoutEngine {
 
@@ -804,7 +808,8 @@ class LayoutEngineImpl(
                 widthEMU = widthEMU
             )
         }
-        val baselineOffset = (height * 0.8).toInt()
+        // DOCUNOTE-146 Stage 7 (UDQ-2): magic 0.8 을 LayoutConstants.BASELINE_OFFSET_RATIO 로 위임
+        val baselineOffset = (height * LayoutConstants.BASELINE_OFFSET_RATIO).toInt()
         return ParagraphLineLayout(
             paragraphId = paragraph.id,
             lines = listOf(

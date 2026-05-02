@@ -5,6 +5,7 @@ import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.findElementIndex
 import com.starpiece.docunote.domain.document.model.iterateElements
+import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 
 /**
@@ -35,9 +36,11 @@ class ImageEngineImpl(
         dpi: Float
     ): ImageElement {
         // 1. EMU 크기 계산
-        // EMU = pixel / dpi * 914400
-        val widthEMU = (originalWidth.toDouble() / dpi * 914400.0).toInt()
-        val heightEMU = (originalHeight.toDouble() / dpi * 914400.0).toInt()
+        // EMU = pixel / dpi * EMU_PER_INCH
+        // DOCUNOTE-146 Stage 7: 914400 magic 을 CoordinateSystem.EMU_PER_INCH SSoT 로 위임
+        val emuPerInch = CoordinateSystem.EMU_PER_INCH.toDouble()
+        val widthEMU = (originalWidth.toDouble() / dpi * emuPerInch).toInt()
+        val heightEMU = (originalHeight.toDouble() / dpi * emuPerInch).toInt()
 
         // 2. ImageElement 생성
         val imageElement = ImageElement(

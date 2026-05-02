@@ -423,4 +423,89 @@ class ViewportStateTest : BaseTest() {
         assertEquals(0f, state.offsetY, 0.001f)
         assertFalse(state.hasTransform())
     }
+
+    // ========================================================================
+    // dummy() companion 헬퍼 테스트 (DOCUNOTE-146 Stage 5, D6)
+    // ========================================================================
+
+    /**
+     * **VS-D6-1**: `dummy(160f)` 가 10 inch × 15 inch EMU placeholder viewport 를 생성
+     *
+     * Planning §3.5.1 — `9_144_000f` (10 inch) × `13_716_000f` (15 inch) EMU.
+     * `CoordinateSystem.EMU_PER_INCH * 10` / `* 15` 로 산출.
+     */
+    @Test
+    fun `dummy with default dpi creates 10x15 inch EMU placeholder`() {
+        // When
+        val state = ViewportState.dummy(160f)
+
+        // Then
+        assertEquals(0f, state.viewport.left, 0.001f)
+        assertEquals(0f, state.viewport.top, 0.001f)
+        assertEquals(9_144_000f, state.viewport.right, 0.001f)    // 10 inch × 914,400 EMU/inch
+        assertEquals(13_716_000f, state.viewport.bottom, 0.001f)  // 15 inch × 914,400 EMU/inch
+        assertEquals(160f, state.dpi, 0.001f)
+    }
+
+    /**
+     * **VS-D6-2**: 기본 인자 (`DpiConstants.DEFAULT_DENSITY_DPI` = 160f) 로 호출 가능
+     *
+     * 인자 생략 시 SSoT (`DpiConstants.DEFAULT_DENSITY_DPI`) 가 적용되어야 함.
+     */
+    @Test
+    fun `dummy with no args uses DpiConstants_DEFAULT_DENSITY_DPI`() {
+        // When
+        val state = ViewportState.dummy()
+
+        // Then - DpiConstants.DEFAULT_DENSITY_DPI = 160f
+        assertEquals(DpiConstants.DEFAULT_DENSITY_DPI, state.dpi, 0.001f)
+        assertEquals(160f, state.dpi, 0.001f)  // double-check literal
+    }
+
+    /**
+     * **VS-D6-3**: 다양한 DPI 값으로 dummy 생성 — viewport rect 는 동일, dpi 만 다름
+     */
+    @Test
+    fun `dummy with various dpi values produces same viewport rect`() {
+        val dpis = listOf(72f, 160f, 240f, 320f, 480f, 640f)
+
+        dpis.forEach { dpi ->
+            val state = ViewportState.dummy(dpi)
+            assertEquals("dpi $dpi", dpi, state.dpi, 0.001f)
+            // viewport rect 는 모든 dpi 에서 동일
+            assertEquals(9_144_000f, state.viewport.right, 0.001f)
+            assertEquals(13_716_000f, state.viewport.bottom, 0.001f)
+        }
+    }
+
+    /**
+     * **VS-D6-4**: dummy 가 생성한 ViewportState 는 `init` 검증 (`!viewport.isEmpty()`) 통과
+     *
+     * Planning §3.5.1 — `hitTest` placeholder 의 핵심 요구사항: empty 가 아닐 것.
+     */
+    @Test
+    fun `dummy result passes init validation - non-empty viewport`() {
+        // When
+        val state = ViewportState.dummy(160f)
+
+        // Then - viewport 가 비어있지 않아야 (right > left, bottom > top)
+        assertTrue("viewport.right > left", state.viewport.right > state.viewport.left)
+        assertTrue("viewport.bottom > top", state.viewport.bottom > state.viewport.top)
+        assertFalse("viewport must not be empty", state.viewport.isEmpty())
+    }
+
+    /**
+     * **VS-D6-5**: dummy 생성 ViewportState 는 transform 미적용 (scale=1, offset=0)
+     */
+    @Test
+    fun `dummy creates state without transform`() {
+        // When
+        val state = ViewportState.dummy(160f)
+
+        // Then
+        assertEquals(TransformState.DEFAULT_SCALE, state.scale, 0.001f)
+        assertEquals(0f, state.offsetX, 0.001f)
+        assertEquals(0f, state.offsetY, 0.001f)
+        assertFalse(state.hasTransform())
+    }
 }

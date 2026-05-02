@@ -5,7 +5,6 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.util.Log
 import com.starpiece.docunote.domain.editor.model.Selection
-import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.document.model.Run
 
@@ -148,9 +147,9 @@ class SelectionRenderer(
             return RectF(0f, 0f, 0f, 0f)  // 빈 사각형 반환
         }
 
-        // 2. actualDPI 가져오기 (PositionCalculator에서)
-        val actualDPI = (positionCalculator as? com.starpiece.docunote.domain.layout.PositionCalculatorImpl)?.getDPI()
-            ?: CoordinateSystem.DEFAULT_DPI
+        // 2. actualDPI 가져오기 (PositionCalculator 인터페이스 getDPI() — DOCUNOTE-146 Stage 2)
+        // cast 패턴 제거 (DIP 충실). default impl 이 fallback 보장.
+        val actualDPI = positionCalculator.getDPI()
 
         // 3. 선택 시작 X 좌표 계산 (Paragraph 시작점부터 누적)
         val startX = calculateParagraphOffsetX(selection.paragraph, selection.startOffset, actualDPI)

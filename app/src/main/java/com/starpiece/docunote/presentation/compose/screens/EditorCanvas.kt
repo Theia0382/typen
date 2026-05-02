@@ -56,8 +56,8 @@ import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuItem
 import com.starpiece.docunote.domain.layout.ViewportState
-import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
@@ -183,7 +183,8 @@ fun EditorCanvas(
     // Stage 51: PaintPool 생성 (ComposingTextLayer와 Document TextLayer의 SSoT)
     // DOCUNOTE-142 Stage 3: FontResolver 를 Koin 에서 주입 (앱 내장 폰트 + fallback chain)
     val context = LocalContext.current
-    val dpi = remember { context.resources.displayMetrics.density * 160f }
+    // DOCUNOTE-146 Stage 7: DpiConstants.densityToDpi SSoT 위임
+    val dpi = remember { DpiConstants.densityToDpi(context.resources.displayMetrics.density) }
     val fontResolver = org.koin.compose.koinInject<com.starpiece.docunote.presentation.layout.FontResolver>()
     val paintPool = remember(dpi, fontResolver) {
         com.starpiece.docunote.presentation.layout.PaintPool(dpi, fontResolver)
@@ -241,16 +242,15 @@ fun EditorCanvas(
     }
 
     // DOCUNOTE-112 DRY: ViewportState 캐싱 (여러 콜백에서 동일한 임시 객체 반복 생성 방지)
-    // PositionCalculator에서 실제 DPI를 조회하되, 불가능하면 160f 폴백
+    // DOCUNOTE-146 Stage 2: PositionCalculator.getDPI() 인터페이스 활용 (cast + magic 동시 제거)
+    // default impl 이 fallback 보장 — 별도 `?: 160f` 불필요.
+    // DOCUNOTE-146 Stage 5 (D6): ViewportState.dummy(dpi) companion 헬퍼로 magic 9144000f / 13716000f 제거
+    //   → hitTest placeholder 의도 명시 + SSoT 단일 변경점 정책 준수.
     val viewportDpi = remember(editorDependencies.positionCalculator) {
-        (editorDependencies.positionCalculator as? PositionCalculatorImpl)?.getDPI() ?: 160f
+        editorDependencies.positionCalculator.getDPI()
     }
     val cachedViewportState = remember(viewportDpi) {
-        val tempRect = com.starpiece.docunote.domain.layout.model.Rectangle2D(0f, 0f, 9144000f, 13716000f)
-        ViewportState(
-            viewport = tempRect,
-            dpi = viewportDpi
-        )
+        ViewportState.dummy(viewportDpi)
     }
 
     // Stage 28: Density 계산 (픽셀 → DP 변환용)

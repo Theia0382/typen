@@ -46,6 +46,41 @@ import com.starpiece.docunote.domain.layout.model.*
  */
 interface PositionCalculator {
 
+    /**
+     * 화면 DPI 반환
+     *
+     * EMU → 픽셀 변환에 사용되는 DPI 값을 반환합니다.
+     * 본 메서드는 DOCUNOTE-146 Stage 2 에서 인터페이스 시그니처로 추가되어
+     * `(positionCalculator as? PositionCalculatorImpl)?.getDPI()` cast 패턴을
+     * 제거하고 DIP (Dependency Inversion Principle) 를 충실히 준수합니다.
+     *
+     * # 호출 위치 (DIP 충실 후)
+     *
+     * - `presentation/rendering/BackgroundRenderer.kt` — 배경 렌더링 DPI
+     * - `presentation/rendering/RenderingPipeline.kt` — 통합 렌더링 DPI
+     * - `presentation/rendering/SelectionRenderer.kt` — 선택 영역 DPI
+     * - `presentation/compose/screens/EditorCanvas.kt` — Canvas DPI
+     *
+     * # 구현체별 의미
+     *
+     * - [com.starpiece.docunote.domain.layout.PositionCalculatorImpl] —
+     *   `DpiConstants.densityToDpi(screenDensity)` 반환 (디바이스 실제 DPI)
+     * - 테스트 mock/fake — default implementation 사용 (`CoordinateSystem.DEFAULT_DPI`, 160f)
+     *   를 통해 override 없이도 컴파일 통과 (UDQ-3 default impl 정책)
+     *
+     * # 캐싱 정책
+     *
+     * 본 값은 구현체에 따라 캐시될 수 있습니다. 일반적으로 `setScreenSize` 등으로
+     * viewport 가 변경되어도 자동 갱신되지 않을 수 있으니, 동적 DPI 가 필요한 경우
+     * 호출자가 명시적으로 재조회해야 합니다.
+     *
+     * @return 화면 DPI (일반적으로 72~800 범위)
+     *
+     * @see DpiConstants.densityToDpi
+     * @see CoordinateSystem.DEFAULT_DPI
+     */
+    fun getDPI(): Float = CoordinateSystem.DEFAULT_DPI    // Default implementation (UDQ-3)
+
 
     /**
      * 화면 픽셀 좌표를 문서 EMU 좌표로 변환

@@ -13,6 +13,7 @@ import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.handwriting.StrokeEngineImpl
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.image.ImageEngineImpl
+import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.PositionCalculator
@@ -512,7 +513,8 @@ val viewModelModule = module {
         scoped { (document: Document) ->
             val context = androidContext()
             val screenDensity = context.resources.displayMetrics.density
-            val dpi = screenDensity * 160f
+            // DOCUNOTE-146 Stage 7: DpiConstants.densityToDpi SSoT 위임
+            val dpi = DpiConstants.densityToDpi(screenDensity)
             val densityDpi = context.resources.displayMetrics.densityDpi.toFloat()
 
             // 의존성 생성 (명확한 순서)
@@ -677,7 +679,8 @@ val viewModelModule = module {
             imageEngine = deps.imageEngine,
             textEditorEngine = deps.textEditorEngine,
             contentResolver = context.contentResolver,
-            dpi = context.resources.displayMetrics.density * 160f
+            // DOCUNOTE-146 Stage 7: DpiConstants.densityToDpi SSoT 위임
+            dpi = DpiConstants.densityToDpi(context.resources.displayMetrics.density)
         )
     }
 

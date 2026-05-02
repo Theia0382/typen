@@ -6,17 +6,25 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 /**
- * PageSizePreset 회귀 테스트 (DOCUNOTE-99 Stage 1, D12 옵션 B)
+ * PageSizePreset 회귀 테스트 (DOCUNOTE-99 Stage 1 + DOCUNOTE-146 Stage 4)
  *
  * 검증 범위:
- * - **PSP-1**: PageSizePreset.A4 / A5 EMU 보정 (ISO 216 정확값)
- * - **PSP-2**: B5 / LETTER / LEGAL 은 본 이슈 범위 외 — 기존 EMU 보존 (영향 없음)
+ * - **PSP-1** (DOCUNOTE-99): A4 / A5 EMU 보정 (ISO 216 정확값)
+ * - **PSP-2** (DOCUNOTE-146 Stage 4): B5 / LETTER / LEGAL EMU 보정 (ISO 216 / ANSI A 정확값)
  * - **PSP-3**: PageSizePreset.fromDimensions() 정상 동작 회귀
+ * - **PSP-4** (DOCUNOTE-146 Stage 4): 보정 전 EMU 호환성 (CUSTOM fallback)
  *
  * 보정 근거:
- * - 1 mm = 36,000 EMU
- * - A4: 210mm × 297mm = 7,560,000 × 10,692,000 EMU
- * - A5: 148mm × 210mm = 5,328,000 × 7,560,000 EMU
+ * - 1 mm = 36,000 EMU (CoordinateSystem.EMU_PER_CM / 10)
+ * - 1 inch = 914,400 EMU (CoordinateSystem.EMU_PER_INCH)
+ *
+ * | Preset  | 정확값 EMU                 | 산출 |
+ * |---------|----------------------------|------|
+ * | A4      | 7,560,000 × 10,692,000     | 210 × 297 mm |
+ * | A5      | 5,328,000 × 7,560,000      | 148 × 210 mm |
+ * | B5      | 6,336,000 × 9,000,000      | 176 × 250 mm |
+ * | LETTER  | 7,772,400 × 10,058,400     | 8.5 × 11 inch |
+ * | LEGAL   | 7,772,400 × 12,801,600     | 8.5 × 14 inch |
  *
  * @see PageSizePreset
  */
@@ -60,7 +68,7 @@ class PageSizePresetRegressionTest : BaseTest() {
         )
         assertNotEquals(
             "PSP-1: A4.heightEMU must NOT be legacy 16,838,000",
-            16_838_000,
+            11_906_000,
             PageSizePreset.A4.heightEMU
         )
         assertNotEquals(
@@ -88,28 +96,131 @@ class PageSizePresetRegressionTest : BaseTest() {
     }
 
     /**
-     * **PSP-2**: B5 / LETTER / LEGAL 은 본 이슈 범위 외 — 기존 EMU 그대로 보존
+     * **PSP-2** (DOCUNOTE-146 Stage 4): B5 EMU 가 ISO 216 정확값 (176 × 250 mm)
      *
-     * 후속 이슈에서 보정 예정 (Planning §3.2.1 표).
+     * 산출: 176 mm × 36,000 EMU/mm = 6,336,000 EMU / 250 mm × 36,000 EMU/mm = 9,000,000 EMU
      */
     @Test
-    fun `PSP-2 B5 EMU unchanged by DOCUNOTE-99 Stage 1`() {
-        assertEquals(9_842_000, PageSizePreset.B5.widthEMU)
-        assertEquals(13_919_000, PageSizePreset.B5.heightEMU)
+    fun `PSP-2 B5 has corrected ISO 216 EMU`() {
+        assertEquals(
+            "PSP-2: B5 widthEMU must be 6,336,000 (176mm × 36,000 EMU/mm)",
+            6_336_000,
+            PageSizePreset.B5.widthEMU
+        )
+        assertEquals(
+            "PSP-2: B5 heightEMU must be 9,000,000 (250mm × 36,000 EMU/mm)",
+            9_000_000,
+            PageSizePreset.B5.heightEMU
+        )
+
+        // mm 표시값은 변경 없음
+        assertEquals("PSP-2: B5 widthMM remains 176f", 176f, PageSizePreset.B5.widthMM)
+        assertEquals("PSP-2: B5 heightMM remains 250f", 250f, PageSizePreset.B5.heightMM)
     }
 
+    /**
+     * **PSP-2** (DOCUNOTE-146 Stage 4): LETTER EMU 가 ANSI A 정확값 (8.5 × 11 inch)
+     *
+     * 산출: 8.5 inch × 914,400 EMU/inch = 7,772,400 EMU / 11 inch × 914,400 EMU/inch = 10,058,400 EMU
+     */
     @Test
-    fun `PSP-2 LETTER EMU unchanged by DOCUNOTE-99 Stage 1`() {
-        assertEquals(10_972_800, PageSizePreset.LETTER.widthEMU)
-        assertEquals(14_198_400, PageSizePreset.LETTER.heightEMU)
+    fun `PSP-2 LETTER has corrected ANSI A EMU`() {
+        assertEquals(
+            "PSP-2: LETTER widthEMU must be 7,772,400 (8.5in × 914,400 EMU/in)",
+            7_772_400,
+            PageSizePreset.LETTER.widthEMU
+        )
+        assertEquals(
+            "PSP-2: LETTER heightEMU must be 10,058,400 (11in × 914,400 EMU/in)",
+            10_058_400,
+            PageSizePreset.LETTER.heightEMU
+        )
+
+        // mm 표시값은 변경 없음 (8.5in × 25.4mm/in = 215.9mm, 11in × 25.4mm/in = 279.4mm)
+        assertEquals("PSP-2: LETTER widthMM remains 215.9f", 215.9f, PageSizePreset.LETTER.widthMM)
+        assertEquals("PSP-2: LETTER heightMM remains 279.4f", 279.4f, PageSizePreset.LETTER.heightMM)
     }
 
+    /**
+     * **PSP-2** (DOCUNOTE-146 Stage 4): LEGAL EMU 가 정확값 (8.5 × 14 inch)
+     *
+     * 산출: 8.5 inch × 914,400 EMU/inch = 7,772,400 EMU / 14 inch × 914,400 EMU/inch = 12,801,600 EMU
+     */
     @Test
-    fun `PSP-2 LEGAL EMU unchanged by DOCUNOTE-99 Stage 1`() {
-        assertEquals(10_972_800, PageSizePreset.LEGAL.widthEMU)
-        assertEquals(18_288_000, PageSizePreset.LEGAL.heightEMU)
+    fun `PSP-2 LEGAL has corrected EMU`() {
+        assertEquals(
+            "PSP-2: LEGAL widthEMU must be 7,772,400 (8.5in × 914,400 EMU/in)",
+            7_772_400,
+            PageSizePreset.LEGAL.widthEMU
+        )
+        assertEquals(
+            "PSP-2: LEGAL heightEMU must be 12,801,600 (14in × 914,400 EMU/in)",
+            12_801_600,
+            PageSizePreset.LEGAL.heightEMU
+        )
+
+        // mm 표시값은 변경 없음 (14in × 25.4mm/in = 355.6mm)
+        assertEquals("PSP-2: LEGAL widthMM remains 215.9f", 215.9f, PageSizePreset.LEGAL.widthMM)
+        assertEquals("PSP-2: LEGAL heightMM remains 355.6f", 355.6f, PageSizePreset.LEGAL.heightMM)
     }
 
+    /**
+     * **PSP-2 보강** (DOCUNOTE-146 Stage 4): B5 / LETTER / LEGAL 이 보정 전 (legacy) EMU 와 다름을 확인
+     */
+    @Test
+    fun `PSP-2 B5 LETTER LEGAL must NOT use legacy pre-correction EMU`() {
+        // B5 보정 전: 9,842,000 × 13,919,000
+        assertNotEquals(
+            "PSP-2: B5.widthEMU must NOT be legacy 9,842,000",
+            9_842_000,
+            PageSizePreset.B5.widthEMU
+        )
+        assertNotEquals(
+            "PSP-2: B5.heightEMU must NOT be legacy 13,919,000",
+            13_919_000,
+            PageSizePreset.B5.heightEMU
+        )
+
+        // LETTER 보정 전: 10,972,800 × 14,198,400
+        assertNotEquals(
+            "PSP-2: LETTER.widthEMU must NOT be legacy 10,972,800",
+            10_972_800,
+            PageSizePreset.LETTER.widthEMU
+        )
+        assertNotEquals(
+            "PSP-2: LETTER.heightEMU must NOT be legacy 14,198,400",
+            14_198_400,
+            PageSizePreset.LETTER.heightEMU
+        )
+
+        // LEGAL 보정 전: 10,972,800 × 18,288,000
+        assertNotEquals(
+            "PSP-2: LEGAL.widthEMU must NOT be legacy 10,972,800",
+            10_972_800,
+            PageSizePreset.LEGAL.widthEMU
+        )
+        assertNotEquals(
+            "PSP-2: LEGAL.heightEMU must NOT be legacy 18,288,000",
+            18_288_000,
+            PageSizePreset.LEGAL.heightEMU
+        )
+    }
+
+    /**
+     * **PSP-2 정합성** (DOCUNOTE-146 Stage 4): LETTER / LEGAL 의 width 가 동일 (둘 다 8.5 inch)
+     */
+    @Test
+    fun `PSP-2 LETTER and LEGAL share 8_5 inch width per ANSI A`() {
+        assertEquals(
+            "PSP-2: LETTER.widthEMU must equal LEGAL.widthEMU (both 8.5 inch)",
+            PageSizePreset.LETTER.widthEMU,
+            PageSizePreset.LEGAL.widthEMU
+        )
+    }
+
+    /**
+     * **PSP-2 정합성** (DOCUNOTE-146 Stage 4): CUSTOM 은 0 placeholder 유지
+     */
     @Test
     fun `PSP-2 CUSTOM remains zero placeholder`() {
         assertEquals(0, PageSizePreset.CUSTOM.widthEMU)
@@ -143,6 +254,45 @@ class PageSizePresetRegressionTest : BaseTest() {
     }
 
     /**
+     * **PSP-3** (DOCUNOTE-146 Stage 4): fromDimensions() 가 보정된 B5 EMU 를 정상 매칭
+     */
+    @Test
+    fun `PSP-3 fromDimensions matches corrected B5 EMU`() {
+        val matched = PageSizePreset.fromDimensions(6_336_000, 9_000_000)
+        assertEquals(
+            "PSP-3: fromDimensions(6,336,000, 9,000,000) must match B5",
+            PageSizePreset.B5,
+            matched
+        )
+    }
+
+    /**
+     * **PSP-3** (DOCUNOTE-146 Stage 4): fromDimensions() 가 보정된 LETTER EMU 를 정상 매칭
+     */
+    @Test
+    fun `PSP-3 fromDimensions matches corrected LETTER EMU`() {
+        val matched = PageSizePreset.fromDimensions(7_772_400, 10_058_400)
+        assertEquals(
+            "PSP-3: fromDimensions(7,772,400, 10,058,400) must match LETTER",
+            PageSizePreset.LETTER,
+            matched
+        )
+    }
+
+    /**
+     * **PSP-3** (DOCUNOTE-146 Stage 4): fromDimensions() 가 보정된 LEGAL EMU 를 정상 매칭
+     */
+    @Test
+    fun `PSP-3 fromDimensions matches corrected LEGAL EMU`() {
+        val matched = PageSizePreset.fromDimensions(7_772_400, 12_801_600)
+        assertEquals(
+            "PSP-3: fromDimensions(7,772,400, 12,801,600) must match LEGAL",
+            PageSizePreset.LEGAL,
+            matched
+        )
+    }
+
+    /**
      * **PSP-3 호환성**: 기존 .dnote 의 legacy EMU (11,906,000) 는 더 이상 A4 로 매칭되지 않고
      * CUSTOM 으로 분류된다.
      *
@@ -169,6 +319,66 @@ class PageSizePresetRegressionTest : BaseTest() {
         assertEquals(
             "PSP-3: A4 landscape (swap) must match A4",
             PageSizePreset.A4,
+            matched
+        )
+    }
+
+    /**
+     * **PSP-3 회귀** (DOCUNOTE-146 Stage 4): LETTER Landscape (swap) 매칭 정상 동작
+     */
+    @Test
+    fun `PSP-3 fromDimensions matches LETTER in landscape (swap)`() {
+        val matched = PageSizePreset.fromDimensions(10_058_400, 7_772_400)
+        assertEquals(
+            "PSP-3: LETTER landscape (swap) must match LETTER",
+            PageSizePreset.LETTER,
+            matched
+        )
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // PSP-4: 보정 전 EMU 호환성 (DOCUNOTE-146 Stage 4)
+    //
+    // 시나리오: Stage 4 보정 전에 만들어진 .dnote 가 보정 후 코드에서 로딩되는 경우
+    // - PageSettings.pageWidth/pageHeight 는 Int 그대로 복원됨 (시각 영향 없음)
+    // - fromDimensions() 호출 시 보정 전 EMU 는 CUSTOM 으로 fallback
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * **PSP-4** (DOCUNOTE-146 Stage 4): 보정 전 B5 EMU 는 CUSTOM 으로 fallback
+     */
+    @Test
+    fun `PSP-4 fromDimensions returns CUSTOM for legacy B5 EMU`() {
+        val matched = PageSizePreset.fromDimensions(9_842_000, 13_919_000)
+        assertEquals(
+            "PSP-4: legacy B5 EMU (9,842,000 × 13,919,000) falls to CUSTOM",
+            PageSizePreset.CUSTOM,
+            matched
+        )
+    }
+
+    /**
+     * **PSP-4** (DOCUNOTE-146 Stage 4): 보정 전 LETTER EMU 는 CUSTOM 으로 fallback
+     */
+    @Test
+    fun `PSP-4 fromDimensions returns CUSTOM for legacy LETTER EMU`() {
+        val matched = PageSizePreset.fromDimensions(10_972_800, 14_198_400)
+        assertEquals(
+            "PSP-4: legacy LETTER EMU (10,972,800 × 14,198,400) falls to CUSTOM",
+            PageSizePreset.CUSTOM,
+            matched
+        )
+    }
+
+    /**
+     * **PSP-4** (DOCUNOTE-146 Stage 4): 보정 전 LEGAL EMU 는 CUSTOM 으로 fallback
+     */
+    @Test
+    fun `PSP-4 fromDimensions returns CUSTOM for legacy LEGAL EMU`() {
+        val matched = PageSizePreset.fromDimensions(10_972_800, 18_288_000)
+        assertEquals(
+            "PSP-4: legacy LEGAL EMU (10,972,800 × 18,288,000) falls to CUSTOM",
+            PageSizePreset.CUSTOM,
             matched
         )
     }

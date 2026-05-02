@@ -23,6 +23,78 @@ import com.starpiece.docunote.presentation.util.PerformanceMonitor
 import com.starpiece.docunote.presentation.compose.selection.SelectionState
 import com.starpiece.docunote.presentation.compose.selection.SelectionHandleCalculator
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Selection 시각 SSoT (DOCUNOTE-146 Stage 11, D14 + D14 부분 결정)
+//
+// Selection (단일 / 다중 Range highlight + handle bar / teardrop) 의 시각 표현을
+// 단일 진실 공급원으로 응집.
+//
+// # Theme 무관 일정 표시 (사용자 명시 결정 — D14 부분)
+//
+// 사용자 인용:
+// "UI Interactive 요소인 것은 맞는데 나타나는 위치가 다른 UI Compose 영역보다
+//  Renderer 영역에 더 가까워. Compose Theme에 관계없이 일정하게 나타나는 게 맞아."
+//
+// → MaterialTheme.colorScheme 미참조. file-private val 로 응집하여 Theme 무관
+//   일정 시각 표시 보장. Renderer 영역 (BackgroundRenderer.companion 등) 과 동일
+//   정책 라인 (D13 일관성).
+//
+// # UDQ-4 사용자 결정 (Compose Density 자연 위치)
+//
+// dp 단위 정의는 file-private val 로 응집하고, 실제 px 변환은 호출 시점
+// `with(density) { ...dp.toPx() }` 패턴 그대로 유지. Compose Density 객체가
+// 함수 단위 의존성이므로 file-private 위치가 자연스럽다.
+//
+// # 정책
+//
+// - **하드코딩 금지**: 직접 Color / dp 리터럴 사용 시 Code Review 차단
+// - **단일 변경점**: Selection 디자인 변경 시 본 file-private val 1 곳만 수정
+// - **Theme 미참조**: 다크 모드 무관 일정 시각 (사용자 결정 — D14 부분)
+//
+// # 호출처
+//
+// - [SelectionLayer] drawBehind (Range / MultiRange highlight 색상)
+// - [DrawScope.drawSelectionHandles] (handle bar 너비 / teardrop 직경 / handle 색상)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Selection 영역 highlight 색상 (반투명 파란색).
+ *
+ * 단일 Range 및 다중 Range selection 영역에 동일 색상 사용 (DRY).
+ *
+ * - hex: #33B5E5 (light blue)
+ * - alpha: 0x66 (40% opacity)
+ *
+ * Theme 미참조 (D14 부분 사용자 결정 — Compose Theme 무관 일정 표시).
+ */
+private val SELECTION_HIGHLIGHT_COLOR = Color(0x6633B5E5)
+
+/**
+ * Selection handle 색상 (Material Blue 500).
+ *
+ * Theme 미참조 (D14 부분 사용자 결정 — Compose Theme 무관 일정 표시).
+ *
+ * - hex: #2196F3 (Material Blue 500)
+ * - alpha: 0xFF (불투명)
+ */
+private val SELECTION_HANDLE_COLOR = Color(0xFF2196F3)
+
+/**
+ * Selection handle 세로 바 너비 (dp).
+ *
+ * 선택 영역 좌/우 끝에 그려지는 세로 바의 굵기.
+ * 호출 시점에 `with(density) { ...dp.toPx() }` 로 px 변환.
+ */
+private val SELECTION_HANDLE_BAR_WIDTH_DP = 2.dp
+
+/**
+ * Selection handle 물방울 (teardrop) 직경 (dp).
+ *
+ * 세로 바 하단에 연결되는 원형 핸들의 직경.
+ * 호출 시점에 `with(density) { ...dp.toPx() }` 로 px 변환.
+ */
+private val SELECTION_HANDLE_DIAMETER_DP = 24.dp
+
 /**
  * SelectionLayer Composable - 선택 영역 하이라이트 렌더링 레이어
  *
@@ -99,8 +171,9 @@ fun SelectionLayer(
                             contentBounds.right, contentBounds.bottom
                         )
 
+                        // DOCUNOTE-146 Stage 11 (D14): Selection highlight 색상 SSoT 사용.
                         drawRect(
-                            color = Color(0x6633B5E5),  // 반투명 파란색 (#33B5E5, alpha=0.4)
+                            color = SELECTION_HIGHLIGHT_COLOR,
                             topLeft = Offset(screenLeft, screenTop),
                             size = Size(
                                 screenRight - screenLeft,
@@ -130,8 +203,9 @@ fun SelectionLayer(
                                 contentBounds.right, contentBounds.bottom
                             )
 
+                            // DOCUNOTE-146 Stage 11 (D14): Selection highlight 색상 SSoT 사용 (DRY).
                             drawRect(
-                                color = Color(0x6633B5E5),  // 반투명 파란색 (#33B5E5, alpha=0.4)
+                                color = SELECTION_HIGHLIGHT_COLOR,
                                 topLeft = Offset(screenLeft, screenTop),
                                 size = Size(
                                     screenRight - screenLeft,
@@ -219,12 +293,14 @@ private fun DrawScope.drawSelectionHandles(
     transformState: TransformState
 ) {
     // 핸들 디자인 파라미터
-    val barWidthPx = with(density) { 2.dp.toPx() }  // 세로 바 너비: 2dp
-    val teardropDiameterPx = with(density) { 24.dp.toPx() }  // 물방울 직경: 24dp
-    val teardropRadiusPx = teardropDiameterPx / 2f  // 물방울 반지름: 12dp
+    // DOCUNOTE-146 Stage 11 (D14 + UDQ-4): Selection handle 시각 SSoT 사용.
+    // dp ↔ px 변환은 호출 시점 with(density) { ... } 패턴 그대로 유지.
+    val barWidthPx = with(density) { SELECTION_HANDLE_BAR_WIDTH_DP.toPx() }
+    val teardropDiameterPx = with(density) { SELECTION_HANDLE_DIAMETER_DP.toPx() }
+    val teardropRadiusPx = teardropDiameterPx / 2f  // 물방울 반지름: 직경의 1/2
 
-    // 핸들 색상: Material Blue 500 (#2196F3)
-    val handleColor = Color(0xFF2196F3)
+    // 핸들 색상: D14 부분 결정 — Theme 무관 일정 표시
+    val handleColor = SELECTION_HANDLE_COLOR
 
     // Stage 7: 시작/끝 핸들 각각의 bounds 계산 (다중 Paragraph 지원)
     // DOCUNOTE-101 Stage 21: bounds는 Content 좌표 (Screen 변환 필요)

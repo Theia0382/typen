@@ -566,4 +566,42 @@ class CoordinateSystemTest : BaseTest() {
         // Then: 0 EMU 반환 (경고 없음)
         assertThat(emu).isEqualTo(0)
     }
+
+    // ========================================================================
+    // DOCUNOTE-146 Stage 8: EMU_PER_MM 신규 const 검증
+    // ========================================================================
+
+    @Test
+    fun `EMU_PER_MM should equal EMU_PER_CM divided by 10`() {
+        // Given/When: EMU SSoT 자기 일관성
+        val expected = CoordinateSystem.EMU_PER_CM / 10
+
+        // Then: 정확값 = 36,000 EMU
+        assertThat(CoordinateSystem.EMU_PER_MM).isEqualTo(expected)
+        assertThat(CoordinateSystem.EMU_PER_MM).isEqualTo(36_000)
+    }
+
+    @Test
+    fun `EMU_PER_MM should match ISO IEC 29500 1mm definition`() {
+        // Given: ISO/IEC 29500 표준 (1 inch = 914,400 EMU = 25.4 mm)
+        // When: 1 mm = 1/25.4 inch = 914,400 / 25.4 EMU
+        val isoExpected = (CoordinateSystem.EMU_PER_INCH / 25.4f).toInt()
+
+        // Then: 36_000 EMU 정확값 (반올림 차이 ±1 허용)
+        val diff = abs(CoordinateSystem.EMU_PER_MM - isoExpected)
+        assertThat(diff).isAtMost(1)
+    }
+
+    @Test
+    fun `PageSettings EMU_PER_MM should delegate to CoordinateSystem EMU_PER_MM`() {
+        // DOCUNOTE-146 Stage 8: PageSettings.companion.EMU_PER_MM 위임 검증
+        // SSoT 통합으로 두 값은 항상 동일해야 함
+
+        // Given/When: 두 SSoT 위치
+        val pageSettingsValue = com.starpiece.docunote.domain.document.model.PageSettings.EMU_PER_MM
+        val coordinateSystemValue = CoordinateSystem.EMU_PER_MM
+
+        // Then: 정확히 동일
+        assertThat(pageSettingsValue).isEqualTo(coordinateSystemValue)
+    }
 }

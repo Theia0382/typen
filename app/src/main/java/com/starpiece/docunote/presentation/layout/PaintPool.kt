@@ -315,6 +315,12 @@ class PaintPool(
      * Typeface를 제외한 모든 속성을 설정합니다.
      * Paint 재사용 시 이전 상태가 남아있을 수 있으므로 모든 속성을 명시적으로 설정.
      *
+     * # half-point 단위 정책 (DOCUNOTE-146 Stage 10, D11)
+     *
+     * `fontSize` 의 half-point → point 변환은 [TextFormat.getFontSizeInPoints] 에서
+     * 단일 진실 공급원으로 응집. PaintPool 은 본 SSoT 를 직접 호출하여 DRY 충족.
+     * 직접 산술 (`format.fontSize / 2.0f`) 사용 금지 — Code Review 차단.
+     *
      * @param paint 설정할 Paint
      * @param format 텍스트 서식
      * @param typeface 설정할 Typeface
@@ -324,7 +330,10 @@ class PaintPool(
         paint.typeface = typeface
 
         // 폰트 크기 설정
-        val fontSizeInPoints = format.fontSize / 2.0f
+        // DOCUNOTE-146 Stage 10 (D11): TextFormat 도메인 SSoT 직접 활용 — DRY 위반 제거.
+        // half-point 단위 정책 (`fontSize / 2.0f`) 은 TextFormat.getFontSizeInPoints() 에서
+        // 단일 진실 공급원으로 응집. 변경 시 TextFormat 1 곳만 수정.
+        val fontSizeInPoints = format.getFontSizeInPoints()
         // dpi 필드 직접 사용 (getDPI() 호출 불필요)
         paint.textSize = fontSizeInPoints * (dpi / CoordinateSystem.POINTS_PER_INCH)
 
