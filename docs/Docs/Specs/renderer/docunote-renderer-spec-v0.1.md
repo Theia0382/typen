@@ -10,7 +10,7 @@
 | Editor | design-architect (Claude) |
 | Scope | Renderer 시각화 동작 (단일 `renderPage` entry point / 합성 순서 / sub-renderer 분배 / 매체별 처리 / 좌표 변환 / 캐싱) |
 | Related Issues | DOCUNOTE-144 |
-| Related Specs | [Domain Model v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2), [LayoutEngine v0.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.1), [Editor v0.1](/Docs/Specs/editor/docunote-editor-spec-v0.1) |
+| Related Specs | [Domain Model v0.3](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.3), [LayoutEngine v0.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.1), [Editor v0.1](/Docs/Specs/editor/docunote-editor-spec-v0.1) |
 
 ---
 
@@ -18,11 +18,11 @@
 
 ### 1.1 목적
 
-Docunote 의 **Renderer 시각화 동작**을 정의합니다. 본 명세는 [Domain Model v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2) 의 정적 구조와 [LayoutEngine v0.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.1) 의 layout 결과 위에서 Renderer 가 책임지는 동작 — 매체 무관 단일 `renderPage` entry point, Page 단위 합성 순서, sub-renderer 분배 (Text / Stroke / Shape / Image / Background), 매체별 처리 (Screen / PDF / Thumbnail), EMU ↔ pixel/point 변환, 캐싱 — 을 다룹니다.
+Docunote 의 **Renderer 시각화 동작**을 정의합니다. 본 명세는 [Domain Model v0.3](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.3) 의 정적 구조와 [LayoutEngine v0.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.1) 의 layout 결과 위에서 Renderer 가 책임지는 동작 — 매체 무관 단일 `renderPage` entry point, Page 단위 합성 순서, sub-renderer 분배 (Text / Stroke / Shape / Image / Background), 매체별 처리 (Screen / PDF / Thumbnail), EMU ↔ pixel/point 변환, 캐싱 — 을 다룹니다.
 
 본 명세는 Renderer 의 시그니처 / 합성 알고리즘에 한정합니다. 다음은 별도 명세 영역입니다 (§14 참조).
 
-- Domain Model 정적 구조 (클래스 / invariant) — [Domain Model v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2)
+- Domain Model 정적 구조 (클래스 / invariant) — [Domain Model v0.3](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.3)
 - LayoutEngine 동적 알고리즘 (Layout / Reflow / Promotion atomicity / Hit Test / 캐싱) — [LayoutEngine v0.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.1)
 - Editor 사용자 입력 → 모델 변경 — [Editor v0.1](/Docs/Specs/editor/docunote-editor-spec-v0.1)
 - `.dnote` 직렬화 형식
@@ -60,7 +60,7 @@ Renderer 는 Domain Model + LayoutEngine 의 결과 위에서 다음 시각화 �
 
 본 명세는 다음 세 spec 의 정의를 1차 참조합니다. 본 명세 안에서 세 spec 의 정의를 재명세하지 않으며, 시그니처와 결과 cache 만 사용합니다.
 
-- [Domain Model v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2) — `Document`, `Page` (sealed: `PermanentPage` / `EphemeralPage`), `TextFlow`, `FlowRange`, `Paragraph`, `Run`, `PageElement` (sealed: `StrokeElement` / `ShapeElement` / `ImageElement`), `PageSettings`, `RectEMU`, `PointEMU` 정의
+- [Domain Model v0.3](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.3) — `Document`, `Page` (sealed: `PermanentPage` / `EphemeralPage`), `TextFlow`, `FlowRange`, `Paragraph`, `Run`, `PageElement` (sealed: `StrokeElement` / `ShapeElement` / `ImageElement`), `PageSettings`, `RectEMU`, `PointEMU` 정의
 - [LayoutEngine v0.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.1) — `LayoutEngine.computeContentArea`, `LayoutEngine.getLineLayout`, `ParagraphLineLayout`, `ITextMeasurement` 시그니처 및 캐시 의미
 - [Editor v0.1](/Docs/Specs/editor/docunote-editor-spec-v0.1) — cursor / selection 의 Domain 식별자 표현 (Renderer 가 Editor 의 cursor / selection 시각화를 담당하므로 식별자 → RectEMU 매핑은 LayoutEngine `resolveCaretPosition` / `resolveSelectionBounds` 로 위임)
 
@@ -83,7 +83,7 @@ Renderer 자체는 매체별 DPI 만 보유합니다. EMU 변환 상수는 Domai
 
 ### 2.1 Domain Model 입력
 
-Renderer 는 [Domain Model v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2) 의 다음 클래스를 입력으로 받습니다.
+Renderer 는 [Domain Model v0.3](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.3) 의 다음 클래스를 입력으로 받습니다.
 
 - `Document` — `renderDocument` 의 최상위 입력
 - `Page` (sealed: `PermanentPage` / `EphemeralPage`) — `renderPage` 의 입력
@@ -223,7 +223,7 @@ fun renderPage(canvas: Canvas, document: Document, page: Page, mediaContext: Ren
 
 `buildMediaMatrix` 는 §8 의 EMU → 매체 단위 변환을 반환합니다. `renderPageElement` 는 element type 에 따라 §5 의 sub-renderer 로 분배됩니다.
 
-`Document.findParentPermanentPage(pageId: PageId): PermanentPage?` 는 Domain Model v0.2 의 helper API 입니다. EphemeralPage 의 부모 lookup 은 Document.pages sequence 를 거꾸로 순회하며 가장 가까운 PermanentPage 를 반환합니다.
+`Document.findParentPermanentPage(pageId: PageId): PermanentPage?` 는 Domain Model v0.3 의 helper API 입니다. EphemeralPage 의 부모 lookup 은 Document.pages sequence 를 거꾸로 순회하며 가장 가까운 PermanentPage 를 반환합니다.
 
 ---
 
@@ -295,7 +295,7 @@ fun renderTextFlow(
 
 EphemeralPage 는 부모 PermanentPage 의 `flow.paragraphs[flowRange.startParaIndex, flowRange.endParaIndex)` 만 표시합니다. EphemeralPage 의 contentArea 좌표 원점은 자기 자신의 좌상단 (0, 0) 이며, 부모 PermanentPage 의 좌표와 무관합니다.
 
-LayoutEngine 의 `getLineLayout` 은 paragraph 단위 cache (paragraphId × contentWidthEmu key, [LayoutEngine v0.1 §10.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.1)) 이므로, EphemeralPage 의 `pageSettings` 가 부모 PermanentPage 의 사본 (Domain Model v0.2 의 I-EP2) 인 한 동일 cache key 로 hit 합니다. 결과 layout 은 EphemeralPage 의 contentArea 안에 그대로 적용됩니다.
+LayoutEngine 의 `getLineLayout` 은 paragraph 단위 cache (paragraphId × contentWidthEmu key, [LayoutEngine v0.1 §10.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.1)) 이므로, EphemeralPage 의 `pageSettings` 가 부모 PermanentPage 의 사본 (Domain Model v0.3 의 I-EP2) 인 한 동일 cache key 로 hit 합니다. 결과 layout 은 EphemeralPage 의 contentArea 안에 그대로 적용됩니다.
 
 알고리즘은 §4.2.1 의 `renderTextFlow` 와 동일합니다. 차이는 `paragraphs` 인자가 `parent.flow.paragraphs.subList(flowRange.startParaIndex, flowRange.endParaIndex)` 로 전달되고, `paraIndexBase` 가 `flowRange.startParaIndex` 인 점만 다릅니다. 좌표 변환 트릭은 사용하지 않습니다 — LayoutEngine 이 산출한 paragraph 별 line layout 을 EphemeralPage 의 contentArea 상단부터 누적 배치합니다.
 
@@ -329,7 +329,7 @@ fun renderPageElement(canvas: Canvas, element: PageElement, mediaContext: Render
 
 - 작은 zOrder = 아래, 큰 zOrder = 위 (ascending sort 후 list 앞쪽이 먼저 그려져 아래에 위치)
 - 같은 zOrder 의 안정 tiebreaker: list 순서 (Kotlin `sortedBy` 가 stable sort)
-- EphemeralPage 의 overlays 는 항상 emptyList (Domain Model v0.2 의 I-EP1) 이므로 EphemeralPage 의 overlay 합성 결과는 항상 empty
+- EphemeralPage 의 overlays 는 항상 emptyList (Domain Model v0.3 의 I-EP1) 이므로 EphemeralPage 의 overlay 합성 결과는 항상 empty
 
 ---
 
@@ -382,7 +382,7 @@ fun renderParagraph(
 
 `paintPool.getOrCreate(format, mediaContext)` 은 §9.1 의 Paint 풀링 정책을 따릅니다. `emuToMedia(emu, mediaContext)` 는 §8 의 변환 함수입니다.
 
-**Italic 처리**: `TextFormat.italic = true` 이고 폰트가 native italic 미보유 시 `paint.textSkewX = -0.25f` (fake italic). 본 정책은 Domain Model v0.2 의 폰트 SSoT 정의에 따릅니다.
+**Italic 처리**: `TextFormat.italic = true` 이고 폰트가 native italic 미보유 시 `paint.textSkewX = -0.25f` (fake italic). 본 정책은 Domain Model v0.3 의 폰트 SSoT 정의에 따릅니다.
 
 **Color 처리**: `TextFormat.color` 를 `paint.color` 에 적용. 색공간은 sRGB.
 
@@ -436,7 +436,7 @@ fun render(canvas: Canvas, element: ShapeElement, mediaContext: RenderMediaConte
         ShapeKind.Arrow      -> drawArrow(canvas, mediaBounds, element.style, mediaContext)
 ```
 
-도형 종류 (`ShapeKind`) 의 정의는 [Domain Model v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2) 영역.
+도형 종류 (`ShapeKind`) 의 정의는 [Domain Model v0.3](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.3) 영역.
 
 ### 5.4 ImageRenderer
 
@@ -453,7 +453,7 @@ fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaConte
 
 `bitmapCache.getOrLoad(referenceKey)` 는 §9.3 의 정책을 따릅니다. `referenceKey` 의 의미와 `.dnote` `media/` 디렉터리 구조는 [.dnote v1.1](/Docs/Specs/dnote/dnote-format-spec-v1.1) 영역.
 
-회전 / crop 등의 변형은 `ImageElement` 의 추가 필드 (Domain Model v0.2 정의) 를 `buildBitmapMatrix` 에서 처리합니다.
+회전 / crop 등의 변형은 `ImageElement` 의 추가 필드 (Domain Model v0.3 정의) 를 `buildBitmapMatrix` 에서 처리합니다.
 
 ### 5.5 BackgroundRenderer
 
@@ -597,7 +597,7 @@ Phase 미정. PSNR / SSIM 기반 시각 회귀 자동화는 본 명세 범위 �
 
 ### 8.1 변환 공식
 
-매체별 단위 변환의 SSoT 는 `domain/layout/CoordinateSystem` 입니다 (Domain Model v0.2 정의). Renderer 는 변환 상수를 직접 정의하지 않고 `CoordinateSystem` 을 호출합니다.
+매체별 단위 변환의 SSoT 는 `domain/layout/CoordinateSystem` 입니다 (Domain Model v0.3 정의). Renderer 는 변환 상수를 직접 정의하지 않고 `CoordinateSystem` 을 호출합니다.
 
 | 변환 | 공식 | 비고 |
 |------|------|------|
@@ -689,7 +689,7 @@ class TypefaceCache {
 }
 ```
 
-`FontFamily` 의 정의는 [Domain Model v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2) 영역. `Typeface.CustomFallbackBuilder` (API 29+) 로 MONOSPACE 한글 fallback chain (NotoSansMono → NotoSansCJK → system) 산출.
+`FontFamily` 의 정의는 [Domain Model v0.3](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.3) 영역. `Typeface.CustomFallbackBuilder` (API 29+) 로 MONOSPACE 한글 fallback chain (NotoSansMono → NotoSansCJK → system) 산출.
 
 ### 9.3 Bitmap 캐시 (Image)
 
@@ -901,10 +901,10 @@ class RenderingException(message: String, cause: Throwable? = null) : RuntimeExc
 /** 색공간 hint. v0.1 sRGB 만. */
 enum class ColorSpaceHint { SRGB }
 
-/** Page-local 좌표. EMU 단위. Domain Model v0.2 의 정의를 그대로 사용. */
+/** Page-local 좌표. EMU 단위. Domain Model v0.3 의 정의를 그대로 사용. */
 // data class PointEMU(val x: Long, val y: Long) — Domain Layer 정의
 
-/** EMU 단위 사각형. Domain Model v0.2 의 정의를 그대로 사용. */
+/** EMU 단위 사각형. Domain Model v0.3 의 정의를 그대로 사용. */
 // data class RectEMU(val x: Long, val y: Long, val width: Long, val height: Long) — Domain Layer 정의
 ```
 
@@ -1039,7 +1039,7 @@ fun generate(document: Document, sizePx: IntSize): Bitmap? {
 
 본 문서는 **Renderer 의 시각화 동작과 인터페이스 시그니처**만 명세합니다. 다음은 별도 명세 영역입니다.
 
-- **Domain Model 정적 구조**: 클래스 / 식별자 / 좌표 타입 / invariant — [Domain Model v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2)
+- **Domain Model 정적 구조**: 클래스 / 식별자 / 좌표 타입 / invariant — [Domain Model v0.3](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.3)
 - **LayoutEngine 동적 알고리즘**: Layout / Reflow / Promotion atomicity / Hit Test / 캐싱 — [LayoutEngine v0.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.1)
 - **Editor 사용자 입력 처리**: 격상 트리거 detection / Backspace 영향 범위 / IME / Undo·Redo / ViewModel 통합 — [Editor v0.1](/Docs/Specs/editor/docunote-editor-spec-v0.1)
 - **`.dnote` schema 직렬화 형식 명세**: ZIP container / manifest.json / document.json / media/ — [.dnote v1.1](/Docs/Specs/dnote/dnote-format-spec-v1.1)
@@ -1072,7 +1072,7 @@ fun generate(document: Document, sizePx: IntSize): Bitmap? {
 
 ### 15.2 관련 명세
 
-- [Domain Model Specification v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2) — Page / PermanentPage / EphemeralPage / TextFlow / FlowRange / Paragraph / Run / PageElement 정적 구조 및 invariant
+- [Domain Model Specification v0.3](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.3) — Page / PermanentPage / EphemeralPage / TextFlow / FlowRange / Paragraph / Run / PageElement 정적 구조 및 invariant
 - [LayoutEngine Specification v0.1](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.1) — Layout 계산 / EphemeralPage 자동 생성·소멸 / Reflow / 격상 atomicity / Hit Test / 캐싱
 - [Editor Specification v0.1](/Docs/Specs/editor/docunote-editor-spec-v0.1) — 사용자 입력 → 모델 변경 / 격상 트리거 / cursor·selection 보존 / IME / Undo·Redo / ViewModel 통합
 - [.dnote Format Specification v1.1](/Docs/Specs/dnote/dnote-format-spec-v1.1) — ZIP container / manifest.json / document.json / media/

@@ -10,7 +10,7 @@
 | Editor | design-architect (Claude) |
 | Scope | Editor 동적 동작 (사용자 입력 → 모델 변경 / 격상 트리거 / 페이지 나누기·합치기 / cursor·selection 보존 / IME / Undo·Redo / ViewModel 통합) |
 | Related Issues | DOCUNOTE-144 |
-| Related Specs | [Domain Model v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2), [LayoutEngine v0.2](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.2) |
+| Related Specs | [Domain Model v0.3](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.3), [LayoutEngine v0.2](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.2) |
 
 ---
 
@@ -18,11 +18,11 @@
 
 ### 1.1 목적
 
-Docunote 의 **Editor 동적 동작**을 정의합니다. 본 명세는 [Domain Model v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2) 의 정적 구조와 [LayoutEngine v0.2](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.2) 의 알고리즘 위에서 Editor 가 책임지는 동작 — 사용자 입력 → 모델 변경 명령 변환, 격상 (Promotion) 트리거 detection, Backspace 영향 범위 강제, cursor / selection 위치 보존, IME 처리, Undo / Redo, ViewModel 통합 — 을 다룹니다.
+Docunote 의 **Editor 동적 동작**을 정의합니다. 본 명세는 [Domain Model v0.3](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.3) 의 정적 구조와 [LayoutEngine v0.2](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.2) 의 알고리즘 위에서 Editor 가 책임지는 동작 — 사용자 입력 → 모델 변경 명령 변환, 격상 (Promotion) 트리거 detection, Backspace 영향 범위 강제, cursor / selection 위치 보존, IME 처리, Undo / Redo, ViewModel 통합 — 을 다룹니다.
 
 본 명세는 Editor 의 책임 / 호출 프로토콜 / 인터페이스 시그니처에 한정합니다. 다음은 별도 명세 영역입니다 (§15 참조).
 
-- Domain Model 정적 구조 (클래스 / invariant) — [Domain Model v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2)
+- Domain Model 정적 구조 (클래스 / invariant) — [Domain Model v0.3](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.3)
 - LayoutEngine 동적 알고리즘 (Layout / Reflow / Promotion atomicity / Hit Test / 캐싱) — [LayoutEngine v0.2](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.2)
 - RenderingPipeline 합성 알고리즘
 - `.dnote` 직렬화 형식
@@ -58,7 +58,7 @@ Editor 는 Domain Model 의 정적 구조 위에서 LayoutEngine 의 알고리�
 
 본 명세는 다음 두 spec 의 정의를 1차 참조합니다. 본 명세 안에서 두 spec 의 정의를 재명세하지 않으며, 시그니처만 사용합니다.
 
-- [Domain Model v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2) — `Document`, `Page` (sealed: `PermanentPage` / `EphemeralPage`), `TextFlow`, `FlowRange`, `Paragraph`, `Run`, `PageElement`, 식별자 (`PageId` / `ParagraphId` / `RunId` / `ElementId`), invariant (I-D / I-P / I-PP / I-EP / I-TF / I-PA / I-R / I-PE / I-FP) 정의
+- [Domain Model v0.3](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.3) — `Document`, `Page` (sealed: `PermanentPage` / `EphemeralPage`), `TextFlow`, `FlowRange`, `Paragraph`, `Run`, `PageElement`, 식별자 (`PageId` / `ParagraphId` / `RunId` / `ElementId`), invariant (I-D / I-P / I-PP / I-EP / I-TF / I-PA / I-R / I-PE / I-FP) 정의
 - [LayoutEngine v0.2](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.2) — `LayoutEngine` 인터페이스 (`layoutDocument`, `applyTextFlowChange`, `promote`, `resolveCaretPosition`, `resolveSelectionBounds`, `hitTestText`, `hitTestOverlay`, `getLineLayout`, `computeContentArea`, `invalidateAllCaches`), `CaretPosition`, `SelectionFragment`, `TextHitResult`, `PromotionFailureException` 정의
 
 ---
@@ -67,7 +67,7 @@ Editor 는 Domain Model 의 정적 구조 위에서 LayoutEngine 의 알고리�
 
 ### 2.1 Domain Model 입력
 
-Editor 는 [Domain Model v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2) 의 다음 클래스를 입력 / 출력으로 다룹니다.
+Editor 는 [Domain Model v0.3](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.3) 의 다음 클래스를 입력 / 출력으로 다룹니다.
 
 - `Document` — 모든 Editor 명령의 입력 + 출력
 - `Page` (sealed: `PermanentPage` / `EphemeralPage`)
@@ -164,7 +164,7 @@ data class Cursor(
 | `paragraphId` | SSoT 식별자 — paragraph 인스턴스 자체는 reflow / 격상에서 이동만 되고 인스턴스 동일성 유지 | reflow / 격상 후에도 그대로 유효 |
 | `charOffset` | paragraph 안 0-based char 인덱스. paragraph 의 모든 Run.text 를 concat 한 문자열의 인덱스. Run 경계 무관 | reflow 영향 0 (paragraph 내부 char 자체는 reflow 가 변경하지 않음) |
 
-**핵심 보존 원칙**: ParagraphId 는 reflow / 격상에서 보존됩니다. paragraph 인스턴스 자체가 다른 EphemeralPage / PermanentPage 로 "이동" 되더라도 ParagraphId 동일성은 유지됩니다 ([Domain Model §3.7](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2), [LayoutEngine §10.2](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.2)). Editor 는 cursor 를 ParagraphId 로 추적하면 reflow 영향을 자연스럽게 흡수할 수 있습니다.
+**핵심 보존 원칙**: ParagraphId 는 reflow / 격상에서 보존됩니다. paragraph 인스턴스 자체가 다른 EphemeralPage / PermanentPage 로 "이동" 되더라도 ParagraphId 동일성은 유지됩니다 ([Domain Model §3.7](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.3), [LayoutEngine §10.2](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.2)). Editor 는 cursor 를 ParagraphId 로 추적하면 reflow 영향을 자연스럽게 흡수할 수 있습니다.
 
 ### 3.2 selection 표현 (anchor + focus)
 
@@ -296,7 +296,7 @@ fun resolveBackspaceImpactRange(
     return BackspaceImpact.NoOp  // PermanentPage 의 첫 char 에서 Backspace 는 no-op
 ```
 
-`document.findOwningPermanentPage(paragraphId)` 는 paragraph 가 어느 PermanentPage 의 `flow.paragraphs` 에 있는지 반환합니다. cursor 가 EphemeralPage 안에 표시되더라도 paragraph 의 owner 는 항상 해당 EphemeralPage 의 부모 PermanentPage 입니다 (EphemeralPage 는 viewport, paragraph 인스턴스는 parent.flow 에 보유 — [Domain Model §3.4](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2)).
+`document.findOwningPermanentPage(paragraphId)` 는 paragraph 가 어느 PermanentPage 의 `flow.paragraphs` 에 있는지 반환합니다. cursor 가 EphemeralPage 안에 표시되더라도 paragraph 의 owner 는 항상 해당 EphemeralPage 의 부모 PermanentPage 입니다 (EphemeralPage 는 viewport, paragraph 인스턴스는 parent.flow 에 보유 — [Domain Model §3.4](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.3)).
 
 ```kotlin
 sealed interface BackspaceImpact {
@@ -322,7 +322,7 @@ sealed interface BackspaceImpact {
 
 `BackspaceImpact.NoOp` 케이스는 cursor 가 PermanentPage 의 첫 paragraph 의 charOffset == 0 인 상태입니다. 이 위치에서 Backspace 는 모델 변경을 발생시키지 않습니다 (cursor / Document 모두 무변동).
 
-이 정책은 [Domain Model invariant I-FP5](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2) (PermanentPage 들 간 흐름 격리) 를 입력 시점에 강제하기 위함입니다. PermanentPage 흐름 합치기는 §8.5 의 명시 사용자 액션으로만 발생하며, **Backspace 는 합치기를 트리거하지 않습니다** — 입력 키와 흐름 구조 변경 액션의 책임을 분리하여 두 PermanentPage 의 격리를 입력 path 에서 정적 보장합니다.
+이 정책은 [Domain Model invariant I-FP5](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.3) (PermanentPage 들 간 흐름 격리) 를 입력 시점에 강제하기 위함입니다. PermanentPage 흐름 합치기는 §8.5 의 명시 사용자 액션으로만 발생하며, **Backspace 는 합치기를 트리거하지 않습니다** — 입력 키와 흐름 구조 변경 액션의 책임을 분리하여 두 PermanentPage 의 격리를 입력 path 에서 정적 보장합니다.
 
 #### 4.2.3 cross-PermanentPage 차단
 
@@ -443,7 +443,7 @@ ParagraphFormat 적용 (alignment / lineSpacing / firstLineIndent 등) 은 parag
 
 EphemeralPage `E` 의 `overlays` 에 비텍스트 `PageElement` (`StrokeElement` / `ShapeElement` / `ImageElement`) 가 추가되려는 시점에 격상 트리거가 발동합니다. Editor 가 이 이벤트를 catch 하여 LayoutEngine.promote 를 호출합니다.
 
-[Domain Model invariant I-EP1](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2) 은 EphemeralPage 의 `overlays.isEmpty()` 를 강제하므로, Editor 는 EphemeralPage 의 overlays 에 element 를 직접 추가할 수 없습니다. 추가 의도가 발생하면 반드시 격상 transaction 으로 변환됩니다.
+[Domain Model invariant I-EP1](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.3) 은 EphemeralPage 의 `overlays.isEmpty()` 를 강제하므로, Editor 는 EphemeralPage 의 overlays 에 element 를 직접 추가할 수 없습니다. 추가 의도가 발생하면 반드시 격상 transaction 으로 변환됩니다.
 
 ### 5.2 LayoutEngine.promote 호출
 
@@ -692,7 +692,7 @@ fun insertNewPageAfter(
     return reflowed to newCursor
 ```
 
-`computeInsertIndexAfter(document, P)` 는 `Document.pages` 안에서 P 와 P 의 모든 자식 EphemeralPage 다음 위치를 반환합니다 (I-D4: PermanentPage 직후에 자식 EphemeralPage 들이 sequence 순서로 연속 배치 — [Domain Model §3.1, I-D4](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2)).
+`computeInsertIndexAfter(document, P)` 는 `Document.pages` 안에서 P 와 P 의 모든 자식 EphemeralPage 다음 위치를 반환합니다 (I-D4: PermanentPage 직후에 자식 EphemeralPage 들이 sequence 순서로 연속 배치 — [Domain Model §3.1, I-D4](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.3)).
 
 #### 8.1.2 cursor 이동 정책
 
@@ -800,7 +800,7 @@ selection 이 활성 상태였다면 분할 후 selection 은 해제됩니다 (c
 
 #### 8.4.4 invariant 보장
 
-페이지 나누기 후 결과 Document 는 다음 invariant 를 모두 만족합니다 ([Domain Model §5](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2)).
+페이지 나누기 후 결과 Document 는 다음 invariant 를 모두 만족합니다 ([Domain Model §5](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.3)).
 
 | Invariant | 보장 방식 |
 |-----------|----------|
@@ -1347,7 +1347,7 @@ data class CursorPolicy(
 
 본 문서는 **Editor 의 동적 동작과 인터페이스 시그니처**만 명세합니다. 다음은 별도 명세 영역입니다.
 
-- **Domain Model 정적 구조**: 클래스 / 식별자 / 좌표 타입 / invariant — [Domain Model v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2)
+- **Domain Model 정적 구조**: 클래스 / 식별자 / 좌표 타입 / invariant — [Domain Model v0.3](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.3)
 - **LayoutEngine 동적 알고리즘**: layout 계산 / 자동 EphemeralPage 생성·소멸 / cascading reflow / 격상 atomicity / hit test / 캐싱 — [LayoutEngine v0.2](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.2)
 - **RenderingPipeline 합성 알고리즘 명세**: PermanentPage.flow + EphemeralPage.flowRange 결합 렌더링 / overlays zOrder 합성 / EMU → pixel 변환
 - **`.dnote` schema 직렬화 형식 명세**
@@ -1379,7 +1379,7 @@ data class CursorPolicy(
 
 ### 16.2 관련 명세
 
-- [Domain Model Specification v0.2](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2) — Page / PermanentPage / EphemeralPage / TextFlow / FlowRange / Paragraph / Run / PageElement / 식별자 / invariant
+- [Domain Model Specification v0.3](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.3) — Page / PermanentPage / EphemeralPage / TextFlow / FlowRange / Paragraph / Run / PageElement / 식별자 / invariant
 - [LayoutEngine Specification v0.2](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.2) — LayoutEngine 인터페이스 / Layout 계산 / 자동 EphemeralPage 생성·소멸 / Reflow / Promotion atomic transaction / Hit Test / 캐싱
 
 ---
