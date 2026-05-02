@@ -59,8 +59,8 @@ interface DocumentRepository {
      * 예시:
      * ```kotlin
      * val document = repository.createDocument()
-     * // 즉시 유효한 문서 구조를 가짐
-     * assert(document.validate())
+     * // 즉시 유효한 문서 구조를 가짐 (DOCUNOTE-151 Stage 4: 외부 검증기 사용)
+     * com.starpiece.docunote.domain.document.validation.DocumentValidator.validate(document)
      * ```
      */
     suspend fun createDocument(): Document

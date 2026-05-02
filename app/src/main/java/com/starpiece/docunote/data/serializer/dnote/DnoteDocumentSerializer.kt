@@ -32,7 +32,7 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /**
- * .dnote 파일 형식 (ZIP 컨테이너) Document 직렬화기 — **v2.x (Stage 2)**.
+ * .dnote 파일 형식 (ZIP 컨테이너) Document 직렬화기 — **v2.x (Stage 4)**.
  *
  * 형식 구조 (v2.1):
  * ```
@@ -50,37 +50,44 @@ import java.util.zip.ZipOutputStream
  * - SHA-256 무결성 검증 (document.json, media entries)
  * - 형식 버전 호환성 (Loose, Major 일치) 검증 — 현재 Major 2 (DOCUNOTE-151)
  * - sealed `Page` / `PageElement` polymorphic 직렬화 (Stage 2 — D2 / D3)
- * - manifest.displayName ↔ Document.metadata.displayName SSoT 동기화 (Stage 4)
+ * - **manifest.displayName ← Document.metadata.displayName SSoT 동기화 (Stage 4 — D7)**
  *
  * 자원 관리: serialize/deserialize 모두 전달받은 Stream 을 close 하지 않습니다.
  *
- * # Stage 2 산출물
+ * # Stage 4 산출물 (D7 — displayName SSoT)
  *
- * Stage 1 의 skeleton 위에서, 본 Stage 는 Polymorphic 직렬화 흐름의 v2 entity 정합을
- * 명시화 + 단위 테스트로 봉인합니다 (DOCUNOTE-151 Planning §Stage 2):
+ * **SSoT 결정 (D7, dnote spec v2.2 §5.6):**
  *
- * - **D2** — sealed `@SerialName` 매핑 (spec dnote v2.2 §8.1):
- *   `Page` → `permanent` / `ephemeral`, `PageElement` → `stroke` / `shape` / `image`.
- *   v2 entity (DOCUNOTE-150 Stage 8) 가 이미 이 명명을 보유하므로, 본 Stage 는 검증만 수행.
- * - **D3** — `classDiscriminator = "type"` 명시 (spec dnote v2.2 §8.1).
- *   `kotlinx.serialization` 1.7.3 의 default 와 동일하나, 자기문서화 + 라이브러리 default
- *   변경 대비 명시화. `createDefaultJson()` 에 보존.
- * - **value class inline** — `DocumentId` / `PageId` / `ElementId` / `ParagraphId` / `RunId`
- *   의 `@JvmInline @Serializable value class` 가 underlying `String` 으로 inline 직렬화 됨
- *   (object wrapper 가 아닌 raw string). spec dnote v2.2 §6.9 + 단위 테스트 검증.
- * - **이미지 흐름** — v2 [com.starpiece.docunote.domain.document.model.ImageElement] 는
- *   `referenceKey: String` 만 보유 (Base64 inline 폐기). 본 Stage 의 [extractAndReplaceImages]
- *   는 v2 traversal 로 정상화 (TODO 마커 제거) 되었으며, 외부 media 바이너리 주입은
- *   Stage 5 Library 동기화 영역으로 분리됩니다 (현 단계 emptyMap 반환).
- * - **media 검증** — [restoreImages] 는 v2 Page 트리를 traversal 하여 [com.starpiece.docunote.domain.document.model.ImageElement.referenceKey]
- *   가 ZIP entries 에 존재하는지 strict 검증. 누락 시 [CorruptedContainerException].
+ * Document.metadata.displayName 이 displayName 의 단일 진실 공급원 (SSoT) 이며,
+ * `manifest.json.displayName` 은 그 *직렬화 사본* 입니다 (라이브러리 인덱스 자가 복구
+ * 및 외부 사용자/리더 도구가 ZIP 컨테이너를 풀지 않고도 표시 이름을 얻을 수 있도록
+ * 보조 공급).
  *
- * # 후속 Stage 영역 (skeleton TODO 보존)
+ * **변경 사항:**
  *
- * - **Stage 3** — `DocumentMetadata` `Instant` ISO-8601 UTC round-trip 검증.
- * - **Stage 4** — `manifest.displayName` ↔ `Document.metadata.displayName` SSoT 동기화.
- *   `serialize(doc, output)` 가 자동으로 metadata 를 추출하여 manifest 에 반영하며,
- *   2-arg displayName 오버로드는 폐기 (또는 internal) 됩니다.
+ * - [serialize] (`DocumentSerializer` 인터페이스 구현, 1-arg `(Document, OutputStream)`):
+ *   `document.metadata?.displayName` 을 자동 추출하여 manifest 에 반영. metadata 미설정
+ *   또는 `displayName == null` 이면 빈 문자열 (`""`) 으로 fallback (Library 자가 복구가
+ *   파일 이름 등으로 fallback 처리 — `DnoteManifest.displayName` 의 기본값 정책 동일).
+ * - **2-arg `serialize(doc, output, displayName: String)` 오버로드 폐기**:
+ *   displayName 을 외부에서 별도 인자로 전달하는 패턴은 SSoT 에 위배되므로 코드 차원
+ *   봉인. 호출처 (예: `LocalLibraryRepository.createDocument` / `rename`,
+ *   `DocumentManager.saveToLibrary`) 는 사전에 `Document.metadata.displayName` 을 갱신한
+ *   뒤 1-arg `serialize` 를 호출하도록 변경 (Stage 4 + Stage 5 영역).
+ *
+ * **manifest.displayName 자동 동기화 흐름:**
+ *
+ * ```text
+ * 호출처가 Document.metadata.displayName = "회의록"으로 갱신
+ *   ↓
+ * serialize(document, output)
+ *   ↓
+ * 내부에서 document.metadata?.displayName ?: "" 추출
+ *   ↓
+ * DnoteManifest(displayName = "회의록", ...) 생성
+ *   ↓
+ * manifest.json 에 "회의록" 으로 영속화
+ * ```
  *
  * # v1 → v2 변경 요약 (정합)
  *
@@ -92,12 +99,14 @@ import java.util.zip.ZipOutputStream
  * | 양방향 부모 참조 | `@Transient parentSection / parentParagraph` 등 | **폐기** (단방향 트리, reflection 기반 부모 참조 복원기 자체 폐기) |
  * | 이미지 바이너리 | `ImageElement.imageData: String` (Base64 inline) | `ImageElement.referenceKey: String` (`media/...`), 바이너리는 별도 |
  * | id 타입 | `String` | typed `value class` (5 종 — DocumentId / PageId / ElementId / ParagraphId / RunId) |
+ * | manifest.displayName | 외부 인자 (`serialize(doc, out, displayName)`) | **Document.metadata.displayName SSoT** (Stage 4) |
  *
  * @see DocumentSerializer
  * @see DnoteFormat
  * @see DnoteManifest
  * @see DnotePartEntry
  * @see DnoteFormatVersion
+ * @see com.starpiece.docunote.domain.document.model.DocumentMetadata
  */
 class DnoteDocumentSerializer(
     private val json: Json = createDefaultJson()
@@ -110,12 +119,27 @@ class DnoteDocumentSerializer(
     /**
      * Document 를 .dnote ZIP 형식으로 [output] 에 직렬화합니다.
      *
-     * [DocumentSerializer] 인터페이스 계약 구현.
+     * [DocumentSerializer] 인터페이스 계약 구현 — Stage 4 시점의 단일 직렬화 진입점.
      *
-     * # 동작 (Stage 2 기준)
+     * # Stage 4 (D7 — displayName SSoT)
+     *
+     * 본 메서드는 [com.starpiece.docunote.domain.document.model.Document.metadata]?.[com.starpiece.docunote.domain.document.model.DocumentMetadata.displayName]
+     * 을 자동 추출하여 [DnoteManifest.displayName] 에 영속화합니다 (직렬화 사본).
+     * displayName 의 단일 진실 공급원 (SSoT) 은 `Document.metadata.displayName` 입니다 —
+     * 호출처는 직렬화 *전에* metadata 를 갱신한 뒤 본 메서드를 호출해야 합니다.
+     *
+     * - `document.metadata == null` → manifest.displayName = `""` (빈 문자열 fallback,
+     *   Library 자가 복구가 파일 이름 등으로 fallback 처리)
+     * - `document.metadata.displayName == null` → manifest.displayName = `""` (동일)
+     * - `document.metadata.displayName == "회의록"` → manifest.displayName = `"회의록"`
+     *
+     * 2-arg `serialize(doc, output, displayName: String)` 오버로드는 Stage 4 에서
+     * 폐기되었습니다 — displayName 을 외부 인자로 전달하는 패턴은 SSoT 정책에 위배됩니다.
+     *
+     * # 동작
      *
      * 본 메서드는 ZIP 외피 (mimetype + manifest + document.json + media) 의 형식 정합을
-     * 보장하며, Stage 2 시점의 보장 범위는 다음과 같습니다:
+     * 보장하며, 보장 범위는 다음과 같습니다:
      *
      * - 이미지 없는 Document → 정상 .dnote 직렬화 (sealed `Page` / `PageElement` polymorphic
      *   직렬화 + value class Identifiers inline 자동 흡수).
@@ -125,35 +149,19 @@ class DnoteDocumentSerializer(
      *   Stage 5 진입 전까지 본 메서드는 media entry 가 비어있는 .dnote 로 직렬화합니다 —
      *   생성된 .dnote 를 본 클래스의 [deserialize] 로 다시 읽으면 [restoreImages] 가
      *   `referenceKey` 누락을 감지하여 [CorruptedContainerException] 을 발생시킵니다.
-     * - displayName 동기화는 Stage 4 책임 (현재는 인자 그대로 manifest 에 기록).
      *
-     * @param document 직렬화할 Document
+     * @param document 직렬화할 Document. `metadata.displayName` 이 manifest 로 자동 동기화됨.
      * @param output 직렬화 결과를 받을 OutputStream (호출자가 close 책임)
-     * @throws SerializationException kotlinx.serialization 실패 또는 도메인 무결성 오류
-     * @throws java.io.IOException 스트림 쓰기 실패
-     */
-    override fun serialize(document: Document, output: OutputStream) {
-        serialize(document, output, displayName = "")
-    }
-
-    /**
-     * Document 를 .dnote ZIP 형식으로 [output] 에 직렬화합니다 (displayName 포함).
-     *
-     * # Stage 4 영역
-     *
-     * `displayName` 매개변수는 Stage 4 (D7 — `Document.metadata.displayName` SSoT 동기화)
-     * 에서 폐기될 예정입니다. 폐기 후에는 [serialize] 가 `Document.metadata.displayName`
-     * 을 자동 추출하여 manifest 에 반영합니다.
-     *
-     * @param document 직렬화할 Document
-     * @param output 직렬화 결과를 받을 OutputStream (호출자가 close 책임)
-     * @param displayName manifest.displayName 값. Stage 4 에서 폐기 예정.
      * @throws SerializationException kotlinx.serialization 실패 또는 도메인 무결성 오류
      * @throws java.io.IOException 스트림 쓰기 실패
      */
     @OptIn(ExperimentalSerializationApi::class)
-    fun serialize(document: Document, output: OutputStream, displayName: String) {
+    override fun serialize(document: Document, output: OutputStream) {
         try {
+            // Stage 4 (D7) — displayName SSoT 동기화: Document.metadata.displayName 추출.
+            // 호출처는 본 메서드 호출 전에 metadata 를 갱신해야 함 (외부 인자 폐기).
+            val displayName = document.metadata?.displayName ?: ""
+
             // Stage 2 — extractAndReplaceImages 가 v2 Page 트리를 traversal 하여 ImageElement
             // 를 식별합니다. v2 ImageElement 는 referenceKey 만 보유하므로 Document mutation
             // 은 발생하지 않으며, 외부 media 바이너리 주입은 Stage 5 영역으로 분리됩니다.
@@ -183,7 +191,7 @@ class DnoteDocumentSerializer(
                     format = DnoteFormat.FORMAT_IDENTIFIER,
                     formatVersion = DnoteFormat.CURRENT_FORMAT_VERSION,
                     appVersion = BuildConfig.VERSION_NAME,
-                    // TODO Stage 4: displayName SSoT 동기화 — document.metadata?.displayName 우선, 인자는 폐기.
+                    // Stage 4 (D7) — displayName SSoT: Document.metadata.displayName 의 직렬화 사본.
                     displayName = displayName,
                     createdAt = now,
                     modifiedAt = now,
