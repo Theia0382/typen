@@ -611,6 +611,15 @@ internal class StubLayoutEngine : LayoutEngine {
     val hitTestTextCalls: MutableList<HitTestTextCall> = mutableListOf()
 
     /**
+     * `layoutDocument` 호출 기록 — 단위 테스트가 verify 시 사용 (DOCUNOTE-155 Stage 7 — §11.4
+     * RollbackToSnapshot 의 전체 재계산 위임 검증 영역).
+     *
+     * 호출 시점의 [Document] 인스턴스를 그대로 보존 — 테스트가 호출 인자의 referential equality
+     * 또는 내용 동등성을 검증할 때 사용.
+     */
+    val layoutDocumentCalls: MutableList<Document> = mutableListOf()
+
+    /**
      * `promote` 호출 시 [PromotionFailureException] throw 여부 — failure path 시뮬레이션.
      *
      * - false (default): happy path — EphemeralPage 를 PermanentPage 로 격상 + overlay 추가
@@ -706,7 +715,10 @@ internal class StubLayoutEngine : LayoutEngine {
         val pointPageLocal: PointEMU
     )
 
-    override fun layoutDocument(document: Document): Document = document
+    override fun layoutDocument(document: Document): Document {
+        layoutDocumentCalls.add(document)
+        return document
+    }
 
     override fun applyTextFlowChange(
         document: Document,

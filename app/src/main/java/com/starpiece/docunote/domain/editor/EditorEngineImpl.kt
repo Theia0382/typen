@@ -54,9 +54,16 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  *     [ParagraphId] 발급 + 동일 [com.starpiece.docunote.domain.document.model.ParagraphFormat]
  *     보존 ([splitParagraphAtCharOffset]). cursor 는 rightPart 의 charOffset 0 으로 이동.
  *
- * # 본 Stage 영역 외 (TODO throw — 후속 Stage 7 / 8 영역)
+ * spec §9 + §11.4 본문 구체화 (Stage 7):
+ *   - §11.4 [executeRollbackToSnapshot] — IME composing cancel path 의 단일 진입점.
+ *     명시 [DocumentSnapshot] 으로 모델 / cursor / selection 을 복원하고 LayoutEngine 에
+ *     전체 재계산을 위임 ([LayoutEngine.layoutDocument]). UndoStack / RedoStack 변동 0
+ *     (UDQ-7 = B). [com.starpiece.docunote.domain.editor.IInputMethodHandler] 의 Presentation
+ *     Layer 구현체 ([com.starpiece.docunote.presentation.input.AndroidInputMethodHandler]) 가
+ *     [EditorCommand.RollbackToSnapshot] 으로 dispatch.
  *
- *   - [EditorCommand.RollbackToSnapshot] — Stage 7 (IME composing rollback)
+ * # 본 Stage 영역 외 (TODO throw — 후속 Stage 8 영역)
+ *
  *   - [EditorCommand.Undo] / [EditorCommand.Redo] — Stage 8 (UndoStack)
  *
  * # AC2 — 격상 트리거 detection (I-FP3 강제 — Stage 4 핵심)
@@ -144,13 +151,14 @@ class EditorEngineImpl(
         EditorCommand.InsertParagraphBreak ->
             executeInsertParagraphBreak(document, cursor)
 
-        // ==================== 본 Stage 외 — Stage 7 / 8 영역 ====================
+        is EditorCommand.RollbackToSnapshot ->
+            executeRollbackToSnapshot(command.snapshot)
+
+        // ==================== 본 Stage 외 — Stage 8 영역 ====================
         EditorCommand.Undo ->
             TODO("DOCUNOTE-155 Stage 8 — UndoStack 위임 (Undo)")
         EditorCommand.Redo ->
             TODO("DOCUNOTE-155 Stage 8 — UndoStack 위임 (Redo)")
-        is EditorCommand.RollbackToSnapshot ->
-            TODO("DOCUNOTE-155 Stage 7 — IME composing rollback (RollbackToSnapshot)")
     }
 
     override fun undo(
@@ -167,6 +175,42 @@ class EditorEngineImpl(
         currentSelection: Selection
     ): EditorResult {
         TODO("DOCUNOTE-155 Stage 8 — UndoStack 위임 (redo)")
+    }
+
+    // =================================================================================
+    // §9 + §11.4 — RollbackToSnapshot (IME composing cancel path)
+    // =================================================================================
+
+    /**
+     * spec §11.4 — 명시 [snapshot] 으로 rollback. IME composing cancel path 의 단일 진입점.
+     *
+     * **UDQ-7 = B 정합** — UndoStack 외부 동작:
+     * 본 메서드는 UndoStack / RedoStack 에 새 entry 를 push 하지 않습니다. composing 시작
+     * 시점에 [com.starpiece.docunote.presentation.input.AndroidInputMethodHandler] 가 보존한
+     * [DocumentSnapshot] 을 그대로 모델 / cursor / selection 에 복원합니다.
+     *
+     * **LayoutEngine 전체 재계산**:
+     * composing 단순화 정책 (UDQ-8 = B) 으로 매 갱신마다 매 InsertText / DeleteBackward 가
+     * dispatch 되므로 incremental cascading reflow 만으로는 임의 시점으로의 jump rollback
+     * 결과를 표현할 수 없습니다. 따라서 본 메서드는 [LayoutEngine.layoutDocument] 로 전체
+     * 재계산을 위임하여 EphemeralPage chain / lineLayout / boundary cache 를 일관 갱신합니다.
+     *
+     * **outcome**:
+     * 본 dispatch 는 사용자 의도된 모델 변경이 아닌 "취소 동작" 이지만, ViewModel 관점
+     * 에서는 모델 / cursor / selection 이 갱신되는 정상 dispatch 이므로
+     * [ExecutionOutcome.Success] 를 반환합니다.
+     *
+     * @param snapshot 복원 대상 [DocumentSnapshot] — composing 시작 시점에 보존된 (Document, Cursor, Selection).
+     * @return [snapshot] 의 모델 / cursor / selection 을 그대로 보유한 [EditorResult].
+     */
+    private fun executeRollbackToSnapshot(snapshot: DocumentSnapshot): EditorResult {
+        val recalculatedDocument = layoutEngine.layoutDocument(snapshot.document)
+        return EditorResult(
+            document = recalculatedDocument,
+            cursor = snapshot.cursor,
+            selection = snapshot.selection,
+            outcome = ExecutionOutcome.Success
+        )
     }
 
     /**
