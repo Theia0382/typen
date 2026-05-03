@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.layout
 
 import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
+import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FlowRange
@@ -1588,7 +1589,8 @@ class LayoutEngineImpl(
      * # 본 Stage 영역 (Stage 2)
      *
      * - 본 메서드 ([promote])
-     * - [findParentPermanentPage] (Step 1 helper — Planning §3.2.3)
+     * - [com.starpiece.docunote.domain.document.findParentPermanentPage] (Step 1 helper —
+     *   Planning §3.2.3, DOCUNOTE-155 Stage 0 cosmetic 으로 top-level extension SSoT 흡수)
      * - [validatePromotionInvariants] (Step 6 helper — Planning §3.2.2)
      *
      * # 본 Stage 영역 외
@@ -1633,11 +1635,14 @@ class LayoutEngineImpl(
                     ".overlays must be empty pre-promotion (overlays.size=${ephemeralPage.overlays.size})"
             )
         }
-        val parentPermanent = findParentPermanentPage(document, ephemeralPageId)
+        val parentPermanent = document.findParentPermanentPage(ephemeralPageId)
             ?: throw PromotionFailureException(
                 "Promotion failed at pre-condition: Orphan EphemeralPage id=${ephemeralPageId.raw} — " +
                     "no parent PermanentPage references this EphemeralPage in ephemeralPageIds"
             )
+        // findParentPermanentPage 는 PermanentPage 인스턴스가 [pageId] 를 가리키는 경우 자기
+        // 자신을 반환할 수 있으나 (PermanentPage), 본 promote 진입은 위에서 ephemeralPage 가
+        // EphemeralPage 임을 사전 검증했으므로 결과는 항상 ephemeralPage 의 부모 PermanentPage.
         val ephemeralIndexInParent = parentPermanent.ephemeralPageIds.indexOf(ephemeralPageId)
         if (ephemeralIndexInParent < 0) {
             // findParentPermanentPage 가 contains 로 찾았으므로 logically unreachable —
@@ -1776,45 +1781,9 @@ class LayoutEngineImpl(
         )
     }
 
-    /**
-     * spec v0.3 §7.2 Step 1 + Planning §3.2.3 — EphemeralPage 의 부모 PermanentPage 검색.
-     *
-     * # 책임
-     *
-     * 주어진 [ephemeralPageId] 를 `ephemeralPageIds` 안에 포함하는 [PermanentPage] 를
-     * [Document.pages] 에서 검색한다. I-PP4 (인접 결합) 가정 하에 정확히 0 또는 1 개 매칭
-     * 결과가 보장된다 (DocumentValidator 가 I-D3 으로 EphemeralPage 가 정확히 1 개 부모에서
-     * 참조됨을 검증). 검색 실패 시 (orphan EphemeralPage) `null` 반환 — 호출자
-     * ([promote]) 가 [PromotionFailureException] 으로 변환.
-     *
-     * # 알고리즘
-     *
-     * `Document.pages` 의 [PermanentPage] 만 순회 (linear scan). 모든 PermanentPage 검사 후
-     * `ephemeralPageIds` 안에 [ephemeralPageId] 가 있는 첫 PermanentPage 반환.
-     *
-     * # 시간 복잡도
-     *
-     * O(P + sum(|child_ids|)) where P = Document 의 PermanentPage 수. 일반 문서에서 P 와 자식
-     * EphemeralPage 수 모두 작은 수 (수십 ~ 수백) 이므로 별도 캐시 불필요.
-     *
-     * # I-PP4 (인접 결합) 정합
-     *
-     * I-PP4 에 의해 EphemeralPage 는 정확히 1 개 PermanentPage 의 자식으로만 참조됨 — 본
-     * helper 의 `firstOrNull` 은 안전 (0 개 / 1 개 매칭만 가능, 2 개 이상 매칭은
-     * DocumentValidator 가 사전 차단).
-     *
-     * @param document 검색 대상 Document
-     * @param ephemeralPageId 검색 대상 EphemeralPage 의 PageId
-     * @return 부모 PermanentPage 또는 null (orphan 케이스)
-     */
-    private fun findParentPermanentPage(
-        document: Document,
-        ephemeralPageId: PageId
-    ): PermanentPage? {
-        return document.pages
-            .filterIsInstance<PermanentPage>()
-            .firstOrNull { ephemeralPageId in it.ephemeralPageIds }
-    }
+    // findParentPermanentPage : DOCUNOTE-155 Stage 0 cosmetic — top-level extension
+    // [com.starpiece.docunote.domain.document.findParentPermanentPage] 로 SSoT 흡수.
+    // private helper 제거 + 호출 site (promote / hitTestText) 는 extension 호출로 위임.
 
     /**
      * spec v0.3 §7.4 + Planning §3.2.2 — 격상 atomic transaction 의 staged Document 검증.
@@ -3230,8 +3199,10 @@ class LayoutEngineImpl(
                 )
             }
             is EphemeralPage -> {
-                // 부모 PermanentPage 검색 (orphan 케이스 → null)
-                val parentPermanent = findParentPermanentPage(document, page.id) ?: return null
+                // 부모 PermanentPage 검색 (orphan 케이스 → null).
+                // EphemeralPage 분기이므로 extension 결과는 항상 부모 PermanentPage (자기 자신
+                // 케이스 = PermanentPage 분기는 위 when 의 다른 가지에서 처리).
+                val parentPermanent = document.findParentPermanentPage(page.id) ?: return null
                 val flowRange = page.flowRange
                 val endIdx = if (flowRange.endCharInPara > 0) {
                     flowRange.endParaIndex + 1

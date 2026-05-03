@@ -1,0 +1,144 @@
+package com.starpiece.docunote.domain.document
+
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+
+/**
+ * spec v0.3 §7.1 / §7.2 — Document 식별자 기반 lookup SSoT (top-level extension).
+ *
+ * # 책임
+ *
+ * 외부 컴포넌트 (Editor / ViewModel / Layout / Rendering) 가 Page / Paragraph 인스턴스를 직접
+ * 보유하지 않고 PageId / ParagraphId 만 보유하도록 한다. 인스턴스 lookup 은 매 호출마다 본
+ * 모듈의 extension 으로 수행한다. 이로써 격상 / 페이지 나누기 / 페이지 합치기 / TextFlow
+ * 재구성 등 도메인 변경 시 인스턴스 교체에도 외부 식별자 보유는 무영향.
+ *
+ * # 단일 진실 공급원 (SSoT) 정합
+ *
+ * Document 안 식별자 → 인스턴스 변환 규약은 본 모듈에서만 정의한다. 다른 모듈에서 동일 의도의
+ * private helper 를 신규 작성하지 않고 본 extension 을 호출한다.
+ *
+ * # invariant 정합 가정
+ *
+ * - **I-D3** (단일 부모): EphemeralPage 는 정확히 한 PermanentPage.ephemeralPageIds 안에서만
+ *   참조됨 — [findParentPermanentPage] 의 `firstOrNull` 결과는 0 개 / 1 개 매칭만 가능.
+ * - **I-TF4** (Paragraph 단일 등장): Paragraph 는 정확히 1 개 PermanentPage.flow.paragraphs
+ *   안에만 등장 — [findParagraph] / [findOwningPermanentPage] 의 first match 가 유일 owner.
+ *
+ * 위 invariant 위반 시 [com.starpiece.docunote.domain.document.validation.DocumentValidator] 가
+ * 사전 차단 — 본 모듈은 valid Document 가정 하에 동작한다.
+ */
+
+/**
+ * Document 안 [pageId] 에 해당하는 [Page] 인스턴스를 조회한다.
+ *
+ * 외부 컴포넌트는 Page 인스턴스를 직접 보유하지 않고 [PageId] 만 보유한 후 매번 본 함수로
+ * lookup 한다. 격상 / 페이지 나누기 / 페이지 합치기 시 인스턴스 교체에도 외부 [PageId] 보유는
+ * 무영향.
+ *
+ * @param pageId 검색 대상 [PageId]
+ * @return 매칭 [Page] 또는 `null` (Document 안에 없음)
+ */
+fun Document.findPage(pageId: PageId): Page? =
+    pages.firstOrNull { it.id == pageId }
+
+/**
+ * Document 안 [pageId] 에 해당하는 [Page] 인스턴스를 조회한다 — 없으면 [IllegalStateException]
+ * throw.
+ *
+ * 호출자가 [pageId] 가 Document 안에 존재함을 invariant 로 보증하는 시나리오에서 사용한다.
+ * `null` 반환 시점이 logically unreachable 일 때 명시적 fail-loud 보장 용도.
+ *
+ * @param pageId 검색 대상 [PageId]
+ * @return 매칭 [Page]
+ * @throws IllegalStateException Document 안에 [pageId] 가 없는 경우
+ */
+fun Document.requirePage(pageId: PageId): Page =
+    findPage(pageId) ?: error("Page ${pageId.raw} not found in Document ${id.raw}")
+
+/**
+ * Document 안 [pageId] 의 부모 [PermanentPage] 를 조회한다.
+ *
+ * # 동작
+ *
+ * - [pageId] 가 [PermanentPage] 자신을 가리키면 → 그 [PermanentPage] 자신을 반환
+ *   (PermanentPage 자체는 자기 자신이 부모 책임 boundary).
+ * - [pageId] 가 [EphemeralPage] 를 가리키면 → 그 [EphemeralPage] 가 등록된 부모
+ *   [PermanentPage] (`ephemeralPageIds` 안 매칭) 를 반환. I-D3 (단일 부모) 정합으로 매칭은
+ *   유일.
+ * - [pageId] 가 Document 안에 없거나 EphemeralPage 가 어떤 PermanentPage 에서도 참조되지 않은
+ *   orphan 케이스 → `null` 반환.
+ *
+ * # spec / Planning 정합
+ *
+ * spec v0.3 §7.2 Step 1 (격상 사전 검증) + Planning §3.2.3 — orphan EphemeralPage 식별 시
+ * 격상 시퀀스가 [com.starpiece.docunote.domain.document.exception.PromotionFailureException]
+ * 으로 변환하기 위한 단일 검색 진입점.
+ *
+ * @param pageId 검색 대상 [PageId]
+ * @return 부모 [PermanentPage] 또는 `null` (Document 안에 없거나 orphan EphemeralPage)
+ */
+fun Document.findParentPermanentPage(pageId: PageId): PermanentPage? {
+    val page = findPage(pageId) ?: return null
+    return when (page) {
+        is PermanentPage -> page
+        is EphemeralPage -> pages.asSequence()
+            .filterIsInstance<PermanentPage>()
+            .firstOrNull { permanent -> pageId in permanent.ephemeralPageIds }
+    }
+}
+
+/**
+ * Document 안 [paragraphId] 에 해당하는 [Paragraph] 인스턴스를 조회한다.
+ *
+ * # 알고리즘
+ *
+ * Document 의 모든 [PermanentPage] 의 `flow.paragraphs` 를 평탄화 (flatten) 후 첫 매칭 반환.
+ * I-TF4 (Paragraph 단일 등장) 정합으로 첫 매칭이 유일 owner — DocumentValidator 가 사전
+ * 검증.
+ *
+ * EphemeralPage 는 [PermanentPage] 의 paragraph subset 을 viewport 로 reference 만 하므로
+ * Paragraph 인스턴스 자체는 보유하지 않는다 → EphemeralPage 는 본 검색에서 제외.
+ *
+ * @param paragraphId 검색 대상 [ParagraphId]
+ * @return 매칭 [Paragraph] 또는 `null` (Document 안에 없음)
+ */
+fun Document.findParagraph(paragraphId: ParagraphId): Paragraph? =
+    pages.asSequence()
+        .filterIsInstance<PermanentPage>()
+        .flatMap { it.flow.paragraphs.asSequence() }
+        .firstOrNull { it.id == paragraphId }
+
+/**
+ * Document 안 [paragraphId] 의 owner [PermanentPage] 와 그 안 paragraph index 를 조회한다.
+ *
+ * # 반환
+ *
+ * - First : owner [PermanentPage] (Paragraph 를 보유한 PermanentPage 인스턴스)
+ * - Second : 그 [PermanentPage] 의 `flow.paragraphs` 안 0-based index
+ *
+ * I-TF4 (Paragraph 단일 등장) 정합으로 owner 는 정확히 1 개 — DocumentValidator 사전 검증.
+ *
+ * # 알고리즘
+ *
+ * Document 의 [PermanentPage] 들을 순회하며 각 page 의 `flow.paragraphs` 안에 [paragraphId] 가
+ * 존재하는지 `indexOfFirst` 로 검사. 첫 매칭에서 즉시 반환 (early-exit) — 후속 page 검사
+ * 불필요.
+ *
+ * @param paragraphId 검색 대상 [ParagraphId]
+ * @return owner [PermanentPage] 와 paragraph index pair, 또는 `null` (Document 안에 없음)
+ */
+fun Document.findOwningPermanentPage(paragraphId: ParagraphId): Pair<PermanentPage, Int>? {
+    for (page in pages) {
+        if (page is PermanentPage) {
+            val index = page.flow.paragraphs.indexOfFirst { it.id == paragraphId }
+            if (index >= 0) return page to index
+        }
+    }
+    return null
+}
