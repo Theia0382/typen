@@ -1,6 +1,8 @@
 package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
+import com.starpiece.docunote.domain.document.findPage
+import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.requirePage
 import com.starpiece.docunote.domain.document.model.Document
@@ -17,7 +19,9 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.exception.MergeFailureException
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
+import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
@@ -176,6 +180,17 @@ class EditorEngineImpl(
             EditorCommand.InsertParagraphBreak ->
                 executeInsertParagraphBreak(document, cursor)
 
+            EditorCommand.SplitPageAtCursor ->
+                executeSplitPageAtCursor(document, cursor, selection)
+            is EditorCommand.MergeAdjacentPages ->
+                executeMergeAdjacentPages(
+                    document = document,
+                    cursor = cursor,
+                    selection = selection,
+                    anchorPermanentPageId = command.anchorPermanentPageId,
+                    mergedPermanentPageId = command.mergedPermanentPageId
+                )
+
             is EditorCommand.RollbackToSnapshot ->
                 executeRollbackToSnapshot(command.snapshot)
 
@@ -318,6 +333,8 @@ class EditorEngineImpl(
      *   - [ExecutionOutcome.BackspaceNoOp] — I-FP5 강제 no-op.
      *   - [ExecutionOutcome.SelectionClamped] — selection clamp 만 발생, Document 무변동.
      *   - [ExecutionOutcome.PromotionFailed] — Document 무변동.
+     *   - [ExecutionOutcome.SplitFailed] — Split atomic transaction 실패, Document 무변동.
+     *   - [ExecutionOutcome.MergeFailed] — Merge atomic transaction 실패, Document 무변동.
      *
      * @param command dispatch 된 [EditorCommand].
      * @param outcome [execute] 결과의 [ExecutionOutcome].
@@ -345,7 +362,9 @@ class EditorEngineImpl(
             is ExecutionOutcome.NoOp,
             is ExecutionOutcome.BackspaceNoOp,
             is ExecutionOutcome.SelectionClamped,
-            is ExecutionOutcome.PromotionFailed -> false
+            is ExecutionOutcome.PromotionFailed,
+            is ExecutionOutcome.SplitFailed,
+            is ExecutionOutcome.MergeFailed -> false
         }
     }
 
@@ -1511,6 +1530,219 @@ class EditorEngineImpl(
         )
     }
 
+    // =================================================================================
+    // §8.4 — SplitPageAtCursor (페이지 나누기 — cursor 위치에서 PermanentPage 분할)
+    // =================================================================================
+
+    /**
+     * spec §8.4 — cursor 위치에서 anchor [PermanentPage] 를 두 [PermanentPage] 로 분할.
+     *
+     * # 알고리즘 (spec §8.4.1 정합)
+     *
+     * 1. **anchor PermanentPage resolve (D4 = C 정합)** — `cursor.pageId` 가 [EphemeralPage]
+     *    면 [com.starpiece.docunote.domain.document.findParentPermanentPage] 로 부모
+     *    [PermanentPage] resolve. orphan EphemeralPage 인 경우 fail-loud
+     *    ([IllegalStateException]).
+     *
+     * 2. **paragraph 경계 정렬** — `cursor.charOffset` 분기:
+     *    - **paragraph 끝 (`charOffset == paragraphLength`)** : 분할은 cursor 의 paragraph
+     *      *다음* paragraph 부터. `splitParaIndex = cursorParaIndexInAnchor + 1`.
+     *    - **paragraph 시작 (`charOffset == 0`)** : 분할은 cursor 의 paragraph 부터.
+     *      `splitParaIndex = cursorParaIndexInAnchor`.
+     *    - **paragraph 중간 (`0 < charOffset < paragraphLength`)** : paragraph 자체를
+     *      [splitParagraphAtCharOffset] 로 둘로 split (leftPart 는 원본 [ParagraphId] 승계,
+     *      rightPart 는 새 [ParagraphId.generate] + [com.starpiece.docunote.domain.document.model.ParagraphFormat]
+     *      보존). 결과 paragraphs 의 cursor 위치 paragraph 는 leftPart 로 교체되고
+     *      rightPart 가 그 다음 위치에 삽입됨. `splitParaIndex = cursorParaIndexInAnchor + 1`
+     *      (rightPart 의 위치).
+     *
+     * 3. **trivial split 차단 (UDQ-7)** — `splitParaIndex <= 0` (head split — 분할 결과
+     *    전반부가 빈 PermanentPage) 또는 `splitParaIndex >= anchor.flow.paragraphs.size`
+     *    (tail split — 분할 결과 후반부가 빈 PermanentPage) 인 경우 [LayoutEngine.split]
+     *    호출 없이 [ExecutionOutcome.NoOp] 으로 즉시 반환 (Document / cursor / selection
+     *    무변동).
+     *
+     * 4. **LayoutEngine.split 위임 (atomic transaction)** — `(document, anchorPermanentPageId,
+     *    splitParaIndex, splitOriginPageId, cursorCharOffset)` 5-tuple 인자로 호출.
+     *    [SplitFailureException] catch 시 [ExecutionOutcome.SplitFailed] 으로 입력 그대로
+     *    반환 (UDQ-2 = A 정합 — atomic 보수적 보장).
+     *
+     * 5. **cursor 이동 (D2 = A 정합)** — 새 PermanentPage `P'` 의 첫 paragraph 의 charOffset
+     *    0 으로 이동. `P'` 식별은 [findSplitTargetPermanent] 가 수행 (anchor 의 자식
+     *    EphemeralPage chain 직후 첫 PermanentPage 가 새 P').
+     *
+     * 6. **selection 해제** — `Selection.collapsed(newCursor)` 로 cross-PermanentPage
+     *    selection 차단 정합 (§6.3 와 일관, spec §8.4.3 정합).
+     *
+     * # invariant 정합
+     *
+     * - **I-FP1** (PermanentPage 단조 증가) : 새 `P'` 의 PageId 는 [LayoutEngine.split] 안
+     *   [PageId.generate] 로 발급 — Document 안 단조증가 보장.
+     * - **I-FP3** (PageSettings 보존) : 분할 결과 두 PermanentPage 모두 anchor 의
+     *   pageSettings 보존 — [LayoutEngine.split] 책임.
+     * - **I-D7** (ParagraphId Document 안 유일) : paragraph 중간 split 시 rightPart 는
+     *   [ParagraphId.generate] 로 신규 발급, leftPart 는 원본 ParagraphId 승계 — Document
+     *   차원 paragraphId 충돌 0.
+     */
+    private fun executeSplitPageAtCursor(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection
+    ): EditorResult {
+        // Step 1 — cursor 가 EphemeralPage 면 부모 PermanentPage resolve (D4 = C).
+        val cursorPage: Page = document.requirePage(cursor.pageId)
+        val anchorPermanent: PermanentPage = when (cursorPage) {
+            is PermanentPage -> cursorPage
+            is EphemeralPage -> document.findParentPermanentPage(cursorPage.id)
+                ?: error(
+                    "Orphan EphemeralPage ${cursorPage.id.raw} — cannot resolve parent " +
+                        "PermanentPage (Editor spec v0.4 §8.4.1)"
+                )
+        }
+
+        // Step 2 — paragraph 경계 정렬.
+        val paragraph: Paragraph = document.findParagraph(cursor.paragraphId)
+            ?: error(
+                "Paragraph ${cursor.paragraphId.raw} not found in Document " +
+                    "(Editor spec v0.4 §8.4.1)"
+            )
+        val paragraphLength = paragraph.runs.sumOf { it.text.length }
+        val cursorParaIndexInAnchor = anchorPermanent.flow.paragraphs.indexOfFirst {
+            it.id == cursor.paragraphId
+        }
+        require(cursorParaIndexInAnchor >= 0) {
+            "cursor.paragraphId ${cursor.paragraphId.raw} not in anchor PermanentPage " +
+                "${anchorPermanent.id.raw}.flow.paragraphs (Editor spec v0.4 §8.4.1)"
+        }
+
+        val splitParaIndex: Int
+        val alignedDocument: Document = when {
+            cursor.charOffset == paragraphLength -> {
+                // paragraph 끝 — 분할은 cursor 의 paragraph 다음 paragraph 부터.
+                splitParaIndex = cursorParaIndexInAnchor + 1
+                document
+            }
+            cursor.charOffset == 0 -> {
+                // paragraph 시작 — 분할은 cursor 의 paragraph 부터.
+                splitParaIndex = cursorParaIndexInAnchor
+                document
+            }
+            else -> {
+                // paragraph 중간 — paragraph 자체 split 선행 (DOCUNOTE-155 Stage 6 helper 재사용).
+                val (leftPart, rightPart) = splitParagraphAtCharOffset(paragraph, cursor.charOffset)
+                val updatedParagraphs = anchorPermanent.flow.paragraphs.toMutableList().apply {
+                    set(cursorParaIndexInAnchor, leftPart)
+                    add(cursorParaIndexInAnchor + 1, rightPart)
+                }
+                val updatedAnchor = PermanentPage(
+                    id = anchorPermanent.id,
+                    pageSettings = anchorPermanent.pageSettings,
+                    overlays = anchorPermanent.overlays,
+                    flow = TextFlow(paragraphs = updatedParagraphs.toList()),
+                    ephemeralPageIds = anchorPermanent.ephemeralPageIds
+                )
+                splitParaIndex = cursorParaIndexInAnchor + 1
+                replacePage(document, anchorPermanent.id, updatedAnchor)
+            }
+        }
+
+        // Step 3 — Trivial split 차단 (UDQ-7 — head / tail trivial split 무의미).
+        val anchorAfterAlignment = alignedDocument.requirePage(anchorPermanent.id) as PermanentPage
+        if (splitParaIndex <= 0 || splitParaIndex >= anchorAfterAlignment.flow.paragraphs.size) {
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp(
+                    "trivial-split-at-anchor-boundary (splitParaIndex=$splitParaIndex, " +
+                        "anchor.flow.paragraphs.size=${anchorAfterAlignment.flow.paragraphs.size})"
+                )
+            )
+        }
+
+        // Step 4 — LayoutEngine.split atomic transaction 호출.
+        val newDocument: Document = try {
+            layoutEngine.split(
+                document = alignedDocument,
+                permanentPageId = anchorPermanent.id,
+                splitParaIndex = splitParaIndex,
+                splitOriginPageId = cursor.pageId,
+                cursorCharOffset = cursor.charOffset
+            )
+        } catch (e: SplitFailureException) {
+            // UDQ-2 = A — 입력 그대로 반환 (atomic 보수적 보장).
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.SplitFailed(e)
+            )
+        }
+
+        // Step 5 — cursor 이동 (D2 = A) — 새 PermanentPage P' 첫 paragraph 의 charOffset 0.
+        val newPermanentPage = findSplitTargetPermanent(newDocument, anchorPermanent.id)
+        val firstParagraphInNewPermanent = newPermanentPage.flow.paragraphs.firstOrNull()
+            ?: error(
+                "New PermanentPage ${newPermanentPage.id.raw} after split has empty " +
+                    "flow.paragraphs (Editor spec v0.4 §8.4.1 step 4)"
+            )
+        val newCursor = Cursor(
+            pageId = newPermanentPage.id,
+            paragraphId = firstParagraphInNewPermanent.id,
+            charOffset = 0
+        )
+
+        // Step 6 — selection 해제 (cross-PermanentPage 차단 정합, §6.3 / §8.4.3).
+        val newSelection = Selection.collapsed(newCursor)
+
+        return EditorResult(
+            document = newDocument,
+            cursor = newCursor,
+            selection = newSelection,
+            outcome = ExecutionOutcome.Success
+        )
+    }
+
+    /**
+     * [LayoutEngine.split] 후 새로 발급된 PermanentPage `P'` 식별.
+     *
+     * # 식별 알고리즘
+     *
+     * `Document.pages` 안에서 anchor [PermanentPage] 의 위치를 찾은 뒤, 그 직후 위치부터
+     * 순회하며 첫 [PermanentPage] 를 반환합니다. anchor 의 자식 [EphemeralPage] chain
+     * (만약 분할 결과 anchor 에 잔존한다면) 을 자연 건너뛰며 새 PermanentPage 에 도달합니다.
+     *
+     * # 가정
+     *
+     * - [LayoutEngine.split] 의 atomic transaction 후 anchor PermanentPage 가 Document 안에
+     *   여전히 존재 (PageId 보존 — spec §8.4.2).
+     * - anchor 직후에 새 PermanentPage `P'` 가 삽입됨 (anchor 의 자식 chain 직후 위치, I-D4
+     *   정합).
+     *
+     * @throws IllegalStateException anchor 가 Document 안에 없거나 anchor 직후 PermanentPage
+     *                               가 발견되지 않은 경우 (spec §8.4.2 정합 위반).
+     */
+    private fun findSplitTargetPermanent(
+        document: Document,
+        originalPermanentPageId: PageId
+    ): PermanentPage {
+        val anchorIndex = document.pages.indexOfFirst { it.id == originalPermanentPageId }
+        check(anchorIndex >= 0) {
+            "Anchor PermanentPage ${originalPermanentPageId.raw} not found after split " +
+                "(Editor spec v0.4 §8.4.2)"
+        }
+        for (index in (anchorIndex + 1) until document.pages.size) {
+            val candidate = document.pages[index]
+            if (candidate is PermanentPage) {
+                return candidate
+            }
+        }
+        error(
+            "New PermanentPage not found after anchor ${originalPermanentPageId.raw} in split " +
+                "result (Editor spec v0.4 §8.4.2)"
+        )
+    }
+
     /**
      * paragraph 를 [charOffset] 위치에서 두 paragraph 로 split.
      *
@@ -1600,6 +1832,160 @@ class EditorEngineImpl(
             runs = rightRuns.toList()
         )
         return leftPart to rightPart
+    }
+
+    // =================================================================================
+    // §8.5 — MergeAdjacentPages (페이지 합치기 — anchor / merged 두 PermanentPage 결합)
+    // =================================================================================
+
+    /**
+     * spec §8.5 — 인접한 두 [PermanentPage] 를 결합 — `anchorPermanent` 가 `mergedPermanent` 의
+     * paragraphs 를 흡수하고, `mergedPermanent` 는 Document 에서 제거됩니다.
+     *
+     * # 알고리즘 (spec §8.5 정합)
+     *
+     * 1. **type 검증 (D4 = C 단순 안전망)** — `anchorPermanentPageId` / `mergedPermanentPageId` 가
+     *    Document 안에서 [PermanentPage] 인스턴스로 lookup 되지 않으면 [ExecutionOutcome.NoOp]
+     *    으로 즉시 반환 (Document / cursor / selection 무변동). 본 type 검증은 Editor 측의
+     *    cheap pre-check 일 뿐이며, 인접성 / paragraphId 충돌 / pageSettings 정합 검증은
+     *    [LayoutEngine.merge] atomic transaction 의 단독 책임 (D4 = C).
+     *
+     * 2. **cursor 위치 식별 (D3 = A 사전 준비)** — `cursor.pageId` 가 anchor / merged
+     *    PermanentPage 자체이거나 그 자식 EphemeralPage 에 속하는지 [isCursorWithinPermanent]
+     *    로 판정. 원본 `cursor.paragraphId` / `cursor.charOffset` 은 사후 cursor 갱신 시
+     *    paragraph 추적의 근거로 보존.
+     *
+     * 3. **LayoutEngine.merge 위임 (atomic transaction)** — `(document, anchorPermanentPageId,
+     *    mergedPermanentPageId)` 3 인자로 호출. [MergeFailureException] catch 시
+     *    [ExecutionOutcome.MergeFailed] 으로 입력 그대로 반환 (UDQ-2 = A 정합 — atomic 보수적
+     *    보장).
+     *
+     * 4. **cursor 갱신 (D3 = A)** —
+     *    - cursor 가 **anchor 안** : 그대로 유지 (paragraphId / charOffset / pageId 모두 보존).
+     *      anchor 의 PermanentPage 자체 인스턴스는 새 인스턴스로 교체되어도 [PageId] 가 보존
+     *      되므로 외부 참조의 재매핑이 불필요.
+     *    - cursor 가 **merged 안** : `pageId` 를 anchor 의 PermanentPage 로 갱신하고
+     *      `paragraphId` / `charOffset` 은 보존. merged 의 paragraphs 들이 anchor.flow.paragraphs
+     *      끝에 append 되므로 동일 paragraphId 로 자동 추적됨.
+     *    - cursor 가 **둘 다 아님** : 그대로 유지 (다른 PermanentPage 의 cursor 는 영향 0).
+     *
+     * 5. **selection 해제 (D3 = A 정합)** — `Selection.collapsed(newCursor)` 로 cross-PermanentPage
+     *    selection 차단 정합 (§6.3 와 일관, spec §8.5 정합).
+     *
+     * # invariant 정합
+     *
+     * - **I-FP3** (PageSettings 보존) : 결합 결과 anchor 의 [PermanentPage.pageSettings] 가
+     *   유지됨 — [LayoutEngine.merge] 책임.
+     * - **I-TF3** (ParagraphId 유일성) : 결합 후 paragraphs 안 ParagraphId 충돌 0 —
+     *   [LayoutEngine.merge] 의 atomic transaction 검증 책임 (D4 = C). 충돌 시
+     *   [MergeFailureException] throw → 본 메서드가 catch + [ExecutionOutcome.MergeFailed].
+     */
+    private fun executeMergeAdjacentPages(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        anchorPermanentPageId: PageId,
+        mergedPermanentPageId: PageId
+    ): EditorResult {
+        // Step 1 — anchor / merged type 검증 (D4 = C 단순 안전망).
+        val anchorPermanent: PermanentPage = document.findPage(anchorPermanentPageId) as? PermanentPage
+            ?: return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp(
+                    "anchor-not-permanent-page (anchorPermanentPageId=${anchorPermanentPageId.raw})"
+                )
+            )
+        val mergedPermanent: PermanentPage = document.findPage(mergedPermanentPageId) as? PermanentPage
+            ?: return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp(
+                    "merged-not-permanent-page (mergedPermanentPageId=${mergedPermanentPageId.raw})"
+                )
+            )
+
+        // Step 2 — cursor 위치 식별 (D3 = A 사전 준비).
+        val cursorWasInAnchorPermanent = isCursorWithinPermanent(cursor, anchorPermanent)
+        val cursorWasInMergedPermanent = isCursorWithinPermanent(cursor, mergedPermanent)
+        val savedCursorParaId = cursor.paragraphId
+        val savedCursorOffset = cursor.charOffset
+
+        // Step 3 — LayoutEngine.merge atomic transaction 호출.
+        val newDocument: Document = try {
+            layoutEngine.merge(
+                document = document,
+                anchorPermanentPageId = anchorPermanent.id,
+                mergedPermanentPageId = mergedPermanent.id
+            )
+        } catch (e: MergeFailureException) {
+            // UDQ-2 = A — 입력 그대로 반환 (atomic 보수적 보장).
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.MergeFailed(e)
+            )
+        }
+
+        // Step 4 — cursor 갱신 (D3 = A).
+        val newCursor: Cursor = when {
+            cursorWasInAnchorPermanent -> {
+                // anchor 안 → 그대로 유지 (paragraphId / charOffset / pageId 보존).
+                cursor
+            }
+            cursorWasInMergedPermanent -> {
+                // merged 안 → pageId 를 anchor 로 갱신, paragraphId / charOffset 은 보존
+                // (merged 의 paragraphs 들이 anchor.flow.paragraphs 끝에 append 되므로 동일
+                // paragraphId 로 자동 추적됨).
+                Cursor(
+                    pageId = anchorPermanent.id,
+                    paragraphId = savedCursorParaId,
+                    charOffset = savedCursorOffset
+                )
+            }
+            else -> {
+                // cursor 가 anchor / merged 둘 다 아님 (다른 PermanentPage) — 그대로.
+                cursor
+            }
+        }
+
+        // Step 5 — selection 해제 (D3 = A 정합, §6.3 / §8.5).
+        val newSelection = Selection.collapsed(newCursor)
+
+        return EditorResult(
+            document = newDocument,
+            cursor = newCursor,
+            selection = newSelection,
+            outcome = ExecutionOutcome.Success
+        )
+    }
+
+    /**
+     * cursor 의 [Cursor.pageId] 가 [permanent] 자체이거나 그 자식 [EphemeralPage] 에 속하는지
+     * 검사.
+     *
+     * # 판정 규칙
+     *
+     * - `cursor.pageId == permanent.id` → `true` (anchor / merged 자체).
+     * - `cursor.pageId in permanent.ephemeralPageIds` → `true` (그 PermanentPage 의 자식
+     *   EphemeralPage chain 안).
+     * - 그 외 → `false`.
+     *
+     * # spec 정합
+     *
+     * §8.5 정합 — cursor 가 merged PermanentPage 안에 위치한 모든 케이스 (PermanentPage 자체 +
+     * 자식 EphemeralPage) 를 동일하게 처리하여 결합 후 anchor 로의 cursor 추적을 단일 정책으로
+     * 수렴 (D3 = A).
+     */
+    private fun isCursorWithinPermanent(
+        cursor: Cursor,
+        permanent: PermanentPage
+    ): Boolean {
+        if (cursor.pageId == permanent.id) return true
+        return cursor.pageId in permanent.ephemeralPageIds
     }
 
     // =================================================================================
