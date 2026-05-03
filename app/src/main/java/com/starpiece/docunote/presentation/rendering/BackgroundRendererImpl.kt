@@ -12,10 +12,10 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  *
  * # 책임 (Renderer spec v0.1 §5.5 / §11.3)
  *
- * 본 클래스는 [LegacyBackgroundRenderer] 의 알고리즘을 page-local 단일 페이지 진입점으로
- * 마이그레이션한 표준 구현이다. multi-page 격자 / 페이지 간 vertical advance / 페이지 번호
- * 합성은 본 클래스의 책임 영역이 아니며, 호출자 ([DefaultPageRenderer]) 가 page-local 좌표
- * 계로 정렬한 [Canvas] 위에서 단일 페이지 영역 (그림자 + 흰색 용지 + 테두리) 만 그린다.
+ * 본 클래스는 page-local 단일 페이지 진입점의 표준 구현이다. multi-page 격자 / 페이지 간
+ * vertical advance / 페이지 번호 합성은 본 클래스의 책임 영역이 아니며, 호출자
+ * ([DefaultPageRenderer]) 가 page-local 좌표계로 정렬한 [Canvas] 위에서 단일 페이지 영역
+ * (그림자 + 흰색 용지 + 테두리) 만 그린다.
  *
  * # Plain background fallback (UDQ-2 = A)
  *
@@ -24,7 +24,7 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  * **Plain (단색 흰색 용지 + 회색 그림자 + 회색 테두리)** 만 결정론적으로 그린다 — UDQ-2 = A
  * 정책 정합.
  *
- * # 알고리즘 (Spec §5.5 + LegacyBackgroundRenderer 단일 페이지 동등)
+ * # 알고리즘 (Spec §5.5)
  *
  * 1. **page-local origin** — 호출자 ([DefaultPageRenderer]) 는 본 메서드 호출 전 [Canvas]
  *    좌표계를 page-local origin (페이지 좌상단 = (0, 0)) 으로 정렬해 둔다. 본 메서드는
@@ -50,15 +50,13 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  * `companion object` 에 응집한다. 외부 사용처 (RenderingPipeline fallback 등) 는 본 const
  * 를 참조하며, 직접 hex 리터럴 / magic number 사용 금지 — 변경 시 본 1 곳만 수정.
  *
- * 본 SSoT 는 [LegacyBackgroundRenderer] 의 동명 const 와 **수치 동등** 하나 **인스턴스
- * 분리** 되어 있다 (Stage 6 에서 LegacyBackgroundRenderer 폐기 시 본 SSoT 만 잔존).
+ * Stage 6 에서 `LegacyBackgroundRenderer` 폐기로 본 클래스가 시각 상수의 단일 SSoT 가 되었다.
  *
  * # 도메인 명명 — `BackgroundRendererImpl`
  *
  * 약식 식별자 (`BR`, `Renderer`) 사용 금지. Renderer spec v0.1 §11.3 의 도메인 명명 강제.
  *
  * @see BackgroundRenderer
- * @see LegacyBackgroundRenderer
  * @see DefaultPageRenderer
  */
 class BackgroundRendererImpl : BackgroundRenderer {
@@ -67,28 +65,28 @@ class BackgroundRendererImpl : BackgroundRenderer {
         /**
          * 페이지 그림자 오프셋 (px) — Material elevation 4dp 와 유사한 시각 거리.
          *
-         * SSoT 미러: [LegacyBackgroundRenderer.SHADOW_OFFSET_PX] (Stage 6 폐기 예정).
+         * Stage 6 에서 `LegacyBackgroundRenderer` 폐기 후 본 const 가 단일 SSoT 다.
          */
         const val SHADOW_OFFSET_PX: Float = 4f
 
         /**
          * 페이지 테두리 stroke 두께 (px).
          *
-         * SSoT 미러: [LegacyBackgroundRenderer.BORDER_STROKE_WIDTH_PX] (Stage 6 폐기 예정).
+         * Stage 6 에서 `LegacyBackgroundRenderer` 폐기 후 본 const 가 단일 SSoT 다.
          */
         const val BORDER_STROKE_WIDTH_PX: Float = 1f
 
         /**
          * 페이지 그림자 색상 (hex).
          *
-         * SSoT 미러: [LegacyBackgroundRenderer.SHADOW_COLOR_HEX] (Stage 6 폐기 예정).
+         * Stage 6 에서 `LegacyBackgroundRenderer` 폐기 후 본 const 가 단일 SSoT 다.
          */
         const val SHADOW_COLOR_HEX: String = "#CCCCCC"
 
         /**
          * 페이지 테두리 색상 (hex).
          *
-         * SSoT 미러: [LegacyBackgroundRenderer.BORDER_COLOR_HEX] (Stage 6 폐기 예정).
+         * Stage 6 에서 `LegacyBackgroundRenderer` 폐기 후 본 const 가 단일 SSoT 다.
          */
         const val BORDER_COLOR_HEX: String = "#DDDDDD"
     }

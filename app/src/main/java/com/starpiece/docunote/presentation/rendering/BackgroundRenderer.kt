@@ -36,10 +36,11 @@ import com.starpiece.docunote.domain.document.model.PageSettings
  * Editor / Thumbnail / PDF 매체 모두 동일 [PageSettings] 입력에 대해 시각 동등 결과를
  * 보장한다. PDF Export 시에는 vector path operator 로 출력된다.
  *
- * # DOCUNOTE-157 Stage 2 (UDQ-7 = A) — 임시 호환 레이어
+ * # DOCUNOTE-157 Stage 6 — Legacy 폐기 완료
  *
- * 신규 interface 가 도입되는 동안 기존 구체 [LegacyBackgroundRenderer] 는 임시 호환 레이어로
- * 유지된다. Stage 6 영역에서 신규 impl 로 일괄 교체 후 [LegacyBackgroundRenderer] 가 폐기된다.
+ * 본 interface 의 표준 구현은 [BackgroundRendererImpl] 이다. Stage 2~5 동안 임시 호환을 위해
+ * 병존하던 `LegacyBackgroundRenderer` 는 Stage 6 에서 폐기되었으며, 호출자의 v1 → v2 동작
+ * 마이그레이션은 DOCUNOTE-158 후속 영역이다.
  *
  * # PageSettings import 경로 (UDQ-1 = A)
  *

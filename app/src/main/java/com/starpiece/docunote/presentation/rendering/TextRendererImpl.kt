@@ -13,13 +13,11 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  *
  * # 책임 (Renderer spec v0.1 §5.1 / §11.3)
  *
- * 본 클래스는 [LegacyTextRenderer] (DOCUNOTE-115 Stage 5 기반의 multi-line / segment
- * 단위 알고리즘) 의 **paragraph 단위 진입점 마이그레이션** 이다. v1 의
- * [com.starpiece.docunote.presentation.rendering.LegacyRenderingPipeline.renderParagraph]
- * 가 호출하던 line / segment 순회 알고리즘을 본 클래스의 [renderParagraph] 안으로
- * 이전하여, [DefaultPageRenderer] 가 paragraph 단위 sub-renderer 로 위임할 수 있게 한다.
+ * 본 클래스는 paragraph 단위 진입점의 표준 구현이다. multi-line / segment 단위 알고리즘
+ * (DOCUNOTE-115 Stage 5 기반) 을 [renderParagraph] 안에 응집하여, [DefaultPageRenderer]
+ * 가 paragraph 단위 sub-renderer 로 위임할 수 있게 한다.
  *
- * # 알고리즘 (Spec §5.1 + LegacyRenderingPipeline 동등)
+ * # 알고리즘 (Spec §5.1)
  *
  * 1. **paragraph-local origin** — 호출자 ([DefaultPageRenderer]) 는 본 메서드 호출 전
  *    [Canvas] 좌표계를 page-local 로 정렬해 둔다. 본 메서드는 [paragraphTopPageLocal]
@@ -76,7 +74,6 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  * @see TextRenderer
  * @see PaintPool
  * @see DefaultPageRenderer
- * @see LegacyTextRenderer
  */
 class TextRendererImpl(
     private val paintPool: PaintPool
@@ -119,7 +116,7 @@ class TextRendererImpl(
                 TextAlignment.RIGHT ->
                     paragraphLeftPixel + contentWidthPixel - lineWidthPixel
                 TextAlignment.JUSTIFY ->
-                    // JUSTIFY 는 Phase 3+ 영역 — LEFT fallback (LegacyRenderingPipeline 동등).
+                    // JUSTIFY 는 Phase 3+ 영역 — LEFT fallback.
                     paragraphLeftPixel
             }
 

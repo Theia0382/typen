@@ -34,10 +34,11 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  * - [paragraphTopPageLocal] 은 paragraph 의 좌상단 page-local EMU 좌표 (top-left corner) 다.
  * - Pixel 변환은 [mediaContext.dpi] 를 통해 구현체 내부에서 수행한다.
  *
- * # DOCUNOTE-157 Stage 2 (UDQ-7 = A) — 임시 호환 레이어
+ * # DOCUNOTE-157 Stage 6 — Legacy 폐기 완료
  *
- * 신규 interface 가 도입되는 동안 기존 구체 [LegacyTextRenderer] 는 임시 호환 레이어로 유지된다.
- * Stage 6 영역에서 신규 impl 로 일괄 교체 후 [LegacyTextRenderer] 가 폐기된다.
+ * 본 interface 의 표준 구현은 [TextRendererImpl] 이다. Stage 2~5 동안 임시 호환을 위해
+ * 병존하던 `LegacyTextRenderer` 는 Stage 6 에서 폐기되었으며, 호출자의 v1 → v2 동작
+ * 마이그레이션은 DOCUNOTE-158 후속 영역이다.
  *
  * # 도메인 명명 — `TextRenderer`
  *

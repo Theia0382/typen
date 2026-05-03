@@ -41,10 +41,12 @@ import com.starpiece.docunote.domain.document.model.Page
  * 본 interface 를 동일하게 호출하며, DPI / 색상 공간 / target context 차이는 mediaContext 가
  * 강제한다.
  *
- * # DOCUNOTE-157 Stage 3 — Legacy 호환 레이어
+ * # DOCUNOTE-157 Stage 6 — Legacy 폐기 완료
  *
- * 본 interface 는 신규 진입점 표준이며, 임시 호환 클래스 [LegacyRenderingPipeline] 이 Stage 6
- * 영역에서 신규 impl (RenderingPipelineImpl) 로 일괄 교체될 때까지 병존한다.
+ * 본 interface 의 표준 구현은 [RenderingPipelineImpl] 이다. Stage 3~5 동안 임시 호환을 위해
+ * 병존하던 `LegacyRenderingPipeline` 은 Stage 6 에서 폐기되었으며, 호출자 (DI Module / Editor
+ * 진입점 / PdfRenderingStack / ThumbnailRenderingStack) 의 v1 → v2 동작 마이그레이션은
+ * DOCUNOTE-158 후속 영역이다.
  *
  * # 도메인 명명 — `RenderingPipeline`
  *
@@ -57,7 +59,7 @@ import com.starpiece.docunote.domain.document.model.Page
  * @see ShapeRenderer
  * @see ImageRenderer
  * @see BackgroundRenderer
- * @see LegacyRenderingPipeline
+ * @see RenderingPipelineImpl
  */
 interface RenderingPipeline {
 
