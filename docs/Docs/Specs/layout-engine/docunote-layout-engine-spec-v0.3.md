@@ -887,24 +887,24 @@ fun queryCursorPageLocalPosition(
 
 ### 9.1 트리거 (Editor 호출)
 
-사용자가 명시 액션 (페이지 사이 "합치기" 버튼) 으로 페이지 합치기를 호출하면 Editor 가 `LayoutEngine.merge(document, paId, pbId)` 를 호출합니다.
+사용자가 명시 액션 (페이지 사이 "합치기" 버튼) 으로 페이지 합치기를 호출하면 Editor 가 `LayoutEngine.merge(document, anchorPermanentPageId, mergedPermanentPageId)` 를 호출합니다.
 
 **입력 파라미터**:
 
 | 파라미터 | 의미 |
 |---------|------|
-| `paId` | 결합 대상 PermanentPage `Pa` (앞) 의 PageId |
-| `pbId` | 결합 대상 PermanentPage `Pb` (뒤) 의 PageId |
+| `anchorPermanentPageId` | 결합 대상 anchor PermanentPage (앞) 의 PageId — pageSettings 와 정체성 보존 |
+| `mergedPermanentPageId` | 결합 대상 merged PermanentPage (뒤) 의 PageId — anchor 에 흡수되어 제거 |
 
-LayoutEngine 은 합치기를 atomic transaction 으로 실행합니다. 합치기 후 Pa 의 흐름이 `Pa.flow ++ Pb.flow` 로 결합되며, Pb 인스턴스는 `Document.pages` 에서 제거됩니다.
+LayoutEngine 은 합치기를 atomic transaction 으로 실행합니다. 합치기 후 anchor 의 흐름이 `anchor.flow ++ merged.flow` 로 결합되며, merged 인스턴스는 `Document.pages` 에서 제거됩니다.
 
 ### 9.2 사전 조건
 
 | 조건 | 검증 |
 |------|------|
-| Pa, Pb 모두 PermanentPage | `is PermanentPage` 검증 |
-| Pa 와 Pb 가 인접 | `Document.pages` 안에서 Pa 의 자식 chain 직후에 Pb 가 위치 (즉 Pa 다음 페이지 = Pa 의 첫 자식 EphemeralPage 또는 Pa 자식이 없으면 Pb 자체) |
-| Pb 가 Pa 의 자식이 아님 | Pb 는 PermanentPage 이므로 자명 만족 |
+| anchor, merged 모두 PermanentPage | `is PermanentPage` 검증 |
+| anchor 와 merged 가 인접 | `Document.pages` 안에서 anchor 의 자식 chain 직후에 merged 가 위치 (즉 anchor 다음 페이지 = anchor 의 첫 자식 EphemeralPage 또는 anchor 자식이 없으면 merged 자체) |
+| merged 가 anchor 의 자식이 아님 | merged 는 PermanentPage 이므로 자명 만족 |
 
 조건 위반 시 `MergeFailureException` throw.
 
@@ -914,69 +914,71 @@ LayoutEngine 은 합치기를 atomic transaction 으로 실행합니다. 합치�
 
 ```
 fun merge(
-    document: Document, paId: PageId, pbId: PageId
+    document: Document,
+    anchorPermanentPageId: PageId,
+    mergedPermanentPageId: PageId
 ): Document  // throws MergeFailureException
     //  Pre-condition 검증
-    val Pa = document.getPage(paId) as? PermanentPage
-        ?: throw MergeFailureException("Page $paId is not PermanentPage")
-    val Pb = document.getPage(pbId) as? PermanentPage
-        ?: throw MergeFailureException("Page $pbId is not PermanentPage")
-    require(isAdjacent(document, Pa, Pb)) {
-        "Pages $paId and $pbId are not adjacent" }
+    val anchorPermanentPage = document.getPage(anchorPermanentPageId) as? PermanentPage
+        ?: throw MergeFailureException("Page $anchorPermanentPageId is not PermanentPage")
+    val mergedPermanentPage = document.getPage(mergedPermanentPageId) as? PermanentPage
+        ?: throw MergeFailureException("Page $mergedPermanentPageId is not PermanentPage")
+    require(isAdjacent(document, anchorPermanentPage, mergedPermanentPage)) {
+        "Pages $anchorPermanentPageId and $mergedPermanentPageId are not adjacent" }
 
     val transaction = document.beginTransaction()
     try
         // Step 1: overlay 평행 이동 거리 산출
-        // Pb 의 overlays 가 합쳐진 Pa 좌표계 안에서 위치해야 하는 Y 거리 산출
-        // = Pa.contentArea 의 가시 높이 + Pa 의 자식 EphemeralPage 들의 누적 contentArea 높이
-        // 즉 Pa 의 paragraphs 가 차지하는 전체 vertical extent (Pa 자체 + 자식 chain)
-        val deltaY: Long = computeCumulativeContentHeight(document, Pa)
-        // computeCumulativeContentHeight 는 Pa.contentArea.y +
-        //    sum(Pa.flow.paragraphs.height) + sum(자식 EphemeralPage 의 contentArea.y + 자식의 paragraph 높이)
+        // merged 의 overlays 가 합쳐진 anchor 좌표계 안에서 위치해야 하는 Y 거리 산출
+        // = anchor.contentArea 의 가시 높이 + anchor 의 자식 EphemeralPage 들의 누적 contentArea 높이
+        // 즉 anchor 의 paragraphs 가 차지하는 전체 vertical extent (anchor 자체 + 자식 chain)
+        val deltaY: Long = computeCumulativeContentHeight(document, anchorPermanentPage)
+        // computeCumulativeContentHeight 는 anchor.contentArea.y +
+        //    sum(anchor.flow.paragraphs.height) + sum(자식 EphemeralPage 의 contentArea.y + 자식의 paragraph 높이)
         // 단순화: cascading reflow 후 boundary 안에 정확히 분배되므로,
         //   합쳐진 paragraph sequence 의 마지막 paragraph 가 차지하는 Y 위치가 곧 deltaY
         // 정확한 산출은 LayoutEngine 의 cumulative height query 가 수행 (§9.4)
 
         // Step 2: paragraph 결합
-        val mergedParagraphs = Pa.flow.paragraphs + Pb.flow.paragraphs
+        val mergedParagraphs = anchorPermanentPage.flow.paragraphs + mergedPermanentPage.flow.paragraphs
 
-        // Step 3: ephemeralPageIds 결합 (Pb 의 자식들이 Pa 자식 chain 끝에 append)
-        val mergedEphemeralPageIds = Pa.ephemeralPageIds + Pb.ephemeralPageIds
+        // Step 3: ephemeralPageIds 결합 (merged 의 자식들이 anchor 자식 chain 끝에 append)
+        val mergedEphemeralPageIds = anchorPermanentPage.ephemeralPageIds + mergedPermanentPage.ephemeralPageIds
 
-        // Step 4: overlays 결합 (Pb 의 overlays 를 Pa 좌표계로 평행 이동)
-        val translatedPbOverlays = Pb.overlays.map { it.translatedY(deltaY) }
-        val mergedOverlays = Pa.overlays + translatedPbOverlays
+        // Step 4: overlays 결합 (merged 의 overlays 를 anchor 좌표계로 평행 이동)
+        val translatedMergedOverlays = mergedPermanentPage.overlays.map { it.translatedY(deltaY) }
+        val combinedOverlays = anchorPermanentPage.overlays + translatedMergedOverlays
 
-        // Step 5: 새 Pa 인스턴스 (Pb 의 PageSettings 는 무시 — Pa.pageSettings 우선, §9.5)
-        val mergedPa = Pa.copy(
+        // Step 5: 새 anchor 인스턴스 (merged 의 PageSettings 는 무시 — anchor.pageSettings 우선, §9.5)
+        val combinedAnchor = anchorPermanentPage.copy(
             flow = TextFlow(mergedParagraphs),
             ephemeralPageIds = mergedEphemeralPageIds,
-            overlays = mergedOverlays)
-        transaction.replacePage(Pa.id, mergedPa)
+            overlays = combinedOverlays)
+        transaction.replacePage(anchorPermanentPage.id, combinedAnchor)
 
-        // Step 6: Pb 인스턴스 제거
-        // Pb 의 자식 EphemeralPage 들은 Document.pages 안에서 그대로 잔존하지만,
-        //   이제 merged Pa 의 자식 chain 의 일부로 sequence 위치는 Pb 가 있던 자리에 그대로 (I-D4 만족)
-        transaction.removePage(Pb.id)
+        // Step 6: merged 인스턴스 제거
+        // merged 의 자식 EphemeralPage 들은 Document.pages 안에서 그대로 잔존하지만,
+        //   이제 combined anchor 의 자식 chain 의 일부로 sequence 위치는 merged 가 있던 자리에 그대로 (I-D4 만족)
+        transaction.removePage(mergedPermanentPage.id)
 
         // Pre-commit invariant 검증
         val staged = transaction.preview()
-        validateMergeInvariants(staged, mergedPa)
+        validateMergeInvariants(staged, combinedAnchor)
 
         transaction.commit()
     catch (e: Exception)
         transaction.rollback()
         throw MergeFailureException("Atomic merge failed", e)
 
-    // Step 7 (post-merge): cascading reflow on merged Pa
-    // Pa 의 paragraph 가 늘어났으므로 자식 EphemeralPage 들의 boundary 검증 / 추가 자식 생성 필요 가능
+    // Step 7 (post-merge): cascading reflow on combined anchor
+    // anchor 의 paragraph 가 늘어났으므로 자식 EphemeralPage 들의 boundary 검증 / 추가 자식 생성 필요 가능
     val committed = transaction.committedSnapshot()
-    return reflowPermanentPage(committed, committed.getPage(Pa.id) as PermanentPage)
+    return reflowPermanentPage(committed, committed.getPage(anchorPermanentPage.id) as PermanentPage)
 ```
 
-`Pb.overlays.map { it.translatedY(deltaY) }` 는 Pb 좌표계에서 Pa 좌표계로의 평행 이동입니다 — Pb 의 overlay 가 Pb 의 (0, 0) 기준이었다면 Pa 좌표계에서는 (0, deltaY) 부근에 위치합니다.
+`mergedPermanentPage.overlays.map { it.translatedY(deltaY) }` 는 merged 좌표계에서 anchor 좌표계로의 평행 이동입니다 — merged 의 overlay 가 merged 의 (0, 0) 기준이었다면 anchor 좌표계에서는 (0, deltaY) 부근에 위치합니다.
 
-`removePage(Pb.id)` 는 Pb 인스턴스만 제거하며, Pb 의 자식 EphemeralPage 들은 Document.pages 에 그대로 잔존합니다 — 이들은 이미 Step 3 에서 mergedPa.ephemeralPageIds 에 등록되었으므로 mergedPa 의 자식 chain 의 일부로 자연 합류합니다.
+`removePage(mergedPermanentPage.id)` 는 merged 인스턴스만 제거하며, merged 의 자식 EphemeralPage 들은 Document.pages 에 그대로 잔존합니다 — 이들은 이미 Step 3 에서 combinedAnchor.ephemeralPageIds 에 등록되었으므로 combinedAnchor 의 자식 chain 의 일부로 자연 합류합니다.
 
 ### 9.4 cumulative content height query
 
@@ -986,7 +988,7 @@ fun merge(
 fun computeCumulativeContentHeight(
     document: Document, P: PermanentPage
 ): Long
-    //  Pa 자체의 contentArea 안 paragraph 분배 결과 마지막 paragraph 의 bottom Y
+    //  anchor 자체의 contentArea 안 paragraph 분배 결과 마지막 paragraph 의 bottom Y
     val pBoundary = boundaryMetricCache.getOrCompute(P.id)
     val lastParaInPBottom: Long = pBoundary.lastFitParagraphBottomEmu
     // 즉 P 의 contentArea 안에 fit 되는 마지막 paragraph 의 contentArea-relative bottom
@@ -1001,23 +1003,23 @@ fun computeCumulativeContentHeight(
     return sum
 ```
 
-본 단순화 공식은 페이지 합치기 직전 시점에 Pa 의 boundary metric 캐시 (§12.3) 가 최신 상태임을 가정합니다. cascading reflow 직후 (각 사용자 액션 종료 시점) 이 가정이 만족되므로, 합치기 호출 시점의 deltaY 는 정확합니다.
+본 단순화 공식은 페이지 합치기 직전 시점에 anchor 의 boundary metric 캐시 (§12.3) 가 최신 상태임을 가정합니다. cascading reflow 직후 (각 사용자 액션 종료 시점) 이 가정이 만족되므로, 합치기 호출 시점의 deltaY 는 정확합니다.
 
 ### 9.5 PageSettings 충돌 정책
 
-Pa 와 Pb 의 PageSettings 가 다를 경우 **Pa 의 PageSettings 가 우선**되며 Pb 의 PageSettings 는 합치기 결과에서 유실됩니다. 이는 사용자 의도가 "Pa 에 Pb 의 흐름을 합친다" 이므로, 합쳐진 페이지가 Pa 의 시각 정체성을 유지하는 것이 자연스러운 해석입니다.
+anchor 와 merged 의 PageSettings 가 다를 경우 **anchor 의 PageSettings 가 우선**되며 merged 의 PageSettings 는 합치기 결과에서 유실됩니다. 이는 사용자 의도가 "anchor 에 merged 의 흐름을 합친다" 이므로, 합쳐진 페이지가 anchor 의 시각 정체성을 유지하는 것이 자연스러운 해석입니다.
 
-PageSettings 차이로 인해 Pb 의 paragraph 가 Pa 의 contentArea 안에 다른 방식으로 분배될 수 있습니다 (예: Pa 가 A4, Pb 가 A5 였다면 합쳐진 Pa 의 A4 contentArea 에 모든 paragraph 가 다시 분배). cascading reflow (§9.3 Step 7) 가 이 재분배를 자동 처리합니다.
+PageSettings 차이로 인해 merged 의 paragraph 가 anchor 의 contentArea 안에 다른 방식으로 분배될 수 있습니다 (예: anchor 가 A4, merged 가 A5 였다면 합쳐진 anchor 의 A4 contentArea 에 모든 paragraph 가 다시 분배). cascading reflow (§9.3 Step 7) 가 이 재분배를 자동 처리합니다.
 
 ### 9.6 cascading reflow
 
-§9.3 Step 7 에서 `reflowPermanentPage(mergedPa)` 를 호출합니다. Pa 의 paragraph 가 늘어났으므로:
+§9.3 Step 7 에서 `reflowPermanentPage(combinedAnchor)` 를 호출합니다. anchor 의 paragraph 가 늘어났으므로:
 
-- Pa 자체의 contentArea 안에 fit 되지 않는 paragraph 는 자식 EphemeralPage 로 이동 (§4 자동 생성).
-- 기존 Pb 의 자식 EphemeralPage 들은 mergedPa 의 자식 chain 의 일부로서 boundary 검증을 받음. 일부 자식이 합쳐진 분배에서 빈 범위로 수렴하면 §5 자동 소멸.
+- anchor 자체의 contentArea 안에 fit 되지 않는 paragraph 는 자식 EphemeralPage 로 이동 (§4 자동 생성).
+- 기존 merged 의 자식 EphemeralPage 들은 combinedAnchor 의 자식 chain 의 일부로서 boundary 검증을 받음. 일부 자식이 합쳐진 분배에서 빈 범위로 수렴하면 §5 자동 소멸.
 - 필요 시 새 자식 EphemeralPage 가 추가 생성될 수 있음.
 
-이 cascading 은 mergedPa 의 자식 chain 안에서만 발생하며, 다른 PermanentPage 에 영향 0.
+이 cascading 은 combinedAnchor 의 자식 chain 안에서만 발생하며, 다른 PermanentPage 에 영향 0.
 
 ### 9.7 atomicity / 실패 처리
 
@@ -1027,11 +1029,11 @@ PageSettings 차이로 인해 Pb 의 paragraph 가 Pa 의 contentArea 안에 다
 
 | 검증 | 실패 조건 |
 |------|----------|
-| I-D2 (`pages.first()` PermanentPage) | Pa 가 그대로 PermanentPage 잔존, Pb 만 제거 |
-| I-D3 (모든 EphemeralPage 1 개의 부모) | Pb 의 자식들이 mergedPa 의 자식으로 정확히 합류 |
-| I-D4 (`Document.pages` 순서 = `ephemeralPageIds` 순서) | mergedPa 직후 Pa 의 자식 chain + Pb 의 자식 chain (순서 보존) |
-| I-PP3 / I-PP4 (자식 viewport coverage / 정렬) | mergedPa.flow.paragraphs 가 mergedPa 자체 + 자식 chain 의 viewport 들과 정확 일치, 자식 flowRange 정렬 |
-| I-FP5 (PermanentPage 흐름 격리) | 다른 PermanentPage 들과의 격리는 그대로 보존 (mergedPa 안에서만 paragraph 결합) |
+| I-D2 (`pages.first()` PermanentPage) | anchor 가 그대로 PermanentPage 잔존, merged 만 제거 |
+| I-D3 (모든 EphemeralPage 1 개의 부모) | merged 의 자식들이 combinedAnchor 의 자식으로 정확히 합류 |
+| I-D4 (`Document.pages` 순서 = `ephemeralPageIds` 순서) | combinedAnchor 직후 anchor 의 자식 chain + merged 의 자식 chain (순서 보존) |
+| I-PP3 / I-PP4 (자식 viewport coverage / 정렬) | combinedAnchor.flow.paragraphs 가 combinedAnchor 자체 + 자식 chain 의 viewport 들과 정확 일치, 자식 flowRange 정렬 |
+| I-FP5 (PermanentPage 흐름 격리) | 다른 PermanentPage 들과의 격리는 그대로 보존 (combinedAnchor 안에서만 paragraph 결합) |
 
 위반 시 `validateMergeInvariants` 가 예외를 throw 하여 catch → rollback.
 
@@ -1312,14 +1314,14 @@ interface LayoutEngine {
     /**
      * 페이지 합치기 (Merge) atomic transaction.
      * 사용자 명시 액션 호출 시 Editor 가 호출.
-     * §9.3 의 알고리즘으로 인접 두 PermanentPage Pa, Pb 를 결합하고, 후속 cascading reflow 까지 수행한 Document 반환.
+     * §9.3 의 알고리즘으로 인접 두 PermanentPage (anchor + merged) 를 결합하고, 후속 cascading reflow 까지 수행한 Document 반환.
      * 자식 EphemeralPage 의 char-level FlowRange 는 paragraph index 평행 이동, char offset 부분 유지.
      */
     @Throws(MergeFailureException::class)
     fun merge(
         document: Document,
-        paId: PageId,
-        pbId: PageId
+        anchorPermanentPageId: PageId,
+        mergedPermanentPageId: PageId
     ): Document
 
     /**
