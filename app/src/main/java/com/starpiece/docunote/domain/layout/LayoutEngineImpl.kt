@@ -1,978 +1,1360 @@
 package com.starpiece.docunote.domain.layout
 
+import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.FlowRange
+import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.Paragraph
-import com.starpiece.docunote.domain.document.model.Run
-import com.starpiece.docunote.domain.document.model.Section
-import com.starpiece.docunote.domain.layout.model.PageInfo
-import com.starpiece.docunote.domain.layout.model.ParagraphInPage
-import com.starpiece.docunote.domain.layout.model.LineInfo
-import com.starpiece.docunote.domain.layout.model.LineSegment
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
+import com.starpiece.docunote.domain.layout.cache.LineLayoutCache
+import com.starpiece.docunote.domain.layout.cache.PageBoundaryCache
+import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.domain.layout.model.Rectangle2D
 
 /**
- * LayoutEngine 기본 구현 (MVP Phase 1)
+ * Page-First Domain Model (v2) 의 LayoutEngine 표준 구현.
  *
- * 책임:
- * - Paragraph 단위 레이아웃 계산
- * - 레이아웃 무효화 관리
- * - Paragraph bounds 캐싱 및 조회
- * - Run 레벨 텍스트 폭 측정 (Phase 1.5+)
+ * # 책임 영역 (본 Iter 2 — DOCUNOTE-152)
  *
- * MVP Phase 1 간소화:
- * - 전체 문서 재계산만 지원 (증분 업데이트 없음)
- * - 단순 수직 스택 레이아웃
- * - Paragraph 높이 추정 (정확한 텍스트 측정 없음)
- * - 순차 탐색만 사용 (공간 인덱싱 없음)
+ * spec v0.3 §3 ~ §6 + §12 의 알고리즘을 v2 entity (DOCUNOTE-150 산출물) 위에서 직접 구현:
+ *   - **A**: Layout 계산 (TextFlow → Page Layout — §3) → Stage 2 영역
+ *   - **B**: EphemeralPage 자동 생성 (Auto-Creation — §4) → Stage 3 영역
+ *   - **C**: EphemeralPage 자동 소멸 (Auto-Disposal — §5) → Stage 3 영역
+ *   - **D**: Reflow (§6) → Stage 4 영역
+ *   - **J**: PermanentPage 별 흐름 격리 (I-FP5 자연 보장 — §6.4) → Stage 4 영역
+ *   - **K**: 3-tier LRU 캐시 (§12) → **Stage 5 영역 (본 파일 본 Stage)**
  *
- * Phase 1.5 개선:
- * - 텍스트 측정으로 정밀한 텍스트 폭 측정
- * - Selection bounds 정확도 개선
+ * 책임 영역 외 (E / F / G / H — 격상 / Split / Merge / Hit Test / cursor query) 는 인터페이스
+ * default body `TODO("DOCUNOTE-XXX")` 사용 — 본 클래스 override 없음 (DI5 옵션 B).
  *
- * v1.1 (DOCUNOTE-101) 개선:
- * - Page model support (PageInfo, ParagraphInPage)
- * - Page boundary detection and paragraph distribution
- * - getPages(), getPageForY(), getVisiblePages() methods
- * - pageInfoCache for efficient page lookups
+ * # Stage 2 산출 (책임 A)
  *
- * DOCUNOTE-149 Stage 2 (D6) 개선:
- * - **DIP 강화**: `TextRenderer` (Presentation Layer 구현체) 의존을 `ITextMeasurement` (Domain Layer interface) 의존으로 전환.
- * - Domain Layer Platform-agnostic 본질 회복 — Domain → Presentation import 1건 해소.
- * - `textRenderer.measureWidthPixel(run, text)` → `textMeasurement.measureTextWidth(run.format, text)` 위임
- *   (TextRenderer.measureWidthPixel 자체가 ITextMeasurement.measureTextWidth 1:1 위임이므로 의미 동등).
- * - `textRenderer.measureText(run, dpi).width` → `textMeasurement.measureTextWidth(run.format, run.text)` + `CoordinateSystem.pixelToEMU(...)`
- *   (EMU 변환은 호출자가 직접 수행 — Domain Layer 책임 영역 내).
+ * Stage 2 는 LayoutEngine spec v0.3 §3 의 Layout 계산 알고리즘을 구현한다:
+ *   - [computeContentArea] — pageSettings → contentArea (margins 적용)
+ *   - [getLineLayout] — Tier 1 (lineLayout) 캐시 hit / miss + ILineBreaker 위임
+ *   - [computeFitRange] — char-level boundary 검출 (spec §3.4)
+ *   - [getBoundaryMetric] — Tier 3 (boundaryMetric) 조회
  *
- * Phase 2+ 개선 계획:
- * - 정확한 높이 측정 (ITextMeasurement.getTextHeight)
- * - 증분 레이아웃 업데이트 (변경된 Paragraph만 재계산)
- * - 공간 인덱싱 (R-Tree 등)으로 빠른 조회
- * - 줄 바꿈 계산
+ * # Stage 3 산출 (책임 B / C — 본 Stage)
  *
- * 사용 예:
- * ```kotlin
- * val layoutEngine = LayoutEngineImpl(textMeasurement)
- * layoutEngine.calculateLayout(document)
+ * 본 Stage 는 LayoutEngine spec v0.3 §4 (Auto-Creation) + §5 (Auto-Disposal) 의 알고리즘을
+ * char-level FlowRange 단위로 구현한다:
+ *   - [layoutDocument] — Auto-Creation / Auto-Disposal 통합 + 새 Document 반환 (Stage 2 의
+ *     캐시 갱신만 수행하는 패턴을 v2 immutable copy-on-write 패턴으로 격상)
+ *   - [autoCreateForPermanentPage] — spec §4.2 의 알고리즘 (내부 helper, Stage 4 Reflow 가 재사용)
+ *   - [autoDisposeForPermanentPage] — spec §5.2 의 알고리즘 (내부 helper, Stage 4 Reflow 가 재사용)
+ *   - [computeFitRangeForViewport] — spec §4.2 의 viewport 한정 fit 검출 (단일 EphemeralPage
+ *     viewport 에 들어가는 char range 산출, Stage 2 [computeFitRange] 와 분리된 helper)
+ *   - I-LE1 단조 증가 invariant 검증 (cascading 무한 루프 차단, spec §4.4)
  *
- * val bounds = layoutEngine.getParagraphBounds(paragraph)
- * println("Paragraph 위치: (${bounds.left}, ${bounds.top})")
- * ```
+ * # Stage 4 산출 (책임 D / J — 본 Stage)
  *
- * @property textMeasurement 텍스트 폭 측정 인터페이스 (DOCUNOTE-149 Stage 2: TextRenderer → ITextMeasurement DIP 강화)
- * @property defaultDpi 기본 DPI (DOCUNOTE-146 Stage 2 — `CoordinateSystem.DEFAULT_DPI` 위임).
- *                      이전 (DOCUNOTE-99 이전) 에는 `160f` 직접 하드코딩 + DPI 등식 SSoT 우회.
- *                      Stage 2 에서 SSoT 위임으로 정정되어 본 const 변경 시 자동 sync 보장.
- * @property lineBreaker 줄 바꿈 계산기 (DOCUNOTE-115, nullable: 미제공 시 1줄 가정)
+ * 본 Stage 는 LayoutEngine spec v0.3 §6 (Reflow) + §6.4 (PermanentPage 흐름 격리 — I-FP5)
+ * 의 알고리즘을 char-level FlowRange 단위로 구현한다:
+ *   - [applyTextFlowChange] — spec §6.2 Reflow 4-step orchestration (책임 D)
+ *     + spec §6.4 I-FP5 흐름 격리 (책임 J) — `changedPermanentPageIds` 안 PermanentPage 만
+ *     순회, 다른 PermanentPage 인스턴스/캐시 영향 0
+ *   - [invalidateLineLayoutForParagraphs] — Tier 1 (lineLayout) 캐시 paragraph-level 무효화
+ *     (Stage 5 LRU 본격 구현 시 동일 시그니처로 정밀화)
+ *   - Stage 3 helper [autoCreateForPermanentPage] / [autoDisposeForPermanentPage] 재사용
+ *
+ * # Stage 5 산출 (책임 K — 본 Stage)
+ *
+ * 본 Stage 는 LayoutEngine spec v0.3 §12 (캐싱 정책) + §13.2 (LayoutCacheConfig) 의 3-tier LRU
+ * 캐시를 본격 구현. Stage 2 ~ 4 의 unbounded `mutableMapOf` 임시 캐시를 LRU 로 정밀화:
+ *   - **Tier 1** (Paragraph lineLayout) — [LineLayoutCache] (capacity = `cacheConfig.maxLineLayoutEntries`,
+ *     spec default 2,000). 키: `(ParagraphId, contentWidthEmu, lineSpacing)`.
+ *   - **Tier 2** (Run baseline) — **본 클래스 자체 캐시 보유 X** (spec §12.2 정합).
+ *     `ITextMeasurement` 구현체 (Presentation Layer 의 `AndroidTextMeasurement` /
+ *     `PaintPool` / `FontMetrics`) 가 자체 캐시 관리 (UDQ-3 결정). 본 클래스는 매 호출마다
+ *     `textMeasurement.getBaselineOffset(format)` / `getTextHeight(format)` 위임만 수행.
+ *   - **Tier 3** (Page boundary metric) — [PageBoundaryCache] (capacity =
+ *     `cacheConfig.maxBoundaryMetricEntries`, spec default 500). 키: `PageId`.
+ *
+ * # 캐시 무효화 정책 (spec §12.4)
+ *
+ * | 트리거 | Tier 1 | Tier 2 | Tier 3 |
+ * |--------|:------:|:------:|:------:|
+ * | paragraph.runs / paragraph.format 변경 | [invalidateLineLayoutForParagraphs] | (위임) | [invalidatePageBoundaryFor] (호출자 책임) |
+ * | pageSettings 변경 | [invalidateLineLayoutForParagraphs] (해당 PermanentPage 의 모든 paragraph) | (위임) | [invalidatePageBoundaryFor] (해당 PageId + 자식) |
+ * | flowRange 변경 (EphemeralPage) | - | - | [invalidatePageBoundaryFor] (해당 EphemeralPageId) |
+ * | ITextMeasurement / 폰트 변경 | [invalidateAllCaches] | (위임 측 정책) | [invalidateAllCaches] |
+ *
+ * # 본 Stage 영역 외
+ *
+ * 다음 메서드 / 항목은 본 Stage 에서 본문 작성 금지:
+ *   - v1 호환 wrapper 7 메서드 — Stage 6
+ *   - 단위 테스트 (LayoutCacheTest 등) — Stage 7
+ *
+ * # Domain Layer 순수성
+ *
+ * `android.*` / `androidx.*` 의존 0. [textMeasurement] / [lineBreaker] 는 Domain Layer interface
+ * (Presentation Layer 가 구현체 주입 — DI 정합).
+ *
+ * @property textMeasurement 텍스트 폭/높이 측정 interface (D8 정합 — DOCUNOTE-149 Stage 2)
+ * @property lineBreaker 줄 바꿈 계산 interface
+ * @property defaultDpi 기본 DPI — `ILineBreaker.calculateLineLayout(paragraph, contentWidthEMU, dpi)` 위임 시 사용.
+ *                      Presentation Layer DI factory 가 디바이스 dpi 또는 PDF 표준 dpi (72f) 등을 주입.
+ * @property cacheConfig 3-tier LRU 캐시 entry 한도 설정 (default: spec v0.3 §13.2 — Tier 1
+ *                      2,000 / Tier 2 200 (정보적 — PaintPool 위임) / Tier 3 500). 본 Stage 5
+ *                      LRU 본격 구현 시 init 블록에서 캐시 capacity 로 적용.
  *
  * @see LayoutEngine
  * @see ITextMeasurement
- * @see CoordinateSystem
- * @see CoordinateSystem.DEFAULT_DPI
- * @see RectEMU
+ * @see ILineBreaker
+ * @see LayoutCacheConfig
+ * @see LineLayoutCache
+ * @see PageBoundaryCache
+ * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3">LayoutEngine spec v0.3</a>
  */
 class LayoutEngineImpl(
-    private val textMeasurement: ITextMeasurement? = null,    // DOCUNOTE-149 Stage 2 (D6): TextRenderer → ITextMeasurement (DIP 강화)
-    private val defaultDpi: Float = CoordinateSystem.DEFAULT_DPI,    // DOCUNOTE-146 Stage 2: 160f 하드코딩 제거 → SSoT 위임
-    private val lineBreaker: ILineBreaker? = null
+    private val textMeasurement: ITextMeasurement,
+    private val lineBreaker: ILineBreaker,
+    private val defaultDpi: Float = CoordinateSystem.DEFAULT_DPI,
+    private val cacheConfig: LayoutCacheConfig = LayoutCacheConfig.default()
 ) : LayoutEngine {
 
-    /**
-     * 레이아웃 계산 결과 캐시 (Paragraph ID → 경계 영역)
-     *
-     * Key: Paragraph.id (String, UUID)
-     * Value: RectEMU (EMU 좌표계 기준 경계)
-     *
-     * MVP Phase 1: 단순 HashMap 사용
-     * Phase 3: WeakHashMap 또는 LRU 캐시로 메모리 최적화
-     */
-    private val layoutCache: MutableMap<String, RectEMU> = mutableMapOf()
+    // ===== 3-tier LRU 캐시 (Stage 5 — 책임 K) =====
 
     /**
-     * Page information cache (v1.1 - DOCUNOTE-101)
+     * Tier 1 (Paragraph lineLayout) LRU 캐시 — spec v0.3 §12.1 / §13.2.
      *
-     * Contains PageInfo objects for each page in the document.
-     * Recalculated when calculateLayout() is called.
+     * 키: `(ParagraphId, contentWidthEmu, lineSpacing)` ([LineLayoutCache.Key]).
+     * 값: [ParagraphLineLayout].
+     * Capacity: [cacheConfig].`maxLineLayoutEntries` (spec default 2,000).
      *
-     * Key characteristics:
-     * - Ordered by page number (index 0 = page 1)
-     * - Each PageInfo contains paragraphs on that page
-     * - Cleared and rebuilt on layout recalculation
+     * # 무효화 트리거 (spec §12.4)
+     *
+     * | 트리거 | 적용 |
+     * |--------|------|
+     * | paragraph.runs / paragraph.format 변경 | [invalidateLineLayoutForParagraphs] (paragraphId 매칭 evict) |
+     * | pageSettings 변경 | [invalidateLineLayoutForParagraphs] (해당 PermanentPage 의 모든 paragraphId 전달) |
+     * | ITextMeasurement / 폰트 변경 | [invalidateAllCaches] (전체 evict) |
+     *
+     * # LRU 동작
+     *
+     * `accessOrder = true` 의 LinkedHashMap 으로 capacity 초과 시 가장 오래 사용되지 않은
+     * (least recently used) entry 자동 evict. spec §13.2 의 default 2,000 entries 는 1,000
+     * paragraph 문서 (각 paragraph 가 2 종 contentWidth 변형) 기준 hit ~100% 보장.
      */
-    private val pageInfoCache: MutableList<PageInfo> = mutableListOf()
+    private val lineLayoutCache: LineLayoutCache = LineLayoutCache(
+        maxEntries = cacheConfig.maxLineLayoutEntries
+    )
 
     /**
-     * 줄 바꿈 레이아웃 캐시 (DOCUNOTE-115 Stage 1)
+     * Tier 3 (Page boundary metric) LRU 캐시 — spec v0.3 §12.3 / §13.2.
      *
-     * ILineBreaker가 계산한 줄 바꿈 결과를 Paragraph ID로 캐싱한다.
-     * PositionCalculatorImpl, RenderingPipeline에서 조회한다.
+     * 키: [PageId].
+     * 값: [PageBoundaryMetric] (contentArea + lastFitParaIndex/CharInPara + paragraphTopOffsets).
+     * Capacity: [cacheConfig].`maxBoundaryMetricEntries` (spec default 500).
      *
-     * Key: Paragraph.id (String, UUID)
-     * Value: ParagraphLineLayout (줄 바꿈 결과)
+     * # 무효화 트리거 (spec §12.4)
      *
-     * calculateLayout() 호출 시 전체 재계산,
-     * invalidate() 호출 시 해당 Paragraph의 캐시 무효화.
+     * | 트리거 | 적용 |
+     * |--------|------|
+     * | pageSettings 변경 | [invalidatePageBoundaryFor] (해당 PageId + 자식 EphemeralPage Ids) |
+     * | flow.paragraphs 변경 (PermanentPage) | [invalidatePageBoundaryFor] (해당 PermanentPageId + 자식) |
+     * | flowRange 변경 (EphemeralPage) | [invalidatePageBoundaryFor] (해당 EphemeralPageId) |
+     * | ITextMeasurement / 폰트 변경 | [invalidateAllCaches] (전체 evict) |
      */
-    private val lineLayoutCache: MutableMap<String, ParagraphLineLayout> = mutableMapOf()
+    private val boundaryMetricCache: PageBoundaryCache = PageBoundaryCache(
+        maxEntries = cacheConfig.maxBoundaryMetricEntries
+    )
+
+    // ===== Tier 2 (Run baseline) — 본 클래스 자체 캐시 보유 X =====
 
     /**
-     * 레이아웃 유효성 플래그
+     * **Tier 2 (Run baseline) 위임 명시** — spec v0.3 §12.2 / UDQ-3 정합.
      *
-     * true: 레이아웃 계산 완료, getParagraphBounds() 사용 가능
-     * false: 레이아웃 무효화됨, calculateLayout() 재호출 필요
+     * Run baseline / 텍스트 높이 캐시는 **LayoutEngine 자체가 보유하지 않습니다**.
+     * [textMeasurement] 구현체 (Presentation Layer 의 `AndroidTextMeasurement` /
+     * `PaintPool` / `FontMetrics`) 가 자체 정책으로 캐시 관리:
+     *   - 키: `TextFormat` hash
+     *   - 값: `getBaselineOffset(format)` / `getTextHeight(format)` 결과
+     *     (Android `Paint.getFontMetrics()` 비용 회피)
+     *   - 무효화: `ITextMeasurement` 구현체 자체의 정책 — 폰트 / DPI 변경 시.
+     *     LayoutEngine 측은 별도 무효화 액션 불필요.
      *
-     * MVP Phase 1: 단순 boolean 플래그
-     * Phase 2: dirty Paragraph 추적으로 증분 업데이트
+     * [LayoutCacheConfig.maxBaselineEntries] (spec default 200) 는 *정보적* 필드 — 실제
+     * eviction 은 [textMeasurement] 측 정책 (DIP — 측정 비용 최적화는 측정 abstraction 의 책임).
+     *
+     * 본 클래스는 매 호출마다 [textMeasurement] 위임만 수행 — `lineBreaker.calculateLineLayout`
+     * 안에서 [textMeasurement] 가 호출되며, baseline / height 측정 자체의 cache hit / miss 는
+     * Presentation Layer 에서 처리됨.
      */
-    private var layoutValid: Boolean = false
+    @Suppress("unused") // 위임 명시 KDoc — 코드 본문 영역 0
+    private val tier2BaselineCacheNote: Unit = Unit
+
+    // ===== Stage 2 영역 (책임 A — Layout 계산 + boundary 검출 char-level) =====
 
     /**
-     * 전체 문서 레이아웃 계산
+     * spec v0.3 §3.1 — `contentArea` 산출.
      *
-     * 모든 Section과 Paragraph를 순회하며 레이아웃을 계산합니다.
-     * Section의 여백(margin)을 고려하여 Paragraph의 위치를 결정합니다.
+     * `pageSettings.pageSize - margins` 의 직사각형을 Page-local EMU 좌표 [RectEMU] 로 반환.
      *
-     * v1.1 (DOCUNOTE-101) 업데이트:
-     * - Page boundary detection added
-     * - pageInfoCache populated during layout calculation
-     * - Paragraphs are moved to next page if they exceed page boundary
+     * # Long → Int narrowing 정책
      *
-     * 알고리즘:
-     * 1. layoutCache 및 pageInfoCache 초기화
-     * 2. 문서 전체 Y 좌표(globalY)를 0으로 초기화
-     * 3. 각 Section에 대해:
-     *    a. 페이지 정보 초기화 (pageNumber, contentY)
-     *    b. 각 Paragraph에 대해:
-     *       i.   Paragraph 높이 추정
-     *       ii.  페이지 경계 체크 - 넘어가면 새 페이지 시작
-     *       iii. RectEMU 계산 및 layoutCache에 저장
-     *       iv.  ParagraphInPage 생성 및 현재 페이지에 추가
-     *       v.   contentY에 height 누적
-     *    c. 마지막 페이지 저장
-     * 4. layoutValid = true
+     * [com.starpiece.docunote.domain.document.model.PageSize] / [com.starpiece.docunote.domain.document.model.PageMargins]
+     * 의 EMU 값은 Domain Model spec v0.2 §3.10 정합으로 [Long]. [RectEMU] 는 좌표 [Int].
+     * spec v0.2 §3.10 의 Long 도입 사유 (Custom A0+ 등 매우 큰 페이지 표현 여유) 가 본 Stage
+     * 의 일반 Page 범위 (A4 = 7,560,000 EMU, A0 = 30,243,000 EMU 미만) 에서는
+     * `Int.MAX_VALUE` (2,147,483,647) 안에 안정적으로 들어가므로 narrowing 안전.
+     * 향후 매우 큰 페이지 (Custom 비표준) 도입 시 [RectEMU] 자체의 Long 확장 (별도 이슈)
+     * 영역에서 일괄 정정.
      *
-     * 시간 복잡도: O(n), n = Paragraph 개수
-     * 공간 복잡도: O(n + p), layoutCache + pageInfoCache
-     *
-     * MVP 제약사항:
-     * - 모든 Paragraph 재계산 (증분 업데이트 없음)
-     * - 줄 바꿈 무시 (항상 1줄로 가정)
-     * - DrawingElement 높이 무시
-     * - Paragraph가 페이지 경계를 넘으면 통째로 다음 페이지로 이동 (줄 단위 분할 없음)
-     *
-     * @param document 계산할 문서
+     * @param pageSettings Page 의 설정 (pageSize + margins)
+     * @return contentArea (Page-local EMU)
      */
-    override fun calculateLayout(document: Document) {
-        layoutCache.clear()
-        pageInfoCache.clear()
+    override fun computeContentArea(pageSettings: PageSettings): RectEMU {
+        val left = pageSettings.margins.left.toInt()
+        val top = pageSettings.margins.top.toInt()
+        val right = (pageSettings.pageSize.widthEmu - pageSettings.margins.right).toInt()
+        val bottom = (pageSettings.pageSize.heightEmu - pageSettings.margins.bottom).toInt()
+        return RectEMU(left = left, top = top, right = right, bottom = bottom)
+    }
+
+    /**
+     * spec v0.3 §3 + §4 + §5 — 문서 전체 layout 계산 + Auto-Creation + Auto-Disposal.
+     *
+     * 본 Stage 3 영역 — Stage 2 의 캐시 갱신 패턴을 v2 immutable copy-on-write 패턴으로
+     * 격상하여 자식 EphemeralPage chain 을 적극 갱신한 새 [Document] 반환.
+     *
+     * # 처리 (Stage 3 영역)
+     *
+     * 1. Document.pages 안 모든 PermanentPage 순회
+     * 2. 각 PermanentPage P 마다:
+     *    a. contentArea 산출 ([computeContentArea]) + line layout / boundary metric 캐시 갱신
+     *       ([computeAndCachePermanentPageLayout])
+     *    b. Auto-Creation ([autoCreateForPermanentPage]) — boundary 초과분이 있으면 자식
+     *       EphemeralPage chain 신규 생성 (cascading + I-LE1 단조 증가 검증)
+     *    c. Auto-Disposal ([autoDisposeForPermanentPage]) — 빈 char range 자식 제거 (D10)
+     * 3. PermanentPage 별 흐름 격리 (I-FP5) — 한 PermanentPage 의 Auto-Creation/Disposal 이
+     *    다른 PermanentPage 영향 0. 본 메서드는 단순 순차 순회로 자연 보장.
+     * 4. 모든 PermanentPage 처리 후 갱신된 [Document] 반환 (입력과 다른 인스턴스)
+     *
+     * # immutable copy-on-write 패턴
+     *
+     * Document / PermanentPage / EphemeralPage 는 모두 `class` 정의 (data class 아님 — UDQ-5
+     * 옵션 A 정합) 으로 `.copy()` 자동 생성 안 됨. 명시적 새 인스턴스 생성으로 갱신:
+     *   - PermanentPage: 새 PermanentPage 인스턴스 (id / pageSettings / overlays / flow 보존, ephemeralPageIds 갱신)
+     *   - EphemeralPage: 새 EphemeralPage 인스턴스 (id / pageSettings / overlays 보존, flowRange 갱신)
+     *   - Document: 새 Document 인스턴스 (id / metadata 보존, pages 갱신)
+     *
+     * # 본 Stage 영역 외 (Stage 4 Reflow)
+     *
+     * 본 메서드는 *전체 재계산* 패턴 — 모든 PermanentPage 의 자식 chain 을 폐기 후 새로 생성.
+     * Reflow ([applyTextFlowChange] — Stage 4) 가 incremental 갱신 (변경된 PermanentPage 만
+     * cascading) 을 도입. Stage 3 helper [autoCreateForPermanentPage] /
+     * [autoDisposeForPermanentPage] 는 Stage 4 가 그대로 재사용.
+     *
+     * @param document 입력 문서
+     * @return Auto-Creation / Auto-Disposal 후 갱신된 [Document] (immutable copy-on-write)
+     */
+    override fun layoutDocument(document: Document): Document {
+        // Stage 3 의 *전체 재계산* 패턴: 모든 PermanentPage 의 자식 chain 을 폐기 후 새로 생성.
+        // pages 의 순회는 PermanentPage 만 대상으로 — 기존 EphemeralPage 들은 자식 chain 재계산
+        // 결과로 자연스럽게 교체됨.
+        var current = document
+        for (page in document.pages) {
+            if (page is PermanentPage) {
+                // 1. line layout / boundary metric 캐시 갱신 (Stage 2)
+                computeAndCachePermanentPageLayout(page)
+
+                // 2. 동일 PermanentPage 인스턴스에 대해 Auto-Creation + Auto-Disposal 적용.
+                // current Document 안에서 동일 PageId 로 검색하여 갱신 흐름을 이어간다 (cascading
+                // 중간에 Document 가 다른 PermanentPage 들을 보유하더라도 격리 유지 — I-FP5).
+                val refreshed = current.pages.firstOrNull { it.id == page.id } as? PermanentPage
+                    ?: page
+                current = autoCreateForPermanentPage(current, refreshed)
+
+                // Auto-Creation 직후의 P 인스턴스를 다시 찾아 Auto-Disposal 적용
+                val afterCreate = current.pages.firstOrNull { it.id == page.id } as? PermanentPage
+                    ?: refreshed
+                current = autoDisposeForPermanentPage(current, afterCreate)
+            }
+        }
+        return current
+    }
+
+    /**
+     * spec v0.3 §3.2 + §12.1 — paragraph 의 line layout 조회 (캐시 hit / miss 분기).
+     *
+     * Tier 1 (lineLayout) 캐시 hit 시 캐시 결과 반환, miss 시 [lineBreaker] 위임 + 캐시 store.
+     *
+     * # 검색 정책
+     *
+     * Document.pages 안 모든 PermanentPage 의 `flow.paragraphs` 를 순회하여 paragraphId 일치
+     * paragraph 검색. 일치 paragraph 가 없으면 null 반환.
+     *
+     * # ILineBreaker 위임
+     *
+     * `lineBreaker.calculateLineLayout(paragraph, contentWidthEmu, defaultDpi)` 호출.
+     * dpi 는 본 클래스의 [defaultDpi] 사용 (DI factory 가 디바이스 dpi 또는 PDF 표준 dpi 등 주입).
+     *
+     * @param document 입력 문서 (paragraphId 검색용)
+     * @param paragraphId 조회 대상 paragraph 식별자
+     * @param contentWidthEmu 줄 바꿈 기준 너비 (EMU, 일반적으로 [computeContentArea] 결과의 width)
+     * @return 캐시 또는 신규 산출된 [ParagraphLineLayout], paragraph 가 Document 안에 없으면 null
+     */
+    override fun getLineLayout(
+        document: Document,
+        paragraphId: ParagraphId,
+        contentWidthEmu: Int
+    ): ParagraphLineLayout? {
+        val paragraph = findParagraph(document, paragraphId) ?: return null
+        return getOrComputeLineLayout(paragraph, contentWidthEmu)
+    }
+
+    /**
+     * spec v0.3 §12.4 — Tier 1 + Tier 3 캐시 전체 evict.
+     *
+     * # 호출 시점
+     *
+     * - `ITextMeasurement` 구현체 변경 (DPI / 폰트 변경)
+     * - 글로벌 lineSpacing 정책 변경
+     * - 디버깅 / 테스트 목적의 강제 무효화
+     *
+     * # Tier 2 (Run baseline) — 위임 영역
+     *
+     * Tier 2 는 본 클래스 자체 캐시 보유 X (spec §12.2). 본 메서드는 Tier 2 evict 호출 안 함 —
+     * `ITextMeasurement` 구현체 (`AndroidTextMeasurement` / `PaintPool`) 가 자체 정책으로 evict.
+     *
+     * # 호출자 책임 (Tier 2 동기 evict 필요 시)
+     *
+     * 호출자가 폰트 / DPI 변경으로 Tier 2 도 동기 evict 가 필요한 경우, 본 메서드 호출 직전 또는
+     * 직후에 `textMeasurement.clearCache()` 등 [ITextMeasurement] 측 evict API 별도 호출.
+     */
+    override fun invalidateAllCaches() {
         lineLayoutCache.clear()
-        layoutValid = false
+        boundaryMetricCache.clear()
+    }
 
-        var globalY = 0  // 문서 전체 기준 Y 좌표 (EMU)
+    // ===== Stage 2 helper — 본 Stage 본문 영역 (책임 A) =====
 
-        for (section in document.sections) {
-            calculateSectionLayout(section, globalY)
+    /**
+     * PermanentPage 의 layout 산출 + 캐시 갱신.
+     *
+     * 1. contentArea 산출 ([computeContentArea])
+     * 2. P.flow.paragraphs 순회 — 각 paragraph 의 line layout 산출 + Tier 1 store
+     * 3. paragraph 별 누적 Y 오프셋 산출 (Page-local, contentArea.top 기준)
+     * 4. computeFitRange(P) — char-level boundary 검출
+     * 5. PageBoundaryMetric store (Tier 3)
+     *
+     * @param page PermanentPage
+     */
+    private fun computeAndCachePermanentPageLayout(page: PermanentPage) {
+        val contentArea = computeContentArea(page.pageSettings)
+        val contentWidthEmu = contentArea.width
+        val paragraphs = page.flow.paragraphs
 
-            // Update globalY for next section
-            // Use the bottom of the last page in this section
-            if (pageInfoCache.isNotEmpty()) {
-                val lastPage = pageInfoCache.last()
-                globalY = lastPage.pageBottomY
-            }
+        // paragraph 별 line layout 산출 + Tier 1 캐시 store
+        // 동시에 paragraph 별 totalHeight + spaceBefore + spaceAfter 누적 합산
+        val paragraphTopOffsets = mutableListOf<Int>()
+        var accumulatedY = 0
+        for (paragraph in paragraphs) {
+            paragraphTopOffsets.add(accumulatedY)
+            val lineLayout = getOrComputeLineLayout(paragraph, contentWidthEmu)
+            // ParagraphFormat.spaceBefore / spaceAfter 가 v2 도메인에 없는 경우, 0 으로 처리.
+            // 본 Iter 1 시점의 ParagraphFormat 은 alignment / leftIndent / rightIndent /
+            // firstLineIndent / lineSpacing / pageBreakBefore 만 보유 (TextFormat.kt 정의).
+            // spec v0.3 §3.3 의 spaceBefore / spaceAfter 는 향후 ParagraphFormat 확장 영역
+            // (별도 이슈) — 본 Stage 는 0 으로 가정.
+            accumulatedY += lineLayout.totalHeight
         }
 
-        layoutValid = true
+        // boundary 검출 (char-level)
+        val (lastFitParaIndex, lastFitCharInPara) = computeFitRange(page, contentArea)
+
+        // Tier 3 (PageBoundaryMetric) LRU 캐시 store — capacity 초과 시 자동 evict
+        // (Stage 5 — PageBoundaryCache.removeEldestEntry 위임)
+        boundaryMetricCache.put(
+            pageId = page.id,
+            metric = PageBoundaryMetric(
+                pageId = page.id,
+                contentArea = contentArea,
+                lastFitParaIndex = lastFitParaIndex,
+                lastFitCharInPara = lastFitCharInPara,
+                paragraphTopOffsets = paragraphTopOffsets.toList()
+            )
+        )
     }
 
     /**
-     * Calculate layout for a single section with page boundary handling
+     * spec v0.3 §3.4 — char-level boundary 검출.
      *
-     * v1.1 (DOCUNOTE-101): New method for section-level layout with pages
-     * DOCUNOTE-115 Stage 3: ILineBreaker 통합으로 실제 줄 바꿈 기반 정확한 높이 계산
-     * DOCUNOTE-115 Stage 4: 줄 단위 페이지 분할 - Paragraph를 페이지 경계에서 줄 단위로 분할
+     * PermanentPage `P` 의 contentArea.height 안에 들어가는 char-level 위치
+     * `(lastFitParaIndex, lastFitCharInPara)` 를 산출. 줄 단위 분할 (line break boundary) 로
+     * paragraph 한 페이지 초과 케이스 (paragraph 안 char range 단위 분할) 표현.
      *
-     * 알고리즘:
-     * 1. lineBreaker가 있으면 ILineBreaker.calculateLineLayout()으로 줄 바꿈 계산
-     * 2. lineBreaker가 없으면 createSingleLineLayout()으로 기존 1줄 가정 fallback
-     * 3. 줄 바꿈 결과(ParagraphLineLayout)를 lineLayoutCache에 저장
-     * 4. 각 줄을 순회하면서 페이지 경계 확인:
-     *    - 줄이 현재 페이지에 들어가면 누적
-     *    - 줄이 페이지를 넘으면 현재까지의 줄로 ParagraphInPage 생성, 새 페이지 시작
-     * 5. 하나의 Paragraph가 여러 ParagraphInPage로 분할될 수 있음
+     * # 산출 패턴
      *
-     * @param section The section to calculate layout for
-     * @param sectionStartY The starting Y coordinate for this section (EMU)
+     * - paragraph 통째 fit (paragraph height ≤ 남은 높이) → 다음 paragraph 진행
+     * - paragraph 첫 줄도 못 들어감 → `(i, 0)` 반환 (paragraph 통째로 다음 자식으로)
+     * - paragraph 일부 fit → 들어가는 마지막 line 의 `endCharOffset` 으로 분할 → `(i, endCharOffset)` 반환
+     * - 모든 paragraph fit → `(P.flow.paragraphs.size, 0)` 반환 (boundary 만족)
+     *
+     * # spaceBefore / spaceAfter 처리 (현재 ParagraphFormat 미보유)
+     *
+     * 본 Iter 1 ParagraphFormat 은 spaceBefore / spaceAfter 미보유. spec v0.3 §3.4 의 의사코드
+     * 는 두 값을 paraHeightTotal 에 가산하지만 본 Stage 는 0 가정 (`paraHeightTotal = totalHeight`).
+     * 향후 ParagraphFormat 확장 시 (별도 이슈) 가산 추가.
+     *
+     * @param page PermanentPage
+     * @param contentArea Page-local contentArea (margins 적용 후)
+     * @return `(lastFitParaIndex, lastFitCharInPara)` — fit 영역 마지막 paragraph index +
+     *         paragraph 안 char offset (exclusive)
      */
-    private fun calculateSectionLayout(section: Section, sectionStartY: Int) {
-        val pageSettings = section.pageSettings
-        val marginTop = pageSettings.marginTop
-        val marginLeft = pageSettings.marginLeft
-        val marginRight = pageSettings.marginRight
-        val marginBottom = pageSettings.marginBottom
-        val pageWidth = pageSettings.pageWidth
-        val pageHeight = pageSettings.pageHeight
+    private fun computeFitRange(
+        page: PermanentPage,
+        contentArea: RectEMU
+    ): Pair<Int, Int> {
+        val contentWidthEmu = contentArea.width
+        val contentHeight = contentArea.height
+        val paragraphs = page.flow.paragraphs
 
-        // Content area height (usable area between margins)
-        val contentAreaHeight = pageHeight - marginTop - marginBottom
+        var accumulatedHeight = 0
+        for ((i, paragraph) in paragraphs.withIndex()) {
+            val lineLayout = getOrComputeLineLayout(paragraph, contentWidthEmu)
+            // spec §3.3: paraHeightTotal = spaceBefore + totalHeight + spaceAfter.
+            // 현재 ParagraphFormat 미지원 → spaceBefore = spaceAfter = 0.
+            val paraHeightTotal = lineLayout.totalHeight
 
-        // Content width for line breaking (EMU, margins excluded)
-        val contentWidthEMU = pageWidth - marginLeft - marginRight
-
-        // Page tracking
-        var currentPageNumber = pageInfoCache.size + 1
-        var pageOffsetY = sectionStartY
-        var contentY = marginTop  // Y position within current page content area
-        val currentPageParagraphs = mutableListOf<ParagraphInPage>()
-
-        // Track if this is the very first paragraph of the document
-        var isFirstParagraphInDocument = (sectionStartY == 0 && pageInfoCache.isEmpty())
-
-        for (paragraph in section.paragraphs) {
-            // =================================================================
-            // DOCUNOTE-119: 수동 Page Break 처리
-            //
-            // Paragraph의 pageBreakBefore 속성이 true이고, 의미있는 페이지 전환이
-            // 되는 경우(shouldHonorPageBreak == true)에만 현재 페이지를 flush하고
-            // 새 페이지로 전환한다.
-            //
-            // 무시되는 경우 (shouldHonorPageBreak == false):
-            //  1. 문서의 첫 Paragraph인 경우 (어차피 1페이지부터 시작)
-            //  2. 현재 페이지에 아무 Paragraph도 없는 경우 (자동 분할 직후 등)
-            // =================================================================
-            if (paragraph.format.pageBreakBefore &&
-                shouldHonorPageBreak(currentPageParagraphs, isFirstParagraphInDocument)) {
-
-                saveCurrentPage(
-                    pageNumber = currentPageNumber,
-                    pageOffsetY = pageOffsetY,
-                    pageHeight = pageHeight,
-                    marginTop = marginTop,
-                    marginBottom = marginBottom,
-                    paragraphs = currentPageParagraphs.toList()
-                )
-
-                currentPageNumber++
-                pageOffsetY += pageHeight
-                contentY = marginTop
-                currentPageParagraphs.clear()
+            if (accumulatedHeight + paraHeightTotal <= contentHeight) {
+                // paragraph 통째 fit
+                accumulatedHeight += paraHeightTotal
+                continue
             }
 
-            // DOCUNOTE-115 Stage 3: ILineBreaker를 사용하여 줄 바꿈 계산
-            // lineBreaker가 null이면 기존 1줄 가정 fallback 사용
-            val lineLayout = if (lineBreaker != null) {
-                lineBreaker.calculateLineLayout(paragraph, contentWidthEMU, getDPI())
-            } else {
-                createSingleLineLayout(paragraph)
+            // paragraph 일부 또는 전체가 boundary 초과 — 줄 단위 분할
+            val availableHeight = contentHeight - accumulatedHeight
+            if (availableHeight <= 0) {
+                // paragraph 자체가 시작도 못 함 — 통째로 다음 자식으로
+                return Pair(i, 0)
             }
-            lineLayoutCache[paragraph.id] = lineLayout
 
-            // 실제 줄 바꿈 결과의 총 높이를 Paragraph 높이로 사용
-            val paragraphHeight = lineLayout.totalHeight
-
-            // MVP: 첫 Paragraph에 추가 오프셋 적용하여 헤더 아래 충분한 공간 확보
-            val topOffset = if (isFirstParagraphInDocument) {
-                CoordinateSystem.pointToEMU(LayoutConstants.FIRST_PARAGRAPH_OFFSET_PT)
-            } else 0
-
-            isFirstParagraphInDocument = false
-
-            // -------------------------------------------------------------------
-            // DOCUNOTE-115 Stage 4: 줄 단위 페이지 분할
-            //
-            // Paragraph의 각 줄을 순회하면서 페이지 경계를 확인한다.
-            // 현재 줄이 페이지에 들어가지 않으면:
-            //   1) 현재까지의 줄들로 ParagraphInPage 생성 (부분 Paragraph)
-            //   2) 새 페이지 시작
-            //   3) 남은 줄들을 새 페이지에서 계속 처리
-            // -------------------------------------------------------------------
-
-            // 현재 Paragraph에서 현재 페이지의 시작 줄 인덱스
-            var startLineInCurrentPage = 0
-            // 현재 줄 위치 (페이지 내 content area 기준)
-            var lineContentY = contentY + topOffset
-
-            // Document 좌표계에서 이 Paragraph 전체의 top/bottom (layoutCache 저장용)
-            val paragraphDocTop = pageOffsetY + contentY + topOffset
-            // paragraphDocBottom은 분할 여부와 관계없이 전체 Paragraph 높이 기반
-            val paragraphDocBottom = paragraphDocTop + paragraphHeight
-
-            // Document 좌표 기준 전체 Paragraph bounds (기존 API 호환성 유지)
-            val bounds = RectEMU(
-                left = marginLeft,
-                top = paragraphDocTop,
-                right = pageWidth - marginRight,
-                bottom = paragraphDocBottom
-            )
-            layoutCache[paragraph.id] = bounds
-
+            var lineHeightAcc = 0
+            var lastFitLineIndex = -1
             for ((lineIdx, line) in lineLayout.lines.withIndex()) {
-                val lineHeight = line.lineHeight
-
-                // 현재 줄이 페이지에 들어가는지 확인
-                // contentAreaHeight는 marginTop 기준이 아닌 content area 자체의 높이이므로
-                // lineContentY는 marginTop부터 시작하므로 (marginTop + contentAreaHeight)와 비교
-                val pageContentLimit = marginTop + contentAreaHeight
-
-                if (lineContentY + lineHeight > pageContentLimit) {
-                    // 줄이 페이지를 넘음
-
-                    // 현재까지 이 Paragraph의 줄들이 현재 페이지에 있는 경우 저장
-                    if (lineIdx > startLineInCurrentPage) {
-                        // 부분 줄들의 높이 합산
-                        val partialHeight = calculateLineRangeHeight(lineLayout, startLineInCurrentPage, lineIdx)
-                        val partialBoundsInPage = RectEMU(
-                            left = marginLeft,
-                            top = contentY + topOffset + lineLayout.getLineTopOffset(startLineInCurrentPage),
-                            right = pageWidth - marginRight,
-                            bottom = contentY + topOffset + lineLayout.getLineTopOffset(startLineInCurrentPage) + partialHeight
-                        )
-                        currentPageParagraphs.add(
-                            ParagraphInPage(
-                                paragraph = paragraph,
-                                startLine = startLineInCurrentPage,
-                                endLine = lineIdx,
-                                boundsInPage = partialBoundsInPage
-                            )
-                        )
-                    } else if (currentPageParagraphs.isEmpty()) {
-                        // 현재 페이지에 아무 내용도 없고, 이 Paragraph의 첫 줄도 안 들어가는 경우
-                        // 무한 루프 방지: 최소 1줄은 현재 페이지에 배치
-                        val singleLineHeight = lineHeight
-                        val singleLineBounds = RectEMU(
-                            left = marginLeft,
-                            top = contentY + topOffset,
-                            right = pageWidth - marginRight,
-                            bottom = contentY + topOffset + singleLineHeight
-                        )
-                        currentPageParagraphs.add(
-                            ParagraphInPage(
-                                paragraph = paragraph,
-                                startLine = startLineInCurrentPage,
-                                endLine = lineIdx + 1,
-                                boundsInPage = singleLineBounds
-                            )
-                        )
-
-                        // 현재 페이지 저장
-                        saveCurrentPage(
-                            pageNumber = currentPageNumber,
-                            pageOffsetY = pageOffsetY,
-                            pageHeight = pageHeight,
-                            marginTop = marginTop,
-                            marginBottom = marginBottom,
-                            paragraphs = currentPageParagraphs.toList()
-                        )
-
-                        // 새 페이지 시작
-                        currentPageNumber++
-                        pageOffsetY += pageHeight
-                        contentY = marginTop
-                        lineContentY = marginTop
-                        currentPageParagraphs.clear()
-                        startLineInCurrentPage = lineIdx + 1
-                        // topOffset은 페이지 넘어가면 리셋
-                        continue
-                    }
-
-                    // 현재 페이지 저장 (비어있지 않은 경우)
-                    if (currentPageParagraphs.isNotEmpty()) {
-                        saveCurrentPage(
-                            pageNumber = currentPageNumber,
-                            pageOffsetY = pageOffsetY,
-                            pageHeight = pageHeight,
-                            marginTop = marginTop,
-                            marginBottom = marginBottom,
-                            paragraphs = currentPageParagraphs.toList()
-                        )
-                    }
-
-                    // 새 페이지 시작
-                    currentPageNumber++
-                    pageOffsetY += pageHeight
-                    contentY = marginTop
-                    lineContentY = marginTop
-                    currentPageParagraphs.clear()
-                    startLineInCurrentPage = lineIdx
-                    // topOffset은 페이지 넘어가면 리셋 (첫 Paragraph 오프셋은 문서 첫 페이지에만 적용)
-                }
-
-                // 줄을 현재 페이지에 누적
-                lineContentY += lineHeight
+                if (lineHeightAcc + line.lineHeight > availableHeight) break
+                lineHeightAcc += line.lineHeight
+                lastFitLineIndex = lineIdx
             }
 
-            // Paragraph 완료: 남은 줄들을 현재 페이지에 추가
-            if (startLineInCurrentPage < lineLayout.lineCount) {
-                val remainingHeight = calculateLineRangeHeight(lineLayout, startLineInCurrentPage, lineLayout.lineCount)
-
-                // 첫 줄의 top offset 결정
-                val boundsTop = if (startLineInCurrentPage == 0) {
-                    // 분할 안 된 경우: 원래 위치
-                    contentY + topOffset
-                } else {
-                    // 분할된 경우 (새 페이지에서 시작): marginTop 위치
-                    contentY
-                }
-
-                val remainingBoundsInPage = RectEMU(
-                    left = marginLeft,
-                    top = boundsTop,
-                    right = pageWidth - marginRight,
-                    bottom = boundsTop + remainingHeight
-                )
-                currentPageParagraphs.add(
-                    ParagraphInPage(
-                        paragraph = paragraph,
-                        startLine = startLineInCurrentPage,
-                        endLine = lineLayout.lineCount,
-                        boundsInPage = remainingBoundsInPage
-                    )
-                )
+            if (lastFitLineIndex < 0) {
+                // 첫 줄도 못 들어감 — paragraph 통째로 다음 자식으로
+                return Pair(i, 0)
             }
 
-            // 다음 Paragraph의 contentY 업데이트
-            // lineContentY는 이미 모든 줄 높이가 누적된 상태
-            contentY = lineContentY
+            // 들어가는 마지막 line 의 끝 char offset = paragraph 안 줄 분할 위치
+            val lastFitCharInPara = lineLayout.lines[lastFitLineIndex].endCharOffset
+            return Pair(i, lastFitCharInPara)
         }
 
-        // Save the last page if it has content
-        if (currentPageParagraphs.isNotEmpty()) {
-            saveCurrentPage(
-                pageNumber = currentPageNumber,
-                pageOffsetY = pageOffsetY,
-                pageHeight = pageHeight,
-                marginTop = marginTop,
-                marginBottom = marginBottom,
-                paragraphs = currentPageParagraphs.toList()
-            )
-        } else if (section.paragraphs.isEmpty() && pageInfoCache.isEmpty()) {
-            // Create at least one empty page for empty document
-            saveCurrentPage(
-                pageNumber = currentPageNumber,
-                pageOffsetY = pageOffsetY,
-                pageHeight = pageHeight,
-                marginTop = marginTop,
-                marginBottom = marginBottom,
-                paragraphs = emptyList()
-            )
-        }
+        // 모든 paragraph fit — boundary 만족
+        return Pair(paragraphs.size, 0)
     }
 
     /**
-     * 수동 Page Break를 실제로 적용할지 판단한다 (DOCUNOTE-119).
+     * Tier 1 (lineLayout) LRU 캐시 조회 / 산출 / store.
      *
-     * 의미없는 페이지 분할(빈 페이지 생성)을 방지하기 위해 다음 조건에서는
-     * pageBreakBefore 속성을 무시한다. MS Word 동작과 일치한다.
+     * 1. [LineLayoutCache.Key] (paragraphId × contentWidthEmu × lineSpacing) 으로 hit 확인
+     * 2. miss 시 [lineBreaker.calculateLineLayout] 호출 ([defaultDpi] 위임).
+     *    위임 안에서 [textMeasurement] 가 호출되며, 이때의 baseline / height 측정 cache (Tier 2)
+     *    는 [textMeasurement] 자체 정책 (spec §12.2 위임).
+     * 3. 결과 store + 반환. capacity 초과 시 가장 오래 사용되지 않은 entry 자동 evict
+     *    ([LineLayoutCache.removeEldestEntry] 위임).
      *
-     * 적용(honor):
-     *  - 현재 페이지에 1개 이상의 ParagraphInPage가 누적되어 있고,
-     *  - 문서의 첫 Paragraph가 아닌 경우
-     *
-     * 무시(ignore):
-     *  1. 문서 전체의 첫 Paragraph: 이미 1페이지부터 시작하므로 Break 불필요
-     *  2. 현재 페이지가 비어있는 경우: 직전 Paragraph가 자동 분할로 페이지를
-     *     넘겨버려 이미 빈 페이지 상태 → 또 다른 페이지를 만들면 빈 페이지 발생
-     *
-     * @param currentPageParagraphs 현재 축적 중인 페이지의 Paragraph 조각 목록
-     * @param isFirstParagraphInDocument 문서 전체에서 이 Paragraph가 처음인지
-     * @return true: pageBreakBefore 적용, false: 무시
+     * @param paragraph 산출 대상 paragraph
+     * @param contentWidthEmu 줄 바꿈 기준 너비 (EMU)
+     * @return [ParagraphLineLayout] (캐시 또는 신규 산출)
      */
-    private fun shouldHonorPageBreak(
-        currentPageParagraphs: List<ParagraphInPage>,
-        isFirstParagraphInDocument: Boolean
-    ): Boolean {
-        if (isFirstParagraphInDocument) return false
-        if (currentPageParagraphs.isEmpty()) return false
-        return true
-    }
-
-    /**
-     * 줄 범위의 높이 합산
-     *
-     * DOCUNOTE-115 Stage 4: 줄 단위 페이지 분할에서 부분 Paragraph의 높이를 계산할 때 사용.
-     * startLine(inclusive)부터 endLine(exclusive)까지의 줄 높이를 합산한다.
-     *
-     * @param lineLayout Paragraph의 줄 바꿈 레이아웃
-     * @param startLine 시작 줄 인덱스 (inclusive)
-     * @param endLine 끝 줄 인덱스 (exclusive)
-     * @return 줄 높이 합산 (EMU)
-     */
-    private fun calculateLineRangeHeight(lineLayout: ParagraphLineLayout, startLine: Int, endLine: Int): Int {
-        var height = 0
-        for (i in startLine until endLine.coerceAtMost(lineLayout.lineCount)) {
-            height += lineLayout.lines[i].lineHeight
-        }
-        return height
-    }
-
-    /**
-     * Save a completed page to the page cache
-     *
-     * v1.1 (DOCUNOTE-101): Helper method for page creation
-     */
-    private fun saveCurrentPage(
-        pageNumber: Int,
-        pageOffsetY: Int,
-        pageHeight: Int,
-        marginTop: Int,
-        marginBottom: Int,
-        paragraphs: List<ParagraphInPage>
-    ) {
-        val pageInfo = PageInfo(
-            pageNumber = pageNumber,
-            pageOffsetY = pageOffsetY,
-            pageHeight = pageHeight,
-            contentStartY = pageOffsetY + marginTop,
-            contentEndY = pageOffsetY + pageHeight - marginBottom,
-            paragraphs = paragraphs
-        )
-        pageInfoCache.add(pageInfo)
-    }
-
-    /**
-     * 특정 Paragraph 레이아웃 무효화
-     *
-     * Paragraph의 내용이나 서식이 변경되었을 때 호출됩니다.
-     * 레이아웃 재계산이 필요함을 표시합니다.
-     *
-     * MVP Phase 1: layoutValid 플래그만 false로 설정
-     * - 실제 재계산은 명시적 calculateLayout() 호출 필요
-     * - 모든 Paragraph 재계산 (특정 Paragraph만 재계산 불가)
-     *
-     * v1.1 (DOCUNOTE-101): pageInfoCache도 무효화됨
-     *
-     * Phase 2+ 개선:
-     * - dirty Paragraph 추적
-     * - 영향받는 후속 Paragraph만 재계산
-     * - 자동 재계산 트리거
-     *
-     * @param paragraph 변경된 Paragraph
-     */
-    override fun invalidate(paragraph: Paragraph) {
-        // MVP: 플래그만 설정 (전체 재계산 필요 표시)
-        layoutValid = false
-
-        // DOCUNOTE-115: 해당 Paragraph의 lineLayout 캐시 무효화
-        lineLayoutCache.remove(paragraph.id)
-
-        // v1.1: Page cache is also invalidated and will be recalculated
-        // on next calculateLayout() call
-        // Note: We don't clear pageInfoCache here to allow read-only access
-        // until the next layout calculation
-
-        // Phase 2+: 영향받는 Paragraph 식별 및 재계산
-        // dirtyParagraphs.add(paragraph.id)
-        // markDirtyFrom(paragraph)
-    }
-
-    /**
-     * 특정 Paragraph의 경계 영역 반환
-     *
-     * 렌더링 시 Paragraph의 화면 위치를 조회하기 위해 사용됩니다.
-     *
-     * @param paragraph 조회할 Paragraph
-     * @return 문서 좌표계 기준 경계 (EMU), 레이아웃 미계산 시 빈 RectEMU
-     */
-    override fun getParagraphBounds(paragraph: Paragraph): RectEMU {
-        // 캐시에서 조회
-        return layoutCache[paragraph.id]
-            ?: RectEMU.empty()  // 레이아웃 미계산 시 빈 영역
-    }
-
-    /**
-     * 레이아웃 계산 완료 여부 확인
-     *
-     * @return true: 레이아웃 유효, false: 재계산 필요
-     */
-    override fun isLayoutValid(): Boolean = layoutValid
-
-    /**
-     * 문서 전체 높이 가져오기
-     *
-     * 모든 Paragraph의 bounds를 합산하여 문서의 실제 높이를 반환합니다.
-     * MainEditorView의 getMaxScrollY() 계산에 사용됩니다.
-     *
-     * 계산 방식:
-     * 1. layoutCache에서 모든 Paragraph의 bounds 조회
-     * 2. bounds.bottom 값 중 최댓값을 찾음
-     * 3. FIRST_PARAGRAPH_OFFSET_PT가 이미 bounds에 포함되어 있음
-     *
-     * MVP Phase 1 제약사항:
-     * - calculateLayout() 호출 전에는 0 반환
-     * - 실시간 갱신 없음 (전체 재계산 필요)
-     *
-     * Phase 2+ 개선:
-     * - 캐시된 문서 높이 유지 (매번 재계산 방지)
-     * - Paragraph 추가/삭제 시 증분 업데이트
-     *
-     * @return 문서 전체 높이 (EMU 단위), 레이아웃 미계산 시 0
-     */
-    override fun getDocumentHeight(): Int {
-        if (layoutCache.isEmpty()) {
-            return 0
-        }
-
-        // 모든 Paragraph bounds의 bottom 값 중 최댓값 찾기
-        return layoutCache.values.maxOfOrNull { it.bottom } ?: 0
-    }
-
-    /**
-     * 선택 영역의 정밀한 bounds를 계산합니다 (Phase 1.5 완전 구현)
-     *
-     * Run 레벨에서 실제 텍스트 폭을 측정하여 정확한 selection bounds를 반환합니다.
-     * Paragraph 전체 폭이 아닌, 선택된 텍스트의 실제 픽셀 폭을 계산합니다.
-     *
-     * 알고리즘:
-     * 1. 유효성 검증 (offset 범위 체크)
-     * 2. Paragraph bounds 가져오기 (기준점)
-     * 3. 선택 영역에 해당하는 Run들 찾기 및 offset 매핑
-     * 4. ITextMeasurement로 각 Run의 실제 텍스트 폭 측정 (DOCUNOTE-149 Stage 2 D6)
-     * 5. Screen Pixel → EMU 변환
-     * 6. 정밀한 RectEMU 반환
-     *
-     * Phase 1.5 구현 (DOCUNOTE-149 Stage 2 D6 갱신):
-     * - ITextMeasurement.measureTextWidth(format, text) 사용 (DIP 강화)
-     * - Run의 폰트 속성(family, size, style, weight) 반영
-     * - 여러 Run에 걸친 selection 처리
-     * - Context Menu 위치 정확도 개선 (3158px → ~100-200px)
-     *
-     * @param paragraph 선택 영역이 속한 Paragraph
-     * @param startOffset Paragraph 내에서의 선택 시작 offset (inclusive)
-     * @param endOffset Paragraph 내에서의 선택 종료 offset (exclusive)
-     * @return 선택 영역의 정밀한 bounds (EMU 단위), 유효하지 않거나 텍스트 측정기 없으면 null
-     */
-    override fun getSelectionBounds(
+    private fun getOrComputeLineLayout(
         paragraph: Paragraph,
-        startOffset: Int,
-        endOffset: Int
-    ): RectEMU? {
-        // 1. 유효성 검증
-        if (startOffset < 0 || endOffset < startOffset) {
-            return null
-        }
-
-        // ITextMeasurement가 없으면 정밀 측정 불가 (fallback to Paragraph bounds)
-        // DOCUNOTE-149 Stage 2 (D6): TextRenderer null 체크 → ITextMeasurement null 체크
-        if (textMeasurement == null) {
-            val paragraphBounds = getParagraphBounds(paragraph)
-            return if (paragraphBounds == RectEMU.empty()) null else paragraphBounds
-        }
-
-        // 2. Paragraph bounds 가져오기 (기준점)
-        val paragraphBounds = layoutCache[paragraph.id] ?: run {
-            return null
-        }
-
-        // 3. 선택 영역의 Run들 찾기 및 offset 매핑
-        val selectedRuns = mutableListOf<Triple<Run, Int, Int>>()  // (run, relativeStart, relativeEnd)
-        var currentOffset = 0
-
-        for (run in paragraph.runs) {
-            val runLength = run.text.length
-            val runEnd = currentOffset + runLength
-
-            // 이 Run이 선택 영역과 겹치는지 확인
-            if (runEnd > startOffset && currentOffset < endOffset) {
-                val relativeStart = maxOf(0, startOffset - currentOffset)
-                val relativeEnd = minOf(runLength, endOffset - currentOffset)
-                selectedRuns.add(Triple(run, relativeStart, relativeEnd))
-            }
-
-            currentOffset = runEnd
-        }
-
-        if (selectedRuns.isEmpty()) {
-            return null
-        }
-
-        // 4. ITextMeasurement를 사용한 실제 텍스트 폭 측정
-        // DOCUNOTE-149 Stage 2 (D6): TextRenderer.measureWidthPixel(run, text) → ITextMeasurement.measureTextWidth(run.format, text)
-        // (TextRenderer.measureWidthPixel 자체가 ITextMeasurement.measureTextWidth 위임이므로 측정 결과 동등)
-        var accumulatedWidth = 0f
-        var selectionStartX = 0f  // 선택 영역 시작 X 좌표 (픽셀)
-        var isFirstRun = true
-
-        for ((run, relativeStart, relativeEnd) in selectedRuns) {
-            // Run 시작 전까지의 텍스트 폭 (offset)
-            if (relativeStart > 0) {
-                val textBefore = run.text.substring(0, relativeStart)
-                val widthBefore = textMeasurement.measureTextWidth(run.format, textBefore)
-
-                if (isFirstRun) {
-                    selectionStartX += widthBefore
-                }
-            }
-
-            // 선택된 부분의 텍스트 폭
-            val selectedText = run.text.substring(relativeStart, relativeEnd)
-            val selectedWidth = textMeasurement.measureTextWidth(run.format, selectedText)
-            accumulatedWidth += selectedWidth
-
-            isFirstRun = false
-        }
-
-        // 5. EMU 단위로 변환하여 RectEMU 생성
-        val currentX = CoordinateSystem.emuToPixel(paragraphBounds.left, getDPI())
-        val leftPixel = currentX + selectionStartX
-        val rightPixel = leftPixel + accumulatedWidth
-
-        val leftEMU = pixelsToEMU(leftPixel)
-        val rightEMU = pixelsToEMU(rightPixel)
-
-        return RectEMU(
-            left = leftEMU,
-            top = paragraphBounds.top,
-            right = rightEMU,
-            bottom = paragraphBounds.bottom
-        )
-    }
-
-    /**
-     * Screen pixels를 EMU (English Metric Units)로 변환합니다.
-     *
-     * @param pixels Screen pixel 값
-     * @return EMU 값 (1 inch = 914,400 EMU)
-     */
-    private fun pixelsToEMU(pixels: Float): Int {
-        val dpi = getDPI()
-        return CoordinateSystem.pixelToEMU(pixels, dpi)
-    }
-
-    /**
-     * 현재 화면의 DPI를 가져옵니다.
-     *
-     * @return DPI 값 (생성자로 주입됨)
-     */
-    private fun getDPI(): Float {
-        return defaultDpi
-    }
-
-    // ========================================================================
-    // Private Helper Methods
-    // ========================================================================
-
-    /**
-     * Paragraph 높이 추정
-     *
-     * MVP Phase 1: 단순 추정 방식
-     * - Run 중 가장 큰 폰트 크기 사용
-     * - 항상 1줄로 가정 (줄 바꿈 무시)
-     * - DrawingElement 높이 무시
-     *
-     * Phase 2+ 개선:
-     * - ITextMeasurement.measureTextWidth/getTextHeight 로 정확한 측정 (DOCUNOTE-149 Stage 2 D6)
-     * - 줄 바꿈 계산 (pageWidth 고려)
-     * - DrawingElement 높이 포함
-     * - 줄 간격(lineSpacing) 고려
-     *
-     * @param paragraph 높이를 추정할 Paragraph
-     * @return 추정된 높이 (EMU)
-     */
-    private fun estimateParagraphHeight(paragraph: Paragraph): Int {
-        if (paragraph.runs.isEmpty()) {
-            // 빈 Paragraph: 기본 줄 높이
-            return CoordinateSystem.pointToEMU(LayoutConstants.DEFAULT_LINE_HEIGHT_PT)
-        }
-
-        // Run별 추정 높이 계산
-        val runHeights = paragraph.runs.map { run ->
-            val fontSize = run.format.getFontSizeInPoints()
-            CoordinateSystem.pointToEMU(fontSize)
-        }
-
-        // MVP: 가장 큰 Run 높이 사용 (줄 바꿈 무시)
-        val maxRunHeight = runHeights.maxOrNull() ?: CoordinateSystem.pointToEMU(LayoutConstants.DEFAULT_FONT_SIZE_PT)
-
-        // MVP: 항상 1줄로 가정
-        // Phase 2+: 실제 줄 수 계산
-        val estimatedLines = 1
-
-        return maxRunHeight * estimatedLines
-    }
-
-    /**
-     * ILineBreaker가 없을 때 기존 1줄 가정 동작을 유지하는 fallback 메서드
-     *
-     * DOCUNOTE-115 Stage 3: calculateSectionLayout()에서 lineBreaker가 null일 때 호출.
-     * 기존 estimateParagraphHeight()의 높이를 사용하여 1줄짜리 ParagraphLineLayout을 생성한다.
-     *
-     * 이 메서드는 ILineBreaker가 주입되면 호출되지 않으므로 사실상 dead code가 되지만,
-     * lineBreaker 미주입 시의 안전한 fallback으로 유지한다.
-     *
-     * @param paragraph 레이아웃을 생성할 Paragraph
-     * @return 1줄짜리 ParagraphLineLayout (기존 estimateParagraphHeight 높이 사용)
-     */
-    private fun createSingleLineLayout(paragraph: Paragraph): ParagraphLineLayout {
-        val height = estimateParagraphHeight(paragraph)
-        val segments = paragraph.runs.map { run ->
-            // DOCUNOTE-149 Stage 2 (D6): TextRenderer.measureText(run, dpi).width → ITextMeasurement.measureTextWidth(run.format, run.text) + EMU 변환
-            // (TextRenderer.measureText 본체가 ITextMeasurement.measureTextWidth + CoordinateSystem.pixelToEMU 위임이므로 의미 동등)
-            val widthEMU = try {
-                textMeasurement?.let {
-                    val widthPixel = it.measureTextWidth(run.format, run.text)
-                    CoordinateSystem.pixelToEMU(widthPixel, getDPI())
-                } ?: 0
-            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-                // Fallback: 텍스트 측정 실패 시 0으로 대체
-                // 이 경로는 lineBreaker 미주입 시의 fallback이므로 정확한 폭은 필수가 아님
-                0
-            }
-            LineSegment(
-                run = run,
-                startOffset = 0,
-                endOffset = run.text.length,
-                widthEMU = widthEMU
-            )
-        }
-        // DOCUNOTE-146 Stage 7 (UDQ-2): magic 0.8 을 LayoutConstants.BASELINE_OFFSET_RATIO 로 위임
-        val baselineOffset = (height * LayoutConstants.BASELINE_OFFSET_RATIO).toInt()
-        return ParagraphLineLayout(
+        contentWidthEmu: Int
+    ): ParagraphLineLayout {
+        val key = LineLayoutCache.Key(
             paragraphId = paragraph.id,
-            lines = listOf(
-                LineInfo(
-                    lineIndex = 0,
-                    segments = segments,
-                    lineHeight = height,
-                    baselineOffset = baselineOffset,
-                    width = segments.sumOf { it.widthEMU }
-                )
-            ),
-            totalHeight = height
+            contentWidthEmu = contentWidthEmu,
+            lineSpacing = paragraph.format.lineSpacing
         )
-    }
-
-    // ========================================================================
-    // Line Layout Methods (DOCUNOTE-115)
-    // ========================================================================
-
-    /**
-     * 특정 Paragraph의 줄 바꿈 레이아웃 결과 조회
-     *
-     * calculateLayout() 호출 후 캐싱된 줄 바꿈 결과를 반환한다.
-     * lineBreaker가 null이면 (Stage 1 상태) null을 반환한다.
-     *
-     * @param paragraphId Paragraph UUID
-     * @return ParagraphLineLayout 또는 null (레이아웃 미계산 또는 lineBreaker 미설정 시)
-     */
-    override fun getLineLayout(paragraphId: String): ParagraphLineLayout? {
-        return lineLayoutCache[paragraphId]
-    }
-
-    // ========================================================================
-    // Page Model Methods (v1.1 - DOCUNOTE-101)
-    // ========================================================================
-
-    /**
-     * Get all pages in the document
-     *
-     * Returns a list of PageInfo objects representing each page in the document.
-     * Pages are calculated during calculateLayout() and cached.
-     *
-     * v1.1 (DOCUNOTE-101): New method for multi-page document support.
-     *
-     * @return List of PageInfo objects, empty if layout not calculated
-     */
-    override fun getPages(): List<PageInfo> {
-        return pageInfoCache.toList()
+        lineLayoutCache.get(key)?.let { return it }
+        val computed = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu, defaultDpi)
+        lineLayoutCache.put(key, computed)
+        return computed
     }
 
     /**
-     * Get the page containing a specific Y coordinate
+     * Document.pages 안 모든 PermanentPage 의 `flow.paragraphs` 검색.
      *
-     * Finds which page contains the given document Y coordinate (EMU).
-     * Uses binary search for O(log n) lookup performance.
-     *
-     * v1.1 (DOCUNOTE-101): New method for page navigation.
-     *
-     * @param y Document Y coordinate (EMU)
-     * @return PageInfo for the page containing y, or null if y is out of bounds
+     * 일치 paragraphId 가 있으면 [Paragraph] 반환, 없으면 null.
      */
-    override fun getPageForY(y: Int): PageInfo? {
-        if (pageInfoCache.isEmpty() || y < 0) {
-            return null
-        }
-
-        // Binary search for the page containing y
-        var low = 0
-        var high = pageInfoCache.size - 1
-
-        while (low <= high) {
-            val mid = (low + high) / 2
-            val page = pageInfoCache[mid]
-
-            when {
-                y < page.pageOffsetY -> high = mid - 1
-                y >= page.pageBottomY -> low = mid + 1
-                else -> return page  // y is within this page
+    private fun findParagraph(document: Document, paragraphId: ParagraphId): Paragraph? {
+        for (page in document.pages) {
+            if (page is PermanentPage) {
+                page.flow.paragraphs.firstOrNull { it.id == paragraphId }?.let { return it }
             }
         }
-
-        // Check if y is beyond the last page
-        val lastPage = pageInfoCache.lastOrNull()
-        if (lastPage != null && y >= lastPage.pageOffsetY && y < lastPage.pageBottomY) {
-            return lastPage
-        }
-
         return null
     }
 
     /**
-     * Get pages visible within the current viewport
+     * PageId 의 boundary metric 조회 (Tier 3 캐시 hit / miss).
      *
-     * Returns a list of PageInfo objects that intersect with the given viewport.
-     * Used for efficient rendering (only render visible pages).
+     * Stage 3 의 Auto-Creation / Stage 4 의 Reflow 가 본 메서드를 통해 boundary metric 조회.
+     * 본 Stage 는 외부 노출 인터페이스에는 없으므로 internal — 향후 Stage 가 필요 시 인터페이스 추가.
      *
-     * v1.1 (DOCUNOTE-101): New method for viewport-based page culling.
-     * DOCUNOTE-149 Stage 1 (D7): RectF → Rectangle2D (Domain Layer 순수성 회복).
-     *
-     * Algorithm:
-     * 1. Convert viewport from content pixels to EMU
-     * 2. Find first page that intersects with viewport top
-     * 3. Collect all pages until viewport bottom
-     *
-     * @param viewport Visible area in content pixels (after reverse transform)
-     *                 — Rectangle2D (Platform-agnostic, Domain Layer 타입)
-     * @return List of PageInfo objects visible in the viewport
+     * @param pageId 조회 대상 PageId
+     * @return [PageBoundaryMetric] (캐시 hit) 또는 null (캐시 miss — [layoutDocument] 미호출)
      */
-    override fun getVisiblePages(viewport: Rectangle2D): List<PageInfo> {
-        if (pageInfoCache.isEmpty()) {
-            return emptyList()
+    @Suppress("unused") // Stage 3 / 4 가 사용
+    internal fun getBoundaryMetric(pageId: PageId): PageBoundaryMetric? =
+        boundaryMetricCache.get(pageId)
+
+    // ===== Stage 3 helper — 본 Stage 본문 영역 (책임 B — Auto-Creation) =====
+
+    /**
+     * spec v0.3 §4.2 — PermanentPage `P` 의 boundary 초과분을 자식 EphemeralPage chain 으로
+     * 자동 생성 (char range 단위, cascading + I-LE1 단조 증가 검증).
+     *
+     * # 알고리즘 (의사코드 → 본 구현)
+     *
+     * ```
+     * 1. (lastFitParaIndex, lastFitCharInPara) = computeFitRange(P, contentArea)  // Stage 2
+     * 2. flowEnd = (P.flow.paragraphs.size, 0)
+     * 3. if pBoundaryEnd == flowEnd → P 자체로 모든 paragraph cover, EphemeralPage 0 (자식 chain 폐기)
+     * 4. (remainingStartPara, remainingStartChar) = pBoundaryEnd
+     *    while remaining < flowEnd:
+     *      a. childContentArea = computeContentArea(P.pageSettings)  // EphemeralPage pageSettings 부모 사본 — I-EP2
+     *      b. (childEndPara, childEndChar) = computeFitRangeForViewport(
+     *           P.flow.paragraphs, remainingStart..flowEnd, childContentArea)
+     *      c. I-LE1 검증: (childEnd) > (remainingStart) (사전적), 위반 시 throw DomainInvariantViolation("...", "I-LE1")
+     *      d. 새 EphemeralPage 생성 (id = generate(), flowRange = (remainingStart -> childEnd))
+     *      e. remainingStart = childEnd
+     * 5. P.ephemeralPageIds 갱신 + Document.pages 갱신 (P 위치에 updatedP + 직후에 newEphemerals 삽입)
+     * ```
+     *
+     * # cascading 보장 (spec §4.3)
+     *
+     * `while` 루프가 boundary 초과분을 자식 chain 으로 자연 분배. 각 iteration 에서 자식
+     * EphemeralPage 의 contentArea 안에 들어가지 않는 char range 가 다음 EphemeralPage 로
+     * 이동 — 모든 char range 가 분배될 때까지 chain 확장.
+     *
+     * # I-LE1 단조 증가 (spec §4.4)
+     *
+     * `(childEndPara, childEndChar) > (remainingStartPara, remainingStartChar)` (사전적)
+     * 이 위반되면 cascading 무한 루프 가능 — invariant 위반으로 즉시
+     * [DomainInvariantViolation] (`invariantId = "I-LE1"`) throw.
+     *
+     * 정상 케이스에서는 [computeFitRangeForViewport] 가 viewport 안에 최소 1 line 또는
+     * 1 paragraph 를 분배하여 단조 증가가 자연 보장됨. 비정상 케이스 (contentArea.height
+     * 가 line 1 개 분도 안 되거나 [ILineBreaker] 가 빈 line 을 반환하는 등) 에서만 위반 가능.
+     *
+     * # I-FP5 흐름 격리 (spec §6.4)
+     *
+     * 본 메서드는 인자 PermanentPage `P` 의 자식 chain 만 갱신. Document.pages 의 다른
+     * PermanentPage 들은 instance 그대로 보존 — 다른 PermanentPage 의 흐름 영향 0.
+     *
+     * # immutable copy-on-write
+     *
+     * - 새 PermanentPage 인스턴스 (id / pageSettings / overlays / flow 보존, ephemeralPageIds 갱신)
+     * - 새 EphemeralPage 인스턴스들 (각각 새 PageId)
+     * - 새 Document 인스턴스 (id / metadata 보존, pages 갱신)
+     *
+     * # invariant 보장 (요약 — spec §4.4)
+     *
+     * | Invariant | 보장 방식 |
+     * |-----------|----------|
+     * | I-D2 (`pages.first()` PermanentPage) | P 위치 보존 + EphemeralPage 들은 P 직후 삽입 |
+     * | I-D3 (orphan 금지) | 새 EphemeralPage 들은 즉시 P.ephemeralPageIds 등록 |
+     * | I-D4 (sequence 일치) | EphemeralPage 들의 Document.pages 안 등장 순서 = P.ephemeralPageIds 순서 |
+     * | I-PP4 (자식 flowRange 인접 결합) | 인접 자식의 endChar == 다음 자식의 startChar (cascading 자연 보장) |
+     * | I-EP1 (overlays empty) | 새 EphemeralPage 는 `overlays = emptyList()` |
+     * | I-EP2 (pageSettings 부모 사본) | `pageSettings = P.pageSettings` |
+     * | I-EP3 (start <= end 사전적) | [FlowRange.init] 자체 검증 |
+     * | I-EP4 (char range 가 부모 흐름 안 유효) | endParaIndex <= P.flow.paragraphs.size (computeFitRangeForViewport 제약) |
+     * | I-LE1 (cascading 단조 증가) | while 루프 안에서 검증, 위반 시 throw |
+     *
+     * @param document 입력 Document (인자 [page] 포함)
+     * @param page Auto-Creation 대상 PermanentPage (Document.pages 안에 존재해야 함)
+     * @return Auto-Creation 후 갱신된 [Document] (P 의 ephemeralPageIds + Document.pages 갱신)
+     * @throws DomainInvariantViolation cascading 단조 증가 위반 시 (I-LE1)
+     */
+    internal fun autoCreateForPermanentPage(
+        document: Document,
+        page: PermanentPage
+    ): Document {
+        val contentArea = computeContentArea(page.pageSettings)
+        val (lastFitParaIndex, lastFitCharInPara) = computeFitRange(page, contentArea)
+        val flowEndPara = page.flow.paragraphs.size
+        val flowEndChar = 0
+
+        // 사전적 비교: pBoundaryEnd == flowEnd → P 자체로 모든 paragraph cover, 자식 chain 0
+        if (lastFitParaIndex == flowEndPara && lastFitCharInPara == flowEndChar) {
+            // 기존 자식 chain 이 있으면 폐기 (전체 재계산 패턴 — Stage 3 의 단순화)
+            if (page.ephemeralPageIds.isEmpty()) {
+                return document
+            }
+            return replacePermanentPage(
+                document = document,
+                oldPageId = page.id,
+                newPermanentPage = newPermanentPageWithChildren(page, emptyList()),
+                newEphemeralChildren = emptyList()
+            )
         }
 
-        // Convert viewport to EMU
-        val dpi = getDPI()
-        val viewportTopEMU = CoordinateSystem.pixelToEMU(viewport.top, dpi)
-        val viewportBottomEMU = CoordinateSystem.pixelToEMU(viewport.bottom, dpi)
+        // boundary 초과분 — 자식 EphemeralPage chain 신규 생성
+        var remainingStartPara = lastFitParaIndex
+        var remainingStartChar = lastFitCharInPara
+        val newEphemeralPages = mutableListOf<EphemeralPage>()
+        val newEphemeralIds = mutableListOf<PageId>()
 
-        val visiblePages = mutableListOf<PageInfo>()
+        while (compareTuple(remainingStartPara, remainingStartChar, flowEndPara, flowEndChar) < 0) {
+            // EphemeralPage 의 contentArea 는 부모 PermanentPage 의 pageSettings 사본 (I-EP2)
+            // 으로부터 계산 — 본 단순 케이스에서는 동일 contentArea.
+            val childContentArea = computeContentArea(page.pageSettings)
+            val (childEndPara, childEndChar) = computeFitRangeForViewport(
+                paragraphs = page.flow.paragraphs,
+                startPara = remainingStartPara,
+                startChar = remainingStartChar,
+                endPara = flowEndPara,
+                endChar = flowEndChar,
+                contentArea = childContentArea
+            )
 
-        for (page in pageInfoCache) {
-            // Check if page intersects with viewport
-            val pageTop = page.pageOffsetY
-            val pageBottom = page.pageBottomY
-
-            // Page is visible if: pageBottom > viewportTop AND pageTop < viewportBottom
-            if (pageBottom > viewportTopEMU && pageTop < viewportBottomEMU) {
-                visiblePages.add(page)
+            // I-LE1: 사전적 단조 증가 검증 — (childEnd) > (remainingStart). 동등 (childEnd ==
+            // remainingStart) 이면 viewport 가 단 1 line / 1 paragraph 도 수용 못 함 → 무한 루프.
+            if (compareTuple(
+                    childEndPara, childEndChar,
+                    remainingStartPara, remainingStartChar
+                ) <= 0
+            ) {
+                throw DomainInvariantViolation(
+                    message = "EphemeralPage cascading flowRange not monotonic: " +
+                            "remainingStart=($remainingStartPara, $remainingStartChar) → " +
+                            "childEnd=($childEndPara, $childEndChar). " +
+                            "PageId=${page.id.raw}, contentArea.height=${childContentArea.height}",
+                    invariantId = "I-LE1"
+                )
             }
 
-            // Early exit if we've passed the viewport
-            if (pageTop >= viewportBottomEMU) {
-                break
+            val newId = PageId.generate()
+            val newE = EphemeralPage(
+                id = newId,
+                pageSettings = page.pageSettings.copy(),  // I-EP2 — 부모 사본
+                overlays = emptyList(),                    // I-EP1
+                flowRange = FlowRange(
+                    startParaIndex = remainingStartPara,
+                    startCharInPara = remainingStartChar,
+                    endParaIndex = childEndPara,
+                    endCharInPara = childEndChar
+                )
+            )
+            newEphemeralPages.add(newE)
+            newEphemeralIds.add(newId)
+
+            remainingStartPara = childEndPara
+            remainingStartChar = childEndChar
+        }
+
+        // 부모 P 의 ephemeralPageIds 갱신 + Document.pages 갱신 (P + 새 자식들)
+        val updatedPermanent = newPermanentPageWithChildren(page, newEphemeralIds)
+        return replacePermanentPage(
+            document = document,
+            oldPageId = page.id,
+            newPermanentPage = updatedPermanent,
+            newEphemeralChildren = newEphemeralPages
+        )
+    }
+
+    // ===== Stage 3 helper — 본 Stage 본문 영역 (책임 C — Auto-Disposal) =====
+
+    /**
+     * spec v0.3 §5.2 — PermanentPage `P` 의 자식 EphemeralPage 들 중 빈 char range
+     * (`(start) == (end)` 사전적 동등) 자동 제거 (D10 트리거).
+     *
+     * # 알고리즘 (의사코드 → 본 구현)
+     *
+     * ```
+     * 1. orphanIds = []
+     * 2. for childId in P.ephemeralPageIds:
+     *      child = document.findPage(childId)
+     *      if child.flowRange 가 빈 char range → orphanIds.add(childId)
+     * 3. if orphanIds.isEmpty() → 변경 없음, document 그대로 반환
+     * 4. P.ephemeralPageIds 에서 orphanIds 제거 + Document.pages 에서 orphanIds 제거
+     * ```
+     *
+     * # cascading 소멸 (spec §5.3)
+     *
+     * Auto-Creation ([autoCreateForPermanentPage]) 의 *전체 재계산* 패턴이 잉여 자식을
+     * 자연 정리하므로, 본 메서드는 *안전망* 역할 — Reflow (Stage 4) 의 incremental 갱신 시
+     * 빈 범위로 수렴한 자식이 누락되지 않도록 cleanup.
+     *
+     * # invariant 보장 (요약 — spec §5.4)
+     *
+     * | Invariant | 보장 방식 |
+     * |-----------|----------|
+     * | I-D3 (orphan 금지) | P.ephemeralPageIds + Document.pages 동시 제거 |
+     * | I-D4 (sequence 일치) | 동시 제거로 자연 보장 |
+     * | I-PP3 (char range cover) | 빈 char range 자식 제거는 cover 합집합에 영향 0 |
+     * | I-PP4 (gap 없음) | reflow 가 인접 자식들의 flowRange 를 인접 결합으로 수렴시킨 후 호출 전제 |
+     *
+     * # immutable copy-on-write
+     *
+     * - 변경 없음 시 입력 [document] 인스턴스 그대로 반환 (no-op fast path)
+     * - 변경 있음 시 새 PermanentPage / 새 Document 인스턴스 반환
+     *
+     * @param document 입력 Document (인자 [page] 포함)
+     * @param page Auto-Disposal 대상 PermanentPage (Document.pages 안에 존재해야 함)
+     * @return Auto-Disposal 후 갱신된 [Document], 변경 없으면 입력 그대로
+     */
+    internal fun autoDisposeForPermanentPage(
+        document: Document,
+        page: PermanentPage
+    ): Document {
+        if (page.ephemeralPageIds.isEmpty()) return document
+
+        // 1. 빈 char range 자식 식별
+        val orphanIds = mutableListOf<PageId>()
+        for (childId in page.ephemeralPageIds) {
+            val child = document.pages.firstOrNull { it.id == childId } as? EphemeralPage
+                ?: continue
+            // D10 트리거: (startParaIndex, startCharInPara) == (endParaIndex, endCharInPara)
+            // 사전적 동등 (FlowRange.init 이 start <= end 보장 — 동등이면 빈 범위)
+            val isEmptyRange = child.flowRange.startParaIndex == child.flowRange.endParaIndex &&
+                child.flowRange.startCharInPara == child.flowRange.endCharInPara
+            if (isEmptyRange) {
+                orphanIds.add(childId)
             }
         }
 
-        return visiblePages
+        if (orphanIds.isEmpty()) return document
+
+        // 2. P.ephemeralPageIds 갱신 + Document.pages 에서 orphan 제거
+        val orphanSet = orphanIds.toSet()
+        val updatedEphemeralIds = page.ephemeralPageIds.filterNot { it in orphanSet }
+        val updatedPermanent = newPermanentPageWithChildren(page, updatedEphemeralIds)
+        val updatedPages = document.pages.mapNotNull { p ->
+            when {
+                p.id == page.id -> updatedPermanent
+                p.id in orphanSet -> null
+                else -> p
+            }
+        }
+        return Document(
+            id = document.id,
+            pages = updatedPages,
+            metadata = document.metadata
+        )
+    }
+
+    // ===== Stage 3 helper — 내부 유틸 (Document / Page 갱신, viewport fit) =====
+
+    /**
+     * 새 PermanentPage 인스턴스 — id / pageSettings / overlays / flow 보존, ephemeralPageIds 만 갱신.
+     *
+     * PermanentPage 가 `data class` 가 아닌 `class` 이므로 `.copy()` 자동 생성 안 됨.
+     * Stage 3 의 Auto-Creation / Auto-Disposal 이 P.ephemeralPageIds 만 갱신하는 패턴을
+     * 표준화한다 (Stage 4 Reflow 도 재사용).
+     *
+     * @param original 원본 PermanentPage (id / pageSettings / overlays / flow 보존)
+     * @param newEphemeralPageIds 갱신된 자식 EphemeralPage PageId 리스트 (정렬된 순서)
+     * @return 새 PermanentPage 인스턴스
+     */
+    private fun newPermanentPageWithChildren(
+        original: PermanentPage,
+        newEphemeralPageIds: List<PageId>
+    ): PermanentPage = PermanentPage(
+        id = original.id,
+        pageSettings = original.pageSettings,
+        overlays = original.overlays,
+        flow = original.flow,
+        ephemeralPageIds = newEphemeralPageIds
+    )
+
+    /**
+     * Document.pages 갱신 — `oldPageId` 위치의 PermanentPage 를 [newPermanentPage] 로 교체하고
+     * 직후에 [newEphemeralChildren] 삽입. 기존 자식 EphemeralPage 들 (oldPageId 의 다음 위치
+     * 부터 다른 PermanentPage 직전까지) 은 모두 제거 (전체 재계산 패턴).
+     *
+     * # 보장
+     *
+     * - I-D2 (`pages.first()` PermanentPage): oldPageId 가 PermanentPage 이므로 위치 보존
+     * - I-D3 (orphan 금지): 새 EphemeralPage 들의 PageId 가 [newPermanentPage].ephemeralPageIds
+     *   에 등록되어 있어야 함 (호출자 책임)
+     * - I-D4 (sequence 일치): EphemeralPage 들의 등장 순서 = [newEphemeralChildren] 순서 =
+     *   [newPermanentPage].ephemeralPageIds 순서 (호출자가 동일 순서 전달)
+     * - I-FP5 (PermanentPage 흐름 격리): 다른 PermanentPage 인스턴스는 그대로 보존
+     *
+     * @param document 입력 Document
+     * @param oldPageId 교체 대상 PermanentPage 의 PageId
+     * @param newPermanentPage 새 PermanentPage 인스턴스 (oldPageId 와 동일 PageId)
+     * @param newEphemeralChildren 새 자식 EphemeralPage 들 (정렬된 순서)
+     * @return 갱신된 Document 인스턴스
+     */
+    private fun replacePermanentPage(
+        document: Document,
+        oldPageId: PageId,
+        newPermanentPage: PermanentPage,
+        newEphemeralChildren: List<EphemeralPage>
+    ): Document {
+        // 1. oldPageId 의 위치 검색
+        val oldIndex = document.pages.indexOfFirst { it.id == oldPageId }
+        if (oldIndex < 0) {
+            // PermanentPage 가 Document.pages 안에 없음 — 호출자 계약 위반.
+            // Domain Layer 순수성으로 RuntimeException 사용 (DomainInvariantViolation 은 spec
+            // 의 I-* invariant 위반 표현 전용).
+            throw IllegalArgumentException(
+                "PermanentPage with id=${oldPageId.raw} not found in Document.pages"
+            )
+        }
+
+        // 2. oldIndex 직후의 EphemeralPage 들 (다른 PermanentPage 직전까지) 의 끝 인덱스
+        // 산출 — 본 Stage 의 *전체 재계산* 패턴은 기존 자식 chain 을 모두 폐기.
+        var skipEnd = oldIndex + 1
+        while (skipEnd < document.pages.size && document.pages[skipEnd] is EphemeralPage) {
+            skipEnd++
+        }
+
+        // 3. 새 pages 구성: [0, oldIndex) + newPermanentPage + newEphemeralChildren + [skipEnd, size)
+        val updatedPages = buildList(document.pages.size + newEphemeralChildren.size) {
+            for (i in 0 until oldIndex) add(document.pages[i])
+            add(newPermanentPage)
+            addAll(newEphemeralChildren)
+            for (i in skipEnd until document.pages.size) add(document.pages[i])
+        }
+        return Document(
+            id = document.id,
+            pages = updatedPages,
+            metadata = document.metadata
+        )
     }
 
     /**
-     * Get total number of pages in the document
+     * spec v0.3 §4.2 — viewport 한정 fit 검출.
      *
-     * v1.1 (DOCUNOTE-101): New method for page count display.
+     * [computeFitRange] 가 PermanentPage 전체 paragraphs 에 대해 fit 영역을 검출하는 반면,
+     * 본 helper 는 **시작점 `(startPara, startChar)` 부터** 단일 EphemeralPage viewport
+     * (height = `contentArea.height`) 안에 들어가는 char range 를 검출하여
+     * `(endPara, endChar)` 를 반환한다. 종료 상한 `(endPara, endChar)` 도 인자로 전달되어
+     * (`(remainingEndPara, remainingEndChar)` = `(paragraphs.size, 0)`) 그 이상으로는 진행
+     * 안 함.
      *
-     * @return Total page count, 0 if layout not calculated
+     * # 알고리즘
+     *
+     * ```
+     * 1. accumulatedHeight = 0
+     * 2. for paraIndex in startPara..endPara:
+     *      if paraIndex == endPara && endChar == 0 → break (상한 도달)
+     *      lineLayout = getOrComputeLineLayout(paragraphs[paraIndex], contentArea.width)
+     *      // paragraph 안 시작 line 검색 — paraIndex == startPara 이면 startChar 가 속한 line 부터
+     *      startLineIdx = if paraIndex == startPara
+     *          → lineLayout.findLineIndexForOffset(startChar) (startChar > 0 일 때) 또는 0
+     *        else 0
+     *      for lineIdx in startLineIdx until lineLayout.lines.size:
+     *          if accumulatedHeight + line.lineHeight > contentArea.height
+     *              → return (paraIndex, lineLayout.lines[lineIdx-1 또는 startLineIdx-1].endCharOffset)
+     *              (들어가는 마지막 line 의 endCharOffset, 또는 한 줄도 못 들어갔으면 startChar 그대로)
+     *          accumulatedHeight += line.lineHeight
+     *      // paragraph 통째 fit (또는 paragraph 안 startChar 이후 모든 line fit) → 다음 paragraph
+     * 3. 모든 paragraph 가 endPara 까지 fit → return (endPara, endChar) (상한 도달)
+     * ```
+     *
+     * # paragraph 안 시작 line 처리
+     *
+     * `paraIndex == startPara && startChar > 0` 인 경우, paragraph 의 첫 line 부터가 아니라
+     * `startChar` 가 속한 line 부터 viewport 에 분배. [LineInfo.endCharOffset] (DI3 — Stage 1
+     * 신규 필드) 으로 paragraph-안 char offset 직접 매핑.
+     *
+     * # ParagraphFormat.spaceBefore / spaceAfter
+     *
+     * 현재 ParagraphFormat 미보유 — spec §3.4 의 `paraHeightTotal = spaceBefore + totalHeight
+     * + spaceAfter` 는 `totalHeight` 만 사용 (추후 ParagraphFormat 확장 시 보강).
+     *
+     * @param paragraphs 부모 PermanentPage 의 `flow.paragraphs`
+     * @param startPara viewport 시작 paragraph index (inclusive)
+     * @param startChar viewport 시작 paragraph 안 char offset (inclusive)
+     * @param endPara viewport 상한 paragraph index (exclusive — `(endPara, endChar)` tuple 기준)
+     * @param endChar viewport 상한 paragraph 안 char offset (exclusive)
+     * @param contentArea 단일 EphemeralPage viewport 의 contentArea (height 가 분배 한도)
+     * @return `(viewportEndPara, viewportEndChar)` — viewport 안에 들어가는 마지막 char-level 위치
      */
-    override fun getPageCount(): Int {
-        return pageInfoCache.size
+    private fun computeFitRangeForViewport(
+        paragraphs: List<Paragraph>,
+        startPara: Int,
+        startChar: Int,
+        endPara: Int,
+        endChar: Int,
+        contentArea: RectEMU
+    ): Pair<Int, Int> {
+        val contentWidthEmu = contentArea.width
+        val contentHeight = contentArea.height
+        var accumulatedHeight = 0
+
+        var paraIndex = startPara
+        var charInParaCursor = startChar
+        while (paraIndex < paragraphs.size) {
+            // 상한 도달 검사 — (paraIndex, charInParaCursor) >= (endPara, endChar)
+            if (compareTuple(paraIndex, charInParaCursor, endPara, endChar) >= 0) {
+                return Pair(endPara, endChar)
+            }
+
+            val paragraph = paragraphs[paraIndex]
+            val lineLayout = getOrComputeLineLayout(paragraph, contentWidthEmu)
+            val lines = lineLayout.lines
+
+            if (lines.isEmpty()) {
+                // 빈 paragraph (Run 0 개 또는 빈 텍스트) — paragraph 자체 height 0 으로 간주
+                // 하고 다음 paragraph 진행. paragraph 경계는 (paraIndex + 1, 0).
+                paraIndex++
+                charInParaCursor = 0
+                continue
+            }
+
+            // paragraph 안 시작 line 검색
+            // paraIndex == startPara && charInParaCursor > 0 인 경우만 lookup 필요.
+            val startLineIdx = if (paraIndex == startPara && charInParaCursor > 0) {
+                // startChar 가 속한 line 의 index (해당 line 의 endCharOffset 이 startChar 보다 큰 첫 line)
+                lines.indexOfFirst { it.endCharOffset > charInParaCursor }
+                    .let { if (it < 0) lines.size - 1 else it }
+            } else {
+                0
+            }
+
+            // line 단위 분배 — startLineIdx 부터 시작
+            var lastFitLineIdx = -1
+            for (lineIdx in startLineIdx until lines.size) {
+                val line = lines[lineIdx]
+                if (accumulatedHeight + line.lineHeight > contentHeight) break
+                accumulatedHeight += line.lineHeight
+                lastFitLineIdx = lineIdx
+            }
+
+            if (lastFitLineIdx < 0) {
+                // 첫 line 조차 viewport 에 안 들어감 → 현재 위치 그대로 반환 (paragraph
+                // 자체가 시작도 못 한 상태). I-LE1 단조 증가는 호출자 ([autoCreateForPermanentPage])
+                // 가 검증 — 여기서는 invariant 위반 책임 없음, 단순히 진행 안 함을 표현.
+                return Pair(paraIndex, charInParaCursor)
+            }
+
+            // paragraph 안 마지막 fit line 의 endCharOffset = paragraph-안 char offset (exclusive)
+            val lastFitEndChar = lines[lastFitLineIdx].endCharOffset
+
+            // paragraph 통째 fit 판정 — startLineIdx 가 0 이면 paragraph 통째 fit 가능,
+            // 그 외에는 paragraph 안 부분 fit 만 가능.
+            val isWholeParagraphFit = (lastFitLineIdx == lines.size - 1)
+            if (isWholeParagraphFit) {
+                // 다음 paragraph 진행 — 상한 도달 검사
+                paraIndex++
+                charInParaCursor = 0
+                if (compareTuple(paraIndex, charInParaCursor, endPara, endChar) >= 0) {
+                    return Pair(endPara, endChar)
+                }
+                continue
+            } else {
+                // paragraph 안 부분 fit — 분할 위치 반환
+                // 단, 상한 (endPara, endChar) 을 초과하면 상한 으로 clamp
+                if (compareTuple(paraIndex, lastFitEndChar, endPara, endChar) > 0) {
+                    return Pair(endPara, endChar)
+                }
+                return Pair(paraIndex, lastFitEndChar)
+            }
+        }
+
+        // 모든 paragraphs 소진 — 상한 (endPara, endChar) 가 (paragraphs.size, 0) 인 경우 자연 도달
+        return Pair(paragraphs.size, 0)
+    }
+
+    /**
+     * 사전적 (lexicographic) tuple 비교 — `(aPara, aChar)` vs `(bPara, bChar)`.
+     *
+     * - 음수: `(aPara, aChar) < (bPara, bChar)`
+     * - 0: 동등
+     * - 양수: `(aPara, aChar) > (bPara, bChar)`
+     *
+     * Stage 3 Auto-Creation 의 cascading + I-LE1 검증 + viewport 상한 검사에서 사용.
+     */
+    private fun compareTuple(aPara: Int, aChar: Int, bPara: Int, bChar: Int): Int {
+        if (aPara != bPara) return aPara.compareTo(bPara)
+        return aChar.compareTo(bChar)
+    }
+
+    // ===== Stage 4 영역 (책임 D — Reflow + 책임 J — PermanentPage 흐름 격리 I-FP5) =====
+
+    /**
+     * spec v0.3 §6.2 Reflow 4-step + §6.4 PermanentPage 흐름 격리 (I-FP5).
+     *
+     * # 알고리즘 (4-step orchestration)
+     *
+     * 본 Stage 는 spec §6.2 의 Reflow 4-step 을 [changedPermanentPageIds] 안 각 PermanentPage
+     * 마다 순차 적용:
+     *
+     * ```
+     * for pageId in changedPermanentPageIds:
+     *   page = current.findPage(pageId) as? PermanentPage ?: continue
+     *
+     *   // Step 1: lineLayout 캐시 무효화 (paragraph-level)
+     *   invalidateLineLayoutForParagraphs(invalidatedParagraphIds)
+     *
+     *   // Step 2: Auto-Disposal — 빈 char range 자식 제거
+     *   //   (spec §6.2 의 의사코드는 Auto-Create 가 Auto-Dispose 직전이지만, 본 구현은
+     *   //   *전체 재계산* 패턴이므로 dispose-first 가 안전 — 빈 chunk 제거 후 새 chunk 생성)
+     *   current = autoDisposeForPermanentPage(current, page)
+     *
+     *   // Step 3: Auto-Creation — char-level cascading + I-LE1 검증 (Stage 3 재사용)
+     *   //   refreshed 검색: dispose 후 P 인스턴스가 변경되었으므로 동일 PageId 로 재조회
+     *   refreshed = current.pages.firstOrNull { it.id == pageId } as? PermanentPage ?: page
+     *   current = autoCreateForPermanentPage(current, refreshed)
+     *
+     *   // Step 4: boundary metric 캐시 갱신 (PageId 별 — Tier 3)
+     *   //   autoCreateForPermanentPage 의 결과 P 인스턴스에 대해 재산출 + cache store
+     *   afterCreate = current.pages.firstOrNull { it.id == pageId } as? PermanentPage ?: refreshed
+     *   computeAndCachePermanentPageLayout(afterCreate)
+     * ```
+     *
+     * # 4-step 순서 사유 (Auto-Dispose → Auto-Create)
+     *
+     * Stage 3 의 [autoCreateForPermanentPage] 는 **전체 재계산 패턴** — 기존 자식 EphemeralPage
+     * chain 을 모두 폐기 후 새로 생성. spec §6.2 의 의사코드는 Auto-Create 직후 Auto-Dispose
+     * (잉여 정리) 패턴이지만, *전체 재계산 패턴* 에서는 Auto-Create 결과로 빈 chunk 가 생성될
+     * 가능성 자체가 거의 없음 (computeFitRangeForViewport 가 strict 단조 증가 → I-LE1 검증).
+     *
+     * 본 Stage 는 다음 사유로 **dispose-first → create-after** 순서 적용:
+     *   1. 직전 Editor 변경 (paragraph 삭제 / 텍스트 흡수) 으로 기존 자식의 flowRange 가 빈
+     *      char range 로 수렴할 수 있음 — 먼저 cleanup
+     *   2. cleanup 후 Auto-Create 가 *깨끗한 P.ephemeralPageIds 상태* 위에서 새 chain 산출
+     *   3. Auto-Create 의 *전체 재계산 패턴* 자체가 잉여 chunk 를 생성하지 않으므로 사후 dispose
+     *      불필요
+     *
+     * # I-FP5 흐름 격리 보장 (spec §6.4 — 책임 J)
+     *
+     * 본 메서드는 [changedPermanentPageIds] 안 PageId 만 순회. 다른 PermanentPage 들의 인스턴스
+     * 와 자식 EphemeralPage chain 은 [autoDisposeForPermanentPage] / [autoCreateForPermanentPage]
+     * 의 [replacePermanentPage] private helper 가 자연 보존 (oldIndex 직후 영역 안에서만 동작).
+     *
+     * **격리 보장 매트릭스**:
+     *
+     * | 항목 | 보장 방식 |
+     * |------|---------|
+     * | 다른 PermanentPage 인스턴스 보존 | `replacePermanentPage` 가 oldIndex / skipEnd 범위 외 page 인스턴스 그대로 복사 |
+     * | 다른 PermanentPage 의 paragraph 인스턴스 영향 0 | invalidateLineLayoutForParagraphs 가 paragraphId 매칭 entry 만 evict |
+     * | 다른 PermanentPage 의 boundary metric cache 영향 0 | computeAndCachePermanentPageLayout 가 page.id 만 store (Tier 3) |
+     * | 다른 PermanentPage 의 자식 EphemeralPage chain 영향 0 | replacePermanentPage 가 oldIndex 직후 EphemeralPage 들만 교체 |
+     *
+     * # cascading reflow 단조 증가 검증 (UDQ-4 / I-LE1)
+     *
+     * 본 메서드 자체는 cascading 검증 코드 없음 — Stage 3 의 [autoCreateForPermanentPage] 안에
+     * 이미 I-LE1 검증 (`compareTuple <= 0` 시 `DomainInvariantViolation("...", "I-LE1")` throw)
+     * 이 포함되어 있어 본 메서드는 호출만 수행. 비정상 case 시 throw 가 본 메서드 호출 stack
+     * 으로 자연 전파.
+     *
+     * # invalidatedParagraphIds 처리
+     *
+     * `invalidatedParagraphIds` 는 [changedPermanentPageIds] 안 PermanentPage 들의 paragraph 일부
+     * 만 invalidate 가 필요한 case (예: 텍스트 입력으로 단일 paragraph 만 변경된 경우) 에 사용.
+     * empty set 인 경우 (default) 보수적으로 캐시 무효화 0 — Auto-Create 가 자체 cache hit 활용.
+     * 호출자가 명시적으로 invalidate 대상을 전달해야 정확한 reflow.
+     *
+     * # immutable copy-on-write
+     *
+     * Stage 3 의 [autoCreateForPermanentPage] / [autoDisposeForPermanentPage] 의 immutable
+     * copy-on-write 패턴이 그대로 cascading. 본 메서드는 새 [Document] 인스턴스 반환.
+     *
+     * @param document 입력 문서
+     * @param changedPermanentPageIds reflow 대상 PermanentPage 식별자 set (I-FP5 격리 — 본
+     *                                set 안 PermanentPage 만 처리)
+     * @param invalidatedParagraphIds Tier 1 lineLayout 캐시 무효화 대상 paragraph 식별자 set
+     *                                (default: empty — 캐시 무효화 0)
+     * @return reflow 후 갱신된 [Document] (immutable copy-on-write)
+     * @throws com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
+     *         I-LE1 cascading 단조 증가 위반 시 (Stage 3 [autoCreateForPermanentPage] 가 throw)
+     */
+    override fun applyTextFlowChange(
+        document: Document,
+        changedPermanentPageIds: Set<PageId>,
+        invalidatedParagraphIds: Set<ParagraphId>
+    ): Document {
+        // I-FP5 격리: 빈 set fast path — 변경 없음
+        if (changedPermanentPageIds.isEmpty()) return document
+
+        // Step 1: lineLayout 캐시 무효화 (paragraph-level — Tier 1)
+        // 전체 changedPermanentPageIds 처리 전에 한 번만 무효화 (paragraph 별 evict 는 idempotent).
+        if (invalidatedParagraphIds.isNotEmpty()) {
+            invalidateLineLayoutForParagraphs(invalidatedParagraphIds)
+        }
+
+        var current = document
+        for (pageId in changedPermanentPageIds) {
+            // I-FP5 격리: changedPermanentPageIds 안 PermanentPage 만 처리. EphemeralPage /
+            // 부재 PageId 는 무시 (Editor 는 부모 PermanentPage 만 변경 — spec §6.4).
+            val page = current.pages.firstOrNull { it.id == pageId } as? PermanentPage ?: continue
+
+            // Step 2: Auto-Disposal — 빈 char range 자식 제거 (Stage 3 helper)
+            current = autoDisposeForPermanentPage(current, page)
+
+            // Step 3: Auto-Creation — char-level cascading + I-LE1 검증 (Stage 3 helper)
+            // dispose 후 P 인스턴스가 변경된 경우 동일 PageId 로 재조회 (immutable copy-on-write
+            // 패턴으로 새 인스턴스가 생성됨).
+            val refreshed = current.pages.firstOrNull { it.id == pageId } as? PermanentPage
+                ?: page
+            current = autoCreateForPermanentPage(current, refreshed)
+
+            // Step 4: boundary metric 캐시 갱신 (PageId 별 — Tier 3)
+            // Auto-Creation 결과의 P 인스턴스 (자식 chain 갱신 후) 에 대해 재산출 + Tier 3 store.
+            // computeAndCachePermanentPageLayout 는 P 의 자체 contentArea / paragraphTopOffsets /
+            // (lastFitParaIndex, lastFitCharInPara) 만 산출 — 자식 EphemeralPage 들의 boundary
+            // metric 은 본 Stage 영역 외 (자식들의 boundary metric 은 후속 이슈 DOCUNOTE-153/154
+            // 가 필요 시 산출 — 현재 Tier 3 cache 는 PermanentPage entry 만 store).
+            val afterCreate = current.pages.firstOrNull { it.id == pageId } as? PermanentPage
+                ?: refreshed
+            computeAndCachePermanentPageLayout(afterCreate)
+        }
+
+        return current
+    }
+
+    /**
+     * Tier 1 (lineLayout) LRU 캐시 paragraph-level 무효화 — spec §12.4 무효화 매트릭스의
+     * "paragraph.runs / paragraph.format 변경" 트리거 적용 helper.
+     *
+     * # 위임
+     *
+     * Stage 5 의 LRU 본격 구현으로 본 helper 는 [LineLayoutCache.invalidateForParagraphs] 위임.
+     * paragraphId 매칭 entry 를 모든 contentWidthEmu / lineSpacing 차원에서 일괄 evict.
+     *
+     * # idempotent
+     *
+     * 동일 paragraphId 를 두 번 호출해도 결과 동일 — Stage 4 의 Reflow 4-step 안 호출이 안전.
+     *
+     * @param paragraphIds 무효화 대상 paragraph 식별자 set
+     */
+    internal fun invalidateLineLayoutForParagraphs(paragraphIds: Set<ParagraphId>) {
+        lineLayoutCache.invalidateForParagraphs(paragraphIds)
+    }
+
+    /**
+     * Tier 3 (PageBoundaryMetric) LRU 캐시 PageId-level 무효화 — spec §12.4 무효화 매트릭스의
+     * "pageSettings 변경" / "flow.paragraphs 변경" / "flowRange 변경 (EphemeralPage)" 트리거 적용
+     * helper. **Stage 5 신규 산출물**.
+     *
+     * # 위임
+     *
+     * [PageBoundaryCache.invalidateForPages] 위임. 단순 PageId 매칭 evict.
+     *
+     * # 호출자 책임 (cascading 자식 chain)
+     *
+     * spec §12.4 의 "PermanentPage + 자식" 무효화는 본 메서드 단일 호출로 표현 — 호출자가
+     * `invalidatePageBoundaryFor(setOf(permanentId) + childEphemeralIds)` 형식으로 자식 chain
+     * 까지 합쳐서 전달. 본 메서드는 호출자가 명시적으로 전달한 set 만 evict.
+     *
+     * # idempotent
+     *
+     * 동일 PageId 를 두 번 호출해도 결과 동일.
+     *
+     * @param pageIds 무효화 대상 PageId set (PermanentPage / EphemeralPage 모두 포함 가능)
+     */
+    internal fun invalidatePageBoundaryFor(pageIds: Set<PageId>) {
+        boundaryMetricCache.invalidateForPages(pageIds)
+    }
+
+    // ===== v1 호환 wrapper (DI7 옵션 A — Stage 6 영역) =====
+
+    /**
+     * **v1 호환 wrapper 의 mutable state** — `calculateLayout(document)` 호출 결과를 저장.
+     *
+     * v2 의 [layoutDocument] 는 새 Document 를 반환하는 immutable copy-on-write 패턴이지만,
+     * v1 호출자 (RenderingPipeline / EditorScreen 등 7 파일) 는 `calculateLayout(document)`
+     * 호출 후 `getPages()` / `getPageCount()` / `getPageForY(y)` / `getDocumentHeight()` 등을
+     * 인자 없이 호출하는 패턴. 본 mutable state 에 마지막 [layoutDocument] 결과를 저장하여
+     * 인자 없는 v1 query 를 지원한다.
+     *
+     * # 동시성 정책
+     *
+     * 본 클래스는 단일 스레드 (Editor 메인 스레드 또는 PDF Export 격리 스레드) 에서만 사용
+     * 되는 컨벤션 (RenderingStack 격리 — DOCUNOTE-149). volatile / synchronized 미사용.
+     *
+     * # 후속 이슈 (DOCUNOTE-153 / 154) 영역
+     *
+     * 호출자 측의 v2 마이그레이션 (Document 인자 직접 전달, `Document.pages` 직접 사용 등) 후
+     * 본 mutable state + wrapper 메서드 7 개 일괄 폐기 예정.
+     */
+    private var lastLayoutDocument: Document? = null
+
+    /**
+     * v1 호환 wrapper — [layoutDocument] 호출 + 결과를 [lastLayoutDocument] 에 저장.
+     *
+     * v1 호출자 (RenderingPipeline / EditorScreen 등) 는 `calculateLayout(document)` 호출 후
+     * 인자 없이 `getPages()` / `getPageCount()` / `getPageForY(y)` 등을 호출하므로, 본 wrapper
+     * 가 mutable state 에 결과를 저장하여 v1 query 패턴을 지원한다.
+     *
+     * 호출자 v2 마이그레이션 시 (DOCUNOTE-153 / 154) 본 wrapper 호출처를 [layoutDocument] 호출
+     * + 결과 Document 를 호출자 측 state 로 직접 보유하는 패턴으로 교체 예정.
+     */
+    @Deprecated(
+        message = "Use layoutDocument(document): Document. v1 compatibility wrapper.",
+        replaceWith = ReplaceWith("layoutDocument(document)")
+    )
+    override fun calculateLayout(document: Document) {
+        lastLayoutDocument = layoutDocument(document)
+    }
+
+    /**
+     * v1 호환 wrapper — [lastLayoutDocument] 의 pages 반환.
+     *
+     * `calculateLayout` 미호출 상태에서는 빈 리스트 반환 (v1 동작 정합 — `LayoutEngine.kt`
+     * v1 의 `getPages(): List<PageInfo> = emptyList()` default 정합).
+     *
+     * 호출자 v2 마이그레이션 시 (DOCUNOTE-153 / 154) `Document.pages` 직접 사용으로 교체 예정.
+     */
+    @Deprecated(
+        message = "Use Document.pages directly. v1 compatibility wrapper.",
+        replaceWith = ReplaceWith("document.pages")
+    )
+    override fun getPages(): List<Page> = lastLayoutDocument?.pages ?: emptyList()
+
+    /**
+     * v1 호환 wrapper — [lastLayoutDocument].pages.size 반환.
+     *
+     * `calculateLayout` 미호출 상태에서는 0 반환 (v1 동작 정합).
+     */
+    @Deprecated(
+        message = "Use Document.pages.size directly. v1 compatibility wrapper.",
+        replaceWith = ReplaceWith("document.pages.size")
+    )
+    override fun getPageCount(): Int = lastLayoutDocument?.pages?.size ?: 0
+
+    /**
+     * v1 호환 wrapper — Document-level Y 좌표 (EMU) 가 속한 [Page] 검색.
+     *
+     * # 동작
+     *
+     * Tier 3 (PageBoundaryMetric) 캐시 의 `paragraphTopOffsets` 합산을 통해 Page 별 누적 height
+     * 를 산출한 후, 인자 [y] 가 속한 Page 를 반환. v2 의 viewport 정책은 DOCUNOTE-154 영역
+     * 으로 본 wrapper 는 단순 누적 height 비교만 수행.
+     *
+     * # 본 wrapper 의 한계 (R5 / R7)
+     *
+     * v2 의 EphemeralPage chain 은 부모 PermanentPage 의 흐름을 분할 표현하므로 cumulative
+     * Y 산출 시 자식 chain 도 별도 페이지로 누적해야 한다. 본 wrapper 는 단순화된 `pageSettings.pageHeight`
+     * 누적 산출을 사용 — 정확한 cursor / scroll 매핑은 DOCUNOTE-154 의 v2 viewport 정책 영역.
+     *
+     * `calculateLayout` 미호출 상태 또는 빈 문서 → null 반환.
+     */
+    @Deprecated("v2 viewport/scroll 정책은 DOCUNOTE-154 영역. v1 compatibility wrapper.")
+    override fun getPageForY(y: Int): Page? {
+        val doc = lastLayoutDocument ?: return null
+        var accumulatedY = 0L
+        for (page in doc.pages) {
+            val pageHeight = page.pageSettings.pageSize.heightEmu
+            val pageBottom = accumulatedY + pageHeight
+            if (y.toLong() < pageBottom) return page
+            accumulatedY = pageBottom
+        }
+        return null
+    }
+
+    /**
+     * v1 호환 wrapper — [viewport] 와 교차하는 [Page] 들 검색.
+     *
+     * # 동작
+     *
+     * [getPageForY] 와 동일한 cumulative Y 산출. viewport 의 top / bottom Y 가 걸치는 모든
+     * Page 를 반환. EphemeralPage chain 정확 viewport 정책은 DOCUNOTE-154 영역.
+     *
+     * `calculateLayout` 미호출 상태 → 빈 리스트 반환.
+     */
+    @Deprecated("v2 viewport culling 정책은 DOCUNOTE-154 영역. v1 compatibility wrapper.")
+    override fun getVisiblePages(viewport: RectEMU): List<Page> {
+        val doc = lastLayoutDocument ?: return emptyList()
+        val result = mutableListOf<Page>()
+        var accumulatedY = 0L
+        for (page in doc.pages) {
+            val pageHeight = page.pageSettings.pageSize.heightEmu
+            val pageTop = accumulatedY
+            val pageBottom = accumulatedY + pageHeight
+            // viewport 와 교차 검사
+            val intersects = pageBottom > viewport.top.toLong() && pageTop < viewport.bottom.toLong()
+            if (intersects) result.add(page)
+            accumulatedY = pageBottom
+        }
+        return result
+    }
+
+    /**
+     * v1 호환 wrapper — paragraph 의 Document-level bounds 산출.
+     *
+     * # 동작
+     *
+     * Tier 3 (PageBoundaryMetric) 캐시의 `paragraphTopOffsets` + Page-level cumulative Y 로
+     * paragraph 의 Document-level top / bottom 산출. paragraph 가 EphemeralPage chain 에
+     * 분산된 경우의 정확 bounds 는 DOCUNOTE-153 의 PositionCalculator 영역.
+     *
+     * `calculateLayout` 미호출 또는 paragraphId 미발견 → null 반환.
+     *
+     * # 본 wrapper 의 한계 (R5 / R7)
+     *
+     * 본 wrapper 는 paragraph 가 속한 PermanentPage 의 contentArea 를 단일 행 height 로
+     * 계산하지 않고, `paragraphTopOffsets[i]` ~ `paragraphTopOffsets[i+1]` 의 차이로 paragraph
+     * height 를 산출. 마지막 paragraph 는 Tier 3 캐시의 `lastFitParaIndex` 까지 사용.
+     */
+    @Deprecated("v2 paragraph bounds 산출은 PositionCalculator 영역 (DOCUNOTE-153). v1 compatibility wrapper.")
+    override fun getParagraphBounds(paragraphId: ParagraphId): RectEMU? {
+        val doc = lastLayoutDocument ?: return null
+        var accumulatedPageY = 0L
+
+        for (page in doc.pages) {
+            val pageHeight = page.pageSettings.pageSize.heightEmu
+
+            if (page is PermanentPage) {
+                val paragraphIndex = page.flow.paragraphs.indexOfFirst { it.id == paragraphId }
+                if (paragraphIndex >= 0) {
+                    val metric = boundaryMetricCache.get(page.id)
+                    val contentArea = metric?.contentArea ?: computeContentArea(page.pageSettings)
+                    val topOffsets = metric?.paragraphTopOffsets
+
+                    val paraTopInPage = topOffsets?.getOrNull(paragraphIndex)?.toLong() ?: 0L
+                    val paraBottomInPage = topOffsets?.getOrNull(paragraphIndex + 1)?.toLong()
+                        ?: contentArea.height.toLong()
+
+                    val docTop = accumulatedPageY + contentArea.top.toLong() + paraTopInPage
+                    val docBottom = accumulatedPageY + contentArea.top.toLong() + paraBottomInPage
+                    val docLeft = contentArea.left.toLong()
+                    val docRight = contentArea.right.toLong()
+                    return RectEMU(
+                        left = docLeft.toInt(),
+                        top = docTop.toInt(),
+                        right = docRight.toInt(),
+                        bottom = docBottom.toInt()
+                    )
+                }
+            }
+
+            accumulatedPageY += pageHeight
+        }
+        return null
+    }
+
+    /**
+     * v1 호환 wrapper — Document 전체 height (모든 Page 의 `pageSize.heightEmu` 합) 반환.
+     *
+     * # 동작
+     *
+     * `lastLayoutDocument.pages` 의 모든 Page 의 `pageSize.heightEmu` 합산. 정확한 multi-page
+     * scroll 모델은 DOCUNOTE-154 영역.
+     *
+     * `calculateLayout` 미호출 상태 → 0 반환.
+     */
+    @Deprecated("v2 document height 산출은 Document.pages 합산 영역 (DOCUNOTE-154). v1 compatibility wrapper.")
+    override fun getDocumentHeight(): Int {
+        val doc = lastLayoutDocument ?: return 0
+        val totalEmu = doc.pages.sumOf { it.pageSettings.pageSize.heightEmu }
+        // Long → Int narrowing: 일반 multi-page 문서 (수백 페이지 이내) 는 Int.MAX_VALUE 안에
+        // 안정적으로 들어감. 매우 긴 문서 (수천 페이지+) 는 별도 이슈에서 Long 확장.
+        return if (totalEmu > Int.MAX_VALUE) Int.MAX_VALUE else totalEmu.toInt()
     }
 }
