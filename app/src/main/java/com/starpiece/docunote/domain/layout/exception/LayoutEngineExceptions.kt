@@ -51,8 +51,8 @@ class SplitFailureException(
  * 페이지 합치기 (Merge) 실패 예외 — LayoutEngine spec v0.3 §9.3 의 atomic transaction 위반 시 throw.
  *
  * 발생 조건 예시 (DOCUNOTE-154 영역):
- * - paId 또는 pbId 가 Document 안 PermanentPage 가 아님
- * - paId 와 pbId 가 인접 PermanentPage 가 아님 (Document.pages 평탄 sequence 기준)
+ * - anchorPermanentPageId 또는 mergedPermanentPageId 가 Document 안 PermanentPage 가 아님
+ * - anchorPermanentPageId 와 mergedPermanentPageId 가 인접 PermanentPage 가 아님 (Document.pages 평탄 sequence 기준)
  * - 합치기 후 paragraphs 안 ParagraphId 충돌 (I-TF3)
  *
  * @param message 실패 사유
