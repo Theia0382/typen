@@ -1015,28 +1015,27 @@ class RenderingPipeline(
      */
     private fun resolveLineLayout(paragraph: Paragraph): ParagraphLineLayout? {
         // composing text가 주입된 임시 Paragraph인지 확인
-        if (paragraph.id.endsWith("_composing") && lineBreaker != null && layoutEngine != null) {
+        if (paragraph.id.raw.endsWith("_composing") && lineBreaker != null && layoutEngine != null) {
             // 원본 Paragraph의 lineLayout에서 contentWidth를 추정하기 위해
             // LayoutEngine의 페이지 설정 사용
             val pages = layoutEngine.getPages()
             if (pages.isNotEmpty()) {
-                val page = pages.first()
-                // contentWidth = page content area width (contentEndY - contentStartY는 height이므로, width는 별도)
-                // pageSettings에서 직접 가져와야 하지만 LayoutEngine 인터페이스에는 없으므로
-                // 원본 paragraph ID에서 lineLayout을 가져와 contentWidth를 역산
-                val originalId = paragraph.id.removeSuffix("_composing")
+                // DOCUNOTE-153 Stage 5: v2 시그니처 정합 — String → ParagraphId wrap.
+                // composing paragraph 의 originalId 추출 (composing suffix 제거).
+                val originalId = com.starpiece.docunote.domain.document.model.ParagraphId(
+                    paragraph.id.raw.removeSuffix("_composing")
+                )
+                // 원본 paragraph 의 lineLayout 조회 (v1 호환 wrapper — internal lastLayoutDocument 활용)
+                @Suppress("DEPRECATION")
                 val originalLayout = layoutEngine.getLineLayout(originalId)
                 if (originalLayout != null) {
-                    // 원본 lineLayout의 첫 줄 width를 기반으로 contentWidth 추정 대신
-                    // 원본 paragraph의 bounds로 contentWidth 계산
+                    // 원본 paragraph 의 bounds 로 contentWidth 계산 (v1 호환 wrapper 활용)
                     val originalBounds = try {
-                        layoutEngine.getParagraphBounds(
-                            com.starpiece.docunote.domain.document.model.Paragraph(id = originalId)
-                        )
+                        layoutEngine.getParagraphBounds(originalId)
                     } catch (e: Exception) {
                         null
                     }
-                    // bounds에서 contentWidth 계산
+                    // bounds 에서 contentWidth 계산
                     if (originalBounds != null && !originalBounds.isEmpty()) {
                         val contentWidthEMU = originalBounds.right - originalBounds.left
                         return lineBreaker.calculateLineLayout(paragraph, contentWidthEMU, actualDPI)
@@ -1047,7 +1046,8 @@ class RenderingPipeline(
             return null
         }
 
-        // 일반 Paragraph: LayoutEngine 캐시에서 조회
+        // 일반 Paragraph: LayoutEngine 캐시에서 조회 (v1 호환 wrapper — DOCUNOTE-153 Stage 5)
+        @Suppress("DEPRECATION")
         return layoutEngine?.getLineLayout(paragraph.id)
     }
 

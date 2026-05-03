@@ -329,4 +329,33 @@ interface LayoutEngine {
      */
     @Deprecated("v2 document height 산출은 Document.pages 합산 영역 (DOCUNOTE-154). v1 compatibility wrapper.")
     fun getDocumentHeight(): Int
+
+    /**
+     * v1 호환 wrapper — paragraph 의 [com.starpiece.docunote.domain.layout.model.ParagraphLineLayout] 캐시 조회.
+     *
+     * # 동작 (DOCUNOTE-153 Stage 5 — D7 정합)
+     *
+     * v2 의 [getLineLayout] 은 `(document, paragraphId, contentWidthEmu)` 3-tuple 시그니처를 사용하나,
+     * 본 wrapper 는 internal mutable state `lastLayoutDocument` 를 활용하여 단일 [ParagraphId] 인자만으로
+     * 호출 가능. v2 의 `contentWidthEmu` 는 paragraph 가 속한 PermanentPage 의 contentArea 폭으로
+     * 자동 산출 (`computeContentArea(page.pageSettings).width`).
+     *
+     * # 본 wrapper 의 한계
+     *
+     * - `lastLayoutDocument` 가 null (calculateLayout 미호출 상태) 인 경우 null 반환.
+     * - paragraph 가 어떤 PermanentPage 의 flow 에도 속하지 않으면 null 반환.
+     *
+     * # 호출자 v2 마이그레이션 영역
+     *
+     * 본 wrapper 호출자 (RenderingPipeline.resolveLineLayout) 의 v2 마이그레이션 (Document 직접 전달)
+     * 은 DOCUNOTE-154 (RenderingPipeline 본문 마이그레이션) 영역.
+     *
+     * @return paragraph 의 [com.starpiece.docunote.domain.layout.model.ParagraphLineLayout]
+     *         (Tier 1 캐시 hit / miss 분기), 또는 calculateLayout 미호출 / paragraph 미발견 시 null.
+     */
+    @Deprecated(
+        message = "Use getLineLayout(document, paragraphId, contentWidthEmu) directly. v1 compatibility wrapper.",
+        replaceWith = ReplaceWith("getLineLayout(document, paragraphId, contentWidthEmu)")
+    )
+    fun getLineLayout(paragraphId: ParagraphId): com.starpiece.docunote.domain.layout.model.ParagraphLineLayout?
 }
