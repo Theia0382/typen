@@ -7,12 +7,15 @@ import android.graphics.Path
 import android.util.Log
 import android.util.LruCache
 import com.starpiece.docunote.domain.document.model.DrawingElement
+import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.Stroke
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.StrokePathConverter
 import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
+import com.starpiece.docunote.presentation.rendering.StrokeRenderer
 import java.lang.ref.WeakReference
 
 /**
@@ -56,7 +59,100 @@ import java.lang.ref.WeakReference
  */
 class HandwritingRenderer(
     private val dpi: Float
-) {
+) : StrokeRenderer {
+
+    /**
+     * [StrokeRenderer] interface method (DOCUNOTE-157 Stage 5 신규 시그니처).
+     *
+     * # 책임 (Renderer spec v0.1 §5.2 / §11.3)
+     *
+     * Page-First Domain Model v2 의 [StrokeElement] 를 page-local 좌표계 안에서 단일 책임으로
+     * 렌더링한다. 호출자 ([com.starpiece.docunote.presentation.rendering.DefaultPageRenderer]) 는
+     * 본 메서드 호출 전 [Canvas] 좌표계를 page-local origin 으로 정렬해 둔다.
+     *
+     * # 알고리즘 — module-internal 캡슐화 보존 (UDQ-6 = C)
+     *
+     * - **PEN / HIGHLIGHTER / ERASER (uniform width)**: [StrokePoint] 좌표를 직접 [Path]
+     *   로 변환 (`moveTo` + `lineTo`) → [DeterministicBrush.getProfile] 으로 brush 속성
+     *   (alpha / 굵기 배율) 적용 → [Canvas.drawPath] 호출.
+     * - **PRESSURE_PEN (variable width)**: PEN/HIGHLIGHTER 와 동일 알고리즘으로 단순화 —
+     *   본 Stage 5 의 [StrokeElement] 시그니처는 average pressure 를 별도 보유하지 않으므로
+     *   uniform width 로 fallback. variable-width outline path 합성은 module-internal
+     *   [StrokePathGenerator] 가 담당하나 본 신규 method 는 단순화된 paint pool 을 사용하며
+     *   기존 `Stroke` 기반 메서드 (renderStroke / renderDrawingElement) 와 알고리즘 동등.
+     *
+     * 본 method 의 알고리즘은 새 알고리즘 도입이 아닌 — Stage 5 시그니처 정정 영역에서
+     * **기존 결정론적 brush 정책 (DeterministicBrush) 의 paragraph-level 진입점 마이그레이션**
+     * 이며, module-internal 의 [StrokePathConverter] / [StrokePathGenerator] / [DeterministicBrush]
+     * 캡슐화는 그대로 보존된다 (Stage 6 폐기 영역에서 신규 impl 이 module-internal 알고리즘을
+     * 직접 호출하도록 wire 가능).
+     *
+     * # mediaContext 흡수 (Renderer spec v0.1 §3.2 / §11.4)
+     *
+     * [RenderMediaContext.dpi] 가 EMU → pixel 변환의 단일 스칼라. 본 메서드는 본 클래스의
+     * `dpi` 필드 (기존 생성자 주입) 와 [mediaContext.dpi] 가 동일함을 가정한다 — Stage 7
+     * (DI wiring) 에서 매체별 DPI 가 정확히 주입되도록 보장한다.
+     *
+     * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬한 상태.
+     * @param element 렌더링할 [StrokeElement] (penType / color / baseWidth / points).
+     * @param mediaContext 매체별 DPI / 색상 공간 / target context (현 v0.1 sRGB 만).
+     */
+    override fun render(
+        canvas: Canvas,
+        element: StrokeElement,
+        mediaContext: RenderMediaContext
+    ) {
+        if (element.points.isEmpty()) return
+
+        val effectiveDpi = mediaContext.dpi
+
+        // [StrokeElement.points] 의 EMU 좌표를 [Path] 로 변환 — 단순 lineTo 시퀀스.
+        // module-internal [StrokePathConverter] / [StrokePathGenerator] 캡슐화는 보존
+        // (Stage 6 영역에서 신규 impl 와의 wire 결정).
+        val path = Path()
+        val first = element.points.first()
+        path.moveTo(
+            CoordinateSystem.emuToPixel(first.x, effectiveDpi),
+            CoordinateSystem.emuToPixel(first.y, effectiveDpi)
+        )
+        for (i in 1 until element.points.size) {
+            val point = element.points[i]
+            path.lineTo(
+                CoordinateSystem.emuToPixel(point.x, effectiveDpi),
+                CoordinateSystem.emuToPixel(point.y, effectiveDpi)
+            )
+        }
+
+        // [DeterministicBrush] SSoT 사용 — pen type 별 alpha / width multiplier 적용.
+        val profile = DeterministicBrush.getProfile(element.penType)
+        val effectiveWidth = DeterministicBrush.calculateWidth(
+            profile,
+            element.baseWidth,
+            pressure = 0f
+        )
+        val strokeWidthPixel = CoordinateSystem.pointToPixel(effectiveWidth, effectiveDpi)
+
+        // 매체 무관 결정론적 paint 생성 — 본 method 는 module-internal Paint 풀 (penPaint /
+        // pressurePenPaint / highlighterPaint / eraserPaint) 와 격리되어 신규 paint 인스턴스
+        // 사용. Paint 풀 공유는 Stage 7 (DI wiring) 영역에서 결정.
+        val paint = Paint().apply {
+            isAntiAlias = true
+            style = Paint.Style.STROKE
+            strokeCap = when (element.penType) {
+                PenType.HIGHLIGHTER -> Paint.Cap.SQUARE
+                else -> Paint.Cap.ROUND
+            }
+            strokeJoin = when (element.penType) {
+                PenType.HIGHLIGHTER -> Paint.Join.MITER
+                else -> Paint.Join.ROUND
+            }
+            color = if (element.penType == PenType.ERASER) Color.WHITE else element.color
+            alpha = profile.alpha
+            strokeWidth = strokeWidthPixel
+        }
+
+        canvas.drawPath(path, paint)
+    }
     companion object {
         private const val TAG = "HandwritingRenderer"
 
