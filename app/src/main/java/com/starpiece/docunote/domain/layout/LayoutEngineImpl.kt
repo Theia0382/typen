@@ -5,6 +5,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FlowRange
 import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.Paragraph
@@ -12,9 +13,12 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.cache.LineLayoutCache
 import com.starpiece.docunote.domain.layout.cache.PageBoundaryCache
+import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -1514,6 +1518,378 @@ class LayoutEngineImpl(
             splitChar - 1
         } else {
             splitChar
+        }
+    }
+
+    // ===== DOCUNOTE-153 Stage 2 — promote 6-step atomic transaction =====
+
+    /**
+     * spec v0.3 §7.2 + Planning §3.2 — EphemeralPage 를 PermanentPage 로 격상하는
+     * **6-step atomic transaction**.
+     *
+     * # 책임
+     *
+     * 사용자 액션 (예: EphemeralPage 영역에 손글씨 추가, 도형 삽입, 이미지 삽입) 으로 식별되는
+     * `ephemeralPageId` 의 EphemeralPage 를 PermanentPage 로 격상한다. 격상 트리거가 된 새
+     * overlay element ([newOverlay]) 는 격상 후 새 PermanentPage 의 `overlays` 에 포함된다.
+     * **PageId 는 그대로 승계** 된다 (I-FP3, spec v0.2 §5) — 외부 참조 (커서 / 선택 / Overlay
+     * 캐시 등) 의 PageId 기반 안정성 보장.
+     *
+     * # 6-step atomic transaction (Planning §3.2.1, D1 — staged Document commit-or-throw)
+     *
+     * 1. **Step 1** — 격상 대상 EphemeralPage `ephemeralPage` 의 부모 PermanentPage
+     *    `parentPermanent` 를 검색 + char range 추출 + (필요 시) paragraph split
+     *    ([extractCharRangeWithParagraphSplit] 호출 — Stage 1 산출물).
+     * 2. **Step 2** — `parentPermanent.ephemeralPageIds` 안 `ephemeralPageId` 직후의 자식
+     *    EphemeralPage 들 (followingChildren) 의 `flowRange` 를 평행 이동 (격상 대상의
+     *    `startParaIndex` 만큼 좌측 이동, char offset 보존).
+     * 3. **Step 3** — 새 PermanentPage `promotedPermanent` 생성 (PageId 승계 — I-FP3 /
+     *    PageSettings deep copy — D9 / overlays = `ephemeralPage.overlays + newOverlay` —
+     *    EphemeralPage 의 overlays 는 I-EP1 에 의해 항상 빈 list 이지만, 일관성을 위해
+     *    `+ newOverlay` 패턴 채택).
+     * 4. **Step 4** — 부모 PermanentPage 갱신 (`updatedParentPermanent`) — `flow.paragraphs`
+     *    는 `paragraphsForUpdatedPermanent` 로 교체, `ephemeralPageIds` 는 격상 대상 직전까지의
+     *    자식들만 보유 (자식 chain 절단 — followingChildren 은 `promotedPermanent` 로 이동).
+     * 5. **Step 5** — staged Document 빌드 — `document.pages` 안에서 부모 PermanentPage 위치를
+     *    `updatedParentPermanent` 로 교체, EphemeralPage 위치를 `promotedPermanent` 로 교체 +
+     *    그 직후에 평행 이동된 followingChildren 삽입, 원래 followingChildren 위치는 skip.
+     * 6. **Step 6** — staged Document 검증 ([validatePromotionInvariants]):
+     *    [DocumentValidator.validate] 단일 위임 + I-FP3 (PageId 승계) 자체 검증.
+     * 7. **Step 7 (cascading reflow — UDQ-3 권장 A)** — `applyTextFlowChange(staged,
+     *    setOf(promotedPermanent.id))` 호출. `promotedPermanent` 의 자기 흐름이 자기 fit 영역을
+     *    초과하면 자식 EphemeralPage 자동 생성 (Auto-Creation). `parentPermanent` 는 paragraph
+     *    수가 줄어들기만 하므로 reflow 의미 0 (UDQ-3 사유).
+     *
+     * # atomic 보장 (D1 — staged commit-or-throw)
+     *
+     * - **부분 적용 차단**: Step 1 ~ 5 의 staged Document 빌드는 **함수 local 변수**
+     *   (`stagedDocument`) 에서만 일어나며, 외부 [document] 인스턴스에는 영향 0.
+     * - **검증 실패 시 throw**: Step 6 의 검증이 실패하면 [PromotionFailureException] throw —
+     *   호출자는 staged Document 를 받지 못하고, 외부 [document] 는 그대로 보존됨 (rollback
+     *   action 불필요).
+     * - **Document.beginTransaction 미도입**: D1 결정에 따라 별도의 transaction 추상 미도입 —
+     *   staged 함수 local + try-catch 자동 폐기 패턴.
+     *
+     * # PromotionFailureException throw 조건 (D3 — 단순 message + cause)
+     *
+     * - Pre-condition 위반: `ephemeralPageId` 가 EphemeralPage 가 아니거나 Document 안에 없음 /
+     *   부모 PermanentPage 검색 실패 (orphan EphemeralPage) / EphemeralPage 의 overlays 가
+     *   비빈 (I-EP1 사전 위반).
+     * - staged build 중 예외: cause exception 첨부.
+     * - staged 검증 실패: [DocumentValidator] 의 [DomainInvariantViolation] 또는 I-FP3 자체
+     *   검증 위반 — cause exception 첨부.
+     *
+     * # 본 Stage 영역 (Stage 2)
+     *
+     * - 본 메서드 ([promote])
+     * - [findParentPermanentPage] (Step 1 helper — Planning §3.2.3)
+     * - [validatePromotionInvariants] (Step 6 helper — Planning §3.2.2)
+     *
+     * # 본 Stage 영역 외
+     *
+     * - Hit Test (`hitTestText` / `hitTestOverlay`) — Stage 3
+     * - cursor / selection query (`resolveCaretPosition` / `queryCursorPageLocalPosition` /
+     *   `resolveSelectionBounds`) — Stage 4
+     * - PositionCalculator 부분 통합 — Stage 5
+     * - 단위 테스트 본격 (`PromotionTest.kt`) — Stage 6 (단, promote 자체의 happy / failure
+     *   path 단위 테스트는 본 Stage 의 하위 산출 영역으로 일부 포함)
+     *
+     * @param document 격상 대상 EphemeralPage 가 속한 Document.
+     * @param ephemeralPageId 격상 대상 EphemeralPage 의 PageId.
+     * @param newOverlay 격상 트리거가 된 새 overlay element. 격상 후 새 PermanentPage 의
+     *                   `overlays` 에 포함된다.
+     * @return 격상 + cascading reflow 후의 새 Document (immutable copy-on-write).
+     * @throws PromotionFailureException atomic transaction 실패 시 (Pre-condition / staged build /
+     *                                   검증 위반 — cause exception 첨부).
+     */
+    @Throws(PromotionFailureException::class)
+    override fun promote(
+        document: Document,
+        ephemeralPageId: PageId,
+        newOverlay: PageElement
+    ): Document {
+        // === Pre-condition 검증 (PromotionFailureException throw — D3) ===
+        val ephemeralPage = document.pages.firstOrNull { it.id == ephemeralPageId }
+            ?: throw PromotionFailureException(
+                "Promotion failed at pre-condition: Page id=${ephemeralPageId.raw} not found in Document"
+            )
+        if (ephemeralPage !is EphemeralPage) {
+            throw PromotionFailureException(
+                "Promotion failed at pre-condition: Page id=${ephemeralPageId.raw} is not an EphemeralPage " +
+                    "(actual type=${ephemeralPage::class.simpleName})"
+            )
+        }
+        // I-EP1 사전 검증 — EphemeralPage.overlays 는 항상 빈 list (init 시점에서 보장되지만,
+        // 격상 직전 명시 검증으로 atomic 의도 명확화).
+        if (ephemeralPage.overlays.isNotEmpty()) {
+            throw PromotionFailureException(
+                "Promotion failed at pre-condition (I-EP1 violation): EphemeralPage id=${ephemeralPageId.raw} " +
+                    ".overlays must be empty pre-promotion (overlays.size=${ephemeralPage.overlays.size})"
+            )
+        }
+        val parentPermanent = findParentPermanentPage(document, ephemeralPageId)
+            ?: throw PromotionFailureException(
+                "Promotion failed at pre-condition: Orphan EphemeralPage id=${ephemeralPageId.raw} — " +
+                    "no parent PermanentPage references this EphemeralPage in ephemeralPageIds"
+            )
+        val ephemeralIndexInParent = parentPermanent.ephemeralPageIds.indexOf(ephemeralPageId)
+        if (ephemeralIndexInParent < 0) {
+            // findParentPermanentPage 가 contains 로 찾았으므로 logically unreachable —
+            // 방어적 검증 (Internal invariant 위반).
+            throw PromotionFailureException(
+                "Promotion failed at pre-condition: Internal — parent PermanentPage id=${parentPermanent.id.raw} " +
+                    "does not list EphemeralPage id=${ephemeralPageId.raw} in ephemeralPageIds " +
+                    "(findParentPermanentPage / indexOf inconsistency)"
+            )
+        }
+
+        // === Step 1 ~ 5: staged Document 빌드 (D1 — try-catch 자동 폐기) ===
+        val stagedDocument: Document = try {
+            // Step 1: char range 추출 + paragraph split (Stage 1 산출 helper 호출)
+            val (extractedParagraphs, paragraphsForUpdatedPermanent, _splitInfo) =
+                extractCharRangeWithParagraphSplit(parentPermanent.flow.paragraphs, ephemeralPage.flowRange)
+
+            // Step 2: 자식 EphemeralPage 식별 + flowRange 평행 이동 (char offset 보존)
+            // parentPermanent.ephemeralPageIds 안 ephemeralPageId 직후의 자식들이 promotedPermanent
+            // 로 이동. flowRange 의 startParaIndex / endParaIndex 는 parentPermanent.flow.paragraphs
+            // 인덱스 기준 → promotedPermanent.flow.paragraphs (= extractedParagraphs) 인덱스 기준으로
+            // 평행 이동 (deltaParaIndex = ephemeralPage.flowRange.startParaIndex 만큼 좌측 이동).
+            val followingChildIds = parentPermanent.ephemeralPageIds
+                .subList(ephemeralIndexInParent + 1, parentPermanent.ephemeralPageIds.size)
+                .toList()
+            val deltaParaIndex = ephemeralPage.flowRange.startParaIndex
+            val translatedChildren: List<EphemeralPage> = followingChildIds.map { childId ->
+                val childPage = document.pages.firstOrNull { it.id == childId }
+                    ?: throw IllegalStateException(
+                        "Internal: child EphemeralPage id=${childId.raw} listed in " +
+                            "parent.ephemeralPageIds but not found in Document.pages"
+                    )
+                val childEphemeral = childPage as? EphemeralPage
+                    ?: throw IllegalStateException(
+                        "Internal: child Page id=${childId.raw} listed in parent.ephemeralPageIds " +
+                            "but actual type=${childPage::class.simpleName} (expected EphemeralPage)"
+                    )
+                EphemeralPage(
+                    id = childEphemeral.id,
+                    pageSettings = childEphemeral.pageSettings.copy(),       // D9 — deep copy
+                    overlays = childEphemeral.overlays,                       // I-EP1 자체 보존 (빈 list)
+                    flowRange = FlowRange(
+                        startParaIndex = childEphemeral.flowRange.startParaIndex - deltaParaIndex,
+                        startCharInPara = childEphemeral.flowRange.startCharInPara,
+                        endParaIndex = childEphemeral.flowRange.endParaIndex - deltaParaIndex,
+                        endCharInPara = childEphemeral.flowRange.endCharInPara
+                    )
+                )
+            }
+
+            // Step 3: 새 PermanentPage promotedPermanent 생성 (I-FP3 PageId 승계, D9 deep copy)
+            val promotedPermanent = PermanentPage(
+                id = ephemeralPage.id,                                        // I-FP3 PageId 승계
+                pageSettings = ephemeralPage.pageSettings.copy(),             // D9 — deep copy
+                overlays = ephemeralPage.overlays + newOverlay,               // I-EP1 정합 (빈 list + new)
+                flow = TextFlow(extractedParagraphs),
+                ephemeralPageIds = followingChildIds                          // 자식들 이동
+            )
+
+            // Step 4: 부모 PermanentPage 갱신 (paragraphs 잔여 + 자식 chain 절단)
+            val updatedParentPermanent = PermanentPage(
+                id = parentPermanent.id,
+                pageSettings = parentPermanent.pageSettings,                  // 변경 없음 — 인스턴스 보존
+                overlays = parentPermanent.overlays,                          // 변경 없음 — 인스턴스 보존
+                flow = TextFlow(paragraphsForUpdatedPermanent),
+                ephemeralPageIds = parentPermanent.ephemeralPageIds
+                    .subList(0, ephemeralIndexInParent)
+                    .toList()
+            )
+
+            // Step 5: staged Document 빌드 — Document.pages 갱신
+            //   - parentPermanent 위치를 updatedParentPermanent 로 교체
+            //   - ephemeralPage 위치를 promotedPermanent 로 교체 + 그 직후에 translatedChildren 삽입
+            //   - 원래 followingChildIds 위치는 skip (이미 promotedPermanent 직후에 삽입됨)
+            val followingChildIdSet: Set<PageId> = followingChildIds.toSet()
+            val stagedPages: List<Page> = buildList(document.pages.size + 1) {
+                for (page in document.pages) {
+                    when {
+                        page.id == parentPermanent.id -> add(updatedParentPermanent)
+                        page.id == ephemeralPage.id -> {
+                            add(promotedPermanent)
+                            addAll(translatedChildren)
+                        }
+                        page.id in followingChildIdSet -> Unit       // 이미 promotedPermanent 직후 삽입됨
+                        else -> add(page)
+                    }
+                }
+            }
+            Document(
+                id = document.id,
+                pages = stagedPages,
+                metadata = document.metadata
+            )
+        } catch (e: PromotionFailureException) {
+            throw e
+        } catch (e: DomainInvariantViolation) {
+            // staged build 중 entity init 단계의 invariant 위반 (예: Paragraph init / TextFlow
+            // init 의 자체 invariant) — atomic transaction 의 부분 적용은 staged local 만이므로
+            // 외부 document 영향 0. cause exception 첨부.
+            throw PromotionFailureException(
+                "Promotion failed at staged build (entity invariant violation): ${e.message}",
+                cause = e
+            )
+        } catch (e: Exception) {
+            // 기타 예외 (IllegalStateException 등 — Step 2 의 internal invariant 검증 포함)
+            throw PromotionFailureException(
+                "Promotion failed at staged build: ${e.message}",
+                cause = e
+            )
+        }
+
+        // === Step 6: staged Document 검증 (DocumentValidator + I-FP3 자체 검증) ===
+        try {
+            validatePromotionInvariants(
+                stagedDocument = stagedDocument,
+                promotedPageId = ephemeralPage.id,
+                parentPageId = parentPermanent.id
+            )
+        } catch (e: DomainInvariantViolation) {
+            throw PromotionFailureException(
+                "Promotion failed at staged validation: ${e.message}",
+                cause = e
+            )
+        }
+
+        // === Step 7: cascading reflow (UDQ-3 권장 A — promotedPermanent 만) ===
+        // promotedPermanent 의 자기 흐름이 자기 fit 영역을 초과하면 자식 EphemeralPage 자동 생성
+        // (Auto-Creation). parentPermanent 는 paragraph 수가 줄어들기만 하므로 reflow 의미 0
+        // (UDQ-3 권장 A 사유 — Investigation Open Question 3 정밀화).
+        //
+        // PageId 승계 (I-FP3) 로 promotedPermanent.id == ephemeralPage.id — try block 의
+        // local 변수 promotedPermanent 가 scope 밖이므로 외부 ephemeralPage.id 직접 사용.
+        return applyTextFlowChange(
+            document = stagedDocument,
+            changedPermanentPageIds = setOf(ephemeralPage.id)
+        )
+    }
+
+    /**
+     * spec v0.3 §7.2 Step 1 + Planning §3.2.3 — EphemeralPage 의 부모 PermanentPage 검색.
+     *
+     * # 책임
+     *
+     * 주어진 [ephemeralPageId] 를 `ephemeralPageIds` 안에 포함하는 [PermanentPage] 를
+     * [Document.pages] 에서 검색한다. I-PP4 (인접 결합) 가정 하에 정확히 0 또는 1 개 매칭
+     * 결과가 보장된다 (DocumentValidator 가 I-D3 으로 EphemeralPage 가 정확히 1 개 부모에서
+     * 참조됨을 검증). 검색 실패 시 (orphan EphemeralPage) `null` 반환 — 호출자
+     * ([promote]) 가 [PromotionFailureException] 으로 변환.
+     *
+     * # 알고리즘
+     *
+     * `Document.pages` 의 [PermanentPage] 만 순회 (linear scan). 모든 PermanentPage 검사 후
+     * `ephemeralPageIds` 안에 [ephemeralPageId] 가 있는 첫 PermanentPage 반환.
+     *
+     * # 시간 복잡도
+     *
+     * O(P + sum(|child_ids|)) where P = Document 의 PermanentPage 수. 일반 문서에서 P 와 자식
+     * EphemeralPage 수 모두 작은 수 (수십 ~ 수백) 이므로 별도 캐시 불필요.
+     *
+     * # I-PP4 (인접 결합) 정합
+     *
+     * I-PP4 에 의해 EphemeralPage 는 정확히 1 개 PermanentPage 의 자식으로만 참조됨 — 본
+     * helper 의 `firstOrNull` 은 안전 (0 개 / 1 개 매칭만 가능, 2 개 이상 매칭은
+     * DocumentValidator 가 사전 차단).
+     *
+     * @param document 검색 대상 Document
+     * @param ephemeralPageId 검색 대상 EphemeralPage 의 PageId
+     * @return 부모 PermanentPage 또는 null (orphan 케이스)
+     */
+    private fun findParentPermanentPage(
+        document: Document,
+        ephemeralPageId: PageId
+    ): PermanentPage? {
+        return document.pages
+            .filterIsInstance<PermanentPage>()
+            .firstOrNull { ephemeralPageId in it.ephemeralPageIds }
+    }
+
+    /**
+     * spec v0.3 §7.4 + Planning §3.2.2 — 격상 atomic transaction 의 staged Document 검증.
+     *
+     * # 책임
+     *
+     * 격상 6-step 의 Step 6 영역 — staged Document 의 invariant 검증. spec §7.4 의 검증 표
+     * 8 항목 중:
+     * - **7 항목** (I-D / I-PP / I-EP / I-TF4 / I-FP1 등) → [DocumentValidator.validate] 단일
+     *   위임. DocumentValidator 가 모든 관계 invariant 검증.
+     * - **1 항목** (I-FP3 PageId 승계) → 본 helper 자체 검증. DocumentValidator 가 검증하지 않는
+     *   격상-specific invariant.
+     *
+     * # 검증 항목
+     *
+     * 1. **DocumentValidator.validate(stagedDocument)** — 모든 관계 invariant 통합 검증.
+     * 2. **I-FP3 (PageId 승계)** — staged Document 의 [promotedPageId] 위치에 [PermanentPage]
+     *    가 존재하는지 검증 (즉, EphemeralPage 가 PermanentPage 로 격상되었으며 PageId 가
+     *    승계됨). 격상 결과 인스턴스 자체는 새 PermanentPage 이지만 PageId 는 동일.
+     * 3. **I-PP4 (인접 결합) 보강** — staged Document 의 [parentPageId] 의 `ephemeralPageIds`
+     *    가 더 이상 [promotedPageId] 를 포함하지 않는지 검증 (자식 chain 절단 정상 적용).
+     *
+     * # throw
+     *
+     * 검증 실패 시 [DomainInvariantViolation] throw. 호출자 ([promote]) 가
+     * [PromotionFailureException] 으로 변환.
+     *
+     * # DI8 정합
+     *
+     * DocumentValidator 호출은 staged Document commit 시점만 수행 (cascading reflow 중간 호출
+     * 없음). 본 helper 는 [promote] 의 Step 6 에서 단 한 번 호출됨.
+     *
+     * @param stagedDocument 검증 대상 staged Document (Step 5 빌드 결과)
+     * @param promotedPageId 격상 대상 PageId (= ephemeralPage.id, 승계되어 promotedPermanent.id)
+     * @param parentPageId 부모 PermanentPage 의 PageId
+     * @throws DomainInvariantViolation invariant 위반 시 (DocumentValidator 또는 자체 검증)
+     */
+    private fun validatePromotionInvariants(
+        stagedDocument: Document,
+        promotedPageId: PageId,
+        parentPageId: PageId
+    ) {
+        // 1. DocumentValidator 통합 검증 (DI8 정합 — atomic transaction commit 시점 OK)
+        DocumentValidator.validate(stagedDocument)
+
+        // 2. I-FP3 (PageId 승계) — staged Document 의 promotedPageId 위치에 PermanentPage 존재 검증
+        val promotedPage = stagedDocument.pages.firstOrNull { it.id == promotedPageId }
+            ?: throw DomainInvariantViolation(
+                message = "I-FP3 violation: promoted PageId=${promotedPageId.raw} not found " +
+                    "in staged Document.pages",
+                invariantId = "I-FP3"
+            )
+        if (promotedPage !is PermanentPage) {
+            throw DomainInvariantViolation(
+                message = "I-FP3 violation: promoted PageId=${promotedPageId.raw} is not " +
+                    "PermanentPage in staged Document (actual type=${promotedPage::class.simpleName})",
+                invariantId = "I-FP3"
+            )
+        }
+
+        // 3. I-PP4 (인접 결합) 보강 — parentPageId 의 ephemeralPageIds 가 promotedPageId 를
+        //    더 이상 포함하지 않음을 검증 (자식 chain 절단 정상 적용).
+        val updatedParent = stagedDocument.pages.firstOrNull { it.id == parentPageId }
+            ?: throw DomainInvariantViolation(
+                message = "Internal: parent PermanentPage id=${parentPageId.raw} missing " +
+                    "in staged Document.pages",
+                invariantId = "I-PP4"
+            )
+        if (updatedParent !is PermanentPage) {
+            throw DomainInvariantViolation(
+                message = "Internal: parent Page id=${parentPageId.raw} is not PermanentPage " +
+                    "in staged Document (actual type=${updatedParent::class.simpleName})",
+                invariantId = "I-PP4"
+            )
+        }
+        if (promotedPageId in updatedParent.ephemeralPageIds) {
+            throw DomainInvariantViolation(
+                message = "I-PP4 violation: parent PermanentPage id=${parentPageId.raw} still " +
+                    "lists promoted PageId=${promotedPageId.raw} in ephemeralPageIds after promotion",
+                invariantId = "I-PP4"
+            )
         }
     }
 
