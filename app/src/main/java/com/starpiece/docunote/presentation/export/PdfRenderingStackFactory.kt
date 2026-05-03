@@ -18,9 +18,11 @@ import com.starpiece.docunote.presentation.layout.PaintPool
 // DOCUNOTE-157 Stage 2 (UDQ-7 = A): BackgroundRenderer / TextRenderer 는 신규 sub-renderer
 // interface 와의 이름 충돌 해소를 위해 LegacyBackgroundRenderer / LegacyTextRenderer 로 임시 rename.
 // Stage 6 영역에서 신규 impl 로 일괄 교체 후 폐기 예정.
+// DOCUNOTE-157 Stage 3 (UDQ-7 = A): RenderingPipeline 구체 클래스도 신규 [RenderingPipeline]
+// interface (Spec §11.1) 와의 이름 충돌 해소를 위해 LegacyRenderingPipeline 으로 임시 rename.
 import com.starpiece.docunote.presentation.rendering.LegacyBackgroundRenderer
+import com.starpiece.docunote.presentation.rendering.LegacyRenderingPipeline
 import com.starpiece.docunote.presentation.rendering.LegacyTextRenderer
-import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
 
 /**
@@ -194,7 +196,7 @@ class PdfRenderingStackFactory(
         val imageRenderer = ImageRenderer(ImageBitmapCache(), targetDPI)
         val backgroundRenderer = LegacyBackgroundRenderer(positionCalculator)
 
-        val pipeline = RenderingPipeline(
+        val pipeline = LegacyRenderingPipeline(
             positionCalculator = positionCalculator,
             textRenderer = textRenderer,
             handwritingRenderer = handwritingRenderer,

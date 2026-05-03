@@ -31,9 +31,12 @@ import com.starpiece.docunote.application.manager.DocumentManager
 // DOCUNOTE-157 Stage 2 (UDQ-7 = A): 기존 구체 클래스 TextRenderer / BackgroundRenderer 는
 // 신규 sub-renderer interface 와의 이름 충돌 해소를 위해 LegacyTextRenderer /
 // LegacyBackgroundRenderer 로 임시 rename. Stage 6 영역에서 신규 impl 로 일괄 교체 후 폐기 예정.
+// DOCUNOTE-157 Stage 3 (UDQ-7 = A): 기존 구체 클래스 RenderingPipeline 도 신규
+// [com.starpiece.docunote.presentation.rendering.RenderingPipeline] interface 와의 이름 충돌
+// 해소를 위해 LegacyRenderingPipeline 으로 임시 rename. Stage 6 영역에서 신규 impl 로 일괄 교체 예정.
 import com.starpiece.docunote.presentation.rendering.LegacyBackgroundRenderer
+import com.starpiece.docunote.presentation.rendering.LegacyRenderingPipeline
 import com.starpiece.docunote.presentation.rendering.LegacyTextRenderer
-import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.editor.CursorPolicy
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
@@ -338,7 +341,7 @@ val viewModelModule = module {
 
         val backgroundRenderer = LegacyBackgroundRenderer(positionCalculator)
 
-        RenderingPipeline(
+        LegacyRenderingPipeline(
             positionCalculator = positionCalculator,
             textRenderer = textRenderer,
             handwritingRenderer = handwritingRenderer,
@@ -451,7 +454,7 @@ val viewModelModule = module {
             val shapeRenderer: ShapeRenderer = get { parametersOf(dpi) }  // DOCUNOTE-21 Stage 8: 도형 렌더러
             val imageBitmapCache: ImageBitmapCache = get()  // DOCUNOTE-22 Stage 4: Bitmap 캐시 (singleton)
             val imageRenderer: ImageRenderer = get { parametersOf(imageBitmapCache, dpi) }  // DOCUNOTE-22 Stage 4: 이미지 렌더러
-            val renderingPipeline: RenderingPipeline = get { parametersOf(positionCalculator, textRenderer, handwritingRenderer, paintPool, shapeRenderer, imageRenderer, layoutEngine, lineBreaker) }  // DOCUNOTE-115 Stage 8: lineBreaker 추가
+            val renderingPipeline: LegacyRenderingPipeline = get { parametersOf(positionCalculator, textRenderer, handwritingRenderer, paintPool, shapeRenderer, imageRenderer, layoutEngine, lineBreaker) }  // DOCUNOTE-115 Stage 8: lineBreaker 추가 / DOCUNOTE-157 Stage 3: Legacy rename (UDQ-7=A)
 
             // 초기 레이아웃 계산
             layoutEngine.calculateLayout(document)

@@ -17,9 +17,11 @@ import com.starpiece.docunote.presentation.layout.PaintPool
 // DOCUNOTE-157 Stage 2 (UDQ-7 = A): BackgroundRenderer / TextRenderer 는 신규 sub-renderer
 // interface 와의 이름 충돌 해소를 위해 LegacyBackgroundRenderer / LegacyTextRenderer 로 임시 rename.
 // Stage 6 영역에서 신규 impl 로 일괄 교체 후 폐기 예정.
+// DOCUNOTE-157 Stage 3 (UDQ-7 = A): RenderingPipeline 구체 클래스도 신규 [RenderingPipeline]
+// interface (Spec §11.1) 와의 이름 충돌 해소를 위해 LegacyRenderingPipeline 으로 임시 rename.
 import com.starpiece.docunote.presentation.rendering.LegacyBackgroundRenderer
+import com.starpiece.docunote.presentation.rendering.LegacyRenderingPipeline
 import com.starpiece.docunote.presentation.rendering.LegacyTextRenderer
-import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
 
 /**
@@ -108,7 +110,7 @@ class ThumbnailRenderingStackFactory(
         val imageRenderer = ImageRenderer(ImageBitmapCache(), dpi)
         val backgroundRenderer = LegacyBackgroundRenderer(positionCalculator)
 
-        val pipeline = RenderingPipeline(
+        val pipeline = LegacyRenderingPipeline(
             positionCalculator = positionCalculator,
             textRenderer = textRenderer,
             handwritingRenderer = handwritingRenderer,
@@ -134,12 +136,18 @@ class ThumbnailRenderingStackFactory(
  * [ThumbnailRenderingStackFactory.create] 가 반환하는 일회용 그래프.
  * 호출 흐름이 끝나면 GC 가 회수하므로 별도 dispose 불필요.
  *
- * @property pipeline 격리된 [RenderingPipeline] 인스턴스
- * @property layoutEngine 격리된 [LayoutEngine] 인스턴스 ([RenderingPipeline] 과 동일 인스턴스 공유)
+ * # DOCUNOTE-157 Stage 3 (UDQ-7 = A) — Legacy rename
+ *
+ * `pipeline` 필드는 신규 interface [com.starpiece.docunote.presentation.rendering.RenderingPipeline]
+ * 가 아닌 임시 호환 클래스 [LegacyRenderingPipeline] 을 보유한다. Stage 6 영역에서 신규
+ * impl 로 일괄 교체 후 본 필드 타입도 interface 로 격상될 예정이다.
+ *
+ * @property pipeline 격리된 [LegacyRenderingPipeline] 인스턴스 (Stage 6 폐기 예정)
+ * @property layoutEngine 격리된 [LayoutEngine] 인스턴스 ([LegacyRenderingPipeline] 과 동일 인스턴스 공유)
  * @property positionCalculator 격리된 [PositionCalculator] 인스턴스 (screenSize 설정 완료)
  */
 data class ThumbnailRenderingStack(
-    val pipeline: RenderingPipeline,
+    val pipeline: LegacyRenderingPipeline,
     val layoutEngine: LayoutEngine,
     val positionCalculator: PositionCalculator,
 )

@@ -13,8 +13,10 @@ import com.starpiece.docunote.presentation.layout.PaintPool
 // DOCUNOTE-157 Stage 2 (UDQ-7 = A): 기존 구체 TextRenderer 는 신규 sub-renderer interface 와의
 // 이름 충돌 해소를 위해 LegacyTextRenderer 로 임시 rename. Stage 6 영역에서 신규 impl 로 일괄 교체 후
 // 폐기 예정.
+// DOCUNOTE-157 Stage 3 (UDQ-7 = A): 기존 구체 RenderingPipeline 도 신규 [RenderingPipeline]
+// interface (Spec §11.1) 와의 이름 충돌 해소를 위해 LegacyRenderingPipeline 으로 임시 rename.
+import com.starpiece.docunote.presentation.rendering.LegacyRenderingPipeline
 import com.starpiece.docunote.presentation.rendering.LegacyTextRenderer
-import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
 
 /**
@@ -58,7 +60,8 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * ├── HandwritingRenderer ← (dpi)
  * ├── ShapeRenderer ← (dpi)
  * ├── ImageRenderer ← (ImageBitmapCache, dpi)
- * └── RenderingPipeline ← (PositionCalculator, LegacyTextRenderer, HandwritingRenderer, ...)
+ * └── LegacyRenderingPipeline ← (PositionCalculator, LegacyTextRenderer, HandwritingRenderer, ...)
+ *      // DOCUNOTE-157 Stage 3: 임시 rename (Stage 6 폐기 예정 — 신규 RenderingPipeline interface 로 격상)
  * ```
  *
  * @property document 현재 편집 중인 Document
@@ -73,7 +76,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * @property handwritingRenderer 손글씨 렌더러
  * @property shapeRenderer 도형 렌더러
  * @property imageRenderer 이미지 렌더러
- * @property renderingPipeline 렌더링 파이프라인
+ * @property renderingPipeline 렌더링 파이프라인 (Legacy — DOCUNOTE-157 Stage 6 폐기 예정)
  */
 data class EditorDependencies(
     val document: Document,
@@ -88,5 +91,5 @@ data class EditorDependencies(
     val handwritingRenderer: HandwritingRenderer,
     val shapeRenderer: ShapeRenderer,
     val imageRenderer: ImageRenderer,
-    val renderingPipeline: RenderingPipeline
+    val renderingPipeline: LegacyRenderingPipeline
 )

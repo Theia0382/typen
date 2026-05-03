@@ -5,7 +5,10 @@ import androidx.lifecycle.ViewModel
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
-import com.starpiece.docunote.presentation.rendering.RenderingPipeline
+// DOCUNOTE-157 Stage 3 (UDQ-7 = A): RenderingPipeline 구체 클래스는 신규 [RenderingPipeline]
+// interface (Spec §11.1) 와의 이름 충돌 해소를 위해 LegacyRenderingPipeline 으로 임시 rename.
+// Stage 6 영역에서 신규 impl 로 일괄 교체 후 폐기 예정.
+import com.starpiece.docunote.presentation.rendering.LegacyRenderingPipeline
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,7 +42,7 @@ import kotlinx.coroutines.flow.update
  * @property strokeEngine 손글씨 엔진
  */
 class RenderingViewModel(
-    val renderingPipeline: RenderingPipeline,
+    val renderingPipeline: LegacyRenderingPipeline,
     val strokeEngine: StrokeEngine
 ) : ViewModel() {
 
