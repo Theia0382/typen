@@ -24,7 +24,7 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
 /**
  * Editor v0.3 spec §4 ~ §10 알고리즘의 표준 구현체.
  *
- * # 본 Stage (DOCUNOTE-155 Stage 3 + Stage 4) 영역
+ * # 본 Stage (DOCUNOTE-155 Stage 3 + Stage 4 + Stage 5) 영역
  *
  * spec §4 (사용자 입력 → 모델 변경 명령) 본문 구체화 (Stage 3):
  *   - §4.1 [executeInsertText] — cursor 위치에 [EditorCommand.InsertText.text] 삽입.
@@ -37,13 +37,18 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  *     EphemeralPage 대상 시 [LayoutEngine.promote] 호출 (atomic 6-step transaction) +
  *     [PromotionFailureException] catch.
  *
- * # 본 Stage 영역 외 (TODO throw — 후속 Stage 5 / 6 / 7 / 8 영역)
+ * spec §6 + §4.6 + §3.3 / §10 / §11 본문 구체화 (Stage 5 — AC4 핵심 identifier-based lookup):
+ *   - §4.6 [executeMoveCursor] / [executeExtendSelection] — cursor 이동 + selection 확장.
+ *   - §6.1 [relocateCursor] / [relocateSelection] — reflow 후 cursor.pageId 갱신.
+ *   - §6.3 [clampFocusToAnchorOwnerPermanentPage] — cross-PermanentPage selection 차단.
+ *   - §3.3 / §10 / §11 [queryCaretScreenPosition] / [querySelectionBounds] / [resolveCursorAtPoint]
+ *     — LayoutEngine 위임 (paragraphId / charOffset SSoT 식별자 lookup).
  *
- *   - [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] — Stage 5 (cursor 이동)
+ * # 본 Stage 영역 외 (TODO throw — 후속 Stage 6 / 7 / 8 영역)
+ *
  *   - [EditorCommand.InsertNewPageAfter] / [EditorCommand.InsertParagraphBreak] — Stage 6
  *   - [EditorCommand.RollbackToSnapshot] — Stage 7 (IME composing rollback)
  *   - [EditorCommand.Undo] / [EditorCommand.Redo] — Stage 8 (UndoStack)
- *   - [queryCaretScreenPosition] / [querySelectionBounds] / [resolveCursorAtPoint] — Stage 5
  *
  * # AC2 — 격상 트리거 detection (I-FP3 강제 — Stage 4 핵심)
  *
@@ -64,6 +69,19 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  * [BackspaceImpact.NoOp] 으로 결정되며 Document 무변동 + [ExecutionOutcome.BackspaceNoOp]
  * 으로 ViewModel 에 보고. cross-PermanentPage 의 paragraph 병합은 명시 사용자 정책으로만
  * 허용 (Editor spec v0.3 §4.2.5).
+ *
+ * # AC4 — identifier-based lookup (Stage 5 핵심)
+ *
+ * Editor 의 query 메서드 ([queryCaretScreenPosition] / [querySelectionBounds] /
+ * [resolveCursorAtPoint]) 는 모두 [Cursor.paragraphId] / [Cursor.charOffset] SSoT 식별자만으로
+ * [LayoutEngine] 에 위임합니다. 호출 결과의 [com.starpiece.docunote.domain.layout.model.CaretPosition.pageId]
+ * 가 권위 응답으로 cursor 의 pageId 를 결정 (§6.1 [relocateCursor] 정합) — reflow / 격상 후
+ * 외부 참조 (cursor / selection) 가 paragraphId 만으로 안정 추적됩니다.
+ *
+ * cross-PermanentPage selection 시도 시 [cursorPolicy] 의
+ * [CursorPolicy.crossPermanentSelectionAllowed] 가 false (default) 면 §6.3 정합으로 focus 가
+ * anchor owner 의 PermanentPage 안 boundary 까지로 clamp + [ExecutionOutcome.SelectionClamped]
+ * 보고.
  *
  * # immutable copy-on-write 정책
  *
@@ -109,12 +127,10 @@ class EditorEngineImpl(
             targetPageId = command.pageId,
             newOverlay = command.element
         )
+        is EditorCommand.MoveCursor -> executeMoveCursor(document, cursor, command.target)
+        is EditorCommand.ExtendSelection -> executeExtendSelection(document, cursor, selection, command.target)
 
-        // ==================== 본 Stage 외 — Stage 5 / 6 / 7 / 8 영역 ====================
-        is EditorCommand.MoveCursor ->
-            TODO("DOCUNOTE-155 Stage 5 — cursor 이동 (MoveCursor)")
-        is EditorCommand.ExtendSelection ->
-            TODO("DOCUNOTE-155 Stage 5 — selection 확장 (ExtendSelection)")
+        // ==================== 본 Stage 외 — Stage 6 / 7 / 8 영역 ====================
         is EditorCommand.InsertNewPageAfter ->
             TODO("DOCUNOTE-155 Stage 6 — 새 PermanentPage 추가 (InsertNewPageAfter)")
         EditorCommand.InsertParagraphBreak ->
@@ -143,23 +159,73 @@ class EditorEngineImpl(
         TODO("DOCUNOTE-155 Stage 8 — UndoStack 위임 (redo)")
     }
 
-    override fun queryCaretScreenPosition(document: Document, cursor: Cursor): CaretPosition? {
-        TODO("DOCUNOTE-155 Stage 5 — LayoutEngine.resolveCaretPosition 위임")
-    }
+    /**
+     * spec §3.3 / §10 / §13.1 — caret 화면 좌표 query.
+     *
+     * **AC4 핵심 — identifier-based lookup**: cursor 의 [Cursor.paragraphId] 와 [Cursor.charOffset]
+     * 만으로 LayoutEngine 에 query 합니다. cursor 의 [Cursor.pageId] 는 보조 식별자 (화면 매핑용)
+     * 이며 query 결과의 [CaretPosition.pageId] 가 권위 응답으로 화면 PageId 를 결정합니다 (§6.1
+     * relocateCursor 의 정합 — 호출자가 query 결과로 cursor.pageId 를 갱신).
+     *
+     * @return [LayoutEngine.resolveCaretPosition] 결과. paragraph 가 Document 에서 제거된 경우 null.
+     */
+    override fun queryCaretScreenPosition(document: Document, cursor: Cursor): CaretPosition? =
+        layoutEngine.resolveCaretPosition(
+            document = document,
+            paragraphId = cursor.paragraphId,
+            charOffset = cursor.charOffset
+        )
 
+    /**
+     * spec §10 / §13.1 — selection 영역 query.
+     *
+     * **AC4 핵심 — identifier-based lookup**: selection 의 anchor / focus [Cursor.paragraphId]
+     * 와 [Cursor.charOffset] 만으로 LayoutEngine 에 query 합니다. anchor 와 focus 의 정렬은
+     * Document 안 paragraph 순서를 기준으로 [orderSelectionByDocumentPosition] 으로 사전 결정.
+     *
+     * @return collapsed selection 이면 emptyList, 그 외에는 [LayoutEngine.resolveSelectionBounds]
+     *         결과 (line / page 단위 [SelectionFragment] list).
+     */
     override fun querySelectionBounds(
         document: Document,
         selection: Selection
     ): List<SelectionFragment> {
-        TODO("DOCUNOTE-155 Stage 5 — LayoutEngine.resolveSelectionBounds 위임")
+        if (selection.isCollapsed) return emptyList()
+        val ordered = orderSelectionByDocumentPosition(document, selection)
+        return layoutEngine.resolveSelectionBounds(
+            document = document,
+            startParagraphId = ordered.start.paragraphId,
+            startCharOffset = ordered.start.charOffset,
+            endParagraphId = ordered.end.paragraphId,
+            endCharOffset = ordered.end.charOffset
+        )
     }
 
+    /**
+     * spec §11 / §13.1 — 사용자 좌표 → cursor 매핑.
+     *
+     * Page-local EMU 좌표 [pointPageLocal] 를 [LayoutEngine.hitTestText] 로 paragraph / char 에
+     * 매핑한 후 [Cursor] 3-tuple 로 변환. hit test 가 실패하면 null 반환 (예: 빈 영역 클릭).
+     *
+     * **AC4 정합** — hit test 결과의 [com.starpiece.docunote.domain.layout.model.TextHitResult.paragraphId]
+     * 와 [com.starpiece.docunote.domain.layout.model.TextHitResult.charOffset] 가 SSoT 식별자
+     * 가 되며, [pageId] 는 hit test 입력의 그대로 보존 (Cursor 의 화면 매핑용).
+     */
     override fun resolveCursorAtPoint(
         document: Document,
         pageId: PageId,
         pointPageLocal: PointEMU
     ): Cursor? {
-        TODO("DOCUNOTE-155 Stage 5 — LayoutEngine.hitTestText 위임")
+        val hitResult = layoutEngine.hitTestText(
+            document = document,
+            pageId = pageId,
+            pointPageLocal = pointPageLocal
+        ) ?: return null
+        return Cursor(
+            pageId = pageId,
+            paragraphId = hitResult.paragraphId,
+            charOffset = hitResult.charOffset
+        )
     }
 
     // =================================================================================
@@ -1167,4 +1233,411 @@ class EditorEngineImpl(
         val (lo, hi) = if (startIndex <= endIndex) startIndex to endIndex else endIndex to startIndex
         return paragraphs.subList(lo, hi + 1).map { it.id }.toSet()
     }
+
+    // =================================================================================
+    // §6 — cursor / selection 위치 보존 + §4.6 — MoveCursor / ExtendSelection (Stage 5 — AC4 핵심)
+    // =================================================================================
+
+    /**
+     * spec §4.6 — cursor 이동 명령 본문.
+     *
+     * [target] 으로 cursor 를 이동시키고 selection 을 collapse. target 이 매핑 불가능한
+     * 경우 (예: empty Document / out-of-bounds 좌표) 모델 / cursor / selection 무변동 +
+     * [ExecutionOutcome.NoOp] 반환.
+     */
+    private fun executeMoveCursor(
+        document: Document,
+        cursor: Cursor,
+        target: CursorTarget
+    ): EditorResult {
+        val newCursor = resolveCursorTarget(document, cursor, target) ?: return EditorResult(
+            document = document,
+            cursor = cursor,
+            selection = Selection.collapsed(cursor),
+            outcome = ExecutionOutcome.NoOp("MoveCursor target unresolvable")
+        )
+        return EditorResult(
+            document = document,
+            cursor = newCursor,
+            selection = Selection.collapsed(newCursor),
+            outcome = ExecutionOutcome.Success
+        )
+    }
+
+    /**
+     * spec §4.6 — selection 확장 명령 본문 (Shift+드래그 / Shift+방향키 시나리오).
+     *
+     * anchor 는 보존하고 focus 만 [target] 으로 이동. 이동 결과 selection 이 cross-PermanentPage
+     * 가 되면 (§6.3 정책) focus 를 anchor 의 owner PermanentPage 안 boundary 까지로 clamp +
+     * [ExecutionOutcome.SelectionClamped] 보고.
+     */
+    private fun executeExtendSelection(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        target: CursorTarget
+    ): EditorResult {
+        val newFocus = resolveCursorTarget(document, cursor, target) ?: return EditorResult(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            outcome = ExecutionOutcome.NoOp("ExtendSelection target unresolvable")
+        )
+        val tentativeSelection = Selection(anchor = selection.anchor, focus = newFocus)
+
+        // §6.3 cross-PermanentPage selection 차단 — clamp.
+        if (!cursorPolicy.crossPermanentSelectionAllowed &&
+            !tentativeSelection.isWithinSinglePermanentPage(document)
+        ) {
+            val clampedFocus = clampFocusToAnchorOwnerPermanentPage(
+                document = document,
+                anchor = selection.anchor,
+                tentativeFocus = newFocus
+            )
+            val clampedSelection = Selection(anchor = selection.anchor, focus = clampedFocus)
+            return EditorResult(
+                document = document,
+                cursor = clampedFocus,
+                selection = clampedSelection,
+                outcome = ExecutionOutcome.SelectionClamped(
+                    "Cross-PermanentPage selection clamped to anchor's owner PermanentPage (§6.3)"
+                )
+            )
+        }
+
+        return EditorResult(
+            document = document,
+            cursor = newFocus,
+            selection = tentativeSelection,
+            outcome = ExecutionOutcome.Success
+        )
+    }
+
+    /**
+     * [CursorTarget] → 새 [Cursor] 매핑.
+     *
+     * - [CursorTarget.Coordinate] → [resolveCursorAtPoint] (LayoutEngine.hitTestText 위임).
+     * - [CursorTarget.Direction] → [resolveDirectionalCursor] (granularity 별 단위 이동).
+     */
+    private fun resolveCursorTarget(
+        document: Document,
+        cursor: Cursor,
+        target: CursorTarget
+    ): Cursor? = when (target) {
+        is CursorTarget.Coordinate -> resolveCursorAtPoint(
+            document = document,
+            pageId = target.pageId,
+            pointPageLocal = target.pointPageLocal
+        )
+        is CursorTarget.Direction -> resolveDirectionalCursor(
+            document = document,
+            cursor = cursor,
+            direction = target.direction,
+            granularity = target.granularity
+        )
+    }
+
+    /**
+     * Direction / Granularity 단위 이동 — Stage 5 의 단순화 영역.
+     *
+     * # 본 Stage 영역 (단순 케이스)
+     *
+     * - [MoveDirection.Left] / [MoveDirection.Right] + [MoveGranularity.Character] : 단일 char
+     *   이동 (paragraph 경계 시 인접 paragraph 의 시작 / 끝).
+     * - [MoveDirection.LineStart] / [MoveDirection.ParagraphStart] : 현재 paragraph 시작 (charOffset == 0).
+     * - [MoveDirection.LineEnd] / [MoveDirection.ParagraphEnd] : 현재 paragraph 끝 (charOffset == paragraphLength).
+     * - [MoveDirection.DocumentStart] : 첫 PermanentPage 의 첫 paragraph 의 charOffset == 0.
+     * - [MoveDirection.DocumentEnd] : 마지막 PermanentPage 의 마지막 paragraph 의 charOffset == paragraphLength.
+     *
+     * # 향후 보강 영역
+     *
+     * - [MoveDirection.Up] / [MoveDirection.Down] : 라인 / paragraph 단위 상하 이동 — wrap 라인
+     *   기준의 X 좌표 보존이 필요해 LayoutEngine.getLineLayout 와 협력 필요. 본 Stage 영역 외.
+     * - [MoveGranularity.Word] : whitespace 기반 word boundary 검출. 본 Stage 영역 외.
+     * - [MoveGranularity.Line] / [MoveGranularity.Paragraph] / [MoveGranularity.Page] : 단위 이동
+     *   조합 (Up / Down 와의 조합). 본 Stage 영역 외.
+     *
+     * 위 미지원 케이스는 모두 null 반환 — [executeMoveCursor] / [executeExtendSelection] 가
+     * [ExecutionOutcome.NoOp] 으로 보고합니다 (사용자 입력 유실 방지 — 모델 무변동).
+     */
+    private fun resolveDirectionalCursor(
+        document: Document,
+        cursor: Cursor,
+        direction: MoveDirection,
+        granularity: MoveGranularity
+    ): Cursor? = when (direction) {
+        MoveDirection.Left -> resolveLeftDirectionalCursor(document, cursor, granularity)
+        MoveDirection.Right -> resolveRightDirectionalCursor(document, cursor, granularity)
+        MoveDirection.LineStart, MoveDirection.ParagraphStart ->
+            cursor.copy(charOffset = 0)
+        MoveDirection.LineEnd, MoveDirection.ParagraphEnd ->
+            resolveParagraphEndCursor(document, cursor)
+        MoveDirection.DocumentStart -> resolveDocumentStartCursor(document)
+        MoveDirection.DocumentEnd -> resolveDocumentEndCursor(document)
+        // 향후 보강 영역 — Up / Down (라인/paragraph 상하 이동) 은 line layout 협력 필요.
+        MoveDirection.Up, MoveDirection.Down -> null
+    }
+
+    /**
+     * 왼쪽 방향 이동 — Character granularity 만 본 Stage 영역.
+     *
+     * - cursor.charOffset > 0 → charOffset 1 감소 (paragraph 안 단순 이동).
+     * - cursor.charOffset == 0 + 직전 paragraph 존재 → 직전 paragraph 의 끝 (charOffset == previousLength).
+     * - cursor.charOffset == 0 + 첫 paragraph → null (Document 시작 — 이동 불가).
+     * - granularity != Character → null (향후 보강 영역).
+     */
+    private fun resolveLeftDirectionalCursor(
+        document: Document,
+        cursor: Cursor,
+        granularity: MoveGranularity
+    ): Cursor? {
+        if (granularity != MoveGranularity.Character) return null
+
+        if (cursor.charOffset > 0) {
+            return cursor.copy(charOffset = cursor.charOffset - 1)
+        }
+
+        // charOffset == 0 — 직전 paragraph 의 끝으로 이동 (같은 PermanentPage 안만 — I-FP5 정합).
+        val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId) ?: return null
+        val paragraphs = ownerLookup.first.flow.paragraphs
+        val paragraphIndex = ownerLookup.second
+        if (paragraphIndex == 0) return null  // 첫 paragraph — Document 시작 (이동 불가).
+
+        val previousParagraph = paragraphs[paragraphIndex - 1]
+        val previousLength = previousParagraph.runs.sumOf { it.text.length }
+        return Cursor(
+            pageId = cursor.pageId,
+            paragraphId = previousParagraph.id,
+            charOffset = previousLength
+        )
+    }
+
+    /**
+     * 오른쪽 방향 이동 — Character granularity 만 본 Stage 영역.
+     *
+     * - cursor.charOffset < paragraphLength → charOffset 1 증가.
+     * - cursor.charOffset == paragraphLength + 다음 paragraph 존재 → 다음 paragraph 의 charOffset == 0.
+     * - cursor.charOffset == paragraphLength + 마지막 paragraph → null.
+     * - granularity != Character → null (향후 보강 영역).
+     */
+    private fun resolveRightDirectionalCursor(
+        document: Document,
+        cursor: Cursor,
+        granularity: MoveGranularity
+    ): Cursor? {
+        if (granularity != MoveGranularity.Character) return null
+
+        val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId) ?: return null
+        val paragraphs = ownerLookup.first.flow.paragraphs
+        val paragraphIndex = ownerLookup.second
+        val currentParagraph = paragraphs[paragraphIndex]
+        val paragraphLength = currentParagraph.runs.sumOf { it.text.length }
+
+        if (cursor.charOffset < paragraphLength) {
+            return cursor.copy(charOffset = cursor.charOffset + 1)
+        }
+
+        // charOffset == paragraphLength — 다음 paragraph 의 시작으로 이동 (같은 PermanentPage 안만).
+        if (paragraphIndex == paragraphs.lastIndex) return null  // 마지막 paragraph (이동 불가).
+
+        val nextParagraph = paragraphs[paragraphIndex + 1]
+        return Cursor(
+            pageId = cursor.pageId,
+            paragraphId = nextParagraph.id,
+            charOffset = 0
+        )
+    }
+
+    /**
+     * 현재 paragraph 의 끝 (charOffset == paragraphLength) 으로 이동.
+     */
+    private fun resolveParagraphEndCursor(document: Document, cursor: Cursor): Cursor? {
+        val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId) ?: return null
+        val currentParagraph = ownerLookup.first.flow.paragraphs[ownerLookup.second]
+        val paragraphLength = currentParagraph.runs.sumOf { it.text.length }
+        return cursor.copy(charOffset = paragraphLength)
+    }
+
+    /**
+     * 첫 PermanentPage 의 첫 paragraph 의 charOffset == 0 으로 이동.
+     *
+     * Document 에 PermanentPage 가 0 개거나 첫 PermanentPage 의 paragraph 가 0 개면 null.
+     */
+    private fun resolveDocumentStartCursor(document: Document): Cursor? {
+        val firstPermanentPage = document.pages.filterIsInstance<PermanentPage>().firstOrNull()
+            ?: return null
+        val firstParagraph = firstPermanentPage.flow.paragraphs.firstOrNull() ?: return null
+        return Cursor(
+            pageId = firstPermanentPage.id,
+            paragraphId = firstParagraph.id,
+            charOffset = 0
+        )
+    }
+
+    /**
+     * 마지막 PermanentPage 의 마지막 paragraph 의 charOffset == paragraphLength 로 이동.
+     *
+     * Document 에 PermanentPage 가 0 개거나 마지막 PermanentPage 의 paragraph 가 0 개면 null.
+     */
+    private fun resolveDocumentEndCursor(document: Document): Cursor? {
+        val lastPermanentPage = document.pages.filterIsInstance<PermanentPage>().lastOrNull()
+            ?: return null
+        val lastParagraph = lastPermanentPage.flow.paragraphs.lastOrNull() ?: return null
+        val paragraphLength = lastParagraph.runs.sumOf { it.text.length }
+        return Cursor(
+            pageId = lastPermanentPage.id,
+            paragraphId = lastParagraph.id,
+            charOffset = paragraphLength
+        )
+    }
+
+    /**
+     * spec §6.1 — reflow 후 cursor 의 [Cursor.pageId] 갱신.
+     *
+     * paragraphId 는 reflow 에서 보존 — 그대로 활용. paragraph 가 다른 Page (PermanentPage 또는
+     * 자식 EphemeralPage) 에 표시될 수 있으므로 [LayoutEngine.resolveCaretPosition] 의
+     * [CaretPosition.pageId] 결과로 갱신.
+     *
+     * paragraph 가 모델에서 제거된 경우 (예: 빈 paragraph 가 Backspace 로 흡수) 호출자가 별도
+     * 정책으로 cursor 재배치 — 본 helper 는 [IllegalStateException] throw (fail-loud).
+     *
+     * 본 helper 는 본 Stage 의 직접 사용은 없습니다 (현 Stage 의 mutation path 는 모두 paragraph
+     * 인스턴스가 보존되는 시나리오). 후속 Stage / 외부 호출자가 paragraph 격상 / split / merge
+     * 후 cursor.pageId 갱신용으로 호출합니다.
+     */
+    @Suppress("unused")
+    private fun relocateCursor(document: Document, previousCursor: Cursor): Cursor {
+        val caretPosition = layoutEngine.resolveCaretPosition(
+            document = document,
+            paragraphId = previousCursor.paragraphId,
+            charOffset = previousCursor.charOffset
+        ) ?: error(
+            "Paragraph ${previousCursor.paragraphId.raw} removed from document; " +
+                "cursor relocation policy required (Editor spec v0.3 §6.1)"
+        )
+        return previousCursor.copy(pageId = caretPosition.pageId)
+    }
+
+    /**
+     * spec §6.1 — reflow 후 selection 의 anchor / focus 의 [Cursor.pageId] 갱신.
+     *
+     * [relocateCursor] 를 anchor / focus 양쪽에 적용한 새 [Selection] 반환.
+     */
+    @Suppress("unused")
+    private fun relocateSelection(document: Document, previousSelection: Selection): Selection =
+        Selection(
+            anchor = relocateCursor(document, previousSelection.anchor),
+            focus = relocateCursor(document, previousSelection.focus)
+        )
+
+    /**
+     * §6.3 정합 — selection 의 [focus] 를 [anchor] 의 owner PermanentPage 안 boundary 까지로 clamp.
+     *
+     * [tentativeFocus] 가 anchor 의 owner PermanentPage 와 다른 PermanentPage 에 owned 된 경우
+     * focus 를 anchor 의 owner PermanentPage 의 첫 / 마지막 paragraph 의 boundary 로 clamp.
+     *
+     * # clamp 정책
+     *
+     * - [tentativeFocus] 의 paragraph 가 anchor owner 의 paragraph 보다 *앞* (다른 PermanentPage)
+     *   인 경우 → anchor owner 의 첫 paragraph 의 charOffset == 0.
+     * - [tentativeFocus] 의 paragraph 가 anchor owner 의 paragraph 보다 *뒤* (다른 PermanentPage)
+     *   인 경우 → anchor owner 의 마지막 paragraph 의 charOffset == paragraphLength.
+     * - tentativeFocus owner 가 anchor owner 와 동일한 경우 → tentativeFocus 그대로 (clamp 무관).
+     */
+    private fun clampFocusToAnchorOwnerPermanentPage(
+        document: Document,
+        anchor: Cursor,
+        tentativeFocus: Cursor
+    ): Cursor {
+        val anchorOwnerLookup = document.findOwningPermanentPage(anchor.paragraphId)
+            ?: error(
+                "Anchor paragraph ${anchor.paragraphId.raw} not mapped to any PermanentPage " +
+                    "(Editor spec v0.3 §6.3 clamp policy)"
+            )
+        val anchorOwnerPermanentPage = anchorOwnerLookup.first
+        val focusOwner = document.findOwningPermanentPage(tentativeFocus.paragraphId)?.first
+        if (focusOwner != null && focusOwner.id == anchorOwnerPermanentPage.id) {
+            return tentativeFocus
+        }
+
+        // Document 안 PermanentPage 순서 기준으로 focus 의 owner 가 anchor owner 보다 앞 / 뒤 결정.
+        val anchorOwnerPosition = document.pages.indexOfFirst { it.id == anchorOwnerPermanentPage.id }
+        val tentativeFocusOwnerPosition = if (focusOwner != null) {
+            document.pages.indexOfFirst { it.id == focusOwner.id }
+        } else {
+            // focus paragraph 가 어떤 PermanentPage 에도 없음 — anchor owner 의 시작으로 안전 clamp.
+            -1
+        }
+
+        val clampToOwnerStart = tentativeFocusOwnerPosition in 0 until anchorOwnerPosition
+        return if (clampToOwnerStart) {
+            // anchor owner 의 첫 paragraph 의 charOffset == 0.
+            val firstParagraph = anchorOwnerPermanentPage.flow.paragraphs.first()
+            Cursor(
+                pageId = anchorOwnerPermanentPage.id,
+                paragraphId = firstParagraph.id,
+                charOffset = 0
+            )
+        } else {
+            // anchor owner 의 마지막 paragraph 의 charOffset == paragraphLength.
+            val lastParagraph = anchorOwnerPermanentPage.flow.paragraphs.last()
+            val lastParagraphLength = lastParagraph.runs.sumOf { it.text.length }
+            Cursor(
+                pageId = anchorOwnerPermanentPage.id,
+                paragraphId = lastParagraph.id,
+                charOffset = lastParagraphLength
+            )
+        }
+    }
+
+    /**
+     * spec §13.1 / §10 — selection 의 anchor / focus 를 Document 안 paragraph 순서로 정렬.
+     *
+     * **AC4 핵심 — paragraph 순서 SSoT**: Document.pages 안 PermanentPage.flow.paragraphs 의
+     * paragraph index 누적 (`absoluteParagraphIndex`) 으로 cross-paragraph / cross-PermanentPage
+     * 비교를 안전 수행. cross-PermanentPage selection 이 정책상 차단되지만 [cursorPolicy] 가
+     * `crossPermanentSelectionAllowed = true` 인 경우 호출 가능하므로 본 helper 도 cross 케이스를
+     * 처리합니다.
+     */
+    private fun orderSelectionByDocumentPosition(
+        document: Document,
+        selection: Selection
+    ): SelectionOrdered {
+        val anchorIndex = absoluteParagraphIndex(document, selection.anchor.paragraphId)
+        val focusIndex = absoluteParagraphIndex(document, selection.focus.paragraphId)
+        val anchorBeforeFocus = when {
+            anchorIndex == null || focusIndex == null -> true  // fallback — anchor 우선.
+            anchorIndex != focusIndex -> anchorIndex < focusIndex
+            else -> selection.anchor.charOffset <= selection.focus.charOffset
+        }
+        return if (anchorBeforeFocus) SelectionOrdered(selection.anchor, selection.focus)
+        else SelectionOrdered(selection.focus, selection.anchor)
+    }
+
+    /**
+     * Document 안 paragraph 의 절대 index — Document.pages 안 모든 PermanentPage 의
+     * flow.paragraphs 를 평탄화 후 0-based index.
+     *
+     * cross-PermanentPage selection 정렬 / 정렬 비교용. paragraph 가 어떤 PermanentPage 에도
+     * 속하지 않으면 null.
+     */
+    private fun absoluteParagraphIndex(
+        document: Document,
+        paragraphId: ParagraphId
+    ): Int? {
+        var accumulator = 0
+        for (page in document.pages) {
+            if (page is PermanentPage) {
+                val localIndex = page.flow.paragraphs.indexOfFirst { it.id == paragraphId }
+                if (localIndex >= 0) return accumulator + localIndex
+                accumulator += page.flow.paragraphs.size
+            }
+        }
+        return null
+    }
+
+    /**
+     * [orderSelectionByDocumentPosition] 의 결과 — start (앞쪽) / end (뒤쪽) cursor pair.
+     */
+    private data class SelectionOrdered(val start: Cursor, val end: Cursor)
 }

@@ -480,6 +480,23 @@ internal class StubLayoutEngine : LayoutEngine {
     val promoteCalls: MutableList<PromoteCall> = mutableListOf()
 
     /**
+     * `resolveCaretPosition` 호출 기록 — 단위 테스트가 verify 시 사용 (DOCUNOTE-155 Stage 5 —
+     * AC4 검증 영역). identifier-based lookup (paragraphId / charOffset) 의 호출 인자 검증.
+     */
+    val resolveCaretPositionCalls: MutableList<ResolveCaretPositionCall> = mutableListOf()
+
+    /**
+     * `resolveSelectionBounds` 호출 기록 — 단위 테스트가 verify 시 사용 (DOCUNOTE-155 Stage 5 —
+     * AC4 검증 영역).
+     */
+    val resolveSelectionBoundsCalls: MutableList<ResolveSelectionBoundsCall> = mutableListOf()
+
+    /**
+     * `hitTestText` 호출 기록 — 단위 테스트가 verify 시 사용 (DOCUNOTE-155 Stage 5 — AC4 검증 영역).
+     */
+    val hitTestTextCalls: MutableList<HitTestTextCall> = mutableListOf()
+
+    /**
      * `promote` 호출 시 [PromotionFailureException] throw 여부 — failure path 시뮬레이션.
      *
      * - false (default): happy path — EphemeralPage 를 PermanentPage 로 격상 + overlay 추가
@@ -492,6 +509,29 @@ internal class StubLayoutEngine : LayoutEngine {
      * 책임이 아님 — DOCUNOTE-153 의 통합 테스트 영역).
      */
     var shouldFailPromotion: Boolean = false
+
+    /**
+     * `resolveCaretPosition` 의 시뮬레이션된 응답 — Editor query 메서드 단위 테스트가 권위 응답
+     * 의 [CaretPosition.pageId] / rect / baselineOffsetEmu 를 검증할 때 사용.
+     *
+     * - null (default): paragraph 를 Document 안에서 찾을 수 없는 시뮬레이션 (예: 모델 제거).
+     * - non-null: 호출 시 항상 본 인스턴스를 반환.
+     */
+    var stubCaretPosition: CaretPosition? = null
+
+    /**
+     * `resolveSelectionBounds` 의 시뮬레이션된 응답 — Editor query 메서드 단위 테스트가 list size
+     * / 각 fragment 를 검증할 때 사용. default emptyList.
+     */
+    var stubSelectionBounds: List<SelectionFragment> = emptyList()
+
+    /**
+     * `hitTestText` 의 시뮬레이션된 응답 — Editor 의 resolveCursorAtPoint 분기 검증용.
+     *
+     * - null (default): 빈 영역 클릭 시뮬레이션 (cursor 매핑 불가).
+     * - non-null: 호출 시 항상 본 인스턴스를 반환 (paragraphId / charOffset 으로 Cursor 매핑).
+     */
+    var stubTextHitResult: TextHitResult? = null
 
     /**
      * `applyTextFlowChange` 한 번의 호출 정보.
@@ -513,6 +553,43 @@ internal class StubLayoutEngine : LayoutEngine {
     data class PromoteCall(
         val ephemeralPageId: PageId,
         val newOverlay: PageElement
+    )
+
+    /**
+     * `resolveCaretPosition` 한 번의 호출 정보 — DOCUNOTE-155 Stage 5 영역 (AC4 검증).
+     *
+     * @property paragraphId 호출 시점의 paragraphId 인자 (identifier-based lookup SSoT).
+     * @property charOffset 호출 시점의 charOffset 인자.
+     */
+    data class ResolveCaretPositionCall(
+        val paragraphId: ParagraphIdAlias,
+        val charOffset: Int
+    )
+
+    /**
+     * `resolveSelectionBounds` 한 번의 호출 정보 — DOCUNOTE-155 Stage 5 영역 (AC4 검증).
+     *
+     * @property startParagraphId 호출 시점의 startParagraphId 인자 (정렬된 start).
+     * @property startCharOffset 호출 시점의 startCharOffset 인자.
+     * @property endParagraphId 호출 시점의 endParagraphId 인자 (정렬된 end).
+     * @property endCharOffset 호출 시점의 endCharOffset 인자.
+     */
+    data class ResolveSelectionBoundsCall(
+        val startParagraphId: ParagraphIdAlias,
+        val startCharOffset: Int,
+        val endParagraphId: ParagraphIdAlias,
+        val endCharOffset: Int
+    )
+
+    /**
+     * `hitTestText` 한 번의 호출 정보 — DOCUNOTE-155 Stage 5 영역 (AC4 검증).
+     *
+     * @property pageId 호출 시점의 pageId 인자 (Coordinate target 의 pageId 보존).
+     * @property pointPageLocal 호출 시점의 pointPageLocal 인자.
+     */
+    data class HitTestTextCall(
+        val pageId: PageId,
+        val pointPageLocal: PointEMU
     )
 
     override fun layoutDocument(document: Document): Document = document
@@ -656,25 +733,72 @@ internal class StubLayoutEngine : LayoutEngine {
         charOffset: Int
     ): PointEMU? = null
 
+    /**
+     * DOCUNOTE-155 Stage 5 영역 — 호출 인자 기록 + [stubCaretPosition] 반환.
+     *
+     * # 단순화 정책
+     *
+     * 본 stub 은 실 line layout 산출 / paragraph index 기반 좌표 계산을 수행하지 않습니다.
+     * 단위 테스트가 [stubCaretPosition] 을 사전 설정한 후 query 결과를 검증하는 구조이며,
+     * 호출 인자 (paragraphId / charOffset) 는 [resolveCaretPositionCalls] 에 기록되어 AC4
+     * (identifier-based lookup) 의 정확성 검증에 사용됩니다.
+     */
     override fun resolveCaretPosition(
         document: Document,
         paragraphId: ParagraphIdAlias,
         charOffset: Int
-    ): CaretPosition? = null
+    ): CaretPosition? {
+        resolveCaretPositionCalls.add(
+            ResolveCaretPositionCall(paragraphId = paragraphId, charOffset = charOffset)
+        )
+        return stubCaretPosition
+    }
 
+    /**
+     * DOCUNOTE-155 Stage 5 영역 — 호출 인자 기록 + [stubSelectionBounds] 반환.
+     *
+     * # 단순화 정책
+     *
+     * 본 stub 은 실 line layout 기반 selection bounds 산출을 수행하지 않습니다. 단위 테스트가
+     * [stubSelectionBounds] 를 사전 설정한 후 query 결과를 검증하며, 호출 인자
+     * (startParagraphId / startCharOffset / endParagraphId / endCharOffset) 가 정렬 정합으로
+     * 전달되었는지 [resolveSelectionBoundsCalls] 에 기록되어 검증됩니다.
+     */
     override fun resolveSelectionBounds(
         document: Document,
         startParagraphId: ParagraphIdAlias,
         startCharOffset: Int,
         endParagraphId: ParagraphIdAlias,
         endCharOffset: Int
-    ): List<SelectionFragment> = emptyList()
+    ): List<SelectionFragment> {
+        resolveSelectionBoundsCalls.add(
+            ResolveSelectionBoundsCall(
+                startParagraphId = startParagraphId,
+                startCharOffset = startCharOffset,
+                endParagraphId = endParagraphId,
+                endCharOffset = endCharOffset
+            )
+        )
+        return stubSelectionBounds
+    }
 
+    /**
+     * DOCUNOTE-155 Stage 5 영역 — 호출 인자 기록 + [stubTextHitResult] 반환.
+     *
+     * # 단순화 정책
+     *
+     * 본 stub 은 실 hit test 알고리즘을 수행하지 않습니다. 단위 테스트가 [stubTextHitResult] 를
+     * 사전 설정한 후 [com.starpiece.docunote.domain.editor.EditorEngine.resolveCursorAtPoint] 의
+     * 결과 (Cursor 매핑 또는 null) 를 검증합니다.
+     */
     override fun hitTestText(
         document: Document,
         pageId: PageId,
         pointPageLocal: PointEMU
-    ): TextHitResult? = null
+    ): TextHitResult? {
+        hitTestTextCalls.add(HitTestTextCall(pageId = pageId, pointPageLocal = pointPageLocal))
+        return stubTextHitResult
+    }
 
     override fun hitTestOverlay(
         document: Document,
