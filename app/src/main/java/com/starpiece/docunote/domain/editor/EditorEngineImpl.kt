@@ -62,9 +62,21 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  *     Layer 구현체 ([com.starpiece.docunote.presentation.input.AndroidInputMethodHandler]) 가
  *     [EditorCommand.RollbackToSnapshot] 으로 dispatch.
  *
- * # 본 Stage 영역 외 (TODO throw — 후속 Stage 8 영역)
+ * spec §10 본문 구체화 (Stage 8):
+ *   - §10 [undo] / [redo] — UndoStack 의 직전 / forward snapshot 으로 rollback.
+ *     [LayoutEngine.layoutDocument] 전체 재계산 위임 (incremental cascading 만으로는 임의
+ *     시점으로의 jump rollback 결과 표현 불가).
+ *   - §10 [executeUndo] / [executeRedo] — [execute] 의 [EditorCommand.Undo] /
+ *     [EditorCommand.Redo] 분기 본문. [undo] / [redo] 메서드로 위임.
+ *   - §10 [shouldRecordUndo] — [execute] 결과의 mutation 발생 여부 판정. mutation 이 발생한
+ *     command 만 [UndoStack.push] (분기 stack 정책 — RedoStack 자동 비움).
  *
- *   - [EditorCommand.Undo] / [EditorCommand.Redo] — Stage 8 (UndoStack)
+ * # debounce buffering 미적용 (D7 = B)
+ *
+ * 본 Stage 는 단순 LIFO stack 정책만 적용 — 매 mutation command 마다 별도 entry 로 push.
+ * 연속 [EditorCommand.InsertText] / [EditorCommand.DeleteBackward] 명령을 단일 Undo entry
+ * 로 묶는 debounce buffering ([CursorPolicy.insertBufferWindowMs] /
+ * [CursorPolicy.deleteBufferWindowMs] 기반) 은 후속 보강 영역.
  *
  * # AC2 — 격상 트리거 detection (I-FP3 강제 — Stage 4 핵심)
  *
@@ -113,15 +125,19 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  * Layer 가 구현).
  *
  * @property layoutEngine reflow / 격상 / Split / Merge / EphemeralPage 자동 생성·소멸 책임.
+ * @property undoStack Undo / Redo snapshot LIFO 보관소. mutation 발생 직전의 [DocumentSnapshot]
+ *                     이 자동 push 됩니다. default [DefaultUndoStack].
  * @property cursorPolicy Editor 의 동작 정책 — buffering window / cross-PermanentPage selection
  *                        허용 여부.
  *
  * @see EditorEngine
+ * @see UndoStack
  * @see CursorPolicy
  * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §4</a>
  */
 class EditorEngineImpl(
     private val layoutEngine: LayoutEngine,
+    private val undoStack: UndoStack = DefaultUndoStack(),
     private val cursorPolicy: CursorPolicy = CursorPolicy.default()
 ) : EditorEngine {
 
@@ -130,51 +146,207 @@ class EditorEngineImpl(
         cursor: Cursor,
         selection: Selection,
         command: EditorCommand
-    ): EditorResult = when (command) {
-        is EditorCommand.InsertText -> executeInsertText(document, cursor, command.text)
-        EditorCommand.DeleteBackward -> executeDeleteBackward(document, cursor)
-        EditorCommand.DeleteForward -> executeDeleteForward(document, cursor)
-        is EditorCommand.ApplyTextFormat -> executeApplyTextFormat(document, cursor, selection, command.patch)
-        is EditorCommand.ApplyParagraphFormat -> executeApplyParagraphFormat(document, cursor, selection, command.patch)
-        is EditorCommand.AddOverlay -> executeAddOverlay(
+    ): EditorResult {
+        val previousSnapshot = DocumentSnapshot(
             document = document,
             cursor = cursor,
-            selection = selection,
-            targetPageId = command.pageId,
-            newOverlay = command.element
+            selection = selection
         )
-        is EditorCommand.MoveCursor -> executeMoveCursor(document, cursor, command.target)
-        is EditorCommand.ExtendSelection -> executeExtendSelection(document, cursor, selection, command.target)
+        val result: EditorResult = when (command) {
+            is EditorCommand.InsertText -> executeInsertText(document, cursor, command.text)
+            EditorCommand.DeleteBackward -> executeDeleteBackward(document, cursor)
+            EditorCommand.DeleteForward -> executeDeleteForward(document, cursor)
+            is EditorCommand.ApplyTextFormat ->
+                executeApplyTextFormat(document, cursor, selection, command.patch)
+            is EditorCommand.ApplyParagraphFormat ->
+                executeApplyParagraphFormat(document, cursor, selection, command.patch)
+            is EditorCommand.AddOverlay -> executeAddOverlay(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                targetPageId = command.pageId,
+                newOverlay = command.element
+            )
+            is EditorCommand.MoveCursor -> executeMoveCursor(document, cursor, command.target)
+            is EditorCommand.ExtendSelection ->
+                executeExtendSelection(document, cursor, selection, command.target)
 
-        is EditorCommand.InsertNewPageAfter ->
-            executeInsertNewPageAfter(document, command.anchorPageId)
-        EditorCommand.InsertParagraphBreak ->
-            executeInsertParagraphBreak(document, cursor)
+            is EditorCommand.InsertNewPageAfter ->
+                executeInsertNewPageAfter(document, command.anchorPageId)
+            EditorCommand.InsertParagraphBreak ->
+                executeInsertParagraphBreak(document, cursor)
 
-        is EditorCommand.RollbackToSnapshot ->
-            executeRollbackToSnapshot(command.snapshot)
+            is EditorCommand.RollbackToSnapshot ->
+                executeRollbackToSnapshot(command.snapshot)
 
-        // ==================== 본 Stage 외 — Stage 8 영역 ====================
-        EditorCommand.Undo ->
-            TODO("DOCUNOTE-155 Stage 8 — UndoStack 위임 (Undo)")
-        EditorCommand.Redo ->
-            TODO("DOCUNOTE-155 Stage 8 — UndoStack 위임 (Redo)")
+            EditorCommand.Undo -> executeUndo(document, cursor, selection)
+            EditorCommand.Redo -> executeRedo(document, cursor, selection)
+        }
+
+        if (shouldRecordUndo(command, result.outcome)) {
+            undoStack.push(previousSnapshot)
+        }
+
+        return result
     }
 
+    /**
+     * spec §10 — UndoStack 의 직전 snapshot 으로 rollback.
+     *
+     * # 알고리즘
+     *
+     * 1. [UndoStack.undo] 호출 — top snapshot pop + RedoStack 으로 이동.
+     * 2. UndoStack 이 비어 있으면 (return null) [EditorResult.outcome] 은
+     *    [ExecutionOutcome.NoOp], [EditorResult.document] / [EditorResult.cursor] /
+     *    [EditorResult.selection] 은 입력 인자 그대로 (변경 없음) 반환.
+     * 3. [LayoutEngine.layoutDocument] 호출 — snapshot 의 Document 를 입력으로 전체 재계산
+     *    (EphemeralPage chain / lineLayout / boundary cache 일관 갱신). incremental cascading
+     *    만으로는 임의 시점으로의 jump rollback 결과 표현 불가.
+     * 4. snapshot 의 cursor / selection 은 그대로 보존 (snapshot 시점의 모델과 정합).
+     *
+     * # outcome
+     *
+     * 본 dispatch 는 사용자 의도된 모델 변경이 아닌 "rollback" 이지만, ViewModel 관점에서는
+     * 모델 / cursor / selection 이 갱신되는 정상 dispatch 이므로 [ExecutionOutcome.Success]
+     * 를 반환합니다 (UndoStack empty 케이스만 [ExecutionOutcome.NoOp]).
+     *
+     * @param currentDocument 현재 [Document] (UndoStack empty 시 그대로 반환).
+     * @param currentCursor 현재 [Cursor] (UndoStack empty 시 그대로 반환).
+     * @param currentSelection 현재 [Selection] (UndoStack empty 시 그대로 반환).
+     * @return rollback 결과 [EditorResult] (empty 면 입력 그대로 + NoOp outcome).
+     */
     override fun undo(
         currentDocument: Document,
         currentCursor: Cursor,
         currentSelection: Selection
     ): EditorResult {
-        TODO("DOCUNOTE-155 Stage 8 — UndoStack 위임 (undo)")
+        val snapshot = undoStack.undo() ?: return EditorResult(
+            document = currentDocument,
+            cursor = currentCursor,
+            selection = currentSelection,
+            outcome = ExecutionOutcome.NoOp("UndoStack empty")
+        )
+        val recalculatedDocument = layoutEngine.layoutDocument(snapshot.document)
+        return EditorResult(
+            document = recalculatedDocument,
+            cursor = snapshot.cursor,
+            selection = snapshot.selection,
+            outcome = ExecutionOutcome.Success
+        )
     }
 
+    /**
+     * spec §10 — RedoStack 의 직전 snapshot 으로 forward.
+     *
+     * [undo] 와 대칭 — [UndoStack.redo] 호출 + [LayoutEngine.layoutDocument] 전체 재계산.
+     * RedoStack 이 비어 있으면 [ExecutionOutcome.NoOp] + 입력 인자 그대로 반환.
+     *
+     * # RedoStack 이 비워지는 케이스
+     *
+     * - [UndoStack.push] 호출 시 자동 비움 (분기 stack 정책 — Redo branch 0).
+     * - 즉, 사용자가 Undo 후 새 mutation 을 발생시키면 직전 Redo branch 가 폐기됩니다.
+     *
+     * @param currentDocument 현재 [Document] (RedoStack empty 시 그대로 반환).
+     * @param currentCursor 현재 [Cursor] (RedoStack empty 시 그대로 반환).
+     * @param currentSelection 현재 [Selection] (RedoStack empty 시 그대로 반환).
+     * @return forward 결과 [EditorResult] (empty 면 입력 그대로 + NoOp outcome).
+     */
     override fun redo(
         currentDocument: Document,
         currentCursor: Cursor,
         currentSelection: Selection
     ): EditorResult {
-        TODO("DOCUNOTE-155 Stage 8 — UndoStack 위임 (redo)")
+        val snapshot = undoStack.redo() ?: return EditorResult(
+            document = currentDocument,
+            cursor = currentCursor,
+            selection = currentSelection,
+            outcome = ExecutionOutcome.NoOp("RedoStack empty")
+        )
+        val recalculatedDocument = layoutEngine.layoutDocument(snapshot.document)
+        return EditorResult(
+            document = recalculatedDocument,
+            cursor = snapshot.cursor,
+            selection = snapshot.selection,
+            outcome = ExecutionOutcome.Success
+        )
+    }
+
+    /**
+     * [EditorCommand.Undo] 분기 본문 — [undo] 메서드로 위임.
+     */
+    private fun executeUndo(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection
+    ): EditorResult = undo(document, cursor, selection)
+
+    /**
+     * [EditorCommand.Redo] 분기 본문 — [redo] 메서드로 위임.
+     */
+    private fun executeRedo(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection
+    ): EditorResult = redo(document, cursor, selection)
+
+    /**
+     * [execute] 의 결과가 UndoStack 에 push 되어야 하는지 판정.
+     *
+     * # 정책 — mutation 발생 여부 판정 (D7 = B 의 단순 LIFO stack)
+     *
+     * - **push 0** (UDQ-7 = B 강제):
+     *   - [EditorCommand.Undo] / [EditorCommand.Redo] / [EditorCommand.RollbackToSnapshot] —
+     *     본 명령들은 stack 자체를 조작하므로 push 시 무한 loop / 부정합 발생.
+     *   - [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] — cursor / selection
+     *     만 변경, Document mutation 0. Undo/Redo 대상이 아님 (사용자 액션 직관 정합).
+     *
+     * - **push 1** (mutation 발생 가능 명령):
+     *   - [EditorCommand.InsertText] / [EditorCommand.DeleteBackward] /
+     *     [EditorCommand.DeleteForward] / [EditorCommand.ApplyTextFormat] /
+     *     [EditorCommand.ApplyParagraphFormat] / [EditorCommand.InsertNewPageAfter] /
+     *     [EditorCommand.InsertParagraphBreak] — outcome 이 [ExecutionOutcome.Success] 인
+     *     케이스에만 push.
+     *   - [EditorCommand.AddOverlay] — outcome 이 [ExecutionOutcome.OverlayAdded] 인 케이스
+     *     에만 push (mutation 발생 — AddedToPermanent / PromotedAndAdded 모두 포함).
+     *     [com.starpiece.docunote.domain.editor.OverlayAddResult.PromotionFailed] 케이스도
+     *     [ExecutionOutcome.OverlayAdded] 로 wrapping 되지만 Document 무변동 — 그러나 본
+     *     단순화 정책에서는 outcome class 동등성으로만 판정 (PromotionFailed 도 push).
+     *     향후 보강 영역에서 정밀 분기 가능.
+     *
+     * - **push 0** (mutation 0 인 outcome):
+     *   - [ExecutionOutcome.NoOp] — empty text / unresolvable target 등 mutation 0 케이스.
+     *   - [ExecutionOutcome.BackspaceNoOp] — I-FP5 강제 no-op.
+     *   - [ExecutionOutcome.SelectionClamped] — selection clamp 만 발생, Document 무변동.
+     *   - [ExecutionOutcome.PromotionFailed] — Document 무변동.
+     *
+     * @param command dispatch 된 [EditorCommand].
+     * @param outcome [execute] 결과의 [ExecutionOutcome].
+     * @return push 해야 하면 true, 아니면 false.
+     */
+    private fun shouldRecordUndo(
+        command: EditorCommand,
+        outcome: ExecutionOutcome
+    ): Boolean {
+        // UDQ-7 = B 강제 — Undo / Redo / RollbackToSnapshot 은 push 0.
+        when (command) {
+            EditorCommand.Undo,
+            EditorCommand.Redo,
+            is EditorCommand.RollbackToSnapshot -> return false
+            // cursor / selection 만 변경하는 명령 — Document mutation 0.
+            is EditorCommand.MoveCursor,
+            is EditorCommand.ExtendSelection -> return false
+            else -> Unit
+        }
+
+        // mutation 발생 가능 명령 — outcome 으로 판정.
+        return when (outcome) {
+            ExecutionOutcome.Success -> true
+            is ExecutionOutcome.OverlayAdded -> true
+            is ExecutionOutcome.NoOp,
+            is ExecutionOutcome.BackspaceNoOp,
+            is ExecutionOutcome.SelectionClamped,
+            is ExecutionOutcome.PromotionFailed -> false
+        }
     }
 
     // =================================================================================
