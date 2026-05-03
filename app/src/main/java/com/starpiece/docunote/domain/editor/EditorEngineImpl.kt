@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
+import com.starpiece.docunote.domain.document.findPage
 import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.requirePage
@@ -18,6 +19,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.exception.MergeFailureException
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import com.starpiece.docunote.domain.layout.model.CaretPosition
@@ -181,7 +183,13 @@ class EditorEngineImpl(
             EditorCommand.SplitPageAtCursor ->
                 executeSplitPageAtCursor(document, cursor, selection)
             is EditorCommand.MergeAdjacentPages ->
-                TODO("DOCUNOTE-156 Stage 3 — executeMergeAdjacentPages")
+                executeMergeAdjacentPages(
+                    document = document,
+                    cursor = cursor,
+                    selection = selection,
+                    anchorPermanentPageId = command.anchorPermanentPageId,
+                    mergedPermanentPageId = command.mergedPermanentPageId
+                )
 
             is EditorCommand.RollbackToSnapshot ->
                 executeRollbackToSnapshot(command.snapshot)
@@ -1824,6 +1832,160 @@ class EditorEngineImpl(
             runs = rightRuns.toList()
         )
         return leftPart to rightPart
+    }
+
+    // =================================================================================
+    // §8.5 — MergeAdjacentPages (페이지 합치기 — anchor / merged 두 PermanentPage 결합)
+    // =================================================================================
+
+    /**
+     * spec §8.5 — 인접한 두 [PermanentPage] 를 결합 — `anchorPermanent` 가 `mergedPermanent` 의
+     * paragraphs 를 흡수하고, `mergedPermanent` 는 Document 에서 제거됩니다.
+     *
+     * # 알고리즘 (spec §8.5 정합)
+     *
+     * 1. **type 검증 (D4 = C 단순 안전망)** — `anchorPermanentPageId` / `mergedPermanentPageId` 가
+     *    Document 안에서 [PermanentPage] 인스턴스로 lookup 되지 않으면 [ExecutionOutcome.NoOp]
+     *    으로 즉시 반환 (Document / cursor / selection 무변동). 본 type 검증은 Editor 측의
+     *    cheap pre-check 일 뿐이며, 인접성 / paragraphId 충돌 / pageSettings 정합 검증은
+     *    [LayoutEngine.merge] atomic transaction 의 단독 책임 (D4 = C).
+     *
+     * 2. **cursor 위치 식별 (D3 = A 사전 준비)** — `cursor.pageId` 가 anchor / merged
+     *    PermanentPage 자체이거나 그 자식 EphemeralPage 에 속하는지 [isCursorWithinPermanent]
+     *    로 판정. 원본 `cursor.paragraphId` / `cursor.charOffset` 은 사후 cursor 갱신 시
+     *    paragraph 추적의 근거로 보존.
+     *
+     * 3. **LayoutEngine.merge 위임 (atomic transaction)** — `(document, anchorPermanentPageId,
+     *    mergedPermanentPageId)` 3 인자로 호출. [MergeFailureException] catch 시
+     *    [ExecutionOutcome.MergeFailed] 으로 입력 그대로 반환 (UDQ-2 = A 정합 — atomic 보수적
+     *    보장).
+     *
+     * 4. **cursor 갱신 (D3 = A)** —
+     *    - cursor 가 **anchor 안** : 그대로 유지 (paragraphId / charOffset / pageId 모두 보존).
+     *      anchor 의 PermanentPage 자체 인스턴스는 새 인스턴스로 교체되어도 [PageId] 가 보존
+     *      되므로 외부 참조의 재매핑이 불필요.
+     *    - cursor 가 **merged 안** : `pageId` 를 anchor 의 PermanentPage 로 갱신하고
+     *      `paragraphId` / `charOffset` 은 보존. merged 의 paragraphs 들이 anchor.flow.paragraphs
+     *      끝에 append 되므로 동일 paragraphId 로 자동 추적됨.
+     *    - cursor 가 **둘 다 아님** : 그대로 유지 (다른 PermanentPage 의 cursor 는 영향 0).
+     *
+     * 5. **selection 해제 (D3 = A 정합)** — `Selection.collapsed(newCursor)` 로 cross-PermanentPage
+     *    selection 차단 정합 (§6.3 와 일관, spec §8.5 정합).
+     *
+     * # invariant 정합
+     *
+     * - **I-FP3** (PageSettings 보존) : 결합 결과 anchor 의 [PermanentPage.pageSettings] 가
+     *   유지됨 — [LayoutEngine.merge] 책임.
+     * - **I-TF3** (ParagraphId 유일성) : 결합 후 paragraphs 안 ParagraphId 충돌 0 —
+     *   [LayoutEngine.merge] 의 atomic transaction 검증 책임 (D4 = C). 충돌 시
+     *   [MergeFailureException] throw → 본 메서드가 catch + [ExecutionOutcome.MergeFailed].
+     */
+    private fun executeMergeAdjacentPages(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        anchorPermanentPageId: PageId,
+        mergedPermanentPageId: PageId
+    ): EditorResult {
+        // Step 1 — anchor / merged type 검증 (D4 = C 단순 안전망).
+        val anchorPermanent: PermanentPage = document.findPage(anchorPermanentPageId) as? PermanentPage
+            ?: return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp(
+                    "anchor-not-permanent-page (anchorPermanentPageId=${anchorPermanentPageId.raw})"
+                )
+            )
+        val mergedPermanent: PermanentPage = document.findPage(mergedPermanentPageId) as? PermanentPage
+            ?: return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp(
+                    "merged-not-permanent-page (mergedPermanentPageId=${mergedPermanentPageId.raw})"
+                )
+            )
+
+        // Step 2 — cursor 위치 식별 (D3 = A 사전 준비).
+        val cursorWasInAnchorPermanent = isCursorWithinPermanent(cursor, anchorPermanent)
+        val cursorWasInMergedPermanent = isCursorWithinPermanent(cursor, mergedPermanent)
+        val savedCursorParaId = cursor.paragraphId
+        val savedCursorOffset = cursor.charOffset
+
+        // Step 3 — LayoutEngine.merge atomic transaction 호출.
+        val newDocument: Document = try {
+            layoutEngine.merge(
+                document = document,
+                anchorPermanentPageId = anchorPermanent.id,
+                mergedPermanentPageId = mergedPermanent.id
+            )
+        } catch (e: MergeFailureException) {
+            // UDQ-2 = A — 입력 그대로 반환 (atomic 보수적 보장).
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.MergeFailed(e)
+            )
+        }
+
+        // Step 4 — cursor 갱신 (D3 = A).
+        val newCursor: Cursor = when {
+            cursorWasInAnchorPermanent -> {
+                // anchor 안 → 그대로 유지 (paragraphId / charOffset / pageId 보존).
+                cursor
+            }
+            cursorWasInMergedPermanent -> {
+                // merged 안 → pageId 를 anchor 로 갱신, paragraphId / charOffset 은 보존
+                // (merged 의 paragraphs 들이 anchor.flow.paragraphs 끝에 append 되므로 동일
+                // paragraphId 로 자동 추적됨).
+                Cursor(
+                    pageId = anchorPermanent.id,
+                    paragraphId = savedCursorParaId,
+                    charOffset = savedCursorOffset
+                )
+            }
+            else -> {
+                // cursor 가 anchor / merged 둘 다 아님 (다른 PermanentPage) — 그대로.
+                cursor
+            }
+        }
+
+        // Step 5 — selection 해제 (D3 = A 정합, §6.3 / §8.5).
+        val newSelection = Selection.collapsed(newCursor)
+
+        return EditorResult(
+            document = newDocument,
+            cursor = newCursor,
+            selection = newSelection,
+            outcome = ExecutionOutcome.Success
+        )
+    }
+
+    /**
+     * cursor 의 [Cursor.pageId] 가 [permanent] 자체이거나 그 자식 [EphemeralPage] 에 속하는지
+     * 검사.
+     *
+     * # 판정 규칙
+     *
+     * - `cursor.pageId == permanent.id` → `true` (anchor / merged 자체).
+     * - `cursor.pageId in permanent.ephemeralPageIds` → `true` (그 PermanentPage 의 자식
+     *   EphemeralPage chain 안).
+     * - 그 외 → `false`.
+     *
+     * # spec 정합
+     *
+     * §8.5 정합 — cursor 가 merged PermanentPage 안에 위치한 모든 케이스 (PermanentPage 자체 +
+     * 자식 EphemeralPage) 를 동일하게 처리하여 결합 후 anchor 로의 cursor 추적을 단일 정책으로
+     * 수렴 (D3 = A).
+     */
+    private fun isCursorWithinPermanent(
+        cursor: Cursor,
+        permanent: PermanentPage
+    ): Boolean {
+        if (cursor.pageId == permanent.id) return true
+        return cursor.pageId in permanent.ephemeralPageIds
     }
 
     // =================================================================================

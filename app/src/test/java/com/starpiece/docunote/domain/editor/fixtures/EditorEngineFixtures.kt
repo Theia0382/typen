@@ -628,6 +628,14 @@ internal class StubLayoutEngine : LayoutEngine {
     val splitCalls: MutableList<SplitCall> = mutableListOf()
 
     /**
+     * `merge` 호출 기록 — 단위 테스트가 verify 시 사용 (DOCUNOTE-156 Stage 3 — §8.5
+     * MergeAdjacentPages 의 LayoutEngine 위임 검증 영역).
+     *
+     * 호출 시점의 3-tuple 인자를 [MergeCall] 로 보존 — AC1 (3 인자 정확성) 검증에 사용.
+     */
+    val mergeCalls: MutableList<MergeCall> = mutableListOf()
+
+    /**
      * `promote` 호출 시 [PromotionFailureException] throw 여부 — failure path 시뮬레이션.
      *
      * - false (default): happy path — EphemeralPage 를 PermanentPage 로 격상 + overlay 추가
@@ -684,6 +692,27 @@ internal class StubLayoutEngine : LayoutEngine {
      * - non-null: 호출 시 본 Document 인스턴스를 그대로 반환.
      */
     var splitDocumentResult: Document? = null
+
+    /**
+     * `merge` 호출 시 [MergeFailureException] throw 여부 — failure path 시뮬레이션
+     * (DOCUNOTE-156 Stage 3 영역).
+     *
+     * - false (default): happy path — [mergeDocumentResult] 가 설정되어 있으면 그 Document
+     *   를 반환, 미설정이면 단순 simulation 결과 (anchor 의 flow.paragraphs ++
+     *   merged.flow.paragraphs 결합 + ephemeralPageIds / overlays 결합 + merged 인스턴스
+     *   제거) 반환.
+     * - true: merge atomic transaction 위반 시뮬레이션 — [MergeFailureException] throw.
+     */
+    var shouldFailMerge: Boolean = false
+
+    /**
+     * `merge` 의 시뮬레이션된 응답 — 사용자 정의 결과 Document (DOCUNOTE-156 Stage 3 영역).
+     *
+     * - null (default): 단순 simulation (anchor 의 flow.paragraphs ++ merged.flow.paragraphs
+     *   + ephemeralPageIds 결합 + overlays 결합 + merged 인스턴스 제거).
+     * - non-null: 호출 시 본 Document 인스턴스를 그대로 반환.
+     */
+    var mergeDocumentResult: Document? = null
 
     /**
      * `applyTextFlowChange` 한 번의 호출 정보.
@@ -759,6 +788,19 @@ internal class StubLayoutEngine : LayoutEngine {
         val splitParaIndex: Int,
         val splitOriginPageId: PageId,
         val cursorCharOffset: Int
+    )
+
+    /**
+     * `merge` 한 번의 호출 정보 — DOCUNOTE-156 Stage 3 영역 (LayoutEngine.merge 3-tuple 인자 검증).
+     *
+     * @property document 호출 시점의 document 인자.
+     * @property anchorPermanentPageId 호출 시점의 anchorPermanentPageId 인자 (결합 anchor).
+     * @property mergedPermanentPageId 호출 시점의 mergedPermanentPageId 인자 (결합 대상 — 흡수 후 제거).
+     */
+    data class MergeCall(
+        val document: Document,
+        val anchorPermanentPageId: PageId,
+        val mergedPermanentPageId: PageId
     )
 
     override fun layoutDocument(document: Document): Document {
@@ -975,13 +1017,90 @@ internal class StubLayoutEngine : LayoutEngine {
         )
     }
 
+    /**
+     * DOCUNOTE-156 Stage 3 영역 — `merge` 시뮬레이션.
+     *
+     * # 동작
+     *
+     * 1. 호출 정보를 [mergeCalls] 에 기록 (spy 카운트 / 인자 검증용).
+     * 2. [shouldFailMerge] 이 true 면 [MergeFailureException] throw 시뮬레이션.
+     * 3. [mergeDocumentResult] 가 non-null 이면 그 Document 를 그대로 반환.
+     * 4. happy path (default): 단순 simulation —
+     *    - anchor [PermanentPage] 의 `flow.paragraphs` 에 merged [PermanentPage] 의
+     *      `flow.paragraphs` 를 append.
+     *    - anchor 의 [PermanentPage.ephemeralPageIds] 에 merged 의 ephemeralPageIds 를 append.
+     *    - anchor 의 [PermanentPage.overlays] 에 merged 의 overlays 를 append.
+     *    - merged PermanentPage 인스턴스를 Document.pages 에서 제거 (merged 자체 + merged 의
+     *      자식 EphemeralPage 들도 함께 제거).
+     *    - anchor 의 pageSettings 보존 (I-FP3).
+     *
+     * # 단순화 정책
+     *
+     * 본 stub 은 결합 결과의 *형태* 만 시뮬레이션 (paragraphs / ephemeralPageIds / overlays
+     * 결합 + merged 제거) 하며, paragraph Y 좌표 평행 이동 / cascading reflow 등은 시뮬레이션
+     * 하지 않습니다 (Editor 단위 테스트 영역의 책임이 아님 — DOCUNOTE-154 의 LayoutEngine
+     * 통합 테스트 영역).
+     */
     override fun merge(
         document: Document,
         anchorPermanentPageId: PageId,
         mergedPermanentPageId: PageId
     ): Document {
-        throw MergeFailureException(
-            message = "StubLayoutEngine.merge must not be called from EditorEngineImpl Stage 3 tests"
+        mergeCalls.add(
+            MergeCall(
+                document = document,
+                anchorPermanentPageId = anchorPermanentPageId,
+                mergedPermanentPageId = mergedPermanentPageId
+            )
+        )
+
+        if (shouldFailMerge) {
+            throw MergeFailureException(
+                message = "StubLayoutEngine.merge — simulated failure (shouldFailMerge=true)"
+            )
+        }
+
+        // 사용자 정의 결과 우선.
+        mergeDocumentResult?.let { return it }
+
+        // 기본 simulation — anchor 의 flow.paragraphs / ephemeralPageIds / overlays 에 merged 의
+        // 동일 항목 append + merged 인스턴스 + merged 의 자식 EphemeralPage 제거.
+        val anchorPage = document.pages.firstOrNull { it.id == anchorPermanentPageId }
+        require(anchorPage is PermanentPage) {
+            "StubLayoutEngine.merge: anchor ${anchorPermanentPageId.raw} must be PermanentPage " +
+                "(actual: ${anchorPage?.javaClass?.simpleName})"
+        }
+        val mergedPage = document.pages.firstOrNull { it.id == mergedPermanentPageId }
+        require(mergedPage is PermanentPage) {
+            "StubLayoutEngine.merge: merged ${mergedPermanentPageId.raw} must be PermanentPage " +
+                "(actual: ${mergedPage?.javaClass?.simpleName})"
+        }
+
+        val combinedParagraphs = anchorPage.flow.paragraphs + mergedPage.flow.paragraphs
+        val combinedEphemeralPageIds = anchorPage.ephemeralPageIds + mergedPage.ephemeralPageIds
+        val combinedOverlays = anchorPage.overlays + mergedPage.overlays
+        val updatedAnchor = PermanentPage(
+            id = anchorPage.id,
+            pageSettings = anchorPage.pageSettings,
+            overlays = combinedOverlays,
+            flow = TextFlow(paragraphs = combinedParagraphs),
+            ephemeralPageIds = combinedEphemeralPageIds
+        )
+
+        // merged 자체 + merged 의 자식 EphemeralPage 들 제거.
+        val mergedChildEphemeralIds = mergedPage.ephemeralPageIds.toSet()
+        val updatedPages = document.pages.mapNotNull { page ->
+            when {
+                page.id == anchorPage.id -> updatedAnchor
+                page.id == mergedPage.id -> null
+                page.id in mergedChildEphemeralIds -> null
+                else -> page
+            }
+        }
+        return Document(
+            id = document.id,
+            pages = updatedPages,
+            metadata = document.metadata
         )
     }
 
