@@ -189,7 +189,20 @@ fun calculateLineLayout(paragraph: Paragraph, contentWidthEmu: Long): ParagraphL
     return ParagraphLineLayout(paragraph.id, lines, totalHeight)
 ```
 
-`buildLineInfo` 는 segment 들의 max(`getTextHeight(format)`) + `paragraph.format.lineSpacingEmu` 를 적용해 `lineHeight` 산출, max(`getBaselineOffset(format)`) 으로 `baselineOffset` 산출, segment 폭 합계로 `width` 산출.
+`buildLineInfo` 는 segment 들의 max(`getTextHeight(format)`) + `paragraph.format.lineSpacingEmu` 를 적용해 `lineHeight` 산출, max(`getBaselineOffset(format)`) 으로 `baselineOffset` 산출, segment 폭 합계로 `width` 산출, 마지막 segment 의 누적 char offset 으로 `endCharOffset` 산출.
+
+`LineInfo` 의 시그니처는 다음과 같습니다.
+
+```kotlin
+data class LineInfo(
+    val lineIndex: Int,
+    val segments: List<LineSegment>,
+    val widthEmu: Long,
+    val lineHeight: Long,
+    val baselineOffset: Long,
+    val endCharOffset: Int   // line 의 마지막 char 의 paragraph 안 절대 offset (boundary 검출 §3.4 에서 사용)
+)
+```
 
 빈 paragraph (`runs.isEmpty() || runs.all { it.text.isEmpty() }`) 는 단일 line 으로 표현되며, lineHeight 는 paragraph.format 의 default font 의 텍스트 높이 + lineSpacing 으로 산출합니다.
 
@@ -349,6 +362,14 @@ fun autoCreateForPermanentPage(
         if child.flowRange != newFlowRange
             updatedDocument.replacePage(child.id, child.copy(flowRange = newFlowRange))
 
+        // I-LE1 단조 증가 검증: 다음 자식의 flowRange.start 가 이전 단계 자식의 flowRange.end 보다
+        // 사전적으로 작아지면 무한 루프 — invariant 위반으로 즉시 throw.
+        if Pair(childEndPara, childEndChar) < Pair(remainingStartPara, remainingStartChar)
+            throw DomainInvariantViolation(
+                "EphemeralPage cascading flowRange not monotonic: " +
+                "($remainingStartPara, $remainingStartChar) → ($childEndPara, $childEndChar)",
+                "I-LE1")
+
         remainingStartPara = childEndPara
         remainingStartChar = childEndChar
         i += 1
@@ -386,6 +407,7 @@ cascading 은 PermanentPage `P` 의 자식 chain 안에서만 발생합니다. �
 | **I-EP2** (pageSettings 부모 사본) | `pageSettings = P.pageSettings` 로 생성 |
 | **I-EP3** (`(start) <= (end)` 사전적) | `(remainingStartPara, remainingStartChar) <= (childEndPara, childEndChar)` 로 산출 |
 | **I-EP4** (char range 가 부모 흐름 안 유효) | `(childEndPara, childEndChar) <= (remainingEndPara, remainingEndChar) <= (P.flow.paragraphs.size, 0)` 로 보장 |
+| **I-LE1** (자식 chain flowRange 단조 증가) | while 루프 안에서 `(childEndPara, childEndChar) >= (remainingStartPara, remainingStartChar)` 사전적 비교 검증, 위반 시 `DomainInvariantViolation("...", "I-LE1")` throw — cascading 무한 루프 방지 (LayoutEngine 자체 invariant) |
 
 ---
 
@@ -1193,13 +1215,13 @@ Editor 의 일반적인 호출 패턴 (참고용):
 
 ### 12.2 Run baseline 캐시
 
-**키**: `RunId` × `TextFormat` hash.
+**책임 위임**: Run baseline / 텍스트 높이 캐시는 LayoutEngine 자체가 보유하지 않습니다. `ITextMeasurement` 구현체 (Presentation Layer 의 `AndroidTextMeasurement`) 가 PaintPool / FontMetrics 단위로 자체 캐시를 관리하며, LayoutEngine 은 매 호출마다 `ITextMeasurement.getBaselineOffset(format)` / `getTextHeight(format)` 을 그대로 위임 호출합니다 (DIP — 측정 비용 최적화는 측정 abstraction 의 책임).
 
-**값**: `getBaselineOffset(format)` / `getTextHeight(format)` 결과.
+**키 (ITextMeasurement 측 권장)**: `TextFormat` hash.
 
-`ITextMeasurement` 호출 비용 (Android Paint.getFontMetrics()) 이 line 마다 반복 발생하지 않도록 format hash 단위로 캐시.
+**값 (ITextMeasurement 측 권장)**: `getBaselineOffset(format)` / `getTextHeight(format)` 결과 (Android Paint.getFontMetrics() 비용 회피).
 
-**무효화 트리거**: `ITextMeasurement` 구현 변경 시 전체 무효화.
+**무효화 트리거**: `ITextMeasurement` 구현체 자체의 정책 — 폰트 / DPI 변경 시. LayoutEngine 측은 별도 무효화 액션 불필요.
 
 ### 12.3 Page boundary metric 캐시
 
@@ -1422,13 +1444,14 @@ class LayoutEngineImpl(
 /** LRU 캐시 크기 / 무효화 정책 설정. */
 data class LayoutCacheConfig(
     val maxLineLayoutEntries: Int,
+    /** 정보적 (informational) 필드. LayoutEngine 자체는 baseline 캐시를 보유하지 않음 (§12.2 — `ITextMeasurement` 구현체의 책임). 운영 모니터링 용도로만 노출. */
     val maxBaselineEntries: Int,
     val maxBoundaryMetricEntries: Int
 ) {
     companion object {
         fun default(): LayoutCacheConfig = LayoutCacheConfig(
             maxLineLayoutEntries     = 2_000,
-            maxBaselineEntries       = 200,
+            maxBaselineEntries       = 200,   // 정보적 — 실 캐시는 ITextMeasurement 측 정책
             maxBoundaryMetricEntries = 500)
     }
 }
