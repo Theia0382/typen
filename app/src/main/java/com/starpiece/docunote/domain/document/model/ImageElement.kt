@@ -80,4 +80,41 @@ class ImageElement(
             )
         }
     }
+
+    /**
+     * Y 축 평행 이동된 새 [ImageElement] 반환 ([PageElement.translatedY] override).
+     *
+     * **평행 이동 대상 좌표**:
+     * - [bounds] 의 `top` / `bottom` 만 [deltaY] 만큼 이동.
+     *
+     * **referenceKey / mimeType / transform 보존 근거**:
+     * - [referenceKey] / [mimeType] 은 좌표 무관 (`.dnote` media/ 파트 entry key + MIME).
+     * - [transform] ([com.starpiece.docunote.domain.layout.model.ElementTransform]) 은 base
+     *   bounds 위에 적용되는 보조 affine 변환 (Scale → Rotate → Translate). offsetX /
+     *   offsetY 는 base 좌표 위 추가 이동량이므로 bounds 가 Y 평행 이동된 상태에서도 그
+     *   대로 적용 가능 (transform 자체는 평행 이동 보조량을 변경하지 않음).
+     *
+     * **inline 필드 보존**: [id] / [zOrder] / [referenceKey] / [mimeType] / [transform] 모두 보존.
+     *
+     * **타입 변환** (UDQ-4): `Long → Int` narrow conversion. 단일 페이지 내 deltaY 는 Int
+     * 안전 영역.
+     *
+     * @param deltaY Y 방향 평행 이동량 (EMU). 양수 = 아래로, 음수 = 위로.
+     * @return 좌표가 평행 이동된 새 [ImageElement] (id / zOrder / image 속성 보존).
+     */
+    override fun translatedY(deltaY: Long): ImageElement {
+        val deltaYInt: Int = deltaY.toInt()
+        val translatedBounds = bounds.copy(
+            top = bounds.top + deltaYInt,
+            bottom = bounds.bottom + deltaYInt
+        )
+        return ImageElement(
+            id = id,
+            bounds = translatedBounds,
+            zOrder = zOrder,
+            referenceKey = referenceKey,
+            mimeType = mimeType,
+            transform = transform
+        )
+    }
 }

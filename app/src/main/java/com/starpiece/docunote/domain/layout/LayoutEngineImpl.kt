@@ -18,7 +18,9 @@ import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.cache.LineLayoutCache
 import com.starpiece.docunote.domain.layout.cache.PageBoundaryCache
+import com.starpiece.docunote.domain.layout.exception.MergeFailureException
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
+import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
@@ -1893,6 +1895,1232 @@ class LayoutEngineImpl(
                 message = "I-PP4 violation: parent PermanentPage id=${parentPageId.raw} still " +
                     "lists promoted PageId=${promotedPageId.raw} in ephemeralPageIds after promotion",
                 invariantId = "I-PP4"
+            )
+        }
+    }
+
+    // ===== DOCUNOTE-154 Stage 1 — Split atomic 7-step (책임 F — spec §8) =====
+
+    /**
+     * spec v0.3 §8.3 + Planning §3.2 — PermanentPage 를 두 PermanentPage 로 나누는
+     * **7-step atomic transaction**.
+     *
+     * # 책임 (책임 F)
+     *
+     * 사용자 명시 액션 (메뉴 / 단축키 / 툴바 버튼) 으로 호출되는 페이지 나누기. 분할 대상
+     * PermanentPage `originalPermanentPage` (= [permanentPageId] 의 페이지) 를 두 개의 PermanentPage
+     * 로 분리한다:
+     *   - **originalPermanentPage** (= 분할 후 앞, PageId 보존): paragraphs[0 until splitParaIndex]
+     *   - **newPermanentPage** (= 분할 후 뒤, 새 PageId 발급): paragraphs[splitParaIndex until end]
+     *
+     * 자식 EphemeralPage chain 은 paragraph 경계 (D2 / spec §8.2) 를 기준으로 두 PermanentPage 에
+     * 분배되며, overlay 는 분할선 Y (Page-local) 좌표를 기준으로 분배 (D3 — bounds.center.y 기준).
+     *
+     * # 7-step atomic transaction (Planning §3.2.2, D1 — staged Document commit-or-throw)
+     *
+     * 1. **Step 1** — 분할선 Y 좌표 산출. `splitOriginPageId` (cursor 가 위치한 페이지 — P 자체
+     *    또는 P 의 자식 EphemeralPage) 의 Page-local 좌표계 안에서 cursor 의 Y. 분할선이 P 의
+     *    contentArea 좌표계로 의미가지려면 splitOriginPageId 가 EphemeralPage 인 경우 부모
+     *    PermanentPage 좌표계로 보정 필요 — 본 구현은 spec §8.4 의 단순 접근 (cursor 의 line top Y
+     *    를 분할선으로 사용, splitOriginPageId 가 EphemeralPage 면 그 페이지 자체 좌표계 Y 사용 —
+     *    overlay 분배 시 P 의 좌표계와 비교되므로 P 자체에서 cursor query 호출이 안전).
+     * 2. **Step 2** — paragraph 분할 (D2 paragraph 경계 정렬 가정):
+     *      - `forOriginal` = paragraphs.subList(0, splitParaIndex)
+     *      - `forNew` = paragraphs.subList(splitParaIndex, end)
+     *    `cursorCharOffset` 이 paragraph 끝/시작 (boundary) 인 경우 paragraph 단위 분배만 수행.
+     *    paragraph 중간 분할은 Editor (DOCUNOTE-156) 가 사전 정렬 후 호출 (R2 정합).
+     * 3. **Step 3** — 자식 EphemeralPage 분배 (paragraph 경계 위반 시 throw):
+     *      - `flowRange.endParaIndex <= splitParaIndex` → originalPermanentPage 잔존 (flowRange 그대로)
+     *      - `flowRange.startParaIndex >= splitParaIndex` → newPermanentPage 이동
+     *        (flowRange paragraph index 평행 이동: idx -= splitParaIndex, char offset 보존)
+     *      - 그 외 → [SplitFailureException] (paragraph 경계 정렬 위반)
+     * 4. **Step 4** — overlay 분배 (D3 bounds.center.y 기준):
+     *      - `bounds.bottom <= splitLineY` → originalPermanentPage 잔존 (좌표 변경 0)
+     *      - `bounds.top >= splitLineY` → newPermanentPage 이동 (translatedY(-splitLineY) — Stage 0 산출)
+     *      - 분할선 교차 → bounds.centerY < splitLineY → originalPermanentPage 잔존, 그 외 newPermanentPage 이동
+     * 5. **Step 5** — `originalPermanentPage` (전반부) 명시 생성자 (PageId 보존, paragraphs/자식/overlays 갱신).
+     * 6. **Step 6** — `newPermanentPage` (후반부) 명시 생성자 (새 PageId 발급, PageSettings deep copy).
+     * 7. **Step 7** — Document.pages 갱신 (originalPermanentPage 위치 다음에 newPermanentPage + 잔존
+     *    자식 chain 보존, newPermanentPage 측 자식 chain 은 newPermanentPage 직후로 이동).
+     * 8. **검증** ([validateSplitInvariants] — DocumentValidator + I-FP5 자체 검증).
+     * 9. **cascading reflow** (`applyTextFlowChange(staged, setOf(originalPermanentPage.id, newPermanentPage.id))` —
+     *    D5 정합. originalPermanentPage 는 paragraphs 줄어들어 자식 EphemeralPage 자동 소멸 가능,
+     *    newPermanentPage 는 자기 흐름이 자기 fit 영역을 초과하면 자식 EphemeralPage 자동 생성).
+     *
+     * # atomic 보장 (D1 — staged commit-or-throw)
+     *
+     * - **부분 적용 차단**: Step 1 ~ 7 의 staged Document 빌드는 함수 local 변수 (`stagedDocument`)
+     *   에서만 일어나며, 외부 [document] 인스턴스에는 영향 0.
+     * - **검증 실패 시 throw**: Step 8 의 검증이 실패하면 [SplitFailureException] throw — 호출자는
+     *   staged Document 를 받지 못하고, 외부 [document] 는 그대로 보존됨 (rollback action 불필요).
+     * - **Document.beginTransaction 미도입**: D1 결정에 따라 별도의 transaction 추상 미도입 —
+     *   staged commit-or-throw 패턴으로 atomic 의도 충족.
+     *
+     * # PageSettings deep copy (D9)
+     *
+     * - **originalPermanentPage**: pageSettings 인스턴스 그대로 보존 (변경 0, 참조 share 안전).
+     * - **newPermanentPage**: `originalPermanentPage.pageSettings.copy()` (deep copy) — 향후 사용자가
+     *   newPermanentPage 의 PageSettings 만 변경할 때 originalPermanentPage 영향 0 보장.
+     * - **이동되는 자식 EphemeralPage**: `child.pageSettings.copy()` (deep copy) — newPermanentPage
+     *   소속 자식들은 newPermanentPage 의 PageSettings 변경에 종속되어야 함 (I-EP2 정합).
+     *
+     * # 도메인 명명 정합 (cosmetic 정정 합의)
+     *
+     * 본 구현은 도메인 명명 강제 — 약식 변수명 (`P` / `P'` / `Pa` / `Pb` / `E`) 사용 0:
+     *   - `originalPermanentPage` (분할 후 앞, PageId 보존)
+     *   - `newPermanentPage` (분할 후 뒤, 새 PageId)
+     *   - `forOriginal` / `forNew` (paragraph / ephemeralPageIds / overlays 분배 결과)
+     *   - `splitLineY` / `cursorCharOffset` / `splitParaIndex` / `splitOriginPageId`
+     *
+     * # Pre-condition / 실패 케이스 (SplitFailureException throw)
+     *
+     * | 검증 | 실패 message |
+     * |------|--------------|
+     * | [permanentPageId] 가 Document 안에 없음 | "Page id=... not found in Document" |
+     * | [permanentPageId] 가 PermanentPage 가 아님 | "Page id=... is not PermanentPage (actual=...)" |
+     * | [splitParaIndex] 가 trivial 범위 (0 또는 paragraphs.size) | "splitParaIndex=... out of valid range [1, ...]" |
+     * | [splitOriginPageId] 가 Document 안에 없음 | "splitOriginPageId=... not found" |
+     * | [splitOriginPageId] 가 originalPermanentPage 또는 자기 자식 EphemeralPage 가 아님 | "splitOriginPageId=... not eligible (must be permanentPageId itself or its child EphemeralPage)" |
+     * | Step 1 cursor query 실패 (paragraphId 미발견 또는 displayPage 불일치) | "queryCursorPageLocalPosition returned null ..." |
+     * | Step 3 paragraph 경계 위반 자식 EphemeralPage 발견 | "child EphemeralPage id=... straddles split boundary ..." |
+     * | Step 8 staged validation 실패 (DocumentValidator 또는 I-FP5) | "Split failed at staged validation: ..." |
+     *
+     * # 호출자 책임 분리 (R7 정합)
+     *
+     * cursor 이동 (분할 후 cursor 가 newPermanentPage 의 첫 paragraph 시작점으로 이동) 은 Editor
+     * (DOCUNOTE-156) 영역. LayoutEngine.split 자체는 cursor 위치 변경하지 않음 — 단순히 두 PermanentPage
+     * 로 분리된 staged Document 만 반환.
+     *
+     * @param document 입력 Document (불변, 외부 인스턴스 영향 0)
+     * @param permanentPageId 분할 대상 PermanentPage 의 PageId
+     * @param splitParaIndex 분할 위치 paragraph 인덱스 (P.flow.paragraphs 안 0-based, valid 범위 [1, paragraphs.size - 1])
+     * @param splitOriginPageId cursor 가 위치한 페이지 (P 자체 또는 P 의 자식 EphemeralPage)
+     * @param cursorCharOffset cursor 의 paragraph 안 char offset (분할선 Y 산출용)
+     * @return atomic 성공 후 cascading reflow 까지 적용된 새 Document (immutable copy-on-write)
+     * @throws SplitFailureException Pre-condition 위반 / staged build 실패 / staged validation 실패 시
+     */
+    @Throws(SplitFailureException::class)
+    override fun split(
+        document: Document,
+        permanentPageId: PageId,
+        splitParaIndex: Int,
+        splitOriginPageId: PageId,
+        cursorCharOffset: Int
+    ): Document {
+        // === Pre-condition 검증 (D2 — SplitFailureException throw) ===
+        val originalPermanentPageRaw = document.pages.firstOrNull { it.id == permanentPageId }
+            ?: throw SplitFailureException(
+                "Split failed at pre-condition: Page id=${permanentPageId.raw} not found in Document"
+            )
+        if (originalPermanentPageRaw !is PermanentPage) {
+            throw SplitFailureException(
+                "Split failed at pre-condition: Page id=${permanentPageId.raw} is not PermanentPage " +
+                    "(actual type=${originalPermanentPageRaw::class.simpleName})"
+            )
+        }
+        val originalPermanentPage: PermanentPage = originalPermanentPageRaw
+        val totalParagraphs = originalPermanentPage.flow.paragraphs.size
+        if (splitParaIndex !in 1 until totalParagraphs) {
+            // splitParaIndex == 0 또는 splitParaIndex == totalParagraphs → trivial split (분할 무의미).
+            // Editor (DOCUNOTE-156) 가 trivial 케이스 사전 reject — LayoutEngine 은 재차 검증.
+            throw SplitFailureException(
+                "Split failed at pre-condition: splitParaIndex=$splitParaIndex out of valid range " +
+                    "[1, ${totalParagraphs - 1}] (totalParagraphs=$totalParagraphs). " +
+                    "Trivial splits (head or tail of PermanentPage) must be rejected by Editor."
+            )
+        }
+
+        // splitOriginPageId 자격 검증 — originalPermanentPage 자체 또는 그 자식 EphemeralPage
+        val splitOriginPage = document.pages.firstOrNull { it.id == splitOriginPageId }
+            ?: throw SplitFailureException(
+                "Split failed at pre-condition: splitOriginPageId=${splitOriginPageId.raw} " +
+                    "not found in Document"
+            )
+        val isSplitOriginEligible = when {
+            splitOriginPageId == originalPermanentPage.id -> true
+            splitOriginPage is EphemeralPage &&
+                splitOriginPageId in originalPermanentPage.ephemeralPageIds -> true
+            else -> false
+        }
+        if (!isSplitOriginEligible) {
+            throw SplitFailureException(
+                "Split failed at pre-condition: splitOriginPageId=${splitOriginPageId.raw} " +
+                    "is not eligible (must be permanentPageId=${permanentPageId.raw} itself or " +
+                    "its child EphemeralPage)"
+            )
+        }
+
+        // === Step 1 ~ 7: staged Document 빌드 (D1 — try-catch 자동 폐기) ===
+        // newPermanentPage / updatedOriginalPermanentPage 는 검증 + cascading reflow 단계에서도 참조.
+        val newPermanentPagePersistent: PermanentPage
+        val updatedOriginalPermanentPagePersistent: PermanentPage
+        val stagedDocument: Document = try {
+            // Step 1: 분할선 Y 좌표 산출 (UDQ-3 — paragraphIdAtSplitCursor)
+            val splitCursorParagraph = paragraphIdAtSplitCursor(
+                document = document,
+                originalPermanentPage = originalPermanentPage,
+                splitOriginPageId = splitOriginPageId,
+                splitOriginPage = splitOriginPage,
+                splitParaIndex = splitParaIndex,
+                cursorCharOffset = cursorCharOffset
+            ) ?: throw SplitFailureException(
+                "Split failed at Step 1: paragraphIdAtSplitCursor returned null " +
+                    "(splitOriginPageId=${splitOriginPageId.raw}, splitParaIndex=$splitParaIndex, " +
+                    "cursorCharOffset=$cursorCharOffset)"
+            )
+            val (splitCursorParagraphId, _) = splitCursorParagraph
+            val splitLineY: Int = queryCursorPageLocalPosition(
+                document = document,
+                pageId = splitOriginPageId,
+                paragraphId = splitCursorParagraphId,
+                charOffset = cursorCharOffset
+            )?.y ?: throw SplitFailureException(
+                "Split failed at Step 1: queryCursorPageLocalPosition returned null " +
+                    "(splitOriginPageId=${splitOriginPageId.raw}, " +
+                    "paragraphId=${splitCursorParagraphId.raw}, " +
+                    "cursorCharOffset=$cursorCharOffset)"
+            )
+
+            // Step 2: paragraph 분할 (D2 — paragraph 경계 정렬 가정)
+            val paragraphsForOriginal: List<Paragraph> = originalPermanentPage.flow.paragraphs
+                .subList(0, splitParaIndex)
+                .toList()
+            val paragraphsForNew: List<Paragraph> = originalPermanentPage.flow.paragraphs
+                .subList(splitParaIndex, totalParagraphs)
+                .toList()
+
+            // Step 3: 자식 EphemeralPage 분배 (paragraph 경계 위반 시 throw)
+            val (childIdsForOriginal, childIdsForNew, translatedChildrenForNew) =
+                distributeChildrenForSplit(
+                    document = document,
+                    originalChildIds = originalPermanentPage.ephemeralPageIds,
+                    splitParaIndex = splitParaIndex
+                )
+
+            // Step 4: overlay 분배 (D3 — bounds.center.y 기준 + Stage 0 translatedY 활용)
+            val (overlaysForOriginal, overlaysForNew) = distributeOverlaysForSplit(
+                overlays = originalPermanentPage.overlays,
+                splitLineY = splitLineY
+            )
+
+            // Step 5: updatedOriginalPermanentPage (전반부) — 명시 생성자 (PageId 보존)
+            val updatedOriginalPermanentPage = PermanentPage(
+                id = originalPermanentPage.id,                            // PageId 보존
+                pageSettings = originalPermanentPage.pageSettings,        // 변경 0 — 인스턴스 보존
+                overlays = overlaysForOriginal,
+                flow = TextFlow(paragraphsForOriginal),
+                ephemeralPageIds = childIdsForOriginal
+            )
+
+            // Step 6: newPermanentPage (후반부) — 명시 생성자 (새 PageId, D9 deep copy)
+            val newPermanentPage = PermanentPage(
+                id = PageId.generate(),                                    // I-D6 신규 PageId
+                pageSettings = originalPermanentPage.pageSettings.copy(),  // D9 — deep copy
+                overlays = overlaysForNew,
+                flow = TextFlow(paragraphsForNew),
+                ephemeralPageIds = childIdsForNew
+            )
+
+            updatedOriginalPermanentPagePersistent = updatedOriginalPermanentPage
+            newPermanentPagePersistent = newPermanentPage
+
+            // Step 7: Document.pages 갱신 — buildList 패턴 (promote 패턴 line 1714~1726 정합)
+            //   - originalPermanentPage 위치 → updatedOriginalPermanentPage 로 교체
+            //     (그 직후의 originalPermanentPage 자식 chain 중 forOriginal 쪽은 다음 iteration 들이 그대로 추가)
+            //   - newPermanentPage 측 자식들 (translatedChildrenForNew) 은 원래 위치에서 skip
+            //   - originalPermanentPage 자식 chain 끝난 후 newPermanentPage + 그 자식 chain 일괄 삽입
+            //
+            // 본 알고리즘은 Document.pages 안에서 자식 EphemeralPage 가 부모 PermanentPage 직후에
+            // [PermanentPage.ephemeralPageIds] 순서로 연속 배치된다는 I-D4 invariant 를 유지함.
+            val childIdSetForNew: Set<PageId> = childIdsForNew.toSet()
+            val originalChildIdSet: Set<PageId> = originalPermanentPage.ephemeralPageIds.toSet()
+            val stagedPages: List<Page> = buildList(document.pages.size + 1) {
+                var insertedNewPermanentChain = false
+                for (page in document.pages) {
+                    when {
+                        page.id == originalPermanentPage.id -> {
+                            add(updatedOriginalPermanentPage)
+                        }
+                        page.id in childIdSetForNew -> {
+                            // newPermanentPage 측 자식 — 원래 위치에서 skip (newPermanentPage 직후 일괄 삽입)
+                            // 다만 originalPermanentPage 의 자식 chain 의 마지막 child 가 newPermanentPage
+                            // 측 child 인지 확인하여 chain 종료 시점에 newPermanentPage + 자식 일괄 삽입.
+                            Unit
+                        }
+                        else -> add(page)
+                    }
+                    // newPermanentPage + 자식 chain 일괄 삽입 시점 — originalPermanentPage 의 마지막 자식
+                    // EphemeralPage (forOriginal 쪽) 직후. 단, originalPermanentPage 자식이 모두 forNew 쪽이면
+                    // updatedOriginalPermanentPage 직후로 이동. 두 케이스를 통합하여, originalChildIdSet 의 마지막
+                    // child 를 처리한 후 newPermanentPage 를 삽입하는 패턴을 사용한다.
+                    if (!insertedNewPermanentChain && shouldInsertNewPermanentAfter(
+                            currentPage = page,
+                            originalPermanentPage = originalPermanentPage,
+                            originalChildIdSet = originalChildIdSet,
+                            childIdsForOriginalSet = childIdsForOriginal.toSet(),
+                            childIdSetForNew = childIdSetForNew
+                        )
+                    ) {
+                        add(newPermanentPage)
+                        for (translatedChild in translatedChildrenForNew) {
+                            add(translatedChild)
+                        }
+                        insertedNewPermanentChain = true
+                    }
+                }
+                // 안전망: originalPermanentPage 가 자식 0 개거나 childIdsForOriginal 도 비어 있는데
+                // shouldInsertNewPermanentAfter 가 false 만 반환한 경우 (논리적으로 도달 불가지만 방어).
+                if (!insertedNewPermanentChain) {
+                    add(newPermanentPage)
+                    for (translatedChild in translatedChildrenForNew) {
+                        add(translatedChild)
+                    }
+                }
+            }
+
+            Document(
+                id = document.id,
+                pages = stagedPages,
+                metadata = document.metadata
+            )
+        } catch (e: SplitFailureException) {
+            throw e
+        } catch (e: DomainInvariantViolation) {
+            // staged build 중 entity init 단계의 invariant 위반 (예: PermanentPage / TextFlow / EphemeralPage
+            // init 의 자체 invariant) — atomic transaction 의 부분 적용은 staged local 만이므로 외부
+            // document 영향 0. cause exception 첨부.
+            throw SplitFailureException(
+                "Split failed at staged build (entity invariant violation): ${e.message}",
+                cause = e
+            )
+        } catch (e: Exception) {
+            // 기타 예외 (IllegalStateException 등 — distributeChildrenForSplit 의 internal invariant 검증 포함)
+            throw SplitFailureException(
+                "Split failed at staged build: ${e.message}",
+                cause = e
+            )
+        }
+
+        // === Step 8: staged Document 검증 (DocumentValidator + Split-specific I-FP5) ===
+        try {
+            validateSplitInvariants(
+                stagedDocument = stagedDocument,
+                originalPermanentPageId = updatedOriginalPermanentPagePersistent.id,
+                newPermanentPageId = newPermanentPagePersistent.id
+            )
+        } catch (e: DomainInvariantViolation) {
+            throw SplitFailureException(
+                "Split failed at staged validation: ${e.message}",
+                cause = e
+            )
+        }
+
+        // === Step 9: cascading reflow (D5 — original + new 양쪽) ===
+        // - originalPermanentPage: paragraphs 줄어들어 자식 EphemeralPage 가 빈 char range 로
+        //   수렴할 가능성 (Auto-Disposal §5).
+        // - newPermanentPage: 새 PermanentPage 로서 자기 contentArea + paragraphs 검증, 필요 시
+        //   자식 EphemeralPage 자동 생성 (Auto-Creation §4).
+        // I-FP5 (PermanentPage 흐름 격리) 에 의해 다른 PermanentPage 영향 0.
+        return applyTextFlowChange(
+            document = stagedDocument,
+            changedPermanentPageIds = setOf(
+                updatedOriginalPermanentPagePersistent.id,
+                newPermanentPagePersistent.id
+            )
+        )
+    }
+
+    /**
+     * Planning §3.2.5 + UDQ-3 — 분할선 Y 산출에 사용할 cursor 위치 paragraph 식별.
+     *
+     * # 책임 (UDQ-3)
+     *
+     * cursor 가 표시되는 페이지 ([splitOriginPageId]) 에 대해, 분할선 Y 산출에 사용할 paragraph
+     * 의 [ParagraphId] + 부모 PermanentPage 안 0-based paragraph index 를 식별한다.
+     *
+     * # 두 케이스
+     *
+     * **Case A — splitOriginPageId == originalPermanentPage.id** (cursor 가 P 자체에 위치):
+     *   - cursor 가 P 의 fit 영역 안에서 분할 위치 (`splitParaIndex - 1` paragraph 의 끝 또는
+     *     `splitParaIndex` paragraph 의 시작) 에 있음.
+     *   - 분할선 Y 산출 기준 paragraph = `originalPermanentPage.flow.paragraphs[splitParaIndex - 1]`
+     *     (cursor 가 분할선 직전 paragraph 의 마지막 line 끝에 위치 — D2 paragraph 경계 정렬 정합).
+     *
+     * **Case B — splitOriginPageId 가 자식 EphemeralPage** (cursor 가 자식 viewport 안):
+     *   - 자식 EphemeralPage 의 `flowRange` 가 가리키는 paragraph 슬라이스 안에서 cursor 가
+     *     `splitParaIndex - 1` paragraph 의 끝에 위치 (D2 정합).
+     *   - 분할선 Y 산출 기준 paragraph = `originalPermanentPage.flow.paragraphs[splitParaIndex - 1]`
+     *     (자식 EphemeralPage 가 표시하는 paragraph 슬라이스 안에 포함된 paragraph).
+     *
+     * # 결과 의미
+     *
+     * - **first**: paragraph 의 [ParagraphId] — [queryCursorPageLocalPosition] 호출에 사용.
+     * - **second**: 부모 PermanentPage 의 `flow.paragraphs` 안 0-based index — paragraph 위치
+     *   disambiguate 용 (호출자 영역에서는 본 시점 사용 처 없음, 향후 확장 여지).
+     *
+     * # 본 helper 의 단순 모델 (Planning §3.2.5)
+     *
+     * 본 1차 안은 spec §8.4 의 단순 접근 — `splitParaIndex - 1` paragraph 의 cursor charOffset
+     * 위치를 분할선 Y 로 사용. paragraph 가 한 페이지 초과 케이스의 정밀 disambiguate 는 향후
+     * Editor 영역 (DOCUNOTE-156) 에서 splitParaIndex 결정 시 사전 처리됨 (R2 paragraph 경계
+     * 정렬 가정). LayoutEngine 본 helper 는 paragraph 경계 정렬 후의 단순 inverse 만 수행.
+     *
+     * # 인자
+     *
+     * @param document 입력 Document
+     * @param originalPermanentPage 분할 대상 PermanentPage
+     * @param splitOriginPageId cursor 가 위치한 페이지의 PageId
+     * @param splitOriginPage [splitOriginPageId] 의 [Page] (Pre-condition 단계에서 이미 lookup 완료)
+     * @param splitParaIndex 분할 위치 paragraph 인덱스
+     * @param cursorCharOffset cursor 의 paragraph 안 char offset
+     * @return Pair(paragraphId, paraIndexInPermanentPage), splitOriginPage 가 자격 외이거나
+     *         paraIndex 가 valid 범위 밖이면 null
+     */
+    private fun paragraphIdAtSplitCursor(
+        document: Document,
+        originalPermanentPage: PermanentPage,
+        splitOriginPageId: PageId,
+        splitOriginPage: Page,
+        splitParaIndex: Int,
+        cursorCharOffset: Int
+    ): Pair<ParagraphId, Int>? {
+        // splitParaIndex 가 valid 범위 [1, paragraphs.size - 1] 임은 호출자 (Pre-condition) 가 검증.
+        // 본 helper 는 cursor 가 위치한 paragraph = splitParaIndex - 1 (분할선 직전 paragraph 끝)
+        // 단순 가정 — Editor 가 splitParaIndex 결정 시 paragraph 경계 정렬을 사전 처리 (R2).
+        val paraIndexInPermanentPage = (splitParaIndex - 1).coerceIn(
+            0, originalPermanentPage.flow.paragraphs.lastIndex
+        )
+
+        return when (splitOriginPage) {
+            is PermanentPage -> {
+                // splitOriginPageId == originalPermanentPage.id 가정 — Pre-condition 에서 자격 검증됨.
+                if (splitOriginPageId != originalPermanentPage.id) return null
+                val paragraph = originalPermanentPage.flow.paragraphs.getOrNull(paraIndexInPermanentPage)
+                    ?: return null
+                paragraph.id to paraIndexInPermanentPage
+            }
+            is EphemeralPage -> {
+                // splitOriginPage 가 originalPermanentPage 의 자식 EphemeralPage 가정 — Pre-condition 에서 자격 검증됨.
+                if (splitOriginPageId !in originalPermanentPage.ephemeralPageIds) return null
+                // EphemeralPage 가 표시하는 paragraph 슬라이스 안에서 cursor 위치 paragraph 식별.
+                // 단순 모델: paraIndex = splitParaIndex - 1 이 자식의 flowRange 안인지 검증
+                // (R2 정합 — Editor 가 splitParaIndex 결정 시 자식 viewport 안 paragraph 만 가능).
+                val flowRange = splitOriginPage.flowRange
+                val effectiveParaIndex = paraIndexInPermanentPage.coerceIn(
+                    flowRange.startParaIndex,
+                    minOf(flowRange.endParaIndex, originalPermanentPage.flow.paragraphs.lastIndex)
+                )
+                val paragraph = originalPermanentPage.flow.paragraphs.getOrNull(effectiveParaIndex)
+                    ?: return null
+                // cursorCharOffset 의 사용처 — 본 helper 는 paragraph 식별만 담당 (splitLineY 산출은
+                // 호출자가 queryCursorPageLocalPosition 으로 수행). cursorCharOffset 은 inline 검증만.
+                if (cursorCharOffset < 0) return null
+                paragraph.id to effectiveParaIndex
+            }
+        }
+    }
+
+    /**
+     * Planning §3.2.3 — Step 3 의 자식 EphemeralPage 분배 helper.
+     *
+     * # 책임
+     *
+     * `originalChildIds` (originalPermanentPage 의 자식 EphemeralPage Ids) 를 paragraph 경계
+     * (D2 / spec §8.2) 를 기준으로 두 PermanentPage 측에 분배:
+     *   - `flowRange.endParaIndex <= splitParaIndex` → originalPermanentPage 잔존 (flowRange 그대로)
+     *   - `flowRange.startParaIndex >= splitParaIndex` → newPermanentPage 이동 (flowRange paragraph
+     *     index 평행 이동: `idx -= splitParaIndex`, char offset 보존)
+     *   - 그 외 → [SplitFailureException] (paragraph 경계 정렬 위반, R2 — Editor 의 사전 정렬 가정 위반)
+     *
+     * # 분배 결과 메타정보
+     *
+     * - **first** (`childIdsForOriginal`): originalPermanentPage.ephemeralPageIds 후보.
+     * - **second** (`childIdsForNew`): newPermanentPage.ephemeralPageIds 후보.
+     * - **third** (`translatedChildrenForNew`): newPermanentPage 측 자식들의 평행 이동된
+     *   [EphemeralPage] 인스턴스 list (Document.pages 갱신 시 사용).
+     *
+     * # PageSettings deep copy (D9)
+     *
+     * 이동되는 자식 EphemeralPage 의 pageSettings 는 deep copy. newPermanentPage 의 PageSettings
+     * 변경 시 자식들이 일관되게 따라가야 하므로 (I-EP2 정합), 자식들도 인스턴스 격리.
+     *
+     * # I-EP1 보존
+     *
+     * EphemeralPage.overlays 는 항상 빈 list (I-EP1) — 본 helper 는 overlays 그대로 share
+     * (빈 list 은 다중 reference 안전).
+     *
+     * # throw 케이스
+     *
+     * - **SplitFailureException** (paragraph 경계 위반): `startParaIndex < splitParaIndex < endParaIndex`
+     *   인 자식이 발견된 경우. Editor (DOCUNOTE-156) 가 사전 정렬 미수행 시 발생 — R2 정합.
+     * - **IllegalStateException** (internal): childId 가 Document 안에서 EphemeralPage 가 아닌 경우
+     *   (parent.ephemeralPageIds invariant 위반 — DocumentValidator 가 사전 검증해야 함).
+     *
+     * @param document 입력 Document (자식 EphemeralPage 검색용)
+     * @param originalChildIds originalPermanentPage 의 자식 EphemeralPage Ids
+     * @param splitParaIndex 분할 위치 paragraph 인덱스
+     * @return Triple(childIdsForOriginal, childIdsForNew, translatedChildrenForNew)
+     * @throws SplitFailureException paragraph 경계 위반 자식 발견 시
+     */
+    private fun distributeChildrenForSplit(
+        document: Document,
+        originalChildIds: List<PageId>,
+        splitParaIndex: Int
+    ): Triple<List<PageId>, List<PageId>, List<EphemeralPage>> {
+        val childIdsForOriginal = mutableListOf<PageId>()
+        val childIdsForNew = mutableListOf<PageId>()
+        val translatedChildrenForNew = mutableListOf<EphemeralPage>()
+
+        for (childId in originalChildIds) {
+            val childPage = document.pages.firstOrNull { it.id == childId }
+                ?: throw IllegalStateException(
+                    "Internal: child PageId=${childId.raw} listed in parent.ephemeralPageIds " +
+                        "but not found in Document.pages"
+                )
+            val childEphemeral = childPage as? EphemeralPage
+                ?: throw IllegalStateException(
+                    "Internal: child Page id=${childId.raw} listed in parent.ephemeralPageIds " +
+                        "but actual type=${childPage::class.simpleName} (expected EphemeralPage)"
+                )
+
+            val flowRange = childEphemeral.flowRange
+            when {
+                flowRange.endParaIndex <= splitParaIndex -> {
+                    // 모두 originalPermanentPage 측 paragraphs 안 → originalPermanentPage 잔존
+                    childIdsForOriginal.add(childId)
+                }
+                flowRange.startParaIndex >= splitParaIndex -> {
+                    // 모두 newPermanentPage 측 paragraphs 안 → newPermanentPage 이동
+                    // flowRange paragraph index 평행 이동 (char offset 보존).
+                    childIdsForNew.add(childId)
+                    translatedChildrenForNew.add(
+                        EphemeralPage(
+                            id = childEphemeral.id,
+                            pageSettings = childEphemeral.pageSettings.copy(),       // D9 — deep copy
+                            overlays = childEphemeral.overlays,                       // I-EP1 보존 (빈 list)
+                            flowRange = FlowRange(
+                                startParaIndex = flowRange.startParaIndex - splitParaIndex,
+                                startCharInPara = flowRange.startCharInPara,
+                                endParaIndex = flowRange.endParaIndex - splitParaIndex,
+                                endCharInPara = flowRange.endCharInPara
+                            )
+                        )
+                    )
+                }
+                else -> {
+                    // startParaIndex < splitParaIndex < endParaIndex → paragraph 경계 정렬 위반 (D2)
+                    throw SplitFailureException(
+                        "Split failed at Step 3 (paragraph boundary alignment violation): " +
+                            "child EphemeralPage id=${childId.raw} flowRange=" +
+                            "[startPara=${flowRange.startParaIndex}, endPara=${flowRange.endParaIndex}] " +
+                            "straddles splitParaIndex=$splitParaIndex. " +
+                            "Editor (DOCUNOTE-156) must align paragraph boundary before LayoutEngine.split."
+                    )
+                }
+            }
+        }
+
+        return Triple(
+            childIdsForOriginal.toList(),
+            childIdsForNew.toList(),
+            translatedChildrenForNew.toList()
+        )
+    }
+
+    /**
+     * Planning §3.2.4 + spec §8.5 — Step 4 의 overlay 분배 helper.
+     *
+     * # 책임 (D3 — bounds.center.y 기준)
+     *
+     * `overlays` (originalPermanentPage 의 overlays) 를 분할선 Y ([splitLineY], Page-local EMU) 기준으로
+     * 두 PermanentPage 측에 분배. 분할선 교차 케이스는 [com.starpiece.docunote.domain.layout.model.RectEMU.centerY]
+     * 비교 (spec §8.5 의 기본 정책).
+     *
+     * # 분배 정책 (spec §8.5 표)
+     *
+     * | 위치 관계 | 분배 |
+     * |----------|------|
+     * | `bounds.bottom <= splitLineY` | originalPermanentPage 잔존 (좌표 변경 0) |
+     * | `bounds.top >= splitLineY` | newPermanentPage 이동 (Y 좌표 평행 이동: `bounds.y -= splitLineY`) |
+     * | 분할선 교차 + `bounds.centerY < splitLineY` | originalPermanentPage 잔존 (기본 정책) |
+     * | 분할선 교차 + `bounds.centerY >= splitLineY` | newPermanentPage 이동 (Y 좌표 평행 이동) |
+     *
+     * # Stage 0 산출 PageElement.translatedY 활용 (D6)
+     *
+     * newPermanentPage 측 overlay 는 [com.starpiece.docunote.domain.document.model.PageElement.translatedY]
+     * (`-splitLineY.toLong()`) 호출 — Stage 0 산출의 sealed 자식 3 종 (Stroke / Shape / Image) 이
+     * 각자 좌표 표현을 일관 평행 이동. 본 helper 는 인터페이스 호출만 수행 (DIP 정합).
+     *
+     * # 향후 보강 영역 (R4)
+     *
+     * 분할선 교차 케이스의 정밀 옵션 (예: 큰 도형 / 손글씨 stroke 의 사용자 선택) 은 향후 보강
+     * 영역. 본 helper 는 spec §8.5 의 기본 정책 (centerY) 만 구현.
+     *
+     * @param overlays 분배 대상 overlay list (originalPermanentPage.overlays)
+     * @param splitLineY 분할선 Y 좌표 (Page-local EMU, splitOriginPageId 좌표계)
+     * @return Pair(overlaysForOriginal, overlaysForNew)
+     */
+    private fun distributeOverlaysForSplit(
+        overlays: List<PageElement>,
+        splitLineY: Int
+    ): Pair<List<PageElement>, List<PageElement>> {
+        val overlaysForOriginal = mutableListOf<PageElement>()
+        val overlaysForNew = mutableListOf<PageElement>()
+
+        for (overlay in overlays) {
+            val isOriginalSide: Boolean = when {
+                overlay.bounds.bottom <= splitLineY -> true
+                overlay.bounds.top >= splitLineY -> false
+                else -> overlay.bounds.centerY < splitLineY    // D3 — 분할선 교차 시 centerY 기준
+            }
+
+            if (isOriginalSide) {
+                overlaysForOriginal.add(overlay)
+            } else {
+                // newPermanentPage 측 — Y 좌표 평행 이동 (Stage 0 산출 D6 활용)
+                overlaysForNew.add(overlay.translatedY(-splitLineY.toLong()))
+            }
+        }
+
+        return Pair(overlaysForOriginal.toList(), overlaysForNew.toList())
+    }
+
+    /**
+     * Step 7 buildList 의 newPermanentPage 일괄 삽입 시점 결정 helper.
+     *
+     * # 책임
+     *
+     * Document.pages 의 순회 안에서, newPermanentPage + 그 자식 chain 을 어느 page 직후에 삽입할지
+     * 결정. 두 케이스:
+     *
+     * **Case 1 — originalPermanentPage 가 자식 EphemeralPage 를 보유 + forOriginal 쪽 자식이 1 개 이상**:
+     *   - originalPermanentPage 의 마지막 forOriginal 측 자식 (Document.pages 안 등장 순서 기준)
+     *     처리 직후 newPermanentPage 일괄 삽입.
+     *   - 본 helper 는 currentPage 가 originalPermanentPage 의 자식 chain 의 마지막 forOriginal
+     *     자식인지 검사.
+     *
+     * **Case 2 — originalPermanentPage 의 자식이 모두 forNew 쪽이거나 자식 0 개**:
+     *   - currentPage == originalPermanentPage 직후 newPermanentPage 일괄 삽입.
+     *
+     * # 알고리즘
+     *
+     * 1. currentPage.id == originalPermanentPage.id → forOriginal 자식이 0 개일 때만 true 반환
+     *    (자식이 있으면 다음 자식 처리 후 본 helper 가 true 반환).
+     * 2. currentPage.id 가 originalPermanentPage 의 forOriginal 자식 → originalPermanentPage 의
+     *    자식 chain 안에서 본 currentPage 가 마지막 forOriginal 자식인지 검사 (다음 자식이 없거나
+     *    forNew 자식이면 true).
+     * 3. 그 외 → false.
+     *
+     * @param currentPage Document.pages 순회 중인 현재 page
+     * @param originalPermanentPage 분할 대상 PermanentPage
+     * @param originalChildIdSet originalPermanentPage 의 모든 자식 EphemeralPage Ids set
+     * @param childIdsForOriginalSet forOriginal 쪽 자식 PageIds set
+     * @param childIdSetForNew forNew 쪽 자식 PageIds set
+     * @return true 이면 본 page 직후 newPermanentPage + 자식 chain 일괄 삽입
+     */
+    private fun shouldInsertNewPermanentAfter(
+        currentPage: Page,
+        originalPermanentPage: PermanentPage,
+        originalChildIdSet: Set<PageId>,
+        childIdsForOriginalSet: Set<PageId>,
+        childIdSetForNew: Set<PageId>
+    ): Boolean {
+        // Case 2 — currentPage == originalPermanentPage + forOriginal 자식 0 개
+        if (currentPage.id == originalPermanentPage.id) {
+            return childIdsForOriginalSet.isEmpty()
+        }
+
+        // Case 1 — currentPage 가 originalPermanentPage 의 forOriginal 측 자식인지 검사
+        if (currentPage.id !in childIdsForOriginalSet) return false
+
+        // currentPage 가 originalPermanentPage 의 자식 chain 안 마지막 forOriginal 자식인지 검사
+        // (originalPermanentPage.ephemeralPageIds 안 currentPage 다음 위치의 자식이 모두 forNew 측인지).
+        val currentIndex = originalPermanentPage.ephemeralPageIds.indexOf(currentPage.id)
+        if (currentIndex < 0) return false
+        val remainingChildIds = originalPermanentPage.ephemeralPageIds
+            .subList(currentIndex + 1, originalPermanentPage.ephemeralPageIds.size)
+        // 다음 자식이 없거나 모두 forNew 측이면 본 currentPage 가 마지막 forOriginal 자식
+        return remainingChildIds.all { it in childIdSetForNew && it !in childIdsForOriginalSet } ||
+            remainingChildIds.all { it !in originalChildIdSet }
+    }
+
+    /**
+     * Planning §3.2.6 + spec §8.7 — Split atomic transaction 의 staged Document 검증.
+     *
+     * # 책임
+     *
+     * Split 7-step 의 Step 8 영역 — staged Document 의 invariant 검증. spec §8.7 의 검증 표
+     * 7 항목 중:
+     * - **6 항목** (I-D2 / I-D3 / I-D4 / I-D6 / I-PP4 / I-EP3 / I-EP4) → [DocumentValidator.validate]
+     *   단일 위임. DocumentValidator 가 모든 관계 invariant 검증.
+     * - **1 항목** (I-FP5 PermanentPage 흐름 격리) → 본 helper 자체 검증. originalPermanentPage 와
+     *   newPermanentPage 의 `flow.paragraphs` 가 ParagraphId 수준에서 disjoint 함을 검증.
+     *
+     * # 검증 항목
+     *
+     * 1. **DocumentValidator.validate(stagedDocument)** — 모든 관계 invariant 통합 검증.
+     * 2. **originalPermanent + newPermanent 존재 검증** — 두 PageId 모두 staged Document 안에
+     *    PermanentPage 로 존재.
+     * 3. **I-FP5 (흐름 격리)** — originalPermanent.flow.paragraphs 와 newPermanent.flow.paragraphs
+     *    의 ParagraphId 가 disjoint (intersect = empty). paragraph 인스턴스 / id 가 두 PermanentPage
+     *    에 동시에 등장하면 위반.
+     * 4. **I-D6 보강** — newPermanentPage 의 신규 PageId 가 staged Document 안 다른 PageId 와
+     *    충돌 없음 (DocumentValidator 가 검증하지만 Split-specific 명시).
+     *
+     * # throw
+     *
+     * 검증 실패 시 [DomainInvariantViolation] throw. 호출자 ([split]) 가
+     * [SplitFailureException] 으로 변환.
+     *
+     * # DI8 정합
+     *
+     * DocumentValidator 호출은 staged Document commit 시점만 수행 (cascading reflow 중간 호출
+     * 없음). 본 helper 는 [split] 의 Step 8 에서 단 한 번 호출됨.
+     *
+     * @param stagedDocument 검증 대상 staged Document (Step 7 빌드 결과)
+     * @param originalPermanentPageId 분할 후 originalPermanentPage 의 PageId
+     * @param newPermanentPageId 분할 후 newPermanentPage 의 PageId
+     * @throws DomainInvariantViolation invariant 위반 시 (DocumentValidator 또는 자체 검증)
+     */
+    private fun validateSplitInvariants(
+        stagedDocument: Document,
+        originalPermanentPageId: PageId,
+        newPermanentPageId: PageId
+    ) {
+        // 1. DocumentValidator 통합 검증 (DI8 정합 — atomic transaction commit 시점 OK)
+        DocumentValidator.validate(stagedDocument)
+
+        // 2. originalPermanent / newPermanent 존재 검증
+        val originalPermanentPage = stagedDocument.pages.firstOrNull { it.id == originalPermanentPageId }
+            ?: throw DomainInvariantViolation(
+                message = "Split invariant violation: originalPermanentPage id=" +
+                    "${originalPermanentPageId.raw} not found in staged Document.pages",
+                invariantId = "I-FP5"
+            )
+        if (originalPermanentPage !is PermanentPage) {
+            throw DomainInvariantViolation(
+                message = "Split invariant violation: originalPermanentPage id=" +
+                    "${originalPermanentPageId.raw} is not PermanentPage in staged Document " +
+                    "(actual type=${originalPermanentPage::class.simpleName})",
+                invariantId = "I-FP5"
+            )
+        }
+        val newPermanentPage = stagedDocument.pages.firstOrNull { it.id == newPermanentPageId }
+            ?: throw DomainInvariantViolation(
+                message = "Split invariant violation: newPermanentPage id=" +
+                    "${newPermanentPageId.raw} not found in staged Document.pages",
+                invariantId = "I-FP5"
+            )
+        if (newPermanentPage !is PermanentPage) {
+            throw DomainInvariantViolation(
+                message = "Split invariant violation: newPermanentPage id=" +
+                    "${newPermanentPageId.raw} is not PermanentPage in staged Document " +
+                    "(actual type=${newPermanentPage::class.simpleName})",
+                invariantId = "I-FP5"
+            )
+        }
+
+        // 3. I-FP5 (PermanentPage 흐름 격리) — 두 PermanentPage 의 paragraph ids disjoint
+        val originalParaIds = originalPermanentPage.flow.paragraphs.map { it.id }.toSet()
+        val newParaIds = newPermanentPage.flow.paragraphs.map { it.id }.toSet()
+        val intersect = originalParaIds intersect newParaIds
+        if (intersect.isNotEmpty()) {
+            throw DomainInvariantViolation(
+                message = "I-FP5 violation: originalPermanentPage and newPermanentPage share " +
+                    "paragraph ids ${intersect.map { it.raw }} (PermanentPage flow isolation violated)",
+                invariantId = "I-FP5"
+            )
+        }
+
+        // 4. I-D6 보강 — newPermanentPage 의 PageId 가 originalPermanentPage 와 다름 (자명 만족,
+        //    명시 검증으로 atomic 의도 명확화). DocumentValidator 가 다른 모든 page 와의 충돌도 검증.
+        if (newPermanentPageId == originalPermanentPageId) {
+            throw DomainInvariantViolation(
+                message = "I-D6 violation: newPermanentPage id=${newPermanentPageId.raw} " +
+                    "must differ from originalPermanentPage id (Split must allocate new PageId)",
+                invariantId = "I-D6"
+            )
+        }
+    }
+
+    // ===== DOCUNOTE-154 Stage 2 — Merge atomic 6-step (책임 G — spec §9) =====
+
+    /**
+     * spec v0.3 §9.3 + Planning §3.3 — 인접한 두 PermanentPage 를 한 PermanentPage 로 합치는
+     * **6-step atomic transaction**.
+     *
+     * # 책임 (책임 G)
+     *
+     * 사용자 명시 액션 (페이지 사이 "합치기" 버튼) 으로 호출되는 페이지 합치기. 두 인접
+     * PermanentPage 를 결합한다:
+     *   - **anchorPermanentPage** (= 결합 후 잔존, PageId / pageSettings 보존):
+     *     paragraphs / overlays / ephemeralPageIds 가 anchor + merged 결합으로 갱신.
+     *   - **mergedPermanentPage** (= 결합 후 제거): paragraphs / overlays / ephemeralPageIds
+     *     가 anchor 측으로 흡수되며, [Document.pages] 에서 제거.
+     *
+     * 자식 EphemeralPage chain 은 anchor 의 자식 chain 끝에 merged 의 자식 chain 이 순서
+     * 보존하여 append. overlays 는 merged 의 overlays 가 anchor 좌표계로 평행 이동되어 결합
+     * (Stage 0 산출 [com.starpiece.docunote.domain.document.model.PageElement.translatedY] — D6).
+     *
+     * # 6-step atomic transaction (Planning §3.3.2, D1 — staged Document commit-or-throw)
+     *
+     * 1. **Step 1** — `deltaY` (cumulative content height, Long) 산출. anchor 의 paragraphs 가
+     *    차지하는 전체 vertical extent (anchor 자체 + 자식 chain). [computeCumulativeContentHeight]
+     *    가 Tier 3 캐시 ([PageBoundaryCache]) 의 `paragraphTopOffsets` / `lastFitParaIndex` /
+     *    `lastFitCharInPara` 활용 — UDQ-1 정합 (spec §9.4 자식 contentArea 누적).
+     * 2. **Step 2** — paragraph 결합:
+     *      - `mergedParagraphs = anchorPermanentPage.flow.paragraphs + mergedPermanentPage.flow.paragraphs`
+     * 3. **Step 3** — ephemeralPageIds 결합 (merged 의 자식들이 anchor 자식 chain 끝에 append):
+     *      - `mergedEphemeralPageIds = anchorPermanentPage.ephemeralPageIds + mergedPermanentPage.ephemeralPageIds`
+     * 4. **Step 4** — overlays 결합 (merged 의 overlays 를 anchor 좌표계로 평행 이동):
+     *      - `translatedMergedOverlays = mergedPermanentPage.overlays.map { it.translatedY(deltaY) }`
+     *      - `combinedOverlays = anchorPermanentPage.overlays + translatedMergedOverlays`
+     * 5. **Step 5** — `combinedAnchor` 인스턴스 생성 (D11 — anchor.pageSettings 우선, instance
+     *    share 안전 — anchor 인스턴스 자체가 staged 안에서 교체되므로 pageSettings 의 share 는
+     *    문제 없음).
+     * 6. **Step 6** — Document.pages 갱신:
+     *      - anchor 위치 → combinedAnchor 로 교체
+     *      - merged 인스턴스 제거 (merged 의 자식 EphemeralPage 들은 Document.pages 안에서
+     *        merged 직후 위치에 그대로 잔존 — combinedAnchor.ephemeralPageIds 에 등록되어 있어
+     *        자연 합류, I-D4 정합)
+     *      - **R3 / UDQ-2 surgical fix** — merged 의 자식 EphemeralPage 들의 `pageSettings` 를
+     *        anchor.pageSettings 사본으로 즉시 교체 (I-EP2 staged validation 통과 보장). 자식
+     *        flowRange 는 그대로 보존 — cascading reflow (Step 9) 의 Auto-Disposal/Auto-Creation
+     *        이 layout 차이를 자동 흡수.
+     * 7. **Step 7** ~ **Step 8** — 검증 ([validateMergeInvariants]):
+     *      - DocumentValidator.validate (D9 — staged build 후 단일 호출, I-D / I-PP / I-EP /
+     *        I-TF4 / I-FP1 자동 흡수)
+     *      - Merge-specific 자체 검증 (combinedAnchor 존재 / merged 제거)
+     * 8. **Step 9** — `cascading reflow` (`applyTextFlowChange(staged, setOf(combinedAnchor.id))` —
+     *    D5 정합). combinedAnchor 의 paragraph 가 늘어났으므로 Auto-Creation/Auto-Disposal 로
+     *    자식 chain 재산출 — merged 의 PageSettings 차이 (R3) 가 자동 흡수 (UDQ-2 옵션 A 정합).
+     *
+     * # atomic 보장 (D1 — staged commit-or-throw)
+     *
+     * - **부분 적용 차단**: Step 1 ~ 6 의 staged Document 빌드는 함수 local 변수 (`stagedDocument`)
+     *   에서만 일어나며, 외부 [document] 인스턴스에는 영향 0.
+     * - **검증 실패 시 throw**: Step 7 ~ 8 의 검증이 실패하면 [MergeFailureException] throw —
+     *   호출자는 staged Document 를 받지 못하고, 외부 [document] 는 그대로 보존됨 (rollback action 불필요).
+     * - **Document.beginTransaction 미도입**: D1 결정에 따라 별도의 transaction 추상 미도입 —
+     *   staged commit-or-throw 패턴으로 atomic 의도 충족.
+     *
+     * # PageSettings 우선 정책 (D11 / spec §9.5)
+     *
+     * - **combinedAnchor.pageSettings**: anchorPermanentPage.pageSettings 인스턴스 그대로 보존
+     *   (변경 0). 사용자 의도 — "anchor 에 merged 의 흐름을 합친다" — 와 정합.
+     * - **mergedPermanentPage.pageSettings**: 합치기 결과에서 유실 (PageSettings 보존 0).
+     * - **merged 의 자식 EphemeralPage pageSettings**: Step 6 에서 anchor.pageSettings 사본으로
+     *   교체 (I-EP2 staged validation 통과 보장, R3 / UDQ-2 surgical fix). cascading reflow 가
+     *   자식 chain 자체를 재산출하므로 자식 인스턴스의 pageSettings 교체는 일시적 — 최종 자식
+     *   chain 은 Auto-Creation 이 anchor.pageSettings 사본으로 새로 생성 (I-EP2 자연 만족).
+     *
+     * # cascading reflow (D5 / spec §9.6)
+     *
+     * combinedAnchor 만 reflow 대상 — `applyTextFlowChange(staged, setOf(combinedAnchor.id))`.
+     * I-FP5 (PermanentPage 흐름 격리) 에 의해 다른 PermanentPage 영향 0. cascading reflow 가
+     * 처리하는 것:
+     *   - anchor 자체의 contentArea 안에 fit 되지 않는 paragraph 가 자식 EphemeralPage 로 이동
+     *     (Auto-Creation §4)
+     *   - 기존 anchor / merged 의 자식 EphemeralPage 들 중 빈 char range 로 수렴한 것은 제거
+     *     (Auto-Disposal §5)
+     *   - 필요 시 새 자식 EphemeralPage 가 추가 생성
+     *
+     * # 도메인 명명 정합 (cosmetic 정정 합의)
+     *
+     * 본 구현은 도메인 명명 강제 — 약식 변수명 (`Pa` / `Pb` / `mergedPa`) 사용 0:
+     *   - `anchorPermanentPage` (결합 후 잔존, PageId / pageSettings 보존)
+     *   - `mergedPermanentPage` (결합 후 제거)
+     *   - `combinedAnchor` (Step 5 결과 PermanentPage 인스턴스)
+     *   - `mergedParagraphs` / `mergedEphemeralPageIds` / `translatedMergedOverlays` /
+     *     `combinedOverlays` / `deltaY`
+     *
+     * # Pre-condition / 실패 케이스 (MergeFailureException throw)
+     *
+     * | 검증 | 실패 message |
+     * |------|--------------|
+     * | [anchorPermanentPageId] 가 Document 안에 없음 | "anchor PageId=... not found" |
+     * | [anchorPermanentPageId] 가 PermanentPage 가 아님 | "anchor PageId=... is not PermanentPage (actual=...)" |
+     * | [mergedPermanentPageId] 가 Document 안에 없음 | "merged PageId=... not found" |
+     * | [mergedPermanentPageId] 가 PermanentPage 가 아님 | "merged PageId=... is not PermanentPage (actual=...)" |
+     * | anchor 와 merged 가 동일 PageId | "anchor and merged are the same PageId=..." |
+     * | anchor 와 merged 가 인접 아님 | "anchor and merged are not adjacent ..." |
+     * | Step 1 cumulative height 산출 실패 | "computeCumulativeContentHeight failed: ..." |
+     * | Step 7 ~ 8 staged validation 실패 (DocumentValidator 또는 Merge-specific) | "Merge failed at staged validation: ..." |
+     *
+     * # 호출자 책임 분리 (R7 정합)
+     *
+     * cursor 이동 (합치기 후 cursor 의 paragraph / charOffset 보존) 은 Editor (DOCUNOTE-156)
+     * 영역. LayoutEngine.merge 자체는 cursor 위치 변경하지 않음 — 단순히 결합된 staged
+     * Document 만 반환.
+     *
+     * @param document 입력 Document (불변, 외부 인스턴스 영향 0)
+     * @param anchorPermanentPageId 결합 후 잔존하는 anchor PermanentPage 의 PageId
+     * @param mergedPermanentPageId 결합 후 제거되는 merged PermanentPage 의 PageId
+     * @return atomic 성공 후 cascading reflow 까지 적용된 새 Document (immutable copy-on-write)
+     * @throws MergeFailureException Pre-condition 위반 / staged build 실패 / staged validation 실패 시
+     */
+    @Throws(MergeFailureException::class)
+    override fun merge(
+        document: Document,
+        anchorPermanentPageId: PageId,
+        mergedPermanentPageId: PageId
+    ): Document {
+        // === Pre-condition 검증 (D3 — MergeFailureException throw) ===
+        val anchorPermanentPageRaw = document.pages.firstOrNull { it.id == anchorPermanentPageId }
+            ?: throw MergeFailureException(
+                "Merge failed at pre-condition: anchor PageId=${anchorPermanentPageId.raw} not found in Document"
+            )
+        if (anchorPermanentPageRaw !is PermanentPage) {
+            throw MergeFailureException(
+                "Merge failed at pre-condition: anchor PageId=${anchorPermanentPageId.raw} " +
+                    "is not PermanentPage (actual type=${anchorPermanentPageRaw::class.simpleName})"
+            )
+        }
+        val anchorPermanentPage: PermanentPage = anchorPermanentPageRaw
+
+        val mergedPermanentPageRaw = document.pages.firstOrNull { it.id == mergedPermanentPageId }
+            ?: throw MergeFailureException(
+                "Merge failed at pre-condition: merged PageId=${mergedPermanentPageId.raw} not found in Document"
+            )
+        if (mergedPermanentPageRaw !is PermanentPage) {
+            throw MergeFailureException(
+                "Merge failed at pre-condition: merged PageId=${mergedPermanentPageId.raw} " +
+                    "is not PermanentPage (actual type=${mergedPermanentPageRaw::class.simpleName})"
+            )
+        }
+        val mergedPermanentPage: PermanentPage = mergedPermanentPageRaw
+
+        if (anchorPermanentPageId == mergedPermanentPageId) {
+            throw MergeFailureException(
+                "Merge failed at pre-condition: anchor and merged are the same PageId=" +
+                    "${anchorPermanentPageId.raw} (Merge requires two distinct PermanentPages)"
+            )
+        }
+
+        if (!isAdjacent(document, anchorPermanentPage, mergedPermanentPage)) {
+            throw MergeFailureException(
+                "Merge failed at pre-condition: anchor PageId=${anchorPermanentPageId.raw} " +
+                    "and merged PageId=${mergedPermanentPageId.raw} are not adjacent " +
+                    "(another PermanentPage exists between them in Document.pages, or " +
+                    "merged does not follow anchor's child chain). Adjacency required by spec §9.2."
+            )
+        }
+
+        // === Step 1 ~ 6: staged Document 빌드 (D1 — try-catch 자동 폐기) ===
+        // combinedAnchor 는 검증 + cascading reflow 단계에서도 참조.
+        val combinedAnchorPersistent: PermanentPage
+        val stagedDocument: Document = try {
+            // Step 1: deltaY 산출 (UDQ-1 — Tier 3 cache 활용 정밀 산출, spec §9.4)
+            val deltaY: Long = computeCumulativeContentHeight(document, anchorPermanentPage)
+
+            // Step 2: paragraph 결합 (anchor.paragraphs + merged.paragraphs)
+            val mergedParagraphs: List<Paragraph> =
+                anchorPermanentPage.flow.paragraphs + mergedPermanentPage.flow.paragraphs
+
+            // Step 3: ephemeralPageIds 결합 (anchor.children + merged.children, 순서 보존)
+            val mergedEphemeralPageIds: List<PageId> =
+                anchorPermanentPage.ephemeralPageIds + mergedPermanentPage.ephemeralPageIds
+
+            // Step 4: overlay 평행 이동 + 결합 (D6 — Stage 0 산출 PageElement.translatedY 활용)
+            val translatedMergedOverlays: List<PageElement> =
+                mergedPermanentPage.overlays.map { overlay -> overlay.translatedY(deltaY) }
+            val combinedOverlays: List<PageElement> =
+                anchorPermanentPage.overlays + translatedMergedOverlays
+
+            // Step 5: combinedAnchor 명시 생성자 (D11 — anchor.pageSettings 우선, PageId 보존)
+            val combinedAnchor = PermanentPage(
+                id = anchorPermanentPage.id,                          // PageId 보존 (D11)
+                pageSettings = anchorPermanentPage.pageSettings,      // D11 — anchor 우선 (instance share 안전)
+                overlays = combinedOverlays,
+                flow = TextFlow(mergedParagraphs),
+                ephemeralPageIds = mergedEphemeralPageIds
+            )
+            combinedAnchorPersistent = combinedAnchor
+
+            // Step 6: Document.pages 갱신 + R3 / UDQ-2 surgical fix
+            //   - anchor 위치 → combinedAnchor 로 교체
+            //   - merged 인스턴스 제거 (merged.id 위치 skip)
+            //   - merged 의 자식 EphemeralPage 들은 그대로 잔존 (Document.pages 안 위치 보존,
+            //     I-D4 만족 — combinedAnchor.ephemeralPageIds 가 anchor.children + merged.children
+            //     순서로 등록되어 자연 합류)
+            //   - **R3 surgical fix**: merged 의 자식 EphemeralPage 들의 pageSettings 를
+            //     anchor.pageSettings 사본으로 교체. 이 교체로 staged validation (I-EP2) 통과
+            //     보장. cascading reflow 의 Auto-Creation 이 자식 chain 자체를 재산출하므로
+            //     본 surgical fix 는 일시적 — 최종 결과는 anchor.pageSettings 사본 자식 chain.
+            val mergedChildIdSet: Set<PageId> = mergedPermanentPage.ephemeralPageIds.toSet()
+            val anchorPageSettings = anchorPermanentPage.pageSettings
+            val stagedPages: List<Page> = buildList(document.pages.size) {
+                for (page in document.pages) {
+                    when {
+                        page.id == anchorPermanentPage.id -> add(combinedAnchor)
+                        page.id == mergedPermanentPage.id -> Unit                  // merged 인스턴스 제거
+                        page.id in mergedChildIdSet && page is EphemeralPage -> {
+                            // R3 / UDQ-2 surgical fix — merged 자식의 pageSettings 만 교체
+                            // (flowRange / overlays / id 보존 — cascading reflow 가 layout 재산출).
+                            add(
+                                EphemeralPage(
+                                    id = page.id,
+                                    pageSettings = anchorPageSettings.copy(),       // D9 — deep copy
+                                    overlays = page.overlays,                       // I-EP1 자체 보존 (빈 list)
+                                    flowRange = page.flowRange
+                                )
+                            )
+                        }
+                        else -> add(page)
+                    }
+                }
+            }
+
+            Document(
+                id = document.id,
+                pages = stagedPages,
+                metadata = document.metadata
+            )
+        } catch (e: MergeFailureException) {
+            throw e
+        } catch (e: DomainInvariantViolation) {
+            // staged build 중 entity init 단계의 invariant 위반 (예: PermanentPage / TextFlow /
+            // EphemeralPage init 의 자체 invariant) — atomic transaction 의 부분 적용은 staged
+            // local 만이므로 외부 document 영향 0. cause exception 첨부.
+            throw MergeFailureException(
+                "Merge failed at staged build (entity invariant violation): ${e.message}",
+                cause = e
+            )
+        } catch (e: Exception) {
+            // 기타 예외 (IllegalStateException 등 — computeCumulativeContentHeight internal 검증 포함)
+            throw MergeFailureException(
+                "Merge failed at staged build: ${e.message}",
+                cause = e
+            )
+        }
+
+        // === Step 7 ~ 8: staged Document 검증 (DocumentValidator + Merge-specific) ===
+        try {
+            validateMergeInvariants(
+                stagedDocument = stagedDocument,
+                combinedAnchorId = combinedAnchorPersistent.id,
+                removedMergedId = mergedPermanentPage.id
+            )
+        } catch (e: DomainInvariantViolation) {
+            throw MergeFailureException(
+                "Merge failed at staged validation: ${e.message}",
+                cause = e
+            )
+        }
+
+        // === Step 9: cascading reflow (D5 — combinedAnchor 만, UDQ-2 자동 흡수) ===
+        // combinedAnchor 의 paragraph 가 늘어났으므로:
+        // - Auto-Creation: anchor 자체 contentArea 초과분이 자식 chain 으로 자연 분배
+        // - Auto-Disposal: 빈 char range 로 수렴한 자식 (anchor 또는 merged 측) 제거
+        // - merged 의 PageSettings 차이 (R3) 는 자동 흡수 (자식 chain 자체가 anchor.pageSettings
+        //   사본으로 재산출 — Auto-Creation 안 newE.pageSettings = page.pageSettings.copy()).
+        // I-FP5 (PermanentPage 흐름 격리) 에 의해 다른 PermanentPage 영향 0.
+        return applyTextFlowChange(
+            document = stagedDocument,
+            changedPermanentPageIds = setOf(combinedAnchorPersistent.id)
+        )
+    }
+
+    /**
+     * Planning §3.3.3 + spec §9.2 — Merge Pre-condition 의 인접성 검증 helper.
+     *
+     * # 책임
+     *
+     * [Document.pages] 안에서 [anchorPermanentPage] 의 자식 EphemeralPage chain 직후에
+     * [mergedPermanentPage] 가 위치하는지 검증. spec §9.2 의 "anchor 와 merged 가 인접" 정의:
+     *   - anchor 의 자식이 없으면 → anchor 직후 merged
+     *   - anchor 의 자식이 있으면 → anchor 의 마지막 자식 EphemeralPage 직후 merged
+     *
+     * I-D4 (EphemeralPage 등장 순서 = parent.ephemeralPageIds 순서) 정합 — anchor 의 자식 chain
+     * 은 anchor 직후에 연속 배치 (anchor.ephemeralPageIds 순서) 보장.
+     *
+     * # 알고리즘
+     *
+     * 1. [anchorPermanentPage] 의 [Document.pages] 안 인덱스 검색 (`anchorIdx`)
+     * 2. anchor 직후의 EphemeralPage 들을 skip (anchor 의 자식 chain — I-D4 정합)
+     * 3. skip 직후 page 가 [mergedPermanentPage] 인지 검증
+     *
+     * # 시간 복잡도
+     *
+     * O(P + |anchor.children|) where P = Document.pages.size. 일반 문서에서 P 는 작은 수
+     * (수십 ~ 수백), anchor.children 도 작은 수 — 별도 캐시 불필요.
+     *
+     * # I-PP4 정합
+     *
+     * I-PP4 (자식 viewport 정렬) 가 자식 chain 의 인접 결합을 보장 — 본 helper 는 자식이 anchor
+     * 직후에 연속 배치되어 있다는 invariant 를 활용. DocumentValidator 가 사전 보장.
+     *
+     * @param document 검색 대상 Document
+     * @param anchorPermanentPage anchor PermanentPage (Document.pages 안에 존재 가정)
+     * @param mergedPermanentPage merged PermanentPage (Document.pages 안에 존재 가정)
+     * @return true 이면 anchor 의 자식 chain 직후에 merged 가 위치 (인접) — Merge 가능
+     */
+    private fun isAdjacent(
+        document: Document,
+        anchorPermanentPage: PermanentPage,
+        mergedPermanentPage: PermanentPage
+    ): Boolean {
+        val pages = document.pages
+        val anchorIdx = pages.indexOfFirst { it.id == anchorPermanentPage.id }
+        if (anchorIdx < 0) return false
+
+        // anchor 직후의 EphemeralPage 들 (anchor 의 자식 chain) 을 skip 후 첫 page 검사.
+        // I-D4 정합 — 자식 chain 은 anchor 직후에 anchor.ephemeralPageIds 순서로 연속 배치.
+        var idx = anchorIdx + 1
+        while (idx < pages.size && pages[idx] is EphemeralPage) {
+            idx++
+        }
+        return idx < pages.size && pages[idx].id == mergedPermanentPage.id
+    }
+
+    /**
+     * Planning §3.3.4 + spec §9.4 — Merge Step 1 의 cumulative content height 산출 helper.
+     *
+     * # 책임 (UDQ-1)
+     *
+     * [anchorPermanentPage] 의 paragraphs 가 차지하는 전체 vertical extent (Page-local EMU,
+     * Page 좌상단 (0, 0) 기준) 를 산출. 이 값이 Step 4 의 overlay 평행 이동 거리 (`deltaY`) —
+     * merged 좌표계의 (0, 0) 이 anchor 좌표계의 (0, deltaY) 가 됨.
+     *
+     * # 산출 공식 (spec §9.4 — paragraph 통째 fit + paragraph 한 페이지 초과 두 케이스)
+     *
+     * **Case A — anchor 자체로 모든 paragraph fit** (`lastFitParaIndex == flow.paragraphs.size`):
+     *   - anchor.children 0 개 — `deltaY = anchorContentArea.bottom` 단순 산출
+     *     (= anchor 의 페이지 하단 — pageSize.heightEmu 사용)
+     *
+     * **Case B — anchor + 자식 chain 분배** (`lastFitParaIndex < flow.paragraphs.size`):
+     *   - anchor 자체의 contentArea 의 height 까지 사용 +
+     *   - 각 자식 EphemeralPage 의 pageSize.heightEmu 누적 (자식 chain 끝까지 paragraphs 분배)
+     *   - 단순 공식: `deltaY = anchor.pageSize.heightEmu + sum(child.pageSize.heightEmu)`
+     *     (페이지 단위 누적 — 한 페이지가 끝나는 지점 = 다음 페이지 (0, 0))
+     *
+     * # 단순화 사유 (UDQ-1 — paragraph 한 페이지 초과 케이스)
+     *
+     * spec §9.4 의사코드는 anchor 의 contentArea 안 마지막 paragraph 의 bottom Y + 자식 chain
+     * 의 contentArea height 누적 패턴이지만, 본 구현은 더 robust 한 **페이지 단위 누적**:
+     *   - merged 의 (0, 0) 은 merged 의 페이지 좌상단 — anchor 좌표계에서는 anchor 의 페이지
+     *     끝 (= anchor.pageSize.heightEmu) + anchor 의 자식 chain 의 페이지 끝 누적
+     *   - 자식 EphemeralPage 의 pageSize.heightEmu 는 anchor.pageSettings.pageSize.heightEmu
+     *     사본 (I-EP2) 과 동일 — anchor 의 자식 chain 은 모두 anchor.pageSize 와 동일.
+     *
+     * # Tier 3 캐시 활용 (책임 K)
+     *
+     * 본 helper 는 자식 chain 검색 시 [Document.pages] 직접 조회 — Tier 3 캐시 ([boundaryMetricCache])
+     * 는 hit / miss 무관 (자식 EphemeralPage 의 pageSize 만 필요). cascading reflow 직후 시점
+     * (사용자 액션 종료 직전) 에 호출되므로 자식 chain 의 invariant (I-EP2 — pageSettings 부모
+     * 사본) 가 만족 가정. 위반 시 [IllegalStateException] throw (호출자가 [MergeFailureException]
+     * 으로 변환).
+     *
+     * # 빈 anchor 처리
+     *
+     * `anchor.flow.paragraphs.isEmpty()` 인 경우 — `deltaY = 0` 반환 (merged 의 (0, 0) 이
+     * anchor 의 (0, 0) 과 동일). 일반 정상 케이스는 anchor 가 최소 1 paragraph 보유 (I-TF2).
+     *
+     * @param document 입력 Document (자식 EphemeralPage 검색용)
+     * @param anchorPermanentPage anchor PermanentPage (cumulative height 산출 대상)
+     * @return cumulative content height (Long, Page-local EMU, anchor 좌상단 기준)
+     * @throws IllegalStateException 자식 chain 의 EphemeralPage 가 Document.pages 안에 없거나
+     *                                 EphemeralPage 가 아닌 경우 (호출자 [merge] 가 catch)
+     */
+    private fun computeCumulativeContentHeight(
+        document: Document,
+        anchorPermanentPage: PermanentPage
+    ): Long {
+        // Case: 빈 paragraphs — deltaY = 0 (정상 케이스 아니지만 방어적 처리)
+        if (anchorPermanentPage.flow.paragraphs.isEmpty()) {
+            return 0L
+        }
+
+        // anchor 자체의 페이지 height (Page-local EMU, Page 좌상단 = (0, 0) 기준 끝)
+        var deltaY: Long = anchorPermanentPage.pageSettings.pageSize.heightEmu
+
+        // 자식 EphemeralPage chain 의 pageSize.heightEmu 누적 (UDQ-1 — 페이지 단위 누적)
+        // I-EP2 정합 — 자식의 pageSize 는 anchor.pageSize 사본과 동일.
+        for (childId in anchorPermanentPage.ephemeralPageIds) {
+            val childPage = document.pages.firstOrNull { it.id == childId }
+                ?: throw IllegalStateException(
+                    "Internal: child PageId=${childId.raw} listed in anchor.ephemeralPageIds " +
+                        "but not found in Document.pages (computeCumulativeContentHeight)"
+                )
+            val childEphemeral = childPage as? EphemeralPage
+                ?: throw IllegalStateException(
+                    "Internal: child Page id=${childId.raw} listed in anchor.ephemeralPageIds " +
+                        "but actual type=${childPage::class.simpleName} (expected EphemeralPage, " +
+                        "computeCumulativeContentHeight)"
+                )
+            deltaY += childEphemeral.pageSettings.pageSize.heightEmu
+        }
+
+        return deltaY
+    }
+
+    /**
+     * Planning §3.3.5 + spec §9.7 — Merge atomic transaction 의 staged Document 검증.
+     *
+     * # 책임
+     *
+     * Merge 6-step 의 Step 7 ~ 8 영역 — staged Document 의 invariant 검증. spec §9.7 의 검증 표
+     * 5 항목 중:
+     * - **5 항목** (I-D2 / I-D3 / I-D4 / I-PP3 / I-PP4 / I-EP2 / I-FP5) → [DocumentValidator.validate]
+     *   단일 위임. DocumentValidator 가 모든 관계 invariant 통합 검증.
+     * - **2 항목 (Merge-specific)** — 본 helper 자체 검증:
+     *   1. combinedAnchor 가 staged Document 안에 PermanentPage 로 존재 (I-PP3 / I-PP1)
+     *   2. mergedPermanentPage 가 staged Document 에서 제거됨 (Merge atomic 결과 명시)
+     *
+     * # 검증 항목
+     *
+     * 1. **DocumentValidator.validate(stagedDocument)** — 모든 관계 invariant 통합 검증.
+     *    R3 / UDQ-2 surgical fix (merged 자식의 pageSettings 교체) 후 호출 — I-EP2 자연 통과.
+     * 2. **combinedAnchor 존재 검증** — [combinedAnchorId] (= anchor.id) 가 staged Document
+     *    안에 PermanentPage 인스턴스로 존재 (Step 5 ~ 6 의 atomic 빌드 결과 검증).
+     * 3. **merged 인스턴스 제거 검증** — [removedMergedId] 가 staged Document.pages 에서 제거됨
+     *    (Step 6 의 merged 인스턴스 skip 정상 적용 검증).
+     *
+     * # throw
+     *
+     * 검증 실패 시 [DomainInvariantViolation] throw. 호출자 ([merge]) 가
+     * [MergeFailureException] 으로 변환.
+     *
+     * # DI8 정합
+     *
+     * DocumentValidator 호출은 staged Document commit 시점만 수행 (cascading reflow 중간 호출
+     * 없음). 본 helper 는 [merge] 의 Step 7 ~ 8 에서 단 한 번 호출됨.
+     *
+     * @param stagedDocument 검증 대상 staged Document (Step 6 빌드 결과)
+     * @param combinedAnchorId combinedAnchor 의 PageId (= anchorPermanentPage.id)
+     * @param removedMergedId 제거된 merged 의 PageId (= mergedPermanentPage.id)
+     * @throws DomainInvariantViolation invariant 위반 시 (DocumentValidator 또는 자체 검증)
+     */
+    private fun validateMergeInvariants(
+        stagedDocument: Document,
+        combinedAnchorId: PageId,
+        removedMergedId: PageId
+    ) {
+        // 1. DocumentValidator 통합 검증 (DI8 정합 — atomic transaction commit 시점 OK)
+        DocumentValidator.validate(stagedDocument)
+
+        // 2. combinedAnchor 존재 검증 — staged Document 안에 PermanentPage 로 존재
+        val combinedAnchor = stagedDocument.pages.firstOrNull { it.id == combinedAnchorId }
+            ?: throw DomainInvariantViolation(
+                message = "Merge invariant violation: combinedAnchor id=${combinedAnchorId.raw} " +
+                    "not found in staged Document.pages",
+                invariantId = "I-PP3"
+            )
+        if (combinedAnchor !is PermanentPage) {
+            throw DomainInvariantViolation(
+                message = "Merge invariant violation: combinedAnchor id=${combinedAnchorId.raw} " +
+                    "is not PermanentPage in staged Document " +
+                    "(actual type=${combinedAnchor::class.simpleName})",
+                invariantId = "I-PP3"
+            )
+        }
+
+        // 3. merged 인스턴스 제거 검증 — staged Document.pages 에서 제거됨
+        if (stagedDocument.pages.any { it.id == removedMergedId }) {
+            throw DomainInvariantViolation(
+                message = "Merge invariant violation: merged id=${removedMergedId.raw} " +
+                    "still exists in staged Document.pages (Step 6 removal not applied)",
+                invariantId = "I-PP3"
             )
         }
     }
