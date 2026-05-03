@@ -351,6 +351,103 @@ internal object EditorEngineFixtures {
     }
 
     // =============================================================
+    // §8.1 / §4.1 변형 — InsertNewPageAfter / InsertParagraphBreak 시나리오 (Stage 6)
+    // =============================================================
+
+    /**
+     * Stage 6 — InsertNewPageAfter (anchor PermanentPage + 자식 EphemeralPage N 개) 시나리오.
+     *
+     * # 시나리오
+     *
+     * - parent PermanentPage : paragraphs = ["First", "Second"], 자식 EphemeralPage N 개
+     *   (각 viewport flowRange 는 [0, 0, 1, 0) — 단순화).
+     * - 자식 EphemeralPage 들은 [PermanentPage.ephemeralPageIds] 에 sequence 순서로 등록되며
+     *   Document.pages 안에서도 parent 직후에 같은 순서로 연속 배치 (I-D4 정합).
+     *
+     * # 검증 영역
+     *
+     * - InsertNewPageAfter 시 anchor 가 parent PermanentPage 인 경우 자식 chain 직후 (parent
+     *   index + 1 + childCount) 위치에 새 PermanentPage 가 삽입되는지 검증.
+     * - InsertNewPageAfter 시 anchor 가 EphemeralPage child 인 경우에도 parent owner 의
+     *   chain 직후 위치 (parent index + 1 + childCount) 에 삽입되는지 검증.
+     *
+     * @param ephemeralChildCount 자식 [EphemeralPage] 개수 (0 이면 자식 없음).
+     */
+    fun parentWithEphemeralChildrenScenario(
+        ephemeralChildCount: Int
+    ): ParentWithEphemeralChildrenScenario {
+        require(ephemeralChildCount >= 0) {
+            "ephemeralChildCount must be non-negative, was $ephemeralChildCount"
+        }
+        val parentPermanentPageId = PageId.generate()
+        val ephemeralChildIds = List(ephemeralChildCount) { PageId.generate() }
+        val paragraph0Id = ParagraphId.generate()
+        val paragraph1Id = ParagraphId.generate()
+        val run0Id = RunId.generate()
+        val run1Id = RunId.generate()
+
+        val paragraph0 = Paragraph(
+            id = paragraph0Id,
+            format = ParagraphFormat(),
+            runs = listOf(Run(id = run0Id, text = "First", format = TextFormat()))
+        )
+        val paragraph1 = Paragraph(
+            id = paragraph1Id,
+            format = ParagraphFormat(),
+            runs = listOf(Run(id = run1Id, text = "Second", format = TextFormat()))
+        )
+        val parentPermanentPage = PermanentPage(
+            id = parentPermanentPageId,
+            pageSettings = defaultPageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = listOf(paragraph0, paragraph1)),
+            ephemeralPageIds = ephemeralChildIds
+        )
+        val ephemeralChildren = ephemeralChildIds.map { ephemeralPageId ->
+            EphemeralPage(
+                id = ephemeralPageId,
+                pageSettings = defaultPageSettings(),
+                overlays = emptyList(),
+                flowRange = FlowRange(
+                    startParaIndex = 0, startCharInPara = 0,
+                    endParaIndex = 1, endCharInPara = 0
+                )
+            )
+        }
+        val orderedPages: List<Page> = listOf(parentPermanentPage) + ephemeralChildren
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = orderedPages,
+            metadata = null
+        )
+        return ParentWithEphemeralChildrenScenario(
+            document = document,
+            parentPermanentPageId = parentPermanentPageId,
+            ephemeralChildIds = ephemeralChildIds,
+            paragraphIds = listOf(paragraph0Id, paragraph1Id),
+            runIds = listOf(run0Id, run1Id)
+        )
+    }
+
+    /**
+     * Stage 6 — InsertParagraphBreak 시나리오 (단일 paragraph + 다중 Run, 각 Run 의 text 명시).
+     *
+     * # 시나리오
+     *
+     * - 단일 PermanentPage + 단일 paragraph + 다중 Run.
+     * - Run 경계 / Run 중간 split 케이스 모두 커버 가능.
+     *
+     * # 활용
+     *
+     * 본 fixture 는 [singleParagraphMultiRunDocument] 의 alias 로 동작합니다 — 가독성을 위해
+     * Stage 6 의 split 시나리오 명명을 별도 노출.
+     *
+     * @param runs Run 의 (text, format) pair list — 등장 순서로 paragraph 의 runs 가 됨.
+     */
+    fun multiRunParagraphForSplit(runs: List<Pair<String, TextFormat>>): DocumentBuilderResult =
+        singleParagraphMultiRunDocument(runs)
+
+    // =============================================================
     // §5 — overlay element factory (Stroke / Shape / Image — 3 종 동일 path)
     // =============================================================
 
@@ -431,6 +528,23 @@ internal data class EphemeralPageScenario(
     val document: Document,
     val parentPermanentPageId: PageId,
     val ephemeralPageId: PageId,
+    val paragraphIds: List<ParagraphIdAlias>,
+    val runIds: List<RunId>
+)
+
+/**
+ * Stage 6 — InsertNewPageAfter 검증용 시나리오 (parent PermanentPage + 자식 EphemeralPage N 개).
+ *
+ * @property document 시나리오 Document (PermanentPage 1 + EphemeralPage N).
+ * @property parentPermanentPageId parent PermanentPage 의 [PageId].
+ * @property ephemeralChildIds parent 의 자식 EphemeralPage 들의 [PageId] (등장 순서, 0 개 가능).
+ * @property paragraphIds parent PermanentPage 의 paragraph [ParagraphId] 목록 (등장 순서).
+ * @property runIds parent PermanentPage 의 Run [RunId] 목록 (등장 순서).
+ */
+internal data class ParentWithEphemeralChildrenScenario(
+    val document: Document,
+    val parentPermanentPageId: PageId,
+    val ephemeralChildIds: List<PageId>,
     val paragraphIds: List<ParagraphIdAlias>,
     val runIds: List<RunId>
 )

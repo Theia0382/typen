@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
+import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.requirePage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
@@ -44,9 +45,17 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  *   - §3.3 / §10 / §11 [queryCaretScreenPosition] / [querySelectionBounds] / [resolveCursorAtPoint]
  *     — LayoutEngine 위임 (paragraphId / charOffset SSoT 식별자 lookup).
  *
- * # 본 Stage 영역 외 (TODO throw — 후속 Stage 6 / 7 / 8 영역)
+ * spec §8.1 + §4.1 변형 본문 구체화 (Stage 6):
+ *   - §8.1 [executeInsertNewPageAfter] — anchor 페이지 직후에 빈 PermanentPage 삽입.
+ *     anchorPage 가 EphemeralPage 면 부모 PermanentPage 다음 위치 (자식 chain 직후) 에
+ *     배치 (I-D4 정합 — [computeInsertIndexAfter]).
+ *   - §4.1 변형 [executeInsertParagraphBreak] — Enter 키 시나리오. cursor 위치에서 paragraph
+ *     를 두 paragraph 로 split. leftPart 는 원본 [ParagraphId] 승계, rightPart 는 새
+ *     [ParagraphId] 발급 + 동일 [com.starpiece.docunote.domain.document.model.ParagraphFormat]
+ *     보존 ([splitParagraphAtCharOffset]). cursor 는 rightPart 의 charOffset 0 으로 이동.
  *
- *   - [EditorCommand.InsertNewPageAfter] / [EditorCommand.InsertParagraphBreak] — Stage 6
+ * # 본 Stage 영역 외 (TODO throw — 후속 Stage 7 / 8 영역)
+ *
  *   - [EditorCommand.RollbackToSnapshot] — Stage 7 (IME composing rollback)
  *   - [EditorCommand.Undo] / [EditorCommand.Redo] — Stage 8 (UndoStack)
  *
@@ -130,11 +139,12 @@ class EditorEngineImpl(
         is EditorCommand.MoveCursor -> executeMoveCursor(document, cursor, command.target)
         is EditorCommand.ExtendSelection -> executeExtendSelection(document, cursor, selection, command.target)
 
-        // ==================== 본 Stage 외 — Stage 6 / 7 / 8 영역 ====================
         is EditorCommand.InsertNewPageAfter ->
-            TODO("DOCUNOTE-155 Stage 6 — 새 PermanentPage 추가 (InsertNewPageAfter)")
+            executeInsertNewPageAfter(document, command.anchorPageId)
         EditorCommand.InsertParagraphBreak ->
-            TODO("DOCUNOTE-155 Stage 6 — paragraph 분할 (InsertParagraphBreak)")
+            executeInsertParagraphBreak(document, cursor)
+
+        // ==================== 본 Stage 외 — Stage 7 / 8 영역 ====================
         EditorCommand.Undo ->
             TODO("DOCUNOTE-155 Stage 8 — UndoStack 위임 (Undo)")
         EditorCommand.Redo ->
@@ -1087,6 +1097,296 @@ class EditorEngineImpl(
     }
 
     // =================================================================================
+    // §8.1 — InsertNewPageAfter (anchor 페이지 직후 빈 PermanentPage 삽입)
+    // =================================================================================
+
+    /**
+     * spec §8.1 — [anchorPageId] 가 가리키는 anchor 페이지 직후에 빈 [PermanentPage] 삽입.
+     *
+     * # 알고리즘
+     *
+     * 1. [anchorPageId] 의 [Page] 를 lookup. [PermanentPage] 인 경우 그 자신이 anchor owner,
+     *    [EphemeralPage] 인 경우 [com.starpiece.docunote.domain.document.findParentPermanentPage]
+     *    로 부모 [PermanentPage] resolve (orphan 인 경우 fail-loud).
+     * 2. anchor owner 의 [com.starpiece.docunote.domain.document.model.PageSettings] 를 사본으로
+     *    가져와 새 [PermanentPage] 의 PageSettings 로 사용 (spec §8.1.1).
+     * 3. 새 [PermanentPage] 생성 — 빈 [TextFlow] (단일 빈 [Paragraph] 1 개, 빈 runs).
+     * 4. anchor owner 의 자식 [EphemeralPage] chain 직후 위치 ([computeInsertIndexAfter]) 에
+     *    새 [PermanentPage] 삽입 — I-D4 (Document.pages 안 자식 EphemeralPage chain 의 sequence
+     *    순서 일관성) 정합.
+     * 5. [LayoutEngine.applyTextFlowChange] 호출 — `changedPermanentPageIds` 에 새 [PermanentPage]
+     *    의 [PageId] 만 포함 (다른 PermanentPage 영향 0 — 새 페이지의 빈 흐름은 자체 boundary
+     *    만족).
+     * 6. cursor 를 새 [PermanentPage] 의 첫 paragraph 의 charOffset 0 으로 이동 (spec §8.1.2).
+     *    selection 도 그 cursor 위치로 collapse.
+     *
+     * # I-D4 정합 — anchor owner 의 자식 EphemeralPage chain 직후 위치
+     *
+     * Document.pages 의 배치 규약은 PermanentPage 직후에 그 자식 EphemeralPage 들이 [PermanentPage.ephemeralPageIds]
+     * 의 sequence 순서로 연속 배치되는 것 (I-D4) 입니다. 새 [PermanentPage] 는 anchor owner 의
+     * 마지막 자식 EphemeralPage 의 직후 (자식이 0 개면 anchor owner 의 직후) 에 삽입되어야
+     * 자식 EphemeralPage 들의 sequence 가 깨지지 않습니다 — [computeInsertIndexAfter] 가 그
+     * 위치를 계산합니다.
+     */
+    private fun executeInsertNewPageAfter(
+        document: Document,
+        anchorPageId: PageId
+    ): EditorResult {
+        val anchorPage: Page = document.requirePage(anchorPageId)
+        val anchorOwnerPermanentPage: PermanentPage = when (anchorPage) {
+            is PermanentPage -> anchorPage
+            is EphemeralPage -> document.findParentPermanentPage(anchorPageId)
+                ?: error(
+                    "Orphan EphemeralPage ${anchorPageId.raw} — cannot insert new page after " +
+                        "(Editor spec v0.3 §8.1)"
+                )
+        }
+
+        val newFirstParagraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = emptyList()
+        )
+        val newPermanentPage = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = anchorOwnerPermanentPage.pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = listOf(newFirstParagraph)),
+            ephemeralPageIds = emptyList()
+        )
+
+        val insertIndex = computeInsertIndexAfter(document, anchorOwnerPermanentPage)
+        val updatedPages = document.pages.toMutableList().apply {
+            add(insertIndex, newPermanentPage)
+        }
+        val updatedDocument = Document(
+            id = document.id,
+            pages = updatedPages.toList(),
+            metadata = document.metadata
+        )
+
+        val reflowedDocument = layoutEngine.applyTextFlowChange(
+            document = updatedDocument,
+            changedPermanentPageIds = setOf(newPermanentPage.id)
+        )
+
+        val newCursor = Cursor(
+            pageId = newPermanentPage.id,
+            paragraphId = newFirstParagraph.id,
+            charOffset = 0
+        )
+        return EditorResult(
+            document = reflowedDocument,
+            cursor = newCursor,
+            selection = Selection.collapsed(newCursor),
+            outcome = ExecutionOutcome.Success
+        )
+    }
+
+    /**
+     * Document.pages 안에서 [anchorOwnerPermanentPage] 와 그 자식 [EphemeralPage] chain 의
+     * 직후 위치 (`anchorIndex + 1 + ephemeralChildCount`) 반환.
+     *
+     * # I-D4 정합 (Document.pages 자식 EphemeralPage sequence 일관성)
+     *
+     * I-D4 는 Document.pages 안에서 PermanentPage 직후에 그 [PermanentPage.ephemeralPageIds]
+     * 안 PageId 들이 sequence 순서로 연속 배치됨을 보증합니다. 따라서 anchor owner 의 자식
+     * chain 직후 위치 = `anchorIndex + 1 + anchorOwnerPermanentPage.ephemeralPageIds.size`
+     * 으로 자연 결정됩니다.
+     *
+     * 자식 EphemeralPage 가 0 개면 새 PermanentPage 는 anchor owner 직후에 삽입되며, 자식
+     * EphemeralPage 가 N 개면 마지막 자식 직후에 삽입됩니다.
+     *
+     * @throws IllegalArgumentException [anchorOwnerPermanentPage] 가 Document.pages 안에 없는 경우.
+     */
+    private fun computeInsertIndexAfter(
+        document: Document,
+        anchorOwnerPermanentPage: PermanentPage
+    ): Int {
+        val anchorIndex = document.pages.indexOfFirst { it.id == anchorOwnerPermanentPage.id }
+        require(anchorIndex >= 0) {
+            "anchorOwnerPermanentPage ${anchorOwnerPermanentPage.id.raw} not found in Document " +
+                "(Editor spec v0.3 §8.1)"
+        }
+        return anchorIndex + 1 + anchorOwnerPermanentPage.ephemeralPageIds.size
+    }
+
+    // =================================================================================
+    // §4.1 변형 — InsertParagraphBreak (Enter 키 — paragraph 분할)
+    // =================================================================================
+
+    /**
+     * spec §4.1 변형 — Enter 키 시나리오. cursor 위치에서 paragraph 를 두 paragraph 로 split.
+     *
+     * # 알고리즘
+     *
+     * 1. cursor.paragraphId 의 owner [PermanentPage] 를 lookup
+     *    ([com.starpiece.docunote.domain.document.findOwningPermanentPage]).
+     * 2. cursor 가 가리키는 paragraph 를 [splitParagraphAtCharOffset] 로 두 paragraph 로 분할.
+     *    leftPart 는 원본 [ParagraphId] 승계, rightPart 는 새 [ParagraphId] 발급.
+     *    [com.starpiece.docunote.domain.document.model.ParagraphFormat] 은 양쪽 paragraph 모두
+     *    원본 값을 보존.
+     * 3. owner [PermanentPage] 의 `flow.paragraphs` 안 paragraphIndex 위치를 leftPart 로 교체 +
+     *    paragraphIndex + 1 위치에 rightPart 삽입 (immutable copy-on-write).
+     * 4. [LayoutEngine.applyTextFlowChange] 호출 — `invalidatedParagraphIds` 에 leftPart 의
+     *    [ParagraphId] (원본 보존) 와 rightPart 의 [ParagraphId] (신규) 두 개 모두 포함.
+     * 5. cursor 를 rightPart 의 charOffset 0 으로 이동 — owner [PermanentPage] 의 [PageId] 는
+     *    [relocateCursor] 가 [LayoutEngine.resolveCaretPosition] 의 [CaretPosition.pageId] 결과로
+     *    권위 갱신 (spec §6.1).
+     *
+     * # invariant 정합
+     *
+     * - **I-PA2** ([Paragraph.runs] 안 [com.starpiece.docunote.domain.document.model.RunId] 유일):
+     *   leftPart / rightPart 모두 [splitParagraphAtCharOffset] 가 boundary 에서 split 시 새
+     *   RunId 발급 (Run 가로지름 시), 그 외에는 원본 RunId 보존 — 결과 paragraph 안에서 RunId
+     *   유일성 보장.
+     * - **I-D7** ([ParagraphId] Document 안 유일): rightPart 는 [ParagraphId.generate] 로 신규
+     *   발급 (Document 차원에서 유일). leftPart 는 원본 [ParagraphId] 승계 — 호출 직전 Document
+     *   에 1 회만 등장하던 paragraph 가 split 후에도 1 회만 등장 (I-TF4 / I-D7 정합).
+     */
+    private fun executeInsertParagraphBreak(
+        document: Document,
+        cursor: Cursor
+    ): EditorResult {
+        val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId)
+            ?: error(
+                "Cursor's paragraph ${cursor.paragraphId.raw} not mapped to any PermanentPage " +
+                    "(Editor spec v0.3 §4.1 변형)"
+            )
+        val ownerPermanentPage = ownerLookup.first
+        val paragraphIndex = ownerLookup.second
+        val originalParagraph = ownerPermanentPage.flow.paragraphs[paragraphIndex]
+
+        val (leftPart, rightPart) = splitParagraphAtCharOffset(originalParagraph, cursor.charOffset)
+
+        val updatedParagraphs = ownerPermanentPage.flow.paragraphs.toMutableList().apply {
+            set(paragraphIndex, leftPart)
+            add(paragraphIndex + 1, rightPart)
+        }
+        val updatedPermanentPage = PermanentPage(
+            id = ownerPermanentPage.id,
+            pageSettings = ownerPermanentPage.pageSettings,
+            overlays = ownerPermanentPage.overlays,
+            flow = TextFlow(paragraphs = updatedParagraphs.toList()),
+            ephemeralPageIds = ownerPermanentPage.ephemeralPageIds
+        )
+        val updatedDocument = replacePage(document, ownerPermanentPage.id, updatedPermanentPage)
+
+        val reflowedDocument = layoutEngine.applyTextFlowChange(
+            document = updatedDocument,
+            changedPermanentPageIds = setOf(ownerPermanentPage.id),
+            invalidatedParagraphIds = setOf(leftPart.id, rightPart.id)
+        )
+
+        // cursor 는 rightPart 의 charOffset 0 으로 이동. PageId 는 spec §6.1 에 따라 LayoutEngine
+        // 의 권위 응답 ([CaretPosition.pageId]) 으로 갱신 — split 후에도 owner PermanentPage 가
+        // 보존되므로 결과는 원본 cursor.pageId 와 동일하지만, 일관 정합을 위해 relocateCursor 사용.
+        val tentativeCursor = Cursor(
+            pageId = cursor.pageId,
+            paragraphId = rightPart.id,
+            charOffset = 0
+        )
+        val relocatedCursor = relocateCursor(reflowedDocument, tentativeCursor)
+        return EditorResult(
+            document = reflowedDocument,
+            cursor = relocatedCursor,
+            selection = Selection.collapsed(relocatedCursor),
+            outcome = ExecutionOutcome.Success
+        )
+    }
+
+    /**
+     * paragraph 를 [charOffset] 위치에서 두 paragraph 로 split.
+     *
+     * # 결과 paragraph 시그니처
+     *
+     * - **leftPart** : 원본 [Paragraph.id] 승계, 원본 [Paragraph.format] 보존, runs = paragraph
+     *   의 [0, charOffset) 에 해당하는 Run subset.
+     * - **rightPart** : [ParagraphId.generate] 로 새 발급, 원본 [Paragraph.format] 보존,
+     *   runs = paragraph 의 [charOffset, end) 에 해당하는 Run subset.
+     *
+     * # Run 분할 정책
+     *
+     * - charOffset 이 정확히 Run 경계 (cumulativeOffset == charOffset) 이면 그 Run 은 leftPart
+     *   또는 rightPart 중 한 쪽에 통째로 배치 — Run.id 보존, 새 RunId 발급 0.
+     * - charOffset 이 Run 중간이면 그 Run 을 두 Run 으로 split — leftRun / rightRun 모두 새
+     *   [com.starpiece.docunote.domain.document.model.RunId] 발급 (Paragraph.init 의 I-PA2
+     *   유일성 강제 + 직관적 식별자 신규 정책 — `LayoutEngineImpl.splitRunsAtCharOffset` 의
+     *   D2 결정 정합).
+     *
+     * # 빈 paragraph 분할
+     *
+     * paragraph 가 빈 [Paragraph.runs] (`runs.isEmpty()`) 이면 charOffset 은 0 만 허용되며
+     * leftPart / rightPart 모두 빈 runs 의 paragraph 가 됩니다. charOffset != 0 인 경우
+     * fail-loud ([IllegalArgumentException]).
+     *
+     * # paragraph boundary 케이스 (charOffset == 0 / charOffset == paragraphLength)
+     *
+     * - charOffset == 0 → leftPart 의 runs = empty, rightPart 의 runs = 원본 runs 전체.
+     * - charOffset == paragraphLength → leftPart 의 runs = 원본 runs 전체, rightPart 의 runs = empty.
+     *
+     * @param paragraph 분할 대상 [Paragraph].
+     * @param charOffset paragraph 안 split 위치 (`0 <= charOffset <= paragraphLength`).
+     * @return Pair<leftPart, rightPart>.
+     */
+    private fun splitParagraphAtCharOffset(
+        paragraph: Paragraph,
+        charOffset: Int
+    ): Pair<Paragraph, Paragraph> {
+        val paragraphLength = paragraph.runs.sumOf { it.text.length }
+        require(charOffset in 0..paragraphLength) {
+            "charOffset $charOffset out of paragraph range [0, $paragraphLength] " +
+                "(paragraph=${paragraph.id.raw})"
+        }
+
+        val leftRuns = mutableListOf<Run>()
+        val rightRuns = mutableListOf<Run>()
+        var cumulativeOffset = 0
+
+        for (currentRun in paragraph.runs) {
+            val runStart = cumulativeOffset
+            val runEnd = cumulativeOffset + currentRun.text.length
+            when {
+                // Run 이 split 위치보다 완전히 좌측 — Run.id 보존하여 leftRuns 로 이동.
+                runEnd <= charOffset -> leftRuns.add(currentRun)
+                // Run 이 split 위치보다 완전히 우측 — Run.id 보존하여 rightRuns 로 이동.
+                runStart >= charOffset -> rightRuns.add(currentRun)
+                // Run 이 split 위치를 가로지름 — leftRun / rightRun 새 RunId 발급 + format 보존.
+                else -> {
+                    val localSplitOffset = charOffset - runStart
+                    leftRuns.add(
+                        Run(
+                            id = RunId.generate(),
+                            text = currentRun.text.substring(0, localSplitOffset),
+                            format = currentRun.format
+                        )
+                    )
+                    rightRuns.add(
+                        Run(
+                            id = RunId.generate(),
+                            text = currentRun.text.substring(localSplitOffset),
+                            format = currentRun.format
+                        )
+                    )
+                }
+            }
+            cumulativeOffset = runEnd
+        }
+
+        val leftPart = Paragraph(
+            id = paragraph.id,
+            format = paragraph.format,
+            runs = leftRuns.toList()
+        )
+        val rightPart = Paragraph(
+            id = ParagraphId.generate(),
+            format = paragraph.format,
+            runs = rightRuns.toList()
+        )
+        return leftPart to rightPart
+    }
+
+    // =================================================================================
     // helper — Document / PermanentPage / Paragraph 의 immutable copy-on-write.
     // =================================================================================
 
@@ -1501,11 +1801,12 @@ class EditorEngineImpl(
      * paragraph 가 모델에서 제거된 경우 (예: 빈 paragraph 가 Backspace 로 흡수) 호출자가 별도
      * 정책으로 cursor 재배치 — 본 helper 는 [IllegalStateException] throw (fail-loud).
      *
-     * 본 helper 는 본 Stage 의 직접 사용은 없습니다 (현 Stage 의 mutation path 는 모두 paragraph
-     * 인스턴스가 보존되는 시나리오). 후속 Stage / 외부 호출자가 paragraph 격상 / split / merge
-     * 후 cursor.pageId 갱신용으로 호출합니다.
+     * 본 helper 의 호출처 (Stage 6 — InsertParagraphBreak): paragraph split 후 새 [Paragraph]
+     * (rightPart) 의 owner PermanentPage 의 [PageId] 를 [LayoutEngine] 에 query 하여 cursor
+     * 의 pageId 를 갱신합니다. 분할된 paragraph 가 origin PermanentPage 의 paragraph chain
+     * 안에 그대로 남는 시나리오에서는 결과 PageId 가 cursor 의 pageId 와 동일해도 spec §6.1
+     * 의 일관 정합 (LayoutEngine 의 query 결과를 권위 응답으로 사용) 을 따릅니다.
      */
-    @Suppress("unused")
     private fun relocateCursor(document: Document, previousCursor: Cursor): Cursor {
         val caretPosition = layoutEngine.resolveCaretPosition(
             document = document,
