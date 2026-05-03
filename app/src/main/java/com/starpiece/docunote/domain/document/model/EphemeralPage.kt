@@ -19,22 +19,26 @@ import kotlinx.serialization.Serializable
  *   Permanent) 이 발생하여, 그 시점에 새 [PermanentPage] 인스턴스가 본 [id] 를 승계받아
  *   교체됩니다 (I-FP3, 격상 알고리즘은 144-D 책임).
  *
- * # 부모 PermanentPage 와의 관계 (Stage 7 [com.starpiece.docunote.domain.document.validation.DocumentValidator] 영역)
+ * # 부모 PermanentPage 와의 관계 ([com.starpiece.docunote.domain.document.validation.DocumentValidator] 영역)
  *
  * - **I-D3** (단일 부모): 본 [id] 는 **정확히 한** [PermanentPage.ephemeralPageIds] 안에
  *   등록되어야 합니다.
  * - **I-EP2** (pageSettings 부모 사본): 본 [pageSettings] 는 부모 PermanentPage 의
  *   pageSettings 와 동일해야 합니다 (값 사본).
- * - **I-EP4** (`flowRange.endParaIndex <= 부모 paragraphs.size`): 본 클래스 단독으로
- *   상한 검증 불가 ([flowRange] 자체는 [FlowRange.startParaIndex] <= [FlowRange.endParaIndex]
- *   I-EP3 만 검증). 부모 reference 가 있어야 가능 → Stage 7 [com.starpiece.docunote.domain.document.validation.DocumentValidator] 책임.
+ * - **I-EP4** (char-level 상한): `flowRange.endParaIndex <= 부모 paragraphs.size` 이며,
+ *   `endParaIndex < paragraphs.size` 인 경우 `endCharInPara <= paragraphs[endParaIndex].textLength`,
+ *   `endParaIndex == paragraphs.size` 인 경우 `endCharInPara == 0`. 동일 패턴이 start
+ *   에도 적용됩니다 (spec v0.4 §5.4). 본 클래스 단독으로 상한 검증 불가 ([flowRange] 자체는
+ *   사전적 비교 I-EP3 만 검증). 부모 reference 가 있어야 가능 →
+ *   [com.starpiece.docunote.domain.document.validation.DocumentValidator] 책임.
  *
  * # 결정 매트릭스 반영
  *
  * - **D6** (Page 자식 2 종): 본 클래스는 [Page] 의 자식 중 하나입니다.
  * - **UDQ-5** (옵션 A — mixed): invariant 가 강한 entity 영역으로 `class` 정의.
  * - **D2** (init + 외부 validator 분리): 단일 인스턴스 invariant (I-EP1 / I-P3) 는 본
- *   `init` 블록에서, 관계 invariant (I-D3 / I-EP2 / I-EP4) 는 [com.starpiece.docunote.domain.document.validation.DocumentValidator] (Stage 7) 책임.
+ *   `init` 블록에서, 관계 invariant (I-D3 / I-EP2 / I-EP4) 는
+ *   [com.starpiece.docunote.domain.document.validation.DocumentValidator] 책임.
  *
  * # invariant (단일 인스턴스 — init 블록 검증)
  *
@@ -43,8 +47,8 @@ import kotlinx.serialization.Serializable
  *   element 추가는 격상 (Ephemeral → Permanent) 으로만 가능.
  * - **I-P3** (`overlays` 의 [ElementId] 유일): I-EP1 만족 시 자명 만족이지만, 일관성을
  *   위해 명시적으로 검증합니다 (다중 위반 시 first-fail 정책 — I-EP1 이 먼저 throw 됨).
- * - **I-EP3** ([flowRange] 의 startParaIndex <= endParaIndex): [FlowRange.init] 에서
- *   자체 검증.
+ * - **I-EP3** ([flowRange] 의 char-level 사전적 비교 — `(startParaIndex, startCharInPara) <=
+ *   (endParaIndex, endCharInPara)` + 4 필드 non-negative): [FlowRange.init] 에서 자체 검증.
  * - **I-P4** (`overlays` bounds 페이지 영역 교차): I-EP1 만족 시 자명 만족 (overlays 가
  *   비어있으므로). 별도 검증 0.
  *
@@ -58,14 +62,16 @@ import kotlinx.serialization.Serializable
  *                        [Page.pageSettings] override.
  * @property overlays 자유 배치 element 리스트. **항상 빈 리스트** (I-EP1). [Page.overlays] override.
  * @property flowRange 부모 [PermanentPage.flow] 의 [TextFlow.paragraphs] 안에서 viewport
- *                     로 가리키는 paragraph 인덱스 범위 (start inclusive, end exclusive).
+ *                     로 가리키는 char-level 범위. `(startParaIndex, startCharInPara)`
+ *                     inclusive, `(endParaIndex, endCharInPara)` exclusive (사전적 비교 기준).
+ *                     paragraph 한 페이지 초과 시 paragraph 안 char range 단위 viewport 표시.
  *
  * @see Page
  * @see PermanentPage
  * @see TextFlow
  * @see FlowRange
  * @see PageSettings
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2">Domain Model spec v0.2 §3.4 / §5.4</a>
+ * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.4">Domain Model spec v0.4 §3.4 / §5.4</a>
  */
 @Serializable
 @SerialName("ephemeral")

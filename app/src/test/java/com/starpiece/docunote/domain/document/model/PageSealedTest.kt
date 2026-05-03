@@ -36,7 +36,7 @@ class PageSealedTest {
             id = PageId.generate(),
             pageSettings = PageSettings.DEFAULT,
             overlays = emptyList(),
-            flowRange = FlowRange(0, 0)
+            flowRange = FlowRange(0, 0, 0, 0)
         )
         val description: String = when (page) {
             is PermanentPage -> "permanent"

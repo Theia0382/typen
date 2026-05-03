@@ -253,7 +253,9 @@ class PolymorphicPageSerializationTest {
             overlays = emptyList(),
             flowRange = FlowRange(
                 startParaIndex = startParaIndex,
-                endParaIndex = endParaIndex
+                startCharInPara = 0,
+                endParaIndex = endParaIndex,
+                endCharInPara = 0
             )
         )
 }

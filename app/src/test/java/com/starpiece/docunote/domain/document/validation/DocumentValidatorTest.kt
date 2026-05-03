@@ -77,14 +77,18 @@ class DocumentValidatorTest {
         id: PageId = PageId.generate(),
         pageSettings: PageSettings = PageSettings.DEFAULT,
         startParaIndex: Int = 0,
-        endParaIndex: Int = 0
+        endParaIndex: Int = 0,
+        startCharInPara: Int = 0,
+        endCharInPara: Int = 0
     ): EphemeralPage = EphemeralPage(
         id = id,
         pageSettings = pageSettings,
         overlays = emptyList(),
         flowRange = FlowRange(
             startParaIndex = startParaIndex,
-            endParaIndex = endParaIndex
+            startCharInPara = startCharInPara,
+            endParaIndex = endParaIndex,
+            endCharInPara = endCharInPara
         )
     )
 

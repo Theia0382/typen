@@ -152,7 +152,12 @@ class DnoteV2RoundtripTest {
             id = PageId("eph-s2-1"),
             pageSettings = PageSettings.DEFAULT,
             overlays = emptyList(),
-            flowRange = FlowRange(startParaIndex = 1, endParaIndex = 3)
+            flowRange = FlowRange(
+                startParaIndex = 1,
+                startCharInPara = 0,
+                endParaIndex = 3,
+                endCharInPara = 0
+            )
         )
         val original = Document(
             id = DocumentId("doc-s2"),
@@ -180,7 +185,7 @@ class DnoteV2RoundtripTest {
         assertThat(restoredPerm.ephemeralPageIds).containsExactly(PageId("eph-s2-1")).inOrder()
 
         assertThat(restoredEph.id.raw).isEqualTo("eph-s2-1")
-        assertThat(restoredEph.flowRange).isEqualTo(FlowRange(1, 3))
+        assertThat(restoredEph.flowRange).isEqualTo(FlowRange(1, 0, 3, 0))
         assertThat(restoredEph.overlays).isEmpty() // I-EP1
     }
 
@@ -285,7 +290,12 @@ class DnoteV2RoundtripTest {
             id = PageId("eph-s4-1"),
             pageSettings = PageSettings.DEFAULT,
             overlays = emptyList(),
-            flowRange = FlowRange(startParaIndex = 1, endParaIndex = 2)
+            flowRange = FlowRange(
+                startParaIndex = 1,
+                startCharInPara = 0,
+                endParaIndex = 2,
+                endCharInPara = 0
+            )
         )
         val perm2 = PermanentPage(
             id = PageId("perm-s4-2"),
@@ -330,7 +340,7 @@ class DnoteV2RoundtripTest {
 
         // I-D4 — 자식 EphemeralPage 의 등장 순서 = 부모의 ephemeralPageIds 순서
         assertThat(restoredPerm1.ephemeralPageIds).containsExactly(PageId("eph-s4-1")).inOrder()
-        assertThat(restoredEph1.flowRange).isEqualTo(FlowRange(1, 2))
+        assertThat(restoredEph1.flowRange).isEqualTo(FlowRange(1, 0, 2, 0))
     }
 
     // ============================================================
