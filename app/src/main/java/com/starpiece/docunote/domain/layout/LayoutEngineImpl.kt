@@ -18,6 +18,7 @@ import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.cache.LineLayoutCache
 import com.starpiece.docunote.domain.layout.cache.PageBoundaryCache
+import com.starpiece.docunote.domain.layout.exception.MergeFailureException
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import com.starpiece.docunote.domain.layout.model.CaretPosition
@@ -2638,6 +2639,488 @@ class LayoutEngineImpl(
                 message = "I-D6 violation: newPermanentPage id=${newPermanentPageId.raw} " +
                     "must differ from originalPermanentPage id (Split must allocate new PageId)",
                 invariantId = "I-D6"
+            )
+        }
+    }
+
+    // ===== DOCUNOTE-154 Stage 2 — Merge atomic 6-step (책임 G — spec §9) =====
+
+    /**
+     * spec v0.3 §9.3 + Planning §3.3 — 인접한 두 PermanentPage 를 한 PermanentPage 로 합치는
+     * **6-step atomic transaction**.
+     *
+     * # 책임 (책임 G)
+     *
+     * 사용자 명시 액션 (페이지 사이 "합치기" 버튼) 으로 호출되는 페이지 합치기. 두 인접
+     * PermanentPage 를 결합한다:
+     *   - **anchorPermanentPage** (= 결합 후 잔존, PageId / pageSettings 보존):
+     *     paragraphs / overlays / ephemeralPageIds 가 anchor + merged 결합으로 갱신.
+     *   - **mergedPermanentPage** (= 결합 후 제거): paragraphs / overlays / ephemeralPageIds
+     *     가 anchor 측으로 흡수되며, [Document.pages] 에서 제거.
+     *
+     * 자식 EphemeralPage chain 은 anchor 의 자식 chain 끝에 merged 의 자식 chain 이 순서
+     * 보존하여 append. overlays 는 merged 의 overlays 가 anchor 좌표계로 평행 이동되어 결합
+     * (Stage 0 산출 [com.starpiece.docunote.domain.document.model.PageElement.translatedY] — D6).
+     *
+     * # 6-step atomic transaction (Planning §3.3.2, D1 — staged Document commit-or-throw)
+     *
+     * 1. **Step 1** — `deltaY` (cumulative content height, Long) 산출. anchor 의 paragraphs 가
+     *    차지하는 전체 vertical extent (anchor 자체 + 자식 chain). [computeCumulativeContentHeight]
+     *    가 Tier 3 캐시 ([PageBoundaryCache]) 의 `paragraphTopOffsets` / `lastFitParaIndex` /
+     *    `lastFitCharInPara` 활용 — UDQ-1 정합 (spec §9.4 자식 contentArea 누적).
+     * 2. **Step 2** — paragraph 결합:
+     *      - `mergedParagraphs = anchorPermanentPage.flow.paragraphs + mergedPermanentPage.flow.paragraphs`
+     * 3. **Step 3** — ephemeralPageIds 결합 (merged 의 자식들이 anchor 자식 chain 끝에 append):
+     *      - `mergedEphemeralPageIds = anchorPermanentPage.ephemeralPageIds + mergedPermanentPage.ephemeralPageIds`
+     * 4. **Step 4** — overlays 결합 (merged 의 overlays 를 anchor 좌표계로 평행 이동):
+     *      - `translatedMergedOverlays = mergedPermanentPage.overlays.map { it.translatedY(deltaY) }`
+     *      - `combinedOverlays = anchorPermanentPage.overlays + translatedMergedOverlays`
+     * 5. **Step 5** — `combinedAnchor` 인스턴스 생성 (D11 — anchor.pageSettings 우선, instance
+     *    share 안전 — anchor 인스턴스 자체가 staged 안에서 교체되므로 pageSettings 의 share 는
+     *    문제 없음).
+     * 6. **Step 6** — Document.pages 갱신:
+     *      - anchor 위치 → combinedAnchor 로 교체
+     *      - merged 인스턴스 제거 (merged 의 자식 EphemeralPage 들은 Document.pages 안에서
+     *        merged 직후 위치에 그대로 잔존 — combinedAnchor.ephemeralPageIds 에 등록되어 있어
+     *        자연 합류, I-D4 정합)
+     *      - **R3 / UDQ-2 surgical fix** — merged 의 자식 EphemeralPage 들의 `pageSettings` 를
+     *        anchor.pageSettings 사본으로 즉시 교체 (I-EP2 staged validation 통과 보장). 자식
+     *        flowRange 는 그대로 보존 — cascading reflow (Step 9) 의 Auto-Disposal/Auto-Creation
+     *        이 layout 차이를 자동 흡수.
+     * 7. **Step 7** ~ **Step 8** — 검증 ([validateMergeInvariants]):
+     *      - DocumentValidator.validate (D9 — staged build 후 단일 호출, I-D / I-PP / I-EP /
+     *        I-TF4 / I-FP1 자동 흡수)
+     *      - Merge-specific 자체 검증 (combinedAnchor 존재 / merged 제거)
+     * 8. **Step 9** — `cascading reflow` (`applyTextFlowChange(staged, setOf(combinedAnchor.id))` —
+     *    D5 정합). combinedAnchor 의 paragraph 가 늘어났으므로 Auto-Creation/Auto-Disposal 로
+     *    자식 chain 재산출 — merged 의 PageSettings 차이 (R3) 가 자동 흡수 (UDQ-2 옵션 A 정합).
+     *
+     * # atomic 보장 (D1 — staged commit-or-throw)
+     *
+     * - **부분 적용 차단**: Step 1 ~ 6 의 staged Document 빌드는 함수 local 변수 (`stagedDocument`)
+     *   에서만 일어나며, 외부 [document] 인스턴스에는 영향 0.
+     * - **검증 실패 시 throw**: Step 7 ~ 8 의 검증이 실패하면 [MergeFailureException] throw —
+     *   호출자는 staged Document 를 받지 못하고, 외부 [document] 는 그대로 보존됨 (rollback action 불필요).
+     * - **Document.beginTransaction 미도입**: D1 결정에 따라 별도의 transaction 추상 미도입 —
+     *   staged commit-or-throw 패턴으로 atomic 의도 충족.
+     *
+     * # PageSettings 우선 정책 (D11 / spec §9.5)
+     *
+     * - **combinedAnchor.pageSettings**: anchorPermanentPage.pageSettings 인스턴스 그대로 보존
+     *   (변경 0). 사용자 의도 — "anchor 에 merged 의 흐름을 합친다" — 와 정합.
+     * - **mergedPermanentPage.pageSettings**: 합치기 결과에서 유실 (PageSettings 보존 0).
+     * - **merged 의 자식 EphemeralPage pageSettings**: Step 6 에서 anchor.pageSettings 사본으로
+     *   교체 (I-EP2 staged validation 통과 보장, R3 / UDQ-2 surgical fix). cascading reflow 가
+     *   자식 chain 자체를 재산출하므로 자식 인스턴스의 pageSettings 교체는 일시적 — 최종 자식
+     *   chain 은 Auto-Creation 이 anchor.pageSettings 사본으로 새로 생성 (I-EP2 자연 만족).
+     *
+     * # cascading reflow (D5 / spec §9.6)
+     *
+     * combinedAnchor 만 reflow 대상 — `applyTextFlowChange(staged, setOf(combinedAnchor.id))`.
+     * I-FP5 (PermanentPage 흐름 격리) 에 의해 다른 PermanentPage 영향 0. cascading reflow 가
+     * 처리하는 것:
+     *   - anchor 자체의 contentArea 안에 fit 되지 않는 paragraph 가 자식 EphemeralPage 로 이동
+     *     (Auto-Creation §4)
+     *   - 기존 anchor / merged 의 자식 EphemeralPage 들 중 빈 char range 로 수렴한 것은 제거
+     *     (Auto-Disposal §5)
+     *   - 필요 시 새 자식 EphemeralPage 가 추가 생성
+     *
+     * # 도메인 명명 정합 (cosmetic 정정 합의)
+     *
+     * 본 구현은 도메인 명명 강제 — 약식 변수명 (`Pa` / `Pb` / `mergedPa`) 사용 0:
+     *   - `anchorPermanentPage` (결합 후 잔존, PageId / pageSettings 보존)
+     *   - `mergedPermanentPage` (결합 후 제거)
+     *   - `combinedAnchor` (Step 5 결과 PermanentPage 인스턴스)
+     *   - `mergedParagraphs` / `mergedEphemeralPageIds` / `translatedMergedOverlays` /
+     *     `combinedOverlays` / `deltaY`
+     *
+     * # Pre-condition / 실패 케이스 (MergeFailureException throw)
+     *
+     * | 검증 | 실패 message |
+     * |------|--------------|
+     * | [anchorPermanentPageId] 가 Document 안에 없음 | "anchor PageId=... not found" |
+     * | [anchorPermanentPageId] 가 PermanentPage 가 아님 | "anchor PageId=... is not PermanentPage (actual=...)" |
+     * | [mergedPermanentPageId] 가 Document 안에 없음 | "merged PageId=... not found" |
+     * | [mergedPermanentPageId] 가 PermanentPage 가 아님 | "merged PageId=... is not PermanentPage (actual=...)" |
+     * | anchor 와 merged 가 동일 PageId | "anchor and merged are the same PageId=..." |
+     * | anchor 와 merged 가 인접 아님 | "anchor and merged are not adjacent ..." |
+     * | Step 1 cumulative height 산출 실패 | "computeCumulativeContentHeight failed: ..." |
+     * | Step 7 ~ 8 staged validation 실패 (DocumentValidator 또는 Merge-specific) | "Merge failed at staged validation: ..." |
+     *
+     * # 호출자 책임 분리 (R7 정합)
+     *
+     * cursor 이동 (합치기 후 cursor 의 paragraph / charOffset 보존) 은 Editor (DOCUNOTE-156)
+     * 영역. LayoutEngine.merge 자체는 cursor 위치 변경하지 않음 — 단순히 결합된 staged
+     * Document 만 반환.
+     *
+     * @param document 입력 Document (불변, 외부 인스턴스 영향 0)
+     * @param anchorPermanentPageId 결합 후 잔존하는 anchor PermanentPage 의 PageId
+     * @param mergedPermanentPageId 결합 후 제거되는 merged PermanentPage 의 PageId
+     * @return atomic 성공 후 cascading reflow 까지 적용된 새 Document (immutable copy-on-write)
+     * @throws MergeFailureException Pre-condition 위반 / staged build 실패 / staged validation 실패 시
+     */
+    @Throws(MergeFailureException::class)
+    override fun merge(
+        document: Document,
+        anchorPermanentPageId: PageId,
+        mergedPermanentPageId: PageId
+    ): Document {
+        // === Pre-condition 검증 (D3 — MergeFailureException throw) ===
+        val anchorPermanentPageRaw = document.pages.firstOrNull { it.id == anchorPermanentPageId }
+            ?: throw MergeFailureException(
+                "Merge failed at pre-condition: anchor PageId=${anchorPermanentPageId.raw} not found in Document"
+            )
+        if (anchorPermanentPageRaw !is PermanentPage) {
+            throw MergeFailureException(
+                "Merge failed at pre-condition: anchor PageId=${anchorPermanentPageId.raw} " +
+                    "is not PermanentPage (actual type=${anchorPermanentPageRaw::class.simpleName})"
+            )
+        }
+        val anchorPermanentPage: PermanentPage = anchorPermanentPageRaw
+
+        val mergedPermanentPageRaw = document.pages.firstOrNull { it.id == mergedPermanentPageId }
+            ?: throw MergeFailureException(
+                "Merge failed at pre-condition: merged PageId=${mergedPermanentPageId.raw} not found in Document"
+            )
+        if (mergedPermanentPageRaw !is PermanentPage) {
+            throw MergeFailureException(
+                "Merge failed at pre-condition: merged PageId=${mergedPermanentPageId.raw} " +
+                    "is not PermanentPage (actual type=${mergedPermanentPageRaw::class.simpleName})"
+            )
+        }
+        val mergedPermanentPage: PermanentPage = mergedPermanentPageRaw
+
+        if (anchorPermanentPageId == mergedPermanentPageId) {
+            throw MergeFailureException(
+                "Merge failed at pre-condition: anchor and merged are the same PageId=" +
+                    "${anchorPermanentPageId.raw} (Merge requires two distinct PermanentPages)"
+            )
+        }
+
+        if (!isAdjacent(document, anchorPermanentPage, mergedPermanentPage)) {
+            throw MergeFailureException(
+                "Merge failed at pre-condition: anchor PageId=${anchorPermanentPageId.raw} " +
+                    "and merged PageId=${mergedPermanentPageId.raw} are not adjacent " +
+                    "(another PermanentPage exists between them in Document.pages, or " +
+                    "merged does not follow anchor's child chain). Adjacency required by spec §9.2."
+            )
+        }
+
+        // === Step 1 ~ 6: staged Document 빌드 (D1 — try-catch 자동 폐기) ===
+        // combinedAnchor 는 검증 + cascading reflow 단계에서도 참조.
+        val combinedAnchorPersistent: PermanentPage
+        val stagedDocument: Document = try {
+            // Step 1: deltaY 산출 (UDQ-1 — Tier 3 cache 활용 정밀 산출, spec §9.4)
+            val deltaY: Long = computeCumulativeContentHeight(document, anchorPermanentPage)
+
+            // Step 2: paragraph 결합 (anchor.paragraphs + merged.paragraphs)
+            val mergedParagraphs: List<Paragraph> =
+                anchorPermanentPage.flow.paragraphs + mergedPermanentPage.flow.paragraphs
+
+            // Step 3: ephemeralPageIds 결합 (anchor.children + merged.children, 순서 보존)
+            val mergedEphemeralPageIds: List<PageId> =
+                anchorPermanentPage.ephemeralPageIds + mergedPermanentPage.ephemeralPageIds
+
+            // Step 4: overlay 평행 이동 + 결합 (D6 — Stage 0 산출 PageElement.translatedY 활용)
+            val translatedMergedOverlays: List<PageElement> =
+                mergedPermanentPage.overlays.map { overlay -> overlay.translatedY(deltaY) }
+            val combinedOverlays: List<PageElement> =
+                anchorPermanentPage.overlays + translatedMergedOverlays
+
+            // Step 5: combinedAnchor 명시 생성자 (D11 — anchor.pageSettings 우선, PageId 보존)
+            val combinedAnchor = PermanentPage(
+                id = anchorPermanentPage.id,                          // PageId 보존 (D11)
+                pageSettings = anchorPermanentPage.pageSettings,      // D11 — anchor 우선 (instance share 안전)
+                overlays = combinedOverlays,
+                flow = TextFlow(mergedParagraphs),
+                ephemeralPageIds = mergedEphemeralPageIds
+            )
+            combinedAnchorPersistent = combinedAnchor
+
+            // Step 6: Document.pages 갱신 + R3 / UDQ-2 surgical fix
+            //   - anchor 위치 → combinedAnchor 로 교체
+            //   - merged 인스턴스 제거 (merged.id 위치 skip)
+            //   - merged 의 자식 EphemeralPage 들은 그대로 잔존 (Document.pages 안 위치 보존,
+            //     I-D4 만족 — combinedAnchor.ephemeralPageIds 가 anchor.children + merged.children
+            //     순서로 등록되어 자연 합류)
+            //   - **R3 surgical fix**: merged 의 자식 EphemeralPage 들의 pageSettings 를
+            //     anchor.pageSettings 사본으로 교체. 이 교체로 staged validation (I-EP2) 통과
+            //     보장. cascading reflow 의 Auto-Creation 이 자식 chain 자체를 재산출하므로
+            //     본 surgical fix 는 일시적 — 최종 결과는 anchor.pageSettings 사본 자식 chain.
+            val mergedChildIdSet: Set<PageId> = mergedPermanentPage.ephemeralPageIds.toSet()
+            val anchorPageSettings = anchorPermanentPage.pageSettings
+            val stagedPages: List<Page> = buildList(document.pages.size) {
+                for (page in document.pages) {
+                    when {
+                        page.id == anchorPermanentPage.id -> add(combinedAnchor)
+                        page.id == mergedPermanentPage.id -> Unit                  // merged 인스턴스 제거
+                        page.id in mergedChildIdSet && page is EphemeralPage -> {
+                            // R3 / UDQ-2 surgical fix — merged 자식의 pageSettings 만 교체
+                            // (flowRange / overlays / id 보존 — cascading reflow 가 layout 재산출).
+                            add(
+                                EphemeralPage(
+                                    id = page.id,
+                                    pageSettings = anchorPageSettings.copy(),       // D9 — deep copy
+                                    overlays = page.overlays,                       // I-EP1 자체 보존 (빈 list)
+                                    flowRange = page.flowRange
+                                )
+                            )
+                        }
+                        else -> add(page)
+                    }
+                }
+            }
+
+            Document(
+                id = document.id,
+                pages = stagedPages,
+                metadata = document.metadata
+            )
+        } catch (e: MergeFailureException) {
+            throw e
+        } catch (e: DomainInvariantViolation) {
+            // staged build 중 entity init 단계의 invariant 위반 (예: PermanentPage / TextFlow /
+            // EphemeralPage init 의 자체 invariant) — atomic transaction 의 부분 적용은 staged
+            // local 만이므로 외부 document 영향 0. cause exception 첨부.
+            throw MergeFailureException(
+                "Merge failed at staged build (entity invariant violation): ${e.message}",
+                cause = e
+            )
+        } catch (e: Exception) {
+            // 기타 예외 (IllegalStateException 등 — computeCumulativeContentHeight internal 검증 포함)
+            throw MergeFailureException(
+                "Merge failed at staged build: ${e.message}",
+                cause = e
+            )
+        }
+
+        // === Step 7 ~ 8: staged Document 검증 (DocumentValidator + Merge-specific) ===
+        try {
+            validateMergeInvariants(
+                stagedDocument = stagedDocument,
+                combinedAnchorId = combinedAnchorPersistent.id,
+                removedMergedId = mergedPermanentPage.id
+            )
+        } catch (e: DomainInvariantViolation) {
+            throw MergeFailureException(
+                "Merge failed at staged validation: ${e.message}",
+                cause = e
+            )
+        }
+
+        // === Step 9: cascading reflow (D5 — combinedAnchor 만, UDQ-2 자동 흡수) ===
+        // combinedAnchor 의 paragraph 가 늘어났으므로:
+        // - Auto-Creation: anchor 자체 contentArea 초과분이 자식 chain 으로 자연 분배
+        // - Auto-Disposal: 빈 char range 로 수렴한 자식 (anchor 또는 merged 측) 제거
+        // - merged 의 PageSettings 차이 (R3) 는 자동 흡수 (자식 chain 자체가 anchor.pageSettings
+        //   사본으로 재산출 — Auto-Creation 안 newE.pageSettings = page.pageSettings.copy()).
+        // I-FP5 (PermanentPage 흐름 격리) 에 의해 다른 PermanentPage 영향 0.
+        return applyTextFlowChange(
+            document = stagedDocument,
+            changedPermanentPageIds = setOf(combinedAnchorPersistent.id)
+        )
+    }
+
+    /**
+     * Planning §3.3.3 + spec §9.2 — Merge Pre-condition 의 인접성 검증 helper.
+     *
+     * # 책임
+     *
+     * [Document.pages] 안에서 [anchorPermanentPage] 의 자식 EphemeralPage chain 직후에
+     * [mergedPermanentPage] 가 위치하는지 검증. spec §9.2 의 "anchor 와 merged 가 인접" 정의:
+     *   - anchor 의 자식이 없으면 → anchor 직후 merged
+     *   - anchor 의 자식이 있으면 → anchor 의 마지막 자식 EphemeralPage 직후 merged
+     *
+     * I-D4 (EphemeralPage 등장 순서 = parent.ephemeralPageIds 순서) 정합 — anchor 의 자식 chain
+     * 은 anchor 직후에 연속 배치 (anchor.ephemeralPageIds 순서) 보장.
+     *
+     * # 알고리즘
+     *
+     * 1. [anchorPermanentPage] 의 [Document.pages] 안 인덱스 검색 (`anchorIdx`)
+     * 2. anchor 직후의 EphemeralPage 들을 skip (anchor 의 자식 chain — I-D4 정합)
+     * 3. skip 직후 page 가 [mergedPermanentPage] 인지 검증
+     *
+     * # 시간 복잡도
+     *
+     * O(P + |anchor.children|) where P = Document.pages.size. 일반 문서에서 P 는 작은 수
+     * (수십 ~ 수백), anchor.children 도 작은 수 — 별도 캐시 불필요.
+     *
+     * # I-PP4 정합
+     *
+     * I-PP4 (자식 viewport 정렬) 가 자식 chain 의 인접 결합을 보장 — 본 helper 는 자식이 anchor
+     * 직후에 연속 배치되어 있다는 invariant 를 활용. DocumentValidator 가 사전 보장.
+     *
+     * @param document 검색 대상 Document
+     * @param anchorPermanentPage anchor PermanentPage (Document.pages 안에 존재 가정)
+     * @param mergedPermanentPage merged PermanentPage (Document.pages 안에 존재 가정)
+     * @return true 이면 anchor 의 자식 chain 직후에 merged 가 위치 (인접) — Merge 가능
+     */
+    private fun isAdjacent(
+        document: Document,
+        anchorPermanentPage: PermanentPage,
+        mergedPermanentPage: PermanentPage
+    ): Boolean {
+        val pages = document.pages
+        val anchorIdx = pages.indexOfFirst { it.id == anchorPermanentPage.id }
+        if (anchorIdx < 0) return false
+
+        // anchor 직후의 EphemeralPage 들 (anchor 의 자식 chain) 을 skip 후 첫 page 검사.
+        // I-D4 정합 — 자식 chain 은 anchor 직후에 anchor.ephemeralPageIds 순서로 연속 배치.
+        var idx = anchorIdx + 1
+        while (idx < pages.size && pages[idx] is EphemeralPage) {
+            idx++
+        }
+        return idx < pages.size && pages[idx].id == mergedPermanentPage.id
+    }
+
+    /**
+     * Planning §3.3.4 + spec §9.4 — Merge Step 1 의 cumulative content height 산출 helper.
+     *
+     * # 책임 (UDQ-1)
+     *
+     * [anchorPermanentPage] 의 paragraphs 가 차지하는 전체 vertical extent (Page-local EMU,
+     * Page 좌상단 (0, 0) 기준) 를 산출. 이 값이 Step 4 의 overlay 평행 이동 거리 (`deltaY`) —
+     * merged 좌표계의 (0, 0) 이 anchor 좌표계의 (0, deltaY) 가 됨.
+     *
+     * # 산출 공식 (spec §9.4 — paragraph 통째 fit + paragraph 한 페이지 초과 두 케이스)
+     *
+     * **Case A — anchor 자체로 모든 paragraph fit** (`lastFitParaIndex == flow.paragraphs.size`):
+     *   - anchor.children 0 개 — `deltaY = anchorContentArea.bottom` 단순 산출
+     *     (= anchor 의 페이지 하단 — pageSize.heightEmu 사용)
+     *
+     * **Case B — anchor + 자식 chain 분배** (`lastFitParaIndex < flow.paragraphs.size`):
+     *   - anchor 자체의 contentArea 의 height 까지 사용 +
+     *   - 각 자식 EphemeralPage 의 pageSize.heightEmu 누적 (자식 chain 끝까지 paragraphs 분배)
+     *   - 단순 공식: `deltaY = anchor.pageSize.heightEmu + sum(child.pageSize.heightEmu)`
+     *     (페이지 단위 누적 — 한 페이지가 끝나는 지점 = 다음 페이지 (0, 0))
+     *
+     * # 단순화 사유 (UDQ-1 — paragraph 한 페이지 초과 케이스)
+     *
+     * spec §9.4 의사코드는 anchor 의 contentArea 안 마지막 paragraph 의 bottom Y + 자식 chain
+     * 의 contentArea height 누적 패턴이지만, 본 구현은 더 robust 한 **페이지 단위 누적**:
+     *   - merged 의 (0, 0) 은 merged 의 페이지 좌상단 — anchor 좌표계에서는 anchor 의 페이지
+     *     끝 (= anchor.pageSize.heightEmu) + anchor 의 자식 chain 의 페이지 끝 누적
+     *   - 자식 EphemeralPage 의 pageSize.heightEmu 는 anchor.pageSettings.pageSize.heightEmu
+     *     사본 (I-EP2) 과 동일 — anchor 의 자식 chain 은 모두 anchor.pageSize 와 동일.
+     *
+     * # Tier 3 캐시 활용 (책임 K)
+     *
+     * 본 helper 는 자식 chain 검색 시 [Document.pages] 직접 조회 — Tier 3 캐시 ([boundaryMetricCache])
+     * 는 hit / miss 무관 (자식 EphemeralPage 의 pageSize 만 필요). cascading reflow 직후 시점
+     * (사용자 액션 종료 직전) 에 호출되므로 자식 chain 의 invariant (I-EP2 — pageSettings 부모
+     * 사본) 가 만족 가정. 위반 시 [IllegalStateException] throw (호출자가 [MergeFailureException]
+     * 으로 변환).
+     *
+     * # 빈 anchor 처리
+     *
+     * `anchor.flow.paragraphs.isEmpty()` 인 경우 — `deltaY = 0` 반환 (merged 의 (0, 0) 이
+     * anchor 의 (0, 0) 과 동일). 일반 정상 케이스는 anchor 가 최소 1 paragraph 보유 (I-TF2).
+     *
+     * @param document 입력 Document (자식 EphemeralPage 검색용)
+     * @param anchorPermanentPage anchor PermanentPage (cumulative height 산출 대상)
+     * @return cumulative content height (Long, Page-local EMU, anchor 좌상단 기준)
+     * @throws IllegalStateException 자식 chain 의 EphemeralPage 가 Document.pages 안에 없거나
+     *                                 EphemeralPage 가 아닌 경우 (호출자 [merge] 가 catch)
+     */
+    private fun computeCumulativeContentHeight(
+        document: Document,
+        anchorPermanentPage: PermanentPage
+    ): Long {
+        // Case: 빈 paragraphs — deltaY = 0 (정상 케이스 아니지만 방어적 처리)
+        if (anchorPermanentPage.flow.paragraphs.isEmpty()) {
+            return 0L
+        }
+
+        // anchor 자체의 페이지 height (Page-local EMU, Page 좌상단 = (0, 0) 기준 끝)
+        var deltaY: Long = anchorPermanentPage.pageSettings.pageSize.heightEmu
+
+        // 자식 EphemeralPage chain 의 pageSize.heightEmu 누적 (UDQ-1 — 페이지 단위 누적)
+        // I-EP2 정합 — 자식의 pageSize 는 anchor.pageSize 사본과 동일.
+        for (childId in anchorPermanentPage.ephemeralPageIds) {
+            val childPage = document.pages.firstOrNull { it.id == childId }
+                ?: throw IllegalStateException(
+                    "Internal: child PageId=${childId.raw} listed in anchor.ephemeralPageIds " +
+                        "but not found in Document.pages (computeCumulativeContentHeight)"
+                )
+            val childEphemeral = childPage as? EphemeralPage
+                ?: throw IllegalStateException(
+                    "Internal: child Page id=${childId.raw} listed in anchor.ephemeralPageIds " +
+                        "but actual type=${childPage::class.simpleName} (expected EphemeralPage, " +
+                        "computeCumulativeContentHeight)"
+                )
+            deltaY += childEphemeral.pageSettings.pageSize.heightEmu
+        }
+
+        return deltaY
+    }
+
+    /**
+     * Planning §3.3.5 + spec §9.7 — Merge atomic transaction 의 staged Document 검증.
+     *
+     * # 책임
+     *
+     * Merge 6-step 의 Step 7 ~ 8 영역 — staged Document 의 invariant 검증. spec §9.7 의 검증 표
+     * 5 항목 중:
+     * - **5 항목** (I-D2 / I-D3 / I-D4 / I-PP3 / I-PP4 / I-EP2 / I-FP5) → [DocumentValidator.validate]
+     *   단일 위임. DocumentValidator 가 모든 관계 invariant 통합 검증.
+     * - **2 항목 (Merge-specific)** — 본 helper 자체 검증:
+     *   1. combinedAnchor 가 staged Document 안에 PermanentPage 로 존재 (I-PP3 / I-PP1)
+     *   2. mergedPermanentPage 가 staged Document 에서 제거됨 (Merge atomic 결과 명시)
+     *
+     * # 검증 항목
+     *
+     * 1. **DocumentValidator.validate(stagedDocument)** — 모든 관계 invariant 통합 검증.
+     *    R3 / UDQ-2 surgical fix (merged 자식의 pageSettings 교체) 후 호출 — I-EP2 자연 통과.
+     * 2. **combinedAnchor 존재 검증** — [combinedAnchorId] (= anchor.id) 가 staged Document
+     *    안에 PermanentPage 인스턴스로 존재 (Step 5 ~ 6 의 atomic 빌드 결과 검증).
+     * 3. **merged 인스턴스 제거 검증** — [removedMergedId] 가 staged Document.pages 에서 제거됨
+     *    (Step 6 의 merged 인스턴스 skip 정상 적용 검증).
+     *
+     * # throw
+     *
+     * 검증 실패 시 [DomainInvariantViolation] throw. 호출자 ([merge]) 가
+     * [MergeFailureException] 으로 변환.
+     *
+     * # DI8 정합
+     *
+     * DocumentValidator 호출은 staged Document commit 시점만 수행 (cascading reflow 중간 호출
+     * 없음). 본 helper 는 [merge] 의 Step 7 ~ 8 에서 단 한 번 호출됨.
+     *
+     * @param stagedDocument 검증 대상 staged Document (Step 6 빌드 결과)
+     * @param combinedAnchorId combinedAnchor 의 PageId (= anchorPermanentPage.id)
+     * @param removedMergedId 제거된 merged 의 PageId (= mergedPermanentPage.id)
+     * @throws DomainInvariantViolation invariant 위반 시 (DocumentValidator 또는 자체 검증)
+     */
+    private fun validateMergeInvariants(
+        stagedDocument: Document,
+        combinedAnchorId: PageId,
+        removedMergedId: PageId
+    ) {
+        // 1. DocumentValidator 통합 검증 (DI8 정합 — atomic transaction commit 시점 OK)
+        DocumentValidator.validate(stagedDocument)
+
+        // 2. combinedAnchor 존재 검증 — staged Document 안에 PermanentPage 로 존재
+        val combinedAnchor = stagedDocument.pages.firstOrNull { it.id == combinedAnchorId }
+            ?: throw DomainInvariantViolation(
+                message = "Merge invariant violation: combinedAnchor id=${combinedAnchorId.raw} " +
+                    "not found in staged Document.pages",
+                invariantId = "I-PP3"
+            )
+        if (combinedAnchor !is PermanentPage) {
+            throw DomainInvariantViolation(
+                message = "Merge invariant violation: combinedAnchor id=${combinedAnchorId.raw} " +
+                    "is not PermanentPage in staged Document " +
+                    "(actual type=${combinedAnchor::class.simpleName})",
+                invariantId = "I-PP3"
+            )
+        }
+
+        // 3. merged 인스턴스 제거 검증 — staged Document.pages 에서 제거됨
+        if (stagedDocument.pages.any { it.id == removedMergedId }) {
+            throw DomainInvariantViolation(
+                message = "Merge invariant violation: merged id=${removedMergedId.raw} " +
+                    "still exists in staged Document.pages (Step 6 removal not applied)",
+                invariantId = "I-PP3"
             )
         }
     }
