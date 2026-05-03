@@ -23,13 +23,20 @@ import org.junit.Test
  * # 검증 시나리오
  *
  * - T1: 초기값 0L → mutation 후 증가 → setDocument 후 0L 초기화
- * - T2: 8개 mutation 경로 (insertText, deleteText, applyFormat, applyAlignment,
- *   createNewParagraph, insertPageBreak, deleteRange, applyFormatToRange) 모두 bump 호출
+ * - T2: 7개 mutation 경로 (insertText, deleteText, applyFormat, applyAlignment,
+ *   createNewParagraph, deleteRange, applyFormatToRange) 모두 bump 호출
  *
  * # 의도
  *
  * 자동 저장 hook 의 SSoT 인 documentVersion 의 무결성 확보 — 어떤 mutation 경로도
  * bump 누락 시 사용자 데이터 손실 위험.
+ *
+ * # 폐기된 시나리오 (DOCUNOTE-159 Stage 3 — D6 = B)
+ *
+ * v1 페이지 나누기 mutation 경로 검증 시나리오는 본 Test 에서 폐기되었음.
+ * v2 마이그레이션 (DOCUNOTE-156) 으로 v1 `TextEditorEngineImpl` 의 페이지 나누기 API 가
+ * 제거되고 `SplitPageAtCursor` EditorCommand 로 대체됨. 동등 검증은
+ * [com.starpiece.docunote.domain.editor.integration.PageSplitMergeIntegrationTest] 가 흡수.
  */
 class DocumentVersionTest {
 
@@ -210,17 +217,9 @@ class DocumentVersionTest {
         assert(engine.documentVersion.value > before) { "createNewParagraph should bump version" }
     }
 
-    @Test
-    fun `insertPageBreak path bumps version`() {
-        val paragraph = createParagraph(Run(text = "Hello"))
-        section.addParagraph(paragraph)
-        engine = TextEditorEngineImpl(document, positionCalculator, layoutEngine, logger)
-        engine.setCursorToEnd(paragraph)  // 빈 문서가 아니어야 insertPageBreak 가 mutation 수행
-
-        val before = engine.documentVersion.value
-        engine.insertPageBreak()
-        assert(engine.documentVersion.value > before) { "insertPageBreak should bump version" }
-    }
+    // v1 페이지 나누기 mutation 경로 검증 시나리오는 DOCUNOTE-159 Stage 3 (D6 = B) 에서 폐기됨.
+    // v2 마이그레이션 (DOCUNOTE-156) 으로 v1 페이지 나누기 API 가 제거되고
+    // SplitPageAtCursor EditorCommand 로 대체됨. 동등 검증은 PageSplitMergeIntegrationTest 가 흡수.
 
     @Test
     fun `deleteRange path bumps version`() {
@@ -259,7 +258,7 @@ class DocumentVersionTest {
         // When: 5회 insertText
         repeat(5) { engine.insertText("a") }
 
-        // Then: 5 이상 (insertPageBreak 등 다중 bump 가 아니므로 정확히 5)
+        // Then: insertText 는 단일 bump 이므로 정확히 5
         assertEquals(5L, engine.documentVersion.value)
     }
 }

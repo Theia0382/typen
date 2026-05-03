@@ -374,8 +374,11 @@ class LayoutEngineImpl(
             paragraphTopOffsets.add(accumulatedY)
             val lineLayout = getOrComputeLineLayout(paragraph, contentWidthEmu)
             // ParagraphFormat.spaceBefore / spaceAfter 가 v2 도메인에 없는 경우, 0 으로 처리.
-            // 본 Iter 1 시점의 ParagraphFormat 은 alignment / leftIndent / rightIndent /
-            // firstLineIndent / lineSpacing / pageBreakBefore 만 보유 (TextFormat.kt 정의).
+            // 현 시점 ParagraphFormat 은 alignment / leftIndent / rightIndent /
+            // firstLineIndent / lineSpacing 만 보유 (TextFormat.kt 정의).
+            // v1 의 paragraph-level force-break 필드는 DOCUNOTE-156 v2 마이그레이션에서
+            // SplitPageAtCursor + PermanentPage 격리로 대체되어 ParagraphFormat 에서 폐기됨
+            // (DOCUNOTE-159 Stage 1).
             // spec v0.3 §3.3 의 spaceBefore / spaceAfter 는 향후 ParagraphFormat 확장 영역
             // (별도 이슈) — 본 Stage 는 0 으로 가정.
             accumulatedY += lineLayout.totalHeight
