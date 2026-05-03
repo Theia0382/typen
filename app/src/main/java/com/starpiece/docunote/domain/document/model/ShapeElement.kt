@@ -76,4 +76,44 @@ class ShapeElement(
             )
         }
     }
+
+    /**
+     * Y 축 평행 이동된 새 [ShapeElement] 반환 ([PageElement.translatedY] override).
+     *
+     * **평행 이동 대상 좌표** (Page-local 절대 EMU 좌표 보유):
+     * - [bounds] 의 `top` / `bottom` 만 [deltaY] 만큼 이동.
+     * - [geometry] 의 `vertices` / `controlPoints` 모든 점의 `y` 좌표를 [deltaY] 만큼 이동
+     *   ([ShapeGeometry.calculateBounds] 가 vertices 로 bounds 를 산출하는 구조에서
+     *   vertices 가 Page-local 절대 좌표임이 입증). [ShapeGeometry.translatedY] helper 사용.
+     *
+     * **transform 보존 근거**: [transform] ([com.starpiece.docunote.domain.layout.model.ElementTransform])
+     * 은 base geometry 위에 적용되는 보조 affine 변환 (Scale → Rotate → Translate). offsetX /
+     * offsetY 는 base 좌표 위 추가 이동량이므로 base geometry / bounds 가 Y 평행 이동된
+     * 상태에서도 그대로 적용 가능 (transform 자체는 평행 이동 보조량을 변경하지 않음).
+     *
+     * **inline 필드 보존**: [id] / [zOrder] / [shapeType] / [style] / [transform] 모두 보존.
+     *
+     * **타입 변환** (UDQ-4): `Long → Int` narrow conversion. 단일 페이지 내 deltaY 는 Int
+     * 안전 영역.
+     *
+     * @param deltaY Y 방향 평행 이동량 (EMU). 양수 = 아래로, 음수 = 위로.
+     * @return 좌표가 평행 이동된 새 [ShapeElement] (id / zOrder / shape 속성 보존).
+     */
+    override fun translatedY(deltaY: Long): ShapeElement {
+        val deltaYInt: Int = deltaY.toInt()
+        val translatedBounds = bounds.copy(
+            top = bounds.top + deltaYInt,
+            bottom = bounds.bottom + deltaYInt
+        )
+        val translatedGeometry = geometry.translatedY(deltaYInt)
+        return ShapeElement(
+            id = id,
+            bounds = translatedBounds,
+            zOrder = zOrder,
+            shapeType = shapeType,
+            geometry = translatedGeometry,
+            style = style,
+            transform = transform
+        )
+    }
 }

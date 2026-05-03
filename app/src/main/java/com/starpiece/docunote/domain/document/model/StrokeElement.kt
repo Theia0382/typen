@@ -61,4 +61,42 @@ class StrokeElement(
             )
         }
     }
+
+    /**
+     * Y 축 평행 이동된 새 [StrokeElement] 반환 ([PageElement.translatedY] override).
+     *
+     * **평행 이동 대상 좌표** (Page-local 절대 EMU 좌표 보유):
+     * - [bounds] 의 `top` / `bottom` 만 [deltaY] 만큼 이동 (`left` / `right` 는 X 좌표이므로 보존).
+     * - [points] 안 모든 [StrokePoint] 의 `y` 좌표를 [deltaY] 만큼 이동
+     *   ([StrokePoint] 는 렌더링 단계에서 `CoordinateSystem.emuToPixel(point.y, dpi)` 로
+     *   직접 변환되는 Page-local 절대 좌표 — bounds 와 동일 좌표계).
+     *
+     * **inline 필드 보존**: [id] / [zOrder] / [penType] / [color] / [baseWidth] 모두 보존.
+     * [points] 리스트의 size / 각 [StrokePoint] 의 `pressure` / `timestamp` 도 보존.
+     *
+     * **타입 변환** (UDQ-4): `Long → Int` narrow conversion. 단일 페이지 내 deltaY 는 Int
+     * 안전 영역 (PermanentPage height 최댓값 << Int.MAX_VALUE).
+     *
+     * @param deltaY Y 방향 평행 이동량 (EMU). 양수 = 아래로, 음수 = 위로.
+     * @return 좌표가 평행 이동된 새 [StrokeElement] (id / zOrder / pen 속성 / point 부속 정보 보존).
+     */
+    override fun translatedY(deltaY: Long): StrokeElement {
+        val deltaYInt: Int = deltaY.toInt()
+        val translatedBounds = bounds.copy(
+            top = bounds.top + deltaYInt,
+            bottom = bounds.bottom + deltaYInt
+        )
+        val translatedPoints = points.map { strokePoint ->
+            strokePoint.copy(y = strokePoint.y + deltaYInt)
+        }
+        return StrokeElement(
+            id = id,
+            bounds = translatedBounds,
+            zOrder = zOrder,
+            penType = penType,
+            color = color,
+            baseWidth = baseWidth,
+            points = translatedPoints
+        )
+    }
 }

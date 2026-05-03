@@ -27,10 +27,44 @@ import kotlinx.serialization.Serializable
  * @property zOrder 같은 Page overlay 안 렌더 순서 (작을수록 아래)
  *
  * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2">Domain Model spec v0.2 §3.9 / §5.8</a>
+ * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3">LayoutEngine spec v0.3 §8.3 Step 4 / §9.3 Step 4 (translatedY 사용처)</a>
  */
 @Serializable
 sealed interface PageElement {
     val id: ElementId
     val bounds: RectEMU
     val zOrder: Int
+
+    /**
+     * Page-local Y 축 평행 이동 — overlay 좌표계 변환 전용 메서드.
+     *
+     * Y 방향으로 [deltaY] EMU 만큼 평행 이동된 새 [PageElement] 인스턴스를 반환합니다.
+     * 자식 sealed 자식 3 종 ([StrokeElement] / [ShapeElement] / [ImageElement]) 이 각자
+     * 자기 좌표 표현 (bounds + 도형 안 점 sequence / Stroke 점 sequence) 을 일관 평행
+     * 이동합니다.
+     *
+     * **사용 시나리오** (LayoutEngine spec v0.3):
+     * - **Split** (§8.3 Step 4): 분할 후 newPermanentPage 측 overlay 좌표계 변환 —
+     *   `overlay.translatedY(-splitLineY)` (위로 이동, 분할선이 새 page 의 (0, 0) 이 됨).
+     * - **Merge** (§9.3 Step 4): merged 측 overlay 를 anchor 좌표계로 결합 —
+     *   `overlay.translatedY(deltaY)` (아래로 이동, deltaY > 0 — merged 의 (0, 0) 이
+     *   anchor 의 (0, deltaY) 가 됨).
+     *
+     * **invariant 보존**:
+     * - **I-PE1**: bounds 평행 이동은 width / height 를 변경하지 않으므로 자동 보존.
+     * - **id / zOrder / 자식 inline 필드** 모두 보존 (좌표 외 모든 필드 불변).
+     *
+     * **deltaY 타입** (UDQ-4 결정):
+     * - 시그니처는 `Long` 으로 선언 — Spec §9.3 Step 1 의 `deltaY` 산출 공식 (overlay
+     *   배치 / contentArea 산출 등) 이 의미 단위로 long-safe (오버플로우 0).
+     * - 자식 구현체 안에서 [RectEMU] (Int 보유) 와 [com.starpiece.docunote.domain.handwriting.model.StrokePoint]
+     *   (Int 좌표 보유) 평행 이동 시 `Int` 로 narrow conversion. 단일 페이지 height 가
+     *   Int 안전 영역에 충분 (PermanentPage height 최댓값 << Int.MAX_VALUE).
+     *
+     * @param deltaY Y 방향 평행 이동량 (EMU). 양수 = 아래로, 음수 = 위로. 0 이면 동등 의미
+     *               의 인스턴스를 반환합니다 (idempotent).
+     * @return Y 좌표가 [deltaY] 만큼 이동된 새 [PageElement] 인스턴스. id / zOrder / 좌표
+     *         외 inline 필드는 모두 보존.
+     */
+    fun translatedY(deltaY: Long): PageElement
 }
