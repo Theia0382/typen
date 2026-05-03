@@ -1,0 +1,384 @@
+package com.starpiece.docunote.domain.editor
+
+import com.starpiece.docunote.domain.document.findOwningPermanentPage
+import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
+import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * DOCUNOTE-155 Stage 8 단위 테스트 — [EditorEngineImpl] 의 §10 Undo / Redo 본문.
+ *
+ * # 검증 영역
+ *
+ * - **§10 Undo / Redo 본문** — UndoStack 의 직전 / forward snapshot 으로 rollback.
+ * - **execute 의 UndoStack push 통합** — mutation 발생 시 직전 snapshot 자동 push.
+ * - **shouldRecordUndo 정책** — MoveCursor / ExtendSelection / Undo / Redo / RollbackToSnapshot
+ *   는 push 0.
+ * - **LayoutEngine.layoutDocument 호출** — Undo / Redo 시 전체 재계산 위임.
+ * - **분기 stack 정책** — Undo 후 새 mutation 발생 시 RedoStack 자동 비움.
+ *
+ * # 검증 영역 외 (debounce buffering 후속 보강 영역)
+ *
+ * D7 = B 의 단순 LIFO stack 정책으로 매 mutation command 마다 별도 entry 가 push 됨. 본 단위
+ * 테스트는 매 InsertText 가 별도 Undo entry 가 됨을 검증 — debounce buffering 본문은 향후
+ * 보강 영역.
+ */
+class EditorEngineImplUndoRedoTest {
+
+    private lateinit var stubLayoutEngine: StubLayoutEngine
+    private lateinit var undoStack: DefaultUndoStack
+    private lateinit var engine: EditorEngineImpl
+
+    @Before
+    fun setUp() {
+        stubLayoutEngine = StubLayoutEngine()
+        undoStack = DefaultUndoStack()
+        engine = EditorEngineImpl(
+            layoutEngine = stubLayoutEngine,
+            undoStack = undoStack
+        )
+    }
+
+    // =================================================================================
+    // §10 Undo — 직전 snapshot 으로 rollback
+    // =================================================================================
+
+    @Test
+    fun `InsertText then Undo should restore previous document and cursor`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
+        val initialCursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
+        val initialSelection = Selection.collapsed(initialCursor)
+        val initialDocument = builder.document
+
+        // InsertText : "Hello" + " World" = "Hello World" + cursor charOffset 11.
+        val afterInsert = engine.execute(
+            document = initialDocument,
+            cursor = initialCursor,
+            selection = initialSelection,
+            command = EditorCommand.InsertText(" World")
+        )
+        assertEquals(ExecutionOutcome.Success, afterInsert.outcome)
+        assertTrue("UndoStack should record InsertText mutation", undoStack.canUndo)
+
+        // Undo : "Hello" 로 복원.
+        val afterUndo = engine.execute(
+            document = afterInsert.document,
+            cursor = afterInsert.cursor,
+            selection = afterInsert.selection,
+            command = EditorCommand.Undo
+        )
+
+        assertEquals(ExecutionOutcome.Success, afterUndo.outcome)
+        // Document 는 InsertText 직전의 인스턴스 (StubLayoutEngine.layoutDocument 는 입력 그대로 반환).
+        assertSame("Undo should restore previous document instance", initialDocument, afterUndo.document)
+        assertEquals("Undo should restore previous cursor", initialCursor, afterUndo.cursor)
+        assertEquals("Undo should restore previous selection", initialSelection, afterUndo.selection)
+    }
+
+    @Test
+    fun `multiple InsertText then multiple Undo should LIFO restore each previous state`() {
+        // 시나리오: Document 0 → InsertText A → Document 1 → InsertText B → Document 2 →
+        //           Undo (→ Document 1) → Undo (→ Document 0).
+        val builder = EditorEngineFixtures.singleParagraphDocument("X")
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 1)
+        val selection0 = Selection.collapsed(cursor0)
+        val document0 = builder.document
+
+        val afterA = engine.execute(document0, cursor0, selection0, EditorCommand.InsertText("A"))
+        val document1 = afterA.document
+        val cursor1 = afterA.cursor
+
+        val afterB = engine.execute(document1, cursor1, Selection.collapsed(cursor1), EditorCommand.InsertText("B"))
+        val document2 = afterB.document
+        val cursor2 = afterB.cursor
+
+        // Undo 1 : Document 1 + cursor 1 로 복원.
+        val undo1 = engine.execute(document2, cursor2, Selection.collapsed(cursor2), EditorCommand.Undo)
+        assertSame("First Undo should restore document1", document1, undo1.document)
+        assertEquals(cursor1, undo1.cursor)
+
+        // Undo 2 : Document 0 + cursor 0 으로 복원.
+        val undo2 = engine.execute(undo1.document, undo1.cursor, undo1.selection, EditorCommand.Undo)
+        assertSame("Second Undo should restore document0", document0, undo2.document)
+        assertEquals(cursor0, undo2.cursor)
+    }
+
+    // =================================================================================
+    // §10 Redo — RedoStack 의 forward snapshot 으로 forward
+    // =================================================================================
+
+    @Test
+    fun `Undo then Redo should restore forward snapshot`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("X")
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 1)
+        val selection0 = Selection.collapsed(cursor0)
+
+        val afterInsert = engine.execute(builder.document, cursor0, selection0, EditorCommand.InsertText("Y"))
+        val cursorAfterInsert = afterInsert.cursor
+        val documentAfterInsert = afterInsert.document
+
+        val afterUndo = engine.execute(
+            documentAfterInsert, cursorAfterInsert, afterInsert.selection, EditorCommand.Undo
+        )
+        assertTrue("RedoStack should be populated after Undo", undoStack.canRedo)
+
+        val afterRedo = engine.execute(
+            afterUndo.document, afterUndo.cursor, afterUndo.selection, EditorCommand.Redo
+        )
+
+        assertEquals(ExecutionOutcome.Success, afterRedo.outcome)
+        // Redo 는 Undo 가 push 한 snapshot (Undo 직전 = InsertText 직후) 으로 forward.
+        assertSame("Redo should restore document after Insert", documentAfterInsert, afterRedo.document)
+        assertEquals("Redo should restore cursor after Insert", cursorAfterInsert, afterRedo.cursor)
+    }
+
+    @Test
+    fun `Redo after new InsertText should be NoOp (branch policy)`() {
+        // 시나리오: InsertText A → Undo → InsertText B (RedoStack 자동 비움) → Redo (NoOp).
+        val builder = EditorEngineFixtures.singleParagraphDocument("X")
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 1)
+        val selection0 = Selection.collapsed(cursor0)
+
+        val afterA = engine.execute(builder.document, cursor0, selection0, EditorCommand.InsertText("A"))
+        engine.execute(afterA.document, afterA.cursor, afterA.selection, EditorCommand.Undo)
+        assertTrue(undoStack.canRedo)
+
+        // 새 InsertText 발생 → RedoStack 자동 비움.
+        val afterB = engine.execute(builder.document, cursor0, selection0, EditorCommand.InsertText("B"))
+        assertFalse("RedoStack should be cleared after new mutation", undoStack.canRedo)
+
+        // Redo → NoOp (RedoStack empty).
+        val afterRedo = engine.execute(
+            afterB.document, afterB.cursor, afterB.selection, EditorCommand.Redo
+        )
+        assertTrue(
+            "Redo on empty RedoStack should produce NoOp outcome",
+            afterRedo.outcome is ExecutionOutcome.NoOp
+        )
+    }
+
+    // =================================================================================
+    // §10 — Undo / Redo 가 push 0 (UDQ-7 = B)
+    // =================================================================================
+
+    @Test
+    fun `Undo command should not push to UndoStack`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("X")
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 1)
+        val selection0 = Selection.collapsed(cursor0)
+
+        val afterInsert = engine.execute(builder.document, cursor0, selection0, EditorCommand.InsertText("A"))
+        // UndoStack size = 1 (InsertText push).
+        engine.execute(afterInsert.document, afterInsert.cursor, afterInsert.selection, EditorCommand.Undo)
+        // Undo 후 — UndoStack 은 비고, RedoStack 에 1 개. Undo 명령 자체는 push 0.
+        assertFalse("UndoStack should be empty after single Insert + Undo", undoStack.canUndo)
+        assertTrue("RedoStack should have single entry from Undo", undoStack.canRedo)
+    }
+
+    @Test
+    fun `Redo command should not push to UndoStack`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("X")
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 1)
+        val selection0 = Selection.collapsed(cursor0)
+
+        val afterInsert = engine.execute(builder.document, cursor0, selection0, EditorCommand.InsertText("A"))
+        val afterUndo = engine.execute(
+            afterInsert.document, afterInsert.cursor, afterInsert.selection, EditorCommand.Undo
+        )
+        // Redo 호출 — Redo 명령 자체는 push 0 이지만, UndoStack 에는 redo() 가 자체적으로 push 함.
+        engine.execute(afterUndo.document, afterUndo.cursor, afterUndo.selection, EditorCommand.Redo)
+
+        // Redo 후 — UndoStack 1 개 (UndoStack.redo() 가 redoStack 에서 undoStack 으로 이동).
+        // UndoStack.redo() 의 내부 push 는 본 mutation push 정책과 무관 (stack 자체 동작).
+        assertTrue("After Redo, UndoStack should have entry from internal redo()", undoStack.canUndo)
+        // RedoStack 은 empty (단일 entry 가 undo() 로 이동).
+        assertFalse("RedoStack should be empty after single Redo", undoStack.canRedo)
+    }
+
+    // =================================================================================
+    // §10 — MoveCursor / ExtendSelection 은 push 0 (mutation 0)
+    // =================================================================================
+
+    @Test
+    fun `MoveCursor should not push to UndoStack (no mutation)`() {
+        val builder = EditorEngineFixtures.singlePagePhraseDocument(
+            paragraphTexts = listOf("Hello", "World")
+        )
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
+        val selection0 = Selection.collapsed(cursor0)
+
+        engine.execute(
+            builder.document, cursor0, selection0,
+            EditorCommand.MoveCursor(
+                CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character)
+            )
+        )
+
+        assertFalse("MoveCursor should not push to UndoStack", undoStack.canUndo)
+    }
+
+    @Test
+    fun `ExtendSelection should not push to UndoStack (no mutation)`() {
+        val builder = EditorEngineFixtures.singlePagePhraseDocument(
+            paragraphTexts = listOf("Hello", "World")
+        )
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 0)
+        val selection0 = Selection.collapsed(cursor0)
+
+        engine.execute(
+            builder.document, cursor0, selection0,
+            EditorCommand.ExtendSelection(
+                CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character)
+            )
+        )
+
+        assertFalse("ExtendSelection should not push to UndoStack", undoStack.canUndo)
+    }
+
+    // =================================================================================
+    // §10 — RollbackToSnapshot 은 push 0 (UDQ-7 = B)
+    // =================================================================================
+
+    @Test
+    fun `RollbackToSnapshot should not push to UndoStack`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 0)
+        val selection0 = Selection.collapsed(cursor0)
+        val snapshot = DocumentSnapshot(
+            document = builder.document,
+            cursor = cursor0,
+            selection = selection0
+        )
+
+        engine.execute(
+            builder.document, cursor0, selection0,
+            EditorCommand.RollbackToSnapshot(snapshot)
+        )
+
+        assertFalse("RollbackToSnapshot should not push to UndoStack", undoStack.canUndo)
+    }
+
+    // =================================================================================
+    // §10 — Undo / Redo 의 LayoutEngine.layoutDocument 호출 검증 (전체 재계산)
+    // =================================================================================
+
+    @Test
+    fun `Undo should call layoutDocument exactly once for full recalculation`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("X")
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 1)
+        val selection0 = Selection.collapsed(cursor0)
+
+        val afterInsert = engine.execute(builder.document, cursor0, selection0, EditorCommand.InsertText("A"))
+        val baselineLayoutDocumentCalls = stubLayoutEngine.layoutDocumentCalls.size
+
+        engine.execute(afterInsert.document, afterInsert.cursor, afterInsert.selection, EditorCommand.Undo)
+
+        // Undo 가 layoutDocument 를 정확히 1 회 호출 — 전체 재계산 위임.
+        assertEquals(
+            "Undo should add exactly 1 layoutDocument call",
+            baselineLayoutDocumentCalls + 1,
+            stubLayoutEngine.layoutDocumentCalls.size
+        )
+        // 호출 인자는 snapshot 의 Document (= 직전 InsertText 의 input document = builder.document).
+        assertSame(
+            "layoutDocument should receive snapshot's document",
+            builder.document,
+            stubLayoutEngine.layoutDocumentCalls.last()
+        )
+    }
+
+    @Test
+    fun `Redo should call layoutDocument exactly once for full recalculation`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("X")
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 1)
+        val selection0 = Selection.collapsed(cursor0)
+
+        val afterInsert = engine.execute(builder.document, cursor0, selection0, EditorCommand.InsertText("A"))
+        val afterUndo = engine.execute(
+            afterInsert.document, afterInsert.cursor, afterInsert.selection, EditorCommand.Undo
+        )
+        val baselineLayoutDocumentCalls = stubLayoutEngine.layoutDocumentCalls.size
+
+        engine.execute(afterUndo.document, afterUndo.cursor, afterUndo.selection, EditorCommand.Redo)
+
+        // Redo 가 layoutDocument 를 정확히 1 회 호출.
+        assertEquals(
+            "Redo should add exactly 1 layoutDocument call",
+            baselineLayoutDocumentCalls + 1,
+            stubLayoutEngine.layoutDocumentCalls.size
+        )
+    }
+
+    // =================================================================================
+    // §10 — Undo / Redo empty 케이스
+    // =================================================================================
+
+    @Test
+    fun `Undo on empty UndoStack should return NoOp outcome`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 0)
+        val selection0 = Selection.collapsed(cursor0)
+
+        val result = engine.execute(builder.document, cursor0, selection0, EditorCommand.Undo)
+
+        assertTrue(
+            "Undo on empty UndoStack should produce NoOp outcome",
+            result.outcome is ExecutionOutcome.NoOp
+        )
+        // Document / cursor / selection 은 입력 그대로.
+        assertSame(builder.document, result.document)
+        assertEquals(cursor0, result.cursor)
+        assertEquals(selection0, result.selection)
+    }
+
+    @Test
+    fun `Redo on empty RedoStack should return NoOp outcome`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 0)
+        val selection0 = Selection.collapsed(cursor0)
+
+        val result = engine.execute(builder.document, cursor0, selection0, EditorCommand.Redo)
+
+        assertTrue(
+            "Redo on empty RedoStack should produce NoOp outcome",
+            result.outcome is ExecutionOutcome.NoOp
+        )
+        assertSame(builder.document, result.document)
+        assertEquals(cursor0, result.cursor)
+        assertEquals(selection0, result.selection)
+    }
+
+    // =================================================================================
+    // §10 — Insert mutation 이 실제로 발생했는지 검증 (sanity check + UndoStack push 정책)
+    // =================================================================================
+
+    @Test
+    fun `InsertText mutation should be undone (round-trip text content)`() {
+        // 시나리오: "Hello" → InsertText("ABC") at offset 5 → "HelloABC" → Undo → "Hello".
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
+        val selection0 = Selection.collapsed(cursor0)
+
+        val afterInsert = engine.execute(builder.document, cursor0, selection0, EditorCommand.InsertText("ABC"))
+        // 변경 후 paragraph 텍스트 검증.
+        val insertedParagraph = afterInsert.document.findOwningPermanentPage(builder.paragraphIds[0])
+            ?.first?.flow?.paragraphs?.first { it.id == builder.paragraphIds[0] }!!
+        assertEquals("HelloABC", insertedParagraph.runs.joinToString("") { it.text })
+        // Document instance 는 다른 인스턴스 (mutation 발생 — referential equality 不).
+        assertNotEquals(builder.document, afterInsert.document)
+
+        // Undo 후 복원 검증.
+        val afterUndo = engine.execute(
+            afterInsert.document, afterInsert.cursor, afterInsert.selection, EditorCommand.Undo
+        )
+        val undoneParagraph = afterUndo.document.findOwningPermanentPage(builder.paragraphIds[0])
+            ?.first?.flow?.paragraphs?.first { it.id == builder.paragraphIds[0] }!!
+        assertEquals("Hello", undoneParagraph.runs.joinToString("") { it.text })
+    }
+}

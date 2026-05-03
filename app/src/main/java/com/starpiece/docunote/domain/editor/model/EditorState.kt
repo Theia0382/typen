@@ -2,45 +2,35 @@ package com.starpiece.docunote.domain.editor.model
 
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
-import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.model.FontSizePresets
-import com.starpiece.docunote.domain.editor.model.Selection as SelectionModel
+
+// DOCUNOTE-155 Stage 10 (D8 = B): v1 `Selection as SelectionModel` import 폐기.
+// v1 `domain/editor/model/Selection.kt` 가 폐기되었으며, 본 파일의 [EditorState.selection]
+// 필드 또한 폐기됩니다 (호환 wrapper 미도입 — D8 = B 정합).
 
 /**
- * 커서 위치 정보 (Paragraph 기반)
+ * 커서 위치 정보 (Paragraph 기반) — v1 잔존 entity (DOCUNOTE-155 Stage 10).
  *
- * Phase 1.5 변경 사항:
- * - Run 필드 제거 → Run은 내부 저장 구조일 뿐, 커서는 Paragraph 전체 텍스트 기준
- * - offset 의미 변경 → Run 내 offset → Paragraph 전체 offset
+ * # Stage 10 — DOCUNOTE-155 변경 사항 (D8 = B)
  *
- * 업계 표준 부합:
- * - MS Word: Character Position (CP) - 문서 전체 절대 오프셋
- * - Google Docs: Absolute Index - 단일 텍스트 버퍼 인덱스
+ * - Domain Model v0.4 (Page-First) 적용으로 v1 의 [com.starpiece.docunote.domain.document.model.Section]
+ *   클래스가 폐기되었습니다. 이에 따라 본 entity 의 `section: Section` 필드 또한 폐기됩니다
+ *   (호환 wrapper 미도입 — D8 = B 정합).
+ * - v1 `Paragraph.getTextLength()` helper 가 폐기되었으므로 본 entity 의 호출도
+ *   `paragraph.runs.sumOf { it.text.length }` (textLength 동일 의미) 로 대체됩니다.
+ * - 본 entity 는 v2 EditorEngine / EditorEngineImpl / EditorViewModel 와 무관하며,
+ *   다른 Layer (Handwriting / Image / Shape / Compose) 의 v1 호출자가 마이그레이션 완료될 때까지
+ *   잔존합니다. 후속 issue: DOCUNOTE-156 (Handwriting) / DOCUNOTE-157 (Image / Shape) /
+ *   DOCUNOTE-158 (Rendering / Compose).
+ *
+ * # 기존 의미 (v1 잔존)
  *
  * 텍스트 편집 중 현재 커서의 위치를 나타냅니다.
- * Document → Section → Paragraph 계층 구조를 반영하며,
- * Run은 내부 구현 세부사항으로 숨겨집니다.
  *
- * Phase 2 추가:
- * - 선택 영역 지원 (start, end 위치)
- * - 줄 단위 커서 이동 정보
- *
- * @property section 커서가 위치한 Section
  * @property paragraph 커서가 위치한 Paragraph
- * @property offset Paragraph 전체 텍스트의 오프셋 (0 ~ paragraph.getTextLength())
- *
- * 사용 예시:
- * ```kotlin
- * // "Hello World" (Run1: "Hello ", Run2: "World")
- * val cursorPosition = CursorPosition(
- *     section = document.sections.first(),
- *     paragraph = document.sections.first().paragraphs.first(),
- *     offset = 6 // "Hello |World" (| 는 커서, Paragraph 전체 기준)
- * )
- * ```
+ * @property offset Paragraph 전체 텍스트의 오프셋 (0 ~ paragraph.runs.sumOf { it.text.length })
  */
 data class CursorPosition(
-    val section: Section,
     val paragraph: Paragraph,
     val offset: Int  // Paragraph 기준 절대 오프셋
 ) {
@@ -53,7 +43,7 @@ data class CursorPosition(
      * @return 유효하면 true, 그렇지 않으면 false
      */
     fun isValid(): Boolean {
-        return offset >= 0 && offset <= paragraph.getTextLength()
+        return offset >= 0 && offset <= paragraph.runs.sumOf { it.text.length }
     }
 
     /**
@@ -64,63 +54,29 @@ data class CursorPosition(
     /**
      * Paragraph 끝점 여부
      */
-    fun isAtParagraphEnd(): Boolean = offset == paragraph.getTextLength()
+    fun isAtParagraphEnd(): Boolean = offset == paragraph.runs.sumOf { it.text.length }
 }
 
 /**
- * NOTE: Selection 클래스는 Phase 2 구현으로 이동되었습니다.
- * 새로운 Paragraph offset 기반 Selection은 com.starpiece.docunote.domain.editor.model.Selection 참조
- */
-
-/**
- * 편집기 상태
+ * 편집기 상태 — v1 잔존 entity (DOCUNOTE-155 Stage 10).
  *
- * TextEditorEngine의 현재 상태를 저장합니다.
- * 커서 위치, 선택 영역, 현재 서식 등을 포함합니다.
+ * # Stage 10 — DOCUNOTE-155 변경 사항 (D8 = B)
  *
- * MVP Phase 1:
- * - 커서 위치만 관리
- * - 선택 영역 없음
- * - 다음 입력에 적용될 서식 관리
+ * v1 `selection: SelectionModel?` 필드가 폐기되었습니다 (v1 `domain/editor/model/Selection.kt`
+ * 폐기). v2 selection 은 [com.starpiece.docunote.domain.editor.Selection] (anchor / focus
+ * 두 [com.starpiece.docunote.domain.editor.Cursor] 표현) 으로 [EditorEngine] /
+ * [EditorViewModel] 가 직접 관리합니다.
  *
- * Phase 2 추가:
- * - 선택 영역 지원
- * - Undo/Redo 히스토리
+ * 본 entity 는 v2 EditorViewModel 와 무관하며, 다른 Layer (Compose Layer / TextLayer) 의
+ * v1 호출자가 마이그레이션 완료될 때까지 잔존합니다 (DOCUNOTE-158).
  *
  * @property cursorPosition 현재 커서 위치
- * @property selection 선택 영역 (MVP: 항상 null, Phase 2: Paragraph offset 기반 Selection)
  * @property currentFormat 다음 입력에 적용될 서식
- *
- * 사용 예시:
- * ```kotlin
- * val state = EditorState(
- *     cursorPosition = CursorPosition(...),
- *     selection = null, // MVP: 선택 없음
- *     currentFormat = SimpleTextFormat(isBold = true)
- * )
- * ```
  */
 data class EditorState(
     val cursorPosition: CursorPosition,
-    val selection: SelectionModel? = null, // Phase 2: Paragraph offset 기반 Selection
     val currentFormat: SimpleTextFormat = SimpleTextFormat()
-) {
-    /**
-     * 선택 영역이 있는지 확인
-     *
-     * MVP: 항상 false
-     * Phase 2: selection != null && !selection.isEmpty()
-     *
-     * @return 선택 영역이 있으면 true
-     */
-    fun hasSelection(): Boolean {
-        return when (selection) {
-            is SelectionModel.Single -> !selection.isEmpty
-            is SelectionModel.Multi -> true  // Multi는 항상 유효
-            null -> false
-        }
-    }
-}
+)
 
 /**
  * 간소화된 텍스트 서식 (MVP Phase 1)

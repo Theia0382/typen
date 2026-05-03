@@ -4,11 +4,6 @@ import android.content.Context
 import android.view.View
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
-import com.starpiece.docunote.domain.editor.CursorManager
-import com.starpiece.docunote.domain.editor.SelectionManager
-import com.starpiece.docunote.domain.editor.SelectionManagerImpl
-import com.starpiece.docunote.domain.editor.TextEditorEngine
-import com.starpiece.docunote.domain.editor.TextEditorEngineImpl
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.handwriting.StrokeEngineImpl
 import com.starpiece.docunote.domain.image.ImageEngine
@@ -36,13 +31,12 @@ import com.starpiece.docunote.application.manager.DocumentManager
 import com.starpiece.docunote.presentation.rendering.BackgroundRenderer
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.TextRenderer
-import com.starpiece.docunote.application.viewmodel.CursorViewModel
-import com.starpiece.docunote.application.viewmodel.FormattingViewModel
-import com.starpiece.docunote.application.viewmodel.ParagraphViewModel
-import com.starpiece.docunote.application.viewmodel.RenderingViewModel
-import com.starpiece.docunote.application.viewmodel.ImageViewModel
-import com.starpiece.docunote.application.viewmodel.ShapeViewModel
-import com.starpiece.docunote.application.viewmodel.TextInputViewModel
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.domain.editor.CursorPolicy
+import com.starpiece.docunote.domain.editor.DefaultUndoStack
+import com.starpiece.docunote.domain.editor.EditorEngine
+import com.starpiece.docunote.domain.editor.EditorEngineImpl
+import com.starpiece.docunote.domain.editor.UndoStack
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.viewmodel.dsl.viewModel
 import org.koin.core.parameter.parametersOf
@@ -218,23 +212,10 @@ val viewModelModule = module {
         )
     }
 
-    /**
-     * TextEditorEngine Factory
-     *
-     * 텍스트 편집 엔진입니다.
-     *
-     * @param document Document 인스턴스
-     * @param positionCalculator PositionCalculator 인스턴스
-     * @param layoutEngine LayoutEngine 인스턴스
-     */
-    factory<TextEditorEngine> { (document: Document, positionCalculator: PositionCalculator, layoutEngine: LayoutEngine) ->
-        TextEditorEngineImpl(
-            document = document,
-            positionCalculator = positionCalculator,
-            layoutEngine = layoutEngine,
-            logger = get()  // Logger from DomainModule
-        )
-    }
+    // DOCUNOTE-155 Stage 10 (D8 = B): v1 chain 폐기 — TextEditorEngine / SelectionManager
+    // factory 등록 폐기. v2 [EditorEngine] factory 가 흡수합니다 (본 module §EditorEngine).
+    // TextEditorEngineImpl / SelectionManagerImpl 클래스 자체가 폐기되었으므로 본 등록 또한 폐기됩니다.
+    // 다른 Layer 의 v1 ViewModel 호출자는 후속 issue 영역 (DOCUNOTE-156 / 157 / 158).
 
     /**
      * StrokeEngine Factory
@@ -245,22 +226,6 @@ val viewModelModule = module {
      */
     factory<StrokeEngine> { (document: Document) ->
         StrokeEngineImpl(document)
-    }
-
-    /**
-     * SelectionManager Factory
-     *
-     * 선택 영역을 관리합니다.
-     *
-     * @param textEditorEngine TextEditorEngine 인스턴스
-     * @param layoutEngine LayoutEngine 인스턴스
-     */
-    factory<SelectionManager> { (textEditorEngine: TextEditorEngine, layoutEngine: LayoutEngine) ->
-        SelectionManagerImpl(
-            textEditorEngine = textEditorEngine,
-            layoutEngine = layoutEngine,
-            logger = get()  // Logger from DomainModule
-        )
     }
 
     /**
@@ -388,100 +353,37 @@ val viewModelModule = module {
     // ========================================
 
     /**
-     * CursorViewModel Factory
+     * EditorEngine Factory (DOCUNOTE-155 Stage 9 — Editor v0.3 spec §13.1).
      *
-     * 커서 관리 ViewModel입니다.
+     * Editor v0.3 의 [EditorCommand] dispatch 진입점 [EditorEngine] 표준 구현체
+     * [EditorEngineImpl] 을 등록합니다.
      *
-     * @param textEditorEngine TextEditorEngine 인스턴스
-     * @param cursorManager CursorManager 인스턴스
-     * @param positionCalculator PositionCalculator 인스턴스
+     * # 의존성
+     *   - [LayoutEngine] — reflow / 격상 / Split / Merge / EphemeralPage 자동 생성·소멸 책임 위임
+     *   - [UndoStack] — Undo / Redo snapshot LIFO 보관소 (default [DefaultUndoStack])
+     *   - [CursorPolicy] — buffering window / cross-PermanentPage selection 허용 여부
+     *
+     * # factory 정책
+     *
+     * EditorEngine 은 LayoutEngine 인스턴스에 결합 — Editor 진입 시점에 1 회 인스턴스 생성.
+     * UndoStack 인스턴스도 Editor 별로 격리 — 다른 문서로 전환 시 Undo history 가 누적되지
+     * 않도록 새 인스턴스로 생성.
+     *
+     * @param layoutEngine [LayoutEngine] 인스턴스 (EditorDependencies 의 layoutEngine 과 공유).
      */
-    factory { (textEditorEngine: TextEditorEngine, cursorManager: CursorManager, positionCalculator: PositionCalculator) ->
-        CursorViewModel(
-            textEditorEngine = textEditorEngine,
-            cursorManager = cursorManager,
-            positionCalculator = positionCalculator
-        )
-    }
-
-    /**
-     * TextInputViewModel Factory (DOCUNOTE-92 Stage 4)
-     *
-     * 텍스트 입력 ViewModel입니다.
-     *
-     * CursorViewModel 의존성이 추가되었습니다.
-     * TextInputViewModel에서 텍스트 변경 후 커서 상태를 동기화합니다.
-     *
-     * @param textEditorEngine TextEditorEngine 인스턴스
-     * @param layoutEngine LayoutEngine 인스턴스
-     * @param cursorViewModel CursorViewModel 인스턴스
-     */
-    factory { (textEditorEngine: TextEditorEngine, layoutEngine: LayoutEngine, cursorViewModel: CursorViewModel) ->
-        TextInputViewModel(
-            textEditorEngine = textEditorEngine,
+    factory<EditorEngine> { (layoutEngine: LayoutEngine) ->
+        EditorEngineImpl(
             layoutEngine = layoutEngine,
-            cursorViewModel = cursorViewModel
+            undoStack = DefaultUndoStack(),
+            cursorPolicy = CursorPolicy.default()
         )
     }
 
-    /**
-     * FormattingViewModel Factory
-     *
-     * 서식 관리 ViewModel입니다.
-     *
-     * DOCUNOTE-115 bugfix: layoutEngine 의존성 추가
-     * 서식 변경 후 레이아웃 재계산을 위해 LayoutEngine이 필요합니다.
-     *
-     * @param textEditorEngine TextEditorEngine 인스턴스
-     * @param selectionManager SelectionManager 인스턴스
-     * @param layoutEngine LayoutEngine 인스턴스
-     */
-    factory { (textEditorEngine: TextEditorEngine, selectionManager: SelectionManager, layoutEngine: LayoutEngine) ->
-        FormattingViewModel(
-            textEditorEngine = textEditorEngine,
-            selectionManager = selectionManager,
-            layoutEngine = layoutEngine
-        )
-    }
-
-    /**
-     * ParagraphViewModel Factory
-     *
-     * 단락 관리 ViewModel입니다.
-     *
-     * @param textEditorEngine TextEditorEngine 인스턴스
-     * @param layoutEngine LayoutEngine 인스턴스
-     * @param selectionManager SelectionManager 인스턴스
-     */
-    factory { (textEditorEngine: TextEditorEngine, layoutEngine: LayoutEngine, selectionManager: SelectionManager) ->
-        ParagraphViewModel(
-            textEditorEngine = textEditorEngine,
-            layoutEngine = layoutEngine,
-            selectionManager = selectionManager
-        )
-    }
-
-    /**
-     * DocumentManager Factory
-     *
-     * 문서 I/O 관리자입니다.
-     *
-     * @param textEditorEngine TextEditorEngine 인스턴스
-     * @param layoutEngine LayoutEngine 인스턴스
-     * @param onDocumentChanged 문서 변경 콜백
-     */
-    factory { (textEditorEngine: TextEditorEngine, layoutEngine: LayoutEngine, onDocumentChanged: (Document) -> Unit) ->
-        DocumentManager(
-            textEditorEngine = textEditorEngine,
-            documentRepository = get(),  // DocumentRepository from DataModule
-            layoutEngine = layoutEngine,
-            onDocumentChanged = onDocumentChanged,
-            fileManager = get(),  // DOCUNOTE-125: FileManager from DataModule (path Atomic Write)
-            // DOCUNOTE-149 Stage 10 (D4 + UDQ-3): serializer / safFileBridge 인자 제거
-            // — SAF Save/Load Deprecated 메서드 제거에 따른 dead 의존 정리
-            dnoteSerializer = get<DnoteDocumentSerializer>()  // DOCUNOTE-138: displayName overload 호출용
-        )
-    }
+    // DOCUNOTE-155 Stage 10 (D8 = B): FormattingViewModel / DocumentManager (top-level factory) 등록 폐기.
+    // FormattingViewModel 은 v1 [TextEditorEngine] / [SelectionManager] 의존 — v2 마이그레이션 후속
+    // issue 영역 (DOCUNOTE-156 / 157 / 158). top-level DocumentManager factory 도 v1 [TextEditorEngine]
+    // 의존 — scoped DocumentManager (Editor scope 안) 이 v2 마이그레이션 완료 후 단일 생성 진입점이
+    // 됩니다 (본 module §EDITOR_SCOPE_QUALIFIER).
 
     // ========================================
     // EditorDependencies + DocumentManager (Editor Scope, DOCUNOTE-133)
@@ -529,9 +431,9 @@ val viewModelModule = module {
             val densityDpi = context.resources.displayMetrics.densityDpi.toFloat()
 
             // 의존성 생성 (명확한 순서)
-            // DOCUNOTE-115 Stage 1: layoutEngine을 positionCalculator보다 먼저 생성
-            // PositionCalculatorImpl이 LayoutEngine을 SSoT로 사용하기 위해 주입 순서 변경
-            // DOCUNOTE-115 Stage 8: AndroidLineBreaker DI 완성
+            // DOCUNOTE-155 Stage 10 (D8 = B): TextEditorEngine / SelectionManager / CursorManager
+            // 인스턴스 생성 폐기. EditorDependencies 의 v1 fields 폐기에 따라 본 scope 의 v1
+            // chain 도 모두 제거됩니다.
             val paintPool: PaintPool = get { parametersOf(dpi) }
             val textMeasurement: AndroidTextMeasurement = get { parametersOf(paintPool) }
             val textRenderer: TextRenderer = get { parametersOf(dpi, paintPool) }
@@ -539,12 +441,9 @@ val viewModelModule = module {
             // DOCUNOTE-149 Stage 2 (D6): textRenderer → textMeasurement (Domain Layer DIP 강화)
             val layoutEngine: LayoutEngine = get { parametersOf(textMeasurement, densityDpi, lineBreaker) }
             val positionCalculator: PositionCalculator = get { parametersOf(document, screenDensity, textMeasurement, layoutEngine) }
-            val textEditorEngine: TextEditorEngine = get { parametersOf(document, positionCalculator, layoutEngine) }
             val strokeEngine: StrokeEngine = get { parametersOf(document) }
             val shapeEngine: ShapeEngine = get { parametersOf(document) }  // DOCUNOTE-21 Stage 8: 도형 엔진
             val imageEngine: ImageEngine = get { parametersOf(document) }  // DOCUNOTE-22 Stage 4: 이미지 엔진
-            val selectionManager: SelectionManager = get { parametersOf(textEditorEngine, layoutEngine) }
-            val cursorManager: CursorManager = get()
             val handwritingRenderer: HandwritingRenderer = get { parametersOf(dpi) }
             val shapeRenderer: ShapeRenderer = get { parametersOf(dpi) }  // DOCUNOTE-21 Stage 8: 도형 렌더러
             val imageBitmapCache: ImageBitmapCache = get()  // DOCUNOTE-22 Stage 4: Bitmap 캐시 (singleton)
@@ -561,12 +460,9 @@ val viewModelModule = module {
                 textRenderer = textRenderer,
                 positionCalculator = positionCalculator,
                 layoutEngine = layoutEngine,
-                textEditorEngine = textEditorEngine,
                 strokeEngine = strokeEngine,
                 shapeEngine = shapeEngine,
                 imageEngine = imageEngine,
-                selectionManager = selectionManager,
-                cursorManager = cursorManager,
                 handwritingRenderer = handwritingRenderer,
                 shapeRenderer = shapeRenderer,
                 imageRenderer = imageRenderer,
@@ -574,27 +470,9 @@ val viewModelModule = module {
             )
         }
 
-        /**
-         * DocumentManager (scoped, DOCUNOTE-133)
-         *
-         * EditorDependencies와 동일 라이프사이클을 공유합니다.
-         * 콜백을 받아야 하므로 parametersOf로 deps + onDocumentChanged 함께 전달.
-         *
-         * @param deps EditorDependencies 인스턴스
-         * @param onDocumentChanged 문서 변경 콜백
-         */
-        scoped { (deps: EditorDependencies, onDocumentChanged: (Document) -> Unit) ->
-            DocumentManager(
-                textEditorEngine = deps.textEditorEngine,
-                documentRepository = get(),  // DocumentRepository from DataModule (singleton)
-                layoutEngine = deps.layoutEngine,
-                onDocumentChanged = onDocumentChanged,
-                fileManager = get(),  // DOCUNOTE-125: FileManager from DataModule (path Atomic Write)
-                // DOCUNOTE-149 Stage 10 (D4 + UDQ-3): serializer / safFileBridge 인자 제거
-                // — SAF Save/Load Deprecated 메서드 제거에 따른 dead 의존 정리
-                dnoteSerializer = get<DnoteDocumentSerializer>()  // DOCUNOTE-138: displayName overload 호출용
-            )
-        }
+        // DOCUNOTE-155 Stage 10 (D8 = B): scoped DocumentManager 폐기.
+        // DocumentManager 는 v1 [TextEditorEngine] 의존 — v2 마이그레이션 후속 issue 영역
+        // (DOCUNOTE-156 / 157 / 158).
     }
 
     // ========================================
@@ -602,103 +480,44 @@ val viewModelModule = module {
     // ========================================
 
     /**
-     * CursorViewModel (viewModel scope, EditorDependencies 기반)
+     * EditorViewModel (viewModel scope, EditorDependencies 기반, DOCUNOTE-155 Stage 9).
      *
-     * EditorDependencies를 parametersOf로 받아 생성합니다.
+     * Editor v0.3 spec §11.2 의 단일 ViewModel — [EditorCommand] dispatch 의 단일 진입점.
+     *
+     * # 5 v1 ViewModel 통합 (D8 = B 호환 wrapper 미도입)
+     *
+     * v1 의 5 ViewModel (`TextEditorViewModel` / `CursorViewModel` / `ParagraphViewModel` /
+     * `TextInputViewModel` / `LayoutViewModel`) 은 모두 폐기되었으며, 본 [EditorViewModel] 이
+     * 그 책임을 단일 [EditorCommand] dispatch 로 통합 흡수합니다.
+     *
+     * # 의존성
+     *
+     * - [EditorEngine] — `factory<EditorEngine>` 가 [EditorDependencies.layoutEngine] 으로 생성한
+     *   인스턴스. UndoStack / CursorPolicy 는 [EditorEngineImpl] default 사용.
+     * - initialDocument — [EditorDependencies.document] (Editor 진입 시 load 된 문서).
+     *
+     * @param deps [EditorDependencies] 인스턴스 (Editor scope 의 SSoT 의존성 묶음).
      */
     viewModel { (deps: EditorDependencies) ->
-        CursorViewModel(
-            textEditorEngine = deps.textEditorEngine,
-            cursorManager = deps.cursorManager,
-            positionCalculator = deps.positionCalculator
+        EditorViewModel(
+            editorEngine = get { parametersOf(deps.layoutEngine) },
+            initialDocument = deps.document
         )
     }
 
-    /**
-     * TextInputViewModel (viewModel scope, EditorDependencies 기반, DOCUNOTE-92 Stage 4)
-     *
-     * CursorViewModel 의존성이 추가되었습니다.
-     * TextInputViewModel에서 텍스트 변경 후 커서 상태를 동기화합니다.
-     */
-    viewModel { (deps: EditorDependencies, cursorViewModel: CursorViewModel) ->
-        TextInputViewModel(
-            textEditorEngine = deps.textEditorEngine,
-            layoutEngine = deps.layoutEngine,
-            cursorViewModel = cursorViewModel
-        )
-    }
-
-    /**
-     * FormattingViewModel (viewModel scope, EditorDependencies 기반)
-     *
-     * DOCUNOTE-115 bugfix: layoutEngine 의존성 추가
-     */
-    viewModel { (deps: EditorDependencies) ->
-        FormattingViewModel(
-            textEditorEngine = deps.textEditorEngine,
-            selectionManager = deps.selectionManager,
-            layoutEngine = deps.layoutEngine
-        )
-    }
-
-    /**
-     * ParagraphViewModel (viewModel scope, EditorDependencies 기반, DOCUNOTE-92 Stage 7)
-     *
-     * DOCUNOTE-92 Stage 7: CursorViewModel 의존성 추가
-     * pasteAtSelection()에서 붙여넣기 후 커서 동기화를 수행합니다.
-     */
-    viewModel { (deps: EditorDependencies, cursorViewModel: CursorViewModel) ->
-        ParagraphViewModel(
-            textEditorEngine = deps.textEditorEngine,
-            layoutEngine = deps.layoutEngine,
-            selectionManager = deps.selectionManager,
-            cursorViewModel = cursorViewModel
-        )
-    }
-
-    /**
-     * RenderingViewModel (viewModel scope, EditorDependencies 기반)
-     */
-    viewModel { (deps: EditorDependencies) ->
-        RenderingViewModel(
-            renderingPipeline = deps.renderingPipeline,
-            strokeEngine = deps.strokeEngine
-        )
-    }
-
-    /**
-     * ShapeViewModel (viewModel scope, EditorDependencies 기반) (DOCUNOTE-21 Stage 8)
-     *
-     * 도형 모드 상태 머신, 실시간 프리뷰, 도형 CRUD를 관리합니다.
-     * ShapeEngine 인터페이스에 의존하며, TextEditorEngine에서 현재 Paragraph를 접근합니다.
-     */
-    viewModel { (deps: EditorDependencies) ->
-        ShapeViewModel(
-            shapeEngine = deps.shapeEngine,
-            textEditorEngine = deps.textEditorEngine
-        )
-    }
-
-    /**
-     * ImageViewModel (viewModel scope, EditorDependencies 기반) (DOCUNOTE-22 Stage 5)
-     *
-     * 이미지 모드 상태 머신, SAF 이미지 삽입, 이미지 CRUD를 관리합니다.
-     * ImageEngine 인터페이스에 의존하며, TextEditorEngine에서 현재 Paragraph를 접근합니다.
-     * ContentResolver와 DPI는 Android Context에서 조회합니다.
-     */
-    viewModel { (deps: EditorDependencies) ->
-        val context = androidContext()
-        ImageViewModel(
-            imageEngine = deps.imageEngine,
-            textEditorEngine = deps.textEditorEngine,
-            contentResolver = context.contentResolver,
-            // DOCUNOTE-146 Stage 7: DpiConstants.densityToDpi SSoT 위임
-            dpi = DpiConstants.densityToDpi(context.resources.displayMetrics.density)
-        )
-    }
+    // DOCUNOTE-155 Stage 10 (D8 = B): v1 ViewModel 등록 폐기.
+    // FormattingViewModel / RenderingViewModel / ShapeViewModel / ImageViewModel 은 모두
+    // v1 [TextEditorEngine] / [SelectionManager] 또는 폐기된 v1 entity 에 의존합니다.
+    // 본 Stage 에서는 v1 ViewModel 클래스 자체는 보존하고 (다른 Layer 영역) DI 등록만 폐기합니다.
+    // v2 ViewModel 마이그레이션은 후속 issue 영역:
+    //   - DOCUNOTE-156: HandwritingViewModel v2 마이그레이션
+    //   - DOCUNOTE-157: ImageViewModel / ShapeViewModel v2 마이그레이션
+    //   - DOCUNOTE-158: RenderingViewModel + Compose Layer v2 마이그레이션
+    // FormattingViewModel 의 v2 마이그레이션도 §11 / DOCUNOTE-158 영역에 포함됩니다.
 
     // DocumentManager (EditorDependencies 기반) factory는 DOCUNOTE-133에서
-    // scope(EDITOR_SCOPE_QUALIFIER) 블록 내부의 scoped 정의로 이전되었습니다.
-    // (Editor destination 라이프사이클 일치를 위해)
+    // scope(EDITOR_SCOPE_QUALIFIER) 블록 내부의 scoped 정의로 이전되었으나,
+    // DOCUNOTE-155 Stage 10 에서 v1 의존성 정합 위해 일시 폐기되었습니다.
+    // (후속 issue 가 v2 마이그레이션 후 재등록)
 
 }
