@@ -19,10 +19,12 @@ import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.cache.LineLayoutCache
 import com.starpiece.docunote.domain.layout.cache.PageBoundaryCache
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
+import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.domain.layout.model.TextHitResult
 
 /**
@@ -2352,6 +2354,1144 @@ class LayoutEngineImpl(
             )
     }
 
+    // =============================================================
+    // DOCUNOTE-153 Stage 4 — cursor / selection query (책임 I — spec §10)
+    // =============================================================
+
+    /**
+     * spec v0.3 §10.1 + Planning §3.4.4 — `(paragraphId, charOffset)` → caret rectangle 산출.
+     *
+     * # 책임 (책임 I)
+     *
+     * 사용자 텍스트 cursor 의 `(paragraphId, charOffset)` 가 표시되는 화면 위치를 [CaretPosition]
+     * 으로 반환. caret 의 [RectEMU] width = [CARET_WIDTH_EMU] (1 EMU — 시각상 의미 없음, 단순
+     * 위치 marker). height = paragraph 의 line height. 좌표계는 displayPage Page-local EMU.
+     *
+     * # 알고리즘 (Planning §3.4.4 의사코드)
+     *
+     * ```
+     * 1. findParagraphLocation(paragraphId, charOffset) 으로 paragraph 가 표시되는 displayPage
+     *    + paraIndexInP + charOffsetInDisplay 식별 (paragraph 한 페이지 초과 케이스 disambiguate)
+     * 2. contentArea 산출 + ParagraphLineLayout 조회 (Tier 1 cache hit 보장)
+     * 3. line index + line 안 char offset 결정 (findLineIndexForOffset)
+     * 4. line 안 segment 누적 X + segment 안 부분 폭 산출 (textMeasurement.measureTextWidth 위임)
+     * 5. paragraphTopInDisplay 산출 (computeParagraphTopOffsetInDisplayPage — Tier 3 활용)
+     * 6. caret RectEMU 빌드 (left = contentArea.left + xOffset, top = contentArea.top +
+     *    paragraphTopInDisplay + lineTopOffset, width = CARET_WIDTH_EMU, height = line.lineHeight)
+     * ```
+     *
+     * # 캐시 활용 (책임 K — Tier 1 + Tier 3, D6 정합)
+     *
+     * - **Tier 1** ([lineLayoutCache]): paragraph 별 [ParagraphLineLayout] 조회 — [getOrComputeLineLayout].
+     * - **Tier 3** ([boundaryMetricCache]): PermanentPage 별 metric 조회 — [ensurePageBoundaryMetric].
+     *   D6 결정 정합 (cursor query 신규 캐시 0 — Tier 1 + Tier 3 매번 lookup).
+     *
+     * # paragraph 한 페이지 초과 케이스 (D11)
+     *
+     * paragraph 가 PermanentPage P 의 fit 영역 + 자식 EphemeralPage viewport 에 걸친 경우
+     * (paraIndex == lastFitParaIndex && lastFitCharInPara > 0), [findParagraphLocation] 이
+     * `charOffset` 을 활용하여 cursor 가 P 안 (charOffset < lastFitCharInPara) / 자식 안 (>=)
+     * 인지 disambiguate. 시각상 cursor 가 정확한 displayPage 안에 위치 보장.
+     *
+     * # EphemeralPage 의 paragraph viewport 보정
+     *
+     * paragraph 가 자식 EphemeralPage 안에 표시되는 경우, viewport 시작점이 paragraph 시작 char
+     * offset 0 이 아닌 `flowRange.startCharInPara` 이므로 line / Y 계산 시 보정 필요. 본 구현은
+     * paragraph 의 *전체* line layout 을 산출하지만, viewport 안 표시 시작 line ([startCharInPara]
+     * 가 속한 line) 의 paragraph-local Y 를 [computeParagraphTopOffsetInDisplayPage] 가 0 으로
+     * 보정 (paragraph 의 viewport 안 부분만 누적).
+     *
+     * # 빈 paragraph 처리 (UDQ-5 정합 — Stage 3 정합)
+     *
+     * paragraph.runs 가 모두 빈 경우, [ILineBreaker] 가 segments=0 인 단일 빈 line 반환. line.segments
+     * 순회 loop 가 자연 종료 — `xOffsetEmu = 0` (line 시작점). caret = paragraph 시작 위치
+     * (Enter 직후 빈 paragraph 의 cursor 정합).
+     *
+     * # 본 Stage 영역 외
+     *
+     * - PositionCalculatorImpl 통합 (Stage 5 — Screen ↔ EMU + viewport transform 위임).
+     * - 단위 테스트 본격 (Stage 6 — `LayoutEngineImplCursorQueryTest` 등).
+     *
+     * # Domain Layer 순수성
+     *
+     * `android.*` / `androidx.*` 의존 0. [textMeasurement] / [lineBreaker] (Domain Layer interface)
+     * 위임만 수행.
+     *
+     * @param document 입력 Document (paragraphId 검색용)
+     * @param paragraphId cursor 가 위치한 paragraph 식별자
+     * @param charOffset paragraph 안 0-based char offset (cursor 위치)
+     * @return caret 의 [CaretPosition] (displayPage Page-local EMU 좌표) 또는 null
+     *         (paragraph 가 Document 안에 없거나 displayPage 식별 실패)
+     */
+    override fun resolveCaretPosition(
+        document: Document,
+        paragraphId: ParagraphId,
+        charOffset: Int
+    ): CaretPosition? {
+        // Step 1 — paragraph 위치 (containingP, paraIndexInP, displayPage) 식별
+        val location = findParagraphLocation(document, paragraphId, charOffset) ?: return null
+        val displayPage = location.displayPage
+        val paragraph = location.containingP.flow.paragraphs[location.paraIndexInP]
+
+        // Step 2 — contentArea + line layout 조회 (Tier 1 cache hit / miss)
+        val contentArea = computeContentArea(displayPage.pageSettings)
+        val lineLayout = getOrComputeLineLayout(paragraph, contentArea.width)
+
+        // Step 3 — line index + line 안 char offset 결정
+        // charOffset 은 paragraph 안 절대 char offset (0-based, 0 ~ paragraph textLength).
+        // findLineIndexForOffset 이 charOffset 이 속한 line 의 index 반환 (boundary 케이스에서
+        // 다음 line 으로 자연 매핑).
+        val safeCharOffset = charOffset.coerceAtLeast(0)
+        val lineIndex = lineLayout.findLineIndexForOffset(safeCharOffset)
+        val line = lineLayout.lines.getOrNull(lineIndex) ?: return null
+        val lineStartCharOffset = if (lineIndex == 0) {
+            0
+        } else {
+            lineLayout.lines[lineIndex - 1].endCharOffset
+        }
+        val charOffsetInLine = (safeCharOffset - lineStartCharOffset).coerceAtLeast(0)
+
+        // Step 4 — line 안 segment 누적 X + segment 안 부분 폭 산출 (textMeasurement 위임)
+        // segment.widthEMU 는 EMU 단위 — line 안 누적 X 산출에 직접 사용. segment 안 부분 폭은
+        // textMeasurement.measureTextWidth (Pixel 반환) → CoordinateSystem.pixelToEMU 변환.
+        val xOffsetEmu = computeXOffsetInLine(line, charOffsetInLine)
+
+        // Step 5 — paragraphTopInDisplay 산출 (Tier 3 활용 + viewport 보정)
+        val paragraphTopInDisplay = computeParagraphTopOffsetInDisplayPage(
+            location = location,
+            contentWidthEmu = contentArea.width
+        )
+
+        // Step 6 — line 의 paragraph-local Y 산출 (paragraph 의 line 0 기준)
+        // EphemeralPage viewport 안 paragraph 의 경우, viewport 시작 line 까지의 누적 height 가
+        // paragraphTopInDisplay 에 이미 반영되었으므로 lineTopOffset 은 paragraph 시작 line 0 기준.
+        // 단, EphemeralPage viewport 의 첫 paragraph 가 viewport 시작 line 보다 위에서 시작하는
+        // line 들의 height 를 빼야 하므로 별도 보정 필요 — viewportLineStart 산출.
+        val viewportLineStart = computeViewportLineStartForParagraph(
+            location = location,
+            lineLayout = lineLayout
+        )
+        // viewportLineStart 가 hit line 보다 크면 caret 이 viewport 밖 (= 사용자 cursor 가 다른
+        // displayPage 에 표시되어야 함) — 호출자 정상 시나리오에서는 발생 불가 (findParagraphLocation
+        // 이 disambiguate 함). 안전 fallback 으로 viewportLineStart 사용.
+        val effectiveLineIndex = lineIndex.coerceAtLeast(viewportLineStart)
+        val lineTopOffsetInViewport = computeLineTopOffsetInViewport(
+            lineLayout = lineLayout,
+            viewportLineStart = viewportLineStart,
+            targetLineIndex = effectiveLineIndex
+        )
+        val targetLine = lineLayout.lines.getOrNull(effectiveLineIndex) ?: line
+
+        // Step 7 — caret RectEMU 빌드 (Page-local EMU)
+        val caretLeft = contentArea.left + xOffsetEmu
+        val caretTop = contentArea.top + paragraphTopInDisplay + lineTopOffsetInViewport
+        val caretRect = RectEMU(
+            left = caretLeft,
+            top = caretTop,
+            right = caretLeft + CARET_WIDTH_EMU,
+            bottom = caretTop + targetLine.lineHeight
+        )
+
+        return CaretPosition(
+            pageId = displayPage.id,
+            rect = caretRect,
+            baselineOffsetEmu = targetLine.baselineOffset
+        )
+    }
+
+    /**
+     * spec v0.3 §10.1 + Planning §3.4.5 — cursor 의 displayPage Page-local 좌표 query.
+     *
+     * # 책임
+     *
+     * `(pageId, paragraphId, charOffset)` 3-tuple 으로부터 cursor 의 Page-local [PointEMU] 산출.
+     * [resolveCaretPosition] 본문을 재사용하되 [pageId] 일치 검증 추가 (caret.pageId 와 인자
+     * [pageId] 가 다르면 cursor 가 인자 [pageId] 가 아닌 다른 displayPage 에 표시됨 → null).
+     *
+     * # 알고리즘 (Planning §3.4.5)
+     *
+     * ```
+     * 1. resolveCaretPosition(paragraphId, charOffset) 호출
+     * 2. caret == null → null 반환 (paragraph 미발견)
+     * 3. caret.pageId != pageId → null 반환 (cursor 가 다른 displayPage 에 표시)
+     * 4. PointEMU(x = caret.rect.left, y = caret.rect.top) 반환
+     * ```
+     *
+     * # D5 정합 (PositionCalculatorImpl 마이그레이션)
+     *
+     * Stage 5 의 PositionCalculatorImpl.calculateCursorRect 본문 마이그레이션 시 본 메서드 활용.
+     *
+     * @param document 입력 Document
+     * @param pageId cursor 가 표시될 것으로 예상되는 Page 의 PageId
+     * @param paragraphId cursor 가 위치한 paragraph 식별자
+     * @param charOffset paragraph 안 0-based char offset
+     * @return Page-local [PointEMU] 또는 null (paragraph 미발견 / 다른 displayPage 표시)
+     */
+    override fun queryCursorPageLocalPosition(
+        document: Document,
+        pageId: PageId,
+        paragraphId: ParagraphId,
+        charOffset: Int
+    ): PointEMU? {
+        val caret = resolveCaretPosition(document, paragraphId, charOffset) ?: return null
+        if (caret.pageId != pageId) return null
+        return PointEMU(x = caret.rect.left, y = caret.rect.top)
+    }
+
+    /**
+     * spec v0.3 §10.2 + Planning §3.4.6 — selection (anchor + focus) → displayPage 별 selection
+     * rectangle list 산출 (D11 정밀).
+     *
+     * # 책임 (책임 I)
+     *
+     * `(startParagraphId, startCharOffset)` ~ `(endParagraphId, endCharOffset)` 범위의 selection 영역을
+     * displayPage 별 [SelectionFragment] list 로 반환. paragraph 가 PermanentPage fit + 자식
+     * EphemeralPage viewport 에 걸친 경우 (D11), 동일 paragraph 의 line 들이 두 displayPage 별로
+     * 분할 — 각 displayPage 마다 별도 [SelectionFragment] 생성.
+     *
+     * # 알고리즘 (Planning §3.4.6 의사코드)
+     *
+     * ```
+     * 1. start / end ParagraphLocation 식별 (findParagraphLocation, charOffset disambiguate)
+     * 2. start.containingP != end.containingP → multi-PermanentPage selection 분기 (UDQ-6)
+     * 3. paraIdx (startParaIdx ~ endParaIdx) 순회:
+     *    a. paragraph 의 selection char range 산출 (charStart, charEnd)
+     *    b. paragraph 가 표시되는 displayPage list 산출 (findDisplayPagesForParaIndex — D11)
+     *    c. 각 displayPage 마다:
+     *       - lineLayout 조회
+     *       - viewport 안 line index 범위 (vpStartLine, vpEndLine)
+     *       - selection char range 와 viewport line range 의 교차 line 별 RectEMU 산출
+     *       - fragmentsByPageId[displayPage.id] 에 추가
+     * 4. document.pages 순서로 SelectionFragment list 빌드
+     * ```
+     *
+     * # multi-page 정밀 (D11)
+     *
+     * paragraph 가 두 displayPage (P fit + 자식 EphemeralPage) 에 걸친 경우, 동일 paragraph 의
+     * line 들이 두 displayPage 의 viewport 별로 line 단위 분할. 각 displayPage 마다 viewport 안
+     * 표시되는 line 들에 대해서만 selection rectangle 산출.
+     *
+     * # multi-PermanentPage selection (UDQ-6)
+     *
+     * selection 이 두 PermanentPage 에 걸친 경우 (예: 페이지 1 ~ 페이지 3), [resolveSelectionBoundsAcrossPermanentPages]
+     * 위임. 각 PermanentPage 안에서 단일 PermanentPage selection 알고리즘 재귀 호출 (분기 종료 보장).
+     *
+     * # 캐시 활용 (책임 K — Tier 1 + Tier 3, D6)
+     *
+     * - **Tier 1** (lineLayout): paragraph 별 [getOrComputeLineLayout].
+     * - **Tier 3** (boundaryMetric): PermanentPage 별 [ensurePageBoundaryMetric].
+     * - **신규 캐시 0** (D6 정합): 매번 lookup.
+     *
+     * # 빈 paragraph 처리 (UDQ-5 정합)
+     *
+     * 빈 paragraph 도 단일 빈 line 보유 → [computeLineRectsInRange] 가 빈 segments 의 line 에서
+     * 빈 list 반환. selection 시각상 0 너비 — 정상 동작.
+     *
+     * # 본 Stage 영역 외
+     *
+     * - PositionCalculatorImpl 통합 (Stage 5).
+     * - 단위 테스트 본격 (Stage 6).
+     *
+     * @param document 입력 Document
+     * @param startParagraphId selection 시작 paragraph
+     * @param startCharOffset selection 시작 paragraph 안 char offset (0-based)
+     * @param endParagraphId selection 끝 paragraph
+     * @param endCharOffset selection 끝 paragraph 안 char offset (0-based, exclusive)
+     * @return displayPage 별 [SelectionFragment] list (Document.pages 순서). selection 이 비어있거나
+     *         paragraph 미발견 시 빈 list.
+     */
+    override fun resolveSelectionBounds(
+        document: Document,
+        startParagraphId: ParagraphId,
+        startCharOffset: Int,
+        endParagraphId: ParagraphId,
+        endCharOffset: Int
+    ): List<SelectionFragment> {
+        // Step 1 — start / end ParagraphLocation 식별 (charOffset disambiguate)
+        val startLocation = findParagraphLocation(document, startParagraphId, startCharOffset)
+            ?: return emptyList()
+        val endLocation = findParagraphLocation(document, endParagraphId, endCharOffset)
+            ?: return emptyList()
+
+        // Step 2 — multi-PermanentPage selection 분기 (UDQ-6)
+        if (startLocation.containingP.id != endLocation.containingP.id) {
+            return resolveSelectionBoundsAcrossPermanentPages(
+                document = document,
+                startLocation = startLocation,
+                startCharOffset = startCharOffset,
+                endLocation = endLocation,
+                endCharOffset = endCharOffset
+            )
+        }
+
+        // 동일 PermanentPage 안 selection — start / end paragraph 순서 검증
+        val parentPermanentPage = startLocation.containingP
+        val startParaIndex = startLocation.paraIndexInP
+        val endParaIndex = endLocation.paraIndexInP
+        if (startParaIndex > endParaIndex) {
+            // 사용자가 역순으로 selection 시도 — 빈 결과 (정상화 책임은 Editor 영역).
+            return emptyList()
+        }
+
+        // Step 3 — displayPage 별 RectEMU list 누적
+        val fragmentsByPageId = LinkedHashMap<PageId, MutableList<RectEMU>>()
+        for (paraIndex in startParaIndex..endParaIndex) {
+            val paragraph = parentPermanentPage.flow.paragraphs[paraIndex]
+            val paragraphTextLength = paragraph.runs.sumOf { it.text.length }
+
+            // paragraph 의 selection char range 산출
+            val charStart = if (paraIndex == startParaIndex) {
+                startCharOffset.coerceIn(0, paragraphTextLength)
+            } else {
+                0
+            }
+            val charEnd = if (paraIndex == endParaIndex) {
+                endCharOffset.coerceIn(0, paragraphTextLength)
+            } else {
+                paragraphTextLength
+            }
+            if (charStart >= charEnd && !(paraIndex == startParaIndex && paraIndex == endParaIndex && charStart == charEnd)) {
+                // 빈 char range — caret-only 케이스가 아니라면 skip.
+                if (charStart >= charEnd) continue
+            }
+
+            // paragraph 가 표시되는 displayPage list (D11 — 한 paragraph 가 두 displayPage 에 분할 가능)
+            val displayPagesForParagraph = findDisplayPagesForParaIndex(
+                document = document,
+                parentPermanentPage = parentPermanentPage,
+                paraIndex = paraIndex
+            )
+
+            for (displayPage in displayPagesForParagraph) {
+                val contentArea = computeContentArea(displayPage.pageSettings)
+                val lineLayout = getOrComputeLineLayout(paragraph, contentArea.width)
+
+                // displayPage 의 viewport 안 line index 범위
+                val (viewportStartLine, viewportEndLine) = computeLineRangeInDisplayPage(
+                    displayPage = displayPage,
+                    parentPermanentPage = parentPermanentPage,
+                    paraIndex = paraIndex,
+                    lineLayout = lineLayout
+                )
+
+                if (viewportStartLine > viewportEndLine) continue
+
+                // displayPage 안 paragraph 시작 Y 위치 산출
+                val paragraphTopInDisplay = computeParagraphTopOffsetInDisplayPage(
+                    location = ParagraphLocation(
+                        containingP = parentPermanentPage,
+                        paraIndexInP = paraIndex,
+                        displayPage = displayPage,
+                        viewportLineStartInParagraph = viewportStartLine
+                    ),
+                    contentWidthEmu = contentArea.width
+                )
+
+                // selection char range 와 viewport line range 의 교차 line 별 RectEMU 산출
+                val rects = computeLineRectsInRange(
+                    lineLayout = lineLayout,
+                    charStart = charStart,
+                    charEnd = charEnd,
+                    viewportStartLine = viewportStartLine,
+                    viewportEndLine = viewportEndLine,
+                    contentArea = contentArea,
+                    paragraphTopInDisplay = paragraphTopInDisplay
+                )
+                if (rects.isNotEmpty()) {
+                    fragmentsByPageId.getOrPut(displayPage.id) { mutableListOf() }.addAll(rects)
+                }
+            }
+        }
+
+        // Step 4 — Document.pages 순서로 SelectionFragment list 빌드
+        return document.pages
+            .filter { it.id in fragmentsByPageId.keys }
+            .map { page ->
+                SelectionFragment(
+                    pageId = page.id,
+                    rects = fragmentsByPageId.getValue(page.id).toList()
+                )
+            }
+    }
+
+    // ===== Stage 4 helper — paragraph 위치 식별 (책임 I) =====
+
+    /**
+     * Planning §3.4.1 — paragraph 의 displayPage 식별 (charOffset disambiguate).
+     *
+     * # 책임
+     *
+     * Document 안 모든 PermanentPage 를 순회하여 [paragraphId] 가 속한 PermanentPage P 를 검색
+     * 후, P 의 fit 영역 + 자식 EphemeralPage chain 중 paragraph 의 (paraIndex, charOffset) 위치가
+     * 표시되는 displayPage 를 disambiguate. paragraph 한 페이지 초과 케이스 (paragraph 가 P fit +
+     * 자식 EphemeralPage 에 걸친 경우) 에서 [charOffset] 으로 정확한 displayPage 식별.
+     *
+     * # disambiguate 알고리즘
+     *
+     * 1. paragraph 의 paraIndex < lastFitParaIndex → 완전히 P fit 안. displayPage = P.
+     * 2. paragraph 의 paraIndex == lastFitParaIndex && lastFitCharInPara > 0 → P fit + 자식 분할.
+     *    - charOffset < lastFitCharInPara → P fit 안. displayPage = P.
+     *    - charOffset >= lastFitCharInPara → 자식 안. findChildEphemeralForParaIndex 로 자식 검색.
+     * 3. paragraph 의 paraIndex == lastFitParaIndex && lastFitCharInPara == 0 → 완전히 자식 안.
+     *    findChildEphemeralForParaIndex 로 자식 검색.
+     * 4. paragraph 의 paraIndex > lastFitParaIndex → 완전히 자식 chain 안. findChildEphemeralForParaIndex
+     *    + charOffset 으로 자식 chain 안 disambiguate.
+     *
+     * # viewport 안 paragraph 시작 line 산출
+     *
+     * displayPage 가 EphemeralPage 인 경우, viewport 안 paragraph 의 line 시작 index 가 자식
+     * flowRange.startCharInPara 에 의해 결정 (paragraph 가 자식의 첫 paragraph 인 경우만 0 보다 큼).
+     * 결과 [ParagraphLocation.viewportLineStartInParagraph] 에 반영.
+     *
+     * # 캐시 활용
+     *
+     * Tier 3 [boundaryMetricCache] 활용 — [ensurePageBoundaryMetric] 으로 cache hit 보장.
+     *
+     * @param document 입력 Document
+     * @param paragraphId 검색 대상 paragraph 식별자
+     * @param charOffset paragraph 안 0-based char offset (paragraph 한 페이지 초과 disambiguate 용)
+     * @return 식별된 [ParagraphLocation] 또는 null (paragraph 가 어느 PermanentPage 에도 없음 또는
+     *         자식 chain 안에서도 미발견 — I-PP4 위반 케이스 시)
+     */
+    private fun findParagraphLocation(
+        document: Document,
+        paragraphId: ParagraphId,
+        charOffset: Int
+    ): ParagraphLocation? {
+        for (page in document.pages) {
+            if (page !is PermanentPage) continue
+            val paraIndex = page.flow.paragraphs.indexOfFirst { it.id == paragraphId }
+            if (paraIndex < 0) continue
+
+            val metric = ensurePageBoundaryMetric(page)
+            val lastFitParaIndex = metric.lastFitParaIndex
+            val lastFitCharInPara = metric.lastFitCharInPara
+
+            // Case 1: paragraph 가 완전히 P fit 안
+            val isFullyInPFit = paraIndex < lastFitParaIndex
+            // Case 2: paragraph 가 P fit + 자식 분할 (boundary paragraph)
+            val isBoundaryParagraph = paraIndex == lastFitParaIndex && lastFitCharInPara > 0
+            // Case 2 안에서 charOffset 이 P fit 영역 안 (< lastFitCharInPara) 이면 P 안
+            val isCursorInPFit = isBoundaryParagraph && charOffset < lastFitCharInPara
+
+            if (isFullyInPFit || isCursorInPFit) {
+                return ParagraphLocation(
+                    containingP = page,
+                    paraIndexInP = paraIndex,
+                    displayPage = page,
+                    viewportLineStartInParagraph = 0
+                )
+            }
+
+            // 자식 EphemeralPage 안 — charOffset 기반 disambiguate
+            val childEphemeralPage = findChildEphemeralForParaIndexAndCharOffset(
+                document = document,
+                parent = page,
+                paraIndex = paraIndex,
+                charOffset = charOffset
+            ) ?: return null
+
+            // viewport 안 paragraph 시작 line index 산출
+            val viewportLineStartInParagraph = computeViewportLineStartForChildEphemeral(
+                parentPermanentPage = page,
+                childEphemeralPage = childEphemeralPage,
+                paraIndex = paraIndex
+            )
+
+            return ParagraphLocation(
+                containingP = page,
+                paraIndexInP = paraIndex,
+                displayPage = childEphemeralPage,
+                viewportLineStartInParagraph = viewportLineStartInParagraph
+            )
+        }
+        return null
+    }
+
+    /**
+     * Planning §3.4.2 — paraIndex 기준 자식 EphemeralPage 검색 (selection iteration 용).
+     *
+     * # 책임
+     *
+     * [parentPermanentPage].ephemeralPageIds 순회 + 각 자식의 flowRange 가 paraIndex 를 cover 하는지
+     * 검사. I-PP4 (인접 결합) 가정 하에 정확히 0 또는 1 개 자식이 매칭되는 단순 케이스에서 사용.
+     * paragraph 가 두 자식에 걸친 경우 (D11) 첫 매칭 자식 반환 — 호출자
+     * ([findDisplayPagesForParaIndex]) 가 list 산출 시 본 helper 를 보조로 활용 가능.
+     *
+     * # 매칭 조건 (char-level)
+     *
+     * ```
+     * startParaIndex <= paraIndex <= endParaIndex
+     * AND (paraIndex < endParaIndex OR endCharInPara > 0)   ← endCharInPara == 0 이면 endParaIndex 미포함
+     * ```
+     *
+     * @param document 입력 Document (자식 EphemeralPage 검색용)
+     * @param parentPermanentPage 부모 PermanentPage
+     * @param paraIndex 부모 PermanentPage.flow.paragraphs 안 0-based paragraph index
+     * @return 매칭 자식 [EphemeralPage] 또는 null (어느 자식도 cover 안 함)
+     */
+    private fun findChildEphemeralForParaIndex(
+        document: Document,
+        parentPermanentPage: PermanentPage,
+        paraIndex: Int
+    ): EphemeralPage? {
+        for (childId in parentPermanentPage.ephemeralPageIds) {
+            val child = document.pages.firstOrNull { it.id == childId } as? EphemeralPage ?: continue
+            val flowRange = child.flowRange
+            if (paraIndex < flowRange.startParaIndex) continue
+            if (paraIndex > flowRange.endParaIndex) continue
+            if (paraIndex == flowRange.endParaIndex && flowRange.endCharInPara == 0) continue
+            return child
+        }
+        return null
+    }
+
+    /**
+     * Planning §3.4.1 보강 — paragraph 가 여러 자식에 걸친 경우 (D11) charOffset 으로 disambiguate.
+     *
+     * # 책임
+     *
+     * paragraph 가 두 자식 EphemeralPage 의 viewport 에 걸친 경우, charOffset 이 속한 자식을 정확히
+     * 식별 (각 자식의 flowRange 안 char range 와 charOffset 비교).
+     *
+     * # disambiguate 알고리즘
+     *
+     * 자식들을 ephemeralPageIds 순서대로 순회 (chain 순서 = 흐름 순서, I-PP4 인접 결합 보장):
+     * - 자식이 paraIndex 의 일부만 cover 하는 경우, 자식의 paragraph 안 char range 를 산출.
+     *   - 자식이 paraIndex 의 시작 (paraIndex == startParaIndex): char range = [startCharInPara, ...].
+     *   - 자식이 paraIndex 의 끝 (paraIndex == endParaIndex): char range = [..., endCharInPara).
+     *   - 자식이 paraIndex 를 완전히 cover (startParaIndex < paraIndex < endParaIndex): char range = [0, paragraphLength].
+     * - charOffset 이 char range 안 [startCharInPara, endCharInPara) 인지 검사.
+     *
+     * # boundary 케이스
+     *
+     * charOffset 이 자식 chain 의 마지막 자식 끝점 (= paragraph 끝) 과 정확히 일치하는 경우, 마지막
+     * 매칭 자식 반환. 사용자 cursor 가 paragraph 끝에서 다음 paragraph 시작점 사이의 boundary 위치.
+     *
+     * @param document 입력 Document
+     * @param parent 부모 PermanentPage
+     * @param paraIndex paragraph 의 paraIndex
+     * @param charOffset paragraph 안 char offset
+     * @return charOffset 을 cover 하는 자식 EphemeralPage, 없으면 마지막 매칭 자식 (boundary 케이스)
+     *         또는 null (어느 자식도 cover 안 함 — I-PP4 위반 케이스)
+     */
+    private fun findChildEphemeralForParaIndexAndCharOffset(
+        document: Document,
+        parent: PermanentPage,
+        paraIndex: Int,
+        charOffset: Int
+    ): EphemeralPage? {
+        var lastMatchingChild: EphemeralPage? = null
+        for (childId in parent.ephemeralPageIds) {
+            val child = document.pages.firstOrNull { it.id == childId } as? EphemeralPage ?: continue
+            val flowRange = child.flowRange
+            if (paraIndex < flowRange.startParaIndex) continue
+            if (paraIndex > flowRange.endParaIndex) continue
+            if (paraIndex == flowRange.endParaIndex && flowRange.endCharInPara == 0) continue
+
+            // 자식이 paraIndex 의 paragraph 안 char range 산출
+            val childStartCharInPara = if (paraIndex == flowRange.startParaIndex) {
+                flowRange.startCharInPara
+            } else {
+                0
+            }
+            val childEndCharInPara = if (paraIndex == flowRange.endParaIndex) {
+                flowRange.endCharInPara
+            } else {
+                Int.MAX_VALUE  // paragraph 의 모든 char 까지
+            }
+
+            lastMatchingChild = child
+            if (charOffset in childStartCharInPara until childEndCharInPara) {
+                return child
+            }
+        }
+        // boundary 케이스 (charOffset == 마지막 자식의 endCharInPara) — 마지막 매칭 자식 반환
+        return lastMatchingChild
+    }
+
+    /**
+     * Planning §3.4.6 + §3.4.7 — paragraph 가 표시되는 displayPage list (D11 정밀).
+     *
+     * # 책임
+     *
+     * 한 paragraph 가 PermanentPage P 의 fit 영역 + 자식 EphemeralPage chain 안의 viewport 에
+     * 걸쳐 분할 표시되는 경우, **모든** displayPage 를 list 로 반환. selection bounds 산출 시 동일
+     * paragraph 의 line 들이 두 displayPage 별로 분할되어 각각 별도 [SelectionFragment] 빌드.
+     *
+     * # 알고리즘
+     *
+     * 1. P 의 metric 조회 (lastFitParaIndex, lastFitCharInPara)
+     * 2. paraIndex 가 P fit 영역에 일부라도 포함 → P 추가
+     *    (paraIndex < lastFitParaIndex || (paraIndex == lastFitParaIndex && lastFitCharInPara > 0))
+     * 3. P.ephemeralPageIds 순회 — 각 자식의 flowRange 가 paraIndex cover → 자식 추가
+     *
+     * # D11 multi-page 정밀 케이스
+     *
+     * paragraph 가 (lastFitParaIndex == paraIndex && lastFitCharInPara > 0) 인 경우 — paragraph 가
+     * P fit + 자식 첫 EphemeralPage 에 분할. 결과 list = [P, firstChildEphemeral].
+     *
+     * @param document 입력 Document
+     * @param parentPermanentPage 부모 PermanentPage
+     * @param paraIndex paragraph 의 paraIndex
+     * @return paragraph 를 표시하는 displayPage list (Document 안 page 순서, 일반적으로 1 ~ 2 개)
+     */
+    private fun findDisplayPagesForParaIndex(
+        document: Document,
+        parentPermanentPage: PermanentPage,
+        paraIndex: Int
+    ): List<Page> {
+        val result = mutableListOf<Page>()
+        val metric = ensurePageBoundaryMetric(parentPermanentPage)
+        val lastFitParaIndex = metric.lastFitParaIndex
+        val lastFitCharInPara = metric.lastFitCharInPara
+
+        // P fit 영역에 일부라도 포함되는지 검사
+        val isInPFit = paraIndex < lastFitParaIndex ||
+            (paraIndex == lastFitParaIndex && lastFitCharInPara > 0)
+        if (isInPFit) {
+            result.add(parentPermanentPage)
+        }
+
+        // 자식 EphemeralPage chain 순회 — flowRange cover 자식 추가
+        for (childId in parentPermanentPage.ephemeralPageIds) {
+            val child = document.pages.firstOrNull { it.id == childId } as? EphemeralPage ?: continue
+            val flowRange = child.flowRange
+            if (paraIndex < flowRange.startParaIndex) continue
+            if (paraIndex > flowRange.endParaIndex) continue
+            if (paraIndex == flowRange.endParaIndex && flowRange.endCharInPara == 0) continue
+            result.add(child)
+        }
+        return result
+    }
+
+    /**
+     * Planning §3.4.6 — displayPage 의 viewport 안 paragraph 의 line index 범위 산출.
+     *
+     * # 책임
+     *
+     * displayPage 가 표시하는 paragraph 의 viewport 안 line index 범위를 (start, end) inclusive
+     * pair 로 반환. selection bounds 산출 시 동일 paragraph 의 line 들이 두 displayPage 별로
+     * 분할되는 경우 각 displayPage 의 line 범위를 정확히 식별.
+     *
+     * # PermanentPage 분기
+     *
+     * - lastFitParaIndex 보다 앞 paragraph (paraIndex < lastFitParaIndex) → 전체 line 범위 (0..lastIndex)
+     * - boundary paragraph (paraIndex == lastFitParaIndex && lastFitCharInPara > 0) → P fit 안 line 들만
+     *   (0..findLineIndexForOffset(lastFitCharInPara - 1))
+     * - 그 외 → 빈 범위 (start > end). 호출자가 skip.
+     *
+     * # EphemeralPage 분기
+     *
+     * - flowRange.startParaIndex == paraIndex && startCharInPara > 0 → viewport start line 보정
+     *   (findLineIndexForOffset(startCharInPara))
+     * - flowRange.endParaIndex == paraIndex && endCharInPara > 0 → viewport end line 보정
+     *   (findLineIndexForOffset(endCharInPara - 1))
+     * - 그 외 (paragraph 가 자식 viewport 안 완전 표시) → 전체 line 범위
+     *
+     * @param displayPage paragraph 가 표시되는 displayPage
+     * @param parentPermanentPage paragraph 의 부모 PermanentPage
+     * @param paraIndex paragraph 의 paraIndex (in parent)
+     * @param lineLayout paragraph 의 line layout (Tier 1 cache hit / miss)
+     * @return (viewportStartLine, viewportEndLine) inclusive pair. start > end 이면 viewport 가
+     *         paragraph 를 표시 안 함.
+     */
+    private fun computeLineRangeInDisplayPage(
+        displayPage: Page,
+        parentPermanentPage: PermanentPage,
+        paraIndex: Int,
+        lineLayout: ParagraphLineLayout
+    ): Pair<Int, Int> {
+        val totalLineLastIndex = lineLayout.lines.lastIndex.coerceAtLeast(0)
+        return when (displayPage) {
+            is PermanentPage -> {
+                val metric = ensurePageBoundaryMetric(displayPage)
+                val lastFitParaIndex = metric.lastFitParaIndex
+                val lastFitCharInPara = metric.lastFitCharInPara
+                when {
+                    paraIndex < lastFitParaIndex -> 0 to totalLineLastIndex
+                    paraIndex == lastFitParaIndex && lastFitCharInPara > 0 -> {
+                        val endLineIndex = lineLayout
+                            .findLineIndexForOffset((lastFitCharInPara - 1).coerceAtLeast(0))
+                        0 to endLineIndex
+                    }
+                    else -> 1 to 0  // 빈 범위 (start > end)
+                }
+            }
+            is EphemeralPage -> {
+                val flowRange = displayPage.flowRange
+                if (paraIndex < flowRange.startParaIndex || paraIndex > flowRange.endParaIndex) {
+                    return 1 to 0  // viewport 밖
+                }
+                if (paraIndex == flowRange.endParaIndex && flowRange.endCharInPara == 0) {
+                    return 1 to 0  // viewport 밖 (endCharInPara == 0 이면 endParaIndex 미포함)
+                }
+                val viewportStartLine = if (paraIndex == flowRange.startParaIndex && flowRange.startCharInPara > 0) {
+                    lineLayout.findLineIndexForOffset(flowRange.startCharInPara)
+                } else {
+                    0
+                }
+                val viewportEndLine = if (paraIndex == flowRange.endParaIndex && flowRange.endCharInPara > 0) {
+                    lineLayout.findLineIndexForOffset((flowRange.endCharInPara - 1).coerceAtLeast(0))
+                } else {
+                    totalLineLastIndex
+                }
+                viewportStartLine to viewportEndLine
+            }
+            // 본 sealed class 외 분기 (현재 Page = sealed PermanentPage / EphemeralPage 외)
+            // 는 컴파일 타임 차단 — 본 else 는 도달 불가.
+        }
+    }
+
+    /**
+     * Planning §3.4.3 — displayPage 안 paragraph 의 contentArea-local Y 시작 위치 산출.
+     *
+     * # 책임
+     *
+     * paragraph 가 displayPage 안에서 시작하는 Y 위치 (contentArea.top 기준의 offset) 산출. caret
+     * 위치 + selection rectangle 빌드 시 paragraph 의 화면 Y 좌표 기준점.
+     *
+     * # PermanentPage 분기
+     *
+     * Tier 3 [PageBoundaryMetric] 의 [PageBoundaryMetric.paragraphTopOffsets] 에서 paraIndex 에
+     * 해당하는 누적 Y 직접 lookup (cache hit fast path).
+     *
+     * # EphemeralPage 분기 (D6 — 신규 캐시 0, 매번 산출)
+     *
+     * EphemeralPage 의 viewport 안 paragraph 들은 viewport 시작점 (flowRange.startParaIndex,
+     * startCharInPara) 부터 누적 height 산출:
+     *   - viewport 첫 paragraph (paraIndex == startParaIndex) 의 line layout 에서 startCharInPara
+     *     가 속한 line index 부터 paragraph 마지막 line 까지 height 누적 (computeParagraphPartialHeight).
+     *   - 그 다음 paragraph 부터 paraIndex 직전 paragraph 까지 totalHeight 누적.
+     *
+     * # viewport 안 paragraph 자체의 line 시작 보정
+     *
+     * paraIndex 가 viewport 첫 paragraph (paraIndex == startParaIndex && startCharInPara > 0) 인
+     * 경우, paragraph 자체의 시작점이 viewport 시작점과 일치 — paragraphTop = 0 반환. 단,
+     * [ParagraphLocation.viewportLineStartInParagraph] 가 line layout 안에서 viewport 시작 line
+     * index 를 보유하므로, caret / selection 렌더 시 [computeLineTopOffsetInViewport] 가 line Y
+     * offset 산출 시 viewport 시작 line 부터 0 누적으로 보정.
+     *
+     * @param location paragraph 위치 (containingP / paraIndexInP / displayPage / viewportLineStartInParagraph)
+     * @param contentWidthEmu paragraph line layout 산출 기준 contentWidth (EMU)
+     * @return contentArea-local Y 시작 offset (EMU)
+     */
+    private fun computeParagraphTopOffsetInDisplayPage(
+        location: ParagraphLocation,
+        contentWidthEmu: Int
+    ): Int {
+        val displayPage = location.displayPage
+        val paraIndex = location.paraIndexInP
+        val paragraphs = location.containingP.flow.paragraphs
+
+        return when (displayPage) {
+            is PermanentPage -> {
+                val metric = ensurePageBoundaryMetric(displayPage)
+                metric.paragraphTopOffsets.getOrNull(paraIndex)
+                    ?: throw IllegalStateException(
+                        "Internal: paragraphTopOffsets[$paraIndex] missing for " +
+                            "PermanentPage id=${displayPage.id.raw}"
+                    )
+            }
+            is EphemeralPage -> {
+                val flowRange = displayPage.flowRange
+                val firstParaIndexInViewport = flowRange.startParaIndex
+                val firstParaStartCharInViewport = flowRange.startCharInPara
+
+                var accumulatedY = 0
+                for (idx in firstParaIndexInViewport until paraIndex) {
+                    val intermediateParagraph = paragraphs[idx]
+                    val intermediateLineLayout = getOrComputeLineLayout(
+                        intermediateParagraph,
+                        contentWidthEmu
+                    )
+                    if (idx == firstParaIndexInViewport && firstParaStartCharInViewport > 0) {
+                        // 첫 paragraph 의 viewport 안 부분만 height 누적
+                        val viewportFirstLine = intermediateLineLayout.findLineIndexForOffset(
+                            firstParaStartCharInViewport
+                        )
+                        val viewportLastLine = intermediateLineLayout.lines.lastIndex.coerceAtLeast(0)
+                        accumulatedY += computeParagraphPartialHeight(
+                            lineLayout = intermediateLineLayout,
+                            lineRangeStart = viewportFirstLine,
+                            lineRangeEnd = viewportLastLine
+                        )
+                    } else {
+                        accumulatedY += intermediateLineLayout.totalHeight
+                    }
+                }
+                accumulatedY
+            }
+        }
+    }
+
+    /**
+     * paragraph 의 viewport 안 시작 line index 산출 — EphemeralPage 의 첫 paragraph 의 line 보정용.
+     *
+     * # 책임
+     *
+     * displayPage 가 EphemeralPage 인 경우, paragraph 의 line 들 중 viewport 안에 표시되는 시작
+     * line index 산출. caret rendering 시 line top offset 누적 시작점.
+     *
+     * # 동작
+     *
+     * - displayPage = PermanentPage → 0 반환 (PermanentPage 는 paragraph 시작부터 표시).
+     * - displayPage = EphemeralPage → flowRange.startParaIndex == paraIndex && startCharInPara > 0 인
+     *   경우 findLineIndexForOffset(startCharInPara) 반환. 그 외 0 반환.
+     *
+     * @param location paragraph 위치
+     * @param lineLayout paragraph 의 line layout
+     * @return viewport 안 paragraph 시작 line index (0-based)
+     */
+    private fun computeViewportLineStartForParagraph(
+        location: ParagraphLocation,
+        lineLayout: ParagraphLineLayout
+    ): Int {
+        // ParagraphLocation 에 이미 산출되어 보유 — 이를 신뢰. (findParagraphLocation /
+        // resolveSelectionBounds 가 모두 정확히 산출.)
+        return location.viewportLineStartInParagraph.coerceIn(0, lineLayout.lines.lastIndex.coerceAtLeast(0))
+    }
+
+    /**
+     * EphemeralPage 자식 안 paragraph 의 viewport 시작 line index 산출 (findParagraphLocation 보조).
+     *
+     * # 책임
+     *
+     * 자식 EphemeralPage 의 viewport 안에서 paragraph 의 시작 line index 산출. paragraph 가 자식의
+     * 첫 paragraph 인 경우 (paraIndex == flowRange.startParaIndex && startCharInPara > 0), startCharInPara
+     * 가 속한 line 이 viewport 시작 line. 그 외 0.
+     *
+     * @param parentPermanentPage paragraph 의 부모 PermanentPage
+     * @param childEphemeralPage paragraph 가 표시되는 자식 EphemeralPage
+     * @param paraIndex paragraph 의 paraIndex (in parent)
+     * @return viewport 안 paragraph 시작 line index
+     */
+    private fun computeViewportLineStartForChildEphemeral(
+        parentPermanentPage: PermanentPage,
+        childEphemeralPage: EphemeralPage,
+        paraIndex: Int
+    ): Int {
+        val flowRange = childEphemeralPage.flowRange
+        if (paraIndex != flowRange.startParaIndex) return 0
+        if (flowRange.startCharInPara <= 0) return 0
+        val paragraph = parentPermanentPage.flow.paragraphs.getOrNull(paraIndex) ?: return 0
+        val contentArea = computeContentArea(childEphemeralPage.pageSettings)
+        val lineLayout = getOrComputeLineLayout(paragraph, contentArea.width)
+        return lineLayout.findLineIndexForOffset(flowRange.startCharInPara)
+    }
+
+    /**
+     * 특정 line 의 viewport-local Y top 오프셋 산출 (viewport 시작 line 기준 0 누적).
+     *
+     * # 책임
+     *
+     * caret rendering 시 paragraph 안 line 의 Y 위치 산출. viewport 시작 line 부터 targetLineIndex
+     * 직전 line 까지의 lineHeight 합산.
+     *
+     * # PermanentPage / paragraph 통째 표시 케이스
+     *
+     * viewport 시작 line == 0 → paragraph 시작 line 부터 누적. [ParagraphLineLayout.getLineTopOffset]
+     * 과 동일한 결과.
+     *
+     * # EphemeralPage / paragraph 일부 viewport 표시 케이스
+     *
+     * viewport 시작 line > 0 → viewport 첫 line 의 Y top offset = 0 으로 보정. paragraph 의
+     * viewport 안 부분만의 line top 누적.
+     *
+     * @param lineLayout paragraph 의 line layout
+     * @param viewportLineStart viewport 시작 line index (0-based)
+     * @param targetLineIndex 산출 대상 line index (0-based, viewportLineStart 이상)
+     * @return viewport 시작 line 기준 targetLineIndex 의 top Y offset (EMU)
+     */
+    private fun computeLineTopOffsetInViewport(
+        lineLayout: ParagraphLineLayout,
+        viewportLineStart: Int,
+        targetLineIndex: Int
+    ): Int {
+        if (lineLayout.lines.isEmpty()) return 0
+        val safeStart = viewportLineStart.coerceIn(0, lineLayout.lines.lastIndex)
+        val safeTarget = targetLineIndex.coerceIn(safeStart, lineLayout.lines.lastIndex)
+        var accumulatedY = 0
+        for (idx in safeStart until safeTarget) {
+            accumulatedY += lineLayout.lines[idx].lineHeight
+        }
+        return accumulatedY
+    }
+
+    /**
+     * selection char range 와 viewport line range 의 교차 line 별 RectEMU 산출.
+     *
+     * # 책임
+     *
+     * paragraph 안 selection char range [charStart, charEnd) 와 displayPage viewport 의 line index
+     * range [viewportStartLine, viewportEndLine] 의 교차에 대해, 각 line 마다 selection rectangle
+     * (Page-local EMU) 빌드. 한 line 안 selection 시작 / 끝 X 좌표는 segment 누적 + 부분 폭 산출.
+     *
+     * # 알고리즘 (line 별 처리)
+     *
+     * 1. line 의 paragraph-안 char range [lineStartChar, lineEndChar) 산출.
+     * 2. selection 과 line 의 char 교차 [intersectStart, intersectEnd) 산출.
+     *    intersectStart = max(charStart, lineStartChar), intersectEnd = min(charEnd, lineEndChar).
+     * 3. 교차가 비어있으면 (intersectStart >= intersectEnd) skip.
+     * 4. line 안 segment 누적 X 산출:
+     *    - intersectStart 가 속한 segment 까지 누적 + segment 안 부분 폭.
+     *    - intersectEnd 가 속한 segment 까지 누적 + segment 안 부분 폭.
+     * 5. RectEMU(left, top, right, bottom) 빌드 (line 의 viewport-local Y 기준 + paragraphTopInDisplay
+     *    + contentArea.left/top 적용).
+     *
+     * # caret-only 케이스 (charStart == charEnd)
+     *
+     * 호출자 ([resolveSelectionBounds]) 가 사전 차단 — 본 helper 는 caret 케이스 처리 안 함
+     * (selection 비어있음 = 빈 list 반환).
+     *
+     * @param lineLayout paragraph 의 line layout
+     * @param charStart selection 시작 char offset (paragraph 안 0-based)
+     * @param charEnd selection 끝 char offset (paragraph 안 0-based, exclusive)
+     * @param viewportStartLine viewport 시작 line index (inclusive)
+     * @param viewportEndLine viewport 끝 line index (inclusive)
+     * @param contentArea displayPage 의 contentArea (Page-local EMU)
+     * @param paragraphTopInDisplay paragraph 의 contentArea-local Y 시작 위치
+     * @return line 별 RectEMU list (Page-local EMU). selection 교차 없으면 빈 list.
+     */
+    private fun computeLineRectsInRange(
+        lineLayout: ParagraphLineLayout,
+        charStart: Int,
+        charEnd: Int,
+        viewportStartLine: Int,
+        viewportEndLine: Int,
+        contentArea: RectEMU,
+        paragraphTopInDisplay: Int
+    ): List<RectEMU> {
+        if (charStart >= charEnd) return emptyList()
+        if (viewportStartLine > viewportEndLine) return emptyList()
+        if (lineLayout.lines.isEmpty()) return emptyList()
+
+        val result = mutableListOf<RectEMU>()
+        val safeStart = viewportStartLine.coerceIn(0, lineLayout.lines.lastIndex)
+        val safeEnd = viewportEndLine.coerceIn(safeStart, lineLayout.lines.lastIndex)
+
+        // viewport 시작 line 의 paragraph-안 char start offset 산출
+        var lineStartCharOffset = if (safeStart == 0) {
+            0
+        } else {
+            lineLayout.lines[safeStart - 1].endCharOffset
+        }
+        // viewport-local Y 누적 (viewport 첫 line 의 Y = 0 기준)
+        var accumulatedYInViewport = 0
+
+        for (lineIdx in safeStart..safeEnd) {
+            val line = lineLayout.lines[lineIdx]
+            val lineEndCharOffset = line.endCharOffset
+
+            val intersectStart = kotlin.math.max(charStart, lineStartCharOffset)
+            val intersectEnd = kotlin.math.min(charEnd, lineEndCharOffset)
+
+            if (intersectStart < intersectEnd) {
+                // 교차 영역 — line 안 X 좌표 산출
+                val xStartInLine = computeXOffsetInLine(line, intersectStart - lineStartCharOffset)
+                val xEndInLine = computeXOffsetInLine(line, intersectEnd - lineStartCharOffset)
+                val rectLeft = contentArea.left + xStartInLine
+                val rectRight = contentArea.left + xEndInLine
+                val rectTop = contentArea.top + paragraphTopInDisplay + accumulatedYInViewport
+                val rectBottom = rectTop + line.lineHeight
+                result.add(
+                    RectEMU(
+                        left = rectLeft,
+                        top = rectTop,
+                        right = rectRight.coerceAtLeast(rectLeft),
+                        bottom = rectBottom
+                    )
+                )
+            }
+
+            accumulatedYInViewport += line.lineHeight
+            lineStartCharOffset = lineEndCharOffset
+        }
+        return result
+    }
+
+    /**
+     * line 안 char offset 의 X 위치 산출 (line 의 segment 누적 X + 부분 폭).
+     *
+     * # 책임
+     *
+     * line 의 segments 를 순회하면서 charOffsetInLine 이 속한 segment 까지의 누적 widthEMU + segment
+     * 안 부분 폭 ([textMeasurement.measureTextWidth] 위임 → [CoordinateSystem.pixelToEMU] 변환) 합산.
+     *
+     * # boundary 케이스 (segment.widthEMU fast path)
+     *
+     * - charOffsetInLine == 0 → 0 반환 (line 시작점).
+     * - charOffsetInLine 이 segment 의 끝과 정확히 일치 → 누적된 segment.widthEMU 반환 (정밀
+     *   pixelToEMU 변환 회피 — segment.widthEMU 가 line break 시점의 권위 EMU 값).
+     * - charOffsetInLine 이 segment 안 중간 → measureTextWidth + pixelToEMU 변환으로 부분 폭 산출.
+     * - charOffsetInLine == line 의 char 합 (또는 초과) → 전체 line.width 반환 (line 끝점).
+     * - segments 비어있음 (빈 paragraph / line, UDQ-5) → 0 반환.
+     *
+     * # segment.widthEMU vs measureTextWidth fast path 사유
+     *
+     * `LineSegment.widthEMU` 는 [ILineBreaker] 가 line break 시점에 산출하여 보유한 권위 EMU 값.
+     * `textMeasurement.measureTextWidth` 는 동일 측정의 Pixel 결과 — pixel ↔ EMU 변환은 부동
+     * 소수점 round-off 가 발생 (예: pixel 5,000f → EMU 28,575,000 vs widthEMU 5,000). segment 끝
+     * boundary 케이스 (charOffsetInLine == 누적 + segmentLength) 에서 fast path 적용으로 권위
+     * widthEMU 정합 보장.
+     *
+     * @param line paragraph 의 한 [LineInfo]
+     * @param charOffsetInLine line 안 char offset (0-based, 0 ~ line 의 char 합)
+     * @return line 의 시작점 기준 X 위치 (EMU)
+     */
+    private fun computeXOffsetInLine(
+        line: com.starpiece.docunote.domain.layout.model.LineInfo,
+        charOffsetInLine: Int
+    ): Int {
+        if (charOffsetInLine <= 0) return 0
+        if (line.segments.isEmpty()) return 0
+
+        var xOffsetEmu = 0
+        var consumed = 0
+        for (segment in line.segments) {
+            val segmentLength = segment.length
+            val segmentEndChar = consumed + segmentLength
+            if (segmentEndChar >= charOffsetInLine) {
+                val charOffsetInSegment = (charOffsetInLine - consumed).coerceIn(0, segmentLength)
+                when {
+                    charOffsetInSegment <= 0 -> {
+                        // segment 시작점 = 누적 X 그대로
+                    }
+                    charOffsetInSegment == segmentLength -> {
+                        // segment 끝점 — segment.widthEMU fast path (권위 EMU 값)
+                        xOffsetEmu += segment.widthEMU
+                    }
+                    else -> {
+                        // segment 안 중간 — measureTextWidth + pixelToEMU 변환
+                        val partialWidthPixel = textMeasurement.measureTextWidth(
+                            format = segment.run.format,
+                            text = segment.run.text,
+                            start = segment.startOffset,
+                            end = segment.startOffset + charOffsetInSegment
+                        )
+                        val partialWidthEmu = CoordinateSystem.pixelToEMU(partialWidthPixel, defaultDpi)
+                        xOffsetEmu += partialWidthEmu
+                    }
+                }
+                return xOffsetEmu
+            }
+            xOffsetEmu += segment.widthEMU
+            consumed += segmentLength
+        }
+        // charOffsetInLine 이 line 끝점을 초과하는 경우 — 전체 line.width 반환
+        return xOffsetEmu
+    }
+
+    /**
+     * Planning §3.4.7 — selection 이 두 PermanentPage 에 걸친 케이스 처리 (UDQ-6 영역 내 결정).
+     *
+     * # 책임 (UDQ-6 — 본 이슈 영역 내)
+     *
+     * selection 이 두 PermanentPage 에 걸친 경우 (예: 페이지 1 ~ 페이지 3), 각 PermanentPage 안에서
+     * 동일 PermanentPage selection 알고리즘 (`resolveSelectionBounds`) 재귀 호출하여 displayPage 별
+     * [SelectionFragment] list 통합 반환.
+     *
+     * # 알고리즘
+     *
+     * ```
+     * 1. PermanentPage 만 추출 + 인덱스 산출 (startPIdx ~ endPIdx)
+     * 2. 각 PermanentPage 마다:
+     *    - 첫 PermanentPage: (sParaId, sChar) = (startLocation paragraph, startCharOffset),
+     *                       (eParaId, eChar) = (P 마지막 paragraph, paragraph 끝)
+     *    - 중간 PermanentPage: (sParaId, sChar) = (P 첫 paragraph, 0),
+     *                          (eParaId, eChar) = (P 마지막 paragraph, paragraph 끝)
+     *    - 마지막 PermanentPage: (sParaId, sChar) = (P 첫 paragraph, 0),
+     *                            (eParaId, eChar) = (endLocation paragraph, endCharOffset)
+     *    - resolveSelectionBounds 재귀 호출 (동일 PermanentPage 분기 보장 — 무한 루프 차단)
+     * 3. 모든 SelectionFragment list 합치기
+     * ```
+     *
+     * # 무한 루프 차단 (UDQ-6 결정)
+     *
+     * 재귀 호출 시 sParaId / eParaId 가 모두 동일 PermanentPage 안에서 발생 — 본 helper 분기로
+     * 진입하지 않음 (start.containingP == end.containingP). 따라서 1-level 재귀로 자연 종료.
+     *
+     * @param document 입력 Document
+     * @param startLocation selection 시작 ParagraphLocation
+     * @param startCharOffset selection 시작 char offset
+     * @param endLocation selection 끝 ParagraphLocation
+     * @param endCharOffset selection 끝 char offset
+     * @return PermanentPage 별 SelectionFragment list 통합
+     */
+    private fun resolveSelectionBoundsAcrossPermanentPages(
+        document: Document,
+        startLocation: ParagraphLocation,
+        startCharOffset: Int,
+        endLocation: ParagraphLocation,
+        endCharOffset: Int
+    ): List<SelectionFragment> {
+        val permanentPages = document.pages.filterIsInstance<PermanentPage>()
+        val startPermanentIndex = permanentPages.indexOf(startLocation.containingP)
+        val endPermanentIndex = permanentPages.indexOf(endLocation.containingP)
+        if (startPermanentIndex < 0 || endPermanentIndex < 0) return emptyList()
+        if (startPermanentIndex > endPermanentIndex) return emptyList()  // 역순 selection
+
+        val allFragments = mutableListOf<SelectionFragment>()
+        for (idx in startPermanentIndex..endPermanentIndex) {
+            val permanentPage = permanentPages[idx]
+            val firstParagraphInP = permanentPage.flow.paragraphs.firstOrNull() ?: continue
+            val lastParagraphInP = permanentPage.flow.paragraphs.lastOrNull() ?: continue
+            val lastParagraphTextLength = lastParagraphInP.runs.sumOf { it.text.length }
+
+            val sParagraphId = if (idx == startPermanentIndex) {
+                permanentPage.flow.paragraphs[startLocation.paraIndexInP].id
+            } else {
+                firstParagraphInP.id
+            }
+            val sChar = if (idx == startPermanentIndex) startCharOffset else 0
+            val eParagraphId = if (idx == endPermanentIndex) {
+                permanentPage.flow.paragraphs[endLocation.paraIndexInP].id
+            } else {
+                lastParagraphInP.id
+            }
+            val eChar = if (idx == endPermanentIndex) endCharOffset else lastParagraphTextLength
+
+            allFragments += resolveSelectionBounds(
+                document = document,
+                startParagraphId = sParagraphId,
+                startCharOffset = sChar,
+                endParagraphId = eParagraphId,
+                endCharOffset = eChar
+            )
+        }
+        return allFragments
+    }
+
+    // =============================================================
+    // DOCUNOTE-153 Stage 4 — 상수 (CARET_WIDTH_EMU)
+    // =============================================================
+
+    /**
+     * Stage 4 의 caret rectangle width 상수 (Planning §"신규 상수 1 개").
+     *
+     * # 의미
+     *
+     * caret ([CaretPosition.rect]) 의 [RectEMU.width] = 1 EMU. EMU (English Metric Unit) 1 단위는
+     * 시각상 0 px 미만 (1 EMU = 1/914,400 inch) 으로, 사용자 화면에는 보이지 않는 단순 위치 marker.
+     *
+     * # 사용 위치
+     *
+     * - [resolveCaretPosition] — caret RectEMU.right = caret RectEMU.left + CARET_WIDTH_EMU.
+     *
+     * # 정책 (단일 변경점)
+     *
+     * - **하드코딩 금지**: `1` 직접 사용 금지. 본 const 참조.
+     * - **단일 변경점**: caret width 정책 변경 시 본 const 1 곳만 수정.
+     * - **변경 시 영향**: caret 의 화면 표시 width 시각 영향 (caret 자체 시각 그리기는 Renderer 영역).
+     *
+     * # 단위
+     *
+     * EMU (Long → 본 const 는 Int. EMU 좌표계 [RectEMU] 의 좌표 type 정합).
+     */
+    private companion object {
+        const val CARET_WIDTH_EMU: Int = 1
+    }
+
     // ===== v1 호환 wrapper (DI7 옵션 A — Stage 6 영역) =====
 
     /**
@@ -2664,4 +3804,55 @@ private data class HitTestSlice(
     val paraIndexBase: Int,
     val startCharInFirstPara: Int,
     val endCharInLastPara: Int
+)
+
+// ============================================================================
+// DOCUNOTE-153 Stage 4 — cursor / selection query 의 paragraph 위치 컨테이너
+// ============================================================================
+
+/**
+ * paragraph 의 displayPage 위치 — Planning §3.4.1 의 `findParagraphLocation` 결과 컨테이너.
+ *
+ * # 책임
+ *
+ * `findParagraphLocation` 이 paragraph 를 검색한 결과를 단일 컨테이너로 묶어 cursor / selection
+ * query 메서드 ([LayoutEngineImpl.resolveCaretPosition] / [LayoutEngineImpl.resolveSelectionBounds])
+ * 에 일관 입력으로 사용된다.
+ *
+ * # 필드
+ *
+ * @property containingP paragraph 가 속한 부모 [PermanentPage] (paragraph 가 항상 PermanentPage 의
+ *   `flow.paragraphs` 안에 존재 — TextFlow owner 단일 invariant I-TF1).
+ * @property paraIndexInP `containingP.flow.paragraphs` 안의 0-based paragraph index.
+ * @property displayPage paragraph 가 시각적으로 표시되는 [Page] (containingP 자체 또는 자식
+ *   [EphemeralPage]). cursor / selection query 의 좌표 산출은 displayPage 의 contentArea / pageSettings
+ *   기준으로 수행.
+ * @property viewportLineStartInParagraph paragraph 의 line layout 안에서 viewport 시작 line index
+ *   (0-based). PermanentPage 는 항상 0 (paragraph 시작부터 표시), EphemeralPage 의 첫 paragraph 의
+ *   경우 `flowRange.startCharInPara` 가 속한 line index. selection / caret 의 line top offset 산출 시
+ *   기준점.
+ *
+ * # 결정 매트릭스 반영
+ *
+ * - **D6** (Page 자식 2 종): displayPage = PermanentPage / EphemeralPage 만 가능.
+ * - **D11** (paragraph 한 페이지 초과 selection 정밀): paragraph 가 P fit + 자식 EphemeralPage 에
+ *   걸친 경우, [LayoutEngineImpl.findParagraphLocation] 이 charOffset 으로 disambiguate 하여 단일
+ *   displayPage 반환. Selection 시 [LayoutEngineImpl.findDisplayPagesForParaIndex] 가 모든 displayPage
+ *   list 별도 산출.
+ * - **UDQ-5** (data class vs class — 옵션 A mixed): 본 컨테이너는 value-typed leaf — `data class`
+ *   채택. invariant 강도 약함 (단순 위치 메타정보).
+ *
+ * # Domain Layer 순수성
+ *
+ * `android.*` / `androidx.*` 의존 0. Domain Layer entity (Page / PermanentPage) 만 의존.
+ *
+ * @see LayoutEngineImpl.findParagraphLocation
+ * @see LayoutEngineImpl.resolveCaretPosition
+ * @see LayoutEngineImpl.resolveSelectionBounds
+ */
+private data class ParagraphLocation(
+    val containingP: PermanentPage,
+    val paraIndexInP: Int,
+    val displayPage: Page,
+    val viewportLineStartInParagraph: Int
 )
