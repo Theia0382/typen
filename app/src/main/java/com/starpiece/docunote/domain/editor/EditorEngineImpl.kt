@@ -1,8 +1,11 @@
 package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.findOwningPermanentPage
+import com.starpiece.docunote.domain.document.requirePage
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
@@ -13,6 +16,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
@@ -20,22 +24,39 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
 /**
  * Editor v0.3 spec §4 ~ §10 알고리즘의 표준 구현체.
  *
- * # 본 Stage (DOCUNOTE-155 Stage 3) 영역
+ * # 본 Stage (DOCUNOTE-155 Stage 3 + Stage 4) 영역
  *
- * spec §4 (사용자 입력 → 모델 변경 명령) 본문 구체화:
+ * spec §4 (사용자 입력 → 모델 변경 명령) 본문 구체화 (Stage 3):
  *   - §4.1 [executeInsertText] — cursor 위치에 [EditorCommand.InsertText.text] 삽입.
  *   - §4.2 [executeDeleteBackward] / [executeDeleteForward] — Backspace / Delete (I-FP5 강제).
  *   - §4.4 [executeApplyTextFormat] — selection 안 Run 분할 + format 적용.
  *   - §4.5 [executeApplyParagraphFormat] — paragraph format 단일 교체.
  *
- * # 본 Stage 영역 외 (TODO throw — 후속 Stage 4 / 5 / 6 / 7 / 8 영역)
+ * spec §5 (overlay 추가 + 격상 트리거) 본문 구체화 (Stage 4):
+ *   - §5 [executeAddOverlay] — PermanentPage 단순 추가 vs EphemeralPage 격상 트리거 분기.
+ *     EphemeralPage 대상 시 [LayoutEngine.promote] 호출 (atomic 6-step transaction) +
+ *     [PromotionFailureException] catch.
  *
- *   - [EditorCommand.AddOverlay] — Stage 4 (격상 트리거)
+ * # 본 Stage 영역 외 (TODO throw — 후속 Stage 5 / 6 / 7 / 8 영역)
+ *
  *   - [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] — Stage 5 (cursor 이동)
  *   - [EditorCommand.InsertNewPageAfter] / [EditorCommand.InsertParagraphBreak] — Stage 6
  *   - [EditorCommand.RollbackToSnapshot] — Stage 7 (IME composing rollback)
  *   - [EditorCommand.Undo] / [EditorCommand.Redo] — Stage 8 (UndoStack)
  *   - [queryCaretScreenPosition] / [querySelectionBounds] / [resolveCursorAtPoint] — Stage 5
+ *
+ * # AC2 — 격상 트리거 detection (I-FP3 강제 — Stage 4 핵심)
+ *
+ * 사용자가 EphemeralPage 위에 overlay (Stroke / Shape / Image) 를 추가하면 LayoutEngine 의
+ * 격상 atomic transaction 이 발동되어 EphemeralPage 가 PermanentPage 로 교체되며 PageId 가
+ * 그대로 승계됩니다 (I-FP3). cursor / selection 의 [Cursor.pageId] 가 EphemeralPage 의
+ * PageId 였더라도 격상 후 동일 PageId 를 가진 PermanentPage 가 그 자리를 차지하므로 외부
+ * 참조의 재매핑이 불필요합니다. paragraph 인스턴스도 격상 시 그대로 보존되므로 cursor 의
+ * [Cursor.paragraphId] / [Cursor.charOffset] 도 유효합니다.
+ *
+ * 격상 atomic transaction 이 invariant 위반 (I-P3 ElementId 충돌 등) 으로 실패하면
+ * [PromotionFailureException] 이 throw 되며, 본 구현체는 이를 catch 하여 Document 를 무변동
+ * 상태로 보존하고 [OverlayAddResult.PromotionFailed] outcome 으로 ViewModel 에 보고합니다.
  *
  * # AC3 — cross-PermanentPage Backspace 차단 (I-FP5 강제)
  *
@@ -81,10 +102,15 @@ class EditorEngineImpl(
         EditorCommand.DeleteForward -> executeDeleteForward(document, cursor)
         is EditorCommand.ApplyTextFormat -> executeApplyTextFormat(document, cursor, selection, command.patch)
         is EditorCommand.ApplyParagraphFormat -> executeApplyParagraphFormat(document, cursor, selection, command.patch)
+        is EditorCommand.AddOverlay -> executeAddOverlay(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            targetPageId = command.pageId,
+            newOverlay = command.element
+        )
 
-        // ==================== 본 Stage 외 — Stage 4 / 5 / 6 / 7 / 8 영역 ====================
-        is EditorCommand.AddOverlay ->
-            TODO("DOCUNOTE-155 Stage 4 — 격상 트리거 (AddOverlay)")
+        // ==================== 본 Stage 외 — Stage 5 / 6 / 7 / 8 영역 ====================
         is EditorCommand.MoveCursor ->
             TODO("DOCUNOTE-155 Stage 5 — cursor 이동 (MoveCursor)")
         is EditorCommand.ExtendSelection ->
@@ -846,6 +872,151 @@ class EditorEngineImpl(
             cursor = cursor,
             selection = selection,
             outcome = ExecutionOutcome.Success
+        )
+    }
+
+    // =================================================================================
+    // §5 — AddOverlay (PermanentPage 단순 추가 vs EphemeralPage 격상 트리거 — AC2 핵심)
+    // =================================================================================
+
+    /**
+     * spec §5 — [targetPageId] 가 가리키는 [Page] 에 [newOverlay] 추가.
+     *
+     * # 분기
+     *
+     * 1. [targetPageId] 가 [PermanentPage] 를 가리키면 → [addOverlayToPermanentPage] 로
+     *    overlays 에 단순 append (격상 트리거 0).
+     * 2. [targetPageId] 가 [EphemeralPage] 를 가리키면 → [promoteEphemeralPageAndAddOverlay]
+     *    로 [LayoutEngine.promote] atomic 6-step transaction 호출 (격상 트리거 발동).
+     *    PageId 가 승계되어 cursor / selection 재매핑 불필요 (I-FP3).
+     *
+     * # 격상 실패 처리
+     *
+     * [LayoutEngine.promote] 가 [PromotionFailureException] throw 시 본 구현체가 catch 하여
+     * Document 를 무변동 상태로 보존 + [OverlayAddResult.PromotionFailed] outcome 으로 ViewModel
+     * 에 보고. cursor / selection 도 무변동.
+     *
+     * @param targetPageId overlay 추가 대상 [PageId].
+     * @param newOverlay 추가할 [PageElement] (StrokeElement / ShapeElement / ImageElement 모두
+     *                   동일 path).
+     */
+    private fun executeAddOverlay(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        targetPageId: PageId,
+        newOverlay: PageElement
+    ): EditorResult {
+        val targetPage: Page = document.requirePage(targetPageId)
+        return when (targetPage) {
+            is PermanentPage -> addOverlayToPermanentPage(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                targetPermanentPage = targetPage,
+                newOverlay = newOverlay
+            )
+            is EphemeralPage -> promoteEphemeralPageAndAddOverlay(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                targetEphemeralPage = targetPage,
+                newOverlay = newOverlay
+            )
+        }
+    }
+
+    /**
+     * [PermanentPage] 에 [newOverlay] 단순 append — 격상 트리거 0.
+     *
+     * # 정책
+     *
+     * `overlays` 는 텍스트 흐름 (TextFlow) 과 무관하므로 [LayoutEngine.applyTextFlowChange]
+     * 호출 불필요 (paragraph layout / cascading reflow 영향 0). 새 [PermanentPage] 인스턴스
+     * 는 immutable copy-on-write 로 생성되며 [PermanentPage.id] / [PermanentPage.flow] /
+     * [PermanentPage.ephemeralPageIds] / [PermanentPage.pageSettings] 는 모두 보존됩니다.
+     *
+     * # cursor / selection 영향
+     *
+     * overlay 추가는 텍스트 흐름과 무관하므로 cursor / selection 모두 그대로 보존됩니다.
+     */
+    private fun addOverlayToPermanentPage(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        targetPermanentPage: PermanentPage,
+        newOverlay: PageElement
+    ): EditorResult {
+        val updatedOverlays = targetPermanentPage.overlays + newOverlay
+        val updatedPermanentPage = PermanentPage(
+            id = targetPermanentPage.id,
+            pageSettings = targetPermanentPage.pageSettings,
+            overlays = updatedOverlays,
+            flow = targetPermanentPage.flow,
+            ephemeralPageIds = targetPermanentPage.ephemeralPageIds
+        )
+        val updatedDocument = replacePage(document, targetPermanentPage.id, updatedPermanentPage)
+
+        return EditorResult(
+            document = updatedDocument,
+            cursor = cursor,
+            selection = selection,
+            outcome = ExecutionOutcome.OverlayAdded(OverlayAddResult.AddedToPermanent)
+        )
+    }
+
+    /**
+     * [EphemeralPage] 격상 트리거 발동 — [LayoutEngine.promote] atomic 6-step transaction 호출.
+     *
+     * # 격상 결과 — PageId 승계 (I-FP3)
+     *
+     * 격상 후 PermanentPage 의 [PageId] 는 격상 전 [EphemeralPage.id] 와 동일하므로 cursor
+     * 의 [Cursor.pageId] 가 격상 전 EphemeralPage 의 PageId 였다면 격상 후에도 그대로 유효
+     * (재매핑 불필요). paragraph 인스턴스도 격상 시 보존되므로 [Cursor.paragraphId] /
+     * [Cursor.charOffset] 도 그대로 유효합니다.
+     *
+     * # 격상 실패 처리
+     *
+     * [LayoutEngine.promote] 가 [PromotionFailureException] throw 시 본 helper 가 catch 하여
+     * Document 무변동 + [OverlayAddResult.PromotionFailed] outcome 으로 보고. cursor / selection
+     * 도 무변동. 부분 성공 상태는 atomic transaction 성격상 불가능 — 모든 stage 변경이 폐기됨.
+     *
+     * # cascading reflow
+     *
+     * [LayoutEngine.promote] 본문이 atomic transaction 의 마지막 step 으로 cascading reflow
+     * (`applyTextFlowChange`) 를 직접 수행하므로 본 helper 에서 추가 reflow 호출 불필요.
+     */
+    private fun promoteEphemeralPageAndAddOverlay(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        targetEphemeralPage: EphemeralPage,
+        newOverlay: PageElement
+    ): EditorResult {
+        val promotedDocument: Document = try {
+            layoutEngine.promote(
+                document = document,
+                ephemeralPageId = targetEphemeralPage.id,
+                newOverlay = newOverlay
+            )
+        } catch (promotionFailure: PromotionFailureException) {
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.OverlayAdded(
+                    OverlayAddResult.PromotionFailed(cause = promotionFailure)
+                )
+            )
+        }
+
+        return EditorResult(
+            document = promotedDocument,
+            cursor = cursor,
+            selection = selection,
+            outcome = ExecutionOutcome.OverlayAdded(
+                OverlayAddResult.PromotedAndAdded(promotedPageId = targetEphemeralPage.id)
+            )
         )
     }
 

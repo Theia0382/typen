@@ -2,6 +2,10 @@ package com.starpiece.docunote.domain.editor.fixtures
 
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.FlowRange
+import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
@@ -12,9 +16,13 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.document.model.ParagraphId as ParagraphIdAlias
 import com.starpiece.docunote.domain.layout.exception.MergeFailureException
@@ -27,6 +35,8 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.domain.layout.model.TextHitResult
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeType
 
 /**
  * DOCUNOTE-155 Stage 3 — EditorEngineImpl 단위 테스트 표준 fixture (UDQ-5 권장 A — 별도 파일).
@@ -273,7 +283,157 @@ internal object EditorEngineFixtures {
             charOffset = charOffset
         )
     }
+
+    // =============================================================
+    // §5 — AddOverlay 격상 트리거 시나리오 (Stage 4 — AC2)
+    // =============================================================
+
+    /**
+     * Document — 부모 PermanentPage 1 개 (paragraph 2 개) + 자식 EphemeralPage 1 개
+     * (flowRange = paragraph 1 만 가리킴, paragraph 경계 정렬).
+     *
+     * # 시나리오
+     *
+     * - parent PermanentPage : paragraphs = ["Hello", "World"]
+     * - 자식 EphemeralPage : flowRange = (1, 0, 2, 0) → "World" 만 viewport
+     *
+     * # AC2 격상 트리거 검증
+     *
+     * EphemeralPage 의 PageId 를 [EphemeralPageScenario.ephemeralPageId] 로 노출하여
+     * `AddOverlay` 시 격상 발동 검증. 격상 후 PageId 승계 (I-FP3) 확인 가능.
+     */
+    fun ephemeralPageScenarioDocument(): EphemeralPageScenario {
+        val parentPermanentPageId = PageId.generate()
+        val ephemeralPageId = PageId.generate()
+        val paragraph0Id = ParagraphId.generate()
+        val paragraph1Id = ParagraphId.generate()
+        val run0Id = RunId.generate()
+        val run1Id = RunId.generate()
+
+        val paragraph0 = Paragraph(
+            id = paragraph0Id,
+            format = ParagraphFormat(),
+            runs = listOf(Run(id = run0Id, text = "Hello", format = TextFormat()))
+        )
+        val paragraph1 = Paragraph(
+            id = paragraph1Id,
+            format = ParagraphFormat(),
+            runs = listOf(Run(id = run1Id, text = "World", format = TextFormat()))
+        )
+        val parentPermanentPage = PermanentPage(
+            id = parentPermanentPageId,
+            pageSettings = defaultPageSettings(),
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = listOf(paragraph0, paragraph1)),
+            ephemeralPageIds = listOf(ephemeralPageId)
+        )
+        val ephemeralPage = EphemeralPage(
+            id = ephemeralPageId,
+            pageSettings = defaultPageSettings(),
+            overlays = emptyList(),
+            flowRange = FlowRange(
+                startParaIndex = 1, startCharInPara = 0,
+                endParaIndex = 2, endCharInPara = 0
+            )
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(parentPermanentPage, ephemeralPage),
+            metadata = null
+        )
+        return EphemeralPageScenario(
+            document = document,
+            parentPermanentPageId = parentPermanentPageId,
+            ephemeralPageId = ephemeralPageId,
+            paragraphIds = listOf(paragraph0Id, paragraph1Id),
+            runIds = listOf(run0Id, run1Id)
+        )
+    }
+
+    // =============================================================
+    // §5 — overlay element factory (Stroke / Shape / Image — 3 종 동일 path)
+    // =============================================================
+
+    /**
+     * StrokeElement overlay factory — `AddOverlay` 단위 테스트의 표준 newOverlay 케이스.
+     *
+     * @param elementId overlay 의 [ElementId] (default: 새 generate).
+     * @param bounds Page-local EMU 좌표 (default: (100, 100, 200, 200)).
+     */
+    fun newStrokeOverlay(
+        elementId: ElementId = ElementId.generate(),
+        bounds: RectEMU = RectEMU(left = 100, top = 100, right = 200, bottom = 200)
+    ): StrokeElement = StrokeElement(
+        id = elementId,
+        bounds = bounds,
+        zOrder = 0,
+        penType = PenType.PEN,
+        color = 0xFF000000.toInt(),
+        baseWidth = 2.0f,
+        points = listOf(
+            StrokePoint(x = bounds.left, y = bounds.top, pressure = 0.5f, timestamp = 0L),
+            StrokePoint(x = bounds.right, y = bounds.bottom, pressure = 0.5f, timestamp = 1L)
+        )
+    )
+
+    /**
+     * ShapeElement overlay factory — `AddOverlay` 의 ShapeElement 분기 검증.
+     *
+     * @param elementId overlay 의 [ElementId] (default: 새 generate).
+     * @param bounds Page-local EMU 좌표 (default: (300, 100, 500, 300)).
+     */
+    fun newShapeOverlay(
+        elementId: ElementId = ElementId.generate(),
+        bounds: RectEMU = RectEMU(left = 300, top = 100, right = 500, bottom = 300)
+    ): ShapeElement = ShapeElement(
+        id = elementId,
+        bounds = bounds,
+        zOrder = 0,
+        shapeType = ShapeType.RECTANGLE,
+        geometry = ShapeGeometry(
+            vertices = listOf(
+                PointEMU(x = bounds.left, y = bounds.top),
+                PointEMU(x = bounds.right, y = bounds.bottom)
+            )
+        )
+    )
+
+    /**
+     * ImageElement overlay factory — `AddOverlay` 의 ImageElement 분기 검증.
+     *
+     * @param elementId overlay 의 [ElementId] (default: 새 generate).
+     * @param bounds Page-local EMU 좌표 (default: (600, 100, 800, 400)).
+     * @param referenceKey `.dnote` media/ entry key (default: 임의 placeholder).
+     */
+    fun newImageOverlay(
+        elementId: ElementId = ElementId.generate(),
+        bounds: RectEMU = RectEMU(left = 600, top = 100, right = 800, bottom = 400),
+        referenceKey: String = "media/test-image.png"
+    ): ImageElement = ImageElement(
+        id = elementId,
+        bounds = bounds,
+        zOrder = 0,
+        referenceKey = referenceKey,
+        mimeType = "image/png"
+    )
 }
+
+/**
+ * AddOverlay 격상 트리거 시나리오 — Document + 식별자 노출.
+ *
+ * @property document 시나리오 Document (PermanentPage 1 + EphemeralPage 1).
+ * @property parentPermanentPageId EphemeralPage 의 부모 PermanentPage 의 [PageId].
+ * @property ephemeralPageId 격상 트리거 대상 EphemeralPage 의 [PageId].
+ * @property paragraphIds 부모 PermanentPage 의 paragraph [ParagraphId] 목록 (등장 순서).
+ * @property runIds 부모 PermanentPage 의 Run [RunId] 목록 (등장 순서).
+ */
+internal data class EphemeralPageScenario(
+    val document: Document,
+    val parentPermanentPageId: PageId,
+    val ephemeralPageId: PageId,
+    val paragraphIds: List<ParagraphIdAlias>,
+    val runIds: List<RunId>
+)
 
 /**
  * Document fixture builder 결과 — Document 인스턴스 + 식별자 목록.
@@ -315,6 +475,25 @@ internal class StubLayoutEngine : LayoutEngine {
     val applyTextFlowChangeCalls: MutableList<ApplyTextFlowChangeCall> = mutableListOf()
 
     /**
+     * `promote` 호출 기록 — 단위 테스트가 verify 시 사용 (DOCUNOTE-155 Stage 4 — AC2 검증 영역).
+     */
+    val promoteCalls: MutableList<PromoteCall> = mutableListOf()
+
+    /**
+     * `promote` 호출 시 [PromotionFailureException] throw 여부 — failure path 시뮬레이션.
+     *
+     * - false (default): happy path — EphemeralPage 를 PermanentPage 로 격상 + overlay 추가
+     *   후 새 Document 반환. PageId 승계 (I-FP3).
+     * - true: 격상 atomic transaction 위반 시뮬레이션 — [PromotionFailureException] throw.
+     *
+     * 본 mock 의 happy path 는 spec §7.2 의 6-step atomic transaction 의 *결과 형태* 만 시뮬
+     * 레이션하며 (격상된 PermanentPage 가 ephemeralPageId 그대로 보유 + newOverlay 추가),
+     * cascading reflow 는 호출하지 않습니다 (Editor 단위 테스트 영역에서는 reflow 결과 검증
+     * 책임이 아님 — DOCUNOTE-153 의 통합 테스트 영역).
+     */
+    var shouldFailPromotion: Boolean = false
+
+    /**
      * `applyTextFlowChange` 한 번의 호출 정보.
      *
      * @property changedPermanentPageIds 호출 시점의 changedPermanentPageIds 인자.
@@ -323,6 +502,17 @@ internal class StubLayoutEngine : LayoutEngine {
     data class ApplyTextFlowChangeCall(
         val changedPermanentPageIds: Set<PageId>,
         val invalidatedParagraphIds: Set<ParagraphIdAlias>
+    )
+
+    /**
+     * `promote` 한 번의 호출 정보 — DOCUNOTE-155 Stage 4 영역 (AC2 검증).
+     *
+     * @property ephemeralPageId 호출 시점의 ephemeralPageId 인자.
+     * @property newOverlay 호출 시점의 newOverlay 인자.
+     */
+    data class PromoteCall(
+        val ephemeralPageId: PageId,
+        val newOverlay: PageElement
     )
 
     override fun layoutDocument(document: Document): Document = document
@@ -357,13 +547,83 @@ internal class StubLayoutEngine : LayoutEngine {
 
     // ==================== 본 Stage 외 — Editor 가 호출하지 않음 (호출 시 즉시 fail) ====================
 
+    /**
+     * `promote` 시뮬레이션 — DOCUNOTE-155 Stage 4 영역 (AC2 검증).
+     *
+     * # 동작
+     *
+     * 1. 호출 정보를 [promoteCalls] 에 기록 (spy 카운트 / 인자 검증용).
+     * 2. [shouldFailPromotion] 이 true 면 [PromotionFailureException] throw 시뮬레이션.
+     * 3. happy path: Document 안에서 [ephemeralPageId] 의 [EphemeralPage] 를 찾아 같은 PageId
+     *    를 가진 [PermanentPage] 로 교체 + [newOverlay] 추가 후 새 Document 반환.
+     *    부모 PermanentPage 의 [PermanentPage.ephemeralPageIds] 에서도 해당 PageId 제거.
+     *
+     * # 단순화 정책
+     *
+     * 본 stub 은 격상 결과의 *형태* 만 시뮬레이션 (PageId 승계 + overlay 추가) 하며, cascading
+     * reflow / paragraph split / 부모 PermanentPage 의 paragraph 승계 등 격상 atomic
+     * transaction 의 6-step 본문은 시뮬레이션하지 않습니다 (Editor 단위 테스트 영역의 책임이
+     * 아님 — DOCUNOTE-153 의 통합 테스트 영역).
+     */
     override fun promote(
         document: Document,
         ephemeralPageId: PageId,
         newOverlay: PageElement
     ): Document {
-        throw PromotionFailureException(
-            message = "StubLayoutEngine.promote must not be called from EditorEngineImpl Stage 3 tests"
+        promoteCalls.add(PromoteCall(ephemeralPageId, newOverlay))
+
+        if (shouldFailPromotion) {
+            throw PromotionFailureException(
+                message = "StubLayoutEngine.promote — simulated failure (shouldFailPromotion=true)"
+            )
+        }
+
+        // 격상 시뮬레이션 — EphemeralPage 를 PageId 승계한 PermanentPage 로 교체 + overlay 추가.
+        val targetEphemeralPage = document.pages.firstOrNull { it.id == ephemeralPageId }
+        require(targetEphemeralPage is EphemeralPage) {
+            "StubLayoutEngine.promote: target page ${ephemeralPageId.raw} must be EphemeralPage " +
+                "(actual: ${targetEphemeralPage?.javaClass?.simpleName})"
+        }
+
+        val parentPermanentPage = document.pages
+            .filterIsInstance<PermanentPage>()
+            .firstOrNull { it.ephemeralPageIds.contains(ephemeralPageId) }
+        require(parentPermanentPage != null) {
+            "StubLayoutEngine.promote: parent PermanentPage of ${ephemeralPageId.raw} must exist " +
+                "in Document"
+        }
+
+        // 부모 PermanentPage 의 ephemeralPageIds 에서 해당 PageId 제거.
+        val updatedParentPermanentPage = PermanentPage(
+            id = parentPermanentPage.id,
+            pageSettings = parentPermanentPage.pageSettings,
+            overlays = parentPermanentPage.overlays,
+            flow = parentPermanentPage.flow,
+            ephemeralPageIds = parentPermanentPage.ephemeralPageIds.filter { it != ephemeralPageId }
+        )
+
+        // 격상된 PermanentPage — PageId 승계 (I-FP3) + overlay 추가.
+        // flow / pageSettings 는 단순화된 형태로 EphemeralPage 의 사본을 보유 (실제 LayoutEngine 은
+        // FlowRange 가 가리키는 paragraph subset 을 추출).
+        val promotedPermanentPage = PermanentPage(
+            id = ephemeralPageId,
+            pageSettings = targetEphemeralPage.pageSettings,
+            overlays = listOf(newOverlay),
+            flow = TextFlow(paragraphs = emptyList()),
+            ephemeralPageIds = emptyList()
+        )
+
+        val updatedPages: List<Page> = document.pages.map { page ->
+            when (page.id) {
+                parentPermanentPage.id -> updatedParentPermanentPage
+                ephemeralPageId -> promotedPermanentPage
+                else -> page
+            }
+        }
+        return Document(
+            id = document.id,
+            pages = updatedPages,
+            metadata = document.metadata
         )
     }
 
