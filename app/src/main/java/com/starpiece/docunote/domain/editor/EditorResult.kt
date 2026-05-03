@@ -1,0 +1,104 @@
+package com.starpiece.docunote.domain.editor
+
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
+
+/**
+ * `EditorEngine.execute(command)` 의 결과 — 새 [Document] / [Cursor] / [Selection] + outcome.
+ *
+ * **UDQ-9 = A** — Editor spec v0.3 §10.4: EditorEngine 의 모든 dispatch 결과는 본 단일
+ * [EditorResult] 데이터 클래스로 통일 표현됩니다. ViewModel 은 [document] / [cursor] /
+ * [selection] 으로 StateFlow 를 갱신하고, [outcome] 으로 사용자 피드백 / 로깅 / 통계 처리를
+ * 수행합니다.
+ *
+ * **immutable copy 정책**:
+ * [document] 는 새 [Document] 인스턴스 (immutable copy) 입니다. 직전 [Document] 인스턴스
+ * 동일성과 비교하면 `===` (referential equality) 가 false 일 수 있으나, 변경되지 않은
+ * 하위 element (paragraph / Run / overlay 등) 의 인스턴스는 그대로 보존됩니다 (구조적 sharing).
+ *
+ * **no-op 케이스**:
+ * I-FP5 강제로 [EditorCommand.DeleteBackward] 가 no-op 인 경우 [document] 는 입력과 동일한
+ * 인스턴스이고 [outcome] 은 [ExecutionOutcome.BackspaceNoOp] 입니다 (변경 없음 + 사유 명시).
+ *
+ * @property document 새 [Document] 인스턴스.
+ * @property cursor 갱신된 [Cursor] (PageId / paragraphId / charOffset 재매핑 결과).
+ * @property selection 갱신된 [Selection] (collapse / clamp 등의 결과 반영).
+ * @property outcome dispatch 결과 [ExecutionOutcome] (사용자 피드백 / 로깅용).
+ *
+ * @see EditorCommand
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §10.4</a>
+ */
+data class EditorResult(
+    val document: Document,
+    val cursor: Cursor,
+    val selection: Selection,
+    val outcome: ExecutionOutcome
+)
+
+/**
+ * `EditorEngine.execute(command)` 의 outcome — 사용자 피드백을 위한 sealed interface.
+ *
+ * **UDQ-9 = A** — Editor spec v0.3 §10.4: outcome 은 ViewModel 이 사용자에게 알림 / 토스트 /
+ * UI 상태 변경 / 통계 로깅 등을 수행하는 데 사용되는 명시 결과입니다. 단순한 boolean
+ * 성공 / 실패 대신, 케이스별 sealed 자식으로 표현되어 exhaustive when 처리가 강제됩니다.
+ *
+ * @see EditorResult
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §10.4</a>
+ */
+sealed interface ExecutionOutcome {
+
+    /**
+     * dispatch 가 정상 완료됨 — 사용자에게 별도 알림 없이 모델 / cursor / selection 이 갱신됨.
+     */
+    data object Success : ExecutionOutcome
+
+    /**
+     * [EditorCommand.AddOverlay] 의 결과 — 격상 발생 / 미발생 / 실패 케이스를 [OverlayAddResult]
+     * 안에 담아 전달.
+     *
+     * @property result overlay 추가의 세부 결과 [OverlayAddResult].
+     */
+    data class OverlayAdded(val result: OverlayAddResult) : ExecutionOutcome
+
+    /**
+     * 격상 / Split / Merge 등의 atomic transaction 이 실패한 경우 — Document 무변동.
+     *
+     * [OverlayAdded] 의 [OverlayAddResult.PromotionFailed] 와 다른 점: 본 outcome 은 다른 경로
+     * 에서 발생한 격상 실패 (예: 후속 Stage 의 격상 트리거 명령) 또는 Split / Merge 실패의
+     * 통합 표현입니다.
+     *
+     * @property cause 실패 원인 [PromotionFailureException].
+     */
+    data class PromotionFailed(val cause: PromotionFailureException) : ExecutionOutcome
+
+    /**
+     * [EditorCommand.DeleteBackward] 가 I-FP5 강제로 no-op 처리된 케이스.
+     *
+     * cursor 가 PermanentPage 의 첫 paragraph 의 charOffset == 0 인 상태에서 발생 — 사용자가
+     * 화면상 변화가 없는 이유를 알 수 있도록 [reason] 으로 도메인 사유를 명시 전달합니다.
+     *
+     * @property reason no-op 사유의 도메인 명명 (예: `"first-char-of-permanent-page"`).
+     */
+    data class BackspaceNoOp(val reason: String) : ExecutionOutcome
+
+    /**
+     * selection 이 모델 변경에 의해 clamp 되었음을 알리는 outcome.
+     *
+     * 예: paragraph 가 reflow 로 다른 PermanentPage 로 이동 + selection 이 cross-PermanentPage
+     * 로 의도되지 않게 확장된 경우 — Editor 가 selection 을 owner PermanentPage 안으로
+     * clamp 하고 사용자에게 알립니다.
+     *
+     * @property reason clamp 사유의 도메인 명명.
+     */
+    data class SelectionClamped(val reason: String) : ExecutionOutcome
+
+    /**
+     * dispatch 가 모델 / cursor / selection 변경 없이 종료된 케이스 (no-op).
+     *
+     * 예: [EditorCommand.InsertText] 의 text 가 빈 문자열 / [EditorCommand.Undo] 가 빈 UndoStack
+     * 에 호출된 경우.
+     *
+     * @property reason no-op 사유의 도메인 명명.
+     */
+    data class NoOp(val reason: String) : ExecutionOutcome
+}
