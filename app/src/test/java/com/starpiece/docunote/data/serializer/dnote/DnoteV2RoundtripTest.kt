@@ -19,6 +19,7 @@ import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.model.ElementTransform
@@ -31,6 +32,7 @@ import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.time.Instant
+import java.util.zip.ZipInputStream
 
 /**
  * v2 .dnote round-trip 통합 시나리오 단위 테스트
@@ -64,6 +66,8 @@ import java.time.Instant
  * | 2. PermanentPage 1 + 자식 EphemeralPage 1 + flowRange | flowRange / ephemeralPageIds 보존 | #1 |
  * | 3. PermanentPage 1 + overlays (Stroke + Shape + Image) + zOrder | 다형 + zOrder 순서 보존 | #1 |
  * | 4. 다중 PermanentPage (흐름 분리, ephemeral 자식 혼재) | pages 시퀀스 + 흐름 owner 보존 | #1 |
+ * | 5. paragraph 1 개를 두 EphemeralPage 의 char range 로 분할 (DOCUNOTE-152 Stage 4) | char-level FlowRange 4 필드 wire format 보존 | #1 |
+ * | 6. manifest.formatVersion = "2.3" wire format (DOCUNOTE-152 Stage 4) | writer 가 "2.3" 출력 + reader 정상 round-trip | #1 |
  * | 5종 Identifier round-trip | 5종 value class id 모두 raw String round-trip | #1 |
  * | DocumentMetadata round-trip (Instant + displayName) | metadata 3 필드 보존 | #1, #2 |
  *
@@ -461,6 +465,138 @@ class DnoteV2RoundtripTest {
         // (metadata == null 인지 vs 모든 필드 null 인지는 implementation detail — 본 시나리오 비검증)
         // 다만, 모델이 잘못 구성되면 deserialize 자체가 throw 하므로 "정상 통과 + 1개 페이지" 만 봉인.
         assertThat(restored.pages).hasSize(1)
+    }
+
+    // ============================================================
+    // 시나리오 5 — char-level FlowRange (paragraph 1 개를 두 EphemeralPage 의 char range 로 분할)
+    // (DOCUNOTE-152 Iter 1 Stage 4 — char-level wire format 4 필드 round-trip 검증)
+    // ============================================================
+
+    @Test
+    fun `시나리오 5 - paragraph 1 개를 두 EphemeralPage 의 char range 로 분할한 round-trip 시 4 필드 보존된다`() {
+        // Given: PermanentPage 의 flow 가 paragraph 2 개 ("Hello World" + "Second")
+        //        자식 EphemeralPage 2 개:
+        //          - eph-A: paragraph 0 의 [0, 5) char range ("Hello") → 단일 paragraph 내 char-level slice
+        //          - eph-B: paragraph 0 의 [5, end) ~ paragraph 2 (TextFlow 끝) 까지 ("World" + "Second")
+        //        — char-level 4 필드 wire format 의 핵심: startCharInPara=0,5 / endCharInPara=5,0
+        //        — I-PP4 (char-level 정렬 + gap / overlap 없음) + I-EP4 (부모 paragraphs 안 유효) 모두 PASS
+        val paraHello = Paragraph(
+            id = ParagraphId("para-s5-hello"),
+            format = ParagraphFormat(),
+            runs = listOf(
+                Run(
+                    id = RunId("run-s5-hello"),
+                    text = "Hello World", // textLength = 11
+                    format = TextFormat()
+                )
+            )
+        )
+        val paraSecond = paragraph("para-s5-second", "Second")
+
+        val perm = PermanentPage(
+            id = PageId("perm-s5-1"),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = listOf(paraHello, paraSecond)),
+            ephemeralPageIds = listOf(PageId("eph-s5-A"), PageId("eph-s5-B"))
+        )
+        val ephA = EphemeralPage(
+            id = PageId("eph-s5-A"),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            // [0:0, 0:5) — "Hello" 만 (single-paragraph char slice)
+            flowRange = FlowRange(
+                startParaIndex = 0,
+                startCharInPara = 0,
+                endParaIndex = 0,
+                endCharInPara = 5
+            )
+        )
+        val ephB = EphemeralPage(
+            id = PageId("eph-s5-B"),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            // [0:5, 2:0) — "World" 부터 TextFlow 끝까지 — gap / overlap 없음 (I-PP4)
+            flowRange = FlowRange(
+                startParaIndex = 0,
+                startCharInPara = 5,
+                endParaIndex = 2,
+                endCharInPara = 0
+            )
+        )
+        // I-D4 — 자식 EphemeralPage 들이 부모 PermanentPage 다음에 배치 + ephemeralPageIds 순서 일치
+        val original = Document(
+            id = DocumentId("doc-s5"),
+            pages = listOf(perm, ephA, ephB),
+            metadata = null
+        )
+
+        // When: serialize → ZIP byte → deserialize (DocumentValidator.validate 자동 호출 — 신규 invariant 통과)
+        val out = ByteArrayOutputStream()
+        serializer.serialize(original, out)
+        val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+
+        // Then: 4 필드 wire format 보존 + 사전적 비교 invariant 통과
+        assertThat(restored.pages).hasSize(3)
+        val restoredPerm = restored.pages[0] as PermanentPage
+        val restoredEphA = restored.pages[1] as EphemeralPage
+        val restoredEphB = restored.pages[2] as EphemeralPage
+
+        assertThat(restoredPerm.flow.paragraphs).hasSize(2)
+        assertThat(restoredPerm.flow.paragraphs[0].runs.first().text).isEqualTo("Hello World")
+        assertThat(restoredPerm.flow.paragraphs[1].runs.first().text).isEqualTo("Second")
+
+        // FlowRange 4 필드 모두 round-trip 보존 (kotlinx.serialization 자동 처리 — DnoteDocumentSerializer 변경 0)
+        assertThat(restoredEphA.flowRange).isEqualTo(FlowRange(0, 0, 0, 5))
+        assertThat(restoredEphA.flowRange.startCharInPara).isEqualTo(0)
+        assertThat(restoredEphA.flowRange.endCharInPara).isEqualTo(5)
+
+        assertThat(restoredEphB.flowRange).isEqualTo(FlowRange(0, 5, 2, 0))
+        assertThat(restoredEphB.flowRange.startCharInPara).isEqualTo(5)
+        assertThat(restoredEphB.flowRange.endCharInPara).isEqualTo(0)
+    }
+
+    // ============================================================
+    // 시나리오 6 — manifest.formatVersion = "2.3" wire format 검증
+    // (DOCUNOTE-152 Iter 1 Stage 4 — DnoteFormatVersion CURRENT 2.3 minor bump 봉인)
+    // ============================================================
+
+    @Test
+    fun `시나리오 6 - writer 가 manifest_formatVersion = 2_3 출력하고 reader 가 2_3 정상 처리`() {
+        // Given: createEmpty Document (Stage 4 의 minor bump 후 writer 의 기본 동작 검증)
+        val original = Document.createEmpty()
+
+        // When: serialize → manifest.formatVersion 추출 (writer 가 CURRENT="2.3" 주입)
+        val out = ByteArrayOutputStream()
+        serializer.serialize(original, out)
+        val zipBytes = out.toByteArray()
+
+        // manifest.json entry 만 추출하여 raw JSON 검증 (writer 의 wire format 봉인)
+        val manifestJson = ZipInputStream(ByteArrayInputStream(zipBytes)).use { zin ->
+            var found: String? = null
+            var entry = zin.nextEntry
+            while (entry != null) {
+                if (entry.name == DnoteFormat.MANIFEST_ENTRY_NAME) {
+                    found = zin.readBytes().toString(Charsets.UTF_8)
+                    break
+                }
+                zin.closeEntry()
+                entry = zin.nextEntry
+            }
+            found
+        }
+
+        // Then: manifest.json 안 formatVersion 이 "2.3" (Stage 4 D9 minor bump 후 wire format)
+        assertThat(manifestJson).isNotNull()
+        assertThat(manifestJson!!).contains("\"formatVersion\":\"2.3\"")
+
+        // CURRENT 회귀 가드 (Stage 4) — DnoteFormatVersion.CURRENT 가 2.3 임을 봉인
+        assertThat(DnoteFormatVersion.CURRENT).isEqualTo(DnoteFormatVersion(2, 3))
+
+        // reader 가 동일 file 정상 round-trip (Loose Major 정책 — 같은 major)
+        val restored = serializer.deserialize(ByteArrayInputStream(zipBytes))
+        assertThat(restored.pages).hasSize(1)
+        assertThat(restored.pages.first()).isInstanceOf(PermanentPage::class.java)
     }
 
     // ============================================================

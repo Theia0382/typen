@@ -100,8 +100,24 @@ data class DnoteFormatVersion(
          *   sealed `Page` (`@SerialName("permanent" / "ephemeral")`) / sealed `PageElement`
          *   (`@SerialName("stroke" / "shape" / "image")`) polymorphic discriminator 명시화.
          *   2.0 ↔ 2.1 은 같은 Major 이므로 Loose 호환 (forward / backward).
+         * - **v2.3** (DOCUNOTE-152): `FlowRange` char-level 4 필드 wire format 도입 —
+         *   `(startParaIndex, startCharInPara, endParaIndex, endCharInPara)` 사전적 비교
+         *   기준의 char range 표현. `startCharInPara` / `endCharInPara` 가 신규 필드이며
+         *   기본값 `0` 으로 v2.x reader 의 `ignoreUnknownKeys = true` 정책에 의해 forward
+         *   compat 자연 흡수 (paragraph 한 페이지 초과 케이스 시각 mismatch 가능 — dnote
+         *   v2.3 §8.3 명시). 신규 invariant: I-D7 (Document 안 ParagraphId 유일) / I-D8
+         *   (Document 안 RunId 유일) / I-EP4 (char-level 부모 paragraphs 안 유효) /
+         *   I-PP4 (char-level 정렬 + gap / overlap 없음) / I-TF4 (Paragraph 인스턴스 단일
+         *   owner). FlowRange 직렬화 코드 변경 0 — kotlinx.serialization 의 `@Serializable
+         *   data class` 자동 처리로 4 필드 wire format 자동 흡수. 2.0 / 2.1 / 2.3 은 같은
+         *   Major 이므로 Loose 호환 (forward / backward).
+         *
+         *   - 2.2 는 spec lineage (`/Docs/Specs/dnote/dnote-format-spec-v2.2.md`) 의 중간
+         *     단계로 spec 만 존재했고 코드 `CURRENT` 는 2.1 → 2.3 직접 bump 입니다
+         *     (DOCUNOTE-152 Iter 1 Planning D9 — minor bump). 2.2 는 spec 차원 history
+         *     보존용입니다.
          */
-        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(2, 1)
+        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(2, 3)
 
         /**
          * "Major.Minor" 형식 정규식.

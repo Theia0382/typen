@@ -244,7 +244,8 @@ class ForwardCompatTest {
 
     @Test
     fun `document_json 에 schemaVersion 필드를 추가해도 ignoreUnknownKeys 로 정상 로드 (informational)`() {
-        // Given: spec v2.2 §8.3 — schemaVersion 은 informational, 검증은 manifest.formatVersion 만
+        // Given: spec v2.3 §8.3 — schemaVersion 은 informational, 검증은 manifest.formatVersion 만.
+        //        값 "2.1" 은 임의 (informational 무시 정책 검증 — 다른 minor 값이라도 동일).
         val original = buildSampleDnote()
         val tampered = rewriteDocumentJson(original) { doc ->
             buildJsonObject {

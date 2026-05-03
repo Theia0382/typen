@@ -238,14 +238,14 @@ class DnoteDocumentSerializer(
      * ([verifyVersion]) 은 [DnoteFormatVersion.isCompatibleWith] 의 *Major 일치* 정책
      * 만으로 호환성을 판정합니다 (Loose). 즉:
      *
-     * - reader v2.1 + file v1.x (major = 1) → [UnsupportedFormatVersionException]
-     * - reader v2.1 + file v2.99 (major = 2, minor = 99) → 정상 로드 (loose)
-     * - reader v2.1 + file v3.0 (major = 3) → [UnsupportedFormatVersionException]
+     * - reader v2.3 + file v1.x (major = 1) → [UnsupportedFormatVersionException]
+     * - reader v2.3 + file v2.99 (major = 2, minor = 99) → 정상 로드 (loose)
+     * - reader v2.3 + file v3.0 (major = 3) → [UnsupportedFormatVersionException]
      *
      * `document.json` 의 `schemaVersion` 필드 (만약 향후 추가된다면) 는 별도 검증을
      * 수행하지 않으며 [Json.ignoreUnknownKeys] = `true` 로 자동 흡수됩니다 (forward
      * compat). 검증의 단일 진실 공급원은 `manifest.formatVersion` 입니다 (.dnote spec
-     * v2.2 §8.3).
+     * v2.3 §8.3).
      *
      * **DocumentValidator 자동 호출 (Stage 6 — Q3 / R-NEW1):** step 5 의
      * [parseDocument] 가 [Document] 인스턴스를 생성한 직후 (step 6 의 media 정합
