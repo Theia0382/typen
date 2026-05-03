@@ -36,13 +36,16 @@ import com.starpiece.docunote.application.manager.DocumentManager
 import com.starpiece.docunote.presentation.rendering.BackgroundRenderer
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.TextRenderer
-import com.starpiece.docunote.application.viewmodel.CursorViewModel
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.FormattingViewModel
-import com.starpiece.docunote.application.viewmodel.ParagraphViewModel
 import com.starpiece.docunote.application.viewmodel.RenderingViewModel
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
-import com.starpiece.docunote.application.viewmodel.TextInputViewModel
+import com.starpiece.docunote.domain.editor.CursorPolicy
+import com.starpiece.docunote.domain.editor.DefaultUndoStack
+import com.starpiece.docunote.domain.editor.EditorEngine
+import com.starpiece.docunote.domain.editor.EditorEngineImpl
+import com.starpiece.docunote.domain.editor.UndoStack
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.viewmodel.dsl.viewModel
 import org.koin.core.parameter.parametersOf
@@ -388,39 +391,29 @@ val viewModelModule = module {
     // ========================================
 
     /**
-     * CursorViewModel Factory
+     * EditorEngine Factory (DOCUNOTE-155 Stage 9 — Editor v0.3 spec §13.1).
      *
-     * 커서 관리 ViewModel입니다.
+     * Editor v0.3 의 [EditorCommand] dispatch 진입점 [EditorEngine] 표준 구현체
+     * [EditorEngineImpl] 을 등록합니다.
      *
-     * @param textEditorEngine TextEditorEngine 인스턴스
-     * @param cursorManager CursorManager 인스턴스
-     * @param positionCalculator PositionCalculator 인스턴스
+     * # 의존성
+     *   - [LayoutEngine] — reflow / 격상 / Split / Merge / EphemeralPage 자동 생성·소멸 책임 위임
+     *   - [UndoStack] — Undo / Redo snapshot LIFO 보관소 (default [DefaultUndoStack])
+     *   - [CursorPolicy] — buffering window / cross-PermanentPage selection 허용 여부
+     *
+     * # factory 정책
+     *
+     * EditorEngine 은 LayoutEngine 인스턴스에 결합 — Editor 진입 시점에 1 회 인스턴스 생성.
+     * UndoStack 인스턴스도 Editor 별로 격리 — 다른 문서로 전환 시 Undo history 가 누적되지
+     * 않도록 새 인스턴스로 생성.
+     *
+     * @param layoutEngine [LayoutEngine] 인스턴스 (EditorDependencies 의 layoutEngine 과 공유).
      */
-    factory { (textEditorEngine: TextEditorEngine, cursorManager: CursorManager, positionCalculator: PositionCalculator) ->
-        CursorViewModel(
-            textEditorEngine = textEditorEngine,
-            cursorManager = cursorManager,
-            positionCalculator = positionCalculator
-        )
-    }
-
-    /**
-     * TextInputViewModel Factory (DOCUNOTE-92 Stage 4)
-     *
-     * 텍스트 입력 ViewModel입니다.
-     *
-     * CursorViewModel 의존성이 추가되었습니다.
-     * TextInputViewModel에서 텍스트 변경 후 커서 상태를 동기화합니다.
-     *
-     * @param textEditorEngine TextEditorEngine 인스턴스
-     * @param layoutEngine LayoutEngine 인스턴스
-     * @param cursorViewModel CursorViewModel 인스턴스
-     */
-    factory { (textEditorEngine: TextEditorEngine, layoutEngine: LayoutEngine, cursorViewModel: CursorViewModel) ->
-        TextInputViewModel(
-            textEditorEngine = textEditorEngine,
+    factory<EditorEngine> { (layoutEngine: LayoutEngine) ->
+        EditorEngineImpl(
             layoutEngine = layoutEngine,
-            cursorViewModel = cursorViewModel
+            undoStack = DefaultUndoStack(),
+            cursorPolicy = CursorPolicy.default()
         )
     }
 
@@ -441,23 +434,6 @@ val viewModelModule = module {
             textEditorEngine = textEditorEngine,
             selectionManager = selectionManager,
             layoutEngine = layoutEngine
-        )
-    }
-
-    /**
-     * ParagraphViewModel Factory
-     *
-     * 단락 관리 ViewModel입니다.
-     *
-     * @param textEditorEngine TextEditorEngine 인스턴스
-     * @param layoutEngine LayoutEngine 인스턴스
-     * @param selectionManager SelectionManager 인스턴스
-     */
-    factory { (textEditorEngine: TextEditorEngine, layoutEngine: LayoutEngine, selectionManager: SelectionManager) ->
-        ParagraphViewModel(
-            textEditorEngine = textEditorEngine,
-            layoutEngine = layoutEngine,
-            selectionManager = selectionManager
         )
     }
 
@@ -602,29 +578,28 @@ val viewModelModule = module {
     // ========================================
 
     /**
-     * CursorViewModel (viewModel scope, EditorDependencies 기반)
+     * EditorViewModel (viewModel scope, EditorDependencies 기반, DOCUNOTE-155 Stage 9).
      *
-     * EditorDependencies를 parametersOf로 받아 생성합니다.
+     * Editor v0.3 spec §11.2 의 단일 ViewModel — [EditorCommand] dispatch 의 단일 진입점.
+     *
+     * # 5 v1 ViewModel 통합 (D8 = B 호환 wrapper 미도입)
+     *
+     * v1 의 5 ViewModel (`TextEditorViewModel` / `CursorViewModel` / `ParagraphViewModel` /
+     * `TextInputViewModel` / `LayoutViewModel`) 은 모두 폐기되었으며, 본 [EditorViewModel] 이
+     * 그 책임을 단일 [EditorCommand] dispatch 로 통합 흡수합니다.
+     *
+     * # 의존성
+     *
+     * - [EditorEngine] — `factory<EditorEngine>` 가 [EditorDependencies.layoutEngine] 으로 생성한
+     *   인스턴스. UndoStack / CursorPolicy 는 [EditorEngineImpl] default 사용.
+     * - initialDocument — [EditorDependencies.document] (Editor 진입 시 load 된 문서).
+     *
+     * @param deps [EditorDependencies] 인스턴스 (Editor scope 의 SSoT 의존성 묶음).
      */
     viewModel { (deps: EditorDependencies) ->
-        CursorViewModel(
-            textEditorEngine = deps.textEditorEngine,
-            cursorManager = deps.cursorManager,
-            positionCalculator = deps.positionCalculator
-        )
-    }
-
-    /**
-     * TextInputViewModel (viewModel scope, EditorDependencies 기반, DOCUNOTE-92 Stage 4)
-     *
-     * CursorViewModel 의존성이 추가되었습니다.
-     * TextInputViewModel에서 텍스트 변경 후 커서 상태를 동기화합니다.
-     */
-    viewModel { (deps: EditorDependencies, cursorViewModel: CursorViewModel) ->
-        TextInputViewModel(
-            textEditorEngine = deps.textEditorEngine,
-            layoutEngine = deps.layoutEngine,
-            cursorViewModel = cursorViewModel
+        EditorViewModel(
+            editorEngine = get { parametersOf(deps.layoutEngine) },
+            initialDocument = deps.document
         )
     }
 
@@ -638,21 +613,6 @@ val viewModelModule = module {
             textEditorEngine = deps.textEditorEngine,
             selectionManager = deps.selectionManager,
             layoutEngine = deps.layoutEngine
-        )
-    }
-
-    /**
-     * ParagraphViewModel (viewModel scope, EditorDependencies 기반, DOCUNOTE-92 Stage 7)
-     *
-     * DOCUNOTE-92 Stage 7: CursorViewModel 의존성 추가
-     * pasteAtSelection()에서 붙여넣기 후 커서 동기화를 수행합니다.
-     */
-    viewModel { (deps: EditorDependencies, cursorViewModel: CursorViewModel) ->
-        ParagraphViewModel(
-            textEditorEngine = deps.textEditorEngine,
-            layoutEngine = deps.layoutEngine,
-            selectionManager = deps.selectionManager,
-            cursorViewModel = cursorViewModel
         )
     }
 
