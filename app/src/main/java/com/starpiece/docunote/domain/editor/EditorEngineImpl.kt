@@ -176,6 +176,11 @@ class EditorEngineImpl(
             EditorCommand.InsertParagraphBreak ->
                 executeInsertParagraphBreak(document, cursor)
 
+            EditorCommand.SplitPageAtCursor ->
+                TODO("DOCUNOTE-156 Stage 2 — executeSplitPageAtCursor")
+            is EditorCommand.MergeAdjacentPages ->
+                TODO("DOCUNOTE-156 Stage 3 — executeMergeAdjacentPages")
+
             is EditorCommand.RollbackToSnapshot ->
                 executeRollbackToSnapshot(command.snapshot)
 
@@ -318,6 +323,8 @@ class EditorEngineImpl(
      *   - [ExecutionOutcome.BackspaceNoOp] — I-FP5 강제 no-op.
      *   - [ExecutionOutcome.SelectionClamped] — selection clamp 만 발생, Document 무변동.
      *   - [ExecutionOutcome.PromotionFailed] — Document 무변동.
+     *   - [ExecutionOutcome.SplitFailed] — Split atomic transaction 실패, Document 무변동.
+     *   - [ExecutionOutcome.MergeFailed] — Merge atomic transaction 실패, Document 무변동.
      *
      * @param command dispatch 된 [EditorCommand].
      * @param outcome [execute] 결과의 [ExecutionOutcome].
@@ -345,7 +352,9 @@ class EditorEngineImpl(
             is ExecutionOutcome.NoOp,
             is ExecutionOutcome.BackspaceNoOp,
             is ExecutionOutcome.SelectionClamped,
-            is ExecutionOutcome.PromotionFailed -> false
+            is ExecutionOutcome.PromotionFailed,
+            is ExecutionOutcome.SplitFailed,
+            is ExecutionOutcome.MergeFailed -> false
         }
     }
 
