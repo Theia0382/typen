@@ -38,20 +38,24 @@ import kotlinx.serialization.Serializable
  * - **I-R1 / I-R2** (Run 시그니처 검증): 단일 인스턴스 시점 자연 만족 — 별도 init 코드
  *   불필요. 빈 [text] (`""`) 는 편집 중 임시 상태로 허용됩니다 (v1 동일 정책).
  * - **I-PA2** ([RunId] 유일성): [Paragraph] 의 init 블록에서 검증.
+ * - **I-D8** ([RunId] Document 안 유일): 모든 [Paragraph.runs] 안 [RunId] 가 Document 차원에서
+ *   유일해야 합니다 (spec v0.4 §5.1). 본 클래스 단독으로는 검증 불가 — `DocumentValidator`
+ *   가 Document level 에서 검증합니다 (ParagraphId / PageId / ElementId 와 동일한
+ *   Document-level 유일성 패턴, I-D6 / I-D7 과 일관).
  *
  * # Domain Layer 순수성
  *
  * `android.*` / `androidx.*` 의존 0. `@Transient` 양방향 참조 폐기로 reflection 기반
  * `restoreParentReferences` 가 더 이상 필요하지 않습니다.
  *
- * @property id Run 식별자 ([RunId], Paragraph 안 유일 — I-PA2)
+ * @property id Run 식별자 ([RunId], Paragraph 안 유일 — I-PA2, Document 안 유일 — I-D8)
  * @property text 텍스트 내용 (immutable, 빈 문자열 허용)
  * @property format 텍스트 서식 ([TextFormat], immutable)
  *
  * @see Paragraph
  * @see TextFormat
  * @see RunId
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2">Domain Model spec v0.2 §3.8 / §5.4</a>
+ * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.4">Domain Model spec v0.4 §3.8 / §5.7</a>
  */
 @Serializable
 class Run(

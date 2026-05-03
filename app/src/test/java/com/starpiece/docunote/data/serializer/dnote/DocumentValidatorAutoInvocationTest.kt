@@ -103,7 +103,7 @@ class DocumentValidatorAutoInvocationTest {
             id = PageId.generate(),
             pageSettings = PageSettings.DEFAULT,
             overlays = emptyList(),
-            flowRange = FlowRange(0, 0), // 빈 범위 — I-EP3 만족
+            flowRange = FlowRange(0, 0, 0, 0), // 빈 범위 — I-EP3 만족 (4 필드 char-level)
         )
         val invalidDocument = Document(
             id = DocumentId.generate(),
@@ -240,7 +240,7 @@ class DocumentValidatorAutoInvocationTest {
             id = PageId.generate(),
             pageSettings = PageSettings.DEFAULT,
             overlays = emptyList(),
-            flowRange = FlowRange(0, 0),
+            flowRange = FlowRange(0, 0, 0, 0),
         )
         val invalidDocument = Document(
             id = DocumentId.generate(),

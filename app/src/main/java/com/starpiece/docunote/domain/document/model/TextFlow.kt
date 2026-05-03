@@ -25,8 +25,11 @@ import kotlinx.serialization.Serializable
  * - **I-TF3** (`paragraphs` 안 [ParagraphId] 유일): primary constructor 의 `init` 블록에서
  *   검증, 위반 시 [DomainInvariantViolation] (`invariantId = "I-TF3"`) throw.
  * - **I-TF1** (TextFlow 단일 PermanentPage owned): instance identity 기반 invariant 으로,
- *   본 클래스 단독으로는 검증 불가합니다 — 후속 Stage 7 의 `DocumentValidator` 가 Document
- *   level 에서 검증합니다.
+ *   본 클래스 단독으로는 검증 불가합니다 — `DocumentValidator` 가 Document level 에서 검증합니다.
+ * - **I-TF4** (각 [Paragraph] 인스턴스가 정확히 한 TextFlow 의 `paragraphs` 안에만 등장
+ *   — IdentityHashMap 기반 객체 동일성): instance identity 기반 invariant 으로, 본 클래스
+ *   단독으로는 검증 불가합니다 — `DocumentValidator` 가 Document level 에서 검증합니다
+ *   (spec v0.4 §5.5).
  *
  * # Domain Layer 순수성
  *
@@ -39,7 +42,7 @@ import kotlinx.serialization.Serializable
  * @see EphemeralPage
  * @see FlowRange
  * @see Paragraph
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2">Domain Model spec v0.2 §3.5 / §5.5</a>
+ * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.4">Domain Model spec v0.4 §3.5 / §5.5</a>
  */
 @Serializable
 class TextFlow(

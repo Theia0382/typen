@@ -24,11 +24,12 @@ import java.util.zip.ZipOutputStream
  *
  * # 검증 정책 (Loose, Major 일치 — D10)
  *
- * .dnote spec v2.2 §8.2~§8.3 의 호환성 정책을 봉인합니다:
+ * .dnote spec v2.3 §8.2~§8.3 의 호환성 정책을 봉인합니다 (DOCUNOTE-152 Iter 1 Stage 4
+ * 에서 reader CURRENT 2.1 → 2.3 minor bump — Loose Major 정책 동일):
  *
- * - reader v2.1 + file v1.x (major = 1) → [UnsupportedFormatVersionException]
- * - reader v2.1 + file v2.99 (major = 2, minor = 99) → 정상 로드 (loose)
- * - reader v2.1 + file v3.0 (major = 3) → [UnsupportedFormatVersionException]
+ * - reader v2.3 + file v1.x (major = 1) → [UnsupportedFormatVersionException]
+ * - reader v2.3 + file v2.99 (major = 2, minor = 99) → 정상 로드 (loose)
+ * - reader v2.3 + file v3.0 (major = 3) → [UnsupportedFormatVersionException]
  *
  * 검증의 단일 진실 공급원은 `manifest.formatVersion` 입니다. `document.json` 의
  * `schemaVersion` 필드 (informational) 는 별도 검증을 수행하지 않으며
@@ -39,12 +40,12 @@ import java.util.zip.ZipOutputStream
  *
  * | Test | reader | file (formatVersion) | Expected |
  * |------|--------|----------------------|----------|
- * | major=1 거부 | v2.1 | "1.0" | [UnsupportedFormatVersionException] |
- * | major=1 minor 차이 거부 | v2.1 | "1.99" | [UnsupportedFormatVersionException] |
- * | 같은 major loose | v2.1 | "2.0" | 정상 로드 |
- * | minor=99 loose | v2.1 | "2.99" | 정상 로드 |
- * | major=3 거부 | v2.1 | "3.0" | [UnsupportedFormatVersionException] |
- * | major=3 minor 차이 거부 | v2.1 | "3.7" | [UnsupportedFormatVersionException] |
+ * | major=1 거부 | v2.3 | "1.0" | [UnsupportedFormatVersionException] |
+ * | major=1 minor 차이 거부 | v2.3 | "1.99" | [UnsupportedFormatVersionException] |
+ * | 같은 major loose | v2.3 | "2.0" | 정상 로드 |
+ * | minor=99 loose | v2.3 | "2.99" | 정상 로드 |
+ * | major=3 거부 | v2.3 | "3.0" | [UnsupportedFormatVersionException] |
+ * | major=3 minor 차이 거부 | v2.3 | "3.7" | [UnsupportedFormatVersionException] |
  *
  * # 테스트 정책
  *
@@ -147,11 +148,11 @@ class SchemaVersionLooseTest {
     }
 
     // ============================================================
-    // major = 1 거부 (v2.1 reader 가 v1.x 파일 거부)
+    // major = 1 거부 (v2.3 reader 가 v1.x 파일 거부)
     // ============================================================
 
     @Test
-    fun `v2_1 reader 가 v1_0 파일 (major=1) 로드 시 UnsupportedFormatVersionException`() {
+    fun `v2_3 reader 가 v1_0 파일 (major=1) 로드 시 UnsupportedFormatVersionException`() {
         // Given: 정상 v2 .dnote 의 formatVersion 만 1.0 으로 rewrite
         val original = buildSampleDnote()
         val tampered = rewriteFormatVersion(original, "1.0")
@@ -169,7 +170,7 @@ class SchemaVersionLooseTest {
     }
 
     @Test
-    fun `v2_1 reader 가 v1_99 파일 (major=1, minor=99) 로드 시 UnsupportedFormatVersionException`() {
+    fun `v2_3 reader 가 v1_99 파일 (major=1, minor=99) 로드 시 UnsupportedFormatVersionException`() {
         // Given: file minor 가 매우 커도 major 가 다르면 거부 (Loose policy 의 strict 면)
         val original = buildSampleDnote()
         val tampered = rewriteFormatVersion(original, "1.99")
@@ -190,7 +191,7 @@ class SchemaVersionLooseTest {
     // ============================================================
 
     @Test
-    fun `v2_1 reader 가 v2_0 파일 (major=2, minor=0) 로드 시 정상 (loose)`() {
+    fun `v2_3 reader 가 v2_0 파일 (major=2, minor=0) 로드 시 정상 (loose)`() {
         // Given: 같은 major 안에서 minor 가 작아도 정상 로드
         val original = buildSampleDnote()
         val tampered = rewriteFormatVersion(original, "2.0")
@@ -203,7 +204,7 @@ class SchemaVersionLooseTest {
     }
 
     @Test
-    fun `v2_1 reader 가 v2_99 파일 (major=2, minor=99) 로드 시 정상 (loose)`() {
+    fun `v2_3 reader 가 v2_99 파일 (major=2, minor=99) 로드 시 정상 (loose)`() {
         // Given: 같은 major 안에서 minor 가 매우 커도 정상 로드 (forward compat)
         val original = buildSampleDnote()
         val tampered = rewriteFormatVersion(original, "2.99")
@@ -216,11 +217,11 @@ class SchemaVersionLooseTest {
     }
 
     // ============================================================
-    // major = 3 거부 (v2.1 reader 가 미래 v3.x 파일 거부)
+    // major = 3 거부 (v2.3 reader 가 미래 v3.x 파일 거부)
     // ============================================================
 
     @Test
-    fun `v2_1 reader 가 v3_0 파일 (major=3) 로드 시 UnsupportedFormatVersionException`() {
+    fun `v2_3 reader 가 v3_0 파일 (major=3) 로드 시 UnsupportedFormatVersionException`() {
         // Given: 미래 v3 형식은 v2 reader 가 거부 (breaking change)
         val original = buildSampleDnote()
         val tampered = rewriteFormatVersion(original, "3.0")
@@ -238,7 +239,7 @@ class SchemaVersionLooseTest {
     }
 
     @Test
-    fun `v2_1 reader 가 v3_7 파일 (major=3, minor=7) 로드 시 UnsupportedFormatVersionException`() {
+    fun `v2_3 reader 가 v3_7 파일 (major=3, minor=7) 로드 시 UnsupportedFormatVersionException`() {
         // Given: major 차이는 minor 와 무관하게 거부
         val original = buildSampleDnote()
         val tampered = rewriteFormatVersion(original, "3.7")
@@ -259,9 +260,11 @@ class SchemaVersionLooseTest {
     // ============================================================
 
     @Test
-    fun `DnoteFormatVersion_CURRENT 가 v2_1 임을 확인 (회귀 가드)`() {
-        // 본 테스트의 매트릭스는 reader = v2.1 가정 위에서 설계됨.
+    fun `DnoteFormatVersion_CURRENT 가 v2_3 임을 확인 (회귀 가드)`() {
+        // 본 테스트의 매트릭스는 reader = v2.3 가정 위에서 설계됨.
         // 향후 CURRENT 가 변경되면 본 테스트 매트릭스도 함께 갱신해야 함을 봉인.
-        assertThat(DnoteFormatVersion.CURRENT).isEqualTo(DnoteFormatVersion(2, 1))
+        // (DOCUNOTE-152 Iter 1 Stage 4 — DnoteFormatVersion 2.1 → 2.3 minor bump,
+        //  D9: char-level FlowRange 4 필드 wire format 도입)
+        assertThat(DnoteFormatVersion.CURRENT).isEqualTo(DnoteFormatVersion(2, 3))
     }
 }
