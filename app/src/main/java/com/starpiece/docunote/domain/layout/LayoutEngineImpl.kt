@@ -3687,6 +3687,41 @@ class LayoutEngineImpl(
         // 안정적으로 들어감. 매우 긴 문서 (수천 페이지+) 는 별도 이슈에서 Long 확장.
         return if (totalEmu > Int.MAX_VALUE) Int.MAX_VALUE else totalEmu.toInt()
     }
+
+    /**
+     * v1 호환 wrapper — paragraph 의 [ParagraphLineLayout] 캐시 조회 (DOCUNOTE-153 Stage 5).
+     *
+     * # 동작
+     *
+     * `lastLayoutDocument` 의 PermanentPage 들을 순회하며 [paragraphId] 가 속한 PermanentPage 검색.
+     * 검색된 PermanentPage 의 `contentArea.width` 를 자동 산출 후 v2 [getLineLayout] 본격 메서드 호출
+     * (Tier 1 캐시 hit / miss 자연 분기).
+     *
+     * # `calculateLayout` 미호출 상태
+     *
+     * `lastLayoutDocument` 가 null → null 반환 (v1 동작 정합).
+     */
+    @Deprecated(
+        message = "Use getLineLayout(document, paragraphId, contentWidthEmu) directly. v1 compatibility wrapper.",
+        replaceWith = ReplaceWith("getLineLayout(document, paragraphId, contentWidthEmu)")
+    )
+    override fun getLineLayout(paragraphId: ParagraphId): ParagraphLineLayout? {
+        val doc = lastLayoutDocument ?: return null
+        for (page in doc.pages) {
+            if (page is PermanentPage) {
+                val containsParagraph = page.flow.paragraphs.any { it.id == paragraphId }
+                if (containsParagraph) {
+                    val contentWidthEmu = computeContentArea(page.pageSettings).width
+                    return getLineLayout(
+                        document = doc,
+                        paragraphId = paragraphId,
+                        contentWidthEmu = contentWidthEmu
+                    )
+                }
+            }
+        }
+        return null
+    }
 }
 
 // ============================================================================

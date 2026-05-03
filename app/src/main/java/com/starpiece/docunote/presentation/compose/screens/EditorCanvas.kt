@@ -511,7 +511,12 @@ fun EditorCanvas(
                 editorState = editorState,
                 document = doc,
                 getParagraphBounds = { paragraph ->
-                    editorDependencies.layoutEngine.getParagraphBounds(paragraph)
+                    // DOCUNOTE-153 Stage 5: v2 시그니처 정합 — Paragraph 인스턴스 → ParagraphId 변환.
+                    // v1 호환 wrapper (LayoutEngine.getParagraphBounds(ParagraphId)) 활용.
+                    // null 반환 (paragraph 미발견) 시 빈 RectEMU 로 fallback (TextLayer 의 v1 매개변수 시그니처 정합).
+                    @Suppress("DEPRECATION")
+                    editorDependencies.layoutEngine.getParagraphBounds(paragraph.id)
+                        ?: com.starpiece.docunote.domain.layout.model.RectEMU.empty()
                 },
                 renderingViewModel = renderingViewModel,
                 textInputViewModel = textInputViewModel,  // Stage 58: Composing Text 지원
