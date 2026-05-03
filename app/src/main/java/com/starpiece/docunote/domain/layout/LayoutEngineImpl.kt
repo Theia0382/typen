@@ -1,6 +1,9 @@
 package com.starpiece.docunote.domain.layout
 
+import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.FlowRange
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
@@ -18,9 +21,9 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * # 책임 영역 (본 Iter 2 — DOCUNOTE-152)
  *
  * spec v0.3 §3 ~ §6 + §12 의 알고리즘을 v2 entity (DOCUNOTE-150 산출물) 위에서 직접 구현:
- *   - **A**: Layout 계산 (TextFlow → Page Layout — §3) → **Stage 2 영역 (본 파일 본 Stage)**
- *   - **B**: EphemeralPage 자동 생성 (Auto-Creation — §4) → Stage 3 영역
- *   - **C**: EphemeralPage 자동 소멸 (Auto-Disposal — §5) → Stage 3 영역
+ *   - **A**: Layout 계산 (TextFlow → Page Layout — §3) → **Stage 2 영역**
+ *   - **B**: EphemeralPage 자동 생성 (Auto-Creation — §4) → **Stage 3 영역 (본 파일 본 Stage)**
+ *   - **C**: EphemeralPage 자동 소멸 (Auto-Disposal — §5) → **Stage 3 영역 (본 파일 본 Stage)**
  *   - **D**: Reflow (§6) → Stage 4 영역
  *   - **J**: PermanentPage 별 흐름 격리 (I-FP5 자연 보장 — §6.4) → Stage 4 영역
  *   - **K**: 3-tier 캐시 (§12) → Stage 5 영역 (본 Stage 는 단순 in-memory map)
@@ -30,17 +33,28 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * # Stage 2 산출 (책임 A)
  *
- * 본 Stage 는 LayoutEngine spec v0.3 §3 의 Layout 계산 알고리즘을 구현한다:
+ * Stage 2 는 LayoutEngine spec v0.3 §3 의 Layout 계산 알고리즘을 구현한다:
  *   - [computeContentArea] — pageSettings → contentArea (margins 적용)
- *   - [layoutDocument] — 문서 전체 layout 계산 + 캐시 갱신 (Auto-Creation/Disposal 은 Stage 3 가 본문 채움)
  *   - [getLineLayout] — Tier 1 (lineLayout) 캐시 hit / miss + ILineBreaker 위임
  *   - [computeFitRange] — char-level boundary 검출 (spec §3.4)
  *   - [getBoundaryMetric] — Tier 3 (boundaryMetric) 조회
  *
+ * # Stage 3 산출 (책임 B / C — 본 Stage)
+ *
+ * 본 Stage 는 LayoutEngine spec v0.3 §4 (Auto-Creation) + §5 (Auto-Disposal) 의 알고리즘을
+ * char-level FlowRange 단위로 구현한다:
+ *   - [layoutDocument] — Auto-Creation / Auto-Disposal 통합 + 새 Document 반환 (Stage 2 의
+ *     캐시 갱신만 수행하는 패턴을 v2 immutable copy-on-write 패턴으로 격상)
+ *   - [autoCreateForPermanentPage] — spec §4.2 의 알고리즘 (내부 helper, Stage 4 Reflow 가 재사용)
+ *   - [autoDisposeForPermanentPage] — spec §5.2 의 알고리즘 (내부 helper, Stage 4 Reflow 가 재사용)
+ *   - [computeFitRangeForViewport] — spec §4.2 의 viewport 한정 fit 검출 (단일 EphemeralPage
+ *     viewport 에 들어가는 char range 산출, Stage 2 [computeFitRange] 와 분리된 helper)
+ *   - I-LE1 단조 증가 invariant 검증 (cascading 무한 루프 차단, spec §4.4)
+ *
  * # 본 Stage 영역 외
  *
  * 다음 메서드는 본 Stage 에서 본문 작성 금지:
- *   - [applyTextFlowChange] — Stage 4 (Reflow)
+ *   - [applyTextFlowChange] — Stage 4 (Reflow 4-step)
  *   - [invalidateAllCaches] — Stage 5 (3-tier 캐시 본격 구현 시 정밀화). 본 Stage 는 simple
  *     map clear 만 제공
  *   - v1 호환 wrapper 7 메서드 — Stage 6
@@ -139,43 +153,66 @@ class LayoutEngineImpl(
     }
 
     /**
-     * spec v0.3 §3 — 문서 전체 layout 계산.
+     * spec v0.3 §3 + §4 + §5 — 문서 전체 layout 계산 + Auto-Creation + Auto-Disposal.
      *
-     * 본 Stage 2 영역 — 모든 PermanentPage 에 대해 line layout / boundary metric 캐시 갱신.
-     * Auto-Creation (§4) / Auto-Disposal (§5) 의 본문은 Stage 3 영역 — 본 Stage 는 입력
-     * Document 를 그대로 반환 (캐시만 갱신).
+     * 본 Stage 3 영역 — Stage 2 의 캐시 갱신 패턴을 v2 immutable copy-on-write 패턴으로
+     * 격상하여 자식 EphemeralPage chain 을 적극 갱신한 새 [Document] 반환.
      *
-     * # 처리 (Stage 2 영역)
+     * # 처리 (Stage 3 영역)
      *
      * 1. Document.pages 안 모든 PermanentPage 순회
      * 2. 각 PermanentPage P 마다:
-     *    a. contentArea 산출 ([computeContentArea])
-     *    b. P.flow.paragraphs 의 각 paragraph 에 대해 line layout 산출 + Tier 1 캐시 store
-     *    c. boundary metric (lastFitParaIndex, lastFitCharInPara, paragraphTopOffsets) 산출 +
-     *       Tier 3 캐시 store
-     * 3. EphemeralPage 들에 대해 부모 PermanentPage 의 캐시 결과 재사용 — 별도 산출 없음
-     * 4. 입력 Document 그대로 반환 (Stage 3 가 Auto-Creation 본문 추가 시 새 Document 반환)
+     *    a. contentArea 산출 ([computeContentArea]) + line layout / boundary metric 캐시 갱신
+     *       ([computeAndCachePermanentPageLayout])
+     *    b. Auto-Creation ([autoCreateForPermanentPage]) — boundary 초과분이 있으면 자식
+     *       EphemeralPage chain 신규 생성 (cascading + I-LE1 단조 증가 검증)
+     *    c. Auto-Disposal ([autoDisposeForPermanentPage]) — 빈 char range 자식 제거 (D10)
+     * 3. PermanentPage 별 흐름 격리 (I-FP5) — 한 PermanentPage 의 Auto-Creation/Disposal 이
+     *    다른 PermanentPage 영향 0. 본 메서드는 단순 순차 순회로 자연 보장.
+     * 4. 모든 PermanentPage 처리 후 갱신된 [Document] 반환 (입력과 다른 인스턴스)
      *
-     * # 본 Stage 영역 외 (Stage 3 추가 영역)
+     * # immutable copy-on-write 패턴
      *
-     * - PermanentPage P 에 대해 `computeFitRange(P)` 결과가 (`flow.paragraphs.size`, 0) 미만이면
-     *   `autoCreateForPermanentPage(P)` 호출 → 자식 EphemeralPage chain 생성
-     * - 자식 EphemeralPage 들의 빈 char range 는 `autoDisposeForPermanentPage(P)` 호출 → 제거
+     * Document / PermanentPage / EphemeralPage 는 모두 `class` 정의 (data class 아님 — UDQ-5
+     * 옵션 A 정합) 으로 `.copy()` 자동 생성 안 됨. 명시적 새 인스턴스 생성으로 갱신:
+     *   - PermanentPage: 새 PermanentPage 인스턴스 (id / pageSettings / overlays / flow 보존, ephemeralPageIds 갱신)
+     *   - EphemeralPage: 새 EphemeralPage 인스턴스 (id / pageSettings / overlays 보존, flowRange 갱신)
+     *   - Document: 새 Document 인스턴스 (id / metadata 보존, pages 갱신)
+     *
+     * # 본 Stage 영역 외 (Stage 4 Reflow)
+     *
+     * 본 메서드는 *전체 재계산* 패턴 — 모든 PermanentPage 의 자식 chain 을 폐기 후 새로 생성.
+     * Reflow ([applyTextFlowChange] — Stage 4) 가 incremental 갱신 (변경된 PermanentPage 만
+     * cascading) 을 도입. Stage 3 helper [autoCreateForPermanentPage] /
+     * [autoDisposeForPermanentPage] 는 Stage 4 가 그대로 재사용.
      *
      * @param document 입력 문서
-     * @return 본 Stage 는 입력 그대로 반환 (Stage 3 가 Auto-Creation/Disposal 후 새 Document 반환)
+     * @return Auto-Creation / Auto-Disposal 후 갱신된 [Document] (immutable copy-on-write)
      */
     override fun layoutDocument(document: Document): Document {
+        // Stage 3 의 *전체 재계산* 패턴: 모든 PermanentPage 의 자식 chain 을 폐기 후 새로 생성.
+        // pages 의 순회는 PermanentPage 만 대상으로 — 기존 EphemeralPage 들은 자식 chain 재계산
+        // 결과로 자연스럽게 교체됨.
+        var current = document
         for (page in document.pages) {
             if (page is PermanentPage) {
+                // 1. line layout / boundary metric 캐시 갱신 (Stage 2)
                 computeAndCachePermanentPageLayout(page)
+
+                // 2. 동일 PermanentPage 인스턴스에 대해 Auto-Creation + Auto-Disposal 적용.
+                // current Document 안에서 동일 PageId 로 검색하여 갱신 흐름을 이어간다 (cascading
+                // 중간에 Document 가 다른 PermanentPage 들을 보유하더라도 격리 유지 — I-FP5).
+                val refreshed = current.pages.firstOrNull { it.id == page.id } as? PermanentPage
+                    ?: page
+                current = autoCreateForPermanentPage(current, refreshed)
+
+                // Auto-Creation 직후의 P 인스턴스를 다시 찾아 Auto-Disposal 적용
+                val afterCreate = current.pages.firstOrNull { it.id == page.id } as? PermanentPage
+                    ?: refreshed
+                current = autoDisposeForPermanentPage(current, afterCreate)
             }
-            // EphemeralPage 는 부모 PermanentPage 의 캐시 결과 재사용 — 별도 처리 없음.
-            // 자식 EphemeralPage 의 boundary metric 자체는 §3.4 의 viewport 한정 분배 결과
-            // (Stage 3 의 Auto-Creation 알고리즘 영역). 본 Stage 는 PermanentPage 의 boundary
-            // 만 산출.
         }
-        return document
+        return current
     }
 
     /**
@@ -390,6 +427,474 @@ class LayoutEngineImpl(
     @Suppress("unused") // Stage 3 / 4 가 사용
     internal fun getBoundaryMetric(pageId: PageId): PageBoundaryMetric? =
         boundaryMetricCache[pageId]
+
+    // ===== Stage 3 helper — 본 Stage 본문 영역 (책임 B — Auto-Creation) =====
+
+    /**
+     * spec v0.3 §4.2 — PermanentPage `P` 의 boundary 초과분을 자식 EphemeralPage chain 으로
+     * 자동 생성 (char range 단위, cascading + I-LE1 단조 증가 검증).
+     *
+     * # 알고리즘 (의사코드 → 본 구현)
+     *
+     * ```
+     * 1. (lastFitParaIndex, lastFitCharInPara) = computeFitRange(P, contentArea)  // Stage 2
+     * 2. flowEnd = (P.flow.paragraphs.size, 0)
+     * 3. if pBoundaryEnd == flowEnd → P 자체로 모든 paragraph cover, EphemeralPage 0 (자식 chain 폐기)
+     * 4. (remainingStartPara, remainingStartChar) = pBoundaryEnd
+     *    while remaining < flowEnd:
+     *      a. childContentArea = computeContentArea(P.pageSettings)  // EphemeralPage pageSettings 부모 사본 — I-EP2
+     *      b. (childEndPara, childEndChar) = computeFitRangeForViewport(
+     *           P.flow.paragraphs, remainingStart..flowEnd, childContentArea)
+     *      c. I-LE1 검증: (childEnd) > (remainingStart) (사전적), 위반 시 throw DomainInvariantViolation("...", "I-LE1")
+     *      d. 새 EphemeralPage 생성 (id = generate(), flowRange = (remainingStart -> childEnd))
+     *      e. remainingStart = childEnd
+     * 5. P.ephemeralPageIds 갱신 + Document.pages 갱신 (P 위치에 updatedP + 직후에 newEphemerals 삽입)
+     * ```
+     *
+     * # cascading 보장 (spec §4.3)
+     *
+     * `while` 루프가 boundary 초과분을 자식 chain 으로 자연 분배. 각 iteration 에서 자식
+     * EphemeralPage 의 contentArea 안에 들어가지 않는 char range 가 다음 EphemeralPage 로
+     * 이동 — 모든 char range 가 분배될 때까지 chain 확장.
+     *
+     * # I-LE1 단조 증가 (spec §4.4)
+     *
+     * `(childEndPara, childEndChar) > (remainingStartPara, remainingStartChar)` (사전적)
+     * 이 위반되면 cascading 무한 루프 가능 — invariant 위반으로 즉시
+     * [DomainInvariantViolation] (`invariantId = "I-LE1"`) throw.
+     *
+     * 정상 케이스에서는 [computeFitRangeForViewport] 가 viewport 안에 최소 1 line 또는
+     * 1 paragraph 를 분배하여 단조 증가가 자연 보장됨. 비정상 케이스 (contentArea.height
+     * 가 line 1 개 분도 안 되거나 [ILineBreaker] 가 빈 line 을 반환하는 등) 에서만 위반 가능.
+     *
+     * # I-FP5 흐름 격리 (spec §6.4)
+     *
+     * 본 메서드는 인자 PermanentPage `P` 의 자식 chain 만 갱신. Document.pages 의 다른
+     * PermanentPage 들은 instance 그대로 보존 — 다른 PermanentPage 의 흐름 영향 0.
+     *
+     * # immutable copy-on-write
+     *
+     * - 새 PermanentPage 인스턴스 (id / pageSettings / overlays / flow 보존, ephemeralPageIds 갱신)
+     * - 새 EphemeralPage 인스턴스들 (각각 새 PageId)
+     * - 새 Document 인스턴스 (id / metadata 보존, pages 갱신)
+     *
+     * # invariant 보장 (요약 — spec §4.4)
+     *
+     * | Invariant | 보장 방식 |
+     * |-----------|----------|
+     * | I-D2 (`pages.first()` PermanentPage) | P 위치 보존 + EphemeralPage 들은 P 직후 삽입 |
+     * | I-D3 (orphan 금지) | 새 EphemeralPage 들은 즉시 P.ephemeralPageIds 등록 |
+     * | I-D4 (sequence 일치) | EphemeralPage 들의 Document.pages 안 등장 순서 = P.ephemeralPageIds 순서 |
+     * | I-PP4 (자식 flowRange 인접 결합) | 인접 자식의 endChar == 다음 자식의 startChar (cascading 자연 보장) |
+     * | I-EP1 (overlays empty) | 새 EphemeralPage 는 `overlays = emptyList()` |
+     * | I-EP2 (pageSettings 부모 사본) | `pageSettings = P.pageSettings` |
+     * | I-EP3 (start <= end 사전적) | [FlowRange.init] 자체 검증 |
+     * | I-EP4 (char range 가 부모 흐름 안 유효) | endParaIndex <= P.flow.paragraphs.size (computeFitRangeForViewport 제약) |
+     * | I-LE1 (cascading 단조 증가) | while 루프 안에서 검증, 위반 시 throw |
+     *
+     * @param document 입력 Document (인자 [page] 포함)
+     * @param page Auto-Creation 대상 PermanentPage (Document.pages 안에 존재해야 함)
+     * @return Auto-Creation 후 갱신된 [Document] (P 의 ephemeralPageIds + Document.pages 갱신)
+     * @throws DomainInvariantViolation cascading 단조 증가 위반 시 (I-LE1)
+     */
+    internal fun autoCreateForPermanentPage(
+        document: Document,
+        page: PermanentPage
+    ): Document {
+        val contentArea = computeContentArea(page.pageSettings)
+        val (lastFitParaIndex, lastFitCharInPara) = computeFitRange(page, contentArea)
+        val flowEndPara = page.flow.paragraphs.size
+        val flowEndChar = 0
+
+        // 사전적 비교: pBoundaryEnd == flowEnd → P 자체로 모든 paragraph cover, 자식 chain 0
+        if (lastFitParaIndex == flowEndPara && lastFitCharInPara == flowEndChar) {
+            // 기존 자식 chain 이 있으면 폐기 (전체 재계산 패턴 — Stage 3 의 단순화)
+            if (page.ephemeralPageIds.isEmpty()) {
+                return document
+            }
+            return replacePermanentPage(
+                document = document,
+                oldPageId = page.id,
+                newPermanentPage = newPermanentPageWithChildren(page, emptyList()),
+                newEphemeralChildren = emptyList()
+            )
+        }
+
+        // boundary 초과분 — 자식 EphemeralPage chain 신규 생성
+        var remainingStartPara = lastFitParaIndex
+        var remainingStartChar = lastFitCharInPara
+        val newEphemeralPages = mutableListOf<EphemeralPage>()
+        val newEphemeralIds = mutableListOf<PageId>()
+
+        while (compareTuple(remainingStartPara, remainingStartChar, flowEndPara, flowEndChar) < 0) {
+            // EphemeralPage 의 contentArea 는 부모 PermanentPage 의 pageSettings 사본 (I-EP2)
+            // 으로부터 계산 — 본 단순 케이스에서는 동일 contentArea.
+            val childContentArea = computeContentArea(page.pageSettings)
+            val (childEndPara, childEndChar) = computeFitRangeForViewport(
+                paragraphs = page.flow.paragraphs,
+                startPara = remainingStartPara,
+                startChar = remainingStartChar,
+                endPara = flowEndPara,
+                endChar = flowEndChar,
+                contentArea = childContentArea
+            )
+
+            // I-LE1: 사전적 단조 증가 검증 — (childEnd) > (remainingStart). 동등 (childEnd ==
+            // remainingStart) 이면 viewport 가 단 1 line / 1 paragraph 도 수용 못 함 → 무한 루프.
+            if (compareTuple(
+                    childEndPara, childEndChar,
+                    remainingStartPara, remainingStartChar
+                ) <= 0
+            ) {
+                throw DomainInvariantViolation(
+                    message = "EphemeralPage cascading flowRange not monotonic: " +
+                            "remainingStart=($remainingStartPara, $remainingStartChar) → " +
+                            "childEnd=($childEndPara, $childEndChar). " +
+                            "PageId=${page.id.raw}, contentArea.height=${childContentArea.height}",
+                    invariantId = "I-LE1"
+                )
+            }
+
+            val newId = PageId.generate()
+            val newE = EphemeralPage(
+                id = newId,
+                pageSettings = page.pageSettings.copy(),  // I-EP2 — 부모 사본
+                overlays = emptyList(),                    // I-EP1
+                flowRange = FlowRange(
+                    startParaIndex = remainingStartPara,
+                    startCharInPara = remainingStartChar,
+                    endParaIndex = childEndPara,
+                    endCharInPara = childEndChar
+                )
+            )
+            newEphemeralPages.add(newE)
+            newEphemeralIds.add(newId)
+
+            remainingStartPara = childEndPara
+            remainingStartChar = childEndChar
+        }
+
+        // 부모 P 의 ephemeralPageIds 갱신 + Document.pages 갱신 (P + 새 자식들)
+        val updatedPermanent = newPermanentPageWithChildren(page, newEphemeralIds)
+        return replacePermanentPage(
+            document = document,
+            oldPageId = page.id,
+            newPermanentPage = updatedPermanent,
+            newEphemeralChildren = newEphemeralPages
+        )
+    }
+
+    // ===== Stage 3 helper — 본 Stage 본문 영역 (책임 C — Auto-Disposal) =====
+
+    /**
+     * spec v0.3 §5.2 — PermanentPage `P` 의 자식 EphemeralPage 들 중 빈 char range
+     * (`(start) == (end)` 사전적 동등) 자동 제거 (D10 트리거).
+     *
+     * # 알고리즘 (의사코드 → 본 구현)
+     *
+     * ```
+     * 1. orphanIds = []
+     * 2. for childId in P.ephemeralPageIds:
+     *      child = document.findPage(childId)
+     *      if child.flowRange 가 빈 char range → orphanIds.add(childId)
+     * 3. if orphanIds.isEmpty() → 변경 없음, document 그대로 반환
+     * 4. P.ephemeralPageIds 에서 orphanIds 제거 + Document.pages 에서 orphanIds 제거
+     * ```
+     *
+     * # cascading 소멸 (spec §5.3)
+     *
+     * Auto-Creation ([autoCreateForPermanentPage]) 의 *전체 재계산* 패턴이 잉여 자식을
+     * 자연 정리하므로, 본 메서드는 *안전망* 역할 — Reflow (Stage 4) 의 incremental 갱신 시
+     * 빈 범위로 수렴한 자식이 누락되지 않도록 cleanup.
+     *
+     * # invariant 보장 (요약 — spec §5.4)
+     *
+     * | Invariant | 보장 방식 |
+     * |-----------|----------|
+     * | I-D3 (orphan 금지) | P.ephemeralPageIds + Document.pages 동시 제거 |
+     * | I-D4 (sequence 일치) | 동시 제거로 자연 보장 |
+     * | I-PP3 (char range cover) | 빈 char range 자식 제거는 cover 합집합에 영향 0 |
+     * | I-PP4 (gap 없음) | reflow 가 인접 자식들의 flowRange 를 인접 결합으로 수렴시킨 후 호출 전제 |
+     *
+     * # immutable copy-on-write
+     *
+     * - 변경 없음 시 입력 [document] 인스턴스 그대로 반환 (no-op fast path)
+     * - 변경 있음 시 새 PermanentPage / 새 Document 인스턴스 반환
+     *
+     * @param document 입력 Document (인자 [page] 포함)
+     * @param page Auto-Disposal 대상 PermanentPage (Document.pages 안에 존재해야 함)
+     * @return Auto-Disposal 후 갱신된 [Document], 변경 없으면 입력 그대로
+     */
+    internal fun autoDisposeForPermanentPage(
+        document: Document,
+        page: PermanentPage
+    ): Document {
+        if (page.ephemeralPageIds.isEmpty()) return document
+
+        // 1. 빈 char range 자식 식별
+        val orphanIds = mutableListOf<PageId>()
+        for (childId in page.ephemeralPageIds) {
+            val child = document.pages.firstOrNull { it.id == childId } as? EphemeralPage
+                ?: continue
+            // D10 트리거: (startParaIndex, startCharInPara) == (endParaIndex, endCharInPara)
+            // 사전적 동등 (FlowRange.init 이 start <= end 보장 — 동등이면 빈 범위)
+            val isEmptyRange = child.flowRange.startParaIndex == child.flowRange.endParaIndex &&
+                child.flowRange.startCharInPara == child.flowRange.endCharInPara
+            if (isEmptyRange) {
+                orphanIds.add(childId)
+            }
+        }
+
+        if (orphanIds.isEmpty()) return document
+
+        // 2. P.ephemeralPageIds 갱신 + Document.pages 에서 orphan 제거
+        val orphanSet = orphanIds.toSet()
+        val updatedEphemeralIds = page.ephemeralPageIds.filterNot { it in orphanSet }
+        val updatedPermanent = newPermanentPageWithChildren(page, updatedEphemeralIds)
+        val updatedPages = document.pages.mapNotNull { p ->
+            when {
+                p.id == page.id -> updatedPermanent
+                p.id in orphanSet -> null
+                else -> p
+            }
+        }
+        return Document(
+            id = document.id,
+            pages = updatedPages,
+            metadata = document.metadata
+        )
+    }
+
+    // ===== Stage 3 helper — 내부 유틸 (Document / Page 갱신, viewport fit) =====
+
+    /**
+     * 새 PermanentPage 인스턴스 — id / pageSettings / overlays / flow 보존, ephemeralPageIds 만 갱신.
+     *
+     * PermanentPage 가 `data class` 가 아닌 `class` 이므로 `.copy()` 자동 생성 안 됨.
+     * Stage 3 의 Auto-Creation / Auto-Disposal 이 P.ephemeralPageIds 만 갱신하는 패턴을
+     * 표준화한다 (Stage 4 Reflow 도 재사용).
+     *
+     * @param original 원본 PermanentPage (id / pageSettings / overlays / flow 보존)
+     * @param newEphemeralPageIds 갱신된 자식 EphemeralPage PageId 리스트 (정렬된 순서)
+     * @return 새 PermanentPage 인스턴스
+     */
+    private fun newPermanentPageWithChildren(
+        original: PermanentPage,
+        newEphemeralPageIds: List<PageId>
+    ): PermanentPage = PermanentPage(
+        id = original.id,
+        pageSettings = original.pageSettings,
+        overlays = original.overlays,
+        flow = original.flow,
+        ephemeralPageIds = newEphemeralPageIds
+    )
+
+    /**
+     * Document.pages 갱신 — `oldPageId` 위치의 PermanentPage 를 [newPermanentPage] 로 교체하고
+     * 직후에 [newEphemeralChildren] 삽입. 기존 자식 EphemeralPage 들 (oldPageId 의 다음 위치
+     * 부터 다른 PermanentPage 직전까지) 은 모두 제거 (전체 재계산 패턴).
+     *
+     * # 보장
+     *
+     * - I-D2 (`pages.first()` PermanentPage): oldPageId 가 PermanentPage 이므로 위치 보존
+     * - I-D3 (orphan 금지): 새 EphemeralPage 들의 PageId 가 [newPermanentPage].ephemeralPageIds
+     *   에 등록되어 있어야 함 (호출자 책임)
+     * - I-D4 (sequence 일치): EphemeralPage 들의 등장 순서 = [newEphemeralChildren] 순서 =
+     *   [newPermanentPage].ephemeralPageIds 순서 (호출자가 동일 순서 전달)
+     * - I-FP5 (PermanentPage 흐름 격리): 다른 PermanentPage 인스턴스는 그대로 보존
+     *
+     * @param document 입력 Document
+     * @param oldPageId 교체 대상 PermanentPage 의 PageId
+     * @param newPermanentPage 새 PermanentPage 인스턴스 (oldPageId 와 동일 PageId)
+     * @param newEphemeralChildren 새 자식 EphemeralPage 들 (정렬된 순서)
+     * @return 갱신된 Document 인스턴스
+     */
+    private fun replacePermanentPage(
+        document: Document,
+        oldPageId: PageId,
+        newPermanentPage: PermanentPage,
+        newEphemeralChildren: List<EphemeralPage>
+    ): Document {
+        // 1. oldPageId 의 위치 검색
+        val oldIndex = document.pages.indexOfFirst { it.id == oldPageId }
+        if (oldIndex < 0) {
+            // PermanentPage 가 Document.pages 안에 없음 — 호출자 계약 위반.
+            // Domain Layer 순수성으로 RuntimeException 사용 (DomainInvariantViolation 은 spec
+            // 의 I-* invariant 위반 표현 전용).
+            throw IllegalArgumentException(
+                "PermanentPage with id=${oldPageId.raw} not found in Document.pages"
+            )
+        }
+
+        // 2. oldIndex 직후의 EphemeralPage 들 (다른 PermanentPage 직전까지) 의 끝 인덱스
+        // 산출 — 본 Stage 의 *전체 재계산* 패턴은 기존 자식 chain 을 모두 폐기.
+        var skipEnd = oldIndex + 1
+        while (skipEnd < document.pages.size && document.pages[skipEnd] is EphemeralPage) {
+            skipEnd++
+        }
+
+        // 3. 새 pages 구성: [0, oldIndex) + newPermanentPage + newEphemeralChildren + [skipEnd, size)
+        val updatedPages = buildList(document.pages.size + newEphemeralChildren.size) {
+            for (i in 0 until oldIndex) add(document.pages[i])
+            add(newPermanentPage)
+            addAll(newEphemeralChildren)
+            for (i in skipEnd until document.pages.size) add(document.pages[i])
+        }
+        return Document(
+            id = document.id,
+            pages = updatedPages,
+            metadata = document.metadata
+        )
+    }
+
+    /**
+     * spec v0.3 §4.2 — viewport 한정 fit 검출.
+     *
+     * [computeFitRange] 가 PermanentPage 전체 paragraphs 에 대해 fit 영역을 검출하는 반면,
+     * 본 helper 는 **시작점 `(startPara, startChar)` 부터** 단일 EphemeralPage viewport
+     * (height = `contentArea.height`) 안에 들어가는 char range 를 검출하여
+     * `(endPara, endChar)` 를 반환한다. 종료 상한 `(endPara, endChar)` 도 인자로 전달되어
+     * (`(remainingEndPara, remainingEndChar)` = `(paragraphs.size, 0)`) 그 이상으로는 진행
+     * 안 함.
+     *
+     * # 알고리즘
+     *
+     * ```
+     * 1. accumulatedHeight = 0
+     * 2. for paraIndex in startPara..endPara:
+     *      if paraIndex == endPara && endChar == 0 → break (상한 도달)
+     *      lineLayout = getOrComputeLineLayout(paragraphs[paraIndex], contentArea.width)
+     *      // paragraph 안 시작 line 검색 — paraIndex == startPara 이면 startChar 가 속한 line 부터
+     *      startLineIdx = if paraIndex == startPara
+     *          → lineLayout.findLineIndexForOffset(startChar) (startChar > 0 일 때) 또는 0
+     *        else 0
+     *      for lineIdx in startLineIdx until lineLayout.lines.size:
+     *          if accumulatedHeight + line.lineHeight > contentArea.height
+     *              → return (paraIndex, lineLayout.lines[lineIdx-1 또는 startLineIdx-1].endCharOffset)
+     *              (들어가는 마지막 line 의 endCharOffset, 또는 한 줄도 못 들어갔으면 startChar 그대로)
+     *          accumulatedHeight += line.lineHeight
+     *      // paragraph 통째 fit (또는 paragraph 안 startChar 이후 모든 line fit) → 다음 paragraph
+     * 3. 모든 paragraph 가 endPara 까지 fit → return (endPara, endChar) (상한 도달)
+     * ```
+     *
+     * # paragraph 안 시작 line 처리
+     *
+     * `paraIndex == startPara && startChar > 0` 인 경우, paragraph 의 첫 line 부터가 아니라
+     * `startChar` 가 속한 line 부터 viewport 에 분배. [LineInfo.endCharOffset] (DI3 — Stage 1
+     * 신규 필드) 으로 paragraph-안 char offset 직접 매핑.
+     *
+     * # ParagraphFormat.spaceBefore / spaceAfter
+     *
+     * 현재 ParagraphFormat 미보유 — spec §3.4 의 `paraHeightTotal = spaceBefore + totalHeight
+     * + spaceAfter` 는 `totalHeight` 만 사용 (추후 ParagraphFormat 확장 시 보강).
+     *
+     * @param paragraphs 부모 PermanentPage 의 `flow.paragraphs`
+     * @param startPara viewport 시작 paragraph index (inclusive)
+     * @param startChar viewport 시작 paragraph 안 char offset (inclusive)
+     * @param endPara viewport 상한 paragraph index (exclusive — `(endPara, endChar)` tuple 기준)
+     * @param endChar viewport 상한 paragraph 안 char offset (exclusive)
+     * @param contentArea 단일 EphemeralPage viewport 의 contentArea (height 가 분배 한도)
+     * @return `(viewportEndPara, viewportEndChar)` — viewport 안에 들어가는 마지막 char-level 위치
+     */
+    private fun computeFitRangeForViewport(
+        paragraphs: List<Paragraph>,
+        startPara: Int,
+        startChar: Int,
+        endPara: Int,
+        endChar: Int,
+        contentArea: RectEMU
+    ): Pair<Int, Int> {
+        val contentWidthEmu = contentArea.width
+        val contentHeight = contentArea.height
+        var accumulatedHeight = 0
+
+        var paraIndex = startPara
+        var charInParaCursor = startChar
+        while (paraIndex < paragraphs.size) {
+            // 상한 도달 검사 — (paraIndex, charInParaCursor) >= (endPara, endChar)
+            if (compareTuple(paraIndex, charInParaCursor, endPara, endChar) >= 0) {
+                return Pair(endPara, endChar)
+            }
+
+            val paragraph = paragraphs[paraIndex]
+            val lineLayout = getOrComputeLineLayout(paragraph, contentWidthEmu)
+            val lines = lineLayout.lines
+
+            if (lines.isEmpty()) {
+                // 빈 paragraph (Run 0 개 또는 빈 텍스트) — paragraph 자체 height 0 으로 간주
+                // 하고 다음 paragraph 진행. paragraph 경계는 (paraIndex + 1, 0).
+                paraIndex++
+                charInParaCursor = 0
+                continue
+            }
+
+            // paragraph 안 시작 line 검색
+            // paraIndex == startPara && charInParaCursor > 0 인 경우만 lookup 필요.
+            val startLineIdx = if (paraIndex == startPara && charInParaCursor > 0) {
+                // startChar 가 속한 line 의 index (해당 line 의 endCharOffset 이 startChar 보다 큰 첫 line)
+                lines.indexOfFirst { it.endCharOffset > charInParaCursor }
+                    .let { if (it < 0) lines.size - 1 else it }
+            } else {
+                0
+            }
+
+            // line 단위 분배 — startLineIdx 부터 시작
+            var lastFitLineIdx = -1
+            for (lineIdx in startLineIdx until lines.size) {
+                val line = lines[lineIdx]
+                if (accumulatedHeight + line.lineHeight > contentHeight) break
+                accumulatedHeight += line.lineHeight
+                lastFitLineIdx = lineIdx
+            }
+
+            if (lastFitLineIdx < 0) {
+                // 첫 line 조차 viewport 에 안 들어감 → 현재 위치 그대로 반환 (paragraph
+                // 자체가 시작도 못 한 상태). I-LE1 단조 증가는 호출자 ([autoCreateForPermanentPage])
+                // 가 검증 — 여기서는 invariant 위반 책임 없음, 단순히 진행 안 함을 표현.
+                return Pair(paraIndex, charInParaCursor)
+            }
+
+            // paragraph 안 마지막 fit line 의 endCharOffset = paragraph-안 char offset (exclusive)
+            val lastFitEndChar = lines[lastFitLineIdx].endCharOffset
+
+            // paragraph 통째 fit 판정 — startLineIdx 가 0 이면 paragraph 통째 fit 가능,
+            // 그 외에는 paragraph 안 부분 fit 만 가능.
+            val isWholeParagraphFit = (lastFitLineIdx == lines.size - 1)
+            if (isWholeParagraphFit) {
+                // 다음 paragraph 진행 — 상한 도달 검사
+                paraIndex++
+                charInParaCursor = 0
+                if (compareTuple(paraIndex, charInParaCursor, endPara, endChar) >= 0) {
+                    return Pair(endPara, endChar)
+                }
+                continue
+            } else {
+                // paragraph 안 부분 fit — 분할 위치 반환
+                // 단, 상한 (endPara, endChar) 을 초과하면 상한 으로 clamp
+                if (compareTuple(paraIndex, lastFitEndChar, endPara, endChar) > 0) {
+                    return Pair(endPara, endChar)
+                }
+                return Pair(paraIndex, lastFitEndChar)
+            }
+        }
+
+        // 모든 paragraphs 소진 — 상한 (endPara, endChar) 가 (paragraphs.size, 0) 인 경우 자연 도달
+        return Pair(paragraphs.size, 0)
+    }
+
+    /**
+     * 사전적 (lexicographic) tuple 비교 — `(aPara, aChar)` vs `(bPara, bChar)`.
+     *
+     * - 음수: `(aPara, aChar) < (bPara, bChar)`
+     * - 0: 동등
+     * - 양수: `(aPara, aChar) > (bPara, bChar)`
+     *
+     * Stage 3 Auto-Creation 의 cascading + I-LE1 검증 + viewport 상한 검사에서 사용.
+     */
+    private fun compareTuple(aPara: Int, aChar: Int, bPara: Int, bChar: Int): Int {
+        if (aPara != bPara) return aPara.compareTo(bPara)
+        return aChar.compareTo(bChar)
+    }
 
     // ===== Stage 4 영역 (책임 D — Reflow) =====
 
