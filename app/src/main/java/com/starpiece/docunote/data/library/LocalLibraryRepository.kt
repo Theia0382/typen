@@ -8,6 +8,7 @@ import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentMetadata
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.export.PdfExporter
@@ -70,6 +71,38 @@ import java.util.UUID
  * 단순 인덱스 갱신만 하면 자가 복구 시 displayName 손실 → .dnote manifest 도 재직렬화하여
  * 양쪽 SSoT 를 유지합니다 (DOCUNOTE-134).
  *
+ * # displayName SSoT 흐름 (DOCUNOTE-151 Stage 5 — D7 + D8)
+ *
+ * Stage 4 가 `DnoteDocumentSerializer.serialize` 의 2-arg overload (`displayName: String`)
+ * 를 폐기하면서, displayName SSoT 가 `Document.metadata.displayName` 으로 봉인되었습니다.
+ * 본 Repository 의 [createDocument] / [rename] 은 다음 1-arg 흐름을 따릅니다:
+ *
+ * 1. `Document.metadata` 를 `DocumentMetadata(displayName = name, modifiedAt = Instant.now())` 로 사전 갱신
+ *    - [Document] 가 `class` (data class 미사용, Domain Model v2 invariant 보호) 이므로
+ *      신규 [Document] 인스턴스 생성 (id / pages 보존, metadata 만 교체).
+ *    - [DocumentMetadata] 는 `data class` 이므로 `copy(displayName = ..., modifiedAt = ...)` 안전.
+ * 2. `documentRepository.saveDocument(updated, sourceUri)` 1-arg 호출
+ *    - `LocalDocumentRepository.saveDocument` 가 [com.starpiece.docunote.domain.document.validation.DocumentValidator] 검증 + atomic write 수행.
+ *    - serialize 내부에서 `document.metadata?.displayName` 을 자동 추출하여 `manifest.displayName` 영속화.
+ *
+ * 이 흐름은 [com.starpiece.docunote.application.manager.DocumentManager.saveToLibrary] 의 패턴과 일관 (DRY) — Editor 흐름과
+ * Library 흐름이 동일한 SSoT 동기화 규약을 따릅니다.
+ *
+ * # notifyDocumentSaved 명시 호출 (DOCUNOTE-151 Stage 5 — D8 옵션 B)
+ *
+ * 자동 감지 (Repository 가 save 후 자체적으로 LibraryIndex 갱신) 패턴이 아닌, 호출자가
+ * 명시적으로 [notifyDocumentSaved] 를 호출하는 패턴을 채택합니다 (D8 옵션 B). 본
+ * Repository 의 호출 위치 매트릭스:
+ *
+ * | 호출 위치 | 트리거 | 갱신 항목 |
+ * |---------|--------|----------|
+ * | [createDocument] (내부 자체 호출) | 빈 문서 첫 카드 인상 | 썸네일 비동기 생성 → 인덱스 thumbnailUri 갱신 |
+ * | [rename] (인덱스 즉시 갱신, 썸네일 미트리거) | rename 시점 | LibraryIndex.displayName / modifiedAt / fileSize 즉시 갱신 |
+ * | Editor 흐름 (`AutoSaveEffect` / `DocumentManager.saveToLibrary` 의 onSaved 콜백) | 자동/수동 저장 | 썸네일 비동기 재생성 → 인덱스 thumbnailUri / fileSize 갱신 |
+ *
+ * 이 매트릭스는 R3 (LibraryIndex 동기화 누락 → Library 그리드 stale 표시) 위험을 회복합니다 —
+ * Library 영역의 모든 mutation 경로에서 LibraryIndex 가 .dnote 와 동기화됩니다.
+ *
  * # 썸네일 통합 (DOCUNOTE-135)
  *
  * - `notifyDocumentSaved`: [applicationScope] 에서 백그라운드 썸네일 생성 + 인덱스 갱신
@@ -80,7 +113,10 @@ import java.util.UUID
  *
  * @property fileManager [LocalFileManager] (`getAbsolutePath` / `generateLibraryFileName` / `getDefaultDirectory` 보조 메서드 사용)
  * @property documentRepository 단일 문서 I/O 위임 (createDocument / loadDocument / deleteDocument)
- * @property dnoteSerializer .dnote ZIP 직렬화기 (displayName overload 호출용, DOCUNOTE-134)
+ * @property dnoteSerializer .dnote ZIP 직렬화기 (DOCUNOTE-134 → DOCUNOTE-151 Stage 5).
+ *   Stage 5 후 본 Repository 의 createDocument / rename 은 [documentRepository] 에 위임하여
+ *   직접 호출하지 않습니다 — 본 의존성은 향후 직접 직렬화 흐름 (자식 이슈 영역, 예: bulk import
+ *   등) 을 위해 유지되며 현 시점 직접 호출 site 0 건 (테스트 / DI 구성 영향 회피로 ctor 보존).
  * @property indexStore `library_index.json` 영속화 + 자가 복구 스토어
  * @property applicationScope init 비동기 로드 + 썸네일 백그라운드 생성용 scope (Koin SupervisorJob+Dispatchers.IO)
  * @property thumbnailGenerator [Document] → WEBP 비트맵 생성기 (DOCUNOTE-135)
@@ -173,12 +209,23 @@ class LocalLibraryRepository(
         val name = displayName
             ?: defaultFileNameGenerator.generateDefault(_items.value.map { it.displayName })
 
-        // 빈 Document 를 .dnote 로 직렬화 (manifest.displayName 포함)
+        // DOCUNOTE-151 Stage 5 (D7 + D8 옵션 B) — displayName SSoT 동기화:
+        // Stage 4 의 1-arg API 사용. 외부 인자 displayName 폐기 → metadata 사전 갱신 후
+        // documentRepository.saveDocument 위임 (DocumentValidator + atomic write 통합).
+        // Document 가 class (data class 미사용) 이므로 새 인스턴스 생성 (id / pages 보존).
+        val nowInstant = Instant.now()
         val emptyDocument = documentRepository.createDocument()
+        val documentToSave = Document(
+            id = emptyDocument.id,
+            pages = emptyDocument.pages,
+            metadata = DocumentMetadata(
+                displayName = name,
+                createdAt = nowInstant,
+                modifiedAt = nowInstant,
+            )
+        )
         try {
-            fileManager.writeAtomic(sourceUri) { os ->
-                dnoteSerializer.serialize(emptyDocument, os, displayName = name)
-            }
+            documentRepository.saveDocument(documentToSave, sourceUri)
         } catch (e: Exception) {
             // 부분 상태 방지 (T10 호환): 인덱스에 추가하지 않음
             Log.e(TAG, "Failed to save .dnote at $sourceUri", e)
@@ -208,7 +255,10 @@ class LocalLibraryRepository(
 
         // DOCUNOTE-135: 빈 문서 썸네일 백그라운드 생성 → 첫 카드 인상 보장
         // mutex.withLock 내부지만 launchThumbnailGeneration 자체는 즉시 반환 (launch 만 수행)
-        launchThumbnailGeneration(id, emptyDocument)
+        // DOCUNOTE-151 Stage 5 (D8 옵션 B): notifyDocumentSaved 의 핵심 책임 (썸네일 생성 +
+        //   인덱스 thumbnailUri 갱신) 을 createDocument 가 명시적으로 launch 합니다.
+        //   외부에서 별도로 notifyDocumentSaved 를 호출할 필요가 없습니다.
+        launchThumbnailGeneration(id, documentToSave)
 
         item
     }
@@ -255,11 +305,27 @@ class LocalLibraryRepository(
         val now = System.currentTimeMillis()
 
         // 1. .dnote 재직렬화 (manifest.displayName 갱신, DOCUNOTE-134)
+        // DOCUNOTE-151 Stage 5 (D7 + D8 옵션 B) — displayName SSoT 동기화:
+        //   Stage 4 의 1-arg API 사용. metadata 사전 갱신 후 documentRepository.saveDocument 위임.
+        //   DocumentMetadata 는 data class 이므로 copy() 안전, Document 는 class 이므로 신규 인스턴스.
         try {
-            val doc = documentRepository.loadDocument(item.sourceUri)
-            fileManager.writeAtomic(item.sourceUri) { os ->
-                dnoteSerializer.serialize(doc, os, displayName = newName)
-            }
+            val originalDoc = documentRepository.loadDocument(item.sourceUri)
+            val nowInstant = Instant.now()
+            val previousMetadata = originalDoc.metadata
+            val updatedMetadata = previousMetadata?.copy(
+                displayName = newName,
+                modifiedAt = nowInstant,
+            ) ?: DocumentMetadata(
+                displayName = newName,
+                createdAt = nowInstant,
+                modifiedAt = nowInstant,
+            )
+            val updatedDoc = Document(
+                id = originalDoc.id,
+                pages = originalDoc.pages,
+                metadata = updatedMetadata,
+            )
+            documentRepository.saveDocument(updatedDoc, item.sourceUri)
         } catch (e: Exception) {
             // .dnote 갱신 실패 시 인덱스 변경 없이 false 반환 (인덱스 ↔ manifest 일관성 유지)
             Log.e(TAG, "Failed to update .dnote manifest for rename: id=$itemId", e)
@@ -282,6 +348,38 @@ class LocalLibraryRepository(
         true
     }
 
+    /**
+     * Editor 흐름 (자동 / 수동 저장) 직후 호출되는 명시적 인덱스 갱신 진입점
+     * (DOCUNOTE-135 → DOCUNOTE-151 Stage 5 — D8 옵션 B).
+     *
+     * # D8 옵션 B — 명시 호출 패턴
+     *
+     * Stage 5 의 D8 결정에 따라 본 메서드는 호출자 (예: `AutoSaveEffect`,
+     * `DocumentManager.saveToLibrary` 의 `onSaved` 콜백) 가 명시적으로 호출하는 패턴을
+     * 채택합니다 (자동 감지 패턴 거부). DIP 보존 — `LocalDocumentRepository.saveDocument`
+     * 는 `LibraryRepository` 의존을 가지지 않으며, Library 영역 동기화 책임은 호출자
+     * (Application Layer) 에 위치합니다.
+     *
+     * # 동작
+     *
+     * 1. [ensureLoaded] 로 init 완료 보장 (mutex 외부 진입)
+     * 2. [_items] 에서 [itemId] 부재 시 no-op (race 방지 — 저장 도중 [delete] 된 항목)
+     * 3. [launchThumbnailGeneration] 으로 백그라운드 썸네일 재생성 + 인덱스 thumbnailUri /
+     *    fileSize / modifiedAt 갱신 (mutex 직렬화)
+     *
+     * # createDocument 와의 관계
+     *
+     * [createDocument] 는 본 메서드의 핵심 책임 (썸네일 launch) 을 자체적으로 수행합니다 —
+     * 빈 문서 첫 카드 인상 보장 + 외부 caller 가 createDocument 직후 별도로 본 메서드를
+     * 호출할 필요가 없도록 함. 따라서 본 메서드는 Editor 흐름 (이미 존재하는 항목의 갱신)
+     * 전용 진입점입니다.
+     *
+     * # R3 (Medium) 회복
+     *
+     * 본 메서드의 명시 호출 흐름이 R3 (LibraryIndex 동기화 누락 → Library 그리드 stale
+     * 표시) 위험을 회복합니다. Editor 가 .dnote 를 갱신한 직후 호출하면 LibraryIndex 가
+     * 다음 [observeAll] emit 에 자연 반영됩니다.
+     */
     override suspend fun notifyDocumentSaved(itemId: String, document: Document) {
         // DOCUNOTE-135: ensureLoaded 로 init 완료 보장 후 백그라운드 launch
         ensureLoaded()

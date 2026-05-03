@@ -3,6 +3,7 @@ package com.starpiece.docunote.testing
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.DocumentMetadata
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.Paragraph
@@ -189,13 +190,29 @@ object DnoteFixtureFactory {
     /**
      * [Document] 를 직렬화하여 byte 배열로 반환합니다.
      *
-     * `DnoteDocumentSerializer.serialize(document, out, displayName)` 호출은 v1 시그니처
-     * 그대로 유지 (D1) — 본 helper 는 시그니처 layer 만 v2 로 갱신하고, production
-     * serializer 의 v2 호환은 자식 이슈 (144-B) 가 흡수합니다.
+     * # DOCUNOTE-151 Stage 4 (D7 — displayName SSoT 동기화)
+     *
+     * 2-arg `serialize(doc, out, displayName)` 오버로드가 폐기되어 (Stage 4) ,
+     * displayName 은 [Document.metadata]?.[DocumentMetadata.displayName] 에 사전 반영한 뒤
+     * 1-arg `serialize(doc, out)` 을 호출합니다. manifest.displayName 은 serializer 가
+     * 자동으로 metadata 에서 추출하여 영속화합니다 (직렬화 사본).
      */
     private fun serialize(document: Document, displayName: String): ByteArray {
+        // displayName SSoT — Document.metadata.displayName 에 반영한 뒤 1-arg serialize 호출.
+        val previousMetadata = document.metadata
+        val withDisplayName = if (previousMetadata?.displayName == displayName) {
+            document
+        } else {
+            val updatedMetadata = previousMetadata?.copy(displayName = displayName)
+                ?: DocumentMetadata(displayName = displayName)
+            Document(
+                id = document.id,
+                pages = document.pages,
+                metadata = updatedMetadata
+            )
+        }
         val out = ByteArrayOutputStream()
-        serializer.serialize(document, out, displayName = displayName)
+        serializer.serialize(withDisplayName, out)
         return out.toByteArray()
     }
 

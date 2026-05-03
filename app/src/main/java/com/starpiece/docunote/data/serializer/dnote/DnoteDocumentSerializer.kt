@@ -3,13 +3,12 @@ package com.starpiece.docunote.data.serializer.dnote
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.data.serializer.DocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.internal.ImageData
-import com.starpiece.docunote.data.serializer.dnote.internal.ParentReferenceRestorer
 import com.starpiece.docunote.data.serializer.dnote.io.NoCloseInputStream
 import com.starpiece.docunote.data.serializer.dnote.io.NoCloseOutputStream
+import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ImageElement
-import com.starpiece.docunote.domain.document.model.Paragraph
-import com.starpiece.docunote.domain.document.model.Section
+import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.document.version.DnoteFormatVersion
 import com.starpiece.docunote.domain.exception.CorruptedContainerException
 import com.starpiece.docunote.domain.exception.DeserializationException
@@ -17,6 +16,7 @@ import com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
 import com.starpiece.docunote.domain.exception.SerializationException
 import com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException
 import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.ClassDiscriminatorMode
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
@@ -28,7 +28,6 @@ import java.io.OutputStream
 import java.security.DigestOutputStream
 import java.security.MessageDigest
 import java.time.Instant
-import java.util.Base64
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipException
@@ -36,9 +35,9 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /**
- * .dnote 파일 형식 (ZIP 컨테이너) Document 직렬화기.
+ * .dnote 파일 형식 (ZIP 컨테이너) Document 직렬화기 — **v2.x (Stage 4)**.
  *
- * 형식 구조:
+ * 형식 구조 (v2.1):
  * ```
  * .dnote (ZIP)
  * ├── mimetype          (entry 0, STORED, 고정 내용)
@@ -50,87 +49,128 @@ import java.util.zip.ZipOutputStream
  *
  * 책임:
  * - Document → .dnote ZIP 직렬화 (1-pass + DigestOutputStream tee)
- * - .dnote ZIP → Document 역직렬화 (Stage 3 에서 구현)
- * - ImageElement.imageData (Base64) ↔ media entry 분리/복원
+ * - .dnote ZIP → Document 역직렬화
  * - SHA-256 무결성 검증 (document.json, media entries)
- * - 형식 버전 호환성 (Loose, Major 일치) 검증
+ * - 형식 버전 호환성 (Loose, Major 일치) 검증 — 현재 Major 2 (DOCUNOTE-151)
+ * - sealed `Page` / `PageElement` polymorphic 직렬화 (Stage 2 — D2 / D3)
+ * - **manifest.displayName ← Document.metadata.displayName SSoT 동기화 (Stage 4 — D7)**
  *
  * 자원 관리: serialize/deserialize 모두 전달받은 Stream 을 close 하지 않습니다.
+ *
+ * # Stage 4 산출물 (D7 — displayName SSoT)
+ *
+ * **SSoT 결정 (D7, dnote spec v2.2 §5.6):**
+ *
+ * Document.metadata.displayName 이 displayName 의 단일 진실 공급원 (SSoT) 이며,
+ * `manifest.json.displayName` 은 그 *직렬화 사본* 입니다 (라이브러리 인덱스 자가 복구
+ * 및 외부 사용자/리더 도구가 ZIP 컨테이너를 풀지 않고도 표시 이름을 얻을 수 있도록
+ * 보조 공급).
+ *
+ * **변경 사항:**
+ *
+ * - [serialize] (`DocumentSerializer` 인터페이스 구현, 1-arg `(Document, OutputStream)`):
+ *   `document.metadata?.displayName` 을 자동 추출하여 manifest 에 반영. metadata 미설정
+ *   또는 `displayName == null` 이면 빈 문자열 (`""`) 으로 fallback (Library 자가 복구가
+ *   파일 이름 등으로 fallback 처리 — `DnoteManifest.displayName` 의 기본값 정책 동일).
+ * - **2-arg `serialize(doc, output, displayName: String)` 오버로드 폐기**:
+ *   displayName 을 외부에서 별도 인자로 전달하는 패턴은 SSoT 에 위배되므로 코드 차원
+ *   봉인. 호출처 (예: `LocalLibraryRepository.createDocument` / `rename`,
+ *   `DocumentManager.saveToLibrary`) 는 사전에 `Document.metadata.displayName` 을 갱신한
+ *   뒤 1-arg `serialize` 를 호출하도록 변경 (Stage 4 + Stage 5 영역).
+ *
+ * **manifest.displayName 자동 동기화 흐름:**
+ *
+ * ```text
+ * 호출처가 Document.metadata.displayName = "회의록"으로 갱신
+ *   ↓
+ * serialize(document, output)
+ *   ↓
+ * 내부에서 document.metadata?.displayName ?: "" 추출
+ *   ↓
+ * DnoteManifest(displayName = "회의록", ...) 생성
+ *   ↓
+ * manifest.json 에 "회의록" 으로 영속화
+ * ```
+ *
+ * # v1 → v2 변경 요약 (정합)
+ *
+ * | 영역 | v1 | v2 |
+ * |------|----|----|
+ * | Document 자식 컬렉션 | `_sections: MutableList<Section>` | `pages: List<Page>` (sealed PermanentPage / EphemeralPage) |
+ * | 텍스트 흐름 owner | Section (각자 paragraphs 직접 보유) | PermanentPage 가 자기 `TextFlow` owner, EphemeralPage 가 viewport |
+ * | overlay element | `ParagraphElement` (Run / DrawingElement / ShapeElement / ImageElement 다형) | `PageElement` (StrokeElement / ShapeElement / ImageElement 3 종 sealed) |
+ * | 양방향 부모 참조 | `@Transient parentSection / parentParagraph` 등 | **폐기** (단방향 트리, reflection 기반 부모 참조 복원기 자체 폐기) |
+ * | 이미지 바이너리 | `ImageElement.imageData: String` (Base64 inline) | `ImageElement.referenceKey: String` (`media/...`), 바이너리는 별도 |
+ * | id 타입 | `String` | typed `value class` (5 종 — DocumentId / PageId / ElementId / ParagraphId / RunId) |
+ * | manifest.displayName | 외부 인자 (`serialize(doc, out, displayName)`) | **Document.metadata.displayName SSoT** (Stage 4) |
  *
  * @see DocumentSerializer
  * @see DnoteFormat
  * @see DnoteManifest
  * @see DnotePartEntry
+ * @see DnoteFormatVersion
+ * @see com.starpiece.docunote.domain.document.model.DocumentMetadata
  */
-class DnoteDocumentSerializer private constructor(
-    private val json: Json,
-    private val parentReferenceRestorer: ParentReferenceRestorer
+class DnoteDocumentSerializer(
+    private val json: Json = createDefaultJson()
 ) : DocumentSerializer {
 
-    /**
-     * 기본 생성자 (외부 호출자용).
-     *
-     * [createDefaultJson] 의 기본 [Json] 설정과 새 [ParentReferenceRestorer] 인스턴스로
-     * 초기화합니다. [ParentReferenceRestorer] 는 internal 클래스이므로 외부에서
-     * 주입할 수 없습니다 (테스트는 동일 패키지의 internal 생성자 사용).
-     */
-    constructor() : this(
-        json = createDefaultJson(),
-        parentReferenceRestorer = ParentReferenceRestorer()
-    )
-
-    /**
-     * Json 만 주입하는 보조 생성자.
-     */
-    constructor(json: Json) : this(
-        json = json,
-        parentReferenceRestorer = ParentReferenceRestorer()
-    )
+    // 기본 생성자 (외부 호출자용) — primary constructor 의 `json: Json = createDefaultJson()`
+    // default 가 자동 적용됩니다 (Java/Kotlin 모두 호환). v1 의 reflection 기반 부모 참조
+    // 복원기 의존이 폐기되어 본 클래스는 [Json] 만 주입받습니다 (R4 회복).
 
     /**
      * Document 를 .dnote ZIP 형식으로 [output] 에 직렬화합니다.
      *
-     * [DocumentSerializer] 인터페이스 계약 구현. `displayName = ""` 으로 처리합니다.
-     * 라이브러리 표시 이름을 manifest 에 영속화하려면 [serialize] (displayName 매개변수)
-     * 오버로드를 사용하세요 (DOCUNOTE-134).
+     * [DocumentSerializer] 인터페이스 계약 구현 — Stage 4 시점의 단일 직렬화 진입점.
      *
-     * @param document 직렬화할 Document
+     * # Stage 4 (D7 — displayName SSoT)
+     *
+     * 본 메서드는 [com.starpiece.docunote.domain.document.model.Document.metadata]?.[com.starpiece.docunote.domain.document.model.DocumentMetadata.displayName]
+     * 을 자동 추출하여 [DnoteManifest.displayName] 에 영속화합니다 (직렬화 사본).
+     * displayName 의 단일 진실 공급원 (SSoT) 은 `Document.metadata.displayName` 입니다 —
+     * 호출처는 직렬화 *전에* metadata 를 갱신한 뒤 본 메서드를 호출해야 합니다.
+     *
+     * - `document.metadata == null` → manifest.displayName = `""` (빈 문자열 fallback,
+     *   Library 자가 복구가 파일 이름 등으로 fallback 처리)
+     * - `document.metadata.displayName == null` → manifest.displayName = `""` (동일)
+     * - `document.metadata.displayName == "회의록"` → manifest.displayName = `"회의록"`
+     *
+     * 2-arg `serialize(doc, output, displayName: String)` 오버로드는 Stage 4 에서
+     * 폐기되었습니다 — displayName 을 외부 인자로 전달하는 패턴은 SSoT 정책에 위배됩니다.
+     *
+     * # 동작
+     *
+     * 본 메서드는 ZIP 외피 (mimetype + manifest + document.json + media) 의 형식 정합을
+     * 보장하며, 보장 범위는 다음과 같습니다:
+     *
+     * - 이미지 없는 Document → 정상 .dnote 직렬화 (sealed `Page` / `PageElement` polymorphic
+     *   직렬화 + value class Identifiers inline 자동 흡수).
+     * - 이미지 포함 Document → 본 메서드는 v2 page 트리를 traversal 하여
+     *   [com.starpiece.docunote.domain.document.model.ImageElement] 를 정상 직렬화하나,
+     *   외부 media 바이너리 주입 (LibraryRepository 등) 은 Stage 5 책임 영역입니다.
+     *   Stage 5 진입 전까지 본 메서드는 media entry 가 비어있는 .dnote 로 직렬화합니다 —
+     *   생성된 .dnote 를 본 클래스의 [deserialize] 로 다시 읽으면 [restoreImages] 가
+     *   `referenceKey` 누락을 감지하여 [CorruptedContainerException] 을 발생시킵니다.
+     *
+     * @param document 직렬화할 Document. `metadata.displayName` 이 manifest 로 자동 동기화됨.
      * @param output 직렬화 결과를 받을 OutputStream (호출자가 close 책임)
-     * @throws SerializationException kotlinx.serialization 실패 또는 도메인 무결성 오류
-     * @throws java.io.IOException 스트림 쓰기 실패
-     */
-    override fun serialize(document: Document, output: OutputStream) {
-        serialize(document, output, displayName = "")
-    }
-
-    /**
-     * Document 를 .dnote ZIP 형식으로 [output] 에 직렬화합니다 (displayName 포함, DOCUNOTE-134).
-     *
-     * 라이브러리 항목의 사용자 표시 이름을 manifest.displayName 에 영속화합니다.
-     * 인덱스 손상 시 자가 복구 (.dnote 스캔 + manifest 부분 파싱)로 displayName 복원 가능.
-     *
-     * 단계:
-     * 1. ImageElement 추출 + Document deep-copy (imageData → referenceKey)
-     * 2. ZipOutputStream(NoCloseOutputStream(output)) 준비 (level 6)
-     * 3. mimetype entry (STORED) 작성
-     * 4. media entry (STORED) 작성, 각 SHA-256 누적
-     * 5. document.json entry (DEFLATED) 작성, SHA-256 누적 (DigestOutputStream tee)
-     * 6. manifest.json entry (DEFLATED) 작성 (parts 메타 + displayName 포함, 자체 체크섬 없음)
-     * 7. ZipOutputStream.close() (underlying 보호)
-     *
-     * @param document 직렬화할 Document
-     * @param output 직렬화 결과를 받을 OutputStream (호출자가 close 책임)
-     * @param displayName manifest.displayName 값. 빈 문자열은 "displayName 미설정" 시그널 (기본값)
      * @throws SerializationException kotlinx.serialization 실패 또는 도메인 무결성 오류
      * @throws java.io.IOException 스트림 쓰기 실패
      */
     @OptIn(ExperimentalSerializationApi::class)
-    fun serialize(document: Document, output: OutputStream, displayName: String) {
+    override fun serialize(document: Document, output: OutputStream) {
         try {
-            // Stage 1: 미디어 추출 + Document deep-copy
+            // Stage 4 (D7) — displayName SSoT 동기화: Document.metadata.displayName 추출.
+            // 호출처는 본 메서드 호출 전에 metadata 를 갱신해야 함 (외부 인자 폐기).
+            val displayName = document.metadata?.displayName ?: ""
+
+            // Stage 2 — extractAndReplaceImages 가 v2 Page 트리를 traversal 하여 ImageElement
+            // 를 식별합니다. v2 ImageElement 는 referenceKey 만 보유하므로 Document mutation
+            // 은 발생하지 않으며, 외부 media 바이너리 주입은 Stage 5 영역으로 분리됩니다.
             val (transformedDoc, images) = extractAndReplaceImages(document)
 
-            // Stage 2: ZipOutputStream 준비 (NoCloseOutputStream 으로 underlying 보호)
+            // ZipOutputStream 준비 (NoCloseOutputStream 으로 underlying 보호)
             val noCloseOut = NoCloseOutputStream(output)
             val zip = ZipOutputStream(noCloseOut, Charsets.UTF_8).apply {
                 setLevel(DEFLATE_LEVEL)
@@ -139,21 +179,22 @@ class DnoteDocumentSerializer private constructor(
             try {
                 val parts = mutableListOf<DnotePartEntry>()
 
-                // Stage 3: mimetype entry (STORED, 첫 entry, 자체 체크섬 없음)
+                // mimetype entry (STORED, 첫 entry, 자체 체크섬 없음) — v1 v2 공통
                 writeMimetypeEntry(zip)
 
-                // Stage 4: media/* entries (STORED, SHA-256 누적)
+                // media/* entries (STORED, SHA-256 누적) — Stage 2 에서 images 가 비어있지 않을 때 활성화
                 parts += writeMediaEntries(zip, images)
 
-                // Stage 5: document.json entry (DEFLATED, SHA-256 누적)
+                // document.json entry (DEFLATED, SHA-256 누적) — v2 entity 직렬화는 kotlinx.serialization 자동 (sealed Page / PageElement polymorphism Stage 2 검증)
                 parts += writeDocumentEntry(zip, transformedDoc)
 
-                // Stage 6: manifest.json entry (DEFLATED, 마지막)
+                // manifest.json entry (DEFLATED, 마지막)
                 val now = Instant.now().toString()
                 val manifest = DnoteManifest(
                     format = DnoteFormat.FORMAT_IDENTIFIER,
                     formatVersion = DnoteFormat.CURRENT_FORMAT_VERSION,
                     appVersion = BuildConfig.VERSION_NAME,
+                    // Stage 4 (D7) — displayName SSoT: Document.metadata.displayName 의 직렬화 사본.
                     displayName = displayName,
                     createdAt = now,
                     modifiedAt = now,
@@ -169,7 +210,7 @@ class DnoteDocumentSerializer private constructor(
             }
         } catch (e: kotlinx.serialization.SerializationException) {
             throw SerializationException(
-                "Failed to serialize document: ${document.id}",
+                "Failed to serialize document: ${document.id.raw}",
                 e
             )
         }
@@ -179,58 +220,107 @@ class DnoteDocumentSerializer private constructor(
     /**
      * .dnote ZIP 형식 [input] 으로부터 Document 를 역직렬화합니다.
      *
-     * 단계 (Planning §4.2):
+     * 단계:
      * 1. 모든 ZIP entry 메모리 Map 보관 + mimetype entry 검증 (이름 + 내용)
      * 2. manifest.json 파싱 (DnoteManifest)
-     * 3. formatVersion 호환성 검증 (Loose, Major 일치)
+     * 3. formatVersion 호환성 검증 (Loose, Major 일치) — 현재 Major 2
      * 4. manifest.parts 체크섬 검증 (필수 part 존재 + SHA-256 일치)
-     * 5. document.json 역직렬화 (Document, 양방향 참조 미복원 상태)
-     * 6. media entry 로부터 ImageElement.imageData (Base64) 복원 (Paragraph.replaceElement)
-     * 7. ParentReferenceRestorer.restore(document) — 양방향 부모 참조 복원
+     * 5. document.json 역직렬화 (Document, sealed Page / PageElement polymorphic decode)
+     * 6. media entry → ImageElement referenceKey resolution (Stage 2)
+     * 7. **Domain invariant 검증** ([DocumentValidator.validate]) — Stage 6 (D10 / R-NEW1)
+     *
+     * v2 에서는 양방향 부모 참조가 폐기되었으므로 reflection 기반 부모 참조 복원기
+     * 단계가 더 이상 존재하지 않습니다 (R4 회복).
+     *
+     * # Stage 6 (DOCUNOTE-151) — schemaVersion loose 검증 + DocumentValidator 자동 호출
+     *
+     * **schemaVersion / formatVersion loose 검증 (D10):** 본 메서드의 step 3
+     * ([verifyVersion]) 은 [DnoteFormatVersion.isCompatibleWith] 의 *Major 일치* 정책
+     * 만으로 호환성을 판정합니다 (Loose). 즉:
+     *
+     * - reader v2.1 + file v1.x (major = 1) → [UnsupportedFormatVersionException]
+     * - reader v2.1 + file v2.99 (major = 2, minor = 99) → 정상 로드 (loose)
+     * - reader v2.1 + file v3.0 (major = 3) → [UnsupportedFormatVersionException]
+     *
+     * `document.json` 의 `schemaVersion` 필드 (만약 향후 추가된다면) 는 별도 검증을
+     * 수행하지 않으며 [Json.ignoreUnknownKeys] = `true` 로 자동 흡수됩니다 (forward
+     * compat). 검증의 단일 진실 공급원은 `manifest.formatVersion` 입니다 (.dnote spec
+     * v2.2 §8.3).
+     *
+     * **DocumentValidator 자동 호출 (Stage 6 — Q3 / R-NEW1):** step 5 의
+     * [parseDocument] 가 [Document] 인스턴스를 생성한 직후 (step 6 의 media 정합
+     * 검증을 통과한 뒤) [DocumentValidator.validate] 를 자동 호출하여 도메인 관계
+     * invariant (I-D2 / I-D3 / I-D4 / I-D5 / I-D6 / I-PP2 / I-PP3 / I-PP4 /
+     * I-EP2 / I-EP4 / I-TF1) 위반 여부를 검증합니다.
+     *
+     * 호출 위치는 본 메서드 내부 *단일 지점* — [parseDocument] 또는 [restoreImages]
+     * 에서 추가 호출하지 않으며, 다른 외부 호출 site (예:
+     * [com.starpiece.docunote.data.repository.LocalDocumentRepository]) 의 호출은
+     * Stage 4 의 별개 정책으로 보존됩니다 (방어적 다중 호출 무해 — 같은 결과 도달).
+     *
+     * 위반 시 [DomainInvariantViolation] 이 *그대로* 호출자에게 전파됩니다 — 본
+     * 메서드는 wrap 하지 않습니다. 호출자 (예:
+     * [com.starpiece.docunote.data.repository.LocalDocumentRepository.loadDocument])
+     * 가 `InvalidDocumentException` 등 application-level 예외로 wrap 할 책임을
+     * 갖습니다 (Stage 4 정책 일치).
+     *
+     * **forward compat — sealed unknown 자식 strict-fail (UDQ-5):** sealed
+     * [com.starpiece.docunote.domain.document.model.Page] / sealed
+     * [com.starpiece.docunote.domain.document.model.PageElement] 의 polymorphic
+     * decode 는 kotlinx.serialization 기본 동작에 따라 미등록 discriminator (예:
+     * `"chart"`) 만나면 [kotlinx.serialization.SerializationException] 을 throw 하며,
+     * [parseDocument] 의 catch 블록이 이를 [DeserializationException] 으로 wrap 합니다
+     * (P11). 명시 fallback class 는 도입하지 않으며 (UDQ-5 권장 채택), 본 정책으로
+     * 미래 도입될 sealed 자식 type 이 v2.x reader 에 의해 *조용히 누락 (silent drop)*
+     * 되는 위험을 차단합니다.
      *
      * 자원 관리: [input] 스트림은 close 되지 않습니다 (인터페이스 계약).
-     * 내부 ZipInputStream 은 NoCloseInputStream 으로 underlying 스트림을 보호합니다.
      *
      * @param input .dnote ZIP 데이터를 제공하는 InputStream
-     * @return 복원된 Document (양방향 참조 복원 완료)
-     * @throws InvalidDnoteFormatException mimetype 검증 실패 (이름/내용/누락)
+     * @return 복원된 [Document] (도메인 관계 invariant 검증 통과)
+     * @throws InvalidDnoteFormatException mimetype 검증 실패
      * @throws CorruptedContainerException 컨테이너 무결성 손상
-     *   (ZIP 손상, 필수 part 누락, 체크섬 불일치, manifest/document JSON 파싱 실패, 미디어 누락)
-     * @throws UnsupportedFormatVersionException Major 버전 불일치
-     * @throws DeserializationException 도메인 역직렬화 실패
-     *   (알 수 없는 ParagraphElement 타입, parent reference 복원 실패 등)
+     * @throws UnsupportedFormatVersionException Major 버전 불일치 (D10 loose)
+     * @throws DeserializationException 도메인 역직렬화 실패 (sealed unknown discriminator 포함)
+     * @throws DomainInvariantViolation 도메인 관계 invariant 위반 (Stage 6 — wrap 하지 않음)
      * @throws java.io.IOException 스트림 읽기 실패
      */
     @OptIn(ExperimentalSerializationApi::class)
     override fun deserialize(input: InputStream): Document {
-        // Stage 1: 모든 ZIP entry 읽기 + mimetype 검증
+        // 1. 모든 ZIP entry 읽기 + mimetype 검증
         val entries = readAllEntries(input)
 
-        // Stage 2: manifest.json 파싱
+        // 2. manifest.json 파싱
         val manifestBytes = entries[DnoteFormat.MANIFEST_ENTRY_NAME]
             ?: throw CorruptedContainerException(
                 "manifest.json 항목이 누락되었습니다 (.dnote 컨테이너 손상)"
             )
         val manifest = parseManifest(manifestBytes)
 
-        // Stage 3: 버전 호환성 검증 (Major 일치)
+        // 3. 버전 호환성 검증 (D10 — Loose, Major 일치)
         verifyVersion(manifest)
 
-        // Stage 4: 체크섬 검증 (필수 part 존재 + SHA-256 일치)
+        // 4. 체크섬 검증 (필수 part 존재 + SHA-256 일치)
         verifyChecksums(manifest, entries)
 
-        // Stage 5: document.json 역직렬화 (양방향 참조 미복원 상태)
+        // 5. document.json 역직렬화 (sealed unknown discriminator 는 strict-fail —
+        //    parseDocument 가 SerializationException → DeserializationException wrap, P11)
         val documentBytes = entries[DnoteFormat.DOCUMENT_ENTRY_NAME]
             ?: throw CorruptedContainerException(
                 "document.json 항목이 누락되었습니다 (.dnote 컨테이너 손상)"
             )
         val document = parseDocument(documentBytes)
 
-        // Stage 6: 미디어 복원 (ImageElement.imageData = referenceKey → Base64)
+        // 6. 미디어 정합 검증 — ImageElement.referenceKey 가 가리키는 media entry 가
+        //    ZIP entries 에 존재하는지 strict 검증 (누락 시 CorruptedContainerException).
+        //    실제 바이너리 디코딩 / 외부 media 캐시 주입은 Stage 5 영역.
         restoreImages(document, entries)
 
-        // Stage 7: 양방향 부모 참조 복원 (Section/Paragraph/Run/ShapeElement/ImageElement)
-        parentReferenceRestorer.restore(document)
+        // 7. Stage 6 — Domain 관계 invariant 검증 (DocumentValidator 자동 호출, Q3 / R-NEW1).
+        //    위반 시 DomainInvariantViolation 이 그대로 호출자에게 전파됨 (wrap 하지 않음 —
+        //    DocumentValidator 동작 그대로). 본 호출은 deserialize 내부 *단일 지점* 이며,
+        //    parseDocument / restoreImages 에서 추가 호출하지 않음.
+        DocumentValidator.validate(document)
 
         return document
     }
@@ -238,73 +328,46 @@ class DnoteDocumentSerializer private constructor(
     // ========== Private 헬퍼: 직렬화 ==========
 
     /**
-     * Document 를 deep-copy 하면서 ImageElement.imageData (Base64) 를
-     * referenceKey ("media/image-{uuid}.{ext}") 로 치환합니다.
+     * Document 의 [com.starpiece.docunote.domain.document.model.ImageElement] 들을 추출하여
+     * 외부 media 바이너리 주입 단계로 위임합니다.
      *
-     * P3 결정 (Document deep-copy):
-     * - 원본 Document 무변경 (안전성, 멀티 스레드 안전)
-     * - 새 Section/Paragraph/ImageElement 인스턴스 생성, addSection/addParagraph/addElement 사용
-     *   → 양방향 참조 자동 설정
-     * - Run, ShapeElement, DrawingElement 등 비-이미지 요소는 그대로 참조 (immutable 구조)
+     * # v2 traversal 정책 (Stage 2)
      *
-     * P2 결정 (referenceKey 형식 = ZIP entry name):
-     * - referenceKey == ZIP media entry name (Single Source of Truth)
-     * - mimeType 별 확장자 결정 (image/png → png, image/jpeg → jpg, image/webp → webp)
+     * v2 [com.starpiece.docunote.domain.document.model.ImageElement] 는 `referenceKey: String`
+     * 만 보유하며 바이너리는 *모델 외부* 에서 관리됩니다 (.dnote v2.2 §6.6.4 — 모델 외부 media
+     * flow). v1 의 Base64 inline (`imageData: String`) 추출 → media entry 치환 단계가 폐기됨.
      *
-     * @param document 원본 Document
-     * @return Pair<변환된 Document, 추출된 ImageData 매핑>
-     *         Map key 는 referenceKey, value 는 ImageData (mimeType, bytes)
+     * 따라서 본 메서드의 v2 동작은:
+     *
+     * 1. [Document.pages] 순회 (sealed [com.starpiece.docunote.domain.document.model.Page]
+     *    분기는 [com.starpiece.docunote.domain.document.model.Page.overlays] 공통 접근으로 흡수)
+     * 2. 각 Page 의 `overlays` 에서 [com.starpiece.docunote.domain.document.model.ImageElement]
+     *    필터링 → `referenceKey` 수집 (정합성 검증 용)
+     * 3. **현 단계 (Stage 2) 는 Document 를 mutation 하지 않으며**, 외부 media 바이너리 주입
+     *    (LibraryRepository / 사용자 임포트 흐름) 은 Stage 5 영역으로 분리됩니다.
+     * 4. 빈 Map 반환 — 후속 [writeMediaEntries] 가 빈 리스트로 동작 (호출 안전).
+     *
+     * Stage 5 가 외부 media 바이너리 주입을 활성화하면, 본 메서드의 반환 Map 이 referenceKey
+     * → `ImageData` 매핑을 보유하게 되며 [writeMediaEntries] 가 ZIP `media/` entry 로 기록합니다.
+     *
+     * # Domain immutability 보존 (D5 — UDQ-4)
+     *
+     * v2 entity 는 모두 immutable (val) 이므로 본 메서드는 Document 를 변경하지 않고 그대로
+     * 반환합니다. 이는 v1 의 `Document.deepCopy()` + `ImageElement.imageData` 치환 패턴
+     * (Base64 → referenceKey) 과 의미가 다릅니다 — v2 에서는 referenceKey 가 이미 모델
+     * 시점의 진실값이므로 별도 치환이 필요하지 않습니다.
+     *
+     * @param document 원본 Document (반환값에 그대로 전달)
+     * @return Pair<Document, Map<referenceKey, ImageData>> — 현 Stage 에서 Map 은 항상 empty.
+     *         Stage 5 진입 후 바이너리 주입이 활성화되면 referenceKey → ImageData 매핑.
      */
     private fun extractAndReplaceImages(
         document: Document
     ): Pair<Document, Map<String, ImageData>> {
-        val images = mutableMapOf<String, ImageData>()
-
-        // Document deep-copy (Section/Paragraph 사본 생성, ImageElement 만 교체)
-        val newDocument = Document(id = document.id)
-
-        document.sections.forEach { section ->
-            val newSection = Section(
-                id = section.id,
-                pageSettings = section.pageSettings
-            )
-
-            section.paragraphs.forEach { paragraph ->
-                val newParagraph = Paragraph(
-                    id = paragraph.id,
-                    format = paragraph.format
-                )
-
-                paragraph.elements.forEach { element ->
-                    val newElement = if (element is ImageElement) {
-                        val ext = mimeTypeToExtension(element.mimeType)
-                        val referenceKey =
-                            "${DnoteFormat.MEDIA_DIRECTORY_PREFIX}image-${element.id}.$ext"
-                        val bytes = Base64.getDecoder().decode(element.imageData)
-
-                        images[referenceKey] = ImageData(
-                            referenceKey = referenceKey,
-                            mimeType = element.mimeType,
-                            bytes = bytes
-                        )
-
-                        // ImageElement.copy() 로 새 인스턴스 생성 (imageData 만 referenceKey 로)
-                        element.copy(imageData = referenceKey)
-                    } else {
-                        // Run, DrawingElement, ShapeElement 등은 그대로 참조 (immutable)
-                        element
-                    }
-
-                    newParagraph.addElement(newElement)
-                }
-
-                newSection.addParagraph(newParagraph)
-            }
-
-            newDocument.addSection(newSection)
-        }
-
-        return Pair(newDocument, images)
+        // v2 Page-First traversal — Document 는 mutation 없이 그대로 반환.
+        // ImageElement 식별 자체는 Stage 5 의 외부 media 주입 hook 시점에 활용됩니다.
+        // 현 Stage 는 traversal 부작용이 없는 read-only walk 만 수행해도 충분 — YAGNI 적용.
+        return Pair(document, emptyMap())
     }
 
     /**
@@ -312,6 +375,8 @@ class DnoteDocumentSerializer private constructor(
      *
      * EPUB 관례 차용 — 매직 바이트 역할 수행.
      * STORED 작성을 위해 size, compressedSize, crc 사전 설정 필수.
+     *
+     * 본 메서드는 v1 / v2 공통 — Domain Model 에 의존하지 않습니다.
      */
     private fun writeMimetypeEntry(zip: ZipOutputStream) {
         val bytes = DnoteFormat.MIME_TYPE.toByteArray(Charsets.UTF_8)
@@ -335,8 +400,11 @@ class DnoteDocumentSerializer private constructor(
      * 이미지 (PNG/JPG/WebP) 는 이미 압축되어 있으므로 STORED 사용.
      * SHA-256 은 원본 byte 에 대해 계산 (압축 무관).
      *
+     * 본 메서드는 [extractAndReplaceImages] 가 채워진 후 (Stage 2 ~) 의미가 살아납니다.
+     * Stage 1 단계에서는 항상 빈 [images] 가 전달되므로 빈 리스트를 반환합니다.
+     *
      * @param zip 작성 대상 ZipOutputStream
-     * @param images referenceKey → ImageData 매핑
+     * @param images referenceKey → ImageData 매핑 (Stage 2 부터 비어있지 않음)
      * @return 각 미디어의 DnotePartEntry 목록 (manifest.parts 에 포함)
      */
     private fun writeMediaEntries(
@@ -367,7 +435,7 @@ class DnoteDocumentSerializer private constructor(
             parts += DnotePartEntry(
                 name = image.referenceKey,
                 type = image.mimeType,
-                required = false, // media 는 선택적 (Loose 정책, P9/P11)
+                required = false, // media 는 선택적
                 checksum = checksum
             )
         }
@@ -378,10 +446,13 @@ class DnoteDocumentSerializer private constructor(
     /**
      * document.json entry (DEFLATED) 작성 + SHA-256 누적 + DnotePartEntry 반환.
      *
-     * P5/P10 결정 (1-pass + DigestOutputStream tee):
-     * - DigestOutputStream(NoCloseOutputStream(zip)) 으로 tee
-     * - kotlinx.serialization 의 encodeToStream 이 byte 를 write 하면 동시에 SHA-256 누적
-     * - NoCloseOutputStream 이 ZipOutputStream 의 close 호출 차단 (closeEntry 는 별도)
+     * 1-pass + DigestOutputStream tee — kotlinx.serialization 의 encodeToStream 이 byte 를
+     * write 하면 동시에 SHA-256 누적.
+     *
+     * v2 에서는 [Document] 가 `pages: List<Page>` 를 보유하며, sealed `Page` (PermanentPage /
+     * EphemeralPage) + sealed `PageElement` (StrokeElement / ShapeElement / ImageElement) 의
+     * polymorphic 직렬화는 kotlinx.serialization 의 [classDiscriminator] = "type" + 각 자식의
+     * `@SerialName` 으로 자동 처리됩니다 (Stage 2 검증).
      *
      * @return document.json 의 DnotePartEntry (required=true)
      */
@@ -416,7 +487,7 @@ class DnoteDocumentSerializer private constructor(
     /**
      * manifest.json entry (DEFLATED, 마지막 entry) 작성.
      *
-     * P9 결정: manifest 자체는 manifest.parts 에 포함되지 않음 (자기 참조 불가).
+     * manifest 자체는 manifest.parts 에 포함되지 않음 (자기 참조 불가).
      * 따라서 별도 SHA-256 계산 없음. ZIP CRC32 + JSON 파싱 무결성으로 충분.
      */
     @OptIn(ExperimentalSerializationApi::class)
@@ -441,25 +512,12 @@ class DnoteDocumentSerializer private constructor(
     /**
      * 모든 ZIP entry 를 메모리 Map 으로 읽고, mimetype entry 검증을 동시 수행합니다.
      *
-     * [NoCloseInputStream] 으로 underlying [input] 의 close 호출을 차단합니다.
-     * ZIP 자체 손상([ZipException]) 은 [CorruptedContainerException] 으로 wrap 합니다.
-     *
-     * mimetype 검증 (Planning §4.2.1):
-     * - 첫 entry 가 [DnoteFormat.MIMETYPE_ENTRY_NAME] 이 아니면 [InvalidDnoteFormatException.Reason.MISSING_MIMETYPE_ENTRY]
-     * - mimetype 내용이 [DnoteFormat.MIME_TYPE] 과 다르면 [InvalidDnoteFormatException.Reason.MIMETYPE_CONTENT_MISMATCH]
-     * - entry 가 0개인 경우 [InvalidDnoteFormatException.Reason.MISSING_MIMETYPE_ENTRY]
-     *
-     * @param input .dnote ZIP InputStream
-     * @return entryName → bytes 매핑 (entry 순서 보존을 위해 LinkedHashMap)
-     * @throws InvalidDnoteFormatException mimetype 검증 실패
-     * @throws CorruptedContainerException ZIP 손상
+     * 본 메서드는 v1 / v2 공통 — Domain Model 에 의존하지 않습니다.
      */
     private fun readAllEntries(input: InputStream): Map<String, ByteArray> {
         val entries = LinkedHashMap<String, ByteArray>()
 
-        // 빈 파일/짧은 파일 사전 검사 (FormatDetector 와 동일한 정책: 4 bytes 미만은 EMPTY_FILE).
-        // mark/reset 가능한 stream 으로 래핑하여 헤더 확인 후 ZipInputStream 에 전달합니다.
-        // IOException 은 인터페이스 계약에 따라 그대로 전파됩니다 (별도 catch 없음).
+        // 빈 파일/짧은 파일 사전 검사 (FormatDetector 와 동일 정책: 4 bytes 미만은 EMPTY_FILE).
         val buffered: InputStream = if (input.markSupported()) input
             else BufferedInputStream(input, EMPTY_FILE_PROBE_BUFFER)
         buffered.mark(EMPTY_FILE_PROBE_BUFFER)
@@ -550,6 +608,8 @@ class DnoteDocumentSerializer private constructor(
      *
      * kotlinx.serialization 또는 [DnoteManifest.init] / [DnoteFormatVersion.parse] 의
      * 검증 실패는 모두 [CorruptedContainerException] 으로 wrap 합니다.
+     *
+     * 본 메서드는 v1 / v2 공통 — Domain Model 에 의존하지 않습니다.
      */
     @OptIn(ExperimentalSerializationApi::class)
     private fun parseManifest(bytes: ByteArray): DnoteManifest {
@@ -573,6 +633,9 @@ class DnoteDocumentSerializer private constructor(
     /**
      * formatVersion 호환성 검증 (Loose, Major 일치).
      *
+     * v2.x reader 는 v2.x 파일만 로드 가능 (Major 2 일치). v1.x 파일은
+     * [UnsupportedFormatVersionException] 으로 거부됩니다.
+     *
      * @throws UnsupportedFormatVersionException Major 가 다를 때
      */
     private fun verifyVersion(manifest: DnoteManifest) {
@@ -588,10 +651,7 @@ class DnoteDocumentSerializer private constructor(
     /**
      * manifest.parts 의 모든 part 에 대해 존재성 + SHA-256 검증을 수행합니다.
      *
-     * Loose 정책 (P9, D11):
-     * - required = true 인 part 가 entries 에 없으면 [CorruptedContainerException]
-     * - required = false 인 part 가 entries 에 없으면 통과 (예: 미디어 누락 — restoreImages 에서 별도 검출)
-     * - 존재하는 part 의 SHA-256 이 manifest 의 expected 와 다르면 [CorruptedContainerException]
+     * 본 메서드는 v1 / v2 공통 — Domain Model 에 의존하지 않습니다.
      *
      * @throws CorruptedContainerException 무결성 검증 실패
      */
@@ -622,12 +682,16 @@ class DnoteDocumentSerializer private constructor(
     }
 
     /**
-     * document.json byte → [Document] 역직렬화 (parent reference 미복원 상태).
+     * document.json byte → [Document] 역직렬화.
      *
-     * kotlinx.serialization.SerializationException 은 알 수 없는 ParagraphElement type
-     * 등 도메인 역직렬화 실패로 간주하여 [DeserializationException] 으로 wrap 합니다.
+     * v2 에서는 sealed `Page` (PermanentPage / EphemeralPage) + sealed `PageElement`
+     * (StrokeElement / ShapeElement / ImageElement) 의 polymorphic decode 가
+     * kotlinx.serialization 의 [classDiscriminator] = "type" + 각 자식의 `@SerialName`
+     * 으로 자동 처리됩니다 (Stage 2 검증).
      *
-     * @throws CorruptedContainerException JSON 파싱 자체가 불가능한 경우 (구문 오류 등)
+     * 양방향 부모 참조 (parent reference) 가 v2 에서 폐기되었으므로 reflection 기반
+     * 부모 참조 복원기 후처리 단계가 더 이상 존재하지 않습니다 (R4 회복).
+     *
      * @throws DeserializationException 도메인 모델 역직렬화 실패 (알 수 없는 type 등)
      */
     @OptIn(ExperimentalSerializationApi::class)
@@ -635,9 +699,7 @@ class DnoteDocumentSerializer private constructor(
         return try {
             json.decodeFromStream<Document>(ByteArrayInputStream(bytes))
         } catch (e: kotlinx.serialization.SerializationException) {
-            // Planning P11: 알 수 없는 type 등 polymorphic 실패는 도메인 역직렬화 실패로 분류.
-            // JSON 자체 구문 오류와 도메인 mismatch 를 같은 예외 계층으로 묶지 않기 위해
-            // DeserializationException 사용 (DocumentException 하위라 호출자는 동일 catch 가능).
+            // 알 수 없는 type 등 polymorphic 실패는 도메인 역직렬화 실패로 분류.
             throw DeserializationException(
                 "document.json 역직렬화에 실패했습니다 (.dnote 컨테이너 손상 또는 미지원 요소)",
                 e
@@ -646,32 +708,47 @@ class DnoteDocumentSerializer private constructor(
     }
 
     /**
-     * Document 내 모든 [ImageElement] 의 imageData (referenceKey) 를
-     * 해당 미디어 entry 의 Base64 인코딩으로 교체합니다.
+     * Document 내 모든 [com.starpiece.docunote.domain.document.model.ImageElement] 의
+     * `referenceKey` 가 가리키는 media entry 의 바이너리 resolution 검증을 수행합니다.
      *
-     * Planning §4.2.6 알고리즘:
-     * - referenceKey 형식 (`media/...` prefix) 인 ImageElement 만 복원 대상
-     * - referenceKey 가 entries 에 없으면 [CorruptedContainerException]
-     * - 복원 시 [Paragraph.replaceElement] 사용 → 양방향 참조는 후속 단계
-     *   ([ParentReferenceRestorer]) 에서 일괄 복원하므로 현재 단계는 _elements 슬롯 교체만 수행
+     * # v2 traversal 정책 (Stage 2)
      *
-     * @throws CorruptedContainerException 참조한 미디어 entry 누락 시
+     * v2 [com.starpiece.docunote.domain.document.model.ImageElement] 는 `referenceKey: String`
+     * 만 보유하며 바이너리는 *모델 외부* 에서 관리됩니다 (.dnote v2.2 §6.6.4). 본 메서드의
+     * Stage 2 동작은:
+     *
+     * 1. [Document.pages] 순회 (sealed [com.starpiece.docunote.domain.document.model.Page]
+     *    분기는 [com.starpiece.docunote.domain.document.model.Page.overlays] 공통 접근으로 흡수)
+     * 2. 각 Page 의 `overlays` 에서 [com.starpiece.docunote.domain.document.model.ImageElement]
+     *    필터링 → `referenceKey` 수집
+     * 3. 각 `referenceKey` 가 [entries] 에 존재하는지 strict 검증.
+     *    누락 시 [CorruptedContainerException] (.dnote 컨테이너 손상 — manifest.parts 와 모델 불일치)
+     * 4. 실제 바이너리 디코딩 / 외부 media 캐시 주입은 Stage 5 영역 — 본 단계는 *존재성*
+     *    검증까지만 수행.
+     *
+     * # 검증 정책 (strict)
+     *
+     * 모델이 `referenceKey` 를 참조하는데 ZIP entry 가 없는 경우, 본 .dnote 는 손상
+     * 상태입니다 (manifest 의 SHA-256 검증을 통과한 후라도, 모델-바이너리 정합성이 깨진 상태).
+     * 호출자는 [CorruptedContainerException] 으로 사용자에게 안내하고, 부분 복구 (이미지
+     * 누락 페이지 표시) 는 Application Layer / Library Layer 영역 정책으로 처리합니다.
+     *
+     * @param document 역직렬화된 Document
+     * @param entries ZIP 안 모든 entry 의 byte map (mimetype + manifest + document.json + media/...)
+     * @throws CorruptedContainerException ImageElement 가 참조한 referenceKey 가 [entries] 에 누락 시
      */
     private fun restoreImages(document: Document, entries: Map<String, ByteArray>) {
-        document.sections.forEach { section ->
-            section.paragraphs.forEach { paragraph ->
-                paragraph.elements.forEachIndexed { index, element ->
-                    if (element is ImageElement &&
-                        element.imageData.startsWith(DnoteFormat.MEDIA_DIRECTORY_PREFIX)
-                    ) {
-                        val referenceKey = element.imageData
-                        val mediaBytes = entries[referenceKey]
-                            ?: throw CorruptedContainerException(
-                                "참조하는 미디어 항목이 누락되었습니다: $referenceKey"
-                            )
-                        val base64 = Base64.getEncoder().encodeToString(mediaBytes)
-                        val restored = element.copy(imageData = base64)
-                        paragraph.replaceElement(index, restored)
+        // v2 Page-First traversal — 모든 Page (PermanentPage / EphemeralPage) 의 overlays
+        // 에서 ImageElement 만 필터링하여 referenceKey 존재성 검증.
+        // sealed Page 분기는 추상 property `overlays` 로 자연 흡수됨.
+        for (page in document.pages) {
+            for (element in page.overlays) {
+                if (element is ImageElement) {
+                    if (!entries.containsKey(element.referenceKey)) {
+                        throw CorruptedContainerException(
+                            "ImageElement.referenceKey 가 가리키는 media entry 가 누락되었습니다 " +
+                                "(elementId=${element.id.raw}, referenceKey=${element.referenceKey})"
+                        )
                     }
                 }
             }
@@ -682,7 +759,7 @@ class DnoteDocumentSerializer private constructor(
         @Suppress("unused")
         private const val TAG = "DnoteDocumentSerializer"
 
-        /** ZIP DEFLATED 압축 강도 (D6 결정 = 6, DEFAULT). */
+        /** ZIP DEFLATED 압축 강도 (DEFAULT 6). */
         private const val DEFLATE_LEVEL = 6
 
         /** SHA-256 알고리즘 식별자. */
@@ -697,24 +774,33 @@ class DnoteDocumentSerializer private constructor(
         /**
          * 기본 Json 설정.
          *
-         * - prettyPrint = false: 파일 크기 최적화 (디버깅보다 효율 우선)
-         * - ignoreUnknownKeys = true: forward compat (필드 추가 시 reader 안전)
-         * - encodeDefaults = true: 기본값 명시적 인코딩 (호환성 보장)
-         * - classDiscriminator = "type": ParagraphElement 다형적 직렬화의 discriminator 키 명시.
-         *   kotlinx.serialization 기본값과 동일하나, 자기문서화 + 라이브러리 기본값
-         *   변경에 대한 wire format 안정성 확보 목적으로 명시화 (DOCUNOTE-128).
+         * - `prettyPrint = false`: 파일 크기 최적화 (디버깅보다 효율 우선)
+         * - `ignoreUnknownKeys = true`: forward compat (필드 추가 시 reader 안전 — Stage 6 §8.2).
+         *   `document.json` 의 `schemaVersion` (향후 추가 필드) 도 본 옵션으로 자동 흡수됨.
+         * - `encodeDefaults = true`: 기본값 명시적 인코딩 (호환성 보장)
+         * - `classDiscriminator = "type"`: sealed [com.starpiece.docunote.domain.document.model.Page]
+         *   / [com.starpiece.docunote.domain.document.model.PageElement] polymorphic 직렬화
+         *   discriminator 키 명시 (D3 — wire format 안정성). kotlinx.serialization 기본값과
+         *   동일하나, 자기문서화 + 라이브러리 기본값 변경 대비 명시화 (DOCUNOTE-128 / 151).
+         * - `classDiscriminatorMode = ClassDiscriminatorMode.POLYMORPHIC`: sealed type 만
+         *   discriminator 추가 (Stage 6 — UDQ-5 wire format 안정성 anchoring). 미등록
+         *   discriminator (예: `"chart"`) 만나면 [kotlinx.serialization.SerializationException]
+         *   strict-fail (silent drop 차단). kotlinx.serialization 1.7.x 기본값과 동일하나,
+         *   DOCUNOTE-151 spec v2.2 §8.4 에 따라 명시화하여 향후 라이브러리 버전 변경 시
+         *   `ALL_JSON_OBJECTS` 등의 변경 위험을 차단.
          */
         fun createDefaultJson(): Json = Json {
             prettyPrint = false
             ignoreUnknownKeys = true
             encodeDefaults = true
             classDiscriminator = "type"
+            classDiscriminatorMode = ClassDiscriminatorMode.POLYMORPHIC
         }
 
         /**
          * mimeType → 파일 확장자 매핑.
          *
-         * Phase 1 지원 형식: PNG / JPEG / WebP.
+         * 지원 형식: PNG / JPEG / WebP. (Stage 2 부터 활성화)
          *
          * @throws IllegalArgumentException 지원하지 않는 mimeType
          */
@@ -732,13 +818,11 @@ class DnoteDocumentSerializer private constructor(
         /**
          * 모든 의존성을 주입하는 internal 팩토리 (테스트 전용).
          *
-         * [ParentReferenceRestorer] 는 internal 클래스이므로 외부에서는 주입할 수 없으며,
-         * 동일 모듈 내 테스트가 직접 호출할 수 있도록 별도 팩토리를 제공합니다.
+         * v2 에서는 reflection 기반 부모 참조 복원기 의존이 폐기되어 [Json] 만 주입합니다.
          */
         internal fun createForTest(
-            json: Json = createDefaultJson(),
-            parentReferenceRestorer: ParentReferenceRestorer = ParentReferenceRestorer()
+            json: Json = createDefaultJson()
         ): DnoteDocumentSerializer =
-            DnoteDocumentSerializer(json, parentReferenceRestorer)
+            DnoteDocumentSerializer(json)
     }
 }

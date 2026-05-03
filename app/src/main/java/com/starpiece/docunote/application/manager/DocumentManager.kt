@@ -3,8 +3,11 @@ package com.starpiece.docunote.application.manager
 import android.util.Log
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
+import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentMetadata
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
+import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.editor.TextEditorEngineImpl
 import com.starpiece.docunote.domain.exception.IOException as DomainIOException
@@ -18,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.time.Instant
 
 /**
  * 문서 관리자 (DOCUNOTE-64 Stage 1)
@@ -59,6 +63,17 @@ import java.io.IOException
  * - `serializer: DocumentSerializer` ctor 의존 — 위 두 Deprecated 메서드 본체에서만 사용되었으므로
  *   함께 제거. path 모드 ([saveDocument] / [loadDocument]) 는 [DocumentRepository] 가 내부적으로
  *   serializer 를 보유하며, Library 흐름 ([saveToLibrary]) 는 [dnoteSerializer] 직접 사용.
+ *
+ * # DOCUNOTE-151 Stage 4 (UDQ-3 옵션 B + R-NEW1 회복 + D7 displayName SSoT)
+ *
+ * - **UDQ-3 옵션 B (modifiedAt 자동 갱신)**: [saveToLibrary] 가 save 직전 자동으로
+ *   `metadata.modifiedAt = Instant.now()` 갱신. Editor / ViewModel 호출처는 displayName
+ *   변경만 명시적으로 수행하면 되며, modifiedAt 은 본 Manager 가 책임 (호출처 단순화).
+ * - **R-NEW1 회복**: v1 의 [Document]`.validate()` 가 v2 에서 폐기됨 — 본 Manager 의
+ *   검증 호출 경로도 [DocumentValidator.validate] (외부 검증기) 로 동기화.
+ * - **D7 displayName SSoT 동기화**: [saveToLibrary] 호출 시 전달된 [displayName] 인자를
+ *   `Document.metadata.displayName` 에 반영한 뒤 [DnoteDocumentSerializer.serialize]
+ *   1-arg 호출. 2-arg displayName overload 폐기에 따른 호출 패턴 재정렬.
  *
  * # SAF Save/Load 흐름이 필요할 때
  *
@@ -241,15 +256,33 @@ class DocumentManager(
      * `LibraryRepository.notifyDocumentSaved` 호출 시점만 노출한다. 결선 책임은
      * [com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost] 가 담당.
      *
-     * # 흐름
+     * # 흐름 (DOCUNOTE-151 Stage 4 갱신)
      *
      * 1. `savingState = Saving`
-     * 2. Document 검증 ([Document.validate]) — 실패 시 [InvalidDocumentException]
-     * 3. [FileManager.writeAtomic] 으로 tmp + 복사 패턴 (사용자 데이터 보호)
-     * 4. [DnoteDocumentSerializer.serialize] (displayName overload) 호출
-     * 5. `savingState = Idle`, `documentModified = false`
-     * 6. [onSaved] 콜백 호출 (suspend) — 백그라운드 썸네일 트리거
-     * 7. [Result.success] 반환
+     * 2. **metadata 갱신** (Stage 4): `metadata.displayName ← displayName`,
+     *    `metadata.modifiedAt ← Instant.now()` (UDQ-3 옵션 B), `metadata.createdAt`
+     *    은 기존 값 보존 (없으면 `Instant.now()` 로 fallback)
+     * 3. **Document 검증** ([DocumentValidator.validate], R-NEW1 회복) —
+     *    실패 시 [InvalidDocumentException]
+     * 4. [FileManager.writeAtomic] 으로 tmp + 복사 패턴 (사용자 데이터 보호)
+     * 5. [DnoteDocumentSerializer.serialize] **1-arg** 호출 (D7 — manifest.displayName
+     *    이 metadata.displayName 에서 자동 동기화됨, 별도 인자 폐기)
+     * 6. `savingState = Idle`, `documentModified = false`
+     * 7. [onSaved] 콜백 호출 (suspend) — 백그라운드 썸네일 트리거
+     * 8. [Result.success] 반환
+     *
+     * # UDQ-3 옵션 B — modifiedAt 자동 갱신
+     *
+     * Editor / ViewModel 호출처는 displayName 변경만 명시적으로 수행하면 되며,
+     * `modifiedAt` 은 본 Manager 의 [saveToLibrary] 가 직접 책임 (호출처 단순화).
+     * 이는 v0.x 정책 — 향후 협업 / 동시성 모델 도입 시 별도 설계 영역.
+     *
+     * # D7 — displayName SSoT 동기화
+     *
+     * displayName 의 단일 진실 공급원 (SSoT) 은 `Document.metadata.displayName` 입니다.
+     * 본 메서드는 [displayName] 인자를 받아 메타데이터에 반영한 뒤 1-arg `serialize` 를
+     * 호출하므로, manifest.displayName 은 자동으로 메타데이터에서 추출되어 영속화됩니다
+     * (별도 displayName 인자 패턴 폐기).
      *
      * # 실패 처리
      *
@@ -268,7 +301,8 @@ class DocumentManager(
      * ```
      *
      * @param sourceUri 저장 대상 절대 경로 (LibraryItem.sourceUri)
-     * @param displayName manifest.displayName 영속화 값 (DOCUNOTE-134, formatVersion 1.1)
+     * @param displayName manifest.displayName 영속화 값 — `Document.metadata.displayName`
+     *                    에 반영된 뒤 manifest 로 자동 동기화 (D7).
      * @param onSaved 저장 성공 후 호출되는 suspend 콜백 (썸네일 트리거 등)
      * @return [Result.success] 시 Unit, 실패 시 cause 포함 [Result.failure]
      */
@@ -281,23 +315,57 @@ class DocumentManager(
             _documentState.value = _documentState.value.copy(savingState = SavingState.Saving)
 
             try {
-                val document = textEditorEngine.getDocument()
+                val originalDocument = textEditorEngine.getDocument()
 
-                // 검증
-                if (!document.validate()) {
-                    throw InvalidDocumentException("Cannot save invalid document")
+                // Stage 4 — metadata 갱신 (displayName SSoT + modifiedAt 자동 갱신).
+                //
+                // - displayName: 호출처 인자 그대로 metadata 에 반영 (D7 — SSoT).
+                //   serialize 가 metadata.displayName 을 자동 추출하여 manifest 에 영속화.
+                // - modifiedAt: Instant.now() 로 갱신 (UDQ-3 옵션 B — Editor / ViewModel 호출처
+                //   단순화). createdAt 은 기존 값 보존 (없으면 now 로 fallback).
+                // - immutable copy-on-write 패턴 — Document.metadata 는 data class 이므로 copy()
+                //   가 안전 (D7 / UDQ-5 결정에 일치).
+                val now = Instant.now()
+                val previousMetadata = originalDocument.metadata
+                val updatedMetadata = previousMetadata?.copy(
+                    displayName = displayName,
+                    modifiedAt = now
+                ) ?: DocumentMetadata(
+                    displayName = displayName,
+                    createdAt = now,
+                    modifiedAt = now
+                )
+                val document = Document(
+                    id = originalDocument.id,
+                    pages = originalDocument.pages,
+                    metadata = updatedMetadata
+                )
+
+                // 검증 (DOCUNOTE-151 Stage 4 R-NEW1 회복: DocumentValidator 외부 검증기)
+                try {
+                    DocumentValidator.validate(document)
+                } catch (e: DomainInvariantViolation) {
+                    throw InvalidDocumentException(
+                        "Cannot save invalid document (${e.invariantId}: ${e.message})",
+                        e
+                    )
                 }
 
-                // FileManager.writeAtomic 으로 tmp + 복사 패턴 적용 (사용자 데이터 보호)
+                // FileManager.writeAtomic 으로 tmp + 복사 패턴 적용 (사용자 데이터 보호).
+                // Stage 4 (D7): 1-arg serialize — manifest.displayName 은 metadata.displayName 에서 자동 동기화.
                 fileManager.writeAtomic(sourceUri) { outputStream ->
-                    dnoteSerializer.serialize(document, outputStream, displayName = displayName)
+                    dnoteSerializer.serialize(document, outputStream)
                 }
 
                 _documentState.value = _documentState.value.copy(
                     savingState = SavingState.Idle,
                     documentModified = false
                 )
-                Log.d(TAG, "Document saved to library: sourceUri=$sourceUri, displayName=$displayName")
+                Log.d(
+                    TAG,
+                    "Document saved to library: sourceUri=$sourceUri, " +
+                        "displayName=$displayName, modifiedAt=$now"
+                )
 
                 // 저장 성공 후 콜백 호출 (썸네일 갱신 등)
                 // 콜백 자체 실패는 저장 결과에 영향 없음 — 로그만 남김
