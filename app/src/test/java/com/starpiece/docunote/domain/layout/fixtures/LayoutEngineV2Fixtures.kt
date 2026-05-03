@@ -1,0 +1,350 @@
+package com.starpiece.docunote.domain.layout.fixtures
+
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.FlowRange
+import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.layout.ILineBreaker
+import com.starpiece.docunote.domain.layout.ITextMeasurement
+import com.starpiece.docunote.domain.layout.model.LineInfo
+import com.starpiece.docunote.domain.layout.model.LineSegment
+import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
+
+/**
+ * LayoutEngine v2 단위 + 통합 테스트용 fixture (DOCUNOTE-152 Iter 2 Stage 7).
+ *
+ * # 책임
+ *
+ * - v2 entity (Document / PermanentPage / EphemeralPage / FlowRange / TextFlow / Paragraph / Run)
+ *   생성 helper 의 Stage 7 영역 한정 fixture.
+ * - Mock [ITextMeasurement] / Mock [ILineBreaker] (단위 테스트 격리용 — Domain Layer 순수성
+ *   보존, `androidx.*` 미사용).
+ *
+ * # 본 fixture 영역 외
+ *
+ * - Stage 7 외 fixture (TestUtils / DnoteFixtureFactory) — Iter 1 산출 영역
+ * - Hit Test / 격상 / Split / Merge fixture — DOCUNOTE-153 / 154 영역
+ *
+ * # Domain Layer 순수성
+ *
+ * `android.*` / `androidx.*` 의존 0. Mock 도 동일.
+ */
+internal object LayoutEngineV2Fixtures {
+
+    // =============================================================
+    // Run / Paragraph / TextFlow / Page / Document 생성 helper
+    // =============================================================
+
+    /**
+     * Run 생성 — 기본값 (`text = ""`, default [TextFormat]).
+     *
+     * @param id RunId (default: 신규 generate)
+     * @param text 텍스트 (default: 빈 문자열)
+     * @param format TextFormat (default: 기본 포맷)
+     */
+    fun run(
+        id: RunId = RunId.generate(),
+        text: String = "",
+        format: TextFormat = TextFormat()
+    ): Run = Run(id = id, text = text, format = format)
+
+    /**
+     * Paragraph 생성 — 단일 [Run] 보유.
+     *
+     * @param id ParagraphId (default: 신규 generate)
+     * @param text Run 텍스트 (default: 빈 문자열)
+     * @param format ParagraphFormat (default: 기본)
+     */
+    fun paragraph(
+        id: ParagraphId = ParagraphId.generate(),
+        text: String = "",
+        format: ParagraphFormat = ParagraphFormat()
+    ): Paragraph = Paragraph(
+        id = id,
+        format = format,
+        runs = listOf(run(text = text))
+    )
+
+    /**
+     * TextFlow 생성 — 인자 paragraph 들 보유.
+     */
+    fun textFlow(vararg paragraphs: Paragraph): TextFlow =
+        TextFlow(paragraphs = paragraphs.toList())
+
+    /**
+     * PermanentPage 생성 — paragraph + 자식 EphemeralPage Ids.
+     *
+     * @param id PageId (default: 신규 generate)
+     * @param pageSettings PageSettings (default: A4 + 40mm + Portrait)
+     * @param paragraphs flow.paragraphs (default: empty)
+     * @param ephemeralPageIds 자식 EphemeralPage PageIds (default: empty)
+     */
+    fun permanentPage(
+        id: PageId = PageId.generate(),
+        pageSettings: PageSettings = PageSettings.DEFAULT,
+        paragraphs: List<Paragraph> = emptyList(),
+        ephemeralPageIds: List<PageId> = emptyList()
+    ): PermanentPage = PermanentPage(
+        id = id,
+        pageSettings = pageSettings,
+        overlays = emptyList(),
+        flow = TextFlow(paragraphs = paragraphs),
+        ephemeralPageIds = ephemeralPageIds
+    )
+
+    /**
+     * EphemeralPage 생성 — flowRange + 부모 사본 pageSettings.
+     */
+    fun ephemeralPage(
+        id: PageId = PageId.generate(),
+        pageSettings: PageSettings = PageSettings.DEFAULT,
+        flowRange: FlowRange
+    ): EphemeralPage = EphemeralPage(
+        id = id,
+        pageSettings = pageSettings,
+        overlays = emptyList(),
+        flowRange = flowRange
+    )
+
+    /**
+     * Document 생성 — pages.
+     */
+    fun document(
+        id: DocumentId = DocumentId.generate(),
+        pages: List<Page>
+    ): Document = Document(id = id, pages = pages, metadata = null)
+
+    /**
+     * 작은 PageSettings — 100,000 × 200,000 EMU + margin 0.
+     *
+     * boundary 검출 / cascading 테스트의 height 한도를 작게 잡아 자식 EphemeralPage chain 을
+     * 빠르게 생성하기 위함.
+     */
+    fun smallPageSettings(
+        widthEmu: Long = 100_000L,
+        heightEmu: Long = 200_000L
+    ): PageSettings = PageSettings(
+        pageSize = PageSize(widthEmu = widthEmu, heightEmu = heightEmu),
+        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+    )
+
+    /**
+     * PageSettings A4 + margins 0 (contentArea = pageSize 자체).
+     *
+     * Layout 계산 테스트에서 contentArea 산출 식이 명확하게 매칭되도록 margin 0 사용.
+     */
+    fun pageSettingsZeroMargin(): PageSettings = PageSettings(
+        pageSize = PageSize.A4,
+        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+    )
+}
+
+// =============================================================
+// Mock ILineBreaker — fixed line height + segments per paragraph
+// =============================================================
+
+/**
+ * 단위 테스트용 Mock [ILineBreaker].
+ *
+ * # 동작
+ *
+ * 모든 paragraph 에 대해 동일 line 1 개를 반환 (height = [singleLineHeight]).
+ * paragraph 안 textLength = `runs.sumOf { it.text.length }`.
+ *
+ * - lines.size = 1 (paragraph 가 단일 line 으로 계산됨 — 단순 테스트 시나리오)
+ * - lines[0].endCharOffset = paragraph 안 textLength
+ * - totalHeight = singleLineHeight
+ *
+ * # 빈 paragraph
+ *
+ * `paragraph.runs.isEmpty()` 또는 모든 run.text 가 빈 문자열인 경우, lines.size = 1
+ * (높이 [singleLineHeight], endCharOffset = 0).
+ *
+ * @property singleLineHeight 모든 line 의 height (EMU). 기본값 50,000 (~5mm).
+ */
+internal class MockSingleLineBreaker(
+    private val singleLineHeight: Int = 50_000
+) : ILineBreaker {
+    override fun calculateLineLayout(
+        paragraph: Paragraph,
+        contentWidthEMU: Int,
+        dpi: Float
+    ): ParagraphLineLayout {
+        val textLength = paragraph.runs.sumOf { it.text.length }
+        val firstRun = paragraph.runs.firstOrNull()
+        val segment = if (firstRun != null && textLength > 0) {
+            LineSegment(
+                run = firstRun,
+                startOffset = 0,
+                endOffset = firstRun.text.length,
+                widthEMU = (firstRun.text.length * 1_000) // 1 char = 1,000 EMU
+            )
+        } else null
+
+        return ParagraphLineLayout(
+            paragraphId = paragraph.id.raw,
+            lines = listOf(
+                LineInfo(
+                    lineIndex = 0,
+                    segments = listOfNotNull(segment),
+                    lineHeight = singleLineHeight,
+                    baselineOffset = (singleLineHeight * 0.8f).toInt(),
+                    width = textLength * 1_000,
+                    endCharOffset = textLength
+                )
+            ),
+            totalHeight = singleLineHeight
+        )
+    }
+}
+
+/**
+ * 단위 테스트용 Mock [ILineBreaker] — paragraph 가 N 줄로 분할.
+ *
+ * # 동작
+ *
+ * 모든 paragraph 에 대해 [linesPerParagraph] 개의 line 을 반환. 각 line 의 height =
+ * [lineHeight]. paragraph 안 textLength 를 [linesPerParagraph] 등분하여 endCharOffset
+ * 계산.
+ *
+ * 예: textLength = 30, linesPerParagraph = 3 → endCharOffsets = [10, 20, 30]
+ *
+ * # 빈 paragraph
+ *
+ * textLength 가 0 인 paragraph 도 [linesPerParagraph] 개의 line 을 반환 (각 endCharOffset = 0).
+ * 본 mock 은 단순화된 fixed-line 시나리오 — 빈 paragraph 도 균일하게 처리.
+ *
+ * @property linesPerParagraph 각 paragraph 의 line 수
+ * @property lineHeight 각 line 의 height (EMU)
+ */
+internal class MockMultiLineBreaker(
+    private val linesPerParagraph: Int,
+    private val lineHeight: Int = 50_000
+) : ILineBreaker {
+    init {
+        require(linesPerParagraph > 0) { "linesPerParagraph must be positive: $linesPerParagraph" }
+    }
+
+    override fun calculateLineLayout(
+        paragraph: Paragraph,
+        contentWidthEMU: Int,
+        dpi: Float
+    ): ParagraphLineLayout {
+        val textLength = paragraph.runs.sumOf { it.text.length }
+        val charsPerLine = if (textLength > 0) {
+            (textLength + linesPerParagraph - 1) / linesPerParagraph
+        } else {
+            0
+        }
+        val lines = (0 until linesPerParagraph).map { i ->
+            val endChar = minOf(textLength, (i + 1) * charsPerLine)
+            LineInfo(
+                lineIndex = i,
+                segments = emptyList(),
+                lineHeight = lineHeight,
+                baselineOffset = (lineHeight * 0.8f).toInt(),
+                width = charsPerLine * 1_000,
+                endCharOffset = endChar
+            )
+        }
+        return ParagraphLineLayout(
+            paragraphId = paragraph.id.raw,
+            lines = lines,
+            totalHeight = lineHeight * linesPerParagraph
+        )
+    }
+}
+
+/**
+ * 단위 테스트용 Mock [ILineBreaker] — 기록 호출 count 보유 (cache hit 검증용).
+ *
+ * # 동작
+ *
+ * [delegate] 에 위임하면서 호출 횟수를 [callCount] 에 누적. cache miss / hit 검증 시
+ * `mock.callCount` 으로 실제 호출 여부 확인.
+ *
+ * # 사용 예
+ *
+ * ```kotlin
+ * val mock = CountingLineBreaker(MockSingleLineBreaker())
+ * engine.getLineLayout(doc, paraId, width)  // miss → callCount = 1
+ * engine.getLineLayout(doc, paraId, width)  // hit → callCount 그대로 1
+ * assertThat(mock.callCount).isEqualTo(1)
+ * ```
+ */
+internal class CountingLineBreaker(
+    private val delegate: ILineBreaker = MockSingleLineBreaker()
+) : ILineBreaker {
+    var callCount: Int = 0
+        private set
+
+    override fun calculateLineLayout(
+        paragraph: Paragraph,
+        contentWidthEMU: Int,
+        dpi: Float
+    ): ParagraphLineLayout {
+        callCount++
+        return delegate.calculateLineLayout(paragraph, contentWidthEMU, dpi)
+    }
+}
+
+// =============================================================
+// Mock ITextMeasurement — 모든 측정 0 반환 (cache 측면 단위 테스트 격리)
+// =============================================================
+
+/**
+ * 단위 테스트용 Mock [ITextMeasurement].
+ *
+ * # 동작
+ *
+ * 모든 측정 메서드가 단순 fixed value 반환:
+ * - [measureTextWidth] → text.length × 1,000f (1 char = 1,000 EMU pseudo-pixel)
+ * - [getTextHeight] → 50,000f (50,000 EMU pseudo-pixel)
+ * - [breakText] → 인자 (start..end) 의 길이만큼 그대로 반환 (줄 바꿈 없음)
+ *
+ * # Domain Layer 순수성
+ *
+ * `android.Paint` / `androidx.*` 미사용. Domain Layer interface 에만 의존.
+ *
+ * # 본 mock 의 한계
+ *
+ * 본 mock 은 LayoutEngine 단위 테스트용 — `lineBreaker` 가 `textMeasurement` 를
+ * 호출하지 않는 단순 시나리오에서만 사용 (대부분의 LayoutEngineImpl 단위 테스트는
+ * `lineBreaker` 결과 자체에 의존하므로 textMeasurement 는 실 호출 없음).
+ */
+internal class MockTextMeasurement : ITextMeasurement {
+    override fun measureTextWidth(
+        format: TextFormat,
+        text: String
+    ): Float = text.length * 1_000f
+
+    override fun measureTextWidth(
+        format: TextFormat,
+        text: String,
+        start: Int,
+        end: Int
+    ): Float = (end - start) * 1_000f
+
+    override fun getTextHeight(format: TextFormat): Float = 50_000f
+
+    override fun breakText(
+        format: TextFormat,
+        text: String,
+        start: Int,
+        end: Int,
+        maxWidthPixel: Float
+    ): Int = end - start
+}
