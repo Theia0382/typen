@@ -11,6 +11,8 @@ import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
+import com.starpiece.docunote.domain.layout.cache.LineLayoutCache
+import com.starpiece.docunote.domain.layout.cache.PageBoundaryCache
 import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -21,12 +23,12 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * # 책임 영역 (본 Iter 2 — DOCUNOTE-152)
  *
  * spec v0.3 §3 ~ §6 + §12 의 알고리즘을 v2 entity (DOCUNOTE-150 산출물) 위에서 직접 구현:
- *   - **A**: Layout 계산 (TextFlow → Page Layout — §3) → **Stage 2 영역**
+ *   - **A**: Layout 계산 (TextFlow → Page Layout — §3) → Stage 2 영역
  *   - **B**: EphemeralPage 자동 생성 (Auto-Creation — §4) → Stage 3 영역
  *   - **C**: EphemeralPage 자동 소멸 (Auto-Disposal — §5) → Stage 3 영역
- *   - **D**: Reflow (§6) → **Stage 4 영역 (본 파일 본 Stage)**
- *   - **J**: PermanentPage 별 흐름 격리 (I-FP5 자연 보장 — §6.4) → **Stage 4 영역 (본 파일 본 Stage)**
- *   - **K**: 3-tier 캐시 (§12) → Stage 5 영역 (본 Stage 는 단순 in-memory map)
+ *   - **D**: Reflow (§6) → Stage 4 영역
+ *   - **J**: PermanentPage 별 흐름 격리 (I-FP5 자연 보장 — §6.4) → Stage 4 영역
+ *   - **K**: 3-tier LRU 캐시 (§12) → **Stage 5 영역 (본 파일 본 Stage)**
  *
  * 책임 영역 외 (E / F / G / H — 격상 / Split / Merge / Hit Test / cursor query) 는 인터페이스
  * default body `TODO("DOCUNOTE-XXX")` 사용 — 본 클래스 override 없음 (DI5 옵션 B).
@@ -62,20 +64,33 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *     (Stage 5 LRU 본격 구현 시 동일 시그니처로 정밀화)
  *   - Stage 3 helper [autoCreateForPermanentPage] / [autoDisposeForPermanentPage] 재사용
  *
+ * # Stage 5 산출 (책임 K — 본 Stage)
+ *
+ * 본 Stage 는 LayoutEngine spec v0.3 §12 (캐싱 정책) + §13.2 (LayoutCacheConfig) 의 3-tier LRU
+ * 캐시를 본격 구현. Stage 2 ~ 4 의 unbounded `mutableMapOf` 임시 캐시를 LRU 로 정밀화:
+ *   - **Tier 1** (Paragraph lineLayout) — [LineLayoutCache] (capacity = `cacheConfig.maxLineLayoutEntries`,
+ *     spec default 2,000). 키: `(ParagraphId, contentWidthEmu, lineSpacing)`.
+ *   - **Tier 2** (Run baseline) — **본 클래스 자체 캐시 보유 X** (spec §12.2 정합).
+ *     `ITextMeasurement` 구현체 (Presentation Layer 의 `AndroidTextMeasurement` /
+ *     `PaintPool` / `FontMetrics`) 가 자체 캐시 관리 (UDQ-3 결정). 본 클래스는 매 호출마다
+ *     `textMeasurement.getBaselineOffset(format)` / `getTextHeight(format)` 위임만 수행.
+ *   - **Tier 3** (Page boundary metric) — [PageBoundaryCache] (capacity =
+ *     `cacheConfig.maxBoundaryMetricEntries`, spec default 500). 키: `PageId`.
+ *
+ * # 캐시 무효화 정책 (spec §12.4)
+ *
+ * | 트리거 | Tier 1 | Tier 2 | Tier 3 |
+ * |--------|:------:|:------:|:------:|
+ * | paragraph.runs / paragraph.format 변경 | [invalidateLineLayoutForParagraphs] | (위임) | [invalidatePageBoundaryFor] (호출자 책임) |
+ * | pageSettings 변경 | [invalidateLineLayoutForParagraphs] (해당 PermanentPage 의 모든 paragraph) | (위임) | [invalidatePageBoundaryFor] (해당 PageId + 자식) |
+ * | flowRange 변경 (EphemeralPage) | - | - | [invalidatePageBoundaryFor] (해당 EphemeralPageId) |
+ * | ITextMeasurement / 폰트 변경 | [invalidateAllCaches] | (위임 측 정책) | [invalidateAllCaches] |
+ *
  * # 본 Stage 영역 외
  *
- * 다음 메서드는 본 Stage 에서 본문 작성 금지:
- *   - [invalidateAllCaches] — Stage 5 (3-tier LRU 본격 구현 시 정밀화). 본 Stage 는 simple
- *     map clear 만 제공
+ * 다음 메서드 / 항목은 본 Stage 에서 본문 작성 금지:
  *   - v1 호환 wrapper 7 메서드 — Stage 6
- *
- * # 캐시 정책 (본 Stage 단순 구현)
- *
- * Stage 5 의 LRU 본격 구현 전, 본 Stage 는 unbounded `mutableMapOf` 두 개로 임시 캐시:
- *   - [lineLayoutCache] — Tier 1 (paragraphId × contentWidthEmu × lineSpacing)
- *   - [boundaryMetricCache] — Tier 3 (PageId)
- *
- * Tier 2 (Run baseline) 는 `ITextMeasurement` 위임 영역 (UDQ-3) — 본 클래스 자체 캐시 보유 X.
+ *   - 단위 테스트 (LayoutCacheTest 등) — Stage 7
  *
  * # Domain Layer 순수성
  *
@@ -86,53 +101,95 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * @property lineBreaker 줄 바꿈 계산 interface
  * @property defaultDpi 기본 DPI — `ILineBreaker.calculateLineLayout(paragraph, contentWidthEMU, dpi)` 위임 시 사용.
  *                      Presentation Layer DI factory 가 디바이스 dpi 또는 PDF 표준 dpi (72f) 등을 주입.
- * @property cacheConfig 3-tier LRU 캐시 entry 한도 설정 (default: spec v0.3 §13.2). 본 Stage 는
- *                      한도 검증 미적용 (Stage 5 본격 구현 시 LRU 도입).
+ * @property cacheConfig 3-tier LRU 캐시 entry 한도 설정 (default: spec v0.3 §13.2 — Tier 1
+ *                      2,000 / Tier 2 200 (정보적 — PaintPool 위임) / Tier 3 500). 본 Stage 5
+ *                      LRU 본격 구현 시 init 블록에서 캐시 capacity 로 적용.
  *
  * @see LayoutEngine
  * @see ITextMeasurement
  * @see ILineBreaker
  * @see LayoutCacheConfig
+ * @see LineLayoutCache
+ * @see PageBoundaryCache
  * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3">LayoutEngine spec v0.3</a>
  */
 class LayoutEngineImpl(
     private val textMeasurement: ITextMeasurement,
     private val lineBreaker: ILineBreaker,
     private val defaultDpi: Float = CoordinateSystem.DEFAULT_DPI,
-    @Suppress("unused") private val cacheConfig: LayoutCacheConfig = LayoutCacheConfig.default()
+    private val cacheConfig: LayoutCacheConfig = LayoutCacheConfig.default()
 ) : LayoutEngine {
 
-    // ===== 캐시 (Stage 2 — 단순 in-memory map, Stage 5 가 LRU 로 정밀화) =====
+    // ===== 3-tier LRU 캐시 (Stage 5 — 책임 K) =====
 
     /**
-     * Tier 1 (lineLayout) 캐시 키 — paragraph × contentWidth × lineSpacing.
+     * Tier 1 (Paragraph lineLayout) LRU 캐시 — spec v0.3 §12.1 / §13.2.
      *
-     * lineSpacing 은 [com.starpiece.docunote.domain.document.model.ParagraphFormat.lineSpacing]
-     * 값을 직접 키 component 로 사용. Stage 5 의 LRU 에서 동일 키 형식 유지.
+     * 키: `(ParagraphId, contentWidthEmu, lineSpacing)` ([LineLayoutCache.Key]).
+     * 값: [ParagraphLineLayout].
+     * Capacity: [cacheConfig].`maxLineLayoutEntries` (spec default 2,000).
+     *
+     * # 무효화 트리거 (spec §12.4)
+     *
+     * | 트리거 | 적용 |
+     * |--------|------|
+     * | paragraph.runs / paragraph.format 변경 | [invalidateLineLayoutForParagraphs] (paragraphId 매칭 evict) |
+     * | pageSettings 변경 | [invalidateLineLayoutForParagraphs] (해당 PermanentPage 의 모든 paragraphId 전달) |
+     * | ITextMeasurement / 폰트 변경 | [invalidateAllCaches] (전체 evict) |
+     *
+     * # LRU 동작
+     *
+     * `accessOrder = true` 의 LinkedHashMap 으로 capacity 초과 시 가장 오래 사용되지 않은
+     * (least recently used) entry 자동 evict. spec §13.2 의 default 2,000 entries 는 1,000
+     * paragraph 문서 (각 paragraph 가 2 종 contentWidth 변형) 기준 hit ~100% 보장.
      */
-    private data class LineLayoutCacheKey(
-        val paragraphId: ParagraphId,
-        val contentWidthEmu: Int,
-        val lineSpacing: Float
+    private val lineLayoutCache: LineLayoutCache = LineLayoutCache(
+        maxEntries = cacheConfig.maxLineLayoutEntries
     )
 
     /**
-     * Tier 1 (lineLayout) 캐시. Stage 2 단순 unbounded map — Stage 5 가 LRU 도입.
+     * Tier 3 (Page boundary metric) LRU 캐시 — spec v0.3 §12.3 / §13.2.
      *
-     * 무효화 정책 (spec §12.4):
-     *   - paragraph 변경 시 해당 paragraphId entry evict
-     *   - pageSettings 변경 시 해당 PermanentPage 의 모든 paragraph entry evict
-     *   - ITextMeasurement 변경 시 전체 evict ([invalidateAllCaches] — Stage 5)
+     * 키: [PageId].
+     * 값: [PageBoundaryMetric] (contentArea + lastFitParaIndex/CharInPara + paragraphTopOffsets).
+     * Capacity: [cacheConfig].`maxBoundaryMetricEntries` (spec default 500).
+     *
+     * # 무효화 트리거 (spec §12.4)
+     *
+     * | 트리거 | 적용 |
+     * |--------|------|
+     * | pageSettings 변경 | [invalidatePageBoundaryFor] (해당 PageId + 자식 EphemeralPage Ids) |
+     * | flow.paragraphs 변경 (PermanentPage) | [invalidatePageBoundaryFor] (해당 PermanentPageId + 자식) |
+     * | flowRange 변경 (EphemeralPage) | [invalidatePageBoundaryFor] (해당 EphemeralPageId) |
+     * | ITextMeasurement / 폰트 변경 | [invalidateAllCaches] (전체 evict) |
      */
-    private val lineLayoutCache: MutableMap<LineLayoutCacheKey, ParagraphLineLayout> = mutableMapOf()
+    private val boundaryMetricCache: PageBoundaryCache = PageBoundaryCache(
+        maxEntries = cacheConfig.maxBoundaryMetricEntries
+    )
+
+    // ===== Tier 2 (Run baseline) — 본 클래스 자체 캐시 보유 X =====
 
     /**
-     * Tier 3 (PageBoundaryMetric) 캐시. Stage 2 단순 unbounded map.
+     * **Tier 2 (Run baseline) 위임 명시** — spec v0.3 §12.2 / UDQ-3 정합.
      *
-     * 무효화 정책 (spec §12.4): `flow.paragraphs` 변경 / pageSettings 변경 / 자식 chain 변경 시
-     * 해당 PageId entry evict. 전체 evict 는 [invalidateAllCaches] (Stage 5).
+     * Run baseline / 텍스트 높이 캐시는 **LayoutEngine 자체가 보유하지 않습니다**.
+     * [textMeasurement] 구현체 (Presentation Layer 의 `AndroidTextMeasurement` /
+     * `PaintPool` / `FontMetrics`) 가 자체 정책으로 캐시 관리:
+     *   - 키: `TextFormat` hash
+     *   - 값: `getBaselineOffset(format)` / `getTextHeight(format)` 결과
+     *     (Android `Paint.getFontMetrics()` 비용 회피)
+     *   - 무효화: `ITextMeasurement` 구현체 자체의 정책 — 폰트 / DPI 변경 시.
+     *     LayoutEngine 측은 별도 무효화 액션 불필요.
+     *
+     * [LayoutCacheConfig.maxBaselineEntries] (spec default 200) 는 *정보적* 필드 — 실제
+     * eviction 은 [textMeasurement] 측 정책 (DIP — 측정 비용 최적화는 측정 abstraction 의 책임).
+     *
+     * 본 클래스는 매 호출마다 [textMeasurement] 위임만 수행 — `lineBreaker.calculateLineLayout`
+     * 안에서 [textMeasurement] 가 호출되며, baseline / height 측정 자체의 cache hit / miss 는
+     * Presentation Layer 에서 처리됨.
      */
-    private val boundaryMetricCache: MutableMap<PageId, PageBoundaryMetric> = mutableMapOf()
+    @Suppress("unused") // 위임 명시 KDoc — 코드 본문 영역 0
+    private val tier2BaselineCacheNote: Unit = Unit
 
     // ===== Stage 2 영역 (책임 A — Layout 계산 + boundary 검출 char-level) =====
 
@@ -255,9 +312,23 @@ class LayoutEngineImpl(
     }
 
     /**
-     * 캐시 전체 무효화 (본 Stage 단순 구현).
+     * spec v0.3 §12.4 — Tier 1 + Tier 3 캐시 전체 evict.
      *
-     * Stage 5 의 LRU 본격 구현 시 정밀화. 본 Stage 는 두 캐시 map 의 `clear()` 만 수행.
+     * # 호출 시점
+     *
+     * - `ITextMeasurement` 구현체 변경 (DPI / 폰트 변경)
+     * - 글로벌 lineSpacing 정책 변경
+     * - 디버깅 / 테스트 목적의 강제 무효화
+     *
+     * # Tier 2 (Run baseline) — 위임 영역
+     *
+     * Tier 2 는 본 클래스 자체 캐시 보유 X (spec §12.2). 본 메서드는 Tier 2 evict 호출 안 함 —
+     * `ITextMeasurement` 구현체 (`AndroidTextMeasurement` / `PaintPool`) 가 자체 정책으로 evict.
+     *
+     * # 호출자 책임 (Tier 2 동기 evict 필요 시)
+     *
+     * 호출자가 폰트 / DPI 변경으로 Tier 2 도 동기 evict 가 필요한 경우, 본 메서드 호출 직전 또는
+     * 직후에 `textMeasurement.clearCache()` 등 [ITextMeasurement] 측 evict API 별도 호출.
      */
     override fun invalidateAllCaches() {
         lineLayoutCache.clear()
@@ -300,13 +371,17 @@ class LayoutEngineImpl(
         // boundary 검출 (char-level)
         val (lastFitParaIndex, lastFitCharInPara) = computeFitRange(page, contentArea)
 
-        // Tier 3 (PageBoundaryMetric) 캐시 store
-        boundaryMetricCache[page.id] = PageBoundaryMetric(
+        // Tier 3 (PageBoundaryMetric) LRU 캐시 store — capacity 초과 시 자동 evict
+        // (Stage 5 — PageBoundaryCache.removeEldestEntry 위임)
+        boundaryMetricCache.put(
             pageId = page.id,
-            contentArea = contentArea,
-            lastFitParaIndex = lastFitParaIndex,
-            lastFitCharInPara = lastFitCharInPara,
-            paragraphTopOffsets = paragraphTopOffsets.toList()
+            metric = PageBoundaryMetric(
+                pageId = page.id,
+                contentArea = contentArea,
+                lastFitParaIndex = lastFitParaIndex,
+                lastFitCharInPara = lastFitCharInPara,
+                paragraphTopOffsets = paragraphTopOffsets.toList()
+            )
         )
     }
 
@@ -386,11 +461,14 @@ class LayoutEngineImpl(
     }
 
     /**
-     * Tier 1 (lineLayout) 캐시 조회 / 산출 / store.
+     * Tier 1 (lineLayout) LRU 캐시 조회 / 산출 / store.
      *
-     * 1. 캐시 키 (paragraphId × contentWidthEmu × lineSpacing) 으로 hit 확인
-     * 2. miss 시 [lineBreaker.calculateLineLayout] 호출 ([defaultDpi] 위임)
-     * 3. 결과 store + 반환
+     * 1. [LineLayoutCache.Key] (paragraphId × contentWidthEmu × lineSpacing) 으로 hit 확인
+     * 2. miss 시 [lineBreaker.calculateLineLayout] 호출 ([defaultDpi] 위임).
+     *    위임 안에서 [textMeasurement] 가 호출되며, 이때의 baseline / height 측정 cache (Tier 2)
+     *    는 [textMeasurement] 자체 정책 (spec §12.2 위임).
+     * 3. 결과 store + 반환. capacity 초과 시 가장 오래 사용되지 않은 entry 자동 evict
+     *    ([LineLayoutCache.removeEldestEntry] 위임).
      *
      * @param paragraph 산출 대상 paragraph
      * @param contentWidthEmu 줄 바꿈 기준 너비 (EMU)
@@ -400,14 +478,14 @@ class LayoutEngineImpl(
         paragraph: Paragraph,
         contentWidthEmu: Int
     ): ParagraphLineLayout {
-        val key = LineLayoutCacheKey(
+        val key = LineLayoutCache.Key(
             paragraphId = paragraph.id,
             contentWidthEmu = contentWidthEmu,
             lineSpacing = paragraph.format.lineSpacing
         )
-        lineLayoutCache[key]?.let { return it }
+        lineLayoutCache.get(key)?.let { return it }
         val computed = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu, defaultDpi)
-        lineLayoutCache[key] = computed
+        lineLayoutCache.put(key, computed)
         return computed
     }
 
@@ -436,7 +514,7 @@ class LayoutEngineImpl(
      */
     @Suppress("unused") // Stage 3 / 4 가 사용
     internal fun getBoundaryMetric(pageId: PageId): PageBoundaryMetric? =
-        boundaryMetricCache[pageId]
+        boundaryMetricCache.get(pageId)
 
     // ===== Stage 3 helper — 본 Stage 본문 영역 (책임 B — Auto-Creation) =====
 
@@ -1041,33 +1119,47 @@ class LayoutEngineImpl(
     }
 
     /**
-     * Tier 1 (lineLayout) 캐시 paragraph-level 무효화 — spec §12.4 무효화 매트릭스의 "paragraph
-     * 변경" / "paragraph.format 변경" 트리거 적용 helper.
+     * Tier 1 (lineLayout) LRU 캐시 paragraph-level 무효화 — spec §12.4 무효화 매트릭스의
+     * "paragraph.runs / paragraph.format 변경" 트리거 적용 helper.
      *
-     * # 알고리즘
+     * # 위임
      *
-     * `lineLayoutCache` 의 모든 entry 를 순회하면서 [LineLayoutCacheKey.paragraphId] 가
-     * [paragraphIds] 안에 포함된 entry 만 evict. paragraph 의 contentWidthEmu / lineSpacing 차원
-     * 캐시도 함께 evict (동일 paragraph 의 모든 차원).
+     * Stage 5 의 LRU 본격 구현으로 본 helper 는 [LineLayoutCache.invalidateForParagraphs] 위임.
+     * paragraphId 매칭 entry 를 모든 contentWidthEmu / lineSpacing 차원에서 일괄 evict.
      *
      * # idempotent
      *
-     * 동일 paragraphId 를 두 번 호출해도 결과 동일 — Stage 4 의 4-step 안 호출이 안전.
-     *
-     * # Stage 5 LRU 본격 구현 시 변경 없음
-     *
-     * Stage 5 가 LRU 도입 시에도 본 helper 의 시그니처 / 동작은 유지 (LRU map 도 동일하게 keys
-     * iteration 으로 paragraphId 매칭 evict).
+     * 동일 paragraphId 를 두 번 호출해도 결과 동일 — Stage 4 의 Reflow 4-step 안 호출이 안전.
      *
      * @param paragraphIds 무효화 대상 paragraph 식별자 set
      */
-    private fun invalidateLineLayoutForParagraphs(paragraphIds: Set<ParagraphId>) {
-        // toList() 로 snapshot 후 순회 — concurrent modification 차단 (mutableMap.keys 직접
-        // 수정은 ConcurrentModificationException 위험)
-        val keysToEvict = lineLayoutCache.keys.filter { it.paragraphId in paragraphIds }
-        for (key in keysToEvict) {
-            lineLayoutCache.remove(key)
-        }
+    internal fun invalidateLineLayoutForParagraphs(paragraphIds: Set<ParagraphId>) {
+        lineLayoutCache.invalidateForParagraphs(paragraphIds)
+    }
+
+    /**
+     * Tier 3 (PageBoundaryMetric) LRU 캐시 PageId-level 무효화 — spec §12.4 무효화 매트릭스의
+     * "pageSettings 변경" / "flow.paragraphs 변경" / "flowRange 변경 (EphemeralPage)" 트리거 적용
+     * helper. **Stage 5 신규 산출물**.
+     *
+     * # 위임
+     *
+     * [PageBoundaryCache.invalidateForPages] 위임. 단순 PageId 매칭 evict.
+     *
+     * # 호출자 책임 (cascading 자식 chain)
+     *
+     * spec §12.4 의 "PermanentPage + 자식" 무효화는 본 메서드 단일 호출로 표현 — 호출자가
+     * `invalidatePageBoundaryFor(setOf(permanentId) + childEphemeralIds)` 형식으로 자식 chain
+     * 까지 합쳐서 전달. 본 메서드는 호출자가 명시적으로 전달한 set 만 evict.
+     *
+     * # idempotent
+     *
+     * 동일 PageId 를 두 번 호출해도 결과 동일.
+     *
+     * @param pageIds 무효화 대상 PageId set (PermanentPage / EphemeralPage 모두 포함 가능)
+     */
+    internal fun invalidatePageBoundaryFor(pageIds: Set<PageId>) {
+        boundaryMetricCache.invalidateForPages(pageIds)
     }
 
     // ===== v1 호환 wrapper (DI7 옵션 A — Stage 6 영역) =====
