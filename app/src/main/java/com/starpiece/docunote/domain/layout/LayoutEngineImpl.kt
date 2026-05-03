@@ -22,10 +22,10 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * spec v0.3 §3 ~ §6 + §12 의 알고리즘을 v2 entity (DOCUNOTE-150 산출물) 위에서 직접 구현:
  *   - **A**: Layout 계산 (TextFlow → Page Layout — §3) → **Stage 2 영역**
- *   - **B**: EphemeralPage 자동 생성 (Auto-Creation — §4) → **Stage 3 영역 (본 파일 본 Stage)**
- *   - **C**: EphemeralPage 자동 소멸 (Auto-Disposal — §5) → **Stage 3 영역 (본 파일 본 Stage)**
- *   - **D**: Reflow (§6) → Stage 4 영역
- *   - **J**: PermanentPage 별 흐름 격리 (I-FP5 자연 보장 — §6.4) → Stage 4 영역
+ *   - **B**: EphemeralPage 자동 생성 (Auto-Creation — §4) → Stage 3 영역
+ *   - **C**: EphemeralPage 자동 소멸 (Auto-Disposal — §5) → Stage 3 영역
+ *   - **D**: Reflow (§6) → **Stage 4 영역 (본 파일 본 Stage)**
+ *   - **J**: PermanentPage 별 흐름 격리 (I-FP5 자연 보장 — §6.4) → **Stage 4 영역 (본 파일 본 Stage)**
  *   - **K**: 3-tier 캐시 (§12) → Stage 5 영역 (본 Stage 는 단순 in-memory map)
  *
  * 책임 영역 외 (E / F / G / H — 격상 / Split / Merge / Hit Test / cursor query) 는 인터페이스
@@ -51,11 +51,21 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *     viewport 에 들어가는 char range 산출, Stage 2 [computeFitRange] 와 분리된 helper)
  *   - I-LE1 단조 증가 invariant 검증 (cascading 무한 루프 차단, spec §4.4)
  *
+ * # Stage 4 산출 (책임 D / J — 본 Stage)
+ *
+ * 본 Stage 는 LayoutEngine spec v0.3 §6 (Reflow) + §6.4 (PermanentPage 흐름 격리 — I-FP5)
+ * 의 알고리즘을 char-level FlowRange 단위로 구현한다:
+ *   - [applyTextFlowChange] — spec §6.2 Reflow 4-step orchestration (책임 D)
+ *     + spec §6.4 I-FP5 흐름 격리 (책임 J) — `changedPermanentPageIds` 안 PermanentPage 만
+ *     순회, 다른 PermanentPage 인스턴스/캐시 영향 0
+ *   - [invalidateLineLayoutForParagraphs] — Tier 1 (lineLayout) 캐시 paragraph-level 무효화
+ *     (Stage 5 LRU 본격 구현 시 동일 시그니처로 정밀화)
+ *   - Stage 3 helper [autoCreateForPermanentPage] / [autoDisposeForPermanentPage] 재사용
+ *
  * # 본 Stage 영역 외
  *
  * 다음 메서드는 본 Stage 에서 본문 작성 금지:
- *   - [applyTextFlowChange] — Stage 4 (Reflow 4-step)
- *   - [invalidateAllCaches] — Stage 5 (3-tier 캐시 본격 구현 시 정밀화). 본 Stage 는 simple
+ *   - [invalidateAllCaches] — Stage 5 (3-tier LRU 본격 구현 시 정밀화). 본 Stage 는 simple
  *     map clear 만 제공
  *   - v1 호환 wrapper 7 메서드 — Stage 6
  *
@@ -896,14 +906,169 @@ class LayoutEngineImpl(
         return aChar.compareTo(bChar)
     }
 
-    // ===== Stage 4 영역 (책임 D — Reflow) =====
+    // ===== Stage 4 영역 (책임 D — Reflow + 책임 J — PermanentPage 흐름 격리 I-FP5) =====
 
+    /**
+     * spec v0.3 §6.2 Reflow 4-step + §6.4 PermanentPage 흐름 격리 (I-FP5).
+     *
+     * # 알고리즘 (4-step orchestration)
+     *
+     * 본 Stage 는 spec §6.2 의 Reflow 4-step 을 [changedPermanentPageIds] 안 각 PermanentPage
+     * 마다 순차 적용:
+     *
+     * ```
+     * for pageId in changedPermanentPageIds:
+     *   page = current.findPage(pageId) as? PermanentPage ?: continue
+     *
+     *   // Step 1: lineLayout 캐시 무효화 (paragraph-level)
+     *   invalidateLineLayoutForParagraphs(invalidatedParagraphIds)
+     *
+     *   // Step 2: Auto-Disposal — 빈 char range 자식 제거
+     *   //   (spec §6.2 의 의사코드는 Auto-Create 가 Auto-Dispose 직전이지만, 본 구현은
+     *   //   *전체 재계산* 패턴이므로 dispose-first 가 안전 — 빈 chunk 제거 후 새 chunk 생성)
+     *   current = autoDisposeForPermanentPage(current, page)
+     *
+     *   // Step 3: Auto-Creation — char-level cascading + I-LE1 검증 (Stage 3 재사용)
+     *   //   refreshed 검색: dispose 후 P 인스턴스가 변경되었으므로 동일 PageId 로 재조회
+     *   refreshed = current.pages.firstOrNull { it.id == pageId } as? PermanentPage ?: page
+     *   current = autoCreateForPermanentPage(current, refreshed)
+     *
+     *   // Step 4: boundary metric 캐시 갱신 (PageId 별 — Tier 3)
+     *   //   autoCreateForPermanentPage 의 결과 P 인스턴스에 대해 재산출 + cache store
+     *   afterCreate = current.pages.firstOrNull { it.id == pageId } as? PermanentPage ?: refreshed
+     *   computeAndCachePermanentPageLayout(afterCreate)
+     * ```
+     *
+     * # 4-step 순서 사유 (Auto-Dispose → Auto-Create)
+     *
+     * Stage 3 의 [autoCreateForPermanentPage] 는 **전체 재계산 패턴** — 기존 자식 EphemeralPage
+     * chain 을 모두 폐기 후 새로 생성. spec §6.2 의 의사코드는 Auto-Create 직후 Auto-Dispose
+     * (잉여 정리) 패턴이지만, *전체 재계산 패턴* 에서는 Auto-Create 결과로 빈 chunk 가 생성될
+     * 가능성 자체가 거의 없음 (computeFitRangeForViewport 가 strict 단조 증가 → I-LE1 검증).
+     *
+     * 본 Stage 는 다음 사유로 **dispose-first → create-after** 순서 적용:
+     *   1. 직전 Editor 변경 (paragraph 삭제 / 텍스트 흡수) 으로 기존 자식의 flowRange 가 빈
+     *      char range 로 수렴할 수 있음 — 먼저 cleanup
+     *   2. cleanup 후 Auto-Create 가 *깨끗한 P.ephemeralPageIds 상태* 위에서 새 chain 산출
+     *   3. Auto-Create 의 *전체 재계산 패턴* 자체가 잉여 chunk 를 생성하지 않으므로 사후 dispose
+     *      불필요
+     *
+     * # I-FP5 흐름 격리 보장 (spec §6.4 — 책임 J)
+     *
+     * 본 메서드는 [changedPermanentPageIds] 안 PageId 만 순회. 다른 PermanentPage 들의 인스턴스
+     * 와 자식 EphemeralPage chain 은 [autoDisposeForPermanentPage] / [autoCreateForPermanentPage]
+     * 의 [replacePermanentPage] private helper 가 자연 보존 (oldIndex 직후 영역 안에서만 동작).
+     *
+     * **격리 보장 매트릭스**:
+     *
+     * | 항목 | 보장 방식 |
+     * |------|---------|
+     * | 다른 PermanentPage 인스턴스 보존 | `replacePermanentPage` 가 oldIndex / skipEnd 범위 외 page 인스턴스 그대로 복사 |
+     * | 다른 PermanentPage 의 paragraph 인스턴스 영향 0 | invalidateLineLayoutForParagraphs 가 paragraphId 매칭 entry 만 evict |
+     * | 다른 PermanentPage 의 boundary metric cache 영향 0 | computeAndCachePermanentPageLayout 가 page.id 만 store (Tier 3) |
+     * | 다른 PermanentPage 의 자식 EphemeralPage chain 영향 0 | replacePermanentPage 가 oldIndex 직후 EphemeralPage 들만 교체 |
+     *
+     * # cascading reflow 단조 증가 검증 (UDQ-4 / I-LE1)
+     *
+     * 본 메서드 자체는 cascading 검증 코드 없음 — Stage 3 의 [autoCreateForPermanentPage] 안에
+     * 이미 I-LE1 검증 (`compareTuple <= 0` 시 `DomainInvariantViolation("...", "I-LE1")` throw)
+     * 이 포함되어 있어 본 메서드는 호출만 수행. 비정상 case 시 throw 가 본 메서드 호출 stack
+     * 으로 자연 전파.
+     *
+     * # invalidatedParagraphIds 처리
+     *
+     * `invalidatedParagraphIds` 는 [changedPermanentPageIds] 안 PermanentPage 들의 paragraph 일부
+     * 만 invalidate 가 필요한 case (예: 텍스트 입력으로 단일 paragraph 만 변경된 경우) 에 사용.
+     * empty set 인 경우 (default) 보수적으로 캐시 무효화 0 — Auto-Create 가 자체 cache hit 활용.
+     * 호출자가 명시적으로 invalidate 대상을 전달해야 정확한 reflow.
+     *
+     * # immutable copy-on-write
+     *
+     * Stage 3 의 [autoCreateForPermanentPage] / [autoDisposeForPermanentPage] 의 immutable
+     * copy-on-write 패턴이 그대로 cascading. 본 메서드는 새 [Document] 인스턴스 반환.
+     *
+     * @param document 입력 문서
+     * @param changedPermanentPageIds reflow 대상 PermanentPage 식별자 set (I-FP5 격리 — 본
+     *                                set 안 PermanentPage 만 처리)
+     * @param invalidatedParagraphIds Tier 1 lineLayout 캐시 무효화 대상 paragraph 식별자 set
+     *                                (default: empty — 캐시 무효화 0)
+     * @return reflow 후 갱신된 [Document] (immutable copy-on-write)
+     * @throws com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
+     *         I-LE1 cascading 단조 증가 위반 시 (Stage 3 [autoCreateForPermanentPage] 가 throw)
+     */
     override fun applyTextFlowChange(
         document: Document,
         changedPermanentPageIds: Set<PageId>,
         invalidatedParagraphIds: Set<ParagraphId>
-    ): Document =
-        TODO("DOCUNOTE-152 Iter 2 Stage 4 — Reflow 4-step + I-FP5 흐름 격리")
+    ): Document {
+        // I-FP5 격리: 빈 set fast path — 변경 없음
+        if (changedPermanentPageIds.isEmpty()) return document
+
+        // Step 1: lineLayout 캐시 무효화 (paragraph-level — Tier 1)
+        // 전체 changedPermanentPageIds 처리 전에 한 번만 무효화 (paragraph 별 evict 는 idempotent).
+        if (invalidatedParagraphIds.isNotEmpty()) {
+            invalidateLineLayoutForParagraphs(invalidatedParagraphIds)
+        }
+
+        var current = document
+        for (pageId in changedPermanentPageIds) {
+            // I-FP5 격리: changedPermanentPageIds 안 PermanentPage 만 처리. EphemeralPage /
+            // 부재 PageId 는 무시 (Editor 는 부모 PermanentPage 만 변경 — spec §6.4).
+            val page = current.pages.firstOrNull { it.id == pageId } as? PermanentPage ?: continue
+
+            // Step 2: Auto-Disposal — 빈 char range 자식 제거 (Stage 3 helper)
+            current = autoDisposeForPermanentPage(current, page)
+
+            // Step 3: Auto-Creation — char-level cascading + I-LE1 검증 (Stage 3 helper)
+            // dispose 후 P 인스턴스가 변경된 경우 동일 PageId 로 재조회 (immutable copy-on-write
+            // 패턴으로 새 인스턴스가 생성됨).
+            val refreshed = current.pages.firstOrNull { it.id == pageId } as? PermanentPage
+                ?: page
+            current = autoCreateForPermanentPage(current, refreshed)
+
+            // Step 4: boundary metric 캐시 갱신 (PageId 별 — Tier 3)
+            // Auto-Creation 결과의 P 인스턴스 (자식 chain 갱신 후) 에 대해 재산출 + Tier 3 store.
+            // computeAndCachePermanentPageLayout 는 P 의 자체 contentArea / paragraphTopOffsets /
+            // (lastFitParaIndex, lastFitCharInPara) 만 산출 — 자식 EphemeralPage 들의 boundary
+            // metric 은 본 Stage 영역 외 (자식들의 boundary metric 은 후속 이슈 DOCUNOTE-153/154
+            // 가 필요 시 산출 — 현재 Tier 3 cache 는 PermanentPage entry 만 store).
+            val afterCreate = current.pages.firstOrNull { it.id == pageId } as? PermanentPage
+                ?: refreshed
+            computeAndCachePermanentPageLayout(afterCreate)
+        }
+
+        return current
+    }
+
+    /**
+     * Tier 1 (lineLayout) 캐시 paragraph-level 무효화 — spec §12.4 무효화 매트릭스의 "paragraph
+     * 변경" / "paragraph.format 변경" 트리거 적용 helper.
+     *
+     * # 알고리즘
+     *
+     * `lineLayoutCache` 의 모든 entry 를 순회하면서 [LineLayoutCacheKey.paragraphId] 가
+     * [paragraphIds] 안에 포함된 entry 만 evict. paragraph 의 contentWidthEmu / lineSpacing 차원
+     * 캐시도 함께 evict (동일 paragraph 의 모든 차원).
+     *
+     * # idempotent
+     *
+     * 동일 paragraphId 를 두 번 호출해도 결과 동일 — Stage 4 의 4-step 안 호출이 안전.
+     *
+     * # Stage 5 LRU 본격 구현 시 변경 없음
+     *
+     * Stage 5 가 LRU 도입 시에도 본 helper 의 시그니처 / 동작은 유지 (LRU map 도 동일하게 keys
+     * iteration 으로 paragraphId 매칭 evict).
+     *
+     * @param paragraphIds 무효화 대상 paragraph 식별자 set
+     */
+    private fun invalidateLineLayoutForParagraphs(paragraphIds: Set<ParagraphId>) {
+        // toList() 로 snapshot 후 순회 — concurrent modification 차단 (mutableMap.keys 직접
+        // 수정은 ConcurrentModificationException 위험)
+        val keysToEvict = lineLayoutCache.keys.filter { it.paragraphId in paragraphIds }
+        for (key in keysToEvict) {
+            lineLayoutCache.remove(key)
+        }
+    }
 
     // ===== v1 호환 wrapper (DI7 옵션 A — Stage 6 영역) =====
 
