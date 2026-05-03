@@ -1,9 +1,6 @@
 package com.starpiece.docunote.di
 
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.editor.CursorManager
-import com.starpiece.docunote.domain.editor.SelectionManager
-import com.starpiece.docunote.domain.editor.TextEditorEngine
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
@@ -21,16 +18,29 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * Editor 모듈의 공유 의존성 (DOCUNOTE-74 Stage 7)
  *
  * 모든 Editor ViewModel이 공유하는 의존성을 캡슐화합니다.
- * Document 생성 시 한 번만 생성되어 모든 ViewModel에 전달됩니다.
+ *
+ * # DOCUNOTE-155 Stage 10 변경 (D8 = B 정합)
+ *
+ * v1 잔존 fields 가 폐기됨:
+ * - `textEditorEngine: TextEditorEngine` — `domain/editor/TextEditorEngine.kt` 폐기
+ * - `selectionManager: SelectionManager` — `domain/editor/SelectionManager.kt` 폐기
+ * - `cursorManager: CursorManager` — `domain/editor/CursorManager.kt` 폐기
+ *
+ * 이들은 v2 [com.starpiece.docunote.domain.editor.EditorEngine] 가 흡수했으며,
+ * v2 [com.starpiece.docunote.application.viewmodel.EditorViewModel] 은 EditorEngine 만
+ * 의존합니다. EditorViewModel 은 [Document] / [LayoutEngine] 만 EditorDependencies 에서 받고
+ * EditorEngine 인스턴스는 별도 factory 에서 받습니다 (ViewModelModule §EditorEngine factory).
+ *
+ * 다른 Layer (Handwriting / Image / Shape / Compose) 의 v1 ViewModel 호출자는 후속 issue
+ * 영역에서 v2 마이그레이션 (DOCUNOTE-156 / 157 / 158).
  *
  * ## 설계 목적
  *
  * 1. **의존성 일관성**: 동일한 Engine 인스턴스를 모든 ViewModel에서 공유
  * 2. **초기화 순서 보장**: 의존성 그래프의 올바른 생성 순서 캡슐화
  * 3. **Koin 주입 단순화**: 각 ViewModel은 EditorDependencies만 받으면 됨
- * 4. **테스트 용이성**: Mock EditorDependencies로 전체 의존성 대체 가능
  *
- * ## 의존성 그래프
+ * ## 의존성 그래프 (v2)
  *
  * ```
  * EditorDependencies (Document 기반)
@@ -38,49 +48,14 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * ├── AndroidTextMeasurement ← (PaintPool)
  * ├── TextRenderer ← (dpi, PaintPool)
  * ├── PositionCalculator ← (Document, screenDensity, AndroidTextMeasurement)
- * ├── LayoutEngine ← (TextRenderer, densityDpi)
- * ├── TextEditorEngine ← (Document, PositionCalculator, LayoutEngine)
+ * ├── LayoutEngine ← (TextMeasurement, densityDpi, LineBreaker)
  * ├── StrokeEngine ← (Document)
  * ├── ShapeEngine ← (Document)
- * ├── ImageEngine ← (Document) [DOCUNOTE-22 Stage 4]
- * ├── SelectionManager ← (TextEditorEngine, LayoutEngine)
- * ├── CursorManager ← ()
+ * ├── ImageEngine ← (Document)
  * ├── HandwritingRenderer ← (dpi)
  * ├── ShapeRenderer ← (dpi)
- * ├── ImageRenderer ← (ImageBitmapCache, dpi) [DOCUNOTE-22 Stage 4]
- * └── RenderingPipeline ← (PositionCalculator, TextRenderer, HandwritingRenderer, PaintPool, ShapeRenderer, ImageRenderer)
- * ```
- *
- * ## ViewModel별 의존성 매핑
- *
- * - **CursorViewModel**: textEditorEngine, cursorManager, positionCalculator
- * - **TextInputViewModel**: textEditorEngine, layoutEngine
- * - **FormattingViewModel**: textEditorEngine, selectionManager
- * - **ParagraphViewModel**: textEditorEngine, layoutEngine, selectionManager
- * - **RenderingViewModel**: renderingPipeline, strokeEngine
- * - **ShapeViewModel**: shapeEngine, textEditorEngine
- * - **DocumentManager**: textEditorEngine, layoutEngine, documentRepository(별도)
- *
- * ## 사용 예시
- *
- * ```kotlin
- * // ViewModelModule.kt
- * factory { (document: Document) ->
- *     // EditorDependencies 생성 로직
- *     EditorDependencies(...)
- * }
- *
- * viewModel { (deps: EditorDependencies) ->
- *     CursorViewModel(
- *         textEditorEngine = deps.textEditorEngine,
- *         cursorManager = deps.cursorManager,
- *         positionCalculator = deps.positionCalculator
- *     )
- * }
- *
- * // EditorActivity.kt
- * val editorDeps = get<EditorDependencies> { parametersOf(document) }
- * val cursorViewModel = getViewModel<CursorViewModel> { parametersOf(editorDeps) }
+ * ├── ImageRenderer ← (ImageBitmapCache, dpi)
+ * └── RenderingPipeline ← (PositionCalculator, TextRenderer, HandwritingRenderer, ...)
  * ```
  *
  * @property document 현재 편집 중인 Document
@@ -89,15 +64,12 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * @property textRenderer 텍스트 렌더러
  * @property positionCalculator 좌표 변환 및 HitTest
  * @property layoutEngine 레이아웃 계산기
- * @property textEditorEngine 텍스트 편집 엔진
  * @property strokeEngine 손글씨 스트로크 엔진
- * @property shapeEngine 도형 CRUD 엔진 (DOCUNOTE-21 Stage 8)
- * @property imageEngine 이미지 CRUD 엔진 (DOCUNOTE-22 Stage 4)
- * @property selectionManager 선택 영역 관리자
- * @property cursorManager 커서 관리자
+ * @property shapeEngine 도형 CRUD 엔진
+ * @property imageEngine 이미지 CRUD 엔진
  * @property handwritingRenderer 손글씨 렌더러
- * @property shapeRenderer 도형 렌더러 (DOCUNOTE-21 Stage 8)
- * @property imageRenderer 이미지 렌더러 (DOCUNOTE-22 Stage 4)
+ * @property shapeRenderer 도형 렌더러
+ * @property imageRenderer 이미지 렌더러
  * @property renderingPipeline 렌더링 파이프라인
  */
 data class EditorDependencies(
@@ -107,12 +79,9 @@ data class EditorDependencies(
     val textRenderer: TextRenderer,
     val positionCalculator: PositionCalculator,
     val layoutEngine: LayoutEngine,
-    val textEditorEngine: TextEditorEngine,
     val strokeEngine: StrokeEngine,
     val shapeEngine: ShapeEngine,
     val imageEngine: ImageEngine,
-    val selectionManager: SelectionManager,
-    val cursorManager: CursorManager,
     val handwritingRenderer: HandwritingRenderer,
     val shapeRenderer: ShapeRenderer,
     val imageRenderer: ImageRenderer,

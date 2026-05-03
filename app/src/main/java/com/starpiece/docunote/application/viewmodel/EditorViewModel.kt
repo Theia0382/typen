@@ -57,9 +57,9 @@ import kotlinx.coroutines.launch
  * # AutoSaveEffect 재사용 (D9 = A)
  *
  * 본 Stage 는 [AutoSaveEffect] (Compose 의 `LaunchedEffect`) 의 변경을 0 으로 유지합니다.
- * AutoSaveEffect 는 별도 source (e.g. [TextEditorEngine.documentVersion] 잔존) 또는 본
- * [documentVersion] [StateFlow] 를 구독하여 [Channel.CONFLATED] + `debounce(2s)` + onPause /
- * onDispose flush 흐름을 보존합니다.
+ * AutoSaveEffect 는 본 [documentVersion] [StateFlow] 를 구독하여 [Channel.CONFLATED] +
+ * `debounce(2s)` + onPause / onDispose flush 흐름을 보존합니다 (DOCUNOTE-155 Stage 10:
+ * v1 `TextEditorEngine.documentVersion` 폐기에 따른 KDoc link 갱신).
  *
  * # Application Layer 위치
  *

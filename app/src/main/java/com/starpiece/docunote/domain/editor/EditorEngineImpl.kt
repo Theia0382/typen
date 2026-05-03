@@ -121,8 +121,8 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  * # Domain Layer 순수성
  *
  * 본 클래스 + 모든 시그니처 / 구현 타입은 Domain Layer 위치 — `android.*` / `androidx.*`
- * 의존 0. IME / 하드웨어 키보드 통합은 [InputHandler] 인터페이스로 위임 (Presentation
- * Layer 가 구현).
+ * 의존 0. IME / 하드웨어 키보드 통합은 [IInputMethodHandler] 인터페이스로 위임 (Presentation
+ * Layer 가 구현, DOCUNOTE-155 Stage 7).
  *
  * @property layoutEngine reflow / 격상 / Split / Merge / EphemeralPage 자동 생성·소멸 책임.
  * @property undoStack Undo / Redo snapshot LIFO 보관소. mutation 발생 직전의 [DocumentSnapshot]
