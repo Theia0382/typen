@@ -1164,41 +1164,197 @@ class LayoutEngineImpl(
 
     // ===== v1 호환 wrapper (DI7 옵션 A — Stage 6 영역) =====
 
+    /**
+     * **v1 호환 wrapper 의 mutable state** — `calculateLayout(document)` 호출 결과를 저장.
+     *
+     * v2 의 [layoutDocument] 는 새 Document 를 반환하는 immutable copy-on-write 패턴이지만,
+     * v1 호출자 (RenderingPipeline / EditorScreen 등 7 파일) 는 `calculateLayout(document)`
+     * 호출 후 `getPages()` / `getPageCount()` / `getPageForY(y)` / `getDocumentHeight()` 등을
+     * 인자 없이 호출하는 패턴. 본 mutable state 에 마지막 [layoutDocument] 결과를 저장하여
+     * 인자 없는 v1 query 를 지원한다.
+     *
+     * # 동시성 정책
+     *
+     * 본 클래스는 단일 스레드 (Editor 메인 스레드 또는 PDF Export 격리 스레드) 에서만 사용
+     * 되는 컨벤션 (RenderingStack 격리 — DOCUNOTE-149). volatile / synchronized 미사용.
+     *
+     * # 후속 이슈 (DOCUNOTE-153 / 154) 영역
+     *
+     * 호출자 측의 v2 마이그레이션 (Document 인자 직접 전달, `Document.pages` 직접 사용 등) 후
+     * 본 mutable state + wrapper 메서드 7 개 일괄 폐기 예정.
+     */
+    private var lastLayoutDocument: Document? = null
+
+    /**
+     * v1 호환 wrapper — [layoutDocument] 호출 + 결과를 [lastLayoutDocument] 에 저장.
+     *
+     * v1 호출자 (RenderingPipeline / EditorScreen 등) 는 `calculateLayout(document)` 호출 후
+     * 인자 없이 `getPages()` / `getPageCount()` / `getPageForY(y)` 등을 호출하므로, 본 wrapper
+     * 가 mutable state 에 결과를 저장하여 v1 query 패턴을 지원한다.
+     *
+     * 호출자 v2 마이그레이션 시 (DOCUNOTE-153 / 154) 본 wrapper 호출처를 [layoutDocument] 호출
+     * + 결과 Document 를 호출자 측 state 로 직접 보유하는 패턴으로 교체 예정.
+     */
     @Deprecated(
         message = "Use layoutDocument(document): Document. v1 compatibility wrapper.",
         replaceWith = ReplaceWith("layoutDocument(document)")
     )
     override fun calculateLayout(document: Document) {
-        TODO("DOCUNOTE-152 Iter 2 Stage 6 — v1 wrapper: layoutDocument 결과를 mutable state 에 저장")
+        lastLayoutDocument = layoutDocument(document)
     }
 
+    /**
+     * v1 호환 wrapper — [lastLayoutDocument] 의 pages 반환.
+     *
+     * `calculateLayout` 미호출 상태에서는 빈 리스트 반환 (v1 동작 정합 — `LayoutEngine.kt`
+     * v1 의 `getPages(): List<PageInfo> = emptyList()` default 정합).
+     *
+     * 호출자 v2 마이그레이션 시 (DOCUNOTE-153 / 154) `Document.pages` 직접 사용으로 교체 예정.
+     */
     @Deprecated(
         message = "Use Document.pages directly. v1 compatibility wrapper.",
         replaceWith = ReplaceWith("document.pages")
     )
-    override fun getPages(): List<Page> =
-        TODO("DOCUNOTE-152 Iter 2 Stage 6 — v1 wrapper: 마지막 layoutDocument 결과의 pages 반환")
+    override fun getPages(): List<Page> = lastLayoutDocument?.pages ?: emptyList()
 
+    /**
+     * v1 호환 wrapper — [lastLayoutDocument].pages.size 반환.
+     *
+     * `calculateLayout` 미호출 상태에서는 0 반환 (v1 동작 정합).
+     */
     @Deprecated(
         message = "Use Document.pages.size directly. v1 compatibility wrapper.",
         replaceWith = ReplaceWith("document.pages.size")
     )
-    override fun getPageCount(): Int =
-        TODO("DOCUNOTE-152 Iter 2 Stage 6 — v1 wrapper: 마지막 layoutDocument 결과의 pages.size 반환")
+    override fun getPageCount(): Int = lastLayoutDocument?.pages?.size ?: 0
 
+    /**
+     * v1 호환 wrapper — Document-level Y 좌표 (EMU) 가 속한 [Page] 검색.
+     *
+     * # 동작
+     *
+     * Tier 3 (PageBoundaryMetric) 캐시 의 `paragraphTopOffsets` 합산을 통해 Page 별 누적 height
+     * 를 산출한 후, 인자 [y] 가 속한 Page 를 반환. v2 의 viewport 정책은 DOCUNOTE-154 영역
+     * 으로 본 wrapper 는 단순 누적 height 비교만 수행.
+     *
+     * # 본 wrapper 의 한계 (R5 / R7)
+     *
+     * v2 의 EphemeralPage chain 은 부모 PermanentPage 의 흐름을 분할 표현하므로 cumulative
+     * Y 산출 시 자식 chain 도 별도 페이지로 누적해야 한다. 본 wrapper 는 단순화된 `pageSettings.pageHeight`
+     * 누적 산출을 사용 — 정확한 cursor / scroll 매핑은 DOCUNOTE-154 의 v2 viewport 정책 영역.
+     *
+     * `calculateLayout` 미호출 상태 또는 빈 문서 → null 반환.
+     */
     @Deprecated("v2 viewport/scroll 정책은 DOCUNOTE-154 영역. v1 compatibility wrapper.")
-    override fun getPageForY(y: Int): Page? =
-        TODO("DOCUNOTE-152 Iter 2 Stage 6 — v1 wrapper, 실 산출은 DOCUNOTE-154")
+    override fun getPageForY(y: Int): Page? {
+        val doc = lastLayoutDocument ?: return null
+        var accumulatedY = 0L
+        for (page in doc.pages) {
+            val pageHeight = page.pageSettings.pageSize.heightEmu
+            val pageBottom = accumulatedY + pageHeight
+            if (y.toLong() < pageBottom) return page
+            accumulatedY = pageBottom
+        }
+        return null
+    }
 
+    /**
+     * v1 호환 wrapper — [viewport] 와 교차하는 [Page] 들 검색.
+     *
+     * # 동작
+     *
+     * [getPageForY] 와 동일한 cumulative Y 산출. viewport 의 top / bottom Y 가 걸치는 모든
+     * Page 를 반환. EphemeralPage chain 정확 viewport 정책은 DOCUNOTE-154 영역.
+     *
+     * `calculateLayout` 미호출 상태 → 빈 리스트 반환.
+     */
     @Deprecated("v2 viewport culling 정책은 DOCUNOTE-154 영역. v1 compatibility wrapper.")
-    override fun getVisiblePages(viewport: RectEMU): List<Page> =
-        TODO("DOCUNOTE-152 Iter 2 Stage 6 — v1 wrapper, 실 산출은 DOCUNOTE-154")
+    override fun getVisiblePages(viewport: RectEMU): List<Page> {
+        val doc = lastLayoutDocument ?: return emptyList()
+        val result = mutableListOf<Page>()
+        var accumulatedY = 0L
+        for (page in doc.pages) {
+            val pageHeight = page.pageSettings.pageSize.heightEmu
+            val pageTop = accumulatedY
+            val pageBottom = accumulatedY + pageHeight
+            // viewport 와 교차 검사
+            val intersects = pageBottom > viewport.top.toLong() && pageTop < viewport.bottom.toLong()
+            if (intersects) result.add(page)
+            accumulatedY = pageBottom
+        }
+        return result
+    }
 
+    /**
+     * v1 호환 wrapper — paragraph 의 Document-level bounds 산출.
+     *
+     * # 동작
+     *
+     * Tier 3 (PageBoundaryMetric) 캐시의 `paragraphTopOffsets` + Page-level cumulative Y 로
+     * paragraph 의 Document-level top / bottom 산출. paragraph 가 EphemeralPage chain 에
+     * 분산된 경우의 정확 bounds 는 DOCUNOTE-153 의 PositionCalculator 영역.
+     *
+     * `calculateLayout` 미호출 또는 paragraphId 미발견 → null 반환.
+     *
+     * # 본 wrapper 의 한계 (R5 / R7)
+     *
+     * 본 wrapper 는 paragraph 가 속한 PermanentPage 의 contentArea 를 단일 행 height 로
+     * 계산하지 않고, `paragraphTopOffsets[i]` ~ `paragraphTopOffsets[i+1]` 의 차이로 paragraph
+     * height 를 산출. 마지막 paragraph 는 Tier 3 캐시의 `lastFitParaIndex` 까지 사용.
+     */
     @Deprecated("v2 paragraph bounds 산출은 PositionCalculator 영역 (DOCUNOTE-153). v1 compatibility wrapper.")
-    override fun getParagraphBounds(paragraphId: ParagraphId): RectEMU? =
-        TODO("DOCUNOTE-152 Iter 2 Stage 6 — v1 wrapper, 실 산출은 DOCUNOTE-153")
+    override fun getParagraphBounds(paragraphId: ParagraphId): RectEMU? {
+        val doc = lastLayoutDocument ?: return null
+        var accumulatedPageY = 0L
 
+        for (page in doc.pages) {
+            val pageHeight = page.pageSettings.pageSize.heightEmu
+
+            if (page is PermanentPage) {
+                val paragraphIndex = page.flow.paragraphs.indexOfFirst { it.id == paragraphId }
+                if (paragraphIndex >= 0) {
+                    val metric = boundaryMetricCache.get(page.id)
+                    val contentArea = metric?.contentArea ?: computeContentArea(page.pageSettings)
+                    val topOffsets = metric?.paragraphTopOffsets
+
+                    val paraTopInPage = topOffsets?.getOrNull(paragraphIndex)?.toLong() ?: 0L
+                    val paraBottomInPage = topOffsets?.getOrNull(paragraphIndex + 1)?.toLong()
+                        ?: contentArea.height.toLong()
+
+                    val docTop = accumulatedPageY + contentArea.top.toLong() + paraTopInPage
+                    val docBottom = accumulatedPageY + contentArea.top.toLong() + paraBottomInPage
+                    val docLeft = contentArea.left.toLong()
+                    val docRight = contentArea.right.toLong()
+                    return RectEMU(
+                        left = docLeft.toInt(),
+                        top = docTop.toInt(),
+                        right = docRight.toInt(),
+                        bottom = docBottom.toInt()
+                    )
+                }
+            }
+
+            accumulatedPageY += pageHeight
+        }
+        return null
+    }
+
+    /**
+     * v1 호환 wrapper — Document 전체 height (모든 Page 의 `pageSize.heightEmu` 합) 반환.
+     *
+     * # 동작
+     *
+     * `lastLayoutDocument.pages` 의 모든 Page 의 `pageSize.heightEmu` 합산. 정확한 multi-page
+     * scroll 모델은 DOCUNOTE-154 영역.
+     *
+     * `calculateLayout` 미호출 상태 → 0 반환.
+     */
     @Deprecated("v2 document height 산출은 Document.pages 합산 영역 (DOCUNOTE-154). v1 compatibility wrapper.")
-    override fun getDocumentHeight(): Int =
-        TODO("DOCUNOTE-152 Iter 2 Stage 6 — v1 wrapper, 실 산출은 DOCUNOTE-154")
+    override fun getDocumentHeight(): Int {
+        val doc = lastLayoutDocument ?: return 0
+        val totalEmu = doc.pages.sumOf { it.pageSettings.pageSize.heightEmu }
+        // Long → Int narrowing: 일반 multi-page 문서 (수백 페이지 이내) 는 Int.MAX_VALUE 안에
+        // 안정적으로 들어감. 매우 긴 문서 (수천 페이지+) 는 별도 이슈에서 Long 확장.
+        return if (totalEmu > Int.MAX_VALUE) Int.MAX_VALUE else totalEmu.toInt()
+    }
 }

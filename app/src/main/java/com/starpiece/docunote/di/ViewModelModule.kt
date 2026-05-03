@@ -207,7 +207,15 @@ val viewModelModule = module {
      * @param lineBreaker ILineBreaker 인스턴스
      */
     factory<LayoutEngine> { (textMeasurement: ITextMeasurement, densityDpi: Float, lineBreaker: ILineBreaker) ->
-        LayoutEngineImpl(textMeasurement, densityDpi, lineBreaker)
+        // DOCUNOTE-152 Iter 2 Stage 6 (DI factory 정합):
+        // LayoutEngineImpl v2 의 정확 시그니처 = (textMeasurement, lineBreaker, defaultDpi, cacheConfig).
+        // Iter 1/v1 의 (textMeasurement, densityDpi, lineBreaker) 순서가 v2 에서 변경됨.
+        // cacheConfig 는 spec v0.3 §13.2 default (Tier 1: 2,000 / Tier 2: 200 정보적 / Tier 3: 500).
+        LayoutEngineImpl(
+            textMeasurement = textMeasurement,
+            lineBreaker = lineBreaker,
+            defaultDpi = densityDpi
+        )
     }
 
     /**
