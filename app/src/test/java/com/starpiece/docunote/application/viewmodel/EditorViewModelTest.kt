@@ -1,6 +1,7 @@
 package com.starpiece.docunote.application.viewmodel
 
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.EditorCommand
@@ -12,6 +13,8 @@ import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextFormatPatch
+import com.starpiece.docunote.domain.layout.exception.MergeFailureException
+import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -371,5 +374,153 @@ class EditorViewModelTest {
         viewModel.dispatch(EditorCommand.DeleteBackward)
         // Document 변경 → documentVersion 증가
         assertEquals(2L, viewModel.documentVersion.value)
+    }
+
+    // ========================================
+    // splitPageAtCursor / mergeAdjacentPages helper (DOCUNOTE-156 Stage 4)
+    //
+    // Editor v0.4 spec §11.2 — EditorViewModel 의 Page Split / Merge dispatch helper.
+    // V-1 ~ V-4: 4 신규 @Test (DOCUNOTE-155 산출 13 @Test 보존).
+    // ========================================
+
+    /**
+     * V-1: splitPageAtCursor() 는 EditorCommand.SplitPageAtCursor dispatch 와 동치이며
+     * EditorEngine.execute 에 정확히 한 번 위임된다.
+     */
+    @Test
+    fun `V-1 splitPageAtCursor — EditorCommand_SplitPageAtCursor dispatch 와 동치`() = runTest {
+        val newDocument = Document.createEmpty()
+
+        every { editorEngine.execute(any(), any(), any(), EditorCommand.SplitPageAtCursor) } returns
+            EditorResult(newDocument, initialCursor, initialSelection, ExecutionOutcome.Success)
+
+        viewModel.splitPageAtCursor()
+
+        verify(exactly = 1) {
+            editorEngine.execute(
+                document = initialDocument,
+                cursor = initialCursor,
+                selection = initialSelection,
+                command = EditorCommand.SplitPageAtCursor
+            )
+        }
+    }
+
+    /**
+     * V-2: splitPageAtCursor() 후 Document / cursor / selection / documentVersion 가 정확 갱신된다.
+     *
+     * Stub EditorEngine 결과로 새 PermanentPage 의 첫 paragraph charOffset 0 으로 cursor 가 이동
+     * + selection 해제 (collapsed) + Document 인스턴스 변경 시나리오를 검증한다 (D2 = A 정합).
+     */
+    @Test
+    fun `V-2 splitPageAtCursor — Document cursor selection documentVersion 정확 갱신`() = runTest {
+        val newDocument = Document.createEmpty()
+        val newCursor = run {
+            // 분할 후 cursor — 새 PermanentPage 의 첫 paragraph charOffset 0 (D2 = A)
+            val newPage = newDocument.pages.first() as PermanentPage
+            val firstParagraph = newPage.flow.paragraphs.first()
+            Cursor(newPage.id, firstParagraph.id, 0)
+        }
+        val newSelection = Selection.collapsed(newCursor)
+
+        every { editorEngine.execute(any(), any(), any(), EditorCommand.SplitPageAtCursor) } returns
+            EditorResult(newDocument, newCursor, newSelection, ExecutionOutcome.Success)
+
+        viewModel.splitPageAtCursor()
+
+        // Document 인스턴스 변경 → documentVersion 증가
+        assertSame(newDocument, viewModel.document.value)
+        assertEquals(1L, viewModel.documentVersion.value)
+
+        // cursor / selection 갱신
+        assertEquals(newCursor, viewModel.cursor.value)
+        assertEquals(newSelection, viewModel.selection.value)
+
+        // outcome
+        assertEquals(ExecutionOutcome.Success, viewModel.lastOutcome.value)
+    }
+
+    /**
+     * V-3: mergeAdjacentPages(anchorId, mergedId) 는 EditorCommand.MergeAdjacentPages 의 정확한
+     * 인자 (anchorPermanentPageId / mergedPermanentPageId) 로 dispatch 위임된다.
+     *
+     * 도메인 명명 (anchorPermanentPageId / mergedPermanentPageId) 정합 검증 (D5 = A).
+     */
+    @Test
+    fun `V-3 mergeAdjacentPages — EditorCommand_MergeAdjacentPages dispatch 와 동치`() = runTest {
+        val anchorPermanentPageId = PageId.generate()
+        val mergedPermanentPageId = PageId.generate()
+        val expectedCommand = EditorCommand.MergeAdjacentPages(
+            anchorPermanentPageId = anchorPermanentPageId,
+            mergedPermanentPageId = mergedPermanentPageId
+        )
+
+        every { editorEngine.execute(any(), any(), any(), expectedCommand) } returns
+            EditorResult(initialDocument, initialCursor, initialSelection, ExecutionOutcome.Success)
+
+        viewModel.mergeAdjacentPages(
+            anchorPermanentPageId = anchorPermanentPageId,
+            mergedPermanentPageId = mergedPermanentPageId
+        )
+
+        verify(exactly = 1) {
+            editorEngine.execute(
+                document = initialDocument,
+                cursor = initialCursor,
+                selection = initialSelection,
+                command = expectedCommand
+            )
+        }
+    }
+
+    /**
+     * V-4: mergeAdjacentPages 의 lastOutcome 갱신 — Success / MergeFailed / NoOp 3 케이스 검증.
+     *
+     * - Success: Document 변경 + documentVersion 증가
+     * - MergeFailed (cause = MergeFailureException): Document 무변동 + documentVersion 불변 +
+     *   lastOutcome = MergeFailed
+     * - NoOp: Document 무변동 + documentVersion 불변 + lastOutcome = NoOp
+     */
+    @Test
+    fun `V-4 mergeAdjacentPages — lastOutcome 갱신 (Success MergeFailed NoOp)`() = runTest {
+        val anchorPermanentPageId = PageId.generate()
+        val mergedPermanentPageId = PageId.generate()
+        val mergedDocument = Document.createEmpty()
+        val failureCause = MergeFailureException("두 PageId 가 인접 PermanentPage 가 아님")
+        val mergeFailedOutcome = ExecutionOutcome.MergeFailed(cause = failureCause)
+        val noOpOutcome = ExecutionOutcome.NoOp("merge target absent")
+
+        every { editorEngine.execute(any(), any(), any(), any()) } returnsMany listOf(
+            // 1차: Success — Document 변경
+            EditorResult(mergedDocument, initialCursor, initialSelection, ExecutionOutcome.Success),
+            // 2차: MergeFailed — Document 무변동 (atomicity 보장)
+            EditorResult(mergedDocument, initialCursor, initialSelection, mergeFailedOutcome),
+            // 3차: NoOp — Document 무변동
+            EditorResult(mergedDocument, initialCursor, initialSelection, noOpOutcome)
+        )
+
+        // 1차: Success
+        viewModel.mergeAdjacentPages(anchorPermanentPageId, mergedPermanentPageId)
+        assertSame(mergedDocument, viewModel.document.value)
+        assertEquals(1L, viewModel.documentVersion.value)
+        assertEquals(ExecutionOutcome.Success, viewModel.lastOutcome.value)
+
+        // 2차: MergeFailed — Document 인스턴스 동일 (mergedDocument) → documentVersion 불변
+        viewModel.mergeAdjacentPages(anchorPermanentPageId, mergedPermanentPageId)
+        assertSame(mergedDocument, viewModel.document.value)
+        assertEquals(1L, viewModel.documentVersion.value)
+        assertEquals(mergeFailedOutcome, viewModel.lastOutcome.value)
+
+        // 3차: NoOp — Document 인스턴스 동일 → documentVersion 불변
+        viewModel.mergeAdjacentPages(anchorPermanentPageId, mergedPermanentPageId)
+        assertEquals(1L, viewModel.documentVersion.value)
+        assertEquals(noOpOutcome, viewModel.lastOutcome.value)
+
+        // SplitFailed 도 동일 정책으로 처리됨을 KDoc 에서 명시 (V-2 가 SplitFailed 미커버 시
+        // 보강 가능). 본 V-4 는 Merge 전용.
+        @Suppress("UNUSED_VARIABLE")
+        val splitFailedSentinel: ExecutionOutcome = ExecutionOutcome.SplitFailed(
+            cause = SplitFailureException("test only — referenced for symmetric KDoc")
+        )
     }
 }

@@ -3,6 +3,7 @@ package com.starpiece.docunote.application.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
@@ -268,6 +269,73 @@ class EditorViewModel(
      */
     fun redo() {
         dispatch(EditorCommand.Redo)
+    }
+
+    // ========================================
+    // helper — Page Split / Merge (Editor v0.4 spec §8.4 / §8.5)
+    // ========================================
+
+    /**
+     * 페이지 나누기 헬퍼 — [EditorCommand.SplitPageAtCursor] dispatch 와 동치.
+     *
+     * Editor spec v0.4 §8.4 정합. 현재 [cursor] 위치의 PermanentPage 를 두 PermanentPage 로
+     * 분할합니다. cursor 가 [com.starpiece.docunote.domain.document.model.EphemeralPage] 안이면
+     * 부모 PermanentPage 로 자동 resolve 되며, paragraph 중간 cursor 의 경우 paragraph split 이
+     * 선행됩니다.
+     *
+     * # 분할 후 상태 (D2 = A 정합)
+     *
+     * 분할 후 [cursor] 는 새로 생성된 PermanentPage 의 첫 paragraph 의 charOffset 0 으로 이동
+     * 하며, 활성 [selection] 은 cross-PermanentPage 차단 정합으로 해제됩니다 (collapsed
+     * selection 으로 변환).
+     *
+     * # 실패 처리
+     *
+     * LayoutEngine 의 split atomic transaction 이 실패하면 [lastOutcome] 이
+     * [ExecutionOutcome.SplitFailed] 로 갱신되고 [document] / [cursor] / [selection] 은
+     * 입력 인자 그대로 보존됩니다 (4-step transaction 의 atomicity 보장).
+     */
+    fun splitPageAtCursor() {
+        dispatch(EditorCommand.SplitPageAtCursor)
+    }
+
+    /**
+     * 페이지 합치기 헬퍼 — [EditorCommand.MergeAdjacentPages] dispatch 와 동치.
+     *
+     * Editor spec v0.4 §8.5 정합. 사용자 명시 인자로 전달된 두 인접 PermanentPage 를 결합합니다
+     * (D5 = A — 사용자 명시 anchor / merged 정책). [anchorPermanentPageId] 의 PermanentPage 는
+     * 결합 후에도 정체성 / pageSettings 가 보존되며, [mergedPermanentPageId] 의 PermanentPage 는
+     * anchor 에 흡수되어 Document 에서 제거됩니다.
+     *
+     * # 합치기 후 cursor 처리
+     *
+     * 현재 [cursor] 가 anchor PermanentPage 안이면 그대로 유지되며, merged PermanentPage 안이면
+     * [Cursor.pageId] 가 [anchorPermanentPageId] 로 갱신됩니다 (paragraphId / charOffset 보존).
+     * 활성 [selection] 은 해제됩니다.
+     *
+     * # 실패 처리
+     *
+     * LayoutEngine 의 merge atomic transaction 이 실패하면 [lastOutcome] 이
+     * [ExecutionOutcome.MergeFailed] 로 갱신되고 [document] / [cursor] / [selection] 은
+     * 입력 인자 그대로 보존됩니다 (4-step transaction 의 atomicity 보장). 실패 사유 예시:
+     * 두 PageId 가 인접 PermanentPage 가 아님 / I-TF3 ParagraphId 충돌 / PageId 가 Document
+     * 안에 부재 등.
+     *
+     * @param anchorPermanentPageId 결합 대상 anchor (앞 PermanentPage) — 정체성 / pageSettings
+     *   보존.
+     * @param mergedPermanentPageId 결합 대상 merged (뒤 PermanentPage) — anchor 에 흡수되어
+     *   Document 에서 제거됨.
+     */
+    fun mergeAdjacentPages(
+        anchorPermanentPageId: PageId,
+        mergedPermanentPageId: PageId
+    ) {
+        dispatch(
+            EditorCommand.MergeAdjacentPages(
+                anchorPermanentPageId = anchorPermanentPageId,
+                mergedPermanentPageId = mergedPermanentPageId
+            )
+        )
     }
 
     // ========================================
