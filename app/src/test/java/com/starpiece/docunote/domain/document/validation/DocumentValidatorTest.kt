@@ -12,25 +12,31 @@ import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.TextFormat
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /**
- * [DocumentValidator] 단위 테스트 — 관계 invariant 14 종 검증.
+ * [DocumentValidator] 단위 테스트 — 관계 invariant 17 종 검증 (Domain Model spec v0.4).
  *
- * spec v0.2 §5.1~§5.5 의 관계 invariant 들을 individual case 로 검증합니다:
+ * spec v0.4 §5.1~§5.5 의 관계 invariant 들을 individual case 로 검증합니다:
  * - I-D2 (pages.first 이 PermanentPage)
  * - I-D3 (EphemeralPage 단일 부모)
  * - I-D4 (pages 순서 = ephemeralPageIds 순서)
  * - I-D5 (ephemeralPageIds 중복) — init 검증 후 관계 차원 재확인
  * - I-D6 (PageId / ElementId 유일)
+ * - I-D7 (Document 안 ParagraphId 유일) — v0.4 신규
+ * - I-D8 (Document 안 RunId 유일) — v0.4 신규
  * - I-PP2 (ephemeralPageIds 의 PageId → 실 EphemeralPage 매칭)
  * - I-PP3 (cover 정합)
- * - I-PP4 (정렬 + gap / overlap 없음)
+ * - I-PP4 (char-level 정렬 + gap / overlap 없음)
  * - I-EP2 (자식 pageSettings = 부모 pageSettings)
- * - I-EP4 (flowRange.endParaIndex <= 부모 paragraphs.size)
+ * - I-EP4 (flowRange 의 char range 가 부모 paragraphs 안 유효 — char-level)
  * - I-TF1 (TextFlow 인스턴스 단일 owner)
+ * - I-TF4 (Paragraph 인스턴스 단일 owner — IdentityHashMap) — v0.4 신규
  *
  * 모든 위반 케이스에서 [DomainInvariantViolation] throw + [DomainInvariantViolation.invariantId]
  * 가 정확한 ID 와 일치함을 검증합니다.
@@ -71,6 +77,39 @@ class DocumentValidatorTest {
             ephemeralPageIds = ephemeralPageIds
         )
     }
+
+    /**
+     * 명시 paragraph list 를 갖는 PermanentPage 생성. char-level 테스트 (I-D7 / I-D8 / I-TF4
+     * / I-EP4 char-level / I-PP4 char-level) 에 사용됩니다.
+     */
+    private fun newPermanentPageWithParagraphs(
+        id: PageId = PageId.generate(),
+        pageSettings: PageSettings = PageSettings.DEFAULT,
+        paragraphs: List<Paragraph>,
+        ephemeralPageIds: List<PageId> = emptyList()
+    ): PermanentPage = PermanentPage(
+        id = id,
+        pageSettings = pageSettings,
+        overlays = emptyList(),
+        flow = TextFlow(paragraphs = paragraphs),
+        ephemeralPageIds = ephemeralPageIds
+    )
+
+    /** Run 생성 헬퍼 (textLength 검증용 — char-level invariant 테스트). */
+    private fun newRun(
+        text: String,
+        id: RunId = RunId.generate()
+    ): Run = Run(id = id, text = text, format = TextFormat())
+
+    /** 단일 Run 을 가진 Paragraph 생성 헬퍼. */
+    private fun newParagraph(
+        id: ParagraphId = ParagraphId.generate(),
+        text: String = ""
+    ): Paragraph = Paragraph(
+        id = id,
+        format = ParagraphFormat(),
+        runs = if (text.isEmpty()) emptyList() else listOf(newRun(text))
+    )
 
     /** EphemeralPage 생성. */
     private fun newEphemeralPage(
@@ -580,5 +619,468 @@ class DocumentValidatorTest {
         }
         // 검증 순서: I-D2 (validateD2FirstPagePermanent) 가 가장 먼저 실행
         assertThat(ex.invariantId).isEqualTo("I-D2")
+    }
+
+    // ============================================================
+    // I-D7 — Document 안 ParagraphId 유일 (v0.4 신규)
+    // ============================================================
+
+    @Test
+    fun `I-D7 violation when two PermanentPages share a ParagraphId`() {
+        // 두 PermanentPage 의 flow.paragraphs 가 같은 ParagraphId 보유 (다른 인스턴스)
+        val sharedParagraphId = ParagraphId.generate()
+        val pageA = newPermanentPageWithParagraphs(
+            paragraphs = listOf(newParagraph(id = sharedParagraphId, text = "hello"))
+        )
+        val pageB = newPermanentPageWithParagraphs(
+            paragraphs = listOf(newParagraph(id = sharedParagraphId, text = "world"))
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(pageA, pageB)
+        )
+        val ex = assertThrows(DomainInvariantViolation::class.java) {
+            DocumentValidator.validate(document)
+        }
+        assertThat(ex.invariantId).isEqualTo("I-D7")
+    }
+
+    @Test
+    fun `I-D7 passes when all ParagraphIds are unique`() {
+        val pageA = newPermanentPageWithParagraphs(
+            paragraphs = listOf(
+                newParagraph(text = "a1"),
+                newParagraph(text = "a2")
+            )
+        )
+        val pageB = newPermanentPageWithParagraphs(
+            paragraphs = listOf(newParagraph(text = "b1"))
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(pageA, pageB)
+        )
+        // 위반 없음 — 통과
+        DocumentValidator.validate(document)
+    }
+
+    // ============================================================
+    // I-D8 — Document 안 RunId 유일 (v0.4 신규)
+    // ============================================================
+
+    @Test
+    fun `I-D8 violation when two paragraphs share a RunId`() {
+        // 두 paragraph 가 같은 RunId 보유 (같은 PermanentPage 안 다른 paragraph)
+        val sharedRunId = RunId.generate()
+        val paragraphA = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = listOf(Run(id = sharedRunId, text = "hello", format = TextFormat()))
+        )
+        val paragraphB = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = listOf(Run(id = sharedRunId, text = "world", format = TextFormat()))
+        )
+        val page = newPermanentPageWithParagraphs(
+            paragraphs = listOf(paragraphA, paragraphB)
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(page)
+        )
+        val ex = assertThrows(DomainInvariantViolation::class.java) {
+            DocumentValidator.validate(document)
+        }
+        assertThat(ex.invariantId).isEqualTo("I-D8")
+    }
+
+    @Test
+    fun `I-D8 violation when two PermanentPages share a RunId across paragraphs`() {
+        val sharedRunId = RunId.generate()
+        val pageA = newPermanentPageWithParagraphs(
+            paragraphs = listOf(
+                Paragraph(
+                    id = ParagraphId.generate(),
+                    format = ParagraphFormat(),
+                    runs = listOf(Run(id = sharedRunId, text = "a", format = TextFormat()))
+                )
+            )
+        )
+        val pageB = newPermanentPageWithParagraphs(
+            paragraphs = listOf(
+                Paragraph(
+                    id = ParagraphId.generate(),
+                    format = ParagraphFormat(),
+                    runs = listOf(Run(id = sharedRunId, text = "b", format = TextFormat()))
+                )
+            )
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(pageA, pageB)
+        )
+        val ex = assertThrows(DomainInvariantViolation::class.java) {
+            DocumentValidator.validate(document)
+        }
+        assertThat(ex.invariantId).isEqualTo("I-D8")
+    }
+
+    @Test
+    fun `I-D8 passes when all RunIds are unique`() {
+        val page = newPermanentPageWithParagraphs(
+            paragraphs = listOf(
+                newParagraph(text = "first"),
+                newParagraph(text = "second")
+            )
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(page)
+        )
+        // 위반 없음 — 통과
+        DocumentValidator.validate(document)
+    }
+
+    // ============================================================
+    // I-TF4 — Paragraph 인스턴스 단일 owner (IdentityHashMap, v0.4 신규)
+    // ============================================================
+
+    @Test
+    fun `I-TF4 violation surfaces as I-D7 when shared instance has same ParagraphId (natural first-detect)`() {
+        // 동일 Paragraph 인스턴스를 두 PermanentPage 의 TextFlow 가 share — instance 가
+        // 단일 ParagraphId 를 보유하므로 (Paragraph.id 는 val), 동일 인스턴스 share 는
+        // 자연스럽게 ParagraphId 중복 = I-D7 위반으로 첫 detect 됩니다 (validate() 호출 순서
+        // 정합 — I-D7 가 I-TF4 보다 먼저 실행).
+        //
+        // I-TF4 는 instance identity 기반 defensive double-check 로 정의됨 (spec v0.4 §5.5).
+        // 직접 invocation 검증은 본 테스트 다음 case (`I-TF4 directly catches shared
+        // instance via reflection`) 에서 수행.
+        val sharedParagraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = listOf(newRun(text = "shared"))
+        )
+        val pageA = newPermanentPageWithParagraphs(
+            paragraphs = listOf(sharedParagraph)
+        )
+        val pageB = newPermanentPageWithParagraphs(
+            paragraphs = listOf(sharedParagraph)
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(pageA, pageB)
+        )
+        val ex = assertThrows(DomainInvariantViolation::class.java) {
+            DocumentValidator.validate(document)
+        }
+        // I-D7 가 먼저 catch — 동일 인스턴스 share 의 자연 첫-detect
+        assertThat(ex.invariantId).isEqualTo("I-D7")
+    }
+
+    @Test
+    fun `I-TF4 directly catches shared Paragraph instance via reflection`() {
+        // I-TF4 은 instance identity 기반 invariant 의 defensive double-check 로,
+        // 공개 validate() 경로에서는 I-D7 가 먼저 catch 합니다. 본 테스트는 reflection
+        // 으로 validateTF4ParagraphSingleOwner 만 직접 호출해 I-TF4 logic 자체가
+        // 정확히 동일 인스턴스 share 를 detect + invariantId="I-TF4" 를 throw 함을 검증.
+        val sharedParagraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = emptyList()
+        )
+        val pageA = newPermanentPageWithParagraphs(paragraphs = listOf(sharedParagraph))
+        val pageB = newPermanentPageWithParagraphs(paragraphs = listOf(sharedParagraph))
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(pageA, pageB)
+        )
+
+        // Reflection: private fun validateTF4ParagraphSingleOwner(document: Document)
+        val method = DocumentValidator::class.java
+            .getDeclaredMethod("validateTF4ParagraphSingleOwner", Document::class.java)
+        method.isAccessible = true
+
+        val cause = assertThrows(java.lang.reflect.InvocationTargetException::class.java) {
+            method.invoke(DocumentValidator, document)
+        }.targetException as DomainInvariantViolation
+        assertThat(cause.invariantId).isEqualTo("I-TF4")
+    }
+
+    @Test
+    fun `I-TF4 violation when same Paragraph instance appears twice within one TextFlow`() {
+        // 동일 Paragraph 인스턴스가 한 TextFlow 안에 두 번 등장 — I-TF3 가 먼저 catch
+        // (TextFlow.init 에서 ParagraphId 중복 검출). 따라서 본 케이스는 TextFlow 생성
+        // 자체가 throw 됨을 검증 (I-TF3 가 자연 첫-detect, I-TF4 는 도달 안 함).
+        val sharedParagraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = emptyList()
+        )
+        val ex = assertThrows(DomainInvariantViolation::class.java) {
+            TextFlow(paragraphs = listOf(sharedParagraph, sharedParagraph))
+        }
+        assertThat(ex.invariantId).isEqualTo("I-TF3")
+    }
+
+    @Test
+    fun `I-TF4 passes when all Paragraph instances are distinct`() {
+        // 다른 인스턴스 + 다른 ParagraphId → I-TF4 / I-D7 모두 통과
+        val pageA = newPermanentPageWithParagraphs(
+            paragraphs = listOf(newParagraph(text = "a"))
+        )
+        val pageB = newPermanentPageWithParagraphs(
+            paragraphs = listOf(newParagraph(text = "b"))
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(pageA, pageB)
+        )
+        // 위반 없음 — 통과
+        DocumentValidator.validate(document)
+    }
+
+    // ============================================================
+    // I-EP4 char-level — endCharInPara 검증 (v0.4 갱신)
+    // ============================================================
+
+    @Test
+    fun `I-EP4 violation when endCharInPara exceeds parent paragraph textLength`() {
+        val parentId = PageId.generate()
+        val childId = PageId.generate()
+        val pageSettings = PageSettings.DEFAULT
+        // 부모 paragraph: text = "hello" (textLength = 5)
+        val parent = newPermanentPageWithParagraphs(
+            id = parentId,
+            pageSettings = pageSettings,
+            paragraphs = listOf(newParagraph(text = "hello")),
+            ephemeralPageIds = listOf(childId)
+        )
+        // 자식: endCharInPara = 6 > textLength = 5 (within paragraph index 0)
+        val child = newEphemeralPage(
+            id = childId,
+            pageSettings = pageSettings,
+            startParaIndex = 0,
+            startCharInPara = 0,
+            endParaIndex = 0,
+            endCharInPara = 6
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(parent, child)
+        )
+        val ex = assertThrows(DomainInvariantViolation::class.java) {
+            DocumentValidator.validate(document)
+        }
+        assertThat(ex.invariantId).isEqualTo("I-EP4")
+    }
+
+    @Test
+    fun `I-EP4 passes when endCharInPara equals parent paragraph textLength`() {
+        // 부모: paragraph 2 개 ("hello"=5 / "world"=5).
+        // 자식 A=(0,0)→(0,5) (paragraph 0 의 char range 분할 — endCharInPara == textLength),
+        // 자식 B=(0,5)→(2,0) (paragraph 0 잔여 + paragraph 1 전체 cover).
+        // 본 케이스는 I-EP4 의 boundary case (endCharInPara == textLength) 가 valid 함을 검증.
+        val parentId = PageId.generate()
+        val childAId = PageId.generate()
+        val childBId = PageId.generate()
+        val pageSettings = PageSettings.DEFAULT
+        val parent = newPermanentPageWithParagraphs(
+            id = parentId,
+            pageSettings = pageSettings,
+            paragraphs = listOf(
+                newParagraph(text = "hello"),  // textLength = 5
+                newParagraph(text = "world")
+            ),
+            ephemeralPageIds = listOf(childAId, childBId)
+        )
+        val childA = newEphemeralPage(
+            id = childAId,
+            pageSettings = pageSettings,
+            startParaIndex = 0, startCharInPara = 0,
+            endParaIndex = 0, endCharInPara = 5    // == textLength of paragraph 0 (valid)
+        )
+        val childB = newEphemeralPage(
+            id = childBId,
+            pageSettings = pageSettings,
+            startParaIndex = 0, startCharInPara = 5,
+            endParaIndex = 2, endCharInPara = 0    // parent.paragraphs.size 도달
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(parent, childA, childB)
+        )
+        // 위반 없음 — 통과 (I-EP4 / I-PP4 / I-PP3 모두 valid)
+        DocumentValidator.validate(document)
+    }
+
+    @Test
+    fun `I-EP4 passes when endParaIndex equals paragraphs size and endCharInPara is 0`() {
+        val parentId = PageId.generate()
+        val childId = PageId.generate()
+        val pageSettings = PageSettings.DEFAULT
+        val parent = newPermanentPageWithParagraphs(
+            id = parentId,
+            pageSettings = pageSettings,
+            paragraphs = listOf(newParagraph(text = "hello")),
+            ephemeralPageIds = listOf(childId)
+        )
+        // 자식: endParaIndex == 1 == paragraphs.size, endCharInPara == 0 (valid)
+        val child = newEphemeralPage(
+            id = childId,
+            pageSettings = pageSettings,
+            startParaIndex = 0,
+            startCharInPara = 0,
+            endParaIndex = 1,
+            endCharInPara = 0
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(parent, child)
+        )
+        // 위반 없음 — 통과
+        DocumentValidator.validate(document)
+    }
+
+    @Test
+    fun `I-EP4 violation when endParaIndex equals paragraphs size and endCharInPara is non-zero`() {
+        val parentId = PageId.generate()
+        val childId = PageId.generate()
+        val pageSettings = PageSettings.DEFAULT
+        val parent = newPermanentPageWithParagraphs(
+            id = parentId,
+            pageSettings = pageSettings,
+            paragraphs = listOf(newParagraph(text = "hello")),
+            ephemeralPageIds = listOf(childId)
+        )
+        // 자식: endParaIndex == 1 == paragraphs.size, endCharInPara == 3 (위반)
+        val child = newEphemeralPage(
+            id = childId,
+            pageSettings = pageSettings,
+            startParaIndex = 0,
+            startCharInPara = 0,
+            endParaIndex = 1,
+            endCharInPara = 3    // 위반 — endParaIndex == size 일 때는 0 강제
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(parent, child)
+        )
+        val ex = assertThrows(DomainInvariantViolation::class.java) {
+            DocumentValidator.validate(document)
+        }
+        assertThat(ex.invariantId).isEqualTo("I-EP4")
+    }
+
+    // ============================================================
+    // I-PP4 char-level — char-level 정렬 (v0.4 갱신)
+    // ============================================================
+
+    @Test
+    fun `I-PP4 passes when sibling flowRanges align at char-level`() {
+        val parentId = PageId.generate()
+        val childAId = PageId.generate()
+        val childBId = PageId.generate()
+        val pageSettings = PageSettings.DEFAULT
+        // 부모 paragraph: "hello world" (textLength = 11)
+        val parent = newPermanentPageWithParagraphs(
+            id = parentId,
+            pageSettings = pageSettings,
+            paragraphs = listOf(newParagraph(text = "hello world")),
+            ephemeralPageIds = listOf(childAId, childBId)
+        )
+        // 자식 A: (0, 0) → (0, 5) ("hello")
+        // 자식 B: (0, 5) → (1, 0) (" world" 부터 paragraph 끝)
+        // 인접 char-level 일치: A.end == B.start ((0, 5) == (0, 5)) — 통과
+        val childA = newEphemeralPage(
+            id = childAId,
+            pageSettings = pageSettings,
+            startParaIndex = 0, startCharInPara = 0,
+            endParaIndex = 0, endCharInPara = 5
+        )
+        val childB = newEphemeralPage(
+            id = childBId,
+            pageSettings = pageSettings,
+            startParaIndex = 0, startCharInPara = 5,
+            endParaIndex = 1, endCharInPara = 0
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(parent, childA, childB)
+        )
+        // 위반 없음 — 통과
+        DocumentValidator.validate(document)
+    }
+
+    @Test
+    fun `I-PP4 violation when sibling flowRanges have char-level gap`() {
+        val parentId = PageId.generate()
+        val childAId = PageId.generate()
+        val childBId = PageId.generate()
+        val pageSettings = PageSettings.DEFAULT
+        val parent = newPermanentPageWithParagraphs(
+            id = parentId,
+            pageSettings = pageSettings,
+            paragraphs = listOf(newParagraph(text = "hello world")),
+            ephemeralPageIds = listOf(childAId, childBId)
+        )
+        // 자식 A: (0, 0) → (0, 5)
+        // 자식 B: (0, 7) → (1, 0)  ← char-level gap (5 != 7)
+        val childA = newEphemeralPage(
+            id = childAId,
+            pageSettings = pageSettings,
+            startParaIndex = 0, startCharInPara = 0,
+            endParaIndex = 0, endCharInPara = 5
+        )
+        val childB = newEphemeralPage(
+            id = childBId,
+            pageSettings = pageSettings,
+            startParaIndex = 0, startCharInPara = 7,
+            endParaIndex = 1, endCharInPara = 0
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(parent, childA, childB)
+        )
+        val ex = assertThrows(DomainInvariantViolation::class.java) {
+            DocumentValidator.validate(document)
+        }
+        assertThat(ex.invariantId).isEqualTo("I-PP4")
+    }
+
+    @Test
+    fun `I-PP4 violation when sibling flowRanges have char-level overlap`() {
+        val parentId = PageId.generate()
+        val childAId = PageId.generate()
+        val childBId = PageId.generate()
+        val pageSettings = PageSettings.DEFAULT
+        val parent = newPermanentPageWithParagraphs(
+            id = parentId,
+            pageSettings = pageSettings,
+            paragraphs = listOf(newParagraph(text = "hello world")),
+            ephemeralPageIds = listOf(childAId, childBId)
+        )
+        // 자식 A: (0, 0) → (0, 7)
+        // 자식 B: (0, 5) → (1, 0)  ← char-level overlap (5 < 7)
+        val childA = newEphemeralPage(
+            id = childAId,
+            pageSettings = pageSettings,
+            startParaIndex = 0, startCharInPara = 0,
+            endParaIndex = 0, endCharInPara = 7
+        )
+        val childB = newEphemeralPage(
+            id = childBId,
+            pageSettings = pageSettings,
+            startParaIndex = 0, startCharInPara = 5,
+            endParaIndex = 1, endCharInPara = 0
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(parent, childA, childB)
+        )
+        val ex = assertThrows(DomainInvariantViolation::class.java) {
+            DocumentValidator.validate(document)
+        }
+        assertThat(ex.invariantId).isEqualTo("I-PP4")
     }
 }

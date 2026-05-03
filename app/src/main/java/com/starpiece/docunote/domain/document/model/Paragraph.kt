@@ -79,3 +79,23 @@ class Paragraph(
         }
     }
 }
+
+/**
+ * Paragraph 의 textLength — `runs[i].text` 의 길이 합 (`runs.sumOf { it.text.length }`).
+ *
+ * Domain Model spec v0.4 §3.7 의 정의에 따라 paragraph 안 char offset 의 자연 상한입니다.
+ * [FlowRange.startCharInPara] / [FlowRange.endCharInPara] 의 char-level 상한 검증
+ * (I-EP4) 에 사용됩니다 (`DocumentValidator.validatePermanentPageRelations`).
+ *
+ * 빈 paragraph (`runs.isEmpty()`) 또는 모든 [Run.text] 가 빈 문자열인 경우 textLength
+ * 는 0 입니다. EphemeralPage 의 `flowRange` 가 이 paragraph 를 가리킬 때
+ * `startCharInPara == 0` ∧ `endCharInPara == 0` 만 허용됩니다 (I-EP4 의 자연 정의역).
+ *
+ * # Domain Layer 순수성
+ *
+ * `kotlin.collections.sumOf` 만 사용 — `android.*` / `androidx.*` 의존 0.
+ *
+ * @see FlowRange
+ * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.4">Domain Model spec v0.4 §3.7 / §5.4</a>
+ */
+internal fun Paragraph.textLength(): Int = runs.sumOf { it.text.length }

@@ -4,67 +4,81 @@ import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.textLength
 
 /**
- * Document level 관계 invariant 외부 검증기 — Page-First Domain Model v2.
+ * Document level 관계 invariant 외부 검증기 — Page-First Domain Model v0.4.
  *
- * Page-First Domain Model v2 의 invariant 검증은 두 layer 로 분배됩니다 (D2 결정):
+ * Page-First Domain Model v0.4 의 invariant 검증은 두 layer 로 분배됩니다 (D2 결정):
  *
  * 1. **단일 인스턴스 invariant** (12 종): 각 모델 클래스의 `init` 블록에서 검증
  *    (예: I-EP1, I-EP3, I-PE1, I-TF3, I-PA2, I-D5, I-P3, I-P2 등)
- * 2. **관계 invariant** (14 종): 본 [DocumentValidator.validate] 가 [Document] 전체를
- *    순회하며 검증 (예: I-D2, I-D3, I-D4, I-D6, I-PP2, I-PP3, I-PP4, I-EP2, I-EP4, I-TF1)
+ * 2. **관계 invariant** (17 종): 본 [DocumentValidator.validate] 가 [Document] 전체를
+ *    순회하며 검증 (예: I-D2, I-D3, I-D4, I-D6, I-D7, I-D8, I-PP2, I-PP3, I-PP4, I-EP2,
+ *    I-EP4, I-TF1, I-TF4)
  * 3. **격상 알고리즘 invariant** (5 종, I-FP1~I-FP5): 144-D (LayoutEngine 격상 트랜잭션)
  *    의 책임 — 본 클래스 영역 외.
  *
  * # 호출 책임자 (Stage 7 외 영역)
  *
- * 본 Stage 는 **시그니처 + 본문 + 단위 테스트**만 책임지며, 호출 site 강제는 후속 이슈
+ * 본 검증기는 **시그니처 + 본문 + 단위 테스트**만 책임지며, 호출 site 강제는 후속 이슈
  * (DOCUNOTE-151~158) 의 영역입니다 (R3 위험 완화):
- * - `.dnote` Reader (DOCUNOTE-151): deserialize 직후 [validate] 호출
+ * - `.dnote` Reader (DOCUNOTE-151): deserialize 직후 [validate] 호출 (자동 호출 정책)
  * - LayoutEngine (DOCUNOTE-153 / 154): 격상 / Split / Merge 트랜잭션 종료 후 [validate] 호출
  *
  * # 검증 정책 (First-fail)
  *
  * 첫 번째 invariant 위반 발견 시 즉시 [DomainInvariantViolation] 을 throw 하고 그 이후의
- * 검증은 중단됩니다. 다중 위반의 누적 보고는 본 Stage 영역 외 (호출자가 catch 후 재시도
+ * 검증은 중단됩니다. 다중 위반의 누적 보고는 본 클래스 영역 외 (호출자가 catch 후 재시도
  * 정책 결정).
  *
  * # 검증 순서 (먼저 발견되는 위반이 우선)
  *
  * 1. I-D2 — `pages.first()` 가 PermanentPage
  * 2. I-D6 — Document 안 PageId / ElementId 유일성
- * 3. I-PP2 — PermanentPage.ephemeralPageIds 의 PageId 가 Document.pages 안 EphemeralPage 인스턴스에 대응
- * 4. I-D3 — 모든 EphemeralPage 가 정확히 1 PermanentPage 의 ephemeralPageIds 에 등록
- * 5. I-D4 — Document.pages 안 EphemeralPage 등장 순서 = 부모 PermanentPage.ephemeralPageIds 순서
+ * 3. I-D7 — Document 안 ParagraphId 유일성 (신규 — v0.4)
+ * 4. I-D8 — Document 안 RunId 유일성 (신규 — v0.4)
+ * 5. I-PP2 — PermanentPage.ephemeralPageIds 의 PageId 가 Document.pages 안 EphemeralPage 인스턴스에 대응
  * 6. I-D5 — PermanentPage.ephemeralPageIds 안 PageId 중복 없음 (init 시점에도 검증되지만 관계 차원 재확인)
  * 7. I-EP2 — EphemeralPage.pageSettings = 부모 PermanentPage.pageSettings (값 동등)
- * 8. I-EP4 — EphemeralPage.flowRange.endParaIndex <= 부모 PermanentPage.flow.paragraphs.size
- * 9. I-PP4 — 같은 PermanentPage 의 자식 EphemeralPage 들의 flowRange 가 paragraph 순서대로 정렬, gap / 겹침 없음
+ * 8. I-EP4 — EphemeralPage.flowRange 의 char range 가 부모 paragraphs 안 유효 (char-level — v0.4)
+ * 9. I-PP4 — 같은 PermanentPage 의 자식 EphemeralPage 들의 flowRange 가 char-level 순서대로 정렬, gap / 겹침 없음 (v0.4)
  * 10. I-PP3 — PermanentPage.flow.paragraphs 와 자식 EphemeralPage flowRange 가 합쳐 모두 cover
- * 11. I-TF1 — 각 TextFlow 인스턴스가 정확히 1 PermanentPage 만 owned (instance identity)
+ * 11. I-D3 — 모든 EphemeralPage 가 정확히 1 PermanentPage 의 ephemeralPageIds 에 등록
+ * 12. I-D4 — Document.pages 안 EphemeralPage 등장 순서 = 부모 PermanentPage.ephemeralPageIds 순서
+ * 13. I-TF1 — 각 TextFlow 인스턴스가 정확히 1 PermanentPage 만 owned (instance identity)
+ * 14. I-TF4 — 각 Paragraph 인스턴스가 정확히 1 TextFlow 의 paragraphs 안에만 등장 (객체 동일성, 신규 — v0.4)
+ *
+ * # 순서 정책
+ *
+ * - **I-D7 / I-D8** 는 I-PP / I-EP / I-TF 보다 먼저 (Document 차원 식별자 충돌이 가장 critical)
+ * - **I-TF4** 는 마지막 (instance identity 기반 — 다른 invariant 통과 후 검증)
  *
  * # message 형식
  *
  * `"Invariant ${invariantId} violation: ${context}"` (D3 명명 규약)
  *
- * # 본 Stage 영역 외
+ * # 본 클래스 영역 외
  *
  * - I-D1 (`pages` 비어있을 수 있음): 검증 0 또는 단순 — `Document.pages` 가 nullable
- *   아닌 [List] 이므로 컴파일 타임 보장. 빈 List 도 허용 (spec v0.2 §5.1 I-D1).
+ *   아닌 [List] 이므로 컴파일 타임 보장. 빈 List 도 허용 (spec v0.4 §5.1 I-D1).
  * - I-PP1 (`flow` not-null): 컴파일 타임 강제 ([PermanentPage.flow] 가 nullable 아님).
  * - I-FP1~5 (격상 algorithm): 144-D 책임.
- * - I-PE2 (`zOrder` 모델 비강제): 모델 차원 강제 0 (spec v0.2 §5.8 명시).
+ * - I-PE2 (`zOrder` 모델 비강제): 모델 차원 강제 0 (spec v0.4 §5.8 명시).
  *
  * # Domain Layer 순수성
  *
- * `android.*` / `androidx.*` 의존 0. JVM 표준 라이브러리 (`kotlin.collections`) 만 사용.
+ * `android.*` / `androidx.*` 의존 0. JVM 표준 라이브러리 (`kotlin.collections`,
+ * `java.util.IdentityHashMap`) 만 사용.
  *
  * @see Document
  * @see DomainInvariantViolation
- * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2">Domain Model spec v0.2 §5</a>
+ * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.4">Domain Model spec v0.4 §5</a>
  */
 object DocumentValidator {
 
@@ -75,15 +89,18 @@ object DocumentValidator {
      * (first-fail 정책). 모든 invariant 통과 시 정상 반환 (`Unit`).
      *
      * @throws DomainInvariantViolation invariant 위반 시. [DomainInvariantViolation.invariantId]
-     *   에 위반 ID (예: `"I-D2"`, `"I-PP3"`) 가 명시됨.
+     *   에 위반 ID (예: `"I-D2"`, `"I-D7"`, `"I-D8"`, `"I-EP4"`, `"I-PP4"`, `"I-TF4"`) 가 명시됨.
      */
     fun validate(document: Document) {
         validateD2FirstPagePermanent(document)
         validateD6IdsUnique(document)
+        validateD7ParagraphIdUnique(document)
+        validateD8RunIdUnique(document)
         validatePermanentPageRelations(document)
         validateD3EphemeralPagesAreReferencedExactlyOnce(document)
         validateD4PagesOrderMatchesEphemeralIds(document)
         validateTF1TextFlowSingleOwner(document)
+        validateTF4ParagraphSingleOwner(document)
     }
 
     /**
@@ -143,15 +160,70 @@ object DocumentValidator {
     }
 
     /**
+     * I-D7: Document 안 모든 [ParagraphId] 가 유일 (모든 [PermanentPage.flow] 의
+     * [TextFlow.paragraphs] 합집합 차원, spec v0.4 §5.1).
+     *
+     * UUID v4 발급 시점 자연 만족이지만, 외부 입력 (`.dnote` / Import) 수용 케이스를 위해
+     * 명시 검증합니다 (PageId / ElementId 와 동일한 Document-level 유일성 패턴, I-D6 와 일관).
+     */
+    private fun validateD7ParagraphIdUnique(document: Document) {
+        val seen = HashSet<ParagraphId>()
+        val duplicates = LinkedHashSet<ParagraphId>()
+        for (page in document.pages) {
+            if (page !is PermanentPage) continue
+            for (para in page.flow.paragraphs) {
+                if (!seen.add(para.id)) duplicates.add(para.id)
+            }
+        }
+        if (duplicates.isNotEmpty()) {
+            throw DomainInvariantViolation(
+                message = "Invariant I-D7 violation: " +
+                    "duplicate ParagraphIds across document.pages " +
+                    "(duplicates: ${duplicates.map { it.raw }})",
+                invariantId = "I-D7"
+            )
+        }
+    }
+
+    /**
+     * I-D8: Document 안 모든 [RunId] 가 유일 (모든 [Paragraph.runs] 합집합 차원,
+     * spec v0.4 §5.1).
+     *
+     * UUID v4 발급 시점 자연 만족이지만, 외부 입력 (`.dnote` / Import) 수용 케이스를 위해
+     * 명시 검증합니다 (ParagraphId / PageId / ElementId 와 동일한 Document-level 유일성
+     * 패턴, I-D7 / I-D6 와 일관).
+     */
+    private fun validateD8RunIdUnique(document: Document) {
+        val seen = HashSet<RunId>()
+        val duplicates = LinkedHashSet<RunId>()
+        for (page in document.pages) {
+            if (page !is PermanentPage) continue
+            for (para in page.flow.paragraphs) {
+                for (run in para.runs) {
+                    if (!seen.add(run.id)) duplicates.add(run.id)
+                }
+            }
+        }
+        if (duplicates.isNotEmpty()) {
+            throw DomainInvariantViolation(
+                message = "Invariant I-D8 violation: " +
+                    "duplicate RunIds across document.pages " +
+                    "(duplicates: ${duplicates.map { it.raw }})",
+                invariantId = "I-D8"
+            )
+        }
+    }
+
+    /**
      * PermanentPage 별 관계 invariant 들을 검증.
      *
      * 검증 순서:
      * 1. I-PP2 (ephemeralPageIds 가 실 EphemeralPage 인스턴스에 대응)
      * 2. I-D5 (ephemeralPageIds 중복 없음)
      * 3. I-EP2 (자식 pageSettings = 부모 pageSettings)
-     * 4. I-EP4 (자식 flowRange.endParaIndex <= 부모 flow.paragraphs.size)
-     * 5. I-PP4 (자식 flowRange 가 paragraph 순서대로, gap / 겹침 없음)
-     * 6. I-PP3 (자식 flowRange 합집합이 [0, paragraphs.size) 와 일치)
+     * 4. I-EP4 (자식 flowRange 의 char range 가 부모 paragraphs 안 유효 — char-level)
+     * 5. I-PP4 (자식 flowRange 가 char-level 순서대로, gap / 겹침 없음)
+     * 6. I-PP3 (자식 flowRange 합집합이 [(0,0), (paragraphs.size, 0)) 와 일치)
      */
     private fun validatePermanentPageRelations(document: Document) {
         // PageId → EphemeralPage 인스턴스 색인
@@ -205,52 +277,140 @@ object DocumentValidator {
                 }
             }
 
-            val parentParagraphsSize = page.flow.paragraphs.size
+            val parentParagraphs = page.flow.paragraphs
+            val parentParagraphsSize = parentParagraphs.size
 
-            // I-EP4: 각 자식의 flowRange.endParaIndex <= 부모 flow.paragraphs.size
+            // I-EP4: 각 자식의 flowRange 의 char range 가 부모 paragraphs 안 유효 (char-level — v0.4 §5.4)
+            // - endParaIndex <= parentParagraphsSize
+            // - endParaIndex < parentParagraphsSize 인 경우 endCharInPara <= paragraphs[endParaIndex].textLength
+            // - endParaIndex == parentParagraphsSize 인 경우 endCharInPara == 0
+            // - 동일 패턴 start (startParaIndex < parentParagraphsSize 인 경우 startCharInPara <= paragraphs[startParaIndex].textLength,
+            //   startParaIndex == parentParagraphsSize 인 경우 startCharInPara == 0)
             for (child in children) {
-                if (child.flowRange.endParaIndex > parentParagraphsSize) {
+                val range = child.flowRange
+
+                // end 검증
+                if (range.endParaIndex > parentParagraphsSize) {
                     throw DomainInvariantViolation(
                         message = "Invariant I-EP4 violation: " +
                             "EphemeralPage.flowRange.endParaIndex exceeds parent paragraphs.size " +
                             "(parent=${page.id.raw}, child=${child.id.raw}, " +
-                            "end=${child.flowRange.endParaIndex}, parent.size=$parentParagraphsSize)",
+                            "end=${range.endParaIndex}, parent.size=$parentParagraphsSize)",
                         invariantId = "I-EP4"
                     )
                 }
+                if (range.endParaIndex < parentParagraphsSize) {
+                    val endParaTextLength = parentParagraphs[range.endParaIndex].textLength()
+                    if (range.endCharInPara > endParaTextLength) {
+                        throw DomainInvariantViolation(
+                            message = "Invariant I-EP4 violation: " +
+                                "EphemeralPage.flowRange.endCharInPara exceeds parent " +
+                                "paragraphs[endParaIndex].textLength " +
+                                "(parent=${page.id.raw}, child=${child.id.raw}, " +
+                                "endParaIndex=${range.endParaIndex}, " +
+                                "endCharInPara=${range.endCharInPara}, " +
+                                "textLength=$endParaTextLength)",
+                            invariantId = "I-EP4"
+                        )
+                    }
+                } else {
+                    // endParaIndex == parentParagraphsSize → endCharInPara == 0 강제
+                    if (range.endCharInPara != 0) {
+                        throw DomainInvariantViolation(
+                            message = "Invariant I-EP4 violation: " +
+                                "EphemeralPage.flowRange.endCharInPara must be 0 when " +
+                                "endParaIndex == parent paragraphs.size " +
+                                "(parent=${page.id.raw}, child=${child.id.raw}, " +
+                                "endParaIndex=${range.endParaIndex}, " +
+                                "endCharInPara=${range.endCharInPara}, " +
+                                "parent.size=$parentParagraphsSize)",
+                            invariantId = "I-EP4"
+                        )
+                    }
+                }
+
+                // start 검증 (동일 패턴)
+                // start 의 endParaIndex 상한 검증은 I-EP3 (사전적 비교 start <= end) 와 위 end 검증
+                // 결합으로 자연 만족 (start.paraIndex <= end.paraIndex <= parent.size). 하지만 명시
+                // 검증으로 message 정확성을 우선합니다.
+                if (range.startParaIndex > parentParagraphsSize) {
+                    throw DomainInvariantViolation(
+                        message = "Invariant I-EP4 violation: " +
+                            "EphemeralPage.flowRange.startParaIndex exceeds parent paragraphs.size " +
+                            "(parent=${page.id.raw}, child=${child.id.raw}, " +
+                            "start=${range.startParaIndex}, parent.size=$parentParagraphsSize)",
+                        invariantId = "I-EP4"
+                    )
+                }
+                if (range.startParaIndex < parentParagraphsSize) {
+                    val startParaTextLength = parentParagraphs[range.startParaIndex].textLength()
+                    if (range.startCharInPara > startParaTextLength) {
+                        throw DomainInvariantViolation(
+                            message = "Invariant I-EP4 violation: " +
+                                "EphemeralPage.flowRange.startCharInPara exceeds parent " +
+                                "paragraphs[startParaIndex].textLength " +
+                                "(parent=${page.id.raw}, child=${child.id.raw}, " +
+                                "startParaIndex=${range.startParaIndex}, " +
+                                "startCharInPara=${range.startCharInPara}, " +
+                                "textLength=$startParaTextLength)",
+                            invariantId = "I-EP4"
+                        )
+                    }
+                } else {
+                    // startParaIndex == parentParagraphsSize → startCharInPara == 0 강제
+                    if (range.startCharInPara != 0) {
+                        throw DomainInvariantViolation(
+                            message = "Invariant I-EP4 violation: " +
+                                "EphemeralPage.flowRange.startCharInPara must be 0 when " +
+                                "startParaIndex == parent paragraphs.size " +
+                                "(parent=${page.id.raw}, child=${child.id.raw}, " +
+                                "startParaIndex=${range.startParaIndex}, " +
+                                "startCharInPara=${range.startCharInPara}, " +
+                                "parent.size=$parentParagraphsSize)",
+                            invariantId = "I-EP4"
+                        )
+                    }
+                }
             }
 
-            // I-PP4: 자식 flowRange 들이 paragraph 순서대로 정렬, gap / 겹침 없음
-            // (children 이 비어있으면 trivially OK)
-            // 정렬 검증: prev.endParaIndex == curr.startParaIndex (gap 없음 + 겹침 없음)
-            // 첫 자식의 startParaIndex 는 0 또는 그 이상 — I-PP3 cover 검증에서 추가 강제
+            // I-PP4: 자식 flowRange 들이 char-level 순서대로 정렬, gap / 겹침 없음 (v0.4 §5.3)
+            // 인접 EphemeralPage 의 (endParaIndex, endCharInPara) == 다음 EphemeralPage 의
+            // (startParaIndex, startCharInPara). 사전적 비교 기반.
             for (i in 1 until children.size) {
                 val prev = children[i - 1].flowRange
                 val curr = children[i].flowRange
-                if (prev.endParaIndex != curr.startParaIndex) {
+                if (prev.endParaIndex != curr.startParaIndex ||
+                    prev.endCharInPara != curr.startCharInPara
+                ) {
                     throw DomainInvariantViolation(
                         message = "Invariant I-PP4 violation: " +
-                            "EphemeralPage flowRanges have gap or overlap " +
+                            "EphemeralPage flowRanges have gap or overlap at char-level " +
                             "(parent=${page.id.raw}, " +
-                            "between child[${i - 1}]=${children[i - 1].id.raw} (end=${prev.endParaIndex}) " +
-                            "and child[$i]=${children[i].id.raw} (start=${curr.startParaIndex}))",
+                            "between child[${i - 1}]=${children[i - 1].id.raw} " +
+                            "(end=(${prev.endParaIndex}, ${prev.endCharInPara})) " +
+                            "and child[$i]=${children[i].id.raw} " +
+                            "(start=(${curr.startParaIndex}, ${curr.startCharInPara})))",
                         invariantId = "I-PP4"
                     )
                 }
             }
 
-            // I-PP3: 자식 flowRange 들의 합집합이 [0, paragraphs.size) 를 정확히 cover
+            // I-PP3: 자식 flowRange 들의 합집합이 [(0, 0), (parentParagraphsSize, 0)) 를 정확히 cover
             // 자식 0 개 → flow.paragraphs 전체가 PermanentPage 본체에서 처리됨 (cover 만족)
-            // 자식 1 개 이상 → 첫 자식 start = 0, 마지막 자식 end = paragraphs.size
+            // 자식 1 개 이상 → 첫 자식 (start=0, startCharInPara=0), 마지막 자식 (end=parentParagraphsSize, endCharInPara=0)
             if (children.isNotEmpty()) {
-                val firstStart = children.first().flowRange.startParaIndex
-                val lastEnd = children.last().flowRange.endParaIndex
-                if (firstStart != 0 || lastEnd != parentParagraphsSize) {
+                val firstRange = children.first().flowRange
+                val lastRange = children.last().flowRange
+                val coverStartOk = firstRange.startParaIndex == 0 && firstRange.startCharInPara == 0
+                val coverEndOk = lastRange.endParaIndex == parentParagraphsSize &&
+                    lastRange.endCharInPara == 0
+                if (!coverStartOk || !coverEndOk) {
                     throw DomainInvariantViolation(
                         message = "Invariant I-PP3 violation: " +
-                            "EphemeralPage flowRanges do not fully cover parent flow " +
+                            "EphemeralPage flowRanges do not fully cover parent flow at char-level " +
                             "(parent=${page.id.raw}, parent.paragraphs.size=$parentParagraphsSize, " +
-                            "firstStart=$firstStart, lastEnd=$lastEnd)",
+                            "firstStart=(${firstRange.startParaIndex}, ${firstRange.startCharInPara}), " +
+                            "lastEnd=(${lastRange.endParaIndex}, ${lastRange.endCharInPara}))",
                         invariantId = "I-PP3"
                     )
                 }
@@ -355,7 +515,7 @@ object DocumentValidator {
      * reference 하면 위반.
      */
     private fun validateTF1TextFlowSingleOwner(document: Document) {
-        // identity-based set: System.identityHashCode 또는 IdentityHashMap 사용
+        // identity-based map: java.util.IdentityHashMap 사용 (JVM 표준, Domain Layer 순수성 OK)
         val seen = java.util.IdentityHashMap<TextFlow, PermanentPage>()
         for (page in document.pages) {
             if (page !is PermanentPage) continue
@@ -372,5 +532,36 @@ object DocumentValidator {
             seen[flow] = page
         }
     }
-}
 
+    /**
+     * I-TF4: 각 [Paragraph] 인스턴스가 정확히 1 개의 [TextFlow.paragraphs] 안에만 등장
+     * (spec v0.4 §5.5).
+     *
+     * 인스턴스 identity (`===`) 기반 검증 — [java.util.IdentityHashMap] 으로 Paragraph 객체
+     * 동일성 (`==` 의 referential equality) 만 비교. 동일 [ParagraphId] 인 다른 인스턴스는
+     * 본 invariant 통과 (별도 I-D7 위반 — Document-level ParagraphId 유일성).
+     *
+     * I-TF1 (TextFlow 단일 owner) 통과 후 검증되므로, 본 invariant 의 위반은 한 PermanentPage
+     * 안 두 paragraph slot 또는 두 PermanentPage 의 두 TextFlow 가 같은 Paragraph 인스턴스를
+     * share 하는 케이스를 catch 합니다.
+     */
+    private fun validateTF4ParagraphSingleOwner(document: Document) {
+        // identity-based map: java.util.IdentityHashMap 사용 (JVM 표준, Domain Layer 순수성 OK)
+        val seen = java.util.IdentityHashMap<Paragraph, PageId>()
+        for (page in document.pages) {
+            if (page !is PermanentPage) continue
+            for (para in page.flow.paragraphs) {
+                val previousOwner = seen[para]
+                if (previousOwner != null) {
+                    throw DomainInvariantViolation(
+                        message = "Invariant I-TF4 violation: " +
+                            "Paragraph instance shared by multiple TextFlows " +
+                            "(paragraph=${para.id.raw}, owners: ${previousOwner.raw}, ${page.id.raw})",
+                        invariantId = "I-TF4"
+                    )
+                }
+                seen[para] = page.id
+            }
+        }
+    }
+}
