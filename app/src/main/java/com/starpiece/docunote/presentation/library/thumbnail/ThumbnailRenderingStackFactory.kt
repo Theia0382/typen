@@ -14,18 +14,18 @@ import com.starpiece.docunote.presentation.layout.AndroidLineBreaker
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
-// DOCUNOTE-157 Stage 2 (UDQ-7 = A): BackgroundRenderer / TextRenderer 는 신규 sub-renderer
-// interface 와의 이름 충돌 해소를 위해 LegacyBackgroundRenderer / LegacyTextRenderer 로 임시 rename.
-// Stage 6 영역에서 신규 impl 로 일괄 교체 후 폐기 예정.
-// DOCUNOTE-157 Stage 3 (UDQ-7 = A): RenderingPipeline 구체 클래스도 신규 [RenderingPipeline]
-// interface (Spec §11.1) 와의 이름 충돌 해소를 위해 LegacyRenderingPipeline 으로 임시 rename.
-import com.starpiece.docunote.presentation.rendering.LegacyBackgroundRenderer
-import com.starpiece.docunote.presentation.rendering.LegacyRenderingPipeline
-import com.starpiece.docunote.presentation.rendering.LegacyTextRenderer
+// DOCUNOTE-157 Stage 7 (UDQ-7=A 회복): Stage 6 에서 LegacyXxx 3 클래스 폐기 완료 →
+//   본 팩토리는 v2 [RenderingPipeline] interface + [RenderingPipelineImpl] + [DefaultPageRenderer]
+//   + 5 sub-renderer 를 직접 생성하여 격리된 Thumbnail 렌더링 스택을 구성합니다.
+import com.starpiece.docunote.presentation.rendering.BackgroundRendererImpl
+import com.starpiece.docunote.presentation.rendering.DefaultPageRenderer
+import com.starpiece.docunote.presentation.rendering.RenderingPipeline
+import com.starpiece.docunote.presentation.rendering.RenderingPipelineImpl
+import com.starpiece.docunote.presentation.rendering.TextRendererImpl
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
 
 /**
- * 썸네일 전용 렌더링 스택 팩토리 (DOCUNOTE-135 Stage 1 Step 2)
+ * 썸네일 전용 렌더링 스택 팩토리 (DOCUNOTE-135 Stage 1 Step 2 + DOCUNOTE-157 Stage 7 v2 마이그레이션).
  *
  * # 책임
  *
@@ -33,29 +33,38 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * 직접 재사용하면 viewport / screenSize / scale 상태가 오염될 위험이 있다 (Planning P6).
  * 본 팩토리는 [create] 호출마다 격리된 새 인스턴스 그래프를 생성하여 동시성/멱등성을 보장한다.
  *
+ * # DOCUNOTE-157 Stage 7 — v2 [RenderingPipeline] interface 격상
+ *
+ * Stage 6 에서 LegacyXxx 3 클래스가 폐기되었으며, 본 팩토리는 Stage 7 에서 v2
+ * [RenderingPipeline] interface 를 직접 생성합니다:
+ *
+ * - [RenderingPipelineImpl] = [RenderingPipeline] 의 표준 구현 (4 진입점).
+ * - [DefaultPageRenderer] = [PageRenderer] 의 표준 구현 — 한 [Page] 의 합성 결정론.
+ * - 5 sub-renderer (TextRendererImpl / BackgroundRendererImpl / HandwritingRenderer /
+ *   ShapeRenderer / ImageRenderer — 모두 v2 sub-renderer interface 정합).
+ *
  * # Koin 우회 (KISS)
  *
  * 의존성 그래프가 단순하고 일회용이므로 Koin DSL 우회하여 직접 생성한다 (Planning §2.4).
- * [ViewModelModule] §325 의 RenderingPipeline factory 시그니처와 1:1 미러링한다.
+ * [com.starpiece.docunote.di.viewModelModule] 의 RenderingPipeline 정의와 1:1 미러링한다.
  *
  * # 격리 보장
  *
  * 호출 시마다 새로 생성되는 인스턴스:
- * - [PaintPool], [LegacyTextRenderer], [AndroidTextMeasurement], [AndroidLineBreaker]
+ * - [PaintPool], [TextRendererImpl], [AndroidTextMeasurement], [AndroidLineBreaker]
  * - [LayoutEngineImpl], [PositionCalculatorImpl] (screenSize = widthPx × heightPx)
- * - [HandwritingRenderer], [ShapeRenderer], [ImageRenderer], [LegacyBackgroundRenderer]
- * - [RenderingPipeline]
+ * - [HandwritingRenderer], [ShapeRenderer], [ImageRenderer], [BackgroundRendererImpl]
+ * - [DefaultPageRenderer], [RenderingPipelineImpl]
  *
  * 각 호출이 끝나면 GC 가 자동 회수 → 메모리 누수 없음.
  *
- * # 사용 예
+ * # 사용 예 (DOCUNOTE-157 Stage 7 v2 시그니처)
  *
  * ```kotlin
- * val factory = ThumbnailRenderingStackFactory(context, logger)
+ * val factory = ThumbnailRenderingStackFactory(context, logger, fontResolver)
  * val stack = factory.create(document, widthPx = 400, heightPx = 560)
  * stack.layoutEngine.calculateLayout(document)
- * stack.pipeline.updateViewport(Rect(0, 0, 400, 560))
- * stack.pipeline.renderDocumentOnly(canvas, document, stack.layoutEngine::getParagraphBounds)
+ * // v2 진입점 — RenderMediaContext 로 매체 차이 표현.
  * ```
  *
  * @property context Application [Context] (DPI / density 조회용)
@@ -86,15 +95,20 @@ class ThumbnailRenderingStackFactory(
         val dpi: Float = displayMetrics.densityDpi.toFloat()
         val density: Float = displayMetrics.density
 
-        // ViewModelModule §325 factory 시그니처 1:1 미러링 (의존성 순서 동일)
-        // DOCUNOTE-142 Stage 3: PaintPool 에 FontResolver 주입
+        // viewModelModule §RenderingPipeline factory 시그니처 1:1 미러링 (의존성 순서 동일)
         val paintPool = PaintPool(dpi, fontResolver)
-        val textRenderer = LegacyTextRenderer(dpi, paintPool)
+        val textRenderer = TextRendererImpl(paintPool)
         val textMeasurement = AndroidTextMeasurement(paintPool)
         val lineBreaker = AndroidLineBreaker(textMeasurement, paintPool)
 
-        // DOCUNOTE-149 Stage 2 (D6): TextRenderer → ITextMeasurement (Domain Layer DIP 강화)
-        val layoutEngine: LayoutEngine = LayoutEngineImpl(textMeasurement, dpi, lineBreaker)
+        // DOCUNOTE-152 / DOCUNOTE-157 Stage 7: LayoutEngineImpl v2 시그니처 =
+        //   (textMeasurement, lineBreaker, defaultDpi, cacheConfig).
+        //   ViewModelModule §LayoutEngine factory 정합.
+        val layoutEngine: LayoutEngine = LayoutEngineImpl(
+            textMeasurement = textMeasurement,
+            lineBreaker = lineBreaker,
+            defaultDpi = dpi
+        )
         val positionCalculator: PositionCalculator = PositionCalculatorImpl(
             document = document,
             screenDensity = density,
@@ -105,22 +119,24 @@ class ThumbnailRenderingStackFactory(
             setScreenSize(widthPx.toFloat(), heightPx.toFloat())
         }
 
+        // 5 sub-renderer 인스턴스 (v2 interface 정합)
         val handwritingRenderer = HandwritingRenderer(dpi)
         val shapeRenderer = ShapeRenderer(dpi)
         val imageRenderer = ImageRenderer(ImageBitmapCache(), dpi)
-        val backgroundRenderer = LegacyBackgroundRenderer(positionCalculator)
+        val backgroundRenderer = BackgroundRendererImpl()
 
-        val pipeline = LegacyRenderingPipeline(
-            positionCalculator = positionCalculator,
+        // PageRenderer 표준 구현 — 한 Page 의 합성 (Background → TextFlow → overlays).
+        val pageRenderer = DefaultPageRenderer(
+            layoutEngine = layoutEngine,
             textRenderer = textRenderer,
-            handwritingRenderer = handwritingRenderer,
-            paintPool = paintPool,
-            backgroundRenderer = backgroundRenderer,
+            strokeRenderer = handwritingRenderer,
             shapeRenderer = shapeRenderer,
             imageRenderer = imageRenderer,
-            layoutEngine = layoutEngine,
-            lineBreaker = lineBreaker,
+            backgroundRenderer = backgroundRenderer
         )
+
+        // RenderingPipeline 표준 구현 — RenderMediaContext 를 통한 매체 무관 진입점.
+        val pipeline: RenderingPipeline = RenderingPipelineImpl(pageRenderer)
 
         return ThumbnailRenderingStack(
             pipeline = pipeline,
@@ -131,23 +147,22 @@ class ThumbnailRenderingStackFactory(
 }
 
 /**
- * 썸네일 생성에 필요한 격리된 렌더링 컴포넌트 묶음 (DOCUNOTE-135 Stage 1 Step 2).
+ * 썸네일 생성에 필요한 격리된 렌더링 컴포넌트 묶음 (DOCUNOTE-135 Stage 1 Step 2 + DOCUNOTE-157 Stage 7 v2 격상).
  *
  * [ThumbnailRenderingStackFactory.create] 가 반환하는 일회용 그래프.
  * 호출 흐름이 끝나면 GC 가 회수하므로 별도 dispose 불필요.
  *
- * # DOCUNOTE-157 Stage 3 (UDQ-7 = A) — Legacy rename
+ * # DOCUNOTE-157 Stage 7 — v2 [RenderingPipeline] interface 격상
  *
- * `pipeline` 필드는 신규 interface [com.starpiece.docunote.presentation.rendering.RenderingPipeline]
- * 가 아닌 임시 호환 클래스 [LegacyRenderingPipeline] 을 보유한다. Stage 6 영역에서 신규
- * impl 로 일괄 교체 후 본 필드 타입도 interface 로 격상될 예정이다.
+ * `pipeline` 필드 타입이 Stage 6 폐기된 `LegacyRenderingPipeline` 에서 v2
+ * [RenderingPipeline] interface 로 격상되었습니다.
  *
- * @property pipeline 격리된 [LegacyRenderingPipeline] 인스턴스 (Stage 6 폐기 예정)
- * @property layoutEngine 격리된 [LayoutEngine] 인스턴스 ([LegacyRenderingPipeline] 과 동일 인스턴스 공유)
+ * @property pipeline 격리된 v2 [RenderingPipeline] 인스턴스
+ * @property layoutEngine 격리된 [LayoutEngine] 인스턴스 ([RenderingPipeline] 과 의존성 공유)
  * @property positionCalculator 격리된 [PositionCalculator] 인스턴스 (screenSize 설정 완료)
  */
 data class ThumbnailRenderingStack(
-    val pipeline: LegacyRenderingPipeline,
+    val pipeline: RenderingPipeline,
     val layoutEngine: LayoutEngine,
     val positionCalculator: PositionCalculator,
 )

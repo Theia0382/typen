@@ -1,16 +1,18 @@
 package com.starpiece.docunote.presentation.export
 
-import android.graphics.Rect
 import android.graphics.pdf.PdfDocument
 import android.util.Log
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.export.PdfExporter
+import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
+import com.starpiece.docunote.presentation.rendering.RenderMediaContext
+import com.starpiece.docunote.presentation.rendering.RenderTarget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.OutputStream
 
 /**
- * [PdfExporter] 의 Android `PdfDocument` 기반 구현 (DOCUNOTE-99 Stage 2, D1 → DOCUNOTE-147 D7).
+ * [PdfExporter] 의 Android `PdfDocument` 기반 구현 (DOCUNOTE-99 Stage 2 + DOCUNOTE-157 Stage 7 v2 마이그레이션).
  *
  * # OutputStream 추상화 (DOCUNOTE-147 D7)
  *
@@ -19,60 +21,52 @@ import java.io.OutputStream
  * launcher) 의 책임입니다 — Domain Layer 의 Android Framework 의존을 제거하고 SRP 정합성을
  * 강화합니다.
  *
- * DOCUNOTE-149 Stage 5 (D1) 적용으로
- * [com.starpiece.docunote.data.library.LocalLibraryRepository.exportToPdfStream] 도
- * [OutputStream] 만 수신하도록 정제되어, ContentResolver 호출 사이트는 LibraryScreen 의
- * `pdfExportLauncher` 콜백으로 단일화되었습니다.
+ * # DOCUNOTE-157 Stage 7 — v2 [RenderingPipeline.renderDocument] 진입점 격상
  *
- * ## Context 의존성 제거 (DOCUNOTE-147 UDQ-2 Option A)
+ * Stage 6 의 LegacyRenderingPipeline 폐기에 따라, 본 구현체는 Stage 7 에서 v2
+ * [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument] 진입점을
+ * 사용하도록 마이그레이션되었습니다.
  *
- * D7 적용 후 `context.contentResolver.openOutputStream(uri)` 호출이 사라지면서
- * `Context` 의존이 본 구현체에서 사용되지 않게 되었습니다. 따라서 ctor 에서 `context`
- * 파라미터를 제거하여 KISS / SRP 정합을 강화했습니다 — DI 모듈도 1개 인자만큼 단순화됩니다.
+ * ## 변경 요약 (v1 → v2)
  *
- * 향후 메타데이터 주입 / 폰트 등 Context 가 필요한 확장이 추가되면 그때 다시 추가하면
- * 됩니다 (YAGNI).
+ * - **v1 진입점 (Stage 6 폐기)**: `pipeline.renderPage(canvas, document, pageIndex, pageInfo, getParagraphBounds)`
+ *   — Layout v1 의 PageInfo 기반 multi-page 좌표 변환.
+ * - **v2 진입점 (Stage 7 격상)**: `pipeline.renderDocument(document, mediaContext, onPageBegin, onPageEnd)`
+ *   — 매체 무관 페이지 sequence 순회. `onPageBegin` 콜백이 매 페이지 [PdfDocument.startPage]
+ *   를 호출하여 새 [Canvas] 를 반환하고, `onPageEnd` 콜백이 [PdfDocument.finishPage] 호출.
+ *
+ * ## 매체 차이 — [RenderMediaContext]
+ *
+ * Editor / Thumbnail / PDF 매체 차이는 [RenderMediaContext] 만으로 표현됩니다:
+ * - `target = `[RenderTarget.PDF]` — PDF 매체 식별
+ * - `dpi = 72f` — PDF 표준 (1 point = 1/72 inch)
+ * - `colorSpaceHint = `[ColorSpaceHint.SRGB] — Stage 7 단일
+ * - `dirtyRect = null` — PDF Export 는 전체 페이지 출력
+ * - `clipBounds = null` — DefaultPageRenderer 가 dirtyRect culling 으로 흡수
  *
  * # 격리 보장 (D4)
  *
- * 호출 시마다 [pdfRenderingStackFactory] 가 격리된 `RenderingPipeline` 그래프를
+ * 호출 시마다 [pdfRenderingStackFactory] 가 격리된 v2 [RenderingPipeline] 그래프를
  * 생성합니다. Editor 의 활성 RenderingPipeline 인스턴스는 절대 재사용하지 않으며,
- * viewport / scale 상태 오염을 회피합니다 (DOCUNOTE-135 §1.2 패턴 준용).
+ * viewport / scale 상태 오염을 회피합니다.
  *
  * # 페이지 크기 (D8)
  *
  * 첫 Section 의 PageSettings (EMU) → PDF point 변환 ([PdfFormat.emuToPoint]).
- * 1 point = 12,700 EMU ([com.starpiece.docunote.domain.layout.CoordinateSystem.EMU_PER_PT]).
+ * 1 point = 12,700 EMU.
  *
- * # 페이지 분리 (D3 + DOCUNOTE-99 Stage 7)
+ * # 페이지 분리 (D3)
  *
- * `LayoutEngineImpl.getPages()` 가 Section PageSettings + 줄 단위 자동 분할을
- * 처리합니다. 본 구현은 페이지별 startPage/finishPage + 페이지 단위 진입점
- * [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderPage] 호출만 담당.
- *
- * ## Stage 7 버그 fix (D1 B + D4)
- *
- * Stage 2 ~ 6 까지 사용된 `renderDocumentOnly` 직접 호출은 multi-page document 를
- * 절대 EMU 좌표로 매 PDF page 캔버스에 그려, page 0 콘텐츠만 PDF 영역 안에
- * 들어가는 버그가 있었다. Stage 7 에서 `renderPage` 신규 진입점 호출로 교체하여
- * 정확성 회복 — `canvas.translate + clipRect` 자동 적용.
+ * v2 [Document.pages] 는 `PermanentPage + EphemeralPage` 의 평탄 sequence —
+ * [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument] 가 본
+ * sequence 를 그대로 순회합니다. `LayoutEngine.calculateLayout(document)` 는 Layout v2 캐시
+ * (Tier 1 paragraph line layout, Tier 3 page measurement 등) 를 사전 계산합니다.
  *
  * # FontResolver (DOCUNOTE-142, R1 자연 해소)
  *
  * [pdfRenderingStackFactory] 가 [com.starpiece.docunote.presentation.layout.FontResolver]
  * 를 PaintPool 에 자동 주입. `Canvas.drawText` → PDF text object 변환 시 앱 내장 폰트
  * 글리프가 임베딩됩니다.
- *
- * # 손글씨 (D11)
- *
- * 화면과 동일한 strokeWidth + Path 변환. RenderingPipeline.HandwritingRenderer 가
- * Catmull-Rom 보간된 Path 를 그대로 PDF Canvas 에 출력 → PDF path operator 로 변환.
- *
- * # 도형 / 이미지 / 수식 (D13)
- *
- * - **도형**: ShapeRenderer 자동 통합 (PDF 출력)
- * - **이미지**: ImageRenderer 자동 통합 (PDF 출력)
- * - **수식**: Phase 3+ 도입 예정 (현재 미지원)
  *
  * # 메타데이터 (D7 / D14)
  *
@@ -87,6 +81,7 @@ import java.io.OutputStream
  *
  * @see PdfExporter
  * @see PdfRenderingStackFactory
+ * @see com.starpiece.docunote.presentation.rendering.RenderingPipeline
  */
 class PdfExporterImpl(
     private val pdfRenderingStackFactory: PdfRenderingStackFactory,
@@ -97,14 +92,15 @@ class PdfExporterImpl(
     }
 
     /**
-     * Document 를 PDF 로 출력합니다 (DOCUNOTE-147 D7).
+     * Document 를 PDF 로 출력합니다 (DOCUNOTE-147 D7 + DOCUNOTE-157 Stage 7 v2 진입점).
      *
      * # 동작
      *
      * 1. 첫 Section 기준 페이지 크기 (EMU → point)
      * 2. 격리된 [PdfRenderingStack] 생성 (DPI=72f, FontResolver 자동 주입)
-     * 3. `layoutEngine.calculateLayout(document)` → `getPages()` 페이지 분리 SSoT
-     * 4. 페이지 단위 렌더링 (RenderingPipeline.renderPage 단일 진입점)
+     * 3. `layoutEngine.calculateLayout(document)` — Layout v2 캐시 사전 계산
+     * 4. v2 진입점 [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument]
+     *    — onPageBegin / onPageEnd 콜백으로 [PdfDocument.startPage] / [PdfDocument.finishPage] 위임.
      * 5. `pdfDocument.writeTo(output)` 으로 호출자 제공 [OutputStream] 에 작성
      *
      * # OutputStream 생명주기
@@ -116,10 +112,6 @@ class PdfExporterImpl(
      *
      * 본 메서드는 예외를 전파하지 않고 [Result.failure] 로 래핑합니다 (KDoc 인터페이스
      * 참조). 호출자 (Repository / UI) 가 Toast 등으로 안내합니다.
-     *
-     * 주요 예외 케이스:
-     * - Document 에 Section 이 없음 → IllegalArgumentException
-     * - PdfDocument.writeTo IOException → 자연 전파 (Result.failure)
      *
      * # 리소스 안전성
      *
@@ -136,13 +128,18 @@ class PdfExporterImpl(
         runCatching {
             val pdfDocument = PdfDocument()
             try {
-                // 1. 첫 Section 기준 페이지 크기 (D8: EMU → point)
-                val firstSection = requireNotNull(document.sections.firstOrNull()) {
-                    "Document has no sections"
+                // 1. 첫 페이지 기준 페이지 크기 (D8: EMU → point)
+                //    DOCUNOTE-157 Stage 7 v2 마이그레이션: v2 [Document] 는 sections 가 폐기되었고
+                //    [Document.pages] 의 평탄 sequence 만 보유합니다. 첫 페이지의 [PageSettings] 를 PDF
+                //    페이지 크기 산출에 사용합니다 (UDQ-2=A 정합 — 모든 페이지가 동일 PageSettings 를
+                //    공유하는 정상 케이스를 가정. 페이지별 크기 차이는 향후 spec 확장 영역).
+                val firstPage = requireNotNull(document.pages.firstOrNull()) {
+                    "Document has no pages"
                 }
-                val pageSettings = firstSection.pageSettings
-                val pageWidthPt = PdfFormat.emuToPoint(pageSettings.pageWidth)
-                val pageHeightPt = PdfFormat.emuToPoint(pageSettings.pageHeight)
+                val pageSettings = firstPage.pageSettings
+                // pageSize.widthEmu / heightEmu 는 Long (v2 spec §3.10) — Int narrow conversion.
+                val pageWidthPt = PdfFormat.emuToPoint(pageSettings.pageSize.widthEmu.toInt())
+                val pageHeightPt = PdfFormat.emuToPoint(pageSettings.pageSize.heightEmu.toInt())
 
                 // 2. 격리된 PDF 렌더링 스택 생성 (DPI=72f, FontResolver 자동 주입)
                 val stack = pdfRenderingStackFactory.create(
@@ -151,55 +148,49 @@ class PdfExporterImpl(
                     pageHeightPt = pageHeightPt,
                 )
 
-                // 3. 레이아웃 계산 (페이지 분리 SSoT — D3)
+                // 3. Layout v2 캐시 사전 계산 (D3 — Tier 1 paragraph line layout 등).
                 stack.layoutEngine.calculateLayout(document)
-                val pages = stack.layoutEngine.getPages()
-                if (pages.isEmpty()) {
-                    Log.w(TAG, "No pages to export, document is empty")
-                }
 
-                // 4. 페이지 단위 렌더링 (D11: 손글씨 화면과 동일)
+                // 4. v2 진입점 — RenderMediaContext 로 매체 차이 표현
+                val mediaContext = RenderMediaContext(
+                    target = RenderTarget.Pdf,
+                    dpi = PdfRenderingStackFactory.PDF_DPI,
+                    reservedColor = ColorSpaceHint.SRGB,
+                    dirtyRect = null,
+                    clipBounds = null
+                )
+
+                // 매 페이지 [PdfDocument.startPage] 를 호출하여 새 [Canvas] 반환.
+                // page-local origin 은 PdfDocument.startPage 의 캔버스가 자연 (0, 0) 좌상단
+                // 으로 설정되어 있다 — DefaultPageRenderer 의 좌표 계약 충족.
                 //
-                // DOCUNOTE-99 Stage 7 (버그 fix, D1 Option B + D4):
-                //   기존 `renderDocumentOnly` 직접 호출은 multi-page document 를 절대 EMU 좌표로
-                //   매 PDF page 캔버스에 그려, page 0 의 콘텐츠만 PDF 영역 (0..pageHeightPt) 안에
-                //   들어가고 page 1+ 의 콘텐츠는 영역 밖으로 잘려 사라지는 버그가 있었다.
-                //   `RenderingPipeline.renderPage` 가 페이지 단위 진입점 — `canvas.translate` +
-                //   `clipRect` 자동 적용으로 페이지별 콘텐츠를 정확히 분리한다.
-                pages.forEachIndexed { index, pageInfo ->
-                    val info = PdfDocument.PageInfo.Builder(
-                        pageWidthPt,
-                        pageHeightPt,
-                        pageInfo.pageNumber,
-                    ).create()
-                    val page = pdfDocument.startPage(info)
-                    try {
-                        // viewport = 페이지 전체 (point 단위) — 본 viewport 는 RenderingPipeline 의
-                        // ViewportManager 가 fallback (LayoutEngine.getPages() 가 비어있을 때) 으로만
-                        // 사용한다. PDF 경로는 항상 layoutEngine 이 채워져 있으므로 fallback 미사용이지만,
-                        // 일관성 유지를 위해 호출 보존.
-                        stack.pipeline.updateViewport(Rect(0, 0, pageWidthPt, pageHeightPt))
-                        // RenderingPipeline.renderPage — 페이지 단위 진입점 (D1 B / D4).
-                        // `canvas.translate(0, -pageOffsetYPx)` + `clipRect` 자동 적용 → 페이지별
-                        // 콘텐츠 분리. selection / composingText 는 출력 전용이므로 미전달.
-                        stack.pipeline.renderPage(
-                            canvas = page.canvas,
-                            document = document,
-                            pageIndex = index,
-                            pageInfo = pageInfo,
-                            getParagraphBounds = stack.layoutEngine::getParagraphBounds,
-                        )
-                    } finally {
-                        pdfDocument.finishPage(page)
+                // PdfDocument.finishPage 가 마지막 startPage 의 [PdfDocument.Page] 인스턴스를
+                // 인자로 요구하므로, onPageBegin / onPageEnd 람다 사이에서 closure 변수로 보존.
+                var currentPdfPage: PdfDocument.Page? = null
+
+                stack.pipeline.renderDocument(
+                    document = document,
+                    mediaContext = mediaContext,
+                    onPageBegin = { _, pageIndex ->
+                        val info = PdfDocument.PageInfo.Builder(
+                            pageWidthPt,
+                            pageHeightPt,
+                            pageIndex + 1,
+                        ).create()
+                        val pdfPage = pdfDocument.startPage(info)
+                        currentPdfPage = pdfPage
+                        pdfPage.canvas
+                    },
+                    onPageEnd = { _, _ ->
+                        currentPdfPage?.let { pdfDocument.finishPage(it) }
+                        currentPdfPage = null
                     }
-                }
+                )
 
                 // 5. 호출자 제공 OutputStream 으로 작성 (DOCUNOTE-147 D7)
-                //   - stream close 책임은 호출자 (use block 패턴)
-                //   - 본 메서드는 writeTo 만 수행하여 double-close 회피
                 pdfDocument.writeTo(output)
 
-                Log.d(TAG, "PDF exported: pages=${pages.size}")
+                Log.d(TAG, "PDF exported (v2 pipeline): pages=${document.pages.size}")
                 Unit
             } finally {
                 pdfDocument.close()

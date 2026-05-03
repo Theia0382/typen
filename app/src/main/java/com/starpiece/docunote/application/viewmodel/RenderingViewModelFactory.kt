@@ -2,10 +2,9 @@ package com.starpiece.docunote.application.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-// DOCUNOTE-157 Stage 3 (UDQ-7 = A): RenderingPipeline 구체 클래스는 신규 [RenderingPipeline]
-// interface (Spec §11.1) 와의 이름 충돌 해소를 위해 LegacyRenderingPipeline 으로 임시 rename.
-// Stage 6 영역에서 신규 impl 로 일괄 교체 후 폐기 예정.
-import com.starpiece.docunote.presentation.rendering.LegacyRenderingPipeline
+// DOCUNOTE-157 Stage 7 (UDQ-7 = A 회복): Stage 6 의 LegacyRenderingPipeline 폐기에 따라
+// v2 [RenderingPipeline] interface 로 격상.
+import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
 
 /**
@@ -38,7 +37,7 @@ import com.starpiece.docunote.domain.handwriting.StrokeEngine
  * @param strokeEngine StrokeEngine 인스턴스
  */
 class RenderingViewModelFactory(
-    private val renderingPipeline: LegacyRenderingPipeline,
+    private val renderingPipeline: RenderingPipeline,
     private val strokeEngine: StrokeEngine
 ) : ViewModelProvider.Factory {
 
