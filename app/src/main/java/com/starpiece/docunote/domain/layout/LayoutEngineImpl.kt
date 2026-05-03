@@ -2371,7 +2371,7 @@ class LayoutEngineImpl(
      *
      * ```
      * 1. findParagraphLocation(paragraphId, charOffset) 으로 paragraph 가 표시되는 displayPage
-     *    + paraIndexInP + charOffsetInDisplay 식별 (paragraph 한 페이지 초과 케이스 disambiguate)
+     *    + paraIndexInPermanentPage + charOffsetInDisplay 식별 (paragraph 한 페이지 초과 케이스 disambiguate)
      * 2. contentArea 산출 + ParagraphLineLayout 조회 (Tier 1 cache hit 보장)
      * 3. line index + line 안 char offset 결정 (findLineIndexForOffset)
      * 4. line 안 segment 누적 X + segment 안 부분 폭 산출 (textMeasurement.measureTextWidth 위임)
@@ -2428,10 +2428,10 @@ class LayoutEngineImpl(
         paragraphId: ParagraphId,
         charOffset: Int
     ): CaretPosition? {
-        // Step 1 — paragraph 위치 (containingP, paraIndexInP, displayPage) 식별
+        // Step 1 — paragraph 위치 (containingPermanentPage, paraIndexInPermanentPage, displayPage) 식별
         val location = findParagraphLocation(document, paragraphId, charOffset) ?: return null
         val displayPage = location.displayPage
-        val paragraph = location.containingP.flow.paragraphs[location.paraIndexInP]
+        val paragraph = location.containingPermanentPage.flow.paragraphs[location.paraIndexInPermanentPage]
 
         // Step 2 — contentArea + line layout 조회 (Tier 1 cache hit / miss)
         val contentArea = computeContentArea(displayPage.pageSettings)
@@ -2553,7 +2553,7 @@ class LayoutEngineImpl(
      *
      * ```
      * 1. start / end ParagraphLocation 식별 (findParagraphLocation, charOffset disambiguate)
-     * 2. start.containingP != end.containingP → multi-PermanentPage selection 분기 (UDQ-6)
+     * 2. start.containingPermanentPage != end.containingPermanentPage → multi-PermanentPage selection 분기 (UDQ-6)
      * 3. paraIdx (startParaIdx ~ endParaIdx) 순회:
      *    a. paragraph 의 selection char range 산출 (charStart, charEnd)
      *    b. paragraph 가 표시되는 displayPage list 산출 (findDisplayPagesForParaIndex — D11)
@@ -2614,7 +2614,7 @@ class LayoutEngineImpl(
             ?: return emptyList()
 
         // Step 2 — multi-PermanentPage selection 분기 (UDQ-6)
-        if (startLocation.containingP.id != endLocation.containingP.id) {
+        if (startLocation.containingPermanentPage.id != endLocation.containingPermanentPage.id) {
             return resolveSelectionBoundsAcrossPermanentPages(
                 document = document,
                 startLocation = startLocation,
@@ -2625,9 +2625,9 @@ class LayoutEngineImpl(
         }
 
         // 동일 PermanentPage 안 selection — start / end paragraph 순서 검증
-        val parentPermanentPage = startLocation.containingP
-        val startParaIndex = startLocation.paraIndexInP
-        val endParaIndex = endLocation.paraIndexInP
+        val parentPermanentPage = startLocation.containingPermanentPage
+        val startParaIndex = startLocation.paraIndexInPermanentPage
+        val endParaIndex = endLocation.paraIndexInPermanentPage
         if (startParaIndex > endParaIndex) {
             // 사용자가 역순으로 selection 시도 — 빈 결과 (정상화 책임은 Editor 영역).
             return emptyList()
@@ -2679,8 +2679,8 @@ class LayoutEngineImpl(
                 // displayPage 안 paragraph 시작 Y 위치 산출
                 val paragraphTopInDisplay = computeParagraphTopOffsetInDisplayPage(
                     location = ParagraphLocation(
-                        containingP = parentPermanentPage,
-                        paraIndexInP = paraIndex,
+                        containingPermanentPage = parentPermanentPage,
+                        paraIndexInPermanentPage = paraIndex,
                         displayPage = displayPage,
                         viewportLineStartInParagraph = viewportStartLine
                     ),
@@ -2776,8 +2776,8 @@ class LayoutEngineImpl(
 
             if (isFullyInPFit || isCursorInPFit) {
                 return ParagraphLocation(
-                    containingP = page,
-                    paraIndexInP = paraIndex,
+                    containingPermanentPage = page,
+                    paraIndexInPermanentPage = paraIndex,
                     displayPage = page,
                     viewportLineStartInParagraph = 0
                 )
@@ -2799,8 +2799,8 @@ class LayoutEngineImpl(
             )
 
             return ParagraphLocation(
-                containingP = page,
-                paraIndexInP = paraIndex,
+                containingPermanentPage = page,
+                paraIndexInPermanentPage = paraIndex,
                 displayPage = childEphemeralPage,
                 viewportLineStartInParagraph = viewportLineStartInParagraph
             )
@@ -3072,7 +3072,7 @@ class LayoutEngineImpl(
      * index 를 보유하므로, caret / selection 렌더 시 [computeLineTopOffsetInViewport] 가 line Y
      * offset 산출 시 viewport 시작 line 부터 0 누적으로 보정.
      *
-     * @param location paragraph 위치 (containingP / paraIndexInP / displayPage / viewportLineStartInParagraph)
+     * @param location paragraph 위치 (containingPermanentPage / paraIndexInPermanentPage / displayPage / viewportLineStartInParagraph)
      * @param contentWidthEmu paragraph line layout 산출 기준 contentWidth (EMU)
      * @return contentArea-local Y 시작 offset (EMU)
      */
@@ -3081,8 +3081,8 @@ class LayoutEngineImpl(
         contentWidthEmu: Int
     ): Int {
         val displayPage = location.displayPage
-        val paraIndex = location.paraIndexInP
-        val paragraphs = location.containingP.flow.paragraphs
+        val paraIndex = location.paraIndexInPermanentPage
+        val paragraphs = location.containingPermanentPage.flow.paragraphs
 
         return when (displayPage) {
             is PermanentPage -> {
@@ -3409,7 +3409,7 @@ class LayoutEngineImpl(
      * # 무한 루프 차단 (UDQ-6 결정)
      *
      * 재귀 호출 시 sParaId / eParaId 가 모두 동일 PermanentPage 안에서 발생 — 본 helper 분기로
-     * 진입하지 않음 (start.containingP == end.containingP). 따라서 1-level 재귀로 자연 종료.
+     * 진입하지 않음 (start.containingPermanentPage == end.containingPermanentPage). 따라서 1-level 재귀로 자연 종료.
      *
      * @param document 입력 Document
      * @param startLocation selection 시작 ParagraphLocation
@@ -3426,8 +3426,8 @@ class LayoutEngineImpl(
         endCharOffset: Int
     ): List<SelectionFragment> {
         val permanentPages = document.pages.filterIsInstance<PermanentPage>()
-        val startPermanentIndex = permanentPages.indexOf(startLocation.containingP)
-        val endPermanentIndex = permanentPages.indexOf(endLocation.containingP)
+        val startPermanentIndex = permanentPages.indexOf(startLocation.containingPermanentPage)
+        val endPermanentIndex = permanentPages.indexOf(endLocation.containingPermanentPage)
         if (startPermanentIndex < 0 || endPermanentIndex < 0) return emptyList()
         if (startPermanentIndex > endPermanentIndex) return emptyList()  // 역순 selection
 
@@ -3439,13 +3439,13 @@ class LayoutEngineImpl(
             val lastParagraphTextLength = lastParagraphInP.runs.sumOf { it.text.length }
 
             val sParagraphId = if (idx == startPermanentIndex) {
-                permanentPage.flow.paragraphs[startLocation.paraIndexInP].id
+                permanentPage.flow.paragraphs[startLocation.paraIndexInPermanentPage].id
             } else {
                 firstParagraphInP.id
             }
             val sChar = if (idx == startPermanentIndex) startCharOffset else 0
             val eParagraphId = if (idx == endPermanentIndex) {
-                permanentPage.flow.paragraphs[endLocation.paraIndexInP].id
+                permanentPage.flow.paragraphs[endLocation.paraIndexInPermanentPage].id
             } else {
                 lastParagraphInP.id
             }
@@ -3856,10 +3856,10 @@ private data class HitTestSlice(
  *
  * # 필드
  *
- * @property containingP paragraph 가 속한 부모 [PermanentPage] (paragraph 가 항상 PermanentPage 의
+ * @property containingPermanentPage paragraph 가 속한 부모 [PermanentPage] (paragraph 가 항상 PermanentPage 의
  *   `flow.paragraphs` 안에 존재 — TextFlow owner 단일 invariant I-TF1).
- * @property paraIndexInP `containingP.flow.paragraphs` 안의 0-based paragraph index.
- * @property displayPage paragraph 가 시각적으로 표시되는 [Page] (containingP 자체 또는 자식
+ * @property paraIndexInPermanentPage `containingPermanentPage.flow.paragraphs` 안의 0-based paragraph index.
+ * @property displayPage paragraph 가 시각적으로 표시되는 [Page] (containingPermanentPage 자체 또는 자식
  *   [EphemeralPage]). cursor / selection query 의 좌표 산출은 displayPage 의 contentArea / pageSettings
  *   기준으로 수행.
  * @property viewportLineStartInParagraph paragraph 의 line layout 안에서 viewport 시작 line index
@@ -3886,8 +3886,8 @@ private data class HitTestSlice(
  * @see LayoutEngineImpl.resolveSelectionBounds
  */
 private data class ParagraphLocation(
-    val containingP: PermanentPage,
-    val paraIndexInP: Int,
+    val containingPermanentPage: PermanentPage,
+    val paraIndexInPermanentPage: Int,
     val displayPage: Page,
     val viewportLineStartInParagraph: Int
 )
