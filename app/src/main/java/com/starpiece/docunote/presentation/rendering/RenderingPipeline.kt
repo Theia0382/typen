@@ -99,7 +99,7 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  * @property shapeRenderer 도형 렌더러 (기본값: null, DOCUNOTE-21 Stage 5)
  * @property imageRenderer 이미지 렌더러 (기본값: null, DOCUNOTE-22 Stage 3)
  *
- * @see TextRenderer
+ * @see LegacyTextRenderer
  * @see CursorRenderer
  * @see com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
  * @see com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
@@ -110,13 +110,16 @@ import com.starpiece.docunote.presentation.rendering.cache.RenderCache
  */
 class RenderingPipeline(
     private val positionCalculator: PositionCalculator,
-    internal val textRenderer: TextRenderer,  // DOCUNOTE-69: Factory에서 PaintPool과 함께 주입
+    // DOCUNOTE-157 Stage 2 (UDQ-7 = A): TextRenderer / BackgroundRenderer 는 신규 sub-renderer
+    // interface 와의 이름 충돌 해소를 위해 LegacyTextRenderer / LegacyBackgroundRenderer 로 임시
+    // rename. Stage 6 영역에서 신규 impl 로 일괄 교체 후 폐기 예정.
+    internal val textRenderer: LegacyTextRenderer,  // DOCUNOTE-69: Factory에서 PaintPool과 함께 주입
     internal val cursorRenderer: CursorRenderer = CursorRenderer(),
     internal val handwritingRenderer: com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer? = null,  // private → internal (Phase 2 변경)
     private val viewportManager: ViewportManager = ViewportManager(),
     private val renderCache: RenderCache = RenderCache(),
     paintPool: com.starpiece.docunote.presentation.layout.PaintPool? = null,  // DOCUNOTE-41 Stage 6: SelectionRenderer에 주입
-    private val backgroundRenderer: BackgroundRenderer? = null,  // DOCUNOTE-41 Stage 3: 배경 렌더링 전담 클래스
+    private val backgroundRenderer: LegacyBackgroundRenderer? = null,  // DOCUNOTE-41 Stage 3: 배경 렌더링 전담 클래스
     internal val shapeRenderer: com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer? = null,  // DOCUNOTE-21 Stage 5: 도형 렌더러
     internal val imageRenderer: com.starpiece.docunote.presentation.image.rendering.ImageRenderer? = null,  // DOCUNOTE-22 Stage 3: 이미지 렌더러
     private val layoutEngine: com.starpiece.docunote.domain.layout.LayoutEngine? = null,  // DOCUNOTE-115 Stage 5: 다중 줄 렌더링용
@@ -246,10 +249,10 @@ class RenderingPipeline(
             val pageTop = 0f
 
             val shadowPaint = Paint().apply {
-                color = Color.parseColor(BackgroundRenderer.SHADOW_COLOR_HEX)
+                color = Color.parseColor(LegacyBackgroundRenderer.SHADOW_COLOR_HEX)
                 style = Paint.Style.FILL
             }
-            val shadowOffset = BackgroundRenderer.SHADOW_OFFSET_PX
+            val shadowOffset = LegacyBackgroundRenderer.SHADOW_OFFSET_PX
             canvas.drawRect(
                 pageLeft + shadowOffset,
                 pageTop + shadowOffset,
@@ -271,9 +274,9 @@ class RenderingPipeline(
             )
 
             val borderPaint = Paint().apply {
-                color = Color.parseColor(BackgroundRenderer.BORDER_COLOR_HEX)
+                color = Color.parseColor(LegacyBackgroundRenderer.BORDER_COLOR_HEX)
                 style = Paint.Style.STROKE
-                strokeWidth = BackgroundRenderer.BORDER_STROKE_WIDTH_PX
+                strokeWidth = LegacyBackgroundRenderer.BORDER_STROKE_WIDTH_PX
             }
             canvas.drawRect(
                 pageLeft,

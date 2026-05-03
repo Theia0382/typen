@@ -10,8 +10,11 @@ import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRend
 import com.starpiece.docunote.presentation.image.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.PaintPool
+// DOCUNOTE-157 Stage 2 (UDQ-7 = A): 기존 구체 TextRenderer 는 신규 sub-renderer interface 와의
+// 이름 충돌 해소를 위해 LegacyTextRenderer 로 임시 rename. Stage 6 영역에서 신규 impl 로 일괄 교체 후
+// 폐기 예정.
+import com.starpiece.docunote.presentation.rendering.LegacyTextRenderer
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
-import com.starpiece.docunote.presentation.rendering.TextRenderer
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
 
 /**
@@ -46,7 +49,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * EditorDependencies (Document 기반)
  * ├── PaintPool ← (dpi)
  * ├── AndroidTextMeasurement ← (PaintPool)
- * ├── TextRenderer ← (dpi, PaintPool)
+ * ├── LegacyTextRenderer ← (dpi, PaintPool)  // DOCUNOTE-157 Stage 2: 임시 rename (Stage 6 폐기 예정)
  * ├── PositionCalculator ← (Document, screenDensity, AndroidTextMeasurement)
  * ├── LayoutEngine ← (TextMeasurement, densityDpi, LineBreaker)
  * ├── StrokeEngine ← (Document)
@@ -55,13 +58,13 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * ├── HandwritingRenderer ← (dpi)
  * ├── ShapeRenderer ← (dpi)
  * ├── ImageRenderer ← (ImageBitmapCache, dpi)
- * └── RenderingPipeline ← (PositionCalculator, TextRenderer, HandwritingRenderer, ...)
+ * └── RenderingPipeline ← (PositionCalculator, LegacyTextRenderer, HandwritingRenderer, ...)
  * ```
  *
  * @property document 현재 편집 중인 Document
  * @property paintPool Paint 객체 풀 (DPI 기반)
  * @property textMeasurement 텍스트 측정기
- * @property textRenderer 텍스트 렌더러
+ * @property textRenderer 텍스트 렌더러 (Legacy — DOCUNOTE-157 Stage 6 폐기 예정)
  * @property positionCalculator 좌표 변환 및 HitTest
  * @property layoutEngine 레이아웃 계산기
  * @property strokeEngine 손글씨 스트로크 엔진
@@ -76,7 +79,7 @@ data class EditorDependencies(
     val document: Document,
     val paintPool: PaintPool,
     val textMeasurement: AndroidTextMeasurement,
-    val textRenderer: TextRenderer,
+    val textRenderer: LegacyTextRenderer,
     val positionCalculator: PositionCalculator,
     val layoutEngine: LayoutEngine,
     val strokeEngine: StrokeEngine,

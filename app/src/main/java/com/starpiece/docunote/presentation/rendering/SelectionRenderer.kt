@@ -39,9 +39,11 @@ import com.starpiece.docunote.domain.document.model.Run
  * selection?.let { selectionRenderer.renderSelection(canvas, it) }
  * ```
  */
+// DOCUNOTE-157 Stage 2 (UDQ-7 = A): textRenderer 의 타입은 LegacyTextRenderer (Legacy 임시 rename).
+// Stage 6 영역에서 신규 sub-renderer interface 기반 impl 로 일괄 교체 후 폐기 예정.
 class SelectionRenderer(
     private val positionCalculator: PositionCalculator,
-    private val textRenderer: TextRenderer,
+    private val textRenderer: LegacyTextRenderer,
     private val paintPool: com.starpiece.docunote.presentation.layout.PaintPool
 ) {
 

@@ -28,9 +28,12 @@ import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
 import com.starpiece.docunote.presentation.logging.AndroidLogger
 import com.starpiece.docunote.application.manager.DocumentManager
-import com.starpiece.docunote.presentation.rendering.BackgroundRenderer
+// DOCUNOTE-157 Stage 2 (UDQ-7 = A): 기존 구체 클래스 TextRenderer / BackgroundRenderer 는
+// 신규 sub-renderer interface 와의 이름 충돌 해소를 위해 LegacyTextRenderer /
+// LegacyBackgroundRenderer 로 임시 rename. Stage 6 영역에서 신규 impl 로 일괄 교체 후 폐기 예정.
+import com.starpiece.docunote.presentation.rendering.LegacyBackgroundRenderer
+import com.starpiece.docunote.presentation.rendering.LegacyTextRenderer
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
-import com.starpiece.docunote.presentation.rendering.TextRenderer
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.editor.CursorPolicy
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
@@ -137,7 +140,7 @@ val viewModelModule = module {
      * @param paintPool PaintPool 인스턴스
      */
     factory { (dpi: Float, paintPool: PaintPool) ->
-        TextRenderer(dpi, paintPool)
+        LegacyTextRenderer(dpi, paintPool)
     }
 
     /**
@@ -325,7 +328,7 @@ val viewModelModule = module {
         // Koin ParametersHolder는 destructuring을 component1~component5까지만 지원합니다.
         // 8개 파라미터를 넘기기 위해 인덱스 접근 방식을 사용합니다.
         val positionCalculator: PositionCalculator = params[0]
-        val textRenderer: TextRenderer = params[1]
+        val textRenderer: LegacyTextRenderer = params[1]
         val handwritingRenderer: HandwritingRenderer = params[2]
         val paintPool: PaintPool = params[3]
         val shapeRenderer: ShapeRenderer = params[4]
@@ -333,7 +336,7 @@ val viewModelModule = module {
         val layoutEngine: LayoutEngine = params[6]
         val lineBreaker: ILineBreaker = params[7]
 
-        val backgroundRenderer = BackgroundRenderer(positionCalculator)
+        val backgroundRenderer = LegacyBackgroundRenderer(positionCalculator)
 
         RenderingPipeline(
             positionCalculator = positionCalculator,
@@ -436,7 +439,7 @@ val viewModelModule = module {
             // chain 도 모두 제거됩니다.
             val paintPool: PaintPool = get { parametersOf(dpi) }
             val textMeasurement: AndroidTextMeasurement = get { parametersOf(paintPool) }
-            val textRenderer: TextRenderer = get { parametersOf(dpi, paintPool) }
+            val textRenderer: LegacyTextRenderer = get { parametersOf(dpi, paintPool) }
             val lineBreaker: ILineBreaker = get { parametersOf(textMeasurement, paintPool) }
             // DOCUNOTE-149 Stage 2 (D6): textRenderer → textMeasurement (Domain Layer DIP 강화)
             val layoutEngine: LayoutEngine = get { parametersOf(textMeasurement, densityDpi, lineBreaker) }

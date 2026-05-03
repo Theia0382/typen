@@ -15,9 +15,12 @@ import com.starpiece.docunote.presentation.layout.AndroidLineBreaker
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
-import com.starpiece.docunote.presentation.rendering.BackgroundRenderer
+// DOCUNOTE-157 Stage 2 (UDQ-7 = A): BackgroundRenderer / TextRenderer 는 신규 sub-renderer
+// interface 와의 이름 충돌 해소를 위해 LegacyBackgroundRenderer / LegacyTextRenderer 로 임시 rename.
+// Stage 6 영역에서 신규 impl 로 일괄 교체 후 폐기 예정.
+import com.starpiece.docunote.presentation.rendering.LegacyBackgroundRenderer
+import com.starpiece.docunote.presentation.rendering.LegacyTextRenderer
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
-import com.starpiece.docunote.presentation.rendering.TextRenderer
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
 
 /**
@@ -40,11 +43,11 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  *
  * 본 팩토리는 PDF 경로의 모든 DPI 를 **단일 변수 `targetDPI = PDF_DPI = 72f`** 에서 파생합니다.
  *
- * - [PaintPool] / [TextRenderer] / [LayoutEngineImpl] / [HandwritingRenderer] /
+ * - [PaintPool] / [LegacyTextRenderer] / [LayoutEngineImpl] / [HandwritingRenderer] /
  *   [ShapeRenderer] / [ImageRenderer] → `targetDPI` 직접 주입
  * - [PositionCalculatorImpl] → `screenDensity = targetDPI / DEFAULT_DENSITY_DPI` 로 등식 역산 주입
  *   → `getDPI() = screenDensity × 160 = targetDPI` 자동 정합
- * - [RenderingPipeline].actualDPI / [BackgroundRenderer].actualDPI →
+ * - [RenderingPipeline].actualDPI / [LegacyBackgroundRenderer].actualDPI →
  *   PositionCalculator.getDPI() 에 lazy 의존 → 자동 `targetDPI` 정합
  *
  * **컴포넌트는 DPI 를 자체 계산/하드코딩하지 않습니다.** 향후 PDF Print, 고해상도 export 등의
@@ -69,7 +72,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * | 좌표 단위 | pixel | point |
  * | screenDensity | displayMetrics.density (자연 등식) | targetDPI / DEFAULT_DENSITY_DPI (역산 derive) |
  *
- * 그 외 [PaintPool] / [TextRenderer] / [FontResolver] / [LayoutEngine] /
+ * 그 외 [PaintPool] / [LegacyTextRenderer] / [FontResolver] / [LayoutEngine] /
  * [RenderingPipeline] 의 ctor 시그니처와 의존성 순서는
  * [com.starpiece.docunote.presentation.library.thumbnail.ThumbnailRenderingStackFactory] 와
  * 1:1 미러링합니다.
@@ -81,9 +84,9 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  *
  * # 격리 컴포넌트 (호출마다 신규 인스턴스)
  *
- * - [PaintPool], [TextRenderer], [AndroidTextMeasurement], [AndroidLineBreaker]
+ * - [PaintPool], [LegacyTextRenderer], [AndroidTextMeasurement], [AndroidLineBreaker]
  * - [LayoutEngineImpl], [PositionCalculatorImpl] (screenSize = pageWidthPt × pageHeightPt)
- * - [HandwritingRenderer], [ShapeRenderer], [ImageRenderer], [BackgroundRenderer]
+ * - [HandwritingRenderer], [ShapeRenderer], [ImageRenderer], [LegacyBackgroundRenderer]
  * - [RenderingPipeline]
  *
  * 각 호출이 끝나면 GC 가 자동 회수 → 메모리 누수 없음.
@@ -129,7 +132,7 @@ class PdfRenderingStackFactory(
          *
          * 사용처 (Stage 8 SSoT 통합 후 — `targetDPI` 단일 변수의 원천):
          * - [PaintPool] ctor 첫 인자 (글리프 측정 단위 결정)
-         * - [TextRenderer] ctor 첫 인자
+         * - [LegacyTextRenderer] ctor 첫 인자
          * - [LayoutEngineImpl] / [HandwritingRenderer] / [ShapeRenderer] /
          *   [ImageRenderer] 의 dpi 파라미터
          * - [PositionCalculatorImpl] 의 `screenDensity` 역산 derive
@@ -164,13 +167,13 @@ class PdfRenderingStackFactory(
         val virtualScreenDensity: Float = DpiConstants.dpiToDensity(targetDPI)  // 0.45f (= 72 / 160)
         // virtualScreenDensity 는 PositionCalculatorImpl.getDPI() 의 등식
         // (`screenDensity × 160 = DPI`) 을 역산하여, getDPI() 가 targetDPI 와 일치하도록 한다.
-        // 결과: 모든 컴포넌트 (PaintPool / RenderingPipeline.actualDPI / BackgroundRenderer.actualDPI)
+        // 결과: 모든 컴포넌트 (PaintPool / RenderingPipeline.actualDPI / LegacyBackgroundRenderer.actualDPI)
         // 의 DPI 가 단일 SSoT (= targetDPI = 72f) 로 자연 정합된다.
 
         // ThumbnailRenderingStackFactory 시그니처 1:1 미러링 (의존성 순서 동일)
         // DOCUNOTE-142 Stage 3: PaintPool 에 FontResolver 주입
         val paintPool = PaintPool(targetDPI, fontResolver)
-        val textRenderer = TextRenderer(targetDPI, paintPool)
+        val textRenderer = LegacyTextRenderer(targetDPI, paintPool)
         val textMeasurement = AndroidTextMeasurement(paintPool)
         val lineBreaker = AndroidLineBreaker(textMeasurement, paintPool)
 
@@ -189,7 +192,7 @@ class PdfRenderingStackFactory(
         val handwritingRenderer = HandwritingRenderer(targetDPI)
         val shapeRenderer = ShapeRenderer(targetDPI)
         val imageRenderer = ImageRenderer(ImageBitmapCache(), targetDPI)
-        val backgroundRenderer = BackgroundRenderer(positionCalculator)
+        val backgroundRenderer = LegacyBackgroundRenderer(positionCalculator)
 
         val pipeline = RenderingPipeline(
             positionCalculator = positionCalculator,

@@ -14,9 +14,12 @@ import com.starpiece.docunote.presentation.layout.AndroidLineBreaker
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
-import com.starpiece.docunote.presentation.rendering.BackgroundRenderer
+// DOCUNOTE-157 Stage 2 (UDQ-7 = A): BackgroundRenderer / TextRenderer 는 신규 sub-renderer
+// interface 와의 이름 충돌 해소를 위해 LegacyBackgroundRenderer / LegacyTextRenderer 로 임시 rename.
+// Stage 6 영역에서 신규 impl 로 일괄 교체 후 폐기 예정.
+import com.starpiece.docunote.presentation.rendering.LegacyBackgroundRenderer
+import com.starpiece.docunote.presentation.rendering.LegacyTextRenderer
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
-import com.starpiece.docunote.presentation.rendering.TextRenderer
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
 
 /**
@@ -36,9 +39,9 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * # 격리 보장
  *
  * 호출 시마다 새로 생성되는 인스턴스:
- * - [PaintPool], [TextRenderer], [AndroidTextMeasurement], [AndroidLineBreaker]
+ * - [PaintPool], [LegacyTextRenderer], [AndroidTextMeasurement], [AndroidLineBreaker]
  * - [LayoutEngineImpl], [PositionCalculatorImpl] (screenSize = widthPx × heightPx)
- * - [HandwritingRenderer], [ShapeRenderer], [ImageRenderer], [BackgroundRenderer]
+ * - [HandwritingRenderer], [ShapeRenderer], [ImageRenderer], [LegacyBackgroundRenderer]
  * - [RenderingPipeline]
  *
  * 각 호출이 끝나면 GC 가 자동 회수 → 메모리 누수 없음.
@@ -84,7 +87,7 @@ class ThumbnailRenderingStackFactory(
         // ViewModelModule §325 factory 시그니처 1:1 미러링 (의존성 순서 동일)
         // DOCUNOTE-142 Stage 3: PaintPool 에 FontResolver 주입
         val paintPool = PaintPool(dpi, fontResolver)
-        val textRenderer = TextRenderer(dpi, paintPool)
+        val textRenderer = LegacyTextRenderer(dpi, paintPool)
         val textMeasurement = AndroidTextMeasurement(paintPool)
         val lineBreaker = AndroidLineBreaker(textMeasurement, paintPool)
 
@@ -103,7 +106,7 @@ class ThumbnailRenderingStackFactory(
         val handwritingRenderer = HandwritingRenderer(dpi)
         val shapeRenderer = ShapeRenderer(dpi)
         val imageRenderer = ImageRenderer(ImageBitmapCache(), dpi)
-        val backgroundRenderer = BackgroundRenderer(positionCalculator)
+        val backgroundRenderer = LegacyBackgroundRenderer(positionCalculator)
 
         val pipeline = RenderingPipeline(
             positionCalculator = positionCalculator,
