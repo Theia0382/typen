@@ -1,263 +1,332 @@
 package com.starpiece.docunote.domain.layout
 
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.model.Paragraph
-import com.starpiece.docunote.domain.layout.model.PageInfo
+import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.domain.document.model.PageElement
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.layout.exception.MergeFailureException
+import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
+import com.starpiece.docunote.domain.layout.exception.SplitFailureException
+import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.domain.layout.model.Rectangle2D
+import com.starpiece.docunote.domain.layout.model.SelectionFragment
+import com.starpiece.docunote.domain.layout.model.TextHitResult
 
 /**
- * 레이아웃 엔진 인터페이스
+ * Page-First Domain Model (v2) 의 LayoutEngine 인터페이스.
  *
- * Document의 모든 요소(Paragraph, Drawing 등)의 화면 배치를 계산합니다.
+ * # 책임
  *
- * MVP Phase 1: 기본 텍스트 레이아웃만 지원
- * - Paragraph 단위 레이아웃
- * - 줄 바꿈 계산
- * - 경계 사각형 계산
+ * 본 인터페이스는 LayoutEngine spec v0.3 §13.1 의 13 메서드 + 본 Iter 2 의 v1 호환 wrapper
+ * 7 메서드를 정의한다. 책임 영역 매트릭스 (spec §1.2):
  *
- * Phase 2 추가:
- * - 손글씨 레이아웃
- * - 도형 레이아웃
- * - 이미지, 수식 레이아웃
+ * | 책임 | 영역 | 본 Iter 2 (DOCUNOTE-152) | 후속 이슈 |
+ * |---|---|---|---|
+ * | A | Layout 계산 (TextFlow → Page Layout — §3) | 구현 | — |
+ * | B | EphemeralPage 자동 생성 (Auto-Creation — §4) | 구현 | — |
+ * | C | EphemeralPage 자동 소멸 (Auto-Disposal — §5) | 구현 | — |
+ * | D | Reflow (§6) | 구현 | — |
+ * | E | 격상 (Promotion — §7) | 시그니처만 | DOCUNOTE-153 |
+ * | F | 페이지 나누기 (Split — §8) | 시그니처만 | DOCUNOTE-154 |
+ * | G | 페이지 합치기 (Merge — §9) | 시그니처만 | DOCUNOTE-154 |
+ * | H | cursor / selection / Hit Test query (§10 / §11) | 시그니처만 | DOCUNOTE-153 |
+ * | J | PermanentPage 별 흐름 격리 (I-FP5 — §6.4) | 구현 | — |
+ * | K | 3-tier 캐시 (§12) | 구현 | — |
  *
- * @see LayoutEngineImpl (구현체는 Layout Module에서 제공)
+ * # 시그니처 노출 정책 (DI5 옵션 B)
+ *
+ * 본 Iter 2 (DOCUNOTE-152) 가 구현하는 5 메서드 (책임 A/B/C/D/J/K):
+ *   - [layoutDocument]
+ *   - [applyTextFlowChange]
+ *   - [computeContentArea]
+ *   - [getLineLayout]
+ *   - [invalidateAllCaches]
+ *
+ * 후속 이슈가 구현하는 8 메서드 (책임 E/F/G/H — default body `TODO("DOCUNOTE-XXX")`):
+ *   - [promote] (DOCUNOTE-153)
+ *   - [split] (DOCUNOTE-154)
+ *   - [merge] (DOCUNOTE-154)
+ *   - [queryCursorPageLocalPosition] (DOCUNOTE-153)
+ *   - [resolveCaretPosition] (DOCUNOTE-153)
+ *   - [resolveSelectionBounds] (DOCUNOTE-153)
+ *   - [hitTestText] (DOCUNOTE-153)
+ *   - [hitTestOverlay] (DOCUNOTE-153)
+ *
+ * # v1 호환 wrapper (DI7 옵션 A)
+ *
+ * 본 인터페이스는 v1 시그니처 호환 wrapper 메서드 7 개를 [Deprecated] 로 노출한다. v1 호출자
+ * (RenderingPipeline / EditorScreen 등 7 파일) 가 v2 신규 시그니처 (Document 반환 / Document.pages
+ * 직접 사용 / PositionCalculator query) 로 마이그레이션할 때까지 빌드 break 를 방지한다.
+ *   - [calculateLayout]
+ *   - [getPages]
+ *   - [getPageCount]
+ *   - [getPageForY]
+ *   - [getVisiblePages]
+ *   - [getParagraphBounds]
+ *   - [getDocumentHeight]
+ *
+ * 호환 wrapper 의 실 구현은 본 Iter 2 Stage 6 영역 (LayoutEngineImpl).
+ *
+ * # Domain Layer 순수성
+ *
+ * 본 인터페이스 + 모든 시그니처 타입 (`Document` / `Page` / `PageElement` / `PageId` / `ParagraphId`
+ * / `RectEMU` / `PointEMU` / `ParagraphLineLayout` / `CaretPosition` / `SelectionFragment` /
+ * `TextHitResult` / `PageBoundaryMetric` / `LayoutCacheConfig` / `PromotionFailureException` /
+ * `SplitFailureException` / `MergeFailureException`) 은 Domain Layer 위치 — `android.*` /
+ * `androidx.*` 의존 0.
+ *
+ * @see com.starpiece.docunote.domain.layout.LayoutEngineImpl
+ * @see com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
+ * @see com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
+ * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3">LayoutEngine spec v0.3 §13.1</a>
  */
 interface LayoutEngine {
+
+    // ==================== 본 Iter 2 영역 (구현 — 책임 A/B/C/D/J/K) ====================
+
     /**
-     * 전체 문서 레이아웃 계산
+     * 문서 전체의 layout 을 계산하고 (필요 시) EphemeralPage 자동 생성/소멸을 수행한 결과 [Document] 반환.
      *
-     * Document의 모든 Section, Paragraph를 순회하며 레이아웃을 계산합니다.
+     * 처리 (spec v0.3 §3 + §4 + §5):
+     * 1. 모든 PermanentPage 에 대해 Auto-Creation (§4.2) 순차 실행 — fit 영역 boundary 검출
+     *    → 자식 EphemeralPage chain 생성
+     * 2. 모든 PermanentPage 에 대해 Auto-Disposal (§5.2) 순차 실행 — 빈 char range 자식 제거
+     * 3. Tier 1 (lineLayout) / Tier 3 (boundaryMetric) 캐시 갱신
      *
-     * @param document 레이아웃을 계산할 문서
-     * @throws IllegalArgumentException document가 비어있거나 유효하지 않은 경우
-     * @throws IllegalStateException LayoutEngine이 초기화되지 않은 경우
+     * 결과: Document.pages 가 PermanentPage + 자식 EphemeralPage chain 으로 갱신.
+     * 호출 시점: 최초 문서 로딩 / 전체 재계산.
      *
-     * 사용 예:
-     * ```kotlin
-     * try {
-     *     layoutEngine.calculateLayout(document)
-     * } catch (e: IllegalArgumentException) {
-     *     Log.e(TAG, "Invalid document: ${e.message}")
-     * }
-     * ```
+     * @param document 입력 문서
+     * @return 자동 생성/소멸 후 갱신된 [Document] (immutable copy-on-write)
      */
-    @Throws(IllegalArgumentException::class, IllegalStateException::class)
+    fun layoutDocument(document: Document): Document
+
+    /**
+     * 변경된 PermanentPage 들을 reflow.
+     *
+     * 처리 (spec v0.3 §6.2 4-step):
+     * 1. lineLayout 캐시 무효화 (paragraph 별)
+     * 2. Auto-Creation (§4.2) — boundary 검출 후 자식 EphemeralPage chain 갱신
+     * 3. Auto-Disposal (§5.2) — 빈 char range 자식 제거
+     * 4. boundary metric 캐시 갱신 (PageId 별)
+     *
+     * # I-FP5 흐름 격리 (책임 J — spec §6.4)
+     *
+     * 한 PermanentPage 의 reflow 는 자기 자식 EphemeralPage chain 만 cascading. 다른
+     * PermanentPage 의 흐름 (자기 TextFlow + 자식 EphemeralPage chain) 은 영향 받지 않음.
+     *
+     * @param document 입력 문서
+     * @param changedPermanentPageIds reflow 대상 PermanentPage 식별자 set
+     * @param invalidatedParagraphIds Tier 1 lineLayout 캐시 무효화 대상 paragraph 식별자 set
+     *                                (default: empty — 전체 PermanentPage 의 모든 paragraph 무효화)
+     * @return reflow 후 갱신된 [Document] (immutable copy-on-write)
+     */
+    fun applyTextFlowChange(
+        document: Document,
+        changedPermanentPageIds: Set<PageId>,
+        invalidatedParagraphIds: Set<ParagraphId> = emptySet()
+    ): Document
+
+    /**
+     * Page 의 contentArea 산출 (margins 적용 후 텍스트 영역) — spec v0.3 §3.1.
+     *
+     * 결과 [RectEMU] 의 좌표계는 Page-local EMU (PageSettings.pageSize 안 좌표).
+     *
+     * @param pageSettings Page 의 설정 (pageSize + margins)
+     * @return contentArea (Page-local EMU, margins 적용 후)
+     */
+    fun computeContentArea(pageSettings: PageSettings): RectEMU
+
+    /**
+     * Paragraph 의 line layout 조회 (캐시 hit / miss 분기) — spec v0.3 §3.2 + §12.1.
+     *
+     * Tier 1 (lineLayout) 캐시 hit 시 캐시 결과 반환, miss 시 [com.starpiece.docunote.domain.layout.ILineBreaker]
+     * 위임 + 캐시 store 후 반환. 호출 시점: Renderer 가 paragraph 그릴 때.
+     *
+     * @param document 입력 문서 (paragraphId 가 속한 PermanentPage 검색용)
+     * @param paragraphId 조회 대상 paragraph 식별자
+     * @param contentWidthEmu 줄 바꿈 기준 너비 (EMU, contentArea.width)
+     * @return [ParagraphLineLayout] (캐시 결과 또는 신규 산출), paragraph 가 Document 안에 없으면 null
+     */
+    fun getLineLayout(
+        document: Document,
+        paragraphId: ParagraphId,
+        contentWidthEmu: Int
+    ): ParagraphLineLayout?
+
+    /**
+     * 캐시 전체 무효화 (Tier 1 + Tier 3).
+     *
+     * 호출 시점: ITextMeasurement 구현 변경 / 폰트 변경 / 글로벌 lineSpacing 정책 변경.
+     */
+    fun invalidateAllCaches()
+
+    // ==================== 본 Iter 2 영역 외 (시그니처 + body TODO — DI5 옵션 B) ====================
+
+    /**
+     * 격상 (Promotion) atomic transaction — spec v0.3 §7.2.
+     *
+     * EphemeralPage 를 PermanentPage 로 격상. PageId 는 그대로 승계 (I-FP3) — 외부 참조의
+     * PageId 기반 안정성 보장.
+     *
+     * **본 Iter 2 (DOCUNOTE-152) 영역 외** — body `TODO("DOCUNOTE-153")` 으로 NotImplementedError throw.
+     * 실 구현은 DOCUNOTE-153 영역.
+     *
+     * @throws PromotionFailureException atomic transaction 실패 시
+     */
+    @Throws(PromotionFailureException::class)
+    fun promote(
+        document: Document,
+        ephemeralPageId: PageId,
+        newOverlay: PageElement
+    ): Document = TODO("DOCUNOTE-153 — promote 6-step atomic transaction")
+
+    /**
+     * 페이지 나누기 (Split) atomic transaction — spec v0.3 §8.3.
+     *
+     * **본 Iter 2 (DOCUNOTE-152) 영역 외** — body `TODO("DOCUNOTE-154")` 으로 NotImplementedError throw.
+     *
+     * @throws SplitFailureException atomic transaction 실패 시
+     */
+    @Throws(SplitFailureException::class)
+    fun split(
+        document: Document,
+        permanentPageId: PageId,
+        splitParaIndex: Int,
+        splitOriginPageId: PageId,
+        cursorCharOffset: Int
+    ): Document = TODO("DOCUNOTE-154 — split atomic transaction")
+
+    /**
+     * 페이지 합치기 (Merge) atomic transaction — spec v0.3 §9.3.
+     *
+     * **본 Iter 2 (DOCUNOTE-152) 영역 외** — body `TODO("DOCUNOTE-154")` 으로 NotImplementedError throw.
+     *
+     * @throws MergeFailureException atomic transaction 실패 시
+     */
+    @Throws(MergeFailureException::class)
+    fun merge(
+        document: Document,
+        paId: PageId,
+        pbId: PageId
+    ): Document = TODO("DOCUNOTE-154 — merge atomic transaction")
+
+    /**
+     * cursor 의 Page-local 좌표 query — spec v0.3 §8.4.
+     *
+     * **본 Iter 2 (DOCUNOTE-152) 영역 외** — body `TODO("DOCUNOTE-153")` 으로 NotImplementedError throw.
+     */
+    fun queryCursorPageLocalPosition(
+        document: Document,
+        pageId: PageId,
+        paragraphId: ParagraphId,
+        charOffset: Int
+    ): PointEMU? = TODO("DOCUNOTE-153 — cursor page-local position query")
+
+    /**
+     * caret 의 화면 좌표 query — spec v0.3 §10.1.
+     *
+     * **본 Iter 2 (DOCUNOTE-152) 영역 외** — body `TODO("DOCUNOTE-153")` 으로 NotImplementedError throw.
+     */
+    fun resolveCaretPosition(
+        document: Document,
+        paragraphId: ParagraphId,
+        charOffset: Int
+    ): CaretPosition? = TODO("DOCUNOTE-153 — caret position resolution")
+
+    /**
+     * selection 영역 query — spec v0.3 §10.2.
+     *
+     * **본 Iter 2 (DOCUNOTE-152) 영역 외** — body `TODO("DOCUNOTE-153")` 으로 NotImplementedError throw.
+     */
+    fun resolveSelectionBounds(
+        document: Document,
+        startParagraphId: ParagraphId,
+        startCharOffset: Int,
+        endParagraphId: ParagraphId,
+        endCharOffset: Int
+    ): List<SelectionFragment> = TODO("DOCUNOTE-153 — selection bounds resolution")
+
+    /**
+     * 텍스트 hit test — spec v0.3 §11.1.
+     *
+     * **본 Iter 2 (DOCUNOTE-152) 영역 외** — body `TODO("DOCUNOTE-153")` 으로 NotImplementedError throw.
+     */
+    fun hitTestText(
+        document: Document,
+        pageId: PageId,
+        pointPageLocal: PointEMU
+    ): TextHitResult? = TODO("DOCUNOTE-153 — text hit test")
+
+    /**
+     * overlay (PageElement) hit test — spec v0.3 §11.2.
+     *
+     * **본 Iter 2 (DOCUNOTE-152) 영역 외** — body `TODO("DOCUNOTE-153")` 으로 NotImplementedError throw.
+     */
+    fun hitTestOverlay(
+        document: Document,
+        pageId: PageId,
+        pointPageLocal: PointEMU
+    ): PageElement? = TODO("DOCUNOTE-153 — overlay hit test")
+
+    // ==================== v1 시그니처 호환 wrapper (DI7 옵션 A — Stage 6 영역) ====================
+
+    /**
+     * v1 호환 wrapper — v2 의 [layoutDocument] 가 새 [Document] 반환 패턴을 사용하므로,
+     * 본 wrapper 는 내부 mutable state 에 마지막 layout 결과 [Document] 를 저장하는 용도.
+     *
+     * 호출자 측 v2 마이그레이션 (RenderingPipeline / EditorScreen 등 7 파일) 은 본 Iter 2 Stage 6
+     * 영역 + 후속 이슈 (DOCUNOTE-153 / 154) 영역.
+     */
+    @Deprecated(
+        message = "Use layoutDocument(document): Document. v1 compatibility wrapper.",
+        replaceWith = ReplaceWith("layoutDocument(document)")
+    )
     fun calculateLayout(document: Document)
 
     /**
-     * 특정 Paragraph 레이아웃 무효화
-     *
-     * 텍스트가 변경되었을 때 해당 Paragraph의 레이아웃을 다시 계산하도록 표시합니다.
-     *
-     * @param paragraph 무효화할 Paragraph
-     * @throws IllegalArgumentException paragraph가 문서에 속하지 않는 경우
-     *
-     * 사용 예:
-     * ```kotlin
-     * try {
-     *     layoutEngine.invalidate(paragraph)
-     *     layoutEngine.calculateLayout(document)
-     * } catch (e: IllegalArgumentException) {
-     *     Log.e(TAG, "Paragraph not found in document: ${e.message}")
-     * }
-     * ```
+     * v1 호환 wrapper — v2 는 [Document.pages] 를 직접 노출 (PermanentPage + EphemeralPage 평탄 sequence).
      */
-    @Throws(IllegalArgumentException::class)
-    fun invalidate(paragraph: Paragraph)
+    @Deprecated(
+        message = "Use Document.pages directly. v1 compatibility wrapper.",
+        replaceWith = ReplaceWith("document.pages")
+    )
+    fun getPages(): List<Page>
+
+    /** v1 호환 wrapper — Document.pages.size 직접 사용 권장. */
+    @Deprecated(
+        message = "Use Document.pages.size directly. v1 compatibility wrapper.",
+        replaceWith = ReplaceWith("document.pages.size")
+    )
+    fun getPageCount(): Int
 
     /**
-     * Paragraph의 경계 사각형 가져오기
+     * v1 호환 wrapper — v2 의 viewport / scroll 정책은 후속 이슈 (DOCUNOTE-154) 영역.
      *
-     * 레이아웃 계산 결과에서 Paragraph의 화면 위치와 크기를 반환합니다.
-     *
-     * MVP: 간소화된 경계 반환
-     * Phase 2: 정확한 텍스트 경계 계산
-     *
-     * @param paragraph 경계를 가져올 Paragraph
-     * @return EMU 좌표계 기반 사각형
-     * @throws IllegalArgumentException paragraph가 문서에 속하지 않는 경우
-     * @throws IllegalStateException 레이아웃이 계산되지 않은 경우 (isLayoutValid() == false)
-     *
-     * 사용 예:
-     * ```kotlin
-     * if (!layoutEngine.isLayoutValid()) {
-     *     layoutEngine.calculateLayout(document)
-     * }
-     * try {
-     *     val bounds = layoutEngine.getParagraphBounds(paragraph)
-     *     canvas.drawRect(bounds.toRectF(), paint)
-     * } catch (e: IllegalStateException) {
-     *     Log.e(TAG, "Layout not calculated: ${e.message}")
-     * }
-     * ```
+     * @param y document-level Y 좌표 (EMU)
      */
-    @Throws(IllegalArgumentException::class, IllegalStateException::class)
-    fun getParagraphBounds(paragraph: Paragraph): RectEMU
+    @Deprecated("v2 viewport/scroll 정책은 DOCUNOTE-154 영역. v1 compatibility wrapper.")
+    fun getPageForY(y: Int): Page?
 
     /**
-     * 레이아웃이 유효한지 확인
-     *
-     * @return 모든 요소의 레이아웃이 계산되었으면 true
+     * v1 호환 wrapper — v2 의 viewport culling 정책은 후속 이슈 (DOCUNOTE-154) 영역.
      */
-    fun isLayoutValid(): Boolean
+    @Deprecated("v2 viewport culling 정책은 DOCUNOTE-154 영역. v1 compatibility wrapper.")
+    fun getVisiblePages(viewport: RectEMU): List<Page>
 
     /**
-     * 문서 전체 높이 가져오기
-     *
-     * 모든 Paragraph의 bounds를 합산하여 문서의 실제 높이를 반환합니다.
-     * 이 값은 스크롤 최대값 계산에 사용됩니다.
-     *
-     * 계산 방식:
-     * - 모든 Paragraph의 bounds.bottom 값 중 최댓값
-     * - FIRST_PARAGRAPH_OFFSET_PT 포함
-     *
-     * MVP Phase 1: calculateLayout() 호출 후에만 정확한 값 반환
-     * Phase 2+: 동적으로 갱신 (Paragraph 추가/삭제 시 자동 계산)
-     *
-     * @return 문서 전체 높이 (EMU 단위), 레이아웃 미계산 시 0
+     * v1 호환 wrapper — v2 의 paragraph bounds 산출은 PositionCalculator 영역 (DOCUNOTE-153).
      */
+    @Deprecated("v2 paragraph bounds 산출은 PositionCalculator 영역 (DOCUNOTE-153). v1 compatibility wrapper.")
+    fun getParagraphBounds(paragraphId: ParagraphId): RectEMU?
+
+    /**
+     * v1 호환 wrapper — v2 의 document height 산출은 Document.pages 합산 영역 (DOCUNOTE-154).
+     */
+    @Deprecated("v2 document height 산출은 Document.pages 합산 영역 (DOCUNOTE-154). v1 compatibility wrapper.")
     fun getDocumentHeight(): Int
-
-    /**
-     * 선택 영역의 정밀한 bounds를 계산합니다.
-     *
-     * Run 레벨에서 실제 텍스트 폭을 측정하여 정확한 selection bounds를 반환합니다.
-     * Paragraph 전체 폭이 아닌, 선택된 텍스트의 실제 폭만 계산합니다.
-     *
-     * @param paragraph 선택 영역이 속한 Paragraph
-     * @param startOffset Paragraph 내에서의 선택 시작 offset (inclusive)
-     * @param endOffset Paragraph 내에서의 선택 종료 offset (exclusive)
-     * @return 선택 영역의 정밀한 bounds (EMU 단위), 유효하지 않은 경우 null
-     *
-     * 반환값 null 조건:
-     * - startOffset < 0 또는 endOffset < startOffset인 경우
-     * - Paragraph가 비어있는 경우
-     * - 레이아웃이 계산되지 않은 경우
-     *
-     * @since Phase 1.5 - Run-level precise bounds calculation
-     *
-     * 사용 예:
-     * ```kotlin
-     * val bounds = layoutEngine.getSelectionBounds(paragraph, startOffset, endOffset)
-     * if (bounds != null) {
-     *     val screenBounds = positionCalculator.documentToScreenRect(bounds)
-     *     canvas.drawRect(screenBounds, selectionPaint)
-     * } else {
-     *     Log.w(TAG, "Invalid selection range or layout not calculated")
-     * }
-     * ```
-     */
-    fun getSelectionBounds(
-        paragraph: Paragraph,
-        startOffset: Int,
-        endOffset: Int
-    ): RectEMU?
-
-    // ========================================================================
-    // Line Layout Methods (DOCUNOTE-115)
-    // ========================================================================
-
-    /**
-     * 특정 Paragraph의 줄 바꿈 레이아웃 결과 조회
-     *
-     * calculateLayout() 호출 후 캐싱된 줄 바꿈 결과를 반환한다.
-     * PositionCalculatorImpl, RenderingPipeline에서 사용.
-     *
-     * DOCUNOTE-115 Stage 1: 기본 구현은 null 반환 (하위 호환성).
-     * LayoutEngineImpl에서 lineLayoutCache 기반 구현 제공.
-     *
-     * @param paragraphId Paragraph UUID
-     * @return ParagraphLineLayout 또는 null (레이아웃 미계산 시)
-     *
-     * @see com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
-     */
-    fun getLineLayout(paragraphId: String): ParagraphLineLayout? = null
-
-    // ========================================================================
-    // Page Model Methods (v1.1 - DOCUNOTE-101)
-    // ========================================================================
-
-    /**
-     * Get all pages in the document
-     *
-     * Returns a list of PageInfo objects representing each page in the document.
-     * Pages are calculated based on PageSettings (pageHeight, margins) from each Section.
-     *
-     * v1.1 (DOCUNOTE-101): New method for multi-page document support.
-     *
-     * @return List of PageInfo objects, empty if layout not calculated
-     *
-     * Usage:
-     * ```kotlin
-     * val pages = layoutEngine.getPages()
-     * for (page in pages) {
-     *     println("Page ${page.pageNumber}: ${page.paragraphs.size} paragraphs")
-     * }
-     * ```
-     *
-     * @see PageInfo
-     */
-    fun getPages(): List<PageInfo> = emptyList()
-
-    /**
-     * Get the page containing a specific Y coordinate
-     *
-     * Finds which page contains the given document Y coordinate (EMU).
-     *
-     * v1.1 (DOCUNOTE-101): New method for page navigation.
-     *
-     * @param y Document Y coordinate (EMU)
-     * @return PageInfo for the page containing y, or null if y is out of bounds
-     *
-     * Usage:
-     * ```kotlin
-     * val cursorY = 5_000_000 // EMU
-     * val page = layoutEngine.getPageForY(cursorY)
-     * if (page != null) {
-     *     println("Cursor is on page ${page.pageNumber}")
-     * }
-     * ```
-     */
-    fun getPageForY(y: Int): PageInfo? = null
-
-    /**
-     * Get pages visible within the current viewport
-     *
-     * Returns a list of PageInfo objects that intersect with the given viewport.
-     * Used for efficient rendering (only render visible pages).
-     *
-     * v1.1 (DOCUNOTE-101): New method for viewport-based page culling.
-     * DOCUNOTE-149 Stage 1 (D7): RectF → Rectangle2D (Domain Layer 순수성 회복).
-     *
-     * @param viewport Visible area in content pixels (after reverse transform)
-     *                 — Rectangle2D (Platform-agnostic, Domain Layer 타입)
-     * @return List of PageInfo objects visible in the viewport
-     *
-     * Usage:
-     * ```kotlin
-     * val viewportState = viewportManager.captureViewportState()
-     * val contentViewport = viewportState.getContentViewport()
-     * val visiblePages = layoutEngine.getVisiblePages(Rectangle2D(
-     *     contentViewport.left,
-     *     contentViewport.top,
-     *     contentViewport.right,
-     *     contentViewport.bottom
-     * ))
-     * for (page in visiblePages) {
-     *     renderPage(page)
-     * }
-     * ```
-     */
-    fun getVisiblePages(viewport: Rectangle2D): List<PageInfo> = emptyList()
-
-    /**
-     * Get total number of pages in the document
-     *
-     * v1.1 (DOCUNOTE-101): New method for page count display.
-     *
-     * @return Total page count, 0 if layout not calculated
-     */
-    fun getPageCount(): Int = 0
 }

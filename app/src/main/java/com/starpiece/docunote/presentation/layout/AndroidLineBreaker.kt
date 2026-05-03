@@ -312,12 +312,21 @@ class AndroidLineBreaker(
         // 줄 실제 너비 (EMU)
         val lineWidthEMU = segments.sumOf { it.widthEMU }
 
+        // DOCUNOTE-152 Iter 2 Stage 1 (DI3): paragraph-안 누적 char offset 산출.
+        // 첫 line: 0 + 현재 line segments 길이 합산
+        // 후속 line: 직전 line.endCharOffset + 현재 line segments 길이 합산
+        // (산출 비용: O(N) 1-pass — segment.endOffset - segment.startOffset 합산만 추가)
+        val previousEndCharOffset = if (lines.isEmpty()) 0 else lines.last().endCharOffset
+        val lineCharCount = segments.sumOf { it.endOffset - it.startOffset }
+        val endCharOffsetForLine = previousEndCharOffset + lineCharCount
+
         val line = LineInfo(
             lineIndex = lineIndex,
             segments = segments.toList(),
             lineHeight = lineHeightEMU,
             baselineOffset = baselineOffsetEMU,
-            width = lineWidthEMU
+            width = lineWidthEMU,
+            endCharOffset = endCharOffsetForLine
         )
         lines.add(line)
 
@@ -368,12 +377,15 @@ class AndroidLineBreaker(
         // (AndroidLineBreakerBaselineRatioTest 정밀도 회귀 격리 검증)
         val baselineOffsetEMU = (rawHeightEMU * LayoutConstants.BASELINE_OFFSET_RATIO).toInt()
 
+        // DOCUNOTE-152 Iter 2 Stage 1 (DI3): 빈 paragraph 의 단일 빈 line 은 endCharOffset = 0
+        // (segments 0 → char 누적 0). spec v0.3 §3.4 정합 — empty paragraph fit 영역 boundary 자명.
         val emptyLine = LineInfo(
             lineIndex = 0,
             segments = emptyList(),
             lineHeight = lineHeightEMU,
             baselineOffset = baselineOffsetEMU,
-            width = 0
+            width = 0,
+            endCharOffset = 0
         )
 
         if (BuildConfig.DEBUG) {
