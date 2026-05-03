@@ -591,10 +591,13 @@ fun EditorScreen(
                 }
             },
             // DOCUNOTE-119: 페이지 나누기 삽입 요청 콜백
+            // DOCUNOTE-159 Stage 2 (UDQ-2 = B): broken paragraphViewModel.insertPageBreak() 제거
+            // EditorScreen 은 editorViewModel parameter 미보유 (DOCUNOTE-74 Stage 8-3 제거)
+            // → DOCUNOTE-158 영역의 EditorViewModel parameter cascading 후 splitPageAtCursor() 활성
             onPageBreakInsertRequested = {
-                paragraphViewModel.insertPageBreak()
+                // TODO(DOCUNOTE-158): editorViewModel.splitPageAtCursor() — parameter cascading 후 활성
                 if (BuildConfig.DEBUG) {
-                    Log.d("EditorScreen", "[DOCUNOTE-119] Page break insert requested")
+                    Log.d("DOCUNOTE-159", "splitPageAtCursor: TODO — DOCUNOTE-158 영역의 EditorViewModel parameter cascading 후 활성")
                 }
             },
             // DOCUNOTE-117 Stage 3: LayoutViewModel 연결
