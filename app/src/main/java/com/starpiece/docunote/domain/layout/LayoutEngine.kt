@@ -211,8 +211,8 @@ interface LayoutEngine {
     @Throws(MergeFailureException::class)
     fun merge(
         document: Document,
-        paId: PageId,
-        pbId: PageId
+        anchorPermanentPageId: PageId,
+        mergedPermanentPageId: PageId
     ): Document = TODO("DOCUNOTE-154 — merge atomic transaction")
 
     /**
