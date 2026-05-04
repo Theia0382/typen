@@ -5,11 +5,13 @@ import android.graphics.RectF
 import androidx.compose.ui.unit.IntSize
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.ViewportState
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import com.starpiece.docunote.presentation.layout.toRectangle2D
@@ -770,6 +772,114 @@ class ViewportManager {
         )
     }
 
+    // ==============================
+    // Content-pixel ↔ Page-local EMU 변환 (DOCUNOTE-158 Iteration 4 Stage 3 — UDQ_ITER4-3 = A)
+    // ==============================
+
+    /**
+     * Compose Canvas content-space pixel 좌표를 [PageLocalHit] (대상 [PageId] +
+     * page-local [PointEMU]) 로 변환한다 (DOCUNOTE-158 Iteration 4 Stage 3 — UDQ_ITER4-3 = A,
+     * SSoT — ViewportManager 단일 위치).
+     *
+     * # 책임 (Stage 3 — InkInputLayer 의 pointer event → page-local stroke point 변환)
+     *
+     * Compose pointer event 의 `change.position` 은 InkInputLayer 의 layout-local 좌표 (px)
+     * 이며, 본 v0.x 구현에서 InkInputLayer 는 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
+     * 의 Box 안 (Canvas 와 sibling) 에 placement 되어 [androidx.compose.foundation.verticalScroll]
+     * 의 자식 — 즉 layout-local = content space 가 정합한다 (scroll offset 은 자식 layout 좌표
+     * 에 흡수됨, transformState 는 Stage 1 에서 visual graphicsLayer 합성 미적용).
+     *
+     * 본 메서드는 다음 단계로 [PageLocalHit] 을 산출한다:
+     *
+     * 1. **누적 page top 산출** (`getPageViewports` 와 SSoT 동일 누적 정책 — DRY 정합):
+     *    `document.pages` 의 모든 page 의 `pageSettings.pageSize.heightEmu` 를 [emuLongToPixel]
+     *    로 환산하여 cumulative content space 의 각 page 의 top Y (px) 를 산출.
+     * 2. **hit page 검색**: [contentY] 가 속한 page 를 찾는다 (page top ≤ contentY < page bottom).
+     *    어느 page 에도 속하지 않으면 (e.g., 마지막 page 이후 padding 영역) `null` 반환.
+     * 3. **page-local pixel 좌표 산출**: `(contentX, contentY - pageTop)` 으로 평행 이동.
+     * 4. **EMU 변환**: [CoordinateSystem.pixelToEMU] 로 page-local pixel → page-local EMU 환산.
+     * 5. **clamp 정책**: page-local X 가 page width 를 초과하면 page width 안으로 clamp 하고,
+     *    음수면 0 으로 clamp (사용자가 viewport 가장자리에서 stylus 를 올리는 경우 대비).
+     *
+     * # transformState 비반영 정책 (Stage 1 정합 — UDQ_ITER4-3 = A)
+     *
+     * Stage 1 의 EditorCanvas 는 [TransformState] 의 scale / offset 을 visual rendering
+     * (`canvas.scale` / `Modifier.graphicsLayer`) 에 직접 적용하지 않으며, 사용자 gesture
+     * (pinch zoom + pan) 의 결과 [transformState] 는 viewport bounds clamp + page culling
+     * 산출 (`getPageViewports`) 의 입력으로만 사용된다. 본 메서드도 동일 정책을 따른다 —
+     * pointer event 좌표 (content space pixel) 그대로 page-local 변환만 수행.
+     *
+     * Stage 5+ 에서 visual zoom 합성이 도입되면 본 메서드는 inverse-transform path 를 거쳐
+     * pointer event 를 content space 로 환산하는 단계가 추가될 예정 (UDQ_ITER4-3 = A 의 SSoT
+     * 정합 — 본 메서드 단일 위치에서 변환 로직 진화).
+     *
+     * # 빈 [Document.pages] 처리
+     *
+     * `document.pages` 가 빈 list 면 `null` 반환 (어느 page 에도 속하지 않음).
+     *
+     * # PointEMU bounds invariant
+     *
+     * 산출된 [PointEMU.x] / [PointEMU.y] 는 0 이상의 정수 (음수 clamp 적용). page width / height
+     * EMU 의 [Int] saturation 은 [Int.MAX_VALUE] 이내 — A4 (7,560,000 EMU width) 등 v0.x 페이지
+     * 크기는 모두 안전 범위.
+     *
+     * @param document 대상 [Document] (page 누적 + page width clamp 의 source).
+     * @param contentX Compose pointer event 의 layout-local X 좌표 (px, content space).
+     * @param contentY Compose pointer event 의 layout-local Y 좌표 (px, content space).
+     * @param dpi 매체 dpi ([CoordinateSystem.DEFAULT_DPI] = 160f 권장 — Editor 는 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
+     *   의 LocalDensity-derived dpi 와 정합).
+     * @return [PageLocalHit] (대상 [PageId] + page-local [PointEMU]). [contentY] 가 어느 page
+     *   에도 속하지 않으면 (cumulative content 영역 밖) `null`.
+     *
+     * @see PageLocalHit
+     * @see CoordinateSystem.pixelToEMU
+     * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas
+     */
+    fun contentPixelToPageLocalEMU(
+        document: Document,
+        contentX: Float,
+        contentY: Float,
+        dpi: Float
+    ): PageLocalHit? {
+        if (document.pages.isEmpty()) return null
+
+        var cumulativeTop = 0f
+        for (page in document.pages) {
+            val pageHeightPixel = emuLongToPixel(page.pageSettings.pageSize.heightEmu, dpi)
+            val pageBottom = cumulativeTop + pageHeightPixel
+
+            if (contentY >= cumulativeTop && contentY < pageBottom) {
+                // hit page 발견 — page-local pixel 좌표 산출 (page top 을 (0, 0) 으로 평행 이동).
+                val localPixelX = contentX
+                val localPixelY = contentY - cumulativeTop
+
+                // pixel → EMU 환산.
+                val rawEmuX = CoordinateSystem.pixelToEMU(localPixelX, dpi)
+                val rawEmuY = CoordinateSystem.pixelToEMU(localPixelY, dpi)
+
+                // page width / height EMU clamp — 사용자가 viewport 가장자리 (페이지 외곽) 에서
+                // stylus 를 올리는 경우 음수 / page 영역 초과 좌표 방지.
+                val pageWidthEmuInt = page.pageSettings.pageSize.widthEmu
+                    .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                val pageHeightEmuInt = page.pageSettings.pageSize.heightEmu
+                    .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+
+                val clampedX = rawEmuX.coerceIn(0, pageWidthEmuInt)
+                val clampedY = rawEmuY.coerceIn(0, pageHeightEmuInt)
+
+                return PageLocalHit(
+                    pageId = page.id,
+                    point = PointEMU(clampedX, clampedY)
+                )
+            }
+
+            cumulativeTop = pageBottom
+        }
+
+        // contentY 가 모든 page 누적 범위 밖 (cumulative content 의 마지막 page 이후 padding 영역).
+        return null
+    }
+
     /**
      * EMU [Long] → content space pixel 변환 helper (page height 산출 전용).
      *
@@ -866,3 +976,19 @@ fun Rect.expand(margin: Int): Rect {
         bottom + margin
     )
 }
+
+/**
+ * content-pixel → page-local EMU 변환 결과 (DOCUNOTE-158 Iteration 4 Stage 3 — UDQ_ITER4-3 = A).
+ *
+ * [ViewportManager.contentPixelToPageLocalEMU] 가 산출하는 hit 결과 — 어느 [PageId] 의 어느
+ * page-local [PointEMU] 에 hit 했는지 표현한다. 호출자 ([com.starpiece.docunote.presentation.compose.screens.layers.InkInputLayer]
+ * 등) 는 본 결과를 활용해 손글씨 stroke point 의 target page 를 결정 + page-local EMU 좌표로
+ * stroke point 누적한다.
+ *
+ * @property pageId hit page 의 [PageId] (PermanentPage 또는 EphemeralPage).
+ * @property point page-local [PointEMU] 좌표 (page 좌상단 = `(0, 0)` 기준, 0 이상의 [Int]).
+ */
+data class PageLocalHit(
+    val pageId: PageId,
+    val point: PointEMU
+)

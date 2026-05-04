@@ -623,6 +623,32 @@ val viewModelModule = module {
         )
     }
 
+    /**
+     * HandwritingViewModel factory 등록 (DOCUNOTE-158 Iteration 4 Stage 3 — UDQ_ITER4-2 = A).
+     *
+     * # 책임 (Iteration 4 Stage 3 — InkInputLayer 본문 결선)
+     *
+     * v2 [com.starpiece.docunote.application.viewmodel.HandwritingViewModel] (DOCUNOTE-158
+     * Stage 2 Tier B-1 의 v2 마이그레이션 산출 — `EditorViewModel.dispatch(EditorCommand.AddOverlay)`
+     * 로 통합 흡수) 의 factory 등록. EditorScreen 의 `koinViewModel<HandwritingViewModel>(parameters
+     * = { parametersOf(editorViewModel) })` 호출이 본 factory 를 통해 인스턴스를 산출한다.
+     *
+     * # 의존성
+     *
+     * - [EditorViewModel] — `parametersOf(editorViewModel)` 으로 호출 site (EditorScreen) 가
+     *   명시 전달. EditorScope 의 koinViewModel 로 산출된 동일 인스턴스가 cascading 된다.
+     *   HandwritingViewModel 은 EditorViewModel.dispatch / document StateFlow / cursor StateFlow
+     *   를 단일 의존으로 사용한다 (별도 LayoutEngine / StrokeEngine 의존 0 — v2 builder-only
+     *   StrokeEngine 은 본 ViewModel 에서 직접 호출 0).
+     *
+     * @param editorViewModel [EditorViewModel] 인스턴스 (호출 site 가 parametersOf 로 전달).
+     */
+    viewModel { (editorViewModel: EditorViewModel) ->
+        com.starpiece.docunote.application.viewmodel.HandwritingViewModel(
+            editorViewModel = editorViewModel
+        )
+    }
+
     // ImageViewModel — (ImageEngine, EditorViewModel, ContentResolver, dpi) 의존.
     viewModel { (editorViewModel: EditorViewModel, dpi: Float) ->
         val context = androidContext()

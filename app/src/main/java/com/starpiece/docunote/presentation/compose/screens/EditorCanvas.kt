@@ -25,9 +25,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.presentation.compose.screens.layers.InkInputLayer
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
@@ -39,7 +42,8 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  * Editor 의 Compose Canvas — [RenderingPipeline] 단일 entry 결선 + [ViewportManager] 가시
  * 영역 산출 + multi-touch only zoom/pan gesture 흡수 (1-finger 는 verticalScroll 위임) +
  * Box(viewport) / Canvas(content) 분리 + [InputMode] 별 Layer 분기 (DOCUNOTE-158 Iteration 4
- * Stage 2 — D_ITER4-3 = A + D_ITER4-5 = A + UDQ_ITER4-1 = A).
+ * Stage 2 — D_ITER4-3 = A + D_ITER4-5 = A + UDQ_ITER4-1 = A) + InkInputLayer 결선
+ * (Stage 3 — UDQ_ITER4-2 = A + D_ITER4-4 = C + D_ITER4-6 = B).
  *
  * # 책임 (DOCUNOTE-158 Iteration 4 Stage 2 — D_ITER4-3 = A + D_ITER4-5 = A 갱신)
  *
@@ -167,10 +171,17 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  *   [ViewportManager.computeCumulativeContentHeightPx]) 를 사용하여 Compose unidirectional
  *   data flow 와 정합한다.
  * @param handwritingViewModel 손글씨 입력 + live preview SSoT (Stage 3 영역 본문 활용 —
- *   InkInputLayer.startLiveStroke / continueLiveStroke / endLiveStroke). Stage 2 영역에서는
- *   시그니처만 노출되며, default `null` 정합으로 호출자가 명시 인자 전달 없이 Stage 2 빌드
- *   통과 가능. Stage 3 에서 nullable 정책이 재검토되어 non-nullable 로 격상될 예정 (Planning
- *   §3.4.2.3). R1 정합 — Stage 2 영역에서 [HandwritingViewModel] 의 instantiation 본문 작성 금지.
+ *   InkInputLayer.startLiveStroke / continueLiveStroke / endLiveStroke). Stage 3 정합 —
+ *   EditorScreen 호출 site 가 koinViewModel 으로 주입한 인스턴스를 명시 전달. nullable +
+ *   default null 보존 — 호출자 (e.g., Preview / 테스트) 가 인자 생략 시 HandwritingInput
+ *   branch 의 InkInputLayer 진입을 자연 차단 (defensive guard).
+ * @param cursor 현재 [com.starpiece.docunote.domain.editor.Cursor] (Stage 3 영역 본문 활용 —
+ *   InkInputLayer 의 endLiveStroke targetPageId 결정 source, D_ITER4-6 = B 정합). nullable +
+ *   default null — handwritingViewModel 와 동일 정책.
+ * @param editorViewModel [com.starpiece.docunote.application.viewmodel.EditorViewModel] 인스턴스
+ *   (Stage 3 영역 본문 활용 — InkInputLayer 의 시그니처 인자, 본 Stage 3 영역에서 직접 dispatch
+ *   호출 0). Stage 4+ 의 cursor StateFlow 직접 구독 / 추가 dispatch 진입점 자리. nullable +
+ *   default null — handwritingViewModel 와 동일 정책.
  * @param modifier Compose [Modifier] (호출자가 [androidx.compose.foundation.layout.RowScope.weight]
  *   / [androidx.compose.foundation.layout.fillMaxHeight] 등으로 layout 결정).
  *
@@ -182,6 +193,7 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  * @see TransformState
  * @see InputMode
  * @see HandwritingViewModel
+ * @see InkInputLayer
  */
 @Composable
 fun EditorCanvas(
@@ -190,6 +202,8 @@ fun EditorCanvas(
     renderingPipeline: RenderingPipeline,
     viewportManager: ViewportManager,
     handwritingViewModel: HandwritingViewModel? = null,
+    cursor: Cursor? = null,
+    editorViewModel: EditorViewModel? = null,
     modifier: Modifier = Modifier
 ) {
     // DPI SSoT — Editor 매체는 Compose LocalDensity 기반 (UDQ-3 = B + UDQ_ITER3-1 = A 정합).
@@ -319,11 +333,23 @@ fun EditorCanvas(
                 // tap → cursor 이동은 Iteration 5+ 의 HitTest 결선 영역.
             }
             is InputMode.HandwritingInput -> {
-                // Stage 3 영역 — InkInputLayer (신규) 자리.
-                //   Planning §3.4.2.1 의 InkInputLayer Composable 이 본 branch 안에서 호출되어
-                //   handwritingViewModel.startLiveStroke / continueLiveStroke / endLiveStroke
-                //   를 dispatch 한다 (D_ITER4-4 = C + D_ITER4-6 = B). Stage 2 영역에서는
-                //   handwritingViewModel 시그니처만 노출 (R1 — instantiation 본문 작성 금지).
+                // DOCUNOTE-158 Iteration 4 Stage 3 — InkInputLayer 본문 결선 (D_ITER4-4 = C +
+                //   D_ITER4-6 = B + UDQ_ITER4-2 = A + UDQ_ITER4-3 = A + UDQ_ITER4-4 = B +
+                //   UDQ_ITER4-6 = A). 호출 site 의 명시 인자 (handwritingViewModel / cursor /
+                //   editorViewModel) 가 모두 non-null 인 경우에만 InkInputLayer 진입 — 본
+                //   defensive guard 는 EditorScreen 외 호출자 (e.g., Preview / 테스트) 가
+                //   default null 인자로 EditorCanvas 를 호출하는 경우의 안전성 정합.
+                if (handwritingViewModel != null && cursor != null && editorViewModel != null) {
+                    InkInputLayer(
+                        document = document,
+                        cursor = cursor,
+                        handwritingViewModel = handwritingViewModel,
+                        editorViewModel = editorViewModel,
+                        viewportManager = viewportManager,
+                        dpi = dpi,
+                        modifier = Modifier
+                    )
+                }
             }
             is InputMode.ShapeDrawing -> {
                 // Iteration 6 영역 — ShapeLayer + ShapeViewModel 결선 자리.

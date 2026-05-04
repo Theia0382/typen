@@ -30,6 +30,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.document.findParagraph
@@ -53,6 +54,8 @@ import com.starpiece.docunote.presentation.compose.thumbnail.PageThumbnailPanel
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarRenderingState
 import com.starpiece.docunote.presentation.input.InputMode
+import org.koin.androidx.compose.koinViewModel
+import org.koin.core.parameter.parametersOf
 
 /**
  * InputMode Custom Saver — sealed class 를 String 으로 직렬화.
@@ -128,6 +131,15 @@ fun EditorScreen(
     val documentVersion by editorViewModel.documentVersion.collectAsState()
     val cursor by editorViewModel.cursor.collectAsState()
     val lastOutcome by editorViewModel.lastOutcome.collectAsState()
+
+    // DOCUNOTE-158 Iteration 4 Stage 3 — HandwritingViewModel 주입 (UDQ_ITER4-2 = A 정합).
+    //   ViewModelModule 에 등록된 viewModel { (editorViewModel) -> HandwritingViewModel(...) }
+    //   factory 를 koinViewModel + parametersOf(editorViewModel) 로 호출. EditorViewModel
+    //   인스턴스가 동일 NavBackStackEntry ViewModelStore 에서 cascading 되므로 dispatch 결선
+    //   정합 보장 (HandwritingViewModel.endLiveStroke → EditorViewModel.dispatch(AddOverlay)).
+    val handwritingViewModel: HandwritingViewModel = koinViewModel(
+        parameters = { parametersOf(editorViewModel) }
+    )
 
     // R5 — formattingState cursor-driven derive (UDQ_ITER3-6 = A + UDQ_ITER3-7 = A)
     val formattingState = remember(document, cursor) {
@@ -273,19 +285,20 @@ fun EditorScreen(
 
             // 중앙: EditorCanvas — Iteration 3 Stage 1 (PageViewport + ViewportManager 결선) +
             //   Iteration 4 Stage 2 (D_ITER4-3 = A + D_ITER4-5 = A — inputMode + handwritingViewModel
-            //   시그니처 격상). UDQ_ITER4-1 = A 정합 — 직접 인자 전달 (EditorDependencies 미통합).
+            //   시그니처 격상) + Iteration 4 Stage 3 (UDQ_ITER4-2 = A — HandwritingViewModel 명시
+            //   인자 결선). UDQ_ITER4-1 = A 정합 — 직접 인자 전달 (EditorDependencies 미통합).
             //
-            //   Stage 2 영역: inputMode 인자만 활성 결선 (Iteration 1 Stage 1 산출 hoist 활용).
-            //                 handwritingViewModel 은 default null — Stage 3 에서 DI 등록 +
-            //                 `koinViewModel<HandwritingViewModel>(parameters = { parametersOf(editorViewModel) })`
-            //                 결선 후 본 호출 site 에서 명시 인자 전달로 격상 예정 (Planning §3.4.2.3).
+            //   Stage 3 영역: handwritingViewModel 인자 명시 결선 — koinViewModel 으로 주입된
+            //                 인스턴스가 EditorCanvas 의 HandwritingInput branch 안 InkInputLayer
+            //                 호출에 cascading 됨 (Stage 3 의 InkInputLayer 본문 결선).
             EditorCanvas(
                 document = document,
                 inputMode = inputMode,
                 renderingPipeline = editorDependencies.renderingPipeline,
                 viewportManager = editorDependencies.viewportManager,
-                // handwritingViewModel = null (default) — Stage 3 영역에서 명시 결선 (R1 정합 —
-                //   Stage 2 영역에서는 HandwritingViewModel 의 instantiation 본문 작성 금지).
+                handwritingViewModel = handwritingViewModel,
+                cursor = cursor,
+                editorViewModel = editorViewModel,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()

@@ -1,0 +1,308 @@
+package com.starpiece.docunote.presentation.compose.screens.layers
+
+import android.util.Log
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.presentation.rendering.PageLocalHit
+import com.starpiece.docunote.presentation.rendering.ViewportManager
+
+private const val TAG = "InkInputLayer"
+
+/**
+ * 손글씨 입력 Layer Composable (DOCUNOTE-158 Iteration 4 Stage 3 — D_ITER4-4 = C +
+ * D_ITER4-6 = B + UDQ_ITER4-2 = A + UDQ_ITER4-3 = A + UDQ_ITER4-4 = B + UDQ_ITER4-6 = A).
+ *
+ * # 책임 (Iteration 4 Stage 3 — 손글씨 결선)
+ *
+ * [InputMode][com.starpiece.docunote.presentation.input.InputMode.HandwritingInput] 활성 시
+ * [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 Box 안 (Canvas 와
+ * sibling) 에 placement 되어 다음을 책임진다:
+ *
+ * 1. **1-finger pointer event 추적** (`awaitEachGesture` + `awaitFirstDown`) — 사용자 stylus /
+ *    finger 의 down → drag → up sequence 를 추적하여 [HandwritingViewModel.startLiveStroke] /
+ *    [HandwritingViewModel.continueLiveStroke] / [HandwritingViewModel.endLiveStroke] 를
+ *    dispatch.
+ * 2. **content-pixel → page-local EMU 변환** ([ViewportManager.contentPixelToPageLocalEMU]) —
+ *    UDQ_ITER4-3 = A 정합 (SSoT — ViewportManager 단일 위치). 본 Layer 는 좌표 변환 로직을
+ *    직접 보유하지 않고 ViewportManager 에 위임한다.
+ * 3. **target page 결정** (D_ITER4-6 = B + UDQ_ITER4-6 = A 정합) — endLiveStroke 의 targetPageId
+ *    는 [Cursor.pageId] 를 우선 사용. cursor.pageId 가 [Document.pages] 안에 존재하지 않는
+ *    경우 (defensive) 첫 [PermanentPage] 를 fallback 으로 사용 (UDQ_ITER4-6 = A).
+ * 4. **1-finger / 2-finger 분기** (R4 정합) — 1-finger 입력은 본 Layer 가 consume 하여 EditorCanvas
+ *    의 [androidx.compose.foundation.verticalScroll] 자연 차단 (HandwritingInput 모드에서는
+ *    사용자가 그리기를 의도). 2-finger 진입 시점에 live stroke 를 cancel + 본 Layer 는 추가
+ *    consume 0 → EditorCanvas 의 multi-touch only `awaitEachGesture` path (Stage 1 산출) 가
+ *    pinch zoom + pan 흡수 (Z-order 상 부모이므로 동시 dispatch 됨).
+ * 5. **PenConfig default 고정** (UDQ_ITER4-4 = B 정합 — KISS + YAGNI) — 본 Stage 3 영역에서는
+ *    [PenConfig.default] (PEN / 검정 / 2.0pt) 만 사용. Toolbar 의 onPenConfigChanged 결선
+ *    (UDQ_ITER4-7 = B Iteration 5+) 에서 [HandwritingViewModel] 의 penConfig StateFlow 가
+ *    도입되면 본 Layer 의 인자로 격상될 예정.
+ *
+ * # R4 — pointer consume 정합 (1-finger / 2-finger 분기)
+ *
+ * Compose 의 `pointerInput` modifier 는 Z-order 상 부모 ↔ 자식 양쪽이 awaitEachGesture 안에서
+ * 동시 dispatch 된다 — 자식 (본 Layer) 이 1-finger drag 을 consume 하면 부모의
+ * `awaitFirstDown(requireUnconsumed = false)` 는 여전히 down 을 받을 수 있으나, 부모의 후속
+ * `awaitPointerEvent(PointerEventPass.Main)` 는 consume 된 change 의 position 을 그대로
+ * 받는다. 부모는 `pressedCount >= 2` 분기에서만 consume 하므로 1-finger consume 충돌 없음.
+ *
+ * 2-finger 진입 시점 (`event.changes.size > 1` 또는 `pressedCount >= 2`) 에 본 Layer 는:
+ *
+ * 1. 진행 중 live stroke 를 [HandwritingViewModel.cancelLiveStroke] 로 cancel.
+ * 2. 본 gesture 를 종료 (`return@awaitEachGesture`) — 추가 consume 0.
+ * 3. 부모 EditorCanvas 의 multi-touch only path 가 pinch zoom + pan 을 자연 흡수 (consume yes).
+ *
+ * # R3 — content-pixel → page-local EMU 변환 (UDQ_ITER4-3 = A SSoT 정합)
+ *
+ * Compose pointer event 의 `change.position` 은 본 Layer 의 layout-local 좌표 (px). 본 Layer
+ * 는 EditorCanvas 의 Box 안 [androidx.compose.foundation.verticalScroll] 의 자식 (Canvas 와
+ * sibling) 으로 placement 되며, layout-local = content space 가 정합한다 (verticalScroll 의
+ * scroll offset 은 자식 layout 좌표에 자연 흡수). [TransformState] 의 visual scale 합성은
+ * Stage 1 에서 미적용 (Modifier.graphicsLayer 미사용) 이므로 좌표 변환 path 도 미반영 —
+ * 본 변환은 `ViewportManager.contentPixelToPageLocalEMU` 단일 위치에 위임된다 (UDQ_ITER4-3 = A
+ * SSoT).
+ *
+ * # 도메인 명명 — `InkInputLayer`
+ *
+ * 약식 식별자 (`IL`, `InkLayer`) 사용 금지. 기존 sibling [com.starpiece.docunote.presentation.compose.editor.layers.InkLayer]
+ * (Stage 14 의 렌더링 전용 Layer) 와 책임 명확히 분리:
+ *
+ * - **InkInputLayer (본 Composable, Stage 3 신설)**: 손글씨 *입력* (pointer event 추적 + AddOverlay
+ *   dispatch).
+ * - **InkLayer (기존, package `presentation.compose.editor.layers`)**: 손글씨 *렌더링* (live preview
+ *   path + eraser cursor draw).
+ *
+ * Stage 3 영역에서는 InkInputLayer 의 *입력 본문* 만 신설된다 — live preview rendering 결선
+ * (HandwritingViewModel.liveStrokePoints StateFlow → 화면 path 출력) 은 후속 Stage / Iteration
+ * 영역.
+ *
+ * # placement 정합 (R5)
+ *
+ * 본 Composable 은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 Box
+ * 안 `when (inputMode)` 분기 안 `is InputMode.HandwritingInput` branch 에서 호출된다 — Box 의
+ * Canvas 자식 다음 위치 (Z-order 상 Canvas 위 overlay). 본 Layer 의 size 는 `Modifier.fillMaxSize`
+ * 로 Box 의 자식 layout (= cumulative content height) 전체를 차지하도록 한다 — 사용자가 어느
+ * page 위에서든 stylus 입력 가능.
+ *
+ * @param document 현재 [Document] (target page 결정 + cumulative content 좌표 변환의 source).
+ *   본 인자는 [Cursor.pageId] resolution 의 immutable snapshot — Composable recomposition 시
+ *   최신 인스턴스가 자동 흡수됨.
+ * @param cursor 현재 [Cursor] (D_ITER4-6 = B 정합 — endLiveStroke targetPageId 는 cursor.pageId).
+ * @param handwritingViewModel [HandwritingViewModel] 인스턴스 (Stage 3 의 DI 등록 + EditorScreen
+ *   의 koinViewModel 결선 결과). 본 Layer 는 [HandwritingViewModel.startLiveStroke] /
+ *   [HandwritingViewModel.continueLiveStroke] / [HandwritingViewModel.endLiveStroke] /
+ *   [HandwritingViewModel.cancelLiveStroke] 4 메서드를 dispatch.
+ * @param editorViewModel [EditorViewModel] 인스턴스 — Stage 3 영역에서는 직접 호출 0 (본 Layer
+ *   는 HandwritingViewModel 만 의존). Stage 4+ 의 cursor StateFlow 직접 구독 / 추가 dispatch
+ *   진입점 자리로 시그니처에 보존.
+ * @param viewportManager [ViewportManager] 인스턴스 (UDQ_ITER4-3 = A 정합 — content-pixel →
+ *   page-local EMU 변환의 SSoT 단일 위치).
+ * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `LocalDensity.current.density
+ *   * 160f`). EditorCanvas 가 caller 로서 동일 dpi 를 cascading 한다 (RenderMediaContext.dpi 와
+ *   SSoT 정합).
+ * @param modifier Compose [Modifier] (호출자 EditorCanvas 가 [Modifier.fillMaxSize] 등으로 layout
+ *   결정).
+ *
+ * @see HandwritingViewModel
+ * @see ViewportManager.contentPixelToPageLocalEMU
+ * @see PageLocalHit
+ * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas
+ */
+@Composable
+fun InkInputLayer(
+    document: Document,
+    cursor: Cursor,
+    handwritingViewModel: HandwritingViewModel,
+    editorViewModel: EditorViewModel,
+    viewportManager: ViewportManager,
+    dpi: Float,
+    modifier: Modifier = Modifier
+) {
+    // editorViewModel 시그니처 보존 — Stage 4+ 의 cursor StateFlow 직접 구독 / 추가 dispatch
+    // 진입점 자리 (Stage 3 영역에서는 직접 호출 0). UnusedParameter warning 회피.
+    @Suppress("UNUSED_EXPRESSION")
+    editorViewModel
+
+    // UDQ_ITER4-4 = B 정합 — penConfig default 고정 (KISS + YAGNI).
+    //   PEN / 검정 / 2.0pt baseWidth. Toolbar 의 onPenConfigChanged 결선 (UDQ_ITER4-7 = B
+    //   Iteration 5+) 에서 HandwritingViewModel.penConfig StateFlow 가 도입되면 본 Layer 의
+    //   인자 / collectAsState 로 격상 예정.
+    val penConfig = remember { PenConfig.default() }
+
+    // 본 Layer 는 placement 만 담당 (size = fillMaxSize from caller). 자체 paint 는 0 —
+    // live preview rendering 은 후속 Stage / Iteration 영역에서 별도 Layer 로 결선.
+    Layout(
+        modifier = modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                // R4 정합 — 1-finger consume / 2-finger 미consume (부모 EditorCanvas 의
+                // multi-touch only path 위임).
+                awaitEachGesture {
+                    // 1) 첫 down — 1-finger pointer 만 처리.
+                    val firstDown = awaitFirstDown(requireUnconsumed = false)
+
+                    // 첫 down 시점에 이미 multi-touch 라면 (e.g., 2 finger 동시 down) 즉시
+                    // gesture 종료 — 부모 EditorCanvas 의 transform path 위임.
+                    val initialPressedCount = currentEvent.changes.count { it.pressed }
+                    if (initialPressedCount >= 2) {
+                        return@awaitEachGesture
+                    }
+
+                    // 2) start live stroke — 첫 down 의 content-pixel 을 page-local EMU 로 변환.
+                    val firstHit = viewportManager.contentPixelToPageLocalEMU(
+                        document = document,
+                        contentX = firstDown.position.x,
+                        contentY = firstDown.position.y,
+                        dpi = dpi
+                    )
+                    if (firstHit == null) {
+                        // 어느 page 에도 hit 안 함 (cumulative content 영역 밖) — gesture 종료.
+                        return@awaitEachGesture
+                    }
+
+                    handwritingViewModel.startLiveStroke(
+                        StrokePoint(
+                            x = firstHit.point.x,
+                            y = firstHit.point.y,
+                            pressure = firstDown.pressure.coerceIn(0.0f, 1.0f)
+                        )
+                    )
+                    firstDown.consume()
+
+                    if (BuildConfig.DEBUG) {
+                        Log.d(
+                            TAG,
+                            "startLiveStroke: pageId=${firstHit.pageId.raw}, " +
+                                "pageLocalEMU=(${firstHit.point.x}, ${firstHit.point.y})"
+                        )
+                    }
+
+                    // 3) drag / up loop.
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                        val pressedCount = event.changes.count { it.pressed }
+
+                        // R4 — 2-finger 진입 → live stroke cancel + gesture 종료 (consume 0).
+                        if (pressedCount >= 2) {
+                            handwritingViewModel.cancelLiveStroke()
+                            if (BuildConfig.DEBUG) {
+                                Log.d(TAG, "cancelLiveStroke: 2-finger detected mid-stroke")
+                            }
+                            return@awaitEachGesture
+                        }
+
+                        // 1-finger 만 — change 추적.
+                        val change = event.changes.first()
+
+                        if (change.changedToUp()) {
+                            // up — endLiveStroke (D_ITER4-6 = B + UDQ_ITER4-6 = A).
+                            val targetPageId = resolveTargetPageId(document, cursor)
+                            if (targetPageId != null) {
+                                handwritingViewModel.endLiveStroke(
+                                    targetPageId = targetPageId,
+                                    penType = penConfig.penType,
+                                    color = penConfig.color,
+                                    baseWidth = penConfig.baseWidth
+                                )
+                                if (BuildConfig.DEBUG) {
+                                    Log.d(
+                                        TAG,
+                                        "endLiveStroke: targetPageId=${targetPageId.raw}, " +
+                                            "penType=${penConfig.penType}"
+                                    )
+                                }
+                            } else {
+                                // defensive — document.pages 가 빈 list (이론상 도달 불가, R1 정합).
+                                handwritingViewModel.cancelLiveStroke()
+                                if (BuildConfig.DEBUG) {
+                                    Log.w(
+                                        TAG,
+                                        "endLiveStroke skipped: no resolvable target PageId " +
+                                            "(cursor.pageId=${cursor.pageId.raw}, document.pages.empty)"
+                                    )
+                                }
+                            }
+                            change.consume()
+                            return@awaitEachGesture
+                        } else {
+                            // drag — continueLiveStroke (page-local EMU 변환).
+                            val hit = viewportManager.contentPixelToPageLocalEMU(
+                                document = document,
+                                contentX = change.position.x,
+                                contentY = change.position.y,
+                                dpi = dpi
+                            )
+                            if (hit != null) {
+                                handwritingViewModel.continueLiveStroke(
+                                    StrokePoint(
+                                        x = hit.point.x,
+                                        y = hit.point.y,
+                                        pressure = change.pressure.coerceIn(0.0f, 1.0f)
+                                    )
+                                )
+                            }
+                            // hit == null (cumulative content 영역 밖) 인 경우 누적 skip —
+                            // stroke 의 마지막 hit 점을 그대로 보존 (사용자가 viewport 밖으로
+                            // stylus 를 끌고 나갔다 다시 들어올 때 자연스러운 path 재개).
+                            change.consume()
+                        }
+                    }
+                }
+            }
+    ) { _, constraints ->
+        // 자체 자식 0 — placement 만 담당 (gesture 만 처리하는 invisible Layer).
+        layout(constraints.maxWidth, constraints.maxHeight) { /* no children */ }
+    }
+}
+
+/**
+ * [Cursor.pageId] 를 우선 사용하여 endLiveStroke targetPageId 를 결정한다
+ * (D_ITER4-6 = B + UDQ_ITER4-6 = A 정합).
+ *
+ * # 결정 정책
+ *
+ * 1. **D_ITER4-6 = B**: [Cursor.pageId] 를 우선 사용 — cursor 가 위치한 page 가 일반적으로
+ *    사용자 시각 focus 와 일치 (사용자가 그리기 시작한 page 와 다를 수 있으나, 본 v0.x 의
+ *    설계 결정).
+ * 2. **UDQ_ITER4-6 = A fallback**: cursor.pageId 가 [Document.pages] 안에 존재하지 않는
+ *    경우 (defensive — Cursor 의 invariant I-CUR2 가 paragraph 길이 검증을 호출자 책임에
+ *    위임하므로 page 존재 검증도 같은 정책 — 도메인 모델 변경 시점에 호출자 책임) 첫
+ *    [PermanentPage] 를 fallback 으로 사용.
+ * 3. **fallback 도 실패** (document.pages 가 모두 [com.starpiece.docunote.domain.document.model.EphemeralPage]
+ *    이거나 빈 list — 이론상 도달 불가, document.pages.first() 가 PermanentPage 보장은 EditorScreenHost
+ *    의 invariant — defensive `null` 반환).
+ *
+ * @param document 현재 [Document].
+ * @param cursor 현재 [Cursor].
+ * @return endLiveStroke 의 targetPageId. 결정 불가 시 `null`.
+ */
+private fun resolveTargetPageId(
+    document: Document,
+    cursor: Cursor
+): com.starpiece.docunote.domain.document.model.PageId? {
+    // 1. cursor.pageId 가 document.pages 안에 존재하면 그대로 사용 (D_ITER4-6 = B).
+    val cursorPage = document.pages.firstOrNull { it.id == cursor.pageId }
+    if (cursorPage != null) {
+        return cursorPage.id
+    }
+
+    // 2. UDQ_ITER4-6 = A fallback — 첫 PermanentPage.
+    val firstPermanent = document.pages.firstOrNull { it is PermanentPage }
+    return firstPermanent?.id
+}
