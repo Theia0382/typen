@@ -410,6 +410,25 @@ fun EditorCanvas(
                 //   경우에만 진입 (EditorScreen 외 호출자 — Preview / 테스트 — 가 default null
                 //   인자로 호출하는 경우의 안전성 정합, InkInputLayer 의 guard 정책과 sibling).
                 if (editorViewModel != null && cursor != null && layoutEngine != null) {
+                    // DOCUNOTE-158 Iteration 5 Stage 6 Hotfix — Layer height 정합
+                    //   (verticalScroll Infinity 회피).
+                    //
+                    //   부모 Box 가 `.verticalScroll(scrollState)` 를 가지므로 자식의
+                    //   `Constraints.maxHeight` 가 `Constraints.Infinity (2147483647)` 로 전달된다.
+                    //   Layer 본문 (TapToMoveCursorLayer / CursorLayer) 이 `fillMaxSize()` 또는
+                    //   `layout(constraints.maxWidth, constraints.maxHeight)` 를 호출하면
+                    //   Compose dimension 24-bit 한계 (16,777,215) 를 초과 → IllegalStateException
+                    //   `Size(... x 2147483647) is out of range` 크래시 (Activity 시작 직후).
+                    //
+                    //   해결 — sibling 안 Canvas 의 `.height(with(density) { cumulativeContentHeightPx.toDp() })`
+                    //   pattern 을 Layer 호출 site 에 동일 적용. `.fillMaxWidth() + .height(...)`
+                    //   분리로 명시 height 전달 → Layer 본문이 받는 Constraints 가 finite 화.
+                    //   본 Hotfix 영역은 호출 site (EditorCanvas) 의 modifier 만 변경 — Layer 본문의
+                    //   measureBlock 변경 0 (Stage 6 Hotfix Worklog 정합).
+                    val layerHeightModifier = Modifier
+                        .fillMaxWidth()
+                        .height(with(density) { cumulativeContentHeightPx.toDp() })
+
                     // Layer 1 — TapToMoveCursorLayer (UDQ_ITER5-2 = A 신규 작성).
                     //   1-finger tap → ViewportManager.contentPixelToPageLocalEMU →
                     //   EditorCommand.MoveCursor(CursorTarget.Coordinate) dispatch.
@@ -418,18 +437,20 @@ fun EditorCanvas(
                         editorViewModel = editorViewModel,
                         viewportManager = viewportManager,
                         dpi = dpi,
-                        modifier = Modifier
+                        modifier = layerHeightModifier
                     )
                     // Layer 2 — CursorLayer (UDQ_ITER5-3 = A rewrite, placeholder 21 줄 → 본문).
                     //   LayoutEngine.resolveCaretPosition → page-local EMU rect → content
                     //   space pixel 변환 (pageTopContentPx 누적) → blinking caret 표시.
+                    //   Stage 6 Hotfix — Compose Canvas (Spacer 기반) 의 Infinity → 0 fallback
+                    //   회피 (시각 0 위험 차단), sibling Canvas 와 동일 pattern 정합.
                     CursorLayer(
                         cursor = cursor,
                         document = document,
                         layoutEngine = layoutEngine,
                         pageViewports = viewportPages,
                         dpi = dpi,
-                        modifier = Modifier
+                        modifier = layerHeightModifier
                     )
                 }
                 // 본 mode 의 character key 입력은 EditorScreen 의 onPreviewKeyEvent 에서 처리됨
@@ -452,6 +473,16 @@ fun EditorCanvas(
                 //   (InkInputLayer 의 awaitEachGesture 는 pointer event 만 추적, 시각 0 → 둘의
                 //   Z-order 는 pointer event consume 무관, KISS 정합.)
                 if (handwritingViewModel != null && cursor != null && editorViewModel != null) {
+                    // DOCUNOTE-158 Iteration 5 Stage 6 Hotfix — Layer height 정합
+                    //   (verticalScroll Infinity 회피). TextInput branch 의 동일 정합 patter 참조.
+                    //   InkInputLayer 의 `layout(constraints.maxWidth, constraints.maxHeight)` 가
+                    //   verticalScroll 의 Infinity Constraints 를 그대로 통과 → Compose 24-bit 한계
+                    //   초과 크래시 (Activity 시작 후 mode 전환 시 재현). 본 Hotfix 는 호출 site 의
+                    //   modifier 에 명시 height 만 전달 (Layer 본문 변경 0).
+                    val layerHeightModifier = Modifier
+                        .fillMaxWidth()
+                        .height(with(density) { cumulativeContentHeightPx.toDp() })
+
                     InkInputLayer(
                         document = document,
                         cursor = cursor,
@@ -459,14 +490,14 @@ fun EditorCanvas(
                         editorViewModel = editorViewModel,
                         viewportManager = viewportManager,
                         dpi = dpi,
-                        modifier = Modifier
+                        modifier = layerHeightModifier
                     )
                     InkPreviewLayer(
                         handwritingViewModel = handwritingViewModel,
                         pageViewports = viewportPages,
                         targetPageId = cursor.pageId,
                         dpi = dpi,
-                        modifier = Modifier
+                        modifier = layerHeightModifier
                     )
                 }
             }
