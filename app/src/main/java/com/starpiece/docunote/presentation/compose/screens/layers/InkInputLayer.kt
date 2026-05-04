@@ -26,9 +26,10 @@ private const val TAG = "InkInputLayer"
 
 /**
  * 손글씨 입력 Layer Composable (DOCUNOTE-158 Iteration 4 Stage 3 — D_ITER4-4 = C +
- * D_ITER4-6 = B + UDQ_ITER4-2 = A + UDQ_ITER4-3 = A + UDQ_ITER4-4 = B + UDQ_ITER4-6 = A).
+ * D_ITER4-6 = B + UDQ_ITER4-2 = A + UDQ_ITER4-3 = A + UDQ_ITER4-4 = B + UDQ_ITER4-6 = A;
+ * Iteration 5 Stage 5 — D_ITER5-3 = A silent failure 로깅 보강).
  *
- * # 책임 (Iteration 4 Stage 3 — 손글씨 결선)
+ * # 책임 (Iteration 4 Stage 3 — 손글씨 결선; Iteration 5 Stage 5 — silent failure 로깅 보강)
  *
  * [InputMode][com.starpiece.docunote.presentation.input.InputMode.HandwritingInput] 활성 시
  * [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 Box 안 (Canvas 와
@@ -88,9 +89,18 @@ private const val TAG = "InkInputLayer"
  * - **InkLayer (기존, package `presentation.compose.editor.layers`)**: 손글씨 *렌더링* (live preview
  *   path + eraser cursor draw).
  *
- * Stage 3 영역에서는 InkInputLayer 의 *입력 본문* 만 신설된다 — live preview rendering 결선
- * (HandwritingViewModel.liveStrokePoints StateFlow → 화면 path 출력) 은 후속 Stage / Iteration
- * 영역.
+ * Stage 3 영역에서는 InkInputLayer 의 *입력 본문* 만 신설되었으며, Iteration 5 Stage 5 에서는
+ * sibling Layer [com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer]
+ * 가 신규 작성되어 [HandwritingViewModel.liveStrokePoints] StateFlow → 화면 path 출력의 시각화
+ * 본문이 결선되었다 (UDQ_ITER5-6 = A — SRP 분리, 입력 / 시각화).
+ *
+ * # Iteration 5 Stage 5 — silent failure 로깅 보강 (D_ITER5-3 = A)
+ *
+ * UDQ_ITER4-6 = A 의 fallback 진입 (cursor.pageId 가 [Document.pages] 에 미존재하여 첫
+ * [PermanentPage] 가 fallback 으로 선택되는 경로) 은 기존 본문에서 silent 였으나, Iteration 5
+ * Stage 5 에서 [Log.w] 로 명시 보고된다 — Investigation §2.3 (silent fallback 가시성 결여) 정합.
+ * 본 fallback 의 진입은 v0.x 의 invariant 위반 (cursor.pageId 동기화 실패) 의 신호이므로 디버깅
+ * 진단성 정합 차원에서 명시 로깅이 필수.
  *
  * # placement 정합 (R5)
  *
@@ -122,6 +132,7 @@ private const val TAG = "InkInputLayer"
  * @see HandwritingViewModel
  * @see ViewportManager.contentPixelToPageLocalEMU
  * @see PageLocalHit
+ * @see InkPreviewLayer
  * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas
  */
 @Composable
@@ -273,7 +284,8 @@ fun InkInputLayer(
 
 /**
  * [Cursor.pageId] 를 우선 사용하여 endLiveStroke targetPageId 를 결정한다
- * (D_ITER4-6 = B + UDQ_ITER4-6 = A 정합).
+ * (D_ITER4-6 = B + UDQ_ITER4-6 = A 정합; Iteration 5 Stage 5 — D_ITER5-3 = A silent failure
+ * 로깅 보강).
  *
  * # 결정 정책
  *
@@ -283,10 +295,13 @@ fun InkInputLayer(
  * 2. **UDQ_ITER4-6 = A fallback**: cursor.pageId 가 [Document.pages] 안에 존재하지 않는
  *    경우 (defensive — Cursor 의 invariant I-CUR2 가 paragraph 길이 검증을 호출자 책임에
  *    위임하므로 page 존재 검증도 같은 정책 — 도메인 모델 변경 시점에 호출자 책임) 첫
- *    [PermanentPage] 를 fallback 으로 사용.
+ *    [PermanentPage] 를 fallback 으로 사용. **Iteration 5 Stage 5** — fallback 진입 시점에
+ *    [Log.w] 로 명시 로깅한다 (D_ITER5-3 = A — Investigation §2.3 silent failure 가시성 정합).
+ *    fallback 의 진입 자체가 v0.x 의 invariant 위반 (cursor.pageId 동기화 실패) 신호.
  * 3. **fallback 도 실패** (document.pages 가 모두 [com.starpiece.docunote.domain.document.model.EphemeralPage]
  *    이거나 빈 list — 이론상 도달 불가, document.pages.first() 가 PermanentPage 보장은 EditorScreenHost
- *    의 invariant — defensive `null` 반환).
+ *    의 invariant — defensive `null` 반환). 호출자 ([InkInputLayer]) 가 별도 [Log.w] + cancelLiveStroke
+ *    처리 (기존 본문 정합 보존).
  *
  * @param document 현재 [Document].
  * @param cursor 현재 [Cursor].
@@ -303,6 +318,18 @@ private fun resolveTargetPageId(
     }
 
     // 2. UDQ_ITER4-6 = A fallback — 첫 PermanentPage.
+    //   Iteration 5 Stage 5 — D_ITER5-3 = A silent failure 로깅 보강. fallback 진입은 v0.x 의
+    //   invariant 위반 (cursor.pageId 동기화 실패) 의 신호 — Log.w (Release 빌드에서도 노출,
+    //   BuildConfig.DEBUG 가드 미적용) 로 진단성 정합 보장.
     val firstPermanent = document.pages.firstOrNull { it is PermanentPage }
-    return firstPermanent?.id
+    if (firstPermanent != null) {
+        Log.w(
+            TAG,
+            "endLiveStroke fallback to first PermanentPage (cursor.pageId=${cursor.pageId.raw} " +
+                "not found in document.pages — UDQ_ITER4-6=A fallback). " +
+                "fallbackPageId=${firstPermanent.id.raw}"
+        )
+        return firstPermanent.id
+    }
+    return null
 }

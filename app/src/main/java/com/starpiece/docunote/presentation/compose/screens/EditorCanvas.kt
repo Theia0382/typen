@@ -35,6 +35,7 @@ import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.InkInputLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.TapToMoveCursorLayer
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.PageViewport
@@ -155,7 +156,7 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  * | InputMode | 본문 | 영역 |
  * |-----------|------|------|
  * | [InputMode.TextInput] | [TapToMoveCursorLayer] (tap → MoveCursor dispatch) + [CursorLayer] (caret 표시) | **Iteration 5 Stage 3 — D_ITER5-7 = A + UDQ_ITER5-2 = A + UDQ_ITER5-3 = A** |
- * | [InputMode.HandwritingInput] | [InkInputLayer] (pointer event → AddOverlay dispatch) | Iteration 4 Stage 3 |
+ * | [InputMode.HandwritingInput] | [InkInputLayer] (pointer event → AddOverlay dispatch) + [InkPreviewLayer] (liveStrokePoints → drawLine 시각화) | **Iteration 4 Stage 3 + Iteration 5 Stage 5 (D_ITER5-3 = A + UDQ_ITER5-6 = A)** |
  * | [InputMode.ShapeDrawing] | placeholder (ShapeLayer 결선) | Iteration 6 영역 |
  *
  * # Iteration 5 Stage 3 — TextInput branch 본문 결선 (D_ITER5-7 = A)
@@ -235,6 +236,7 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  * @see InputMode
  * @see HandwritingViewModel
  * @see InkInputLayer
+ * @see InkPreviewLayer
  */
 @Composable
 fun EditorCanvas(
@@ -441,6 +443,14 @@ fun EditorCanvas(
                 //   editorViewModel) 가 모두 non-null 인 경우에만 InkInputLayer 진입 — 본
                 //   defensive guard 는 EditorScreen 외 호출자 (e.g., Preview / 테스트) 가
                 //   default null 인자로 EditorCanvas 를 호출하는 경우의 안전성 정합.
+                //
+                // DOCUNOTE-158 Iteration 5 Stage 5 — InkPreviewLayer 신규 결선 (D_ITER5-3 = A +
+                //   UDQ_ITER5-6 = A SRP 분리). InkInputLayer 와 sibling 으로 placement 되어
+                //   HandwritingViewModel.liveStrokePoints StateFlow 를 collect → drawLine 시각화.
+                //   Z-order — InkPreviewLayer 가 InkInputLayer 다음 (위 overlay) — preview 는
+                //   pointer event 추적의 결과를 매 frame 시각화하므로 사용자 시각 정합 보장.
+                //   (InkInputLayer 의 awaitEachGesture 는 pointer event 만 추적, 시각 0 → 둘의
+                //   Z-order 는 pointer event consume 무관, KISS 정합.)
                 if (handwritingViewModel != null && cursor != null && editorViewModel != null) {
                     InkInputLayer(
                         document = document,
@@ -448,6 +458,13 @@ fun EditorCanvas(
                         handwritingViewModel = handwritingViewModel,
                         editorViewModel = editorViewModel,
                         viewportManager = viewportManager,
+                        dpi = dpi,
+                        modifier = Modifier
+                    )
+                    InkPreviewLayer(
+                        handwritingViewModel = handwritingViewModel,
+                        pageViewports = viewportPages,
+                        targetPageId = cursor.pageId,
                         dpi = dpi,
                         modifier = Modifier
                     )
