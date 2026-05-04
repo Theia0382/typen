@@ -138,7 +138,7 @@ class RenderingPipelineImplTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         // pageLocalClip = null → mediaContext.copy(clipBounds = null) 적용 → 원본 mediaContext 와 동등.
         val viewportPages = listOf(
-            PageViewport(page = document.pages[1], pageLocalClip = null)
+            PageViewport(page = document.pages[1], pageLocalClip = null, pageTopContentPx = 0f)
         )
 
         pipeline.renderViewport(canvas, document, viewportPages, mediaContext)
@@ -165,8 +165,8 @@ class RenderingPipelineImplTest : BaseTest() {
         val mediaContext = makeMediaContext()
         val canvas = mockk<Canvas>(relaxed = true)
         val viewportPages = listOf(
-            PageViewport(page = document.pages[1], pageLocalClip = null),
-            PageViewport(page = document.pages[0], pageLocalClip = null)
+            PageViewport(page = document.pages[1], pageLocalClip = null, pageTopContentPx = 0f),
+            PageViewport(page = document.pages[0], pageLocalClip = null, pageTopContentPx = 1872f)
         )  // 역순 가시
 
         pipeline.renderViewport(canvas, document, viewportPages, mediaContext)
@@ -198,7 +198,7 @@ class RenderingPipelineImplTest : BaseTest() {
             bottom = 2_000_000
         )
         val viewportPages = listOf(
-            PageViewport(page = document.pages[0], pageLocalClip = pageLocalClip)
+            PageViewport(page = document.pages[0], pageLocalClip = pageLocalClip, pageTopContentPx = 0f)
         )
 
         pipeline.renderViewport(canvas, document, viewportPages, baseMediaContext)
@@ -269,6 +269,55 @@ class RenderingPipelineImplTest : BaseTest() {
         verify(exactly = 1) {
             pageRenderer.render(canvas, document, ephemeralPage, mediaContext)
         }
+    }
+
+    /**
+     * RPI-7: `renderViewport` 는 각 [PageViewport] 별로
+     * `canvas.save() / canvas.translate(0f, pageTopContentPx) / pageRenderer.render(...) /
+     * canvas.restore()` 의 순서를 결정론적으로 호출한다.
+     *
+     * # DOCUNOTE-158 Iteration 3 Stage 1 (D_ITER3-2 = A — Renderer spec v0.3, UT-3)
+     *
+     * R2 회귀 복구 검증 — multi-page vertical advance 의 SSoT 위임. page A 의 translate 가
+     * page B 에 누적되지 않도록 save / restore 격리 + 각 page 의 pageTopContentPx 가 그대로
+     * canvas.translate 인자로 전달됨을 봉인한다.
+     */
+    @Test
+    fun rpi7_renderViewport_invokesCanvasSaveTranslateRestore_perPage() {
+        val document = buildTwoPagePermanentDocument()
+        val mediaContext = makeMediaContext()
+        val canvas = mockk<Canvas>(relaxed = true)
+        val viewportPages = listOf(
+            PageViewport(
+                page = document.pages[0],
+                pageLocalClip = null,
+                pageTopContentPx = 0f
+            ),
+            PageViewport(
+                page = document.pages[1],
+                pageLocalClip = null,
+                pageTopContentPx = 1872f
+            )
+        )
+
+        pipeline.renderViewport(canvas, document, viewportPages, mediaContext)
+
+        // 각 page 별 save → translate → render → restore 의 순서 결정론.
+        // verifyOrder 는 호출 순서만 봉인 (호출 횟수는 verify 로 별도).
+        verifyOrder {
+            canvas.save()
+            canvas.translate(0f, 0f)
+            pageRenderer.render(canvas, document, document.pages[0], mediaContext)
+            canvas.restore()
+            canvas.save()
+            canvas.translate(0f, 1872f)
+            pageRenderer.render(canvas, document, document.pages[1], mediaContext)
+            canvas.restore()
+        }
+
+        // save / restore / translate 호출 횟수 = page 수 (2)
+        verify(exactly = 2) { canvas.save() }
+        verify(exactly = 2) { canvas.restore() }
     }
 
     // ==================== Test fixtures ====================

@@ -644,6 +644,117 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
+     * UT-1 (DOCUNOTE-158 Iteration 3 Stage 1 — D_ITER3-2 = A + UDQ_ITER3-1 = A) —
+     * `computeCumulativeContentHeightPx` 의 산출 정확성 봉인.
+     *
+     * 1 PermanentPage A4 문서의 cumulative content height 는 `A4.heightEmu (10,692,000) /
+     * EMU_PER_INCH (914,400) * dpi (160)` ≈ 1872 px. 본 헬퍼의 결과가 본 산출과 일치 (정수
+     * truncation 오차 ±1 px 허용) 함을 검증.
+     */
+    @Test
+    fun `computeCumulativeContentHeightPx returns A4 page height in pixels`() {
+        val document = buildSinglePagePortraitA4Document()
+        val expectedHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
+
+        val result = viewportManager.computeCumulativeContentHeightPx(
+            document = document,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        // pixel-to-EMU 환산 truncation 오차 ±1 px 허용
+        val diff = kotlin.math.abs(result - expectedHeightPx)
+        assertThat(diff).isLessThan(1f)
+    }
+
+    /**
+     * UT-1 보강 — 2 PermanentPage A4 cumulative 누적 검증.
+     *
+     * 2 page A4 cumulative 는 단일 page 의 2 배.
+     */
+    @Test
+    fun `computeCumulativeContentHeightPx accumulates over multiple pages`() {
+        val document = buildTwoPagePortraitA4Document()
+        val singlePageHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
+
+        val result = viewportManager.computeCumulativeContentHeightPx(
+            document = document,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        // 2 page 누적 = single page 의 2배 (오차 ±1 px 허용)
+        val diff = kotlin.math.abs(result - singlePageHeightPx * 2f)
+        assertThat(diff).isLessThan(1f)
+    }
+
+    /**
+     * UT-1 보강 — 빈 [Document.pages] 에 대해 0f 반환.
+     */
+    @Test
+    fun `computeCumulativeContentHeightPx returns zero for empty pages`() {
+        val emptyDocument = Document(
+            id = DocumentId.generate(),
+            pages = emptyList(),
+            metadata = null
+        )
+
+        val result = viewportManager.computeCumulativeContentHeightPx(
+            document = emptyDocument,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(result).isEqualTo(0f)
+    }
+
+    /**
+     * UT-2 (DOCUNOTE-158 Iteration 3 Stage 1 — D_ITER3-2 = A) — `getPageViewports` 의
+     * `pageTopContentPx` 필드 산출 정확성 봉인.
+     *
+     * 2 PermanentPage A4 Document 에서 viewport 가 두 page 모두에 걸친 케이스. 첫 page 의
+     * pageTopContentPx = 0f, 둘째 page 의 pageTopContentPx = 첫 page 의 height (≈ 1872 px) 임을
+     * 검증.
+     */
+    @Test
+    fun `getPageViewports populates pageTopContentPx as cumulative top`() {
+        val document = buildTwoPagePortraitA4Document()
+        val firstPageHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
+        val scrollOffsetY = firstPageHeightPx - 100f
+        val viewportSize = IntSize(width = 1000, height = 800)
+
+        val viewportPages = viewportManager.getPageViewports(
+            document = document,
+            scrollOffsetY = scrollOffsetY,
+            transformState = TransformState.IDENTITY,
+            viewportSize = viewportSize
+        )
+
+        assertThat(viewportPages).hasSize(2)
+        // 첫 page 의 pageTopContentPx = 0f (cumulative content space 의 origin)
+        assertThat(viewportPages[0].pageTopContentPx).isEqualTo(0f)
+        // 둘째 page 의 pageTopContentPx = 첫 page 의 height (오차 ±1 px 허용)
+        val secondPageTopDiff = kotlin.math.abs(viewportPages[1].pageTopContentPx - firstPageHeightPx)
+        assertThat(secondPageTopDiff).isLessThan(1f)
+    }
+
+    /**
+     * UT-2 보강 — 단일 page 의 pageTopContentPx = 0f 봉인 (cumulative origin 정합).
+     */
+    @Test
+    fun `getPageViewports single page has pageTopContentPx zero`() {
+        val document = buildSinglePagePortraitA4Document()
+        val viewportSize = IntSize(width = 1000, height = 800)
+
+        val viewportPages = viewportManager.getPageViewports(
+            document = document,
+            scrollOffsetY = 0f,
+            transformState = TransformState.IDENTITY,
+            viewportSize = viewportSize
+        )
+
+        assertThat(viewportPages).hasSize(1)
+        assertThat(viewportPages[0].pageTopContentPx).isEqualTo(0f)
+    }
+
+    /**
      * V2-7 = A — constrainTransform: pan boundary clamp 봉인 (Document 영역 안).
      *
      * 매우 큰 offset 입력이 Document 의 cumulative content height + viewport-aware padding 안

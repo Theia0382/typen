@@ -617,13 +617,79 @@ class ViewportManager {
                     bottom = localBottomEmu
                 )
 
-                result.add(PageViewport(page = page, pageLocalClip = pageLocalClip))
+                // DOCUNOTE-158 Iteration 3 Stage 1 (D_ITER3-2 = A) — pageTopContentPx 산출.
+                //   본 page 의 좌상단이 cumulative content space 안에서 차지하는 top Y. 본
+                //   필드는 [RenderingPipelineImpl.renderViewport] 의 page-by-page translate
+                //   (canvas.save / translate / restore) 의 SSoT 다. R2 회귀 복구 — multi-page
+                //   vertical advance 부재로 인한 첫 page 위에 둘째 page overdraw 방지.
+                result.add(
+                    PageViewport(
+                        page = page,
+                        pageLocalClip = pageLocalClip,
+                        pageTopContentPx = pageTop
+                    )
+                )
             }
 
             cumulativeTop = pageBottom
         }
 
         return result
+    }
+
+    /**
+     * Document 의 모든 [com.starpiece.docunote.domain.document.model.Page] 의 height 를 누적하여
+     * cumulative content space 의 content height 를 산출한다 (DOCUNOTE-158 Iteration 3 Stage 1
+     * — D_ITER3-2 = A + UDQ_ITER3-1 = A).
+     *
+     * # 책임 (R1 회귀 복구 — Canvas height 명시)
+     *
+     * Iteration 3 Stage 1 의 R1 회귀 (Canvas Spacer height 0 collapse) 복구의 핵심 SSoT 다.
+     * [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 Box 안 Canvas 가
+     * `.height(cumulativeContentHeightPx.toDp())` 로 본 산출 결과를 명시 — Box (viewport) 와
+     * Canvas (content) 의 size 가 분리되어, Modifier.verticalScroll 이 자식 (Canvas) content 가
+     * viewport 보다 큰 경우 자연스럽게 scroll 활성화한다.
+     *
+     * # 단위 / 좌표계
+     *
+     * 결과는 px ([Float], [dpi] 기준). EMU → px 환산은 [emuLongToPixel] 위임 — `getPageViewports`
+     * 본문 안 cumulative top 산출과 동일 누적 정책 (DRY / SSoT 정합).
+     *
+     * # zoom (transform.scale) 무관 — Modifier.graphicsLayer 가 후속 합성 담당 (UDQ_ITER3-3 = C)
+     *
+     * 본 메서드는 [TransformState] 의 scale 을 입력으로 받지 않는다. zoom 적용은 후속 합성에서
+     * `Modifier.graphicsLayer(scaleY = transformState.scale)` 가 담당 — 본 헬퍼 시그니처에는
+     * transformState 미포함 (Iteration 2 산출 정합).
+     *
+     * # 빈 [Document.pages] 처리
+     *
+     * `document.pages` 가 빈 list 일 경우 결과는 0f. 호출자 ([EditorCanvas]) 는 빈 document 케이스
+     * 에서도 본 헬퍼 호출 안전 (NPE / IllegalState 예외 0).
+     *
+     * # `getPageViewports` 와의 관계 (DRY / SSoT)
+     *
+     * `getPageViewports` 본문 안 cumulative top 산출과 본 헬퍼는 동일 누적 정책 (page 마다
+     * `pageHeightEmu` 누적). 두 메서드의 산출 결과는 정합 — `getPageViewports` 의 마지막 page
+     * 의 `pageBottom` 값과 본 헬퍼의 결과가 일치 (errors 0 정량 검증).
+     *
+     * @param document 누적 산출 대상 [com.starpiece.docunote.domain.document.model.Document].
+     *   `document.pages` 의 모든 [com.starpiece.docunote.domain.document.model.Page] 의 height
+     *   를 합산한다 (PermanentPage / EphemeralPage 모두 포함).
+     * @param dpi 매체 dpi (기본값 [dpi] = [CoordinateSystem.DEFAULT_DPI] = 160f). EMU → px 환산
+     *   의 단일 스칼라.
+     * @return cumulative content space 의 content height (px, [Float]). 빈 `document.pages` 케이스
+     *   는 0f.
+     *
+     * @see PageViewport.pageTopContentPx
+     * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas
+     */
+    fun computeCumulativeContentHeightPx(document: Document, dpi: Float): Float {
+        var accumulatedY = 0f
+        for (page in document.pages) {
+            val pageHeightEmu = page.pageSettings.pageSize.heightEmu
+            accumulatedY += emuLongToPixel(pageHeightEmu, dpi)
+        }
+        return accumulatedY
     }
 
     /**
