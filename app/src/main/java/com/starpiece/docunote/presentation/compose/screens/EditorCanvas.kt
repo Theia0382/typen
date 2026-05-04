@@ -18,7 +18,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -43,7 +45,8 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  * 영역 산출 + multi-touch only zoom/pan gesture 흡수 (1-finger 는 verticalScroll 위임) +
  * Box(viewport) / Canvas(content) 분리 + [InputMode] 별 Layer 분기 (DOCUNOTE-158 Iteration 4
  * Stage 2 — D_ITER4-3 = A + D_ITER4-5 = A + UDQ_ITER4-1 = A) + InkInputLayer 결선
- * (Stage 3 — UDQ_ITER4-2 = A + D_ITER4-4 = C + D_ITER4-6 = B).
+ * (Stage 3 — UDQ_ITER4-2 = A + D_ITER4-4 = C + D_ITER4-6 = B) + TransformState graphicsLayer
+ * 결선 (DOCUNOTE-158 Iteration 5 Stage 1 — D_ITER5-1 = A + UDQ_ITER5-1 = A).
  *
  * # 책임 (DOCUNOTE-158 Iteration 4 Stage 2 — D_ITER4-3 = A + D_ITER4-5 = A 갱신)
  *
@@ -77,8 +80,18 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  *    Layer Composable 의 instantiation 영역은 Stage 3 (HandwritingInput → InkInputLayer) /
  *    Iteration 6 (ShapeDrawing → ShapeLayer) 으로 위임된다 — 본 Stage 2 영역은 분기 placeholder
  *    + 후속 Stage / Iteration 안내 주석만 노출.
+ * 7. **TransformState graphicsLayer 결선** ([Modifier.graphicsLayer]) —
+ *    **D_ITER5-1 = A + UDQ_ITER5-1 = A 신설** (Iteration 5 Stage 1). 안 [Canvas] 의 modifier
+ *    chain 에 [androidx.compose.ui.graphics.graphicsLayer] 를 추가하여 [TransformState.scale] /
+ *    [TransformState.offsetX] / [TransformState.offsetY] 를 GPU layer 수준 visual transform 으로
+ *    합성한다. [RenderingPipeline.renderViewport] 의 시그니처 변경 0 — Compose graphicsLayer 가
+ *    transform 영역 전담 → renderViewport / renderPage 매체 무관 단일 진입점 정합 보존
+ *    (PDF Export / Thumbnail 호환성 보존). graphicsLayer 위치 = 안 Canvas (UDQ_ITER5-1 = A)
+ *    — Box (verticalScroll + pointerInput) 에는 미적용 (verticalScroll 가 unzoomed scroll path
+ *    자연 위임 + pointerInput 좌표 unzoomed input space 보존, R1 정합). translationX/Y 부호 =
+ *    `-offsetX / -offsetY` (R3 정합). transformOrigin = (0f, 0f) 좌상단.
  *
- * # Iteration 1 단순 path → Iteration 2 결선 → Iteration 3 회복 → Iteration 4 gesture 정합 → Stage 2 InputMode 분기
+ * # Iteration 1 단순 path → Iteration 2 결선 → Iteration 3 회복 → Iteration 4 gesture 정합 → Stage 2 InputMode 분기 → Iteration 5 graphicsLayer
  *
  * Iteration 1 의 단순 path (`document.pages.map { PageViewport(it, null, 0f) }`) 는 Iteration
  * 2 Stage 2 에서 [ViewportManager.getPageViewports] 호출로 격상되었다 (page-level culling +
@@ -88,6 +101,9 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  * 의 페이지 스크롤이 차단됨) 가 복구되었다 — `awaitEachGesture` 안 multi-touch only path.
  * Iteration 4 Stage 2 에서 [InputMode] 별 Layer Composable 분기 path 가 노출되었다 —
  * D_ITER4-3 = A 결선 + D_ITER4-5 = A 시그니처 격상 (inputMode + handwritingViewModel).
+ * Iteration 5 Stage 1 에서 안 Canvas 에 [Modifier.graphicsLayer] 가 결선되어 [TransformState]
+ * 의 zoom + pan 이 visual rendering path 에 GPU layer 수준 합성되었다 — D_ITER5-1 = A +
+ * UDQ_ITER5-1 = A. 회귀 G (TransformState 의 visual rendering 미반영) 가 복구되었다.
  *
  * v1 호환의 [ViewportManager.getVisibleParagraphs] 는 sibling 으로 보존된다 (V2-4 = A —
  * 폐기 0). 두 path 는 책임 분리 (Page 단위 vs Paragraph 단위) 로 공존한다.
@@ -305,10 +321,39 @@ fun EditorCanvas(
             }
             .verticalScroll(scrollState)
     ) {
+        // DOCUNOTE-158 Iteration 5 Stage 1 — TransformState graphicsLayer 결선 (D_ITER5-1=A +
+        //   UDQ_ITER5-1=A — 안 Canvas 적용). [TransformState.scale] / [TransformState.offsetX] /
+        //   [TransformState.offsetY] 가 [Modifier.graphicsLayer] 의 scaleX / scaleY / translationX /
+        //   translationY 인자로 결선되어 visual rendering 영역에서 zoom/pan 이 GPU layer 수준
+        //   합성된다. RenderingPipeline 시그니처 변경 0 (D_ITER5-1=A 정합 — Compose graphicsLayer
+        //   가 transform 흡수 → renderViewport / renderPage 매체 무관 단일 진입점 보존,
+        //   PDF Export / Thumbnail 호환성 보존).
+        //
+        //   - graphicsLayer 위치 = 안 Canvas (UDQ_ITER5-1=A) — Box (verticalScroll + pointerInput)
+        //     에는 미적용. verticalScroll 가 unzoomed scroll path 자연 위임 + pointerInput 좌표가
+        //     unzoomed input space 보존 (R1 정합). InkInputLayer / TapToMoveCursorLayer 의
+        //     contentPixelToPageLocalEMU 가 unzoomed 좌표 그대로 호출 가능.
+        //
+        //   - translationX/Y 부호 = `-offsetX / -offsetY` (R3 정합 — Planning §3.2.3).
+        //     [TransformState.pan] 이 사용자 손가락 이동 방향과 동일한 offset 누적 (drag right →
+        //     offsetX++) → graphicsLayer 의 translation 은 반대 방향으로 적용해야 사용자 손가락
+        //     따라 content 가 이동.
+        //
+        //   - transformOrigin = (0f, 0f) — 좌상단 origin. pinch 시 centroid 정합은
+        //     [ViewportManager.constrainTransform] 가 [TransformState.zoom] 의 pivot 산식으로
+        //     이미 산출 (Iteration 4 Stage 1 정합) → graphicsLayer 의 origin 은 단순 좌상단으로
+        //     고정해도 시각 정합 보장.
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(with(density) { cumulativeContentHeightPx.toDp() })
+                .graphicsLayer(
+                    scaleX = transformState.scale,
+                    scaleY = transformState.scale,
+                    translationX = -transformState.offsetX,
+                    translationY = -transformState.offsetY,
+                    transformOrigin = TransformOrigin(0f, 0f)
+                )
         ) {
             drawIntoCanvas { canvas ->
                 renderingPipeline.renderViewport(
