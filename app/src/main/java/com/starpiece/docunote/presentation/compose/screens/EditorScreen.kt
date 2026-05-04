@@ -61,6 +61,8 @@ import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
 import com.starpiece.docunote.presentation.compose.thumbnail.PageThumbnailPanel
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarRenderingState
+import com.starpiece.docunote.presentation.compose.util.computeImeTextDiff
+import com.starpiece.docunote.presentation.compose.util.toEditorCommands
 import com.starpiece.docunote.presentation.input.InputMode
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -584,8 +586,36 @@ fun EditorScreen(
             BasicTextField(
                 value = imeTextFieldValue,
                 onValueChange = { newValue ->
-                    // Stage 1 영역 — 단순 state 갱신만. Stage 2 영역에서 diff suffix-stripping +
-                    // EditorCommand.InsertText / DeleteBackward / DeleteForward 매핑 본문 작성.
+                    // ====================================================================
+                    // DOCUNOTE-158 Iteration 6 Stage 2 — diff 산출 + EditorCommand dispatch
+                    //
+                    // ## 결정 적용
+                    // - **D_ITER6-10 = A** — suffix-stripping diff 알고리즘으로 oldText /
+                    //   newText 비교 → InsertText / DeleteBackward / Replace 매핑.
+                    // - **D_ITER6-2 = A + D_ITER6-7 = A** — 한글 IME composing 자동 흡수
+                    //   (Compose framework 가 매 composing 시점마다 onValueChange 호출 →
+                    //   본 helper 가 단순 text diff 매핑).
+                    //
+                    // ## dispatch chain
+                    // 1. computeImeTextDiff(oldText, newText) → ImeTextDiff sealed 결과.
+                    // 2. ImeTextDiff.toEditorCommands() → List<EditorCommand> 매핑.
+                    // 3. forEach { editorViewModel.dispatch(cmd) } — 순차 dispatch.
+                    // 4. imeTextFieldValue = newValue — state 갱신 (composition 보존).
+                    //
+                    // ## 한글 IME composing 보존 (UDQ_ITER6-5 = A)
+                    // newValue 의 composition 이 non-null 인 상태에서도 imeTextFieldValue 를
+                    // newValue 로 그대로 갱신 — Compose framework 가 다음 composing 시점에
+                    // 동일 composition 위치 정합 보장. UDQ_ITER6-6 = A 의 reset (tap 시 비우기)
+                    // 은 Stage 3 영역 (TapToMoveCursorLayer onTapDispatched callback).
+                    //
+                    // ## NoChange 처리 (R4)
+                    // diff 가 NoChange 이면 toEditorCommands() == emptyList() — forEach 가
+                    // no-op 으로 동작. dispatch 0 정합.
+                    // ====================================================================
+                    val diff = computeImeTextDiff(imeTextFieldValue.text, newValue.text)
+                    diff.toEditorCommands().forEach { cmd ->
+                        editorViewModel.dispatch(cmd)
+                    }
                     imeTextFieldValue = newValue
                 },
                 modifier = Modifier
