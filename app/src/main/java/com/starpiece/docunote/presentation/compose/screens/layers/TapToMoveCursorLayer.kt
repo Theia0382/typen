@@ -19,7 +19,9 @@ private const val TAG = "TapToMoveCursorLayer"
 
 /**
  * Tap → cursor placement Layer Composable (DOCUNOTE-158 Iteration 5 Stage 3 — D_ITER5-7 = A +
- * UDQ_ITER5-2 = A + UDQ_ITER5-13 = A + UDQ_ITER5-20 = A).
+ * UDQ_ITER5-2 = A + UDQ_ITER5-13 = A + UDQ_ITER5-20 = A) +
+ * Iteration 6 Stage 3 — onTapDispatched callback (D_ITER6-1 = A' + UDQ_ITER6-4 = A +
+ * UDQ_ITER6-6 = A).
  *
  * # 책임 (Iteration 5 Stage 3 — tap → cursor placement chain)
  *
@@ -46,6 +48,19 @@ private const val TAG = "TapToMoveCursorLayer"
  *    영역 밖 — e.g., 마지막 page 이후 padding 영역) 케이스는 dispatch 0. 사용자 입력 유실 회피
  *    + 도메인 invariant 안전성 (LayoutEngine.hitTestText 의 default body null fallback —
  *    Stage 2 R1 정합 — 까지의 중복 호출 회피).
+ * 5. **onTapDispatched callback 호출** (Iteration 6 Stage 3 — D_ITER6-1 = A' + UDQ_ITER6-4 = A +
+ *    UDQ_ITER6-6 = A 정합) — [EditorCommand.MoveCursor] dispatch 직후 호출자가 주입한
+ *    [onTapDispatched] callback 을 호출한다. 호출자
+ *    ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 가 cascading,
+ *    [com.starpiece.docunote.presentation.compose.editor.EditorScreen] 이 closure 본문 작성)
+ *    가 본 callback 안에서 **invisible BasicTextField 의 imeFocusRequester.requestFocus() +
+ *    LocalSoftwareKeyboardController.show() + imeTextFieldValue reset (TextFieldValue("")**)
+ *    을 수행하여 IME 활성화 + buffer reset (Stage 2 산출 ImeTextDiff suffix-stripping 의 다음
+ *    onValueChange 가 oldText="" / newText="입력문자" 등으로 진입 → 정확한 diff 산출).
+ *
+ *    callback 위치 — [PageLocalHit] non-null 분기 안 dispatch 직후 (default `{}` — 호출자가
+ *    인자 생략 시 IME 활성화 0 / buffer reset 0). [PageLocalHit] null (빈 영역 tap) 케이스는
+ *    callback 호출 0 (UDQ_ITER5-13 = A 정합 — dispatch 와 동일 분기 흡수, IME 미활성화).
  *
  * # R1 정합 (1차 Planning §3.2.5) — pointerInput 좌표 unzoomed input space
  *
@@ -91,6 +106,13 @@ private const val TAG = "TapToMoveCursorLayer"
  * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `LocalDensity.current.density
  *   * 160f`). EditorCanvas 가 caller 로서 동일 dpi 를 cascading 한다 (RenderMediaContext.dpi 와
  *   SSoT 정합).
+ * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback (Iteration
+ *   6 Stage 3 — D_ITER6-1 = A' + UDQ_ITER6-4 = A + UDQ_ITER6-6 = A 정합). 호출자
+ *   ([com.starpiece.docunote.presentation.compose.editor.EditorScreen]) 가 closure 본문 안에서
+ *   invisible BasicTextField 의 imeFocusRequester.requestFocus() +
+ *   LocalSoftwareKeyboardController.show() + imeTextFieldValue reset (TextFieldValue("")) 을
+ *   수행한다. default `{}` — 호출자 (EditorCanvas) 가 인자 생략 시 IME 활성화 0 (defensive).
+ *   호출 시점 — [PageLocalHit] non-null 분기 안 dispatch 직후 (빈 영역 tap 의 경우 호출 0).
  * @param modifier Compose [Modifier] (호출자 EditorCanvas 가 [Modifier.fillMaxSize] 등으로 layout
  *   결정).
  *
@@ -106,6 +128,7 @@ fun TapToMoveCursorLayer(
     editorViewModel: EditorViewModel,
     viewportManager: ViewportManager,
     dpi: Float,
+    onTapDispatched: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Layout(
@@ -155,6 +178,19 @@ fun TapToMoveCursorLayer(
                                 "pageLocalEMU=(${hit.point.x}, ${hit.point.y})"
                         )
                     }
+
+                    // DOCUNOTE-158 Iteration 6 Stage 3 — onTapDispatched callback 호출
+                    //   (D_ITER6-1 = A' + UDQ_ITER6-4 = A + UDQ_ITER6-6 = A).
+                    //   호출자 (EditorScreen) 의 closure 본문이 invisible BasicTextField 의
+                    //   imeFocusRequester.requestFocus() + keyboardController?.show() +
+                    //   imeTextFieldValue reset (TextFieldValue("")) 을 수행 — IME 활성화 +
+                    //   Stage 2 산출 ImeTextDiff suffix-stripping 의 다음 onValueChange 가
+                    //   oldText="" / newText="입력문자" 등으로 진입 → 정확한 diff 산출.
+                    //
+                    //   호출 위치 — dispatch 직후 (PageLocalHit non-null 분기 안). 빈 영역 tap
+                    //   (PageLocalHit null) 은 위 early return 으로 본 callback 호출 0
+                    //   (UDQ_ITER5-13 = A 정합).
+                    onTapDispatched()
                 }
             }
     ) { _, constraints ->

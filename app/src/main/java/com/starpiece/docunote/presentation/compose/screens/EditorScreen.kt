@@ -91,6 +91,24 @@ private val InputModeSaver = Saver<InputMode, String>(
 /**
  * 메인 에디터 화면 컴포넌트.
  *
+ * # DOCUNOTE-158 Iteration 6 Stage 3 변경 (D_ITER6-1 = A' + D_ITER6-11 = B + UDQ_ITER6-4 = A +
+ * UDQ_ITER6-6 = A + UDQ_ITER6-12 = A)
+ *
+ * - **D_ITER6-1 = A' + UDQ_ITER6-4 = A — TapToMoveCursorLayer onTapDispatched 결선**:
+ *   EditorCanvas 호출 site 의 [onTapDispatched] callback 본문에서 invisible BasicTextField 의
+ *   imeFocusRequester.requestFocus() + LocalSoftwareKeyboardController.show() 호출 + Stage 2
+ *   산출 [imeTextFieldValue] reset (UDQ_ITER6-6 = A) 을 수행. tap → IME 활성화 path 의 단일
+ *   진입점 (R2 정합 — 외장 키보드용 focusRequester 와의 분리 보존, R1 정합 — Iteration 1~5 의
+ *   tap → MoveCursor dispatch 영역 변경 0).
+ *
+ * - **D_ITER6-11 = B + UDQ_ITER6-12 = A — onPreviewKeyEvent 보조 보존**:
+ *   외장 키보드 시점의 character key / 방향키 / Enter / Backspace / Delete 처리 본문을
+ *   Iteration 4 Stage 4 산출 (ASCII printable 영역) + 후속 결선 (방향키 / Enter / Backspace /
+ *   Delete 명시 처리) 그대로 보존. descendant-first preview 정합 — onPreviewKeyEvent 가 먼저
+ *   dispatch 받으므로 외장 키보드의 character / navigation 키는 invisible BasicTextField 의
+ *   InputConnection 도달 전 EditorCommand 직접 dispatch 로 흡수 (true return — descendant-first
+ *   consume). Modifier 단독 / 미 처리 키만 false return 으로 BasicTextField 위임.
+ *
  * # DOCUNOTE-158 Iteration 5 Stage 4 변경 (D_ITER5-2 + UDQ_ITER5-5)
  *
  * - **D_ITER5-2 = A — focus 자동 재요청**: Row root 의 `.onFocusChanged` 결선 신설 +
@@ -307,6 +325,20 @@ fun EditorScreen(
                         hasFocus = focusState.isFocused
                     }
                     .onPreviewKeyEvent { keyEvent ->
+                        // DOCUNOTE-158 Iteration 6 Stage 3 — onPreviewKeyEvent 보조 보존
+                        //   (D_ITER6-11 = B + UDQ_ITER6-12 = A 정합).
+                        //
+                        //   Stage 1 산출 invisible BasicTextField 가 IME path 를 흡수하는
+                        //   상황에서도, 외장 키보드 (블루투스 / 키보드 커버) 시점의 character /
+                        //   navigation 키는 본 path 가 descendant-first preview 정합으로 먼저
+                        //   dispatch 받는다. true return → consume → BasicTextField 의
+                        //   InputConnection 도달 0 (중복 dispatch 회피).
+                        //
+                        //   본 path 의 명시 분기 — 방향키 (DirectionLeft/Right/Up/Down) /
+                        //   Backspace / Delete / Enter (IME / NumPad) / ASCII printable.
+                        //   Modifier 단독 (Shift / Ctrl / Alt / Meta) / 비-ASCII / 미 처리 Key
+                        //   는 false return → BasicTextField 위임 (한글 IME composing / commit 등
+                        //   은 BasicTextField 의 onValueChange path 가 흡수 — Stage 2 산출).
                         if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
 
                         when (keyEvent.key) {
@@ -435,6 +467,48 @@ fun EditorScreen(
                     //   editorDependencies.layoutEngine 직접 cascading (DI 정합 — Stage 3 영역에서
                     //   별도 koinInject 미도입, EditorDependencies 의 동일 인스턴스 활용).
                     layoutEngine = editorDependencies.layoutEngine,
+                    // ====================================================================
+                    // DOCUNOTE-158 Iteration 6 Stage 3 — onTapDispatched callback 결선
+                    //   (D_ITER6-1 = A' + UDQ_ITER6-4 = A + UDQ_ITER6-6 = A).
+                    //
+                    // ## callback 본문
+                    // 1. **imeFocusRequester.requestFocus()** (D_ITER6-1 = A') — Stage 1
+                    //    산출 invisible BasicTextField 에 focus 부여 → Compose IME activation
+                    //    chain 진입 (BasicTextField 가 focus 시 InputConnection 생성).
+                    // 2. **keyboardController?.show()** (D_ITER6-1 = A') — soft keyboard
+                    //    표시 명시 호출 (focus 만으로는 일부 단말 / IME 에서 미표시되는 회귀
+                    //    회피). nullable safe-call (CompositionLocal 미제공 환경 안전성).
+                    // 3. **imeTextFieldValue = TextFieldValue("")** (UDQ_ITER6-6 = A) —
+                    //    buffer reset. tap → MoveCursor dispatch 즉시 시점 reset 정합. 다음
+                    //    onValueChange 가 oldText="" / newText="입력문자" 등으로 진입 →
+                    //    Stage 2 산출 ImeTextDiff suffix-stripping 의 정확한 diff 산출 보장
+                    //    (tap 전 buffer 잔존 영향 0).
+                    //
+                    // ## R2 정합 (Planning) — BasicTextField focus contention
+                    // 본 callback 안 imeFocusRequester.requestFocus() 호출은 외장 키보드용
+                    // focusRequester (Row 의 modifier 결선) 에서 invisible BasicTextField 의
+                    // imeFocusRequester 로 focus 를 명시 전이한다. 이는 R2 정합 — tap → focus
+                    // → IME show 의 단계적 전이 (외장 키보드 onPreviewKeyEvent 의 path 는
+                    // BasicTextField 가 focus 받기 전 descendant-first preview 로 이미 처리됨).
+                    //
+                    // ## R3 정합 (Planning) — imeTextFieldValue reset 의 buffer 영향
+                    // reset 시점은 tap → MoveCursor dispatch 즉시 (UDQ_ITER6-6 = A 정합).
+                    // 다음 onValueChange 가 oldText="" 로 시작 → diff 산출 정합 (Stage 2
+                    // 산출의 suffix-stripping 정확성 보장).
+                    // ====================================================================
+                    onTapDispatched = {
+                        imeFocusRequester.requestFocus()
+                        keyboardController?.show()
+                        imeTextFieldValue = TextFieldValue("")
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                "EditorScreen",
+                                "[DOCUNOTE-158 Iter6 Stage3] onTapDispatched: " +
+                                    "imeFocusRequester.requestFocus + keyboardController.show + " +
+                                    "imeTextFieldValue reset"
+                            )
+                        }
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()

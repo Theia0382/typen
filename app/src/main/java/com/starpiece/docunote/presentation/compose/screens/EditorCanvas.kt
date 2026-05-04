@@ -224,6 +224,13 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  *   (Stage 3 영역 본문 활용 — InkInputLayer 의 시그니처 인자, 본 Stage 3 영역에서 직접 dispatch
  *   호출 0). Stage 4+ 의 cursor StateFlow 직접 구독 / 추가 dispatch 진입점 자리. nullable +
  *   default null — handwritingViewModel 와 동일 정책.
+ * @param onTapDispatched [TapToMoveCursorLayer] 의 onTapDispatched callback cascading 인자
+ *   (Iteration 6 Stage 3 — D_ITER6-1 = A' + UDQ_ITER6-4 = A + UDQ_ITER6-6 = A 정합).
+ *   호출자 (EditorScreen) 가 closure 본문 안에서 invisible BasicTextField 의 imeFocusRequester
+ *   requestFocus + LocalSoftwareKeyboardController.show + imeTextFieldValue reset
+ *   (TextFieldValue("")) 을 수행한다. default `{}` — 호출자가 인자 생략 시 IME 활성화 0
+ *   (defensive guard). EditorCanvas 는 본 callback 을 [TapToMoveCursorLayer.onTapDispatched]
+ *   인자로 그대로 cascading.
  * @param modifier Compose [Modifier] (호출자가 [androidx.compose.foundation.layout.RowScope.weight]
  *   / [androidx.compose.foundation.layout.fillMaxHeight] 등으로 layout 결정).
  *
@@ -248,6 +255,7 @@ fun EditorCanvas(
     cursor: Cursor? = null,
     editorViewModel: EditorViewModel? = null,
     layoutEngine: LayoutEngine? = null,
+    onTapDispatched: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // DPI SSoT — Editor 매체는 Compose LocalDensity 기반 (UDQ-3 = B + UDQ_ITER3-1 = A 정합).
@@ -432,11 +440,19 @@ fun EditorCanvas(
                     // Layer 1 — TapToMoveCursorLayer (UDQ_ITER5-2 = A 신규 작성).
                     //   1-finger tap → ViewportManager.contentPixelToPageLocalEMU →
                     //   EditorCommand.MoveCursor(CursorTarget.Coordinate) dispatch.
+                    //
+                    //   DOCUNOTE-158 Iteration 6 Stage 3 — onTapDispatched callback cascading
+                    //   (D_ITER6-1 = A' + UDQ_ITER6-4 = A + UDQ_ITER6-6 = A 정합). 호출자
+                    //   (EditorScreen) 의 closure 본문이 invisible BasicTextField 의
+                    //   imeFocusRequester.requestFocus + keyboardController?.show +
+                    //   imeTextFieldValue reset 을 수행한다. EditorCanvas 는 단순 cascading
+                    //   (closure 본문 작성 0 — Presentation Layer 책임 분리 정합).
                     TapToMoveCursorLayer(
                         document = document,
                         editorViewModel = editorViewModel,
                         viewportManager = viewportManager,
                         dpi = dpi,
+                        onTapDispatched = onTapDispatched,
                         modifier = layerHeightModifier
                     )
                     // Layer 2 — CursorLayer (UDQ_ITER5-3 = A rewrite, placeholder 21 줄 → 본문).
