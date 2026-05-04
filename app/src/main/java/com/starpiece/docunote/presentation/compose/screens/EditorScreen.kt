@@ -2,11 +2,14 @@ package com.starpiece.docunote.presentation.compose.editor
 
 import android.util.Log
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -20,6 +23,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -29,6 +33,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
@@ -224,271 +230,368 @@ fun EditorScreen(
         }
     }
 
+    // ================================================================================
+    // DOCUNOTE-158 Iteration 6 Stage 1 — IME 결선 state hoist
+    //
+    // ## 결정 적용
+    // - **D_ITER6-1 = A'** — invisible BasicTextField + focusRequester +
+    //   LocalSoftwareKeyboardController.show() path 의 결선 state 를 EditorScreen 에 hoist.
+    // - **D_ITER6-12 = A** — invisible BasicTextField 의 size/alpha (Modifier.size(1.dp).alpha(0f))
+    //   를 본 결선의 BasicTextField 본문에 적용 (하단 Box wrapper 안 BasicTextField 본문 참조).
+    // - **D_ITER6-13 = A** — TextFieldValue 를 EditorScreen 안에 hoist (별도 ViewModel 미신설).
+    // - **UDQ_ITER6-1 = A** — BasicTextField 의 위치는 EditorScreen 의 Box wrapper 안 (Row 와
+    //   BasicTextField 가 sibling — Scaffold content lambda 안 Box).
+    // - **UDQ_ITER6-2 = B** — TextFieldValue holder 는 rememberSaveable + TextFieldValue.Saver
+    //   로 process death 회복 정합 (Saver 는 Compose 표준 제공 saver — `TextFieldValue.Saver`).
+    //
+    // ## focusRequester 의 분리 (R2 — Planning)
+    // - 상단의 `focusRequester` (Iteration 4 Stage 4 — 외장 키보드 onPreviewKeyEvent 용) 는
+    //   Row 의 modifier 에 결선되어 보존.
+    // - 본 `imeFocusRequester` 는 **별도** FocusRequester 로 invisible BasicTextField 전용 —
+    //   Stage 3 영역에서 TapToMoveCursorLayer 의 onTapDispatched 가 본 imeFocusRequester +
+    //   keyboardController 를 호출하여 IME 를 활성화시킬 예정.
+    //
+    // ## onValueChange — Stage 1 영역 한정
+    // 본 Stage 1 의 onValueChange 는 단순 state 갱신 (`imeTextFieldValue = newValue`) 만 수행.
+    // diff suffix-stripping → EditorCommand 매핑 본문은 Stage 2 영역.
+    //
+    // ## R3 — Compose IME 활성화 정합
+    // BasicTextField 의 size 1.dp + alpha 0f 가 IME 활성화에 충분한 measurable bounds 를 제공
+    // 하는지의 runtime 검증은 사용자 manual 영역 (Iteration 6 Stage 7 — Verification 영역).
+    // ================================================================================
+
+    // IME TextFieldValue holder — D_ITER6-13 = A + UDQ_ITER6-2 = B
+    var imeTextFieldValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(""))
+    }
+
+    // IME focusRequester — D_ITER6-1 = A' (외장 키보드용 focusRequester 와 분리 — R2)
+    val imeFocusRequester = remember { FocusRequester() }
+
+    // IME keyboard controller — D_ITER6-1 = A'.
+    //   Stage 1 영역에서는 변수 보존 (Stage 3 의 TapToMoveCursorLayer onTapDispatched callback
+    //   에서 keyboardController?.show() 호출 cascading 예정).
+    val keyboardController = LocalSoftwareKeyboardController.current
+
     // R4 — Scaffold 안 SnackbarHost (UDQ_ITER3-5 = A)
     Scaffold(
         modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { paddingValues ->
-        // 3단 레이아웃
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .focusRequester(focusRequester)
-                .focusable()
-                // DOCUNOTE-158 Iteration 5 Stage 4 — focus 자동 재요청 결선 (D_ITER5-2 = A).
-                //   focusState.isFocused → hasFocus state 갱신 → 상단 LaunchedEffect(hasFocus)
-                //   가 자동 재요청 path 를 트리거. UDQ_ITER5-5 = A — boolean key 정합.
-                .onFocusChanged { focusState ->
-                    hasFocus = focusState.isFocused
-                }
-                .onPreviewKeyEvent { keyEvent ->
-                    if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+        // ============================================================================
+        // DOCUNOTE-158 Iteration 6 Stage 1 — Box wrapper (UDQ_ITER6-1 = A)
+        //
+        // 본 Box 는 Iteration 6 Stage 1 에서 신설된 wrapper 로, 기존 3단 Row 와 invisible
+        // BasicTextField 를 sibling 으로 보유. 기존 Row 의 modifier chain (`fillMaxSize +
+        // padding(paddingValues) + focusRequester(focusRequester) + focusable() +
+        // onFocusChanged + onPreviewKeyEvent`) 은 Iteration 1~5 산출 보존 정합으로 변경 0.
+        //
+        // BasicTextField 는 Modifier.size(1.dp).alpha(0f) (D_ITER6-12 = A) 로 화면 비표시 +
+        // 1 dp 의 measurable bounds 를 확보 (Compose IME 활성화 정합) — Box 의 좌상단 (default
+        // alignment) 에 배치되며, Row 의 가시 영역을 가리지 않음.
+        // ============================================================================
+        Box(modifier = Modifier.fillMaxSize()) {
+            // 3단 레이아웃 (Iteration 1~5 산출 보존 — Row 의 modifier chain 변경 0)
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+                    .focusRequester(focusRequester)
+                    .focusable()
+                    // DOCUNOTE-158 Iteration 5 Stage 4 — focus 자동 재요청 결선 (D_ITER5-2 = A).
+                    //   focusState.isFocused → hasFocus state 갱신 → 상단 LaunchedEffect(hasFocus)
+                    //   가 자동 재요청 path 를 트리거. UDQ_ITER5-5 = A — boolean key 정합.
+                    .onFocusChanged { focusState ->
+                        hasFocus = focusState.isFocused
+                    }
+                    .onPreviewKeyEvent { keyEvent ->
+                        if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
 
-                    when (keyEvent.key) {
-                        Key.DirectionLeft -> {
-                            editorViewModel.dispatch(
-                                EditorCommand.MoveCursor(
-                                    CursorTarget.Direction(
-                                        MoveDirection.Left,
-                                        MoveGranularity.Character
-                                    )
-                                )
-                            )
-                            true
-                        }
-                        Key.DirectionRight -> {
-                            editorViewModel.dispatch(
-                                EditorCommand.MoveCursor(
-                                    CursorTarget.Direction(
-                                        MoveDirection.Right,
-                                        MoveGranularity.Character
-                                    )
-                                )
-                            )
-                            true
-                        }
-                        Key.DirectionUp -> {
-                            editorViewModel.dispatch(
-                                EditorCommand.MoveCursor(
-                                    CursorTarget.Direction(
-                                        MoveDirection.Up,
-                                        MoveGranularity.Line
-                                    )
-                                )
-                            )
-                            true
-                        }
-                        Key.DirectionDown -> {
-                            editorViewModel.dispatch(
-                                EditorCommand.MoveCursor(
-                                    CursorTarget.Direction(
-                                        MoveDirection.Down,
-                                        MoveGranularity.Line
-                                    )
-                                )
-                            )
-                            true
-                        }
-                        Key.Backspace -> {
-                            editorViewModel.dispatch(EditorCommand.DeleteBackward)
-                            true
-                        }
-                        Key.Delete -> {
-                            editorViewModel.dispatch(EditorCommand.DeleteForward)
-                            true
-                        }
-                        Key.Enter, Key.NumPadEnter -> {
-                            editorViewModel.dispatch(EditorCommand.InsertParagraphBreak)
-                            true
-                        }
-                        // DOCUNOTE-158 Iteration 4 Stage 4 — ASCII printable character key
-                        //   (UDQ_ITER4-5 = A — codePoint 0x20 ~ 0x7E 한정).
-                        //
-                        //   본 분기는 명시 navigation / control Key (방향키 / Backspace / Delete /
-                        //   Enter) 다음에 배치된 fallback path 다 — 명시 Key 가 매칭되지 않은
-                        //   character key 만 본 분기에 도달한다. Modifier 단독 입력 (Shift / Ctrl
-                        //   / Alt / Meta) 은 utf16CodePoint == 0 → isAsciiPrintable false → 분기 0
-                        //   (R2 정합).
-                        //
-                        //   한글 IME composing / commit 영역은 Iteration 5 영역 (D_ITER4-2 =
-                        //   D + C 보강) — 본 path 는 ASCII printable 만 처리하며 한글 IME 의
-                        //   InputConnection / commitText path 는 별도 BasicTextField 또는 자체
-                        //   InputConnection 결선 (Iteration 5 Stage 영역) 에서 다룬다.
-                        else -> {
-                            if (isAsciiPrintable(keyEvent.utf16CodePoint)) {
-                                val char = keyEvent.utf16CodePoint.toChar()
+                        when (keyEvent.key) {
+                            Key.DirectionLeft -> {
                                 editorViewModel.dispatch(
-                                    EditorCommand.InsertText(char.toString())
+                                    EditorCommand.MoveCursor(
+                                        CursorTarget.Direction(
+                                            MoveDirection.Left,
+                                            MoveGranularity.Character
+                                        )
+                                    )
                                 )
                                 true
-                            } else {
-                                false
+                            }
+                            Key.DirectionRight -> {
+                                editorViewModel.dispatch(
+                                    EditorCommand.MoveCursor(
+                                        CursorTarget.Direction(
+                                            MoveDirection.Right,
+                                            MoveGranularity.Character
+                                        )
+                                    )
+                                )
+                                true
+                            }
+                            Key.DirectionUp -> {
+                                editorViewModel.dispatch(
+                                    EditorCommand.MoveCursor(
+                                        CursorTarget.Direction(
+                                            MoveDirection.Up,
+                                            MoveGranularity.Line
+                                        )
+                                    )
+                                )
+                                true
+                            }
+                            Key.DirectionDown -> {
+                                editorViewModel.dispatch(
+                                    EditorCommand.MoveCursor(
+                                        CursorTarget.Direction(
+                                            MoveDirection.Down,
+                                            MoveGranularity.Line
+                                        )
+                                    )
+                                )
+                                true
+                            }
+                            Key.Backspace -> {
+                                editorViewModel.dispatch(EditorCommand.DeleteBackward)
+                                true
+                            }
+                            Key.Delete -> {
+                                editorViewModel.dispatch(EditorCommand.DeleteForward)
+                                true
+                            }
+                            Key.Enter, Key.NumPadEnter -> {
+                                editorViewModel.dispatch(EditorCommand.InsertParagraphBreak)
+                                true
+                            }
+                            // DOCUNOTE-158 Iteration 4 Stage 4 — ASCII printable character key
+                            //   (UDQ_ITER4-5 = A — codePoint 0x20 ~ 0x7E 한정).
+                            //
+                            //   본 분기는 명시 navigation / control Key (방향키 / Backspace / Delete /
+                            //   Enter) 다음에 배치된 fallback path 다 — 명시 Key 가 매칭되지 않은
+                            //   character key 만 본 분기에 도달한다. Modifier 단독 입력 (Shift / Ctrl
+                            //   / Alt / Meta) 은 utf16CodePoint == 0 → isAsciiPrintable false → 분기 0
+                            //   (R2 정합).
+                            //
+                            //   한글 IME composing / commit 영역은 Iteration 5 영역 (D_ITER4-2 =
+                            //   D + C 보강) — 본 path 는 ASCII printable 만 처리하며 한글 IME 의
+                            //   InputConnection / commitText path 는 별도 BasicTextField 또는 자체
+                            //   InputConnection 결선 (Iteration 5 Stage 영역) 에서 다룬다.
+                            else -> {
+                                if (isAsciiPrintable(keyEvent.utf16CodePoint)) {
+                                    val char = keyEvent.utf16CodePoint.toChar()
+                                    editorViewModel.dispatch(
+                                        EditorCommand.InsertText(char.toString())
+                                    )
+                                    true
+                                } else {
+                                    false
+                                }
                             }
                         }
                     }
-                }
-        ) {
-            // 좌측: 페이지 썸네일 패널 (Stage 1 한정 — navigateToPage 결선은 Iteration 4+ 영역)
-            PageThumbnailPanel(
-                modifier = Modifier
-                    .width(120.dp)
-                    .fillMaxHeight(),
-                documentState = remember(document, documentVersion) {
-                    com.starpiece.docunote.application.viewstate.DocumentViewState(
-                        currentPage = 1,
-                        totalPages = document.pages.size.coerceAtLeast(1)
-                    )
-                },
-                onPageSelected = { _ ->
-                    if (BuildConfig.DEBUG) {
-                        Log.d(
-                            "EditorScreen",
-                            "[DOCUNOTE-158 Stage 1] navigateToPage: Iteration 4+ 영역"
+            ) {
+                // 좌측: 페이지 썸네일 패널 (Stage 1 한정 — navigateToPage 결선은 Iteration 4+ 영역)
+                PageThumbnailPanel(
+                    modifier = Modifier
+                        .width(120.dp)
+                        .fillMaxHeight(),
+                    documentState = remember(document, documentVersion) {
+                        com.starpiece.docunote.application.viewstate.DocumentViewState(
+                            currentPage = 1,
+                            totalPages = document.pages.size.coerceAtLeast(1)
                         )
-                    }
-                }
-            )
-
-            // 중앙: EditorCanvas — Iteration 3 Stage 1 (PageViewport + ViewportManager 결선) +
-            //   Iteration 4 Stage 2 (D_ITER4-3 = A + D_ITER4-5 = A — inputMode + handwritingViewModel
-            //   시그니처 격상) + Iteration 4 Stage 3 (UDQ_ITER4-2 = A — HandwritingViewModel 명시
-            //   인자 결선). UDQ_ITER4-1 = A 정합 — 직접 인자 전달 (EditorDependencies 미통합).
-            //
-            //   Stage 3 영역: handwritingViewModel 인자 명시 결선 — koinViewModel 으로 주입된
-            //                 인스턴스가 EditorCanvas 의 HandwritingInput branch 안 InkInputLayer
-            //                 호출에 cascading 됨 (Stage 3 의 InkInputLayer 본문 결선).
-            EditorCanvas(
-                document = document,
-                inputMode = inputMode,
-                renderingPipeline = editorDependencies.renderingPipeline,
-                viewportManager = editorDependencies.viewportManager,
-                handwritingViewModel = handwritingViewModel,
-                cursor = cursor,
-                editorViewModel = editorViewModel,
-                // DOCUNOTE-158 Iteration 5 Stage 3 — TextInput branch 의 CursorLayer 가
-                //   LayoutEngine.resolveCaretPosition 호출 (D_ITER5-7 = A + UDQ_ITER5-3 = A 정합).
-                //   editorDependencies.layoutEngine 직접 cascading (DI 정합 — Stage 3 영역에서
-                //   별도 koinInject 미도입, EditorDependencies 의 동일 인스턴스 활용).
-                layoutEngine = editorDependencies.layoutEngine,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-
-            // 우측: 툴바 패널 (R3 + D_ITER3-3 결선)
-            ToolbarPanel(
-                modifier = Modifier
-                    .width(240.dp)
-                    .fillMaxHeight(),
-                formattingState = formattingState,
-                renderingState = renderingState,
-                currentInputMode = inputMode,
-                currentPenConfig = com.starpiece.docunote.domain.handwriting.model.PenConfig.default(),
-
-                // R3 — 텍스트 서식 4 callback dispatch 결선 (D_ITER3-4 = A)
-                onFormatChanged = { simpleTextFormat ->
-                    editorViewModel.dispatch(
-                        EditorCommand.ApplyTextFormat(simpleTextFormat.toTextFormatPatch())
-                    )
-                },
-                onFontSizeChanged = { fontSizePt ->
-                    // SimpleTextFormat.fontSize 는 pt 단위 (FontSizePresets) — TextFormatPatch.fontSize
-                    // 는 half-points (Editor v0.5 spec §4.4 정합) — FontSizePresets.toHalfPoints
-                    // 로 변환.
-                    editorViewModel.dispatch(
-                        EditorCommand.ApplyTextFormat(
-                            TextFormatPatch(fontSize = FontSizePresets.toHalfPoints(fontSizePt))
-                        )
-                    )
-                },
-                onAlignmentChanged = { textAlignment ->
-                    editorViewModel.dispatch(
-                        EditorCommand.ApplyParagraphFormat(
-                            ParagraphFormatPatch(alignment = textAlignment)
-                        )
-                    )
-                },
-                onColorSelected = { argbColor ->
-                    editorViewModel.dispatch(
-                        EditorCommand.ApplyTextFormat(TextFormatPatch(color = argbColor))
-                    )
-                },
-
-                // 입력 모드 (Stage 1 산출 보존)
-                onInputModeChanged = { mode ->
-                    if (BuildConfig.DEBUG) {
-                        Log.d(
-                            "EditorScreen",
-                            "InputMode changed: ${inputMode.displayName()} -> ${mode.displayName()}"
-                        )
-                    }
-                    inputMode = mode
-                },
-
-                // D_ITER3-4 = A — 손글씨 / 도형 / 이미지 4 callback Iteration 4+ 영역 (TODO 보존)
-                onPenConfigChanged = {
-                    // Iteration 4+ 영역 — InputManager / HandwritingViewModel 결선
-                    if (BuildConfig.DEBUG) {
-                        Log.d("EditorScreen", "[DOCUNOTE-158 Iter4+] onPenConfigChanged")
-                    }
-                },
-                onShapeTypeChanged = {
-                    // Iteration 4+ 영역 — ShapeViewModel 결선
-                    if (BuildConfig.DEBUG) {
-                        Log.d("EditorScreen", "[DOCUNOTE-158 Iter4+] onShapeTypeChanged")
-                    }
-                },
-                onShapeStyleChanged = {
-                    // Iteration 4+ 영역 — ShapeViewModel 결선
-                    if (BuildConfig.DEBUG) {
-                        Log.d("EditorScreen", "[DOCUNOTE-158 Iter4+] onShapeStyleChanged")
-                    }
-                },
-                onImageInsertRequested = {
-                    // Iteration 4+ 영역 — SAF launcher / ImageViewModel 결선
-                    if (BuildConfig.DEBUG) {
-                        Log.d("EditorScreen", "[DOCUNOTE-158 Iter4+] onImageInsertRequested")
-                    }
-                },
-
-                // 페이지 나누기 (Stage 1 산출 보존)
-                onPageBreakInsertRequested = {
-                    editorViewModel.splitPageAtCursor()
-                    if (BuildConfig.DEBUG) {
-                        Log.d("EditorScreen", "[DOCUNOTE-158] splitPageAtCursor dispatched")
-                    }
-                },
-
-                // D_ITER3-3 = A — PageSettings 변경 dispatch 결선 (UDQ_ITER3-4 = B —
-                // PermanentPage 만 허용. 첫 PermanentPage 적용 영역 — cursor.pageId 기반은 Iteration 4+).
-                currentPageSettings = remember(document) {
-                    document.firstPermanentPageSettings()
-                },
-                onPageSettingsChanged = { newPageSettings ->
-                    val targetPageId = document.pages
-                        .firstOrNull { it is PermanentPage }
-                        ?.id
-                    if (targetPageId != null) {
-                        editorViewModel.dispatch(
-                            EditorCommand.ApplyPageSettings(
-                                pageId = targetPageId,
-                                pageSettings = newPageSettings
-                            )
-                        )
+                    },
+                    onPageSelected = { _ ->
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 "EditorScreen",
-                                "[DOCUNOTE-158] ApplyPageSettings dispatched (pageId=${targetPageId.raw})"
+                                "[DOCUNOTE-158 Stage 1] navigateToPage: Iteration 4+ 영역"
                             )
                         }
-                    } else if (BuildConfig.DEBUG) {
-                        Log.w(
-                            "EditorScreen",
-                            "[DOCUNOTE-158] onPageSettingsChanged skipped: no PermanentPage in Document"
-                        )
                     }
-                }
+                )
+
+                // 중앙: EditorCanvas — Iteration 3 Stage 1 (PageViewport + ViewportManager 결선) +
+                //   Iteration 4 Stage 2 (D_ITER4-3 = A + D_ITER4-5 = A — inputMode + handwritingViewModel
+                //   시그니처 격상) + Iteration 4 Stage 3 (UDQ_ITER4-2 = A — HandwritingViewModel 명시
+                //   인자 결선). UDQ_ITER4-1 = A 정합 — 직접 인자 전달 (EditorDependencies 미통합).
+                //
+                //   Stage 3 영역: handwritingViewModel 인자 명시 결선 — koinViewModel 으로 주입된
+                //                 인스턴스가 EditorCanvas 의 HandwritingInput branch 안 InkInputLayer
+                //                 호출에 cascading 됨 (Stage 3 의 InkInputLayer 본문 결선).
+                EditorCanvas(
+                    document = document,
+                    inputMode = inputMode,
+                    renderingPipeline = editorDependencies.renderingPipeline,
+                    viewportManager = editorDependencies.viewportManager,
+                    handwritingViewModel = handwritingViewModel,
+                    cursor = cursor,
+                    editorViewModel = editorViewModel,
+                    // DOCUNOTE-158 Iteration 5 Stage 3 — TextInput branch 의 CursorLayer 가
+                    //   LayoutEngine.resolveCaretPosition 호출 (D_ITER5-7 = A + UDQ_ITER5-3 = A 정합).
+                    //   editorDependencies.layoutEngine 직접 cascading (DI 정합 — Stage 3 영역에서
+                    //   별도 koinInject 미도입, EditorDependencies 의 동일 인스턴스 활용).
+                    layoutEngine = editorDependencies.layoutEngine,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+
+                // 우측: 툴바 패널 (R3 + D_ITER3-3 결선)
+                ToolbarPanel(
+                    modifier = Modifier
+                        .width(240.dp)
+                        .fillMaxHeight(),
+                    formattingState = formattingState,
+                    renderingState = renderingState,
+                    currentInputMode = inputMode,
+                    currentPenConfig = com.starpiece.docunote.domain.handwriting.model.PenConfig.default(),
+
+                    // R3 — 텍스트 서식 4 callback dispatch 결선 (D_ITER3-4 = A)
+                    onFormatChanged = { simpleTextFormat ->
+                        editorViewModel.dispatch(
+                            EditorCommand.ApplyTextFormat(simpleTextFormat.toTextFormatPatch())
+                        )
+                    },
+                    onFontSizeChanged = { fontSizePt ->
+                        // SimpleTextFormat.fontSize 는 pt 단위 (FontSizePresets) — TextFormatPatch.fontSize
+                        // 는 half-points (Editor v0.5 spec §4.4 정합) — FontSizePresets.toHalfPoints
+                        // 로 변환.
+                        editorViewModel.dispatch(
+                            EditorCommand.ApplyTextFormat(
+                                TextFormatPatch(fontSize = FontSizePresets.toHalfPoints(fontSizePt))
+                            )
+                        )
+                    },
+                    onAlignmentChanged = { textAlignment ->
+                        editorViewModel.dispatch(
+                            EditorCommand.ApplyParagraphFormat(
+                                ParagraphFormatPatch(alignment = textAlignment)
+                            )
+                        )
+                    },
+                    onColorSelected = { argbColor ->
+                        editorViewModel.dispatch(
+                            EditorCommand.ApplyTextFormat(TextFormatPatch(color = argbColor))
+                        )
+                    },
+
+                    // 입력 모드 (Stage 1 산출 보존)
+                    onInputModeChanged = { mode ->
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                "EditorScreen",
+                                "InputMode changed: ${inputMode.displayName()} -> ${mode.displayName()}"
+                            )
+                        }
+                        inputMode = mode
+                    },
+
+                    // D_ITER3-4 = A — 손글씨 / 도형 / 이미지 4 callback Iteration 4+ 영역 (TODO 보존)
+                    onPenConfigChanged = {
+                        // Iteration 4+ 영역 — InputManager / HandwritingViewModel 결선
+                        if (BuildConfig.DEBUG) {
+                            Log.d("EditorScreen", "[DOCUNOTE-158 Iter4+] onPenConfigChanged")
+                        }
+                    },
+                    onShapeTypeChanged = {
+                        // Iteration 4+ 영역 — ShapeViewModel 결선
+                        if (BuildConfig.DEBUG) {
+                            Log.d("EditorScreen", "[DOCUNOTE-158 Iter4+] onShapeTypeChanged")
+                        }
+                    },
+                    onShapeStyleChanged = {
+                        // Iteration 4+ 영역 — ShapeViewModel 결선
+                        if (BuildConfig.DEBUG) {
+                            Log.d("EditorScreen", "[DOCUNOTE-158 Iter4+] onShapeStyleChanged")
+                        }
+                    },
+                    onImageInsertRequested = {
+                        // Iteration 4+ 영역 — SAF launcher / ImageViewModel 결선
+                        if (BuildConfig.DEBUG) {
+                            Log.d("EditorScreen", "[DOCUNOTE-158 Iter4+] onImageInsertRequested")
+                        }
+                    },
+
+                    // 페이지 나누기 (Stage 1 산출 보존)
+                    onPageBreakInsertRequested = {
+                        editorViewModel.splitPageAtCursor()
+                        if (BuildConfig.DEBUG) {
+                            Log.d("EditorScreen", "[DOCUNOTE-158] splitPageAtCursor dispatched")
+                        }
+                    },
+
+                    // D_ITER3-3 = A — PageSettings 변경 dispatch 결선 (UDQ_ITER3-4 = B —
+                    // PermanentPage 만 허용. 첫 PermanentPage 적용 영역 — cursor.pageId 기반은 Iteration 4+).
+                    currentPageSettings = remember(document) {
+                        document.firstPermanentPageSettings()
+                    },
+                    onPageSettingsChanged = { newPageSettings ->
+                        val targetPageId = document.pages
+                            .firstOrNull { it is PermanentPage }
+                            ?.id
+                        if (targetPageId != null) {
+                            editorViewModel.dispatch(
+                                EditorCommand.ApplyPageSettings(
+                                    pageId = targetPageId,
+                                    pageSettings = newPageSettings
+                                )
+                            )
+                            if (BuildConfig.DEBUG) {
+                                Log.d(
+                                    "EditorScreen",
+                                    "[DOCUNOTE-158] ApplyPageSettings dispatched (pageId=${targetPageId.raw})"
+                                )
+                            }
+                        } else if (BuildConfig.DEBUG) {
+                            Log.w(
+                                "EditorScreen",
+                                "[DOCUNOTE-158] onPageSettingsChanged skipped: no PermanentPage in Document"
+                            )
+                        }
+                    }
+                )
+            }
+
+            // ============================================================================
+            // DOCUNOTE-158 Iteration 6 Stage 1 — invisible BasicTextField 결선
+            //
+            // ## 결정 적용
+            // - **D_ITER6-1 = A'** — invisible BasicTextField + imeFocusRequester 결선.
+            //   imeFocusRequester 는 EditorScreen state hoist 영역의 별도 FocusRequester
+            //   (외장 키보드용 focusRequester 와 분리 — R2).
+            // - **D_ITER6-12 = A** — Modifier.size(1.dp).alpha(0f) 으로 화면 비표시. 1 dp 의
+            //   measurable bounds 가 Compose IME 활성화 정합 (R3 — 사용자 manual 검증 영역).
+            // - **D_ITER6-13 = A** — value/onValueChange 가 EditorScreen hoist 의 imeTextFieldValue
+            //   state 와 결선.
+            //
+            // ## onValueChange — Stage 1 영역 한정
+            // 본 Stage 1 의 onValueChange 는 단순 state 갱신만 수행. diff suffix-stripping →
+            // EditorCommand 매핑 본문은 Stage 2 영역 — 본 Stage 의 작업 분리 정합 (Spec CRITICAL
+            // 항목 — onValueChange diff 매핑 본문 작성 금지).
+            //
+            // ## focus 우선순위
+            // 본 BasicTextField 가 focus 를 자동으로 가져가지 않도록 별도의 LaunchedEffect /
+            // requestFocus 호출 미배치. Stage 3 영역의 TapToMoveCursorLayer onTapDispatched
+            // callback 에서 imeFocusRequester.requestFocus() + keyboardController?.show() 를
+            // 명시 호출하여 사용자 tap 시 IME 활성화 (R1 — Planning 정합).
+            //
+            // 기존 Iteration 4 Stage 4 의 focusRequester (외장 키보드 onPreviewKeyEvent 용) 가
+            // first composition 시점에 focus 를 점유하므로, 본 BasicTextField 는 idle 상태로
+            // 대기 — Stage 3 의 tap-to-IME 결선이 cascading 될 때까지 IME 미활성화.
+            // ============================================================================
+            BasicTextField(
+                value = imeTextFieldValue,
+                onValueChange = { newValue ->
+                    // Stage 1 영역 — 단순 state 갱신만. Stage 2 영역에서 diff suffix-stripping +
+                    // EditorCommand.InsertText / DeleteBackward / DeleteForward 매핑 본문 작성.
+                    imeTextFieldValue = newValue
+                },
+                modifier = Modifier
+                    .size(1.dp)
+                    .alpha(0f)
+                    .focusRequester(imeFocusRequester)
             )
         }
     }
@@ -501,6 +604,13 @@ fun EditorScreen(
     onCopyAction; @Suppress("UNUSED_EXPRESSION")
     onPasteAction; @Suppress("UNUSED_EXPRESSION")
     onDeleteAction
+
+    // DOCUNOTE-158 Iteration 6 Stage 1 — keyboardController 변수 보존 (Acceptance Criteria 4).
+    //   Stage 3 영역의 TapToMoveCursorLayer onTapDispatched callback 결선 시점에
+    //   keyboardController?.show() 호출 cascading. 본 Stage 1 영역에서는 LocalSoftwareKeyboardController
+    //   의 CompositionLocal 추출 + 변수 보존만 수행 (D_ITER6-1 = A' 정합).
+    @Suppress("UNUSED_EXPRESSION")
+    keyboardController
 }
 
 // ====================================================================================
