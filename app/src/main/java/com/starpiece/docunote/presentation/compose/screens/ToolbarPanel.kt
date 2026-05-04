@@ -26,7 +26,8 @@ import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.input.InputMode
-import com.starpiece.docunote.application.viewmodel.RenderingViewState
+// DOCUNOTE-158 Stage 1 (UDQ-1 = A): v1 RenderingViewModel / RenderingViewState 폐기에 따라
+// Presentation Layer 전용 [ToolbarRenderingState] 로 대체.
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 
@@ -85,7 +86,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 @Composable
 fun ToolbarPanel(
     formattingState: FormattingViewState,
-    renderingState: RenderingViewState,
+    renderingState: ToolbarRenderingState,
     currentInputMode: InputMode,
     currentPenConfig: PenConfig,
     onFormatChanged: (SimpleTextFormat) -> Unit,
@@ -200,7 +201,7 @@ fun ToolbarPanelPreview() {
     DocunoteTheme {
         ToolbarPanel(
             formattingState = FormattingViewState(),
-            renderingState = RenderingViewState(),
+            renderingState = ToolbarRenderingState(),
             currentInputMode = InputMode.TextInput,  // Stage 37: Required parameter
             currentPenConfig = PenConfig.default(),  // Phase 3 Stage 8
             onFormatChanged = {},
@@ -224,7 +225,7 @@ fun ToolbarPanelDarkPreview() {
     DocunoteTheme(darkTheme = true) {
         ToolbarPanel(
             formattingState = FormattingViewState(),
-            renderingState = RenderingViewState(),
+            renderingState = ToolbarRenderingState(),
             currentInputMode = InputMode.TextInput,  // Stage 37: Required parameter
             currentPenConfig = PenConfig.default(),  // Phase 3 Stage 8
             onFormatChanged = {},

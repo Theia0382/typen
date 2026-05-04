@@ -1,6 +1,5 @@
 package com.starpiece.docunote.presentation.view
 
-import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
@@ -18,8 +17,10 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.R
-import com.starpiece.docunote.application.viewmodel.ParagraphViewModel
-import com.starpiece.docunote.application.viewmodel.RenderingViewModel
+// DOCUNOTE-158 Stage 1 (UDQ-1 = A): v1 ParagraphViewModel / RenderingViewModel 폐기에 따라
+// v2 [EditorViewModel] 단일 진입점으로 마이그레이션.
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.presentation.compose.navigation.AppNavHost
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 import com.starpiece.docunote.presentation.input.KeyboardShortcutManager
@@ -111,9 +112,17 @@ class MainActivity : ComponentActivity() {
      * 호출에만 사용되었으나, 본 Stage 에서 SAF Save / Load 흐름과 Deprecated 메서드를
      * 일괄 제거하여 dead reference 가 되었으므로 함께 제거.
      */
+    /**
+     * EditorScreenHost 활성화 동안의 ViewModel 임시 보관 스코프.
+     *
+     * # DOCUNOTE-158 Stage 1 (UDQ-1 = A) 변경
+     *
+     * v1 5 ViewModel cascading 폐기에 따라 단일 [EditorViewModel] 만 보관합니다.
+     * Clipboard helper 4종 (Cut / Copy / Paste / Delete) 는 [EditorViewModel.dispatch]
+     * + [EditorCommand] 로 라우팅됩니다.
+     */
     private data class EditorScope(
-        val paragraphViewModel: ParagraphViewModel,
-        val renderingViewModel: RenderingViewModel,
+        val editorViewModel: EditorViewModel,
     )
 
     private var editorScope: EditorScope? = null
@@ -219,15 +228,11 @@ class MainActivity : ComponentActivity() {
      * 가 사용하는 두 ViewModel 만 등록하도록 시그니처 단순화.
      */
     internal fun bindEditorScope(
-        paragraphViewModel: ParagraphViewModel,
-        renderingViewModel: RenderingViewModel,
+        editorViewModel: EditorViewModel,
     ) {
-        editorScope = EditorScope(
-            paragraphViewModel = paragraphViewModel,
-            renderingViewModel = renderingViewModel,
-        )
+        editorScope = EditorScope(editorViewModel = editorViewModel)
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "EditorScope bound - VMs registered for Clipboard helpers")
+            Log.d(TAG, "EditorScope bound - EditorViewModel registered for Clipboard helpers")
         }
     }
 
@@ -245,49 +250,41 @@ class MainActivity : ComponentActivity() {
     // Cut/Copy/Paste/Delete (EditorScreenHost → MainActivity 위임)
     // ============================================
 
-    /**
-     * Cut 액션 처리 — Selection 텍스트를 Clipboard에 복사 후 삭제.
-     * EditorScreenHost의 onCutAction 콜백에서 호출.
-     */
-    internal fun handleCutFromHost(paragraphViewModel: ParagraphViewModel) {
-        val text = paragraphViewModel.handleCut()
-        if (text != null) {
-            val clipboardManager = getSystemService(ClipboardManager::class.java)
-            val clip = ClipData.newPlainText("Docunote", text)
-            clipboardManager.setPrimaryClip(clip)
-            Toast.makeText(this, "잘라내기 완료", Toast.LENGTH_SHORT).show()
-            if (BuildConfig.DEBUG) {
-                Log.d(TAG, "Text cut to clipboard: $text")
-            }
+    // DOCUNOTE-158 Stage 1 (UDQ-1 = A): v1 ParagraphViewModel.handleCut/Copy/Paste/Delete 폐기.
+    //
+    // Selection 텍스트 추출 / Clipboard 양방향 결선 본문은 Stage 2 ~ 6 영역에서 v2
+    // [com.starpiece.docunote.domain.editor.EditorEngine] 의 selection-aware text extraction
+    // helper 와 함께 결선됩니다 (현재 [com.starpiece.docunote.domain.editor.Selection] +
+    // [com.starpiece.docunote.domain.document.model.Document.text] traversal 기반).
+    //
+    // 본 Stage 시점에는 4 개 helper 모두 EditorCommand dispatch 로 단순화하여 Clipboard
+    // System Service 호출만 보존합니다 (Selection 텍스트 추출은 후속 Stage 영역).
+
+    /** Cut — Selection 영역 삭제 (Clipboard 복사 결선은 Stage 2 ~ 6 영역). */
+    internal fun handleCutFromHost(editorViewModel: EditorViewModel) {
+        editorViewModel.dispatch(EditorCommand.DeleteBackward)
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "[DOCUNOTE-158 Stage 1] Cut dispatched — Clipboard 결선은 Stage 2 ~ 6 영역")
         }
     }
 
-    /**
-     * Copy 액션 처리 — Selection 텍스트를 Clipboard에 복사.
-     */
-    internal fun handleCopyFromHost(paragraphViewModel: ParagraphViewModel) {
-        val text = paragraphViewModel.handleCopy()
-        if (text != null) {
-            val clipboardManager = getSystemService(ClipboardManager::class.java)
-            val clip = ClipData.newPlainText("Docunote", text)
-            clipboardManager.setPrimaryClip(clip)
-            Toast.makeText(this, "복사됨", Toast.LENGTH_SHORT).show()
-            if (BuildConfig.DEBUG) {
-                Log.d(TAG, "Text copied to clipboard: $text")
-            }
+    /** Copy — Stage 2 ~ 6 영역에서 Selection 텍스트 추출 + Clipboard 복사 결선 예정. */
+    internal fun handleCopyFromHost(editorViewModel: EditorViewModel) {
+        @Suppress("UNUSED_PARAMETER")
+        val vm = editorViewModel
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "[DOCUNOTE-158 Stage 1] Copy: Selection 추출 + Clipboard 복사 — Stage 2 ~ 6 영역")
         }
     }
 
-    /**
-     * Paste 액션 처리 — Clipboard 텍스트를 현재 위치에 붙여넣기.
-     */
-    internal fun handlePasteFromHost(paragraphViewModel: ParagraphViewModel) {
+    /** Paste — Clipboard 텍스트를 현재 위치에 [EditorCommand.InsertText] 로 dispatch. */
+    internal fun handlePasteFromHost(editorViewModel: EditorViewModel) {
         val clipboardManager = getSystemService(ClipboardManager::class.java)
         val clipData = clipboardManager.primaryClip
         if (clipData != null && clipData.itemCount > 0) {
             val text = clipData.getItemAt(0).text?.toString()
             if (!text.isNullOrEmpty()) {
-                paragraphViewModel.handlePaste(text)
+                editorViewModel.dispatch(EditorCommand.InsertText(text))
                 Toast.makeText(this, "붙여넣기 완료", Toast.LENGTH_SHORT).show()
                 if (BuildConfig.DEBUG) {
                     Log.d(TAG, "Text pasted from clipboard: $text")
@@ -296,14 +293,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /**
-     * Delete 액션 처리 — Selection 텍스트 삭제.
-     */
-    internal fun handleDeleteFromHost(paragraphViewModel: ParagraphViewModel) {
-        paragraphViewModel.handleDelete()
+    /** Delete — Selection 영역 삭제 ([EditorCommand.DeleteBackward] dispatch). */
+    internal fun handleDeleteFromHost(editorViewModel: EditorViewModel) {
+        editorViewModel.dispatch(EditorCommand.DeleteBackward)
         Toast.makeText(this, "삭제됨", Toast.LENGTH_SHORT).show()
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "Selection deleted")
+            Log.d(TAG, "Selection deleted via EditorCommand.DeleteBackward")
         }
     }
 
