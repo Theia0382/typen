@@ -1,153 +1,98 @@
 package com.starpiece.docunote.domain.shape
 
-import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ShapeElement
-import com.starpiece.docunote.domain.document.model.findElementIndex
-import com.starpiece.docunote.domain.document.model.iterateElements
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.PointEMU
-import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
-import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.shape.model.ShapeType
 
 /**
- * ShapeEngine 구현체
+ * [ShapeEngine] 의 표준 구현 — Page-First Domain Model v2 정합 (DOCUNOTE-158 Stage 3).
  *
- * Document 구조와 통합하여 도형을 관리합니다.
- * Document를 순회하여 ShapeElement를 검색하고, Paragraph의 elements 리스트를
- * 통해 도형을 추가/제거합니다.
+ * # 책임 (builder-only)
  *
- * 핵심 설계 결정:
- * - ShapeElement는 data class이므로 필드 직접 수정이 불가합니다.
- *   수정 시 copy() + removeElement() + addElement(index) 패턴으로 교체합니다.
- *   이는 불변성 유지와 직렬화 안전성을 보장합니다.
- * - iterateAllShapes()를 Sequence로 구현하여 lazy 순회합니다.
- *   전체 도형 수가 많을 때 불필요한 리스트 생성을 방지합니다.
+ * 사용자 도형 그리기 입력으로부터 immutable [ShapeElement] (PageElement sealed 자식 2/3)
+ * 를 산출합니다. Document mutation 책임은 보유하지 않습니다 (v1 의 `Paragraph.addElement`
+ * 직접 호출 / `parentParagraph` 양방향 참조 설정 패턴 폐기) — Page.overlays 추가는 호출자
+ * (ShapeViewModel) 가 [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay] 로
+ * dispatch 합니다.
  *
- * 패턴 참조: StrokeEngineImpl (domain/handwriting/StrokeEngineImpl.kt)
+ * # v1 → v2 마이그레이션 (DOCUNOTE-158 Stage 3 — Tier B-2)
  *
- * @property document 현재 편집 중인 Document (EditorDependencies에서 주입)
+ * - v1 `Document` 인자 의존 → 폐기 (Document mutation 책임 제거 — Page.overlays 추가는
+ *   EditorEngine.execute 4-step atomic transaction 으로 통합).
+ * - v1 `Paragraph` 인자 의존 → 폐기 (도형은 v2 에서 Page.overlays 에 보유, Paragraph
+ *   계층과 분리 — Page-First 정합).
+ * - v1 `ShapeElement.id: String` / `parentParagraph` / `updateBounds()` / `containsPoint()`
+ *   / `data class copy()` 의존 → 폐기. v2 [ShapeElement] 는 immutable `class` (PageElement
+ *   sealed) 이며 ElementId 식별, bounds 는 init 단계에서 calculateBounds 결과로 산출.
+ *
+ * # 사용 예
+ *
+ * ```kotlin
+ * val engine: ShapeEngine = ShapeEngineImpl()
+ * val element = engine.buildShape(
+ *     type = ShapeType.RECTANGLE,
+ *     startEMU = PointEMU(100, 200),
+ *     endEMU = PointEMU(500, 400)
+ * )
+ * editorViewModel.dispatch(EditorCommand.AddOverlay(targetPageId, element))
+ * ```
  */
-class ShapeEngineImpl(
-    private val document: Document
-) : ShapeEngine {
+class ShapeEngineImpl : ShapeEngine {
 
-    // ========== 생성 ==========
-
-    override fun createShape(
+    override fun buildShape(
         type: ShapeType,
         startEMU: PointEMU,
         endEMU: PointEMU,
         style: ShapeStyle,
-        targetParagraph: Paragraph
+        zOrder: Int
     ): ShapeElement {
-        // 1. Geometry 생성 (ShapeType.createGeometry() 활용)
+        // 1. Geometry 산출 (ShapeType.createGeometry 활용 — v1 알고리즘 보존).
         val geometry = type.createGeometry(startEMU, endEMU)
 
-        // 2. ShapeElement 생성
-        val shapeElement = ShapeElement(
+        // 2. bounds 산출 (geometry.calculateBounds 결과 사용).
+        val rawBounds = geometry.calculateBounds()
+
+        // 3. I-PE1 invariant 보장: width / height > 0 (단일 점 / 정지 도형 padding).
+        val bounds = ensurePositiveBounds(rawBounds)
+
+        // 4. immutable ShapeElement 산출 (ElementId 신규 발급).
+        return ShapeElement(
+            id = ElementId.generate(),
+            bounds = bounds,
+            zOrder = zOrder,
             shapeType = type,
             geometry = geometry,
             style = style
         )
-
-        // 3. bounds 계산 (geometry.calculateBounds() 기반)
-        shapeElement.updateBounds()
-
-        // 4. Paragraph에 추가
-        // Paragraph.addElement()가 ShapeElement의 parentParagraph를 설정하지 않는 경우
-        // (Stage 3에서 Paragraph 확장 전까지) 여기서 직접 설정합니다.
-        targetParagraph.addElement(shapeElement)
-        shapeElement.parentParagraph = targetParagraph
-
-        return shapeElement
     }
 
-    // ========== 조회 ==========
-
-    override fun getShape(shapeId: String): ShapeElement? {
-        return document.iterateElements<ShapeElement>().find { it.id == shapeId }
-    }
-
-    override fun getShapesInParagraph(paragraph: Paragraph): List<ShapeElement> {
-        return paragraph.elements.filterIsInstance<ShapeElement>()
-    }
-
-    override fun getAllShapes(): List<ShapeElement> {
-        return document.iterateElements<ShapeElement>().toList()
-    }
-
-    // ========== 수정 ==========
-
-    override fun updateGeometry(shapeId: String, geometry: ShapeGeometry): Boolean {
-        val shape = getShape(shapeId) ?: return false
-        val parent = shape.parentParagraph ?: return false
-        val index = parent.findElementIndex(shapeId) ?: return false
-
-        val updated = shape.copy(geometry = geometry)
-        updated.updateBounds()
-        updated.parentParagraph = parent
-
-        parent.removeElement(shape)
-        parent.addElement(updated, index)
-        updated.parentParagraph = parent
-
-        return true
-    }
-
-    override fun updateStyle(shapeId: String, style: ShapeStyle): Boolean {
-        val shape = getShape(shapeId) ?: return false
-        val parent = shape.parentParagraph ?: return false
-        val index = parent.findElementIndex(shapeId) ?: return false
-
-        val updated = shape.copy(style = style)
-        // bounds는 스타일 변경으로 영향받지 않지만, 일관성을 위해 재계산
-        updated.updateBounds()
-        updated.parentParagraph = parent
-
-        parent.removeElement(shape)
-        parent.addElement(updated, index)
-        updated.parentParagraph = parent
-
-        return true
-    }
-
-    override fun applyTransform(shapeId: String, transform: ElementTransform): Boolean {
-        val shape = getShape(shapeId) ?: return false
-        val parent = shape.parentParagraph ?: return false
-        val index = parent.findElementIndex(shapeId) ?: return false
-
-        // 기존 transform과 새 transform을 결합
-        val combined = shape.transform.combine(transform)
-        val updated = shape.copy(transform = combined)
-        updated.updateBounds()
-        updated.parentParagraph = parent
-
-        parent.removeElement(shape)
-        parent.addElement(updated, index)
-        updated.parentParagraph = parent
-
-        return true
-    }
-
-    // ========== 삭제 ==========
-
-    override fun deleteShape(shapeId: String): Boolean {
-        val shape = getShape(shapeId) ?: return false
-        val parent = shape.parentParagraph ?: return false
-        return parent.removeElement(shape)
-    }
-
-    // ========== 히트 테스트 ==========
-
-    override fun findShapeAt(x: Int, y: Int): ShapeElement? {
-        // 역순 순회: 나중에 추가된 도형이 Z-order 상위이므로 우선 반환
-        // Sequence의 lastOrNull은 전체를 순회해야 하므로,
-        // toList() 후 reversed().firstOrNull() 패턴 대신
-        // filter 결과의 마지막 요소를 반환합니다.
-        return document.iterateElements<ShapeElement>()
-            .filter { it.containsPoint(x, y) }
-            .lastOrNull()
+    /**
+     * I-PE1 invariant 보장 — `bounds.width > 0 && bounds.height > 0` 를 위한 epsilon padding
+     * 적용.
+     *
+     * 단일 점 도형 / 동일 좌표 시작점-끝점의 경우 calculateBounds 가 width / height = 0 인
+     * RectEMU 를 산출할 수 있으므로, [ShapeEngine.BOUNDS_EPSILON_EMU] padding 을 right /
+     * bottom 에 적용합니다 (1 EMU = 1/914400 inch, 시각적 영향 0).
+     */
+    private fun ensurePositiveBounds(bounds: RectEMU): RectEMU {
+        val right = if (bounds.right > bounds.left) {
+            bounds.right
+        } else {
+            bounds.left + ShapeEngine.BOUNDS_EPSILON_EMU
+        }
+        val bottom = if (bounds.bottom > bounds.top) {
+            bounds.bottom
+        } else {
+            bounds.top + ShapeEngine.BOUNDS_EPSILON_EMU
+        }
+        return RectEMU(
+            left = bounds.left,
+            top = bounds.top,
+            right = right,
+            bottom = bottom
+        )
     }
 }

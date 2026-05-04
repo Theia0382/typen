@@ -285,8 +285,9 @@ val viewModelModule = module {
      *
      * @param document Document 인스턴스
      */
-    factory<ShapeEngine> { (document: Document) ->
-        ShapeEngineImpl(document)
+    // DOCUNOTE-158 Stage 3 — v2 ShapeEngine builder-only 정합 (Document 인자 의존 폐기).
+    factory<ShapeEngine> {
+        ShapeEngineImpl()
     }
 
     /**
@@ -312,8 +313,9 @@ val viewModelModule = module {
      *
      * @param document Document 인스턴스
      */
-    factory<ImageEngine> { (document: Document) ->
-        ImageEngineImpl(document)
+    // DOCUNOTE-158 Stage 3 — v2 ImageEngine builder-only 정합 (Document 인자 의존 폐기).
+    factory<ImageEngine> {
+        ImageEngineImpl()
     }
 
     /**
@@ -502,8 +504,10 @@ val viewModelModule = module {
             // DOCUNOTE-158 Stage 2: v2 [StrokeEngine] 은 builder-only 책임으로 Document
             // 의존을 폐기 (Document mutation 은 EditorEngine.execute 4-step transaction 흡수).
             val strokeEngine: StrokeEngine = get()
-            val shapeEngine: ShapeEngine = get { parametersOf(document) }  // DOCUNOTE-21 Stage 8: 도형 엔진
-            val imageEngine: ImageEngine = get { parametersOf(document) }  // DOCUNOTE-22 Stage 4: 이미지 엔진
+            // DOCUNOTE-158 Stage 3: v2 [ShapeEngine] / [ImageEngine] 은 builder-only 책임으로
+            // Document 의존을 폐기 (Document mutation 은 EditorEngine.execute 4-step transaction 흡수).
+            val shapeEngine: ShapeEngine = get()
+            val imageEngine: ImageEngine = get()
 
             // 5 sub-renderer (v2 interface 정합 — HandwritingRenderer / ShapeRenderer / ImageRenderer 가
             // 직접 v2 sub-renderer interface 를 implement, BackgroundRendererImpl 은 stateless).
@@ -589,15 +593,35 @@ val viewModelModule = module {
         )
     }
 
+    // DOCUNOTE-158 Stage 3 — v2 ShapeViewModel / ImageViewModel factory 등록 (Tier B-2).
+    // EditorCommand.AddOverlay dispatch + Document immutable copy-on-write 패턴 정합.
+    //
+    // ShapeViewModel — (ShapeEngine, EditorViewModel) 의존.
+    viewModel { (editorViewModel: EditorViewModel) ->
+        com.starpiece.docunote.application.viewmodel.ShapeViewModel(
+            shapeEngine = get(),
+            editorViewModel = editorViewModel
+        )
+    }
+
+    // ImageViewModel — (ImageEngine, EditorViewModel, ContentResolver, dpi) 의존.
+    viewModel { (editorViewModel: EditorViewModel, dpi: Float) ->
+        val context = androidContext()
+        com.starpiece.docunote.application.viewmodel.ImageViewModel(
+            imageEngine = get(),
+            editorViewModel = editorViewModel,
+            contentResolver = context.contentResolver,
+            dpi = dpi
+        )
+    }
+
     // DOCUNOTE-155 Stage 10 (D8 = B): v1 ViewModel 등록 폐기.
-    // FormattingViewModel / RenderingViewModel / ShapeViewModel / ImageViewModel 은 모두
-    // v1 [TextEditorEngine] / [SelectionManager] 또는 폐기된 v1 entity 에 의존합니다.
-    // 본 Stage 에서는 v1 ViewModel 클래스 자체는 보존하고 (다른 Layer 영역) DI 등록만 폐기합니다.
-    // v2 ViewModel 마이그레이션은 후속 issue 영역:
-    //   - DOCUNOTE-156: HandwritingViewModel v2 마이그레이션
-    //   - DOCUNOTE-157: ImageViewModel / ShapeViewModel v2 마이그레이션
-    //   - DOCUNOTE-158: RenderingViewModel + Compose Layer v2 마이그레이션
-    // FormattingViewModel 의 v2 마이그레이션도 §11 / DOCUNOTE-158 영역에 포함됩니다.
+    // FormattingViewModel / RenderingViewModel 은 v1 [TextEditorEngine] / [SelectionManager]
+    // 또는 폐기된 v1 entity 에 의존합니다. v1 ViewModel 클래스 자체는 보존되고 DI 등록만 폐기됩니다.
+    // v2 마이그레이션은 후속 issue 영역:
+    //   - DOCUNOTE-156: HandwritingViewModel v2 마이그레이션 (Tier B-1, 본 issue Stage 2 완료)
+    //   - DOCUNOTE-158 Stage 3: ShapeViewModel / ImageViewModel v2 마이그레이션 (본 영역)
+    //   - 후속: RenderingViewModel + FormattingViewModel + Compose Layer v2 마이그레이션
 
     // DocumentManager (EditorDependencies 기반) factory는 DOCUNOTE-133에서
     // scope(EDITOR_SCOPE_QUALIFIER) 블록 내부의 scoped 정의로 이전되었으나,
