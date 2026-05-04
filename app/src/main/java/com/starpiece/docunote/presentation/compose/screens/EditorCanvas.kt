@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -51,7 +52,9 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  * Box(viewport) / Canvas(content) 분리 + [InputMode] 별 Layer 분기 (DOCUNOTE-158 Iteration 4
  * Stage 2 — D_ITER4-3 = A + D_ITER4-5 = A + UDQ_ITER4-1 = A) + InkInputLayer 결선
  * (Stage 3 — UDQ_ITER4-2 = A + D_ITER4-4 = C + D_ITER4-6 = B) + TransformState graphicsLayer
- * 결선 (DOCUNOTE-158 Iteration 5 Stage 1 — D_ITER5-1 = A + UDQ_ITER5-1 = A).
+ * 결선 (DOCUNOTE-158 Iteration 5 Stage 1 — D_ITER5-1 = A + UDQ_ITER5-1 = A) + inner Box
+ * graphicsLayer 묶음 / outer pointerInput Layer 분리 (DOCUNOTE-158 Iteration 6 Stage 6 —
+ * D_ITER6-5 = A + UDQ_ITER6-10 = A + UDQ_ITER6-11 = A).
  *
  * # 책임 (DOCUNOTE-158 Iteration 4 Stage 2 — D_ITER4-3 = A + D_ITER4-5 = A 갱신)
  *
@@ -86,16 +89,28 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  *    Iteration 6 (ShapeDrawing → ShapeLayer) 으로 위임된다 — 본 Stage 2 영역은 분기 placeholder
  *    + 후속 Stage / Iteration 안내 주석만 노출.
  * 7. **TransformState graphicsLayer 결선** ([Modifier.graphicsLayer]) —
- *    **D_ITER5-1 = A + UDQ_ITER5-1 = A 신설** (Iteration 5 Stage 1). 안 [Canvas] 의 modifier
- *    chain 에 [androidx.compose.ui.graphics.graphicsLayer] 를 추가하여 [TransformState.scale] /
- *    [TransformState.offsetX] / [TransformState.offsetY] 를 GPU layer 수준 visual transform 으로
- *    합성한다. [RenderingPipeline.renderViewport] 의 시그니처 변경 0 — Compose graphicsLayer 가
- *    transform 영역 전담 → renderViewport / renderPage 매체 무관 단일 진입점 정합 보존
- *    (PDF Export / Thumbnail 호환성 보존). graphicsLayer 위치 = 안 Canvas (UDQ_ITER5-1 = A)
- *    — Box (verticalScroll + pointerInput) 에는 미적용 (verticalScroll 가 unzoomed scroll path
- *    자연 위임 + pointerInput 좌표 unzoomed input space 보존, R1 정합). translationX/Y 부호 =
- *    `-offsetX / -offsetY` (R3 정합). transformOrigin 은 **Iteration 6 Stage 5 에서 동적 centroid**
- *    로 갱신되었다 (책임 8 참조).
+ *    **D_ITER5-1 = A + UDQ_ITER5-1 = A 신설** (Iteration 5 Stage 1) → **D_ITER6-5 = A +
+ *    UDQ_ITER6-10 = A 갱신** (Iteration 6 Stage 6 — inner Box 묶음 으로 이동).
+ *    [TransformState.scale] / [TransformState.offsetX] / [TransformState.offsetY] 가
+ *    [Modifier.graphicsLayer] 의 scaleX / scaleY / translationX / translationY 인자로 결선되어
+ *    visual rendering 영역에서 zoom/pan 이 GPU layer 수준 합성된다.
+ *    [RenderingPipeline.renderViewport] 시그니처 변경 0 — Compose graphicsLayer 가 transform
+ *    영역 전담 → renderViewport / renderPage 매체 무관 단일 진입점 정합 보존 (PDF Export /
+ *    Thumbnail 호환성 보존). translationX/Y 부호 = `-offsetX / -offsetY` (R3 정합). transformOrigin
+ *    은 **Iteration 6 Stage 5 에서 동적 centroid** 로 갱신되었다 (책임 8 참조).
+ *
+ *    **graphicsLayer 위치 갱신 — inner Box 묶음 (Iteration 6 Stage 6 — D_ITER6-5 = A)**:
+ *    Iteration 5 Stage 1 의 graphicsLayer 위치는 안 Canvas 였으나 이는 시각 sibling
+ *    ([CursorLayer] / [InkPreviewLayer]) 가 transform 외부에 머무르는 회귀 (F5 — Cursor 깜빡임
+ *    이 zoom 따라가지 않음) 를 야기했다. 본 Stage 6 영역에서 안 Canvas 의 graphicsLayer 가
+ *    제거되고, 시각 Layer (Canvas + CursorLayer + InkPreviewLayer) 를 묶는 inner Box 가 도입되어
+ *    inner Box 의 modifier chain 에 graphicsLayer 가 적용된다 → 시각 Layer 묶음 모두 동일
+ *    transform 영역에 합성 (zoom 시 Cursor + InkPreview 도 page 따라감). pointerInput Layer
+ *    (TapToMoveCursorLayer + InkInputLayer) 는 outer Box 직접 자식 보존 → unzoomed input space
+ *    보존 (R1 정합). 좌표 변환 path ([ViewportManager.contentPixelToPageLocalEMU]) 본문 변경 0
+ *    (R6 정합 — 본 Stage 6 영역의 outer pointerInput 좌표는 graphicsLayer 외부 = unzoomed 보존,
+ *    inverse transform 본문 결선은 후속 Stage 위임 — Iteration 4 Stage 3 + Iteration 5 Stage 3 /
+ *    Stage 5 산출 보존 검증만).
  * 8. **TransformOrigin 동적 centroid 산출** —
  *    **D_ITER6-4 = A + UDQ_ITER6-9 = A 신설** (Iteration 6 Stage 5). 기존 (Iteration 5 Stage 1)
  *    의 `TransformOrigin(0f, 0f)` 좌상단 anchor 는 pinch zoom 시 centroid 무시 → 좌상단 기준
@@ -464,43 +479,59 @@ fun EditorCanvas(
             }
             .verticalScroll(scrollState)
     ) {
-        // DOCUNOTE-158 Iteration 5 Stage 1 — TransformState graphicsLayer 결선 (D_ITER5-1=A +
-        //   UDQ_ITER5-1=A — 안 Canvas 적용). [TransformState.scale] / [TransformState.offsetX] /
-        //   [TransformState.offsetY] 가 [Modifier.graphicsLayer] 의 scaleX / scaleY / translationX /
-        //   translationY 인자로 결선되어 visual rendering 영역에서 zoom/pan 이 GPU layer 수준
-        //   합성된다. RenderingPipeline 시그니처 변경 0 (D_ITER5-1=A 정합 — Compose graphicsLayer
-        //   가 transform 흡수 → renderViewport / renderPage 매체 무관 단일 진입점 보존,
-        //   PDF Export / Thumbnail 호환성 보존).
+        // ============================================================================
+        // DOCUNOTE-158 Iteration 6 Stage 6 — inner Box graphicsLayer 묶음 (D_ITER6-5 = A +
+        //   UDQ_ITER6-10 = A 정합).
         //
-        //   - graphicsLayer 위치 = 안 Canvas (UDQ_ITER5-1=A) — Box (verticalScroll + pointerInput)
-        //     에는 미적용. verticalScroll 가 unzoomed scroll path 자연 위임 + pointerInput 좌표가
-        //     unzoomed input space 보존 (R1 정합). InkInputLayer / TapToMoveCursorLayer 의
-        //     contentPixelToPageLocalEMU 가 unzoomed 좌표 그대로 호출 가능.
+        // ## 책임 — 시각 Layer 영역 (zoomed)
         //
-        //   - translationX/Y 부호 = `-offsetX / -offsetY` (R3 정합 — Planning §3.2.3).
-        //     [TransformState.pan] 이 사용자 손가락 이동 방향과 동일한 offset 누적 (drag right →
-        //     offsetX++) → graphicsLayer 의 translation 은 반대 방향으로 적용해야 사용자 손가락
-        //     따라 content 가 이동.
+        // 본 inner [Box] 는 시각 Layer ([Canvas] + [CursorLayer] + [InkPreviewLayer]) 의 묶음
+        // SSoT 다. modifier chain 에 [androidx.compose.ui.graphics.graphicsLayer] 를 적용하여
+        // [TransformState.scale] / [TransformState.offsetX] / [TransformState.offsetY] / [TransformOrigin]
+        // 을 GPU layer 수준 합성 → 시각 Layer 가 모두 동일 transform 영역에 합성 (zoom 시 Cursor
+        // + InkPreview 도 page 따라감 — F5 fix).
         //
-        // # DOCUNOTE-158 Iteration 6 Stage 5 — TransformOrigin 동적 centroid + Canvas width 명시
-        //   (D_ITER6-4 = A + B + UDQ_ITER6-9 = A 정합)
+        // ## 위치 변경 — 안 Canvas → inner Box (Iteration 5 Stage 1 → Stage 6)
         //
-        //   - **transformOrigin = TransformOrigin(transformOriginFraction.x, .y)** —
-        //     동적 (Stage 5 갱신). 기존 (Iteration 5 Stage 1) 의 `(0f, 0f)` 좌상단 anchor 는
-        //     pinch zoom 시 centroid 무시 → 좌상단 기준 zoom → page right 가 viewport right
-        //     edge 로 이동하는 회귀 (F4) 를 야기했다. 본 Stage 5 영역에서 awaitEachGesture body
-        //     안 pressedCount >= 2 시점에 산출된 transformOriginFraction state 가 매 frame
-        //     graphicsLayer 의 transformOrigin 에 결선되어 사용자가 두 손가락 사이로 zoom
-        //     하는 자연스러운 anchor 정합을 보장한다.
+        // Iteration 5 Stage 1 의 graphicsLayer 위치는 안 Canvas 였으나 이는 시각 sibling
+        // ([CursorLayer] / [InkPreviewLayer]) 가 transform 외부에 머무르는 회귀 (F5 — Cursor
+        // 깜빡임 이 zoom 따라가지 않음) 를 야기했다. 본 Stage 6 영역에서 안 Canvas 의 graphicsLayer
+        // 가 제거되고, 시각 Layer 묶음 inner Box 가 도입되어 modifier chain 에 graphicsLayer 가
+        // 적용된다.
         //
-        //   - **Canvas .width(cumulativeContentWidthPx.toDp())** — page width 정합 (Stage 5
-        //     갱신). 기존 (Iteration 5 Stage 6 Hotfix) 의 `.fillMaxWidth()` 는 안 Canvas 가
-        //     viewport 영역 전체 (toolbar 영역 포함) 를 차지 → graphicsLayer scale 시 canvas
-        //     right edge 가 toolbar left edge 와 정합 → page right 가 항상 toolbar 에 붙는
-        //     F4 회귀를 야기했다. 본 Stage 5 영역에서 cumulativeContentWidthPx (document.pages
-        //     의 max page width — px) 를 산출하여 안 Canvas 의 width 에 명시 — canvas right
-        //     edge = page right edge 정합 보장.
-        Canvas(
+        // ## layerHeightModifier 정합 — inner Box 적용 (UDQ_ITER6-10 = A)
+        //
+        // Iteration 5 Stage 6 Hotfix 의 cumulativeContentHeightPx layerHeightModifier cascading
+        // 은 본 inner Box 에 적용된다 (UDQ_ITER6-10 = A — inner Box 가 시각 Layer 의 height +
+        // transform SSoT). Iteration 6 Stage 5 의 cumulativeContentWidthPx 와 sibling pattern.
+        // 시각 자식 Layer ([Canvas] / [CursorLayer] / [InkPreviewLayer]) 는 [Modifier.fillMaxSize]
+        // 로 inner Box 의 영역 전체 차지 → 명시 width / height 정합 (Compose Constraints Infinity
+        // → 0 fallback 차단 정합 보존).
+        //
+        // ## TransformOrigin 정합 — Iteration 6 Stage 5 산출 보존
+        //
+        // [transformOriginFraction] state (Stage 5 산출) 이 inner Box graphicsLayer 의
+        // [TransformOrigin] 인자에 결선되어 매 frame 동적 centroid 정합 보장 (Stage 5 → Stage 6
+        // 의존성 정합 — R3 정합).
+        //
+        // ## R5 정합 — Box 안 Box (nested) placement
+        //
+        // outer [Box] (verticalScroll + pointerInput) 의 자식으로 inner Box 가 placement 된다.
+        // outer Box 의 verticalScroll 영역 안 inner Box 가 graphicsLayer 적용 → scroll +
+        // transform 정합 (Iteration 3 산출 + Iteration 5 Stage 1 산출 보존). outer Box 의
+        // pointerInput multi-touch only path (Iter 4 Stage 1 산출) 는 inner Box 외부 영역에서도
+        // pointer event 를 흡수 (gesture 영역 정합 보존).
+        //
+        // ## R6 정합 — 좌표 변환 본문 변경 0
+        //
+        // outer pointerInput Layer (TapToMoveCursorLayer + InkInputLayer) 의 좌표는 graphicsLayer
+        // 외부 = unzoomed input space 보존 → [ViewportManager.contentPixelToPageLocalEMU] 의
+        // 기존 호출 path (transformState 인자 없는 시그니처, Iter 4 Stage 3 산출 보존) 가 자연
+        // 정합. 본 Stage 6 영역에서는 좌표 변환 본문 변경 0 — inverse transform 의 transformState
+        // 인자 결선은 후속 Stage 위임 (UDQ_ITER6-11 = A — Iter 4 Stage 3 + Iter 5 Stage 3 / Stage 5
+        // 산출 보존 검증만).
+        // ============================================================================
+        Box(
             modifier = Modifier
                 .width(with(density) { cumulativeContentWidthPx.toDp() })
                 .height(with(density) { cumulativeContentHeightPx.toDp() })
@@ -515,59 +546,105 @@ fun EditorCanvas(
                     )
                 )
         ) {
-            drawIntoCanvas { canvas ->
-                renderingPipeline.renderViewport(
-                    canvas = canvas.nativeCanvas,
-                    document = document,
-                    viewportPages = viewportPages,
-                    mediaContext = mediaContext
-                )
+            // DOCUNOTE-158 Iteration 6 Stage 6 — Canvas 의 graphicsLayer 제거 (D_ITER6-5 = A 정합).
+            //   기존 (Iter 5 Stage 1 ~ Iter 6 Stage 5) 의 안 Canvas modifier 의 graphicsLayer 는
+            //   본 Stage 6 영역에서 inner Box modifier 로 이동되었다. 안 Canvas 는 inner Box 의
+            //   영역 전체를 차지 ([androidx.compose.foundation.layout.fillMaxSize]) — inner Box
+            //   의 width / height 가 명시 (cumulativeContentWidthPx / cumulativeContentHeightPx).
+            //
+            //   RenderingPipeline.renderViewport 시그니처 변경 0 (D_ITER5-1 = A 정합 보존) —
+            //   Compose graphicsLayer 가 transform 영역 전담 → renderViewport / renderPage
+            //   매체 무관 단일 진입점 보존 (PDF Export / Thumbnail 호환성 보존).
+            Canvas(
+                modifier = Modifier.fillMaxSize()
+            ) {
+                drawIntoCanvas { canvas ->
+                    renderingPipeline.renderViewport(
+                        canvas = canvas.nativeCanvas,
+                        document = document,
+                        viewportPages = viewportPages,
+                        mediaContext = mediaContext
+                    )
+                }
+            }
+
+            // DOCUNOTE-158 Iteration 6 Stage 6 — inner Box 안 시각 Layer 묶음 (D_ITER6-5 = A).
+            //   InputMode 별 시각 Layer (CursorLayer / InkPreviewLayer) 가 inner Box 의 자식으로
+            //   placement 된다 → graphicsLayer transform 영역 안 → zoom + pan 시 page 따라감
+            //   (F5 fix). pointerInput Layer (TapToMoveCursorLayer / InkInputLayer) 는 inner
+            //   Box 외부 (outer Box 직접 자식) 에 placement → unzoomed input space 보존
+            //   (R1 + R6 정합).
+            when (inputMode) {
+                is InputMode.TextInput -> {
+                    // CursorLayer (UDQ_ITER5-3 = A — Iteration 5 Stage 3 산출 보존).
+                    //   LayoutEngine.resolveCaretPosition → page-local EMU rect → content space
+                    //   pixel 변환 → blinking caret 표시. 본 Stage 6 영역에서 inner Box 자식으로
+                    //   이동 → graphicsLayer transform 영역 안 → zoom 시 caret 도 page 따라감.
+                    //   defensive guard — cursor / layoutEngine 모두 non-null 인 경우에만 진입.
+                    if (cursor != null && layoutEngine != null) {
+                        CursorLayer(
+                            cursor = cursor,
+                            document = document,
+                            layoutEngine = layoutEngine,
+                            pageViewports = viewportPages,
+                            dpi = dpi,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+                is InputMode.HandwritingInput -> {
+                    // InkPreviewLayer (D_ITER5-3 = A + UDQ_ITER5-6 = A — Iteration 5 Stage 5
+                    //   산출 보존). HandwritingViewModel.liveStrokePoints StateFlow 를 collect →
+                    //   drawLine 시각화. 본 Stage 6 영역에서 inner Box 자식으로 이동 →
+                    //   graphicsLayer transform 영역 안 → zoom 시 preview stroke 도 page 따라감.
+                    //   defensive guard — handwritingViewModel / cursor 모두 non-null 인 경우에만
+                    //   진입.
+                    if (handwritingViewModel != null && cursor != null) {
+                        InkPreviewLayer(
+                            handwritingViewModel = handwritingViewModel,
+                            pageViewports = viewportPages,
+                            targetPageId = cursor.pageId,
+                            dpi = dpi,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+                is InputMode.ShapeDrawing -> {
+                    // Iteration 6 영역 외 — ShapeRenderingLayer 결선 자리 (Iteration 7+).
+                }
             }
         }
 
         // ============================================================================
-        // DOCUNOTE-158 Iteration 6 Stage 4 — InkInputLayer always-on mount (D_ITER6-3 = A +
-        //   D_ITER6-8 = A + UDQ_ITER6-7 = A + UDQ_ITER6-8 = A 정합).
+        // DOCUNOTE-158 Iteration 6 Stage 6 — outer pointerInput Layer 영역 (D_ITER6-5 = A +
+        //   UDQ_ITER6-11 = A 정합).
         //
-        // ## 위치 변경
-        // 기존 (Iteration 4 Stage 3 ~ Iteration 5 Stage 5) — `when (inputMode)` 분기 안
-        // `is InputMode.HandwritingInput` branch 에서 InputMode-기반 진입 분기.
-        // 신규 (Iteration 6 Stage 4) — Box sibling 으로 always-on mount + 본 Layer 의
-        // awaitEachGesture body 안 [PointerType] + [fingerAsPenEnabled] 결합 routing.
+        // ## 책임 — 입력 Layer 영역 (unzoomed input space)
         //
-        // ## Product Semantics (Reworked Investigation 정합)
-        // | 입력 | InputMode | fingerAsPenEnabled | 처리 |
-        // |------|:---------:|:------------------:|------|
-        // | Stylus / Eraser | 무관 | 무관 | InkInputLayer 항상 처리 |
-        // | Touch + Switch ON | 무관 | true | InkInputLayer 처리 (Finger as Pen) |
-        // | Touch + Switch OFF + TextInput | TextInput | false | InkInputLayer skip → TapToMoveCursorLayer |
+        // 본 영역의 Layer (TapToMoveCursorLayer + InkInputLayer) 는 outer [Box] 의 직접 자식
+        // 으로 placement 된다 → graphicsLayer 외부 → pointer event 좌표가 unzoomed content
+        // space pixel 보존 (R1 정합). [ViewportManager.contentPixelToPageLocalEMU] 의 기존 호출
+        // path (transformState 인자 없는 시그니처, Iter 4 Stage 3 산출 보존) 가 자연 정합 →
+        // 본 Stage 6 영역에서 호출 본문 변경 0 (R6 정합 — UDQ_ITER6-11 = A — 결선 정합 검증만).
         //
-        // ## defensive guard 정합
-        // 기존 InputMode.HandwritingInput branch 의 `if (handwritingViewModel != null && cursor
-        // != null && editorViewModel != null)` defensive guard 는 본 always-on mount 영역에서도
-        // 동일 적용. Preview / 테스트 호출자가 default null 인자로 호출하는 경우 InkInputLayer
-        // 진입 0 (자연 차단) — Stage 1/2/3 + Iteration 1~5 산출 보존 정합.
+        // ## layerWidthHeightModifier — outer Layer 적용 보존
         //
-        // ## InkPreviewLayer 위치 보존 (UDQ_ITER6-8 = A 영역 외)
-        // [com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer] 는 본
-        // Stage 4 영역의 명시 이동 대상이 아님 — 기존 `is InputMode.HandwritingInput` branch
-        // 안 위치 보존 (Iteration 5 산출 보존 정합). HandwritingInput 모드 외에서의 stylus
-        // stroke 시각 preview 는 v0.x 의 known limitation (Verification cycle 영역).
+        // Iteration 5 Stage 6 Hotfix + Iteration 6 Stage 5 의 layerWidthHeightModifier
+        // (cumulativeContentWidthPx / cumulativeContentHeightPx) 는 본 outer Layer 에 적용 보존
+        // (page 영역만 입력 받음 — toolbar 영역 외에서 pointer event consume 0).
         // ============================================================================
-        if (handwritingViewModel != null && cursor != null && editorViewModel != null) {
-            // DOCUNOTE-158 Iteration 5 Stage 6 Hotfix — Layer height 정합 정합 보존
-            //   (verticalScroll Infinity 회피).
-            //
-            // DOCUNOTE-158 Iteration 6 Stage 5 — Layer width 명시 (D_ITER6-4 = B 정합).
-            //   기존 `.fillMaxWidth()` 는 viewport 너비 (toolbar 영역 포함) 차지 → page
-            //   영역 외에서 pointer event 를 받아 InkInputLayer / TapToMoveCursorLayer
-            //   의 hit-test 가 cumulative content 영역 밖 좌표를 받게 됨. 본 Stage 5
-            //   영역에서 `.width(cumulativeContentWidthPx.toDp())` 로 변경 — page 영역만
-            //   차지하여 canvas modifier 와 동일 정합 (안 Canvas 의 width 와 동일).
-            val layerHeightModifier = Modifier
-                .width(with(density) { cumulativeContentWidthPx.toDp() })
-                .height(with(density) { cumulativeContentHeightPx.toDp() })
+        val layerWidthHeightModifier = Modifier
+            .width(with(density) { cumulativeContentWidthPx.toDp() })
+            .height(with(density) { cumulativeContentHeightPx.toDp() })
 
+        // InkInputLayer always-on mount (Iteration 6 Stage 4 산출 보존 — D_ITER6-3 = A +
+        //   D_ITER6-8 = A + UDQ_ITER6-7 = A + UDQ_ITER6-8 = A). PointerType + fingerAsPenEnabled
+        //   결합 routing — Stylus / Eraser 항상 처리, Touch 는 Switch ON 또는 HandwritingInput
+        //   InputMode 시 처리 (Layer 본문 변경 0 — 호출 site modifier 만 변경).
+        //
+        //   defensive guard — handwritingViewModel / cursor / editorViewModel 모두 non-null 인
+        //   경우에만 진입 (Iter 6 Stage 4 산출 보존).
+        if (handwritingViewModel != null && cursor != null && editorViewModel != null) {
             InkInputLayer(
                 document = document,
                 cursor = cursor,
@@ -576,127 +653,44 @@ fun EditorCanvas(
                 viewportManager = viewportManager,
                 dpi = dpi,
                 fingerAsPenEnabled = fingerAsPenEnabled,
-                modifier = layerHeightModifier
+                modifier = layerWidthHeightModifier
             )
         }
 
-        // D_ITER4-3 = A + D_ITER4-5 = A — InputMode 별 Layer Composable 분기 (Stage 2 신설).
-        //   Box 의 Canvas 자식 다음에 위치 — Z-order 상 Canvas 위에 overlay 된다.
-        //   각 branch 의 Layer Composable 본문은 Stage 3 (HandwritingInput → InkInputLayer) /
-        //   Iteration 6 (ShapeDrawing → ShapeLayer) 영역으로 위임 — 본 Stage 2 영역은 분기
-        //   placeholder + 후속 Stage / Iteration 안내 주석만 노출. handwritingViewModel 의
-        //   instantiation 본문 작성은 R1 정합 — Stage 3 영역 (DI 등록 + koinViewModel 주입 후 진입).
-        //
-        // # DOCUNOTE-158 Iteration 6 Stage 4 — InkInputLayer 폐기 (always-on 으로 이동, UDQ_ITER6-8 = A)
-        //   `is InputMode.HandwritingInput` branch 안 InkInputLayer 호출은 본 Stage 4 영역에서
-        //   `when` 분기 외부 always-on sibling 위치로 이동되었다. branch 안에는 InkPreviewLayer
-        //   만 보존 (Iteration 5 산출 보존 정합).
+        // InputMode 별 outer pointerInput Layer 분기 (Iter 5 Stage 3 + Iter 6 Stage 3 산출 보존).
+        //   TapToMoveCursorLayer 는 outer Box 직접 자식 → unzoomed input space 보존 → 좌표
+        //   변환 path 본문 변경 0 (R6 정합).
         when (inputMode) {
             is InputMode.TextInput -> {
-                // DOCUNOTE-158 Iteration 5 Stage 3 — tap → cursor placement chain 본문 결선
-                //   (D_ITER5-7 = A + UDQ_ITER5-2 = A + UDQ_ITER5-3 = A + UDQ_ITER5-13 = A +
-                //   UDQ_ITER5-20 = A). Iteration 4 Stage 2 의 placeholder 가 본 Stage 3 영역에서
-                //   실 본문으로 결선되었다.
+                // TapToMoveCursorLayer (UDQ_ITER5-2 = A — Iteration 5 Stage 3 산출 보존 +
+                //   Iteration 6 Stage 3 onTapDispatched cascading 보존).
+                //   1-finger tap → ViewportManager.contentPixelToPageLocalEMU →
+                //   EditorCommand.MoveCursor(CursorTarget.Coordinate) dispatch + onTapDispatched
+                //   closure invoke (호출자 EditorScreen 가 IME focus + reset 수행).
                 //
                 //   defensive guard — editorViewModel / cursor / layoutEngine 모두 non-null 인
-                //   경우에만 진입 (EditorScreen 외 호출자 — Preview / 테스트 — 가 default null
-                //   인자로 호출하는 경우의 안전성 정합, InkInputLayer 의 guard 정책과 sibling).
+                //   경우에만 진입 (Iteration 5 Stage 3 산출 보존).
                 if (editorViewModel != null && cursor != null && layoutEngine != null) {
-                    // DOCUNOTE-158 Iteration 5 Stage 6 Hotfix — Layer height 정합
-                    //   (verticalScroll Infinity 회피).
-                    //
-                    //   부모 Box 가 `.verticalScroll(scrollState)` 를 가지므로 자식의
-                    //   `Constraints.maxHeight` 가 `Constraints.Infinity (2147483647)` 로 전달된다.
-                    //   Layer 본문 (TapToMoveCursorLayer / CursorLayer) 이 `fillMaxSize()` 또는
-                    //   `layout(constraints.maxWidth, constraints.maxHeight)` 를 호출하면
-                    //   Compose dimension 24-bit 한계 (16,777,215) 를 초과 → IllegalStateException
-                    //   `Size(... x 2147483647) is out of range` 크래시 (Activity 시작 직후).
-                    //
-                    //   해결 — sibling 안 Canvas 의 `.height(with(density) { cumulativeContentHeightPx.toDp() })`
-                    //   pattern 을 Layer 호출 site 에 동일 적용. `.fillMaxWidth() + .height(...)`
-                    //   분리로 명시 height 전달 → Layer 본문이 받는 Constraints 가 finite 화.
-                    //   본 Hotfix 영역은 호출 site (EditorCanvas) 의 modifier 만 변경 — Layer 본문의
-                    //   measureBlock 변경 0 (Stage 6 Hotfix Worklog 정합).
-                    //
-                    // DOCUNOTE-158 Iteration 6 Stage 5 — Layer width 명시 (D_ITER6-4 = B 정합).
-                    //   기존 `.fillMaxWidth()` 는 viewport 너비 (toolbar 영역 포함) 차지 →
-                    //   TapToMoveCursorLayer / CursorLayer 가 page 영역 외에서 pointer event /
-                    //   visual 차지. 본 Stage 5 영역에서 `.width(cumulativeContentWidthPx.toDp())`
-                    //   로 변경 — page 영역만 차지하여 canvas modifier 와 동일 정합.
-                    val layerHeightModifier = Modifier
-                        .width(with(density) { cumulativeContentWidthPx.toDp() })
-                        .height(with(density) { cumulativeContentHeightPx.toDp() })
-
-                    // Layer 1 — TapToMoveCursorLayer (UDQ_ITER5-2 = A 신규 작성).
-                    //   1-finger tap → ViewportManager.contentPixelToPageLocalEMU →
-                    //   EditorCommand.MoveCursor(CursorTarget.Coordinate) dispatch.
-                    //
-                    //   DOCUNOTE-158 Iteration 6 Stage 3 — onTapDispatched callback cascading
-                    //   (D_ITER6-1 = A' + UDQ_ITER6-4 = A + UDQ_ITER6-6 = A 정합). 호출자
-                    //   (EditorScreen) 의 closure 본문이 invisible BasicTextField 의
-                    //   imeFocusRequester.requestFocus + keyboardController?.show +
-                    //   imeTextFieldValue reset 을 수행한다. EditorCanvas 는 단순 cascading
-                    //   (closure 본문 작성 0 — Presentation Layer 책임 분리 정합).
                     TapToMoveCursorLayer(
                         document = document,
                         editorViewModel = editorViewModel,
                         viewportManager = viewportManager,
                         dpi = dpi,
                         onTapDispatched = onTapDispatched,
-                        modifier = layerHeightModifier
-                    )
-                    // Layer 2 — CursorLayer (UDQ_ITER5-3 = A rewrite, placeholder 21 줄 → 본문).
-                    //   LayoutEngine.resolveCaretPosition → page-local EMU rect → content
-                    //   space pixel 변환 (pageTopContentPx 누적) → blinking caret 표시.
-                    //   Stage 6 Hotfix — Compose Canvas (Spacer 기반) 의 Infinity → 0 fallback
-                    //   회피 (시각 0 위험 차단), sibling Canvas 와 동일 pattern 정합.
-                    CursorLayer(
-                        cursor = cursor,
-                        document = document,
-                        layoutEngine = layoutEngine,
-                        pageViewports = viewportPages,
-                        dpi = dpi,
-                        modifier = layerHeightModifier
+                        modifier = layerWidthHeightModifier
                     )
                 }
                 // 본 mode 의 character key 입력은 EditorScreen 의 onPreviewKeyEvent 에서 처리됨
                 // (Iteration 4 Stage 4 산출 — ASCII printable). 한글 IME composing / commit 은
-                // Iteration 6 영역.
+                // Iteration 6 Stage 1/2 산출 (invisible BasicTextField + ImeTextDiff).
             }
             is InputMode.HandwritingInput -> {
-                // DOCUNOTE-158 Iteration 6 Stage 4 — InkInputLayer 호출 폐기 (always-on 으로 이동,
-                //   UDQ_ITER6-8 = A). 본 branch 에는 InkPreviewLayer 만 보존 (Iteration 5 Stage 5
-                //   D_ITER5-3 = A + UDQ_ITER5-6 = A SRP 분리 산출 보존).
-                //
-                // DOCUNOTE-158 Iteration 5 Stage 5 — InkPreviewLayer 신규 결선 (D_ITER5-3 = A +
-                //   UDQ_ITER5-6 = A SRP 분리). HandwritingViewModel.liveStrokePoints StateFlow 를
-                //   collect → drawLine 시각화. InkInputLayer 의 always-on mount (when 분기 외부)
-                //   와 sibling — Z-order 는 분리 placement 이므로 pointer event consume 무관
-                //   (InkPreviewLayer 는 시각화 전담, 본 Layer 의 awaitEachGesture pointer 추적과
-                //   직접 race 0).
-                if (handwritingViewModel != null && cursor != null) {
-                    // DOCUNOTE-158 Iteration 5 Stage 6 Hotfix — Layer height 정합
-                    //   (verticalScroll Infinity 회피). TextInput branch 의 동일 정합 patter 참조.
-                    //
-                    // DOCUNOTE-158 Iteration 6 Stage 5 — Layer width 명시 (D_ITER6-4 = B 정합).
-                    //   InkPreviewLayer 의 visual 영역도 page width 정합 — canvas modifier 와
-                    //   동일 정합 (사용자 시각 정합 — preview 가 toolbar 영역 외에서 그려지지 않음).
-                    val layerHeightModifier = Modifier
-                        .width(with(density) { cumulativeContentWidthPx.toDp() })
-                        .height(with(density) { cumulativeContentHeightPx.toDp() })
-
-                    InkPreviewLayer(
-                        handwritingViewModel = handwritingViewModel,
-                        pageViewports = viewportPages,
-                        targetPageId = cursor.pageId,
-                        dpi = dpi,
-                        modifier = layerHeightModifier
-                    )
-                }
+                // Iteration 6 Stage 4 — InkInputLayer 가 always-on 으로 이동되었으므로 본 branch
+                //   안 outer pointerInput Layer 결선 0. InkPreviewLayer 는 inner Box 안 (시각
+                //   Layer 묶음) 으로 이동 (Iteration 6 Stage 6 — D_ITER6-5 = A).
             }
             is InputMode.ShapeDrawing -> {
-                // Iteration 6 영역 — ShapeLayer + ShapeViewModel 결선 자리.
-                //   현재 Iteration 4 범위 외 (D_ITER4-3 = A 정합 — InputMode 분기 placeholder 만 유지).
+                // Iteration 6 영역 외 — ShapeInputLayer 결선 자리 (Iteration 7+).
             }
         }
     }
