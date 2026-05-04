@@ -7,8 +7,8 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -31,6 +31,7 @@ import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
@@ -93,7 +94,28 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  *    (PDF Export / Thumbnail 호환성 보존). graphicsLayer 위치 = 안 Canvas (UDQ_ITER5-1 = A)
  *    — Box (verticalScroll + pointerInput) 에는 미적용 (verticalScroll 가 unzoomed scroll path
  *    자연 위임 + pointerInput 좌표 unzoomed input space 보존, R1 정합). translationX/Y 부호 =
- *    `-offsetX / -offsetY` (R3 정합). transformOrigin = (0f, 0f) 좌상단.
+ *    `-offsetX / -offsetY` (R3 정합). transformOrigin 은 **Iteration 6 Stage 5 에서 동적 centroid**
+ *    로 갱신되었다 (책임 8 참조).
+ * 8. **TransformOrigin 동적 centroid 산출** —
+ *    **D_ITER6-4 = A + UDQ_ITER6-9 = A 신설** (Iteration 6 Stage 5). 기존 (Iteration 5 Stage 1)
+ *    의 `TransformOrigin(0f, 0f)` 좌상단 anchor 는 pinch zoom 시 centroid 무시 → 좌상단 기준
+ *    zoom → page right 가 viewport right edge 로 이동하는 회귀 (F4 — page right 가 toolbar
+ *    left edge 에 항상 붙음) 를 야기했다. 본 Stage 5 영역에서 [awaitEachGesture] body 안
+ *    `pressedCount >= 2` 시점에 [calculateCentroid] 를 호출 → canvas size 기준 fraction (0~1)
+ *    으로 변환 → `transformOriginFraction` state 에 보관 → 안 [Canvas] 의 [Modifier.graphicsLayer]
+ *    의 [TransformOrigin] 인자에 동적 결선. UDQ_ITER6-9 = A 정합 — 산출 위치는 별도 helper
+ *    함수 분리 0 (KISS / YAGNI) — `awaitEachGesture` body 안 직접 산출.
+ * 9. **Canvas width 명시 — page width 정합** —
+ *    **D_ITER6-4 = B 신설** (Iteration 6 Stage 5). 기존 (Iteration 5 Stage 6 Hotfix) 의
+ *    `.fillMaxWidth()` 는 안 Canvas 가 viewport 영역 전체를 차지하게 하여 graphicsLayer scale
+ *    시 canvas right edge 가 toolbar left edge 와 정합 → page right 가 항상 viewport right
+ *    edge (≈ toolbar left) 에 붙는 회귀 (F4) 를 야기했다. 본 Stage 5 영역에서 [Document.pages]
+ *    의 max page width (orientation 무시 — Iteration 5 산출 정합) 를 EMU → pixel 환산하여
+ *    `cumulativeContentWidthPx` 산출 → 안 Canvas 의 modifier 를 `.width(cumulativeContentWidthPx.toDp())`
+ *    로 변경 (cumulativeContentHeightPx 와 sibling 패턴, Stage 6 Hotfix 정합 보존). InkInputLayer
+ *    / TapToMoveCursorLayer / CursorLayer / InkPreviewLayer 의 `layerHeightModifier` 도 동일
+ *    `.width(cumulativeContentWidthPx.toDp()).height(cumulativeContentHeightPx.toDp())` 로 갱신
+ *    되어 page 영역만 차지 — 사용자 시각 정합 (canvas right edge 가 page right edge 와 정합).
  *
  * # Iteration 1 단순 path → Iteration 2 결선 → Iteration 3 회복 → Iteration 4 gesture 정합 → Stage 2 InputMode 분기 → Iteration 5 graphicsLayer
  *
@@ -295,6 +317,53 @@ fun EditorCanvas(
         viewportManager.computeCumulativeContentHeightPx(document, dpi)
     }
 
+    // DOCUNOTE-158 Iteration 6 Stage 5 — cumulativeContentWidthPx 산출 (D_ITER6-4 = B).
+    //   Document 의 max page width (px, dpi 기준) 를 산출하여 안 Canvas 의 .width(...) 에
+    //   명시. 기존 (Iteration 5 Stage 6 Hotfix) 의 `.fillMaxWidth()` 가 toolbar 영역까지
+    //   포함된 viewport 너비 전체를 차지 → graphicsLayer scale 시 canvas right edge 가
+    //   toolbar left edge 에 정합되어 page right 가 항상 toolbar 에 붙는 F4 회귀를 야기
+    //   했다. 본 산출은 page width 정합 — canvas right edge = page right edge.
+    //
+    //   # 산출 정책 (KISS / SSoT — ViewportManager 의 computeCumulativeContentHeightPx 와 sibling)
+    //
+    //   `document.pages.maxOfOrNull { ... }` 으로 모든 페이지 중 max width 의 EMU 를 [Long]
+    //   으로 추출 → [Int] saturation (A4 7,560,000 EMU / A5 5,328,000 EMU 등 모두 안전 범위) →
+    //   [CoordinateSystem.emuToPixel] 로 px 환산. 빈 [Document.pages] 케이스는 0f.
+    //
+    //   # orientation 무시 정책 (Iteration 5 산출 정합)
+    //
+    //   ViewportManager 의 `getPageViewports` / `computeCumulativeContentHeightPx` /
+    //   `contentPixelToPageLocalEMU` 는 모두 [com.starpiece.docunote.domain.document.model.PageSettings.orientation]
+    //   을 적용하지 않고 `pageSize.widthEmu` / `pageSize.heightEmu` 직접 사용 (Portrait 가정).
+    //   본 Stage 5 의 cumulativeContentWidthPx 도 동일 정책 — 후속 Stage 가 ViewportManager
+    //   에 orientation-aware helper 를 도입하면 본 산출도 동일 helper 위임 예정.
+    //
+    //   # PageSettings 정확한 도메인 명명 (Stage 5 R1 정합)
+    //
+    //   `pageSize.widthEmu` (소문자 m) — `widthEMU` (대문자 EMU) 가 아님. 본 v0.x Domain
+    //   Model spec v0.2 §3.10 정합. EMU 약식 식별자는 [CoordinateSystem.EMU_PER_INCH] 등
+    //   const 명명에서만 사용된다.
+    val cumulativeContentWidthPx = remember(document, dpi) {
+        document.pages.maxOfOrNull { page ->
+            val widthEmuLong = page.pageSettings.pageSize.widthEmu
+            val widthEmuInt = widthEmuLong.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            CoordinateSystem.emuToPixel(widthEmuInt, dpi)
+        } ?: 0f
+    }
+
+    // DOCUNOTE-158 Iteration 6 Stage 5 — transformOriginFraction state (D_ITER6-4 = A +
+    //   UDQ_ITER6-9 = A). pinch zoom 시 [calculateCentroid] 결과를 canvas size 기준 fraction
+    //   (0~1) 으로 변환하여 보관 → 안 Canvas 의 [Modifier.graphicsLayer] 의 [TransformOrigin]
+    //   인자에 동적 결선. 초기값 (0f, 0f) — Iteration 5 Stage 1 의 좌상단 default 보존
+    //   (사용자가 pinch 진입 전에는 좌상단 origin 그대로).
+    //
+    //   # UDQ_ITER6-9 = A — awaitEachGesture body 안 직접 산출 (helper 함수 분리 0)
+    //
+    //   centroid 산출은 단순 division (`centroid.x / canvasWidthPx`) → SRP 정합 위해
+    //   별도 helper 함수 분리 시 YAGNI 비대 (산출은 inline 1 줄). awaitEachGesture body 안
+    //   `pressedCount >= 2` 분기에서 직접 산출 + state 갱신.
+    var transformOriginFraction by remember { mutableStateOf(Offset(0f, 0f)) }
+
     // 가시 [PageViewport] list — viewportManager 결선 (UDQ-1 = B).
     //   document / scrollState.value / transformState / viewportSize 변경 시 재산출.
     val viewportPages = remember(document, scrollState.value, transformState, viewportSize) {
@@ -339,8 +408,39 @@ fun EditorCanvas(
                             //   가 내부적으로 호출하던 helper).
                             val zoomChange = event.calculateZoom()
                             val panChange = event.calculatePan()
+                            val centroid = event.calculateCentroid(useCurrent = true)
+
+                            // DOCUNOTE-158 Iteration 6 Stage 5 — TransformOrigin 동적 centroid
+                            //   갱신 (D_ITER6-4 = A + UDQ_ITER6-9 = A 정합 — awaitEachGesture
+                            //   body 안 직접 산출). canvas size 기준 fraction (0~1) 으로 변환
+                            //   하여 transformOriginFraction state 갱신 → 안 Canvas 의
+                            //   graphicsLayer 의 transformOrigin 에 동적 결선.
+                            //
+                            //   # 갱신 시점 — pressedCount >= 2 + centroid valid 시
+                            //
+                            //   Compose 의 [calculateCentroid] 는 모든 pointer 가 손가락 떨어진
+                            //   상태일 때 [Offset.Unspecified] 를 반환할 수 있음 → unspecified
+                            //   guard. cumulativeContentWidthPx / cumulativeContentHeightPx 는
+                            //   document.pages 가 빈 케이스에 0f 이므로 division-by-zero 방지
+                            //   guard 도 함께 적용.
+                            //
+                            //   # 매 frame 갱신 정책 (R2 KISS — Planning §3.4 정합)
+                            //
+                            //   pinch 진행 중 centroid 변동 가능 (사용자가 두 손가락을 미세 이동)
+                            //   → 매 frame 갱신으로 자연스러운 anchor 추적. zoom step 단위 갱신
+                            //   대비 더 단순.
+                            if (centroid != Offset.Unspecified &&
+                                cumulativeContentWidthPx > 0f &&
+                                cumulativeContentHeightPx > 0f) {
+                                transformOriginFraction = Offset(
+                                    x = (centroid.x / cumulativeContentWidthPx)
+                                        .coerceIn(0f, 1f),
+                                    y = (centroid.y / cumulativeContentHeightPx)
+                                        .coerceIn(0f, 1f)
+                                )
+                            }
+
                             if (zoomChange != 1f || panChange != Offset.Zero) {
-                                val centroid = event.calculateCentroid(useCurrent = true)
                                 val zoomed = transformState.zoom(
                                     factor = zoomChange,
                                     pivotX = centroid.x,
@@ -382,20 +482,37 @@ fun EditorCanvas(
         //     offsetX++) → graphicsLayer 의 translation 은 반대 방향으로 적용해야 사용자 손가락
         //     따라 content 가 이동.
         //
-        //   - transformOrigin = (0f, 0f) — 좌상단 origin. pinch 시 centroid 정합은
-        //     [ViewportManager.constrainTransform] 가 [TransformState.zoom] 의 pivot 산식으로
-        //     이미 산출 (Iteration 4 Stage 1 정합) → graphicsLayer 의 origin 은 단순 좌상단으로
-        //     고정해도 시각 정합 보장.
+        // # DOCUNOTE-158 Iteration 6 Stage 5 — TransformOrigin 동적 centroid + Canvas width 명시
+        //   (D_ITER6-4 = A + B + UDQ_ITER6-9 = A 정합)
+        //
+        //   - **transformOrigin = TransformOrigin(transformOriginFraction.x, .y)** —
+        //     동적 (Stage 5 갱신). 기존 (Iteration 5 Stage 1) 의 `(0f, 0f)` 좌상단 anchor 는
+        //     pinch zoom 시 centroid 무시 → 좌상단 기준 zoom → page right 가 viewport right
+        //     edge 로 이동하는 회귀 (F4) 를 야기했다. 본 Stage 5 영역에서 awaitEachGesture body
+        //     안 pressedCount >= 2 시점에 산출된 transformOriginFraction state 가 매 frame
+        //     graphicsLayer 의 transformOrigin 에 결선되어 사용자가 두 손가락 사이로 zoom
+        //     하는 자연스러운 anchor 정합을 보장한다.
+        //
+        //   - **Canvas .width(cumulativeContentWidthPx.toDp())** — page width 정합 (Stage 5
+        //     갱신). 기존 (Iteration 5 Stage 6 Hotfix) 의 `.fillMaxWidth()` 는 안 Canvas 가
+        //     viewport 영역 전체 (toolbar 영역 포함) 를 차지 → graphicsLayer scale 시 canvas
+        //     right edge 가 toolbar left edge 와 정합 → page right 가 항상 toolbar 에 붙는
+        //     F4 회귀를 야기했다. 본 Stage 5 영역에서 cumulativeContentWidthPx (document.pages
+        //     의 max page width — px) 를 산출하여 안 Canvas 의 width 에 명시 — canvas right
+        //     edge = page right edge 정합 보장.
         Canvas(
             modifier = Modifier
-                .fillMaxWidth()
+                .width(with(density) { cumulativeContentWidthPx.toDp() })
                 .height(with(density) { cumulativeContentHeightPx.toDp() })
                 .graphicsLayer(
                     scaleX = transformState.scale,
                     scaleY = transformState.scale,
                     translationX = -transformState.offsetX,
                     translationY = -transformState.offsetY,
-                    transformOrigin = TransformOrigin(0f, 0f)
+                    transformOrigin = TransformOrigin(
+                        pivotFractionX = transformOriginFraction.x,
+                        pivotFractionY = transformOriginFraction.y
+                    )
                 )
         ) {
             drawIntoCanvas { canvas ->
@@ -440,8 +557,15 @@ fun EditorCanvas(
         if (handwritingViewModel != null && cursor != null && editorViewModel != null) {
             // DOCUNOTE-158 Iteration 5 Stage 6 Hotfix — Layer height 정합 정합 보존
             //   (verticalScroll Infinity 회피).
+            //
+            // DOCUNOTE-158 Iteration 6 Stage 5 — Layer width 명시 (D_ITER6-4 = B 정합).
+            //   기존 `.fillMaxWidth()` 는 viewport 너비 (toolbar 영역 포함) 차지 → page
+            //   영역 외에서 pointer event 를 받아 InkInputLayer / TapToMoveCursorLayer
+            //   의 hit-test 가 cumulative content 영역 밖 좌표를 받게 됨. 본 Stage 5
+            //   영역에서 `.width(cumulativeContentWidthPx.toDp())` 로 변경 — page 영역만
+            //   차지하여 canvas modifier 와 동일 정합 (안 Canvas 의 width 와 동일).
             val layerHeightModifier = Modifier
-                .fillMaxWidth()
+                .width(with(density) { cumulativeContentWidthPx.toDp() })
                 .height(with(density) { cumulativeContentHeightPx.toDp() })
 
             InkInputLayer(
@@ -493,8 +617,14 @@ fun EditorCanvas(
                     //   분리로 명시 height 전달 → Layer 본문이 받는 Constraints 가 finite 화.
                     //   본 Hotfix 영역은 호출 site (EditorCanvas) 의 modifier 만 변경 — Layer 본문의
                     //   measureBlock 변경 0 (Stage 6 Hotfix Worklog 정합).
+                    //
+                    // DOCUNOTE-158 Iteration 6 Stage 5 — Layer width 명시 (D_ITER6-4 = B 정합).
+                    //   기존 `.fillMaxWidth()` 는 viewport 너비 (toolbar 영역 포함) 차지 →
+                    //   TapToMoveCursorLayer / CursorLayer 가 page 영역 외에서 pointer event /
+                    //   visual 차지. 본 Stage 5 영역에서 `.width(cumulativeContentWidthPx.toDp())`
+                    //   로 변경 — page 영역만 차지하여 canvas modifier 와 동일 정합.
                     val layerHeightModifier = Modifier
-                        .fillMaxWidth()
+                        .width(with(density) { cumulativeContentWidthPx.toDp() })
                         .height(with(density) { cumulativeContentHeightPx.toDp() })
 
                     // Layer 1 — TapToMoveCursorLayer (UDQ_ITER5-2 = A 신규 작성).
@@ -547,8 +677,12 @@ fun EditorCanvas(
                 if (handwritingViewModel != null && cursor != null) {
                     // DOCUNOTE-158 Iteration 5 Stage 6 Hotfix — Layer height 정합
                     //   (verticalScroll Infinity 회피). TextInput branch 의 동일 정합 patter 참조.
+                    //
+                    // DOCUNOTE-158 Iteration 6 Stage 5 — Layer width 명시 (D_ITER6-4 = B 정합).
+                    //   InkPreviewLayer 의 visual 영역도 page width 정합 — canvas modifier 와
+                    //   동일 정합 (사용자 시각 정합 — preview 가 toolbar 영역 외에서 그려지지 않음).
                     val layerHeightModifier = Modifier
-                        .fillMaxWidth()
+                        .width(with(density) { cumulativeContentWidthPx.toDp() })
                         .height(with(density) { cumulativeContentHeightPx.toDp() })
 
                     InkPreviewLayer(
