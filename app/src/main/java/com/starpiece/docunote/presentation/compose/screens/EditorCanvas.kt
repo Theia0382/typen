@@ -1,7 +1,11 @@
 package com.starpiece.docunote.presentation.compose.screens
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,8 +17,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -29,15 +35,15 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
 
 /**
  * Editor 의 Compose Canvas — [RenderingPipeline] 단일 entry 결선 + [ViewportManager] 가시
- * 영역 산출 + zoom/pan gesture 흡수 + Box(viewport) / Canvas(content) 분리 (DOCUNOTE-158
- * Iteration 3 Stage 1 — D_ITER3-1 = A + D_ITER3-2 = A).
+ * 영역 산출 + multi-touch only zoom/pan gesture 흡수 (1-finger 는 verticalScroll 위임) +
+ * Box(viewport) / Canvas(content) 분리 (DOCUNOTE-158 Iteration 4 Stage 1 — D_ITER4-1 = B).
  *
- * # 책임 (DOCUNOTE-158 Iteration 3 Stage 1 — D_ITER3-1 = A + D_ITER3-2 = A)
+ * # 책임 (DOCUNOTE-158 Iteration 4 Stage 1 — D_ITER4-1 = B 갱신)
  *
  * Editor 화면의 메인 렌더링 영역으로서, 다음을 책임진다:
  *
- * 1. **Box (viewport) + 안 Canvas (content) 분리** — D_ITER3-1 = A. 외곽 [Box] 는 viewport pixel
- *    size 의 SSoT (`.onSizeChanged` + `.verticalScroll` + `.pointerInput`). 안 [Canvas] 는
+ * 1. **Box (viewport) + 안 Canvas (content) 분리** — D_ITER3-1 = A 보존. 외곽 [Box] 는 viewport
+ *    pixel size 의 SSoT (`.onSizeChanged` + `.verticalScroll` + `.pointerInput`). 안 [Canvas] 는
  *    content cumulative size 의 SSoT (`.fillMaxWidth()` + `.height(cumulativeContentHeightPx.toDp())`).
  *    R1 회귀 복구 — `Modifier.verticalScroll` 안 Compose Canvas Spacer height 0 collapse 차단.
  * 2. **가시 page 산출** ([ViewportManager.getPageViewports]) — UDQ-1 = B 결선. scroll state +
@@ -45,24 +51,28 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  *    하고 [RenderingPipeline.renderViewport] 에 위임한다. page-level culling 정밀도가 도입
  *    된다.
  * 3. **cumulative content height 산출** ([ViewportManager.computeCumulativeContentHeightPx]) —
- *    D_ITER3-2 = A + UDQ_ITER3-1 = A. Document 의 모든 page height 를 누적하여 안 Canvas 의
- *    `.height(...)` 에 명시. 본 산출은 ViewportManager 의 단일 진입점 (DRY / SSoT 정합 — 동일
+ *    D_ITER3-2 = A + UDQ_ITER3-1 = A 보존. Document 의 모든 page height 를 누적하여 안 Canvas
+ *    의 `.height(...)` 에 명시. 본 산출은 ViewportManager 의 단일 진입점 (DRY / SSoT 정합 — 동일
  *    누적이 `getPageViewports` 본문 안에서도 수행됨).
- * 4. **gesture 흡수** ([detectTransformGestures]) — UDQ_ITER2-1 = A. zoom (pinch) / pan (drag)
- *    의 사용자 gesture 를 [TransformState] 로 변환하여 흡수한다. 매 step 직후
- *    [ViewportManager.constrainTransform] 로 invariant (V2-6 = A scale clamp / V2-7 = A pan
- *    boundary clamp) 를 보장한다.
- * 5. **scroll state** ([rememberScrollState]) — UDQ_ITER2-2 = A. scroll state 를 EditorCanvas
- *    내부에 보존한다 ([Modifier.verticalScroll] — Box modifier 안). 본 v0.x 에서 scroll state
- *    가 viewport content space top Y 의 SSoT 다.
+ * 4. **multi-touch only gesture 흡수** ([awaitEachGesture]) — **D_ITER4-1 = B 갱신**.
+ *    `detectTransformGestures` 가 모든 PointerInputChange 를 consume → `Modifier.verticalScroll`
+ *    의 1-finger drag detection 차단되는 회귀 (Investigation §2.3 G-A) 를 해결. 본 path 는
+ *    `awaitEachGesture` 안 `awaitPointerEvent(PointerEventPass.Main)` 으로 직접 추적 —
+ *    1-finger 는 consume 0 (verticalScroll 자연 위임), 2-finger 진입 시점부터 pinch zoom +
+ *    pan 흡수 (consume yes). 매 step 직후 [ViewportManager.constrainTransform] 로 invariant
+ *    (V2-6 = A scale clamp / V2-7 = A pan boundary clamp) 를 보장한다.
+ * 5. **scroll state** ([rememberScrollState]) — UDQ_ITER2-2 = A 보존. scroll state 를
+ *    EditorCanvas 내부에 보존한다 ([Modifier.verticalScroll] — Box modifier 안). 본 v0.x 에서
+ *    scroll state 가 viewport content space top Y 의 SSoT 다.
  *
- * # Iteration 1 단순 path → Iteration 2 결선 → Iteration 3 회복 (Sibling 보존 — V2-4 = A)
+ * # Iteration 1 단순 path → Iteration 2 결선 → Iteration 3 회복 → Iteration 4 gesture 정합
  *
  * Iteration 1 의 단순 path (`document.pages.map { PageViewport(it, null, 0f) }`) 는 Iteration
  * 2 Stage 2 에서 [ViewportManager.getPageViewports] 호출로 격상되었다 (page-level culling +
  * page-local clip). Iteration 3 Stage 1 에서 R1 (Canvas Spacer height 0 collapse) + R2
- * (multi-page vertical advance translate 부재) 회귀가 복구되었다 — Box / Canvas 분리 +
- * pageTopContentPx 산출 + RenderingPipelineImpl save/translate/restore 위임.
+ * (multi-page vertical advance translate 부재) 회귀가 복구되었다. Iteration 4 Stage 1 에서
+ * G-A 회귀 (`detectTransformGestures` 가 1-finger drag 을 consume 하여 `Modifier.verticalScroll`
+ * 의 페이지 스크롤이 차단됨) 가 복구되었다 — `awaitEachGesture` 안 multi-touch only path.
  *
  * v1 호환의 [ViewportManager.getVisibleParagraphs] 는 sibling 으로 보존된다 (V2-4 = A —
  * 폐기 0). 두 path 는 책임 분리 (Page 단위 vs Paragraph 단위) 로 공존한다.
@@ -82,15 +92,27 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  * 는 [TransformState.init] 가 강제하며, [ViewportManager.constrainTransform] 는 추가
  * 안전망 역할 + pan boundary clamp (V2-7 = A) 를 책임진다.
  *
- * # Modifier 체인 순서 (D_ITER3-1 = A)
+ * # Modifier 체인 순서 (D_ITER3-1 = A 보존 + D_ITER4-1 = B 본문 갱신)
  *
  * Box 의 modifier 체인 순서는 다음과 같다:
  * 1. `modifier` (호출자가 주입한 외부 modifier — fillMaxHeight / weight 등 layout 결정)
  * 2. `.onSizeChanged { viewportSize = it }` — viewport pixel size SSoT (외곽 size 측정 우선)
- * 3. `.pointerInput(Unit) { detectTransformGestures(...) }` — gesture 흡수 (viewport 영역)
+ * 3. `.pointerInput(Unit) { awaitEachGesture { ... } }` — **D_ITER4-1 = B** multi-touch only
+ *    pinch/pan 흡수. 1-finger 는 consume 0 (verticalScroll 위임). `PointerEventPass.Main` 사용
+ *    (Initial 차단 회피 — verticalScroll 의 nested scroll 정합 보장).
  * 4. `.verticalScroll(scrollState)` — Box 의 자식 (Canvas) content 가 viewport 보다 큰 경우
  *    scroll 활성. onSizeChanged / pointerInput 보다 뒤에 위치 (Compose modifier 처리 순서 정합 —
  *    viewport size 측정 + gesture 흡수 후 scroll 처리).
+ *
+ * # 1-finger / 2-finger 분기 (D_ITER4-1 = B Acceptance Criteria)
+ *
+ * | AC | gesture | 처리 |
+ * |:--:|---------|------|
+ * | AC1 | 1-finger 수직 drag | consume 0 → verticalScroll 자연 위임 (페이지 스크롤) |
+ * | AC2 | 2-finger pinch in/out | zoom 변동 ([TransformState.scale]) + consume yes |
+ * | AC3 | 2-finger drag | pan 변동 ([TransformState.offsetX] / [TransformState.offsetY]) + consume yes |
+ * | AC4 | 1-finger tap (down + up) | consume 0 (Layer pointer event 자연 dispatch) |
+ * | AC5 | scroll 도중 2-finger 진입 | 즉시 transform 흡수로 전환 (pressedCount ≥ 2 분기) |
  *
  * # 도메인 명명 — `EditorCanvas`
  *
@@ -172,21 +194,50 @@ fun EditorCanvas(
                 viewportSize = newSize
             }
             .pointerInput(Unit) {
-                // detectTransformGestures — pinch (zoom) + drag (pan) gesture 흡수
-                //   (UDQ_ITER2-1 = A — gesture 흡수). centroid 인자는 본 v0.x 에서 사용
-                //   하지 않음 (TransformState.zoom 의 pivot 정책은 도메인 책임).
-                detectTransformGestures { centroid, pan, zoom, _ ->
-                    val zoomed = transformState.zoom(
-                        factor = zoom,
-                        pivotX = centroid.x,
-                        pivotY = centroid.y
-                    )
-                    val panned = zoomed.pan(deltaX = pan.x, deltaY = pan.y)
-                    transformState = viewportManager.constrainTransform(
-                        document = document,
-                        transformState = panned,
-                        viewportSize = viewportSize
-                    )
+                // D_ITER4-1 = B — multi-touch only pinch/pan (1-finger 는 consume 0 →
+                //   verticalScroll 자연 위임). detectTransformGestures 는 모든 PointerInputChange
+                //   를 consume 하여 verticalScroll 의 1-finger drag detection 을 차단하므로
+                //   (Investigation §2.3 G-A) awaitEachGesture 직접 추적.
+                //   PointerEventPass.Main 명시 — Initial 차단 시 verticalScroll 의 nested
+                //   scroll 정합이 깨지므로 Main 만 사용 (Planning §3.2.5 R1).
+                awaitEachGesture {
+                    // 1) 첫 down — consume 0 (verticalScroll / 자식 Layer 자연 dispatch).
+                    awaitFirstDown(requireUnconsumed = false)
+
+                    // 2) 후속 event 추적 — pressedCount ≥ 2 진입 시점부터 transform 흡수.
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                        val pressedCount = event.changes.count { it.pressed }
+                        if (pressedCount == 0) break
+
+                        if (pressedCount >= 2) {
+                            // multi-touch — pinch zoom + pan 흡수 (consume yes).
+                            //   calculateZoom / calculatePan / calculateCentroid 는 Compose
+                            //   foundation 의 gesture util (Iteration 3 까지 사용 detectTransformGestures
+                            //   가 내부적으로 호출하던 helper).
+                            val zoomChange = event.calculateZoom()
+                            val panChange = event.calculatePan()
+                            if (zoomChange != 1f || panChange != Offset.Zero) {
+                                val centroid = event.calculateCentroid(useCurrent = true)
+                                val zoomed = transformState.zoom(
+                                    factor = zoomChange,
+                                    pivotX = centroid.x,
+                                    pivotY = centroid.y
+                                )
+                                val panned = zoomed.pan(
+                                    deltaX = panChange.x,
+                                    deltaY = panChange.y
+                                )
+                                transformState = viewportManager.constrainTransform(
+                                    document = document,
+                                    transformState = panned,
+                                    viewportSize = viewportSize
+                                )
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
+                        // pressedCount == 1 — consume 0, verticalScroll 자연 위임 (AC1 / AC4).
+                    }
                 }
             }
             .verticalScroll(scrollState)
