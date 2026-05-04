@@ -27,6 +27,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
@@ -258,7 +259,30 @@ fun EditorScreen(
                             editorViewModel.dispatch(EditorCommand.InsertParagraphBreak)
                             true
                         }
-                        else -> false
+                        // DOCUNOTE-158 Iteration 4 Stage 4 — ASCII printable character key
+                        //   (UDQ_ITER4-5 = A — codePoint 0x20 ~ 0x7E 한정).
+                        //
+                        //   본 분기는 명시 navigation / control Key (방향키 / Backspace / Delete /
+                        //   Enter) 다음에 배치된 fallback path 다 — 명시 Key 가 매칭되지 않은
+                        //   character key 만 본 분기에 도달한다. Modifier 단독 입력 (Shift / Ctrl
+                        //   / Alt / Meta) 은 utf16CodePoint == 0 → isAsciiPrintable false → 분기 0
+                        //   (R2 정합).
+                        //
+                        //   한글 IME composing / commit 영역은 Iteration 5 영역 (D_ITER4-2 =
+                        //   D + C 보강) — 본 path 는 ASCII printable 만 처리하며 한글 IME 의
+                        //   InputConnection / commitText path 는 별도 BasicTextField 또는 자체
+                        //   InputConnection 결선 (Iteration 5 Stage 영역) 에서 다룬다.
+                        else -> {
+                            if (isAsciiPrintable(keyEvent.utf16CodePoint)) {
+                                val char = keyEvent.utf16CodePoint.toChar()
+                                editorViewModel.dispatch(
+                                    EditorCommand.InsertText(char.toString())
+                                )
+                                true
+                            } else {
+                                false
+                            }
+                        }
                     }
                 }
         ) {
@@ -521,6 +545,32 @@ private fun Document.firstPermanentPageSettings(): PageSettings =
     pages.firstOrNull { it is PermanentPage }
         ?.let { (it as PermanentPage).pageSettings }
         ?: PageSettings.DEFAULT
+
+// ====================================================================================
+// helper — ASCII printable character key 판정 (DOCUNOTE-158 Iteration 4 Stage 4)
+// ====================================================================================
+
+/**
+ * [codePoint] 가 ASCII printable 범위 (0x20 ~ 0x7E) 인지 판정.
+ *
+ * UDQ_ITER4-5 = A — Iteration 4 의 character key 분기는 ASCII printable 범위 (space ~ tilde)
+ * 한정. 한글 IME (composing / commit) 영역은 Iteration 5 (D_ITER4-2 = D + C 보강) 으로 위임.
+ *
+ * **범위 근거**:
+ * - 0x20 (space) ~ 0x7E (tilde) — ASCII 의 출력 가능 문자 95 개 (제어 문자 0x00 ~ 0x1F /
+ *   0x7F DEL 제외).
+ * - 본 범위 안에는 영문 대/소문자 / 숫자 / 특수문자 (`!@#$%^&*()` 등) 가 모두 포함.
+ *
+ * **분기 0 (false) 케이스**:
+ * - utf16CodePoint == 0 — Modifier 단독 (Shift / Ctrl / Alt / Meta) 또는 control 키.
+ * - 0x00 ~ 0x1F — ASCII 제어 문자 (BS / TAB / LF / CR / ESC 등 — 명시 Key 분기 우선).
+ * - 0x7F — DEL.
+ * - 0x80+ — 비-ASCII (한글 / 일본어 / 한자 / Emoji 등 — Iteration 5+ 영역).
+ *
+ * @param codePoint [androidx.compose.ui.input.key.KeyEvent.utf16CodePoint] 의 Int 값.
+ * @return [codePoint] 가 ASCII printable 범위 안이면 true, 아니면 false.
+ */
+private fun isAsciiPrintable(codePoint: Int): Boolean = codePoint in 0x20..0x7E
 
 // DOCUNOTE-158 Iteration 2 Stage 1 (UDQ-2 = A 정합):
 //   Iteration 1 의 private `EditorCanvas` placeholder Box 는 폐기되었습니다 — 본 컴포저블의
