@@ -2,7 +2,9 @@ package com.starpiece.docunote.presentation.rendering
 
 import android.graphics.Rect
 import android.graphics.RectF
+import androidx.compose.ui.unit.IntSize
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.layout.CoordinateSystem
@@ -14,6 +16,8 @@ import com.starpiece.docunote.presentation.layout.toRectangle2D
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Viewport Manager
@@ -490,6 +494,229 @@ class ViewportManager {
         }
 
         return visibleParagraphs
+    }
+
+    // ==============================
+    // Page-First Viewport Resolution (DOCUNOTE-158 Iteration 2 Stage 2)
+    // ==============================
+
+    /**
+     * 가시 영역 안 [Page] 들을 page-local clip rect 와 함께 산출한다 (UDQ-1 = B 결선).
+     *
+     * # 책임 (DOCUNOTE-158 Iteration 2 Stage 2 — UDQ-1 = B + V2-4 = A — sibling 보존)
+     *
+     * 본 메서드는 [Document.pages] 를 평탄 (flat) sequence 로 순회하며 cumulative top Y
+     * (페이지 간 vertical advance) 를 누적한다. 각 [Page] 의 높이는
+     * `pageSettings.pageSize.heightEmu / EMU_PER_INCH * dpi` 로 산출한다 (content pixel
+     * 단위). [scrollOffsetY] 와 [viewportSize.height] 로 정의되는 viewport content range
+     * 와 각 페이지의 cumulative content range 의 교차를 계산하여:
+     *
+     * 1. **viewport 외 page** → 결과 list 미포함 (page-level culling).
+     * 2. **viewport 안 page** → [PageViewport] 생성 — page-local clip rect ([RectEMU]) 는
+     *    viewport ∩ page 영역을 page-local origin (page 좌상단 = (0, 0)) 으로 평행 이동하여
+     *    EMU 좌표계로 환산한다. clip rect 는 sub-renderer 의 element-level culling 정밀도
+     *    위임 근거다.
+     *
+     * # 좌표 계약 (content space ↔ page-local space)
+     *
+     * - **viewport range (content space)**: `[scrollOffsetY, scrollOffsetY + viewportSize.height]`
+     * - **page range (content space)**: `[pageTop, pageTop + pageHeight]` (cumulative)
+     * - **intersection (content space)**: `[max(viewportTop, pageTop), min(viewportBottom, pageBottom)]`
+     * - **page-local clip (page-local space)**: intersection 을 page top 만큼 평행 이동
+     * - **EMU 변환**: page-local pixel 좌표 → [CoordinateSystem.pixelToEMU] (content DPI 기준)
+     *
+     * # X 축 정책 (UDQ_ITER2-1 = A 보조)
+     *
+     * 본 v0.x 구현에서 viewport 의 X 범위는 가용 페이지 너비 전체를 차지한다고 간주한다 —
+     * page-local clip 의 left = 0, right = page width (EMU). 향후 zoom 적용 시 X 축 culling
+     * 정밀화는 후속 Stage 영역.
+     *
+     * # zoom / pan 정책 (V2-7 = A 정합)
+     *
+     * 본 메서드는 [transformState] 의 scale 만으로 viewport content range 를 확장하지 않는다
+     * (scroll state 가 viewport top 의 SSoT 이며, [transformState] 는 별도 Modifier.graphicsLayer
+     * 에서 합성될 예정). pan 은 [scrollOffsetY] 가 흡수한다 (UDQ_ITER2-2 = A — scroll state
+     * EditorCanvas 안). [transformState] 의 invariants 만 본 메서드가 보장한다 (init 검증
+     * 으로 강제됨). 명시적 zoom/pan 영역 culling 은 [constrainTransform] 가 책임진다.
+     *
+     * # V2-4 = A — `getVisibleParagraphs` sibling 보존
+     *
+     * 본 메서드는 v1 단위 [getVisibleParagraphs] 와 sibling 으로 공존한다. 본 메서드가
+     * Page 단위 culling, [getVisibleParagraphs] 가 Paragraph 단위 culling 으로 책임 분리.
+     * Stage 폐기 0 — 두 메서드가 호출처에서 공존한다.
+     *
+     * @param document 렌더링 대상 [Document] (페이지 cumulative 누적 흐름의 owner).
+     * @param scrollOffsetY viewport 의 content space top Y (pixel, scroll state 의 현재 값).
+     *   본 v0.x 구현에서 scroll state 가 viewport top 의 SSoT 다 (UDQ_ITER2-2 = A).
+     * @param transformState 현재 transform 상태 ([TransformState.IDENTITY] / zoom / pan).
+     *   본 메서드 시그니처에 포함되지만 viewport range 는 [scrollOffsetY] 가 SSoT.
+     * @param viewportSize viewport 의 pixel 크기 (Compose [IntSize]) — 0 이면 빈 list 반환.
+     * @return 가시 영역 안 [PageViewport] list. 각 [PageViewport.pageLocalClip] 은 page-local
+     *   origin 의 EMU 좌표계 clip rect 다. viewport 외 페이지는 list 에 포함되지 않는다.
+     *
+     * @see PageViewport
+     * @see RenderingPipeline.renderViewport
+     */
+    fun getPageViewports(
+        document: Document,
+        scrollOffsetY: Float,
+        transformState: TransformState,
+        viewportSize: IntSize
+    ): List<PageViewport> {
+        // viewport 0 — 산출 의미 없음 (Editor 진입 직후 onSizeChanged 전 상태).
+        if (viewportSize.width <= 0 || viewportSize.height <= 0) {
+            return emptyList()
+        }
+
+        // viewport content range (content space, pixel)
+        val viewportTopContent = scrollOffsetY
+        val viewportBottomContent = scrollOffsetY + viewportSize.height.toFloat()
+
+        // transformState invariants 사용 (scale invariant 강제, V2-6 = A 정합).
+        // 본 v0.x 구현은 transformState.scale 을 viewport content range 산출에 직접 반영
+        // 하지 않는다 — Modifier.graphicsLayer 가 후속 합성을 담당. 이 위임 정책은 향후
+        // zoom-aware viewport culling 영역에서 진화될 수 있다.
+        @Suppress("UNUSED_VARIABLE")
+        val unused = transformState
+
+        // 누적 top Y (각 page 의 content space top 위치, pixel)
+        var cumulativeTop = 0f
+        val result = mutableListOf<PageViewport>()
+
+        for (page in document.pages) {
+            val pageHeightEmu = page.pageSettings.pageSize.heightEmu
+            val pageWidthEmu = page.pageSettings.pageSize.widthEmu
+            val pageHeightPixel = emuLongToPixel(pageHeightEmu, dpi)
+            val pageTop = cumulativeTop
+            val pageBottom = cumulativeTop + pageHeightPixel
+
+            // viewport ∩ page (content space, pixel)
+            val intersectionTopPixel = max(viewportTopContent, pageTop)
+            val intersectionBottomPixel = min(viewportBottomContent, pageBottom)
+
+            // page-level culling — viewport 외 page 는 결과 list 미포함
+            if (intersectionTopPixel < intersectionBottomPixel) {
+                // page-local 좌표계로 평행 이동 (page top 을 (0, 0) 으로)
+                val localTopPixel = intersectionTopPixel - pageTop
+                val localBottomPixel = intersectionBottomPixel - pageTop
+
+                // pixel → EMU 환산 (content DPI 기준, page-local space)
+                val localTopEmu = CoordinateSystem.pixelToEMU(localTopPixel, dpi)
+                val localBottomEmu = CoordinateSystem.pixelToEMU(localBottomPixel, dpi)
+
+                // X 축 정책 (UDQ_ITER2-1 = A 보조) — full page width 사용 (EMU Long → Int).
+                // pageWidthEmu 는 PageSize.heightEmu 와 동일하게 Long. 본 v0.x 의 widthEmu 는
+                // A4 (7,560,000) / A5 (5,328,000) / Custom (이론상 < Int.MAX_VALUE) 범위로
+                // Int 변환 안전 — coerceAtMost(Int.MAX_VALUE) 로 명시적 saturation.
+                val pageWidthEmuInt = pageWidthEmu.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+
+                val pageLocalClip = RectEMU(
+                    left = 0,
+                    top = localTopEmu,
+                    right = pageWidthEmuInt,
+                    bottom = localBottomEmu
+                )
+
+                result.add(PageViewport(page = page, pageLocalClip = pageLocalClip))
+            }
+
+            cumulativeTop = pageBottom
+        }
+
+        return result
+    }
+
+    /**
+     * [Document] / [TransformState] / [IntSize] 기반 transform clamp (V2-7 = A 결선).
+     *
+     * # 책임 (V2-7 = A — pan boundary clamp + V2-6 = A — scale clamp)
+     *
+     * Document 영역 (cumulative pages content height) 와 [viewportSize] 를 토대로
+     * [TransformState] 의 scale ([TransformState.MIN_SCALE] = 0.25 ~ [TransformState.MAX_SCALE]
+     * = 4.0) 와 offset (pan boundary) 을 clamp 한다. 본 메서드는 사용자 gesture
+     * (`detectTransformGestures` — UDQ_ITER2-1 = A) 의 매 step 직후 호출되어 transform
+     * 의 invariants 를 보장한다.
+     *
+     * # Document 영역 산출
+     *
+     * `document.pages.sumOf { (heightEmu / EMU_PER_INCH) * dpi }` 로 content space pixel
+     * 의 cumulative height 를 산출한다. width 는 첫 페이지의 widthEmu 를 기준으로 한다 —
+     * v0.x 의 single permanent flow 모델에서 모든 페이지가 같은 width 라고 가정 (혼합
+     * width 페이지는 후속 Stage 영역).
+     *
+     * # 기존 [constrainTransform] private 메서드와의 관계
+     *
+     * 기존 `private fun constrainTransform(transform: TransformState): TransformState`
+     * 는 [setContentBounds] / [currentViewport] state 를 참조하는 stateful path 다 (v1
+     * 호환). 본 신규 overload 는 [Document] / [TransformState] / [IntSize] 만으로 동작
+     * 하는 stateless path — Compose 의 unidirectional data flow 와 정합한다 (Compose
+     * 는 매 frame state 가 입력 source 다).
+     *
+     * 두 path 는 sibling 으로 공존한다 (V2-4 = A 정합 — 폐기 0).
+     *
+     * @param document 렌더링 대상 [Document] (cumulative content height 산출 source).
+     * @param transformState clamp 대상 [TransformState] — invariant `scale ∈ [MIN_SCALE,
+     *   MAX_SCALE]` 는 init 에서 강제되므로 본 메서드는 추가 안전망 수준.
+     * @param viewportSize viewport pixel 크기 (Compose [IntSize]) — 0 이면 [transformState]
+     *   를 그대로 반환 (산출 의미 없음).
+     * @return clamp 후의 [TransformState]. scale invariant 는 [TransformState.init] 가
+     *   이미 강제하므로 본 메서드의 추가 clamp 는 idempotent.
+     */
+    fun constrainTransform(
+        document: Document,
+        transformState: TransformState,
+        viewportSize: IntSize
+    ): TransformState {
+        // viewport 0 — 산출 의미 없음, identity 등 입력 그대로 반환.
+        if (viewportSize.width <= 0 || viewportSize.height <= 0) {
+            return transformState
+        }
+
+        // Document 영역 — cumulative pages content height (pixel) + first page width (pixel).
+        val contentHeightPixel = document.pages.sumOf { page ->
+            emuLongToPixel(page.pageSettings.pageSize.heightEmu, dpi).toDouble()
+        }.toFloat()
+
+        val contentWidthPixel = document.pages.firstOrNull()?.let { firstPage ->
+            emuLongToPixel(firstPage.pageSettings.pageSize.widthEmu, dpi)
+        } ?: 0f
+
+        // scale 안전망 clamp (V2-6 = A) — TransformState.init 가 이미 강제하지만, 본 path
+        // 는 stateless overload 로서 idempotent 보장.
+        val clampedScale = transformState.scale.coerceIn(
+            TransformState.MIN_SCALE,
+            TransformState.MAX_SCALE
+        )
+
+        // 도메인 [TransformState.constrainToBounds] 위임 — DOCUNOTE-118 padding 정책
+        // (visibleSize padding 으로 페이지를 viewport 끝까지 밀 수 있음) 정합.
+        val rescaled = if (clampedScale != transformState.scale) {
+            transformState.copy(scale = clampedScale)
+        } else {
+            transformState
+        }
+
+        return rescaled.constrainToBounds(
+            contentWidth = contentWidthPixel,
+            contentHeight = contentHeightPixel,
+            viewportWidth = viewportSize.width.toFloat(),
+            viewportHeight = viewportSize.height.toFloat()
+        )
+    }
+
+    /**
+     * EMU [Long] → content space pixel 변환 helper (page height 산출 전용).
+     *
+     * [CoordinateSystem.emuToPixel] 은 [Int] 인자를 받지만, [com.starpiece.docunote.domain.document.model.PageSize.heightEmu]
+     * 는 [Long] (Domain Model spec v0.2 §3.10 의 미래 매우 큰 페이지 표현 여유). 본 helper
+     * 는 [Long] 을 안전하게 [Int] saturation 한 후 [CoordinateSystem.emuToPixel] 에 위임한다.
+     *
+     * v0.x 의 A4 (10,692,000) / A5 (7,560,000) / Custom 페이지 크기는 모두
+     * [Int.MAX_VALUE] (2,147,483,647) 이내로 saturation 손실이 발생하지 않는다.
+     */
+    private fun emuLongToPixel(emuLong: Long, dpi: Float): Float {
+        val emuInt = emuLong.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        return CoordinateSystem.emuToPixel(emuInt, dpi)
     }
 
     // ==============================

@@ -1,8 +1,23 @@
 package com.starpiece.docunote.presentation.rendering
 
 import android.graphics.Rect
+import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -460,8 +475,280 @@ class ViewportManagerTest : BaseTest() {
     }
 
     // ==============================
+    // DOCUNOTE-158 Iteration 2 Stage 2 — getPageViewports / constrainTransform 테스트
+    // ==============================
+
+    /**
+     * V2-5 = A — TransformState.IDENTITY 가 default 임을 봉인.
+     *
+     * 본 테스트는 [TransformState.IDENTITY] 가 scale = 1.0 / offset = 0 / pivot = 0 의
+     * 단위 transform 임을 봉인한다 (Stage 2 의 V2-5 = A 사전 결정 정합).
+     */
+    @Test
+    fun `transformState IDENTITY default has scale 1 and zero offsets`() {
+        val identity = TransformState.IDENTITY
+
+        assertThat(identity.scale).isEqualTo(1.0f)
+        assertThat(identity.offsetX).isEqualTo(0f)
+        assertThat(identity.offsetY).isEqualTo(0f)
+    }
+
+    /**
+     * V2-6 = A — TransformState init invariant (scale ∈ [MIN_SCALE, MAX_SCALE]) 봉인.
+     *
+     * scale 범위는 [TransformState.MIN_SCALE] = 0.25 ~ [TransformState.MAX_SCALE] = 4.0.
+     * 범위 밖 입력은 [IllegalArgumentException] 으로 차단되어야 한다 (init require).
+     */
+    @Test(expected = IllegalArgumentException::class)
+    fun `transformState init throws when scale exceeds MAX_SCALE`() {
+        TransformState(scale = 5.0f) // > 4.0f
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `transformState init throws when scale below MIN_SCALE`() {
+        TransformState(scale = 0.1f) // < 0.25f
+    }
+
+    /**
+     * UDQ-1 = B — getPageViewports: 1 페이지 단순 viewport (전체 가시).
+     *
+     * Document 의 1 PermanentPage 가 viewport 안에 완전히 포함되는 케이스. 결과 list 는
+     * size = 1, page-local clip 의 top = 0 EMU 다 (intersection 시작이 page top 과 일치).
+     */
+    @Test
+    fun `getPageViewports returns single page when fully visible`() {
+        val document = buildSinglePagePortraitA4Document()
+        val viewportSize = IntSize(width = 1000, height = 800)
+        val scrollOffsetY = 0f
+
+        val viewportPages = viewportManager.getPageViewports(
+            document = document,
+            scrollOffsetY = scrollOffsetY,
+            transformState = TransformState.IDENTITY,
+            viewportSize = viewportSize
+        )
+
+        assertThat(viewportPages).hasSize(1)
+        assertThat(viewportPages[0].pageLocalClip).isNotNull()
+        assertThat(viewportPages[0].pageLocalClip!!.top).isEqualTo(0)
+    }
+
+    /**
+     * UDQ-1 = B — getPageViewports: 다중 page 가시 (2 페이지 모두 viewport 교차).
+     *
+     * 2 PermanentPage Document 에서 첫 페이지 일부 + 둘째 페이지 일부가 viewport 에 동시에
+     * 교차하는 케이스. 결과 list 는 size = 2 다.
+     */
+    @Test
+    fun `getPageViewports returns multiple pages when viewport spans pages`() {
+        val document = buildTwoPagePortraitA4Document()
+        // A4 페이지 높이 (EMU) = 10,692,000 EMU = ~1872 px @ 160 DPI
+        // viewport 를 첫 페이지 끝 ~ 둘째 페이지 시작에 걸친 위치로 설정
+        val firstPageHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
+        val scrollOffsetY = firstPageHeightPx - 100f // 첫 페이지 끝 100px 전부터
+        val viewportSize = IntSize(width = 1000, height = 800)
+
+        val viewportPages = viewportManager.getPageViewports(
+            document = document,
+            scrollOffsetY = scrollOffsetY,
+            transformState = TransformState.IDENTITY,
+            viewportSize = viewportSize
+        )
+
+        assertThat(viewportPages).hasSize(2)
+        // 첫 페이지의 page-local clip 은 페이지 끝 부근만 (clip.top > 0)
+        assertThat(viewportPages[0].pageLocalClip!!.top).isGreaterThan(0)
+        // 둘째 페이지의 page-local clip 은 페이지 시작부터 (clip.top = 0)
+        assertThat(viewportPages[1].pageLocalClip!!.top).isEqualTo(0)
+    }
+
+    /**
+     * UDQ-1 = B — getPageViewports: viewport 외 page 는 결과 list 에 포함되지 않음 (page-level
+     * culling).
+     *
+     * 2 PermanentPage Document 에서 viewport 가 첫 페이지 안에만 위치하는 케이스. 결과 list
+     * 는 size = 1 (둘째 페이지는 culling 으로 제외) 다.
+     */
+    @Test
+    fun `getPageViewports excludes pages outside viewport (page-level culling)`() {
+        val document = buildTwoPagePortraitA4Document()
+        val viewportSize = IntSize(width = 1000, height = 400)
+        val scrollOffsetY = 0f // 첫 페이지 시작 위치 (viewport 가 첫 페이지 안에만 있음)
+
+        val viewportPages = viewportManager.getPageViewports(
+            document = document,
+            scrollOffsetY = scrollOffsetY,
+            transformState = TransformState.IDENTITY,
+            viewportSize = viewportSize
+        )
+
+        assertThat(viewportPages).hasSize(1)
+        // 첫 페이지만 결과에 포함됨 (둘째 페이지는 page-level culling 으로 제외)
+        assertThat(viewportPages[0].page.id).isEqualTo(document.pages[0].id)
+    }
+
+    /**
+     * UDQ-1 = B — getPageViewports: page-local clip RectEMU 의 좌표계가 page-local origin
+     * 임을 봉인한다.
+     *
+     * scrollOffsetY = 0, viewport 가 페이지 내부 일부만 가리키는 케이스에서 page-local clip
+     * 의 left = 0 / top = 0 (intersection 시작이 page top 과 일치) / right = page width EMU
+     * (full width 정책, X 축은 향후 zoom-aware 영역) / bottom = 가시 영역 높이 EMU 임을 검증.
+     */
+    @Test
+    fun `getPageViewports produces page-local clip in page-local coordinates`() {
+        val document = buildSinglePagePortraitA4Document()
+        // viewport 800px 높이 → page 의 0~800 px 만 viewport 안 (page 높이는 1872 px)
+        val viewportSize = IntSize(width = 1000, height = 800)
+        val scrollOffsetY = 0f
+        val expectedBottomEmu = CoordinateSystem.pixelToEMU(800f, CoordinateSystem.DEFAULT_DPI)
+        val expectedRightEmu = 7_560_000 // A4 widthEmu
+
+        val viewportPages = viewportManager.getPageViewports(
+            document = document,
+            scrollOffsetY = scrollOffsetY,
+            transformState = TransformState.IDENTITY,
+            viewportSize = viewportSize
+        )
+
+        assertThat(viewportPages).hasSize(1)
+        val clip = viewportPages[0].pageLocalClip!!
+        assertThat(clip.left).isEqualTo(0)
+        assertThat(clip.top).isEqualTo(0)
+        assertThat(clip.right).isEqualTo(expectedRightEmu)
+        // bottom 은 pixel-to-EMU 환산 결과 — 정수 truncation 오차 허용 (±2 EMU)
+        val bottomDiff = kotlin.math.abs(clip.bottom - expectedBottomEmu)
+        assertThat(bottomDiff).isAtMost(2)
+    }
+
+    /**
+     * V2-7 = A — constrainTransform: scale clamp ([MIN_SCALE], [MAX_SCALE]) 봉인.
+     *
+     * 본 stateless overload 는 [TransformState.init] 의 scale 범위 강제와 동일한 invariant
+     * 를 idempotent 로 추가 보장한다. 본 테스트는 정상 입력의 idempotent 통과만 봉인 (init
+     * 위반은 separate test).
+     */
+    @Test
+    fun `constrainTransform overload preserves valid scale (idempotent)`() {
+        val document = buildSinglePagePortraitA4Document()
+        val viewportSize = IntSize(width = 1000, height = 800)
+        val validTransform = TransformState(scale = 1.5f, offsetX = 0f, offsetY = 0f)
+
+        val constrained = viewportManager.constrainTransform(
+            document = document,
+            transformState = validTransform,
+            viewportSize = viewportSize
+        )
+
+        assertThat(constrained.scale).isEqualTo(1.5f)
+    }
+
+    /**
+     * V2-7 = A — constrainTransform: pan boundary clamp 봉인 (Document 영역 안).
+     *
+     * 매우 큰 offset 입력이 Document 의 cumulative content height + viewport-aware padding 안
+     * 으로 clamp 됨을 검증한다 ([TransformState.constrainToBounds] 의 DOCUNOTE-118 padding
+     * 정책 정합).
+     */
+    @Test
+    fun `constrainTransform overload clamps excessive pan to bounds`() {
+        val document = buildSinglePagePortraitA4Document()
+        val viewportSize = IntSize(width = 1000, height = 800)
+        // 매우 큰 offset — 반드시 clamp 되어야 함 (DOCUNOTE-118 padding 정책)
+        // A4 페이지 높이 (EMU) = 10,692,000 EMU @ 160 DPI ≈ 1872 px
+        // pan boundary: visibleHeight=800 padding → maxOffsetY = max(-800, 1872) = 1872
+        val excessiveTransform = TransformState(
+            scale = 1.0f,
+            offsetX = 999_999f,
+            offsetY = 999_999f
+        )
+
+        val constrained = viewportManager.constrainTransform(
+            document = document,
+            transformState = excessiveTransform,
+            viewportSize = viewportSize
+        )
+
+        // offsetY 는 page height (~1872 px) 이내로 clamp 됨
+        assertThat(constrained.offsetY).isLessThan(2000f)
+        // offsetX 는 page width (A4 = 7,560,000 EMU @ 160 DPI ≈ 1323 px) 이내로 clamp 됨
+        assertThat(constrained.offsetX).isLessThan(2000f)
+    }
+
+    // ==============================
     // Helper Methods
     // ==============================
+
+    /**
+     * A4 portrait 단일 PermanentPage Document 빌드 helper (Stage 2 테스트 fixture).
+     *
+     * - 1 페이지 (A4 7,560,000 × 10,692,000 EMU, 40mm 사방 margin, Portrait).
+     * - PermanentPage flow: 빈 paragraph 1 개 (TextFlow invariant 보장).
+     */
+    private fun buildSinglePagePortraitA4Document(): Document {
+        val run = Run(
+            id = RunId.generate(),
+            text = "",
+            format = SimpleTextFormat().toTextFormat()
+        )
+        val paragraph = Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = listOf(run)
+        )
+        val flow = TextFlow(paragraphs = listOf(paragraph))
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings(
+                pageSize = PageSize.A4,
+                margins = PageMargins.DEFAULT_40MM
+            ),
+            overlays = emptyList(),
+            flow = flow,
+            ephemeralPageIds = emptyList()
+        )
+        return Document(
+            id = DocumentId.generate(),
+            pages = listOf(page),
+            metadata = null
+        )
+    }
+
+    /**
+     * A4 portrait 2 PermanentPage Document 빌드 helper (Stage 2 테스트 fixture).
+     *
+     * 2 PermanentPage 를 평탄 sequence 로 보유한 Document. cumulative top Y advance 검증용.
+     */
+    private fun buildTwoPagePortraitA4Document(): Document {
+        fun buildPage(): PermanentPage {
+            val run = Run(
+                id = RunId.generate(),
+                text = "",
+                format = SimpleTextFormat().toTextFormat()
+            )
+            val paragraph = Paragraph(
+                id = ParagraphId.generate(),
+                format = ParagraphFormat(),
+                runs = listOf(run)
+            )
+            val flow = TextFlow(paragraphs = listOf(paragraph))
+            return PermanentPage(
+                id = PageId.generate(),
+                pageSettings = PageSettings(
+                    pageSize = PageSize.A4,
+                    margins = PageMargins.DEFAULT_40MM
+                ),
+                overlays = emptyList(),
+                flow = flow,
+                ephemeralPageIds = emptyList()
+            )
+        }
+        return Document(
+            id = DocumentId.generate(),
+            pages = listOf(buildPage(), buildPage()),
+            metadata = null
+        )
+    }
 
     private fun createBoundsInViewport(): RectEMU {
         // Create bounds that are definitely in the viewport

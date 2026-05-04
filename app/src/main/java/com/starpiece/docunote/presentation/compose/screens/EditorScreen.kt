@@ -194,14 +194,17 @@ fun EditorScreen(
             }
         )
 
-        // 중앙: EditorCanvas — public Composable (DOCUNOTE-158 Iteration 2 Stage 1 회귀 복구).
-        //   Modifier.weight(1f).fillMaxHeight() 정합 — Row 안 가운데 영역이 좌측 (120dp) /
-        //   우측 (240dp) 사이 모든 가용 폭을 차지하도록 정정 (Iteration 1 placeholder 회귀 복구).
-        //   inputMode 는 Stage 2 / 3 영역에서 layer 분기 (TextLayer / InkLayer / GestureLayer)
-        //   결선 후 EditorCanvas 안으로 cascading 됩니다 — 본 Stage 는 Canvas 본문 결선만 수행.
+        // 중앙: EditorCanvas — public Composable (DOCUNOTE-158 Iteration 2 Stage 2 결선).
+        //   Iteration 2 Stage 2 (UDQ-1 = B + UDQ_ITER2-1 = A + UDQ_ITER2-2 = A): EditorCanvas
+        //   가 [ViewportManager] 의 getPageViewports / constrainTransform 결선 + scroll state
+        //   + detectTransformGestures 본문을 흡수합니다. 본 호출 site 는 viewportManager
+        //   parameter 만 추가 (Stage 1 산출물 보존 — Modifier.weight(1f).fillMaxHeight() 정합).
+        //   inputMode 는 Stage 3 영역에서 layer 분기 (TextLayer / InkLayer / GestureLayer)
+        //   결선 후 EditorCanvas 안으로 cascading 됩니다.
         EditorCanvas(
             document = document,
             renderingPipeline = editorDependencies.renderingPipeline,
+            viewportManager = editorDependencies.viewportManager,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()

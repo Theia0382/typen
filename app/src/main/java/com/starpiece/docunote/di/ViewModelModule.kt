@@ -538,6 +538,15 @@ val viewModelModule = module {
             // RenderingPipeline (매체 무관 단일 진입점 — 4 메서드)
             val renderingPipeline: RenderingPipeline = get { parametersOf(pageRenderer) }
 
+            // ViewportManager (DOCUNOTE-158 Iteration 2 Stage 2 — UDQ-1 = B 결선).
+            // Editor scope 의 SSoT — Compose Canvas (EditorCanvas) 가 매 frame
+            // [ViewportManager.getPageViewports] 로 가시 page + page-local clip 을 산출하고,
+            // 사용자 gesture 직후 [ViewportManager.constrainTransform] 로 transform 을 clamp 한다.
+            // ViewportManager 는 stateless overload (Document / TransformState / IntSize 입력) 을
+            // 새로 추가하여 Compose unidirectional data flow 와 정합한다 (V2-4 = A — sibling
+            // path 보존, getVisibleParagraphs 폐기 0).
+            val viewportManager = com.starpiece.docunote.presentation.rendering.ViewportManager()
+
             // 초기 레이아웃 계산
             layoutEngine.calculateLayout(document)
 
@@ -560,7 +569,8 @@ val viewModelModule = module {
                 handwritingRenderer = handwritingRenderer,
                 shapeRenderer = shapeRendererInstance,
                 imageRenderer = imageRendererInstance,
-                renderingPipeline = renderingPipeline
+                renderingPipeline = renderingPipeline,
+                viewportManager = viewportManager
             )
         }
 
