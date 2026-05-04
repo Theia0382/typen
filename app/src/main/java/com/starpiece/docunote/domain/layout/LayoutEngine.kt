@@ -46,15 +46,19 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  *   - [getLineLayout]
  *   - [invalidateAllCaches]
  *
- * 후속 이슈가 구현하는 8 메서드 (책임 E/F/G/H — default body `TODO("DOCUNOTE-XXX")`):
- *   - [promote] (DOCUNOTE-153)
- *   - [split] (DOCUNOTE-154)
- *   - [merge] (DOCUNOTE-154)
- *   - [queryCursorPageLocalPosition] (DOCUNOTE-153)
- *   - [resolveCaretPosition] (DOCUNOTE-153)
- *   - [resolveSelectionBounds] (DOCUNOTE-153)
- *   - [hitTestText] (DOCUNOTE-153)
- *   - [hitTestOverlay] (DOCUNOTE-153)
+ * 후속 이슈가 본문 기여한 8 메서드 (책임 E/F/G/H — Iter 5 Stage 2 정합 — default body 의
+ * NotImplementedError 정책 폐기 + null/emptyList/error fallback 정책 도입):
+ *   - [promote] (DOCUNOTE-153 본문 + Iter 5 Stage 2 default body — `error` throw)
+ *   - [split] (DOCUNOTE-154 본문 + Iter 5 Stage 2 default body — `error` throw)
+ *   - [merge] (DOCUNOTE-154 본문 + Iter 5 Stage 2 default body — `error` throw)
+ *   - [queryCursorPageLocalPosition] (DOCUNOTE-153 본문 + Iter 5 Stage 2 default body — `null`)
+ *   - [resolveCaretPosition] (DOCUNOTE-153 본문 + Iter 5 Stage 2 default body — `null`)
+ *   - [resolveSelectionBounds] (DOCUNOTE-153 본문 + Iter 5 Stage 2 default body — `emptyList`)
+ *   - [hitTestText] (DOCUNOTE-153 본문 + Iter 5 Stage 2 default body — `null` + Stage 3 차단 해제)
+ *   - [hitTestOverlay] (DOCUNOTE-153 본문 + Iter 5 Stage 2 default body — `null`)
+ *
+ * 본 8 메서드의 default body 정책 상세는 본문의 "본문 영역 — 후속 이슈 기여 (DI5 옵션 B + Iter 5
+ * Stage 2 정합)" 영역의 KDoc 참조.
  *
  * # v1 호환 wrapper (DI7 옵션 A)
  *
@@ -165,32 +169,61 @@ interface LayoutEngine {
      */
     fun invalidateAllCaches()
 
-    // ==================== 본 Iter 2 영역 외 (시그니처 + body TODO — DI5 옵션 B) ====================
+    // ==================== 본문 영역 — 후속 이슈 기여 (DI5 옵션 B + Iter 5 Stage 2 정합) ====================
+    //
+    // **DOCUNOTE-158 Iteration 5 Stage 2 정합 (UDQ_ITER5-19 = B + UDQ_ITER5-17 = A)**
+    //
+    // 본 영역의 8 메서드는 후속 이슈 (DOCUNOTE-153 / DOCUNOTE-154) 가 본문을 기여하기 전까지
+    // interface 의 default body 로 노출됩니다. 본 default body 의 정책:
+    //
+    // 1. **runtime 진입 0 보존** — 모든 production 호출 site 는 [LayoutEngineImpl] 의 override
+    //    본문으로 진입합니다 (Iter 2 ~ Iter 5 산출 정합 — 8 메서드 모두 [LayoutEngineImpl] 가
+    //    완전한 본문 override 보유). 본 default body 는 다음 시나리오에서만 진입 가능:
+    //    - test stub 이 LayoutEngine 을 직접 구현하면서 의도적으로 일부 메서드를 override 하지
+    //      않은 경우 (e.g. EditorEngineFixtures.kt 의 [internal class StubLayoutEngine])
+    //    - 미래의 새 LayoutEngine 구현체가 부분 구현을 노출하는 경우
+    //
+    // 2. **fallback policy** — Iter 5 Stage 2 결정 (R1 = null-or-error 정책):
+    //    - **nullable return → null** : `queryCursorPageLocalPosition` / `resolveCaretPosition` /
+    //      `hitTestText` / `hitTestOverlay` (UDQ_ITER5-13 = A 정합 — 빈 영역 hit = null).
+    //    - **List return → emptyList()** : `resolveSelectionBounds` (selection 활성 케이스의 단순
+    //      합리적 무흠집 default — caller 는 emptyList 를 "selection 안 hit fragment 0" 으로 해석).
+    //    - **non-null Document return → `error()` throw** : `promote` / `split` / `merge` (mutation
+    //      operation 의 silent no-op 회피 — caller 가 "atomic transaction 성공" 으로 오인 차단).
+    //
+    // 3. **R-CRIT 차단 해제 명시** — 본 default body 정책으로 인해 어떤 호출 site 도
+    //    NotImplementedError 를 throw 하지 않습니다 (Iter 5 Stage 2 acceptance criterion #6).
+    //    Stage 3 (tap → cursor placement chain) 의 진입 조건을 보장합니다.
 
     /**
      * 격상 (Promotion) atomic transaction — spec v0.3 §7.2.
      *
-     * EphemeralPage 를 PermanentPage 로 격상. PageId 는 그대로 승계 (I-FP3) — 외부 참조의
-     * PageId 기반 안정성 보장.
+     * EphemeralPage 를 PermanentPage 로 격상합니다. PageId 는 그대로 승계 (I-FP3) — 외부 참조
+     * 의 PageId 기반 안정성 보장. atomic transaction (6-step) 의 본문은 [LayoutEngineImpl] 가
+     * 보유하며, 본 default body 는 위 영역 정책 #2 의 mutation operation 에 해당하므로 silent
+     * no-op 회피를 위해 `error` throw.
      *
-     * **본 Iter 2 (DOCUNOTE-152) 영역 외** — body `TODO("DOCUNOTE-153")` 으로 NotImplementedError throw.
-     * 실 구현은 DOCUNOTE-153 영역.
-     *
-     * @throws PromotionFailureException atomic transaction 실패 시
+     * @throws PromotionFailureException atomic transaction 실패 시 (override 본문 정합).
+     * @throws IllegalStateException default body 진입 — override 누락 시 명시적 실패.
      */
     @Throws(PromotionFailureException::class)
     fun promote(
         document: Document,
         ephemeralPageId: PageId,
         newOverlay: PageElement
-    ): Document = TODO("DOCUNOTE-153 — promote 6-step atomic transaction")
+    ): Document = error(
+        "LayoutEngine.promote default body invoked — LayoutEngineImpl override required " +
+            "(Iter 5 Stage 2 default body policy — mutation no-op 회피)."
+    )
 
     /**
      * 페이지 나누기 (Split) atomic transaction — spec v0.3 §8.3.
      *
-     * **본 Iter 2 (DOCUNOTE-152) 영역 외** — body `TODO("DOCUNOTE-154")` 으로 NotImplementedError throw.
+     * 본문은 [LayoutEngineImpl] 가 보유. 본 default body 는 mutation operation 의 silent no-op
+     * 회피를 위해 `error` throw (위 영역 정책 #2).
      *
-     * @throws SplitFailureException atomic transaction 실패 시
+     * @throws SplitFailureException atomic transaction 실패 시 (override 본문 정합).
+     * @throws IllegalStateException default body 진입 — override 누락 시 명시적 실패.
      */
     @Throws(SplitFailureException::class)
     fun split(
@@ -199,49 +232,81 @@ interface LayoutEngine {
         splitParaIndex: Int,
         splitOriginPageId: PageId,
         cursorCharOffset: Int
-    ): Document = TODO("DOCUNOTE-154 — split atomic transaction")
+    ): Document = error(
+        "LayoutEngine.split default body invoked — LayoutEngineImpl override required " +
+            "(Iter 5 Stage 2 default body policy — mutation no-op 회피)."
+    )
 
     /**
      * 페이지 합치기 (Merge) atomic transaction — spec v0.3 §9.3.
      *
-     * **본 Iter 2 (DOCUNOTE-152) 영역 외** — body `TODO("DOCUNOTE-154")` 으로 NotImplementedError throw.
+     * 본문은 [LayoutEngineImpl] 가 보유. 본 default body 는 mutation operation 의 silent no-op
+     * 회피를 위해 `error` throw (위 영역 정책 #2).
      *
-     * @throws MergeFailureException atomic transaction 실패 시
+     * @throws MergeFailureException atomic transaction 실패 시 (override 본문 정합).
+     * @throws IllegalStateException default body 진입 — override 누락 시 명시적 실패.
      */
     @Throws(MergeFailureException::class)
     fun merge(
         document: Document,
         anchorPermanentPageId: PageId,
         mergedPermanentPageId: PageId
-    ): Document = TODO("DOCUNOTE-154 — merge atomic transaction")
+    ): Document = error(
+        "LayoutEngine.merge default body invoked — LayoutEngineImpl override required " +
+            "(Iter 5 Stage 2 default body policy — mutation no-op 회피)."
+    )
 
     /**
      * cursor 의 Page-local 좌표 query — spec v0.3 §8.4.
      *
-     * **본 Iter 2 (DOCUNOTE-152) 영역 외** — body `TODO("DOCUNOTE-153")` 으로 NotImplementedError throw.
+     * cursor (paragraphId / charOffset) 를 입력으로 [pageId] 의 Page-local EMU 좌표 반환. 본문은
+     * [LayoutEngineImpl] 가 보유.
+     *
+     * # default body fallback
+     *
+     * 본 default body 는 [PointEMU]? null 반환 (위 영역 정책 #2 — nullable query 의 합리적
+     * 무흠집 default — caller 는 null 을 "좌표 매핑 불가" 로 해석).
+     *
+     * @return cursor 의 Page-local EMU 좌표, 또는 null (default body / 매핑 불가).
      */
     fun queryCursorPageLocalPosition(
         document: Document,
         pageId: PageId,
         paragraphId: ParagraphId,
         charOffset: Int
-    ): PointEMU? = TODO("DOCUNOTE-153 — cursor page-local position query")
+    ): PointEMU? = null
 
     /**
      * caret 의 화면 좌표 query — spec v0.3 §10.1.
      *
-     * **본 Iter 2 (DOCUNOTE-152) 영역 외** — body `TODO("DOCUNOTE-153")` 으로 NotImplementedError throw.
+     * cursor (paragraphId / charOffset) 의 caret 좌표 ([CaretPosition]) 반환. 본문은
+     * [LayoutEngineImpl] 가 보유.
+     *
+     * # default body fallback
+     *
+     * 본 default body 는 null 반환 (위 영역 정책 #2 — nullable query 의 합리적 무흠집 default —
+     * caller 는 null 을 "caret 위치 매핑 불가" 로 해석).
+     *
+     * @return caret 의 화면 좌표 [CaretPosition], 또는 null (default body / paragraph 미발견).
      */
     fun resolveCaretPosition(
         document: Document,
         paragraphId: ParagraphId,
         charOffset: Int
-    ): CaretPosition? = TODO("DOCUNOTE-153 — caret position resolution")
+    ): CaretPosition? = null
 
     /**
      * selection 영역 query — spec v0.3 §10.2.
      *
-     * **본 Iter 2 (DOCUNOTE-152) 영역 외** — body `TODO("DOCUNOTE-153")` 으로 NotImplementedError throw.
+     * (start, end) 의 paragraphId / charOffset 가 표현하는 selection 의 화면 좌표 fragment 들
+     * 반환. 본문은 [LayoutEngineImpl] 가 보유.
+     *
+     * # default body fallback
+     *
+     * 본 default body 는 emptyList 반환 (위 영역 정책 #2 — List return 의 합리적 무흠집 default —
+     * caller 는 emptyList 를 "selection fragment 0" 으로 해석).
+     *
+     * @return selection 의 [SelectionFragment] list, 또는 emptyList (default body / paragraph 미발견).
      */
     fun resolveSelectionBounds(
         document: Document,
@@ -249,29 +314,55 @@ interface LayoutEngine {
         startCharOffset: Int,
         endParagraphId: ParagraphId,
         endCharOffset: Int
-    ): List<SelectionFragment> = TODO("DOCUNOTE-153 — selection bounds resolution")
+    ): List<SelectionFragment> = emptyList()
 
     /**
      * 텍스트 hit test — spec v0.3 §11.1.
      *
-     * **본 Iter 2 (DOCUNOTE-152) 영역 외** — body `TODO("DOCUNOTE-153")` 으로 NotImplementedError throw.
+     * Page-local EMU 좌표를 paragraph / line / segment / charOffset 4-tuple ([TextHitResult])
+     * 로 매핑. 본문은 [LayoutEngineImpl] 가 보유 (Iter 2 Stage 3 산출 — 완전 구현 + Iter 5
+     * Stage 2 의 정합 검증 영역).
+     *
+     * # default body fallback
+     *
+     * 본 default body 는 null 반환 (위 영역 정책 #2 + UDQ_ITER5-13 = A — 빈 영역 hit = null).
+     * Stage 3 (tap → cursor placement chain) 의 진입 조건 충족 — NotImplementedError throw 0.
+     *
+     * # override 정합 (Iter 5 Stage 2)
+     *
+     * - [LayoutEngineImpl.hitTestText] : production 본문 (PermanentPage / EphemeralPage 분기 +
+     *   contentArea bounds 검사 + paragraph 순회 + line / segment / charOffset 산출).
+     * - [com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement] / [com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker]
+     *   기반 Domain 단위 테스트 (`LayoutEngineImplHitTestTest.kt`) 가 본문 정합 검증.
+     *
+     * @return hit 한 텍스트 위치의 [TextHitResult], 또는 null (default body / Page 미발견 /
+     *         contentArea 밖 / paragraph 어디에도 hit 없음 / EphemeralPage orphan).
      */
     fun hitTestText(
         document: Document,
         pageId: PageId,
         pointPageLocal: PointEMU
-    ): TextHitResult? = TODO("DOCUNOTE-153 — text hit test")
+    ): TextHitResult? = null
 
     /**
      * overlay (PageElement) hit test — spec v0.3 §11.2.
      *
-     * **본 Iter 2 (DOCUNOTE-152) 영역 외** — body `TODO("DOCUNOTE-153")` 으로 NotImplementedError throw.
+     * Page-local EMU 좌표가 자유 배치 element ([PageElement]) 에 hit 했는지 검사 + 가장 위
+     * (zOrder 최대) element 반환. 본문은 [LayoutEngineImpl] 가 보유.
+     *
+     * # default body fallback
+     *
+     * 본 default body 는 null 반환 (위 영역 정책 #2 — nullable query 의 합리적 무흠집 default —
+     * caller 는 null 을 "어떤 element 에도 hit 없음" 으로 해석).
+     *
+     * @return hit 한 [PageElement] (zOrder 가장 큰 것), 또는 null (default body / Page 미발견 /
+     *         어떤 element 의 bounds 에도 hit 안 함).
      */
     fun hitTestOverlay(
         document: Document,
         pageId: PageId,
         pointPageLocal: PointEMU
-    ): PageElement? = TODO("DOCUNOTE-153 — overlay hit test")
+    ): PageElement? = null
 
     // ==================== v1 시그니처 호환 wrapper (DI7 옵션 A — Stage 6 영역) ====================
 
