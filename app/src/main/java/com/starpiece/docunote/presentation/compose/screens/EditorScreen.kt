@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -81,6 +82,14 @@ private val InputModeSaver = Saver<InputMode, String>(
 
 /**
  * 메인 에디터 화면 컴포넌트.
+ *
+ * # DOCUNOTE-158 Iteration 5 Stage 4 변경 (D_ITER5-2 + UDQ_ITER5-5)
+ *
+ * - **D_ITER5-2 = A — focus 자동 재요청**: Row root 의 `.onFocusChanged` 결선 신설 +
+ *   `LaunchedEffect(hasFocus)` 자동 재요청 path 추가. focus 손실 시 자동 복구.
+ *   Iteration 4 Stage 4 의 `LaunchedEffect(Unit)` first composition focus 는 보존.
+ * - **UDQ_ITER5-5 = A — LaunchedEffect key**: `hasFocus` boolean key 정합 (Compose
+ *   semantics 의 cancel + 재실행 정합 명확). 무한 loop 회피 검증 — 1차 Planning §3.4.
  *
  * # DOCUNOTE-158 Iteration 3 Stage 2 변경 (R3 + R4 + R5 + D_ITER3-3)
  *
@@ -181,10 +190,38 @@ fun EditorScreen(
         }
     }
 
-    // FocusRequester — 키보드 입력 캡처
+    // FocusRequester — 키보드 입력 캡처.
+    //
+    // # DOCUNOTE-158 Iteration 5 Stage 4 — focus 자동 재요청 (D_ITER5-2 = A + UDQ_ITER5-5 = A)
+    //
+    // recomposition 후 focus 가 다른 Composable (e.g. ToolbarPanel 의 IconButton) 으로 이동
+    // 또는 system 이벤트로 손실되는 경우 EditorScreen 의 onPreviewKeyEvent 가 동작하지 않는
+    // 회귀가 보고됨 (Iteration 5 회귀 보고서 — Wiki Worklog `Iteration5-Regression-Planning`).
+    //
+    // ## 결선 path
+    // 1. **first composition focus**: LaunchedEffect(Unit) — 한 번만 실행 (Iteration 4 보존).
+    // 2. **자동 재요청 path**: LaunchedEffect(hasFocus) — `!hasFocus` 일 때 requestFocus().
+    //    Modifier.onFocusChanged 가 focusState.isFocused 를 hasFocus state 에 반영.
+    //
+    // ## 무한 loop 회피 (R1 — 1차 Planning §3.4 검증)
+    // - LaunchedEffect(boolean) key — hasFocus 가 true → false → true 의 매 변경마다 cancel
+    //   + 재실행. requestFocus() 호출 → onFocusChanged 가 isFocused = true 로 전환 → hasFocus
+    //   = true → LaunchedEffect cancel + 재실행 (이번엔 `if (!hasFocus)` 가 false → no-op).
+    //   동일 boolean 재호출은 Compose semantics 상 0 (key 동일 시 미실행).
+    // - first composition 시점에는 hasFocus = false → LaunchedEffect(Unit) + LaunchedEffect(
+    //   hasFocus) 모두 실행 → requestFocus() 가 2 번 호출. FocusRequester 의 idempotent
+    //   정합으로 무해 (R4 — 1차 Planning §3.4 정합).
     val focusRequester = remember { FocusRequester() }
+    var hasFocus by remember { mutableStateOf(false) }
+
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
+    }
+
+    LaunchedEffect(hasFocus) {
+        if (!hasFocus) {
+            focusRequester.requestFocus()
+        }
     }
 
     // R4 — Scaffold 안 SnackbarHost (UDQ_ITER3-5 = A)
@@ -199,6 +236,12 @@ fun EditorScreen(
                 .padding(paddingValues)
                 .focusRequester(focusRequester)
                 .focusable()
+                // DOCUNOTE-158 Iteration 5 Stage 4 — focus 자동 재요청 결선 (D_ITER5-2 = A).
+                //   focusState.isFocused → hasFocus state 갱신 → 상단 LaunchedEffect(hasFocus)
+                //   가 자동 재요청 path 를 트리거. UDQ_ITER5-5 = A — boolean key 정합.
+                .onFocusChanged { focusState ->
+                    hasFocus = focusState.isFocused
+                }
                 .onPreviewKeyEvent { keyEvent ->
                     if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
 
