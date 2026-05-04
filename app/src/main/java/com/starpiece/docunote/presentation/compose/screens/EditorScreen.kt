@@ -323,6 +323,11 @@ fun EditorScreen(
                 handwritingViewModel = handwritingViewModel,
                 cursor = cursor,
                 editorViewModel = editorViewModel,
+                // DOCUNOTE-158 Iteration 5 Stage 3 — TextInput branch 의 CursorLayer 가
+                //   LayoutEngine.resolveCaretPosition 호출 (D_ITER5-7 = A + UDQ_ITER5-3 = A 정합).
+                //   editorDependencies.layoutEngine 직접 cascading (DI 정합 — Stage 3 영역에서
+                //   별도 koinInject 미도입, EditorDependencies 의 동일 인스턴스 활용).
+                layoutEngine = editorDependencies.layoutEngine,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()

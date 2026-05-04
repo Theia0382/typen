@@ -31,8 +31,11 @@ import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.InkInputLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.TapToMoveCursorLayer
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
@@ -145,15 +148,33 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  * | AC4 | 1-finger tap (down + up) | consume 0 (Layer pointer event 자연 dispatch) |
  * | AC5 | scroll 도중 2-finger 진입 | 즉시 transform 흡수로 전환 (pressedCount ≥ 2 분기) |
  *
- * # InputMode 별 Layer 분기 (D_ITER4-3 = A + D_ITER4-5 = A — Stage 2 신설)
+ * # InputMode 별 Layer 분기 (D_ITER4-3 = A + D_ITER4-5 = A + D_ITER5-7 = A — Iteration 5 Stage 3)
  *
  * Box 의 Canvas 자식 다음에 `when (inputMode)` 분기를 둔다 (Z-order — Canvas 위에 overlay):
  *
- * | InputMode | Stage 2 처리 | Stage 3+ 영역 |
- * |-----------|-------------|--------------|
- * | [InputMode.TextInput] | placeholder (character key 는 EditorScreen.onPreviewKeyEvent 처리 — Stage 4) | tap → cursor 이동 (Iteration 5+ HitTest) |
- * | [InputMode.HandwritingInput] | placeholder (Stage 3 의 InkInputLayer 자리 — handwritingViewModel 이 Stage 3 본문에서 활용됨) | InkInputLayer 본문 (Stage 3) |
- * | [InputMode.ShapeDrawing] | 후속 Iteration 6 영역 (ShapeLayer 결선 placeholder) | ShapeLayer 본문 (Iteration 6) |
+ * | InputMode | 본문 | 영역 |
+ * |-----------|------|------|
+ * | [InputMode.TextInput] | [TapToMoveCursorLayer] (tap → MoveCursor dispatch) + [CursorLayer] (caret 표시) | **Iteration 5 Stage 3 — D_ITER5-7 = A + UDQ_ITER5-2 = A + UDQ_ITER5-3 = A** |
+ * | [InputMode.HandwritingInput] | [InkInputLayer] (pointer event → AddOverlay dispatch) | Iteration 4 Stage 3 |
+ * | [InputMode.ShapeDrawing] | placeholder (ShapeLayer 결선) | Iteration 6 영역 |
+ *
+ * # Iteration 5 Stage 3 — TextInput branch 본문 결선 (D_ITER5-7 = A)
+ *
+ * 본 Stage 3 영역에서 TextInput branch 의 placeholder (Iteration 4 Stage 2 산출) 가 실 본문으로
+ * 결선되었다. 두 sibling Layer 가 cooperate 한다:
+ *
+ * - **TapToMoveCursorLayer** (UDQ_ITER5-2 = A 신규 작성, UnifiedGestureLayer v1 의존 회피):
+ *   1-finger tap → [com.starpiece.docunote.presentation.rendering.ViewportManager.contentPixelToPageLocalEMU]
+ *   호출 → [com.starpiece.docunote.domain.editor.EditorCommand.MoveCursor] dispatch.
+ *   UDQ_ITER5-13 = A 정합 — 빈 영역 (cumulative content 영역 밖) tap 은 dispatch 0.
+ * - **CursorLayer** (UDQ_ITER5-3 = A rewrite, placeholder 21 줄 → 실 cursor 표시 본문):
+ *   [com.starpiece.docunote.application.viewmodel.EditorViewModel.cursor] StateFlow → [LayoutEngine.resolveCaretPosition]
+ *   호출 → page-local EMU rect → content space pixel 변환 (pageTopContentPx 누적, R6 정합) →
+ *   blinking caret 표시 (rememberInfiniteTransition + animateFloat alpha, KISS 정합).
+ *
+ * 두 Layer 모두 EditorCanvas 의 Box 안 (Canvas 와 sibling) 으로 placement 되어 layout-local =
+ * content space 정합 (R1 정합 — Stage 1 의 graphicsLayer 가 안 Canvas 에만 적용되어 본 두 Layer
+ * 의 좌표는 unzoomed input space 보존).
  *
  * # Stage 2 영역 — handwritingViewModel 시그니처 격상 (UDQ_ITER4-1 = A — 직접 3 인자 / R1 정합)
  *
@@ -184,8 +205,12 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  * @param viewportManager 가시 영역 산출 + transform clamp + cumulative content height 산출 책임
  *   ([com.starpiece.docunote.di.EditorDependencies.viewportManager]). stateless overload
  *   ([ViewportManager.getPageViewports] / [ViewportManager.constrainTransform] /
- *   [ViewportManager.computeCumulativeContentHeightPx]) 를 사용하여 Compose unidirectional
- *   data flow 와 정합한다.
+ *   [ViewportManager.computeCumulativeContentHeightPx] / [ViewportManager.contentPixelToPageLocalEMU])
+ *   를 사용하여 Compose unidirectional data flow 와 정합한다.
+ * @param layoutEngine [LayoutEngine] 인스턴스 ([com.starpiece.docunote.di.EditorDependencies.layoutEngine]).
+ *   Iteration 5 Stage 3 영역에서 TextInput branch 의 [CursorLayer] 가 [LayoutEngine.resolveCaretPosition]
+ *   호출에 사용. nullable + default null — Preview / 테스트 호출자가 인자 생략 시 TextInput branch
+ *   의 [CursorLayer] 진입을 자연 차단 (defensive guard).
  * @param handwritingViewModel 손글씨 입력 + live preview SSoT (Stage 3 영역 본문 활용 —
  *   InkInputLayer.startLiveStroke / continueLiveStroke / endLiveStroke). Stage 3 정합 —
  *   EditorScreen 호출 site 가 koinViewModel 으로 주입한 인스턴스를 명시 전달. nullable +
@@ -220,6 +245,7 @@ fun EditorCanvas(
     handwritingViewModel: HandwritingViewModel? = null,
     cursor: Cursor? = null,
     editorViewModel: EditorViewModel? = null,
+    layoutEngine: LayoutEngine? = null,
     modifier: Modifier = Modifier
 ) {
     // DPI SSoT — Editor 매체는 Compose LocalDensity 기반 (UDQ-3 = B + UDQ_ITER3-1 = A 정합).
@@ -373,9 +399,40 @@ fun EditorCanvas(
         //   instantiation 본문 작성은 R1 정합 — Stage 3 영역 (DI 등록 + koinViewModel 주입 후 진입).
         when (inputMode) {
             is InputMode.TextInput -> {
-                // Stage 2 영역 placeholder — 본 mode 의 character key 입력은 EditorScreen 의
-                // onPreviewKeyEvent 에서 처리됨 (Stage 4 영역의 영문/숫자 character key 보강 예정).
-                // tap → cursor 이동은 Iteration 5+ 의 HitTest 결선 영역.
+                // DOCUNOTE-158 Iteration 5 Stage 3 — tap → cursor placement chain 본문 결선
+                //   (D_ITER5-7 = A + UDQ_ITER5-2 = A + UDQ_ITER5-3 = A + UDQ_ITER5-13 = A +
+                //   UDQ_ITER5-20 = A). Iteration 4 Stage 2 의 placeholder 가 본 Stage 3 영역에서
+                //   실 본문으로 결선되었다.
+                //
+                //   defensive guard — editorViewModel / cursor / layoutEngine 모두 non-null 인
+                //   경우에만 진입 (EditorScreen 외 호출자 — Preview / 테스트 — 가 default null
+                //   인자로 호출하는 경우의 안전성 정합, InkInputLayer 의 guard 정책과 sibling).
+                if (editorViewModel != null && cursor != null && layoutEngine != null) {
+                    // Layer 1 — TapToMoveCursorLayer (UDQ_ITER5-2 = A 신규 작성).
+                    //   1-finger tap → ViewportManager.contentPixelToPageLocalEMU →
+                    //   EditorCommand.MoveCursor(CursorTarget.Coordinate) dispatch.
+                    TapToMoveCursorLayer(
+                        document = document,
+                        editorViewModel = editorViewModel,
+                        viewportManager = viewportManager,
+                        dpi = dpi,
+                        modifier = Modifier
+                    )
+                    // Layer 2 — CursorLayer (UDQ_ITER5-3 = A rewrite, placeholder 21 줄 → 본문).
+                    //   LayoutEngine.resolveCaretPosition → page-local EMU rect → content
+                    //   space pixel 변환 (pageTopContentPx 누적) → blinking caret 표시.
+                    CursorLayer(
+                        cursor = cursor,
+                        document = document,
+                        layoutEngine = layoutEngine,
+                        pageViewports = viewportPages,
+                        dpi = dpi,
+                        modifier = Modifier
+                    )
+                }
+                // 본 mode 의 character key 입력은 EditorScreen 의 onPreviewKeyEvent 에서 처리됨
+                // (Iteration 4 Stage 4 산출 — ASCII printable). 한글 IME composing / commit 은
+                // Iteration 6 영역.
             }
             is InputMode.HandwritingInput -> {
                 // DOCUNOTE-158 Iteration 4 Stage 3 — InkInputLayer 본문 결선 (D_ITER4-4 = C +
