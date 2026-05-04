@@ -4,6 +4,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.ViewportState
@@ -449,12 +450,30 @@ class ViewportManager {
         document: Document,
         getParagraphBounds: (Paragraph) -> RectEMU
     ): List<Paragraph> {
+        // DOCUNOTE-158 Stage 5 (UDQ-10 = A): v2 Page-First Domain Model 정합.
+        //
+        // # v1 → v2 변경
+        //
+        // | 항목 | v1 | v2 |
+        // |------|----|----|
+        // | Document 자식 | `document.sections` (Section 다형) | `document.pages` (PermanentPage / EphemeralPage sealed) |
+        // | Paragraph owner | Section.paragraphs | PermanentPage.flow.paragraphs |
+        // | EphemeralPage 처리 | (해당 없음) | viewport 페이지 — 자기 흐름 없음 (부모 PermanentPage flow 의 슬라이스), 본 순회는 *PermanentPage 만* 처리하여 paragraph 중복 방지 |
+        //
+        // # 본 순회 정책
+        //
+        // PermanentPage 만 순회하여 `flow.paragraphs` 의 paragraph 들을 visibility 검사
+        // 합니다. EphemeralPage 는 부모 PermanentPage flow 의 일부 (FlowRange) 슬라이스를
+        // 가리키는 *viewport-only* 표현이므로, 본 순회에서 paragraph 를 중복 방문하지
+        // 않도록 의도적으로 skip 합니다 (Investigation §9.5 / spec v0.2 §3.2).
         val visibleParagraphs = mutableListOf<Paragraph>()
 
-        // Traverse all Sections
-        for (section in document.sections) {
-            // Traverse all Paragraphs in Section
-            for (paragraph in section.paragraphs) {
+        // Traverse all PermanentPages (EphemeralPage 는 부모 PermanentPage flow slice 이므로 skip)
+        for (page in document.pages) {
+            if (page !is PermanentPage) continue
+
+            // Traverse all Paragraphs in PermanentPage's TextFlow
+            for (paragraph in page.flow.paragraphs) {
                 // Get Paragraph bounds
                 val bounds = getParagraphBounds(paragraph)
 

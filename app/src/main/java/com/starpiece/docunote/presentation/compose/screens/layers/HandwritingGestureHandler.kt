@@ -65,9 +65,12 @@ class HandwritingGestureHandler(
         // Content 좌표 -> EMU 좌표 변환
         val coord = positionCalculator.screenToDocumentEMU(contentX, contentY)
 
+        // DOCUNOTE-158 Stage 5: v2 DocumentCoordinate 정합 (x_EMU/y_EMU → emuX/emuY).
+        // v2 [com.starpiece.docunote.domain.layout.model.DocumentCoordinate] (DOCUNOTE-153 Stage 5)
+        // 의 EMU 좌표 명명: v1 `x_EMU` / `y_EMU` → v2 `emuX` / `emuY` 로 통일됨.
         return StrokePoint(
-            x = coord.x_EMU,
-            y = coord.y_EMU,
+            x = coord.emuX,
+            y = coord.emuY,
             pressure = pressure,
             timestamp = System.currentTimeMillis()
         )
