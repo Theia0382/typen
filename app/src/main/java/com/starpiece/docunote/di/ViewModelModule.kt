@@ -27,7 +27,11 @@ import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
 import com.starpiece.docunote.presentation.logging.AndroidLogger
-import com.starpiece.docunote.application.manager.DocumentManager
+// DOCUNOTE-158 Stage 4 (D2 = A): top-level [DocumentManager] import 폐기.
+//   v1 [DocumentManager] 클래스 자체가 [TextEditorEngine] 의존 dead code 로 일괄 제거됨
+//   (Stage 10 의 D8 = B 결정 — DI 등록 폐기 후 본 Stage 에서 클래스 자체 폐기).
+//   v2 .dnote save / load / saveToLibrary 흐름은 후속 issue 영역에서 EditorViewModel +
+//   AutoSaveEffect 결선 으로 재설계.
 // DOCUNOTE-157 Stage 7 (UDQ-7 = A 회복): Stage 6 LegacyXxx 폐기에 따라 v2 정합 import.
 //   - [RenderingPipeline] = 매체 무관 단일 진입점 (interface)
 //   - [RenderingPipelineImpl] = 표준 구현체 (4 진입점 위임)
@@ -442,17 +446,18 @@ val viewModelModule = module {
     }
 
     // DOCUNOTE-155 Stage 10 (D8 = B): FormattingViewModel / DocumentManager (top-level factory) 등록 폐기.
-    // FormattingViewModel 은 v1 [TextEditorEngine] / [SelectionManager] 의존 — v2 마이그레이션 후속
-    // issue 영역 (DOCUNOTE-156 / 157 / 158). top-level DocumentManager factory 도 v1 [TextEditorEngine]
-    // 의존 — scoped DocumentManager (Editor scope 안) 이 v2 마이그레이션 완료 후 단일 생성 진입점이
-    // 됩니다 (본 module §EDITOR_SCOPE_QUALIFIER).
+    // DOCUNOTE-158 Stage 4 (D2 = A) — 본 후속 정리:
+    //   v1 FormattingViewModel / DocumentManager 클래스 자체가 [TextEditorEngine] /
+    //   [SelectionManager] dead 의존을 가진 채 dead code 로 남아있어, 본 Stage 에서 클래스 자체
+    //   일괄 폐기 (live 호출처 0건 실측 검증 완료). v2 .dnote save / load / saveToLibrary 흐름은
+    //   후속 issue 영역에서 EditorViewModel + AutoSaveEffect + LibraryRepository 결선 으로 재설계.
 
     // ========================================
-    // EditorDependencies + DocumentManager (Editor Scope, DOCUNOTE-133)
+    // EditorDependencies (Editor Scope, DOCUNOTE-133)
     // ========================================
 
     /**
-     * EditorDependencies / DocumentManager Editor Scope (DOCUNOTE-133)
+     * EditorDependencies Editor Scope (DOCUNOTE-133)
      *
      * Editor destination 라이프사이클에 묶이는 scoped 인스턴스를 정의합니다.
      *
@@ -465,15 +470,16 @@ val viewModelModule = module {
      *
      * # scoped vs factory 정책 (Planning §4.1)
      *
-     * - **scoped**: EditorDependencies, DocumentManager — scope close에 묶이는 SSoT
+     * - **scoped**: EditorDependencies — scope close에 묶이는 SSoT (DOCUNOTE-158 Stage 4 D2 = A:
+     *   scoped DocumentManager 클래스 자체 폐기 — dead code 정리)
      * - **factory (변경 없음)**: 12개 하위 의존성 (PaintPool, TextRenderer, ...) —
      *   scope 내부에서 한 번씩 호출되어 scoped EditorDependencies가 캡슐화하므로
      *   결과적으로 EditorDependencies와 운명을 같이함 (ImageBitmapCache는 single 유지)
      *
-     * # 6 ViewModel 정책
+     * # ViewModel 정책 (DOCUNOTE-155 Stage 9 정합)
      *
-     * 6 ViewModel은 NavBackStackEntry의 ViewModelStoreOwner가 자동 onCleared() 처리
-     * (Compose Navigation 기본 동작). 본 이슈에서는 변경 없이 모듈 최상위에 그대로 유지.
+     * v1 6 ViewModel 통합 → v2 단일 [EditorViewModel] (NavBackStackEntry ViewModelStoreOwner 가
+     * 자동 onCleared() 처리, Compose Navigation 기본 동작).
      */
     scope(EDITOR_SCOPE_QUALIFIER) {
 
@@ -558,9 +564,12 @@ val viewModelModule = module {
             )
         }
 
-        // DOCUNOTE-155 Stage 10 (D8 = B): scoped DocumentManager 폐기.
-        // DocumentManager 는 v1 [TextEditorEngine] 의존 — v2 마이그레이션 후속 issue 영역
-        // (DOCUNOTE-156 / 157 / 158).
+        // DOCUNOTE-155 Stage 10 (D8 = B): scoped DocumentManager 등록 폐기.
+        // DOCUNOTE-158 Stage 4 (D2 = A) — 본 후속 정리:
+        //   v1 DocumentManager 클래스 자체가 [TextEditorEngine] dead 의존을 가진 채 dead code 로
+        //   남아있어, 본 Stage 에서 클래스 자체 일괄 폐기 (live 호출처 0건 실측 검증 완료). v2
+        //   .dnote save / load / saveToLibrary 흐름은 후속 issue 영역에서 EditorViewModel +
+        //   AutoSaveEffect + LibraryRepository 결선 으로 재설계.
     }
 
     // ========================================
@@ -616,16 +625,16 @@ val viewModelModule = module {
     }
 
     // DOCUNOTE-155 Stage 10 (D8 = B): v1 ViewModel 등록 폐기.
-    // FormattingViewModel / RenderingViewModel 은 v1 [TextEditorEngine] / [SelectionManager]
-    // 또는 폐기된 v1 entity 에 의존합니다. v1 ViewModel 클래스 자체는 보존되고 DI 등록만 폐기됩니다.
-    // v2 마이그레이션은 후속 issue 영역:
-    //   - DOCUNOTE-156: HandwritingViewModel v2 마이그레이션 (Tier B-1, 본 issue Stage 2 완료)
-    //   - DOCUNOTE-158 Stage 3: ShapeViewModel / ImageViewModel v2 마이그레이션 (본 영역)
-    //   - 후속: RenderingViewModel + FormattingViewModel + Compose Layer v2 마이그레이션
-
-    // DocumentManager (EditorDependencies 기반) factory는 DOCUNOTE-133에서
-    // scope(EDITOR_SCOPE_QUALIFIER) 블록 내부의 scoped 정의로 이전되었으나,
-    // DOCUNOTE-155 Stage 10 에서 v1 의존성 정합 위해 일시 폐기되었습니다.
-    // (후속 issue 가 v2 마이그레이션 후 재등록)
+    // DOCUNOTE-158 Stage 4 (D2 = A) — 본 후속 정리:
+    //   - FormattingViewModel: 클래스 자체 폐기 (v1 [TextEditorEngine] / [SelectionManager] dead
+    //     의존, dead code 정리). v2 서식 변경 흐름은 후속 issue 영역에서
+    //     [EditorCommand.ApplyTextFormatPatch] / [EditorCommand.ApplyParagraphFormatPatch]
+    //     dispatch 로 EditorViewModel 단일 진입점에 통합 흡수 예정.
+    //   - RenderingViewModel: v1 entity 의존 보존 (v2 마이그레이션 후속 issue 영역).
+    // v2 마이그레이션 진행 현황:
+    //   - DOCUNOTE-156: HandwritingViewModel v2 마이그레이션 (Tier B-1, 완료)
+    //   - DOCUNOTE-158 Stage 3: ShapeViewModel / ImageViewModel v2 마이그레이션 (완료)
+    //   - DOCUNOTE-158 Stage 4: TestCommandHandler / DocumentManager / FormattingViewModel 폐기 (완료)
+    //   - 후속: RenderingViewModel v2 마이그레이션, .dnote save / load 흐름 EditorViewModel 결선
 
 }
