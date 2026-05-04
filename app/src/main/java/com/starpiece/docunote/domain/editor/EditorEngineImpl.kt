@@ -10,6 +10,7 @@ import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.ParagraphId
@@ -164,6 +165,14 @@ class EditorEngineImpl(
                 executeApplyTextFormat(document, cursor, selection, command.patch)
             is EditorCommand.ApplyParagraphFormat ->
                 executeApplyParagraphFormat(document, cursor, selection, command.patch)
+            is EditorCommand.ApplyPageSettings ->
+                executeApplyPageSettings(
+                    document = document,
+                    cursor = cursor,
+                    selection = selection,
+                    pageId = command.pageId,
+                    pageSettings = command.pageSettings
+                )
             is EditorCommand.AddOverlay -> executeAddOverlay(
                 document = document,
                 cursor = cursor,
@@ -1178,6 +1187,91 @@ class EditorEngineImpl(
             invalidatedParagraphIds = targetParagraphIds
         )
 
+        return EditorResult(
+            document = reflowedDocument,
+            cursor = cursor,
+            selection = selection,
+            outcome = ExecutionOutcome.Success
+        )
+    }
+
+    // =================================================================================
+    // Editor v0.5 spec §11.1 / §4.x ApplyPageSettings — DOCUNOTE-158 Iteration 3 Stage 2
+    // =================================================================================
+
+    /**
+     * Editor v0.5 spec §11.1 — [pageId] PermanentPage 의 [PageSettings] 갱신 + 단일 PermanentPage
+     * reflow.
+     *
+     * # 알고리즘
+     *
+     * 1. [pageId] 의 [Page] 검색 ([com.starpiece.docunote.domain.document.findPage]) — 미발견 시
+     *    [ExecutionOutcome.NoOp] + Document 무변동.
+     * 2. 대상 Page 가 [com.starpiece.docunote.domain.document.model.EphemeralPage] 인 경우
+     *    [ExecutionOutcome.NoOp] + Document 무변동 (UDQ_ITER3-4 = B — Iteration 3 영역 한정
+     *    PermanentPage 만 허용).
+     * 3. 대상 [PermanentPage] 의 pageSettings 를 [pageSettings] 로 교체 (immutable
+     *    copy-on-write — flow / overlays / ephemeralPageIds 보존).
+     * 4. [LayoutEngine.applyTextFlowChange] 호출 — `changedPermanentPageIds = setOf(pageId)`
+     *    (UDQ_ITER3-9 = A — 변경 PermanentPage 만 reflow).
+     * 5. cursor / selection 보존 — pageSettings 변경은 paragraph 식별자 / charOffset 자체에는
+     *    영향 0.
+     *
+     * # invariant
+     *
+     * - I-FP5 (흐름 격리): 본 메서드의 reflow 영향 범위는 [pageId] 의 PermanentPage 안 흐름 (자기
+     *   TextFlow + 자식 EphemeralPage chain) 으로 한정. 다른 PermanentPage 영향 0.
+     *
+     * # outcome
+     *
+     * - [ExecutionOutcome.Success] — PermanentPage 입력 + pageSettings 적용 성공.
+     * - [ExecutionOutcome.NoOp] — pageId 미발견 또는 EphemeralPage 입력 (UDQ_ITER3-4 = B).
+     */
+    private fun executeApplyPageSettings(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        pageId: PageId,
+        pageSettings: PageSettings
+    ): EditorResult {
+        val page: Page = document.findPage(pageId) ?: return EditorResult(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            outcome = ExecutionOutcome.NoOp("page-not-found: ${pageId.raw}")
+        )
+
+        // UDQ_ITER3-4 = B — PermanentPage 만 허용 (EphemeralPage 입력은 NoOp)
+        if (page is EphemeralPage) {
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp(
+                    "ephemeral-page-input-not-supported: ${pageId.raw}"
+                )
+            )
+        }
+
+        val targetPermanentPage = page as PermanentPage
+
+        // 자기 pageSettings 교체 — immutable copy-on-write (flow / overlays / ephemeralPageIds 보존).
+        val updatedPermanentPage = PermanentPage(
+            id = targetPermanentPage.id,
+            pageSettings = pageSettings,
+            overlays = targetPermanentPage.overlays,
+            flow = targetPermanentPage.flow,
+            ephemeralPageIds = targetPermanentPage.ephemeralPageIds
+        )
+        val updatedDocument = replacePage(document, targetPermanentPage.id, updatedPermanentPage)
+
+        // UDQ_ITER3-9 = A — 변경 PermanentPage 만 reflow (다른 PermanentPage 영향 0 — I-FP5 정합).
+        val reflowedDocument = layoutEngine.applyTextFlowChange(
+            document = updatedDocument,
+            changedPermanentPageIds = setOf(targetPermanentPage.id)
+        )
+
+        // pageSettings 변경은 paragraphId / charOffset 자체에 영향 0 — cursor / selection 보존.
         return EditorResult(
             document = reflowedDocument,
             cursor = cursor,

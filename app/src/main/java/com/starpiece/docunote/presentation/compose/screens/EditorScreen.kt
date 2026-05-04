@@ -5,7 +5,11 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -28,10 +32,22 @@ import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.di.EditorDependencies
+import com.starpiece.docunote.domain.document.findParagraph
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
+import com.starpiece.docunote.domain.editor.ParagraphFormatPatch
+import com.starpiece.docunote.domain.editor.TextFormatPatch
+import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.model.FontSizePresets
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
 import com.starpiece.docunote.presentation.compose.thumbnail.PageThumbnailPanel
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel
@@ -60,29 +76,36 @@ private val InputModeSaver = Saver<InputMode, String>(
 )
 
 /**
- * 메인 에디터 화면 컴포넌트 (DOCUNOTE-158 Stage 1 — 단일 [EditorViewModel] cascading).
+ * 메인 에디터 화면 컴포넌트.
  *
- * # DOCUNOTE-158 Stage 1 변경
+ * # DOCUNOTE-158 Iteration 3 Stage 2 변경 (R3 + R4 + R5 + D_ITER3-3)
  *
- * - **UDQ-1 = A**: v1 [com.starpiece.docunote.application.viewmodel.RenderingViewModel] 폐기.
- *   본 컴포저블은 [EditorViewModel] 의 [EditorViewModel.documentVersion] /
- *   [EditorViewModel.document] / [EditorViewModel.cursor] / [EditorViewModel.selection]
- *   StateFlow 만 직접 구독합니다.
- * - **UDQ-2 흡수 (D10 = A)**: 기존 splitPageAtCursor TODO 가 활성됩니다 —
- *   [EditorViewModel.splitPageAtCursor] 호출.
- * - **UDQ-3 cascading**: [InsertTab] / [ToolbarPanel] 의 페이지 나누기 callback 이 v2
- *   [EditorViewModel.splitPageAtCursor] 로 직접 라우팅됩니다.
+ * - **R3 — 9 callback dispatch 결선** (D_ITER3-4 = A): ToolbarPanel 의 텍스트 서식 4 callback
+ *   ([onFormatChanged] / [onFontSizeChanged] / [onAlignmentChanged] / [onColorSelected]) 와
+ *   페이지 설정 1 callback ([onPageSettingsChanged]) 이 [EditorViewModel.dispatch] 로 결선.
+ *   손글씨 / 도형 / 이미지 4 callback (onPenConfigChanged / onShapeTypeChanged /
+ *   onShapeStyleChanged / onImageInsertRequested) 은 Iteration 4+ 영역으로 TODO 보존.
+ * - **R4 — lastOutcome Snackbar 결선** (UDQ_ITER3-5 = A): [EditorViewModel.lastOutcome]
+ *   StateFlow 구독 + [Scaffold] / [SnackbarHost] / [LaunchedEffect] 분기. Failed outcome 만
+ *   Snackbar 표시 (Success / OverlayAdded / BackspaceNoOp / SelectionClamped / NoOp 은 silent).
+ * - **R5 — formattingState cursor-driven derive** (UDQ_ITER3-6 = A + UDQ_ITER3-7 = A):
+ *   [Document] + [Cursor] 변경 시 [deriveFormattingViewState] 가 cursor 위치의 Run.format 을
+ *   읽어 [FormattingViewState] 를 산출. EditorViewModel 에 별도 StateFlow 미신설 (Composable
+ *   안 derive 정합).
+ * - **D_ITER3-3 = A — EditorCommand.ApplyPageSettings**: LayoutTab 의 PageSettings 변경이
+ *   [EditorCommand.ApplyPageSettings] 로 dispatch. UDQ_ITER3-4 = B 정합 — 첫 PermanentPage
+ *   에 적용 (cursor.pageId 기반 영역은 Iteration 4+).
  *
- * # Stage 2 ~ 6 영역 (본 Stage 미처리)
+ * # 보존된 Iteration 1 / 2 / 3 Stage 1 산출
  *
- * 손글씨 (PEN / PRESSURE_PEN / HIGHLIGHTER) / 도형 / 이미지 / 페이지 썸네일 navigateToPage /
- * SAF launcher / IME 결선 / 커서 layer 렌더링 / 자동 페이지 추적 등은 Stage 2 ~ 6 영역에서
- * 별도 본문 작성됩니다. 본 Stage 는 EditorViewModel cascading 정합 + InputMode State Hoisting
- * 보존만 수행합니다.
+ * - InputMode State Hoisting (Single Source of Truth) — Iteration 1.
+ * - PageThumbnailPanel + EditorCanvas + ToolbarPanel 3-단 Row 레이아웃 — Iteration 1.
+ * - splitPageAtCursor / focus / 키보드 이동 — Iteration 1.
+ * - EditorCanvas (PageViewport / ViewportManager 결선) — Iteration 3 Stage 1.
  *
- * @param editorViewModel v2 단일 [EditorViewModel] (5 specialized VM cascading 폐기)
- * @param editorDependencies Editor 공유 의존성
- * @param initialInputMode 초기 입력 모드 (기본값: TextInput)
+ * @param editorViewModel v2 단일 [EditorViewModel] (5 specialized VM cascading 폐기).
+ * @param editorDependencies Editor 공유 의존성.
+ * @param initialInputMode 초기 입력 모드 (기본값: TextInput).
  */
 @Composable
 fun EditorScreen(
@@ -103,13 +126,46 @@ fun EditorScreen(
     // EditorViewModel StateFlow 구독
     val document by editorViewModel.document.collectAsState()
     val documentVersion by editorViewModel.documentVersion.collectAsState()
+    val cursor by editorViewModel.cursor.collectAsState()
+    val lastOutcome by editorViewModel.lastOutcome.collectAsState()
 
-    // FormattingViewState — Stage 1 한정 default 고정 (Stage 2 ~ 6 영역에서 v2 FormattingViewModel 결선)
-    val formattingState = remember { FormattingViewState() }
+    // R5 — formattingState cursor-driven derive (UDQ_ITER3-6 = A + UDQ_ITER3-7 = A)
+    val formattingState = remember(document, cursor) {
+        deriveFormattingViewState(document, cursor)
+    }
 
     // ToolbarRenderingState — Stage 1 한정 default 고정 (UDQ-1 = A 정합)
     val renderingState = remember(documentVersion) {
         ToolbarRenderingState(renderVersion = documentVersion.toInt(), stylusOnlyMode = true)
+    }
+
+    // R4 — lastOutcome Snackbar host (UDQ_ITER3-5 = A)
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(lastOutcome) {
+        when (val outcome = lastOutcome) {
+            is ExecutionOutcome.PromotionFailed -> {
+                snackbarHostState.showSnackbar(
+                    "서식 적용 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
+                )
+            }
+            is ExecutionOutcome.SplitFailed -> {
+                snackbarHostState.showSnackbar(
+                    "페이지 나누기 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
+                )
+            }
+            is ExecutionOutcome.MergeFailed -> {
+                snackbarHostState.showSnackbar(
+                    "페이지 합치기 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
+                )
+            }
+            // UDQ_ITER3-5 = A — 나머지 outcome 은 silent (Success / OverlayAdded / BackspaceNoOp
+            // / SelectionClamped / NoOp 은 사용자 알림 불필요).
+            ExecutionOutcome.Success,
+            is ExecutionOutcome.OverlayAdded,
+            is ExecutionOutcome.BackspaceNoOp,
+            is ExecutionOutcome.SelectionClamped,
+            is ExecutionOutcome.NoOp -> Unit
+        }
     }
 
     // FocusRequester — 키보드 입력 캡처
@@ -118,145 +174,232 @@ fun EditorScreen(
         focusRequester.requestFocus()
     }
 
-    // 3단 레이아웃
-    Row(
-        modifier = modifier
-            .fillMaxSize()
-            .focusRequester(focusRequester)
-            .focusable()
-            .onPreviewKeyEvent { keyEvent ->
-                if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-
-                when (keyEvent.key) {
-                    Key.DirectionLeft -> {
-                        editorViewModel.dispatch(
-                            EditorCommand.MoveCursor(
-                                CursorTarget.Direction(MoveDirection.Left, MoveGranularity.Character)
-                            )
-                        )
-                        true
-                    }
-                    Key.DirectionRight -> {
-                        editorViewModel.dispatch(
-                            EditorCommand.MoveCursor(
-                                CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character)
-                            )
-                        )
-                        true
-                    }
-                    Key.DirectionUp -> {
-                        editorViewModel.dispatch(
-                            EditorCommand.MoveCursor(
-                                CursorTarget.Direction(MoveDirection.Up, MoveGranularity.Line)
-                            )
-                        )
-                        true
-                    }
-                    Key.DirectionDown -> {
-                        editorViewModel.dispatch(
-                            EditorCommand.MoveCursor(
-                                CursorTarget.Direction(MoveDirection.Down, MoveGranularity.Line)
-                            )
-                        )
-                        true
-                    }
-                    Key.Backspace -> {
-                        editorViewModel.dispatch(EditorCommand.DeleteBackward)
-                        true
-                    }
-                    Key.Delete -> {
-                        editorViewModel.dispatch(EditorCommand.DeleteForward)
-                        true
-                    }
-                    Key.Enter, Key.NumPadEnter -> {
-                        editorViewModel.dispatch(EditorCommand.InsertParagraphBreak)
-                        true
-                    }
-                    else -> false
-                }
-            }
-    ) {
-        // 좌측: 페이지 썸네일 패널 (Stage 1 한정 — navigateToPage 결선은 Stage 2 ~ 6 영역)
-        PageThumbnailPanel(
+    // R4 — Scaffold 안 SnackbarHost (UDQ_ITER3-5 = A)
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { paddingValues ->
+        // 3단 레이아웃
+        Row(
             modifier = Modifier
-                .width(120.dp)
-                .fillMaxHeight(),
-            documentState = remember(document, documentVersion) {
-                com.starpiece.docunote.application.viewstate.DocumentViewState(
-                    currentPage = 1,
-                    totalPages = document.pages.size.coerceAtLeast(1)
-                )
-            },
-            onPageSelected = { _ ->
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorScreen", "[DOCUNOTE-158 Stage 1] navigateToPage: Stage 2~6 영역 — 본 Stage 미결선")
-                }
-            }
-        )
+                .fillMaxSize()
+                .padding(paddingValues)
+                .focusRequester(focusRequester)
+                .focusable()
+                .onPreviewKeyEvent { keyEvent ->
+                    if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
 
-        // 중앙: EditorCanvas — public Composable (DOCUNOTE-158 Iteration 2 Stage 2 결선).
-        //   Iteration 2 Stage 2 (UDQ-1 = B + UDQ_ITER2-1 = A + UDQ_ITER2-2 = A): EditorCanvas
-        //   가 [ViewportManager] 의 getPageViewports / constrainTransform 결선 + scroll state
-        //   + detectTransformGestures 본문을 흡수합니다. 본 호출 site 는 viewportManager
-        //   parameter 만 추가 (Stage 1 산출물 보존 — Modifier.weight(1f).fillMaxHeight() 정합).
-        //   inputMode 는 Stage 3 영역에서 layer 분기 (TextLayer / InkLayer / GestureLayer)
-        //   결선 후 EditorCanvas 안으로 cascading 됩니다.
-        EditorCanvas(
-            document = document,
-            renderingPipeline = editorDependencies.renderingPipeline,
-            viewportManager = editorDependencies.viewportManager,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-        )
+                    when (keyEvent.key) {
+                        Key.DirectionLeft -> {
+                            editorViewModel.dispatch(
+                                EditorCommand.MoveCursor(
+                                    CursorTarget.Direction(
+                                        MoveDirection.Left,
+                                        MoveGranularity.Character
+                                    )
+                                )
+                            )
+                            true
+                        }
+                        Key.DirectionRight -> {
+                            editorViewModel.dispatch(
+                                EditorCommand.MoveCursor(
+                                    CursorTarget.Direction(
+                                        MoveDirection.Right,
+                                        MoveGranularity.Character
+                                    )
+                                )
+                            )
+                            true
+                        }
+                        Key.DirectionUp -> {
+                            editorViewModel.dispatch(
+                                EditorCommand.MoveCursor(
+                                    CursorTarget.Direction(
+                                        MoveDirection.Up,
+                                        MoveGranularity.Line
+                                    )
+                                )
+                            )
+                            true
+                        }
+                        Key.DirectionDown -> {
+                            editorViewModel.dispatch(
+                                EditorCommand.MoveCursor(
+                                    CursorTarget.Direction(
+                                        MoveDirection.Down,
+                                        MoveGranularity.Line
+                                    )
+                                )
+                            )
+                            true
+                        }
+                        Key.Backspace -> {
+                            editorViewModel.dispatch(EditorCommand.DeleteBackward)
+                            true
+                        }
+                        Key.Delete -> {
+                            editorViewModel.dispatch(EditorCommand.DeleteForward)
+                            true
+                        }
+                        Key.Enter, Key.NumPadEnter -> {
+                            editorViewModel.dispatch(EditorCommand.InsertParagraphBreak)
+                            true
+                        }
+                        else -> false
+                    }
+                }
+        ) {
+            // 좌측: 페이지 썸네일 패널 (Stage 1 한정 — navigateToPage 결선은 Iteration 4+ 영역)
+            PageThumbnailPanel(
+                modifier = Modifier
+                    .width(120.dp)
+                    .fillMaxHeight(),
+                documentState = remember(document, documentVersion) {
+                    com.starpiece.docunote.application.viewstate.DocumentViewState(
+                        currentPage = 1,
+                        totalPages = document.pages.size.coerceAtLeast(1)
+                    )
+                },
+                onPageSelected = { _ ->
+                    if (BuildConfig.DEBUG) {
+                        Log.d(
+                            "EditorScreen",
+                            "[DOCUNOTE-158 Stage 1] navigateToPage: Iteration 4+ 영역"
+                        )
+                    }
+                }
+            )
 
-        // 우측: 툴바 패널
-        ToolbarPanel(
-            modifier = Modifier
-                .width(240.dp)
-                .fillMaxHeight(),
-            formattingState = formattingState,
-            renderingState = renderingState,
-            currentInputMode = inputMode,
-            currentPenConfig = com.starpiece.docunote.domain.handwriting.model.PenConfig.default(),
-            onFormatChanged = { /* Stage 2 ~ 6 영역 — v2 FormattingViewModel 결선 */ },
-            onFontSizeChanged = { /* Stage 2 ~ 6 영역 */ },
-            onAlignmentChanged = { /* Stage 2 ~ 6 영역 */ },
-            onColorSelected = { /* Stage 2 ~ 6 영역 */ },
-            onInputModeChanged = { mode ->
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorScreen", "InputMode changed: ${inputMode.displayName()} -> ${mode.displayName()}")
+            // 중앙: EditorCanvas — Iteration 3 Stage 1 (PageViewport + ViewportManager 결선).
+            EditorCanvas(
+                document = document,
+                renderingPipeline = editorDependencies.renderingPipeline,
+                viewportManager = editorDependencies.viewportManager,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            )
+
+            // 우측: 툴바 패널 (R3 + D_ITER3-3 결선)
+            ToolbarPanel(
+                modifier = Modifier
+                    .width(240.dp)
+                    .fillMaxHeight(),
+                formattingState = formattingState,
+                renderingState = renderingState,
+                currentInputMode = inputMode,
+                currentPenConfig = com.starpiece.docunote.domain.handwriting.model.PenConfig.default(),
+
+                // R3 — 텍스트 서식 4 callback dispatch 결선 (D_ITER3-4 = A)
+                onFormatChanged = { simpleTextFormat ->
+                    editorViewModel.dispatch(
+                        EditorCommand.ApplyTextFormat(simpleTextFormat.toTextFormatPatch())
+                    )
+                },
+                onFontSizeChanged = { fontSizePt ->
+                    // SimpleTextFormat.fontSize 는 pt 단위 (FontSizePresets) — TextFormatPatch.fontSize
+                    // 는 half-points (Editor v0.5 spec §4.4 정합) — FontSizePresets.toHalfPoints
+                    // 로 변환.
+                    editorViewModel.dispatch(
+                        EditorCommand.ApplyTextFormat(
+                            TextFormatPatch(fontSize = FontSizePresets.toHalfPoints(fontSizePt))
+                        )
+                    )
+                },
+                onAlignmentChanged = { textAlignment ->
+                    editorViewModel.dispatch(
+                        EditorCommand.ApplyParagraphFormat(
+                            ParagraphFormatPatch(alignment = textAlignment)
+                        )
+                    )
+                },
+                onColorSelected = { argbColor ->
+                    editorViewModel.dispatch(
+                        EditorCommand.ApplyTextFormat(TextFormatPatch(color = argbColor))
+                    )
+                },
+
+                // 입력 모드 (Stage 1 산출 보존)
+                onInputModeChanged = { mode ->
+                    if (BuildConfig.DEBUG) {
+                        Log.d(
+                            "EditorScreen",
+                            "InputMode changed: ${inputMode.displayName()} -> ${mode.displayName()}"
+                        )
+                    }
+                    inputMode = mode
+                },
+
+                // D_ITER3-4 = A — 손글씨 / 도형 / 이미지 4 callback Iteration 4+ 영역 (TODO 보존)
+                onPenConfigChanged = {
+                    // Iteration 4+ 영역 — InputManager / HandwritingViewModel 결선
+                    if (BuildConfig.DEBUG) {
+                        Log.d("EditorScreen", "[DOCUNOTE-158 Iter4+] onPenConfigChanged")
+                    }
+                },
+                onShapeTypeChanged = {
+                    // Iteration 4+ 영역 — ShapeViewModel 결선
+                    if (BuildConfig.DEBUG) {
+                        Log.d("EditorScreen", "[DOCUNOTE-158 Iter4+] onShapeTypeChanged")
+                    }
+                },
+                onShapeStyleChanged = {
+                    // Iteration 4+ 영역 — ShapeViewModel 결선
+                    if (BuildConfig.DEBUG) {
+                        Log.d("EditorScreen", "[DOCUNOTE-158 Iter4+] onShapeStyleChanged")
+                    }
+                },
+                onImageInsertRequested = {
+                    // Iteration 4+ 영역 — SAF launcher / ImageViewModel 결선
+                    if (BuildConfig.DEBUG) {
+                        Log.d("EditorScreen", "[DOCUNOTE-158 Iter4+] onImageInsertRequested")
+                    }
+                },
+
+                // 페이지 나누기 (Stage 1 산출 보존)
+                onPageBreakInsertRequested = {
+                    editorViewModel.splitPageAtCursor()
+                    if (BuildConfig.DEBUG) {
+                        Log.d("EditorScreen", "[DOCUNOTE-158] splitPageAtCursor dispatched")
+                    }
+                },
+
+                // D_ITER3-3 = A — PageSettings 변경 dispatch 결선 (UDQ_ITER3-4 = B —
+                // PermanentPage 만 허용. 첫 PermanentPage 적용 영역 — cursor.pageId 기반은 Iteration 4+).
+                currentPageSettings = remember(document) {
+                    document.firstPermanentPageSettings()
+                },
+                onPageSettingsChanged = { newPageSettings ->
+                    val targetPageId = document.pages
+                        .firstOrNull { it is PermanentPage }
+                        ?.id
+                    if (targetPageId != null) {
+                        editorViewModel.dispatch(
+                            EditorCommand.ApplyPageSettings(
+                                pageId = targetPageId,
+                                pageSettings = newPageSettings
+                            )
+                        )
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                "EditorScreen",
+                                "[DOCUNOTE-158] ApplyPageSettings dispatched (pageId=${targetPageId.raw})"
+                            )
+                        }
+                    } else if (BuildConfig.DEBUG) {
+                        Log.w(
+                            "EditorScreen",
+                            "[DOCUNOTE-158] onPageSettingsChanged skipped: no PermanentPage in Document"
+                        )
+                    }
                 }
-                inputMode = mode
-            },
-            onPenConfigChanged = { /* Stage 2 영역 — v2 HandwritingViewModel 결선 */ },
-            onShapeTypeChanged = { /* Stage 3 영역 — v2 ShapeViewModel 결선 */ },
-            onShapeStyleChanged = { /* Stage 3 영역 */ },
-            onImageInsertRequested = { /* Stage 3 영역 — v2 ImageViewModel 결선 */ },
-            // DOCUNOTE-158 Stage 1 (UDQ-2 흡수 + UDQ-3 cascading 흡수)
-            onPageBreakInsertRequested = {
-                editorViewModel.splitPageAtCursor()
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorScreen", "[DOCUNOTE-158] splitPageAtCursor dispatched")
-                }
-            },
-            // LayoutTab v2 PageSettings 정합 (Stage 1 한정 — 페이지 설정 변경 후 LayoutEngine
-            // 재계산 결선은 Stage 2 ~ 6 영역, 본 Stage 는 callback 시그니처 정합만 수행)
-            currentPageSettings = remember(document) {
-                document.pages.firstOrNull()?.let {
-                    (it as? com.starpiece.docunote.domain.document.model.PermanentPage)?.pageSettings
-                } ?: com.starpiece.docunote.domain.document.model.PageSettings.DEFAULT
-            },
-            onPageSettingsChanged = { _ ->
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorScreen", "[DOCUNOTE-158 Stage 1] onPageSettingsChanged: Stage 2~6 영역")
-                }
-            }
-        )
+            )
+        }
     }
 
     // Stage 1 한정 — onCut / onCopy / onPaste / onDelete 는 EditorScreenHost cascading 으로
-    // MainActivity 의 Clipboard helper 4종에 라우팅됩니다 (본 컴포저블 직접 호출 0 — Stage 2 ~ 6
+    // MainActivity 의 Clipboard helper 4종에 라우팅됩니다 (본 컴포저블 직접 호출 0 — Iteration 4+
     // 영역에서 Context Menu / Long-press gesture 결선 후 본문 연결 예정).
     @Suppress("UNUSED_EXPRESSION")
     onCutAction; @Suppress("UNUSED_EXPRESSION")
@@ -264,6 +407,97 @@ fun EditorScreen(
     onPasteAction; @Suppress("UNUSED_EXPRESSION")
     onDeleteAction
 }
+
+// ====================================================================================
+// helper — formattingState cursor-driven derive (UDQ_ITER3-6 = A + UDQ_ITER3-7 = A)
+// ====================================================================================
+
+/**
+ * cursor 위치의 Run.format 을 [FormattingViewState] 로 변환.
+ *
+ * UDQ_ITER3-6 = A — Run 단위 derive (cursor 위치 직전 Run 의 format).
+ * UDQ_ITER3-7 = A — EditorScreen Composable 안 derive (별도 EditorViewModel StateFlow 미신설).
+ *
+ * # 알고리즘
+ * 1. cursor.paragraphId 의 Paragraph 검색 — 미발견 시 default [FormattingViewState] 반환.
+ * 2. cursor.charOffset 위치의 Run 검색 — [findRunAtCharOffset]. 미발견 시 default 반환.
+ * 3. Run.format → [SimpleTextFormat] 변환 + Paragraph.format.alignment 결합.
+ *
+ * # 빈 paragraph 처리
+ * Paragraph.runs 가 비어 있으면 default [FormattingViewState] 반환 (사용자가 첫 입력 전 상태).
+ *
+ * @param document 현재 [Document].
+ * @param cursor 현재 [Cursor].
+ * @return cursor 위치의 서식이 반영된 [FormattingViewState].
+ */
+private fun deriveFormattingViewState(
+    document: Document,
+    cursor: Cursor
+): FormattingViewState {
+    val paragraph = document.findParagraph(cursor.paragraphId)
+        ?: return FormattingViewState()
+    val run = findRunAtCharOffset(paragraph, cursor.charOffset)
+        ?: return FormattingViewState(currentAlignment = paragraph.format.alignment)
+    return FormattingViewState(
+        currentFormat = SimpleTextFormat.fromTextFormat(run.format),
+        currentAlignment = paragraph.format.alignment
+    )
+}
+
+/**
+ * Paragraph 안 [charOffset] 위치의 [Run] 검색.
+ *
+ * Paragraph.runs 의 누적 char offset 을 추적하여 [charOffset] 이 속한 Run 반환.
+ * Run 경계 (`cumulative == charOffset`) 인 경우 직전 Run (해당 Run 끝) 반환 — 이는
+ * "cursor 가 다음 입력 시 어떤 서식을 받을지" 정합 (직전 Run 의 format 자연 흡수 정책,
+ * EditorEngineImpl.insertIntoParagraph 의 경계 정책과 일치).
+ *
+ * @return [charOffset] 위치의 [Run]. paragraph.runs 가 비어 있으면 null.
+ */
+private fun findRunAtCharOffset(paragraph: Paragraph, charOffset: Int): Run? {
+    if (paragraph.runs.isEmpty()) return null
+    var cumulative = 0
+    for (run in paragraph.runs) {
+        val runEnd = cumulative + run.text.length
+        if (charOffset <= runEnd) {
+            return run
+        }
+        cumulative = runEnd
+    }
+    // charOffset 이 paragraph.length 를 초과하는 경우 마지막 Run 반환 (안전 fallback).
+    return paragraph.runs.last()
+}
+
+/**
+ * [SimpleTextFormat] → [TextFormatPatch] 변환.
+ *
+ * 본 변환은 "ToolbarPanel 의 onFormatChanged 가 새 SimpleTextFormat 전체를 전달"하는 기존
+ * 시그니처를 보존하며, 모든 nullable field 를 명시 값으로 채워 dispatch — 즉, ApplyTextFormat
+ * 은 selection 안의 모든 Run 에 본 SimpleTextFormat 의 7 field 를 일괄 적용합니다.
+ *
+ * **fontSize 단위 변환**: SimpleTextFormat.fontSize 는 pt (Float) — TextFormatPatch.fontSize 는
+ * half-points (Int) — [FontSizePresets.toHalfPoints] 정합.
+ */
+private fun SimpleTextFormat.toTextFormatPatch(): TextFormatPatch = TextFormatPatch(
+    fontFamily = fontFamily,
+    fontSize = FontSizePresets.toHalfPoints(fontSize),
+    bold = isBold,
+    italic = isItalic,
+    underline = isUnderline,
+    strikethrough = isStrikethrough,
+    color = color
+)
+
+/**
+ * Document 안 첫 [PermanentPage] 의 [PageSettings] 반환. 없으면 [PageSettings.DEFAULT].
+ *
+ * UDQ_ITER3-4 = B 정합 — Iteration 3 영역 한정 첫 PermanentPage 적용. cursor.pageId 기반
+ * 산출은 Iteration 4+ 영역.
+ */
+private fun Document.firstPermanentPageSettings(): PageSettings =
+    pages.firstOrNull { it is PermanentPage }
+        ?.let { (it as PermanentPage).pageSettings }
+        ?: PageSettings.DEFAULT
 
 // DOCUNOTE-158 Iteration 2 Stage 1 (UDQ-2 = A 정합):
 //   Iteration 1 의 private `EditorCanvas` placeholder Box 는 폐기되었습니다 — 본 컴포저블의
