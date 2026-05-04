@@ -80,11 +80,16 @@ class RenderingPipelineImpl(
     override fun renderViewport(
         canvas: Canvas,
         document: Document,
-        viewportPages: List<Page>,
+        viewportPages: List<PageViewport>,
         mediaContext: RenderMediaContext
     ) {
-        for (page in viewportPages) {
-            pageRenderer.render(canvas, document, page, mediaContext)
+        // DOCUNOTE-158 Iteration 2 Stage 1 (UDQ_ITER2-5 = D 사전 적용 / Renderer spec v0.2):
+        //   각 [PageViewport.pageLocalClip] 을 [RenderMediaContext.clipBounds] 로 page 별
+        //   override — sub-renderer 가 자기 bounds ∩ clipBounds 만 그리도록 위임.
+        //   pageLocalClip = null 이면 mediaContext 원본 clipBounds 가 그대로 보존된다 (단순 path).
+        viewportPages.forEach { viewport ->
+            val pageMediaContext = mediaContext.copy(clipBounds = viewport.pageLocalClip)
+            pageRenderer.render(canvas, document, viewport.page, pageMediaContext)
         }
     }
 

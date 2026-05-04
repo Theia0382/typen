@@ -122,15 +122,24 @@ class RenderingPipelineImplTest : BaseTest() {
     }
 
     /**
-     * RPI-3: `renderViewport` 는 viewportPages list 의 페이지만 [PageRenderer.render] 로
-     * 위임 호출한다 — Document 의 다른 페이지는 호출되지 않는다.
+     * RPI-3: `renderViewport` 는 viewportPages list 의 [PageViewport.page] 만
+     * [PageRenderer.render] 로 위임 호출한다 — Document 의 다른 페이지는 호출되지 않는다.
+     *
+     * # DOCUNOTE-158 Iteration 2 Stage 1 (UDQ_ITER2-5 = D 사전 적용 / Renderer spec v0.2)
+     *
+     * 시그니처 격상: `viewportPages: List<Page>` → `viewportPages: List<PageViewport>`.
+     * 본 테스트는 `pageLocalClip = null` 단순 path 만 검증한다 — non-null clip 시
+     * mediaContext.copy(clipBounds = ...) 정합 검증은 RPI-3c 가 담당한다.
      */
     @Test
     fun rpi3_renderViewport_onlyDispatchesViewportPages() {
         val document = buildTwoPagePermanentDocument()
         val mediaContext = makeMediaContext()
         val canvas = mockk<Canvas>(relaxed = true)
-        val viewportPages = listOf(document.pages[1])  // 두 번째 페이지만 가시
+        // pageLocalClip = null → mediaContext.copy(clipBounds = null) 적용 → 원본 mediaContext 와 동등.
+        val viewportPages = listOf(
+            PageViewport(page = document.pages[1], pageLocalClip = null)
+        )
 
         pipeline.renderViewport(canvas, document, viewportPages, mediaContext)
 
@@ -145,19 +154,63 @@ class RenderingPipelineImplTest : BaseTest() {
 
     /**
      * RPI-3 보강: `renderViewport` 가 viewportPages 순서를 그대로 보존하여 호출.
+     *
+     * # DOCUNOTE-158 Iteration 2 Stage 1 (UDQ_ITER2-5 = D 사전 적용)
+     *
+     * 시그니처 격상 정합 — [PageViewport] list 의 순서가 보존됨을 검증.
      */
     @Test
     fun rpi3b_renderViewport_preservesViewportPageOrder() {
         val document = buildTwoPagePermanentDocument()
         val mediaContext = makeMediaContext()
         val canvas = mockk<Canvas>(relaxed = true)
-        val viewportPages = listOf(document.pages[1], document.pages[0])  // 역순 가시
+        val viewportPages = listOf(
+            PageViewport(page = document.pages[1], pageLocalClip = null),
+            PageViewport(page = document.pages[0], pageLocalClip = null)
+        )  // 역순 가시
 
         pipeline.renderViewport(canvas, document, viewportPages, mediaContext)
 
         verifyOrder {
             pageRenderer.render(canvas, document, document.pages[1], mediaContext)
             pageRenderer.render(canvas, document, document.pages[0], mediaContext)
+        }
+    }
+
+    /**
+     * RPI-3c: `renderViewport` 의 [PageViewport.pageLocalClip] non-null 시 page 별
+     * `mediaContext.copy(clipBounds = pageLocalClip)` 으로 [PageRenderer.render] 위임.
+     *
+     * # DOCUNOTE-158 Iteration 2 Stage 1 (UDQ_ITER2-5 = D 사전 적용)
+     *
+     * page-local clip 을 통한 culling 정밀도 위임 정합 — sub-renderer 가 자기 bounds ∩
+     * clipBounds 만 그리도록 [RenderMediaContext.clipBounds] 가 page 별 override 됨을 검증.
+     */
+    @Test
+    fun rpi3c_renderViewport_pageLocalClipPropagatesToMediaContext() {
+        val document = buildTwoPagePermanentDocument()
+        val baseMediaContext = makeMediaContext()  // clipBounds = null
+        val canvas = mockk<Canvas>(relaxed = true)
+        val pageLocalClip = com.starpiece.docunote.domain.layout.model.RectEMU(
+            left = 100_000,
+            top = 200_000,
+            right = 1_000_000,
+            bottom = 2_000_000
+        )
+        val viewportPages = listOf(
+            PageViewport(page = document.pages[0], pageLocalClip = pageLocalClip)
+        )
+
+        pipeline.renderViewport(canvas, document, viewportPages, baseMediaContext)
+
+        // mediaContext.copy(clipBounds = pageLocalClip) 가 PageRenderer.render 로 전달됨.
+        verify(exactly = 1) {
+            pageRenderer.render(
+                canvas,
+                document,
+                document.pages[0],
+                baseMediaContext.copy(clipBounds = pageLocalClip)
+            )
         }
     }
 

@@ -2,7 +2,6 @@ package com.starpiece.docunote.presentation.compose.editor
 
 import android.util.Log
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +32,7 @@ import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.MoveDirection
 import com.starpiece.docunote.domain.editor.MoveGranularity
+import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
 import com.starpiece.docunote.presentation.compose.thumbnail.PageThumbnailPanel
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarPanel
 import com.starpiece.docunote.presentation.compose.toolbar.ToolbarRenderingState
@@ -194,12 +194,16 @@ fun EditorScreen(
             }
         )
 
-        // 중앙: EditorCanvas — RenderingPipeline 직접 구독 (DOCUNOTE-157 Stage 7 산출)
+        // 중앙: EditorCanvas — public Composable (DOCUNOTE-158 Iteration 2 Stage 1 회귀 복구).
+        //   Modifier.weight(1f).fillMaxHeight() 정합 — Row 안 가운데 영역이 좌측 (120dp) /
+        //   우측 (240dp) 사이 모든 가용 폭을 차지하도록 정정 (Iteration 1 placeholder 회귀 복구).
+        //   inputMode 는 Stage 2 / 3 영역에서 layer 분기 (TextLayer / InkLayer / GestureLayer)
+        //   결선 후 EditorCanvas 안으로 cascading 됩니다 — 본 Stage 는 Canvas 본문 결선만 수행.
         EditorCanvas(
-            editorViewModel = editorViewModel,
-            editorDependencies = editorDependencies,
-            inputMode = inputMode,
+            document = document,
+            renderingPipeline = editorDependencies.renderingPipeline,
             modifier = Modifier
+                .weight(1f)
                 .fillMaxHeight()
         )
 
@@ -258,43 +262,8 @@ fun EditorScreen(
     onDeleteAction
 }
 
-/**
- * Stage 1 한정 — EditorCanvas stub (DOCUNOTE-157 산출 [com.starpiece.docunote.presentation.rendering.RenderingPipeline]
- * 호출 정합 + StateFlow 구독).
- *
- * 손글씨 / 도형 / 이미지 / 커서 / 선택 layer / IME 결선은 Stage 2 ~ 6 영역에서 본문 작성됩니다.
- */
-@Composable
-private fun EditorCanvas(
-    editorViewModel: EditorViewModel,
-    editorDependencies: EditorDependencies,
-    inputMode: InputMode,
-    modifier: Modifier = Modifier,
-) {
-    // Stage 1 한정 placeholder Box — 실제 RenderingPipeline.renderViewport 호출 본문은
-    // 후속 Stage 영역에서 EditorCanvas.kt 의 v2 마이그레이션과 함께 결선됩니다.
-    val document by editorViewModel.document.collectAsState()
-    val documentVersion by editorViewModel.documentVersion.collectAsState()
-
-    Box(modifier = modifier) {
-        // remember 으로 RenderingPipeline 참조 보존 (UDQ-1 = A — Koin 직접 inject)
-        @Suppress("UNUSED_VARIABLE")
-        val renderingPipeline = remember(editorDependencies) {
-            editorDependencies.renderingPipeline
-        }
-
-        // documentVersion / inputMode / document 참조 보존 — recomposition 보장
-        @Suppress("UNUSED_EXPRESSION")
-        documentVersion; @Suppress("UNUSED_EXPRESSION")
-        inputMode; @Suppress("UNUSED_EXPRESSION")
-        document
-
-        if (BuildConfig.DEBUG) {
-            Log.d(
-                "EditorCanvas",
-                "[DOCUNOTE-158 Stage 1] EditorCanvas placeholder rendered " +
-                    "(documentVersion=$documentVersion, pages=${document.pages.size}, inputMode=${inputMode.displayName()})"
-            )
-        }
-    }
-}
+// DOCUNOTE-158 Iteration 2 Stage 1 (UDQ-2 = A 정합):
+//   Iteration 1 의 private `EditorCanvas` placeholder Box 는 폐기되었습니다 — 본 컴포저블의
+//   본문은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] (public) 로
+//   격상되어 [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderViewport]
+//   를 v0.2 시그니처 (`viewportPages: List<PageViewport>`) 정합으로 호출합니다.

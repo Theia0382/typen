@@ -34,6 +34,7 @@ import com.starpiece.docunote.presentation.rendering.BackgroundRenderer
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.PageRenderer
+import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
@@ -502,7 +503,7 @@ object RenderingFixtures {
         override fun renderViewport(
             canvas: Canvas,
             document: Document,
-            viewportPages: List<com.starpiece.docunote.domain.document.model.Page>,
+            viewportPages: List<PageViewport>,
             mediaContext: RenderMediaContext
         ) {
             renderViewportCallCount++
