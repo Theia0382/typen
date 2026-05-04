@@ -2,6 +2,8 @@ package com.starpiece.docunote.application.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+// DOCUNOTE-157 Stage 7 (UDQ-7 = A 회복): Stage 6 의 LegacyRenderingPipeline 폐기에 따라
+// v2 [RenderingPipeline] interface 로 격상.
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
 

@@ -1,0 +1,683 @@
+package com.starpiece.docunote.presentation.rendering
+
+import android.graphics.Canvas
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.FlowRange
+import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.model.PageElement
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.StrokeElement
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
+import com.starpiece.docunote.domain.layout.model.LineInfo
+import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import io.mockk.verifyOrder
+import io.mockk.verifySequence
+import org.junit.Assert.assertThrows
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * [DefaultPageRenderer] 단위 테스트 (DOCUNOTE-157 Stage 4).
+ *
+ * # 검증 매트릭스 (DPR-1 ~ DPR-12)
+ *
+ * | ID | 시나리오 | 검증 |
+ * |:-:|---|---|
+ * | **DPR-1** | 합성 순서 (Background → TextFlow → Overlays) 결정론 | mockk verifyOrder |
+ * | **DPR-2** | PermanentPage TextFlow — flow.paragraphs 전체 렌더 | TextRenderer 호출 수 |
+ * | **DPR-3** | PermanentPage 누적 Y advance (paragraph 간) | paragraphTopPageLocal Y 정합 |
+ * | **DPR-4** | EphemeralPage — 부모 PermanentPage lookup 후 viewport slice | TextRenderer paragraph 수 |
+ * | **DPR-5** | EphemeralPage orphan → RenderingException throw | UDQ-3 = C |
+ * | **DPR-6** | overlays zOrder ascending 정렬 | StrokeRenderer / ShapeRenderer 호출 순서 |
+ * | **DPR-7** | overlays 같은 zOrder 안정 tiebreaker (list 순서) | sortedBy stable sort |
+ * | **DPR-8** | StrokeElement / ShapeElement / ImageElement 분배 정합 | 5 sub-renderer 분배 |
+ * | **DPR-9** | dirtyRect culling — paragraph 미교차 skip + 누적 advance 정확 | TextRenderer 호출 수 |
+ * | **DPR-10** | dirtyRect culling — overlay 미교차 skip | StrokeRenderer 호출 수 |
+ * | **DPR-11** | Background fallback 호출 (Plain — UDQ-2) | BackgroundRenderer.render 호출 |
+ * | **DPR-12** | LineLayout cache miss → paragraph skip (호출자 책임 정책) | TextRenderer 호출 0 |
+ *
+ * # 격리 / 검증 전략
+ *
+ * - 5 sub-renderer + LayoutEngine 모두 mockk relaxed mock — 각 호출 인자 / 호출 수 검증.
+ * - LayoutEngine.computeContentArea / getLineLayout 는 stub return — Renderer 의 위임
+ *   책임만 검증 (LayoutEngine 동작 자체는 별도 영역).
+ * - [Document] / [Page] / [PageElement] 는 실제 도메인 인스턴스 — sealed 분기 자연 정합.
+ *
+ * @see DefaultPageRenderer
+ * @see PageRenderer
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [33])
+class DefaultPageRendererTest : BaseTest() {
+
+    private lateinit var layoutEngine: LayoutEngine
+    private lateinit var textRenderer: TextRenderer
+    private lateinit var strokeRenderer: StrokeRenderer
+    private lateinit var shapeRenderer: ShapeRenderer
+    private lateinit var imageRenderer: ImageRenderer
+    private lateinit var backgroundRenderer: BackgroundRenderer
+    private lateinit var pageRenderer: DefaultPageRenderer
+
+    /** A4 PageSettings 기본 contentArea (margins 적용 후). */
+    private val contentArea = RectEMU(
+        left = 1_440_000,
+        top = 1_440_000,
+        right = 7_560_000 - 1_440_000,
+        bottom = 10_692_000 - 1_440_000
+    )
+
+    @Before
+    fun setUp() {
+        layoutEngine = mockk(relaxed = true)
+        textRenderer = mockk(relaxed = true)
+        strokeRenderer = mockk(relaxed = true)
+        shapeRenderer = mockk(relaxed = true)
+        imageRenderer = mockk(relaxed = true)
+        backgroundRenderer = mockk(relaxed = true)
+        pageRenderer = DefaultPageRenderer(
+            layoutEngine = layoutEngine,
+            textRenderer = textRenderer,
+            strokeRenderer = strokeRenderer,
+            shapeRenderer = shapeRenderer,
+            imageRenderer = imageRenderer,
+            backgroundRenderer = backgroundRenderer
+        )
+
+        // computeContentArea 기본 stub — A4 contentArea 반환
+        every { layoutEngine.computeContentArea(any()) } returns contentArea
+    }
+
+    /**
+     * DPR-1: 합성 순서 — Background → TextFlow (textRenderer) → Overlays (strokeRenderer).
+     *
+     * 본 테스트는 PermanentPage 1 paragraph + 1 stroke overlay 로 3 단계 합성 순서를
+     * mockk [verifyOrder] 로 검증한다.
+     */
+    @Test
+    fun dpr1_compositeOrder_backgroundFirst_thenTextFlow_thenOverlays() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val paragraphId = ParagraphId.generate()
+        val strokeElement = makeStrokeElement(id = "stroke-1", zOrder = 0)
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = listOf(strokeElement),
+            flow = TextFlow(paragraphs = listOf(makeParagraph(paragraphId, "hello")))
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+        stubLineLayout(paragraphId, totalHeight = 360_000)
+        val mediaContext = makeMediaContext()
+
+        pageRenderer.render(canvas, document, page, mediaContext)
+
+        verifyOrder {
+            backgroundRenderer.render(canvas, page.pageSettings, mediaContext)
+            textRenderer.renderParagraph(canvas, any(), any(), any(), mediaContext)
+            strokeRenderer.render(canvas, strokeElement, mediaContext)
+        }
+    }
+
+    /**
+     * DPR-2: PermanentPage 의 [TextFlow.paragraphs] 전체에 대해 [TextRenderer.renderParagraph]
+     * 가 N 회 호출된다 (3 paragraph → 3 회).
+     */
+    @Test
+    fun dpr2_permanentPage_rendersAllParagraphs() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val paragraphIds = List(3) { ParagraphId.generate() }
+        val paragraphs = paragraphIds.map { makeParagraph(it, "para") }
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = paragraphs)
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+        paragraphIds.forEach { stubLineLayout(it, totalHeight = 360_000) }
+        val mediaContext = makeMediaContext()
+
+        pageRenderer.render(canvas, document, page, mediaContext)
+
+        verify(exactly = 3) {
+            textRenderer.renderParagraph(canvas, any(), any(), any(), mediaContext)
+        }
+    }
+
+    /**
+     * DPR-3: paragraph 누적 Y advance — 첫 paragraph 의 top = contentArea.top,
+     * 두 번째 paragraph 의 top = contentArea.top + lineLayout[0].totalHeight.
+     */
+    @Test
+    fun dpr3_paragraphAccumulatedY_advance_byTotalHeight() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val para0Id = ParagraphId.generate()
+        val para1Id = ParagraphId.generate()
+        val para0Height = 360_000
+        val para1Height = 720_000
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = TextFlow(
+                paragraphs = listOf(
+                    makeParagraph(para0Id, "p0"),
+                    makeParagraph(para1Id, "p1")
+                )
+            )
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+        stubLineLayout(para0Id, totalHeight = para0Height)
+        stubLineLayout(para1Id, totalHeight = para1Height)
+        val mediaContext = makeMediaContext()
+
+        pageRenderer.render(canvas, document, page, mediaContext)
+
+        // 첫 paragraph: paragraphTopPageLocal = (contentArea.left, contentArea.top)
+        // 두 번째 paragraph: paragraphTopPageLocal = (contentArea.left, contentArea.top + 360_000)
+        verify(exactly = 1) {
+            textRenderer.renderParagraph(
+                canvas,
+                any(),
+                any(),
+                PointEMU(contentArea.left, contentArea.top),
+                mediaContext
+            )
+        }
+        verify(exactly = 1) {
+            textRenderer.renderParagraph(
+                canvas,
+                any(),
+                any(),
+                PointEMU(contentArea.left, contentArea.top + para0Height),
+                mediaContext
+            )
+        }
+    }
+
+    /**
+     * DPR-4: EphemeralPage — 부모 [PermanentPage] lookup 후 [FlowRange] 가 가리키는
+     * paragraph 슬라이스만 렌더 (`endCharInPara == 0` 자연 정렬 케이스).
+     */
+    @Test
+    fun dpr4_ephemeralPage_lookupParent_andRenderViewportSlice() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val ephemeralPageId = PageId.generate()
+        val paragraphIds = List(3) { ParagraphId.generate() }
+        val parentParagraphs = paragraphIds.map { makeParagraph(it, "para") }
+        val parentPage = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = parentParagraphs),
+            ephemeralPageIds = listOf(ephemeralPageId)
+        )
+        val ephemeralPage = EphemeralPage(
+            id = ephemeralPageId,
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            // viewport: 두 번째 paragraph 만 가리킴 (paragraph 1 의 시작 ~ paragraph 2 의 시작)
+            flowRange = FlowRange(
+                startParaIndex = 1,
+                startCharInPara = 0,
+                endParaIndex = 2,
+                endCharInPara = 0
+            )
+        )
+        val document = Document(DocumentId.generate(), listOf(parentPage, ephemeralPage), null)
+        paragraphIds.forEach { stubLineLayout(it, totalHeight = 360_000) }
+        val mediaContext = makeMediaContext()
+
+        pageRenderer.render(canvas, document, ephemeralPage, mediaContext)
+
+        // viewport 슬라이스 = paragraphs[1, 2) = 1 paragraph 만 렌더
+        verify(exactly = 1) {
+            textRenderer.renderParagraph(canvas, any(), any(), any(), mediaContext)
+        }
+    }
+
+    /**
+     * DPR-4 보강: EphemeralPage `endCharInPara > 0` 케이스 — paragraph 가 페이지에 걸친 경우
+     * `endParaIndex` 위치 paragraph 도 포함한 슬라이스를 렌더한다.
+     */
+    @Test
+    fun dpr4b_ephemeralPage_endCharInParaPositive_includesEndParagraph() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val ephemeralPageId = PageId.generate()
+        val paragraphIds = List(3) { ParagraphId.generate() }
+        val parentParagraphs = paragraphIds.map { makeParagraph(it, "para") }
+        val parentPage = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = parentParagraphs),
+            ephemeralPageIds = listOf(ephemeralPageId)
+        )
+        val ephemeralPage = EphemeralPage(
+            id = ephemeralPageId,
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            // viewport: paragraph 0 부터 paragraph 1 일부 (endCharInPara > 0)
+            flowRange = FlowRange(
+                startParaIndex = 0,
+                startCharInPara = 0,
+                endParaIndex = 1,
+                endCharInPara = 2
+            )
+        )
+        val document = Document(DocumentId.generate(), listOf(parentPage, ephemeralPage), null)
+        paragraphIds.forEach { stubLineLayout(it, totalHeight = 360_000) }
+        val mediaContext = makeMediaContext()
+
+        pageRenderer.render(canvas, document, ephemeralPage, mediaContext)
+
+        // endCharInPara > 0 → paragraph[0], paragraph[1] 두 개 렌더
+        verify(exactly = 2) {
+            textRenderer.renderParagraph(canvas, any(), any(), any(), mediaContext)
+        }
+    }
+
+    /**
+     * DPR-5: orphan EphemeralPage (부모 PermanentPage 미발견) → [RenderingException] throw.
+     *
+     * Document.pages 에 포함되지 않은 [EphemeralPage] 인스턴스를 [render] 에 직접 전달하여
+     * [findParentPermanentPage] 의 null 반환을 강제한다 (UDQ-3 = C selective catch 정책).
+     */
+    @Test
+    fun dpr5_ephemeralPage_orphan_throwsRenderingException() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        // Document 안 PermanentPage 가 EphemeralPage 의 부모로 등록되지 않은 케이스
+        val unrelatedPage = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = listOf(makeParagraph(ParagraphId.generate(), "p"))),
+            ephemeralPageIds = emptyList()  // EphemeralPage 가 부모에 등록 안 됨
+        )
+        val orphanEphemeralPage = EphemeralPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flowRange = FlowRange(0, 0, 1, 0)
+        )
+        // Document 에 두 페이지를 모두 등록 — 단, ephemeralPageIds 에는 등록되지 않아 orphan
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(unrelatedPage, orphanEphemeralPage),
+            metadata = null
+        )
+        val mediaContext = makeMediaContext()
+
+        val exception = assertThrows(RenderingException::class.java) {
+            pageRenderer.render(canvas, document, orphanEphemeralPage, mediaContext)
+        }
+        assertThat(exception.message).contains("Orphan EphemeralPage")
+        assertThat(exception.message).contains(orphanEphemeralPage.id.raw)
+    }
+
+    /**
+     * DPR-6: overlays 는 zOrder ascending 으로 정렬되어 sub-renderer 분배된다.
+     *
+     * 입력 list 순서 (zOrder=10, zOrder=0, zOrder=5) → 정렬 후 (0, 5, 10) 순 호출.
+     */
+    @Test
+    fun dpr6_overlays_sortedByZOrder_ascending() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val z0 = makeStrokeElement(id = "z0", zOrder = 0)
+        val z5 = makeStrokeElement(id = "z5", zOrder = 5)
+        val z10 = makeStrokeElement(id = "z10", zOrder = 10)
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            // 의도적으로 입력 list 를 zOrder 역순으로 배치
+            overlays = listOf(z10, z0, z5),
+            flow = TextFlow(paragraphs = emptyList())
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+        val mediaContext = makeMediaContext()
+
+        pageRenderer.render(canvas, document, page, mediaContext)
+
+        verifySequence {
+            // Background 먼저
+            backgroundRenderer.render(canvas, page.pageSettings, mediaContext)
+            // overlays zOrder ascending (0, 5, 10)
+            strokeRenderer.render(canvas, z0, mediaContext)
+            strokeRenderer.render(canvas, z5, mediaContext)
+            strokeRenderer.render(canvas, z10, mediaContext)
+        }
+    }
+
+    /**
+     * DPR-7: overlays 의 같은 zOrder 안에서는 입력 list 순서가 안정 tiebreaker 다
+     * (Kotlin [sortedBy] = stable sort).
+     */
+    @Test
+    fun dpr7_overlays_sameZOrder_preservesInputListOrder() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val a = makeStrokeElement(id = "a", zOrder = 5)
+        val b = makeStrokeElement(id = "b", zOrder = 5)
+        val c = makeStrokeElement(id = "c", zOrder = 5)
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = listOf(a, b, c),  // 모두 zOrder = 5
+            flow = TextFlow(paragraphs = emptyList())
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+        val mediaContext = makeMediaContext()
+
+        pageRenderer.render(canvas, document, page, mediaContext)
+
+        verifyOrder {
+            strokeRenderer.render(canvas, a, mediaContext)
+            strokeRenderer.render(canvas, b, mediaContext)
+            strokeRenderer.render(canvas, c, mediaContext)
+        }
+    }
+
+    /**
+     * DPR-8: [PageElement] sealed 자식 3 종이 각자 sub-renderer 로 분배된다.
+     */
+    @Test
+    fun dpr8_overlays_dispatchedTo_correctSubRenderer() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val stroke = makeStrokeElement(id = "stroke", zOrder = 0)
+        val shape = makeShapeElement(id = "shape", zOrder = 1)
+        val image = makeImageElement(id = "image", zOrder = 2)
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = listOf(stroke, shape, image),
+            flow = TextFlow(paragraphs = emptyList())
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+        val mediaContext = makeMediaContext()
+
+        pageRenderer.render(canvas, document, page, mediaContext)
+
+        verify(exactly = 1) { strokeRenderer.render(canvas, stroke, mediaContext) }
+        verify(exactly = 1) { shapeRenderer.render(canvas, shape, mediaContext) }
+        verify(exactly = 1) { imageRenderer.render(canvas, image, mediaContext) }
+    }
+
+    /**
+     * DPR-9: dirtyRect culling — paragraph 가 dirtyRect 와 미교차 시 [TextRenderer] 호출
+     * skip + 누적 Y advance 는 정확히 진행 (후속 paragraph 배치 정합).
+     *
+     * 시나리오: 3 paragraph (각 totalHeight = 360_000). dirtyRect 가 paragraph[0] 만
+     * 포함 → paragraph[1], paragraph[2] 는 skip 되어 textRenderer 1 회 호출.
+     */
+    @Test
+    fun dpr9_dirtyRect_culling_skipsNonIntersectingParagraphs() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val paragraphIds = List(3) { ParagraphId.generate() }
+        val paragraphs = paragraphIds.map { makeParagraph(it, "para") }
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = paragraphs)
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+        val paraHeight = 360_000
+        paragraphIds.forEach { stubLineLayout(it, totalHeight = paraHeight) }
+
+        // dirtyRect = 첫 paragraph 만 포함 (top = contentArea.top, height = paraHeight - 10)
+        val dirtyRect = RectEMU(
+            left = contentArea.left,
+            top = contentArea.top,
+            right = contentArea.right,
+            bottom = contentArea.top + paraHeight - 10
+        )
+        val mediaContext = makeMediaContext(dirtyRect = dirtyRect)
+
+        pageRenderer.render(canvas, document, page, mediaContext)
+
+        // 첫 paragraph 만 그려짐 (paragraph[1], [2] 는 dirtyRect 미교차)
+        verify(exactly = 1) {
+            textRenderer.renderParagraph(canvas, any(), any(), any(), mediaContext)
+        }
+    }
+
+    /**
+     * DPR-10: dirtyRect culling — overlay 가 dirtyRect 와 미교차 시 sub-renderer 호출 skip.
+     */
+    @Test
+    fun dpr10_dirtyRect_culling_skipsNonIntersectingOverlays() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        // Overlay A: 좌상단 영역 (dirtyRect 와 교차)
+        val overlayA = makeStrokeElement(
+            id = "a",
+            zOrder = 0,
+            bounds = RectEMU(0, 0, 100_000, 100_000)
+        )
+        // Overlay B: 우하단 영역 (dirtyRect 와 미교차)
+        val overlayB = makeStrokeElement(
+            id = "b",
+            zOrder = 1,
+            bounds = RectEMU(5_000_000, 5_000_000, 5_100_000, 5_100_000)
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = listOf(overlayA, overlayB),
+            flow = TextFlow(paragraphs = emptyList())
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+
+        // dirtyRect = 좌상단 (0..200_000, 0..200_000) — overlayA 포함, overlayB 미교차
+        val dirtyRect = RectEMU(0, 0, 200_000, 200_000)
+        val mediaContext = makeMediaContext(dirtyRect = dirtyRect)
+
+        pageRenderer.render(canvas, document, page, mediaContext)
+
+        verify(exactly = 1) { strokeRenderer.render(canvas, overlayA, mediaContext) }
+        verify(exactly = 0) { strokeRenderer.render(canvas, overlayB, mediaContext) }
+    }
+
+    /**
+     * DPR-11: Background fallback — [BackgroundRenderer.render] 가 page.pageSettings 와
+     * 함께 호출된다 (Plain 흰색 fallback — UDQ-2 = A).
+     */
+    @Test
+    fun dpr11_background_renderedWithPageSettings_plainFallback() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = emptyList())
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+        val mediaContext = makeMediaContext()
+
+        pageRenderer.render(canvas, document, page, mediaContext)
+
+        verify(exactly = 1) {
+            backgroundRenderer.render(canvas, PageSettings.DEFAULT, mediaContext)
+        }
+    }
+
+    /**
+     * DPR-12: [LayoutEngine.getLineLayout] 가 null (cache miss) 을 반환하면 paragraph 자체
+     * 를 skip — Renderer 는 강제 산출하지 않는다 (호출자 책임 정책).
+     */
+    @Test
+    fun dpr12_lineLayout_cacheMiss_paragraphSkipped() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val paragraphId = ParagraphId.generate()
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = listOf(makeParagraph(paragraphId, "p")))
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+        // getLineLayout 가 null 반환 (cache miss) — stub 안 함 (default mockk relaxed = null 반환)
+        every {
+            layoutEngine.getLineLayout(any(), eq(paragraphId), any())
+        } returns null
+        val mediaContext = makeMediaContext()
+
+        pageRenderer.render(canvas, document, page, mediaContext)
+
+        verify(exactly = 0) {
+            textRenderer.renderParagraph(canvas, any(), any(), any(), mediaContext)
+        }
+        // Background 는 정상 호출됨 (paragraph 와 무관)
+        verify(exactly = 1) {
+            backgroundRenderer.render(canvas, page.pageSettings, mediaContext)
+        }
+    }
+
+    /**
+     * DPR-추가: [EphemeralPage] 는 [Page.overlays] 가 항상 빈 리스트 (I-EP1) 이므로
+     * overlays 단계는 자연 skip (StrokeRenderer / ShapeRenderer / ImageRenderer 호출 0).
+     */
+    @Test
+    fun dprX_ephemeralPage_overlaysAlwaysEmpty_subRenderersNotCalled() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val ephemeralPageId = PageId.generate()
+        val paragraphId = ParagraphId.generate()
+        val parentPage = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = listOf(makeParagraph(paragraphId, "p"))),
+            ephemeralPageIds = listOf(ephemeralPageId)
+        )
+        val ephemeralPage = EphemeralPage(
+            id = ephemeralPageId,
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),  // I-EP1
+            flowRange = FlowRange(0, 0, 1, 0)
+        )
+        val document = Document(DocumentId.generate(), listOf(parentPage, ephemeralPage), null)
+        stubLineLayout(paragraphId, totalHeight = 360_000)
+        val mediaContext = makeMediaContext()
+
+        pageRenderer.render(canvas, document, ephemeralPage, mediaContext)
+
+        verify(exactly = 0) { strokeRenderer.render(any(), any<StrokeElement>(), any()) }
+        verify(exactly = 0) { shapeRenderer.render(any(), any<ShapeElement>(), any()) }
+        verify(exactly = 0) { imageRenderer.render(any(), any<ImageElement>(), any()) }
+    }
+
+    // ==================== Test fixtures ====================
+
+    private fun makeMediaContext(
+        dirtyRect: RectEMU? = null
+    ): RenderMediaContext = RenderMediaContext(
+        target = RenderTarget.Screen,
+        dpi = 320f,
+        clipBounds = null,
+        dirtyRect = dirtyRect,
+        reservedColor = ColorSpaceHint.SRGB
+    )
+
+    private fun makeParagraph(id: ParagraphId, text: String): Paragraph = Paragraph(
+        id = id,
+        format = ParagraphFormat(),
+        runs = listOf(
+            Run(id = RunId.generate(), text = text, format = TextFormat())
+        )
+    )
+
+    /**
+     * [LayoutEngine.getLineLayout] 의 반환을 stub — paragraphId 별로 [ParagraphLineLayout]
+     * 을 1 line 으로 단순 모킹.
+     */
+    private fun stubLineLayout(paragraphId: ParagraphId, totalHeight: Int) {
+        val singleLine = LineInfo(
+            lineIndex = 0,
+            segments = emptyList(),
+            lineHeight = totalHeight,
+            baselineOffset = (totalHeight * 0.8).toInt(),
+            width = 0,
+            endCharOffset = 0
+        )
+        val lineLayout = ParagraphLineLayout(
+            paragraphId = paragraphId.raw,
+            lines = listOf(singleLine),
+            totalHeight = totalHeight
+        )
+        every {
+            layoutEngine.getLineLayout(any(), eq(paragraphId), any())
+        } returns lineLayout
+    }
+
+    private fun makeStrokeElement(
+        id: String,
+        zOrder: Int,
+        bounds: RectEMU = RectEMU(0, 0, 100_000, 100_000)
+    ): StrokeElement = StrokeElement(
+        id = ElementId(id),
+        bounds = bounds,
+        zOrder = zOrder,
+        penType = PenType.PEN,
+        color = 0xFF000000.toInt(),
+        baseWidth = 1f,
+        points = listOf(
+            StrokePoint(x = bounds.left, y = bounds.top, pressure = 1.0f, timestamp = 0L),
+            StrokePoint(x = bounds.right, y = bounds.bottom, pressure = 1.0f, timestamp = 1L)
+        )
+    )
+
+    private fun makeShapeElement(
+        id: String,
+        zOrder: Int,
+        bounds: RectEMU = RectEMU(0, 0, 100_000, 100_000)
+    ): ShapeElement = ShapeElement(
+        id = ElementId(id),
+        bounds = bounds,
+        zOrder = zOrder,
+        shapeType = ShapeType.LINE,
+        geometry = ShapeGeometry(
+            vertices = listOf(
+                PointEMU(bounds.left, bounds.top),
+                PointEMU(bounds.right, bounds.bottom)
+            )
+        ),
+        style = ShapeStyle.DEFAULT
+    )
+
+    private fun makeImageElement(
+        id: String,
+        zOrder: Int,
+        bounds: RectEMU = RectEMU(0, 0, 100_000, 100_000)
+    ): ImageElement = ImageElement(
+        id = ElementId(id),
+        bounds = bounds,
+        zOrder = zOrder,
+        referenceKey = "media/$id.png",
+        mimeType = "image/png"
+    )
+}

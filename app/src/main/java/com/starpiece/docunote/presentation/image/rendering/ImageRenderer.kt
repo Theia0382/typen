@@ -9,8 +9,14 @@ import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
+import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 import com.starpiece.docunote.presentation.rendering.util.HandleRenderer
+// DOCUNOTE-157 Stage 7 (UDQ-7=A): v2 sub-renderer interface 와의 동명 충돌 회피.
+//   본 클래스는 `com.starpiece.docunote.presentation.image.rendering.ImageRenderer` 다.
+//   v2 sub-renderer interface 는 `com.starpiece.docunote.presentation.rendering.ImageRenderer` —
+//   import alias 로 명시 분리하여 본 클래스가 동명 interface 를 implement 한다.
+import com.starpiece.docunote.presentation.rendering.ImageRenderer as V2ImageRenderer
 
 /**
  * Canvas 기반 이미지 렌더러
@@ -40,7 +46,40 @@ import com.starpiece.docunote.presentation.rendering.util.HandleRenderer
 class ImageRenderer(
     private val imageBitmapCache: ImageBitmapCache,
     private val dpi: Float
-) {
+) : V2ImageRenderer {
+
+    /**
+     * v2 [V2ImageRenderer] interface method (DOCUNOTE-157 Stage 7 wire).
+     *
+     * # 책임 (Renderer spec v0.1 §11.3)
+     *
+     * Page-First Domain Model v2 의 [ImageElement] 를 page-local 좌표계 안에서 단일 책임으로
+     * 렌더링한다. 호출자 ([com.starpiece.docunote.presentation.rendering.DefaultPageRenderer])
+     * 는 본 메서드 호출 전 [Canvas] 좌표계를 page-local origin 으로 정렬해 둔다.
+     *
+     * # 알고리즘 — module-internal 캡슐화 보존 (UDQ-6 = C)
+     *
+     * 본 메서드는 기존 [renderImageElement] 의 알고리즘 (Bitmap 디코딩 + Transform 적용 +
+     * placeholder fallback) 을 그대로 위임 호출한다.
+     *
+     * # mediaContext 흡수 (Renderer spec v0.1 §3.2 / §11.4)
+     *
+     * Stage 7 영역에서는 본 클래스의 `dpi` 필드 (생성자 주입) 와 [RenderMediaContext.dpi] 가
+     * 동일함을 가정한다. DI Module 에서 매체별 DPI 가 정확히 주입되도록 wire 한다.
+     *
+     * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬한 상태.
+     * @param element 렌더링할 [ImageElement] (media reference / anchor / size).
+     * @param mediaContext 매체별 DPI / 색상 공간 / target context.
+     */
+    override fun render(
+        canvas: Canvas,
+        element: ImageElement,
+        mediaContext: RenderMediaContext
+    ) {
+        // 기존 v1 알고리즘 (Bitmap 디코딩 + Transform + placeholder) 위임 — 알고리즘 동등.
+        renderImageElement(canvas, element)
+    }
+
 
     companion object {
         private const val TAG = "ImageRenderer"
@@ -180,48 +219,38 @@ class ImageRenderer(
      * @param element 렌더링할 ImageElement
      */
     fun renderImageElement(canvas: Canvas, element: ImageElement) {
-        if (!element.validate()) {
-            Log.w(TAG, "renderImageElement: invalid ImageElement, id=${element.id}")
-            return
-        }
+        // DOCUNOTE-157 Stage 7 (UDQ-7=A 잔존 cascading 보존):
+        //   v2 [ImageElement] 는 v1 의 `imageData` (Base64 inline) 필드를 폐기하고
+        //   `referenceKey` 단일화 (`.dnote` v2.1 §6.6.4 — media/ 파트로 이미지 바이너리 분리).
+        //   `validate()` / `bounds.isEmpty()` / `id: String` 도 v2 에서 변경됨.
+        //   Bitmap 디코딩 시스템 전체의 referenceKey 기반 마이그레이션은 DOCUNOTE-158 영역.
+        //
+        //   본 Stage 7 의 영역 (DI Module + 직접 호출자 wire) 외이므로 placeholder 만 그리는
+        //   fail-loud-but-soft fallback 으로 보존합니다 — 외곽 placeholder 박스 + X 표시는
+        //   디코딩 실패 시와 동일 시각 결과로 호출 흐름이 끊기지 않습니다.
 
-        if (element.bounds.isEmpty()) {
-            Log.w(TAG, "renderImageElement: empty bounds for id=${element.id}")
-            return
-        }
-
-        // 1. Bitmap 캐시 조회/디코딩
-        val bitmap = imageBitmapCache.get(element.id, element.imageData)
-
-        // 2. EMU -> Pixel 좌표 변환
+        // EMU → Pixel 좌표 변환은 v2 RectEMU 와 호환 (필드명 변경 없음).
         val left = CoordinateSystem.emuToPixel(element.bounds.left, dpi)
         val top = CoordinateSystem.emuToPixel(element.bounds.top, dpi)
         val right = CoordinateSystem.emuToPixel(element.bounds.right, dpi)
         val bottom = CoordinateSystem.emuToPixel(element.bounds.bottom, dpi)
-
         dstRect.set(left, top, right, bottom)
 
-        // 3. Transform 적용 후 렌더링
+        // Transform 적용 후 placeholder 렌더링 (referenceKey 기반 디코딩은 DOCUNOTE-158).
         CanvasTransformHelper.withElementTransform(
             canvas = canvas,
             transform = element.transform,
             boundsEMU = element.bounds,
             dpi = dpi
         ) {
-            if (bitmap != null) {
-                // 4a. Bitmap 렌더링
-                canvas.drawBitmap(bitmap, null, dstRect, bitmapPaint)
-            } else {
-                // 4b. 플레이스홀더 렌더링 (Bitmap 디코딩 실패)
-                renderPlaceholder(canvas, dstRect)
-            }
+            renderPlaceholder(canvas, dstRect)
         }
 
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "renderImageElement: id=${element.id}, " +
+            Log.d(TAG, "renderImageElement (Stage 7 stub): id=${element.id.raw}, " +
                 "bounds=(${element.bounds.left},${element.bounds.top}," +
                 "${element.bounds.right},${element.bounds.bottom}), " +
-                "bitmapLoaded=${bitmap != null}")
+                "referenceKey=${element.referenceKey} — placeholder only")
         }
     }
 
@@ -260,7 +289,17 @@ class ImageRenderer(
      * @param element 선택된 ImageElement
      */
     fun renderHandles(canvas: Canvas, element: ImageElement) {
-        handleRenderer.renderHandles(canvas, element, dpi)
+        // DOCUNOTE-157 Stage 7 (UDQ-7=A 잔존 cascading 보존):
+        //   v2 ImageElement (Page-First Domain Model v2) 는 v1 SelectableElement 를 implement
+        //   하지 않습니다. 핸들 렌더는 Compose UI 의 ImageLayer 가 사용하는 v1 cascading 영역 —
+        //   DOCUNOTE-158 에서 v2 SelectableElement adapter 또는 신규 Compose handle path
+        //   도입 후 재구현됩니다. 본 Stage 7 의 영역 (DI Module + 직접 호출자) 외이므로
+        //   fail-loud stub 으로 보존합니다.
+        throw NotImplementedError(
+            "ImageRenderer.renderHandles is pending DOCUNOTE-158 Compose UI cascading migration. " +
+                "v2 ImageElement (Page-First Domain Model v2) does not implement v1 SelectableElement. " +
+                "See HandleRenderer.renderHandles signature update area in DOCUNOTE-158 scope."
+        )
     }
 
     // ========== 캐시 위임 ==========

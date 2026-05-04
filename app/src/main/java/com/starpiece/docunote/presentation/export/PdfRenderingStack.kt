@@ -5,10 +5,16 @@ import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 
 /**
- * PDF Export 에 필요한 격리된 렌더링 컴포넌트 묶음 (DOCUNOTE-99 Stage 2).
+ * PDF Export 에 필요한 격리된 렌더링 컴포넌트 묶음 (DOCUNOTE-99 Stage 2 + DOCUNOTE-157 Stage 7 v2 격상).
  *
  * [PdfRenderingStackFactory.create] 가 반환하는 일회용 그래프입니다.
  * 호출 흐름이 끝나면 GC 가 회수하므로 별도 dispose 불필요.
+ *
+ * # DOCUNOTE-157 Stage 7 — v2 [RenderingPipeline] interface 격상
+ *
+ * `pipeline` 필드 타입이 Stage 6 폐기된 `LegacyRenderingPipeline` 에서 v2
+ * [RenderingPipeline] interface 로 격상되었습니다. 호출자 ([PdfExporterImpl]) 는 v2 진입점
+ * (`renderPage` / `renderDocument` / `renderViewport` / `invalidateAllCaches`) 만 사용합니다.
  *
  * # 격리 보장
  *
@@ -24,15 +30,12 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
  * val factory = PdfRenderingStackFactory(context, logger, fontResolver)
  * val stack = factory.create(document, pageWidthPt = 595, pageHeightPt = 842)
  * stack.layoutEngine.calculateLayout(document)
- * val pages = stack.layoutEngine.getPages()
- * pages.forEach { pageInfo ->
- *     // PDF 페이지 렌더링
- *     stack.pipeline.renderDocumentOnly(canvas, document, stack.layoutEngine::getParagraphBounds)
- * }
+ * // v2 진입점 — RenderMediaContext 로 매체 차이 표현.
+ * stack.pipeline.renderDocument(document, mediaContext, onPageBegin, onPageEnd)
  * ```
  *
- * @property pipeline 격리된 [RenderingPipeline] 인스턴스
- * @property layoutEngine 격리된 [LayoutEngine] 인스턴스 ([RenderingPipeline] 과 동일 인스턴스 공유)
+ * @property pipeline 격리된 v2 [RenderingPipeline] 인스턴스
+ * @property layoutEngine 격리된 [LayoutEngine] 인스턴스 ([RenderingPipeline] 과 의존성 공유)
  * @property positionCalculator 격리된 [PositionCalculator] 인스턴스 (screenSize 설정 완료)
  *
  * @see PdfRenderingStackFactory

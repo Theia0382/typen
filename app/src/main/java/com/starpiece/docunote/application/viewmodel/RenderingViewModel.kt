@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
+// DOCUNOTE-157 Stage 7 (UDQ-7 = A 회복): Stage 6 의 LegacyRenderingPipeline 폐기에 따라
+// v2 [RenderingPipeline] interface 로 격상. 본 ViewModel 은 v2 interface 의 4 진입점만 사용.
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,10 +63,15 @@ class RenderingViewModel(
     val penConfig: StateFlow<PenConfig> = _penConfig.asStateFlow()
 
     // Phase 3 Stage 3: 손글씨 스트로크 상태 (HandwritingCanvas용)
-    // 현재는 빈 리스트로 초기화 (HandwritingCanvas 통합을 위한 구조적 준비)
-    // Document의 모든 DrawingElement에서 스트로크를 수집하는 로직은 Phase 3+ 구현 예정
-    private val _strokes = MutableStateFlow<List<com.starpiece.docunote.domain.handwriting.model.Stroke>>(emptyList())
-    val strokes: StateFlow<List<com.starpiece.docunote.domain.handwriting.model.Stroke>> = _strokes.asStateFlow()
+    // DOCUNOTE-157 Stage 7 (UDQ-7=A 잔존 cascading 보존):
+    //   v1 [com.starpiece.docunote.domain.handwriting.model.Stroke] 클래스가 Page-First Domain
+    //   Model v2 에서 폐기되고 [com.starpiece.docunote.domain.document.model.StrokeElement] 로
+    //   inline 통합되었습니다. 본 StateFlow 는 v1 호출자 (HandwritingCanvas / EditorCanvas) 가
+    //   사용하는 cascading 영역으로 DOCUNOTE-158 에서 v2 [StrokeElement] 기반 StateFlow 로
+    //   재구성됩니다. 본 Stage 7 에서는 v2 [StrokeElement] 시그니처로 전환하여 컴파일 정합만
+    //   회복합니다 — 호출자 마이그레이션은 DOCUNOTE-158 영역.
+    private val _strokes = MutableStateFlow<List<com.starpiece.docunote.domain.document.model.StrokeElement>>(emptyList())
+    val strokes: StateFlow<List<com.starpiece.docunote.domain.document.model.StrokeElement>> = _strokes.asStateFlow()
 
     // ===== Phase 3 Stage 2: ToolbarPanel 메서드 =====
 

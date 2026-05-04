@@ -30,18 +30,18 @@ import com.starpiece.docunote.domain.document.model.Run
  * 설계 문서: DOCUNOTE-33 선택 영역 구현 계획 Section 2.3.1
  *
  * @property positionCalculator 좌표 변환기
- * @property textRenderer 텍스트 메트릭 계산용
- * @property paintPool Paint 객체 풀
+ * @property paintPool Paint 객체 풀 — Run 별 Paint 획득 + FontMetric 캐싱 단일 책임
  *
  * 사용 예시:
  * ```kotlin
- * val selectionRenderer = SelectionRenderer(positionCalculator, textRenderer, paintPool)
+ * val selectionRenderer = SelectionRenderer(positionCalculator, paintPool)
  * selection?.let { selectionRenderer.renderSelection(canvas, it) }
  * ```
  */
+// DOCUNOTE-157 Stage 6: 미사용 textRenderer 의존성 제거 (LegacyTextRenderer 폐기 영역).
+// 본 클래스는 paintPool 만으로 Paint / FontMetric 을 획득한다 (실제 텍스트 측정은 paintPool 위임).
 class SelectionRenderer(
     private val positionCalculator: PositionCalculator,
-    private val textRenderer: TextRenderer,
     private val paintPool: com.starpiece.docunote.presentation.layout.PaintPool
 ) {
 

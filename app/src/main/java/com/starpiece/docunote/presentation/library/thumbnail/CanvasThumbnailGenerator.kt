@@ -3,10 +3,17 @@ package com.starpiece.docunote.presentation.library.thumbnail
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Rect
 import android.util.Log
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
+// DOCUNOTE-157 Stage 7: v2 [RenderingPipeline] 진입점 — RenderMediaContext 로 매체 차이 표현.
+//   기존 v1 의 `pipeline.renderDocumentOnly(canvas, document, getParagraphBounds)` 는
+//   Stage 6 폐기 — `pipeline.renderViewport(canvas, document, viewportPages, mediaContext)` 로 격상.
+//   썸네일은 첫 페이지만 그리므로 `viewportPages = document.pages.take(1)` (P9 정합).
+import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
+import com.starpiece.docunote.presentation.rendering.RenderMediaContext
+import com.starpiece.docunote.presentation.rendering.RenderTarget
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -69,22 +76,33 @@ class CanvasThumbnailGenerator(
             // 1. 격리된 렌더링 스택 생성 (P6)
             val stack = stackFactory.create(document, width, height)
 
-            // 2. 레이아웃 계산 (페이지 분할 등)
+            // 2. 레이아웃 계산 (페이지 분할 등) — Layout v2 캐시 사전 계산.
             stack.layoutEngine.calculateLayout(document)
 
             // 3. 비트맵 + 캔버스 준비 (배경 흰색)
             bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap).apply { drawColor(Color.WHITE) }
 
-            // 4. 뷰포트 = 출력 영역 전체 (첫 페이지 가시 영역, P9)
-            stack.pipeline.updateViewport(Rect(0, 0, width, height))
-
-            // 5. 문서 렌더링 (텍스트 + 손글씨 + 도형 + 이미지)
-            stack.pipeline.renderDocumentOnly(
-                canvas = canvas,
-                document = document,
-                getParagraphBounds = stack.layoutEngine::getParagraphBounds,
-            )
+            // 4. 첫 페이지만 렌더링 (P9 정합) — DOCUNOTE-157 Stage 7 v2 진입점 마이그레이션.
+            //    v2 [RenderingPipeline.renderViewport] 는 viewportPages list 를 인자로 받아
+            //    각 페이지를 page-local origin 으로 그린다 (DefaultPageRenderer 가 합성 결정론).
+            //    canvas 는 page-local origin (0, 0) 으로 시작 — 첫 페이지의 좌상단이 canvas 좌상단.
+            val firstPage: Page? = document.pages.firstOrNull()
+            if (firstPage != null) {
+                val mediaContext = RenderMediaContext(
+                    target = RenderTarget.Thumbnail,
+                    dpi = stack.positionCalculator.getDPI(),
+                    reservedColor = ColorSpaceHint.SRGB,
+                    dirtyRect = null,
+                    clipBounds = null
+                )
+                stack.pipeline.renderViewport(
+                    canvas = canvas,
+                    document = document,
+                    viewportPages = listOf(firstPage),
+                    mediaContext = mediaContext
+                )
+            }
 
             // 6. 출력 디렉토리 자동 생성 + WEBP 압축 저장
             outputFile.parentFile?.mkdirs()

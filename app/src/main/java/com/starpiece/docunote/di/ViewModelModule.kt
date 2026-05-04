@@ -28,9 +28,24 @@ import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
 import com.starpiece.docunote.presentation.logging.AndroidLogger
 import com.starpiece.docunote.application.manager.DocumentManager
+// DOCUNOTE-157 Stage 7 (UDQ-7 = A 회복): Stage 6 LegacyXxx 폐기에 따라 v2 정합 import.
+//   - [RenderingPipeline] = 매체 무관 단일 진입점 (interface)
+//   - [RenderingPipelineImpl] = 표준 구현체 (4 진입점 위임)
+//   - [DefaultPageRenderer] = [PageRenderer] 표준 구현 (한 [Page] 의 합성 결정론)
+//   - [TextRendererImpl] = paragraph 단위 sub-renderer 표준 구현
+//   - [BackgroundRendererImpl] = Plain 흰색 fallback (UDQ-2 = A)
+//   - sub-renderer 5 종 — DOCUNOTE-157 Stage 5 / Stage 7 wire 로 v2 interface 정합 완료
 import com.starpiece.docunote.presentation.rendering.BackgroundRenderer
+import com.starpiece.docunote.presentation.rendering.BackgroundRendererImpl
+import com.starpiece.docunote.presentation.rendering.DefaultPageRenderer
+import com.starpiece.docunote.presentation.rendering.PageRenderer
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
-import com.starpiece.docunote.presentation.rendering.TextRenderer
+import com.starpiece.docunote.presentation.rendering.RenderingPipelineImpl
+import com.starpiece.docunote.presentation.rendering.TextRendererImpl
+import com.starpiece.docunote.presentation.rendering.TextRenderer as V2TextRenderer
+import com.starpiece.docunote.presentation.rendering.StrokeRenderer as V2StrokeRenderer
+import com.starpiece.docunote.presentation.rendering.ShapeRenderer as V2ShapeRenderer
+import com.starpiece.docunote.presentation.rendering.ImageRenderer as V2ImageRenderer
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.editor.CursorPolicy
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
@@ -129,15 +144,35 @@ val viewModelModule = module {
     }
 
     /**
-     * TextRenderer Factory
+     * TextRenderer Factory (DOCUNOTE-157 Stage 7 v2 격상)
      *
-     * 텍스트 렌더링을 담당합니다.
+     * paragraph 단위 sub-renderer 의 표준 구현 [TextRendererImpl] 을 v2
+     * [V2TextRenderer] interface bind 로 등록합니다.
      *
-     * @param dpi DPI 값
+     * # v2 시그니처 (Renderer spec v0.1 §11.3)
+     *
+     * `renderParagraph(canvas, paragraph, lineLayout, paragraphTopPageLocal, mediaContext)` —
+     * paragraph-level entry point. multi-line / segment 단위 알고리즘 응집 (Stage 5).
+     * dpi 인자는 더 이상 ctor 에 직접 주입되지 않고 [RenderMediaContext.dpi] 로 매체별
+     * 흡수됩니다 (Renderer spec v0.1 §3.2 / §11.4).
+     *
      * @param paintPool PaintPool 인스턴스
      */
-    factory { (dpi: Float, paintPool: PaintPool) ->
-        TextRenderer(dpi, paintPool)
+    factory<V2TextRenderer> { (paintPool: PaintPool) ->
+        TextRendererImpl(paintPool)
+    }
+
+    /**
+     * BackgroundRenderer Factory (DOCUNOTE-157 Stage 7 v2 격상)
+     *
+     * Page 배경 sub-renderer 의 표준 구현 [BackgroundRendererImpl] 을 v2
+     * [BackgroundRenderer] interface bind 로 등록합니다.
+     *
+     * Plain 흰색 + 그림자 + 테두리 fallback — UDQ-2 = A 정합 (PageSettings 의 background
+     * 필드 부재로 Grid / Lined / Dotted 분기는 도메인 모델 확장 후속 영역).
+     */
+    factory<BackgroundRenderer> {
+        BackgroundRendererImpl()
     }
 
     /**
@@ -305,47 +340,70 @@ val viewModelModule = module {
     }
 
     /**
-     * RenderingPipeline Factory
+     * PageRenderer Factory (DOCUNOTE-157 Stage 7 v2 신규)
      *
-     * 렌더링 파이프라인입니다.
-     * DOCUNOTE-21 Stage 8: shapeRenderer 파라미터 추가
-     * DOCUNOTE-22 Stage 4: imageRenderer 파라미터 추가
-     * DOCUNOTE-115 Stage 8: lineBreaker 파라미터 추가 (DI 완성)
+     * 한 [com.starpiece.docunote.domain.document.model.Page] 의 합성 (Background → TextFlow
+     * → overlays) 결정론을 책임지는 [PageRenderer] interface 의 표준 구현
+     * [DefaultPageRenderer] 를 등록합니다.
      *
-     * @param positionCalculator PositionCalculator 인스턴스
-     * @param textRenderer TextRenderer 인스턴스
-     * @param handwritingRenderer HandwritingRenderer 인스턴스
-     * @param paintPool PaintPool 인스턴스 (DOCUNOTE-41 Stage 6)
-     * @param shapeRenderer ShapeRenderer 인스턴스 (DOCUNOTE-21 Stage 8)
-     * @param imageRenderer ImageRenderer 인스턴스 (DOCUNOTE-22 Stage 4)
-     * @param layoutEngine LayoutEngine 인스턴스 (DOCUNOTE-115 Stage 5)
-     * @param lineBreaker ILineBreaker 인스턴스 (DOCUNOTE-115 Stage 8)
+     * # 의존성 그래프
+     *
+     * - [LayoutEngine] — `computeContentArea` / `getLineLayout` 사용
+     * - [V2TextRenderer] — paragraph 단위 sub-renderer (= [TextRendererImpl])
+     * - [V2StrokeRenderer] — 손글씨 sub-renderer (= [HandwritingRenderer])
+     * - [V2ShapeRenderer] — 도형 sub-renderer (= [ShapeRenderer])
+     * - [V2ImageRenderer] — 이미지 sub-renderer (= [ImageRenderer])
+     * - [BackgroundRenderer] — 배경 sub-renderer (= [BackgroundRendererImpl])
+     *
+     * @param layoutEngine [LayoutEngine] 인스턴스
+     * @param textRenderer v2 paragraph 단위 sub-renderer
+     * @param strokeRenderer v2 손글씨 sub-renderer
+     * @param shapeRenderer v2 도형 sub-renderer
+     * @param imageRenderer v2 이미지 sub-renderer
+     * @param backgroundRenderer v2 배경 sub-renderer
      */
-    factory { params ->
-        // Koin ParametersHolder는 destructuring을 component1~component5까지만 지원합니다.
-        // 8개 파라미터를 넘기기 위해 인덱스 접근 방식을 사용합니다.
-        val positionCalculator: PositionCalculator = params[0]
-        val textRenderer: TextRenderer = params[1]
-        val handwritingRenderer: HandwritingRenderer = params[2]
-        val paintPool: PaintPool = params[3]
-        val shapeRenderer: ShapeRenderer = params[4]
-        val imageRenderer: ImageRenderer = params[5]
-        val layoutEngine: LayoutEngine = params[6]
-        val lineBreaker: ILineBreaker = params[7]
+    factory<PageRenderer> { params ->
+        val layoutEngine: LayoutEngine = params[0]
+        val textRenderer: V2TextRenderer = params[1]
+        val strokeRenderer: V2StrokeRenderer = params[2]
+        val shapeRenderer: V2ShapeRenderer = params[3]
+        val imageRenderer: V2ImageRenderer = params[4]
+        val backgroundRenderer: BackgroundRenderer = params[5]
 
-        val backgroundRenderer = BackgroundRenderer(positionCalculator)
-
-        RenderingPipeline(
-            positionCalculator = positionCalculator,
+        DefaultPageRenderer(
+            layoutEngine = layoutEngine,
             textRenderer = textRenderer,
-            handwritingRenderer = handwritingRenderer,
-            paintPool = paintPool,  // DOCUNOTE-41: SelectionRenderer용 PaintPool 주입
-            shapeRenderer = shapeRenderer,  // DOCUNOTE-21: 도형 렌더러 주입
-            imageRenderer = imageRenderer,  // DOCUNOTE-22: 이미지 렌더러 주입
-            backgroundRenderer = backgroundRenderer,  // DOCUNOTE-115: 다중 페이지 배경 렌더링
-            layoutEngine = layoutEngine,  // DOCUNOTE-115: 다중 줄 렌더링용
-            lineBreaker = lineBreaker  // DOCUNOTE-115 Stage 8: composingText 재계산용
+            strokeRenderer = strokeRenderer,
+            shapeRenderer = shapeRenderer,
+            imageRenderer = imageRenderer,
+            backgroundRenderer = backgroundRenderer
         )
+    }
+
+    /**
+     * RenderingPipeline Factory (DOCUNOTE-157 Stage 7 v2 격상)
+     *
+     * v2 [RenderingPipeline] interface 의 표준 구현 [RenderingPipelineImpl] 을 등록합니다.
+     * Stage 6 폐기된 `LegacyRenderingPipeline` 을 v2 interface bind 로 격상.
+     *
+     * # 매체 무관 단일 진입점 (UDQ-1 정합)
+     *
+     * - `renderPage(canvas, document, page, mediaContext)` — 단일 페이지
+     * - `renderDocument(document, mediaContext, onPageBegin, onPageEnd)` — 전체 페이지
+     *   순회 (PDF Export 등)
+     * - `renderViewport(canvas, document, viewportPages, mediaContext)` — 가시 페이지만
+     *   (Screen / Thumbnail 등)
+     * - `invalidateAllCaches()` — Stage 4 stub no-op (PaintPool 등 wire 는 후속)
+     *
+     * # 의존성
+     *
+     * - [PageRenderer] — 한 [com.starpiece.docunote.domain.document.model.Page] 의 합성
+     *   결정론 ([DefaultPageRenderer]).
+     *
+     * @param pageRenderer [PageRenderer] 인스턴스
+     */
+    factory<RenderingPipeline> { (pageRenderer: PageRenderer) ->
+        RenderingPipelineImpl(pageRenderer)
     }
 
     // ========================================
@@ -430,13 +488,11 @@ val viewModelModule = module {
             val dpi = DpiConstants.densityToDpi(screenDensity)
             val densityDpi = context.resources.displayMetrics.densityDpi.toFloat()
 
-            // 의존성 생성 (명확한 순서)
-            // DOCUNOTE-155 Stage 10 (D8 = B): TextEditorEngine / SelectionManager / CursorManager
-            // 인스턴스 생성 폐기. EditorDependencies 의 v1 fields 폐기에 따라 본 scope 의 v1
-            // chain 도 모두 제거됩니다.
+            // 의존성 생성 (명확한 순서) — DOCUNOTE-157 Stage 7 v2 마이그레이션
+            // (Stage 6 LegacyXxx 폐기 → v2 [RenderingPipeline] interface + 5 sub-renderer wire).
             val paintPool: PaintPool = get { parametersOf(dpi) }
             val textMeasurement: AndroidTextMeasurement = get { parametersOf(paintPool) }
-            val textRenderer: TextRenderer = get { parametersOf(dpi, paintPool) }
+            val textRenderer: V2TextRenderer = get { parametersOf(paintPool) }
             val lineBreaker: ILineBreaker = get { parametersOf(textMeasurement, paintPool) }
             // DOCUNOTE-149 Stage 2 (D6): textRenderer → textMeasurement (Domain Layer DIP 강화)
             val layoutEngine: LayoutEngine = get { parametersOf(textMeasurement, densityDpi, lineBreaker) }
@@ -444,28 +500,52 @@ val viewModelModule = module {
             val strokeEngine: StrokeEngine = get { parametersOf(document) }
             val shapeEngine: ShapeEngine = get { parametersOf(document) }  // DOCUNOTE-21 Stage 8: 도형 엔진
             val imageEngine: ImageEngine = get { parametersOf(document) }  // DOCUNOTE-22 Stage 4: 이미지 엔진
+
+            // 5 sub-renderer (v2 interface 정합 — HandwritingRenderer / ShapeRenderer / ImageRenderer 가
+            // 직접 v2 sub-renderer interface 를 implement, BackgroundRendererImpl 은 stateless).
             val handwritingRenderer: HandwritingRenderer = get { parametersOf(dpi) }
-            val shapeRenderer: ShapeRenderer = get { parametersOf(dpi) }  // DOCUNOTE-21 Stage 8: 도형 렌더러
+            val shapeRendererInstance: ShapeRenderer = get { parametersOf(dpi) }  // v2 [V2ShapeRenderer] 정합
             val imageBitmapCache: ImageBitmapCache = get()  // DOCUNOTE-22 Stage 4: Bitmap 캐시 (singleton)
-            val imageRenderer: ImageRenderer = get { parametersOf(imageBitmapCache, dpi) }  // DOCUNOTE-22 Stage 4: 이미지 렌더러
-            val renderingPipeline: RenderingPipeline = get { parametersOf(positionCalculator, textRenderer, handwritingRenderer, paintPool, shapeRenderer, imageRenderer, layoutEngine, lineBreaker) }  // DOCUNOTE-115 Stage 8: lineBreaker 추가
+            val imageRendererInstance: ImageRenderer = get { parametersOf(imageBitmapCache, dpi) }  // v2 [V2ImageRenderer] 정합
+            val backgroundRenderer: BackgroundRenderer = get()  // DOCUNOTE-157 Stage 7 v2 등록
+
+            // PageRenderer (한 Page 의 합성 결정론)
+            val pageRenderer: PageRenderer = get {
+                parametersOf(
+                    layoutEngine,
+                    textRenderer,
+                    handwritingRenderer as V2StrokeRenderer,
+                    shapeRendererInstance as V2ShapeRenderer,
+                    imageRendererInstance as V2ImageRenderer,
+                    backgroundRenderer
+                )
+            }
+
+            // RenderingPipeline (매체 무관 단일 진입점 — 4 메서드)
+            val renderingPipeline: RenderingPipeline = get { parametersOf(pageRenderer) }
 
             // 초기 레이아웃 계산
             layoutEngine.calculateLayout(document)
+
+            // textRenderer 는 V2TextRenderer interface 로 받았으나 EditorDependencies 의
+            // textRenderer 필드 타입은 표준 구현 [TextRendererImpl] (Stage 7 EditorDependencies
+            // 의 명시적 타입). 표준 구현 인스턴스로 cast — 본 factory 가 항상 [TextRendererImpl]
+            // 을 반환하므로 안전 cast.
+            val textRendererImpl = textRenderer as TextRendererImpl
 
             EditorDependencies(
                 document = document,
                 paintPool = paintPool,
                 textMeasurement = textMeasurement,
-                textRenderer = textRenderer,
+                textRenderer = textRendererImpl,
                 positionCalculator = positionCalculator,
                 layoutEngine = layoutEngine,
                 strokeEngine = strokeEngine,
                 shapeEngine = shapeEngine,
                 imageEngine = imageEngine,
                 handwritingRenderer = handwritingRenderer,
-                shapeRenderer = shapeRenderer,
-                imageRenderer = imageRenderer,
+                shapeRenderer = shapeRendererInstance,
+                imageRenderer = imageRendererInstance,
                 renderingPipeline = renderingPipeline
             )
         }
