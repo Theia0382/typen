@@ -76,7 +76,7 @@ import org.koin.dsl.module
  *   ├── PositionCalculator ← (Document, screenDensity, ITextMeasurement, Logger)
  *   ├── CursorManager
  *   ├── DocumentRepository (from DataModule)
- *   ├── StrokeEngine ← (Document)
+ *   ├── StrokeEngine ← () [DOCUNOTE-158 Stage 2 — builder-only, Document 의존 폐기]
  *   ├── ShapeEngine ← (Document) [DOCUNOTE-21 Stage 8]
  *   ├── SelectionManager ← (TextEditorEngine, LayoutEngine, Logger)
  *   ├── DocumentManager ← (TextEditorEngine, DocumentRepository, LayoutEngine)
@@ -253,14 +253,16 @@ val viewModelModule = module {
     // 다른 Layer 의 v1 ViewModel 호출자는 후속 issue 영역 (DOCUNOTE-156 / 157 / 158).
 
     /**
-     * StrokeEngine Factory
+     * StrokeEngine Factory — Page-First Domain Model v2 정합 (DOCUNOTE-158 Stage 2).
      *
-     * 손글씨 스트로크 엔진입니다.
-     *
-     * @param document Document 인스턴스
+     * v2 [StrokeEngine] 은 builder-only 책임으로 폐기된 Document mutation 의존을
+     * 제거했습니다. `Document` 인자가 더 이상 필요하지 않으며, 진행 중 stroke 의
+     * point 누적 + immutable [com.starpiece.docunote.domain.document.model.StrokeElement]
+     * 산출만 담당합니다 (Document mutation 은 EditorEngine.execute 의 4-step
+     * atomic transaction 으로 통합).
      */
-    factory<StrokeEngine> { (document: Document) ->
-        StrokeEngineImpl(document)
+    factory<StrokeEngine> {
+        StrokeEngineImpl()
     }
 
     /**
@@ -497,7 +499,9 @@ val viewModelModule = module {
             // DOCUNOTE-149 Stage 2 (D6): textRenderer → textMeasurement (Domain Layer DIP 강화)
             val layoutEngine: LayoutEngine = get { parametersOf(textMeasurement, densityDpi, lineBreaker) }
             val positionCalculator: PositionCalculator = get { parametersOf(document, screenDensity, textMeasurement, layoutEngine) }
-            val strokeEngine: StrokeEngine = get { parametersOf(document) }
+            // DOCUNOTE-158 Stage 2: v2 [StrokeEngine] 은 builder-only 책임으로 Document
+            // 의존을 폐기 (Document mutation 은 EditorEngine.execute 4-step transaction 흡수).
+            val strokeEngine: StrokeEngine = get()
             val shapeEngine: ShapeEngine = get { parametersOf(document) }  // DOCUNOTE-21 Stage 8: 도형 엔진
             val imageEngine: ImageEngine = get { parametersOf(document) }  // DOCUNOTE-22 Stage 4: 이미지 엔진
 

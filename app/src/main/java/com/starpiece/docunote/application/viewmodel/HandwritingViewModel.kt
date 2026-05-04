@@ -4,242 +4,229 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.BuildConfig
-import com.starpiece.docunote.domain.document.model.DrawingElement
-import com.starpiece.docunote.domain.editor.TextEditorEngine
-import com.starpiece.docunote.domain.handwriting.model.Stroke
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.StrokeElement
+import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.math.sqrt
 
 /**
- * HandwritingViewModel - 손글씨 입력 및 지우개 관리 (DOCUNOTE-86 Stage 2, DOCUNOTE-74 Stage 2, DOCUNOTE-51 Stage 2)
+ * 손글씨 입력 및 지우개 ViewModel — Page-First Domain Model v2 정합 (DOCUNOTE-158 Stage 2).
  *
- * 책임:
- * - 손글씨 스트로크 상태 관리 (StateFlow)
- * - 스트로크를 Document에 저장 (DrawingElement로 변환)
- * - 지우개 처리 로직 (선분-원 교차 감지, DrawingElement 삭제)
- * - Undo/Redo 지원 (Phase 2.5+)
+ * # 책임
  *
- * Architecture:
- * - Presentation Layer ViewModel
- * - TextEditorEngine에 의존 (현재 Paragraph 및 Document 접근)
- * - InkLayer → HandwritingViewModel → Document 흐름
+ * - 손글씨 [StrokeElement] 산출 + [EditorViewModel] 위임 (Page.overlays 추가는
+ *   [EditorCommand.AddOverlay] dispatch 로 통합 — 격상 atomic transaction 트리거 가능).
+ * - 실시간 stroke point 누적 ([liveStrokePoints]) — UDQ-8 = B 정합 (Compose
+ *   State<List<StrokePoint>> 기반 immutable 누적).
+ * - Document 의 모든 [StrokeElement] 집계 ([allStrokeElements]) — UI 렌더링 source.
+ * - 지우개 처리 (선분-원 교차 감지) — Page.overlays 안 [StrokeElement] 삭제.
  *
- * DOCUNOTE-51 지우개 알고리즘:
- * - 2단계 교차 감지: Bounding Box 필터링 + 선분-원 정밀 검사
- * - EMU 좌표계로 정밀 계산
- * - 교차하는 모든 DrawingElement 삭제
+ * # v1 → v2 마이그레이션 (DOCUNOTE-158 Stage 2 — Tier B-1)
  *
- * DOCUNOTE-74 리팩토링:
- * - EditorViewModel 의존성 제거
- * - TextEditorEngine 직접 주입으로 변경
- * - 더 명확한 의존성 구조 확립
+ * - v1 의 `Stroke` (`handwriting/model/Stroke.kt`) / `DrawingElement`
+ *   (`document/model/DrawingElement.kt`) → v2 [StrokeElement] (PageElement sealed 자식 1/3).
+ * - v1 의 `TextEditorEngine` 직접 의존 → [EditorViewModel] 만 의존 (단일 dispatch 진입점).
+ * - v1 의 `Paragraph.addElement` / `Paragraph.removeElement` 직접 mutation → [EditorCommand.AddOverlay]
+ *   dispatch (격상 atomic transaction 트리거 가능 — EphemeralPage → PermanentPage 시 PageId 승계 I-FP3).
+ * - 지우개 영역 (paragraph-level) → page-level [Page.overlays] 안 [StrokeElement] 직접 삭제.
  *
- * Usage:
- * ```kotlin
- * val handwritingViewModel = HandwritingViewModel(textEditorEngine)
- * InkLayer(
- *     inputMode = inputMode,
- *     handwritingViewModel = handwritingViewModel
- * )
- * // 지우개 사용
- * handwritingViewModel.eraseDrawingElementsAt(paragraphId, eraserCenter, eraserRadius)
- * ```
+ * # UDQ-2 = A 정합 (StrokeSerializerUtil 폐기)
  *
- * @property textEditorEngine 텍스트 편집 엔진 (커서 위치 및 Document 접근)
+ * 본 ViewModel 은 직렬화 utility 를 직접 호출하지 않습니다 — 모든 .dnote 직렬화는
+ * [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer] 의 PageElement
+ * polymorphic 직렬화 (`@SerialName("stroke")` discriminator) 가 자동 처리합니다.
+ *
+ * # UDQ-8 = B 정합 (Compose live preview)
+ *
+ * 사용자 펜 입력 중 [liveStrokePoints] 에 immutable List<StrokePoint> 가 누적됩니다.
+ * endStroke 시점에 누적된 List 가 즉시 새 [StrokeElement] 로 packing 되어
+ * [EditorCommand.AddOverlay] 로 dispatch 되며, [liveStrokePoints] 는 reset 됩니다 —
+ * Builder 패턴 회피 + Compose State 친화적 흐름.
+ *
+ * # 지우개 알고리즘 보존
+ *
+ * 2-단계 교차 감지 (Bounding Box 빠른 필터 + 선분-원 정밀 검사) 는 v1 동작 그대로 보존.
+ * 좌표는 모두 Page-local EMU. v2 차이는 *대상 데이터 구조* 만 — Paragraph.elements
+ * (v1) → Page.overlays (v2).
+ *
+ * @property editorViewModel [EditorCommand] dispatch + [Document] / [Cursor] 상태 SSoT.
+ *
+ * @see StrokeElement
+ * @see EditorCommand.AddOverlay
+ * @see EditorViewModel
  */
 class HandwritingViewModel(
-    private val textEditorEngine: TextEditorEngine
+    private val editorViewModel: EditorViewModel
 ) : ViewModel() {
 
-    private val _strokes = MutableStateFlow<List<Stroke>>(emptyList())
     /**
-     * 현재 문서의 모든 손글씨 스트로크 목록 (읽기 전용)
+     * 실시간 stroke point 누적 (UDQ-8 = B — Compose State<List<StrokePoint>>).
      *
-     * 현재는 단순 리스트로 관리하며, Phase 2.5+에서 DrawingElement 기반으로 개선 예정
-     */
-    val strokes: StateFlow<List<Stroke>> = _strokes.asStateFlow()
-
-    private val _canUndo = MutableStateFlow(false)
-    /**
-     * Undo 가능 여부 (읽기 전용)
+     * 사용자 펜 입력 중 누적되는 immutable [StrokePoint] List. UI (InkLayer / EditorCanvas)
+     * 가 collectAsState() 로 구독하여 live preview path 를 매 프레임 리렌더링합니다.
      *
-     * Phase 2.5+에서 실제 Undo Stack 기반으로 구현 예정
+     * endStroke 시점에 본 List 가 새 [StrokeElement] 로 packing 되어 [EditorCommand.AddOverlay]
+     * dispatch 후 즉시 reset 됩니다 (Builder 패턴 회피).
      */
-    val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
+    private val _liveStrokePoints = MutableStateFlow<List<StrokePoint>>(emptyList())
+    val liveStrokePoints: StateFlow<List<StrokePoint>> = _liveStrokePoints.asStateFlow()
 
     /**
-     * 스트로크 추가 및 Document 저장
+     * Document 의 모든 [StrokeElement] 집계 (UI 렌더링 source).
      *
-     * 흐름:
-     * 1. InteractiveHandwritingCanvas → onStrokeAdded 콜백
-     * 2. HandwritingViewModel.addStroke() 호출
-     * 3. Stroke → DrawingElement 변환
-     * 4. 현재 Paragraph에 DrawingElement 추가
-     * 5. StateFlow 업데이트 (UI recomposition 트리거)
-     *
-     * @param stroke 추가할 손글씨 스트로크
+     * [editorViewModel.document] 의 모든 [Page.overlays] 를 traversal 하여 [StrokeElement] 만
+     * 추출한 List. Document 인스턴스 변경 시 (immutable copy-on-write) 자동으로 재계산.
      */
-    fun addStroke(stroke: Stroke) {
-        viewModelScope.launch {
-            try {
-                // 1. 현재 커서 위치의 Paragraph 가져오기 (DOCUNOTE-74: TextEditorEngine 직접 사용)
-                val cursorPosition = textEditorEngine.getCursorPosition()
-                val currentParagraph = cursorPosition.paragraph
+    val allStrokeElements: StateFlow<List<StrokeElement>> = editorViewModel.document
+        .map { document -> collectAllStrokeElements(document) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = collectAllStrokeElements(editorViewModel.document.value)
+        )
 
-                if (currentParagraph.elements.isEmpty() && currentParagraph.getTextLength() == 0) {
-                    // 빈 문단이지만 스트로크 추가는 허용
-                    if (BuildConfig.DEBUG) {
-                        Log.d(TAG, "Adding stroke to empty paragraph")
-                    }
-                }
+    /**
+     * 진행 중 stroke 시작 — UI 펜 입력 (touch down) 진입점.
+     *
+     * @param point page-local EMU 좌표 + 필압 정보가 담긴 [StrokePoint].
+     */
+    fun startLiveStroke(point: StrokePoint) {
+        _liveStrokePoints.value = listOf(point)
 
-                // 2. Stroke → DrawingElement 변환
-                val drawingElement = stroke.toDrawingElement()
-
-                // 3. DrawingElement를 Paragraph에 추가
-                currentParagraph.addElement(drawingElement)
-
-                // 4. StateFlow 업데이트 (UI recomposition)
-                updateState()
-
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "Stroke added to paragraph: ${currentParagraph.id}")
-                    Log.d(TAG, "  - Stroke ID: ${stroke.id}")
-                    Log.d(TAG, "  - DrawingElement ID: ${drawingElement.id}")
-                    Log.d(TAG, "  - Point count: ${stroke.getPointCount()}")
-                    Log.d(TAG, "  - Paragraph element count: ${currentParagraph.elements.size}")
-                }
-            } catch (e: Exception) {
-                if (BuildConfig.DEBUG) {
-                    Log.e(TAG, "Failed to add stroke", e)
-                }
-            }
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "startLiveStroke at (${point.x}, ${point.y}) pressure=${point.pressure}")
         }
     }
 
     /**
-     * 마지막 스트로크 Undo
+     * 진행 중 stroke 점 추가 — UI 펜 입력 (touch move) 진입점.
      *
-     * Phase 2.5+ 구현 예정:
-     * - Undo Stack 관리
-     * - DrawingElement 제거
-     * - Document 상태 복원
+     * Compose State immutable 누적 패턴 — 새 List 인스턴스로 갱신.
      *
-     * 현재는 단순 구현 (최신 스트로크만 제거)
+     * @param point 추가할 [StrokePoint].
      */
-    fun undo() {
-        viewModelScope.launch {
-            if (!_canUndo.value) {
-                if (BuildConfig.DEBUG) {
-                    Log.w(TAG, "Cannot undo: no strokes to undo")
-                }
-                return@launch
-            }
-
-            try {
-                // TODO: Phase 2.5+에서 실제 Undo Stack 구현
-                // 현재는 StateFlow에서만 제거 (Document는 유지)
-                val currentStrokes = _strokes.value.toMutableList()
-                if (currentStrokes.isNotEmpty()) {
-                    val removedStroke = currentStrokes.removeLast()
-                    _strokes.value = currentStrokes
-                    _canUndo.value = currentStrokes.isNotEmpty()
-
-                    if (BuildConfig.DEBUG) {
-                        Log.d(TAG, "Stroke undone: ${removedStroke.id}")
-                    }
-                }
-            } catch (e: Exception) {
-                if (BuildConfig.DEBUG) {
-                    Log.e(TAG, "Failed to undo stroke", e)
-                }
-            }
-        }
+    fun continueLiveStroke(point: StrokePoint) {
+        _liveStrokePoints.value = _liveStrokePoints.value + point
     }
 
     /**
-     * StateFlow 상태 업데이트
+     * 진행 중 stroke 종료 — [StrokeElement] 산출 + [EditorCommand.AddOverlay] dispatch.
      *
-     * Document의 모든 DrawingElement에서 스트로크를 추출하여
-     * StateFlow를 업데이트합니다.
+     * # UDQ-8 = B 정합
      *
-     * Phase 2.5+에서 성능 최적화 예정 (증분 업데이트)
+     * 누적된 [_liveStrokePoints] 의 immutable List 를 사용해 [StrokeElement] 를 산출하고,
+     * [EditorCommand.AddOverlay] 를 [editorViewModel.dispatch] 로 위임합니다. EphemeralPage
+     * 가 대상이면 LayoutEngine 의 격상 atomic transaction (I-FP3 PageId 승계) 이 자동
+     * 트리거됩니다. dispatch 직후 [_liveStrokePoints] 가 reset 됩니다.
+     *
+     * @param targetPageId stroke 가 추가될 [Page.id]. 호출자 (UI) 가 사용자 입력 좌표
+     *                     를 기반으로 Page를 사전 식별하여 전달합니다 (보통 cursor.pageId 또는
+     *                     첫 PermanentPage).
+     * @param penType 펜 종류 (StrokeElement.penType 으로 사용).
+     * @param color 펜 색상 (ARGB Int).
+     * @param baseWidth 펜 기본 굵기 (Points 단위).
+     * @return 산출된 [StrokeElement] (caller 가 logging / 추가 후처리에 사용 가능).
+     *         최소 point 수 (2) 미만이면 null 반환 + dispatch 안 함.
      */
-    private fun updateState() {
-        try {
-            // 현재 Document의 모든 스트로크 수집 (DOCUNOTE-74: TextEditorEngine 직접 사용)
-            val allStrokes = mutableListOf<Stroke>()
-            val document = textEditorEngine.getDocument()
-
-            for (section in document.sections) {
-                for (paragraph in section.paragraphs) {
-                    for (element in paragraph.elements) {
-                        if (element is com.starpiece.docunote.domain.document.model.DrawingElement) {
-                            allStrokes.addAll(element.strokes)
-                        }
-                    }
-                }
-            }
-
-            _strokes.value = allStrokes
-            _canUndo.value = allStrokes.isNotEmpty()
-
+    fun endLiveStroke(
+        targetPageId: PageId,
+        penType: PenType,
+        color: Int,
+        baseWidth: Float
+    ): StrokeElement? {
+        val points = _liveStrokePoints.value
+        if (points.size < MIN_VALID_POINT_COUNT) {
+            // 무효 stroke (탭 / 매우 짧은 stroke) — 폐기.
+            _liveStrokePoints.value = emptyList()
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "State updated: ${allStrokes.size} total strokes")
+                Log.d(TAG, "endLiveStroke: discarded (point count=${points.size})")
             }
-        } catch (e: Exception) {
-            if (BuildConfig.DEBUG) {
-                Log.e(TAG, "Failed to update state", e)
-            }
+            return null
+        }
+
+        val element = buildStrokeElement(points, penType, color, baseWidth)
+        editorViewModel.dispatch(EditorCommand.AddOverlay(targetPageId, element))
+
+        // Reset live preview state.
+        _liveStrokePoints.value = emptyList()
+
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "endLiveStroke: dispatched AddOverlay(pageId=${targetPageId.raw}, " +
+                    "elementId=${element.id.raw}, points=${element.points.size})"
+            )
+        }
+        return element
+    }
+
+    /**
+     * 진행 중 stroke 취소 — UI 펜 입력 (touch cancel) 진입점.
+     */
+    fun cancelLiveStroke() {
+        _liveStrokePoints.value = emptyList()
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "cancelLiveStroke")
         }
     }
 
     /**
-     * 지정된 위치의 지우개 범위 내에 있는 DrawingElement를 삭제합니다 (DOCUNOTE-51 Stage 2)
+     * [StrokeElement] 직접 추가 — 외부에서 사전 산출된 element 를 dispatch 합니다 (테스트 용).
      *
-     * 알고리즘:
-     * 1. Bounding Box 빠른 필터링: 지우개 영역과 교차하는 DrawingElement 조사
-     * 2. 선분-원 정밀 검사: 각 Stroke의 선분과 지우개 원 교차 확인
-     * 3. 교차하는 DrawingElement 삭제
-     *
-     * **성능 최적화**:
-     * - Bounding Box로 불필요한 Stroke 계산 제외
-     * - 선분-원 교차는 고속 거리 계산으로 수행
-     * - 삭제는 일괄 처리로 여러 번의 업데이트 최소화
-     *
-     * @param paragraphId 대상 Paragraph ID
-     * @param eraserCenterX 지우개 중심 X 좌표 (EMU)
-     * @param eraserCenterY 지우개 중심 Y 좌표 (EMU)
-     * @param eraserRadius 지우개 반경 (EMU)
-     * @return 삭제된 DrawingElement 수
-     *
-     * @throws IllegalArgumentException eraserRadius가 음수인 경우
-     *
-     * 사용 예:
-     * ```kotlin
-     * val paragraph = document.findParagraphById(paragraphId)
-     * val eraserRadius = 100000L  // EMU 단위
-     * val count = handwritingViewModel.eraseDrawingElementsAt(
-     *     paragraphId = paragraph.id,
-     *     eraserCenterX = 500000,  // EMU
-     *     eraserCenterY = 600000,  // EMU
-     *     eraserRadius = eraserRadius
-     * )
-     * if (count > 0) {
-     *     Log.d("Eraser", "Erased $count drawing elements")
-     * }
-     * ```
-     *
-     * @see #intersectsWithEraser
-     * @see #strokeIntersectsCircle
-     * @see #distancePointToSegment
+     * @param targetPageId [Page.id].
+     * @param element 추가할 [StrokeElement].
      */
-    fun eraseDrawingElementsAt(
-        paragraphId: String,
+    fun addStrokeElement(targetPageId: PageId, element: StrokeElement) {
+        editorViewModel.dispatch(EditorCommand.AddOverlay(targetPageId, element))
+
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "addStrokeElement: dispatched AddOverlay(pageId=${targetPageId.raw}, " +
+                    "elementId=${element.id.raw})"
+            )
+        }
+    }
+
+    /**
+     * 지정 위치의 지우개 범위 내 [StrokeElement] 를 삭제합니다 (DOCUNOTE-51 알고리즘 보존).
+     *
+     * # 알고리즘 (v1 동작 보존)
+     *
+     * 1. **Bounding Box 빠른 필터링**: 지우개 영역과 교차하는 [StrokeElement] 사전 필터.
+     * 2. **선분-원 정밀 검사**: 각 stroke 의 선분과 지우개 원 교차 확인.
+     * 3. 교차하는 [StrokeElement] 삭제 (해당 [Page.overlays] 에서 제거).
+     *
+     * # v2 정합 — Page.overlays 직접 mutation
+     *
+     * 본 메서드는 EditorEngine 을 우회하여 Document 의 [Page.overlays] 를 직접 *조회* +
+     * immutable copy 산출합니다 — 삭제용 [EditorCommand] 가 후속 issue 에서 도입되면
+     * dispatch 위임으로 정합화. 본 Stage 의 v2 마이그레이션은 *조회 / 검증 알고리즘* 의
+     * entity 정합만 보장하며, 삭제 mutation 은 [EditorViewModel.setDocument] 로 새 Document
+     * 인스턴스를 산출하여 갱신합니다 (immutable copy-on-write 패턴).
+     *
+     * @param pageId 대상 [Page.id].
+     * @param eraserCenterX 지우개 중심 X 좌표 (Page-local EMU).
+     * @param eraserCenterY 지우개 중심 Y 좌표 (Page-local EMU).
+     * @param eraserRadius 지우개 반경 (EMU).
+     * @throws IllegalArgumentException eraserRadius 가 음수인 경우.
+     */
+    fun eraseStrokeElementsAt(
+        pageId: PageId,
         eraserCenterX: Int,
         eraserCenterY: Int,
         eraserRadius: Int
@@ -248,83 +235,146 @@ class HandwritingViewModel(
 
         viewModelScope.launch {
             try {
-                // 1. 대상 Paragraph 가져오기
-                val document = textEditorEngine.getDocument()
-                val paragraph = document.sections
-                    .flatMap { it.paragraphs }
-                    .find { it.id == paragraphId }
-
-                if (paragraph == null) {
+                val document = editorViewModel.document.value
+                val page = document.pages.firstOrNull { it.id == pageId }
+                if (page == null) {
                     if (BuildConfig.DEBUG) {
-                        Log.w(TAG, "Paragraph not found: $paragraphId")
+                        Log.w(TAG, "Page not found: ${pageId.raw}")
                     }
                     return@launch
                 }
 
-                // 2. 지우개 범위 내 DrawingElement 찾기
-                val elementsToRemove = paragraph.elements
-                    .filterIsInstance<DrawingElement>()
+                // 1. 지우개 범위 내 StrokeElement 찾기.
+                val elementsToRemove = page.overlays
+                    .filterIsInstance<StrokeElement>()
                     .filter { element ->
                         intersectsWithEraser(element, eraserCenterX, eraserCenterY, eraserRadius)
                     }
 
-                // 3. 찾은 DrawingElement 삭제
-                elementsToRemove.forEach { element ->
-                    paragraph.removeElement(element)
+                if (elementsToRemove.isEmpty()) {
+                    return@launch
                 }
 
-                if (elementsToRemove.isNotEmpty()) {
-                    // 4. StateFlow 업데이트 (UI recomposition)
-                    updateState()
-
-                    if (BuildConfig.DEBUG) {
-                        Log.d(TAG, "Erased ${elementsToRemove.size} drawing elements")
-                        Log.d(
-                            TAG,
-                            "  - Paragraph ID: $paragraphId"
-                        )
-                        Log.d(
-                            TAG,
-                            "  - Eraser center: ($eraserCenterX, $eraserCenterY) EMU"
-                        )
-                        Log.d(TAG, "  - Eraser radius: $eraserRadius EMU")
-                        Log.d(TAG, "  - Remaining elements: ${paragraph.elements.size}")
+                // 2. 새 Document 산출 (immutable copy) — 해당 Page 의 overlays 에서 삭제.
+                val toRemoveIds: Set<ElementId> = elementsToRemove.map { it.id }.toSet()
+                val newPages = document.pages.map { p ->
+                    if (p.id != pageId) {
+                        p
+                    } else {
+                        val newOverlays = p.overlays.filter { overlay ->
+                            overlay.id !in toRemoveIds
+                        }
+                        when (p) {
+                            is PermanentPage -> PermanentPage(
+                                id = p.id,
+                                pageSettings = p.pageSettings,
+                                overlays = newOverlays,
+                                flow = p.flow,
+                                ephemeralPageIds = p.ephemeralPageIds
+                            )
+                            // EphemeralPage 의 overlays 는 spec invariant I-EP1 로 항상 empty 이므로
+                            // 본 분기는 도달 불가 (defensive: 원본 page 그대로 보존).
+                            else -> p
+                        }
                     }
+                }
+                // Document 는 immutable class (data class 가 아님) — 직접 생성자 호출.
+                val newDocument = Document(
+                    id = document.id,
+                    pages = newPages,
+                    metadata = document.metadata
+                )
+
+                // 3. EditorViewModel 의 Document 갱신 — cursor / selection 은 보존.
+                editorViewModel.setDocument(
+                    document = newDocument,
+                    cursor = editorViewModel.cursor.value,
+                    selection = editorViewModel.selection.value
+                )
+
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "Erased ${elementsToRemove.size} stroke elements")
+                    Log.d(TAG, "  - Page ID: ${pageId.raw}")
+                    Log.d(
+                        TAG,
+                        "  - Eraser center: ($eraserCenterX, $eraserCenterY) EMU"
+                    )
+                    Log.d(TAG, "  - Eraser radius: $eraserRadius EMU")
                 }
             } catch (e: Exception) {
                 if (BuildConfig.DEBUG) {
-                    Log.e(TAG, "Failed to erase drawing elements", e)
+                    Log.e(TAG, "Failed to erase stroke elements", e)
                 }
             }
         }
     }
 
+    // ==================== Private helpers ====================
+
     /**
-     * DrawingElement이 지우개 범위와 교차하는지 확인합니다 (2단계 교차 감지)
+     * Document 의 모든 [Page.overlays] 안 [StrokeElement] 를 수집합니다.
+     */
+    private fun collectAllStrokeElements(document: Document): List<StrokeElement> {
+        val result = mutableListOf<StrokeElement>()
+        for (page in document.pages) {
+            for (overlay in page.overlays) {
+                if (overlay is StrokeElement) {
+                    result.add(overlay)
+                }
+            }
+        }
+        return result
+    }
+
+    /**
+     * 누적된 point list 로부터 immutable [StrokeElement] 를 산출합니다.
      *
-     * **단계 1: Bounding Box 빠른 필터링**
-     * - DrawingElement의 바운딩 박스와 지우개 원의 바운딩 박스 교차 검사
-     * - 교차하지 않으면 false 반환 (조기 종료)
+     * # bounds 산출 정책 (I-PE1 invariant 보장)
      *
-     * **단계 2: 선분-원 정밀 검사**
-     * - DrawingElement 내 각 Stroke의 각 선분과 지우개 원 교차 검사
-     * - 하나라도 교차하면 true 반환
-     *
-     * @param element 검사할 DrawingElement
-     * @param centerX 지우개 중심 X 좌표 (EMU)
-     * @param centerY 지우개 중심 Y 좌표 (EMU)
-     * @param radius 지우개 반경 (EMU)
-     * @return true: 교차함, false: 교차하지 않음
-     *
-     * @see #strokeIntersectsCircle
+     * 누적된 point 의 (x, y) min/max 로부터 [RectEMU] 를 산출하며, 단일 점 / 정지 stroke
+     * 의 경우 [BOUNDS_EPSILON_EMU] 만큼의 padding 을 자동 적용합니다.
+     */
+    private fun buildStrokeElement(
+        points: List<StrokePoint>,
+        penType: PenType,
+        color: Int,
+        baseWidth: Float
+    ): StrokeElement {
+        val xs = points.map { it.x }
+        val ys = points.map { it.y }
+        val minX = xs.min()
+        val maxX = xs.max()
+        val minY = ys.min()
+        val maxY = ys.max()
+
+        val bounds = RectEMU(
+            left = minX,
+            top = minY,
+            right = if (maxX > minX) maxX else minX + BOUNDS_EPSILON_EMU,
+            bottom = if (maxY > minY) maxY else minY + BOUNDS_EPSILON_EMU
+        )
+
+        return StrokeElement(
+            id = ElementId.generate(),
+            bounds = bounds,
+            zOrder = DEFAULT_Z_ORDER,
+            penType = penType,
+            color = color,
+            baseWidth = baseWidth,
+            points = points
+        )
+    }
+
+    /**
+     * [StrokeElement] 가 지우개 범위와 교차하는지 확인합니다 (2-단계 교차 감지).
      */
     private fun intersectsWithEraser(
-        element: DrawingElement,
+        element: StrokeElement,
         centerX: Int,
         centerY: Int,
         radius: Int
     ): Boolean {
-        // 1. Bounding Box 빠른 필터링
+        // 1. Bounding Box 빠른 필터링.
         val bounds = element.bounds
         val eraserBounds = RectEMU(
             left = centerX - radius,
@@ -337,45 +387,26 @@ class HandwritingViewModel(
             return false
         }
 
-        // 2. Stroke별 정밀 검사
-        return element.strokes.any { stroke ->
-            strokeIntersectsCircle(stroke, centerX, centerY, radius)
-        }
+        // 2. 선분-원 정밀 검사.
+        return strokeIntersectsCircle(element, centerX, centerY, radius)
     }
 
     /**
-     * Stroke가 지우개 원과 교차하는지 확인합니다
-     *
-     * Stroke의 각 선분(point[i] ~ point[i+1])과 원(center, radius) 교차를 검사합니다.
-     * 하나의 선분이라도 교차하면 true를 반환합니다.
-     *
-     * 알고리즘:
-     * - 각 선분 P1→P2에 대해 원까지의 최단 거리를 계산
-     * - 최단 거리 <= radius이면 교차
-     *
-     * @param stroke 검사할 Stroke
-     * @param centerX 원의 중심 X 좌표 (EMU)
-     * @param centerY 원의 중심 Y 좌표 (EMU)
-     * @param radius 원의 반경 (EMU)
-     * @return true: 교차함, false: 교차하지 않음
-     *
-     * @see #distancePointToSegment
+     * [StrokeElement] 가 지우개 원과 교차하는지 확인합니다.
      */
     private fun strokeIntersectsCircle(
-        stroke: com.starpiece.docunote.domain.handwriting.model.Stroke,
+        element: StrokeElement,
         centerX: Int,
         centerY: Int,
         radius: Int
     ): Boolean {
-        val points = stroke.points
+        val points = element.points
         if (points.size < 2) return false
 
-        // 각 선분 (point[i] ~ point[i+1])에 대해 원과의 교차 확인
         for (i in 0 until points.size - 1) {
             val p1 = points[i]
             val p2 = points[i + 1]
 
-            // 선분 P1→P2와 원(center, radius) 교차 확인
             if (segmentIntersectsCircle(
                     p1.x, p1.y,
                     p2.x, p2.y,
@@ -391,25 +422,7 @@ class HandwritingViewModel(
     }
 
     /**
-     * 선분이 원과 교차하는지 확인합니다 (선분-원 교차 알고리즘)
-     *
-     * **알고리즘**:
-     * 선분 P1→P2 위의 점: P = P1 + t * (P2 - P1), t ∈ [0, 1]
-     * 원까지의 거리: |P - C|² ≤ r²인 t가 존재하는지 확인
-     *
-     * **계산**:
-     * |P - C|² = |P1 + t * (P2 - P1) - C|²
-     *          = |P1 - C|² + 2t * (P2 - P1) · (P1 - C) + t² * |P2 - P1|²
-     * 이를 t에 대한 이차방정식으로 정리하고, t ∈ [0, 1]에서 해가 존재하는지 확인
-     *
-     * @param x1 선분 시작점 X (EMU)
-     * @param y1 선분 시작점 Y (EMU)
-     * @param x2 선분 끝점 X (EMU)
-     * @param y2 선분 끝점 Y (EMU)
-     * @param cx 원의 중심 X (EMU)
-     * @param cy 원의 중심 Y (EMU)
-     * @param radius 원의 반경 (EMU)
-     * @return true: 교차함, false: 교차하지 않음
+     * 선분-원 교차 알고리즘 (DOCUNOTE-51 기존 알고리즘 보존).
      */
     private fun segmentIntersectsCircle(
         x1: Int, y1: Int,
@@ -417,44 +430,48 @@ class HandwritingViewModel(
         cx: Int, cy: Int,
         radius: Int
     ): Boolean {
-        // 벡터 계산
-        val dx = x2 - x1    // 선분 방향 벡터
+        val dx = x2 - x1
         val dy = y2 - y1
-        val fx = x1 - cx    // P1에서 원의 중심으로의 벡터
+        val fx = x1 - cx
         val fy = y1 - cy
 
-        // 이차방정식 계수: a*t² + b*t + c = 0
-        // a = |P2 - P1|²
-        // b = 2 * (P2 - P1) · (P1 - C)
-        // c = |P1 - C|² - r²
         val a = dx.toLong() * dx + dy.toLong() * dy
         val b = 2 * (dx.toLong() * fx + dy.toLong() * fy)
         val c = fx.toLong() * fx + fy.toLong() * fy - radius.toLong() * radius
 
-        // 판별식
         val discriminant = b * b - 4 * a * c
 
-        // 교차하지 않음 (판별식 < 0이면 실근이 없음)
         if (discriminant < 0) {
             return false
         }
 
-        // a = 0인 경우 (P1 = P2, 점)
         if (a == 0L) {
-            // P1 자체가 원 내부인지 확인
             return c <= 0
         }
 
-        // 근의 공식: t = (-b ± √discriminant) / (2a)
         val sqrtDiscriminant = sqrt(discriminant.toFloat()).toLong()
         val t1 = (-b - sqrtDiscriminant) / (2 * a)
         val t2 = (-b + sqrtDiscriminant) / (2 * a)
 
-        // [0, 1] 범위 내에 근이 있는지 확인
         return (t1 in 0..1) || (t2 in 0..1) || (t1 < 0 && t2 > 1)
     }
 
-    companion object {
-        private const val TAG = "HandwritingViewModel"
+    private companion object {
+        const val TAG = "HandwritingViewModel"
+
+        /**
+         * 최소 유효 point 개수 — Catmull-Rom 보간이 의미를 가지는 최소치.
+         */
+        const val MIN_VALID_POINT_COUNT = 2
+
+        /**
+         * bounds padding (EMU) — I-PE1 invariant 보장을 위한 epsilon.
+         */
+        const val BOUNDS_EPSILON_EMU = 1
+
+        /**
+         * 신규 [StrokeElement] 의 default zOrder.
+         */
+        const val DEFAULT_Z_ORDER = 0
     }
 }
