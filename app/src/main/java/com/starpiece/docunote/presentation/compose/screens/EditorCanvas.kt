@@ -25,8 +25,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
+import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
@@ -36,9 +38,10 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
 /**
  * Editor 의 Compose Canvas — [RenderingPipeline] 단일 entry 결선 + [ViewportManager] 가시
  * 영역 산출 + multi-touch only zoom/pan gesture 흡수 (1-finger 는 verticalScroll 위임) +
- * Box(viewport) / Canvas(content) 분리 (DOCUNOTE-158 Iteration 4 Stage 1 — D_ITER4-1 = B).
+ * Box(viewport) / Canvas(content) 분리 + [InputMode] 별 Layer 분기 (DOCUNOTE-158 Iteration 4
+ * Stage 2 — D_ITER4-3 = A + D_ITER4-5 = A + UDQ_ITER4-1 = A).
  *
- * # 책임 (DOCUNOTE-158 Iteration 4 Stage 1 — D_ITER4-1 = B 갱신)
+ * # 책임 (DOCUNOTE-158 Iteration 4 Stage 2 — D_ITER4-3 = A + D_ITER4-5 = A 갱신)
  *
  * Editor 화면의 메인 렌더링 영역으로서, 다음을 책임진다:
  *
@@ -54,18 +57,24 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  *    D_ITER3-2 = A + UDQ_ITER3-1 = A 보존. Document 의 모든 page height 를 누적하여 안 Canvas
  *    의 `.height(...)` 에 명시. 본 산출은 ViewportManager 의 단일 진입점 (DRY / SSoT 정합 — 동일
  *    누적이 `getPageViewports` 본문 안에서도 수행됨).
- * 4. **multi-touch only gesture 흡수** ([awaitEachGesture]) — **D_ITER4-1 = B 갱신**.
+ * 4. **multi-touch only gesture 흡수** ([awaitEachGesture]) — **D_ITER4-1 = B 보존**.
  *    `detectTransformGestures` 가 모든 PointerInputChange 를 consume → `Modifier.verticalScroll`
  *    의 1-finger drag detection 차단되는 회귀 (Investigation §2.3 G-A) 를 해결. 본 path 는
  *    `awaitEachGesture` 안 `awaitPointerEvent(PointerEventPass.Main)` 으로 직접 추적 —
  *    1-finger 는 consume 0 (verticalScroll 자연 위임), 2-finger 진입 시점부터 pinch zoom +
  *    pan 흡수 (consume yes). 매 step 직후 [ViewportManager.constrainTransform] 로 invariant
- *    (V2-6 = A scale clamp / V2-7 = A pan boundary clamp) 를 보장한다.
+ *    (V2-6 = A scale clamp / V2-7 = A pan boundary clamp) 를 보장한다. 본 gesture path 는
+ *    [InputMode] 무관 — 모든 mode 에서 1-finger scroll / 2-finger transform 동작 (Stage 2 정합).
  * 5. **scroll state** ([rememberScrollState]) — UDQ_ITER2-2 = A 보존. scroll state 를
  *    EditorCanvas 내부에 보존한다 ([Modifier.verticalScroll] — Box modifier 안). 본 v0.x 에서
  *    scroll state 가 viewport content space top Y 의 SSoT 다.
+ * 6. **InputMode 별 Layer 분기** ([InputMode]) — **D_ITER4-3 = A + D_ITER4-5 = A 신설** (Stage 2).
+ *    Box 의 Canvas 자식 다음에 `when (inputMode)` 분기 path 를 노출한다. 각 mode 에 해당하는
+ *    Layer Composable 의 instantiation 영역은 Stage 3 (HandwritingInput → InkInputLayer) /
+ *    Iteration 6 (ShapeDrawing → ShapeLayer) 으로 위임된다 — 본 Stage 2 영역은 분기 placeholder
+ *    + 후속 Stage / Iteration 안내 주석만 노출.
  *
- * # Iteration 1 단순 path → Iteration 2 결선 → Iteration 3 회복 → Iteration 4 gesture 정합
+ * # Iteration 1 단순 path → Iteration 2 결선 → Iteration 3 회복 → Iteration 4 gesture 정합 → Stage 2 InputMode 분기
  *
  * Iteration 1 의 단순 path (`document.pages.map { PageViewport(it, null, 0f) }`) 는 Iteration
  * 2 Stage 2 에서 [ViewportManager.getPageViewports] 호출로 격상되었다 (page-level culling +
@@ -73,6 +82,8 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  * (multi-page vertical advance translate 부재) 회귀가 복구되었다. Iteration 4 Stage 1 에서
  * G-A 회귀 (`detectTransformGestures` 가 1-finger drag 을 consume 하여 `Modifier.verticalScroll`
  * 의 페이지 스크롤이 차단됨) 가 복구되었다 — `awaitEachGesture` 안 multi-touch only path.
+ * Iteration 4 Stage 2 에서 [InputMode] 별 Layer Composable 분기 path 가 노출되었다 —
+ * D_ITER4-3 = A 결선 + D_ITER4-5 = A 시그니처 격상 (inputMode + handwritingViewModel).
  *
  * v1 호환의 [ViewportManager.getVisibleParagraphs] 는 sibling 으로 보존된다 (V2-4 = A —
  * 폐기 0). 두 path 는 책임 분리 (Page 단위 vs Paragraph 단위) 로 공존한다.
@@ -114,11 +125,40 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  * | AC4 | 1-finger tap (down + up) | consume 0 (Layer pointer event 자연 dispatch) |
  * | AC5 | scroll 도중 2-finger 진입 | 즉시 transform 흡수로 전환 (pressedCount ≥ 2 분기) |
  *
+ * # InputMode 별 Layer 분기 (D_ITER4-3 = A + D_ITER4-5 = A — Stage 2 신설)
+ *
+ * Box 의 Canvas 자식 다음에 `when (inputMode)` 분기를 둔다 (Z-order — Canvas 위에 overlay):
+ *
+ * | InputMode | Stage 2 처리 | Stage 3+ 영역 |
+ * |-----------|-------------|--------------|
+ * | [InputMode.TextInput] | placeholder (character key 는 EditorScreen.onPreviewKeyEvent 처리 — Stage 4) | tap → cursor 이동 (Iteration 5+ HitTest) |
+ * | [InputMode.HandwritingInput] | placeholder (Stage 3 의 InkInputLayer 자리 — handwritingViewModel 이 Stage 3 본문에서 활용됨) | InkInputLayer 본문 (Stage 3) |
+ * | [InputMode.ShapeDrawing] | 후속 Iteration 6 영역 (ShapeLayer 결선 placeholder) | ShapeLayer 본문 (Iteration 6) |
+ *
+ * # Stage 2 영역 — handwritingViewModel 시그니처 격상 (UDQ_ITER4-1 = A — 직접 3 인자 / R1 정합)
+ *
+ * Stage 2 는 [handwritingViewModel] 인자만 시그니처에 노출 (R1 — Stage 2 영역에서는
+ * instantiation 본문 작성 금지). nullable + default null 로 Stage 3 가 DI 등록 + 실 instance 주입
+ * 전까지 호출자 ([com.starpiece.docunote.presentation.compose.editor.EditorScreen]) 가 명시
+ * 인자 전달 없이 Stage 2 빌드를 통과 가능하게 한다. Stage 3 에서:
+ *
+ * 1. `ViewModelModule.kt` 에 `viewModel { (editorViewModel: EditorViewModel) ->
+ *    HandwritingViewModel(editorViewModel) }` 등록 (Planning §3.4.2.2)
+ * 2. EditorScreen 안 `koinViewModel<HandwritingViewModel>(parameters = { parametersOf(editorViewModel) })`
+ *    호출 + EditorCanvas(handwritingViewModel = ...) 인자 전달 (Planning §3.4.2.3)
+ * 3. `HandwritingInput` branch 안 InkInputLayer Composable 본문 추가 (Planning §3.4.2.1)
+ *
+ * editorViewModel 은 Stage 3 영역에서 InkInputLayer 의 cursor StateFlow 구독 + AddOverlay
+ * dispatch 결선 시 별도 인자로 격상 예정 (Planning §3.3.2 — 최종 직접 3 인자 정합).
+ *
  * # 도메인 명명 — `EditorCanvas`
  *
  * 약식 식별자 (`EC`, `Canvas`) 사용 금지. Renderer spec v0.3 의 도메인 명명 강제.
  *
  * @param document 렌더링 대상 [Document] (EditorViewModel.document StateFlow 로부터 collect 된 값).
+ * @param inputMode 현재 [InputMode] (EditorScreen 의 hoist state — Stage 1 산출 보존).
+ *   본 Stage 2 영역에서 `when (inputMode)` 분기 path 를 노출하나 각 branch 의 Layer Composable
+ *   본문은 Stage 3 (HandwritingInput) / Iteration 6 (ShapeDrawing) 영역으로 위임된다.
  * @param renderingPipeline 매체 무관 단일 진입점 ([com.starpiece.docunote.di.EditorDependencies]
  *   가 캡슐화한 [RenderingPipeline] 인스턴스).
  * @param viewportManager 가시 영역 산출 + transform clamp + cumulative content height 산출 책임
@@ -126,6 +166,11 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  *   ([ViewportManager.getPageViewports] / [ViewportManager.constrainTransform] /
  *   [ViewportManager.computeCumulativeContentHeightPx]) 를 사용하여 Compose unidirectional
  *   data flow 와 정합한다.
+ * @param handwritingViewModel 손글씨 입력 + live preview SSoT (Stage 3 영역 본문 활용 —
+ *   InkInputLayer.startLiveStroke / continueLiveStroke / endLiveStroke). Stage 2 영역에서는
+ *   시그니처만 노출되며, default `null` 정합으로 호출자가 명시 인자 전달 없이 Stage 2 빌드
+ *   통과 가능. Stage 3 에서 nullable 정책이 재검토되어 non-nullable 로 격상될 예정 (Planning
+ *   §3.4.2.3). R1 정합 — Stage 2 영역에서 [HandwritingViewModel] 의 instantiation 본문 작성 금지.
  * @param modifier Compose [Modifier] (호출자가 [androidx.compose.foundation.layout.RowScope.weight]
  *   / [androidx.compose.foundation.layout.fillMaxHeight] 등으로 layout 결정).
  *
@@ -135,12 +180,16 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  * @see ViewportManager.constrainTransform
  * @see PageViewport
  * @see TransformState
+ * @see InputMode
+ * @see HandwritingViewModel
  */
 @Composable
 fun EditorCanvas(
     document: Document,
+    inputMode: InputMode,
     renderingPipeline: RenderingPipeline,
     viewportManager: ViewportManager,
+    handwritingViewModel: HandwritingViewModel? = null,
     modifier: Modifier = Modifier
 ) {
     // DPI SSoT — Editor 매체는 Compose LocalDensity 기반 (UDQ-3 = B + UDQ_ITER3-1 = A 정합).
@@ -254,6 +303,31 @@ fun EditorCanvas(
                     viewportPages = viewportPages,
                     mediaContext = mediaContext
                 )
+            }
+        }
+
+        // D_ITER4-3 = A + D_ITER4-5 = A — InputMode 별 Layer Composable 분기 (Stage 2 신설).
+        //   Box 의 Canvas 자식 다음에 위치 — Z-order 상 Canvas 위에 overlay 된다.
+        //   각 branch 의 Layer Composable 본문은 Stage 3 (HandwritingInput → InkInputLayer) /
+        //   Iteration 6 (ShapeDrawing → ShapeLayer) 영역으로 위임 — 본 Stage 2 영역은 분기
+        //   placeholder + 후속 Stage / Iteration 안내 주석만 노출. handwritingViewModel 의
+        //   instantiation 본문 작성은 R1 정합 — Stage 3 영역 (DI 등록 + koinViewModel 주입 후 진입).
+        when (inputMode) {
+            is InputMode.TextInput -> {
+                // Stage 2 영역 placeholder — 본 mode 의 character key 입력은 EditorScreen 의
+                // onPreviewKeyEvent 에서 처리됨 (Stage 4 영역의 영문/숫자 character key 보강 예정).
+                // tap → cursor 이동은 Iteration 5+ 의 HitTest 결선 영역.
+            }
+            is InputMode.HandwritingInput -> {
+                // Stage 3 영역 — InkInputLayer (신규) 자리.
+                //   Planning §3.4.2.1 의 InkInputLayer Composable 이 본 branch 안에서 호출되어
+                //   handwritingViewModel.startLiveStroke / continueLiveStroke / endLiveStroke
+                //   를 dispatch 한다 (D_ITER4-4 = C + D_ITER4-6 = B). Stage 2 영역에서는
+                //   handwritingViewModel 시그니처만 노출 (R1 — instantiation 본문 작성 금지).
+            }
+            is InputMode.ShapeDrawing -> {
+                // Iteration 6 영역 — ShapeLayer + ShapeViewModel 결선 자리.
+                //   현재 Iteration 4 범위 외 (D_ITER4-3 = A 정합 — InputMode 분기 placeholder 만 유지).
             }
         }
     }

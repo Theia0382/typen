@@ -271,11 +271,21 @@ fun EditorScreen(
                 }
             )
 
-            // 중앙: EditorCanvas — Iteration 3 Stage 1 (PageViewport + ViewportManager 결선).
+            // 중앙: EditorCanvas — Iteration 3 Stage 1 (PageViewport + ViewportManager 결선) +
+            //   Iteration 4 Stage 2 (D_ITER4-3 = A + D_ITER4-5 = A — inputMode + handwritingViewModel
+            //   시그니처 격상). UDQ_ITER4-1 = A 정합 — 직접 인자 전달 (EditorDependencies 미통합).
+            //
+            //   Stage 2 영역: inputMode 인자만 활성 결선 (Iteration 1 Stage 1 산출 hoist 활용).
+            //                 handwritingViewModel 은 default null — Stage 3 에서 DI 등록 +
+            //                 `koinViewModel<HandwritingViewModel>(parameters = { parametersOf(editorViewModel) })`
+            //                 결선 후 본 호출 site 에서 명시 인자 전달로 격상 예정 (Planning §3.4.2.3).
             EditorCanvas(
                 document = document,
+                inputMode = inputMode,
                 renderingPipeline = editorDependencies.renderingPipeline,
                 viewportManager = editorDependencies.viewportManager,
+                // handwritingViewModel = null (default) — Stage 3 영역에서 명시 결선 (R1 정합 —
+                //   Stage 2 영역에서는 HandwritingViewModel 의 instantiation 본문 작성 금지).
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
