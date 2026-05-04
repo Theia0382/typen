@@ -104,6 +104,10 @@ fun ToolbarPanel(
     // DOCUNOTE-117: LayoutTab 파라미터 추가
     currentPageSettings: PageSettings = PageSettings(),
     onPageSettingsChanged: (PageSettings) -> Unit = {},
+    // DOCUNOTE-158 Iteration 6 Stage 4: DrawTab Section 0 Switch — fingerAsPenEnabled cascading
+    //   (D_ITER6-3 = A + D_ITER6-8 = A + UDQ_ITER6-7 = A 정합).
+    fingerAsPenEnabled: Boolean = false,
+    onFingerAsPenEnabledChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // Stage 5: Recomposition 추적
@@ -166,8 +170,10 @@ fun ToolbarPanel(
             1 -> DrawTab(
                 currentInputMode = currentInputMode,
                 currentPenConfig = currentPenConfig,
+                fingerAsPenEnabled = fingerAsPenEnabled,
                 onInputModeChanged = onInputModeChanged,
                 onPenConfigChanged = onPenConfigChanged,
+                onFingerAsPenEnabledChanged = onFingerAsPenEnabledChanged,
                 modifier = Modifier.fillMaxWidth()
             )
             2 -> InsertTab(

@@ -231,6 +231,12 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  *   (TextFieldValue("")) 을 수행한다. default `{}` — 호출자가 인자 생략 시 IME 활성화 0
  *   (defensive guard). EditorCanvas 는 본 callback 을 [TapToMoveCursorLayer.onTapDispatched]
  *   인자로 그대로 cascading.
+ * @param fingerAsPenEnabled DrawTab Section 0 Switch 의 toggle state (DOCUNOTE-158 Iteration
+ *   6 Stage 4 — D_ITER6-3 = A + D_ITER6-8 = A + UDQ_ITER6-7 = A 정합). 본 EditorCanvas 는
+ *   본 인자를 [InkInputLayer.fingerAsPenEnabled] 로 cascading. default `false` — 호출자
+ *   (Preview / 테스트) 가 인자 생략 시 Touch 입력은 본 Layer 에서 skip (TapToMoveCursorLayer
+ *   위임). [com.starpiece.docunote.presentation.compose.editor.EditorScreen] 의
+ *   rememberSaveable state 가 SSoT.
  * @param modifier Compose [Modifier] (호출자가 [androidx.compose.foundation.layout.RowScope.weight]
  *   / [androidx.compose.foundation.layout.fillMaxHeight] 등으로 layout 결정).
  *
@@ -256,6 +262,7 @@ fun EditorCanvas(
     editorViewModel: EditorViewModel? = null,
     layoutEngine: LayoutEngine? = null,
     onTapDispatched: () -> Unit = {},
+    fingerAsPenEnabled: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     // DPI SSoT — Editor 매체는 Compose LocalDensity 기반 (UDQ-3 = B + UDQ_ITER3-1 = A 정합).
@@ -401,12 +408,65 @@ fun EditorCanvas(
             }
         }
 
+        // ============================================================================
+        // DOCUNOTE-158 Iteration 6 Stage 4 — InkInputLayer always-on mount (D_ITER6-3 = A +
+        //   D_ITER6-8 = A + UDQ_ITER6-7 = A + UDQ_ITER6-8 = A 정합).
+        //
+        // ## 위치 변경
+        // 기존 (Iteration 4 Stage 3 ~ Iteration 5 Stage 5) — `when (inputMode)` 분기 안
+        // `is InputMode.HandwritingInput` branch 에서 InputMode-기반 진입 분기.
+        // 신규 (Iteration 6 Stage 4) — Box sibling 으로 always-on mount + 본 Layer 의
+        // awaitEachGesture body 안 [PointerType] + [fingerAsPenEnabled] 결합 routing.
+        //
+        // ## Product Semantics (Reworked Investigation 정합)
+        // | 입력 | InputMode | fingerAsPenEnabled | 처리 |
+        // |------|:---------:|:------------------:|------|
+        // | Stylus / Eraser | 무관 | 무관 | InkInputLayer 항상 처리 |
+        // | Touch + Switch ON | 무관 | true | InkInputLayer 처리 (Finger as Pen) |
+        // | Touch + Switch OFF + TextInput | TextInput | false | InkInputLayer skip → TapToMoveCursorLayer |
+        //
+        // ## defensive guard 정합
+        // 기존 InputMode.HandwritingInput branch 의 `if (handwritingViewModel != null && cursor
+        // != null && editorViewModel != null)` defensive guard 는 본 always-on mount 영역에서도
+        // 동일 적용. Preview / 테스트 호출자가 default null 인자로 호출하는 경우 InkInputLayer
+        // 진입 0 (자연 차단) — Stage 1/2/3 + Iteration 1~5 산출 보존 정합.
+        //
+        // ## InkPreviewLayer 위치 보존 (UDQ_ITER6-8 = A 영역 외)
+        // [com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer] 는 본
+        // Stage 4 영역의 명시 이동 대상이 아님 — 기존 `is InputMode.HandwritingInput` branch
+        // 안 위치 보존 (Iteration 5 산출 보존 정합). HandwritingInput 모드 외에서의 stylus
+        // stroke 시각 preview 는 v0.x 의 known limitation (Verification cycle 영역).
+        // ============================================================================
+        if (handwritingViewModel != null && cursor != null && editorViewModel != null) {
+            // DOCUNOTE-158 Iteration 5 Stage 6 Hotfix — Layer height 정합 정합 보존
+            //   (verticalScroll Infinity 회피).
+            val layerHeightModifier = Modifier
+                .fillMaxWidth()
+                .height(with(density) { cumulativeContentHeightPx.toDp() })
+
+            InkInputLayer(
+                document = document,
+                cursor = cursor,
+                handwritingViewModel = handwritingViewModel,
+                editorViewModel = editorViewModel,
+                viewportManager = viewportManager,
+                dpi = dpi,
+                fingerAsPenEnabled = fingerAsPenEnabled,
+                modifier = layerHeightModifier
+            )
+        }
+
         // D_ITER4-3 = A + D_ITER4-5 = A — InputMode 별 Layer Composable 분기 (Stage 2 신설).
         //   Box 의 Canvas 자식 다음에 위치 — Z-order 상 Canvas 위에 overlay 된다.
         //   각 branch 의 Layer Composable 본문은 Stage 3 (HandwritingInput → InkInputLayer) /
         //   Iteration 6 (ShapeDrawing → ShapeLayer) 영역으로 위임 — 본 Stage 2 영역은 분기
         //   placeholder + 후속 Stage / Iteration 안내 주석만 노출. handwritingViewModel 의
         //   instantiation 본문 작성은 R1 정합 — Stage 3 영역 (DI 등록 + koinViewModel 주입 후 진입).
+        //
+        // # DOCUNOTE-158 Iteration 6 Stage 4 — InkInputLayer 폐기 (always-on 으로 이동, UDQ_ITER6-8 = A)
+        //   `is InputMode.HandwritingInput` branch 안 InkInputLayer 호출은 본 Stage 4 영역에서
+        //   `when` 분기 외부 always-on sibling 위치로 이동되었다. branch 안에는 InkPreviewLayer
+        //   만 보존 (Iteration 5 산출 보존 정합).
         when (inputMode) {
             is InputMode.TextInput -> {
                 // DOCUNOTE-158 Iteration 5 Stage 3 — tap → cursor placement chain 본문 결선
@@ -474,40 +534,23 @@ fun EditorCanvas(
                 // Iteration 6 영역.
             }
             is InputMode.HandwritingInput -> {
-                // DOCUNOTE-158 Iteration 4 Stage 3 — InkInputLayer 본문 결선 (D_ITER4-4 = C +
-                //   D_ITER4-6 = B + UDQ_ITER4-2 = A + UDQ_ITER4-3 = A + UDQ_ITER4-4 = B +
-                //   UDQ_ITER4-6 = A). 호출 site 의 명시 인자 (handwritingViewModel / cursor /
-                //   editorViewModel) 가 모두 non-null 인 경우에만 InkInputLayer 진입 — 본
-                //   defensive guard 는 EditorScreen 외 호출자 (e.g., Preview / 테스트) 가
-                //   default null 인자로 EditorCanvas 를 호출하는 경우의 안전성 정합.
+                // DOCUNOTE-158 Iteration 6 Stage 4 — InkInputLayer 호출 폐기 (always-on 으로 이동,
+                //   UDQ_ITER6-8 = A). 본 branch 에는 InkPreviewLayer 만 보존 (Iteration 5 Stage 5
+                //   D_ITER5-3 = A + UDQ_ITER5-6 = A SRP 분리 산출 보존).
                 //
                 // DOCUNOTE-158 Iteration 5 Stage 5 — InkPreviewLayer 신규 결선 (D_ITER5-3 = A +
-                //   UDQ_ITER5-6 = A SRP 분리). InkInputLayer 와 sibling 으로 placement 되어
-                //   HandwritingViewModel.liveStrokePoints StateFlow 를 collect → drawLine 시각화.
-                //   Z-order — InkPreviewLayer 가 InkInputLayer 다음 (위 overlay) — preview 는
-                //   pointer event 추적의 결과를 매 frame 시각화하므로 사용자 시각 정합 보장.
-                //   (InkInputLayer 의 awaitEachGesture 는 pointer event 만 추적, 시각 0 → 둘의
-                //   Z-order 는 pointer event consume 무관, KISS 정합.)
-                if (handwritingViewModel != null && cursor != null && editorViewModel != null) {
+                //   UDQ_ITER5-6 = A SRP 분리). HandwritingViewModel.liveStrokePoints StateFlow 를
+                //   collect → drawLine 시각화. InkInputLayer 의 always-on mount (when 분기 외부)
+                //   와 sibling — Z-order 는 분리 placement 이므로 pointer event consume 무관
+                //   (InkPreviewLayer 는 시각화 전담, 본 Layer 의 awaitEachGesture pointer 추적과
+                //   직접 race 0).
+                if (handwritingViewModel != null && cursor != null) {
                     // DOCUNOTE-158 Iteration 5 Stage 6 Hotfix — Layer height 정합
                     //   (verticalScroll Infinity 회피). TextInput branch 의 동일 정합 patter 참조.
-                    //   InkInputLayer 의 `layout(constraints.maxWidth, constraints.maxHeight)` 가
-                    //   verticalScroll 의 Infinity Constraints 를 그대로 통과 → Compose 24-bit 한계
-                    //   초과 크래시 (Activity 시작 후 mode 전환 시 재현). 본 Hotfix 는 호출 site 의
-                    //   modifier 에 명시 height 만 전달 (Layer 본문 변경 0).
                     val layerHeightModifier = Modifier
                         .fillMaxWidth()
                         .height(with(density) { cumulativeContentHeightPx.toDp() })
 
-                    InkInputLayer(
-                        document = document,
-                        cursor = cursor,
-                        handwritingViewModel = handwritingViewModel,
-                        editorViewModel = editorViewModel,
-                        viewportManager = viewportManager,
-                        dpi = dpi,
-                        modifier = layerHeightModifier
-                    )
                     InkPreviewLayer(
                         handwritingViewModel = handwritingViewModel,
                         pageViewports = viewportPages,

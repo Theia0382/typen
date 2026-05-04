@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -27,9 +28,42 @@ private const val TAG = "InkInputLayer"
 /**
  * 손글씨 입력 Layer Composable (DOCUNOTE-158 Iteration 4 Stage 3 — D_ITER4-4 = C +
  * D_ITER4-6 = B + UDQ_ITER4-2 = A + UDQ_ITER4-3 = A + UDQ_ITER4-4 = B + UDQ_ITER4-6 = A;
- * Iteration 5 Stage 5 — D_ITER5-3 = A silent failure 로깅 보강).
+ * Iteration 5 Stage 5 — D_ITER5-3 = A silent failure 로깅 보강;
+ * Iteration 6 Stage 4 — D_ITER6-3 = A + D_ITER6-9 = A always-on mount + PointerType +
+ * fingerAsPenEnabled 결합 routing).
  *
- * # 책임 (Iteration 4 Stage 3 — 손글씨 결선; Iteration 5 Stage 5 — silent failure 로깅 보강)
+ * # DOCUNOTE-158 Iteration 6 Stage 4 — always-on mount + PointerType + fingerAsPenEnabled
+ *   결합 routing (D_ITER6-3 = A + D_ITER6-9 = A + UDQ_ITER6-7 = A + UDQ_ITER6-8 = A)
+ *
+ * 본 Stage 4 영역에서 본 Layer 의 mount 위치가 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
+ * 의 `when (inputMode)` 분기 안 `is InputMode.HandwritingInput` branch → **Box sibling
+ * always-on (when 분기 외부)** 으로 이동하였다 (UDQ_ITER6-8 = A 정합). 기존의 InputMode 기반
+ * 진입 분기는 폐기되고, 본 Layer 의 awaitEachGesture body 안에서 [PointerType] +
+ * [fingerAsPenEnabled] 결합으로 routing 결정한다 (D_ITER6-9 = A 정합).
+ *
+ * ## Product Semantics (Reworked Investigation 정합)
+ *
+ * | 입력 | InputMode | fingerAsPenEnabled | 처리 |
+ * |------|:---------:|:------------------:|------|
+ * | [PointerType.Stylus] / [PointerType.Eraser] | 무관 | 무관 | **항상 본 Layer 처리** |
+ * | [PointerType.Touch] + Switch ON | 무관 | true | 본 Layer 처리 (Finger as Pen fallback) |
+ * | [PointerType.Touch] + Switch OFF + InputMode.TextInput | TextInput | false | **skip** (consume 0 → 부모 path 위임) |
+ *
+ * skip 동작은 awaitFirstDown 의 consume 미수행 + return@awaitEachGesture 로 구현된다.
+ * 부모 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 multi-touch only
+ * `awaitEachGesture` path (Iteration 4 Stage 1 산출) + sibling [com.starpiece.docunote.presentation.compose.screens.layers.TapToMoveCursorLayer]
+ * (Iteration 5 Stage 3 산출) 가 자연 dispatch 받는다.
+ *
+ * ## pointerInput key — fingerAsPenEnabled
+ *
+ * `pointerInput(fingerAsPenEnabled)` key 를 명시 — Switch toggle 시 awaitEachGesture 가 cancel
+ * + 재진입한다. 진행 중 stroke 가 있는 경우 [HandwritingViewModel.cancelLiveStroke] 가 호출되지
+ * 않으나, `pointerInput` 의 key 변경은 coroutine cancel 만 수행 (HandwritingViewModel 의
+ * liveStrokePoints state 는 다음 Switch toggle 또는 다음 stroke 의 startLiveStroke 시점에 자연
+ * reset). KISS 정합 — Switch toggle 빈도 낮음 + 진행 중 stroke 의 cancel 처리는 v0.x scope 외.
+ *
+ * # 책임 (Iteration 4 Stage 3 — 손글씨 결선; Iteration 5 Stage 5 — silent failure 로깅 보강;
+ *   Iteration 6 Stage 4 — always-on + PointerType routing)
  *
  * [InputMode][com.starpiece.docunote.presentation.input.InputMode.HandwritingInput] 활성 시
  * [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 Box 안 (Canvas 와
@@ -126,6 +160,14 @@ private const val TAG = "InkInputLayer"
  * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `LocalDensity.current.density
  *   * 160f`). EditorCanvas 가 caller 로서 동일 dpi 를 cascading 한다 (RenderMediaContext.dpi 와
  *   SSoT 정합).
+ * @param fingerAsPenEnabled DrawTab Section 0 Switch 의 toggle state (DOCUNOTE-158 Iteration
+ *   6 Stage 4 — D_ITER6-3 = A + D_ITER6-9 = A + UDQ_ITER6-7 = A 정합). [PointerType.Touch] 입력
+ *   처리 여부를 결정한다 — `true` 시 Touch 도 본 Layer 에서 stroke 시작 (Finger as Pen fallback),
+ *   `false` 시 Touch 는 skip (consume 0 → 부모 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
+ *   awaitEachGesture path / sibling [com.starpiece.docunote.presentation.compose.screens.layers.TapToMoveCursorLayer]
+ *   에 위임). [PointerType.Stylus] / [PointerType.Eraser] 는 본 인자 무관 항상 처리.
+ *   [com.starpiece.docunote.presentation.compose.editor.EditorScreen] 의 rememberSaveable state
+ *   가 SSoT — DrawTab 의 Section 0 Switch 가 toggle 시 본 인자가 갱신된다.
  * @param modifier Compose [Modifier] (호출자 EditorCanvas 가 [Modifier.fillMaxSize] 등으로 layout
  *   결정).
  *
@@ -143,6 +185,7 @@ fun InkInputLayer(
     editorViewModel: EditorViewModel,
     viewportManager: ViewportManager,
     dpi: Float,
+    fingerAsPenEnabled: Boolean,
     modifier: Modifier = Modifier
 ) {
     // editorViewModel 시그니처 보존 — Stage 4+ 의 cursor StateFlow 직접 구독 / 추가 dispatch
@@ -158,15 +201,61 @@ fun InkInputLayer(
 
     // 본 Layer 는 placement 만 담당 (size = fillMaxSize from caller). 자체 paint 는 0 —
     // live preview rendering 은 후속 Stage / Iteration 영역에서 별도 Layer 로 결선.
+    //
+    // DOCUNOTE-158 Iteration 6 Stage 4 — pointerInput key = fingerAsPenEnabled (D_ITER6-9 = A).
+    //   Switch toggle 시 awaitEachGesture coroutine 이 cancel + 재진입한다 — 새 Switch 상태가
+    //   본 awaitEachGesture body 안 PointerType branching 분기에 즉시 반영. KISS 정합 —
+    //   진행 중 stroke 의 cancel 처리는 v0.x scope 외 (Switch toggle 빈도 낮음, R3 정합).
     Layout(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(Unit) {
+            .pointerInput(fingerAsPenEnabled) {
                 // R4 정합 — 1-finger consume / 2-finger 미consume (부모 EditorCanvas 의
                 // multi-touch only path 위임).
                 awaitEachGesture {
                     // 1) 첫 down — 1-finger pointer 만 처리.
                     val firstDown = awaitFirstDown(requireUnconsumed = false)
+
+                    // ============================================================================
+                    // DOCUNOTE-158 Iteration 6 Stage 4 — PointerType + fingerAsPenEnabled 결합
+                    //   routing 분기 (D_ITER6-3 = A + D_ITER6-9 = A + UDQ_ITER6-7 = A 정합).
+                    //
+                    // ## Product Semantics
+                    // | 입력 | 처리 |
+                    // |------|------|
+                    // | PointerType.Stylus / Eraser | 항상 처리 (true) |
+                    // | PointerType.Touch + fingerAsPenEnabled = true | 처리 (true) |
+                    // | PointerType.Touch + fingerAsPenEnabled = false | skip (false) |
+                    // | PointerType.Mouse / Unknown / 등 | skip (false) |
+                    //
+                    // ## skip 동작
+                    // skip 분기는 firstDown.consume() 미수행 + `return@awaitEachGesture` 로 구현.
+                    // 부모 EditorCanvas 의 multi-touch only awaitEachGesture path + sibling
+                    // TapToMoveCursorLayer (Iteration 5 Stage 3) 가 자연 dispatch 받는다 (consume 0
+                    // → 부모 path 의 awaitFirstDown(requireUnconsumed = false) 가 down 흡수).
+                    //
+                    // ## R2 정합 (Planning §3) — PointerType.Eraser
+                    // Compose Foundation 의 PointerType API 는 Stylus / Eraser / Touch / Mouse /
+                    // Unknown 5 enum 을 지원 (Iteration 1 부터의 GestureContext / GestureEvent /
+                    // GestureState 정합). PointerType.Eraser 는 stylus 의 뒷면 (eraser end) 을
+                    // 의미 — 본 분기에서 Stylus 와 동일하게 항상 처리. Eraser 의 actual erase
+                    // semantics (지우기 동작) 는 PenConfig.penType 영역 (Iteration 5+ 영역).
+                    // ============================================================================
+                    val shouldHandle = when (firstDown.type) {
+                        PointerType.Stylus, PointerType.Eraser -> true
+                        PointerType.Touch -> fingerAsPenEnabled
+                        else -> false
+                    }
+                    if (!shouldHandle) {
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                TAG,
+                                "skip — pointerType=${firstDown.type}, " +
+                                    "fingerAsPenEnabled=$fingerAsPenEnabled (consume 0 → 부모 path 위임)"
+                            )
+                        }
+                        return@awaitEachGesture
+                    }
 
                     // 첫 down 시점에 이미 multi-touch 라면 (e.g., 2 finger 동시 down) 즉시
                     // gesture 종료 — 부모 EditorCanvas 의 transform path 위임.

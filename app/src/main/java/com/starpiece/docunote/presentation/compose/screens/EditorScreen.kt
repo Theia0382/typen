@@ -162,6 +162,30 @@ fun EditorScreen(
         mutableStateOf(initialInputMode)
     }
 
+    // ============================================================================
+    // DOCUNOTE-158 Iteration 6 Stage 4 — fingerAsPenEnabled state hoist
+    //   (D_ITER6-3 = A + D_ITER6-8 = A + UDQ_ITER6-7 = A + UDQ_ITER6-8 = A)
+    //
+    // ## 결정 적용
+    // - **D_ITER6-8 = A** — fingerAsPenEnabled state 를 EditorScreen 에 hoist (EditorScreen
+    //   = SSoT). DrawTab Section 0 Switch toggle → onFingerAsPenEnabledChanged callback →
+    //   본 state 갱신 → ToolbarPanel + EditorCanvas + InkInputLayer 로 cascading.
+    // - **UDQ_ITER6-7 = A** — InputMode 보존 + fingerAsPenEnabled 별도 state. 기존 (DOCUNOTE-87
+    //   Stage 7 ~ Iteration 5) 의 InputMode toggle path 가 DrawTab Section 0 Switch alias 였던
+    //   상황에서, Iteration 6 Stage 4 영역에서 InputMode 와 fingerAsPenEnabled 가 분리되었다.
+    //   InputMode 의 의미 (TextInput / HandwritingInput / ShapeDrawing) 보존 — InsertTab 등
+    //   타 영역의 InputMode 활용 path 는 변경 0.
+    //
+    // ## rememberSaveable 정합 (UDQ_ITER6-7 = A 회복 정합)
+    // process death / configuration change 시 fingerAsPenEnabled 도 InputMode 와 동일하게 회복
+    // 정합. Boolean 은 rememberSaveable 의 default Saver 가 자동 처리 (Bundle/Parcelable 호환).
+    //
+    // ## 초기값 = false
+    // 사용자 친화 초기 정합 — 첫 실행 시 손가락은 cursor placement (TapToMoveCursorLayer)
+    // 위임이 default. Stylus 입력은 fingerAsPenEnabled 무관 항상 InkInputLayer 처리.
+    // ============================================================================
+    var fingerAsPenEnabled by rememberSaveable { mutableStateOf(false) }
+
     // EditorViewModel StateFlow 구독
     val document by editorViewModel.document.collectAsState()
     val documentVersion by editorViewModel.documentVersion.collectAsState()
@@ -509,6 +533,12 @@ fun EditorScreen(
                             )
                         }
                     },
+                    // DOCUNOTE-158 Iteration 6 Stage 4 — fingerAsPenEnabled cascading
+                    //   (D_ITER6-3 = A + D_ITER6-8 = A + UDQ_ITER6-7 = A + UDQ_ITER6-8 = A 정합).
+                    //   EditorCanvas 가 본 인자를 InkInputLayer.fingerAsPenEnabled 로 cascading —
+                    //   Touch + fingerAsPenEnabled = false + InputMode.TextInput 시 InkInputLayer
+                    //   skip → TapToMoveCursorLayer 위임 정합.
+                    fingerAsPenEnabled = fingerAsPenEnabled,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
@@ -626,6 +656,23 @@ fun EditorScreen(
                                 "[DOCUNOTE-158] onPageSettingsChanged skipped: no PermanentPage in Document"
                             )
                         }
+                    },
+
+                    // DOCUNOTE-158 Iteration 6 Stage 4 — fingerAsPenEnabled / callback cascading
+                    //   (D_ITER6-3 = A + D_ITER6-8 = A + UDQ_ITER6-7 = A 정합).
+                    //   ToolbarPanel → DrawTab Section 0 Switch 결선 path. EditorScreen 의
+                    //   rememberSaveable state 가 SSoT (UDQ_ITER6-8 = A 정합 — process death /
+                    //   configuration change 회복 정합).
+                    fingerAsPenEnabled = fingerAsPenEnabled,
+                    onFingerAsPenEnabledChanged = { enabled ->
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                "EditorScreen",
+                                "[DOCUNOTE-158 Iter6 Stage4] fingerAsPenEnabled toggled: " +
+                                    "old=$fingerAsPenEnabled → new=$enabled"
+                            )
+                        }
+                        fingerAsPenEnabled = enabled
                     }
                 )
             }
