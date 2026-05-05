@@ -706,17 +706,23 @@ fun EditorCanvas(
                 }
                 is InputMode.HandwritingInput -> {
                     // InkPreviewLayer (D_ITER5-3 = A + UDQ_ITER5-6 = A — Iteration 5 Stage 5
-                    //   산출 보존). HandwritingViewModel.liveStrokePoints StateFlow 를 collect →
-                    //   drawLine 시각화. 본 Stage 6 영역에서 inner Box 자식으로 이동 →
-                    //   graphicsLayer transform 영역 안 → zoom 시 preview stroke 도 page 따라감.
-                    //   defensive guard — handwritingViewModel / cursor 모두 non-null 인 경우에만
-                    //   진입.
+                    //   산출 보존 / Iteration 10 Stage Y — UDQ_STAGE_X-1 정합 — penConfig
+                    //   cascading). HandwritingViewModel.liveStrokePoints StateFlow 를 collect →
+                    //   PenType 분기 시각화 (PEN/PRESSURE_PEN/HIGHLIGHTER → drawLine, ERASER →
+                    //   drawCircle cursor — Iter 10 Stage X 산출). 본 Stage 6 영역에서 inner Box
+                    //   자식으로 이동 → graphicsLayer transform 영역 안 → zoom 시 preview stroke
+                    //   도 page 따라감. defensive guard — handwritingViewModel / cursor 모두
+                    //   non-null 인 경우에만 진입. penConfig 는 EditorCanvas 의 파라미터 (Iter 7
+                    //   Stage 4 rememberSaveable hoist chain 산출 — D_ITER7-3 = A) 를 그대로
+                    //   cascading → Iteration 10 Stage X 산출 InkPreviewLayer 시그니처 정합 +
+                    //   본 Stage Y 의 default 제거 (caller 명시 강제) 와 sibling.
                     if (handwritingViewModel != null && cursor != null) {
                         InkPreviewLayer(
                             handwritingViewModel = handwritingViewModel,
                             pageViewports = viewportPages,
                             targetPageId = cursor.pageId,
                             dpi = dpi,
+                            penConfig = penConfig,
                             modifier = Modifier.fillMaxSize()
                         )
                     }

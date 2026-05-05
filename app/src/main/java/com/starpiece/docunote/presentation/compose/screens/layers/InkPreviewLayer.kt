@@ -20,7 +20,8 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
 /**
  * 손글씨 live preview 시각화 Layer Composable (DOCUNOTE-158 Iteration 5 Stage 5 — D_ITER5-3 = A +
  * UDQ_ITER5-6 = A SRP 분리 / Iteration 10 Stage X — D_ITER10-1 = A 시그니처 격상 + hardcoded
- * 폐기 + ERASER 시각화 + const 활용).
+ * 폐기 + ERASER 시각화 + const 활용 / Iteration 10 Stage Y — UDQ_STAGE_X-1 정합 — penConfig
+ * default 제거 + caller 명시 강제).
  *
  * # 책임 (Iteration 5 Stage 5 — live preview 시각화 / Iteration 10 Stage X — penConfig 정합)
  *
@@ -117,12 +118,16 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  *   InkInputLayer 의 endLiveStroke 의 targetPageId 와 의미적 sibling — 양쪽이 동일 page 를
  *   가리키도록 EditorCanvas 호출 site 가 cursor.pageId 를 cascading.
  * @param penConfig 현재 [PenConfig] (DOCUNOTE-158 Iteration 10 Stage X — D_ITER10-1 = A 신규
- *   인자). 본 Layer 는 [PenConfig.penType] 으로 시각화 분기 (PEN / PRESSURE_PEN / HIGHLIGHTER →
- *   drawLine, ERASER → drawCircle cursor) + [PenConfig.color] / [PenConfig.alphaFloat] /
- *   [PenConfig.baseWidth] 활용. EditorCanvas (Iteration 7 Stage 4 산출) 의 `penConfig`
- *   rememberSaveable hoist chain 에서 cascading 된다 (Stage Y 영역 — Iteration 10 후속). default
- *   [PenConfig.default] 는 caller 가 명시 인자를 cascading 하기 전까지의 fallback (Compose
- *   Preview / 단위 테스트 영역 정합).
+ *   인자 / Stage Y — UDQ_STAGE_X-1 정합 — default 제거 + caller 명시 강제). 본 Layer 는
+ *   [PenConfig.penType] 으로 시각화 분기 (PEN / PRESSURE_PEN / HIGHLIGHTER → drawLine, ERASER →
+ *   drawCircle cursor) + [PenConfig.color] / [PenConfig.alphaFloat] / [PenConfig.baseWidth] 활용.
+ *   EditorCanvas (Iteration 7 Stage 4 산출 — D_ITER7-3 = A) 의 `penConfig` rememberSaveable
+ *   hoist chain 에서 cascading 된다 ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
+ *   의 InkPreviewLayer 호출 site — Stage Y 영역에서 명시 cascading 적용). 본 Stage Y 영역에서
+ *   default ([PenConfig.default]) 가 폐기되어 caller 는 반드시 penConfig 를 명시 cascading
+ *   해야 한다 — sibling [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer]
+ *   (Iter 9 Stage 1 산출) 의 penConfig 시그니처 정책과 정합 (caller 명시 강제 → 시그니처 의도
+ *   명확화 + 잠재 fallback 회귀 방지).
  * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `LocalDensity.current.density
  *   * 160f`). EditorCanvas 가 caller 로서 동일 dpi 를 cascading (RenderMediaContext.dpi 와 SSoT
  *   정합).
@@ -143,7 +148,7 @@ fun InkPreviewLayer(
     pageViewports: List<PageViewport>,
     targetPageId: PageId?,
     dpi: Float,
-    penConfig: PenConfig = PenConfig.default(),
+    penConfig: PenConfig,
     modifier: Modifier = Modifier
 ) {
     // Step 1 — liveStrokePoints StateFlow 구독 (Compose collectAsStateWithLifecycle —
