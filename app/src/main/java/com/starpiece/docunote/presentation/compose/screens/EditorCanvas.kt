@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,7 +22,9 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
@@ -49,22 +49,38 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
 
 /**
  * Editor 의 Compose Canvas — [RenderingPipeline] 단일 entry 결선 + [ViewportManager] 가시
- * 영역 산출 + multi-touch only zoom/pan gesture 흡수 (1-finger 는 verticalScroll 위임) +
- * Box(viewport) / Canvas(content) 분리 + [InputMode] 별 Layer 분기 (DOCUNOTE-158 Iteration 4
- * Stage 2 — D_ITER4-3 = A + D_ITER4-5 = A + UDQ_ITER4-1 = A) + InkInputLayer 결선
+ * 영역 산출 + 1-finger Touch drag panning + 2-finger pinch zoom + pan gesture 흡수
+ * (DOCUNOTE-158 Iteration 8 Stage 1 — D_ITER8-1 = A + D_ITER8-4 = A + UDQ_ITER8-1 = A +
+ * UDQ_ITER8-2 = A + UDQ_ITER8-3 = A + UDQ_ITER8-5 = A — verticalScroll 폐기 + TransformState
+ * 단일 path) + Box(viewport) / Canvas(content) 분리 + [InputMode] 별 Layer 분기 (DOCUNOTE-158
+ * Iteration 4 Stage 2 — D_ITER4-3 = A + D_ITER4-5 = A + UDQ_ITER4-1 = A) + InkInputLayer 결선
  * (Stage 3 — UDQ_ITER4-2 = A + D_ITER4-4 = C + D_ITER4-6 = B) + TransformState graphicsLayer
  * 결선 (DOCUNOTE-158 Iteration 5 Stage 1 — D_ITER5-1 = A + UDQ_ITER5-1 = A) + inner Box
  * graphicsLayer 묶음 / outer pointerInput Layer 분리 (DOCUNOTE-158 Iteration 6 Stage 6 —
  * D_ITER6-5 = A + UDQ_ITER6-10 = A + UDQ_ITER6-11 = A).
  *
+ * # DOCUNOTE-158 Iteration 8 Stage 1 — verticalScroll 폐기 + TransformState 단일 path (Pre-144 정합 회복)
+ *
+ * Iteration 1~7 의 path (`Modifier.verticalScroll(scrollState)` + multi-touch only
+ * `awaitEachGesture` body) 는 page scroll path 가 두 개 (`verticalScroll` + `TransformState`)
+ * 로 경쟁하여 F2 (Stylus draw 가 page scroll 로 잘못 흡수) + F7 (1-finger Touch drag 이 page
+ * scroll 로 잘못 흡수) 회귀의 root cause 였다 (Iteration 8 Investigation §H_F27_iter8_7 PASS
+ * 100%). 본 Stage 1 영역에서 `Modifier.verticalScroll` 와 [androidx.compose.foundation.rememberScrollState]
+ * 가 폐기되고, 1-finger Touch drag 이 outer Box 의 `awaitEachGesture` body 안에서 [TransformState.offsetY]
+ * 갱신 path 로 직접 결선된다 — page scroll = TransformState (zoom + pan) 단독 SSoT, scrollable
+ * 경쟁 path 0, stylus event entry-point 1 (InkInputLayer) — Pre-144 (`dced842`) 정합 회복.
+ *
  * # 책임 (DOCUNOTE-158 Iteration 4 Stage 2 — D_ITER4-3 = A + D_ITER4-5 = A 갱신)
  *
  * Editor 화면의 메인 렌더링 영역으로서, 다음을 책임진다:
  *
- * 1. **Box (viewport) + 안 Canvas (content) 분리** — D_ITER3-1 = A 보존. 외곽 [Box] 는 viewport
- *    pixel size 의 SSoT (`.onSizeChanged` + `.verticalScroll` + `.pointerInput`). 안 [Canvas] 는
- *    content cumulative size 의 SSoT (`.fillMaxWidth()` + `.height(cumulativeContentHeightPx.toDp())`).
- *    R1 회귀 복구 — `Modifier.verticalScroll` 안 Compose Canvas Spacer height 0 collapse 차단.
+ * 1. **Box (viewport) + 안 Canvas (content) 분리** — D_ITER3-1 = A 보존 + Iteration 8 Stage 1
+ *    (D_ITER8-1 = A) verticalScroll 폐기. 외곽 [Box] 는 viewport pixel size 의 SSoT
+ *    (`.onSizeChanged` + `.pointerInput`). 안 [Canvas] 는 content cumulative size 의 SSoT
+ *    (`.width(cumulativeContentWidthPx.toDp())` + `.height(cumulativeContentHeightPx.toDp())`).
+ *    Iteration 1~7 의 `.verticalScroll(scrollState)` 는 폐기되었다 — page scroll = TransformState
+ *    (zoom + pan) 단독 SSoT (Iteration 8 Stage 1). R1 회귀 복구 (Canvas Spacer height 0 collapse)
+ *    는 inner Box 의 명시 width / height 로 보존된다 (Iteration 6 Stage 6 산출 정합).
  * 2. **가시 page 산출** ([ViewportManager.getPageViewports]) — UDQ-1 = B 결선. scroll state +
  *    [TransformState] + viewport pixel size 를 인자로 받아 가시 [PageViewport] list 를 산출
  *    하고 [RenderingPipeline.renderViewport] 에 위임한다. page-level culling 정밀도가 도입
@@ -73,17 +89,35 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  *    D_ITER3-2 = A + UDQ_ITER3-1 = A 보존. Document 의 모든 page height 를 누적하여 안 Canvas
  *    의 `.height(...)` 에 명시. 본 산출은 ViewportManager 의 단일 진입점 (DRY / SSoT 정합 — 동일
  *    누적이 `getPageViewports` 본문 안에서도 수행됨).
- * 4. **multi-touch only gesture 흡수** ([awaitEachGesture]) — **D_ITER4-1 = B 보존**.
- *    `detectTransformGestures` 가 모든 PointerInputChange 를 consume → `Modifier.verticalScroll`
- *    의 1-finger drag detection 차단되는 회귀 (Investigation §2.3 G-A) 를 해결. 본 path 는
- *    `awaitEachGesture` 안 `awaitPointerEvent(PointerEventPass.Main)` 으로 직접 추적 —
- *    1-finger 는 consume 0 (verticalScroll 자연 위임), 2-finger 진입 시점부터 pinch zoom +
- *    pan 흡수 (consume yes). 매 step 직후 [ViewportManager.constrainTransform] 로 invariant
- *    (V2-6 = A scale clamp / V2-7 = A pan boundary clamp) 를 보장한다. 본 gesture path 는
- *    [InputMode] 무관 — 모든 mode 에서 1-finger scroll / 2-finger transform 동작 (Stage 2 정합).
- * 5. **scroll state** ([rememberScrollState]) — UDQ_ITER2-2 = A 보존. scroll state 를
- *    EditorCanvas 내부에 보존한다 ([Modifier.verticalScroll] — Box modifier 안). 본 v0.x 에서
- *    scroll state 가 viewport content space top Y 의 SSoT 다.
+ * 4. **1-finger Touch drag + 2-finger pinch zoom + pan gesture 흡수** ([awaitEachGesture]) —
+ *    **D_ITER4-1 = B 보존 + Iteration 8 Stage 1 (D_ITER8-1 = A + D_ITER8-4 = A + UDQ_ITER8-2 = A
+ *    + UDQ_ITER8-5 = A) 갱신**. `detectTransformGestures` 가 모든 PointerInputChange 를 consume
+ *    하던 v1 path (Iteration 4 Investigation §2.3 G-A) 를 해결한 본 path 는 `awaitEachGesture`
+ *    안 `awaitPointerEvent(PointerEventPass.Main)` 으로 직접 추적한다.
+ *
+ *    Iteration 1~7 의 1-finger drag → verticalScroll 위임 (consume 0) path 는 Iteration 8
+ *    Stage 1 영역에서 폐기되고, **1-finger Touch drag → [TransformState.offsetY] 직접 갱신
+ *    path 로 결선**된다 (UDQ_ITER8-2 = A — `awaitEachGesture` body 안 직접 결선).
+ *    [androidx.compose.ui.input.pointer.PointerInputChange.positionChange] 의 `y` delta 가
+ *    매 frame 누적되어 `offsetY = offsetY - dy` 로 갱신 (Iteration 6 Stage 5 의 2-finger pan
+ *    부호 정합과 inverse — 1-finger drag 의 자연스러운 panning 정합: finger 아래로 → content
+ *    아래로 → translationY 양수 증가 → offsetY 감소).
+ *
+ *    PointerType 분기 (UDQ_ITER8-5 = A) — 첫 down 의 `firstDown.type == PointerType.Touch`
+ *    인 경우에만 1-finger panning 활성화. Stylus / Eraser 첫 down 시 1-finger drag 은 consume
+ *    0 (skip) → InkInputLayer 위임 (always-on, Iteration 6 Stage 4 산출 정합). 2-finger
+ *    pinch zoom + pan 은 PointerType 무관 (기존 path 보존, Iteration 6 Stage 5 산출).
+ *
+ *    매 step 직후 [ViewportManager.constrainTransform] 로 invariant (V2-6 = A scale clamp /
+ *    V2-7 = A pan boundary clamp — UDQ_ITER8-3 = A 정합) 를 보장한다. 본 gesture path 는
+ *    [InputMode] 무관 — 모든 mode 에서 1-finger Touch drag panning / 2-finger transform 동작.
+ * 5. **page scroll = TransformState 단독 SSoT** ([TransformState.offsetY]) —
+ *    **Iteration 8 Stage 1 (D_ITER8-4 = A + UDQ_ITER8-1 = A) 갱신**. Iteration 1~7 의
+ *    [androidx.compose.foundation.rememberScrollState] / [androidx.compose.foundation.verticalScroll]
+ *    path 는 본 Stage 1 영역에서 폐기되었다 (UDQ_ITER8-1 = A). page scroll 의 viewport content
+ *    space top Y 는 [TransformState.offsetY] 단독 SSoT — Pre-144 (`dced842`) 정합 회복.
+ *    [ViewportManager.getPageViewports] 의 `scrollOffsetY` 인자도 `transformState.offsetY` 를
+ *    그대로 결선 (R_ITER8-7 정합 — viewportPages 산출 path 갱신).
  * 6. **InputMode 별 Layer 분기** ([InputMode]) — **D_ITER4-3 = A + D_ITER4-5 = A 신설** (Stage 2).
  *    Box 의 Canvas 자식 다음에 `when (inputMode)` 분기 path 를 노출한다. 각 mode 에 해당하는
  *    Layer Composable 의 instantiation 영역은 Stage 3 (HandwritingInput → InkInputLayer) /
@@ -165,27 +199,31 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  * 는 [TransformState.init] 가 강제하며, [ViewportManager.constrainTransform] 는 추가
  * 안전망 역할 + pan boundary clamp (V2-7 = A) 를 책임진다.
  *
- * # Modifier 체인 순서 (D_ITER3-1 = A 보존 + D_ITER4-1 = B 본문 갱신)
+ * # Modifier 체인 순서 (D_ITER3-1 = A 보존 + D_ITER4-1 = B 본문 갱신 + Iteration 8 Stage 1 verticalScroll 폐기)
  *
  * Box 의 modifier 체인 순서는 다음과 같다:
  * 1. `modifier` (호출자가 주입한 외부 modifier — fillMaxHeight / weight 등 layout 결정)
  * 2. `.onSizeChanged { viewportSize = it }` — viewport pixel size SSoT (외곽 size 측정 우선)
- * 3. `.pointerInput(Unit) { awaitEachGesture { ... } }` — **D_ITER4-1 = B** multi-touch only
- *    pinch/pan 흡수. 1-finger 는 consume 0 (verticalScroll 위임). `PointerEventPass.Main` 사용
- *    (Initial 차단 회피 — verticalScroll 의 nested scroll 정합 보장).
- * 4. `.verticalScroll(scrollState)` — Box 의 자식 (Canvas) content 가 viewport 보다 큰 경우
- *    scroll 활성. onSizeChanged / pointerInput 보다 뒤에 위치 (Compose modifier 처리 순서 정합 —
- *    viewport size 측정 + gesture 흡수 후 scroll 처리).
+ * 3. `.pointerInput(Unit) { awaitEachGesture { ... } }` — **D_ITER4-1 = B + Iteration 8 Stage 1
+ *    (D_ITER8-1 = A + UDQ_ITER8-2 = A)** 1-finger Touch drag panning + 2-finger pinch zoom +
+ *    pan 흡수. 1-finger Touch drag → [TransformState.offsetY] 직접 갱신 (consume yes). 1-finger
+ *    Stylus / Eraser → consume 0 (InkInputLayer 위임). 2-finger → pinch zoom + pan 흡수
+ *    (consume yes, 기존 path 보존). `PointerEventPass.Main` 사용.
  *
- * # 1-finger / 2-finger 분기 (D_ITER4-1 = B Acceptance Criteria)
+ * Iteration 1~7 의 `.verticalScroll(scrollState)` 는 본 Stage 1 영역 (Iteration 8) 에서 폐기
+ * 되었다 (D_ITER8-1 = A + UDQ_ITER8-1 = A). page scroll = TransformState 단독 SSoT.
  *
- * | AC | gesture | 처리 |
- * |:--:|---------|------|
- * | AC1 | 1-finger 수직 drag | consume 0 → verticalScroll 자연 위임 (페이지 스크롤) |
- * | AC2 | 2-finger pinch in/out | zoom 변동 ([TransformState.scale]) + consume yes |
- * | AC3 | 2-finger drag | pan 변동 ([TransformState.offsetX] / [TransformState.offsetY]) + consume yes |
- * | AC4 | 1-finger tap (down + up) | consume 0 (Layer pointer event 자연 dispatch) |
- * | AC5 | scroll 도중 2-finger 진입 | 즉시 transform 흡수로 전환 (pressedCount ≥ 2 분기) |
+ * # 1-finger / 2-finger / PointerType 분기 (Iteration 8 Stage 1 갱신 Acceptance Criteria)
+ *
+ * | AC | gesture | PointerType | 처리 |
+ * |:--:|---------|-------------|------|
+ * | AC1 | 1-finger 수직 drag | Touch | [TransformState.offsetY] 갱신 (consume yes) — 페이지 스크롤 |
+ * | AC1' | 1-finger 수직 drag | Stylus / Eraser | consume 0 → InkInputLayer 위임 (손글씨 입력) |
+ * | AC2 | 2-finger pinch in/out | 무관 | zoom 변동 ([TransformState.scale]) + consume yes |
+ * | AC3 | 2-finger drag | 무관 | pan 변동 ([TransformState.offsetX] / [TransformState.offsetY]) + consume yes |
+ * | AC4 | 1-finger tap (down + up) | Touch | consume 0 (TapToMoveCursorLayer 자연 dispatch) |
+ * | AC4' | 1-finger tap (down + up) | Stylus / Eraser | consume 0 (InkInputLayer 자연 dispatch) |
+ * | AC5 | drag 도중 2-finger 진입 | 무관 | 즉시 transform 흡수로 전환 (pressedCount ≥ 2 분기) |
  *
  * # InputMode 별 Layer 분기 (D_ITER4-3 = A + D_ITER4-5 = A + D_ITER5-7 = A — Iteration 5 Stage 3)
  *
@@ -322,13 +360,17 @@ fun EditorCanvas(
         )
     }
 
-    // scroll state — EditorCanvas 내부 SSoT (UDQ_ITER2-2 = A).
-    //   본 scroll state 의 value (`scrollState.value`) 가 viewport 의 content space top Y 다.
-    val scrollState = rememberScrollState()
+    // DOCUNOTE-158 Iteration 8 Stage 1 — scrollState 폐기 (D_ITER8-4 = A + UDQ_ITER8-1 = A).
+    //   Iteration 1~7 의 [androidx.compose.foundation.rememberScrollState] +
+    //   [androidx.compose.foundation.verticalScroll] path 는 본 Stage 1 영역에서 폐기되었다 —
+    //   page scroll = [TransformState.offsetY] 단독 SSoT (Pre-144 `dced842` 정합 회복).
+    //   viewport content space top Y 는 `transformState.offsetY` 로 직접 산출.
 
-    // TransformState — zoom/pan 흡수 SSoT (UDQ_ITER2-1 = A + V2-5 = A IDENTITY 초기).
-    //   detectTransformGestures 의 매 step 직후 viewportManager.constrainTransform 로
-    //   invariant (V2-6 = A scale clamp / V2-7 = A pan boundary clamp) 보장.
+    // TransformState — zoom/pan 흡수 SSoT (UDQ_ITER2-1 = A + V2-5 = A IDENTITY 초기 +
+    //   Iteration 8 Stage 1 D_ITER8-4 = A page scroll SSoT 격상). awaitEachGesture body 의
+    //   1-finger Touch drag (offsetY 갱신) + 2-finger pinch zoom + pan (기존 path) 의 매 step
+    //   직후 viewportManager.constrainTransform 로 invariant (V2-6 = A scale clamp / V2-7 = A
+    //   pan boundary clamp — UDQ_ITER8-3 = A 정합) 보장.
     var transformState by remember { mutableStateOf(TransformState.IDENTITY) }
 
     // viewport pixel size — onSizeChanged 로 갱신 (Compose layout 결정 후, Box 의 외곽 size).
@@ -388,105 +430,167 @@ fun EditorCanvas(
     //   `pressedCount >= 2` 분기에서 직접 산출 + state 갱신.
     var transformOriginFraction by remember { mutableStateOf(Offset(0f, 0f)) }
 
-    // 가시 [PageViewport] list — viewportManager 결선 (UDQ-1 = B).
-    //   document / scrollState.value / transformState / viewportSize 변경 시 재산출.
-    val viewportPages = remember(document, scrollState.value, transformState, viewportSize) {
+    // 가시 [PageViewport] list — viewportManager 결선 (UDQ-1 = B + Iteration 8 Stage 1
+    //   D_ITER8-4 = A 갱신 — scrollOffsetY = transformState.offsetY 로 결선, R_ITER8-7 정합).
+    //   document / transformState / viewportSize 변경 시 재산출.
+    //
+    //   # Iteration 8 Stage 1 — scrollOffsetY SSoT 변경 (D_ITER8-4 = A)
+    //
+    //   Iteration 1~7 의 `scrollOffsetY = scrollState.value.toFloat()` path 는 본 Stage 1
+    //   영역에서 `transformState.offsetY` 로 갱신되었다. page scroll = TransformState 단독
+    //   SSoT — verticalScroll 폐기 후 viewport content space top Y 는 transformState.offsetY
+    //   로 통일된다 (Pre-144 `dced842` 정합 회복). [ViewportManager.getPageViewports] 본문
+    //   변경 0 — 기존 시그니처 그대로 결선만 갱신 (Stage 3 영역의 KDoc 갱신 위임).
+    val viewportPages = remember(document, transformState, viewportSize) {
         viewportManager.getPageViewports(
             document = document,
-            scrollOffsetY = scrollState.value.toFloat(),
+            scrollOffsetY = transformState.offsetY,
             transformState = transformState,
             viewportSize = viewportSize
         )
     }
 
-    // D_ITER3-1 = A — Box (viewport) + 안 Canvas (content) 분리.
-    //   Box 는 viewport pixel size 의 SSoT (.onSizeChanged + .verticalScroll + .pointerInput).
-    //   안 Canvas 는 content cumulative size 의 SSoT (.fillMaxWidth + .height(cumulativeContentHeightPx.toDp())).
-    //   R1 회귀 복구 — Compose Canvas Spacer height 0 collapse 차단.
+    // D_ITER3-1 = A — Box (viewport) + 안 Canvas (content) 분리 + Iteration 8 Stage 1
+    //   verticalScroll 폐기 (D_ITER8-1 = A + UDQ_ITER8-1 = A).
+    //   Box 는 viewport pixel size 의 SSoT (.onSizeChanged + .pointerInput).
+    //   안 inner Box (graphicsLayer) 는 content cumulative size 의 SSoT (.width / .height).
+    //   R1 회귀 복구 — inner Box 의 명시 width / height 로 Canvas Spacer height 0 collapse 차단
+    //   (Iteration 6 Stage 6 산출 정합).
     Box(
         modifier = modifier
             .onSizeChanged { newSize ->
                 viewportSize = newSize
             }
             .pointerInput(Unit) {
-                // D_ITER4-1 = B — multi-touch only pinch/pan (1-finger 는 consume 0 →
-                //   verticalScroll 자연 위임). detectTransformGestures 는 모든 PointerInputChange
-                //   를 consume 하여 verticalScroll 의 1-finger drag detection 을 차단하므로
-                //   (Investigation §2.3 G-A) awaitEachGesture 직접 추적.
-                //   PointerEventPass.Main 명시 — Initial 차단 시 verticalScroll 의 nested
-                //   scroll 정합이 깨지므로 Main 만 사용 (Planning §3.2.5 R1).
+                // DOCUNOTE-158 Iteration 8 Stage 1 — 1-finger Touch drag panning + 2-finger
+                //   pinch zoom + pan (D_ITER8-1 = A + D_ITER8-4 = A + UDQ_ITER8-2 = A +
+                //   UDQ_ITER8-3 = A + UDQ_ITER8-5 = A 정합).
+                //
+                //   # 변경 영역 — Iteration 1~7 의 multi-touch only path → 1-finger Touch drag 결선
+                //
+                //   Iteration 4 Stage 1 ~ Iteration 7 의 path 는 1-finger drag 을 verticalScroll
+                //   에 위임 (consume 0) 하던 multi-touch only path 였다. 본 Stage 1 영역에서
+                //   verticalScroll 폐기 후 1-finger Touch drag 이 [TransformState.offsetY] 직접
+                //   갱신 path 로 결선되었다. 2-finger pinch zoom + pan 의 기존 path (Iteration 6
+                //   Stage 5 — transformOriginFraction + zoom + pan) 는 보존된다.
+                //
+                //   # PointerType 분기 (UDQ_ITER8-5 = A) — Touch 만 panning
+                //
+                //   첫 down 의 `firstDown.type == PointerType.Touch` 인 경우에만 1-finger
+                //   panning 활성화 (`isPanningCandidate = true`). Stylus / Eraser 첫 down 시
+                //   1-finger drag 은 consume 0 (skip) → InkInputLayer 위임 (always-on, Iter 6
+                //   Stage 4 산출 정합). 2-finger 진입 시점에는 PointerType 무관 (기존 path 보존).
+                //
+                //   # PointerEventPass.Main 사용 (Initial 차단 회피)
+                //
+                //   Iteration 7 Stage 3 의 InkInputLayer Initial pass 결선 (Stage 2 영역에서 폐기
+                //   예정) 이 본 Stage 1 영역의 Main pass 흡수와 정합 — Stage 2 폐기 후에도
+                //   1-finger Touch drag 의 outer Box Main pass 흡수가 유지된다.
                 awaitEachGesture {
-                    // 1) 첫 down — consume 0 (verticalScroll / 자식 Layer 자연 dispatch).
-                    awaitFirstDown(requireUnconsumed = false)
+                    // 1) 첫 down — consume 0 (자식 Layer 자연 dispatch).
+                    val firstDown = awaitFirstDown(requireUnconsumed = false)
 
-                    // 2) 후속 event 추적 — pressedCount ≥ 2 진입 시점부터 transform 흡수.
+                    // PointerType 분기 (UDQ_ITER8-5 = A) — Touch 만 panning candidate.
+                    val isPanningCandidate = firstDown.type == PointerType.Touch
+
+                    // 2) 후속 event 추적 — pressedCount 별 분기.
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Main)
                         val pressedCount = event.changes.count { it.pressed }
                         if (pressedCount == 0) break
 
-                        if (pressedCount >= 2) {
-                            // multi-touch — pinch zoom + pan 흡수 (consume yes).
-                            //   calculateZoom / calculatePan / calculateCentroid 는 Compose
-                            //   foundation 의 gesture util (Iteration 3 까지 사용 detectTransformGestures
-                            //   가 내부적으로 호출하던 helper).
-                            val zoomChange = event.calculateZoom()
-                            val panChange = event.calculatePan()
-                            val centroid = event.calculateCentroid(useCurrent = true)
+                        when {
+                            pressedCount >= 2 -> {
+                                // multi-touch — pinch zoom + pan 흡수 (consume yes, 기존 path 보존).
+                                //   calculateZoom / calculatePan / calculateCentroid 는 Compose
+                                //   foundation 의 gesture util (Iteration 3 까지 사용 detectTransformGestures
+                                //   가 내부적으로 호출하던 helper).
+                                val zoomChange = event.calculateZoom()
+                                val panChange = event.calculatePan()
+                                val centroid = event.calculateCentroid(useCurrent = true)
 
-                            // DOCUNOTE-158 Iteration 6 Stage 5 — TransformOrigin 동적 centroid
-                            //   갱신 (D_ITER6-4 = A + UDQ_ITER6-9 = A 정합 — awaitEachGesture
-                            //   body 안 직접 산출). canvas size 기준 fraction (0~1) 으로 변환
-                            //   하여 transformOriginFraction state 갱신 → 안 Canvas 의
-                            //   graphicsLayer 의 transformOrigin 에 동적 결선.
-                            //
-                            //   # 갱신 시점 — pressedCount >= 2 + centroid valid 시
-                            //
-                            //   Compose 의 [calculateCentroid] 는 모든 pointer 가 손가락 떨어진
-                            //   상태일 때 [Offset.Unspecified] 를 반환할 수 있음 → unspecified
-                            //   guard. cumulativeContentWidthPx / cumulativeContentHeightPx 는
-                            //   document.pages 가 빈 케이스에 0f 이므로 division-by-zero 방지
-                            //   guard 도 함께 적용.
-                            //
-                            //   # 매 frame 갱신 정책 (R2 KISS — Planning §3.4 정합)
-                            //
-                            //   pinch 진행 중 centroid 변동 가능 (사용자가 두 손가락을 미세 이동)
-                            //   → 매 frame 갱신으로 자연스러운 anchor 추적. zoom step 단위 갱신
-                            //   대비 더 단순.
-                            if (centroid != Offset.Unspecified &&
-                                cumulativeContentWidthPx > 0f &&
-                                cumulativeContentHeightPx > 0f) {
-                                transformOriginFraction = Offset(
-                                    x = (centroid.x / cumulativeContentWidthPx)
-                                        .coerceIn(0f, 1f),
-                                    y = (centroid.y / cumulativeContentHeightPx)
-                                        .coerceIn(0f, 1f)
-                                )
-                            }
+                                // DOCUNOTE-158 Iteration 6 Stage 5 — TransformOrigin 동적 centroid
+                                //   갱신 (D_ITER6-4 = A + UDQ_ITER6-9 = A 정합). canvas size 기준
+                                //   fraction (0~1) 으로 변환 → transformOriginFraction state 갱신 →
+                                //   inner Box graphicsLayer 의 transformOrigin 에 동적 결선.
+                                //
+                                //   # 갱신 시점 — pressedCount >= 2 + centroid valid 시
+                                //
+                                //   Compose 의 [calculateCentroid] 는 모든 pointer 가 손가락 떨어진
+                                //   상태일 때 [Offset.Unspecified] 를 반환할 수 있음 → unspecified
+                                //   guard. cumulativeContentWidthPx / cumulativeContentHeightPx 는
+                                //   document.pages 가 빈 케이스에 0f 이므로 division-by-zero 방지
+                                //   guard 도 함께 적용.
+                                if (centroid != Offset.Unspecified &&
+                                    cumulativeContentWidthPx > 0f &&
+                                    cumulativeContentHeightPx > 0f) {
+                                    transformOriginFraction = Offset(
+                                        x = (centroid.x / cumulativeContentWidthPx)
+                                            .coerceIn(0f, 1f),
+                                        y = (centroid.y / cumulativeContentHeightPx)
+                                            .coerceIn(0f, 1f)
+                                    )
+                                }
 
-                            if (zoomChange != 1f || panChange != Offset.Zero) {
-                                val zoomed = transformState.zoom(
-                                    factor = zoomChange,
-                                    pivotX = centroid.x,
-                                    pivotY = centroid.y
-                                )
-                                val panned = zoomed.pan(
-                                    deltaX = panChange.x,
-                                    deltaY = panChange.y
-                                )
-                                transformState = viewportManager.constrainTransform(
-                                    document = document,
-                                    transformState = panned,
-                                    viewportSize = viewportSize
-                                )
-                                event.changes.forEach { it.consume() }
+                                if (zoomChange != 1f || panChange != Offset.Zero) {
+                                    val zoomed = transformState.zoom(
+                                        factor = zoomChange,
+                                        pivotX = centroid.x,
+                                        pivotY = centroid.y
+                                    )
+                                    val panned = zoomed.pan(
+                                        deltaX = panChange.x,
+                                        deltaY = panChange.y
+                                    )
+                                    transformState = viewportManager.constrainTransform(
+                                        document = document,
+                                        transformState = panned,
+                                        viewportSize = viewportSize
+                                    )
+                                    event.changes.forEach { it.consume() }
+                                }
                             }
+                            pressedCount == 1 && isPanningCandidate -> {
+                                // DOCUNOTE-158 Iteration 8 Stage 1 — 1-finger Touch drag →
+                                //   [TransformState.offsetY] 직접 갱신 (D_ITER8-1 = A +
+                                //   UDQ_ITER8-2 = A 정합).
+                                //
+                                //   # 부호 정합 — Iteration 6 Stage 5 pan 의 inverse
+                                //
+                                //   1-finger drag 의 자연스러운 panning: finger 아래로 → content
+                                //   아래로 → translationY (= -offsetY) 양수 증가 → offsetY 감소.
+                                //   따라서 `newOffsetY = transformState.offsetY - dy` (dy =
+                                //   positionChange().y, finger 변위 부호). 본 부호는 page 따라
+                                //   가는 자연 panning 정합 — 사용자 기대 시각 정합.
+                                //
+                                //   # boundary clamp (UDQ_ITER8-3 = A) — viewportManager.constrainTransform
+                                //
+                                //   `transformState.copy(offsetY = newOffsetY)` 후
+                                //   [ViewportManager.constrainTransform] 호출 → V2-7 = A pan
+                                //   boundary clamp 적용 (Document cumulative content height 와
+                                //   viewport size 기준).
+                                val change = event.changes.first()
+                                val dy = change.positionChange().y
+                                if (dy != 0f) {
+                                    val newOffsetY = transformState.offsetY - dy
+                                    transformState = viewportManager.constrainTransform(
+                                        document = document,
+                                        transformState = transformState.copy(
+                                            offsetY = newOffsetY
+                                        ),
+                                        viewportSize = viewportSize
+                                    )
+                                    change.consume()
+                                }
+                            }
+                            // 그 외 (pressedCount == 1 && !isPanningCandidate — Stylus / Eraser
+                            //   1-finger drag) — consume 0, InkInputLayer 위임 (always-on, Iter 6
+                            //   Stage 4 산출 정합). tap (down + up, drag 0) 도 consume 0 이므로
+                            //   TapToMoveCursorLayer 자연 dispatch (AC4 / AC4').
                         }
-                        // pressedCount == 1 — consume 0, verticalScroll 자연 위임 (AC1 / AC4).
                     }
                 }
             }
-            .verticalScroll(scrollState)
     ) {
         // ============================================================================
         // DOCUNOTE-158 Iteration 6 Stage 6 — inner Box graphicsLayer 묶음 (D_ITER6-5 = A +
@@ -523,13 +627,13 @@ fun EditorCanvas(
         // [TransformOrigin] 인자에 결선되어 매 frame 동적 centroid 정합 보장 (Stage 5 → Stage 6
         // 의존성 정합 — R3 정합).
         //
-        // ## R5 정합 — Box 안 Box (nested) placement
+        // ## R5 정합 — Box 안 Box (nested) placement (Iteration 8 Stage 1 verticalScroll 폐기 반영)
         //
-        // outer [Box] (verticalScroll + pointerInput) 의 자식으로 inner Box 가 placement 된다.
-        // outer Box 의 verticalScroll 영역 안 inner Box 가 graphicsLayer 적용 → scroll +
-        // transform 정합 (Iteration 3 산출 + Iteration 5 Stage 1 산출 보존). outer Box 의
-        // pointerInput multi-touch only path (Iter 4 Stage 1 산출) 는 inner Box 외부 영역에서도
-        // pointer event 를 흡수 (gesture 영역 정합 보존).
+        // outer [Box] (pointerInput) 의 자식으로 inner Box 가 placement 된다. Iteration 1~7 의
+        // verticalScroll 는 폐기되었으므로 (D_ITER8-1 = A) inner Box 의 graphicsLayer translationY
+        // (= -[TransformState.offsetY]) 가 page scroll 의 시각 SSoT 다. outer Box 의 pointerInput
+        // path (Iter 4 Stage 1 ~ Iter 8 Stage 1 산출) 는 inner Box 외부 영역에서도 pointer event 를
+        // 흡수 (1-finger Touch drag panning + 2-finger pinch zoom + pan).
         //
         // ## R6 정합 — 좌표 변환 본문 변경 0
         //
