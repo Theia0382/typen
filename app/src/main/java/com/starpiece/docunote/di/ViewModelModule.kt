@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.handwriting.StrokeEngineImpl
+import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.image.ImageEngineImpl
 import com.starpiece.docunote.domain.layout.DpiConstants
@@ -334,17 +335,23 @@ val viewModelModule = module {
     }
 
     /**
-     * ImageRenderer Factory (DOCUNOTE-22 Stage 4)
+     * ImageRenderer Factory (DOCUNOTE-22 Stage 4 + DOCUNOTE-158 Iteration 13 Stage 5)
      *
      * 이미지 렌더링을 담당합니다.
      * RenderingPipeline에서 완성된 이미지 렌더링에 사용됩니다.
      * 패턴 참조: ShapeRenderer Factory
      *
+     * # Stage 5 (RC-IMAGE-7) wire
+     *
+     * [ImageByteSourceResolver] singleton (= [MediaBytesStore]) 을 주입하여 [ImageRenderer]
+     * 안 [ImageBitmapCache.get] byteSource lambda 가 referenceKey → raw byte → Bitmap 디코딩
+     * path 를 결선합니다.
+     *
      * @param imageBitmapCache ImageBitmapCache 인스턴스
      * @param dpi DPI 값
      */
     factory { (imageBitmapCache: ImageBitmapCache, dpi: Float) ->
-        ImageRenderer(imageBitmapCache, dpi)
+        ImageRenderer(imageBitmapCache, dpi, get<ImageByteSourceResolver>())
     }
 
     /**
@@ -649,14 +656,18 @@ val viewModelModule = module {
         )
     }
 
-    // ImageViewModel — (ImageEngine, EditorViewModel, ContentResolver, dpi) 의존.
+    // ImageViewModel — (ImageEngine, EditorViewModel, ContentResolver, dpi, ImageByteSink) 의존.
+    // DOCUNOTE-158 Iteration 13 Stage 5 (RC-IMAGE-5) — ImageByteSink singleton 주입으로
+    // SAF Content URI 의 raw byte 를 [com.starpiece.docunote.data.image.MediaBytesStore]
+    // 에 등록하여 .dnote 저장 시 ZIP `media/` entry 영속화 path 결선.
     viewModel { (editorViewModel: EditorViewModel, dpi: Float) ->
         val context = androidContext()
         com.starpiece.docunote.application.viewmodel.ImageViewModel(
             imageEngine = get(),
             editorViewModel = editorViewModel,
             contentResolver = context.contentResolver,
-            dpi = dpi
+            dpi = dpi,
+            imageByteSink = get<com.starpiece.docunote.domain.image.ImageByteSink>()
         )
     }
 

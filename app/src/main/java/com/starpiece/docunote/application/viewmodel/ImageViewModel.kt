@@ -15,6 +15,7 @@ import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.image.ImageByteSink
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
@@ -109,7 +110,20 @@ class ImageViewModel(
     private val imageEngine: ImageEngine,
     private val editorViewModel: EditorViewModel,
     private val contentResolver: ContentResolver,
-    private val dpi: Float
+    private val dpi: Float,
+    /**
+     * Image byte 등록 sink — DOCUNOTE-158 Iteration 13 Stage 5 (RC-IMAGE-5 + RC-IMAGE-7).
+     *
+     * SAF Content URI 의 raw byte 를 [insertImage] 안에서 read 하여 본 sink 에 등록.
+     * 후속 .dnote 저장 시점에 [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer]
+     * 가 [com.starpiece.docunote.domain.image.ImageByteSourceResolver.resolveBytes] 로 lookup
+     * 하여 ZIP `media/` entry 영속화.
+     *
+     * default 는 [ImageByteSink.NOOP] — wire 누락 시 silent discard (호환 fallback). 정상 wire
+     * 시점에는 [com.starpiece.docunote.data.image.MediaBytesStore] singleton 인스턴스가
+     * DI 로 주입됩니다.
+     */
+    private val imageByteSink: ImageByteSink = ImageByteSink.NOOP
 ) : ViewModel() {
 
     companion object {
@@ -175,13 +189,22 @@ class ImageViewModel(
 
         viewModelScope.launch {
             try {
+                // DOCUNOTE-158 Iteration 13 Stage 5 (RC-IMAGE-5 / UDQ_ITER13-7 = A):
+                //   SAF Content URI 안 byte 를 IO thread 에서 read + metadata 추출. raw byte 는
+                //   imageByteSink 로 등록하여 후속 .dnote 저장 시점에 ZIP `media/` entry 로 영속화
+                //   가능하도록 wire.
                 val result = withContext(Dispatchers.IO) {
-                    extractImageMetadata(contentUri)
+                    readBytesAndMetadata(contentUri)
                 }
 
                 if (result != null) {
-                    val (mimeType, width, height) = result
+                    val (mimeType, width, height, bytes) = result
                     val referenceKey = generateReferenceKey(mimeType)
+
+                    // Stage 5 (RC-IMAGE-5) — byte sink 등록. 본 등록은 EditorCommand.AddOverlay
+                    // dispatch 직전에 수행하여 후속 렌더링 시점 (Compose Canvas / ImageRenderer)
+                    // 에서 imageByteSourceResolver.resolveBytes(referenceKey) 가 즉시 hit.
+                    imageByteSink.storeBytes(referenceKey, bytes)
 
                     val element = imageEngine.buildImage(
                         referenceKey = referenceKey,
@@ -198,11 +221,12 @@ class ImageViewModel(
                             TAG,
                             "insertImage: dispatched AddOverlay(pageId=${targetPageId.raw}, " +
                                 "elementId=${element.id.raw}, referenceKey=$referenceKey, " +
-                                "mime=$mimeType, size=${width}x${height})"
+                                "mime=$mimeType, size=${width}x${height}, " +
+                                "bytes=${bytes.size}B sinked)"
                         )
                     }
                 } else {
-                    Log.e(TAG, "Failed to extract image metadata from URI: $contentUri")
+                    Log.e(TAG, "Failed to extract image metadata/bytes from URI: $contentUri")
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Image insertion failed", e)
@@ -494,29 +518,49 @@ class ImageViewModel(
     }
 
     /**
-     * Content URI 에서 이미지의 MIME / 픽셀 크기만 추출 (Bitmap 할당 없음, IO thread).
+     * Content URI 에서 이미지의 MIME / 픽셀 크기 + raw byte payload 를 추출 (IO thread).
      *
-     * 본 Stage 의 v2 정합은 *referenceKey 발급 + ImageElement v2 정합* 만 보장하므로,
-     * Base64 인코딩 / Bitmap 디코딩은 본 ViewModel 의 영역 외입니다 (후속 이슈 — media/
-     * 파트 정합).
+     * # DOCUNOTE-158 Iteration 13 Stage 5 (RC-IMAGE-5 + UDQ_ITER13-7 = A)
      *
-     * @return ImageMetadata 또는 null.
+     * Pre-144 정합 회복 — SAF Content URI 의 raw byte 를 [contentResolver].`openInputStream`
+     * + `readBytes()` 로 한 번에 read 하여:
+     *
+     * 1. **byte payload**: [imageByteSink] 등록용 (저장 시 .dnote `media/` ZIP entry 영속화).
+     * 2. **metadata**: [BitmapFactory.Options.inJustDecodeBounds] 로 byte 위에 inJustDecode
+     *    호출하여 픽셀 크기 추출 ([ImageElement.bounds] 산출용).
+     *
+     * 두 영역을 한 번의 read 로 결선 — Stage 1 의 single-pass `inJustDecodeBounds` 는 bytes
+     * 를 별도 read 하는 path 가 누락되어 있었으나, 본 Stage 에서 byte 영역 함께 회복.
+     *
+     * @return [ImageMetadataAndBytes] 또는 null (byte read 실패 / 픽셀 크기 부정합).
      */
-    private fun extractImageMetadata(uri: Uri): ImageMetadata? {
+    private fun readBytesAndMetadata(uri: Uri): ImageMetadataAndBytes? {
         try {
             val mimeType = contentResolver.getType(uri) ?: "image/png"
 
+            // SAF Content URI → ByteArray (UDQ_ITER13-7 = A — Pre-144 정합).
+            val bytes = contentResolver.openInputStream(uri)?.use { stream ->
+                stream.readBytes()
+            } ?: run {
+                Log.e(TAG, "Failed to open input stream for URI: $uri")
+                return null
+            }
+
+            if (bytes.isEmpty()) {
+                Log.e(TAG, "Empty byte payload for URI: $uri")
+                return null
+            }
+
+            // inJustDecodeBounds — byte 위에서 픽셀 크기 추출 (Bitmap 할당 0).
             val boundsOptions = BitmapFactory.Options().apply {
                 inJustDecodeBounds = true
             }
-            contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, boundsOptions)
-            }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOptions)
 
             var width = boundsOptions.outWidth
             var height = boundsOptions.outHeight
             if (width <= 0 || height <= 0) {
-                Log.e(TAG, "Invalid image dimensions: ${width}x${height}")
+                Log.e(TAG, "Invalid image dimensions: ${width}x${height} for URI: $uri")
                 return null
             }
 
@@ -531,9 +575,9 @@ class ImageViewModel(
                 height = (height * scale).toInt().coerceAtLeast(1)
             }
 
-            return ImageMetadata(mimeType, width, height)
+            return ImageMetadataAndBytes(mimeType, width, height, bytes)
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to extract image metadata from URI: $uri", e)
+            Log.e(TAG, "Failed to read bytes/metadata from URI: $uri", e)
             return null
         }
     }
@@ -586,14 +630,43 @@ class ImageViewModel(
 }
 
 /**
- * 이미지 메타데이터 (내부 전용) — Content URI 디코딩 결과.
+ * 이미지 메타데이터 + raw byte payload (내부 전용) — Content URI 디코딩 결과.
+ *
+ * # DOCUNOTE-158 Iteration 13 Stage 5 (RC-IMAGE-5)
+ *
+ * Stage 1 의 `ImageMetadata` (mime / width / height 만) 를 격상하여 raw byte 까지 함께
+ * 반환 — [ImageViewModel.insertImage] 가 [ImageByteSink.storeBytes] 로 등록.
  *
  * @property mimeType MIME 타입.
  * @property width 픽셀 너비 (다운샘플링 후).
  * @property height 픽셀 높이 (다운샘플링 후).
+ * @property bytes raw byte payload (PNG / JPEG / WebP encoding) — `inJustDecodeBounds` 가
+ *   소비한 byte 와 동일 (byte 는 idempotent — 다중 호출 안전).
  */
-private data class ImageMetadata(
+private data class ImageMetadataAndBytes(
     val mimeType: String,
     val width: Int,
-    val height: Int
-)
+    val height: Int,
+    val bytes: ByteArray
+) {
+    /**
+     * data class 의 기본 equals 는 [ByteArray] 를 reference 비교하므로 의도한 값 비교를 위해
+     * 명시적으로 override.
+     */
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ImageMetadataAndBytes) return false
+        return mimeType == other.mimeType &&
+            width == other.width &&
+            height == other.height &&
+            bytes.contentEquals(other.bytes)
+    }
+
+    override fun hashCode(): Int {
+        var result = mimeType.hashCode()
+        result = 31 * result + width
+        result = 31 * result + height
+        result = 31 * result + bytes.contentHashCode()
+        return result
+    }
+}
