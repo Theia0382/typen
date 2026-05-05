@@ -167,6 +167,34 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
 /**
  * 메인 에디터 화면 컴포넌트.
  *
+ * # DOCUNOTE-158 Iteration 14 Stage 1 변경 (D_ITER14-1 = A + UDQ_ITER14-1 = A + UDQ_ITER14-2 = A +
+ * UDQ_ITER14-7 = A — RC-INSERTTAB-UI fix)
+ *
+ * - **D_ITER14-1 = A + UDQ_ITER14-1 = A — ShapeViewModel state collectAsState 결선**:
+ *   [ShapeViewModel.selectedShapeType] (StateFlow<ShapeType>) + [ShapeViewModel.currentStyle]
+ *   (StateFlow<ShapeStyle>) 를 EditorScreen 안에서 직접 [collectAsState] 로 collect — Iteration 7
+ *   Stage 4 의 [PenConfig] hoist sibling pattern 정합 (currentPenConfig hoist + onPenConfigChanged
+ *   결선) — ShapeType / ShapeStyle 도 동일 UDF pattern 적용. ShapeViewModel = state owner /
+ *   EditorScreen = collect site / [ToolbarPanel] = stateless presenter / [InsertTab] = selected
+ *   비교 site.
+ *
+ * - **UDQ_ITER14-2 = A — ToolbarPanel default 보존 + 호출 site 명시 cascading**:
+ *   ToolbarPanel 시그니처의 default 값 (`= ShapeType.RECTANGLE` / `= ShapeStyle.DEFAULT`) 보존
+ *   (KISS + backward compat). EditorScreen 호출 site 만 명시 인자 (`selectedShapeType` /
+ *   `currentShapeStyle`) cascading — 기존 (Iteration 13 Stage 1 산출 직후) 본 인자 cascading 0
+ *   → ToolbarPanel default 만 InsertTab 으로 전달 → ELLIPSE / LINE / ARROW 토글 시점에도 InsertTab
+ *   selected 시각이 RECTANGLE 로 고정 회귀 (P0). 본 명시 cascading 으로 InsertTab selected 시각
+ *   정합 회복.
+ *
+ * - **UDQ_ITER14-7 = A — fingerAsPenEnabled cascading 검증 (Iter 6 Stage 4 sibling)**:
+ *   Iteration 6 Stage 4 산출의 fingerAsPenEnabled rememberSaveable hoist (line 297) +
+ *   ToolbarPanel cascading + EditorCanvas cascading 보존 (변경 0). 본 검증으로 Iter 14 Stage 1
+ *   영역의 ShapeType / ShapeStyle cascading 과 동일 UDF pattern 정합 보장.
+ *
+ * - **Iteration 13 Stage 1 callback 산출 보존**:
+ *   `onShapeTypeChanged` / `onShapeStyleChanged` / `onImageInsertRequested` 의 dispatch 본문 변경
+ *   0 (Iteration 13 Stage 1 산출 Immutability 보장).
+ *
  * # DOCUNOTE-158 Iteration 13 Stage 1 변경 (D_ITER13-1 = A + D_ITER13-2 = A + D_ITER13-3 = α +
  * UDQ_ITER13-1 = A + UDQ_ITER13-2 = A + UDQ_ITER13-7 = A — Pre-144 정합 회복)
  *
@@ -377,6 +405,40 @@ fun EditorScreen(
     val shapeViewModel: ShapeViewModel = koinViewModel(
         parameters = { parametersOf(editorViewModel) }
     )
+
+    // ============================================================================
+    // DOCUNOTE-158 Iteration 14 Stage 1 — RC-INSERTTAB-UI fix
+    //   ([ShapeViewModel.selectedShapeType] + [ShapeViewModel.currentStyle]
+    //   collectAsState 결선)
+    //
+    // ## 결정 적용
+    // - **D_ITER14-1 = A + UDQ_ITER14-1 = A** — EditorScreen 안 직접 collectAsState.
+    //   Iteration 7 Stage 4 의 [PenConfig] hoist sibling pattern 정합 (currentPenConfig
+    //   hoist + onPenConfigChanged 결선) — ShapeType / ShapeStyle 도 동일 pattern 적용.
+    //   [ShapeViewModel] 이 state owner / EditorScreen 이 collect site (UDF 정합) /
+    //   [ToolbarPanel] 이 stateless presenter / [InsertTab] 이 selected 비교 site.
+    // - **UDQ_ITER14-2 = A** — ToolbarPanel 시그니처의 default 값 (`= ShapeType.RECTANGLE`
+    //   / `= ShapeStyle.DEFAULT`) 보존 (KISS + backward compat). 본 EditorScreen 호출
+    //   site 는 항상 명시 인자 cascading — default fallback 미사용 (Iteration 13 Stage 1
+    //   이전 회귀 영역 회복).
+    //
+    // ## Pre-144 의미 회복 (D_ITER14-5 = B)
+    // 기존 (Iteration 13 Stage 1 hoist 산출 직후) ToolbarPanel 호출 site 가
+    // selectedShapeType / currentShapeStyle 인자 cascading 0 → ToolbarPanel 의 default
+    // 값 (RECTANGLE / DEFAULT) 만 InsertTab 으로 전달 → 사용자가 ELLIPSE / LINE / ARROW
+    // 토글 시점에도 InsertTab 의 selected 시각이 RECTANGLE 로 고정 회귀 (사용자 manual
+    // 검증 보고 — "그려보면 선택되는 걸 알 수 있긴 해"). 본 collectAsState + Stage 1
+    // 영역 ToolbarPanel 호출 site 인자 명시 결선으로 InsertTab selected 시각 정합 회복.
+    //
+    // ## ShapeViewModel state flow 명명 정합 (Investigation §4.4 line 218~222)
+    // ShapeViewModel.kt 의 실제 StateFlow 명은 `selectedShapeType` (ShapeType) +
+    // `currentStyle` (ShapeStyle). ToolbarPanel parameter 명은 `selectedShapeType` +
+    // `currentShapeStyle` — `currentStyle` ≠ `currentShapeStyle` 명명 차이가 존재하나
+    // ToolbarPanel parameter 가 SSoT (presenter 시그니처 보존) — EditorScreen 안에서
+    // 변수 명을 `currentShapeStyle` 로 alias 하여 ToolbarPanel 인자 cascading 정합.
+    // ============================================================================
+    val selectedShapeType by shapeViewModel.selectedShapeType.collectAsState()
+    val currentShapeStyle by shapeViewModel.currentStyle.collectAsState()
 
     val imageViewModel: ImageViewModel = koinViewModel(
         parameters = { parametersOf(editorViewModel, dpi) }
@@ -871,6 +933,25 @@ fun EditorScreen(
                             )
                         }
                     },
+                    // ====================================================================
+                    // DOCUNOTE-158 Iteration 14 Stage 1 — RC-INSERTTAB-UI fix
+                    //   (selectedShapeType / currentShapeStyle 인자 명시 cascading)
+                    //
+                    // ## 결정 적용
+                    // - **D_ITER14-1 = A** — EditorScreen 의 collectAsState 산출 변수
+                    //   ([selectedShapeType] / [currentShapeStyle]) 를 ToolbarPanel 호출
+                    //   site 에 명시 인자로 cascading. 기존 (Iteration 13 Stage 1 산출 직후)
+                    //   본 인자 cascading 0 → ToolbarPanel 의 default 값 (RECTANGLE /
+                    //   DEFAULT) 만 InsertTab 으로 전달 → 사용자가 ELLIPSE / LINE / ARROW
+                    //   토글 시점에도 InsertTab 의 selected 시각이 RECTANGLE 로 고정 회귀.
+                    // - **UDQ_ITER14-2 = A** — ToolbarPanel 시그니처의 default 값
+                    //   (`= ShapeType.RECTANGLE` / `= ShapeStyle.DEFAULT`) 보존 — 본 EditorScreen
+                    //   호출 site 만 명시 인자 cascading. ToolbarPanel 시그니처 변경 0 (R3
+                    //   정합 — backward compat 영역 보존).
+                    // ====================================================================
+                    selectedShapeType = selectedShapeType,
+                    currentShapeStyle = currentShapeStyle,
+
                     // ====================================================================
                     // DOCUNOTE-158 Iteration 13 Stage 1 — Shape + Image callback dispatch
                     //   (RC-SHAPE-2 + RC-IMAGE-3) — Pre-144 정합 회복.
