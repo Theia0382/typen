@@ -23,7 +23,9 @@ import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.CursorTarget
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.PageLocalHit
 import com.starpiece.docunote.presentation.rendering.ViewportManager
@@ -111,6 +113,41 @@ private const val TAG = "EditorInputLayer"
  * **R_ITER11-2 정합** — pointerInput key 변경 시 coroutine restart 로 진행 중 stroke 가 cancel
  * 되나, PenConfig 변경 시점은 사용자 toggle (DrawTab 클릭) 으로 drag 진행 중 발생 빈도 0 →
  * 무해. Iteration 6 Stage 4 산출의 fingerAsPenEnabled key 와 동일 패턴.
+ *
+ * # Iteration 11 Stage 3 — RC-ERASER per-frame eraseStrokeElementsAt 결선
+ *
+ * Iteration 9 Stage 1 시점 [runStrokePath] 본문은 [com.starpiece.docunote.domain.handwriting.model.PenType]
+ * 분기 0 — [com.starpiece.docunote.domain.handwriting.model.PenType.ERASER] 도 일반 stroke path
+ * (startLiveStroke + endLiveStroke + AddOverlay) 로 dispatch 되어 Document 에 ERASER stroke 가
+ * 추가되는 의미 위반이 존재했다 (RC-ERASER — Iteration 11 Investigation 식별, 사용자 정정 —
+ * "라인 지우개 — 브러시에 닿은 라인을 제거"). Pre-144 의 path 는 (1) drag 시점에 매 frame
+ * [HandwritingViewModel.eraseStrokeElementsAt] 호출 (선분-원 hit-test, radius =
+ * `penConfig.baseWidth * 2` typography point) (2) up 시점에 [HandwritingViewModel.cancelLiveStroke]
+ * (mutation 0 — Document 오염 회피) 였다.
+ *
+ * Stage 3 영역에서 [runStrokePath] 본문 안 [com.starpiece.docunote.domain.handwriting.model.PenType.ERASER]
+ * 분기를 신설 + 별도 [runEraserPath] helper 로 분리. ERASER path 는 startLiveStroke /
+ * continueLiveStroke / endLiveStroke / [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay]
+ * dispatch 0 (mutation 0 정합) — 매 frame eraseStrokeElementsAt + up 시점 cancelLiveStroke 만
+ * 수행. PEN / PRESSURE_PEN / HIGHLIGHTER path 는 보존.
+ *
+ * **D_ITER11-3 = A 정합 — per-frame eraseStrokeElementsAt**: drag 시점 매 frame
+ * [HandwritingViewModel.eraseStrokeElementsAt] 호출 (Pre-144 per-frame line-circle hit-test 의미
+ * 정합). frame 단위 호출 빈도는 viewportManager + HandwritingViewModel 의 immutable copy-on-write
+ * 패턴이 흡수.
+ *
+ * **D_ITER11-4 = A 정합 — 기존 intersectsWithEraser v1 알고리즘 보존**: radius 산출 공식 =
+ * `CoordinateSystem.pointToEMU(penConfig.baseWidth * 2f)` (Pre-144 정합). [HandwritingViewModel.eraseStrokeElementsAt]
+ * 본문은 변경 0 — bounding box 빠른 필터 + 선분-원 정밀 검사 (DOCUNOTE-51 알고리즘 보존).
+ *
+ * **UDQ_ITER11-4 = A 정합 — cancelLiveStroke (mutation 0)**: ERASER up 시점에
+ * [HandwritingViewModel.cancelLiveStroke] 만 호출 — endLiveStroke / AddOverlay dispatch 0 —
+ * Document 에 ERASER stroke 자체가 추가되지 않음.
+ *
+ * **UDQ_ITER11-5 = A 정합 — InkPreviewLayer ERASER cursor 시각화 보존**: 본 Stage 영역은
+ * EditorInputLayer 만 변경 — [com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer]
+ * 본문은 변경 0 (Iter 10 Stage X 산출 ERASER cursor 시각화 분기 그대로 보존). ERASER path 는
+ * liveStrokePoints state 갱신 0 이므로 InkPreviewLayer 의 cursor preview 분기가 자연 routing.
  *
  * # placement 정합 (R5 — Iter 6 Stage 6 + Iter 8 Stage 1 산출 정합 보존)
  *
@@ -293,9 +330,10 @@ fun EditorInputLayer(
 /**
  * Stylus / Eraser / Touch + fingerAsPenEnabled 입력의 손글씨 stroke 본문
  * (DOCUNOTE-158 Iteration 9 Stage 1 — InkInputLayer 본문 흡수 — Iter 4 Stage 3 + Iter 5 Stage
- * 5 + Iter 6 Stage 4 산출 정합 보존).
+ * 5 + Iter 6 Stage 4 산출 정합 보존 + Iteration 11 Stage 3 — ERASER per-frame eraseStrokeElementsAt
+ * 결선 영역 추가).
  *
- * # 본문 흡수 path (변경 0)
+ * # 본문 흡수 path — PEN / PRESSURE_PEN / HIGHLIGHTER (Iter 9 Stage 1 산출 보존)
  *
  * 1. **first hit** — viewportManager.contentPixelToPageLocalEMU 위임. hit miss 시 gesture 종료.
  * 2. **startLiveStroke** — first hit 의 page-local EMU + pressure 로 [HandwritingViewModel.startLiveStroke]
@@ -307,17 +345,50 @@ fun EditorInputLayer(
  *    - **up** → [resolveTargetPageId] 위임 + [HandwritingViewModel.endLiveStroke] dispatch
  *      (penConfig.penType / color / baseWidth 인자) + change.consume().
  *
+ * # ERASER 분기 (Iteration 11 Stage 3 — D_ITER11-3 = A + D_ITER11-4 = A 정합)
+ *
+ * [PenConfig.penType] 가 [PenType.ERASER] 인 경우 firstHit 산출 직후 ERASER path 로 routing
+ * 한다. ERASER path 의 본문은 PEN / PRESSURE_PEN / HIGHLIGHTER path 와 완전히 분리되며 (mutation
+ * 0 정합) 다음 세 동작만 수행한다:
+ *
+ * 1. **first frame eraseStrokeElementsAt** — firstHit 의 page-local EMU 좌표 + radius
+ *    ([CoordinateSystem.pointToEMU] 변환 — `penConfig.baseWidth * 2f` Pre-144 정합) 로
+ *    [HandwritingViewModel.eraseStrokeElementsAt] 호출. targetPageId 는 [resolveTargetPageId]
+ *    위임 (cursor.pageId 우선 + UDQ_ITER4-6 = A 첫 [PermanentPage] fallback).
+ * 2. **drag loop** — awaitPointerEvent(Main pass) 추적 + 매 frame [HandwritingViewModel.eraseStrokeElementsAt]
+ *    호출 (Pre-144 정합 — per-frame line-circle hit-test). 2-finger 진입 시점은 PEN path 와 동일
+ *    하게 즉시 gesture 종료 (consume 0 → outer Box pinch zoom + pan 위임).
+ * 3. **up frame** — [HandwritingViewModel.cancelLiveStroke] 호출 (UDQ_ITER11-4 = A 정합 —
+ *    mutation 0). [HandwritingViewModel.endLiveStroke] / [EditorCommand.AddOverlay] dispatch
+ *    0 — ERASER stroke 자체가 Document 에 추가되지 않음 (라인 지우개 의미 정합).
+ *
+ * **Pre-144 path 정합 — radius 산출**: `eraserRadiusEmu = CoordinateSystem.pointToEMU(penConfig.baseWidth * 2f)`.
+ * baseWidth 는 typography point 단위 (PenConfig 정합) — `* 2f` 는 Pre-144 의 라인 지우개 hit-test
+ * radius 정의 그대로 보존.
+ *
+ * **liveStrokePoints 갱신 0**: ERASER path 는 [HandwritingViewModel.startLiveStroke] /
+ * [HandwritingViewModel.continueLiveStroke] / [HandwritingViewModel.endLiveStroke] 를 호출하지
+ * 않으므로 [HandwritingViewModel.liveStrokePoints] state 는 ERASER stroke 동안 빈 list 보존.
+ * [com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer] 의 ERASER cursor
+ * 시각화 분기 (UDQ_ITER11-5 = A 정합) 가 cursor preview 만 표시.
+ *
+ * **R_ITER11-7 정합** — eraseStrokeElementsAt 의 좌표 인자는 page-local EMU (firstHit.point.x /
+ * firstHit.point.y / hit.point.x / hit.point.y) — content pixel 사용 0. eraserRadius 도 EMU
+ * 단위. [CoordinateSystem.pointToEMU] 의 typography point → EMU 변환 SSoT 활용.
+ *
  * # firstDown.consume() — caller 책임
  *
  * 본 helper 는 firstDown.consume() 을 직접 호출하지 않는다 — caller (EditorInputLayer 본문 안
  * when 분기) 가 routing 결정 직후 firstDown.consume() 즉시 호출 (UDQ_ITER8-4 = A defensive
- * guard 보존). 본 helper 는 first hit 변환 + startLiveStroke + drag/up loop 만 수행.
+ * guard 보존). 본 helper 는 first hit 변환 + startLiveStroke / eraseStrokeElementsAt + drag/up
+ * loop 만 수행.
  *
  * @param firstDown 첫 down [androidx.compose.ui.input.pointer.PointerInputChange] (caller 가
  *   awaitFirstDown 으로 획득 + consume 처리).
  * @param document 현재 [Document].
- * @param cursor 현재 [Cursor] (endLiveStroke targetPageId 결정 source).
- * @param penConfig 현재 [PenConfig] (penType / color / baseWidth 의 source).
+ * @param cursor 현재 [Cursor] (endLiveStroke / eraseStrokeElementsAt targetPageId 결정 source).
+ * @param penConfig 현재 [PenConfig] (penType / color / baseWidth 의 source — penType=ERASER
+ *   감지 후 ERASER path 분기).
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스.
  * @param viewportManager [ViewportManager] 인스턴스.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
@@ -356,6 +427,31 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
         return
     }
 
+    // ============================================================================
+    // DOCUNOTE-158 Iteration 11 Stage 3 — PenType.ERASER 분기 (D_ITER11-3 = A +
+    //   D_ITER11-4 = A + UDQ_ITER11-3 = A + UDQ_ITER11-4 = A 정합 — Pre-144 라인 지우개
+    //   per-frame eraseStrokeElementsAt + cancelLiveStroke 결선)
+    //
+    // ERASER path 는 startLiveStroke / continueLiveStroke / endLiveStroke / AddOverlay
+    // dispatch 0 (mutation 0 정합) — 매 frame eraseStrokeElementsAt 호출 + up 시점
+    // cancelLiveStroke 만 수행. liveStrokePoints state 는 빈 list 보존.
+    // ============================================================================
+    if (penConfig.penType == PenType.ERASER) {
+        runEraserPath(
+            firstDown = firstDown,
+            firstHit = firstHit,
+            document = document,
+            cursor = cursor,
+            penConfig = penConfig,
+            handwritingViewModel = handwritingViewModel,
+            viewportManager = viewportManager,
+            dpi = dpi
+        )
+        return
+    }
+
+    // 기존 path — PEN / PRESSURE_PEN / HIGHLIGHTER (Iter 4 Stage 3 + Iter 5 Stage 5 + Iter 6
+    //   Stage 4 산출 보존).
     handwritingViewModel.startLiveStroke(
         StrokePoint(
             x = firstHit.point.x,
@@ -438,6 +534,151 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
             // hit == null (cumulative content 영역 밖) 인 경우 누적 skip — stroke 의 마지막
             //   hit 점을 그대로 보존 (사용자가 viewport 밖으로 stylus 를 끌고 나갔다 다시 들어올
             //   때 자연스러운 path 재개).
+            change.consume()
+        }
+    }
+}
+
+/**
+ * [PenType.ERASER] 입력의 per-frame line-eraser 본문 (DOCUNOTE-158 Iteration 11 Stage 3 —
+ * D_ITER11-3 = A + D_ITER11-4 = A + UDQ_ITER11-3 = A + UDQ_ITER11-4 = A 정합).
+ *
+ * # 책임
+ *
+ * Pre-144 의 라인 지우개 (per-frame `eraseStrokeElementsAt` 호출) 를 결선한다. ERASER path 는
+ * [HandwritingViewModel.startLiveStroke] / [HandwritingViewModel.continueLiveStroke] /
+ * [HandwritingViewModel.endLiveStroke] / [EditorCommand.AddOverlay] dispatch 를 수행하지 않는다
+ * (mutation 0 정합) — Document 에 ERASER stroke 가 추가되지 않으며, [HandwritingViewModel.liveStrokePoints]
+ * state 도 빈 list 로 보존된다. [com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer]
+ * 의 ERASER cursor 시각화 분기 (UDQ_ITER11-5 = A 정합) 가 별도 SSoT 으로 cursor preview 를
+ * 표시한다.
+ *
+ * # 본문
+ *
+ * 1. **targetPageId 결정** — [resolveTargetPageId] 위임 (D_ITER4-6 = B + UDQ_ITER4-6 = A 정합 —
+ *    cursor.pageId 우선 + 첫 [PermanentPage] fallback). 결정 실패 시 [Log.w] 로 silent failure
+ *    가시성 보강 후 즉시 return (Document 에 PermanentPage 가 단 하나도 없는 이론상 도달 불가
+ *    path).
+ * 2. **eraserRadiusEmu 산출** — `CoordinateSystem.pointToEMU(penConfig.baseWidth * 2f)`
+ *    (Pre-144 정합 — radius 가 baseWidth 의 2배인 라인 지우개 의미 보존).
+ * 3. **first frame eraseStrokeElementsAt** — firstHit 의 page-local EMU 좌표 + eraserRadiusEmu
+ *    로 [HandwritingViewModel.eraseStrokeElementsAt] 호출.
+ * 4. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
+ *    - **2-finger 진입** → [HandwritingViewModel.cancelLiveStroke] + gesture 종료 (consume 0,
+ *      outer Box 의 multi-touch only path 위임 — Iter 8 Stage 1 산출 정합).
+ *    - **drag** → contentPixelToPageLocalEMU 변환 + 매 frame [HandwritingViewModel.eraseStrokeElementsAt]
+ *      호출 (Pre-144 per-frame hit-test 의미 정합). hit == null (영역 밖) 인 경우 frame skip.
+ *    - **up** → [HandwritingViewModel.cancelLiveStroke] 호출 (UDQ_ITER11-4 = A 정합 —
+ *      mutation 0) + change.consume() + return.
+ *
+ * @param firstDown 첫 down [androidx.compose.ui.input.pointer.PointerInputChange] (caller 가
+ *   consume 처리).
+ * @param firstHit 첫 down 시점의 [PageLocalHit] (caller 가 산출).
+ * @param document 현재 [Document].
+ * @param cursor 현재 [Cursor].
+ * @param penConfig 현재 [PenConfig] (penType=ERASER 가정 — caller 가 분기 보장).
+ * @param handwritingViewModel [HandwritingViewModel] 인스턴스 — eraseStrokeElementsAt /
+ *   cancelLiveStroke dispatch 진입점.
+ * @param viewportManager [ViewportManager] 인스턴스.
+ * @param dpi content space pixel ↔ EMU 변환의 dpi.
+ *
+ * @see HandwritingViewModel.eraseStrokeElementsAt
+ * @see HandwritingViewModel.cancelLiveStroke
+ * @see CoordinateSystem.pointToEMU
+ */
+private suspend fun AwaitPointerEventScope.runEraserPath(
+    firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
+    firstHit: PageLocalHit,
+    document: Document,
+    cursor: Cursor,
+    penConfig: PenConfig,
+    handwritingViewModel: HandwritingViewModel,
+    viewportManager: ViewportManager,
+    dpi: Float
+) {
+    // 1. targetPageId 결정 — resolveTargetPageId 위임 (D_ITER4-6 = B + UDQ_ITER4-6 = A 정합).
+    val targetPageId = resolveTargetPageId(document, cursor)
+    if (targetPageId == null) {
+        Log.w(
+            TAG,
+            "runEraserPath skipped: no resolvable target PageId " +
+                "(cursor.pageId=${cursor.pageId.raw}, document.pages.empty)"
+        )
+        return
+    }
+
+    // 2. eraserRadiusEmu 산출 — Pre-144 정합 (radius = baseWidth * 2 typography point → EMU).
+    //    baseWidth 는 PenConfig 의 typography point 단위 (CoordinateSystem.pointToEMU SSoT).
+    val eraserRadiusEmu = CoordinateSystem.pointToEMU(penConfig.baseWidth * 2f)
+
+    // 3. first frame eraseStrokeElementsAt — firstHit 의 page-local EMU 좌표 사용.
+    handwritingViewModel.eraseStrokeElementsAt(
+        pageId = targetPageId,
+        eraserCenterX = firstHit.point.x,
+        eraserCenterY = firstHit.point.y,
+        eraserRadius = eraserRadiusEmu
+    )
+
+    if (BuildConfig.DEBUG) {
+        Log.d(
+            TAG,
+            "runEraserPath first frame: targetPageId=${targetPageId.raw}, " +
+                "pageLocalEMU=(${firstHit.point.x}, ${firstHit.point.y}), " +
+                "radiusEmu=$eraserRadiusEmu"
+        )
+    }
+
+    // 4. drag / up loop — per-frame eraseStrokeElementsAt + up 시점 cancelLiveStroke.
+    while (true) {
+        val event = awaitPointerEvent(PointerEventPass.Main)
+        val pressedCount = event.changes.count { it.pressed }
+
+        // 2-finger 진입 → cancelLiveStroke + gesture 종료 (consume 0 → outer Box pinch zoom +
+        //   pan 위임). ERASER path 는 liveStrokePoints 갱신 0 이나 cancelLiveStroke 호출은
+        //   defensive guard 정합 (PEN path 의 cancelLiveStroke 호출 패턴 보존 — InkPreviewLayer
+        //   상태 reset 안전성).
+        if (pressedCount >= 2) {
+            handwritingViewModel.cancelLiveStroke()
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "runEraserPath cancelLiveStroke: 2-finger detected mid-stroke")
+            }
+            return
+        }
+
+        // 1-finger 만 — change 추적.
+        val change = event.changes.first()
+
+        if (change.changedToUp()) {
+            // up — cancelLiveStroke (UDQ_ITER11-4 = A 정합 — mutation 0). endLiveStroke /
+            //   AddOverlay dispatch 0 — ERASER stroke 자체는 Document 에 추가 안 됨.
+            handwritingViewModel.cancelLiveStroke()
+            if (BuildConfig.DEBUG) {
+                Log.d(
+                    TAG,
+                    "runEraserPath up — cancelLiveStroke (UDQ_ITER11-4 = A — mutation 0): " +
+                        "targetPageId=${targetPageId.raw}"
+                )
+            }
+            change.consume()
+            return
+        } else {
+            // drag — per-frame eraseStrokeElementsAt (Pre-144 per-frame hit-test 정합).
+            val hit = viewportManager.contentPixelToPageLocalEMU(
+                document = document,
+                contentX = change.position.x,
+                contentY = change.position.y,
+                dpi = dpi
+            )
+            if (hit != null) {
+                handwritingViewModel.eraseStrokeElementsAt(
+                    pageId = targetPageId,
+                    eraserCenterX = hit.point.x,
+                    eraserCenterY = hit.point.y,
+                    eraserRadius = eraserRadiusEmu
+                )
+            }
+            // hit == null (cumulative content 영역 밖) 인 경우 frame skip — 사용자가 viewport
+            //   밖으로 ERASER 를 끌고 나갔다 다시 들어올 때 자연스러운 path 재개.
             change.consume()
         }
     }
