@@ -867,17 +867,18 @@ class ViewportManager {
      * 5. **clamp 정책**: page-local X 가 page width 를 초과하면 page width 안으로 clamp 하고,
      *    음수면 0 으로 clamp (사용자가 viewport 가장자리에서 stylus 를 올리는 경우 대비).
      *
-     * # transformState 비반영 정책 (Stage 1 정합 — UDQ_ITER4-3 = A)
+     * # transformState 인자 결선 (Iteration 14 Stage 2 — D_ITER14-2 = A + D_ITER14-5 = B 정합)
      *
-     * Stage 1 의 EditorCanvas 는 [TransformState] 의 scale / offset 을 visual rendering
-     * (`canvas.scale` / `Modifier.graphicsLayer`) 에 직접 적용하지 않으며, 사용자 gesture
-     * (pinch zoom + pan) 의 결과 [transformState] 는 viewport bounds clamp + page culling
-     * 산출 (`getPageViewports`) 의 입력으로만 사용된다. 본 메서드도 동일 정책을 따른다 —
-     * pointer event 좌표 (content space pixel) 그대로 page-local 변환만 수행.
+     * Iter 4 Stage 3 산출의 "Stage 5+ 후속 위임" 영역이 본 Iteration 14 영역에서 이행되었다.
+     * Iter 5 Stage 1 + Iter 6 Stage 6 의 graphicsLayer 결선 후 outer Box pointer event 좌표
+     * 가 screen space (zoomed) 가 되었으므로 본 메서드의 첫 step 에서 [TransformState.screenToContent]
+     * inverse 를 적용하여 content space 로 환산 후 page hit + page-local 변환 수행. Pre-144 의
+     * 3-단계 좌표 변환 흐름 (Screen → Content → EMU) 의 의미를 본 메서드 단일 위치에서 흡수
+     * (UDQ_ITER4-3 = A SSoT 정합).
      *
-     * Stage 5+ 에서 visual zoom 합성이 도입되면 본 메서드는 inverse-transform path 를 거쳐
-     * pointer event 를 content space 로 환산하는 단계가 추가될 예정 (UDQ_ITER4-3 = A 의 SSoT
-     * 정합 — 본 메서드 단일 위치에서 변환 로직 진화).
+     * [transformState] 인자의 default 는 [TransformState.IDENTITY] 로 zoom = 1 + offset = 0
+     * 시점은 inverse transform 자연 항등 — 기존 호출자 (테스트 / PDF Export sibling) 의 backward
+     * compat 보존 (UDQ_ITER14-3 = B).
      *
      * # 빈 [Document.pages] 처리
      *
@@ -890,34 +891,55 @@ class ViewportManager {
      * 크기는 모두 안전 범위.
      *
      * @param document 대상 [Document] (page 누적 + page width clamp 의 source).
-     * @param contentX Compose pointer event 의 layout-local X 좌표 (px, content space).
-     * @param contentY Compose pointer event 의 layout-local Y 좌표 (px, content space).
+     * @param contentX Compose pointer event 의 layout-local X 좌표 (px). Iter 14 Stage 2 이후
+     *   outer Box (graphicsLayer 외부) 의 screen space (zoomed) 좌표를 받으며 본 메서드 내부에서
+     *   [transformState] inverse 로 content space 환산.
+     * @param contentY Compose pointer event 의 layout-local Y 좌표 (px). Iter 14 Stage 2 이후
+     *   outer Box (graphicsLayer 외부) 의 screen space (zoomed) 좌표를 받으며 본 메서드 내부에서
+     *   [transformState] inverse 로 content space 환산.
      * @param dpi 매체 dpi ([CoordinateSystem.DEFAULT_DPI] = 160f 권장 — Editor 는 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
      *   의 LocalDensity-derived dpi 와 정합).
+     * @param transformState content space 환산을 위한 [TransformState] (Iter 6 Stage 6 의 inner
+     *   Box graphicsLayer 와 동일 source — Iter 5 Stage 1 산출 보존). default [TransformState.IDENTITY]
+     *   — zoom = 1 + offset = 0 시점 자연 정합 (UDQ_ITER14-3 = B — backward compat).
      * @return [PageLocalHit] (대상 [PageId] + page-local [PointEMU]). [contentY] 가 어느 page
      *   에도 속하지 않으면 (cumulative content 영역 밖) `null`.
      *
      * @see PageLocalHit
      * @see CoordinateSystem.pixelToEMU
+     * @see TransformState.screenToContent
      * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas
      */
     fun contentPixelToPageLocalEMU(
         document: Document,
         contentX: Float,
         contentY: Float,
-        dpi: Float
+        dpi: Float,
+        transformState: TransformState = TransformState.IDENTITY
     ): PageLocalHit? {
         if (document.pages.isEmpty()) return null
+
+        // DOCUNOTE-158 Iteration 14 Stage 2 — inverse transform 첫 step 결선 (D_ITER14-2 = A +
+        //   D_ITER14-5 = B 정합 — Pre-144 의 3-단계 좌표 변환 흐름 (Screen → Content → EMU) 의
+        //   의미를 본 메서드 단일 위치에서 흡수).
+        //
+        // [contentX] / [contentY] 인자는 outer Box (graphicsLayer 외부) 의 pointer event 좌표 =
+        // screen space (zoomed) 다 (Iter 6 Stage 6 graphicsLayer 결선 이후). 본 메서드 본문 cumulative
+        // page hit 검색은 content space (unzoomed) 좌표를 요구하므로 [TransformState.screenToContent]
+        // inverse (`contentCoord = screenCoord / scale + offset`) 를 적용한 (unzoomedX, unzoomedY) 를
+        // 사용한다. zoom = 1 + offset = 0 시점은 자연 항등 — 기존 호출자 (테스트 / PDF Export sibling)
+        // 의 default = [TransformState.IDENTITY] 를 통한 backward compat 보존.
+        val (unzoomedX, unzoomedY) = transformState.screenToContent(contentX, contentY)
 
         var cumulativeTop = 0f
         for (page in document.pages) {
             val pageHeightPixel = emuLongToPixel(page.pageSettings.pageSize.heightEmu, dpi)
             val pageBottom = cumulativeTop + pageHeightPixel
 
-            if (contentY >= cumulativeTop && contentY < pageBottom) {
+            if (unzoomedY >= cumulativeTop && unzoomedY < pageBottom) {
                 // hit page 발견 — page-local pixel 좌표 산출 (page top 을 (0, 0) 으로 평행 이동).
-                val localPixelX = contentX
-                val localPixelY = contentY - cumulativeTop
+                val localPixelX = unzoomedX
+                val localPixelY = unzoomedY - cumulativeTop
 
                 // pixel → EMU 환산.
                 val rawEmuX = CoordinateSystem.pixelToEMU(localPixelX, dpi)
@@ -942,7 +964,7 @@ class ViewportManager {
             cumulativeTop = pageBottom
         }
 
-        // contentY 가 모든 page 누적 범위 밖 (cumulative content 의 마지막 page 이후 padding 영역).
+        // unzoomedY 가 모든 page 누적 범위 밖 (cumulative content 의 마지막 page 이후 padding 영역).
         return null
     }
 
