@@ -876,9 +876,18 @@ class ViewportManager {
      * 3-단계 좌표 변환 흐름 (Screen → Content → EMU) 의 의미를 본 메서드 단일 위치에서 흡수
      * (UDQ_ITER4-3 = A SSoT 정합).
      *
-     * [transformState] 인자의 default 는 [TransformState.IDENTITY] 로 zoom = 1 + offset = 0
-     * 시점은 inverse transform 자연 항등 — 기존 호출자 (테스트 / PDF Export sibling) 의 backward
-     * compat 보존 (UDQ_ITER14-3 = B).
+     * # transformStateProvider lambda 전환 (Iteration 15 Stage 1 — D_ITER15-1 = B + UDQ_ITER15-1 = A)
+     *
+     * Iter 14 Stage 2 의 `transformState: TransformState` 인자는 호출자 (Compose Layer) 가
+     * `transformState` State 변경 발생 시점 (예: pinch zoom 진행 중) 의 immutable copy 를 lambda
+     * closure 에 frozen 하는 closure stale capture 문제를 일으켰다 — Compose recomposition 으로
+     * lambda body 가 갱신 전 IDENTITY 가 capture 되어 매 호출 IDENTITY 로 영구 stale (screenToContent
+     * 항등 변환 → "화면 좌표 ↔ Document 좌표 1대1 매핑" 회귀).
+     *
+     * 본 Iteration 15 Stage 1 에서 인자 타입을 `() -> TransformState` lambda 로 갱신하고 본문
+     * 첫 줄에서 `transformStateProvider()` invoke 하여 매 호출 fresh read 보장 — Pre-144 정합 회복.
+     * default `{ TransformState.IDENTITY }` 보존 (UDQ_ITER15-1 = A — KISS + Iter 14 Stage 2 sibling
+     * 호환). 기존 호출자 (테스트 / PDF Export sibling) 의 backward compat 보존.
      *
      * # 빈 [Document.pages] 처리
      *
@@ -893,15 +902,17 @@ class ViewportManager {
      * @param document 대상 [Document] (page 누적 + page width clamp 의 source).
      * @param contentX Compose pointer event 의 layout-local X 좌표 (px). Iter 14 Stage 2 이후
      *   outer Box (graphicsLayer 외부) 의 screen space (zoomed) 좌표를 받으며 본 메서드 내부에서
-     *   [transformState] inverse 로 content space 환산.
+     *   [transformStateProvider] invoke 결과의 inverse 로 content space 환산.
      * @param contentY Compose pointer event 의 layout-local Y 좌표 (px). Iter 14 Stage 2 이후
      *   outer Box (graphicsLayer 외부) 의 screen space (zoomed) 좌표를 받으며 본 메서드 내부에서
-     *   [transformState] inverse 로 content space 환산.
+     *   [transformStateProvider] invoke 결과의 inverse 로 content space 환산.
      * @param dpi 매체 dpi ([CoordinateSystem.DEFAULT_DPI] = 160f 권장 — Editor 는 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
      *   의 LocalDensity-derived dpi 와 정합).
-     * @param transformState content space 환산을 위한 [TransformState] (Iter 6 Stage 6 의 inner
-     *   Box graphicsLayer 와 동일 source — Iter 5 Stage 1 산출 보존). default [TransformState.IDENTITY]
-     *   — zoom = 1 + offset = 0 시점 자연 정합 (UDQ_ITER14-3 = B — backward compat).
+     * @param transformStateProvider content space 환산을 위한 [TransformState] 를 제공하는 lambda
+     *   (Iter 15 Stage 1 — D_ITER15-1 = B). 본 메서드 본문 첫 줄에서 invoke 하여 매 호출 fresh
+     *   read 보장 — closure stale capture 차단 (Pre-144 정합 회복). default
+     *   `{ TransformState.IDENTITY }` — zoom = 1 + offset = 0 시점 자연 정합 (UDQ_ITER15-1 = A
+     *   — backward compat 보존, Iter 14 Stage 2 sibling 호환).
      * @return [PageLocalHit] (대상 [PageId] + page-local [PointEMU]). [contentY] 가 어느 page
      *   에도 속하지 않으면 (cumulative content 영역 밖) `null`.
      *
@@ -915,9 +926,19 @@ class ViewportManager {
         contentX: Float,
         contentY: Float,
         dpi: Float,
-        transformState: TransformState = TransformState.IDENTITY
+        transformStateProvider: () -> TransformState = { TransformState.IDENTITY }
     ): PageLocalHit? {
         if (document.pages.isEmpty()) return null
+
+        // DOCUNOTE-158 Iteration 15 Stage 1 — lambda invoke fresh read (D_ITER15-1 = B 정합).
+        //
+        // Iter 14 Stage 2 의 `transformState: TransformState` 인자는 Compose Layer 호출자 가
+        // recomposition 진입 시점에 lambda closure 안 immutable copy 로 frozen 되어 매 호출 IDENTITY
+        // 로 영구 stale 되는 closure stale capture 문제를 일으켰다. 본 Iteration 15 Stage 1 에서
+        // `() -> TransformState` lambda 로 갱신하고 본문 첫 줄 `transformStateProvider()` invoke
+        // 시점에 호출자 의 fresh State 를 매 호출 read 함으로써 closure stale capture 를 차단한다
+        // (Pre-144 정합 회복).
+        val transformState = transformStateProvider()
 
         // DOCUNOTE-158 Iteration 14 Stage 2 — inverse transform 첫 step 결선 (D_ITER14-2 = A +
         //   D_ITER14-5 = B 정합 — Pre-144 의 3-단계 좌표 변환 흐름 (Screen → Content → EMU) 의
@@ -928,7 +949,7 @@ class ViewportManager {
         // page hit 검색은 content space (unzoomed) 좌표를 요구하므로 [TransformState.screenToContent]
         // inverse (`contentCoord = screenCoord / scale + offset`) 를 적용한 (unzoomedX, unzoomedY) 를
         // 사용한다. zoom = 1 + offset = 0 시점은 자연 항등 — 기존 호출자 (테스트 / PDF Export sibling)
-        // 의 default = [TransformState.IDENTITY] 를 통한 backward compat 보존.
+        // 의 default = `{ TransformState.IDENTITY }` (Iter 15 Stage 1) 를 통한 backward compat 보존.
         val (unzoomedX, unzoomedY) = transformState.screenToContent(contentX, contentY)
 
         var cumulativeTop = 0f
