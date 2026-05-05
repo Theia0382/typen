@@ -1040,17 +1040,38 @@ fun EditorCanvas(
                 handwritingViewModel = handwritingViewModel,
                 editorViewModel = editorViewModel,
                 viewportManager = viewportManager,
-                // DOCUNOTE-158 Iteration 14 Stage 3 — D_ITER14-2 = A + UDQ_ITER14-4 = A 정합
-                //   (H_GESTURE_1 PASS 정합 회복).
-                //   본 EditorCanvas 의 [transformState] state (line 443 — `var transformState by
-                //   remember { mutableStateOf(TransformState.IDENTITY) }`, Iter 5 Stage 1 + Iter
-                //   8 Stage 1 산출) 를 [EditorInputLayer] 시그니처 cascading. 4 helper
-                //   ([runTapPath] / [runStrokePath] / [runEraserPath] / [runShapePath]) +
-                //   [dispatchTapAtContentPixel] 의 6 호출 site [ViewportManager.contentPixelToPageLocalEMU]
-                //   에서 inverse transform (`screenToContent`) 적용 — outer Box pointerInput 좌표
-                //   가 graphicsLayer 외부 = screen space (zoomed) 인 상태에서 정확한 page-local
-                //   EMU 환산 보장.
-                transformState = transformState,
+                // DOCUNOTE-158 Iteration 15 Stage 3 — D_ITER15-1 = B + UDQ_ITER15-3 = A 단순 lambda
+                //   결선 (RC-GESTURE-TRANSFORM-PERSIST 잔여 잠금 해제).
+                //
+                //   ## 배경 (Iter 14 Stage 3 산출 한계)
+                //
+                //   Iter 14 Stage 3 시점에는 [EditorInputLayer] 시그니처가 `transformState:
+                //   TransformState` 직접 인자였고, 본 호출 site 는 `transformState = transformState`
+                //   로 cascading 했다. 그러나 [EditorInputLayer] 본문의 awaitEachGesture coroutine 이
+                //   pointerInput 의 [Unit] key 위에서 단 1회 launch 되어 closure 로 1차 transformState
+                //   snapshot 만 capture → 사용자가 zoom/pan 으로 transformState 를 갱신해도 coroutine
+                //   안 [ViewportManager.contentPixelToPageLocalEMU] 의 transformState 인자는 stale
+                //   IDENTITY 로 고착 (RC-GESTURE-TRANSFORM-PERSIST).
+                //
+                //   ## Stage 3 결선 (UDQ_ITER15-3 = A 단순 lambda)
+                //
+                //   Iter 15 Stage 1 (ViewportManager) + Stage 2 (EditorInputLayer) 산출에서 시그니처가
+                //   `transformStateProvider: () -> TransformState` lambda 로 전환되었다. 본 Stage 3
+                //   에서 호출 site 가 단순 lambda `{ transformState }` 로 결선 — Compose snapshot
+                //   state ([transformState] 는 line 443 `mutableStateOf(...)` 의 delegated property)
+                //   read 가 lambda body 안에서 평가되므로, awaitEachGesture coroutine 의 매
+                //   transformStateProvider() invoke 시점마다 fresh transformState 가 산출 (closure
+                //   stale capture 차단).
+                //
+                //   ## 단순 lambda 선택 (UDQ_ITER15-3 = A vs B/C)
+                //
+                //   Option A (단순 lambda) — recomposition 시 매번 새 Function0 인스턴스 생성을 허용
+                //   하되 Compose snapshot state read 의미론이 정합 (read inside lambda = read at
+                //   invoke time). Option B (rememberUpdatedState) / C (remember by ref) 는 stable
+                //   reference 를 강제하지만, EditorInputLayer 시그니처가 [Unit] pointerInput key 를
+                //   유지하는 이상 lambda identity 변경이 awaitEachGesture self-cancel 을 유발하지
+                //   않으므로 (Stage 2 KDoc 명시), 추가 wrapping 의 효용 0 (KISS / YAGNI 정합).
+                transformStateProvider = { transformState },
                 dpi = dpi,
                 onTapDispatched = onTapDispatched,
                 // DOCUNOTE-158 Iteration 13 Stage 3 — RC-SHAPE-4 + UDQ_ITER13-4 = A 정합.
