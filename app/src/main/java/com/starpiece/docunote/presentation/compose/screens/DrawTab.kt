@@ -126,12 +126,9 @@ fun DrawTab(
         modifier = modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ===== Section 0: 손글씨 입력 모드 (Finger as Pen) Switch =====
-        //   DOCUNOTE-87 Stage 7: 입력 모드 전환 스위치 신설 (InputMode toggle).
-        //   DOCUNOTE-158 Iteration 6 Stage 4: fingerAsPenEnabled 로 redirect (D_ITER6-3 = A +
-        //     D_ITER6-8 = A + UDQ_ITER6-7 = A 정합). InputMode 보존 — Switch 는 별도 state 와 결선.
+        // ===== Section 0: 입력 모드 전환 (DOCUNOTE-87 Stage 7) =====
         Text(
-            text = "손글씨 입력 모드",
+            text = "입력 모드",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -159,11 +156,11 @@ fun DrawTab(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "손가락으로 손글씨 입력",
+                    text = "손글씨 입력 모드",
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Text(
-                    text = "활성화 시 손가락 터치도 손글씨로 처리 (스타일러스는 항상 손글씨)",
+                    text = "활성화 시 화면 터치로 손글씨 입력",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
