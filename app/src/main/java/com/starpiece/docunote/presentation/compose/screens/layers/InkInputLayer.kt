@@ -30,7 +30,9 @@ private const val TAG = "InkInputLayer"
  * D_ITER4-6 = B + UDQ_ITER4-2 = A + UDQ_ITER4-3 = A + UDQ_ITER4-4 = B + UDQ_ITER4-6 = A;
  * Iteration 5 Stage 5 — D_ITER5-3 = A silent failure 로깅 보강;
  * Iteration 6 Stage 4 — D_ITER6-3 = A + D_ITER6-9 = A always-on mount + PointerType +
- * fingerAsPenEnabled 결합 routing).
+ * fingerAsPenEnabled 결합 routing;
+ * Iteration 7 Stage 3 — D_ITER7-2 = B-1 + UDQ_ITER7-2 = A awaitFirstDown Initial pass +
+ * immediate consume — verticalScroll 흡수 회피 (F2 + F7 P0 회귀 복구)).
  *
  * # DOCUNOTE-158 Iteration 6 Stage 4 — always-on mount + PointerType + fingerAsPenEnabled
  *   결합 routing (D_ITER6-3 = A + D_ITER6-9 = A + UDQ_ITER6-7 = A + UDQ_ITER6-8 = A)
@@ -102,6 +104,61 @@ private const val TAG = "InkInputLayer"
  * 1. 진행 중 live stroke 를 [HandwritingViewModel.cancelLiveStroke] 로 cancel.
  * 2. 본 gesture 를 종료 (`return@awaitEachGesture`) — 추가 consume 0.
  * 3. 부모 EditorCanvas 의 multi-touch only path 가 pinch zoom + pan 을 자연 흡수 (consume yes).
+ *
+ * # Iteration 7 Stage 3 — awaitFirstDown Initial pass + immediate consume
+ *   (D_ITER7-2 = B-1 + UDQ_ITER7-2 = A — F2 + F7 P0 회귀 복구)
+ *
+ * ## Compose Foundation pointer dispatch ordering (Compose Foundation 1.7.x — BOM 2024.09.03)
+ *
+ * Compose 의 PointerInputChange 는 `Initial → Main → Final` 3-pass 로 dispatch 된다:
+ *
+ * | Pass | 방향 | 용도 |
+ * |------|------|------|
+ * | [PointerEventPass.Initial] | parent → child (top-down) | 부모가 먼저 흡수 (e.g., scroll 부모) |
+ * | [PointerEventPass.Main] | child → parent (bottom-up) | 자식이 먼저 흡수 (default) |
+ * | [PointerEventPass.Final] | parent → child (top-down) | 처리 완료 알림 |
+ *
+ * ## F2 + F7 root cause (Investigation H_F27_6 PASS 확정)
+ *
+ * 본 Layer 의 awaitFirstDown 이 **default Main pass** 로 진행 시, 부모 EditorCanvas 의
+ * [androidx.compose.foundation.verticalScroll] 의 자체 pointerInput 이 **먼저 Main pass 에서
+ * 1-finger drag 흡수** → 본 Layer 의 후속 Main pass 가 already-consumed event 를 받아 stroke
+ * 진행 차단 (F2: stylus 1-finger drag 시 stroke 미진행). 동시에 verticalScroll 의 page panning
+ * 활성 (F7: stylus 1-finger panning 의 잘못된 활성).
+ *
+ * ## Stage 3 fix
+ *
+ * 본 Layer 의 awaitFirstDown 을 `pass = PointerEventPass.Initial` 로 진행한다:
+ *
+ * 1. **Initial pass 시점에 본 Layer 가 first down 흡수** (parent → child 방향이지만 자식의
+ *    Initial pass dispatch 시점이 verticalScroll 의 Main pass 진입 *전*).
+ * 2. **shouldHandle = true 시점에 firstDown.consume() 즉시 호출** — Main pass 진입 시
+ *    verticalScroll 가 already-consumed event 를 받아 1-finger drag 흡수 차단.
+ * 3. **shouldHandle = false 시점에 consume 0 → return@awaitEachGesture** — 부모 path /
+ *    sibling [com.starpiece.docunote.presentation.compose.screens.layers.TapToMoveCursorLayer]
+ *    가 자연 dispatch 받는다 (Iteration 7 Stage 2 산출 보존).
+ *
+ * ## 후속 PointerInputChange 의 처리 (R3 정합 — KISS)
+ *
+ * 본 Stage 3 영역에서는 **first down 만 Initial pass** 로 진행하고, 후속 drag / up 의
+ * `awaitPointerEvent` 는 default **Main pass** 를 그대로 사용한다 — first down 의 Initial
+ * pass consume 으로 본 gesture 가 본 Layer 에 routing 결정된 이후, 후속 event 의 dispatch
+ * 는 default path 가 자연 정합 (verticalScroll 의 흡수는 first down 의 consume 으로 이미 차단).
+ *
+ * ## sibling TapToMoveCursorLayer 와의 dispatch 정합 (R4 정합)
+ *
+ * Stage 2 산출의 [com.starpiece.docunote.presentation.compose.screens.layers.TapToMoveCursorLayer]
+ * 는 default Main pass 의 awaitFirstDown 사용 — Stylus / Eraser 진입 시 firstDown.type 분기
+ * 에서 skip (consume 0). Touch 진입 시:
+ *
+ * | Touch + fingerAsPenEnabled | 본 Layer (Stage 3) | TapToMoveCursorLayer (Stage 2) |
+ * |---|---|---|
+ * | true | Initial pass 에서 consume | Main pass 의 awaitFirstDown(requireUnconsumed=false) 가 down 흡수 |
+ * | false | shouldHandle=false → skip (consume 0) | Main pass 에서 진입 (cursor placement) |
+ *
+ * Touch + fingerAsPenEnabled=true 의 경우 두 Layer 가 동시 dispatch 되는 것은 v0.x 의 의도된
+ * trade-off (Finger as Pen fallback 시점에 cursor placement 도 동시 발생). v0.x scope 외의
+ * 추가 정밀화는 후속 Stage / Iteration 영역.
  *
  * # R3 — content-pixel → page-local EMU 변환 (UDQ_ITER4-3 = A SSoT 정합)
  *
@@ -213,8 +270,35 @@ fun InkInputLayer(
                 // R4 정합 — 1-finger consume / 2-finger 미consume (부모 EditorCanvas 의
                 // multi-touch only path 위임).
                 awaitEachGesture {
-                    // 1) 첫 down — 1-finger pointer 만 처리.
-                    val firstDown = awaitFirstDown(requireUnconsumed = false)
+                    // ============================================================================
+                    // DOCUNOTE-158 Iteration 7 Stage 3 — awaitFirstDown Initial pass + immediate
+                    //   consume (D_ITER7-2 = B-1 + UDQ_ITER7-2 = A — F2 + F7 P0 회귀 복구).
+                    //
+                    // ## Why Initial pass
+                    // Compose Foundation 의 PointerInputChange dispatch 는 `Initial → Main → Final`
+                    // 3-pass 순서. default Main pass 사용 시 부모 EditorCanvas 의 verticalScroll
+                    // 의 자체 pointerInput 이 *먼저* 1-finger drag 흡수 → 본 Layer 의 후속 event
+                    // 가 already-consumed → stroke 진행 차단 (F2 root cause). 동시에 verticalScroll
+                    // 의 page panning 활성 (F7 root cause).
+                    //
+                    // Initial pass 사용 시 본 Layer 의 awaitFirstDown 이 verticalScroll 의 Main pass
+                    // 진입 *전* 에 down 을 흡수 — shouldHandle = true 시점에 firstDown.consume()
+                    // 즉시 호출 → Main pass 진입 시 verticalScroll 가 already-consumed event 를
+                    // 받아 1-finger drag 흡수 차단.
+                    //
+                    // ## awaitFirstDown signature 검증 (R1 정합)
+                    // Compose Foundation 1.7.x (BOM 2024.09.03) 의 awaitFirstDown 시그니처:
+                    //   awaitFirstDown(requireUnconsumed: Boolean = true,
+                    //                  pass: PointerEventPass = PointerEventPass.Main)
+                    // (TapGestureDetectorKt.class 의 `awaitFirstDown(scope, boolean,
+                    // PointerEventPass, continuation)` overload 본문 검증 완료).
+                    // ============================================================================
+                    // 1) 첫 down — 1-finger pointer 만 처리. Initial pass 에서 dispatch 받아 부모
+                    //    verticalScroll 진입 전에 routing 결정.
+                    val firstDown = awaitFirstDown(
+                        requireUnconsumed = false,
+                        pass = PointerEventPass.Initial
+                    )
 
                     // ============================================================================
                     // DOCUNOTE-158 Iteration 6 Stage 4 — PointerType + fingerAsPenEnabled 결합
@@ -228,11 +312,13 @@ fun InkInputLayer(
                     // | PointerType.Touch + fingerAsPenEnabled = false | skip (false) |
                     // | PointerType.Mouse / Unknown / 등 | skip (false) |
                     //
-                    // ## skip 동작
+                    // ## skip 동작 (Iteration 7 Stage 3 갱신)
                     // skip 분기는 firstDown.consume() 미수행 + `return@awaitEachGesture` 로 구현.
                     // 부모 EditorCanvas 의 multi-touch only awaitEachGesture path + sibling
-                    // TapToMoveCursorLayer (Iteration 5 Stage 3) 가 자연 dispatch 받는다 (consume 0
-                    // → 부모 path 의 awaitFirstDown(requireUnconsumed = false) 가 down 흡수).
+                    // TapToMoveCursorLayer (Iteration 5 Stage 3 / Iteration 7 Stage 2) 가 자연
+                    // dispatch 받는다 (consume 0 → 부모 path 의 awaitFirstDown(requireUnconsumed
+                    // = false) 가 down 흡수). 본 Initial pass 의 skip 은 후속 Main pass 의 sibling
+                    // / 부모 dispatch 를 차단하지 않는다 (consume 미수행 → Main pass 자연 진행).
                     //
                     // ## R2 정합 (Planning §3) — PointerType.Eraser
                     // Compose Foundation 의 PointerType API 는 Stylus / Eraser / Touch / Mouse /
@@ -251,11 +337,25 @@ fun InkInputLayer(
                             Log.d(
                                 TAG,
                                 "skip — pointerType=${firstDown.type}, " +
-                                    "fingerAsPenEnabled=$fingerAsPenEnabled (consume 0 → 부모 path 위임)"
+                                    "fingerAsPenEnabled=$fingerAsPenEnabled (Initial pass " +
+                                    "consume 0 → Main pass 부모/sibling path 위임)"
                             )
                         }
                         return@awaitEachGesture
                     }
+
+                    // ============================================================================
+                    // DOCUNOTE-158 Iteration 7 Stage 3 — Initial pass immediate consume
+                    //   (D_ITER7-2 = B-1 + UDQ_ITER7-2 = A — verticalScroll 흡수 차단).
+                    //
+                    // shouldHandle = true 시점에 firstDown.consume() 즉시 호출 — Main pass 진입
+                    // 시 부모 verticalScroll 의 자체 pointerInput 이 already-consumed event 를 받아
+                    // 1-finger drag scroll 흡수 차단. 본 immediate consume 은 viewportManager 의
+                    // hit test (page-local EMU 변환) *전* 에 수행 — hit miss 의 경우 (cumulative
+                    // content 영역 밖) gesture 종료 시점에도 consume 은 유지 (verticalScroll 흡수
+                    // 차단 의도 보존).
+                    // ============================================================================
+                    firstDown.consume()
 
                     // 첫 down 시점에 이미 multi-touch 라면 (e.g., 2 finger 동시 down) 즉시
                     // gesture 종료 — 부모 EditorCanvas 의 transform path 위임.
@@ -283,7 +383,6 @@ fun InkInputLayer(
                             pressure = firstDown.pressure.coerceIn(0.0f, 1.0f)
                         )
                     )
-                    firstDown.consume()
 
                     if (BuildConfig.DEBUG) {
                         Log.d(
