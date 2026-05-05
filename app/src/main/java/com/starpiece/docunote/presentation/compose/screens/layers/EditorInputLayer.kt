@@ -85,13 +85,32 @@ private const val TAG = "EditorInputLayer"
  * [runTapPath] 본문 안에서 [PointerInputScope.viewConfiguration].touchSlop 사용 + drag detection
  * (cumulative position - initialPosition 거리 비교) 를 직접 수행 (Iter 7 Stage 2 산출 정합 보존).
  *
- * # pointerInput key — (fingerAsPenEnabled, inputMode)
+ * # pointerInput key — (fingerAsPenEnabled, inputMode, penConfig) — Iteration 11 Stage 2 갱신
  *
- * `pointerInput(fingerAsPenEnabled, inputMode)` key 명시 — Switch toggle 또는 InputMode 전환 시
- * awaitEachGesture coroutine 이 cancel + 재진입한다. 진행 중 stroke 가 있는 경우
- * [HandwritingViewModel.cancelLiveStroke] 가 호출되지 않으나, `pointerInput` 의 key 변경은
- * coroutine cancel 만 수행 (HandwritingViewModel 의 liveStrokePoints state 는 다음 toggle 또는
- * 다음 stroke 의 startLiveStroke 시점에 자연 reset). KISS 정합 — toggle 빈도 낮음.
+ * `pointerInput(fingerAsPenEnabled, inputMode, penConfig)` key 명시 — Switch toggle / InputMode
+ * 전환 / **PenConfig 변경** 시점에 awaitEachGesture coroutine 이 cancel + 재진입한다. 진행 중
+ * stroke 가 있는 경우 [HandwritingViewModel.cancelLiveStroke] 가 호출되지 않으나, `pointerInput`
+ * 의 key 변경은 coroutine cancel 만 수행 (HandwritingViewModel 의 liveStrokePoints state 는 다음
+ * toggle 또는 다음 stroke 의 startLiveStroke 시점에 자연 reset). KISS 정합 — toggle 빈도 낮음.
+ *
+ * ## Iteration 11 Stage 2 — D_ITER11-2 = A 정합 (RC-F2BCD root cause 차단)
+ *
+ * Iteration 9 Stage 1 산출 시점의 key 는 `pointerInput(fingerAsPenEnabled, inputMode)` 였다 —
+ * PenConfig 인자는 외부에서 closure 로 capture 되며, key 에 미포함. PenConfig 가 변경 (DrawTab
+ * Section 의 pen color / penType / baseWidth toggle) 되어도 awaitEachGesture coroutine 은
+ * restart 되지 않으므로, awaitEachGesture body 의 [runStrokePath] 호출 site 가 capture 한
+ * **stale PenConfig** 인스턴스가 다음 stroke 의 endLiveStroke 까지 그대로 사용된다 (RC-F2BCD —
+ * Iteration 11 Investigation 식별). 이로 인해 사용자가 PenConfig 를 toggle 한 직후의 stroke 가
+ * 직전 PenConfig 으로 dispatch 되는 결함 path 가 존재했다.
+ *
+ * Stage 2 영역에서 `penConfig` 를 pointerInput key 에 추가하여 PenConfig 변경 시점에 coroutine
+ * 이 cancel + 재진입 → awaitEachGesture body 가 fresh PenConfig 인스턴스를 closure capture 한다.
+ * Switch toggle 의존 path 자체를 차단 (사용자가 pen 종류 / 색 toggle 직후 곧바로 stroke 시작해도
+ * 정상 dispatch).
+ *
+ * **R_ITER11-2 정합** — pointerInput key 변경 시 coroutine restart 로 진행 중 stroke 가 cancel
+ * 되나, PenConfig 변경 시점은 사용자 toggle (DrawTab 클릭) 으로 drag 진행 중 발생 빈도 0 →
+ * 무해. Iteration 6 Stage 4 산출의 fingerAsPenEnabled key 와 동일 패턴.
  *
  * # placement 정합 (R5 — Iter 6 Stage 6 + Iter 8 Stage 1 산출 정합 보존)
  *
@@ -166,7 +185,7 @@ fun EditorInputLayer(
     Layout(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(fingerAsPenEnabled, inputMode) {
+            .pointerInput(fingerAsPenEnabled, inputMode, penConfig) {
                 // ============================================================================
                 // DOCUNOTE-158 Iteration 9 Stage 1 — touchSlop SSoT (UDQ_ITER9-5 = A 정합)
                 //
