@@ -8,8 +8,10 @@ import android.util.Log
 import android.util.LruCache
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.presentation.compose.screens.layers.BrushPathBuilder
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.StrokePathConverter
 import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
@@ -17,7 +19,7 @@ import com.starpiece.docunote.presentation.rendering.StrokeRenderer
 import java.lang.ref.WeakReference
 
 /**
- * 손글씨 렌더러 — Page-First Domain Model v2 정합 (DOCUNOTE-157 Stage 5 + DOCUNOTE-158 Stage 2).
+ * 손글씨 렌더러 — Page-First Domain Model v2 정합 (DOCUNOTE-157 Stage 5 + DOCUNOTE-158 Iteration 12 Stage 2).
  *
  * Canvas 에 손글씨 [StrokeElement] (PageElement sealed 자식 1/3) 를 렌더링합니다.
  *
@@ -44,11 +46,28 @@ import java.lang.ref.WeakReference
  * 폐기됩니다 — 호출자 (RenderingPipeline / DefaultPageRenderer) 는 [Page.overlays] 의 각
  * [StrokeElement] 마다 [render] 또는 [renderStrokeElement] 를 호출합니다.
  *
+ * # DOCUNOTE-158 Iteration 12 Stage 2 — Pre-144 정합 회복 (D_ITER12-3 = B)
+ *
+ * Iteration 11 산출의 [render] override 본문 (단순 `path.lineTo` for-loop + uniform width
+ * fallback + 신규 [Paint] 인스턴스) 은 폐기되고 Pre-144 (`dced842`) 정합 회복:
+ *
+ * 1. [BrushPathBuilder.buildPath] — PenType 분기 Path 산출 (UDQ_ITER12-2 = B + UDQ_ITER12-3 = A):
+ *    - PEN / HIGHLIGHTER → [StrokePathGenerator.generateCenterPath] (Catmull-Rom 보간)
+ *    - PRESSURE_PEN → [StrokePathGenerator.generateOutlinePath] (variable-width outline,
+ *      D_ITER12-2 = A — DeterministicBrush variable-width outline 회복)
+ *    - ERASER → null (영구 stroke 안 ERASER 자체 0 — Iter 11 Stage 3 의 ERASER mutation 0 정합)
+ * 2. [BrushPathBuilder.configureLivePaint] — Pre-144 §부록 B.4 정합 (UDQ_ITER12-5 = A
+ *    Paint 풀 활용 + UDQ_ITER12-7 = A HIGHLIGHTER cap/join ROUND/ROUND).
+ *
+ * 본 회복 path 는 Stage 1 ([com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer])
+ * 과 동일 helper 활용 — 영구 ↔ 실시간 시각 동등성 자동 보장 (D_ITER12-3 = B 정합).
+ *
  * # 두 진입점 (v2 정합)
  *
- * 1. [render] — [StrokeRenderer] interface override (DOCUNOTE-157 Stage 5 산출, 시그니처
- *    이미 정합). page-local 좌표계 + [RenderMediaContext.dpi] 기반 단순 렌더링 진입점.
- *    호출자: [com.starpiece.docunote.presentation.rendering.DefaultPageRenderer].
+ * 1. [render] — [StrokeRenderer] interface override (DOCUNOTE-157 Stage 5 산출 시그니처
+ *    + DOCUNOTE-158 Iteration 12 Stage 2 본문 회복). page-local 좌표계 + [RenderMediaContext.dpi]
+ *    기반 영구 stroke 렌더링 진입점. 호출자:
+ *    [com.starpiece.docunote.presentation.rendering.DefaultPageRenderer].
  * 2. [renderStrokeElement] / [renderLiveStroke] — module-internal 진입점. Path 캐시 + Paint
  *    풀 + DeterministicBrush 가변 굵기 알고리즘 분기를 활용. 호출자: 렌더링 파이프라인 안
  *    캐시 활용 영역 + Compose live preview path.
@@ -57,6 +76,7 @@ import java.lang.ref.WeakReference
  *
  * - 60fps (16ms 레이턴시), 120Hz 환경에서 8.3ms 프레임 budget
  * - Path 캐싱 (LRU 100) 으로 불필요한 재계산 방지
+ * - Paint 풀 (per-PenType reusable [Paint]) GC 압력 0 (UDQ_ITER12-5 = A)
  * - WeakReference 로 메모리 효율 향상 (OOM 방지)
  *
  * @property dpi 화면 DPI (EMU → Pixel 변환용).
@@ -64,13 +84,15 @@ import java.lang.ref.WeakReference
  * @see StrokeElement
  * @see StrokeRenderer
  * @see DeterministicBrush
+ * @see BrushPathBuilder
  */
 class HandwritingRenderer(
     private val dpi: Float
 ) : StrokeRenderer {
 
     /**
-     * [StrokeRenderer] interface method (DOCUNOTE-157 Stage 5 신규 시그니처).
+     * [StrokeRenderer] interface method (DOCUNOTE-157 Stage 5 시그니처 + DOCUNOTE-158
+     * Iteration 12 Stage 2 본문 회복 — Pre-144 정합).
      *
      * # 책임 (Renderer spec v0.1 §5.2 / §11.3)
      *
@@ -78,22 +100,46 @@ class HandwritingRenderer(
      * 렌더링한다. 호출자 ([com.starpiece.docunote.presentation.rendering.DefaultPageRenderer]) 는
      * 본 메서드 호출 전 [Canvas] 좌표계를 page-local origin 으로 정렬해 둔다.
      *
-     * # 알고리즘 — module-internal 캡슐화 보존 (UDQ-6 = C)
+     * # DOCUNOTE-158 Iteration 12 Stage 2 — Pre-144 정합 회복 (D_ITER12-3 = B)
      *
-     * - **PEN / HIGHLIGHTER / ERASER (uniform width)**: [StrokePoint] 좌표를 직접 [Path]
-     *   로 변환 (`moveTo` + `lineTo`) → [DeterministicBrush.getProfile] 으로 brush 속성
-     *   (alpha / 굵기 배율) 적용 → [Canvas.drawPath] 호출.
-     * - **PRESSURE_PEN (variable width)**: PEN/HIGHLIGHTER 와 동일 알고리즘으로 단순화 —
-     *   본 Stage 5 의 [StrokeElement] 시그니처는 average pressure 를 별도 보유하지 않으므로
-     *   uniform width 로 fallback. variable-width outline path 합성은 module-internal
-     *   [StrokePathGenerator] 가 담당하나 본 신규 method 는 단순화된 paint pool 을 사용하며
-     *   기존 algorithm 과 동등.
+     * Iteration 11 산출의 단순 [Path.lineTo] for-loop + uniform width fallback + 신규 [Paint]
+     * 인스턴스 path 는 폐기. Stage 1 ([com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer])
+     * 과 동일 [BrushPathBuilder] 활용 — 영구 ↔ 실시간 시각 동등성 자동 보장:
+     *
+     * 1. [BrushPathBuilder.buildPath] — PenType 분기 Path 산출 (UDQ_ITER12-2 = B + UDQ_ITER12-3 = A):
+     *    - PEN / HIGHLIGHTER → [StrokePathGenerator.generateCenterPath] (Catmull-Rom 보간)
+     *    - PRESSURE_PEN → [StrokePathGenerator.generateOutlinePath] (variable-width outline path —
+     *      D_ITER12-2 = A 회복)
+     *    - ERASER → null (영구 stroke 안 ERASER 자체 0 — Iter 11 Stage 3 ERASER mutation 0 정합)
+     * 2. [BrushPathBuilder.configureLivePaint] — Pre-144 §부록 B.4 정합 (UDQ_ITER12-7 = A
+     *    HIGHLIGHTER cap/join ROUND/ROUND).
+     *
+     * # Paint 풀 활용 (UDQ_ITER12-5 = A)
+     *
+     * 본 클래스 안 [PenType] 별 reusable [Paint] 인스턴스 ([penPaint] / [pressurePenPaint] /
+     * [highlighterPaint] / [eraserPaint]) 를 [Paint] 풀로 활용. 매 frame 신규 [Paint] 인스턴스
+     * 생성 0 (GC 압력 회피). [BrushPathBuilder.configureLivePaint] 가 in-place reset + reconfigure
+     * 정합.
+     *
+     * # ERASER 영역 (Iter 11 Stage 3 정합)
+     *
+     * 영구 stroke 영역에서 ERASER stroke 자체 0 — [com.starpiece.docunote.application.viewmodel.HandwritingViewModel.endLiveStroke]
+     * 의 ERASER mutation 0 정합 (Iter 11 Stage 3 — `eraseStrokeElementsAt` 결선). 본
+     * defensive guard 는 [BrushPathBuilder.buildPath] / [BrushPathBuilder.configureLivePaint]
+     * 의 ERASER 분기 (null / false) 를 통해 자동 회피.
      *
      * # mediaContext 흡수 (Renderer spec v0.1 §3.2 / §11.4)
      *
-     * [RenderMediaContext.dpi] 가 EMU → pixel 변환의 단일 스칼라. 본 메서드는 본 클래스의
-     * `dpi` 필드 (기존 생성자 주입) 와 [mediaContext.dpi] 가 동일함을 가정한다 — Stage 7
-     * (DI wiring) 에서 매체별 DPI 가 정확히 주입되도록 보장한다.
+     * [RenderMediaContext.dpi] 가 EMU → pixel 변환의 단일 스칼라. [StrokePathGenerator] 인스턴스는
+     * 생성자 주입 dpi 기반이므로 본 method 는 본 클래스의 `dpi` 필드 (기존 생성자 주입) 와
+     * [mediaContext.dpi] 가 동일함을 가정한다 — DI wiring 영역에서 매체별 DPI 가 정확히 주입되도록
+     * 보장한다.
+     *
+     * # Path 캐시 (UDQ_ITER12-3 영역)
+     *
+     * 본 [render] override 는 영구 stroke 진입점이므로 [reusablePath] in-place reset path 활용.
+     * [BrushPathBuilder.buildPath] 의 `reusePath` 인자에 본 클래스의 [reusablePath] 를 전달하여
+     * GC 압력 최소화 (LRU Path 캐시는 [renderStrokeElement] / [renderLiveStroke] 진입점 영역).
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬한 상태.
      * @param element 렌더링할 [StrokeElement] (penType / color / baseWidth / points).
@@ -106,55 +152,98 @@ class HandwritingRenderer(
     ) {
         if (element.points.isEmpty()) return
 
-        val effectiveDpi = mediaContext.dpi
+        // Iteration 12 Stage 2 — Pre-144 정합 회복 본문 (D_ITER12-3 = B + UDQ_ITER12-2 = B +
+        //   UDQ_ITER12-3 = A + UDQ_ITER12-5 = A + UDQ_ITER12-7 = A).
+        //
+        //   Iter 11 산출의 단순 lineTo for-loop + uniform width fallback + 신규 Paint 인스턴스
+        //   path 는 폐기. Stage 1 (InkPreviewLayer) 과 동일 BrushPathBuilder 활용 — 영구 ↔ 실시간
+        //   시각 동등성 자동 보장.
 
-        // [StrokeElement.points] 의 EMU 좌표를 [Path] 로 변환 — 단순 lineTo 시퀀스.
-        // module-internal [StrokePathConverter] / [StrokePathGenerator] 캡슐화는 보존
-        // (Stage 6 영역에서 신규 impl 와의 wire 결정).
-        val path = Path()
-        val first = element.points.first()
-        path.moveTo(
-            CoordinateSystem.emuToPixel(first.x, effectiveDpi),
-            CoordinateSystem.emuToPixel(first.y, effectiveDpi)
+        // Step 1 — Path 산출 (BrushPathBuilder helper — UDQ_ITER12-2 = B + UDQ_ITER12-3 = A).
+        //   PEN / HIGHLIGHTER → generateCenterPath (Catmull-Rom)
+        //   PRESSURE_PEN → generateOutlinePath (variable-width outline — D_ITER12-2 = A)
+        //   ERASER → null (영구 stroke 안 ERASER 자체 0 — Iter 11 Stage 3 정합)
+        //
+        //   reusablePath in-place reset path 활용 — GC 압력 최소화.
+        val path = BrushPathBuilder.buildPath(
+            strokeElement = element,
+            strokePathGenerator = strokePathGenerator,
+            reusePath = reusablePath
+        ) ?: return  // ERASER 분기 — buildPath null → 본 영구 stroke 진입점에서 도달 0.
+
+        // Step 2 — PenConfig 변환 (Pre-144 정합 path).
+        //   StrokeElement 의 penType / color / baseWidth → PenConfig 로 packing.
+        //   BrushPathBuilder.configureLivePaint 인자 시그니처 정합 (Stage 1 과 동일 helper 활용).
+        //   minWidth / maxWidth / alpha 는 PenType SSoT 에서 회복 (PenConfig.withPenType 정합) —
+        //   본 helper 가 활용하지 않는 필드 (configureLivePaint 는 penType / color / baseWidth /
+        //   profile.alpha 만 활용) 이므로 default 값 보존.
+        val penConfig = PenConfig(
+            penType = element.penType,
+            color = element.color,
+            baseWidth = element.baseWidth
         )
-        for (i in 1 until element.points.size) {
-            val point = element.points[i]
-            path.lineTo(
-                CoordinateSystem.emuToPixel(point.x, effectiveDpi),
-                CoordinateSystem.emuToPixel(point.y, effectiveDpi)
+
+        // Step 3 — Paint 풀 활용 (UDQ_ITER12-5 = A — per-PenType reusable Paint, GC 압력 0).
+        //   매 frame 신규 Paint 인스턴스 생성 0. configureLivePaint 가 in-place reset + reconfigure.
+        val paint = acquirePaintForPenType(element.penType)
+        val configured = BrushPathBuilder.configureLivePaint(
+            paint = paint,
+            penConfig = penConfig,
+            dpi = mediaContext.dpi
+        )
+        if (!configured) return  // ERASER 분기 — configureLivePaint false → 본 진입점에서 도달 0.
+
+        // Step 4 — 단일 Path drawPath (Pre-144 정합).
+        //   호출자 (DefaultPageRenderer) 가 canvas 를 page-local origin 으로 정렬한 상태.
+        canvas.drawPath(path, paint)
+
+        if (Log.isLoggable(TAG, Log.DEBUG)) {
+            Log.d(
+                TAG,
+                "render (Iter 12 Stage 2): element=${element.id.raw}, " +
+                    "penType=${element.penType}, points=${element.points.size}, " +
+                    "dpi=${mediaContext.dpi}"
             )
         }
-
-        // [DeterministicBrush] SSoT 사용 — pen type 별 alpha / width multiplier 적용.
-        val profile = DeterministicBrush.getProfile(element.penType)
-        val effectiveWidth = DeterministicBrush.calculateWidth(
-            profile,
-            element.baseWidth,
-            pressure = 0f
-        )
-        val strokeWidthPixel = CoordinateSystem.pointToPixel(effectiveWidth, effectiveDpi)
-
-        // 매체 무관 결정론적 paint 생성 — 본 method 는 module-internal Paint 풀 (penPaint /
-        // pressurePenPaint / highlighterPaint / eraserPaint) 와 격리되어 신규 paint 인스턴스
-        // 사용. Paint 풀 공유는 Stage 7 (DI wiring) 영역에서 결정.
-        val paint = Paint().apply {
-            isAntiAlias = true
-            style = Paint.Style.STROKE
-            strokeCap = when (element.penType) {
-                PenType.HIGHLIGHTER -> Paint.Cap.SQUARE
-                else -> Paint.Cap.ROUND
-            }
-            strokeJoin = when (element.penType) {
-                PenType.HIGHLIGHTER -> Paint.Join.MITER
-                else -> Paint.Join.ROUND
-            }
-            color = if (element.penType == PenType.ERASER) Color.WHITE else element.color
-            alpha = profile.alpha
-            strokeWidth = strokeWidthPixel
-        }
-
-        canvas.drawPath(path, paint)
     }
+
+    /**
+     * Paint 풀 활용 — [PenType] 별 reusable [Paint] 인스턴스 반환 (UDQ_ITER12-5 = A 정합).
+     *
+     * 본 클래스 안 미리 생성된 [PenType] 별 [Paint] 인스턴스 ([penPaint] / [pressurePenPaint] /
+     * [highlighterPaint] / [eraserPaint]) 를 반환. [BrushPathBuilder.configureLivePaint] 가
+     * in-place reset + reconfigure 하므로 호출자는 별도 release 불요 (PaintPool acquire/release
+     * pattern 정합).
+     *
+     * # ERASER 영역
+     *
+     * 영구 stroke 영역에서 ERASER stroke 자체 0 (Iter 11 Stage 3 정합) 이지만, defensive 정합으로
+     * [eraserPaint] 반환. 호출자 [render] 의 [BrushPathBuilder.configureLivePaint] false 분기로
+     * drawPath 자체 0.
+     *
+     * @param penType [StrokeElement.penType].
+     * @return 해당 [PenType] 의 reusable [Paint] 인스턴스 (in-place 변경 가능).
+     */
+    private fun acquirePaintForPenType(penType: PenType): Paint {
+        return when (penType) {
+            PenType.PEN -> penPaint
+            PenType.PRESSURE_PEN -> pressurePenPaint
+            PenType.HIGHLIGHTER -> highlighterPaint
+            PenType.ERASER -> eraserPaint
+        }
+    }
+
+    /**
+     * 재사용 [Path] 인스턴스 ([render] override 진입점 전용 — UDQ_ITER12-3 정합).
+     *
+     * [BrushPathBuilder.buildPath] 의 `reusePath` 인자로 전달되어 in-place reset + reconfigure
+     * 활용. 매 frame 신규 [Path] 인스턴스 생성 0 — GC 압력 최소화.
+     *
+     * 본 [reusablePath] 는 [render] override 영구 stroke 진입점 전용. [renderStrokeElement] /
+     * [renderLiveStroke] 진입점은 별도 LRU [pathCache] / [strokePathGenerator] reusePath 활용
+     * (보존 영역).
+     */
+    private val reusablePath: Path = Path()
 
     companion object {
         private const val TAG = "HandwritingRenderer"
