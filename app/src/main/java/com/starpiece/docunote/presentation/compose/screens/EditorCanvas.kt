@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,23 +29,30 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.zIndex
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
+import com.starpiece.docunote.application.viewmodel.ImageViewModel
+import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.presentation.compose.editor.layers.ImageLayer
+import com.starpiece.docunote.presentation.compose.editor.layers.ShapeLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
+import com.starpiece.docunote.presentation.image.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.ViewportManager
+import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
 
 /**
  * Editor 의 Compose Canvas — [RenderingPipeline] 단일 entry 결선 + [ViewportManager] 가시
@@ -319,8 +327,62 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  *   state 가 SSoT — DrawTab Section 1~4 의 PenType / 색상 / baseWidth toggle 시 본 인자가
  *   recomposition 통해 갱신된다. default [PenConfig.default] — 호출자 (Preview / 테스트) 가
  *   인자 생략 시 PEN / 검정 / 2.0pt baseWidth (Iteration 4 Stage 3 default 정합 보존).
+ * @param shapeViewModel [ShapeViewModel] 인스턴스 (DOCUNOTE-158 Iteration 13 Stage 2 — RC-SHAPE-3 +
+ *   D_ITER13-3 = α + UDQ_ITER13-3 = B 정합). [ShapeViewModel.liveShapeState] +
+ *   [ShapeViewModel.selectedShapeElement] StateFlow 가 collectAsState 로 수집되어 inner Box 안
+ *   [ShapeLayer] (Z=2.5) placement 의 인자로 결선된다. nullable + default null — 호출자
+ *   (Preview / 테스트) 가 인자 생략 시 ShapeLayer 진입 0 (defensive guard, 다른 ViewModel
+ *   인자와 동일 정책).
+ * @param imageViewModel [ImageViewModel] 인스턴스 (DOCUNOTE-158 Iteration 13 Stage 2 — RC-IMAGE-4 +
+ *   D_ITER13-3 = α + UDQ_ITER13-3 = B 정합). [ImageViewModel.selectedImageElement] StateFlow 가
+ *   collectAsState 로 수집되어 inner Box 안 [ImageLayer] (Z=2.7) placement 의 인자로 결선된다.
+ *   nullable + default null — 호출자 (Preview / 테스트) 가 인자 생략 시 ImageLayer 진입 0
+ *   (defensive guard, 다른 ViewModel 인자와 동일 정책).
+ * @param shapeRenderer [ShapeRenderer] 인스턴스 (DOCUNOTE-158 Iteration 13 Stage 2 — RC-SHAPE-3 정합).
+ *   [com.starpiece.docunote.di.EditorDependencies.shapeRenderer] cascading. [ShapeLayer] 의
+ *   [ShapeRenderer.renderLiveShape] / [ShapeRenderer.renderHandles] 호출에 사용. nullable +
+ *   default null — Preview / 테스트 호출자가 인자 생략 시 ShapeLayer 진입 자연 차단.
+ * @param imageRenderer [ImageRenderer] 인스턴스 (DOCUNOTE-158 Iteration 13 Stage 2 — RC-IMAGE-4 정합).
+ *   [com.starpiece.docunote.di.EditorDependencies.imageRenderer] cascading. [ImageLayer] 의
+ *   [ImageRenderer.renderHandles] 호출에 사용. nullable + default null — Preview / 테스트 호출자가
+ *   인자 생략 시 ImageLayer 진입 자연 차단.
  * @param modifier Compose [Modifier] (호출자가 [androidx.compose.foundation.layout.RowScope.weight]
  *   / [androidx.compose.foundation.layout.fillMaxHeight] 등으로 layout 결정).
+ *
+ * # DOCUNOTE-158 Iteration 13 Stage 2 — ShapeLayer + ImageLayer placement (RC-SHAPE-3 + RC-IMAGE-4)
+ *
+ * 본 Stage 2 영역에서 [ShapeLayer] (Z=2.5) + [ImageLayer] (Z=2.7) 가 inner Box 안 sibling 으로
+ * placement 된다 (D_ITER13-3 = α + UDQ_ITER13-3 = B Pre-144 zIndex ordering 정합 — Shape +
+ * Image 통합). inner Box 의 graphicsLayer transform 영역 안 → zoom + pan 시 도형 / 이미지 의
+ * 편집 핸들 / live preview 도 page 따라감 (Iter 6 Stage 6 산출 sibling 정합 — F5 fix 보존).
+ *
+ * Pre-144 zIndex ordering (UDQ_ITER13-3 = B):
+ *
+ * | zIndex | Layer | 책임 | 산출 |
+ * |:------:|-------|------|------|
+ * | Z=0~2 | [Canvas] (RenderingPipeline.renderViewport) | text + handwriting + shape + image 본문 | Iter 6 Stage 6 |
+ * | Z=2 | [InkPreviewLayer] (always-on) | live stroke preview | Iter 11 Stage 1 |
+ * | **Z=2.5** | **[ShapeLayer]** | **liveShapeState preview + selected handles** | **Iter 13 Stage 2 (신규)** |
+ * | **Z=2.7** | **[ImageLayer]** | **selected image handles** | **Iter 13 Stage 2 (신규)** |
+ * | Z=3 | [CursorLayer] | text caret | Iter 5 Stage 3 |
+ *
+ * # ShapeLayer / ImageLayer 의 transformState = IDENTITY (graphicsLayer 중복 적용 방지)
+ *
+ * [ShapeLayer] / [ImageLayer] 본문은 [com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper.withViewportTransform]
+ * 으로 자체 Canvas Transform 을 적용한다. 본 Stage 2 영역의 placement 는 inner Box (graphicsLayer
+ * 적용) 안 sibling 이므로, 두 Layer 의 [TransformState] 인자에 [TransformState.IDENTITY] 를
+ * 명시 전달 → `withViewportTransform` 의 `isIdentity()` 분기로 자체 transform short-circuit
+ * (no-op) → graphicsLayer 의 transform 만 적용 (이중 적용 차단). [InkPreviewLayer] 의 graphicsLayer
+ * 의존 path (Iter 11 Stage 1 산출) 와 sibling 정합.
+ *
+ * # ShapeViewModel / ImageViewModel 의 collectAsState 결선
+ *
+ * [shapeViewModel] / [imageViewModel] 인자가 non-null 인 경우에만 본 placement 진입 → 인자가
+ * non-null 일 때 [collectAsState] 로 [ShapeViewModel.liveShapeState] / [ShapeViewModel.selectedShapeElement]
+ * / [ImageViewModel.selectedImageElement] StateFlow 가 수집되어 두 Layer 인자로 결선된다.
+ * [shapeRenderer] / [imageRenderer] 인자도 동시 non-null 일 때만 진입 — 두 인자 모두 정상 결선
+ * 시점에 [ShapeLayer] / [ImageLayer] 본문 활성화. Preview / 테스트 호출자가 ViewModel + Renderer
+ * 인자 모두 생략 시 두 Layer 진입 0 (defensive guard).
  *
  * @see RenderingPipeline.renderViewport
  * @see ViewportManager.getPageViewports
@@ -332,6 +394,10 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  * @see HandwritingViewModel
  * @see EditorInputLayer
  * @see InkPreviewLayer
+ * @see ShapeLayer
+ * @see ImageLayer
+ * @see ShapeViewModel
+ * @see ImageViewModel
  */
 @Composable
 fun EditorCanvas(
@@ -346,6 +412,10 @@ fun EditorCanvas(
     onTapDispatched: () -> Unit = {},
     fingerAsPenEnabled: Boolean = false,
     penConfig: PenConfig = PenConfig.default(),
+    shapeViewModel: ShapeViewModel? = null,
+    imageViewModel: ImageViewModel? = null,
+    shapeRenderer: ShapeRenderer? = null,
+    imageRenderer: ImageRenderer? = null,
     modifier: Modifier = Modifier
 ) {
     // DPI SSoT — Editor 매체는 Compose LocalDensity 기반 (UDQ-3 = B + UDQ_ITER3-1 = A 정합).
@@ -709,6 +779,10 @@ fun EditorCanvas(
                     //   pixel 변환 → blinking caret 표시. 본 Stage 6 영역에서 inner Box 자식으로
                     //   이동 → graphicsLayer transform 영역 안 → zoom 시 caret 도 page 따라감.
                     //   defensive guard — cursor / layoutEngine 모두 non-null 인 경우에만 진입.
+                    //
+                    //   DOCUNOTE-158 Iteration 13 Stage 2 — Pre-144 zIndex ordering (UDQ_ITER13-3
+                    //   = B 정합). CursorLayer 는 Z=3 — ShapeLayer (Z=2.5) / ImageLayer (Z=2.7)
+                    //   위에 paint 되어 caret 이 도형 / 이미지 핸들 위에 표시되는 자연 정합.
                     if (cursor != null && layoutEngine != null) {
                         CursorLayer(
                             cursor = cursor,
@@ -716,7 +790,9 @@ fun EditorCanvas(
                             layoutEngine = layoutEngine,
                             pageViewports = viewportPages,
                             dpi = dpi,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .zIndex(3f)
                         )
                     }
                 }
@@ -730,7 +806,12 @@ fun EditorCanvas(
                     //   caret 비표시 — TextInput branch 의 CursorLayer 진입 차단으로 자연 정합.
                 }
                 is InputMode.ShapeDrawing -> {
-                    // Iteration 6 영역 외 — ShapeRenderingLayer 결선 자리 (Iteration 7+).
+                    // DOCUNOTE-158 Iteration 13 Stage 2 — ShapeDrawing 분기 placeholder 보존.
+                    //   ShapeLayer (Z=2.5) 의 always-on placement 는 본 inner `when (inputMode)`
+                    //   블록 직후 inner Box sibling 으로 이동되었다 (D_ITER13-3 = α + UDQ_ITER13-3
+                    //   = B 정합 — Shape + Image 통합 + Pre-144 zIndex ordering). ShapeDrawing
+                    //   InputMode 진입 시 ShapeLayer 의 liveShapeState 가 non-null 이 되어 자연
+                    //   preview 활성화 (StateFlow SSoT — InputMode 결합 분기 부재).
                 }
             }
 
@@ -764,7 +845,102 @@ fun EditorCanvas(
                     targetPageId = cursor.pageId,
                     dpi = dpi,
                     penConfig = penConfig,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(2f)
+                )
+            }
+
+            // ============================================================================
+            // DOCUNOTE-158 Iteration 13 Stage 2 — ShapeLayer always-on placement
+            //   (RC-SHAPE-3 + D_ITER13-3 = α + UDQ_ITER13-3 = B 정합 — Pre-144 zIndex ordering
+            //   Z=2.5).
+            //
+            // ## 책임 — 도형 live preview + selected handles 시각화 (SRP)
+            //
+            // [ShapeLayer] 본문 (Iter 1 Stage 1 placeholder + Iter 13 Investigation 영역의 Domain
+            // Model + sub-renderer + ShapeViewModel 도메인 본문 v2 마이그레이션 완료 산출 보존)
+            // 은 [ShapeViewModel.liveShapeState] (도형 그리기 중 실시간 preview) +
+            // [ShapeViewModel.selectedShapeElement] (선택된 도형의 편집 핸들) 를 [collectAsState]
+            // 로 수집 후 [ShapeRenderer.renderLiveShape] / [ShapeRenderer.renderHandles] 로
+            // delegating. InputMode 결합 분기 부재 — StateFlow non-null 시 자연 시각화
+            // (InputMode = ShapeDrawing 진입 시 liveShapeState 활성, 다른 InputMode 에서도
+            // selectedShapeElement 핸들 표시는 보존 — 사용자 선택 상태 SSoT 정합).
+            //
+            // ## graphicsLayer transform 영역 안 placement (R_ITER13-3 정합)
+            //
+            // 본 [ShapeLayer] 는 inner Box (graphicsLayer 적용) 의 자식 → zoom + pan 시 도형
+            // preview / 핸들 도 page 따라감 (Iter 6 Stage 6 산출 sibling 정합 — F5 fix 보존).
+            // [ShapeLayer] 의 [transformState] 인자에는 [TransformState.IDENTITY] 명시 전달 →
+            // [com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper.withViewportTransform]
+            // 의 isIdentity 분기로 자체 Canvas Transform short-circuit (no-op) → graphicsLayer
+            // 의 transform 만 적용 (이중 적용 차단 — R_NEW 정합).
+            //
+            // ## defensive guard — shapeViewModel + shapeRenderer 모두 non-null 진입
+            //
+            // 두 인자 모두 non-null 인 경우에만 [ShapeLayer] 진입 — Preview / 테스트 호출자가
+            // 인자 생략 시 본 Layer 진입 0 (다른 ViewModel 인자와 동일 정책). [ShapeLayer] 본문의
+            // null-check (`if (liveShapeState != null)` / `if (selectedShapeElement != null)`,
+            // ShapeLayer.kt:86 / kt:115) 로 두 StateFlow 가 모두 null 인 경우에 시각 영향 0.
+            // ============================================================================
+            if (shapeViewModel != null && shapeRenderer != null) {
+                val liveShapeState by shapeViewModel.liveShapeState.collectAsState()
+                val selectedShapeElement by shapeViewModel.selectedShapeElement.collectAsState()
+                ShapeLayer(
+                    liveShapeState = liveShapeState,
+                    selectedShapeElement = selectedShapeElement,
+                    shapeRenderer = shapeRenderer,
+                    transformState = TransformState.IDENTITY,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(2.5f)
+                )
+            }
+
+            // ============================================================================
+            // DOCUNOTE-158 Iteration 13 Stage 2 — ImageLayer always-on placement
+            //   (RC-IMAGE-4 + D_ITER13-3 = α + UDQ_ITER13-3 = B 정합 — Pre-144 zIndex ordering
+            //   Z=2.7).
+            //
+            // ## 책임 — 선택된 이미지의 편집 핸들 시각화 (SRP)
+            //
+            // [ImageLayer] 본문 (Iter 1 Stage 1 placeholder + Iter 13 Investigation 영역의 Domain
+            // Model + sub-renderer + ImageViewModel 도메인 본문 v2 마이그레이션 완료 산출 보존)
+            // 은 [ImageViewModel.selectedImageElement] (선택된 이미지의 편집 핸들) 를
+            // [collectAsState] 로 수집 후 [ImageRenderer.renderHandles] 로 delegating.
+            // 이미지 본문 자체 (image bitmap) 의 렌더링은 [RenderingPipeline.renderViewport]
+            // path 가 담당 (Canvas Z=0~2 영역) — 본 Layer 는 편집 핸들 만 책임.
+            //
+            // ## ShapeLayer 와의 차이 (도메인 모듈 정합)
+            //
+            // [ImageLayer] 는 [ShapeLayer.liveShapeState] sibling 인자 부재 — 이미지는 SAF picker
+            // 에서 즉시 삽입 path (Stage 1 산출 산출 정합) 이며 그리기 과정 부재. 따라서
+            // [ImageViewModel] 에는 liveImageState StateFlow 부재 — selectedImageElement 만
+            // 처리.
+            //
+            // ## graphicsLayer transform 영역 안 placement (R_ITER13-3 정합)
+            //
+            // 본 [ImageLayer] 는 inner Box (graphicsLayer 적용) 의 자식 → zoom + pan 시 이미지
+            // 핸들 도 page 따라감 (Iter 6 Stage 6 산출 sibling 정합 — F5 fix 보존). [ImageLayer]
+            // 의 [transformState] 인자에는 [TransformState.IDENTITY] 명시 전달 → 자체 Canvas
+            // Transform short-circuit (no-op) → graphicsLayer 의 transform 만 적용 (이중 적용
+            // 차단 — R_NEW 정합).
+            //
+            // ## defensive guard — imageViewModel + imageRenderer 모두 non-null 진입
+            //
+            // 두 인자 모두 non-null 인 경우에만 [ImageLayer] 진입. [ImageLayer] 본문의 null-check
+            // (`if (selectedImageElement != null)`, ImageLayer.kt:82) 로 StateFlow 가 null 인
+            // 경우에 시각 영향 0.
+            // ============================================================================
+            if (imageViewModel != null && imageRenderer != null) {
+                val selectedImageElement by imageViewModel.selectedImageElement.collectAsState()
+                ImageLayer(
+                    selectedImageElement = selectedImageElement,
+                    imageRenderer = imageRenderer,
+                    transformState = TransformState.IDENTITY,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(2.7f)
                 )
             }
         }

@@ -772,6 +772,27 @@ fun EditorScreen(
                     //   UDQ_ITER7-5 = A 정합). EditorCanvas 가 본 인자를 InkInputLayer.penConfig
                     //   로 cascading — Iteration 4 Stage 3 의 default 고정 path 폐기.
                     penConfig = penConfig,
+                    // ====================================================================
+                    // DOCUNOTE-158 Iteration 13 Stage 2 — ShapeViewModel + ImageViewModel +
+                    //   ShapeRenderer + ImageRenderer cascading (RC-SHAPE-3 + RC-IMAGE-4 +
+                    //   D_ITER13-3 = α + UDQ_ITER13-3 = B 정합).
+                    //
+                    // ## ViewModel cascading (Stage 1 산출 hoist)
+                    // Stage 1 영역에서 hoist 된 [ShapeViewModel] / [ImageViewModel] 인스턴스
+                    // (koinViewModel + parametersOf) 가 EditorCanvas 의 inner Box 안 ShapeLayer
+                    // (Z=2.5) / ImageLayer (Z=2.7) placement 의 인자로 cascading — Pre-144
+                    // zIndex ordering 정합.
+                    //
+                    // ## Renderer cascading (EditorDependencies SSoT)
+                    // [com.starpiece.docunote.di.EditorDependencies.shapeRenderer] /
+                    // [com.starpiece.docunote.di.EditorDependencies.imageRenderer] 가 EditorCanvas
+                    // 의 ShapeLayer / ImageLayer placement 의 인자로 cascading — DI 정합 (Stage
+                    // 3+ 영역의 Renderer 본문 변경 0).
+                    // ====================================================================
+                    shapeViewModel = shapeViewModel,
+                    imageViewModel = imageViewModel,
+                    shapeRenderer = editorDependencies.shapeRenderer,
+                    imageRenderer = editorDependencies.imageRenderer,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
