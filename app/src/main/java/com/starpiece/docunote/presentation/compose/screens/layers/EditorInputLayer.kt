@@ -1,0 +1,613 @@
+package com.starpiece.docunote.presentation.compose.screens.layers
+
+import android.util.Log
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.editor.CursorTarget
+import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.handwriting.model.StrokePoint
+import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.presentation.rendering.PageLocalHit
+import com.starpiece.docunote.presentation.rendering.ViewportManager
+import kotlin.math.abs
+
+private const val TAG = "EditorInputLayer"
+
+/**
+ * 통합 입력 Layer Composable (DOCUNOTE-158 Iteration 9 Stage 1 — D_ITER9-1 = A +
+ * D_ITER9-2 = ε + UDQ_ITER9-1 = A + UDQ_ITER9-2 = A + UDQ_ITER9-3 = A + UDQ_ITER9-4 = A +
+ * UDQ_ITER9-5 = A 정합).
+ *
+ * # 책임 (Iteration 9 Stage 1 — Iter 4~8 산출 흡수 + firstDown.type when 분기 통합 routing)
+ *
+ * 본 Composable 은 기존 [InkInputLayer] (Iter 4 Stage 3 + Iter 5 Stage 5 + Iter 6 Stage 4 +
+ * Iter 7 Stage 4 + Iter 8 Stage 2) + [TapToMoveCursorLayer] (Iter 5 Stage 3 + Iter 6 Stage 3 +
+ * Iter 7 Stage 2) 두 Layer 의 본문을 흡수하여 단일 [pointerInput] modifier + 단일
+ * [awaitEachGesture] body 안에서 [firstDown.type] when 분기로 routing 결정한다 (UDQ_ITER9-1 =
+ * A 정합 — sub-area A2-1 Z-order 충돌 회피).
+ *
+ * ## Product Semantics (Reworked Investigation 정합)
+ *
+ * | 입력 | InputMode | fingerAsPenEnabled | 처리 path |
+ * |------|:---------:|:------------------:|-----------|
+ * | [PointerType.Stylus] / [PointerType.Eraser] | 무관 | 무관 | [runStrokePath] (손글씨 입력) |
+ * | [PointerType.Touch] | 무관 | true | [runStrokePath] (Finger as Pen fallback) |
+ * | [PointerType.Touch] | TextInput | false | [runTapPath] (cursor placement) |
+ * | [PointerType.Touch] | HandwritingInput / ShapeDrawing | false | skip (consume 0 → outer Box 위임) |
+ * | [PointerType.Mouse] / Unknown | 무관 | 무관 | skip (defensive — consume 0) |
+ *
+ * skip 동작은 firstDown.consume() 미수행 + `return@awaitEachGesture` 로 구현된다. 부모 (outer
+ * Box) 의 [androidx.compose.foundation.gestures.awaitEachGesture] path (Iter 8 Stage 1 산출 —
+ * 1-finger Touch panning + multi-touch pinch zoom + pan) 가 자연 dispatch 받는다.
+ *
+ * # UDQ_ITER9-1 = A — 통합 Composable 신설 (sub-area A2-1 Z-order 충돌 회피)
+ *
+ * 기존 두 Layer (InkInputLayer + TapToMoveCursorLayer) 는 outer Box 의 sibling 으로 placement
+ * 되어 동일한 PointerType.Touch + fingerAsPenEnabled=true 입력에 대해 두 Layer 가 동시 dispatch
+ * 받는 sub-area A2-1 Z-order 충돌이 존재했다 (Iteration 8 Stage 2 의 trade-off 영역). 본 Stage
+ * 1 영역에서 두 Layer 의 본문을 단일 Composable 에 흡수하여 awaitEachGesture body 안 firstDown.type
+ * when 분기로 routing 결정 — 충돌 path 제거.
+ *
+ * # UDQ_ITER9-3 = A — 기존 두 Layer 폐기 (Stage 3 영역)
+ *
+ * 본 Stage 1 영역에서는 [EditorInputLayer] 만 신설된다. 기존 [InkInputLayer] +
+ * [TapToMoveCursorLayer] 의 폐기는 Stage 3 영역으로 분리 — Stage 2 의 EditorCanvas 호출 site
+ * 정합 + Stage 4 의 Verification 후 Stage 3 에서 폐기 안전 확정.
+ *
+ * # UDQ_ITER9-4 = A — when (inputMode) 분기 폐기 (Stage 2 영역)
+ *
+ * 본 Composable 의 caller 인 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
+ * 의 `when (inputMode)` 분기 path (Iter 4 Stage 2 산출 — TextInput / HandwritingInput /
+ * ShapeDrawing 별 Layer Composable instantiation) 는 본 Composable 에 [inputMode] 인자 cascading
+ * 만 수행하고 분기 path 자체는 본 Stage 1 영역 외 (Stage 2 영역). 본 Composable 은 항상 mount
+ * 되고 awaitEachGesture body 의 when (firstDown.type) + when (inputMode) inner 분기로 routing.
+ *
+ * # UDQ_ITER9-5 = A — touchSlop / drag detection (runTapPath helper 안 직접)
+ *
+ * [runTapPath] 본문 안에서 [PointerInputScope.viewConfiguration].touchSlop 사용 + drag detection
+ * (cumulative position - initialPosition 거리 비교) 를 직접 수행 (Iter 7 Stage 2 산출 정합 보존).
+ *
+ * # pointerInput key — (fingerAsPenEnabled, inputMode)
+ *
+ * `pointerInput(fingerAsPenEnabled, inputMode)` key 명시 — Switch toggle 또는 InputMode 전환 시
+ * awaitEachGesture coroutine 이 cancel + 재진입한다. 진행 중 stroke 가 있는 경우
+ * [HandwritingViewModel.cancelLiveStroke] 가 호출되지 않으나, `pointerInput` 의 key 변경은
+ * coroutine cancel 만 수행 (HandwritingViewModel 의 liveStrokePoints state 는 다음 toggle 또는
+ * 다음 stroke 의 startLiveStroke 시점에 자연 reset). KISS 정합 — toggle 빈도 낮음.
+ *
+ * # placement 정합 (R5 — Iter 6 Stage 6 + Iter 8 Stage 1 산출 정합 보존)
+ *
+ * 본 Composable 은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 outer
+ * Box 직접 자식으로 placement 된다 — graphicsLayer 외부 → pointer event 좌표가 unzoomed content
+ * space pixel 보존 (R1 정합 — Iter 5 Stage 3 산출). [ViewportManager.contentPixelToPageLocalEMU]
+ * 의 기존 호출 path (transformState 인자 없는 시그니처, Iter 4 Stage 3 산출 보존) 가 자연 정합.
+ * 본 Layer 의 size 는 [Modifier.fillMaxSize] (caller 가 cumulativeContentWidthPx /
+ * cumulativeContentHeightPx 의 layerWidthHeightModifier 적용) 로 cumulative content 영역 전체
+ * 흡수.
+ *
+ * # 도메인 명명 — `EditorInputLayer` (UDQ_ITER9-2 = A 정합)
+ *
+ * 약식 식별자 (`InputLayer`, `EIL`) 사용 금지. 본 Composable 의 책임 (Editor 의 통합 입력 Layer —
+ * 손글씨 + cursor placement) 을 명시. 기존 sibling Layer 명명 (`InkInputLayer` /
+ * `TapToMoveCursorLayer`) 와 명확히 구분 (Stage 3 영역에서 두 Layer 폐기 후 본 Layer 가 단일
+ * SSoT 결선).
+ *
+ * @param document 현재 [Document] (target page 결정 + cumulative content 좌표 변환의 source).
+ * @param cursor 현재 [Cursor] (D_ITER4-6 = B 정합 — endLiveStroke targetPageId 는 cursor.pageId).
+ *   nullable — 호출자 (EditorCanvas) 의 defensive guard path (cursor null 시 본 Composable
+ *   진입 0 — caller 가 wrap if 분기). 본 Composable 안에서는 non-null 가정 (시그니처 정합) +
+ *   resolveTargetPageId 의 fallback path 가 cursor.pageId null 시점에 첫 PermanentPage 사용.
+ * @param inputMode 현재 [InputMode] (UDQ_ITER9-4 = A 정합 — caller 의 `when (inputMode)` 분기
+ *   path 폐기, 본 Composable 안 inner 분기 전환). [InputMode.TextInput] 시점에서만 [PointerType.Touch] +
+ *   fingerAsPenEnabled=false 의 [runTapPath] 진입 — 다른 InputMode (HandwritingInput /
+ *   ShapeDrawing) 시점은 skip (consume 0 → outer Box 위임).
+ * @param fingerAsPenEnabled DrawTab Section 0 Switch 의 toggle state (Iter 6 Stage 4 산출 정합
+ *   보존). [PointerType.Touch] 입력 처리 path 결정 — `true` 시 [runStrokePath] (Finger as Pen),
+ *   `false` 시 [InputMode.TextInput] 만 [runTapPath] 진입, 그 외 InputMode 는 skip.
+ * @param penConfig 현재 [PenConfig] (Iter 7 Stage 4 산출 정합 보존 — F8 P1 회귀 복구).
+ *   [HandwritingViewModel.startLiveStroke] / [HandwritingViewModel.endLiveStroke] dispatch 시
+ *   사용되는 PEN type / color / baseWidth 의 source.
+ * @param handwritingViewModel [HandwritingViewModel] 인스턴스 (Stage 3 의 DI 등록 + EditorScreen
+ *   의 koinViewModel 결선 결과). [runStrokePath] 의 startLiveStroke / continueLiveStroke /
+ *   endLiveStroke / cancelLiveStroke dispatch 진입점.
+ * @param editorViewModel [EditorViewModel] 인스턴스. [runTapPath] 의 [EditorCommand.MoveCursor]
+ *   dispatch 진입점.
+ * @param viewportManager [ViewportManager] 인스턴스 (UDQ_ITER4-3 = A 정합 — content-pixel →
+ *   page-local EMU 변환의 SSoT 단일 위치).
+ * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `LocalDensity.current.density
+ *   * 160f`).
+ * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback (Iter 5
+ *   Stage 3 + Iter 6 Stage 3 산출 정합 보존). 호출자 (EditorScreen) 가 closure 본문 안에서
+ *   invisible BasicTextField 의 imeFocusRequester.requestFocus() +
+ *   LocalSoftwareKeyboardController.show() + imeTextFieldValue reset 을 수행. default `{}` —
+ *   호출자 인자 생략 시 IME 활성화 0 (defensive).
+ * @param modifier Compose [Modifier] (호출자 EditorCanvas 가 layerWidthHeightModifier 등으로
+ *   layout 결정).
+ *
+ * @see InkInputLayer
+ * @see TapToMoveCursorLayer
+ * @see HandwritingViewModel
+ * @see EditorCommand.MoveCursor
+ * @see ViewportManager.contentPixelToPageLocalEMU
+ * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas
+ */
+@Composable
+fun EditorInputLayer(
+    document: Document,
+    cursor: Cursor,
+    inputMode: InputMode,
+    fingerAsPenEnabled: Boolean,
+    penConfig: PenConfig,
+    handwritingViewModel: HandwritingViewModel,
+    editorViewModel: EditorViewModel,
+    viewportManager: ViewportManager,
+    dpi: Float,
+    onTapDispatched: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    Layout(
+        modifier = modifier
+            .fillMaxSize()
+            .pointerInput(fingerAsPenEnabled, inputMode) {
+                // ============================================================================
+                // DOCUNOTE-158 Iteration 9 Stage 1 — touchSlop SSoT (UDQ_ITER9-5 = A 정합)
+                //
+                // PointerInputScope 안 viewConfiguration property 는 Compose Foundation 의
+                // PointerInputScope interface 가 자체 노출하는 ViewConfiguration. runTapPath 의
+                // drag detection 본문 안에서 awaitPointerEventScope 단계의 viewConfiguration
+                // 직접 사용 (R_ITER9-2 정합 — touchSlop 보존).
+                // ============================================================================
+                val touchSlop = viewConfiguration.touchSlop
+
+                awaitEachGesture {
+                    // 1) 첫 down — default Main pass 사용 (Iter 8 Stage 2 산출 정합 보존).
+                    val firstDown = awaitFirstDown(requireUnconsumed = false)
+
+                    // ============================================================================
+                    // DOCUNOTE-158 Iteration 9 Stage 1 — firstDown.type when 분기 통합 routing
+                    //   (D_ITER9-2 = ε + UDQ_ITER9-1 = A 정합 — sub-area A2-1 Z-order 충돌 회피)
+                    //
+                    // 기존 InkInputLayer (Iter 6 Stage 4 산출) + TapToMoveCursorLayer (Iter 7
+                    // Stage 2 산출) 의 PointerType 분기 path 를 단일 when 분기로 통합. 동일한
+                    // PointerType.Touch + fingerAsPenEnabled=true 입력에 대해 두 Layer 가 동시
+                    // dispatch 받던 충돌 path 제거.
+                    // ============================================================================
+                    when (firstDown.type) {
+                        PointerType.Stylus, PointerType.Eraser -> {
+                            // Stylus / Eraser → 항상 손글씨 입력 (InkInputLayer 본문 흡수).
+                            //   defensive guard — firstDown.consume() 즉시 호출 (UDQ_ITER8-4 = A
+                            //   정합 보존).
+                            firstDown.consume()
+                            runStrokePath(
+                                firstDown = firstDown,
+                                document = document,
+                                cursor = cursor,
+                                penConfig = penConfig,
+                                handwritingViewModel = handwritingViewModel,
+                                viewportManager = viewportManager,
+                                dpi = dpi
+                            )
+                        }
+                        PointerType.Touch -> {
+                            if (fingerAsPenEnabled) {
+                                // Finger as Pen — InkInputLayer 본문 흡수 (Iter 6 Stage 4 산출).
+                                //   defensive guard — firstDown.consume() 즉시 호출.
+                                firstDown.consume()
+                                runStrokePath(
+                                    firstDown = firstDown,
+                                    document = document,
+                                    cursor = cursor,
+                                    penConfig = penConfig,
+                                    handwritingViewModel = handwritingViewModel,
+                                    viewportManager = viewportManager,
+                                    dpi = dpi
+                                )
+                            } else if (inputMode is InputMode.TextInput) {
+                                // Touch + Switch OFF + InputMode.TextInput → cursor placement
+                                //   (TapToMoveCursorLayer 본문 흡수, Iter 5 Stage 3 + Iter 7
+                                //   Stage 2 산출 정합).
+                                //   firstDown.consume() 미수행 — drag 진입 시 outer Box 의
+                                //   1-finger Touch panning path 위임 (Iter 8 Stage 1 산출 정합).
+                                runTapPath(
+                                    firstDown = firstDown,
+                                    touchSlop = touchSlop,
+                                    document = document,
+                                    editorViewModel = editorViewModel,
+                                    viewportManager = viewportManager,
+                                    dpi = dpi,
+                                    onTapDispatched = onTapDispatched
+                                )
+                            } else {
+                                // Touch + Switch OFF + InputMode != TextInput (HandwritingInput /
+                                //   ShapeDrawing) → skip (consume 0 → outer Box 위임). v0.x 의
+                                //   HandwritingInput InputMode 시점은 fingerAsPenEnabled 무관
+                                //   Touch 입력 무처리 (Stylus / Eraser 만 본 Composable 가 흡수).
+                                //   ShapeDrawing 은 후속 Iteration 영역.
+                                if (BuildConfig.DEBUG) {
+                                    Log.d(
+                                        TAG,
+                                        "skip — Touch + fingerAsPenEnabled=false + " +
+                                            "inputMode=$inputMode (consume 0 → outer Box panning 위임)"
+                                    )
+                                }
+                                return@awaitEachGesture
+                            }
+                        }
+                        else -> {
+                            // Mouse / Unknown / 등 → skip (defensive — 미정의 동작 회피).
+                            if (BuildConfig.DEBUG) {
+                                Log.d(
+                                    TAG,
+                                    "skip — pointerType=${firstDown.type} " +
+                                        "(consume 0 → outer Box 위임)"
+                                )
+                            }
+                            return@awaitEachGesture
+                        }
+                    }
+                }
+            }
+    ) { _, constraints ->
+        // 자체 자식 0 — placement 만 담당 (gesture 만 처리하는 invisible Layer).
+        layout(constraints.maxWidth, constraints.maxHeight) { /* no children */ }
+    }
+}
+
+/**
+ * Stylus / Eraser / Touch + fingerAsPenEnabled 입력의 손글씨 stroke 본문
+ * (DOCUNOTE-158 Iteration 9 Stage 1 — InkInputLayer 본문 흡수 — Iter 4 Stage 3 + Iter 5 Stage
+ * 5 + Iter 6 Stage 4 산출 정합 보존).
+ *
+ * # 본문 흡수 path (변경 0)
+ *
+ * 1. **first hit** — viewportManager.contentPixelToPageLocalEMU 위임. hit miss 시 gesture 종료.
+ * 2. **startLiveStroke** — first hit 의 page-local EMU + pressure 로 [HandwritingViewModel.startLiveStroke]
+ *    dispatch.
+ * 3. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
+ *    - **2-finger 진입** → [HandwritingViewModel.cancelLiveStroke] + gesture 종료 (consume 0,
+ *      outer Box 의 multi-touch only path 위임 — Iter 8 Stage 1 산출 정합).
+ *    - **drag** → continueLiveStroke (page-local EMU 변환 + pressure).
+ *    - **up** → [resolveTargetPageId] 위임 + [HandwritingViewModel.endLiveStroke] dispatch
+ *      (penConfig.penType / color / baseWidth 인자) + change.consume().
+ *
+ * # firstDown.consume() — caller 책임
+ *
+ * 본 helper 는 firstDown.consume() 을 직접 호출하지 않는다 — caller (EditorInputLayer 본문 안
+ * when 분기) 가 routing 결정 직후 firstDown.consume() 즉시 호출 (UDQ_ITER8-4 = A defensive
+ * guard 보존). 본 helper 는 first hit 변환 + startLiveStroke + drag/up loop 만 수행.
+ *
+ * @param firstDown 첫 down [androidx.compose.ui.input.pointer.PointerInputChange] (caller 가
+ *   awaitFirstDown 으로 획득 + consume 처리).
+ * @param document 현재 [Document].
+ * @param cursor 현재 [Cursor] (endLiveStroke targetPageId 결정 source).
+ * @param penConfig 현재 [PenConfig] (penType / color / baseWidth 의 source).
+ * @param handwritingViewModel [HandwritingViewModel] 인스턴스.
+ * @param viewportManager [ViewportManager] 인스턴스.
+ * @param dpi content space pixel ↔ EMU 변환의 dpi.
+ */
+private suspend fun AwaitPointerEventScope.runStrokePath(
+    firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
+    document: Document,
+    cursor: Cursor,
+    penConfig: PenConfig,
+    handwritingViewModel: HandwritingViewModel,
+    viewportManager: ViewportManager,
+    dpi: Float
+) {
+    // 첫 down 시점에 이미 multi-touch 라면 (e.g., 2 finger 동시 down) 즉시 gesture 종료 —
+    //   outer Box 의 multi-touch only path 위임 (Iter 8 Stage 1 산출 정합).
+    val initialPressedCount = currentEvent.changes.count { it.pressed }
+    if (initialPressedCount >= 2) {
+        return
+    }
+
+    // first hit — content-pixel → page-local EMU 변환.
+    val firstHit: PageLocalHit = viewportManager.contentPixelToPageLocalEMU(
+        document = document,
+        contentX = firstDown.position.x,
+        contentY = firstDown.position.y,
+        dpi = dpi
+    ) ?: run {
+        // 어느 page 에도 hit 안 함 (cumulative content 영역 밖) — gesture 종료.
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "runStrokePath: firstHit miss at content " +
+                    "(${firstDown.position.x}, ${firstDown.position.y}) — gesture 종료"
+            )
+        }
+        return
+    }
+
+    handwritingViewModel.startLiveStroke(
+        StrokePoint(
+            x = firstHit.point.x,
+            y = firstHit.point.y,
+            pressure = firstDown.pressure.coerceIn(0.0f, 1.0f)
+        )
+    )
+
+    if (BuildConfig.DEBUG) {
+        Log.d(
+            TAG,
+            "runStrokePath startLiveStroke: pageId=${firstHit.pageId.raw}, " +
+                "pageLocalEMU=(${firstHit.point.x}, ${firstHit.point.y})"
+        )
+    }
+
+    // drag / up loop.
+    while (true) {
+        val event = awaitPointerEvent(PointerEventPass.Main)
+        val pressedCount = event.changes.count { it.pressed }
+
+        // 2-finger 진입 → live stroke cancel + gesture 종료 (consume 0 → outer Box pinch zoom +
+        //   pan 위임).
+        if (pressedCount >= 2) {
+            handwritingViewModel.cancelLiveStroke()
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "runStrokePath cancelLiveStroke: 2-finger detected mid-stroke")
+            }
+            return
+        }
+
+        // 1-finger 만 — change 추적.
+        val change = event.changes.first()
+
+        if (change.changedToUp()) {
+            // up — endLiveStroke (D_ITER4-6 = B + UDQ_ITER4-6 = A).
+            val targetPageId = resolveTargetPageId(document, cursor)
+            if (targetPageId != null) {
+                handwritingViewModel.endLiveStroke(
+                    targetPageId = targetPageId,
+                    penType = penConfig.penType,
+                    color = penConfig.color,
+                    baseWidth = penConfig.baseWidth
+                )
+                if (BuildConfig.DEBUG) {
+                    Log.d(
+                        TAG,
+                        "runStrokePath endLiveStroke: targetPageId=${targetPageId.raw}, " +
+                            "penType=${penConfig.penType}"
+                    )
+                }
+            } else {
+                // defensive — document.pages 가 빈 list (이론상 도달 불가, R1 정합).
+                handwritingViewModel.cancelLiveStroke()
+                Log.w(
+                    TAG,
+                    "runStrokePath endLiveStroke skipped: no resolvable target PageId " +
+                        "(cursor.pageId=${cursor.pageId.raw}, document.pages.empty)"
+                )
+            }
+            change.consume()
+            return
+        } else {
+            // drag — continueLiveStroke (page-local EMU 변환).
+            val hit = viewportManager.contentPixelToPageLocalEMU(
+                document = document,
+                contentX = change.position.x,
+                contentY = change.position.y,
+                dpi = dpi
+            )
+            if (hit != null) {
+                handwritingViewModel.continueLiveStroke(
+                    StrokePoint(
+                        x = hit.point.x,
+                        y = hit.point.y,
+                        pressure = change.pressure.coerceIn(0.0f, 1.0f)
+                    )
+                )
+            }
+            // hit == null (cumulative content 영역 밖) 인 경우 누적 skip — stroke 의 마지막
+            //   hit 점을 그대로 보존 (사용자가 viewport 밖으로 stylus 를 끌고 나갔다 다시 들어올
+            //   때 자연스러운 path 재개).
+            change.consume()
+        }
+    }
+}
+
+/**
+ * Touch + Switch OFF + InputMode.TextInput 입력의 cursor placement tap 본문
+ * (DOCUNOTE-158 Iteration 9 Stage 1 — TapToMoveCursorLayer 본문 흡수 — Iter 5 Stage 3 +
+ * Iter 6 Stage 3 + Iter 7 Stage 2 산출 정합 보존).
+ *
+ * # 본문 흡수 path (변경 0)
+ *
+ * 1. **drag detection** — touchSlop 초과 movement 시 tap cancel + 즉시 return (consume 0 →
+ *    outer Box 의 1-finger Touch panning 위임 — Iter 8 Stage 1 산출 정합).
+ * 2. **up detection** — drag 미발생 + change.changedToUp() 진입 시:
+ *    - viewportManager.contentPixelToPageLocalEMU → [PageLocalHit] non-null 분기 안:
+ *      - [EditorCommand.MoveCursor] + [CursorTarget.Coordinate] dispatch.
+ *      - [onTapDispatched] callback 호출.
+ *      - change.consume() (defensive — drag 가 outer Box 로 새지 않도록 보호).
+ *    - [PageLocalHit] null (빈 영역 tap) → dispatch 0 + callback 호출 0 (UDQ_ITER5-13 = A 정합).
+ *
+ * # firstDown.consume() — 미수행
+ *
+ * 본 helper 는 firstDown.consume() 을 호출하지 않는다 (caller 의 when 분기에서도 호출 0). drag
+ * 진입 시 outer Box 의 1-finger Touch panning path 위임이 가능해야 함 (Iter 8 Stage 1 산출
+ * 정합).
+ *
+ * @param firstDown 첫 down [androidx.compose.ui.input.pointer.PointerInputChange] (caller 가
+ *   awaitFirstDown 으로 획득).
+ * @param touchSlop drag detection threshold (caller 의 viewConfiguration.touchSlop).
+ * @param document 현재 [Document].
+ * @param editorViewModel [EditorViewModel] 인스턴스.
+ * @param viewportManager [ViewportManager] 인스턴스.
+ * @param dpi content space pixel ↔ EMU 변환의 dpi.
+ * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback.
+ */
+private suspend fun AwaitPointerEventScope.runTapPath(
+    firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
+    touchSlop: Float,
+    document: Document,
+    editorViewModel: EditorViewModel,
+    viewportManager: ViewportManager,
+    dpi: Float,
+    onTapDispatched: () -> Unit
+) {
+    // tap detection — drag threshold 단일 검증 (KISS 정합).
+    val initialPosition = firstDown.position
+    var hasMoved = false
+
+    while (true) {
+        val event = awaitPointerEvent(PointerEventPass.Main)
+        val change = event.changes.first()
+
+        // drag 검증 — touchSlop 초과 movement 시 tap cancel (consume 0 → outer Box panning
+        //   위임).
+        val deltaX = change.position.x - initialPosition.x
+        val deltaY = change.position.y - initialPosition.y
+        if (!hasMoved && (abs(deltaX) > touchSlop || abs(deltaY) > touchSlop)) {
+            hasMoved = true
+            if (BuildConfig.DEBUG) {
+                Log.d(
+                    TAG,
+                    "runTapPath cancelled — drag detected (delta=($deltaX, $deltaY), " +
+                        "touchSlop=$touchSlop)"
+                )
+            }
+            return
+        }
+
+        if (change.changedToUp()) {
+            // up — drag 미발생 시점에 tap dispatch (cursor placement).
+            if (!hasMoved) {
+                dispatchTapAtContentPixel(
+                    document = document,
+                    editorViewModel = editorViewModel,
+                    viewportManager = viewportManager,
+                    dpi = dpi,
+                    contentX = change.position.x,
+                    contentY = change.position.y,
+                    onTapDispatched = onTapDispatched
+                )
+                change.consume()
+            }
+            return
+        }
+    }
+}
+
+/**
+ * Touch tap 의 content pixel 좌표를 page-local EMU 로 변환하고
+ * [EditorCommand.MoveCursor] dispatch + [onTapDispatched] callback 호출의 본문을 분리한다
+ * (DOCUNOTE-158 Iteration 9 Stage 1 — TapToMoveCursorLayer.dispatchTapAtContentPixel 본문 흡수 —
+ * Iter 5 Stage 3 + Iter 6 Stage 3 산출 정합 보존).
+ *
+ * @param document 현재 [Document].
+ * @param editorViewModel [EditorViewModel] 인스턴스.
+ * @param viewportManager [ViewportManager] 인스턴스.
+ * @param dpi content space pixel ↔ EMU 변환의 dpi.
+ * @param contentX tap 의 content space x (px, unzoomed input space — R1 정합).
+ * @param contentY tap 의 content space y (px, unzoomed input space — R1 정합).
+ * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback.
+ */
+private fun dispatchTapAtContentPixel(
+    document: Document,
+    editorViewModel: EditorViewModel,
+    viewportManager: ViewportManager,
+    dpi: Float,
+    contentX: Float,
+    contentY: Float,
+    onTapDispatched: () -> Unit
+) {
+    val hit: PageLocalHit? = viewportManager.contentPixelToPageLocalEMU(
+        document = document,
+        contentX = contentX,
+        contentY = contentY,
+        dpi = dpi
+    )
+
+    // UDQ_ITER5-13 = A 정합 — 빈 영역 tap (hit == null) 은 dispatch 0.
+    if (hit == null) {
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "tap ignored: no PageLocalHit at content ($contentX, $contentY)"
+            )
+        }
+        return
+    }
+
+    // EditorCommand.MoveCursor dispatch.
+    editorViewModel.dispatch(
+        EditorCommand.MoveCursor(
+            target = CursorTarget.Coordinate(
+                pageId = hit.pageId,
+                pointPageLocal = hit.point
+            )
+        )
+    )
+
+    if (BuildConfig.DEBUG) {
+        Log.d(
+            TAG,
+            "MoveCursor dispatched: PointerType=Touch, pageId=${hit.pageId.raw}, " +
+                "pageLocalEMU=(${hit.point.x}, ${hit.point.y})"
+        )
+    }
+
+    // onTapDispatched callback 호출 (Iter 6 Stage 3 산출 정합 보존).
+    onTapDispatched()
+}
+
+/**
+ * [Cursor.pageId] 를 우선 사용하여 endLiveStroke targetPageId 를 결정한다
+ * (DOCUNOTE-158 Iteration 9 Stage 1 — InkInputLayer.resolveTargetPageId 본문 흡수 —
+ * D_ITER4-6 = B + UDQ_ITER4-6 = A + D_ITER5-3 = A 정합 보존).
+ *
+ * # 결정 정책
+ *
+ * 1. **D_ITER4-6 = B**: [Cursor.pageId] 가 [Document.pages] 안에 존재하면 그대로 사용.
+ * 2. **UDQ_ITER4-6 = A fallback**: cursor.pageId 가 [Document.pages] 안에 존재하지 않는 경우
+ *    첫 [PermanentPage] 를 fallback 으로 사용. **D_ITER5-3 = A** — fallback 진입 시점에
+ *    [Log.w] 로 명시 로깅 (silent failure 가시성 정합).
+ * 3. **fallback 도 실패** (document.pages 가 모두 EphemeralPage 이거나 빈 list — 이론상 도달
+ *    불가) → `null` 반환. 호출자 ([runStrokePath]) 가 별도 [Log.w] + cancelLiveStroke 처리.
+ *
+ * @param document 현재 [Document].
+ * @param cursor 현재 [Cursor].
+ * @return endLiveStroke 의 targetPageId. 결정 불가 시 `null`.
+ */
+private fun resolveTargetPageId(
+    document: Document,
+    cursor: Cursor
+): PageId? {
+    // 1. cursor.pageId 가 document.pages 안에 존재하면 그대로 사용 (D_ITER4-6 = B).
+    val cursorPage = document.pages.firstOrNull { it.id == cursor.pageId }
+    if (cursorPage != null) {
+        return cursorPage.id
+    }
+
+    // 2. UDQ_ITER4-6 = A fallback — 첫 PermanentPage. D_ITER5-3 = A silent failure 로깅 보강.
+    val firstPermanent = document.pages.firstOrNull { it is PermanentPage }
+    if (firstPermanent != null) {
+        Log.w(
+            TAG,
+            "endLiveStroke fallback to first PermanentPage (cursor.pageId=${cursor.pageId.raw} " +
+                "not found in document.pages — UDQ_ITER4-6=A fallback). " +
+                "fallbackPageId=${firstPermanent.id.raw}"
+        )
+        return firstPermanent.id
+    }
+    return null
+}
