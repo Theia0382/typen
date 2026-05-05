@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -56,6 +57,8 @@ import com.starpiece.docunote.domain.editor.MoveGranularity
 import com.starpiece.docunote.domain.editor.ParagraphFormatPatch
 import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.model.FontSizePresets
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
 import com.starpiece.docunote.presentation.compose.thumbnail.PageThumbnailPanel
@@ -85,6 +88,73 @@ private val InputModeSaver = Saver<InputMode, String>(
             "ShapeDrawing" -> InputMode.ShapeDrawing
             else -> InputMode.TextInput
         }
+    }
+)
+
+/**
+ * [PenConfig] 의 Compose listSaver — DOCUNOTE-158 Iteration 7 Stage 4 신설
+ *   (D_ITER_ITER7-3 = A + UDQ_ITER7-1 = A 정합).
+ *
+ * # 책임
+ *
+ * [rememberSaveable] 으로 hoist 된 [PenConfig] state 가 process death / configuration change
+ * (rotation / theme 변경 / locale 변경 등) 시 Bundle 직렬화 path 를 통해 회복되도록 6 필드 직접
+ * [listSaver] 로 직렬화한다.
+ *
+ * # 6 필드 직접 listSaver (UDQ_ITER7-1 = A 정합 — KISS)
+ *
+ * [PenConfig] 의 6 필드 ([PenConfig.penType] / [PenConfig.color] / [PenConfig.baseWidth] /
+ * [PenConfig.minWidth] / [PenConfig.maxWidth] / [PenConfig.alpha]) 를 list 로 직접 저장한다 —
+ * 별도 wrapper / Bundle helper 도입 0 (KISS / YAGNI 정합).
+ *
+ * **타입 정합**:
+ * - [PenType] 은 [Enum.ordinal] 으로 [Int] 직렬화 → [PenType.entries] index 로 복원.
+ * - [PenConfig.color] / [PenConfig.alpha] 은 [Int] (color 는 ARGB / alpha 는 0..255).
+ * - [PenConfig.baseWidth] / [PenConfig.minWidth] / [PenConfig.maxWidth] 은 [Float] (Points 단위).
+ *
+ * # 위치 정합 — Presentation Layer (R3 정합)
+ *
+ * 본 Saver 는 Presentation Layer ([com.starpiece.docunote.presentation.compose.screens.EditorScreen]
+ * 의 file-private val) 에 위치한다. Domain Layer 의 [PenConfig] 가 Compose Saveable runtime 에
+ * 의존하지 않도록 분리 (Clean Architecture 정합 — Domain Layer 는 Android Framework 비의존).
+ * Presentation Layer 의 [InputModeSaver] 와 동일 sibling pattern.
+ *
+ * # 사용 예
+ *
+ * ```
+ * var penConfig by rememberSaveable(stateSaver = PenConfigSaver) {
+ *     mutableStateOf(PenConfig.default())
+ * }
+ * ```
+ *
+ * **`stateSaver` (vs `saver`)**: 본 Saver 는 [androidx.compose.runtime.MutableState] 안의
+ * value 를 직렬화하는 용도이므로 [rememberSaveable] 의 `stateSaver` 인자에 결선한다 (
+ * [InputModeSaver] 와 동일 pattern). `saver` 인자는 value 직접 직렬화 용도로 별개.
+ *
+ * @see PenConfig
+ * @see PenType
+ * @see InputModeSaver
+ */
+private val PenConfigSaver = listSaver<PenConfig, Any>(
+    save = { config ->
+        listOf(
+            config.penType.ordinal,
+            config.color,
+            config.baseWidth,
+            config.minWidth,
+            config.maxWidth,
+            config.alpha
+        )
+    },
+    restore = { saved ->
+        PenConfig(
+            penType = PenType.entries[saved[0] as Int],
+            color = saved[1] as Int,
+            baseWidth = saved[2] as Float,
+            minWidth = saved[3] as Float,
+            maxWidth = saved[4] as Float,
+            alpha = saved[5] as Int
+        )
     }
 )
 
@@ -185,6 +255,38 @@ fun EditorScreen(
     // 위임이 default. Stylus 입력은 fingerAsPenEnabled 무관 항상 InkInputLayer 처리.
     // ============================================================================
     var fingerAsPenEnabled by rememberSaveable { mutableStateOf(false) }
+
+    // ============================================================================
+    // DOCUNOTE-158 Iteration 7 Stage 4 — penConfig state hoist (D_ITER7-3 = A +
+    //   UDQ_ITER7-1 = A + UDQ_ITER7-5 = A 정합 — F8 P1 회귀 복구).
+    //
+    // ## 결정 적용
+    // - **D_ITER7-3 = A** — EditorScreen 이 [PenConfig] state 의 SSoT. DrawTab Section 1 ~ 4
+    //   의 PenType / 색상 / baseWidth toggle → onPenConfigChanged callback → 본 state 갱신
+    //   → ToolbarPanel ([currentPenConfig] 인자) + EditorCanvas ([penConfig] 인자, Stage 4
+    //   신규) → InkInputLayer ([penConfig] 인자, UDQ_ITER7-5 = A 정합) cascading.
+    //
+    // - **UDQ_ITER7-1 = A** — file-private [PenConfigSaver] (6 필드 직접 listSaver — penType
+    //   ordinal / color / baseWidth / minWidth / maxWidth / alpha) 로 직렬화 — process death /
+    //   configuration change 시 회복 정합.
+    //
+    // - **UDQ_ITER7-5 = A** — InkInputLayer 의 default 고정 path 폐기 (Iteration 4 Stage 3 의
+    //   `val penConfig = remember { PenConfig.default() }` 는 Stage 4 에서 인자 결선으로 갱신).
+    //
+    // ## F8 P1 root cause (Investigation 정합)
+    //
+    // 기존 본문 line 555 `currentPenConfig = PenConfig.default()` — 매 recomposition 마다
+    // default 새 인스턴스. line 598-603 `onPenConfigChanged = { Log.d(...) }` — empty Log
+    // lambda → state hoist 자체 미존재 → DrawTab UI 갱신 0 (PenType / 색상 / 두께 변경 시
+    // toggle 시각 반영 불가). 본 Stage 4 의 hoist + cascade 로 회귀 복구.
+    //
+    // ## 초기값 = [PenConfig.default]
+    // PEN / 검정 / 2.0pt baseWidth (PenType.PEN SSoT) — 사용자 친화 첫 진입 정합. Iteration 4
+    // Stage 3 의 InkInputLayer 본문 default 와 동일 (visual / behavioral 일관성 보존).
+    // ============================================================================
+    var penConfig by rememberSaveable(stateSaver = PenConfigSaver) {
+        mutableStateOf(PenConfig.default())
+    }
 
     // EditorViewModel StateFlow 구독
     val document by editorViewModel.document.collectAsState()
@@ -539,6 +641,10 @@ fun EditorScreen(
                     //   Touch + fingerAsPenEnabled = false + InputMode.TextInput 시 InkInputLayer
                     //   skip → TapToMoveCursorLayer 위임 정합.
                     fingerAsPenEnabled = fingerAsPenEnabled,
+                    // DOCUNOTE-158 Iteration 7 Stage 4 — penConfig cascading (D_ITER7-3 = A +
+                    //   UDQ_ITER7-5 = A 정합). EditorCanvas 가 본 인자를 InkInputLayer.penConfig
+                    //   로 cascading — Iteration 4 Stage 3 의 default 고정 path 폐기.
+                    penConfig = penConfig,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
@@ -552,7 +658,11 @@ fun EditorScreen(
                     formattingState = formattingState,
                     renderingState = renderingState,
                     currentInputMode = inputMode,
-                    currentPenConfig = com.starpiece.docunote.domain.handwriting.model.PenConfig.default(),
+                    // DOCUNOTE-158 Iteration 7 Stage 4 — currentPenConfig state 결선
+                    //   (D_ITER7-3 = A 정합 — F8 P1 회귀 복구). 기존 (Iteration 3 Stage 2 산출)
+                    //   `PenConfig.default()` 매 recomposition 새 인스턴스 path 폐기 — penConfig
+                    //   hoist state 가 SSoT.
+                    currentPenConfig = penConfig,
 
                     // R3 — 텍스트 서식 4 callback dispatch 결선 (D_ITER3-4 = A)
                     onFormatChanged = { simpleTextFormat ->
@@ -594,11 +704,23 @@ fun EditorScreen(
                         inputMode = mode
                     },
 
-                    // D_ITER3-4 = A — 손글씨 / 도형 / 이미지 4 callback Iteration 4+ 영역 (TODO 보존)
-                    onPenConfigChanged = {
-                        // Iteration 4+ 영역 — InputManager / HandwritingViewModel 결선
+                    // DOCUNOTE-158 Iteration 7 Stage 4 — onPenConfigChanged state 결선
+                    //   (D_ITER7-3 = A + UDQ_ITER7-1 = A + UDQ_ITER7-5 = A 정합 — F8 P1 회귀 복구).
+                    //
+                    //   기존 (Iteration 3 Stage 2 산출) empty Log lambda → DrawTab Section 1~4
+                    //   의 PenType / 색상 / baseWidth toggle 시 state 갱신 0 → DrawTab UI
+                    //   visual reflection 0 회귀 (F8) 의 root cause. 본 Stage 4 영역에서 state
+                    //   갱신 결선 → DrawTab UI 즉시 반영 + InkInputLayer 의 startLiveStroke /
+                    //   endLiveStroke 의 PenConfig 인자에 cascading.
+                    onPenConfigChanged = { newConfig ->
+                        penConfig = newConfig
                         if (BuildConfig.DEBUG) {
-                            Log.d("EditorScreen", "[DOCUNOTE-158 Iter4+] onPenConfigChanged")
+                            Log.d(
+                                "EditorScreen",
+                                "[DOCUNOTE-158 Iter7 Stage4] PenConfig changed: " +
+                                    "penType=${newConfig.penType}, color=${newConfig.color}, " +
+                                    "baseWidth=${newConfig.baseWidth}"
+                            )
                         }
                     },
                     onShapeTypeChanged = {

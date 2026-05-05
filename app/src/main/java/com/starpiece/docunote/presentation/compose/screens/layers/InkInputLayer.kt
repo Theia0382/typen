@@ -5,7 +5,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
@@ -225,6 +224,14 @@ private const val TAG = "InkInputLayer"
  *   에 위임). [PointerType.Stylus] / [PointerType.Eraser] 는 본 인자 무관 항상 처리.
  *   [com.starpiece.docunote.presentation.compose.editor.EditorScreen] 의 rememberSaveable state
  *   가 SSoT — DrawTab 의 Section 0 Switch 가 toggle 시 본 인자가 갱신된다.
+ * @param penConfig 현재 [PenConfig] (DOCUNOTE-158 Iteration 7 Stage 4 — D_ITER7-3 = A +
+ *   UDQ_ITER7-5 = A 정합 — F8 P1 회귀 복구). 본 Layer 의 [HandwritingViewModel.startLiveStroke]
+ *   / [HandwritingViewModel.endLiveStroke] dispatch 시 사용되는 PEN type / color / baseWidth
+ *   의 source. Iteration 4 Stage 3 의 `val penConfig = remember { PenConfig.default() }` 본문
+ *   default 고정 path 는 본 Stage 4 영역에서 폐기되었다 — 호출자 EditorCanvas 가 본 인자를
+ *   [com.starpiece.docunote.presentation.compose.editor.EditorScreen] 의 rememberSaveable
+ *   state (SSoT) 와 결선하여 cascading. DrawTab Section 1~4 의 PenType / 색상 / baseWidth
+ *   toggle 시 본 인자가 recomposition 통해 갱신된다.
  * @param modifier Compose [Modifier] (호출자 EditorCanvas 가 [Modifier.fillMaxSize] 등으로 layout
  *   결정).
  *
@@ -243,6 +250,7 @@ fun InkInputLayer(
     viewportManager: ViewportManager,
     dpi: Float,
     fingerAsPenEnabled: Boolean,
+    penConfig: PenConfig,
     modifier: Modifier = Modifier
 ) {
     // editorViewModel 시그니처 보존 — Stage 4+ 의 cursor StateFlow 직접 구독 / 추가 dispatch
@@ -250,11 +258,33 @@ fun InkInputLayer(
     @Suppress("UNUSED_EXPRESSION")
     editorViewModel
 
-    // UDQ_ITER4-4 = B 정합 — penConfig default 고정 (KISS + YAGNI).
-    //   PEN / 검정 / 2.0pt baseWidth. Toolbar 의 onPenConfigChanged 결선 (UDQ_ITER4-7 = B
-    //   Iteration 5+) 에서 HandwritingViewModel.penConfig StateFlow 가 도입되면 본 Layer 의
-    //   인자 / collectAsState 로 격상 예정.
-    val penConfig = remember { PenConfig.default() }
+    // ============================================================================
+    // DOCUNOTE-158 Iteration 7 Stage 4 — penConfig 인자 결선 (D_ITER7-3 = A + UDQ_ITER7-5 = A
+    //   정합 — F8 P1 회귀 복구).
+    //
+    // ## 변경 — default 고정 path 폐기
+    //
+    // 기존 (Iteration 4 Stage 3 산출):
+    //   `val penConfig = remember { PenConfig.default() }`
+    // 본 Stage 4 영역에서 함수 인자 [penConfig] 로 격상 (UDQ_ITER4-4 = B 정합 → UDQ_ITER7-5 = A
+    // 정합 갱신). EditorScreen 의 rememberSaveable<PenConfig> state (SSoT) 가 EditorCanvas →
+    // 본 Layer 의 인자 path 를 통해 cascading. DrawTab Section 1~4 의 PenType / 색상 / baseWidth
+    // toggle 시 본 인자가 recomposition 통해 갱신.
+    //
+    // ## startLiveStroke / endLiveStroke 의 PenConfig 활용 path 보존
+    //
+    // 본 Layer 의 awaitEachGesture body 안 [HandwritingViewModel.startLiveStroke] /
+    // [HandwritingViewModel.endLiveStroke] 호출의 PenConfig 인자 (penConfig.penType /
+    // penConfig.color / penConfig.baseWidth) path 는 변경 0 — Stage 4 영역의 변경은 penConfig
+    // 의 source 만 (default 고정 → 인자 결선).
+    //
+    // ## R1 정합 — pointerInput key 보존 (fingerAsPenEnabled 단독)
+    //
+    // 본 Layer 의 awaitEachGesture body 의 pointerInput key 는 [fingerAsPenEnabled] 단독 (Iter 6
+    // Stage 4 산출 보존). penConfig 변경 시 awaitEachGesture cancel 0 → 진행 중 stroke 의
+    // mid-stroke cancel 회피. penConfig 변경은 다음 stroke 의 startLiveStroke / endLiveStroke
+    // 시점에 자연 흡수 (recomposition 으로 본문의 penConfig 인자 capture 갱신).
+    // ============================================================================
 
     // 본 Layer 는 placement 만 담당 (size = fillMaxSize from caller). 자체 paint 는 0 —
     // live preview rendering 은 후속 Stage / Iteration 영역에서 별도 Layer 로 결선.

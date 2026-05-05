@@ -32,6 +32,7 @@ import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.TransformState
@@ -274,6 +275,13 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  *   (Preview / 테스트) 가 인자 생략 시 Touch 입력은 본 Layer 에서 skip (TapToMoveCursorLayer
  *   위임). [com.starpiece.docunote.presentation.compose.editor.EditorScreen] 의
  *   rememberSaveable state 가 SSoT.
+ * @param penConfig 현재 [PenConfig] (DOCUNOTE-158 Iteration 7 Stage 4 — D_ITER7-3 = A +
+ *   UDQ_ITER7-5 = A 정합 — F8 P1 회귀 복구). 본 EditorCanvas 는 본 인자를 [InkInputLayer.penConfig]
+ *   로 cascading — Iteration 4 Stage 3 의 default 고정 path 폐기.
+ *   [com.starpiece.docunote.presentation.compose.editor.EditorScreen] 의 rememberSaveable
+ *   state 가 SSoT — DrawTab Section 1~4 의 PenType / 색상 / baseWidth toggle 시 본 인자가
+ *   recomposition 통해 갱신된다. default [PenConfig.default] — 호출자 (Preview / 테스트) 가
+ *   인자 생략 시 PEN / 검정 / 2.0pt baseWidth (Iteration 4 Stage 3 default 정합 보존).
  * @param modifier Compose [Modifier] (호출자가 [androidx.compose.foundation.layout.RowScope.weight]
  *   / [androidx.compose.foundation.layout.fillMaxHeight] 등으로 layout 결정).
  *
@@ -300,6 +308,7 @@ fun EditorCanvas(
     layoutEngine: LayoutEngine? = null,
     onTapDispatched: () -> Unit = {},
     fingerAsPenEnabled: Boolean = false,
+    penConfig: PenConfig = PenConfig.default(),
     modifier: Modifier = Modifier
 ) {
     // DPI SSoT — Editor 매체는 Compose LocalDensity 기반 (UDQ-3 = B + UDQ_ITER3-1 = A 정합).
@@ -653,6 +662,11 @@ fun EditorCanvas(
                 viewportManager = viewportManager,
                 dpi = dpi,
                 fingerAsPenEnabled = fingerAsPenEnabled,
+                // DOCUNOTE-158 Iteration 7 Stage 4 — penConfig 인자 결선 (D_ITER7-3 = A +
+                //   UDQ_ITER7-5 = A 정합). EditorScreen 의 rememberSaveable state 가 본 인자
+                //   path 를 통해 InkInputLayer 의 startLiveStroke / endLiveStroke 의 PenConfig
+                //   에 cascading — Iteration 4 Stage 3 의 default 고정 path 폐기.
+                penConfig = penConfig,
                 modifier = layerWidthHeightModifier
             )
         }
