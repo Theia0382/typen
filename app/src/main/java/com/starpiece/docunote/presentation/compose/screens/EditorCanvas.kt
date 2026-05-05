@@ -37,9 +37,8 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
-import com.starpiece.docunote.presentation.compose.screens.layers.InkInputLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
-import com.starpiece.docunote.presentation.compose.screens.layers.TapToMoveCursorLayer
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
@@ -331,7 +330,7 @@ import com.starpiece.docunote.presentation.rendering.ViewportManager
  * @see TransformState
  * @see InputMode
  * @see HandwritingViewModel
- * @see InkInputLayer
+ * @see EditorInputLayer
  * @see InkPreviewLayer
  */
 @Composable
@@ -750,66 +749,73 @@ fun EditorCanvas(
             .width(with(density) { cumulativeContentWidthPx.toDp() })
             .height(with(density) { cumulativeContentHeightPx.toDp() })
 
-        // InkInputLayer always-on mount (Iteration 6 Stage 4 산출 보존 — D_ITER6-3 = A +
-        //   D_ITER6-8 = A + UDQ_ITER6-7 = A + UDQ_ITER6-8 = A). PointerType + fingerAsPenEnabled
-        //   결합 routing — Stylus / Eraser 항상 처리, Touch 는 Switch ON 또는 HandwritingInput
-        //   InputMode 시 처리 (Layer 본문 변경 0 — 호출 site modifier 만 변경).
+        // ============================================================================
+        // DOCUNOTE-158 Iteration 9 Stage 2 — 단일 EditorInputLayer always-on mount
+        //   (D_ITER9-2 = ε + UDQ_ITER9-3 = A + UDQ_ITER9-4 = A 정합).
         //
-        //   defensive guard — handwritingViewModel / cursor / editorViewModel 모두 non-null 인
-        //   경우에만 진입 (Iter 6 Stage 4 산출 보존).
+        // ## 책임 — Iter 4~8 산출 흡수 단일 입력 Layer
+        //
+        // 본 영역의 [EditorInputLayer] 는 Iteration 9 Stage 1 신설 산출 (Iter 4 Stage 3 +
+        // Iter 5 Stage 5 + Iter 6 Stage 4 + Iter 7 Stage 4 + Iter 8 Stage 2 의 [InkInputLayer]
+        // 본문 + Iter 5 Stage 3 + Iter 6 Stage 3 + Iter 7 Stage 2 의 [TapToMoveCursorLayer]
+        // 본문 흡수) 의 호출 site 다. 단일 [pointerInput] modifier + 단일 [awaitEachGesture]
+        // body 안에서 [firstDown.type] + [inputMode] 의 inner when 분기로 routing 결정 →
+        // sub-area A2-1 Z-order 충돌 (동일 PointerType.Touch + fingerAsPenEnabled=true 입력에
+        // 대해 두 Layer 가 동시 dispatch 받던 Iter 8 trade-off) 가 제거된다.
+        //
+        // ## 기존 두 Layer 호출 site 폐기 (Stage 2 영역)
+        //
+        // Iteration 6 Stage 4 산출의 [InkInputLayer] always-on 호출 site (`if (... != null)
+        // { InkInputLayer(...) }`) + Iteration 5 Stage 3 산출의 outer `when (inputMode)` 분기
+        // 안 [TapToMoveCursorLayer] 호출 site 는 본 Stage 2 영역에서 폐기되었다 (UDQ_ITER9-3 = A
+        // — 두 Layer 자체의 폐기는 Stage 3 영역으로 분리). 두 Layer 의 책임은 모두 본
+        // [EditorInputLayer] 단일 mount 가 흡수한다.
+        //
+        // ## when (inputMode) 분기 폐기 (UDQ_ITER9-4 = A)
+        //
+        // Iteration 4 Stage 2 산출의 outer `when (inputMode)` 분기 path (TextInput /
+        // HandwritingInput / ShapeDrawing 별 outer pointerInput Layer instantiation) 는 본
+        // Stage 2 영역에서 폐기되었다. [EditorInputLayer] 안 awaitEachGesture body 의
+        // when (firstDown.type) + when (inputMode) inner 분기가 routing 결정 SSoT 이며, caller
+        // 인 [EditorCanvas] 는 [inputMode] 인자 cascading 만 수행한다 (Stage 1 Composable KDoc
+        // §UDQ_ITER9-4 정합). 본 outer 영역은 항상 단일 [EditorInputLayer] mount.
+        //
+        // ## inner Box 안 시각 Layer 분기 보존 (Iter 6 Stage 6 산출)
+        //
+        // 본 outer 영역의 `when (inputMode)` 분기는 폐기되었으나, inner Box (graphicsLayer
+        // transform 영역 안) 의 `when (inputMode)` 분기 — TextInput → [CursorLayer] /
+        // HandwritingInput → [InkPreviewLayer] — 는 시각 Layer placement 책임 이며 본 Stage 2
+        // 영역의 변경 대상이 아니다. Iteration 6 Stage 6 산출 (D_ITER6-5 = A) 그대로 보존.
+        //
+        // ## defensive guard 보존 (Iter 6 Stage 4 산출)
+        //
+        // [EditorInputLayer] 의 시그니처는 [HandwritingViewModel] / [Cursor] / [EditorViewModel]
+        // 을 non-null 로 요구한다 (Stage 1 Composable 시그니처 정합). caller 인 [EditorCanvas]
+        // 는 세 인자가 모두 non-null 인 경우에만 [EditorInputLayer] 진입 — Preview / 테스트
+        // 호출자가 인자 생략 시 본 Layer 진입 0 (Iter 6 Stage 4 산출 보존).
+        //
+        // ## layerWidthHeightModifier 정합 (Iter 5 Stage 6 Hotfix + Iter 6 Stage 5 산출)
+        //
+        // 본 Stage 2 영역에서 [EditorInputLayer] 의 `modifier` 인자에 `layerWidthHeightModifier`
+        // (cumulativeContentWidthPx / cumulativeContentHeightPx 의 width / height) 가 전달
+        // 된다 → page 영역만 입력 받음 (toolbar 영역 외 pointer event consume 0). Iter 5 / Iter
+        // 6 의 두 호출 site (InkInputLayer + TapToMoveCursorLayer) 가 동일 modifier 를 적용
+        // 하던 정합이 단일 호출 site 로 통일된다 (DRY 정합).
+        // ============================================================================
         if (handwritingViewModel != null && cursor != null && editorViewModel != null) {
-            InkInputLayer(
+            EditorInputLayer(
                 document = document,
                 cursor = cursor,
+                inputMode = inputMode,
+                fingerAsPenEnabled = fingerAsPenEnabled,
+                penConfig = penConfig,
                 handwritingViewModel = handwritingViewModel,
                 editorViewModel = editorViewModel,
                 viewportManager = viewportManager,
                 dpi = dpi,
-                fingerAsPenEnabled = fingerAsPenEnabled,
-                // DOCUNOTE-158 Iteration 7 Stage 4 — penConfig 인자 결선 (D_ITER7-3 = A +
-                //   UDQ_ITER7-5 = A 정합). EditorScreen 의 rememberSaveable state 가 본 인자
-                //   path 를 통해 InkInputLayer 의 startLiveStroke / endLiveStroke 의 PenConfig
-                //   에 cascading — Iteration 4 Stage 3 의 default 고정 path 폐기.
-                penConfig = penConfig,
+                onTapDispatched = onTapDispatched,
                 modifier = layerWidthHeightModifier
             )
-        }
-
-        // InputMode 별 outer pointerInput Layer 분기 (Iter 5 Stage 3 + Iter 6 Stage 3 산출 보존).
-        //   TapToMoveCursorLayer 는 outer Box 직접 자식 → unzoomed input space 보존 → 좌표
-        //   변환 path 본문 변경 0 (R6 정합).
-        when (inputMode) {
-            is InputMode.TextInput -> {
-                // TapToMoveCursorLayer (UDQ_ITER5-2 = A — Iteration 5 Stage 3 산출 보존 +
-                //   Iteration 6 Stage 3 onTapDispatched cascading 보존).
-                //   1-finger tap → ViewportManager.contentPixelToPageLocalEMU →
-                //   EditorCommand.MoveCursor(CursorTarget.Coordinate) dispatch + onTapDispatched
-                //   closure invoke (호출자 EditorScreen 가 IME focus + reset 수행).
-                //
-                //   defensive guard — editorViewModel / cursor / layoutEngine 모두 non-null 인
-                //   경우에만 진입 (Iteration 5 Stage 3 산출 보존).
-                if (editorViewModel != null && cursor != null && layoutEngine != null) {
-                    TapToMoveCursorLayer(
-                        document = document,
-                        editorViewModel = editorViewModel,
-                        viewportManager = viewportManager,
-                        dpi = dpi,
-                        onTapDispatched = onTapDispatched,
-                        modifier = layerWidthHeightModifier
-                    )
-                }
-                // 본 mode 의 character key 입력은 EditorScreen 의 onPreviewKeyEvent 에서 처리됨
-                // (Iteration 4 Stage 4 산출 — ASCII printable). 한글 IME composing / commit 은
-                // Iteration 6 Stage 1/2 산출 (invisible BasicTextField + ImeTextDiff).
-            }
-            is InputMode.HandwritingInput -> {
-                // Iteration 6 Stage 4 — InkInputLayer 가 always-on 으로 이동되었으므로 본 branch
-                //   안 outer pointerInput Layer 결선 0. InkPreviewLayer 는 inner Box 안 (시각
-                //   Layer 묶음) 으로 이동 (Iteration 6 Stage 6 — D_ITER6-5 = A).
-            }
-            is InputMode.ShapeDrawing -> {
-                // Iteration 6 영역 외 — ShapeInputLayer 결선 자리 (Iteration 7+).
-            }
         }
     }
 }
