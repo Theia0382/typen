@@ -686,6 +686,22 @@ fun EditorCanvas(
             //   (F5 fix). pointerInput Layer (TapToMoveCursorLayer / InkInputLayer) 는 inner
             //   Box 외부 (outer Box 직접 자식) 에 placement → unzoomed input space 보존
             //   (R1 + R6 정합).
+            //
+            // DOCUNOTE-158 Iteration 11 Stage 1 — InkPreviewLayer always-on mount (RC-F2A fix —
+            //   D_ITER11-1 = A + UDQ_ITER11-1 = B 권장 정합).
+            //   기존 (Iter 6 Stage 6 ~ Iter 10 Stage Y) 의 inner `when (inputMode)` 분기 안
+            //   `is InputMode.HandwritingInput ->` 영역의 InkPreviewLayer mount 본문은 폐기되었다.
+            //   InputMode = TextInput 영구 시점에 InkPreviewLayer 가 mount 0 이라 stylus 입력
+            //   시점에 startLiveStroke / continueLiveStroke 가 dispatch 되어도 시각 Layer 가
+            //   존재하지 않아 drawLine 표시 불가 (RC-F2A 회귀 — Iter 9 의 EditorInputLayer
+            //   always-on path 와 sibling 결선 부재). 본 Iter 11 Stage 1 영역에서 InkPreviewLayer
+            //   mount 가 inner Box 자식의 inputMode 결합 분기 외 always-on placement 로 이동되어
+            //   (graphicsLayer transform 영역 안 sibling — UDQ_ITER11-1 = B 정합) inputMode 무관
+            //   영구 mount 보장. Iter 5 Stage 5 산출의 `liveStrokePoints.isEmpty()` early return
+            //   (InkPreviewLayer.kt:160) 가 보존되어 사용자 입력 0 시 시각 영향 0 (R_ITER11-1
+            //   정합). zoom + pan 시 inner Box graphicsLayer transform 따라감 (R_ITER11-8 정합 —
+            //   F5 fix 보존). Iter 10 Stage Y 의 InkPreviewLayer 시그니처 변경 0 — caller 만
+            //   placement 변경.
             when (inputMode) {
                 is InputMode.TextInput -> {
                     // CursorLayer (UDQ_ITER5-3 = A — Iteration 5 Stage 3 산출 보존).
@@ -705,31 +721,51 @@ fun EditorCanvas(
                     }
                 }
                 is InputMode.HandwritingInput -> {
-                    // InkPreviewLayer (D_ITER5-3 = A + UDQ_ITER5-6 = A — Iteration 5 Stage 5
-                    //   산출 보존 / Iteration 10 Stage Y — UDQ_STAGE_X-1 정합 — penConfig
-                    //   cascading). HandwritingViewModel.liveStrokePoints StateFlow 를 collect →
-                    //   PenType 분기 시각화 (PEN/PRESSURE_PEN/HIGHLIGHTER → drawLine, ERASER →
-                    //   drawCircle cursor — Iter 10 Stage X 산출). 본 Stage 6 영역에서 inner Box
-                    //   자식으로 이동 → graphicsLayer transform 영역 안 → zoom 시 preview stroke
-                    //   도 page 따라감. defensive guard — handwritingViewModel / cursor 모두
-                    //   non-null 인 경우에만 진입. penConfig 는 EditorCanvas 의 파라미터 (Iter 7
-                    //   Stage 4 rememberSaveable hoist chain 산출 — D_ITER7-3 = A) 를 그대로
-                    //   cascading → Iteration 10 Stage X 산출 InkPreviewLayer 시그니처 정합 +
-                    //   본 Stage Y 의 default 제거 (caller 명시 강제) 와 sibling.
-                    if (handwritingViewModel != null && cursor != null) {
-                        InkPreviewLayer(
-                            handwritingViewModel = handwritingViewModel,
-                            pageViewports = viewportPages,
-                            targetPageId = cursor.pageId,
-                            dpi = dpi,
-                            penConfig = penConfig,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+                    // DOCUNOTE-158 Iteration 11 Stage 1 — InkPreviewLayer mount 본문 폐기
+                    //   (D_ITER11-1 = A 정합). HandwritingInput 분기 안 시각 Layer 영역은
+                    //   비어있으나, 본 분기 path 는 inputMode SSoT 기준의 시각 Layer placement
+                    //   확장점 (예: HandwritingInput 전용 helper overlay) 보존을 위해 유지된다.
+                    //   InkPreviewLayer 의 always-on mount 는 본 inner `when (inputMode)` 블록
+                    //   직후에 inner Box sibling 으로 placement (UDQ_ITER11-1 = B 정합).
+                    //   caret 비표시 — TextInput branch 의 CursorLayer 진입 차단으로 자연 정합.
                 }
                 is InputMode.ShapeDrawing -> {
                     // Iteration 6 영역 외 — ShapeRenderingLayer 결선 자리 (Iteration 7+).
                 }
+            }
+
+            // DOCUNOTE-158 Iteration 11 Stage 1 — InkPreviewLayer always-on placement
+            //   (D_ITER11-1 = A + UDQ_ITER11-1 = B + UDQ_ITER11-5 = A 정합).
+            //
+            //   InputMode 결합 분기 외 inner Box 자식 sibling 으로 placement (Iter 9 Stage 2 의
+            //   EditorInputLayer always-on path — outer Box 자식 — 와 정합 sibling). 본 영역은
+            //   inner Box graphicsLayer transform 영역 안 (Iter 6 Stage 6 산출 묶음 보존) →
+            //   zoom + pan 시 preview stroke 도 page 따라감 (R_ITER11-8 정합 — F5 fix 보존).
+            //
+            //   책임 — "live stroke preview 시각화" (SRP). InputMode (UI 모드) 와 분리 —
+            //   stylus 입력 = "항상 손글씨" 의미 정합 (사용자 의도 — Iteration 11 Investigation
+            //   §2.2 RC-F2A 영역). HandwritingViewModel.liveStrokePoints StateFlow 를 collect →
+            //   PenType 분기 시각화 (PEN / PRESSURE_PEN / HIGHLIGHTER → drawLine, ERASER →
+            //   drawCircle cursor — Iter 10 Stage X 산출 본문 보존, UDQ_ITER11-5 = A 정합).
+            //
+            //   시각 무영향 보장 — Iter 5 Stage 5 산출의 `liveStrokePoints.isEmpty()` early return
+            //   (InkPreviewLayer.kt:160) 보존 → 사용자 입력 0 시 drawLine / drawCircle 호출 0 →
+            //   InputMode = TextInput 영구 시점에도 시각 영향 0 (R_ITER11-1 정합).
+            //
+            //   defensive guard — handwritingViewModel / cursor 모두 non-null 인 경우에만 진입
+            //   (Iter 10 Stage Y 산출 보존). penConfig cascading 도 Iter 7 Stage 4 hoist chain
+            //   path (D_ITER7-3 = A) 보존.
+            //
+            //   Iter 10 Stage Y 의 InkPreviewLayer 시그니처 변경 0 — caller 만 placement 이동.
+            if (handwritingViewModel != null && cursor != null) {
+                InkPreviewLayer(
+                    handwritingViewModel = handwritingViewModel,
+                    pageViewports = viewportPages,
+                    targetPageId = cursor.pageId,
+                    dpi = dpi,
+                    penConfig = penConfig,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
         }
 
