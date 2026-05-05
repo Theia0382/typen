@@ -704,14 +704,24 @@ fun EditorCanvas(
         // path (Iter 4 Stage 1 ~ Iter 8 Stage 1 산출) 는 inner Box 외부 영역에서도 pointer event 를
         // 흡수 (1-finger Touch drag panning + 2-finger pinch zoom + pan).
         //
-        // ## R6 정합 — 좌표 변환 본문 변경 0
+        // ## R6 정합 — 좌표 변환 의미 (Iteration 14 Stage 3 갱신 — H_GESTURE_1 PASS 정합)
         //
-        // outer pointerInput Layer (TapToMoveCursorLayer + InkInputLayer) 의 좌표는 graphicsLayer
-        // 외부 = unzoomed input space 보존 → [ViewportManager.contentPixelToPageLocalEMU] 의
-        // 기존 호출 path (transformState 인자 없는 시그니처, Iter 4 Stage 3 산출 보존) 가 자연
-        // 정합. 본 Stage 6 영역에서는 좌표 변환 본문 변경 0 — inverse transform 의 transformState
-        // 인자 결선은 후속 Stage 위임 (UDQ_ITER6-11 = A — Iter 4 Stage 3 + Iter 5 Stage 3 / Stage 5
-        // 산출 보존 검증만).
+        // outer pointerInput Layer ([EditorInputLayer]) 의 좌표는 graphicsLayer 외부 → screen
+        // space (zoomed) 다 (Iteration 5 Stage 1 + Iteration 6 Stage 6 산출 — graphicsLayer 가
+        // inner Box 에 적용된 이후의 의미 정정). Iter 6 Stage 6 / Iter 13 Stage 3 산출 시점의
+        // 호출 path 는 [ViewportManager.contentPixelToPageLocalEMU] 에 transformState 인자 없는
+        // 시그니처를 사용했으나, 이는 default [TransformState.IDENTITY] 적용 → zoom 활성 시점에
+        // inverse transform 미적용 → cursor placement / 손글씨 / ShapeDrawing 좌표 mismatch 의
+        // 결함 path (H_GESTURE_1 — Iteration 14 Investigation 식별) 였다.
+        //
+        // Iteration 14 Stage 3 영역에서 본 R6 의미가 "outer Box 좌표 = screen space (zoomed) —
+        // inverse transform 은 [ViewportManager.contentPixelToPageLocalEMU] 안에서 transformState
+        // 인자 cascading 으로 적용" 으로 갱신되었다. 본 EditorCanvas 호출 site (하단 [EditorInputLayer])
+        // 가 [transformState] state (Iter 5 Stage 1 + Iter 8 Stage 1 산출) 를 인자 cascading 하고,
+        // [EditorInputLayer] 의 4 helper ([runTapPath] / [runStrokePath] / [runEraserPath] /
+        // [runShapePath]) + [dispatchTapAtContentPixel] 시그니처에 transformState 인자가 추가되어
+        // 6 호출 site 의 [ViewportManager.contentPixelToPageLocalEMU] 호출이 inverse transform
+        // 을 매 호출마다 정확히 적용 — H_GESTURE_1 PASS 정합 회복.
         // ============================================================================
         Box(
             modifier = Modifier
@@ -1030,6 +1040,17 @@ fun EditorCanvas(
                 handwritingViewModel = handwritingViewModel,
                 editorViewModel = editorViewModel,
                 viewportManager = viewportManager,
+                // DOCUNOTE-158 Iteration 14 Stage 3 — D_ITER14-2 = A + UDQ_ITER14-4 = A 정합
+                //   (H_GESTURE_1 PASS 정합 회복).
+                //   본 EditorCanvas 의 [transformState] state (line 443 — `var transformState by
+                //   remember { mutableStateOf(TransformState.IDENTITY) }`, Iter 5 Stage 1 + Iter
+                //   8 Stage 1 산출) 를 [EditorInputLayer] 시그니처 cascading. 4 helper
+                //   ([runTapPath] / [runStrokePath] / [runEraserPath] / [runShapePath]) +
+                //   [dispatchTapAtContentPixel] 의 6 호출 site [ViewportManager.contentPixelToPageLocalEMU]
+                //   에서 inverse transform (`screenToContent`) 적용 — outer Box pointerInput 좌표
+                //   가 graphicsLayer 외부 = screen space (zoomed) 인 상태에서 정확한 page-local
+                //   EMU 환산 보장.
+                transformState = transformState,
                 dpi = dpi,
                 onTapDispatched = onTapDispatched,
                 // DOCUNOTE-158 Iteration 13 Stage 3 — RC-SHAPE-4 + UDQ_ITER13-4 = A 정합.

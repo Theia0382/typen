@@ -27,6 +27,7 @@ import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.PageLocalHit
 import com.starpiece.docunote.presentation.rendering.ViewportManager
@@ -196,12 +197,27 @@ private const val TAG = "EditorInputLayer"
  * # placement 정합 (R5 — Iter 6 Stage 6 + Iter 8 Stage 1 산출 정합 보존)
  *
  * 본 Composable 은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 outer
- * Box 직접 자식으로 placement 된다 — graphicsLayer 외부 → pointer event 좌표가 unzoomed content
- * space pixel 보존 (R1 정합 — Iter 5 Stage 3 산출). [ViewportManager.contentPixelToPageLocalEMU]
- * 의 기존 호출 path (transformState 인자 없는 시그니처, Iter 4 Stage 3 산출 보존) 가 자연 정합.
+ * Box 직접 자식으로 placement 된다 — graphicsLayer 외부 → pointer event 좌표가 screen space
+ * (zoomed) 다 (Iter 5 Stage 1 + Iter 6 Stage 6 산출 — graphicsLayer 가 inner Box 에 적용).
  * 본 Layer 의 size 는 [Modifier.fillMaxSize] (caller 가 cumulativeContentWidthPx /
  * cumulativeContentHeightPx 의 layerWidthHeightModifier 적용) 로 cumulative content 영역 전체
  * 흡수.
+ *
+ * # Iteration 14 Stage 3 — transformState 인자 cascading (D_ITER14-2 = A + UDQ_ITER14-4 = A 정합)
+ *
+ * Iter 9 Stage 1 ~ Iter 13 Stage 3 산출 시점의 [ViewportManager.contentPixelToPageLocalEMU]
+ * 호출은 transformState 인자 없는 시그니처를 사용했다 (Iter 4 Stage 3 산출 보존). 그러나
+ * Iter 5 Stage 1 + Iter 6 Stage 6 의 graphicsLayer 결선 이후 outer pointerInput Layer 의 좌표
+ * 가 screen space (zoomed) 가 되었으므로, transformState 인자 부재 → default
+ * [TransformState.IDENTITY] 적용 → zoom 활성 시점에 inverse transform 미적용 → cursor placement /
+ * 손글씨 / ShapeDrawing 좌표 mismatch 의 결함 path (H_GESTURE_1 — Iter 14 Investigation 식별)
+ * 가 존재했다.
+ *
+ * 본 Stage 3 영역에서 [EditorInputLayer] 시그니처에 [transformState] 인자가 추가되고, 4 helper
+ * ([runTapPath] / [runStrokePath] / [runEraserPath] / [runShapePath]) + [dispatchTapAtContentPixel]
+ * 시그니처에도 동일 cascading 된다 (UDQ_ITER14-4 = A — 각 helper 시그니처 추가, KISS + DRY 정합).
+ * 6 호출 site 의 [ViewportManager.contentPixelToPageLocalEMU] 호출이 transformState 인자를 명시
+ * 결선하여 inverse transform 이 매 호출마다 정확히 적용된다 — H_GESTURE_1 PASS 정합 회복.
  *
  * # 도메인 명명 — `EditorInputLayer` (UDQ_ITER9-2 = A 정합)
  *
@@ -232,6 +248,11 @@ private const val TAG = "EditorInputLayer"
  *   dispatch 진입점.
  * @param viewportManager [ViewportManager] 인스턴스 (UDQ_ITER4-3 = A 정합 — content-pixel →
  *   page-local EMU 변환의 SSoT 단일 위치).
+ * @param transformState 현재 [TransformState] (DOCUNOTE-158 Iteration 14 Stage 3 — D_ITER14-2 = A
+ *   + UDQ_ITER14-4 = A 정합). [ViewportManager.contentPixelToPageLocalEMU] 의 inverse transform
+ *   인자로 cascading — outer Box pointerInput Layer 의 screen space (zoomed) 좌표 → content
+ *   space (unzoomed) 환산 SSoT. caller (EditorCanvas) 의 transformState state (Iter 5 Stage 1 +
+ *   Iter 8 Stage 1 산출 — `var transformState by remember`) 가 본 인자에 매 frame 결선된다.
  * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `LocalDensity.current.density
  *   * 160f`).
  * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback (Iter 5
@@ -266,6 +287,7 @@ fun EditorInputLayer(
     handwritingViewModel: HandwritingViewModel,
     editorViewModel: EditorViewModel,
     viewportManager: ViewportManager,
+    transformState: TransformState,
     dpi: Float,
     onTapDispatched: () -> Unit = {},
     shapeViewModel: ShapeViewModel? = null,
@@ -320,6 +342,7 @@ fun EditorInputLayer(
                             cursor = cursor,
                             shapeViewModel = shapeViewModel,
                             viewportManager = viewportManager,
+                            transformState = transformState,
                             dpi = dpi
                         )
                         return@awaitEachGesture
@@ -347,6 +370,7 @@ fun EditorInputLayer(
                                 penConfig = penConfig,
                                 handwritingViewModel = handwritingViewModel,
                                 viewportManager = viewportManager,
+                                transformState = transformState,
                                 dpi = dpi
                             )
                         }
@@ -362,6 +386,7 @@ fun EditorInputLayer(
                                     penConfig = penConfig,
                                     handwritingViewModel = handwritingViewModel,
                                     viewportManager = viewportManager,
+                                    transformState = transformState,
                                     dpi = dpi
                                 )
                             } else if (inputMode is InputMode.TextInput) {
@@ -376,6 +401,7 @@ fun EditorInputLayer(
                                     document = document,
                                     editorViewModel = editorViewModel,
                                     viewportManager = viewportManager,
+                                    transformState = transformState,
                                     dpi = dpi,
                                     onTapDispatched = onTapDispatched
                                 )
@@ -479,6 +505,9 @@ fun EditorInputLayer(
  *   감지 후 ERASER path 분기).
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스.
  * @param viewportManager [ViewportManager] 인스턴스.
+ * @param transformState 현재 [TransformState] (DOCUNOTE-158 Iteration 14 Stage 3 — D_ITER14-2 = A
+ *   + UDQ_ITER14-4 = A 정합). [ViewportManager.contentPixelToPageLocalEMU] 의 inverse transform
+ *   인자로 본 helper 안 firstHit + drag loop 의 두 호출 site 에 cascading.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
  */
 private suspend fun AwaitPointerEventScope.runStrokePath(
@@ -488,6 +517,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     penConfig: PenConfig,
     handwritingViewModel: HandwritingViewModel,
     viewportManager: ViewportManager,
+    transformState: TransformState,
     dpi: Float
 ) {
     // 첫 down 시점에 이미 multi-touch 라면 (e.g., 2 finger 동시 down) 즉시 gesture 종료 —
@@ -498,11 +528,15 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     }
 
     // first hit — content-pixel → page-local EMU 변환.
+    //   DOCUNOTE-158 Iteration 14 Stage 3 — transformState 인자 cascading (D_ITER14-2 = A 정합).
+    //   outer Box pointerInput 좌표 = screen space (zoomed) → ViewportManager.contentPixelToPageLocalEMU
+    //   의 본문 첫 step 에서 transformState.screenToContent inverse 적용.
     val firstHit: PageLocalHit = viewportManager.contentPixelToPageLocalEMU(
         document = document,
         contentX = firstDown.position.x,
         contentY = firstDown.position.y,
-        dpi = dpi
+        dpi = dpi,
+        transformState = transformState
     ) ?: run {
         // 어느 page 에도 hit 안 함 (cumulative content 영역 밖) — gesture 종료.
         if (BuildConfig.DEBUG) {
@@ -533,6 +567,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
             penConfig = penConfig,
             handwritingViewModel = handwritingViewModel,
             viewportManager = viewportManager,
+            transformState = transformState,
             dpi = dpi
         )
         return
@@ -604,11 +639,14 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
             return
         } else {
             // drag — continueLiveStroke (page-local EMU 변환).
+            //   DOCUNOTE-158 Iteration 14 Stage 3 — transformState 인자 cascading (D_ITER14-2 = A
+            //   정합). drag move 좌표 = screen space (zoomed) → 본문 inverse transform 적용.
             val hit = viewportManager.contentPixelToPageLocalEMU(
                 document = document,
                 contentX = change.position.x,
                 contentY = change.position.y,
-                dpi = dpi
+                dpi = dpi,
+                transformState = transformState
             )
             if (hit != null) {
                 handwritingViewModel.continueLiveStroke(
@@ -668,6 +706,10 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스 — eraseStrokeElementsAt /
  *   cancelLiveStroke dispatch 진입점.
  * @param viewportManager [ViewportManager] 인스턴스.
+ * @param transformState 현재 [TransformState] (DOCUNOTE-158 Iteration 14 Stage 3 — D_ITER14-2 = A
+ *   + UDQ_ITER14-4 = A 정합). [ViewportManager.contentPixelToPageLocalEMU] 의 inverse transform
+ *   인자로 본 helper 안 drag loop 의 호출 site 에 cascading. firstHit 산출 시점은 caller
+ *   ([runStrokePath]) 가 자체 cascading 적용.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
  *
  * @see HandwritingViewModel.eraseStrokeElementsAt
@@ -682,6 +724,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
     penConfig: PenConfig,
     handwritingViewModel: HandwritingViewModel,
     viewportManager: ViewportManager,
+    transformState: TransformState,
     dpi: Float
 ) {
     // 1. targetPageId 결정 — resolveTargetPageId 위임 (D_ITER4-6 = B + UDQ_ITER4-6 = A 정합).
@@ -751,11 +794,14 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
             return
         } else {
             // drag — per-frame eraseStrokeElementsAt (Pre-144 per-frame hit-test 정합).
+            //   DOCUNOTE-158 Iteration 14 Stage 3 — transformState 인자 cascading (D_ITER14-2 = A
+            //   정합). drag move 좌표 = screen space (zoomed) → 본문 inverse transform 적용.
             val hit = viewportManager.contentPixelToPageLocalEMU(
                 document = document,
                 contentX = change.position.x,
                 contentY = change.position.y,
-                dpi = dpi
+                dpi = dpi,
+                transformState = transformState
             )
             if (hit != null) {
                 handwritingViewModel.eraseStrokeElementsAt(
@@ -800,6 +846,9 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
  * @param document 현재 [Document].
  * @param editorViewModel [EditorViewModel] 인스턴스.
  * @param viewportManager [ViewportManager] 인스턴스.
+ * @param transformState 현재 [TransformState] (DOCUNOTE-158 Iteration 14 Stage 3 — D_ITER14-2 = A
+ *   + UDQ_ITER14-4 = A 정합). [dispatchTapAtContentPixel] 호출 site 로 cascading — tap 의
+ *   content pixel 좌표 (screen space, zoomed) → page-local EMU 환산 시 inverse transform 적용.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
  * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback.
  */
@@ -809,6 +858,7 @@ private suspend fun AwaitPointerEventScope.runTapPath(
     document: Document,
     editorViewModel: EditorViewModel,
     viewportManager: ViewportManager,
+    transformState: TransformState,
     dpi: Float,
     onTapDispatched: () -> Unit
 ) {
@@ -843,6 +893,7 @@ private suspend fun AwaitPointerEventScope.runTapPath(
                     document = document,
                     editorViewModel = editorViewModel,
                     viewportManager = viewportManager,
+                    transformState = transformState,
                     dpi = dpi,
                     contentX = change.position.x,
                     contentY = change.position.y,
@@ -864,15 +915,24 @@ private suspend fun AwaitPointerEventScope.runTapPath(
  * @param document 현재 [Document].
  * @param editorViewModel [EditorViewModel] 인스턴스.
  * @param viewportManager [ViewportManager] 인스턴스.
+ * @param transformState 현재 [TransformState] (DOCUNOTE-158 Iteration 14 Stage 3 — D_ITER14-2 = A
+ *   + UDQ_ITER14-4 = A 정합). [ViewportManager.contentPixelToPageLocalEMU] 의 inverse transform
+ *   인자로 cascading — tap 의 [contentX] / [contentY] (screen space, zoomed) → content space
+ *   (unzoomed) 환산.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
- * @param contentX tap 의 content space x (px, unzoomed input space — R1 정합).
- * @param contentY tap 의 content space y (px, unzoomed input space — R1 정합).
+ * @param contentX tap 의 content space x (px). Iter 14 Stage 3 이후 outer Box (graphicsLayer
+ *   외부) 의 screen space (zoomed) 좌표 — 본 함수가 [viewportManager.contentPixelToPageLocalEMU]
+ *   에 [transformState] 인자 cascading 으로 inverse transform 위임.
+ * @param contentY tap 의 content space y (px). Iter 14 Stage 3 이후 outer Box (graphicsLayer
+ *   외부) 의 screen space (zoomed) 좌표 — 본 함수가 [viewportManager.contentPixelToPageLocalEMU]
+ *   에 [transformState] 인자 cascading 으로 inverse transform 위임.
  * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback.
  */
 private fun dispatchTapAtContentPixel(
     document: Document,
     editorViewModel: EditorViewModel,
     viewportManager: ViewportManager,
+    transformState: TransformState,
     dpi: Float,
     contentX: Float,
     contentY: Float,
@@ -882,7 +942,8 @@ private fun dispatchTapAtContentPixel(
         document = document,
         contentX = contentX,
         contentY = contentY,
-        dpi = dpi
+        dpi = dpi,
+        transformState = transformState
     )
 
     // UDQ_ITER5-13 = A 정합 — 빈 영역 tap (hit == null) 은 dispatch 0.
@@ -1015,6 +1076,9 @@ private fun resolveTargetPageId(
  * @param shapeViewModel [ShapeViewModel] 인스턴스 — startDrawing / updateDrawing / commitShape /
  *   cancelDrawing dispatch 진입점.
  * @param viewportManager [ViewportManager] 인스턴스.
+ * @param transformState 현재 [TransformState] (DOCUNOTE-158 Iteration 14 Stage 3 — D_ITER14-2 = A
+ *   + UDQ_ITER14-4 = A 정합). [ViewportManager.contentPixelToPageLocalEMU] 의 inverse transform
+ *   인자로 본 helper 안 firstHit + drag loop 의 두 호출 site 에 cascading.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
  *
  * @see ShapeViewModel.startDrawing
@@ -1029,6 +1093,7 @@ private suspend fun AwaitPointerEventScope.runShapePath(
     cursor: Cursor,
     shapeViewModel: ShapeViewModel,
     viewportManager: ViewportManager,
+    transformState: TransformState,
     dpi: Float
 ) {
     // 첫 down 시점에 이미 multi-touch 라면 (e.g., 2 finger 동시 down) 즉시 gesture 종료 —
@@ -1040,11 +1105,15 @@ private suspend fun AwaitPointerEventScope.runShapePath(
     }
 
     // 1. first hit — content-pixel → page-local EMU 변환.
+    //   DOCUNOTE-158 Iteration 14 Stage 3 — transformState 인자 cascading (D_ITER14-2 = A 정합).
+    //   outer Box pointerInput 좌표 = screen space (zoomed) → ViewportManager.contentPixelToPageLocalEMU
+    //   의 본문 첫 step 에서 transformState.screenToContent inverse 적용.
     val firstHit: PageLocalHit = viewportManager.contentPixelToPageLocalEMU(
         document = document,
         contentX = firstDown.position.x,
         contentY = firstDown.position.y,
-        dpi = dpi
+        dpi = dpi,
+        transformState = transformState
     ) ?: run {
         // 어느 page 에도 hit 안 함 (cumulative content 영역 밖) — gesture 종료.
         if (BuildConfig.DEBUG) {
@@ -1119,11 +1188,14 @@ private suspend fun AwaitPointerEventScope.runShapePath(
         } else {
             // drag — updateDrawing (page-local PointEMU 변환 → ShapeViewModel.liveShapeState 갱신
             //   → ShapeLayer 의 collectAsState 자연 시각화 — UDQ_ITER13-5 = B SSoT 정합).
+            //   DOCUNOTE-158 Iteration 14 Stage 3 — transformState 인자 cascading (D_ITER14-2 = A
+            //   정합). drag move 좌표 = screen space (zoomed) → 본문 inverse transform 적용.
             val hit = viewportManager.contentPixelToPageLocalEMU(
                 document = document,
                 contentX = change.position.x,
                 contentY = change.position.y,
-                dpi = dpi
+                dpi = dpi,
+                transformState = transformState
             )
             if (hit != null) {
                 shapeViewModel.updateDrawing(hit.point)
