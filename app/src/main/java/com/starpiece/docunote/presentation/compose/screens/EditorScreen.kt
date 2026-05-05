@@ -1,6 +1,8 @@
 package com.starpiece.docunote.presentation.compose.editor
 
 import android.util.Log
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -34,16 +36,20 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
+import com.starpiece.docunote.application.viewmodel.ImageViewModel
+import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.PermanentPage
@@ -161,6 +167,39 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
 /**
  * 메인 에디터 화면 컴포넌트.
  *
+ * # DOCUNOTE-158 Iteration 13 Stage 1 변경 (D_ITER13-1 = A + D_ITER13-2 = A + D_ITER13-3 = α +
+ * UDQ_ITER13-1 = A + UDQ_ITER13-2 = A + UDQ_ITER13-7 = A — Pre-144 정합 회복)
+ *
+ * - **D_ITER13-1 = A — Shape Pre-144 정합 회복 (5 RC 중 RC-SHAPE-1/2)**:
+ *   [ShapeViewModel] 인스턴스를 [koinViewModel] + [parametersOf] 로 hoist (UDQ_ITER13-1 = A +
+ *   UDQ_ITER13-2 = A 정합 — 별도 ViewModel + EditorScreen 직접 hoist). DOCUNOTE-158 Iteration 4
+ *   Stage 3 의 [HandwritingViewModel] sibling 패턴 정합. 기존 (Iteration 3 Stage 2 산출)
+ *   `onShapeTypeChanged` / `onShapeStyleChanged` 의 stub Log lambda 가 Pre-144 본문 정합으로
+ *   `shapeViewModel.setShapeType` + `inputMode = InputMode.ShapeDrawing` 전환 / `shapeViewModel.setStyle`
+ *   직접 dispatch 결선.
+ *
+ * - **D_ITER13-2 = A — Image Pre-144 정합 회복 (5 RC 중 RC-IMAGE-1/2/3)**:
+ *   [ImageViewModel] 인스턴스를 [koinViewModel] + [parametersOf] 로 hoist (dpi 인자 — EditorCanvas
+ *   본문 산출 SSoT 정합 — `LocalDensity.current.density * 160f`). SAF launcher
+ *   ([rememberLauncherForActivityResult] + [ActivityResultContracts.GetContent]) 등록 — URI
+ *   결과 시점에 [resolveTargetPageIdForOverlay] 위임 + [ImageViewModel.insertImage] dispatch
+ *   결선. 기존 (Iteration 3 Stage 2 산출) `onImageInsertRequested` 의 stub Log lambda 가
+ *   Pre-144 본문 정합으로 [imagePickerLauncher] 의 `launch` 호출 (image MIME filter wildcard)
+ *   직접 결선.
+ *
+ * - **D_ITER13-3 = α — Shape + Image 통합 영역 (공유 영역 활용)**:
+ *   [resolveTargetPageIdForOverlay] helper 가 [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer]
+ *   의 동일 정책 (cursor.pageId 우선 + 첫 PermanentPage fallback — D_ITER4-6 = B + UDQ_ITER4-6 = A
+ *   정합) 을 file-private 으로 흡수. EditorInputLayer 의 동일명 helper 는 private 정합 보존
+ *   (Iteration 1~12 산출 보존 — 별도 helper 파일 신설은 Stage 2+ 영역).
+ *
+ * - **UDQ_ITER13-7 = A — ContentResolver byte path 정합**:
+ *   [ImageViewModel.insertImage] 본문이 [android.content.ContentResolver.openInputStream] +
+ *   [android.graphics.BitmapFactory.Options.inJustDecodeBounds] 로 픽셀 크기를 직접 추출 —
+ *   EditorScreen 의 SAF launcher 는 URI 만 dispatch (ByteArray 변환은 ImageViewModel 안 IO
+ *   thread 영역, ImageViewModel.factory 의 `androidContext().contentResolver` SSoT 정합 —
+ *   ViewModelModule.kt:653).
+ *
  * # DOCUNOTE-158 Iteration 6 Stage 3 변경 (D_ITER6-1 = A' + D_ITER6-11 = B + UDQ_ITER6-4 = A +
  * UDQ_ITER6-6 = A + UDQ_ITER6-12 = A)
  *
@@ -193,7 +232,8 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
  *   ([onFormatChanged] / [onFontSizeChanged] / [onAlignmentChanged] / [onColorSelected]) 와
  *   페이지 설정 1 callback ([onPageSettingsChanged]) 이 [EditorViewModel.dispatch] 로 결선.
  *   손글씨 / 도형 / 이미지 4 callback (onPenConfigChanged / onShapeTypeChanged /
- *   onShapeStyleChanged / onImageInsertRequested) 은 Iteration 4+ 영역으로 TODO 보존.
+ *   onShapeStyleChanged / onImageInsertRequested) 은 Iteration 4+ 영역으로 deferred 보존
+ *   (Iteration 7 Stage 4 — onPenConfigChanged 결선 / Iteration 13 Stage 1 — Shape + Image 결선).
  * - **R4 — lastOutcome Snackbar 결선** (UDQ_ITER3-5 = A): [EditorViewModel.lastOutcome]
  *   StateFlow 구독 + [Scaffold] / [SnackbarHost] / [LaunchedEffect] 분기. Failed outcome 만
  *   Snackbar 표시 (Success / OverlayAdded / BackspaceNoOp / SelectionClamped / NoOp 은 silent).
@@ -302,6 +342,93 @@ fun EditorScreen(
     val handwritingViewModel: HandwritingViewModel = koinViewModel(
         parameters = { parametersOf(editorViewModel) }
     )
+
+    // ============================================================================
+    // DOCUNOTE-158 Iteration 13 Stage 1 — Shape + Image ViewModel hoist (RC-SHAPE-1 +
+    //   RC-IMAGE-1) — Pre-144 정합 회복.
+    //
+    // ## 결정 적용
+    // - **D_ITER13-1 = A + UDQ_ITER13-1 = A + UDQ_ITER13-2 = A** — [ShapeViewModel] 을
+    //   별도 ViewModel 로 EditorScreen 안에서 직접 hoist. Iteration 4 Stage 3 의
+    //   [HandwritingViewModel] sibling 패턴 정합 — `koinViewModel + parametersOf(editorViewModel)`.
+    //   ViewModelModule.kt:619 의 `viewModel { (editorViewModel) -> ShapeViewModel(...) }`
+    //   factory 가 단일 진입점.
+    //
+    // - **D_ITER13-2 = A + UDQ_ITER13-1 = A + UDQ_ITER13-2 = A** — [ImageViewModel] 도
+    //   동일 패턴 — `koinViewModel + parametersOf(editorViewModel, dpi)`. dpi 산출은
+    //   EditorCanvas (`LocalDensity.current.density * 160f`) 와 동일 SSoT 정합 (DPI SSoT
+    //   — UDQ-3 = B + UDQ_ITER3-1 = A 정합 보존). ViewModelModule.kt:653 의
+    //   `viewModel { (editorViewModel, dpi) -> ImageViewModel(...) }` factory 의 dpi 인자.
+    //
+    // ## DI scope 정합
+    // EditorScope (NavBackStackEntry-scoped ViewModelStore) 에서 cascading 되므로 동일
+    // [EditorViewModel] 인스턴스가 dispatch 결선 정합 보장 — Shape: `editorViewModel.dispatch(
+    // EditorCommand.AddOverlay)` / Image: 동일 path. process death / configuration change
+    // 시 Koin scoped ViewModelStore 재사용으로 자동 회복 (HandwritingViewModel sibling 정합).
+    //
+    // ## DPI 산출 (LocalDensity SSoT)
+    // [LocalDensity.current.density] 는 단위 dp 의 px 비율 — `density * 160f` 가 DPI (dots
+    // per inch, 표준 mdpi = 160 dpi 기준) 산출. EditorCanvas 본문 `dpi` 변수와 동일 SSoT
+    // 정합 (Editor 매체는 Compose LocalDensity 기반).
+    // ============================================================================
+    val density = LocalDensity.current
+    val dpi = remember(density) { density.density * 160f }
+
+    val shapeViewModel: ShapeViewModel = koinViewModel(
+        parameters = { parametersOf(editorViewModel) }
+    )
+
+    val imageViewModel: ImageViewModel = koinViewModel(
+        parameters = { parametersOf(editorViewModel, dpi) }
+    )
+
+    // ============================================================================
+    // DOCUNOTE-158 Iteration 13 Stage 1 — SAF Image picker launcher (RC-IMAGE-2 +
+    //   RC-IMAGE-3) — Pre-144 정합 회복.
+    //
+    // ## 결정 적용
+    // - **D_ITER13-2 = A + UDQ_ITER13-7 = A** — [rememberLauncherForActivityResult] +
+    //   [ActivityResultContracts.GetContent] 으로 SAF image picker 등록. URI 결과 시점에
+    //   [resolveTargetPageIdForOverlay] 위임 (cursor.pageId 우선 + 첫 PermanentPage fallback —
+    //   EditorInputLayer 의 동일 정책 정합) + [ImageViewModel.insertImage] dispatch 결선.
+    //
+    // ## ContentResolver byte path (UDQ_ITER13-7 = A)
+    // [ImageViewModel.insertImage] 본문이 [android.content.ContentResolver.openInputStream]
+    // + [android.graphics.BitmapFactory.Options.inJustDecodeBounds] 로 픽셀 크기를 직접
+    // 추출 — EditorScreen 의 SAF launcher 는 URI 만 dispatch. ByteArray 변환은 ImageViewModel
+    // 안 IO thread 영역, ContentResolver SSoT 는 ViewModelModule.kt:658 의
+    // `androidContext().contentResolver` (EditorScreen 의 LocalContext.current 의존 0).
+    //
+    // ## targetPageId fallback 정합
+    // cursor.pageId 가 document.pages 안에 없으면 (이론상 불가) 첫 PermanentPage 로 fallback.
+    // 둘 다 실패 (모두 EphemeralPage 인 비정상 상태) 시 SAF launcher 의 URI 결과는 silent
+    // discard — Log.w 로 가시성 보강.
+    // ============================================================================
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        uri?.let { contentUri ->
+            val targetPageId = resolveTargetPageIdForOverlay(document, cursor)
+            if (targetPageId != null) {
+                imageViewModel.insertImage(contentUri, targetPageId) {
+                    if (BuildConfig.DEBUG) {
+                        Log.d(
+                            "EditorScreen",
+                            "[DOCUNOTE-158 Iter13 Stage1] Image inserted: " +
+                                "uri=$contentUri, targetPageId=${targetPageId.raw}"
+                        )
+                    }
+                }
+            } else {
+                Log.w(
+                    "EditorScreen",
+                    "[DOCUNOTE-158 Iter13 Stage1] Image insert skipped — " +
+                        "no resolvable target PageId (cursor.pageId=${cursor.pageId.raw} " +
+                        "not found in document.pages, no PermanentPage fallback). uri=$contentUri"
+                )
+            }
+        }
+    }
 
     // R5 — formattingState cursor-driven derive (UDQ_ITER3-6 = A + UDQ_ITER3-7 = A)
     val formattingState = remember(document, cursor) {
@@ -723,22 +850,59 @@ fun EditorScreen(
                             )
                         }
                     },
-                    onShapeTypeChanged = {
-                        // Iteration 4+ 영역 — ShapeViewModel 결선
+                    // ====================================================================
+                    // DOCUNOTE-158 Iteration 13 Stage 1 — Shape + Image callback dispatch
+                    //   (RC-SHAPE-2 + RC-IMAGE-3) — Pre-144 정합 회복.
+                    //
+                    // ## 결정 적용
+                    // - **D_ITER13-1 = A — onShapeTypeChanged**: stub Log lambda 폐기 →
+                    //   [ShapeViewModel.setShapeType] dispatch + `inputMode = InputMode.ShapeDrawing`
+                    //   전환 결선. Pre-144 본문은 InsertTab Section 1 의 ShapeType toggle 시 본
+                    //   callback 으로 ShapeViewModel state 갱신 + InputMode 전환 후 [EditorCanvas]
+                    //   의 ShapeDrawing branch 가 활성화 (Stage 2 영역 — Layer placement).
+                    // - **D_ITER13-1 = A — onShapeStyleChanged**: stub Log lambda 폐기 →
+                    //   [ShapeViewModel.setStyle] dispatch 결선. ShapeViewModel 의 method 명은
+                    //   `setStyle` (`setShapeStyle` 이 아닌 — v2 정합).
+                    // - **D_ITER13-2 = A — onImageInsertRequested**: stub Log lambda 폐기 →
+                    //   [imagePickerLauncher.launch]("image/*") 호출 결선. SAF GetContent 가
+                    //   image/* MIME filter 로 시스템 image picker 호출 → URI 결과 → 상단의
+                    //   imagePickerLauncher callback 본문 → [ImageViewModel.insertImage] dispatch.
+                    //
+                    // ## InputMode 전환 (RC-SHAPE-2)
+                    // ShapeType 변경 시 자동으로 [InputMode.ShapeDrawing] 으로 전환 — 사용자가
+                    // InsertTab 에서 도형 선택 후 즉시 도형 그리기 mode 진입 정합 (Pre-144 UX
+                    // 정합). [EditorCanvas] 의 ShapeDrawing branch 는 Stage 2 영역에서 활성화 —
+                    // 본 Stage 1 에서는 inputMode state 갱신만 수행 (Layer placement 는 Stage 2).
+                    // ====================================================================
+                    onShapeTypeChanged = { shapeType ->
+                        shapeViewModel.setShapeType(shapeType)
+                        inputMode = InputMode.ShapeDrawing
                         if (BuildConfig.DEBUG) {
-                            Log.d("EditorScreen", "[DOCUNOTE-158 Iter4+] onShapeTypeChanged")
+                            Log.d(
+                                "EditorScreen",
+                                "[DOCUNOTE-158 Iter13 Stage1] ShapeType changed: $shapeType, " +
+                                    "InputMode → ShapeDrawing"
+                            )
                         }
                     },
-                    onShapeStyleChanged = {
-                        // Iteration 4+ 영역 — ShapeViewModel 결선
+                    onShapeStyleChanged = { shapeStyle ->
+                        shapeViewModel.setStyle(shapeStyle)
                         if (BuildConfig.DEBUG) {
-                            Log.d("EditorScreen", "[DOCUNOTE-158 Iter4+] onShapeStyleChanged")
+                            Log.d(
+                                "EditorScreen",
+                                "[DOCUNOTE-158 Iter13 Stage1] ShapeStyle changed: " +
+                                    "lineColor=${shapeStyle.lineStyle.color}, " +
+                                    "lineWidth=${shapeStyle.lineStyle.width}"
+                            )
                         }
                     },
                     onImageInsertRequested = {
-                        // Iteration 4+ 영역 — SAF launcher / ImageViewModel 결선
+                        imagePickerLauncher.launch("image/*")
                         if (BuildConfig.DEBUG) {
-                            Log.d("EditorScreen", "[DOCUNOTE-158 Iter4+] onImageInsertRequested")
+                            Log.d(
+                                "EditorScreen",
+                                "[DOCUNOTE-158 Iter13 Stage1] Image picker launched (image/*)"
+                            )
                         }
                     },
 
@@ -1002,6 +1166,62 @@ private fun Document.firstPermanentPageSettings(): PageSettings =
  * @return [codePoint] 가 ASCII printable 범위 안이면 true, 아니면 false.
  */
 private fun isAsciiPrintable(codePoint: Int): Boolean = codePoint in 0x20..0x7E
+
+// ====================================================================================
+// helper — Overlay targetPageId 해석 (DOCUNOTE-158 Iteration 13 Stage 1 — D_ITER13-3 = α)
+// ====================================================================================
+
+/**
+ * Image / Shape Overlay 추가 시점의 targetPageId 를 결정한다 (DOCUNOTE-158 Iteration 13
+ * Stage 1 — D_ITER13-3 = α 정합).
+ *
+ * # 결정 정책 (EditorInputLayer 의 동일명 helper 정합 — D_ITER4-6 = B + UDQ_ITER4-6 = A)
+ *
+ * 1. **D_ITER4-6 = B**: [Cursor.pageId] 가 [Document.pages] 안에 존재하면 그대로 사용.
+ * 2. **UDQ_ITER4-6 = A fallback**: cursor.pageId 가 [Document.pages] 안에 존재하지 않는 경우
+ *    첫 [PermanentPage] 를 fallback 으로 사용 — silent failure 가시성 정합으로 [Log.w] 보강.
+ * 3. **fallback 도 실패** (document.pages 가 모두 EphemeralPage 이거나 빈 list — 이론상 도달
+ *    불가) → `null` 반환. 호출자 (SAF launcher callback / Stage 2+ 의 ShapeDrawing path) 가
+ *    별도 [Log.w] + dispatch skip 처리.
+ *
+ * # EditorInputLayer 의 동일 helper 와의 관계
+ *
+ * [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] 안의
+ * `resolveTargetPageId` 와 동일 정책이지만, 해당 helper 는 `private` 가시성으로 EditorInputLayer.kt
+ * 안에 캡슐화되어 있다 (DOCUNOTE-158 Iteration 9 Stage 1 산출 — Iteration 1~12 산출 보존
+ * 정합으로 본 Stage 1 영역에서 가시성 변경 0). 본 EditorScreen file-private helper 는
+ * 동일 정책을 흡수하며, 별도 helper 파일 (예: `OverlayTargetPageResolver.kt`) 으로의 통합은
+ * Stage 2+ 영역 (DRY 통합 영역).
+ *
+ * @param document 현재 [Document].
+ * @param cursor 현재 [Cursor].
+ * @return Overlay 추가 targetPageId. 결정 불가 시 `null`.
+ *
+ * @see com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer
+ */
+private fun resolveTargetPageIdForOverlay(
+    document: Document,
+    cursor: Cursor
+): PageId? {
+    // 1. cursor.pageId 가 document.pages 안에 존재하면 그대로 사용 (D_ITER4-6 = B).
+    val cursorPage = document.pages.firstOrNull { it.id == cursor.pageId }
+    if (cursorPage != null) {
+        return cursorPage.id
+    }
+
+    // 2. UDQ_ITER4-6 = A fallback — 첫 PermanentPage. silent failure 가시성 보강.
+    val firstPermanent = document.pages.firstOrNull { it is PermanentPage }
+    if (firstPermanent != null) {
+        Log.w(
+            "EditorScreen",
+            "[DOCUNOTE-158 Iter13 Stage1] resolveTargetPageIdForOverlay fallback to first " +
+                "PermanentPage (cursor.pageId=${cursor.pageId.raw} not found in document.pages " +
+                "— UDQ_ITER4-6=A fallback). fallbackPageId=${firstPermanent.id.raw}"
+        )
+        return firstPermanent.id
+    }
+    return null
+}
 
 // DOCUNOTE-158 Iteration 2 Stage 1 (UDQ-2 = A 정합):
 //   Iteration 1 의 private `EditorCanvas` placeholder Box 는 폐기되었습니다 — 본 컴포저블의
