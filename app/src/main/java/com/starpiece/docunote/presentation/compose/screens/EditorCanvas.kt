@@ -1032,6 +1032,14 @@ fun EditorCanvas(
                 viewportManager = viewportManager,
                 dpi = dpi,
                 onTapDispatched = onTapDispatched,
+                // DOCUNOTE-158 Iteration 13 Stage 3 — RC-SHAPE-4 + UDQ_ITER13-4 = A 정합.
+                //   EditorScreen 에서 hoist 된 [ShapeViewModel] 인스턴스 (Stage 1 산출) 를 본
+                //   호출 site 로 cascading. EditorInputLayer 본문 안 [InputMode.ShapeDrawing] 분기
+                //   진입 시점에 [runShapePath] 가 본 인자를 활용하여 startDrawing / updateDrawing /
+                //   commitShape dispatch. nullable — Preview / 테스트 호출자가 인자 생략 시 본
+                //   인자 자연 null 전파 → EditorInputLayer 의 ShapeDrawing 분기 진입 0 (defensive
+                //   guard, 다른 ViewModel 인자와 동일 정책).
+                shapeViewModel = shapeViewModel,
                 modifier = layerWidthHeightModifier
             )
         }

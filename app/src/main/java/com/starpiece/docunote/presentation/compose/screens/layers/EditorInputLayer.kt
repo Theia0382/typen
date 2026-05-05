@@ -16,6 +16,7 @@ import androidx.compose.ui.layout.Layout
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
+import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
@@ -46,19 +47,26 @@ private const val TAG = "EditorInputLayer"
  * [awaitEachGesture] body 안에서 [firstDown.type] when 분기로 routing 결정한다 (UDQ_ITER9-1 =
  * A 정합 — sub-area A2-1 Z-order 충돌 회피).
  *
- * ## Product Semantics (Reworked Investigation 정합)
+ * ## Product Semantics (Reworked Investigation 정합 + Iteration 13 Stage 3 ShapeDrawing 분기)
  *
  * | 입력 | InputMode | fingerAsPenEnabled | 처리 path |
  * |------|:---------:|:------------------:|-----------|
- * | [PointerType.Stylus] / [PointerType.Eraser] | 무관 | 무관 | [runStrokePath] (손글씨 입력) |
- * | [PointerType.Touch] | 무관 | true | [runStrokePath] (Finger as Pen fallback) |
+ * | 모든 PointerType (Stylus/Eraser/Touch/Mouse) | ShapeDrawing | 무관 | [runShapePath] (도형 그리기 — Iter 13 Stage 3) |
+ * | [PointerType.Stylus] / [PointerType.Eraser] | TextInput / HandwritingInput | 무관 | [runStrokePath] (손글씨 입력) |
+ * | [PointerType.Touch] | TextInput / HandwritingInput | true | [runStrokePath] (Finger as Pen fallback) |
  * | [PointerType.Touch] | TextInput | false | [runTapPath] (cursor placement) |
- * | [PointerType.Touch] | HandwritingInput / ShapeDrawing | false | skip (consume 0 → outer Box 위임) |
- * | [PointerType.Mouse] / Unknown | 무관 | 무관 | skip (defensive — consume 0) |
+ * | [PointerType.Touch] | HandwritingInput | false | skip (consume 0 → outer Box 위임) |
+ * | [PointerType.Mouse] / Unknown | TextInput / HandwritingInput | 무관 | skip (defensive — consume 0) |
  *
  * skip 동작은 firstDown.consume() 미수행 + `return@awaitEachGesture` 로 구현된다. 부모 (outer
  * Box) 의 [androidx.compose.foundation.gestures.awaitEachGesture] path (Iter 8 Stage 1 산출 —
  * 1-finger Touch panning + multi-touch pinch zoom + pan) 가 자연 dispatch 받는다.
+ *
+ * **Iteration 13 Stage 3 — InputMode.ShapeDrawing 분기 우선 routing**: [InputMode.ShapeDrawing]
+ * 진입 시점은 PointerType 무관하게 [runShapePath] 로 routing 된다. 사용자가 ShapeDrawing 모드
+ * 토글 후 발생하는 모든 pointer 입력은 도형 그리기 path 로 흡수 (Pre-144 UnifiedGestureLayer
+ * 정합 — ShapeDrawing 은 mode-driven path). [shapeViewModel] 인자가 null 인 경우 (Preview /
+ * 테스트 호출자) ShapeDrawing 분기 진입 0 → 기존 firstDown.type when 분기로 fallback.
  *
  * # UDQ_ITER9-1 = A — 통합 Composable 신설 (sub-area A2-1 Z-order 충돌 회피)
  *
@@ -149,6 +157,42 @@ private const val TAG = "EditorInputLayer"
  * 본문은 변경 0 (Iter 10 Stage X 산출 ERASER cursor 시각화 분기 그대로 보존). ERASER path 는
  * liveStrokePoints state 갱신 0 이므로 InkPreviewLayer 의 cursor preview 분기가 자연 routing.
  *
+ * # Iteration 13 Stage 3 — InputMode.ShapeDrawing 분기 + runShapePath sibling helper (RC-SHAPE-4)
+ *
+ * Iter 9 Stage 1 산출 시점의 awaitEachGesture body 는 [InputMode.ShapeDrawing] 진입 시점의
+ * [PointerType.Touch] 입력을 단순 skip path 로 처리했다 (consume 0 → outer Box 위임). 이로 인해
+ * Pre-144 UnifiedGestureLayer 의 도형 그리기 path 가 결선 0 — 사용자가 ShapeDrawing 모드
+ * 진입 + drag 해도 도형 산출 0 (RC-SHAPE-4 — Iteration 13 Investigation 식별).
+ *
+ * 본 Stage 3 영역에서 awaitEachGesture body 안 [InputMode.ShapeDrawing] 분기 우선 routing
+ * 신설 — [shapeViewModel] non-null + [inputMode] is [InputMode.ShapeDrawing] 시점에 PointerType
+ * 무관하게 [runShapePath] 로 routing. [runShapePath] 본문은 [runStrokePath] / [runEraserPath]
+ * sibling 패턴 정합 (UDQ_ITER13-4 = A — runStrokePath sibling pattern 정합) — drag start
+ * ([ShapeViewModel.startDrawing]) → drag move ([ShapeViewModel.updateDrawing]) → drag up
+ * ([ShapeViewModel.commitShape]) path. [ShapeViewModel.liveShapeState] StateFlow 가 SSoT
+ * 으로 도형 preview 활성 (UDQ_ITER13-5 = B — Shape drag preview SSoT — ShapeLayer 의
+ * collectAsState 결선 정합).
+ *
+ * **D_ITER13-1 = A 정합 — Pre-144 정합 회복**: ShapeDrawing 분기 부재로 인한 도형 그리기 결선
+ * 결손은 RC-SHAPE-4 root cause. 본 Stage 3 의 분기 결선으로 Pre-144 도형 그리기 path 가
+ * 자연 회복.
+ *
+ * **UDQ_ITER13-4 = A 정합 — runShapePath sibling helper**: [runStrokePath] / [runEraserPath]
+ * sibling 패턴 (private suspend AwaitPointerEventScope 확장 함수) 정합으로 본 helper 신설.
+ * EditorInputLayer 본문 안 awaitEachGesture body 는 firstDown.consume() + [runShapePath] 호출
+ * 만 수행 — 본 helper 가 first hit 변환 + startDrawing + drag/up loop + commitShape 를 캡슐화.
+ *
+ * **UDQ_ITER13-5 = B 정합 — Shape drag preview SSoT**: [runShapePath] 본문 안 drag 매 frame
+ * 마다 [ShapeViewModel.updateDrawing] 호출 — [ShapeViewModel.liveShapeState] StateFlow 갱신.
+ * [com.starpiece.docunote.presentation.compose.editor.layers.ShapeLayer] 의 [collectAsState]
+ * (EditorCanvas Stage 2 결선) 가 자연 시각화 — 별도 preview path 부재 (SSoT 정합).
+ *
+ * **R_ITER13-4 정합 — Pre-144 ShapeDrawing 결선**: [ShapeViewModel.commitShape] 본문은
+ * 최소 도형 크기 검증 (`MIN_SHAPE_SIZE_EMU = 91440 EMU` ≈ 1mm) + [EditorCommand.AddOverlay]
+ * dispatch 를 자체 수행 — EditorInputLayer 의 [runShapePath] 는 commitShape 호출 후 별도
+ * dispatch path 부재 (책임 분리 — ShapeViewModel = 도형 산출 + dispatch SSoT, EditorInputLayer
+ * = 입력 routing).
+ *
  * # placement 정합 (R5 — Iter 6 Stage 6 + Iter 8 Stage 1 산출 정합 보존)
  *
  * 본 Composable 은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 outer
@@ -195,12 +239,19 @@ private const val TAG = "EditorInputLayer"
  *   invisible BasicTextField 의 imeFocusRequester.requestFocus() +
  *   LocalSoftwareKeyboardController.show() + imeTextFieldValue reset 을 수행. default `{}` —
  *   호출자 인자 생략 시 IME 활성화 0 (defensive).
+ * @param shapeViewModel [ShapeViewModel] 인스턴스 (DOCUNOTE-158 Iteration 13 Stage 3 — RC-SHAPE-4
+ *   + UDQ_ITER13-4 = A + UDQ_ITER13-5 = B 정합). [InputMode.ShapeDrawing] 진입 시점에 [runShapePath]
+ *   path 의 [ShapeViewModel.startDrawing] / [ShapeViewModel.updateDrawing] /
+ *   [ShapeViewModel.commitShape] / [ShapeViewModel.cancelDrawing] dispatch 진입점. nullable +
+ *   default null — Preview / 테스트 호출자가 인자 생략 시 ShapeDrawing 분기 진입 0 (defensive
+ *   guard, 다른 ViewModel 인자와 동일 정책 — handwritingViewModel / editorViewModel 정합).
  * @param modifier Compose [Modifier] (호출자 EditorCanvas 가 layerWidthHeightModifier 등으로
  *   layout 결정).
  *
  * @see InkInputLayer
  * @see TapToMoveCursorLayer
  * @see HandwritingViewModel
+ * @see ShapeViewModel
  * @see EditorCommand.MoveCursor
  * @see ViewportManager.contentPixelToPageLocalEMU
  * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas
@@ -217,6 +268,7 @@ fun EditorInputLayer(
     viewportManager: ViewportManager,
     dpi: Float,
     onTapDispatched: () -> Unit = {},
+    shapeViewModel: ShapeViewModel? = null,
     modifier: Modifier = Modifier
 ) {
     Layout(
@@ -236,6 +288,42 @@ fun EditorInputLayer(
                 awaitEachGesture {
                     // 1) 첫 down — default Main pass 사용 (Iter 8 Stage 2 산출 정합 보존).
                     val firstDown = awaitFirstDown(requireUnconsumed = false)
+
+                    // ============================================================================
+                    // DOCUNOTE-158 Iteration 13 Stage 3 — InputMode.ShapeDrawing 분기 우선 routing
+                    //   (RC-SHAPE-4 + D_ITER13-1 = A + UDQ_ITER13-4 = A + UDQ_ITER13-5 = B 정합)
+                    //
+                    // [InputMode.ShapeDrawing] 진입 시점은 PointerType 무관하게 [runShapePath] 로
+                    // routing 한다 (Pre-144 UnifiedGestureLayer 정합 — ShapeDrawing 은 mode-driven
+                    // path). [shapeViewModel] non-null + [inputMode] is [InputMode.ShapeDrawing]
+                    // 시점에만 진입 — Preview / 테스트 호출자 (shapeViewModel = null) 는 자연
+                    // fallback (기존 firstDown.type when 분기 routing).
+                    //
+                    // ## 우선 routing 정합 (Iter 9 Stage 1 의 firstDown.type when 분기 보존)
+                    //
+                    // 본 ShapeDrawing 분기는 firstDown.type when 분기 *전* 에 위치 — ShapeDrawing
+                    // 모드 진입 시점은 손글씨 / cursor placement 분기 자체를 바이패스. ShapeDrawing
+                    // 모드 외 (TextInput / HandwritingInput) 시점은 본 분기 진입 0 → 기존 when
+                    // 분기 자연 routing (Iter 9 Stage 1 산출 변경 0).
+                    //
+                    // ## firstDown.consume() — 본 분기 안 즉시 호출 (defensive guard)
+                    //
+                    // [runShapePath] 진입 직전 firstDown.consume() 즉시 호출 (Iter 9 Stage 1 산출
+                    // 의 PointerType.Stylus / Eraser / Touch+fingerAsPenEnabled 분기 패턴 정합 —
+                    // UDQ_ITER8-4 = A defensive guard).
+                    // ============================================================================
+                    if (inputMode is InputMode.ShapeDrawing && shapeViewModel != null) {
+                        firstDown.consume()
+                        runShapePath(
+                            firstDown = firstDown,
+                            document = document,
+                            cursor = cursor,
+                            shapeViewModel = shapeViewModel,
+                            viewportManager = viewportManager,
+                            dpi = dpi
+                        )
+                        return@awaitEachGesture
+                    }
 
                     // ============================================================================
                     // DOCUNOTE-158 Iteration 9 Stage 1 — firstDown.type when 분기 통합 routing
@@ -870,4 +958,180 @@ private fun resolveTargetPageId(
         return firstPermanent.id
     }
     return null
+}
+
+/**
+ * [InputMode.ShapeDrawing] 입력의 도형 그리기 stroke 본문 (DOCUNOTE-158 Iteration 13 Stage 3 —
+ * RC-SHAPE-4 + D_ITER13-1 = A + UDQ_ITER13-4 = A + UDQ_ITER13-5 = B 정합).
+ *
+ * # 책임
+ *
+ * Pre-144 UnifiedGestureLayer 의 도형 그리기 path 를 결선한다. ShapeDrawing path 는 PointerType
+ * 무관 (Stylus / Eraser / Touch / Mouse 모두 받음 — caller 의 ShapeDrawing 분기가 mode-driven
+ * routing 결정) 으로 (1) drag start [ShapeViewModel.startDrawing] (2) drag move
+ * [ShapeViewModel.updateDrawing] (3) drag up [ShapeViewModel.commitShape] path 를 수행한다.
+ *
+ * [ShapeViewModel.commitShape] 본문은 최소 도형 크기 검증 ([ShapeViewModel] 의 `MIN_SHAPE_SIZE_EMU`
+ * — 91440 EMU ≈ 1mm) + [EditorCommand.AddOverlay] dispatch 를 자체 수행 — 본 helper 는 별도
+ * dispatch path 부재 (책임 분리 — ShapeViewModel = 도형 산출 + dispatch SSoT).
+ *
+ * # 본문
+ *
+ * 1. **first hit** — [ViewportManager.contentPixelToPageLocalEMU] 위임. hit miss 시 gesture 종료
+ *    (cumulative content 영역 밖 — 도형 그리기 시작 0).
+ * 2. **targetPageId 결정** — [resolveTargetPageId] 위임 (D_ITER4-6 = B + UDQ_ITER4-6 = A 정합 —
+ *    cursor.pageId 우선 + 첫 [PermanentPage] fallback). 결정 실패 시 [Log.w] 로 silent failure
+ *    가시성 보강 후 즉시 return (Document 에 PermanentPage 가 단 하나도 없는 이론상 도달 불가
+ *    path).
+ * 3. **startDrawing** — first hit 의 page-local [com.starpiece.docunote.domain.layout.model.PointEMU]
+ *    로 [ShapeViewModel.startDrawing] dispatch — [ShapeViewModel.liveShapeState] StateFlow 활성화
+ *    (UDQ_ITER13-5 = B SSoT — ShapeLayer 의 collectAsState 결선 자연 시각화).
+ * 4. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
+ *    - **2-finger 진입** → [ShapeViewModel.cancelDrawing] + gesture 종료 (consume 0, outer Box
+ *      의 multi-touch only path 위임 — Iter 8 Stage 1 산출 정합).
+ *    - **drag** → [ViewportManager.contentPixelToPageLocalEMU] 변환 + [ShapeViewModel.updateDrawing]
+ *      dispatch (page-local PointEMU). hit == null (cumulative content 영역 밖) 인 경우 frame
+ *      skip — 사용자가 viewport 밖으로 끌고 나갔다 다시 들어올 때 자연스러운 path 재개 (도형
+ *      end 좌표는 마지막 hit 좌표 보존).
+ *    - **up** → [ShapeViewModel.commitShape] dispatch (targetPageId 인자) + change.consume() +
+ *      return. ShapeViewModel 본문이 최소 도형 크기 검증 + AddOverlay dispatch 자체 수행.
+ *
+ * # firstDown.consume() — caller 책임
+ *
+ * 본 helper 는 firstDown.consume() 을 직접 호출하지 않는다 — caller (EditorInputLayer 본문 안
+ * ShapeDrawing 분기) 가 routing 결정 직후 firstDown.consume() 즉시 호출 (Iter 9 Stage 1 의
+ * PointerType.Stylus / Eraser / Touch+fingerAsPenEnabled 분기 패턴 정합).
+ *
+ * # PointerType 무관 routing (UDQ_ITER13-4 = A 정합)
+ *
+ * 본 helper 는 firstDown.type 별 분기 0 — caller 의 ShapeDrawing 분기가 PointerType 무관 모든
+ * 입력을 본 helper 로 routing. Pre-144 UnifiedGestureLayer 의 mode-driven path 정합 (도형 그리기
+ * 시점에 사용자가 손가락 / 스타일러스 / 마우스 모두 사용 가능).
+ *
+ * @param firstDown 첫 down [androidx.compose.ui.input.pointer.PointerInputChange] (caller 가
+ *   awaitFirstDown 으로 획득 + consume 처리).
+ * @param document 현재 [Document].
+ * @param cursor 현재 [Cursor] (commitShape targetPageId 결정 source — D_ITER4-6 = B 정합).
+ * @param shapeViewModel [ShapeViewModel] 인스턴스 — startDrawing / updateDrawing / commitShape /
+ *   cancelDrawing dispatch 진입점.
+ * @param viewportManager [ViewportManager] 인스턴스.
+ * @param dpi content space pixel ↔ EMU 변환의 dpi.
+ *
+ * @see ShapeViewModel.startDrawing
+ * @see ShapeViewModel.updateDrawing
+ * @see ShapeViewModel.commitShape
+ * @see ShapeViewModel.cancelDrawing
+ * @see InputMode.ShapeDrawing
+ */
+private suspend fun AwaitPointerEventScope.runShapePath(
+    firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
+    document: Document,
+    cursor: Cursor,
+    shapeViewModel: ShapeViewModel,
+    viewportManager: ViewportManager,
+    dpi: Float
+) {
+    // 첫 down 시점에 이미 multi-touch 라면 (e.g., 2 finger 동시 down) 즉시 gesture 종료 —
+    //   outer Box 의 multi-touch only path 위임 (Iter 8 Stage 1 산출 정합 — runStrokePath
+    //   sibling pattern).
+    val initialPressedCount = currentEvent.changes.count { it.pressed }
+    if (initialPressedCount >= 2) {
+        return
+    }
+
+    // 1. first hit — content-pixel → page-local EMU 변환.
+    val firstHit: PageLocalHit = viewportManager.contentPixelToPageLocalEMU(
+        document = document,
+        contentX = firstDown.position.x,
+        contentY = firstDown.position.y,
+        dpi = dpi
+    ) ?: run {
+        // 어느 page 에도 hit 안 함 (cumulative content 영역 밖) — gesture 종료.
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "runShapePath: firstHit miss at content " +
+                    "(${firstDown.position.x}, ${firstDown.position.y}) — gesture 종료"
+            )
+        }
+        return
+    }
+
+    // 2. targetPageId 결정 — resolveTargetPageId 위임 (D_ITER4-6 = B + UDQ_ITER4-6 = A 정합).
+    //    Pre-144 의 도형 그리기 path 는 cursor.pageId 우선 (사용자가 cursor 가 위치한 page 안에
+    //    도형 그릴 가능성 높음) + 첫 PermanentPage fallback (이론상 도달 불가 path).
+    //
+    //    R_NEW: firstHit.pageId 사용 vs resolveTargetPageId — runStrokePath 와 sibling 정합으로
+    //    resolveTargetPageId 위임. 사용자가 ShapeDrawing 모드 진입 + drag 시점에 cursor.pageId
+    //    와 firstHit.pageId 가 동일하면 변경 0; 불일치 시 cursor.pageId 우선 (Pre-144 정합).
+    val targetPageId = resolveTargetPageId(document, cursor)
+    if (targetPageId == null) {
+        Log.w(
+            TAG,
+            "runShapePath skipped: no resolvable target PageId " +
+                "(cursor.pageId=${cursor.pageId.raw}, document.pages.empty)"
+        )
+        return
+    }
+
+    // 3. startDrawing — first hit 의 page-local PointEMU 로 ShapeViewModel.liveShapeState 활성화.
+    //    PointEMU 는 firstHit.point 직접 활용 (PageLocalHit.point: PointEMU 정합).
+    shapeViewModel.startDrawing(firstHit.point)
+
+    if (BuildConfig.DEBUG) {
+        Log.d(
+            TAG,
+            "runShapePath startDrawing: targetPageId=${targetPageId.raw}, " +
+                "pageLocalEMU=(${firstHit.point.x}, ${firstHit.point.y})"
+        )
+    }
+
+    // 4. drag / up loop.
+    while (true) {
+        val event = awaitPointerEvent(PointerEventPass.Main)
+        val pressedCount = event.changes.count { it.pressed }
+
+        // 2-finger 진입 → cancelDrawing + gesture 종료 (consume 0 → outer Box pinch zoom + pan
+        //   위임 — Iter 8 Stage 1 산출 정합).
+        if (pressedCount >= 2) {
+            shapeViewModel.cancelDrawing()
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "runShapePath cancelDrawing: 2-finger detected mid-drawing")
+            }
+            return
+        }
+
+        // 1-finger 만 — change 추적.
+        val change = event.changes.first()
+
+        if (change.changedToUp()) {
+            // up — commitShape (ShapeViewModel 본문이 최소 도형 크기 검증 + AddOverlay dispatch
+            //   자체 수행 — 본 helper 는 dispatch path 부재).
+            shapeViewModel.commitShape(targetPageId)
+            if (BuildConfig.DEBUG) {
+                Log.d(
+                    TAG,
+                    "runShapePath commitShape: targetPageId=${targetPageId.raw}"
+                )
+            }
+            change.consume()
+            return
+        } else {
+            // drag — updateDrawing (page-local PointEMU 변환 → ShapeViewModel.liveShapeState 갱신
+            //   → ShapeLayer 의 collectAsState 자연 시각화 — UDQ_ITER13-5 = B SSoT 정합).
+            val hit = viewportManager.contentPixelToPageLocalEMU(
+                document = document,
+                contentX = change.position.x,
+                contentY = change.position.y,
+                dpi = dpi
+            )
+            if (hit != null) {
+                shapeViewModel.updateDrawing(hit.point)
+            }
+            // hit == null (cumulative content 영역 밖) 인 경우 frame skip — 도형 end 좌표는
+            //   마지막 hit 좌표 보존 (사용자가 viewport 밖으로 끌고 나갔다 다시 들어올 때
+            //   자연스러운 path 재개).
+            change.consume()
+        }
+    }
 }
