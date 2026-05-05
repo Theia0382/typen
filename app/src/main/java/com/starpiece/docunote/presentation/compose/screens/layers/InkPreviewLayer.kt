@@ -4,26 +4,30 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.presentation.rendering.PageViewport
 
 /**
  * 손글씨 live preview 시각화 Layer Composable (DOCUNOTE-158 Iteration 5 Stage 5 — D_ITER5-3 = A +
- * UDQ_ITER5-6 = A SRP 분리).
+ * UDQ_ITER5-6 = A SRP 분리 / Iteration 10 Stage X — D_ITER10-1 = A 시그니처 격상 + hardcoded
+ * 폐기 + ERASER 시각화 + const 활용).
  *
- * # 책임 (Iteration 5 Stage 5 — live preview 시각화)
+ * # 책임 (Iteration 5 Stage 5 — live preview 시각화 / Iteration 10 Stage X — penConfig 정합)
  *
  * [com.starpiece.docunote.presentation.input.InputMode.HandwritingInput] 활성 시
  * [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 Box 안 (Canvas 와
- * sibling, [InkInputLayer] 와 sibling) 에 placement 되어 다음을 책임진다:
+ * sibling, [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] 와
+ * sibling) 에 placement 되어 다음을 책임진다:
  *
  * 1. **liveStrokePoints StateFlow 구독** ([HandwritingViewModel.liveStrokePoints]) — Compose
  *    [collectAsStateWithLifecycle] 로 사용자 펜 입력 중 누적되는
@@ -31,37 +35,32 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  *    리렌더링 source 로 활용.
  * 2. **page-local EMU → content space pixel 변환** — 누적 point 의 (x, y) 를
  *    [CoordinateSystem.emuToPixel] 로 px 변환 + 본 stroke 가 그려지는 [PageViewport.pageTopContentPx]
- *    누적. [InkInputLayer] 가 page-local EMU 좌표를 누적하므로 본 Layer 도 동일 page-local 좌표
- *    공간 정합 + content space pixel 변환 (R6 정합 — [com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer]
- *    의 변환 정책과 sibling).
- * 3. **drawLine 시각화** (KISS 정합 — UDQ_ITER5-6 = A 영역) — 누적 point i ↔ i+1 사이를
- *    [androidx.compose.foundation.Canvas] + [androidx.compose.ui.graphics.drawscope.DrawScope.drawLine]
- *    로 단순 vertex line 으로 그린다. [com.starpiece.docunote.presentation.rendering.StrokePathConverter]
- *    의 Catmull-Rom Spline / variable-width outline 정합 시각화는 후속 영역 — 본 Stage 5 영역
- *    범위 외 (Stage 5 Acceptance Criteria — "단순 drawLine 시각화 (KISS) — 사용자 시각 피드백만 보장").
+ *    누적. [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] (Iter 9
+ *    Stage 1 산출) 의 InkInputLayer 영역이 page-local EMU 좌표를 누적하므로 본 Layer 도 동일
+ *    page-local 좌표 공간 정합 + content space pixel 변환 (R6 정합 —
+ *    [com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer] 의 변환 정책과
+ *    sibling).
+ * 3. **PenType 분기 시각화** (Iteration 10 Stage X — D_ITER10-2 = A + UDQ_ITER10-1 = B + UDQ_ITER10-3 = A):
+ *    - PEN / PRESSURE_PEN / HIGHLIGHTER → drawLine + Color + alpha (KISS — 단순 drawLine,
+ *      후속 Catmull-Rom Spline / variable-width outline 영역은 Iter 12+ 영역).
+ *    - ERASER → drawCircle cursor (Pre-144 InkLayer.kt:91 정합 — `baseWidth / 2f * density`
+ *      반지름 + [EraserCursorDefaults] SSoT 활용).
  *
  * # SRP 분리 (UDQ_ITER5-6 = A)
  *
- * Iteration 4 Stage 3 의 [InkInputLayer] 는 *입력* (pointer event 추적 + AddOverlay dispatch)
- * 만 책임진다 — 시각화는 책임 0. Iteration 5 Stage 5 에서 시각화 책임은 본 [InkPreviewLayer]
- * 가 전담:
+ * Iteration 4 Stage 3 의 InkInputLayer (Iter 9 Stage 1 에서 [EditorInputLayer] 안 흡수) 는
+ * *입력* (pointer event 추적 + AddOverlay dispatch) 만 책임진다 — 시각화는 책임 0. Iteration 5
+ * Stage 5 에서 시각화 책임은 본 [InkPreviewLayer] 가 전담:
  *
- * - **InkInputLayer** (Iteration 4 Stage 3 산출, Iteration 5 Stage 5 silent failure 로깅 보강):
+ * - **EditorInputLayer** (Iter 9 Stage 1 산출 — InkInputLayer + TapToMoveCursorLayer 통합):
  *   pointer event 추적 + [HandwritingViewModel.startLiveStroke] / continueLiveStroke /
  *   endLiveStroke / cancelLiveStroke dispatch.
  * - **InkPreviewLayer (본 Composable)**: [HandwritingViewModel.liveStrokePoints] 구독 +
- *   page-local EMU → content space pixel 변환 + drawLine 시각화.
+ *   page-local EMU → content space pixel 변환 + PenType 분기 시각화.
  *
  * 두 Layer 는 EditorCanvas 의 Box 안 sibling 으로 placement 되며, [HandwritingViewModel] 의
  * 단일 [HandwritingViewModel.liveStrokePoints] StateFlow 가 두 Layer 간 데이터 흐름의 SSoT 다
- * (InkInputLayer 가 mutate, InkPreviewLayer 가 collect — Compose unidirectional data flow 정합).
- *
- * # liveStrokePoints API 정합 (UDQ_STAGE5-1)
- *
- * Stage 5 Planning 의 권장 API (`updateLiveStrokePoints` / `clearLiveStrokePoints`) 는 기존
- * [HandwritingViewModel] 의 4 메서드 (`startLiveStroke` / `continueLiveStroke` / `endLiveStroke` /
- * `cancelLiveStroke`) 가 의미적으로 동일한 본문을 이미 제공하므로 (KISS + DRY 정합) 별도 API
- * 추가 미수행. 본 Layer 는 [HandwritingViewModel.liveStrokePoints] StateFlow 만 collect.
+ * (EditorInputLayer 가 mutate, InkPreviewLayer 가 collect — Compose unidirectional data flow 정합).
  *
  * # 좌표 변환 path (R3 정합 — Stage 4 CursorLayer 와 sibling)
  *
@@ -70,23 +69,32 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * 적용되어 본 Layer 의 native 좌표는 unzoomed content space 정합. Iteration 6+ 에서 visual
  * zoom 합성이 본 Layer 까지 확장되면 graphicsLayer / 좌표 변환 path 가 추가될 예정.
  *
- * # 시각화 정책 (D_ITER5-3 = A — KISS)
+ * # 시각화 정책 (D_ITER10-1 = A + D_ITER10-2 = A + UDQ_ITER10-1 = B + UDQ_ITER10-2 = A +
+ *   UDQ_ITER10-3 = A + UDQ_ITER10-8 = A + UDQ_ITER10-9 = B + UDQ_ITER10-10 = A + UDQ_ITER10-14 = B)
  *
- * | 측면 | 정책 | 비고 |
+ * | 측면 | 정책 | SSoT |
  * |------|------|------|
- * | path | i ↔ i+1 vertex line | KISS — 후속 Catmull-Rom 보간 영역 |
- * | strokeWidth | [PenConfig.default] baseWidth (pt → px 변환) | UDQ_ITER5-7 = B 보류 정합 (default 고정) |
- * | color | [Color.Black] | UDQ_ITER5-7 = B 보류 정합 (default 고정) |
+ * | path (PEN / PRESSURE_PEN / HIGHLIGHTER) | i ↔ i+1 vertex drawLine | KISS — Catmull-Rom 보간 영역은 Iter 12+ |
+ * | path (ERASER) | drawCircle cursor (last point) | Pre-144 InkLayer.kt:91 정합 |
+ * | strokeWidth (drawLine) | `penConfig.baseWidth * density` | DOCUNOTE-146 Stage 7 정합 (`density` 직접) |
+ * | strokeWidth (POINTS → px 정합 검증) | `points * (dpi / POINTS_PER_INCH) = points * density` | [CoordinateSystem.POINTS_PER_INCH] SSoT — `dpi/160 ≡ density` 등식 |
+ * | radius (ERASER) | `penConfig.baseWidth / 2f * density` | Pre-144 InkLayer.kt:88 정합 |
+ * | color (drawLine) | `Color(penConfig.color).copy(alpha = penConfig.alphaFloat())` | UDQ_ITER10-2 = A + UDQ_ITER10-8 = A |
+ * | color (ERASER) | [EraserCursorDefaults.COLOR] + [EraserCursorDefaults.ALPHA] | Pre-144 정합 + DRY/SSoT |
+ * | outline (ERASER) | [Stroke] (`width = EraserCursorDefaults.OUTLINE_STROKE_WIDTH_PX`) | Pre-144 정합 + DRY/SSoT |
+ * | strokeCap / strokeJoin | drawLine default (Butt / Miter) | UDQ_ITER10-10 = A (KISS) |
+ * | density source | [LocalDensity.current.density] (Compose 표준) | UDQ_ITER10-14 = B (DOCUNOTE-146 정합) |
  * | culling | [PageViewport] 기반 (targetPageId 의 viewport 안 page 식별) | viewport 외 stroke 는 표시 0 |
  *
  * # 도메인 명명 — `InkPreviewLayer`
  *
- * 약식 식별자 (`IPL`, `PreviewLayer`) 사용 금지. sibling [InkInputLayer] (입력) 와
+ * 약식 식별자 (`IPL`, `PreviewLayer`) 사용 금지. sibling
+ * [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] (입력) 와
  * [com.starpiece.docunote.presentation.rendering.StrokeRenderer] (영구 stroke 렌더링 — Page
  * overlays 의 [com.starpiece.docunote.domain.document.model.StrokeElement] 를 안 Canvas 에서
  * 그림) 와 책임 명확히 분리:
  *
- * - **InkInputLayer**: 손글씨 *입력* (pointer event 추적).
+ * - **EditorInputLayer**: 손글씨 *입력* (pointer event 추적 — Iter 9 Stage 1 산출).
  * - **InkPreviewLayer (본 Composable)**: 손글씨 *진행 중 시각화* (live stroke preview).
  * - **StrokeRenderer**: 손글씨 *영구 stroke 렌더링* (Page.overlays 의 StrokeElement 를 안 Canvas
  *   에서 그림).
@@ -98,7 +106,6 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * 2. [targetPageId] 가 null (cursor.pageId 미해결 — InkInputLayer 의 silent failure 와 sibling).
  * 3. [pageViewports] 안에 [targetPageId] 와 일치하는 [PageViewport] 미존재 (stroke 가 viewport
  *    외 page 에 누적 — page culling 정합).
- * 4. point list 의 size 가 < 1 (방어적, isEmpty 의 sibling 가드).
  *
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스 ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
  *   의 명시 인자 — Iteration 4 Stage 3 산출). 본 Layer 는 [HandwritingViewModel.liveStrokePoints]
@@ -109,6 +116,13 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * @param targetPageId stroke 가 누적되는 page 의 [PageId] (사용자 보통 cursor.pageId 와 일치).
  *   InkInputLayer 의 endLiveStroke 의 targetPageId 와 의미적 sibling — 양쪽이 동일 page 를
  *   가리키도록 EditorCanvas 호출 site 가 cursor.pageId 를 cascading.
+ * @param penConfig 현재 [PenConfig] (DOCUNOTE-158 Iteration 10 Stage X — D_ITER10-1 = A 신규
+ *   인자). 본 Layer 는 [PenConfig.penType] 으로 시각화 분기 (PEN / PRESSURE_PEN / HIGHLIGHTER →
+ *   drawLine, ERASER → drawCircle cursor) + [PenConfig.color] / [PenConfig.alphaFloat] /
+ *   [PenConfig.baseWidth] 활용. EditorCanvas (Iteration 7 Stage 4 산출) 의 `penConfig`
+ *   rememberSaveable hoist chain 에서 cascading 된다 (Stage Y 영역 — Iteration 10 후속). default
+ *   [PenConfig.default] 는 caller 가 명시 인자를 cascading 하기 전까지의 fallback (Compose
+ *   Preview / 단위 테스트 영역 정합).
  * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `LocalDensity.current.density
  *   * 160f`). EditorCanvas 가 caller 로서 동일 dpi 를 cascading (RenderMediaContext.dpi 와 SSoT
  *   정합).
@@ -116,7 +130,9 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  *   결정).
  *
  * @see HandwritingViewModel.liveStrokePoints
- * @see InkInputLayer
+ * @see com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer
+ * @see EraserCursorDefaults
+ * @see PenConfig.alphaFloat
  * @see PageViewport
  * @see com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
  * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas
@@ -127,6 +143,7 @@ fun InkPreviewLayer(
     pageViewports: List<PageViewport>,
     targetPageId: PageId?,
     dpi: Float,
+    penConfig: PenConfig = PenConfig.default(),
     modifier: Modifier = Modifier
 ) {
     // Step 1 — liveStrokePoints StateFlow 구독 (Compose collectAsStateWithLifecycle —
@@ -141,47 +158,75 @@ fun InkPreviewLayer(
     //   2-3. pageViewports 안에 targetPageId 매칭 PageViewport 미존재 (stroke 가 viewport 외 page).
     val pageViewport = pageViewports.firstOrNull { it.page.id == targetPageId } ?: return
 
-    // Step 3 — penConfig default 고정 (UDQ_ITER5-7 = B 보류 정합 — KISS + YAGNI).
-    //   Toolbar 의 onPenConfigChanged 결선 (Iteration 6+) 에서 HandwritingViewModel.penConfig
-    //   StateFlow 가 도입되면 본 Layer 의 인자로 격상 예정.
-    val penConfig = remember { PenConfig.default() }
+    // Step 3 — Compose density (DOCUNOTE-146 Stage 7 SSoT 정합 — UDQ_ITER10-14 = B).
+    //   Pre-144 InkLayer.kt:88 의 `baseWidth / 2f * density` 등식 정합 회복 path.
+    //   `dpi / 160f` 또는 `dpi / DpiConstants.DEFAULT_DENSITY_DPI` 우회 표현 폐기 (Code Review
+    //   차단 정합 — DOCUNOTE-146 Stage 7 산출).
+    val density = LocalDensity.current.density
 
-    // Step 4 — strokeWidth (pt → px 변환). PenConfig.baseWidth 는 typography point 단위.
-    //   1 pt = 1/72 inch → px = pt * (dpi / 72f). 일반적인 stylus baseWidth 2.0pt @ dpi 320 →
-    //   2.0 * (320/72) ≈ 8.9 px → 화면 시각 정합.
-    val strokeWidthPx = penConfig.baseWidth * (dpi / POINTS_PER_INCH)
-
-    // Step 5 — Compose Canvas + drawLine 으로 i ↔ i+1 vertex line 시각화 (KISS 정합).
+    // Step 4 — Compose Canvas + PenType 분기 시각화 (D_ITER10-2 = A — Single Root Cause = Single
+    //   Fix 정합).
     //   page-local EMU → content space pixel 변환 (R6 정합 — pageTopContentPx 누적).
     //   본 변환 path 는 InkInputLayer 의 contentPixelToPageLocalEMU 의 inverse 와 의미적 sibling.
     Canvas(modifier = modifier.fillMaxSize()) {
         val pageTopContentPx = pageViewport.pageTopContentPx
 
-        // Step 5-1 — page-local EMU 좌표 list 를 content space pixel Offset list 로 변환.
+        // Step 4-1 — page-local EMU 좌표 list 를 content space pixel Offset list 로 변환.
         val pathPx = liveStrokePoints.map { point ->
             val px = CoordinateSystem.emuToPixel(point.x, dpi)
             val py = CoordinateSystem.emuToPixel(point.y, dpi) + pageTopContentPx
             Offset(px, py)
         }
 
-        // Step 5-2 — pathPx 의 i ↔ i+1 vertex line 시각화 (Catmull-Rom Spline 미적용 — 후속 영역).
-        if (pathPx.size > 1) {
-            for (i in 0 until pathPx.size - 1) {
-                drawLine(
-                    color = Color.Black,
-                    start = pathPx[i],
-                    end = pathPx[i + 1],
-                    strokeWidth = strokeWidthPx
+        // Step 4-2 — PenType 분기 시각화 (UDQ_ITER10-1 = B + UDQ_ITER10-3 = A 정합).
+        when (penConfig.penType) {
+            PenType.ERASER -> {
+                // ERASER cursor 시각화 (Pre-144 InkLayer.kt:88~91 정합 + EraserCursorDefaults
+                //   SSoT 활용 — UDQ_ITER10-3 = A + UDQ_ITER10-10 = A).
+                //   사용자 stylus / finger 의 마지막 position 만 drawCircle 로 표시 — 사용자
+                //   "cursor 같은 시각 피드백" 의도 정합.
+                //   radius = baseWidth / 2f * density (Pre-144 정합 — `dpi / 160f` 우회 폐기).
+                val cursorPx = pathPx.last()
+                val eraserRadiusPx = penConfig.baseWidth / 2f * density
+                drawCircle(
+                    color = EraserCursorDefaults.COLOR.copy(alpha = EraserCursorDefaults.ALPHA),
+                    radius = eraserRadiusPx,
+                    center = cursorPx,
+                    style = Stroke(width = EraserCursorDefaults.OUTLINE_STROKE_WIDTH_PX)
                 )
             }
+
+            PenType.PEN, PenType.PRESSURE_PEN, PenType.HIGHLIGHTER -> {
+                // 일반 stroke 시각화 (UDQ_ITER10-1 = B + UDQ_ITER10-2 = A + UDQ_ITER10-8 = A
+                //   + UDQ_ITER10-9 = B + UDQ_ITER10-10 = A 정합).
+                //   - color: ARGB Int → Compose Color + Float alpha (PenConfig.alphaFloat() 도메인
+                //     캡슐화 활용 — UDQ_ITER10-2 = A + UDQ_ITER10-8 = A 정합).
+                //   - strokeWidthPx: Points → px 변환. CoordinateSystem.POINTS_PER_INCH SSoT
+                //     활용 — `points * (dpi / POINTS_PER_INCH) ≡ points * density` (DOCUNOTE-146
+                //     Stage 7 등식 정합) — UDQ_ITER10-9 = B + UDQ_ITER10-14 = B 정합.
+                //     `private const POINTS_PER_INCH = 72f` (Iter 5 Stage 5 산출 SSoT 위반)
+                //     폐기 + `CoordinateSystem.POINTS_PER_INCH` 활용 path.
+                //   - HIGHLIGHTER 의 반투명 (alpha 128) 은 PenConfig.alpha SSoT 자동 활용 (DRY) —
+                //     UDQ_ITER10-2 = A 정합.
+                //   - PRESSURE_PEN 의 variable-width 보간은 본 Iter 10 영역 외 (Iter 12+) —
+                //     UDQ_ITER10-4 = C 정합 (단순 drawLine + 고정 width baseWidth).
+                //   - strokeCap / strokeJoin default (Butt / Miter) — UDQ_ITER10-10 = A KISS.
+                val strokeColor = Color(penConfig.color).copy(alpha = penConfig.alphaFloat())
+                val strokeWidthPx = penConfig.baseWidth * (dpi / CoordinateSystem.POINTS_PER_INCH)
+
+                if (pathPx.size > 1) {
+                    for (i in 0 until pathPx.size - 1) {
+                        drawLine(
+                            color = strokeColor,
+                            start = pathPx[i],
+                            end = pathPx[i + 1],
+                            strokeWidth = strokeWidthPx
+                        )
+                    }
+                }
+                // pathPx.size == 1 (단일 down event 직후 — drawLine source/dest 동일 시 가시성 0,
+                //   skip). pathPx.size == 0 은 Step 2-1 에서 차단 (defensive).
+            }
         }
-        // pathPx.size == 1 (단일 down event 직후 — drawLine source/dest 동일 시 가시성 0,
-        //   skip). pathPx.size == 0 은 Step 2-1 에서 차단 (defensive).
     }
 }
-
-/**
- * Typography points per inch — pt ↔ px 변환의 SSoT 상수.
- * 1 pt = 1/72 inch (PostScript 표준).
- */
-private const val POINTS_PER_INCH: Float = 72f
