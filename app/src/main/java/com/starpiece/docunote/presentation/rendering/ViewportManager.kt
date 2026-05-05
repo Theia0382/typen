@@ -51,6 +51,31 @@ import kotlin.math.min
  * - Binary search
  * - Real-time DPI change support
  *
+ * # DOCUNOTE-158 Iteration 8 Stage 3 — page scroll SSoT 갱신 (KDoc only)
+ *
+ * Iteration 8 Stage 1 의 [androidx.compose.foundation.verticalScroll] 폐기
+ * (Code `aff8059`) 로 page scroll 의 SSoT 가 변경되었다:
+ *
+ * - **이전 (Iteration 1 ~ 7)**: `scrollState.value.toFloat()` —
+ *   [androidx.compose.foundation.rememberScrollState] 기반 verticalScroll modifier 가
+ *   viewport content space top Y 의 source.
+ * - **이후 (Iteration 8 Stage 1)**: [TransformState.offsetY] — TransformState 단일 path
+ *   가 viewport content space top Y 의 SSoT (Pre-144 `dced842` 정합 회복).
+ *
+ * scrollable 경쟁 path 를 0 으로 줄여 Stylus event 의 verticalScroll 흡수 차단 (F2 + F7
+ * root cause 차단 — Iteration 8 Investigation §4 + §5).
+ *
+ * Stage 1 변경 영역은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
+ * 에 한정되며, 본 [ViewportManager] 본문 코드는 변경 0 — [getPageViewports] 의 시그니처는
+ * 보존되고 결선 source 만 갱신 (`scrollOffsetY = transformState.offsetY`). Stage 3 영역
+ * (본 KDoc 갱신) 은 호출자 결선 정합을 명시하는 정합 문서화에 한정된다.
+ *
+ * # Stage 2 정합 (KDoc only)
+ *
+ * Iteration 8 Stage 2 (Code `5324256`) 는 InkInputLayer 의 Initial pass 결선 폐기 +
+ * default Main pass 원복 — 본 [ViewportManager] 본문 코드 변경 0. 본 클래스는 stylus
+ * event path 와 무관하다 (input handler 책임은 InkInputLayer).
+ *
  * Usage Example:
  * ```kotlin
  * val viewportManager = ViewportManager()
@@ -533,13 +558,25 @@ class ViewportManager {
      * page-local clip 의 left = 0, right = page width (EMU). 향후 zoom 적용 시 X 축 culling
      * 정밀화는 후속 Stage 영역.
      *
-     * # zoom / pan 정책 (V2-7 = A 정합)
+     * # zoom / pan 정책 (V2-7 = A 정합 + Iteration 8 Stage 3 — scrollOffsetY SSoT 갱신)
      *
-     * 본 메서드는 [transformState] 의 scale 만으로 viewport content range 를 확장하지 않는다
-     * (scroll state 가 viewport top 의 SSoT 이며, [transformState] 는 별도 Modifier.graphicsLayer
-     * 에서 합성될 예정). pan 은 [scrollOffsetY] 가 흡수한다 (UDQ_ITER2-2 = A — scroll state
-     * EditorCanvas 안). [transformState] 의 invariants 만 본 메서드가 보장한다 (init 검증
-     * 으로 강제됨). 명시적 zoom/pan 영역 culling 은 [constrainTransform] 가 책임진다.
+     * 본 메서드는 [transformState] 의 scale 만으로 viewport content range 를 확장하지 않는다.
+     * pan 은 [scrollOffsetY] 가 흡수한다. [transformState] 의 invariants 만 본 메서드가 보장
+     * 한다 (init 검증으로 강제됨). 명시적 zoom/pan 영역 culling 은 [constrainTransform] 가
+     * 책임진다.
+     *
+     * ## scrollOffsetY SSoT 갱신 (Iteration 8 Stage 1, Code `aff8059`)
+     *
+     * Iteration 1 ~ 7 의 호출자 결선은 [scrollOffsetY] 에 [androidx.compose.foundation.rememberScrollState]
+     * 기반 `scrollState.value.toFloat()` 를 전달했으나, Iteration 8 Stage 1 의
+     * [androidx.compose.foundation.verticalScroll] 폐기 후 호출자
+     * ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas]) 는
+     * [TransformState.offsetY] 를 직접 전달한다 (page scroll = TransformState 단독 SSoT,
+     * Pre-144 `dced842` 정합 회복).
+     *
+     * 본 메서드의 본문 코드 / 시그니처는 변경 0 — [scrollOffsetY] 는 호출자가 어떤 source
+     * 에서 산출하든 viewport content space top Y (px) 만 표현하면 동일하게 동작한다 (UDQ_ITER2-2
+     * 의 의미는 보존되며, source 만 `scrollState` → `transformState.offsetY` 로 갱신).
      *
      * # V2-4 = A — `getVisibleParagraphs` sibling 보존
      *
@@ -548,8 +585,12 @@ class ViewportManager {
      * Stage 폐기 0 — 두 메서드가 호출처에서 공존한다.
      *
      * @param document 렌더링 대상 [Document] (페이지 cumulative 누적 흐름의 owner).
-     * @param scrollOffsetY viewport 의 content space top Y (pixel, scroll state 의 현재 값).
-     *   본 v0.x 구현에서 scroll state 가 viewport top 의 SSoT 다 (UDQ_ITER2-2 = A).
+     * @param scrollOffsetY viewport 의 content space top Y (pixel). Iteration 1 ~ 7 의 호출자
+     *   결선은 [androidx.compose.foundation.rememberScrollState] 기반 `scrollState.value.toFloat()`
+     *   였으며, Iteration 8 Stage 1 (Code `aff8059`) 이후 호출자는 [TransformState.offsetY] 를
+     *   직접 전달한다 — page scroll 의 SSoT 가 verticalScroll 에서 TransformState 단독으로
+     *   갱신되었다 (Pre-144 `dced842` 정합 회복, F2 + F7 root cause 차단). 본 메서드는 source
+     *   에 무관하게 viewport content space top Y (px) 입력만 받는다 (UDQ_ITER2-2 의미 보존).
      * @param transformState 현재 transform 상태 ([TransformState.IDENTITY] / zoom / pan).
      *   본 메서드 시그니처에 포함되지만 viewport range 는 [scrollOffsetY] 가 SSoT.
      * @param viewportSize viewport 의 pixel 크기 (Compose [IntSize]) — 0 이면 빈 list 반환.
@@ -695,7 +736,8 @@ class ViewportManager {
     }
 
     /**
-     * [Document] / [TransformState] / [IntSize] 기반 transform clamp (V2-7 = A 결선).
+     * [Document] / [TransformState] / [IntSize] 기반 transform clamp (V2-7 = A 결선 + Iteration 8
+     * Stage 3 — UDQ_ITER8-3 = A 결선 SSoT).
      *
      * # 책임 (V2-7 = A — pan boundary clamp + V2-6 = A — scale clamp)
      *
@@ -704,6 +746,30 @@ class ViewportManager {
      * = 4.0) 와 offset (pan boundary) 을 clamp 한다. 본 메서드는 사용자 gesture
      * (`detectTransformGestures` — UDQ_ITER2-1 = A) 의 매 step 직후 호출되어 transform
      * 의 invariants 를 보장한다.
+     *
+     * # DOCUNOTE-158 Iteration 8 Stage 3 — boundary clamp SSoT (UDQ_ITER8-3 = A, KDoc 갱신)
+     *
+     * Iteration 8 Stage 1 의 [androidx.compose.foundation.verticalScroll] 폐기 후 page scroll
+     * 의 source 가 [TransformState.offsetY] 단독으로 갱신되었고, 따라서 page scroll 의
+     * boundary clamp 도 본 메서드 ([constrainTransform]) 가 단일 SSoT 로 책임진다 — 호출자
+     * ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas]) 의 TransformState
+     * 갱신 path (gesture step + pan delta) 는 본 메서드를 매 step 통과해야 invariants 가 보장
+     * 된다 (DRY — 별도의 page-top / page-bottom clamp 추가 도입 0).
+     *
+     * ## clamp 의 실제 정책 (DOCUNOTE-118 padding 정합 — `TransformState.constrainToBounds`)
+     *
+     * 본 메서드는 도메인의 [TransformState.constrainToBounds] 에 위임하며, 그 정책은
+     * **viewport-padding** 정책 (DOCUNOTE-118):
+     *
+     * - **offsetY 하한**: `-(viewportHeight / scale)` — 페이지 첫 페이지를 viewport 끝까지
+     *   위로 밀 수 있다 (음수 offset 허용).
+     * - **offsetY 상한**: `max(-(viewportHeight / scale), contentHeight)` — 마지막 페이지를
+     *   viewport 끝까지 아래로 밀 수 있다 (`contentHeight` 까지 허용).
+     *
+     * **단순한 `[0, contentHeight - viewportHeight]` clamp 가 아니다**. DOCUNOTE-118 의
+     * UX 정책 — 페이지를 어느 쪽 끝으로든 밀어낼 수 있다 — 가 우선한다. 따라서 호출자
+     * 는 사용자 gesture 직후 본 메서드를 매 step 호출하여 위 정책으로 clamp 된 offset 을
+     * 유일한 source 로 사용해야 한다 (Iteration 8 Stage 1 의 EditorCanvas 결선 정합).
      *
      * # Document 영역 산출
      *
