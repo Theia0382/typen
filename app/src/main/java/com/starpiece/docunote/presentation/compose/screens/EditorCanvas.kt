@@ -486,18 +486,50 @@ fun EditorCanvas(
         } ?: 0f
     }
 
-    // DOCUNOTE-158 Iteration 6 Stage 5 — transformOriginFraction state (D_ITER6-4 = A +
-    //   UDQ_ITER6-9 = A). pinch zoom 시 [calculateCentroid] 결과를 canvas size 기준 fraction
-    //   (0~1) 으로 변환하여 보관 → 안 Canvas 의 [Modifier.graphicsLayer] 의 [TransformOrigin]
-    //   인자에 동적 결선. 초기값 (0f, 0f) — Iteration 5 Stage 1 의 좌상단 default 보존
-    //   (사용자가 pinch 진입 전에는 좌상단 origin 그대로).
+    // DOCUNOTE-158 Iteration 18 Stage 1 — transformOriginFraction state hoist 폐기
+    //   (D_ITER18-2 = β + D_ITER18-5 = A + UDQ_ITER18-2 = A 정합).
     //
-    //   # UDQ_ITER6-9 = A — awaitEachGesture body 안 직접 산출 (helper 함수 분리 0)
+    //   ## 폐기 사유 — RC-ITER18-DOUBLE-PIVOTING (Iter 18 Investigation `08194b0` P0)
     //
-    //   centroid 산출은 단순 division (`centroid.x / canvasWidthPx`) → SRP 정합 위해
-    //   별도 helper 함수 분리 시 YAGNI 비대 (산출은 inline 1 줄). awaitEachGesture body 안
-    //   `pressedCount >= 2` 분기에서 직접 산출 + state 갱신.
-    var transformOriginFraction by remember { mutableStateOf(Offset(0f, 0f)) }
+    //   Iter 6 Stage 5 산출의 `transformOriginFraction` state + graphicsLayer.transformOrigin
+    //   동적 centroid 결선 + Iter 17 Stage 4 산출의 lambda cascading 영역은 zoom-around-pivot
+    //   책임을 두 layer 에 중복 적용하는 결함을 야기했다 (RC-ITER18-DOUBLE-PIVOTING):
+    //
+    //   1. [TransformState.zoom] 본문은 pivot=(0,0) 가정 위 도출된 newOffset 산식
+    //      `newOffset = oldOffset + centroid * (1/oldScale - 1/newScale)` 을 적용.
+    //   2. 동시에 graphicsLayer.transformOrigin 이 동적 centroid fraction 으로 결선되어
+    //      Compose Foundation matrix 가 forward 본문에 추가 pivot 보정 항을 합성.
+    //
+    //   결과: forward(centroid_content) = `centroid_px * (2 - newScale)` → newScale = 2 시점
+    //   에 0 (사용자 의도 fix 점이 origin 으로 이동). Iter 17 Stage 1~4 의 inverse pivot
+    //   결선은 Round-trip identity 만 회복했을 뿐 forward 사용자 의도와 mismatch 잔존.
+    //
+    //   ## fix path — Pre-144 (`dced842`) 정합 회복
+    //
+    //   본 Stage 1 영역에서 transformOriginFraction state 자체 폐기 + graphicsLayer.transformOrigin
+    //   = (0, 0) 명시 회복 (UDQ_ITER18-1 = B) → forward = `content * scale + 0 + translation
+    //   = content * scale + translation` (Pre-144 Canvas API path 의 의미론 정합) →
+    //   [TransformState.zoom] newOffset 산식 (pivot=(0,0) 가정 위 도출) 와 단일 SSoT 정합 회복.
+    //
+    //   ## Iter 17 default 0 path 자연 회귀 (R_ITER18-3 정합)
+    //
+    //   Iter 17 Stage 1~3 산출의 default 0f / `{ 0f }` path:
+    //   - [TransformState.screenToContent]: `transformOriginX = 0f` default
+    //   - [com.starpiece.docunote.presentation.rendering.ViewportManager.contentPixelToPageLocalEMU]:
+    //     `transformOriginFractionXProvider = { 0f }` default
+    //   - [EditorInputLayer]: `transformOriginFractionXProvider = { 0f }` default
+    //
+    //   본 호출 site 의 인자 명시 폐기 (line 1179-1180 영역) 후 default `{ 0f }` path 자연
+    //   회귀 → screen pixel pivot = `0f * cumulativeContentWidthPx = 0f` → screenToContent
+    //   default 0 path → inverse 본문 = `screen / scale + offset` (Pre-144 정합).
+    //
+    //   ## 보존 영역 (R_ITER18-1 / R_ITER18-7 정합)
+    //
+    //   pinch centroid 산출 자체 (line 579 영역 — `event.calculateCentroid(useCurrent =
+    //   true)`) 와 [TransformState.zoom] pivot 인자 결선 (line 605-609 영역 —
+    //   `pivotX = centroid.x / pivotY = centroid.y`) 는 변경 0 — TransformState.zoom 의
+    //   pivot 인자가 단일 source 로 활성 (zoom-around-pivot 책임은 TransformState.zoom 단독
+    //   SSoT — SRP 정합).
 
     // 가시 [PageViewport] list — viewportManager 결선 (UDQ-1 = B + Iteration 8 Stage 1
     //   D_ITER8-4 = A 갱신 — scrollOffsetY = transformState.offsetY 로 결선, R_ITER8-7 정합).
@@ -578,28 +610,26 @@ fun EditorCanvas(
                                 val panChange = event.calculatePan()
                                 val centroid = event.calculateCentroid(useCurrent = true)
 
-                                // DOCUNOTE-158 Iteration 6 Stage 5 — TransformOrigin 동적 centroid
-                                //   갱신 (D_ITER6-4 = A + UDQ_ITER6-9 = A 정합). canvas size 기준
-                                //   fraction (0~1) 으로 변환 → transformOriginFraction state 갱신 →
-                                //   inner Box graphicsLayer 의 transformOrigin 에 동적 결선.
+                                // DOCUNOTE-158 Iteration 18 Stage 1 — transformOriginFraction
+                                //   갱신 본문 폐기 (D_ITER18-2 = β + D_ITER18-5 = A 정합).
                                 //
-                                //   # 갱신 시점 — pressedCount >= 2 + centroid valid 시
+                                //   # 폐기 사유 — RC-ITER18-DOUBLE-PIVOTING 차단
                                 //
-                                //   Compose 의 [calculateCentroid] 는 모든 pointer 가 손가락 떨어진
-                                //   상태일 때 [Offset.Unspecified] 를 반환할 수 있음 → unspecified
-                                //   guard. cumulativeContentWidthPx / cumulativeContentHeightPx 는
-                                //   document.pages 가 빈 케이스에 0f 이므로 division-by-zero 방지
-                                //   guard 도 함께 적용.
-                                if (centroid != Offset.Unspecified &&
-                                    cumulativeContentWidthPx > 0f &&
-                                    cumulativeContentHeightPx > 0f) {
-                                    transformOriginFraction = Offset(
-                                        x = (centroid.x / cumulativeContentWidthPx)
-                                            .coerceIn(0f, 1f),
-                                        y = (centroid.y / cumulativeContentHeightPx)
-                                            .coerceIn(0f, 1f)
-                                    )
-                                }
+                                //   Iter 6 Stage 5 의 동적 centroid fraction 갱신 path 는
+                                //   graphicsLayer.transformOrigin 결선 (line 791-794 영역) 의
+                                //   동적 pivot 입력 source 였다. 본 Stage 1 영역에서
+                                //   graphicsLayer.transformOrigin = (0, 0) 명시 회복 (Pre-144
+                                //   정합) 후 본 갱신 path 자체 폐기 → zoom-around-pivot 책임이
+                                //   [TransformState.zoom] 단독 SSoT 로 회귀 (SRP 정합).
+                                //
+                                //   # centroid 변수 보존 (R_ITER18-1 / R_ITER18-7 정합)
+                                //
+                                //   centroid 변수 자체 (line 579 — `event.calculateCentroid(...)`)
+                                //   는 보존 — 직후 [TransformState.zoom] 호출 (line 605-609 영역)
+                                //   의 pivot 인자 (pivotX = centroid.x / pivotY = centroid.y)
+                                //   에 cascading 정합. zoom-around-pivot 의 사용자 의도 (centroid
+                                //   fix) 는 TransformState.zoom newOffset 산식 (pivot=(0,0) 가정
+                                //   위 도출) 안에서 자연 정합.
 
                                 if (zoomChange != 1f || panChange != Offset.Zero) {
                                     val zoomed = transformState.zoom(
@@ -788,10 +818,34 @@ fun EditorCanvas(
                     //   UDQ_ITER16-2 = A 정합). 상단 KDoc "Iteration 16 Stage 1" 영역 참조.
                     translationX = -transformState.offsetX * transformState.scale,
                     translationY = -transformState.offsetY * transformState.scale,
-                    transformOrigin = TransformOrigin(
-                        pivotFractionX = transformOriginFraction.x,
-                        pivotFractionY = transformOriginFraction.y
-                    )
+                    // DOCUNOTE-158 Iteration 18 Stage 1 — Pre-144 (`dced842`) 정합 회복
+                    //   (D_ITER18-2 = β + UDQ_ITER18-1 = B 정합).
+                    //
+                    //   # 폐기 사유 — RC-ITER18-DOUBLE-PIVOTING 차단
+                    //
+                    //   Iter 6 Stage 5 산출의 동적 centroid 결선 (`TransformOrigin(pivotFractionX
+                    //   = transformOriginFraction.x, pivotFractionY = transformOriginFraction.y)`)
+                    //   은 [TransformState.zoom] 본문의 newOffset 산식 (pivot=(0,0) 가정 위
+                    //   도출) 와 mismatch — Compose Foundation matrix 가 forward 본문에 추가
+                    //   pivot 보정 항 합성 → forward(centroid_content) = `centroid_px *
+                    //   (2 - newScale)` (Iter 18 Investigation `08194b0` §8.2 정량 검증) →
+                    //   newScale = 2 시점에 0 (사용자 의도 fix 점이 origin 으로 이동).
+                    //
+                    //   # Pre-144 정합 회복 (UDQ_ITER18-1 = B — `TransformOrigin(0f, 0f)` 명시)
+                    //
+                    //   Pre-144 (`dced842`) 의 Canvas API path 는 `canvas.scale(s) at pivot=(0,0)`
+                    //   + `canvas.translate(...)` 로 pivot=(0,0) 정합. graphicsLayer 의 default
+                    //   = `TransformOrigin.Center` (0.5, 0.5) 는 Pre-144 정합 X → `(0f, 0f)`
+                    //   명시로 Pre-144 정합 회복. forward = `content * scale + 0 * (1 - scale) +
+                    //   translation = content * scale + translation` → [TransformState.zoom]
+                    //   newOffset 산식과 단일 SSoT 정합 → 사용자 의도 (centroid fix) 회복.
+                    //
+                    //   # zoom-around-pivot SSoT — TransformState.zoom 단독 (SRP 정합)
+                    //
+                    //   pinch zoom 의 centroid pivot 의도는 [TransformState.zoom] 본문 (R_ITER18-2
+                    //   정합 — 본문 변경 0) 의 newOffset 산식이 단독 적용 → graphicsLayer 는
+                    //   단순 forward = `content * scale + translation` 로 정합.
+                    transformOrigin = TransformOrigin(0f, 0f)
                 )
         ) {
             // DOCUNOTE-158 Iteration 6 Stage 6 — Canvas 의 graphicsLayer 제거 (D_ITER6-5 = A 정합).
@@ -1128,56 +1182,45 @@ fun EditorCanvas(
                 //   유지하는 이상 lambda identity 변경이 awaitEachGesture self-cancel 을 유발하지
                 //   않으므로 (Stage 2 KDoc 명시), 추가 wrapping 의 효용 0 (KISS / YAGNI 정합).
                 transformStateProvider = { transformState },
-                // DOCUNOTE-158 Iteration 17 Stage 4 — D_ITER17-2 = α + UDQ_ITER17-4 = A 단순 lambda
-                //   결선 (RC-ORIGIN-PIVOT-IGNORED 잠금 해제 — forward ↔ inverse SSoT 정합 회복).
+                // DOCUNOTE-158 Iteration 18 Stage 1 — transformOriginFractionXProvider/Y lambda
+                //   결선 폐기 (D_ITER18-2 = β + D_ITER18-5 = A + UDQ_ITER18-2 = A 정합).
                 //
-                //   ## 배경 (Iter 16 Stage 1 산출 한계 + Iter 17 Stage 1~3 cascading)
+                //   ## 폐기 사유 — RC-ITER18-DOUBLE-PIVOTING 차단
                 //
-                //   상단 graphicsLayer 결선 (line 780~795 영역, Iter 6 Stage 5 + Iter 16 Stage 1
-                //   산출) 은 [transformOrigin] 인자에 [transformOriginFraction] state 를 결선 →
-                //   pinch zoom centroid 가 forward (visual scale) pivot 으로 정확히 적용된다.
-                //   그러나 inverse path ([TransformState.screenToContent] / [ViewportManager.
-                //   contentPixelToPageLocalEMU]) 는 Iter 17 Stage 1 이전까지 pivot 정정 0 →
-                //   centroid ≠ (0, 0) 시점에 forward visual ≠ inverse hit-test 의 mismatch 회귀
-                //   (RC-ORIGIN-PIVOT-IGNORED — Iter 16 Investigation `093505` D_ITER16-1 = D 의
-                //   P1 영역, Iter 17 Investigation `f0252e4` 식별).
+                //   Iter 17 Stage 4 산출의 lambda cascading
+                //   (`transformOriginFractionXProvider = { transformOriginFraction.x }` /
+                //   `transformOriginFractionYProvider = { transformOriginFraction.y }`) 은
+                //   inverse path 가 forward (graphicsLayer.transformOrigin) 의 동적 centroid
+                //   pivot 정정과 정합되도록 결선되었다. 그러나 forward 본문 자체가
+                //   [TransformState.zoom] newOffset 산식 (pivot=(0,0) 가정 위 도출) 와 mismatch
+                //   — RC-ITER18-DOUBLE-PIVOTING (Iter 18 Investigation `08194b0` P0).
                 //
-                //   Iter 17 Stage 1 (TransformState.screenToContent — pivot 인자 추가) + Stage 2
-                //   (ViewportManager — transformOriginFractionXProvider / Y lambda 인자 추가) +
-                //   Stage 3 (EditorInputLayer — 4 helper + 6 호출 site cascading) 산출에서 inverse
-                //   path 가 transformOriginFractionXProvider() / Y() invoke 시점마다 fresh
-                //   transformOriginFraction.x / .y 를 capture → screenToContent 안 pivot 정정 결선.
+                //   본 Stage 1 영역에서 graphicsLayer.transformOrigin = (0, 0) 명시 회복 (line
+                //   791-794 영역, UDQ_ITER18-1 = B) 후 inverse path 의 lambda cascading 도
+                //   영역 자체 폐기 → ViewportManager / EditorInputLayer 의 default `{ 0f }`
+                //   path 자연 회귀.
                 //
-                //   ## Stage 4 결선 (UDQ_ITER17-4 = A 단순 lambda)
+                //   ## Iter 17 Stage 1~3 산출 보존 (R_ITER18-3 정합)
                 //
-                //   본 호출 site 가 단순 lambda `{ transformOriginFraction.x }` / `{
-                //   transformOriginFraction.y }` 로 결선 — Compose snapshot state read 의미론이
-                //   정합 ([transformOriginFraction] 은 line 500 `mutableStateOf(...)` 의 delegated
-                //   property — read inside lambda = read at invoke time) → awaitEachGesture
-                //   coroutine 안 매 lambda invoke 시점마다 fresh fraction 산출 (closure stale
-                //   capture 차단). pinch zoom 진행 중 centroid 가 갱신될 때마다 forward
-                //   (graphicsLayer.transformOrigin, line 791~794) ↔ inverse
-                //   (EditorInputLayer → ViewportManager → TransformState.screenToContent) 의
-                //   pivot SSoT 정합 회복.
+                //   Iter 17 Stage 1 ([TransformState.screenToContent] — `transformOriginX = 0f`
+                //   default) / Stage 2 ([com.starpiece.docunote.presentation.rendering.
+                //   ViewportManager.contentPixelToPageLocalEMU] — `transformOriginFractionXProvider
+                //   = { 0f }` default) / Stage 3 ([EditorInputLayer] — 4 helper + 6 호출 site
+                //   cascading, 모두 default `{ 0f }`) 산출의 시그니처 + 본문은 변경 0 — 본
+                //   호출 site 의 인자 명시 폐기 후 default path 자연 활용.
                 //
-                //   ## 단순 lambda 선택 (UDQ_ITER17-4 = A vs B/C — Iter 15 Stage 3 sibling 정합)
+                //   ## 자연 회귀 path (R_ITER18-3 / R_ITER18-4 정합)
                 //
-                //   Option A (단순 lambda) — recomposition 시 매번 새 Function0 인스턴스 생성을
-                //   허용하되 Compose snapshot state read 의미론이 정합. Option B (rememberUpdatedState)
-                //   / C (remember by ref) 는 stable reference 를 강제하지만, EditorInputLayer
-                //   시그니처가 [Unit] pointerInput key 를 유지하는 이상 lambda identity 변경이
-                //   awaitEachGesture self-cancel 을 유발하지 않으므로 (Stage 2 KDoc 명시 + Stage 3
-                //   KDoc 정합), 추가 wrapping 의 효용 0 (KISS / YAGNI 정합 — Iter 15 Stage 3
-                //   transformStateProvider sibling 결선 정합).
+                //   본 호출 site 의 `transformOriginFractionXProvider` / `transformOriginFractionYProvider`
+                //   인자 명시 폐기 → EditorInputLayer 의 default `{ 0f }` 자연 호출 →
+                //   ViewportManager.contentPixelToPageLocalEMU 의 default `{ 0f }` 호출 →
+                //   `transformOriginX = 0f * cumulativeContentWidthPx = 0f` →
+                //   TransformState.screenToContent 의 default `transformOriginX = 0f` path →
+                //   inverse 본문 = `(screen - 0 * (1 - scale)) / scale + offset = screen /
+                //   scale + offset` (Pre-144 정합).
                 //
-                //   ## graphicsLayer.transformOrigin 결선 보존 (R_ITER17-6 정합)
-                //
-                //   상단 graphicsLayer 의 [transformOrigin] 인자 (line 791~794, Iter 6 Stage 5
-                //   산출) 는 본 Stage 4 영역 외 → 변경 0. 본 Stage 4 는 동일 [transformOriginFraction]
-                //   state 를 inverse path 의 EditorInputLayer 인자로 추가 결선만 수행 → forward
-                //   (graphicsLayer) ↔ inverse (screenToContent) 의 SSoT 정합 회복.
-                transformOriginFractionXProvider = { transformOriginFraction.x },
-                transformOriginFractionYProvider = { transformOriginFraction.y },
+                //   forward (graphicsLayer.transformOrigin = (0, 0)) ↔ inverse (default 0 path)
+                //   가 모두 pivot=(0,0) 가정 위 → base mismatch risk 0 (SSoT-3 자연 정합).
                 dpi = dpi,
                 onTapDispatched = onTapDispatched,
                 // DOCUNOTE-158 Iteration 13 Stage 3 — RC-SHAPE-4 + UDQ_ITER13-4 = A 정합.
