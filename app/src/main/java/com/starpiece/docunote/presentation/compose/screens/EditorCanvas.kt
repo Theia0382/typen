@@ -452,38 +452,58 @@ fun EditorCanvas(
         viewportManager.computeCumulativeContentHeightPx(document, dpi)
     }
 
-    // DOCUNOTE-158 Iteration 6 Stage 5 — cumulativeContentWidthPx 산출 (D_ITER6-4 = B).
+    // DOCUNOTE-158 Iteration 6 Stage 5 — cumulativeContentWidthPx 산출 (D_ITER6-4 = B) +
+    //   Iteration 18 Stage 2 — DRY-1 통합 (D_ITER18-3 = α + UDQ_ITER18-3 = A + UDQ_ITER18-4 = A).
+    //
+    //   ## 책임 (UDQ_ITER18-4 = A — ViewportManager helper SSoT 위임)
+    //
     //   Document 의 max page width (px, dpi 기준) 를 산출하여 안 Canvas 의 .width(...) 에
     //   명시. 기존 (Iteration 5 Stage 6 Hotfix) 의 `.fillMaxWidth()` 가 toolbar 영역까지
     //   포함된 viewport 너비 전체를 차지 → graphicsLayer scale 시 canvas right edge 가
     //   toolbar left edge 에 정합되어 page right 가 항상 toolbar 에 붙는 F4 회귀를 야기
     //   했다. 본 산출은 page width 정합 — canvas right edge = page right edge.
     //
-    //   # 산출 정책 (KISS / SSoT — ViewportManager 의 computeCumulativeContentHeightPx 와 sibling)
+    //   ## Iteration 18 Stage 2 — DRY-1 통합 (RC-DRY-1 — 산출 본문 SSoT 단일화)
     //
-    //   `document.pages.maxOfOrNull { ... }` 으로 모든 페이지 중 max width 의 EMU 를 [Long]
-    //   으로 추출 → [Int] saturation (A4 7,560,000 EMU / A5 5,328,000 EMU 등 모두 안전 범위) →
-    //   [CoordinateSystem.emuToPixel] 로 px 환산. 빈 [Document.pages] 케이스는 0f.
+    //   Iter 6 Stage 5 산출의 inline body (`document.pages.maxOfOrNull { widthEmu →
+    //   emuToPixel }`) 는 Iter 17 Stage 2 산출의 [ViewportManager.computeCumulativeContentWidthPx]
+    //   helper 본문과 정확히 동일 산출 (DRY-1 위반 — 동일 산식 두 위치 사본). Iter 17 Stage 2
+    //   helper 도입 시 inline body 제거가 보류되어 (Iter 17 우선순위 = transformOrigin pivot
+    //   inverse 결선) Iter 17 Stage 2 산출 (Code `5e29bad`) 시점부터 DRY-1 잔존. 본 Stage 2
+    //   영역에서 inline body 폐기 + helper 위임 → ViewportManager helper 단독 SSoT 정합 회복
+    //   (SSoT-2 정합).
     //
-    //   # orientation 무시 정책 (Iteration 5 산출 정합)
+    //   ## sibling pattern 정합 (UDQ_ITER18-3 = A — height 영역 변경 0)
+    //
+    //   [cumulativeContentHeightPx] (line 451-453 영역) 는 이미 Iter 17 산출 시점에
+    //   [ViewportManager.computeCumulativeContentHeightPx] 위임 — height/width sibling 정합 보장
+    //   (KISS / DRY 정합). 본 Stage 2 영역에서 width 만 helper 위임 갱신 (height 영역 변경 0).
+    //
+    //   ## 산출 정책 (ViewportManager.computeCumulativeContentWidthPx 본문 정합)
+    //
+    //   `document.pages.maxOfOrNull { page → emuLongToPixel(page.pageSettings.pageSize.widthEmu,
+    //   dpi) } ?: 0f` — Iter 17 Stage 2 산출 helper 본문 ([ViewportManager] line 785-789 영역)
+    //   과 정확히 동일 산출 결과 (errors 0 정량 검증). [CoordinateSystem.emuToPixel] 직접 호출
+    //   대신 helper 안의 `emuLongToPixel` (Long-overload) 호출 — `Int.MAX_VALUE` saturation
+    //   책임은 helper 가 흡수.
+    //
+    //   ## orientation 무시 정책 (Iteration 5 산출 정합)
     //
     //   ViewportManager 의 `getPageViewports` / `computeCumulativeContentHeightPx` /
-    //   `contentPixelToPageLocalEMU` 는 모두 [com.starpiece.docunote.domain.document.model.PageSettings.orientation]
-    //   을 적용하지 않고 `pageSize.widthEmu` / `pageSize.heightEmu` 직접 사용 (Portrait 가정).
-    //   본 Stage 5 의 cumulativeContentWidthPx 도 동일 정책 — 후속 Stage 가 ViewportManager
-    //   에 orientation-aware helper 를 도입하면 본 산출도 동일 helper 위임 예정.
+    //   `computeCumulativeContentWidthPx` / `contentPixelToPageLocalEMU` 는 모두
+    //   [com.starpiece.docunote.domain.document.model.PageSettings.orientation] 을 적용하지 않고
+    //   `pageSize.widthEmu` / `pageSize.heightEmu` 직접 사용 (Portrait 가정). 본 Stage 2 의
+    //   helper 위임도 동일 정책 — 후속 Stage 가 ViewportManager 에 orientation-aware helper 를
+    //   도입하면 helper 본문 갱신만으로 본 호출 site 자동 정합.
     //
-    //   # PageSettings 정확한 도메인 명명 (Stage 5 R1 정합)
+    //   ## PageSettings 정확한 도메인 명명 (Stage 5 R1 정합 보존)
     //
     //   `pageSize.widthEmu` (소문자 m) — `widthEMU` (대문자 EMU) 가 아님. 본 v0.x Domain
     //   Model spec v0.2 §3.10 정합. EMU 약식 식별자는 [CoordinateSystem.EMU_PER_INCH] 등
-    //   const 명명에서만 사용된다.
+    //   const 명명에서만 사용된다 — 본 helper 위임 갱신 후에도 helper 본문 안에서 동일 명명
+    //   보존 ([ViewportManager.computeCumulativeContentWidthPx] line 787 영역).
     val cumulativeContentWidthPx = remember(document, dpi) {
-        document.pages.maxOfOrNull { page ->
-            val widthEmuLong = page.pageSettings.pageSize.widthEmu
-            val widthEmuInt = widthEmuLong.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-            CoordinateSystem.emuToPixel(widthEmuInt, dpi)
-        } ?: 0f
+        viewportManager.computeCumulativeContentWidthPx(document, dpi)
     }
 
     // DOCUNOTE-158 Iteration 18 Stage 1 — transformOriginFraction state hoist 폐기
