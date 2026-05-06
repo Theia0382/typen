@@ -967,11 +967,16 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
  * (DOCUNOTE-158 Iteration 9 Stage 1 — TapToMoveCursorLayer 본문 흡수 — Iter 5 Stage 3 +
  * Iter 6 Stage 3 + Iter 7 Stage 2 산출 정합 보존).
  *
- * # 본문 흡수 path (변경 0)
+ * # 본문 흡수 path
  *
- * 1. **drag detection** — touchSlop 초과 movement 시 tap cancel + 즉시 return (consume 0 →
+ * 1. **multi-touch detection** — 매 frame `pressedCount >= 2` 검증 시 tap cancel + 즉시 return
+ *    (consume 0 → outer Box 의 pinch zoom + pan path 위임 — Iter 6 Stage 5 산출 정합).
+ *    DOCUNOTE-158 Iteration 19 Stage 4 — D_ITER19-4 = B (RC-TWO-FINGER-PAN fix) 영역 보강 —
+ *    runStrokePath / runEraserPath / runShapePath sibling 본문 패턴 정합 (DRY). 본 path 는
+ *    mid-tap live state 0 이므로 cancel target 부재 (state mutation 0).
+ * 2. **drag detection** — touchSlop 초과 movement 시 tap cancel + 즉시 return (consume 0 →
  *    outer Box 의 1-finger Touch panning 위임 — Iter 8 Stage 1 산출 정합).
- * 2. **up detection** — drag 미발생 + change.changedToUp() 진입 시:
+ * 3. **up detection** — drag 미발생 + change.changedToUp() 진입 시:
  *    - viewportManager.contentPixelToPageLocalEMU → [PageLocalHit] non-null 분기 안:
  *      - [EditorCommand.MoveCursor] + [CursorTarget.Coordinate] dispatch.
  *      - [onTapDispatched] callback 호출.
@@ -1027,6 +1032,20 @@ private suspend fun AwaitPointerEventScope.runTapPath(
 
     while (true) {
         val event = awaitPointerEvent(PointerEventPass.Main)
+        val pressedCount = event.changes.count { it.pressed }
+
+        // 2-finger 진입 → tap cancel + gesture 종료 (consume 0 → outer Box pinch zoom + pan
+        //   위임 — Iter 8 Stage 1 산출 정합). DOCUNOTE-158 Iteration 19 Stage 4 — D_ITER19-4 = B
+        //   (RC-TWO-FINGER-PAN fix) 영역. runStrokePath / runEraserPath / runShapePath sibling
+        //   본문 패턴 정합 (DRY) — 본 path 는 mid-tap live state 0 이므로 cancel target 부재
+        //   (state mutation 0).
+        if (pressedCount >= 2) {
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "runTapPath cancelled — 2-finger detected mid-tap")
+            }
+            return
+        }
+
         val change = event.changes.first()
 
         // drag 검증 — touchSlop 초과 movement 시 tap cancel (consume 0 → outer Box panning
