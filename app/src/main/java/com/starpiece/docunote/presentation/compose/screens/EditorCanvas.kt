@@ -688,30 +688,52 @@ fun EditorCanvas(
                                     //   변환 SSoT) 호출로 cascading → panning amount = screen pixel
                                     //   delta / scale 정합 (사용자 손가락 추종).
                                     //
-                                    //   ## 부호 정합 — Compose [calculatePan] 산출 보존
-                                    //
-                                    //   panChange (Compose [calculatePan] 산출) 는 centroid 이동
-                                    //   방향과 같은 부호 (finger 오른쪽 → panChange.x 양수). content
-                                    //   가 finger 따라 같은 방향 이동 → offset 양수 증가 → 본 호출
-                                    //   site 의 deltaScreen 인자에 panChange 부호 그대로 전달
-                                    //   (호출자 부호 책임 — Stage 1 KDoc §부호 책임 정합). 1-finger
-                                    //   path 의 `-dx` / `-dy` 와는 부호 다른 영역 — Compose
-                                    //   [calculatePan] 가 이미 적절한 부호 (centroid 이동 방향) 산출.
-                                    //
                                     //   ## R_ITER19-1 정합 — zoom 후 scale 명시 전달
                                     //
                                     //   `scale = zoomed.scale` 명시 — Stage 1 산출 [TransformState.zoom]
                                     //   본문이 scale 갱신 후 newOffset 산식을 적용하는 정합과 일관
                                     //   (Pre-144 정합 — pinch 매 step 의 panChange 는 zoom 갱신 후
                                     //   scale 기준으로 content pixel 변환).
+                                    //
+                                    // # DOCUNOTE-158 Iteration 20 Stage 1 — Pre-144 정합 부호 회귀
+                                    //   (R1 fix — D_ITER20-2 = B + D_ITER20-3 = B + UDQ_ITER20-2 = A
+                                    //   정합).
+                                    //
+                                    //   ## 변경 영역 — 2-finger pinch+pan deltaScreenX/Y 부호 반전
+                                    //
+                                    //   Iter 19 Stage 2 산출은 `panChange.x` / `panChange.y` 를 부호
+                                    //   그대로 전달하여 [TransformState.pan] overload 의 `+= delta /
+                                    //   scale` 가산식과 결합되었으나, Pre-144 (`dced842`) 정합 분석
+                                    //   결과 본 부호 결선은 1-finger path (line 770-774) 의 `-dx` /
+                                    //   `-dy` 와 의미 대칭이 어긋났다 — 1-finger 의미는 "finger 오른쪽
+                                    //   → content 왼쪽으로 보임 = viewport 가 오른쪽으로 = offsetX
+                                    //   양수 증가 → 호출자 부호 반전 `-dx`" 인데, 2-finger panChange
+                                    //   는 동일 의미를 표현해야 함 (centroid 이동 = viewport 이동
+                                    //   의도). 본 Stage 1 영역에서 호출 site 의 `panChange.x` →
+                                    //   `-panChange.x` / `panChange.y` → `-panChange.y` 부호 반전
+                                    //   회복 (Pre-144 정합 + 1-finger 의미 대칭 정합).
+                                    //
+                                    //   ## UDQ_ITER20-2 = A 정합 — 호출자 부호 책임 보존
+                                    //
+                                    //   부호 반전은 호출 site 단독 책임으로 봉인 — [TransformState.pan]
+                                    //   overload 본문은 변경 0 (안에서 부호 반전 도입 금지). 1-finger
+                                    //   path 와 2-finger path 모두 `deltaScreenX = -screenDeltaX` /
+                                    //   `deltaScreenY = -screenDeltaY` 호출 site 부호 책임으로 일관
+                                    //   (호출자 부호 책임 SSoT).
+                                    //
+                                    //   ## 1-finger 영역 (line 770-774) 보존 — R_ITER20-1 회귀 차단
+                                    //
+                                    //   1-finger Touch drag path 의 `-dx` / `-dy` 부호 (Iter 19 Stage 2
+                                    //   산출) 는 Pre-144 정합과 일치 — 본 Stage 1 영역에서 변경 0
+                                    //   (R_ITER20-1 회귀 차단).
                                     val zoomed = transformState.zoom(
                                         factor = zoomChange,
                                         pivotX = centroid.x,
                                         pivotY = centroid.y
                                     )
                                     val panned = zoomed.pan(
-                                        deltaScreenX = panChange.x,
-                                        deltaScreenY = panChange.y,
+                                        deltaScreenX = -panChange.x,
+                                        deltaScreenY = -panChange.y,
                                         scale = zoomed.scale
                                     )
                                     transformState = viewportManager.constrainTransform(

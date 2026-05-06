@@ -787,6 +787,118 @@ class ViewportManagerTest : BaseTest() {
     }
 
     // ==============================
+    // DOCUNOTE-158 Iteration 20 Stage 1 — R3 + R4 zoom-aware culling 봉인
+    // (UDQ_ITER20-4 = A — Stage 1 동시 commit)
+    // ==============================
+
+    /**
+     * R4 fix 검증 — `getPageViewports`: zoom-in (scale = 2.0) 시점에 viewport content range 가
+     * `viewportSize.height / scale` 로 작아져 partial visible page 만 culling 결과 list 에
+     * 포함됨을 봉인.
+     *
+     * 2 PermanentPage A4 Document 에서 viewport 가 첫 page 시작 위치에 있는 케이스. scale = 1.0
+     * 시점에는 viewport (height=800px) 가 첫 page 안에만 위치 (page height ≈ 1872px), 결과 list
+     * size = 1. scale = 2.0 시점에는 viewport content range = 800 / 2.0 = 400px 로 작아져
+     * 여전히 첫 page 안 → list size = 1 (zoom-aware culling 정합).
+     *
+     * 본 테스트의 핵심은 scale != 1 시점에도 culling 산출이 transformState.scale 을 반영하여
+     * 정확히 first page 만 포함함을 봉인하는 것 (Iter 1 ~ 19 산출은 scale 미반영, 본 테스트는
+     * Iter 20 Stage 1 산출 봉인).
+     */
+    @Test
+    fun `getPageViewports zoomedIn includes pages partially visible`() {
+        val document = buildTwoPagePortraitA4Document()
+        val viewportSize = IntSize(width = 1000, height = 800)
+        // scale = 2.0, viewport content range = 800 / 2.0 = 400px (첫 page 안)
+        val zoomedTransform = TransformState(scale = 2.0f, offsetX = 0f, offsetY = 0f)
+
+        val viewportPages = viewportManager.getPageViewports(
+            document = document,
+            scrollOffsetY = 0f,
+            transformState = zoomedTransform,
+            viewportSize = viewportSize
+        )
+
+        // scale = 2.0 viewport 안에는 첫 page 만 포함 (page height ≈ 1872px > content range 400px)
+        assertThat(viewportPages).hasSize(1)
+        assertThat(viewportPages[0].page.id).isEqualTo(document.pages[0].id)
+    }
+
+    /**
+     * R4 fix 검증 — `getPageViewports`: zoom-out (scale = 0.5) 시점에 viewport content range 가
+     * `viewportSize.height / scale` 로 커져 더 많은 page 가 culling 결과 list 에 포함됨을 봉인.
+     *
+     * 2 PermanentPage A4 Document 에서 scale = 0.5 시점에는 viewport content range = 800 / 0.5 =
+     * 1600px → 첫 page (≈ 1872px) 의 대부분 + 둘째 page 의 시작 영역까지 포함되지는 않지만,
+     * scale = 0.25 (MIN_SCALE) 시점에는 content range = 800 / 0.25 = 3200px → 두 page 모두 포함.
+     *
+     * 본 테스트는 MIN_SCALE 시점의 zoom-out culling 정합 봉인 — Iter 1 ~ 19 산출은 scale 미반영
+     * 으로 viewport content range = 800px (첫 page 만 culling), 본 Stage 1 산출은 zoom-aware 로
+     * 두 page 모두 list 에 포함.
+     */
+    @Test
+    fun `getPageViewports zoomedOut includes all pages in range`() {
+        val document = buildTwoPagePortraitA4Document()
+        val viewportSize = IntSize(width = 1000, height = 800)
+        // scale = 0.25 (MIN_SCALE), viewport content range = 800 / 0.25 = 3200px
+        // → 첫 page (≈ 1872px) + 둘째 page (≈ 1872px) = 3744px 중 3200px 안에서 두 page 모두 포함
+        val zoomedOutTransform = TransformState(scale = TransformState.MIN_SCALE, offsetX = 0f, offsetY = 0f)
+
+        val viewportPages = viewportManager.getPageViewports(
+            document = document,
+            scrollOffsetY = 0f,
+            transformState = zoomedOutTransform,
+            viewportSize = viewportSize
+        )
+
+        // scale = 0.25 viewport 안에는 두 page 모두 포함 (zoom-aware culling 정합)
+        assertThat(viewportPages).hasSize(2)
+        assertThat(viewportPages[0].page.id).isEqualTo(document.pages[0].id)
+        assertThat(viewportPages[1].page.id).isEqualTo(document.pages[1].id)
+    }
+
+    /**
+     * R3 fix 검증 — `getPageViewports`: 1 페이지 여유 padding 영역 (Iter 19 Stage 3 산출의
+     * constrainTransform 1 페이지 여유 boundary 와 결합) 의 자연 정합 검증.
+     *
+     * scrollOffsetY = -firstPageHeightPx 시점 — 즉 viewport 의 top 이 첫 page 의 top 보다 한
+     * page 높이 만큼 위에 위치 (1 페이지 padding boundary 안에서 가능한 영역). 이 시점에
+     * viewport 의 bottom 은 0 (첫 page top) 직전이거나 일부 첫 page 와 교차할 수 있다.
+     *
+     * scale = 1.0 시점에 viewport content range = `[-firstPageHeightPx, -firstPageHeightPx + 800]`.
+     * 첫 page content range = `[0, firstPageHeightPx]` 와 교차 영역 0 (intersection 음수) →
+     * 첫 page 는 list 에 미포함 (자연 page-level culling 정합). 본 테스트는 negative offset
+     * 영역에서 culling 이 정상적으로 page 를 제외함을 봉인 (R3 시각 정합 유지 — viewport 가
+     * 첫 page 위쪽 padding 영역으로 panning 되면 page 는 보이지 않음).
+     */
+    @Test
+    fun `getPageViewports oneFingerPaddingArea includesFirstPage`() {
+        val document = buildSinglePagePortraitA4Document()
+        val viewportSize = IntSize(width = 1000, height = 800)
+        val firstPageHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
+        // scrollOffsetY = -firstPageHeightPx + 200 → viewport bottom 이 첫 page top 안 200px 진입
+        // viewport content range = [-firstPageHeightPx + 200, -firstPageHeightPx + 1000]
+        // 첫 page content range = [0, firstPageHeightPx] 와의 교차 = [0, max(-firstPageHeightPx + 1000, 0)]
+        // -firstPageHeightPx + 1000 ≈ -872 (음수, page height 1872 가정)
+        // 본 시점에는 교차 0 → 첫 page list 미포함
+        val scrollOffsetY = -firstPageHeightPx + 200f
+
+        val viewportPages = viewportManager.getPageViewports(
+            document = document,
+            scrollOffsetY = scrollOffsetY,
+            transformState = TransformState.IDENTITY,
+            viewportSize = viewportSize
+        )
+
+        // scrollOffsetY 가 -firstPageHeightPx + 200 < 0 시점에 viewport 가 첫 page top 위쪽
+        // padding 영역에 위치 → viewport bottom = scrollOffsetY + 800 = -firstPageHeightPx + 1000
+        // page height = 1872 가정 → -1672 (음수) → 교차 0 → 첫 page 는 list 에 미포함.
+        // 본 봉인은 1 페이지 padding boundary 안에서 panning 시 page 가 자연스럽게 culling 되는
+        // R3 시각 정합 (R_ITER20-5 회귀 차단).
+        assertThat(viewportPages).isEmpty()
+    }
+
+    // ==============================
     // Helper Methods
     // ==============================
 

@@ -558,12 +558,24 @@ class ViewportManager {
      * page-local clip 의 left = 0, right = page width (EMU). 향후 zoom 적용 시 X 축 culling
      * 정밀화는 후속 Stage 영역.
      *
-     * # zoom / pan 정책 (V2-7 = A 정합 + Iteration 8 Stage 3 — scrollOffsetY SSoT 갱신)
+     * # zoom / pan 정책 (V2-7 = A 정합 + Iteration 8 Stage 3 — scrollOffsetY SSoT 갱신
+     * + Iteration 20 Stage 1 — R3 + R4 zoom-aware culling fix)
      *
-     * 본 메서드는 [transformState] 의 scale 만으로 viewport content range 를 확장하지 않는다.
-     * pan 은 [scrollOffsetY] 가 흡수한다. [transformState] 의 invariants 만 본 메서드가 보장
-     * 한다 (init 검증으로 강제됨). 명시적 zoom/pan 영역 culling 은 [constrainTransform] 가
-     * 책임진다.
+     * 본 메서드의 zoom 정책은 Iteration 20 Stage 1 (Code: 본 변경) 에서 갱신되었다:
+     *
+     * - **이전 (Iteration 1 ~ 19)**: viewport content range = `viewportSize.height` (scale
+     *   미반영). graphicsLayer 가 post-transform 합성 담당 위임 정책. 그러나 culling 결과
+     *   list 안 page 들에 대해서만 합성을 수행하므로 scale != 1 시점에 page 누락 발생.
+     * - **이후 (Iteration 20 Stage 1)**: viewport content range = `viewportSize.height /
+     *   clampedScale` (zoom-aware). scale > 1 시점에 viewport content range 작아짐 (확대된
+     *   영역만 culling), scale < 1 시점에 viewport content range 커짐 (축소된 영역 모두
+     *   culling). [TransformState.MIN_SCALE] ~ [TransformState.MAX_SCALE] clamp 보장
+     *   (UDQ_ITER20-5 = A — idempotent).
+     *
+     * pan 은 [scrollOffsetY] 가 흡수한다. [transformState] 의 invariants 는 본 메서드 안
+     * idempotent clamp 로 보장된다 (init 검증과 sibling 정합). 명시적 zoom/pan 영역 boundary
+     * 는 [constrainTransform] 가 책임진다 (Iter 19 Stage 3 — 상하좌우 1 페이지 여유 padding
+     * 보존, R_ITER20-5 회귀 차단).
      *
      * ## scrollOffsetY SSoT 갱신 (Iteration 8 Stage 1, Code `aff8059`)
      *
@@ -611,16 +623,45 @@ class ViewportManager {
             return emptyList()
         }
 
-        // viewport content range (content space, pixel)
-        val viewportTopContent = scrollOffsetY
-        val viewportBottomContent = scrollOffsetY + viewportSize.height.toFloat()
+        // # DOCUNOTE-158 Iteration 20 Stage 1 — R3 + R4 zoom-aware culling fix
+        //
+        // ## R4 fix — viewport content range 에 scale 반영 (zoom-aware)
+        //
+        // Iter 8 Stage 1 산출은 `viewportBottomContent = scrollOffsetY + viewportSize.height`
+        // 였으며 transformState.scale 을 culling 산출에 반영하지 않았다 — graphicsLayer 의
+        // post-transform 합성 위임 정책 (Modifier.graphicsLayer 가 후속 합성 담당). 그러나
+        // graphicsLayer 는 culling 결과 list 안 page 들에 대해서만 합성을 수행하므로, scale
+        // 미반영 culling 은 다음 두 결함을 유발했다:
+        //   - **R4 결함 (zoom-out)**: scale < 1 시점에 viewport 가 더 많은 content range 를
+        //     실제로 표시 (graphicsLayer scale 적용 후), 그러나 culling 은 viewportSize.height
+        //     단위로 list 산출 → viewport 안에 보여야 할 page 들이 list 에서 누락 → 빈 영역
+        //     발생.
+        //   - **R3 결함 (boundary)**: constrainTransform 의 1 페이지 여유 boundary (Iter 19
+        //     Stage 3) 와 결합 시, panning 으로 page 가 viewport 위/아래로 partial visible 인
+        //     영역에서 culling 이 page 를 누락 → page 가 보이지 않는 시점이 발생.
+        //
+        // ## fix 본문 — viewport content range = viewportSize.height / scale
+        //
+        // graphicsLayer 가 content 를 scale 배 확대/축소하므로, scale 적용 후 viewport 안에
+        // 들어오는 content range 는 `viewportSize.height / scale` 이다. clampedScale (MIN_SCALE
+        // 0.25 ~ MAX_SCALE 4.0) 으로 제한된 범위 안 산출 — TransformState.init 가 이미 강제
+        // 하지만 sibling 패턴 정합으로 idempotent clamp 추가 (UDQ_ITER20-5 = A 정합).
+        //
+        // ## UDQ_ITER20-1 = B 정합 — 추가 padding 산식 0
+        //
+        // viewport content range 산출에 추가 padding 을 도입하지 않는다 — constrainTransform
+        // 의 1 페이지 여유 boundary (Iter 19 Stage 3) 와 zoom-aware culling 의 결합 효과로
+        // R3 + R4 시각 효과가 자연 정합 수학으로 회복됨 (Planning §7.1 검증 위임).
+        //
+        // ## R_ITER20-2 정합 — 시그니처 보존
+        //
+        // 시그니처 (인자 list / 반환 타입) 변경 0 — 호출 site 영향 0.
+        val clampedScale = transformState.scale.coerceIn(TransformState.MIN_SCALE, TransformState.MAX_SCALE)
+        val viewportContentHeight = viewportSize.height.toFloat() / clampedScale
 
-        // transformState invariants 사용 (scale invariant 강제, V2-6 = A 정합).
-        // 본 v0.x 구현은 transformState.scale 을 viewport content range 산출에 직접 반영
-        // 하지 않는다 — Modifier.graphicsLayer 가 후속 합성을 담당. 이 위임 정책은 향후
-        // zoom-aware viewport culling 영역에서 진화될 수 있다.
-        @Suppress("UNUSED_VARIABLE")
-        val unused = transformState
+        // viewport content range (content space, pixel — zoom-aware)
+        val viewportTopContent = scrollOffsetY
+        val viewportBottomContent = scrollOffsetY + viewportContentHeight
 
         // 누적 top Y (각 page 의 content space top 위치, pixel)
         var cumulativeTop = 0f
