@@ -809,20 +809,33 @@ class ViewportManager {
      * 갱신 path (gesture step + pan delta) 는 본 메서드를 매 step 통과해야 invariants 가 보장
      * 된다 (DRY — 별도의 page-top / page-bottom clamp 추가 도입 0).
      *
-     * ## clamp 의 실제 정책 (DOCUNOTE-118 padding 정합 — `TransformState.constrainToBounds`)
+     * ## clamp 의 실제 정책 (DOCUNOTE-158 Iteration 19 Stage 3 — D_ITER19-3 변경, 1 페이지 padding)
      *
-     * 본 메서드는 도메인의 [TransformState.constrainToBounds] 에 위임하며, 그 정책은
-     * **viewport-padding** 정책 (DOCUNOTE-118):
+     * 본 메서드는 사용자 결정 (D_ITER19-3 변경) 에 따라 **상하좌우 각 1 페이지 여유** 정책을
+     * 직접 적용한다 — 도메인 [TransformState.constrainToBounds] 의 viewport-padding (DOCUNOTE-118)
+     * 정책은 본 overload 에서 위임 폐기 (private overload 의 stateful path 는 보존).
      *
-     * - **offsetY 하한**: `-(viewportHeight / scale)` — 페이지 첫 페이지를 viewport 끝까지
-     *   위로 밀 수 있다 (음수 offset 허용).
-     * - **offsetY 상한**: `max(-(viewportHeight / scale), contentHeight)` — 마지막 페이지를
-     *   viewport 끝까지 아래로 밀 수 있다 (`contentHeight` 까지 허용).
+     * 사용자 결정 인용:
+     * > "패닝 공간 여유는 상하좌우 1페이지 정도씩. 첫 페이지도 위로 한 페이지 공간은 올릴 수
+     * >  있고 마지막 페이지도 아래로 한 페이지 공간은 내릴 수 있게. 좌우도 각각 한 페이지 공간
+     * >  여유."
      *
-     * **단순한 `[0, contentHeight - viewportHeight]` clamp 가 아니다**. DOCUNOTE-118 의
-     * UX 정책 — 페이지를 어느 쪽 끝으로든 밀어낼 수 있다 — 가 우선한다. 따라서 호출자
-     * 는 사용자 gesture 직후 본 메서드를 매 step 호출하여 위 정책으로 clamp 된 offset 을
-     * 유일한 source 로 사용해야 한다 (Iteration 8 Stage 1 의 EditorCanvas 결선 정합).
+     * ### 산식 (단위: content pixel — Iter 16 Stage 1 정합)
+     *
+     * `firstPageHeightPx` = 첫 페이지 height (px), `lastPageHeightPx` = 마지막 페이지 height (px),
+     * `pageWidthPx` = max page width (px) = `contentWidthPixel`. `visibleWidthPx` =
+     * `viewportSize.width / scale`, `visibleHeightPx` = `viewportSize.height / scale`.
+     *
+     * - **offsetX 하한**: `-pageWidthPx` — 좌측으로 1 페이지 너비 여유.
+     * - **offsetX 상한**: `contentWidthPixel + pageWidthPx - visibleWidthPx` — 마지막 페이지의
+     *   우측에서 1 페이지 너비 여유 (visibleWidthPx 차감으로 viewport 우측 끝까지 정합).
+     * - **offsetY 하한**: `-firstPageHeightPx` — 첫 페이지 위로 1 페이지 높이 여유.
+     * - **offsetY 상한**: `contentHeightPixel + lastPageHeightPx - visibleHeightPx` — 마지막
+     *   페이지 아래로 1 페이지 높이 여유.
+     *
+     * Lower-bound 가 upper-bound 를 초과 (visibleSize 가 contentSize + pagePadding 보다 큰 작은
+     * 문서 + 큰 viewport 케이스) 시 `coerceIn` 의 invariant (`min ≤ max`) 보장을 위해
+     * `maxOf(minOffset, maxOffset)` 안전망 적용 — minOffset 우선 (좌측/상단 여유 보장).
      *
      * # Document 영역 산출
      *
@@ -859,14 +872,22 @@ class ViewportManager {
             return transformState
         }
 
-        // Document 영역 — cumulative pages content height (pixel) + first page width (pixel).
-        val contentHeightPixel = document.pages.sumOf { page ->
-            emuLongToPixel(page.pageSettings.pageSize.heightEmu, dpi).toDouble()
-        }.toFloat()
+        // Document 영역 — cumulative pages content height (pixel) + max page width (pixel).
+        // Iter 18 Stage 2 의 helper SSoT (max width / cumulative height) 위임 — DRY 정합.
+        val contentHeightPixel = computeCumulativeContentHeightPx(document, dpi)
+        val contentWidthPixel = computeCumulativeContentWidthPx(document, dpi)
 
-        val contentWidthPixel = document.pages.firstOrNull()?.let { firstPage ->
-            emuLongToPixel(firstPage.pageSettings.pageSize.widthEmu, dpi)
+        // 1 페이지 padding 영역 (D_ITER19-3 변경 — content pixel 단위).
+        // - 상단: 첫 페이지 height (위로 1 페이지 여유)
+        // - 하단: 마지막 페이지 height (아래로 1 페이지 여유)
+        // - 좌/우: max page width (= contentWidthPixel; vertical scrolling 모델 가정 정합)
+        val firstPageHeightPx = document.pages.firstOrNull()?.let { firstPage ->
+            emuLongToPixel(firstPage.pageSettings.pageSize.heightEmu, dpi)
         } ?: 0f
+        val lastPageHeightPx = document.pages.lastOrNull()?.let { lastPage ->
+            emuLongToPixel(lastPage.pageSettings.pageSize.heightEmu, dpi)
+        } ?: 0f
+        val pageWidthPx = contentWidthPixel
 
         // scale 안전망 clamp (V2-6 = A) — TransformState.init 가 이미 강제하지만, 본 path
         // 는 stateless overload 로서 idempotent 보장.
@@ -874,21 +895,36 @@ class ViewportManager {
             TransformState.MIN_SCALE,
             TransformState.MAX_SCALE
         )
-
-        // 도메인 [TransformState.constrainToBounds] 위임 — DOCUNOTE-118 padding 정책
-        // (visibleSize padding 으로 페이지를 viewport 끝까지 밀 수 있음) 정합.
         val rescaled = if (clampedScale != transformState.scale) {
             transformState.copy(scale = clampedScale)
         } else {
             transformState
         }
 
-        return rescaled.constrainToBounds(
-            contentWidth = contentWidthPixel,
-            contentHeight = contentHeightPixel,
-            viewportWidth = viewportSize.width.toFloat(),
-            viewportHeight = viewportSize.height.toFloat()
-        )
+        // viewport visible size (content pixel — Iter 16 Stage 1 정합).
+        val visibleWidthPx = viewportSize.width.toFloat() / clampedScale
+        val visibleHeightPx = viewportSize.height.toFloat() / clampedScale
+
+        // 1 페이지 여유 boundary 산식 (D_ITER19-3 변경).
+        val minOffsetX = -pageWidthPx
+        val rawMaxOffsetX = contentWidthPixel + pageWidthPx - visibleWidthPx
+        val maxOffsetX = maxOf(minOffsetX, rawMaxOffsetX)
+
+        val minOffsetY = -firstPageHeightPx
+        val rawMaxOffsetY = contentHeightPixel + lastPageHeightPx - visibleHeightPx
+        val maxOffsetY = maxOf(minOffsetY, rawMaxOffsetY)
+
+        val constrainedOffsetX = rescaled.offsetX.coerceIn(minOffsetX, maxOffsetX)
+        val constrainedOffsetY = rescaled.offsetY.coerceIn(minOffsetY, maxOffsetY)
+
+        return if (
+            constrainedOffsetX != rescaled.offsetX ||
+            constrainedOffsetY != rescaled.offsetY
+        ) {
+            rescaled.copy(offsetX = constrainedOffsetX, offsetY = constrainedOffsetY)
+        } else {
+            rescaled
+        }
     }
 
     // ==============================
