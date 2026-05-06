@@ -722,6 +722,56 @@ fun EditorCanvas(
         // [runShapePath]) + [dispatchTapAtContentPixel] 시그니처에 transformState 인자가 추가되어
         // 6 호출 site 의 [ViewportManager.contentPixelToPageLocalEMU] 호출이 inverse transform
         // 을 매 호출마다 정확히 적용 — H_GESTURE_1 PASS 정합 회복.
+        //
+        // ## Iteration 16 Stage 1 — graphicsLayer translation 결선 갱신 (Pre-144 forward 의미론 회복)
+        //
+        // ### 결함 영역 — RC-PAN-OFFSET-MISMATCH (Iter 6~15 누적 잠복)
+        //
+        // Iteration 5 Stage 1 graphicsLayer 도입 시점 (Pre-144 Canvas API path → Compose
+        // graphicsLayer path 전환) 에 translation 결선이 단순 `-transformState.offsetX` /
+        // `-transformState.offsetY` 로 결정되었다. 그러나 Compose graphicsLayer 의 translation
+        // 단위 (screen pixel) 와 [TransformState.offsetX] / [TransformState.offsetY] 단위 (content
+        // pixel — Pre-144 Canvas API path 의미) 는 **서로 다르다**.
+        //
+        // - [TransformState] forward (R6 정합 — [ViewportManager.contentPixelToScreenPixel]):
+        //     `screenX = (contentX - offsetX) * scale`
+        //     `screenY = (contentY - offsetY) * scale`
+        //
+        // - 결함 path (Iter 5 Stage 1 ~ Iter 15 Stage Z) graphicsLayer forward (translation 단위
+        //   불일치):
+        //     `screenX = contentX * scale + (-offsetX)         = contentX * scale - offsetX`
+        //     `screenY = contentY * scale + (-offsetY)         = contentY * scale - offsetY`
+        //
+        // - mismatch 정량: `offsetX * (1 - 1/scale)` (zoom = 1 시 0 정합 / zoom ≠ 1 시 발산).
+        //   이는 Iter 6 Stage 5 / Iter 8 Stage 1 / Iter 14 Stage 3 의 panning + zooming 영역에서
+        //   visual placement 가 [ViewportManager] forward 와 어긋나는 RC-PAN-OFFSET-MISMATCH
+        //   결함의 root cause 다 (Iter 16 Investigation Worklog `093505` D_ITER16-1 = D 식별).
+        //
+        // ### Iter 16 Stage 1 fix — 단순 곱 `-offsetX * scale` (D_ITER16-2 = C + UDQ_ITER16-2 = A)
+        //
+        // graphicsLayer translation 결선 본문 2 라인을 `-offsetX * scale` / `-offsetY * scale` 로
+        // 갱신 → Pre-144 Canvas API forward 의미론 회복:
+        //     `screenX = contentX * scale + (-offsetX * scale) = (contentX - offsetX) * scale`
+        //     `screenY = contentY * scale + (-offsetY * scale) = (contentY - offsetY) * scale`
+        //   → [TransformState] forward 와 100% 일치 (R6 정합 회복).
+        //
+        // ### 적용 영역 — graphicsLayer 결선 본문만 (D_ITER16-5 = B)
+        //
+        // 본 fix 는 graphicsLayer translation 결선 본문 2 라인만 갱신한다. [TransformState] 본문
+        // (R_ITER16-1) / [ViewportManager] 본문 (R_ITER16-2) / [EditorInputLayer] 본문
+        // (R_ITER16-3) / inner Box graphicsLayer 묶음 placement (R_ITER16-4) 는 모두 변경 0.
+        //
+        // ### scale 0 영역 division by zero 무영향 (R_ITER16-8 정합)
+        //
+        // 본 fix 는 **단순 곱** (`offset * scale`) — division 부재 → scale = 0 시점에도 0 곱 결과
+        // 가 well-defined. ViewportManager.contentPixelToPageLocalEMU 의 inverse path 의 scale
+        // lower bound 정합 (Iter 8 Stage 1 산출 — `MIN_SCALE` clamp) 은 본 fix 영역 외 → 보존.
+        //
+        // ### 후속 영역 — Iter 17+ (P1 deferred — D_ITER16-3 = α)
+        //
+        // RC-ORIGIN-PIVOT-IGNORED (TransformOrigin pivot 적용 시 forward 결선의 추가 pivot 정정
+        // 영역 — Investigation `093505` D_ITER16-1 = D 의 P1 영역) 은 본 Iter 16 Stage 1 fix 의
+        // 영역 외 → Iter 17+ 후속 분배.
         // ============================================================================
         Box(
             modifier = Modifier
@@ -730,8 +780,14 @@ fun EditorCanvas(
                 .graphicsLayer(
                     scaleX = transformState.scale,
                     scaleY = transformState.scale,
-                    translationX = -transformState.offsetX,
-                    translationY = -transformState.offsetY,
+                    // DOCUNOTE-158 Iteration 16 Stage 1 — Pre-144 forward 의미론 회복
+                    //   (RC-PAN-OFFSET-MISMATCH fix). 단순 `-offsetX` (Iter 5 Stage 1 ~ Iter 15
+                    //   Stage Z 산출) 는 graphicsLayer translation 단위 (screen pixel) ≠
+                    //   [TransformState.offsetX] 단위 (content pixel) 의 mismatch 영역 →
+                    //   `(contentX - offsetX) * scale` 정합으로 갱신 (D_ITER16-2 = C +
+                    //   UDQ_ITER16-2 = A 정합). 상단 KDoc "Iteration 16 Stage 1" 영역 참조.
+                    translationX = -transformState.offsetX * transformState.scale,
+                    translationY = -transformState.offsetY * transformState.scale,
                     transformOrigin = TransformOrigin(
                         pivotFractionX = transformOriginFraction.x,
                         pivotFractionY = transformOriginFraction.y
