@@ -11,11 +11,12 @@ package com.starpiece.docunote.domain.layout
  * - Validated: Scale is constrained to [MIN_SCALE, MAX_SCALE]
  * - Testable: Pure functions for transform calculations
  *
- * Coordinate System (from HLD v1.1):
+ * Coordinate System (from HLD v1.1, Iter 17 transformOrigin pivot 정합):
  * ```
  * Screen Space (screen coordinates)
  *     |
- *     | Reverse Transform: screenX/scale + offsetX
+ *     | Reverse Transform:
+ *     |   contentX = (screenX - transformOriginX * (1 - scale)) / scale + offsetX
  *     v
  * Content Space (content coordinates)
  *     |
@@ -24,9 +25,10 @@ package com.starpiece.docunote.domain.layout
  * Document Space (EMU coordinates)
  * ```
  *
- * Transform Formulas:
+ * Transform Formulas (Iter 17 정합 — graphicsLayer transformOrigin pivot 반영):
  * - Content -> Screen: screenX = (contentX - offsetX) * scale
- * - Screen -> Content: contentX = screenX / scale + offsetX
+ * - Screen -> Content: contentX = (screenX - transformOriginX * (1 - scale)) / scale + offsetX
+ *   (transformOriginX = 0 default → Pre-144 정합 자연 흡수)
  *
  * Usage Example:
  * ```kotlin
@@ -205,15 +207,64 @@ data class TransformState(
     /**
      * Reverse transform: screen coordinates -> content coordinates
      *
-     * Formula: contentCoord = screenCoord / scale + offset
+     * **Iteration 17 Stage 1** (DOCUNOTE-158): transformOrigin pivot inverse 정합.
+     *
+     * ## Root Cause: RC-ORIGIN-PIVOT-IGNORED
+     *
+     * 기존 본문 (`screenX / scale + offsetX`)은 Compose `graphicsLayer`의
+     * `transformOrigin` pivot 영향을 inverse에서 미반영했음. graphicsLayer는
+     * forward transform을 다음과 같이 적용:
+     *
+     * ```
+     * screen = (content - offset) * scale + transformOrigin * (1 - scale)
+     * ```
+     *
+     * 정확한 inverse는:
+     * ```
+     * content = (screen - transformOrigin * (1 - scale)) / scale + offset
+     * ```
+     *
+     * ## 수학 검증 (Round-trip)
+     *
+     * `content -> screen -> content` 항상 동일 값 산출:
+     * ```
+     * content
+     *   -> screen = (content - offset) * scale + transformOrigin * (1 - scale)
+     *   -> ((screen - transformOrigin * (1 - scale)) / scale) + offset
+     *   = (((content - offset) * scale + transformOrigin * (1 - scale)) - transformOrigin * (1 - scale)) / scale + offset
+     *   = ((content - offset) * scale) / scale + offset
+     *   = (content - offset) + offset
+     *   = content  ✅
+     * ```
+     *
+     * ## Pre-144 정합 (Backward Compatibility)
+     *
+     * `transformOriginX = 0f`, `transformOriginY = 0f` default 값 사용 시:
+     * ```
+     * content = (screen - 0 * (1 - scale)) / scale + offset
+     *         = screen / scale + offset    (Pre-144 본문과 동일)
+     * ```
+     *
+     * → DOCUNOTE-144 이전 호출 site는 자연 흡수 (LSP 보장).
      *
      * @param screenX Screen X coordinate (pixels)
      * @param screenY Screen Y coordinate (pixels)
+     * @param transformOriginX graphicsLayer transformOrigin X pivot in screen pixels
+     *                         (기본 0f — Pre-144 정합 backward compat).
+     * @param transformOriginY graphicsLayer transformOrigin Y pivot in screen pixels
+     *                         (기본 0f — Pre-144 정합 backward compat).
      * @return Pair of content coordinates (contentX, contentY)
      */
-    fun screenToContent(screenX: Float, screenY: Float): Pair<Float, Float> {
-        val contentX = screenX / scale + offsetX
-        val contentY = screenY / scale + offsetY
+    fun screenToContent(
+        screenX: Float,
+        screenY: Float,
+        transformOriginX: Float = 0f,
+        transformOriginY: Float = 0f
+    ): Pair<Float, Float> {
+        // RC-ORIGIN-PIVOT-IGNORED 정확한 inverse:
+        // content = (screen - transformOrigin * (1 - scale)) / scale + offset
+        val contentX = (screenX - transformOriginX * (1 - scale)) / scale + offsetX
+        val contentY = (screenY - transformOriginY * (1 - scale)) / scale + offsetY
         return Pair(contentX, contentY)
     }
 
