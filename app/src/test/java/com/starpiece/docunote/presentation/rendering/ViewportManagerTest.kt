@@ -758,16 +758,27 @@ class ViewportManagerTest : BaseTest() {
      * V2-7 = A — constrainTransform: pan boundary clamp 봉인 (Document 영역 안).
      *
      * 매우 큰 offset 입력이 Document 의 cumulative content height + viewport-aware padding 안
-     * 으로 clamp 됨을 검증한다 ([TransformState.constrainToBounds] 의 DOCUNOTE-118 padding
-     * 정책 정합).
+     * 으로 clamp 됨을 검증한다.
+     *
+     * # DOCUNOTE-158 Iteration 21 Stage 1 — Pre-144 viewport-padding 산식 정합 갱신 (UDQ_ITER21-2 = B)
+     *
+     * Iter 19 Stage 3 산출의 1 페이지 padding 정책 (`page-padding`) 은 본 Stage 1 영역에서
+     * 폐기되고 Pre-144 (`dced842`) 의 viewport-padding 정책으로 회복되었다 (D_ITER21-2 = C).
+     * 산식: `[-visibleSize, max(-visibleSize, contentSize)]` — viewport-aware padding (1
+     * viewport-worth 영역).
      */
     @Test
     fun `constrainTransform overload clamps excessive pan to bounds`() {
         val document = buildSinglePagePortraitA4Document()
         val viewportSize = IntSize(width = 1000, height = 800)
-        // 매우 큰 offset — 반드시 clamp 되어야 함 (DOCUNOTE-118 padding 정책)
+        // 매우 큰 offset — 반드시 clamp 되어야 함 (Pre-144 viewport-padding)
         // A4 페이지 높이 (EMU) = 10,692,000 EMU @ 160 DPI ≈ 1872 px
-        // pan boundary: visibleHeight=800 padding → maxOffsetY = max(-800, 1872) = 1872
+        // A4 페이지 너비 (EMU) = 7,560,000 EMU @ 160 DPI ≈ 1323 px
+        // Pre-144 산식 (Iter 21 Stage 1):
+        //   visibleHeightPx = 800 / 1.0 = 800
+        //   maxOffsetY = max(-800, 1872) = 1872
+        //   visibleWidthPx = 1000 / 1.0 = 1000
+        //   maxOffsetX = max(-1000, 1323) = 1323
         val excessiveTransform = TransformState(
             scale = 1.0f,
             offsetX = 999_999f,
@@ -780,10 +791,147 @@ class ViewportManagerTest : BaseTest() {
             viewportSize = viewportSize
         )
 
-        // offsetY 는 page height (~1872 px) 이내로 clamp 됨
+        // offsetY 는 contentHeightPixel (~1872 px) 이내로 clamp 됨 (Pre-144 정합)
         assertThat(constrained.offsetY).isLessThan(2000f)
-        // offsetX 는 page width (A4 = 7,560,000 EMU @ 160 DPI ≈ 1323 px) 이내로 clamp 됨
+        // offsetX 는 contentWidthPixel (~1323 px) 이내로 clamp 됨 (Pre-144 정합)
         assertThat(constrained.offsetX).isLessThan(2000f)
+    }
+
+    // ==============================
+    // DOCUNOTE-158 Iteration 21 Stage 1 — Pre-144 viewport-padding 봉인 (D_ITER21-2 = C)
+    // (UDQ_ITER21-2 = B — Iter 19 Stage 3 산출 폐기, Pre-144 정합 신규 봉인)
+    // ==============================
+
+    /**
+     * Iter 21 Stage 1 신규 봉인 (Pre-144 정합) — `constrainTransform`: viewport-padding 1
+     * viewport-worth 영역 (좌측/상단 minOffset = -visibleSize) 검증.
+     *
+     * Pre-144 (`dced842`) [TransformState.constrainToBounds] (line 235-263 영역) 100% 정합 산식:
+     * - `minOffsetX = -visibleWidthPx` — 좌측으로 1 viewport 여유
+     * - `minOffsetY = -visibleHeightPx` — 상단으로 1 viewport 여유
+     *
+     * scale = 1.0 / viewport (1000, 800) / A4 single-page 케이스에서 매우 큰 음수 offset
+     * 입력이 `[-visibleSize, ...]` 영역 안으로 clamp 됨을 봉인.
+     */
+    @Test
+    fun `constrainTransform Pre144 viewport padding clamps minOffset to negative visibleSize`() {
+        val document = buildSinglePagePortraitA4Document()
+        val viewportSize = IntSize(width = 1000, height = 800)
+        // 매우 큰 음수 offset — minOffset 으로 clamp 되어야 함
+        // Pre-144 산식: minOffsetX = -1000 (visibleWidth), minOffsetY = -800 (visibleHeight)
+        val excessiveNegative = TransformState(
+            scale = 1.0f,
+            offsetX = -999_999f,
+            offsetY = -999_999f
+        )
+
+        val constrained = viewportManager.constrainTransform(
+            document = document,
+            transformState = excessiveNegative,
+            viewportSize = viewportSize
+        )
+
+        // offsetX 하한: -visibleWidthPx = -1000 (viewportSize.width / scale)
+        assertThat(constrained.offsetX).isEqualTo(-1000f)
+        // offsetY 하한: -visibleHeightPx = -800 (viewportSize.height / scale)
+        assertThat(constrained.offsetY).isEqualTo(-800f)
+    }
+
+    /**
+     * Iter 21 Stage 1 신규 봉인 (Pre-144 정합) — `constrainTransform`: scale 영역 별 산식
+     * (`/clampedScale`) 정합 검증.
+     *
+     * Pre-144 산식: `visibleWidthPx = viewportSize.width / clampedScale`, `visibleHeightPx
+     * = viewportSize.height / clampedScale`. 본 봉인은 scale 별 visibleSize 산출 정합 검증.
+     *
+     * - scale = 0.5 → visibleSize = (2000, 1600), minOffset = (-2000, -1600)
+     * - scale = 2.0 → visibleSize = (500, 400), minOffset = (-500, -400)
+     */
+    @Test
+    fun `constrainTransform Pre144 scale aware visibleSize zoomedOut`() {
+        val document = buildSinglePagePortraitA4Document()
+        val viewportSize = IntSize(width = 1000, height = 800)
+        // scale = 0.5 → visibleWidthPx = 1000 / 0.5 = 2000, visibleHeightPx = 800 / 0.5 = 1600
+        val zoomedOut = TransformState(
+            scale = 0.5f,
+            offsetX = -999_999f,
+            offsetY = -999_999f
+        )
+
+        val constrained = viewportManager.constrainTransform(
+            document = document,
+            transformState = zoomedOut,
+            viewportSize = viewportSize
+        )
+
+        // scale = 0.5 → minOffsetX = -2000, minOffsetY = -1600
+        assertThat(constrained.offsetX).isEqualTo(-2000f)
+        assertThat(constrained.offsetY).isEqualTo(-1600f)
+    }
+
+    @Test
+    fun `constrainTransform Pre144 scale aware visibleSize zoomedIn`() {
+        val document = buildSinglePagePortraitA4Document()
+        val viewportSize = IntSize(width = 1000, height = 800)
+        // scale = 2.0 → visibleWidthPx = 1000 / 2.0 = 500, visibleHeightPx = 800 / 2.0 = 400
+        val zoomedIn = TransformState(
+            scale = 2.0f,
+            offsetX = -999_999f,
+            offsetY = -999_999f
+        )
+
+        val constrained = viewportManager.constrainTransform(
+            document = document,
+            transformState = zoomedIn,
+            viewportSize = viewportSize
+        )
+
+        // scale = 2.0 → minOffsetX = -500, minOffsetY = -400
+        assertThat(constrained.offsetX).isEqualTo(-500f)
+        assertThat(constrained.offsetY).isEqualTo(-400f)
+    }
+
+    /**
+     * Iter 21 Stage 1 신규 봉인 (Pre-144 정합) — `constrainTransform`: maxOffset 산식
+     * (`max(-visibleSize, contentSize)`) 정합 검증.
+     *
+     * Pre-144 산식 (line 235-263 영역):
+     * - `maxOffsetX = max(-visibleWidthPx, contentWidthPixel)`
+     * - `maxOffsetY = max(-visibleHeightPx, contentHeightPixel)`
+     *
+     * lower-bound 안전망 결합 — 작은 문서 + 큰 viewport 케이스에서 `min ≤ max` 보장.
+     *
+     * scale = 1.0 / viewport (1000, 800) / A4 single-page 케이스:
+     * - contentHeightPixel ≈ 1872 (A4 height @ 160 DPI)
+     * - contentWidthPixel ≈ 1323 (A4 width @ 160 DPI)
+     * - maxOffsetY = max(-800, 1872) = 1872
+     * - maxOffsetX = max(-1000, 1323) = 1323
+     */
+    @Test
+    fun `constrainTransform Pre144 maxOffset is contentSize when contentSize positive`() {
+        val document = buildSinglePagePortraitA4Document()
+        val viewportSize = IntSize(width = 1000, height = 800)
+        val contentHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
+        val contentWidthPx = CoordinateSystem.emuToPixel(7_560_000, CoordinateSystem.DEFAULT_DPI)
+        // 매우 큰 양수 offset — maxOffset 으로 clamp 되어야 함
+        val excessivePositive = TransformState(
+            scale = 1.0f,
+            offsetX = 999_999f,
+            offsetY = 999_999f
+        )
+
+        val constrained = viewportManager.constrainTransform(
+            document = document,
+            transformState = excessivePositive,
+            viewportSize = viewportSize
+        )
+
+        // offsetX 상한: max(-1000, contentWidthPx) = contentWidthPx (~1323) (Pre-144 정합)
+        val offsetXDiff = kotlin.math.abs(constrained.offsetX - contentWidthPx)
+        assertThat(offsetXDiff).isLessThan(1f)
+        // offsetY 상한: max(-800, contentHeightPx) = contentHeightPx (~1872) (Pre-144 정합)
+        val offsetYDiff = kotlin.math.abs(constrained.offsetY - contentHeightPx)
+        assertThat(offsetYDiff).isLessThan(1f)
     }
 
     // ==============================
@@ -858,18 +1006,24 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
-     * R3 fix 검증 — `getPageViewports`: 1 페이지 여유 padding 영역 (Iter 19 Stage 3 산출의
-     * constrainTransform 1 페이지 여유 boundary 와 결합) 의 자연 정합 검증.
+     * R3 fix 검증 — `getPageViewports`: viewport-padding 영역 (Iter 21 Stage 1 산출의
+     * constrainTransform Pre-144 viewport-padding boundary 와 결합 — Iter 19 Stage 3 폐기 갱신)
+     * 의 자연 정합 검증.
      *
-     * scrollOffsetY = -firstPageHeightPx 시점 — 즉 viewport 의 top 이 첫 page 의 top 보다 한
-     * page 높이 만큼 위에 위치 (1 페이지 padding boundary 안에서 가능한 영역). 이 시점에
-     * viewport 의 bottom 은 0 (첫 page top) 직전이거나 일부 첫 page 와 교차할 수 있다.
+     * scrollOffsetY 가 음수 영역 (viewport 의 top 이 첫 page 의 top 보다 위에 위치) 시점에는
+     * viewport 와 첫 page 의 교차가 0 일 때 page 가 list 에 미포함되는 자연 page-level culling
+     * 정합 검증.
      *
-     * scale = 1.0 시점에 viewport content range = `[-firstPageHeightPx, -firstPageHeightPx + 800]`.
+     * scale = 1.0 시점에 viewport content range = `[scrollOffsetY, scrollOffsetY + 800]`.
      * 첫 page content range = `[0, firstPageHeightPx]` 와 교차 영역 0 (intersection 음수) →
-     * 첫 page 는 list 에 미포함 (자연 page-level culling 정합). 본 테스트는 negative offset
-     * 영역에서 culling 이 정상적으로 page 를 제외함을 봉인 (R3 시각 정합 유지 — viewport 가
-     * 첫 page 위쪽 padding 영역으로 panning 되면 page 는 보이지 않음).
+     * 첫 page 는 list 에 미포함 (자연 page-level culling 정합).
+     *
+     * # DOCUNOTE-158 Iteration 21 Stage 1 — UDQ_ITER21-2 = B 정합
+     *
+     * Iter 19 Stage 3 산출의 1 페이지 padding boundary 는 본 Stage 1 영역에서 폐기되었고
+     * Pre-144 viewport-padding (1 viewport-worth) 으로 회복되었다. 본 테스트는 culling 시점의
+     * 자연 정합만 봉인 — boundary 는 별도 봉인 (`constrainTransform Pre144 viewport padding`
+     * 케이스).
      */
     @Test
     fun `getPageViewports oneFingerPaddingArea includesFirstPage`() {
@@ -893,7 +1047,7 @@ class ViewportManagerTest : BaseTest() {
         // scrollOffsetY 가 -firstPageHeightPx + 200 < 0 시점에 viewport 가 첫 page top 위쪽
         // padding 영역에 위치 → viewport bottom = scrollOffsetY + 800 = -firstPageHeightPx + 1000
         // page height = 1872 가정 → -1672 (음수) → 교차 0 → 첫 page 는 list 에 미포함.
-        // 본 봉인은 1 페이지 padding boundary 안에서 panning 시 page 가 자연스럽게 culling 되는
+        // 본 봉인은 padding boundary 안에서 panning 시 page 가 자연스럽게 culling 되는
         // R3 시각 정합 (R_ITER20-5 회귀 차단).
         assertThat(viewportPages).isEmpty()
     }

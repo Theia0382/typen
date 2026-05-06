@@ -574,8 +574,8 @@ class ViewportManager {
      *
      * pan 은 [scrollOffsetY] 가 흡수한다. [transformState] 의 invariants 는 본 메서드 안
      * idempotent clamp 로 보장된다 (init 검증과 sibling 정합). 명시적 zoom/pan 영역 boundary
-     * 는 [constrainTransform] 가 책임진다 (Iter 19 Stage 3 — 상하좌우 1 페이지 여유 padding
-     * 보존, R_ITER20-5 회귀 차단).
+     * 는 [constrainTransform] 가 책임진다 (Iter 21 Stage 1 — Pre-144 viewport-padding 산식
+     * 회복, D_ITER21-2 = C — Iter 19 Stage 3 산출 폐기).
      *
      * ## scrollOffsetY SSoT 갱신 (Iteration 8 Stage 1, Code `aff8059`)
      *
@@ -636,9 +636,10 @@ class ViewportManager {
         //     실제로 표시 (graphicsLayer scale 적용 후), 그러나 culling 은 viewportSize.height
         //     단위로 list 산출 → viewport 안에 보여야 할 page 들이 list 에서 누락 → 빈 영역
         //     발생.
-        //   - **R3 결함 (boundary)**: constrainTransform 의 1 페이지 여유 boundary (Iter 19
-        //     Stage 3) 와 결합 시, panning 으로 page 가 viewport 위/아래로 partial visible 인
-        //     영역에서 culling 이 page 를 누락 → page 가 보이지 않는 시점이 발생.
+        //   - **R3 결함 (boundary)**: constrainTransform 의 viewport-padding boundary (Iter 21
+        //     Stage 1 — Pre-144 정합 회복, Iter 19 Stage 3 산출 폐기) 와 결합 시, panning 으로
+        //     page 가 viewport 위/아래로 partial visible 인 영역에서 culling 이 page 를 누락 →
+        //     page 가 보이지 않는 시점이 발생.
         //
         // ## fix 본문 — viewport content range = viewportSize.height / scale
         //
@@ -650,8 +651,9 @@ class ViewportManager {
         // ## UDQ_ITER20-1 = B 정합 — 추가 padding 산식 0
         //
         // viewport content range 산출에 추가 padding 을 도입하지 않는다 — constrainTransform
-        // 의 1 페이지 여유 boundary (Iter 19 Stage 3) 와 zoom-aware culling 의 결합 효과로
-        // R3 + R4 시각 효과가 자연 정합 수학으로 회복됨 (Planning §7.1 검증 위임).
+        // 의 viewport-padding boundary (Iter 21 Stage 1 — Pre-144 정합 회복) 와 zoom-aware
+        // culling 의 결합 효과로 R3 + R4 시각 효과가 자연 정합 수학으로 회복됨 (Planning §7.1
+        // 검증 위임).
         //
         // ## R_ITER20-2 정합 — 시그니처 보존
         //
@@ -850,33 +852,34 @@ class ViewportManager {
      * 갱신 path (gesture step + pan delta) 는 본 메서드를 매 step 통과해야 invariants 가 보장
      * 된다 (DRY — 별도의 page-top / page-bottom clamp 추가 도입 0).
      *
-     * ## clamp 의 실제 정책 (DOCUNOTE-158 Iteration 19 Stage 3 — D_ITER19-3 변경, 1 페이지 padding)
+     * # DOCUNOTE-158 Iteration 21 Stage 1 — Pre-144 viewport-padding 산식 회복 (D_ITER21-2 = C)
      *
-     * 본 메서드는 사용자 결정 (D_ITER19-3 변경) 에 따라 **상하좌우 각 1 페이지 여유** 정책을
-     * 직접 적용한다 — 도메인 [TransformState.constrainToBounds] 의 viewport-padding (DOCUNOTE-118)
-     * 정책은 본 overload 에서 위임 폐기 (private overload 의 stateful path 는 보존).
+     * 본 Stage 1 영역에서 사용자 결정 (D_ITER21-2 = C — Pre-144 정합 회복) 에 따라 **viewport-padding
+     * 1 viewport-worth** 정책으로 산식이 회복되었다. Iter 19 Stage 3 산출의 page-padding 정책
+     * (1 페이지 여유 — `firstPageHeightPx` / `lastPageHeightPx` / `pageWidthPx` 산출 path) 은
+     * 본 Stage 1 영역에서 폐기되었다 (UDQ_ITER21-2 = B — 역사적 참조 보존 X).
      *
-     * 사용자 결정 인용:
-     * > "패닝 공간 여유는 상하좌우 1페이지 정도씩. 첫 페이지도 위로 한 페이지 공간은 올릴 수
-     * >  있고 마지막 페이지도 아래로 한 페이지 공간은 내릴 수 있게. 좌우도 각각 한 페이지 공간
-     * >  여유."
+     * 사용자 의도 정정 — Iter 19 Stage 3 산출은 사용자 의도 mismatch 였음 (page-padding 의
+     * 본질은 시각 자식 Layer 좌표 정합 누락 + inner Box underdraw 잠복 → Iter 21 Stage 1
+     * 영역에서 inner Box size 갱신 + viewport-padding 으로 단일 통합).
      *
-     * ### 산식 (단위: content pixel — Iter 16 Stage 1 정합)
+     * ## Pre-144 정합 산식 (단위: content pixel — Iter 16 Stage 1 정합 보존)
      *
-     * `firstPageHeightPx` = 첫 페이지 height (px), `lastPageHeightPx` = 마지막 페이지 height (px),
-     * `pageWidthPx` = max page width (px) = `contentWidthPixel`. `visibleWidthPx` =
-     * `viewportSize.width / scale`, `visibleHeightPx` = `viewportSize.height / scale`.
+     * Pre-144 (`dced842`) [TransformState.constrainToBounds] (line 235-263 영역) 100% 정합:
      *
-     * - **offsetX 하한**: `-pageWidthPx` — 좌측으로 1 페이지 너비 여유.
-     * - **offsetX 상한**: `contentWidthPixel + pageWidthPx - visibleWidthPx` — 마지막 페이지의
-     *   우측에서 1 페이지 너비 여유 (visibleWidthPx 차감으로 viewport 우측 끝까지 정합).
-     * - **offsetY 하한**: `-firstPageHeightPx` — 첫 페이지 위로 1 페이지 높이 여유.
-     * - **offsetY 상한**: `contentHeightPixel + lastPageHeightPx - visibleHeightPx` — 마지막
-     *   페이지 아래로 1 페이지 높이 여유.
+     * - `clampedScale = scale.coerceIn(MIN_SCALE, MAX_SCALE)` — scale 안전망 (V2-6 = A 보존).
+     * - `visibleWidthPx = viewportSize.width / clampedScale` — viewport content range (X).
+     * - `visibleHeightPx = viewportSize.height / clampedScale` — viewport content range (Y).
+     * - **offsetX 하한**: `-visibleWidthPx` — 좌측으로 1 viewport 여유.
+     * - **offsetX 상한**: `max(-visibleWidthPx, contentWidthPixel)` — 우측으로 contentWidth +
+     *   viewport 여유 (lower-bound 안전망 결합).
+     * - **offsetY 하한**: `-visibleHeightPx` — 상단으로 1 viewport 여유.
+     * - **offsetY 상한**: `max(-visibleHeightPx, contentHeightPixel)` — 하단으로 contentHeight +
+     *   viewport 여유 (lower-bound 안전망 결합).
      *
-     * Lower-bound 가 upper-bound 를 초과 (visibleSize 가 contentSize + pagePadding 보다 큰 작은
-     * 문서 + 큰 viewport 케이스) 시 `coerceIn` 의 invariant (`min ≤ max`) 보장을 위해
-     * `maxOf(minOffset, maxOffset)` 안전망 적용 — minOffset 우선 (좌측/상단 여유 보장).
+     * Lower-bound 가 upper-bound 를 초과 (작은 문서 + 큰 viewport — `contentSize < 0` 등) 시
+     * `coerceIn` 의 invariant (`min ≤ max`) 보장을 위해 `maxOf(minOffset, maxOffset)` 안전망
+     * 적용 — minOffset 우선 (좌측/상단 viewport 여유 보장).
      *
      * # Document 영역 산출
      *
@@ -918,18 +921,6 @@ class ViewportManager {
         val contentHeightPixel = computeCumulativeContentHeightPx(document, dpi)
         val contentWidthPixel = computeCumulativeContentWidthPx(document, dpi)
 
-        // 1 페이지 padding 영역 (D_ITER19-3 변경 — content pixel 단위).
-        // - 상단: 첫 페이지 height (위로 1 페이지 여유)
-        // - 하단: 마지막 페이지 height (아래로 1 페이지 여유)
-        // - 좌/우: max page width (= contentWidthPixel; vertical scrolling 모델 가정 정합)
-        val firstPageHeightPx = document.pages.firstOrNull()?.let { firstPage ->
-            emuLongToPixel(firstPage.pageSettings.pageSize.heightEmu, dpi)
-        } ?: 0f
-        val lastPageHeightPx = document.pages.lastOrNull()?.let { lastPage ->
-            emuLongToPixel(lastPage.pageSettings.pageSize.heightEmu, dpi)
-        } ?: 0f
-        val pageWidthPx = contentWidthPixel
-
         // scale 안전망 clamp (V2-6 = A) — TransformState.init 가 이미 강제하지만, 본 path
         // 는 stateless overload 로서 idempotent 보장.
         val clampedScale = transformState.scale.coerceIn(
@@ -942,18 +933,21 @@ class ViewportManager {
             transformState
         }
 
-        // viewport visible size (content pixel — Iter 16 Stage 1 정합).
+        // # DOCUNOTE-158 Iteration 21 Stage 1 — Pre-144 viewport-padding 산식 회복
+        //   (D_ITER21-2 = C 정합 — UDQ_ITER21-2 = B 정합 — Iter 19 Stage 3 산출 폐기).
+        //
+        // viewport visible size (content pixel — Iter 16 Stage 1 정합 보존, scale 반영).
         val visibleWidthPx = viewportSize.width.toFloat() / clampedScale
         val visibleHeightPx = viewportSize.height.toFloat() / clampedScale
 
-        // 1 페이지 여유 boundary 산식 (D_ITER19-3 변경).
-        val minOffsetX = -pageWidthPx
-        val rawMaxOffsetX = contentWidthPixel + pageWidthPx - visibleWidthPx
-        val maxOffsetX = maxOf(minOffsetX, rawMaxOffsetX)
-
-        val minOffsetY = -firstPageHeightPx
-        val rawMaxOffsetY = contentHeightPixel + lastPageHeightPx - visibleHeightPx
-        val maxOffsetY = maxOf(minOffsetY, rawMaxOffsetY)
+        // Pre-144 (`dced842`) [TransformState.constrainToBounds] line 235-263 영역 100% 정합:
+        //   minOffset = -visibleSize → 1 viewport-worth 여유 (좌측/상단)
+        //   maxOffset = max(-visibleSize, contentSize) → contentSize + 1 viewport-worth 여유 (우측/하단)
+        //                                                + lower-bound 안전망 (작은 문서 + 큰 viewport).
+        val minOffsetX = -visibleWidthPx
+        val maxOffsetX = maxOf(-visibleWidthPx, contentWidthPixel)
+        val minOffsetY = -visibleHeightPx
+        val maxOffsetY = maxOf(-visibleHeightPx, contentHeightPixel)
 
         val constrainedOffsetX = rescaled.offsetX.coerceIn(minOffsetX, maxOffsetX)
         val constrainedOffsetY = rescaled.offsetY.coerceIn(minOffsetY, maxOffsetY)
