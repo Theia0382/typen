@@ -736,6 +736,59 @@ class ViewportManager {
     }
 
     /**
+     * Document 의 모든 [com.starpiece.docunote.domain.document.model.Page] 의 max width 를
+     * 산출하여 cumulative content space 의 content width 를 환산한다 (DOCUNOTE-158 Iteration 17
+     * Stage 2 — UDQ_ITER17-2-1 = A 정합 SSoT).
+     *
+     * # 책임 (RC-ORIGIN-PIVOT-IGNORED 회복 — transformOriginFraction → pixel 환산 source)
+     *
+     * Iteration 17 Stage 2 의 [contentPixelToPageLocalEMU] 안 transformOriginFraction (0~1) →
+     * pixel 환산 source 로 사용된다. EditorCanvas Line 481-487 의 `cumulativeContentWidthPx`
+     * 산출 ([Document.pages].maxOfOrNull { widthEmu → emuToPixel }) 과 동일 누적 정책 — SSoT
+     * 단일 위치 (DRY 정합). 호출자 (EditorCanvas) 의 inline 산출과 본 helper 의 산출 결과는
+     * 정합 (errors 0 정량 검증).
+     *
+     * # 단위 / 좌표계
+     *
+     * 결과는 px ([Float], [dpi] 기준). EMU → px 환산은 [emuLongToPixel] 위임 — `getPageViewports`
+     * / `computeCumulativeContentHeightPx` 와 동일 누적 정책 (sibling helper).
+     *
+     * # max 정책 (vs sum 정책)
+     *
+     * Page 의 width 는 cumulative 가 아니라 max 다 (vertical scrolling 모델에서 모든 페이지가
+     * 동일한 X 영역을 공유, 가장 넓은 페이지가 canvas width 결정). 반면 height 는 sum (vertical
+     * advance 누적). [computeCumulativeContentHeightPx] 와 정확히 sibling — 동일 helper 시그니처
+     * 패턴 + 다른 누적 정책.
+     *
+     * # 빈 [Document.pages] 처리
+     *
+     * `document.pages` 가 빈 list 일 경우 결과는 0f. 호출자 ([contentPixelToPageLocalEMU])
+     * 는 빈 document 케이스에서도 본 helper 호출 안전 (NPE / IllegalState 예외 0).
+     *
+     * # orientation 무시 정책 (Iteration 5 산출 정합)
+     *
+     * `pageSize.widthEmu` 직접 사용 (PageSettings.orientation 미적용, Portrait 가정). EditorCanvas
+     * Line 468-474 의 동일 정책 — 후속 Stage 가 orientation-aware helper 도입 시 본 산출도 동일
+     * helper 위임 예정.
+     *
+     * @param document 누적 산출 대상 [com.starpiece.docunote.domain.document.model.Document].
+     *   `document.pages` 의 모든 page 의 [com.starpiece.docunote.domain.document.model.PageSize.widthEmu]
+     *   중 max 를 산출한다 (PermanentPage / EphemeralPage 모두 포함).
+     * @param dpi 매체 dpi (기본값 [dpi] = [CoordinateSystem.DEFAULT_DPI] = 160f). EMU → px 환산
+     *   의 단일 스칼라.
+     * @return cumulative content space 의 content width (px, [Float]). 빈 `document.pages` 케이스
+     *   는 0f.
+     *
+     * @see computeCumulativeContentHeightPx
+     * @see contentPixelToPageLocalEMU
+     */
+    fun computeCumulativeContentWidthPx(document: Document, dpi: Float): Float {
+        return document.pages.maxOfOrNull { page ->
+            emuLongToPixel(page.pageSettings.pageSize.widthEmu, dpi)
+        } ?: 0f
+    }
+
+    /**
      * [Document] / [TransformState] / [IntSize] 기반 transform clamp (V2-7 = A 결선 + Iteration 8
      * Stage 3 — UDQ_ITER8-3 = A 결선 SSoT).
      *
@@ -889,6 +942,39 @@ class ViewportManager {
      * default `{ TransformState.IDENTITY }` 보존 (UDQ_ITER15-1 = A — KISS + Iter 14 Stage 2 sibling
      * 호환). 기존 호출자 (테스트 / PDF Export sibling) 의 backward compat 보존.
      *
+     * # transformOriginFraction lambda cascading (Iteration 17 Stage 2 — D_ITER17-2 = α + UDQ_ITER17-2 = A + UDQ_ITER17-2-1 = A)
+     *
+     * Iteration 17 Stage 1 (Code `79fa4e0`) 에서 [TransformState.screenToContent] 시그니처에
+     * `transformOriginX` / `transformOriginY` (screen pixel pivot) 인자가 추가되었다 (default 0f
+     * — Pre-144 정합 backward compat). 본 Stage 2 는 그 cascading path — 호출자 (EditorInputLayer
+     * 등) 가 graphicsLayer 의 [androidx.compose.ui.graphics.TransformOrigin] (0~1 fraction) 을
+     * 본 메서드까지 lambda 로 전달하면, 본 메서드 본문 안에서 fraction → pixel 환산 후
+     * [TransformState.screenToContent] 의 pivot 인자에 cascading 한다.
+     *
+     * ## RC-ORIGIN-PIVOT-IGNORED 회복
+     *
+     * Iter 6 Stage 5 (Code `f6c7050`) 에서 EditorCanvas 가 안 Canvas Modifier.graphicsLayer 의
+     * [androidx.compose.ui.graphics.TransformOrigin] 을 동적 centroid (pinch pivot 의 fraction)
+     * 으로 결선했으나, [TransformState.screenToContent] 의 inverse 는 origin = (0, 0) 가정 (Pre-144
+     * 정합) 에 머물렀다 — graphicsLayer 의 visual transform 과 inverse path 의 pivot 이 mismatch
+     * 되어 zoom 후 pointer event 의 page-local hit 좌표가 부정확. Stage 1 + Stage 2 의 cascading
+     * 으로 본 mismatch 가 회복된다.
+     *
+     * ## fraction → pixel 환산 정책 (UDQ_ITER17-2-1 = A 정합)
+     *
+     * `transformOriginFractionXProvider()` * [computeCumulativeContentWidthPx] (Document max page
+     * width, px) → screen pixel pivot X. Y 도 동일 — `transformOriginFractionYProvider()` *
+     * [computeCumulativeContentHeightPx] (Document cumulative pages height, px) → screen pixel
+     * pivot Y. EditorCanvas 의 안 Canvas Modifier.graphicsLayer 의 size 와 정합 (canvas size =
+     * cumulativeContentWidthPx / cumulativeContentHeightPx). canvas size 기반 fraction → 동일
+     * canvas size 곱 → 정확한 pivot pixel.
+     *
+     * ## default `{ 0f }` 보존 (UDQ_ITER17-2 = A — backward compat)
+     *
+     * 기존 호출자 (테스트 / PDF Export sibling — Iter 14 Stage 2 ~ Iter 16 산출) 는 본 신규 인자
+     * 없이 호출 가능 — default `{ 0f }` 시 fraction 0 → pixel pivot 0 → [TransformState.screenToContent]
+     * 의 default 0f path 와 동일 동작 (Pre-144 정합 회복). LSP 보존.
+     *
      * # 빈 [Document.pages] 처리
      *
      * `document.pages` 가 빈 list 면 `null` 반환 (어느 page 에도 속하지 않음).
@@ -913,12 +999,26 @@ class ViewportManager {
      *   read 보장 — closure stale capture 차단 (Pre-144 정합 회복). default
      *   `{ TransformState.IDENTITY }` — zoom = 1 + offset = 0 시점 자연 정합 (UDQ_ITER15-1 = A
      *   — backward compat 보존, Iter 14 Stage 2 sibling 호환).
+     * @param transformOriginFractionXProvider graphicsLayer 의 [androidx.compose.ui.graphics.TransformOrigin]
+     *   X (0~1 fraction) 을 제공하는 lambda (Iter 17 Stage 2 — UDQ_ITER17-2 = A). 본 메서드 본문
+     *   안에서 [computeCumulativeContentWidthPx] 곱으로 screen pixel pivot 환산 후
+     *   [TransformState.screenToContent] 의 `transformOriginX` 인자에 cascading. default `{ 0f }` —
+     *   Pre-144 정합 backward compat (origin = 0 시 [TransformState.screenToContent] 의 default 0f
+     *   path 와 동일 동작).
+     * @param transformOriginFractionYProvider graphicsLayer 의 [androidx.compose.ui.graphics.TransformOrigin]
+     *   Y (0~1 fraction) 을 제공하는 lambda (Iter 17 Stage 2 — UDQ_ITER17-2 = A). 본 메서드 본문
+     *   안에서 [computeCumulativeContentHeightPx] 곱으로 screen pixel pivot 환산 후
+     *   [TransformState.screenToContent] 의 `transformOriginY` 인자에 cascading. default `{ 0f }` —
+     *   Pre-144 정합 backward compat (origin = 0 시 [TransformState.screenToContent] 의 default 0f
+     *   path 와 동일 동작).
      * @return [PageLocalHit] (대상 [PageId] + page-local [PointEMU]). [contentY] 가 어느 page
      *   에도 속하지 않으면 (cumulative content 영역 밖) `null`.
      *
      * @see PageLocalHit
      * @see CoordinateSystem.pixelToEMU
      * @see TransformState.screenToContent
+     * @see computeCumulativeContentWidthPx
+     * @see computeCumulativeContentHeightPx
      * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas
      */
     fun contentPixelToPageLocalEMU(
@@ -926,7 +1026,9 @@ class ViewportManager {
         contentX: Float,
         contentY: Float,
         dpi: Float,
-        transformStateProvider: () -> TransformState = { TransformState.IDENTITY }
+        transformStateProvider: () -> TransformState = { TransformState.IDENTITY },
+        transformOriginFractionXProvider: () -> Float = { 0f },
+        transformOriginFractionYProvider: () -> Float = { 0f }
     ): PageLocalHit? {
         if (document.pages.isEmpty()) return null
 
@@ -940,6 +1042,26 @@ class ViewportManager {
         // (Pre-144 정합 회복).
         val transformState = transformStateProvider()
 
+        // DOCUNOTE-158 Iteration 17 Stage 2 — transformOriginFraction → pixel 환산 (UDQ_ITER17-2-1 = A 정합).
+        //
+        // 호출자 (EditorInputLayer 등) 가 전달하는 [transformOriginFractionXProvider] /
+        // [transformOriginFractionYProvider] 는 graphicsLayer 의 [androidx.compose.ui.graphics.TransformOrigin]
+        // (0~1 fraction) 의 fresh read source. 본 메서드 본문 안에서 [computeCumulativeContentWidthPx]
+        // / [computeCumulativeContentHeightPx] (Document max page width / cumulative pages height,
+        // px — EditorCanvas 의 안 Canvas Modifier.graphicsLayer 의 size 와 정합) 곱으로 screen pixel
+        // pivot 환산. 매 호출 fresh read 보장 — pinch zoom 진행 중 centroid 변경 시점에도 stale
+        // capture 차단 (Iter 15 Stage 1 의 transformStateProvider lambda 와 동일 정책 sibling).
+        //
+        // # default `{ 0f }` 시 backward compat (UDQ_ITER17-2 = A 정합)
+        //
+        // 기존 호출자 (테스트 / PDF Export sibling — Iter 14 ~ Iter 16 산출) 는 본 신규 인자 없이
+        // 호출 가능 — default `{ 0f }` 시 fraction 0 → pixel pivot 0 → [TransformState.screenToContent]
+        // 의 `transformOriginX` / `transformOriginY` default 0f path 와 동일 동작 (Pre-144 정합 회복).
+        val cumulativeContentWidthPx = computeCumulativeContentWidthPx(document, dpi)
+        val cumulativeContentHeightPx = computeCumulativeContentHeightPx(document, dpi)
+        val transformOriginX = transformOriginFractionXProvider() * cumulativeContentWidthPx
+        val transformOriginY = transformOriginFractionYProvider() * cumulativeContentHeightPx
+
         // DOCUNOTE-158 Iteration 14 Stage 2 — inverse transform 첫 step 결선 (D_ITER14-2 = A +
         //   D_ITER14-5 = B 정합 — Pre-144 의 3-단계 좌표 변환 흐름 (Screen → Content → EMU) 의
         //   의미를 본 메서드 단일 위치에서 흡수).
@@ -947,10 +1069,23 @@ class ViewportManager {
         // [contentX] / [contentY] 인자는 outer Box (graphicsLayer 외부) 의 pointer event 좌표 =
         // screen space (zoomed) 다 (Iter 6 Stage 6 graphicsLayer 결선 이후). 본 메서드 본문 cumulative
         // page hit 검색은 content space (unzoomed) 좌표를 요구하므로 [TransformState.screenToContent]
-        // inverse (`contentCoord = screenCoord / scale + offset`) 를 적용한 (unzoomedX, unzoomedY) 를
-        // 사용한다. zoom = 1 + offset = 0 시점은 자연 항등 — 기존 호출자 (테스트 / PDF Export sibling)
-        // 의 default = `{ TransformState.IDENTITY }` (Iter 15 Stage 1) 를 통한 backward compat 보존.
-        val (unzoomedX, unzoomedY) = transformState.screenToContent(contentX, contentY)
+        // inverse (`contentCoord = (screenCoord - transformOrigin * (1 - scale)) / scale + offset`)
+        // 를 적용한 (unzoomedX, unzoomedY) 를 사용한다. zoom = 1 + offset = 0 + origin = 0 시점은
+        // 자연 항등 — 기존 호출자 (테스트 / PDF Export sibling) 의 default 들을 통한 backward compat
+        // 보존.
+        //
+        // # Iteration 17 Stage 2 — RC-ORIGIN-PIVOT-IGNORED 회복 (D_ITER17-2 = α + Stage 1 cascading)
+        //
+        // Iter 17 Stage 1 (Code `79fa4e0`) 에서 [TransformState.screenToContent] 시그니처에
+        // `transformOriginX` / `transformOriginY` (screen pixel pivot) 인자가 추가됨. 본 Stage 2 의
+        // cascading 으로 graphicsLayer 의 visual transform 과 inverse path 의 pivot 이 정합 — zoom
+        // 후 pointer event 의 page-local hit 좌표 정확성 회복.
+        val (unzoomedX, unzoomedY) = transformState.screenToContent(
+            contentX,
+            contentY,
+            transformOriginX,
+            transformOriginY
+        )
 
         var cumulativeTop = 0f
         for (page in document.pages) {
