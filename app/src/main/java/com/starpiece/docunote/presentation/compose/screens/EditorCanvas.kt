@@ -1128,6 +1128,56 @@ fun EditorCanvas(
                 //   유지하는 이상 lambda identity 변경이 awaitEachGesture self-cancel 을 유발하지
                 //   않으므로 (Stage 2 KDoc 명시), 추가 wrapping 의 효용 0 (KISS / YAGNI 정합).
                 transformStateProvider = { transformState },
+                // DOCUNOTE-158 Iteration 17 Stage 4 — D_ITER17-2 = α + UDQ_ITER17-4 = A 단순 lambda
+                //   결선 (RC-ORIGIN-PIVOT-IGNORED 잠금 해제 — forward ↔ inverse SSoT 정합 회복).
+                //
+                //   ## 배경 (Iter 16 Stage 1 산출 한계 + Iter 17 Stage 1~3 cascading)
+                //
+                //   상단 graphicsLayer 결선 (line 780~795 영역, Iter 6 Stage 5 + Iter 16 Stage 1
+                //   산출) 은 [transformOrigin] 인자에 [transformOriginFraction] state 를 결선 →
+                //   pinch zoom centroid 가 forward (visual scale) pivot 으로 정확히 적용된다.
+                //   그러나 inverse path ([TransformState.screenToContent] / [ViewportManager.
+                //   contentPixelToPageLocalEMU]) 는 Iter 17 Stage 1 이전까지 pivot 정정 0 →
+                //   centroid ≠ (0, 0) 시점에 forward visual ≠ inverse hit-test 의 mismatch 회귀
+                //   (RC-ORIGIN-PIVOT-IGNORED — Iter 16 Investigation `093505` D_ITER16-1 = D 의
+                //   P1 영역, Iter 17 Investigation `f0252e4` 식별).
+                //
+                //   Iter 17 Stage 1 (TransformState.screenToContent — pivot 인자 추가) + Stage 2
+                //   (ViewportManager — transformOriginFractionXProvider / Y lambda 인자 추가) +
+                //   Stage 3 (EditorInputLayer — 4 helper + 6 호출 site cascading) 산출에서 inverse
+                //   path 가 transformOriginFractionXProvider() / Y() invoke 시점마다 fresh
+                //   transformOriginFraction.x / .y 를 capture → screenToContent 안 pivot 정정 결선.
+                //
+                //   ## Stage 4 결선 (UDQ_ITER17-4 = A 단순 lambda)
+                //
+                //   본 호출 site 가 단순 lambda `{ transformOriginFraction.x }` / `{
+                //   transformOriginFraction.y }` 로 결선 — Compose snapshot state read 의미론이
+                //   정합 ([transformOriginFraction] 은 line 500 `mutableStateOf(...)` 의 delegated
+                //   property — read inside lambda = read at invoke time) → awaitEachGesture
+                //   coroutine 안 매 lambda invoke 시점마다 fresh fraction 산출 (closure stale
+                //   capture 차단). pinch zoom 진행 중 centroid 가 갱신될 때마다 forward
+                //   (graphicsLayer.transformOrigin, line 791~794) ↔ inverse
+                //   (EditorInputLayer → ViewportManager → TransformState.screenToContent) 의
+                //   pivot SSoT 정합 회복.
+                //
+                //   ## 단순 lambda 선택 (UDQ_ITER17-4 = A vs B/C — Iter 15 Stage 3 sibling 정합)
+                //
+                //   Option A (단순 lambda) — recomposition 시 매번 새 Function0 인스턴스 생성을
+                //   허용하되 Compose snapshot state read 의미론이 정합. Option B (rememberUpdatedState)
+                //   / C (remember by ref) 는 stable reference 를 강제하지만, EditorInputLayer
+                //   시그니처가 [Unit] pointerInput key 를 유지하는 이상 lambda identity 변경이
+                //   awaitEachGesture self-cancel 을 유발하지 않으므로 (Stage 2 KDoc 명시 + Stage 3
+                //   KDoc 정합), 추가 wrapping 의 효용 0 (KISS / YAGNI 정합 — Iter 15 Stage 3
+                //   transformStateProvider sibling 결선 정합).
+                //
+                //   ## graphicsLayer.transformOrigin 결선 보존 (R_ITER17-6 정합)
+                //
+                //   상단 graphicsLayer 의 [transformOrigin] 인자 (line 791~794, Iter 6 Stage 5
+                //   산출) 는 본 Stage 4 영역 외 → 변경 0. 본 Stage 4 는 동일 [transformOriginFraction]
+                //   state 를 inverse path 의 EditorInputLayer 인자로 추가 결선만 수행 → forward
+                //   (graphicsLayer) ↔ inverse (screenToContent) 의 SSoT 정합 회복.
+                transformOriginFractionXProvider = { transformOriginFraction.x },
+                transformOriginFractionYProvider = { transformOriginFraction.y },
                 dpi = dpi,
                 onTapDispatched = onTapDispatched,
                 // DOCUNOTE-158 Iteration 13 Stage 3 — RC-SHAPE-4 + UDQ_ITER13-4 = A 정합.
