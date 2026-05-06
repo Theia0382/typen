@@ -98,17 +98,34 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  *    누적이 `getPageViewports` 본문 안에서도 수행됨).
  * 4. **1-finger Touch drag + 2-finger pinch zoom + pan gesture 흡수** ([awaitEachGesture]) —
  *    **D_ITER4-1 = B 보존 + Iteration 8 Stage 1 (D_ITER8-1 = A + D_ITER8-4 = A + UDQ_ITER8-2 = A
- *    + UDQ_ITER8-5 = A) 갱신**. `detectTransformGestures` 가 모든 PointerInputChange 를 consume
- *    하던 v1 path (Iteration 4 Investigation §2.3 G-A) 를 해결한 본 path 는 `awaitEachGesture`
- *    안 `awaitPointerEvent(PointerEventPass.Main)` 으로 직접 추적한다.
+ *    + UDQ_ITER8-5 = A) 갱신 + Iteration 19 Stage 2 (D_ITER19-2 = B + UDQ_ITER19-4 = B) 갱신**.
+ *    `detectTransformGestures` 가 모든 PointerInputChange 를 consume 하던 v1 path (Iteration 4
+ *    Investigation §2.3 G-A) 를 해결한 본 path 는 `awaitEachGesture` 안
+ *    `awaitPointerEvent(PointerEventPass.Main)` 으로 직접 추적한다.
  *
  *    Iteration 1~7 의 1-finger drag → verticalScroll 위임 (consume 0) path 는 Iteration 8
- *    Stage 1 영역에서 폐기되고, **1-finger Touch drag → [TransformState.offsetY] 직접 갱신
- *    path 로 결선**된다 (UDQ_ITER8-2 = A — `awaitEachGesture` body 안 직접 결선).
- *    [androidx.compose.ui.input.pointer.PointerInputChange.positionChange] 의 `y` delta 가
- *    매 frame 누적되어 `offsetY = offsetY - dy` 로 갱신 (Iteration 6 Stage 5 의 2-finger pan
- *    부호 정합과 inverse — 1-finger drag 의 자연스러운 panning 정합: finger 아래로 → content
- *    아래로 → translationY 양수 증가 → offsetY 감소).
+ *    Stage 1 영역에서 폐기되고, **1-finger Touch drag → [TransformState] 직접 갱신 path 로
+ *    결선**된다 (UDQ_ITER8-2 = A — `awaitEachGesture` body 안 직접 결선).
+ *    [androidx.compose.ui.input.pointer.PointerInputChange.positionChange] 의 `x` / `y` delta 가
+ *    매 frame 누적되어 [TransformState.pan(deltaScreenX, deltaScreenY, scale)] overload (Stage 1
+ *    산출, screen pixel → content pixel `/ scale` 변환 SSoT) 로 갱신된다.
+ *
+ *    **Iteration 19 Stage 2 — X+Y 양 방향 panning (UDQ_ITER19-4 = B 갱신)**: Iter 8 Stage 1
+ *    산출의 Y 방향만 panning path (X 방향 0) 가 본 Stage 2 영역에서 X+Y 양 방향 panning 으로
+ *    갱신되었다 — zoom > 1 시점의 가로 page width > viewport width 영역에서 가로 스크롤 활성화
+ *    (Pre-144 정합 회복). 부호 정합: `deltaScreenX = -dx`, `deltaScreenY = -dy` (finger 아래로
+ *    → content 위로 보임 = viewport 가 아래로 = offset 양수 증가, 호출자 부호 반전 — Stage 1
+ *    KDoc §부호 책임 정합).
+ *
+ *    **Iteration 19 Stage 2 — 2-finger pinch+pan TransformState.pan overload cascading (D_ITER19-2 = B)**:
+ *    Iter 6 Stage 5 산출의 `zoomed.pan(deltaX, deltaY)` 호출 path 는 panChange 의 단위 (screen
+ *    pixel — Compose [androidx.compose.foundation.gestures.calculatePan] 산출) 를 [TransformState.offsetX]
+ *    / [TransformState.offsetY] (content pixel) 에 직접 더하던 결함 — RC-PAN-AMOUNT. 본 Stage 2
+ *    영역에서 [TransformState.pan(deltaScreenX, deltaScreenY, scale)] overload 호출로 cascading →
+ *    panning amount = screen pixel delta / scale 정합 (사용자 손가락 추종). 부호 정합:
+ *    `deltaScreenX = panChange.x`, `deltaScreenY = panChange.y` (Compose [androidx.compose.foundation.gestures.calculatePan]
+ *    가 이미 적절한 부호 — centroid 이동 방향 — 산출). `scale = zoomed.scale` 명시 (R_ITER19-1 정합
+ *    — zoom 갱신 후 scale 기준 content pixel 변환).
  *
  *    PointerType 분기 (UDQ_ITER8-5 = A) — 첫 down 의 `firstDown.type == PointerType.Touch`
  *    인 경우에만 1-finger panning 활성화. Stylus / Eraser 첫 down 시 1-finger drag 은 consume
@@ -652,14 +669,50 @@ fun EditorCanvas(
                                 //   위 도출) 안에서 자연 정합.
 
                                 if (zoomChange != 1f || panChange != Offset.Zero) {
+                                    // DOCUNOTE-158 Iteration 19 Stage 2 — TransformState.pan
+                                    //   overload cascading (RC-PAN-AMOUNT fix — D_ITER19-2 = B
+                                    //   정합).
+                                    //
+                                    //   ## 변경 영역 — pan(deltaX, deltaY) → pan(deltaScreenX,
+                                    //                                            deltaScreenY,
+                                    //                                            scale)
+                                    //
+                                    //   Iter 6 Stage 5 산출의 `zoomed.pan(deltaX = panChange.x,
+                                    //   deltaY = panChange.y)` 호출 path 는 panChange 의 단위 (screen
+                                    //   pixel — Compose [calculatePan] 산출) 를 [TransformState.offsetX]
+                                    //   / [TransformState.offsetY] (content pixel) 에 직접 더하던
+                                    //   결함 — RC-PAN-AMOUNT (zoom != 1 시점에 panning amount 가
+                                    //   사용자 손가락 변위와 어긋남). 본 Stage 2 영역에서 Stage 1
+                                    //   산출의 [TransformState.pan(deltaScreenX, deltaScreenY,
+                                    //   scale)] overload (screen pixel → content pixel `/ scale`
+                                    //   변환 SSoT) 호출로 cascading → panning amount = screen pixel
+                                    //   delta / scale 정합 (사용자 손가락 추종).
+                                    //
+                                    //   ## 부호 정합 — Compose [calculatePan] 산출 보존
+                                    //
+                                    //   panChange (Compose [calculatePan] 산출) 는 centroid 이동
+                                    //   방향과 같은 부호 (finger 오른쪽 → panChange.x 양수). content
+                                    //   가 finger 따라 같은 방향 이동 → offset 양수 증가 → 본 호출
+                                    //   site 의 deltaScreen 인자에 panChange 부호 그대로 전달
+                                    //   (호출자 부호 책임 — Stage 1 KDoc §부호 책임 정합). 1-finger
+                                    //   path 의 `-dx` / `-dy` 와는 부호 다른 영역 — Compose
+                                    //   [calculatePan] 가 이미 적절한 부호 (centroid 이동 방향) 산출.
+                                    //
+                                    //   ## R_ITER19-1 정합 — zoom 후 scale 명시 전달
+                                    //
+                                    //   `scale = zoomed.scale` 명시 — Stage 1 산출 [TransformState.zoom]
+                                    //   본문이 scale 갱신 후 newOffset 산식을 적용하는 정합과 일관
+                                    //   (Pre-144 정합 — pinch 매 step 의 panChange 는 zoom 갱신 후
+                                    //   scale 기준으로 content pixel 변환).
                                     val zoomed = transformState.zoom(
                                         factor = zoomChange,
                                         pivotX = centroid.x,
                                         pivotY = centroid.y
                                     )
                                     val panned = zoomed.pan(
-                                        deltaX = panChange.x,
-                                        deltaY = panChange.y
+                                        deltaScreenX = panChange.x,
+                                        deltaScreenY = panChange.y,
+                                        scale = zoomed.scale
                                     )
                                     transformState = viewportManager.constrainTransform(
                                         document = document,
@@ -670,33 +723,58 @@ fun EditorCanvas(
                                 }
                             }
                             pressedCount == 1 && isPanningCandidate -> {
-                                // DOCUNOTE-158 Iteration 8 Stage 1 — 1-finger Touch drag →
-                                //   [TransformState.offsetY] 직접 갱신 (D_ITER8-1 = A +
-                                //   UDQ_ITER8-2 = A 정합).
+                                // DOCUNOTE-158 Iteration 19 Stage 2 — 1-finger Touch drag →
+                                //   X+Y 양 방향 panning (RC-PAN-AMOUNT fix — D_ITER19-2 = B +
+                                //   UDQ_ITER19-4 = B 정합 — Iter 8 Stage 1 산출 갱신).
                                 //
-                                //   # 부호 정합 — Iteration 6 Stage 5 pan 의 inverse
+                                //   # Iter 8 Stage 1 산출 갱신 — Y 방향 → X+Y 양 방향 (UDQ_ITER19-4 = B)
                                 //
-                                //   1-finger drag 의 자연스러운 panning: finger 아래로 → content
-                                //   아래로 → translationY (= -offsetY) 양수 증가 → offsetY 감소.
-                                //   따라서 `newOffsetY = transformState.offsetY - dy` (dy =
-                                //   positionChange().y, finger 변위 부호). 본 부호는 page 따라
-                                //   가는 자연 panning 정합 — 사용자 기대 시각 정합.
+                                //   Iter 8 Stage 1 산출의 1-finger Touch drag path 는 Y 방향만
+                                //   panning 활성 (X 방향 0) 이었다. 본 Stage 2 영역에서 X+Y 양
+                                //   방향 panning 으로 갱신 (UDQ_ITER19-4 = B) — zoom > 1 시점에
+                                //   가로 방향 page width > viewport width 영역의 가로 스크롤 활성화
+                                //   (Pre-144 정합 회복 + zoom 시점 사용자 시각 panning 자연 정합).
+                                //
+                                //   # TransformState.pan overload cascading (D_ITER19-2 = B)
+                                //
+                                //   기존 (Iter 8 Stage 1) 의 직접 산식 `newOffsetY = offsetY - dy`
+                                //   path 는 dy 의 단위 (screen pixel — [PointerInputChange.positionChange]
+                                //   산출) 를 [TransformState.offsetY] (content pixel) 에 직접 빼던
+                                //   결함 — RC-PAN-AMOUNT (zoom != 1 시점에 panning amount 가 사용자
+                                //   손가락 변위와 어긋남). 본 Stage 2 영역에서 Stage 1 산출의
+                                //   [TransformState.pan(deltaScreenX, deltaScreenY, scale)] overload
+                                //   (screen pixel → content pixel `/ scale` 변환 SSoT) 호출로
+                                //   cascading → panning amount = screen pixel delta / scale 정합
+                                //   (사용자 손가락 추종, zoom level 무관).
+                                //
+                                //   # 부호 정합 — Pre-144 호출자 책임 (Stage 1 KDoc §부호 책임)
+                                //
+                                //   - `deltaScreenY = -dy` — Iter 8 Stage 1 산출 부호 정합 보존
+                                //     (finger 아래로 → content 위로 보임 = viewport 가 아래로 =
+                                //     offset 양수 증가 → 호출자 부호 반전 `-dy`).
+                                //   - `deltaScreenX = -dx` — 동일 부호 정합 (finger 오른쪽 →
+                                //     content 왼쪽으로 보임 = viewport 가 오른쪽으로 = offsetX
+                                //     양수 증가 → 호출자 부호 반전 `-dx`). Y 방향과 동일 의미론.
                                 //
                                 //   # boundary clamp (UDQ_ITER8-3 = A) — viewportManager.constrainTransform
                                 //
-                                //   `transformState.copy(offsetY = newOffsetY)` 후
-                                //   [ViewportManager.constrainTransform] 호출 → V2-7 = A pan
-                                //   boundary clamp 적용 (Document cumulative content height 와
-                                //   viewport size 기준).
+                                //   pan overload 산출 후 [ViewportManager.constrainTransform] 호출 →
+                                //   V2-7 = A pan boundary clamp 적용 (Document cumulative content
+                                //   width / height 와 viewport size 기준 — Stage 3 영역에서 상하좌우
+                                //   1 페이지 여유 확장 예정, 본 Stage 2 영역은 호출 site 보존만).
                                 val change = event.changes.first()
-                                val dy = change.positionChange().y
-                                if (dy != 0f) {
-                                    val newOffsetY = transformState.offsetY - dy
+                                val delta = change.positionChange()
+                                val dx = delta.x
+                                val dy = delta.y
+                                if (dx != 0f || dy != 0f) {
+                                    val panned = transformState.pan(
+                                        deltaScreenX = -dx,
+                                        deltaScreenY = -dy,
+                                        scale = transformState.scale
+                                    )
                                     transformState = viewportManager.constrainTransform(
                                         document = document,
-                                        transformState = transformState.copy(
-                                            offsetY = newOffsetY
-                                        ),
+                                        transformState = panned,
                                         viewportSize = viewportSize
                                     )
                                     change.consume()
