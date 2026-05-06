@@ -9,8 +9,7 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -68,9 +67,40 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * graphicsLayer 묶음 / outer pointerInput Layer 분리 (DOCUNOTE-158 Iteration 6 Stage 6 —
  * D_ITER6-5 = A + UDQ_ITER6-10 = A + UDQ_ITER6-11 = A) + viewport-padding 시각 cover + inner
  * Box underdraw fix (DOCUNOTE-158 Iteration 21 Stage 1 — D_ITER21-1 = C+D + D_ITER21-2 = C +
- * UDQ_ITER21-1 = A + UDQ_ITER21-3 = A — Pre-144 정합 회복 + RC-UPWARD fix 단일 통합).
+ * UDQ_ITER21-1 = A + UDQ_ITER21-3 = A — Pre-144 정합 회복 + RC-UPWARD fix 단일 통합) +
+ * [Modifier.requiredSize] path A + graphicsLayer 보정 항 폐기 + nativeCanvas.translate 폐기 +
+ * sub-Box 폐기 (DOCUNOTE-158 Iteration 22 Stage 1 — D_ITER22-1 = A + D_ITER22-8 = A +
+ * UDQ_ITER22-1 = A — Iter 21 Stage 1 효과 0 차단 + Iter 16 Stage 1 정합 회복 단일 통합).
+ *
+ * # DOCUNOTE-158 Iteration 22 Stage 1 — path A (Modifier.requiredSize + 보정 항 3 영역 폐기)
+ *
+ * Iter 21 Stage 1 의 4 영역 fix (paddedSize + translation 보정 + nativeCanvas.translate +
+ * sub-Box) 는 effect 0 (RC-UPWARD 잔존) 였다 — root cause 가 D_ITER22-1 = A (Compose Modifier
+ * order Constraints clamp): 부모 outer Box (viewportSize 안) 의 Constraints 가 inner Box 의
+ * `Modifier.width(paddedW.toDp()).height(paddedH.toDp())` 에 합쳐져 `coerceIn(0, viewportW)`
+ * 적용 → inner Box 실 layout size 가 viewport 영역으로 clamp 되어 paddedSize 무효 (Iter 22
+ * Investigation `224809` §6 정량 검증).
+ *
+ * 본 Iter 22 Stage 1 영역에서 path A (UDQ_ITER22-1 = A 정합):
+ * 1. inner Box modifier `width().height()` → [androidx.compose.foundation.layout.requiredSize]
+ *    갱신 — 부모 Constraints 무시 (override) 보장 (Compose 공식 §3.4 인용 — Iter 22 Planning
+ *    `230211` §3.4) → inner Box 실 layout size = (paddedW, paddedH) 보장 (D_ITER22-1 = A
+ *    root cause 차단).
+ * 2. graphicsLayer translation 보정 항 (`-visibleSize * scale`) 폐기 → Iter 16 Stage 1 의
+ *    `-offsetX * scale` / `-offsetY * scale` 단순 곱 본문 직접 회복 (D_ITER22-8 = A 정합).
+ * 3. nativeCanvas.translate (+ save/restore wrapper) 폐기 → inner Box (0,0) = content origin
+ *    정합 직접 회복 (D_ITER22-8 = A 정합).
+ * 4. content-anchored sub-Box (offset + size) 폐기 → 자식 Layer (CursorLayer / InkPreviewLayer
+ *    / ShapeLayer / ImageLayer) 가 inner Box 직접 자식 placement (D_ITER22-8 = A + R_ITER22-2
+ *    정합 — 자식 본문 변경 0).
+ *
+ * visibleWidth/Height = `viewportSize / clampedScale` 산출은 보존 (UDQ_ITER22-3 = 부분 보존)
+ * — paddedSize 산출 영역 (paddedInnerWidthPx / paddedInnerHeightPx) 에서 1 site 계속 사용.
+ * MIN_SCALE (0.25) clamp invariant 보장 (UDQ_ITER21-4 = B — 안전망 0).
  *
  * # DOCUNOTE-158 Iteration 21 Stage 1 — viewport-padding 시각 cover + inner Box underdraw fix
+ *
+ * (역사적 참조 § — UDQ_ITER22-4 = A 정합 — Iter 21 Stage 1 KDoc 보존)
  *
  * [ViewportManager.constrainTransform] (Iter 21 Stage 1 갱신) 의 panning boundary 가 Pre-144
  * (`dced842`) [TransformState.constrainToBounds] (line 235-263 영역) 100% 정합 회복되어
@@ -79,14 +109,10 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * 위/좌측으로 1 viewport-worth 까지 panning 가능함을 의미하며, 그 영역에서 inner Box 가
  * cumulativeContentSize 만 placement 시 underdraw (빈 영역 노출) 가 발생한다 (RC-UPWARD).
  *
- * 본 Stage 1 영역에서:
- * 1. inner Box size 가 `(cumulativeWidth + 2 * visibleWidth) × (cumulativeHeight + 2 *
- *    visibleHeight)` 로 padded 됨 (D_ITER21-1 = C+D, RC-UPWARD fix).
- * 2. graphicsLayer translation 에 `-visibleSize * scale` 보정 항 추가 (inner Box origin 보정).
- * 3. 안 Canvas 의 [drawIntoCanvas] 본문에 `nativeCanvas.translate(visibleWidth, visibleHeight)`
- *    추가 (content origin 이 padded inner Box 안 정확한 위치 정합).
- * 4. 시각 자식 Layer ([CursorLayer] / [InkPreviewLayer] / [ShapeLayer] / [ImageLayer]) 가
- *    content-anchored sub-Box (offset + size) 안에 wrapping (UDQ_ITER21-3 = A 시각 좌표 정합).
+ * 본 Iter 21 Stage 1 영역의 4 fix (inner Box paddedSize + graphicsLayer translation 보정 항 +
+ * nativeCanvas.translate + content-anchored sub-Box) 중 paddedSize 만 path A 의 [Modifier.requiredSize]
+ * 본문으로 갱신되어 보존되며, 다른 3 영역 (translation 보정 / nativeCanvas.translate / sub-Box)
+ * 은 본 Iter 22 Stage 1 영역에서 모두 폐기 (D_ITER22-8 = A 정합).
  *
  * visibleWidth/Height = `viewportSize / clampedScale` — UDQ_ITER21-1 = A 정합 (transformState.scale
  * 의존, 매 frame 산출). MIN_SCALE (0.25) clamp invariant 보장 (UDQ_ITER21-4 = B — 안전망 0).
@@ -837,66 +863,53 @@ fun EditorCanvas(
             }
     ) {
         // ============================================================================
-        // DOCUNOTE-158 Iteration 21 Stage 1 — viewport-padding 시각 cover + inner Box
-        //   underdraw fix (D_ITER21-1 = C+D + D_ITER21-2 = C + UDQ_ITER21-1 = A +
-        //   UDQ_ITER21-3 = A + UDQ_ITER21-4 = B 단일 통합).
+        // DOCUNOTE-158 Iteration 22 Stage 1 — path A (Modifier.requiredSize + 보정 항 3 영역
+        //   폐기) 단일 통합 (D_ITER22-1 = A + D_ITER22-8 = A + UDQ_ITER22-1 = A 정합).
         //
-        // ## 책임 (RC-UPWARD fix + Pre-144 viewport-padding 시각 영역 cover)
+        // ## 책임 (Iter 21 Stage 1 효과 0 차단 + RC-UPWARD fix 직접 회복)
         //
-        // [ViewportManager.constrainTransform] (Iter 21 Stage 1 갱신) 가 panning boundary 를
-        // `[-visibleSize, max(-visibleSize, contentSize)]` 로 회복했다 (D_ITER21-2 = C — Pre-144
-        // 정합). 이 boundary 는 viewport top/left 가 content origin 위/좌측으로 1 viewport-worth
-        // 까지 panning 가능함을 의미하며, 그 영역에는 inner Box 의 cumulativeContentSize 영역만
-        // placement 시 underdraw (빈 영역 노출) 가 발생한다 (RC-UPWARD).
+        // Iter 21 Stage 1 의 4 영역 fix (paddedSize + translation 보정 + nativeCanvas.translate
+        // + content-anchored sub-Box) 는 effect 0 (RC-UPWARD 잔존) 였다 — root cause 가 부모
+        // outer Box (viewportSize 안) 의 Constraints 가 inner Box `Modifier.width().height()` 에
+        // `coerceIn(0, viewportW)` clamp 적용 → inner Box 실 layout size = viewport 영역으로 축소
+        // (Iter 22 Investigation `224809` §6 정량 검증 — D_ITER22-1 = A).
         //
-        // 본 Stage 1 영역에서 inner Box 의 size 가 `(cumulativeWidth + 2 * visibleWidth) ×
-        // (cumulativeHeight + 2 * visibleHeight)` 로 확장되어, 사용자 panning 의 1 viewport-worth
-        // 여유 영역에서도 inner Box 가 시각 cover 한다 (D_ITER21-1 = C+D — inner Box size 갱신).
+        // 본 Iter 22 Stage 1 영역에서 path A:
+        // 1. inner Box modifier `width().height()` → [androidx.compose.foundation.layout.requiredSize]
+        //    갱신 — Compose 공식 인용 (Iter 22 Planning `230211` §3.4): "force a composable to
+        //    a specific size, **overriding any constraints imposed by its parent**" → inner Box
+        //    실 layout size = (paddedW, paddedH) 보장 (D_ITER22-1 = A root cause 차단).
+        // 2. graphicsLayer translation 보정 항 (`-visibleSize * scale`) 폐기 → Iter 16 Stage 1
+        //    `-offsetX * scale` 단순 곱 본문 직접 회복 (D_ITER22-8 = A — 보정 항 영역 직접 폐기).
+        // 3. nativeCanvas.translate (+ save/restore wrapper) 폐기 → inner Box (0,0) = content
+        //    origin 정합 직접 회복 (D_ITER22-8 = A).
+        // 4. content-anchored sub-Box 폐기 → 자식 Layer (CursorLayer / InkPreviewLayer /
+        //    ShapeLayer / ImageLayer) 가 inner Box 직접 자식 placement (D_ITER22-8 = A +
+        //    R_ITER22-2 정합 — 자식 본문 변경 0).
         //
-        // ## 좌표 의미 정정 — inner Box origin 보정 (D_ITER21-1 = D)
+        // ## visibleSize 산출 보존 (UDQ_ITER22-3 = 부분 보존)
         //
-        // inner Box size 가 padded 되었으므로, 사용자 의도 (offsetX/Y = 0 시점에 content origin
-        // 이 viewport 의 top-left 에 정합) 를 보존하려면 graphicsLayer translation 에 `-visibleSize *
-        // scale` 보정 항이 추가된다 — `translationX = (-offsetX - visibleWidth) * scale` /
-        // `translationY = (-offsetY - visibleHeight) * scale`. 이 보정은 inner Box 의 (0,0) 이
-        // padded 영역의 top-left 가 되어 padded 영역의 origin 이 `(visibleWidth, visibleHeight)`
-        // 로 이동된 것을 보상하는 의미.
+        // `visibleWidthPx = viewportSize.width / clampedScale` / `visibleHeightPx = viewportSize
+        // .height / clampedScale` 산출 영역 자체는 보존 — paddedSize 산출 영역에서만 사용 유지
+        // (translation 보정 / nativeCanvas.translate / sub-Box offset 영역은 모두 폐기).
+        // [TransformState.MIN_SCALE] (0.25) clamp 보장 (UDQ_ITER21-4 = B 안전망 0).
         //
-        // ## visibleSize 산출 (UDQ_ITER21-1 = A — transformState.scale 의존)
-        //
-        // `visibleWidthPx = viewportSize.width / clampedScale`, `visibleHeightPx = viewportSize
-        // .height / clampedScale` — Pre-144 산식 정합 (TransformState.constrainToBounds 와 동일).
-        // [TransformState.MIN_SCALE] (0.25) clamp 보장 (UDQ_ITER21-4 = B 안전망 0 — `MIN_SCALE`
-        // invariant 만 의존). 매 frame 산출 — 사용자 zoom/pan 갱신 시 자연 정합.
-        //
-        // ## Canvas drawIntoCanvas 안 nativeCanvas.translate (D_ITER21-1 = C)
-        //
-        // 안 Canvas 의 [drawIntoCanvas] 본문에 `nativeCanvas.translate(visibleWidthPx,
-        // visibleHeightPx)` 추가 — RenderingPipeline.renderViewport 본문이 content-pixel
-        // 좌표 (e.g., page top = pageTopContentPx) 로 그리기를 시작할 때, padded inner Box 의
-        // (0,0) 이 아니라 padded origin 후 (visibleWidth, visibleHeight) 위치로 평행 이동되어
-        // content origin 이 padded inner Box 안 정확한 위치에 정합. nativeCanvas.save() /
-        // restore() 로 다른 frame 호출 영향 차단.
-        //
-        // ## 시각 자식 Layer 좌표 정합 (UDQ_ITER21-3 = A)
-        //
-        // 시각 자식 Layer ([CursorLayer] / [InkPreviewLayer] / [ShapeLayer] / [ImageLayer]) 는
-        // content-pixel 좌표 (pageTopContentPx + page-local pixel) 로 그리기 본문 보존. 본
-        // Stage 1 영역에서 자식들은 padded inner Box 안 content-anchored sub-Box (Modifier.offset
-        // = (visibleWidth, visibleHeight) + Modifier.size = (cumulativeWidth, cumulativeHeight))
-        // 에 wrapping 되어, 자식 자체의 content-pixel 좌표 그리기 본문 변경 0 + 시각 좌표 정합
-        // 자연 보존 (UDQ_ITER21-3 = A 검증 정합).
-        //
-        // ## R_ITER21-2 정합 — graphicsLayer.transformOrigin = (0, 0) 보존
+        // ## R_ITER22-9 정합 — graphicsLayer.transformOrigin = (0, 0) 보존
         //
         // Iter 18 Stage 1 산출 ([TransformOrigin(0f, 0f)] 명시) 보존 — Pre-144 정합 영역.
         //
-        // ## R_ITER21-4 정합 — getPageViewports 본문 변경 0
+        // ## R_ITER22-3 정합 — getPageViewports 본문 변경 0
         //
-        // [ViewportManager.getPageViewports] 본문 (Iter 20 Stage 1 산출 — zoom-aware culling) 은
-        // 변경 0. 본 Stage 1 영역의 inner Box size 갱신은 시각 cover 영역만 확장 — culling 산출
-        // 자체는 보존.
+        // [ViewportManager.getPageViewports] 본문 (Iter 20 Stage 1 산출 — zoom-aware culling) +
+        // [ViewportManager.constrainTransform] 본문 (Iter 21 Stage 1 산출 — Pre-144 panning
+        // boundary 회복) 모두 변경 0 (D_ITER22-2 = B 정합 — 산식 보존).
         //
+        // ## 역사적 § (Iter 21 Stage 1 — UDQ_ITER22-4 = A 정합 보존)
+        //
+        // Iter 21 Stage 1 영역의 4 fix 는 본 Iter 22 Stage 1 path A 의 1 (paddedSize) +
+        // 2 (보정 항 폐기) + 3 (nativeCanvas.translate 폐기) + 4 (sub-Box 폐기) 로 갱신/폐기
+        // 되었다. Iter 21 Stage 1 의 D_ITER21-2 = C (ViewportManager.constrainTransform Pre-144
+        // 산식 회복) 는 본 영역에서 변경 0 (D_ITER22-2 = B sibling 보존).
         // ============================================================================
         // DOCUNOTE-158 Iteration 6 Stage 6 — inner Box graphicsLayer 묶음 (D_ITER6-5 = A +
         //   UDQ_ITER6-10 = A 정합).
@@ -1025,63 +1038,80 @@ fun EditorCanvas(
         val paddedInnerWidthPx = cumulativeContentWidthPx + 2f * visibleWidthPx
         val paddedInnerHeightPx = cumulativeContentHeightPx + 2f * visibleHeightPx
 
+        // ============================================================================
+        // DOCUNOTE-158 Iteration 22 Stage 1 — path A (Modifier.requiredSize +
+        //   graphicsLayer 보정 항 폐기 + nativeCanvas.translate 폐기 + sub-Box 폐기) 단일 통합
+        //   (D_ITER22-1 = A + D_ITER22-8 = A + UDQ_ITER22-1 = A 정합).
+        //
+        // ## Iter 21 Stage 1 효과 0 root cause — D_ITER22-1 = A (Compose Modifier order)
+        //
+        // Iter 21 Stage 1 의 inner Box modifier `Modifier.width(paddedW.toDp()).height(
+        // paddedH.toDp())` 는 부모 [outer Box] (viewportSize 영역 onSizeChanged 측정) 의
+        // Constraints 안에서 clamp 된다 — Compose Layout 측정 path: 부모 Constraints (0..viewportW)
+        // 가 자식 modifier 의 `width()` 에 합쳐져 `coerceIn(0, viewportW)` 적용 → 자식 inner Box
+        // 의 실 layout size 는 `min(paddedW, viewportW) ≈ viewportW` 로 viewport 영역으로 clamp.
+        // 결과: paddedSize 가 `width()/.height()` modifier path 로 표현되었음에도 viewport 영역
+        // (= cumulativeContentSize 와 거의 동일) 으로 축소 → padded 영역이 무효 (Iter 21 Stage 1
+        // 의 RC-UPWARD fix 효과 0 — Iter 22 Investigation `224809` §6 정량 검증).
+        //
+        // ## path A — Modifier.requiredSize 적용 (UDQ_ITER22-1 = A 정합)
+        //
+        // [androidx.compose.foundation.layout.requiredSize] 는 부모 Constraints 를 무시
+        // (override) 하고 자식의 desired size 를 강제 layout size 로 보장한다. Compose 공식
+        // 문서 인용 (Iter 22 Planning §3.4):
+        //   > "Apply `Modifier.requiredSize` to force a composable to a specific size,
+        //    overriding any constraints imposed by its parent."
+        // → inner Box 의 실 layout size = (paddedW, paddedH) 보장 (D_ITER22-1 = A root cause
+        // 차단). 부모 Constraints clamp 영역 → 무효.
+        //
+        // ## graphicsLayer translation 보정 항 폐기 (D_ITER22-8 = A — Iter 16 Stage 1 정합 회복)
+        //
+        // Iter 21 Stage 1 의 `(-offsetX - visibleW) * scale` / `(-offsetY - visibleH) * scale`
+        // 보정 항은 padded inner Box (0,0) 이 padded 영역 top-left 위치 (= content origin 보다
+        // (visibleW, visibleH) 만큼 좌상단) 로 이동된 영역 정합 보정이었다. 그러나 사용자 의도
+        // 는 "padded 영역의 viewport-padding" 자체이며, padded 영역 안 inner Box (0,0) 위치는
+        // 시각 placement 영향이 없다 (graphicsLayer translation 이 흡수) — Iter 22 Investigation
+        // §6 / Iter 22 Planning §3.5 정량 검증.
+        //
+        // 본 path A 영역에서 보정 항 폐기 + nativeCanvas.translate 폐기 + sub-Box 폐기로 inner
+        // Box (0, 0) = content origin 정합 직접 회복 (Iter 16 Stage 1 산출 정합).
+        //
+        // ## TransformOrigin (0f, 0f) — Iter 18 Stage 1 산출 보존
+        //
+        // Iter 18 Stage 1 (`69df9c5`) 의 `TransformOrigin(0f, 0f)` 명시는 본 Iter 22 Stage 1
+        // 영역에서 변경 0 (R_ITER22-9 정합) — pinch zoom centroid 의 newOffset 산식이 단독 적용.
+        //
+        // ## Iter 21 Stage 1 KDoc § 보존 (UDQ_ITER22-4 = A)
+        //
+        // Iter 21 Stage 1 의 KDoc § (line 1022-1057 영역 폐기 전) 는 본 Iter 22 Stage 1 영역에서
+        // 폐기되며, 본 Iter 22 § 가 path A 정합 본문을 명시한다 (역사적 추적은 Investigation /
+        // Planning Worklog 영역 보존 — `224809` / `230211` Wiki commit `8e702f4` / `d779d25`).
+        // ============================================================================
         Box(
             modifier = Modifier
-                .width(with(density) { paddedInnerWidthPx.toDp() })
-                .height(with(density) { paddedInnerHeightPx.toDp() })
+                .requiredSize(
+                    width = with(density) { paddedInnerWidthPx.toDp() },
+                    height = with(density) { paddedInnerHeightPx.toDp() }
+                )
                 .graphicsLayer(
                     scaleX = transformState.scale,
                     scaleY = transformState.scale,
                     // DOCUNOTE-158 Iteration 16 Stage 1 — Pre-144 forward 의미론 회복
-                    //   (RC-PAN-OFFSET-MISMATCH fix). 단순 `-offsetX` (Iter 5 Stage 1 ~ Iter 15
-                    //   Stage Z 산출) 는 graphicsLayer translation 단위 (screen pixel) ≠
-                    //   [TransformState.offsetX] 단위 (content pixel) 의 mismatch 영역 →
-                    //   `(contentX - offsetX) * scale` 정합으로 갱신 (D_ITER16-2 = C +
-                    //   UDQ_ITER16-2 = A 정합). 상단 KDoc "Iteration 16 Stage 1" 영역 참조.
+                    //   (RC-PAN-OFFSET-MISMATCH fix). 상단 KDoc "Iteration 16 Stage 1" 영역 참조.
                     //
-                    // DOCUNOTE-158 Iteration 21 Stage 1 — inner Box origin 보정 항 추가
-                    //   (D_ITER21-1 = D 정합). inner Box size 가 padded 됨 (cumulativeSize +
-                    //   2 * visibleSize) → padded inner Box 의 (0,0) 이 padded 영역의 top-left
-                    //   = content origin 보다 (visibleWidth, visibleHeight) 만큼 좌상단으로
-                    //   이동된 위치. 사용자 의도 (offsetX/Y = 0 시점에 content origin 이 viewport
-                    //   top-left 에 정합) 를 보존하려면 translation 에 `-visibleSize * scale` 보정
-                    //   항이 추가된다.
-                    //
-                    //   `(content - offset - visibleSize) * scale` forward 의미론:
-                    //     - offsetX/Y = 0 시점: padded inner Box (0,0) 이 screen `(-visibleSize *
-                    //       scale)` 에 위치 → content origin (padded 안 (visibleSize,visibleSize))
-                    //       이 screen (0,0) 에 정합 (사용자 의도 보존).
-                    //     - panning offsetX/Y > 0: viewport 가 content 안 우/하측으로 이동 (사용자
-                    //       관점 — content 가 좌/상측으로 보임), forward 자연 정합.
-                    translationX = (-transformState.offsetX - visibleWidthPx) * transformState.scale,
-                    translationY = (-transformState.offsetY - visibleHeightPx) * transformState.scale,
+                    // DOCUNOTE-158 Iteration 22 Stage 1 — visibleSize 보정 항 폐기 (D_ITER22-8 = A)
+                    //   Iter 21 Stage 1 산출의 `(-offsetX - visibleW) * scale` 보정 항 폐기 →
+                    //   Iter 16 Stage 1 의 단순 곱 `-offsetX * scale` 본문 직접 회복. inner Box
+                    //   size 는 [Modifier.requiredSize] (path A) 로 padded (cumulativeSize +
+                    //   2 * visibleSize) 보장 — 부모 Constraints clamp 영역 차단 — 시각 cover
+                    //   영역 (RC-UPWARD fix) 직접 보장. inner Box (0, 0) 이 content origin 정합
+                    //   되며 추가 보정 항 부재.
+                    translationX = -transformState.offsetX * transformState.scale,
+                    translationY = -transformState.offsetY * transformState.scale,
                     // DOCUNOTE-158 Iteration 18 Stage 1 — Pre-144 (`dced842`) 정합 회복
-                    //   (D_ITER18-2 = β + UDQ_ITER18-1 = B 정합).
-                    //
-                    //   # 폐기 사유 — RC-ITER18-DOUBLE-PIVOTING 차단
-                    //
-                    //   Iter 6 Stage 5 산출의 동적 centroid 결선 (`TransformOrigin(pivotFractionX
-                    //   = transformOriginFraction.x, pivotFractionY = transformOriginFraction.y)`)
-                    //   은 [TransformState.zoom] 본문의 newOffset 산식 (pivot=(0,0) 가정 위
-                    //   도출) 와 mismatch — Compose Foundation matrix 가 forward 본문에 추가
-                    //   pivot 보정 항 합성 → forward(centroid_content) = `centroid_px *
-                    //   (2 - newScale)` (Iter 18 Investigation `08194b0` §8.2 정량 검증) →
-                    //   newScale = 2 시점에 0 (사용자 의도 fix 점이 origin 으로 이동).
-                    //
-                    //   # Pre-144 정합 회복 (UDQ_ITER18-1 = B — `TransformOrigin(0f, 0f)` 명시)
-                    //
-                    //   Pre-144 (`dced842`) 의 Canvas API path 는 `canvas.scale(s) at pivot=(0,0)`
-                    //   + `canvas.translate(...)` 로 pivot=(0,0) 정합. graphicsLayer 의 default
-                    //   = `TransformOrigin.Center` (0.5, 0.5) 는 Pre-144 정합 X → `(0f, 0f)`
-                    //   명시로 Pre-144 정합 회복. forward = `content * scale + 0 * (1 - scale) +
-                    //   translation = content * scale + translation` → [TransformState.zoom]
-                    //   newOffset 산식과 단일 SSoT 정합 → 사용자 의도 (centroid fix) 회복.
-                    //
-                    //   # R_ITER21-2 정합 — Iter 21 Stage 1 영역에서 변경 0
-                    //
-                    //   pinch zoom 의 centroid pivot 의도는 [TransformState.zoom] 본문 (R_ITER18-2
-                    //   정합 — 본문 변경 0) 의 newOffset 산식이 단독 적용 → graphicsLayer 는
-                    //   단순 forward = `content * scale + translation` 로 정합.
+                    //   (D_ITER18-2 = β + UDQ_ITER18-1 = B 정합). pinch zoom centroid 의도는
+                    //   [TransformState.zoom] newOffset 산식이 단독 적용 (pivot=(0,0) 가정 정합).
+                    //   본 Iter 22 Stage 1 영역에서 변경 0 (R_ITER22-9 정합).
                     transformOrigin = TransformOrigin(0f, 0f)
                 )
         ) {
@@ -1089,81 +1119,54 @@ fun EditorCanvas(
             //   기존 (Iter 5 Stage 1 ~ Iter 6 Stage 5) 의 안 Canvas modifier 의 graphicsLayer 는
             //   본 Stage 6 영역에서 inner Box modifier 로 이동되었다. 안 Canvas 는 inner Box 의
             //   영역 전체를 차지 ([androidx.compose.foundation.layout.fillMaxSize]) — inner Box
-            //   의 width / height 가 명시 (paddedInnerWidthPx / paddedInnerHeightPx — Iter 21
-            //   Stage 1 산출 갱신).
+            //   의 width / height 가 명시 (paddedInnerWidthPx / paddedInnerHeightPx — Iter 22
+            //   Stage 1 [Modifier.requiredSize] path A 산출).
             //
             //   RenderingPipeline.renderViewport 시그니처 변경 0 (D_ITER5-1 = A 정합 보존) —
             //   Compose graphicsLayer 가 transform 영역 전담 → renderViewport / renderPage
             //   매체 무관 단일 진입점 보존 (PDF Export / Thumbnail 호환성 보존).
             //
-            // # DOCUNOTE-158 Iteration 21 Stage 1 — nativeCanvas.translate (D_ITER21-1 = C)
+            // # DOCUNOTE-158 Iteration 22 Stage 1 — nativeCanvas.translate 폐기 (D_ITER22-8 = A)
             //
-            // padded inner Box (size = cumulativeSize + 2 * visibleSize) 의 (0,0) 은 padded
-            // 영역 top-left = content origin 보다 (visibleWidth, visibleHeight) 만큼 좌상단 위치.
-            // [renderingPipeline.renderViewport] 본문이 content-pixel 좌표 (e.g., pageTopContentPx)
-            // 로 그리기를 시작하므로, content origin 이 padded inner Box 안 (visibleWidth,
-            // visibleHeight) 에 정합되도록 nativeCanvas.translate 적용. save / restore 로 다른
-            // frame 호출 영향 차단 (R_ITER21-7 정합).
+            // Iter 21 Stage 1 의 `nativeCanvas.translate(visibleWidthPx, visibleHeightPx)` (+
+            // save/restore wrapper) 는 padded inner Box (0,0) ↔ content origin 의 (visibleW,
+            // visibleH) 차이를 보정하기 위한 영역이었다. Iter 22 Stage 1 path A (D_ITER22-1 = A
+            // + D_ITER22-8 = A) 에서 [Modifier.requiredSize] 로 padded layout size 보장 +
+            // graphicsLayer translation 보정 항 폐기 + content-anchored sub-Box 폐기 후 inner
+            // Box (0, 0) = content origin 정합 직접 회복 → nativeCanvas 추가 translate 불필요.
+            // save/restore 영역도 폐기 (R_ITER22-7 정합 — 단일 frame 전용 영역).
             Canvas(
                 modifier = Modifier.fillMaxSize()
             ) {
                 drawIntoCanvas { canvas ->
-                    val nativeCanvas = canvas.nativeCanvas
-                    val saveCount = nativeCanvas.save()
-                    try {
-                        nativeCanvas.translate(visibleWidthPx, visibleHeightPx)
-                        renderingPipeline.renderViewport(
-                            canvas = nativeCanvas,
-                            document = document,
-                            viewportPages = viewportPages,
-                            mediaContext = mediaContext
-                        )
-                    } finally {
-                        nativeCanvas.restoreToCount(saveCount)
-                    }
+                    renderingPipeline.renderViewport(
+                        canvas = canvas.nativeCanvas,
+                        document = document,
+                        viewportPages = viewportPages,
+                        mediaContext = mediaContext
+                    )
                 }
             }
 
             // ============================================================================
-            // DOCUNOTE-158 Iteration 21 Stage 1 — 시각 자식 Layer content-anchored sub-Box
-            //   (D_ITER21-1 = D + UDQ_ITER21-3 = A 정합).
+            // DOCUNOTE-158 Iteration 22 Stage 1 — content-anchored sub-Box 폐기
+            //   (D_ITER22-8 = A 정합 — Iter 21 Stage 1 산출 폐기).
             //
-            // ## 책임 — 시각 자식 Layer 의 content origin 정합 (RC-UPWARD fix)
+            // Iter 21 Stage 1 의 `Box(Modifier.offset(visibleW, visibleH).size(cumulativeW,
+            // cumulativeH))` content-anchored sub-Box 영역은 padded inner Box (0,0) ↔ content
+            // origin 의 (visibleW, visibleH) 차이를 자식 Layer ([CursorLayer] / [InkPreviewLayer]
+            // / [ShapeLayer] / [ImageLayer]) 좌표에 정합시키는 영역이었다. Iter 22 Stage 1
+            // path A (D_ITER22-1 = A) 에서 [Modifier.requiredSize] 로 padded layout size 보장 +
+            // graphicsLayer translation 보정 항 폐기 + nativeCanvas.translate 폐기 후 inner Box
+            // (0, 0) = content origin 정합 직접 회복 → sub-Box wrapping 불필요.
             //
-            // padded inner Box (size = cumulativeSize + 2 * visibleSize) 의 (0,0) 은 padded
-            // 영역 top-left = content origin 보다 (visibleWidth, visibleHeight) 만큼 좌상단 위치.
-            // 시각 자식 Layer ([CursorLayer] / [InkPreviewLayer] / [ShapeLayer] / [ImageLayer])
-            // 는 모두 content-pixel 좌표 (e.g., pageTopContentPx + page-local pixel) 로 그리기
-            // 본문 보존 → 각 자식의 자체 Canvas 안 (0,0) 이 content origin 에 정합되어야 함.
-            //
-            // 본 sub-Box 은 [androidx.compose.foundation.layout.offset] 으로 (visibleWidth,
-            // visibleHeight) 만큼 이동 + [androidx.compose.foundation.layout.size] 로
-            // (cumulativeWidth, cumulativeHeight) 영역 한정. 자식 Layer 의 [Modifier.fillMaxSize]
-            // 가 본 sub-Box 영역 만 차지 → 자식 의 (0,0) 이 content origin 에 정합 (UDQ_ITER21-3
-            // = A 시각 좌표 정합 검증 보장 — 자식 본문 변경 0).
-            //
-            // ## 자식 Layer 본문 변경 0 (R_ITER21-8 정합)
-            //
-            // [CursorLayer] / [InkPreviewLayer] / [ShapeLayer] / [ImageLayer] 본문 영역 변경 0 —
-            // pageTopContentPx + page-local pixel 좌표 그리기 본문 보존. 본 sub-Box 의 offset +
-            // size modifier 가 시각 좌표 정합 책임 단독 흡수 (SRP 정합).
-            //
-            // ## graphicsLayer transform 영역 안 — Iter 6 Stage 6 산출 sibling 보존
-            //
-            // 본 sub-Box 은 inner Box (graphicsLayer 적용) 의 자식 → zoom + pan 시 자식 Layer
-            // 도 page 따라감 (Iter 6 Stage 6 산출 보존 — F5 fix 회귀 차단).
+            // 자식 Layer (CursorLayer / InkPreviewLayer / ShapeLayer / ImageLayer) 본문 영역
+            // 변경 0 (R_ITER22-2 정합) — `pageViewport.pageTopContentPx + page-local pixel`
+            // 좌표 그리기 본문 보존. 본 path A 의 inner Box (0,0) = content origin 정합 직접
+            // 회복으로 자식 Layer 의 [Modifier.fillMaxSize] 영역이 padded inner Box 전체를
+            // 차지하나, 그리기 좌표가 content-pixel 정합이며 padded 영역 밖 (visibleW, visibleH)
+            // 1 viewport-worth 의 빈 padding 영역은 시각 영향 0 (content 본문 외부 영역).
             // ============================================================================
-            Box(
-                modifier = Modifier
-                    .offset(
-                        x = with(density) { visibleWidthPx.toDp() },
-                        y = with(density) { visibleHeightPx.toDp() }
-                    )
-                    .size(
-                        width = with(density) { cumulativeContentWidthPx.toDp() },
-                        height = with(density) { cumulativeContentHeightPx.toDp() }
-                    )
-            ) {
             // DOCUNOTE-158 Iteration 6 Stage 6 — inner Box 안 시각 Layer 묶음 (D_ITER6-5 = A).
             //   InputMode 별 시각 Layer (CursorLayer / InkPreviewLayer) 가 inner Box 의 자식으로
             //   placement 된다 → graphicsLayer transform 영역 안 → zoom + pan 시 page 따라감
@@ -1357,7 +1360,10 @@ fun EditorCanvas(
                         .zIndex(2.7f)
                 )
             }
-            } // end content-anchored sub-Box (Iter 21 Stage 1 — UDQ_ITER21-3 = A 시각 자식 좌표 정합)
+            // DOCUNOTE-158 Iteration 22 Stage 1 — content-anchored sub-Box 폐기 (D_ITER22-8 = A).
+            //   Iter 21 Stage 1 산출의 sub-Box closing brace 영역은 본 Iter 22 Stage 1 path A
+            //   에서 폐기되었다. 자식 Layer (CursorLayer / InkPreviewLayer / ShapeLayer /
+            //   ImageLayer) 가 inner Box 직접 자식 placement (R_ITER22-2 정합).
         }
 
         // ============================================================================
