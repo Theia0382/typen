@@ -1,85 +1,94 @@
 package com.starpiece.docunote.domain.layout
 
-import com.starpiece.docunote.domain.document.model.Paragraph
-import com.starpiece.docunote.domain.document.model.Run
-import com.starpiece.docunote.domain.document.model.Section
-import com.starpiece.docunote.domain.layout.model.DocumentPosition
-import com.starpiece.docunote.domain.layout.model.Point2D
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.RunId
 
 /**
- * hitTest() 결과를 명시적으로 표현하는 Sealed Class
+ * Hit Test 결과 — `PositionCalculator.hitTest` 의 반환 타입.
  *
- * 성공/실패를 타입으로 구분하고, 실패 원인을 구체화합니다.
- * when 표현식으로 컴파일 타임 에러 처리를 강제합니다.
+ * 화면 터치 좌표 → 문서 위치 매핑의 결과를 sealed hierarchy 로 표현합니다. 본 타입은 v1
+ * (DOCUNOTE 초기) 의 동명 타입을 DOCUNOTE-153 Stage 5 에서 Page-First Domain Model (v2)
+ * 식별자 기반으로 재정의한 것입니다 (Investigation D5 / Planning §3.5.1 정합).
+ *
+ * # v1 → v2 변경
+ *
+ * | 항목 | v1 | v2 (본 정의) |
+ * |------|----|----|
+ * | 식별자 | `Section` / `Paragraph` / `Run` 인스턴스 직접 노출 | [PageId] / [ParagraphId] / [RunId] (typed value class) |
+ * | Section 보유 | `Success.section: Section` | **폐기** (v2 Section 모델 폐기, [PageId] 가 대체) |
+ * | Paragraph 인스턴스 | `Success.paragraph: Paragraph` (mutable v1) | [ParagraphId] (immutable value class) |
+ * | Run 인스턴스 | `Success.run: Run` | [RunId] + segment 식별 (line / segment / charOffset) |
+ * | NoSection / NoParagraph 분기 | `Section?` 인스턴스 노출 | [PageId] (있으면 정합 page) 만 노출 |
+ *
+ * # D7 정합 (PositionCalculator 195 errors → 0)
+ *
+ * v1 entity (`Section` / `Paragraph` / `Run`) 의존이 195 errors 의 핵심 원인이었으며 (DOCUNOTE-152
+ * Investigation 의 분포 분석), 본 v2 재정의로 PositionCalculator 의 인터페이스 시그니처는 보존하면서
+ * (호출자 broad 변경 0 — Acceptance Criteria #5) 내부 식별자만 v2 기반으로 갱신합니다.
+ *
+ * 호출자 (CursorViewModel / ParagraphViewModel / TextEditorViewModel 등) 는 `Success.section` /
+ * `Success.paragraph` / `Success.run` 직접 참조 코드를 갖고 있으며, 이는 DOCUNOTE-155 (Editor 영역)
+ * 가 v2 entity 기반으로 일괄 마이그레이션 합니다 (D5 옵션 A 의 점진적 폐기 정합).
+ *
+ * # Domain Layer 순수성
+ *
+ * `android.*` / `androidx.*` 의존 0. Page-First v2 entity ([PageId] / [ParagraphId] / [RunId]) 만 의존.
+ *
+ * @see PositionCalculator.hitTest
+ * @see com.starpiece.docunote.domain.layout.LayoutEngine.hitTestText
  */
-sealed class HitTestResult {
+sealed interface HitTestResult {
 
     /**
-     * hitTest 성공
+     * 성공 — 좌표가 텍스트 위치에 hit.
      *
-     * @property section 찾은 Section
-     * @property paragraph 찾은 Paragraph
-     * @property run 찾은 Run (nullable: Paragraph에 Run이 없을 수 있음)
-     * @property localOffset Run 내 문자 offset (0-based)
+     * @property pageId hit 한 Page 의 식별자 (PermanentPage / EphemeralPage 모두 가능 — v2 displayPage)
+     * @property paragraphId hit 한 paragraph 의 식별자
+     * @property runId hit 한 segment 가 속한 [com.starpiece.docunote.domain.document.model.Run] 의 식별자
+     * @property paragraphIndex 부모 PermanentPage.flow.paragraphs 안 0-based paragraph index
+     * @property lineIndex paragraph 의 line layout 안 0-based line index
+     * @property segmentIndex line 의 segments 안 0-based segment index
+     * @property charOffset paragraph-안 절대 char offset (0-based, paragraph 의 textLength 안)
      */
     data class Success(
-        val section: Section,
-        val paragraph: Paragraph,
-        val run: Run?,
-        val localOffset: Int
-    ) : HitTestResult() {
-        init {
-            require(localOffset >= 0) { "localOffset must be non-negative: $localOffset" }
-            if (run != null) {
-                require(localOffset <= run.text.length) {
-                    "localOffset ($localOffset) exceeds run text length (${run.text.length})"
-                }
-            }
-        }
-    }
+        val pageId: PageId,
+        val paragraphId: ParagraphId,
+        val runId: RunId,
+        val paragraphIndex: Int,
+        val lineIndex: Int,
+        val segmentIndex: Int,
+        val charOffset: Int
+    ) : HitTestResult
 
     /**
-     * 클릭 지점이 Document 범위 밖
+     * 좌표가 contentArea 밖 (페이지 margin / 페이지 사이 / Document 시작 위 / Document 끝 아래).
      *
-     * @property clickedPoint 클릭한 좌표 (global)
+     * @property pageId 좌표가 가장 가까운 Page 의 식별자 (있으면). null = Document 가 비어있음.
      */
     data class OutOfBounds(
-        val clickedPoint: Point2D
-    ) : HitTestResult()
+        val pageId: PageId?
+    ) : HitTestResult
 
     /**
-     * Section은 찾았으나 Paragraph를 찾지 못함
+     * Page contentArea 안이지만 어떤 paragraph 에도 hit 안 함 (예: paragraph 들 사이 빈 영역).
      *
-     * @property section 찾은 Section (nullable: Section도 못 찾은 경우)
+     * @property pageId hit 한 Page 의 식별자
      */
     data class NoParagraphFound(
-        val section: Section?
-    ) : HitTestResult()
+        val pageId: PageId
+    ) : HitTestResult
 
     /**
-     * Paragraph는 찾았으나 Run을 찾지 못함
+     * paragraph 안 좌표이지만 어떤 Run 에도 hit 안 함 (빈 paragraph — runs 가 모두 빈 case).
      *
-     * Paragraph가 비어있거나, 클릭 위치가 텍스트 범위 밖인 경우.
-     *
-     * @property paragraph 찾은 Paragraph
+     * @property pageId hit 한 Page 의 식별자
+     * @property paragraphId hit 한 paragraph 의 식별자
+     * @property paragraphIndex 부모 PermanentPage.flow.paragraphs 안 0-based paragraph index
      */
     data class NoRunFound(
-        val paragraph: Paragraph
-    ) : HitTestResult()
-
-    /**
-     * 성공 여부 확인
-     */
-    fun isSuccess(): Boolean = this is Success
-
-    /**
-     * Success인 경우 DocumentPosition 변환
-     * 실패 시 null 반환
-     */
-    fun toDocumentPositionOrNull(): DocumentPosition? {
-        return when (this) {
-            is Success -> DocumentPosition(section, paragraph, run, localOffset)
-            else -> null
-        }
-    }
+        val pageId: PageId,
+        val paragraphId: ParagraphId,
+        val paragraphIndex: Int
+    ) : HitTestResult
 }

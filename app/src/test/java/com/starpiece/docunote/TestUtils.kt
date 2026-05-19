@@ -1,5 +1,16 @@
 package com.starpiece.docunote
 
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.layout.ITextMeasurement
 import io.mockk.every
@@ -9,12 +20,35 @@ import org.junit.Assert.fail
 /**
  * 테스트 유틸리티 함수 모음
  *
- * Stage 2: Domain 테스트 Foundation 수정
- * - ITextMeasurement Mock 헬퍼
- * - Custom Float Assertion Helper
+ * # DOCUNOTE-150 Stage 9 — Page-First Domain Model v2 갱신
  *
- * 작성일: 2025-11-05
- * 이슈: DOCUNOTE-67 Phase 0 Stage 2
+ * 본 파일은 v2 도메인 모델 (Document → Page → TextFlow → Paragraph → Run, Section 폐기)
+ * 시그니처에 맞추어 helper 함수가 갱신되었습니다.
+ *
+ * ## v1 → v2 변경 요약
+ *
+ * | helper | v1 시그니처 | v2 시그니처 |
+ * |--------|-------------|-------------|
+ * | `createParagraph(vararg runs)` | `Paragraph().addElement(*)` (mutable) | `Paragraph(id, ParagraphFormat(), runs.toList())` (immutable) |
+ * | `createSection(text)` | Section + Paragraph + Run (Section 보유) | **폐기** — [createPermanentPage] 로 대체 (Section 자체 폐기) |
+ * | `createPermanentPage(text)` | (없음) | PermanentPage + TextFlow + Paragraph + Run (v2 신설) |
+ * | `createSimpleDocument(text)` | Document → Section → Paragraph → Run | Document → PermanentPage → TextFlow → Paragraph → Run |
+ * | `createDocumentWithParagraphs(...)` | Document → Section (다중 paragraph 보유) | Document → PermanentPage → TextFlow (다중 paragraph 보유) |
+ * | `setCursorToEnd(paragraph)` | `parentSection` 기반 | **폐기** — DocumentPosition v2 시그니처가 144-D / 144-F 에서 재정의되므로 `parentSection` 폐기 (R6) |
+ *
+ * ## 자동 흡수 정책 (Planning §Stage 9, R7)
+ *
+ * - 본 파일의 helper 호출 위주 테스트는 자동 흡수 영역 — v2 시그니처에 자연 정합.
+ * - `Run("text")` 와 같은 v1 단축 생성자에 의존하는 호출처는 자식 이슈 (144-F) 가 흡수.
+ * - `setCursorToEnd` 호출처는 자식 이슈 (144-D / 144-F) 가 흡수 — 본 Stage 시점 break 허용.
+ *
+ * ## ITextMeasurement Mock + Float Assertion (DOCUNOTE-67 Phase 0 Stage 2 인계)
+ *
+ * 모델 비종속 helper 는 그대로 보존 — [createMockTextMeasurement], [assertWithinTolerance],
+ * [FloatAssertion], [pointToEMU], [emuToPixel].
+ *
+ * 작성일: 2026-05-02 (Stage 9)
+ * 이슈: DOCUNOTE-150 Stage 9 (Implementation 마지막 Stage)
  */
 
 /**
@@ -134,55 +168,80 @@ fun assertThat(actual: Float): FloatAssertion {
 }
 
 // ============================================================================
-// Phase 1 테스트 헬퍼 메서드 (DOCUNOTE-67)
+// Domain Model v2 (Page-First) 테스트 헬퍼 — DOCUNOTE-150 Stage 9
 // ============================================================================
 
 /**
- * 단일 Run을 가진 Paragraph 생성
+ * 단일 Run 들로 Paragraph 생성 (v2 immutable).
  *
- * 테스트에서 간단하게 Paragraph를 생성할 때 사용합니다.
+ * v2 [Paragraph] 시그니처 `(id, format, runs)` 에 맞게 [vararg] [Run] 을 immutable list 로
+ * wrap 합니다. id 는 [ParagraphId.generate], format 은 [ParagraphFormat] 기본값을 사용합니다.
  *
  * 사용 예:
  * ```kotlin
- * val run1 = Run("Hello")
- * val run2 = Run(" World")
+ * val run1 = Run(id = RunId.generate(), text = "Hello", format = TextFormat())
+ * val run2 = Run(id = RunId.generate(), text = " World", format = TextFormat())
  * val paragraph = createParagraph(run1, run2)
  * ```
  *
- * @param runs Paragraph에 추가할 Run들
- * @return 생성된 Paragraph
+ * @param runs Paragraph 에 추가할 Run 들 (가변 인자, 순서대로 [Paragraph.runs] 에 할당).
+ *             빈 vararg 도 허용 (빈 paragraph) — invariant I-PA2 자연 만족.
+ * @return v2 [Paragraph] 인스턴스
  */
-fun createParagraph(vararg runs: com.starpiece.docunote.domain.document.model.Run): com.starpiece.docunote.domain.document.model.Paragraph {
-    val paragraph = com.starpiece.docunote.domain.document.model.Paragraph()
-    runs.forEach { paragraph.addElement(it) }
-    return paragraph
-}
+fun createParagraph(vararg runs: Run): Paragraph =
+    Paragraph(
+        id = ParagraphId.generate(),
+        format = ParagraphFormat(),
+        runs = runs.toList()
+    )
 
 /**
- * 단일 Paragraph를 가진 Section 생성
+ * 단일 Paragraph + 단일 Run 으로 [PermanentPage] 생성 (v2 신설).
  *
- * 테스트에서 간단하게 Section을 생성할 때 사용합니다.
+ * v1 [createSection] 의 v2 대체 helper 입니다. v2 에서는 Section 이 폐기되었고
+ * [PermanentPage] 가 자기 [TextFlow] 의 owner 로서 paragraph 시퀀스를 보유합니다.
+ *
+ * 결과 PermanentPage 의 구조:
+ * - [PermanentPage.id] = [PageId.generate]
+ * - [PermanentPage.pageSettings] = [PageSettings.DEFAULT] (A4 + 40mm)
+ * - [PermanentPage.flow] = [TextFlow] (paragraph 1 개, [text] 를 가진 Run 1 개)
+ * - [PermanentPage.ephemeralPageIds] = `emptyList()`
+ * - [PermanentPage.overlays] = `emptyList()`
  *
  * 사용 예:
  * ```kotlin
- * val section = createSection("Hello World")
+ * val page = createPermanentPage("Hello World")
  * ```
  *
- * @param text Paragraph의 텍스트 내용
- * @return 생성된 Section
+ * @param text Run 의 텍스트 내용 (빈 문자열 허용 — invariant I-R1 / I-R2 자연 만족)
+ * @return v2 [PermanentPage] 인스턴스
  */
-fun createSection(text: String): com.starpiece.docunote.domain.document.model.Section {
-    val section = com.starpiece.docunote.domain.document.model.Section()
-    val paragraph = com.starpiece.docunote.domain.document.model.Paragraph()
-    paragraph.addElement(com.starpiece.docunote.domain.document.model.Run(text))
-    section.addParagraph(paragraph)
-    return section
+fun createPermanentPage(text: String): PermanentPage {
+    val run = Run(
+        id = RunId.generate(),
+        text = text,
+        format = TextFormat()
+    )
+    val paragraph = Paragraph(
+        id = ParagraphId.generate(),
+        format = ParagraphFormat(),
+        runs = listOf(run)
+    )
+    val flow = TextFlow(paragraphs = listOf(paragraph))
+    return PermanentPage(
+        id = PageId.generate(),
+        pageSettings = PageSettings.DEFAULT,
+        overlays = emptyList(),
+        flow = flow,
+        ephemeralPageIds = emptyList()
+    )
 }
 
 /**
- * 단일 Section, 단일 Paragraph 문서 생성
+ * 단일 PermanentPage 문서 생성 (v2 갱신).
  *
- * 테스트에서 간단한 문서를 빠르게 생성할 때 사용합니다.
+ * v2 시그니처: [Document] → [PermanentPage] → [TextFlow] → [Paragraph] → [Run].
+ * v1 의 Section 단계를 PermanentPage 로 대체합니다.
  *
  * 사용 예:
  * ```kotlin
@@ -190,77 +249,76 @@ fun createSection(text: String): com.starpiece.docunote.domain.document.model.Se
  * ```
  *
  * @param text 문서의 텍스트 내용
- * @return 생성된 Document
+ * @return v2 [Document] 인스턴스 (PermanentPage 1 + Paragraph 1 + Run 1)
  */
-fun createSimpleDocument(text: String): com.starpiece.docunote.domain.document.model.Document {
-    val document = com.starpiece.docunote.domain.document.model.Document()
-    val section = createSection(text)
-    document.addSection(section)
-    return document
+fun createSimpleDocument(text: String): Document {
+    val page = createPermanentPage(text)
+    return Document(
+        id = DocumentId.generate(),
+        pages = listOf(page),
+        metadata = null
+    )
 }
 
 /**
- * 여러 Paragraph를 가진 문서 생성
+ * 다수의 Paragraph 를 가진 단일 PermanentPage 문서 생성 (v2 갱신).
  *
- * 테스트에서 여러 단락을 가진 문서를 빠르게 생성할 때 사용합니다.
+ * v2 시그니처: 단일 PermanentPage 의 [TextFlow.paragraphs] 에 여러 Paragraph 를 보유합니다.
+ * v1 에서는 단일 Section 안에 여러 Paragraph 를 보유했지만, Section 이 폐기되었으므로
+ * 동등한 구조는 단일 PermanentPage 의 TextFlow 안 다중 Paragraph 입니다.
  *
  * 사용 예:
  * ```kotlin
  * val document = createDocumentWithParagraphs("First", "Second", "Third")
  * ```
  *
- * @param texts 각 Paragraph의 텍스트 내용
- * @return 생성된 Document
+ * @param texts 각 Paragraph 의 Run 텍스트 내용
+ * @return v2 [Document] (PermanentPage 1 + Paragraph N + Run N)
  */
-fun createDocumentWithParagraphs(vararg texts: String): com.starpiece.docunote.domain.document.model.Document {
-    val document = com.starpiece.docunote.domain.document.model.Document()
-    val section = com.starpiece.docunote.domain.document.model.Section()
-    texts.forEach { text ->
-        val paragraph = com.starpiece.docunote.domain.document.model.Paragraph()
-        paragraph.addElement(com.starpiece.docunote.domain.document.model.Run(text))
-        section.addParagraph(paragraph)
-    }
-    document.addSection(section)
-    return document
-}
-
-/**
- * 커서를 Paragraph 끝으로 이동 (Extension function)
- *
- * 테스트에서 커서를 Paragraph 끝으로 이동시킬 때 사용합니다.
- *
- * 사용 예:
- * ```kotlin
- * val paragraph = document.sections[0].paragraphs[0]
- * textEditorEngine.setCursorToEnd(paragraph)
- * ```
- *
- * @receiver TextEditorEngine
- * @param paragraph 커서를 이동시킬 Paragraph
- * @throws IllegalStateException Paragraph에 parent section이 없는 경우
- */
-fun com.starpiece.docunote.domain.editor.TextEditorEngine.setCursorToEnd(
-    paragraph: com.starpiece.docunote.domain.document.model.Paragraph
-) {
-    val length = paragraph.getTextLength()
-    val run = paragraph.runs.lastOrNull() as? com.starpiece.docunote.domain.document.model.Run
-    val section = paragraph.parentSection
-        ?: throw IllegalStateException("Paragraph has no parent section")
-
-    this.setCursorPosition(
-        com.starpiece.docunote.domain.layout.model.DocumentPosition(
-            section = section,
-            paragraph = paragraph,
-            run = run,
-            offset = length
+fun createDocumentWithParagraphs(vararg texts: String): Document {
+    val paragraphs = texts.map { text ->
+        val run = Run(
+            id = RunId.generate(),
+            text = text,
+            format = TextFormat()
         )
+        Paragraph(
+            id = ParagraphId.generate(),
+            format = ParagraphFormat(),
+            runs = listOf(run)
+        )
+    }
+    val flow = TextFlow(paragraphs = paragraphs)
+    val page = PermanentPage(
+        id = PageId.generate(),
+        pageSettings = PageSettings.DEFAULT,
+        overlays = emptyList(),
+        flow = flow,
+        ephemeralPageIds = emptyList()
+    )
+    return Document(
+        id = DocumentId.generate(),
+        pages = listOf(page),
+        metadata = null
     )
 }
 
+// ============================================================================
+// 폐기된 helper (v1) — 호출처 break 는 후속 이슈가 흡수
+// ============================================================================
+//
+// `createSection(text: String)` (v1) — Section 자체 폐기 (Stage 8). 대체: [createPermanentPage].
+//
+// `TextEditorEngine.setCursorToEnd(paragraph: Paragraph)` (v1) — `parentSection` 양방향
+// 참조에 의존했으나 v2 에서는 양방향 참조가 폐기되었습니다 (D5 / Stage 4). v2 [DocumentPosition]
+// 시그니처는 자식 이슈 144-D / 144-F 가 재정의하므로, 본 Stage 시점에는 helper 자체를 폐기
+// 하고 호출처 break 를 허용합니다 (R6).
+// ============================================================================
+
 /**
- * Point를 EMU로 변환
+ * Point 를 EMU 로 변환
  *
- * 테스트에서 Point 단위를 EMU로 변환할 때 사용합니다.
+ * 테스트에서 Point 단위를 EMU 로 변환할 때 사용합니다.
  *
  * 사용 예:
  * ```kotlin
@@ -275,14 +333,14 @@ fun pointToEMU(pt: Double): Int {
 }
 
 /**
- * EMU를 Pixel로 변환 (160 DPI 기준)
+ * EMU 를 Pixel 로 변환 (160 DPI 기준)
  *
- * 테스트에서 EMU 단위를 Pixel로 변환할 때 사용합니다.
- * 기본 DPI 160을 사용합니다.
+ * 테스트에서 EMU 단위를 Pixel 로 변환할 때 사용합니다.
+ * 기본 DPI 160 을 사용합니다.
  *
  * 사용 예:
  * ```kotlin
- * val width_px = emuToPixel(285750) // EMU를 픽셀로 변환
+ * val width_px = emuToPixel(285750) // EMU 를 픽셀로 변환
  * ```
  *
  * @param emu EMU 값

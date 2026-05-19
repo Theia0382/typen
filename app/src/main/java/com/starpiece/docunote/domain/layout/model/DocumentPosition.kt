@@ -1,75 +1,53 @@
 package com.starpiece.docunote.domain.layout.model
 
-import com.starpiece.docunote.domain.document.model.Paragraph
-import com.starpiece.docunote.domain.document.model.Run
-import com.starpiece.docunote.domain.document.model.Section
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.RunId
 
 /**
- * 문서 위치 (논리적 구조)
+ * 문서 안 위치 — `PositionCalculator.calculateRect` / `calculateCursorRect` 의 입력 타입.
  *
- * 문서 내 특정 위치를 Section, Paragraph, Run, offset으로 표현합니다.
- * 텍스트 커서 위치, 선택 범위 등에 사용됩니다.
+ * paragraph + (선택) Run + paragraph-안 char offset 으로 문서 안 임의 위치 (cursor / selection
+ * boundary) 를 표현합니다. 본 타입은 v1 (DOCUNOTE 초기) 의 동명 타입을 DOCUNOTE-153 Stage 5 에서
+ * Page-First Domain Model (v2) 식별자 기반으로 재정의한 것입니다 (Investigation D5 / Planning §3.5.1
+ * 정합).
  *
- * MVP Phase 1 간소화:
- * - Paragraph 레벨까지만 정확
- * - Run은 Paragraph의 첫 번째 Run 또는 null
- * - offset은 항상 0 (Paragraph 시작점)
+ * # v1 → v2 변경
  *
- * Phase 2+ 개선:
- * - Run 레벨 정밀도 추가
- * - 문자 단위 정확한 offset 계산
+ * | 항목 | v1 | v2 (본 정의) |
+ * |------|----|----|
+ * | paragraph 식별 | `Paragraph` 인스턴스 직접 노출 | [ParagraphId] (typed value class) |
+ * | run 식별 | `Run` 인스턴스 직접 노출 (nullable) | [RunId]? (nullable, 빈 paragraph case) |
+ * | char offset | `localOffset: Int` (paragraph-기반) | [paragraphCharOffset] (paragraph-기반, 동일 의미) |
  *
- * @property section 위치가 속한 Section (페이지 설정 단위)
- * @property paragraph 위치가 속한 Paragraph (단락)
- * @property run 위치가 속한 Run (텍스트 조각), MVP에서는 null 가능
- * @property offset Run 내 문자 오프셋, MVP에서는 항상 0
+ * # paragraph-기반 char offset 의미
  *
- * 사용 예:
- * ```kotlin
- * // 사용자가 화면을 터치했을 때
- * val position = positionCalculator.hitTest(touchX, touchY)
- * textEditor.setCursor(position.paragraph, position.run, position.offset)
- * ```
+ * [paragraphCharOffset] 은 paragraph 의 textLength (`runs.sumOf { it.text.length }`) 안의
+ * 0-based char offset 입니다. Run-안 offset 이 아니므로 Run 경계를 가로지르는 cursor 이동도
+ * 단일 정수로 표현 가능합니다 (Domain Model spec v0.4 §3.7 의 textLength 정의 정합).
+ *
+ * # D7 정합 (PositionCalculator 195 errors → 0)
+ *
+ * v1 entity (`Paragraph` / `Run`) 의존이 195 errors 의 원인 일부였으며, 본 v2 재정의로 PositionCalculator
+ * 의 인터페이스 시그니처는 보존하면서 (호출자 broad 변경 0 — Acceptance Criteria #5) 내부 식별자만
+ * v2 기반으로 갱신합니다.
+ *
+ * 호출자 (CursorViewModel / TextEditorViewModel / EditorEvent / CursorViewState 등) 는
+ * `position.paragraph` / `position.run` 직접 참조 코드를 갖고 있으며, 이는 DOCUNOTE-155 (Editor
+ * 영역) 가 v2 entity 기반으로 일괄 마이그레이션 합니다.
+ *
+ * # Domain Layer 순수성
+ *
+ * `android.*` / `androidx.*` 의존 0. Page-First v2 entity ([ParagraphId] / [RunId]) 만 의존.
+ *
+ * @property paragraphId 위치가 속한 paragraph 의 식별자
+ * @property runId 위치가 속한 Run 의 식별자 (nullable — 빈 paragraph case)
+ * @property paragraphCharOffset paragraph 안 절대 char offset (0-based, 0 ~ paragraph.textLength)
+ *
+ * @see com.starpiece.docunote.domain.layout.PositionCalculator.calculateRect
+ * @see com.starpiece.docunote.domain.layout.PositionCalculator.calculateCursorRect
  */
 data class DocumentPosition(
-    val section: Section,
-    val paragraph: Paragraph,
-    val run: Run?,      // MVP: Paragraph의 첫 Run 또는 null
-    val offset: Int     // MVP: 항상 0 (Phase 2+: 정확한 offset)
-) {
-    /**
-     * DocumentPosition이 유효한지 검증
-     *
-     * @return true if valid, false otherwise
-     */
-    fun isValid(): Boolean {
-        return offset >= 0
-    }
-
-    /**
-     * Paragraph 시작 위치인지 확인
-     *
-     * MVP에서는 항상 true를 반환합니다.
-     *
-     * @return true if at paragraph start
-     */
-    fun isAtParagraphStart(): Boolean {
-        return offset == 0 && (run == null || run == paragraph.runs.firstOrNull())
-    }
-
-    companion object {
-        /**
-         * 빈 위치 생성 (에러 처리용)
-         *
-         * 유효하지 않은 위치를 표현할 때 사용합니다.
-         */
-        fun empty(section: Section, paragraph: Paragraph): DocumentPosition {
-            return DocumentPosition(
-                section = section,
-                paragraph = paragraph,
-                run = null,
-                offset = 0
-            )
-        }
-    }
-}
+    val paragraphId: ParagraphId,
+    val runId: RunId?,
+    val paragraphCharOffset: Int
+)

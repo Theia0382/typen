@@ -7,6 +7,7 @@ import com.starpiece.docunote.data.file.LocalFileManager
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.data.serializer.dnote.DnoteFormat
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentMetadata
 import com.starpiece.docunote.domain.library.model.LibraryItem
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -128,13 +129,23 @@ class LibraryIndexStoreTest : BaseTest() {
         )
     }
 
-    /** 빈 .dnote 파일을 baseDir 에 작성 (manifest displayName 포함). */
+    /**
+     * 빈 .dnote 파일을 baseDir 에 작성 (manifest displayName 포함).
+     *
+     * DOCUNOTE-151 Stage 5 (D7 — displayName SSoT) — 2-arg overload 폐기에 따라
+     * `Document.metadata.displayName` 사전 갱신 후 1-arg `serialize` 호출.
+     */
     private suspend fun writeDnoteFile(id: String, displayName: String): File {
         val fileName = fileManager.generateLibraryFileName(id)
         val target = File(baseDir, fileName)
         val emptyDoc = Document.createEmpty()
+        val docWithDisplayName = Document(
+            id = emptyDoc.id,
+            pages = emptyDoc.pages,
+            metadata = DocumentMetadata(displayName = displayName),
+        )
         target.outputStream().use { os ->
-            dnoteSerializer.serialize(emptyDoc, os, displayName = displayName)
+            dnoteSerializer.serialize(docWithDisplayName, os)
         }
         return target
     }

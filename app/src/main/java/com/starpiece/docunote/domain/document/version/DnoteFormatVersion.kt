@@ -83,8 +83,41 @@ data class DnoteFormatVersion(
          * - **v1.1** (DOCUNOTE-134): manifest.displayName 필드 추가.
          *   Loose 호환성 (Major 일치) 정책으로 1.0 파일도 정상 로드되며,
          *   1.1 파일도 1.0 reader 가 `ignoreUnknownKeys=true` 로 안전하게 로드 가능.
+         * - **v2.0** (DOCUNOTE-144 / DOCUNOTE-150 / DOCUNOTE-151): Page-First Domain Model.
+         *   Document 의 자식 컬렉션이 v1 의 `Section` (Section → Paragraph → Run) 4 단 트리에서
+         *   v2 의 `Page` sealed (PermanentPage / EphemeralPage) + 자기 흐름 owner [PermanentPage]
+         *   에 종속된 `TextFlow` (TextFlow → Paragraph → Run) 로 재구성됩니다.
+         *   `ImageElement` / `ShapeElement` / `StrokeElement` 가 `ParagraphElement` 자식에서
+         *   `PageElement` (Page-local overlay) 자식으로 격상되었습니다. 양방향 부모 참조
+         *   (`@Transient parentXxx`) 가 전부 폐기되어 reflection 기반 부모 참조 복원기가
+         *   더 이상 필요하지 않습니다. v1 ↔ v2 는 Major 차이로 호환되지 않습니다 (Loose
+         *   정책 — Major 일치 검증).
+         * - **v2.1** (DOCUNOTE-151): `DocumentMetadata` (`displayName` / `createdAt` /
+         *   `modifiedAt`, ISO-8601 UTC `Instant` 직렬화) 도입 + `manifest.displayName` SSoT
+         *   동기화 (`Document.metadata.displayName` ↔ `manifest.displayName`).
+         *   `Identifiers` 5 종 (`DocumentId` / `PageId` / `ElementId` / `ParagraphId` / `RunId`)
+         *   `value class` inline 직렬화 — JSON wire format 은 raw String 으로 v1 와 동일.
+         *   sealed `Page` (`@SerialName("permanent" / "ephemeral")`) / sealed `PageElement`
+         *   (`@SerialName("stroke" / "shape" / "image")`) polymorphic discriminator 명시화.
+         *   2.0 ↔ 2.1 은 같은 Major 이므로 Loose 호환 (forward / backward).
+         * - **v2.3** (DOCUNOTE-152): `FlowRange` char-level 4 필드 wire format 도입 —
+         *   `(startParaIndex, startCharInPara, endParaIndex, endCharInPara)` 사전적 비교
+         *   기준의 char range 표현. `startCharInPara` / `endCharInPara` 가 신규 필드이며
+         *   기본값 `0` 으로 v2.x reader 의 `ignoreUnknownKeys = true` 정책에 의해 forward
+         *   compat 자연 흡수 (paragraph 한 페이지 초과 케이스 시각 mismatch 가능 — dnote
+         *   v2.3 §8.3 명시). 신규 invariant: I-D7 (Document 안 ParagraphId 유일) / I-D8
+         *   (Document 안 RunId 유일) / I-EP4 (char-level 부모 paragraphs 안 유효) /
+         *   I-PP4 (char-level 정렬 + gap / overlap 없음) / I-TF4 (Paragraph 인스턴스 단일
+         *   owner). FlowRange 직렬화 코드 변경 0 — kotlinx.serialization 의 `@Serializable
+         *   data class` 자동 처리로 4 필드 wire format 자동 흡수. 2.0 / 2.1 / 2.3 은 같은
+         *   Major 이므로 Loose 호환 (forward / backward).
+         *
+         *   - 2.2 는 spec lineage (`/Docs/Specs/dnote/dnote-format-spec-v2.2.md`) 의 중간
+         *     단계로 spec 만 존재했고 코드 `CURRENT` 는 2.1 → 2.3 직접 bump 입니다
+         *     (DOCUNOTE-152 Iter 1 Planning D9 — minor bump). 2.2 는 spec 차원 history
+         *     보존용입니다.
          */
-        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(1, 1)
+        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(2, 3)
 
         /**
          * "Major.Minor" 형식 정규식.

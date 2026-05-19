@@ -2,8 +2,10 @@ package com.starpiece.docunote.data.repository
 
 import com.starpiece.docunote.data.file.FileManager
 import com.starpiece.docunote.data.serializer.DocumentSerializer
+import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
+import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.exception.DeserializationException
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.exception.InsufficientStorageException
@@ -80,13 +82,24 @@ class LocalDocumentRepository(
      * 로드 과정:
      * 1. 파일 존재 확인
      * 2. FileManager.readStream으로 Stream 직접 역직렬화 (ByteArray 적재 없음)
-     * 3. 문서 검증 (validate())
+     * 3. 문서 검증 ([DocumentValidator.validate], DOCUNOTE-151 Stage 4 — R-NEW1 회복)
      * 4. Document 객체 반환
+     *
+     * # DOCUNOTE-151 Stage 4 (R-NEW1 회복)
+     *
+     * v1 의 [Document]`.validate()` API 가 Domain Model v2 (DOCUNOTE-150) 에서 폐기되어
+     * 외부 검증기 ([DocumentValidator.validate]) 로 교체되었습니다. 본 메서드의 검증
+     * 호출 경로도 외부 검증기로 동기화 (Stage 7 의 호출 site 강제 정책 일치).
+     *
+     * - [DocumentValidator.validate] 는 first-fail 정책 — 첫 invariant 위반 시
+     *   [DomainInvariantViolation] throw.
+     * - 본 메서드는 [DomainInvariantViolation] 을 [InvalidDocumentException] 으로 wrap 하여
+     *   기존 호출 site 의 catch 패턴을 보존 (계약 안정성).
      *
      * @param path 문서 파일 절대 경로
      * @return 로드된 Document 객체
      * @throws FileNotFoundException 파일이 존재하지 않는 경우
-     * @throws InvalidDocumentException 문서 검증 실패
+     * @throws InvalidDocumentException 문서 검증 실패 (관계 invariant 위반)
      * @throws DeserializationException 역직렬화 실패
      * @throws IOException 파일 읽기 실패
      */
@@ -113,9 +126,14 @@ class LocalDocumentRepository(
                     throw DeserializationException("Failed to deserialize document: $path", e)
                 }
 
-                // 3. 검증
-                if (!document.validate()) {
-                    throw InvalidDocumentException("Document validation failed: $path")
+                // 3. 검증 (DOCUNOTE-151 Stage 4 R-NEW1 회복: DocumentValidator 외부 검증기)
+                try {
+                    DocumentValidator.validate(document)
+                } catch (e: DomainInvariantViolation) {
+                    throw InvalidDocumentException(
+                        "Document validation failed: $path (${e.invariantId}: ${e.message})",
+                        e
+                    )
                 }
 
                 // 4. 반환
@@ -140,16 +158,22 @@ class LocalDocumentRepository(
      * Document 객체를 검증한 후 직렬화하여 파일에 저장합니다.
      *
      * 저장 과정:
-     * 1. 문서 검증 (validate())
+     * 1. 문서 검증 ([DocumentValidator.validate], DOCUNOTE-151 Stage 4 — R-NEW1 회복)
      * 2. FileManager.writeAtomic으로 Stream 직접 직렬화 + Atomic Write (ByteArray 적재 없음)
      *
      * Atomic Write 정책 (DOCUNOTE-125):
      * - cache tmp 파일에 직렬화 후 사용자 path로 복사
      * - 직렬화 도중 실패 시 사용자 파일 미변경 (사용자 데이터 보호)
      *
+     * # DOCUNOTE-151 Stage 4 (R-NEW1 회복)
+     *
+     * v1 의 [Document]`.validate()` API 가 Domain Model v2 (DOCUNOTE-150) 에서 폐기되어
+     * 외부 검증기 ([DocumentValidator.validate]) 로 교체되었습니다. 본 메서드의 검증
+     * 호출 경로도 외부 검증기로 동기화.
+     *
      * @param document 저장할 Document 객체
      * @param path 저장 경로 (절대 경로)
-     * @throws InvalidDocumentException 문서 검증 실패
+     * @throws InvalidDocumentException 문서 검증 실패 (관계 invariant 위반)
      * @throws SerializationException 직렬화 실패
      * @throws InsufficientStorageException 저장 공간 부족
      * @throws IOException 파일 쓰기 실패
@@ -157,12 +181,15 @@ class LocalDocumentRepository(
     override suspend fun saveDocument(document: Document, path: String) {
         return withContext(Dispatchers.IO) {
             try {
-                // 1. 문서 검증
-                if (!document.validate()) {
+                // 1. 문서 검증 (DOCUNOTE-151 Stage 4 R-NEW1 회복: DocumentValidator 외부 검증기)
+                try {
+                    DocumentValidator.validate(document)
+                } catch (e: DomainInvariantViolation) {
                     throw InvalidDocumentException(
                         "Cannot save invalid document. " +
-                                "Document must have at least one section with one paragraph. " +
-                                "Document ID: ${document.id}"
+                                "Document ID: ${document.id} " +
+                                "(${e.invariantId}: ${e.message})",
+                        e
                     )
                 }
 

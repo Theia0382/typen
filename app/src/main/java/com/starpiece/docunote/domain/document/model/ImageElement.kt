@@ -1,198 +1,120 @@
 package com.starpiece.docunote.domain.document.model
 
+import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import com.starpiece.docunote.domain.layout.model.ElementTransform
-import com.starpiece.docunote.domain.layout.model.HandlePosition
-import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.domain.layout.model.SelectableElement
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.Transient
-import java.util.UUID
 
 /**
- * 이미지 요소 (ParagraphElement + SelectableElement 구현체)
+ * 이미지 element ([PageElement] 의 sealed 자식 3/3).
  *
- * Paragraph 내에 포함되는 이미지 데이터 모델입니다.
- * ShapeElement(도형), DrawingElement(손글씨)와 동일한 계층 위치에서 독립적으로 운영됩니다.
+ * Page-First Domain Model v2 재작성: 기존 v1 의 `ImageElement: ParagraphElement` 에서
+ * `ImageElement: PageElement` 로 sealed 분기를 변경합니다.
  *
- * ParagraphElement 계층:
- * - [Run] (텍스트) - Phase 1
- * - [DrawingElement] (손글씨) - Phase 2
- * - [ShapeElement] (도형) - Phase 3
- * - ImageElement (이미지) - Phase 3 (본 클래스)
+ * **변경 요약 (v1 → v2)**:
+ * - 부모 sealed: `ParagraphElement` → [PageElement]
+ * - `parentParagraph: Paragraph?` 양방향 참조 **폐기** (v2 단방향 트리)
+ * - `bounds` 가 `var` (mutable) → `val` (immutable, [PageElement] 공통)
+ * - `id` 타입: `String` → [ElementId] (v2 식별자 표준)
+ * - `SelectableElement` 인터페이스 구현 **폐기** (선택/핸들 책임은 Application/Presentation 으로 이전)
+ * - `imageData: String` (Base64 inline) **폐기** → [referenceKey] 단일화
+ *   (DOCUNOTE-120 패턴, .dnote v2.1 §6.6.4 — 이미지 바이너리는 `.dnote` media/ 파트로 분리)
+ * - `originalWidth` / `originalHeight` 필드 폐기 (실 이미지 크기는 [referenceKey] 가
+ *   참조하는 media 파트에서 디코딩 단계에서 결정. 모델은 [bounds] 만 보유 — Page 좌표계 의 시각 크기)
  *
- * [SelectableElement] 인터페이스를 구현하여 바운딩 박스 기반의
- * 선택/크기조절/회전 핸들 인터랙션을 제공합니다 (DOCUNOTE-114 Stage 2).
- * 핸들 좌표 계산과 히트 테스트 로직은 [HandlePosition.boundsHandlePositions] 및
- * [HandlePosition.findHandleAt] 공유 함수에 위임합니다.
+ * **inline 필드 보존**: [mimeType] / [transform] 필드는 v1 의 의미를 그대로 유지합니다.
+ * 회전 / crop 등 부가 속성은 향후 spec 확장 영역.
  *
- * 패키지 배치: ShapeElement, DrawingElement와 동일하게 domain.document.model 패키지에 배치합니다.
- * Kotlin의 sealed interface는 같은 패키지 내에서만 구현할 수 있기 때문입니다.
+ * 직렬화: `@SerialName("image")` 으로 [PageElement] sealed polymorphism discriminator 부여.
  *
- * 좌표계: 모든 좌표는 EMU (English Metric Unit) 단위
- * 직렬화: @SerialName("image")으로 ParagraphElement 다형적 직렬화 자동 지원
- * 이미지 데이터: Base64 인코딩 문자열로 인라인 저장 (Phase 1)
+ * **invariant**:
+ * - **I-PE1** ([PageElement] 공통): `bounds.width > 0 && bounds.height > 0` —
+ *   init 블록에서 검증, 위반 시 [DomainInvariantViolation] throw.
  *
- * @property id 요소 고유 ID (UUID)
- * @property imageData Base64 인코딩된 이미지 바이너리 데이터
- * @property mimeType MIME 타입 ("image/png", "image/jpeg", "image/webp")
- * @property originalWidth 원본 이미지 너비 (픽셀, 다운샘플링 후)
- * @property originalHeight 원본 이미지 높이 (픽셀, 다운샘플링 후)
- * @property transform 변환 정보 (이동, 회전, 스케일) - 공유 인프라 ElementTransform 재사용
- * @property bounds 바운딩 박스 (EMU 좌표)
+ * **referenceKey 형식**: `.dnote` v2.1 §6.6.4 명명 규칙 (예: `media/img-{uuid}.png`).
+ * 형식 검증은 본 element 책임이 아니며, [com.starpiece.docunote.domain.document.validation.DocumentValidator]
+ * (Stage 7 추가 예정) 또는 .dnote reader 가 별도로 수행합니다.
  *
- * @see ParagraphElement
- * @see SelectableElement
+ * **v1 break 의도된 영역** (Acceptance Criteria #1 단서, Stage 8 누적 break):
+ * - `Paragraph.elements: List<ParagraphElement>` 의 `ImageElement` 사용처
+ * - `ImageElement.parentParagraph` 참조 코드
+ * - `ImageElement.imageData` (Base64 inline) 사용 코드 — referenceKey 기반으로 전환 필요
+ * - `ImageElement.originalWidth` / `originalHeight` 사용 코드 — bounds 기반 또는 media 디코딩으로 전환
+ * - `SelectableElement` 다형 사용 (containsPoint / getHandlePositions 등)
+ * - `ImageElement.id: String` 사용 (이제 [ElementId])
+ *
+ * 위 break 는 Stage 8 (v1 폐기) / 후속 이슈 (Application / Presentation 흡수) 에서 해소됩니다.
+ *
+ * @property id element 식별자 ([ElementId], Document 안 유일)
+ * @property bounds Page-local EMU 바운딩 박스 (이미지 시각 크기)
+ * @property zOrder 같은 Page overlay 안 렌더 순서 (작을수록 아래)
+ * @property referenceKey `.dnote` 안 media/ 파트 entry key (예: `media/img-{uuid}.png`).
+ *                        실제 이미지 바이너리는 `.dnote` media 파트에 저장됨 (DOCUNOTE-120 패턴).
+ * @property mimeType MIME 타입 (`"image/png"`, `"image/jpeg"`, `"image/webp"`)
+ * @property transform 변환 정보 (이동, 회전, 스케일)
+ *
+ * @see PageElement
  * @see ElementTransform
- * @see HandlePosition
+ * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2">Domain Model spec v0.2 §3.9.3 / §5.8</a>
+ * @see <a href="/Docs/Specs/dnote/dnote-format-spec-v2.1">.dnote format spec v2.1 §6.6.4</a>
  */
 @Serializable
 @SerialName("image")
-data class ImageElement(
-    override val id: String = UUID.randomUUID().toString(),
-    val imageData: String,
+class ImageElement(
+    override val id: ElementId,
+    override val bounds: RectEMU,
+    override val zOrder: Int,
+    val referenceKey: String,
     val mimeType: String,
-    val originalWidth: Int,
-    val originalHeight: Int,
-    override val transform: ElementTransform = ElementTransform.IDENTITY,
-    override var bounds: RectEMU = RectEMU.empty()
-) : ParagraphElement, SelectableElement {
+    val transform: ElementTransform = ElementTransform.IDENTITY
+) : PageElement {
 
-    /**
-     * 소속 Paragraph 참조 (양방향)
-     *
-     * Serialization에서 제외하여 순환 참조를 방지합니다.
-     * [Paragraph.addElement] 시 설정됩니다.
-     *
-     * 패턴 참조: ShapeElement.parentParagraph, Run.parentParagraph
-     */
-    @Transient
-    var parentParagraph: Paragraph? = null
-
-    /**
-     * 유효성 검증
-     *
-     * ParagraphElement.validate() 구현
-     *
-     * 규칙:
-     * - imageData가 비어있지 않음
-     * - originalWidth > 0, originalHeight > 0
-     * - bounds가 비어있지 않음 (빈 bounds는 updateBounds() 미호출 의미)
-     *
-     * @return 유효하면 true
-     */
-    override fun validate(): Boolean {
-        return imageData.isNotEmpty() &&
-               originalWidth > 0 &&
-               originalHeight > 0 &&
-               !bounds.isEmpty()
+    init {
+        // I-PE1: bounds.width > 0 && bounds.height > 0
+        if (bounds.width <= 0 || bounds.height <= 0) {
+            throw DomainInvariantViolation(
+                message = "ImageElement.bounds must have positive width and height " +
+                        "(got width=${bounds.width}, height=${bounds.height})",
+                invariantId = "I-PE1"
+            )
+        }
     }
 
     /**
-     * 종횡비 반환
+     * Y 축 평행 이동된 새 [ImageElement] 반환 ([PageElement.translatedY] override).
      *
-     * @return width / height 비율
+     * **평행 이동 대상 좌표**:
+     * - [bounds] 의 `top` / `bottom` 만 [deltaY] 만큼 이동.
+     *
+     * **referenceKey / mimeType / transform 보존 근거**:
+     * - [referenceKey] / [mimeType] 은 좌표 무관 (`.dnote` media/ 파트 entry key + MIME).
+     * - [transform] ([com.starpiece.docunote.domain.layout.model.ElementTransform]) 은 base
+     *   bounds 위에 적용되는 보조 affine 변환 (Scale → Rotate → Translate). offsetX /
+     *   offsetY 는 base 좌표 위 추가 이동량이므로 bounds 가 Y 평행 이동된 상태에서도 그
+     *   대로 적용 가능 (transform 자체는 평행 이동 보조량을 변경하지 않음).
+     *
+     * **inline 필드 보존**: [id] / [zOrder] / [referenceKey] / [mimeType] / [transform] 모두 보존.
+     *
+     * **타입 변환** (UDQ-4): `Long → Int` narrow conversion. 단일 페이지 내 deltaY 는 Int
+     * 안전 영역.
+     *
+     * @param deltaY Y 방향 평행 이동량 (EMU). 양수 = 아래로, 음수 = 위로.
+     * @return 좌표가 평행 이동된 새 [ImageElement] (id / zOrder / image 속성 보존).
      */
-    fun getAspectRatio(): Float {
-        if (originalHeight == 0) return 1f
-        return originalWidth.toFloat() / originalHeight.toFloat()
-    }
-
-    /**
-     * 바운딩 박스 업데이트 (외부에서 명시적 호출 - 매개변수 버전)
-     *
-     * ImageEngine에서 이미지 생성/수정 시 호출합니다.
-     * 이미지는 항상 직사각형이므로 bounds는 원본 크기 기반입니다.
-     *
-     * 패턴 참조: ShapeElement.updateBounds()
-     */
-    fun updateBounds(left: Int, top: Int, right: Int, bottom: Int) {
-        bounds = RectEMU(left, top, right, bottom)
-    }
-
-    /**
-     * 바운딩 박스 재계산 (SelectableElement 구현)
-     *
-     * 이미지는 geometry가 없으므로 현재 bounds를 유지합니다.
-     * 이미지의 bounds는 [updateBounds(left, top, right, bottom)]을 통해
-     * ImageEngine에서 명시적으로 설정됩니다.
-     *
-     * SelectableElement 인터페이스 계약을 충족하기 위한 no-op 구현입니다.
-     */
-    override fun updateBounds() {
-        // 이미지는 geometry.calculateBounds() 패턴이 아닌
-        // 외부에서 명시적으로 updateBounds(left, top, right, bottom)을 호출합니다.
-        // 현재 bounds를 유지합니다.
-    }
-
-    /**
-     * 점이 이미지 내부에 있는지 확인 (SelectableElement 구현)
-     *
-     * 이미지는 항상 직사각형이므로 바운딩 박스 내부 판정으로 충분합니다.
-     * transform이 적용된 경우 역변환 후 판정합니다.
-     *
-     * @param x 검사할 X 좌표 (EMU)
-     * @param y 검사할 Y 좌표 (EMU)
-     * @param threshold 근접 판정 임계값 (EMU). 이미지는 직사각형이므로 미사용
-     * @return 이미지 내부이면 true
-     */
-    override fun containsPoint(x: Int, y: Int, threshold: Int): Boolean {
-        val inv = inverseTransformPoint(x, y)
-        return inv.x in bounds.left..bounds.right &&
-               inv.y in bounds.top..bounds.bottom
-    }
-
-    /**
-     * 지정한 좌표에 위치한 편집 핸들 반환 (SelectableElement 구현)
-     *
-     * 역변환 후 [HandlePosition.findHandleAt] 공유 함수에 위임합니다.
-     *
-     * @param x 검사할 X 좌표 (EMU)
-     * @param y 검사할 Y 좌표 (EMU)
-     * @param handleRadius 핸들 판정 반경 (EMU). 기본값 [HandlePosition.DEFAULT_HANDLE_RADIUS]
-     * @return 해당 위치의 HandlePosition, 없으면 null
-     */
-    override fun getHandleAt(x: Int, y: Int, handleRadius: Int): HandlePosition? {
-        val inv = inverseTransformPoint(x, y)
-        return HandlePosition.findHandleAt(inv.x, inv.y, getHandlePositions(), handleRadius)
-    }
-
-    /**
-     * 이미지의 모든 편집 핸들 좌표 반환 (SelectableElement 구현)
-     *
-     * 이미지는 항상 바운딩 박스 기반이므로 [HandlePosition.boundsHandlePositions]에 위임합니다.
-     * LINE_START/LINE_END는 사용하지 않습니다.
-     *
-     * @return HandlePosition과 EMU 좌표의 Map (9개: 8방향 + ROTATION)
-     */
-    override fun getHandlePositions(): Map<HandlePosition, PointEMU> {
-        return HandlePosition.boundsHandlePositions(bounds)
-    }
-
-    // ========== Private 헬퍼 ==========
-
-    /**
-     * 터치 좌표를 원본 이미지 공간으로 역변환
-     *
-     * ElementTransform.inverseApplyWithBounds()에 위임합니다.
-     * pivot은 bounds의 중심점을 사용합니다.
-     *
-     * 패턴 참조: ShapeElement.inverseTransformPoint()
-     */
-    private fun inverseTransformPoint(x: Int, y: Int): PointEMU {
-        return transform.inverseApplyWithBounds(PointEMU(x, y), bounds)
-    }
-
-    companion object {
-        // 핸들 관련 상수는 공유 인프라로 이동 완료 (DOCUNOTE-114 Stage 2):
-        // - ROTATION_HANDLE_OFFSET -> HandlePosition.ROTATION_HANDLE_OFFSET
-        // - DEFAULT_HANDLE_RADIUS  -> HandlePosition.DEFAULT_HANDLE_RADIUS
-
-        /** 이미지 최대 크기 (Base64 인코딩 전, 바이트) - 5MB */
-        const val MAX_IMAGE_SIZE_BYTES = 5L * 1024 * 1024
-
-        /** 최대 렌더링 해상도 (픽셀) */
-        const val MAX_RENDER_DIMENSION = 2048
+    override fun translatedY(deltaY: Long): ImageElement {
+        val deltaYInt: Int = deltaY.toInt()
+        val translatedBounds = bounds.copy(
+            top = bounds.top + deltaYInt,
+            bottom = bounds.bottom + deltaYInt
+        )
+        return ImageElement(
+            id = id,
+            bounds = translatedBounds,
+            zOrder = zOrder,
+            referenceKey = referenceKey,
+            mimeType = mimeType,
+            transform = transform
+        )
     }
 }

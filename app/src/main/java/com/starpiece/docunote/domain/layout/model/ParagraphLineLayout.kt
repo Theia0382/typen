@@ -71,20 +71,40 @@ data class ParagraphLineLayout(
  *
  * Paragraph 내 한 줄의 위치, 크기, 포함된 Run 조각들을 기술한다.
  *
+ * # endCharOffset (DOCUNOTE-152 Iter 2 Stage 1 — DI3)
+ *
+ * Page-First Domain Model (v2) 의 LayoutEngine v2 가 char-level boundary 검출
+ * (LayoutEngine spec v0.3 §3.4 의 `computeFitRange(P)`) 시 사용하는 paragraph-안 char
+ * offset (exclusive). spec 의 의사코드가 `paragraphLineLayout.lines[lineIdx].endCharOffset`
+ * 을 직접 인용하므로 LineInfo 필드 자체로 노출.
+ *
+ * 산출 정책 (AndroidLineBreaker / DefaultLineBreaker — DI3):
+ * - 첫 line: `lines[0].endCharOffset = lines[0].segments.sumOf { it.length }`
+ * - 후속 line: `lines[i].endCharOffset = lines[i-1].endCharOffset + lines[i].segments.sumOf { it.length }`
+ * - 빈 paragraph (segments 0 인 단일 빈 line): `endCharOffset = 0`
+ *
+ * 산출 비용: O(N) 1-pass (segment.endOffset - segment.startOffset 합산만 추가).
+ *
  * @property lineIndex 0-based 줄 인덱스
  * @property segments 이 줄에 포함된 Run 조각들 (왼쪽 -> 오른쪽 순서)
  * @property lineHeight 이 줄의 높이 (EMU, lineSpacing 적용 후)
  * @property baselineOffset 이 줄의 baseline 오프셋 (EMU, 줄 top 기준)
  * @property width 이 줄의 실제 텍스트 너비 (EMU)
+ * @property endCharOffset 이 line 끝의 paragraph-안 char offset (exclusive, 0-based) —
+ *                          v2 LayoutEngine `computeFitRange(P)` 의 char-level boundary 위치 산출에 사용.
+ *                          DOCUNOTE-152 Iter 2 Stage 1 신규 (DI3).
  *
  * @see LineSegment
+ * @see com.starpiece.docunote.domain.layout.LayoutEngine
+ * @see <a href="/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.3">LayoutEngine spec v0.3 §3.4</a>
  */
 data class LineInfo(
     val lineIndex: Int,
     val segments: List<LineSegment>,
     val lineHeight: Int,
     val baselineOffset: Int,
-    val width: Int
+    val width: Int,
+    val endCharOffset: Int
 )
 
 /**

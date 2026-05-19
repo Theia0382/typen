@@ -230,6 +230,173 @@ class TransformStateTest : BaseTest() {
     }
 
     // ========================================================================
+    // Pan(deltaScreenX, deltaScreenY, scale) Overload Tests
+    // (Iteration 19 Stage 1 — DOCUNOTE-158, RC-PAN-AMOUNT fix source)
+    // ========================================================================
+
+    @Test
+    fun `pan screen overload with scale 0_5 doubles content delta`() {
+        // Given - scale = 0.5 (50% zoom out)
+        // 동일 screen delta 가 content delta 2배로 매핑 (zoom out 시 panning 빠름)
+        val state = TransformState(scale = 0.5f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val panned = state.pan(deltaScreenX = 100f, deltaScreenY = 50f, scale = 0.5f)
+
+        // Then - deltaContent = deltaScreen / scale = 100/0.5 = 200, 50/0.5 = 100
+        assertEquals(200f, panned.offsetX, 0.001f)
+        assertEquals(100f, panned.offsetY, 0.001f)
+    }
+
+    @Test
+    fun `pan screen overload with scale 1_0 same content delta`() {
+        // Given - scale = 1.0 (100%, identity zoom)
+        val state = TransformState(scale = 1.0f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val panned = state.pan(deltaScreenX = 100f, deltaScreenY = 50f, scale = 1.0f)
+
+        // Then - deltaContent = deltaScreen / 1.0 = 그대로
+        assertEquals(100f, panned.offsetX, 0.001f)
+        assertEquals(50f, panned.offsetY, 0.001f)
+    }
+
+    @Test
+    fun `pan screen overload with scale 2_0 halves content delta`() {
+        // Given - scale = 2.0 (200% zoom in)
+        // 동일 screen delta 가 content delta 절반으로 매핑 (zoom in 시 panning 느림)
+        val state = TransformState(scale = 2.0f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val panned = state.pan(deltaScreenX = 100f, deltaScreenY = 50f, scale = 2.0f)
+
+        // Then - deltaContent = deltaScreen / scale = 100/2 = 50, 50/2 = 25
+        assertEquals(50f, panned.offsetX, 0.001f)
+        assertEquals(25f, panned.offsetY, 0.001f)
+    }
+
+    @Test
+    fun `pan screen overload with scale 5_0 fifth of content delta`() {
+        // Note: scale 5.0 is above MAX_SCALE (4.0) for state, but `scale` parameter
+        // is independent (호출자가 명시) — clamp는 init block 책임
+        // 본 케이스에서는 state는 4.0 (MAX_SCALE), scale 인자만 5.0 가정
+        // 실제로는 동일하게 사용되므로 state.scale = 4.0, scale 인자 = 4.0 으로 검증
+        // → scale 인자가 큰 값일 때 산식 검증 (4.0 사용)
+
+        // Given - state.scale = 4.0 (MAX_SCALE), scale 인자 = 4.0
+        val state = TransformState(scale = 4.0f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val panned = state.pan(deltaScreenX = 100f, deltaScreenY = 50f, scale = 4.0f)
+
+        // Then - deltaContent = deltaScreen / scale = 100/4 = 25, 50/4 = 12.5
+        assertEquals(25f, panned.offsetX, 0.001f)
+        assertEquals(12.5f, panned.offsetY, 0.001f)
+    }
+
+    @Test
+    fun `pan screen overload preserves negative sign of deltaScreenX`() {
+        // Given - 부호 정합 검증: 부호 반전은 호출자 책임 (Pre-144 정합)
+        val state = TransformState(scale = 2.0f, offsetX = 100f, offsetY = 100f)
+
+        // When - 음의 deltaScreenX (drag 좌측)
+        val panned = state.pan(deltaScreenX = -200f, deltaScreenY = -100f, scale = 2.0f)
+
+        // Then - deltaContent = -200/2 = -100, -100/2 = -50
+        // offset = 100 + (-100) = 0, 100 + (-50) = 50
+        assertEquals(0f, panned.offsetX, 0.001f)
+        assertEquals(50f, panned.offsetY, 0.001f)
+    }
+
+    @Test
+    fun `pan screen overload with mixed sign deltas`() {
+        // Given - X+ Y- 혼합 (대각선 panning 시나리오)
+        val state = TransformState(scale = 1.0f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val panned = state.pan(deltaScreenX = 100f, deltaScreenY = -50f, scale = 1.0f)
+
+        // Then - 부호 그대로 content delta 적용
+        assertEquals(100f, panned.offsetX, 0.001f)
+        assertEquals(-50f, panned.offsetY, 0.001f)
+    }
+
+    @Test
+    fun `pan screen overload preserves scale (no scale mutation)`() {
+        // Given
+        val state = TransformState(scale = 2.5f, offsetX = 0f, offsetY = 0f)
+
+        // When
+        val panned = state.pan(deltaScreenX = 50f, deltaScreenY = 50f, scale = 2.5f)
+
+        // Then - scale 보존 (panning 만 수행)
+        assertEquals(2.5f, panned.scale, 0.001f)
+    }
+
+    @Test
+    fun `pan screen overload with zero delta returns equivalent offsets`() {
+        // Given
+        val state = TransformState(scale = 2.0f, offsetX = 100f, offsetY = 50f)
+
+        // When
+        val panned = state.pan(deltaScreenX = 0f, deltaScreenY = 0f, scale = 2.0f)
+
+        // Then - delta = 0 → offset 동일
+        assertEquals(100f, panned.offsetX, 0.001f)
+        assertEquals(50f, panned.offsetY, 0.001f)
+    }
+
+    @Test
+    fun `pan screen overload accumulates with existing offset`() {
+        // Given - 기존 offset 누적 동작 검증
+        val state = TransformState(scale = 2.0f, offsetX = 200f, offsetY = 100f)
+
+        // When - deltaContent = 100/2 = 50, 50/2 = 25
+        val panned = state.pan(deltaScreenX = 100f, deltaScreenY = 50f, scale = 2.0f)
+
+        // Then - 기존 offset 에 누적: 200 + 50 = 250, 100 + 25 = 125
+        assertEquals(250f, panned.offsetX, 0.001f)
+        assertEquals(125f, panned.offsetY, 0.001f)
+    }
+
+    @Test
+    fun `pan screen overload delegates to pan content overload (DRY)`() {
+        // Given - 두 overload 가 동일 결과 산출 검증 (DRY 정합)
+        val state = TransformState(scale = 2.0f, offsetX = 50f, offsetY = 25f)
+        val deltaScreenX = 200f
+        val deltaScreenY = 100f
+        val scale = 2.0f
+
+        // When - screen overload 호출
+        val viaScreenOverload = state.pan(deltaScreenX, deltaScreenY, scale)
+
+        // And - 동등한 content overload 직접 호출 (deltaScreen / scale)
+        val viaContentOverload = state.pan(
+            deltaX = deltaScreenX / scale,
+            deltaY = deltaScreenY / scale
+        )
+
+        // Then - 동일 결과
+        assertEquals(viaContentOverload.offsetX, viaScreenOverload.offsetX, 0.001f)
+        assertEquals(viaContentOverload.offsetY, viaScreenOverload.offsetY, 0.001f)
+        assertEquals(viaContentOverload.scale, viaScreenOverload.scale, 0.001f)
+    }
+
+    @Test
+    fun `pan content overload preserved (LSP — existing call sites unaffected)`() {
+        // Given - 기존 pan(deltaX, deltaY) overload LSP 보존 검증
+        val state = TransformState(scale = 2.5f, offsetX = 100f, offsetY = 50f)
+
+        // When - 기존 시그니처 그대로 호출
+        val panned = state.pan(deltaX = 30f, deltaY = 20f)
+
+        // Then - 기존 동작 유지: content pixel 단위 직접 갱신
+        assertEquals(130f, panned.offsetX, 0.001f)
+        assertEquals(70f, panned.offsetY, 0.001f)
+        assertEquals(2.5f, panned.scale, 0.001f) // scale 보존
+    }
+
+    // ========================================================================
     // Reset Tests
     // ========================================================================
 

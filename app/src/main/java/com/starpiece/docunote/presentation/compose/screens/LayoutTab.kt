@@ -30,33 +30,33 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.starpiece.docunote.domain.document.model.PageOrientation
+import com.starpiece.docunote.domain.document.model.Orientation
+import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
 import com.starpiece.docunote.domain.layout.model.MarginPreset
 import com.starpiece.docunote.domain.layout.model.PageSizePreset
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 
 /**
- * LAYOUT 탭 컨텐츠 (용지 크기/여백/방향 설정)
+ * LAYOUT 탭 컨텐츠 (용지 크기 / 여백 / 방향 설정).
  *
- * DOCUNOTE-117: 용지 크기/여백 변경 UI 구현
+ * # DOCUNOTE-158 Stage 1 — v2 PageSettings 정합 (Tier A 47 hit 회복)
  *
- * ## UI 섹션:
- * - Section 1: 용지 크기 (ExposedDropdownMenuBox, PageSizePreset)
- * - Section 2: 페이지 방향 (SingleChoiceSegmentedButtonRow, Portrait/Landscape)
- * - Section 3: 여백 프리셋 (ExposedDropdownMenuBox, MarginPreset)
- * - Section 4: 개별 여백 입력 (CUSTOM 선택 시, OutlinedTextField 4개, mm 단위)
+ * v1 PageSettings 의 helper API (`withPreset` / `withOrientation` / `withMarginPreset` /
+ * `withMargins` / `marginTop` / `marginBottom` / `marginLeft` / `marginRight` / `preset` /
+ * `marginPreset`) 가 v2 [PageSettings] 에서 폐기됨에 따라, 본 컴포저블은 v2 sub-data class
+ * ([PageSize] / [PageMargins] / [Orientation]) + Presentation Layer enum
+ * ([PageOrientation]) 직접 변환 패턴으로 재구성됩니다.
  *
- * ## 패턴:
- * - InsertTab 패턴 참고: Column + verticalScroll, spacedBy(16.dp)
- * - HomeTab 패턴 참고: ExposedDropdownMenuBox + OutlinedTextField
- * - State Hoisting: 모든 상태는 외부 주입, 변경은 콜백으로 전달
+ * # UDQ-9 = B (PageOrientation Presentation enum 보존)
  *
- * ## Recomposition 최적화:
- * - currentPageSettings 전체를 수신 (용지/여백/방향은 상호 의존적이므로 분리 불필요)
- * - 개별 여백 입력 시 로컬 TextField 상태만 변경, 포커스 해제 시에만 콜백 호출
+ * Domain Layer 의 [Orientation] 은 EMU 좌표계 회전 정책을 표현하고, Presentation Layer
+ * [PageOrientation] 은 SegmentedButton selection state / SerialName 영역 (대문자 컨벤션)
+ * 을 표현합니다. 두 enum 은 [PageOrientation.toDomain] / [PageOrientation.fromDomain]
+ * 으로 양방향 변환됩니다.
  *
- * @param currentPageSettings 현재 페이지 설정
+ * @param currentPageSettings 현재 페이지 설정 (v2 [PageSettings])
  * @param onPageSettingsChanged 페이지 설정 변경 콜백
  * @param modifier Modifier
  */
@@ -80,15 +80,15 @@ fun LayoutTab(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
+        val currentPagePreset = detectPageSizePreset(currentPageSettings)
         PageSizeDropdown(
-            currentPreset = currentPageSettings.preset,
+            currentPreset = currentPagePreset,
             onPresetSelected = { preset ->
-                onPageSettingsChanged(currentPageSettings.withPreset(preset))
+                onPageSettingsChanged(currentPageSettings.applyPagePreset(preset))
             },
             modifier = Modifier.fillMaxWidth()
         )
 
-        // ===== 구분선 =====
         HorizontalDivider()
 
         // ===== Section 2: 페이지 방향 =====
@@ -98,14 +98,15 @@ fun LayoutTab(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
+        val presentationOrientation = PageOrientation.fromDomain(currentPageSettings.orientation)
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier.fillMaxWidth()
         ) {
             SegmentedButton(
-                selected = currentPageSettings.orientation == PageOrientation.PORTRAIT,
+                selected = presentationOrientation == PageOrientation.PORTRAIT,
                 onClick = {
                     onPageSettingsChanged(
-                        currentPageSettings.withOrientation(PageOrientation.PORTRAIT)
+                        currentPageSettings.copy(orientation = PageOrientation.PORTRAIT.toDomain())
                     )
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
@@ -113,10 +114,10 @@ fun LayoutTab(
                 Text("세로")
             }
             SegmentedButton(
-                selected = currentPageSettings.orientation == PageOrientation.LANDSCAPE,
+                selected = presentationOrientation == PageOrientation.LANDSCAPE,
                 onClick = {
                     onPageSettingsChanged(
-                        currentPageSettings.withOrientation(PageOrientation.LANDSCAPE)
+                        currentPageSettings.copy(orientation = PageOrientation.LANDSCAPE.toDomain())
                     )
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
@@ -125,7 +126,6 @@ fun LayoutTab(
             }
         }
 
-        // ===== 구분선 =====
         HorizontalDivider()
 
         // ===== Section 3: 여백 프리셋 =====
@@ -135,25 +135,28 @@ fun LayoutTab(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
+        val currentMarginPreset = detectMarginPreset(currentPageSettings.margins)
         MarginPresetDropdown(
-            currentPreset = currentPageSettings.marginPreset,
+            currentPreset = currentMarginPreset,
             onPresetSelected = { preset ->
-                onPageSettingsChanged(currentPageSettings.withMarginPreset(preset))
+                onPageSettingsChanged(currentPageSettings.applyMarginPreset(preset))
             },
             modifier = Modifier.fillMaxWidth()
         )
 
         // ===== Section 4: 사용자 정의 여백 (CUSTOM 선택 시) =====
-        if (currentPageSettings.marginPreset == MarginPreset.CUSTOM) {
+        if (currentMarginPreset == MarginPreset.CUSTOM) {
             MarginInputFields(
                 currentPageSettings = currentPageSettings,
-                onMarginsChanged = { top, bottom, left, right ->
+                onMarginsChanged = { topEmu, bottomEmu, leftEmu, rightEmu ->
                     onPageSettingsChanged(
-                        currentPageSettings.withMargins(
-                            top = top,
-                            bottom = bottom,
-                            left = left,
-                            right = right
+                        currentPageSettings.copy(
+                            margins = PageMargins(
+                                top = topEmu,
+                                right = rightEmu,
+                                bottom = bottomEmu,
+                                left = leftEmu
+                            )
                         )
                     )
                 }
@@ -162,18 +165,67 @@ fun LayoutTab(
     }
 }
 
-// ===== 하위 Composable =====
+// ===== v2 Helper extensions (Presentation Layer 영역) =====
 
 /**
- * 용지 크기 드롭다운
+ * v2 [PageSettings] 의 [PageSize] 를 [PageSizePreset] 으로 자동 감지.
  *
- * HomeTab의 FontSizeDropdown 패턴을 참고하여 구현합니다.
- * ExposedDropdownMenuBox + OutlinedTextField (readOnly) + ExposedDropdownMenu 조합.
- *
- * @param currentPreset 현재 선택된 용지 크기 프리셋
- * @param onPresetSelected 프리셋 선택 콜백
- * @param modifier Modifier
+ * 일치하지 않으면 [PageSizePreset.CUSTOM] 반환.
  */
+private fun detectPageSizePreset(settings: PageSettings): PageSizePreset {
+    val width = settings.pageSize.widthEmu.toInt()
+    val height = settings.pageSize.heightEmu.toInt()
+    return PageSizePreset.fromDimensions(width, height)
+}
+
+/**
+ * v2 [PageMargins] 를 [MarginPreset] 으로 자동 감지.
+ *
+ * 일치하지 않으면 [MarginPreset.CUSTOM] 반환.
+ */
+private fun detectMarginPreset(margins: PageMargins): MarginPreset {
+    return MarginPreset.fromMargins(
+        top = margins.top.toInt(),
+        bottom = margins.bottom.toInt(),
+        left = margins.left.toInt(),
+        right = margins.right.toInt()
+    )
+}
+
+/**
+ * v2 [PageSettings] 에 [PageSizePreset] 적용 — 새 [PageSize] 로 copy.
+ *
+ * [PageSizePreset.CUSTOM] 은 무시 (현재 size 보존).
+ */
+private fun PageSettings.applyPagePreset(preset: PageSizePreset): PageSettings {
+    if (preset == PageSizePreset.CUSTOM) return this
+    return copy(
+        pageSize = PageSize(
+            widthEmu = preset.widthEMU.toLong(),
+            heightEmu = preset.heightEMU.toLong()
+        )
+    )
+}
+
+/**
+ * v2 [PageSettings] 에 [MarginPreset] 적용 — 새 [PageMargins] 로 copy.
+ *
+ * [MarginPreset.CUSTOM] 은 무시 (현재 margins 보존, UI 가 직접 입력 받음).
+ */
+private fun PageSettings.applyMarginPreset(preset: MarginPreset): PageSettings {
+    if (preset == MarginPreset.CUSTOM) return this
+    return copy(
+        margins = PageMargins(
+            top = preset.topEMU.toLong(),
+            right = preset.rightEMU.toLong(),
+            bottom = preset.bottomEMU.toLong(),
+            left = preset.leftEMU.toLong()
+        )
+    )
+}
+
+// ===== 하위 Composable =====
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PageSizeDropdown(
@@ -225,16 +277,6 @@ private fun PageSizeDropdown(
     }
 }
 
-/**
- * 여백 프리셋 드롭다운
- *
- * PageSizeDropdown과 동일한 패턴.
- * 프리셋별 mm 단위 설명을 서브텍스트로 표시합니다.
- *
- * @param currentPreset 현재 선택된 여백 프리셋
- * @param onPresetSelected 프리셋 선택 콜백
- * @param modifier Modifier
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MarginPresetDropdown(
@@ -295,45 +337,26 @@ private fun MarginPresetDropdown(
     }
 }
 
-/**
- * 사용자 정의 여백 입력 필드
- *
- * 상/하/좌/우 4개의 OutlinedTextField를 2x2 그리드로 배치합니다.
- * mm 단위로 표시하며, 내부적으로 EMU 변환을 수행합니다.
- *
- * 입력값 검증:
- * - 최소값: 0mm
- * - 최대값: 100mm (PageSettings.MAX_MARGIN_EMU / EMU_PER_MM)
- * - 비정상 입력(빈 문자열, 숫자가 아닌 값) 시 기존값 유지
- *
- * 성능 최적화:
- * - 각 TextField는 로컬 상태로 입력을 추적
- * - 포커스 해제 시(onFocusChanged)에만 콜백 호출하여 불필요한 레이아웃 재계산 방지
- *
- * @param currentPageSettings 현재 페이지 설정 (여백 값 읽기용)
- * @param onMarginsChanged 여백 변경 콜백 (상, 하, 좌, 우 EMU 값)
- */
 @Composable
 private fun MarginInputFields(
     currentPageSettings: PageSettings,
-    onMarginsChanged: (top: Int, bottom: Int, left: Int, right: Int) -> Unit
+    onMarginsChanged: (topEmu: Long, bottomEmu: Long, leftEmu: Long, rightEmu: Long) -> Unit
 ) {
-    // 로컬 상태: mm 단위 문자열
-    // remember(key)로 외부 값 변경 시 로컬 상태 동기화
-    var topText by remember(currentPageSettings.marginTop) {
-        mutableStateOf(formatMm(PageSettings.emuToMm(currentPageSettings.marginTop)))
+    val margins = currentPageSettings.margins
+
+    var topText by remember(margins.top) {
+        mutableStateOf(formatMm(emuToMm(margins.top)))
     }
-    var bottomText by remember(currentPageSettings.marginBottom) {
-        mutableStateOf(formatMm(PageSettings.emuToMm(currentPageSettings.marginBottom)))
+    var bottomText by remember(margins.bottom) {
+        mutableStateOf(formatMm(emuToMm(margins.bottom)))
     }
-    var leftText by remember(currentPageSettings.marginLeft) {
-        mutableStateOf(formatMm(PageSettings.emuToMm(currentPageSettings.marginLeft)))
+    var leftText by remember(margins.left) {
+        mutableStateOf(formatMm(emuToMm(margins.left)))
     }
-    var rightText by remember(currentPageSettings.marginRight) {
-        mutableStateOf(formatMm(PageSettings.emuToMm(currentPageSettings.marginRight)))
+    var rightText by remember(margins.right) {
+        mutableStateOf(formatMm(emuToMm(margins.right)))
     }
 
-    // 2x2 그리드: 상/하, 좌/우
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -346,13 +369,8 @@ private fun MarginInputFields(
                 value = topText,
                 onValueChange = { topText = it },
                 onCommit = {
-                    val emu = parseMmToEmu(topText, currentPageSettings.marginTop)
-                    onMarginsChanged(
-                        emu,
-                        currentPageSettings.marginBottom,
-                        currentPageSettings.marginLeft,
-                        currentPageSettings.marginRight
-                    )
+                    val emu = parseMmToEmu(topText, margins.top)
+                    onMarginsChanged(emu, margins.bottom, margins.left, margins.right)
                 },
                 modifier = Modifier.weight(1f)
             )
@@ -361,13 +379,8 @@ private fun MarginInputFields(
                 value = bottomText,
                 onValueChange = { bottomText = it },
                 onCommit = {
-                    val emu = parseMmToEmu(bottomText, currentPageSettings.marginBottom)
-                    onMarginsChanged(
-                        currentPageSettings.marginTop,
-                        emu,
-                        currentPageSettings.marginLeft,
-                        currentPageSettings.marginRight
-                    )
+                    val emu = parseMmToEmu(bottomText, margins.bottom)
+                    onMarginsChanged(margins.top, emu, margins.left, margins.right)
                 },
                 modifier = Modifier.weight(1f)
             )
@@ -381,13 +394,8 @@ private fun MarginInputFields(
                 value = leftText,
                 onValueChange = { leftText = it },
                 onCommit = {
-                    val emu = parseMmToEmu(leftText, currentPageSettings.marginLeft)
-                    onMarginsChanged(
-                        currentPageSettings.marginTop,
-                        currentPageSettings.marginBottom,
-                        emu,
-                        currentPageSettings.marginRight
-                    )
+                    val emu = parseMmToEmu(leftText, margins.left)
+                    onMarginsChanged(margins.top, margins.bottom, emu, margins.right)
                 },
                 modifier = Modifier.weight(1f)
             )
@@ -396,13 +404,8 @@ private fun MarginInputFields(
                 value = rightText,
                 onValueChange = { rightText = it },
                 onCommit = {
-                    val emu = parseMmToEmu(rightText, currentPageSettings.marginRight)
-                    onMarginsChanged(
-                        currentPageSettings.marginTop,
-                        currentPageSettings.marginBottom,
-                        currentPageSettings.marginLeft,
-                        emu
-                    )
+                    val emu = parseMmToEmu(rightText, margins.right)
+                    onMarginsChanged(margins.top, margins.bottom, margins.left, emu)
                 },
                 modifier = Modifier.weight(1f)
             )
@@ -410,19 +413,6 @@ private fun MarginInputFields(
     }
 }
 
-/**
- * 단일 여백 입력 필드
- *
- * OutlinedTextField + suffix "mm" 조합.
- * 포커스 해제 시 onCommit 콜백을 호출합니다.
- * 숫자와 소수점만 입력 허용합니다.
- *
- * @param label 필드 라벨 (상단/하단/좌측/우측)
- * @param value 현재 입력 값 (mm 문자열)
- * @param onValueChange 텍스트 변경 콜백 (로컬 상태 업데이트)
- * @param onCommit 포커스 해제 시 실행할 콜백 (레이아웃 재계산 트리거)
- * @param modifier Modifier
- */
 @Composable
 private fun MarginTextField(
     label: String,
@@ -434,7 +424,6 @@ private fun MarginTextField(
     OutlinedTextField(
         value = value,
         onValueChange = { newValue ->
-            // 숫자와 소수점만 허용
             if (newValue.isEmpty() || newValue.matches(Regex("^\\d*\\.?\\d*$"))) {
                 onValueChange(newValue)
             }
@@ -451,16 +440,16 @@ private fun MarginTextField(
     )
 }
 
-// ===== 유틸리티 함수 =====
+// ===== 유틸리티 — EMU ↔ mm 변환 (ISO/IEC 29500: 1 mm = 36,000 EMU) =====
 
-/**
- * mm 값을 표시 문자열로 변환
- *
- * 정수인 경우 소수점 없이, 소수인 경우 소수점 첫째 자리까지 표시합니다.
- *
- * @param mm mm 값
- * @return 포맷된 문자열 (예: "25", "12.7")
- */
+private const val EMU_PER_MM_LONG: Long = 36_000L
+private const val MIN_MARGIN_EMU: Long = 0L
+private const val MAX_MARGIN_EMU: Long = 100L * EMU_PER_MM_LONG  // 100mm
+
+private fun emuToMm(emu: Long): Float = emu.toFloat() / EMU_PER_MM_LONG.toFloat()
+
+private fun mmToEmu(mm: Float): Long = (mm * EMU_PER_MM_LONG.toFloat()).toLong()
+
 private fun formatMm(mm: Float): String {
     return if (mm == mm.toInt().toFloat()) {
         "${mm.toInt()}"
@@ -469,28 +458,15 @@ private fun formatMm(mm: Float): String {
     }
 }
 
-/**
- * mm 문자열을 EMU로 변환 (입력값 검증 포함)
- *
- * 파싱 실패(빈 문자열, 숫자가 아닌 값) 시 fallbackEmu를 반환합니다.
- * 유효한 값은 MIN_MARGIN_EMU ~ MAX_MARGIN_EMU 범위로 클램핑됩니다.
- *
- * @param text mm 문자열
- * @param fallbackEmu 파싱 실패 시 사용할 기본 EMU 값
- * @return EMU 값 (MIN_MARGIN_EMU ~ MAX_MARGIN_EMU 범위로 클램핑)
- */
-private fun parseMmToEmu(text: String, fallbackEmu: Int): Int {
+private fun parseMmToEmu(text: String, fallbackEmu: Long): Long {
     val mm = text.toFloatOrNull() ?: return fallbackEmu
     if (mm < 0f) return fallbackEmu
-    val emu = PageSettings.mmToEmu(mm)
-    return emu.coerceIn(PageSettings.MIN_MARGIN_EMU, PageSettings.MAX_MARGIN_EMU)
+    val emu = mmToEmu(mm)
+    return emu.coerceIn(MIN_MARGIN_EMU, MAX_MARGIN_EMU)
 }
 
 // ===== Previews =====
 
-/**
- * Preview 1: 기본 상태 (A4, Portrait, 보통 여백)
- */
 @Preview(showBackground = true, widthDp = 240, heightDp = 600)
 @Composable
 fun LayoutTabDefaultPreview() {
@@ -502,46 +478,6 @@ fun LayoutTabDefaultPreview() {
     }
 }
 
-/**
- * Preview 2: Letter, Landscape, 좁게 여백
- */
-@Preview(showBackground = true, widthDp = 240, heightDp = 600)
-@Composable
-fun LayoutTabLetterLandscapePreview() {
-    DocunoteTheme {
-        LayoutTab(
-            currentPageSettings = PageSettings()
-                .withPreset(PageSizePreset.LETTER)
-                .withOrientation(PageOrientation.LANDSCAPE)
-                .withMarginPreset(MarginPreset.NARROW),
-            onPageSettingsChanged = {}
-        )
-    }
-}
-
-/**
- * Preview 3: 사용자 정의 여백 표시 (CUSTOM 여백으로 개별 입력 필드 노출)
- */
-@Preview(showBackground = true, widthDp = 240, heightDp = 700)
-@Composable
-fun LayoutTabCustomMarginPreview() {
-    DocunoteTheme {
-        LayoutTab(
-            currentPageSettings = PageSettings()
-                .withMargins(
-                    top = 720_000,    // 20mm
-                    bottom = 720_000, // 20mm
-                    left = 540_000,   // 15mm
-                    right = 540_000   // 15mm
-                ),
-            onPageSettingsChanged = {}
-        )
-    }
-}
-
-/**
- * Preview 4: Dark Theme
- */
 @Preview(showBackground = true, widthDp = 240, heightDp = 600)
 @Composable
 fun LayoutTabDarkPreview() {

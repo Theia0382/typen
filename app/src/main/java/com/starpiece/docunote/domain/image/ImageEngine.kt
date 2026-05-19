@@ -1,106 +1,80 @@
 package com.starpiece.docunote.domain.image
 
 import com.starpiece.docunote.domain.document.model.ImageElement
-import com.starpiece.docunote.domain.document.model.Paragraph
-import com.starpiece.docunote.domain.layout.model.ElementTransform
 
 /**
- * 이미지 CRUD 인터페이스
+ * 이미지 빌더 엔진 인터페이스 — Page-First Domain Model v2 정합 (DOCUNOTE-158 Stage 3).
  *
- * 이미지의 생성, 조회, 수정, 삭제를 담당하는 도메인 레이어 인터페이스입니다.
- * Document 구조와의 통합 (Paragraph.addElement/removeElement)을 관리합니다.
+ * # 책임 (builder-only)
  *
- * DIP: ImageViewModel은 이 인터페이스에 의존하며, 구현체(ImageEngineImpl)에 직접 의존하지 않습니다.
- * 패턴 참조: ShapeEngine (domain/shape/ShapeEngine.kt)
+ * 이미지 referenceKey + MIME + 픽셀 크기 + DPI 입력으로부터 immutable [ImageElement]
+ * (PageElement sealed 자식 3/3) 를 산출합니다. 본 엔진은 *builder 책임만* 수행하며 —
+ * Document mutation (Page.overlays 추가) 은 호출자 ([com.starpiece.docunote.application.viewmodel.ImageViewModel])
+ * 가 [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay] 로 dispatch 합니다.
  *
+ * # v1 → v2 마이그레이션 (DOCUNOTE-158 Stage 3 — Tier B-2)
+ *
+ * - v1 `ImageElement.imageData: String` (Base64 inline) 폐기 → v2 [ImageElement.referenceKey]
+ *   (`.dnote` media/ 파트 entry key) 단일화 (DOCUNOTE-120 패턴, .dnote v2.1 §6.6.4).
+ * - v1 `ImageElement.originalWidth` / `originalHeight` 필드 폐기 → v2 [ImageElement] 는
+ *   page-local EMU bounds 만 보유 (실 이미지 크기는 referenceKey 가 가리키는 media 파트
+ *   디코딩 단계에서 결정).
+ * - v1 `Paragraph.addElement` 직접 호출 + `parentParagraph` 양방향 참조 설정 책임 폐기
+ *   → Document mutation 은 [com.starpiece.docunote.domain.editor.EditorEngine] 의 4-step
+ *   atomic transaction 으로 통합.
+ * - v1 `Document` / `Paragraph` 인자 의존 폐기 (Page.overlays 추가는 호출자 dispatch).
+ *
+ * # 사용 예
+ *
+ * ```kotlin
+ * // SAF 로딩 + media/ 파트 저장 후 referenceKey 발급된 시점
+ * val element: ImageElement = engine.buildImage(
+ *     referenceKey = "media/img-${UUID.randomUUID()}.png",
+ *     mimeType = "image/png",
+ *     widthPixels = 800,
+ *     heightPixels = 600,
+ *     dpi = 320f
+ * )
+ * editorViewModel.dispatch(EditorCommand.AddOverlay(targetPageId, element))
+ * ```
+ *
+ * @see ImageElement
+ * @see com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay
  * @see ImageEngineImpl
  */
 interface ImageEngine {
-
-    // ========== 생성 ==========
-
     /**
-     * 이미지 생성 및 Paragraph에 추가
+     * 이미지 빌드 — referenceKey + MIME + 픽셀 크기 + DPI 로부터 immutable [ImageElement]
+     * 산출.
      *
-     * 1. ImageElement 인스턴스 생성
-     * 2. bounds 자동 계산 (원본 크기 -> EMU 변환)
-     * 3. targetParagraph.addElement(imageElement) 호출
-     * 4. parentParagraph 양방향 참조 설정
+     * # bounds 산출
      *
-     * @param imageData Base64 인코딩된 이미지 데이터
-     * @param mimeType MIME 타입 ("image/png", "image/jpeg" 등)
-     * @param originalWidth 원본 이미지 너비 (px, 다운샘플링 후)
-     * @param originalHeight 원본 이미지 높이 (px, 다운샘플링 후)
-     * @param targetParagraph 대상 Paragraph
-     * @param dpi 화면 DPI (EMU 변환용)
-     * @return 생성된 ImageElement
+     * `widthEMU = widthPixels / dpi * EMU_PER_INCH` 공식으로 EMU 변환 (
+     * [com.starpiece.docunote.domain.layout.CoordinateSystem.EMU_PER_INCH] SSoT). bounds 는
+     * `(left=0, top=0, right=widthEMU, bottom=heightEMU)` 으로 초기화되며, 호출자가 필요
+     * 시 [ImageElement.translatedY] 또는 새 [ImageElement] 인스턴스 생성 (immutable copy)
+     * 으로 위치를 조정할 수 있습니다.
+     *
+     * # invariant 보장
+     *
+     * - **I-PE1**: `bounds.width > 0 && bounds.height > 0` — `widthPixels >= 1 &&
+     *   heightPixels >= 1 && dpi > 0` 일 때 자동 보장. 0 이하 input 은 builder 가 throw.
+     *
+     * @param referenceKey `.dnote` 안 media/ 파트 entry key (예: `media/img-{uuid}.png`).
+     * @param mimeType MIME 타입 (`"image/png"`, `"image/jpeg"`, `"image/webp"`).
+     * @param widthPixels 이미지 픽셀 너비 (1 이상).
+     * @param heightPixels 이미지 픽셀 높이 (1 이상).
+     * @param dpi 화면 DPI (EMU 변환용, > 0).
+     * @param zOrder Page.overlays 안 렌더 순서 (기본값 0).
+     * @return 새 ElementId 가 발급된 immutable [ImageElement].
+     * @throws IllegalArgumentException widthPixels / heightPixels / dpi 가 유효하지 않은 경우.
      */
-    fun insertImage(
-        imageData: String,
+    fun buildImage(
+        referenceKey: String,
         mimeType: String,
-        originalWidth: Int,
-        originalHeight: Int,
-        targetParagraph: Paragraph,
-        dpi: Float
+        widthPixels: Int,
+        heightPixels: Int,
+        dpi: Float,
+        zOrder: Int = 0
     ): ImageElement
-
-    // ========== 조회 ==========
-
-    /**
-     * ID로 이미지 조회
-     *
-     * Document 전체를 순회하여 해당 ID의 ImageElement를 찾습니다.
-     *
-     * @param imageId 이미지 ID
-     * @return ImageElement 또는 null
-     */
-    fun getImage(imageId: String): ImageElement?
-
-    /**
-     * 특정 Paragraph 내 모든 이미지 조회
-     *
-     * @param paragraph 대상 Paragraph
-     * @return ImageElement 리스트
-     */
-    fun getImagesInParagraph(paragraph: Paragraph): List<ImageElement>
-
-    // ========== 수정 ==========
-
-    /**
-     * 이미지 변환 적용
-     *
-     * 기존 transform과 새 transform을 결합(combine)하여 적용합니다.
-     * data class copy() + removeElement/addElement 패턴으로 교체합니다.
-     *
-     * @param imageId 대상 이미지 ID
-     * @param transform 적용할 변환
-     * @return 업데이트 성공 여부
-     */
-    fun applyTransform(imageId: String, transform: ElementTransform): Boolean
-
-    // ========== 삭제 ==========
-
-    /**
-     * 이미지 삭제
-     *
-     * ImageElement를 소속 Paragraph에서 제거합니다.
-     *
-     * @param imageId 대상 이미지 ID
-     * @return 삭제 성공 여부
-     */
-    fun deleteImage(imageId: String): Boolean
-
-    // ========== 히트 테스트 ==========
-
-    /**
-     * 지정 좌표의 이미지 검색
-     *
-     * Document 전체에서 해당 좌표를 포함하는 ImageElement를 찾습니다.
-     * 여러 이미지가 겹치는 경우 가장 나중에 추가된 이미지(Z-order 상위)를 반환합니다.
-     *
-     * @param x X좌표 (EMU)
-     * @param y Y좌표 (EMU)
-     * @return ImageElement 또는 null
-     */
-    fun findImageAt(x: Int, y: Int): ImageElement?
 }

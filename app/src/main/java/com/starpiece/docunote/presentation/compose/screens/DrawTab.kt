@@ -44,16 +44,18 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * Phase 3 Stage 8: DrawTab UI 완성 (펜 타입, 색상, 두께, Stylus-only)
  * DOCUNOTE-87 Stage 7: 입력 모드 전환 스위치 추가
  * DOCUNOTE-51 Stage 3: 지우개 버튼 추가
+ * DOCUNOTE-158 Iteration 6 Stage 4: Section 0 Switch — fingerAsPenEnabled 전환
+ *   (D_ITER6-3 = A + D_ITER6-8 = A + UDQ_ITER6-7 = A)
  *
  * 책임:
- * - 입력 모드 전환 (텍스트 입력 / 손글씨 입력)
+ * - 손글씨 입력 모드 (Finger as Pen) Switch (Iteration 6 Stage 4 — fingerAsPenEnabled 전환)
  * - 펜 타입 선택 (PEN, PRESSURE_PEN, HIGHLIGHTER, ERASER)
  * - 색상 선택 (일반 펜 5색 / 형광펜 6색, 지우개 제외)
  * - 두께 조절 (Slider, 1pt ~ 20pt, 지우개 제외 - 고정 굵기)
  * - Stylus-only 모드 토글 (UI만, 기능 미구현)
  *
  * ## UI 섹션:
- * - Section 0: 입력 모드 전환 스위치
+ * - Section 0: 손글씨 입력 모드 (fingerAsPenEnabled) Switch
  * - Section 1: 펜 타입 선택 (4개 버튼)
  * - Section 2: 색상 선택 (지우개 선택 시 숨김)
  * - Section 3: 두께 조절 (지우개 선택 시 숨김)
@@ -63,10 +65,40 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * - ToolbarPanel에서 currentInputMode 직접 수신 (타입 안전성)
  * - currentPenConfig 직접 수신 (불필요한 상태 전파 방지)
  *
- * @param currentInputMode 현재 입력 모드 (TextInput/HandwritingInput/ShapeDrawing)
+ * # DOCUNOTE-158 Iteration 6 Stage 4 — Section 0 Switch 시맨틱 변경
+ *   (D_ITER6-3 = A + D_ITER6-8 = A + UDQ_ITER6-7 = A)
+ *
+ * 기존 (DOCUNOTE-87 Stage 7) — Section 0 Switch 가 [InputMode] 토글 (TextInput ↔
+ * HandwritingInput) 의 alias 였다. Iteration 6 Stage 4 영역에서 본 Switch 는 신규 state
+ * [fingerAsPenEnabled] 로 redirect 되었다 — Reworked Investigation 의 Product Semantics 정합:
+ *
+ * | 입력 | 처리 |
+ * |------|------|
+ * | Stylus / Eraser | InputMode / fingerAsPenEnabled 무관 — InkInputLayer 항상 처리 |
+ * | Touch + Switch ON | fingerAsPenEnabled = true → InkInputLayer 처리 (Finger as Pen) |
+ * | Touch + Switch OFF + InputMode.TextInput | fingerAsPenEnabled = false → TapToMoveCursorLayer 위임 |
+ *
+ * [InputMode] 자체는 본 Switch 변경의 영향 외 — Iteration 5 까지의 InputMode 산출 보존
+ * (UDQ_ITER6-7 = A 정합). [InsertTab] / 기타 영역의 [currentInputMode] 활용 path 는 변경 0 —
+ * `onInputModeChanged` callback 은 본 Stage 4 영역에서는 Switch 가 더 이상 호출하지 않으나 시그니처
+ * 보존 (ToolbarPanel cascading 정합 + 향후 InputMode toggle UI 영역 재신설 가능성).
+ *
+ * @param currentInputMode 현재 입력 모드 (TextInput/HandwritingInput/ShapeDrawing) — 본 Stage 4
+ *   영역에서 Switch UI 변경에 미반영 (Switch 는 [fingerAsPenEnabled] 와 결선). [InsertTab] 등
+ *   타 영역에서 활용을 위해 시그니처 보존.
  * @param currentPenConfig 현재 펜 설정 (PenType, 색상, 두께 표시용)
- * @param onInputModeChanged 입력 모드 변경 콜백
+ * @param fingerAsPenEnabled DOCUNOTE-158 Iteration 6 Stage 4 신설 (D_ITER6-3 = A +
+ *   D_ITER6-8 = A + UDQ_ITER6-7 = A 정합). Section 0 Switch 의 toggle state 표시용 —
+ *   `true` 시 Switch checked. [com.starpiece.docunote.presentation.compose.editor.EditorScreen]
+ *   의 rememberSaveable state 가 SSoT.
+ * @param onInputModeChanged 입력 모드 변경 콜백 — 본 Stage 4 영역에서 Section 0 Switch 가 더 이상
+ *   호출하지 않음 (Switch 는 [onFingerAsPenEnabledChanged] 와 결선). ToolbarPanel cascading
+ *   정합을 위해 시그니처 보존.
  * @param onPenConfigChanged 펜 설정 변경 콜백
+ * @param onFingerAsPenEnabledChanged DOCUNOTE-158 Iteration 6 Stage 4 신설 (D_ITER6-3 = A +
+ *   D_ITER6-8 = A + UDQ_ITER6-7 = A 정합). Section 0 Switch 의 toggle 시 호출. 호출자
+ *   ([com.starpiece.docunote.presentation.compose.editor.EditorScreen]) 가 rememberSaveable
+ *   state 갱신을 책임진다.
  * @param modifier Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,10 +106,22 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 fun DrawTab(
     currentInputMode: InputMode,
     currentPenConfig: PenConfig,
+    fingerAsPenEnabled: Boolean,
     onInputModeChanged: (InputMode) -> Unit,
     onPenConfigChanged: (PenConfig) -> Unit,
+    onFingerAsPenEnabledChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // DOCUNOTE-158 Iteration 6 Stage 4 — onInputModeChanged 시그니처 보존 (UDQ_ITER6-7 = A 정합).
+    //   본 Stage 4 영역에서 Section 0 Switch 가 더 이상 호출하지 않으나 ToolbarPanel cascading
+    //   정합을 위해 시그니처 보존 — UnusedParameter warning 회피.
+    @Suppress("UNUSED_EXPRESSION")
+    onInputModeChanged
+    // DOCUNOTE-158 Iteration 6 Stage 4 — currentInputMode 시그니처 보존. Section 0 Switch UI 의
+    //   value binding 이 fingerAsPenEnabled 로 redirect 되어 본 인자는 본 Composable 안에서 직접
+    //   사용 0. ToolbarPanel cascading 정합 + InsertTab / 기타 영역의 활용 path 정합을 위해 보존.
+    @Suppress("UNUSED_EXPRESSION")
+    currentInputMode
     Column(
         modifier = modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -93,14 +137,17 @@ fun DrawTab(
             modifier = Modifier
                 .fillMaxWidth()
                 .toggleable(
-                    value = currentInputMode == InputMode.HandwritingInput,
+                    value = fingerAsPenEnabled,
                     role = Role.Switch,
                     onValueChange = { enabled ->
-                        val newMode = if (enabled) InputMode.HandwritingInput else InputMode.TextInput
                         if (BuildConfig.DEBUG) {
-                            Log.d("DrawTab", "InputMode toggled: enabled=$enabled, currentMode=${currentInputMode.displayName()}, newMode=${newMode.displayName()}")
+                            Log.d(
+                                "DrawTab",
+                                "[DOCUNOTE-158 Iter6 Stage4] fingerAsPenEnabled toggled: " +
+                                    "old=$fingerAsPenEnabled → new=$enabled"
+                            )
                         }
-                        onInputModeChanged(newMode)
+                        onFingerAsPenEnabledChanged(enabled)
                     }
                 )
                 .padding(vertical = 8.dp),
@@ -119,7 +166,7 @@ fun DrawTab(
                 )
             }
             Switch(
-                checked = currentInputMode == InputMode.HandwritingInput,
+                checked = fingerAsPenEnabled,
                 onCheckedChange = null  // Row의 toggleable이 제어
             )
         }
@@ -316,8 +363,10 @@ fun DrawTabPenPreview() {
         DrawTab(
             currentInputMode = InputMode.HandwritingInput,
             currentPenConfig = PenConfig.default(),  // PEN 타입
+            fingerAsPenEnabled = true,
             onInputModeChanged = {},
-            onPenConfigChanged = {}
+            onPenConfigChanged = {},
+            onFingerAsPenEnabledChanged = {}
         )
     }
 }
@@ -333,8 +382,10 @@ fun DrawTabPressurePenPreview() {
         DrawTab(
             currentInputMode = InputMode.TextInput,
             currentPenConfig = PenConfig.pressurePen(color = PenColors.RED).withWidth(5f),
+            fingerAsPenEnabled = false,
             onInputModeChanged = {},
-            onPenConfigChanged = {}
+            onPenConfigChanged = {},
+            onFingerAsPenEnabledChanged = {}
         )
     }
 }
@@ -350,8 +401,10 @@ fun DrawTabHighlighterPreview() {
         DrawTab(
             currentInputMode = InputMode.HandwritingInput,
             currentPenConfig = PenConfig.highlighter(HighlighterColors.YELLOW),
+            fingerAsPenEnabled = true,
             onInputModeChanged = {},
-            onPenConfigChanged = {}
+            onPenConfigChanged = {},
+            onFingerAsPenEnabledChanged = {}
         )
     }
 }
@@ -367,8 +420,10 @@ fun DrawTabDarkPreview() {
         DrawTab(
             currentInputMode = InputMode.HandwritingInput,
             currentPenConfig = PenConfig.highlighter(HighlighterColors.GREEN).withWidth(12f),
+            fingerAsPenEnabled = true,
             onInputModeChanged = {},
-            onPenConfigChanged = {}
+            onPenConfigChanged = {},
+            onFingerAsPenEnabledChanged = {}
         )
     }
 }
@@ -384,8 +439,10 @@ fun DrawTabBluePreview() {
         DrawTab(
             currentInputMode = InputMode.HandwritingInput,
             currentPenConfig = PenConfig.default().withColor(PenColors.BLUE).withWidth(3f),
+            fingerAsPenEnabled = true,
             onInputModeChanged = {},
-            onPenConfigChanged = {}
+            onPenConfigChanged = {},
+            onFingerAsPenEnabledChanged = {}
         )
     }
 }
@@ -403,8 +460,10 @@ fun DrawTabEraserPreview() {
         DrawTab(
             currentInputMode = InputMode.HandwritingInput,
             currentPenConfig = PenConfig.eraser(),
+            fingerAsPenEnabled = true,
             onInputModeChanged = {},
-            onPenConfigChanged = {}
+            onPenConfigChanged = {},
+            onFingerAsPenEnabledChanged = {}
         )
     }
 }
@@ -420,8 +479,10 @@ fun DrawTabEraserDarkPreview() {
         DrawTab(
             currentInputMode = InputMode.HandwritingInput,
             currentPenConfig = PenConfig.eraser(),
+            fingerAsPenEnabled = true,
             onInputModeChanged = {},
-            onPenConfigChanged = {}
+            onPenConfigChanged = {},
+            onFingerAsPenEnabledChanged = {}
         )
     }
 }
