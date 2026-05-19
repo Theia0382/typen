@@ -10,7 +10,6 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.Point2D
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
-import com.starpiece.docunote.domain.layout.model.ScreenCoordinate
 
 /**
  * PositionCalculator 의 v2 구현 — DOCUNOTE-153 Stage 5 의 D5 옵션 A (부분 통합 + 점진적 폐기) 정합.
@@ -67,7 +66,7 @@ import com.starpiece.docunote.domain.layout.model.ScreenCoordinate
  * [com.starpiece.docunote.domain.document.model.PageId] /
  * [com.starpiece.docunote.domain.document.model.ParagraphId] /
  * [com.starpiece.docunote.domain.document.model.RunId]) + Layout 영역 entity ([RectEMU] / [PointEMU] /
- * [Rectangle2D] / [Point2D] / [ScreenCoordinate]) + [LayoutEngine] / [ITextMeasurement] / [Logger]
+ * [Rectangle2D] / [Point2D]) + [LayoutEngine] / [ITextMeasurement] / [Logger]
  * 만 의존합니다.
  *
  * @property document 대상 [Document] (immutable copy-on-write)
@@ -113,14 +112,14 @@ class PositionCalculatorImpl(
     }
 
     @Throws(IllegalArgumentException::class)
-    override fun documentToScreenPixel(emuX: Int, emuY: Int): ScreenCoordinate {
+    override fun documentToScreenPixel(emuX: Int, emuY: Int): Point2D {
         CoordinateValidator.requireValidEMU(emuX, "emuX")
         CoordinateValidator.requireValidEMU(emuY, "emuY")
 
         val dpi = getDPI()
         val pixelX = CoordinateSystem.emuToPixel(emuX, dpi)
         val pixelY = CoordinateSystem.emuToPixel(emuY, dpi)
-        return ScreenCoordinate(pixelX, pixelY)
+        return Point2D(pixelX, pixelY)
     }
 
     override fun getParagraphScreenPosition(
@@ -162,7 +161,7 @@ class PositionCalculatorImpl(
         emuX: Int,
         emuY: Int,
         transformState: TransformState
-    ): ScreenCoordinate {
+    ): Point2D {
         CoordinateValidator.requireValidEMU(emuX, "emuX")
         CoordinateValidator.requireValidEMU(emuY, "emuY")
 
@@ -171,7 +170,7 @@ class PositionCalculatorImpl(
         val contentX = CoordinateSystem.emuToPixel(emuX, dpi)
         val contentY = CoordinateSystem.emuToPixel(emuY, dpi)
         val (screenX, screenY) = transformState.contentToScreen(contentX, contentY)
-        return ScreenCoordinate(screenX, screenY)
+        return Point2D(screenX, screenY)
     }
 
     // ========================================================================

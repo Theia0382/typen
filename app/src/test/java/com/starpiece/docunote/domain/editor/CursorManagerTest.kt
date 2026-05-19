@@ -15,7 +15,6 @@ import com.starpiece.docunote.domain.layout.model.DocumentPosition
 import com.starpiece.docunote.domain.layout.model.Point2D
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
-import com.starpiece.docunote.domain.layout.model.ScreenCoordinate
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -126,7 +125,7 @@ class CursorManagerTest : BaseTest() {
             paragraphLeftEMU = 0,
             paragraphTopEMU = 0,
             paragraphHeightEMU = paragraphHeightEMU,
-            screenCoord = ScreenCoordinate(0f, 0f),
+            screenCoord = Point2D(0f, 0f),
             dpi = dpi
         )
 
@@ -149,7 +148,7 @@ class CursorManagerTest : BaseTest() {
             paragraphLeftEMU = 0,
             paragraphTopEMU = 0,
             paragraphHeightEMU = paragraphHeightEMU,
-            screenCoord = ScreenCoordinate(0f, 0f),
+            screenCoord = Point2D(0f, 0f),
             dpi = dpi
         )
 
@@ -172,7 +171,7 @@ class CursorManagerTest : BaseTest() {
             paragraphLeftEMU = 0,
             paragraphTopEMU = 0,
             paragraphHeightEMU = paragraphHeightEMU,
-            screenCoord = ScreenCoordinate(0f, 0f),
+            screenCoord = Point2D(0f, 0f),
             dpi = dpi
         )
 
@@ -199,7 +198,7 @@ class CursorManagerTest : BaseTest() {
             paragraphLeftEMU = 100_000,
             paragraphTopEMU = 200_000,
             paragraphHeightEMU = 285_750,
-            screenCoord = ScreenCoordinate(screenX, screenY),
+            screenCoord = Point2D(screenX, screenY),
             dpi = 160f
         )
 
@@ -225,7 +224,7 @@ class CursorManagerTest : BaseTest() {
             paragraphLeftEMU = 100_000,
             paragraphTopEMU = 200_000,
             paragraphHeightEMU = 285_750,
-            screenCoord = ScreenCoordinate(screenX, screenY),
+            screenCoord = Point2D(screenX, screenY),
             dpi = 160f
         )
 
@@ -282,8 +281,8 @@ class CursorManagerTest : BaseTest() {
      */
     private class DefaultDpiFakePositionCalculator : PositionCalculator {
         // documentToScreenPixel — getCursorRect 가 호출, EMU 를 그대로 픽셀로 매핑 (test simplicity)
-        override fun documentToScreenPixel(emuX: Int, emuY: Int): ScreenCoordinate =
-            ScreenCoordinate(emuX.toFloat(), emuY.toFloat())
+        override fun documentToScreenPixel(emuX: Int, emuY: Int): Point2D =
+            Point2D(emuX.toFloat(), emuY.toFloat())
 
         // 이하 abstract 메서드는 본 테스트에서 호출되지 않음 — fail-fast
         override fun screenToDocumentEMU(screenX: Float, screenY: Float): DocumentCoordinate =
@@ -352,7 +351,7 @@ class CursorManagerTest : BaseTest() {
             paragraphLeftEMU = 0,
             paragraphTopEMU = 0,
             paragraphHeightEMU = paragraphHeightEMU,
-            screenCoord = ScreenCoordinate(0f, 0f),
+            screenCoord = Point2D(0f, 0f),
             dpi = dpi
         )
 
@@ -373,7 +372,7 @@ class CursorManagerTest : BaseTest() {
         paragraphLeftEMU: Int,
         paragraphTopEMU: Int,
         paragraphHeightEMU: Int,
-        screenCoord: ScreenCoordinate,
+        screenCoord: Point2D,
         dpi: Float
     ) {
         every { layoutEngine.getParagraphBounds(paragraph) } returns RectEMU(
