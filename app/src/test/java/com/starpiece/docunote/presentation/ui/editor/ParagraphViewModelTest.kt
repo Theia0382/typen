@@ -3,7 +3,7 @@ package com.starpiece.docunote.presentation.ui.editor
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.TextAlignment
-import com.starpiece.docunote.domain.editor.TextEditorEngine
+import com.starpiece.docunote.domain.editor.EditorEngine
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import io.mockk.coVerify
 import io.mockk.every
@@ -41,7 +41,8 @@ import org.junit.Ignore
 @Ignore("Phase 2.5: ViewModel 리팩토링 후 수정 필요")
 class ParagraphViewModelTest : BaseTest() {
 
-    private lateinit var textEditorEngine: TextEditorEngine
+    // v2 정합: TextEditorEngine 폐기 — EditorEngine 통합 (DOCUNOTE-178 Stage 4)
+    private lateinit var editorEngine: EditorEngine
     private lateinit var layoutEngine: LayoutEngine
     private lateinit var viewModelScope: CoroutineScope
     private lateinit var getCurrentAlignmentMock: () -> TextAlignment

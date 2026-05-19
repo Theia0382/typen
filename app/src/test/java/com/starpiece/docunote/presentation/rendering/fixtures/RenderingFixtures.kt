@@ -316,7 +316,7 @@ object RenderingFixtures {
     /**
      * Spy [TextRenderer] — `renderParagraph` 호출 카운트와 마지막 인자 보존.
      */
-    class MockTextRenderer : TextRenderer {
+    open class MockTextRenderer : TextRenderer {
         var callCount: Int = 0
             private set
         var lastParagraphTopPageLocal: PointEMU? = null
@@ -345,7 +345,7 @@ object RenderingFixtures {
     /**
      * Spy [StrokeRenderer] — render 호출 카운트와 호출 순서 보존.
      */
-    class MockStrokeRenderer : StrokeRenderer {
+    open class MockStrokeRenderer : StrokeRenderer {
         var callCount: Int = 0
             private set
         val callHistory: MutableList<StrokeElement> = mutableListOf()
@@ -414,7 +414,7 @@ object RenderingFixtures {
     /**
      * Spy [BackgroundRenderer] — render 호출 카운트 보존.
      */
-    class MockBackgroundRenderer : BackgroundRenderer {
+    open class MockBackgroundRenderer : BackgroundRenderer {
         var callCount: Int = 0
             private set
         val callHistory: MutableList<PageSettings> = mutableListOf()

@@ -409,11 +409,12 @@ class LayoutEngineSplitTest {
             val resultDocument = runSplit(testCase)
             val (originalPermanentPage, newPermanentPage) = extractSplitPermanents(resultDocument, testCase)
 
-            assertThat(originalPermanentPage.overlays.map { it.id })
-                .named("[$label] originalPermanentPage.overlays")
+            // v2 정합: Truth .named() 폐기 (DOCUNOTE-178 Stage 4) — assertWithMessage 패턴 사용.
+            com.google.common.truth.Truth.assertWithMessage("[$label] originalPermanentPage.overlays")
+                .that(originalPermanentPage.overlays.map { it.id })
                 .containsExactlyElementsIn(testCase.expectedOriginalOverlayIds).inOrder()
-            assertThat(newPermanentPage.overlays.map { it.id })
-                .named("[$label] newPermanentPage.overlays")
+            com.google.common.truth.Truth.assertWithMessage("[$label] newPermanentPage.overlays")
+                .that(newPermanentPage.overlays.map { it.id })
                 .containsExactlyElementsIn(testCase.expectedNewOverlayIds).inOrder()
         }
     }

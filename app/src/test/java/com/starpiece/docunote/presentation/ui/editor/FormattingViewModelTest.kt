@@ -4,8 +4,7 @@ import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.document.model.TextFormat
-import com.starpiece.docunote.domain.editor.SelectionManager
-import com.starpiece.docunote.domain.editor.TextEditorEngine
+import com.starpiece.docunote.domain.editor.EditorEngine
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.model.FontSizePresets
 import com.starpiece.docunote.domain.layout.LayoutEngine
@@ -36,8 +35,8 @@ import org.junit.Ignore
 @Ignore("Phase 2.5: ViewModel 리팩토링 후 수정 필요")
 class FormattingViewModelTest : BaseTest() {
 
-    private lateinit var textEditorEngine: TextEditorEngine
-    private lateinit var selectionManager: SelectionManager
+    // v2 정합: TextEditorEngine / SelectionManager 폐기 — EditorEngine 통합 (DOCUNOTE-178 Stage 4)
+    private lateinit var editorEngine: EditorEngine
     private lateinit var viewModelScope: CoroutineScope
     private lateinit var getCurrentFormatMock: () -> SimpleTextFormat
     private lateinit var onViewStateUpdatedMock: (SimpleTextFormat?, Boolean) -> Unit

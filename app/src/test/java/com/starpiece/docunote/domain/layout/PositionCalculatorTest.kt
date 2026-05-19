@@ -4,6 +4,7 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.createMockTextMeasurement
+import com.starpiece.docunote.createSimpleDocument
 import com.starpiece.docunote.domain.document.model.Document
 import org.junit.Before
 import org.junit.Test
@@ -23,8 +24,8 @@ class PositionCalculatorTest : BaseTest() {
 
     @Before
     fun setup() {
-        // Given: 기본 문서 및 Calculator 생성
-        document = Document()
+        // Given: 기본 문서 및 Calculator 생성 (v2 정합 — createSimpleDocument helper, DOCUNOTE-178 Stage 4)
+        document = createSimpleDocument("")
         val textMeasurement = createMockTextMeasurement()
         calculator = PositionCalculatorImpl(document, screenDensity = 2.0f, textMeasurement, mockk(relaxUnitFun = true))
         calculator.setScreenSize(1920f, 1200f)

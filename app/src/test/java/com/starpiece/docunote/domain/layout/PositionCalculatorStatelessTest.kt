@@ -2,12 +2,9 @@ package com.starpiece.docunote.domain.layout
 
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.createDocumentWithParagraphs
 import com.starpiece.docunote.createMockTextMeasurement
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.model.Paragraph
-import com.starpiece.docunote.domain.document.model.Run
-import com.starpiece.docunote.domain.document.model.Section
-import com.starpiece.docunote.domain.document.model.TextFormat
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -58,32 +55,19 @@ class PositionCalculatorStatelessTest : BaseTest() {
     }
 
     /**
-     * 테스트용 Document 생성
+     * 테스트용 Document 생성 (v2 정합 — DOCUNOTE-178 Stage 4).
      *
-     * 구조:
-     * - Section 1
-     *   - Paragraph 1: "Hello World"
-     *   - Paragraph 2: "Second Line"
+     * 구조 (v2 Page-First):
+     * - PermanentPage 1
+     *   - TextFlow:
+     *     - Paragraph 1: "Hello World"
+     *     - Paragraph 2: "Second Line"
+     *
+     * v1 의 Section 단계는 폐기되었고, v2 에서는 단일 PermanentPage 의 TextFlow 안 다중
+     * Paragraph 가 동등 구조입니다.
      */
-    private fun createTestDocument(): Document {
-        val document = Document()
-        val section = Section()
-
-        // Paragraph 1: "Hello World"
-        val paragraph1 = Paragraph()
-        val run1 = Run(text = "Hello World", format = TextFormat())
-        paragraph1.addElement(run1)
-        section.addParagraph(paragraph1)
-
-        // Paragraph 2: "Second Line"
-        val paragraph2 = Paragraph()
-        val run2 = Run(text = "Second Line", format = TextFormat())
-        paragraph2.addElement(run2)
-        section.addParagraph(paragraph2)
-
-        document.addSection(section)
-        return document
-    }
+    private fun createTestDocument(): Document =
+        createDocumentWithParagraphs("Hello World", "Second Line")
 
     /**
      * 테스트 1: hitTest()가 Success를 반환하는지 검증
@@ -103,10 +87,12 @@ class PositionCalculatorStatelessTest : BaseTest() {
         assertTrue("hitTest should return Success", result is HitTestResult.Success)
 
         if (result is HitTestResult.Success) {
-            assertNotNull("Section should not be null", result.section)
-            assertNotNull("Paragraph should not be null", result.paragraph)
-            assertNotNull("Run should not be null", result.run)
-            assertTrue("localOffset should be >= 0", result.localOffset >= 0)
+            // v2 정합: section / paragraph / run instance → pageId / paragraphId / runId
+            // (DOCUNOTE-178 Stage 4). localOffset → charOffset.
+            assertNotNull("PageId should not be null", result.pageId)
+            assertNotNull("ParagraphId should not be null", result.paragraphId)
+            assertNotNull("RunId should not be null", result.runId)
+            assertTrue("charOffset should be >= 0", result.charOffset >= 0)
         }
     }
 
@@ -202,8 +188,8 @@ class PositionCalculatorStatelessTest : BaseTest() {
      */
     @Test
     fun `hitTest on empty document returns NoParagraphFound`() {
-        // Given: 빈 Document
-        val emptyDocument = Document()
+        // Given: 빈 Document (v2 정합 — DOCUNOTE-178 Stage 4, createSimpleDocument helper 사용)
+        val emptyDocument = com.starpiece.docunote.createSimpleDocument("")
         val emptyCalculator = PositionCalculatorImpl(emptyDocument, 2.0f, createMockTextMeasurement(), mockk(relaxUnitFun = true))
 
         // When: hitTest 호출
