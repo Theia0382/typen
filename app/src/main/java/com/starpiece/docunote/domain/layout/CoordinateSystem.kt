@@ -158,7 +158,7 @@ object CoordinateSystem {
      * - pixel이 MAX_SCREEN_DIMENSION을 초과하는 경우 (DEBUG 빌드만)
      * - dpi가 NaN, Infinite이거나 유효 범위(72~800) 밖인 경우
      *
-     * @see CoordinateValidator.requireValidScreenCoordinate
+     * @see CoordinateValidator.requireValidPixelCoordinate
      * @see CoordinateValidator.requireValidDPI
      * @see emuToPixel
      *

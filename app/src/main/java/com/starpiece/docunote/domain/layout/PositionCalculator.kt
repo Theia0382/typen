@@ -189,7 +189,7 @@ interface PositionCalculator {
      * - viewportState.dpi가 유효하지 않은 경우 (NaN, Infinite, 범위 밖)
      * @throws IllegalStateException viewportState.viewport가 empty인 경우
      *
-     * @see CoordinateValidator.requireValidScreenCoordinate
+     * @see CoordinateValidator.requireValidPixelCoordinate
      * @see HitTestResult
      *
      * **사용 예**:

@@ -248,8 +248,8 @@ class PositionCalculatorImpl(
                 "screenY (content) must be finite: $screenY"
             }
         } else {
-            CoordinateValidator.requireValidScreenCoordinate(screenX, "screenX")
-            CoordinateValidator.requireValidScreenCoordinate(screenY, "screenY")
+            CoordinateValidator.requireValidPixelCoordinate(screenX, "screenX")
+            CoordinateValidator.requireValidPixelCoordinate(screenY, "screenY")
         }
 
         // Step 2: Screen → Content 변환 (필요 시) + 클램핑
