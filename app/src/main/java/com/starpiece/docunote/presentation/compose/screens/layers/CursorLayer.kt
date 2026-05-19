@@ -16,8 +16,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.Cursor
-import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.rendering.PageViewport
 
 /**
@@ -35,11 +35,18 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  *    의 paragraphId / charOffset 을 [com.starpiece.docunote.domain.layout.model.CaretPosition]
  *    (display PageId + Page-local EMU rect + baseline) 으로 매핑.
  * 2. **page-local EMU → content space pixel 변환** — [PageViewport.pageTopContentPx] 누적 +
- *    [CoordinateSystem.emuToPixel] 환산. 본 Layer 는 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
- *    의 Box 안 자식 (Canvas / 다른 Layer 와 sibling) 으로 placement 되어 layout-local = content
- *    space 가 정합한다 (Stage 1 의 graphicsLayer 합성은 본 Layer 가 EditorCanvas 의 Box 안 자식
- *    이지만 안 Canvas 와는 별개의 자식이므로 본 Layer 의 native 좌표는 unzoomed content space —
- *    R1 정합).
+ *    [PositionCalculator.documentToScreenRect] 위임 (DOCUNOTE-162 Stage 3 — DEF-5 분류 D 정합).
+ *    본 Layer 는 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 Box 안
+ *    자식 (Canvas / 다른 Layer 와 sibling) 으로 placement 되어 layout-local = content space 가
+ *    정합한다 (Stage 1 의 graphicsLayer 합성은 본 Layer 가 EditorCanvas 의 Box 안 자식이지만
+ *    안 Canvas 와는 별개의 자식이므로 본 Layer 의 native 좌표는 unzoomed content space — R1 정합).
+ *
+ *    **DOCUNOTE-162 Stage 3 — DEF-5 분류 D 정합** — 기존 `CoordinateSystem.emuToPixel` 직접 호출
+ *    (분류 D 잔재) 폐기 + [PositionCalculator.documentToScreenRect] 위임 (SSoT 단일화). caret 의
+ *    left/top/bottom 변환은 `documentToScreenRect(caretRect)` 단일 호출로 산출 ([Rectangle2D]
+ *    left/top/bottom 접근 — KISS 처방). 변환식 자체는 동일 (`PositionCalculatorImpl.documentToScreenRect`
+ *    내부가 `documentToScreenPixel` × 2 호출 — `CoordinateSystem.emuToPixel` SSoT 통과) — 시각
+ *    결과 100% 동일.
  *
  *    **R6 정합** — Iteration 3 산출의 [PageViewport.pageTopContentPx] (cumulative content space
  *    안에서 본 page 의 top Y, px) 가 본 변환의 SSoT 다. 안 Canvas 의 page-by-page translate
@@ -86,12 +93,20 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  *   은 자연 culling.
  * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `LocalDensity.current.density
  *   * 160f`). EditorCanvas 가 caller 로서 동일 dpi 를 cascading 한다 (RenderMediaContext.dpi 와
- *   SSoT 정합).
+ *   SSoT 정합). DOCUNOTE-162 Stage 3 정합 — 본 인자는 `positionCalculator` 도입 후 본 Layer 안
+ *   직접 활용 0 (보존된 시그니처 — caller (EditorCanvas) hoist chain 정합 + 후속 Iteration 의
+ *   diagnostic / debug 활용 가능성 보존).
+ * @param positionCalculator [PositionCalculator] 인스턴스 (DOCUNOTE-162 Stage 3 — DEF-5 분류 D
+ *   정합 신규 인자). caret 의 page-local EMU rect 를 content space pixel rect 로 변환할 때
+ *   `documentToScreenRect(caretRect)` 단일 호출의 SSoT — 기존 `CoordinateSystem.emuToPixel` 직접
+ *   호출 폐기. EditorCanvas 가 [com.starpiece.docunote.di.EditorDependencies.positionCalculator]
+ *   를 caller 로 cascading 한다.
  * @param modifier Compose [Modifier] (호출자 EditorCanvas 가 [Modifier.fillMaxSize] 등으로 layout
  *   결정).
  *
  * @see TapToMoveCursorLayer
  * @see LayoutEngine.resolveCaretPosition
+ * @see PositionCalculator.documentToScreenRect
  * @see com.starpiece.docunote.domain.layout.model.CaretPosition
  * @see PageViewport
  * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas
@@ -103,6 +118,7 @@ fun CursorLayer(
     layoutEngine: LayoutEngine,
     pageViewports: List<PageViewport>,
     dpi: Float,
+    positionCalculator: PositionCalculator,
     modifier: Modifier = Modifier
 ) {
     // Step 1 — caret 의 page-local EMU rect 산출 (Stage 2 산출 [LayoutEngine.resolveCaretPosition]).
@@ -125,12 +141,21 @@ fun CursorLayer(
     // Step 3 — page-local EMU → content space pixel 변환 (R6 정합 — pageTopContentPx 누적).
     //   caret rect 는 page-local EMU 좌표 — page top 의 cumulative content space top Y
     //   (pageTopContentPx) 를 누적하여 content space pixel 좌표 산출.
+    //
+    //   DOCUNOTE-162 Stage 3 — DEF-5 분류 D 정합 (KISS 처방):
+    //     positionCalculator.documentToScreenRect(caretRect) 단일 호출로 caret 의 left/top/bottom
+    //     변환을 산출 (Rectangle2D left/top/bottom 접근). 기존 CoordinateSystem.emuToPixel × 3
+    //     직접 호출 (분류 D 잔재) 폐기 — SSoT 단일화 + DIP 강화. 변환식 자체는 동일
+    //     (PositionCalculatorImpl.documentToScreenRect 내부가 documentToScreenPixel × 2 호출 —
+    //     CoordinateSystem.emuToPixel SSoT 통과) — 시각 결과 100% 동일.
+    //
+    //     pageTopContentPx 누적은 호출자 (본 Layer) 의 책임 보존 — PositionCalculator 의 책임
+    //     영역 외 (page 누적 SSoT 는 ViewportManager / PageViewport — Iteration 3 산출).
     val caretRect = caretPosition.rect
-    val caretLeftPx = CoordinateSystem.emuToPixel(caretRect.left, dpi)
-    val caretTopPx = CoordinateSystem.emuToPixel(caretRect.top, dpi) +
-        pageViewport.pageTopContentPx
-    val caretBottomPx = CoordinateSystem.emuToPixel(caretRect.bottom, dpi) +
-        pageViewport.pageTopContentPx
+    val screenRect = positionCalculator.documentToScreenRect(caretRect)
+    val caretLeftPx = screenRect.left
+    val caretTopPx = screenRect.top + pageViewport.pageTopContentPx
+    val caretBottomPx = screenRect.bottom + pageViewport.pageTopContentPx
 
     // Step 4 — blink 애니메이션 (KISS 정합 — 단순 alpha 0 ↔ 1, 500ms cycle).
     //   rememberInfiniteTransition 의 alpha 0..1 oscillation. Reverse 로 1 → 0 → 1 자연 toggle.

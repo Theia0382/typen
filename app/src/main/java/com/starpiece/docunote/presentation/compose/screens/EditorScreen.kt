@@ -774,6 +774,12 @@ fun EditorScreen(
                     inputMode = inputMode,
                     renderingPipeline = editorDependencies.renderingPipeline,
                     viewportManager = editorDependencies.viewportManager,
+                    // DOCUNOTE-162 Stage 3 — DEF-5 분류 D 정합 — EditorCanvas 가
+                    //   CursorLayer / InkPreviewLayer (ERASER 분기) 의 EMU → pixel 변환 SSoT
+                    //   로 PositionCalculator 위임. editorDependencies.positionCalculator 직접
+                    //   cascading (DI 정합 — EditorDependencies 의 동일 인스턴스 활용, koinInject
+                    //   미도입).
+                    positionCalculator = editorDependencies.positionCalculator,
                     handwritingViewModel = handwritingViewModel,
                     cursor = cursor,
                     editorViewModel = editorViewModel,

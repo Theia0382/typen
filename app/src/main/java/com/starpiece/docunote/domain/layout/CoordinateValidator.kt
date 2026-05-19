@@ -16,7 +16,7 @@ import com.starpiece.docunote.BuildConfig
  * **사용 예**:
  * ```kotlin
  * fun pixelToEMU(pixel: Float, dpi: Float): Int {
- *     CoordinateValidator.requireValidScreenCoordinate(pixel, "pixel")
+ *     CoordinateValidator.requireValidPixelCoordinate(pixel, "pixel")
  *     val validDpi = CoordinateValidator.requireValidDPI(dpi)
  *     // ... 변환 로직
  * }
@@ -52,7 +52,7 @@ internal object CoordinateValidator {
      * }
      * ```
      *
-     * @see requireValidScreenCoordinate
+     * @see requireValidPixelCoordinate
      */
     const val MAX_SCREEN_DIMENSION: Float = 10_000f
 
@@ -121,7 +121,7 @@ internal object CoordinateValidator {
     // ========================================================================
 
     /**
-     * 화면 좌표 검증 (픽셀)
+     * 픽셀 좌표 검증
      *
      * 화면 픽셀 좌표가 유효한지 검증합니다.
      * NaN, Infinite, 비정상적으로 큰 값을 거부합니다.
@@ -138,7 +138,7 @@ internal object CoordinateValidator {
      * **성능 노트**: Inline 함수로 구현하여 호출 오버헤드가 없습니다.
      * 렌더링 루프에서 매 프레임 수백 번 호출되므로 성능 최적화가 중요합니다.
      *
-     * @param value 검증할 화면 좌표 (픽셀)
+     * @param value 검증할 픽셀 좌표 (단위 = 픽셀)
      * @param name 파라미터 이름 (에러 메시지용)
      * @throws IllegalArgumentException value가 NaN, Infinite이거나 (DEBUG 빌드에서) MAX_SCREEN_DIMENSION을 초과하는 경우
      *
@@ -149,14 +149,14 @@ internal object CoordinateValidator {
      * **사용 예**:
      * ```kotlin
      * fun hitTest(screenX: Float, screenY: Float, viewportState: ViewportState): HitTestResult {
-     *     CoordinateValidator.requireValidScreenCoordinate(screenX, "screenX")
-     *     CoordinateValidator.requireValidScreenCoordinate(screenY, "screenY")
+     *     CoordinateValidator.requireValidPixelCoordinate(screenX, "screenX")
+     *     CoordinateValidator.requireValidPixelCoordinate(screenY, "screenY")
      *     // 이제 screenX, screenY는 유효함이 보장됨
      *     // ...
      * }
      * ```
      */
-    inline fun requireValidScreenCoordinate(value: Float, name: String) {
+    inline fun requireValidPixelCoordinate(value: Float, name: String) {
         require(!value.isNaN()) {
             "$name must not be NaN: $value"
         }
@@ -192,12 +192,12 @@ internal object CoordinateValidator {
      * @throws IllegalArgumentException value가 음수이거나 (DEBUG 빌드에서) MAX_EMU_COORDINATE를 초과하는 경우
      *
      * @see MAX_EMU_COORDINATE
-     * @see requireValidScreenCoordinate
+     * @see requireValidPixelCoordinate
      * @see requireValidDPI
      *
      * **사용 예**:
      * ```kotlin
-     * fun documentToScreenPixel(emuX: Int, emuY: Int): ScreenCoordinate {
+     * fun documentToScreenPixel(emuX: Int, emuY: Int): Point2D {
      *     CoordinateValidator.requireValidEMU(emuX, "emuX")
      *     CoordinateValidator.requireValidEMU(emuY, "emuY")
      *     // 이제 emuX, emuY는 0 이상임이 보장됨
@@ -243,13 +243,13 @@ internal object CoordinateValidator {
      *
      * @see MIN_DPI
      * @see MAX_DPI
-     * @see requireValidScreenCoordinate
+     * @see requireValidPixelCoordinate
      * @see requireValidEMU
      *
      * **사용 예**:
      * ```kotlin
      * fun pixelToEMU(pixel: Float, dpi: Float): Int {
-     *     CoordinateValidator.requireValidScreenCoordinate(pixel, "pixel")
+     *     CoordinateValidator.requireValidPixelCoordinate(pixel, "pixel")
      *     val validDpi = CoordinateValidator.requireValidDPI(dpi)
      *     // 이제 dpi는 72~800 범위임이 보장됨
      *     val emuPerPixel = EMU_PER_INCH / validDpi
@@ -271,29 +271,5 @@ internal object CoordinateValidator {
             "$name exceeds maximum ($MAX_DPI): $dpi"
         }
         return dpi
-    }
-
-    /**
-     * 화면 범위 클램핑 (로깅 포함)
-     *
-     * 화면 범위를 벗어난 좌표를 [0, max] 범위로 클램핑합니다.
-     * DEBUG 빌드에서 범위 초과 시 경고 로그를 출력합니다.
-     *
-     * 이 함수는 Stage 2에서 사용되었으나, Stage 3에서는 사용하지 않습니다.
-     * (이미 requireValidScreenCoordinate()로 검증된 값이므로 클램핑 불필요)
-     *
-     * @param value 클램핑할 좌표 값
-     * @param max 최대값
-     * @param name 파라미터 이름 (로깅용)
-     * @return 클램핑된 좌표 값
-     *
-     * @deprecated Stage 3에서는 사용하지 않음. 향후 필요 시 재활성화 가능.
-     */
-    @Deprecated("Stage 3에서는 검증 후 클램핑하지 않음")
-    fun clampScreenCoordinate(value: Float, max: Float, name: String): Float {
-        if (value < 0f || value > max) {
-            return value.coerceIn(0f, max)
-        }
-        return value
     }
 }

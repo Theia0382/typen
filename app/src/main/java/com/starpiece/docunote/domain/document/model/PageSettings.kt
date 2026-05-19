@@ -158,20 +158,27 @@ data class PageSize(
  * 의 [DEFAULT_40MM] companion 상수는 MarginPreset.NORMAL 의 EMU 값과 *동일 수치* 를
  * 갖지만 **서로 독립적인 SSoT 위치** 입니다. 두 위치 sync 보장은 단위 테스트 책임.
  *
+ * # 4면 필드 순서 SSoT (DOCUNOTE-162 Stage 2 / DEF-7)
+ *
+ * 4면 필드 순서는 `left, top, right, bottom` 으로 통일됩니다. 이는 Android Framework
+ * (`Rect` / `RectF`) 와 본 모듈의 [com.starpiece.docunote.domain.layout.model.RectEMU] /
+ * [com.starpiece.docunote.domain.layout.model.Rectangle2D] 의 필드 순서와 일관됩니다.
+ * 모든 호출 site 는 named argument 사용을 강제합니다 (UDQ-3=A).
+ *
+ * @property left 좌측 여백 (EMU, >= 0)
  * @property top 상단 여백 (EMU, >= 0)
  * @property right 우측 여백 (EMU, >= 0)
  * @property bottom 하단 여백 (EMU, >= 0)
- * @property left 좌측 여백 (EMU, >= 0)
  *
  * @see com.starpiece.docunote.domain.layout.model.MarginPreset
  * @see <a href="/Docs/Specs/domain-model/docunote-domain-model-spec-v0.2">Domain Model spec v0.2 §3.10</a>
  */
 @Serializable
 data class PageMargins(
+    val left: Long,
     val top: Long,
     val right: Long,
-    val bottom: Long,
-    val left: Long
+    val bottom: Long
 ) {
     companion object {
         /**
@@ -181,10 +188,10 @@ data class PageMargins(
          *   (Int → Long widening, 동일 수치)
          */
         val DEFAULT_40MM: PageMargins = PageMargins(
+            left = 1_440_000L,
             top = 1_440_000L,
             right = 1_440_000L,
-            bottom = 1_440_000L,
-            left = 1_440_000L
+            bottom = 1_440_000L
         )
     }
 }

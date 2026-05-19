@@ -162,7 +162,7 @@ interface PositionCalculator {
      * **Phase 2+**: 결과 캐싱, 줌 레벨 지원
      */
     @Throws(IllegalArgumentException::class)
-    fun documentToScreenPixel(emuX: Int, emuY: Int): ScreenCoordinate
+    fun documentToScreenPixel(emuX: Int, emuY: Int): Point2D
 
 
     /**
@@ -189,7 +189,7 @@ interface PositionCalculator {
      * - viewportState.dpi가 유효하지 않은 경우 (NaN, Infinite, 범위 밖)
      * @throws IllegalStateException viewportState.viewport가 empty인 경우
      *
-     * @see CoordinateValidator.requireValidScreenCoordinate
+     * @see CoordinateValidator.requireValidPixelCoordinate
      * @see HitTestResult
      *
      * **사용 예**:
@@ -449,12 +449,12 @@ interface PositionCalculator {
      * 사용 예:
      * ```kotlin
      * val transformState = TransformState(scale = 2.0f, offsetX = 100f, offsetY = 50f)
-     * val screenCoord = positionCalculator.documentToScreenPixelWithTransform(
+     * val point = positionCalculator.documentToScreenPixelWithTransform(
      *     emuX = 914400,  // 1 inch
      *     emuY = 1828800, // 2 inches
      *     transformState = transformState
      * )
-     * // screenCoord: 줌 및 오프셋이 적용된 화면 좌표
+     * // point: 줌 및 오프셋이 적용된 화면 좌표 (픽셀)
      * ```
      *
      * @see documentToScreenPixel
@@ -465,7 +465,7 @@ interface PositionCalculator {
         emuX: Int,
         emuY: Int,
         transformState: TransformState
-    ): ScreenCoordinate = documentToScreenPixel(emuX, emuY) // Default implementation
+    ): Point2D = documentToScreenPixel(emuX, emuY) // Default implementation
 
     /**
      * 화면 픽셀 좌표를 문서 EMU 좌표로 변환 (Transform 적용)
