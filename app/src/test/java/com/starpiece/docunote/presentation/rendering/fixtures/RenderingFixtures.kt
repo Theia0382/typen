@@ -571,14 +571,19 @@ object RenderingFixtures {
     fun simpleLineLayout(
         lineHeight: Int = 240_000,
         baselineOffset: Int = 200_000,
-        width: Int = 200_000
+        width: Int = 200_000,
+        paragraphId: String = ParagraphId.generate().raw,
+        endCharOffset: Int = 0
     ): ParagraphLineLayout = ParagraphLineLayout(
+        paragraphId = paragraphId,
         lines = listOf(
             LineInfo(
+                lineIndex = 0,
+                segments = emptyList(),
                 lineHeight = lineHeight,
                 baselineOffset = baselineOffset,
                 width = width,
-                segments = emptyList()
+                endCharOffset = endCharOffset
             )
         ),
         totalHeight = lineHeight
