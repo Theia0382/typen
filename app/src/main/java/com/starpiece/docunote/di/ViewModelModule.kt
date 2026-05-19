@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.handwriting.StrokeEngineImpl
+import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.image.ImageEngineImpl
 import com.starpiece.docunote.domain.layout.DpiConstants
@@ -27,7 +28,11 @@ import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
 import com.starpiece.docunote.presentation.logging.AndroidLogger
-import com.starpiece.docunote.application.manager.DocumentManager
+// DOCUNOTE-158 Stage 4 (D2 = A): top-level [DocumentManager] import 폐기.
+//   v1 [DocumentManager] 클래스 자체가 [TextEditorEngine] 의존 dead code 로 일괄 제거됨
+//   (Stage 10 의 D8 = B 결정 — DI 등록 폐기 후 본 Stage 에서 클래스 자체 폐기).
+//   v2 .dnote save / load / saveToLibrary 흐름은 후속 issue 영역에서 EditorViewModel +
+//   AutoSaveEffect 결선 으로 재설계.
 // DOCUNOTE-157 Stage 7 (UDQ-7 = A 회복): Stage 6 LegacyXxx 폐기에 따라 v2 정합 import.
 //   - [RenderingPipeline] = 매체 무관 단일 진입점 (interface)
 //   - [RenderingPipelineImpl] = 표준 구현체 (4 진입점 위임)
@@ -76,7 +81,7 @@ import org.koin.dsl.module
  *   ├── PositionCalculator ← (Document, screenDensity, ITextMeasurement, Logger)
  *   ├── CursorManager
  *   ├── DocumentRepository (from DataModule)
- *   ├── StrokeEngine ← (Document)
+ *   ├── StrokeEngine ← () [DOCUNOTE-158 Stage 2 — builder-only, Document 의존 폐기]
  *   ├── ShapeEngine ← (Document) [DOCUNOTE-21 Stage 8]
  *   ├── SelectionManager ← (TextEditorEngine, LayoutEngine, Logger)
  *   ├── DocumentManager ← (TextEditorEngine, DocumentRepository, LayoutEngine)
@@ -253,14 +258,16 @@ val viewModelModule = module {
     // 다른 Layer 의 v1 ViewModel 호출자는 후속 issue 영역 (DOCUNOTE-156 / 157 / 158).
 
     /**
-     * StrokeEngine Factory
+     * StrokeEngine Factory — Page-First Domain Model v2 정합 (DOCUNOTE-158 Stage 2).
      *
-     * 손글씨 스트로크 엔진입니다.
-     *
-     * @param document Document 인스턴스
+     * v2 [StrokeEngine] 은 builder-only 책임으로 폐기된 Document mutation 의존을
+     * 제거했습니다. `Document` 인자가 더 이상 필요하지 않으며, 진행 중 stroke 의
+     * point 누적 + immutable [com.starpiece.docunote.domain.document.model.StrokeElement]
+     * 산출만 담당합니다 (Document mutation 은 EditorEngine.execute 의 4-step
+     * atomic transaction 으로 통합).
      */
-    factory<StrokeEngine> { (document: Document) ->
-        StrokeEngineImpl(document)
+    factory<StrokeEngine> {
+        StrokeEngineImpl()
     }
 
     /**
@@ -283,8 +290,9 @@ val viewModelModule = module {
      *
      * @param document Document 인스턴스
      */
-    factory<ShapeEngine> { (document: Document) ->
-        ShapeEngineImpl(document)
+    // DOCUNOTE-158 Stage 3 — v2 ShapeEngine builder-only 정합 (Document 인자 의존 폐기).
+    factory<ShapeEngine> {
+        ShapeEngineImpl()
     }
 
     /**
@@ -310,8 +318,9 @@ val viewModelModule = module {
      *
      * @param document Document 인스턴스
      */
-    factory<ImageEngine> { (document: Document) ->
-        ImageEngineImpl(document)
+    // DOCUNOTE-158 Stage 3 — v2 ImageEngine builder-only 정합 (Document 인자 의존 폐기).
+    factory<ImageEngine> {
+        ImageEngineImpl()
     }
 
     /**
@@ -326,17 +335,23 @@ val viewModelModule = module {
     }
 
     /**
-     * ImageRenderer Factory (DOCUNOTE-22 Stage 4)
+     * ImageRenderer Factory (DOCUNOTE-22 Stage 4 + DOCUNOTE-158 Iteration 13 Stage 5)
      *
      * 이미지 렌더링을 담당합니다.
      * RenderingPipeline에서 완성된 이미지 렌더링에 사용됩니다.
      * 패턴 참조: ShapeRenderer Factory
      *
+     * # Stage 5 (RC-IMAGE-7) wire
+     *
+     * [ImageByteSourceResolver] singleton (= [MediaBytesStore]) 을 주입하여 [ImageRenderer]
+     * 안 [ImageBitmapCache.get] byteSource lambda 가 referenceKey → raw byte → Bitmap 디코딩
+     * path 를 결선합니다.
+     *
      * @param imageBitmapCache ImageBitmapCache 인스턴스
      * @param dpi DPI 값
      */
     factory { (imageBitmapCache: ImageBitmapCache, dpi: Float) ->
-        ImageRenderer(imageBitmapCache, dpi)
+        ImageRenderer(imageBitmapCache, dpi, get<ImageByteSourceResolver>())
     }
 
     /**
@@ -438,17 +453,18 @@ val viewModelModule = module {
     }
 
     // DOCUNOTE-155 Stage 10 (D8 = B): FormattingViewModel / DocumentManager (top-level factory) 등록 폐기.
-    // FormattingViewModel 은 v1 [TextEditorEngine] / [SelectionManager] 의존 — v2 마이그레이션 후속
-    // issue 영역 (DOCUNOTE-156 / 157 / 158). top-level DocumentManager factory 도 v1 [TextEditorEngine]
-    // 의존 — scoped DocumentManager (Editor scope 안) 이 v2 마이그레이션 완료 후 단일 생성 진입점이
-    // 됩니다 (본 module §EDITOR_SCOPE_QUALIFIER).
+    // DOCUNOTE-158 Stage 4 (D2 = A) — 본 후속 정리:
+    //   v1 FormattingViewModel / DocumentManager 클래스 자체가 [TextEditorEngine] /
+    //   [SelectionManager] dead 의존을 가진 채 dead code 로 남아있어, 본 Stage 에서 클래스 자체
+    //   일괄 폐기 (live 호출처 0건 실측 검증 완료). v2 .dnote save / load / saveToLibrary 흐름은
+    //   후속 issue 영역에서 EditorViewModel + AutoSaveEffect + LibraryRepository 결선 으로 재설계.
 
     // ========================================
-    // EditorDependencies + DocumentManager (Editor Scope, DOCUNOTE-133)
+    // EditorDependencies (Editor Scope, DOCUNOTE-133)
     // ========================================
 
     /**
-     * EditorDependencies / DocumentManager Editor Scope (DOCUNOTE-133)
+     * EditorDependencies Editor Scope (DOCUNOTE-133)
      *
      * Editor destination 라이프사이클에 묶이는 scoped 인스턴스를 정의합니다.
      *
@@ -461,15 +477,16 @@ val viewModelModule = module {
      *
      * # scoped vs factory 정책 (Planning §4.1)
      *
-     * - **scoped**: EditorDependencies, DocumentManager — scope close에 묶이는 SSoT
+     * - **scoped**: EditorDependencies — scope close에 묶이는 SSoT (DOCUNOTE-158 Stage 4 D2 = A:
+     *   scoped DocumentManager 클래스 자체 폐기 — dead code 정리)
      * - **factory (변경 없음)**: 12개 하위 의존성 (PaintPool, TextRenderer, ...) —
      *   scope 내부에서 한 번씩 호출되어 scoped EditorDependencies가 캡슐화하므로
      *   결과적으로 EditorDependencies와 운명을 같이함 (ImageBitmapCache는 single 유지)
      *
-     * # 6 ViewModel 정책
+     * # ViewModel 정책 (DOCUNOTE-155 Stage 9 정합)
      *
-     * 6 ViewModel은 NavBackStackEntry의 ViewModelStoreOwner가 자동 onCleared() 처리
-     * (Compose Navigation 기본 동작). 본 이슈에서는 변경 없이 모듈 최상위에 그대로 유지.
+     * v1 6 ViewModel 통합 → v2 단일 [EditorViewModel] (NavBackStackEntry ViewModelStoreOwner 가
+     * 자동 onCleared() 처리, Compose Navigation 기본 동작).
      */
     scope(EDITOR_SCOPE_QUALIFIER) {
 
@@ -497,9 +514,13 @@ val viewModelModule = module {
             // DOCUNOTE-149 Stage 2 (D6): textRenderer → textMeasurement (Domain Layer DIP 강화)
             val layoutEngine: LayoutEngine = get { parametersOf(textMeasurement, densityDpi, lineBreaker) }
             val positionCalculator: PositionCalculator = get { parametersOf(document, screenDensity, textMeasurement, layoutEngine) }
-            val strokeEngine: StrokeEngine = get { parametersOf(document) }
-            val shapeEngine: ShapeEngine = get { parametersOf(document) }  // DOCUNOTE-21 Stage 8: 도형 엔진
-            val imageEngine: ImageEngine = get { parametersOf(document) }  // DOCUNOTE-22 Stage 4: 이미지 엔진
+            // DOCUNOTE-158 Stage 2: v2 [StrokeEngine] 은 builder-only 책임으로 Document
+            // 의존을 폐기 (Document mutation 은 EditorEngine.execute 4-step transaction 흡수).
+            val strokeEngine: StrokeEngine = get()
+            // DOCUNOTE-158 Stage 3: v2 [ShapeEngine] / [ImageEngine] 은 builder-only 책임으로
+            // Document 의존을 폐기 (Document mutation 은 EditorEngine.execute 4-step transaction 흡수).
+            val shapeEngine: ShapeEngine = get()
+            val imageEngine: ImageEngine = get()
 
             // 5 sub-renderer (v2 interface 정합 — HandwritingRenderer / ShapeRenderer / ImageRenderer 가
             // 직접 v2 sub-renderer interface 를 implement, BackgroundRendererImpl 은 stateless).
@@ -524,6 +545,15 @@ val viewModelModule = module {
             // RenderingPipeline (매체 무관 단일 진입점 — 4 메서드)
             val renderingPipeline: RenderingPipeline = get { parametersOf(pageRenderer) }
 
+            // ViewportManager (DOCUNOTE-158 Iteration 2 Stage 2 — UDQ-1 = B 결선).
+            // Editor scope 의 SSoT — Compose Canvas (EditorCanvas) 가 매 frame
+            // [ViewportManager.getPageViewports] 로 가시 page + page-local clip 을 산출하고,
+            // 사용자 gesture 직후 [ViewportManager.constrainTransform] 로 transform 을 clamp 한다.
+            // ViewportManager 는 stateless overload (Document / TransformState / IntSize 입력) 을
+            // 새로 추가하여 Compose unidirectional data flow 와 정합한다 (V2-4 = A — sibling
+            // path 보존, getVisibleParagraphs 폐기 0).
+            val viewportManager = com.starpiece.docunote.presentation.rendering.ViewportManager()
+
             // 초기 레이아웃 계산
             layoutEngine.calculateLayout(document)
 
@@ -546,13 +576,17 @@ val viewModelModule = module {
                 handwritingRenderer = handwritingRenderer,
                 shapeRenderer = shapeRendererInstance,
                 imageRenderer = imageRendererInstance,
-                renderingPipeline = renderingPipeline
+                renderingPipeline = renderingPipeline,
+                viewportManager = viewportManager
             )
         }
 
-        // DOCUNOTE-155 Stage 10 (D8 = B): scoped DocumentManager 폐기.
-        // DocumentManager 는 v1 [TextEditorEngine] 의존 — v2 마이그레이션 후속 issue 영역
-        // (DOCUNOTE-156 / 157 / 158).
+        // DOCUNOTE-155 Stage 10 (D8 = B): scoped DocumentManager 등록 폐기.
+        // DOCUNOTE-158 Stage 4 (D2 = A) — 본 후속 정리:
+        //   v1 DocumentManager 클래스 자체가 [TextEditorEngine] dead 의존을 가진 채 dead code 로
+        //   남아있어, 본 Stage 에서 클래스 자체 일괄 폐기 (live 호출처 0건 실측 검증 완료). v2
+        //   .dnote save / load / saveToLibrary 흐름은 후속 issue 영역에서 EditorViewModel +
+        //   AutoSaveEffect + LibraryRepository 결선 으로 재설계.
     }
 
     // ========================================
@@ -585,19 +619,69 @@ val viewModelModule = module {
         )
     }
 
-    // DOCUNOTE-155 Stage 10 (D8 = B): v1 ViewModel 등록 폐기.
-    // FormattingViewModel / RenderingViewModel / ShapeViewModel / ImageViewModel 은 모두
-    // v1 [TextEditorEngine] / [SelectionManager] 또는 폐기된 v1 entity 에 의존합니다.
-    // 본 Stage 에서는 v1 ViewModel 클래스 자체는 보존하고 (다른 Layer 영역) DI 등록만 폐기합니다.
-    // v2 ViewModel 마이그레이션은 후속 issue 영역:
-    //   - DOCUNOTE-156: HandwritingViewModel v2 마이그레이션
-    //   - DOCUNOTE-157: ImageViewModel / ShapeViewModel v2 마이그레이션
-    //   - DOCUNOTE-158: RenderingViewModel + Compose Layer v2 마이그레이션
-    // FormattingViewModel 의 v2 마이그레이션도 §11 / DOCUNOTE-158 영역에 포함됩니다.
+    // DOCUNOTE-158 Stage 3 — v2 ShapeViewModel / ImageViewModel factory 등록 (Tier B-2).
+    // EditorCommand.AddOverlay dispatch + Document immutable copy-on-write 패턴 정합.
+    //
+    // ShapeViewModel — (ShapeEngine, EditorViewModel) 의존.
+    viewModel { (editorViewModel: EditorViewModel) ->
+        com.starpiece.docunote.application.viewmodel.ShapeViewModel(
+            shapeEngine = get(),
+            editorViewModel = editorViewModel
+        )
+    }
 
-    // DocumentManager (EditorDependencies 기반) factory는 DOCUNOTE-133에서
-    // scope(EDITOR_SCOPE_QUALIFIER) 블록 내부의 scoped 정의로 이전되었으나,
-    // DOCUNOTE-155 Stage 10 에서 v1 의존성 정합 위해 일시 폐기되었습니다.
-    // (후속 issue 가 v2 마이그레이션 후 재등록)
+    /**
+     * HandwritingViewModel factory 등록 (DOCUNOTE-158 Iteration 4 Stage 3 — UDQ_ITER4-2 = A).
+     *
+     * # 책임 (Iteration 4 Stage 3 — InkInputLayer 본문 결선)
+     *
+     * v2 [com.starpiece.docunote.application.viewmodel.HandwritingViewModel] (DOCUNOTE-158
+     * Stage 2 Tier B-1 의 v2 마이그레이션 산출 — `EditorViewModel.dispatch(EditorCommand.AddOverlay)`
+     * 로 통합 흡수) 의 factory 등록. EditorScreen 의 `koinViewModel<HandwritingViewModel>(parameters
+     * = { parametersOf(editorViewModel) })` 호출이 본 factory 를 통해 인스턴스를 산출한다.
+     *
+     * # 의존성
+     *
+     * - [EditorViewModel] — `parametersOf(editorViewModel)` 으로 호출 site (EditorScreen) 가
+     *   명시 전달. EditorScope 의 koinViewModel 로 산출된 동일 인스턴스가 cascading 된다.
+     *   HandwritingViewModel 은 EditorViewModel.dispatch / document StateFlow / cursor StateFlow
+     *   를 단일 의존으로 사용한다 (별도 LayoutEngine / StrokeEngine 의존 0 — v2 builder-only
+     *   StrokeEngine 은 본 ViewModel 에서 직접 호출 0).
+     *
+     * @param editorViewModel [EditorViewModel] 인스턴스 (호출 site 가 parametersOf 로 전달).
+     */
+    viewModel { (editorViewModel: EditorViewModel) ->
+        com.starpiece.docunote.application.viewmodel.HandwritingViewModel(
+            editorViewModel = editorViewModel
+        )
+    }
+
+    // ImageViewModel — (ImageEngine, EditorViewModel, ContentResolver, dpi, ImageByteSink) 의존.
+    // DOCUNOTE-158 Iteration 13 Stage 5 (RC-IMAGE-5) — ImageByteSink singleton 주입으로
+    // SAF Content URI 의 raw byte 를 [com.starpiece.docunote.data.image.MediaBytesStore]
+    // 에 등록하여 .dnote 저장 시 ZIP `media/` entry 영속화 path 결선.
+    viewModel { (editorViewModel: EditorViewModel, dpi: Float) ->
+        val context = androidContext()
+        com.starpiece.docunote.application.viewmodel.ImageViewModel(
+            imageEngine = get(),
+            editorViewModel = editorViewModel,
+            contentResolver = context.contentResolver,
+            dpi = dpi,
+            imageByteSink = get<com.starpiece.docunote.domain.image.ImageByteSink>()
+        )
+    }
+
+    // DOCUNOTE-155 Stage 10 (D8 = B): v1 ViewModel 등록 폐기.
+    // DOCUNOTE-158 Stage 4 (D2 = A) — 본 후속 정리:
+    //   - FormattingViewModel: 클래스 자체 폐기 (v1 [TextEditorEngine] / [SelectionManager] dead
+    //     의존, dead code 정리). v2 서식 변경 흐름은 후속 issue 영역에서
+    //     [EditorCommand.ApplyTextFormatPatch] / [EditorCommand.ApplyParagraphFormatPatch]
+    //     dispatch 로 EditorViewModel 단일 진입점에 통합 흡수 예정.
+    //   - RenderingViewModel: v1 entity 의존 보존 (v2 마이그레이션 후속 issue 영역).
+    // v2 마이그레이션 진행 현황:
+    //   - DOCUNOTE-156: HandwritingViewModel v2 마이그레이션 (Tier B-1, 완료)
+    //   - DOCUNOTE-158 Stage 3: ShapeViewModel / ImageViewModel v2 마이그레이션 (완료)
+    //   - DOCUNOTE-158 Stage 4: TestCommandHandler / DocumentManager / FormattingViewModel 폐기 (완료)
+    //   - 후속: RenderingViewModel v2 마이그레이션, .dnote save / load 흐름 EditorViewModel 결선
 
 }

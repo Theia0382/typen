@@ -1,1247 +1,721 @@
-package com.starpiece.docunote.presentation.compose.editor
+package com.starpiece.docunote.presentation.compose.screens
 
-import android.util.Log
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.DpOffset
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.zIndex
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.neverEqualPolicy
-import com.starpiece.docunote.BuildConfig
-import com.starpiece.docunote.di.EditorDependencies
-import com.starpiece.docunote.application.viewmodel.CursorViewModel
-import com.starpiece.docunote.application.viewmodel.TextInputViewModel
-import com.starpiece.docunote.application.viewmodel.ParagraphViewModel
-import com.starpiece.docunote.application.viewmodel.RenderingViewModel
-import com.starpiece.docunote.application.viewstate.EditorViewState
-import com.starpiece.docunote.presentation.compose.editor.layers.TextLayer
-import com.starpiece.docunote.presentation.compose.editor.layers.SelectionLayer
-import com.starpiece.docunote.presentation.compose.editor.layers.CursorLayer
-import com.starpiece.docunote.presentation.compose.editor.layers.InkLayer
-import com.starpiece.docunote.presentation.compose.editor.layers.ShapeLayer
-import com.starpiece.docunote.presentation.compose.editor.layers.ImageLayer
-import com.starpiece.docunote.presentation.compose.screens.layers.UnifiedGestureLayer
-import com.starpiece.docunote.application.viewmodel.ShapeViewModel
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
-import com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuItem
-import com.starpiece.docunote.domain.layout.ViewportState
-import com.starpiece.docunote.domain.layout.CoordinateSystem
-import com.starpiece.docunote.domain.layout.DpiConstants
-import com.starpiece.docunote.domain.layout.TransformState
-import com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush
-import com.starpiece.docunote.domain.handwriting.model.PenConfig
-import com.starpiece.docunote.presentation.rendering.LiveStrokeState
-import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
-import java.util.UUID
+import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.editor.model.EditorState
-import com.starpiece.docunote.domain.editor.model.CursorPosition
-import com.starpiece.docunote.presentation.compose.editor.model.ElementDragHandler
-import com.starpiece.docunote.presentation.compose.editor.model.ElementDragMode
-import com.starpiece.docunote.domain.editor.model.SelectionState
-import com.starpiece.docunote.domain.document.model.ShapeElement
-import kotlinx.coroutines.flow.StateFlow
+import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
+import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.presentation.compose.editor.layers.ImageLayer
+import com.starpiece.docunote.presentation.compose.editor.layers.ShapeLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer
+import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
+import com.starpiece.docunote.presentation.image.rendering.ImageRenderer
+import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.presentation.rendering.PageViewport
+import com.starpiece.docunote.presentation.rendering.RenderMediaContext
+import com.starpiece.docunote.presentation.rendering.RenderTarget
+import com.starpiece.docunote.presentation.rendering.RenderingPipeline
+import com.starpiece.docunote.presentation.rendering.ViewportManager
+import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
 
 /**
- * 에디터 캔버스 컴포넌트 (텍스트 레이어 + 손글씨 레이어).
+ * Editor 의 Compose Canvas — [RenderingPipeline] 단일 entry 결선 + [ViewportManager] 가시
+ * 영역 산출 + 1-finger Touch drag panning + 2-finger pinch zoom + pan gesture 흡수 +
+ * Box(viewport) / outer pointerInput Layer / inner Box(graphicsLayer 묶음, viewport-padding
+ * cover) / Canvas(content) 분리 + content-anchored sub-Box (자식 Layer 좌표 정합) +
+ * [InputMode] 별 시각 Layer 분기 + 단일 [EditorInputLayer] always-on mount.
  *
- * ## State Hoisting (DOCUNOTE-88 Phase 5 완료, DOCUNOTE-74 Stage 8-2)
+ * # 책임
  *
- * **InputMode Parameter**:
- * - EditorScreen에서 명시적으로 전달 (Required parameter)
- * - ViewModel에서 관리하지 않음 (UI-only state)
- * - InkLayer와 UnifiedGestureLayer 조건부 렌더링에 사용
+ * Editor 화면의 메인 렌더링 영역으로서, 다음을 책임진다:
  *
- * **EditorViewModel 의존성 제거 (DOCUNOTE-74 Stage 8-2)**:
- * - EditorDependencies로 분해: layoutEngine, positionCalculator, textEditorEngine, renderingPipeline
- * - StateFlow는 파라미터로 직접 전달: document, viewState
- * - Context menu 액션은 콜백 함수로 받음: onCut, onCopy, onPaste, onDelete
+ * 1. **outer Box (viewport) — viewport pixel size SSoT.** 외곽 [Box] 는 `.onSizeChanged` 로
+ *    viewport pixel size 를 측정하고 `.pointerInput` 으로 1-finger Touch drag panning + 2-finger
+ *    pinch zoom + pan gesture 를 흡수한다. page scroll 은 [TransformState] (zoom + pan) 단독
+ *    SSoT — `verticalScroll` 등 경쟁 path 부재.
  *
- * **Design Rationale**:
- * - Clean Architecture: ViewModel은 비즈니스 로직만 담당
- * - Compose Best Practice: UI state는 UI 레이어에서 관리
- * - Single Source of Truth: EditorScreen만 inputMode 소유
- * - 의존성 역전: 직접 의존 제거, 필요한 것만 받음
+ * 2. **inner Box (graphicsLayer 묶음, viewport-padding cover) — 시각 Layer 영역.** outer Box 의
+ *    자식으로 inner [Box] 가 placement 되며, 다음 modifier chain 적용:
+ *    - [androidx.compose.foundation.layout.requiredSize] 로 padded size 강제 layout (부모
+ *      Constraints clamp 차단). padded size = `cumulativeContentSize + 2 * visibleSize`
+ *      (좌상/우하 각 1 viewport-worth 시각 cover — viewport top/left 가 content origin 위/좌측
+ *      으로 panning 가능한 영역에서 underdraw 차단).
+ *    - [androidx.compose.ui.graphics.graphicsLayer] 로 [TransformState.scale] /
+ *      [TransformState.offsetX] / [TransformState.offsetY] 가 GPU layer 수준 합성. translation
+ *      산식 = `((-offsetX - visibleW) * scale, (-offsetY - visibleH) * scale)` — padded inner
+ *      Box (0, 0) 이 viewport `(-visibleW * scale, -visibleH * scale)` 에 위치되어, padded 안
+ *      `(visibleW, visibleH)` 위치 (= content origin) 이 viewport (0, 0) 에 정합 (offsetX/Y = 0
+ *      시점). [TransformOrigin](0, 0) 명시 — pinch zoom centroid 의도는 [TransformState.zoom]
+ *      newOffset 산식이 단독 적용 (pivot=(0,0) 가정 정합).
+ *    - inner Box 의 자식으로 안 [Canvas] (modifier = fillMaxSize) — Canvas (0, 0) = padded
+ *      origin. drawIntoCanvas 안에서 `nativeCanvas.translate(visibleW, visibleH)` 로 drawing
+ *      origin 을 content origin 으로 이동 → [RenderingPipeline.renderViewport] 의 content-pixel
+ *      좌표 (`canvas.translate(0f, pageTopContentPx)`) 가 자연 정합. save/restore wrapper 로 본
+ *      frame 안 한정 (다른 frame 호출 영향 차단).
+ *    - inner Box 의 자식으로 content-anchored sub-Box (modifier =
+ *      `offset(visibleW, visibleH).size(cumulativeW, cumulativeH)`) — sub-Box origin = inner
+ *      Box (visibleW, visibleH) = content origin, sub-Box size = (cumulativeW, cumulativeH).
+ *      sub-Box 의 자식 시각 Layer ([CursorLayer] / [InkPreviewLayer] / [ShapeLayer] /
+ *      [ImageLayer]) 의 fillMaxSize Layer (0, 0) = content origin → page-local pixel +
+ *      pageTopContentPx 좌표 그리기 본문 자연 정합.
  *
- * ## 책임
+ * 3. **outer pointerInput Layer — unzoomed input space.** outer Box 의 직접 자식으로 단일
+ *    [EditorInputLayer] 가 always-on placement (graphicsLayer 외부 → pointer event 좌표 = screen
+ *    space, zoomed). [EditorInputLayer] 안 awaitEachGesture body 의 firstDown.type +
+ *    [InputMode] inner 분기가 routing 결정 (TextInput tap → MoveCursor / HandwritingInput
+ *    stroke → AddOverlay / ShapeDrawing → Shape commit). 좌표 inverse 는
+ *    [ViewportManager.contentPixelToPageLocalEMU] 의 transformState 인자 cascading 으로 처리.
+ *    `layerWidthHeightModifier = width(cumulativeW.toDp()).height(cumulativeH.toDp())` 적용 —
+ *    pointer event 영역 = page 영역만 (toolbar 영역 외 consume 0).
  *
- * - BasicTextField 키보드 입력 처리
- * - IME Composing Text 처리 (KISS 알고리즘 적용)
- * - 4개 렌더링 레이어 통합 (TextLayer, SelectionLayer, InkLayer, CursorLayer)
- * - 통합 제스처 레이어 (UnifiedGestureLayer)
- * - HandwritingViewModel 통합
- * - Context Menu 제스처 처리
- * - Z-Order 제어
- * - State 구독 및 자동 recomposition
+ * 4. **가시 page 산출** ([ViewportManager.getPageViewports]) — scroll state +
+ *    [TransformState] + viewport pixel size 인자 → 가시 [PageViewport] list 산출 →
+ *    [RenderingPipeline.renderViewport] 위임 (page-level culling + page-local clip).
  *
- * ## Phase 4 Pure Compose Architecture
+ * 5. **cumulative content size 산출** ([ViewportManager.computeCumulativeContentHeightPx] +
+ *    `computeCumulativeContentWidthPx`) — 모든 page width / height 누적 → padded size + sub-Box
+ *    size + outer pointer Layer modifier 의 인자 source.
  *
- * - AndroidView wrapper 0개
- * - 단일 State 시스템
- * - Compose 네이티브 포커스 시스템
+ * 6. **1-finger Touch drag + 2-finger pinch zoom + pan gesture 흡수** (`awaitEachGesture` body
+ *    안 `awaitPointerEvent(PointerEventPass.Main)`):
+ *    - 첫 down `firstDown.type == PointerType.Touch` 시 1-finger drag → X+Y 양 방향 panning 활성화.
+ *      [TransformState.pan(deltaScreenX, deltaScreenY, scale)] overload (screen pixel → content
+ *      pixel `/ scale` 변환 SSoT) 호출. 부호: `deltaScreenX = -dx`, `deltaScreenY = -dy`
+ *      (finger 아래로 → content 위로 보임 = viewport 가 아래로 = offset 양수 증가).
+ *    - 첫 down Stylus / Eraser 시 1-finger drag = consume 0 → [EditorInputLayer] 위임 (always-on).
+ *    - 2-finger pinch zoom + pan = PointerType 무관 transform 흡수. `zoomed.pan(panChange.x,
+ *      panChange.y, zoomed.scale)` overload cascading — `calculatePan` 의 screen pixel delta /
+ *      zoomed scale 정합 (사용자 손가락 추종).
+ *    - 매 step 직후 [ViewportManager.constrainTransform] invariant: scale clamp
+ *      (MIN_SCALE = 0.25 ~ MAX_SCALE = 4.0) + pan boundary clamp
+ *      (`[-visibleSize, max(-visibleSize, contentSize)]` — 좌상 1 viewport 시각 여유 정합).
  *
- * ## Layer Z-Order (DOCUNOTE-50 Stage 13, DOCUNOTE-21 Stage 10, DOCUNOTE-22 Stage 7)
+ * 7. **InputMode 별 시각 Layer 분기 + always-on placement.** sub-Box 안 시각 Layer:
  *
- * - Z=-1: BasicTextField (off-screen, IME only)
- * - Z=0: TextLayer (텍스트 렌더링, Composing Text inline 포함)
- * - Z=1: SelectionLayer (선택 영역 하이라이트)
- * - Z=2: InkLayer (손글씨 렌더링)
- * - Z=2.5: ShapeLayer (도형 실시간 프리뷰 + 선택 핸들) (DOCUNOTE-21 Stage 10)
- * - Z=2.7: ImageLayer (선택된 이미지 편집 핸들) (DOCUNOTE-22 Stage 7)
- * - Z=3: CursorLayer (커서)
- * - Z=5: UnifiedGestureLayer (모든 입력 제스처 처리)
+ *    | zIndex | Layer | 책임 | 진입 조건 |
+ *    |:------:|-------|------|----------|
+ *    | Z=0~2 | [Canvas] (RenderingPipeline.renderViewport) | text + handwriting + shape + image 본문 | 항상 |
+ *    | Z=2 | [InkPreviewLayer] | live stroke preview (PenType 분기) | always-on (handwritingViewModel + cursor non-null) |
+ *    | Z=2.5 | [ShapeLayer] | liveShapeState preview + selected handles | always-on (shapeViewModel + shapeRenderer non-null) |
+ *    | Z=2.7 | [ImageLayer] | selected image handles | always-on (imageViewModel + imageRenderer non-null) |
+ *    | Z=3 | [CursorLayer] | text caret | InputMode = TextInput + cursor + layoutEngine non-null |
  *
- * @param textInputViewModel 텍스트 입력 ViewModel
- * @param document Document StateFlow (렌더링용)
- * @param viewState EditorViewState StateFlow (렌더링 상태 관리)
- * @param editorDependencies 에디터 의존성 (layoutEngine, positionCalculator, 등)
- * @param renderingViewModel 렌더링 ViewModel (렌더링 파이프라인 제공)
- * @param handwritingViewModel 손글씨 ViewModel (스트로크 저장 관리)
- * @param paragraphViewModel 단락 관리 ViewModel (SelectionState 제공)
- * @param cursorViewModel 커서 ViewModel (커서 위치 관리)
- * @param shapeViewModel 도형 ViewModel (도형 모드 상태 머신, 실시간 프리뷰, CRUD) (DOCUNOTE-21 Stage 10)
- * @param imageViewModel 이미지 ViewModel (이미지 삽입, 선택, 변환) (DOCUNOTE-22 Stage 7)
- * @param inputMode 현재 입력 모드 (EditorScreen에서 전달, Required)
- * @param onCut Cut 액션 콜백
- * @param onCopy Copy 액션 콜백
- * @param onPaste Paste 액션 콜백
- * @param onDelete Delete 액션 콜백
- * @param modifier Compose Modifier
+ *    [ShapeLayer] / [ImageLayer] / [InkPreviewLayer] 는 InputMode 결합 분기 외 always-on
+ *    placement — sub-Box (graphicsLayer 적용 inner Box 의 자식) 안 sibling → zoom + pan 시 page
+ *    따라감. 두 핸들 Layer 의 [transformState] 인자에 [TransformState.IDENTITY] 명시 →
+ *    `withViewportTransform` isIdentity 분기로 자체 transform short-circuit (이중 적용 차단).
  *
- * @see com.starpiece.docunote.ui.editor.EditorScreen InputMode State 소유자
- * @see com.starpiece.docunote.ui.editor.layers.InkLayer 손글씨 레이어
- * @see com.starpiece.docunote.presentation.compose.screens.layers.UnifiedGestureLayer 통합 제스처 레이어
+ *
+ * # DPI 정합
+ *
+ * [RenderMediaContext.dpi] 는 [LocalDensity.current] 의 `density * 160f` 로 산출 — Compose 의
+ * dp ↔ px 변환 단위와 정합. [ViewportManager.computeCumulativeContentHeightPx] /
+ * `computeCumulativeContentWidthPx` 호출 시 동일 dpi 명시 전달 — dpi SSoT 단일화.
+ *
+ * # zoom/pan invariant
+ *
+ * [TransformState.IDENTITY] (zoom = 1.0 / offset = 0) 가 초기값. scale invariant
+ * ([TransformState.MIN_SCALE] = 0.25 ~ [TransformState.MAX_SCALE] = 4.0) 는 [TransformState.init]
+ * 강제 + [ViewportManager.constrainTransform] 추가 안전망. pan boundary clamp =
+ * `[-visibleSize, max(-visibleSize, contentSize)]` (visibleSize = viewportSize / clampedScale).
+ *
+ * # Acceptance Criteria — gesture 처리 표
+ *
+ * | gesture | PointerType | 처리 |
+ * |---------|-------------|------|
+ * | 1-finger drag | Touch | [TransformState] X+Y panning (consume yes) |
+ * | 1-finger drag | Stylus / Eraser | consume 0 → [EditorInputLayer] 위임 |
+ * | 2-finger pinch | 무관 | zoom + pan 흡수 (consume yes) |
+ * | 2-finger drag | 무관 | pan 흡수 (consume yes) |
+ * | 1-finger tap | Touch | consume 0 → [EditorInputLayer] (TextInput → MoveCursor) |
+ * | 1-finger tap | Stylus / Eraser | consume 0 → [EditorInputLayer] (HandwritingInput stroke) |
+ *
+ * # 좌표 정합 매트릭스
+ *
+ * | 영역 | 좌표 의미 |
+ * |------|----------|
+ * | outer Box | viewport pixel size (screen space) |
+ * | outer pointerInput Layer | screen space (zoomed) — inverse 는 [ViewportManager.contentPixelToPageLocalEMU] 안 transformState 인자 cascading 으로 처리 |
+ * | inner Box graphicsLayer translation | `((-offsetX - visibleW) * scale, (-offsetY - visibleH) * scale)` — content origin (= padded 안 (visibleW, visibleH)) 이 viewport (0, 0) 정합 (offsetX/Y = 0 시점) |
+ * | 안 Canvas drawIntoCanvas | nativeCanvas.translate(visibleW, visibleH) 적용 후 drawing origin = content origin → [RenderingPipeline.renderViewport] 의 content-pixel 좌표 자연 정합 |
+ * | content-anchored sub-Box | `offset(visibleW, visibleH).size(cumulativeW, cumulativeH)` — sub-Box origin = content origin, 자식 시각 Layer 의 fillMaxSize Layer (0, 0) = content origin |
+ *
+ * # ShapeLayer / ImageLayer 의 transformState = IDENTITY (graphicsLayer 중복 적용 방지)
+ *
+ * [ShapeLayer] / [ImageLayer] 본문은
+ * [com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper.withViewportTransform]
+ * 으로 자체 Canvas Transform 을 적용한다. inner Box (graphicsLayer 적용) 안 sibling placement
+ * 이므로, 두 Layer 의 [TransformState] 인자에 [TransformState.IDENTITY] 명시 전달 →
+ * `withViewportTransform` 의 `isIdentity()` 분기로 자체 transform short-circuit (no-op) →
+ * graphicsLayer 의 transform 만 적용 (이중 적용 차단).
+ *
+ * @param document 렌더링 대상 [Document] ([com.starpiece.docunote.application.viewmodel.EditorViewModel.document]
+ *   StateFlow 로부터 collect 된 값).
+ * @param inputMode 현재 [InputMode] (EditorScreen 의 hoist state). sub-Box 안 시각 Layer 분기
+ *   (TextInput → [CursorLayer]) + outer pointerInput Layer 의 [EditorInputLayer] 안 routing
+ *   결정에 사용.
+ * @param renderingPipeline 매체 무관 단일 진입점 ([com.starpiece.docunote.di.EditorDependencies.renderingPipeline]).
+ * @param viewportManager 가시 영역 산출 + transform clamp + cumulative content size 산출 책임
+ *   ([com.starpiece.docunote.di.EditorDependencies.viewportManager]). stateless overload
+ *   ([ViewportManager.getPageViewports] / [ViewportManager.constrainTransform] /
+ *   [ViewportManager.computeCumulativeContentHeightPx] / `computeCumulativeContentWidthPx` /
+ *   [ViewportManager.contentPixelToPageLocalEMU]) 사용 — Compose unidirectional data flow 정합.
+ * @param layoutEngine [LayoutEngine] 인스턴스. TextInput branch 의 [CursorLayer] 가
+ *   [LayoutEngine.resolveCaretPosition] 호출에 사용. nullable — null 시 [CursorLayer] 진입 0
+ *   (defensive guard).
+ * @param handwritingViewModel 손글씨 입력 + live preview SSoT
+ *   ([HandwritingViewModel.liveStrokePoints] StateFlow). nullable — null 시 [InkPreviewLayer]
+ *   진입 0 + [EditorInputLayer] 의 stylus dispatch path 진입 0.
+ * @param cursor 현재 [com.starpiece.docunote.domain.editor.Cursor]. [InkPreviewLayer] +
+ *   [EditorInputLayer] 의 stroke commit targetPageId 결정 source. nullable — null 시 두 Layer
+ *   진입 0.
+ * @param editorViewModel [com.starpiece.docunote.application.viewmodel.EditorViewModel].
+ *   [EditorInputLayer] 의 dispatch 인자. nullable — null 시 [EditorInputLayer] 진입 0.
+ * @param onTapDispatched tap 후 IME 활성화 callback (호출자가 invisible BasicTextField 의
+ *   focusRequester / SoftwareKeyboardController.show / TextFieldValue reset 수행).
+ *   default `{}` — 호출자 생략 시 IME 활성화 0.
+ * @param fingerAsPenEnabled DrawTab Switch toggle state. [EditorInputLayer] 안 PointerType.Touch
+ *   처리 분기에 cascading. default `false`.
+ * @param penConfig 현재 [PenConfig] (PenType + 색상 + baseWidth). [EditorInputLayer] 의
+ *   stroke dispatch + [InkPreviewLayer] 의 시각화에 cascading. default [PenConfig.default].
+ * @param shapeViewModel [ShapeViewModel] 인스턴스. [ShapeLayer] (Z=2.5) placement 인자.
+ *   nullable + default null — null 시 [ShapeLayer] 진입 0.
+ * @param imageViewModel [ImageViewModel] 인스턴스. [ImageLayer] (Z=2.7) placement 인자.
+ *   nullable + default null — null 시 [ImageLayer] 진입 0.
+ * @param shapeRenderer [ShapeRenderer] 인스턴스 (renderLiveShape / renderHandles). nullable —
+ *   null 시 [ShapeLayer] 진입 0.
+ * @param imageRenderer [ImageRenderer] 인스턴스 (renderHandles). nullable — null 시 [ImageLayer]
+ *   진입 0.
+ * @param modifier Compose [Modifier] (호출자가 [androidx.compose.foundation.layout.RowScope.weight]
+ *   / [androidx.compose.foundation.layout.fillMaxHeight] 등으로 layout 결정).
+ *
+ * @see RenderingPipeline.renderViewport
+ * @see ViewportManager.getPageViewports
+ * @see ViewportManager.computeCumulativeContentHeightPx
+ * @see ViewportManager.constrainTransform
+ * @see PageViewport
+ * @see TransformState
+ * @see InputMode
+ * @see HandwritingViewModel
+ * @see EditorInputLayer
+ * @see InkPreviewLayer
+ * @see ShapeLayer
+ * @see ImageLayer
+ * @see ShapeViewModel
+ * @see ImageViewModel
  */
 @Composable
 fun EditorCanvas(
-    textInputViewModel: TextInputViewModel,
-    document: StateFlow<Document>,
-    viewState: StateFlow<EditorViewState>,
-    editorDependencies: EditorDependencies,
-    renderingViewModel: RenderingViewModel,
-    handwritingViewModel: com.starpiece.docunote.application.viewmodel.HandwritingViewModel,
-    paragraphViewModel: ParagraphViewModel,
-    cursorViewModel: CursorViewModel,
-    shapeViewModel: ShapeViewModel,
-    imageViewModel: ImageViewModel,
-    inputMode: com.starpiece.docunote.presentation.input.InputMode,
-    onCut: () -> Unit,
-    onCopy: () -> Unit,
-    onPaste: () -> Unit,
-    onDelete: () -> Unit,
-    onShapeCommitted: () -> Unit = {},
+    document: Document,
+    inputMode: InputMode,
+    renderingPipeline: RenderingPipeline,
+    viewportManager: ViewportManager,
+    handwritingViewModel: HandwritingViewModel? = null,
+    cursor: Cursor? = null,
+    editorViewModel: EditorViewModel? = null,
+    layoutEngine: LayoutEngine? = null,
+    onTapDispatched: () -> Unit = {},
+    fingerAsPenEnabled: Boolean = false,
+    penConfig: PenConfig = PenConfig.default(),
+    shapeViewModel: ShapeViewModel? = null,
+    imageViewModel: ImageViewModel? = null,
+    shapeRenderer: ShapeRenderer? = null,
+    imageRenderer: ImageRenderer? = null,
     modifier: Modifier = Modifier
 ) {
-    // Task 5.1: State 수집 (StateFlow → Compose State)
-    val doc by document.collectAsState()
-    val editorViewState by viewState.collectAsState()
-
-    // Stage 10: TextInputViewState 수집 (ComposingTextLayer용)
-    val textInputViewState by textInputViewModel.inputState.collectAsState()
-
-    // Stage 19: SelectionState 수집 (SelectionLayer용)
-    val selectionState by paragraphViewModel.selectionStateFlow.collectAsState()
-
-    // DOCUNOTE-21 Stage 10: ShapeViewModel State 수집 (ShapeLayer용)
-    val liveShapeState by shapeViewModel.liveShapeState.collectAsState()
-    val selectedShapeElement by shapeViewModel.selectedShapeElement.collectAsState()
-
-    // DOCUNOTE-22 Stage 7: ImageViewModel State 수집 (ImageLayer용)
-    val selectedImageElement by imageViewModel.selectedImageElement.collectAsState()
-
-    // Stage 51: PaintPool 생성 (ComposingTextLayer와 Document TextLayer의 SSoT)
-    // DOCUNOTE-142 Stage 3: FontResolver 를 Koin 에서 주입 (앱 내장 폰트 + fallback chain)
-    val context = LocalContext.current
-    // DOCUNOTE-146 Stage 7: DpiConstants.densityToDpi SSoT 위임
-    val dpi = remember { DpiConstants.densityToDpi(context.resources.displayMetrics.density) }
-    val fontResolver = org.koin.compose.koinInject<com.starpiece.docunote.presentation.layout.FontResolver>()
-    val paintPool = remember(dpi, fontResolver) {
-        com.starpiece.docunote.presentation.layout.PaintPool(dpi, fontResolver)
-    }
-
-    // DOCUNOTE-114 Stage 4: ElementDragHandler 통합
-    // 도형과 이미지의 드래그 처리를 ElementDragHandler로 공통화합니다.
-    // 각 핸들러는 콜백을 통해 요소별 차이점(ViewModel 호출, 회전 중심 계산, 캐시 무효화)을 처리합니다.
-    val shapeDragHandler = remember(dpi) {
-        ElementDragHandler(
-            dpi = dpi,
-            getSelectedElement = { shapeViewModel.selectedShapeElement.value },
-            onMove = { deltaX, deltaY -> shapeViewModel.moveSelectedShape(deltaX, deltaY) },
-            onResize = { handle, deltaX, deltaY -> shapeViewModel.resizeSelectedShape(handle, deltaX, deltaY) },
-            onRotate = { angleDelta -> shapeViewModel.rotateSelectedShape(angleDelta) },
-            onDeselect = { shapeViewModel.deselectShape() },
-            onInvalidateAndRender = {
-                shapeViewModel.selectedShapeElement.value?.let {
-                    editorDependencies.shapeRenderer.invalidateCache(it.id)
-                }
-                renderingViewModel.triggerRender()
-            },
-            getRotationCenter = { element ->
-                val shapeBounds = (element as ShapeElement).geometry.calculateBounds()
-                Pair(
-                    shapeBounds.centerX.toDouble() + element.transform.offsetX,
-                    shapeBounds.centerY.toDouble() + element.transform.offsetY
-                )
-            }
+    // DPI SSoT — Editor 매체는 Compose LocalDensity 기반 (UDQ-3 = B + UDQ_ITER3-1 = A 정합).
+    //   ViewportManager.computeCumulativeContentHeightPx 호출 시 동일 dpi 명시 전달 — dpi SSoT 단일화.
+    val density = LocalDensity.current
+    val dpi = remember(density) { density.density * 160f }
+    val mediaContext = remember(dpi) {
+        RenderMediaContext(
+            target = RenderTarget.Screen,
+            dpi = dpi
         )
     }
 
-    val imageDragHandler = remember(dpi) {
-        ElementDragHandler(
-            dpi = dpi,
-            getSelectedElement = { imageViewModel.selectedImageElement.value },
-            onMove = { deltaX, deltaY -> imageViewModel.moveSelectedImage(deltaX, deltaY) },
-            onResize = { handle, deltaX, deltaY -> imageViewModel.resizeSelectedImage(handle, deltaX, deltaY) },
-            onRotate = { angleDelta -> imageViewModel.rotateSelectedImage(angleDelta) },
-            onDeselect = { imageViewModel.deselectImage() },
-            onInvalidateAndRender = {
-                imageViewModel.selectedImageElement.value?.let {
-                    editorDependencies.imageRenderer.invalidateCache(it.id)
-                }
-                renderingViewModel.triggerRender()
-            },
-            getRotationCenter = { element ->
-                val imgBounds = element.bounds
-                Pair(
-                    (imgBounds.left + imgBounds.right).toDouble() / 2 + element.transform.offsetX,
-                    (imgBounds.top + imgBounds.bottom).toDouble() / 2 + element.transform.offsetY
-                )
-            }
+    // TransformState — zoom/pan 흡수 SSoT. [TransformState.IDENTITY] 초기. awaitEachGesture
+    //   body 의 1-finger Touch panning + 2-finger pinch zoom + pan 의 매 step 직후
+    //   viewportManager.constrainTransform 로 invariant (scale clamp [MIN_SCALE, MAX_SCALE] +
+    //   pan boundary clamp `[-visibleSize, max(-visibleSize, contentSize)]`) 보장.
+    var transformState by remember { mutableStateOf(TransformState.IDENTITY) }
+
+    // viewport pixel size — onSizeChanged 로 갱신 (Compose layout 결정 후, outer Box 의 외곽 size).
+    var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+
+    // cumulative content size — Document 의 모든 page width / height 누적 ([ViewportManager]
+    //   helper SSoT 위임). 본 산출은 padded inner Box size + content-anchored sub-Box size +
+    //   outer pointerInput Layer modifier 의 인자 source. [ViewportManager.getPageViewports]
+    //   본문 안 동일 누적과 SSoT 정합 (DRY).
+    val cumulativeContentHeightPx = remember(document, dpi) {
+        viewportManager.computeCumulativeContentHeightPx(document, dpi)
+    }
+    val cumulativeContentWidthPx = remember(document, dpi) {
+        viewportManager.computeCumulativeContentWidthPx(document, dpi)
+    }
+
+    // 가시 [PageViewport] list — `transformState.offsetY` 를 scrollOffsetY 인자로 결선
+    //   (page scroll = TransformState 단독 SSoT). document / transformState / viewportSize
+    //   변경 시 재산출.
+    val viewportPages = remember(document, transformState, viewportSize) {
+        viewportManager.getPageViewports(
+            document = document,
+            scrollOffsetY = transformState.offsetY,
+            transformState = transformState,
+            viewportSize = viewportSize
         )
     }
 
-    // DOCUNOTE-112 DRY: ViewportState 캐싱 (여러 콜백에서 동일한 임시 객체 반복 생성 방지)
-    // DOCUNOTE-146 Stage 2: PositionCalculator.getDPI() 인터페이스 활용 (cast + magic 동시 제거)
-    // default impl 이 fallback 보장 — 별도 `?: 160f` 불필요.
-    // DOCUNOTE-146 Stage 5 (D6): ViewportState.dummy(dpi) companion 헬퍼로 magic 9144000f / 13716000f 제거
-    //   → hitTest placeholder 의도 명시 + SSoT 단일 변경점 정책 준수.
-    val viewportDpi = remember(editorDependencies.positionCalculator) {
-        editorDependencies.positionCalculator.getDPI()
-    }
-    val cachedViewportState = remember(viewportDpi) {
-        ViewportState.dummy(viewportDpi)
-    }
-
-    // Stage 28: Density 계산 (픽셀 → DP 변환용)
-    val density = LocalDensity.current.density
-
-    // Task 4.1: BasicTextField value state
-    var textFieldValue by remember { mutableStateOf(TextFieldValue("")) }
-
-    // Stage 13 Hotfix 3: IME 버퍼 관리용 state
-    var lastCommittedLength by remember { mutableIntStateOf(0) }
-
-    // Stage 16: FocusRequester for BasicTextField (off-screen, IME only)
-    val focusRequester = remember { FocusRequester() }
-
-    // Stage 25: SoftwareKeyboardController for explicit IME show
-    val keyboardController = LocalSoftwareKeyboardController.current
-
-    // Task 5.1: EditorState (domain) 생성 (TextLayer 호환성)
-    // TextLayer는 EditorState(domain)를 기대하지만 현재 EditorViewState(presentation)만 있음
-    // 임시 변환: CursorPosition 생성 (editorViewState.cursorPosition이 null일 수 있음)
-    // Stage 16: renderVersion으로 remember 키 변경 (DOCUNOTE-90)
-    // - renderVersion은 모든 문서 변경을 추적 (Backspace, Delete 모두 증가)
-    // - cursorPosition만으로는 Delete 시 화면 미갱신 문제 발생
-    val editorState = remember(editorViewState.renderVersion) {
-        val cursorPos = editorViewState.cursorPosition
-        if (cursorPos != null && cursorPos.paragraph != null) {
-            EditorState(
-                cursorPosition = CursorPosition(
-                    section = cursorPos.section,
-                    paragraph = cursorPos.paragraph,
-                    offset = cursorPos.offset
-                ),
-                selection = null,  // TODO: EditorViewState.selectionState → EditorState.selection 변환
-                currentFormat = editorViewState.currentFormat
-            )
-        } else {
-            // 기본값: 첫 Section, 첫 Paragraph, offset 0
-            val firstSection = doc.sections.firstOrNull()
-            val firstParagraph = firstSection?.paragraphs?.firstOrNull()
-            if (firstSection != null && firstParagraph != null) {
-                EditorState(
-                    cursorPosition = CursorPosition(
-                        section = firstSection,
-                        paragraph = firstParagraph,
-                        offset = 0
-                    ),
-                    selection = null,
-                    currentFormat = editorViewState.currentFormat
-                )
-            } else {
-                null
+    // outer Box (viewport) — viewport pixel size SSoT (.onSizeChanged + .pointerInput).
+    //   pointerInput body 안 awaitEachGesture 가 1-finger Touch panning + 2-finger pinch
+    //   zoom + pan 흡수 (PointerType.Touch 만 1-finger panning, Stylus / Eraser 1-finger drag
+    //   은 consume 0 → outer pointerInput Layer [EditorInputLayer] 위임).
+    Box(
+        modifier = modifier
+            .onSizeChanged { newSize ->
+                viewportSize = newSize
             }
-        }
-    }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    // 1) 첫 down — consume 0 (자식 Layer 자연 dispatch).
+                    val firstDown = awaitFirstDown(requireUnconsumed = false)
 
-    // Task 5.1: Recomposition 추적 (디버깅용)
-    SideEffect {
-        if (BuildConfig.DEBUG) {
-            Log.d("EditorCanvas", "[Task 5.1] EditorCanvas recomposed")
-            Log.d("EditorCanvas", "  - document sections: ${doc.sections.size}")
-            Log.d("EditorCanvas", "  - editorViewState.renderVersion: ${editorViewState.renderVersion}")
-            Log.d("EditorCanvas", "  - editorViewState.cursorPosition: ${editorViewState.cursorPosition}")
-            Log.d("EditorCanvas", "  - editorState: $editorState")
-        }
-    }
+                    // PointerType.Touch 만 1-finger panning candidate.
+                    val isPanningCandidate = firstDown.type == PointerType.Touch
 
-    // Stage 13 Hotfix 3, Stage 59, Stage 63, Stage 64: 커서 이동 시 TextField 버퍼 리셋
-    // Stage 59: 조합 중이 아닐 때만 리셋 (Stage 56 실패 원인 해결)
-    // Stage 56 실패 원인: 조합 중에도 setComposingText("")가 호출되어 anchor 클리어
-    // Stage 63: composition == null 체크 추가 (IME 조합 중에는 리셋 방지)
-    // Stage 64: Delete 키 감지를 위해 renderVersion 의존성 추가
-    //   - Delete 키 → renderVersion 증가 (Stage 13에서)
-    //   - LaunchedEffect 트리거 → 화면 갱신 ✅
-    LaunchedEffect(editorViewState.cursorPosition, editorViewState.renderVersion) {
-        if (BuildConfig.DEBUG) {
-            Log.d("EditorCanvas", "[Stage 64 Debug] LaunchedEffect triggered - cursorPosition: ${editorViewState.cursorPosition}, renderVersion: ${editorViewState.renderVersion}, " +
-                "text.isEmpty=${textFieldValue.text.isEmpty()}, " +
-                "composition=${textFieldValue.composition}, " +
-                "composingText='${textInputViewState.composingText}'")
-        }
+                    // 2) 후속 event 추적 — pressedCount 별 분기.
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                        val pressedCount = event.changes.count { it.pressed }
+                        if (pressedCount == 0) break
 
-        if (textFieldValue.text.isNotEmpty() &&
-            textFieldValue.composition == null &&
-            textInputViewState.composingText.isEmpty()) {
-            if (BuildConfig.DEBUG) {
-                Log.d("EditorCanvas", "[Stage 63] Cursor moved (not composing), resetting TextField buffer")
-            }
-            textFieldValue = TextFieldValue("")
-            lastCommittedLength = 0
-            textInputViewModel.setComposingText("")
-        }
-    }
+                        when {
+                            pressedCount >= 2 -> {
+                                // multi-touch — pinch zoom + pan 흡수 (consume yes).
+                                //   centroid pivot 의도는 [TransformState.zoom] newOffset 산식이
+                                //   단독 적용 (pivot=(0,0) 가정 위 도출 — graphicsLayer.transformOrigin
+                                //   = (0, 0) 명시 정합 단일 SSoT).
+                                val zoomChange = event.calculateZoom()
+                                val panChange = event.calculatePan()
+                                val centroid = event.calculateCentroid(useCurrent = true)
 
-    // Stage 26: Context Menu State (SSoT - Single Source of Truth)
-    var showContextMenu by remember { mutableStateOf(false) }
-    var contextMenuPosition by remember { mutableStateOf(Offset.Zero) }
-    var contextMenuActions by remember { mutableStateOf<List<ContextMenuItem>>(emptyList()) }
-
-    // Stage 26: Context Menu 콜백 정의
-    val onShowContextMenu: (Offset, List<ContextMenuItem>) -> Unit = { position, items ->
-        contextMenuPosition = position
-        contextMenuActions = items
-        showContextMenu = true
-        if (BuildConfig.DEBUG) {
-            Log.d("EditorCanvas", "[Stage 26] Context menu shown at offset: $position with ${items.size} items")
-        }
-    }
-
-    val onDismissContextMenu: () -> Unit = {
-        showContextMenu = false
-        if (BuildConfig.DEBUG) {
-            Log.d("EditorCanvas", "[Stage 26] Context menu dismissed")
-        }
-    }
-
-    // DOCUNOTE-48 Stage 6: Context Menu 표시 공통 함수 (DRY 원칙 적용)
-    val showContextMenuForSelection: () -> Unit = {
-        val currentSelection = paragraphViewModel.selectionStateFlow.value
-
-        val menuPosition: Offset? = when (currentSelection) {
-            // DOCUNOTE-149 Stage 3 (D5): Rectangle2D 의 centerX 는 프로퍼티 (RectF 는 method)
-            is SelectionState.Range -> Offset(
-                currentSelection.bounds.centerX,
-                currentSelection.bounds.top
-            )
-            is SelectionState.MultiRange -> Offset(
-                currentSelection.totalBounds.centerX,
-                currentSelection.totalBounds.top
-            )
-            else -> null
-        }
-
-        if (menuPosition != null) {
-            val contextMenuItems = mutableListOf<ContextMenuItem>()
-            if (paragraphViewModel.canCopy()) {
-                contextMenuItems.add(ContextMenuItem(
-                    id = "cut",
-                    title = "잘라내기",
-                    isEnabled = true,
-                    action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Cut
-                ))
-                contextMenuItems.add(ContextMenuItem(
-                    id = "copy",
-                    title = "복사",
-                    isEnabled = true,
-                    action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Copy
-                ))
-            }
-            contextMenuItems.add(ContextMenuItem(
-                id = "paste",
-                title = "붙여넣기",
-                isEnabled = true,
-                action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Paste
-            ))
-            if (paragraphViewModel.canDelete()) {
-                contextMenuItems.add(ContextMenuItem(
-                    id = "delete",
-                    title = "삭제",
-                    isEnabled = true,
-                    action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Delete
-                ))
-            }
-
-            onShowContextMenu(menuPosition, contextMenuItems)
-        }
-    }
-
-    // DOCUNOTE-112 DRY: 도형 Context Menu 아이템 빌더 (Long Press 2곳에서 동일 코드 중복 제거)
-    val buildShapeContextMenuItems: () -> List<ContextMenuItem> = {
-        listOf(
-            ContextMenuItem(
-                id = "shape_delete",
-                title = "도형 삭제",
-                isEnabled = true,
-                action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Delete
-            )
-        )
-    }
-
-    // DOCUNOTE-22 Stage 7 DRY: 이미지 Context Menu 아이템 빌더
-    val buildImageContextMenuItems: () -> List<ContextMenuItem> = {
-        listOf(
-            ContextMenuItem(
-                id = "image_delete",
-                title = "이미지 삭제",
-                isEnabled = true,
-                action = com.starpiece.docunote.presentation.compose.contextmenu.model.ContextMenuAction.Delete
-            )
-        )
-    }
-
-    // Stage 16: Box는 레이어 컨테이너로만 사용 (제스처 처리는 TextGestureLayer로 이동)
-    Box(modifier = modifier.fillMaxSize()) {
-        // DOCUNOTE-101 Stage 9, Stage 11: ViewportManager와 TransformState 선언
-        // 모든 레이어에서 사용할 수 있도록 Box 블록 최상단에 선언
-        val viewportManager = remember {
-            renderingViewModel.renderingPipeline.getViewportManager()
-        }
-
-        // DOCUNOTE-101 Stage 9: TransformState 구독 추가
-        // StateFlow를 collectAsState()로 구독하여 TransformState 변경 시 EditorCanvas recomposition 트리거
-        // 이를 통해 TextLayer, CursorLayer, SelectionLayer 등 하위 레이어도 자동으로 업데이트됨
-        val transformState by viewportManager.transformState.collectAsState()
-
-        // DOCUNOTE-101 Stage 9: TransformState 변경 디버그 로그
-        SideEffect {
-            if (BuildConfig.DEBUG) {
-                Log.d("EditorCanvas", "[Stage 9] TransformState updated: scale=${transformState.scale}, " +
-                    "offset=(${transformState.offsetX}, ${transformState.offsetY})")
-            }
-        }
-
-        // Stage 28, Stage 35: Context Menu Rendering (Material 3 DropdownMenu)
-        // Stage 35: onClick에서 EditorViewModel handle* 메서드 호출 추가
-        if (showContextMenu) {
-            DropdownMenu(
-                expanded = showContextMenu,
-                onDismissRequest = onDismissContextMenu,
-                offset = DpOffset(
-                    x = (contextMenuPosition.x / density).dp,
-                    y = (contextMenuPosition.y / density).dp
-                )
-            ) {
-                contextMenuActions.forEach { item ->
-                    DropdownMenuItem(
-                        text = { Text(item.title) },
-                        onClick = {
-                            // Stage 35: title 기반 액션 처리 (ContextMenuItem에 onClick 콜백 없음)
-                            // TextGestureLayer의 buildContextMenuItems에서 한글 title 사용
-                            // DOCUNOTE-74 Stage 8-2: editorViewModel 제거, 콜백 함수 사용
-                            when (item.title) {
-                                "잘라내기" -> onCut()
-                                "복사" -> onCopy()
-                                "붙여넣기" -> onPaste()
-                                "삭제" -> onDelete()
-                                "도형 삭제" -> {
-                                    shapeViewModel.deleteSelectedShape()
-                                    renderingViewModel.triggerRender()
-                                }
-                                "이미지 삭제" -> {
-                                    imageViewModel.deleteSelectedImage()
-                                    renderingViewModel.triggerRender()
+                                if (zoomChange != 1f || panChange != Offset.Zero) {
+                                    // [TransformState.zoom] (centroid pivot — newOffset 산식 적용) →
+                                    //   [TransformState.pan(deltaScreenX, deltaScreenY, scale)]
+                                    //   overload (screen pixel → content pixel `/ scale` 변환 SSoT)
+                                    //   cascading. 호출자 부호 반전 (`-panChange.x` / `-panChange.y`)
+                                    //   = centroid 이동 → viewport 이동 의도 정합 (1-finger path 와
+                                    //   동일 의미론). `scale = zoomed.scale` — zoom 갱신 후 scale
+                                    //   기준 content pixel 변환.
+                                    val zoomed = transformState.zoom(
+                                        factor = zoomChange,
+                                        pivotX = centroid.x,
+                                        pivotY = centroid.y
+                                    )
+                                    val panned = zoomed.pan(
+                                        deltaScreenX = -panChange.x,
+                                        deltaScreenY = -panChange.y,
+                                        scale = zoomed.scale
+                                    )
+                                    transformState = viewportManager.constrainTransform(
+                                        document = document,
+                                        transformState = panned,
+                                        viewportSize = viewportSize
+                                    )
+                                    event.changes.forEach { it.consume() }
                                 }
                             }
-                            onDismissContextMenu()
-                        },
-                        enabled = item.isEnabled
-                    )
+                            pressedCount == 1 && isPanningCandidate -> {
+                                // 1-finger Touch drag → X+Y 양 방향 panning (consume yes).
+                                //   [TransformState.pan(deltaScreenX, deltaScreenY, scale)]
+                                //   overload 호출 — panning amount = screen pixel delta / scale
+                                //   (사용자 손가락 추종, zoom level 무관). 호출자 부호 반전
+                                //   (`-dx` / `-dy`) = finger 이동 방향과 viewport 이동 방향 반대
+                                //   (finger 아래로 → content 위로 보임 = viewport 가 아래로 = offset
+                                //   양수 증가). 직후 [ViewportManager.constrainTransform] 으로
+                                //   pan boundary clamp 적용.
+                                val change = event.changes.first()
+                                val delta = change.positionChange()
+                                val dx = delta.x
+                                val dy = delta.y
+                                if (dx != 0f || dy != 0f) {
+                                    val panned = transformState.pan(
+                                        deltaScreenX = -dx,
+                                        deltaScreenY = -dy,
+                                        scale = transformState.scale
+                                    )
+                                    transformState = viewportManager.constrainTransform(
+                                        document = document,
+                                        transformState = panned,
+                                        viewportSize = viewportSize
+                                    )
+                                    change.consume()
+                                }
+                            }
+                            // 그 외 (pressedCount == 1 && !isPanningCandidate — Stylus / Eraser
+                            //   1-finger drag) — consume 0 → outer pointerInput Layer
+                            //   [EditorInputLayer] 위임 (always-on). tap (down + up, drag 0) 도
+                            //   consume 0 이므로 [EditorInputLayer] 자연 dispatch.
+                        }
+                    }
                 }
             }
-        }
-
-        // Task 5.1: Z-Order 0 - TextLayer (텍스트 렌더링)
-        // DOCUNOTE-88 Stage 58: TextInputViewModel 전달 (Composing Text inline 렌더링)
-        // DOCUNOTE-74 Stage 8-2: editorViewModel → editorDependencies 변경
-        if (editorState != null) {
-            TextLayer(
-                editorState = editorState,
-                document = doc,
-                getParagraphBounds = { paragraph ->
-                    // DOCUNOTE-153 Stage 5: v2 시그니처 정합 — Paragraph 인스턴스 → ParagraphId 변환.
-                    // v1 호환 wrapper (LayoutEngine.getParagraphBounds(ParagraphId)) 활용.
-                    // null 반환 (paragraph 미발견) 시 빈 RectEMU 로 fallback (TextLayer 의 v1 매개변수 시그니처 정합).
-                    @Suppress("DEPRECATION")
-                    editorDependencies.layoutEngine.getParagraphBounds(paragraph.id)
-                        ?: com.starpiece.docunote.domain.layout.model.RectEMU.empty()
-                },
-                renderingViewModel = renderingViewModel,
-                textInputViewModel = textInputViewModel,  // Stage 58: Composing Text 지원
-                cursorPosition = editorViewState.cursorPosition,  // Stage 58: DocumentPosition 전달
-                modifier = Modifier.zIndex(0f)
-            )
-        }
-
-        // Task 5.1: Z-Order 1 - SelectionLayer (선택 영역)
-        // DOCUNOTE-90 Stage 18-19: ui.selection.SelectionState 사용, selectionStateFlow 연결 완료
-        // DOCUNOTE-101 Stage 11: transformState 전달
-        SelectionLayer(
-            selectionState = selectionState,
-            transformState = transformState,
-            modifier = Modifier.zIndex(1f)
+    ) {
+        // ============================================================================
+        // inner Box (graphicsLayer 묶음, viewport-padding cover) 영역.
+        //
+        // ## 산출 — visibleSize / paddedSize
+        //
+        // visibleWidthPx = viewportSize.width / clampedScale (content pixel, scale 반영).
+        // visibleHeightPx = viewportSize.height / clampedScale.
+        // [TransformState.MIN_SCALE] (0.25) clamp 보장 (안전망 0).
+        //
+        // paddedInnerWidthPx = cumulativeContentWidthPx + 2 * visibleWidthPx.
+        // paddedInnerHeightPx = cumulativeContentHeightPx + 2 * visibleHeightPx.
+        //   좌상/우하 각 1 viewport-worth 시각 cover 영역 — viewport top/left 가 content origin
+        //   위/좌측으로 1 viewport 까지 panning 가능 영역에서 inner Box 가 underdraw 차단.
+        //
+        // ## 좌표 정합 매트릭스 (offsetX/Y = 0 시점, scale = 1)
+        //
+        //   inner Box (0, 0) 시각 위치 = viewport (-visibleWidth, -visibleHeight) (out of viewport)
+        //   inner Box (visibleW, visibleH) 시각 위치 = viewport (0, 0) (= content origin 정합)
+        //   inner Box (paddedW, paddedH) 시각 위치 = viewport (cumW + visibleW, cumH + visibleH)
+        //                                            (out of viewport, 우하측 padding)
+        //
+        // ## 좌표 정합 매트릭스 (panning offsetY = -visibleH, "위로 panning" scenario)
+        //
+        //   graphicsLayer translation = ((-(0) - visibleW) * 1, (-(-visibleH) - visibleH) * 1) =
+        //                               (-visibleW, 0)
+        //   inner Box (visibleW, visibleH) 시각 위치 = viewport (0, visibleH) (visible 영역 1/2)
+        //   첫 page top-left (pageTopContentPx = 0) = viewport (0, visibleH) (top half = padding
+        //                                              영역 자연 cover, 빈 영역 노출 0)
+        // ============================================================================
+        val clampedScale = transformState.scale.coerceIn(
+            TransformState.MIN_SCALE,
+            TransformState.MAX_SCALE
         )
+        val visibleWidthPx = viewportSize.width.toFloat() / clampedScale
+        val visibleHeightPx = viewportSize.height.toFloat() / clampedScale
 
-        // DOCUNOTE-88 Stage 59: ComposingTextLayer 제거
-        // Composing Text는 이제 TextLayer에서 inline으로 렌더링됨 (Stage 57-58 완료)
+        val paddedInnerWidthPx = cumulativeContentWidthPx + 2f * visibleWidthPx
+        val paddedInnerHeightPx = cumulativeContentHeightPx + 2f * visibleHeightPx
 
-        // DOCUNOTE-98 Stage 4: 커스텀 Path 기반 실시간 렌더링 상태
-        var eraserPosition by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
-
-        // 실시간 스트로크 렌더링 상태 (InkLayer에 전달, recomposition 트리거)
-        // neverEqualPolicy(): 동일 Path 인스턴스를 재사용해도 할당 시마다 변경으로 인식 → recomposition 보장
-        var liveStrokeState by remember { mutableStateOf<LiveStrokeState?>(null, neverEqualPolicy()) }
-
-        // 실시간 도메인 스트로크 (포인트 축적 + Path 생성용, Compose 상태 아님)
-        var liveDomainStroke: com.starpiece.docunote.domain.handwriting.model.Stroke? = null
-
-        // Path 재사용 객체 (GC 압력 최소화, 매 프레임 reset() + 재빌드)
-        val reusablePath = remember { android.graphics.Path() }
-
-        // Paint 재사용 객체 (onHandwritingStart에서 설정, Move에서 재사용)
-        val reusablePaint = remember { android.graphics.Paint().apply { isAntiAlias = true } }
-
-        // PenConfig 구독
-        val penConfig by renderingViewModel.penConfig.collectAsState()
-
-        // StrokePathGenerator 인스턴스 (DPI 변경 시 재생성)
-        val strokePathGenerator = remember(dpi) { StrokePathGenerator(dpi) }
-
-        // DOCUNOTE-98 Stage 4: InkLayer에 실시간 liveStrokeState 연결
-        InkLayer(
-            liveStrokeState = liveStrokeState,
-            eraserPosition = eraserPosition,
-            currentPenConfig = penConfig,
-            transformState = transformState,
-            modifier = Modifier.fillMaxSize().zIndex(2f)
-        )
-
-        // DOCUNOTE-21 Stage 10: Z-Order 2.5 - ShapeLayer (도형 실시간 프리뷰 + 선택 핸들)
-        // InkLayer(Z=2) 위, CursorLayer(Z=3) 아래에 배치합니다.
-        // liveShapeState: 사용자가 터치/드래그로 도형을 그리고 있는 동안의 실시간 프리뷰
-        // selectedShapeElement: 선택된 도형의 편집 핸들(바운딩 박스, 리사이즈 핸들)
-        // shapeRenderer: EditorDependencies에서 주입받은 도형 렌더러
-        ShapeLayer(
-            liveShapeState = liveShapeState,
-            selectedShapeElement = selectedShapeElement,
-            shapeRenderer = editorDependencies.shapeRenderer,
-            transformState = transformState,
-            modifier = Modifier.fillMaxSize().zIndex(2.5f)
-        )
-
-        // DOCUNOTE-22 Stage 7: Z-Order 2.7 - ImageLayer (선택된 이미지의 편집 핸들)
-        // ShapeLayer(Z=2.5) 위, CursorLayer(Z=3) 아래에 배치합니다.
-        // selectedImageElement: 선택된 이미지의 편집 핸들(바운딩 박스, 리사이즈 핸들)
-        // imageRenderer: EditorDependencies에서 주입받은 이미지 렌더러
-        ImageLayer(
-            selectedImageElement = selectedImageElement,
-            imageRenderer = editorDependencies.imageRenderer,
-            transformState = transformState,
-            modifier = Modifier.fillMaxSize().zIndex(2.7f)
-        )
-
-        // Task 5.1: Z-Order 3 - CursorLayer (커서)
-        // DOCUNOTE-74 Stage 8-2: editorViewModel → editorDependencies 변경
-        // DOCUNOTE-101 Stage 11: transformState 전달
-        CursorLayer(
-            cursorPosition = editorViewState.cursorPosition,
-            positionCalculator = editorDependencies.positionCalculator,
-            transformState = transformState,
-            modifier = Modifier.fillMaxSize().zIndex(3f)
-        )
-
-        // DOCUNOTE-50 Stage 13-14: Z-Order 5 - UnifiedGestureLayer (통합 제스처 처리)
-        // - 스타일러스: 항상 손글씨 입력
-        // - 지우개: 항상 지우개 처리
-        // - 터치 + TextInput: 텍스트 제스처 (Tap, Long Press, Drag)
-        // - 터치 + HandwritingInput: 손글씨 입력 (터치 펜)
-        // Stage 13: 임시 Stroke 생성을 위한 상태
-        // Stage 14: liveStroke와 eraserPosition 콜백 추가
-        var currentStrokePoints by remember { mutableStateOf<MutableList<com.starpiece.docunote.domain.handwriting.model.StrokePoint>>(mutableListOf()) }
-        // Stage 18: 스트로크 시작 시점의 penConfig 저장 (펜 업 시 동일한 값 사용)
-        var strokeStartPenConfig by remember { mutableStateOf<com.starpiece.docunote.domain.handwriting.model.PenConfig?>(null) }
-
-        // DOCUNOTE-101 Stage 7, Stage 11: viewportManager는 Box 블록 최상단에서 선언됨
-
-        UnifiedGestureLayer(
-            inputMode = inputMode,
-            selectionState = selectionState,  // DOCUNOTE-48 Stage 2: SelectionState 전달
-            currentPenConfig = penConfig,
-            positionCalculator = editorDependencies.positionCalculator,
-            onEraseMove = { screenOffset ->
-                // Stage 21: 지우개 커서 위치 업데이트 (Screen 좌표 유지)
-                eraserPosition = screenOffset
-
-                // DOCUNOTE-101 Stage 17: Transform 적용 - Screen -> Content 변환
-                // 지우개 삭제 위치는 Content 좌표로 변환해야 정확한 DrawingElement 삭제 가능
-                val (contentX, contentY) = transformState.screenToContent(screenOffset.x, screenOffset.y)
-
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 17] onEraseMove: screen=$screenOffset, content=($contentX, $contentY)")
-                }
-
-                // Content 좌표 -> EMU 변환
-                val emuX = CoordinateSystem.pixelToEMU(contentX, dpi)
-                val emuY = CoordinateSystem.pixelToEMU(contentY, dpi)
-
-                // 지우개 반지름: 현재 펜 설정의 기본 너비 * 2 (원형 지우개)
-                val latestPenConfig = renderingViewModel.penConfig.value
-                val eraserRadiusEmu = CoordinateSystem.pointToEMU(latestPenConfig.baseWidth * 2)
-
-                // 모든 Paragraph에 대해 지우개 실행
-                doc.sections.forEach { section ->
-                    section.paragraphs.forEach { paragraph ->
-                        handwritingViewModel.eraseDrawingElementsAt(
-                            paragraph.id,
-                            emuX.toInt(),
-                            emuY.toInt(),
-                            eraserRadiusEmu
-                        )
-                    }
-                }
-            },
-            onEraseEnd = {
-                // Stage 21: 지우개 종료 시 커서 위치 초기화
-                eraserPosition = null
-
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 21] onEraseEnd")
-                }
-            },
-            onHandwritingStart = { point ->
-                // DOCUNOTE-98 Stage 4: 커스텀 Path 실시간 렌더링 시작
-                // Stage 20: StateFlow에서 직접 최신 PenConfig 읽기 (recomposition 타이밍 문제 해결)
-                val latestPenConfig = renderingViewModel.penConfig.value
-                strokeStartPenConfig = latestPenConfig
-
-                // Domain 모델 StrokePoint 저장 (완성 스트로크 생성용)
-                currentStrokePoints = mutableListOf(point)
-
-                // 실시간 렌더링: Domain Stroke 생성 (포인트 축적 + Path 생성용)
-                liveDomainStroke = com.starpiece.docunote.domain.handwriting.model.Stroke(
-                    id = UUID.randomUUID().toString(),
-                    penType = latestPenConfig.penType,
-                    color = latestPenConfig.color,
-                    baseWidth = latestPenConfig.baseWidth
-                ).apply { addPoint(point) }
-
-                // Paint 설정 (Start 시 1회, Move에서 재사용)
-                configureLivePaint(latestPenConfig, reusablePaint, dpi)
-
-                // 초기 Path 생성
-                reusablePath.reset()
-                liveDomainStroke?.let { stroke ->
-                    if (latestPenConfig.penType.supportsVariableWidth()) {
-                        strokePathGenerator.generateOutlinePath(stroke, reusablePath)
-                    } else {
-                        strokePathGenerator.generateCenterPath(stroke, reusablePath)
-                    }
-                }
-                liveStrokeState = LiveStrokeState(reusablePath, reusablePaint)
-
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[DOCUNOTE-98] onHandwritingStart: penType=${latestPenConfig.penType}, point=$point")
-                    Log.d("PressureDebug", "=== STROKE START ===")
-                    Log.d("PressureDebug", "StrokePoint.pressure = ${point.pressure}")
-                    Log.d("PressureDebug", "penType = ${latestPenConfig.penType}")
-                    Log.d("PressureDebug", "baseWidth = ${latestPenConfig.baseWidth}")
-                }
-            },
-            onHandwritingMove = { point ->
-                // DOCUNOTE-98 Stage 4: 커스텀 Path 실시간 렌더링 업데이트
-                // Domain 모델 StrokePoint 저장 (완성 스트로크 생성용)
-                currentStrokePoints = currentStrokePoints.apply { add(point) }
-
-                // 실시간 렌더링: Path 재생성 (Option A: 전체 Path 재빌드)
-                liveDomainStroke?.let { stroke ->
-                    stroke.addPoint(point)
-
-                    // 전체 Path 재빌드 (reusablePath를 reset 후 재사용)
-                    reusablePath.reset()
-                    if (stroke.penType.supportsVariableWidth()) {
-                        strokePathGenerator.generateOutlinePath(stroke, reusablePath)
-                    } else {
-                        strokePathGenerator.generateCenterPath(stroke, reusablePath)
-                    }
-
-                    // liveStrokeState 갱신 → InkLayer recomposition 트리거
-                    // neverEqualPolicy() 덕분에 동일 참조 할당도 변경으로 인식
-                    liveStrokeState = LiveStrokeState(reusablePath, reusablePaint)
-                }
-
-                if (BuildConfig.DEBUG && currentStrokePoints.size % 50 == 0) {
-                    Log.d("EditorCanvas", "[DOCUNOTE-98] onHandwritingMove: points=${currentStrokePoints.size}")
-                }
-                if (currentStrokePoints.size % 10 == 0) {
-                    Log.d("PressureDebug", "Move[${currentStrokePoints.size}] pressure=${point.pressure}")
-                }
-            },
-            onHandwritingEnd = {
-                // DOCUNOTE-98 Stage 4: 실시간 렌더링 종료 + 완성 스트로크 저장
-                Log.d("PressureDebug", "=== STROKE END === (total points: ${currentStrokePoints.size})")
-
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[DOCUNOTE-98] onHandwritingEnd - points: ${currentStrokePoints.size}")
-                }
-
-                // 실시간 렌더링 상태 초기화
-                liveStrokeState = null
-                liveDomainStroke = null
-                reusablePath.reset()
-
-                // 완성된 스트로크 저장 (Stage 18: 스트로크 시작 시점의 penConfig 사용)
-                if (currentStrokePoints.isNotEmpty() && strokeStartPenConfig != null) {
-                    val savedPenConfig = strokeStartPenConfig!!
-                    Log.d("BrushDebug", "[SAVE] strokeStartPenConfig.baseWidth=${savedPenConfig.baseWidth}, penType=${savedPenConfig.penType}")
-                    val stroke = com.starpiece.docunote.domain.handwriting.model.Stroke(
-                        id = UUID.randomUUID().toString(),
-                        penType = savedPenConfig.penType,
-                        color = savedPenConfig.color,
-                        baseWidth = savedPenConfig.baseWidth
-                    )
-                    // 포인트를 개별 추가 (Stroke의 addPoint 메서드 사용)
-                    currentStrokePoints.forEach { stroke.addPoint(it) }
-                    handwritingViewModel.addStroke(stroke)
-                    currentStrokePoints = mutableListOf()
-                    strokeStartPenConfig = null  // Stage 18: 초기화
-                    if (BuildConfig.DEBUG) {
-                        Log.d("EditorCanvas", "[DOCUNOTE-98] Stroke saved, liveStrokeState cleared")
-                    }
-                }
-            },
-            onTextTap = { offset ->
-                // DOCUNOTE-101 Stage 12: Screen -> Content coordinate conversion
-                val (contentX, contentY) = transformState.screenToContent(offset.x, offset.y)
-
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 12] onTextTap: screen=$offset, content=($contentX, $contentY), scale=${transformState.scale}")
-                }
-
-                // DOCUNOTE-22 Stage 7 + DOCUNOTE-112: TextInput 모드에서 히트 테스트 순서
-                // 1. 이미지 히트 테스트 (최상위 레이어)
-                // 2. 도형 히트 테스트
-                // 3. 텍스트 커서 처리
-                val tapEmuX = CoordinateSystem.pixelToEMU(contentX, dpi).toInt()
-                val tapEmuY = CoordinateSystem.pixelToEMU(contentY, dpi).toInt()
-
-                // 1. 이미지 히트 테스트 (DOCUNOTE-22 Stage 7)
-                val hitImage = imageViewModel.findImageAt(tapEmuX, tapEmuY)
-                if (hitImage != null) {
-                    // 이미지 히트: 이미지 선택, 도형/텍스트 처리 스킵
-                    // 기존 도형 선택이 있으면 해제
-                    if (shapeViewModel.selectedShapeId.value != null) {
-                        shapeViewModel.deselectShape()
-                    }
-                    imageViewModel.selectImage(hitImage.id)
-                    if (BuildConfig.DEBUG) {
-                        Log.d("EditorCanvas", "[DOCUNOTE-22] Image hit in TextInput mode: imageId=${hitImage.id}, emu=($tapEmuX, $tapEmuY)")
-                    }
-                } else {
-                    // 이미지 미히트: 선택된 이미지가 있으면 해제
-                    if (imageViewModel.selectedImageId.value != null) {
-                        imageViewModel.deselectImage()
-                    }
-
-                    // 2. 도형 히트 테스트 (DOCUNOTE-112)
-                    val hitShapeId = shapeViewModel.hitTest(tapEmuX, tapEmuY)
-                    if (hitShapeId != null) {
-                        // 도형 히트: 도형 선택 (핸들 표시), 텍스트 커서 처리 스킵
-                        shapeViewModel.selectShape(hitShapeId)
-                        if (BuildConfig.DEBUG) {
-                            Log.d("EditorCanvas", "[DOCUNOTE-112] Shape hit in TextInput mode: shapeId=$hitShapeId, emu=($tapEmuX, $tapEmuY)")
-                        }
-                    } else {
-                        // 도형 미히트: 선택된 도형이 있으면 해제, 기존 텍스트 커서 처리 진행
-                        if (shapeViewModel.selectedShapeId.value != null) {
-                            shapeViewModel.deselectShape()
-                            if (BuildConfig.DEBUG) {
-                                Log.d("EditorCanvas", "[DOCUNOTE-112] Shape deselected in TextInput mode")
-                            }
-                        }
-
-                        // 3. 텍스트 커서 처리
-                        // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
-                        cursorViewModel.setCursorByScreenTouch(
-                            screenX = contentX,
-                            screenY = contentY,
-                            viewportState = cachedViewportState,
-                            isContentCoordinate = true
-                        )
-                        focusRequester.requestFocus()
-                        keyboardController?.show()
-                    }
-                }
-            },
-            onTextLongPress = { offset ->
-                // DOCUNOTE-101 Stage 12: Screen -> Content coordinate conversion
-                val (contentX, contentY) = transformState.screenToContent(offset.x, offset.y)
-
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 12] onTextLongPress: screen=$offset, content=($contentX, $contentY), scale=${transformState.scale}")
-                }
-
-                // DOCUNOTE-22 Stage 7 + DOCUNOTE-112: Long Press 히트 테스트 순서
-                // 1. 이미지 (선택됨 → Context Menu, 미선택 → 선택 + Context Menu)
-                // 2. 도형 (선택됨 → Context Menu, 미선택 → 선택 + Context Menu)
-                // 3. 텍스트 선택 시작
-                val lpEmuX = CoordinateSystem.pixelToEMU(contentX, dpi).toInt()
-                val lpEmuY = CoordinateSystem.pixelToEMU(contentY, dpi).toInt()
-
-                // 1. 이미지 Long Press 처리 (DOCUNOTE-22 Stage 7)
-                val longPressImage = selectedImageElement
-                val skipByImage = if (longPressImage != null) {
-                    val onImageHandle = longPressImage.getHandleAt(lpEmuX, lpEmuY) != null
-                    val onImageBody = longPressImage.containsPoint(lpEmuX, lpEmuY)
-                    if (onImageHandle || onImageBody) {
-                        if (BuildConfig.DEBUG) {
-                            Log.d("EditorCanvas", "[DOCUNOTE-22] LongPress on selected image (handle=$onImageHandle, body=$onImageBody), showing context menu")
-                        }
-                        onShowContextMenu(offset, buildImageContextMenuItems())
-                        true
-                    } else {
-                        false
-                    }
-                } else {
-                    // 미선택 상태: 이미지 위 Long Press → 선택 + Context Menu
-                    val hitImage = imageViewModel.findImageAt(lpEmuX, lpEmuY)
-                    if (hitImage != null) {
-                        imageViewModel.selectImage(hitImage.id)
-                        onShowContextMenu(offset, buildImageContextMenuItems())
-                        true
-                    } else {
-                        false
-                    }
-                }
-
-                // 2. 도형 Long Press 처리 (DOCUNOTE-112)
-                val skipTextSelection = skipByImage || run {
-                    val longPressShape = selectedShapeElement
-                    if (longPressShape != null) {
-                        val onHandle = longPressShape.getHandleAt(lpEmuX, lpEmuY) != null
-                        val onBody = longPressShape.containsPoint(lpEmuX, lpEmuY)
-                        if (onHandle || onBody) {
-                            if (BuildConfig.DEBUG) {
-                                Log.d("EditorCanvas", "[DOCUNOTE-112] LongPress on selected shape (handle=$onHandle, body=$onBody), showing context menu")
-                            }
-                            onShowContextMenu(offset, buildShapeContextMenuItems())
-                            true
-                        } else {
-                            false
-                        }
-                    } else {
-                        val hitShapeId = shapeViewModel.hitTest(lpEmuX, lpEmuY)
-                        if (hitShapeId != null) {
-                            shapeViewModel.selectShape(hitShapeId)
-                            onShowContextMenu(offset, buildShapeContextMenuItems())
-                            true
-                        } else {
-                            false
-                        }
-                    }
-                }
-
-                // 3. 텍스트 선택 시작
-                if (!skipTextSelection) {
-                    // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
-                    paragraphViewModel.startSelection(
-                        screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
-                        screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
-                        positionCalculator = editorDependencies.positionCalculator,
-                        viewportState = cachedViewportState,
-                        isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
-                    )
-                }
-            },
-            onTextDrag = { offset ->
-                // DOCUNOTE-101 Stage 12: Screen -> Content coordinate conversion
-                val (contentX, contentY) = transformState.screenToContent(offset.x, offset.y)
-
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 12] onTextDrag: screen=$offset, content=($contentX, $contentY), scale=${transformState.scale}")
-                }
-
-                // DOCUNOTE-114 Stage 4: ElementDragHandler 통합
-                // 드래그 우선순위: 이미지 → 도형 → 텍스트 선택
-                val handledByImage = imageDragHandler.handleDrag(contentX, contentY)
-
-                if (!handledByImage) {
-                    val handledByShape = shapeDragHandler.handleDrag(contentX, contentY)
-
-                    if (!handledByShape) {
-                        // 기존 텍스트 선택 동작
-                        paragraphViewModel.updateSelection(
-                            screenX = contentX,
-                            screenY = contentY,
-                            positionCalculator = editorDependencies.positionCalculator,
-                            viewportState = cachedViewportState,
-                            isContentCoordinate = true
-                        )
-                    }
-                }
-            },
-            onTextDragEnd = {
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 13] onTextDragEnd")
-                }
-
-                // DOCUNOTE-114 Stage 4: ElementDragHandler 통합
-                if (imageDragHandler.dragMode != ElementDragMode.NONE) {
-                    if (BuildConfig.DEBUG) {
-                        Log.d("EditorCanvas", "[DOCUNOTE-114] Image drag ended: mode=${imageDragHandler.dragMode}")
-                    }
-                    imageDragHandler.finishDrag()
-                    imageViewModel.finishTransform()
-                    renderingViewModel.triggerRender()
-                }
-                else if (shapeDragHandler.dragMode != ElementDragMode.NONE) {
-                    if (BuildConfig.DEBUG) {
-                        Log.d("EditorCanvas", "[DOCUNOTE-114] Shape drag ended: mode=${shapeDragHandler.dragMode}")
-                    }
-                    shapeDragHandler.finishDrag()
-                    renderingViewModel.triggerRender()
-                } else {
-                    // 기존 텍스트 선택 드래그 종료 처리
-                    // DOCUNOTE-48 Stage 6: 공통 함수 사용 (DRY 원칙)
-                    showContextMenuForSelection()
-                }
-            },
-            onHandleDragStart = { handleType ->
-                // DOCUNOTE-48 Stage 3: 핸들 드래그 시작
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[DOCUNOTE-48 Stage 3] onHandleDragStart: handleType=$handleType")
-                }
-                // Hidden 상태로 전환하여 드래그 중 핸들 위치 업데이트 가능하도록 준비
-            },
-            onHandleDrag = { handleType, offset ->
-                // DOCUNOTE-101 Stage 12: Screen -> Content coordinate conversion
-                val (contentX, contentY) = transformState.screenToContent(offset.x, offset.y)
-
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Stage 12] onHandleDrag: handleType=$handleType, screen=$offset, content=($contentX, $contentY)")
-                }
-
-                // ParagraphViewModel의 핸들 업데이트 메서드 호출
-                // DOCUNOTE-101 Stage 22: isContentCoordinate=true 전달
-                when (handleType) {
-                    com.starpiece.docunote.presentation.compose.selection.HandleType.START -> {
-                        paragraphViewModel.updateSelectionByStartHandle(
-                            screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
-                            screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
-                            positionCalculator = editorDependencies.positionCalculator,
-                            viewportState = cachedViewportState,
-                            isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
-                        )
-                    }
-                    com.starpiece.docunote.presentation.compose.selection.HandleType.END -> {
-                        paragraphViewModel.updateSelectionByEndHandle(
-                            screenX = contentX,   // DOCUNOTE-101 Stage 12: Use content coordinates
-                            screenY = contentY,   // DOCUNOTE-101 Stage 12: Use content coordinates
-                            positionCalculator = editorDependencies.positionCalculator,
-                            viewportState = cachedViewportState,
-                            isContentCoordinate = true  // DOCUNOTE-101 Stage 22: 이중 변환 방지
-                        )
-                    }
-                }
-            },
-            onHandleDragEnd = { handleType ->
-                // DOCUNOTE-48 Stage 6: 핸들 드래그 종료 시 Context Menu 표시
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[DOCUNOTE-48 Stage 6] onHandleDragEnd: handleType=$handleType")
-                }
-                // DOCUNOTE-48 Stage 6: 공통 함수 사용 (DRY 원칙)
-                showContextMenuForSelection()
-            },
-            // DOCUNOTE-21 Stage 10: 도형 그리기 시작 콜백 (Screen 픽셀 → EMU 변환)
-            // LLD 섹션 9.1 데이터 흐름: UGL(Screen) → EC(Content→EMU) → SVM.startDrawing(EMU)
-            onShapeDrawStart = { screenOffset ->
-                // Screen → Content 좌표 변환 (DOCUNOTE-101 Stage 12 패턴)
-                val (contentX, contentY) = transformState.screenToContent(screenOffset.x, screenOffset.y)
-                // Content(Pixel) → EMU 변환
-                val emuX = CoordinateSystem.pixelToEMU(contentX, dpi).toInt()
-                val emuY = CoordinateSystem.pixelToEMU(contentY, dpi).toInt()
-                val startEMU = com.starpiece.docunote.domain.layout.model.PointEMU(emuX, emuY)
-
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[DOCUNOTE-21 Stage 10] onShapeDrawStart: screen=$screenOffset, content=($contentX, $contentY), emu=($emuX, $emuY)")
-                }
-
-                shapeViewModel.startDrawing(startEMU)
-            },
-            // DOCUNOTE-21 Stage 10: 도형 그리기 이동 콜백 (Screen 픽셀 → EMU 변환)
-            onShapeDrawMove = { screenOffset ->
-                val (contentX, contentY) = transformState.screenToContent(screenOffset.x, screenOffset.y)
-                val emuX = CoordinateSystem.pixelToEMU(contentX, dpi).toInt()
-                val emuY = CoordinateSystem.pixelToEMU(contentY, dpi).toInt()
-                val currentEMU = com.starpiece.docunote.domain.layout.model.PointEMU(emuX, emuY)
-
-                shapeViewModel.updateDrawing(currentEMU)
-            },
-            // DOCUNOTE-21 Stage 10: 도형 그리기 종료 콜백
-            // commitShape()에서 최소 크기 검증 후 ShapeEngine을 통해 Document에 도형 추가
-            onShapeDrawEnd = {
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[DOCUNOTE-21 Stage 10] onShapeDrawEnd")
-                }
-                shapeViewModel.commitShape()
-                // 도형 생성 후 렌더링 트리거 (RenderingPipeline에서 완성된 도형 렌더링)
-                renderingViewModel.triggerRender()
-                // 도형 그리기 완료 후 TextInput 모드 복귀
-                onShapeCommitted()
-            },
-            // DOCUNOTE-21 Stage 10: 도형 탭 콜백 (히트 테스트로 선택/해제)
-            // LLD 섹션 9.2 데이터 흐름: UGL(Screen) → EC(Content→EMU) → SVM.hitTest(EMU)
-            onShapeTap = { screenOffset ->
-                val (contentX, contentY) = transformState.screenToContent(screenOffset.x, screenOffset.y)
-                val emuX = CoordinateSystem.pixelToEMU(contentX, dpi).toInt()
-                val emuY = CoordinateSystem.pixelToEMU(contentY, dpi).toInt()
-
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[DOCUNOTE-21 Stage 10] onShapeTap: screen=$screenOffset, emu=($emuX, $emuY)")
-                }
-
-                // 히트 테스트: 해당 좌표에 도형이 있으면 선택, 없으면 해제
-                val hitShapeId = shapeViewModel.hitTest(emuX, emuY)
-                if (hitShapeId != null) {
-                    shapeViewModel.selectShape(hitShapeId)
-                } else {
-                    shapeViewModel.deselectShape()
-                }
-            },
-            // DOCUNOTE-101 Stage 7: ViewportManager 전달 (줌/패닝 제스처 처리용)
-            viewportManager = viewportManager,
-            onTransformChanged = {
-                // 줌/패닝 변경 시 재렌더링 트리거
-                renderingViewModel.triggerRender()
-            },
-            modifier = Modifier.zIndex(5f)
-        )
-
-        // Stage 16: BasicTextField - Off-screen, IME only
-        // - 화면 밖 위치 (offset(-1000.dp, -1000.dp))
-        // - 최소 크기 (size(1.dp))
-        // - 최하위 레이어 (zIndex = -1f)
-        // - FocusRequester로 제어 (Stage 17에서 사용)
-        BasicTextField(
-            value = textFieldValue,
-            onValueChange = { newValue ->
-                // Stage 13 Hotfix 3: IME 상태 보존 방식 (TextField를 IME 전용 버퍼로 사용)
-                if (BuildConfig.DEBUG) {
-                    Log.d("EditorCanvas", "[Hotfix 3] onValueChange: text='${newValue.text}', composition=${newValue.composition}")
-                }
-
-                // 1. TextField는 IME가 주도 - 그대로 받아들임
-                textFieldValue = newValue
-
-                val composition = newValue.composition
-
-                if (composition == null) {
-                    // 2. Composition 완료 (null) - 새 텍스트를 Document에 커밋
-                    val newTextLength = newValue.text.length
-
-                    if (newTextLength < lastCommittedLength) {
-                        // 사용자가 Backspace로 TextField 내용 삭제
-                        // Document는 건드리지 않고 버퍼만 리셋
-                        if (BuildConfig.DEBUG) {
-                            Log.d("EditorCanvas", "[Hotfix 3] TextField cleared by user (backspace)")
-                        }
-                        lastCommittedLength = newTextLength
-                    } else if (newTextLength > lastCommittedLength) {
-                        // 정상 커밋: 새 텍스트만 추출
-                        val newText = newValue.text.substring(lastCommittedLength)
-                        if (BuildConfig.DEBUG) {
-                            Log.d("EditorCanvas", "[Hotfix 3] Committing new text: '$newText'")
-                        }
-                        textInputViewModel.insertText(newText)
-                        lastCommittedLength = newTextLength
-                    }
-
-                    // Composing text 종료
-                    textInputViewModel.setComposingText("")
-
-                    // 버퍼 오버플로우 방지: 1000자 이상이면 리셋
-                    if (newValue.text.length > 1000) {
-                        if (BuildConfig.DEBUG) {
-                            Log.d("EditorCanvas", "[Hotfix 3] Buffer overflow, resetting")
-                        }
-                        textFieldValue = TextFieldValue("")
-                        lastCommittedLength = 0
-                    }
-                } else {
-                    // 3. Composing 중 - overlay 렌더링만 (Document 업데이트 안 함)
-                    val composingText = newValue.text.substring(
-                        composition.start,
-                        composition.end
-                    )
-                    if (BuildConfig.DEBUG) {
-                        Log.d("EditorCanvas", "[Hotfix 3] Composing: '$composingText'")
-                    }
-                    textInputViewModel.setComposingText(composingText)
-                }
-            },
+        // ============================================================================
+        // inner Box (graphicsLayer 묶음) — 시각 Layer 영역 (zoomed).
+        //
+        // ## modifier chain
+        //
+        // - [androidx.compose.foundation.layout.requiredSize] — 부모 Constraints 무시 (override)
+        //   하고 자식의 desired size (paddedW, paddedH) 강제 layout 보장. 부모 outer Box 의
+        //   Constraints 가 [Modifier.width().height()] 에 `coerceIn(0, viewportW)` 적용되는
+        //   path 차단 → padded 영역 보장.
+        // - [androidx.compose.ui.graphics.graphicsLayer] — [TransformState.scale] /
+        //   translation / TransformOrigin 을 GPU layer 합성. translation 산식
+        //   `((-offsetX - visibleW) * scale, (-offsetY - visibleH) * scale)` —
+        //   offsetX/Y = 0 시점에 padded 안 (visibleW, visibleH) 위치 (= content origin) 가
+        //   viewport (0, 0) 정합. panning offsetY = -visibleH 시점에 첫 page top-left 가
+        //   viewport (0, visibleH) 위치 (= visible 영역 1/2) — 1 viewport 시각 여유 자연 cover.
+        // - TransformOrigin(0, 0) — pinch zoom centroid 의도는 [TransformState.zoom] newOffset
+        //   산식이 단독 적용 (pivot=(0,0) 가정 정합).
+        //
+        // ## 시각 Layer 묶음 (graphicsLayer transform 영역 안)
+        //
+        // 안 [Canvas] (Z=0~2 — text + handwriting + shape + image 본문) + content-anchored
+        // sub-Box (자식 시각 Layer wrapping) 가 inner Box 자식. zoom + pan 시 모두 동일 transform
+        // 영역에 합성 (Cursor / InkPreview / 도형 핸들 / 이미지 핸들 도 page 따라감).
+        // outer pointerInput Layer ([EditorInputLayer]) 는 outer Box 직접 자식 보존 → unzoomed
+        // input space (좌표 inverse 는 [ViewportManager.contentPixelToPageLocalEMU] 안에서
+        // transformState 인자 cascading 으로 처리).
+        // ============================================================================
+        Box(
             modifier = Modifier
-                .size(1.dp)  // 최소 크기
-                .offset(x = (-1000).dp, y = (-1000).dp)  // 화면 밖
-                .zIndex(-1f)  // 최하위 레이어
-                .focusRequester(focusRequester),  // Stage 17에서 focus 제어
-            textStyle = TextStyle.Default,
-            keyboardOptions = KeyboardOptions(
-                imeAction = ImeAction.Default
-            ),
-            keyboardActions = KeyboardActions(
-                onDone = {
-                    // Enter 키는 "\n" 문자로 insertText에 전달됨
-                    // TextInputViewModel.insertText()가 "\n" 감지 시
-                    // createNewParagraph() 자동 호출
+                .requiredSize(
+                    width = with(density) { paddedInnerWidthPx.toDp() },
+                    height = with(density) { paddedInnerHeightPx.toDp() }
+                )
+                .graphicsLayer(
+                    scaleX = transformState.scale,
+                    scaleY = transformState.scale,
+                    // padded inner Box (0, 0) 이 viewport `(-visibleW * scale, -visibleH * scale)`
+                    //   에 위치 → padded 안 (visibleW, visibleH) (= content origin) 이 viewport
+                    //   `(-offsetX * scale, -offsetY * scale)` 정합. offsetX/Y = 0 시점에 content
+                    //   origin = viewport (0, 0). offsetY = -visibleH 시점에 content origin =
+                    //   viewport (0, visibleH) — 1 viewport 시각 여유 자연 cover.
+                    translationX = (-transformState.offsetX - visibleWidthPx) * transformState.scale,
+                    translationY = (-transformState.offsetY - visibleHeightPx) * transformState.scale,
+                    // pinch zoom centroid 의도는 [TransformState.zoom] newOffset 산식 단독 적용
+                    //   (pivot=(0,0) 가정 정합) — graphicsLayer.transformOrigin pivot 영역 무효화.
+                    transformOrigin = TransformOrigin(0f, 0f)
+                )
+        ) {
+            // ============================================================================
+            // 안 Canvas (Z=0~2) — text + handwriting + shape + image 본문 렌더링.
+            //
+            // Canvas modifier `fillMaxSize` → Canvas (0, 0) = inner Box (0, 0) = padded origin.
+            // drawIntoCanvas 안에서 `nativeCanvas.translate(visibleW, visibleH)` 적용 →
+            // drawing origin = inner Box (visibleW, visibleH) = content origin → [RenderingPipeline.renderViewport]
+            // 의 content-pixel 좌표 (`canvas.translate(0f, viewport.pageTopContentPx)`) 자연 정합.
+            // save/restore wrapper 로 본 frame 안 한정 — 다른 frame 호출 영향 차단.
+            //
+            // [RenderingPipeline.renderViewport] 시그니처 변경 0 — Compose graphicsLayer 가
+            // transform 영역 전담 → renderViewport / renderPage 매체 무관 단일 진입점 보존
+            // (PDF Export / Thumbnail 호환성 보존).
+            // ============================================================================
+            Canvas(
+                modifier = Modifier.fillMaxSize()
+            ) {
+                drawIntoCanvas { canvas ->
+                    val nativeCanvas = canvas.nativeCanvas
+                    val saveCount = nativeCanvas.save()
+                    try {
+                        nativeCanvas.translate(visibleWidthPx, visibleHeightPx)
+                        renderingPipeline.renderViewport(
+                            canvas = nativeCanvas,
+                            document = document,
+                            viewportPages = viewportPages,
+                            mediaContext = mediaContext
+                        )
+                    } finally {
+                        nativeCanvas.restoreToCount(saveCount)
+                    }
                 }
+            }
+
+            // ============================================================================
+            // content-anchored sub-Box — 자식 시각 Layer (CursorLayer / InkPreviewLayer /
+            //   ShapeLayer / ImageLayer) 좌표 정합 영역.
+            //
+            // sub-Box modifier:
+            //   .offset(visibleW, visibleH) — sub-Box origin = inner Box (visibleW, visibleH) =
+            //                                  content origin
+            //   .size(cumulativeW, cumulativeH) — sub-Box size = content 영역
+            //
+            // 자식 Layer 의 [Modifier.fillMaxSize] → Layer 영역 = sub-Box 영역, Layer (0, 0) =
+            // sub-Box (0, 0) = content origin → 자식 본문의 `pageViewport.pageTopContentPx +
+            // page-local pixel` 좌표 그리기 본문 자연 정합. 자식 Layer 본문 변경 0.
+            //
+            // graphicsLayer transform 영역 안 (inner Box 자식) → zoom + pan 시 자식 Layer 도
+            // page 따라감.
+            // ============================================================================
+            Box(
+                modifier = Modifier
+                    .offset(
+                        x = with(density) { visibleWidthPx.toDp() },
+                        y = with(density) { visibleHeightPx.toDp() }
+                    )
+                    .size(
+                        width = with(density) { cumulativeContentWidthPx.toDp() },
+                        height = with(density) { cumulativeContentHeightPx.toDp() }
+                    )
+            ) {
+            // InputMode 별 시각 Layer 분기.
+            //   - TextInput → [CursorLayer] (Z=3, top — caret 이 도형/이미지 핸들 위에 표시 자연 정합).
+            //     [LayoutEngine.resolveCaretPosition] → page-local EMU rect → content space pixel
+            //     변환 → blinking caret 표시. defensive guard: cursor / layoutEngine 모두 non-null.
+            //   - HandwritingInput / ShapeDrawing → 분기 placeholder (시각 Layer 는 inner `when`
+            //     블록 직후 always-on sibling 으로 placement).
+            //
+            // [InkPreviewLayer] (Z=2) / [ShapeLayer] (Z=2.5) / [ImageLayer] (Z=2.7) 는 InputMode
+            // 결합 분기 외 always-on placement (sub-Box sibling) — StateFlow non-null 시점에
+            // 자연 시각화 (HandwritingViewModel.liveStrokePoints / ShapeViewModel.liveShapeState
+            // / ImageViewModel.selectedImageElement SSoT).
+            when (inputMode) {
+                is InputMode.TextInput -> {
+                    // CursorLayer (Z=3, top — ShapeLayer / ImageLayer 핸들 위에 paint).
+                    //   [LayoutEngine.resolveCaretPosition] → page-local EMU rect → content space
+                    //   pixel 변환 → blinking caret 표시. graphicsLayer transform 영역 안 → zoom
+                    //   시 caret 도 page 따라감. defensive guard — cursor / layoutEngine 모두
+                    //   non-null 시 진입.
+                    if (cursor != null && layoutEngine != null) {
+                        CursorLayer(
+                            cursor = cursor,
+                            document = document,
+                            layoutEngine = layoutEngine,
+                            pageViewports = viewportPages,
+                            dpi = dpi,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .zIndex(3f)
+                        )
+                    }
+                }
+                is InputMode.HandwritingInput -> {
+                    // 시각 Layer 영역 비어있음 — InkPreviewLayer 는 inner `when` 블록 직후
+                    //   sub-Box sibling always-on placement. caret 비표시 — TextInput branch 의
+                    //   CursorLayer 진입 차단으로 자연 정합. 본 분기는 후속 HandwritingInput 전용
+                    //   helper overlay 확장점 보존.
+                }
+                is InputMode.ShapeDrawing -> {
+                    // 시각 Layer 영역 비어있음 — ShapeLayer 는 inner `when` 블록 직후 sub-Box
+                    //   sibling always-on placement (StateFlow non-null 시 자연 시각화).
+                }
+            }
+
+            // ============================================================================
+            // [InkPreviewLayer] (Z=2) always-on placement — sub-Box sibling.
+            //
+            // 책임: live stroke preview 시각화 (SRP). InputMode 결합 분기 부재 — stylus 입력 =
+            // "항상 손글씨" 의미 정합. [HandwritingViewModel.liveStrokePoints] StateFlow collect →
+            // PenType 분기 시각화 (PEN / PRESSURE_PEN / HIGHLIGHTER → drawLine, ERASER → drawCircle).
+            //
+            // 시각 무영향 보장 — `liveStrokePoints.isEmpty()` early return → 사용자 입력 0 시점에
+            // 시각 영향 0. graphicsLayer transform 영역 안 → zoom + pan 시 preview stroke 도 page
+            // 따라감.
+            //
+            // defensive guard — handwritingViewModel / cursor 모두 non-null 시 진입.
+            // ============================================================================
+            if (handwritingViewModel != null && cursor != null) {
+                InkPreviewLayer(
+                    handwritingViewModel = handwritingViewModel,
+                    pageViewports = viewportPages,
+                    targetPageId = cursor.pageId,
+                    dpi = dpi,
+                    penConfig = penConfig,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(2f)
+                )
+            }
+
+            // ============================================================================
+            // [ShapeLayer] (Z=2.5) always-on placement — sub-Box sibling.
+            //
+            // 책임: 도형 live preview + selected handles 시각화 (SRP). [ShapeViewModel.liveShapeState]
+            // (도형 그리기 중 실시간 preview) + [ShapeViewModel.selectedShapeElement] (선택된 도형의
+            // 편집 핸들) 를 [collectAsState] 로 수집 후 [ShapeRenderer.renderLiveShape] /
+            // [ShapeRenderer.renderHandles] 위임. InputMode 결합 분기 부재 — StateFlow non-null
+            // 시 자연 시각화 (InputMode = ShapeDrawing 진입 시 liveShapeState 활성, 다른 InputMode
+            // 에서도 selectedShapeElement 핸들 표시 보존).
+            //
+            // graphicsLayer transform 영역 안 → zoom + pan 시 도형 preview / 핸들 도 page 따라감.
+            // [transformState] 인자 = [TransformState.IDENTITY] 명시 → `withViewportTransform` 의
+            // isIdentity 분기로 자체 Canvas Transform short-circuit (이중 적용 차단).
+            //
+            // defensive guard — shapeViewModel + shapeRenderer 모두 non-null 시 진입.
+            // ============================================================================
+            if (shapeViewModel != null && shapeRenderer != null) {
+                val liveShapeState by shapeViewModel.liveShapeState.collectAsState()
+                val selectedShapeElement by shapeViewModel.selectedShapeElement.collectAsState()
+                ShapeLayer(
+                    liveShapeState = liveShapeState,
+                    selectedShapeElement = selectedShapeElement,
+                    shapeRenderer = shapeRenderer,
+                    transformState = TransformState.IDENTITY,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(2.5f)
+                )
+            }
+
+            // ============================================================================
+            // [ImageLayer] (Z=2.7) always-on placement — sub-Box sibling.
+            //
+            // 책임: 선택된 이미지의 편집 핸들 시각화 (SRP). [ImageViewModel.selectedImageElement]
+            // 를 [collectAsState] 로 수집 후 [ImageRenderer.renderHandles] 위임. 이미지 본문
+            // (image bitmap) 자체의 렌더링은 [RenderingPipeline.renderViewport] (Canvas Z=0~2
+            // 영역) 가 담당 — 본 Layer 는 편집 핸들 책임만.
+            //
+            // [ShapeLayer] 와의 차이: 이미지는 SAF picker 에서 즉시 삽입 path — 그리기 과정 부재
+            // → [ImageViewModel] 에 liveImageState StateFlow 부재.
+            //
+            // graphicsLayer transform 영역 안 → zoom + pan 시 이미지 핸들 도 page 따라감.
+            // [transformState] 인자 = [TransformState.IDENTITY] 명시 (이중 적용 차단).
+            //
+            // defensive guard — imageViewModel + imageRenderer 모두 non-null 시 진입.
+            // ============================================================================
+            if (imageViewModel != null && imageRenderer != null) {
+                val selectedImageElement by imageViewModel.selectedImageElement.collectAsState()
+                ImageLayer(
+                    selectedImageElement = selectedImageElement,
+                    imageRenderer = imageRenderer,
+                    transformState = TransformState.IDENTITY,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(2.7f)
+                )
+            }
+            } // end content-anchored sub-Box (자식 시각 Layer 좌표 정합 영역)
+        }
+
+        // ============================================================================
+        // outer pointerInput Layer — unzoomed input space.
+        //
+        // 단일 [EditorInputLayer] always-on placement (outer Box 직접 자식 — graphicsLayer 외부).
+        // pointer event 좌표 = screen space (zoomed) — inverse 는
+        // [ViewportManager.contentPixelToPageLocalEMU] 안 transformState 인자 cascading 으로 처리.
+        //
+        // 책임 흡수: tap → MoveCursor / stylus stroke → AddOverlay / shape drawing →
+        // shape commit. 단일 awaitEachGesture body 안 firstDown.type + inputMode inner when
+        // 분기가 routing 결정 SSoT.
+        //
+        // `layerWidthHeightModifier` (cumulativeContentSize 의 width / height) 적용 — page 영역만
+        // 입력 받음 (toolbar 영역 외 pointer event consume 0).
+        //
+        // `transformStateProvider = { transformState }` — Compose snapshot state read 를 lambda
+        // body 안에서 평가 (read at invoke time) → awaitEachGesture coroutine 의 매 invoke 시점
+        // 마다 fresh transformState 산출 (closure stale capture 차단).
+        //
+        // defensive guard — handwritingViewModel + cursor + editorViewModel 모두 non-null 시 진입.
+        // ============================================================================
+        val layerWidthHeightModifier = Modifier
+            .width(with(density) { cumulativeContentWidthPx.toDp() })
+            .height(with(density) { cumulativeContentHeightPx.toDp() })
+
+        if (handwritingViewModel != null && cursor != null && editorViewModel != null) {
+            EditorInputLayer(
+                document = document,
+                cursor = cursor,
+                inputMode = inputMode,
+                fingerAsPenEnabled = fingerAsPenEnabled,
+                penConfig = penConfig,
+                handwritingViewModel = handwritingViewModel,
+                editorViewModel = editorViewModel,
+                viewportManager = viewportManager,
+                transformStateProvider = { transformState },
+                dpi = dpi,
+                onTapDispatched = onTapDispatched,
+                shapeViewModel = shapeViewModel,
+                modifier = layerWidthHeightModifier
             )
-        )
-    }
-
-    // DOCUNOTE-50 Stage 13: Z-Order 검증 로그
-    SideEffect {
-        if (BuildConfig.DEBUG) {
-            Log.d("EditorCanvas", "[Stage 13 Debug] Z-Order verification:")
-            Log.d("EditorCanvas", "  - composingText='${textInputViewState.composingText}'")
-            Log.d("EditorCanvas", "  - cursorPosition=${editorViewState.cursorPosition}")
-            Log.d("EditorCanvas", "  - BasicTextField: zIndex=-1f (off-screen, IME only)")
-            Log.d("EditorCanvas", "  - TextLayer: zIndex=0f (텍스트 렌더링 + Composing Text inline)")
-            Log.d("EditorCanvas", "  - SelectionLayer: zIndex=1f (선택 영역 하이라이트)")
-            Log.d("EditorCanvas", "  - InkLayer: zIndex=2f (손글씨 렌더링)")
-            Log.d("EditorCanvas", "  - ShapeLayer: zIndex=2.5f (도형 프리뷰/핸들, liveShape=${liveShapeState != null}, selected=${selectedShapeElement != null})")
-            Log.d("EditorCanvas", "  - ImageLayer: zIndex=2.7f (이미지 핸들, selected=${selectedImageElement != null})")
-            Log.d("EditorCanvas", "  - CursorLayer: zIndex=3f (커서)")
-            Log.d("EditorCanvas", "  - UnifiedGestureLayer: zIndex=5f (모든 입력 제스처 처리, InputMode=$inputMode)")
-        }
-    }
-}
-
-/**
- * 실시간 렌더링용 Paint 설정 (DOCUNOTE-98 Stage 4)
- *
- * PenType에 따라 reusablePaint를 FILL 또는 STROKE 모드로 설정합니다.
- * onHandwritingStart 시점에 1회 호출되며, Move 중에는 재설정하지 않습니다.
- *
- * - PRESSURE_PEN: Outline Path (FILL) — 가변 굵기가 Path 외곽선에 인코딩됨
- * - PEN/HIGHLIGHTER: Center Path (STROKE) — 균일 굵기는 Paint.strokeWidth로 설정
- *
- * @param penConfig 현재 펜 설정 (penType, color, baseWidth)
- * @param paint 재사용할 Paint 객체 (reset() 후 설정)
- * @param dpi 디스플레이 DPI (Points → Pixel 변환용)
- */
-private fun configureLivePaint(
-    penConfig: com.starpiece.docunote.domain.handwriting.model.PenConfig,
-    paint: android.graphics.Paint,
-    dpi: Float
-) {
-    val profile = DeterministicBrush.getProfile(penConfig.penType)
-    paint.reset()
-    paint.isAntiAlias = true
-    paint.color = penConfig.color
-
-    if (penConfig.penType.supportsVariableWidth()) {
-        // PRESSURE_PEN: Outline Path → FILL 모드
-        // 가변 굵기는 Path 외곽선에 인코딩되어 있으므로 Paint는 FILL만 하면 됨
-        paint.style = android.graphics.Paint.Style.FILL
-        paint.alpha = profile.alpha
-    } else {
-        // PEN, HIGHLIGHTER: Center Path → STROKE 모드
-        // 균일 굵기는 Paint.strokeWidth로 설정
-        paint.style = android.graphics.Paint.Style.STROKE
-        val effectiveWidth = DeterministicBrush.calculateWidth(
-            profile, penConfig.baseWidth, pressure = 0f
-        )
-        paint.strokeWidth = CoordinateSystem.pointToPixel(effectiveWidth, dpi)
-        paint.strokeCap = android.graphics.Paint.Cap.ROUND
-        paint.strokeJoin = android.graphics.Paint.Join.ROUND
-        paint.alpha = profile.alpha
-    }
-}
-
-/**
- * 키보드 입력 처리 헬퍼 함수 (Task 4.2-4.3)
- *
- * 책임:
- * - 텍스트 추가 감지 → insertText() 호출
- * - Backspace 감지 → deleteText() 호출
- * - Enter 키는 "\n" 문자로 insertText()에 전달 (자동 처리)
- *
- * @param oldValue 이전 TextFieldValue
- * @param newValue 새 TextFieldValue
- * @param textInputViewModel 텍스트 입력 ViewModel
- */
-private fun handleKeyboardInput(
-    oldValue: TextFieldValue,
-    newValue: TextFieldValue,
-    textInputViewModel: TextInputViewModel
-) {
-    when {
-        // Task 4.2: 텍스트 추가
-        newValue.text.length > oldValue.text.length -> {
-            val insertedText = newValue.text.substring(oldValue.text.length)
-            if (BuildConfig.DEBUG) {
-                Log.d("EditorCanvas", "Text changed: '${oldValue.text}' → '${newValue.text}'")
-                Log.d("EditorCanvas", "insertText called: '$insertedText'")
-            }
-            textInputViewModel.insertText(insertedText)
-        }
-        // Task 4.3: Backspace (텍스트 삭제)
-        newValue.text.length < oldValue.text.length -> {
-            if (BuildConfig.DEBUG) {
-                Log.d("EditorCanvas", "Backspace pressed, deleteBackward called")
-            }
-            textInputViewModel.deleteText()  // defaults to BACKWARD
         }
     }
 }

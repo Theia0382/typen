@@ -1,236 +1,159 @@
-package com.starpiece.docunote.presentation.compose.editor.layers
+package com.starpiece.docunote.presentation.compose.screens.layers
 
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import com.starpiece.docunote.BuildConfig
-import com.starpiece.docunote.domain.layout.PositionCalculator
-import com.starpiece.docunote.domain.layout.TransformState
-import com.starpiece.docunote.domain.layout.model.DocumentPosition
-import com.starpiece.docunote.presentation.util.PerformanceMonitor
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Cursor 시각 SSoT (DOCUNOTE-146 Stage 11, D14)
-//
-// Cursor indicator (검은색 세로선) 의 Compose 영역 시각 너비를 단일 진실 공급원
-// 으로 응집.
-//
-// # CursorManager.CURSOR_WIDTH_PX 와의 도메인 분리
-//
-// - CursorManager.CURSOR_WIDTH_PX (= 2f, Domain Layer) — px 단위로 정의
-//   * CursorRenderer 등 Canvas 도메인에서 직접 픽셀 너비 사용
-// - CURSOR_INDICATOR_WIDTH_DP (= 2.dp, Compose Layer) — dp 단위로 정의
-//   * CursorLayer Compose 의 dp.toPx() 변환으로 사용
-//
-// 두 SSoT 는 동일 시각 결과 (2f px @ 1.0 density = 2dp.toPx()) 를 보장하면서
-// 도메인별 단위 정책 분리 (Domain = px / Compose = dp).
-//
-// # UDQ-4 사용자 결정 (Compose Density 자연 위치)
-//
-// dp 단위 정의는 file-private val 로 응집하고, 실제 px 변환은 호출 시점
-// `dp.toPx()` 패턴 그대로 유지. Compose Density 가 함수 단위 의존성이므로
-// file-private 위치가 자연스럽다.
-//
-// # 정책
-//
-// - **하드코딩 금지**: 직접 dp 리터럴 사용 시 Code Review 차단
-// - **단일 변경점**: cursor 너비 변경 시 본 file-private val + CursorManager.CURSOR_WIDTH_PX
-//   양쪽 sync 수정 (Compose 와 Canvas 도메인 동시 반영)
-// - **Theme 미참조**: Theme 무관 일정 표시 (Renderer 영역 정책 일관성)
-//
-// # 호출처
-//
-// - [CursorLayer] drawBehind 빈 단락 indicator 너비
-// - [CursorLayer] drawBehind 일반 커서 strokeWidth
-// ─────────────────────────────────────────────────────────────────────────────
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.editor.Cursor
+import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.presentation.rendering.PageViewport
 
 /**
- * Cursor indicator 너비 (dp).
+ * Caret (text cursor) Layer Composable (DOCUNOTE-158 Iteration 5 Stage 3 — D_ITER5-7 = A +
+ * UDQ_ITER5-3 = A — placeholder 21 줄 → 실 cursor 표시 본문 rewrite).
  *
- * 검은색 세로선 (커서 깜빡임) 의 Compose 영역 시각 너비.
+ * # 책임 (Iteration 5 Stage 3 — caret 표시)
  *
- * # CursorManager.CURSOR_WIDTH_PX 와의 동등성
+ * [com.starpiece.docunote.presentation.input.InputMode.TextInput] 활성 시
+ * [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 Box 안 (Canvas 와
+ * sibling, [TapToMoveCursorLayer] 와 sibling) 에 placement 되어 다음을 책임진다:
  *
- * 1.0 density (mdpi) 에서 `2.dp.toPx() = 2f` 로 CursorManager.CURSOR_WIDTH_PX
- * 와 동일 시각 결과. 변경 시 양쪽 sync 필수.
+ * 1. **caret 위치 산출** ([LayoutEngine.resolveCaretPosition]) — Stage 2 산출 본문 정합 (Iter 5
+ *    Stage 2 default body fallback `null` 정책 + LayoutEngineImpl override 본문). 입력 [cursor]
+ *    의 paragraphId / charOffset 을 [com.starpiece.docunote.domain.layout.model.CaretPosition]
+ *    (display PageId + Page-local EMU rect + baseline) 으로 매핑.
+ * 2. **page-local EMU → content space pixel 변환** — [PageViewport.pageTopContentPx] 누적 +
+ *    [CoordinateSystem.emuToPixel] 환산. 본 Layer 는 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
+ *    의 Box 안 자식 (Canvas / 다른 Layer 와 sibling) 으로 placement 되어 layout-local = content
+ *    space 가 정합한다 (Stage 1 의 graphicsLayer 합성은 본 Layer 가 EditorCanvas 의 Box 안 자식
+ *    이지만 안 Canvas 와는 별개의 자식이므로 본 Layer 의 native 좌표는 unzoomed content space —
+ *    R1 정합).
  *
- * @see com.starpiece.docunote.domain.editor.CursorManager
- */
-private val CURSOR_INDICATOR_WIDTH_DP = 2.dp
-
-/**
- * CursorLayer: 깜빡이는 커서를 렌더링하는 독립 레이어
+ *    **R6 정합** — Iteration 3 산출의 [PageViewport.pageTopContentPx] (cumulative content space
+ *    안에서 본 page 의 top Y, px) 가 본 변환의 SSoT 다. 안 Canvas 의 page-by-page translate
+ *    (Iteration 3 Stage 1 산출) 와 동일 누적 정책으로 caret 의 Y 좌표가 정확한 page 의 위치에
+ *    그려진다.
  *
- * 책임:
- * - 커서 위치 렌더링 (검은색 세로선, 2.dp 굵기)
- * - 커서 깜빡임 애니메이션 (500ms 주기, 부드러운 전환)
- * - 조건부 렌더링 (cursorPosition이 null일 때 스킵)
- * - 빈 단락 선택 시각적 피드백 (DOCUNOTE-88 Stage 23)
+ *    **본 Layer 의 graphicsLayer 정책** — 본 Layer 는 안 Canvas 와 sibling 으로 EditorCanvas Box
+ *    안에 직접 placement 되며, Stage 1 의 [androidx.compose.ui.graphics.graphicsLayer] 는 안
+ *    Canvas 에만 적용된다 (UDQ_ITER5-1 = A 정합). 즉 본 Layer 의 좌표 영역은 unzoomed —
+ *    Iteration 6+ 에서 visual zoom 합성이 본 Layer 까지 확장되면 graphicsLayer / 좌표 변환 path
+ *    가 추가될 예정.
  *
- * Phase 4: Pure Compose 애플리케이션
- * - AndroidView wrapper 없음
- * - Compose Animation 활용 (rememberInfiniteTransition)
- * - MainEditorView.onDraw() 로직 제거
+ * 3. **caret 시각 표시** — Compose [Canvas] + [drawLine] 으로 1px wide vertical line 표시.
+ *    blink 애니메이션은 [rememberInfiniteTransition] + [animateFloat] alpha (500ms cycle, KISS
+ *    정합 — 단순 alpha 0 ↔ 1 toggle).
+ * 4. **invalid state 시 표시 0** (UDQ_ITER5-13 = A null fallback 정합) — 다음 케이스에서 caret
+ *    표시 0 (return early):
+ *    - [resolveCaretPosition] null 반환 (paragraph 미발견 / displayPage 식별 실패 / Stage 2
+ *      default body fallback).
+ *    - [pageViewports] 안에 caret.pageId 와 일치하는 [PageViewport] 미존재 (caret 이 viewport
+ *      외 page 에 위치 — page culling 정합).
  *
- * Phase 3.5 교훈 반영:
- * - ✅ State Hoisting 패턴 (파라미터 값 직접 사용)
- * - ✅ SideEffect로 recomposition 추적
- * - ✅ BuildConfig.DEBUG 조건부 로그
- * - ❌ derivedStateOf 사용 금지
+ * # KISS 정책 (UDQ_ITER5-3 = A — Stage 3 영역)
  *
- * DOCUNOTE-101 Stage 20: 좌표 변환 수정 (좌표 변환 아키텍처 재설계)
- * - calculateCursorRect()는 zoomLevel=1.0 고정으로 Content 좌표 반환
- * - transformState.contentToScreen()으로 Screen 좌표 변환 필수
- * - 줌/패닝 상태에서 커서가 올바른 위치에 렌더링됨
+ * 본 rewrite 는 **단순 1px vertical line + alpha blink** 의 KISS 본문에 한정된다. 향후 보강
+ * 영역 (DOCUNOTE-88 Stage 23 정합 / Iteration 6+):
+ * - 빈 paragraph 시각적 피드백 (paragraph height 가 line height 보다 작은 경우 fallback rect)
+ * - bidi text caret 방향 표시 (LTR / RTL caret bias)
+ * - composing text caret style (한글 IME — Iteration 6 영역)
  *
- * @param cursorPosition 커서 위치 (null이면 렌더링 스킵)
- * @param positionCalculator 좌표 계산기 (DocumentPosition -> Rect 변환, Content 좌표)
- * @param transformState 줌/패닝 변환 상태 (Content -> Screen 변환에 사용)
- * @param modifier Compose Modifier
+ * # 도메인 명명 — `CursorLayer`
+ *
+ * 약식 식별자 (`CL`, `CursorL`) 사용 금지. 기존 placeholder (Stage 1 의 21 줄 placeholder, 폐기된
+ * v1 [com.starpiece.docunote.domain.layout.model.DocumentPosition] 의존 + Compose drawBehind
+ * cursor blink 의 v1 본문 폐기 — DOCUNOTE-155 정합) 의 본 Layer 책임을 보존하면서 v2 단일 cursor
+ * StateFlow + LayoutEngine.resolveCaretPosition 의존으로 본문 격상.
+ *
+ * @param cursor 현재 [Cursor] (paragraphId / charOffset SSoT 식별자).
+ * @param document 현재 [Document] (LayoutEngine 호출의 source — page 식별 / paragraph 검색).
+ * @param layoutEngine [LayoutEngine] 인스턴스 (Stage 2 산출 [LayoutEngine.resolveCaretPosition]
+ *   호출 — Iter 5 Stage 2 default body fallback `null` 정책 정합).
+ * @param pageViewports 현재 가시 영역 안 [PageViewport] list ([com.starpiece.docunote.presentation.rendering.ViewportManager.getPageViewports]
+ *   결과). 본 Layer 는 caret 의 displayPage 가 본 list 안에 있을 때만 표시 — viewport 외 caret
+ *   은 자연 culling.
+ * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `LocalDensity.current.density
+ *   * 160f`). EditorCanvas 가 caller 로서 동일 dpi 를 cascading 한다 (RenderMediaContext.dpi 와
+ *   SSoT 정합).
+ * @param modifier Compose [Modifier] (호출자 EditorCanvas 가 [Modifier.fillMaxSize] 등으로 layout
+ *   결정).
+ *
+ * @see TapToMoveCursorLayer
+ * @see LayoutEngine.resolveCaretPosition
+ * @see com.starpiece.docunote.domain.layout.model.CaretPosition
+ * @see PageViewport
+ * @see com.starpiece.docunote.presentation.compose.screens.EditorCanvas
  */
 @Composable
 fun CursorLayer(
-    cursorPosition: DocumentPosition?,
-    positionCalculator: PositionCalculator,
-    transformState: TransformState = TransformState.IDENTITY,
+    cursor: Cursor,
+    document: Document,
+    layoutEngine: LayoutEngine,
+    pageViewports: List<PageViewport>,
+    dpi: Float,
     modifier: Modifier = Modifier
 ) {
-    // DOCUNOTE-86 Stage 5: 성능 모니터링
-    val performanceMonitor = remember { PerformanceMonitor("CursorLayer") }
+    // Step 1 — caret 의 page-local EMU rect 산출 (Stage 2 산출 [LayoutEngine.resolveCaretPosition]).
+    //   null 반환 시 (paragraph 미발견 / displayPage 식별 실패 / Stage 2 default body fallback)
+    //   caret 표시 0.
+    val caretPosition = remember(cursor, document, layoutEngine) {
+        layoutEngine.resolveCaretPosition(
+            document = document,
+            paragraphId = cursor.paragraphId,
+            charOffset = cursor.charOffset
+        )
+    } ?: return
 
-    // DOCUNOTE-90 임시: 커서 깜빡임 비활성화 (RepeatMode.Reverse 버그 회피)
-    // TODO: 깜빡임 애니메이션 수정 필요
-    val alpha = 1f  // 항상 보이게 설정
+    // Step 2 — caret 의 display PageViewport 검색 (page culling 정합).
+    //   pageViewports 는 가시 영역 안 page list 이므로, caretPosition.pageId 가 본 list 에
+    //   없으면 caret 이 viewport 외 page 에 위치한 것으로 표시 0.
+    val pageViewport = pageViewports.firstOrNull { it.page.id == caretPosition.pageId }
+        ?: return
 
-    // 원래 코드 (주석 처리):
-    // val infiniteTransition = rememberInfiniteTransition(label = "cursorBlink")
-    // val alpha by infiniteTransition.animateFloat(
-    //     initialValue = 1f,
-    //     targetValue = 0f,
-    //     animationSpec = infiniteRepeatable(
-    //         animation = tween(durationMillis = 500),
-    //         repeatMode = RepeatMode.Reverse
-    //     ),
-    //     label = "cursorAlpha"
-    // )
+    // Step 3 — page-local EMU → content space pixel 변환 (R6 정합 — pageTopContentPx 누적).
+    //   caret rect 는 page-local EMU 좌표 — page top 의 cumulative content space top Y
+    //   (pageTopContentPx) 를 누적하여 content space pixel 좌표 산출.
+    val caretRect = caretPosition.rect
+    val caretLeftPx = CoordinateSystem.emuToPixel(caretRect.left, dpi)
+    val caretTopPx = CoordinateSystem.emuToPixel(caretRect.top, dpi) +
+        pageViewport.pageTopContentPx
+    val caretBottomPx = CoordinateSystem.emuToPixel(caretRect.bottom, dpi) +
+        pageViewport.pageTopContentPx
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .drawBehind {
-                // DOCUNOTE-86 Stage 5: 프레임 시작 기록
-                performanceMonitor.recordFrame()
-
-                // 조건부 렌더링: cursorPosition이 null이면 스킵
-                if (cursorPosition != null) {
-                    // DOCUNOTE-101 Stage 20: 좌표 변환 수정
-                    // calculateCursorRect()는 zoomLevel=1.0 고정으로 Content 좌표 반환
-                    // transformState.contentToScreen()으로 Screen 좌표 변환 필수
-
-                    // DOCUNOTE-86 Stage 1: PositionCalculator.calculateCursorRect() 통합
-                    // Content 좌표로 커서 영역 계산
-                    val contentCursorRect = positionCalculator.calculateCursorRect(cursorPosition)
-
-                    // DOCUNOTE-101 Stage 20: Content -> Screen 좌표 변환
-                    val (screenLeft, screenTop) = transformState.contentToScreen(
-                        contentCursorRect.left, contentCursorRect.top
-                    )
-                    val (_, screenBottom) = transformState.contentToScreen(
-                        contentCursorRect.left, contentCursorRect.bottom
-                    )
-
-                    // DOCUNOTE-88 Stage 23: 빈 단락 선택 시각적 피드백
-                    val paragraph = cursorPosition.paragraph
-
-                    // DOCUNOTE-90: 가설 C 검증 - Compose recomposition 시점의 paragraph.runs 상태
-                    if (com.starpiece.docunote.BuildConfig.DEBUG) {
-                        android.util.Log.d("CURSOR_LAYER", "[Render] paragraph.id=${paragraph.id}, runs=${paragraph.runs.map { it.text }}, runs.size=${paragraph.runs.size}, isEmpty=${paragraph.isEmpty()}")
-                        android.util.Log.d("CURSOR_LAYER", "[Transform] content=(${contentCursorRect.left}, ${contentCursorRect.top}) -> screen=($screenLeft, $screenTop), scale=${transformState.scale}")
-                    }
-
-                    val isEmptyParagraph = paragraph.isEmpty()
-
-                    if (isEmptyParagraph) {
-                        // 빈 단락: 얇은 선택 영역 표시 (반투명 파란색)
-                        if (BuildConfig.DEBUG) {
-                            android.util.Log.d(
-                                "CursorLayer",
-                                "[Stage 23] Empty paragraph cursor, drawing indicator for paragraph=${paragraph.id}"
-                            )
-                        }
-
-                        // DOCUNOTE-146 Stage 11 (D14 + UDQ-4): Cursor indicator 너비 SSoT 사용.
-                        val indicatorWidth = CURSOR_INDICATOR_WIDTH_DP.toPx()
-                        drawRect(
-                            color = Color.Blue.copy(alpha = 0.3f * alpha), // 애니메이션 적용
-                            topLeft = Offset(screenLeft, screenTop),
-                            size = androidx.compose.ui.geometry.Size(
-                                width = indicatorWidth,
-                                height = screenBottom - screenTop
-                            )
-                        )
-                    } else {
-                        // 일반 커서: 깜빡이는 검은색 세로선 (CURSOR_INDICATOR_WIDTH_DP 굵기)
-                        // DOCUNOTE-146 Stage 11 (D14 + UDQ-4): Cursor indicator 너비 SSoT 사용.
-                        drawLine(
-                            color = Color.Black.copy(alpha = alpha),
-                            start = Offset(screenLeft, screenTop),
-                            end = Offset(screenLeft, screenBottom),
-                            strokeWidth = CURSOR_INDICATOR_WIDTH_DP.toPx()
-                        )
-                    }
-                }
-
-                // DOCUNOTE-86 Stage 5: FPS 통계 로그 (DEBUG 빌드에서만)
-                if (BuildConfig.DEBUG) {
-                    performanceMonitor.logStats(enableWarning = true)
-                }
-            }
+    // Step 4 — blink 애니메이션 (KISS 정합 — 단순 alpha 0 ↔ 1, 500ms cycle).
+    //   rememberInfiniteTransition 의 alpha 0..1 oscillation. Reverse 로 1 → 0 → 1 자연 toggle.
+    val infiniteTransition = rememberInfiniteTransition(label = "CursorLayer.blink")
+    val alpha by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 500, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "CursorLayer.alpha"
     )
 
-    // Recomposition 추적 (디버깅용)
-    SideEffect {
-        if (BuildConfig.DEBUG) {
-            // DOCUNOTE-101 Stage 20: 좌표 변환 정보 포함
-            val contentCursorRect = if (cursorPosition != null) {
-                positionCalculator.calculateCursorRect(cursorPosition)
-            } else {
-                null
-            }
-
-            val screenCoords = if (contentCursorRect != null) {
-                val (screenLeft, screenTop) = transformState.contentToScreen(
-                    contentCursorRect.left, contentCursorRect.top
-                )
-                val (_, screenBottom) = transformState.contentToScreen(
-                    contentCursorRect.left, contentCursorRect.bottom
-                )
-                Triple(screenLeft, screenTop, screenBottom)
-            } else {
-                null
-            }
-
-            android.util.Log.d("CursorDebug", """
-                ===== CursorLayer SideEffect =====
-                cursorPosition: $cursorPosition
-                cursorPosition.run: ${cursorPosition?.run}
-                contentRect: left=${contentCursorRect?.left}, top=${contentCursorRect?.top},
-                           width=${contentCursorRect?.width}, height=${contentCursorRect?.height}
-                screenCoords: left=${screenCoords?.first}, top=${screenCoords?.second}, bottom=${screenCoords?.third}
-                transformState: scale=${transformState.scale}, offset=(${transformState.offsetX}, ${transformState.offsetY})
-                visible: ${contentCursorRect != null && contentCursorRect.height > 0}
-                alpha: $alpha
-                ===================================
-            """.trimIndent())
-        }
+    // Step 5 — Compose Canvas + drawLine 으로 1px vertical caret 표시.
+    //   strokeWidth = 2f (px) — 일반적인 caret thickness 정합 (Material 3 default).
+    //   color = Color.Black (theme 무관 단순 본문, Iteration 6+ 영역에서 MaterialTheme.colorScheme.onSurface 등으로 격상 예정).
+    Canvas(modifier = modifier.fillMaxSize()) {
+        drawLine(
+            color = Color.Black.copy(alpha = alpha),
+            start = Offset(caretLeftPx, caretTopPx),
+            end = Offset(caretLeftPx, caretBottomPx),
+            strokeWidth = 2f
+        )
     }
 }

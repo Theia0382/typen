@@ -4,6 +4,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.HandlePosition
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.SelectableElement
 
 /**
@@ -109,6 +112,75 @@ class HandleRenderer {
             dpi = dpi
         ) {
             val handles = element.getHandlePositions()
+            for ((_, point) in handles) {
+                val px = CoordinateSystem.emuToPixel(point.x, dpi)
+                val py = CoordinateSystem.emuToPixel(point.y, dpi)
+
+                // 흰색 채우기 원 (배경)
+                canvas.drawCircle(px, py, HANDLE_RADIUS_PX, handleFillPaint)
+                // 파란색 테두리 원 (전경)
+                canvas.drawCircle(px, py, HANDLE_RADIUS_PX, handlePaint)
+            }
+        }
+    }
+
+    /**
+     * v2-호환 편집 핸들 렌더링 (bounds + transform 직접 path)
+     *
+     * Page-First Domain Model v2 의 [com.starpiece.docunote.domain.document.model.ShapeElement] /
+     * [com.starpiece.docunote.domain.document.model.ImageElement] 는 [SelectableElement]
+     * 인터페이스 구현을 폐기 (Stage 6 commit 04aa5b4) 하였으므로, v2 element 의 `bounds` /
+     * `transform` 필드를 직접 인자로 받는 신규 오버로드를 제공합니다.
+     *
+     * # 도입 배경 (DOCUNOTE-158 Iteration 13 Stage 4 — RC-SHAPE-5 + RC-IMAGE-6)
+     *
+     * Stage 7 영역에서 v1 cascading 보존을 위해 [SelectableElement] 시그니처는 유지한 채
+     * v2 element 위임 path 만 `NotImplementedError` stub 으로 보존되어 있었습니다 (RC-SHAPE-5 /
+     * RC-IMAGE-6). 본 Iteration 13 Stage 4 에서 v2 element 의 `bounds` / `transform` 필드만
+     * 사용하는 신규 오버로드를 추가하여 Pre-144 정합 (8 ResizeHandle + 1 RotationHandle) 의
+     * SSoT DRY 위임 path 를 회복합니다.
+     *
+     * # Pre-144 정합 (UDQ_ITER13-6 = A)
+     *
+     * [HandlePosition.boundsHandlePositions] 가 반환하는 9 핸들 (8 ResizeHandle + 1 RotationHandle)
+     * 을 동일 시각 (흰색 채우기 + 파란색 테두리 원) 으로 렌더링합니다.
+     *
+     * # 알고리즘
+     *
+     * 1. [CanvasTransformHelper.withElementTransform] 으로 element transform 적용
+     * 2. [HandlePosition.boundsHandlePositions] 로 9 핸들 좌표 (EMU) 계산
+     * 3. 각 핸들 좌표를 EMU → Pixel 변환 후 흰색 원 + 파란색 원 순서로 렌더링
+     *
+     * # Shape / Image 통합 SSoT (D_ITER13-3 = α)
+     *
+     * Shape + Image sibling 영역의 핸들 시각 동등성을 본 메서드 1 곳에서 보장합니다.
+     * Linear shape (LINE / ARROW) 의 LINE_START / LINE_END 핸들은 [boundsHandlePositions]
+     * 가 다루지 않으므로, linear shape 의 핸들 path 가 별도 필요한 경우 본 메서드와 분리된
+     * 후속 path 가 도입됩니다 (Iteration 13 Stage 4 의 영역 외).
+     *
+     * @param canvas Android [Canvas] (nativeCanvas)
+     * @param bounds 요소 바운딩 박스 (EMU 좌표) — v2 element 의 `bounds` 필드 직접 전달
+     * @param transform 요소 transform — v2 element 의 `transform` 필드 직접 전달
+     * @param dpi 화면 DPI (EMU → Pixel 변환용)
+     *
+     * @see HandlePosition.boundsHandlePositions
+     * @see com.starpiece.docunote.domain.document.model.ShapeElement
+     * @see com.starpiece.docunote.domain.document.model.ImageElement
+     */
+    fun renderHandles(
+        canvas: Canvas,
+        bounds: RectEMU,
+        transform: ElementTransform,
+        dpi: Float
+    ) {
+        CanvasTransformHelper.withElementTransform(
+            canvas = canvas,
+            transform = transform,
+            boundsEMU = bounds,
+            dpi = dpi
+        ) {
+            // Pre-144 정합 (UDQ_ITER13-6 = A): 8 ResizeHandle + 1 RotationHandle
+            val handles = HandlePosition.boundsHandlePositions(bounds)
             for ((_, point) in handles) {
                 val px = CoordinateSystem.emuToPixel(point.x, dpi)
                 val py = CoordinateSystem.emuToPixel(point.y, dpi)

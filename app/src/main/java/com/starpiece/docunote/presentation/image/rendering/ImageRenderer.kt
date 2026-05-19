@@ -7,6 +7,7 @@ import android.graphics.RectF
 import android.util.Log
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
@@ -45,7 +46,19 @@ import com.starpiece.docunote.presentation.rendering.ImageRenderer as V2ImageRen
  */
 class ImageRenderer(
     private val imageBitmapCache: ImageBitmapCache,
-    private val dpi: Float
+    private val dpi: Float,
+    /**
+     * Image byte 조회기 — DOCUNOTE-158 Iteration 13 Stage 5 (RC-IMAGE-7, UDQ_ITER13-8 = C).
+     *
+     * [renderImageElement] 안 [ImageBitmapCache.get] 의 `byteSource` lambda 가 본 resolver 의
+     * [ImageByteSourceResolver.resolveBytes] 를 호출하여 referenceKey → raw byte → Bitmap 디코딩
+     * path 를 결선합니다 (DIP 정합 — Domain interface 의존).
+     *
+     * default 는 [ImageByteSourceResolver.EMPTY] — 호환 fallback (placeholder 만 표시) 영역.
+     * 정상 wire 시점에는 [com.starpiece.docunote.data.image.MediaBytesStore] singleton 인스턴스가
+     * DI 로 주입됩니다.
+     */
+    private val imageByteSourceResolver: ImageByteSourceResolver = ImageByteSourceResolver.EMPTY
 ) : V2ImageRenderer {
 
     /**
@@ -219,15 +232,14 @@ class ImageRenderer(
      * @param element 렌더링할 ImageElement
      */
     fun renderImageElement(canvas: Canvas, element: ImageElement) {
-        // DOCUNOTE-157 Stage 7 (UDQ-7=A 잔존 cascading 보존):
-        //   v2 [ImageElement] 는 v1 의 `imageData` (Base64 inline) 필드를 폐기하고
-        //   `referenceKey` 단일화 (`.dnote` v2.1 §6.6.4 — media/ 파트로 이미지 바이너리 분리).
-        //   `validate()` / `bounds.isEmpty()` / `id: String` 도 v2 에서 변경됨.
-        //   Bitmap 디코딩 시스템 전체의 referenceKey 기반 마이그레이션은 DOCUNOTE-158 영역.
+        // DOCUNOTE-158 Iteration 13 Stage 5 (RC-IMAGE-7, UDQ_ITER13-8 = C):
+        //   v2 [ImageElement] 의 `referenceKey` (`.dnote` v2.1 §6.6.4 의 `media/img-{uuid}.{ext}`)
+        //   를 [imageBitmapCache] 에 query — cache miss 시 byteSource lambda 가
+        //   [imageByteSourceResolver] 를 통해 raw byte 를 lookup. byte null 시 placeholder
+        //   fallback (호환 영역).
         //
-        //   본 Stage 7 의 영역 (DI Module + 직접 호출자 wire) 외이므로 placeholder 만 그리는
-        //   fail-loud-but-soft fallback 으로 보존합니다 — 외곽 placeholder 박스 + X 표시는
-        //   디코딩 실패 시와 동일 시각 결과로 호출 흐름이 끊기지 않습니다.
+        //   DIP 정합 — Domain Layer 의 [ImageByteSourceResolver] interface 만 의존 (구현체
+        //   [com.starpiece.docunote.data.image.MediaBytesStore] 는 Data Layer SSoT singleton).
 
         // EMU → Pixel 좌표 변환은 v2 RectEMU 와 호환 (필드명 변경 없음).
         val left = CoordinateSystem.emuToPixel(element.bounds.left, dpi)
@@ -236,21 +248,33 @@ class ImageRenderer(
         val bottom = CoordinateSystem.emuToPixel(element.bounds.bottom, dpi)
         dstRect.set(left, top, right, bottom)
 
-        // Transform 적용 후 placeholder 렌더링 (referenceKey 기반 디코딩은 DOCUNOTE-158).
+        // Stage 5 (RC-IMAGE-7) — Bitmap 캐시 조회. byteSource lambda 가 cache miss 시에만
+        // resolver 를 호출 (cache hit 시 0회 호출). lambda 가 null 반환 시 cache 도 null 반환
+        // → placeholder fallback.
+        val bitmap = imageBitmapCache.get(element.referenceKey) {
+            imageByteSourceResolver.resolveBytes(element.referenceKey)
+        }
+
+        // Transform 적용 후 Bitmap drawBitmap 또는 placeholder 렌더링.
         CanvasTransformHelper.withElementTransform(
             canvas = canvas,
             transform = element.transform,
             boundsEMU = element.bounds,
             dpi = dpi
         ) {
-            renderPlaceholder(canvas, dstRect)
+            if (bitmap != null) {
+                canvas.drawBitmap(bitmap, null, dstRect, bitmapPaint)
+            } else {
+                renderPlaceholder(canvas, dstRect)
+            }
         }
 
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "renderImageElement (Stage 7 stub): id=${element.id.raw}, " +
+            Log.d(TAG, "renderImageElement: id=${element.id.raw}, " +
                 "bounds=(${element.bounds.left},${element.bounds.top}," +
                 "${element.bounds.right},${element.bounds.bottom}), " +
-                "referenceKey=${element.referenceKey} — placeholder only")
+                "referenceKey=${element.referenceKey}, " +
+                "bitmap=${bitmap?.let { "${it.width}x${it.height}" } ?: "null (placeholder)"}")
         }
     }
 
@@ -281,24 +305,35 @@ class ImageRenderer(
      * 선택된 이미지의 편집 핸들 렌더링
      *
      * 각 핸들은 흰색 채우기 + 파란색 테두리의 원으로 표시됩니다.
-     * 핸들 위치는 [ImageElement.getHandlePositions]에서 계산됩니다.
+     * 핸들 위치는 [com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions]
+     * 에서 EMU 좌표로 계산되며, [HandleRenderer] 가 EMU → Pixel 변환 후 렌더합니다.
      *
-     * DRY: [HandleRenderer]에 위임하여 ShapeRenderer와 동일한 핸들 스타일을 보장합니다.
+     * # DOCUNOTE-158 Iteration 13 Stage 4 — RC-IMAGE-6 회복
+     *
+     * Page-First Domain Model v2 의 [ImageElement] 는 v1 [com.starpiece.docunote.domain.layout.model.SelectableElement]
+     * 인터페이스 구현을 폐기 (Stage 6 commit 04aa5b4) 하였습니다. 본 Stage 4 에서
+     * [HandleRenderer.renderHandles] 의 v2-호환 신규 오버로드 (`bounds + transform` 직접 path)
+     * 에 위임하여 Pre-144 정합 (8 ResizeHandle + 1 RotationHandle — UDQ_ITER13-6 = A) 의
+     * SSoT DRY 위임 path 를 회복합니다.
+     *
+     * # Shape / Image 통합 SSoT (D_ITER13-3 = α)
+     *
+     * 본 위임은 [com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer.renderHandles]
+     * 와 동일 path 를 통해 동일 핸들 시각 (흰색 채우기 + 파란색 테두리 원) 을 보장합니다.
      *
      * @param canvas Android Canvas (nativeCanvas)
-     * @param element 선택된 ImageElement
+     * @param element 선택된 [ImageElement]
+     *
+     * @see HandleRenderer.renderHandles
+     * @see com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions
      */
     fun renderHandles(canvas: Canvas, element: ImageElement) {
-        // DOCUNOTE-157 Stage 7 (UDQ-7=A 잔존 cascading 보존):
-        //   v2 ImageElement (Page-First Domain Model v2) 는 v1 SelectableElement 를 implement
-        //   하지 않습니다. 핸들 렌더는 Compose UI 의 ImageLayer 가 사용하는 v1 cascading 영역 —
-        //   DOCUNOTE-158 에서 v2 SelectableElement adapter 또는 신규 Compose handle path
-        //   도입 후 재구현됩니다. 본 Stage 7 의 영역 (DI Module + 직접 호출자) 외이므로
-        //   fail-loud stub 으로 보존합니다.
-        throw NotImplementedError(
-            "ImageRenderer.renderHandles is pending DOCUNOTE-158 Compose UI cascading migration. " +
-                "v2 ImageElement (Page-First Domain Model v2) does not implement v1 SelectableElement. " +
-                "See HandleRenderer.renderHandles signature update area in DOCUNOTE-158 scope."
+        // Iter 13 Stage 4 (RC-IMAGE-6) — HandleRenderer 위임 (Pre-144 정합)
+        handleRenderer.renderHandles(
+            canvas = canvas,
+            bounds = element.bounds,
+            transform = element.transform,
+            dpi = dpi
         )
     }
 

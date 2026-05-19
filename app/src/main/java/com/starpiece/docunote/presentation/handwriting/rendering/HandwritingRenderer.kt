@@ -6,12 +6,12 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.util.Log
 import android.util.LruCache
-import com.starpiece.docunote.domain.document.model.DrawingElement
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush
+import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
-import com.starpiece.docunote.domain.handwriting.model.Stroke
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.presentation.compose.screens.layers.BrushPathBuilder
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.StrokePathConverter
 import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
@@ -19,50 +19,80 @@ import com.starpiece.docunote.presentation.rendering.StrokeRenderer
 import java.lang.ref.WeakReference
 
 /**
- * 손글씨 렌더러 (Phase 4 완성)
+ * 손글씨 렌더러 — Page-First Domain Model v2 정합 (DOCUNOTE-157 Stage 5 + DOCUNOTE-158 Iteration 12 Stage 2).
  *
- * Canvas에 손글씨 스트로크를 렌더링합니다.
+ * Canvas 에 손글씨 [StrokeElement] (PageElement sealed 자식 1/3) 를 렌더링합니다.
  *
- * 책임:
- * - Stroke → Android Path 변환 및 캐싱
- * - 실시간 렌더링 (그리는 중인 스트로크)
+ * # 책임
+ *
+ * - [StrokeElement] → Android [Path] 변환 및 캐싱
+ * - 실시간 렌더링 (그리는 중인 스트로크) — UDQ-8 = B 정합 (Compose State<List<StrokePoint>>
+ *   기반 live preview 의 endStroke 시점 immutable [StrokeElement] 산출)
  * - 완성된 스트로크 렌더링
- * - 펜 타입별 렌더링 (PEN, PRESSURE_PEN, HIGHLIGHTER)
- * - Path 캐싱 (LRU Cache)
+ * - 펜 타입별 렌더링 (PEN / PRESSURE_PEN / HIGHLIGHTER / ERASER)
+ * - Path 캐싱 (LRU Cache, key = `ElementId.raw`)
  *
- * MVP Phase 4:
- * - 벡터 기반 렌더링 (Android Path)
- * - LRU 캐싱 (최대 100개)
- * - 필압 기반 선 굵기 변화
- * - 하드웨어 가속 지원
+ * # v1 → v2 마이그레이션 (DOCUNOTE-158 Stage 2 — Tier B-1)
  *
- * Phase 5+:
- * - Dirty Region Tracking (변경된 영역만 재렌더링)
- * - OpenGL ES 렌더링 (120Hz 최적화)
- * - 스트로크 선택 UI
- * - 지우개 효과
+ * v1 `Stroke` (`handwriting/model/Stroke.kt`) / v1 `DrawingElement`
+ * (`document/model/DrawingElement.kt`) 는 폐기되었으며, 본 renderer 는 v2 [StrokeElement]
+ * 만 입력으로 받습니다 (PageElement sealed polymorphism). DeterministicBrush 알고리즘
+ * (Catmull-Rom + variable-width + tangent-continuous caps k=0.75 + 4 brush 종류) 은 그대로
+ * 보존되며 entity 시그니처만 정합화되었습니다.
  *
- * 성능 목표:
- * - 60fps (16ms 레이턴시)
- * - Path 캐싱으로 불필요한 재계산 방지
- * - WeakReference로 메모리 효율 향상
+ * v1 `DrawingElement.strokes: List<Stroke>` 의 paragraph-level 컨테이너 패턴은 v2 에서
+ * 폐기되었습니다 — v2 의 각 손글씨 stroke 는 독립된 [StrokeElement] 로서 [Page.overlays]
+ * 안에 직접 보유됩니다 (Page-First 정합). 따라서 v1 의 `renderDrawingElement` 메서드는
+ * 폐기됩니다 — 호출자 (RenderingPipeline / DefaultPageRenderer) 는 [Page.overlays] 의 각
+ * [StrokeElement] 마다 [render] 또는 [renderStrokeElement] 를 호출합니다.
  *
- * 사용 예:
- * ```kotlin
- * val renderer = HandwritingRenderer(dpi)
- * canvas.save()
- * renderer.renderDrawingElement(canvas, drawingElement)
- * canvas.restore()
- * ```
+ * # DOCUNOTE-158 Iteration 12 Stage 2 — Pre-144 정합 회복 (D_ITER12-3 = B)
  *
- * @property dpi 화면 DPI (EMU → Pixel 변환용)
+ * Iteration 11 산출의 [render] override 본문 (단순 `path.lineTo` for-loop + uniform width
+ * fallback + 신규 [Paint] 인스턴스) 은 폐기되고 Pre-144 (`dced842`) 정합 회복:
+ *
+ * 1. [BrushPathBuilder.buildPath] — PenType 분기 Path 산출 (UDQ_ITER12-2 = B + UDQ_ITER12-3 = A):
+ *    - PEN / HIGHLIGHTER → [StrokePathGenerator.generateCenterPath] (Catmull-Rom 보간)
+ *    - PRESSURE_PEN → [StrokePathGenerator.generateOutlinePath] (variable-width outline,
+ *      D_ITER12-2 = A — DeterministicBrush variable-width outline 회복)
+ *    - ERASER → null (영구 stroke 안 ERASER 자체 0 — Iter 11 Stage 3 의 ERASER mutation 0 정합)
+ * 2. [BrushPathBuilder.configureLivePaint] — Pre-144 §부록 B.4 정합 (UDQ_ITER12-5 = A
+ *    Paint 풀 활용 + UDQ_ITER12-7 = A HIGHLIGHTER cap/join ROUND/ROUND).
+ *
+ * 본 회복 path 는 Stage 1 ([com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer])
+ * 과 동일 helper 활용 — 영구 ↔ 실시간 시각 동등성 자동 보장 (D_ITER12-3 = B 정합).
+ *
+ * # 두 진입점 (v2 정합)
+ *
+ * 1. [render] — [StrokeRenderer] interface override (DOCUNOTE-157 Stage 5 산출 시그니처
+ *    + DOCUNOTE-158 Iteration 12 Stage 2 본문 회복). page-local 좌표계 + [RenderMediaContext.dpi]
+ *    기반 영구 stroke 렌더링 진입점. 호출자:
+ *    [com.starpiece.docunote.presentation.rendering.DefaultPageRenderer].
+ * 2. [renderStrokeElement] / [renderLiveStroke] — module-internal 진입점. Path 캐시 + Paint
+ *    풀 + DeterministicBrush 가변 굵기 알고리즘 분기를 활용. 호출자: 렌더링 파이프라인 안
+ *    캐시 활용 영역 + Compose live preview path.
+ *
+ * # 성능 목표
+ *
+ * - 60fps (16ms 레이턴시), 120Hz 환경에서 8.3ms 프레임 budget
+ * - Path 캐싱 (LRU 100) 으로 불필요한 재계산 방지
+ * - Paint 풀 (per-PenType reusable [Paint]) GC 압력 0 (UDQ_ITER12-5 = A)
+ * - WeakReference 로 메모리 효율 향상 (OOM 방지)
+ *
+ * @property dpi 화면 DPI (EMU → Pixel 변환용).
+ *
+ * @see StrokeElement
+ * @see StrokeRenderer
+ * @see DeterministicBrush
+ * @see BrushPathBuilder
  */
 class HandwritingRenderer(
     private val dpi: Float
 ) : StrokeRenderer {
 
     /**
-     * [StrokeRenderer] interface method (DOCUNOTE-157 Stage 5 신규 시그니처).
+     * [StrokeRenderer] interface method (DOCUNOTE-157 Stage 5 시그니처 + DOCUNOTE-158
+     * Iteration 12 Stage 2 본문 회복 — Pre-144 정합).
      *
      * # 책임 (Renderer spec v0.1 §5.2 / §11.3)
      *
@@ -70,28 +100,46 @@ class HandwritingRenderer(
      * 렌더링한다. 호출자 ([com.starpiece.docunote.presentation.rendering.DefaultPageRenderer]) 는
      * 본 메서드 호출 전 [Canvas] 좌표계를 page-local origin 으로 정렬해 둔다.
      *
-     * # 알고리즘 — module-internal 캡슐화 보존 (UDQ-6 = C)
+     * # DOCUNOTE-158 Iteration 12 Stage 2 — Pre-144 정합 회복 (D_ITER12-3 = B)
      *
-     * - **PEN / HIGHLIGHTER / ERASER (uniform width)**: [StrokePoint] 좌표를 직접 [Path]
-     *   로 변환 (`moveTo` + `lineTo`) → [DeterministicBrush.getProfile] 으로 brush 속성
-     *   (alpha / 굵기 배율) 적용 → [Canvas.drawPath] 호출.
-     * - **PRESSURE_PEN (variable width)**: PEN/HIGHLIGHTER 와 동일 알고리즘으로 단순화 —
-     *   본 Stage 5 의 [StrokeElement] 시그니처는 average pressure 를 별도 보유하지 않으므로
-     *   uniform width 로 fallback. variable-width outline path 합성은 module-internal
-     *   [StrokePathGenerator] 가 담당하나 본 신규 method 는 단순화된 paint pool 을 사용하며
-     *   기존 `Stroke` 기반 메서드 (renderStroke / renderDrawingElement) 와 알고리즘 동등.
+     * Iteration 11 산출의 단순 [Path.lineTo] for-loop + uniform width fallback + 신규 [Paint]
+     * 인스턴스 path 는 폐기. Stage 1 ([com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer])
+     * 과 동일 [BrushPathBuilder] 활용 — 영구 ↔ 실시간 시각 동등성 자동 보장:
      *
-     * 본 method 의 알고리즘은 새 알고리즘 도입이 아닌 — Stage 5 시그니처 정정 영역에서
-     * **기존 결정론적 brush 정책 (DeterministicBrush) 의 paragraph-level 진입점 마이그레이션**
-     * 이며, module-internal 의 [StrokePathConverter] / [StrokePathGenerator] / [DeterministicBrush]
-     * 캡슐화는 그대로 보존된다 (Stage 6 폐기 영역에서 신규 impl 이 module-internal 알고리즘을
-     * 직접 호출하도록 wire 가능).
+     * 1. [BrushPathBuilder.buildPath] — PenType 분기 Path 산출 (UDQ_ITER12-2 = B + UDQ_ITER12-3 = A):
+     *    - PEN / HIGHLIGHTER → [StrokePathGenerator.generateCenterPath] (Catmull-Rom 보간)
+     *    - PRESSURE_PEN → [StrokePathGenerator.generateOutlinePath] (variable-width outline path —
+     *      D_ITER12-2 = A 회복)
+     *    - ERASER → null (영구 stroke 안 ERASER 자체 0 — Iter 11 Stage 3 ERASER mutation 0 정합)
+     * 2. [BrushPathBuilder.configureLivePaint] — Pre-144 §부록 B.4 정합 (UDQ_ITER12-7 = A
+     *    HIGHLIGHTER cap/join ROUND/ROUND).
+     *
+     * # Paint 풀 활용 (UDQ_ITER12-5 = A)
+     *
+     * 본 클래스 안 [PenType] 별 reusable [Paint] 인스턴스 ([penPaint] / [pressurePenPaint] /
+     * [highlighterPaint] / [eraserPaint]) 를 [Paint] 풀로 활용. 매 frame 신규 [Paint] 인스턴스
+     * 생성 0 (GC 압력 회피). [BrushPathBuilder.configureLivePaint] 가 in-place reset + reconfigure
+     * 정합.
+     *
+     * # ERASER 영역 (Iter 11 Stage 3 정합)
+     *
+     * 영구 stroke 영역에서 ERASER stroke 자체 0 — [com.starpiece.docunote.application.viewmodel.HandwritingViewModel.endLiveStroke]
+     * 의 ERASER mutation 0 정합 (Iter 11 Stage 3 — `eraseStrokeElementsAt` 결선). 본
+     * defensive guard 는 [BrushPathBuilder.buildPath] / [BrushPathBuilder.configureLivePaint]
+     * 의 ERASER 분기 (null / false) 를 통해 자동 회피.
      *
      * # mediaContext 흡수 (Renderer spec v0.1 §3.2 / §11.4)
      *
-     * [RenderMediaContext.dpi] 가 EMU → pixel 변환의 단일 스칼라. 본 메서드는 본 클래스의
-     * `dpi` 필드 (기존 생성자 주입) 와 [mediaContext.dpi] 가 동일함을 가정한다 — Stage 7
-     * (DI wiring) 에서 매체별 DPI 가 정확히 주입되도록 보장한다.
+     * [RenderMediaContext.dpi] 가 EMU → pixel 변환의 단일 스칼라. [StrokePathGenerator] 인스턴스는
+     * 생성자 주입 dpi 기반이므로 본 method 는 본 클래스의 `dpi` 필드 (기존 생성자 주입) 와
+     * [mediaContext.dpi] 가 동일함을 가정한다 — DI wiring 영역에서 매체별 DPI 가 정확히 주입되도록
+     * 보장한다.
+     *
+     * # Path 캐시 (UDQ_ITER12-3 영역)
+     *
+     * 본 [render] override 는 영구 stroke 진입점이므로 [reusablePath] in-place reset path 활용.
+     * [BrushPathBuilder.buildPath] 의 `reusePath` 인자에 본 클래스의 [reusablePath] 를 전달하여
+     * GC 압력 최소화 (LRU Path 캐시는 [renderStrokeElement] / [renderLiveStroke] 진입점 영역).
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬한 상태.
      * @param element 렌더링할 [StrokeElement] (penType / color / baseWidth / points).
@@ -104,60 +152,104 @@ class HandwritingRenderer(
     ) {
         if (element.points.isEmpty()) return
 
-        val effectiveDpi = mediaContext.dpi
+        // Iteration 12 Stage 2 — Pre-144 정합 회복 본문 (D_ITER12-3 = B + UDQ_ITER12-2 = B +
+        //   UDQ_ITER12-3 = A + UDQ_ITER12-5 = A + UDQ_ITER12-7 = A).
+        //
+        //   Iter 11 산출의 단순 lineTo for-loop + uniform width fallback + 신규 Paint 인스턴스
+        //   path 는 폐기. Stage 1 (InkPreviewLayer) 과 동일 BrushPathBuilder 활용 — 영구 ↔ 실시간
+        //   시각 동등성 자동 보장.
 
-        // [StrokeElement.points] 의 EMU 좌표를 [Path] 로 변환 — 단순 lineTo 시퀀스.
-        // module-internal [StrokePathConverter] / [StrokePathGenerator] 캡슐화는 보존
-        // (Stage 6 영역에서 신규 impl 와의 wire 결정).
-        val path = Path()
-        val first = element.points.first()
-        path.moveTo(
-            CoordinateSystem.emuToPixel(first.x, effectiveDpi),
-            CoordinateSystem.emuToPixel(first.y, effectiveDpi)
+        // Step 1 — Path 산출 (BrushPathBuilder helper — UDQ_ITER12-2 = B + UDQ_ITER12-3 = A).
+        //   PEN / HIGHLIGHTER → generateCenterPath (Catmull-Rom)
+        //   PRESSURE_PEN → generateOutlinePath (variable-width outline — D_ITER12-2 = A)
+        //   ERASER → null (영구 stroke 안 ERASER 자체 0 — Iter 11 Stage 3 정합)
+        //
+        //   reusablePath in-place reset path 활용 — GC 압력 최소화.
+        val path = BrushPathBuilder.buildPath(
+            strokeElement = element,
+            strokePathGenerator = strokePathGenerator,
+            reusePath = reusablePath
+        ) ?: return  // ERASER 분기 — buildPath null → 본 영구 stroke 진입점에서 도달 0.
+
+        // Step 2 — PenConfig 변환 (Pre-144 정합 path).
+        //   StrokeElement 의 penType / color / baseWidth → PenConfig 로 packing.
+        //   BrushPathBuilder.configureLivePaint 인자 시그니처 정합 (Stage 1 과 동일 helper 활용).
+        //   minWidth / maxWidth / alpha 는 PenType SSoT 에서 회복 (PenConfig.withPenType 정합) —
+        //   본 helper 가 활용하지 않는 필드 (configureLivePaint 는 penType / color / baseWidth /
+        //   profile.alpha 만 활용) 이므로 default 값 보존.
+        val penConfig = PenConfig(
+            penType = element.penType,
+            color = element.color,
+            baseWidth = element.baseWidth
         )
-        for (i in 1 until element.points.size) {
-            val point = element.points[i]
-            path.lineTo(
-                CoordinateSystem.emuToPixel(point.x, effectiveDpi),
-                CoordinateSystem.emuToPixel(point.y, effectiveDpi)
+
+        // Step 3 — Paint 풀 활용 (UDQ_ITER12-5 = A — per-PenType reusable Paint, GC 압력 0).
+        //   매 frame 신규 Paint 인스턴스 생성 0. configureLivePaint 가 in-place reset + reconfigure.
+        val paint = acquirePaintForPenType(element.penType)
+        val configured = BrushPathBuilder.configureLivePaint(
+            paint = paint,
+            penConfig = penConfig,
+            dpi = mediaContext.dpi
+        )
+        if (!configured) return  // ERASER 분기 — configureLivePaint false → 본 진입점에서 도달 0.
+
+        // Step 4 — 단일 Path drawPath (Pre-144 정합).
+        //   호출자 (DefaultPageRenderer) 가 canvas 를 page-local origin 으로 정렬한 상태.
+        canvas.drawPath(path, paint)
+
+        if (Log.isLoggable(TAG, Log.DEBUG)) {
+            Log.d(
+                TAG,
+                "render (Iter 12 Stage 2): element=${element.id.raw}, " +
+                    "penType=${element.penType}, points=${element.points.size}, " +
+                    "dpi=${mediaContext.dpi}"
             )
         }
-
-        // [DeterministicBrush] SSoT 사용 — pen type 별 alpha / width multiplier 적용.
-        val profile = DeterministicBrush.getProfile(element.penType)
-        val effectiveWidth = DeterministicBrush.calculateWidth(
-            profile,
-            element.baseWidth,
-            pressure = 0f
-        )
-        val strokeWidthPixel = CoordinateSystem.pointToPixel(effectiveWidth, effectiveDpi)
-
-        // 매체 무관 결정론적 paint 생성 — 본 method 는 module-internal Paint 풀 (penPaint /
-        // pressurePenPaint / highlighterPaint / eraserPaint) 와 격리되어 신규 paint 인스턴스
-        // 사용. Paint 풀 공유는 Stage 7 (DI wiring) 영역에서 결정.
-        val paint = Paint().apply {
-            isAntiAlias = true
-            style = Paint.Style.STROKE
-            strokeCap = when (element.penType) {
-                PenType.HIGHLIGHTER -> Paint.Cap.SQUARE
-                else -> Paint.Cap.ROUND
-            }
-            strokeJoin = when (element.penType) {
-                PenType.HIGHLIGHTER -> Paint.Join.MITER
-                else -> Paint.Join.ROUND
-            }
-            color = if (element.penType == PenType.ERASER) Color.WHITE else element.color
-            alpha = profile.alpha
-            strokeWidth = strokeWidthPixel
-        }
-
-        canvas.drawPath(path, paint)
     }
+
+    /**
+     * Paint 풀 활용 — [PenType] 별 reusable [Paint] 인스턴스 반환 (UDQ_ITER12-5 = A 정합).
+     *
+     * 본 클래스 안 미리 생성된 [PenType] 별 [Paint] 인스턴스 ([penPaint] / [pressurePenPaint] /
+     * [highlighterPaint] / [eraserPaint]) 를 반환. [BrushPathBuilder.configureLivePaint] 가
+     * in-place reset + reconfigure 하므로 호출자는 별도 release 불요 (PaintPool acquire/release
+     * pattern 정합).
+     *
+     * # ERASER 영역
+     *
+     * 영구 stroke 영역에서 ERASER stroke 자체 0 (Iter 11 Stage 3 정합) 이지만, defensive 정합으로
+     * [eraserPaint] 반환. 호출자 [render] 의 [BrushPathBuilder.configureLivePaint] false 분기로
+     * drawPath 자체 0.
+     *
+     * @param penType [StrokeElement.penType].
+     * @return 해당 [PenType] 의 reusable [Paint] 인스턴스 (in-place 변경 가능).
+     */
+    private fun acquirePaintForPenType(penType: PenType): Paint {
+        return when (penType) {
+            PenType.PEN -> penPaint
+            PenType.PRESSURE_PEN -> pressurePenPaint
+            PenType.HIGHLIGHTER -> highlighterPaint
+            PenType.ERASER -> eraserPaint
+        }
+    }
+
+    /**
+     * 재사용 [Path] 인스턴스 ([render] override 진입점 전용 — UDQ_ITER12-3 정합).
+     *
+     * [BrushPathBuilder.buildPath] 의 `reusePath` 인자로 전달되어 in-place reset + reconfigure
+     * 활용. 매 frame 신규 [Path] 인스턴스 생성 0 — GC 압력 최소화.
+     *
+     * 본 [reusablePath] 는 [render] override 영구 stroke 진입점 전용. [renderStrokeElement] /
+     * [renderLiveStroke] 진입점은 별도 LRU [pathCache] / [strokePathGenerator] reusePath 활용
+     * (보존 영역).
+     */
+    private val reusablePath: Path = Path()
+
     companion object {
         private const val TAG = "HandwritingRenderer"
 
         /**
-         * Path 캐시 최대 크기
+         * Path 캐시 최대 크기.
          *
          * LRU 정책으로 최근 사용된 100개의 Path만 유지합니다.
          */
@@ -165,10 +257,10 @@ class HandwritingRenderer(
     }
 
     /**
-     * Path 캐시 (LRU)
+     * Path 캐시 (LRU).
      *
-     * Key: Stroke ID
-     * Value: WeakReference<CachedPath>
+     * Key: [com.starpiece.docunote.domain.document.model.ElementId.raw] (StrokeElement 식별자).
+     * Value: WeakReference<CachedPath>.
      *
      * WeakReference 사용 이유:
      * - 메모리 압박 시 GC가 캐시를 회수할 수 있음
@@ -194,12 +286,9 @@ class HandwritingRenderer(
     }
 
     /**
-     * 캐시 통계
+     * 캐시 통계.
      *
      * 캐시 성능 모니터링용 통계를 수집합니다.
-     * - hits: 캐시 히트 횟수
-     * - misses: 캐시 미스 횟수
-     * - evictions: 캐시 제거 횟수 (LRU 또는 메모리 압박)
      */
     private data class CacheStats(
         var hits: Int = 0,
@@ -207,25 +296,22 @@ class HandwritingRenderer(
         var evictions: Int = 0
     ) {
         /**
-         * 캐시 히트율 (0.0 ~ 1.0)
-         *
-         * 0.0: 모든 요청이 미스 (캐시 부재)
-         * 1.0: 모든 요청이 히트 (캐시 완벽)
+         * 캐시 히트율 (0.0 ~ 1.0).
          */
         val hitRate: Float
             get() = if (hits + misses > 0) hits.toFloat() / (hits + misses) else 0f
     }
 
     /**
-     * Path 캐시 통계
+     * Path 캐시 통계.
      */
     private val pathCacheStats = CacheStats()
 
     /**
-     * 캐시된 Path 데이터
+     * 캐시된 Path 데이터.
      *
-     * @property path Android Path 객체
-     * @property timestamp 캐시 생성 시각 (무효화 판단용)
+     * @property path Android Path 객체.
+     * @property timestamp 캐시 생성 시각 (무효화 판단용).
      */
     private data class CachedPath(
         val path: Path,
@@ -233,21 +319,17 @@ class HandwritingRenderer(
     )
 
     /**
-     * 가변 굵기 외곽선 Path 생성기
+     * 가변 굵기 외곽선 Path 생성기.
      *
-     * PRESSURE_PEN의 가변 굵기 렌더링에 사용됩니다.
-     * Paint.style = FILL 방식의 Outline Path를 생성합니다.
+     * PRESSURE_PEN 의 가변 굵기 렌더링에 사용됩니다.
+     * Paint.style = FILL 방식의 Outline Path 를 생성합니다.
      *
      * @see StrokePathGenerator
      */
     private val strokePathGenerator = StrokePathGenerator(dpi)
 
     /**
-     * 가변 굵기 외곽선 채우기 Paint
-     *
-     * [StrokePathGenerator]가 생성한 Outline Path를 채우는 데 사용됩니다.
-     * Paint.style = FILL이므로 strokeWidth, strokeCap, strokeJoin은 불필요합니다.
-     * 가변 굵기 정보는 Path 자체에 인코딩되어 있습니다.
+     * 가변 굵기 외곽선 채우기 Paint.
      */
     private val outlineFillPaint = Paint().apply {
         style = Paint.Style.FILL
@@ -255,7 +337,7 @@ class HandwritingRenderer(
     }
 
     /**
-     * Paint 객체 풀 (재사용)
+     * Paint 객체 풀 (재사용).
      *
      * Paint 생성 비용을 줄이기 위해 펜 타입별로 미리 생성해둡니다.
      */
@@ -289,175 +371,178 @@ class HandwritingRenderer(
     }
 
     /**
-     * DrawingElement 렌더링
+     * [StrokeElement] 렌더링 — module-internal 진입점 (Path 캐시 + Paint 풀 + 가변 굵기 분기).
      *
-     * DrawingElement 내 모든 Stroke를 렌더링합니다.
+     * v2 page overlay 의 [StrokeElement] 를 캐시 기반으로 렌더링합니다. 외부 호출자는
+     * 본 메서드 또는 [render] (StrokeRenderer interface) 중 적절한 것을 사용합니다.
      *
-     * @param canvas Android Canvas
-     * @param element 렌더링할 DrawingElement
+     * # v1 → v2 마이그레이션 (DOCUNOTE-158 Stage 2)
+     *
+     * v1 `renderDrawingElement(element: DrawingElement)` 는 폐기되었습니다 — v2 의
+     * 각 stroke 는 [Page.overlays] 안 독립된 [StrokeElement] 이므로, 호출자는 페이지
+     * 단위로 본 메서드를 element 마다 직접 호출합니다 (Page-First 정합).
+     *
+     * @param canvas Android [Canvas].
+     * @param element 렌더링할 [StrokeElement] (PageElement sealed 자식 1/3).
      */
-    fun renderDrawingElement(canvas: Canvas, element: DrawingElement) {
-        if (element.isEmpty()) {
+    fun renderStrokeElement(canvas: Canvas, element: StrokeElement) {
+        if (element.points.isEmpty()) {
             return
         }
 
-        for (stroke in element.strokes) {
-            renderStroke(canvas, stroke, isLive = false)
-        }
+        renderElementInternal(canvas, element, isLive = false)
     }
 
     /**
-     * 실시간 스트로크 렌더링
+     * 실시간 스트로크 렌더링 — UDQ-8 = B 정합.
      *
-     * 그리는 중인 스트로크를 실시간으로 렌더링합니다.
-     * 캐싱하지 않고 매번 새로 그립니다 (동적 변화).
+     * 그리는 중인 스트로크를 실시간으로 렌더링합니다. 캐싱하지 않고 매번 새로 그립니다
+     * (동적 변화).
      *
-     * @param canvas Android Canvas
-     * @param stroke 렌더링할 현재 Stroke
+     * # UDQ-8 = B 정합 (Compose State<List<StrokePoint>> 기반)
+     *
+     * EditorCanvas 의 live preview 는 Compose [androidx.compose.runtime.State]<List<StrokePoint>>
+     * 에 사용자 펜 입력 중 immutable List 를 누적합니다. endStroke 시점에 모은 List 가
+     * 즉시 새 [StrokeElement] 로 packing 되어 [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay]
+     * 로 dispatch 되며, 본 메서드는 endStroke *직전* 까지의 부분 stroke 를 미리보기 위한
+     * intermediate immutable [StrokeElement] 를 입력으로 받습니다 (Builder 패턴 회피).
+     *
+     * @param canvas Android [Canvas].
+     * @param element 렌더링할 현재 진행 중인 [StrokeElement] (실시간 미리보기).
      */
-    fun renderLiveStroke(canvas: Canvas, stroke: Stroke) {
-        if (stroke.isEmpty()) {
+    fun renderLiveStroke(canvas: Canvas, element: StrokeElement) {
+        if (element.points.isEmpty()) {
             return
         }
 
-        renderStroke(canvas, stroke, isLive = true)
+        renderElementInternal(canvas, element, isLive = true)
     }
 
     /**
-     * Stroke 렌더링 (메인 진입점)
+     * Path 기반 [StrokeElement] 렌더링 (내부 분기 entry point).
      *
-     * Path 기반 렌더링을 수행합니다.
-     *
-     * @param canvas Android Canvas
-     * @param stroke 렌더링할 Stroke
-     * @param isLive 실시간 렌더링 여부 (true면 캐싱 안 함)
-     */
-    private fun renderStroke(canvas: Canvas, stroke: Stroke, isLive: Boolean) {
-        renderStrokeWithPath(canvas, stroke, isLive)
-    }
-
-    /**
-     * Path 기반 Stroke 렌더링
-     *
-     * Android Path API를 사용한 벡터 기반 렌더링입니다.
-     *
-     * PenType에 따라 렌더링 방식을 분기합니다:
+     * [PenType] 에 따라 렌더링 방식을 분기합니다:
      * - **PRESSURE_PEN** ([PenType.supportsVariableWidth] = true):
-     *   [StrokePathGenerator]로 가변 굵기 Outline Path를 생성하고
-     *   Paint.style = FILL로 채워서 렌더링합니다.
+     *   [StrokePathGenerator] 로 가변 굵기 Outline Path 를 생성하고
+     *   Paint.style = FILL 로 채워서 렌더링합니다.
      * - **PEN, HIGHLIGHTER, ERASER** (균일 굵기):
-     *   기존 [StrokePathConverter]로 중심선 Path를 생성하고
-     *   Paint.style = STROKE로 렌더링합니다.
+     *   [StrokePathConverter] 로 중심선 Path 를 생성하고
+     *   Paint.style = STROKE 로 렌더링합니다.
      *
-     * @param canvas Android Canvas
-     * @param stroke 렌더링할 Stroke
-     * @param isLive 실시간 렌더링 여부 (true면 캐싱 안 함)
+     * @param canvas Android Canvas.
+     * @param element 렌더링할 [StrokeElement].
+     * @param isLive 실시간 렌더링 여부 (true면 캐싱 안 함).
      */
-    private fun renderStrokeWithPath(canvas: Canvas, stroke: Stroke, isLive: Boolean) {
-        if (stroke.penType.supportsVariableWidth()) {
-            // 가변 굵기 -> Outline Path + FILL
-            renderVariableWidthStroke(canvas, stroke, isLive)
+    private fun renderElementInternal(
+        canvas: Canvas,
+        element: StrokeElement,
+        isLive: Boolean
+    ) {
+        if (element.penType.supportsVariableWidth()) {
+            renderVariableWidthStroke(canvas, element, isLive)
         } else {
-            // 균일 굵기 -> 기존 STROKE 방식
-            renderUniformWidthStroke(canvas, stroke, isLive)
+            renderUniformWidthStroke(canvas, element, isLive)
         }
     }
 
     /**
-     * 가변 굵기 스트로크 렌더링 (PRESSURE_PEN)
+     * 가변 굵기 스트로크 렌더링 (PRESSURE_PEN).
      *
-     * [StrokePathGenerator]로 Outline Path를 생성하고
-     * [outlineFillPaint] (Paint.style = FILL)로 채워서 렌더링합니다.
+     * [StrokePathGenerator] 로 Outline Path 를 생성하고 [outlineFillPaint] (Paint.style = FILL)
+     * 로 채워서 렌더링합니다. 가변 굵기 정보는 Outline Path 자체에 인코딩되어 있으므로
+     * Paint 의 strokeWidth 는 설정하지 않습니다.
      *
-     * 가변 굵기 정보는 Outline Path 자체에 인코딩되어 있으므로
-     * Paint의 strokeWidth는 설정하지 않습니다.
-     *
-     * @param canvas Android Canvas
-     * @param stroke 렌더링할 Stroke (PRESSURE_PEN)
-     * @param isLive 실시간 렌더링 여부 (true면 캐싱 안 함)
+     * @param canvas Android Canvas.
+     * @param element 렌더링할 [StrokeElement] (PRESSURE_PEN).
+     * @param isLive 실시간 렌더링 여부 (true면 캐싱 안 함).
      */
-    private fun renderVariableWidthStroke(canvas: Canvas, stroke: Stroke, isLive: Boolean) {
+    private fun renderVariableWidthStroke(
+        canvas: Canvas,
+        element: StrokeElement,
+        isLive: Boolean
+    ) {
         val outlinePath = if (isLive) {
-            strokePathGenerator.generateOutlinePath(stroke)
+            strokePathGenerator.generateOutlinePath(element)
         } else {
-            getCachedOutlinePath(stroke)
+            getCachedOutlinePath(element)
         }
-        val paint = configureOutlineFillPaint(stroke)
+        val paint = configureOutlineFillPaint(element)
         canvas.drawPath(outlinePath, paint)
 
-        // 디버깅 (성능 영향 최소화)
         if (Log.isLoggable(TAG, Log.DEBUG)) {
-            Log.d(TAG, "renderVariableWidthStroke: stroke=${stroke.id}, points=${stroke.getPointCount()}, isLive=$isLive")
+            Log.d(
+                TAG,
+                "renderVariableWidthStroke: element=${element.id.raw}, " +
+                    "points=${element.points.size}, isLive=$isLive"
+            )
         }
     }
 
     /**
-     * 균일 굵기 스트로크 렌더링 (PEN, HIGHLIGHTER, ERASER)
+     * 균일 굵기 스트로크 렌더링 (PEN, HIGHLIGHTER, ERASER).
      *
-     * 기존 [StrokePathConverter]로 중심선 Path를 생성하고
-     * Paint.style = STROKE로 렌더링합니다.
-     * 기존 동작을 그대로 유지합니다.
+     * [StrokePathConverter] 로 중심선 Path 를 생성하고 Paint.style = STROKE 로 렌더링합니다.
      *
-     * @param canvas Android Canvas
-     * @param stroke 렌더링할 Stroke (PEN, HIGHLIGHTER, ERASER)
-     * @param isLive 실시간 렌더링 여부 (true면 캐싱 안 함)
+     * @param canvas Android Canvas.
+     * @param element 렌더링할 [StrokeElement] (PEN, HIGHLIGHTER, ERASER).
+     * @param isLive 실시간 렌더링 여부 (true면 캐싱 안 함).
      */
-    private fun renderUniformWidthStroke(canvas: Canvas, stroke: Stroke, isLive: Boolean) {
+    private fun renderUniformWidthStroke(
+        canvas: Canvas,
+        element: StrokeElement,
+        isLive: Boolean
+    ) {
         // Paint 설정
-        val paint = configurePaint(stroke)
+        val paint = configurePaint(element)
 
         // Path 가져오기 (캐시 또는 새로 생성)
         val path = if (isLive) {
-            // 실시간: 캐싱하지 않음
-            // Domain Stroke를 Presentation Path로 변환 (StrokePathConverter 사용)
-            StrokePathConverter.toPath(stroke, dpi)
+            // 실시간: 캐싱하지 않음.
+            StrokePathConverter.toPath(element, dpi)
         } else {
-            // 완성: 캐시 사용
-            getCachedPath(stroke)
+            // 완성: 캐시 사용.
+            getCachedPath(element)
         }
 
         // 렌더링
         canvas.drawPath(path, paint)
 
-        // 디버깅 (성능 영향 최소화)
         if (Log.isLoggable(TAG, Log.DEBUG)) {
-            Log.d(TAG, "renderUniformWidthStroke: stroke=${stroke.id}, points=${stroke.getPointCount()}, isLive=$isLive")
+            Log.d(
+                TAG,
+                "renderUniformWidthStroke: element=${element.id.raw}, " +
+                    "points=${element.points.size}, isLive=$isLive"
+            )
         }
     }
 
     /**
-     * Paint 설정
+     * Paint 설정 — 펜 타입과 속성에 따라 풀에서 Paint 를 구성합니다.
      *
-     * 펜 타입과 속성에 따라 Paint를 구성합니다.
-     *
-     * @param stroke Stroke 객체
-     * @return 설정된 Paint
+     * @param element [StrokeElement].
+     * @return 설정된 Paint.
      */
-    private fun configurePaint(stroke: Stroke): Paint {
-        return when (stroke.penType) {
-            PenType.PEN -> configurePenPaint(stroke, penPaint)
-            PenType.PRESSURE_PEN -> configurePressurePenPaint(stroke, pressurePenPaint)
-            PenType.HIGHLIGHTER -> configureHighlighterPaint(stroke, highlighterPaint)
-            PenType.ERASER -> configureEraserPaint(stroke, eraserPaint)
+    private fun configurePaint(element: StrokeElement): Paint {
+        return when (element.penType) {
+            PenType.PEN -> configurePenPaint(element, penPaint)
+            PenType.PRESSURE_PEN -> configurePressurePenPaint(element, pressurePenPaint)
+            PenType.HIGHLIGHTER -> configureHighlighterPaint(element, highlighterPaint)
+            PenType.ERASER -> configureEraserPaint(element, eraserPaint)
         }
     }
 
     /**
-     * 일반 펜 Paint 설정
-     *
-     * @param stroke Stroke 객체
-     * @param paint Paint 객체 (재사용)
-     * @return 설정된 Paint
+     * 일반 펜 Paint 설정.
      */
-    private fun configurePenPaint(stroke: Stroke, paint: Paint): Paint {
-        val profile = DeterministicBrush.getProfile(stroke.penType)
+    private fun configurePenPaint(element: StrokeElement, paint: Paint): Paint {
+        val profile = DeterministicBrush.getProfile(element.penType)
 
         // 색상 설정
-        paint.color = stroke.color
+        paint.color = element.color
 
         // 선 굵기 설정 (DeterministicBrush SSoT → Points → Pixels 변환)
         val effectiveWidth = DeterministicBrush.calculateWidth(
-            profile, stroke.baseWidth, pressure = 0f
+            profile, element.baseWidth, pressure = 0f
         )
         val strokeWidthPixel = CoordinateSystem.pointToPixel(effectiveWidth, dpi)
         paint.strokeWidth = strokeWidthPixel
@@ -469,26 +554,26 @@ class HandwritingRenderer(
     }
 
     /**
-     * 필압 펜 Paint 설정
+     * 필압 펜 Paint 설정 — 평균 필압으로 대표 굵기 계산 (MVP 간소화).
      *
-     * 필압에 따라 선 굵기가 변화합니다.
-     * 평균 필압으로 대표 굵기를 계산합니다 (MVP 간소화).
-     * Phase 5+: 포인트별로 굵기를 다르게 렌더링
-     *
-     * @param stroke Stroke 객체
-     * @param paint Paint 객체 (재사용)
-     * @return 설정된 Paint
+     * Phase 5+: 포인트별 가변 굵기 outline 은 [StrokePathGenerator] 가 담당합니다 — 본
+     * 메서드는 STROKE 모드 fallback 경로 (가변 굵기 분기에서 호출되지 않음).
      */
-    private fun configurePressurePenPaint(stroke: Stroke, paint: Paint): Paint {
-        val profile = DeterministicBrush.getProfile(stroke.penType)
+    private fun configurePressurePenPaint(element: StrokeElement, paint: Paint): Paint {
+        val profile = DeterministicBrush.getProfile(element.penType)
 
         // 색상 설정
-        paint.color = stroke.color
+        paint.color = element.color
 
-        // 필압 기반 선 굵기 계산 (DeterministicBrush SSoT)
-        val avgPressure = stroke.getAveragePressure()
+        // 평균 필압 계산 (StrokeElement 는 average 필드를 보유하지 않음 — 인라인 계산).
+        val avgPressure = if (element.points.isEmpty()) {
+            0f
+        } else {
+            element.points.map { it.pressure }.average().toFloat()
+        }
+
         val effectiveWidth = DeterministicBrush.calculateStrokeWidth(
-            profile, stroke.baseWidth, avgPressure
+            profile, element.baseWidth, avgPressure
         )
         val strokeWidthPixel = CoordinateSystem.pointToPixel(effectiveWidth, dpi)
         paint.strokeWidth = strokeWidthPixel
@@ -496,29 +581,27 @@ class HandwritingRenderer(
         // 투명도 설정 (BrushProfile SSoT)
         paint.alpha = profile.alpha
 
-        Log.d(TAG, "configurePressurePenPaint: avgPressure=$avgPressure, effectiveWidth=$effectiveWidth, widthPixel=$strokeWidthPixel")
+        Log.d(
+            TAG,
+            "configurePressurePenPaint: avgPressure=$avgPressure, " +
+                "effectiveWidth=$effectiveWidth, widthPixel=$strokeWidthPixel"
+        )
 
         return paint
     }
 
     /**
-     * 형광펜 Paint 설정
-     *
-     * 반투명하고 넓은 선으로 렌더링됩니다.
-     *
-     * @param stroke Stroke 객체
-     * @param paint Paint 객체 (재사용)
-     * @return 설정된 Paint
+     * 형광펜 Paint 설정 — 반투명, 넓은 선.
      */
-    private fun configureHighlighterPaint(stroke: Stroke, paint: Paint): Paint {
-        val profile = DeterministicBrush.getProfile(stroke.penType)
+    private fun configureHighlighterPaint(element: StrokeElement, paint: Paint): Paint {
+        val profile = DeterministicBrush.getProfile(element.penType)
 
         // 색상 설정
-        paint.color = stroke.color
+        paint.color = element.color
 
         // 형광펜 선 굵기 설정 (DeterministicBrush SSoT: widthMultiplier=3.0x)
         val effectiveWidth = DeterministicBrush.calculateWidth(
-            profile, stroke.baseWidth, pressure = 0f
+            profile, element.baseWidth, pressure = 0f
         )
         val strokeWidthPixel = CoordinateSystem.pointToPixel(effectiveWidth, dpi)
         paint.strokeWidth = strokeWidthPixel
@@ -530,25 +613,17 @@ class HandwritingRenderer(
     }
 
     /**
-     * 지우개 Paint 설정
-     *
-     * 지우개 팁 크기로 렌더링됩니다.
-     * 실제 삭제는 HitTest 기반으로 Application Layer에서 처리됩니다.
-     * 여기서는 시각적 피드백(흰색 선)만 제공합니다.
-     *
-     * @param stroke Stroke 객체
-     * @param paint Paint 객체 (재사용)
-     * @return 설정된 Paint
+     * 지우개 Paint 설정 — 시각적 피드백 전용 (실제 삭제는 Application Layer 책임).
      */
-    private fun configureEraserPaint(stroke: Stroke, paint: Paint): Paint {
-        val profile = DeterministicBrush.getProfile(stroke.penType)
+    private fun configureEraserPaint(element: StrokeElement, paint: Paint): Paint {
+        val profile = DeterministicBrush.getProfile(element.penType)
 
         // 지우개 색상: 흰색 (시각적 표시용)
         paint.color = Color.WHITE
 
         // 지우개 팁 크기 설정 (DeterministicBrush SSoT)
         val effectiveWidth = DeterministicBrush.calculateWidth(
-            profile, stroke.baseWidth, pressure = 0f
+            profile, element.baseWidth, pressure = 0f
         )
         val strokeWidthPixel = CoordinateSystem.pointToPixel(effectiveWidth, dpi)
         paint.strokeWidth = strokeWidthPixel
@@ -560,28 +635,24 @@ class HandwritingRenderer(
     }
 
     /**
-     * 캐시에서 Path 가져오기
-     *
-     * 캐시에 없으면 새로 생성하여 캐시에 저장합니다.
-     *
-     * **Stage 3: 통계 추적**
-     * - pathCacheStats 업데이트 (히트/미스)
-     *
-     * @param stroke Stroke 객체
-     * @return Android Path
+     * 캐시에서 Path 가져오기 — 캐시 미스 시 [StrokePathConverter] 로 새로 생성.
      */
-    private fun getCachedPath(stroke: Stroke): Path {
-        val strokeId = stroke.id
+    private fun getCachedPath(element: StrokeElement): Path {
+        val cacheKey = element.id.raw
 
         // 캐시 조회
-        val cachedRef = pathCache.get(strokeId)
+        val cachedRef = pathCache.get(cacheKey)
         val cached = cachedRef?.get()
 
         if (cached != null) {
             // 캐시 히트
             pathCacheStats.hits++
             if (Log.isLoggable(TAG, Log.DEBUG)) {
-                Log.d(TAG, "getCachedPath: Cache HIT for stroke $strokeId (hits=${pathCacheStats.hits})")
+                Log.d(
+                    TAG,
+                    "getCachedPath: Cache HIT for stroke $cacheKey " +
+                        "(hits=${pathCacheStats.hits})"
+                )
             }
             return cached.path
         }
@@ -589,64 +660,50 @@ class HandwritingRenderer(
         // 캐시 미스 → 새로 생성
         pathCacheStats.misses++
         if (Log.isLoggable(TAG, Log.DEBUG)) {
-            Log.d(TAG, "getCachedPath: Cache MISS for stroke $strokeId, creating new Path (misses=${pathCacheStats.misses})")
+            Log.d(
+                TAG,
+                "getCachedPath: Cache MISS for stroke $cacheKey, creating new Path " +
+                    "(misses=${pathCacheStats.misses})"
+            )
         }
-        // Domain Stroke를 Presentation Path로 변환 (StrokePathConverter 사용)
-        val newPath = StrokePathConverter.toPath(stroke, dpi)
+        val newPath = StrokePathConverter.toPath(element, dpi)
         val cachedPath = CachedPath(newPath)
 
         // 캐시에 저장 (WeakReference로)
-        pathCache.put(strokeId, WeakReference(cachedPath))
+        pathCache.put(cacheKey, WeakReference(cachedPath))
 
         return newPath
     }
 
     /**
-     * 가변 굵기 외곽선 채우기 Paint 설정
-     *
-     * [StrokePathGenerator]가 생성한 Outline Path를 FILL로 채울 때의 Paint를 구성합니다.
-     * 가변 굵기 정보는 Path 자체에 인코딩되어 있으므로
-     * STROKE 관련 속성(strokeWidth, strokeCap, strokeJoin)은 불필요합니다.
-     *
-     * color와 alpha만 설정합니다.
-     *
-     * @param stroke Stroke 객체 (PRESSURE_PEN)
-     * @return 설정된 Paint (style = FILL)
+     * 가변 굵기 외곽선 채우기 Paint 설정.
      */
-    private fun configureOutlineFillPaint(stroke: Stroke): Paint {
-        val profile = DeterministicBrush.getProfile(stroke.penType)
-        outlineFillPaint.color = stroke.color
+    private fun configureOutlineFillPaint(element: StrokeElement): Paint {
+        val profile = DeterministicBrush.getProfile(element.penType)
+        outlineFillPaint.color = element.color
         outlineFillPaint.alpha = profile.alpha
         return outlineFillPaint
     }
 
     /**
-     * 캐시에서 Outline Path 가져오기
-     *
-     * [StrokePathGenerator]가 생성한 Outline Path를 캐시합니다.
-     * 기존 [pathCache]를 동일하게 사용합니다.
-     *
-     * 캐시 키: stroke.id (기존과 동일)
-     * 캐시 크기: LRU [PATH_CACHE_SIZE] (기존과 동일)
-     *
-     * PRESSURE_PEN 스트로크와 다른 PenType의 스트로크는
-     * stroke.id가 고유하므로 캐시 키 충돌이 발생하지 않습니다.
-     *
-     * @param stroke Stroke 객체 (PRESSURE_PEN)
-     * @return Outline Path (Paint.style = FILL용)
+     * 캐시에서 Outline Path 가져오기 — 캐시 미스 시 [StrokePathGenerator] 로 새로 생성.
      */
-    private fun getCachedOutlinePath(stroke: Stroke): Path {
-        val strokeId = stroke.id
+    private fun getCachedOutlinePath(element: StrokeElement): Path {
+        val cacheKey = element.id.raw
 
         // 캐시 조회
-        val cachedRef = pathCache.get(strokeId)
+        val cachedRef = pathCache.get(cacheKey)
         val cached = cachedRef?.get()
 
         if (cached != null) {
             // 캐시 히트
             pathCacheStats.hits++
             if (Log.isLoggable(TAG, Log.DEBUG)) {
-                Log.d(TAG, "getCachedOutlinePath: Cache HIT for stroke $strokeId (hits=${pathCacheStats.hits})")
+                Log.d(
+                    TAG,
+                    "getCachedOutlinePath: Cache HIT for stroke $cacheKey " +
+                        "(hits=${pathCacheStats.hits})"
+                )
             }
             return cached.path
         }
@@ -654,48 +711,41 @@ class HandwritingRenderer(
         // 캐시 미스 -> StrokePathGenerator로 Outline Path 생성
         pathCacheStats.misses++
         if (Log.isLoggable(TAG, Log.DEBUG)) {
-            Log.d(TAG, "getCachedOutlinePath: Cache MISS for stroke $strokeId, generating outline Path (misses=${pathCacheStats.misses})")
+            Log.d(
+                TAG,
+                "getCachedOutlinePath: Cache MISS for stroke $cacheKey, generating outline " +
+                    "Path (misses=${pathCacheStats.misses})"
+            )
         }
-        val newPath = strokePathGenerator.generateOutlinePath(stroke)
+        val newPath = strokePathGenerator.generateOutlinePath(element)
         val cachedPath = CachedPath(newPath)
 
         // 캐시에 저장 (WeakReference로)
-        pathCache.put(strokeId, WeakReference(cachedPath))
+        pathCache.put(cacheKey, WeakReference(cachedPath))
 
         return newPath
     }
 
     /**
-     * 캐시 무효화
+     * 캐시 무효화 — 특정 [StrokeElement] 의 캐시를 제거합니다.
      *
-     * 특정 Stroke의 캐시를 제거합니다.
-     * Stroke 수정 시 호출됩니다.
-     *
-     * @param strokeId Stroke ID
+     * @param elementIdRaw [com.starpiece.docunote.domain.document.model.ElementId.raw] 값.
      */
-    fun invalidateCache(strokeId: String) {
-        pathCache.remove(strokeId)
-        Log.d(TAG, "invalidateCache: Removed stroke $strokeId from cache")
+    fun invalidateCache(elementIdRaw: String) {
+        pathCache.remove(elementIdRaw)
+        Log.d(TAG, "invalidateCache: Removed stroke $elementIdRaw from cache")
     }
 
     /**
-     * Stroke 캐시 무효화
-     *
-     * 특정 Stroke의 Path 캐시를 제거합니다.
-     * Stroke 수정 시 호출됩니다.
-     *
-     * @param strokeId Stroke ID
+     * Stroke 캐시 무효화 — [invalidateCache] 와 동등 (역사적 호환 alias).
      */
-    fun invalidateStrokeCache(strokeId: String) {
-        pathCache.remove(strokeId)
-        Log.d(TAG, "invalidateStrokeCache: Removed stroke $strokeId from path cache")
+    fun invalidateStrokeCache(elementIdRaw: String) {
+        pathCache.remove(elementIdRaw)
+        Log.d(TAG, "invalidateStrokeCache: Removed stroke $elementIdRaw from path cache")
     }
 
     /**
-     * 전체 캐시 초기화
-     *
-     * 모든 캐시를 제거합니다.
-     * 메모리 압박 시 또는 Document 변경 시 호출됩니다.
+     * 전체 캐시 초기화 — 메모리 압박 시 또는 Document 변경 시 호출됩니다.
      */
     fun clearCache() {
         pathCache.evictAll()
@@ -703,13 +753,7 @@ class HandwritingRenderer(
     }
 
     /**
-     * 메모리 부족 시 캐시 정리
-     *
-     * 메모리 압박 상황에서 Path 캐시를 정리합니다.
-     *
-     * **호출 시점**:
-     * - ComponentCallbacks2.onLowMemory()
-     * - ComponentCallbacks2.onTrimMemory(TRIM_MEMORY_RUNNING_CRITICAL)
+     * 메모리 부족 시 캐시 정리.
      */
     fun onLowMemory() {
         val pathCacheSize = pathCache.size()
@@ -718,11 +762,9 @@ class HandwritingRenderer(
     }
 
     /**
-     * 캐시 통계 조회
+     * 캐시 통계 조회 (디버깅 및 성능 분석용).
      *
-     * 디버깅 및 성능 분석용
-     *
-     * @return (현재 크기, 최대 크기, 히트율)
+     * @return (현재 크기, 최대 크기, 히트율).
      */
     fun getCacheStatistics(): Triple<Int, Int, Float> {
         val currentSize = pathCache.size()
@@ -739,26 +781,7 @@ class HandwritingRenderer(
     }
 
     /**
-     * 상세 캐시 통계 조회
-     *
-     * Path 캐시의 상세 통계를 반환합니다.
-     * 디버깅 및 성능 분석용입니다.
-     *
-     * **반환 구조**:
-     * ```
-     * {
-     *   "path": {
-     *     "size": 50,
-     *     "maxSize": 100,
-     *     "hits": 1000,
-     *     "misses": 200,
-     *     "evictions": 50,
-     *     "hitRate": 0.833
-     *   }
-     * }
-     * ```
-     *
-     * @return Map<String, Any> 상세 통계
+     * 상세 캐시 통계 조회.
      */
     fun getCacheStatisticsDetailed(): Map<String, Any> {
         return mapOf(
@@ -774,10 +797,7 @@ class HandwritingRenderer(
     }
 
     /**
-     * 리소스 정리
-     *
-     * Renderer 사용 종료 시 호출합니다.
-     * Path 캐시를 정리합니다.
+     * 리소스 정리 — Renderer 사용 종료 시 호출.
      */
     fun cleanup() {
         clearCache()

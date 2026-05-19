@@ -11,7 +11,14 @@ import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 //   기존 v1 의 `pipeline.renderDocumentOnly(canvas, document, getParagraphBounds)` 는
 //   Stage 6 폐기 — `pipeline.renderViewport(canvas, document, viewportPages, mediaContext)` 로 격상.
 //   썸네일은 첫 페이지만 그리므로 `viewportPages = document.pages.take(1)` (P9 정합).
+// DOCUNOTE-158 Iteration 2 Stage 1 (UDQ_ITER2-5 = D 사전 적용 / Renderer spec v0.2):
+//   `viewportPages: List<Page>` → `viewportPages: List<PageViewport>` 시그니처 격상.
+//   썸네일은 첫 페이지 전체 (clip 미적용) — pageLocalClip = null 단순 wrap.
+// DOCUNOTE-158 Iteration 3 Stage 1 (D_ITER3-2 = A / Renderer spec v0.3):
+//   PageViewport 에 pageTopContentPx: Float 신규 필드 추가 (필수 인자). 썸네일은 첫 페이지만
+//   렌더링 (P9) 이므로 pageTopContentPx = 0f (cumulative content space 의 origin = 첫 페이지 좌상단).
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
+import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
 import kotlinx.coroutines.CoroutineDispatcher
@@ -99,7 +106,13 @@ class CanvasThumbnailGenerator(
                 stack.pipeline.renderViewport(
                     canvas = canvas,
                     document = document,
-                    viewportPages = listOf(firstPage),
+                    viewportPages = listOf(
+                        PageViewport(
+                            page = firstPage,
+                            pageLocalClip = null,
+                            pageTopContentPx = 0f
+                        )
+                    ),
                     mediaContext = mediaContext
                 )
             }

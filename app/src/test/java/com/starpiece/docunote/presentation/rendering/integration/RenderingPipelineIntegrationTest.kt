@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.rendering.DefaultPageRenderer
+import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderingException
 import com.starpiece.docunote.presentation.rendering.RenderingPipelineImpl
 import com.starpiece.docunote.presentation.rendering.fixtures.RenderingFixtures
@@ -455,8 +456,14 @@ class RenderingPipelineIntegrationTest : BaseTest() {
         val pipeline = RenderingPipelineImpl(pageRenderer)
         val canvas = mockk<Canvas>(relaxed = true)
 
-        // 가시 페이지 = page index 1, 3 (총 2 개)
-        val visiblePages = listOf(document.pages[1], document.pages[3])
+        // 가시 페이지 = page index 1, 3 (총 2 개) — DOCUNOTE-158 Iteration 2 Stage 1 시그니처 정합.
+        // pageLocalClip = null 단순 path (Stage 2 의 ViewportManager 가 산출하기 전 단순 path).
+        // Iteration 3 Stage 1 (D_ITER3-2 = A): pageTopContentPx 신규 필드 — 본 통합 테스트에서는
+        // 0f 고정 (page-by-page translate 의 본문 검증은 RenderingPipelineImplTest 가 담당).
+        val visiblePages = listOf(
+            PageViewport(page = document.pages[1], pageLocalClip = null, pageTopContentPx = 0f),
+            PageViewport(page = document.pages[3], pageLocalClip = null, pageTopContentPx = 0f)
+        )
         pipeline.renderViewport(
             canvas = canvas,
             document = document,

@@ -15,6 +15,7 @@ import com.starpiece.docunote.presentation.layout.PaintPool
 //   필드 타입도 v2 정합.
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.TextRendererImpl
+import com.starpiece.docunote.presentation.rendering.ViewportManager
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
 
 /**
@@ -76,6 +77,9 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * @property shapeRenderer 도형 렌더러 (v2 [com.starpiece.docunote.presentation.rendering.ShapeRenderer] 정합)
  * @property imageRenderer 이미지 렌더러 (v2 [com.starpiece.docunote.presentation.rendering.ImageRenderer] 정합)
  * @property renderingPipeline v2 [RenderingPipeline] interface — 매체 무관 단일 진입점
+ * @property viewportManager 가시 영역 산출 + zoom/pan transform clamp (DOCUNOTE-158 Iteration 2 Stage 2,
+ *   UDQ-1 = B 결선) — Editor 의 Compose Canvas 가 [ViewportManager.getPageViewports] /
+ *   [ViewportManager.constrainTransform] 를 호출하여 가시 page + page-local clip 을 산출.
  */
 data class EditorDependencies(
     val document: Document,
@@ -90,5 +94,6 @@ data class EditorDependencies(
     val handwritingRenderer: HandwritingRenderer,
     val shapeRenderer: ShapeRenderer,
     val imageRenderer: ImageRenderer,
-    val renderingPipeline: RenderingPipeline
+    val renderingPipeline: RenderingPipeline,
+    val viewportManager: ViewportManager
 )

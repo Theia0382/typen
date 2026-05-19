@@ -5,31 +5,40 @@ import android.graphics.BitmapFactory
 import android.util.Log
 import android.util.LruCache
 import com.starpiece.docunote.BuildConfig
-import com.starpiece.docunote.domain.document.model.ImageElement
-import java.util.Base64
 
 /**
- * Base64 인코딩 이미지 데이터 -> Bitmap 디코딩 + LRU 캐시
+ * referenceKey → Bitmap 디코딩 + LRU 캐시 — Page-First Domain Model v2 정합 (DOCUNOTE-158
+ * Stage 3).
  *
- * ImageElement의 Base64 문자열을 Bitmap으로 디코딩하고,
- * LRU 캐시에 저장하여 동일 이미지의 반복 디코딩을 방지합니다.
+ * # 책임
  *
- * 캐시 정책:
- * - 최대 크기: [MAX_CACHE_SIZE_BYTES] (50MB, Bitmap 바이트 크기 기준)
- * - 최대 렌더링 해상도: [ImageElement.MAX_RENDER_DIMENSION] (2048x2048)
- * - 다운샘플링: [BitmapFactory.Options.inSampleSize] 사용
- * - LRU 정책으로 오래된 Bitmap 자동 제거
+ * v2 [com.starpiece.docunote.domain.document.model.ImageElement] 의 [referenceKey]
+ * (`.dnote` media/ 파트 entry key) 를 키로 Bitmap 인스턴스를 LRU 캐시합니다. 동일 이미지의
+ * 반복 디코딩을 방지합니다.
  *
- * 성능 최적화:
- * - [sizeOf] override로 Bitmap 실제 바이트 크기 기반 캐시 관리
- * - 다운샘플링으로 대용량 이미지의 메모리 사용량 제한
- * - Bitmap.Config.ARGB_8888 (4바이트/픽셀) 사용
+ * # v1 → v2 마이그레이션 (DOCUNOTE-158 Stage 3 — Tier B-2)
  *
- * 패턴 참조: ShapeRenderer.pathCache (LRU + WeakReference 패턴)
- * 차이점: Bitmap은 WeakReference 사용 시 GC에 의해 예측 불가하게
- * 해제될 수 있어 바이트 크기 기반 LruCache를 직접 사용합니다.
+ * - v1 `get(imageId, base64Data)` → v2 [get] (`referenceKey`, byte source provider) 정합.
+ * - v1 `ImageElement.imageData: String` (Base64 inline) 의존 폐기 → v2 byte source 는
+ *   호출자가 lambda 로 주입 (LibraryRepository 가 `.dnote` media/ 파트에서 byte 를 읽어
+ *   주입 — 후속 이슈 영역).
+ * - 캐시 키: `String` referenceKey 보존 (`media/img-{uuid}.{ext}` 명명 규칙 — `.dnote`
+ *   v2.1 §6.6.4).
  *
- * @see ImageElement
+ * # 캐시 정책
+ *
+ * - 최대 크기: [MAX_CACHE_SIZE_BYTES] (50MB, Bitmap 바이트 크기 기준).
+ * - 최대 렌더링 해상도: [MAX_RENDER_DIMENSION] (2048x2048).
+ * - 다운샘플링: [BitmapFactory.Options.inSampleSize] 사용.
+ * - LRU 정책으로 오래된 Bitmap 자동 제거.
+ *
+ * # 성능 최적화
+ *
+ * - [sizeOf] override 로 Bitmap 실제 바이트 크기 기반 캐시 관리.
+ * - 다운샘플링으로 대용량 이미지의 메모리 사용량 제한.
+ * - Bitmap.Config.ARGB_8888 (4 바이트/픽셀) 사용.
+ *
+ * @see com.starpiece.docunote.domain.document.model.ImageElement
  * @see com.starpiece.docunote.presentation.image.rendering.ImageRenderer
  */
 class ImageBitmapCache {
@@ -38,22 +47,20 @@ class ImageBitmapCache {
         private const val TAG = "ImageBitmapCache"
 
         /**
-         * LRU 캐시 최대 크기 (바이트)
-         *
-         * 50MB = 약 12장의 2048x2048 ARGB_8888 Bitmap
-         * (2048 * 2048 * 4 = ~16.7MB/장)
+         * LRU 캐시 최대 크기 (바이트). 50MB = 약 12 장의 2048×2048 ARGB_8888 Bitmap
+         * (2048 × 2048 × 4 = ~16.7MB / 장).
          */
         private const val MAX_CACHE_SIZE_BYTES = 50 * 1024 * 1024
+
+        /**
+         * 다운샘플링 최대 dimension — v1 의 ImageElement.MAX_RENDER_DIMENSION 정합.
+         */
+        const val MAX_RENDER_DIMENSION = 2048
     }
 
     /**
-     * Bitmap LRU 캐시
-     *
-     * Key: ImageElement ID
-     * Value: 디코딩된 Bitmap
-     *
-     * [sizeOf]를 override하여 Bitmap의 실제 바이트 크기로 캐시를 관리합니다.
-     * LruCache의 maxSize는 바이트 단위입니다.
+     * Bitmap LRU 캐시 — Key: referenceKey (`.dnote` media/ 파트 entry key) / Value: 디코딩된
+     * Bitmap.
      */
     private val cache = object : LruCache<String, Bitmap>(MAX_CACHE_SIZE_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int {
@@ -67,33 +74,37 @@ class ImageBitmapCache {
             newValue: Bitmap?
         ) {
             if (evicted && BuildConfig.DEBUG) {
-                Log.d(TAG, "entryRemoved: evicted bitmap for id=$key, " +
+                Log.d(TAG, "entryRemoved: evicted bitmap for referenceKey=$key, " +
                     "size=${oldValue.allocationByteCount / 1024}KB")
             }
         }
     }
 
-    /**
-     * 캐시 통계 (디버깅 및 성능 분석용)
-     */
     private var cacheHits = 0
     private var cacheMisses = 0
 
     /**
-     * ImageElement의 Bitmap을 조회하거나 디코딩하여 반환
+     * referenceKey 의 Bitmap 을 조회하거나 디코딩하여 반환합니다.
      *
-     * 1. 캐시에서 조회 (ID 기반)
-     * 2. 캐시 미스 시 Base64 -> byte[] -> Bitmap 디코딩
-     * 3. 다운샘플링 적용 (MAX_RENDER_DIMENSION 초과 시)
-     * 4. 캐시에 저장
+     * 1. 캐시에서 조회 (referenceKey 기반).
+     * 2. 캐시 미스 시 [byteSource] 호출 → byte[] → Bitmap 디코딩.
+     * 3. 다운샘플링 적용 ([MAX_RENDER_DIMENSION] 초과 시).
+     * 4. 캐시에 저장.
      *
-     * @param imageId ImageElement의 ID (캐시 키)
-     * @param base64Data Base64 인코딩된 이미지 바이너리 데이터
-     * @return 디코딩된 Bitmap, 디코딩 실패 시 null
+     * # byte source 책임
+     *
+     * v2 정합으로 Bitmap byte 는 `.dnote` media/ 파트에서 읽어옵니다. 호출자
+     * (LibraryRepository / ImageRenderer) 가 [byteSource] lambda 로 byte 공급 — 후속 이슈
+     * 영역 (DnoteDocumentSerializer / LibraryRepository media/ 정합) 에서 결선됩니다.
+     *
+     * @param referenceKey [com.starpiece.docunote.domain.document.model.ImageElement.referenceKey]
+     *                     (캐시 키).
+     * @param byteSource Bitmap byte 공급 lambda (캐시 미스 시에만 호출). null 반환 시 디코딩
+     *                   실패로 간주.
+     * @return 디코딩된 Bitmap, 디코딩 실패 시 null.
      */
-    fun get(imageId: String, base64Data: String): Bitmap? {
-        // 1. 캐시 조회
-        val cached = cache.get(imageId)
+    fun get(referenceKey: String, byteSource: () -> ByteArray?): Bitmap? {
+        val cached = cache.get(referenceKey)
         if (cached != null) {
             cacheHits++
             return cached
@@ -101,23 +112,16 @@ class ImageBitmapCache {
 
         cacheMisses++
 
-        // 2. Base64 디코딩
-        val bytes = try {
-            Base64.getDecoder().decode(base64Data)
-        } catch (e: IllegalArgumentException) {
-            Log.e(TAG, "get: Invalid Base64 data for id=$imageId", e)
+        val bytes = byteSource()
+        if (bytes == null || bytes.isEmpty()) {
+            if (BuildConfig.DEBUG) {
+                Log.w(TAG, "get: byteSource returned null/empty for referenceKey=$referenceKey")
+            }
             return null
         }
 
-        if (bytes.isEmpty()) {
-            Log.w(TAG, "get: Empty byte array after Base64 decode for id=$imageId")
-            return null
-        }
-
-        // 3. 다운샘플링 계산
         val sampleSize = calculateInSampleSize(bytes)
 
-        // 4. Bitmap 디코딩
         val bitmap = try {
             val options = BitmapFactory.Options().apply {
                 inSampleSize = sampleSize
@@ -125,20 +129,19 @@ class ImageBitmapCache {
             }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
         } catch (e: Exception) {
-            Log.e(TAG, "get: Failed to decode bitmap for id=$imageId", e)
+            Log.e(TAG, "get: Failed to decode bitmap for referenceKey=$referenceKey", e)
             return null
         }
 
         if (bitmap == null) {
-            Log.w(TAG, "get: BitmapFactory returned null for id=$imageId")
+            Log.w(TAG, "get: BitmapFactory returned null for referenceKey=$referenceKey")
             return null
         }
 
-        // 5. 캐시 저장
-        cache.put(imageId, bitmap)
+        cache.put(referenceKey, bitmap)
 
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "get: decoded and cached bitmap for id=$imageId, " +
+            Log.d(TAG, "get: decoded and cached bitmap for referenceKey=$referenceKey, " +
                 "size=${bitmap.width}x${bitmap.height}, " +
                 "sampleSize=$sampleSize, " +
                 "bytes=${bitmap.allocationByteCount / 1024}KB")
@@ -148,24 +151,15 @@ class ImageBitmapCache {
     }
 
     /**
-     * 특정 이미지의 캐시 무효화
-     *
-     * 이미지 변경/삭제 시 호출하여 캐시를 제거합니다.
-     *
-     * @param imageId ImageElement의 ID
+     * 특정 referenceKey 의 캐시 무효화 — 이미지 변경 / 삭제 시 호출.
      */
-    fun invalidate(imageId: String) {
-        cache.remove(imageId)
+    fun invalidate(referenceKey: String) {
+        cache.remove(referenceKey)
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "invalidate: removed bitmap for id=$imageId")
+            Log.d(TAG, "invalidate: removed bitmap for referenceKey=$referenceKey")
         }
     }
 
-    /**
-     * 전체 캐시 초기화
-     *
-     * Document 변경 또는 메모리 압박 시 호출합니다.
-     */
     fun clear() {
         cache.evictAll()
         if (BuildConfig.DEBUG) {
@@ -173,24 +167,12 @@ class ImageBitmapCache {
         }
     }
 
-    /**
-     * 메모리 부족 시 캐시 정리
-     *
-     * 캐시의 모든 항목을 제거합니다.
-     * ComponentCallbacks2.onLowMemory() 또는 onTrimMemory()에서 호출합니다.
-     */
     fun onLowMemory() {
         val size = cache.size()
         cache.evictAll()
         Log.w(TAG, "onLowMemory: cleared $size cached bitmaps")
     }
 
-    /**
-     * 리소스 정리
-     *
-     * Renderer 사용 종료 시 호출합니다.
-     * 모든 캐시를 해제하고 통계를 초기화합니다.
-     */
     fun cleanup() {
         clear()
         cacheHits = 0
@@ -200,11 +182,6 @@ class ImageBitmapCache {
         }
     }
 
-    /**
-     * 캐시 통계 조회 (디버깅 및 성능 분석용)
-     *
-     * @return Map with cache statistics (size, maxSize, hits, misses, hitRate)
-     */
     fun getCacheStatistics(): Map<String, Any> {
         val total = cacheHits + cacheMisses
         val hitRate = if (total > 0) cacheHits.toFloat() / total else 0f
@@ -220,19 +197,10 @@ class ImageBitmapCache {
     // ========== Private 헬퍼 ==========
 
     /**
-     * 다운샘플링 비율 계산
-     *
-     * 이미지의 원본 크기가 [ImageElement.MAX_RENDER_DIMENSION]을 초과하는 경우
-     * 적절한 inSampleSize를 계산합니다.
-     *
-     * inSampleSize는 2의 거듭제곱이어야 디코더가 가장 효율적으로 작동합니다.
-     * (1, 2, 4, 8, ...)
-     *
-     * @param bytes 이미지 바이트 배열 (BitmapFactory.Options.inJustDecodeBounds용)
-     * @return inSampleSize 값 (1 = 다운샘플링 없음)
+     * 다운샘플링 비율 계산 — 이미지의 원본 크기가 [MAX_RENDER_DIMENSION] 을 초과하는 경우
+     * 적절한 inSampleSize 를 계산합니다 (2 의 거듭제곱).
      */
     private fun calculateInSampleSize(bytes: ByteArray): Int {
-        // 먼저 원본 크기만 조회 (Bitmap 할당 없음)
         val boundsOptions = BitmapFactory.Options().apply {
             inJustDecodeBounds = true
         }
@@ -245,14 +213,13 @@ class ImageBitmapCache {
             return 1
         }
 
-        val maxDim = ImageElement.MAX_RENDER_DIMENSION
+        val maxDim = MAX_RENDER_DIMENSION
         var inSampleSize = 1
 
         if (width > maxDim || height > maxDim) {
             val halfWidth = width / 2
             val halfHeight = height / 2
 
-            // 2의 거듭제곱으로 축소하되, 결과가 maxDim 이하가 되도록
             while ((halfWidth / inSampleSize) >= maxDim ||
                    (halfHeight / inSampleSize) >= maxDim) {
                 inSampleSize *= 2

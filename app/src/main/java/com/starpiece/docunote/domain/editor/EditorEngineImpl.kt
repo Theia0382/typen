@@ -10,6 +10,7 @@ import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphFormat
 import com.starpiece.docunote.domain.document.model.ParagraphId
@@ -164,6 +165,14 @@ class EditorEngineImpl(
                 executeApplyTextFormat(document, cursor, selection, command.patch)
             is EditorCommand.ApplyParagraphFormat ->
                 executeApplyParagraphFormat(document, cursor, selection, command.patch)
+            is EditorCommand.ApplyPageSettings ->
+                executeApplyPageSettings(
+                    document = document,
+                    cursor = cursor,
+                    selection = selection,
+                    pageId = command.pageId,
+                    pageSettings = command.pageSettings
+                )
             is EditorCommand.AddOverlay -> executeAddOverlay(
                 document = document,
                 cursor = cursor,
@@ -481,11 +490,14 @@ class EditorEngineImpl(
      * spec §4.1 — cursor 위치에 [text] 삽입.
      *
      * 1. 빈 [text] → no-op 반환 ([ExecutionOutcome.NoOp]).
-     * 2. cursor.paragraphId owner PermanentPage 검색.
-     * 3. paragraph 안 Run 컬렉션에 charOffset 위치에서 [text] 삽입 ([insertIntoParagraph]).
-     * 4. 새 PermanentPage / 새 Document 생성 (immutable copy-on-write).
-     * 5. [LayoutEngine.applyTextFlowChange] 호출 — reflow / EphemeralPage 자동 생성·소멸.
-     * 6. cursor 를 `text.length` 만큼 전진.
+     * 2. **DOCUNOTE-158 Iteration 7 Stage 1 (D_ITER7-1 = C-2 + UDQ_ITER7-4 = A 정합)** —
+     *    [text] 안 `'\n'` 포함 시 [executeInsertTextWithLineBreaks] 위임 (Domain Layer SSoT
+     *    `\n` → paragraph break 분기).
+     * 3. cursor.paragraphId owner PermanentPage 검색.
+     * 4. paragraph 안 Run 컬렉션에 charOffset 위치에서 [text] 삽입 ([insertIntoParagraph]).
+     * 5. 새 PermanentPage / 새 Document 생성 (immutable copy-on-write).
+     * 6. [LayoutEngine.applyTextFlowChange] 호출 — reflow / EphemeralPage 자동 생성·소멸.
+     * 7. cursor 를 `text.length` 만큼 전진.
      */
     private fun executeInsertText(
         document: Document,
@@ -499,6 +511,13 @@ class EditorEngineImpl(
                 selection = Selection.collapsed(cursor),
                 outcome = ExecutionOutcome.NoOp("InsertText with empty text")
             )
+        }
+
+        // DOCUNOTE-158 Iteration 7 Stage 1 — D_ITER7-1 = C-2 (Domain Layer SSoT) + UDQ_ITER7-4 = A.
+        // text 안 '\n' 포함 시 split + 순차 dispatch 위임. 미포함 시 본 path 보존 (재귀 무한 loop
+        // 회피 정합 — 분기 가드 정합).
+        if ('\n' in text) {
+            return executeInsertTextWithLineBreaks(document, cursor, text)
         }
 
         val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId)
@@ -523,6 +542,86 @@ class EditorEngineImpl(
             cursor = newCursor,
             selection = Selection.collapsed(newCursor),
             outcome = ExecutionOutcome.Success
+        )
+    }
+
+    /**
+     * **DOCUNOTE-158 Iteration 7 Stage 1 (F6 fix)** — `\n` 포함 [text] 의 split + 순차 dispatch.
+     *
+     * # 배경
+     *
+     * Pre-144 (`dced842`) `TextInputViewModel.insertText` 안 `'\n'` 감지 → `createNewParagraph()`
+     * 자동 호출 책임의 Domain Layer 격상 (D_ITER7-1 = C-2 정합 + UDQ_ITER7-4 = A 정합).
+     * 외부 진입점 (Soft IME `commitText("\n")` / 외장 키보드 `onPreviewKeyEvent` Enter / paste /
+     * 향후 LLM API) 무관 단일 진입점 정합 — SRP / SSoT / DIP / DRY.
+     *
+     * # 알고리즘
+     *
+     * 1. [text].split('\n') 산출 — N+1 segments (N = `'\n'` count).
+     * 2. 각 segment 순차 dispatch:
+     *    - `segment.isNotEmpty()` → [executeInsertText] 재귀 호출 (segment 안 `'\n'` 0 — 분기
+     *      가드로 무한 loop 회피).
+     *    - 마지막 segment 가 아니라면 [executeInsertParagraphBreak] 호출 (paragraph break).
+     * 3. 각 단계 atomic — Document / cursor 갱신 후 다음 단계 입력으로 전달.
+     *
+     * # 예시
+     *
+     * - `text == "\n"` → split == ["", ""] → InsertParagraphBreak 단독 (segment 0 empty skip;
+     *   index<size-1 → break; segment 1 empty skip; index==size-1 → no break).
+     * - `text == "Hello\nWorld"` → InsertText("Hello") + InsertParagraphBreak +
+     *   InsertText("World").
+     * - `text == "\nHello"` → InsertParagraphBreak + InsertText("Hello").
+     * - `text == "Hello\n"` → InsertText("Hello") + InsertParagraphBreak.
+     * - `text == "\n\n"` → InsertParagraphBreak + InsertParagraphBreak (R4 정합).
+     * - `text == "A\nB\nC"` → InsertText("A") + Break + InsertText("B") + Break + InsertText("C").
+     *
+     * # outcome 정책
+     *
+     * 모든 sub-step 의 outcome 가운데 마지막 non-NoOp outcome 으로 합성. 모든 step 이 NoOp 인
+     * 케이스는 본 helper 진입 자체가 `'\n' in text` 조건을 통과한 경우뿐인데, 이 경우 split
+     * 결과 segments.size >= 2 이므로 최소 1 회의 [executeInsertParagraphBreak] 가 dispatch 되어
+     * mutation 이 발생합니다 — 따라서 결과 outcome 은 [ExecutionOutcome.Success] 로 단일화.
+     *
+     * @param document 현재 [Document].
+     * @param cursor 현재 [Cursor].
+     * @param text 삽입 text — 호출자는 `'\n' in text` 가 true 임을 보장 (분기 가드 정합).
+     * @return 최종 [EditorResult] — 모든 sub-step 누적 결과.
+     */
+    private fun executeInsertTextWithLineBreaks(
+        document: Document,
+        cursor: Cursor,
+        text: String
+    ): EditorResult {
+        val segments = text.split('\n')
+        var currentDocument = document
+        var currentCursor = cursor
+        var currentSelection = Selection.collapsed(cursor)
+        var lastOutcome: ExecutionOutcome = ExecutionOutcome.Success
+
+        segments.forEachIndexed { index, segment ->
+            // 1. segment 가 non-empty 면 InsertText 처리 (재귀 — '\n' 미포함 보장).
+            if (segment.isNotEmpty()) {
+                val insertResult = executeInsertText(currentDocument, currentCursor, segment)
+                currentDocument = insertResult.document
+                currentCursor = insertResult.cursor
+                currentSelection = insertResult.selection
+                lastOutcome = insertResult.outcome
+            }
+            // 2. 마지막 segment 가 아니면 InsertParagraphBreak 처리.
+            if (index < segments.size - 1) {
+                val breakResult = executeInsertParagraphBreak(currentDocument, currentCursor)
+                currentDocument = breakResult.document
+                currentCursor = breakResult.cursor
+                currentSelection = breakResult.selection
+                lastOutcome = breakResult.outcome
+            }
+        }
+
+        return EditorResult(
+            document = currentDocument,
+            cursor = currentCursor,
+            selection = currentSelection,
+            outcome = lastOutcome
         )
     }
 
@@ -1178,6 +1277,91 @@ class EditorEngineImpl(
             invalidatedParagraphIds = targetParagraphIds
         )
 
+        return EditorResult(
+            document = reflowedDocument,
+            cursor = cursor,
+            selection = selection,
+            outcome = ExecutionOutcome.Success
+        )
+    }
+
+    // =================================================================================
+    // Editor v0.5 spec §11.1 / §4.x ApplyPageSettings — DOCUNOTE-158 Iteration 3 Stage 2
+    // =================================================================================
+
+    /**
+     * Editor v0.5 spec §11.1 — [pageId] PermanentPage 의 [PageSettings] 갱신 + 단일 PermanentPage
+     * reflow.
+     *
+     * # 알고리즘
+     *
+     * 1. [pageId] 의 [Page] 검색 ([com.starpiece.docunote.domain.document.findPage]) — 미발견 시
+     *    [ExecutionOutcome.NoOp] + Document 무변동.
+     * 2. 대상 Page 가 [com.starpiece.docunote.domain.document.model.EphemeralPage] 인 경우
+     *    [ExecutionOutcome.NoOp] + Document 무변동 (UDQ_ITER3-4 = B — Iteration 3 영역 한정
+     *    PermanentPage 만 허용).
+     * 3. 대상 [PermanentPage] 의 pageSettings 를 [pageSettings] 로 교체 (immutable
+     *    copy-on-write — flow / overlays / ephemeralPageIds 보존).
+     * 4. [LayoutEngine.applyTextFlowChange] 호출 — `changedPermanentPageIds = setOf(pageId)`
+     *    (UDQ_ITER3-9 = A — 변경 PermanentPage 만 reflow).
+     * 5. cursor / selection 보존 — pageSettings 변경은 paragraph 식별자 / charOffset 자체에는
+     *    영향 0.
+     *
+     * # invariant
+     *
+     * - I-FP5 (흐름 격리): 본 메서드의 reflow 영향 범위는 [pageId] 의 PermanentPage 안 흐름 (자기
+     *   TextFlow + 자식 EphemeralPage chain) 으로 한정. 다른 PermanentPage 영향 0.
+     *
+     * # outcome
+     *
+     * - [ExecutionOutcome.Success] — PermanentPage 입력 + pageSettings 적용 성공.
+     * - [ExecutionOutcome.NoOp] — pageId 미발견 또는 EphemeralPage 입력 (UDQ_ITER3-4 = B).
+     */
+    private fun executeApplyPageSettings(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        pageId: PageId,
+        pageSettings: PageSettings
+    ): EditorResult {
+        val page: Page = document.findPage(pageId) ?: return EditorResult(
+            document = document,
+            cursor = cursor,
+            selection = selection,
+            outcome = ExecutionOutcome.NoOp("page-not-found: ${pageId.raw}")
+        )
+
+        // UDQ_ITER3-4 = B — PermanentPage 만 허용 (EphemeralPage 입력은 NoOp)
+        if (page is EphemeralPage) {
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp(
+                    "ephemeral-page-input-not-supported: ${pageId.raw}"
+                )
+            )
+        }
+
+        val targetPermanentPage = page as PermanentPage
+
+        // 자기 pageSettings 교체 — immutable copy-on-write (flow / overlays / ephemeralPageIds 보존).
+        val updatedPermanentPage = PermanentPage(
+            id = targetPermanentPage.id,
+            pageSettings = pageSettings,
+            overlays = targetPermanentPage.overlays,
+            flow = targetPermanentPage.flow,
+            ephemeralPageIds = targetPermanentPage.ephemeralPageIds
+        )
+        val updatedDocument = replacePage(document, targetPermanentPage.id, updatedPermanentPage)
+
+        // UDQ_ITER3-9 = A — 변경 PermanentPage 만 reflow (다른 PermanentPage 영향 0 — I-FP5 정합).
+        val reflowedDocument = layoutEngine.applyTextFlowChange(
+            document = updatedDocument,
+            changedPermanentPageIds = setOf(targetPermanentPage.id)
+        )
+
+        // pageSettings 변경은 paragraphId / charOffset 자체에 영향 0 — cursor / selection 보존.
         return EditorResult(
             document = reflowedDocument,
             cursor = cursor,

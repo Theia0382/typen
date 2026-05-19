@@ -4,31 +4,37 @@ import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.util.Base64
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
-import com.starpiece.docunote.domain.editor.TextEditorEngine
+import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.image.ImageByteSink
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
+import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * 이미지 모듈의 상태 머신 (DOCUNOTE-22 Stage 5)
- *
- * 도형 모듈의 ShapeMode와 유사하나 DRAWING 상태 대신 INSERTING 상태를 가집니다.
- * 이미지는 그리기 과정 없이 갤러리에서 선택 후 즉시 삽입되는 원샷 동작입니다.
+ * 이미지 모듈의 상태 머신 — Page-First Domain Model v2 정합 (DOCUNOTE-158 Stage 3).
  *
  * 상태 전이:
  * - IDLE -> INSERTING: insertImage()
@@ -43,7 +49,7 @@ import kotlin.math.sin
 enum class ImageMode {
     /** 초기 상태: 이미지 조작 없음 */
     IDLE,
-    /** 이미지 삽입 진행 중 (URI 로딩 -> Base64 -> Document 추가) */
+    /** 이미지 삽입 진행 중 (URI 로딩 → media/ 분리 → Document 추가) */
     INSERTING,
     /** 이미지 선택됨 (핸들 표시) */
     SELECTED,
@@ -56,89 +62,124 @@ enum class ImageMode {
 }
 
 /**
- * 이미지 상태 관리 ViewModel (DOCUNOTE-22 Stage 5)
+ * 이미지 상태 관리 ViewModel — Page-First Domain Model v2 정합 (DOCUNOTE-158 Stage 3).
  *
- * Application Layer에서 UI(ImageLayer, EditorCanvas)와
- * Domain Layer(ImageEngine)를 연결합니다.
+ * # 책임
  *
- * 패턴 참조: ShapeViewModel (application/viewmodel/ShapeViewModel.kt)
+ * - SAF Content URI 로딩 → 픽셀 크기 추출 → [ImageElement] 산출 + [EditorViewModel] 위임
+ *   (Page.overlays 추가는 [EditorCommand.AddOverlay] dispatch 로 통합 — 격상 atomic
+ *   transaction 트리거 가능).
+ * - 이미지 모드 ([ImageMode]) 상태 머신 관리.
+ * - 이미지 선택 / 이동 / 크기 조절 / 회전 / 삭제 — Document immutable copy-on-write 로 새
+ *   인스턴스 산출 후 [EditorViewModel.setDocument] 갱신 (HandwritingViewModel.eraseStrokeElementsAt
+ *   패턴 정합).
+ * - 히트 테스트 — Document 안 모든 [Page.overlays] 의 [ImageElement] 를 traversal.
  *
- * 책임:
- * - 이미지 모드(ImageMode) 상태 머신 관리
- * - 이미지 삽입 흐름 (SAF URI -> Bitmap 로딩 -> Base64 -> Document 추가)
- * - 이미지 선택/편집 흐름 (selectImage -> move/resize/rotate -> deselectImage)
- * - 히트 테스트 위임 (ImageEngine.findImageAt)
+ * # v1 → v2 마이그레이션 (DOCUNOTE-158 Stage 3 — Tier B-2)
  *
- * 상태 머신:
- *   IDLE -> INSERTING -> IDLE (삽입 완료/실패)
- *   IDLE -> SELECTED (selectImage)
- *   SELECTED -> IDLE (deselectImage/deleteSelectedImage)
- *   SELECTED -> MOVING/RESIZING/ROTATING -> SELECTED (finishTransform)
+ * - v1 `ImageElement: ParagraphElement` (Paragraph.elements 보유) → v2 [ImageElement] :
+ *   [com.starpiece.docunote.domain.document.model.PageElement] (Page.overlays 보유) 정합.
+ * - v1 `imageData: String` (Base64 inline) 폐기 → v2 [ImageElement.referenceKey]
+ *   (`.dnote` media/ 파트 entry key) 단일화 (DOCUNOTE-120 패턴, .dnote v2.1 §6.6.4).
+ * - v1 `originalWidth` / `originalHeight` 필드 폐기 → builder 가 픽셀 크기 + DPI 를 받아
+ *   EMU 변환된 bounds 만 산출.
+ * - v1 `TextEditorEngine` 직접 의존 → [EditorViewModel] 만 의존 (단일 dispatch 진입점).
+ * - v1 `Paragraph.addElement` / `Paragraph.removeElement` 직접 mutation → [EditorCommand.AddOverlay]
+ *   dispatch (격상 atomic transaction 트리거 가능 — EphemeralPage → PermanentPage 시 PageId 승계 I-FP3).
+ * - v1 `String` imageId → v2 [ElementId] 정합.
  *
- * Architecture:
- * - Presentation Layer ViewModel
- * - ImageEngine 인터페이스에 의존 (DIP)
- * - TextEditorEngine에 의존 (현재 Paragraph 접근)
+ * # referenceKey 발급 정책 (DOCUNOTE-120 패턴 정합)
  *
- * @property imageEngine 이미지 CRUD 엔진 (DIP: 인터페이스에 의존)
- * @property textEditorEngine 텍스트 편집 엔진 (커서 위치 및 Document 접근)
- * @property contentResolver Content URI 해석용 (SAF)
- * @property dpi 화면 DPI (EMU 변환용)
+ * 본 Stage 의 referenceKey 발급은 `media/img-{uuid}.{ext}` 명명 규칙 (`.dnote` v2.1 §6.6.4)
+ * 으로 ViewModel 안에서 자동 발급합니다. 실제 media/ 파트 저장 (Bitmap byte → ZIP entry
+ * 기록) 은 후속 이슈 영역이며, 본 Stage 는 *referenceKey 정합 + ImageElement v2 정합* 만
+ * 보장합니다 — 즉, ImageBitmapCache 는 referenceKey 키로 Bitmap 을 보유하지만 실제 byte
+ * source 매핑은 후속 이슈에서 LibraryRepository / DnoteDocumentSerializer 정합 후 결선
+ * 됩니다.
+ *
+ * @property imageEngine 이미지 빌더 엔진 (DIP — interface 의존, builder-only 책임).
+ * @property editorViewModel [EditorCommand] dispatch + [Document] 상태 SSoT.
+ * @property contentResolver Content URI 해석용 (SAF).
+ * @property dpi 화면 DPI (EMU 변환용).
+ *
+ * @see ImageElement
+ * @see EditorCommand.AddOverlay
+ * @see EditorViewModel
  */
 class ImageViewModel(
     private val imageEngine: ImageEngine,
-    private val textEditorEngine: TextEditorEngine,
+    private val editorViewModel: EditorViewModel,
     private val contentResolver: ContentResolver,
-    private val dpi: Float
+    private val dpi: Float,
+    /**
+     * Image byte 등록 sink — DOCUNOTE-158 Iteration 13 Stage 5 (RC-IMAGE-5 + RC-IMAGE-7).
+     *
+     * SAF Content URI 의 raw byte 를 [insertImage] 안에서 read 하여 본 sink 에 등록.
+     * 후속 .dnote 저장 시점에 [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer]
+     * 가 [com.starpiece.docunote.domain.image.ImageByteSourceResolver.resolveBytes] 로 lookup
+     * 하여 ZIP `media/` entry 영속화.
+     *
+     * default 는 [ImageByteSink.NOOP] — wire 누락 시 silent discard (호환 fallback). 정상 wire
+     * 시점에는 [com.starpiece.docunote.data.image.MediaBytesStore] singleton 인스턴스가
+     * DI 로 주입됩니다.
+     */
+    private val imageByteSink: ImageByteSink = ImageByteSink.NOOP
 ) : ViewModel() {
 
     companion object {
         private const val TAG = "ImageViewModel"
+
+        /** 다운샘플링 최대 dimension (LRU 캐시 정합 — Bitmap 크기 상한). */
+        private const val MAX_RENDER_DIMENSION = 2048
     }
 
     // ==================== StateFlow ====================
 
     private val _imageMode = MutableStateFlow(ImageMode.IDLE)
-    /**
-     * 현재 이미지 모드 (읽기 전용)
-     *
-     * ImageLayer, EditorCanvas에서 collectAsState()로 수집하여
-     * 모드에 따른 조건부 렌더링을 수행합니다.
-     */
     val imageMode: StateFlow<ImageMode> = _imageMode.asStateFlow()
 
-    private val _selectedImageId = MutableStateFlow<String?>(null)
-    /**
-     * 현재 선택된 이미지 ID (읽기 전용)
-     *
-     * null이면 선택된 이미지 없음. ImageLayer에서 선택 표시 렌더링에 사용합니다.
-     */
-    val selectedImageId: StateFlow<String?> = _selectedImageId.asStateFlow()
+    private val _selectedImageId = MutableStateFlow<ElementId?>(null)
+    val selectedImageId: StateFlow<ElementId?> = _selectedImageId.asStateFlow()
 
     private val _selectedImageElement = MutableStateFlow<ImageElement?>(null)
-    /**
-     * 선택된 이미지 요소 (읽기 전용)
-     *
-     * 핸들 렌더링 및 이미지 정보 표시에 사용합니다.
-     * selectImage()에서 설정, deselectImage()에서 null로 초기화됩니다.
-     */
     val selectedImageElement: StateFlow<ImageElement?> = _selectedImageElement.asStateFlow()
+
+    /**
+     * Document 의 모든 [ImageElement] 집계 (UI 렌더링 source) — HandwritingViewModel.allStrokeElements
+     * 패턴 정합.
+     */
+    val allImageElements: StateFlow<List<ImageElement>> = editorViewModel.document
+        .map { document -> collectAllImageElements(document) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = collectAllImageElements(editorViewModel.document.value)
+        )
 
     // ==================== 이미지 삽입 ====================
 
     /**
-     * SAF Content URI에서 이미지를 로딩하여 현재 Paragraph에 삽입
+     * SAF Content URI 에서 이미지를 로딩하여 [targetPageId] Page.overlays 에 삽입.
      *
      * 비동기 처리 흐름:
-     * 1. imageMode = INSERTING
-     * 2. Content URI -> InputStream -> BitmapFactory (다운샘플링)
-     * 3. Bitmap -> Base64 인코딩
-     * 4. ImageEngine.insertImage() -> Document에 추가
-     * 5. imageMode = IDLE
+     * 1. imageMode = INSERTING.
+     * 2. Content URI → InputStream → BitmapFactory inJustDecodeBounds (픽셀 크기 추출).
+     * 3. referenceKey 발급 (`media/img-{uuid}.{ext}` — `.dnote` v2.1 §6.6.4 규칙).
+     * 4. ImageEngine.buildImage(referenceKey, mimeType, widthPixels, heightPixels, dpi).
+     * 5. EditorCommand.AddOverlay dispatch — Page.overlays 추가 + 격상 atomic transaction.
+     * 6. imageMode = IDLE.
      *
-     * @param contentUri SAF에서 반환된 Content URI
+     * # 실제 media/ 파트 저장 영역 외
+     *
+     * 본 Stage 의 v2 정합은 *referenceKey 발급 + ImageElement v2 정합* 만 보장합니다.
+     * 실제 Bitmap byte 의 `.dnote` media/ 파트 저장은 후속 이슈 (LibraryRepository /
+     * DnoteDocumentSerializer media/ 정합) 영역입니다.
+     *
+     * @param contentUri SAF 에서 반환된 Content URI.
+     * @param targetPageId 이미지가 추가될 [Page.id].
+     * @param onComplete 삽입 완료 / 실패 시 호출되는 콜백.
      */
-    fun insertImage(contentUri: Uri, onComplete: () -> Unit = {}) {
+    fun insertImage(contentUri: Uri, targetPageId: PageId, onComplete: () -> Unit = {}) {
         if (_imageMode.value != ImageMode.IDLE) {
             Log.w(TAG, "insertImage() ignored: mode=${_imageMode.value}")
             return
@@ -148,28 +189,44 @@ class ImageViewModel(
 
         viewModelScope.launch {
             try {
+                // DOCUNOTE-158 Iteration 13 Stage 5 (RC-IMAGE-5 / UDQ_ITER13-7 = A):
+                //   SAF Content URI 안 byte 를 IO thread 에서 read + metadata 추출. raw byte 는
+                //   imageByteSink 로 등록하여 후속 .dnote 저장 시점에 ZIP `media/` entry 로 영속화
+                //   가능하도록 wire.
                 val result = withContext(Dispatchers.IO) {
-                    loadAndEncodeImage(contentUri)
+                    readBytesAndMetadata(contentUri)
                 }
 
                 if (result != null) {
-                    val (base64Data, mimeType, width, height) = result
-                    val currentParagraph = textEditorEngine.getCursorPosition().paragraph
+                    val (mimeType, width, height, bytes) = result
+                    val referenceKey = generateReferenceKey(mimeType)
 
-                    imageEngine.insertImage(
-                        imageData = base64Data,
+                    // Stage 5 (RC-IMAGE-5) — byte sink 등록. 본 등록은 EditorCommand.AddOverlay
+                    // dispatch 직전에 수행하여 후속 렌더링 시점 (Compose Canvas / ImageRenderer)
+                    // 에서 imageByteSourceResolver.resolveBytes(referenceKey) 가 즉시 hit.
+                    imageByteSink.storeBytes(referenceKey, bytes)
+
+                    val element = imageEngine.buildImage(
+                        referenceKey = referenceKey,
                         mimeType = mimeType,
-                        originalWidth = width,
-                        originalHeight = height,
-                        targetParagraph = currentParagraph,
+                        widthPixels = width,
+                        heightPixels = height,
                         dpi = dpi
                     )
 
+                    editorViewModel.dispatch(EditorCommand.AddOverlay(targetPageId, element))
+
                     if (BuildConfig.DEBUG) {
-                        Log.d(TAG, "Image inserted: size=${width}x${height}, mime=$mimeType")
+                        Log.d(
+                            TAG,
+                            "insertImage: dispatched AddOverlay(pageId=${targetPageId.raw}, " +
+                                "elementId=${element.id.raw}, referenceKey=$referenceKey, " +
+                                "mime=$mimeType, size=${width}x${height}, " +
+                                "bytes=${bytes.size}B sinked)"
+                        )
                     }
                 } else {
-                    Log.e(TAG, "Failed to load image from URI: $contentUri")
+                    Log.e(TAG, "Failed to extract image metadata/bytes from URI: $contentUri")
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Image insertion failed", e)
@@ -183,31 +240,18 @@ class ImageViewModel(
     // ==================== 이미지 선택/해제 ====================
 
     /**
-     * 이미지 선택
-     *
-     * ImageEngine에서 이미지를 조회하여 선택 상태로 전환합니다.
-     *
-     * 상태 전이: IDLE -> SELECTED
-     *
-     * @param imageId 선택할 이미지 ID
+     * 이미지 선택 — Document traversal 로 [ImageElement] 조회 후 SELECTED 모드로 전환.
      */
-    fun selectImage(imageId: String) {
-        val image = imageEngine.getImage(imageId) ?: return
+    fun selectImage(imageId: ElementId) {
+        val element = findImageElement(editorViewModel.document.value, imageId) ?: return
         _selectedImageId.value = imageId
-        _selectedImageElement.value = image
+        _selectedImageElement.value = element
         _imageMode.value = ImageMode.SELECTED
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "selectImage: $imageId")
+            Log.d(TAG, "selectImage: ${imageId.raw}")
         }
     }
 
-    /**
-     * 이미지 선택 해제
-     *
-     * 모든 선택 상태를 초기화하고 IDLE 모드로 전환합니다.
-     *
-     * 상태 전이: SELECTED -> IDLE
-     */
     fun deselectImage() {
         _selectedImageId.value = null
         _selectedImageElement.value = null
@@ -218,79 +262,61 @@ class ImageViewModel(
     }
 
     /**
-     * 선택된 이미지 삭제
-     *
-     * 현재 선택된 이미지를 ImageEngine을 통해 Document에서 제거하고,
-     * 선택 상태를 해제합니다.
-     *
-     * 상태 전이: SELECTED -> IDLE
+     * 선택된 이미지 삭제 — Document immutable copy-on-write (HandwritingViewModel.eraseStrokeElementsAt
+     * 패턴).
      */
     fun deleteSelectedImage() {
         val imageId = _selectedImageId.value ?: return
-        if (imageEngine.deleteImage(imageId)) {
-            if (BuildConfig.DEBUG) {
-                Log.d(TAG, "deleteSelectedImage: $imageId")
-            }
-            deselectImage()
-        } else {
-            Log.w(TAG, "deleteSelectedImage: failed for $imageId")
+        val document = editorViewModel.document.value
+        val newDocument = removeOverlay(document, imageId) ?: return
+        editorViewModel.setDocument(
+            document = newDocument,
+            cursor = editorViewModel.cursor.value,
+            selection = editorViewModel.selection.value
+        )
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "deleteSelectedImage: ${imageId.raw}")
         }
+        deselectImage()
     }
 
     // ==================== 이미지 변환 ====================
 
     /**
-     * 선택된 이미지 이동 (동기 호출 -- C-01 교훈: 드래그 성능)
-     *
-     * ElementTransform을 이용하여 이미지를 이동합니다.
-     * 터치 드래그 이벤트에서 delta 값을 전달받아 처리합니다.
-     *
-     * 상태 전이: SELECTED -> MOVING
-     *
-     * @param deltaX X 이동량 (EMU)
-     * @param deltaY Y 이동량 (EMU)
+     * 선택된 이미지 이동 — ElementTransform 결합 후 immutable copy-on-write.
      */
     fun moveSelectedImage(deltaX: Int, deltaY: Int) {
         val imageId = _selectedImageId.value ?: return
+        val element = findImageElement(editorViewModel.document.value, imageId) ?: return
         _imageMode.value = ImageMode.MOVING
+
         val moveTransform = ElementTransform(offsetX = deltaX, offsetY = deltaY)
-        if (imageEngine.applyTransform(imageId, moveTransform)) {
-            refreshSelectedImage()
-            if (BuildConfig.DEBUG) {
-                Log.d(TAG, "moveSelectedImage: $imageId delta=($deltaX, $deltaY)")
-            }
-        } else {
-            Log.w(TAG, "moveSelectedImage: failed for $imageId")
+        val combined = element.transform.combine(moveTransform)
+        val updated = ImageElement(
+            id = element.id,
+            bounds = element.bounds,
+            zOrder = element.zOrder,
+            referenceKey = element.referenceKey,
+            mimeType = element.mimeType,
+            transform = combined
+        )
+        replaceImageElement(updated)
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "moveSelectedImage: ${imageId.raw} delta=($deltaX, $deltaY)")
         }
     }
 
     /**
-     * 선택된 이미지 크기 조절 (동기 호출, DOCUNOTE-114 Critical #18 수정)
-     *
-     * 종횡비 유지 리사이즈: 대각선 핸들은 종횡비를 유지합니다.
-     * 중간 핸들도 종횡비를 유지합니다 (이미지 특성상).
-     *
-     * 버그 수정 내용 (Critical #18):
-     * 1. delta 방향 보정: [HandlePosition.deltaXSign]/[HandlePosition.deltaYSign] 사용
-     *    - 기존: 핸들 방향에 무관하게 raw delta 적용 -> 좌상단 핸들 드래그 시 반대 방향 리사이즈
-     * 2. 회전 시 delta 역회전: 화면 공간 delta를 로컬 geometry 공간으로 변환
-     *    - ShapeViewModel.calculateResizedGeometry() 패턴 참조
-     * 이미지는 scale 기반 리사이즈이므로 도형과 달리 밀림 보정(dc * (R(θ) - I))이 불필요합니다.
-     * (렌더러에서 canvas.scale의 pivot이 geometry 중심이므로 scale 변화 시 중심 고정)
-     *
-     * 상태 전이: SELECTED -> RESIZING
-     *
-     * @param handle 드래그 중인 핸들 위치
-     * @param deltaX X 변화량 (EMU, 화면 공간)
-     * @param deltaY Y 변화량 (EMU, 화면 공간)
+     * 선택된 이미지 크기 조절 — v1 ImageViewModel.resizeSelectedImage 알고리즘 (deltaXSign /
+     * deltaYSign 보정 + 회전 역회전 + 종횡비 유지) 보존, ElementTransform.scaleX/scaleY 결합.
      */
     fun resizeSelectedImage(handle: HandlePosition, deltaX: Int, deltaY: Int) {
         val imageId = _selectedImageId.value ?: return
-        val image = _selectedImageElement.value ?: return
+        val element = findImageElement(editorViewModel.document.value, imageId) ?: return
         _imageMode.value = ImageMode.RESIZING
 
-        // 1. 회전된 이미지의 경우, 화면 공간 delta를 로컬 geometry 공간으로 역회전
-        val rotation = image.transform.rotation
+        // 1. 회전된 이미지의 경우, 화면 공간 delta 를 로컬 geometry 공간으로 역회전.
+        val rotation = element.transform.rotation
         val localDeltaX: Int
         val localDeltaY: Int
         if (rotation != 0f) {
@@ -302,56 +328,59 @@ class ImageViewModel(
             localDeltaY = deltaY
         }
 
-        // 2. delta 방향 보정: 핸들의 deltaXSign/deltaYSign으로 방향 통일
+        // 2. delta 방향 보정 (deltaXSign / deltaYSign 으로 핸들 방향 통일).
         val effectiveDx = localDeltaX * handle.deltaXSign
         val effectiveDy = localDeltaY * handle.deltaYSign
 
-        // 3. 종횡비 유지 스케일 계산 (보정된 delta 사용)
-        val (scaleX, scaleY) = calculateAspectRatioScale(handle, effectiveDx, effectiveDy, image)
+        // 3. 종횡비 유지 스케일 계산.
+        val (scaleX, scaleY) = calculateAspectRatioScale(handle, effectiveDx, effectiveDy, element)
 
         val scaleTransform = ElementTransform(scaleX = scaleX, scaleY = scaleY)
-        if (imageEngine.applyTransform(imageId, scaleTransform)) {
-            // 이미지는 scale 기반 리사이즈: 렌더러에서 canvas.scale(sx, sy, pivot)로 적용되며
-            // pivot이 geometry 중심이므로, scale 변화 시 중심은 이동하지 않음
-            // → 도형과 달리 밀림 보정(dc * (R(θ) - I))이 불필요
-            refreshSelectedImage()
-            if (BuildConfig.DEBUG) {
-                Log.d(TAG, "resizeSelectedImage: $imageId handle=$handle delta=($deltaX, $deltaY) " +
-                    "local=($localDeltaX, $localDeltaY) effective=($effectiveDx, $effectiveDy) " +
-                    "scale=($scaleX, $scaleY)")
-            }
-        } else {
-            Log.w(TAG, "resizeSelectedImage: failed for $imageId")
+        val combined = element.transform.combine(scaleTransform)
+        val updated = ImageElement(
+            id = element.id,
+            bounds = element.bounds,
+            zOrder = element.zOrder,
+            referenceKey = element.referenceKey,
+            mimeType = element.mimeType,
+            transform = combined
+        )
+        replaceImageElement(updated)
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "resizeSelectedImage: ${imageId.raw} handle=$handle " +
+                    "delta=($deltaX, $deltaY) scale=($scaleX, $scaleY)"
+            )
         }
     }
 
     /**
-     * 선택된 이미지 회전 (동기 호출)
-     *
-     * ElementTransform의 rotation을 이용하여 이미지를 회전합니다.
-     *
-     * 상태 전이: SELECTED -> ROTATING
-     *
-     * @param angleDelta 회전 각도 변화량 (도 단위, 시계 방향 양수)
+     * 선택된 이미지 회전 — ElementTransform.rotation 결합 후 immutable copy-on-write.
      */
     fun rotateSelectedImage(angleDelta: Float) {
         val imageId = _selectedImageId.value ?: return
+        val element = findImageElement(editorViewModel.document.value, imageId) ?: return
         _imageMode.value = ImageMode.ROTATING
+
         val rotateTransform = ElementTransform(rotation = angleDelta)
-        if (imageEngine.applyTransform(imageId, rotateTransform)) {
-            refreshSelectedImage()
-            if (BuildConfig.DEBUG) {
-                Log.d(TAG, "rotateSelectedImage: $imageId angleDelta=$angleDelta")
-            }
-        } else {
-            Log.w(TAG, "rotateSelectedImage: failed for $imageId")
+        val combined = element.transform.combine(rotateTransform)
+        val updated = ImageElement(
+            id = element.id,
+            bounds = element.bounds,
+            zOrder = element.zOrder,
+            referenceKey = element.referenceKey,
+            mimeType = element.mimeType,
+            transform = combined
+        )
+        replaceImageElement(updated)
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "rotateSelectedImage: ${imageId.raw} angleDelta=$angleDelta")
         }
     }
 
     /**
-     * 드래그 완료 시 호출 (MOVING/RESIZING/ROTATING -> SELECTED)
-     *
-     * 드래그 종료 후 모드를 SELECTED로 복원합니다.
+     * 드래그 완료 시 호출 (MOVING / RESIZING / ROTATING → SELECTED).
      */
     fun finishTransform() {
         if (_selectedImageId.value != null) {
@@ -362,160 +391,212 @@ class ImageViewModel(
     // ==================== 히트 테스트 ====================
 
     /**
-     * 지정 좌표의 이미지 검색 (탭 히트 테스트)
+     * 지정 좌표의 이미지 검색 (탭 히트 테스트) — Document traversal + bounds 포함 검사.
      *
-     * Document 전체에서 해당 EMU 좌표를 포함하는 이미지를 검색합니다.
-     * 여러 이미지가 겹치는 경우 Z-order 상위(나중에 추가된) 이미지를 반환합니다.
+     * Z-order 상위 (최신 추가) 우선.
      *
-     * @param x X좌표 (EMU)
-     * @param y Y좌표 (EMU)
-     * @return 해당 위치의 ImageElement, 없으면 null
+     * @param x X 좌표 (page-local EMU).
+     * @param y Y 좌표 (page-local EMU).
+     * @return 해당 위치의 [ImageElement.id], 없으면 null.
      */
-    fun findImageAt(x: Int, y: Int): ImageElement? {
-        return imageEngine.findImageAt(x, y)
+    fun findImageAt(x: Int, y: Int): ElementId? {
+        val document = editorViewModel.document.value
+        return document.pages
+            .asReversed()
+            .asSequence()
+            .flatMap { page -> page.overlays.asReversed().asSequence() }
+            .filterIsInstance<ImageElement>()
+            .firstOrNull { element ->
+                val bounds = element.bounds
+                x in bounds.left..bounds.right && y in bounds.top..bounds.bottom
+            }
+            ?.id
     }
 
-    // ==================== Private ====================
+    // ==================== Private helpers ====================
 
     /**
-     * 선택된 이미지 상태 갱신
-     *
-     * 이미지 수정(이동, 크기 조절, 회전) 후
-     * StateFlow를 업데이트하여 UI 재구성을 트리거합니다.
+     * Document 의 모든 [Page.overlays] 안 [ImageElement] 를 수집합니다.
      */
-    private fun refreshSelectedImage() {
-        val imageId = _selectedImageId.value ?: return
-        _selectedImageElement.value = imageEngine.getImage(imageId)
+    private fun collectAllImageElements(document: Document): List<ImageElement> {
+        val result = mutableListOf<ImageElement>()
+        for (page in document.pages) {
+            for (overlay in page.overlays) {
+                if (overlay is ImageElement) {
+                    result.add(overlay)
+                }
+            }
+        }
+        return result
     }
 
     /**
-     * Content URI에서 이미지를 로딩하고 Base64로 인코딩
-     *
-     * IO 스레드에서 실행됩니다.
-     *
-     * @return ImageLoadResult 또는 null
+     * Document traversal 로 [ImageElement] 조회.
      */
-    private fun loadAndEncodeImage(uri: Uri): ImageLoadResult? {
+    private fun findImageElement(document: Document, imageId: ElementId): ImageElement? {
+        for (page in document.pages) {
+            for (overlay in page.overlays) {
+                if (overlay is ImageElement && overlay.id == imageId) {
+                    return overlay
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * Page.overlays 안 [ImageElement] 를 새 인스턴스로 교체 — immutable copy-on-write.
+     */
+    private fun replaceImageElement(updated: ImageElement) {
+        val document = editorViewModel.document.value
+        val newDocument = mapOverlay(document, updated.id) { updated } ?: return
+        editorViewModel.setDocument(
+            document = newDocument,
+            cursor = editorViewModel.cursor.value,
+            selection = editorViewModel.selection.value
+        )
+        _selectedImageElement.value = updated
+    }
+
+    private fun mapOverlay(
+        document: Document,
+        elementId: ElementId,
+        transformer: (ImageElement) -> ImageElement
+    ): Document? {
+        var changed = false
+        val newPages = document.pages.map { page ->
+            val matched = page.overlays.firstOrNull {
+                it is ImageElement && it.id == elementId
+            } as? ImageElement
+            if (matched == null) {
+                page
+            } else {
+                changed = true
+                val newOverlays = page.overlays.map { overlay ->
+                    if (overlay.id == elementId && overlay is ImageElement) {
+                        transformer(overlay)
+                    } else {
+                        overlay
+                    }
+                }
+                buildPageWithOverlays(page, newOverlays)
+            }
+        }
+        if (!changed) return null
+        return Document(id = document.id, pages = newPages, metadata = document.metadata)
+    }
+
+    private fun removeOverlay(document: Document, elementId: ElementId): Document? {
+        var changed = false
+        val newPages = document.pages.map { page ->
+            if (page.overlays.any { it.id == elementId }) {
+                changed = true
+                val newOverlays = page.overlays.filter { it.id != elementId }
+                buildPageWithOverlays(page, newOverlays)
+            } else {
+                page
+            }
+        }
+        if (!changed) return null
+        return Document(id = document.id, pages = newPages, metadata = document.metadata)
+    }
+
+    private fun buildPageWithOverlays(
+        page: Page,
+        newOverlays: List<com.starpiece.docunote.domain.document.model.PageElement>
+    ): Page {
+        return when (page) {
+            is PermanentPage -> PermanentPage(
+                id = page.id,
+                pageSettings = page.pageSettings,
+                overlays = newOverlays,
+                flow = page.flow,
+                ephemeralPageIds = page.ephemeralPageIds
+            )
+            else -> page
+        }
+    }
+
+    /**
+     * Content URI 에서 이미지의 MIME / 픽셀 크기 + raw byte payload 를 추출 (IO thread).
+     *
+     * # DOCUNOTE-158 Iteration 13 Stage 5 (RC-IMAGE-5 + UDQ_ITER13-7 = A)
+     *
+     * Pre-144 정합 회복 — SAF Content URI 의 raw byte 를 [contentResolver].`openInputStream`
+     * + `readBytes()` 로 한 번에 read 하여:
+     *
+     * 1. **byte payload**: [imageByteSink] 등록용 (저장 시 .dnote `media/` ZIP entry 영속화).
+     * 2. **metadata**: [BitmapFactory.Options.inJustDecodeBounds] 로 byte 위에 inJustDecode
+     *    호출하여 픽셀 크기 추출 ([ImageElement.bounds] 산출용).
+     *
+     * 두 영역을 한 번의 read 로 결선 — Stage 1 의 single-pass `inJustDecodeBounds` 는 bytes
+     * 를 별도 read 하는 path 가 누락되어 있었으나, 본 Stage 에서 byte 영역 함께 회복.
+     *
+     * @return [ImageMetadataAndBytes] 또는 null (byte read 실패 / 픽셀 크기 부정합).
+     */
+    private fun readBytesAndMetadata(uri: Uri): ImageMetadataAndBytes? {
         try {
-            // 1. MIME 타입 확인
             val mimeType = contentResolver.getType(uri) ?: "image/png"
 
-            // 2. 원본 크기 확인 (inJustDecodeBounds)
-            val boundsOptions = BitmapFactory.Options().apply {
-                inJustDecodeBounds = true
-            }
-            contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, boundsOptions)
-            }
-
-            val origWidth = boundsOptions.outWidth
-            val origHeight = boundsOptions.outHeight
-            if (origWidth <= 0 || origHeight <= 0) {
-                Log.e(TAG, "Invalid image dimensions: ${origWidth}x${origHeight}")
+            // SAF Content URI → ByteArray (UDQ_ITER13-7 = A — Pre-144 정합).
+            val bytes = contentResolver.openInputStream(uri)?.use { stream ->
+                stream.readBytes()
+            } ?: run {
+                Log.e(TAG, "Failed to open input stream for URI: $uri")
                 return null
             }
 
-            // 3. 다운샘플링 계산
-            val inSampleSize = calculateInSampleSize(
-                origWidth, origHeight,
-                ImageElement.MAX_RENDER_DIMENSION,
-                ImageElement.MAX_RENDER_DIMENSION
-            )
-
-            // 4. 다운샘플링 적용하여 Bitmap 디코딩
-            val decodeOptions = BitmapFactory.Options().apply {
-                this.inSampleSize = inSampleSize
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-            val bitmap = contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOptions)
-            } ?: return null
-
-            // 5. 크기 제한 체크
-            val bitmapBytes = bitmap.byteCount
-            if (bitmapBytes > ImageElement.MAX_IMAGE_SIZE_BYTES * 2) {
-                // 메모리가 너무 크면 추가 축소
-                val scaleFactor = Math.sqrt(
-                    ImageElement.MAX_IMAGE_SIZE_BYTES.toDouble() / bitmapBytes
-                ).toFloat()
-                val scaledWidth = (bitmap.width * scaleFactor).toInt().coerceAtLeast(1)
-                val scaledHeight = (bitmap.height * scaleFactor).toInt().coerceAtLeast(1)
-                val scaled = Bitmap.createScaledBitmap(bitmap, scaledWidth, scaledHeight, true)
-                bitmap.recycle()
-                return encodeBitmapToResult(scaled, mimeType)
+            if (bytes.isEmpty()) {
+                Log.e(TAG, "Empty byte payload for URI: $uri")
+                return null
             }
 
-            return encodeBitmapToResult(bitmap, mimeType)
+            // inJustDecodeBounds — byte 위에서 픽셀 크기 추출 (Bitmap 할당 0).
+            val boundsOptions = BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+            }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOptions)
+
+            var width = boundsOptions.outWidth
+            var height = boundsOptions.outHeight
+            if (width <= 0 || height <= 0) {
+                Log.e(TAG, "Invalid image dimensions: ${width}x${height} for URI: $uri")
+                return null
+            }
+
+            // MAX_RENDER_DIMENSION 초과 시 비례 축소된 픽셀 크기 보고 (실제 디코딩 단계에서
+            // inSampleSize 로 축소되므로 element 의 시각 크기도 축소된 dimension 기준).
+            if (width > MAX_RENDER_DIMENSION || height > MAX_RENDER_DIMENSION) {
+                val scale = minOf(
+                    MAX_RENDER_DIMENSION.toFloat() / width,
+                    MAX_RENDER_DIMENSION.toFloat() / height
+                )
+                width = (width * scale).toInt().coerceAtLeast(1)
+                height = (height * scale).toInt().coerceAtLeast(1)
+            }
+
+            return ImageMetadataAndBytes(mimeType, width, height, bytes)
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to load image from URI: $uri", e)
+            Log.e(TAG, "Failed to read bytes/metadata from URI: $uri", e)
             return null
         }
     }
 
     /**
-     * Bitmap을 Base64로 인코딩하여 결과 반환
-     *
-     * @param bitmap 인코딩할 Bitmap
-     * @param mimeType MIME 타입 (압축 형식 결정에 사용)
-     * @return ImageLoadResult
+     * referenceKey 발급 — `media/img-{uuid}.{ext}` 명명 규칙 (`.dnote` v2.1 §6.6.4).
      */
-    private fun encodeBitmapToResult(bitmap: Bitmap, mimeType: String): ImageLoadResult {
-        val outputStream = ByteArrayOutputStream()
-        val format = when {
-            mimeType.contains("jpeg") || mimeType.contains("jpg") -> Bitmap.CompressFormat.JPEG
-            mimeType.contains("webp") -> Bitmap.CompressFormat.WEBP_LOSSY
-            else -> Bitmap.CompressFormat.PNG
+    private fun generateReferenceKey(mimeType: String): String {
+        val ext = when {
+            mimeType.contains("jpeg") || mimeType.contains("jpg") -> "jpg"
+            mimeType.contains("webp") -> "webp"
+            else -> "png"
         }
-        bitmap.compress(format, 85, outputStream)
-        val base64 = Base64.encodeToString(outputStream.toByteArray(), Base64.NO_WRAP)
-        val width = bitmap.width
-        val height = bitmap.height
-        bitmap.recycle()
-        return ImageLoadResult(base64, mimeType, width, height)
+        val uuid = UUID.randomUUID().toString()
+        return "media/img-$uuid.$ext"
     }
 
     /**
-     * inSampleSize 계산 (2의 거듭제곱)
-     *
-     * 원본 크기가 요구 크기보다 클 때 2의 거듭제곱 비율로 축소합니다.
-     * BitmapFactory의 inSampleSize는 2의 거듭제곱만 정확하게 작동합니다.
-     *
-     * @param srcWidth 원본 너비
-     * @param srcHeight 원본 높이
-     * @param reqWidth 요구 최대 너비
-     * @param reqHeight 요구 최대 높이
-     * @return inSampleSize (1, 2, 4, 8, ...)
-     */
-    private fun calculateInSampleSize(
-        srcWidth: Int, srcHeight: Int,
-        reqWidth: Int, reqHeight: Int
-    ): Int {
-        var inSampleSize = 1
-        if (srcHeight > reqHeight || srcWidth > reqWidth) {
-            val halfHeight = srcHeight / 2
-            val halfWidth = srcWidth / 2
-            while (halfHeight / inSampleSize >= reqHeight &&
-                   halfWidth / inSampleSize >= reqWidth) {
-                inSampleSize *= 2
-            }
-        }
-        return inSampleSize
-    }
-
-    /**
-     * 종횡비 유지 스케일 계산 (DOCUNOTE-114 Critical #18 수정)
-     *
-     * 이미지 리사이즈 시 종횡비를 유지하도록 스케일 팩터를 계산합니다.
-     * 대각선 핸들과 중간 핸들 모두 종횡비를 유지합니다 (이미지 특성).
-     *
-     * effectiveDx/effectiveDy는 이미 방향 보정(deltaXSign/deltaYSign)이 적용된 값입니다.
-     * 따라서 모든 핸들에서 양수 delta = 확대, 음수 delta = 축소로 통일됩니다.
-     *
-     * @param handle 드래그 중인 핸들 위치
-     * @param effectiveDx 방향 보정된 X 변화량 (EMU). 양수 = 확대
-     * @param effectiveDy 방향 보정된 Y 변화량 (EMU). 양수 = 확대
-     * @param image 대상 ImageElement
-     * @return (scaleX, scaleY) 쌍
+     * 종횡비 유지 스케일 계산 — v1 ImageViewModel.calculateAspectRatioScale 알고리즘 보존.
      */
     private fun calculateAspectRatioScale(
         handle: HandlePosition,
@@ -527,25 +608,21 @@ class ImageViewModel(
         val boundsHeight = (image.bounds.bottom - image.bounds.top).toFloat()
         if (boundsWidth == 0f || boundsHeight == 0f) return Pair(1f, 1f)
 
-        // effectiveDx/effectiveDy는 방향 보정 완료 → 양수 = 확대
         return when (handle) {
             HandlePosition.TOP_LEFT, HandlePosition.TOP_RIGHT,
             HandlePosition.BOTTOM_LEFT, HandlePosition.BOTTOM_RIGHT -> {
-                // 대각선: delta 중 큰 쪽 기준으로 종횡비 유지
                 val scaleByX = (boundsWidth + effectiveDx) / boundsWidth
                 val scaleByY = (boundsHeight + effectiveDy) / boundsHeight
                 val uniformScale = maxOf(scaleByX, scaleByY, 0.1f)
                 Pair(uniformScale, uniformScale)
             }
             HandlePosition.TOP_CENTER, HandlePosition.BOTTOM_CENTER -> {
-                // 상/하 중간 핸들: Y축 기준 종횡비 유지
                 val scaleY = ((boundsHeight + effectiveDy) / boundsHeight).coerceAtLeast(0.1f)
-                Pair(scaleY, scaleY) // 종횡비 유지
+                Pair(scaleY, scaleY)
             }
             HandlePosition.MIDDLE_LEFT, HandlePosition.MIDDLE_RIGHT -> {
-                // 좌/우 중간 핸들: X축 기준 종횡비 유지
                 val scaleX = ((boundsWidth + effectiveDx) / boundsWidth).coerceAtLeast(0.1f)
-                Pair(scaleX, scaleX) // 종횡비 유지
+                Pair(scaleX, scaleX)
             }
             else -> Pair(1f, 1f)
         }
@@ -553,18 +630,43 @@ class ImageViewModel(
 }
 
 /**
- * 이미지 로딩 결과 (내부 전용)
+ * 이미지 메타데이터 + raw byte payload (내부 전용) — Content URI 디코딩 결과.
  *
- * Content URI에서 Bitmap을 로딩/인코딩한 결과를 담습니다.
+ * # DOCUNOTE-158 Iteration 13 Stage 5 (RC-IMAGE-5)
  *
- * @property base64Data Base64 인코딩된 이미지 데이터
- * @property mimeType MIME 타입 ("image/png", "image/jpeg", "image/webp")
- * @property width 다운샘플링 후 너비 (px)
- * @property height 다운샘플링 후 높이 (px)
+ * Stage 1 의 `ImageMetadata` (mime / width / height 만) 를 격상하여 raw byte 까지 함께
+ * 반환 — [ImageViewModel.insertImage] 가 [ImageByteSink.storeBytes] 로 등록.
+ *
+ * @property mimeType MIME 타입.
+ * @property width 픽셀 너비 (다운샘플링 후).
+ * @property height 픽셀 높이 (다운샘플링 후).
+ * @property bytes raw byte payload (PNG / JPEG / WebP encoding) — `inJustDecodeBounds` 가
+ *   소비한 byte 와 동일 (byte 는 idempotent — 다중 호출 안전).
  */
-private data class ImageLoadResult(
-    val base64Data: String,
+private data class ImageMetadataAndBytes(
     val mimeType: String,
     val width: Int,
-    val height: Int
-)
+    val height: Int,
+    val bytes: ByteArray
+) {
+    /**
+     * data class 의 기본 equals 는 [ByteArray] 를 reference 비교하므로 의도한 값 비교를 위해
+     * 명시적으로 override.
+     */
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ImageMetadataAndBytes) return false
+        return mimeType == other.mimeType &&
+            width == other.width &&
+            height == other.height &&
+            bytes.contentEquals(other.bytes)
+    }
+
+    override fun hashCode(): Int {
+        var result = mimeType.hashCode()
+        result = 31 * result + width
+        result = 31 * result + height
+        result = 31 * result + bytes.contentHashCode()
+        return result
+    }
+}

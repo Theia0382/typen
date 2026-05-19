@@ -98,7 +98,26 @@ data class PenConfig(
         return copy(alpha = newAlpha)
     }
 
+    /**
+     * ARGB alpha 를 0.0 ~ 1.0 Float 으로 변환.
+     *
+     * # DOCUNOTE-158 Iteration 10 Stage 0 신설
+     * - **UDQ_ITER10-13 = D** 정합 — 도메인 메서드 캡슐화 (DRY / SSoT).
+     * - hardcoded `alpha / 255f` 폐기.
+     *
+     * @return alpha / [ALPHA_MAX] — 0.0 ~ 1.0 Float
+     */
+    fun alphaFloat(): Float = alpha.toFloat() / ALPHA_MAX
+
     companion object {
+        /**
+         * ARGB ALPHA_MAX (8-bit 표준).
+         *
+         * # DOCUNOTE-158 Iteration 10 Stage 0 신설
+         * - **UDQ_ITER10-13 = D** 정합 — Domain Layer SSoT.
+         */
+        const val ALPHA_MAX: Float = 255f
+
         /**
          * 기본 펜 설정
          *

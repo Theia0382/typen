@@ -15,6 +15,8 @@ import com.starpiece.docunote.domain.exception.DeserializationException
 import com.starpiece.docunote.domain.exception.InvalidDnoteFormatException
 import com.starpiece.docunote.domain.exception.SerializationException
 import com.starpiece.docunote.domain.exception.UnsupportedFormatVersionException
+import com.starpiece.docunote.domain.image.ImageByteSink
+import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.ClassDiscriminatorMode
 import kotlinx.serialization.json.Json
@@ -112,12 +114,37 @@ import java.util.zip.ZipOutputStream
  * @see com.starpiece.docunote.domain.document.model.DocumentMetadata
  */
 class DnoteDocumentSerializer(
-    private val json: Json = createDefaultJson()
+    private val json: Json = createDefaultJson(),
+    /**
+     * Image byte 조회기 — DOCUNOTE-158 Iteration 13 Stage 5 (RC-IMAGE-5).
+     *
+     * `serialize` 시점에 [com.starpiece.docunote.domain.document.model.ImageElement] 의
+     * `referenceKey` 를 본 resolver 로 lookup 하여 raw byte 를 ZIP `media/` entry 로 영속화한다.
+     * default 는 [ImageByteSourceResolver.EMPTY] — image byte 영역이 wire 되지 않은 호출자
+     * (단위 테스트 / Stage 4 시점 본문) 에서는 `null` 반환으로 media/ entry write 가 skip
+     * (호환 fallback).
+     *
+     * UDQ_ITER13-7 = A (ContentResolver.openInputStream + ByteArray) 정합 — SAF Content URI
+     * 안 byte 추출은 호출자 ([com.starpiece.docunote.application.viewmodel.ImageViewModel.insertImage])
+     * 가 수행하여 [com.starpiece.docunote.data.image.MediaBytesStore] (ImageByteSourceResolver
+     * + ImageByteSink 구현) 에 등록한다. 본 serializer 는 store 의 read interface 만 의존.
+     */
+    private val imageByteSourceResolver: ImageByteSourceResolver = ImageByteSourceResolver.EMPTY,
+    /**
+     * Image byte 등록기 — DOCUNOTE-158 Iteration 13 Stage 5 (RC-IMAGE-5).
+     *
+     * `deserialize` 시점에 ZIP `media/` entry 의 byte 를 본 sink 에 등록하여 후속 렌더링
+     * 흐름이 [com.starpiece.docunote.presentation.image.cache.ImageBitmapCache] 의 `byteSource`
+     * lambda 안에서 lookup 가능하도록 한다. default 는 [ImageByteSink.NOOP] — 호환 fallback.
+     */
+    private val imageByteSink: ImageByteSink = ImageByteSink.NOOP
 ) : DocumentSerializer {
 
-    // 기본 생성자 (외부 호출자용) — primary constructor 의 `json: Json = createDefaultJson()`
-    // default 가 자동 적용됩니다 (Java/Kotlin 모두 호환). v1 의 reflection 기반 부모 참조
-    // 복원기 의존이 폐기되어 본 클래스는 [Json] 만 주입받습니다 (R4 회복).
+    // 기본 생성자 (외부 호출자용) — primary constructor 의 `json: Json = createDefaultJson()`,
+    // `imageByteSourceResolver: ImageByteSourceResolver = ImageByteSourceResolver.EMPTY`,
+    // `imageByteSink: ImageByteSink = ImageByteSink.NOOP` default 가 자동 적용됩니다 (Java/Kotlin
+    // 모두 호환). v1 의 reflection 기반 부모 참조 복원기 의존이 폐기되어 본 클래스는 [Json]
+    // + Image byte resolver / sink 만 주입받습니다 (R4 회복 + Stage 5 — RC-IMAGE-5).
 
     /**
      * Document 를 .dnote ZIP 형식으로 [output] 에 직렬화합니다.
@@ -147,11 +174,14 @@ class DnoteDocumentSerializer(
      * - 이미지 없는 Document → 정상 .dnote 직렬화 (sealed `Page` / `PageElement` polymorphic
      *   직렬화 + value class Identifiers inline 자동 흡수).
      * - 이미지 포함 Document → 본 메서드는 v2 page 트리를 traversal 하여
-     *   [com.starpiece.docunote.domain.document.model.ImageElement] 를 정상 직렬화하나,
-     *   외부 media 바이너리 주입 (LibraryRepository 등) 은 Stage 5 책임 영역입니다.
-     *   Stage 5 진입 전까지 본 메서드는 media entry 가 비어있는 .dnote 로 직렬화합니다 —
+     *   [com.starpiece.docunote.domain.document.model.ImageElement] 의 `referenceKey` 를
+     *   [imageByteSourceResolver] 로 lookup, byte 가 등록된 element 의 raw byte 를 ZIP
+     *   `media/` entry 로 영속화합니다 (Stage 5 — RC-IMAGE-5). [imageByteSourceResolver] 가
+     *   default ([com.starpiece.docunote.domain.image.ImageByteSourceResolver.EMPTY]) 인 호출
+     *   경로에서는 byte 가 모두 누락되어 .dnote 가 corrupted-but-loadable 상태로 영속화됩니다 —
      *   생성된 .dnote 를 본 클래스의 [deserialize] 로 다시 읽으면 [restoreImages] 가
-     *   `referenceKey` 누락을 감지하여 [CorruptedContainerException] 을 발생시킵니다.
+     *   `referenceKey` 누락을 감지하여 [CorruptedContainerException] 을 발생시킵니다 (호환
+     *   fallback 영역).
      *
      * @param document 직렬화할 Document. `metadata.displayName` 이 manifest 로 자동 동기화됨.
      * @param output 직렬화 결과를 받을 OutputStream (호출자가 close 책임)
@@ -167,7 +197,9 @@ class DnoteDocumentSerializer(
 
             // Stage 2 — extractAndReplaceImages 가 v2 Page 트리를 traversal 하여 ImageElement
             // 를 식별합니다. v2 ImageElement 는 referenceKey 만 보유하므로 Document mutation
-            // 은 발생하지 않으며, 외부 media 바이너리 주입은 Stage 5 영역으로 분리됩니다.
+            // 은 발생하지 않습니다.
+            // Stage 5 (RC-IMAGE-5) — imageByteSourceResolver 가 referenceKey → bytes resolve
+            // 하여 ImageData Map 산출, writeMediaEntries 로 ZIP `media/` entry 영속화.
             val (transformedDoc, images) = extractAndReplaceImages(document)
 
             // ZipOutputStream 준비 (NoCloseOutputStream 으로 underlying 보호)
@@ -182,7 +214,8 @@ class DnoteDocumentSerializer(
                 // mimetype entry (STORED, 첫 entry, 자체 체크섬 없음) — v1 v2 공통
                 writeMimetypeEntry(zip)
 
-                // media/* entries (STORED, SHA-256 누적) — Stage 2 에서 images 가 비어있지 않을 때 활성화
+                // media/* entries (STORED, SHA-256 누적) — Stage 5 (RC-IMAGE-5) 에서 byte 주입
+                // path 활성화. images Map 의 entry 별로 ZIP STORED + DnotePartEntry 추가.
                 parts += writeMediaEntries(zip, images)
 
                 // document.json entry (DEFLATED, SHA-256 누적) — v2 entity 직렬화는 kotlinx.serialization 자동 (sealed Page / PageElement polymorphism Stage 2 검증)
@@ -311,9 +344,11 @@ class DnoteDocumentSerializer(
             )
         val document = parseDocument(documentBytes)
 
-        // 6. 미디어 정합 검증 — ImageElement.referenceKey 가 가리키는 media entry 가
-        //    ZIP entries 에 존재하는지 strict 검증 (누락 시 CorruptedContainerException).
-        //    실제 바이너리 디코딩 / 외부 media 캐시 주입은 Stage 5 영역.
+        // 6. 미디어 정합 검증 + byte sink 등록 — ImageElement.referenceKey 가 가리키는 media
+        //    entry 가 ZIP entries 에 존재하는지 strict 검증 (누락 시 CorruptedContainerException).
+        //    Stage 5 (RC-IMAGE-5 deserialize 결선) — 검증 통과 후 imageByteSink.storeBytes
+        //    호출하여 후속 렌더링 흐름의 ImageBitmapCache.byteSource lookup path 결선
+        //    (UDQ_ITER13-8 = C — DIP 정합).
         restoreImages(document, entries)
 
         // 7. Stage 6 — Domain 관계 invariant 검증 (DocumentValidator 자동 호출, Q3 / R-NEW1).
@@ -329,45 +364,66 @@ class DnoteDocumentSerializer(
 
     /**
      * Document 의 [com.starpiece.docunote.domain.document.model.ImageElement] 들을 추출하여
-     * 외부 media 바이너리 주입 단계로 위임합니다.
+     * `referenceKey → ImageData` 매핑을 산출합니다.
      *
-     * # v2 traversal 정책 (Stage 2)
+     * # DOCUNOTE-158 Iteration 13 Stage 5 — RC-IMAGE-5 (UDQ_ITER13-7 = A)
      *
-     * v2 [com.starpiece.docunote.domain.document.model.ImageElement] 는 `referenceKey: String`
-     * 만 보유하며 바이너리는 *모델 외부* 에서 관리됩니다 (.dnote v2.2 §6.6.4 — 모델 외부 media
-     * flow). v1 의 Base64 inline (`imageData: String`) 추출 → media entry 치환 단계가 폐기됨.
-     *
-     * 따라서 본 메서드의 v2 동작은:
+     * 본 Stage 에서 byte 주입 path 가 활성화되었습니다. v2 traversal 의 동작 (Document mutation
+     * 0 + ImageElement 필터링) 은 Stage 2 그대로 보존되며, 다음 단계가 추가됩니다:
      *
      * 1. [Document.pages] 순회 (sealed [com.starpiece.docunote.domain.document.model.Page]
-     *    분기는 [com.starpiece.docunote.domain.document.model.Page.overlays] 공통 접근으로 흡수)
+     *    분기는 [com.starpiece.docunote.domain.document.model.Page.overlays] 공통 접근으로 흡수).
      * 2. 각 Page 의 `overlays` 에서 [com.starpiece.docunote.domain.document.model.ImageElement]
-     *    필터링 → `referenceKey` 수집 (정합성 검증 용)
-     * 3. **현 단계 (Stage 2) 는 Document 를 mutation 하지 않으며**, 외부 media 바이너리 주입
-     *    (LibraryRepository / 사용자 임포트 흐름) 은 Stage 5 영역으로 분리됩니다.
-     * 4. 빈 Map 반환 — 후속 [writeMediaEntries] 가 빈 리스트로 동작 (호출 안전).
-     *
-     * Stage 5 가 외부 media 바이너리 주입을 활성화하면, 본 메서드의 반환 Map 이 referenceKey
-     * → `ImageData` 매핑을 보유하게 되며 [writeMediaEntries] 가 ZIP `media/` entry 로 기록합니다.
+     *    필터링.
+     * 3. 각 [com.starpiece.docunote.domain.document.model.ImageElement.referenceKey] 에 대해
+     *    [imageByteSourceResolver].`resolveBytes(referenceKey)` 호출 — byte 가 등록된 element
+     *    만 [ImageData] 매핑에 포함됩니다.
+     * 4. byte 가 등록되지 않은 referenceKey 는 silent skip — `.dnote` 가 corrupted-but-loadable
+     *    상태로 영속화됩니다 (후속 deserialize 시 [restoreImages] 의 strict 검증으로
+     *    [com.starpiece.docunote.domain.exception.CorruptedContainerException] 발생 가능).
+     *    이는 default fallback 에서의 호환 동작 보존을 위함이며, 정상 wire 시점 (DI singleton
+     *    [com.starpiece.docunote.data.image.MediaBytesStore]) 에서는 모든 element 의 byte 가
+     *    등록되어 있어야 합니다.
+     * 5. [Document] 는 mutation 없이 그대로 반환됩니다 (v2 entity immutable val).
      *
      * # Domain immutability 보존 (D5 — UDQ-4)
      *
      * v2 entity 는 모두 immutable (val) 이므로 본 메서드는 Document 를 변경하지 않고 그대로
-     * 반환합니다. 이는 v1 의 `Document.deepCopy()` + `ImageElement.imageData` 치환 패턴
-     * (Base64 → referenceKey) 과 의미가 다릅니다 — v2 에서는 referenceKey 가 이미 모델
-     * 시점의 진실값이므로 별도 치환이 필요하지 않습니다.
+     * 반환합니다 — Stage 2 의 정책 보존.
      *
-     * @param document 원본 Document (반환값에 그대로 전달)
-     * @return Pair<Document, Map<referenceKey, ImageData>> — 현 Stage 에서 Map 은 항상 empty.
-     *         Stage 5 진입 후 바이너리 주입이 활성화되면 referenceKey → ImageData 매핑.
+     * @param document 원본 Document (반환값에 그대로 전달).
+     * @return Pair<Document, Map<referenceKey, ImageData>> — Stage 5 부터 [imageByteSourceResolver]
+     *   에 등록된 byte 를 가진 ImageElement 의 매핑이 채워집니다.
      */
     private fun extractAndReplaceImages(
         document: Document
     ): Pair<Document, Map<String, ImageData>> {
-        // v2 Page-First traversal — Document 는 mutation 없이 그대로 반환.
-        // ImageElement 식별 자체는 Stage 5 의 외부 media 주입 hook 시점에 활용됩니다.
-        // 현 Stage 는 traversal 부작용이 없는 read-only walk 만 수행해도 충분 — YAGNI 적용.
-        return Pair(document, emptyMap())
+        // Stage 5 (RC-IMAGE-5) — byte 주입 path 활성화. v2 Page-First traversal 정책 보존:
+        //   Document 는 mutation 없이 그대로 반환, ImageData Map 만 산출.
+        val imageDataMap = mutableMapOf<String, ImageData>()
+
+        for (page in document.pages) {
+            for (element in page.overlays) {
+                if (element is ImageElement) {
+                    // referenceKey 중복 시 마지막 등록 우선 (Document 안 동일 referenceKey 의 다중
+                    // ImageElement 는 정상 시나리오 — 같은 image 의 다중 placement). put 의
+                    // 마지막 wins 정책으로 단일 byte payload 가 ZIP entry 로 영속화됨.
+                    if (imageDataMap.containsKey(element.referenceKey)) continue
+
+                    val bytes = imageByteSourceResolver.resolveBytes(element.referenceKey)
+                    if (bytes != null) {
+                        imageDataMap[element.referenceKey] = ImageData(
+                            referenceKey = element.referenceKey,
+                            mimeType = element.mimeType,
+                            bytes = bytes
+                        )
+                    }
+                    // bytes == null → silent skip (호환 fallback — default EMPTY resolver 시).
+                }
+            }
+        }
+
+        return Pair(document, imageDataMap)
     }
 
     /**
@@ -400,8 +456,9 @@ class DnoteDocumentSerializer(
      * 이미지 (PNG/JPG/WebP) 는 이미 압축되어 있으므로 STORED 사용.
      * SHA-256 은 원본 byte 에 대해 계산 (압축 무관).
      *
-     * 본 메서드는 [extractAndReplaceImages] 가 채워진 후 (Stage 2 ~) 의미가 살아납니다.
-     * Stage 1 단계에서는 항상 빈 [images] 가 전달되므로 빈 리스트를 반환합니다.
+     * 본 메서드는 [extractAndReplaceImages] 가 채워진 후 의미가 살아납니다. Stage 5
+     * (RC-IMAGE-5) 부터 [imageByteSourceResolver] 가 byte 를 공급하면 본 메서드가 ZIP `media/`
+     * entry 로 영속화하며 [DnotePartEntry] 를 manifest.parts 에 추가합니다.
      *
      * @param zip 작성 대상 ZipOutputStream
      * @param images referenceKey → ImageData 매핑 (Stage 2 부터 비어있지 않음)
@@ -709,22 +766,31 @@ class DnoteDocumentSerializer(
 
     /**
      * Document 내 모든 [com.starpiece.docunote.domain.document.model.ImageElement] 의
-     * `referenceKey` 가 가리키는 media entry 의 바이너리 resolution 검증을 수행합니다.
+     * `referenceKey` 가 가리키는 media entry 의 바이너리 resolution 검증 + byte sink 등록을
+     * 수행합니다.
      *
-     * # v2 traversal 정책 (Stage 2)
+     * # DOCUNOTE-158 Iteration 13 Stage 5 — RC-IMAGE-5 deserialize 결선
+     *
+     * Stage 2 의 strict 존재성 검증 정책을 보존하면서, byte 를 [imageByteSink] 로 등록하여
+     * 후속 렌더링 흐름이 [com.starpiece.docunote.presentation.image.cache.ImageBitmapCache]
+     * 의 `byteSource` lambda 안에서 lookup 가능하도록 wire 합니다 (UDQ_ITER13-8 = C — DIP
+     * 정합).
+     *
+     * # v2 traversal 정책 (Stage 2 보존)
      *
      * v2 [com.starpiece.docunote.domain.document.model.ImageElement] 는 `referenceKey: String`
      * 만 보유하며 바이너리는 *모델 외부* 에서 관리됩니다 (.dnote v2.2 §6.6.4). 본 메서드의
-     * Stage 2 동작은:
+     * 동작은:
      *
      * 1. [Document.pages] 순회 (sealed [com.starpiece.docunote.domain.document.model.Page]
-     *    분기는 [com.starpiece.docunote.domain.document.model.Page.overlays] 공통 접근으로 흡수)
+     *    분기는 [com.starpiece.docunote.domain.document.model.Page.overlays] 공통 접근으로 흡수).
      * 2. 각 Page 의 `overlays` 에서 [com.starpiece.docunote.domain.document.model.ImageElement]
-     *    필터링 → `referenceKey` 수집
+     *    필터링 → `referenceKey` 수집.
      * 3. 각 `referenceKey` 가 [entries] 에 존재하는지 strict 검증.
-     *    누락 시 [CorruptedContainerException] (.dnote 컨테이너 손상 — manifest.parts 와 모델 불일치)
-     * 4. 실제 바이너리 디코딩 / 외부 media 캐시 주입은 Stage 5 영역 — 본 단계는 *존재성*
-     *    검증까지만 수행.
+     *    누락 시 [CorruptedContainerException] (.dnote 컨테이너 손상 — manifest.parts 와 모델 불일치).
+     * 4. **Stage 5 신규**: 검증 통과 후 [imageByteSink].`storeBytes(referenceKey, bytes)` 호출 —
+     *    렌더링 시점의 [com.starpiece.docunote.domain.image.ImageByteSourceResolver.resolveBytes]
+     *    lookup path 결선.
      *
      * # 검증 정책 (strict)
      *
@@ -741,14 +807,22 @@ class DnoteDocumentSerializer(
         // v2 Page-First traversal — 모든 Page (PermanentPage / EphemeralPage) 의 overlays
         // 에서 ImageElement 만 필터링하여 referenceKey 존재성 검증.
         // sealed Page 분기는 추상 property `overlays` 로 자연 흡수됨.
+        // 동일 referenceKey 의 다중 ImageElement (같은 image 의 다중 placement) 시 sink 중복
+        // 등록 회피 — set 누적.
+        val sinkRegistered = mutableSetOf<String>()
         for (page in document.pages) {
             for (element in page.overlays) {
                 if (element is ImageElement) {
-                    if (!entries.containsKey(element.referenceKey)) {
-                        throw CorruptedContainerException(
+                    val bytes = entries[element.referenceKey]
+                        ?: throw CorruptedContainerException(
                             "ImageElement.referenceKey 가 가리키는 media entry 가 누락되었습니다 " +
                                 "(elementId=${element.id.raw}, referenceKey=${element.referenceKey})"
                         )
+
+                    // Stage 5 (RC-IMAGE-5) — byte sink 등록 (UDQ_ITER13-8 = C 정합).
+                    // 동일 referenceKey 의 중복 등록 회피 (functional 영향 0, 단순 부작용 최소화).
+                    if (sinkRegistered.add(element.referenceKey)) {
+                        imageByteSink.storeBytes(element.referenceKey, bytes)
                     }
                 }
             }
@@ -819,10 +893,19 @@ class DnoteDocumentSerializer(
          * 모든 의존성을 주입하는 internal 팩토리 (테스트 전용).
          *
          * v2 에서는 reflection 기반 부모 참조 복원기 의존이 폐기되어 [Json] 만 주입합니다.
+         *
+         * # DOCUNOTE-158 Iteration 13 Stage 5 (RC-IMAGE-5)
+         *
+         * Image byte 영역 (resolver / sink) 도 default ([ImageByteSourceResolver.EMPTY] /
+         * [ImageByteSink.NOOP]) 로 위임 — 단위 테스트는 본 default 로 image 가 없는 Document
+         * 의 round-trip 을 검증한다. Image byte 가 필요한 테스트는 본 factory 대신 직접
+         * constructor 호출.
          */
         internal fun createForTest(
-            json: Json = createDefaultJson()
+            json: Json = createDefaultJson(),
+            imageByteSourceResolver: ImageByteSourceResolver = ImageByteSourceResolver.EMPTY,
+            imageByteSink: ImageByteSink = ImageByteSink.NOOP
         ): DnoteDocumentSerializer =
-            DnoteDocumentSerializer(json)
+            DnoteDocumentSerializer(json, imageByteSourceResolver, imageByteSink)
     }
 }

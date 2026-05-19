@@ -128,23 +128,35 @@ interface RenderingPipeline {
      * 가시 영역 (viewport) 안 페이지만 그린다.
      *
      * Screen 매체 최적화 진입점이다. [viewportPages] 는 ViewModel / Compose 가 scroll state
-     * 로부터 산출한 가시 페이지 list 다 — 본 interface 는 가시성 산출을 책임지지 않는다.
+     * 로부터 산출한 가시 [PageViewport] list 다 — 본 interface 는 가시성 산출을 책임지지
+     * 않는다.
+     *
+     * # DOCUNOTE-158 Iteration 2 Stage 1 시그니처 격상 (UDQ_ITER2-5 = D 사전 적용)
+     *
+     * Iteration 1 까지의 v0.1 시그니처 `viewportPages: List<Page>` 는 v0.2 에서
+     * `viewportPages: List<PageViewport>` 로 격상되었다. 각 [PageViewport] 는 [Page] 와 그
+     * [Page] 의 page-local viewport clip rect 를 결합하여, sub-renderer 가 가시 element 에
+     * 한해 culling 할 수 있는 정밀도를 부여한다. Stage 2 의 ViewportManager.getPageViewports
+     * 결선 후 가시 page + page-local clip 이 산출된다.
      *
      * # 좌표 계약
      *
      * 호출자는 [canvas] 에 multi-page 격자 변환 (페이지 간 vertical advance) 을 미리 적용해
-     * 두어야 한다. 본 메서드는 가시 페이지 별로 [renderPage] 와 동일한 page-local 합성 순서를
-     * 적용한다.
+     * 두어야 한다. 본 메서드는 가시 [PageViewport] 별로 [renderPage] 와 동일한 page-local
+     * 합성 순서를 적용한다 — [PageViewport.pageLocalClip] 은 [RenderMediaContext.clipBounds]
+     * 로 변환되어 sub-renderer 가 자기 bounds ∩ clip 만 그린다.
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 multi-page 격자 변환 적용 상태.
      * @param document 렌더링 대상 [Document].
-     * @param viewportPages 가시 영역 안 [Page] 리스트 (`Document.pages` 의 부분 집합).
-     * @param mediaContext 매체별 DPI / 색상 공간 / target context.
+     * @param viewportPages 가시 영역 안 [PageViewport] 리스트 (`Document.pages` 의 부분 집합 +
+     *   각 page-local clip rect 결합).
+     * @param mediaContext 매체별 DPI / 색상 공간 / target context. [PageViewport.pageLocalClip]
+     *   은 본 mediaContext 의 [RenderMediaContext.clipBounds] 로 page 별 override 된다.
      */
     fun renderViewport(
         canvas: Canvas,
         document: Document,
-        viewportPages: List<Page>,
+        viewportPages: List<PageViewport>,
         mediaContext: RenderMediaContext
     )
 

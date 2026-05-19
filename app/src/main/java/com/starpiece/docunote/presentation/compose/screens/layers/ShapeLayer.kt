@@ -39,7 +39,9 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  *   +-- Canvas Transform 적용 (Content -> Screen 변환)
  * ```
  *
- * 패턴 참조: InkLayer (presentation/compose/screens/layers/InkLayer.kt)
+ * 패턴 참조: InkPreviewLayer (presentation/compose/screens/layers/InkPreviewLayer.kt)
+ *   — DOCUNOTE-158 Iteration 10 Stage X (UDQ_ITER10-13 Stage 0.5 정정) — Pre-144 InkLayer.kt 폐기
+ *     (Iteration 10 Stage 0.5, commit `c55efd6`) 후 후속 InkPreviewLayer 정합 회복.
  * - Canvas.nativeCanvas 패턴으로 Android Canvas API 직접 사용
  * - TransformState 기반 Canvas Transform 적용 (Content -> Screen 변환)
  * - Box + fillMaxSize 구조
@@ -59,7 +61,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  *   Canvas Transform으로 Content -> Screen 좌표 변환에 사용합니다.
  * @param modifier Compose Modifier (zIndex 등 외부에서 설정)
  *
- * @see com.starpiece.docunote.presentation.compose.editor.layers.InkLayer InkLayer 패턴 참조
+ * @see com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer InkPreviewLayer 패턴 참조 (DOCUNOTE-158 Iteration 10 Stage X — UDQ_ITER10-13 Stage 0.5 — Pre-144 InkLayer.kt 폐기 후 후속 정합)
  * @see com.starpiece.docunote.application.viewmodel.ShapeViewModel 상태 관리
  * @see com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer 렌더링 위임
  * @see com.starpiece.docunote.presentation.compose.editor.EditorCanvas 레이어 배치

@@ -2,6 +2,7 @@ package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageSettings
 
 /**
  * 사용자 액션을 표현하는 sealed interface — Editor v2 의 single dispatch 진입점.
@@ -217,6 +218,44 @@ sealed interface EditorCommand {
      * 하지 않습니다.
      */
     data object Redo : EditorCommand
+
+    /**
+     * PageSettings 적용 — 명시 [pageId] PermanentPage 의 [PageSettings] 갱신 + 단일 PermanentPage
+     * reflow.
+     *
+     * Editor v0.5 spec §11.1 의 single dispatch 진입점 정합 (D_ITER3-3 = A — DOCUNOTE-158
+     * Iteration 3 Stage 2). ToolbarPanel 의 LayoutTab `onPageSettingsChanged` callback 이 본
+     * command 로 dispatch 됩니다.
+     *
+     * **처리 (executeApplyPageSettings)**:
+     * 1. [pageId] 의 [com.starpiece.docunote.domain.document.model.Page] 검색
+     *    ([com.starpiece.docunote.domain.document.findPage]) — 미발견 시 [ExecutionOutcome.NoOp]
+     *    + Document 무변동.
+     * 2. 대상 Page 가 [com.starpiece.docunote.domain.document.model.EphemeralPage] 인 경우
+     *    [ExecutionOutcome.NoOp] + Document 무변동 (UDQ_ITER3-4 = B — Iteration 3 영역 한정
+     *    PermanentPage 만 허용. EphemeralPage 의 pageSettings 는 부모 PermanentPage 사본 — I-EP2
+     *    invariant 에 의해 자식 EphemeralPage 의 pageSettings 변경은 반드시 부모 PermanentPage
+     *    PageId 입력으로만 수행 가능).
+     * 3. 대상 [com.starpiece.docunote.domain.document.model.PermanentPage] 의 pageSettings 를
+     *    [pageSettings] 로 교체 (immutable copy-on-write — flow / overlays / ephemeralPageIds
+     *    보존).
+     * 4. [com.starpiece.docunote.domain.layout.LayoutEngine.applyTextFlowChange] 호출 —
+     *    `changedPermanentPageIds = setOf(pageId)` (UDQ_ITER3-9 = A — 변경 PermanentPage 만
+     *    reflow, 다른 PermanentPage 의 흐름 격리 — I-FP5 정합).
+     * 5. cursor / selection 보존 — pageSettings 변경은 paragraph 식별자 / charOffset 자체에는
+     *    영향 0 (LayoutEngine 의 reflow 가 caret 화면 좌표 매핑을 자동 갱신).
+     *
+     * **invariant**:
+     * - I-FP5 (흐름 격리): 본 command 의 영향 범위는 [pageId] 의 PermanentPage 안 흐름 (자기
+     *   TextFlow + 자식 EphemeralPage chain) 으로 한정. 다른 PermanentPage 영향 0.
+     *
+     * @property pageId 적용 대상 PermanentPage 의 [PageId]. EphemeralPage 입력은 NoOp 로 처리.
+     * @property pageSettings 적용할 [PageSettings] (pageSize / margins / orientation).
+     */
+    data class ApplyPageSettings(
+        val pageId: PageId,
+        val pageSettings: PageSettings
+    ) : EditorCommand
 
     /**
      * 명시 snapshot 으로 rollback — IME composing cancel path 의 단일 진입점.

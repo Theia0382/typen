@@ -80,11 +80,25 @@ class RenderingPipelineImpl(
     override fun renderViewport(
         canvas: Canvas,
         document: Document,
-        viewportPages: List<Page>,
+        viewportPages: List<PageViewport>,
         mediaContext: RenderMediaContext
     ) {
-        for (page in viewportPages) {
-            pageRenderer.render(canvas, document, page, mediaContext)
+        // DOCUNOTE-158 Iteration 2 Stage 1 (UDQ_ITER2-5 = D 사전 적용 / Renderer spec v0.2):
+        //   각 [PageViewport.pageLocalClip] 을 [RenderMediaContext.clipBounds] 로 page 별
+        //   override — sub-renderer 가 자기 bounds ∩ clipBounds 만 그리도록 위임.
+        //   pageLocalClip = null 이면 mediaContext 원본 clipBounds 가 그대로 보존된다 (단순 path).
+        //
+        // DOCUNOTE-158 Iteration 3 Stage 1 (D_ITER3-2 = A — Renderer spec v0.3):
+        //   각 page 별로 [Canvas.save] / [Canvas.translate] / [Canvas.restore] 사용 — multi-page
+        //   vertical advance 의 SSoT 위임 ([PageViewport.pageTopContentPx]). page A 의 translate
+        //   가 page B 에 누적되지 않도록 save / restore 로 transform 격리한다. R2 회귀 복구 —
+        //   첫 page 위에 둘째 page overdraw 방지.
+        viewportPages.forEach { viewport ->
+            canvas.save()
+            canvas.translate(0f, viewport.pageTopContentPx)
+            val pageMediaContext = mediaContext.copy(clipBounds = viewport.pageLocalClip)
+            pageRenderer.render(canvas, document, viewport.page, pageMediaContext)
+            canvas.restore()
         }
     }
 

@@ -311,24 +311,42 @@ class ShapeRenderer(private val dpi: Float) : V2ShapeRenderer {
      * 선택된 도형의 편집 핸들 렌더링 (Compose ShapeLayer에서 호출)
      *
      * 각 핸들은 흰색 채우기 + 파란색 테두리의 원으로 표시됩니다.
-     * 핸들 위치는 ShapeElement.getHandlePositions()에서 계산됩니다.
+     * 핸들 위치는 [com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions]
+     * 에서 EMU 좌표로 계산되며, [HandleRenderer] 가 EMU → Pixel 변환 후 렌더합니다.
      *
-     * DRY: [HandleRenderer]에 위임하여 ImageRenderer와 동일한 핸들 스타일을 보장합니다.
+     * # DOCUNOTE-158 Iteration 13 Stage 4 — RC-SHAPE-5 회복
+     *
+     * Page-First Domain Model v2 의 [ShapeElement] 는 v1 [com.starpiece.docunote.domain.layout.model.SelectableElement]
+     * 인터페이스 구현을 폐기 (Stage 6 commit 04aa5b4) 하였습니다. 본 Stage 4 에서
+     * [HandleRenderer.renderHandles] 의 v2-호환 신규 오버로드 (`bounds + transform` 직접 path)
+     * 에 위임하여 Pre-144 정합 (8 ResizeHandle + 1 RotationHandle — UDQ_ITER13-6 = A) 의
+     * SSoT DRY 위임 path 를 회복합니다.
+     *
+     * # Shape / Image 통합 SSoT (D_ITER13-3 = α)
+     *
+     * 본 위임은 [com.starpiece.docunote.presentation.image.rendering.ImageRenderer.renderHandles]
+     * 와 동일 path 를 통해 동일 핸들 시각 (흰색 채우기 + 파란색 테두리 원) 을 보장합니다.
+     *
+     * # 미지원 영역
+     *
+     * Linear shape (LINE / ARROW) 의 LINE_START / LINE_END 핸들은
+     * [com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions]
+     * 가 다루지 않으므로 본 메서드 path 외부에서 별도 처리되어야 합니다 (Iteration 13
+     * Stage 4 영역 외).
      *
      * @param canvas Android Canvas (nativeCanvas)
-     * @param element 선택된 ShapeElement
+     * @param element 선택된 [ShapeElement]
+     *
+     * @see HandleRenderer.renderHandles
+     * @see com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions
      */
     fun renderHandles(canvas: Canvas, element: ShapeElement) {
-        // DOCUNOTE-157 Stage 7 (UDQ-7=A 잔존 cascading 보존):
-        //   v2 ShapeElement (Page-First Domain Model v2) 는 v1 SelectableElement 를 implement
-        //   하지 않습니다 (Stage 6 commit 04aa5b4 의 Domain Model v2 분리 이후). 핸들 렌더는
-        //   Compose UI 의 ShapeLayer / ImageLayer 가 사용하는 v1 cascading 영역 — DOCUNOTE-158
-        //   에서 v2 SelectableElement adapter 또는 신규 Compose handle path 도입 후 재구현됩니다.
-        //   본 Stage 7 의 영역 (DI Module + 직접 호출자) 외이므로 fail-loud stub 으로 보존합니다.
-        throw NotImplementedError(
-            "ShapeRenderer.renderHandles is pending DOCUNOTE-158 Compose UI cascading migration. " +
-                "v2 ShapeElement (Page-First Domain Model v2) does not implement v1 SelectableElement. " +
-                "See HandleRenderer.renderHandles signature update area in DOCUNOTE-158 scope."
+        // Iter 13 Stage 4 (RC-SHAPE-5) — HandleRenderer 위임 (Pre-144 정합)
+        handleRenderer.renderHandles(
+            canvas = canvas,
+            bounds = element.bounds,
+            transform = element.transform,
+            dpi = dpi
         )
     }
 
