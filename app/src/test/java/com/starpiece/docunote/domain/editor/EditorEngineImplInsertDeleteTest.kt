@@ -501,53 +501,6 @@ class EditorEngineImplInsertDeleteTest {
     }
 
     // =================================================================================
-    // 본 Stage 외 EditorCommand — TODO throw 확인 (Stage 4 / 5 / 6 / 7 / 8 영역)
-    // =================================================================================
-
-    /**
-     * 본 stale TODO 기대 test 2 종 (`moveCursor` / `undo`) 는 DOCUNOTE-155 Stage 3 시점 기대
-     * (당시 본 두 EditorCommand 가 미구현 — NotImplementedError throw 기대).
-     *
-     * 그러나 이후 main code 는 `MoveCursor` / `Undo` 모두 구현 완료 — runtime 시 정상 동작 (NotImplementedError throw 안 함).
-     * 본 stale 기대를 정정하는 일반화 v2 단위 test 는 별도 sub-issue 영역 (DOCUNOTE-178 = v1 잔재 제거 + compile 0
-     * 도달 + 회귀 차단 cover 매트릭스 명시 책임). 본 stale 기대는 placeholder + @Ignore.
-     */
-    @org.junit.Ignore("moveCursor 구현 완료 — TODO 기대는 stale. v2 정합 단위 test 신설은 별도 sub-issue 영역")
-    @Test(expected = NotImplementedError::class)
-    fun `moveCursor command should throw TODO since it belongs to Stage 5`() {
-        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
-        val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 0)
-        val selection = Selection.collapsed(cursor)
-
-        engine.execute(
-            document = builder.document,
-            cursor = cursor,
-            selection = selection,
-            command = EditorCommand.MoveCursor(
-                target = CursorTarget.Direction(
-                    direction = MoveDirection.Right,
-                    granularity = MoveGranularity.Character
-                )
-            )
-        )
-    }
-
-    @org.junit.Ignore("Undo 구현 완료 — TODO 기대는 stale. v2 정합 단위 test 신설은 별도 sub-issue 영역")
-    @Test(expected = NotImplementedError::class)
-    fun `undo should throw TODO since it belongs to Stage 8`() {
-        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
-        val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 0)
-        val selection = Selection.collapsed(cursor)
-
-        engine.execute(
-            document = builder.document,
-            cursor = cursor,
-            selection = selection,
-            command = EditorCommand.Undo
-        )
-    }
-
-    // =================================================================================
     // 부수 검증 — immutable copy 패턴 (referential equality)
     // =================================================================================
 
