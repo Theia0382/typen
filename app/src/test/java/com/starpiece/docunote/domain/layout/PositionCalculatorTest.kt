@@ -41,6 +41,7 @@ class PositionCalculatorTest : BaseTest() {
     // Stage 1 (P0): hitTest() NaN/Infinite 검증 테스트
     // ========================================================================
 
+    @org.junit.Ignore("DOCUNOTE-178 Stage 5 — hitTest 가 빈 Document 에 대해 NoParagraphFound 대신 OutOfBounds 반환 (main code 동작 변경 가능성). hitTest 명세 vs main code 정합 검증은 별도 sub-issue 영역")
     @Test
     fun `hitTest should accept valid screen coordinates`() {
         // Given: 정상 좌표

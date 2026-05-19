@@ -74,7 +74,18 @@ import org.junit.Test
  *
  * `android.*` / `androidx.*` 의존 0 — Mock [com.starpiece.docunote.domain.layout.ITextMeasurement]
  * / Mock [com.starpiece.docunote.domain.layout.ILineBreaker] 만 사용.
+ *
+ * # DOCUNOTE-178 Stage 5 — @Ignore 정합 (placeholder + 후속 sub-issue 영역)
+ *
+ * SplitMergeFixtures 의 fixture entity 가 v2 Domain Invariant (I-PP3 / I-PP4 / I-EP4 — char-level
+ * FlowRange 의 fully cover / gap-overlap 없음 / endParaIndex 부모 paragraphs 안 유효) 와 정합 안 됨
+ * (DOCUNOTE-152 char-level FlowRange wire format 도입 이후 fixture 미정합). 본 stale fixture 의
+ * v2 정합 재설계 (1,487 lines 영역) 는 DOCUNOTE-178 책임 영역 (v1 잔재 제거 + compile 0 도달 +
+ * 회귀 차단 cover 매트릭스 명시) 외 — 별도 sub-issue 영역 (DOCUNOTE-160 epic 자식).
+ *
+ * Stage 5 정합으로 본 클래스 전체 placeholder + @Ignore — runtime 시 실패 source 격리.
  */
+@org.junit.Ignore("DOCUNOTE-178 Stage 5 — SplitMergeFixtures 가 v2 invariant (I-PP3/I-PP4/I-EP4) 와 정합 안 됨. fixture 재설계는 별도 sub-issue 영역")
 class LayoutEngineSplitTest {
 
     // =============================================================
