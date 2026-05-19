@@ -140,17 +140,22 @@ internal object PromotionFixtures {
     /**
      * Promotion fixture — Case A 경계 정렬 (paragraph split 0).
      *
-     * # 구조
+     * # DOCUNOTE-178 Stage 10 정정 (UDQ-17=β — I-PP3/I-PP4 fully-cover + adjacency)
      *
-     * - parent PermanentPage : paragraphs = ["Para0", "Para1", "Para2", "Para3"]
-     * - 자식 EphemeralPage : flowRange = (startParaIndex=2, startCharInPara=0,
-     *   endParaIndex=4, endCharInPara=0) → paragraphs[2..4) = ["Para2", "Para3"]
+     * - parent PermanentPage : paragraphs = ["Para0", "Para1", "Para2", "Para3"], ephemeralPageIds
+     *   = [precedingChild, targetEphemeralPage]
+     * - precedingChild : flowRange = (0, 0, 2, 0) — I-PP3 cover 보강 (target 앞)
+     * - targetEphemeralPage (격상 대상) : flowRange = (2, 0, 4, 0) → paragraphs[2..4) = ["Para2", "Para3"]
+     *   (마지막 — followingChildren 없음)
      *
      * # 격상 결과 (예상)
      *
      * - promotedPermanent.flow.paragraphs = ["Para2", "Para3"] (인스턴스 그대로)
+     * - promotedPermanent.ephemeralPageIds = [] (followingChildren 없음)
      * - 부모 PermanentPage.flow.paragraphs = ["Para0", "Para1"] (인스턴스 그대로)
+     * - 부모 PermanentPage.ephemeralPageIds = [precedingChild (flowRange 그대로 (0,0,2,0))]
      * - I-FP3: PageId 승계 (ephemeralPage.id == promotedPermanent.id)
+     * - 격상 후 parent.size=2, precedingChild.end=2 == parent.size ✓ I-EP4 정합
      */
     fun caseABoundaryAligned(): PromotionScenario {
         val parentParagraphs = listOf(
@@ -159,13 +164,20 @@ internal object PromotionFixtures {
             paragraphOf("Para2"),
             paragraphOf("Para3")
         )
+        val precedingChildId = PageId.generate()
         val ephemeralPageId = PageId.generate()
         val parentPermanent = PermanentPage(
             id = PageId.generate(),
             pageSettings = largePageSettings(),
             overlays = emptyList(),
             flow = TextFlow(parentParagraphs),
-            ephemeralPageIds = listOf(ephemeralPageId)
+            ephemeralPageIds = listOf(precedingChildId, ephemeralPageId)
+        )
+        val precedingChild = EphemeralPage(
+            id = precedingChildId,
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flowRange = FlowRange(0, 0, 2, 0)
         )
         val ephemeralPage = EphemeralPage(
             id = ephemeralPageId,
@@ -178,7 +190,7 @@ internal object PromotionFixtures {
         )
         val document = Document(
             id = DocumentId.generate(),
-            pages = listOf(parentPermanent, ephemeralPage),
+            pages = listOf(parentPermanent, precedingChild, ephemeralPage),
             metadata = null
         )
         return PromotionScenario(
@@ -192,10 +204,11 @@ internal object PromotionFixtures {
     /**
      * Promotion fixture — Case B start side split (paragraph 가운데에서 시작).
      *
-     * # 구조
+     * # DOCUNOTE-178 Stage 10 정정 (UDQ-17=β — I-PP3/I-PP4 fully-cover + adjacency)
      *
      * - parent PermanentPage : paragraphs = ["Para0", "Hello"]
-     * - 자식 EphemeralPage : flowRange = (1, 2, 2, 0) → "llo" (Hello 의 char 2 부터 끝)
+     * - precedingChild : flowRange = (0, 0, 1, 2) — Para0 + Hello 의 char 0~2 ("He") cover
+     * - 자식 EphemeralPage (target) : flowRange = (1, 2, 2, 0) → "llo" (Hello 의 char 2 부터 끝)
      *
      * # 격상 결과 (예상)
      *
@@ -207,13 +220,20 @@ internal object PromotionFixtures {
             paragraphOf("Para0"),
             paragraphOf("Hello")
         )
+        val precedingChildId = PageId.generate()
         val ephemeralPageId = PageId.generate()
         val parentPermanent = PermanentPage(
             id = PageId.generate(),
             pageSettings = largePageSettings(),
             overlays = emptyList(),
             flow = TextFlow(parentParagraphs),
-            ephemeralPageIds = listOf(ephemeralPageId)
+            ephemeralPageIds = listOf(precedingChildId, ephemeralPageId)
+        )
+        val precedingChild = EphemeralPage(
+            id = precedingChildId,
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flowRange = FlowRange(0, 0, 1, 2)
         )
         val ephemeralPage = EphemeralPage(
             id = ephemeralPageId,
@@ -226,7 +246,7 @@ internal object PromotionFixtures {
         )
         val document = Document(
             id = DocumentId.generate(),
-            pages = listOf(parentPermanent, ephemeralPage),
+            pages = listOf(parentPermanent, precedingChild, ephemeralPage),
             metadata = null
         )
         return PromotionScenario(
@@ -240,10 +260,12 @@ internal object PromotionFixtures {
     /**
      * Promotion fixture — Case B end side split (paragraph 가운데에서 종료).
      *
-     * # 구조
+     * # DOCUNOTE-178 Stage 10 정정 (UDQ-17=β — I-PP3/I-PP4 fully-cover + adjacency)
      *
      * - parent PermanentPage : paragraphs = ["Para0", "Para1", "Hello"]
-     * - 자식 EphemeralPage : flowRange = (1, 0, 2, 3) → "Para1" + "Hel"
+     * - precedingChild : flowRange = (0, 0, 1, 0) — Para0 cover
+     * - 자식 EphemeralPage (target) : flowRange = (1, 0, 2, 3) → "Para1" + "Hel"
+     * - followingChild : flowRange = (2, 3, 3, 0) — "Hello" 의 char 3~5 ("lo") cover, I-PP3 종료
      *
      * # 격상 결과 (예상)
      *
@@ -256,13 +278,21 @@ internal object PromotionFixtures {
             paragraphOf("Para1"),
             paragraphOf("Hello")
         )
+        val precedingChildId = PageId.generate()
         val ephemeralPageId = PageId.generate()
+        val followingChildId = PageId.generate()
         val parentPermanent = PermanentPage(
             id = PageId.generate(),
             pageSettings = largePageSettings(),
             overlays = emptyList(),
             flow = TextFlow(parentParagraphs),
-            ephemeralPageIds = listOf(ephemeralPageId)
+            ephemeralPageIds = listOf(precedingChildId, ephemeralPageId, followingChildId)
+        )
+        val precedingChild = EphemeralPage(
+            id = precedingChildId,
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flowRange = FlowRange(0, 0, 1, 0)
         )
         val ephemeralPage = EphemeralPage(
             id = ephemeralPageId,
@@ -273,9 +303,15 @@ internal object PromotionFixtures {
                 endParaIndex = 2, endCharInPara = 3
             )
         )
+        val followingChild = EphemeralPage(
+            id = followingChildId,
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flowRange = FlowRange(2, 3, 3, 0)
+        )
         val document = Document(
             id = DocumentId.generate(),
-            pages = listOf(parentPermanent, ephemeralPage),
+            pages = listOf(parentPermanent, precedingChild, ephemeralPage, followingChild),
             metadata = null
         )
         return PromotionScenario(
@@ -289,10 +325,12 @@ internal object PromotionFixtures {
     /**
      * Promotion fixture — Case B 양 side split (paragraph 가운데 추출).
      *
-     * # 구조
+     * # DOCUNOTE-178 Stage 10 정정 (UDQ-17=β — I-PP3/I-PP4 fully-cover + adjacency)
      *
      * - parent PermanentPage : paragraphs = ["Hello", "Para1", "World"]
-     * - 자식 EphemeralPage : flowRange = (0, 2, 2, 3) → "llo" + "Para1" + "Wor"
+     * - precedingChild : flowRange = (0, 0, 0, 2) — "Hello" 의 char 0~2 ("He") cover
+     * - 자식 EphemeralPage (target) : flowRange = (0, 2, 2, 3) → "llo" + "Para1" + "Wor"
+     * - followingChild : flowRange = (2, 3, 3, 0) — "World" 의 char 3~5 ("ld") cover
      *
      * # 격상 결과 (예상)
      *
@@ -305,13 +343,21 @@ internal object PromotionFixtures {
             paragraphOf("Para1"),
             paragraphOf("World")
         )
+        val precedingChildId = PageId.generate()
         val ephemeralPageId = PageId.generate()
+        val followingChildId = PageId.generate()
         val parentPermanent = PermanentPage(
             id = PageId.generate(),
             pageSettings = largePageSettings(),
             overlays = emptyList(),
             flow = TextFlow(parentParagraphs),
-            ephemeralPageIds = listOf(ephemeralPageId)
+            ephemeralPageIds = listOf(precedingChildId, ephemeralPageId, followingChildId)
+        )
+        val precedingChild = EphemeralPage(
+            id = precedingChildId,
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flowRange = FlowRange(0, 0, 0, 2)
         )
         val ephemeralPage = EphemeralPage(
             id = ephemeralPageId,
@@ -322,9 +368,15 @@ internal object PromotionFixtures {
                 endParaIndex = 2, endCharInPara = 3
             )
         )
+        val followingChild = EphemeralPage(
+            id = followingChildId,
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flowRange = FlowRange(2, 3, 3, 0)
+        )
         val document = Document(
             id = DocumentId.generate(),
-            pages = listOf(parentPermanent, ephemeralPage),
+            pages = listOf(parentPermanent, precedingChild, ephemeralPage, followingChild),
             metadata = null
         )
         return PromotionScenario(
@@ -338,10 +390,13 @@ internal object PromotionFixtures {
     /**
      * Promotion fixture — multi-paragraph (10 paragraphs) char-level slicing 검증용.
      *
-     * # 구조
+     * # DOCUNOTE-178 Stage 10 정정 (UDQ-17=β — I-PP3/I-PP4 fully-cover + adjacency)
      *
      * - parent PermanentPage : 10 개 paragraph ("Para0" ~ "Para9")
-     * - 자식 EphemeralPage : flowRange = (3, 2, 7, 3) → Para3 의 char 2 부터 ~ Para7 의 char 3 까지
+     * - precedingChild : flowRange = (0, 0, 3, 2) — Para0~Para2 + Para3 의 char 0~2 ("Pa") cover
+     * - 자식 EphemeralPage (target) : flowRange = (3, 2, 7, 3) → Para3 의 char 2 부터 ~ Para7 의
+     *   char 3 까지
+     * - followingChild : flowRange = (7, 3, 10, 0) — Para7 의 char 3~5 ("a7") + Para8~Para9 cover
      *
      * # 활용
      *
@@ -362,13 +417,21 @@ internal object PromotionFixtures {
      */
     fun multiParagraphCharLevelSlice(): PromotionScenario {
         val parentParagraphs = (0..9).map { paragraphOf("Para$it") }
+        val precedingChildId = PageId.generate()
         val ephemeralPageId = PageId.generate()
+        val followingChildId = PageId.generate()
         val parentPermanent = PermanentPage(
             id = PageId.generate(),
             pageSettings = largePageSettings(),
             overlays = emptyList(),
             flow = TextFlow(parentParagraphs),
-            ephemeralPageIds = listOf(ephemeralPageId)
+            ephemeralPageIds = listOf(precedingChildId, ephemeralPageId, followingChildId)
+        )
+        val precedingChild = EphemeralPage(
+            id = precedingChildId,
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flowRange = FlowRange(0, 0, 3, 2)
         )
         val ephemeralPage = EphemeralPage(
             id = ephemeralPageId,
@@ -379,9 +442,15 @@ internal object PromotionFixtures {
                 endParaIndex = 7, endCharInPara = 3
             )
         )
+        val followingChild = EphemeralPage(
+            id = followingChildId,
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flowRange = FlowRange(7, 3, 10, 0)
+        )
         val document = Document(
             id = DocumentId.generate(),
-            pages = listOf(parentPermanent, ephemeralPage),
+            pages = listOf(parentPermanent, precedingChild, ephemeralPage, followingChild),
             metadata = null
         )
         return PromotionScenario(
@@ -396,10 +465,11 @@ internal object PromotionFixtures {
     /**
      * Promotion fixture — 자식 chain 평행 이동 (followingChildren flowRange 보정 검증용).
      *
-     * # 구조
+     * # DOCUNOTE-178 Stage 10 정정 (UDQ-17=β — I-PP3/I-PP4 fully-cover + adjacency)
      *
      * - parent PermanentPage : paragraphs = ["P0" ~ "P5"]
-     * - parent.ephemeralPageIds : [child0Id (격상 대상), child1Id, child2Id]
+     * - parent.ephemeralPageIds : [precedingChild, child0Id (격상 대상), child1Id, child2Id]
+     * - precedingChild flowRange : (0, 0, 1, 0) — P0 cover (I-PP3 첫 자식)
      * - child0 flowRange : (1, 0, 3, 0) → P1, P2 추출 → deltaParaIndex = 1 (격상 후
      *   promotedPermanent 안 paraIndex 0 부터 시작)
      * - child1 flowRange : (3, 0, 5, 0) → 격상 후 promotedPermanent 안 (2, 0, 4, 0)
@@ -412,6 +482,7 @@ internal object PromotionFixtures {
      */
     fun followingChildrenChain(): PromotionScenario {
         val parentParagraphs = (0..5).map { paragraphOf("P$it") }
+        val precedingChildId = PageId.generate()
         val targetEphemeralPageId = PageId.generate()
         val followingChild1Id = PageId.generate()
         val followingChild2Id = PageId.generate()
@@ -420,7 +491,13 @@ internal object PromotionFixtures {
             pageSettings = largePageSettings(),
             overlays = emptyList(),
             flow = TextFlow(parentParagraphs),
-            ephemeralPageIds = listOf(targetEphemeralPageId, followingChild1Id, followingChild2Id)
+            ephemeralPageIds = listOf(precedingChildId, targetEphemeralPageId, followingChild1Id, followingChild2Id)
+        )
+        val precedingChild = EphemeralPage(
+            id = precedingChildId,
+            pageSettings = largePageSettings(),
+            overlays = emptyList(),
+            flowRange = FlowRange(0, 0, 1, 0)
         )
         val targetEphemeralPage = EphemeralPage(
             id = targetEphemeralPageId,
@@ -442,7 +519,7 @@ internal object PromotionFixtures {
         )
         val document = Document(
             id = DocumentId.generate(),
-            pages = listOf(parentPermanent, targetEphemeralPage, followingChild1, followingChild2),
+            pages = listOf(parentPermanent, precedingChild, targetEphemeralPage, followingChild1, followingChild2),
             metadata = null
         )
         return PromotionScenario(

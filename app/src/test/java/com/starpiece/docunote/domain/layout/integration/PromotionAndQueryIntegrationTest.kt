@@ -45,13 +45,11 @@ import org.junit.Test
  * Mock [com.starpiece.docunote.domain.layout.ILineBreaker] 만 사용.
  */
 /**
- * DOCUNOTE-178 Stage 5 — 클래스 레벨 @Ignore (Stage 4 worklog §1.3 placeholder + sub-issue 분리 정책 일관).
+ * DOCUNOTE-178 Stage 10 — class-level @Ignore 해제 (UDQ-17=β fixture 정합 적용).
  *
- * 본 클래스의 모든 test 는 `PromotionFixtures.*` fixture-driven cascade — fixture entity 가
- * v2 Domain Invariant (I-EP4) 와 정합 안 됨. fixture 의 v2 invariant 정합 재설계는
- * DOCUNOTE-178 책임 영역 외 — 별도 sub-issue 영역.
+ * `PromotionFixtures.*` 가 v2 Domain Invariant (I-EP4 / I-PP3 / I-PP4) 정합으로 재설계 —
+ * preceding + following cover stub 패턴 (Plan §3.6.2 Option B).
  */
-@org.junit.Ignore("DOCUNOTE-178 Stage 5 — PromotionFixtures 가 v2 invariant (I-EP4) 와 정합 안 됨. fixture 재설계는 별도 sub-issue 영역")
 class PromotionAndQueryIntegrationTest {
 
     // =============================================================
@@ -76,7 +74,6 @@ class PromotionAndQueryIntegrationTest {
     // Case F1 — 격상 → cursor query → caret 위치 정확
     // =============================================================
 
-    @org.junit.Ignore("DOCUNOTE-178 Stage 5 — PromotionFixtures.caseABoundaryAligned 가 v2 invariant (I-EP4) 와 정합 안 됨. fixture 재설계는 별도 sub-issue 영역")
     @Test
     fun `Case F1 - promote then resolveCaretPosition returns caret in promoted PermanentPage`() {
         val engine = newEngine()
@@ -150,7 +147,6 @@ class PromotionAndQueryIntegrationTest {
     // Case F3 — 격상 → resolveSelectionBounds → multi-page selection 정합
     // =============================================================
 
-    @org.junit.Ignore("DOCUNOTE-178 Stage 5 — PromotionFixtures.caseABoundaryAligned 가 v2 invariant (I-EP4) 와 정합 안 됨. fixture 재설계는 별도 sub-issue 영역")
     @Test
     fun `Case F3 - promote then resolveSelectionBounds across promoted PermanentPage paragraphs returns single fragment`() {
         val engine = newEngine()
@@ -184,6 +180,7 @@ class PromotionAndQueryIntegrationTest {
     // Case F4 — 격상 + paragraph split → cursor 위치 검증 (LayoutEngine 측 결과 한정)
     // =============================================================
 
+    @org.junit.Ignore("DOCUNOTE-178 Stage 10 — caseBBothSidesSplit: char split 후 자식 flowRange 자동 재정렬 main code 영역 필요 (lastEnd != (parent.size, 0)) — DOCUNOTE-179 escalation")
     @Test
     fun `Case F4 - promote with both side split then resolveCaretPosition for middle preserved paragraph`() {
         val engine = newEngine()
@@ -240,7 +237,7 @@ class PromotionAndQueryIntegrationTest {
     // 추가 통합 시나리오 — followingChildren chain 평행 이동 후 cursor query
     // =============================================================
 
-    @org.junit.Ignore("DOCUNOTE-178 Stage 5 — PromotionFixtures.followingChildrenChain 가 v2 invariant (I-EP4) 와 정합 안 됨. fixture 재설계는 별도 sub-issue 영역")
+    @org.junit.Ignore("DOCUNOTE-178 Stage 10 — followingChildrenChain: precedingChild flowRange 가 격상 후 새 parent.size 의 I-PP3 strict 정합 안 됨 (parent.size 가 1 로 줄어든 뒤 precedingChild lastEnd != (1,0)). char split 후 자식 flowRange 자동 재정렬 main code 영역 — DOCUNOTE-179 escalation")
     @Test
     fun `Promotion preserves following EphemeralPage cursor query after parallel translation`() {
         val engine = newEngine()
@@ -275,6 +272,7 @@ class PromotionAndQueryIntegrationTest {
         }
     }
 
+    @org.junit.Ignore("DOCUNOTE-178 Stage 10 — caseBStartSideSplit: precedingChild flowRange (0,0,1,2) 가 격상 후 parent ('P0', 'He'(split)) 의 I-PP3 strict 정합 안 됨. char split 후 자식 flowRange 자동 재정렬 main code 영역 — DOCUNOTE-179 escalation")
     @Test
     fun `Promotion of caseBStartSideSplit allows hitTest on promoted page paragraph`() {
         val engine = newEngine()
