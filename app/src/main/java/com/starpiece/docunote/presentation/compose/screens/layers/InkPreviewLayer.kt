@@ -16,7 +16,7 @@ import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
-import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
 
@@ -42,9 +42,11 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  *    리렌더링 source 로 활용.
  * 2. **page-local EMU → content space pixel 변환** —
  *    [BrushPathBuilder.buildPath] 의 [StrokePathGenerator] 활용 path 가 page-local EMU →
- *    page-local pixel 변환을 담당 ([CoordinateSystem.emuToPixel] SSoT). 본 Layer 는 page Y
- *    offset 만 [PageViewport.pageTopContentPx] 로 적용 (nativeCanvas.translate). Iter 4 Stage 3
- *    / Iter 5 Stage 5 좌표 변환 산출 보존.
+ *    page-local pixel 변환을 담당 ([com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel]
+ *    SSoT — PEN/PRESSURE_PEN/HIGHLIGHTER 분기, DOCUNOTE-177 영역 분류 B 보존). ERASER 분기는
+ *    [PositionCalculator.documentToScreenPixel] 위임 (DOCUNOTE-162 Stage 3 DEF-5 분류 D 정합).
+ *    본 Layer 는 page Y offset 만 [PageViewport.pageTopContentPx] 로 적용 (nativeCanvas.translate).
+ *    Iter 4 Stage 3 / Iter 5 Stage 5 좌표 변환 산출 보존.
  * 3. **PenType 분기 시각화** (Iteration 12 Stage 1 — D_ITER12-1 = A + D_ITER12-2 = A —
  *    Pre-144 InkLayer / configureLivePaint 정합 회복):
  *    - **PEN / HIGHLIGHTER** → [StrokePathGenerator.generateCenterPath] (Catmull-Rom 보간) +
@@ -97,7 +99,7 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  *
  * | 좌표 | 변환 path | SSoT |
  * |------|-----------|------|
- * | page-local EMU ([com.starpiece.docunote.domain.handwriting.model.StrokePoint]) | [StrokePathGenerator.generateOutlinePath] / [StrokePathGenerator.generateCenterPath] 안 [CoordinateSystem.emuToPixel] | [CoordinateSystem] SSoT |
+ * | page-local EMU ([com.starpiece.docunote.domain.handwriting.model.StrokePoint]) | [StrokePathGenerator.generateOutlinePath] / [StrokePathGenerator.generateCenterPath] 안 [com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel] (PEN/HIGHLIGHTER/PRESSURE_PEN 분기 — DOCUNOTE-177 영역 분류 B 보존) / [PositionCalculator.documentToScreenPixel] (ERASER 분기 — DOCUNOTE-162 Stage 3 DEF-5 분류 D 정합) | [com.starpiece.docunote.domain.layout.CoordinateSystem] SSoT (간접 — PositionCalculator 위임 path 단일화) |
  * | page-local pixel ([android.graphics.Path] 안) | nativeCanvas.translate(0f, [PageViewport.pageTopContentPx]) | [PageViewport.pageTopContentPx] SSoT |
  * | content space pixel ([android.graphics.Canvas.drawPath] 적용) | 결과 좌표 = pageTopContentPx + page-local pixel | Iter 4 Stage 3 / Iter 5 Stage 5 산출 보존 |
  *
@@ -112,7 +114,7 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  * | Paint Style (PEN / HIGHLIGHTER) | [android.graphics.Paint.Style.STROKE] | Pre-144 configureLivePaint §B.4 |
  * | Paint Style (PRESSURE_PEN) | [android.graphics.Paint.Style.FILL] (path 안 width 인코딩) | Pre-144 configureLivePaint §B.4 |
  * | strokeCap / strokeJoin (PEN / HIGHLIGHTER) | [android.graphics.Paint.Cap.ROUND] / [android.graphics.Paint.Join.ROUND] (UDQ_ITER12-7 = A — Pre-144 정합) | Pre-144 configureLivePaint §B.4 |
- * | strokeWidth (PEN / HIGHLIGHTER) | [com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush.calculateWidth]`(profile, baseWidth, pressure=0f)` → [CoordinateSystem.pointToPixel] | Pre-144 configureLivePaint §B.4 |
+ * | strokeWidth (PEN / HIGHLIGHTER) | [com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush.calculateWidth]`(profile, baseWidth, pressure=0f)` → [com.starpiece.docunote.domain.layout.CoordinateSystem.pointToPixel] | Pre-144 configureLivePaint §B.4 |
  * | radius (ERASER) | `penConfig.baseWidth / 2f * density` | Pre-144 InkLayer.kt:88 정합 |
  * | color (PEN / PRESSURE_PEN / HIGHLIGHTER) | [PenConfig.color] | Pre-144 configureLivePaint §B.4 |
  * | alpha (PEN / PRESSURE_PEN / HIGHLIGHTER) | `profile.alpha` (DeterministicBrush SSoT) | Pre-144 configureLivePaint §B.4 — Iter 10 Stage 0 의 [PenConfig.alphaFloat] 활용 path 폐기 |
@@ -166,6 +168,12 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  *   * 160f`). EditorCanvas 가 caller 로서 동일 dpi 를 cascading (RenderMediaContext.dpi 와 SSoT
  *   정합). 본 Iter 12 Stage 1 — [StrokePathGenerator] 의 dpi 인자 SSoT 정합 + ERASER cursor
  *   radius 산출 정합 (`baseWidth / 2f * density` 등식 보존 — UDQ_ITER10-14 = B 정합).
+ * @param positionCalculator [PositionCalculator] 인스턴스 (DOCUNOTE-162 Stage 3 — DEF-5 분류 D
+ *   정합 신규 인자). ERASER 분기의 last point page-local EMU 를 content space pixel 로 변환할 때
+ *   `documentToScreenPixel(lastPoint.x, lastPoint.y)` 위임의 SSoT — 기존 `CoordinateSystem.emuToPixel`
+ *   직접 호출 폐기. EditorCanvas 가 [com.starpiece.docunote.di.EditorDependencies.positionCalculator]
+ *   를 caller 로 cascading. PEN/PRESSURE_PEN/HIGHLIGHTER 분기는 [StrokePathGenerator] (DOCUNOTE-177
+ *   영역 분류 B) 가 보존되므로 본 인자는 ERASER 분기 전용 활용.
  * @param modifier Compose [Modifier] (호출자 EditorCanvas 가 [Modifier.fillMaxSize] 등으로 layout
  *   결정).
  *
@@ -185,6 +193,7 @@ fun InkPreviewLayer(
     targetPageId: PageId?,
     dpi: Float,
     penConfig: PenConfig,
+    positionCalculator: PositionCalculator,
     modifier: Modifier = Modifier
 ) {
     // Step 1 — liveStrokePoints StateFlow 구독 (Compose collectAsStateWithLifecycle —
@@ -229,10 +238,18 @@ fun InkPreviewLayer(
                 //
                 //   본 ERASER 분기는 Iter 12 Stage 1 안 변경 0 — Path 산출 0
                 //   (drawCircle cursor 영역).
+                //
+                //   DOCUNOTE-162 Stage 3 — DEF-5 분류 D 정합:
+                //     positionCalculator.documentToScreenPixel(lastPoint.x, lastPoint.y) 위임 —
+                //     기존 CoordinateSystem.emuToPixel × 2 직접 호출 (분류 D 잔재) 폐기.
+                //     SSoT 단일화 + DIP 강화. 변환식 자체는 동일 (PositionCalculatorImpl
+                //     내부가 CoordinateSystem.emuToPixel 호출) — 시각 결과 100% 동일.
+                //     pageTopContentPx 누적은 호출자 (본 Layer) 의 책임 보존.
                 val lastPoint = liveStrokePoints.last()
+                val pointPx = positionCalculator.documentToScreenPixel(lastPoint.x, lastPoint.y)
                 val cursorPx = Offset(
-                    x = CoordinateSystem.emuToPixel(lastPoint.x, dpi),
-                    y = CoordinateSystem.emuToPixel(lastPoint.y, dpi) + pageTopContentPx
+                    x = pointPx.x,
+                    y = pointPx.y + pageTopContentPx
                 )
                 val eraserRadiusPx = penConfig.baseWidth / 2f * density
                 drawCircle(
