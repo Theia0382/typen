@@ -96,6 +96,17 @@ import java.util.zip.ZipInputStream
  * @see Document
  * @see DocumentMetadata
  */
+/**
+ * DOCUNOTE-178 Stage 9 — fixture 가 v2 Domain Invariant (I-PP3 char-level fully-cover,
+ * I-PP4 sort/gap, I-EP4 char-level 부모 paragraphs 안 유효) 와 정합. UDQ-17 = β (자식 2 개
+ * 분배 + 시나리오 의미 보존) 적용.
+ *
+ * - 시나리오 1 / 3 / 6 / Metadata 2종 / 5종 Identifier nested: 자식 0 → I-PP3 자연 만족
+ *   (cover 만족 — `validatePP3` 안 자식 0 path)
+ * - 시나리오 2: 자식 1 → 자식 2 분배 (eph-s2-A: P0, eph-s2-1: P1+P2 — fully-cover [(0,0), (3,0)))
+ * - 시나리오 4: perm1 자식 1 → 자식 2 분배 (eph-s4-A: pA, eph-s4-B: pB — fully-cover [(0,0), (2,0)))
+ * - 시나리오 5: 자식 2 fully-cover (paragraph 0 char-level [0,5) + [(0,5), (2,0)) — 이미 정합)
+ */
 class DnoteV2RoundtripTest {
 
     private val serializer = DnoteDocumentSerializer()
@@ -138,7 +149,15 @@ class DnoteV2RoundtripTest {
 
     @Test
     fun `시나리오 2 - 부모 PermanentPage + 자식 EphemeralPage 가 ZIP round-trip 후 flowRange 보존된다`() {
-        // Given: PermanentPage 의 flow 가 paragraph 3 개를 보유, 자식 Ephemeral 이 [1, 3) 슬라이스
+        // Given (UDQ-17=β — 자식 2 분배 / Plan §3.5.2):
+        //   PermanentPage.flow = paragraph 3 개 (P0=First, P1=Second, P2=Third)
+        //   자식 EphemeralPage 2 개:
+        //     - eph-s2-A: flowRange [(0,0), (1,0))  → P0 만 (cover {P0})
+        //     - eph-s2-1: flowRange [(1,0), (3,0))  → P1 + P2 (cover {P1, P2})
+        //   I-PP3 ✓ (firstStart=(0,0), lastEnd=(3,0)=parent.size)
+        //   I-PP4 ✓ (eph-s2-A.end == eph-s2-1.start)
+        //   I-EP4 ✓ (모든 char range 가 부모 paragraphs 안 유효)
+        //   I-D4 ✓ (자식 EphemeralPage 들이 부모 PermanentPage 다음 — pages 시퀀스 정합)
         val perm = PermanentPage(
             id = PageId("perm-s2-1"),
             pageSettings = PageSettings.DEFAULT,
@@ -150,12 +169,25 @@ class DnoteV2RoundtripTest {
                     paragraph("para-s2-3", "Third")
                 )
             ),
-            ephemeralPageIds = listOf(PageId("eph-s2-1"))
+            ephemeralPageIds = listOf(PageId("eph-s2-A"), PageId("eph-s2-1"))
+        )
+        val ephA = EphemeralPage(
+            id = PageId("eph-s2-A"),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            // [(0,0), (1,0)) — P0 (First) 만
+            flowRange = FlowRange(
+                startParaIndex = 0,
+                startCharInPara = 0,
+                endParaIndex = 1,
+                endCharInPara = 0
+            )
         )
         val eph = EphemeralPage(
             id = PageId("eph-s2-1"),
             pageSettings = PageSettings.DEFAULT,
             overlays = emptyList(),
+            // [(1,0), (3,0)) — P1 (Second) + P2 (Third)
             flowRange = FlowRange(
                 startParaIndex = 1,
                 startCharInPara = 0,
@@ -165,7 +197,7 @@ class DnoteV2RoundtripTest {
         )
         val original = Document(
             id = DocumentId("doc-s2"),
-            pages = listOf(perm, eph),
+            pages = listOf(perm, ephA, eph),
             metadata = null
         )
 
@@ -174,19 +206,28 @@ class DnoteV2RoundtripTest {
         serializer.serialize(original, out)
         val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
 
-        // Then: 페이지 시퀀스 + 부모-자식 PageId 매칭 + flowRange 보존
-        assertThat(restored.pages).hasSize(2)
+        // Then: 페이지 시퀀스 (perm + 자식 2) + 부모-자식 PageId 매칭 + 두 자식 flowRange 보존
+        assertThat(restored.pages).hasSize(3)
         assertThat(restored.pages[0]).isInstanceOf(PermanentPage::class.java)
         assertThat(restored.pages[1]).isInstanceOf(EphemeralPage::class.java)
+        assertThat(restored.pages[2]).isInstanceOf(EphemeralPage::class.java)
 
         val restoredPerm = restored.pages[0] as PermanentPage
-        val restoredEph = restored.pages[1] as EphemeralPage
+        val restoredEphA = restored.pages[1] as EphemeralPage
+        val restoredEph = restored.pages[2] as EphemeralPage
 
         assertThat(restoredPerm.id.raw).isEqualTo("perm-s2-1")
         assertThat(restoredPerm.flow.paragraphs).hasSize(3)
         assertThat(restoredPerm.flow.paragraphs.map { it.runs.first().text })
             .containsExactly("First", "Second", "Third").inOrder()
-        assertThat(restoredPerm.ephemeralPageIds).containsExactly(PageId("eph-s2-1")).inOrder()
+        // ephemeralPageIds 순서 = 자식 EphemeralPage flowRange 순서 (I-D4)
+        assertThat(restoredPerm.ephemeralPageIds)
+            .containsExactly(PageId("eph-s2-A"), PageId("eph-s2-1")).inOrder()
+
+        // 자식 2 의 flowRange 모두 raw round-trip 보존
+        assertThat(restoredEphA.id.raw).isEqualTo("eph-s2-A")
+        assertThat(restoredEphA.flowRange).isEqualTo(FlowRange(0, 0, 1, 0))
+        assertThat(restoredEphA.overlays).isEmpty() // I-EP1
 
         assertThat(restoredEph.id.raw).isEqualTo("eph-s2-1")
         assertThat(restoredEph.flowRange).isEqualTo(FlowRange(1, 0, 3, 0))
@@ -277,7 +318,11 @@ class DnoteV2RoundtripTest {
 
     @Test
     fun `시나리오 4 - 다중 PermanentPage (흐름 분리) 가 ZIP round-trip 후 페이지 시퀀스 보존된다`() {
-        // Given: PermanentPage 2 개 (각각 자기 흐름 owner) + 자식 Ephemeral 1 개 (첫 PermanentPage 의 흐름)
+        // Given (UDQ-17=β — 자식 2 분배 / Plan §3.5.3):
+        //   PermanentPage 2 개 (각각 자기 흐름 owner)
+        //   - perm1: paragraphs=[pA, pB] (size=2), 자식 2 (eph-s4-A: pA, eph-s4-B: pB) — fully-cover
+        //   - perm2: paragraphs=[p2A] (size=1), 자식 0 → I-PP3 cover 자연 만족
+        //   I-D4 ✓ (perm1 의 자식들이 perm1 다음 + perm2 가 그 뒤)
         val perm1 = PermanentPage(
             id = PageId("perm-s4-1"),
             pageSettings = PageSettings.DEFAULT,
@@ -288,12 +333,25 @@ class DnoteV2RoundtripTest {
                     paragraph("p-s4-1-2", "Doc1-P2")
                 )
             ),
-            ephemeralPageIds = listOf(PageId("eph-s4-1"))
+            ephemeralPageIds = listOf(PageId("eph-s4-A"), PageId("eph-s4-B"))
         )
-        val eph1 = EphemeralPage(
-            id = PageId("eph-s4-1"),
+        val ephA = EphemeralPage(
+            id = PageId("eph-s4-A"),
             pageSettings = PageSettings.DEFAULT,
             overlays = emptyList(),
+            // [(0,0), (1,0)) — pA (Doc1-P1)
+            flowRange = FlowRange(
+                startParaIndex = 0,
+                startCharInPara = 0,
+                endParaIndex = 1,
+                endCharInPara = 0
+            )
+        )
+        val ephB = EphemeralPage(
+            id = PageId("eph-s4-B"),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = emptyList(),
+            // [(1,0), (2,0)) — pB (Doc1-P2)
             flowRange = FlowRange(
                 startParaIndex = 1,
                 startCharInPara = 0,
@@ -314,8 +372,8 @@ class DnoteV2RoundtripTest {
         )
         val original = Document(
             id = DocumentId("doc-s4"),
-            // pages 시퀀스: I-D4 (자식 EphemeralPage 들이 부모 PermanentPage 다음에 배치)
-            pages = listOf(perm1, eph1, perm2),
+            // pages 시퀀스: I-D4 (perm1 의 자식 2 가 perm1 다음, 그 뒤 perm2)
+            pages = listOf(perm1, ephA, ephB, perm2),
             metadata = null
         )
 
@@ -324,15 +382,17 @@ class DnoteV2RoundtripTest {
         serializer.serialize(original, out)
         val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
 
-        // Then: 3-page 시퀀스 + 흐름 owner 분리 보존
-        assertThat(restored.pages).hasSize(3)
+        // Then: 4-page 시퀀스 + 흐름 owner 분리 보존
+        assertThat(restored.pages).hasSize(4)
         assertThat(restored.pages[0]).isInstanceOf(PermanentPage::class.java)
         assertThat(restored.pages[1]).isInstanceOf(EphemeralPage::class.java)
-        assertThat(restored.pages[2]).isInstanceOf(PermanentPage::class.java)
+        assertThat(restored.pages[2]).isInstanceOf(EphemeralPage::class.java)
+        assertThat(restored.pages[3]).isInstanceOf(PermanentPage::class.java)
 
         val restoredPerm1 = restored.pages[0] as PermanentPage
-        val restoredEph1 = restored.pages[1] as EphemeralPage
-        val restoredPerm2 = restored.pages[2] as PermanentPage
+        val restoredEphA = restored.pages[1] as EphemeralPage
+        val restoredEphB = restored.pages[2] as EphemeralPage
+        val restoredPerm2 = restored.pages[3] as PermanentPage
 
         // 흐름 owner 분리 검증 — 각 PermanentPage 가 자기 흐름 보유 (instance identity)
         assertThat(restoredPerm1.flow).isNotSameInstanceAs(restoredPerm2.flow)
@@ -342,9 +402,15 @@ class DnoteV2RoundtripTest {
             .containsExactly("Doc1-P1", "Doc1-P2").inOrder()
         assertThat(restoredPerm2.flow.paragraphs.first().runs.first().text).isEqualTo("Doc2-P1")
 
-        // I-D4 — 자식 EphemeralPage 의 등장 순서 = 부모의 ephemeralPageIds 순서
-        assertThat(restoredPerm1.ephemeralPageIds).containsExactly(PageId("eph-s4-1")).inOrder()
-        assertThat(restoredEph1.flowRange).isEqualTo(FlowRange(1, 0, 2, 0))
+        // I-D4 — perm1 의 자식 EphemeralPage 의 등장 순서 = ephemeralPageIds 순서
+        assertThat(restoredPerm1.ephemeralPageIds)
+            .containsExactly(PageId("eph-s4-A"), PageId("eph-s4-B")).inOrder()
+        // perm2 는 자식 0 (cover 자연 만족)
+        assertThat(restoredPerm2.ephemeralPageIds).isEmpty()
+
+        // 자식 2 flowRange 보존
+        assertThat(restoredEphA.flowRange).isEqualTo(FlowRange(0, 0, 1, 0))
+        assertThat(restoredEphB.flowRange).isEqualTo(FlowRange(1, 0, 2, 0))
     }
 
     // ============================================================

@@ -2,11 +2,9 @@ package com.starpiece.docunote.domain.layout
 
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.createMockTextMeasurement
+import com.starpiece.docunote.createSimpleDocument
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.model.Paragraph
-import com.starpiece.docunote.domain.document.model.Run
-import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import org.junit.Assert.assertEquals
@@ -33,7 +31,8 @@ class PositionCalculatorComplexTest : BaseTest() {
 
     @Before
     fun setUp() {
-        document = createSimpleDocument()
+        // v2 정합: createSimpleDocument helper 사용 (DOCUNOTE-178 Stage 4)
+        document = createSimpleDocument("Hello World")
         val textMeasurement = createMockTextMeasurement()
         calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
         calculator.setScreenSize(2560f, 1600f)
@@ -58,8 +57,8 @@ class PositionCalculatorComplexTest : BaseTest() {
 
         // Then: 유효한 위치 반환 (crash 없음)
         if (result is HitTestResult.Success) {
-            assertThat(result.paragraph).isNotNull()
-            assertThat(result.section).isNotNull()
+            assertThat(result.paragraphId).isNotNull()
+            assertThat(result.pageId).isNotNull()
         }
     }
 
@@ -77,8 +76,8 @@ class PositionCalculatorComplexTest : BaseTest() {
 
         // Then: 유효한 위치 반환
         if (result is HitTestResult.Success) {
-            assertThat(result.paragraph).isNotNull()
-            assertThat(result.section).isNotNull()
+            assertThat(result.paragraphId).isNotNull()
+            assertThat(result.pageId).isNotNull()
         }
     }
 
@@ -88,11 +87,12 @@ class PositionCalculatorComplexTest : BaseTest() {
 
     @Test
     fun `getParagraphScreenPosition returns correct screen coordinates`() {
-        // Arrange
-        val section = document.sections.first()
-        val marginLeft = section.pageSettings.marginLeft  // 914400 EMU
+        // Arrange (v2 정합 — DOCUNOTE-178 Stage 4: Section 폐기 → PermanentPage,
+        // pageSettings.marginLeft → pageSettings.margins.left, 4면 순서 left/top/right/bottom)
+        val page = document.pages.first() as com.starpiece.docunote.domain.document.model.PermanentPage
+        val marginLeft = page.pageSettings.margins.left  // 914400 EMU (Long)
         val paragraphBounds = RectEMU(
-            left = marginLeft,
+            left = marginLeft.toInt(),
             top = 1_000_000,
             right = 10_000_000,
             bottom = 2_000_000
@@ -111,7 +111,7 @@ class PositionCalculatorComplexTest : BaseTest() {
 
         // 더 정확한 검증: documentToScreenPixel과 동일한 결과인지 확인
         val expected = calculator.documentToScreenPixel(
-            marginLeft,
+            marginLeft.toInt(),
             paragraphBounds.top
         )
 
@@ -230,23 +230,6 @@ class PositionCalculatorComplexTest : BaseTest() {
         assertThat(screenRect.top).isAtLeast(0f)
     }
 
-    // ========================================================================
-    // Helper Methods
-    // ========================================================================
-
-    /**
-     * 단순 문서 생성 (1 Section, 1 Paragraph)
-     */
-    private fun createSimpleDocument(): Document {
-        val document = Document()
-        val section = Section()
-        val paragraph = Paragraph()
-        val run = Run(text = "Hello World")
-
-        paragraph.addElement(run)
-        section.addParagraph(paragraph)
-        document.addSection(section)
-
-        return document
-    }
+    // v2 정합: Section / Paragraph mutation API 폐기 — global createSimpleDocument helper
+    // 사용 (DOCUNOTE-178 Stage 4).
 }

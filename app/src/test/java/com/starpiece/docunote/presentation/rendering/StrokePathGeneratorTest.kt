@@ -4,11 +4,13 @@ import android.graphics.PointF
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush
 import com.starpiece.docunote.domain.handwriting.model.PenType
-import com.starpiece.docunote.domain.handwriting.model.Stroke
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,17 +68,36 @@ class StrokePathGeneratorTest : BaseTest() {
      * @param color 색상 (기본: 검정)
      * @return 구성된 Stroke
      */
+    // v2 정합: Stroke 클래스 폐기 — StrokeElement 가 points inline 보유 (DOCUNOTE-178 Stage 4, D4)
     private fun createStroke(
         points: List<StrokePoint>,
         penType: PenType = PenType.PRESSURE_PEN,
         baseWidth: Float = 2.0f,
         color: Int = 0xFF000000.toInt()
-    ): Stroke {
-        return Stroke(
-            _points = points.toMutableList(),
+    ): StrokeElement {
+        // I-PE1: bounds.width / height > 0 — 빈 / 단일 point 의 경우 RectEMU(0,0,1,1) 로 minimal
+        // 1 EMU padding (StrokePathGenerator 의 generateOutlinePath 는 bounds 가 아닌 points 기반
+        // 산출 — bounds 는 invariant 만 만족하면 됨).
+        val xs = points.map { it.x }
+        val ys = points.map { it.y }
+        val bounds = if (points.isEmpty()) {
+            RectEMU(left = 0, top = 0, right = 1, bottom = 1)
+        } else {
+            RectEMU(
+                left = xs.min(),
+                top = ys.min(),
+                right = (xs.max() + 1).coerceAtLeast(xs.min() + 1),
+                bottom = (ys.max() + 1).coerceAtLeast(ys.min() + 1)
+            )
+        }
+        return StrokeElement(
+            id = ElementId.generate(),
+            bounds = bounds,
+            zOrder = 0,
             penType = penType,
             color = color,
-            baseWidth = baseWidth
+            baseWidth = baseWidth,
+            points = points
         )
     }
 

@@ -2,11 +2,9 @@ package com.starpiece.docunote.domain.layout
 
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.createMockTextMeasurement
+import com.starpiece.docunote.createSimpleDocument
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.model.Paragraph
-import com.starpiece.docunote.domain.document.model.Run
-import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.layout.model.Point2D
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import io.mockk.mockk
@@ -36,7 +34,8 @@ class PositionCalculatorTransformTest : BaseTest() {
 
     @Before
     fun setUp() {
-        document = createSimpleDocument()
+        // v2 정합: createSimpleDocument helper 사용 (DOCUNOTE-178 Stage 4)
+        document = createSimpleDocument("Hello World")
         val textMeasurement = createMockTextMeasurement()
         calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
         calculator.setScreenSize(2560f, 1600f)
@@ -336,8 +335,8 @@ class PositionCalculatorTransformTest : BaseTest() {
         val original = calculator.screenToDocumentEMU(screenX, screenY)
 
         // Then: 동일한 EMU 결과
-        assertThat(withTransform.x_EMU).isEqualTo(original.x_EMU)
-        assertThat(withTransform.y_EMU).isEqualTo(original.y_EMU)
+        assertThat(withTransform.emuX).isEqualTo(original.emuX)
+        assertThat(withTransform.emuY).isEqualTo(original.emuY)
     }
 
     @Test
@@ -356,8 +355,8 @@ class PositionCalculatorTransformTest : BaseTest() {
         val expectedEmuX = CoordinateSystem.pixelToEMU(contentX, dpi)
         val expectedEmuY = CoordinateSystem.pixelToEMU(contentY, dpi)
 
-        assertThat(docCoord.x_EMU).isEqualTo(expectedEmuX)
-        assertThat(docCoord.y_EMU).isEqualTo(expectedEmuY)
+        assertThat(docCoord.emuX).isEqualTo(expectedEmuX)
+        assertThat(docCoord.emuY).isEqualTo(expectedEmuY)
     }
 
     @Test
@@ -376,8 +375,8 @@ class PositionCalculatorTransformTest : BaseTest() {
         val expectedEmuX = CoordinateSystem.pixelToEMU(contentX, dpi)
         val expectedEmuY = CoordinateSystem.pixelToEMU(contentY, dpi)
 
-        assertThat(docCoord.x_EMU).isEqualTo(expectedEmuX)
-        assertThat(docCoord.y_EMU).isEqualTo(expectedEmuY)
+        assertThat(docCoord.emuX).isEqualTo(expectedEmuX)
+        assertThat(docCoord.emuY).isEqualTo(expectedEmuY)
     }
 
     // ========================================================================
@@ -398,8 +397,8 @@ class PositionCalculatorTransformTest : BaseTest() {
         // Then: 원래 좌표로 복원 (허용 오차 범위 내)
         val tolerance = CoordinateSystem.pixelToEMU(0.5f, dpi) // 0.5 픽셀 오차
 
-        assertThat(abs(recovered.x_EMU - originalEmuX)).isLessThan(tolerance)
-        assertThat(abs(recovered.y_EMU - originalEmuY)).isLessThan(tolerance)
+        assertThat(abs(recovered.emuX - originalEmuX)).isLessThan(tolerance)
+        assertThat(abs(recovered.emuY - originalEmuY)).isLessThan(tolerance)
     }
 
     @Test
@@ -416,8 +415,8 @@ class PositionCalculatorTransformTest : BaseTest() {
         // Then: 원래 좌표로 복원 (허용 오차 범위 내)
         val tolerance = CoordinateSystem.pixelToEMU(1.0f, dpi) // 1 픽셀 오차 (줌으로 인한 정밀도 손실 고려)
 
-        assertThat(abs(recovered.x_EMU - originalEmuX)).isLessThan(tolerance)
-        assertThat(abs(recovered.y_EMU - originalEmuY)).isLessThan(tolerance)
+        assertThat(abs(recovered.emuX - originalEmuX)).isLessThan(tolerance)
+        assertThat(abs(recovered.emuY - originalEmuY)).isLessThan(tolerance)
     }
 
     // ========================================================================
@@ -505,23 +504,6 @@ class PositionCalculatorTransformTest : BaseTest() {
         assertThat(result.y).isFinite()
     }
 
-    // ========================================================================
-    // Helper Methods
-    // ========================================================================
-
-    /**
-     * 단순 문서 생성 (1 Section, 1 Paragraph)
-     */
-    private fun createSimpleDocument(): Document {
-        val document = Document()
-        val section = Section()
-        val paragraph = Paragraph()
-        val run = Run(text = "Hello World")
-
-        paragraph.addElement(run)
-        section.addParagraph(paragraph)
-        document.addSection(section)
-
-        return document
-    }
+    // v2 정합: Section / Paragraph mutation API 폐기 — global createSimpleDocument helper
+    // 사용 (DOCUNOTE-178 Stage 4).
 }

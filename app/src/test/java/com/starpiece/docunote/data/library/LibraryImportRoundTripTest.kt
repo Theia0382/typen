@@ -8,6 +8,7 @@ import com.starpiece.docunote.data.library.index.LibraryIndexStore
 import com.starpiece.docunote.data.library.thumbnail.ThumbnailCache
 import com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
 import com.starpiece.docunote.domain.exception.FileNotFoundException
 import com.starpiece.docunote.domain.export.PdfExporter
@@ -306,7 +307,11 @@ class LibraryImportRoundTripTest : BaseTest() {
         val roundTripped = importedFile.inputStream().use { input ->
             dnoteSerializer.deserialize(input)
         }
-        val totalParagraphs = roundTripped.sections.sumOf { it.paragraphs.size }
+        // DOCUNOTE-178 Stage 1 — v2 mapping: Document.sections → Document.pages (Page sealed cast).
+        // Per Planning §5.3, paragraph 총 수는 PermanentPage.flow.paragraphs 합으로 계산.
+        val totalParagraphs = roundTripped.pages
+            .filterIsInstance<PermanentPage>()
+            .sumOf { it.flow.paragraphs.size }
         assertThat(totalParagraphs).isEqualTo(paragraphCount)
 
         // assert: displayName 보존

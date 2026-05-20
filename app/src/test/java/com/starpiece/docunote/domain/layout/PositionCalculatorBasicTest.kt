@@ -2,11 +2,10 @@ package com.starpiece.docunote.domain.layout
 
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.createMockTextMeasurement
+import com.starpiece.docunote.createSimpleDocument
+import com.starpiece.docunote.createDocumentWithParagraphs
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.model.Paragraph
-import com.starpiece.docunote.domain.document.model.Run
-import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import io.mockk.mockk
 import org.junit.Before
@@ -34,7 +33,8 @@ class PositionCalculatorBasicTest : BaseTest() {
 
     @Before
     fun setUp() {
-        document = createSimpleDocument()
+        // v2 정합: createSimpleDocument helper 사용 (DOCUNOTE-178 Stage 4)
+        document = createSimpleDocument("Hello World")
         val textMeasurement = createMockTextMeasurement()
         calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
         calculator.setScreenSize(2560f, 1600f)
@@ -54,35 +54,58 @@ class PositionCalculatorBasicTest : BaseTest() {
         val coord = calculator.screenToDocumentEMU(screenX, screenY)
 
         // Then: 유효한 문서 좌표 반환
-        assertThat(coord.section).isNotNull()
-        assertThat(coord.paragraph).isNotNull()
-        assertThat(coord.x_EMU).isGreaterThan(0)
-        assertThat(coord.y_EMU).isGreaterThan(0)
+        assertThat(coord.pageId).isNotNull()
+        assertThat(coord.paragraphId).isNotNull()
+        assertThat(coord.emuX).isGreaterThan(0)
+        assertThat(coord.emuY).isGreaterThan(0)
 
         // EMU 값 검증
         val expectedEmuX = CoordinateSystem.pixelToEMU(screenX, dpi)
         val expectedEmuY = CoordinateSystem.pixelToEMU(screenY, dpi)
-        assertThat(coord.x_EMU).isEqualTo(expectedEmuX)
-        assertThat(coord.y_EMU).isEqualTo(expectedEmuY)
+        assertThat(coord.emuX).isEqualTo(expectedEmuX)
+        assertThat(coord.emuY).isEqualTo(expectedEmuY)
     }
 
+    /**
+     * screenToDocumentEMU 의 clamp 명세 (DOCUNOTE-178 Iter 4 Stage 13 — G-1 정정).
+     *
+     * # 정정 배경 (DOCUNOTE-115 commit `85cd690` 의도 정합)
+     *
+     * DOCUNOTE-115 (스크롤 후 viewport 하단 hit test 회복) 에서 [PositionCalculatorImpl.screenToDocumentEMU]
+     * 의 "상한 clamp" 가 의도적으로 폐기되었다. 사유:
+     *   - Content 좌표계 = **Document 전체 좌표계** (스크롤 후 화면 좌표 = content offset Y 누적 영역)
+     *   - 상한 clamp (`coerceAtMost(screenHeight)`) 가 적용되면 스크롤 후 viewport 하단 hit test 가 화면
+     *     상한 좌표로 clamp 되어 의도된 Document 위치 매핑 실패
+     *
+     * # 현 main code 동작 (PositionCalculatorImpl:180~207)
+     *
+     * - 음수 좌표 → `coerceAtLeast(0f)` 만 적용 (음수 영역 0 clamp 보존)
+     * - 양수 화면 영역 밖 좌표 → **pass-through** (Document 전체 좌표계 내 임의 위치 매핑 허용)
+     *
+     * # 검증 영역
+     *
+     * 1. 음수 X / Y → emuX / emuY = 0 (clamp 영역 보존)
+     * 2. 화면 영역 밖 양수 X / Y → emuX / emuY = pixelToEMU(원본 좌표) (pass-through)
+     */
     @Test
-    fun `screenToDocumentEMU should clamp out-of-bounds coordinates`() {
-        // Given: 화면 범위를 벗어난 좌표
-        val outOfBoundsX1 = -100f
-        val outOfBoundsY1 = -100f
-        val outOfBoundsX2 = 3000f
-        val outOfBoundsY2 = 2000f
+    fun `screenToDocumentEMU should clamp negative coordinates and pass through over-screen coordinates`() {
+        // Given: 음수 좌표 + 화면 범위를 벗어난 양수 좌표
+        val negativeX = -100f
+        val negativeY = -100f
+        val overScreenX = 3000f
+        val overScreenY = 2000f
 
         // When: 화면 → 문서 변환
-        val coord1 = calculator.screenToDocumentEMU(outOfBoundsX1, outOfBoundsY1)
-        val coord2 = calculator.screenToDocumentEMU(outOfBoundsX2, outOfBoundsY2)
+        val coord1 = calculator.screenToDocumentEMU(negativeX, negativeY)
+        val coord2 = calculator.screenToDocumentEMU(overScreenX, overScreenY)
 
-        // Then: 화면 경계로 클램핑
-        assertThat(coord1.x_EMU).isEqualTo(CoordinateSystem.pixelToEMU(0f, dpi))
-        assertThat(coord1.y_EMU).isEqualTo(CoordinateSystem.pixelToEMU(0f, dpi))
-        assertThat(coord2.x_EMU).isEqualTo(CoordinateSystem.pixelToEMU(2560f, dpi))
-        assertThat(coord2.y_EMU).isEqualTo(CoordinateSystem.pixelToEMU(1600f, dpi))
+        // Then: 음수 영역만 0 으로 clamp (coerceAtLeast(0f))
+        assertThat(coord1.emuX).isEqualTo(CoordinateSystem.pixelToEMU(0f, dpi))
+        assertThat(coord1.emuY).isEqualTo(CoordinateSystem.pixelToEMU(0f, dpi))
+
+        // Then: 양수 화면 영역 밖 좌표는 pass-through (DOCUNOTE-115 의도 — 스크롤 후 viewport 하단 hit test 회복)
+        assertThat(coord2.emuX).isEqualTo(CoordinateSystem.pixelToEMU(3000f, dpi))
+        assertThat(coord2.emuY).isEqualTo(CoordinateSystem.pixelToEMU(2000f, dpi))
     }
 
     // ========================================================================
@@ -122,8 +145,8 @@ class PositionCalculatorBasicTest : BaseTest() {
         // Then: 원래 좌표로 복원 (허용 오차 범위 내)
         val tolerance = CoordinateSystem.pixelToEMU(0.5f, dpi) // 0.5 픽셀 오차
 
-        val diffX = abs(recovered.x_EMU - originalEmuX)
-        val diffY = abs(recovered.y_EMU - originalEmuY)
+        val diffX = abs(recovered.emuX - originalEmuX)
+        val diffY = abs(recovered.emuY - originalEmuY)
 
         assertThat(diffX).isLessThan(tolerance)
         assertThat(diffY).isLessThan(tolerance)
@@ -135,7 +158,7 @@ class PositionCalculatorBasicTest : BaseTest() {
 
     @Test
     fun `hitTest should identify correct paragraph`() {
-        // Given: 3개 Paragraph 문서
+        // Given: 3개 Paragraph 문서 (v2 정합 — DOCUNOTE-178 Stage 4)
         document = createDocumentWithMultipleParagraphs(3)
         val textMeasurement = createMockTextMeasurement()
         calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
@@ -146,12 +169,16 @@ class PositionCalculatorBasicTest : BaseTest() {
             dpi = dpi
         )
 
+        // v2 path: Document.pages[0] (PermanentPage cast 필요) → .flow.paragraphs
+        val firstPage = document.pages.first() as com.starpiece.docunote.domain.document.model.PermanentPage
+        val paragraphsInPage = firstPage.flow.paragraphs
+
         // When: 첫 번째 Paragraph 영역 터치 (상단)
         val result1 = calculator.hitTest(100f, 50f, viewportState)
 
         // Then: 첫 번째 Paragraph 식별
         if (result1 is HitTestResult.Success) {
-            assertThat(result1.paragraph).isEqualTo(document.sections[0].paragraphs[0])
+            assertThat(result1.paragraphId).isEqualTo(paragraphsInPage[0].id)
         }
 
         // When: 두 번째 Paragraph 영역 터치 (중간)
@@ -159,8 +186,8 @@ class PositionCalculatorBasicTest : BaseTest() {
 
         // Then: 두 번째 Paragraph 식별 (또는 첫 번째 - 레이아웃에 따라)
         if (result2 is HitTestResult.Success) {
-            assertThat(result2.paragraph).isNotNull()
-            assertThat(document.sections[0].paragraphs).contains(result2.paragraph)
+            assertThat(result2.paragraphId).isNotNull()
+            assertThat(paragraphsInPage.map { it.id }).contains(result2.paragraphId)
         }
     }
 
@@ -170,17 +197,19 @@ class PositionCalculatorBasicTest : BaseTest() {
 
     @Test
     fun `screenToDocumentEMU should handle empty document gracefully`() {
-        // Given: 빈 문서 (Paragraph 없음)
-        val emptyDoc = Document()
+        // Given: 빈 문서 (Paragraph 없음 — v2 정합, DOCUNOTE-178 Stage 4)
+        val emptyDoc = createSimpleDocument("")
         val textMeasurement = createMockTextMeasurement()
         val emptyCalculator = PositionCalculatorImpl(emptyDoc, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
 
         // When: 좌표 변환 시도
         val coord = emptyCalculator.screenToDocumentEMU(100f, 100f)
 
-        // Then: 기본 Section/Paragraph 반환 (crash 없음)
-        assertThat(coord.section).isNotNull()
-        assertThat(coord.paragraph).isNotNull()
+        // Then: 기본 Page / Paragraph 반환 (crash 없음). v2 시점 pageId / paragraphId 는
+        // nullable — 빈 paragraph 인 경우 nullable 분기 허용. crash 없음 자체가 검증 목표.
+        // emuX / emuY 는 항상 반환됨.
+        assertThat(coord.emuX).isAtLeast(0)
+        assertThat(coord.emuY).isAtLeast(0)
     }
 
     @Test
@@ -210,48 +239,25 @@ class PositionCalculatorBasicTest : BaseTest() {
         // When: 화면 (100, 200) 터치
         val result = calculator.hitTest(100f, 200f, viewportState)
 
-        // Then: 유효한 위치 반환
+        // Then: 유효한 위치 반환 (v2 정합 — DOCUNOTE-178 Stage 4)
         if (result is HitTestResult.Success) {
-            assertThat(result.paragraph).isNotNull()
-            assertThat(result.section).isNotNull()
+            assertThat(result.paragraphId).isNotNull()
+            assertThat(result.pageId).isNotNull()
         }
     }
 
     // ========================================================================
-    // Helper Methods
+    // Helper Methods (v2 정합 — DOCUNOTE-178 Stage 4)
     // ========================================================================
 
     /**
-     * 단순 문서 생성 (1 Section, 1 Paragraph)
-     */
-    private fun createSimpleDocument(): Document {
-        val document = Document()
-        val section = Section()
-        val paragraph = Paragraph()
-        val run = Run(text = "Hello World")
-
-        paragraph.addElement(run)
-        section.addParagraph(paragraph)
-        document.addSection(section)
-
-        return document
-    }
-
-    /**
-     * 여러 Paragraph를 가진 문서 생성
+     * 여러 Paragraph 를 가진 단일 PermanentPage 문서 생성 (v2 정합).
+     *
+     * v1 의 Section 단계는 폐기되었고, v2 에서는 단일 PermanentPage 의 TextFlow 안 다중
+     * Paragraph 가 동등 구조입니다. global helper [createDocumentWithParagraphs] 로 위임.
      */
     private fun createDocumentWithMultipleParagraphs(count: Int): Document {
-        val document = Document()
-        val section = Section()
-
-        repeat(count) { index ->
-            val paragraph = Paragraph()
-            val run = Run(text = "Paragraph $index content")
-            paragraph.addElement(run)
-            section.addParagraph(paragraph)
-        }
-
-        document.addSection(section)
-        return document
+        val texts = (0 until count).map { "Paragraph $it content" }
+        return createDocumentWithParagraphs(*texts.toTypedArray())
     }
 }

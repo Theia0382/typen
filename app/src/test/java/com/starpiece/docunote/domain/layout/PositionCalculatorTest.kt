@@ -4,10 +4,12 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.createMockTextMeasurement
+import com.starpiece.docunote.createSimpleDocument
 import com.starpiece.docunote.domain.document.model.Document
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.Before
 import org.junit.Test
-import io.mockk.mockk
 
 /**
  * PositionCalculator 단위 테스트
@@ -23,10 +25,30 @@ class PositionCalculatorTest : BaseTest() {
 
     @Before
     fun setup() {
-        // Given: 기본 문서 및 Calculator 생성
-        document = Document()
+        // Given: 기본 문서 및 Calculator 생성 (v2 정합 — createSimpleDocument helper, DOCUNOTE-178 Stage 4)
+        document = createSimpleDocument("")
         val textMeasurement = createMockTextMeasurement()
-        calculator = PositionCalculatorImpl(document, screenDensity = 2.0f, textMeasurement, mockk(relaxUnitFun = true))
+        // DOCUNOTE-178 Iter 4 Stage 13 (G-2 #3 정정) — layoutEngine 명시 + hitTestText null stub.
+        //
+        // PositionCalculatorImpl ctor 5번째 인자 `layoutEngine: LayoutEngine? = null` 가 default
+        // null 인 경우, hitTest Step 6 에서 OutOfBounds 반환 → NoParagraphFound 검증 실패.
+        //
+        // MockK relaxed nullable 동작 주의: `mockk<LayoutEngine>(relaxed = true)` 만으로는 nullable
+        // 반환 (TextHitResult?) 에 대해 빈 인스턴스 (paragraphId.raw="") 가 생성되어 NoRunFound 분기
+        // 진입. 본 정정은 `every { ... } returns null` 을 명시하여 의도된 NoParagraphFound 분기 보장.
+        //
+        // 외 PASS testcase 영역 (NaN/Infinite/EMU 검증) 은 `require()` exception 영역 — LayoutEngine
+        // 호출 영역 외 → 회귀 위험 0 (R-iter4-2 완화 path 정합).
+        val stubEngine = mockk<LayoutEngine>(relaxed = true)
+        every { stubEngine.hitTestText(any(), any(), any()) } returns null
+
+        calculator = PositionCalculatorImpl(
+            document = document,
+            screenDensity = 2.0f,
+            textMeasurement = textMeasurement,
+            logger = mockk(relaxed = true),
+            layoutEngine = stubEngine
+        )
         calculator.setScreenSize(1920f, 1200f)
 
         // Given: 기본 Viewport 상태
@@ -40,6 +62,13 @@ class PositionCalculatorTest : BaseTest() {
     // Stage 1 (P0): hitTest() NaN/Infinite 검증 테스트
     // ========================================================================
 
+    /**
+     * DOCUNOTE-178 Iter 4 Stage 13 (G-2 #3 정정) — `relaxed = true` 전환으로 환원.
+     *
+     * 빈 Document (`createSimpleDocument("")` — paragraph 1 + Run 1(text="")) 에 대해
+     * `hitTestText` 가 MockK relaxed default null 반환 → `PositionCalculatorImpl.hitTest`
+     * Step 7 (line 292~294) 분기로 `HitTestResult.NoParagraphFound` 반환.
+     */
     @Test
     fun `hitTest should accept valid screen coordinates`() {
         // Given: 정상 좌표

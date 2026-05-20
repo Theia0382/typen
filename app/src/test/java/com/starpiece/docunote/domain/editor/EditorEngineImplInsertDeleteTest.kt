@@ -501,43 +501,6 @@ class EditorEngineImplInsertDeleteTest {
     }
 
     // =================================================================================
-    // 본 Stage 외 EditorCommand — TODO throw 확인 (Stage 4 / 5 / 6 / 7 / 8 영역)
-    // =================================================================================
-
-    @Test(expected = NotImplementedError::class)
-    fun `moveCursor command should throw TODO since it belongs to Stage 5`() {
-        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
-        val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 0)
-        val selection = Selection.collapsed(cursor)
-
-        engine.execute(
-            document = builder.document,
-            cursor = cursor,
-            selection = selection,
-            command = EditorCommand.MoveCursor(
-                target = CursorTarget.Direction(
-                    direction = MoveDirection.Right,
-                    granularity = MoveGranularity.Character
-                )
-            )
-        )
-    }
-
-    @Test(expected = NotImplementedError::class)
-    fun `undo should throw TODO since it belongs to Stage 8`() {
-        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
-        val cursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 0)
-        val selection = Selection.collapsed(cursor)
-
-        engine.execute(
-            document = builder.document,
-            cursor = cursor,
-            selection = selection,
-            command = EditorCommand.Undo
-        )
-    }
-
-    // =================================================================================
     // 부수 검증 — immutable copy 패턴 (referential equality)
     // =================================================================================
 

@@ -116,6 +116,7 @@ class EditorCommandTest {
             is EditorCommand.MergeAdjacentPages -> "MergeAdjacentPages"
             is EditorCommand.Undo -> "Undo"
             is EditorCommand.Redo -> "Redo"
+            is EditorCommand.ApplyPageSettings -> "ApplyPageSettings"
             is EditorCommand.RollbackToSnapshot -> "RollbackToSnapshot"
         }
         assertEquals("SplitPageAtCursor", branchName)

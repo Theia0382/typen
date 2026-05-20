@@ -316,7 +316,7 @@ object RenderingFixtures {
     /**
      * Spy [TextRenderer] — `renderParagraph` 호출 카운트와 마지막 인자 보존.
      */
-    class MockTextRenderer : TextRenderer {
+    open class MockTextRenderer : TextRenderer {
         var callCount: Int = 0
             private set
         var lastParagraphTopPageLocal: PointEMU? = null
@@ -345,7 +345,7 @@ object RenderingFixtures {
     /**
      * Spy [StrokeRenderer] — render 호출 카운트와 호출 순서 보존.
      */
-    class MockStrokeRenderer : StrokeRenderer {
+    open class MockStrokeRenderer : StrokeRenderer {
         var callCount: Int = 0
             private set
         val callHistory: MutableList<StrokeElement> = mutableListOf()
@@ -414,7 +414,7 @@ object RenderingFixtures {
     /**
      * Spy [BackgroundRenderer] — render 호출 카운트 보존.
      */
-    class MockBackgroundRenderer : BackgroundRenderer {
+    open class MockBackgroundRenderer : BackgroundRenderer {
         var callCount: Int = 0
             private set
         val callHistory: MutableList<PageSettings> = mutableListOf()
@@ -571,14 +571,19 @@ object RenderingFixtures {
     fun simpleLineLayout(
         lineHeight: Int = 240_000,
         baselineOffset: Int = 200_000,
-        width: Int = 200_000
+        width: Int = 200_000,
+        paragraphId: String = ParagraphId.generate().raw,
+        endCharOffset: Int = 0
     ): ParagraphLineLayout = ParagraphLineLayout(
+        paragraphId = paragraphId,
         lines = listOf(
             LineInfo(
+                lineIndex = 0,
+                segments = emptyList(),
                 lineHeight = lineHeight,
                 baselineOffset = baselineOffset,
                 width = width,
-                segments = emptyList()
+                endCharOffset = endCharOffset
             )
         ),
         totalHeight = lineHeight

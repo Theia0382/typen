@@ -17,6 +17,7 @@ import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -307,9 +308,20 @@ class ShapeImageElementRoundTripTest {
 
         val document = wrapInDocument(listOf(shape0, image1, shape2, image3))
 
+        // DOCUNOTE-178 Stage 7 (Iteration 2) — F helper 정정 (K-Plan-Iter2-7):
+        // ImageElement 가 포함된 시나리오는 `DnoteDocumentSerializer.restoreImages` 의 strict
+        // 검증을 통과시키기 위해 ImageByteSourceResolver 가 referenceKey 별 byte 를 공급해야
+        // 한다. 4 element 중 2 image (image1 / image3) 의 referenceKey 에 dummy bytes 등록.
+        val serializerWithImages = makeImageBackedSerializer(
+            mapOf(
+                "media/img-mid.png" to ByteArray(100) { 0xFF.toByte() },
+                "media/img-top.jpg" to ByteArray(100) { 0xFF.toByte() }
+            )
+        )
+
         val baos = ByteArrayOutputStream()
-        serializer.serialize(document, baos)
-        val restored = serializer.deserialize(ByteArrayInputStream(baos.toByteArray()))
+        serializerWithImages.serialize(document, baos)
+        val restored = serializerWithImages.deserialize(ByteArrayInputStream(baos.toByteArray()))
 
         val restoredPage = restored.pages.first() as PermanentPage
         assertThat(restoredPage.overlays).hasSize(4)
@@ -441,14 +453,43 @@ class ShapeImageElementRoundTripTest {
     }
 
     private fun roundTripImage(original: ImageElement): ImageElement {
+        // DOCUNOTE-178 Stage 7 (Iteration 2) — F helper 정정 (K-Plan-Iter2-7):
+        // DnoteDocumentSerializer.restoreImages 는 ZIP `media/` entry 가 부재 시
+        // CorruptedContainerException 을 throw 한다. roundTripImage 헬퍼는 original 의
+        // referenceKey 에 dummy bytes 를 등록한 ImageByteSourceResolver 를 주입하여
+        // .dnote 의 media/ entry 가 정상 영속화되도록 한다.
+        val mediaBytes = mapOf(original.referenceKey to ByteArray(100) { 0xFF.toByte() })
+        val serializerWithImages = makeImageBackedSerializer(mediaBytes)
         val document = wrapInDocument(listOf(original))
 
         val baos = ByteArrayOutputStream()
-        serializer.serialize(document, baos)
-        val restored = serializer.deserialize(ByteArrayInputStream(baos.toByteArray()))
+        serializerWithImages.serialize(document, baos)
+        val restored = serializerWithImages.deserialize(ByteArrayInputStream(baos.toByteArray()))
 
         val restoredPage = restored.pages.first() as PermanentPage
         return restoredPage.overlays.first() as ImageElement
+    }
+
+    /**
+     * Image byte 영역이 wire 된 [DnoteDocumentSerializer] 를 생성한다.
+     *
+     * DOCUNOTE-178 Stage 7 (Iteration 2) — F helper 정정 (K-Plan-Iter2-7).
+     *
+     * [DnoteDocumentSerializer] 의 `imageByteSourceResolver` 생성자 인자 (default =
+     * [ImageByteSourceResolver.EMPTY]) 를 helper 별 [mediaBytes] Map 으로 주입하여,
+     * ImageElement 를 포함한 round-trip 시나리오의 `.dnote` ZIP `media/` entry 가 정상
+     * 영속화되도록 한다. main code 의 v2 시그니처 (Iteration 13 Stage 5 RC-IMAGE-5) 정합.
+     *
+     * @param mediaBytes referenceKey → raw byte payload 매핑 (테스트 dummy bytes 면 충분).
+     */
+    private fun makeImageBackedSerializer(
+        mediaBytes: Map<String, ByteArray>
+    ): DnoteDocumentSerializer {
+        val resolver = object : ImageByteSourceResolver {
+            override fun resolveBytes(referenceKey: String): ByteArray? =
+                mediaBytes[referenceKey]
+        }
+        return DnoteDocumentSerializer(imageByteSourceResolver = resolver)
     }
 
     private fun wrapInDocument(overlays: List<PageElement>): Document {

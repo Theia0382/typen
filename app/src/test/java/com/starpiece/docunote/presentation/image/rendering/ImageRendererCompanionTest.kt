@@ -2,7 +2,6 @@ package com.starpiece.docunote.presentation.image.rendering
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.presentation.rendering.BackgroundRenderer
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -85,10 +84,11 @@ class ImageRendererCompanionTest : BaseTest() {
     // ─────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun `IRC-Sync — BackgroundRenderer SHADOW_COLOR_HEX 와 의도적 우연 일치 추적`() {
-        // 본 테스트는 우연한 hex 일치를 기록 + 도메인 분리 명시
-        // 향후 한쪽 변경 시 fail → 의미 분리 review 트리거
-        assertThat(ImageRenderer.PLACEHOLDER_STROKE_COLOR_HEX)
-            .isEqualTo(BackgroundRenderer.SHADOW_COLOR_HEX)    // 의도적 우연
+    fun `IRC-Sync — PLACEHOLDER_STROKE_COLOR_HEX hex 리터럴 회귀 차단`() {
+        // v2 정합: BackgroundRenderer.SHADOW_COLOR_HEX 폐기 (DOCUNOTE-178 Stage 4).
+        // 의도적 우연 일치 추적 목적은 BackgroundRenderer const SSoT 일원화 결정으로
+        // 자연 해소. 본 테스트는 ImageRenderer.PLACEHOLDER_STROKE_COLOR_HEX 자체의 hex
+        // 리터럴 회귀만 감지한다 (#CCCCCC 회귀 차단).
+        assertThat(ImageRenderer.PLACEHOLDER_STROKE_COLOR_HEX).isEqualTo("#CCCCCC")
     }
 }

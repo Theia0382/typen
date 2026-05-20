@@ -592,16 +592,13 @@ class CoordinateSystemTest : BaseTest() {
         assertThat(diff).isAtMost(1)
     }
 
+    // v2 정합: PageSettings.companion.EMU_PER_MM 폐기 (Page-First Domain Model v2) — SSoT 는
+    // CoordinateSystem.EMU_PER_MM 단일 위치 (DOCUNOTE-178 Stage 4). 위임 검증 자체가 무의미해진
+    // 다음의 test 는 EMU_PER_MM SSoT 단일 위치만 직접 검증한다.
     @Test
-    fun `PageSettings EMU_PER_MM should delegate to CoordinateSystem EMU_PER_MM`() {
-        // DOCUNOTE-146 Stage 8: PageSettings.companion.EMU_PER_MM 위임 검증
-        // SSoT 통합으로 두 값은 항상 동일해야 함
-
-        // Given/When: 두 SSoT 위치
-        val pageSettingsValue = com.starpiece.docunote.domain.document.model.PageSettings.EMU_PER_MM
-        val coordinateSystemValue = CoordinateSystem.EMU_PER_MM
-
-        // Then: 정확히 동일
-        assertThat(pageSettingsValue).isEqualTo(coordinateSystemValue)
+    fun `CoordinateSystem EMU_PER_MM is SSoT for mm-to-EMU conversion`() {
+        // Then: 1 mm = 36,000 EMU (ISO/IEC 29500 EMU 표준 + 메트릭 cm 변환 정합)
+        assertThat(CoordinateSystem.EMU_PER_MM).isEqualTo(36_000)
+        assertThat(CoordinateSystem.EMU_PER_CM / 10).isEqualTo(CoordinateSystem.EMU_PER_MM)
     }
 }

@@ -206,32 +206,39 @@ class DnoteFormatVersionTest {
     }
 
     /**
-     * CURRENT 버전 검증 (DOCUNOTE-134, formatVersion 1.0 → 1.1).
+     * CURRENT 버전 검증.
      *
-     * manifest.displayName 필드 추가에 따른 minor bump.
-     * Loose 호환성 (Major 일치) 정책으로 1.0 파일도 정상 로드됩니다.
+     * Lineage (DnoteFormatVersion.kt 의 @JvmField CURRENT KDoc 참조):
+     * - 1.0 (초기) → 1.1 (DOCUNOTE-134 displayName) → 2.0 / 2.1 / 2.3 (Page-First v2 + char-level FlowRange).
+     *
+     * 현재 SSoT 는 [DnoteFormatVersion.CURRENT] = 2.3 (DOCUNOTE-152 FlowRange char-level wire format).
+     * Loose 호환성 (Major 일치) 정책 — Major 2 안 minor 변동 모두 호환.
      */
     @Test
-    fun `CURRENT should be 1 dot 1 (DOCUNOTE-134 displayName)`() {
+    fun `CURRENT should be 2 dot 3 (DOCUNOTE-152 char-level FlowRange)`() {
         // When
         val current = DnoteFormatVersion.CURRENT
 
         // Then
-        assertThat(current).isEqualTo(DnoteFormatVersion(1, 1))
-        assertThat(current.toString()).isEqualTo("1.1")
+        assertThat(current).isEqualTo(DnoteFormatVersion(2, 3))
+        assertThat(current.toString()).isEqualTo("2.3")
     }
 
     /**
-     * 1.0 파일 ↔ 1.1 reader 호환성 (DOCUNOTE-134).
+     * Major 2 안 minor 호환성 — CURRENT (2.3) ↔ 2.0 / 2.1 Loose 호환.
+     *
+     * Major 1 (1.0 / 1.1) 은 v2 reader 호환 영역 외 (Major 불일치 — isCompatibleWith=false).
      */
     @Test
-    fun `CURRENT 1_1 should be compatible with file version 1_0 (Loose)`() {
+    fun `CURRENT 2_3 should be compatible with file version 2_0 (Loose Major 2)`() {
         // Given
-        val current = DnoteFormatVersion.CURRENT  // 1.1
-        val fileV10 = DnoteFormatVersion(1, 0)
+        val current = DnoteFormatVersion.CURRENT  // 2.3
+        val fileV20 = DnoteFormatVersion(2, 0)
+        val fileV21 = DnoteFormatVersion(2, 1)
 
         // When + Then
-        assertThat(current.isCompatibleWith(fileV10)).isTrue()
-        assertThat(fileV10.isCompatibleWith(current)).isTrue()
+        assertThat(current.isCompatibleWith(fileV20)).isTrue()
+        assertThat(fileV20.isCompatibleWith(current)).isTrue()
+        assertThat(current.isCompatibleWith(fileV21)).isTrue()
     }
 }
