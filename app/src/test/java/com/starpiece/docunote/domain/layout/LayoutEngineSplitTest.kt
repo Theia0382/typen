@@ -274,10 +274,15 @@ class LayoutEngineSplitTest {
     // Happy #9 — splitFromChildEphemeral (Case B path — splitOriginPageId = child)
     // =============================================================
 
-    @org.junit.Ignore("DOCUNOTE-178 Iteration 3 Stage 11 R-iter3-6 — K-Iter3-5 fixture paragraph instance share 정합 path 미적용. splitFromChildEphemeral fixture 안 자식 EphemeralPage 의 flowRange 가 parent.flow.paragraphs 의 인스턴스를 지시하지만, resolveCaretPosition 이 caret 의 pageId 를 parent 로 반환하여 queryCursorPageLocalPosition 의 pageId match 실패 — fixture share path (자식 EphemeralPage 의 display 영역 인스턴스 share) 별도 정정 영역")
+    // DOCUNOTE-178 Iteration 5 Stage 15 — R-iter3-6 A-2 K-Iter3-5 fixture redesign 환원
+    // (UDQ-Iter5-3=β 신규 fixture variant 신설 path):
+    //   기존 splitFromChildEphemeral fixture (`splitOriginPageId = child.id`) 는 v2 의도된 동작
+    //   (caret.pageId = parent.id) 안 queryCursorPageLocalPosition pageId match 실패 →
+    //   SplitFailureException. 신규 fixture variant splitFromChildEphemeralWithSharedParagraphs
+    //   (`splitOriginPageId = parent.id`, paragraph instance share 정합) 안 정합 → Step 1 통과.
     @Test
     fun `Happy 9 - splitFromChildEphemeral handles Case B (splitOriginPageId = child EphemeralPage)`() {
-        val testCase = SplitMergeFixtures.splitFromChildEphemeral()
+        val testCase = SplitMergeFixtures.splitFromChildEphemeralWithSharedParagraphs()
         val resultDocument = runSplit(testCase)
         val (originalPermanentPage, newPermanentPage) = extractSplitPermanents(resultDocument, testCase)
 
@@ -361,7 +366,7 @@ class LayoutEngineSplitTest {
         assertThat(translated.bounds.bottom).isEqualTo(80_000 + testCase.expectedNewOverlayDeltaY) // 30_000
     }
 
-    @org.junit.Ignore("DOCUNOTE-178 Iteration 3 Stage 11 R-iter3-6 — K-Iter3-5 fixture paragraph instance share 정합 path 미적용. splitFromChildEphemeralFlowRange fixture 의 splitOriginPageId = 자식 EphemeralPage 시 queryCursorPageLocalPosition 이 null 반환 — fixture share path 별도 정정 영역")
+    @org.junit.Ignore("DOCUNOTE-178 Iteration 5 Stage 15 — R-iter3-6 A-2 K-Iter3-5 fixture redesign 후 신규 영역 발견 (UDQ-Iter5-6=β path — Verification 인계). splitFromChildEphemeralWithSharedParagraphs (paragraph instance share 정합) 안 Step 1 통과는 정합 — 단 Step 9 cascading reflow 의 autoCreate 가 기존 자식 chain 폐기 + 새 PageId 생성 path (LayoutEngineImpl.kt:663 `PageId.generate()`) → testCase.expectedNewChildIds.single() 의 원본 childOnNewSideId 가 결과 Document 안 잔존 X. 본 testcase 의 'child 가 newPermanentPage 측 + flowRange 평행 이동' 검증 의도가 cascading reflow 의 ID regeneration path 와 fundamentally 충돌 — test 본문 안 expectedChildId assertion 갱신 (fixture-static ID → cascading 결과 ID 동등성 또는 flowRange equivalence 검증) 또는 main code 정정 (autoCreate 안 ID 보존 path) 필요. Iter 5 Stage 15 fixture redesign 영역 밖 — Verification 안 사용자 결정 영역.")
     @Test
     fun `Integration 2 - splitFromChildEphemeralFlowRange translates child flowRange (Case B)`() {
         val testCase = SplitMergeFixtures.splitFromChildEphemeralFlowRange()

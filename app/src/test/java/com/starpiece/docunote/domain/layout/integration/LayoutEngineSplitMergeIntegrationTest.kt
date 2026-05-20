@@ -118,10 +118,10 @@ class LayoutEngineSplitMergeIntegrationTest {
     // =============================================================
 
     @Test
-    @org.junit.Ignore("DOCUNOTE-178 Iteration 3 Stage 12 — R-iter3-6 확장 영역 (K-Iter3-7 — split cascading 자식 폐기 영역 fixture mismatch). Stage 12 의 main code 정정 (merge Step 6) 와 무관 영역 — split 의 cascading reflow 가 largePageSettings 안 자식 chain 폐기 (v2 의도된 동작) → newPermanentPage.ephemeralPageIds = [] 로 수렴 → promote 호출 site 의 검증 의도 손상. fixture 자식 chain 영역 정합 path 필요 (smallPageSettings 정합 또는 자식 paragraph cover 영역 정합). Verification 안 사용자 결정 영역.")
+    @org.junit.Ignore("DOCUNOTE-178 Iteration 5 Stage 15 — R-iter3-6 A-3 K-Iter3-7 fixture redesign 후 신규 영역 발견 (UDQ-Iter5-6=β path — Verification 인계). 신규 fixture variant splitWithChildrenAllInNewSmallPage (smallPageSettings, height=100K) 안 newPermanentPage 의 2 paragraph 가 fit 영역 (2 line / page) 안 정확 fit → cascading reflow (autoCreate) 의 'all fit' path (LayoutEngineImpl.kt:615) 안 자식 chain 폐기 → newPermanentPage.ephemeralPageIds = [] 수렴. 또한 newPermanentPage 의 paragraph 가 fit 초과 시에도 autoCreate 가 새 PageId 생성 path (LayoutEngineImpl.kt:663 `PageId.generate()`) → 원본 expectedNewChildIds.single() 의 targetChildId 가 잔존 X. test 본문 안 childEphemeralPageId assertion 갱신 (fixture-static ID → cascading 결과 ID 동등성 검증) 또는 main code 정정 (autoCreate 안 ID 보존 path) 필요. Iter 5 Stage 15 fixture redesign 영역 밖 — Verification 안 사용자 결정 영역.")
     fun `Scenario 1 - split then promote child of newPermanentPage succeeds`() {
         val engine = newEngine()
-        val testCase = SplitMergeFixtures.splitWithChildrenAllInNew()
+        val testCase = SplitMergeFixtures.splitWithChildrenAllInNewSmallPage()
         val originalPermanentPageId = testCase.permanentPageId
         val childEphemeralPageId = testCase.expectedNewChildIds.single()
 
@@ -374,7 +374,7 @@ class LayoutEngineSplitMergeIntegrationTest {
     // =============================================================
 
     @Test
-    @org.junit.Ignore("DOCUNOTE-178 Iteration 3 Stage 12 — R-iter3-6 확장 영역 (K-Iter3-7 — split cascading 자식 폐기 영역 fixture mismatch). Stage 12 의 main code 정정 (merge Step 6) 와 무관 영역 — split 의 cascading reflow 가 largePageSettings 안 자식 chain 폐기 (v2 의도된 동작) → newPermanentPage.ephemeralPageIds = [] 로 수렴, expected `testCase.expectedNewChildIds` 와 mismatch. fixture 자식 chain 영역 정합 path 필요. Verification 안 사용자 결정 영역.")
+    @org.junit.Ignore("DOCUNOTE-178 Iteration 5 Stage 15 — R-iter3-6 A-3 K-Iter3-7 fixture redesign 후 신규 영역 발견 (UDQ-Iter5-6=β path — Verification 인계). 본 testcase 는 splitWithChildrenSplitWithOverlay fixture (child + overlay 동시 분배) 사용 — Planning §3.2.2 의 'splitWithChildrenAllInNew → splitWithChildrenAllInNewSmallPage' path 와 fixture 정합 불일치 (Scenario 6 는 overlay 영역도 검증, 신규 variant 안 overlay 영역 부재). 또한 cascading reflow 의 autoCreate 가 새 PageId 생성 path → testCase.expectedNewChildIds 의 원본 IDs 가 결과 Document 안 잔존 X. 정정 path: (1) splitWithChildrenSplitWithOverlay 의 smallPageSettings + overlay 보존 신규 variant 추가, AND (2) test 본문 안 expectedNewChildIds assertion 갱신 — Iter 5 Stage 15 fixture redesign 영역 밖. Verification 안 사용자 결정 영역.")
     fun `Scenario 6 - split with both children and overlays then cursor query consistent across split sides`() {
         val engine = newEngine()
         val testCase = SplitMergeFixtures.splitWithChildrenSplitWithOverlay()
