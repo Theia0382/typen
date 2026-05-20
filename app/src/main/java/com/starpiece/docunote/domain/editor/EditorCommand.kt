@@ -1,5 +1,6 @@
 package com.starpiece.docunote.domain.editor
 
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
@@ -144,6 +145,39 @@ sealed interface EditorCommand {
      * @property element 추가할 [PageElement] (StrokeElement / ShapeElement / ImageElement).
      */
     data class AddOverlay(val pageId: PageId, val element: PageElement) : EditorCommand
+
+    /**
+     * overlay 제거 — 격상 트리거 0 ([AddOverlay] 비대칭 자식).
+     *
+     * [pageId] 의 PermanentPage 의 `overlays` 안에서 [elementId] 와 일치하는 단일 element 를
+     * 제거합니다. EphemeralPage 가 대상이거나 elementId 가 존재하지 않으면 NoOp 로 처리되며
+     * Document 는 무변동입니다.
+     *
+     * **격상 트리거 0** — Editor spec v0.6 §5.4:
+     * [AddOverlay] 와 비대칭적으로 본 command 는 EphemeralPage → PermanentPage 격상 트리거를
+     * 갖지 않습니다. 제거는 단일 effect 이며 PermanentPage 단방향 모델에서 자연 정합입니다.
+     *
+     * **outcome** — `EditorResult.outcome`:
+     * - [ExecutionOutcome.Success] — 정상 제거 path (mutation 발생).
+     * - [ExecutionOutcome.NoOp] — Page not found / EphemeralPage 입력 (I-EP1 자명 만족) /
+     *   Element not found 케이스. AddOverlay 가 [OverlayAddResult] sealed wrapper 를 사용하는
+     *   것과 비대칭 — RemoveOverlay 는 격상 무관 + 단일 effect 로 신규 sealed wrapper 신설 0
+     *   (YAGNI).
+     *
+     * **invariant**:
+     * - I-EP1 (EphemeralPage.overlays.isEmpty) — EphemeralPage 입력 시 NoOp, overlays 변동 0.
+     * - I-P3 (PermanentPage.overlays 안 ElementId 유일) — 단일 elementId 제거, 중복 발생 0.
+     * - I-D5 (ephemeralPageIds 중복 0) — overlays 영역만 변경, 무관.
+     *
+     * **dispatch 정책**: Handwriting Eraser / Image delete / Shape delete 의 3 ViewModel 모두
+     * 본 command 의 dispatch 단일 path 로 정합 — `setDocument` 직접 우회 path 는 SSoT 위반
+     * (Undo / Redo / snapshot / autoSave 통합 손실, DOCUNOTE-179 결함 2 영역).
+     *
+     * @property pageId 제거 대상 PermanentPage 의 [PageId]. EphemeralPage 입력은 NoOp.
+     * @property elementId 제거 대상 element 의 [ElementId].
+     * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.6">Editor spec v0.6 §5.4</a>
+     */
+    data class RemoveOverlay(val pageId: PageId, val elementId: ElementId) : EditorCommand
 
     /**
      * 새 페이지 추가 — anchor 페이지 다음 위치에 빈 PermanentPage 삽입.

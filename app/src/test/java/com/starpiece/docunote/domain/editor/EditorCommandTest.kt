@@ -98,8 +98,9 @@ class EditorCommandTest {
     }
 
     @Test
-    fun `sealed interface exhaustive when covers all 15 commands`() {
+    fun `sealed interface exhaustive when covers all 16 commands`() {
         // Compile-time exhaustive when 검증 — 누락된 분기가 있으면 컴파일 실패.
+        // DOCUNOTE-179 Stage 2 — RemoveOverlay 자식 추가 (15 → 16 commands).
         val sampleCommand: EditorCommand = EditorCommand.SplitPageAtCursor
         val branchName: String = when (sampleCommand) {
             is EditorCommand.InsertText -> "InsertText"
@@ -111,6 +112,7 @@ class EditorCommandTest {
             is EditorCommand.MoveCursor -> "MoveCursor"
             is EditorCommand.ExtendSelection -> "ExtendSelection"
             is EditorCommand.AddOverlay -> "AddOverlay"
+            is EditorCommand.RemoveOverlay -> "RemoveOverlay"
             is EditorCommand.InsertNewPageAfter -> "InsertNewPageAfter"
             is EditorCommand.SplitPageAtCursor -> "SplitPageAtCursor"
             is EditorCommand.MergeAdjacentPages -> "MergeAdjacentPages"
