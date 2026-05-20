@@ -2956,22 +2956,38 @@ class LayoutEngineImpl(
             //     anchor.pageSettings 사본으로 교체. 이 교체로 staged validation (I-EP2) 통과
             //     보장. cascading reflow 의 Auto-Creation 이 자식 chain 자체를 재산출하므로
             //     본 surgical fix 는 일시적 — 최종 결과는 anchor.pageSettings 사본 자식 chain.
+            //   - **UDQ-Iter3-4 / K-Iter3-3 (DOCUNOTE-178 Iteration 3 Stage 12 — spec §9.5 정합)**:
+            //     merged 의 자식 EphemeralPage 들의 `flowRange` 를 combinedAnchor 좌표계로
+            //     평행 이동. merged 의 자식은 원래 `merged.flow.paragraphs` 인덱스 기준이지만
+            //     combinedAnchor 의 paragraphs 는 `anchor.paragraphs + merged.paragraphs` 이므로
+            //     `startParaIndex / endParaIndex` 를 `anchor.flow.paragraphs.size` 만큼 평행
+            //     이동해야 anchorChild.end == mergedChild.start (I-PP4 adjacency) 정합. 평행
+            //     이동 후 cascading reflow 가 자연 흡수.
             val mergedChildIdSet: Set<PageId> = mergedPermanentPage.ephemeralPageIds.toSet()
             val anchorPageSettings = anchorPermanentPage.pageSettings
+            val anchorParagraphsSize: Int = anchorPermanentPage.flow.paragraphs.size
             val stagedPages: List<Page> = buildList(document.pages.size) {
                 for (page in document.pages) {
                     when {
                         page.id == anchorPermanentPage.id -> add(combinedAnchor)
                         page.id == mergedPermanentPage.id -> Unit                  // merged 인스턴스 제거
                         page.id in mergedChildIdSet && page is EphemeralPage -> {
-                            // R3 / UDQ-2 surgical fix — merged 자식의 pageSettings 만 교체
-                            // (flowRange / overlays / id 보존 — cascading reflow 가 layout 재산출).
+                            // R3 / UDQ-2 surgical fix — merged 자식의 pageSettings 교체.
+                            // UDQ-Iter3-4 / K-Iter3-3 (DOCUNOTE-178 Iter 3 Stage 12) —
+                            // flowRange 를 combinedAnchor 좌표계로 평행 이동 (spec §9.5 정합).
+                            val originalFlowRange = page.flowRange
+                            val translatedFlowRange = FlowRange(
+                                startParaIndex = originalFlowRange.startParaIndex + anchorParagraphsSize,
+                                startCharInPara = originalFlowRange.startCharInPara,
+                                endParaIndex = originalFlowRange.endParaIndex + anchorParagraphsSize,
+                                endCharInPara = originalFlowRange.endCharInPara
+                            )
                             add(
                                 EphemeralPage(
                                     id = page.id,
                                     pageSettings = anchorPageSettings.copy(),       // D9 — deep copy
                                     overlays = page.overlays,                       // I-EP1 자체 보존 (빈 list)
-                                    flowRange = page.flowRange
+                                    flowRange = translatedFlowRange
                                 )
                             )
                         }

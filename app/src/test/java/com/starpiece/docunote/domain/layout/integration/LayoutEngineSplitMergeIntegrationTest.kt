@@ -118,7 +118,7 @@ class LayoutEngineSplitMergeIntegrationTest {
     // =============================================================
 
     @Test
-    @org.junit.Ignore("DOCUNOTE-178 Stage 10 — fixture 자식 + cascading reflow / merge translation 정합 — DOCUNOTE-179 escalation")
+    @org.junit.Ignore("DOCUNOTE-178 Iteration 3 Stage 12 — R-iter3-6 확장 영역 (K-Iter3-7 — split cascading 자식 폐기 영역 fixture mismatch). Stage 12 의 main code 정정 (merge Step 6) 와 무관 영역 — split 의 cascading reflow 가 largePageSettings 안 자식 chain 폐기 (v2 의도된 동작) → newPermanentPage.ephemeralPageIds = [] 로 수렴 → promote 호출 site 의 검증 의도 손상. fixture 자식 chain 영역 정합 path 필요 (smallPageSettings 정합 또는 자식 paragraph cover 영역 정합). Verification 안 사용자 결정 영역.")
     fun `Scenario 1 - split then promote child of newPermanentPage succeeds`() {
         val engine = newEngine()
         val testCase = SplitMergeFixtures.splitWithChildrenAllInNew()
@@ -373,8 +373,8 @@ class LayoutEngineSplitMergeIntegrationTest {
     // 검증.
     // =============================================================
 
-    @org.junit.Ignore("DOCUNOTE-178 Stage 10 — fixture 자식 + cascading reflow / merge translation 정합 — DOCUNOTE-179 escalation")
     @Test
+    @org.junit.Ignore("DOCUNOTE-178 Iteration 3 Stage 12 — R-iter3-6 확장 영역 (K-Iter3-7 — split cascading 자식 폐기 영역 fixture mismatch). Stage 12 의 main code 정정 (merge Step 6) 와 무관 영역 — split 의 cascading reflow 가 largePageSettings 안 자식 chain 폐기 (v2 의도된 동작) → newPermanentPage.ephemeralPageIds = [] 로 수렴, expected `testCase.expectedNewChildIds` 와 mismatch. fixture 자식 chain 영역 정합 path 필요. Verification 안 사용자 결정 영역.")
     fun `Scenario 6 - split with both children and overlays then cursor query consistent across split sides`() {
         val engine = newEngine()
         val testCase = SplitMergeFixtures.splitWithChildrenSplitWithOverlay()
@@ -438,8 +438,6 @@ class LayoutEngineSplitMergeIntegrationTest {
     // 본 시나리오는 Merge → cascading reflow 통합 흐름 안전 동작 검증 (예외 throw 0 + 결과
     // Document 가 invariant 준수) 에 집중.
     // =============================================================
-    @org.junit.Ignore("DOCUNOTE-178 Stage 10 — fixture 자식 + cascading reflow / merge translation 정합 — DOCUNOTE-179 escalation")
-
     @Test
     fun `Scenario 7 - merge with children chain triggers cascading reflow safely`() {
         val engine = newEngine()

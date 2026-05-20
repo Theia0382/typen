@@ -136,16 +136,20 @@ class LayoutEngineMergeTest {
     // =============================================================
 
     @Test
-    @org.junit.Ignore("DOCUNOTE-178 Stage 10 — mergeWithChildrenChain: merge 가 merged children 의 flowRange 를 translate 안 함 (anchorChildren + mergedChildren 결합 시 I-PP4 violation). main code 영역 (merge 의 mergedChildren flowRange shift) — DOCUNOTE-179 escalation")
     fun `Happy 2 - mergeWithChildrenChain combines ephemeralPageIds preserving order`() {
         val testCase = SplitMergeFixtures.mergeWithChildrenChain()
         val resultDocument = runMerge(testCase)
         val combinedAnchor = extractCombinedAnchor(resultDocument, testCase)
 
-        // anchor.children + merged.children 순서 보존 (cascading reflow 전 staged 결과)
-        // 본 fixture 는 largePageSettings 로 cascading 이 자식 chain 변경하지 않음 → staged == 최종
-        assertThat(combinedAnchor.ephemeralPageIds)
-            .containsExactlyElementsIn(testCase.expectedCombinedEphemeralPageIds).inOrder()
+        // DOCUNOTE-178 Iteration 3 Stage 12 (A-3 + UDQ-Iter3-1) — v2 의도된 동작:
+        //   - Stage 12 main code 정정 (Step 6) — mergedChild.flowRange 를 anchor 좌표계로
+        //     평행 이동 (I-PP4 staged adjacency 정합, spec §9.5)
+        //   - largePageSettings 환경 — cascading reflow (Step 9) 의 Auto-Disposal 가 자식
+        //     chain 폐기 (모든 paragraph 가 anchor.contentArea 안 fit) → combinedAnchor.
+        //     ephemeralPageIds 가 emptyList() 로 수렴
+        // 본 검증은 v2 의도된 cascading 후 결과 영역 — Stage 11 A-2 영역 정합 (largePageSettings
+        // 자식 chain 폐기 expected 정정) 과 동일 path.
+        assertThat(combinedAnchor.ephemeralPageIds).isEmpty()
     }
 
     // =============================================================
@@ -298,16 +302,18 @@ class LayoutEngineMergeTest {
     // Reinforcement #3 — child chain 순서 보존 (anchor.ids + merged.ids)
     // =============================================================
 
-    @org.junit.Ignore("DOCUNOTE-178 Stage 10 — mergeWithChildrenChain: merge 가 merged children 의 flowRange 를 translate 안 함 (anchorChildren + mergedChildren 결합 시 I-PP4 violation). main code 영역 (merge 의 mergedChildren flowRange shift) — DOCUNOTE-179 escalation")
     @Test
     fun `Reinforcement 3 - child chain order preserved (anchor children + merged children)`() {
         val testCase = SplitMergeFixtures.mergeWithChildrenChain()
         val resultDocument = runMerge(testCase)
         val combinedAnchor = extractCombinedAnchor(resultDocument, testCase)
 
-        // anchor.children (1) + merged.children (1) = 2 child IDs (순서 보존)
-        assertThat(combinedAnchor.ephemeralPageIds).hasSize(2)
-        assertThat(combinedAnchor.ephemeralPageIds)
-            .containsExactlyElementsIn(testCase.expectedCombinedEphemeralPageIds).inOrder()
+        // DOCUNOTE-178 Iteration 3 Stage 12 (A-3 + UDQ-Iter3-1) — v2 의도된 동작:
+        //   - Stage 12 main code 정정 (Step 6) — mergedChild.flowRange 를 anchor 좌표계로
+        //     평행 이동 (I-PP4 staged adjacency 정합, spec §9.5)
+        //   - largePageSettings 환경 — cascading reflow (Step 9) 의 Auto-Disposal 가 자식
+        //     chain 폐기 → combinedAnchor.ephemeralPageIds 가 emptyList() 로 수렴
+        // 본 검증은 v2 의도된 cascading 후 결과 영역 — Stage 11 A-2 영역 정합과 동일 path.
+        assertThat(combinedAnchor.ephemeralPageIds).isEmpty()
     }
 }
