@@ -180,7 +180,6 @@ class PromotionAndQueryIntegrationTest {
     // Case F4 — 격상 + paragraph split → cursor 위치 검증 (LayoutEngine 측 결과 한정)
     // =============================================================
 
-    @org.junit.Ignore("DOCUNOTE-178 Iteration 3 Stage 11 R-iter3-6 — promote algorithm gap: parent.size 보존 시 followingChildren 의 end-side residual 영역이 parent 안 잔존 (예: 'lo', 'ld') 하나 followingChild 가 promoted 로 이동하여 parent 의 I-PP3 strict (자식 union ⊆ parent.size cover) 위반. 본 영역은 helper recalibrateChildFlowRange 만으로 정합 불가 — Step 2 / Step 3 의 followingChild 이동 path 확장 또는 fixture 자체 redesign 필요 (별도 sub-issue 영역)")
     @Test
     fun `Case F4 - promote with both side split then resolveCaretPosition for middle preserved paragraph`() {
         val engine = newEngine()
@@ -237,12 +236,16 @@ class PromotionAndQueryIntegrationTest {
     // 추가 통합 시나리오 — followingChildren chain 평행 이동 후 cursor query
     // =============================================================
 
-    @org.junit.Ignore("DOCUNOTE-178 Iteration 3 Stage 11 R-iter3-6 — promote algorithm gap: parent.size > 1 잔존 시 followingChildren 의 promoted 이동 후 parent 의 잔여 paragraphs 영역이 precedingChild union 으로 cover 안 됨 (parent 안 P3/P4/P5 영역 cover X). helper recalibrateChildFlowRange 만으로 정합 불가 — Step 2 / Step 3 의 followingChild 이동 path 확장 영역 (별도 sub-issue)")
     @Test
-    fun `Promotion preserves following EphemeralPage cursor query after parallel translation`() {
+    fun `Promotion preserves following EphemeralPage cursor query after recalibration into parent`() {
         val engine = newEngine()
+        // DOCUNOTE-178 Iteration 5 Stage 16 — R-iter3-6 A-1 v2 정합:
+        //   followingChildren 은 v2 도메인 I-PP3/I-PP4 안 *parent 의 잔여 paragraphs* (P3/P4/P5)
+        //   를 cover. 격상 후 promoted 로 이동 X — parent 안 잔존 + 새 updatedParent 인덱스 기준
+        //   flowRange 재정렬.
         val scenario = PromotionFixtures.followingChildrenChain()
         val originalEphemeralPageId = scenario.ephemeralPage.id
+        val parentPermanentId = scenario.parentPermanent.id
 
         val promotedDocument = engine.promote(
             document = scenario.document,
@@ -250,25 +253,25 @@ class PromotionAndQueryIntegrationTest {
             newOverlay = PromotionFixtures.newStrokeOverlay()
         )
 
-        // 격상 후 promotedPermanent 의 자식 EphemeralPage 들 (followingChildren) 이 평행 이동된
-        // flowRange 보유. 자식 EphemeralPage 들도 PageId 는 보존됨.
+        // 격상 후 promotedPermanent — followingChildren 이 promoted 로 이동 X (Iter 5 v2)
         val promotedPermanent = promotedDocument.pages.first { it.id == originalEphemeralPageId } as PermanentPage
-        // followingChildren 2 개가 promotedPermanent 의 ephemeralPageIds 로 이동
-        assertThat(promotedPermanent.ephemeralPageIds).hasSize(2)
+        assertThat(promotedPermanent.ephemeralPageIds).isEmpty()
 
-        // 자식 EphemeralPage 의 PageId 보존 검증 — 평행 이동된 flowRange 의 자식들도 Document 에 잔존
-        for (childId in promotedPermanent.ephemeralPageIds) {
+        // 격상 후 updatedParent — precedingChild + followingChildren (recalibrated) 잔존 (3 개)
+        val updatedParent = promotedDocument.pages.first { it.id == parentPermanentId } as PermanentPage
+        assertThat(updatedParent.ephemeralPageIds).hasSize(3)
+
+        // followingChildren 의 PageId 보존 + 새 updatedParent 인덱스 기준 flowRange 재정렬 검증
+        // (precedingChild 는 첫 child — index 0, followingChildren 은 index 1, 2)
+        val followingChildIds = updatedParent.ephemeralPageIds.drop(1)
+        for (childId in followingChildIds) {
             val childPage = promotedDocument.pages.firstOrNull { it.id == childId }
             assertThat(childPage).isNotNull()
             assertThat(childPage).isInstanceOf(EphemeralPage::class.java)
             val childEphemeral = childPage as EphemeralPage
-            // 평행 이동 검증 — flowRange 의 indices 가 promotedPermanent.flow.paragraphs (size = 2)
-            // 안 유효 범위 (즉, < 2) 이어야 함. translatedChild1.flowRange = (2, 0, 4, 0) 같은 경우는
-            // promotedPermanent.flow.paragraphs.size = 2 보다 큰 startParaIndex 를 가지므로 viewport
-            // 검증 시 제외 — 단, 본 fixture 는 promotedPermanent 의 paragraph 수 (2) 보다 큰
-            // flowRange indices 를 가질 수 있으므로 (DocumentValidator 가 본 fixture 를 reject 할 수
-            // 있음), 본 검증은 PageId 존속 / 평행 이동 자체에 집중.
+            // 새 updatedParent.paragraphs.size = 4 ([P0, P3, P4, P5]) 안 유효 범위
             assertThat(childEphemeral.flowRange.startParaIndex).isAtLeast(0)
+            assertThat(childEphemeral.flowRange.endParaIndex).isAtMost(4)
         }
     }
 

@@ -267,7 +267,6 @@ class LayoutEngineImplPromoteTest {
     // Test 3 — Case B end side split
     // =============================================================
 
-    @org.junit.Ignore("DOCUNOTE-178 Iteration 3 Stage 11 R-iter3-6 — promote algorithm gap: Case B end side split 의 followingChild (parent 의 end-side residual 'lo' 를 cover) 가 Step 2 안 promoted 로 이동하면서 parent 의 새 'lo' paragraph 가 cover 안 됨. helper recalibrateChildFlowRange 만으로 정합 불가 — Step 2 의 end-side residual followingChild 잔존 path 또는 fixture redesign 영역 (별도 sub-issue)")
     @Test
     fun `Case B end side split promotion issues new ParagraphId for end paragraph only`() {
         val engine = newEngine()
@@ -340,7 +339,6 @@ class LayoutEngineImplPromoteTest {
     // Test 4 — Case B 양 side split (가운데 추출)
     // =============================================================
 
-    @org.junit.Ignore("DOCUNOTE-178 Iteration 3 Stage 11 R-iter3-6 — promote algorithm gap: Case B both side split 의 followingChild (parent 의 end-side residual 'ld' cover) 가 Step 2 안 promoted 로 이동하면서 parent 의 새 'ld' paragraph 가 cover 안 됨. helper recalibrateChildFlowRange 의 precedingChild 'He' 정규화 후에도 parent 의 'ld' 영역이 잔존 — Step 2 / Step 3 path 확장 영역 (별도 sub-issue)")
     @Test
     fun `Case B both side split promotion issues new ParagraphIds for both ends`() {
         val engine = newEngine()
@@ -414,19 +412,27 @@ class LayoutEngineImplPromoteTest {
     // Test 5 — 자식 chain 평행 이동 (followingChildren flowRange 보정)
     // =============================================================
 
-    @org.junit.Ignore("DOCUNOTE-178 Iteration 3 Stage 11 R-iter3-6 — promote algorithm gap: parent.size = 4 (P0+P3+P4+P5) 잔존 시 followingChildren 의 promoted 이동 후 parent 의 P3/P4/P5 영역이 precedingChild (0,0,1,0) cover 영역 외. helper recalibrateChildFlowRange 만으로 정합 불가 — Step 2 의 followingChild 이동 path 확장 또는 fixture redesign 영역 (별도 sub-issue)")
     @Test
-    fun `Following EphemeralPages have flowRange translated by deltaParaIndex`() {
+    fun `Following EphemeralPages have flowRange recalibrated to updatedParent indices`() {
         val engine = newEngine()
         // paragraphs: ["P0", "P1", "P2", "P3", "P4", "P5"]
-        // parent.ephemeralPageIds: [child0 (격상 대상), child1, child2]
-        // child0 flowRange: (1, 0) ~ (3, 0) → P1, P2 추출 → deltaParaIndex = 1
+        // parent.ephemeralPageIds: [precedingChild, child0 (격상 대상), child1, child2]
+        // precedingChild flowRange: (0, 0) ~ (1, 0) → P0 cover
+        // child0 flowRange: (1, 0) ~ (3, 0) → P1, P2 추출 (격상 대상)
         // child1 flowRange: (3, 0) ~ (5, 0) → P3, P4 (parent 인덱스 기준)
         // child2 flowRange: (5, 0) ~ (6, 0) → P5 (parent 인덱스 기준)
-        // 격상 후: promotedPermanent.flow.paragraphs = [P1, P2] (인덱스 0, 1)
-        // 격상 후 child1.flowRange (promotedPermanent 안): (2, 0) ~ (4, 0) — 즉 (3 - 1), (5 - 1)
-        // 격상 후 child2.flowRange (promotedPermanent 안): (4, 0) ~ (5, 0) — 즉 (5 - 1), (6 - 1)
-        // DOCUNOTE-178 Stage 10 — I-PP3 정합: precedingChild (0,0,1,0) cover 보강
+        //
+        // DOCUNOTE-178 Iteration 5 Stage 16 — R-iter3-6 A-1 v2 정합 (UDQ-Iter5-2=α):
+        //   followingChildren 은 v2 도메인 I-PP3/I-PP4 안 *parent 의 잔여 paragraphs* (P3/P4/P5)
+        //   를 cover. 격상 후 promotedPermanent.flow.paragraphs = [P1, P2] (size 2) 안 cover 영역
+        //   외 → 따라서 followingChildren 은 promoted 로 이동 X. parent 안 잔존 + 새 updatedParent
+        //   인덱스 기준 flowRange 재정렬.
+        //
+        // 격상 후 updatedParent.flow.paragraphs = [P0, P3, P4, P5] (size 4)
+        //   - P0 at idx 0, P3 at idx 1, P4 at idx 2, P5 at idx 3
+        // 격상 후 child1.flowRange (updatedParent 안): (1, 0) ~ (3, 0) — P3, P4 cover
+        // 격상 후 child2.flowRange (updatedParent 안): (3, 0) ~ (4, 0) — P5 cover
+        // promotedPermanent.ephemeralPageIds = [] (followingChildren 가 parent 안 잔존)
         val parentParagraphs = (0..5).map { paragraphWith("P$it") }
         val precedingChildId = PageId.generate()
         val child0Id = PageId.generate()
@@ -471,24 +477,26 @@ class LayoutEngineImplPromoteTest {
 
         val resultDocument = engine.promote(originalDocument, child0Id, newStrokeOverlay())
 
-        // promotedPermanent.ephemeralPageIds = [child1Id, child2Id]
+        // promotedPermanent.ephemeralPageIds = [] (Iter 5 v2 — followingChildren 가 parent 안 잔존)
         val promotedPermanent = resultDocument.pages.first { it.id == child0Id } as PermanentPage
-        assertThat(promotedPermanent.ephemeralPageIds).containsExactly(child1Id, child2Id).inOrder()
+        assertThat(promotedPermanent.ephemeralPageIds).isEmpty()
 
-        // 평행 이동 검증 — child1 / child2 의 flowRange 가 deltaParaIndex(=1) 만큼 좌측 이동
-        val translatedChild1 = resultDocument.pages.first { it.id == child1Id } as EphemeralPage
-        assertThat(translatedChild1.flowRange.startParaIndex).isEqualTo(2)
-        assertThat(translatedChild1.flowRange.endParaIndex).isEqualTo(4)
-        assertThat(translatedChild1.flowRange.startCharInPara).isEqualTo(0)  // 보존
-        assertThat(translatedChild1.flowRange.endCharInPara).isEqualTo(0)    // 보존
+        // child1 / child2 가 parent 안 잔존 — flowRange 가 새 updatedParent.paragraphs 인덱스 기준
+        // 재정렬 (좌측 평행 이동 deltaParaIndex(=2) — segment D 영역)
+        val retainedChild1 = resultDocument.pages.first { it.id == child1Id } as EphemeralPage
+        assertThat(retainedChild1.flowRange.startParaIndex).isEqualTo(1)
+        assertThat(retainedChild1.flowRange.endParaIndex).isEqualTo(3)
+        assertThat(retainedChild1.flowRange.startCharInPara).isEqualTo(0)  // 보존
+        assertThat(retainedChild1.flowRange.endCharInPara).isEqualTo(0)    // 보존
 
-        val translatedChild2 = resultDocument.pages.first { it.id == child2Id } as EphemeralPage
-        assertThat(translatedChild2.flowRange.startParaIndex).isEqualTo(4)
-        assertThat(translatedChild2.flowRange.endParaIndex).isEqualTo(5)
+        val retainedChild2 = resultDocument.pages.first { it.id == child2Id } as EphemeralPage
+        assertThat(retainedChild2.flowRange.startParaIndex).isEqualTo(3)
+        assertThat(retainedChild2.flowRange.endParaIndex).isEqualTo(4)
 
-        // parent 의 ephemeralPageIds 절단 검증
+        // parent 의 ephemeralPageIds = [precedingChild, child1, child2] (격상 대상 child0 만 절단)
         val updatedParent = resultDocument.pages.first { it.id == parent.id } as PermanentPage
-        assertThat(updatedParent.ephemeralPageIds).isEmpty()  // child0 직전 자식 0 개
+        assertThat(updatedParent.ephemeralPageIds)
+            .containsExactly(precedingChildId, child1Id, child2Id).inOrder()
     }
 
     // =============================================================
@@ -515,14 +523,25 @@ class LayoutEngineImplPromoteTest {
     // Test 7 — 부모 PermanentPage ephemeralPageIds 절단
     // =============================================================
 
-    @org.junit.Ignore("DOCUNOTE-178 Iteration 3 Stage 11 R-iter3-6 — promote algorithm gap: parent.size = 3 (P0+P3+...) 잔존 시 followingChild 의 promoted 이동 후 parent 의 P3 영역이 precedingChild (0,0,1,0) cover 영역 외. helper recalibrateChildFlowRange 만으로 정합 불가 — fixture 의 v1 잔재 assertion 'updatedParent.ephemeralPageIds.isEmpty()' 보강 영역 (별도 sub-issue)")
     @Test
-    fun `Parent PermanentPage ephemeralPageIds drops promoted child and following children`() {
+    fun `Parent PermanentPage ephemeralPageIds retains preceding and following children after promotion`() {
         val engine = newEngine()
+        // DOCUNOTE-178 Iteration 5 Stage 16 — R-iter3-6 A-1 v2 정합 (UDQ-Iter5-2=α):
+        //   v2 도메인 I-PP3 strict cover 정합 — followingChild 의 flowRange 가 parent.paragraphs.size
+        //   까지 정확히 cover 해야 함. 이전 fixture 의 followingChild (2,0,3,0) 은 P3 영역 cover 안 됨
+        //   → I-PP3 위반. v2 정합 path = followingChild (2,0,4,0) — P2, P3 cover.
+        //
+        //   격상 후:
+        //   - promotedPermanent.flow.paragraphs = [P1] (size 1, Case A)
+        //   - updatedParent.flow.paragraphs = [P0, P2, P3] (size 3)
+        //   - precedingChild.flowRange = (0,0,1,0) — P0 cover (변경 없음 — Case A)
+        //   - followingChild.flowRange = (1,0,3,0) — P2, P3 cover (좌측 평행 이동 deltaParaIndex=1)
+        //   - promotedPermanent.ephemeralPageIds = [] (followingChild 가 parent 안 잔존)
+        //   - updatedParent.ephemeralPageIds = [precedingChild, followingChild]
         val parentParagraphs = (0..3).map { paragraphWith("P$it") }
         val precedingChildId = PageId.generate()  // 격상 대상 직전 자식 (잔존)
         val targetChildId = PageId.generate()      // 격상 대상
-        val followingChildId = PageId.generate()   // 격상 대상 직후 자식 (이동)
+        val followingChildId = PageId.generate()   // 격상 대상 직후 자식 (잔존 — Iter 5 v2)
 
         val parent = PermanentPage(
             id = PageId.generate(),
@@ -531,24 +550,24 @@ class LayoutEngineImplPromoteTest {
             flow = TextFlow(parentParagraphs),
             ephemeralPageIds = listOf(precedingChildId, targetChildId, followingChildId)
         )
-        // 모든 EphemeralPage 가 parent 의 fit 영역 외 — 단순히 fixture 유효 invariant 만 충족
+        // I-PP3/I-PP4 strict cover 정합 — 자식 union 이 parent.paragraphs.size(=4) 까지 정확 cover
         val precedingChild = EphemeralPage(
             id = precedingChildId,
             pageSettings = largePageSettings(),
             overlays = emptyList(),
-            flowRange = FlowRange(0, 0, 1, 0)
+            flowRange = FlowRange(0, 0, 1, 0)  // P0 cover
         )
         val targetChild = EphemeralPage(
             id = targetChildId,
             pageSettings = largePageSettings(),
             overlays = emptyList(),
-            flowRange = FlowRange(1, 0, 2, 0)
+            flowRange = FlowRange(1, 0, 2, 0)  // P1 cover (격상 대상)
         )
         val followingChild = EphemeralPage(
             id = followingChildId,
             pageSettings = largePageSettings(),
             overlays = emptyList(),
-            flowRange = FlowRange(2, 0, 3, 0)
+            flowRange = FlowRange(2, 0, 4, 0)  // P2, P3 cover (v2 정합 — UDQ-Iter5-2=α)
         )
         val originalDocument = Document(
             id = DocumentId.generate(),
@@ -558,13 +577,21 @@ class LayoutEngineImplPromoteTest {
 
         val resultDocument = engine.promote(originalDocument, targetChildId, newStrokeOverlay())
 
-        // 부모: precedingChildId 만 잔존 (targetChildId / followingChildId 모두 chain 절단)
+        // 부모: precedingChild + followingChild (recalibrated) 잔존 (격상 대상 targetChild 만 절단)
         val updatedParent = resultDocument.pages.first { it.id == parent.id } as PermanentPage
-        assertThat(updatedParent.ephemeralPageIds).containsExactly(precedingChildId).inOrder()
+        assertThat(updatedParent.ephemeralPageIds)
+            .containsExactly(precedingChildId, followingChildId).inOrder()
 
-        // promotedPermanent: followingChildId 가 자식으로 이동
+        // followingChild 의 flowRange 가 새 updatedParent 인덱스 기준 재정렬
+        val retainedFollowingChild = resultDocument.pages.first { it.id == followingChildId } as EphemeralPage
+        assertThat(retainedFollowingChild.flowRange.startParaIndex).isEqualTo(1)
+        assertThat(retainedFollowingChild.flowRange.endParaIndex).isEqualTo(3)
+        assertThat(retainedFollowingChild.flowRange.startCharInPara).isEqualTo(0)
+        assertThat(retainedFollowingChild.flowRange.endCharInPara).isEqualTo(0)
+
+        // promotedPermanent: empty ephemeralPageIds (followingChild 가 parent 안 잔존)
         val promotedPermanent = resultDocument.pages.first { it.id == targetChildId } as PermanentPage
-        assertThat(promotedPermanent.ephemeralPageIds).containsExactly(followingChildId).inOrder()
+        assertThat(promotedPermanent.ephemeralPageIds).isEmpty()
     }
 
     // =============================================================

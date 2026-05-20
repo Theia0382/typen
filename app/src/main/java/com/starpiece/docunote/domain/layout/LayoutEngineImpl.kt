@@ -1667,38 +1667,37 @@ class LayoutEngineImpl(
             val (extractedParagraphs, paragraphsForUpdatedPermanent, splitInfo) =
                 extractCharRangeWithParagraphSplit(parentPermanent.flow.paragraphs, ephemeralPage.flowRange)
 
-            // Step 2: 자식 EphemeralPage 식별 + flowRange 평행 이동 (char offset 보존)
-            // parentPermanent.ephemeralPageIds 안 ephemeralPageId 직후의 자식들이 promotedPermanent
-            // 로 이동. flowRange 의 startParaIndex / endParaIndex 는 parentPermanent.flow.paragraphs
-            // 인덱스 기준 → promotedPermanent.flow.paragraphs (= extractedParagraphs) 인덱스 기준으로
-            // 평행 이동 (deltaParaIndex = ephemeralPage.flowRange.startParaIndex 만큼 좌측 이동).
+            // Step 2: 자식 EphemeralPage 식별 + followingChildren 분리 (parent vs promoted)
+            //
+            // DOCUNOTE-178 Iteration 5 Stage 16 — R-iter3-6 A-1 main code 정정 (D-Iter5-2=B,
+            //   UDQ-Iter5-1=α helper 신설):
+            //   parentPermanent.ephemeralPageIds 안 ephemeralPageId 직후의 자식들 (followingChildren)
+            //   은 cover 영역이 v2 도메인 invariant (I-PP3/I-PP4) 안 *parent 의 잔여 paragraphs* 영역.
+            //   따라서 promoted 로 이동하면 parent 의 잔여 paragraphs 가 cover 안 됨 (I-PP3 위반).
+            //   v2 정합 path = followingChildren 가 parent 안 잔존 + 새 parent.paragraphs 인덱스
+            //   기준으로 flowRange 재정렬 ([partitionFollowingChildrenForPromotion] helper 호출).
             val followingChildIds = parentPermanent.ephemeralPageIds
                 .subList(ephemeralIndexInParent + 1, parentPermanent.ephemeralPageIds.size)
                 .toList()
-            val deltaParaIndex = ephemeralPage.flowRange.startParaIndex
-            val translatedChildren: List<EphemeralPage> = followingChildIds.map { childId ->
+            val followingChildPages: List<EphemeralPage> = followingChildIds.map { childId ->
                 val childPage = document.pages.firstOrNull { it.id == childId }
                     ?: throw IllegalStateException(
                         "Internal: child EphemeralPage id=${childId.raw} listed in " +
                             "parent.ephemeralPageIds but not found in Document.pages"
                     )
-                val childEphemeral = childPage as? EphemeralPage
+                childPage as? EphemeralPage
                     ?: throw IllegalStateException(
                         "Internal: child Page id=${childId.raw} listed in parent.ephemeralPageIds " +
                             "but actual type=${childPage::class.simpleName} (expected EphemeralPage)"
                     )
-                EphemeralPage(
-                    id = childEphemeral.id,
-                    pageSettings = childEphemeral.pageSettings.copy(),       // D9 — deep copy
-                    overlays = childEphemeral.overlays,                       // I-EP1 자체 보존 (빈 list)
-                    flowRange = FlowRange(
-                        startParaIndex = childEphemeral.flowRange.startParaIndex - deltaParaIndex,
-                        startCharInPara = childEphemeral.flowRange.startCharInPara,
-                        endParaIndex = childEphemeral.flowRange.endParaIndex - deltaParaIndex,
-                        endCharInPara = childEphemeral.flowRange.endCharInPara
-                    )
-                )
             }
+            val (parentRetainedFollowingChildren, promotedChildren) =
+                partitionFollowingChildrenForPromotion(
+                    followingChildren = followingChildPages,
+                    ephemeralFlowRange = ephemeralPage.flowRange,
+                    updatedParentParagraphs = paragraphsForUpdatedPermanent,
+                    splitInfo = splitInfo
+                )
 
             // Step 3: 새 PermanentPage promotedPermanent 생성 (I-FP3 PageId 승계, D9 deep copy)
             val promotedPermanent = PermanentPage(
@@ -1706,7 +1705,7 @@ class LayoutEngineImpl(
                 pageSettings = ephemeralPage.pageSettings.copy(),             // D9 — deep copy
                 overlays = ephemeralPage.overlays + newOverlay,               // I-EP1 정합 (빈 list + new)
                 flow = TextFlow(extractedParagraphs),
-                ephemeralPageIds = followingChildIds                          // 자식들 이동
+                ephemeralPageIds = promotedChildren.map { it.id }             // 자식들 이동 (Iter 5 v2 — 일반적으로 empty)
             )
 
             // Step 4: 부모 PermanentPage 갱신 (paragraphs 잔여 + 자식 chain 절단)
@@ -1745,36 +1744,54 @@ class LayoutEngineImpl(
                     flowRange = recalibratedFlowRange
                 )
             }
+            // DOCUNOTE-178 Iteration 5 Stage 16 — updatedParentPermanent.ephemeralPageIds 안
+            //   precedingChild (recalibrated) + parentRetainedFollowingChild (recalibrated) 결합:
+            //   v2 도메인 I-PP3/I-PP4 정합 — followingChildren 가 parent 잔여 paragraphs 의 cover 자식.
             val updatedParentPermanent = PermanentPage(
                 id = parentPermanent.id,
                 pageSettings = parentPermanent.pageSettings,                  // 변경 없음 — 인스턴스 보존
                 overlays = parentPermanent.overlays,                          // 변경 없음 — 인스턴스 보존
                 flow = TextFlow(paragraphsForUpdatedPermanent),
-                ephemeralPageIds = precedingChildIdsList
+                ephemeralPageIds = precedingChildIdsList +
+                    parentRetainedFollowingChildren.map { it.id }
             )
 
-            // Step 5: staged Document 빌드 — Document.pages 갱신
-            //   - parentPermanent 위치를 updatedParentPermanent 로 교체
-            //   - ephemeralPage 위치를 promotedPermanent 로 교체 + 그 직후에 translatedChildren 삽입
-            //   - 원래 followingChildIds 위치는 skip (이미 promotedPermanent 직후에 삽입됨)
-            //   - precedingChildIds 위치는 recalibratedPrecedingChildren 의 동일 PageId 인스턴스로 교체
-            //     (DOCUNOTE-178 Iteration 3 Stage 11 — Step 4 안 재정렬 결과 반영)
-            val followingChildIdSet: Set<PageId> = followingChildIds.toSet()
-            val recalibratedPrecedingChildrenById: Map<PageId, EphemeralPage> =
-                recalibratedPrecedingChildren.associateBy { it.id }
+            // Step 5: staged Document 빌드 — Document.pages 갱신 (I-D4 정합 — 부모 직후 자식들이
+            // ephemeralPageIds 순서로 연속 배치).
+            //
+            // DOCUNOTE-178 Iteration 5 Stage 16 — staged 구조 변경:
+            //   기존 (Iter 3): parent + [preceding..., promoted(at ephemeral 자리), followingChildren_translated...]
+            //   v2 (Iter 5):  parent + [preceding..., followingChildren_retained...] + promoted + promotedChildren
+            //
+            //   이 구조는 부모 PermanentPage 의 ephemeralPageIds = [preceding..., followingChildren...]
+            //   가 부모 직후 연속 배치되어야 한다는 I-D4 정합 보장. promotedPermanent 는 그 다음에
+            //   배치 (자체 자식 promotedChildren 이 있다면 그 직후 연속 배치).
+            //
+            //   원래 ephemeralPage / 원래 followingChild / 원래 precedingChild 위치는 모두 skip 하고
+            //   updatedParent 위치 직후에 재구성된 순서로 일괄 삽입.
+            val promotedChildIdSet: Set<PageId> = promotedChildren.map { it.id }.toSet()
+            val parentRetainedFollowingChildIdSet: Set<PageId> =
+                parentRetainedFollowingChildren.map { it.id }.toSet()
+            val precedingChildIdSet: Set<PageId> = precedingChildIdsList.toSet()
             val stagedPages: List<Page> = buildList(document.pages.size + 1) {
                 for (page in document.pages) {
                     when {
-                        page.id == parentPermanent.id -> add(updatedParentPermanent)
+                        page.id == parentPermanent.id -> {
+                            // updatedParent + 자식 sequence (precedingChildren_recalibrated +
+                            // parentRetainedFollowingChildren) 연속 배치 (I-D4 정합)
+                            add(updatedParentPermanent)
+                            addAll(recalibratedPrecedingChildren)
+                            addAll(parentRetainedFollowingChildren)
+                        }
                         page.id == ephemeralPage.id -> {
+                            // promotedPermanent + 자체 자식 (promotedChildren — v2 일반적으로 empty)
+                            // 연속 배치 (I-D4 정합)
                             add(promotedPermanent)
-                            addAll(translatedChildren)
+                            addAll(promotedChildren)
                         }
-                        page.id in followingChildIdSet -> Unit       // 이미 promotedPermanent 직후 삽입됨
-                        recalibratedPrecedingChildrenById.containsKey(page.id) -> {
-                            // precedingChild 위치는 recalibrated 인스턴스로 교체 (Step 4 정합)
-                            add(recalibratedPrecedingChildrenById.getValue(page.id))
-                        }
+                        page.id in precedingChildIdSet -> Unit  // 이미 updatedParent 직후 일괄 삽입
+                        page.id in parentRetainedFollowingChildIdSet -> Unit  // 동일
+                        page.id in promotedChildIdSet -> Unit  // 이미 promotedPermanent 직후 삽입
                         else -> add(page)
                     }
                 }
@@ -1922,6 +1939,181 @@ class LayoutEngineImpl(
             endCharInPara < newParagraphLength -> originalFlowRange
             // endCharInPara 가 새 paragraph 길이를 초과 → staged validation 에 위임 (보존)
             else -> originalFlowRange
+        }
+    }
+
+    /**
+     * DOCUNOTE-178 Iteration 5 Stage 16 (Planning §3.3.2 / D-Iter5-2=B / UDQ-Iter5-1=α) —
+     * promote Step 2 안 followingChildren 의 cover 영역을 *parent 안 잔존* vs *promoted 로 이동*
+     * 분리한다.
+     *
+     * # 책임 (R-iter3-6 A-1 정정 path)
+     *
+     * Iter 3 의 algorithm 은 `parentPermanent.ephemeralPageIds` 안 ephemeralPageId 직후의 자식들
+     * (followingChildren) 을 전체 promotedPermanent 로 이동 + 단순 좌측 평행 이동 (delta =
+     * ephemeralFlowRange.startParaIndex) 했다. 그러나 v2 도메인 invariant (I-PP3/I-PP4 strict) 안
+     * followingChildren 의 flowRange 는 **parent 의 잔여 paragraphs 영역** (= [endParaIndex, end)
+     * + Case B endSideRightSplit) 을 cover 한다 — 즉, 격상 후에도 cover 대상이 parent 안에 잔존.
+     *
+     * 따라서 v2 정합 path = followingChildren 가 parent 안 잔존 + 새 `updatedParent.paragraphs`
+     * 인덱스 기준으로 flowRange 재정렬 (= 본 helper 반환의 first 영역).
+     *
+     * # algorithm (v2)
+     *
+     * 1. 각 followingChild 의 (oldStartParaIndex, oldStartCharInPara) + (oldEndParaIndex,
+     *    oldEndCharInPara) 를 new updatedParent 안 (newStart, newEnd) 로 매핑
+     *    ([mapFollowingPositionToNewParent]).
+     * 2. 새 [EphemeralPage] 인스턴스 생성 (D9 deep copy 정합) + new flowRange 적용.
+     * 3. 본 helper 안 일반적인 v2 logic 안 모든 followingChildren 가 parent 안 잔존 → second 영역
+     *    (promotedChildren) 은 항상 empty list.
+     *
+     * # 의도된 동작 (Stage 16 환원 6 testcase 정합)
+     *
+     * - **Case A boundary-aligned** (ephemeralFlowRange = (startPara, 0, endPara, 0)):
+     *   followingChild 의 start = (endPara, 0) → 새 updatedParent 안 (startPara, 0) (좌측 평행 이동
+     *   `endPara - startPara` 만큼). parent 안 잔존.
+     * - **Case B end-side split** (ephemeralFlowRange.endCharInPara > 0):
+     *   followingChild 의 start = (endPara, endCharInPara) → 새 updatedParent 안
+     *   (startPara + numSplitsRetained_before_endSplit, 0) (endSideRightSplit 위치). parent 안 잔존.
+     * - **Case B both-side split**: 동일 — startSideLeftSplit + endSideRightSplit 가 parent 안 추가.
+     * - **multi-followingChild chain**: 모든 followingChildren 가 동일 logic 적용.
+     *
+     * # SSoT
+     *
+     * 본 helper 는 [LayoutEngineImpl.promote] Step 2 안 단 한 번 호출 (DRY 정합).
+     * [recalibrateChildFlowRange] 와 동일 패턴 — flowRange 재정렬 logic 의 단일 진실 공급원.
+     *
+     * # invariant 보장 (Iter 5 Stage 16 — Step 6 [validatePromotionInvariants] 통과)
+     *
+     * - **I-PP3 strict** (자식 union ⊆ parent.size cover): followingChildren 의 신규 flowRange 가
+     *   `updatedParent.paragraphs.size` 까지 정확히 cover 함을 보장 (precedingChild + ephemeral 이
+     *   추출되었으므로 followingChild 가 잔여 영역 cover).
+     * - **I-PP4 strict** (인접 결합): followingChildren 간 인접 결합 + precedingChild 와 의 인접
+     *   결합 보장 (좌측 평행 이동만 적용 — 인접 결합은 보존됨).
+     *
+     * @param followingChildren parent.ephemeralPageIds 안 ephemeralIndexInParent + 1 이후 자식들
+     * @param ephemeralFlowRange 격상 대상 EphemeralPage 의 flowRange (parent.paragraphs 인덱스 기준)
+     * @param updatedParentParagraphs 부모 갱신 후 paragraphs ([extractCharRangeWithParagraphSplit]
+     *                                결과의 paragraphsForUpdatedPermanent)
+     * @param splitInfo Step 1 의 [ParagraphSplitInfo] — Case A vs Case B 식별 + split 결과 메타정보
+     * @return Pair(parentRetainedChildren, promotedChildren) — parent 안 잔존 (recalibrated) +
+     *         promoted 안 이동 (v2 일반적으로 empty)
+     */
+    private fun partitionFollowingChildrenForPromotion(
+        followingChildren: List<EphemeralPage>,
+        ephemeralFlowRange: FlowRange,
+        updatedParentParagraphs: List<Paragraph>,
+        splitInfo: ParagraphSplitInfo
+    ): Pair<List<EphemeralPage>, List<EphemeralPage>> {
+        // v2 logic — 모든 followingChildren 가 parent 안 잔존, promoted 로 이동 0
+        val parentRetained: List<EphemeralPage> = followingChildren.map { child ->
+            val (newStartParaIndex, newStartCharInPara) = mapFollowingPositionToNewParent(
+                oldParaIndex = child.flowRange.startParaIndex,
+                oldCharInPara = child.flowRange.startCharInPara,
+                ephemeralFlowRange = ephemeralFlowRange,
+                splitInfo = splitInfo
+            )
+            val (newEndParaIndex, newEndCharInPara) = mapFollowingPositionToNewParent(
+                oldParaIndex = child.flowRange.endParaIndex,
+                oldCharInPara = child.flowRange.endCharInPara,
+                ephemeralFlowRange = ephemeralFlowRange,
+                splitInfo = splitInfo
+            )
+            EphemeralPage(
+                id = child.id,
+                pageSettings = child.pageSettings.copy(),         // D9 — deep copy
+                overlays = child.overlays,                         // I-EP1 보존 (빈 list)
+                flowRange = FlowRange(
+                    startParaIndex = newStartParaIndex,
+                    startCharInPara = newStartCharInPara,
+                    endParaIndex = newEndParaIndex,
+                    endCharInPara = newEndCharInPara
+                )
+            )
+        }
+        return Pair(parentRetained, emptyList())
+    }
+
+    /**
+     * DOCUNOTE-178 Iteration 5 Stage 16 — followingChild 의 (oldParaIndex, oldCharInPara) 를
+     * 새 updatedParent.paragraphs 인덱스 기준의 (newParaIndex, newCharInPara) 로 매핑하는 helper.
+     *
+     * # 매핑 logic
+     *
+     * 새 updatedParent.paragraphs 의 구성 (extractCharRangeWithParagraphSplit 영역):
+     * - segment A: paragraphs[0..startParaIndex)                      (변경 없음)
+     * - segment B: startSideLeftSplit (Case B startCharInPara > 0 만)
+     * - segment C: endSideRightSplit  (Case B endCharInPara > 0 만, 또는 single-paragraph split)
+     * - segment D: paragraphs[tailStartIndex..end)                    (좌측 평행 이동)
+     *
+     * 여기서 `tailStartIndex = endParaIndex + 1` (endSplit 있음) OR `endParaIndex` (없음) OR
+     * `startParaIndex + 1` (single-paragraph split).
+     *
+     * # 매핑 케이스
+     *
+     * - oldParaIndex < startParaIndex → 변경 없음 (segment A)
+     * - oldParaIndex == endParaIndex AND oldCharInPara == endCharInPara > 0 → segment C 의
+     *   endSideRightSplit 위치, newCharInPara = 0 (rightSplit 의 시작)
+     * - oldParaIndex >= tailStartIndex → segment D (좌측 평행 이동)
+     *
+     * # I-PP4 invariant 가정
+     *
+     * followingChild 는 I-PP4 안 ephemeral 의 직후 자식 → start_position = ephemeral.end_position
+     * (= `(endParaIndex, endCharInPara)`). 따라서 oldParaIndex == endParaIndex AND oldCharInPara
+     * == endCharInPara 매핑 logic 이 첫 매핑 site 의 정확 적용 site.
+     *
+     * @return Pair(newParaIndex, newCharInPara)
+     */
+    private fun mapFollowingPositionToNewParent(
+        oldParaIndex: Int,
+        oldCharInPara: Int,
+        ephemeralFlowRange: FlowRange,
+        splitInfo: ParagraphSplitInfo
+    ): Pair<Int, Int> {
+        val startParaIndex = ephemeralFlowRange.startParaIndex
+        val endParaIndex = ephemeralFlowRange.endParaIndex
+        val startCharInPara = ephemeralFlowRange.startCharInPara
+        val endCharInPara = ephemeralFlowRange.endCharInPara
+
+        val hasStartSideSplit = startCharInPara > 0
+        val hasEndSideSplit = endCharInPara > 0
+        val singleParagraphSplit =
+            startParaIndex == endParaIndex && splitInfo.originalParagraphIds.isNotEmpty()
+
+        val numSplitsRetained: Int =
+            if (singleParagraphSplit) 2
+            else (if (hasStartSideSplit) 1 else 0) + (if (hasEndSideSplit) 1 else 0)
+
+        val tailStartIndex: Int =
+            if (singleParagraphSplit) startParaIndex + 1
+            else if (hasEndSideSplit) endParaIndex + 1
+            else endParaIndex
+
+        return when {
+            // Before extraction zone — unchanged (segment A)
+            oldParaIndex < startParaIndex -> Pair(oldParaIndex, oldCharInPara)
+
+            // At endParaIndex with endCharInPara > 0 → maps to endSideRightSplit position
+            // (segment C). In single-paragraph split, this is the rightSplit at startParaIndex + 1.
+            // In multi-paragraph case, endSideRightSplit at startParaIndex + (1 if startSplit) + 0.
+            hasEndSideSplit && oldParaIndex == endParaIndex && oldCharInPara == endCharInPara -> {
+                val rightSplitPos =
+                    if (singleParagraphSplit) startParaIndex + 1
+                    else startParaIndex + (if (hasStartSideSplit) 1 else 0)
+                Pair(rightSplitPos, 0)
+            }
+
+            // After extraction zone (tailStartIndex onwards) — shifted left by extracted count
+            // (segment D)
+            oldParaIndex >= tailStartIndex -> {
+                val newIdx = oldParaIndex - tailStartIndex + startParaIndex + numSplitsRetained
+                Pair(newIdx, oldCharInPara)
+            }
+
+            // Defensive: oldParaIndex in extraction zone but not at endSideRightSplit boundary —
+            // followingChild shouldn't reference extracted paragraphs under I-PP4 strict.
+            // staged validation 에 위임 (보존).
+            else -> Pair(oldParaIndex, oldCharInPara)
         }
     }
 
