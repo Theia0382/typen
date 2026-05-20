@@ -298,22 +298,42 @@ class ShapeViewModel(
     }
 
     /**
-     * 선택된 도형 삭제 — Document immutable copy-on-write (HandwritingViewModel.eraseStrokeElementsAt
-     * 패턴).
+     * 선택된 도형 삭제 — [EditorCommand.RemoveOverlay] dispatch (DOCUNOTE-179 Stage 4).
+     *
+     * # DOCUNOTE-179 Stage 4 — RemoveOverlay dispatch 정합
+     *
+     * 본 메서드는 [EditorViewModel.setDocument] 직접 우회 path 를 폐기하고
+     * [EditorCommand.RemoveOverlay] dispatch 로 통합 (Editor spec v0.6 §5.4 dispatch 정책).
+     * EditorEngine 의 4-step atomic transaction 을 거치며 Undo / Redo / autoSave / version
+     * 통합이 자동 보장됩니다.
+     *
+     * owner pageId 식별 path — selected shape 가 어떤 [PermanentPage] 의 [Page.overlays]
+     * 에 속하는지 [Document.pages] traversal 로 식별. EphemeralPage 는 invariant I-EP1
+     * (overlays 항상 empty) 로 매칭 불가하므로 자연 PermanentPage 만 hit.
      */
     fun deleteSelectedShape() {
         val shapeId = _selectedShapeId.value ?: return
-        val document = editorViewModel.document.value
-        val newDocument = removeOverlay(document, shapeId) ?: return
-        editorViewModel.setDocument(
-            document = newDocument,
-            cursor = editorViewModel.cursor.value,
-            selection = editorViewModel.selection.value
-        )
+        val ownerPageId = findOwnerPageId(editorViewModel.document.value, shapeId) ?: return
+        editorViewModel.dispatch(EditorCommand.RemoveOverlay(ownerPageId, shapeId))
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "deleteSelectedShape: ${shapeId.raw}")
+            Log.d(TAG, "deleteSelectedShape: dispatched RemoveOverlay(pageId=${ownerPageId.raw}, elementId=${shapeId.raw})")
         }
         deselectShape()
+    }
+
+    /**
+     * [elementId] 가 속한 [PermanentPage] 의 [PageId] 를 식별합니다 — RemoveOverlay dispatch
+     * 의 owner pageId 인자 산출용.
+     *
+     * @return 매칭 [Page.id], 없으면 null (overlay 가 더 이상 존재하지 않음).
+     */
+    private fun findOwnerPageId(document: Document, elementId: ElementId): PageId? {
+        for (page in document.pages) {
+            if (page.overlays.any { it.id == elementId }) {
+                return page.id
+            }
+        }
+        return null
     }
 
     // ==================== 도형 편집 ====================
@@ -546,24 +566,6 @@ class ShapeViewModel(
                     }
                 }
                 buildPageWithOverlays(page, newOverlays)
-            }
-        }
-        if (!changed) return null
-        return Document(id = document.id, pages = newPages, metadata = document.metadata)
-    }
-
-    /**
-     * Page.overlays 안 [ElementId] 매칭 element 제거 — immutable copy-on-write.
-     */
-    private fun removeOverlay(document: Document, elementId: ElementId): Document? {
-        var changed = false
-        val newPages = document.pages.map { page ->
-            if (page.overlays.any { it.id == elementId }) {
-                changed = true
-                val newOverlays = page.overlays.filter { it.id != elementId }
-                buildPageWithOverlays(page, newOverlays)
-            } else {
-                page
             }
         }
         if (!changed) return null
