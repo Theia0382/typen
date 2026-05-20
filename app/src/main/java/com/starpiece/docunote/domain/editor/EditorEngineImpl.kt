@@ -252,7 +252,14 @@ class EditorEngineImpl(
         currentCursor: Cursor,
         currentSelection: Selection
     ): EditorResult {
-        val snapshot = undoStack.undo() ?: return EditorResult(
+        // ESC-1 옵션 B (Editor spec v0.6 §10) — 호출자가 mutation 직후 state 를 capture 하여 UndoStack 에 주입.
+        // 종전 구현 (인자 0) 은 backward target 자체를 RedoStack 에 push 하여 Undo↔Redo round-trip 결함.
+        val currentSnapshot = DocumentSnapshot(
+            document = currentDocument,
+            cursor = currentCursor,
+            selection = currentSelection
+        )
+        val snapshot = undoStack.undo(currentSnapshot) ?: return EditorResult(
             document = currentDocument,
             cursor = currentCursor,
             selection = currentSelection,
@@ -288,7 +295,14 @@ class EditorEngineImpl(
         currentCursor: Cursor,
         currentSelection: Selection
     ): EditorResult {
-        val snapshot = undoStack.redo() ?: return EditorResult(
+        // ESC-1 옵션 B (Editor spec v0.6 §10) — 호출자가 mutation 직전 state 를 capture 하여 RedoStack 에 주입.
+        // 종전 구현 (인자 0) 은 forward target 자체를 UndoStack 에 push 하여 Undo↔Redo round-trip 결함.
+        val currentSnapshot = DocumentSnapshot(
+            document = currentDocument,
+            cursor = currentCursor,
+            selection = currentSelection
+        )
+        val snapshot = undoStack.redo(currentSnapshot) ?: return EditorResult(
             document = currentDocument,
             cursor = currentCursor,
             selection = currentSelection,
