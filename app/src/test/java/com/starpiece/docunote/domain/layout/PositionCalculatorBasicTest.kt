@@ -66,24 +66,46 @@ class PositionCalculatorBasicTest : BaseTest() {
         assertThat(coord.emuY).isEqualTo(expectedEmuY)
     }
 
-    @org.junit.Ignore("DOCUNOTE-178 Stage 5 — screenToDocumentEMU 의 clamp 동작 명세가 main code 와 정합 안 됨 (expected 2560px clamp, actual 3000px pass-through). main code 동작 변경 의도 확인 + test 측 명세 정정은 별도 sub-issue 영역")
+    /**
+     * screenToDocumentEMU 의 clamp 명세 (DOCUNOTE-178 Iter 4 Stage 13 — G-1 정정).
+     *
+     * # 정정 배경 (DOCUNOTE-115 commit `85cd690` 의도 정합)
+     *
+     * DOCUNOTE-115 (스크롤 후 viewport 하단 hit test 회복) 에서 [PositionCalculatorImpl.screenToDocumentEMU]
+     * 의 "상한 clamp" 가 의도적으로 폐기되었다. 사유:
+     *   - Content 좌표계 = **Document 전체 좌표계** (스크롤 후 화면 좌표 = content offset Y 누적 영역)
+     *   - 상한 clamp (`coerceAtMost(screenHeight)`) 가 적용되면 스크롤 후 viewport 하단 hit test 가 화면
+     *     상한 좌표로 clamp 되어 의도된 Document 위치 매핑 실패
+     *
+     * # 현 main code 동작 (PositionCalculatorImpl:180~207)
+     *
+     * - 음수 좌표 → `coerceAtLeast(0f)` 만 적용 (음수 영역 0 clamp 보존)
+     * - 양수 화면 영역 밖 좌표 → **pass-through** (Document 전체 좌표계 내 임의 위치 매핑 허용)
+     *
+     * # 검증 영역
+     *
+     * 1. 음수 X / Y → emuX / emuY = 0 (clamp 영역 보존)
+     * 2. 화면 영역 밖 양수 X / Y → emuX / emuY = pixelToEMU(원본 좌표) (pass-through)
+     */
     @Test
-    fun `screenToDocumentEMU should clamp out-of-bounds coordinates`() {
-        // Given: 화면 범위를 벗어난 좌표
-        val outOfBoundsX1 = -100f
-        val outOfBoundsY1 = -100f
-        val outOfBoundsX2 = 3000f
-        val outOfBoundsY2 = 2000f
+    fun `screenToDocumentEMU should clamp negative coordinates and pass through over-screen coordinates`() {
+        // Given: 음수 좌표 + 화면 범위를 벗어난 양수 좌표
+        val negativeX = -100f
+        val negativeY = -100f
+        val overScreenX = 3000f
+        val overScreenY = 2000f
 
         // When: 화면 → 문서 변환
-        val coord1 = calculator.screenToDocumentEMU(outOfBoundsX1, outOfBoundsY1)
-        val coord2 = calculator.screenToDocumentEMU(outOfBoundsX2, outOfBoundsY2)
+        val coord1 = calculator.screenToDocumentEMU(negativeX, negativeY)
+        val coord2 = calculator.screenToDocumentEMU(overScreenX, overScreenY)
 
-        // Then: 화면 경계로 클램핑
+        // Then: 음수 영역만 0 으로 clamp (coerceAtLeast(0f))
         assertThat(coord1.emuX).isEqualTo(CoordinateSystem.pixelToEMU(0f, dpi))
         assertThat(coord1.emuY).isEqualTo(CoordinateSystem.pixelToEMU(0f, dpi))
-        assertThat(coord2.emuX).isEqualTo(CoordinateSystem.pixelToEMU(2560f, dpi))
-        assertThat(coord2.emuY).isEqualTo(CoordinateSystem.pixelToEMU(1600f, dpi))
+
+        // Then: 양수 화면 영역 밖 좌표는 pass-through (DOCUNOTE-115 의도 — 스크롤 후 viewport 하단 hit test 회복)
+        assertThat(coord2.emuX).isEqualTo(CoordinateSystem.pixelToEMU(3000f, dpi))
+        assertThat(coord2.emuY).isEqualTo(CoordinateSystem.pixelToEMU(2000f, dpi))
     }
 
     // ========================================================================
