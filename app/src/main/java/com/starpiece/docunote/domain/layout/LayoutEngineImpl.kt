@@ -11,6 +11,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.textLength
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
@@ -1660,7 +1661,10 @@ class LayoutEngineImpl(
         // === Step 1 ~ 5: staged Document 빌드 (D1 — try-catch 자동 폐기) ===
         val stagedDocument: Document = try {
             // Step 1: char range 추출 + paragraph split (Stage 1 산출 helper 호출)
-            val (extractedParagraphs, paragraphsForUpdatedPermanent, _splitInfo) =
+            // DOCUNOTE-178 Iteration 3 Stage 11 — splitInfo 활용:
+            //   Step 4 안 precedingChildren 의 flowRange 자동 재정렬 input 으로 활용
+            //   (UDQ-Iter3-2 = Step 4 / UDQ-Iter3-3 = (b) endParaIndex + endCharInPara 모두 재계산).
+            val (extractedParagraphs, paragraphsForUpdatedPermanent, splitInfo) =
                 extractCharRangeWithParagraphSplit(parentPermanent.flow.paragraphs, ephemeralPage.flowRange)
 
             // Step 2: 자식 EphemeralPage 식별 + flowRange 평행 이동 (char offset 보존)
@@ -1706,21 +1710,58 @@ class LayoutEngineImpl(
             )
 
             // Step 4: 부모 PermanentPage 갱신 (paragraphs 잔여 + 자식 chain 절단)
+            //
+            // DOCUNOTE-178 Iteration 3 Stage 11 — Step 4 안 precedingChildren flowRange 자동 재정렬
+            // (UDQ-Iter3-2 정합 — K-Iter3-2):
+            //   Step 1 의 `extractCharRangeWithParagraphSplit` 결과로 paragraph 인스턴스가 변경된
+            //   경우 (Case B start side / both side split), 격상 대상 직전 자식들 (precedingChildren)
+            //   의 flowRange 가 새 parent.paragraphs 인덱스 / 길이 기준으로 정합 안 되는 영역 발생.
+            //   `recalibrateChildFlowRange` helper 가 splitInfo 기반으로 endParaIndex + endCharInPara
+            //   를 자동 재계산하여 새 parent 의 I-PP3 strict (lastEnd 정합) 보장 (UDQ-Iter3-3 = (b)).
+            val precedingChildIdsList = parentPermanent.ephemeralPageIds
+                .subList(0, ephemeralIndexInParent)
+                .toList()
+            val recalibratedPrecedingChildren: List<EphemeralPage> = precedingChildIdsList.map { childId ->
+                val childPage = document.pages.firstOrNull { it.id == childId }
+                    ?: throw IllegalStateException(
+                        "Internal: precedingChild EphemeralPage id=${childId.raw} listed in " +
+                            "parent.ephemeralPageIds but not found in Document.pages"
+                    )
+                val childEphemeral = childPage as? EphemeralPage
+                    ?: throw IllegalStateException(
+                        "Internal: precedingChild Page id=${childId.raw} listed in " +
+                            "parent.ephemeralPageIds but actual type=${childPage::class.simpleName} " +
+                            "(expected EphemeralPage)"
+                    )
+                val recalibratedFlowRange = recalibrateChildFlowRange(
+                    originalFlowRange = childEphemeral.flowRange,
+                    updatedParagraphs = paragraphsForUpdatedPermanent,
+                    splitInfo = splitInfo
+                )
+                EphemeralPage(
+                    id = childEphemeral.id,
+                    pageSettings = childEphemeral.pageSettings.copy(),       // D9 — deep copy
+                    overlays = childEphemeral.overlays,                       // I-EP1 자체 보존 (빈 list)
+                    flowRange = recalibratedFlowRange
+                )
+            }
             val updatedParentPermanent = PermanentPage(
                 id = parentPermanent.id,
                 pageSettings = parentPermanent.pageSettings,                  // 변경 없음 — 인스턴스 보존
                 overlays = parentPermanent.overlays,                          // 변경 없음 — 인스턴스 보존
                 flow = TextFlow(paragraphsForUpdatedPermanent),
-                ephemeralPageIds = parentPermanent.ephemeralPageIds
-                    .subList(0, ephemeralIndexInParent)
-                    .toList()
+                ephemeralPageIds = precedingChildIdsList
             )
 
             // Step 5: staged Document 빌드 — Document.pages 갱신
             //   - parentPermanent 위치를 updatedParentPermanent 로 교체
             //   - ephemeralPage 위치를 promotedPermanent 로 교체 + 그 직후에 translatedChildren 삽입
             //   - 원래 followingChildIds 위치는 skip (이미 promotedPermanent 직후에 삽입됨)
+            //   - precedingChildIds 위치는 recalibratedPrecedingChildren 의 동일 PageId 인스턴스로 교체
+            //     (DOCUNOTE-178 Iteration 3 Stage 11 — Step 4 안 재정렬 결과 반영)
             val followingChildIdSet: Set<PageId> = followingChildIds.toSet()
+            val recalibratedPrecedingChildrenById: Map<PageId, EphemeralPage> =
+                recalibratedPrecedingChildren.associateBy { it.id }
             val stagedPages: List<Page> = buildList(document.pages.size + 1) {
                 for (page in document.pages) {
                     when {
@@ -1730,6 +1771,10 @@ class LayoutEngineImpl(
                             addAll(translatedChildren)
                         }
                         page.id in followingChildIdSet -> Unit       // 이미 promotedPermanent 직후 삽입됨
+                        recalibratedPrecedingChildrenById.containsKey(page.id) -> {
+                            // precedingChild 위치는 recalibrated 인스턴스로 교체 (Step 4 정합)
+                            add(recalibratedPrecedingChildrenById.getValue(page.id))
+                        }
                         else -> add(page)
                     }
                 }
@@ -1787,6 +1832,98 @@ class LayoutEngineImpl(
     // findParentPermanentPage : DOCUNOTE-155 Stage 0 cosmetic — top-level extension
     // [com.starpiece.docunote.domain.document.findParentPermanentPage] 로 SSoT 흡수.
     // private helper 제거 + 호출 site (promote / hitTestText) 는 extension 호출로 위임.
+
+    /**
+     * DOCUNOTE-178 Iteration 3 Stage 11 (Planning §3.1.2 / D-Iter3-4 재검증 §4.2.2 / UDQ-Iter3-3 = (b)) —
+     * promote Step 4 안 precedingChild 의 flowRange 를 split 결과 paragraph 인스턴스 변경에 맞춰
+     * 자동 재정렬한다.
+     *
+     * # 책임
+     *
+     * [extractCharRangeWithParagraphSplit] (Step 1) 의 결과로 paragraph 인스턴스가 변경된 영역
+     * (Case B start side / both side split) 에서, 격상 대상 직전 자식들 (precedingChildren) 의
+     * `flowRange.endParaIndex` / `endCharInPara` 가 새 `parent.paragraphs` 의 길이 / 인덱스 기준
+     * 으로 정합되도록 재계산한다.
+     *
+     * # 알고리즘 (UDQ-Iter3-3 = (b) 정합)
+     *
+     * precedingChild 는 격상 대상 직전 자식 — 즉, 자식의 flowRange 는 항상
+     * `parent.paragraphs[0..splitParaIndex]` 영역 안에 위치하며, end 측이 split 대상 paragraph
+     * 인덱스보다 작거나 같다 (이 invariant 는 promote 호출 시점의 v2 도메인 I-PP3 가 보장).
+     *
+     * 재계산 logic:
+     *
+     * 1. **`endCharInPara == 0` 인 경우**:
+     *    - paragraph 경계 정렬 — `endParaIndex` 가 새 `updatedParagraphs` 의 인덱스 한계
+     *      (`updatedParagraphs.size`) 를 초과하지 않는지 검증만 수행하고 그대로 반환.
+     * 2. **`endCharInPara > 0` 인 경우** — split 대상 paragraph 안에 endpoint 가 위치:
+     *    - 새 `updatedParagraphs[endParaIndex]` 의 textLength 와 `endCharInPara` 를 비교.
+     *    - `endCharInPara == updatedParagraphs[endParaIndex].textLength` →
+     *      paragraph 경계 정렬로 정규화 (lastEnd → `(endParaIndex + 1, 0)`).
+     *    - `endCharInPara < updatedParagraphs[endParaIndex].textLength` →
+     *      새 paragraph 안 유효 endpoint — 보존.
+     *    - `endCharInPara > updatedParagraphs[endParaIndex].textLength` →
+     *      v2 도메인 I-EP4 위반 (precedingChild 가 split 대상 paragraph 의 길이를 초과).
+     *      이 영역은 호출 시점 fixture 가 invariant 위반 — staged validation 단계에서 catch 됨.
+     *      본 helper 는 endpoint 정규화 시도만 — endCharInPara 를 새 paragraph 의 textLength 로
+     *      clamp 하면 정보 손실 위험. 보존하여 staged validation 에 위임.
+     *
+     * start 측 (`startParaIndex` / `startCharInPara`) 은 precedingChild 의 start 가 일반적으로
+     * `(0, 0)` 또는 다른 precedingChild 의 endpoint 와 일치하며, split 대상 paragraph 영역과는
+     * 분리되어 있으므로 본 helper 안 재계산 영역 외 (즉, start 는 보존).
+     *
+     * # SSoT
+     *
+     * 본 helper 는 `LayoutEngineImpl.promote` Step 4 안 단 한 번 호출 (DRY 정합).
+     *
+     * @param originalFlowRange precedingChild 의 원본 flowRange (parent.paragraphs 인덱스 기준)
+     * @param updatedParagraphs Step 1 의 `paragraphsForUpdatedPermanent` — 새 parent.paragraphs
+     * @param splitInfo Step 1 의 [ParagraphSplitInfo] — 본 helper 는 split 발생 여부 판단의
+     *                  보조 정보로 활용 (`originalParagraphIds.isEmpty()` == Case A → 재계산 0).
+     * @return 재정렬된 flowRange — start 보존, end 만 정규화 (UDQ-Iter3-3 = (b))
+     */
+    private fun recalibrateChildFlowRange(
+        originalFlowRange: FlowRange,
+        updatedParagraphs: List<Paragraph>,
+        splitInfo: ParagraphSplitInfo
+    ): FlowRange {
+        // Case A (split 0) — paragraph 인스턴스 변경 없음 → 재계산 불필요, 원본 그대로 반환
+        if (splitInfo.originalParagraphIds.isEmpty()) {
+            return originalFlowRange
+        }
+
+        val endParaIndex = originalFlowRange.endParaIndex
+        val endCharInPara = originalFlowRange.endCharInPara
+
+        // endCharInPara == 0 → 경계 정렬 (paragraph 인스턴스 변경 영향 없음)
+        if (endCharInPara == 0) {
+            return originalFlowRange
+        }
+
+        // endCharInPara > 0 → split 대상 paragraph 안 endpoint
+        // 방어적 검증: endParaIndex 가 updatedParagraphs 의 유효 인덱스 범위 안인지 확인.
+        if (endParaIndex < 0 || endParaIndex >= updatedParagraphs.size) {
+            // 인덱스 범위 외 — staged validation 에서 catch (본 helper 는 보존하여 위임)
+            return originalFlowRange
+        }
+
+        val newParagraphLength = updatedParagraphs[endParaIndex].textLength()
+
+        return when {
+            // endCharInPara 가 새 paragraph 끝과 일치 → paragraph 경계 정렬로 정규화
+            // (lastEnd = (endParaIndex + 1, 0) — I-PP3 strict 정합)
+            endCharInPara == newParagraphLength -> FlowRange(
+                startParaIndex = originalFlowRange.startParaIndex,
+                startCharInPara = originalFlowRange.startCharInPara,
+                endParaIndex = endParaIndex + 1,
+                endCharInPara = 0
+            )
+            // endCharInPara 가 새 paragraph 안 유효 — 보존
+            endCharInPara < newParagraphLength -> originalFlowRange
+            // endCharInPara 가 새 paragraph 길이를 초과 → staged validation 에 위임 (보존)
+            else -> originalFlowRange
+        }
+    }
 
     /**
      * spec v0.3 §7.4 + Planning §3.2.2 — 격상 atomic transaction 의 staged Document 검증.

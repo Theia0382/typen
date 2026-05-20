@@ -202,7 +202,6 @@ class LayoutEngineImplPromoteTest {
     // Test 2 — Case B start side split
     // =============================================================
 
-    @org.junit.Ignore("DOCUNOTE-178 Stage 10 — Case B start side split: 격상 후 parent.paragraphs 가 char split 으로 새 instance 생성 (parent.size 보존되나 paragraph instance 변경) → precedingChild flowRange 가 새 parent 의 I-PP3 strict (lastEnd == (parent.size, 0)) 와 정합 안 됨 (lastEnd == (1, 2) 보존). 본 시나리오는 LayoutEngine.promote 가 char split 후 자식 flowRange 자동 재정렬을 수행해야 충족 가능 — main code 변경 영역 (DOCUNOTE-179 escalation)")
     @Test
     fun `Case B start side split promotion issues new ParagraphId and preserves parent paragraph instances`() {
         val engine = newEngine()
@@ -268,7 +267,7 @@ class LayoutEngineImplPromoteTest {
     // Test 3 — Case B end side split
     // =============================================================
 
-    @org.junit.Ignore("DOCUNOTE-178 Stage 10 — Case B end side split: 격상 후 parent 의 새 paragraph instance ('lo') + precedingChild flowRange 정합 안 됨 (lastEnd != (parent.size, 0)). char split 후 자식 flowRange 자동 재정렬 main code 영역 — DOCUNOTE-179 escalation")
+    @org.junit.Ignore("DOCUNOTE-178 Iteration 3 Stage 11 R-iter3-6 — promote algorithm gap: Case B end side split 의 followingChild (parent 의 end-side residual 'lo' 를 cover) 가 Step 2 안 promoted 로 이동하면서 parent 의 새 'lo' paragraph 가 cover 안 됨. helper recalibrateChildFlowRange 만으로 정합 불가 — Step 2 의 end-side residual followingChild 잔존 path 또는 fixture redesign 영역 (별도 sub-issue)")
     @Test
     fun `Case B end side split promotion issues new ParagraphId for end paragraph only`() {
         val engine = newEngine()
@@ -341,7 +340,7 @@ class LayoutEngineImplPromoteTest {
     // Test 4 — Case B 양 side split (가운데 추출)
     // =============================================================
 
-    @org.junit.Ignore("DOCUNOTE-178 Stage 10 — Case B both side split: 격상 후 parent 의 새 paragraph instances ('He', 'ld') + precedingChild/followingChild flowRange 정합 안 됨 (lastEnd != (parent.size, 0)). char split 후 자식 flowRange 자동 재정렬 main code 영역 — DOCUNOTE-179 escalation")
+    @org.junit.Ignore("DOCUNOTE-178 Iteration 3 Stage 11 R-iter3-6 — promote algorithm gap: Case B both side split 의 followingChild (parent 의 end-side residual 'ld' cover) 가 Step 2 안 promoted 로 이동하면서 parent 의 새 'ld' paragraph 가 cover 안 됨. helper recalibrateChildFlowRange 의 precedingChild 'He' 정규화 후에도 parent 의 'ld' 영역이 잔존 — Step 2 / Step 3 path 확장 영역 (별도 sub-issue)")
     @Test
     fun `Case B both side split promotion issues new ParagraphIds for both ends`() {
         val engine = newEngine()
@@ -415,7 +414,7 @@ class LayoutEngineImplPromoteTest {
     // Test 5 — 자식 chain 평행 이동 (followingChildren flowRange 보정)
     // =============================================================
 
-    @org.junit.Ignore("DOCUNOTE-178 Stage 10 — followingChildren translation: 격상 후 parent.size=1 (P0 만 잔존), precedingChild flowRange (0,0,1,0) 가 새 parent end (1,0) 와 일치하나 I-PP3 strict 정합 도달 시 추가 검증 필요. char split 후 자식 flowRange 자동 재정렬 main code 영역 — DOCUNOTE-179 escalation")
+    @org.junit.Ignore("DOCUNOTE-178 Iteration 3 Stage 11 R-iter3-6 — promote algorithm gap: parent.size = 4 (P0+P3+P4+P5) 잔존 시 followingChildren 의 promoted 이동 후 parent 의 P3/P4/P5 영역이 precedingChild (0,0,1,0) cover 영역 외. helper recalibrateChildFlowRange 만으로 정합 불가 — Step 2 의 followingChild 이동 path 확장 또는 fixture redesign 영역 (별도 sub-issue)")
     @Test
     fun `Following EphemeralPages have flowRange translated by deltaParaIndex`() {
         val engine = newEngine()
@@ -516,7 +515,7 @@ class LayoutEngineImplPromoteTest {
     // Test 7 — 부모 PermanentPage ephemeralPageIds 절단
     // =============================================================
 
-    @org.junit.Ignore("DOCUNOTE-178 Stage 10 — Parent ephemeralPageIds 절단: 격상 후 parent.size=1, precedingChild flowRange (0,0,1,0) 가 새 parent 의 I-PP3 strict 와 정합 안 됨. char split 후 자식 flowRange 자동 재정렬 main code 영역 — DOCUNOTE-179 escalation")
+    @org.junit.Ignore("DOCUNOTE-178 Iteration 3 Stage 11 R-iter3-6 — promote algorithm gap: parent.size = 3 (P0+P3+...) 잔존 시 followingChild 의 promoted 이동 후 parent 의 P3 영역이 precedingChild (0,0,1,0) cover 영역 외. helper recalibrateChildFlowRange 만으로 정합 불가 — fixture 의 v1 잔재 assertion 'updatedParent.ephemeralPageIds.isEmpty()' 보강 영역 (별도 sub-issue)")
     @Test
     fun `Parent PermanentPage ephemeralPageIds drops promoted child and following children`() {
         val engine = newEngine()

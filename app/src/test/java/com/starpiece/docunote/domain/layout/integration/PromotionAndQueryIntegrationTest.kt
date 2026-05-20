@@ -180,7 +180,7 @@ class PromotionAndQueryIntegrationTest {
     // Case F4 — 격상 + paragraph split → cursor 위치 검증 (LayoutEngine 측 결과 한정)
     // =============================================================
 
-    @org.junit.Ignore("DOCUNOTE-178 Stage 10 — caseBBothSidesSplit: char split 후 자식 flowRange 자동 재정렬 main code 영역 필요 (lastEnd != (parent.size, 0)) — DOCUNOTE-179 escalation")
+    @org.junit.Ignore("DOCUNOTE-178 Iteration 3 Stage 11 R-iter3-6 — promote algorithm gap: parent.size 보존 시 followingChildren 의 end-side residual 영역이 parent 안 잔존 (예: 'lo', 'ld') 하나 followingChild 가 promoted 로 이동하여 parent 의 I-PP3 strict (자식 union ⊆ parent.size cover) 위반. 본 영역은 helper recalibrateChildFlowRange 만으로 정합 불가 — Step 2 / Step 3 의 followingChild 이동 path 확장 또는 fixture 자체 redesign 필요 (별도 sub-issue 영역)")
     @Test
     fun `Case F4 - promote with both side split then resolveCaretPosition for middle preserved paragraph`() {
         val engine = newEngine()
@@ -237,7 +237,7 @@ class PromotionAndQueryIntegrationTest {
     // 추가 통합 시나리오 — followingChildren chain 평행 이동 후 cursor query
     // =============================================================
 
-    @org.junit.Ignore("DOCUNOTE-178 Stage 10 — followingChildrenChain: precedingChild flowRange 가 격상 후 새 parent.size 의 I-PP3 strict 정합 안 됨 (parent.size 가 1 로 줄어든 뒤 precedingChild lastEnd != (1,0)). char split 후 자식 flowRange 자동 재정렬 main code 영역 — DOCUNOTE-179 escalation")
+    @org.junit.Ignore("DOCUNOTE-178 Iteration 3 Stage 11 R-iter3-6 — promote algorithm gap: parent.size > 1 잔존 시 followingChildren 의 promoted 이동 후 parent 의 잔여 paragraphs 영역이 precedingChild union 으로 cover 안 됨 (parent 안 P3/P4/P5 영역 cover X). helper recalibrateChildFlowRange 만으로 정합 불가 — Step 2 / Step 3 의 followingChild 이동 path 확장 영역 (별도 sub-issue)")
     @Test
     fun `Promotion preserves following EphemeralPage cursor query after parallel translation`() {
         val engine = newEngine()
@@ -272,7 +272,6 @@ class PromotionAndQueryIntegrationTest {
         }
     }
 
-    @org.junit.Ignore("DOCUNOTE-178 Stage 10 — caseBStartSideSplit: precedingChild flowRange (0,0,1,2) 가 격상 후 parent ('P0', 'He'(split)) 의 I-PP3 strict 정합 안 됨. char split 후 자식 flowRange 자동 재정렬 main code 영역 — DOCUNOTE-179 escalation")
     @Test
     fun `Promotion of caseBStartSideSplit allows hitTest on promoted page paragraph`() {
         val engine = newEngine()
