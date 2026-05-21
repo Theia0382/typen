@@ -30,9 +30,19 @@ class DefaultUndoStackTest {
 
     private lateinit var stack: DefaultUndoStack
 
+    /**
+     * ESC-1 옵션 B (Editor spec v0.6 §10.3) — `stack.undo(currentSnapshot)` /
+     * `stack.redo(currentSnapshot)` 의 currentSnapshot 인자에 전달할 dummy. 호출 결과
+     * (반환 snapshot / canUndo / canRedo) 가 currentSnapshot 의 내용과 무관한 testcase 영역
+     * 에서 사용 — currentSnapshot 의 영향 자체를 검증하는 testcase (예: redo-after-undo,
+     * LIFO mirror) 는 별도 의미 있는 snapshot 을 전달.
+     */
+    private lateinit var dummySnapshot: DocumentSnapshot
+
     @Before
     fun setUp() {
         stack = DefaultUndoStack()
+        dummySnapshot = makeSnapshot("dummy current state")
     }
 
     /**
@@ -84,7 +94,7 @@ class DefaultUndoStackTest {
         val snapshotB = makeSnapshot("B")
 
         stack.push(snapshotA)
-        stack.undo() // A 가 redoStack 으로 이동.
+        stack.undo(dummySnapshot) // A 가 redoStack 으로 이동.
         assertTrue("canRedo should be true after undo", stack.canRedo)
 
         stack.push(snapshotB) // 분기 stack 정책 — RedoStack 자동 비움.
@@ -102,7 +112,7 @@ class DefaultUndoStackTest {
         val snapshot = makeSnapshot("A")
         stack.push(snapshot)
 
-        val popped = stack.undo()
+        val popped = stack.undo(dummySnapshot)
 
         assertSame("undo should return pushed snapshot", snapshot, popped)
         assertFalse("canUndo should be false after popping single entry", stack.canUndo)
@@ -111,7 +121,7 @@ class DefaultUndoStackTest {
 
     @Test
     fun `undo on empty stack should return null`() {
-        val popped = stack.undo()
+        val popped = stack.undo(dummySnapshot)
 
         assertNull("undo on empty stack should return null", popped)
         assertFalse("canUndo should remain false", stack.canUndo)
@@ -123,14 +133,23 @@ class DefaultUndoStackTest {
     // =================================================================================
 
     @Test
-    fun `redo after undo should restore snapshot to undoStack`() {
+    fun `redo after undo should pop redoStack top (= currentSnapshot from undo)`() {
+        // ESC-1 옵션 B (Editor spec v0.6 §10.3) — undo(currentSnapshot) 는 currentSnapshot 을
+        // redoStack 으로 push (종전 path: backward target 자체를 push → Redo round-trip 결함).
+        // 따라서 redo() 의 반환값은 직전 undo() 에 주입된 currentSnapshot (= mutation 직후
+        // state) — 종전 test 의 "redo 는 undone snapshot 반환" 기대와 의미 변경.
         val snapshot = makeSnapshot("A")
+        val currentAtUndo = makeSnapshot("current-at-undo")
         stack.push(snapshot)
-        stack.undo()
+        stack.undo(currentAtUndo) // currentAtUndo 가 redoStack 으로 이동.
 
-        val redone = stack.redo()
+        val redone = stack.redo(dummySnapshot)
 
-        assertSame("redo should return undone snapshot", snapshot, redone)
+        assertSame(
+            "redo should return currentSnapshot injected at prior undo (v0.6 옵션 B)",
+            currentAtUndo,
+            redone
+        )
         assertTrue("canUndo should be true after redo", stack.canUndo)
         assertFalse("canRedo should be false after popping single entry", stack.canRedo)
     }
@@ -141,7 +160,7 @@ class DefaultUndoStackTest {
         stack.push(snapshot)
         // push 직후 — redoStack 은 비어 있음 (분기 stack 정책).
 
-        val redone = stack.redo()
+        val redone = stack.redo(dummySnapshot)
 
         assertNull("redo on empty redoStack should return null", redone)
         assertTrue("canUndo should remain true (push 1 회 + redo 0 회)", stack.canUndo)
@@ -158,7 +177,7 @@ class DefaultUndoStackTest {
         val snapshotB = makeSnapshot("B")
         stack.push(snapshotA)
         stack.push(snapshotB)
-        stack.undo() // B 가 redoStack 으로 이동.
+        stack.undo(dummySnapshot) // B 가 redoStack 으로 이동.
         assertTrue(stack.canUndo)
         assertTrue(stack.canRedo)
 
@@ -166,8 +185,8 @@ class DefaultUndoStackTest {
 
         assertFalse("canUndo should be false after clear", stack.canUndo)
         assertFalse("canRedo should be false after clear", stack.canRedo)
-        assertNull("undo on cleared stack should return null", stack.undo())
-        assertNull("redo on cleared stack should return null", stack.redo())
+        assertNull("undo on cleared stack should return null", stack.undo(dummySnapshot))
+        assertNull("redo on cleared stack should return null", stack.redo(dummySnapshot))
     }
 
     // =================================================================================
@@ -185,26 +204,44 @@ class DefaultUndoStackTest {
         stack.push(snapshotC)
 
         // LIFO order: C → B → A.
-        assertSame("First undo should return last pushed (C)", snapshotC, stack.undo())
-        assertSame("Second undo should return middle pushed (B)", snapshotB, stack.undo())
-        assertSame("Third undo should return first pushed (A)", snapshotA, stack.undo())
-        assertNull("Fourth undo on empty stack should return null", stack.undo())
+        assertSame("First undo should return last pushed (C)", snapshotC, stack.undo(dummySnapshot))
+        assertSame("Second undo should return middle pushed (B)", snapshotB, stack.undo(dummySnapshot))
+        assertSame("Third undo should return first pushed (A)", snapshotA, stack.undo(dummySnapshot))
+        assertNull("Fourth undo on empty stack should return null", stack.undo(dummySnapshot))
     }
 
     @Test
     fun `redo should also follow LIFO order (mirror of undo)`() {
-        // 시나리오: push A → push B → undo (B) → undo (A) → redo (A) → redo (B).
+        // ESC-1 옵션 B (Editor spec v0.6 §10.3) — undo(currentSnapshot) 는 currentSnapshot
+        // (= 호출 시점의 mutation 직후 state) 을 redoStack 으로 push. 본 test 는 옵션 B
+        // semantics 정합 후 redoStack 의 LIFO 순서를 검증.
+        //
+        // 시나리오: push A → push B → undo(C_b) → undo(C_a) → redo → redo.
+        //  - undo (B) — undoStack pop = B, redoStack push C_b.       redoStack = [C_b]
+        //  - undo (A) — undoStack pop = A, redoStack push C_a.       redoStack = [C_b, C_a(top)]
+        //  - redo     — redoStack pop = C_a (LIFO top).               redoStack = [C_b]
+        //  - redo     — redoStack pop = C_b.                          redoStack = []
         val snapshotA = makeSnapshot("A")
         val snapshotB = makeSnapshot("B")
+        val currentAtUndoB = makeSnapshot("current-when-B-undone") // undo B 시 redoStack 으로 push
+        val currentAtUndoA = makeSnapshot("current-when-A-undone") // undo A 시 redoStack 으로 push
 
         stack.push(snapshotA)
         stack.push(snapshotB)
-        assertSame(snapshotB, stack.undo())
-        assertSame(snapshotA, stack.undo())
+        assertSame(snapshotB, stack.undo(currentAtUndoB))
+        assertSame(snapshotA, stack.undo(currentAtUndoA))
 
-        // redoStack 의 top 은 A (마지막에 redo 로 이동) → 그 다음이 B.
-        assertSame("First redo should return A (most recent undo target)", snapshotA, stack.redo())
-        assertSame("Second redo should return B", snapshotB, stack.redo())
-        assertNull("Third redo on empty redoStack should return null", stack.redo())
+        // redoStack LIFO: 마지막에 push 된 currentAtUndoA 가 top.
+        assertSame(
+            "First redo should return last pushed to redoStack (= currentAtUndoA)",
+            currentAtUndoA,
+            stack.redo(dummySnapshot)
+        )
+        assertSame(
+            "Second redo should return next in redoStack (= currentAtUndoB)",
+            currentAtUndoB,
+            stack.redo(dummySnapshot)
+        )
+        assertNull("Third redo on empty redoStack should return null", stack.redo(dummySnapshot))
     }
 }

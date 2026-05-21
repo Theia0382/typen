@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.requirePage
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageElement
@@ -180,6 +181,13 @@ class EditorEngineImpl(
                 targetPageId = command.pageId,
                 newOverlay = command.element
             )
+            is EditorCommand.RemoveOverlay -> executeRemoveOverlay(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                targetPageId = command.pageId,
+                targetElementId = command.elementId
+            )
             is EditorCommand.MoveCursor -> executeMoveCursor(document, cursor, command.target)
             is EditorCommand.ExtendSelection ->
                 executeExtendSelection(document, cursor, selection, command.target)
@@ -244,7 +252,14 @@ class EditorEngineImpl(
         currentCursor: Cursor,
         currentSelection: Selection
     ): EditorResult {
-        val snapshot = undoStack.undo() ?: return EditorResult(
+        // ESC-1 옵션 B (Editor spec v0.6 §10) — 호출자가 mutation 직후 state 를 capture 하여 UndoStack 에 주입.
+        // 종전 구현 (인자 0) 은 backward target 자체를 RedoStack 에 push 하여 Undo↔Redo round-trip 결함.
+        val currentSnapshot = DocumentSnapshot(
+            document = currentDocument,
+            cursor = currentCursor,
+            selection = currentSelection
+        )
+        val snapshot = undoStack.undo(currentSnapshot) ?: return EditorResult(
             document = currentDocument,
             cursor = currentCursor,
             selection = currentSelection,
@@ -280,7 +295,14 @@ class EditorEngineImpl(
         currentCursor: Cursor,
         currentSelection: Selection
     ): EditorResult {
-        val snapshot = undoStack.redo() ?: return EditorResult(
+        // ESC-1 옵션 B (Editor spec v0.6 §10) — 호출자가 mutation 직전 state 를 capture 하여 RedoStack 에 주입.
+        // 종전 구현 (인자 0) 은 forward target 자체를 UndoStack 에 push 하여 Undo↔Redo round-trip 결함.
+        val currentSnapshot = DocumentSnapshot(
+            document = currentDocument,
+            cursor = currentCursor,
+            selection = currentSelection
+        )
+        val snapshot = undoStack.redo(currentSnapshot) ?: return EditorResult(
             document = currentDocument,
             cursor = currentCursor,
             selection = currentSelection,
@@ -1419,6 +1441,122 @@ class EditorEngineImpl(
                 newOverlay = newOverlay
             )
         }
+    }
+
+    /**
+     * spec v0.6 §5.4 — [EditorCommand.RemoveOverlay] 본문 구체화.
+     *
+     * # 정책 — 격상 트리거 0 ([executeAddOverlay] 비대칭)
+     *
+     * [executeAddOverlay] 와 비대칭적으로 본 helper 는 EphemeralPage → PermanentPage 격상
+     * 트리거를 갖지 않습니다 (Editor spec v0.6 §5.4). 제거는 단일 effect 이며 PermanentPage
+     * 단방향 모델에서 자연 정합입니다.
+     *
+     * # 처리 path (Editor spec v0.6 §5.4 의사코드 정합)
+     *
+     * 1. [Document.findPage] 로 [targetPageId] 의 Page 검색 — 미발견 시 [ExecutionOutcome.NoOp]
+     *    + Document 무변동.
+     * 2. 대상이 [EphemeralPage] 인 경우 [ExecutionOutcome.NoOp] + Document 무변동
+     *    (overlays.isEmpty 자명 만족 — invariant I-EP1).
+     * 3. 대상 [PermanentPage] 의 overlays 안에 [targetElementId] 미존재 시
+     *    [ExecutionOutcome.NoOp] + Document 무변동.
+     * 4. overlays 안 [targetElementId] 일치 element 를 [List.filter] 로 제거한 새 overlays 로
+     *    immutable copy-on-write — [PermanentPage.id] / [PermanentPage.flow] /
+     *    [PermanentPage.pageSettings] / [PermanentPage.ephemeralPageIds] 보존.
+     * 5. [replacePage] 로 Document 갱신.
+     * 6. cursor / selection 보존 — overlays 변경은 텍스트 흐름과 무관 (LayoutEngine reflow
+     *    호출 불필요).
+     *
+     * # outcome
+     *
+     * 정상 path 는 [ExecutionOutcome.Success] (mutation 발생 — [shouldRecordUndo] 가 자연
+     * record). NoOp path 3종 (Page not found / EphemeralPage 입력 / Element not found) 은
+     * 별도 reason 문자열로 보고합니다.
+     *
+     * # invariant 자명 만족
+     *
+     * - I-EP1 (EphemeralPage.overlays.isEmpty): EphemeralPage 입력 시 NoOp, overlays 변동 0.
+     * - I-P3 (PermanentPage.overlays 안 ElementId 유일): 단일 elementId 제거 — 중복 발생 0.
+     * - I-D5 (ephemeralPageIds 중복 0): overlays 영역만 변경, 무관.
+     * - I-FP3 (격상 시 PageId 보존): 격상 트리거 0 — 무관.
+     *
+     * @see EditorCommand.RemoveOverlay
+     * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.6">Editor spec v0.6 §5.4</a>
+     */
+    private fun executeRemoveOverlay(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        targetPageId: PageId,
+        targetElementId: ElementId
+    ): EditorResult {
+        val targetPage: Page? = document.findPage(targetPageId)
+        if (targetPage == null) {
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("Page not found: ${targetPageId.raw}")
+            )
+        }
+        return when (targetPage) {
+            is EphemeralPage -> EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("EphemeralPage has no overlays — I-EP1")
+            )
+            is PermanentPage -> removeOverlayFromPermanentPage(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                targetPermanentPage = targetPage,
+                targetElementId = targetElementId
+            )
+        }
+    }
+
+    /**
+     * [PermanentPage] 의 `overlays` 에서 [targetElementId] 일치 element 제거.
+     *
+     * overlays 안에 [targetElementId] 가 존재하지 않으면 NoOp (Document 무변동). 존재 시
+     * [List.filter] 로 제거한 새 overlays 로 immutable copy-on-write. [PermanentPage.id] /
+     * [PermanentPage.flow] / [PermanentPage.pageSettings] / [PermanentPage.ephemeralPageIds] 는
+     * 모두 보존됩니다.
+     *
+     * overlays 변경은 텍스트 흐름과 무관하므로 [LayoutEngine.applyTextFlowChange] 호출 불필요
+     * (cursor / selection 보존).
+     */
+    private fun removeOverlayFromPermanentPage(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        targetPermanentPage: PermanentPage,
+        targetElementId: ElementId
+    ): EditorResult {
+        if (targetPermanentPage.overlays.none { it.id == targetElementId }) {
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("Element not found: ${targetElementId.raw}")
+            )
+        }
+        val updatedOverlays = targetPermanentPage.overlays.filter { it.id != targetElementId }
+        val updatedPermanentPage = PermanentPage(
+            id = targetPermanentPage.id,
+            pageSettings = targetPermanentPage.pageSettings,
+            overlays = updatedOverlays,
+            flow = targetPermanentPage.flow,
+            ephemeralPageIds = targetPermanentPage.ephemeralPageIds
+        )
+        val updatedDocument = replacePage(document, targetPermanentPage.id, updatedPermanentPage)
+        return EditorResult(
+            document = updatedDocument,
+            cursor = cursor,
+            selection = selection,
+            outcome = ExecutionOutcome.Success
+        )
     }
 
     /**

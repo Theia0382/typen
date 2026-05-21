@@ -8,7 +8,6 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.handwriting.model.PenType
@@ -211,13 +210,14 @@ class HandwritingViewModel(
      * 2. **선분-원 정밀 검사**: 각 stroke 의 선분과 지우개 원 교차 확인.
      * 3. 교차하는 [StrokeElement] 삭제 (해당 [Page.overlays] 에서 제거).
      *
-     * # v2 정합 — Page.overlays 직접 mutation
+     * # DOCUNOTE-179 Stage 4 — RemoveOverlay dispatch 정합 (multi loop, UDQ-179-2)
      *
-     * 본 메서드는 EditorEngine 을 우회하여 Document 의 [Page.overlays] 를 직접 *조회* +
-     * immutable copy 산출합니다 — 삭제용 [EditorCommand] 가 후속 issue 에서 도입되면
-     * dispatch 위임으로 정합화. 본 Stage 의 v2 마이그레이션은 *조회 / 검증 알고리즘* 의
-     * entity 정합만 보장하며, 삭제 mutation 은 [EditorViewModel.setDocument] 로 새 Document
-     * 인스턴스를 산출하여 갱신합니다 (immutable copy-on-write 패턴).
+     * 본 메서드는 [EditorViewModel.setDocument] 직접 우회 path 를 폐기하고, 교차한 각
+     * [StrokeElement] 에 대해 [EditorCommand.RemoveOverlay] 를 *개별* dispatch 합니다
+     * (UDQ-179-2 = multi dispatch loop). 단일 사용자 gesture 가 여러 stroke 를 동시
+     * 제거하더라도 각 stroke 가 단일 Undo entry 로 등록되어 fine-grained undo 가 가능
+     * 합니다. 모든 mutation 은 EditorEngine 의 4-step atomic transaction 을 거치며 Undo /
+     * Redo / autoSave / version 통합이 자동 보장됩니다 (Editor spec v0.6 §5.4 dispatch 정책).
      *
      * @param pageId 대상 [Page.id].
      * @param eraserCenterX 지우개 중심 X 좌표 (Page-local EMU).
@@ -255,42 +255,11 @@ class HandwritingViewModel(
                     return@launch
                 }
 
-                // 2. 새 Document 산출 (immutable copy) — 해당 Page 의 overlays 에서 삭제.
-                val toRemoveIds: Set<ElementId> = elementsToRemove.map { it.id }.toSet()
-                val newPages = document.pages.map { p ->
-                    if (p.id != pageId) {
-                        p
-                    } else {
-                        val newOverlays = p.overlays.filter { overlay ->
-                            overlay.id !in toRemoveIds
-                        }
-                        when (p) {
-                            is PermanentPage -> PermanentPage(
-                                id = p.id,
-                                pageSettings = p.pageSettings,
-                                overlays = newOverlays,
-                                flow = p.flow,
-                                ephemeralPageIds = p.ephemeralPageIds
-                            )
-                            // EphemeralPage 의 overlays 는 spec invariant I-EP1 로 항상 empty 이므로
-                            // 본 분기는 도달 불가 (defensive: 원본 page 그대로 보존).
-                            else -> p
-                        }
-                    }
+                // 2. UDQ-179-2 정합 — 각 element 별 단일 RemoveOverlay dispatch (multi loop).
+                //    각 stroke 가 단일 Undo entry 로 등록되어 fine-grained undo 보장.
+                for (element in elementsToRemove) {
+                    editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, element.id))
                 }
-                // Document 는 immutable class (data class 가 아님) — 직접 생성자 호출.
-                val newDocument = Document(
-                    id = document.id,
-                    pages = newPages,
-                    metadata = document.metadata
-                )
-
-                // 3. EditorViewModel 의 Document 갱신 — cursor / selection 은 보존.
-                editorViewModel.setDocument(
-                    document = newDocument,
-                    cursor = editorViewModel.cursor.value,
-                    selection = editorViewModel.selection.value
-                )
 
                 if (BuildConfig.DEBUG) {
                     Log.d(TAG, "Erased ${elementsToRemove.size} stroke elements")

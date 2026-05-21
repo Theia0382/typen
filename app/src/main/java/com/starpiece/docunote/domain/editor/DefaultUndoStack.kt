@@ -6,12 +6,18 @@ import java.util.Deque
 /**
  * [UndoStack] 의 표준 구현 — 두 개의 LIFO [Deque] (undoStack / redoStack) 보유.
  *
- * # 알고리즘
+ * # 알고리즘 (ESC-1 옵션 B — currentSnapshot 외부 주입)
  *
  * - [push] : undoStack 에 push + redoStack.clear (분기 stack 정책 — Redo branch 0).
- * - [undo] : undoStack 에서 pop + redoStack 으로 push (rollback 대상 snapshot 반환).
- * - [redo] : redoStack 에서 pop + undoStack 으로 push (forward 대상 snapshot 반환).
+ * - [undo] : undoStack 에서 pop (backward target 반환) + **인자 `currentSnapshot` 을 redoStack 으로
+ *   push** (mutation 직후 state).
+ * - [redo] : redoStack 에서 pop (forward target 반환) + **인자 `currentSnapshot` 을 undoStack 으로
+ *   push** (mutation 직전 state).
  * - [clear] : undoStack + redoStack 모두 비움.
+ *
+ * 종전 구현은 pop 한 snapshot 자체를 반대 stack 으로 push 했으나 (`redoStack.push(snapshot)` /
+ * `undoStack.push(snapshot)`), 이는 Undo↔Redo round-trip 에서 fixed point 가 발생하는 결함이
+ * 있어 ESC-1 옵션 B 로 정정 — Editor spec v0.6 §10.
  *
  * # 메모리 사용량
  *
@@ -41,7 +47,7 @@ import java.util.Deque
  *
  * @see UndoStack
  * @see DocumentSnapshot
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 §10 + §11</a>
+ * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.6">Editor spec v0.6 §10 + §11</a>
  */
 class DefaultUndoStack : UndoStack {
 
@@ -56,15 +62,19 @@ class DefaultUndoStack : UndoStack {
         redoStack.clear()
     }
 
-    override fun undo(): DocumentSnapshot? {
+    override fun undo(currentSnapshot: DocumentSnapshot): DocumentSnapshot? {
         val snapshot = undoStack.pollFirst() ?: return null
-        redoStack.push(snapshot)
+        // ESC-1 옵션 B — 호출자가 주입한 currentSnapshot (mutation 직후 state) 을 RedoStack 으로 push.
+        // 종전 구현은 `redoStack.push(snapshot)` (= backward target 자체) 으로 Redo round-trip 결함.
+        redoStack.push(currentSnapshot)
         return snapshot
     }
 
-    override fun redo(): DocumentSnapshot? {
+    override fun redo(currentSnapshot: DocumentSnapshot): DocumentSnapshot? {
         val snapshot = redoStack.pollFirst() ?: return null
-        undoStack.push(snapshot)
+        // ESC-1 옵션 B — 호출자가 주입한 currentSnapshot (mutation 직전 state) 을 UndoStack 으로 push.
+        // 종전 구현은 `undoStack.push(snapshot)` (= forward target 자체) 으로 Undo round-trip 결함.
+        undoStack.push(currentSnapshot)
         return snapshot
     }
 
