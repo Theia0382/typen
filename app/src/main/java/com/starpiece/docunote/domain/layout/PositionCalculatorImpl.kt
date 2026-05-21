@@ -112,17 +112,14 @@ class PositionCalculatorImpl(
     }
 
     @Throws(IllegalArgumentException::class)
-    override fun documentToScreenPixel(emuX: Int, emuY: Int): Point2D {
-        // NOTE: PositionCalculator.documentToScreenPixel(Int) 시그니처 보존 — Stage 4 영역에서 Long 격상 예정.
-        // CoordinateValidator.requireValidEMU(Long) / emuToPixel(Long) 호환을 위한 .toLong() 임시 변환 (Stage 4 영역에서 자연 해소).
-        val emuXLong = emuX.toLong()
-        val emuYLong = emuY.toLong()
-        CoordinateValidator.requireValidEMU(emuXLong, "emuX")
-        CoordinateValidator.requireValidEMU(emuYLong, "emuY")
+    override fun documentToScreenPixel(emuX: Long, emuY: Long): Point2D {
+        // DOCUNOTE-163 Phase 1 Stage 4 (D3 + D5=A) — 시그니처 Long 격상 후 임시 변환 자연 해소.
+        CoordinateValidator.requireValidEMU(emuX, "emuX")
+        CoordinateValidator.requireValidEMU(emuY, "emuY")
 
         val dpi = getDPI()
-        val pixelX = CoordinateSystem.emuToPixel(emuXLong, dpi)
-        val pixelY = CoordinateSystem.emuToPixel(emuYLong, dpi)
+        val pixelX = CoordinateSystem.emuToPixel(emuX, dpi)
+        val pixelY = CoordinateSystem.emuToPixel(emuY, dpi)
         return Point2D(pixelX, pixelY)
     }
 
@@ -131,16 +128,16 @@ class PositionCalculatorImpl(
         viewportState: ViewportState
     ): Point2D {
         // RectEMU 의 좌상단 (top-left) → screen pixel 변환. viewportState.dpi 정합.
-        // NOTE: RectEMU.left/top(Long) → documentToScreenPixel(Int, Int) 호환을 위한 .toInt() 임시 변환 (Stage 4 영역에서 자연 해소).
-        val topLeft = documentToScreenPixel(paragraphBounds.left.toInt(), paragraphBounds.top.toInt())
+        // DOCUNOTE-163 Phase 1 Stage 4 — RectEMU.left/top(Long) ↔ documentToScreenPixel(Long) 동형 정합 (변환 부재).
+        val topLeft = documentToScreenPixel(paragraphBounds.left, paragraphBounds.top)
         return Point2D(topLeft.x, topLeft.y)
     }
 
     override fun documentToScreenRect(rect: RectEMU): Rectangle2D {
         // 4-corner pixel 변환 (Context Menu / Selection rect 산출 등에 사용).
-        // NOTE: RectEMU 영역 Long → documentToScreenPixel(Int) 호환을 위한 .toInt() 임시 변환 (Stage 4 영역에서 자연 해소).
-        val topLeft = documentToScreenPixel(rect.left.toInt(), rect.top.toInt())
-        val bottomRight = documentToScreenPixel(rect.right.toInt(), rect.bottom.toInt())
+        // DOCUNOTE-163 Phase 1 Stage 4 — RectEMU 영역 Long ↔ documentToScreenPixel(Long) 동형 정합 (변환 부재).
+        val topLeft = documentToScreenPixel(rect.left, rect.top)
+        val bottomRight = documentToScreenPixel(rect.right, rect.bottom)
         return Rectangle2D(topLeft.x, topLeft.y, bottomRight.x, bottomRight.y)
     }
 
@@ -164,21 +161,18 @@ class PositionCalculatorImpl(
 
     @Throws(IllegalArgumentException::class)
     override fun documentToScreenPixelWithTransform(
-        emuX: Int,
-        emuY: Int,
+        emuX: Long,
+        emuY: Long,
         transformState: TransformState
     ): Point2D {
-        // NOTE: PositionCalculator.documentToScreenPixelWithTransform(Int) 시그니처 보존 — Stage 4 영역에서 Long 격상 예정.
-        // CoordinateValidator.requireValidEMU(Long) / emuToPixel(Long) 호환을 위한 .toLong() 임시 변환 (Stage 4 영역에서 자연 해소).
-        val emuXLong = emuX.toLong()
-        val emuYLong = emuY.toLong()
-        CoordinateValidator.requireValidEMU(emuXLong, "emuX")
-        CoordinateValidator.requireValidEMU(emuYLong, "emuY")
+        // DOCUNOTE-163 Phase 1 Stage 4 (D3 + D5=A) — 시그니처 Long 격상 후 임시 변환 자연 해소.
+        CoordinateValidator.requireValidEMU(emuX, "emuX")
+        CoordinateValidator.requireValidEMU(emuY, "emuY")
 
         // EMU → Content (pixel) → Screen (Transform 적용)
         val dpi = getDPI()
-        val contentX = CoordinateSystem.emuToPixel(emuXLong, dpi)
-        val contentY = CoordinateSystem.emuToPixel(emuYLong, dpi)
+        val contentX = CoordinateSystem.emuToPixel(emuX, dpi)
+        val contentY = CoordinateSystem.emuToPixel(emuY, dpi)
         val (screenX, screenY) = transformState.contentToScreen(contentX, contentY)
         return Point2D(screenX, screenY)
     }
@@ -209,12 +203,12 @@ class PositionCalculatorImpl(
             )
         }
 
-        // NOTE: DocumentCoordinate.emuX/emuY(Int) 호환을 위한 .toInt() 임시 변환 (Stage 4 영역에서 DocumentCoordinate Long 격상 시 자연 해소).
+        // DOCUNOTE-163 Phase 1 Stage 4 — DocumentCoordinate.emuX/emuY(Long) 격상 정합. pixelToEMU(Long) ↔ DocumentCoordinate(Long) 동형 (변환 부재).
         return DocumentCoordinate(
             pageId = documentLocation?.pageId,
             paragraphId = documentLocation?.paragraphId,
-            emuX = emuX.toInt(),
-            emuY = emuY.toInt()
+            emuX = emuX,
+            emuY = emuY
         )
     }
 
@@ -237,12 +231,12 @@ class PositionCalculatorImpl(
         // Step 3: Document 전체 좌표계 emuY → page 식별
         val documentLocation = locateDocumentEmuY(emuY)
 
-        // NOTE: DocumentCoordinate.emuX/emuY(Int) 호환을 위한 .toInt() 임시 변환 (Stage 4 영역에서 DocumentCoordinate Long 격상 시 자연 해소).
+        // DOCUNOTE-163 Phase 1 Stage 4 — DocumentCoordinate.emuX/emuY(Long) 격상 정합. pixelToEMU(Long) ↔ DocumentCoordinate(Long) 동형 (변환 부재).
         return DocumentCoordinate(
             pageId = documentLocation?.pageId,
             paragraphId = documentLocation?.paragraphId,
-            emuX = emuX.toInt(),
-            emuY = emuY.toInt()
+            emuX = emuX,
+            emuY = emuY
         )
     }
 

@@ -111,10 +111,10 @@ class PositionCalculatorComplexTest : BaseTest() {
         )
 
         // 더 정확한 검증: documentToScreenPixel과 동일한 결과인지 확인
-        // NOTE: documentToScreenPixel(Int) — RectEMU.top(Long) → .toInt() 임시 변환 (Stage 4 영역에서 자연 해소).
+        // DOCUNOTE-163 Phase 1 Stage 4 — RectEMU.top(Long) ↔ documentToScreenPixel(Long) 동형 정합 (변환 부재).
         val expected = calculator.documentToScreenPixel(
-            marginLeft.toInt(),
-            paragraphBounds.top.toInt()
+            marginLeft,
+            paragraphBounds.top
         )
 
         // Assert
@@ -139,8 +139,8 @@ class PositionCalculatorComplexTest : BaseTest() {
         // Act & Assert: 각 케이스에 대해 메서드 호출이 정상적으로 동작하는지 검증
         for (bounds in testCases) {
             val position = calculator.getParagraphScreenPosition(bounds, viewportState)
-            // NOTE: RectEMU.left/top(Long) → documentToScreenPixel(Int) 호환을 위한 .toInt() 임시 변환 (Stage 4 영역에서 자연 해소).
-            val expected = calculator.documentToScreenPixel(bounds.left.toInt(), bounds.top.toInt())
+            // DOCUNOTE-163 Phase 1 Stage 4 — RectEMU.left/top(Long) ↔ documentToScreenPixel(Long) 동형 정합 (변환 부재).
+            val expected = calculator.documentToScreenPixel(bounds.left, bounds.top)
 
             // 메서드가 예외 없이 호출되는지 검증
             assertThat(position).isNotNull()

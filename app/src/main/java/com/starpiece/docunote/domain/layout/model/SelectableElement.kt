@@ -69,12 +69,16 @@ interface SelectableElement {
      * - 직사각형 요소(이미지): 바운딩 박스 포함 판정
      * - 도형: 타입별 알고리즘 (점-선분 거리, 타원 방정식, Ray casting 등)
      *
-     * @param x 검사할 X 좌표 (EMU)
-     * @param y 검사할 Y 좌표 (EMU)
-     * @param threshold 근접 판정 임계값 (EMU). 기본 [DEFAULT_HIT_THRESHOLD] (약 0.5mm)
+     * **DOCUNOTE-163 Phase 1 Stage 4 (D3 + D5=A)**: x/y 인자 Int → Long 격상.
+     * PointEMU/RectEMU/PositionCalculator Long cascade — Domain 좌표 SSoT 단일화. threshold 는
+     * EMU 길이 (좌표 차) 이므로 Int 유지 (UDQ-163-1 = "EMU 길이 영역 Int 보존" 정합).
+     *
+     * @param x 검사할 X 좌표 (EMU, Long)
+     * @param y 검사할 Y 좌표 (EMU, Long)
+     * @param threshold 근접 판정 임계값 (EMU 길이, Int). 기본 [DEFAULT_HIT_THRESHOLD] (약 0.5mm)
      * @return 요소 내부이면 true
      */
-    fun containsPoint(x: Int, y: Int, threshold: Int = DEFAULT_HIT_THRESHOLD): Boolean
+    fun containsPoint(x: Long, y: Long, threshold: Int = DEFAULT_HIT_THRESHOLD): Boolean
 
     /**
      * 지정한 좌표에 위치한 편집 핸들 반환
@@ -82,16 +86,19 @@ interface SelectableElement {
      * transform이 적용된 경우 내부적으로 역변환한 후 판정합니다.
      * 일반적으로 [HandlePosition.findHandleAt]에 위임하여 구현합니다.
      *
-     * @param x 검사할 X 좌표 (EMU)
-     * @param y 검사할 Y 좌표 (EMU)
-     * @param handleRadius 핸들 판정 반경 (EMU). 기본 [HandlePosition.DEFAULT_HANDLE_RADIUS] (약 1mm)
+     * **DOCUNOTE-163 Phase 1 Stage 4 (D3 + D5=A)**: x/y 인자 Int → Long 격상.
+     * handleRadius 는 EMU 길이이므로 Int 유지.
+     *
+     * @param x 검사할 X 좌표 (EMU, Long)
+     * @param y 검사할 Y 좌표 (EMU, Long)
+     * @param handleRadius 핸들 판정 반경 (EMU 길이, Int). 기본 [HandlePosition.DEFAULT_HANDLE_RADIUS] (약 1mm)
      * @return 해당 위치의 [HandlePosition], 없으면 null
      *
      * @see HandlePosition.findHandleAt
      */
     fun getHandleAt(
-        x: Int,
-        y: Int,
+        x: Long,
+        y: Long,
         handleRadius: Int = HandlePosition.DEFAULT_HANDLE_RADIUS
     ): HandlePosition?
 

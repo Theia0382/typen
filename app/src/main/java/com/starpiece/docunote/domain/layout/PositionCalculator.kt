@@ -127,8 +127,11 @@ interface PositionCalculator {
      * - emuX, emuY 검증: 음수 및 범위 초과 거부
      * - 조기 검증으로 Fail-Fast 보장
      *
-     * @param emuX 문서 EMU X 좌표
-     * @param emuY 문서 EMU Y 좌표
+     * **DOCUNOTE-163 Phase 1 Stage 4 (D3 + D5=A)**: emuX/emuY 인자 Int → Long 격상.
+     * RectEMU/PointEMU/CoordinateSystem/CoordinateValidator Long 정합 cascade — Domain 좌표 SSoT 단일화.
+     *
+     * @param emuX 문서 EMU X 좌표 (Long)
+     * @param emuY 문서 EMU Y 좌표 (Long)
      * @return 화면 픽셀 좌표
      * @throws IllegalArgumentException 다음의 경우 예외 발생:
      * - emuX 또는 emuY가 음수인 경우
@@ -162,7 +165,7 @@ interface PositionCalculator {
      * **Phase 2+**: 결과 캐싱, 줌 레벨 지원
      */
     @Throws(IllegalArgumentException::class)
-    fun documentToScreenPixel(emuX: Int, emuY: Int): Point2D
+    fun documentToScreenPixel(emuX: Long, emuY: Long): Point2D
 
 
     /**
@@ -440,8 +443,10 @@ interface PositionCalculator {
      * 1. EMU -> Content (픽셀) via CoordinateSystem.emuToPixel()
      * 2. Content -> Screen via TransformState.contentToScreen()
      *
-     * @param emuX 문서 EMU X 좌표
-     * @param emuY 문서 EMU Y 좌표
+     * **DOCUNOTE-163 Phase 1 Stage 4 (D3 + D5=A)**: emuX/emuY 인자 Int → Long 격상.
+     *
+     * @param emuX 문서 EMU X 좌표 (Long)
+     * @param emuY 문서 EMU Y 좌표 (Long)
      * @param transformState 줌/패닝 Transform 상태
      * @return 화면 픽셀 좌표
      * @throws IllegalArgumentException emuX 또는 emuY가 음수이거나 범위 초과 시
@@ -450,8 +455,8 @@ interface PositionCalculator {
      * ```kotlin
      * val transformState = TransformState(scale = 2.0f, offsetX = 100f, offsetY = 50f)
      * val point = positionCalculator.documentToScreenPixelWithTransform(
-     *     emuX = 914400,  // 1 inch
-     *     emuY = 1828800, // 2 inches
+     *     emuX = 914400L,  // 1 inch
+     *     emuY = 1828800L, // 2 inches
      *     transformState = transformState
      * )
      * // point: 줌 및 오프셋이 적용된 화면 좌표 (픽셀)
@@ -462,8 +467,8 @@ interface PositionCalculator {
      */
     @Throws(IllegalArgumentException::class)
     fun documentToScreenPixelWithTransform(
-        emuX: Int,
-        emuY: Int,
+        emuX: Long,
+        emuY: Long,
         transformState: TransformState
     ): Point2D = documentToScreenPixel(emuX, emuY) // Default implementation
 

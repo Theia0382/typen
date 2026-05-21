@@ -266,9 +266,10 @@ class PositionCalculatorTransformTest : BaseTest() {
     @Test
     fun `documentToScreenPixelWithTransform with IDENTITY should match documentToScreenPixel`() {
         // Given: IDENTITY Transform, EMU 좌표
+        // DOCUNOTE-163 Phase 1 Stage 4 (D3 + D5=A) — documentToScreenPixel(Long) 격상 정합.
         val transformState = TransformState.IDENTITY
-        val emuX = 1_000_000
-        val emuY = 2_000_000
+        val emuX = 1_000_000L
+        val emuY = 2_000_000L
 
         // When: 두 메서드 호출
         val withTransform = calculator.documentToScreenPixelWithTransform(emuX, emuY, transformState)
@@ -282,17 +283,17 @@ class PositionCalculatorTransformTest : BaseTest() {
     @Test
     fun `documentToScreenPixelWithTransform with scale 2 should double screen coordinates`() {
         // Given: scale = 2.0
+        // DOCUNOTE-163 Phase 1 Stage 4 — Long 격상.
         val transformState = TransformState(scale = 2.0f, offsetX = 0f, offsetY = 0f)
-        val emuX = 914_400  // 1 inch
-        val emuY = 1_828_800 // 2 inches
+        val emuX = 914_400L  // 1 inch
+        val emuY = 1_828_800L // 2 inches
 
         // When: EMU -> Screen 변환
         val screenCoord = calculator.documentToScreenPixelWithTransform(emuX, emuY, transformState)
 
         // Then: Content 좌표의 2배
-        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 정합.
-        val contentX = CoordinateSystem.emuToPixel(emuX.toLong(), dpi) // 1 inch at 320 DPI = 320 pixels
-        val contentY = CoordinateSystem.emuToPixel(emuY.toLong(), dpi) // 2 inches at 320 DPI = 640 pixels
+        val contentX = CoordinateSystem.emuToPixel(emuX, dpi) // 1 inch at 320 DPI = 320 pixels
+        val contentY = CoordinateSystem.emuToPixel(emuY, dpi) // 2 inches at 320 DPI = 640 pixels
         val expectedScreenX = (contentX - 0f) * 2.0f
         val expectedScreenY = (contentY - 0f) * 2.0f
 
@@ -303,17 +304,17 @@ class PositionCalculatorTransformTest : BaseTest() {
     @Test
     fun `documentToScreenPixelWithTransform with offset should adjust screen position`() {
         // Given: scale = 1.0, offset = (50, 100)
+        // DOCUNOTE-163 Phase 1 Stage 4 — Long 격상.
         val transformState = TransformState(scale = 1.0f, offsetX = 50f, offsetY = 100f)
-        val emuX = 914_400  // 1 inch
-        val emuY = 914_400  // 1 inch
+        val emuX = 914_400L  // 1 inch
+        val emuY = 914_400L  // 1 inch
 
         // When: EMU -> Screen 변환
         val screenCoord = calculator.documentToScreenPixelWithTransform(emuX, emuY, transformState)
 
         // Then: Content 좌표 - offset
-        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 정합.
-        val contentX = CoordinateSystem.emuToPixel(emuX.toLong(), dpi)
-        val contentY = CoordinateSystem.emuToPixel(emuY.toLong(), dpi)
+        val contentX = CoordinateSystem.emuToPixel(emuX, dpi)
+        val contentY = CoordinateSystem.emuToPixel(emuY, dpi)
         val expectedScreenX = (contentX - 50f) * 1.0f
         val expectedScreenY = (contentY - 100f) * 1.0f
 
@@ -388,18 +389,18 @@ class PositionCalculatorTransformTest : BaseTest() {
     @Test
     fun `documentToScreen and screenToDocument should be inverse with IDENTITY`() {
         // Given: IDENTITY Transform
+        // DOCUNOTE-163 Phase 1 Stage 4 (D3 + D5=A) — documentToScreenPixel(Long) + DocumentCoordinate(Long) 격상 정합.
         val transformState = TransformState.IDENTITY
-        val originalEmuX = 1_000_000
-        val originalEmuY = 2_000_000
+        val originalEmuX = 1_000_000L
+        val originalEmuY = 2_000_000L
 
         // When: EMU -> Screen -> EMU
         val screenCoord = calculator.documentToScreenPixelWithTransform(originalEmuX, originalEmuY, transformState)
         val recovered = calculator.screenToDocumentEMUWithTransform(screenCoord.x, screenCoord.y, transformState)
 
         // Then: 원래 좌표로 복원 (허용 오차 범위 내)
-        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — pixelToEMU(Long) 격상 후 DocumentCoordinate.emuX/emuY(Int) 비교 호환을 위한 .toInt() 임시 변환
-        // (Stage 4 영역에서 DocumentCoordinate Long 격상 시 자연 해소).
-        val tolerance = CoordinateSystem.pixelToEMU(0.5f, dpi).toInt() // 0.5 픽셀 오차
+        // DOCUNOTE-163 Phase 1 Stage 4 — pixelToEMU(Long) ↔ DocumentCoordinate(Long) 동형 정합 (변환 부재).
+        val tolerance = CoordinateSystem.pixelToEMU(0.5f, dpi) // 0.5 픽셀 오차 (Long)
 
         assertThat(abs(recovered.emuX - originalEmuX)).isLessThan(tolerance)
         assertThat(abs(recovered.emuY - originalEmuY)).isLessThan(tolerance)
@@ -408,18 +409,17 @@ class PositionCalculatorTransformTest : BaseTest() {
     @Test
     fun `documentToScreen and screenToDocument should be inverse with scale 2`() {
         // Given: scale = 2.0
+        // DOCUNOTE-163 Phase 1 Stage 4 — Long 격상.
         val transformState = TransformState(scale = 2.0f, offsetX = 0f, offsetY = 0f)
-        val originalEmuX = 1_000_000
-        val originalEmuY = 2_000_000
+        val originalEmuX = 1_000_000L
+        val originalEmuY = 2_000_000L
 
         // When: EMU -> Screen -> EMU
         val screenCoord = calculator.documentToScreenPixelWithTransform(originalEmuX, originalEmuY, transformState)
         val recovered = calculator.screenToDocumentEMUWithTransform(screenCoord.x, screenCoord.y, transformState)
 
         // Then: 원래 좌표로 복원 (허용 오차 범위 내)
-        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — pixelToEMU(Long) 격상 후 DocumentCoordinate Int 비교 호환을 위한 .toInt() 임시 변환
-        // (Stage 4 영역에서 자연 해소).
-        val tolerance = CoordinateSystem.pixelToEMU(1.0f, dpi).toInt() // 1 픽셀 오차 (줌으로 인한 정밀도 손실 고려)
+        val tolerance = CoordinateSystem.pixelToEMU(1.0f, dpi) // 1 픽셀 오차 (줌으로 인한 정밀도 손실 고려, Long)
 
         assertThat(abs(recovered.emuX - originalEmuX)).isLessThan(tolerance)
         assertThat(abs(recovered.emuY - originalEmuY)).isLessThan(tolerance)

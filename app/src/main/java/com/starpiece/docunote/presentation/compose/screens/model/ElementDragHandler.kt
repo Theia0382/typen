@@ -106,9 +106,8 @@ class ElementDragHandler(
 
         // 첫 번째 드래그 이벤트: 드래그 시작점으로 조작 모드 결정
         if (dragMode == ElementDragMode.NONE) {
-            // NOTE: SelectableElement.getHandleAt/containsPoint(Int) 호환 — Stage 4 영역
-            // (PositionCalculator/DocumentCoordinate Long 격상) 에서 자연 해소 예정.
-            val hitHandle = currentElement.getHandleAt(currentEmuX.toInt(), currentEmuY.toInt())
+            // DOCUNOTE-163 Phase 1 Stage 4 — SelectableElement.getHandleAt/containsPoint(Long) 격상 정합. 임시 .toInt() 변환 자연 해소.
+            val hitHandle = currentElement.getHandleAt(currentEmuX, currentEmuY)
 
             when {
                 hitHandle == HandlePosition.ROTATION -> {
@@ -121,7 +120,7 @@ class ElementDragHandler(
                     dragHandle = hitHandle
                     previousEMU = currentEMU
                 }
-                currentElement.containsPoint(currentEmuX.toInt(), currentEmuY.toInt()) -> {
+                currentElement.containsPoint(currentEmuX, currentEmuY) -> {
                     dragMode = ElementDragMode.MOVE
                     previousEMU = currentEMU
                 }
