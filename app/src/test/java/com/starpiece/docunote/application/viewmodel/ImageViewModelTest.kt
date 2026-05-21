@@ -245,9 +245,10 @@ class ImageViewModelTest : BaseTest() {
         require(right > left) { "right > left 필요 — I-PE1 정합" }
         require(bottom > top) { "bottom > top 필요 — I-PE1 정합" }
 
+        // NOTE: left/top/right/bottom(Int) → RectEMU(Long) cascade로 .toLong() 변환.
         return ImageElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left = left, top = top, right = right, bottom = bottom),
+            bounds = RectEMU(left = left.toLong(), top = top.toLong(), right = right.toLong(), bottom = bottom.toLong()),
             zOrder = 0,
             referenceKey = "media/img-test.png",
             mimeType = "image/png",

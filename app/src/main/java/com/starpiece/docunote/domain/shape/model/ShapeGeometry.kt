@@ -53,10 +53,11 @@ data class ShapeGeometry(
             return RectEMU.empty()
         }
 
-        var minX = Int.MAX_VALUE
-        var minY = Int.MAX_VALUE
-        var maxX = Int.MIN_VALUE
-        var maxY = Int.MIN_VALUE
+        // RectEMU(Long) cascade — Int → Long 격상 (DOCUNOTE-163 Phase 1 Stage 1 정합).
+        var minX = Long.MAX_VALUE
+        var minY = Long.MAX_VALUE
+        var maxX = Long.MIN_VALUE
+        var maxY = Long.MIN_VALUE
 
         for (vertex in vertices) {
             if (vertex.x < minX) minX = vertex.x

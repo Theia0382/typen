@@ -11,6 +11,10 @@ import kotlinx.serialization.Serializable
  * Layout Module에 소속되어 RectEMU와 동일한 패키지에 배치됩니다.
  * Shape Module뿐 아니라 향후 Image, Math Formula 등 다른 모듈에서도 재사용 가능합니다.
  *
+ * **좌표 타입**: `Long` (DOCUNOTE-163 D3=A 정합)
+ * - multi-page 누적 좌표 + extreme zoom 영역 안전 보장
+ * - StrokePoint / RectEMU / CoordinateSystem 시그니처 SSoT 정합 (Phase 1 Long 통일)
+ *
  * @property x X좌표 (EMU)
  * @property y Y좌표 (EMU)
  *
@@ -18,8 +22,8 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 data class PointEMU(
-    val x: Int,
-    val y: Int
+    val x: Long,
+    val y: Long
 ) {
     /**
      * 다른 점과의 유클리드 거리 (EMU 단위)
@@ -40,7 +44,7 @@ data class PointEMU(
      * @param dy Y축 이동량 (EMU)
      * @return 이동된 새 PointEMU
      */
-    fun offset(dx: Int, dy: Int): PointEMU = PointEMU(x + dx, y + dy)
+    fun offset(dx: Long, dy: Long): PointEMU = PointEMU(x + dx, y + dy)
 
     /**
      * 두 점의 중간점 계산
@@ -55,7 +59,7 @@ data class PointEMU(
 
     companion object {
         /** 원점 (0, 0) */
-        val ZERO = PointEMU(0, 0)
+        val ZERO = PointEMU(0L, 0L)
     }
 }
 

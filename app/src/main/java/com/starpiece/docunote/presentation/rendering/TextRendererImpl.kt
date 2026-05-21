@@ -92,8 +92,9 @@ class TextRendererImpl(
         val dpi = mediaContext.dpi
 
         // paragraph-local origin 산출 (page-local EMU → pixel).
-        val paragraphLeftPixel = CoordinateSystem.emuToPixel(paragraphTopPageLocal.x, dpi)
-        val paragraphTopPixel = CoordinateSystem.emuToPixel(paragraphTopPageLocal.y, dpi)
+        // NOTE: PointEMU.x/y(Long) → emuToPixel(Int) 호환을 위한 .toInt() 임시 변환 (Stage 2 영역에서 emuToPixel(Long) 격상 시 자연 해소).
+        val paragraphLeftPixel = CoordinateSystem.emuToPixel(paragraphTopPageLocal.x.toInt(), dpi)
+        val paragraphTopPixel = CoordinateSystem.emuToPixel(paragraphTopPageLocal.y.toInt(), dpi)
 
         // contentWidth 산출 (UDQ-1 정책 정합 — line.width 최댓값을 자연 fallback 으로 사용).
         // line-break 가 contentWidthEmu 안 fit 을 보장한 결과이므로 line 들의 width 최댓값이

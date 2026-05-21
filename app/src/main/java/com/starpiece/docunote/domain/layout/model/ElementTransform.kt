@@ -53,9 +53,11 @@ data class ElementTransform(
      * @return 변환된 점
      */
     fun apply(point: PointEMU, pivotX: Int = 0, pivotY: Int = 0): PointEMU {
+        // NOTE: ElementTransform.offsetX/Y / pivotX/Y 는 Stage 1 시점에 Int 보존 (Stage 3 영역에서 Long 격상 예정).
+        // PointEMU(Long) cascade로 산술 결과 → .toLong() 변환 (Stage 3에서 자연 해소).
         // 1. Scale (중심 기준)
-        var x = ((point.x - pivotX) * scaleX + pivotX).toInt()
-        var y = ((point.y - pivotY) * scaleY + pivotY).toInt()
+        var x = ((point.x - pivotX) * scaleX + pivotX).toLong()
+        var y = ((point.y - pivotY) * scaleY + pivotY).toLong()
 
         // 2. Rotate (중심 기준)
         if (rotation != 0f) {
@@ -64,8 +66,8 @@ data class ElementTransform(
             val sinR = sin(rad)
             val dx = x - pivotX
             val dy = y - pivotY
-            x = (dx * cosR - dy * sinR + pivotX).toInt()
-            y = (dx * sinR + dy * cosR + pivotY).toInt()
+            x = (dx * cosR - dy * sinR + pivotX).toLong()
+            y = (dx * sinR + dy * cosR + pivotY).toLong()
         }
 
         // 3. Translate
@@ -111,7 +113,8 @@ data class ElementTransform(
             invY = (invY - cy) / scaleY + cy
         }
 
-        return PointEMU(invX.toInt(), invY.toInt())
+        // PointEMU(Long) cascade — .toInt() → .toLong() (Stage 1 정합).
+        return PointEMU(invX.toLong(), invY.toLong())
     }
 
     /**
@@ -143,7 +146,8 @@ data class ElementTransform(
      */
     fun inverseApplyWithBounds(point: PointEMU, bounds: RectEMU): PointEMU {
         if (isIdentity()) return point
-        return inverseApply(point, bounds.centerX, bounds.centerY)
+        // NOTE: RectEMU.centerX/Y(Long) → inverseApply(pivotX/Y: Int) 호환을 위한 .toInt() 임시 변환 (Stage 3 영역에서 Long 격상 시 자연 해소).
+        return inverseApply(point, bounds.centerX.toInt(), bounds.centerY.toInt())
     }
 
     /**

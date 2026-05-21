@@ -97,7 +97,9 @@ class ElementDragHandler(
 
         val currentEmuX = CoordinateSystem.pixelToEMU(contentX, dpi).toInt()
         val currentEmuY = CoordinateSystem.pixelToEMU(contentY, dpi).toInt()
-        val currentEMU = PointEMU(currentEmuX, currentEmuY)
+        // NOTE: currentEmuX/Y는 Int (CoordinateSystem.pixelToEMU 반환 Int — Stage 2 영역에서 Long 격상 예정).
+        // PointEMU(Long) cascade로 .toLong() 변환.
+        val currentEMU = PointEMU(currentEmuX.toLong(), currentEmuY.toLong())
 
         // 첫 번째 드래그 이벤트: 드래그 시작점으로 조작 모드 결정
         if (dragMode == ElementDragMode.NONE) {
@@ -129,8 +131,9 @@ class ElementDragHandler(
 
         // 요소 조작 실행
         val prevEMU = previousEMU ?: return false
-        val deltaX = currentEmuX - prevEMU.x
-        val deltaY = currentEmuY - prevEMU.y
+        // NOTE: currentEmuX/Y(Int) - prevEMU.x/y(Long) = Long. onMove/onResize 시그니처 Int — .toInt() 임시 변환 (Stage 3 영역에서 callback 시그니처 Long 격상 시 자연 해소).
+        val deltaX = (currentEmuX - prevEMU.x).toInt()
+        val deltaY = (currentEmuY - prevEMU.y).toInt()
         previousEMU = currentEMU
 
         when (dragMode) {

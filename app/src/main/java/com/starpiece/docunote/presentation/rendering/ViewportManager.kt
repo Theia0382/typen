@@ -405,10 +405,11 @@ class ViewportManager {
         }
 
         // EMU -> Content pixel conversion
-        val contentLeft = CoordinateSystem.emuToPixel(bounds.left, dpi)
-        val contentTop = CoordinateSystem.emuToPixel(bounds.top, dpi)
-        val contentRight = CoordinateSystem.emuToPixel(bounds.right, dpi)
-        val contentBottom = CoordinateSystem.emuToPixel(bounds.bottom, dpi)
+        // NOTE: RectEMU.left/top/right/bottom(Long) → emuToPixel(Int) 호환을 위한 .toInt() 임시 변환 (Stage 2 영역에서 자연 해소).
+        val contentLeft = CoordinateSystem.emuToPixel(bounds.left.toInt(), dpi)
+        val contentTop = CoordinateSystem.emuToPixel(bounds.top.toInt(), dpi)
+        val contentRight = CoordinateSystem.emuToPixel(bounds.right.toInt(), dpi)
+        val contentBottom = CoordinateSystem.emuToPixel(bounds.bottom.toInt(), dpi)
 
         // Apply transform (Content -> Screen)
         val transform = _transformState.value
@@ -440,10 +441,11 @@ class ViewportManager {
         }
 
         // EMU -> Pixel conversion (no transform)
-        val left = CoordinateSystem.emuToPixel(bounds.left, dpi)
-        val top = CoordinateSystem.emuToPixel(bounds.top, dpi)
-        val right = CoordinateSystem.emuToPixel(bounds.right, dpi)
-        val bottom = CoordinateSystem.emuToPixel(bounds.bottom, dpi)
+        // NOTE: RectEMU.left/top/right/bottom(Long) → emuToPixel(Int) 호환을 위한 .toInt() 임시 변환 (Stage 2 영역에서 자연 해소).
+        val left = CoordinateSystem.emuToPixel(bounds.left.toInt(), dpi)
+        val top = CoordinateSystem.emuToPixel(bounds.top.toInt(), dpi)
+        val right = CoordinateSystem.emuToPixel(bounds.right.toInt(), dpi)
+        val bottom = CoordinateSystem.emuToPixel(bounds.bottom.toInt(), dpi)
 
         val boundsPixel = RectF(left, top, right, bottom)
 
@@ -696,11 +698,13 @@ class ViewportManager {
                 // Int 변환 안전 — coerceAtMost(Int.MAX_VALUE) 로 명시적 saturation.
                 val pageWidthEmuInt = pageWidthEmu.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
+                // RectEMU(Long) cascade — Int → Long 변환 (DOCUNOTE-163 Phase 1 Stage 1 정합).
+                // NOTE: localTopEmu/localBottomEmu(Int) / pageWidthEmuInt(Int)는 Stage 2 영역에서 pixelToEMU(Long) 반환 격상 시 자연 해소.
                 val pageLocalClip = RectEMU(
-                    left = 0,
-                    top = localTopEmu,
-                    right = pageWidthEmuInt,
-                    bottom = localBottomEmu
+                    left = 0L,
+                    top = localTopEmu.toLong(),
+                    right = pageWidthEmuInt.toLong(),
+                    bottom = localBottomEmu.toLong()
                 )
 
                 // DOCUNOTE-158 Iteration 3 Stage 1 (D_ITER3-2 = A) — pageTopContentPx 산출.
@@ -1182,9 +1186,10 @@ class ViewportManager {
                 val clampedX = rawEmuX.coerceIn(0, pageWidthEmuInt)
                 val clampedY = rawEmuY.coerceIn(0, pageHeightEmuInt)
 
+                // PointEMU(Long) cascade — Int → Long 변환 (Stage 2 영역에서 자연 해소).
                 return PageLocalHit(
                     pageId = page.id,
-                    point = PointEMU(clampedX, clampedY)
+                    point = PointEMU(clampedX.toLong(), clampedY.toLong())
                 )
             }
 

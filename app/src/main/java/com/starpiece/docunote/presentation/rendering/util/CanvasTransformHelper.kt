@@ -60,8 +60,9 @@ object CanvasTransformHelper {
         val hasTransform = !transform.isIdentity()
         if (hasTransform) {
             canvas.save()
-            val pivotX = CoordinateSystem.emuToPixel(boundsEMU.centerX, dpi)
-            val pivotY = CoordinateSystem.emuToPixel(boundsEMU.centerY, dpi)
+            // NOTE: RectEMU.centerX/Y(Long) → emuToPixel(Int) 호환을 위한 .toInt() 임시 변환 (Stage 2 영역에서 자연 해소).
+            val pivotX = CoordinateSystem.emuToPixel(boundsEMU.centerX.toInt(), dpi)
+            val pivotY = CoordinateSystem.emuToPixel(boundsEMU.centerY.toInt(), dpi)
             val offsetX = CoordinateSystem.emuToPixel(transform.offsetX, dpi)
             val offsetY = CoordinateSystem.emuToPixel(transform.offsetY, dpi)
             canvas.translate(offsetX, offsetY)

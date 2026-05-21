@@ -178,7 +178,8 @@ enum class HandlePosition(
             handles: Map<HandlePosition, PointEMU>,
             radius: Int = DEFAULT_HANDLE_RADIUS
         ): HandlePosition? {
-            val testPoint = PointEMU(x, y)
+            // NOTE: x/y(Int) → PointEMU(Long) cascade로 .toLong() 변환 (Stage 4 영역에서 시그니처 Long 격상 시 자연 해소).
+            val testPoint = PointEMU(x.toLong(), y.toLong())
             for ((handle, point) in handles) {
                 if (point.distanceTo(testPoint) <= radius) {
                     return handle

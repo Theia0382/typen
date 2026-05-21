@@ -332,11 +332,12 @@ class ViewportManagerTest : BaseTest() {
         // Content at (600, 500) would be outside the visible 500x400 area
 
         // Create bounds near right edge at content position
+        // NOTE: RectEMU(Long) cascade — .toInt() → .toLong() (DOCUNOTE-163 Phase 1 Stage 1 정합).
         val boundsInEmu = RectEMU(
-            left = (600 * CoordinateSystem.EMU_PER_INCH / 160).toInt(),
-            top = 0,
-            right = (700 * CoordinateSystem.EMU_PER_INCH / 160).toInt(),
-            bottom = (100 * CoordinateSystem.EMU_PER_INCH / 160).toInt()
+            left = (600 * CoordinateSystem.EMU_PER_INCH / 160).toLong(),
+            top = 0L,
+            right = (700 * CoordinateSystem.EMU_PER_INCH / 160).toLong(),
+            bottom = (100 * CoordinateSystem.EMU_PER_INCH / 160).toLong()
         )
 
         // Before zoom: should be visible (600-700 is within 0-1000)
@@ -1131,12 +1132,13 @@ class ViewportManagerTest : BaseTest() {
         // Create bounds that are definitely in the viewport
         // Viewport is 1000x800 pixels at 160 DPI
         // Create bounds at (100, 100) to (200, 200) in pixels
+        // NOTE: pixelToEMU 반환 Int → RectEMU(Long) cascade로 .toLong() 변환 (Stage 2 영역에서 자연 해소).
         val dpi = CoordinateSystem.DEFAULT_DPI
         return RectEMU(
-            left = CoordinateSystem.pixelToEMU(100f, dpi),
-            top = CoordinateSystem.pixelToEMU(100f, dpi),
-            right = CoordinateSystem.pixelToEMU(200f, dpi),
-            bottom = CoordinateSystem.pixelToEMU(200f, dpi)
+            left = CoordinateSystem.pixelToEMU(100f, dpi).toLong(),
+            top = CoordinateSystem.pixelToEMU(100f, dpi).toLong(),
+            right = CoordinateSystem.pixelToEMU(200f, dpi).toLong(),
+            bottom = CoordinateSystem.pixelToEMU(200f, dpi).toLong()
         )
     }
 
@@ -1145,10 +1147,10 @@ class ViewportManagerTest : BaseTest() {
         // Viewport is 1000x800 pixels at 160 DPI
         val dpi = CoordinateSystem.DEFAULT_DPI
         return RectEMU(
-            left = CoordinateSystem.pixelToEMU(1500f, dpi),
-            top = CoordinateSystem.pixelToEMU(1000f, dpi),
-            right = CoordinateSystem.pixelToEMU(1600f, dpi),
-            bottom = CoordinateSystem.pixelToEMU(1100f, dpi)
+            left = CoordinateSystem.pixelToEMU(1500f, dpi).toLong(),
+            top = CoordinateSystem.pixelToEMU(1000f, dpi).toLong(),
+            right = CoordinateSystem.pixelToEMU(1600f, dpi).toLong(),
+            bottom = CoordinateSystem.pixelToEMU(1100f, dpi).toLong()
         )
     }
 }

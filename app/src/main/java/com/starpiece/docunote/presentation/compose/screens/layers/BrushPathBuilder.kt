@@ -124,6 +124,7 @@ internal object BrushPathBuilder {
         }
 
         // bounds 산출 — HandwritingViewModel.buildStrokeElement 정합 (I-PE1 invariant 보장).
+        // NOTE: StrokePoint.x/y는 Stage 1 시점에 Int 보존 (164 영역). RectEMU(Long) cascade로 .toLong() 변환.
         var minX = Int.MAX_VALUE
         var maxX = Int.MIN_VALUE
         var minY = Int.MAX_VALUE
@@ -135,10 +136,10 @@ internal object BrushPathBuilder {
             if (point.y > maxY) maxY = point.y
         }
         val bounds = RectEMU(
-            left = minX,
-            top = minY,
-            right = if (maxX > minX) maxX else minX + BOUNDS_EPSILON_EMU,
-            bottom = if (maxY > minY) maxY else minY + BOUNDS_EPSILON_EMU
+            left = minX.toLong(),
+            top = minY.toLong(),
+            right = (if (maxX > minX) maxX else minX + BOUNDS_EPSILON_EMU).toLong(),
+            bottom = (if (maxY > minY) maxY else minY + BOUNDS_EPSILON_EMU).toLong()
         )
 
         return StrokeElement(

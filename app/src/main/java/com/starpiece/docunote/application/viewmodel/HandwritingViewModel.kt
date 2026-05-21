@@ -316,11 +316,13 @@ class HandwritingViewModel(
         val minY = ys.min()
         val maxY = ys.max()
 
+        // NOTE: StrokePoint.x/y는 Stage 1 시점에 Int 보존 (164 영역에서 Long 격상 예정).
+        // RectEMU(Long) 시그니처 cascade로 .toLong() 변환 — 164 진행 시 자연 해소.
         val bounds = RectEMU(
-            left = minX,
-            top = minY,
-            right = if (maxX > minX) maxX else minX + BOUNDS_EPSILON_EMU,
-            bottom = if (maxY > minY) maxY else minY + BOUNDS_EPSILON_EMU
+            left = minX.toLong(),
+            top = minY.toLong(),
+            right = (if (maxX > minX) maxX else minX + BOUNDS_EPSILON_EMU).toLong(),
+            bottom = (if (maxY > minY) maxY else minY + BOUNDS_EPSILON_EMU).toLong()
         )
 
         return StrokeElement(
@@ -344,12 +346,14 @@ class HandwritingViewModel(
         radius: Int
     ): Boolean {
         // 1. Bounding Box 빠른 필터링.
+        // NOTE: centerX/centerY/radius는 Stage 1 시점에 Int 보존 (164 영역).
+        // RectEMU(Long) 시그니처 cascade로 .toLong() 변환.
         val bounds = element.bounds
         val eraserBounds = RectEMU(
-            left = centerX - radius,
-            top = centerY - radius,
-            right = centerX + radius,
-            bottom = centerY + radius
+            left = (centerX - radius).toLong(),
+            top = (centerY - radius).toLong(),
+            right = (centerX + radius).toLong(),
+            bottom = (centerY + radius).toLong()
         )
 
         if (!bounds.intersects(eraserBounds)) {

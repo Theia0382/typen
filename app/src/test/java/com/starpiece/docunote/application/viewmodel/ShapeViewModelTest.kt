@@ -252,16 +252,17 @@ class ShapeViewModelTest : BaseTest() {
         require(right > left) { "right > left 필요 — I-PE1 정합" }
         require(bottom > top) { "bottom > top 필요 — I-PE1 정합" }
 
+        // NOTE: left/top/right/bottom(Int) → PointEMU/RectEMU(Long) cascade로 .toLong() 변환.
         val geometry = ShapeGeometry(
             vertices = listOf(
-                PointEMU(left, top),
-                PointEMU(right, bottom)
+                PointEMU(left.toLong(), top.toLong()),
+                PointEMU(right.toLong(), bottom.toLong())
             )
         )
 
         return ShapeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left = left, top = top, right = right, bottom = bottom),
+            bounds = RectEMU(left = left.toLong(), top = top.toLong(), right = right.toLong(), bottom = bottom.toLong()),
             zOrder = 0,
             shapeType = ShapeType.RECTANGLE,
             geometry = geometry,

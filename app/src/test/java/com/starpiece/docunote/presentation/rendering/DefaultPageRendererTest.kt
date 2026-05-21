@@ -672,9 +672,10 @@ class DefaultPageRendererTest : BaseTest() {
         penType = PenType.PEN,
         color = 0xFF000000.toInt(),
         baseWidth = 1f,
+        // NOTE: RectEMU.left/top/right/bottom(Long) → StrokePoint(Int) 호환을 위한 .toInt() 임시 변환 (164 영역에서 자연 해소).
         points = listOf(
-            StrokePoint(x = bounds.left, y = bounds.top, pressure = 1.0f, timestamp = 0L),
-            StrokePoint(x = bounds.right, y = bounds.bottom, pressure = 1.0f, timestamp = 1L)
+            StrokePoint(x = bounds.left.toInt(), y = bounds.top.toInt(), pressure = 1.0f, timestamp = 0L),
+            StrokePoint(x = bounds.right.toInt(), y = bounds.bottom.toInt(), pressure = 1.0f, timestamp = 1L)
         )
     )
 

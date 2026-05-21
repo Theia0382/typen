@@ -231,13 +231,14 @@ object HandwritingTestUtils {
         val points = createStrokePointSequence(pointCount = pointCount, startX = startX, startY = startY)
         val xs = points.map { it.x }
         val ys = points.map { it.y }
+        // NOTE: StrokePoint.x/y(Int) → RectEMU(Long) cascade로 .toLong() 변환 (164 영역에서 자연 해소).
         return StrokeElement(
             id = ElementId.generate(),
             bounds = RectEMU(
-                left = xs.min(),
-                top = ys.min(),
-                right = xs.max() + 1,   // I-PE1: width > 0 보장 (단조 증가이므로 +1 충분)
-                bottom = ys.max() + 1
+                left = xs.min().toLong(),
+                top = ys.min().toLong(),
+                right = (xs.max() + 1).toLong(),   // I-PE1: width > 0 보장 (단조 증가이므로 +1 충분)
+                bottom = (ys.max() + 1).toLong()
             ),
             zOrder = 0,
             penType = penType,

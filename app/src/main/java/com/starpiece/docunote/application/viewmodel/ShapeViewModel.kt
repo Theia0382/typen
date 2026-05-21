@@ -675,7 +675,9 @@ class ShapeViewModel(
             HandlePosition.LINE_START -> {
                 return shape.geometry.copy(
                     vertices = listOf(
-                        shape.geometry.vertices[0].offset(localDeltaX, localDeltaY),
+                        // NOTE: localDeltaX/Y는 Int (deltaX/Y 파라미터 Int — Phase 2 영역에서 Long 격상).
+                        // PointEMU.offset(Long, Long) cascade로 .toLong() 변환.
+                        shape.geometry.vertices[0].offset(localDeltaX.toLong(), localDeltaY.toLong()),
                         shape.geometry.vertices[1]
                     )
                 )
@@ -684,7 +686,7 @@ class ShapeViewModel(
                 return shape.geometry.copy(
                     vertices = listOf(
                         shape.geometry.vertices[0],
-                        shape.geometry.vertices[1].offset(localDeltaX, localDeltaY)
+                        shape.geometry.vertices[1].offset(localDeltaX.toLong(), localDeltaY.toLong())
                     )
                 )
             }
@@ -734,9 +736,10 @@ class ShapeViewModel(
         val newVertices = shape.geometry.vertices.map { v ->
             val ratioX = (v.x - oldBounds.left).toDouble() / oldW
             val ratioY = (v.y - oldBounds.top).toDouble() / oldH
+            // PointEMU(Long, Long) cascade — .toInt() → .toLong()
             PointEMU(
-                (newLeft + ratioX * newW).toInt(),
-                (newTop + ratioY * newH).toInt()
+                (newLeft + ratioX * newW).toLong(),
+                (newTop + ratioY * newH).toLong()
             )
         }
 

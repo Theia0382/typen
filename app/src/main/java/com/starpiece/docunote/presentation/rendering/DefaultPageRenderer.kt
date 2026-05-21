@@ -219,10 +219,11 @@ class DefaultPageRenderer(
         var accumulatedY = 0  // EMU, contentArea.top 기준 누적 advance
 
         for (paragraph in paragraphs) {
+            // NOTE: contentWidthEmu(Long) → getLineLayout(Int) 호환을 위한 .toInt() 임시 변환 (Stage 5 영역에서 자연 해소).
             val lineLayout = layoutEngine.getLineLayout(
                 document = document,
                 paragraphId = paragraph.id,
-                contentWidthEmu = contentWidthEmu
+                contentWidthEmu = contentWidthEmu.toInt()
             ) ?: continue  // cache miss — 호출자 책임 (강제 산출 안 함)
 
             val paragraphTopY = contentArea.top + accumulatedY

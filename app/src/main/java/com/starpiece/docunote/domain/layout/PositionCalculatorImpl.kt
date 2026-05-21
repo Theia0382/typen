@@ -127,14 +127,16 @@ class PositionCalculatorImpl(
         viewportState: ViewportState
     ): Point2D {
         // RectEMU 의 좌상단 (top-left) → screen pixel 변환. viewportState.dpi 정합.
-        val topLeft = documentToScreenPixel(paragraphBounds.left, paragraphBounds.top)
+        // NOTE: RectEMU.left/top(Long) → documentToScreenPixel(Int, Int) 호환을 위한 .toInt() 임시 변환 (Stage 4 영역에서 자연 해소).
+        val topLeft = documentToScreenPixel(paragraphBounds.left.toInt(), paragraphBounds.top.toInt())
         return Point2D(topLeft.x, topLeft.y)
     }
 
     override fun documentToScreenRect(rect: RectEMU): Rectangle2D {
         // 4-corner pixel 변환 (Context Menu / Selection rect 산출 등에 사용).
-        val topLeft = documentToScreenPixel(rect.left, rect.top)
-        val bottomRight = documentToScreenPixel(rect.right, rect.bottom)
+        // NOTE: RectEMU 영역 Long → documentToScreenPixel(Int) 호환을 위한 .toInt() 임시 변환 (Stage 4 영역에서 자연 해소).
+        val topLeft = documentToScreenPixel(rect.left.toInt(), rect.top.toInt())
+        val bottomRight = documentToScreenPixel(rect.right.toInt(), rect.bottom.toInt())
         return Rectangle2D(topLeft.x, topLeft.y, bottomRight.x, bottomRight.y)
     }
 
@@ -274,9 +276,11 @@ class PositionCalculatorImpl(
         val pageLocation = locatePageByDocumentEmuY(emuY) ?: return HitTestResult.OutOfBounds(pageId = null)
 
         // Step 5: page-local 좌표 산출 (Document 전체 좌표 → page-local)
+        // NOTE: CoordinateSystem.pixelToEMU 반환 Int → PointEMU(Long) cascade로 .toLong() 변환
+        // (Stage 2 영역에서 pixelToEMU 반환 Long 격상 시 자연 해소).
         val pointPageLocal = PointEMU(
-            x = emuX,
-            y = emuY - pageLocation.pageOffsetY
+            x = emuX.toLong(),
+            y = (emuY - pageLocation.pageOffsetY).toLong()
         )
 
         // Step 6: v2 LayoutEngine.hitTestText 위임
@@ -469,10 +473,11 @@ class PositionCalculatorImpl(
         for (page in document.pages.filterIsInstance<PermanentPage>()) {
             val paragraph = page.flow.paragraphs.firstOrNull { it.id == paragraphId } ?: continue
             val contentArea = engine.computeContentArea(page.pageSettings)
+            // NOTE: contentArea.width(Long) → engine.getLineLayout(Int) 호환을 위한 .toInt() 임시 변환 (Stage 5 영역에서 자연 해소).
             val lineLayout = engine.getLineLayout(
                 document = document,
                 paragraphId = paragraphId,
-                contentWidthEmu = contentArea.width
+                contentWidthEmu = contentArea.width.toInt()
             ) ?: return null
             val line = lineLayout.lines.getOrNull(lineIndex) ?: return null
             val segment = line.segments.getOrNull(segmentIndex) ?: return null
