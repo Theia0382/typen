@@ -63,9 +63,9 @@ object CanvasTransformHelper {
             // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 후 RectEMU.centerX/Y(Long) 동형 호출 (변환 부재).
             val pivotX = CoordinateSystem.emuToPixel(boundsEMU.centerX, dpi)
             val pivotY = CoordinateSystem.emuToPixel(boundsEMU.centerY, dpi)
-            // NOTE: transform.offsetX/Y(Int) → emuToPixel(Long) Int → Long 자동 widening (Stage 3 영역에서 offsetX/Y Long 격상 시 자연 해소).
-            val offsetX = CoordinateSystem.emuToPixel(transform.offsetX.toLong(), dpi)
-            val offsetY = CoordinateSystem.emuToPixel(transform.offsetY.toLong(), dpi)
+            // DOCUNOTE-163 Phase 1 Stage 3 (D3 정합) — ElementTransform.offsetX/Y(Long) 동형 호출 (변환 부재).
+            val offsetX = CoordinateSystem.emuToPixel(transform.offsetX, dpi)
+            val offsetY = CoordinateSystem.emuToPixel(transform.offsetY, dpi)
             canvas.translate(offsetX, offsetY)
             if (transform.rotation != 0f) {
                 canvas.rotate(transform.rotation, pivotX, pivotY)

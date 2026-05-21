@@ -147,7 +147,7 @@ class PageElementTranslatedYTest {
                 PointEMU(x = 500, y = 500)
             )
         )
-        val originalTransform = ElementTransform(offsetX = 10, offsetY = 20, rotation = 5f)
+        val originalTransform = ElementTransform(offsetX = 10L, offsetY = 20L, rotation = 5f)
         val original = ShapeElement(
             id = originalId,
             bounds = baseBounds,
@@ -226,7 +226,7 @@ class PageElementTranslatedYTest {
     @Test
     fun `ImageElement translatedY positive moves bounds down and preserves inline fields`() {
         val originalId = ElementId.generate()
-        val originalTransform = ElementTransform(offsetX = 5, offsetY = 7, rotation = 30f)
+        val originalTransform = ElementTransform(offsetX = 5L, offsetY = 7L, rotation = 30f)
         val original = ImageElement(
             id = originalId,
             bounds = baseBounds,

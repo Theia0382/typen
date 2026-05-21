@@ -27,8 +27,8 @@ import kotlin.math.sin
  */
 @Serializable
 data class ElementTransform(
-    val offsetX: Int = 0,
-    val offsetY: Int = 0,
+    val offsetX: Long = 0L,
+    val offsetY: Long = 0L,
     val rotation: Float = 0f,
     val scaleX: Float = 1f,
     val scaleY: Float = 1f
@@ -39,7 +39,7 @@ data class ElementTransform(
      * @return 이동, 회전, 스케일 모두 기본값이면 true
      */
     fun isIdentity(): Boolean =
-        offsetX == 0 && offsetY == 0 && rotation == 0f && scaleX == 1f && scaleY == 1f
+        offsetX == 0L && offsetY == 0L && rotation == 0f && scaleX == 1f && scaleY == 1f
 
     /**
      * 점에 변환 적용
@@ -52,9 +52,10 @@ data class ElementTransform(
      * @param pivotY 회전/스케일 중심 Y (EMU). 기본값: 0
      * @return 변환된 점
      */
-    fun apply(point: PointEMU, pivotX: Int = 0, pivotY: Int = 0): PointEMU {
-        // NOTE: ElementTransform.offsetX/Y / pivotX/Y 는 Stage 1 시점에 Int 보존 (Stage 3 영역에서 Long 격상 예정).
-        // PointEMU(Long) cascade로 산술 결과 → .toLong() 변환 (Stage 3에서 자연 해소).
+    fun apply(point: PointEMU, pivotX: Long = 0L, pivotY: Long = 0L): PointEMU {
+        // DOCUNOTE-163 Phase 1 Stage 3 (D3 + D21=A 정합):
+        // offsetX/Y / pivotX/Y / point.x/y 모두 Long — 산술 결과 Long 자연 처리.
+        // (scaleX/Y / rotation Float 보존 — 회전·스케일 산술은 Double 경유 후 .toLong() 환원.)
         // 1. Scale (중심 기준)
         var x = ((point.x - pivotX) * scaleX + pivotX).toLong()
         var y = ((point.y - pivotY) * scaleY + pivotY).toLong()
@@ -88,13 +89,14 @@ data class ElementTransform(
      * @param pivotY 회전/스케일 중심 Y (EMU)
      * @return 역변환된 점
      */
-    fun inverseApply(point: PointEMU, pivotX: Int, pivotY: Int): PointEMU {
+    fun inverseApply(point: PointEMU, pivotX: Long, pivotY: Long): PointEMU {
         if (isIdentity()) return point
 
         val cx = pivotX.toDouble()
         val cy = pivotY.toDouble()
 
         // 역순: 1. offset 역변환
+        // DOCUNOTE-163 Phase 1 Stage 3 (D3 정합): point.x/y / offsetX/Y 모두 Long — Long 산술 후 .toDouble().
         var invX = (point.x - offsetX).toDouble()
         var invY = (point.y - offsetY).toDouble()
 
@@ -113,7 +115,6 @@ data class ElementTransform(
             invY = (invY - cy) / scaleY + cy
         }
 
-        // PointEMU(Long) cascade — .toInt() → .toLong() (Stage 1 정합).
         return PointEMU(invX.toLong(), invY.toLong())
     }
 
@@ -146,8 +147,8 @@ data class ElementTransform(
      */
     fun inverseApplyWithBounds(point: PointEMU, bounds: RectEMU): PointEMU {
         if (isIdentity()) return point
-        // NOTE: RectEMU.centerX/Y(Long) → inverseApply(pivotX/Y: Int) 호환을 위한 .toInt() 임시 변환 (Stage 3 영역에서 Long 격상 시 자연 해소).
-        return inverseApply(point, bounds.centerX.toInt(), bounds.centerY.toInt())
+        // DOCUNOTE-163 Phase 1 Stage 3 (D3 정합): RectEMU.centerX/Y(Long) → inverseApply(pivotX/Y: Long) 동형 호출 (변환 부재).
+        return inverseApply(point, bounds.centerX, bounds.centerY)
     }
 
     /**

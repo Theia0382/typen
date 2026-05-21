@@ -214,8 +214,8 @@ class PolymorphicPageElementSerializationTest {
             referenceKey = "media/image-abc-123.png",
             mimeType = "image/png",
             transform = ElementTransform(
-                offsetX = 100,
-                offsetY = 200,
+                offsetX = 100L,
+                offsetY = 200L,
                 rotation = 45f,
                 scaleX = 1.5f,
                 scaleY = 1.5f
@@ -230,7 +230,7 @@ class PolymorphicPageElementSerializationTest {
         assertThat(decoded.zOrder).isEqualTo(2)
         assertThat(decoded.referenceKey).isEqualTo("media/image-abc-123.png")
         assertThat(decoded.mimeType).isEqualTo("image/png")
-        assertThat(decoded.transform.offsetX).isEqualTo(100)
+        assertThat(decoded.transform.offsetX).isEqualTo(100L)
         assertThat(decoded.transform.rotation).isEqualTo(45f)
         assertThat(decoded.transform.scaleX).isEqualTo(1.5f)
     }

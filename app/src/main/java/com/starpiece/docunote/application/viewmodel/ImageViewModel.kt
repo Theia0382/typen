@@ -304,8 +304,12 @@ class ImageViewModel(
 
     /**
      * 선택된 이미지 이동 — ElementTransform 결합 후 immutable copy-on-write.
+     *
+     * **타입** (DOCUNOTE-163 Phase 1 Stage 3, D3 + D9=A 정합): [deltaX] / [deltaY] Long 격상
+     * ([ElementTransform.offsetX] / [ElementTransform.offsetY] Long 정합 +
+     * [com.starpiece.docunote.presentation.compose.editor.model.ElementDragHandler] callback Long 정합).
      */
-    fun moveSelectedImage(deltaX: Int, deltaY: Int) {
+    fun moveSelectedImage(deltaX: Long, deltaY: Long) {
         val imageId = _selectedImageId.value ?: return
         val element = findImageElement(editorViewModel.document.value, imageId) ?: return
         _imageMode.value = ImageMode.MOVING
@@ -329,28 +333,32 @@ class ImageViewModel(
     /**
      * 선택된 이미지 크기 조절 — v1 ImageViewModel.resizeSelectedImage 알고리즘 (deltaXSign /
      * deltaYSign 보정 + 회전 역회전 + 종횡비 유지) 보존, ElementTransform.scaleX/scaleY 결합.
+     *
+     * **타입** (DOCUNOTE-163 Phase 1 Stage 3, D3 + D9=A 정합): [deltaX] / [deltaY] Long 격상
+     * ([com.starpiece.docunote.presentation.compose.editor.model.ElementDragHandler] callback Long 정합).
      */
-    fun resizeSelectedImage(handle: HandlePosition, deltaX: Int, deltaY: Int) {
+    fun resizeSelectedImage(handle: HandlePosition, deltaX: Long, deltaY: Long) {
         val imageId = _selectedImageId.value ?: return
         val element = findImageElement(editorViewModel.document.value, imageId) ?: return
         _imageMode.value = ImageMode.RESIZING
 
         // 1. 회전된 이미지의 경우, 화면 공간 delta 를 로컬 geometry 공간으로 역회전.
+        // DOCUNOTE-163 Phase 1 Stage 3 (D3 + D9=A 정합) — Long 산술 자연 처리.
         val rotation = element.transform.rotation
-        val localDeltaX: Int
-        val localDeltaY: Int
+        val localDeltaX: Long
+        val localDeltaY: Long
         if (rotation != 0f) {
             val rad = -Math.toRadians(rotation.toDouble())
-            localDeltaX = (deltaX * cos(rad) - deltaY * sin(rad)).toInt()
-            localDeltaY = (deltaX * sin(rad) + deltaY * cos(rad)).toInt()
+            localDeltaX = (deltaX * cos(rad) - deltaY * sin(rad)).toLong()
+            localDeltaY = (deltaX * sin(rad) + deltaY * cos(rad)).toLong()
         } else {
             localDeltaX = deltaX
             localDeltaY = deltaY
         }
 
         // 2. delta 방향 보정 (deltaXSign / deltaYSign 으로 핸들 방향 통일).
-        val effectiveDx = localDeltaX * handle.deltaXSign
-        val effectiveDy = localDeltaY * handle.deltaYSign
+        val effectiveDx: Long = localDeltaX * handle.deltaXSign
+        val effectiveDy: Long = localDeltaY * handle.deltaYSign
 
         // 3. 종횡비 유지 스케일 계산.
         val (scaleX, scaleY) = calculateAspectRatioScale(handle, effectiveDx, effectiveDy, element)
@@ -602,11 +610,14 @@ class ImageViewModel(
 
     /**
      * 종횡비 유지 스케일 계산 — v1 ImageViewModel.calculateAspectRatioScale 알고리즘 보존.
+     *
+     * **타입** (DOCUNOTE-163 Phase 1 Stage 3, D3 + D9=A 정합): [effectiveDx] / [effectiveDy]
+     * Long 격상 ([resizeSelectedImage] cascade — boundsWidth/Height Float 산식에 자연 합산).
      */
     private fun calculateAspectRatioScale(
         handle: HandlePosition,
-        effectiveDx: Int,
-        effectiveDy: Int,
+        effectiveDx: Long,
+        effectiveDy: Long,
         image: ImageElement
     ): Pair<Float, Float> {
         val boundsWidth = (image.bounds.right - image.bounds.left).toFloat()

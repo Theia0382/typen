@@ -93,19 +93,19 @@ class ShapeElement(
      *
      * **inline 필드 보존**: [id] / [zOrder] / [shapeType] / [style] / [transform] 모두 보존.
      *
-     * **타입 변환** (UDQ-4): `Long → Int` narrow conversion. 단일 페이지 내 deltaY 는 Int
-     * 안전 영역.
+     * **타입** (DOCUNOTE-163 Phase 1 Stage 3, D9=A 정합): [bounds] (RectEMU, Long) 및
+     * [geometry] ([ShapeGeometry.translatedY] Long 시그니처) 모두 Long 자연 처리.
      *
      * @param deltaY Y 방향 평행 이동량 (EMU). 양수 = 아래로, 음수 = 위로.
      * @return 좌표가 평행 이동된 새 [ShapeElement] (id / zOrder / shape 속성 보존).
      */
     override fun translatedY(deltaY: Long): ShapeElement {
-        val deltaYInt: Int = deltaY.toInt()
+        // DOCUNOTE-163 Phase 1 Stage 3 (D9=A 정합): bounds / geometry 모두 Long 자연 처리.
         val translatedBounds = bounds.copy(
-            top = bounds.top + deltaYInt,
-            bottom = bounds.bottom + deltaYInt
+            top = bounds.top + deltaY,
+            bottom = bounds.bottom + deltaY
         )
-        val translatedGeometry = geometry.translatedY(deltaYInt)
+        val translatedGeometry = geometry.translatedY(deltaY)
         return ShapeElement(
             id = id,
             bounds = translatedBounds,
