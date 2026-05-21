@@ -880,12 +880,12 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
     val eraserRadiusEmu = CoordinateSystem.pointToEMU(penConfig.baseWidth * 2f)
 
     // 3. first frame eraseStrokeElementsAt — firstHit 의 page-local EMU 좌표 사용.
-    // NOTE: PointEMU.x/y(Long) → eraseStrokeElementsAt(Int) 호환을 위한 .toInt() 임시 변환 (164 영역에서 자연 해소).
+    // NOTE: PointEMU.x/y(Long) / pointToEMU(Long) 반환 → eraseStrokeElementsAt(Int) 호환을 위한 .toInt() 임시 변환 (164 영역에서 자연 해소).
     handwritingViewModel.eraseStrokeElementsAt(
         pageId = targetPageId,
         eraserCenterX = firstHit.point.x.toInt(),
         eraserCenterY = firstHit.point.y.toInt(),
-        eraserRadius = eraserRadiusEmu
+        eraserRadius = eraserRadiusEmu.toInt()
     )
 
     if (BuildConfig.DEBUG) {
@@ -951,12 +951,12 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
                 transformOriginFractionYProvider = transformOriginFractionYProvider
             )
             if (hit != null) {
-                // NOTE: PointEMU.x/y(Long) → eraseStrokeElementsAt(Int) 호환을 위한 .toInt() 임시 변환 (164 영역에서 자연 해소).
+                // NOTE: PointEMU.x/y(Long) / pointToEMU(Long) 반환 → eraseStrokeElementsAt(Int) 호환을 위한 .toInt() 임시 변환 (164 영역에서 자연 해소).
                 handwritingViewModel.eraseStrokeElementsAt(
                     pageId = targetPageId,
                     eraserCenterX = hit.point.x.toInt(),
                     eraserCenterY = hit.point.y.toInt(),
-                    eraserRadius = eraserRadiusEmu
+                    eraserRadius = eraserRadiusEmu.toInt()
                 )
             }
             // hit == null (cumulative content 영역 밖) 인 경우 frame skip — 사용자가 viewport

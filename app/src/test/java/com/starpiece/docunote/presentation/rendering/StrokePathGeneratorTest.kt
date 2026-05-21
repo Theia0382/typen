@@ -113,8 +113,10 @@ class StrokePathGeneratorTest : BaseTest() {
      * @return EMU 좌표의 StrokePoint
      */
     private fun pointFromPixel(pixelX: Float, pixelY: Float, pressure: Float = 0.5f): StrokePoint {
-        val emuX = CoordinateSystem.pixelToEMU(pixelX, testDpi)
-        val emuY = CoordinateSystem.pixelToEMU(pixelY, testDpi)
+        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — pixelToEMU(Long) 격상 후 StrokePoint(Int) 호환을 위한 .toInt() 임시 변환
+        // (164 영역에서 StrokePoint Long 격상 시 자연 해소).
+        val emuX = CoordinateSystem.pixelToEMU(pixelX, testDpi).toInt()
+        val emuY = CoordinateSystem.pixelToEMU(pixelY, testDpi).toInt()
         return StrokePoint(x = emuX, y = emuY, pressure = pressure)
     }
 
@@ -234,10 +236,12 @@ class StrokePathGeneratorTest : BaseTest() {
     @Test
     fun `중복 포인트 필터링`() {
         // Arrange: 같은 좌표 연속 3개 + 다른 좌표 1개
-        val emuX = CoordinateSystem.pixelToEMU(100f, testDpi)
-        val emuY = CoordinateSystem.pixelToEMU(100f, testDpi)
-        val emuX2 = CoordinateSystem.pixelToEMU(200f, testDpi)
-        val emuY2 = CoordinateSystem.pixelToEMU(200f, testDpi)
+        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — pixelToEMU(Long) 격상 후 StrokePoint(Int) 호환을 위한 .toInt() 임시 변환
+        // (164 영역에서 StrokePoint Long 격상 시 자연 해소).
+        val emuX = CoordinateSystem.pixelToEMU(100f, testDpi).toInt()
+        val emuY = CoordinateSystem.pixelToEMU(100f, testDpi).toInt()
+        val emuX2 = CoordinateSystem.pixelToEMU(200f, testDpi).toInt()
+        val emuY2 = CoordinateSystem.pixelToEMU(200f, testDpi).toInt()
 
         val duplicatePoints = listOf(
             StrokePoint(x = emuX, y = emuY, pressure = 0.5f),

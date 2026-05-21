@@ -20,12 +20,12 @@ class RectEMUTest : BaseTest() {
     @Test
     fun `validate should accept valid non-negative coordinates`() {
         // Given: 유효한 RectEMU
-        // NOTE: MAX_EMU_COORDINATE는 Stage 1 시점에 Int 보존 (Stage 2 영역에서 Long 격상 예정). .toLong() 임시 변환.
+        // DOCUNOTE-163 Phase 1 Stage 2 (UDQ-163-5 = A) — MAX_EMU_COORDINATE Long 격상 후 .toLong() 변환 부재.
         val validRects = listOf(
             RectEMU(0, 0, 100, 100),
             RectEMU(100, 100, 200, 200),
             RectEMU(0, 0, 1_000_000, 1_000_000),
-            RectEMU(0, 0, CoordinateValidator.MAX_EMU_COORDINATE.toLong(), CoordinateValidator.MAX_EMU_COORDINATE.toLong())
+            RectEMU(0, 0, CoordinateValidator.MAX_EMU_COORDINATE, CoordinateValidator.MAX_EMU_COORDINATE)
         )
 
         // When & Then: 예외 없이 검증 통과
@@ -104,8 +104,8 @@ class RectEMUTest : BaseTest() {
     @Test(expected = IllegalArgumentException::class)
     fun `validate should reject left exceeding MAX_EMU_COORDINATE`() {
         // Given: left 최대값 초과
-        // NOTE: MAX_EMU_COORDINATE(Int) → RectEMU(Long) cascade로 .toLong() 변환 (Stage 2 영역에서 자연 해소).
-        val rect = RectEMU((CoordinateValidator.MAX_EMU_COORDINATE + 1).toLong(), 0L, (CoordinateValidator.MAX_EMU_COORDINATE + 100).toLong(), 100L)
+        // DOCUNOTE-163 Phase 1 Stage 2 (UDQ-163-5 = A) — MAX_EMU_COORDINATE Long 격상 후 .toLong() 변환 부재.
+        val rect = RectEMU(CoordinateValidator.MAX_EMU_COORDINATE + 1L, 0L, CoordinateValidator.MAX_EMU_COORDINATE + 100L, 100L)
 
         // When: 검증 시도
         rect.validate()
@@ -116,7 +116,7 @@ class RectEMUTest : BaseTest() {
     @Test(expected = IllegalArgumentException::class)
     fun `validate should reject right exceeding MAX_EMU_COORDINATE`() {
         // Given: right 최대값 초과
-        val rect = RectEMU(0L, 0L, (CoordinateValidator.MAX_EMU_COORDINATE + 1).toLong(), 100L)
+        val rect = RectEMU(0L, 0L, CoordinateValidator.MAX_EMU_COORDINATE + 1L, 100L)
 
         // When: 검증 시도
         rect.validate()
@@ -127,7 +127,7 @@ class RectEMUTest : BaseTest() {
     @Test
     fun `validate should accept boundary value MAX_EMU_COORDINATE`() {
         // Given: 경계값 MAX_EMU_COORDINATE
-        val rect = RectEMU(0L, 0L, CoordinateValidator.MAX_EMU_COORDINATE.toLong(), CoordinateValidator.MAX_EMU_COORDINATE.toLong())
+        val rect = RectEMU(0L, 0L, CoordinateValidator.MAX_EMU_COORDINATE, CoordinateValidator.MAX_EMU_COORDINATE)
 
         // When: 검증 실행
         rect.validate()
@@ -139,10 +139,11 @@ class RectEMUTest : BaseTest() {
     @Test
     fun `isValid should return false for invalid rect without throwing exception`() {
         // Given: 유효하지 않은 RectEMU들
+        // DOCUNOTE-163 Phase 1 Stage 2 (UDQ-163-5 = A) — MAX_EMU_COORDINATE Long 격상 후 .toLong() 변환 부재.
         val invalidRects = listOf(
             RectEMU(-100, 0, 100, 100),           // 음수 left
             RectEMU(200, 0, 100, 100),            // left > right
-            RectEMU(0L, 0L, (CoordinateValidator.MAX_EMU_COORDINATE + 1).toLong(), 100L) // 최대값 초과
+            RectEMU(0L, 0L, CoordinateValidator.MAX_EMU_COORDINATE + 1L, 100L) // 최대값 초과
         )
 
         // When & Then: 예외 없이 false 반환

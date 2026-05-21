@@ -164,8 +164,8 @@ data class RectEMU(
         }
 
         // 3. 최대값 검증
-        // NOTE: MAX_EMU_COORDINATE는 Stage 1 시점에 Int 보존 (Stage 2 영역에서 Long 격상 예정).
-        // Int → Long 자동 widening으로 비교 정합.
+        // DOCUNOTE-163 Phase 1 Stage 2 (UDQ-163-5 = A) — MAX_EMU_COORDINATE Long 정합 완료.
+        // RectEMU(Long) ↔ MAX_EMU_COORDINATE(Long) 동형 비교 (변환 부재).
         val maxCoord = com.starpiece.docunote.domain.layout.CoordinateValidator.MAX_EMU_COORDINATE
         require(left <= maxCoord) {
             "left ($left) exceeds maximum ($maxCoord)"

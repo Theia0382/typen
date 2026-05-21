@@ -405,11 +405,11 @@ class ViewportManager {
         }
 
         // EMU -> Content pixel conversion
-        // NOTE: RectEMU.left/top/right/bottom(Long) → emuToPixel(Int) 호환을 위한 .toInt() 임시 변환 (Stage 2 영역에서 자연 해소).
-        val contentLeft = CoordinateSystem.emuToPixel(bounds.left.toInt(), dpi)
-        val contentTop = CoordinateSystem.emuToPixel(bounds.top.toInt(), dpi)
-        val contentRight = CoordinateSystem.emuToPixel(bounds.right.toInt(), dpi)
-        val contentBottom = CoordinateSystem.emuToPixel(bounds.bottom.toInt(), dpi)
+        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 후 RectEMU(Long) 동형 호출 (변환 부재).
+        val contentLeft = CoordinateSystem.emuToPixel(bounds.left, dpi)
+        val contentTop = CoordinateSystem.emuToPixel(bounds.top, dpi)
+        val contentRight = CoordinateSystem.emuToPixel(bounds.right, dpi)
+        val contentBottom = CoordinateSystem.emuToPixel(bounds.bottom, dpi)
 
         // Apply transform (Content -> Screen)
         val transform = _transformState.value
@@ -441,11 +441,11 @@ class ViewportManager {
         }
 
         // EMU -> Pixel conversion (no transform)
-        // NOTE: RectEMU.left/top/right/bottom(Long) → emuToPixel(Int) 호환을 위한 .toInt() 임시 변환 (Stage 2 영역에서 자연 해소).
-        val left = CoordinateSystem.emuToPixel(bounds.left.toInt(), dpi)
-        val top = CoordinateSystem.emuToPixel(bounds.top.toInt(), dpi)
-        val right = CoordinateSystem.emuToPixel(bounds.right.toInt(), dpi)
-        val bottom = CoordinateSystem.emuToPixel(bounds.bottom.toInt(), dpi)
+        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 후 RectEMU(Long) 동형 호출 (변환 부재).
+        val left = CoordinateSystem.emuToPixel(bounds.left, dpi)
+        val top = CoordinateSystem.emuToPixel(bounds.top, dpi)
+        val right = CoordinateSystem.emuToPixel(bounds.right, dpi)
+        val bottom = CoordinateSystem.emuToPixel(bounds.bottom, dpi)
 
         val boundsPixel = RectF(left, top, right, bottom)
 
@@ -689,22 +689,17 @@ class ViewportManager {
                 val localBottomPixel = intersectionBottomPixel - pageTop
 
                 // pixel → EMU 환산 (content DPI 기준, page-local space)
+                // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — pixelToEMU(Long) 격상 후 Long 반환.
                 val localTopEmu = CoordinateSystem.pixelToEMU(localTopPixel, dpi)
                 val localBottomEmu = CoordinateSystem.pixelToEMU(localBottomPixel, dpi)
 
-                // X 축 정책 (UDQ_ITER2-1 = A 보조) — full page width 사용 (EMU Long → Int).
-                // pageWidthEmu 는 PageSize.heightEmu 와 동일하게 Long. 본 v0.x 의 widthEmu 는
-                // A4 (7,560,000) / A5 (5,328,000) / Custom (이론상 < Int.MAX_VALUE) 범위로
-                // Int 변환 안전 — coerceAtMost(Int.MAX_VALUE) 로 명시적 saturation.
-                val pageWidthEmuInt = pageWidthEmu.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-
-                // RectEMU(Long) cascade — Int → Long 변환 (DOCUNOTE-163 Phase 1 Stage 1 정합).
-                // NOTE: localTopEmu/localBottomEmu(Int) / pageWidthEmuInt(Int)는 Stage 2 영역에서 pixelToEMU(Long) 반환 격상 시 자연 해소.
+                // X 축 정책 (UDQ_ITER2-1 = A 보조) — full page width 사용 (pageWidthEmu Long).
+                // DOCUNOTE-163 Phase 1 Stage 2 정합 — RectEMU(Long) cascade Long 동형 정합 (변환 부재).
                 val pageLocalClip = RectEMU(
                     left = 0L,
-                    top = localTopEmu.toLong(),
-                    right = pageWidthEmuInt.toLong(),
-                    bottom = localBottomEmu.toLong()
+                    top = localTopEmu,
+                    right = pageWidthEmu,
+                    bottom = localBottomEmu
                 )
 
                 // DOCUNOTE-158 Iteration 3 Stage 1 (D_ITER3-2 = A) — pageTopContentPx 산출.
@@ -1173,23 +1168,23 @@ class ViewportManager {
                 val localPixelY = unzoomedY - cumulativeTop
 
                 // pixel → EMU 환산.
+                // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — pixelToEMU(Long) 격상 후 Long 반환.
                 val rawEmuX = CoordinateSystem.pixelToEMU(localPixelX, dpi)
                 val rawEmuY = CoordinateSystem.pixelToEMU(localPixelY, dpi)
 
                 // page width / height EMU clamp — 사용자가 viewport 가장자리 (페이지 외곽) 에서
                 // stylus 를 올리는 경우 음수 / page 영역 초과 좌표 방지.
-                val pageWidthEmuInt = page.pageSettings.pageSize.widthEmu
-                    .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                val pageHeightEmuInt = page.pageSettings.pageSize.heightEmu
-                    .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                // DOCUNOTE-163 Phase 1 Stage 2 정합 — PageSize.widthEmu/heightEmu(Long) ↔ rawEmuX/Y(Long) 동형 비교.
+                val pageWidthEmu = page.pageSettings.pageSize.widthEmu
+                val pageHeightEmu = page.pageSettings.pageSize.heightEmu
 
-                val clampedX = rawEmuX.coerceIn(0, pageWidthEmuInt)
-                val clampedY = rawEmuY.coerceIn(0, pageHeightEmuInt)
+                val clampedX = rawEmuX.coerceIn(0L, pageWidthEmu)
+                val clampedY = rawEmuY.coerceIn(0L, pageHeightEmu)
 
-                // PointEMU(Long) cascade — Int → Long 변환 (Stage 2 영역에서 자연 해소).
+                // PointEMU(Long) cascade — Long ↔ Long 동형 정합 (변환 부재).
                 return PageLocalHit(
                     pageId = page.id,
-                    point = PointEMU(clampedX.toLong(), clampedY.toLong())
+                    point = PointEMU(clampedX, clampedY)
                 )
             }
 
@@ -1203,16 +1198,14 @@ class ViewportManager {
     /**
      * EMU [Long] → content space pixel 변환 helper (page height 산출 전용).
      *
-     * [CoordinateSystem.emuToPixel] 은 [Int] 인자를 받지만, [com.starpiece.docunote.domain.document.model.PageSize.heightEmu]
-     * 는 [Long] (Domain Model spec v0.2 §3.10 의 미래 매우 큰 페이지 표현 여유). 본 helper
-     * 는 [Long] 을 안전하게 [Int] saturation 한 후 [CoordinateSystem.emuToPixel] 에 위임한다.
+     * **DOCUNOTE-163 Phase 1 Stage 2 (D5=A)**: [CoordinateSystem.emuToPixel] 시그니처가 [Long]
+     * 인자로 격상되어, 본 helper 는 saturation 없이 [Long] 인자를 직접 위임한다.
+     * [PageSize.heightEmu] (Long) ↔ [CoordinateSystem.emuToPixel] (Long) 동형 path.
      *
-     * v0.x 의 A4 (10,692,000) / A5 (7,560,000) / Custom 페이지 크기는 모두
-     * [Int.MAX_VALUE] (2,147,483,647) 이내로 saturation 손실이 발생하지 않는다.
+     * 본 helper 는 호출 site 가독성 (page height 변환 의도 명시) 을 위해 보존된다.
      */
     private fun emuLongToPixel(emuLong: Long, dpi: Float): Float {
-        val emuInt = emuLong.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        return CoordinateSystem.emuToPixel(emuInt, dpi)
+        return CoordinateSystem.emuToPixel(emuLong, dpi)
     }
 
     // ==============================

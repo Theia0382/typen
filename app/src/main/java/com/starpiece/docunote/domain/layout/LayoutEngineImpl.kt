@@ -3778,8 +3778,9 @@ class LayoutEngineImpl(
             if (xInContent < segmentCumulativeX + lineSegment.widthEMU) {
                 hitSegmentIndex = segmentIdxCandidate
                 // segment 안 char offset 산출 — textMeasurement.breakText 위임 (EMU → pixel 변환)
+                // NOTE: xInSegmentEmu(Int) → emuToPixel(Long) 호환을 위한 .toLong() 임시 변환 (Stage 5 영역에서 LineSegment.widthEMU Long 격상 시 자연 해소).
                 val xInSegmentEmu = (xInContent - segmentCumulativeX).coerceAtLeast(0)
-                val xInSegmentPixel = CoordinateSystem.emuToPixel(xInSegmentEmu, defaultDpi)
+                val xInSegmentPixel = CoordinateSystem.emuToPixel(xInSegmentEmu.toLong(), defaultDpi)
                 // breakText 는 Run.text[start..end) 안에서 maxWidthPixel 안에 들어가는 char count 반환.
                 // start = lineSegment.startOffset (LineSegment.startOffset — Run.text 안 0-based offset),
                 // end = lineSegment.endOffset.
@@ -4926,13 +4927,14 @@ class LayoutEngineImpl(
                     }
                     else -> {
                         // segment 안 중간 — measureTextWidth + pixelToEMU 변환
+                        // NOTE: pixelToEMU(Long) 반환 → xOffsetEmu(Int) 호환을 위한 .toInt() 임시 변환 (Stage 5 영역에서 xOffsetEmu Long 격상 시 자연 해소).
                         val partialWidthPixel = textMeasurement.measureTextWidth(
                             format = segment.run.format,
                             text = segment.run.text,
                             start = segment.startOffset,
                             end = segment.startOffset + charOffsetInSegment
                         )
-                        val partialWidthEmu = CoordinateSystem.pixelToEMU(partialWidthPixel, defaultDpi)
+                        val partialWidthEmu = CoordinateSystem.pixelToEMU(partialWidthPixel, defaultDpi).toInt()
                         xOffsetEmu += partialWidthEmu
                     }
                 }

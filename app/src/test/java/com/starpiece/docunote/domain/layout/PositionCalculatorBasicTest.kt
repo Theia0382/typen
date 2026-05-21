@@ -122,8 +122,9 @@ class PositionCalculatorBasicTest : BaseTest() {
         val screenCoord = calculator.documentToScreenPixel(emuX, emuY)
 
         // Then: 올바른 픽셀 좌표 반환
-        val expectedX = CoordinateSystem.emuToPixel(emuX, dpi)
-        val expectedY = CoordinateSystem.emuToPixel(emuY, dpi)
+        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 정합 정합.
+        val expectedX = CoordinateSystem.emuToPixel(emuX.toLong(), dpi)
+        val expectedY = CoordinateSystem.emuToPixel(emuY.toLong(), dpi)
 
         val diffX = abs(screenCoord.x - expectedX)
         val diffY = abs(screenCoord.y - expectedY)
@@ -143,7 +144,9 @@ class PositionCalculatorBasicTest : BaseTest() {
         val recovered = calculator.screenToDocumentEMU(screenCoord.x, screenCoord.y)
 
         // Then: 원래 좌표로 복원 (허용 오차 범위 내)
-        val tolerance = CoordinateSystem.pixelToEMU(0.5f, dpi) // 0.5 픽셀 오차
+        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — pixelToEMU(Long) 격상 후 .toInt() 임시 변환
+        // (DocumentCoordinate.emuX/emuY Int 시그니처 보존 — Stage 4 영역에서 자연 해소).
+        val tolerance = CoordinateSystem.pixelToEMU(0.5f, dpi).toInt() // 0.5 픽셀 오차
 
         val diffX = abs(recovered.emuX - originalEmuX)
         val diffY = abs(recovered.emuY - originalEmuY)

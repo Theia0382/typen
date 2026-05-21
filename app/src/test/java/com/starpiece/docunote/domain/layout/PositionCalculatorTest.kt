@@ -222,11 +222,13 @@ class PositionCalculatorTest : BaseTest() {
     @Test
     fun `documentToScreenPixel should accept EMU within valid range`() {
         // Given: 유효 범위 내 EMU 값
-        val validEMUs = listOf(
+        // DOCUNOTE-163 Phase 1 Stage 2 (UDQ-163-5 = A) — MAX_EMU_COORDINATE Long 격상.
+        // documentToScreenPixel(Int) 시그니처 보존 — Stage 4 영역에서 Long 격상 예정.
+        val validEMUs: List<Pair<Int, Int>> = listOf(
             0 to 0,
             1_000_000 to 500_000,
             10_000_000 to 10_000_000,
-            CoordinateValidator.MAX_EMU_COORDINATE to CoordinateValidator.MAX_EMU_COORDINATE
+            CoordinateValidator.MAX_EMU_COORDINATE.toInt() to CoordinateValidator.MAX_EMU_COORDINATE.toInt()
         )
 
         // When & Then: 예외 없이 변환 성공
@@ -240,7 +242,7 @@ class PositionCalculatorTest : BaseTest() {
     @Test(expected = IllegalArgumentException::class)
     fun `documentToScreenPixel should reject emuX exceeding MAX_EMU_COORDINATE`() {
         // Given: 최대값 초과 EMU X 좌표
-        val tooLargeEmuX = CoordinateValidator.MAX_EMU_COORDINATE + 1
+        val tooLargeEmuX = (CoordinateValidator.MAX_EMU_COORDINATE + 1L).toInt()
         val validEmuY = 100_000
 
         // When: 변환 시도
@@ -253,7 +255,7 @@ class PositionCalculatorTest : BaseTest() {
     fun `documentToScreenPixel should reject emuY exceeding MAX_EMU_COORDINATE`() {
         // Given: 최대값 초과 EMU Y 좌표
         val validEmuX = 100_000
-        val tooLargeEmuY = CoordinateValidator.MAX_EMU_COORDINATE + 1
+        val tooLargeEmuY = (CoordinateValidator.MAX_EMU_COORDINATE + 1L).toInt()
 
         // When: 변환 시도
         calculator.documentToScreenPixel(validEmuX, tooLargeEmuY)
@@ -264,7 +266,7 @@ class PositionCalculatorTest : BaseTest() {
     @Test
     fun `documentToScreenPixel should handle boundary value MAX_EMU_COORDINATE`() {
         // Given: 경계값 MAX_EMU_COORDINATE
-        val maxEmu = CoordinateValidator.MAX_EMU_COORDINATE
+        val maxEmu = CoordinateValidator.MAX_EMU_COORDINATE.toInt()
 
         // When: 변환 실행
         val screen = calculator.documentToScreenPixel(maxEmu, maxEmu)
@@ -277,7 +279,7 @@ class PositionCalculatorTest : BaseTest() {
     @Test
     fun `documentToScreenPixel exception message should include MAX_EMU_COORDINATE`() {
         // Given: 최대값 초과 EMU X 좌표
-        val tooLargeEmuX = CoordinateValidator.MAX_EMU_COORDINATE + 1000
+        val tooLargeEmuX = (CoordinateValidator.MAX_EMU_COORDINATE + 1000L).toInt()
         val validEmuY = 100_000
 
         // When: 변환 시도 및 예외 캡처

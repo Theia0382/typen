@@ -493,11 +493,11 @@ class ShapeRenderer(private val dpi: Float) : V2ShapeRenderer {
      * @return 생성된 Path
      */
     private fun createPathForType(type: ShapeType, start: PointEMU, end: PointEMU): Path {
-        // NOTE: PointEMU.x/y(Long) → emuToPixel(Int) 호환을 위한 .toInt() 임시 변환 (Stage 2 영역에서 자연 해소).
-        val sx = CoordinateSystem.emuToPixel(start.x.toInt(), dpi)
-        val sy = CoordinateSystem.emuToPixel(start.y.toInt(), dpi)
-        val ex = CoordinateSystem.emuToPixel(end.x.toInt(), dpi)
-        val ey = CoordinateSystem.emuToPixel(end.y.toInt(), dpi)
+        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 후 PointEMU(Long) 동형 호출 (변환 부재).
+        val sx = CoordinateSystem.emuToPixel(start.x, dpi)
+        val sy = CoordinateSystem.emuToPixel(start.y, dpi)
+        val ex = CoordinateSystem.emuToPixel(end.x, dpi)
+        val ey = CoordinateSystem.emuToPixel(end.y, dpi)
 
         // 닫힌 도형의 경우 좌상단/우하단으로 정규화
         val left = minOf(sx, ex)
@@ -523,7 +523,7 @@ class ShapeRenderer(private val dpi: Float) : V2ShapeRenderer {
                     moveTo(sx, sy)
                     lineTo(ex, ey)
                     lineTo(
-                        CoordinateSystem.emuToPixel(start.x.toInt(), dpi),
+                        CoordinateSystem.emuToPixel(start.x, dpi),
                         ey
                     )
                     close()
@@ -548,14 +548,14 @@ class ShapeRenderer(private val dpi: Float) : V2ShapeRenderer {
         }
 
         return Path().apply {
-            // NOTE: PointEMU.x/y(Long) → emuToPixel(Int) 호환을 위한 .toInt() 임시 변환 (Stage 2 영역에서 자연 해소).
-            val firstX = CoordinateSystem.emuToPixel(vertices[0].x.toInt(), dpi)
-            val firstY = CoordinateSystem.emuToPixel(vertices[0].y.toInt(), dpi)
+            // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 후 PointEMU(Long) 동형 호출 (변환 부재).
+            val firstX = CoordinateSystem.emuToPixel(vertices[0].x, dpi)
+            val firstY = CoordinateSystem.emuToPixel(vertices[0].y, dpi)
             moveTo(firstX, firstY)
 
             for (i in 1 until vertices.size) {
-                val px = CoordinateSystem.emuToPixel(vertices[i].x.toInt(), dpi)
-                val py = CoordinateSystem.emuToPixel(vertices[i].y.toInt(), dpi)
+                val px = CoordinateSystem.emuToPixel(vertices[i].x, dpi)
+                val py = CoordinateSystem.emuToPixel(vertices[i].y, dpi)
                 lineTo(px, py)
             }
 
@@ -653,11 +653,11 @@ class ShapeRenderer(private val dpi: Float) : V2ShapeRenderer {
         end: PointEMU,
         lineStyle: LineStyle
     ) {
-        // NOTE: PointEMU.x/y(Long) → emuToPixel(Int) 호환을 위한 .toInt() 임시 변환 (Stage 2 영역에서 자연 해소).
-        val ex = CoordinateSystem.emuToPixel(end.x.toInt(), dpi)
-        val ey = CoordinateSystem.emuToPixel(end.y.toInt(), dpi)
-        val sx = CoordinateSystem.emuToPixel(start.x.toInt(), dpi)
-        val sy = CoordinateSystem.emuToPixel(start.y.toInt(), dpi)
+        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 후 PointEMU(Long) 동형 호출 (변환 부재).
+        val ex = CoordinateSystem.emuToPixel(end.x, dpi)
+        val ey = CoordinateSystem.emuToPixel(end.y, dpi)
+        val sx = CoordinateSystem.emuToPixel(start.x, dpi)
+        val sy = CoordinateSystem.emuToPixel(start.y, dpi)
 
         // 시작점->끝점 방향의 각도 (라디안)
         val angle = kotlin.math.atan2(

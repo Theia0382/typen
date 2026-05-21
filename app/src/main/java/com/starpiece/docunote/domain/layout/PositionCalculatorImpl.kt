@@ -113,12 +113,16 @@ class PositionCalculatorImpl(
 
     @Throws(IllegalArgumentException::class)
     override fun documentToScreenPixel(emuX: Int, emuY: Int): Point2D {
-        CoordinateValidator.requireValidEMU(emuX, "emuX")
-        CoordinateValidator.requireValidEMU(emuY, "emuY")
+        // NOTE: PositionCalculator.documentToScreenPixel(Int) 시그니처 보존 — Stage 4 영역에서 Long 격상 예정.
+        // CoordinateValidator.requireValidEMU(Long) / emuToPixel(Long) 호환을 위한 .toLong() 임시 변환 (Stage 4 영역에서 자연 해소).
+        val emuXLong = emuX.toLong()
+        val emuYLong = emuY.toLong()
+        CoordinateValidator.requireValidEMU(emuXLong, "emuX")
+        CoordinateValidator.requireValidEMU(emuYLong, "emuY")
 
         val dpi = getDPI()
-        val pixelX = CoordinateSystem.emuToPixel(emuX, dpi)
-        val pixelY = CoordinateSystem.emuToPixel(emuY, dpi)
+        val pixelX = CoordinateSystem.emuToPixel(emuXLong, dpi)
+        val pixelY = CoordinateSystem.emuToPixel(emuYLong, dpi)
         return Point2D(pixelX, pixelY)
     }
 
@@ -164,13 +168,17 @@ class PositionCalculatorImpl(
         emuY: Int,
         transformState: TransformState
     ): Point2D {
-        CoordinateValidator.requireValidEMU(emuX, "emuX")
-        CoordinateValidator.requireValidEMU(emuY, "emuY")
+        // NOTE: PositionCalculator.documentToScreenPixelWithTransform(Int) 시그니처 보존 — Stage 4 영역에서 Long 격상 예정.
+        // CoordinateValidator.requireValidEMU(Long) / emuToPixel(Long) 호환을 위한 .toLong() 임시 변환 (Stage 4 영역에서 자연 해소).
+        val emuXLong = emuX.toLong()
+        val emuYLong = emuY.toLong()
+        CoordinateValidator.requireValidEMU(emuXLong, "emuX")
+        CoordinateValidator.requireValidEMU(emuYLong, "emuY")
 
         // EMU → Content (pixel) → Screen (Transform 적용)
         val dpi = getDPI()
-        val contentX = CoordinateSystem.emuToPixel(emuX, dpi)
-        val contentY = CoordinateSystem.emuToPixel(emuY, dpi)
+        val contentX = CoordinateSystem.emuToPixel(emuXLong, dpi)
+        val contentY = CoordinateSystem.emuToPixel(emuYLong, dpi)
         val (screenX, screenY) = transformState.contentToScreen(contentX, contentY)
         return Point2D(screenX, screenY)
     }
@@ -185,6 +193,7 @@ class PositionCalculatorImpl(
         val clampedY = screenY.coerceAtLeast(0f)
 
         // Step 2: pixel → EMU 변환 (Document 전체 좌표계)
+        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — pixelToEMU(Long) 격상 후 Long 반환.
         val dpi = getDPI()
         val emuX = CoordinateSystem.pixelToEMU(clampedX, dpi)
         val emuY = CoordinateSystem.pixelToEMU(clampedY, dpi)
@@ -200,11 +209,12 @@ class PositionCalculatorImpl(
             )
         }
 
+        // NOTE: DocumentCoordinate.emuX/emuY(Int) 호환을 위한 .toInt() 임시 변환 (Stage 4 영역에서 DocumentCoordinate Long 격상 시 자연 해소).
         return DocumentCoordinate(
             pageId = documentLocation?.pageId,
             paragraphId = documentLocation?.paragraphId,
-            emuX = emuX,
-            emuY = emuY
+            emuX = emuX.toInt(),
+            emuY = emuY.toInt()
         )
     }
 
@@ -217,6 +227,7 @@ class PositionCalculatorImpl(
         val (contentX, contentY) = transformState.screenToContent(screenX, screenY)
 
         // Step 2: 클램핑 + EMU 변환
+        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — pixelToEMU(Long) 격상 후 Long 반환.
         val clampedContentX = contentX.coerceAtLeast(0f)
         val clampedContentY = contentY.coerceAtLeast(0f)
         val dpi = getDPI()
@@ -226,11 +237,12 @@ class PositionCalculatorImpl(
         // Step 3: Document 전체 좌표계 emuY → page 식별
         val documentLocation = locateDocumentEmuY(emuY)
 
+        // NOTE: DocumentCoordinate.emuX/emuY(Int) 호환을 위한 .toInt() 임시 변환 (Stage 4 영역에서 DocumentCoordinate Long 격상 시 자연 해소).
         return DocumentCoordinate(
             pageId = documentLocation?.pageId,
             paragraphId = documentLocation?.paragraphId,
-            emuX = emuX,
-            emuY = emuY
+            emuX = emuX.toInt(),
+            emuY = emuY.toInt()
         )
     }
 
@@ -269,6 +281,7 @@ class PositionCalculatorImpl(
         val clampedY = contentY.coerceAtLeast(0f)
 
         // Step 3: pixel → EMU 변환 (Document 전체 좌표계)
+        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — pixelToEMU(Long) 격상 후 Long 반환.
         val emuX = CoordinateSystem.pixelToEMU(clampedX, viewportState.dpi)
         val emuY = CoordinateSystem.pixelToEMU(clampedY, viewportState.dpi)
 
@@ -276,11 +289,10 @@ class PositionCalculatorImpl(
         val pageLocation = locatePageByDocumentEmuY(emuY) ?: return HitTestResult.OutOfBounds(pageId = null)
 
         // Step 5: page-local 좌표 산출 (Document 전체 좌표 → page-local)
-        // NOTE: CoordinateSystem.pixelToEMU 반환 Int → PointEMU(Long) cascade로 .toLong() 변환
-        // (Stage 2 영역에서 pixelToEMU 반환 Long 격상 시 자연 해소).
+        // DOCUNOTE-163 Phase 1 Stage 2 정합 — pixelToEMU(Long) ↔ PointEMU(Long) 동형 정합 (변환 부재).
         val pointPageLocal = PointEMU(
-            x = emuX.toLong(),
-            y = (emuY - pageLocation.pageOffsetY).toLong()
+            x = emuX,
+            y = emuY - pageLocation.pageOffsetY
         )
 
         // Step 6: v2 LayoutEngine.hitTestText 위임
@@ -377,9 +389,13 @@ class PositionCalculatorImpl(
      * Document.pages 의 평면 sequence (PermanentPage + EphemeralPage 모두 포함) 를 순회하며
      * `pageSettings.pageSize.heightEmu` 누적. emuY 가 마지막 page 의 끝을 넘어서면 마지막 page 반환.
      *
+     * **DOCUNOTE-163 Phase 1 Stage 2 (D5=A)**: emuY 인자 Int → Long 격상.
+     * CoordinateSystem.pixelToEMU(Long) cascade 정합 — 호출처 ([calculateRect] / [calculatePosition])
+     * 의 emuY 가 Long 이 되어 private helper 도 Long 으로 정합.
+     *
      * @return [emuY] 가 속한 [PageLocation], Document 가 비어있으면 null
      */
-    private fun locatePageByDocumentEmuY(emuY: Int): PageLocation? {
+    private fun locatePageByDocumentEmuY(emuY: Long): PageLocation? {
         var accumulatedY = 0L
         var lastLocation: PageLocation? = null
         for (page in document.pages) {
@@ -389,7 +405,7 @@ class PositionCalculatorImpl(
                 pageOffsetY = accumulatedY.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
                 pageHeightEmu = pageHeight
             )
-            if (emuY.toLong() < accumulatedY + pageHeight) {
+            if (emuY < accumulatedY + pageHeight) {
                 return lastLocation
             }
             accumulatedY += pageHeight
@@ -413,8 +429,10 @@ class PositionCalculatorImpl(
      *
      * locatePageByDocumentEmuY + page 가 PermanentPage 인 경우 첫 paragraph 식별. EphemeralPage 인 경우
      * 부모 PermanentPage + flowRange 의 첫 paragraph 식별.
+     *
+     * **DOCUNOTE-163 Phase 1 Stage 2 (D5=A)**: emuY 인자 Int → Long 격상 (private helper 정합).
      */
-    private fun locateDocumentEmuY(emuY: Int): DocumentLocation? {
+    private fun locateDocumentEmuY(emuY: Long): DocumentLocation? {
         val pageLocation = locatePageByDocumentEmuY(emuY) ?: return null
         val page = document.pages.firstOrNull { it.id == pageLocation.pageId } ?: return null
 

@@ -92,24 +92,25 @@ class TextRendererImpl(
         val dpi = mediaContext.dpi
 
         // paragraph-local origin 산출 (page-local EMU → pixel).
-        // NOTE: PointEMU.x/y(Long) → emuToPixel(Int) 호환을 위한 .toInt() 임시 변환 (Stage 2 영역에서 emuToPixel(Long) 격상 시 자연 해소).
-        val paragraphLeftPixel = CoordinateSystem.emuToPixel(paragraphTopPageLocal.x.toInt(), dpi)
-        val paragraphTopPixel = CoordinateSystem.emuToPixel(paragraphTopPageLocal.y.toInt(), dpi)
+        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 후 PointEMU(Long) 동형 호출 (변환 부재).
+        val paragraphLeftPixel = CoordinateSystem.emuToPixel(paragraphTopPageLocal.x, dpi)
+        val paragraphTopPixel = CoordinateSystem.emuToPixel(paragraphTopPageLocal.y, dpi)
 
         // contentWidth 산출 (UDQ-1 정책 정합 — line.width 최댓값을 자연 fallback 으로 사용).
         // line-break 가 contentWidthEmu 안 fit 을 보장한 결과이므로 line 들의 width 최댓값이
         // 정렬 기준 영역 너비와 의미적으로 일치한다 (LayoutEngine spec §3.4 / Renderer spec §5.1).
+        // NOTE: ParagraphLineLayout 의 width/baselineOffset/lineHeight/widthEMU(Int) → emuToPixel(Long) 호환을 위한 .toLong() 임시 변환 (Stage 5 영역에서 ParagraphLineLayout Long 격상 시 자연 해소).
         val contentWidthEmu = lineLayout.lines.maxOf { it.width }
-        val contentWidthPixel = CoordinateSystem.emuToPixel(contentWidthEmu, dpi)
+        val contentWidthPixel = CoordinateSystem.emuToPixel(contentWidthEmu.toLong(), dpi)
 
         // line-by-line 순회 — currentTopY 누적 (paragraph-local pixel).
         var currentTopY = paragraphTopPixel
 
         for (line in lineLayout.lines) {
-            val baselineY = currentTopY + CoordinateSystem.emuToPixel(line.baselineOffset, dpi)
+            val baselineY = currentTopY + CoordinateSystem.emuToPixel(line.baselineOffset.toLong(), dpi)
 
             // alignment 적용 — line 의 시작 X 산출.
-            val lineWidthPixel = CoordinateSystem.emuToPixel(line.width, dpi)
+            val lineWidthPixel = CoordinateSystem.emuToPixel(line.width.toLong(), dpi)
             val lineStartX = when (paragraph.format.alignment) {
                 TextAlignment.LEFT -> paragraphLeftPixel
                 TextAlignment.CENTER ->
@@ -126,7 +127,7 @@ class TextRendererImpl(
             for (segment in line.segments) {
                 val text = segment.text
                 if (text.isEmpty()) {
-                    currentX += CoordinateSystem.emuToPixel(segment.widthEMU, dpi)
+                    currentX += CoordinateSystem.emuToPixel(segment.widthEMU.toLong(), dpi)
                     continue
                 }
 
@@ -134,11 +135,11 @@ class TextRendererImpl(
                 // 를 모두 단일 책임으로 처리 (Stage 5 SRP 정합).
                 val paint = paintPool.acquirePaint(segment.run.format)
                 canvas.drawText(text, currentX, baselineY, paint)
-                currentX += CoordinateSystem.emuToPixel(segment.widthEMU, dpi)
+                currentX += CoordinateSystem.emuToPixel(segment.widthEMU.toLong(), dpi)
             }
 
             // 다음 line advance.
-            currentTopY += CoordinateSystem.emuToPixel(line.lineHeight, dpi)
+            currentTopY += CoordinateSystem.emuToPixel(line.lineHeight.toLong(), dpi)
         }
     }
 }

@@ -95,10 +95,12 @@ class ElementDragHandler(
     fun handleDrag(contentX: Float, contentY: Float): Boolean {
         val currentElement = getSelectedElement() ?: return false
 
+        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — pixelToEMU(Long) 격상 후 Long 반환.
+        // NOTE: SelectableElement.getHandleAt/containsPoint(Int) 호환 + onMove/onResize callback(Int) 시그니처 호환을 위한 .toInt() 임시 변환
+        // (Stage 3 영역에서 SelectableElement / callback Long 격상 시 자연 해소).
         val currentEmuX = CoordinateSystem.pixelToEMU(contentX, dpi).toInt()
         val currentEmuY = CoordinateSystem.pixelToEMU(contentY, dpi).toInt()
-        // NOTE: currentEmuX/Y는 Int (CoordinateSystem.pixelToEMU 반환 Int — Stage 2 영역에서 Long 격상 예정).
-        // PointEMU(Long) cascade로 .toLong() 변환.
+        // PointEMU(Long) cascade — Int → Long 변환 (Stage 3 영역에서 자연 해소).
         val currentEMU = PointEMU(currentEmuX.toLong(), currentEmuY.toLong())
 
         // 첫 번째 드래그 이벤트: 드래그 시작점으로 조작 모드 결정

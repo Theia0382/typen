@@ -329,7 +329,8 @@ fun createDocumentWithParagraphs(vararg texts: String): Document {
  * @return EMU 값
  */
 fun pointToEMU(pt: Double): Int {
-    return com.starpiece.docunote.domain.layout.CoordinateSystem.pointToEMU(pt.toFloat())
+    // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — CoordinateSystem.pointToEMU(Long) 격상 후 test util Int 시그니처 보존을 위한 .toInt() 임시 변환.
+    return com.starpiece.docunote.domain.layout.CoordinateSystem.pointToEMU(pt.toFloat()).toInt()
 }
 
 /**
@@ -347,5 +348,6 @@ fun pointToEMU(pt: Double): Int {
  * @return Pixel 값 (160 DPI 기준)
  */
 fun emuToPixel(emu: Int): Float {
-    return com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel(emu, 160f)
+    // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — CoordinateSystem.emuToPixel(Long) 격상 후 .toLong() 임시 변환.
+    return com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel(emu.toLong(), 160f)
 }

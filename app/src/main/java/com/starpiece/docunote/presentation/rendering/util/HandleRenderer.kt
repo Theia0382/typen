@@ -113,9 +113,9 @@ class HandleRenderer {
         ) {
             val handles = element.getHandlePositions()
             for ((_, point) in handles) {
-                // NOTE: PointEMU.x/y(Long) → emuToPixel(Int) 호환을 위한 .toInt() 임시 변환 (Stage 2 영역에서 자연 해소).
-                val px = CoordinateSystem.emuToPixel(point.x.toInt(), dpi)
-                val py = CoordinateSystem.emuToPixel(point.y.toInt(), dpi)
+                // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 후 PointEMU(Long) 동형 호출 (변환 부재).
+                val px = CoordinateSystem.emuToPixel(point.x, dpi)
+                val py = CoordinateSystem.emuToPixel(point.y, dpi)
 
                 // 흰색 채우기 원 (배경)
                 canvas.drawCircle(px, py, HANDLE_RADIUS_PX, handleFillPaint)
@@ -183,9 +183,9 @@ class HandleRenderer {
             // Pre-144 정합 (UDQ_ITER13-6 = A): 8 ResizeHandle + 1 RotationHandle
             val handles = HandlePosition.boundsHandlePositions(bounds)
             for ((_, point) in handles) {
-                // NOTE: PointEMU.x/y(Long) → emuToPixel(Int) 호환을 위한 .toInt() 임시 변환 (Stage 2 영역에서 자연 해소).
-                val px = CoordinateSystem.emuToPixel(point.x.toInt(), dpi)
-                val py = CoordinateSystem.emuToPixel(point.y.toInt(), dpi)
+                // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 후 PointEMU(Long) 동형 호출 (변환 부재).
+                val px = CoordinateSystem.emuToPixel(point.x, dpi)
+                val py = CoordinateSystem.emuToPixel(point.y, dpi)
 
                 // 흰색 채우기 원 (배경)
                 canvas.drawCircle(px, py, HANDLE_RADIUS_PX, handleFillPaint)

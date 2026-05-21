@@ -92,15 +92,16 @@ class AndroidLineBreaker(
         dpi: Float
     ): ParagraphLineLayout {
         // 방어적 처리: contentWidthEMU 최소값 보장
+        // NOTE: contentWidthEMU(Int) / firstLineIndent(Int) → emuToPixel(Long) 호환을 위한 .toLong() 임시 변환 (Stage 5 영역에서 LineBreaker contentWidthEMU Long 격상 시 자연 해소).
         val safeContentWidthEMU = max(contentWidthEMU, MIN_CONTENT_WIDTH_EMU)
-        val contentWidthPixel = CoordinateSystem.emuToPixel(safeContentWidthEMU, dpi)
+        val contentWidthPixel = CoordinateSystem.emuToPixel(safeContentWidthEMU.toLong(), dpi)
 
         // lineSpacing 보정: 0 이하이면 최소 0.5
         val lineSpacing = max(paragraph.format.lineSpacing, MIN_LINE_SPACING)
 
         // firstLineIndent를 Pixel로 변환
         val firstLineIndentPixel = if (paragraph.format.firstLineIndent != 0) {
-            CoordinateSystem.emuToPixel(paragraph.format.firstLineIndent, dpi)
+            CoordinateSystem.emuToPixel(paragraph.format.firstLineIndent.toLong(), dpi)
         } else {
             0f
         }
@@ -193,10 +194,11 @@ class AndroidLineBreaker(
                 val segmentEnd = runOffset + charCount
 
                 // 세그먼트 너비 측정
+                // NOTE: pixelToEMU(Long) 반환 → LineSegment.widthEMU(Int) 호환을 위한 .toInt() 임시 변환 (Stage 5 영역에서 LineSegment Long 격상 시 자연 해소).
                 val segmentWidthPixel = textMeasurement.measureTextWidth(
                     run.format, run.text, segmentStart, segmentEnd
                 )
-                val segmentWidthEMU = CoordinateSystem.pixelToEMU(segmentWidthPixel, dpi)
+                val segmentWidthEMU = CoordinateSystem.pixelToEMU(segmentWidthPixel, dpi).toInt()
 
                 // FontMetrics 갱신 (줄 높이 계산용)
                 val fontMetrics = paintPool.getFontMetrics(run.format)
@@ -285,13 +287,15 @@ class AndroidLineBreaker(
         dpi: Float
     ) {
         // lineHeight 계산 (EMU)
+        // NOTE: pixelToEMU(Long) / pointToEMU(Long) 반환 → LineInfo.lineHeight/baselineOffset(Int) 호환을 위한 .toInt() 임시 변환
+        //       (Stage 5 영역에서 LineInfo Long 격상 시 자연 해소).
         val rawLineHeightPixel = maxAscent + maxDescent
 
         // ascent/descent가 둘 다 0인 경우 (세그먼트 없는 빈 줄 등) 기본 높이 사용
-        val rawLineHeightEMU = if (rawLineHeightPixel > 0f) {
-            CoordinateSystem.pixelToEMU(rawLineHeightPixel, dpi)
+        val rawLineHeightEMU: Int = if (rawLineHeightPixel > 0f) {
+            CoordinateSystem.pixelToEMU(rawLineHeightPixel, dpi).toInt()
         } else {
-            CoordinateSystem.pointToEMU(LayoutConstants.DEFAULT_LINE_HEIGHT_PT)
+            CoordinateSystem.pointToEMU(LayoutConstants.DEFAULT_LINE_HEIGHT_PT).toInt()
         }
 
         // lineSpacing 적용
@@ -306,8 +310,8 @@ class AndroidLineBreaker(
         // Float (0.8f) → Double (0.8) 정밀도 통일 — 일반 production EMU 범위 (~6.35M EMU = 500pt 이하)
         // 에서는 Int 결과 동일, 이론적으로 EMU ≥ 5,242,881 영역에서 ±1 EMU sub-pixel 차이 가능.
         // (AndroidLineBreakerBaselineRatioTest 정밀도 회귀 격리 검증)
-        val baselineOffsetEMU = if (maxAscent > 0f) {
-            CoordinateSystem.pixelToEMU(maxAscent, dpi)
+        val baselineOffsetEMU: Int = if (maxAscent > 0f) {
+            CoordinateSystem.pixelToEMU(maxAscent, dpi).toInt()
         } else {
             (rawLineHeightEMU * LayoutConstants.BASELINE_OFFSET_RATIO).toInt()
         }

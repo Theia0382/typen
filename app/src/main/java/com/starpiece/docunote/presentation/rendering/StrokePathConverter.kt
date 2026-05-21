@@ -47,16 +47,17 @@ object StrokePathConverter {
         }
 
         // 첫 포인트로 이동
+        // NOTE: StrokePoint.x/y(Int) → emuToPixel(Long) 호환을 위한 .toLong() 임시 변환 (164 영역에서 StrokePoint Long 격상 시 자연 해소).
         val firstPoint = element.points.first()
-        val firstX = CoordinateSystem.emuToPixel(firstPoint.x, dpi)
-        val firstY = CoordinateSystem.emuToPixel(firstPoint.y, dpi)
+        val firstX = CoordinateSystem.emuToPixel(firstPoint.x.toLong(), dpi)
+        val firstY = CoordinateSystem.emuToPixel(firstPoint.y.toLong(), dpi)
         path.moveTo(firstX, firstY)
 
         // 나머지 포인트들을 직선으로 연결
         for (i in 1 until element.points.size) {
             val point = element.points[i]
-            val x = CoordinateSystem.emuToPixel(point.x, dpi)
-            val y = CoordinateSystem.emuToPixel(point.y, dpi)
+            val x = CoordinateSystem.emuToPixel(point.x.toLong(), dpi)
+            val y = CoordinateSystem.emuToPixel(point.y.toLong(), dpi)
             path.lineTo(x, y)
         }
 
