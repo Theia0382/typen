@@ -480,11 +480,15 @@ class ShapeViewModel(
      * [ShapeElement] 를 역순 traversal 하여 bounds 포함 여부로 hit 판단 (Z-order 상위
      * 우선).
      *
-     * @param x X 좌표 (page-local EMU).
-     * @param y Y 좌표 (page-local EMU).
+     * **타입** (DOCUNOTE-163 Phase 2 Stage 9, D3 정합): [x] / [y] [Long] — page-local EMU
+     * 좌표는 [RectEMU.left]/[RectEMU.right]/[RectEMU.top]/[RectEMU.bottom] Long 영역과 동형
+     * (Phase 1 Stage 1 PointEMU/RectEMU Long 격상 정합).
+     *
+     * @param x X 좌표 (page-local EMU, [Long]).
+     * @param y Y 좌표 (page-local EMU, [Long]).
      * @return 해당 위치의 [ShapeElement.id], 없으면 null.
      */
-    fun hitTest(x: Int, y: Int): ElementId? {
+    fun hitTest(x: Long, y: Long): ElementId? {
         val document = editorViewModel.document.value
         // 역순 traversal — 최신 추가 (Z-order 상위) 우선.
         return document.pages
