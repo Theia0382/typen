@@ -99,7 +99,7 @@ class TextRendererImpl(
         // contentWidth 산출 (UDQ-1 정책 정합 — line.width 최댓값을 자연 fallback 으로 사용).
         // line-break 가 contentWidthEmu 안 fit 을 보장한 결과이므로 line 들의 width 최댓값이
         // 정렬 기준 영역 너비와 의미적으로 일치한다 (LayoutEngine spec §3.4 / Renderer spec §5.1).
-        // NOTE: ParagraphLineLayout 의 width/baselineOffset/lineHeight/widthEMU(Int) → emuToPixel(Long) 호환을 위한 .toLong() 임시 변환 (Stage 5 영역에서 ParagraphLineLayout Long 격상 시 자연 해소).
+        // NOTE: ParagraphLineLayout 의 width/baselineOffset/lineHeight/widthEMU(Int) → emuToPixel(Long) 호환을 위한 .toLong() 임시 변환 (175 영역에서 LineLayout API Long 격상 시 자연 해소 — DOCUNOTE-163 D4=B 영역 분리).
         val contentWidthEmu = lineLayout.lines.maxOf { it.width }
         val contentWidthPixel = CoordinateSystem.emuToPixel(contentWidthEmu.toLong(), dpi)
 
