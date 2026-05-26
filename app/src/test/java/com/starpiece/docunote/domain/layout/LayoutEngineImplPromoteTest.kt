@@ -115,8 +115,8 @@ class LayoutEngineImplPromoteTest {
         color = 0xFF000000.toInt(),
         baseWidth = 2.0f,
         points = listOf(
-            StrokePoint(x = 100, y = 100, pressure = 0.5f, timestamp = 0L),
-            StrokePoint(x = 200, y = 200, pressure = 0.5f, timestamp = 1L)
+            StrokePoint(x = 100L, y = 100L, pressure = 0.5f, timestamp = 0L),
+            StrokePoint(x = 200L, y = 200L, pressure = 0.5f, timestamp = 1L)
         )
     )
 
