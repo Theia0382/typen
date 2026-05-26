@@ -100,17 +100,17 @@ class HandwritingViewModelEraserTest : BaseTest() {
     @Test
     fun `eraseStrokeElementsAt — 다중 교차 stroke 는 각각 RemoveOverlay 개별 dispatch`() = runTest {
         // Arrange — 3 stroke 모두 (0, 0) 영역에서 교차.
-        val stroke1 = strokeElementAt(startX = 0, startY = 0, endX = 100, endY = 100)
-        val stroke2 = strokeElementAt(startX = 50, startY = 50, endX = 150, endY = 150)
-        val stroke3 = strokeElementAt(startX = 20, startY = 20, endX = 80, endY = 80)
+        val stroke1 = strokeElementAt(startX = 0L, startY = 0L, endX = 100L, endY = 100L)
+        val stroke2 = strokeElementAt(startX = 50L, startY = 50L, endX = 150L, endY = 150L)
+        val stroke3 = strokeElementAt(startX = 20L, startY = 20L, endX = 80L, endY = 80L)
         documentFlow.value = documentWithOverlays(listOf(stroke1, stroke2, stroke3))
 
         // Act — eraser 가 모든 stroke 와 교차하는 충분히 큰 반경.
         handwritingViewModel.eraseStrokeElementsAt(
             pageId = pageId,
-            eraserCenterX = 50,
-            eraserCenterY = 50,
-            eraserRadius = 200
+            eraserCenterX = 50L,
+            eraserCenterY = 50L,
+            eraserRadius = 200L
         )
 
         // Assert — 각 stroke 별 단일 RemoveOverlay dispatch (multi dispatch loop).
@@ -136,16 +136,16 @@ class HandwritingViewModelEraserTest : BaseTest() {
     @Test
     fun `eraseStrokeElementsAt — 단일 교차 stroke 는 단일 RemoveOverlay dispatch`() = runTest {
         // Arrange — stroke 1 개만 교차 영역에 위치.
-        val intersecting = strokeElementAt(startX = 0, startY = 0, endX = 100, endY = 100)
-        val outside = strokeElementAt(startX = 10000, startY = 10000, endX = 10100, endY = 10100)
+        val intersecting = strokeElementAt(startX = 0L, startY = 0L, endX = 100L, endY = 100L)
+        val outside = strokeElementAt(startX = 10000L, startY = 10000L, endX = 10100L, endY = 10100L)
         documentFlow.value = documentWithOverlays(listOf(intersecting, outside))
 
         // Act
         handwritingViewModel.eraseStrokeElementsAt(
             pageId = pageId,
-            eraserCenterX = 50,
-            eraserCenterY = 50,
-            eraserRadius = 100
+            eraserCenterX = 50L,
+            eraserCenterY = 50L,
+            eraserRadius = 100L
         )
 
         // Assert — intersecting 만 dispatch, outside 는 영향 없음.
@@ -167,16 +167,16 @@ class HandwritingViewModelEraserTest : BaseTest() {
     @Test
     fun `eraseStrokeElementsAt — 모든 stroke 비교차 시 dispatch 0`() = runTest {
         // Arrange — 모든 stroke 가 eraser 와 멀리 떨어진 위치.
-        val far1 = strokeElementAt(startX = 10000, startY = 10000, endX = 10100, endY = 10100)
-        val far2 = strokeElementAt(startX = 20000, startY = 20000, endX = 20100, endY = 20100)
+        val far1 = strokeElementAt(startX = 10000L, startY = 10000L, endX = 10100L, endY = 10100L)
+        val far2 = strokeElementAt(startX = 20000L, startY = 20000L, endX = 20100L, endY = 20100L)
         documentFlow.value = documentWithOverlays(listOf(far1, far2))
 
         // Act — eraser 좌표는 (50, 50), 반경 100.
         handwritingViewModel.eraseStrokeElementsAt(
             pageId = pageId,
-            eraserCenterX = 50,
-            eraserCenterY = 50,
-            eraserRadius = 100
+            eraserCenterX = 50L,
+            eraserCenterY = 50L,
+            eraserRadius = 100L
         )
 
         // Assert — RemoveOverlay dispatch 0.
@@ -197,9 +197,9 @@ class HandwritingViewModelEraserTest : BaseTest() {
         // Act
         handwritingViewModel.eraseStrokeElementsAt(
             pageId = pageId,
-            eraserCenterX = 50,
-            eraserCenterY = 50,
-            eraserRadius = 100
+            eraserCenterX = 50L,
+            eraserCenterY = 50L,
+            eraserRadius = 100L
         )
 
         // Assert — early return path, dispatch 0.
@@ -216,7 +216,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
     fun `eraseStrokeElementsAt — Page not found 시 dispatch 0`() = runTest {
         // Arrange — Document 에 fixture pageId 가 부재 (다른 PageId 의 Page 만 보유).
         val otherPageId = PageId.generate()
-        val stroke = strokeElementAt(startX = 0, startY = 0, endX = 100, endY = 100)
+        val stroke = strokeElementAt(startX = 0L, startY = 0L, endX = 100L, endY = 100L)
         documentFlow.value = documentWithOverlays(
             overlays = listOf(stroke),
             actualPageId = otherPageId
@@ -225,9 +225,9 @@ class HandwritingViewModelEraserTest : BaseTest() {
         // Act — 부재 pageId 로 호출.
         handwritingViewModel.eraseStrokeElementsAt(
             pageId = pageId,
-            eraserCenterX = 50,
-            eraserCenterY = 50,
-            eraserRadius = 100
+            eraserCenterX = 50L,
+            eraserCenterY = 50L,
+            eraserRadius = 100L
         )
 
         // Assert — Page 미발견 early return, dispatch 0.
@@ -248,18 +248,17 @@ class HandwritingViewModelEraserTest : BaseTest() {
      * 알고리즘의 최소 점 수 충족.
      */
     private fun strokeElementAt(
-        startX: Int,
-        startY: Int,
-        endX: Int,
-        endY: Int
+        startX: Long,
+        startY: Long,
+        endX: Long,
+        endY: Long
     ): StrokeElement {
         require(endX > startX) { "endX > startX 필요 — I-PE1 정합" }
         require(endY > startY) { "endY > startY 필요 — I-PE1 정합" }
 
-        // NOTE: startX/Y/endX/Y(Int) → RectEMU(Long) cascade로 .toLong() 변환 (164 영역에서 자연 해소).
         return StrokeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left = startX.toLong(), top = startY.toLong(), right = endX.toLong(), bottom = endY.toLong()),
+            bounds = RectEMU(left = startX, top = startY, right = endX, bottom = endY),
             zOrder = 0,
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),
