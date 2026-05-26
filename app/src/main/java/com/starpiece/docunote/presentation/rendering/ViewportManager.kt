@@ -1051,9 +1051,9 @@ class ViewportManager {
      *
      * # PointEMU bounds invariant
      *
-     * 산출된 [PointEMU.x] / [PointEMU.y] 는 0 이상의 정수 (음수 clamp 적용). page width / height
-     * EMU 의 [Int] saturation 은 [Int.MAX_VALUE] 이내 — A4 (7,560,000 EMU width) 등 v0.x 페이지
-     * 크기는 모두 안전 범위.
+     * 산출된 [PointEMU.x] / [PointEMU.y] 는 0 이상의 [Long] (음수 clamp 적용). page width / height
+     * EMU 의 [Long] 범위는 [Long.MAX_VALUE] 이내 — A4 (7,560,000 EMU width) 등 v0.x 페이지
+     * 크기는 모두 안전 범위 (DOCUNOTE-163 Phase 1 Stage 1 — PointEMU/RectEMU Long 격상).
      *
      * @param document 대상 [Document] (page 누적 + page width clamp 의 source).
      * @param contentX Compose pointer event 의 layout-local X 좌표 (px). Iter 14 Stage 2 이후
@@ -1299,7 +1299,8 @@ fun Rect.expand(margin: Int): Rect {
  * stroke point 누적한다.
  *
  * @property pageId hit page 의 [PageId] (PermanentPage 또는 EphemeralPage).
- * @property point page-local [PointEMU] 좌표 (page 좌상단 = `(0, 0)` 기준, 0 이상의 [Int]).
+ * @property point page-local [PointEMU] 좌표 (page 좌상단 = `(0, 0)` 기준, 0 이상의 [Long] —
+ *   DOCUNOTE-163 Phase 1 Stage 1 PointEMU Long 격상).
  */
 data class PageLocalHit(
     val pageId: PageId,

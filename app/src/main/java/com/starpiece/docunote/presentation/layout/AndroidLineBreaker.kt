@@ -92,7 +92,9 @@ class AndroidLineBreaker(
         dpi: Float
     ): ParagraphLineLayout {
         // 방어적 처리: contentWidthEMU 최소값 보장
-        // NOTE: contentWidthEMU(Int) / firstLineIndent(Int) → emuToPixel(Long) 호환을 위한 .toLong() 임시 변환 (Stage 5 영역에서 LineBreaker contentWidthEMU Long 격상 시 자연 해소).
+        // NOTE: contentWidthEMU(Int) → emuToPixel(Long) 호환을 위한 .toLong() 잠정 narrow 변환.
+        //       DOCUNOTE-163 Phase 2 Stage 8 (Planning §4.1 Stage 8) — ILineBreaker.calculateLineLayout
+        //       시그니처의 contentWidthEMU: Int 보존 (LineLayout API Long 격상은 DOCUNOTE-175 영역).
         val safeContentWidthEMU = max(contentWidthEMU, MIN_CONTENT_WIDTH_EMU)
         val contentWidthPixel = CoordinateSystem.emuToPixel(safeContentWidthEMU.toLong(), dpi)
 
@@ -100,6 +102,9 @@ class AndroidLineBreaker(
         val lineSpacing = max(paragraph.format.lineSpacing, MIN_LINE_SPACING)
 
         // firstLineIndent를 Pixel로 변환
+        // NOTE: firstLineIndent(Int) → emuToPixel(Long) 호환을 위한 .toLong() 잠정 narrow 변환.
+        //       DOCUNOTE-163 Phase 3 Stage 10 (TextFormat.ParagraphFormat indent Long 격상, DEF-27 a)
+        //       완료 시점에 자연 해소. 비교 literal `!= 0` 는 firstLineIndent(Int) 정합.
         val firstLineIndentPixel = if (paragraph.format.firstLineIndent != 0) {
             CoordinateSystem.emuToPixel(paragraph.format.firstLineIndent.toLong(), dpi)
         } else {
@@ -194,7 +199,9 @@ class AndroidLineBreaker(
                 val segmentEnd = runOffset + charCount
 
                 // 세그먼트 너비 측정
-                // NOTE: pixelToEMU(Long) 반환 → LineSegment.widthEMU(Int) 호환을 위한 .toInt() 임시 변환 (Stage 5 영역에서 LineSegment Long 격상 시 자연 해소).
+                // NOTE: pixelToEMU(Long) 반환 → LineSegment.widthEMU(Int) 호환을 위한 .toInt() 잠정 narrow 변환.
+                //       DOCUNOTE-175 영역 (LineLayout API Long 격상 — LineSegment.widthEMU / LineInfo.lineHeight /
+                //       LineInfo.baselineOffset / LineInfo.width) 완료 시점에 자연 해소.
                 val segmentWidthPixel = textMeasurement.measureTextWidth(
                     run.format, run.text, segmentStart, segmentEnd
                 )
@@ -287,8 +294,9 @@ class AndroidLineBreaker(
         dpi: Float
     ) {
         // lineHeight 계산 (EMU)
-        // NOTE: pixelToEMU(Long) / pointToEMU(Long) 반환 → LineInfo.lineHeight/baselineOffset(Int) 호환을 위한 .toInt() 임시 변환
-        //       (Stage 5 영역에서 LineInfo Long 격상 시 자연 해소).
+        // NOTE: pixelToEMU(Long) / pointToEMU(Long) 반환 → LineInfo.lineHeight/baselineOffset(Int) 호환을 위한 .toInt() 잠정 narrow 변환.
+        //       DOCUNOTE-175 영역 (LineLayout API Long 격상 — LineInfo.lineHeight / LineInfo.baselineOffset)
+        //       완료 시점에 자연 해소.
         val rawLineHeightPixel = maxAscent + maxDescent
 
         // ascent/descent가 둘 다 0인 경우 (세그먼트 없는 빈 줄 등) 기본 높이 사용
