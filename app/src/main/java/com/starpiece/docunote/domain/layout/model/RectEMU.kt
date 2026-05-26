@@ -57,16 +57,18 @@ data class RectEMU(
     /**
      * 특정 점이 영역 내부에 있는지 확인
      *
-     * **본문 닫힘 구간 (`x in left..right && y in top..bottom`)은 Stage 1 시점 보존**
-     * — DOCUNOTE-163 Phase 4 Stage 11에서 반열림 구간 (`x >= left && x < right && y >= top && y < bottom`)으로 정정 예정 (D1=A).
-     * Stage 1은 시그니처 타입 (Int → Long) 만 정합.
+     * **반열림 구간**: `left ≤ x < right && top ≤ y < bottom`
+     *
+     * 영역 폐기 정합 — 인접 영역 hit test 중복 방지 (`Rectangle2D.contains` /
+     * `android.graphics.RectF.contains` / `RectF.intersects` 등 Android Graphics SSoT 정합).
+     * DOCUNOTE-163 Phase 4 Stage 11 (D1 = A) — DEF-1 contains 반열림 통일 본문 영역.
      *
      * @param x X 좌표 (EMU)
      * @param y Y 좌표 (EMU)
-     * @return true if inside, false otherwise
+     * @return 내부이면 true (right / bottom 경계는 제외)
      */
     fun contains(x: Long, y: Long): Boolean {
-        return x in left..right && y in top..bottom
+        return x >= left && x < right && y >= top && y < bottom
     }
 
     /**

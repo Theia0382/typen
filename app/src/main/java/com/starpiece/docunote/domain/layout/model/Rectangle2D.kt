@@ -86,26 +86,10 @@ data class Rectangle2D(
      */
     fun isEmpty(): Boolean = width <= 0f || height <= 0f
 
-    /**
-     * 특정 점이 사각형 내부에 있는지 확인
-     *
-     * @param x X 좌표
-     * @param y Y 좌표
-     * @return 사각형 내부이면 true
-     */
-    fun contains(x: Float, y: Float): Boolean {
-        return x >= left && x < right && y >= top && y < bottom
-    }
-
-    /**
-     * 특정 점이 사각형 내부에 있는지 확인
-     *
-     * @param point 점
-     * @return 사각형 내부이면 true
-     */
-    fun contains(point: Point2D): Boolean {
-        return contains(point.x, point.y)
-    }
+    // DOCUNOTE-163 Phase 4 Stage 11 (UDQ-163-4 = B): contains(Float,Float) / contains(Point2D) 폐기
+    //   - 호출처 0 (dead method) — main + active test 전수 grep 결과 0 site
+    //   - Hit test SSoT 는 RectEMU.contains (EMU 도메인) — Rectangle2D 는 Pixel 표현 전용 (Renderer/Compose layer)
+    //   - 폐기로 SSoT 명료화 (RectEMU = hit test, Rectangle2D = pixel 표현)
 
     // DOCUNOTE-149 Stage 1 (D9): toAndroidRectF() 제거 — Presentation extension 으로 이관
 
