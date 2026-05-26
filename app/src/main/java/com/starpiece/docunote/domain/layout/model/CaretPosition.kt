@@ -18,5 +18,5 @@ import com.starpiece.docunote.domain.document.model.PageId
 data class CaretPosition(
     val pageId: PageId,
     val rect: RectEMU,
-    val baselineOffsetEmu: Int
+    val baselineOffsetEmu: Long
 )

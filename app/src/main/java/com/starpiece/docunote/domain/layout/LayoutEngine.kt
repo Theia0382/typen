@@ -154,11 +154,10 @@ interface LayoutEngine {
      * @param document 입력 문서 (paragraphId 가 속한 PermanentPage 검색용)
      * @param paragraphId 조회 대상 paragraph 식별자
      * @param contentWidthEmu 줄 바꿈 기준 너비 (EMU, contentArea.width) — DOCUNOTE-163 Phase 2
-     *                        Stage 5 정합으로 [Long] 격상 (RectEMU.width Long cascade). 본 interface
-     *                        측 widening 은 163 영역에서 완료하며, 내부의 [com.starpiece.docunote.domain.layout.ILineBreaker]
-     *                        / `LineLayoutCache.Key.contentWidthEmu(Int)` 시그니처는 ParagraphLineLayout
-     *                        cluster (DOCUNOTE-175) 영역으로 분리 — LayoutEngineImpl 내부의 잠정
-     *                        narrow conversion `.toInt()` 1 site 는 175 진입 시 자연 해소.
+     *                        Stage 5 정합으로 [Long] 격상 (RectEMU.width Long cascade). Phase 4.5
+     *                        Stage 14 (UDQ-163-8 = C 정합) 으로 내부 [com.starpiece.docunote.domain.layout.ILineBreaker]
+     *                        / [com.starpiece.docunote.domain.layout.cache.LineLayoutCache.Key.contentWidthEmu]
+     *                        모두 Long 격상 — 잠정 `.toInt()` narrow conversion 자연 해소.
      * @return [ParagraphLineLayout] (캐시 결과 또는 신규 산출), paragraph 가 Document 안에 없으면 null
      */
     fun getLineLayout(

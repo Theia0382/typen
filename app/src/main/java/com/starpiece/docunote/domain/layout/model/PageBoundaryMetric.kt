@@ -51,7 +51,7 @@ data class PageBoundaryMetric(
     val contentArea: RectEMU,
     val lastFitParaIndex: Int,
     val lastFitCharInPara: Int,
-    val paragraphTopOffsets: List<Int>
+    val paragraphTopOffsets: List<Long>
 ) {
     init {
         require(lastFitParaIndex >= 0) {
@@ -60,7 +60,7 @@ data class PageBoundaryMetric(
         require(lastFitCharInPara >= 0) {
             "lastFitCharInPara must be non-negative: $lastFitCharInPara"
         }
-        require(paragraphTopOffsets.all { it >= 0 }) {
+        require(paragraphTopOffsets.all { it >= 0L }) {
             "paragraphTopOffsets must all be non-negative: $paragraphTopOffsets"
         }
     }

@@ -570,9 +570,9 @@ object RenderingFixtures {
      * 단순 [ParagraphLineLayout] fixture — 1-line, 시각 정합 검증용 최소 구조.
      */
     fun simpleLineLayout(
-        lineHeight: Int = 240_000,
-        baselineOffset: Int = 200_000,
-        width: Int = 200_000,
+        lineHeight: Long = 240_000L,
+        baselineOffset: Long = 200_000L,
+        width: Long = 200_000L,
         paragraphId: String = ParagraphId.generate().raw,
         endCharOffset: Int = 0
     ): ParagraphLineLayout = ParagraphLineLayout(

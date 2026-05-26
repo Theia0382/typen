@@ -76,7 +76,7 @@ class TextRendererImplTest : BaseTest() {
         val lineLayout = ParagraphLineLayout(
             paragraphId = paragraph.id.raw,
             lines = emptyList(),
-            totalHeight = 0
+            totalHeight = 0L
         )
 
         renderer.renderParagraph(
@@ -237,7 +237,7 @@ class TextRendererImplTest : BaseTest() {
     private fun makeSingleLineLayout(
         paragraphId: ParagraphId,
         run: Run,
-        lineWidthEmu: Int
+        lineWidthEmu: Long
     ): ParagraphLineLayout {
         val segment = LineSegment(
             run = run,
@@ -245,12 +245,12 @@ class TextRendererImplTest : BaseTest() {
             endOffset = run.text.length,
             widthEMU = lineWidthEmu
         )
-        val lineHeight = 360_000  // 임의 EMU 값
+        val lineHeight = 360_000L  // 임의 EMU 값
         val line = LineInfo(
             lineIndex = 0,
             segments = listOf(segment),
             lineHeight = lineHeight,
-            baselineOffset = (lineHeight * 0.8).toInt(),
+            baselineOffset = (lineHeight * 0.8).toLong(),
             width = lineWidthEmu,
             endCharOffset = run.text.length
         )

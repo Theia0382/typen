@@ -84,7 +84,7 @@ class LayoutEngineImplCacheTest {
     // Tier 1: LineLayoutCache LRU 동작
     // ============================================================
 
-    private fun layout(paraId: String, totalHeight: Int = 50_000): ParagraphLineLayout =
+    private fun layout(paraId: String, totalHeight: Long = 50_000L): ParagraphLineLayout =
         ParagraphLineLayout(
             paragraphId = paraId,
             lines = listOf(
@@ -92,8 +92,8 @@ class LayoutEngineImplCacheTest {
                     lineIndex = 0,
                     segments = emptyList(),
                     lineHeight = totalHeight,
-                    baselineOffset = totalHeight * 4 / 5,
-                    width = 0,
+                    baselineOffset = totalHeight * 4L / 5L,
+                    width = 0L,
                     endCharOffset = 0
                 )
             ),
@@ -352,9 +352,9 @@ class LayoutEngineImplCacheTest {
         val info = LineInfo(
             lineIndex = 0,
             segments = emptyList(),
-            lineHeight = 50_000,
-            baselineOffset = 40_000,
-            width = 100_000,
+            lineHeight = 50_000L,
+            baselineOffset = 40_000L,
+            width = 100_000L,
             endCharOffset = 17  // 임의 char offset
         )
 

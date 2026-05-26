@@ -216,7 +216,10 @@ class DefaultPageRenderer(
         val contentArea = layoutEngine.computeContentArea(pageSettings)
         val contentWidthEmu = contentArea.width
         val dirtyRect = mediaContext.dirtyRect
-        var accumulatedY = 0  // EMU, contentArea.top 기준 누적 advance
+        // DOCUNOTE-163 Phase 4.5 Stage 14 (UDQ-163-8 = C 정합): ParagraphLineLayout.totalHeight 가
+        // Long 으로 격상되어 accumulatedY 도 Long 으로 widening (paragraph 합산 누적이 Int.MAX 안전 영역
+        // 초과 가능).
+        var accumulatedY = 0L  // EMU, contentArea.top 기준 누적 advance
 
         for (paragraph in paragraphs) {
             // DOCUNOTE-163 Phase 2 Stage 5 정합 — LayoutEngine.getLineLayout(contentWidthEmu: Long)

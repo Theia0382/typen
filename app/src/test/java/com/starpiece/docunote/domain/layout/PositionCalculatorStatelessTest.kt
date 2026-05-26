@@ -154,16 +154,16 @@ class PositionCalculatorStatelessTest : BaseTest() {
                             run = firstRun,
                             startOffset = 0,
                             endOffset = firstRun.text.length,
-                            widthEMU = 100_000
+                            widthEMU = 100_000L
                         )
                     ),
-                    lineHeight = 240_000,
-                    baselineOffset = 180_000,
-                    width = 100_000,
+                    lineHeight = 240_000L,
+                    baselineOffset = 180_000L,
+                    width = 100_000L,
                     endCharOffset = firstRun.text.length
                 )
             ),
-            totalHeight = 240_000
+            totalHeight = 240_000L
         )
 
         // calculator 재생성 (Success 보장용 mockedEngine 주입)

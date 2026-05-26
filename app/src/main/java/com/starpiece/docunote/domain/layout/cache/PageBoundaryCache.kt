@@ -17,7 +17,7 @@ import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
  *   - `contentArea: RectEMU` — Page 의 contentArea (margins 적용 후)
  *   - `lastFitParaIndex: Int` — `computeFitRange` 결과 (boundary 검출)
  *   - `lastFitCharInPara: Int` — paragraph 안 char offset (exclusive)
- *   - `paragraphTopOffsets: List<Int>` — paragraph 별 누적 Y 오프셋 (Page-local, contentArea.top 기준)
+ *   - `paragraphTopOffsets: List<Long>` — paragraph 별 누적 Y 오프셋 (Page-local EMU, contentArea.top 기준)
  *
  * # LRU 구현 패턴
  *

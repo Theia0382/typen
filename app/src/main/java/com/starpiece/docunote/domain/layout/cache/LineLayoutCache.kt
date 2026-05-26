@@ -63,7 +63,7 @@ internal class LineLayoutCache(private val maxEntries: Int) {
      */
     data class Key(
         val paragraphId: ParagraphId,
-        val contentWidthEmu: Int,
+        val contentWidthEmu: Long,
         val lineSpacing: Float
     )
 

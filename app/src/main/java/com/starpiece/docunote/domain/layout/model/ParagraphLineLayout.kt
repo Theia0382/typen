@@ -23,7 +23,7 @@ import com.starpiece.docunote.domain.document.model.Run
 data class ParagraphLineLayout(
     val paragraphId: String,
     val lines: List<LineInfo>,
-    val totalHeight: Int
+    val totalHeight: Long
 ) {
     /** 총 줄 수 */
     val lineCount: Int get() = lines.size
@@ -57,8 +57,8 @@ data class ParagraphLineLayout(
      * @param lineIndex 줄 인덱스 (0-based)
      * @return Y 오프셋 (EMU)
      */
-    fun getLineTopOffset(lineIndex: Int): Int {
-        var y = 0
+    fun getLineTopOffset(lineIndex: Int): Long {
+        var y = 0L
         for (i in 0 until lineIndex.coerceIn(0, lines.size)) {
             y += lines[i].lineHeight
         }
@@ -101,9 +101,9 @@ data class ParagraphLineLayout(
 data class LineInfo(
     val lineIndex: Int,
     val segments: List<LineSegment>,
-    val lineHeight: Int,
-    val baselineOffset: Int,
-    val width: Int,
+    val lineHeight: Long,
+    val baselineOffset: Long,
+    val width: Long,
     val endCharOffset: Int
 )
 
@@ -129,7 +129,7 @@ data class LineSegment(
     val run: Run,
     val startOffset: Int,
     val endOffset: Int,
-    val widthEMU: Int
+    val widthEMU: Long
 ) {
     /** 이 세그먼트의 텍스트 */
     val text: String get() = run.text.substring(startOffset, endOffset)

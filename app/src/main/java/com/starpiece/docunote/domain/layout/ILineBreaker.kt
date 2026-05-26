@@ -33,7 +33,7 @@ interface ILineBreaker {
      */
     fun calculateLineLayout(
         paragraph: Paragraph,
-        contentWidthEMU: Int,
+        contentWidthEMU: Long,
         dpi: Float
     ): ParagraphLineLayout
 }
