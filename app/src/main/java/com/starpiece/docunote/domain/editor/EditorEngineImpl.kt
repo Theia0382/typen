@@ -2364,16 +2364,17 @@ class EditorEngineImpl(
     /**
      * [ParagraphFormat] 에 [ParagraphFormatPatch] 적용 — nullable field 만 교체.
      *
-     * indent field 는 patch 가 [Long] 이지만 ParagraphFormat 은 [Int] — narrow conversion.
+     * DOCUNOTE-163 Phase 3 Stage 10 (D6=A): ParagraphFormat indent field Long 격상 완료.
+     * 이전 narrow `.toInt()` 자연 해소 (patch 와 ParagraphFormat 모두 Long 정합).
      */
     private fun applyParagraphFormatPatch(
         format: ParagraphFormat,
         patch: ParagraphFormatPatch
     ): ParagraphFormat = format.copy(
         alignment = patch.alignment ?: format.alignment,
-        leftIndent = patch.leftIndent?.toInt() ?: format.leftIndent,
-        rightIndent = patch.rightIndent?.toInt() ?: format.rightIndent,
-        firstLineIndent = patch.firstLineIndent?.toInt() ?: format.firstLineIndent,
+        leftIndent = patch.leftIndent ?: format.leftIndent,
+        rightIndent = patch.rightIndent ?: format.rightIndent,
+        firstLineIndent = patch.firstLineIndent ?: format.firstLineIndent,
         lineSpacing = patch.lineSpacing ?: format.lineSpacing
     )
 

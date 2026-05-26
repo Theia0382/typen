@@ -102,11 +102,10 @@ class AndroidLineBreaker(
         val lineSpacing = max(paragraph.format.lineSpacing, MIN_LINE_SPACING)
 
         // firstLineIndent를 Pixel로 변환
-        // NOTE: firstLineIndent(Int) → emuToPixel(Long) 호환을 위한 .toLong() 잠정 narrow 변환.
-        //       DOCUNOTE-163 Phase 3 Stage 10 (TextFormat.ParagraphFormat indent Long 격상, DEF-27 a)
-        //       완료 시점에 자연 해소. 비교 literal `!= 0` 는 firstLineIndent(Int) 정합.
-        val firstLineIndentPixel = if (paragraph.format.firstLineIndent != 0) {
-            CoordinateSystem.emuToPixel(paragraph.format.firstLineIndent.toLong(), dpi)
+        // DOCUNOTE-163 Phase 3 Stage 10 (D6=A): ParagraphFormat.firstLineIndent Long 격상 완료.
+        // 이전 narrow `.toLong()` 자연 해소. 비교 literal `!= 0L` 로 Long 정합.
+        val firstLineIndentPixel = if (paragraph.format.firstLineIndent != 0L) {
+            CoordinateSystem.emuToPixel(paragraph.format.firstLineIndent, dpi)
         } else {
             0f
         }

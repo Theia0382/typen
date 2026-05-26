@@ -91,9 +91,9 @@ data class TextFormat(
 @Serializable
 data class ParagraphFormat(
     val alignment: TextAlignment = TextAlignment.LEFT,
-    val leftIndent: Int = 0, // EMU 단위
-    val rightIndent: Int = 0, // EMU 단위
-    val firstLineIndent: Int = 0, // EMU 단위 (음수 가능: 내어쓰기)
+    val leftIndent: Long = 0L, // EMU 단위 (DOCUNOTE-163 Phase 3 Stage 10, D6=A)
+    val rightIndent: Long = 0L, // EMU 단위 (DOCUNOTE-163 Phase 3 Stage 10, D6=A)
+    val firstLineIndent: Long = 0L, // EMU 단위 (음수 가능: 내어쓰기, DOCUNOTE-163 Phase 3 Stage 10, D6=A)
     val lineSpacing: Float = 1.0f // 배수 (1.0 = 단일 간격)
 )
 
