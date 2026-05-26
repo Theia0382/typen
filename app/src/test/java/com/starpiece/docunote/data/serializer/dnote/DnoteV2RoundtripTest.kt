@@ -250,9 +250,9 @@ class DnoteV2RoundtripTest {
             color = 0xFF112233.toInt(),
             baseWidth = 2.5f,
             points = listOf(
-                StrokePoint(x = 100, y = 100, pressure = 0.3f, timestamp = 1000L),
-                StrokePoint(x = 600, y = 600, pressure = 0.7f, timestamp = 1100L),
-                StrokePoint(x = 1100, y = 1100, pressure = 1.0f, timestamp = 1200L)
+                StrokePoint(x = 100L, y = 100L, pressure = 0.3f, timestamp = 1000L),
+                StrokePoint(x = 600L, y = 600L, pressure = 0.7f, timestamp = 1100L),
+                StrokePoint(x = 1100L, y = 1100L, pressure = 1.0f, timestamp = 1200L)
             )
         )
         val shape = ShapeElement(

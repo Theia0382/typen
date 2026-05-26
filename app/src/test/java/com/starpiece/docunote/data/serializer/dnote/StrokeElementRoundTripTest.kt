@@ -263,8 +263,8 @@ class StrokeElementRoundTripTest {
     ): StrokeElement {
         val points = (0 until pointCount).map { i ->
             StrokePoint(
-                x = 1000 + i * 100,
-                y = 2000 + i * 100,
+                x = 1000L + i * 100L,
+                y = 2000L + i * 100L,
                 pressure = if (varyPressure) (0.1f + 0.1f * i).coerceAtMost(1.0f) else 0.5f,
                 timestamp = 1700000000000L + i * 16L
             )
@@ -275,10 +275,10 @@ class StrokeElementRoundTripTest {
         return StrokeElement(
             id = ElementId(idHint + "-" + java.util.UUID.randomUUID().toString().take(8)),
             bounds = RectEMU(
-                left = xs.min().toLong(),
-                top = ys.min().toLong(),
-                right = xs.max().toLong(),
-                bottom = ys.max().toLong()
+                left = xs.min(),
+                top = ys.min(),
+                right = xs.max(),
+                bottom = ys.max()
             ),
             zOrder = 0,
             penType = penType,
