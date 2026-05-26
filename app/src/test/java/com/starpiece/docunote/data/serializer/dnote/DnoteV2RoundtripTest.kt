@@ -67,7 +67,8 @@ import java.util.zip.ZipInputStream
  * | 3. PermanentPage 1 + overlays (Stroke + Shape + Image) + zOrder | 다형 + zOrder 순서 보존 | #1 |
  * | 4. 다중 PermanentPage (흐름 분리, ephemeral 자식 혼재) | pages 시퀀스 + 흐름 owner 보존 | #1 |
  * | 5. paragraph 1 개를 두 EphemeralPage 의 char range 로 분할 (DOCUNOTE-152 Stage 4) | char-level FlowRange 4 필드 wire format 보존 | #1 |
- * | 6. manifest.formatVersion = "2.3" wire format (DOCUNOTE-152 Stage 4) | writer 가 "2.3" 출력 + reader 정상 round-trip | #1 |
+ * | 6. manifest.formatVersion = "2.4" wire format (DOCUNOTE-163 Phase 5 Stage 15 — v2.3 → v2.4 minor bump) | writer 가 "2.4" 출력 + reader 정상 round-trip | #1 |
+ * | 7. RectEMU / PointEMU Long 좌표 round-trip (DOCUNOTE-163 Phase 5 Stage 15) | v2.4 wire format Long 좌표 보존 | #1 |
  * | 5종 Identifier round-trip | 5종 value class id 모두 raw String round-trip | #1 |
  * | DocumentMetadata round-trip (Instant + displayName) | metadata 3 필드 보존 | #1, #2 |
  *
@@ -623,16 +624,17 @@ class DnoteV2RoundtripTest {
     }
 
     // ============================================================
-    // 시나리오 6 — manifest.formatVersion = "2.3" wire format 검증
-    // (DOCUNOTE-152 Iter 1 Stage 4 — DnoteFormatVersion CURRENT 2.3 minor bump 봉인)
+    // 시나리오 6 — manifest.formatVersion = "2.4" wire format 검증
+    // (DOCUNOTE-163 Phase 5 Stage 15 — DnoteFormatVersion CURRENT 2.3 → 2.4 minor bump 봉인,
+    //  RectEMU / PointEMU Int → Long 격상의 wire format 차원 격상)
     // ============================================================
 
     @Test
-    fun `시나리오 6 - writer 가 manifest_formatVersion = 2_3 출력하고 reader 가 2_3 정상 처리`() {
-        // Given: createEmpty Document (Stage 4 의 minor bump 후 writer 의 기본 동작 검증)
+    fun `시나리오 6 - writer 가 manifest_formatVersion = 2_4 출력하고 reader 가 2_4 정상 처리`() {
+        // Given: createEmpty Document (Stage 15 의 v2.3 → v2.4 minor bump 후 writer 의 기본 동작 검증)
         val original = Document.createEmpty()
 
-        // When: serialize → manifest.formatVersion 추출 (writer 가 CURRENT="2.3" 주입)
+        // When: serialize → manifest.formatVersion 추출 (writer 가 CURRENT="2.4" 주입)
         val out = ByteArrayOutputStream()
         serializer.serialize(original, out)
         val zipBytes = out.toByteArray()
@@ -652,17 +654,102 @@ class DnoteV2RoundtripTest {
             found
         }
 
-        // Then: manifest.json 안 formatVersion 이 "2.3" (Stage 4 D9 minor bump 후 wire format)
+        // Then: manifest.json 안 formatVersion 이 "2.4" (Stage 15 minor bump 후 wire format)
         assertThat(manifestJson).isNotNull()
-        assertThat(manifestJson!!).contains("\"formatVersion\":\"2.3\"")
+        assertThat(manifestJson!!).contains("\"formatVersion\":\"2.4\"")
 
-        // CURRENT 회귀 가드 (Stage 4) — DnoteFormatVersion.CURRENT 가 2.3 임을 봉인
-        assertThat(DnoteFormatVersion.CURRENT).isEqualTo(DnoteFormatVersion(2, 3))
+        // CURRENT 회귀 가드 (Stage 15) — DnoteFormatVersion.CURRENT 가 2.4 임을 봉인
+        assertThat(DnoteFormatVersion.CURRENT).isEqualTo(DnoteFormatVersion(2, 4))
 
         // reader 가 동일 file 정상 round-trip (Loose Major 정책 — 같은 major)
         val restored = serializer.deserialize(ByteArrayInputStream(zipBytes))
         assertThat(restored.pages).hasSize(1)
         assertThat(restored.pages.first()).isInstanceOf(PermanentPage::class.java)
+    }
+
+    // ============================================================
+    // 시나리오 7 — RectEMU / PointEMU Long 좌표 round-trip
+    // (DOCUNOTE-163 Phase 5 Stage 15 — Phase 1 RectEMU/PointEMU Int → Long 격상의
+    //  wire format 차원 minor bump (v2.3 → v2.4) round-trip 봉인)
+    // ============================================================
+
+    @Test
+    fun `시나리오 7 - RectEMU와 PointEMU Long 좌표 (v2_4 wire format) 가 ZIP round-trip 후 보존된다`() {
+        // Given: ShapeElement.bounds + ShapeGeometry.vertices 가 Long 좌표 (v2.4 wire format).
+        // Int 범위 안 좌표 (실사용 영역) — kotlinx-serialization 의 JSON number 자연 호환
+        // 으로 v2.3 reader 도 동일 wire format 을 정상 디코딩.
+        //
+        // 검증 대상:
+        //   - RectEMU.bounds (left/top/right/bottom: Long) round-trip
+        //   - PointEMU.vertices (x/y: Long) round-trip
+        //   - ElementTransform.translateXEmu / translateYEmu (Long) round-trip
+        val shape = ShapeElement(
+            id = ElementId("elem-shape-s7"),
+            bounds = RectEMU(
+                left = 100_000L,
+                top = 200_000L,
+                right = 1_500_000L,
+                bottom = 2_300_000L
+            ),
+            zOrder = 0,
+            shapeType = ShapeType.POLYGON,
+            geometry = ShapeGeometry(
+                vertices = listOf(
+                    PointEMU(x = 100_000L, y = 200_000L),
+                    PointEMU(x = 800_000L, y = 200_000L),
+                    PointEMU(x = 1_500_000L, y = 2_300_000L)
+                )
+            ),
+            style = ShapeStyle.DEFAULT,
+            transform = ElementTransform(
+                offsetX = 50_000L,
+                offsetY = 75_000L,
+                rotation = 0f,
+                scaleX = 1f,
+                scaleY = 1f
+            )
+        )
+        val perm = PermanentPage(
+            id = PageId("perm-s7-1"),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = listOf(shape),
+            flow = TextFlow(
+                paragraphs = listOf(paragraph("para-s7-1", "Long-coord page"))
+            ),
+            ephemeralPageIds = emptyList()
+        )
+        val original = Document(
+            id = DocumentId("doc-s7"),
+            pages = listOf(perm),
+            metadata = null
+        )
+
+        // When: serialize → ZIP byte → deserialize
+        val out = ByteArrayOutputStream()
+        serializer.serialize(original, out)
+        val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+
+        // Then: Long 좌표가 모두 raw 동등 round-trip
+        val restoredPage = restored.pages.first() as PermanentPage
+        assertThat(restoredPage.overlays).hasSize(1)
+        val restoredShape = restoredPage.overlays.first() as ShapeElement
+
+        // RectEMU.bounds round-trip (Long 4 필드)
+        assertThat(restoredShape.bounds.left).isEqualTo(100_000L)
+        assertThat(restoredShape.bounds.top).isEqualTo(200_000L)
+        assertThat(restoredShape.bounds.right).isEqualTo(1_500_000L)
+        assertThat(restoredShape.bounds.bottom).isEqualTo(2_300_000L)
+
+        // PointEMU.vertices round-trip (Long 2 필드 × 3 정점)
+        assertThat(restoredShape.geometry.vertices).hasSize(3)
+        assertThat(restoredShape.geometry.vertices[0].x).isEqualTo(100_000L)
+        assertThat(restoredShape.geometry.vertices[0].y).isEqualTo(200_000L)
+        assertThat(restoredShape.geometry.vertices[2].x).isEqualTo(1_500_000L)
+        assertThat(restoredShape.geometry.vertices[2].y).isEqualTo(2_300_000L)
+
+        // ElementTransform Long 필드 round-trip
+        assertThat(restoredShape.transform.offsetX).isEqualTo(50_000L)
+        assertThat(restoredShape.transform.offsetY).isEqualTo(75_000L)
     }
 
     // ============================================================

@@ -116,8 +116,16 @@ data class DnoteFormatVersion(
          *     단계로 spec 만 존재했고 코드 `CURRENT` 는 2.1 → 2.3 직접 bump 입니다
          *     (DOCUNOTE-152 Iter 1 Planning D9 — minor bump). 2.2 는 spec 차원 history
          *     보존용입니다.
+         * - **v2.4** (DOCUNOTE-163 Iteration 4): `RectEMU.left/top/right/bottom` 및
+         *   `PointEMU.x/y` wire format 좌표 타입 **Int → Long** 격상 (spec 차원).
+         *   `ParagraphFormat.leftIndent/rightIndent/firstLineIndent` 좌표 타입 spec 표기
+         *   명시 (코드는 이미 Long, spec 표기 정합 minor bump). kotlinx-serialization 의
+         *   JSON number Int ↔ Long 자연 호환에 의해 v2.3 reader 도 v2.4 .dnote 의 Long
+         *   좌표를 정상 디코딩 (실사용 좌표는 Int 범위 안 — Phase 1 NB-1 의 (Int.MAX_VALUE)
+         *   가드 보존). v2.4 reader 는 v2.3 .dnote 의 Int 좌표를 자연 widening. 2.0 / 2.1
+         *   / 2.3 / 2.4 는 같은 Major 이므로 Loose 호환 (forward / backward).
          */
-        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(2, 3)
+        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(2, 4)
 
         /**
          * "Major.Minor" 형식 정규식.
