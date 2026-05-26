@@ -100,8 +100,8 @@ class HandwritingRendererStrokeRendererTest : BaseTest() {
             color = 0xFF000000.toInt(),
             baseWidth = 1f,
             points = listOf(
-                StrokePoint(x = 0, y = 0, pressure = 1.0f, timestamp = 0L),
-                StrokePoint(x = 100_000, y = 100_000, pressure = 1.0f, timestamp = 1L)
+                StrokePoint(x = 0L, y = 0L, pressure = 1.0f, timestamp = 0L),
+                StrokePoint(x = 100_000L, y = 100_000L, pressure = 1.0f, timestamp = 1L)
             )
         )
 
