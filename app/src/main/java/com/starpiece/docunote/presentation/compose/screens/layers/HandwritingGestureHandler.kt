@@ -69,9 +69,8 @@ class HandwritingGestureHandler(
         // v2 [com.starpiece.docunote.domain.layout.model.DocumentCoordinate] (DOCUNOTE-153 Stage 5)
         // 의 EMU 좌표 명명: v1 `x_EMU` / `y_EMU` → v2 `emuX` / `emuY` 로 통일됨.
         //
-        // NOTE: DocumentCoordinate.emuX/emuY(Long) → StrokePoint.x/y(Int) 호환을 위한 .toInt() 임시 변환.
-        //       Phase 2/3 StrokePoint Int → Long 격상 영역 (DOCUNOTE-163 Non-Blocking)
-        //       에서 자연 해소.
+        // NOTE: DocumentCoordinate.emuX/emuY(Long) → StrokePoint.x/y(Int) 호환을 위한 .toInt() 임시 변환
+        //       (164 영역에서 StrokePoint Long 격상 시 자연 해소 — DOCUNOTE-163 D-Pre1 β cluster 영역 분리).
         return StrokePoint(
             x = coord.emuX.toInt(),
             y = coord.emuY.toInt(),
