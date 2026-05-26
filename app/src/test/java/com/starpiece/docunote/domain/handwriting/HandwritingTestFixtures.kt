@@ -124,16 +124,16 @@ object HandwritingTestFixtures {
      *                    v2 는 [StrokeElement] 당 단일 점 sequence — 다중 stroke 가 필요하면 호출 측에서
      *                    여러 [StrokeElement] 를 [PermanentPage.overlays] 에 추가.
      * @param pointCount 단일 stroke 의 점 개수 (>= 2 — invariant I-PE1: bounds.width > 0 / height > 0 자연 만족 위해)
-     * @param startX 시작 X 좌표 (EMU)
-     * @param startY 시작 Y 좌표 (EMU)
+     * @param startX 시작 X 좌표 (Long EMU)
+     * @param startY 시작 Y 좌표 (Long EMU)
      * @param penType 펜 타입 (default [PenType.PEN])
      * @return 단일 [StrokeElement] (overlays 에 추가할 수 있는 PageElement 자식)
      */
     fun createStrokeElement(
         strokeCount: Int = 1,
         pointCount: Int = 5,
-        startX: Int = 1_000_000,
-        startY: Int = 2_000_000,
+        startX: Long = 1_000_000L,
+        startY: Long = 2_000_000L,
         penType: PenType = PenType.PEN
     ): StrokeElement {
         require(strokeCount >= 1) { "strokeCount must be >= 1 (v2 StrokeElement is single stroke): $strokeCount" }
@@ -149,10 +149,10 @@ object HandwritingTestFixtures {
         return StrokeElement(
             id = ElementId.generate(),
             bounds = RectEMU(
-                left = xs.min().toLong(),
-                top = ys.min().toLong(),
-                right = (xs.max() + 1).toLong(),    // I-PE1: width > 0 보장
-                bottom = (ys.max() + 1).toLong()
+                left = xs.min(),
+                top = ys.min(),
+                right = xs.max() + 1L,    // I-PE1: width > 0 보장
+                bottom = ys.max() + 1L
             ),
             zOrder = 0,
             penType = penType,
@@ -179,8 +179,8 @@ object HandwritingTestFixtures {
             createStrokeElement(
                 strokeCount = 1,
                 pointCount = 5,
-                startX = 1_000_000 + index * 500_000,
-                startY = 2_000_000 + index * 500_000
+                startX = 1_000_000L + index * 500_000L,
+                startY = 2_000_000L + index * 500_000L
             )
         }
         val pageWithStrokes = PermanentPage(
