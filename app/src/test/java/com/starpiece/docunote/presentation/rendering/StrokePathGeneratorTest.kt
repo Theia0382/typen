@@ -80,15 +80,14 @@ class StrokePathGeneratorTest : BaseTest() {
         // 산출 — bounds 는 invariant 만 만족하면 됨).
         val xs = points.map { it.x }
         val ys = points.map { it.y }
-        // NOTE: StrokePoint.x/y(Int) → RectEMU(Long) cascade로 .toLong() 변환 (164 영역에서 자연 해소).
         val bounds = if (points.isEmpty()) {
             RectEMU(left = 0L, top = 0L, right = 1L, bottom = 1L)
         } else {
             RectEMU(
-                left = xs.min().toLong(),
-                top = ys.min().toLong(),
-                right = (xs.max() + 1).coerceAtLeast(xs.min() + 1).toLong(),
-                bottom = (ys.max() + 1).coerceAtLeast(ys.min() + 1).toLong()
+                left = xs.min(),
+                top = ys.min(),
+                right = (xs.max() + 1L).coerceAtLeast(xs.min() + 1L),
+                bottom = (ys.max() + 1L).coerceAtLeast(ys.min() + 1L)
             )
         }
         return StrokeElement(

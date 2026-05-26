@@ -132,8 +132,6 @@ class StrokeEngineImpl(
         val maxY = ys.max()
 
         // I-PE1 보장: width / height > 0 (단일 점 / 정지 stroke padding 적용).
-        // NOTE: StrokePoint.x/y는 Stage 1 시점에 Int 보존 (164 영역에서 Long 격상 예정).
-        // RectEMU(Long) 시그니처 cascade로 .toLong() 변환 — 164 진행 시 자연 해소.
         val left = minX
         val top = minY
         val right = if (maxX > minX) maxX else minX + BOUNDS_EPSILON_EMU
