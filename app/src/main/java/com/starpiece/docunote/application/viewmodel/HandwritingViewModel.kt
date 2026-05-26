@@ -316,13 +316,11 @@ class HandwritingViewModel(
         val minY = ys.min()
         val maxY = ys.max()
 
-        // NOTE: StrokePoint.x/y는 Stage 1 시점에 Int 보존 (164 영역에서 Long 격상 예정).
-        // RectEMU(Long) 시그니처 cascade로 .toLong() 변환 — 164 진행 시 자연 해소.
         val bounds = RectEMU(
-            left = minX.toLong(),
-            top = minY.toLong(),
-            right = (if (maxX > minX) maxX else minX + BOUNDS_EPSILON_EMU).toLong(),
-            bottom = (if (maxY > minY) maxY else minY + BOUNDS_EPSILON_EMU).toLong()
+            left = minX,
+            top = minY,
+            right = if (maxX > minX) maxX else minX + BOUNDS_EPSILON_EMU,
+            bottom = if (maxY > minY) maxY else minY + BOUNDS_EPSILON_EMU
         )
 
         return StrokeElement(
@@ -440,7 +438,7 @@ class HandwritingViewModel(
         /**
          * bounds padding (EMU) — I-PE1 invariant 보장을 위한 epsilon.
          */
-        const val BOUNDS_EPSILON_EMU = 1
+        const val BOUNDS_EPSILON_EMU = 1L
 
         /**
          * 신규 [StrokeElement] 의 default zOrder.
