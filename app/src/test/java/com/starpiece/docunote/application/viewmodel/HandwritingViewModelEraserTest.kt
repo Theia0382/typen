@@ -237,6 +237,63 @@ class HandwritingViewModelEraserTest : BaseTest() {
     }
 
     // ========================================
+    // Test 6: Long boundary — segmentIntersectsCircle Double widening 회귀 (UDQ-164-8=A)
+    // ========================================
+
+    /**
+     * **DOCUNOTE-164 Phase 5 Stage 23 — Long boundary Eraser 회귀 검증** (UDQ-164-8=A).
+     *
+     * Phase 2 Stage 6 안 `segmentIntersectsCircle` 영역의 산술 path 가 Long → Double widening
+     * (`(dx * dx + dy * dy).toDouble()`) 으로 격상된 변경 안 회귀 안전성 검증.
+     *
+     * **회귀 검증 path**:
+     * - eraser radius / center 좌표가 Long boundary 영역 (`Long.MAX_VALUE / 4` 이상) 일 때,
+     *   `b * b ~ 10^28` 영역 안 Long overflow 가 Double widening 안 안전 해소됨을 검증.
+     * - 본 testcase 가 PASS = Double widening 안 회귀 0. 본 testcase 가 fail (예: Long 자연
+     *   산술 안 overflow) = `segmentIntersectsCircle` 회귀 발생.
+     *
+     * **검증 의도**:
+     * - eraser center `(Long.MAX_VALUE / 4, Long.MAX_VALUE / 4)` + radius `Long.MAX_VALUE / 8` —
+     *   `b * b - 4ac` 산술 안 ~10^28 영역 (Long.MAX_VALUE = 9.2e18 초과) overflow 위험 영역.
+     * - Double widening (15 digits precision) 안 산술 안전성 보장.
+     * - 본 testcase 안 stroke 가 eraser 영역 안 위치 — 교차 결과 정합 검증 (dispatch 정확성 + 부수
+     *   효과 — 산술 안전 검증의 본질).
+     */
+    @Test
+    fun `eraseStrokeElementsAt — Long boundary 좌표 (segmentIntersectsCircle Double widening 회귀)`() = runTest {
+        // Arrange — Long.MAX_VALUE / 4 영역 안 eraser center + stroke 정합
+        //   eraser center = (Long.MAX_VALUE / 4, Long.MAX_VALUE / 4)
+        //   eraser radius = Long.MAX_VALUE / 8 (보장: eraserBounds 산술 안 +-radius 안 overflow 안전)
+        //   stroke endpoints = eraser center 근방 (Long boundary 영역 안 교차 보장)
+        val boundaryCenter: Long = Long.MAX_VALUE / 4
+        val boundaryRadius: Long = Long.MAX_VALUE / 8
+        // stroke endpoints — eraser center 근방 (radius 안 충분히 내포)
+        val strokeOffset: Long = boundaryRadius / 2  // < radius — 교차 보장
+        val intersecting = strokeElementAt(
+            startX = boundaryCenter - strokeOffset,
+            startY = boundaryCenter - strokeOffset,
+            endX = boundaryCenter + strokeOffset,
+            endY = boundaryCenter + strokeOffset
+        )
+        documentFlow.value = documentWithOverlays(listOf(intersecting))
+
+        // Act — Long boundary 영역 안 eraser 호출
+        // (segmentIntersectsCircle 안 `b * b ~ 10^28` 영역 Double widening 안 산술)
+        handwritingViewModel.eraseStrokeElementsAt(
+            pageId = pageId,
+            eraserCenterX = boundaryCenter,
+            eraserCenterY = boundaryCenter,
+            eraserRadius = boundaryRadius
+        )
+
+        // Assert — Long boundary 영역 안 정상 교차 판정 (Double widening 안 산술 회귀 0)
+        //   본 testcase 가 PASS = UDQ-164-8=A Double widening 안 회귀 0 보장.
+        verify(exactly = 1) {
+            editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, intersecting.id))
+        }
+    }
+
+    // ========================================
     // Fixture helpers
     // ========================================
 
