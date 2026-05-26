@@ -828,8 +828,9 @@ internal class StubLayoutEngine : LayoutEngine {
     override fun getLineLayout(
         document: Document,
         paragraphId: ParagraphIdAlias,
-        contentWidthEmu: Int
+        contentWidthEmu: Long
     ): ParagraphLineLayout? {
+        // DOCUNOTE-163 Phase 2 Stage 5 정합 — contentWidthEmu: Int → Long 격상.
         error("StubLayoutEngine.getLineLayout must not be called from EditorEngineImpl tests")
     }
 
@@ -1198,8 +1199,9 @@ internal class StubLayoutEngine : LayoutEngine {
     @Suppress("OVERRIDE_DEPRECATION")
     override fun getPageCount(): Int = 0
 
+    // DOCUNOTE-163 Phase 2 Stage 5 정합 — getPageForY(y: Int → Long) / getDocumentHeight(): Int → Long 격상.
     @Suppress("OVERRIDE_DEPRECATION")
-    override fun getPageForY(y: Int): Page? = null
+    override fun getPageForY(y: Long): Page? = null
 
     @Suppress("OVERRIDE_DEPRECATION")
     override fun getVisiblePages(viewport: RectEMU): List<Page> = emptyList()
@@ -1208,7 +1210,7 @@ internal class StubLayoutEngine : LayoutEngine {
     override fun getParagraphBounds(paragraphId: ParagraphIdAlias): RectEMU? = null
 
     @Suppress("OVERRIDE_DEPRECATION")
-    override fun getDocumentHeight(): Int = 0
+    override fun getDocumentHeight(): Long = 0L
 
     @Suppress("OVERRIDE_DEPRECATION")
     override fun getLineLayout(paragraphId: ParagraphIdAlias): ParagraphLineLayout? = null

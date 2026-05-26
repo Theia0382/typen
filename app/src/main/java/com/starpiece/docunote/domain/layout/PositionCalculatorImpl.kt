@@ -485,11 +485,12 @@ class PositionCalculatorImpl(
         for (page in document.pages.filterIsInstance<PermanentPage>()) {
             val paragraph = page.flow.paragraphs.firstOrNull { it.id == paragraphId } ?: continue
             val contentArea = engine.computeContentArea(page.pageSettings)
-            // NOTE: contentArea.width(Long) → engine.getLineLayout(Int) 호환을 위한 .toInt() 임시 변환 (Stage 5 영역에서 자연 해소).
+            // DOCUNOTE-163 Phase 2 Stage 5 정합 — LayoutEngine.getLineLayout(contentWidthEmu: Long)
+            // 격상으로 contentArea.width(Long) 자연 widening, .toInt() narrow 자연 해소.
             val lineLayout = engine.getLineLayout(
                 document = document,
                 paragraphId = paragraphId,
-                contentWidthEmu = contentArea.width.toInt()
+                contentWidthEmu = contentArea.width
             ) ?: return null
             val line = lineLayout.lines.getOrNull(lineIndex) ?: return null
             val segment = line.segments.getOrNull(segmentIndex) ?: return null

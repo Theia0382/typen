@@ -382,7 +382,7 @@ class LayoutEngineImplCacheTest {
         // sanity: Tier 3 cache populate 검증
         assertThat(engine.getBoundaryMetric(page.id)).isNotNull()
         // Tier 1 cache 가 populate 됐음 — 두 번째 호출 callCount 증가 X (cache hit)
-        engine.getLineLayout(doc, para.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu.toInt() - 2 * page.pageSettings.margins.left.toInt())
+        engine.getLineLayout(doc, para.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu - 2 * page.pageSettings.margins.left)
         val callCountBefore = counting.callCount
 
         // invalidateAllCaches
@@ -391,7 +391,7 @@ class LayoutEngineImplCacheTest {
         // Tier 3 evict
         assertThat(engine.getBoundaryMetric(page.id)).isNull()
         // Tier 1 evict — 다음 getLineLayout 호출 시 lineBreaker 재호출
-        engine.getLineLayout(doc, para.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu.toInt() - 2 * page.pageSettings.margins.left.toInt())
+        engine.getLineLayout(doc, para.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu - 2 * page.pageSettings.margins.left)
         assertThat(counting.callCount).isGreaterThan(callCountBefore)
     }
 
@@ -417,19 +417,19 @@ class LayoutEngineImplCacheTest {
         val callCountAfterPopulate = counting.callCount
 
         // 두 번째 호출 — cache hit 으로 callCount 그대로
-        engine.getLineLayout(doc, paraA.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu.toInt() - 2 * page.pageSettings.margins.left.toInt())
-        engine.getLineLayout(doc, paraB.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu.toInt() - 2 * page.pageSettings.margins.left.toInt())
+        engine.getLineLayout(doc, paraA.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu - 2 * page.pageSettings.margins.left)
+        engine.getLineLayout(doc, paraB.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu - 2 * page.pageSettings.margins.left)
         assertThat(counting.callCount).isEqualTo(callCountAfterPopulate)
 
         // paraA 만 invalidate
         engine.invalidateLineLayoutForParagraphs(setOf(paraA.id))
 
         // paraA 다시 호출 → miss (callCount 증가)
-        engine.getLineLayout(doc, paraA.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu.toInt() - 2 * page.pageSettings.margins.left.toInt())
+        engine.getLineLayout(doc, paraA.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu - 2 * page.pageSettings.margins.left)
         assertThat(counting.callCount).isEqualTo(callCountAfterPopulate + 1)
 
         // paraB 는 cache hit 그대로
-        engine.getLineLayout(doc, paraB.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu.toInt() - 2 * page.pageSettings.margins.left.toInt())
+        engine.getLineLayout(doc, paraB.id, contentWidthEmu = page.pageSettings.pageSize.widthEmu - 2 * page.pageSettings.margins.left)
         assertThat(counting.callCount).isEqualTo(callCountAfterPopulate + 1)  // 변화 없음
     }
 
