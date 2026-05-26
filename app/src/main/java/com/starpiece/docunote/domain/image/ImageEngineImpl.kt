@@ -44,13 +44,14 @@ class ImageEngineImpl : ImageEngine {
         require(dpi > 0f) { "dpi must be > 0 (got $dpi)" }
 
         // EMU 변환: pixel / dpi * EMU_PER_INCH (CoordinateSystem.EMU_PER_INCH SSoT — DOCUNOTE-146 Stage 7).
+        // RectEMU(Long) cascade — Int → Long 격상 (DOCUNOTE-163 Phase 1 Stage 1 정합).
         val emuPerInch = CoordinateSystem.EMU_PER_INCH.toDouble()
-        val widthEMU = (widthPixels.toDouble() / dpi.toDouble() * emuPerInch).toInt().coerceAtLeast(1)
-        val heightEMU = (heightPixels.toDouble() / dpi.toDouble() * emuPerInch).toInt().coerceAtLeast(1)
+        val widthEMU = (widthPixels.toDouble() / dpi.toDouble() * emuPerInch).toLong().coerceAtLeast(1L)
+        val heightEMU = (heightPixels.toDouble() / dpi.toDouble() * emuPerInch).toLong().coerceAtLeast(1L)
 
         val bounds = RectEMU(
-            left = 0,
-            top = 0,
+            left = 0L,
+            top = 0L,
             right = widthEMU,
             bottom = heightEMU
         )

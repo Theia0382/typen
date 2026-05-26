@@ -256,9 +256,10 @@ class HandwritingViewModelEraserTest : BaseTest() {
         require(endX > startX) { "endX > startX 필요 — I-PE1 정합" }
         require(endY > startY) { "endY > startY 필요 — I-PE1 정합" }
 
+        // NOTE: startX/Y/endX/Y(Int) → RectEMU(Long) cascade로 .toLong() 변환 (164 영역에서 자연 해소).
         return StrokeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left = startX, top = startY, right = endX, bottom = endY),
+            bounds = RectEMU(left = startX.toLong(), top = startY.toLong(), right = endX.toLong(), bottom = endY.toLong()),
             zOrder = 0,
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),

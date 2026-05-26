@@ -60,8 +60,10 @@ object CanvasTransformHelper {
         val hasTransform = !transform.isIdentity()
         if (hasTransform) {
             canvas.save()
+            // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 후 RectEMU.centerX/Y(Long) 동형 호출 (변환 부재).
             val pivotX = CoordinateSystem.emuToPixel(boundsEMU.centerX, dpi)
             val pivotY = CoordinateSystem.emuToPixel(boundsEMU.centerY, dpi)
+            // DOCUNOTE-163 Phase 1 Stage 3 (D3 정합) — ElementTransform.offsetX/Y(Long) 동형 호출 (변환 부재).
             val offsetX = CoordinateSystem.emuToPixel(transform.offsetX, dpi)
             val offsetY = CoordinateSystem.emuToPixel(transform.offsetY, dpi)
             canvas.translate(offsetX, offsetY)

@@ -15,7 +15,7 @@ import com.starpiece.docunote.BuildConfig
  *
  * **사용 예**:
  * ```kotlin
- * fun pixelToEMU(pixel: Float, dpi: Float): Int {
+ * fun pixelToEMU(pixel: Float, dpi: Float): Long {
  *     CoordinateValidator.requireValidPixelCoordinate(pixel, "pixel")
  *     val validDpi = CoordinateValidator.requireValidDPI(dpi)
  *     // ... 변환 로직
@@ -73,9 +73,13 @@ internal object CoordinateValidator {
      * - 문서 내 요소 배치 유연성
      * - 안전 마진으로 예기치 않은 값 포착
      *
+     * **DOCUNOTE-163 Phase 1 Stage 2 (UDQ-163-5 = A)**: 값 1억 보존, 타입만 Long 격상.
+     * RectEMU (Long) / CoordinateSystem (Long) cascade 와의 비교 시그니처 정합 — Int 자동
+     * widening 의 implicit conversion 제거로 verbosity 최소화.
+     *
      * @see requireValidEMU
      */
-    const val MAX_EMU_COORDINATE: Int = 100_000_000
+    const val MAX_EMU_COORDINATE: Long = 100_000_000L
 
     /**
      * DPI 최소값
@@ -197,15 +201,18 @@ internal object CoordinateValidator {
      *
      * **사용 예**:
      * ```kotlin
-     * fun documentToScreenPixel(emuX: Int, emuY: Int): Point2D {
+     * fun documentToScreenPixel(emuX: Long, emuY: Long): Point2D {
      *     CoordinateValidator.requireValidEMU(emuX, "emuX")
      *     CoordinateValidator.requireValidEMU(emuY, "emuY")
      *     // 이제 emuX, emuY는 0 이상임이 보장됨
      *     // ...
      * }
      * ```
+     *
+     * **DOCUNOTE-163 Phase 1 Stage 2 (D5 + UDQ-163-5 = A)**: value 인자 Int → Long 격상.
+     * MAX_EMU_COORDINATE Long 정합 + RectEMU/PointEMU Long cascade 와의 시그니처 정합.
      */
-    inline fun requireValidEMU(value: Int, name: String) {
+    inline fun requireValidEMU(value: Long, name: String) {
         // 항상 수행 (크래시 방지)
         require(value >= 0) {
             "$name must be non-negative: $value"

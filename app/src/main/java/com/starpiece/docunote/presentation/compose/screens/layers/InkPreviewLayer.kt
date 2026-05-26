@@ -246,7 +246,9 @@ fun InkPreviewLayer(
                 //     내부가 CoordinateSystem.emuToPixel 호출) — 시각 결과 100% 동일.
                 //     pageTopContentPx 누적은 호출자 (본 Layer) 의 책임 보존.
                 val lastPoint = liveStrokePoints.last()
-                val pointPx = positionCalculator.documentToScreenPixel(lastPoint.x, lastPoint.y)
+                // NOTE: StrokePoint.x/y(Int) → documentToScreenPixel(Long) 호환을 위한 .toLong() 임시 변환
+                //       (164 영역에서 StrokePoint Long 격상 시 자연 해소 — DOCUNOTE-163 D-Pre1 β cluster 영역 분리).
+                val pointPx = positionCalculator.documentToScreenPixel(lastPoint.x.toLong(), lastPoint.y.toLong())
                 val cursorPx = Offset(
                     x = pointPx.x,
                     y = pointPx.y + pageTopContentPx

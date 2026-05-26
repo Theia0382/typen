@@ -153,13 +153,17 @@ interface LayoutEngine {
      *
      * @param document 입력 문서 (paragraphId 가 속한 PermanentPage 검색용)
      * @param paragraphId 조회 대상 paragraph 식별자
-     * @param contentWidthEmu 줄 바꿈 기준 너비 (EMU, contentArea.width)
+     * @param contentWidthEmu 줄 바꿈 기준 너비 (EMU, contentArea.width) — DOCUNOTE-163 Phase 2
+     *                        Stage 5 정합으로 [Long] 격상 (RectEMU.width Long cascade). Phase 4.5
+     *                        Stage 14 (UDQ-163-8 = C 정합) 으로 내부 [com.starpiece.docunote.domain.layout.ILineBreaker]
+     *                        / [com.starpiece.docunote.domain.layout.cache.LineLayoutCache.Key.contentWidthEmu]
+     *                        모두 Long 격상 — 잠정 `.toInt()` narrow conversion 자연 해소.
      * @return [ParagraphLineLayout] (캐시 결과 또는 신규 산출), paragraph 가 Document 안에 없으면 null
      */
     fun getLineLayout(
         document: Document,
         paragraphId: ParagraphId,
-        contentWidthEmu: Int
+        contentWidthEmu: Long
     ): ParagraphLineLayout?
 
     /**
@@ -398,10 +402,11 @@ interface LayoutEngine {
     /**
      * v1 호환 wrapper — v2 의 viewport / scroll 정책은 후속 이슈 (DOCUNOTE-154) 영역.
      *
-     * @param y document-level Y 좌표 (EMU)
+     * @param y document-level Y 좌표 (EMU) — DOCUNOTE-163 Phase 2 Stage 5 정합으로 [Long] 격상
+     *          (Document-level Y 누적 좌표 안전 영역 정합).
      */
     @Deprecated("v2 viewport/scroll 정책은 DOCUNOTE-154 영역. v1 compatibility wrapper.")
-    fun getPageForY(y: Int): Page?
+    fun getPageForY(y: Long): Page?
 
     /**
      * v1 호환 wrapper — v2 의 viewport culling 정책은 후속 이슈 (DOCUNOTE-154) 영역.
@@ -417,9 +422,13 @@ interface LayoutEngine {
 
     /**
      * v1 호환 wrapper — v2 의 document height 산출은 Document.pages 합산 영역 (DOCUNOTE-154).
+     *
+     * 반환 타입: DOCUNOTE-163 Phase 2 Stage 5 정합으로 [Long] 격상 — Document-level 누적 높이는
+     * 매우 긴 문서 (수천 페이지+) 에서 Int.MAX_VALUE 를 초과할 수 있으므로 Long 보존 (Int 캡 narrow
+     * 자연 해소).
      */
     @Deprecated("v2 document height 산출은 Document.pages 합산 영역 (DOCUNOTE-154). v1 compatibility wrapper.")
-    fun getDocumentHeight(): Int
+    fun getDocumentHeight(): Long
 
     /**
      * v1 호환 wrapper — paragraph 의 [com.starpiece.docunote.domain.layout.model.ParagraphLineLayout] 캐시 조회.

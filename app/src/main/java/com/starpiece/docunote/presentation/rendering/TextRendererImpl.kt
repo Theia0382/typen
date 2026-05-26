@@ -92,12 +92,16 @@ class TextRendererImpl(
         val dpi = mediaContext.dpi
 
         // paragraph-local origin 산출 (page-local EMU → pixel).
+        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 후 PointEMU(Long) 동형 호출 (변환 부재).
         val paragraphLeftPixel = CoordinateSystem.emuToPixel(paragraphTopPageLocal.x, dpi)
         val paragraphTopPixel = CoordinateSystem.emuToPixel(paragraphTopPageLocal.y, dpi)
 
         // contentWidth 산출 (UDQ-1 정책 정합 — line.width 최댓값을 자연 fallback 으로 사용).
         // line-break 가 contentWidthEmu 안 fit 을 보장한 결과이므로 line 들의 width 최댓값이
         // 정렬 기준 영역 너비와 의미적으로 일치한다 (LayoutEngine spec §3.4 / Renderer spec §5.1).
+        // DOCUNOTE-163 Phase 4.5 Stage 14 (UDQ-163-8 = C 정합): ParagraphLineLayout 의 width /
+        // baselineOffset / lineHeight / widthEMU 모두 Long 으로 격상되어 emuToPixel(Long) 와 동형 정합,
+        // `.toLong()` narrow 자연 해소.
         val contentWidthEmu = lineLayout.lines.maxOf { it.width }
         val contentWidthPixel = CoordinateSystem.emuToPixel(contentWidthEmu, dpi)
 

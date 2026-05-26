@@ -361,8 +361,12 @@ class ShapeViewModel(
 
     /**
      * 선택된 도형 이동 — ElementTransform 결합 후 immutable copy-on-write 갱신.
+     *
+     * **타입** (DOCUNOTE-163 Phase 1 Stage 3, D3 + D9=A 정합): [deltaX] / [deltaY] Long 격상
+     * ([ElementTransform.offsetX] / [ElementTransform.offsetY] Long 정합 +
+     * [com.starpiece.docunote.presentation.compose.editor.model.ElementDragHandler] callback Long 정합).
      */
-    fun moveSelectedShape(deltaX: Int, deltaY: Int) {
+    fun moveSelectedShape(deltaX: Long, deltaY: Long) {
         val shapeId = _selectedShapeId.value ?: return
         val element = findShapeElement(editorViewModel.document.value, shapeId) ?: return
         _shapeMode.value = ShapeMode.MOVING
@@ -390,8 +394,11 @@ class ShapeViewModel(
      *
      * ShapeViewModel v1 의 calculateResizedGeometry / resizePolygonGeometry 알고리즘
      * 보존.
+     *
+     * **타입** (DOCUNOTE-163 Phase 1 Stage 3, D3 + D9=A 정합): [deltaX] / [deltaY] Long 격상
+     * ([com.starpiece.docunote.presentation.compose.editor.model.ElementDragHandler] callback Long 정합).
      */
-    fun resizeSelectedShape(handle: HandlePosition, deltaX: Int, deltaY: Int) {
+    fun resizeSelectedShape(handle: HandlePosition, deltaX: Long, deltaY: Long) {
         val shapeId = _selectedShapeId.value ?: return
         val element = findShapeElement(editorViewModel.document.value, shapeId) ?: return
         _shapeMode.value = ShapeMode.RESIZING
@@ -409,9 +416,10 @@ class ShapeViewModel(
             val rad = Math.toRadians(rotation.toDouble())
             val cosR = kotlin.math.cos(rad)
             val sinR = kotlin.math.sin(rad)
-            val compX = (dcx * (cosR - 1.0) - dcy * sinR).toInt()
-            val compY = (dcx * sinR + dcy * (cosR - 1.0)).toInt()
-            if (compX != 0 || compY != 0) {
+            // DOCUNOTE-163 Phase 1 Stage 3 (D3 정합) — ElementTransform.offsetX/Y(Long) 정합.
+            val compX: Long = (dcx * (cosR - 1.0) - dcy * sinR).toLong()
+            val compY: Long = (dcx * sinR + dcy * (cosR - 1.0)).toLong()
+            if (compX != 0L || compY != 0L) {
                 element.transform.combine(ElementTransform(offsetX = compX, offsetY = compY))
             } else {
                 element.transform
@@ -472,11 +480,15 @@ class ShapeViewModel(
      * [ShapeElement] 를 역순 traversal 하여 bounds 포함 여부로 hit 판단 (Z-order 상위
      * 우선).
      *
-     * @param x X 좌표 (page-local EMU).
-     * @param y Y 좌표 (page-local EMU).
+     * **타입** (DOCUNOTE-163 Phase 2 Stage 9, D3 정합): [x] / [y] [Long] — page-local EMU
+     * 좌표는 [RectEMU.left]/[RectEMU.right]/[RectEMU.top]/[RectEMU.bottom] Long 영역과 동형
+     * (Phase 1 Stage 1 PointEMU/RectEMU Long 격상 정합).
+     *
+     * @param x X 좌표 (page-local EMU, [Long]).
+     * @param y Y 좌표 (page-local EMU, [Long]).
      * @return 해당 위치의 [ShapeElement.id], 없으면 null.
      */
-    fun hitTest(x: Int, y: Int): ElementId? {
+    fun hitTest(x: Long, y: Long): ElementId? {
         val document = editorViewModel.document.value
         // 역순 traversal — 최신 추가 (Z-order 상위) 우선.
         return document.pages
@@ -611,16 +623,17 @@ class ShapeViewModel(
     private fun calculateResizedGeometry(
         shape: ShapeElement,
         handle: HandlePosition,
-        deltaX: Int,
-        deltaY: Int
+        deltaX: Long,
+        deltaY: Long
     ): ShapeGeometry {
+        // DOCUNOTE-163 Phase 1 Stage 3 (D3 + D9=A 정합) — deltaX/Y Long 격상.
         val rotation = shape.transform.rotation
-        val localDeltaX: Int
-        val localDeltaY: Int
+        val localDeltaX: Long
+        val localDeltaY: Long
         if (rotation != 0f) {
             val rad = -Math.toRadians(rotation.toDouble())
-            localDeltaX = (deltaX * kotlin.math.cos(rad) - deltaY * kotlin.math.sin(rad)).toInt()
-            localDeltaY = (deltaX * kotlin.math.sin(rad) + deltaY * kotlin.math.cos(rad)).toInt()
+            localDeltaX = (deltaX * kotlin.math.cos(rad) - deltaY * kotlin.math.sin(rad)).toLong()
+            localDeltaY = (deltaX * kotlin.math.sin(rad) + deltaY * kotlin.math.cos(rad)).toLong()
         } else {
             localDeltaX = deltaX
             localDeltaY = deltaY
@@ -675,6 +688,7 @@ class ShapeViewModel(
             HandlePosition.LINE_START -> {
                 return shape.geometry.copy(
                     vertices = listOf(
+                        // DOCUNOTE-163 Phase 1 Stage 3 (D3 + D9=A 정합) — localDeltaX/Y Long, PointEMU.offset(Long, Long) 자연 호출.
                         shape.geometry.vertices[0].offset(localDeltaX, localDeltaY),
                         shape.geometry.vertices[1]
                     )
@@ -702,9 +716,10 @@ class ShapeViewModel(
     private fun resizePolygonGeometry(
         shape: ShapeElement,
         handle: HandlePosition,
-        deltaX: Int,
-        deltaY: Int
+        deltaX: Long,
+        deltaY: Long
     ): ShapeGeometry {
+        // DOCUNOTE-163 Phase 1 Stage 3 (D3 + D9=A 정합) — deltaX/Y Long 격상.
         val oldBounds = shape.geometry.calculateBounds()
         val oldW = oldBounds.width.toDouble()
         val oldH = oldBounds.height.toDouble()
@@ -734,9 +749,10 @@ class ShapeViewModel(
         val newVertices = shape.geometry.vertices.map { v ->
             val ratioX = (v.x - oldBounds.left).toDouble() / oldW
             val ratioY = (v.y - oldBounds.top).toDouble() / oldH
+            // PointEMU(Long, Long) cascade — .toInt() → .toLong()
             PointEMU(
-                (newLeft + ratioX * newW).toInt(),
-                (newTop + ratioY * newH).toInt()
+                (newLeft + ratioX * newW).toLong(),
+                (newTop + ratioY * newH).toLong()
             )
         }
 

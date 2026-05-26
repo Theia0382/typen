@@ -113,6 +113,7 @@ class HandleRenderer {
         ) {
             val handles = element.getHandlePositions()
             for ((_, point) in handles) {
+                // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 후 PointEMU(Long) 동형 호출 (변환 부재).
                 val px = CoordinateSystem.emuToPixel(point.x, dpi)
                 val py = CoordinateSystem.emuToPixel(point.y, dpi)
 
@@ -182,6 +183,7 @@ class HandleRenderer {
             // Pre-144 정합 (UDQ_ITER13-6 = A): 8 ResizeHandle + 1 RotationHandle
             val handles = HandlePosition.boundsHandlePositions(bounds)
             for ((_, point) in handles) {
+                // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 후 PointEMU(Long) 동형 호출 (변환 부재).
                 val px = CoordinateSystem.emuToPixel(point.x, dpi)
                 val py = CoordinateSystem.emuToPixel(point.y, dpi)
 

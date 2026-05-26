@@ -20,6 +20,7 @@ class RectEMUTest : BaseTest() {
     @Test
     fun `validate should accept valid non-negative coordinates`() {
         // Given: 유효한 RectEMU
+        // DOCUNOTE-163 Phase 1 Stage 2 (UDQ-163-5 = A) — MAX_EMU_COORDINATE Long 격상 후 .toLong() 변환 부재.
         val validRects = listOf(
             RectEMU(0, 0, 100, 100),
             RectEMU(100, 100, 200, 200),
@@ -103,7 +104,8 @@ class RectEMUTest : BaseTest() {
     @Test(expected = IllegalArgumentException::class)
     fun `validate should reject left exceeding MAX_EMU_COORDINATE`() {
         // Given: left 최대값 초과
-        val rect = RectEMU(CoordinateValidator.MAX_EMU_COORDINATE + 1, 0, CoordinateValidator.MAX_EMU_COORDINATE + 100, 100)
+        // DOCUNOTE-163 Phase 1 Stage 2 (UDQ-163-5 = A) — MAX_EMU_COORDINATE Long 격상 후 .toLong() 변환 부재.
+        val rect = RectEMU(CoordinateValidator.MAX_EMU_COORDINATE + 1L, 0L, CoordinateValidator.MAX_EMU_COORDINATE + 100L, 100L)
 
         // When: 검증 시도
         rect.validate()
@@ -114,7 +116,7 @@ class RectEMUTest : BaseTest() {
     @Test(expected = IllegalArgumentException::class)
     fun `validate should reject right exceeding MAX_EMU_COORDINATE`() {
         // Given: right 최대값 초과
-        val rect = RectEMU(0, 0, CoordinateValidator.MAX_EMU_COORDINATE + 1, 100)
+        val rect = RectEMU(0L, 0L, CoordinateValidator.MAX_EMU_COORDINATE + 1L, 100L)
 
         // When: 검증 시도
         rect.validate()
@@ -125,7 +127,7 @@ class RectEMUTest : BaseTest() {
     @Test
     fun `validate should accept boundary value MAX_EMU_COORDINATE`() {
         // Given: 경계값 MAX_EMU_COORDINATE
-        val rect = RectEMU(0, 0, CoordinateValidator.MAX_EMU_COORDINATE, CoordinateValidator.MAX_EMU_COORDINATE)
+        val rect = RectEMU(0L, 0L, CoordinateValidator.MAX_EMU_COORDINATE, CoordinateValidator.MAX_EMU_COORDINATE)
 
         // When: 검증 실행
         rect.validate()
@@ -137,10 +139,11 @@ class RectEMUTest : BaseTest() {
     @Test
     fun `isValid should return false for invalid rect without throwing exception`() {
         // Given: 유효하지 않은 RectEMU들
+        // DOCUNOTE-163 Phase 1 Stage 2 (UDQ-163-5 = A) — MAX_EMU_COORDINATE Long 격상 후 .toLong() 변환 부재.
         val invalidRects = listOf(
             RectEMU(-100, 0, 100, 100),           // 음수 left
             RectEMU(200, 0, 100, 100),            // left > right
-            RectEMU(0, 0, CoordinateValidator.MAX_EMU_COORDINATE + 1, 100) // 최대값 초과
+            RectEMU(0L, 0L, CoordinateValidator.MAX_EMU_COORDINATE + 1L, 100L) // 최대값 초과
         )
 
         // When & Then: 예외 없이 false 반환
@@ -193,5 +196,114 @@ class RectEMUTest : BaseTest() {
             assertThat(e.message).contains("200")
             assertThat(e.message).contains("100")
         }
+    }
+
+    // ========================================================================
+    // DOCUNOTE-163 Phase 4 Stage 12 (D8 = C, UDQ-163-6 = A):
+    //   RectEMU.contains 반열림 본문 경계 좌표 회귀 testcase
+    //
+    // 본문 (Stage 11 정정): `left ≤ x < right && top ≤ y < bottom`
+    //   - left / top 경계 → 포함 (true)
+    //   - right / bottom 경계 → 제외 (false) — 인접 영역 hit 중복 방지
+    //   - 인접 영역 (right1 == left2) 의 경계 좌표는 단 하나의 영역만 hit
+    // ========================================================================
+
+    @Test
+    fun `contains returns true for points strictly inside rect`() {
+        // Given: rect = (100, 100) ~ (300, 300)
+        val rect = RectEMU(100L, 100L, 300L, 300L)
+
+        // When & Then: 내부 점 → true
+        assertThat(rect.contains(101L, 101L)).isTrue()  // 좌상단 인접 내부
+        assertThat(rect.contains(200L, 200L)).isTrue()  // 중앙
+        assertThat(rect.contains(299L, 299L)).isTrue()  // 우하단 인접 내부 (right - 1, bottom - 1)
+    }
+
+    @Test
+    fun `contains returns true for points exactly on left and top edges (closed boundary)`() {
+        // Given: rect = (100, 100) ~ (300, 300)
+        val rect = RectEMU(100L, 100L, 300L, 300L)
+
+        // When & Then: left / top 경계 → 포함 (반열림 닫힌 쪽)
+        assertThat(rect.contains(100L, 100L)).isTrue()  // 좌상단 꼭지점
+        assertThat(rect.contains(100L, 200L)).isTrue()  // left 경계 위 (y 중앙)
+        assertThat(rect.contains(200L, 100L)).isTrue()  // top 경계 위 (x 중앙)
+        assertThat(rect.contains(100L, 299L)).isTrue()  // left 경계 + bottom 인접 내부
+    }
+
+    @Test
+    fun `contains returns false for points exactly on right and bottom edges (open boundary)`() {
+        // Given: rect = (100, 100) ~ (300, 300)
+        val rect = RectEMU(100L, 100L, 300L, 300L)
+
+        // When & Then: right / bottom 경계 → 제외 (반열림 열린 쪽)
+        assertThat(rect.contains(300L, 200L)).isFalse()  // right 경계 위 (y 중앙) — 제외
+        assertThat(rect.contains(200L, 300L)).isFalse()  // bottom 경계 위 (x 중앙) — 제외
+        assertThat(rect.contains(300L, 300L)).isFalse()  // 우하단 꼭지점 — 제외
+        assertThat(rect.contains(300L, 100L)).isFalse()  // 우상단 꼭지점 (right + top) — right 제외
+        assertThat(rect.contains(100L, 300L)).isFalse()  // 좌하단 꼭지점 (left + bottom) — bottom 제외
+    }
+
+    @Test
+    fun `contains returns false for points outside rect`() {
+        // Given: rect = (100, 100) ~ (300, 300)
+        val rect = RectEMU(100L, 100L, 300L, 300L)
+
+        // When & Then: 외부 점 → false
+        assertThat(rect.contains(99L, 200L)).isFalse()   // left 외부
+        assertThat(rect.contains(200L, 99L)).isFalse()   // top 외부
+        assertThat(rect.contains(301L, 200L)).isFalse()  // right 외부
+        assertThat(rect.contains(200L, 301L)).isFalse()  // bottom 외부
+        assertThat(rect.contains(50L, 50L)).isFalse()    // 좌상단 멀리
+        assertThat(rect.contains(500L, 500L)).isFalse()  // 우하단 멀리
+    }
+
+    @Test
+    fun `contains adjacent rectangles share boundary without overlap`() {
+        // Given: 인접 영역 A=[100,300) × [100,300), B=[300,500) × [100,300)
+        //   - A 의 right 와 B 의 left 가 동일 (300) — 반열림 정합 시 단 하나만 hit
+        val rectA = RectEMU(100L, 100L, 300L, 300L)
+        val rectB = RectEMU(300L, 100L, 500L, 300L)
+
+        // When & Then: x=300 (공유 경계) → A 제외 (right open), B 포함 (left closed)
+        assertThat(rectA.contains(300L, 200L)).isFalse()  // A 의 right 경계 → 제외
+        assertThat(rectB.contains(300L, 200L)).isTrue()   // B 의 left 경계 → 포함
+        // → 인접 영역 hit 중복 0 (DEF-1 정정 효과)
+
+        // 내부 확인 (sanity check)
+        assertThat(rectA.contains(200L, 200L)).isTrue()
+        assertThat(rectB.contains(400L, 200L)).isTrue()
+    }
+
+    @Test
+    fun `contains returns false for empty rect (width or height zero)`() {
+        // Given: 너비 0 또는 높이 0 — 반열림 의미 상 어떠한 점도 포함하지 않음
+        val emptyWidth = RectEMU(100L, 100L, 100L, 300L)  // left == right
+        val emptyHeight = RectEMU(100L, 100L, 300L, 100L) // top == bottom
+        val degenerate = RectEMU(100L, 100L, 100L, 100L)  // 점
+
+        // When & Then: 어떠한 점도 포함되지 않음
+        assertThat(emptyWidth.contains(100L, 200L)).isFalse()  // x == left == right → false (x < right 위반)
+        assertThat(emptyHeight.contains(200L, 100L)).isFalse() // y == top == bottom → false (y < bottom 위반)
+        assertThat(degenerate.contains(100L, 100L)).isFalse() // 점 → false
+    }
+
+    @Test
+    fun `contains handles large EMU coordinates safely (Long range)`() {
+        // Given: 대규모 좌표 (A0 페이지 + multi-page 누적 영역, > 2^31 가능)
+        // DOCUNOTE-163 D3=A 정합 — Long 좌표 안전.
+        val rect = RectEMU(
+            left = 1_000_000_000L,
+            top = 2_000_000_000L,
+            right = 3_000_000_000L,
+            bottom = 4_000_000_000L
+        )
+
+        // When & Then: 내부 점 → true
+        assertThat(rect.contains(2_000_000_000L, 3_000_000_000L)).isTrue()
+
+        // 경계 좌표 검증 (반열림)
+        assertThat(rect.contains(1_000_000_000L, 2_000_000_000L)).isTrue()  // left/top closed
+        assertThat(rect.contains(3_000_000_000L, 4_000_000_000L)).isFalse() // right/bottom open
     }
 }

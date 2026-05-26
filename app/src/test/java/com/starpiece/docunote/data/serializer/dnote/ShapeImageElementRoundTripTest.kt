@@ -159,8 +159,8 @@ class ShapeImageElementRoundTripTest {
             .withLineWidth(5.5f)
             .withFillColor(0x80FFFF00.toInt())
         val customTransform = ElementTransform(
-            offsetX = 100,
-            offsetY = 200,
+            offsetX = 100L,
+            offsetY = 200L,
             scaleX = 1.5f,
             scaleY = 1.5f,
             rotation = 45.0f
@@ -233,8 +233,8 @@ class ShapeImageElementRoundTripTest {
     @Test
     fun `ImageElement 의 transform 이 round-trip 후 보존된다`() {
         val customTransform = ElementTransform(
-            offsetX = 500,
-            offsetY = -300,
+            offsetX = 500L,
+            offsetY = -300L,
             scaleX = 2.0f,
             scaleY = 0.5f,
             rotation = 90.0f

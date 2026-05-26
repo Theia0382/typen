@@ -271,13 +271,14 @@ class StrokeElementRoundTripTest {
         }
         val xs = points.map { it.x }
         val ys = points.map { it.y }
+        // NOTE: StrokePoint.x/y(Int) → RectEMU(Long) cascade로 .toLong() 변환 (164 영역에서 자연 해소).
         return StrokeElement(
             id = ElementId(idHint + "-" + java.util.UUID.randomUUID().toString().take(8)),
             bounds = RectEMU(
-                left = xs.min(),
-                top = ys.min(),
-                right = xs.max(),
-                bottom = ys.max()
+                left = xs.min().toLong(),
+                top = ys.min().toLong(),
+                right = xs.max().toLong(),
+                bottom = ys.max().toLong()
             ),
             zOrder = 0,
             penType = penType,

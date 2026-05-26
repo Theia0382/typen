@@ -263,9 +263,10 @@ object RenderingFixtures {
         penType = PenType.PEN,
         color = 0xFF000000.toInt(),
         baseWidth = 1.0f,
+        // NOTE: RectEMU.left/top/right/bottom(Long) → StrokePoint(Int) 호환을 위한 .toInt() 임시 변환 (164 영역에서 자연 해소).
         points = listOf(
-            StrokePoint(x = bounds.left, y = bounds.top, pressure = 1.0f, timestamp = 0L),
-            StrokePoint(x = bounds.right, y = bounds.bottom, pressure = 1.0f, timestamp = 1L)
+            StrokePoint(x = bounds.left.toInt(), y = bounds.top.toInt(), pressure = 1.0f, timestamp = 0L),
+            StrokePoint(x = bounds.right.toInt(), y = bounds.bottom.toInt(), pressure = 1.0f, timestamp = 1L)
         )
     )
 
@@ -569,9 +570,9 @@ object RenderingFixtures {
      * 단순 [ParagraphLineLayout] fixture — 1-line, 시각 정합 검증용 최소 구조.
      */
     fun simpleLineLayout(
-        lineHeight: Int = 240_000,
-        baselineOffset: Int = 200_000,
-        width: Int = 200_000,
+        lineHeight: Long = 240_000L,
+        baselineOffset: Long = 200_000L,
+        width: Long = 200_000L,
         paragraphId: String = ParagraphId.generate().raw,
         endCharOffset: Int = 0
     ): ParagraphLineLayout = ParagraphLineLayout(

@@ -147,7 +147,7 @@ class PageElementTranslatedYTest {
                 PointEMU(x = 500, y = 500)
             )
         )
-        val originalTransform = ElementTransform(offsetX = 10, offsetY = 20, rotation = 5f)
+        val originalTransform = ElementTransform(offsetX = 10L, offsetY = 20L, rotation = 5f)
         val original = ShapeElement(
             id = originalId,
             bounds = baseBounds,
@@ -164,10 +164,10 @@ class PageElementTranslatedYTest {
         assertThat(translated.bounds.bottom).isEqualTo(950)
         assertThat(translated.bounds.left).isEqualTo(100)
         assertThat(translated.bounds.right).isEqualTo(1_000)
-        assertThat(translated.geometry.vertices.map { it.y }).containsExactly(350, 950).inOrder()
-        assertThat(translated.geometry.vertices.map { it.x }).containsExactly(100, 1_000).inOrder()
-        assertThat(translated.geometry.controlPoints.map { it.y }).containsExactly(650).inOrder()
-        assertThat(translated.geometry.controlPoints.map { it.x }).containsExactly(500).inOrder()
+        assertThat(translated.geometry.vertices.map { it.y }).containsExactly(350L, 950L).inOrder()
+        assertThat(translated.geometry.vertices.map { it.x }).containsExactly(100L, 1_000L).inOrder()
+        assertThat(translated.geometry.controlPoints.map { it.y }).containsExactly(650L).inOrder()
+        assertThat(translated.geometry.controlPoints.map { it.x }).containsExactly(500L).inOrder()
         assertThat(translated.id).isEqualTo(originalId)
         assertThat(translated.zOrder).isEqualTo(7)
         assertThat(translated.shapeType).isEqualTo(ShapeType.RECTANGLE)
@@ -194,7 +194,7 @@ class PageElementTranslatedYTest {
 
         assertThat(translated.bounds.top).isEqualTo(300)
         assertThat(translated.bounds.bottom).isEqualTo(600)
-        assertThat(translated.geometry.vertices.map { it.y }).containsExactly(300, 600).inOrder()
+        assertThat(translated.geometry.vertices.map { it.y }).containsExactly(300L, 600L).inOrder()
     }
 
     @Test
@@ -226,7 +226,7 @@ class PageElementTranslatedYTest {
     @Test
     fun `ImageElement translatedY positive moves bounds down and preserves inline fields`() {
         val originalId = ElementId.generate()
-        val originalTransform = ElementTransform(offsetX = 5, offsetY = 7, rotation = 30f)
+        val originalTransform = ElementTransform(offsetX = 5L, offsetY = 7L, rotation = 30f)
         val original = ImageElement(
             id = originalId,
             bounds = baseBounds,

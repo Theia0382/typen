@@ -193,9 +193,9 @@ class LayoutEngineImplLayoutTest {
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
 
         // 첫 호출 — miss
-        val first = engine.getLineLayout(doc, para.id, contentWidthEmu = 1_000_000)
+        val first = engine.getLineLayout(doc, para.id, contentWidthEmu = 1_000_000L)
         // 두 번째 호출 — hit (callCount 그대로)
-        val second = engine.getLineLayout(doc, para.id, contentWidthEmu = 1_000_000)
+        val second = engine.getLineLayout(doc, para.id, contentWidthEmu = 1_000_000L)
 
         assertThat(first).isNotNull()
         assertThat(second).isNotNull()
@@ -209,7 +209,7 @@ class LayoutEngineImplLayoutTest {
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(LayoutEngineV2Fixtures.permanentPage()))
         val unknownId = ParagraphId.generate()
 
-        val result = engine.getLineLayout(doc, unknownId, contentWidthEmu = 1_000_000)
+        val result = engine.getLineLayout(doc, unknownId, contentWidthEmu = 1_000_000L)
 
         assertThat(result).isNull()
     }
@@ -222,8 +222,8 @@ class LayoutEngineImplLayoutTest {
         val page = LayoutEngineV2Fixtures.permanentPage(paragraphs = listOf(para))
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
 
-        engine.getLineLayout(doc, para.id, contentWidthEmu = 1_000_000)
-        engine.getLineLayout(doc, para.id, contentWidthEmu = 2_000_000)  // 다른 contentWidth
+        engine.getLineLayout(doc, para.id, contentWidthEmu = 1_000_000L)
+        engine.getLineLayout(doc, para.id, contentWidthEmu = 2_000_000L)  // 다른 contentWidth
 
         assertThat(counting.callCount).isEqualTo(2)
     }
@@ -237,7 +237,7 @@ class LayoutEngineImplLayoutTest {
     fun `getDocumentHeight before calculateLayout returns 0`() {
         val engine = newEngine()
 
-        assertThat(engine.getDocumentHeight()).isEqualTo(0)
+        assertThat(engine.getDocumentHeight()).isEqualTo(0L)
     }
 
     @Test
@@ -253,7 +253,7 @@ class LayoutEngineImplLayoutTest {
 
         engine.calculateLayout(doc)
         // 단일 페이지 200,000 EMU → 200,000
-        assertThat(engine.getDocumentHeight()).isEqualTo(200_000)
+        assertThat(engine.getDocumentHeight()).isEqualTo(200_000L)
     }
 
     // ============================================================

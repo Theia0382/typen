@@ -18,9 +18,7 @@ import com.starpiece.docunote.domain.document.model.TextAlignment
  *
  * **indent 단위**: EMU (English Metric Unit, 914,400 EMU = 1 inch).
  * [com.starpiece.docunote.domain.document.model.ParagraphFormat] 의 indent field 들과 동일한
- * 단위입니다. patch 시그니처는 의미 단위 long-safe (오버플로우 0) 를 위해 [Long] 으로 노출
- * 되며, 실제 적용 시 [Int] 로 narrow conversion 되어 ParagraphFormat 에 반영됩니다 (Domain
- * Model v2 의 indent field 가 Int 형식이며, 단일 paragraph indent 는 Int 안전 영역에 충분).
+ * [Long] 타입 — DOCUNOTE-163 Phase 3 Stage 10 (D6=A) 에서 전 좌표 site Long 격상 정합.
  *
  * **lineSpacing**: 배수 (1.0 = 100%, 1.5 = 150%).
  *

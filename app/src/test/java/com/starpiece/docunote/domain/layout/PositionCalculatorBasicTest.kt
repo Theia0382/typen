@@ -115,8 +115,9 @@ class PositionCalculatorBasicTest : BaseTest() {
     @Test
     fun `documentToScreenPixel should convert EMU coordinates correctly`() {
         // Given: 문서 좌표 (EMU)
-        val emuX = 1_000_000
-        val emuY = 2_000_000
+        // DOCUNOTE-163 Phase 1 Stage 4 (D3 + D5=A) — documentToScreenPixel(Long) 격상 정합.
+        val emuX = 1_000_000L
+        val emuY = 2_000_000L
 
         // When: 문서 → 화면 변환
         val screenCoord = calculator.documentToScreenPixel(emuX, emuY)
@@ -135,15 +136,17 @@ class PositionCalculatorBasicTest : BaseTest() {
     @Test
     fun `documentToScreenPixel and screenToDocumentEMU should be consistent`() {
         // Given: 임의의 문서 좌표
-        val originalEmuX = 1_000_000
-        val originalEmuY = 2_000_000
+        // DOCUNOTE-163 Phase 1 Stage 4 (D3 + D5=A) — documentToScreenPixel(Long) 격상 정합.
+        val originalEmuX = 1_000_000L
+        val originalEmuY = 2_000_000L
 
         // When: 문서 → 화면 → 문서 변환
         val screenCoord = calculator.documentToScreenPixel(originalEmuX, originalEmuY)
         val recovered = calculator.screenToDocumentEMU(screenCoord.x, screenCoord.y)
 
         // Then: 원래 좌표로 복원 (허용 오차 범위 내)
-        val tolerance = CoordinateSystem.pixelToEMU(0.5f, dpi) // 0.5 픽셀 오차
+        // DOCUNOTE-163 Phase 1 Stage 4 — DocumentCoordinate.emuX/emuY(Long) 격상 정합. pixelToEMU(Long) ↔ DocumentCoordinate(Long) 동형 (변환 부재).
+        val tolerance = CoordinateSystem.pixelToEMU(0.5f, dpi) // 0.5 픽셀 오차 (Long)
 
         val diffX = abs(recovered.emuX - originalEmuX)
         val diffY = abs(recovered.emuY - originalEmuY)

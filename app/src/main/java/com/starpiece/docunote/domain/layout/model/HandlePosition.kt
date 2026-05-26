@@ -164,20 +164,24 @@ enum class HandlePosition(
          * 원래 ShapeElement.getHandleAt()와 ImageElement.getHandleAt()에
          * 동일하게 중복되어 있던 순회+거리 비교 로직을 추출했습니다 (DOCUNOTE-114).
          *
-         * @param x 검사할 X 좌표 (EMU, 역변환 완료된 좌표)
-         * @param y 검사할 Y 좌표 (EMU, 역변환 완료된 좌표)
+         * **DOCUNOTE-163 Phase 1 Stage 4 (D3 + D5=A)**: x/y 인자 Int → Long 격상.
+         * PointEMU(Long) 정합 — 임시 `.toLong()` 변환 자연 해소.
+         *
+         * @param x 검사할 X 좌표 (EMU, Long — 역변환 완료된 좌표)
+         * @param y 검사할 Y 좌표 (EMU, Long — 역변환 완료된 좌표)
          * @param handles 핸들 위치 맵 ([boundsHandlePositions] 또는 커스텀 핸들)
-         * @param radius 핸들 판정 반경 (EMU). 기본값 [DEFAULT_HANDLE_RADIUS]
+         * @param radius 핸들 판정 반경 (EMU 길이, Int). 기본값 [DEFAULT_HANDLE_RADIUS]
          * @return 해당 위치의 HandlePosition, 없으면 null
          *
          * @see SelectableElement.getHandleAt
          */
         fun findHandleAt(
-            x: Int,
-            y: Int,
+            x: Long,
+            y: Long,
             handles: Map<HandlePosition, PointEMU>,
             radius: Int = DEFAULT_HANDLE_RADIUS
         ): HandlePosition? {
+            // DOCUNOTE-163 Phase 1 Stage 4 — x/y(Long) ↔ PointEMU(Long) 동형 정합 (변환 부재).
             val testPoint = PointEMU(x, y)
             for ((handle, point) in handles) {
                 if (point.distanceTo(testPoint) <= radius) {

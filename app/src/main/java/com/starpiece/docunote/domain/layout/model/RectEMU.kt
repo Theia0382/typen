@@ -6,6 +6,10 @@ package com.starpiece.docunote.domain.layout.model
  * 문서 요소(Paragraph, Drawing 등)의 경계를 표현합니다.
  * 레이아웃 계산, hit test, 렌더링 등에 사용됩니다.
  *
+ * **좌표 타입**: `Long` (DOCUNOTE-163 D3=A 정합)
+ * - A0 페이지(~42M EMU) + multi-page 누적(>= 10 pages, ~107M+) + extreme zoom out 영역 안전 보장
+ * - PointEMU / CoordinateSystem 시그니처 SSoT 정합 (Phase 1 Long 통일)
+ *
  * @property left 좌측 경계 (EMU)
  * @property top 상단 경계 (EMU)
  * @property right 우측 경계 (EMU)
@@ -21,44 +25,50 @@ package com.starpiece.docunote.domain.layout.model
  */
 @kotlinx.serialization.Serializable
 data class RectEMU(
-    val left: Int,
-    val top: Int,
-    val right: Int,
-    val bottom: Int
+    val left: Long,
+    val top: Long,
+    val right: Long,
+    val bottom: Long
 ) {
     /**
      * 영역 너비 (EMU)
      */
-    val width: Int
+    val width: Long
         get() = right - left
 
     /**
      * 영역 높이 (EMU)
      */
-    val height: Int
+    val height: Long
         get() = bottom - top
 
     /**
      * 중심점 X 좌표 (EMU)
      */
-    val centerX: Int
+    val centerX: Long
         get() = (left + right) / 2
 
     /**
      * 중심점 Y 좌표 (EMU)
      */
-    val centerY: Int
+    val centerY: Long
         get() = (top + bottom) / 2
 
     /**
      * 특정 점이 영역 내부에 있는지 확인
      *
+     * **반열림 구간**: `left ≤ x < right && top ≤ y < bottom`
+     *
+     * 영역 폐기 정합 — 인접 영역 hit test 중복 방지 (`Rectangle2D.contains` /
+     * `android.graphics.RectF.contains` / `RectF.intersects` 등 Android Graphics SSoT 정합).
+     * DOCUNOTE-163 Phase 4 Stage 11 (D1 = A) — DEF-1 contains 반열림 통일 본문 영역.
+     *
      * @param x X 좌표 (EMU)
      * @param y Y 좌표 (EMU)
-     * @return true if inside, false otherwise
+     * @return 내부이면 true (right / bottom 경계는 제외)
      */
-    fun contains(x: Int, y: Int): Boolean {
-        return x in left..right && y in top..bottom
+    fun contains(x: Long, y: Long): Boolean {
+        return x >= left && x < right && y >= top && y < bottom
     }
 
     /**
@@ -112,7 +122,7 @@ data class RectEMU(
      *
      * **사용 예**:
      * ```kotlin
-     * fun createBounds(x1: Int, y1: Int, x2: Int, y2: Int): RectEMU {
+     * fun createBounds(x1: Long, y1: Long, x2: Long, y2: Long): RectEMU {
      *     val bounds = RectEMU(
      *         left = min(x1, x2),
      *         top = min(y1, y2),
@@ -156,6 +166,8 @@ data class RectEMU(
         }
 
         // 3. 최대값 검증
+        // DOCUNOTE-163 Phase 1 Stage 2 (UDQ-163-5 = A) — MAX_EMU_COORDINATE Long 정합 완료.
+        // RectEMU(Long) ↔ MAX_EMU_COORDINATE(Long) 동형 비교 (변환 부재).
         val maxCoord = com.starpiece.docunote.domain.layout.CoordinateValidator.MAX_EMU_COORDINATE
         require(left <= maxCoord) {
             "left ($left) exceeds maximum ($maxCoord)"
@@ -200,10 +212,10 @@ data class RectEMU(
      *     // 유효하지 않으면 정규화
      *     Log.w(TAG, "Invalid rect detected, normalizing: $rect")
      *     return RectEMU(
-     *         left = max(0, min(rect.left, rect.right)),
-     *         top = max(0, min(rect.top, rect.bottom)),
-     *         right = max(0, max(rect.left, rect.right)),
-     *         bottom = max(0, max(rect.top, rect.bottom))
+     *         left = max(0L, min(rect.left, rect.right)),
+     *         top = max(0L, min(rect.top, rect.bottom)),
+     *         right = max(0L, max(rect.left, rect.right)),
+     *         bottom = max(0L, max(rect.top, rect.bottom))
      *     )
      * }
      * ```
@@ -225,7 +237,7 @@ data class RectEMU(
      * @param delta 확장 크기 (EMU)
      * @return 확장된 새 영역
      */
-    fun expand(delta: Int): RectEMU {
+    fun expand(delta: Long): RectEMU {
         return RectEMU(
             left = left - delta,
             top = top - delta,
@@ -256,7 +268,7 @@ data class RectEMU(
         /**
          * 빈 영역 생성
          */
-        fun empty(): RectEMU = RectEMU(0, 0, 0, 0)
+        fun empty(): RectEMU = RectEMU(0L, 0L, 0L, 0L)
 
         /**
          * 너비와 높이로 영역 생성
@@ -267,7 +279,7 @@ data class RectEMU(
          * @param height 높이
          * @return 생성된 영역
          */
-        fun fromDimensions(left: Int, top: Int, width: Int, height: Int): RectEMU {
+        fun fromDimensions(left: Long, top: Long, width: Long, height: Long): RectEMU {
             return RectEMU(left, top, left + width, top + height)
         }
     }

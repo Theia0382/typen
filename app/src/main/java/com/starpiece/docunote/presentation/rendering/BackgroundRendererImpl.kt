@@ -132,9 +132,9 @@ class BackgroundRendererImpl : BackgroundRenderer {
             Orientation.Landscape -> pageSettings.pageSize.heightEmu to pageSettings.pageSize.widthEmu
         }
 
-        // EMU → pixel 변환 — Long → Int narrow conversion (페이지 size 는 Int 안전 영역).
-        val pageWidthPx = CoordinateSystem.emuToPixel(widthEmu.toInt(), dpi)
-        val pageHeightPx = CoordinateSystem.emuToPixel(heightEmu.toInt(), dpi)
+        // EMU → pixel 변환 — DOCUNOTE-163 Phase 1 Stage 2 (D5=A) emuToPixel(Long) 격상 후 PageSize.widthEmu/heightEmu(Long) 동형 호출 (변환 부재).
+        val pageWidthPx = CoordinateSystem.emuToPixel(widthEmu, dpi)
+        val pageHeightPx = CoordinateSystem.emuToPixel(heightEmu, dpi)
 
         val shadowOffset = SHADOW_OFFSET_PX
 

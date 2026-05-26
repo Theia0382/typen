@@ -205,8 +205,8 @@ class DefaultPageRendererTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         val para0Id = ParagraphId.generate()
         val para1Id = ParagraphId.generate()
-        val para0Height = 360_000
-        val para1Height = 720_000
+        val para0Height = 360_000L
+        val para1Height = 720_000L
         val page = PermanentPage(
             id = PageId.generate(),
             pageSettings = PageSettings.DEFAULT,
@@ -475,7 +475,7 @@ class DefaultPageRendererTest : BaseTest() {
             flow = TextFlow(paragraphs = paragraphs)
         )
         val document = Document(DocumentId.generate(), listOf(page), null)
-        val paraHeight = 360_000
+        val paraHeight = 360_000L
         paragraphIds.forEach { stubLineLayout(it, totalHeight = paraHeight) }
 
         // dirtyRect = 첫 paragraph 만 포함 (top = contentArea.top, height = paraHeight - 10)
@@ -642,13 +642,13 @@ class DefaultPageRendererTest : BaseTest() {
      * [LayoutEngine.getLineLayout] 의 반환을 stub — paragraphId 별로 [ParagraphLineLayout]
      * 을 1 line 으로 단순 모킹.
      */
-    private fun stubLineLayout(paragraphId: ParagraphId, totalHeight: Int) {
+    private fun stubLineLayout(paragraphId: ParagraphId, totalHeight: Long) {
         val singleLine = LineInfo(
             lineIndex = 0,
             segments = emptyList(),
             lineHeight = totalHeight,
-            baselineOffset = (totalHeight * 0.8).toInt(),
-            width = 0,
+            baselineOffset = (totalHeight * 0.8).toLong(),
+            width = 0L,
             endCharOffset = 0
         )
         val lineLayout = ParagraphLineLayout(
@@ -672,9 +672,10 @@ class DefaultPageRendererTest : BaseTest() {
         penType = PenType.PEN,
         color = 0xFF000000.toInt(),
         baseWidth = 1f,
+        // NOTE: RectEMU.left/top/right/bottom(Long) → StrokePoint(Int) 호환을 위한 .toInt() 임시 변환 (164 영역에서 자연 해소).
         points = listOf(
-            StrokePoint(x = bounds.left, y = bounds.top, pressure = 1.0f, timestamp = 0L),
-            StrokePoint(x = bounds.right, y = bounds.bottom, pressure = 1.0f, timestamp = 1L)
+            StrokePoint(x = bounds.left.toInt(), y = bounds.top.toInt(), pressure = 1.0f, timestamp = 0L),
+            StrokePoint(x = bounds.right.toInt(), y = bounds.bottom.toInt(), pressure = 1.0f, timestamp = 1L)
         )
     )
 

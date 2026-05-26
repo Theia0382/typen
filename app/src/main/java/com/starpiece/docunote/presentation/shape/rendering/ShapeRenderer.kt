@@ -493,6 +493,7 @@ class ShapeRenderer(private val dpi: Float) : V2ShapeRenderer {
      * @return 생성된 Path
      */
     private fun createPathForType(type: ShapeType, start: PointEMU, end: PointEMU): Path {
+        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 후 PointEMU(Long) 동형 호출 (변환 부재).
         val sx = CoordinateSystem.emuToPixel(start.x, dpi)
         val sy = CoordinateSystem.emuToPixel(start.y, dpi)
         val ex = CoordinateSystem.emuToPixel(end.x, dpi)
@@ -547,6 +548,7 @@ class ShapeRenderer(private val dpi: Float) : V2ShapeRenderer {
         }
 
         return Path().apply {
+            // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 후 PointEMU(Long) 동형 호출 (변환 부재).
             val firstX = CoordinateSystem.emuToPixel(vertices[0].x, dpi)
             val firstY = CoordinateSystem.emuToPixel(vertices[0].y, dpi)
             moveTo(firstX, firstY)
@@ -651,6 +653,7 @@ class ShapeRenderer(private val dpi: Float) : V2ShapeRenderer {
         end: PointEMU,
         lineStyle: LineStyle
     ) {
+        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 후 PointEMU(Long) 동형 호출 (변환 부재).
         val ex = CoordinateSystem.emuToPixel(end.x, dpi)
         val ey = CoordinateSystem.emuToPixel(end.y, dpi)
         val sx = CoordinateSystem.emuToPixel(start.x, dpi)

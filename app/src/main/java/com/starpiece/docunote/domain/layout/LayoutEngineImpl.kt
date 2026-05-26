@@ -226,10 +226,12 @@ class LayoutEngineImpl(
      * @return contentArea (Page-local EMU)
      */
     override fun computeContentArea(pageSettings: PageSettings): RectEMU {
-        val left = pageSettings.margins.left.toInt()
-        val top = pageSettings.margins.top.toInt()
-        val right = (pageSettings.pageSize.widthEmu - pageSettings.margins.right).toInt()
-        val bottom = (pageSettings.pageSize.heightEmu - pageSettings.margins.bottom).toInt()
+        // RectEMU(Long) cascade — PageMargins/PageSize는 이미 Long, .toInt() narrow 제거
+        // (DOCUNOTE-163 Phase 1 Stage 1 정합).
+        val left = pageSettings.margins.left
+        val top = pageSettings.margins.top
+        val right = pageSettings.pageSize.widthEmu - pageSettings.margins.right
+        val bottom = pageSettings.pageSize.heightEmu - pageSettings.margins.bottom
         return RectEMU(left = left, top = top, right = right, bottom = bottom)
     }
 
@@ -313,13 +315,17 @@ class LayoutEngineImpl(
      *
      * @param document 입력 문서 (paragraphId 검색용)
      * @param paragraphId 조회 대상 paragraph 식별자
-     * @param contentWidthEmu 줄 바꿈 기준 너비 (EMU, 일반적으로 [computeContentArea] 결과의 width)
+     * @param contentWidthEmu 줄 바꿈 기준 너비 (EMU, 일반적으로 [computeContentArea] 결과의 width).
+     *                        DOCUNOTE-163 Phase 2 Stage 5 + Phase 4.5 Stage 14 (UDQ-163-8 = C 정합)
+     *                        으로 interface + 내부 [getOrComputeLineLayout] / [com.starpiece.docunote.domain.layout.ILineBreaker]
+     *                        / [LineLayoutCache.Key.contentWidthEmu] 모두 [Long] 격상 — 잠정 `.toInt()`
+     *                        narrow conversion 자연 해소.
      * @return 캐시 또는 신규 산출된 [ParagraphLineLayout], paragraph 가 Document 안에 없으면 null
      */
     override fun getLineLayout(
         document: Document,
         paragraphId: ParagraphId,
-        contentWidthEmu: Int
+        contentWidthEmu: Long
     ): ParagraphLineLayout? {
         val paragraph = findParagraph(document, paragraphId) ?: return null
         return getOrComputeLineLayout(paragraph, contentWidthEmu)
@@ -364,13 +370,16 @@ class LayoutEngineImpl(
      */
     private fun computeAndCachePermanentPageLayout(page: PermanentPage) {
         val contentArea = computeContentArea(page.pageSettings)
+        // DOCUNOTE-163 Phase 4.5 Stage 14 (UDQ-163-8 = C 정합): getOrComputeLineLayout /
+        // LineLayoutCache.Key.contentWidthEmu / ILineBreaker.calculateLineLayout 모두 Long 격상으로
+        // contentArea.width(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
         val contentWidthEmu = contentArea.width
         val paragraphs = page.flow.paragraphs
 
         // paragraph 별 line layout 산출 + Tier 1 캐시 store
         // 동시에 paragraph 별 totalHeight + spaceBefore + spaceAfter 누적 합산
-        val paragraphTopOffsets = mutableListOf<Int>()
-        var accumulatedY = 0
+        val paragraphTopOffsets = mutableListOf<Long>()
+        var accumulatedY = 0L
         for (paragraph in paragraphs) {
             paragraphTopOffsets.add(accumulatedY)
             val lineLayout = getOrComputeLineLayout(paragraph, contentWidthEmu)
@@ -431,11 +440,14 @@ class LayoutEngineImpl(
         page: PermanentPage,
         contentArea: RectEMU
     ): Pair<Int, Int> {
+        // DOCUNOTE-163 Phase 4.5 Stage 14 (UDQ-163-8 = C 정합): getOrComputeLineLayout /
+        // LineLayoutCache.Key.contentWidthEmu / ILineBreaker.calculateLineLayout 모두 Long 격상으로
+        // contentArea.width(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
         val contentWidthEmu = contentArea.width
         val contentHeight = contentArea.height
         val paragraphs = page.flow.paragraphs
 
-        var accumulatedHeight = 0
+        var accumulatedHeight = 0L
         for ((i, paragraph) in paragraphs.withIndex()) {
             val lineLayout = getOrComputeLineLayout(paragraph, contentWidthEmu)
             // spec §3.3: paraHeightTotal = spaceBefore + totalHeight + spaceAfter.
@@ -450,12 +462,12 @@ class LayoutEngineImpl(
 
             // paragraph 일부 또는 전체가 boundary 초과 — 줄 단위 분할
             val availableHeight = contentHeight - accumulatedHeight
-            if (availableHeight <= 0) {
+            if (availableHeight <= 0L) {
                 // paragraph 자체가 시작도 못 함 — 통째로 다음 자식으로
                 return Pair(i, 0)
             }
 
-            var lineHeightAcc = 0
+            var lineHeightAcc = 0L
             var lastFitLineIndex = -1
             for ((lineIdx, line) in lineLayout.lines.withIndex()) {
                 if (lineHeightAcc + line.lineHeight > availableHeight) break
@@ -493,7 +505,7 @@ class LayoutEngineImpl(
      */
     private fun getOrComputeLineLayout(
         paragraph: Paragraph,
-        contentWidthEmu: Int
+        contentWidthEmu: Long
     ): ParagraphLineLayout {
         val key = LineLayoutCache.Key(
             paragraphId = paragraph.id,
@@ -909,9 +921,12 @@ class LayoutEngineImpl(
         endChar: Int,
         contentArea: RectEMU
     ): Pair<Int, Int> {
+        // DOCUNOTE-163 Phase 4.5 Stage 14 (UDQ-163-8 = C 정합): getOrComputeLineLayout /
+        // LineLayoutCache.Key.contentWidthEmu / ILineBreaker.calculateLineLayout 모두 Long 격상으로
+        // contentArea.width(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
         val contentWidthEmu = contentArea.width
         val contentHeight = contentArea.height
-        var accumulatedHeight = 0
+        var accumulatedHeight = 0L
 
         var paraIndex = startPara
         var charInParaCursor = startChar
@@ -2370,7 +2385,9 @@ class LayoutEngineImpl(
                     "cursorCharOffset=$cursorCharOffset)"
             )
             val (splitCursorParagraphId, _) = splitCursorParagraph
-            val splitLineY: Int = queryCursorPageLocalPosition(
+            // DOCUNOTE-163 Phase 4.5 Stage 14 (UDQ-163-8 = C 정합): splitLineY 가 Long 으로 격상되어
+            // PointEMU.y(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
+            val splitLineY: Long = queryCursorPageLocalPosition(
                 document = document,
                 pageId = splitOriginPageId,
                 paragraphId = splitCursorParagraphId,
@@ -2763,7 +2780,7 @@ class LayoutEngineImpl(
      */
     private fun distributeOverlaysForSplit(
         overlays: List<PageElement>,
-        splitLineY: Int
+        splitLineY: Long
     ): Pair<List<PageElement>, List<PageElement>> {
         val overlaysForOriginal = mutableListOf<PageElement>()
         val overlaysForNew = mutableListOf<PageElement>()
@@ -2779,7 +2796,7 @@ class LayoutEngineImpl(
                 overlaysForOriginal.add(overlay)
             } else {
                 // newPermanentPage 측 — Y 좌표 평행 이동 (Stage 0 산출 D6 활용)
-                overlaysForNew.add(overlay.translatedY(-splitLineY.toLong()))
+                overlaysForNew.add(overlay.translatedY(-splitLineY))
             }
         }
 
@@ -3524,6 +3541,8 @@ class LayoutEngineImpl(
         if (!contentArea.contains(pointPageLocal.x, pointPageLocal.y)) return null
 
         // contentArea-local 좌표 (paragraph 위치 산출 기준)
+        // DOCUNOTE-163 Phase 4.5 Stage 14 (UDQ-163-8 = C 정합): hitTestInLineLayout(xInContent: Long,
+        // yInParagraph: Long) Long 격상으로 PointEMU.x/y(Long) - RectEMU.left/top(Long) = Long 와 동형 정합.
         val xInContent = pointPageLocal.x - contentArea.left
         val yInContent = pointPageLocal.y - contentArea.top
 
@@ -3571,8 +3590,10 @@ class LayoutEngineImpl(
         }
 
         // 4. paragraphs 순회 + Y hit 검출 (paragraph-level)
+        // DOCUNOTE-163 Phase 4.5 Stage 14 (UDQ-163-8 = C 정합): getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu
+        // 모두 Long 격상으로 contentArea.width(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
         val contentWidthEmu = contentArea.width
-        var accumulatedY = 0
+        var accumulatedY = 0L
         for ((indexInSlice, paragraph) in slice.paragraphs.withIndex()) {
             val lineLayout = getOrComputeLineLayout(paragraph, contentWidthEmu)
 
@@ -3733,8 +3754,8 @@ class LayoutEngineImpl(
      */
     private fun hitTestInLineLayout(
         lineLayout: ParagraphLineLayout,
-        xInContent: Int,
-        yInParagraph: Int,
+        xInContent: Long,
+        yInParagraph: Long,
         paragraph: Paragraph,
         paragraphIndex: Int,
         lineRangeStart: Int,
@@ -3746,7 +3767,7 @@ class LayoutEngineImpl(
         // 안 부분 height 만 누적했으므로, 본 helper 는 viewport 의 첫 line ([lineRangeStart]) 부터
         // 0 누적으로 시작 — paragraph 절대 시작점 기준이 아닌 viewport 부분 표시 기준.
         var hitLineIndex = lineRangeEnd  // default — viewport 마지막 line (fallthrough)
-        var accumulatedLineY = 0
+        var accumulatedLineY = 0L
         for (lineIdxCandidate in lineRangeStart..lineRangeEnd) {
             val candidateLine = lineLayout.lines[lineIdxCandidate]
             if (yInParagraph < accumulatedLineY + candidateLine.lineHeight) {
@@ -3758,7 +3779,7 @@ class LayoutEngineImpl(
         val hitLine = lineLayout.lines[hitLineIndex]
 
         // === Step 2: segment / charOffsetInSegment 결정 (xInContent 기준 누적 X) ===
-        var segmentCumulativeX = 0
+        var segmentCumulativeX = 0L
         var hitSegmentIndex = 0
         var charOffsetInSegment = 0
         var foundSegment = false
@@ -3767,7 +3788,9 @@ class LayoutEngineImpl(
             if (xInContent < segmentCumulativeX + lineSegment.widthEMU) {
                 hitSegmentIndex = segmentIdxCandidate
                 // segment 안 char offset 산출 — textMeasurement.breakText 위임 (EMU → pixel 변환)
-                val xInSegmentEmu = (xInContent - segmentCumulativeX).coerceAtLeast(0)
+                // DOCUNOTE-163 Phase 4.5 Stage 14 (UDQ-163-8 = C 정합): LineSegment.widthEMU 가 Long 으로 격상되어
+                // xInSegmentEmu(Long) → emuToPixel(Long) 와 동형 정합, `.toLong()` narrow 자연 해소.
+                val xInSegmentEmu = (xInContent - segmentCumulativeX).coerceAtLeast(0L)
                 val xInSegmentPixel = CoordinateSystem.emuToPixel(xInSegmentEmu, defaultDpi)
                 // breakText 는 Run.text[start..end) 안에서 maxWidthPixel 안에 들어가는 char count 반환.
                 // start = lineSegment.startOffset (LineSegment.startOffset — Run.text 안 0-based offset),
@@ -3857,9 +3880,9 @@ class LayoutEngineImpl(
         lineLayout: ParagraphLineLayout,
         lineRangeStart: Int,
         lineRangeEnd: Int
-    ): Int {
-        if (lineLayout.lines.isEmpty()) return 0
-        var partialHeight = 0
+    ): Long {
+        if (lineLayout.lines.isEmpty()) return 0L
+        var partialHeight = 0L
         for (lineIdx in lineRangeStart..lineRangeEnd) {
             partialHeight += lineLayout.lines[lineIdx].lineHeight
         }
@@ -3981,6 +4004,8 @@ class LayoutEngineImpl(
         val paragraph = location.containingPermanentPage.flow.paragraphs[location.paraIndexInPermanentPage]
 
         // Step 2 — contentArea + line layout 조회 (Tier 1 cache hit / miss)
+        // DOCUNOTE-163 Phase 4.5 Stage 14 (UDQ-163-8 = C 정합): getOrComputeLineLayout / LineLayoutCache.Key.contentWidthEmu
+        // 모두 Long 격상으로 contentArea.width(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
         val contentArea = computeContentArea(displayPage.pageSettings)
         val lineLayout = getOrComputeLineLayout(paragraph, contentArea.width)
 
@@ -4004,6 +4029,8 @@ class LayoutEngineImpl(
         val xOffsetEmu = computeXOffsetInLine(line, charOffsetInLine)
 
         // Step 5 — paragraphTopInDisplay 산출 (Tier 3 활용 + viewport 보정)
+        // DOCUNOTE-163 Phase 4.5 Stage 14 (UDQ-163-8 = C 정합): computeParagraphTopOffsetInDisplayPage
+        // Long 격상으로 contentArea.width(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
         val paragraphTopInDisplay = computeParagraphTopOffsetInDisplayPage(
             location = location,
             contentWidthEmu = contentArea.width
@@ -4211,6 +4238,9 @@ class LayoutEngineImpl(
 
             for (displayPage in displayPagesForParagraph) {
                 val contentArea = computeContentArea(displayPage.pageSettings)
+                // DOCUNOTE-163 Phase 4.5 Stage 14 (UDQ-163-8 = C 정합): getOrComputeLineLayout /
+                // LineLayoutCache.Key.contentWidthEmu Long 격상으로 contentArea.width(Long) 와 동형 정합,
+                // `.toInt()` narrow 자연 해소.
                 val lineLayout = getOrComputeLineLayout(paragraph, contentArea.width)
 
                 // displayPage 의 viewport 안 line index 범위
@@ -4231,6 +4261,8 @@ class LayoutEngineImpl(
                         displayPage = displayPage,
                         viewportLineStartInParagraph = viewportStartLine
                     ),
+                    // DOCUNOTE-163 Phase 4.5 Stage 14 (UDQ-163-8 = C 정합): computeParagraphTopOffsetInDisplayPage
+                    // Long 격상으로 contentArea.width(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
                     contentWidthEmu = contentArea.width
                 )
 
@@ -4625,8 +4657,8 @@ class LayoutEngineImpl(
      */
     private fun computeParagraphTopOffsetInDisplayPage(
         location: ParagraphLocation,
-        contentWidthEmu: Int
-    ): Int {
+        contentWidthEmu: Long
+    ): Long {
         val displayPage = location.displayPage
         val paraIndex = location.paraIndexInPermanentPage
         val paragraphs = location.containingPermanentPage.flow.paragraphs
@@ -4645,7 +4677,7 @@ class LayoutEngineImpl(
                 val firstParaIndexInViewport = flowRange.startParaIndex
                 val firstParaStartCharInViewport = flowRange.startCharInPara
 
-                var accumulatedY = 0
+                var accumulatedY = 0L
                 for (idx in firstParaIndexInViewport until paraIndex) {
                     val intermediateParagraph = paragraphs[idx]
                     val intermediateLineLayout = getOrComputeLineLayout(
@@ -4723,6 +4755,9 @@ class LayoutEngineImpl(
         if (flowRange.startCharInPara <= 0) return 0
         val paragraph = parentPermanentPage.flow.paragraphs.getOrNull(paraIndex) ?: return 0
         val contentArea = computeContentArea(childEphemeralPage.pageSettings)
+        // DOCUNOTE-163 Phase 4.5 Stage 14 (UDQ-163-8 = C 정합): getOrComputeLineLayout /
+        // LineLayoutCache.Key.contentWidthEmu Long 격상으로 contentArea.width(Long) 와 동형 정합,
+        // `.toInt()` narrow 자연 해소.
         val lineLayout = getOrComputeLineLayout(paragraph, contentArea.width)
         return lineLayout.findLineIndexForOffset(flowRange.startCharInPara)
     }
@@ -4754,11 +4789,11 @@ class LayoutEngineImpl(
         lineLayout: ParagraphLineLayout,
         viewportLineStart: Int,
         targetLineIndex: Int
-    ): Int {
-        if (lineLayout.lines.isEmpty()) return 0
+    ): Long {
+        if (lineLayout.lines.isEmpty()) return 0L
         val safeStart = viewportLineStart.coerceIn(0, lineLayout.lines.lastIndex)
         val safeTarget = targetLineIndex.coerceIn(safeStart, lineLayout.lines.lastIndex)
-        var accumulatedY = 0
+        var accumulatedY = 0L
         for (idx in safeStart until safeTarget) {
             accumulatedY += lineLayout.lines[idx].lineHeight
         }
@@ -4807,7 +4842,7 @@ class LayoutEngineImpl(
         viewportStartLine: Int,
         viewportEndLine: Int,
         contentArea: RectEMU,
-        paragraphTopInDisplay: Int
+        paragraphTopInDisplay: Long
     ): List<RectEMU> {
         if (charStart >= charEnd) return emptyList()
         if (viewportStartLine > viewportEndLine) return emptyList()
@@ -4824,7 +4859,7 @@ class LayoutEngineImpl(
             lineLayout.lines[safeStart - 1].endCharOffset
         }
         // viewport-local Y 누적 (viewport 첫 line 의 Y = 0 기준)
-        var accumulatedYInViewport = 0
+        var accumulatedYInViewport = 0L
 
         for (lineIdx in safeStart..safeEnd) {
             val line = lineLayout.lines[lineIdx]
@@ -4889,11 +4924,11 @@ class LayoutEngineImpl(
     private fun computeXOffsetInLine(
         line: com.starpiece.docunote.domain.layout.model.LineInfo,
         charOffsetInLine: Int
-    ): Int {
-        if (charOffsetInLine <= 0) return 0
-        if (line.segments.isEmpty()) return 0
+    ): Long {
+        if (charOffsetInLine <= 0) return 0L
+        if (line.segments.isEmpty()) return 0L
 
-        var xOffsetEmu = 0
+        var xOffsetEmu = 0L
         var consumed = 0
         for (segment in line.segments) {
             val segmentLength = segment.length
@@ -4910,6 +4945,8 @@ class LayoutEngineImpl(
                     }
                     else -> {
                         // segment 안 중간 — measureTextWidth + pixelToEMU 변환
+                        // DOCUNOTE-163 Phase 4.5 Stage 14 (UDQ-163-8 = C 정합): LineSegment.widthEMU /
+                        // xOffsetEmu 모두 Long 으로 격상되어 pixelToEMU(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
                         val partialWidthPixel = textMeasurement.measureTextWidth(
                             format = segment.run.format,
                             text = segment.run.text,
@@ -5123,13 +5160,14 @@ class LayoutEngineImpl(
      * `calculateLayout` 미호출 상태 또는 빈 문서 → null 반환.
      */
     @Deprecated("v2 viewport/scroll 정책은 DOCUNOTE-154 영역. v1 compatibility wrapper.")
-    override fun getPageForY(y: Int): Page? {
+    override fun getPageForY(y: Long): Page? {
+        // DOCUNOTE-163 Phase 2 Stage 5 정합 — y: Int → Long 격상으로 y.toLong() narrow 자연 해소.
         val doc = lastLayoutDocument ?: return null
         var accumulatedY = 0L
         for (page in doc.pages) {
             val pageHeight = page.pageSettings.pageSize.heightEmu
             val pageBottom = accumulatedY + pageHeight
-            if (y.toLong() < pageBottom) return page
+            if (y < pageBottom) return page
             accumulatedY = pageBottom
         }
         return null
@@ -5154,8 +5192,9 @@ class LayoutEngineImpl(
             val pageHeight = page.pageSettings.pageSize.heightEmu
             val pageTop = accumulatedY
             val pageBottom = accumulatedY + pageHeight
-            // viewport 와 교차 검사
-            val intersects = pageBottom > viewport.top.toLong() && pageTop < viewport.bottom.toLong()
+            // viewport 와 교차 검사 — DOCUNOTE-163 Phase 1 Stage 1 정합 (RectEMU Long 격상으로
+            // viewport.top / viewport.bottom 가 이미 Long, `.toLong()` narrow 자연 해소).
+            val intersects = pageBottom > viewport.top && pageTop < viewport.bottom
             if (intersects) result.add(page)
             accumulatedY = pageBottom
         }
@@ -5194,19 +5233,22 @@ class LayoutEngineImpl(
                     val contentArea = metric?.contentArea ?: computeContentArea(page.pageSettings)
                     val topOffsets = metric?.paragraphTopOffsets
 
-                    val paraTopInPage = topOffsets?.getOrNull(paragraphIndex)?.toLong() ?: 0L
-                    val paraBottomInPage = topOffsets?.getOrNull(paragraphIndex + 1)?.toLong()
-                        ?: contentArea.height.toLong()
+                    // DOCUNOTE-163 Phase 4.5 Stage 14 (UDQ-163-8 = C 정합): paragraphTopOffsets 가
+                    // List<Long> 으로 격상되어 `.toLong()` narrow 자연 해소. contentArea.height(Long) 동형.
+                    val paraTopInPage = topOffsets?.getOrNull(paragraphIndex) ?: 0L
+                    val paraBottomInPage = topOffsets?.getOrNull(paragraphIndex + 1)
+                        ?: contentArea.height
 
-                    val docTop = accumulatedPageY + contentArea.top.toLong() + paraTopInPage
-                    val docBottom = accumulatedPageY + contentArea.top.toLong() + paraBottomInPage
-                    val docLeft = contentArea.left.toLong()
-                    val docRight = contentArea.right.toLong()
+                    val docTop = accumulatedPageY + contentArea.top + paraTopInPage
+                    val docBottom = accumulatedPageY + contentArea.top + paraBottomInPage
+                    val docLeft = contentArea.left
+                    val docRight = contentArea.right
+                    // RectEMU(Long) cascade — .toInt() narrow 제거 (DOCUNOTE-163 Phase 1 Stage 1 정합).
                     return RectEMU(
-                        left = docLeft.toInt(),
-                        top = docTop.toInt(),
-                        right = docRight.toInt(),
-                        bottom = docBottom.toInt()
+                        left = docLeft,
+                        top = docTop,
+                        right = docRight,
+                        bottom = docBottom
                     )
                 }
             }
@@ -5224,15 +5266,17 @@ class LayoutEngineImpl(
      * `lastLayoutDocument.pages` 의 모든 Page 의 `pageSize.heightEmu` 합산. 정확한 multi-page
      * scroll 모델은 DOCUNOTE-154 영역.
      *
-     * `calculateLayout` 미호출 상태 → 0 반환.
+     * `calculateLayout` 미호출 상태 → 0L 반환.
+     *
+     * # 반환 타입
+     *
+     * DOCUNOTE-163 Phase 2 Stage 5 정합으로 [Long] 격상 — 매우 긴 문서 (수천 페이지+) 에서 Int.MAX_VALUE
+     * (2,147,483,647 EMU) 를 초과할 수 있는 누적 높이를 Long 으로 보존 (Int 캡 narrow 자연 해소).
      */
     @Deprecated("v2 document height 산출은 Document.pages 합산 영역 (DOCUNOTE-154). v1 compatibility wrapper.")
-    override fun getDocumentHeight(): Int {
-        val doc = lastLayoutDocument ?: return 0
-        val totalEmu = doc.pages.sumOf { it.pageSettings.pageSize.heightEmu }
-        // Long → Int narrowing: 일반 multi-page 문서 (수백 페이지 이내) 는 Int.MAX_VALUE 안에
-        // 안정적으로 들어감. 매우 긴 문서 (수천 페이지+) 는 별도 이슈에서 Long 확장.
-        return if (totalEmu > Int.MAX_VALUE) Int.MAX_VALUE else totalEmu.toInt()
+    override fun getDocumentHeight(): Long {
+        val doc = lastLayoutDocument ?: return 0L
+        return doc.pages.sumOf { it.pageSettings.pageSize.heightEmu }
     }
 
     /**
@@ -5258,6 +5302,8 @@ class LayoutEngineImpl(
             if (page is PermanentPage) {
                 val containsParagraph = page.flow.paragraphs.any { it.id == paragraphId }
                 if (containsParagraph) {
+                    // DOCUNOTE-163 Phase 2 Stage 5 정합 — LayoutEngine.getLineLayout(contentWidthEmu: Long)
+                    // 격상으로 contentArea.width(Long) 자연 widening, .toInt() narrow 자연 해소.
                     val contentWidthEmu = computeContentArea(page.pageSettings).width
                     return getLineLayout(
                         document = doc,

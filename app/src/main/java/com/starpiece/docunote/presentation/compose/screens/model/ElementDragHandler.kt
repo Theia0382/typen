@@ -50,8 +50,8 @@ import com.starpiece.docunote.domain.layout.model.SelectableElement
  *
  * @property dpi 화면 DPI (pixel → EMU 변환용)
  * @property getSelectedElement 현재 선택된 요소를 반환하는 함수. null이면 드래그 무시
- * @property onMove MOVE 모드에서 delta 이동량 전달 콜백 (deltaX, deltaY: EMU)
- * @property onResize RESIZE 모드에서 핸들과 delta 전달 콜백 (handle, deltaX, deltaY: EMU)
+ * @property onMove MOVE 모드에서 delta 이동량 전달 콜백 (deltaX, deltaY: EMU, Long)
+ * @property onResize RESIZE 모드에서 핸들과 delta 전달 콜백 (handle, deltaX, deltaY: EMU, Long)
  * @property onRotate ROTATE 모드에서 각도 변화량 전달 콜백 (angleDelta: degrees)
  * @property onDeselect 요소 외부 드래그 시 선택 해제 콜백
  * @property onInvalidateAndRender 조작 후 캐시 무효화 및 렌더링 트리거 콜백
@@ -63,8 +63,10 @@ import com.starpiece.docunote.domain.layout.model.SelectableElement
 class ElementDragHandler(
     private val dpi: Float,
     private val getSelectedElement: () -> SelectableElement?,
-    private val onMove: (deltaX: Int, deltaY: Int) -> Unit,
-    private val onResize: (handle: HandlePosition, deltaX: Int, deltaY: Int) -> Unit,
+    // DOCUNOTE-163 Phase 1 Stage 3 (D3 + D9=A 정합): deltaX/Y callback 시그니처 Long 격상.
+    // CoordinateSystem.pixelToEMU(Long) cascade + ElementTransform.offsetX/Y(Long) 정합.
+    private val onMove: (deltaX: Long, deltaY: Long) -> Unit,
+    private val onResize: (handle: HandlePosition, deltaX: Long, deltaY: Long) -> Unit,
     private val onRotate: (angleDelta: Float) -> Unit,
     private val onDeselect: () -> Unit,
     private val onInvalidateAndRender: () -> Unit,
@@ -95,12 +97,16 @@ class ElementDragHandler(
     fun handleDrag(contentX: Float, contentY: Float): Boolean {
         val currentElement = getSelectedElement() ?: return false
 
-        val currentEmuX = CoordinateSystem.pixelToEMU(contentX, dpi).toInt()
-        val currentEmuY = CoordinateSystem.pixelToEMU(contentY, dpi).toInt()
+        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — pixelToEMU(Long) 격상 후 Long 반환.
+        // DOCUNOTE-163 Phase 1 Stage 3 (D3 + D9=A 정합) — Long 자연 해소.
+        val currentEmuX: Long = CoordinateSystem.pixelToEMU(contentX, dpi)
+        val currentEmuY: Long = CoordinateSystem.pixelToEMU(contentY, dpi)
+        // PointEMU(Long) — Long 자연 처리.
         val currentEMU = PointEMU(currentEmuX, currentEmuY)
 
         // 첫 번째 드래그 이벤트: 드래그 시작점으로 조작 모드 결정
         if (dragMode == ElementDragMode.NONE) {
+            // DOCUNOTE-163 Phase 1 Stage 4 — SelectableElement.getHandleAt/containsPoint(Long) 격상 정합. 임시 .toInt() 변환 자연 해소.
             val hitHandle = currentElement.getHandleAt(currentEmuX, currentEmuY)
 
             when {
@@ -129,8 +135,9 @@ class ElementDragHandler(
 
         // 요소 조작 실행
         val prevEMU = previousEMU ?: return false
-        val deltaX = currentEmuX - prevEMU.x
-        val deltaY = currentEmuY - prevEMU.y
+        // DOCUNOTE-163 Phase 1 Stage 3 (D3 + D9=A 정합) — Long 산술 자연 처리, onMove/onResize callback Long.
+        val deltaX: Long = currentEmuX - prevEMU.x
+        val deltaY: Long = currentEmuY - prevEMU.y
         previousEMU = currentEMU
 
         when (dragMode) {

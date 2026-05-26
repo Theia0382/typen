@@ -152,7 +152,7 @@ object CoordinateSystem {
      *
      * @param pixel 픽셀 값 (Float)
      * @param dpi 화면 DPI (일반적으로 160~640) 또는 PDF 표준 DPI (72)
-     * @return EMU 값 (Int)
+     * @return EMU 값 (Long) — DOCUNOTE-163 Phase 1 Stage 2 (D5=A) 정합
      * @throws IllegalArgumentException 다음의 경우 예외 발생:
      * - pixel이 NaN 또는 Infinite인 경우
      * - pixel이 MAX_SCREEN_DIMENSION을 초과하는 경우 (DEBUG 빌드만)
@@ -176,7 +176,7 @@ object CoordinateSystem {
      * **Phase 2+**: 결과 캐싱, 성능 최적화
      */
     @Throws(IllegalArgumentException::class)
-    fun pixelToEMU(pixel: Float, dpi: Float): Int {
+    fun pixelToEMU(pixel: Float, dpi: Float): Long {
         // Content-space 좌표는 screen dimension을 초과할 수 있으므로 NaN/Infinite만 검증
         require(!pixel.isNaN()) { "pixel must not be NaN" }
         require(!pixel.isInfinite()) { "pixel must not be Infinite" }
@@ -186,8 +186,8 @@ object CoordinateSystem {
         val emuPerPixel = EMU_PER_INCH.toFloat() / validDpi
         val emu = pixel * emuPerPixel
 
-        // Int로 변환 (버림)
-        return emu.toInt()
+        // Long으로 변환 (버림) — DOCUNOTE-163 Phase 1 Stage 2 (D5=A) Long 격상.
+        return emu.toLong()
     }
 
     /**
@@ -198,7 +198,7 @@ object CoordinateSystem {
      *
      * 공식: pixel = EMU × (DPI / EMU_PER_INCH)
      *
-     * @param emu EMU 값 (Int)
+     * @param emu EMU 값 (Long) — DOCUNOTE-163 Phase 1 Stage 2 (D5=A) 정합
      * @param dpi 화면 DPI
      * @return 픽셀 값 (Float)
      *
@@ -206,7 +206,7 @@ object CoordinateSystem {
      * - emuToPixel(285_750, 320f) → 100.0 px
      * - emuToPixel(285_750, 160f) → 50.0 px
      */
-    fun emuToPixel(emu: Int, dpi: Float): Float {
+    fun emuToPixel(emu: Long, dpi: Float): Float {
         // DPI 유효성 검증
         val validDpi = CoordinateValidator.requireValidDPI(dpi, "dpi")
 
@@ -224,7 +224,7 @@ object CoordinateSystem {
      * 공식: EMU = point × EMU_PER_PT
      *
      * @param point 포인트 값 (예: 14.0 for 14pt 폰트)
-     * @return EMU 값 (Int)
+     * @return EMU 값 (Long) — DOCUNOTE-163 Phase 1 Stage 2 (D5=A) 정합
      * @throws IllegalArgumentException point가 음수, NaN, Infinite이거나 10000보다 큰 경우
      *
      * 예시:
@@ -236,7 +236,7 @@ object CoordinateSystem {
      * - 최대값: 10000.0 (실무 범위: 6~144pt, 여유 확보)
      */
     @Throws(IllegalArgumentException::class)
-    fun pointToEMU(point: Float): Int {
+    fun pointToEMU(point: Float): Long {
         require(point >= 0f) {
             "Point must be non-negative: $point"
         }
@@ -250,7 +250,7 @@ object CoordinateSystem {
             "Point must not be Infinite"
         }
 
-        return (point * EMU_PER_PT).toInt()
+        return (point * EMU_PER_PT).toLong()
     }
 
     /**
@@ -260,7 +260,7 @@ object CoordinateSystem {
      *
      * 공식: point = EMU / EMU_PER_PT
      *
-     * @param emu EMU 값 (Int)
+     * @param emu EMU 값 (Long) — DOCUNOTE-163 Phase 1 Stage 2 (D5=A) 정합
      * @return 포인트 값 (Float)
      * @throws IllegalArgumentException emu가 음수인 경우
      *
@@ -270,10 +270,10 @@ object CoordinateSystem {
      *
      * 유효 범위:
      * - 최소값: 0 (음수 EMU는 비정상)
-     * - 최대값: Int.MAX_VALUE (내부 좌표 시스템 한계)
+     * - 최대값: Long.MAX_VALUE (Long 격상 후 — 내부 좌표 시스템 한계)
      */
     @Throws(IllegalArgumentException::class)
-    fun emuToPoint(emu: Int): Float {
+    fun emuToPoint(emu: Long): Float {
         require(emu >= 0) {
             "EMU must be non-negative: $emu"
         }
@@ -290,7 +290,7 @@ object CoordinateSystem {
      * 공식: EMU = cm × EMU_PER_CM
      *
      * @param cm 센티미터 값
-     * @return EMU 값 (Int)
+     * @return EMU 값 (Long) — DOCUNOTE-163 Phase 1 Stage 2 (D5=A) 정합
      * @throws IllegalArgumentException cm이 음수, NaN, Infinite이거나 1000보다 큰 경우
      *
      * 예시:
@@ -302,7 +302,7 @@ object CoordinateSystem {
      * - 최대값: 1000.0 (A0 용지: 118.9cm × 84.1cm, 여유 확보)
      */
     @Throws(IllegalArgumentException::class)
-    fun cmToEMU(cm: Float): Int {
+    fun cmToEMU(cm: Float): Long {
         require(cm >= 0f) {
             "Centimeter must be non-negative: $cm"
         }
@@ -316,7 +316,7 @@ object CoordinateSystem {
             "Centimeter must not be Infinite"
         }
 
-        return (cm * EMU_PER_CM).toInt()
+        return (cm * EMU_PER_CM).toLong()
     }
 
     /**
@@ -326,7 +326,7 @@ object CoordinateSystem {
      *
      * 공식: cm = EMU / EMU_PER_CM
      *
-     * @param emu EMU 값 (Int)
+     * @param emu EMU 값 (Long) — DOCUNOTE-163 Phase 1 Stage 2 (D5=A) 정합
      * @return 센티미터 값 (Float)
      * @throws IllegalArgumentException emu가 음수인 경우
      *
@@ -336,10 +336,10 @@ object CoordinateSystem {
      *
      * 유효 범위:
      * - 최소값: 0 (음수 EMU는 비정상)
-     * - 최대값: Int.MAX_VALUE (내부 좌표 시스템 한계)
+     * - 최대값: Long.MAX_VALUE (Long 격상 후 — 내부 좌표 시스템 한계)
      */
     @Throws(IllegalArgumentException::class)
-    fun emuToCm(emu: Int): Float {
+    fun emuToCm(emu: Long): Float {
         require(emu >= 0) {
             "EMU must be non-negative: $emu"
         }

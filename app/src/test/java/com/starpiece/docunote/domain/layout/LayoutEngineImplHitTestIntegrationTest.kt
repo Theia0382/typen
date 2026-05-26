@@ -452,7 +452,7 @@ class LayoutEngineImplHitTestIntegrationTest {
         override fun getLineLayout(
             document: Document,
             paragraphId: ParagraphId,
-            contentWidthEmu: Int
+            contentWidthEmu: Long
         ): ParagraphLineLayout? = null
 
         override fun invalidateAllCaches() {
@@ -472,7 +472,7 @@ class LayoutEngineImplHitTestIntegrationTest {
         override fun getPageCount(): Int = 0
 
         @Suppress("OVERRIDE_DEPRECATION")
-        override fun getPageForY(y: Int): Page? = null
+        override fun getPageForY(y: Long): Page? = null
 
         @Suppress("OVERRIDE_DEPRECATION")
         override fun getVisiblePages(viewport: RectEMU): List<Page> = emptyList()
@@ -481,7 +481,7 @@ class LayoutEngineImplHitTestIntegrationTest {
         override fun getParagraphBounds(paragraphId: ParagraphId): RectEMU? = null
 
         @Suppress("OVERRIDE_DEPRECATION")
-        override fun getDocumentHeight(): Int = 0
+        override fun getDocumentHeight(): Long = 0L
 
         @Suppress("OVERRIDE_DEPRECATION")
         override fun getLineLayout(paragraphId: ParagraphId): ParagraphLineLayout? = null

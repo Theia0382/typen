@@ -112,12 +112,13 @@ class CoordinateSystemTest : BaseTest() {
         val dpi = 160f
 
         // When & Then: 0 → 0 변환
-        assertThat(CoordinateSystem.pixelToEMU(0f, dpi)).isEqualTo(0)
-        assertThat(CoordinateSystem.emuToPixel(0, dpi)).isEqualTo(0f)
-        assertThat(CoordinateSystem.pointToEMU(0f)).isEqualTo(0)
-        assertThat(CoordinateSystem.emuToPoint(0)).isEqualTo(0f)
-        assertThat(CoordinateSystem.cmToEMU(0f)).isEqualTo(0)
-        assertThat(CoordinateSystem.emuToCm(0)).isEqualTo(0f)
+        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — CoordinateSystem 6 함수 Long 격상 정합.
+        assertThat(CoordinateSystem.pixelToEMU(0f, dpi)).isEqualTo(0L)
+        assertThat(CoordinateSystem.emuToPixel(0L, dpi)).isEqualTo(0f)
+        assertThat(CoordinateSystem.pointToEMU(0f)).isEqualTo(0L)
+        assertThat(CoordinateSystem.emuToPoint(0L)).isEqualTo(0f)
+        assertThat(CoordinateSystem.cmToEMU(0f)).isEqualTo(0L)
+        assertThat(CoordinateSystem.emuToCm(0L)).isEqualTo(0f)
     }
 
     @Test
@@ -327,7 +328,8 @@ class CoordinateSystemTest : BaseTest() {
     @Test
     fun `emuToPoint should accept valid non-negative EMU`() {
         // Given: 정상 범위의 EMU 값
-        val validEmu = listOf(0, 100_000, 177_800, 1_000_000, Int.MAX_VALUE)
+        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPoint(Long) 격상 정합 — Long literals.
+        val validEmu = listOf(0L, 100_000L, 177_800L, 1_000_000L, Long.MAX_VALUE)
 
         // When & Then: 예외 없이 변환 성공
         validEmu.forEach { emu ->
@@ -339,7 +341,7 @@ class CoordinateSystemTest : BaseTest() {
     @Test(expected = IllegalArgumentException::class)
     fun `emuToPoint should reject negative EMU`() {
         // Given: 음수 EMU 값
-        val negativeEmu = -127000
+        val negativeEmu = -127000L
 
         // When: 변환 시도
         CoordinateSystem.emuToPoint(negativeEmu)
@@ -354,7 +356,8 @@ class CoordinateSystemTest : BaseTest() {
     @Test
     fun `emuToCm should accept valid non-negative EMU`() {
         // Given: 정상 범위의 EMU 값
-        val validEmu = listOf(0, 360_000, 914_400, 10_000_000, Int.MAX_VALUE)
+        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToCm(Long) 격상 정합 — Long literals.
+        val validEmu = listOf(0L, 360_000L, 914_400L, 10_000_000L, Long.MAX_VALUE)
 
         // When & Then: 예외 없이 변환 성공
         validEmu.forEach { emu ->
@@ -366,7 +369,7 @@ class CoordinateSystemTest : BaseTest() {
     @Test(expected = IllegalArgumentException::class)
     fun `emuToCm should reject negative EMU`() {
         // Given: 음수 EMU 값
-        val negativeEmu = -360000
+        val negativeEmu = -360000L
 
         // When: 변환 시도
         CoordinateSystem.emuToCm(negativeEmu)

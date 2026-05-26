@@ -242,6 +242,7 @@ class ImageRenderer(
         //   [com.starpiece.docunote.data.image.MediaBytesStore] 는 Data Layer SSoT singleton).
 
         // EMU → Pixel 좌표 변환은 v2 RectEMU 와 호환 (필드명 변경 없음).
+        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 후 RectEMU(Long) 동형 호출 (변환 부재).
         val left = CoordinateSystem.emuToPixel(element.bounds.left, dpi)
         val top = CoordinateSystem.emuToPixel(element.bounds.top, dpi)
         val right = CoordinateSystem.emuToPixel(element.bounds.right, dpi)

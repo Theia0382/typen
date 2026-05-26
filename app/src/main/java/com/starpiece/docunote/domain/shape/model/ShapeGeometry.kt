@@ -53,10 +53,11 @@ data class ShapeGeometry(
             return RectEMU.empty()
         }
 
-        var minX = Int.MAX_VALUE
-        var minY = Int.MAX_VALUE
-        var maxX = Int.MIN_VALUE
-        var maxY = Int.MIN_VALUE
+        // RectEMU(Long) cascade — Int → Long 격상 (DOCUNOTE-163 Phase 1 Stage 1 정합).
+        var minX = Long.MAX_VALUE
+        var minY = Long.MAX_VALUE
+        var maxX = Long.MIN_VALUE
+        var maxY = Long.MIN_VALUE
 
         for (vertex in vertices) {
             if (vertex.x < minX) minX = vertex.x
@@ -80,10 +81,13 @@ data class ShapeGeometry(
      * 의 내부 helper. LayoutEngine 의 Split / Merge atomic 알고리즘 (spec v0.3 §8.3 Step 4
      * / §9.3 Step 4) 에서 overlay 좌표계 변환에 간접 사용됩니다.
      *
+     * **타입** (DOCUNOTE-163 Phase 1 Stage 3, D3 + D9=A 정합): [PointEMU] x/y 가 Long 격상되
+     * 면서 [deltaY] 도 Long 시그니처로 통일.
+     *
      * @param deltaY Y 방향 평행 이동량 (EMU). 양수 = 아래로, 음수 = 위로.
      * @return 모든 점의 y 좌표가 [deltaY] 만큼 이동된 새 [ShapeGeometry].
      */
-    fun translatedY(deltaY: Int): ShapeGeometry = ShapeGeometry(
+    fun translatedY(deltaY: Long): ShapeGeometry = ShapeGeometry(
         vertices = vertices.map { vertex -> PointEMU(x = vertex.x, y = vertex.y + deltaY) },
         controlPoints = controlPoints.map { controlPoint ->
             PointEMU(x = controlPoint.x, y = controlPoint.y + deltaY)

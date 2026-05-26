@@ -176,11 +176,11 @@ internal object LayoutEngineV2Fixtures {
  * @property singleLineHeight 모든 line 의 height (EMU). 기본값 50,000 (~5mm).
  */
 internal class MockSingleLineBreaker(
-    private val singleLineHeight: Int = 50_000
+    private val singleLineHeight: Long = 50_000L
 ) : ILineBreaker {
     override fun calculateLineLayout(
         paragraph: Paragraph,
-        contentWidthEMU: Int,
+        contentWidthEMU: Long,
         dpi: Float
     ): ParagraphLineLayout {
         val textLength = paragraph.runs.sumOf { it.text.length }
@@ -190,7 +190,7 @@ internal class MockSingleLineBreaker(
                 run = firstRun,
                 startOffset = 0,
                 endOffset = firstRun.text.length,
-                widthEMU = (firstRun.text.length * 1_000) // 1 char = 1,000 EMU
+                widthEMU = (firstRun.text.length * 1_000L) // 1 char = 1,000 EMU
             )
         } else null
 
@@ -201,8 +201,8 @@ internal class MockSingleLineBreaker(
                     lineIndex = 0,
                     segments = listOfNotNull(segment),
                     lineHeight = singleLineHeight,
-                    baselineOffset = (singleLineHeight * 0.8f).toInt(),
-                    width = textLength * 1_000,
+                    baselineOffset = (singleLineHeight * 0.8).toLong(),
+                    width = textLength * 1_000L,
                     endCharOffset = textLength
                 )
             ),
@@ -232,7 +232,7 @@ internal class MockSingleLineBreaker(
  */
 internal class MockMultiLineBreaker(
     private val linesPerParagraph: Int,
-    private val lineHeight: Int = 50_000
+    private val lineHeight: Long = 50_000L
 ) : ILineBreaker {
     init {
         require(linesPerParagraph > 0) { "linesPerParagraph must be positive: $linesPerParagraph" }
@@ -240,7 +240,7 @@ internal class MockMultiLineBreaker(
 
     override fun calculateLineLayout(
         paragraph: Paragraph,
-        contentWidthEMU: Int,
+        contentWidthEMU: Long,
         dpi: Float
     ): ParagraphLineLayout {
         val textLength = paragraph.runs.sumOf { it.text.length }
@@ -255,8 +255,8 @@ internal class MockMultiLineBreaker(
                 lineIndex = i,
                 segments = emptyList(),
                 lineHeight = lineHeight,
-                baselineOffset = (lineHeight * 0.8f).toInt(),
-                width = charsPerLine * 1_000,
+                baselineOffset = (lineHeight * 0.8).toLong(),
+                width = charsPerLine * 1_000L,
                 endCharOffset = endChar
             )
         }
@@ -293,7 +293,7 @@ internal class CountingLineBreaker(
 
     override fun calculateLineLayout(
         paragraph: Paragraph,
-        contentWidthEMU: Int,
+        contentWidthEMU: Long,
         dpi: Float
     ): ParagraphLineLayout {
         callCount++
