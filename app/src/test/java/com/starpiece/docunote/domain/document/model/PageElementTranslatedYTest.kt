@@ -38,9 +38,9 @@ class PageElementTranslatedYTest {
     fun `StrokeElement translatedY positive moves bounds and points down`() {
         val originalId = ElementId.generate()
         val originalPoints = listOf(
-            StrokePoint(x = 150, y = 250, pressure = 0.5f, timestamp = 1_000L),
-            StrokePoint(x = 200, y = 400, pressure = 0.7f, timestamp = 1_100L),
-            StrokePoint(x = 250, y = 600, pressure = 0.9f, timestamp = 1_200L)
+            StrokePoint(x = 150L, y = 250L, pressure = 0.5f, timestamp = 1_000L),
+            StrokePoint(x = 200L, y = 400L, pressure = 0.7f, timestamp = 1_100L),
+            StrokePoint(x = 250L, y = 600L, pressure = 0.9f, timestamp = 1_200L)
         )
         val original = StrokeElement(
             id = originalId,
@@ -79,7 +79,7 @@ class PageElementTranslatedYTest {
             color = 0,
             baseWidth = 2f,
             points = listOf(
-                StrokePoint(x = 150, y = 550, pressure = 1.0f, timestamp = 0L)
+                StrokePoint(x = 150L, y = 550L, pressure = 1.0f, timestamp = 0L)
             )
         )
 
@@ -100,7 +100,7 @@ class PageElementTranslatedYTest {
             color = 0,
             baseWidth = 1f,
             points = listOf(
-                StrokePoint(x = 150, y = 250, pressure = 0.5f, timestamp = 0L)
+                StrokePoint(x = 150L, y = 250L, pressure = 0.5f, timestamp = 0L)
             )
         )
 
@@ -294,7 +294,7 @@ class PageElementTranslatedYTest {
                 penType = PenType.PEN,
                 color = 0,
                 baseWidth = 1f,
-                points = listOf(StrokePoint(x = 150, y = 250, pressure = 0.5f, timestamp = 0L))
+                points = listOf(StrokePoint(x = 150L, y = 250L, pressure = 0.5f, timestamp = 0L))
             ),
             ShapeElement(
                 id = ElementId.generate(),
