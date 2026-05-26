@@ -227,9 +227,9 @@ class HandwritingViewModel(
      */
     fun eraseStrokeElementsAt(
         pageId: PageId,
-        eraserCenterX: Int,
-        eraserCenterY: Int,
-        eraserRadius: Int
+        eraserCenterX: Long,
+        eraserCenterY: Long,
+        eraserRadius: Long
     ) {
         require(eraserRadius >= 0) { "Eraser radius must be non-negative: $eraserRadius" }
 
@@ -339,19 +339,17 @@ class HandwritingViewModel(
      */
     private fun intersectsWithEraser(
         element: StrokeElement,
-        centerX: Int,
-        centerY: Int,
-        radius: Int
+        centerX: Long,
+        centerY: Long,
+        radius: Long
     ): Boolean {
         // 1. Bounding Box 빠른 필터링.
-        // NOTE: centerX/centerY/radius는 Stage 1 시점에 Int 보존 (164 영역).
-        // RectEMU(Long) 시그니처 cascade로 .toLong() 변환.
         val bounds = element.bounds
         val eraserBounds = RectEMU(
-            left = (centerX - radius).toLong(),
-            top = (centerY - radius).toLong(),
-            right = (centerX + radius).toLong(),
-            bottom = (centerY + radius).toLong()
+            left = centerX - radius,
+            top = centerY - radius,
+            right = centerX + radius,
+            bottom = centerY + radius
         )
 
         if (!bounds.intersects(eraserBounds)) {
@@ -367,9 +365,9 @@ class HandwritingViewModel(
      */
     private fun strokeIntersectsCircle(
         element: StrokeElement,
-        centerX: Int,
-        centerY: Int,
-        radius: Int
+        centerX: Long,
+        centerY: Long,
+        radius: Long
     ): Boolean {
         val points = element.points
         if (points.size < 2) return false
@@ -394,37 +392,51 @@ class HandwritingViewModel(
 
     /**
      * 선분-원 교차 알고리즘 (DOCUNOTE-51 기존 알고리즘 보존).
+     *
+     * # 산술 path (UDQ-164-8=A — Double widening, R4 완화)
+     *
+     * EMU 좌표 영역 안 `dx, dy ≤ ~10^7` (A4 width = 7,560,000 EMU). 따라서
+     * `b = 2 * (dx * fx + dy * fy) ≤ ~10^14`, `b * b ≤ ~10^28` 영역 — Long
+     * `MAX_VALUE = 9.2 × 10^18` 초과 — Long * Long overflow 위험 영역.
+     *
+     * 본 알고리즘은 sqrt 단계 안 Float / Double widening 이 본래 필수이므로,
+     * 산술 영역 자체를 Double 로 격상하여 overflow 안전성과 정밀도를 동시 확보합니다.
+     * 기존 `sqrt(discriminant.toFloat())` 의 Float precision (~7 digits) 보다
+     * Double precision (~15 digits) 안 정확 산술 보존.
+     *
+     * 수학적 동치 보존 — discriminant / sqrt / t1 / t2 / range 비교 path 동일.
      */
     private fun segmentIntersectsCircle(
-        x1: Int, y1: Int,
-        x2: Int, y2: Int,
-        cx: Int, cy: Int,
-        radius: Int
+        x1: Long, y1: Long,
+        x2: Long, y2: Long,
+        cx: Long, cy: Long,
+        radius: Long
     ): Boolean {
-        val dx = x2 - x1
-        val dy = y2 - y1
-        val fx = x1 - cx
-        val fy = y1 - cy
+        val dx = (x2 - x1).toDouble()
+        val dy = (y2 - y1).toDouble()
+        val fx = (x1 - cx).toDouble()
+        val fy = (y1 - cy).toDouble()
+        val r = radius.toDouble()
 
-        val a = dx.toLong() * dx + dy.toLong() * dy
-        val b = 2 * (dx.toLong() * fx + dy.toLong() * fy)
-        val c = fx.toLong() * fx + fy.toLong() * fy - radius.toLong() * radius
+        val a = dx * dx + dy * dy
+        val b = 2.0 * (dx * fx + dy * fy)
+        val c = fx * fx + fy * fy - r * r
 
-        val discriminant = b * b - 4 * a * c
+        val discriminant = b * b - 4.0 * a * c
 
-        if (discriminant < 0) {
+        if (discriminant < 0.0) {
             return false
         }
 
-        if (a == 0L) {
-            return c <= 0
+        if (a == 0.0) {
+            return c <= 0.0
         }
 
-        val sqrtDiscriminant = sqrt(discriminant.toFloat()).toLong()
-        val t1 = (-b - sqrtDiscriminant) / (2 * a)
-        val t2 = (-b + sqrtDiscriminant) / (2 * a)
+        val sqrtDiscriminant = sqrt(discriminant)
+        val t1 = (-b - sqrtDiscriminant) / (2.0 * a)
+        val t2 = (-b + sqrtDiscriminant) / (2.0 * a)
 
-        return (t1 in 0..1) || (t2 in 0..1) || (t1 < 0 && t2 > 1)
+        return (t1 in 0.0..1.0) || (t2 in 0.0..1.0) || (t1 < 0.0 && t2 > 1.0)
     }
 
     private companion object {
