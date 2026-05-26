@@ -50,7 +50,7 @@ class StrokeEngineImpl(
      */
     private var isDrawing: Boolean = false
 
-    override fun startStroke(x: Int, y: Int, pressure: Float) {
+    override fun startStroke(x: Long, y: Long, pressure: Float) {
         require(!isDrawing) { "Cannot start new stroke while drawing" }
 
         isDrawing = true
@@ -59,7 +59,7 @@ class StrokeEngineImpl(
         }
     }
 
-    override fun continueStroke(x: Int, y: Int, pressure: Float) {
+    override fun continueStroke(x: Long, y: Long, pressure: Float) {
         require(isDrawing) { "No stroke in progress" }
         val buffer = pointBuffer
         require(buffer != null) { "Point buffer is null" }
@@ -134,10 +134,10 @@ class StrokeEngineImpl(
         // I-PE1 보장: width / height > 0 (단일 점 / 정지 stroke padding 적용).
         // NOTE: StrokePoint.x/y는 Stage 1 시점에 Int 보존 (164 영역에서 Long 격상 예정).
         // RectEMU(Long) 시그니처 cascade로 .toLong() 변환 — 164 진행 시 자연 해소.
-        val left = minX.toLong()
-        val top = minY.toLong()
-        val right = (if (maxX > minX) maxX else minX + BOUNDS_EPSILON_EMU).toLong()
-        val bottom = (if (maxY > minY) maxY else minY + BOUNDS_EPSILON_EMU).toLong()
+        val left = minX
+        val top = minY
+        val right = if (maxX > minX) maxX else minX + BOUNDS_EPSILON_EMU
+        val bottom = if (maxY > minY) maxY else minY + BOUNDS_EPSILON_EMU
 
         val bounds = RectEMU(left = left, top = top, right = right, bottom = bottom)
 
@@ -154,8 +154,12 @@ class StrokeEngineImpl(
 
     /**
      * StrokePoint 생성 — 좌표와 필압 정보로 새 [StrokePoint] 를 산출합니다.
+     *
+     * @param x page-local EMU 좌표 X (Long, dnote-format-spec v2.4 §6.6.2 정합).
+     * @param y page-local EMU 좌표 Y (Long).
+     * @param pressure 필압 값 (0.0 ~ 1.0, 자동 clamp).
      */
-    private fun createStrokePoint(x: Int, y: Int, pressure: Float): StrokePoint {
+    private fun createStrokePoint(x: Long, y: Long, pressure: Float): StrokePoint {
         return StrokePoint(
             x = x,
             y = y,
@@ -171,9 +175,9 @@ class StrokeEngineImpl(
         const val MIN_VALID_POINT_COUNT = 2
 
         /**
-         * bounds padding (EMU) — I-PE1 invariant 보장을 위한 epsilon.
+         * bounds padding (EMU) — I-PE1 invariant 보장을 위한 epsilon (Long, dnote-format-spec v2.4 §6.6.2 정합).
          */
-        const val BOUNDS_EPSILON_EMU = 1
+        const val BOUNDS_EPSILON_EMU = 1L
 
         /**
          * 신규 [StrokeElement] 의 default zOrder — 기존 overlay 위에 그려지도록 큰 값.
