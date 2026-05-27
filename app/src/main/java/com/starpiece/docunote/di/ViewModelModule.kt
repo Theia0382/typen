@@ -49,8 +49,8 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipelineImpl
 import com.starpiece.docunote.presentation.rendering.TextRendererImpl
 import com.starpiece.docunote.presentation.rendering.TextRenderer as V2TextRenderer
 import com.starpiece.docunote.presentation.rendering.StrokeRenderer as V2StrokeRenderer
-import com.starpiece.docunote.presentation.rendering.ShapeRenderer as V2ShapeRenderer
-import com.starpiece.docunote.presentation.rendering.ImageRenderer as V2ImageRenderer
+import com.starpiece.docunote.presentation.rendering.ShapeRenderer
+import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.editor.CursorPolicy
 import com.starpiece.docunote.domain.editor.DefaultUndoStack
@@ -366,8 +366,8 @@ val viewModelModule = module {
      * - [LayoutEngine] — `computeContentArea` / `getLineLayout` 사용
      * - [V2TextRenderer] — paragraph 단위 sub-renderer (= [TextRendererImpl])
      * - [V2StrokeRenderer] — 손글씨 sub-renderer (= [HandwritingRenderer])
-     * - [V2ShapeRenderer] — 도형 sub-renderer (= [ShapeRendererImpl])
-     * - [V2ImageRenderer] — 이미지 sub-renderer (= [ImageRendererImpl])
+     * - [ShapeRenderer] — 도형 sub-renderer (= [ShapeRendererImpl])
+     * - [ImageRenderer] — 이미지 sub-renderer (= [ImageRendererImpl])
      * - [BackgroundRenderer] — 배경 sub-renderer (= [BackgroundRendererImpl])
      *
      * @param layoutEngine [LayoutEngine] 인스턴스
@@ -381,8 +381,8 @@ val viewModelModule = module {
         val layoutEngine: LayoutEngine = params[0]
         val textRenderer: V2TextRenderer = params[1]
         val strokeRenderer: V2StrokeRenderer = params[2]
-        val shapeRenderer: V2ShapeRenderer = params[3]
-        val imageRenderer: V2ImageRenderer = params[4]
+        val shapeRenderer: ShapeRenderer = params[3]
+        val imageRenderer: ImageRenderer = params[4]
         val backgroundRenderer: BackgroundRenderer = params[5]
 
         DefaultPageRenderer(
@@ -525,9 +525,9 @@ val viewModelModule = module {
             // 5 sub-renderer (v2 interface 정합 — HandwritingRenderer / ShapeRenderer / ImageRenderer 가
             // 직접 v2 sub-renderer interface 를 implement, BackgroundRendererImpl 은 stateless).
             val handwritingRenderer: HandwritingRenderer = get { parametersOf(dpi) }
-            val shapeRendererInstance: ShapeRendererImpl = get { parametersOf(dpi) }  // v2 [V2ShapeRenderer] 정합
+            val shapeRendererInstance: ShapeRendererImpl = get { parametersOf(dpi) }  // v2 [ShapeRenderer] 정합
             val imageBitmapCache: ImageBitmapCache = get()  // DOCUNOTE-22 Stage 4: Bitmap 캐시 (singleton)
-            val imageRendererInstance: ImageRendererImpl = get { parametersOf(imageBitmapCache, dpi) }  // v2 [V2ImageRenderer] 정합
+            val imageRendererInstance: ImageRendererImpl = get { parametersOf(imageBitmapCache, dpi) }  // v2 [ImageRenderer] 정합
             val backgroundRenderer: BackgroundRenderer = get()  // DOCUNOTE-157 Stage 7 v2 등록
 
             // PageRenderer (한 Page 의 합성 결정론)
@@ -536,8 +536,8 @@ val viewModelModule = module {
                     layoutEngine,
                     textRenderer,
                     handwritingRenderer as V2StrokeRenderer,
-                    shapeRendererInstance as V2ShapeRenderer,
-                    imageRendererInstance as V2ImageRenderer,
+                    shapeRendererInstance as ShapeRenderer,
+                    imageRendererInstance as ImageRenderer,
                     backgroundRenderer
                 )
             }
