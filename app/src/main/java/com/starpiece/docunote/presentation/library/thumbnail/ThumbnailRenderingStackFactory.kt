@@ -3,13 +3,14 @@ package com.starpiece.docunote.presentation.library.thumbnail
 import android.content.Context
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
-import com.starpiece.docunote.presentation.image.rendering.ImageRenderer
+import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
 import com.starpiece.docunote.presentation.layout.AndroidLineBreaker
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.FontResolver
@@ -22,7 +23,7 @@ import com.starpiece.docunote.presentation.rendering.DefaultPageRenderer
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.RenderingPipelineImpl
 import com.starpiece.docunote.presentation.rendering.TextRendererImpl
-import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
+import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
 
 /**
  * 썸네일 전용 렌더링 스택 팩토리 (DOCUNOTE-135 Stage 1 Step 2 + DOCUNOTE-157 Stage 7 v2 마이그레이션).
@@ -53,7 +54,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * 호출 시마다 새로 생성되는 인스턴스:
  * - [PaintPool], [TextRendererImpl], [AndroidTextMeasurement], [AndroidLineBreaker]
  * - [LayoutEngineImpl], [PositionCalculatorImpl] (screenSize = widthPx × heightPx)
- * - [HandwritingRenderer], [ShapeRenderer], [ImageRenderer], [BackgroundRendererImpl]
+ * - [HandwritingRenderer], [ShapeRendererImpl], [ImageRendererImpl], [BackgroundRendererImpl]
  * - [DefaultPageRenderer], [RenderingPipelineImpl]
  *
  * 각 호출이 끝나면 GC 가 자동 회수 → 메모리 누수 없음.
@@ -61,7 +62,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * # 사용 예 (DOCUNOTE-157 Stage 7 v2 시그니처)
  *
  * ```kotlin
- * val factory = ThumbnailRenderingStackFactory(context, logger, fontResolver)
+ * val factory = ThumbnailRenderingStackFactory(context, logger, fontResolver, byteSourceResolver)
  * val stack = factory.create(document, widthPx = 400, heightPx = 560)
  * stack.layoutEngine.calculateLayout(document)
  * // v2 진입점 — RenderMediaContext 로 매체 차이 표현.
@@ -70,6 +71,10 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * @property context Application [Context] (DPI / density 조회용)
  * @property logger Domain [Logger] ([PositionCalculatorImpl] 의존성)
  * @property fontResolver [FontResolver] (DOCUNOTE-142 Stage 3, [PaintPool] 의존성, 앱 내장 폰트 + fallback chain)
+ * @property byteSourceResolver [ImageByteSourceResolver] (DOCUNOTE-174 D-174-8 = A, R-174-4 해소) —
+ *   [ImageRendererImpl] 안 [ImageBitmapCache.get] 의 `byteSource` lambda 가 referenceKey → raw byte
+ *   → Bitmap 디코딩 path 를 결선. Editor scope 안 wire 된 [MediaBytesStore] singleton 인스턴스를
+ *   Thumbnail 격리 스택 안 공유 — placeholder fallback 영역 안 의미 정합.
  *
  * @see ThumbnailRenderingStack
  * @see CanvasThumbnailGenerator
@@ -78,6 +83,7 @@ class ThumbnailRenderingStackFactory(
     private val context: Context,
     private val logger: Logger,
     private val fontResolver: FontResolver,
+    private val byteSourceResolver: ImageByteSourceResolver,
 ) {
 
     /**
@@ -120,9 +126,12 @@ class ThumbnailRenderingStackFactory(
         }
 
         // 5 sub-renderer 인스턴스 (v2 interface 정합)
+        // DOCUNOTE-174 D-174-8 = A — R-174-4 해소: byteSourceResolver 인자 명시 주입.
+        //   2-인자 호출 (EMPTY fallback) → 3-인자 호출 (DI MediaBytesStore singleton 주입)
+        //   path 안 referenceKey → raw byte → Bitmap 디코딩 결선 정합.
         val handwritingRenderer = HandwritingRenderer(dpi)
-        val shapeRenderer = ShapeRenderer(dpi)
-        val imageRenderer = ImageRenderer(ImageBitmapCache(), dpi)
+        val shapeRenderer = ShapeRendererImpl(dpi)
+        val imageRenderer = ImageRendererImpl(ImageBitmapCache(), dpi, byteSourceResolver)
         val backgroundRenderer = BackgroundRendererImpl()
 
         // PageRenderer 표준 구현 — 한 Page 의 합성 (Background → TextFlow → overlays).

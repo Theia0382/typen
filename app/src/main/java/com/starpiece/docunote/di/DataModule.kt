@@ -118,7 +118,7 @@ val dataModule = module {
      *   URI 의 byte 를 본 store 에 등록 (저장 시 직렬화 영역에서 lookup).
      * - [DnoteDocumentSerializer] — serialize 시 [ImageByteSourceResolver.resolveBytes] 로
      *   lookup, deserialize 시 [ImageByteSink.storeBytes] 로 등록.
-     * - [com.starpiece.docunote.presentation.image.rendering.ImageRenderer] — 렌더링 시점
+     * - [com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl] — 렌더링 시점
      *   [com.starpiece.docunote.presentation.image.cache.ImageBitmapCache.get] 의 byteSource
      *   lambda 안에서 [ImageByteSourceResolver.resolveBytes] 호출.
      *

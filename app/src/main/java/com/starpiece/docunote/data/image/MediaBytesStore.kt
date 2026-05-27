@@ -20,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap
  *    가 `resolveBytes(referenceKey)` 로 조회하여 `media/` ZIP entry 로 영속화.
  * 2. **`.dnote` deserialize 시점** ([com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer.deserialize])
  *    — ZIP `media/` entry 를 read 하여 store 에 등록. 이후 렌더링 시점에
- *    [com.starpiece.docunote.presentation.image.rendering.ImageRenderer] 가 본 store 의
+ *    [com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl] 가 본 store 의
  *    `resolveBytes(referenceKey)` 를 [com.starpiece.docunote.presentation.image.cache.ImageBitmapCache]
  *    의 `byteSource` lambda 로 wire 하여 Bitmap 디코딩.
  *
@@ -50,7 +50,7 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * @see ImageByteSourceResolver
  * @see com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer
- * @see com.starpiece.docunote.presentation.image.rendering.ImageRenderer
+ * @see com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  */
 class MediaBytesStore : ImageByteSourceResolver, ImageByteSink {
 

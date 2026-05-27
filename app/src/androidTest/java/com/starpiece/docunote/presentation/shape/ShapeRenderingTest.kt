@@ -13,21 +13,21 @@ import com.starpiece.docunote.domain.shape.model.LineDash
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
-import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
+import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * ShapeRenderer 렌더링 통합 테스트 (DOCUNOTE-21 Stage 12)
+ * ShapeRendererImpl 렌더링 통합 테스트 (DOCUNOTE-21 Stage 12)
  *
  * 실제 Android Canvas + Bitmap에 도형을 렌더링하여 기본적인 렌더링 정확성을 검증합니다.
  *
  * 테스트 전략:
  * - Bitmap(1000x1000 ARGB_8888) 생성
  * - 흰색 배경으로 초기화
- * - ShapeRenderer로 도형 렌더링
+ * - ShapeRendererImpl로 도형 렌더링
  * - 특정 영역의 픽셀 색상을 검사하여 렌더링 여부 확인
  *
  * DPI 설정:
@@ -65,14 +65,14 @@ class ShapeRenderingTest {
 
     private lateinit var bitmap: Bitmap
     private lateinit var canvas: Canvas
-    private lateinit var renderer: ShapeRenderer
+    private lateinit var renderer: ShapeRendererImpl
 
     @Before
     fun setUp() {
         bitmap = Bitmap.createBitmap(BITMAP_WIDTH, BITMAP_HEIGHT, Bitmap.Config.ARGB_8888)
         canvas = Canvas(bitmap)
         canvas.drawColor(BACKGROUND_COLOR)
-        renderer = ShapeRenderer(TEST_DPI)
+        renderer = ShapeRendererImpl(TEST_DPI)
     }
 
     @After

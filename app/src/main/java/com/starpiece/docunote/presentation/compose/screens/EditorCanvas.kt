@@ -49,14 +49,14 @@ import com.starpiece.docunote.presentation.compose.editor.layers.ShapeLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
-import com.starpiece.docunote.presentation.image.rendering.ImageRenderer
+import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.ViewportManager
-import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
+import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
 
 /**
  * Editor 의 Compose Canvas — [RenderingPipeline] 단일 entry 결선 + [ViewportManager] 가시
@@ -227,9 +227,9 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  *   nullable + default null — null 시 [ShapeLayer] 진입 0.
  * @param imageViewModel [ImageViewModel] 인스턴스. [ImageLayer] (Z=2.7) placement 인자.
  *   nullable + default null — null 시 [ImageLayer] 진입 0.
- * @param shapeRenderer [ShapeRenderer] 인스턴스 (renderLiveShape / renderHandles). nullable —
+ * @param shapeRenderer [ShapeRendererImpl] 인스턴스 (renderLiveShape / renderHandles). nullable —
  *   null 시 [ShapeLayer] 진입 0.
- * @param imageRenderer [ImageRenderer] 인스턴스 (renderHandles). nullable — null 시 [ImageLayer]
+ * @param imageRenderer [ImageRendererImpl] 인스턴스 (renderHandles). nullable — null 시 [ImageLayer]
  *   진입 0.
  * @param modifier Compose [Modifier] (호출자가 [androidx.compose.foundation.layout.RowScope.weight]
  *   / [androidx.compose.foundation.layout.fillMaxHeight] 등으로 layout 결정).
@@ -265,8 +265,8 @@ fun EditorCanvas(
     penConfig: PenConfig = PenConfig.default(),
     shapeViewModel: ShapeViewModel? = null,
     imageViewModel: ImageViewModel? = null,
-    shapeRenderer: ShapeRenderer? = null,
-    imageRenderer: ImageRenderer? = null,
+    shapeRenderer: ShapeRendererImpl? = null,
+    imageRenderer: ImageRendererImpl? = null,
     modifier: Modifier = Modifier
 ) {
     // DPI SSoT — Editor 매체는 Compose LocalDensity 기반 (UDQ-3 = B + UDQ_ITER3-1 = A 정합).
@@ -642,8 +642,8 @@ fun EditorCanvas(
             //
             // 책임: 도형 live preview + selected handles 시각화 (SRP). [ShapeViewModel.liveShapeState]
             // (도형 그리기 중 실시간 preview) + [ShapeViewModel.selectedShapeElement] (선택된 도형의
-            // 편집 핸들) 를 [collectAsState] 로 수집 후 [ShapeRenderer.renderLiveShape] /
-            // [ShapeRenderer.renderHandles] 위임. InputMode 결합 분기 부재 — StateFlow non-null
+            // 편집 핸들) 를 [collectAsState] 로 수집 후 [ShapeRendererImpl.renderLiveShape] /
+            // [ShapeRendererImpl.renderHandles] 위임. InputMode 결합 분기 부재 — StateFlow non-null
             // 시 자연 시각화 (InputMode = ShapeDrawing 진입 시 liveShapeState 활성, 다른 InputMode
             // 에서도 selectedShapeElement 핸들 표시 보존).
             //
@@ -671,7 +671,7 @@ fun EditorCanvas(
             // [ImageLayer] (Z=2.7) always-on placement — sub-Box sibling.
             //
             // 책임: 선택된 이미지의 편집 핸들 시각화 (SRP). [ImageViewModel.selectedImageElement]
-            // 를 [collectAsState] 로 수집 후 [ImageRenderer.renderHandles] 위임. 이미지 본문
+            // 를 [collectAsState] 로 수집 후 [ImageRendererImpl.renderHandles] 위임. 이미지 본문
             // (image bitmap) 자체의 렌더링은 [RenderingPipeline.renderViewport] (Canvas Z=0~2
             // 영역) 가 담당 — 본 Layer 는 편집 핸들 책임만.
             //

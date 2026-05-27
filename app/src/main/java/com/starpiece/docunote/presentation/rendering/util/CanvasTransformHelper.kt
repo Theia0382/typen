@@ -18,10 +18,10 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 항등 변환([ElementTransform.isIdentity])인 경우 [Canvas.save]/[Canvas.restore] 없이
  * [block]을 바로 실행하여 불필요한 오버헤드를 제거합니다.
  *
- * 원래 ShapeRenderer.withShapeTransform()에서 추출되었습니다.
+ * 원래 ShapeRendererImpl.withShapeTransform()에서 추출되었습니다.
  *
  * @see ElementTransform
- * @see com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
+ * @see com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  */
 object CanvasTransformHelper {
 

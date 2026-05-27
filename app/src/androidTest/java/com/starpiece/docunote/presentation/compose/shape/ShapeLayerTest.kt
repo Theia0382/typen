@@ -17,7 +17,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.compose.editor.layers.ShapeLayer
-import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
+import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,14 +46,14 @@ class ShapeLayerTest {
     val composeTestRule = createComposeRule()
 
     /**
-     * 테스트용 ShapeRenderer 생성
+     * 테스트용 ShapeRendererImpl 생성
      *
-     * Instrumentation 환경의 DPI를 사용하여 ShapeRenderer를 생성합니다.
+     * Instrumentation 환경의 DPI를 사용하여 ShapeRendererImpl을 생성합니다.
      */
-    private fun createTestRenderer(): ShapeRenderer {
+    private fun createTestRenderer(): ShapeRendererImpl {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val dpi = context.resources.displayMetrics.density * 160f
-        return ShapeRenderer(dpi)
+        return ShapeRendererImpl(dpi)
     }
 
     // ========================================================================

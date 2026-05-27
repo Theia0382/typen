@@ -15,7 +15,7 @@ package com.starpiece.docunote.domain.image
  *
  * Domain Layer 가 Data / Presentation Layer 의 byte 소스 (memory store / disk cache /
  * SAF Content URI 등) 에 직접 의존하지 않도록, 본 interface 가 inversion boundary 를
- * 형성한다. 호출자 ([com.starpiece.docunote.presentation.image.rendering.ImageRenderer] /
+ * 형성한다. 호출자 ([com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl] /
  * [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer]) 는 본 interface
  * 만 의존하며, Data Layer 안 [com.starpiece.docunote.data.image.MediaBytesStore] 가 read +
  * write 양쪽 책임을 묶어 구현한다.

@@ -5,6 +5,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.layout.PositionCalculatorImpl
 import com.starpiece.docunote.presentation.layout.FontResolver
 import org.junit.Before
@@ -74,6 +75,9 @@ class PdfRenderingStackFactoryTest : BaseTest() {
             context = context,
             logger = noopLogger,
             fontResolver = fontResolver,
+            // DOCUNOTE-174 D-174-8 = A — R-174-4 해소: byteSourceResolver 인자 명시 주입.
+            //   테스트 영역 안 placeholder fallback 영역 안 EMPTY resolver 정합.
+            byteSourceResolver = ImageByteSourceResolver.EMPTY,
         )
     }
 

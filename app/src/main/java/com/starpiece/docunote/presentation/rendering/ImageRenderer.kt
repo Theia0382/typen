@@ -36,9 +36,10 @@ import com.starpiece.docunote.domain.document.model.ImageElement
  *
  * # 패키지 분리 주의 (DRY 정책)
  *
- * 본 interface 는 `presentation.rendering` 패키지에 위치한다. 동일 명칭의 기존 클래스
- * `presentation.image.rendering.ImageRenderer` 와는 패키지가 다르므로 import 경로로 식별
- * 가능하다 — 향후 Stage 6 영역에서 둘의 책임 통합 / 흡수가 결정된다.
+ * 본 interface 는 `presentation.rendering` 패키지에 위치한다. 표준 구현체는 동일 명칭의
+ * `presentation.image.rendering.ImageRendererImpl` (DOCUNOTE-174 안 legacy class 가
+ * Kotlin convention `Interface + InterfaceImpl` 패턴 정합 안 rename) — 패키지가 다르므로
+ * import 경로로 식별 가능하다.
  *
  * @see TextRenderer
  * @see StrokeRenderer
