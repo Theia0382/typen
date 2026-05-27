@@ -184,21 +184,21 @@ object HandwritingTestUtils {
      * 좌표는 단조 증가 (i 마다 +100,000 EMU) 로 invariant I-PE1 자연 만족 (bounds.width / height > 0).
      *
      * @param pointCount 생성할 점 개수 (>= 2)
-     * @param startX 시작 X 좌표 (EMU)
-     * @param startY 시작 Y 좌표 (EMU)
+     * @param startX 시작 X 좌표 (Long EMU)
+     * @param startY 시작 Y 좌표 (Long EMU)
      * @return [StrokePoint] 리스트 (EMU 좌표 + 필압 + timestamp)
      */
     fun createStrokePointSequence(
         pointCount: Int,
-        startX: Int = 1_000_000,
-        startY: Int = 2_000_000
+        startX: Long = 1_000_000L,
+        startY: Long = 2_000_000L
     ): List<StrokePoint> {
         require(pointCount >= 2) { "pointCount must be >= 2: $pointCount" }
         val baseTimestamp = System.currentTimeMillis()
         return (0 until pointCount).map { i ->
             StrokePoint(
-                x = startX + i * 100_000,
-                y = startY + i * 100_000,
+                x = startX + i * 100_000L,
+                y = startY + i * 100_000L,
                 pressure = 0.8f + (i % 3) * 0.05f,
                 timestamp = baseTimestamp + i
             )
@@ -212,8 +212,8 @@ object HandwritingTestUtils {
      * 호출 측이 다중 stroke 가 필요하면 [createTestStrokeElementSequence] 또는 [StrokeElement] 를
      * 여러 개 만들어 [com.starpiece.docunote.domain.document.model.PermanentPage.overlays] 에 추가.
      *
-     * @param startX 시작 X 좌표 (EMU)
-     * @param startY 시작 Y 좌표 (EMU)
+     * @param startX 시작 X 좌표 (Long EMU)
+     * @param startY 시작 Y 좌표 (Long EMU)
      * @param pointCount 점 개수 (>= 2)
      * @param penType 펜 타입 (default [PenType.PEN])
      * @param color ARGB Int (default 검정)
@@ -221,8 +221,8 @@ object HandwritingTestUtils {
      * @return 단일 [StrokeElement] (PageElement sealed 자식 1/3)
      */
     fun createTestStrokeElement(
-        startX: Int,
-        startY: Int,
+        startX: Long,
+        startY: Long,
         pointCount: Int,
         penType: PenType = PenType.PEN,
         color: Int = 0xFF000000.toInt(),
@@ -231,14 +231,13 @@ object HandwritingTestUtils {
         val points = createStrokePointSequence(pointCount = pointCount, startX = startX, startY = startY)
         val xs = points.map { it.x }
         val ys = points.map { it.y }
-        // NOTE: StrokePoint.x/y(Int) → RectEMU(Long) cascade로 .toLong() 변환 (164 영역에서 자연 해소).
         return StrokeElement(
             id = ElementId.generate(),
             bounds = RectEMU(
-                left = xs.min().toLong(),
-                top = ys.min().toLong(),
-                right = (xs.max() + 1).toLong(),   // I-PE1: width > 0 보장 (단조 증가이므로 +1 충분)
-                bottom = (ys.max() + 1).toLong()
+                left = xs.min(),
+                top = ys.min(),
+                right = xs.max() + 1L,   // I-PE1: width > 0 보장 (단조 증가이므로 +1 충분)
+                bottom = ys.max() + 1L
             ),
             zOrder = 0,
             penType = penType,
@@ -264,8 +263,8 @@ object HandwritingTestUtils {
     ): List<StrokeElement> {
         return (0 until count).map { i ->
             createTestStrokeElement(
-                startX = 1_000_000 + i * 500_000,
-                startY = 2_000_000 + i * 500_000,
+                startX = 1_000_000L + i * 500_000L,
+                startY = 2_000_000L + i * 500_000L,
                 pointCount = pointsPerStroke
             )
         }

@@ -250,9 +250,9 @@ class DnoteV2RoundtripTest {
             color = 0xFF112233.toInt(),
             baseWidth = 2.5f,
             points = listOf(
-                StrokePoint(x = 100, y = 100, pressure = 0.3f, timestamp = 1000L),
-                StrokePoint(x = 600, y = 600, pressure = 0.7f, timestamp = 1100L),
-                StrokePoint(x = 1100, y = 1100, pressure = 1.0f, timestamp = 1200L)
+                StrokePoint(x = 100L, y = 100L, pressure = 0.3f, timestamp = 1000L),
+                StrokePoint(x = 600L, y = 600L, pressure = 0.7f, timestamp = 1100L),
+                StrokePoint(x = 1100L, y = 1100L, pressure = 1.0f, timestamp = 1200L)
             )
         )
         val shape = ShapeElement(
@@ -750,6 +750,204 @@ class DnoteV2RoundtripTest {
         // ElementTransform Long 필드 round-trip
         assertThat(restoredShape.transform.offsetX).isEqualTo(50_000L)
         assertThat(restoredShape.transform.offsetY).isEqualTo(75_000L)
+    }
+
+    // ============================================================
+    // 시나리오 8 — StrokePoint Long boundary round-trip
+    // (DOCUNOTE-164 Phase 5 Stage 23 — D-164-1=A + D-164-2=B + D-164-7=B
+    //  회귀 testcase 신규 — StrokePoint x/y Int → Long 격상 후 Long boundary 영역 안
+    //  RoundTrip 정합 보존 검증)
+    // ============================================================
+
+    /**
+     * **DOCUNOTE-164 Phase 5 Stage 23 — Long boundary RoundTrip 회귀 검증**.
+     *
+     * StrokePoint x/y 가 Long 격상 (D-164-1=A) 후, Int 영역을 초과하는 좌표
+     * (`Long.MAX_VALUE / 4` 영역) 안 ZIP round-trip 정합 보존을 검증한다.
+     *
+     * **검증 의도**:
+     * - `Long.MAX_VALUE / 4 = 2_305_843_009_213_693_951L` (Int.MAX_VALUE = 2_147_483_647 의
+     *   약 10^9 배 초과 영역)
+     * - kotlinx-serialization JSON 안 Long 직렬 표현 정합 (수치 literal 그대로) 보장
+     * - overflow 안 안전성 — JSON encode/decode 양방향에서 wider Long 영역 보존
+     *
+     * **Stage 21 (PageElementTranslatedYTest) 와 분리**: Stage 21 은 in-memory translatedY
+     * 산술 안 Long 자연 영역 검증. 본 testcase 는 .dnote ZIP 외피 round-trip 안 Long boundary
+     * 영역 wire format 보존 검증.
+     */
+    @Test
+    fun `시나리오 8 - StrokePoint Long boundary 좌표가 ZIP round-trip 후 보존된다`() {
+        // Given: StrokePoint x/y 가 Long.MAX_VALUE / 4 영역 (Int 영역 초과)
+        val boundaryX1: Long = Long.MAX_VALUE / 4
+        val boundaryY1: Long = Long.MAX_VALUE / 4
+        val boundaryX2: Long = Long.MAX_VALUE / 4 + 1_000_000L
+        val boundaryY2: Long = Long.MAX_VALUE / 4 - 2_000_000L
+
+        val stroke = StrokeElement(
+            id = ElementId("elem-stroke-s8"),
+            // bounds Long 영역 — RectEMU 도 Long 정합 (163 Stage 1)
+            bounds = RectEMU(
+                left = boundaryX1 - 100L,
+                top = boundaryY2 - 100L,
+                right = boundaryX2 + 100L,
+                bottom = boundaryY1 + 100L
+            ),
+            zOrder = 0,
+            penType = PenType.PEN,
+            color = 0xFF000000.toInt(),
+            baseWidth = 2.0f,
+            points = listOf(
+                StrokePoint(x = boundaryX1, y = boundaryY1, pressure = 0.5f, timestamp = 1_000L),
+                StrokePoint(x = boundaryX2, y = boundaryY2, pressure = 0.9f, timestamp = 1_100L)
+            )
+        )
+        val perm = PermanentPage(
+            id = PageId("perm-s8-1"),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = listOf(stroke),
+            flow = TextFlow(
+                paragraphs = listOf(paragraph("para-s8-1", "Long-boundary stroke page"))
+            ),
+            ephemeralPageIds = emptyList()
+        )
+        val original = Document(
+            id = DocumentId("doc-s8"),
+            pages = listOf(perm),
+            metadata = null
+        )
+
+        // When: serialize → ZIP byte → deserialize
+        val out = ByteArrayOutputStream()
+        serializer.serialize(original, out)
+        val restored = serializer.deserialize(ByteArrayInputStream(out.toByteArray()))
+
+        // Then: Long boundary 좌표 모두 raw 동등 round-trip (Int narrow truncation 회피 검증)
+        val restoredPage = restored.pages.first() as PermanentPage
+        val restoredStroke = restoredPage.overlays.first() as StrokeElement
+        assertThat(restoredStroke.points).hasSize(2)
+        // 본질적 회귀 검증 — Long.MAX_VALUE / 4 영역 안 raw 동등 (Int 격상 후 영역 회귀 발생 시 fail)
+        assertThat(restoredStroke.points[0].x).isEqualTo(boundaryX1)
+        assertThat(restoredStroke.points[0].y).isEqualTo(boundaryY1)
+        assertThat(restoredStroke.points[1].x).isEqualTo(boundaryX2)
+        assertThat(restoredStroke.points[1].y).isEqualTo(boundaryY2)
+        // bounds Long 영역 동반 검증
+        assertThat(restoredStroke.bounds.left).isEqualTo(boundaryX1 - 100L)
+        assertThat(restoredStroke.bounds.right).isEqualTo(boundaryX2 + 100L)
+    }
+
+    // ============================================================
+    // 시나리오 9 — backward compatibility (pre-164 Int-encoded `.dnote` → Long decode)
+    // (DOCUNOTE-164 Phase 5 Stage 23 — D-164-2=B + D-164-7=B
+    //  회귀 testcase 신규 — wire format bump 회피 (v2.4 보존) 안
+    //  kotlinx-serialization Int↔Long JSON 자연 호환 검증)
+    // ============================================================
+
+    /**
+     * **DOCUNOTE-164 Phase 5 Stage 23 — backward compatibility 회귀 검증**.
+     *
+     * D-164-2=B / D-164-7=B 결정 — wire format bump 회피 (v2.4 보존). 사유: kotlinx-serialization
+     * JSON 안 `Int(1000)` 와 `Long(1000)` 은 동일 직렬 표현 (`1000`). 본 testcase 는 pre-164
+     * 영역 안 Int-encoded `.dnote` 가 164 격상 (StrokePoint Long) 후에도 정상 decode 됨을
+     * 검증한다.
+     *
+     * **검증 의도**:
+     * - 본 코드는 164 격상 후 영역이므로 직접 Int-encoded `.dnote` 를 생성할 수 없으나,
+     *   serialize/deserialize 가 모두 동일 wire format (`"x": 1000`) 위에서 동작함을 검증한다.
+     * - 일반적인 Int 영역 좌표 (`x: 100, y: 200` 등 Int.MAX_VALUE 이내) 가 Long 격상 후에도
+     *   동일 wire format 으로 정상 round-trip 됨 — 즉 wire format 회귀 0.
+     * - 본질적 회귀 검증 path: kotlinx-serialization 의 deserialization 안 expected type
+     *   Long 안 Int literal 자동 widening 정합 (Planning §2.3.4 R1 완화 path).
+     */
+    @Test
+    fun `시나리오 9 - pre-164 Int 영역 좌표 dnote 가 Long decode 시 정상 round-trip 된다`() {
+        // Given: pre-164 영역 안 Int 영역 좌표 (`x: 100, y: 200` 영역 — Int.MAX_VALUE 이내).
+        // 본 좌표는 pre-164 안 Int 직렬 표현 (`"x": 100`) 과 동일한 wire format 으로 인코딩되며,
+        // kotlinx-serialization 안 Long target 안 자연 widening 으로 정상 decode 보장.
+        val intRangeX1: Long = 100L
+        val intRangeY1: Long = 200L
+        val intRangeX2: Long = 1_000L
+        val intRangeY2: Long = 2_000L
+
+        val stroke = StrokeElement(
+            id = ElementId("elem-stroke-s9"),
+            bounds = RectEMU(left = 100, top = 200, right = 1_000, bottom = 2_000),
+            zOrder = 0,
+            penType = PenType.PRESSURE_PEN,
+            color = 0xFF112233.toInt(),
+            baseWidth = 1.5f,
+            points = listOf(
+                StrokePoint(x = intRangeX1, y = intRangeY1, pressure = 0.3f, timestamp = 1_000L),
+                StrokePoint(x = intRangeX2, y = intRangeY2, pressure = 0.7f, timestamp = 1_100L)
+            )
+        )
+        val perm = PermanentPage(
+            id = PageId("perm-s9-1"),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = listOf(stroke),
+            flow = TextFlow(
+                paragraphs = listOf(paragraph("para-s9-1", "Int-range stroke page"))
+            ),
+            ephemeralPageIds = emptyList()
+        )
+        val original = Document(
+            id = DocumentId("doc-s9"),
+            pages = listOf(perm),
+            metadata = null
+        )
+
+        // When: serialize → ZIP byte → deserialize
+        val out = ByteArrayOutputStream()
+        serializer.serialize(original, out)
+        val zipBytes = out.toByteArray()
+
+        // manifest.json formatVersion 검증 — v2.4 보존 (D-164-7=B — bump 없음)
+        val manifestJson = ZipInputStream(ByteArrayInputStream(zipBytes)).use { zin ->
+            var found: String? = null
+            var entry = zin.nextEntry
+            while (entry != null) {
+                if (entry.name == DnoteFormat.MANIFEST_ENTRY_NAME) {
+                    found = zin.readBytes().toString(Charsets.UTF_8)
+                    break
+                }
+                zin.closeEntry()
+                entry = zin.nextEntry
+            }
+            found
+        }
+        assertThat(manifestJson).isNotNull()
+        // v2.4 wire format 보존 — 164 격상 후 bump 회피 (D-164-2=B + D-164-7=B)
+        assertThat(manifestJson!!).contains("\"formatVersion\":\"2.4\"")
+
+        // document.json 안 StrokePoint x/y 가 Int 영역 number literal 로 인코딩됨 (kotlinx-serialization
+        // 의 Long JSON 표현은 Int 와 동일 — backward compat 핵심 영역).
+        // pre-164 안 Int 영역 직렬 표현 (`"x": 100`) 정합 검증.
+        val documentJson = ZipInputStream(ByteArrayInputStream(zipBytes)).use { zin ->
+            var found: String? = null
+            var entry = zin.nextEntry
+            while (entry != null) {
+                if (entry.name == DnoteFormat.DOCUMENT_ENTRY_NAME) {
+                    found = zin.readBytes().toString(Charsets.UTF_8)
+                    break
+                }
+                zin.closeEntry()
+                entry = zin.nextEntry
+            }
+            found
+        }
+        assertThat(documentJson).isNotNull()
+        // Long JSON 표현 안 Int 영역 number literal — pre-164 wire format 정합 (`"x":100`)
+        assertThat(documentJson!!).contains("\"x\":100")
+        assertThat(documentJson).contains("\"y\":200")
+
+        // Then: Long decode 안 정상 round-trip 보장 (kotlinx-serialization Int↔Long JSON 호환)
+        val restored = serializer.deserialize(ByteArrayInputStream(zipBytes))
+        val restoredPage = restored.pages.first() as PermanentPage
+        val restoredStroke = restoredPage.overlays.first() as StrokeElement
+        assertThat(restoredStroke.points).hasSize(2)
+        assertThat(restoredStroke.points[0].x).isEqualTo(intRangeX1)
+        assertThat(restoredStroke.points[0].y).isEqualTo(intRangeY1)
+        assertThat(restoredStroke.points[1].x).isEqualTo(intRangeX2)
+        assertThat(restoredStroke.points[1].y).isEqualTo(intRangeY2)
     }
 
     // ============================================================

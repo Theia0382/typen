@@ -34,10 +34,10 @@ import com.starpiece.docunote.domain.handwriting.model.StrokePoint
  *
  * ```kotlin
  * // 터치 다운
- * engine.startStroke(x_EMU, y_EMU, pressure)
+ * engine.startStroke(xEmu, yEmu, pressure)  // xEmu / yEmu: Long
  *
  * // 터치 무브
- * engine.continueStroke(x_EMU, y_EMU, pressure)
+ * engine.continueStroke(xEmu, yEmu, pressure)
  *
  * // 터치 업
  * val finishedElement: StrokeElement = engine.endStroke(targetPageId)
@@ -54,22 +54,22 @@ interface StrokeEngine {
      * 좌표는 이미 page-local EMU 좌표로 변환된 상태입니다 (호출자가
      * [com.starpiece.docunote.domain.layout.PositionCalculator] 로 사전 변환).
      *
-     * @param x page-local EMU 좌표 X.
-     * @param y page-local EMU 좌표 Y.
+     * @param x page-local EMU 좌표 X (Long, dnote-format-spec v2.4 §6.6.2 정합).
+     * @param y page-local EMU 좌표 Y (Long).
      * @param pressure 필압 값 (0.0 ~ 1.0).
      * @throws IllegalStateException 이미 그리는 중인 스트로크가 있는 경우.
      */
-    fun startStroke(x: Int, y: Int, pressure: Float)
+    fun startStroke(x: Long, y: Long, pressure: Float)
 
     /**
      * 스트로크에 포인트 추가 (터치 무브).
      *
-     * @param x page-local EMU 좌표 X.
-     * @param y page-local EMU 좌표 Y.
+     * @param x page-local EMU 좌표 X (Long, dnote-format-spec v2.4 §6.6.2 정합).
+     * @param y page-local EMU 좌표 Y (Long).
      * @param pressure 필압 값 (0.0 ~ 1.0).
      * @throws IllegalStateException 진행 중인 스트로크가 없는 경우.
      */
-    fun continueStroke(x: Int, y: Int, pressure: Float)
+    fun continueStroke(x: Long, y: Long, pressure: Float)
 
     /**
      * 스트로크 완료 (터치 업) — immutable [StrokeElement] 산출.

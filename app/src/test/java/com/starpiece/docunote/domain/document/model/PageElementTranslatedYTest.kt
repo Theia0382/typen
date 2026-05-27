@@ -38,9 +38,9 @@ class PageElementTranslatedYTest {
     fun `StrokeElement translatedY positive moves bounds and points down`() {
         val originalId = ElementId.generate()
         val originalPoints = listOf(
-            StrokePoint(x = 150, y = 250, pressure = 0.5f, timestamp = 1_000L),
-            StrokePoint(x = 200, y = 400, pressure = 0.7f, timestamp = 1_100L),
-            StrokePoint(x = 250, y = 600, pressure = 0.9f, timestamp = 1_200L)
+            StrokePoint(x = 150L, y = 250L, pressure = 0.5f, timestamp = 1_000L),
+            StrokePoint(x = 200L, y = 400L, pressure = 0.7f, timestamp = 1_100L),
+            StrokePoint(x = 250L, y = 600L, pressure = 0.9f, timestamp = 1_200L)
         )
         val original = StrokeElement(
             id = originalId,
@@ -58,8 +58,8 @@ class PageElementTranslatedYTest {
         assertThat(translated.bounds.bottom).isEqualTo(900)
         assertThat(translated.bounds.left).isEqualTo(100)
         assertThat(translated.bounds.right).isEqualTo(1_000)
-        assertThat(translated.points.map { it.y }).containsExactly(350, 500, 700).inOrder()
-        assertThat(translated.points.map { it.x }).containsExactly(150, 200, 250).inOrder()
+        assertThat(translated.points.map { it.y }).containsExactly(350L, 500L, 700L).inOrder()
+        assertThat(translated.points.map { it.x }).containsExactly(150L, 200L, 250L).inOrder()
         assertThat(translated.points.map { it.pressure }).containsExactly(0.5f, 0.7f, 0.9f).inOrder()
         assertThat(translated.points.map { it.timestamp }).containsExactly(1_000L, 1_100L, 1_200L).inOrder()
         assertThat(translated.id).isEqualTo(originalId)
@@ -79,7 +79,7 @@ class PageElementTranslatedYTest {
             color = 0,
             baseWidth = 2f,
             points = listOf(
-                StrokePoint(x = 150, y = 550, pressure = 1.0f, timestamp = 0L)
+                StrokePoint(x = 150L, y = 550L, pressure = 1.0f, timestamp = 0L)
             )
         )
 
@@ -100,7 +100,7 @@ class PageElementTranslatedYTest {
             color = 0,
             baseWidth = 1f,
             points = listOf(
-                StrokePoint(x = 150, y = 250, pressure = 0.5f, timestamp = 0L)
+                StrokePoint(x = 150L, y = 250L, pressure = 0.5f, timestamp = 0L)
             )
         )
 
@@ -281,6 +281,83 @@ class PageElementTranslatedYTest {
     }
 
     // ========================================================================
+    // DOCUNOTE-164 Phase 5 Stage 23 — Long deltaY (large) 회귀 검증
+    // ========================================================================
+
+    /**
+     * **DOCUNOTE-164 Phase 5 Stage 23 — Long deltaY (large) 회귀 검증** (D-164-8=A).
+     *
+     * Phase 1 Stage 4 안 `StrokeElement.translatedY` 의 narrow conversion (`deltaY.toInt()`)
+     * 폐기 + `strokePoint.copy(y = strokePoint.y + deltaY)` Long 자연 산술 격상의 회귀 안전성
+     * 검증.
+     *
+     * **회귀 검증 path**:
+     * - `deltaY` 가 `Int.MAX_VALUE` 초과 영역 (`Int.MAX_VALUE.toLong() + 1L = 2_147_483_648L`)
+     *   일 때, 폐기된 narrow path (`deltaY.toInt()`) 는 음수 wrap-around (Int overflow) 발생.
+     * - 본 testcase 가 PASS = Long 자연 산술 안 회귀 0. 본 testcase 가 fail (예: narrow path
+     *   회귀로 인한 음수 wrap-around) = `translatedY` 회귀 발생.
+     *
+     * **검증 의도**:
+     * - StrokePoint y + (Int.MAX_VALUE 초과 deltaY) 안 wider Long 영역 보존 검증.
+     * - `bounds.top` / `bounds.bottom` 평행 이동 정확성 (Long 자연 산술).
+     * - `points` 안 StrokePoint y 평행 이동 정확성 (D-164-8=A 정합 — Int narrow 자연 해소).
+     *
+     * **Iteration 1 stage 21 (PageElementTranslatedYTest containsExactly Long literal) 와 분리**:
+     * Stage 21 은 기존 testcase 안 containsExactly literal Long 격상 (회귀 해소). 본 testcase 는
+     * Long boundary deltaY 영역 안 신규 회귀 검증.
+     */
+    @Test
+    fun `StrokeElement translatedY large deltaY (Int MAX_VALUE 초과) - Long 자연 산술 회귀 검증`() {
+        // Given: StrokePoint y 영역 + deltaY 가 Int.MAX_VALUE 초과 영역
+        //   pre-164 안 `deltaY.toInt()` narrow path: Int overflow → 음수 wrap-around
+        //   164 격상 안 Long 자연 산술 path: deltaY = Int.MAX_VALUE + 1L → y + deltaY 정합 보존
+        val largeDeltaY: Long = Int.MAX_VALUE.toLong() + 1L  // 2_147_483_648L (Int 영역 초과)
+        val baseY: Long = 100_000L
+
+        val original = StrokeElement(
+            id = ElementId.generate(),
+            // bounds.top/bottom 영역 — Long 자연 산술 안 평행 이동 보장
+            bounds = RectEMU(left = 100, top = baseY, right = 1_000, bottom = baseY + 100_000L),
+            zOrder = 0,
+            penType = PenType.PEN,
+            color = 0xFF000000.toInt(),
+            baseWidth = 1.0f,
+            points = listOf(
+                StrokePoint(x = 150L, y = baseY, pressure = 0.5f, timestamp = 0L),
+                StrokePoint(x = 200L, y = baseY + 50_000L, pressure = 0.7f, timestamp = 1L)
+            )
+        )
+
+        // When: Long deltaY (Int.MAX_VALUE 초과 영역) 안 translatedY 호출
+        //   pre-164 narrow path (`deltaY.toInt()`) 회귀 시: Int.MAX_VALUE + 1 → Int.MIN_VALUE
+        //     → y + deltaYInt = 100_000 + (-2_147_483_648) = 음수 wrap-around
+        //   164 Long 자연 산술 path: y + deltaY = 100_000 + 2_147_483_648 = 2_147_583_648L
+        val translated = original.translatedY(deltaY = largeDeltaY)
+
+        // Then: Long 자연 산술 안 정합 검증 (Int narrow 회귀 시 음수 wrap-around → fail)
+        val expectedTop: Long = baseY + largeDeltaY  // 100_000 + 2_147_483_648 = 2_147_583_648L
+        val expectedBottom: Long = (baseY + 100_000L) + largeDeltaY
+        assertThat(translated.bounds.top).isEqualTo(expectedTop)
+        assertThat(translated.bounds.bottom).isEqualTo(expectedBottom)
+        // bounds left/right 보존 (deltaY 영역 외)
+        assertThat(translated.bounds.left).isEqualTo(100L)
+        assertThat(translated.bounds.right).isEqualTo(1_000L)
+
+        // StrokePoint y 평행 이동 — D-164-8=A 정합 (Long 자연 산술 — narrow conversion 0)
+        val expectedY1: Long = baseY + largeDeltaY  // 2_147_583_648L
+        val expectedY2: Long = (baseY + 50_000L) + largeDeltaY  // 2_147_633_648L
+        assertThat(translated.points.map { it.y }).containsExactly(expectedY1, expectedY2).inOrder()
+        // x / pressure / timestamp 보존 (deltaY 영역 외)
+        assertThat(translated.points.map { it.x }).containsExactly(150L, 200L).inOrder()
+        assertThat(translated.points.map { it.pressure }).containsExactly(0.5f, 0.7f).inOrder()
+        assertThat(translated.points.map { it.timestamp }).containsExactly(0L, 1L).inOrder()
+
+        // 본질적 회귀 검증 — expectedTop 영역이 Int.MAX_VALUE 초과임을 명시 (회귀 시 음수 발생)
+        assertThat(expectedTop).isGreaterThan(Int.MAX_VALUE.toLong())
+        assertThat(translated.bounds.top).isGreaterThan(Int.MAX_VALUE.toLong())
+    }
+
+    // ========================================================================
     // PageElement sealed polymorphism — translatedY 분기 exhaustive
     // ========================================================================
 
@@ -294,7 +371,7 @@ class PageElementTranslatedYTest {
                 penType = PenType.PEN,
                 color = 0,
                 baseWidth = 1f,
-                points = listOf(StrokePoint(x = 150, y = 250, pressure = 0.5f, timestamp = 0L))
+                points = listOf(StrokePoint(x = 150L, y = 250L, pressure = 0.5f, timestamp = 0L))
             ),
             ShapeElement(
                 id = ElementId.generate(),

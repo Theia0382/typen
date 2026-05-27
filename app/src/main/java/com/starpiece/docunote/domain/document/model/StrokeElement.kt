@@ -74,25 +74,21 @@ class StrokeElement(
      * **inline 필드 보존**: [id] / [zOrder] / [penType] / [color] / [baseWidth] 모두 보존.
      * [points] 리스트의 size / 각 [StrokePoint] 의 `pressure` / `timestamp` 도 보존.
      *
-     * **타입 변환** (DOCUNOTE-163 Phase 1 Stage 3, D9 = A 정합):
-     * [bounds] (RectEMU, Long) 의 산술은 Long 자연 처리. [points] 안 [StrokePoint] 의 `x` /
-     * `y` 는 Int 시그니처이므로 (Phase 2/3 영역에서 후속 격상 예정) `deltaY.toInt()` narrow
-     * conversion 영역만 유지한다. 단일 페이지 내 deltaY 는 Int 안전 영역
-     * (PermanentPage height 최댓값 << Int.MAX_VALUE).
+     * **타입 변환** (DOCUNOTE-164 Phase 1 Stage 4 — D-164-1=A + D-164-8=A 정합):
+     * [bounds] (RectEMU, Long) 와 [points] 안 [StrokePoint] 의 `y` (Long) 모두 Long 자연
+     * 산술로 [deltaY] (Long) 와 직접 결합. narrow conversion 0 영역 — Long 자연
+     * widening / 산술 안 overflow 안전성 보강 (dnote-format-spec v2.4 §6.6.2 정합).
      *
      * @param deltaY Y 방향 평행 이동량 (EMU). 양수 = 아래로, 음수 = 위로.
      * @return 좌표가 평행 이동된 새 [StrokeElement] (id / zOrder / pen 속성 / point 부속 정보 보존).
      */
     override fun translatedY(deltaY: Long): StrokeElement {
-        // DOCUNOTE-163 Phase 1 Stage 3 (D9=A 정합): bounds 산술은 Long 자연 처리.
         val translatedBounds = bounds.copy(
             top = bounds.top + deltaY,
             bottom = bounds.bottom + deltaY
         )
-        // NOTE: StrokePoint.x/y(Int) — Phase 2/3 영역에서 격상 예정. 현 Stage 영역은 Int narrow 유지.
-        val deltaYInt: Int = deltaY.toInt()
         val translatedPoints = points.map { strokePoint ->
-            strokePoint.copy(y = strokePoint.y + deltaYInt)
+            strokePoint.copy(y = strokePoint.y + deltaY)
         }
         return StrokeElement(
             id = id,

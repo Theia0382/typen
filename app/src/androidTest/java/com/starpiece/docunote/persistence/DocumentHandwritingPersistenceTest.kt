@@ -81,11 +81,11 @@ class DocumentHandwritingPersistenceTest {
                 color = Color.BLUE,
                 baseWidth = 3.0f
             ).apply {
-                addPoint(StrokePoint(x = 100000, y = 100000, pressure = 0.5f))
-                addPoint(StrokePoint(x = 200000, y = 150000, pressure = 0.7f))
-                addPoint(StrokePoint(x = 300000, y = 200000, pressure = 1.0f))
-                addPoint(StrokePoint(x = 400000, y = 150000, pressure = 0.8f))
-                addPoint(StrokePoint(x = 500000, y = 100000, pressure = 0.6f))
+                addPoint(StrokePoint(x = 100000L, y = 100000L, pressure = 0.5f))
+                addPoint(StrokePoint(x = 200000L, y = 150000L, pressure = 0.7f))
+                addPoint(StrokePoint(x = 300000L, y = 200000L, pressure = 1.0f))
+                addPoint(StrokePoint(x = 400000L, y = 150000L, pressure = 0.8f))
+                addPoint(StrokePoint(x = 500000L, y = 100000L, pressure = 0.6f))
             }
 
             // Create DrawingElement
@@ -154,18 +154,18 @@ class DocumentHandwritingPersistenceTest {
         assertEquals("Stroke should have 5 points", 5, restoredStroke.points.size)
 
         val point1 = restoredStroke.points[0]
-        assertEquals("Point 1 x", 100000, point1.x)
-        assertEquals("Point 1 y", 100000, point1.y)
+        assertEquals("Point 1 x", 100000L, point1.x)
+        assertEquals("Point 1 y", 100000L, point1.y)
         assertEquals("Point 1 pressure", 0.5f, point1.pressure, 0.01f)
 
         val point3 = restoredStroke.points[2]
-        assertEquals("Point 3 x", 300000, point3.x)
-        assertEquals("Point 3 y", 200000, point3.y)
+        assertEquals("Point 3 x", 300000L, point3.x)
+        assertEquals("Point 3 y", 200000L, point3.y)
         assertEquals("Point 3 pressure", 1.0f, point3.pressure, 0.01f)
 
         val point5 = restoredStroke.points[4]
-        assertEquals("Point 5 x", 500000, point5.x)
-        assertEquals("Point 5 y", 100000, point5.y)
+        assertEquals("Point 5 x", 500000L, point5.x)
+        assertEquals("Point 5 y", 100000L, point5.y)
         assertEquals("Point 5 pressure", 0.6f, point5.pressure, 0.01f)
     }
 
@@ -190,8 +190,8 @@ class DocumentHandwritingPersistenceTest {
                     color = Color.BLACK,
                     baseWidth = 2.0f
                 ).apply {
-                    addPoint(StrokePoint(x = 100000, y = 100000, pressure = 1.0f))
-                    addPoint(StrokePoint(x = 200000, y = 200000, pressure = 1.0f))
+                    addPoint(StrokePoint(x = 100000L, y = 100000L, pressure = 1.0f))
+                    addPoint(StrokePoint(x = 200000L, y = 200000L, pressure = 1.0f))
                 }
                 addElement(DrawingElement(id = "drawing-1").apply { addStroke(stroke1) })
             }
@@ -204,8 +204,8 @@ class DocumentHandwritingPersistenceTest {
                     color = Color.BLUE,
                     baseWidth = 3.0f
                 ).apply {
-                    addPoint(StrokePoint(x = 300000, y = 300000, pressure = 0.5f))
-                    addPoint(StrokePoint(x = 400000, y = 400000, pressure = 1.0f))
+                    addPoint(StrokePoint(x = 300000L, y = 300000L, pressure = 0.5f))
+                    addPoint(StrokePoint(x = 400000L, y = 400000L, pressure = 1.0f))
                 }
                 addElement(DrawingElement(id = "drawing-2").apply { addStroke(stroke2) })
             }
@@ -218,8 +218,8 @@ class DocumentHandwritingPersistenceTest {
                     color = Color.YELLOW,
                     baseWidth = 4.0f
                 ).apply {
-                    addPoint(StrokePoint(x = 500000, y = 500000, pressure = 1.0f))
-                    addPoint(StrokePoint(x = 600000, y = 600000, pressure = 1.0f))
+                    addPoint(StrokePoint(x = 500000L, y = 500000L, pressure = 1.0f))
+                    addPoint(StrokePoint(x = 600000L, y = 600000L, pressure = 1.0f))
                 }
                 val stroke3b = Stroke(
                     id = "stroke-3b",
@@ -227,8 +227,8 @@ class DocumentHandwritingPersistenceTest {
                     color = Color.YELLOW,
                     baseWidth = 4.0f
                 ).apply {
-                    addPoint(StrokePoint(x = 700000, y = 700000, pressure = 1.0f))
-                    addPoint(StrokePoint(x = 800000, y = 800000, pressure = 1.0f))
+                    addPoint(StrokePoint(x = 700000L, y = 700000L, pressure = 1.0f))
+                    addPoint(StrokePoint(x = 800000L, y = 800000L, pressure = 1.0f))
                 }
                 addElement(DrawingElement(id = "drawing-3").apply {
                     addStroke(stroke3a)

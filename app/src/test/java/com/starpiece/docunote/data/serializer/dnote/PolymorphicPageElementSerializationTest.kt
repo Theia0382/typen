@@ -146,8 +146,8 @@ class PolymorphicPageElementSerializationTest {
     @Test
     fun `StrokeElement 의 모든 inline 필드는 라운드트립 후 보존된다`() {
         val originalPoints = listOf(
-            StrokePoint(x = 100, y = 200, pressure = 0.5f, timestamp = 1000L),
-            StrokePoint(x = 300, y = 400, pressure = 0.75f, timestamp = 2000L)
+            StrokePoint(x = 100L, y = 200L, pressure = 0.5f, timestamp = 1000L),
+            StrokePoint(x = 300L, y = 400L, pressure = 0.75f, timestamp = 2000L)
         )
         val original = StrokeElement(
             id = ElementId("stroke-fields-1"),
@@ -281,8 +281,8 @@ class PolymorphicPageElementSerializationTest {
         color = 0xFF000000.toInt(),
         baseWidth = 1.0f,
         points = listOf(
-            StrokePoint(x = 0, y = 0, pressure = 0.5f, timestamp = 0L),
-            StrokePoint(x = 1000, y = 1000, pressure = 0.5f, timestamp = 100L)
+            StrokePoint(x = 0L, y = 0L, pressure = 0.5f, timestamp = 0L),
+            StrokePoint(x = 1000L, y = 1000L, pressure = 0.5f, timestamp = 100L)
         )
     )
 

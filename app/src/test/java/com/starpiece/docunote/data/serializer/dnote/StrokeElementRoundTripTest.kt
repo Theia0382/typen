@@ -263,22 +263,21 @@ class StrokeElementRoundTripTest {
     ): StrokeElement {
         val points = (0 until pointCount).map { i ->
             StrokePoint(
-                x = 1000 + i * 100,
-                y = 2000 + i * 100,
+                x = 1000L + i * 100L,
+                y = 2000L + i * 100L,
                 pressure = if (varyPressure) (0.1f + 0.1f * i).coerceAtMost(1.0f) else 0.5f,
                 timestamp = 1700000000000L + i * 16L
             )
         }
         val xs = points.map { it.x }
         val ys = points.map { it.y }
-        // NOTE: StrokePoint.x/y(Int) → RectEMU(Long) cascade로 .toLong() 변환 (164 영역에서 자연 해소).
         return StrokeElement(
             id = ElementId(idHint + "-" + java.util.UUID.randomUUID().toString().take(8)),
             bounds = RectEMU(
-                left = xs.min().toLong(),
-                top = ys.min().toLong(),
-                right = xs.max().toLong(),
-                bottom = ys.max().toLong()
+                left = xs.min(),
+                top = ys.min(),
+                right = xs.max(),
+                bottom = ys.max()
             ),
             zOrder = 0,
             penType = penType,

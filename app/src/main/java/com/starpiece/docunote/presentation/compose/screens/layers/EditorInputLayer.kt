@@ -683,11 +683,12 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
 
     // 기존 path — PEN / PRESSURE_PEN / HIGHLIGHTER (Iter 4 Stage 3 + Iter 5 Stage 5 + Iter 6
     //   Stage 4 산출 보존).
-    // NOTE: PointEMU.x/y(Long) → StrokePoint(Int) 호환을 위한 .toInt() 임시 변환 (164 영역에서 StrokePoint Long 격상 시 자연 해소).
+    // PointEMU.x/y (Long EMU, DOCUNOTE-163 Phase 1 Stage 4 정합) → StrokePoint(x: Long, y: Long, ...)
+    // (DOCUNOTE-164 Phase 1 Stage 1 정합) 직접 정합 — narrow conversion 0.
     handwritingViewModel.startLiveStroke(
         StrokePoint(
-            x = firstHit.point.x.toInt(),
-            y = firstHit.point.y.toInt(),
+            x = firstHit.point.x,
+            y = firstHit.point.y,
             pressure = firstDown.pressure.coerceIn(0.0f, 1.0f)
         )
     )
@@ -767,11 +768,12 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
                 transformOriginFractionYProvider = transformOriginFractionYProvider
             )
             if (hit != null) {
-                // NOTE: PointEMU.x/y(Long) → StrokePoint(Int) 호환을 위한 .toInt() 임시 변환 (164 영역에서 자연 해소).
+                // PointEMU.x/y (Long EMU, DOCUNOTE-163 Phase 1 Stage 4 정합) → StrokePoint(x: Long, y: Long, ...)
+                // (DOCUNOTE-164 Phase 1 Stage 1 정합) 직접 정합 — narrow conversion 0.
                 handwritingViewModel.continueLiveStroke(
                     StrokePoint(
-                        x = hit.point.x.toInt(),
-                        y = hit.point.y.toInt(),
+                        x = hit.point.x,
+                        y = hit.point.y,
                         pressure = change.pressure.coerceIn(0.0f, 1.0f)
                     )
                 )
@@ -880,12 +882,14 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
     val eraserRadiusEmu = CoordinateSystem.pointToEMU(penConfig.baseWidth * 2f)
 
     // 3. first frame eraseStrokeElementsAt — firstHit 의 page-local EMU 좌표 사용.
-    // NOTE: PointEMU.x/y(Long) / pointToEMU(Long) 반환 → eraseStrokeElementsAt(Int) 호환을 위한 .toInt() 임시 변환 (164 영역에서 자연 해소).
+    // PointEMU.x/y (Long EMU, DOCUNOTE-163 Phase 1 Stage 4 정합) / pointToEMU (Long EMU 반환, DOCUNOTE-163
+    // Phase 1 Stage 2 정합) → eraseStrokeElementsAt(eraserCenterX: Long, eraserCenterY: Long, eraserRadius: Long)
+    // (DOCUNOTE-164 Phase 2 Stage 6 정합) 직접 정합 — narrow conversion 0.
     handwritingViewModel.eraseStrokeElementsAt(
         pageId = targetPageId,
-        eraserCenterX = firstHit.point.x.toInt(),
-        eraserCenterY = firstHit.point.y.toInt(),
-        eraserRadius = eraserRadiusEmu.toInt()
+        eraserCenterX = firstHit.point.x,
+        eraserCenterY = firstHit.point.y,
+        eraserRadius = eraserRadiusEmu
     )
 
     if (BuildConfig.DEBUG) {
@@ -951,12 +955,14 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
                 transformOriginFractionYProvider = transformOriginFractionYProvider
             )
             if (hit != null) {
-                // NOTE: PointEMU.x/y(Long) / pointToEMU(Long) 반환 → eraseStrokeElementsAt(Int) 호환을 위한 .toInt() 임시 변환 (164 영역에서 자연 해소).
+                // PointEMU.x/y (Long EMU, DOCUNOTE-163 Phase 1 Stage 4 정합) / pointToEMU (Long EMU 반환,
+                // DOCUNOTE-163 Phase 1 Stage 2 정합) → eraseStrokeElementsAt(eraserCenterX: Long, eraserCenterY: Long,
+                // eraserRadius: Long) (DOCUNOTE-164 Phase 2 Stage 6 정합) 직접 정합 — narrow conversion 0.
                 handwritingViewModel.eraseStrokeElementsAt(
                     pageId = targetPageId,
-                    eraserCenterX = hit.point.x.toInt(),
-                    eraserCenterY = hit.point.y.toInt(),
-                    eraserRadius = eraserRadiusEmu.toInt()
+                    eraserCenterX = hit.point.x,
+                    eraserCenterY = hit.point.y,
+                    eraserRadius = eraserRadiusEmu
                 )
             }
             // hit == null (cumulative content 영역 밖) 인 경우 frame skip — 사용자가 viewport

@@ -296,7 +296,7 @@ class StrokePathGenerator(
      * StrokePoint 리스트를 Pixel 좌표 + halfWidth로 변환
      *
      * 변환 체인:
-     * - 위치: `StrokePoint.x/y` (EMU, Int) -> [CoordinateSystem.emuToPixel] -> Float (Pixel)
+     * - 위치: `StrokePoint.x/y` (EMU, Long) -> [CoordinateSystem.emuToPixel] -> Float (Pixel)
      * - 굵기: [DeterministicBrush.calculateWidth]`(profile, baseWidth, pressure)` -> Float (Points)
      *         -> [CoordinateSystem.pointToPixel]`(widthPt, dpi)` -> Float (Pixel) -> `/2` -> halfWidth
      *
@@ -312,9 +312,9 @@ class StrokePathGenerator(
         val result = ArrayList<PixelPointWithWidth>(points.size)
 
         for (point in points) {
-            // NOTE: StrokePoint.x/y(Int) → emuToPixel(Long) 호환을 위한 .toLong() 임시 변환 (164 영역에서 StrokePoint Long 격상 시 자연 해소).
-            val px = CoordinateSystem.emuToPixel(point.x.toLong(), dpi)
-            val py = CoordinateSystem.emuToPixel(point.y.toLong(), dpi)
+            // StrokePoint.x/y (Long EMU) → emuToPixel(Long, dpi): Float widening SSoT 직접 호출 (UDQ-164-3=A).
+            val px = CoordinateSystem.emuToPixel(point.x, dpi)
+            val py = CoordinateSystem.emuToPixel(point.y, dpi)
             val widthPt = DeterministicBrush.calculateWidth(profile, stroke.baseWidth, point.pressure)
             val widthPx = CoordinateSystem.pointToPixel(widthPt, dpi)
             result.add(PixelPointWithWidth(px, py, widthPx / 2f))

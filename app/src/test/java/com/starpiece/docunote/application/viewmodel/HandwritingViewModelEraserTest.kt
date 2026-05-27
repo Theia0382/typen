@@ -100,17 +100,17 @@ class HandwritingViewModelEraserTest : BaseTest() {
     @Test
     fun `eraseStrokeElementsAt — 다중 교차 stroke 는 각각 RemoveOverlay 개별 dispatch`() = runTest {
         // Arrange — 3 stroke 모두 (0, 0) 영역에서 교차.
-        val stroke1 = strokeElementAt(startX = 0, startY = 0, endX = 100, endY = 100)
-        val stroke2 = strokeElementAt(startX = 50, startY = 50, endX = 150, endY = 150)
-        val stroke3 = strokeElementAt(startX = 20, startY = 20, endX = 80, endY = 80)
+        val stroke1 = strokeElementAt(startX = 0L, startY = 0L, endX = 100L, endY = 100L)
+        val stroke2 = strokeElementAt(startX = 50L, startY = 50L, endX = 150L, endY = 150L)
+        val stroke3 = strokeElementAt(startX = 20L, startY = 20L, endX = 80L, endY = 80L)
         documentFlow.value = documentWithOverlays(listOf(stroke1, stroke2, stroke3))
 
         // Act — eraser 가 모든 stroke 와 교차하는 충분히 큰 반경.
         handwritingViewModel.eraseStrokeElementsAt(
             pageId = pageId,
-            eraserCenterX = 50,
-            eraserCenterY = 50,
-            eraserRadius = 200
+            eraserCenterX = 50L,
+            eraserCenterY = 50L,
+            eraserRadius = 200L
         )
 
         // Assert — 각 stroke 별 단일 RemoveOverlay dispatch (multi dispatch loop).
@@ -136,16 +136,16 @@ class HandwritingViewModelEraserTest : BaseTest() {
     @Test
     fun `eraseStrokeElementsAt — 단일 교차 stroke 는 단일 RemoveOverlay dispatch`() = runTest {
         // Arrange — stroke 1 개만 교차 영역에 위치.
-        val intersecting = strokeElementAt(startX = 0, startY = 0, endX = 100, endY = 100)
-        val outside = strokeElementAt(startX = 10000, startY = 10000, endX = 10100, endY = 10100)
+        val intersecting = strokeElementAt(startX = 0L, startY = 0L, endX = 100L, endY = 100L)
+        val outside = strokeElementAt(startX = 10000L, startY = 10000L, endX = 10100L, endY = 10100L)
         documentFlow.value = documentWithOverlays(listOf(intersecting, outside))
 
         // Act
         handwritingViewModel.eraseStrokeElementsAt(
             pageId = pageId,
-            eraserCenterX = 50,
-            eraserCenterY = 50,
-            eraserRadius = 100
+            eraserCenterX = 50L,
+            eraserCenterY = 50L,
+            eraserRadius = 100L
         )
 
         // Assert — intersecting 만 dispatch, outside 는 영향 없음.
@@ -167,16 +167,16 @@ class HandwritingViewModelEraserTest : BaseTest() {
     @Test
     fun `eraseStrokeElementsAt — 모든 stroke 비교차 시 dispatch 0`() = runTest {
         // Arrange — 모든 stroke 가 eraser 와 멀리 떨어진 위치.
-        val far1 = strokeElementAt(startX = 10000, startY = 10000, endX = 10100, endY = 10100)
-        val far2 = strokeElementAt(startX = 20000, startY = 20000, endX = 20100, endY = 20100)
+        val far1 = strokeElementAt(startX = 10000L, startY = 10000L, endX = 10100L, endY = 10100L)
+        val far2 = strokeElementAt(startX = 20000L, startY = 20000L, endX = 20100L, endY = 20100L)
         documentFlow.value = documentWithOverlays(listOf(far1, far2))
 
         // Act — eraser 좌표는 (50, 50), 반경 100.
         handwritingViewModel.eraseStrokeElementsAt(
             pageId = pageId,
-            eraserCenterX = 50,
-            eraserCenterY = 50,
-            eraserRadius = 100
+            eraserCenterX = 50L,
+            eraserCenterY = 50L,
+            eraserRadius = 100L
         )
 
         // Assert — RemoveOverlay dispatch 0.
@@ -197,9 +197,9 @@ class HandwritingViewModelEraserTest : BaseTest() {
         // Act
         handwritingViewModel.eraseStrokeElementsAt(
             pageId = pageId,
-            eraserCenterX = 50,
-            eraserCenterY = 50,
-            eraserRadius = 100
+            eraserCenterX = 50L,
+            eraserCenterY = 50L,
+            eraserRadius = 100L
         )
 
         // Assert — early return path, dispatch 0.
@@ -216,7 +216,7 @@ class HandwritingViewModelEraserTest : BaseTest() {
     fun `eraseStrokeElementsAt — Page not found 시 dispatch 0`() = runTest {
         // Arrange — Document 에 fixture pageId 가 부재 (다른 PageId 의 Page 만 보유).
         val otherPageId = PageId.generate()
-        val stroke = strokeElementAt(startX = 0, startY = 0, endX = 100, endY = 100)
+        val stroke = strokeElementAt(startX = 0L, startY = 0L, endX = 100L, endY = 100L)
         documentFlow.value = documentWithOverlays(
             overlays = listOf(stroke),
             actualPageId = otherPageId
@@ -225,14 +225,71 @@ class HandwritingViewModelEraserTest : BaseTest() {
         // Act — 부재 pageId 로 호출.
         handwritingViewModel.eraseStrokeElementsAt(
             pageId = pageId,
-            eraserCenterX = 50,
-            eraserCenterY = 50,
-            eraserRadius = 100
+            eraserCenterX = 50L,
+            eraserCenterY = 50L,
+            eraserRadius = 100L
         )
 
         // Assert — Page 미발견 early return, dispatch 0.
         verify(exactly = 0) {
             editorViewModel.dispatch(any<EditorCommand.RemoveOverlay>())
+        }
+    }
+
+    // ========================================
+    // Test 6: Long boundary — segmentIntersectsCircle Double widening 회귀 (UDQ-164-8=A)
+    // ========================================
+
+    /**
+     * **DOCUNOTE-164 Phase 5 Stage 23 — Long boundary Eraser 회귀 검증** (UDQ-164-8=A).
+     *
+     * Phase 2 Stage 6 안 `segmentIntersectsCircle` 영역의 산술 path 가 Long → Double widening
+     * (`(dx * dx + dy * dy).toDouble()`) 으로 격상된 변경 안 회귀 안전성 검증.
+     *
+     * **회귀 검증 path**:
+     * - eraser radius / center 좌표가 Long boundary 영역 (`Long.MAX_VALUE / 4` 이상) 일 때,
+     *   `b * b ~ 10^28` 영역 안 Long overflow 가 Double widening 안 안전 해소됨을 검증.
+     * - 본 testcase 가 PASS = Double widening 안 회귀 0. 본 testcase 가 fail (예: Long 자연
+     *   산술 안 overflow) = `segmentIntersectsCircle` 회귀 발생.
+     *
+     * **검증 의도**:
+     * - eraser center `(Long.MAX_VALUE / 4, Long.MAX_VALUE / 4)` + radius `Long.MAX_VALUE / 8` —
+     *   `b * b - 4ac` 산술 안 ~10^28 영역 (Long.MAX_VALUE = 9.2e18 초과) overflow 위험 영역.
+     * - Double widening (15 digits precision) 안 산술 안전성 보장.
+     * - 본 testcase 안 stroke 가 eraser 영역 안 위치 — 교차 결과 정합 검증 (dispatch 정확성 + 부수
+     *   효과 — 산술 안전 검증의 본질).
+     */
+    @Test
+    fun `eraseStrokeElementsAt — Long boundary 좌표 (segmentIntersectsCircle Double widening 회귀)`() = runTest {
+        // Arrange — Long.MAX_VALUE / 4 영역 안 eraser center + stroke 정합
+        //   eraser center = (Long.MAX_VALUE / 4, Long.MAX_VALUE / 4)
+        //   eraser radius = Long.MAX_VALUE / 8 (보장: eraserBounds 산술 안 +-radius 안 overflow 안전)
+        //   stroke endpoints = eraser center 근방 (Long boundary 영역 안 교차 보장)
+        val boundaryCenter: Long = Long.MAX_VALUE / 4
+        val boundaryRadius: Long = Long.MAX_VALUE / 8
+        // stroke endpoints — eraser center 근방 (radius 안 충분히 내포)
+        val strokeOffset: Long = boundaryRadius / 2  // < radius — 교차 보장
+        val intersecting = strokeElementAt(
+            startX = boundaryCenter - strokeOffset,
+            startY = boundaryCenter - strokeOffset,
+            endX = boundaryCenter + strokeOffset,
+            endY = boundaryCenter + strokeOffset
+        )
+        documentFlow.value = documentWithOverlays(listOf(intersecting))
+
+        // Act — Long boundary 영역 안 eraser 호출
+        // (segmentIntersectsCircle 안 `b * b ~ 10^28` 영역 Double widening 안 산술)
+        handwritingViewModel.eraseStrokeElementsAt(
+            pageId = pageId,
+            eraserCenterX = boundaryCenter,
+            eraserCenterY = boundaryCenter,
+            eraserRadius = boundaryRadius
+        )
+
+        // Assert — Long boundary 영역 안 정상 교차 판정 (Double widening 안 산술 회귀 0)
+        //   본 testcase 가 PASS = UDQ-164-8=A Double widening 안 회귀 0 보장.
+        verify(exactly = 1) {
+            editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, intersecting.id))
         }
     }
 
@@ -248,18 +305,17 @@ class HandwritingViewModelEraserTest : BaseTest() {
      * 알고리즘의 최소 점 수 충족.
      */
     private fun strokeElementAt(
-        startX: Int,
-        startY: Int,
-        endX: Int,
-        endY: Int
+        startX: Long,
+        startY: Long,
+        endX: Long,
+        endY: Long
     ): StrokeElement {
         require(endX > startX) { "endX > startX 필요 — I-PE1 정합" }
         require(endY > startY) { "endY > startY 필요 — I-PE1 정합" }
 
-        // NOTE: startX/Y/endX/Y(Int) → RectEMU(Long) cascade로 .toLong() 변환 (164 영역에서 자연 해소).
         return StrokeElement(
             id = ElementId.generate(),
-            bounds = RectEMU(left = startX.toLong(), top = startY.toLong(), right = endX.toLong(), bottom = endY.toLong()),
+            bounds = RectEMU(left = startX, top = startY, right = endX, bottom = endY),
             zOrder = 0,
             penType = PenType.PEN,
             color = 0xFF000000.toInt(),

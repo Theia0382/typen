@@ -124,11 +124,11 @@ internal object BrushPathBuilder {
         }
 
         // bounds 산출 — HandwritingViewModel.buildStrokeElement 정합 (I-PE1 invariant 보장).
-        // NOTE: StrokePoint.x/y는 Stage 1 시점에 Int 보존 (164 영역). RectEMU(Long) cascade로 .toLong() 변환.
-        var minX = Int.MAX_VALUE
-        var maxX = Int.MIN_VALUE
-        var minY = Int.MAX_VALUE
-        var maxY = Int.MIN_VALUE
+        // StrokePoint.x/y (Long EMU) 자연 산술 — RectEMU(Long) 직접 구성, narrow conversion 0.
+        var minX = Long.MAX_VALUE
+        var maxX = Long.MIN_VALUE
+        var minY = Long.MAX_VALUE
+        var maxY = Long.MIN_VALUE
         for (point in points) {
             if (point.x < minX) minX = point.x
             if (point.x > maxX) maxX = point.x
@@ -136,10 +136,10 @@ internal object BrushPathBuilder {
             if (point.y > maxY) maxY = point.y
         }
         val bounds = RectEMU(
-            left = minX.toLong(),
-            top = minY.toLong(),
-            right = (if (maxX > minX) maxX else minX + BOUNDS_EPSILON_EMU).toLong(),
-            bottom = (if (maxY > minY) maxY else minY + BOUNDS_EPSILON_EMU).toLong()
+            left = minX,
+            top = minY,
+            right = if (maxX > minX) maxX else minX + BOUNDS_EPSILON_EMU,
+            bottom = if (maxY > minY) maxY else minY + BOUNDS_EPSILON_EMU
         )
 
         return StrokeElement(
@@ -270,12 +270,12 @@ internal object BrushPathBuilder {
     // ===== 내부 상수 =====
 
     /**
-     * bounds padding (EMU) — I-PE1 invariant 보장을 위한 epsilon.
+     * bounds padding (EMU, Long) — I-PE1 invariant 보장을 위한 epsilon.
      *
      * [com.starpiece.docunote.application.viewmodel.HandwritingViewModel.BOUNDS_EPSILON_EMU]
-     * 와 정합 (DRY 정합 — 동일 시각화 path 의 visualization 일관성 보장).
+     * 와 정합 (DRY + SSoT — 동일 시각화 path 의 visualization 일관성 보장).
      */
-    private const val BOUNDS_EPSILON_EMU = 1
+    private const val BOUNDS_EPSILON_EMU = 1L
 
     /**
      * 임시 [StrokeElement] 의 default zOrder.
