@@ -39,7 +39,7 @@ import com.starpiece.docunote.BuildConfig
  * - Bitmap.Config.ARGB_8888 (4 바이트/픽셀) 사용.
  *
  * @see com.starpiece.docunote.domain.document.model.ImageElement
- * @see com.starpiece.docunote.presentation.image.rendering.ImageRenderer
+ * @see com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  */
 class ImageBitmapCache {
 

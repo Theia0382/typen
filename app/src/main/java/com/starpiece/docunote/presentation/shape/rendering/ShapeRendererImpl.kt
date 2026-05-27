@@ -22,11 +22,10 @@ import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 import com.starpiece.docunote.presentation.rendering.util.HandleRenderer
 import java.lang.ref.WeakReference
-// DOCUNOTE-157 Stage 7 (UDQ-7=A): v2 sub-renderer interface 와의 동명 충돌 회피.
-//   본 클래스는 `com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer` 다.
-//   v2 sub-renderer interface 는 `com.starpiece.docunote.presentation.rendering.ShapeRenderer` —
-//   import alias 로 명시 분리하여 본 클래스가 동명 interface 를 implement 한다.
-import com.starpiece.docunote.presentation.rendering.ShapeRenderer as V2ShapeRenderer
+// DOCUNOTE-174: legacy class 가 `ShapeRendererImpl` 로 rename 되었으므로 동명 충돌 해소 —
+//   동일 패키지 안 단순명 `ShapeRenderer` 는 v2 sub-renderer interface 만 점유한다.
+//   Kotlin convention 안 `Interface + InterfaceImpl` 패턴 정합 (TextRendererImpl / BackgroundRendererImpl).
+import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 
 /**
  * Canvas 기반 도형 렌더러
@@ -63,10 +62,10 @@ import com.starpiece.docunote.presentation.rendering.ShapeRenderer as V2ShapeRen
  * @see ShapeElement
  * @see CoordinateSystem
  */
-class ShapeRenderer(private val dpi: Float) : V2ShapeRenderer {
+class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
 
     /**
-     * v2 [V2ShapeRenderer] interface method (DOCUNOTE-157 Stage 7 wire).
+     * v2 [ShapeRenderer] interface method (DOCUNOTE-157 Stage 7 wire).
      *
      * # 책임 (Renderer spec v0.1 §11.3)
      *
@@ -101,7 +100,7 @@ class ShapeRenderer(private val dpi: Float) : V2ShapeRenderer {
 
 
     companion object {
-        private const val TAG = "ShapeRenderer"
+        private const val TAG = "ShapeRendererImpl"
 
         /**
          * Path 캐시 최대 크기
@@ -173,7 +172,7 @@ class ShapeRenderer(private val dpi: Float) : V2ShapeRenderer {
      * 편집 핸들 렌더러 (공유 유틸리티)
      *
      * 핸들 Paint 풀링과 렌더링 로직을 HandleRenderer에 위임합니다.
-     * ShapeRenderer, ImageRenderer 등 SelectableElement를 렌더링하는 모든 곳에서
+     * ShapeRendererImpl, ImageRendererImpl 등 SelectableElement를 렌더링하는 모든 곳에서
      * 동일한 핸들 스타일을 보장합니다.
      *
      * @see HandleRenderer
@@ -324,7 +323,7 @@ class ShapeRenderer(private val dpi: Float) : V2ShapeRenderer {
      *
      * # Shape / Image 통합 SSoT (D_ITER13-3 = α)
      *
-     * 본 위임은 [com.starpiece.docunote.presentation.image.rendering.ImageRenderer.renderHandles]
+     * 본 위임은 [com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl.renderHandles]
      * 와 동일 path 를 통해 동일 핸들 시각 (흰색 채우기 + 파란색 테두리 원) 을 보장합니다.
      *
      * # 미지원 영역

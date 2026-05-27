@@ -7,7 +7,7 @@ import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.shape.ShapeEngine
 import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
-import com.starpiece.docunote.presentation.image.rendering.ImageRenderer
+import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.PaintPool
 // DOCUNOTE-157 Stage 7 (UDQ-7=A 회복): Stage 6 의 LegacyXxx 폐기에 따라 v2 [RenderingPipeline]
@@ -16,7 +16,7 @@ import com.starpiece.docunote.presentation.layout.PaintPool
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.TextRendererImpl
 import com.starpiece.docunote.presentation.rendering.ViewportManager
-import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
+import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
 
 /**
  * Editor 모듈의 공유 의존성 (DOCUNOTE-74 Stage 7 + DOCUNOTE-157 Stage 7 v2 마이그레이션).
@@ -59,8 +59,8 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * ├── ShapeEngine ← (Document)
  * ├── ImageEngine ← (Document)
  * ├── HandwritingRenderer ← (dpi)  // v2 [StrokeRenderer] interface 정합
- * ├── ShapeRenderer ← (dpi)  // v2 [ShapeRenderer] interface 정합
- * ├── ImageRenderer ← (ImageBitmapCache, dpi)  // v2 [ImageRenderer] interface 정합
+ * ├── ShapeRendererImpl ← (dpi)  // v2 [com.starpiece.docunote.presentation.rendering.ShapeRenderer] interface 정합
+ * ├── ImageRendererImpl ← (ImageBitmapCache, dpi, byteSourceResolver)  // v2 [com.starpiece.docunote.presentation.rendering.ImageRenderer] interface 정합
  * └── RenderingPipeline ← (DefaultPageRenderer ← 5 sub-renderer)
  * ```
  *
@@ -92,8 +92,8 @@ data class EditorDependencies(
     val shapeEngine: ShapeEngine,
     val imageEngine: ImageEngine,
     val handwritingRenderer: HandwritingRenderer,
-    val shapeRenderer: ShapeRenderer,
-    val imageRenderer: ImageRenderer,
+    val shapeRenderer: ShapeRendererImpl,
+    val imageRenderer: ImageRendererImpl,
     val renderingPipeline: RenderingPipeline,
     val viewportManager: ViewportManager
 )

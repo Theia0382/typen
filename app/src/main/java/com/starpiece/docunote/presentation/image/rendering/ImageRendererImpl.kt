@@ -13,11 +13,10 @@ import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 import com.starpiece.docunote.presentation.rendering.util.HandleRenderer
-// DOCUNOTE-157 Stage 7 (UDQ-7=A): v2 sub-renderer interface 와의 동명 충돌 회피.
-//   본 클래스는 `com.starpiece.docunote.presentation.image.rendering.ImageRenderer` 다.
-//   v2 sub-renderer interface 는 `com.starpiece.docunote.presentation.rendering.ImageRenderer` —
-//   import alias 로 명시 분리하여 본 클래스가 동명 interface 를 implement 한다.
-import com.starpiece.docunote.presentation.rendering.ImageRenderer as V2ImageRenderer
+// DOCUNOTE-174: legacy class 가 `ImageRendererImpl` 로 rename 되었으므로 동명 충돌 해소 —
+//   동일 패키지 안 단순명 `ImageRenderer` 는 v2 sub-renderer interface 만 점유한다.
+//   Kotlin convention 안 `Interface + InterfaceImpl` 패턴 정합 (TextRendererImpl / BackgroundRendererImpl).
+import com.starpiece.docunote.presentation.rendering.ImageRenderer
 
 /**
  * Canvas 기반 이미지 렌더러
@@ -31,7 +30,7 @@ import com.starpiece.docunote.presentation.rendering.ImageRenderer as V2ImageRen
  * 3. [CanvasTransformHelper.withElementTransform]으로 transform 적용
  * 4. [Canvas.drawBitmap]으로 렌더링
  *
- * 패턴 참조: [ShapeRenderer][com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer]
+ * 패턴 참조: [ShapeRendererImpl][com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl]
  * - Paint 풀링 (GC 압력 제거)
  * - [CanvasTransformHelper] 공유 유틸리티 사용
  * - 편집 핸들 렌더링 ([HandlePosition] 기반)
@@ -42,9 +41,9 @@ import com.starpiece.docunote.presentation.rendering.ImageRenderer as V2ImageRen
  * @see ImageElement
  * @see ImageBitmapCache
  * @see CanvasTransformHelper
- * @see com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
+ * @see com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  */
-class ImageRenderer(
+class ImageRendererImpl(
     private val imageBitmapCache: ImageBitmapCache,
     private val dpi: Float,
     /**
@@ -59,10 +58,10 @@ class ImageRenderer(
      * DI 로 주입됩니다.
      */
     private val imageByteSourceResolver: ImageByteSourceResolver = ImageByteSourceResolver.EMPTY
-) : V2ImageRenderer {
+) : ImageRenderer {
 
     /**
-     * v2 [V2ImageRenderer] interface method (DOCUNOTE-157 Stage 7 wire).
+     * v2 [ImageRenderer] interface method (DOCUNOTE-157 Stage 7 wire).
      *
      * # 책임 (Renderer spec v0.1 §11.3)
      *
@@ -95,12 +94,12 @@ class ImageRenderer(
 
 
     companion object {
-        private const val TAG = "ImageRenderer"
+        private const val TAG = "ImageRendererImpl"
 
         // ─────────────────────────────────────────────────────────────────────
         // 이미지 placeholder 시각 SSoT (DOCUNOTE-146 Stage 10, D10 + B8 + B9)
         //
-        // ImageRenderer 가 Bitmap 디코딩 실패 시 placeholder 로 그리는 회색 박스 + X
+        // ImageRendererImpl 가 Bitmap 디코딩 실패 시 placeholder 로 그리는 회색 박스 + X
         // 표시의 시각적 표현을 단일 진실 공급원으로 응집.
         //
         // # BackgroundRenderer.companion 과의 의미 분리
@@ -109,7 +108,7 @@ class ImageRenderer(
         //   [com.starpiece.docunote.presentation.rendering.BackgroundRenderer.SHADOW_COLOR_HEX]
         //   와 hex 값이 우연히 일치하지만 의미 분류가 다르다:
         //   * BackgroundRenderer.SHADOW_COLOR_HEX = 페이지 그림자 (페이지 도메인)
-        //   * ImageRenderer.PLACEHOLDER_STROKE_COLOR_HEX = 디코딩 실패 fallback (이미지 도메인)
+        //   * ImageRendererImpl.PLACEHOLDER_STROKE_COLOR_HEX = 디코딩 실패 fallback (이미지 도메인)
         // - 향후 한쪽 도메인의 색상 정책이 변경되어도 다른 도메인에 영향 0
         //   (의미적 결합 차단)
         //
@@ -128,8 +127,8 @@ class ImageRenderer(
         //
         // # 호출처
         //
-        // - [ImageRenderer.placeholderFillPaint] (Paint 초기화)
-        // - [ImageRenderer.placeholderStrokePaint] (Paint 초기화)
+        // - [ImageRendererImpl.placeholderFillPaint] (Paint 초기화)
+        // - [ImageRendererImpl.placeholderStrokePaint] (Paint 초기화)
         // ─────────────────────────────────────────────────────────────────────
 
         /**
@@ -175,7 +174,7 @@ class ImageRenderer(
      * 편집 핸들 렌더러 (공유 유틸리티)
      *
      * 핸들 Paint 풀링과 렌더링 로직을 HandleRenderer에 위임합니다.
-     * ShapeRenderer, ImageRenderer 등 SelectableElement를 렌더링하는 모든 곳에서
+     * ShapeRendererImpl, ImageRendererImpl 등 SelectableElement를 렌더링하는 모든 곳에서
      * 동일한 핸들 스타일을 보장합니다.
      *
      * @see HandleRenderer
@@ -319,7 +318,7 @@ class ImageRenderer(
      *
      * # Shape / Image 통합 SSoT (D_ITER13-3 = α)
      *
-     * 본 위임은 [com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer.renderHandles]
+     * 본 위임은 [com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl.renderHandles]
      * 와 동일 path 를 통해 동일 핸들 시각 (흰색 채우기 + 파란색 테두리 원) 을 보장합니다.
      *
      * @param canvas Android Canvas (nativeCanvas)

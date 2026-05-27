@@ -3,6 +3,7 @@ package com.starpiece.docunote.presentation.export
 import android.content.Context
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
@@ -17,15 +18,15 @@ import com.starpiece.docunote.presentation.layout.PaintPool
 // DOCUNOTE-157 Stage 7 (UDQ-7=A 회복): Stage 6 에서 LegacyXxx 3 클래스 폐기 완료 →
 //   본 팩토리는 v2 [RenderingPipeline] interface + [RenderingPipelineImpl] + [DefaultPageRenderer]
 //   + 5 sub-renderer (TextRendererImpl / BackgroundRendererImpl / HandwritingRenderer /
-//   `presentation.shape.rendering.ShapeRenderer` v2 wire / `presentation.image.rendering.ImageRenderer` v2 wire)
+//   `presentation.shape.rendering.ShapeRendererImpl` v2 wire / `presentation.image.rendering.ImageRendererImpl` v2 wire)
 //   를 직접 생성하여 격리된 PDF 렌더링 스택을 구성합니다.
 import com.starpiece.docunote.presentation.rendering.BackgroundRendererImpl
 import com.starpiece.docunote.presentation.rendering.DefaultPageRenderer
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.RenderingPipelineImpl
 import com.starpiece.docunote.presentation.rendering.TextRendererImpl
-import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
-import com.starpiece.docunote.presentation.image.rendering.ImageRenderer
+import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
+import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
 
 /**
  * PDF Export 전용 격리 렌더링 스택 팩토리 (DOCUNOTE-99 Stage 2 + DOCUNOTE-157 Stage 7 v2 마이그레이션).
@@ -51,9 +52,9 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRenderer
  *   - [BackgroundRendererImpl] (Plain 흰색 fallback — UDQ-2 = A)
  *   - [HandwritingRenderer] (v2 [com.starpiece.docunote.presentation.rendering.StrokeRenderer]
  *     interface 를 implement — DOCUNOTE-157 Stage 5 구현 정합)
- *   - [ShapeRenderer] (v2 [com.starpiece.docunote.presentation.rendering.ShapeRenderer]
+ *   - [ShapeRendererImpl] (v2 [com.starpiece.docunote.presentation.rendering.ShapeRenderer]
  *     interface 를 implement — DOCUNOTE-157 Stage 7 wire)
- *   - [ImageRenderer] (v2 [com.starpiece.docunote.presentation.rendering.ImageRenderer]
+ *   - [ImageRendererImpl] (v2 [com.starpiece.docunote.presentation.rendering.ImageRenderer]
  *     interface 를 implement — DOCUNOTE-157 Stage 7 wire)
  *
  * # 격리 보장 (DOCUNOTE-135 §1.2 패턴 준용)
@@ -68,7 +69,7 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRenderer
  * 본 팩토리는 PDF 경로의 모든 DPI 를 **단일 변수 `targetDPI = PDF_DPI = 72f`** 에서 파생합니다.
  *
  * - [PaintPool] / [TextRendererImpl] / [LayoutEngineImpl] / [HandwritingRenderer] /
- *   [ShapeRenderer] / [ImageRenderer] → `targetDPI` 직접 주입 (생성자 인자)
+ *   [ShapeRendererImpl] / [ImageRendererImpl] → `targetDPI` 직접 주입 (생성자 인자)
  * - [PositionCalculatorImpl] → `screenDensity = targetDPI / DEFAULT_DENSITY_DPI` 로 등식 역산 주입
  *   → `getDPI() = screenDensity × 160 = targetDPI` 자동 정합
  * - [BackgroundRendererImpl] / [DefaultPageRenderer] / [RenderingPipelineImpl] → DPI 자체
@@ -97,7 +98,7 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRenderer
  *
  * - [PaintPool], [TextRendererImpl], [AndroidTextMeasurement], [AndroidLineBreaker]
  * - [LayoutEngineImpl], [PositionCalculatorImpl] (screenSize = pageWidthPt × pageHeightPt)
- * - [HandwritingRenderer], [ShapeRenderer], [ImageRenderer], [BackgroundRendererImpl]
+ * - [HandwritingRenderer], [ShapeRendererImpl], [ImageRendererImpl], [BackgroundRendererImpl]
  * - [DefaultPageRenderer], [RenderingPipelineImpl]
  *
  * 각 호출이 끝나면 GC 가 자동 회수 → 메모리 누수 없음.
@@ -105,7 +106,7 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRenderer
  * # 사용 예 (DOCUNOTE-157 Stage 7 v2 시그니처)
  *
  * ```kotlin
- * val factory = PdfRenderingStackFactory(context, logger, fontResolver)
+ * val factory = PdfRenderingStackFactory(context, logger, fontResolver, byteSourceResolver)
  * val stack = factory.create(document, pageWidthPt = 595, pageHeightPt = 842)
  * stack.layoutEngine.calculateLayout(document)
  * // v2 진입점 — RenderMediaContext 로 매체 차이 표현, page-local 좌표 정렬 호출자 책임.
@@ -119,6 +120,10 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRenderer
  * @property context Application [Context] (PositionCalculator 의존성)
  * @property logger Domain [Logger] ([PositionCalculatorImpl] 의존성)
  * @property fontResolver [FontResolver] (DOCUNOTE-142 Stage 3, [PaintPool] 의존성, 앱 내장 폰트 + fallback chain)
+ * @property byteSourceResolver [ImageByteSourceResolver] (DOCUNOTE-174 D-174-8 = A, R-174-4 해소) —
+ *   [ImageRendererImpl] 안 [ImageBitmapCache.get] 의 `byteSource` lambda 가 referenceKey → raw byte
+ *   → Bitmap 디코딩 path 를 결선. Editor scope 안 wire 된 [com.starpiece.docunote.data.image.MediaBytesStore]
+ *   singleton 인스턴스를 PDF 격리 스택 안 공유 — placeholder fallback 영역 안 의미 정합.
  *
  * @see PdfRenderingStack
  * @see PdfExporterImpl
@@ -128,6 +133,7 @@ class PdfRenderingStackFactory(
     private val context: Context,
     private val logger: Logger,
     private val fontResolver: FontResolver,
+    private val byteSourceResolver: ImageByteSourceResolver,
 ) {
 
     companion object {
@@ -186,9 +192,12 @@ class PdfRenderingStackFactory(
         }
 
         // 5 sub-renderer 인스턴스 (v2 interface 정합)
+        // DOCUNOTE-174 D-174-8 = A — R-174-4 해소: byteSourceResolver 인자 명시 주입.
+        //   2-인자 호출 (EMPTY fallback) → 3-인자 호출 (DI MediaBytesStore singleton 주입)
+        //   path 안 referenceKey → raw byte → Bitmap 디코딩 결선 정합.
         val handwritingRenderer = HandwritingRenderer(targetDPI)
-        val shapeRenderer = ShapeRenderer(targetDPI)
-        val imageRenderer = ImageRenderer(ImageBitmapCache(), targetDPI)
+        val shapeRenderer = ShapeRendererImpl(targetDPI)
+        val imageRenderer = ImageRendererImpl(ImageBitmapCache(), targetDPI, byteSourceResolver)
         val backgroundRenderer = BackgroundRendererImpl()
 
         // PageRenderer 표준 구현 — 한 Page 의 합성 (Background → TextFlow → overlays).

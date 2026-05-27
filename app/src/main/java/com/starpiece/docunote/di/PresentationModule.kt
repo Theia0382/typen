@@ -2,6 +2,7 @@ package com.starpiece.docunote.di
 
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.export.PdfExporter
+import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import com.starpiece.docunote.presentation.export.PdfExporterImpl
 import com.starpiece.docunote.presentation.export.PdfRenderingStackFactory
@@ -66,12 +67,15 @@ val presentationModule = module {
      * - androidContext: PositionCalculator 의존성
      * - Logger (DomainModule 등록): PositionCalculatorImpl 의존성
      * - FontResolver (DOCUNOTE-142): PaintPool 의존성, 앱 내장 폰트 + fallback chain
+     * - ImageByteSourceResolver (DOCUNOTE-174 D-174-8 = A, R-174-4 해소): ImageRendererImpl
+     *   안 referenceKey → raw byte → Bitmap 디코딩 path 결선 (MediaBytesStore singleton)
      */
     single<PdfRenderingStackFactory> {
         PdfRenderingStackFactory(
             context = androidContext(),
             logger = get<Logger>(),
             fontResolver = get(),  // DOCUNOTE-142 Stage 3: PaintPool 의존성
+            byteSourceResolver = get<ImageByteSourceResolver>(),  // DOCUNOTE-174 D-174-8: MediaBytesStore singleton
         )
     }
 
@@ -124,12 +128,15 @@ val presentationModule = module {
      * - androidContext: DPI / density 조회용
      * - Logger (DomainModule 등록): PositionCalculatorImpl 의존성
      * - FontResolver (DOCUNOTE-142): PaintPool 의존성, 앱 내장 폰트 + fallback chain
+     * - ImageByteSourceResolver (DOCUNOTE-174 D-174-8 = A, R-174-4 해소): ImageRendererImpl
+     *   안 referenceKey → raw byte → Bitmap 디코딩 path 결선 (MediaBytesStore singleton)
      */
     single<ThumbnailRenderingStackFactory> {
         ThumbnailRenderingStackFactory(
             context = androidContext(),
             logger = get<Logger>(),
             fontResolver = get(),  // DOCUNOTE-142 Stage 3: PaintPool 의존성
+            byteSourceResolver = get<ImageByteSourceResolver>(),  // DOCUNOTE-174 D-174-8: MediaBytesStore singleton
         )
     }
 
