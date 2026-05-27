@@ -209,10 +209,12 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
         val path = getOrCreatePath(element)
 
         // Transform 적용 후 렌더링 (DRY: CanvasTransformHelper 공유 유틸리티 사용)
+        // DOCUNOTE-166 Stage 2 (D6=A): pivot SSoT 통일 — element.bounds 사용.
+        // Stage 1의 I-SE1 invariant (bounds == geometry.calculateBounds()) 보장으로 시각 변화 없음.
         CanvasTransformHelper.withElementTransform(
             canvas = canvas,
             transform = element.transform,
-            boundsEMU = element.geometry.calculateBounds(),
+            boundsEMU = element.bounds,
             dpi = dpi
         ) {
             // 1. 채우기 렌더링 (닫힌 도형이고 SOLID 채우기인 경우)

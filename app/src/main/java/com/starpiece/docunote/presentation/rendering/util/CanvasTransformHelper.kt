@@ -36,7 +36,7 @@ object CanvasTransformHelper {
      * CanvasTransformHelper.withElementTransform(
      *     canvas = nativeCanvas,
      *     transform = element.transform,
-     *     boundsEMU = element.geometry.calculateBounds(),
+     *     boundsEMU = element.bounds,
      *     dpi = dpi
      * ) {
      *     // transform이 적용된 Canvas 위에서 렌더링
