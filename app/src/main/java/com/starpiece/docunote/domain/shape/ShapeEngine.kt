@@ -2,6 +2,7 @@ package com.starpiece.docunote.domain.shape
 
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 
@@ -60,7 +61,7 @@ interface ShapeEngine {
      * # invariant 보장
      *
      * - **I-PE1**: `bounds.width > 0 && bounds.height > 0` — 단일 점 / 정지 도형의 경우
-     *   builder 가 [BOUNDS_EPSILON_EMU] padding 을 자동 적용합니다.
+     *   builder 가 [RectEMU.EPSILON] padding 을 자동 적용합니다.
      *
      * @param type 도형 타입 (LINE / RECTANGLE / ELLIPSE / POLYGON / ARROW / TEXT_BOX).
      * @param startEMU 시작점 (page-local EMU).
@@ -80,9 +81,16 @@ interface ShapeEngine {
 
     companion object {
         /**
-         * bounds padding (EMU) — I-PE1 invariant 보장을 위한 epsilon (1 EMU = 1/914400 inch,
-         * 시각적 영향 0).
+         * bounds padding (EMU) — I-PE1 invariant 보장을 위한 epsilon.
+         *
+         * SSoT 는 [RectEMU.EPSILON] 이며, 본 상수는 하위 호환 alias 입니다.
+         *
+         * @see RectEMU.EPSILON
          */
+        @Deprecated(
+            message = "RectEMU.EPSILON 을 직접 사용하세요 (DOCUNOTE-166 SSoT 이전).",
+            replaceWith = ReplaceWith("RectEMU.EPSILON", "com.starpiece.docunote.domain.layout.model.RectEMU")
+        )
         const val BOUNDS_EPSILON_EMU = 1
     }
 }

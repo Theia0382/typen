@@ -423,12 +423,12 @@ class ShapeImageElementRoundTripTest {
     ): ShapeElement {
         val geometry = shapeType.createGeometry(startEMU, endEMU)
         val rawBounds = geometry.calculateBounds()
-        // I-PE1 invariant 보장 (단일 점 / 동일 좌표 보호).
+        // I-PE1 invariant 보장 (단일 점 / 동일 좌표 보호). epsilon SSoT: RectEMU.EPSILON.
         val bounds = RectEMU(
             left = rawBounds.left,
             top = rawBounds.top,
-            right = if (rawBounds.right > rawBounds.left) rawBounds.right else rawBounds.left + 1,
-            bottom = if (rawBounds.bottom > rawBounds.top) rawBounds.bottom else rawBounds.top + 1
+            right = if (rawBounds.right > rawBounds.left) rawBounds.right else rawBounds.left + RectEMU.EPSILON,
+            bottom = if (rawBounds.bottom > rawBounds.top) rawBounds.bottom else rawBounds.top + RectEMU.EPSILON
         )
         return ShapeElement(
             id = ElementId.generate(),

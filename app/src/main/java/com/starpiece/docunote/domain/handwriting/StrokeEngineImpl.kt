@@ -118,7 +118,7 @@ class StrokeEngineImpl(
      *
      * 누적된 point 의 (x, y) min/max 로부터 [RectEMU] 를 산출합니다. 단일 점 또는 동일
      * 좌표 점 stroke 의 경우 width / height 가 0 이 되어 [com.starpiece.docunote.domain.document.exception.DomainInvariantViolation]
-     * (I-PE1) 이 발생할 수 있으므로, [BOUNDS_EPSILON_EMU] 만큼의 padding 을 자동 적용
+     * (I-PE1) 이 발생할 수 있으므로, [RectEMU.EPSILON] 만큼의 padding 을 자동 적용
      * 합니다 (1 EMU = 1/914400 inch — 시각적 영향 없음).
      */
     private fun buildStrokeElementFromBuffer(
@@ -134,8 +134,8 @@ class StrokeEngineImpl(
         // I-PE1 보장: width / height > 0 (단일 점 / 정지 stroke padding 적용).
         val left = minX
         val top = minY
-        val right = if (maxX > minX) maxX else minX + BOUNDS_EPSILON_EMU
-        val bottom = if (maxY > minY) maxY else minY + BOUNDS_EPSILON_EMU
+        val right = if (maxX > minX) maxX else minX + RectEMU.EPSILON
+        val bottom = if (maxY > minY) maxY else minY + RectEMU.EPSILON
 
         val bounds = RectEMU(left = left, top = top, right = right, bottom = bottom)
 
@@ -171,11 +171,6 @@ class StrokeEngineImpl(
          * 최소 유효 point 개수 — Catmull-Rom 보간이 의미를 가지는 최소치.
          */
         const val MIN_VALID_POINT_COUNT = 2
-
-        /**
-         * bounds padding (EMU) — I-PE1 invariant 보장을 위한 epsilon (Long, dnote-format-spec v2.4 §6.6.2 정합).
-         */
-        const val BOUNDS_EPSILON_EMU = 1L
 
         /**
          * 신규 [StrokeElement] 의 default zOrder — 기존 overlay 위에 그려지도록 큰 값.

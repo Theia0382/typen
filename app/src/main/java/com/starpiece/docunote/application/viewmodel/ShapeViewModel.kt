@@ -604,10 +604,12 @@ class ShapeViewModel(
 
     /**
      * I-PE1 invariant 보장 — `bounds.width > 0 && bounds.height > 0` 위한 epsilon padding.
+     *
+     * epsilon SSoT: [RectEMU.EPSILON] (DOCUNOTE-166).
      */
     private fun ensurePositiveBounds(bounds: RectEMU): RectEMU {
-        val right = if (bounds.right > bounds.left) bounds.right else bounds.left + 1
-        val bottom = if (bounds.bottom > bounds.top) bounds.bottom else bounds.top + 1
+        val right = if (bounds.right > bounds.left) bounds.right else bounds.left + RectEMU.EPSILON
+        val bottom = if (bounds.bottom > bounds.top) bounds.bottom else bounds.top + RectEMU.EPSILON
         return RectEMU(
             left = bounds.left,
             top = bounds.top,

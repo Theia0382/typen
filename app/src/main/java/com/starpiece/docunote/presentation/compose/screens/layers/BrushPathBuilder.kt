@@ -103,11 +103,11 @@ internal object BrushPathBuilder {
      * # bounds invariant (I-PE1)
      *
      * [StrokeElement] 는 `bounds.width > 0 && bounds.height > 0` invariant 를 가진다.
-     * 단일 point / 수평 line / 수직 line 케이스에서는 [BOUNDS_EPSILON_EMU] padding 자동 적용.
+     * 단일 point / 수평 line / 수직 line 케이스에서는 [RectEMU.EPSILON] padding 자동 적용.
      *
      * @param points 누적된 [StrokePoint] list (page-local EMU 좌표 + 필압).
      *   [HandwritingViewModel.MIN_VALID_POINT_COUNT] 미만 케이스에서도 본 helper 는
-     *   visualization 정합 path 를 보장 ([BOUNDS_EPSILON_EMU] padding 활용).
+     *   visualization 정합 path 를 보장 ([RectEMU.EPSILON] padding 활용).
      * @param penType 펜 타입 ([PenType]).
      * @param color ARGB Int 색상 ([PenConfig.color]).
      * @param baseWidth 기본 선 굵기 (Points 단위 — [PenConfig.baseWidth]).
@@ -138,8 +138,8 @@ internal object BrushPathBuilder {
         val bounds = RectEMU(
             left = minX,
             top = minY,
-            right = if (maxX > minX) maxX else minX + BOUNDS_EPSILON_EMU,
-            bottom = if (maxY > minY) maxY else minY + BOUNDS_EPSILON_EMU
+            right = if (maxX > minX) maxX else minX + RectEMU.EPSILON,
+            bottom = if (maxY > minY) maxY else minY + RectEMU.EPSILON
         )
 
         return StrokeElement(
@@ -268,14 +268,6 @@ internal object BrushPathBuilder {
     }
 
     // ===== 내부 상수 =====
-
-    /**
-     * bounds padding (EMU, Long) — I-PE1 invariant 보장을 위한 epsilon.
-     *
-     * [com.starpiece.docunote.application.viewmodel.HandwritingViewModel.BOUNDS_EPSILON_EMU]
-     * 와 정합 (DRY + SSoT — 동일 시각화 path 의 visualization 일관성 보장).
-     */
-    private const val BOUNDS_EPSILON_EMU = 1L
 
     /**
      * 임시 [StrokeElement] 의 default zOrder.

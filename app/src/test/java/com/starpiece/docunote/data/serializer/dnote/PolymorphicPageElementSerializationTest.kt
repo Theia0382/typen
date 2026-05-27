@@ -178,7 +178,7 @@ class PolymorphicPageElementSerializationTest {
     fun `ShapeElement 의 모든 inline 필드는 라운드트립 후 보존된다`() {
         val original = ShapeElement(
             id = ElementId("shape-fields-1"),
-            bounds = RectEMU(left = 100, top = 100, right = 1100, bottom = 1100),
+            bounds = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000),
             zOrder = 3,
             shapeType = ShapeType.RECTANGLE,
             geometry = ShapeGeometry(
@@ -197,7 +197,7 @@ class PolymorphicPageElementSerializationTest {
         val decoded = json.decodeFromString(PageElement.serializer(), encoded) as ShapeElement
 
         assertThat(decoded.id).isEqualTo(ElementId("shape-fields-1"))
-        assertThat(decoded.bounds).isEqualTo(RectEMU(100, 100, 1100, 1100))
+        assertThat(decoded.bounds).isEqualTo(RectEMU(0, 0, 1000, 1000))
         assertThat(decoded.zOrder).isEqualTo(3)
         assertThat(decoded.shapeType).isEqualTo(ShapeType.RECTANGLE)
         assertThat(decoded.geometry.vertices).hasSize(4)

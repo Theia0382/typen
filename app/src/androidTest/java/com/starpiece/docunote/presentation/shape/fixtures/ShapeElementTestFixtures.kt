@@ -46,12 +46,12 @@ fun makeShapeElement(
 ): ShapeElement {
     val geometry = ShapeGeometry(vertices = vertices)
     val rawBounds = geometry.calculateBounds()
-    // I-PE1 invariant 보장 — 동일 좌표 / 단일 점이면 1 EMU 보강.
+    // I-PE1 invariant 보장 — 동일 좌표 / 단일 점이면 RectEMU.EPSILON 보강.
     val safeBounds = RectEMU(
         left = rawBounds.left,
         top = rawBounds.top,
-        right = if (rawBounds.right > rawBounds.left) rawBounds.right else rawBounds.left + 1L,
-        bottom = if (rawBounds.bottom > rawBounds.top) rawBounds.bottom else rawBounds.top + 1L
+        right = if (rawBounds.right > rawBounds.left) rawBounds.right else rawBounds.left + RectEMU.EPSILON,
+        bottom = if (rawBounds.bottom > rawBounds.top) rawBounds.bottom else rawBounds.top + RectEMU.EPSILON
     )
     return ShapeElement(
         id = ElementId.generate(),
