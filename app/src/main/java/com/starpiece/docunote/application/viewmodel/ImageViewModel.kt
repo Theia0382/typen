@@ -307,7 +307,7 @@ class ImageViewModel(
      *
      * **타입** (DOCUNOTE-163 Phase 1 Stage 3, D3 + D9=A 정합): [deltaX] / [deltaY] Long 격상
      * ([ElementTransform.offsetX] / [ElementTransform.offsetY] Long 정합 +
-     * [com.starpiece.docunote.presentation.compose.editor.model.ElementDragHandler] callback Long 정합).
+     * [ElementTransform.offsetX] / [ElementTransform.offsetY] Long 정합).
      */
     fun moveSelectedImage(deltaX: Long, deltaY: Long) {
         val imageId = _selectedImageId.value ?: return
@@ -334,8 +334,7 @@ class ImageViewModel(
      * 선택된 이미지 크기 조절 — v1 ImageViewModel.resizeSelectedImage 알고리즘 (deltaXSign /
      * deltaYSign 보정 + 회전 역회전 + 종횡비 유지) 보존, ElementTransform.scaleX/scaleY 결합.
      *
-     * **타입** (DOCUNOTE-163 Phase 1 Stage 3, D3 + D9=A 정합): [deltaX] / [deltaY] Long 격상
-     * ([com.starpiece.docunote.presentation.compose.editor.model.ElementDragHandler] callback Long 정합).
+     * **타입** (DOCUNOTE-163 Phase 1 Stage 3, D3 + D9=A 정합): [deltaX] / [deltaY] Long 격상.
      */
     fun resizeSelectedImage(handle: HandlePosition, deltaX: Long, deltaY: Long) {
         val imageId = _selectedImageId.value ?: return

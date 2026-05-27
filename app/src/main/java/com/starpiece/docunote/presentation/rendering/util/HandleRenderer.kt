@@ -7,12 +7,11 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.domain.layout.model.SelectableElement
 
 /**
  * 선택된 요소의 편집 핸들 렌더링 공유 유틸리티
  *
- * [SelectableElement]를 구현하는 모든 요소(ShapeElement, ImageElement 등)의
+ * ShapeElement, ImageElement 등 선택/변환 가능한 모든 요소의
  * 편집 핸들을 동일한 스타일로 렌더링합니다.
  *
  * 추출 배경 (DOCUNOTE-114 Stage 3):
@@ -27,7 +26,7 @@ import com.starpiece.docunote.domain.layout.model.SelectableElement
  *
  * 렌더링 흐름:
  * 1. [CanvasTransformHelper.withElementTransform]으로 요소의 transform 적용
- * 2. [SelectableElement.getHandlePositions]에서 핸들 좌표 조회 (EMU)
+ * 2. [HandlePosition.boundsHandlePositions]에서 핸들 좌표 계산 (EMU)
  * 3. EMU -> Pixel 변환 후 흰색 원 + 파란색 원 순서로 렌더링
  *
  * Paint 풀링:
@@ -39,12 +38,11 @@ import com.starpiece.docunote.domain.layout.model.SelectableElement
  * // ShapeRenderer 또는 ImageRenderer에서
  * private val handleRenderer = HandleRenderer()
  *
- * fun renderHandles(canvas: Canvas, element: SelectableElement) {
- *     handleRenderer.renderHandles(canvas, element, dpi)
+ * fun renderHandles(canvas: Canvas, element: ShapeElement) {
+ *     handleRenderer.renderHandles(canvas, element.bounds, element.transform, dpi)
  * }
  * ```
  *
- * @see SelectableElement
  * @see CanvasTransformHelper
  * @see com.starpiece.docunote.domain.layout.model.HandlePosition
  */
@@ -92,54 +90,16 @@ class HandleRenderer {
     // ========== 공개 API ==========
 
     /**
-     * 선택된 요소의 편집 핸들 렌더링
+     * 편집 핸들 렌더링 (bounds + transform 직접 path)
      *
-     * [SelectableElement.getHandlePositions]에서 반환된 모든 핸들 위치에
-     * 흰색 채우기 + 파란색 테두리의 원을 그립니다.
-     *
-     * [CanvasTransformHelper.withElementTransform]을 사용하여
-     * 요소의 이동/회전/스케일 변환을 자동 적용합니다.
-     *
-     * @param canvas Android Canvas (nativeCanvas)
-     * @param element 선택된 요소 ([SelectableElement] 구현체: ShapeElement, ImageElement 등)
-     * @param dpi 화면 DPI (EMU -> Pixel 변환용)
-     */
-    fun renderHandles(canvas: Canvas, element: SelectableElement, dpi: Float) {
-        CanvasTransformHelper.withElementTransform(
-            canvas = canvas,
-            transform = element.transform,
-            boundsEMU = element.bounds,
-            dpi = dpi
-        ) {
-            val handles = element.getHandlePositions()
-            for ((_, point) in handles) {
-                // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 후 PointEMU(Long) 동형 호출 (변환 부재).
-                val px = CoordinateSystem.emuToPixel(point.x, dpi)
-                val py = CoordinateSystem.emuToPixel(point.y, dpi)
-
-                // 흰색 채우기 원 (배경)
-                canvas.drawCircle(px, py, HANDLE_RADIUS_PX, handleFillPaint)
-                // 파란색 테두리 원 (전경)
-                canvas.drawCircle(px, py, HANDLE_RADIUS_PX, handlePaint)
-            }
-        }
-    }
-
-    /**
-     * v2-호환 편집 핸들 렌더링 (bounds + transform 직접 path)
-     *
-     * Page-First Domain Model v2 의 [com.starpiece.docunote.domain.document.model.ShapeElement] /
-     * [com.starpiece.docunote.domain.document.model.ImageElement] 는 [SelectableElement]
-     * 인터페이스 구현을 폐기 (Stage 6 commit 04aa5b4) 하였으므로, v2 element 의 `bounds` /
-     * `transform` 필드를 직접 인자로 받는 신규 오버로드를 제공합니다.
+     * [com.starpiece.docunote.domain.document.model.ShapeElement] /
+     * [com.starpiece.docunote.domain.document.model.ImageElement] 의 `bounds` /
+     * `transform` 필드를 직접 인자로 받아 편집 핸들을 렌더링합니다.
      *
      * # 도입 배경 (DOCUNOTE-158 Iteration 13 Stage 4 — RC-SHAPE-5 + RC-IMAGE-6)
      *
-     * Stage 7 영역에서 v1 cascading 보존을 위해 [SelectableElement] 시그니처는 유지한 채
-     * v2 element 위임 path 만 `NotImplementedError` stub 으로 보존되어 있었습니다 (RC-SHAPE-5 /
-     * RC-IMAGE-6). 본 Iteration 13 Stage 4 에서 v2 element 의 `bounds` / `transform` 필드만
-     * 사용하는 신규 오버로드를 추가하여 Pre-144 정합 (8 ResizeHandle + 1 RotationHandle) 의
-     * SSoT DRY 위임 path 를 회복합니다.
+     * v2 element 의 `bounds` / `transform` 필드만 사용하여
+     * Pre-144 정합 (8 ResizeHandle + 1 RotationHandle) 의 SSoT DRY 위임 path 를 제공합니다.
      *
      * # Pre-144 정합 (UDQ_ITER13-6 = A)
      *

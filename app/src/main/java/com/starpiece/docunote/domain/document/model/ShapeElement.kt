@@ -20,7 +20,7 @@ import kotlinx.serialization.Serializable
  * - `parentParagraph: Paragraph?` 양방향 참조 **폐기** (v2 단방향 트리)
  * - `bounds` 가 `var` (mutable) → `val` (immutable, [PageElement] 공통)
  * - `id` 타입: `String` → [ElementId] (v2 식별자 표준)
- * - `SelectableElement` 인터페이스 구현 **폐기** (선택/핸들 책임은 Application/Presentation 으로 이전)
+ * - `SelectableElement` 인터페이스 구현 **폐기** → **삭제** (DOCUNOTE-166 D3=A, 선택/핸들 책임은 Application/Presentation 으로 이전)
  *
  * **inline 필드 보존**: [shapeType] / [geometry] / [style] / [transform] 4 필드는 v1 의
  * 의미를 그대로 유지합니다. 좌표계는 모두 Page-local EMU.
@@ -43,7 +43,7 @@ import kotlinx.serialization.Serializable
  * **v1 break 의도된 영역** (Acceptance Criteria #1 단서, Stage 8 누적 break):
  * - `Paragraph.elements: List<ParagraphElement>` 의 `ShapeElement` 사용처
  * - `ShapeElement.parentParagraph` 참조 코드
- * - `SelectableElement` 다형 사용 (containsPoint / getHandlePositions 등)
+ * - `SelectableElement` 다형 사용 (containsPoint / getHandlePositions 등) — DOCUNOTE-166 Stage 3 에서 인터페이스 삭제 완료
  * - `ShapeElement.id: String` 사용 (이제 [ElementId])
  *
  * 위 break 는 Stage 8 (v1 폐기) / 후속 이슈 (Application / Presentation 흡수) 에서 해소됩니다.

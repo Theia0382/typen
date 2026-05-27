@@ -363,8 +363,7 @@ class ShapeViewModel(
      * 선택된 도형 이동 — ElementTransform 결합 후 immutable copy-on-write 갱신.
      *
      * **타입** (DOCUNOTE-163 Phase 1 Stage 3, D3 + D9=A 정합): [deltaX] / [deltaY] Long 격상
-     * ([ElementTransform.offsetX] / [ElementTransform.offsetY] Long 정합 +
-     * [com.starpiece.docunote.presentation.compose.editor.model.ElementDragHandler] callback Long 정합).
+     * ([ElementTransform.offsetX] / [ElementTransform.offsetY] Long 정합).
      */
     fun moveSelectedShape(deltaX: Long, deltaY: Long) {
         val shapeId = _selectedShapeId.value ?: return
@@ -395,8 +394,7 @@ class ShapeViewModel(
      * ShapeViewModel v1 의 calculateResizedGeometry / resizePolygonGeometry 알고리즘
      * 보존.
      *
-     * **타입** (DOCUNOTE-163 Phase 1 Stage 3, D3 + D9=A 정합): [deltaX] / [deltaY] Long 격상
-     * ([com.starpiece.docunote.presentation.compose.editor.model.ElementDragHandler] callback Long 정합).
+     * **타입** (DOCUNOTE-163 Phase 1 Stage 3, D3 + D9=A 정합): [deltaX] / [deltaY] Long 격상.
      */
     fun resizeSelectedShape(handle: HandlePosition, deltaX: Long, deltaY: Long) {
         val shapeId = _selectedShapeId.value ?: return

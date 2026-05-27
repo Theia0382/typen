@@ -13,14 +13,11 @@ import kotlinx.serialization.Serializable
  * 이를 통해 크기 조절 로직에서 방향별 분기 없이 부호 곱셈으로 통일된 처리가 가능합니다.
  *
  * 사용 위치:
- * - [SelectableElement.getHandlePositions]: 핸들 좌표 계산
- * - [SelectableElement.getHandleAt]: 탭 위치의 핸들 판별
+ * - ShapeElement / ImageElement: 핸들 좌표 계산 및 히트 테스트
  * - ShapeRenderer / ImageRenderer: 핸들 렌더링
  * - ShapeViewModel / ImageViewModel: 핸들 드래그 시 크기 조절/회전 처리
  * - [Companion.boundsHandlePositions]: 바운딩 박스 기반 8방향+회전 핸들 좌표 일괄 계산
  * - [Companion.findHandleAt]: 좌표 기반 핸들 히트 테스트
- *
- * @see SelectableElement
  */
 @Serializable
 enum class HandlePosition(
@@ -102,7 +99,7 @@ enum class HandlePosition(
          * 회전 핸들의 바운딩 박스 상단으로부터의 오프셋 (EMU, 약 5mm)
          *
          * 회전 핸들은 바운딩 박스 상단 중앙에서 이 오프셋만큼 위쪽에 배치됩니다.
-         * ShapeElement, ImageElement 등 모든 SelectableElement에서 공통으로 사용합니다.
+         * ShapeElement, ImageElement 등 모든 선택/변환 가능한 요소에서 공통으로 사용합니다.
          *
          * 원래 ShapeElement.Companion, ImageElement.Companion에 각각 중복 정의되어 있던 상수를
          * 공유 인프라로 추출했습니다 (DOCUNOTE-114).
@@ -136,7 +133,8 @@ enum class HandlePosition(
          * @param bounds 요소의 바운딩 박스 (EMU 좌표)
          * @return HandlePosition -> PointEMU 매핑 (9개: 8방향 + ROTATION)
          *
-         * @see SelectableElement.getHandlePositions
+         * @see com.starpiece.docunote.domain.document.model.ShapeElement
+         * @see com.starpiece.docunote.domain.document.model.ImageElement
          */
         fun boundsHandlePositions(bounds: RectEMU): Map<HandlePosition, PointEMU> {
             return mapOf(
@@ -173,7 +171,8 @@ enum class HandlePosition(
          * @param radius 핸들 판정 반경 (EMU 길이, Int). 기본값 [DEFAULT_HANDLE_RADIUS]
          * @return 해당 위치의 HandlePosition, 없으면 null
          *
-         * @see SelectableElement.getHandleAt
+         * @see com.starpiece.docunote.domain.document.model.ShapeElement
+         * @see com.starpiece.docunote.domain.document.model.ImageElement
          */
         fun findHandleAt(
             x: Long,
