@@ -14,8 +14,13 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.FontFamily
 import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
-import com.starpiece.docunote.domain.document.model.Section
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.presentation.layout.FontResolver
 import kotlinx.coroutines.runBlocking
@@ -194,14 +199,11 @@ class PdfExporterInstrumentedTest {
      */
     @Test
     fun pei3_monospaceKorean_fallbackChainWorks() = runBlocking {
-        val format = SimpleTextFormat(fontFamily = FontFamily.MONOSPACE).toTextFormat()
-        val document = Document().apply {
-            val section = Section()
-            val paragraph = Paragraph()
-            paragraph.addElement(Run(text = "MONOSPACE 한글 가나다 ABC", format = format))
-            section.addParagraph(paragraph)
-            addSection(section)
-        }
+        // DOCUNOTE-185 Stage 5 (UDQ-185-2=A): 단일 helper + runFormat 파라미터로 MONOSPACE format 주입.
+        val document = buildDocumentWithParagraphs(
+            texts = listOf("MONOSPACE 한글 가나다 ABC"),
+            runFormat = SimpleTextFormat(fontFamily = FontFamily.MONOSPACE).toTextFormat(),
+        )
         val outputFile = File(tempDir, "pei3-monospace-korean.pdf")
 
         // DOCUNOTE-147 D7
@@ -563,22 +565,54 @@ class PdfExporterInstrumentedTest {
     // ========== Helper Functions ==========
 
     /**
-     * 텍스트 단락들을 가진 [Document] 빌드.
+     * 텍스트 단락들을 가진 [Document] 빌드 (Page-First Domain Model v2 immutable).
      *
-     * 각 String → 1 Paragraph + 1 Run (기본 [SimpleTextFormat]).
-     * 모두 첫 [Section] 에 추가.
+     * 각 String → 1 [Paragraph] + 1 [Run] ([runFormat] 적용).
+     * 모두 단일 [PermanentPage] 의 [TextFlow.paragraphs] 시퀀스에 배치합니다.
+     *
+     * # 본 helper 의 위치 (DOCUNOTE-185 Stage 5)
+     *
+     * 11 @Test 가 공유하는 단일 Document fixture 진입점입니다. v1 의 `Document().apply { ... }`
+     * mutator chain (`Document` / `Section` / `Paragraph` no-arg + `addElement` / `addParagraph` /
+     * `addSection`) 영역을 v2 immutable ctor (`PermanentPage` + `TextFlow` + `Paragraph(id, format, runs)`)
+     * 로 정정합니다. 호출 site (11 testcase) 의 호출 형태는 변경 0 — 본 helper 내부 정정만으로
+     * cluster D-cluster-6=A (호출 site 변경 최소) 정합.
+     *
+     * # PageSettings 기본값
+     *
+     * [Document.createEmpty] 의 첫 [PermanentPage] 의 [com.starpiece.docunote.domain.document.model.PageSettings]
+     * (A4 + 40mm margin + Portrait) 를 재사용하여 PEI-5 (ISO 216) 시각 동등성 보존.
+     *
+     * @param texts 단락별 텍스트 — 각 entry 가 1 Paragraph + 1 Run 으로 expand
+     * @param runFormat 모든 [Run] 에 적용되는 [TextFormat] (기본값 = 기본 [SimpleTextFormat], 12pt)
+     * @return Page-First Domain Model v2 [Document] (1 PermanentPage + N Paragraph)
      */
-    private fun buildDocumentWithParagraphs(texts: List<String>): Document {
-        val format = SimpleTextFormat().toTextFormat()
-        val document = Document()
-        val section = Section()
-        texts.forEach { text ->
-            val paragraph = Paragraph()
-            paragraph.addElement(Run(text = text, format = format))
-            section.addParagraph(paragraph)
+    private fun buildDocumentWithParagraphs(
+        texts: List<String>,
+        runFormat: TextFormat = SimpleTextFormat().toTextFormat(),
+    ): Document {
+        val paragraphs = texts.map { text ->
+            Paragraph(
+                id = ParagraphId.generate(),
+                format = ParagraphFormat(),
+                runs = listOf(Run(id = RunId.generate(), text = text, format = runFormat)),
+            )
         }
-        document.addSection(section)
-        return document
+        // [Document.createEmpty] 의 PageSettings (A4 + 40mm + Portrait) 재사용 — PEI-5 시각 동등성 보존.
+        val base = Document.createEmpty()
+        val basePage = base.pages.first() as PermanentPage
+        val customPage = PermanentPage(
+            id = basePage.id,
+            pageSettings = basePage.pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = paragraphs),
+            ephemeralPageIds = emptyList(),
+        )
+        return Document(
+            id = base.id,
+            pages = listOf(customPage),
+            metadata = null,
+        )
     }
 
     /**
