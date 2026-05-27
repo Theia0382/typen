@@ -11,13 +11,6 @@
 | Scope | Domain Model 정적 구조 (클래스 / 시그니처 / invariant / 책임 분배) |
 | Related Specs | [.dnote v2.5](/Docs/Specs/dnote/dnote-format-spec-v2.5) |
 
-## Change Log
-
-| Version | Date | Change |
-|---------|------|--------|
-| 0.6 | 2026-05-27 | **DOCUNOTE-165 Stage 2 Spec 정정**: (1) §3.13.1 `RectEMU.fromDimensions` factory 제거 (코드에서 삭제됨 — DOCUNOTE-165 Stage 1). (2) `ParagraphFormat` 에 `spaceBefore`/`spaceAfter` 필드 추가 반영. (3) Related Specs 버전 갱신 (.dnote v2.4 → v2.5). |
-| 0.5 | 2026-05-27 | DOCUNOTE-165 Stage 1: StrokePoint cross-ref + ParagraphFormat spaceBefore/spaceAfter KDoc 반영 (코드 정합). |
-
 ---
 
 ## 1. Overview
@@ -392,7 +385,7 @@ class ImageElement(
 ) : PageElement
 ```
 
-`referenceKey` 형식은 `.dnote` spec 의 명명 규칙을 따릅니다 ([dnote v2.3 §7](/Docs/Specs/dnote/dnote-format-spec-v2.3)).
+`referenceKey` 형식은 `.dnote` spec 의 명명 규칙을 따릅니다 ([dnote v2.3 §7](/Docs/Specs/dnote/dnote-format-spec-v2.5)).
 
 ### 3.10 PageSettings
 
@@ -556,7 +549,7 @@ data class RectEMU(
     val centerX: Long     // (left + right) / 2
     val centerY: Long     // (top + bottom) / 2
 
-    fun contains(x: Long, y: Long): Boolean    // 반열림 구간 (DOCUNOTE-163 Phase 4 Stage 11)
+    fun contains(x: Long, y: Long): Boolean    // 반열림 구간 — left <= x < right && top <= y < bottom
     fun intersects(other: RectEMU): Boolean
     fun isEmpty(): Boolean
 
@@ -587,7 +580,7 @@ data class RectEMU(
 
 **좌표계**: Page-local EMU (Page 좌상단 = `(0L, 0L)` 기준).
 
-**책임**: Page-local 사각형 표현 + **hit test SSoT** (DOCUNOTE-163 Phase 4 Stage 11 — Pixel 도메인의 `Rectangle2D.contains` 는 폐기되고 EMU 도메인의 `RectEMU.contains` 가 단일 진입점).
+**책임**: Page-local 사각형 표현 + **hit test SSoT** (EMU 도메인의 `RectEMU.contains` 가 단일 진입점. Pixel 도메인의 `Rectangle2D.contains` 는 제공하지 않음).
 
 **유효성 검증**: `validate()` 는 다음 항목을 모두 검증합니다 — 위반 시 `IllegalArgumentException` 을 throw 하는 Fail-Fast 정책. `isValid()` 는 동일 검증을 boolean 으로 반환합니다 (복구 가능 경로용).
 
@@ -596,7 +589,7 @@ data class RectEMU(
 3. 최대값 (`<= MAX_EMU_COORDINATE`, `domain/layout/CoordinateValidator`)
 
 **기하 연산**:
-- `contains(x, y)`: **반열림 구간** — `left <= x < right && top <= y < bottom` (DOCUNOTE-163 Phase 4 Stage 11 정합 — 인접 영역 hit test 중복 방지)
+- `contains(x, y)`: **반열림 구간** — `left <= x < right && top <= y < bottom` (인접 영역 hit test 중복 방지)
 - `intersects(other)`: 다른 영역과의 교차 여부 (boundary inclusive)
 - `isEmpty()`: `width <= 0 || height <= 0`
 - `expand(delta)`: 상하좌우로 `delta` EMU 만큼 확장한 새 영역
@@ -606,8 +599,6 @@ data class RectEMU(
 - `empty()`: `RectEMU(0L, 0L, 0L, 0L)`
 
 **상세 구현 위치**: `domain/layout/model/RectEMU.kt`.
-
-**cross-ref**: DOCUNOTE-163 Phase 1 Stage 1 (Int → Long 격상 코드 정합), DOCUNOTE-163 Phase 4 Stage 11 (`contains` 반열림 통일).
 
 #### 3.13.2 PointEMU
 
@@ -647,8 +638,6 @@ data class PointEMU(
 
 **상세 구현 위치**: `domain/layout/model/PointEMU.kt`.
 
-**cross-ref**: DOCUNOTE-163 Phase 1 Stage 1 (Int → Long 격상 코드 정합) + `StrokePoint` / `RectEMU` / `CoordinateSystem` SSoT 정합.
-
 #### 3.13.3 StrokePoint
 
 손글씨 스트로크 점 (필압 정보 포함). 각 터치 이벤트에서 하나의 `StrokePoint` 가 생성됩니다. Page-local EMU 좌표 + Float 필압 + Long 밀리초 timestamp 로 구성됩니다.
@@ -656,7 +645,7 @@ data class PointEMU(
 ```kotlin
 /**
  * 스트로크 포인트 (필압 정보 포함). 각 터치 이벤트에서 하나의 StrokePoint 가 생성.
- * Page-local EMU 좌표계로 저장. dnote-format-spec v2.4 §6.6.2 정합 — x / y 는 Long EMU.
+ * Page-local EMU 좌표계로 저장. dnote-format-spec v2.5 §6.6.2 정합 — x / y 는 Long EMU.
  */
 @Serializable
 data class StrokePoint(
@@ -683,14 +672,9 @@ data class StrokePoint(
 
 **유효성 검증**: `validate()` 는 `pressure in 0.0f..1.0f` 를 검증. 좌표 자체는 별도 검증 없음 (`Long.MIN_VALUE` ~ `Long.MAX_VALUE` 전 범위 허용).
 
-**Phase 3+ 확장 여지**: 속도 (velocity) / 터치 반경 (touchRadius) / 기울기 (tilt) 추가 가능.
+**확장 여지**: 속도 (velocity) / 터치 반경 (touchRadius) / 기울기 (tilt) 추가 가능.
 
 **상세 구현 위치**: `domain/handwriting/model/StrokePoint.kt`.
-
-**cross-ref**:
-- DOCUNOTE-164 Iteration 1 Phase 1 Stage 1 (Int → Long 격상)
-- [`.dnote v2.4`](/Docs/Specs/dnote/dnote-format-spec-v2.4) §6.6.2 (Long EMU 직렬화 정합)
-- §3.9.1 `StrokeElement` 의 `points: List<StrokePoint>` 사용
 
 #### 3.13.4 Rectangle2D
 
@@ -717,12 +701,11 @@ data class Rectangle2D(
     fun offset(dx: Float, dy: Float): Rectangle2D
     fun inset(dx: Float, dy: Float): Rectangle2D
 
-    // DOCUNOTE-163 Phase 4 Stage 11 (UDQ-163-4 = B):
-    //   contains(Float, Float) / contains(Point2D) 폐기 — Hit test SSoT 는 RectEMU.contains.
+    // contains 미제공 — Hit test SSoT 는 RectEMU.contains
 
     companion object {
         val EMPTY = Rectangle2D(0f, 0f, 0f, 0f)
-        // DOCUNOTE-149 Stage 1 (D9): from(RectF / Rect) 폐기 — Presentation extension 이관.
+        // from(RectF / Rect) 미제공 — Presentation extension 으로 이관
     }
 }
 ```
@@ -755,14 +738,9 @@ data class Rectangle2D(
 - `offset(dx, dy)`: 이동된 사각형
 - `inset(dx, dy)`: 확장/축소된 사각형
 
-**Companion factory**: `EMPTY` 만 (DOCUNOTE-149 Stage 1 에서 `from(RectF / Rect)` 폐기 — Presentation extension 이관).
+**Companion factory**: `EMPTY` 만 제공 (`from(RectF / Rect)` 는 Presentation extension 으로 이관).
 
 **상세 구현 위치**: `domain/layout/model/Rectangle2D.kt`.
-
-**cross-ref**:
-- DOCUNOTE-149 Stage 1 (D7 / D9 — Platform-independent + Companion factory 이관)
-- DOCUNOTE-163 Phase 4 Stage 11 (UDQ-163-4 = B — `contains` 폐기로 Hit test SSoT 단일화)
-- `PositionCalculator.documentToScreenRect` / `calculateRect` / `calculateCursorRect` 반환 타입
 
 #### 3.13.5 Point2D
 
@@ -782,7 +760,7 @@ data class Point2D(
 
     companion object {
         val ORIGIN = Point2D(0f, 0f)
-        // DOCUNOTE-149 Stage 1 (D9): from(PointF) 폐기 — Presentation extension 이관.
+        // from(PointF) 미제공 — Presentation extension 으로 이관
     }
 }
 ```
@@ -806,15 +784,9 @@ data class Point2D(
 - `distanceTo(other)`: 두 점 사이의 거리 (Float, 픽셀)
 - `offset(dx, dy)`: 이동된 점
 
-**Companion factory**: `ORIGIN` (0, 0) 만 (DOCUNOTE-149 Stage 1 에서 `from(PointF)` 폐기 — Presentation extension 이관).
+**Companion factory**: `ORIGIN` (0, 0) 만 제공 (`from(PointF)` 는 Presentation extension 으로 이관).
 
 **상세 구현 위치**: `domain/layout/model/Point2D.kt`.
-
-**cross-ref**:
-- DOCUNOTE-149 Stage 1 (D9 — Platform-independent)
-- DOCUNOTE-162 (`ScreenCoordinate` 폐기 후 `Point2D` 단일화)
-- `PositionCalculator` 의 다수 반환 타입
-- `Rectangle2D.center` 반환 타입
 
 #### 3.13.6 DocumentCoordinate
 
@@ -850,21 +822,7 @@ data class DocumentCoordinate(
 - `pageId == null`: Document 가 비어있어 어떤 Page 에도 매핑되지 않음
 - `paragraphId == null`: Page 안에 paragraph 가 있으나 좌표가 그 어떤 paragraph 영역에도 hit 하지 않음 (Page 여백 등)
 
-**v1 → v2 변경** (DOCUNOTE-153 Stage 5 / DOCUNOTE-163 Phase 1 Stage 4):
-
-| 항목 | v1 | v2 (현 정의) |
-|------|----|----|
-| `section` 보유 | `section: Section` 인스턴스 | **폐기** (v2 Section 모델 폐기, `PageId` 가 대체) |
-| `paragraph` 보유 | `paragraph: Paragraph` 인스턴스 | `ParagraphId?` (nullable) |
-| EMU 좌표 | `x_EMU: Int` / `y_EMU: Int` | `emuX: Long` / `emuY: Long` (Long 격상) |
-
 **상세 구현 위치**: `domain/layout/model/DocumentCoordinate.kt`.
-
-**cross-ref**:
-- DOCUNOTE-153 Stage 5 (Page-First v2 entity 재정의)
-- DOCUNOTE-163 Phase 1 Stage 4 (`emuX` / `emuY` Int → Long 격상)
-- `PositionCalculator.screenToDocumentEMU` 반환 타입
-- `HandwritingGestureHandler` Touch → `DocumentCoordinate` → `StrokePoint` cascade
 
 #### 3.13.7 좌표 단위 / 범위
 
@@ -872,7 +830,7 @@ data class DocumentCoordinate(
 
 | 항목 | 값 |
 |------|-----|
-| 좌표 타입 (EMU) | **`Long`** (DOCUNOTE-163 Phase 1 Stage 1 격상) — `RectEMU` / `PointEMU` / `StrokePoint` / `DocumentCoordinate` |
+| 좌표 타입 (EMU) | **`Long`** — `RectEMU` / `PointEMU` / `StrokePoint` / `DocumentCoordinate` |
 | 좌표 타입 (Pixel) | `Float` — `Rectangle2D` / `Point2D` |
 | 좌표 범위 (Long) | `Long.MIN_VALUE` ~ `Long.MAX_VALUE` (StrokePoint 전 범위 허용. `RectEMU` 는 `validate()` 로 `[0, MAX_EMU_COORDINATE]` 제한) |
 | 좌표 범위 (Float) | `Float.MIN_VALUE` ~ `Float.MAX_VALUE` (Screen pixel space — 비음수 권장, 강제 검증 없음) |
@@ -1069,7 +1027,7 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 
 ## 7. 본 명세의 범위
 
-본 문서는 **Domain Model 정적 구조**만 명세합니다. 다음은 별도 명세 영역으로, 향후 작성 예정입니다.
+본 문서는 **Domain Model 정적 구조**만 명세합니다. 다음은 별도 명세 영역입니다.
 
 - **LayoutEngine 알고리즘 명세**: boundary 검출 / EphemeralPage 자동 생성 정책 / Reflow 알고리즘 / 격상 시 자식 재인덱싱 atomicity 보장
 - **Editor 호출 패턴 명세**: 격상 트리거 detection 시점 / 인스턴스 교체 프로토콜 / cursor 위치 보존 / Backspace 영향 범위 강제
@@ -1089,7 +1047,7 @@ EphemeralPage `E` 의 `flowRange` 가 빈 범위 (`(startParaIndex, startCharInP
 | Domain layout model (좌표 / PageSettings 컴포넌트) | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/layout/model/` |
 | 좌표 변환 SSoT | `/workspaces/Docunote/Docunote/app/src/main/java/com/starpiece/docunote/domain/layout/CoordinateSystem.kt` |
 
-본 명세의 클래스 시그니처는 Page-First 도메인 모델 도입 시점의 목표 설계입니다. 현행 코드는 Document → Section → Paragraph → ParagraphElement 계층이며, 본 명세가 정의하는 Page-First 모델로의 마이그레이션은 별도 작업 영역입니다.
+본 명세의 클래스 시그니처는 Page-First 도메인 모델의 목표 설계입니다.
 
 ### 8.2 관련 명세
 

@@ -11,16 +11,6 @@
 | Scope | `.dnote` v2.5 컨테이너 / `document.json` schema / 다형 직렬화 정책 |
 | Reference Domain Model | [Domain Model Specification v0.6](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.6) |
 
-## Change Log
-
-| Version | Date | Change |
-|---------|------|--------|
-| 2.5 | 2026-05-27 | **DOCUNOTE-165 Stage 2 Spec 정정**: (1) **ROT-DEF-1**: `ElementTransform` 필드명 정정 — `translateXEmu`/`translateYEmu`/`rotationDegrees` → `offsetX`/`offsetY`/`rotation` (실제 코드 정합). (2) **DEF-24**: §5.6.2 manifest 의사코드에서 `documentId` 필드 제거 (`DnoteManifest` 에 `documentId` 필드 없음). (3) **DEF-25**: `document.json` 최상위 `schemaVersion` 필드 제거 — 버전 SSoT 는 `manifest.formatVersion` 단독. §6.1 / WR-1 / W-1 / §8.3 정정. (4) `ParagraphFormat` 에 `spaceBefore`/`spaceAfter` 필드 추가 반영 (DOCUNOTE-165 Stage 1 코드 구현 완료). |
-| 2.4 | 2026-05-26 | **DOCUNOTE-163 Iteration 4**: `RectEMU.left/top/right/bottom` 및 `PointEMU.x/y` wire format 좌표 타입 **Int → Long** 격상. `ParagraphFormat.leftIndent/rightIndent/firstLineIndent` 좌표 타입 spec 표기 명시 (v2.3 spec 시점 이미 `Long = 0L`, 코드 ↔ spec 정합 v2.3 → v2.4 minor bump 차원 확정). kotlinx-serialization 의 JSON number Int ↔ Long 자연 호환 정책으로 v2.3 reader 는 v2.4 .dnote 의 Long 좌표를 정상 디코딩 (작은 수는 Int / Long 무관, Int 범위 초과 수 자체가 사용 사례 외). v2.5 reader 는 v2.3 .dnote 의 Int 좌표를 자연 widening. **Loose Major 호환** (2.3 ↔ 2.4 양방향 forward / backward compat). |
-| 2.3 | 2026-05-03 | `FlowRange` char-level 4 필드 wire format 도입 (DOCUNOTE-152). 2.2 는 spec lineage 의 중간 단계 (코드 `CURRENT` 는 2.1 → 2.3 직접 bump). |
-| 2.1 | — | `DocumentMetadata` 도입 + `Identifiers` 5종 value class inline 직렬화 (DOCUNOTE-151). |
-| 2.0 | — | Page-First Domain Model 격상 (Section → Page) (DOCUNOTE-144 / 150 / 151). |
-
 ---
 
 ## 1. Overview
@@ -56,12 +46,12 @@
 | 항목 | 단위 | 비고 |
 |------|------|------|
 | 모든 좌표 / 기하 값 | EMU (English Metric Unit) | `914,400 EMU = 1 inch`, `360,000 EMU = 1 cm` |
-| `RectEMU.left / top / right / bottom` | EMU (Long) | Page 좌상단 원점 (v2.4 Int → Long 격상 — DOCUNOTE-163) |
-| `PointEMU.x / y` | EMU (Long) | Page-local (v2.4 Int → Long 격상 — DOCUNOTE-163) |
+| `RectEMU.left / top / right / bottom` | EMU (Long) | Page 좌상단 원점 |
+| `PointEMU.x / y` | EMU (Long) | Page-local |
 | `PageSize.widthEmu / heightEmu` | EMU (Long) | ISO 216 표준 또는 사용자 정의 |
 | `PageMargins.top / right / bottom / left` | EMU (Long) | 양수만 의미가 있으나 타입은 Long |
 | `ParagraphFormat.leftIndent / rightIndent / firstLineIndent` | EMU (Long) | `firstLineIndent` 음수 가능 (내어쓰기) |
-| `ParagraphFormat.spaceBefore / spaceAfter` | EMU (Long) | 0 이상 (v2.5 신규, default 0 — v2.4 reader 는 `ignoreUnknownKeys` 로 흡수) |
+| `ParagraphFormat.spaceBefore / spaceAfter` | EMU (Long) | 0 이상 (default 0, `ignoreUnknownKeys` 로 미지원 reader 안전 흡수) |
 | Stroke 점 좌표 (`StrokePoint.x / y`) | EMU (Long) | Page-local |
 
 ---
@@ -186,7 +176,7 @@ DEFLATE level 6 근거: 압축비/속도 균형. `media/*` 는 PNG/JPEG/WebP 등
 | 필드 | 타입 | 필수 | 검증 규칙 | 비고 |
 |------|------|:---:|------|------|
 | `format` | string | O | `== "dnote"` (정확히 일치, 대소문자 구분) | 다른 ZIP 기반 형식과 식별 |
-| `formatVersion` | string | O | `^(0\|[1-9]\d*)\.(0\|[1-9]\d*)$` | "Major.Minor" 형식. v2.5 schema 는 항상 `"2.4"`. Loose Major 호환 — v2.x reader 는 `"2.x"` 모두 수용 |
+| `formatVersion` | string | O | `^(0\|[1-9]\d*)\.(0\|[1-9]\d*)$` | "Major.Minor" 형식. v2.5 schema 는 항상 `"2.5"`. Loose Major 호환 — v2.x reader 는 `"2.x"` 모두 수용 |
 | `appVersion` | string | O | 비어있을 수 있음 | `BuildConfig.VERSION_NAME` |
 | `displayName` | string | X (기본 `""`) | 비어있을 수 있음 | `Document.metadata.displayName` (SSoT) 의 직렬화 사본. DocumentRepository 가 `save` 시점에 자동 동기화 (§5.6). 라이브러리 그리드 fast path 와 인덱스 자가 복구에 사용 |
 | `createdAt` | string | O | ISO-8601 UTC | writer 가 `Instant.now().toString()` 주입 |
@@ -971,8 +961,6 @@ JSON:
 
 좌표 단위는 EMU (`Long`). `width` / `height` / `centerX` / `centerY` 는 `RectEMU` 의 파생 속성으로, 직렬화에는 포함되지 않습니다 (`right - left` 등으로 reader 가 도출).
 
-**v2.3 → v2.4 격상 사유 (DOCUNOTE-163)**: v2.3 의 `Int` 표기는 Domain Layer 의 `RectEMU` / `PointEMU` 코드 (이미 `Long`) 와 spec 표기 불일치로, v2.4 에서 spec 표기를 코드와 정합. wire format 자체는 JSON number 로, kotlinx-serialization 의 Int ↔ Long 자연 호환에 의해 v2.3 reader 가 v2.4 .dnote 의 Long 좌표를 정상 디코딩 (실사용 좌표는 Int 범위 안). 따라서 본 격상은 wire format 의 *표기 정정* 차원이며, 실 byte stream 호환성에는 변동이 없습니다.
-
 ---
 
 ## 7. media/ 디렉토리
@@ -1036,16 +1024,16 @@ val json = Json {
 
 - **알 수 없는 필드**: 미래 minor 가 추가한 신규 필드 (예: `Run.fontVariant`) 는 v2.5 reader 가 무시하고 통과합니다.
 - **알 수 없는 sealed 자식 (`"type"` 값)**: v2.5 reader 가 모르는 discriminator 값 (예: 미래 v2.x 가 추가한 `"chart"`) 을 만나면 `kotlinx.serialization.SerializationException` 이 발생합니다. 본 명세에서는 알 수 없는 자식의 fallback 정책을 정의하지 않습니다 (확장 정책 §8.4).
-- **JSON number 폭 변경 (v2.3 Int → v2.4 Long)**: kotlinx-serialization 의 JSON number 는 Int / Long 폭에 무관하게 동일 wire format (decimal 정수 표기) 으로 직렬화됩니다. v2.3 reader (Int 디코더) 는 v2.4 .dnote 의 Long 좌표를 정상 디코딩 (실사용 좌표는 Int 범위 안이므로 오버플로우 없음). v2.5 reader (Long 디코더) 는 v2.3 .dnote 의 Int 좌표를 자연 widening. 양방향 forward / backward compat 자동 보장.
+- **JSON number 의 Int/Long 폭**: kotlinx-serialization 의 JSON number 는 Int / Long 폭에 무관하게 동일 wire format (decimal 정수 표기) 으로 직렬화됩니다. Int 디코더와 Long 디코더 사이의 자연 호환으로 양방향 forward / backward compat 이 자동 보장됩니다.
 - **default 명시 인코딩**: writer 는 `encodeDefaults = true` 로 기본값도 명시 인코딩하여, 향후 reader 가 default 변경 (예: `lineSpacing = 1.0` → `1.15`) 을 안전하게 흡수합니다.
 
 ### 8.3 formatVersion bump 정책
 
 | 변경 유형 | bump |
 |------|:---:|
-| 새 필드 추가 (default 있음) | minor (예: `2.4` → `2.5` — DOCUNOTE-165 `spaceBefore`/`spaceAfter` 추가) |
+| 새 필드 추가 (default 있음) | minor (예: 새 default 필드 추가) |
 | sealed 신규 자식 추가 (예: `"chart"`) | minor |
-| JSON number 폭 변경 (Int ↔ Long, 실사용 범위 변동 없음) | minor (예: `2.3` → `2.4` — DOCUNOTE-163) |
+| JSON number 폭 변경 (Int ↔ Long, 실사용 범위 변동 없음) | minor (예: 좌표 타입 Int ↔ Long 폭 변경) |
 | 기존 필드 제거 / 시맨틱 변경 / discriminator 키 변경 | **major** (`2.x` → `3.0`) |
 | `referenceKey` 형식 변경 | **major** |
 | ZIP entry 순서 또는 압축 방식 breaking 변경 | **major** |
@@ -1104,9 +1092,9 @@ writer 는 직렬화 전 Domain Model invariant (§9.1 의 Domain 항목들) 을
 
 ## 10. 본 명세의 범위
 
-본 명세는 `.dnote` v2.4 의 **컨테이너 구조 + `document.json` schema + 다형 직렬화 정책** 만 정의합니다. 다음은 별도 명세 영역입니다.
+본 명세는 `.dnote` v2.5 의 **컨테이너 구조 + `document.json` schema + 다형 직렬화 정책** 만 정의합니다. 다음은 별도 명세 영역입니다.
 
-- **Domain Model 자체 명세**: 클래스 시그니처 / invariant / 격상 알고리즘 의미 → [Domain Model Specification v0.4](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.4)
+- **Domain Model 자체 명세**: 클래스 시그니처 / invariant / 격상 알고리즘 의미 → [Domain Model Specification v0.6](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.6)
 - **LayoutEngine 알고리즘**: boundary 검출 / EphemeralPage 자동 생성 / Reflow / 자식 재인덱싱 atomicity
 - **Editor 호출 패턴**: 격상 트리거 detection / 인스턴스 교체 / cursor / selection 보존
 - **RenderingPipeline 합성 알고리즘**: PermanentPage.flow + EphemeralPage.flowRange 결합 시각화
