@@ -378,20 +378,14 @@ class LayoutEngineImpl(
 
         // paragraph 별 line layout 산출 + Tier 1 캐시 store
         // 동시에 paragraph 별 totalHeight + spaceBefore + spaceAfter 누적 합산
+        // spec v0.3 §3.3: paraHeightTotal = spaceBefore + totalHeight + spaceAfter
         val paragraphTopOffsets = mutableListOf<Long>()
         var accumulatedY = 0L
         for (paragraph in paragraphs) {
             paragraphTopOffsets.add(accumulatedY)
             val lineLayout = getOrComputeLineLayout(paragraph, contentWidthEmu)
-            // ParagraphFormat.spaceBefore / spaceAfter 가 v2 도메인에 없는 경우, 0 으로 처리.
-            // 현 시점 ParagraphFormat 은 alignment / leftIndent / rightIndent /
-            // firstLineIndent / lineSpacing 만 보유 (TextFormat.kt 정의).
-            // v1 의 paragraph-level force-break 필드는 DOCUNOTE-156 v2 마이그레이션에서
-            // SplitPageAtCursor + PermanentPage 격리로 대체되어 ParagraphFormat 에서 폐기됨
-            // (DOCUNOTE-159 Stage 1).
-            // spec v0.3 §3.3 의 spaceBefore / spaceAfter 는 향후 ParagraphFormat 확장 영역
-            // (별도 이슈) — 본 Stage 는 0 으로 가정.
-            accumulatedY += lineLayout.totalHeight
+            val fmt = paragraph.format
+            accumulatedY += fmt.spaceBefore + lineLayout.totalHeight + fmt.spaceAfter
         }
 
         // boundary 검출 (char-level)
@@ -425,11 +419,10 @@ class LayoutEngineImpl(
      * - paragraph 일부 fit → 들어가는 마지막 line 의 `endCharOffset` 으로 분할 → `(i, endCharOffset)` 반환
      * - 모든 paragraph fit → `(P.flow.paragraphs.size, 0)` 반환 (boundary 만족)
      *
-     * # spaceBefore / spaceAfter 처리 (현재 ParagraphFormat 미보유)
+     * # spaceBefore / spaceAfter 처리
      *
-     * 본 Iter 1 ParagraphFormat 은 spaceBefore / spaceAfter 미보유. spec v0.3 §3.4 의 의사코드
-     * 는 두 값을 paraHeightTotal 에 가산하지만 본 Stage 는 0 가정 (`paraHeightTotal = totalHeight`).
-     * 향후 ParagraphFormat 확장 시 (별도 이슈) 가산 추가.
+     * spec v0.3 §3.3: `paraHeightTotal = spaceBefore + totalHeight + spaceAfter`.
+     * ParagraphFormat.spaceBefore / spaceAfter 필드를 실제 참조하여 paraHeightTotal 산출.
      *
      * @param page PermanentPage
      * @param contentArea Page-local contentArea (margins 적용 후)
@@ -451,8 +444,8 @@ class LayoutEngineImpl(
         for ((i, paragraph) in paragraphs.withIndex()) {
             val lineLayout = getOrComputeLineLayout(paragraph, contentWidthEmu)
             // spec §3.3: paraHeightTotal = spaceBefore + totalHeight + spaceAfter.
-            // 현재 ParagraphFormat 미지원 → spaceBefore = spaceAfter = 0.
-            val paraHeightTotal = lineLayout.totalHeight
+            val fmt = paragraph.format
+            val paraHeightTotal = fmt.spaceBefore + lineLayout.totalHeight + fmt.spaceAfter
 
             if (accumulatedHeight + paraHeightTotal <= contentHeight) {
                 // paragraph 통째 fit
@@ -902,8 +895,8 @@ class LayoutEngineImpl(
      *
      * # ParagraphFormat.spaceBefore / spaceAfter
      *
-     * 현재 ParagraphFormat 미보유 — spec §3.4 의 `paraHeightTotal = spaceBefore + totalHeight
-     * + spaceAfter` 는 `totalHeight` 만 사용 (추후 ParagraphFormat 확장 시 보강).
+     * spec §3.4: `paraHeightTotal = spaceBefore + totalHeight + spaceAfter`.
+     * ParagraphFormat.spaceBefore / spaceAfter 필드를 실제 참조하여 paraHeightTotal 산출.
      *
      * @param paragraphs 부모 PermanentPage 의 `flow.paragraphs`
      * @param startPara viewport 시작 paragraph index (inclusive)
@@ -939,10 +932,15 @@ class LayoutEngineImpl(
             val paragraph = paragraphs[paraIndex]
             val lineLayout = getOrComputeLineLayout(paragraph, contentWidthEmu)
             val lines = lineLayout.lines
+            val fmt = paragraph.format
+
+            // spec §3.3: spaceBefore 는 paragraph 시작 전 가산.
+            // paragraph 통째로 fit 여부와 무관하게 paragraph 진입 시 spaceBefore 를 소비.
+            accumulatedHeight += fmt.spaceBefore
 
             if (lines.isEmpty()) {
-                // 빈 paragraph (Run 0 개 또는 빈 텍스트) — paragraph 자체 height 0 으로 간주
-                // 하고 다음 paragraph 진행. paragraph 경계는 (paraIndex + 1, 0).
+                // 빈 paragraph (Run 0 개 또는 빈 텍스트) — spaceAfter 도 가산 후 진행.
+                accumulatedHeight += fmt.spaceAfter
                 paraIndex++
                 charInParaCursor = 0
                 continue
@@ -981,6 +979,8 @@ class LayoutEngineImpl(
             // 그 외에는 paragraph 안 부분 fit 만 가능.
             val isWholeParagraphFit = (lastFitLineIdx == lines.size - 1)
             if (isWholeParagraphFit) {
+                // spec §3.3: spaceAfter 는 paragraph 종료 후 가산.
+                accumulatedHeight += fmt.spaceAfter
                 // 다음 paragraph 진행 — 상한 도달 검사
                 paraIndex++
                 charInParaCursor = 0
@@ -3596,6 +3596,10 @@ class LayoutEngineImpl(
         var accumulatedY = 0L
         for ((indexInSlice, paragraph) in slice.paragraphs.withIndex()) {
             val lineLayout = getOrComputeLineLayout(paragraph, contentWidthEmu)
+            val fmt = paragraph.format
+
+            // spec v0.3 §3.3: spaceBefore 는 paragraph 텍스트 영역 이전에 가산
+            accumulatedY += fmt.spaceBefore
 
             // 첫 / 마지막 paragraph 의 char range 부분만 viewport — line index range 결정
             val lineRangeStart = if (indexInSlice == 0 && slice.startCharInFirstPara > 0) {
@@ -3641,7 +3645,7 @@ class LayoutEngineImpl(
                     lineRangeEnd = lineRangeEnd
                 )
             }
-            accumulatedY += paragraphPartialHeight
+            accumulatedY += paragraphPartialHeight + fmt.spaceAfter
         }
 
         // contentArea 안이지만 paragraph 어디에도 hit 없음
@@ -3868,8 +3872,9 @@ class LayoutEngineImpl(
      *
      * # ParagraphFormat.spaceBefore / spaceAfter
      *
-     * 현재 ParagraphFormat 미보유 — spec §3.4 의 `paraHeightTotal = spaceBefore + totalHeight
-     * + spaceAfter` 는 `lineHeight 합` 만 사용 (추후 ParagraphFormat 확장 시 보강).
+     * 본 메서드는 line height 합만 산출하며, spaceBefore / spaceAfter 는 포함하지 않습니다.
+     * 호출자가 paragraph 단위 누적 시 spaceBefore / spaceAfter 를 별도 가산해야 합니다.
+     * (spec §3.4: `paraHeightTotal = spaceBefore + totalHeight + spaceAfter`)
      *
      * @param lineLayout paragraph 의 line layout
      * @param lineRangeStart viewport 안 line index 시작 (inclusive)
@@ -4680,10 +4685,13 @@ class LayoutEngineImpl(
                 var accumulatedY = 0L
                 for (idx in firstParaIndexInViewport until paraIndex) {
                     val intermediateParagraph = paragraphs[idx]
+                    val intermediateFmt = intermediateParagraph.format
                     val intermediateLineLayout = getOrComputeLineLayout(
                         intermediateParagraph,
                         contentWidthEmu
                     )
+                    // spec v0.3 §3.3: spaceBefore + lineHeight + spaceAfter
+                    accumulatedY += intermediateFmt.spaceBefore
                     if (idx == firstParaIndexInViewport && firstParaStartCharInViewport > 0) {
                         // 첫 paragraph 의 viewport 안 부분만 height 누적
                         val viewportFirstLine = intermediateLineLayout.findLineIndexForOffset(
@@ -4698,6 +4706,11 @@ class LayoutEngineImpl(
                     } else {
                         accumulatedY += intermediateLineLayout.totalHeight
                     }
+                    accumulatedY += intermediateFmt.spaceAfter
+                }
+                // paraIndex 자체의 spaceBefore 가산 (paragraph 텍스트 시작 전 간격)
+                if (paraIndex < paragraphs.size) {
+                    accumulatedY += paragraphs[paraIndex].format.spaceBefore
                 }
                 accumulatedY
             }

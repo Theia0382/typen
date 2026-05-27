@@ -68,14 +68,14 @@ data class TextFormat(
  * 단락 서식
  *
  * Paragraph의 레이아웃 속성을 정의합니다.
- * MVP Phase 1에서는 기본 정렬과 들여쓰기만 지원합니다.
  *
- * MVP 포함:
+ * 지원 속성:
  * - 텍스트 정렬 (좌, 중앙, 우, 양쪽)
  * - 들여쓰기 (좌, 우, 첫 줄)
  * - 줄 간격 (배수)
+ * - 단락 간격 (spaceBefore, spaceAfter)
  *
- * Phase 2 추가:
+ * Phase 2 추가 예정:
  * - 테두리, 음영
  * - 탭 정지
  * - 번호 매기기/글머리 기호
@@ -85,6 +85,8 @@ data class TextFormat(
  * @property rightIndent 오른쪽 들여쓰기 (EMU 단위)
  * @property firstLineIndent 첫 줄 들여쓰기 (EMU 단위, 음수 가능)
  * @property lineSpacing 줄 간격 배수 (1.0 = 100%, 1.5 = 150%)
+ * @property spaceBefore 단락 앞 간격 (EMU 단위, 0 이상). spec v0.3 section 3.3 paraHeightTotal 산출에 사용.
+ * @property spaceAfter 단락 뒤 간격 (EMU 단위, 0 이상). spec v0.3 section 3.3 paraHeightTotal 산출에 사용.
  *
  * @see <a href="https://docs.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.paragraphproperties">Office Open XML w:pPr</a>
  */
@@ -94,7 +96,9 @@ data class ParagraphFormat(
     val leftIndent: Long = 0L, // EMU 단위 (DOCUNOTE-163 Phase 3 Stage 10, D6=A)
     val rightIndent: Long = 0L, // EMU 단위 (DOCUNOTE-163 Phase 3 Stage 10, D6=A)
     val firstLineIndent: Long = 0L, // EMU 단위 (음수 가능: 내어쓰기, DOCUNOTE-163 Phase 3 Stage 10, D6=A)
-    val lineSpacing: Float = 1.0f // 배수 (1.0 = 단일 간격)
+    val lineSpacing: Float = 1.0f, // 배수 (1.0 = 단일 간격)
+    val spaceBefore: Long = 0L, // EMU 단위 (DOCUNOTE-165 Stage 1)
+    val spaceAfter: Long = 0L // EMU 단위 (DOCUNOTE-165 Stage 1)
 )
 
 /**
