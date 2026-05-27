@@ -188,11 +188,10 @@ class DefaultPageRenderer(
      * # 누적 좌표 산출
      *
      * - contentArea = [LayoutEngine.computeContentArea] (page-local EMU, margins 적용 후).
-     * - paragraph 의 page-local top Y = `contentArea.top + accumulatedY` (EMU).
+     * - paragraph 의 page-local top Y = `contentArea.top + accumulatedY + spaceBefore` (EMU).
      * - paragraph 의 page-local bottom Y = top + lineLayout.totalHeight.
-     * - 다음 paragraph 의 누적 Y advance = 현재 paragraph 의 totalHeight (paragraph
-     *   spaceBeforeEmu / spaceAfterEmu 는 [com.starpiece.docunote.domain.document.model.ParagraphFormat]
-     *   에 부재하므로 advance = totalHeight 만으로 정합).
+     * - 다음 paragraph 의 누적 Y advance = spaceBefore + totalHeight + spaceAfter
+     *   (spec v0.3 §3.3: paraHeightTotal = spaceBefore + totalHeight + spaceAfter).
      *
      * # cache miss 정책
      *
@@ -230,6 +229,10 @@ class DefaultPageRenderer(
                 contentWidthEmu = contentWidthEmu
             ) ?: continue  // cache miss — 호출자 책임 (강제 산출 안 함)
 
+            val fmt = paragraph.format
+            // spec v0.3 §3.3: spaceBefore 는 paragraph 텍스트 영역 이전에 가산
+            accumulatedY += fmt.spaceBefore
+
             val paragraphTopY = contentArea.top + accumulatedY
             val paragraphHeight = lineLayout.totalHeight
             val paragraphBottomY = paragraphTopY + paragraphHeight
@@ -243,7 +246,7 @@ class DefaultPageRenderer(
                     bottom = paragraphBottomY
                 )
                 if (!paragraphBounds.intersects(dirtyRect)) {
-                    accumulatedY += paragraphHeight
+                    accumulatedY += paragraphHeight + fmt.spaceAfter
                     continue
                 }
             }
@@ -261,7 +264,7 @@ class DefaultPageRenderer(
                 mediaContext = mediaContext
             )
 
-            accumulatedY += paragraphHeight
+            accumulatedY += paragraphHeight + fmt.spaceAfter
         }
     }
 

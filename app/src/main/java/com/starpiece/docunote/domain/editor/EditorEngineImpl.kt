@@ -2365,7 +2365,7 @@ class EditorEngineImpl(
      * [ParagraphFormat] 에 [ParagraphFormatPatch] 적용 — nullable field 만 교체.
      *
      * DOCUNOTE-163 Phase 3 Stage 10 (D6=A): ParagraphFormat indent field Long 격상 완료.
-     * 이전 narrow `.toInt()` 자연 해소 (patch 와 ParagraphFormat 모두 Long 정합).
+     * DOCUNOTE-165 Stage 1: spaceBefore / spaceAfter field 추가.
      */
     private fun applyParagraphFormatPatch(
         format: ParagraphFormat,
@@ -2375,7 +2375,9 @@ class EditorEngineImpl(
         leftIndent = patch.leftIndent ?: format.leftIndent,
         rightIndent = patch.rightIndent ?: format.rightIndent,
         firstLineIndent = patch.firstLineIndent ?: format.firstLineIndent,
-        lineSpacing = patch.lineSpacing ?: format.lineSpacing
+        lineSpacing = patch.lineSpacing ?: format.lineSpacing,
+        spaceBefore = patch.spaceBefore ?: format.spaceBefore,
+        spaceAfter = patch.spaceAfter ?: format.spaceAfter
     )
 
     /**

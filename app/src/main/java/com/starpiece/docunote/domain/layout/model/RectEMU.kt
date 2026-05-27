@@ -269,18 +269,5 @@ data class RectEMU(
          * 빈 영역 생성
          */
         fun empty(): RectEMU = RectEMU(0L, 0L, 0L, 0L)
-
-        /**
-         * 너비와 높이로 영역 생성
-         *
-         * @param left 좌측 경계
-         * @param top 상단 경계
-         * @param width 너비
-         * @param height 높이
-         * @return 생성된 영역
-         */
-        fun fromDimensions(left: Long, top: Long, width: Long, height: Long): RectEMU {
-            return RectEMU(left, top, left + width, top + height)
-        }
     }
 }
