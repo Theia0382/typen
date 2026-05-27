@@ -39,7 +39,7 @@ Docunote 의 **Domain Model 정적 구조**를 정의합니다. 본 명세는 Do
 - **Permanent-scoped TextFlow**: 텍스트 흐름은 PermanentPage 단위로 격리. PermanentPage 간 텍스트 영향 없음. EphemeralPage 는 부모 흐름의 viewport.
 - **Sealed class 분기**: Page 의 분류는 `sealed class Page` + `PermanentPage` / `EphemeralPage` 로 표현. **enum 으로 분류 표현하지 않음**. 직렬화 discriminator 는 `@Serializable` + `@SerialName("permanent")` / `@SerialName("ephemeral")` 자동 생성.
 - **단방향 부모→자식 참조**: Page → 자식 EphemeralPage 는 `PageId` 기반 단방향. 자식 → 부모 참조 미보유. 부모 도출이 필요하면 호출자가 컨텍스트 명시 인자로 전달.
-- **Domain Layer 순수성**: Domain Layer 는 `android.graphics.*` 등 플랫폼 타입에 의존하지 않음. 자체 `RectEMU`, `PointEMU` 등 EMU 좌표 타입만 사용.
+- **Domain Layer 순수성**: Domain Layer 는 `android.graphics.*` 등 플랫폼 타입에 의존하지 않음. 자체 EMU 좌표 타입 (`RectEMU` / `PointEMU` / `StrokePoint` / `DocumentCoordinate`, §3.13.1 / §3.13.2 / §3.13.3 / §3.13.6) 과 Pixel 좌표 타입 (`Rectangle2D` / `Point2D`, §3.13.4 / §3.13.5) 만 사용. EMU ↔ Pixel 변환 책임은 Presentation Layer 의 `PositionCalculator` 와 `presentation/layout/AndroidGeometryConversions.kt` 에 위임.
 - **EMU 단위**: 모든 좌표 / 기하 값은 ISO/IEC 29500 EMU 단위 (`914,400 EMU = 1 inch`).
 - **식별자 = value class**: 모든 ID 는 `@JvmInline value class` 로 컴파일 타임 typing 강화 + 런타임 box 비용 0.
 
@@ -47,11 +47,13 @@ Docunote 의 **Domain Model 정적 구조**를 정의합니다. 본 명세는 Do
 
 | 항목 | 단위 | 비고 |
 |------|------|------|
-| Page-local 좌표 원점 | EMU | Page 좌상단 = `(0, 0)` |
-| `PageElement.bounds` | EMU (Page-local) | Page 좌상단 기준 절대 좌표 |
-| `Paragraph.bounds` (TextFlow 내부) | EMU (TextBlock-local) | LayoutEngine 캐시 영역 (모델 외부) |
-| `Run` baseline | EMU (TextBlock-local) | LayoutEngine 캐시 영역 (모델 외부) |
-| 변환 상수 SSoT | `domain/layout/CoordinateSystem` | `EMU_PER_INCH = 914,400`, `EMU_PER_CM = 360,000` |
+| Page-local 좌표 원점 | EMU (`Long`) | Page 좌상단 = `(0L, 0L)` (§3.13.1 RectEMU / §3.13.2 PointEMU / §3.13.3 StrokePoint) |
+| `PageElement.bounds` | EMU (Page-local, `Long`) | Page 좌상단 기준 절대 좌표 |
+| `Paragraph.bounds` (TextFlow 내부) | EMU (TextBlock-local, `Long`) | LayoutEngine 캐시 영역 (모델 외부) |
+| `Run` baseline | EMU (TextBlock-local, `Long`) | LayoutEngine 캐시 영역 (모델 외부) |
+| Document 전체 좌표 (`DocumentCoordinate`) | EMU (`Long`) | Document 좌상단 = `(0L, 0L)` — `PositionCalculator.screenToDocumentEMU` 반환 타입 (§3.13.6) |
+| Screen 픽셀 좌표 (`Rectangle2D` / `Point2D`) | Pixel (`Float`) | Screen 좌상단 = `(0f, 0f)` — Presentation Layer 변환 결과 (§3.13.4 / §3.13.5) |
+| 변환 상수 SSoT | `domain/layout/CoordinateSystem` | `EMU_PER_INCH = 914,400`, `EMU_PER_CM = 360,000` (§3.13.7) |
 
 ---
 
@@ -349,7 +351,10 @@ class StrokeElement(
     override val id: ElementId,
     override val bounds: RectEMU,
     override val zOrder: Int,
-    // brush / 점 sequence 등 손글씨 고유 속성
+    val penType: PenType,
+    val color: Int,
+    val baseWidth: Float,
+    val points: List<StrokePoint>,                    // §3.13.3 참조
 ) : PageElement
 ```
 
