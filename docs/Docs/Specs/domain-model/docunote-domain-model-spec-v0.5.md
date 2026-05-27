@@ -523,7 +523,9 @@ val newParagraph: Paragraph = Paragraph(
 
 ### 3.13 좌표 / 기하 타입
 
-Domain Layer 는 `android.graphics.*` 등 플랫폼 타입에 의존하지 않습니다. 자체 EMU 좌표 타입만 사용합니다.
+Domain Layer 는 `android.graphics.*` 등 플랫폼 타입에 의존하지 않습니다. 자체 EMU 좌표 타입 (`RectEMU` / `PointEMU` / `StrokePoint` / `DocumentCoordinate`) 과 Pixel 좌표 타입 (`Rectangle2D` / `Point2D`) 만 사용하며, Pixel 좌표의 `android.graphics.*` 변환 책임은 Presentation Layer (`presentation/layout/AndroidGeometryConversions.kt`) 에 있습니다.
+
+본 절의 sub-section 은 단위 그룹 순으로 배치됩니다 — EMU (§3.13.1~§3.13.3) → Pixel (§3.13.4~§3.13.5) → Hybrid (§3.13.6) → Meta (§3.13.7).
 
 #### 3.13.1 RectEMU
 
@@ -532,62 +534,70 @@ EMU 좌표계 기반 직사각형 영역. `PageElement.bounds` 등 모델의 모
 ```kotlin
 @Serializable
 data class RectEMU(
-    val left: Int,
-    val top: Int,
-    val right: Int,
-    val bottom: Int
+    val left: Long,
+    val top: Long,
+    val right: Long,
+    val bottom: Long
 ) {
-    val width: Int       // right - left
-    val height: Int      // bottom - top
-    val centerX: Int     // (left + right) / 2
-    val centerY: Int     // (top + bottom) / 2
+    val width: Long       // right - left
+    val height: Long      // bottom - top
+    val centerX: Long     // (left + right) / 2
+    val centerY: Long     // (top + bottom) / 2
 
-    fun contains(x: Int, y: Int): Boolean
+    fun contains(x: Long, y: Long): Boolean    // 반열림 구간 (DOCUNOTE-163 Phase 4 Stage 11)
     fun intersects(other: RectEMU): Boolean
     fun isEmpty(): Boolean
 
     // 유효성 검증
-    fun validate()       // 위반 시 IllegalArgumentException
+    fun validate()       // 위반 시 IllegalArgumentException (Fail-Fast)
     fun isValid(): Boolean
 
-    // 파생 영역
-    fun expand(delta: Int): RectEMU
+    // 파생 연산
+    fun expand(delta: Long): RectEMU
     fun intersect(other: RectEMU): RectEMU
 
     companion object {
         fun empty(): RectEMU
-        fun fromDimensions(left: Int, top: Int, width: Int, height: Int): RectEMU
+        fun fromDimensions(left: Long, top: Long, width: Long, height: Long): RectEMU
     }
 }
 ```
 
 | 속성 | 타입 | 의미 |
 |------|------|------|
-| `left` | `Int` | 좌측 경계 (EMU, Page-local 좌상단 = `(0, 0)` 기준) |
-| `top` | `Int` | 상단 경계 (EMU) |
-| `right` | `Int` | 우측 경계 (EMU) |
-| `bottom` | `Int` | 하단 경계 (EMU) |
-| `width` (파생) | `Int` | `right - left` |
-| `height` (파생) | `Int` | `bottom - top` |
-| `centerX` (파생) | `Int` | `(left + right) / 2` |
-| `centerY` (파생) | `Int` | `(top + bottom) / 2` |
+| `left` | `Long` | 좌측 경계 (EMU, Page-local 좌상단 = `(0L, 0L)` 기준) |
+| `top` | `Long` | 상단 경계 (EMU) |
+| `right` | `Long` | 우측 경계 (EMU) |
+| `bottom` | `Long` | 하단 경계 (EMU) |
+| `width` (파생) | `Long` | `right - left` |
+| `height` (파생) | `Long` | `bottom - top` |
+| `centerX` (파생) | `Long` | `(left + right) / 2` |
+| `centerY` (파생) | `Long` | `(top + bottom) / 2` |
+
+**좌표계**: Page-local EMU (Page 좌상단 = `(0L, 0L)` 기준).
+
+**책임**: Page-local 사각형 표현 + **hit test SSoT** (DOCUNOTE-163 Phase 4 Stage 11 — Pixel 도메인의 `Rectangle2D.contains` 는 폐기되고 EMU 도메인의 `RectEMU.contains` 가 단일 진입점).
 
 **유효성 검증**: `validate()` 는 다음 항목을 모두 검증합니다 — 위반 시 `IllegalArgumentException` 을 throw 하는 Fail-Fast 정책. `isValid()` 는 동일 검증을 boolean 으로 반환합니다 (복구 가능 경로용).
 
-1. 좌표 음수 금지 (`left >= 0 && top >= 0 && right >= 0 && bottom >= 0`)
+1. 좌표 음수 금지 (`left >= 0L && top >= 0L && right >= 0L && bottom >= 0L`)
 2. 좌표 순서 (`left <= right && top <= bottom`)
 3. 최대값 (`<= MAX_EMU_COORDINATE`, `domain/layout/CoordinateValidator`)
 
 **기하 연산**:
-- `contains(x, y)`: 점 `(x, y)` 의 영역 내부 여부 (boundary inclusive)
+- `contains(x, y)`: **반열림 구간** — `left <= x < right && top <= y < bottom` (DOCUNOTE-163 Phase 4 Stage 11 정합 — 인접 영역 hit test 중복 방지)
 - `intersects(other)`: 다른 영역과의 교차 여부 (boundary inclusive)
 - `isEmpty()`: `width <= 0 || height <= 0`
 - `expand(delta)`: 상하좌우로 `delta` EMU 만큼 확장한 새 영역
 - `intersect(other)`: 두 영역의 교집합 (교차하지 않으면 `empty()` 반환)
 
 **factory**:
-- `empty()`: `RectEMU(0, 0, 0, 0)`
-- `fromDimensions(left, top, width, height)`: `width`, `height` 입력으로 `RectEMU(left, top, left+width, top+height)` 생성
+- `empty()`: `RectEMU(0L, 0L, 0L, 0L)`
+- `fromDimensions(left, top, width, height)`: `RectEMU(left, top, left+width, top+height)` 생성
+
+**상세 구현 위치**: `domain/layout/model/RectEMU.kt`.
+
+**cross-ref**: DOCUNOTE-163 Phase 1 Stage 1 (Int → Long 격상 코드 정합), DOCUNOTE-163 Phase 4 Stage 11 (`contains` 반열림 통일).
 
 #### 3.13.2 PointEMU
 
@@ -596,41 +606,287 @@ EMU 좌표계의 점.
 ```kotlin
 @Serializable
 data class PointEMU(
-    val x: Int,
-    val y: Int
+    val x: Long,
+    val y: Long
 ) {
     fun distanceTo(other: PointEMU): Double
-    fun offset(dx: Int, dy: Int): PointEMU
+    fun offset(dx: Long, dy: Long): PointEMU
     fun midpoint(other: PointEMU): PointEMU
 
     companion object {
-        val ZERO: PointEMU       // PointEMU(0, 0)
+        val ZERO: PointEMU       // PointEMU(0L, 0L)
     }
 }
 ```
 
 | 속성 | 타입 | 의미 |
 |------|------|------|
-| `x` | `Int` | X 좌표 (EMU) |
-| `y` | `Int` | Y 좌표 (EMU) |
+| `x` | `Long` | X 좌표 (EMU) |
+| `y` | `Long` | Y 좌표 (EMU) |
+
+**좌표계**: Page-local EMU (Page 좌상단 = `(0L, 0L)` 기준).
+
+**책임**: Page-local 점 표현. `RectEMU` 와 호환되는 점 단위 SSoT.
 
 **기하 연산**:
 - `distanceTo(other)`: 두 점의 유클리드 거리 (Double, EMU 단위)
 - `offset(dx, dy)`: 오프셋 적용한 새 점
 - `midpoint(other)`: 두 점의 중간점
 
-`PointEMU` 는 `RectEMU` 와의 상호운용 확장을 가집니다 — `RectEMU.center`, `topLeft`, `topRight`, `bottomLeft`, `bottomRight`, `topCenter`, `bottomCenter`, `middleLeft`, `middleRight`.
+**상호운용 확장**: `PointEMU` 는 `RectEMU` 와의 상호운용 확장을 가집니다 — `RectEMU.center`, `topLeft`, `topRight`, `bottomLeft`, `bottomRight`, `topCenter`, `bottomCenter`, `middleLeft`, `middleRight`.
 
-#### 3.13.3 좌표 단위 / 범위
+**상세 구현 위치**: `domain/layout/model/PointEMU.kt`.
+
+**cross-ref**: DOCUNOTE-163 Phase 1 Stage 1 (Int → Long 격상 코드 정합) + `StrokePoint` / `RectEMU` / `CoordinateSystem` SSoT 정합.
+
+#### 3.13.3 StrokePoint
+
+손글씨 스트로크 점 (필압 정보 포함). 각 터치 이벤트에서 하나의 `StrokePoint` 가 생성됩니다. Page-local EMU 좌표 + Float 필압 + Long 밀리초 timestamp 로 구성됩니다.
+
+```kotlin
+/**
+ * 스트로크 포인트 (필압 정보 포함). 각 터치 이벤트에서 하나의 StrokePoint 가 생성.
+ * Page-local EMU 좌표계로 저장. dnote-format-spec v2.4 §6.6.2 정합 — x / y 는 Long EMU.
+ */
+@Serializable
+data class StrokePoint(
+    val x: Long,                                      // Page-local EMU 좌표 X
+    val y: Long,                                      // Page-local EMU 좌표 Y
+    val pressure: Float,                              // 0.0 ~ 1.0
+    val timestamp: Long = System.currentTimeMillis()  // milliseconds
+) {
+    /** pressure in 0.0f..1.0f 검증. */
+    fun validate(): Boolean
+}
+```
+
+| 속성 | 타입 | 단위 | 의미 |
+|------|------|------|------|
+| `x` | `Long` | EMU (Page-local) | Page-local X 좌표 (`Long.MIN_VALUE` ~ `Long.MAX_VALUE`) |
+| `y` | `Long` | EMU (Page-local) | Page-local Y 좌표 |
+| `pressure` | `Float` | (0.0 ~ 1.0) | 필압 (0.0 = 압력 없음, 1.0 = 최대 압력) |
+| `timestamp` | `Long` | ms | 생성 시각 (`System.currentTimeMillis()` 기본) |
+
+**좌표계**: Page-local EMU 좌표계 (Page 좌상단 = `(0L, 0L)`) — `DocumentCoordinate` (Document 전체 좌표계) 와 구분.
+
+**책임**: `StrokeElement.points: List<StrokePoint>` 의 점 sequence 단위 SSoT — 손글씨 입력 hot path 의 단일 진입점.
+
+**유효성 검증**: `validate()` 는 `pressure in 0.0f..1.0f` 를 검증. 좌표 자체는 별도 검증 없음 (`Long.MIN_VALUE` ~ `Long.MAX_VALUE` 전 범위 허용).
+
+**Phase 3+ 확장 여지**: 속도 (velocity) / 터치 반경 (touchRadius) / 기울기 (tilt) 추가 가능.
+
+**상세 구현 위치**: `domain/handwriting/model/StrokePoint.kt`.
+
+**cross-ref**:
+- DOCUNOTE-164 Iteration 1 Phase 1 Stage 1 (Int → Long 격상)
+- [`.dnote v2.4`](/Docs/Specs/dnote/dnote-format-spec-v2.4) §6.6.2 (Long EMU 직렬화 정합)
+- §3.9.1 `StrokeElement` 의 `points: List<StrokePoint>` 사용
+
+#### 3.13.4 Rectangle2D
+
+2D 화면 픽셀 좌표 직사각형 (Platform-independent). Presentation/Compose Layer 의 픽셀 표현 전용. Hit test 는 제공하지 않음 — Hit test SSoT 는 `RectEMU.contains` (EMU 도메인) 입니다.
+
+```kotlin
+/**
+ * 2D 사각형 (Platform-independent). Domain Layer 픽셀 사각형 SSoT.
+ * 변환 책임은 Presentation Layer (presentation/layout/AndroidGeometryConversions.kt).
+ */
+data class Rectangle2D(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float
+) {
+    val width: Float       // right - left
+    val height: Float      // bottom - top
+    val centerX: Float     // (left + right) / 2f
+    val centerY: Float     // (top + bottom) / 2f
+    val center: Point2D    // Point2D(centerX, centerY)
+
+    fun isEmpty(): Boolean // width <= 0f || height <= 0f
+    fun offset(dx: Float, dy: Float): Rectangle2D
+    fun inset(dx: Float, dy: Float): Rectangle2D
+
+    // DOCUNOTE-163 Phase 4 Stage 11 (UDQ-163-4 = B):
+    //   contains(Float, Float) / contains(Point2D) 폐기 — Hit test SSoT 는 RectEMU.contains.
+
+    companion object {
+        val EMPTY = Rectangle2D(0f, 0f, 0f, 0f)
+        // DOCUNOTE-149 Stage 1 (D9): from(RectF / Rect) 폐기 — Presentation extension 이관.
+    }
+}
+```
+
+| 속성 | 타입 | 단위 | 의미 |
+|------|------|------|------|
+| `left` | `Float` | Pixel | 왼쪽 X 좌표 (Screen pixel space) |
+| `top` | `Float` | Pixel | 위쪽 Y 좌표 |
+| `right` | `Float` | Pixel | 오른쪽 X 좌표 |
+| `bottom` | `Float` | Pixel | 아래쪽 Y 좌표 |
+| `width` (파생) | `Float` | Pixel | `right - left` |
+| `height` (파생) | `Float` | Pixel | `bottom - top` |
+| `centerX` (파생) | `Float` | Pixel | `(left + right) / 2f` |
+| `centerY` (파생) | `Float` | Pixel | `(top + bottom) / 2f` |
+| `center` (파생) | `Point2D` | Pixel | `Point2D(centerX, centerY)` |
+
+**좌표계**: Screen pixel space (DPI 변환 후). Domain Layer 는 EMU (`RectEMU`) 가 SSoT 이며, Pixel 표현이 필요한 경계 (Renderer / Compose / SelectionState 등) 에서 `Rectangle2D` 사용.
+
+**책임**: Presentation/Compose Layer 픽셀 사각형 표현 전용. Hit test 는 **제공하지 않음** — `RectEMU.contains` (EMU 도메인) 가 hit test SSoT.
+
+**Platform-agnostic**: Domain Layer 위치 (`android.graphics.*` 의존 0). `android.graphics.RectF` / `Rect` 변환은 Presentation Layer extension 이 담당.
+
+**변환 (Presentation Layer 책임)**: `presentation/layout/AndroidGeometryConversions.kt` 의 extension —
+- `Rectangle2D.toAndroidRectF(): RectF`
+- `RectF.toRectangle2D(): Rectangle2D`
+- `Rect.toRectangle2D(): Rectangle2D`
+
+**기하 연산**:
+- `isEmpty()`: `width <= 0f || height <= 0f`
+- `offset(dx, dy)`: 이동된 사각형
+- `inset(dx, dy)`: 확장/축소된 사각형
+
+**Companion factory**: `EMPTY` 만 (DOCUNOTE-149 Stage 1 에서 `from(RectF / Rect)` 폐기 — Presentation extension 이관).
+
+**상세 구현 위치**: `domain/layout/model/Rectangle2D.kt`.
+
+**cross-ref**:
+- DOCUNOTE-149 Stage 1 (D7 / D9 — Platform-independent + Companion factory 이관)
+- DOCUNOTE-163 Phase 4 Stage 11 (UDQ-163-4 = B — `contains` 폐기로 Hit test SSoT 단일화)
+- `PositionCalculator.documentToScreenRect` / `calculateRect` / `calculateCursorRect` 반환 타입
+
+#### 3.13.5 Point2D
+
+2D 화면 픽셀 좌표 점 (Platform-independent). `PositionCalculator` 의 화면 픽셀 좌표 반환 SSoT.
+
+```kotlin
+/**
+ * 2D 좌표 (Platform-independent). Domain Layer 픽셀 좌표 SSoT.
+ * 변환 책임은 Presentation Layer (presentation/layout/AndroidGeometryConversions.kt).
+ */
+data class Point2D(
+    val x: Float,
+    val y: Float
+) {
+    fun distanceTo(other: Point2D): Float
+    fun offset(dx: Float, dy: Float): Point2D
+
+    companion object {
+        val ORIGIN = Point2D(0f, 0f)
+        // DOCUNOTE-149 Stage 1 (D9): from(PointF) 폐기 — Presentation extension 이관.
+    }
+}
+```
+
+| 속성 | 타입 | 단위 | 의미 |
+|------|------|------|------|
+| `x` | `Float` | Pixel | X 좌표 (Screen pixel space) |
+| `y` | `Float` | Pixel | Y 좌표 |
+
+**좌표계**: Screen pixel space (DPI 변환 후).
+
+**책임**: `PositionCalculator` 의 픽셀 좌표 반환 SSoT — `screenToContent` / `contentToScreen` / `documentToScreenPixel` / `screenToDocumentPixel` 등. `Rectangle2D.center` 반환 타입.
+
+**Platform-agnostic**: Domain Layer 위치 (`android.graphics.*` 의존 0). `android.graphics.PointF` 변환은 Presentation Layer extension 이 담당.
+
+**변환 (Presentation Layer 책임)**: `presentation/layout/AndroidGeometryConversions.kt` 의 extension —
+- `Point2D.toAndroidPointF(): PointF`
+- `PointF.toPoint2D(): Point2D`
+
+**기하 연산**:
+- `distanceTo(other)`: 두 점 사이의 거리 (Float, 픽셀)
+- `offset(dx, dy)`: 이동된 점
+
+**Companion factory**: `ORIGIN` (0, 0) 만 (DOCUNOTE-149 Stage 1 에서 `from(PointF)` 폐기 — Presentation extension 이관).
+
+**상세 구현 위치**: `domain/layout/model/Point2D.kt`.
+
+**cross-ref**:
+- DOCUNOTE-149 Stage 1 (D9 — Platform-independent)
+- DOCUNOTE-162 (`ScreenCoordinate` 폐기 후 `Point2D` 단일화)
+- `PositionCalculator` 의 다수 반환 타입
+- `Rectangle2D.center` 반환 타입
+
+#### 3.13.6 DocumentCoordinate
+
+Document 전체 좌표계 EMU 좌표 + 소속 식별자 복합 — `PositionCalculator.screenToDocumentEMU` 의 반환 타입. 터치 좌표 → 문서 좌표 매핑 결과 SSoT (손글씨 / 도형 입력 hot path).
+
+```kotlin
+/**
+ * 문서 EMU 좌표 + 소속 위치 — PositionCalculator.screenToDocumentEMU 반환 타입.
+ * emuX / emuY 는 Document 전체 좌표계 (Page-local 아님). pageId / paragraphId 는 nullable.
+ */
+data class DocumentCoordinate(
+    val pageId: PageId?,
+    val paragraphId: ParagraphId?,
+    val emuX: Long,
+    val emuY: Long
+)
+```
+
+| 속성 | 타입 | 단위 / 의미 | 설명 |
+|------|------|------|------|
+| `pageId` | `PageId?` | 식별자 (nullable) | 좌표가 속한 Page 의 식별자 (nullable — Document 가 비어있는 경우) |
+| `paragraphId` | `ParagraphId?` | 식별자 (nullable) | 좌표가 속한 paragraph 의 식별자 (nullable — Page 안 paragraph 어디에도 hit 안 함 case) |
+| `emuX` | `Long` | EMU (Document 전체 좌표계, 0-based) | Document 전체 좌표계 EMU X 좌표 |
+| `emuY` | `Long` | EMU (Document 전체 좌표계) | Document 전체 좌표계 EMU Y 좌표 |
+
+**좌표계**: **Document 전체 좌표계** (Page-local 이 **아님** — Page 좌상단 = `(0L, 0L)` 와 구분). 0 = Document 좌상단. Page 컨텍스트는 `pageId` 식별자로 명시 보유.
+
+**책임**: `PositionCalculator.screenToDocumentEMU` 반환 타입 — 손글씨 / 도형 입력 시 터치 좌표 → 문서 좌표 매핑. `HandwritingGestureHandler` 의 Touch → `DocumentCoordinate` → `StrokePoint` cascade 의 중간 표현.
+
+**Platform-agnostic**: Domain Layer 위치 (`android.*` / `androidx.*` 의존 0). `PageId` / `ParagraphId` value class 만 의존.
+
+**식별자 nullability 의미**:
+- `pageId == null`: Document 가 비어있어 어떤 Page 에도 매핑되지 않음
+- `paragraphId == null`: Page 안에 paragraph 가 있으나 좌표가 그 어떤 paragraph 영역에도 hit 하지 않음 (Page 여백 등)
+
+**v1 → v2 변경** (DOCUNOTE-153 Stage 5 / DOCUNOTE-163 Phase 1 Stage 4):
+
+| 항목 | v1 | v2 (현 정의) |
+|------|----|----|
+| `section` 보유 | `section: Section` 인스턴스 | **폐기** (v2 Section 모델 폐기, `PageId` 가 대체) |
+| `paragraph` 보유 | `paragraph: Paragraph` 인스턴스 | `ParagraphId?` (nullable) |
+| EMU 좌표 | `x_EMU: Int` / `y_EMU: Int` | `emuX: Long` / `emuY: Long` (Long 격상) |
+
+**상세 구현 위치**: `domain/layout/model/DocumentCoordinate.kt`.
+
+**cross-ref**:
+- DOCUNOTE-153 Stage 5 (Page-First v2 entity 재정의)
+- DOCUNOTE-163 Phase 1 Stage 4 (`emuX` / `emuY` Int → Long 격상)
+- `PositionCalculator.screenToDocumentEMU` 반환 타입
+- `HandwritingGestureHandler` Touch → `DocumentCoordinate` → `StrokePoint` cascade
+
+#### 3.13.7 좌표 단위 / 범위
+
+본 절은 §3.13.1~§3.13.6 의 좌표 타입을 단위 / 범위 / 변환 / 좌표 원점 관점에서 단일 표로 정리합니다.
 
 | 항목 | 값 |
 |------|-----|
-| 좌표 타입 | `Int` (EMU) |
+| 좌표 타입 (EMU) | **`Long`** (DOCUNOTE-163 Phase 1 Stage 1 격상) — `RectEMU` / `PointEMU` / `StrokePoint` / `DocumentCoordinate` |
+| 좌표 타입 (Pixel) | `Float` — `Rectangle2D` / `Point2D` |
+| 좌표 범위 (Long) | `Long.MIN_VALUE` ~ `Long.MAX_VALUE` (StrokePoint 전 범위 허용. `RectEMU` 는 `validate()` 로 `[0, MAX_EMU_COORDINATE]` 제한) |
+| 좌표 범위 (Float) | `Float.MIN_VALUE` ~ `Float.MAX_VALUE` (Screen pixel space — 비음수 권장, 강제 검증 없음) |
 | 변환 상수 | `EMU_PER_INCH = 914,400`, `EMU_PER_CM = 360,000` (`domain/layout/CoordinateSystem`) |
-| 최대 좌표 | `MAX_EMU_COORDINATE` (`domain/layout/CoordinateValidator`) |
-| 좌표 원점 | Page 좌상단 = `(0, 0)` |
+| 변환 함수 | `CoordinateSystem.emuToPixel(emu: Long, dpi: Float): Float`, `CoordinateSystem.pixelToEMU(pixel: Float, dpi: Float): Long`, `CoordinateSystem.pointToEMU(point: Float): Long` 등 |
+| 최대 좌표 (EMU) | `MAX_EMU_COORDINATE` (`domain/layout/CoordinateValidator`, Long 정합) |
+| 좌표 원점 (Page-local EMU) | Page 좌상단 = `(0L, 0L)` — `RectEMU` / `PointEMU` / `StrokePoint` |
+| 좌표 원점 (Document 전체 EMU) | Document 좌상단 = `(0L, 0L)` — `DocumentCoordinate` (Page-local 과 구분) |
+| 좌표 원점 (Screen Pixel) | Screen 좌상단 = `(0f, 0f)` — `Rectangle2D` / `Point2D` |
 
-상세 구현 위치: `domain/layout/model/RectEMU.kt`, `domain/layout/model/PointEMU.kt`.
+**3 좌표계 요약**:
+
+1. **Page-local EMU** (`Long`) — `RectEMU` / `PointEMU` / `StrokePoint` — Page 좌상단 = `(0L, 0L)`
+2. **Document 전체 EMU** (`Long`) — `DocumentCoordinate` — Document 좌상단 = `(0L, 0L)`, Page 컨텍스트는 `pageId` 식별자로 보유
+3. **Screen Pixel** (`Float`) — `Rectangle2D` / `Point2D` — Screen 좌상단 = `(0f, 0f)`, DPI 변환 후
+
+**상세 구현 위치**:
+
+- EMU (Page-local): `domain/layout/model/RectEMU.kt`, `domain/layout/model/PointEMU.kt`, `domain/handwriting/model/StrokePoint.kt`
+- EMU (Document 전체) + 식별자 복합: `domain/layout/model/DocumentCoordinate.kt`
+- Pixel: `domain/layout/model/Rectangle2D.kt`, `domain/layout/model/Point2D.kt`
+- 변환 상수 SSoT: `domain/layout/CoordinateSystem`
+- 검증: `domain/layout/CoordinateValidator`
+- Presentation 변환: `presentation/layout/AndroidGeometryConversions.kt`
 
 ---
 
