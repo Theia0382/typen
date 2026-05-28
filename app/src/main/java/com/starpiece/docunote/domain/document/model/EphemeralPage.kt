@@ -5,7 +5,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * 일시 페이지 (EphemeralPage) — Page-First Domain Model v2.
+ * 일시 페이지 (EphemeralPage) — Page-First Domain Model.
  *
  * LayoutEngine 이 boundary 초과 흐름을 표현하기 위해 *자동 생성* 하는 viewport 페이지
  * 입니다. 다음의 두 핵심 특성을 갖습니다:

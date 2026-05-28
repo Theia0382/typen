@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 import java.util.UUID
 
 /**
- * Domain Model v2 식별자 (5종 통합).
+ * domain model 식별자 (5종 통합).
  *
  * Page-First Domain Model 의 5 종 식별자를 단일 파일에 통합 정의합니다.
  * 각 식별자는 [@JvmInline] [value class] 로 컴파일 타임 typing 강화 + 런타임 box 비용 0.

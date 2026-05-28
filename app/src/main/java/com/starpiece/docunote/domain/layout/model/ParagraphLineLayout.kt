@@ -73,7 +73,7 @@ data class ParagraphLineLayout(
  *
  * # endCharOffset
  *
- * Page-First Domain Model (v2) 의 LayoutEngine v2 가 char-level boundary 검출
+ * Page-First Domain Model 의 LayoutEngine v2 가 char-level boundary 검출
  * (LayoutEngine spec v0.3 §3.4 의 `computeFitRange(P)`) 시 사용하는 paragraph-안 char
  * offset (exclusive). spec 의 의사코드가 `paragraphLineLayout.lines[lineIdx].endCharOffset`
  * 을 직접 인용하므로 LineInfo 필드 자체로 노출.

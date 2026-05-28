@@ -12,7 +12,7 @@ import kotlinx.serialization.Serializable
 /**
  * 도형 element ([PageElement] 의 sealed 자식 2/3).
  *
- * Page-First Domain Model v2 재작성: 기존 v1 의 `ShapeElement: ParagraphElement` 에서
+ * Page-First Domain Model 재작성: 기존 legacy `ShapeElement: ParagraphElement` 에서
  * `ShapeElement: PageElement` 로 sealed 분기를 변경합니다.
  *
  * **변경 요약 (v1 → v2)**:

@@ -9,7 +9,7 @@ import kotlinx.serialization.Serializable
 /**
  * 이미지 element ([PageElement] 의 sealed 자식 3/3).
  *
- * Page-First Domain Model v2 재작성: 기존 v1 의 `ImageElement: ParagraphElement` 에서
+ * Page-First Domain Model 재작성: 기존 legacy `ImageElement: ParagraphElement` 에서
  * `ImageElement: PageElement` 로 sealed 분기를 변경합니다.
  *
  * **변경 요약 (v1 → v2)**:
@@ -23,7 +23,7 @@ import kotlinx.serialization.Serializable
  * - `originalWidth` / `originalHeight` 필드 폐기 (실 이미지 크기는 [referenceKey] 가
  *   참조하는 media 파트에서 디코딩 단계에서 결정. 모델은 [bounds] 만 보유 — Page 좌표계 의 시각 크기)
  *
- * **inline 필드 보존**: [mimeType] / [transform] 필드는 v1 의 의미를 그대로 유지합니다.
+ * **inline 필드 보존**: [mimeType] / [transform] 필드는 legacy 의미를 그대로 유지합니다.
  * 회전 / crop 등 부가 속성은 향후 spec 확장 영역.
  *
  * 직렬화: `@SerialName("image")` 으로 [PageElement] sealed polymorphism discriminator 부여.

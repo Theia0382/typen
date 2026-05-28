@@ -19,7 +19,7 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  *
  * # Plain background fallback (UDQ-2 = A)
  *
- * 현행 [PageSettings] (Page-First Domain Model v2) 는 background 필드를 보유하지 않으므로
+ * 현행 [PageSettings] (Page-First Domain Model) 는 background 필드를 보유하지 않으므로
  * Grid / Lined / Dotted 분기는 도메인 모델 확장 후속 이슈 영역이다. 현재는
  * **Plain (단색 흰색 용지 + 회색 그림자 + 회색 테두리)** 만 결정론적으로 그린다 — UDQ-2 = A
  * 정책 정합.

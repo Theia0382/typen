@@ -3,7 +3,7 @@ package com.starpiece.docunote.domain.image
 import com.starpiece.docunote.domain.document.model.ImageElement
 
 /**
- * 이미지 빌더 엔진 인터페이스 — Page-First Domain Model v2 정합.
+ * 이미지 빌더 엔진 인터페이스 — Page-First Domain Model.
  *
  * # 책임 (builder-only)
  *
@@ -14,15 +14,15 @@ import com.starpiece.docunote.domain.document.model.ImageElement
  *
  * # v1 → v2 마이그레이션
  *
- * - v1 `ImageElement.imageData: String` (Base64 inline) 폐기 → v2 [ImageElement.referenceKey]
+ * - legacy `ImageElement.imageData: String` (Base64 inline) 폐기 → [ImageElement.referenceKey]
  *   (`.dnote` media/ 파트 entry key) 단일화 (.dnote v2.1 §6.6.4).
- * - v1 `ImageElement.originalWidth` / `originalHeight` 필드 폐기 → v2 [ImageElement] 는
+ * - legacy `ImageElement.originalWidth` / `originalHeight` 필드 폐기 → [ImageElement] 는
  *   page-local EMU bounds 만 보유 (실 이미지 크기는 referenceKey 가 가리키는 media 파트
  *   디코딩 단계에서 결정).
- * - v1 `Paragraph.addElement` 직접 호출 + `parentParagraph` 양방향 참조 설정 책임 폐기
+ * - legacy `Paragraph.addElement` 직접 호출 + `parentParagraph` 양방향 참조 설정 책임 폐기
  *   → Document mutation 은 [com.starpiece.docunote.domain.editor.EditorEngine] 의 4-step
  *   atomic transaction 으로 통합.
- * - v1 `Document` / `Paragraph` 인자 의존 폐기 (Page.overlays 추가는 호출자 dispatch).
+ * - legacy `Document` / `Paragraph` 인자 의존 폐기 (Page.overlays 추가는 호출자 dispatch).
  *
  * # 사용 예
  *

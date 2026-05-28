@@ -7,7 +7,7 @@ import android.util.Log
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
-//   기존 v1 의 `pipeline.renderDocumentOnly(canvas, document, getParagraphBounds)` 는
+//   기존 legacy `pipeline.renderDocumentOnly(canvas, document, getParagraphBounds)` 는
 //   썸네일은 첫 페이지만 그리므로 `viewportPages = document.pages.take(1)` (P9 정합).
 //   `viewportPages: List<Page>` → `viewportPages: List<PageViewport>` 시그니처 격상.
 //   썸네일은 첫 페이지 전체 (clip 미적용) — pageLocalClip = null 단순 wrap.
@@ -87,7 +87,7 @@ class CanvasThumbnailGenerator(
             val canvas = Canvas(bitmap).apply { drawColor(Color.WHITE) }
 
             // 4. 첫 페이지만 렌더링 (P9 정합)
-            //    v2 [RenderingPipeline.renderViewport] 는 viewportPages list 를 인자로 받아
+            //    [RenderingPipeline.renderViewport] 는 viewportPages list 를 인자로 받아
             //    각 페이지를 page-local origin 으로 그린다 (DefaultPageRenderer 가 합성 결정론).
             //    canvas 는 page-local origin (0, 0) 으로 시작 — 첫 페이지의 좌상단이 canvas 좌상단.
             val firstPage: Page? = document.pages.firstOrNull()

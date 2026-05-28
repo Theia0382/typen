@@ -84,7 +84,7 @@ data class DnoteFormatVersion(
          *   Loose 호환성 (Major 일치) 정책으로 1.0 파일도 정상 로드되며,
          *   1.1 파일도 1.0 reader 가 `ignoreUnknownKeys=true` 로 안전하게 로드 가능.
          * - **v2.0**: Page-First Domain Model.
-         *   Document 의 자식 컬렉션이 v1 의 `Section` (Section → Paragraph → Run) 4 단 트리에서
+         *   Document 의 자식 컬렉션이 legacy `Section` (Section → Paragraph → Run) 4 단 트리에서
          *   v2 의 `Page` sealed (PermanentPage / EphemeralPage) + 자기 흐름 owner [PermanentPage]
          *   에 종속된 `TextFlow` (TextFlow → Paragraph → Run) 로 재구성됩니다.
          *   `ImageElement` / `ShapeElement` / `StrokeElement` 가 `ParagraphElement` 자식에서

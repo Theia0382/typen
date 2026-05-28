@@ -21,7 +21,7 @@ import java.io.OutputStream
  * launcher) 의 책임입니다 — Domain Layer 의 Android Framework 의존을 제거하고 SRP 정합성을
  * 강화합니다.
  *
- * # v2 [RenderingPipeline.renderDocument] 진입점
+ * # [RenderingPipeline.renderDocument] 진입점
  *
  * 본 구현체는 v2
  * [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument] 진입점을
@@ -39,7 +39,7 @@ import java.io.OutputStream
  *
  * # 격리 보장 (D4)
  *
- * 호출 시마다 [pdfRenderingStackFactory] 가 격리된 v2 [RenderingPipeline] 그래프를
+ * 호출 시마다 [pdfRenderingStackFactory] 가 격리된 [RenderingPipeline] 그래프를
  * 생성합니다. Editor 의 활성 RenderingPipeline 인스턴스는 절대 재사용하지 않으며,
  * viewport / scale 상태 오염을 회피합니다.
  *
@@ -50,7 +50,7 @@ import java.io.OutputStream
  *
  * # 페이지 분리 (D3)
  *
- * v2 [Document.pages] 는 `PermanentPage + EphemeralPage` 의 평탄 sequence —
+ * [Document.pages] 는 `PermanentPage + EphemeralPage` 의 평탄 sequence —
  * [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument] 가 본
  * sequence 를 그대로 순회합니다. `LayoutEngine.calculateLayout(document)` 는 Layout v2 캐시
  * (Tier 1 paragraph line layout, Tier 3 page measurement 등) 를 사전 계산합니다.
@@ -122,7 +122,7 @@ class PdfExporterImpl(
             val pdfDocument = PdfDocument()
             try {
                 // 1. 첫 페이지 기준 페이지 크기 (D8: EMU → point)
-                //    v2 [Document] 는 [Document.pages] 의 평탄 sequence 만 보유합니다. 첫 페이지의
+                //    [Document] 는 [Document.pages] 의 평탄 sequence 만 보유합니다. 첫 페이지의
                 //    [PageSettings] 를 PDF 페이지 크기 산출에 사용합니다 (모든 페이지가 동일
                 //    PageSettings 를 공유하는 정상 케이스를 가정).
                 val firstPage = requireNotNull(document.pages.firstOrNull()) {

@@ -45,7 +45,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  *
  * v1 PageSettings 의 helper API (`withPreset` / `withOrientation` / `withMarginPreset` /
  * `withMargins` / `marginTop` / `marginBottom` / `marginLeft` / `marginRight` / `preset` /
- * `marginPreset`) 가 v2 [PageSettings] 에서 폐기됨에 따라, 본 컴포저블은 v2 sub-data class
+ * `marginPreset`) 가 [PageSettings] 에서 폐기됨에 따라, 본 컴포저블은 v2 sub-data class
  * ([PageSize] / [PageMargins] / [Orientation]) + Presentation Layer enum
  * ([PageOrientation]) 직접 변환 패턴으로 재구성됩니다.
  *
@@ -56,7 +56,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * 을 표현합니다. 두 enum 은 [PageOrientation.toDomain] / [PageOrientation.fromDomain]
  * 으로 양방향 변환됩니다.
  *
- * @param currentPageSettings 현재 페이지 설정 (v2 [PageSettings])
+ * @param currentPageSettings 현재 페이지 설정 ([PageSettings])
  * @param onPageSettingsChanged 페이지 설정 변경 콜백
  * @param modifier Modifier
  */
@@ -168,7 +168,7 @@ fun LayoutTab(
 // ===== v2 Helper extensions (Presentation Layer 영역) =====
 
 /**
- * v2 [PageSettings] 의 [PageSize] 를 [PageSizePreset] 으로 자동 감지.
+ * [PageSettings] 의 [PageSize] 를 [PageSizePreset] 으로 자동 감지.
  *
  * 일치하지 않으면 [PageSizePreset.CUSTOM] 반환.
  */
@@ -179,7 +179,7 @@ private fun detectPageSizePreset(settings: PageSettings): PageSizePreset {
 }
 
 /**
- * v2 [PageMargins] 를 [MarginPreset] 으로 자동 감지.
+ * [PageMargins] 를 [MarginPreset] 으로 자동 감지.
  *
  * 일치하지 않으면 [MarginPreset.CUSTOM] 반환.
  */
@@ -193,7 +193,7 @@ private fun detectMarginPreset(margins: PageMargins): MarginPreset {
 }
 
 /**
- * v2 [PageSettings] 에 [PageSizePreset] 적용 — 새 [PageSize] 로 copy.
+ * [PageSettings] 에 [PageSizePreset] 적용 — 새 [PageSize] 로 copy.
  *
  * [PageSizePreset.CUSTOM] 은 무시 (현재 size 보존).
  */
@@ -208,7 +208,7 @@ private fun PageSettings.applyPagePreset(preset: PageSizePreset): PageSettings {
 }
 
 /**
- * v2 [PageSettings] 에 [MarginPreset] 적용 — 새 [PageMargins] 로 copy.
+ * [PageSettings] 에 [MarginPreset] 적용 — 새 [PageMargins] 로 copy.
  *
  * [MarginPreset.CUSTOM] 은 무시 (현재 margins 보존, UI 가 직접 입력 받음).
  */

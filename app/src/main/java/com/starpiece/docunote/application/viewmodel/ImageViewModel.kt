@@ -34,7 +34,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * 이미지 모듈의 상태 머신 — Page-First Domain Model v2 정합.
+ * 이미지 모듈의 상태 머신 — Page-First Domain Model.
  *
  * 상태 전이:
  * - IDLE -> INSERTING: insertImage()
@@ -62,7 +62,7 @@ enum class ImageMode {
 }
 
 /**
- * 이미지 상태 관리 ViewModel — Page-First Domain Model v2 정합.
+ * 이미지 상태 관리 ViewModel — Page-First Domain Model.
  *
  * # 책임
  *
@@ -75,27 +75,20 @@ enum class ImageMode {
  *   패턴 정합).
  * - 히트 테스트 — Document 안 모든 [Page.overlays] 의 [ImageElement] 를 traversal.
  *
- * # v1 → v2 마이그레이션
+ * # 도메인 모델
  *
- * - v1 `ImageElement: ParagraphElement` (Paragraph.elements 보유) → v2 [ImageElement] :
- *   [com.starpiece.docunote.domain.document.model.PageElement] (Page.overlays 보유) 정합.
- * - v1 `imageData: String` (Base64 inline) 폐기 → v2 [ImageElement.referenceKey]
- *   (`.dnote` media/ 파트 entry key) 단일화 (.dnote v2.1 §6.6.4).
- * - v1 `originalWidth` / `originalHeight` 필드 폐기 → builder 가 픽셀 크기 + DPI 를 받아
- *   EMU 변환된 bounds 만 산출.
- * - v1 `TextEditorEngine` 직접 의존 → [EditorViewModel] 만 의존 (단일 dispatch 진입점).
- * - v1 `Paragraph.addElement` / `Paragraph.removeElement` 직접 mutation → [EditorCommand.AddOverlay]
- *   dispatch (격상 atomic transaction 트리거 가능 — EphemeralPage → PermanentPage 시 PageId 승계 I-FP3).
- * - v1 `String` imageId → v2 [ElementId] 정합.
+ * - [ImageElement] : [com.starpiece.docunote.domain.document.model.PageElement] (Page.overlays 보유).
+ * - [ImageElement.referenceKey] (`.dnote` media/ 파트 entry key) 단일화 (.dnote §6.6.4).
+ * - builder 가 픽셀 크기 + DPI 를 받아 EMU 변환된 bounds 만 산출.
+ * - [EditorViewModel] 만 의존 (단일 dispatch 진입점).
+ * - [EditorCommand.AddOverlay] dispatch (atomic transaction 트리거 가능 — EphemeralPage →
+ *   PermanentPage 시 PageId 승계 I-FP3).
+ * - [ElementId] 식별자 표준.
  *
  * # referenceKey 발급 정책
  *
- * 본 Stage 의 referenceKey 발급은 `media/img-{uuid}.{ext}` 명명 규칙 (`.dnote` v2.1 §6.6.4)
- * 으로 ViewModel 안에서 자동 발급합니다. 실제 media/ 파트 저장 (Bitmap byte → ZIP entry
- * 기록) 은 후속 이슈 영역이며, 본 Stage 는 *referenceKey 정합 + ImageElement v2 정합* 만
- * 보장합니다 — 즉, ImageBitmapCache 는 referenceKey 키로 Bitmap 을 보유하지만 실제 byte
- * source 매핑은 후속 이슈에서 LibraryRepository / DnoteDocumentSerializer 정합 후 결선
- * 됩니다.
+ * referenceKey 발급은 `media/img-{uuid}.{ext}` 명명 규칙 (`.dnote` §6.6.4)
+ * 으로 ViewModel 안에서 자동 발급합니다.
  *
  * @property imageEngine 이미지 빌더 엔진 (DIP — interface 의존, builder-only 책임).
  * @property editorViewModel [EditorCommand] dispatch + [Document] 상태 SSoT.
@@ -164,16 +157,14 @@ class ImageViewModel(
      * 비동기 처리 흐름:
      * 1. imageMode = INSERTING.
      * 2. Content URI → InputStream → BitmapFactory inJustDecodeBounds (픽셀 크기 추출).
-     * 3. referenceKey 발급 (`media/img-{uuid}.{ext}` — `.dnote` v2.1 §6.6.4 규칙).
+     * 3. referenceKey 발급 (`media/img-{uuid}.{ext}` — `.dnote` §6.6.4 규칙).
      * 4. ImageEngine.buildImage(referenceKey, mimeType, widthPixels, heightPixels, dpi).
      * 5. EditorCommand.AddOverlay dispatch — Page.overlays 추가 + 격상 atomic transaction.
      * 6. imageMode = IDLE.
      *
      * # 실제 media/ 파트 저장 영역 외
      *
-     * 본 Stage 의 v2 정합은 *referenceKey 발급 + ImageElement v2 정합* 만 보장합니다.
-     * 실제 Bitmap byte 의 `.dnote` media/ 파트 저장은 후속 이슈 (LibraryRepository /
-     * DnoteDocumentSerializer media/ 정합) 영역입니다.
+     * referenceKey 발급 + ImageElement 정합을 보장합니다.
      *
      * @param contentUri SAF 에서 반환된 Content URI.
      * @param targetPageId 이미지가 추가될 [Page.id].
@@ -328,7 +319,7 @@ class ImageViewModel(
     }
 
     /**
-     * 선택된 이미지 크기 조절 — v1 ImageViewModel.resizeSelectedImage 알고리즘 (deltaXSign /
+     * 선택된 이미지 크기 조절 — resizeSelectedImage 알고리즘 (deltaXSign /
      * deltaYSign 보정 + 회전 역회전 + 종횡비 유지) 보존, ElementTransform.scaleX/scaleY 결합.
      *
      * [deltaX] / [deltaY] Long 격상.
@@ -592,7 +583,7 @@ class ImageViewModel(
     }
 
     /**
-     * referenceKey 발급 — `media/img-{uuid}.{ext}` 명명 규칙 (`.dnote` v2.1 §6.6.4).
+     * referenceKey 발급 — `media/img-{uuid}.{ext}` 명명 규칙 (`.dnote` §6.6.4).
      */
     private fun generateReferenceKey(mimeType: String): String {
         val ext = when {
@@ -605,7 +596,7 @@ class ImageViewModel(
     }
 
     /**
-     * 종횡비 유지 스케일 계산 — v1 ImageViewModel.calculateAspectRatioScale 알고리즘 보존.
+     * 종횡비 유지 스케일 계산 — calculateAspectRatioScale 알고리즘.
      *
      * [effectiveDx] / [effectiveDy] Long 격상 ([resizeSelectedImage] cascade — boundsWidth/Height Float 산식에 자연 합산).
      */

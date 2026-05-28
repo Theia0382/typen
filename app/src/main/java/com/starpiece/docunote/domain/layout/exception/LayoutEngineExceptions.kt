@@ -3,7 +3,7 @@ package com.starpiece.docunote.domain.layout.exception
 /**
  * LayoutEngine v2 의 atomic transaction 실패 예외 계층.
  *
- * Page-First Domain Model (v2) 의 atomic transaction 알고리즘 (격상 / Split / Merge) 의 실패
+ * Page-First Domain Model 의 atomic transaction 알고리즘 (격상 / Split / Merge) 의 실패
  * 시 throw. 실패 시 호출자는 (1) 변경 폐기 + 직전 Document 유지, 또는 (2) 사용자에게 실패
  * notify 후 롤백. atomic 성격에 의해 부분 성공 상태는 불가능 — 실패 시 모든 stage 변경이 폐기.
  *

@@ -10,7 +10,7 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
 /**
  * Editor 의 public API — ViewModel 이 호출하는 진입점.
  *
- * Editor v0.3 spec §13.1 정합. Page-First Domain Model (v2) 의 Editor Layer 인터페이스.
+ * Editor v0.3 spec §13.1 정합. Page-First Domain Model 의 Editor Layer 인터페이스.
  *
  * # 책임
  *

@@ -1,11 +1,11 @@
 package com.starpiece.docunote.domain.image
 
 /**
- * Image byte source resolver — Page-First Domain Model v2 정합.
+ * Image byte source resolver — Page-First Domain Model.
  *
  * # 책임 (DIP 정합)
  *
- * v2 [com.starpiece.docunote.domain.document.model.ImageElement] 의
+ * [com.starpiece.docunote.domain.document.model.ImageElement] 의
  * `referenceKey: String` (`.dnote` v2.1 §6.6.4 의 `media/img-{uuid}.{ext}` 명명 규칙) 에
  * 대응하는 raw byte payload (PNG / JPEG / WebP 인코딩된 binary) 의 read-only 조회를
  * 추상화한다. Domain Layer 안 *interface 만* 위치하며, 구현은 Data / Presentation Layer

@@ -26,15 +26,11 @@ import kotlinx.coroutines.launch
  * `collectAsState()` 로 구독하여 Document / Cursor / Selection 변경 시 자동 recomposition
  * 됩니다.
  *
- * # 5 ViewModel 통합 (D8 = B — 호환 wrapper 미도입)
+ * # 5 ViewModel 통합
  *
- * 본 ViewModel 은 v1 의 5 ViewModel (`TextEditorViewModel` / `CursorViewModel` / `ParagraphViewModel`
- * / `TextInputViewModel` / `LayoutViewModel`) 의 책임을 단일 [EditorCommand] dispatch 로 통합
- * 흡수합니다. v1 의 콜백 / SharedFlow / 분산된 StateFlow 가 모두 본 ViewModel 의 5 [StateFlow]
- * + 단일 [dispatch] 메서드로 일원화됩니다.
- *
- * 호환 wrapper 는 도입하지 않습니다 (D8 = B). v1 ViewModel 호출자는 모두 본 ViewModel 의
- * [dispatch] / [setDocument] / [undo] / [redo] / [StateFlow] 로 마이그레이션됩니다.
+ * 5 legacy ViewModel (`TextEditorViewModel` / `CursorViewModel` / `ParagraphViewModel`
+ * / `TextInputViewModel` / `LayoutViewModel`) 의 책임을 단일 [EditorCommand] dispatch 로 통합.
+ * [dispatch] / [setDocument] / [undo] / [redo] / [StateFlow] 로 일원화.
  *
  * # 5 [StateFlow]
  *
@@ -60,7 +56,7 @@ import kotlinx.coroutines.launch
  * 본 Stage 는 [AutoSaveEffect] (Compose 의 `LaunchedEffect`) 의 변경을 0 으로 유지합니다.
  * AutoSaveEffect 는 본 [documentVersion] [StateFlow] 를 구독하여 [Channel.CONFLATED] +
  * `debounce(2s)` + onPause / onDispose flush 흐름을 보존합니다 (:
- * v1 `TextEditorEngine.documentVersion` 폐기에 따른 KDoc link 갱신).
+ * `documentVersion` KDoc link 갱신).
  *
  * # Application Layer 위치
  *

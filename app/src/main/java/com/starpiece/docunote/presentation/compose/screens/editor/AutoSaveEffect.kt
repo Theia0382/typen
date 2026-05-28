@@ -32,7 +32,7 @@ private const val TAG = "AutoSaveEffect"
  * Document mutation 발생 시 [DEBOUNCE_MS] 후 [LibraryRepository.notifyDocumentSaved] 호출 +
  * Document 영속화 위임. 종료 / onPause 시 즉시 flush.
  *
- * 본 컴포저블은 v2 [EditorViewModel.documentVersion] StateFlow 를 구독합니다.
+ * 본 컴포저블은 [EditorViewModel.documentVersion] StateFlow 를 구독합니다.
  * 자동 저장 본문은 [EditorViewModel.document]
  * StateFlow 의 현재 값을 [LibraryRepository.notifyDocumentSaved] 에 전달하는 것으로 단순화
  * 됩니다.
@@ -47,7 +47,7 @@ private const val TAG = "AutoSaveEffect"
  *    - `ON_PAUSE`: [applicationScope] 에 launch + NonCancellable
  *    - `onDispose` (popBackStack / 화면 전환): runBlocking + NonCancellable
  *
- * @param editorViewModel v2 [EditorViewModel] — [EditorViewModel.documentVersion] /
+ * @param editorViewModel [EditorViewModel] — [EditorViewModel.documentVersion] /
  *   [EditorViewModel.document] StateFlow 구독 대상.
  * @param libraryRepository 저장 후 [LibraryRepository.notifyDocumentSaved] 콜백 라우팅
  * @param item 현재 [LibraryItem] (sourceUri / displayName / id 사용)

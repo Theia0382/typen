@@ -5,10 +5,10 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * 페이지 설정 (PageSettings) — Page-First Domain Model v2.
+ * 페이지 설정 (PageSettings) — Page-First Domain Model.
  *
  * [Page] (PermanentPage / EphemeralPage) 의 페이지 레이아웃 속성을 정의합니다.
- * Domain Model spec v0.2 §3.10 의 최소 시그니처를 따르며, v1 의 풍부한 helper API
+ * Domain Model spec v0.2 §3.10 의 최소 시그니처를 따르며, legacy 풍부한 helper API
  * (`withPreset` / `withOrientation` / `withMarginPreset` / `withMargins` / `withCustomSize`
  * 등) 는 본 v2 에서 제거되었습니다 (R5 — UI / Editor / Layout helper 영역 위임).
  *
@@ -26,7 +26,7 @@ import kotlinx.serialization.Serializable
  * # 결정 매트릭스 반영
  *
  * - **D5** (sealed 분기 없음): PageSettings 는 sealed 분기 영역이 아닙니다 (단일 data class).
- * - **default 보존**: v1 의 SSoT default 값 (A4 = 7,560,000 × 10,692,000 EMU /
+ * - **default 보존**: legacy SSoT default 값 (A4 = 7,560,000 × 10,692,000 EMU /
  *   margin = 1,440,000 EMU 사방 / Portrait) 을 본 v2 에 그대로 보존합니다. 본 클래스 /
  *   [PageSize] / [PageMargins] 의 companion object 에 컴파일 타임 const + 인스턴스 default
  *   를 명시합니다.
@@ -196,9 +196,9 @@ data class PageMargins(
  *
  * # v1 → v2 변경
  *
- * v1 의 [com.starpiece.docunote.domain.document.model.PageOrientation] enum 은 보존됩니다
- * (`PORTRAIT` / `LANDSCAPE` SerialName, v1 사용처 잔존 가능). 본 v2 [Orientation] 은
- * spec v0.2 §3.10 명명 (`Portrait` / `Landscape`) 을 따르며, 본 Domain Model v2 의
+ * legacy [com.starpiece.docunote.domain.document.model.PageOrientation] enum 은 보존됩니다
+ * (`PORTRAIT` / `LANDSCAPE` SerialName, v1 사용처 잔존 가능). 본 [Orientation] 은
+ * spec v0.2 §3.10 명명 (`Portrait` / `Landscape`) 을 따르며, 본 domain model 의
  * SerialName 도 동일합니다.
  */
 @Serializable

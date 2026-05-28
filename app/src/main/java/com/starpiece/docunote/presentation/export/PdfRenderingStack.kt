@@ -10,7 +10,7 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
  * [PdfRenderingStackFactory.create] 가 반환하는 일회용 그래프입니다.
  * 호출 흐름이 끝나면 GC 가 회수하므로 별도 dispose 불필요.
  *
- * # v2 [RenderingPipeline] interface
+ * # [RenderingPipeline] interface
  *
  * `pipeline` 필드 타입은 v2
  * [RenderingPipeline] interface 로 격상되었습니다. 호출자 ([PdfExporterImpl]) 는 v2 진입점
@@ -34,7 +34,7 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
  * stack.pipeline.renderDocument(document, mediaContext, onPageBegin, onPageEnd)
  * ```
  *
- * @property pipeline 격리된 v2 [RenderingPipeline] 인스턴스
+ * @property pipeline 격리된 [RenderingPipeline] 인스턴스
  * @property layoutEngine 격리된 [LayoutEngine] 인스턴스 ([RenderingPipeline] 과 의존성 공유)
  * @property positionCalculator 격리된 [PositionCalculator] 인스턴스 (screenSize 설정 완료)
  *

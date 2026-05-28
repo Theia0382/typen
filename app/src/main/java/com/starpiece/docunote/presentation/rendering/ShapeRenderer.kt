@@ -8,7 +8,7 @@ import com.starpiece.docunote.domain.document.model.ShapeElement
  *
  * # 책임 (Renderer spec v0.1 §11.3)
  *
- * Page-First Domain Model v2 의 [ShapeElement] 를 page-local 좌표계 안에서 단일 책임으로
+ * Page-First Domain Model 의 [ShapeElement] 를 page-local 좌표계 안에서 단일 책임으로
  * 렌더링한다. 직선, 다각형, 곡선 등 도형 카테고리의 시각 결과를 책임진다.
  *
  * 본 interface 는 다음을 명시적으로 책임지지 않는다 (책임 분리):

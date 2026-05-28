@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 /**
  * Run — [Paragraph] 안의 텍스트 조각 (text + format).
  *
- * Page-First Domain Model v2 의 leaf entity 입니다. 동일한
+ * Page-First Domain Model 의 leaf entity 입니다. 동일한
  * [TextFormat] 을 공유하는 텍스트 조각을 표현합니다. v2 에서는 [Paragraph] 가 sealed
  * `ParagraphElement` 분기를 사용하지 않고 `runs: List<Run>` 을 직접 보유하므로 (D5),
  * Run 은 sealed interface 의 자식이 아닌 독립 클래스로 재정의되었습니다.

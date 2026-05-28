@@ -17,11 +17,11 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.domain.layout.model.TextHitResult
 
 /**
- * Page-First Domain Model (v2) 의 LayoutEngine 인터페이스.
+ * Page-First Domain Model 의 LayoutEngine 인터페이스.
  *
  * # 책임
  *
- * 본 인터페이스는 LayoutEngine spec v0.3 §13.1 의 13 메서드 + 본  의 v1 호환 wrapper
+ * 본 인터페이스는 LayoutEngine spec v0.3 §13.1 의 13 메서드 + 본  의 legacy wrapper
  * 7 메서드를 정의한다. 책임 영역 매트릭스 (spec §1.2):
  *
  * | 책임 | 영역 | 본   | 후속 이슈 |
@@ -60,7 +60,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  * 본 8 메서드의 default body 정책 상세는 본문의 "본문 영역 — 후속 이슈 기여 ( 옵션 B +
  *  정합)" 영역의 KDoc 참조.
  *
- * # v1 호환 wrapper ( 옵션 A)
+ * # legacy wrapper ( 옵션 A)
  *
  * 본 인터페이스는 v1 시그니처 호환 wrapper 메서드 4 개를 [Deprecated] 로 노출한다. v1 호출자
  * (RenderingPipeline / EditorScreen 등) 가 v2 신규 시그니처 (Document 반환 / Document.pages
@@ -368,7 +368,7 @@ interface LayoutEngine {
     // ==================== v1 시그니처 호환 wrapper ( 옵션 A —  영역) ====================
 
     /**
-     * v1 호환 wrapper — v2 의 [layoutDocument] 가 새 [Document] 반환 패턴을 사용하므로,
+     * legacy wrapper — v2 의 [layoutDocument] 가 새 [Document] 반환 패턴을 사용하므로,
      * 본 wrapper 는 내부 mutable state 에 마지막 layout 결과 [Document] 를 저장하는 용도.
      *
      * 호출자 측 v2 마이그레이션 (RenderingPipeline / EditorScreen 등 7 파일) 은 본
@@ -381,7 +381,7 @@ interface LayoutEngine {
     fun calculateLayout(document: Document)
 
     /**
-     * v1 호환 wrapper — v2 는 [Document.pages] 를 직접 노출 (PermanentPage + EphemeralPage 평탄 sequence).
+     * legacy wrapper — v2 는 [Document.pages] 를 직접 노출 (PermanentPage + EphemeralPage 평탄 sequence).
      */
     @Deprecated(
         message = "Use Document.pages directly. v1 compatibility wrapper.",
@@ -390,13 +390,13 @@ interface LayoutEngine {
     fun getPages(): List<Page>
 
     /**
-     * v1 호환 wrapper — v2 의 paragraph bounds 산출은 PositionCalculator 영역 .
+     * legacy wrapper — v2 의 paragraph bounds 산출은 PositionCalculator 영역 .
      */
     @Deprecated("Use PositionCalculator for v2 paragraph bounds. v1 compatibility wrapper.")
     fun getParagraphBounds(paragraphId: ParagraphId): RectEMU?
 
     /**
-     * v1 호환 wrapper — v2 의 document height 산출은 Document.pages 합산 영역 .
+     * legacy wrapper — v2 의 document height 산출은 Document.pages 합산 영역 .
      *
      * 반환 타입:    정합으로 [Long] 격상 — Document-level 누적 높이는
      * 매우 긴 문서 (수천 페이지+) 에서 Int.MAX_VALUE 를 초과할 수 있으므로 Long 보존 (Int 캡 narrow
@@ -406,7 +406,7 @@ interface LayoutEngine {
     fun getDocumentHeight(): Long
 
     /**
-     * v1 호환 wrapper — paragraph 의 [com.starpiece.docunote.domain.layout.model.ParagraphLineLayout] 캐시 조회.
+     * legacy wrapper — paragraph 의 [com.starpiece.docunote.domain.layout.model.ParagraphLineLayout] 캐시 조회.
      *
      * # 동작 (  — D7 정합)
      *

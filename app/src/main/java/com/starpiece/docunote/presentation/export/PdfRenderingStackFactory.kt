@@ -16,7 +16,7 @@ import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
 // v2 RenderingPipeline 으로 격상 완료.
-//   본 팩토리는 v2 [RenderingPipeline] interface + [RenderingPipelineImpl] + [DefaultPageRenderer]
+//   본 팩토리는 [RenderingPipeline] interface + [RenderingPipelineImpl] + [DefaultPageRenderer]
 //   + 5 sub-renderer (TextRendererImpl / BackgroundRendererImpl / HandwritingRenderer /
 //   `presentation.shape.rendering.ShapeRendererImpl` v2 wire / `presentation.image.rendering.ImageRendererImpl` v2 wire)
 //   를 직접 생성하여 격리된 PDF 렌더링 스택을 구성합니다.
@@ -37,7 +37,7 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  * () 와 동일한 격리 보장 패턴을 적용하되, **DPI=72f** 차이로 PDF 표준
  * 좌표계 (1 point = 1/72 inch) 와 일치시킵니다.
  *
- * #   — v2 [RenderingPipeline] interface 격상
+ * #   — [RenderingPipeline] interface 격상
  *
  *  에서 LegacyXxx 3 클래스 (`LegacyRenderingPipeline` / `LegacyTextRenderer` /
  * `LegacyBackgroundRenderer`) 가 폐기되었으며, 본 팩토리는  에서 v2
@@ -50,11 +50,11 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  * - 5 sub-renderer:
  *   - [TextRendererImpl] (paragraph 단위)
  *   - [BackgroundRendererImpl] (Plain 흰색 fallback — UDQ-2 = A)
- *   - [HandwritingRenderer] (v2 [com.starpiece.docunote.presentation.rendering.StrokeRenderer]
+ *   - [HandwritingRenderer] ([com.starpiece.docunote.presentation.rendering.StrokeRenderer]
  *     interface 를 implement —   구현 정합)
- *   - [ShapeRendererImpl] (v2 [com.starpiece.docunote.presentation.rendering.ShapeRenderer]
+ *   - [ShapeRendererImpl] ([com.starpiece.docunote.presentation.rendering.ShapeRenderer]
  *     interface 를 implement —   wire)
- *   - [ImageRendererImpl] (v2 [com.starpiece.docunote.presentation.rendering.ImageRenderer]
+ *   - [ImageRendererImpl] ([com.starpiece.docunote.presentation.rendering.ImageRenderer]
  *     interface 를 implement —   wire)
  *
  * # 격리 보장 ( §1.2 패턴 준용)

@@ -4,24 +4,24 @@ import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.model.FontSizePresets
 
-// v1 `Selection as SelectionModel` import 폐기.
-// v1 `domain/editor/model/Selection.kt` 가 폐기되었으며, 본 파일의 [EditorState.selection]
+// legacy `Selection as SelectionModel` import 폐기.
+// legacy `domain/editor/model/Selection.kt` 가 폐기되었으며, 본 파일의 [EditorState.selection]
 // 필드 또한 폐기됩니다 (호환 wrapper 미도입 — D8 = B 정합).
 
 /**
- * 커서 위치 정보 (Paragraph 기반) — v1 잔존 entity.
+ * 커서 위치 정보 (Paragraph 기반) — legacy entity.
  *
  *
- * - Domain Model v0.4 (Page-First) 적용으로 v1 의 [com.starpiece.docunote.domain.document.model.Section]
+ * - Domain Model v0.4 (Page-First) 적용으로 legacy [com.starpiece.docunote.domain.document.model.Section]
  *   클래스가 폐기되었습니다. 이에 따라 본 entity 의 `section: Section` 필드 또한 폐기됩니다
  *   (호환 wrapper 미도입 — D8 = B 정합).
- * - v1 `Paragraph.getTextLength()` helper 가 폐기되었으므로 본 entity 의 호출도
+ * - legacy `Paragraph.getTextLength()` helper 가 폐기되었으므로 본 entity 의 호출도
  *   `paragraph.runs.sumOf { it.text.length }` (textLength 동일 의미) 로 대체됩니다.
  * - 본 entity 는 v2 EditorEngine / EditorEngineImpl / EditorViewModel 와 무관하며,
  *   다른 Layer (Handwriting / Image / Shape / Compose) 의 v1 호출자가 마이그레이션 완료될 때까지
  *   잔존합니다.
  *
- * # 기존 의미 (v1 잔존)
+ * # 기존 의미 (legacy)
  *
  * 텍스트 편집 중 현재 커서의 위치를 나타냅니다.
  *
@@ -56,10 +56,10 @@ data class CursorPosition(
 }
 
 /**
- * 편집기 상태 — v1 잔존 entity.
+ * 편집기 상태 — legacy entity.
  *
  *
- * v1 `selection: SelectionModel?` 필드가 폐기되었습니다 (v1 `domain/editor/model/Selection.kt`
+ * legacy `selection: SelectionModel?` 필드가 폐기되었습니다 (legacy `domain/editor/model/Selection.kt`
  * 폐기). v2 selection 은 [com.starpiece.docunote.domain.editor.Selection] (anchor / focus
  * 두 [com.starpiece.docunote.domain.editor.Cursor] 표현) 으로 [EditorEngine] /
  * [EditorViewModel] 가 직접 관리합니다.

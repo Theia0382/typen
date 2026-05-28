@@ -65,11 +65,11 @@ import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
 
     /**
-     * v2 [ShapeRenderer] interface method (  wire).
+     * [ShapeRenderer] interface method (  wire).
      *
      * # 책임 (Renderer spec v0.1 §11.3)
      *
-     * Page-First Domain Model v2 의 [ShapeElement] 를 page-local 좌표계 안에서 단일 책임으로
+     * Page-First Domain Model 의 [ShapeElement] 를 page-local 좌표계 안에서 단일 책임으로
      * 렌더링한다. 호출자 ([com.starpiece.docunote.presentation.rendering.DefaultPageRenderer])
      * 는 본 메서드 호출 전 [Canvas] 좌표계를 page-local origin 으로 정렬해 둔다.
      *
@@ -317,7 +317,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      *
      * #   —  회복
      *
-     * Page-First Domain Model v2 의 [ShapeElement] 는 `bounds` / `transform` 필드를
+     * Page-First Domain Model 의 [ShapeElement] 는 `bounds` / `transform` 필드를
      * 직접 노출하므로, 본 메서드에서
      * [HandleRenderer.renderHandles] 의 v2-호환 신규 오버로드 (`bounds + transform` 직접 path)
      * 에 위임하여  정합 (8 ResizeHandle + 1 RotationHandle — ) 의

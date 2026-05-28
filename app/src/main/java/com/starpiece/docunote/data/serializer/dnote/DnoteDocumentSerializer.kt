@@ -143,7 +143,7 @@ class DnoteDocumentSerializer(
  // 기본 생성자 (외부 호출자용) — primary constructor 의 `json: Json = createDefaultJson()`,
  // `imageByteSourceResolver: ImageByteSourceResolver = ImageByteSourceResolver.EMPTY`,
  // `imageByteSink: ImageByteSink = ImageByteSink.NOOP` default 가 자동 적용됩니다 (Java/Kotlin
- // 모두 호환). v1 의 reflection 기반 부모 참조 복원기 의존이 폐기되어 본 클래스는 [Json]
+ // 모두 호환). legacy reflection 기반 부모 참조 복원기 의존이 폐기되어 본 클래스는 [Json]
  // + Image byte resolver / sink 만 주입받습니다 (R4 회복 + — ).
 
  /**
@@ -778,7 +778,7 @@ class DnoteDocumentSerializer(
  *
  * # v2 traversal 정책 (보존)
  *
- * v2 [com.starpiece.docunote.domain.document.model.ImageElement] 는 `referenceKey: String`
+ * [com.starpiece.docunote.domain.document.model.ImageElement] 는 `referenceKey: String`
  * 만 보유하며 바이너리는 *모델 외부* 에서 관리됩니다 (.dnote v2.2 §6.6.4). 본 메서드의
  * 동작은:
  *

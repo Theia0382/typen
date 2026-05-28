@@ -4,7 +4,7 @@ import com.starpiece.docunote.domain.document.exception.DomainInvariantViolation
 import kotlinx.serialization.Serializable
 
 /**
- * 단락 (Paragraph) — Page-First Domain Model v2 entity.
+ * 단락 (Paragraph) — Page-First Domain Model entity.
  *
  * [TextFlow] 안의 paragraph 단위로, 동일 흐름을 공유하는 모든 [EphemeralPage] 들이 본
  * paragraph 시퀀스의 슬라이스를 노출합니다. v2 에서는 `runs: List<Run>` 만 직접 보유하며,
@@ -47,7 +47,7 @@ import kotlinx.serialization.Serializable
  * # Domain Layer 순수성
  *
  * `android.*` / `androidx.*` 의존 0. 직렬화는 [kotlinx.serialization] 으로 수행됩니다.
- * v1 의 `@Transient parentSection` 양방향 참조가 폐기되었으므로, 직렬화 후
+ * legacy `@Transient parentSection` 양방향 참조가 폐기되었으므로, 직렬화 후
  * `restoreParentReferences` 등 reflection 복원 코드가 더 이상 필요하지 않습니다.
  *
  * @property id 단락 식별자 ([ParagraphId], TextFlow 안 유일 — I-TF3, Document 안 유일 — I-D7)

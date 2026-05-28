@@ -970,7 +970,7 @@ fun EditorScreen(
                     //   의 ShapeDrawing branch 가 활성화 ( 영역 — Layer placement).
                     // - **— onShapeStyleChanged**: stub Log lambda 폐기 →
                     //   [ShapeViewModel.setStyle] dispatch 결선. ShapeViewModel 의 method 명은
-                    //   `setStyle` (`setShapeStyle` 이 아닌 — v2 정합).
+                    //   `setStyle` (`setShapeStyle` 이 아닌).
                     // - **— onImageInsertRequested**: stub Log lambda 폐기 →
                     //   [imagePickerLauncher.launch]("image/*") 호출 결선. SAF GetContent 가
                     //   image/* MIME filter 로 시스템 image picker 호출 → URI 결과 → 상단의

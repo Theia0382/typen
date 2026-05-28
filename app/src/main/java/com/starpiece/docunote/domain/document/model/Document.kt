@@ -4,7 +4,7 @@ import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import kotlinx.serialization.Serializable
 
 /**
- * 문서 (Document) — Page-First Domain Model v2 의 최상위 entity.
+ * 문서 (Document) — Page-First Domain Model 의 최상위 entity.
  *
  * [Page] (PermanentPage / EphemeralPage) 가 평탄 (flat) sequence 로 나열된 [pages] 와
  * 선택적 [metadata] 를 보유합니다. v0.x 에서는 *single permanent flow* 모델 — 본 클래스의
@@ -42,7 +42,7 @@ import kotlinx.serialization.Serializable
  *
  * # createEmpty() 정책
  *
- * v1 의 [Document.Companion.createEmpty] 는 Document → Section → Paragraph → Run(빈 텍스트)
+ * legacy [Document.Companion.createEmpty] 는 Document → Section → Paragraph → Run(빈 텍스트)
  * 4 단 trie 를 생성했습니다. v2 는 Section 이 폐기되었으므로 Document → PermanentPage
  * → TextFlow → Paragraph → Run 의 5 단 (단 PermanentPage 는 자기 흐름 owner) 으로 재정의:
  *
@@ -80,7 +80,7 @@ import kotlinx.serialization.Serializable
  *
  * `Run` 의 [TextFormat] 기본 생성자 ([TextFormat.fontSize] = 22 = 11pt) 와
  * [SimpleTextFormat] (`fontSize = FontSizePresets.DEFAULT = 12f → toHalfPoints(12f) = 24 = 12pt`)
- * 는 *서로 다른 default* 를 갖습니다. v1 의 [Document.Companion.createEmpty] 가
+ * 는 *서로 다른 default* 를 갖습니다. legacy [Document.Companion.createEmpty] 가
  * `SimpleTextFormat().toTextFormat()` 을 사용했으므로 (line 248 v1 원본), v2 도 동일 패턴을
  * 보존하여 새 문서 생성 시 폰트 크기 12pt (UI / Editor SSoT) 가 자연 적용되도록 합니다.
  * `SimpleTextFormat` 은 동일 Domain Layer (`domain/editor/model/EditorState.kt`) 의 클래스
@@ -97,7 +97,7 @@ import kotlinx.serialization.Serializable
  * `android.*` / `androidx.*` 의존 0. `SimpleTextFormat` 은 동일 Domain Layer
  * (`domain/editor/model`) 클래스. 직렬화는 [kotlinx.serialization] 으로 수행되며,
  * `pages` 가 sealed [Page] 의 polymorphic 직렬화 (`@SerialName("permanent" / "ephemeral")`)
- * 로 자연 처리됩니다. v1 의 `@Transient parentDocument` 양방향 참조 reflection 복원기가
+ * 로 자연 처리됩니다. legacy `@Transient parentDocument` 양방향 참조 reflection 복원기가
  * 더 이상 필요하지 않습니다.
  *
  * @property id 문서 식별자 ([DocumentId], 라이브러리 항목 단위 유일).

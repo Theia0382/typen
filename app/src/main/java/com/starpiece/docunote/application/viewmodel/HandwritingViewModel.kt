@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.sqrt
 
 /**
- * 손글씨 입력 및 지우개 ViewModel — Page-First Domain Model v2 정합.
+ * 손글씨 입력 및 지우개 ViewModel — Page-First Domain Model.
  *
  * # 책임
  *
@@ -34,14 +34,13 @@ import kotlin.math.sqrt
  * - Document 의 모든 [StrokeElement] 집계 ([allStrokeElements]) — UI 렌더링 source.
  * - 지우개 처리 (선분-원 교차 감지) — Page.overlays 안 [StrokeElement] 삭제.
  *
- * # v1 → v2 마이그레이션
+ * # 도메인 모델
  *
- * - v1 의 `Stroke` (`handwriting/model/Stroke.kt`) / `DrawingElement`
- *   (`document/model/DrawingElement.kt`) → v2 [StrokeElement] (PageElement sealed 자식 1/3).
- * - v1 의 `TextEditorEngine` 직접 의존 → [EditorViewModel] 만 의존 (단일 dispatch 진입점).
- * - v1 의 `Paragraph.addElement` / `Paragraph.removeElement` 직접 mutation → [EditorCommand.AddOverlay]
- *   dispatch (격상 atomic transaction 트리거 가능 — EphemeralPage → PermanentPage 시 PageId 승계 I-FP3).
- * - 지우개 영역 (paragraph-level) → page-level [Page.overlays] 안 [StrokeElement] 직접 삭제.
+ * - [StrokeElement] (PageElement sealed 자식 1/3) 를 산출하여 [Page.overlays] 에 추가.
+ * - [EditorViewModel] 만 의존 (단일 dispatch 진입점).
+ * - [EditorCommand.AddOverlay] dispatch (atomic transaction 트리거 가능 — EphemeralPage →
+ *   PermanentPage 시 PageId 승계 I-FP3).
+ * - 지우개: page-level [Page.overlays] 안 [StrokeElement] 직접 삭제.
  *
  * # UDQ-2 = A 정합 (StrokeSerializerUtil 폐기)
  *
@@ -58,9 +57,8 @@ import kotlin.math.sqrt
  *
  * # 지우개 알고리즘 보존
  *
- * 2-단계 교차 감지 (Bounding Box 빠른 필터 + 선분-원 정밀 검사) 는 v1 동작 그대로 보존.
- * 좌표는 모두 Page-local EMU. v2 차이는 *대상 데이터 구조* 만 — Paragraph.elements
- * (v1) → Page.overlays (v2).
+ * 2-단계 교차 감지 (Bounding Box 빠른 필터 + 선분-원 정밀 검사).
+ * 좌표는 모두 Page-local EMU. 대상은 Page.overlays 안 [StrokeElement].
  *
  * @property editorViewModel [EditorCommand] dispatch + [Document] / [Cursor] 상태 SSoT.
  *

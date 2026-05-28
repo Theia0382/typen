@@ -7,19 +7,19 @@ import android.util.LruCache
 import com.starpiece.docunote.BuildConfig
 
 /**
- * referenceKey → Bitmap 디코딩 + LRU 캐시 — Page-First Domain Model v2 정합
+ * referenceKey → Bitmap 디코딩 + LRU 캐시 — Page-First Domain Model
 
  *
  * # 책임
  *
- * v2 [com.starpiece.docunote.domain.document.model.ImageElement] 의 [referenceKey]
+ * [com.starpiece.docunote.domain.document.model.ImageElement] 의 [referenceKey]
  * (`.dnote` media/ 파트 entry key) 를 키로 Bitmap 인스턴스를 LRU 캐시합니다. 동일 이미지의
  * 반복 디코딩을 방지합니다.
  *
  * # v1 → v2 마이그레이션
  *
- * - v1 `get(imageId, base64Data)` → v2 [get] (`referenceKey`, byte source provider) 정합.
- * - v1 `ImageElement.imageData: String` (Base64 inline) 의존 폐기 → v2 byte source 는
+ * - legacy `get(imageId, base64Data)` → [get] (`referenceKey`, byte source provider) 정합.
+ * - legacy `ImageElement.imageData: String` (Base64 inline) 의존 폐기 → v2 byte source 는
  *   호출자가 lambda 로 주입 (LibraryRepository 가 `.dnote` media/ 파트에서 byte 를 읽어
  *   주입 — 후속 이슈 영역).
  * - 캐시 키: `String` referenceKey 보존 (`media/img-{uuid}.{ext}` 명명 규칙 — `.dnote`
@@ -53,7 +53,7 @@ class ImageBitmapCache {
         private const val MAX_CACHE_SIZE_BYTES = 50 * 1024 * 1024
 
         /**
-         * 다운샘플링 최대 dimension — v1 의 ImageElement.MAX_RENDER_DIMENSION 정합.
+         * 다운샘플링 최대 dimension — legacy ImageElement.MAX_RENDER_DIMENSION 정합.
          */
         const val MAX_RENDER_DIMENSION = 2048
     }
@@ -93,7 +93,7 @@ class ImageBitmapCache {
      *
      * # byte source 책임
      *
-     * v2 정합으로 Bitmap byte 는 `.dnote` media/ 파트에서 읽어옵니다. 호출자
+     * Bitmap byte 는 `.dnote` media/ 파트에서 읽어옵니다. 호출자
      * (LibraryRepository / ImageRenderer) 가 [byteSource] lambda 로 byte 공급 — 후속 이슈
      * 영역 (DnoteDocumentSerializer / LibraryRepository media/ 정합) 에서 결선됩니다.
      *

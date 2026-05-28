@@ -16,7 +16,7 @@ import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
 // v2 RenderingPipeline 으로 격상 완료.
-//   본 팩토리는 v2 [RenderingPipeline] interface + [RenderingPipelineImpl] + [DefaultPageRenderer]
+//   본 팩토리는 [RenderingPipeline] interface + [RenderingPipelineImpl] + [DefaultPageRenderer]
 //   + 5 sub-renderer 를 직접 생성하여 격리된 Thumbnail 렌더링 스택을 구성합니다.
 import com.starpiece.docunote.presentation.rendering.BackgroundRendererImpl
 import com.starpiece.docunote.presentation.rendering.DefaultPageRenderer
@@ -34,7 +34,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  * 직접 재사용하면 viewport / screenSize / scale 상태가 오염될 위험이 있다 (Planning P6).
  * 본 팩토리는 [create] 호출마다 격리된 새 인스턴스 그래프를 생성하여 동시성/멱등성을 보장한다.
  *
- * #   — v2 [RenderingPipeline] interface 격상
+ * #   — [RenderingPipeline] interface 격상
  *
  *  에서 LegacyXxx 3 클래스가 폐기되었으며, 본 팩토리는  에서 v2
  * [RenderingPipeline] interface 를 직접 생성합니다:
@@ -161,12 +161,12 @@ class ThumbnailRenderingStackFactory(
  * [ThumbnailRenderingStackFactory.create] 가 반환하는 일회용 그래프.
  * 호출 흐름이 끝나면 GC 가 회수하므로 별도 dispose 불필요.
  *
- * #   — v2 [RenderingPipeline] interface 격상
+ * #   — [RenderingPipeline] interface 격상
  *
  * `pipeline` 필드 타입이  폐기된 `LegacyRenderingPipeline` 에서 v2
  * [RenderingPipeline] interface 로 격상되었습니다.
  *
- * @property pipeline 격리된 v2 [RenderingPipeline] 인스턴스
+ * @property pipeline 격리된 [RenderingPipeline] 인스턴스
  * @property layoutEngine 격리된 [LayoutEngine] 인스턴스 ([RenderingPipeline] 과 의존성 공유)
  * @property positionCalculator 격리된 [PositionCalculator] 인스턴스 (screenSize 설정 완료)
  */

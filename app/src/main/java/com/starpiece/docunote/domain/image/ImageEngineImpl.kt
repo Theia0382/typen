@@ -6,7 +6,7 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
- * [ImageEngine] 의 표준 구현 — Page-First Domain Model v2 정합.
+ * [ImageEngine] 의 표준 구현 — Page-First Domain Model.
  *
  * # 책임 (builder-only)
  *
@@ -18,13 +18,13 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * # v1 → v2 마이그레이션
  *
- * - v1 `imageData: String` (Base64 inline) → v2 [ImageElement.referenceKey] (`.dnote` media/
+ * - legacy `imageData: String` (Base64 inline) → [ImageElement.referenceKey] (`.dnote` media/
  *   파트 entry key) 정합.
- * - v1 `originalWidth` / `originalHeight` 필드 폐기 → 본 builder 가 픽셀 크기 + DPI 를
+ * - legacy `originalWidth` / `originalHeight` 필드 폐기 → 본 builder 가 픽셀 크기 + DPI 를
  *   받아 EMU 변환된 bounds 만 산출 (실 이미지 크기는 referenceKey 가 가리키는 media 파트
  *   디코딩 단계에서 결정).
- * - v1 `Document` / `Paragraph` 인자 의존 폐기 (Page.overlays 추가는 호출자 dispatch).
- * - v1 `applyTransform` / `getImage` / `findImageAt` / `deleteImage` / `getImagesInParagraph`
+ * - legacy `Document` / `Paragraph` 인자 의존 폐기 (Page.overlays 추가는 호출자 dispatch).
+ * - legacy `applyTransform` / `getImage` / `findImageAt` / `deleteImage` / `getImagesInParagraph`
  *   메서드 폐기 — 모든 조회 / 변경은 호출자 (ViewModel) 가 [com.starpiece.docunote.domain.document.model.Document]
  *   / [com.starpiece.docunote.domain.document.model.Page] immutable copy-on-write 로 직접
  *   수행 (HandwritingViewModel.eraseStrokeElementsAt 패턴 정합).

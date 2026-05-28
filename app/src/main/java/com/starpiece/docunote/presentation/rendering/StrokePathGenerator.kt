@@ -53,11 +53,11 @@ import kotlin.math.sqrt
  * @property dpi 디스플레이 DPI (EMU -> Pixel 변환용)
  * # v1 → v2 마이그레이션
  *
- * 본 generator 의 입력은 v2 [StrokeElement] (PageElement sealed 자식 1/3) 입니다 — v1
+ * 본 generator 의 입력은 [StrokeElement] (PageElement sealed 자식 1/3) 입니다 — v1
  * `Stroke` (`handwriting/model/Stroke.kt`) 는 폐기되었습니다. DeterministicBrush 알고리즘
  * (Catmull-Rom 보간 / variable-width outline / tangent-continuous caps k=0.75 / 4 brush
  * 종류) 는 그대로 보존됩니다 — entity 시그니처 (`points` / `penType` / `baseWidth`) 만
- * v2 정합으로 갱신.
+ * 갱신.
  *
  * @see StrokeElement
  * @see DeterministicBrush 굵기 계산 SSoT

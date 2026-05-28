@@ -18,7 +18,7 @@ import androidx.core.view.WindowCompat
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.R
 // v1 ParagraphViewModel / RenderingViewModel 폐기에 따라
-// v2 [EditorViewModel] 단일 진입점으로 마이그레이션.
+// [EditorViewModel] 단일 진입점으로 마이그레이션.
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.presentation.compose.navigation.AppNavHost

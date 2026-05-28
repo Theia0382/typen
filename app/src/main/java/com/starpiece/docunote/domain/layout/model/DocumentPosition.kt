@@ -7,7 +7,7 @@ import com.starpiece.docunote.domain.document.model.RunId
  * 문서 안 위치 — `PositionCalculator.calculateRect` / `calculateCursorRect` 의 입력 타입.
  *
  * paragraph + (선택) Run + paragraph-안 char offset 으로 문서 안 임의 위치 (cursor / selection
- * boundary) 를 표현합니다. 본 타입은 v1 의 동명 타입을 Page-First Domain Model (v2) 식별자 기반으로
+ * boundary) 를 표현합니다. 본 타입은 legacy 동명 타입을 Page-First Domain Model 식별자 기반으로
  * 재정의한 것입니다.
  *
  * # v1 → v2 변경

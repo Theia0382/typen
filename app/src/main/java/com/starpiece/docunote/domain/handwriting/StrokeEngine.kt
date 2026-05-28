@@ -5,7 +5,7 @@ import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 
 /**
- * 손글씨 스트로크 엔진 인터페이스 — Page-First Domain Model v2 정합.
+ * 손글씨 스트로크 엔진 인터페이스 — Page-First Domain Model.
  *
  * # 책임
  *

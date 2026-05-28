@@ -11,7 +11,7 @@ import java.time.Instant
 import java.time.format.DateTimeParseException
 
 /**
- * 문서 메타데이터 (DocumentMetadata) — Page-First Domain Model v2.
+ * 문서 메타데이터 (DocumentMetadata) — Page-First Domain Model.
  *
  * [Document] 의 선택적 메타데이터를 표현합니다. v0.x 에서는 spec v0.2 §3.11 의 최소
  * 시그니처 (3 필드, 모두 nullable) 만 정의하며, 작성자 / 태그 등 향후 확장 여지는 자식

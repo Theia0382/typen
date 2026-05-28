@@ -5,7 +5,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * 영구 페이지 (PermanentPage) — Page-First Domain Model v2.
+ * 영구 페이지 (PermanentPage) — Page-First Domain Model.
  *
  * 사용자가 명시적으로 만든 페이지 또는 [EphemeralPage] 가 사용자 액션으로 격상된 페이지
  * 입니다. 다음의 두 핵심 특성을 갖습니다:

@@ -19,7 +19,7 @@ import com.starpiece.docunote.presentation.rendering.StrokeRenderer
 import java.lang.ref.WeakReference
 
 /**
- * 손글씨 렌더러 — Page-First Domain Model v2 정합 (  +  ).
+ * 손글씨 렌더러 — Page-First Domain Model (  +  ).
  *
  * Canvas 에 손글씨 [StrokeElement] (PageElement sealed 자식 1/3) 를 렌더링합니다.
  *
@@ -87,7 +87,7 @@ class HandwritingRenderer(
      *
      * # 책임 (Renderer spec v0.1 §5.2 / §11.3)
      *
-     * Page-First Domain Model v2 의 [StrokeElement] 를 page-local 좌표계 안에서 단일 책임으로
+     * Page-First Domain Model 의 [StrokeElement] 를 page-local 좌표계 안에서 단일 책임으로
      * 렌더링한다. 호출자 ([com.starpiece.docunote.presentation.rendering.DefaultPageRenderer]) 는
      * 본 메서드 호출 전 [Canvas] 좌표계를 page-local origin 으로 정렬해 둔다.
      *
@@ -369,7 +369,7 @@ class HandwritingRenderer(
      *
      * # v1 → v2 마이그레이션 ( )
      *
-     * v1 `renderDrawingElement(element: DrawingElement)` 는 폐기되었습니다 — v2 의
+     * legacy `renderDrawingElement(element: DrawingElement)` 는 폐기되었습니다 — v2 의
      * 각 stroke 는 [Page.overlays] 안 독립된 [StrokeElement] 이므로, 호출자는 페이지
      * 단위로 본 메서드를 element 마다 직접 호출합니다 (Page-First 정합).
      *

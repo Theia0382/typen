@@ -10,13 +10,13 @@ import kotlinx.serialization.Serializable
 /**
  * 손글씨 스트로크 element ([PageElement] 의 sealed 자식 1/3).
  *
- * Page-First Domain Model v2 에서 손글씨 스트로크는 [PageElement] 자식으로 직접 정의됩니다.
+ * Page-First Domain Model 에서 손글씨 스트로크는 [PageElement] 자식으로 직접 정의됩니다.
  *
- * **D4 결정** (Planning §결정 매트릭스): v1 의 `Stroke` 클래스 (handwriting/model/Stroke.kt) 는
+ * **D4 결정** (Planning §결정 매트릭스): legacy `Stroke` 클래스 (handwriting/model/Stroke.kt) 는
  * 본 이슈 범위에서 폐기됩니다. v2 에서는 손글씨 고유 속성 ([penType] / [color] / [baseWidth] /
  * [points]) 을 본 element 의 inline 필드로 직접 보유합니다.
  *
- * v1 의 Stroke 클래스를 import 하지 않고, [PenType] / [StrokePoint] 만 재사용합니다.
+ * legacy Stroke 클래스를 import 하지 않고, [PenType] / [StrokePoint] 만 재사용합니다.
  *
  * 좌표계: 모든 좌표는 Page-local EMU. [bounds] 는 Page 좌상단 = `(0, 0)` 기준 절대 좌표.
  * 직렬화: `@SerialName("stroke")` 으로 [PageElement] sealed polymorphism discriminator 부여.

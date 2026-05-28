@@ -9,7 +9,7 @@ import com.starpiece.docunote.domain.document.model.PageSettings
  *
  * # 책임 (Renderer spec v0.1 §11.3)
  *
- * Page-First Domain Model v2 의 [PageSettings] 를 입력으로 받아 단일 페이지의 배경 (그림자,
+ * Page-First Domain Model 의 [PageSettings] 를 입력으로 받아 단일 페이지의 배경 (그림자,
  * 흰색 용지, 테두리 등) 을 page-local 좌표계 안에서 단일 책임으로 렌더링한다.
  *
  * 본 interface 는 다음을 명시적으로 책임지지 않는다 (책임 분리):

@@ -3,7 +3,7 @@ package com.starpiece.docunote.domain.document.model
 import kotlinx.serialization.Serializable
 
 /**
- * 페이지 (Page) — Page-First Domain Model v2 의 최상위 분류.
+ * 페이지 (Page) — Page-First Domain Model 의 최상위 분류.
  *
  * [Document] 의 페이지 분류를 표현하는 sealed class 로, 두 자식만 갖습니다 (D6):
  * - [PermanentPage] — 사용자가 명시적으로 만든 페이지 또는 자동 생성 후 격상된 페이지.

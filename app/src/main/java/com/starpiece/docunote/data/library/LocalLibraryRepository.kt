@@ -78,7 +78,7 @@ import java.util.UUID
  * 본 Repository 의 [createDocument] / [rename] 은 다음 1-arg 흐름을 따릅니다:
  *
  * 1. `Document.metadata` 를 `DocumentMetadata(displayName = name, modifiedAt = Instant.now())` 로 사전 갱신
- * - [Document] 가 `class` (data class 미사용, Domain Model v2 invariant 보호) 이므로
+ * - [Document] 가 `class` (data class 미사용, domain model invariant 보호) 이므로
  * 신규 [Document] 인스턴스 생성 (id / pages 보존, metadata 만 교체).
  * - [DocumentMetadata] 는 `data class` 이므로 `copy(displayName = ..., modifiedAt = ...)` 안전.
  * 2. `documentRepository.saveDocument(updated, sourceUri)` 1-arg 호출

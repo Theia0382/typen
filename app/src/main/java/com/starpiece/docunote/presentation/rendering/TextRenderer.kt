@@ -10,7 +10,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  *
  * # 책임 (Renderer spec v0.1 §11.3)
  *
- * Page-First Domain Model v2 의 [Paragraph] 를 page-local 좌표계 안에서 단일 책임으로
+ * Page-First Domain Model 의 [Paragraph] 를 page-local 좌표계 안에서 단일 책임으로
  * 렌더링한다. 책임은 다음과 같이 좁게 한정된다:
  *
  * - 입력으로 받은 [paragraph] / [lineLayout] / [paragraphTopPageLocal] / [mediaContext] 만

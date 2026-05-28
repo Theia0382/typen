@@ -8,7 +8,7 @@ import com.starpiece.docunote.domain.document.model.RunId
  * Hit Test 결과 — `PositionCalculator.hitTest` 의 반환 타입.
  *
  * 화면 터치 좌표 → 문서 위치 매핑의 결과를 sealed hierarchy 로 표현합니다. 본 타입은 v1
- * 의 동명 타입을 Page-First Domain Model (v2) 식별자 기반으로 재정의한 것입니다.
+ * 의 동명 타입을 Page-First Domain Model 식별자 기반으로 재정의한 것입니다.
  *
  * # v1 → v2 변경
  *

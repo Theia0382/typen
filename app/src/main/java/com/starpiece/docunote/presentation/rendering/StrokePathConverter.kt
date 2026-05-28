@@ -5,7 +5,7 @@ import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 
 /**
- * Page-First Domain Model v2 의 [StrokeElement] (좌표 + 필압) 를 Android [Path] 로 변환하는
+ * Page-First Domain Model 의 [StrokeElement] (좌표 + 필압) 를 Android [Path] 로 변환하는
  * 컨버터.
  *
  * # 책임 (DeterministicBrush 알고리즘 보존)
@@ -21,7 +21,7 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  *
  * # v1 → v2 마이그레이션 정합
  *
- * v1 `Stroke` (`handwriting/model/Stroke.kt`) 는 폐기되었으며, 본 변환기는 v2
+ * legacy `Stroke` (`handwriting/model/Stroke.kt`) 는 폐기되었으며, 본 변환기는 v2
  * [StrokeElement] (PageElement sealed 자식 1/3) 의 `points: List<StrokePoint>` 를 직접
  * 사용합니다. [StrokePoint] 자체의 좌표 / 필압 / timestamp 시그니처는 v1 / v2 동일.
  *

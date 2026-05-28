@@ -87,7 +87,7 @@ class LocalDocumentRepository(
  *
  * # (R-NEW1 회복)
  *
- * v1 의 [Document]`.validate()` API 가 Domain Model v2 에서 폐기되어
+ * legacy [Document]`.validate()` API 가 domain model 에서 폐기되어
  * 외부 검증기 ([DocumentValidator.validate]) 로 교체되었습니다. 본 메서드의 검증
  * 호출 경로도 외부 검증기로 동기화 (호출 site 강제 정책 일치).
  *
@@ -167,7 +167,7 @@ class LocalDocumentRepository(
  *
  * # (R-NEW1 회복)
  *
- * v1 의 [Document]`.validate()` API 가 Domain Model v2 에서 폐기되어
+ * legacy [Document]`.validate()` API 가 domain model 에서 폐기되어
  * 외부 검증기 ([DocumentValidator.validate]) 로 교체되었습니다. 본 메서드의 검증
  * 호출 경로도 외부 검증기로 동기화.
  *

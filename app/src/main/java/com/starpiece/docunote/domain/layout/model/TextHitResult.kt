@@ -6,7 +6,7 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
  * 텍스트 hit test 결과 — LayoutEngine spec v0.3 §11.1 의 `hitTestText` 반환 타입.
  *
  * Page-local EMU 좌표가 가리키는 텍스트 위치를 paragraph / line / segment / char-offset
- * 4 단계로 표현한다. v1 의 `HitTestResult` 가 Document → Section → Paragraph → Run 4-tuple
+ * 4 단계로 표현한다. legacy `HitTestResult` 가 Document → Section → Paragraph → Run 4-tuple
  * 이었던 것과 달리, v2 는 Page-First 모델 (Section 폐기) 정합으로 paragraph
  * 단위로 직접 식별한다.
  *

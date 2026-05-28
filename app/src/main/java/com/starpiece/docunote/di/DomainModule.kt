@@ -9,16 +9,6 @@ import org.koin.dsl.module
  *
  * Domain Layer의 독립적인 컴포넌트들을 Koin DI로 정의합니다.
  *
- * # 변경 (D8 = B 정합)
- *
- * v1 잔존 의존성이 폐기됨:
- * - `TextFormatter` (Singleton) — `domain/editor/TextFormatter.kt` 폐기에 따라 등록 제거
- * - `CursorManager` (Factory) — `domain/editor/CursorManager.kt` 폐기에 따라 등록 제거
- *
- * 이들은 v2 [com.starpiece.docunote.domain.editor.EditorEngine] /
- * [com.starpiece.docunote.domain.editor.EditorEngineImpl] 가 흡수했으며,
- * v2 [EditorViewModel] 은 `EditorEngine` 만 의존합니다.
- *
  * Clean Architecture 원칙:
  * - Domain Layer 인터페이스를 타입으로 사용
  * - Presentation Layer 구현체를 바인딩 (Logger)

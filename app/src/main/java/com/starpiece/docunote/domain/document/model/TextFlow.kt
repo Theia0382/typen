@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 /**
  * 텍스트 흐름 (TextFlow) — Permanent-scoped 모델.
  *
- * Page-First Domain Model v2 의 핵심 entity 입니다.
+ * Page-First Domain Model 의 핵심 entity 입니다.
  * 한 [TextFlow] 인스턴스는 정확히 한 [PermanentPage] 가 소유 (own) 하며 (I-TF1, 인스턴스
  * identity 기반), 그 PermanentPage 와 0..n 개의 자식 [EphemeralPage] 들이 동일한
  * paragraph 시퀀스를 공유합니다. EphemeralPage 는 본 텍스트 흐름의 [paragraphs] 안에서

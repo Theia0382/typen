@@ -32,7 +32,7 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
 import com.starpiece.docunote.domain.layout.model.TextHitResult
 
 /**
- * Page-First Domain Model (v2) 의 LayoutEngine 표준 구현.
+ * Page-First Domain Model 의 LayoutEngine 표준 구현.
  *
  * # 책임 영역 (본  — )
  *
@@ -103,7 +103,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  * # 본 Stage 영역 외
  *
  * 다음 메서드 / 항목은 본 Stage 에서 본문 작성 금지:
- *   - v1 호환 wrapper 7 메서드
+ *   - legacy wrapper 7 메서드
  *   - 단위 테스트 (LayoutCacheTest 등)
  *
  * # Domain Layer 순수성
@@ -1688,7 +1688,7 @@ class LayoutEngineImpl(
             //   parentPermanent.ephemeralPageIds 안 ephemeralPageId 직후의 자식들 (followingChildren)
             //   은 cover 영역이 v2 도메인 invariant (I-PP3/I-PP4) 안 *parent 의 잔여 paragraphs* 영역.
             //   따라서 promoted 로 이동하면 parent 의 잔여 paragraphs 가 cover 안 됨 (I-PP3 위반).
-            //   v2 정합 path = followingChildren 가 parent 안 잔존 + 새 parent.paragraphs 인덱스
+            //   current path = followingChildren 가 parent 안 잔존 + 새 parent.paragraphs 인덱스
             //   기준으로 flowRange 재정렬 ([partitionFollowingChildrenForPromotion] helper 호출).
             val followingChildIds = parentPermanent.ephemeralPageIds
                 .subList(ephemeralIndexInParent + 1, parentPermanent.ephemeralPageIds.size)
@@ -1968,10 +1968,10 @@ class LayoutEngineImpl(
      * followingChildren 의 flowRange 는 **parent 의 잔여 paragraphs 영역** (= [endParaIndex, end)
      * + Case B endSideRightSplit) 을 cover 한다 — 즉, 격상 후에도 cover 대상이 parent 안에 잔존.
      *
-     * 따라서 v2 정합 path = followingChildren 가 parent 안 잔존 + 새 `updatedParent.paragraphs`
+     * 따라서 current path = followingChildren 가 parent 안 잔존 + 새 `updatedParent.paragraphs`
      * 인덱스 기준으로 flowRange 재정렬 (= 본 helper 반환의 first 영역).
      *
-     * # algorithm (v2)
+     * # algorithm
      *
      * 1. 각 followingChild 의 (oldStartParaIndex, oldStartCharInPara) + (oldEndParaIndex,
      *    oldEndCharInPara) 를 new updatedParent 안 (newStart, newEnd) 로 매핑
@@ -5081,10 +5081,10 @@ class LayoutEngineImpl(
         const val CARET_WIDTH_EMU: Int = 1
     }
 
-    // ===== v1 호환 wrapper ( 옵션 A —  영역) =====
+    // ===== legacy wrapper ( 옵션 A —  영역) =====
 
     /**
-     * **v1 호환 wrapper 의 mutable state** — `calculateLayout(document)` 호출 결과를 저장.
+     * **legacy wrapper 의 mutable state** — `calculateLayout(document)` 호출 결과를 저장.
      *
      * v2 의 [layoutDocument] 는 새 Document 를 반환하는 immutable copy-on-write 패턴이지만,
      * v1 호출자 (RenderingPipeline / EditorScreen 등 7 파일) 는 `calculateLayout(document)`
@@ -5105,7 +5105,7 @@ class LayoutEngineImpl(
     private var lastLayoutDocument: Document? = null
 
     /**
-     * v1 호환 wrapper — [layoutDocument] 호출 + 결과를 [lastLayoutDocument] 에 저장.
+     * legacy wrapper — [layoutDocument] 호출 + 결과를 [lastLayoutDocument] 에 저장.
      *
      * v1 호출자 (RenderingPipeline / EditorScreen 등) 는 `calculateLayout(document)` 호출 후
      * 인자 없이 `getPages()` / `getDocumentHeight()` 등을 호출하므로, 본 wrapper
@@ -5123,10 +5123,10 @@ class LayoutEngineImpl(
     }
 
     /**
-     * v1 호환 wrapper — [lastLayoutDocument] 의 pages 반환.
+     * legacy wrapper — [lastLayoutDocument] 의 pages 반환.
      *
      * `calculateLayout` 미호출 상태에서는 빈 리스트 반환 (v1 동작 정합 — `LayoutEngine.kt`
-     * v1 의 `getPages(): List<PageInfo> = emptyList()` default 정합).
+     * legacy `getPages(): List<PageInfo> = emptyList()` default 정합).
      *
      * 호출자 v2 마이그레이션 시 ( / 154) `Document.pages` 직접 사용으로 교체 예정.
      */
@@ -5137,7 +5137,7 @@ class LayoutEngineImpl(
     override fun getPages(): List<Page> = lastLayoutDocument?.pages ?: emptyList()
 
     /**
-     * v1 호환 wrapper — paragraph 의 Document-level bounds 산출.
+     * legacy wrapper — paragraph 의 Document-level bounds 산출.
      *
      * # 동작
      *
@@ -5194,7 +5194,7 @@ class LayoutEngineImpl(
     }
 
     /**
-     * v1 호환 wrapper — Document 전체 height (모든 Page 의 `pageSize.heightEmu` 합) 반환.
+     * legacy wrapper — Document 전체 height (모든 Page 의 `pageSize.heightEmu` 합) 반환.
      *
      * # 동작
      *
@@ -5215,12 +5215,12 @@ class LayoutEngineImpl(
     }
 
     /**
-     * v1 호환 wrapper — paragraph 의 [ParagraphLineLayout] 캐시 조회 .
+     * legacy wrapper — paragraph 의 [ParagraphLineLayout] 캐시 조회 .
      *
      * # 동작
      *
      * `lastLayoutDocument` 의 PermanentPage 들을 순회하며 [paragraphId] 가 속한 PermanentPage 검색.
-     * 검색된 PermanentPage 의 `contentArea.width` 를 자동 산출 후 v2 [getLineLayout] 본격 메서드 호출
+     * 검색된 PermanentPage 의 `contentArea.width` 를 자동 산출 후 [getLineLayout] 본격 메서드 호출
      * (Tier 1 캐시 hit / miss 자연 분기).
      *
      * # `calculateLayout` 미호출 상태

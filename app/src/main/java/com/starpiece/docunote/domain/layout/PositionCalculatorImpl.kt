@@ -23,7 +23,7 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  * 2. **Hit Test / cursor query 위임 (v2 마이그레이션)**: [hitTest] / [calculateRect] /
  *    [calculateCursorRect] 의 본문은 [LayoutEngine] v2 의 [LayoutEngine.hitTestText] /
  *    [LayoutEngine.resolveCaretPosition] 등에 위임 + 결과를 화면 좌표 / [HitTestResult] /
- *    [Rectangle2D] 로 변환만 수행합니다. v1 의 1,954 LOC 자체 hit test 로직 (findSectionAt /
+ *    [Rectangle2D] 로 변환만 수행합니다. legacy 1,954 LOC 자체 hit test 로직 (findSectionAt /
  *    findParagraphAt / findRunAt 등 28 helper) 은 모두 v2 위임으로 단순화되었습니다.
  *
  * # v1 → v2 전환 매트릭스
@@ -69,7 +69,7 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  * @property screenDensity 디바이스 화면 density (dp scale, 일반적으로 1.0 ~ 4.0 범위)
  * @property textMeasurement 텍스트 측정 인터페이스 (Platform-independent — Clean Architecture)
  * @property logger Domain 로깅 인터페이스
- * @property layoutEngine v2 [LayoutEngine] (hit test / cursor query 위임 대상). null 이면 본 메서드들이
+ * @property layoutEngine [LayoutEngine] (hit test / cursor query 위임 대상). null 이면 본 메서드들이
  *                        실패 ([HitTestResult.OutOfBounds] / [Rectangle2D.EMPTY]) 반환.
  *
  * @see PositionCalculator
@@ -363,7 +363,7 @@ class PositionCalculatorImpl(
     /**
      * Hit Test 결과의 (paragraphId, lineIndex, segmentIndex) → 해당 segment 의 [Run.id] 추출.
      *
-     * v2 [LayoutEngine.hitTestText] 의 [com.starpiece.docunote.domain.layout.model.TextHitResult] 는 RunId 를
+     * [LayoutEngine.hitTestText] 의 [com.starpiece.docunote.domain.layout.model.TextHitResult] 는 RunId 를
      * 직접 노출하지 않으므로, 본 helper 가 paragraph 의 [com.starpiece.docunote.domain.layout.model.ParagraphLineLayout]
      * 을 조회 + segments[segmentIndex].run.id 로 추출.
      *
