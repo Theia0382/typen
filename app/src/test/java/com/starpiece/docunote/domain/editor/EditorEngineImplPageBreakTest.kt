@@ -15,7 +15,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * DOCUNOTE-155 Stage 6 단위 테스트 — EditorEngineImpl 의 §8.1 InsertNewPageAfter 본문 +
+ * 단위 테스트 — EditorEngineImpl 의 §8.1 InsertNewPageAfter 본문 +
  * §4.1 변형 InsertParagraphBreak 본문.
  *
  * # 검증 영역

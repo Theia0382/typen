@@ -6,9 +6,9 @@ package com.starpiece.docunote.domain.layout.model
  * 문서 요소(Paragraph, Drawing 등)의 경계를 표현합니다.
  * 레이아웃 계산, hit test, 렌더링 등에 사용됩니다.
  *
- * **좌표 타입**: `Long` (DOCUNOTE-163 D3=A 정합)
- * - A0 페이지(~42M EMU) + multi-page 누적(>= 10 pages, ~107M+) + extreme zoom out 영역 안전 보장
- * - PointEMU / CoordinateSystem 시그니처 SSoT 정합 (Phase 1 Long 통일)
+ * **좌표 타입**: `Long`
+ * - A0 페이지(~42M EMU) + multi-page 누적(>= 10 pages, ~107M+) + extreme zoom out 안전 보장
+ * - PointEMU / CoordinateSystem 시그니처 SSoT 정합 (Long 통일)
  *
  * @property left 좌측 경계 (EMU)
  * @property top 상단 경계 (EMU)
@@ -59,9 +59,8 @@ data class RectEMU(
      *
      * **반열림 구간**: `left ≤ x < right && top ≤ y < bottom`
      *
-     * 영역 폐기 정합 — 인접 영역 hit test 중복 방지 (`Rectangle2D.contains` /
-     * `android.graphics.RectF.contains` / `RectF.intersects` 등 Android Graphics SSoT 정합).
-     * DOCUNOTE-163 Phase 4 Stage 11 (D1 = A) — DEF-1 contains 반열림 통일 본문 영역.
+     * 인접 영역 hit test 중복 방지를 위한 반열림 구간 (`Rectangle2D.contains` /
+     * `android.graphics.RectF.contains` / `RectF.intersects` 등 Android Graphics 정합).
      *
      * @param x X 좌표 (EMU)
      * @param y Y 좌표 (EMU)
@@ -96,11 +95,11 @@ data class RectEMU(
     }
 
     // ========================================================================
-    // P1: RectEMU 유효성 검증 (Stage 2)
+    // RectEMU 유효성 검증
     // ========================================================================
 
     /**
-     * 영역이 유효한지 검증 (Stage 2)
+     * 영역이 유효한지 검증
      *
      * RectEMU의 유효성을 검증하여 잘못된 영역이 시스템에 전파되는 것을 방지합니다.
      *
@@ -166,8 +165,7 @@ data class RectEMU(
         }
 
         // 3. 최대값 검증
-        // DOCUNOTE-163 Phase 1 Stage 2 (UDQ-163-5 = A) — MAX_EMU_COORDINATE Long 정합 완료.
-        // RectEMU(Long) ↔ MAX_EMU_COORDINATE(Long) 동형 비교 (변환 부재).
+        // MAX_EMU_COORDINATE Long 정합 — RectEMU(Long) ↔ MAX_EMU_COORDINATE(Long) 동형 비교.
         val maxCoord = com.starpiece.docunote.domain.layout.CoordinateValidator.MAX_EMU_COORDINATE
         require(left <= maxCoord) {
             "left ($left) exceeds maximum ($maxCoord)"

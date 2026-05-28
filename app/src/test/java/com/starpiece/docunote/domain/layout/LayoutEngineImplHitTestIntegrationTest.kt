@@ -31,21 +31,21 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
 import org.junit.Test
 
 /**
- * DOCUNOTE-158 Iteration 5 Stage 2 — `LayoutEngine.hitTestText` 통합 검증 테스트.
+ *    — `LayoutEngine.hitTestText` 통합 검증 테스트.
  *
- * # 본 테스트의 Stage 2 영역 정합 (UDQ_ITER5-22 = B + UDQ_ITER5-19 = B)
+ * # 본 테스트의  영역 정합 (-22 = B + -19 = B)
  *
- * 본 테스트는 Iter 5 Stage 2 의 **R-CRIT 차단 해제** 와 **interface default body fallback 정책**
+ * 본 테스트는   의 ** 차단 해제** 와 **interface default body fallback 정책**
  * 을 통합 검증하는 영역입니다. 기존 `LayoutEngineImplHitTestTest.kt` (C1 ~ C12) 가 hit test
  * 알고리즘의 단위 정합을 검증하는 반면, 본 테스트는:
  *
  * 1. **production [LayoutEngineImpl] 의 NotImplementedError 차단 해제 검증** (acceptance criterion #6)
- *    — Stage 3 (tap → cursor placement chain) 진입 조건의 정합 (`hitTestText` 호출 → 결과
+ *    —  (tap → cursor placement chain) 진입 조건의 정합 (`hitTestText` 호출 → 결과
  *    또는 null 반환, NotImplementedError throw 0).
  *
- * 2. **interface default body fallback 정책 검증** (UDQ_ITER5-19 = B 정합 + UDQ_ITER5-13 = A 정합)
+ * 2. **interface default body fallback 정책 검증** (-19 = B 정합 + -13 = A 정합)
  *    — anonymous [LayoutEngine] subclass (override 누락) 가 production runtime 에 등장 0 임을
- *    가정하지만, 본 테스트는 default body 가 null 반환임을 명시 검증 (Stage 2 의 R1 결정 정합).
+ *    가정하지만, 본 테스트는 default body 가 null 반환임을 명시 검증 ( 의 R1 결정 정합).
  *
  * 3. **end-to-end 통합 시나리오** — EphemeralPage chain + margins 적용 PermanentPage + 다단
  *    paragraph 의 hit test 정합 (단위 테스트의 단순 시나리오를 넘는 통합 영역).
@@ -53,7 +53,7 @@ import org.junit.Test
  * # Domain Layer 순수성
  *
  * `android.*` / `androidx.*` 의존 0 — Mock [com.starpiece.docunote.domain.layout.ITextMeasurement]
- * / Mock [com.starpiece.docunote.domain.layout.ILineBreaker] 만 사용 (Robolectric 회피 — Stage 2
+ * / Mock [com.starpiece.docunote.domain.layout.ILineBreaker] 만 사용 (Robolectric 회피
  * 의 R2 정합).
  *
  * # 본 테스트의 매트릭스
@@ -61,19 +61,19 @@ import org.junit.Test
  * | # | 시나리오 | 검증 항목 |
  * |---|---------|----------|
  * | I1 | `hitTestText` end-to-end happy path (PermanentPage + margins 적용) | TextHitResult non-null + paragraph 정합 |
- * | I2 | `hitTestText` 빈 영역 hit → null (UDQ_ITER5-13 = A 정합) | margins 위 영역 bounds-out reject |
- * | I3 | `hitTestText` NotImplementedError throw 0 (R-CRIT 차단 해제) | LayoutEngineImpl 호출 — Throwable 미발생 |
+ * | I2 | `hitTestText` 빈 영역 hit → null (-13 = A 정합) | margins 위 영역 bounds-out reject |
+ * | I3 | `hitTestText` NotImplementedError throw 0 ( 차단 해제) | LayoutEngineImpl 호출 — Throwable 미발생 |
  * | I4 | `hitTestText` EphemeralPage hit (chain 구성된 통합 시나리오) | paraIndexBase 보정 + parent reference |
- * | I5 | interface default body — `hitTestText` null fallback (UDQ_ITER5-19 = B) | anonymous override 누락 → null |
+ * | I5 | interface default body — `hitTestText` null fallback (-19 = B) | anonymous override 누락 → null |
  * | I6 | interface default body — `resolveCaretPosition` null fallback | nullable query default = null |
  * | I7 | interface default body — `resolveSelectionBounds` emptyList fallback | List return default = emptyList |
  * | I8 | interface default body — `hitTestOverlay` null fallback | nullable query default = null |
- * | I9 | `hitTestText` 호출 전후 비-hit 영역 → null (Stage 3 차단 해제 추가 검증) | 모든 분기 null 정합 |
+ * | I9 | `hitTestText` 호출 전후 비-hit 영역 → null ( 차단 해제 추가 검증) | 모든 분기 null 정합 |
  *
- * # DOCUNOTE-153 흡수 영역 명시 (UDQ_ITER5-17 = A)
+ * #  흡수 영역 명시 (-17 = A)
  *
- * 본 테스트는 DOCUNOTE-153 의 잔여 작업 (interface default body KDoc 강화 + 단위 테스트 통합
- * 검증) 을 본 Stage 2 안 흡수 — DOCUNOTE-153 별도 jira issue 발급 0 (UDQ_ITER5-17 = A 정합).
+ * 본 테스트는  의 잔여 작업 (interface default body KDoc 강화 + 단위 테스트 통합
+ * 검증) 을 본  안 흡수 —  별도 jira issue 발급 0 (-17 = A 정합).
  */
 class LayoutEngineImplHitTestIntegrationTest {
 
@@ -162,7 +162,7 @@ class LayoutEngineImplHitTestIntegrationTest {
     }
 
     // =============================================================
-    // I2 — `hitTestText` 빈 영역 hit → null (UDQ_ITER5-13 = A 정합)
+    // I2 — `hitTestText` 빈 영역 hit → null (-13 = A 정합)
     // =============================================================
 
     @Test
@@ -182,12 +182,12 @@ class LayoutEngineImplHitTestIntegrationTest {
             metadata = null
         )
 
-        // hit position: top margin 안 (Y < margins.top = 1,000,000) — UDQ_ITER5-13 = A 정합.
+        // hit position: top margin 안 (Y < margins.top = 1,000,000) — -13 = A 정합.
         val hitInTopMargin = PointEMU(x = 2_000_000, y = 500_000)
         val resultTop = engine.hitTestText(document, page.id, hitInTopMargin)
         assertThat(resultTop).isNull()
 
-        // hit position: left margin 안 (X < margins.left = 1,000,000) — UDQ_ITER5-13 = A 정합.
+        // hit position: left margin 안 (X < margins.left = 1,000,000) — -13 = A 정합.
         val hitInLeftMargin = PointEMU(x = 500_000, y = 2_000_000)
         val resultLeft = engine.hitTestText(document, page.id, hitInLeftMargin)
         assertThat(resultLeft).isNull()
@@ -199,7 +199,7 @@ class LayoutEngineImplHitTestIntegrationTest {
     }
 
     // =============================================================
-    // I3 — `hitTestText` NotImplementedError throw 0 (R-CRIT 차단 해제)
+    // I3 — `hitTestText` NotImplementedError throw 0 ( 차단 해제)
     // =============================================================
 
     @Test
@@ -219,7 +219,7 @@ class LayoutEngineImplHitTestIntegrationTest {
             metadata = null
         )
 
-        // 다양한 좌표에서 hitTestText 호출 — NotImplementedError throw 0 검증 (R-CRIT 차단 해제).
+        // 다양한 좌표에서 hitTestText 호출 — NotImplementedError throw 0 검증 ( 차단 해제).
         // hit / no-hit 결과 무관 — Throwable 가 발생하지 않음을 검증.
         val coordinates = listOf(
             PointEMU(x = 0, y = 0),
@@ -291,7 +291,7 @@ class LayoutEngineImplHitTestIntegrationTest {
 
     @Test
     fun `interface default body hitTestText returns null fallback (UDQ_ITER5-19 B)`() {
-        // anonymous LayoutEngine — override 0. Iter 5 Stage 2 의 default body fallback 정책 검증.
+        // anonymous LayoutEngine — override 0.   의 default body fallback 정책 검증.
         val anonymousEngine = object : MinimalLayoutEngine() {
             // hitTestText override 누락 — interface default body 진입.
         }
@@ -301,7 +301,7 @@ class LayoutEngineImplHitTestIntegrationTest {
             metadata = null
         )
 
-        // 어떤 입력에 대해서도 default body 는 null 반환 (UDQ_ITER5-13 = A 정합).
+        // 어떤 입력에 대해서도 default body 는 null 반환 (-13 = A 정합).
         val result = anonymousEngine.hitTestText(
             document = document,
             pageId = PageId.generate(),
@@ -376,7 +376,7 @@ class LayoutEngineImplHitTestIntegrationTest {
     }
 
     // =============================================================
-    // I9 — `hitTestText` 모든 분기 NotImplementedError throw 0 (R-CRIT 차단 해제 추가)
+    // I9 — `hitTestText` 모든 분기 NotImplementedError throw 0 ( 차단 해제 추가)
     // =============================================================
 
     @Test
@@ -429,14 +429,14 @@ class LayoutEngineImplHitTestIntegrationTest {
 
     /**
      * 통합 테스트 영역 helper — interface default body fallback 검증을 위한 minimal LayoutEngine
-     * 추상 클래스. 본 Iter 5 Stage 2 영역 외 메서드는 simple no-op 또는 `error` (production 에서
+     * 추상 클래스. 본   영역 외 메서드는 simple no-op 또는 `error` (production 에서
      * 호출되지 않는 영역).
      *
      * 본 helper 는 본 테스트 클래스 안에서만 사용되며, default body 진입을 강제하기 위해
      * **8 메서드 모두 override 0** (interface 의 default body 가 직접 진입).
      */
     private abstract class MinimalLayoutEngine : LayoutEngine {
-        // ===== Iter 2 영역 (구현 — 책임 A/B/C/D/J/K) — production 진입 0, 단순 no-op =====
+        // =====  영역 (구현 — 책임 A/B/C/D/J/K) — production 진입 0, 단순 no-op =====
         override fun layoutDocument(document: Document): Document = document
 
         override fun applyTextFlowChange(
@@ -459,7 +459,7 @@ class LayoutEngineImplHitTestIntegrationTest {
             // no-op
         }
 
-        // ===== v1 호환 wrapper — 본 테스트 영역 외, 단순 no-op =====
+        // ===== legacy wrapper — 본 테스트 영역 외, 단순 no-op =====
         @Suppress("OVERRIDE_DEPRECATION")
         override fun calculateLayout(document: Document) {
             // no-op
@@ -467,15 +467,6 @@ class LayoutEngineImplHitTestIntegrationTest {
 
         @Suppress("OVERRIDE_DEPRECATION")
         override fun getPages(): List<Page> = emptyList()
-
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun getPageCount(): Int = 0
-
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun getPageForY(y: Long): Page? = null
-
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun getVisiblePages(viewport: RectEMU): List<Page> = emptyList()
 
         @Suppress("OVERRIDE_DEPRECATION")
         override fun getParagraphBounds(paragraphId: ParagraphId): RectEMU? = null
@@ -486,9 +477,9 @@ class LayoutEngineImplHitTestIntegrationTest {
         @Suppress("OVERRIDE_DEPRECATION")
         override fun getLineLayout(paragraphId: ParagraphId): ParagraphLineLayout? = null
 
-        // ===== 본 Iter 5 Stage 2 영역 8 메서드 — override 의도적 누락 =====
+        // ===== 본   영역 8 메서드 — override 의도적 누락 =====
         // promote / split / merge / queryCursorPageLocalPosition / resolveCaretPosition /
         // resolveSelectionBounds / hitTestText / hitTestOverlay 의 override 누락 →
-        // interface 의 default body 가 진입 (Stage 2 의 fallback 정책 검증 영역).
+        // interface 의 default body 가 진입 ( 의 fallback 정책 검증 영역).
     }
 }

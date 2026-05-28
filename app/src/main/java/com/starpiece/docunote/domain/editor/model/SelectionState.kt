@@ -6,7 +6,7 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
 /**
  * 텍스트 Selection 상태를 나타내는 Sealed Class (재설계 v2.0 - SSoT)
  *
- * Clean Architecture (DOCUNOTE-149 Stage 3, D5 + UDQ-3):
+ * Clean Architecture:
  * - Domain Layer 도메인 모델 — Platform-agnostic (Rectangle2D / Point2D 사용)
  * - 이전 위치 (`presentation/compose/selection/SelectionState.kt`) 에서 Domain 으로 이관
  * - bounds 타입: `android.graphics.RectF` → `Rectangle2D`

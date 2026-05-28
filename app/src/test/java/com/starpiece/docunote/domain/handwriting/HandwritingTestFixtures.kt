@@ -11,28 +11,28 @@ import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
- * 손글씨 모듈 통합 테스트 픽스처 — v2 Page-First Domain Model 정합.
+ * 손글씨 모듈 통합 테스트 픽스처 — Page-First Domain Model 정합.
  *
- * # DOCUNOTE-178 Stage 1 — helper UPDATE 재설계 (UDQ-11 = A)
+ * # helper UPDATE 재설계
  *
- * v1 mutable 패턴 (`Section()` + `document.addSection(section)`) 은 v2 에서 폐기되었습니다.
- * 본 파일은 v2 immutable 구조 ([Document] → [PermanentPage] → TextFlow → Paragraph → Run +
+ * legacy mutable 패턴 (`Section()` + `document.addSection(section)`) 은 현재 폐기되었습니다.
+ * 본 파일은 immutable 구조 ([Document] → [PermanentPage] → TextFlow → Paragraph → Run +
  * Page overlays 안 [StrokeElement]) 로 재설계되었습니다.
  *
- * ## v1 → v2 매핑 (Planning §5)
+ * ## legacy → 매핑 (Planning §5)
  *
- * | v1 helper | v2 helper |
+ * | legacy helper | helper |
  * |-----------|-----------|
  * | `createEmptyDocument()` — Section() + addSection | `createEmptyDocument()` — [createSimpleDocument]("") wrap |
- * | `createDocumentWithParagraphs(count: Int)` — Section + addParagraph(*) | `createDocumentWithParagraphs(count: Int)` — [createSimpleDocument] + 추가 paragraph (v2 path 깊어짐) |
+ * | `createDocumentWithParagraphs(count: Int)` — Section + addParagraph(*) | `createDocumentWithParagraphs(count: Int)` — [createSimpleDocument] + 추가 paragraph (Page-First path) |
  * | `createDrawingElement(strokeCount)` — DrawingElement (폐기) | `createStrokeElement(...)` — [StrokeElement] (PageElement sealed 자식 1/3) |
- * | (없음) | `createTestDocumentWithStroke(text, strokeCount)` — v2 신설 (overlays 포함 single page) |
+ * | (없음) | `createTestDocumentWithStroke(text, strokeCount)` — 신설 (overlays 포함 single page) |
  *
  * ## 보존 정책
  *
  * - `DEFAULT_DPI`, `DEFAULT_SCREEN_DENSITY`, `DEFAULT_PEN_CONFIG`, `PRESSURE_PEN_CONFIG`,
  *   `HIGHLIGHTER_CONFIG` 상수와 좌표 시퀀스 (`SAMPLE_SCREEN_COORDINATES`,
- *   `ZIGZAG_SCREEN_COORDINATES`, `PRESSURE_VARYING_COORDINATES`) 는 v2 와 무관하므로 그대로 보존.
+ *   `ZIGZAG_SCREEN_COORDINATES`, `PRESSURE_VARYING_COORDINATES`) 는 와 무관하므로 그대로 보존.
  *
  * @see com.starpiece.docunote.domain.handwriting.HandwritingTestUtils
  * @see com.starpiece.docunote.createSimpleDocument
@@ -86,24 +86,24 @@ object HandwritingTestFixtures {
     )
 
     /**
-     * 테스트용 빈 [Document] 생성 (v2 정합).
+     * 테스트용 빈 [Document] 생성.
      *
      * 구조: [Document] → 단일 [PermanentPage] → TextFlow → 단일 빈 Paragraph → 빈 Run.
      * [createSimpleDocument]("") 가 보장하는 단일 PermanentPage 구조를 재사용합니다.
      *
-     * @return v2 [Document] 인스턴스 (빈 문자열 Run 1 보유)
+     * @return [Document] 인스턴스 (빈 문자열 Run 1 보유)
      */
     fun createEmptyDocument(): Document = createSimpleDocument("")
 
     /**
-     * 테스트용 [Document] 생성 (여러 Paragraph 포함, v2 정합).
+     * 테스트용 [Document] 생성 (여러 Paragraph 포함, 정합).
      *
-     * v1 에서는 단일 [com.starpiece.docunote.domain.document.model.Section] 안에 여러 Paragraph
-     * 를 보유했습니다. v2 에서는 단일 [PermanentPage] 의 [com.starpiece.docunote.domain.document.model.TextFlow]
+     * legacy 에서는 단일 [com.starpiece.docunote.domain.document.model.Section] 안에 여러 Paragraph
+     * 를 보유했습니다. 현재는 단일 [PermanentPage] 의 [com.starpiece.docunote.domain.document.model.TextFlow]
      * 안 다중 Paragraph 가 동등 구조입니다.
      *
      * @param paragraphCount Paragraph 개수 (>= 1)
-     * @return v2 [Document] 인스턴스 (PermanentPage 1 + Paragraph N + Run N)
+     * @return [Document] 인스턴스 (PermanentPage 1 + Paragraph N + Run N)
      */
     fun createDocumentWithParagraphs(paragraphCount: Int): Document {
         require(paragraphCount >= 1) { "paragraphCount must be >= 1: $paragraphCount" }
@@ -114,14 +114,14 @@ object HandwritingTestFixtures {
     }
 
     /**
-     * 테스트용 [StrokeElement] 생성 — v2 [com.starpiece.docunote.domain.document.model.PageElement]
+     * 테스트용 [StrokeElement] 생성 — [com.starpiece.docunote.domain.document.model.PageElement]
      * sealed 자식 1/3 (Stroke 클래스 폐기, D4 결정 정합).
      *
-     * v1 의 `DrawingElement` 는 폐기되었으며, v2 의 [StrokeElement] 가 손글씨 점 sequence 를
+     * legacy `DrawingElement` 는 폐기되었으며, 현재 [StrokeElement] 가 손글씨 점 sequence 를
      * inline 으로 보유합니다 (`points: List<StrokePoint>`).
      *
-     * @param strokeCount 사용되지 않음 (v1 호환 시그니처 — DrawingElement 가 다중 stroke 보유 패턴이었음).
-     *                    v2 는 [StrokeElement] 당 단일 점 sequence — 다중 stroke 가 필요하면 호출 측에서
+     * @param strokeCount 사용되지 않음 (legacy 호환 시그니처 — DrawingElement 가 다중 stroke 보유 패턴이었음).
+     *                    는 [StrokeElement] 당 단일 점 sequence — 다중 stroke 가 필요하면 호출 측에서
      *                    여러 [StrokeElement] 를 [PermanentPage.overlays] 에 추가.
      * @param pointCount 단일 stroke 의 점 개수 (>= 2 — invariant I-PE1: bounds.width > 0 / height > 0 자연 만족 위해)
      * @param startX 시작 X 좌표 (Long EMU)
@@ -136,7 +136,7 @@ object HandwritingTestFixtures {
         startY: Long = 2_000_000L,
         penType: PenType = PenType.PEN
     ): StrokeElement {
-        require(strokeCount >= 1) { "strokeCount must be >= 1 (v2 StrokeElement is single stroke): $strokeCount" }
+        require(strokeCount >= 1) { "strokeCount must be >= 1 (StrokeElement is single stroke): $strokeCount" }
         require(pointCount >= 2) { "pointCount must be >= 2 (invariant I-PE1): $pointCount" }
         val points = HandwritingTestUtils.createStrokePointSequence(
             pointCount = pointCount,
@@ -162,13 +162,13 @@ object HandwritingTestFixtures {
     }
 
     /**
-     * 텍스트 + [StrokeElement] overlay 를 보유하는 [Document] 생성 — v2 신설.
+     * 텍스트 + [StrokeElement] overlay 를 보유하는 [Document] 생성 — 신설.
      *
      * 구조: [Document] → 단일 [PermanentPage] (text Run + overlays 에 [StrokeElement] N 개).
      *
      * @param text 단일 paragraph 의 Run 텍스트
      * @param strokeCount overlays 에 추가할 [StrokeElement] 개수 (>= 1)
-     * @return v2 [Document] (overlays 에 [StrokeElement] N 개 보유)
+     * @return [Document] (overlays 에 [StrokeElement] N 개 보유)
      */
     fun createTestDocumentWithStroke(text: String, strokeCount: Int = 1): Document {
         require(strokeCount >= 1) { "strokeCount must be >= 1: $strokeCount" }
@@ -189,7 +189,7 @@ object HandwritingTestFixtures {
             flow = basePage.flow,
             ephemeralPageIds = basePage.ephemeralPageIds
         )
-        // Document 는 data class 가 아니므로 (Domain Model v2 정합) ctor 로 새 인스턴스 생성.
+        // Document 는 data class 가 아니므로 (domain model 정합) ctor 로 새 인스턴스 생성.
         return Document(
             id = base.id,
             pages = listOf(pageWithStrokes),
@@ -239,10 +239,10 @@ object HandwritingTestFixtures {
 //
 // `createStrokeElement` 는 [HandwritingTestUtils.createStrokePointSequence] 를 사용하여
 // invariant I-PE1 (bounds.width / height > 0) 을 자연 만족합니다. StrokePoint 클래스 자체는
-// v1 / v2 시그니처 변화 없음 (Domain Model spec v0.2 §3.9.1 정합).
+// legacy / 시그니처 변화 없음 (Domain Model spec v0.2 §3.9.1 정합).
 //
-// 만약 Stroke (단독 클래스) 객체가 필요한 호출처가 있었다면, v2 에서는 [StrokeElement] 가
+// 만약 Stroke (단독 클래스) 객체가 필요한 호출처가 있었다면, 현재는 [StrokeElement] 가
 // strokes 를 inline 보유하므로 (D4 결정), Stroke 클래스 자체를 우회합니다.
 //
-// 본 Worklog: DOCUNOTE-178 Stage 1 (UDQ-11 = A)
+// 본 Worklog:
 // ============================================================================

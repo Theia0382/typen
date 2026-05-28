@@ -29,12 +29,12 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * DOCUNOTE-156 Stage 5 — EditorEngine + UndoStack + StubLayoutEngine 통합 시나리오 검증
+ * EditorEngine + UndoStack + StubLayoutEngine 통합 시나리오 검증
  * (페이지 나누기 / 합치기 cross-Stage 흐름).
  *
- * # 책임 (UDQ-5 = A — DOCUNOTE-155 EditorEngineIntegrationTest sibling)
+ * # 책임 (— EditorEngineIntegrationTest sibling)
  *
- * 본 통합 테스트는 Stage 1~4 의 단위 테스트가 cover 하지 못한 cross-Stage 시나리오를 검증
+ * 본 통합 테스트는 ~4 의 단위 테스트가 cover 하지 못한 cross-Stage 시나리오를 검증
  * 합니다. 단위 테스트는 한 메서드의 정확한 동작을, 본 통합 테스트는 EditorEngineImpl +
  * DefaultUndoStack + StubLayoutEngine 의 협력 흐름 (Split → Merge round-trip / Split →
  * EphemeralPage 격상 / Merge 후 cursor 추적 / 실패 시 Document 무변동 등) 을 cover 합니다.
@@ -55,7 +55,7 @@ import org.junit.Test
  *
  * # fixture 재사용
  *
- * Stage 1~4 의 [EditorEngineFixtures] + [StubLayoutEngine] 의 split / merge / promote /
+ * ~4 의 [EditorEngineFixtures] + [StubLayoutEngine] 의 split / merge / promote /
  * applyTextFlowChange 모두 그대로 재사용 — 본 통합 테스트는 신규 fixture 추가 없이 기존 fixture
  * 의 cross-시나리오 조합으로 통합 동작을 검증합니다.
  *
@@ -64,7 +64,7 @@ import org.junit.Test
  * 본 통합 테스트의 일부 시나리오 (특히 I-3 — Auto-Disposal cascading) 는 [StubLayoutEngine]
  * 의 단순 simulation 한계로 정확한 LayoutEngine 의 cascading reflow 를 검증할 수 없습니다.
  * 그러한 케이스는 호출 인자 / 결과 outcome / Document 인스턴스 변경 여부 등 stub 이 보장하는
- * 단순 invariant 만을 검증하며, 실 LayoutEngine 의 cascading reflow 검증은 DOCUNOTE-154 의
+ * 단순 invariant 만을 검증하며, 실 LayoutEngine 의 cascading reflow 검증은 의
  * LayoutEngine 통합 테스트 영역에 위임합니다.
  *
  * @see EditorEngineImpl
@@ -223,7 +223,7 @@ class PageSplitMergeIntegrationTest {
      *      anchor 의 자식 EphemeralPage chain 은 anchor 에 그대로 보존되어야 함 (StubLayoutEngine
      *      simulation 정합).
      *   2. Split 후 자식 EphemeralPage 가 anchor 안에 보존되었는지 확인.
-     *   3. EphemeralPage 에 overlay 추가 → 격상 발생 + PageId 승계 (AC2 — DOCUNOTE-155 정합).
+     * 3. EphemeralPage 에 overlay 추가 → 격상 발생 + PageId 승계 (AC2 — 정합).
      *
      * # 검증 영역
      *
@@ -324,7 +324,7 @@ class PageSplitMergeIntegrationTest {
      * # 단순화 정책
      *
      * 본 시나리오의 정확한 cascading reflow / Auto-Disposal 검증은 [StubLayoutEngine] 의 단순
-     * simulation 한계로 부분적으로만 검증됩니다 — DOCUNOTE-154 LayoutEngine 통합 테스트가
+     * simulation 한계로 부분적으로만 검증됩니다 — LayoutEngine 통합 테스트가
      * cascading reflow 의 정밀 검증을 책임집니다.
      */
     @Test

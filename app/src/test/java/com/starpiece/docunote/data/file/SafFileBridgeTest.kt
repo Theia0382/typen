@@ -24,7 +24,7 @@ import java.io.File
 import java.io.InputStream
 
 /**
- * SafFileBridge 단위 테스트 (DOCUNOTE-149 Stage 4 — D2 = C Hybrid).
+ * SafFileBridge 단위 테스트
  *
  * # 검증 범위
  * 1. writeAtomic(uri) — ContentResolver mock 정상 흐름 (T1)
@@ -50,209 +50,209 @@ import java.io.InputStream
 @Config(manifest = Config.NONE, sdk = [33])
 class SafFileBridgeTest : BaseTest() {
 
-    private lateinit var realContext: Context
+ private lateinit var realContext: Context
 
-    @Before
-    fun setup() {
-        // DocunoteApplication.onCreate 가 자동 startKoin 호출 → 본 테스트는 DI 미사용이므로 즉시 정리
-        try {
-            stopKoin()
-        } catch (e: Exception) {
-            // Koin 미시작 케이스 무시
-        }
+ @Before
+ fun setup() {
+ // DocunoteApplication.onCreate 가 자동 startKoin 호출 → 본 테스트는 DI 미사용이므로 즉시 정리
+ try {
+ stopKoin()
+ } catch (e: Exception) {
+ // Koin 미시작 케이스 무시
+ }
 
-        realContext = ApplicationProvider.getApplicationContext()
+ realContext = ApplicationProvider.getApplicationContext()
 
-        // 이전 테스트의 dnote-tmp 잔존 파일 정리
-        File(realContext.cacheDir, "dnote-tmp").deleteRecursively()
-    }
+ // 이전 테스트의 dnote-tmp 잔존 파일 정리
+ File(realContext.cacheDir, "dnote-tmp").deleteRecursively()
+ }
 
-    @After
-    fun tearDown() {
-        File(realContext.cacheDir, "dnote-tmp").deleteRecursively()
-    }
+ @After
+ fun tearDown() {
+ File(realContext.cacheDir, "dnote-tmp").deleteRecursively()
+ }
 
-    // -----------------------------------------------------------------
-    // T1~T3: writeAtomic(uri)
-    // -----------------------------------------------------------------
+ // -----------------------------------------------------------------
+ // T1~T3: writeAtomic(uri)
+ // -----------------------------------------------------------------
 
-    /** T1: 정상 atomic write (URI) — ContentResolver 에 byte 일치 작성, tmp 정리 */
-    @Test
-    fun writeAtomic_uri_writesContentToContentResolverAndCleansTmp() = runTest {
-        val mockContext = mockk<Context>()
-        val mockResolver = mockk<ContentResolver>()
-        val capturedOutput = ByteArrayOutputStream()
+ /** T1: 정상 atomic write (URI) — ContentResolver 에 byte 일치 작성, tmp 정리 */
+ @Test
+ fun writeAtomic_uri_writesContentToContentResolverAndCleansTmp() = runTest {
+ val mockContext = mockk<Context>()
+ val mockResolver = mockk<ContentResolver>()
+ val capturedOutput = ByteArrayOutputStream()
 
-        // cacheDir 은 실제 디렉토리로 위임 (LocalFileManager 의 tmp 저장소)
-        val cacheDir = File(realContext.cacheDir, "saf-test-${System.nanoTime()}").apply { mkdirs() }
-        every { mockContext.cacheDir } returns cacheDir
-        every { mockContext.contentResolver } returns mockResolver
-        val mockUri = mockk<Uri>(relaxed = true)
-        every { mockResolver.openOutputStream(mockUri) } returns capturedOutput
+ // cacheDir 은 실제 디렉토리로 위임 (LocalFileManager 의 tmp 저장소)
+ val cacheDir = File(realContext.cacheDir, "saf-test-${System.nanoTime()}").apply { mkdirs() }
+ every { mockContext.cacheDir } returns cacheDir
+ every { mockContext.contentResolver } returns mockResolver
+ val mockUri = mockk<Uri>(relaxed = true)
+ every { mockResolver.openOutputStream(mockUri) } returns capturedOutput
 
-        val fileManager = LocalFileManager(mockContext)
-        val safFileBridge = SafFileBridge(mockContext, fileManager)
-        val payload = "Hello via SAF URI".toByteArray(Charsets.UTF_8)
+ val fileManager = LocalFileManager(mockContext)
+ val safFileBridge = SafFileBridge(mockContext, fileManager)
+ val payload = "Hello via SAF URI".toByteArray(Charsets.UTF_8)
 
-        try {
-            safFileBridge.writeAtomic(mockUri) { os ->
-                os.write(payload)
-            }
+ try {
+ safFileBridge.writeAtomic(mockUri) { os ->
+ os.write(payload)
+ }
 
-            assertThat(capturedOutput.toByteArray()).isEqualTo(payload)
-            // tmp 정리 검증 (atomic 봉인 — 정상 시 즉시 삭제)
-            val tmpRoot = File(cacheDir, "dnote-tmp")
-            val remaining = tmpRoot.listFiles()?.toList().orEmpty()
-            assertThat(remaining).isEmpty()
-            verify(exactly = 1) { mockResolver.openOutputStream(mockUri) }
-        } finally {
-            cacheDir.deleteRecursively()
-        }
-    }
+ assertThat(capturedOutput.toByteArray()).isEqualTo(payload)
+ // tmp 정리 검증 (atomic 봉인 — 정상 시 즉시 삭제)
+ val tmpRoot = File(cacheDir, "dnote-tmp")
+ val remaining = tmpRoot.listFiles()?.toList().orEmpty()
+ assertThat(remaining).isEmpty()
+ verify(exactly = 1) { mockResolver.openOutputStream(mockUri) }
+ } finally {
+ cacheDir.deleteRecursively()
+ }
+ }
 
-    /** T2: openOutputStream null — IOException + tmp 보존 (atomic 봉인 — 실패 시 tmp 보존) */
-    @Test
-    fun writeAtomic_uri_openOutputStreamReturnsNull_throwsIOExceptionAndPreservesTmp() = runTest {
-        val mockContext = mockk<Context>()
-        val mockResolver = mockk<ContentResolver>()
-        val cacheDir = File(realContext.cacheDir, "saf-test-${System.nanoTime()}").apply { mkdirs() }
-        every { mockContext.cacheDir } returns cacheDir
-        every { mockContext.contentResolver } returns mockResolver
-        val mockUri = mockk<Uri>(relaxed = true)
-        every { mockResolver.openOutputStream(mockUri) } returns null
+ /** T2: openOutputStream null — IOException + tmp 보존 (atomic 봉인 — 실패 시 tmp 보존) */
+ @Test
+ fun writeAtomic_uri_openOutputStreamReturnsNull_throwsIOExceptionAndPreservesTmp() = runTest {
+ val mockContext = mockk<Context>()
+ val mockResolver = mockk<ContentResolver>()
+ val cacheDir = File(realContext.cacheDir, "saf-test-${System.nanoTime()}").apply { mkdirs() }
+ every { mockContext.cacheDir } returns cacheDir
+ every { mockContext.contentResolver } returns mockResolver
+ val mockUri = mockk<Uri>(relaxed = true)
+ every { mockResolver.openOutputStream(mockUri) } returns null
 
-        val fileManager = LocalFileManager(mockContext)
-        val safFileBridge = SafFileBridge(mockContext, fileManager)
+ val fileManager = LocalFileManager(mockContext)
+ val safFileBridge = SafFileBridge(mockContext, fileManager)
 
-        var thrown: Throwable? = null
-        try {
-            safFileBridge.writeAtomic(mockUri) { os ->
-                os.write("data".toByteArray(Charsets.UTF_8))
-            }
-        } catch (e: Throwable) {
-            thrown = e
-        }
+ var thrown: Throwable? = null
+ try {
+ safFileBridge.writeAtomic(mockUri) { os ->
+ os.write("data".toByteArray(Charsets.UTF_8))
+ }
+ } catch (e: Throwable) {
+ thrown = e
+ }
 
-        try {
-            assertThat(thrown).isInstanceOf(DomainIOException::class.java)
-            assertThat(thrown!!.message).contains("Cannot open output stream")
-            // tmp 보존 (atomic 봉인 — 실패 시 복구 경로 제공)
-            val tmpRoot = File(cacheDir, "dnote-tmp")
-            val remaining = tmpRoot.listFiles()?.filter { it.extension == "tmp" }.orEmpty()
-            assertThat(remaining).hasSize(1)
-        } finally {
-            cacheDir.deleteRecursively()
-        }
-    }
+ try {
+ assertThat(thrown).isInstanceOf(DomainIOException::class.java)
+ assertThat(thrown!!.message).contains("Cannot open output stream")
+ // tmp 보존 (atomic 봉인 — 실패 시 복구 경로 제공)
+ val tmpRoot = File(cacheDir, "dnote-tmp")
+ val remaining = tmpRoot.listFiles()?.filter { it.extension == "tmp" }.orEmpty()
+ assertThat(remaining).hasSize(1)
+ } finally {
+ cacheDir.deleteRecursively()
+ }
+ }
 
-    /** T3: writer 콜백 예외 시 ContentResolver 호출 0회 + tmp 보존 */
-    @Test
-    fun writeAtomic_uri_writerThrows_doesNotInvokeContentResolverAndPreservesTmp() = runTest {
-        val mockContext = mockk<Context>()
-        val mockResolver = mockk<ContentResolver>(relaxed = true)
-        val cacheDir = File(realContext.cacheDir, "saf-test-${System.nanoTime()}").apply { mkdirs() }
-        every { mockContext.cacheDir } returns cacheDir
-        every { mockContext.contentResolver } returns mockResolver
-        val mockUri = mockk<Uri>(relaxed = true)
+ /** T3: writer 콜백 예외 시 ContentResolver 호출 0회 + tmp 보존 */
+ @Test
+ fun writeAtomic_uri_writerThrows_doesNotInvokeContentResolverAndPreservesTmp() = runTest {
+ val mockContext = mockk<Context>()
+ val mockResolver = mockk<ContentResolver>(relaxed = true)
+ val cacheDir = File(realContext.cacheDir, "saf-test-${System.nanoTime()}").apply { mkdirs() }
+ every { mockContext.cacheDir } returns cacheDir
+ every { mockContext.contentResolver } returns mockResolver
+ val mockUri = mockk<Uri>(relaxed = true)
 
-        val fileManager = LocalFileManager(mockContext)
-        val safFileBridge = SafFileBridge(mockContext, fileManager)
-        val expectedMessage = "writer failed before copy"
+ val fileManager = LocalFileManager(mockContext)
+ val safFileBridge = SafFileBridge(mockContext, fileManager)
+ val expectedMessage = "writer failed before copy"
 
-        var thrown: Throwable? = null
-        try {
-            safFileBridge.writeAtomic(mockUri) { _ -> throw RuntimeException(expectedMessage) }
-        } catch (e: Throwable) {
-            thrown = e
-        }
+ var thrown: Throwable? = null
+ try {
+ safFileBridge.writeAtomic(mockUri) { _ -> throw RuntimeException(expectedMessage) }
+ } catch (e: Throwable) {
+ thrown = e
+ }
 
-        try {
-            assertThat(thrown).isNotNull()
-            assertThat(findRootCauseMessage(thrown!!)).isEqualTo(expectedMessage)
-            verify(exactly = 0) { mockResolver.openOutputStream(any<Uri>()) }
-            // tmp 보존 검증
-            val tmpRoot = File(cacheDir, "dnote-tmp")
-            val remaining = tmpRoot.listFiles()?.filter { it.extension == "tmp" }.orEmpty()
-            assertThat(remaining).hasSize(1)
-        } finally {
-            cacheDir.deleteRecursively()
-        }
-    }
+ try {
+ assertThat(thrown).isNotNull()
+ assertThat(findRootCauseMessage(thrown!!)).isEqualTo(expectedMessage)
+ verify(exactly = 0) { mockResolver.openOutputStream(any<Uri>()) }
+ // tmp 보존 검증
+ val tmpRoot = File(cacheDir, "dnote-tmp")
+ val remaining = tmpRoot.listFiles()?.filter { it.extension == "tmp" }.orEmpty()
+ assertThat(remaining).hasSize(1)
+ } finally {
+ cacheDir.deleteRecursively()
+ }
+ }
 
-    // -----------------------------------------------------------------
-    // T4~T5: readStream(uri)
-    // -----------------------------------------------------------------
+ // -----------------------------------------------------------------
+ // T4~T5: readStream(uri)
+ // -----------------------------------------------------------------
 
-    /** T4: 정상 read (URI) — reader 결과 일치 */
-    @Test
-    fun readStream_uri_returnsReaderResult() = runTest {
-        val mockContext = mockk<Context>()
-        val mockResolver = mockk<ContentResolver>()
-        val cacheDir = File(realContext.cacheDir, "saf-test-${System.nanoTime()}").apply { mkdirs() }
-        every { mockContext.cacheDir } returns cacheDir
-        every { mockContext.contentResolver } returns mockResolver
-        val mockUri = mockk<Uri>(relaxed = true)
-        val payload = "from SAF URI".toByteArray(Charsets.UTF_8)
-        every { mockResolver.openInputStream(mockUri) } returns ByteArrayInputStream(payload)
+ /** T4: 정상 read (URI) — reader 결과 일치 */
+ @Test
+ fun readStream_uri_returnsReaderResult() = runTest {
+ val mockContext = mockk<Context>()
+ val mockResolver = mockk<ContentResolver>()
+ val cacheDir = File(realContext.cacheDir, "saf-test-${System.nanoTime()}").apply { mkdirs() }
+ every { mockContext.cacheDir } returns cacheDir
+ every { mockContext.contentResolver } returns mockResolver
+ val mockUri = mockk<Uri>(relaxed = true)
+ val payload = "from SAF URI".toByteArray(Charsets.UTF_8)
+ every { mockResolver.openInputStream(mockUri) } returns ByteArrayInputStream(payload)
 
-        val fileManager = LocalFileManager(mockContext)
-        val safFileBridge = SafFileBridge(mockContext, fileManager)
+ val fileManager = LocalFileManager(mockContext)
+ val safFileBridge = SafFileBridge(mockContext, fileManager)
 
-        try {
-            val result = safFileBridge.readStream(mockUri) { input: InputStream ->
-                input.readBytes()
-            }
+ try {
+ val result = safFileBridge.readStream(mockUri) { input: InputStream ->
+ input.readBytes()
+ }
 
-            assertThat(result).isEqualTo(payload)
-            verify(exactly = 1) { mockResolver.openInputStream(mockUri) }
-        } finally {
-            cacheDir.deleteRecursively()
-        }
-    }
+ assertThat(result).isEqualTo(payload)
+ verify(exactly = 1) { mockResolver.openInputStream(mockUri) }
+ } finally {
+ cacheDir.deleteRecursively()
+ }
+ }
 
-    /** T5: openInputStream null — IOException */
-    @Test
-    fun readStream_uri_openInputStreamReturnsNull_throwsIOException() = runTest {
-        val mockContext = mockk<Context>()
-        val mockResolver = mockk<ContentResolver>()
-        val cacheDir = File(realContext.cacheDir, "saf-test-${System.nanoTime()}").apply { mkdirs() }
-        every { mockContext.cacheDir } returns cacheDir
-        every { mockContext.contentResolver } returns mockResolver
-        val mockUri = mockk<Uri>(relaxed = true)
-        every { mockResolver.openInputStream(mockUri) } returns null
+ /** T5: openInputStream null — IOException */
+ @Test
+ fun readStream_uri_openInputStreamReturnsNull_throwsIOException() = runTest {
+ val mockContext = mockk<Context>()
+ val mockResolver = mockk<ContentResolver>()
+ val cacheDir = File(realContext.cacheDir, "saf-test-${System.nanoTime()}").apply { mkdirs() }
+ every { mockContext.cacheDir } returns cacheDir
+ every { mockContext.contentResolver } returns mockResolver
+ val mockUri = mockk<Uri>(relaxed = true)
+ every { mockResolver.openInputStream(mockUri) } returns null
 
-        val fileManager = LocalFileManager(mockContext)
-        val safFileBridge = SafFileBridge(mockContext, fileManager)
+ val fileManager = LocalFileManager(mockContext)
+ val safFileBridge = SafFileBridge(mockContext, fileManager)
 
-        var thrown: Throwable? = null
-        try {
-            safFileBridge.readStream<Unit>(mockUri) { _ -> }
-        } catch (e: Throwable) {
-            thrown = e
-        }
+ var thrown: Throwable? = null
+ try {
+ safFileBridge.readStream<Unit>(mockUri) { _ -> }
+ } catch (e: Throwable) {
+ thrown = e
+ }
 
-        try {
-            assertThat(thrown).isInstanceOf(DomainIOException::class.java)
-            assertThat(thrown!!.message).contains("Cannot open input stream")
-        } finally {
-            cacheDir.deleteRecursively()
-        }
-    }
+ try {
+ assertThat(thrown).isInstanceOf(DomainIOException::class.java)
+ assertThat(thrown!!.message).contains("Cannot open input stream")
+ } finally {
+ cacheDir.deleteRecursively()
+ }
+ }
 
-    // -----------------------------------------------------------------
-    // 헬퍼
-    // -----------------------------------------------------------------
+ // -----------------------------------------------------------------
+ // 헬퍼
+ // -----------------------------------------------------------------
 
-    /**
-     * 코루틴이 예외를 재포장할 수 있으므로 cause chain 의 가장 깊은 메시지를 추출합니다.
-     */
-    private fun findRootCauseMessage(throwable: Throwable): String? {
-        var current: Throwable? = throwable
-        var message: String? = throwable.message
-        while (current?.cause != null && current.cause !== current) {
-            current = current.cause
-            current?.message?.let { message = it }
-        }
-        return message
-    }
+ /**
+ * 코루틴이 예외를 재포장할 수 있으므로 cause chain 의 가장 깊은 메시지를 추출합니다.
+ */
+ private fun findRootCauseMessage(throwable: Throwable): String? {
+ var current: Throwable? = throwable
+ var message: String? = throwable.message
+ while (current?.cause != null && current.cause !== current) {
+ current = current.cause
+ current?.message?.let { message = it }
+ }
+ return message
+ }
 }

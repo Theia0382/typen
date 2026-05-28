@@ -11,13 +11,13 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 
 /**
- * Library 카드/다이얼로그 액션 캡슐화 Robot (DOCUNOTE-141 Stage 2, Planning §3.3.3).
+ * Library 카드/다이얼로그 액션 캡슐화 Robot.
  *
  * # Robot 패턴 (Test 가독성)
  *
  * Compose semantics 트리 노출 (`onNodeWithContentDescription`, `onNodeWithText` 등) 을
  * 테스트 메서드에서 직접 다루지 않고, 의미 단위 메서드 (`clickRenameMenuItem()`, `enterRenameText()`
- * 등) 로 추상화한다. Stage 4 (LIB-INT-RENAME-1, LIB-INT-DELETE-1) 에서 재사용한다.
+ * 등) 로 추상화한다. 여러 테스트에서 재사용한다.
  *
  * # 진입점 정책
  *
@@ -36,7 +36,7 @@ import androidx.compose.ui.test.performTextInput
  * | RenameDialog 확인 | `text = "확인"` | RenameDialog.kt L83 |
  * | RenameDialog 취소 / DeleteDialog 취소 | `text = "취소"` | Both dialogs |
  * | DeleteConfirmDialog 삭제 | `text = "삭제"` | DeleteConfirmDialog.kt L52 |
- * | AppBar Import | `contentDescription = "가져오기"` | LibraryAppBar.kt (DOCUNOTE-137 Stage 3) |
+ * | AppBar Import | `contentDescription = "가져오기"` | LibraryAppBar.kt |
  * | FAB 새 문서 | `contentDescription = "새 문서"` | LibraryScreen.kt L382 |
  *
  * # 다중 카드의 메뉴 조작
@@ -48,11 +48,11 @@ import androidx.compose.ui.test.performTextInput
  * 1. `assertCardVisible(displayName)` 으로 카드 존재 확인
  * 2. `clickCardMenu(displayName)` — 다중 카드 환경에서는 호출자가 카드별 sub-tree 를 사용해야 한다
  *
- * 본 Stage 의 helper 는 단일 카드 시나리오 (Stage 4 의 RENAME-1, DELETE-1 — 1 개 항목) 를 우선
- * 지원한다. 다중 카드 환경의 정밀 disambiguation 은 Stage 6 (Scroll-Perf) 또는 후속 helper
+ * 본 helper 는 단일 카드 시나리오 (RENAME-1, DELETE-1 — 1 개 항목) 를 우선
+ * 지원한다. 다중 카드 환경의 정밀 disambiguation 은 후속 helper
  * 확장에서 다룬다 (YAGNI).
  *
- * # 사용 패턴 (Stage 4 LIB-INT-RENAME-1)
+ * # 사용 패턴 (LIB-INT-RENAME-1)
  *
  * ```kotlin
  * @Test
@@ -149,7 +149,7 @@ class LibraryCardRobot(
     }
 
     /**
-     * DropdownMenu 의 "PDF로 내보내기" 항목을 클릭한다 (DOCUNOTE-99).
+     * DropdownMenu 의 "PDF로 내보내기" 항목을 클릭한다.
      */
     fun clickPdfExportMenuItem(): LibraryCardRobot {
         rule.waitForIdle()
@@ -230,7 +230,7 @@ class LibraryCardRobot(
     // ─────────── AppBar / FAB ───────────
 
     /**
-     * LibraryAppBar 의 "가져오기" IconButton 을 클릭한다 (DOCUNOTE-137 Stage 3, LS-7).
+     * LibraryAppBar 의 "가져오기" IconButton 을 클릭한다 (LS-7).
      */
     fun clickImportButton(): LibraryCardRobot {
         rule.waitForIdle()

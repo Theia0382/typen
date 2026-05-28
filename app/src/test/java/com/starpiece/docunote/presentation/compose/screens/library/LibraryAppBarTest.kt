@@ -15,7 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [LibraryAppBar] Compose UI 단위 테스트 (DOCUNOTE-137 Stage 3, Planning §6.3.1).
+ * [LibraryAppBar] Compose UI 단위 테스트.
  *
  * # 검증 시나리오
  *
@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
  * # 테스트 환경
  *
  * Robolectric `RobolectricTestRunner` + `@Config(sdk = [33])` + Theme [DocunoteTheme]
- * (DOCUNOTE-136 / DOCUNOTE-137 Stage 2 패턴 계승).
+ * (기존 패턴 계승).
  *
  * # ContentDescription 정책
  *

@@ -9,7 +9,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * DOCUNOTE-155 Stage 8 단위 테스트 — [DefaultUndoStack] 의 LIFO 동작 검증.
+ * 단위 테스트 — [DefaultUndoStack] 의 LIFO 동작 검증.
  *
  * # 검증 영역
  *

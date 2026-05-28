@@ -35,11 +35,11 @@ import org.robolectric.annotation.Config
 
 /**
  * LIB-COMPOSE-SCROLL-PERF-1 (Tier 2 Compose UI 단순 동작 검증)
- * (DOCUNOTE-141 Stage 6, Planning §3.2.7 / §3.7 R1 / §3.8.7).
+ *.
  *
  * # 진입점 (UDQ-3)
  *
- * Stage 4 [LibraryImportFlowTest] / Stage 5 [LibraryEmptyStateScenarioTest] 와 동일 패턴 —
+ * [LibraryImportFlowTest] / [LibraryEmptyStateScenarioTest] 와 동일 패턴 —
  * [LibraryScreenContent] 를 직접 호출 ([LibraryScreen] 의 SAF launcher / Editor 진입은 검증 영역 외).
  *
  * # 본 Stage 의 위치 (D4, R1 완화)
@@ -54,7 +54,7 @@ import org.robolectric.annotation.Config
  *
  * # Test Double 전략 (D5)
  *
- * - **Repository**: [InMemoryLibraryRepositoryFake] — Stage 4/5 패턴 ([MutableStateFlow]) 일관 재사용,
+ * - **Repository**: [InMemoryLibraryRepositoryFake] ([MutableStateFlow]) 일관 재사용,
  *   본 Stage 의 책임에 맞게 `simulateAddItem` (단일 emit) + `simulateClear` (전체 비움) 메서드만 추가.
  * - **ThumbnailCache / ThumbnailGenerator / DocumentRepository**: `mockk(relaxed = true)`.
  *
@@ -116,7 +116,7 @@ class LibraryScrollScenarioTest : BaseTest() {
 
     /**
      * 인덱스 i 에 대한 fake [LibraryItem] 생성 — `modifiedAt = i.toLong()` 으로 정렬 후
-     * `Doc {N-1-i}` 가 상단에 오도록 (Stage 4/5 의 단일 카드 패턴과 의도적으로 동일 사상 유지).
+     * `Doc {N-1-i}` 가 상단에 오도록.
      *
      * 단, 본 Stage 는 정렬 첫 자리 vs 마지막 자리 카드의 displayName 매칭을 사용하므로 modifiedAt
      * 의 정렬 의미를 이용한다 — `seedItems(N)` 호출자가 인덱스/displayName 매핑을 명시.
@@ -378,7 +378,7 @@ class LibraryScrollScenarioTest : BaseTest() {
     /**
      * [LibraryScreen] 의 LazyVerticalGrid 결선 패턴을 재현하는 테스트 wrapper Composable.
      *
-     * Stage 4/5 의 wrapper Composable 와 동일 사상 — production 의 정렬 + 콜백 결선만 1:1 재현,
+     * 기존 wrapper Composable 와 동일 사상 — production 의 정렬 + 콜백 결선만 1:1 재현,
      * SAF launcher / Editor 진입 / Toast / Dialog 결선은 본 Stage 책임 외.
      */
     @Composable
@@ -430,7 +430,7 @@ class LibraryScrollScenarioTest : BaseTest() {
     /**
      * 대량 카드 시나리오 시뮬레이션을 지원하는 fake Repository (Tier 2 fake StateFlow 패턴).
      *
-     * Stage 4 [LibraryImportFlowTest.InMemoryLibraryRepositoryFake] / Stage 5
+     * [LibraryImportFlowTest.InMemoryLibraryRepositoryFake] /
      * [LibraryEmptyStateScenarioTest.InMemoryLibraryRepositoryFake] 와 동일 사상 — 본 Stage 의
      * 책임에 맞게 `simulateBulkSet` / `simulateClear` 메서드만 추가 (YAGNI). 공통화는 후속 평가.
      *

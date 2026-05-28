@@ -6,7 +6,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 
 /**
- * 문서 로드 실패 다이얼로그 (DOCUNOTE-138, Planning P6).
+ * 문서 로드 실패 다이얼로그.
  *
  * # 표시 시점
  *

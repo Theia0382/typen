@@ -9,10 +9,9 @@ package com.starpiece.docunote.domain.layout
  * # 도입 배경
  *
  * 하드코딩된 magic number (`30f`, `14f`, `0.8` 등) 가 LayoutEngineImpl / PositionCalculator
- * 에 분산되어 있던 문제를 SSoT 로 통합하여 DRY 원칙을 충족합니다. 본 객체는 SSoT KDoc
- * 모범 패턴 (DOCUNOTE-146 D7) 의 reference 구현이기도 합니다.
+ * 에 분산되어 있던 문제를 SSoT 로 통합하여 DRY 원칙을 충족합니다.
  *
- * # SSoT KDoc 모범 패턴 (D7)
+ * # SSoT KDoc 모범 패턴
  *
  * 본 객체의 각 const 는 다음 정보를 KDoc 으로 명시합니다:
  *
@@ -111,11 +110,8 @@ object LayoutConstants {
      * x-height / descender 비율을 단순화한 근사값으로, 대부분의 라틴/한글 글꼴에서 자연스러운
      * baseline 위치를 제공합니다.
      *
-     * # SSoT 정책 (DOCUNOTE-146 Stage 7, UDQ-2)
-     *
-     * 본 상수는 이전에 [LayoutEngineImpl.createSingleLineLayout] 내부에 `0.8` magic literal 로
-     * 하드코딩되어 있었으며 (Investigation §2.7), Stage 7 에서 LayoutConstants 모범 SSoT 패턴을
-     * 적용하여 본 위치로 이관되었습니다.
+     * 이전에 [LayoutEngineImpl.createSingleLineLayout] 내부에 `0.8` magic literal 로
+     * 하드코딩되어 있던 것을 LayoutConstants SSoT 패턴으로 이관한 상수입니다.
      *
      * **사용 위치**:
      * - LayoutEngineImpl.kt#createSingleLineLayout

@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.sqrt
 
 /**
- * 손글씨 입력 및 지우개 ViewModel — Page-First Domain Model v2 정합 (DOCUNOTE-158 Stage 2).
+ * 손글씨 입력 및 지우개 ViewModel — Page-First Domain Model.
  *
  * # 책임
  *
@@ -34,14 +34,13 @@ import kotlin.math.sqrt
  * - Document 의 모든 [StrokeElement] 집계 ([allStrokeElements]) — UI 렌더링 source.
  * - 지우개 처리 (선분-원 교차 감지) — Page.overlays 안 [StrokeElement] 삭제.
  *
- * # v1 → v2 마이그레이션 (DOCUNOTE-158 Stage 2 — Tier B-1)
+ * # 도메인 모델
  *
- * - v1 의 `Stroke` (`handwriting/model/Stroke.kt`) / `DrawingElement`
- *   (`document/model/DrawingElement.kt`) → v2 [StrokeElement] (PageElement sealed 자식 1/3).
- * - v1 의 `TextEditorEngine` 직접 의존 → [EditorViewModel] 만 의존 (단일 dispatch 진입점).
- * - v1 의 `Paragraph.addElement` / `Paragraph.removeElement` 직접 mutation → [EditorCommand.AddOverlay]
- *   dispatch (격상 atomic transaction 트리거 가능 — EphemeralPage → PermanentPage 시 PageId 승계 I-FP3).
- * - 지우개 영역 (paragraph-level) → page-level [Page.overlays] 안 [StrokeElement] 직접 삭제.
+ * - [StrokeElement] (PageElement sealed 자식 1/3) 를 산출하여 [Page.overlays] 에 추가.
+ * - [EditorViewModel] 만 의존 (단일 dispatch 진입점).
+ * - [EditorCommand.AddOverlay] dispatch (atomic transaction 트리거 가능 — EphemeralPage →
+ *   PermanentPage 시 PageId 승계 I-FP3).
+ * - 지우개: page-level [Page.overlays] 안 [StrokeElement] 직접 삭제.
  *
  * # UDQ-2 = A 정합 (StrokeSerializerUtil 폐기)
  *
@@ -58,9 +57,8 @@ import kotlin.math.sqrt
  *
  * # 지우개 알고리즘 보존
  *
- * 2-단계 교차 감지 (Bounding Box 빠른 필터 + 선분-원 정밀 검사) 는 v1 동작 그대로 보존.
- * 좌표는 모두 Page-local EMU. v2 차이는 *대상 데이터 구조* 만 — Paragraph.elements
- * (v1) → Page.overlays (v2).
+ * 2-단계 교차 감지 (Bounding Box 빠른 필터 + 선분-원 정밀 검사).
+ * 좌표는 모두 Page-local EMU. 대상은 Page.overlays 안 [StrokeElement].
  *
  * @property editorViewModel [EditorCommand] dispatch + [Document] / [Cursor] 상태 SSoT.
  *
@@ -202,19 +200,19 @@ class HandwritingViewModel(
     }
 
     /**
-     * 지정 위치의 지우개 범위 내 [StrokeElement] 를 삭제합니다 (DOCUNOTE-51 알고리즘 보존).
+     * 지정 위치의 지우개 범위 내 [StrokeElement] 를 삭제합니다.
      *
-     * # 알고리즘 (v1 동작 보존)
+     * # 알고리즘 (legacy 동작 보존)
      *
      * 1. **Bounding Box 빠른 필터링**: 지우개 영역과 교차하는 [StrokeElement] 사전 필터.
      * 2. **선분-원 정밀 검사**: 각 stroke 의 선분과 지우개 원 교차 확인.
      * 3. 교차하는 [StrokeElement] 삭제 (해당 [Page.overlays] 에서 제거).
      *
-     * # DOCUNOTE-179 Stage 4 — RemoveOverlay dispatch 정합 (multi loop, UDQ-179-2)
+     * # RemoveOverlay dispatch 정합 (multi loop)
      *
      * 본 메서드는 [EditorViewModel.setDocument] 직접 우회 path 를 폐기하고, 교차한 각
      * [StrokeElement] 에 대해 [EditorCommand.RemoveOverlay] 를 *개별* dispatch 합니다
-     * (UDQ-179-2 = multi dispatch loop). 단일 사용자 gesture 가 여러 stroke 를 동시
+     * (multi dispatch loop). 단일 사용자 gesture 가 여러 stroke 를 동시
      * 제거하더라도 각 stroke 가 단일 Undo entry 로 등록되어 fine-grained undo 가 가능
      * 합니다. 모든 mutation 은 EditorEngine 의 4-step atomic transaction 을 거치며 Undo /
      * Redo / autoSave / version 통합이 자동 보장됩니다 (Editor spec v0.6 §5.4 dispatch 정책).
@@ -391,9 +389,9 @@ class HandwritingViewModel(
     }
 
     /**
-     * 선분-원 교차 알고리즘 (DOCUNOTE-51 기존 알고리즘 보존).
+     * 선분-원 교차 알고리즘.
      *
-     * # 산술 path (UDQ-164-8=A — Double widening, R4 완화)
+     * # 산술 path (Double widening)
      *
      * EMU 좌표 영역 안 `dx, dy ≤ ~10^7` (A4 width = 7,560,000 EMU). 따라서
      * `b = 2 * (dx * fx + dy * fy) ≤ ~10^14`, `b * b ≤ ~10^28` 영역 — Long

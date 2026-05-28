@@ -33,7 +33,7 @@ class PositionCalculatorBasicTest : BaseTest() {
 
     @Before
     fun setUp() {
-        // v2 정합: createSimpleDocument helper 사용 (DOCUNOTE-178 Stage 4)
+        // 정합: createSimpleDocument helper 사용
         document = createSimpleDocument("Hello World")
         val textMeasurement = createMockTextMeasurement()
         calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
@@ -47,7 +47,7 @@ class PositionCalculatorBasicTest : BaseTest() {
     @Test
     fun `documentToScreenPixel should convert EMU coordinates correctly`() {
         // Given: 문서 좌표 (EMU)
-        // DOCUNOTE-163 Phase 1 Stage 4 (D3 + D5=A) — documentToScreenPixel(Long) 격상 정합.
+        //    (D3 + D5=A) — documentToScreenPixel(Long) 격상 정합.
         val emuX = 1_000_000L
         val emuY = 2_000_000L
 
@@ -71,7 +71,7 @@ class PositionCalculatorBasicTest : BaseTest() {
 
     @Test
     fun `hitTest should identify correct paragraph`() {
-        // Given: 3개 Paragraph 문서 (v2 정합 — DOCUNOTE-178 Stage 4)
+        // Given: 3개 Paragraph 문서 ( —  )
         document = createDocumentWithMultipleParagraphs(3)
         val textMeasurement = createMockTextMeasurement()
         calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
@@ -82,7 +82,7 @@ class PositionCalculatorBasicTest : BaseTest() {
             dpi = dpi
         )
 
-        // v2 path: Document.pages[0] (PermanentPage cast 필요) → .flow.paragraphs
+        // path: Document.pages[0] (PermanentPage cast 필요) → .flow.paragraphs
         val firstPage = document.pages.first() as com.starpiece.docunote.domain.document.model.PermanentPage
         val paragraphsInPage = firstPage.flow.paragraphs
 
@@ -135,7 +135,7 @@ class PositionCalculatorBasicTest : BaseTest() {
         // When: 화면 (100, 200) 터치
         val result = calculator.hitTest(100f, 200f, viewportState)
 
-        // Then: 유효한 위치 반환 (v2 정합 — DOCUNOTE-178 Stage 4)
+        // Then: 유효한 위치 반환 ( —  )
         if (result is HitTestResult.Success) {
             assertThat(result.paragraphId).isNotNull()
             assertThat(result.pageId).isNotNull()
@@ -143,13 +143,13 @@ class PositionCalculatorBasicTest : BaseTest() {
     }
 
     // ========================================================================
-    // Helper Methods (v2 정합 — DOCUNOTE-178 Stage 4)
+    // Helper Methods ( —  )
     // ========================================================================
 
     /**
-     * 여러 Paragraph 를 가진 단일 PermanentPage 문서 생성 (v2 정합).
+     * 여러 Paragraph 를 가진 단일 PermanentPage 문서 생성.
      *
-     * v1 의 Section 단계는 폐기되었고, v2 에서는 단일 PermanentPage 의 TextFlow 안 다중
+     * legacy Section 단계는 폐기되었고, 현재는 단일 PermanentPage 의 TextFlow 안 다중
      * Paragraph 가 동등 구조입니다. global helper [createDocumentWithParagraphs] 로 위임.
      */
     private fun createDocumentWithMultipleParagraphs(count: Int): Document {

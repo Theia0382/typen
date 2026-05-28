@@ -22,7 +22,7 @@ import com.starpiece.docunote.BuildConfig
  * }
  * ```
  *
- * @since Phase 1 리팩토링 (Stage 3)
+ *
  * @see PositionCalculator
  * @see CoordinateSystem
  */
@@ -73,10 +73,6 @@ internal object CoordinateValidator {
      * - 문서 내 요소 배치 유연성
      * - 안전 마진으로 예기치 않은 값 포착
      *
-     * **DOCUNOTE-163 Phase 1 Stage 2 (UDQ-163-5 = A)**: 값 1억 보존, 타입만 Long 격상.
-     * RectEMU (Long) / CoordinateSystem (Long) cascade 와의 비교 시그니처 정합 — Int 자동
-     * widening 의 implicit conversion 제거로 verbosity 최소화.
-     *
      * @see requireValidEMU
      */
     const val MAX_EMU_COORDINATE: Long = 100_000_000L
@@ -90,15 +86,11 @@ internal object CoordinateValidator {
      * - PDF 표준 (ISO 32000-1 / 32000-2): 1 point = 1/72 inch → 72 DPI
      *   ([com.starpiece.docunote.presentation.export.PdfRenderingStackFactory.PDF_DPI])
      * - 실무 범위 (화면 디스플레이): 120 DPI (구형 태블릿) ~ 640 DPI (프리미엄)
-     * - 안전 최소값: 72 DPI (PDF 표준 + DOCUNOTE-19 DPI=0 방어 유지)
+     * - 안전 최소값: 72 DPI (PDF 표준 + DPI=0 방어 유지)
      *
-     * **의미**: 72 DPI 미만의 DPI 는 비정상적인 값으로 간주합니다. PDF Export 경로
-     * (DOCUNOTE-99) 와 화면 렌더링 경로 모두 단일 검증 경계를 공유합니다.
-     *
-     * **DOCUNOTE-99 Stage 6 (Hotfix)**:
-     * 기존 100f 였던 값을 72f 로 완화. PDF 표준 DPI=72f 를 [requireValidDPI] 가 거부하던
-     * 회귀를 해소합니다. 화면 디스플레이 DPI 는 항상 100 DPI 이상이므로 화면 경로에는
-     * 영향 없음 (안전 마진 유지). DOCUNOTE-19 가 방어한 DPI=0 은 여전히 거부됩니다.
+     * **의미**: 72 DPI 미만의 DPI 는 비정상적인 값으로 간주합니다. PDF Export 경로와
+     * 화면 렌더링 경로 모두 단일 검증 경계를 공유합니다. 화면 디스플레이 DPI 는 항상
+     * 100 DPI 이상이므로 화면 경로에는 영향 없음 (안전 마진 유지).
      *
      * @see requireValidDPI
      * @see com.starpiece.docunote.presentation.export.PdfRenderingStackFactory.PDF_DPI
@@ -209,8 +201,6 @@ internal object CoordinateValidator {
      * }
      * ```
      *
-     * **DOCUNOTE-163 Phase 1 Stage 2 (D5 + UDQ-163-5 = A)**: value 인자 Int → Long 격상.
-     * MAX_EMU_COORDINATE Long 정합 + RectEMU/PointEMU Long cascade 와의 시그니처 정합.
      */
     inline fun requireValidEMU(value: Long, name: String) {
         // 항상 수행 (크래시 방지)
@@ -235,10 +225,10 @@ internal object CoordinateValidator {
      * **검증 항목**:
      * - ✅ NaN 거부 (항상)
      * - ✅ Infinite 거부 (항상)
-     * - ✅ MIN_DPI (72) 미만 거부 (항상) — DOCUNOTE-99 Stage 6 Hotfix (PDF 표준 허용)
+     * - ✅ MIN_DPI (72) 미만 거부 (항상) — PDF 표준 72 허용
      * - ✅ MAX_DPI (800) 초과 거부 (항상)
      *
-     * **DOCUNOTE-19 버그 사례**: DPI가 0이 되어 pixelToEMU() 계산 시 Infinity 발생.
+     * **DPI=0 버그 사례**: DPI가 0이 되어 pixelToEMU() 계산 시 Infinity 발생.
      * 이 함수는 이러한 근본 원인을 조기에 차단합니다.
      *
      * **Non-inline 함수**: 로직이 복잡하여 인라인 부적합, 대신 반환값을 제공하여 사용성 향상.

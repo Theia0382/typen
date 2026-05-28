@@ -17,17 +17,17 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * DOCUNOTE-158 Iteration 3 Stage 2 단위 테스트 — EditorEngineImpl 의 Editor v0.5 spec §11.1
+ * 단위 테스트 — EditorEngineImpl 의 Editor v0.5 spec §11.1
  * `EditorCommand.ApplyPageSettings` 본문 (`executeApplyPageSettings`).
  *
- * # 검증 영역 (D_ITER3-3 = A 정합)
+ * # 검증 영역 (정합)
  *
  * - **PermanentPage 정상 적용** — pageSettings 교체 + LayoutEngine.applyTextFlowChange 호출
- *   (UDQ_ITER3-9 = A — 변경 PermanentPage 만 reflow).
- * - **EphemeralPage 입력 NoOp** — UDQ_ITER3-4 = B 정합 (Iteration 3 한정 PermanentPage 만 허용).
+ * (— 변경 PermanentPage 만 reflow).
+ * - **EphemeralPage 입력 NoOp** — 정합 (한정 PermanentPage 만 허용).
  * - **PageId 미발견 NoOp** — Document 에 없는 PageId 입력 시 무변동.
  * - **cursor / selection 보존** — pageSettings 변경은 paragraph 식별자 / charOffset 영향 0.
- * - **흐름 격리 (I-FP5 / UDQ_ITER3-9 = A)** — 다른 PermanentPage 영향 0 (changedPermanentPageIds
+ * - **흐름 격리 (I-FP5 / )** — 다른 PermanentPage 영향 0 (changedPermanentPageIds
  *   에 대상 PageId 만 포함).
  *
  * # AC 정합
@@ -35,7 +35,7 @@ import org.junit.Test
  * | AC | 검증 |
  * |----|------|
  * | AC1 | EditorCommand.ApplyPageSettings sealed 자식 신설 (sealed when exhaustive — 컴파일러 검증) |
- * | AC2 | executeApplyPageSettings 본문 (UDQ_ITER3-4 = B / UDQ_ITER3-9 = A) |
+ * | AC2 | executeApplyPageSettings 본문 (/ ) |
  *
  * @see com.starpiece.docunote.domain.editor.EditorEngineImpl.executeApplyPageSettings
  */
@@ -99,7 +99,7 @@ class EditorEngineImplApplyPageSettingsTest {
 
         // flow / overlays / ephemeralPageIds 보존 — instance identity 정합 (구조적 sharing).
         assertSame(
-            "flow 인스턴스 보존 (UDQ_ITER3-9 = A — 본 command 의 영향 범위 한정)",
+            "flow 인스턴스 보존 (본 command 의 영향 범위 한정)",
             originalPermanentPage.flow,
             updatedPermanentPage.flow
         )
@@ -138,14 +138,14 @@ class EditorEngineImplApplyPageSettingsTest {
     }
 
     // =================================================================================
-    // EphemeralPage 입력 NoOp — UDQ_ITER3-4 = B 정합
+    // EphemeralPage 입력 NoOp — 정합
     // =================================================================================
 
     /**
-     * UDQ_ITER3-4 = B 정합 — EphemeralPage PageId 입력 시 NoOp + Document 무변동.
+     * 정합 — EphemeralPage PageId 입력 시 NoOp + Document 무변동.
      *
      * EphemeralPage 의 pageSettings 는 부모 PermanentPage 사본 (I-EP2) — 자식 EphemeralPage 의
-     * pageSettings 변경은 반드시 부모 PermanentPage PageId 입력으로만 수행. Iteration 3 영역
+     * pageSettings 변경은 반드시 부모 PermanentPage PageId 입력으로만 수행. 영역
      * 한정 PermanentPage 만 허용 (EphemeralPage 입력은 NoOp).
      */
     @Test
@@ -169,9 +169,9 @@ class EditorEngineImplApplyPageSettingsTest {
             )
         )
 
-        // outcome = NoOp (UDQ_ITER3-4 = B)
+        // outcome = NoOp
         assertTrue(
-            "Outcome must be NoOp for EphemeralPage input (UDQ_ITER3-4 = B), was: ${result.outcome}",
+            "Outcome must be NoOp for EphemeralPage input , was: ${result.outcome}",
             result.outcome is ExecutionOutcome.NoOp
         )
 
@@ -241,11 +241,11 @@ class EditorEngineImplApplyPageSettingsTest {
     }
 
     // =================================================================================
-    // 흐름 격리 — UDQ_ITER3-9 = A (변경 PermanentPage 만 reflow)
+    // 흐름 격리 — (변경 PermanentPage 만 reflow)
     // =================================================================================
 
     /**
-     * UDQ_ITER3-9 = A 정합 — 2 PermanentPage Document 에서 한쪽만 변경 시 다른 PermanentPage 의
+     * 정합 — 2 PermanentPage Document 에서 한쪽만 변경 시 다른 PermanentPage 의
      * pageSettings 는 영향 0 + applyTextFlowChange.changedPermanentPageIds 에 대상 PageId 만 포함.
      */
     @Test
@@ -282,7 +282,7 @@ class EditorEngineImplApplyPageSettingsTest {
         // 다른 PermanentPage — pageSettings 보존 (referential equality 정합).
         val updatedOtherPage = result.document.findPage(otherPageId) as PermanentPage
         assertEquals(
-            "Other PermanentPage 의 pageSettings 가 변경되지 않아야 함 (UDQ_ITER3-9 = A — 흐름 격리)",
+            "Other PermanentPage 의 pageSettings 가 변경되지 않아야 함 (흐름 격리)",
             originalOtherPageSettings,
             updatedOtherPage.pageSettings
         )
@@ -295,7 +295,7 @@ class EditorEngineImplApplyPageSettingsTest {
         )
 
         // applyTextFlowChange 호출 1 회 + changedPermanentPageIds = setOf(targetPageId) — 다른
-        // PermanentPage 영향 0 (UDQ_ITER3-9 = A 정합).
+        // PermanentPage 영향 0 (정합).
         assertEquals(1, stubLayoutEngine.applyTextFlowChangeCalls.size)
         val recordedCall = stubLayoutEngine.applyTextFlowChangeCalls.first()
         assertEquals(
@@ -333,7 +333,7 @@ class EditorEngineImplApplyPageSettingsTest {
     }
 
     /**
-     * UDQ_ITER3-4 = B 정합 — NoOp outcome 의 reason 안에 도메인 명명 포함 검증.
+     * 정합 — NoOp outcome 의 reason 안에 도메인 명명 포함 검증.
      */
     @Test
     fun `applyPageSettings on EphemeralPage should report ephemeral input reason`() {

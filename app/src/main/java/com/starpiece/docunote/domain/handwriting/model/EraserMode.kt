@@ -8,20 +8,20 @@ import kotlinx.serialization.Serializable
  *
  * 지우개는 두 가지 삭제 모드를 지원합니다:
  *
- * MVP Phase 2:
+ * 향후 추가 예정:
  * - STROKE_GROUP: 획(DrawingElement) 단위 삭제
  *   - 지우개가 닿은 영역 내의 모든 DrawingElement를 삭제
  *   - 구현 단순, 사용자 경험 직관적
  *   - 손글씨 수정의 기본 모드
  *
- * Phase 3+:
+ * 추가 확장 예정:
  * - PARTIAL: 개별 Stroke 단위 정밀 삭제
  *   - 지우개가 닿은 영역 내의 스트로크만 부분 삭제
  *   - 구현 복잡 (경로 교차 감지, 선 분할)
  *   - 세밀한 손글씨 수정 가능
  *
  * @property STROKE_GROUP 획 단위 삭제 (MVP)
- * @property PARTIAL 부분 삭제 (Phase 3+)
+ * @property PARTIAL 부분 삭제 (향후 구현)
  */
 @Serializable
 enum class EraserMode {
@@ -67,7 +67,7 @@ enum class EraserMode {
      * - 겹친 글씨 중 일부만 지우개
      * - 세밀한 손글씨 깎기/수정
      *
-     * Phase 3+ 예정 (현재 미구현)
+     * 향후 예정 (현재 미구현)
      */
     @SerialName("PARTIAL")
     PARTIAL

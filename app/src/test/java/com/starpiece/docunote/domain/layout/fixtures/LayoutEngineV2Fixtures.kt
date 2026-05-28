@@ -24,19 +24,19 @@ import com.starpiece.docunote.domain.layout.model.LineSegment
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 
 /**
- * LayoutEngine v2 단위 + 통합 테스트용 fixture (DOCUNOTE-152 Iter 2 Stage 7).
+ * LayoutEngine 단위 + 통합 테스트용 fixture .
  *
  * # 책임
  *
- * - v2 entity (Document / PermanentPage / EphemeralPage / FlowRange / TextFlow / Paragraph / Run)
- *   생성 helper 의 Stage 7 영역 한정 fixture.
+ * - entity (Document / PermanentPage / EphemeralPage / FlowRange / TextFlow / Paragraph / Run)
+ *   생성 helper 의  영역 한정 fixture.
  * - Mock [ITextMeasurement] / Mock [ILineBreaker] (단위 테스트 격리용 — Domain Layer 순수성
  *   보존, `androidx.*` 미사용).
  *
  * # 본 fixture 영역 외
  *
- * - Stage 7 외 fixture (TestUtils / DnoteFixtureFactory) — Iter 1 산출 영역
- * - Hit Test / 격상 / Split / Merge fixture — DOCUNOTE-153 / 154 영역
+ * -  외 fixture (TestUtils / DnoteFixtureFactory) —  산출 영역
+ * - Hit Test / 격상 / Split / Merge fixture —  / 154 영역
  *
  * # Domain Layer 순수성
  *

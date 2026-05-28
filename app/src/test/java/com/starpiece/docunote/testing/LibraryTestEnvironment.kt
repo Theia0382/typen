@@ -4,7 +4,7 @@ import java.io.File
 import java.nio.file.Files
 
 /**
- * Library 단위/통합 테스트의 임시 디렉터리 격리 helper (DOCUNOTE-141 Stage 2, Planning §3.3.3).
+ * Library 단위/통합 테스트의 임시 디렉터리 격리 helper.
  *
  * # 책임
  *
@@ -96,7 +96,7 @@ class LibraryTestEnvironment(
     val cacheDir: File = File(tempRoot, "cache").apply { mkdirs() }
 
     /**
-     * `cacheDir/library` — 썸네일 디스크 캐시 위치 (DOCUNOTE-135).
+     * `cacheDir/library` — 썸네일 디스크 캐시 위치.
      */
     val thumbnailCacheDir: File = File(cacheDir, "library").apply { mkdirs() }
 

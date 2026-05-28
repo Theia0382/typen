@@ -43,13 +43,13 @@ import com.starpiece.docunote.presentation.rendering.StrokeRenderer
 import com.starpiece.docunote.presentation.rendering.TextRenderer
 
 /**
- * RenderingFixtures — DOCUNOTE-157 Stage 7 통합 테스트 응집 진입점.
+ * RenderingFixtures.
  *
  * # 책임 (UDQ-4 = A 정합)
  *
  * 본 파일은 [presentation/rendering/integration/] 영역의 통합 테스트가 사용할 fixture
  * (Mock sub-renderer / MockLayoutEngine / Document fixture builder) 를 단일 위치에 응집합니다.
- * DOCUNOTE-152 Iter 2 의 `LayoutEngineV2Fixtures` 패턴과 동일한 위치 정책 (presentation Layer) 을
+ * `LayoutEngineV2Fixtures` 패턴과 동일한 위치 정책 (presentation Layer) 을
  * 따릅니다 — UDQ-4 = A 결정 정합.
  *
  * # 정책
@@ -91,7 +91,7 @@ object RenderingFixtures {
     )
 
     // ============================================================
-    // ContentArea fixture (A4 default — DOCUNOTE-157 Stage 4 정합)
+    // ContentArea fixture (A4 default)
     // ============================================================
 
     /**
@@ -293,7 +293,7 @@ object RenderingFixtures {
     )
 
     /**
-     * [ImageElement] 단순 fixture — referenceKey 기반 (v2 정합).
+     * [ImageElement] 단순 fixture — referenceKey 기반.
      *
      * @param zOrder zOrder ascending 정렬 검증용
      * @param bounds page-local EMU bounds
@@ -522,7 +522,7 @@ object RenderingFixtures {
     }
 
     // ============================================================
-    // Mock LayoutEngine — mockk relaxed helper (DOCUNOTE-157 Stage 7)
+    // Mock LayoutEngine — mockk relaxed helper
     // ============================================================
 
     /**

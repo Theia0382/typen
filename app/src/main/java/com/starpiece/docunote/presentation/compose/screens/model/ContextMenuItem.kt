@@ -12,7 +12,7 @@ package com.starpiece.docunote.presentation.compose.contextmenu.model
  * @property isEnabled 메뉴 항목의 활성화 여부 (false면 클릭 불가)
  * @property action 메뉴 항목 선택 시 실행할 액션
  *
- * @since DOCUNOTE-33 Phase 1
+ *
  */
 data class ContextMenuItem(
     val id: String,

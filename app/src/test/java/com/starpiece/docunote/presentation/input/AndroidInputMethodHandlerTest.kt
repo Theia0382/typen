@@ -17,7 +17,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * DOCUNOTE-155 Stage 7 단위 테스트 — [AndroidInputMethodHandler] 의 IME composing buffer
+ * [AndroidInputMethodHandler] 의 IME composing buffer
  * 단순화 정책 (UDQ-8 = B) + cancel path (UDQ-7 = B) + 직접 입력 path 검증.
  *
  * # 검증 영역

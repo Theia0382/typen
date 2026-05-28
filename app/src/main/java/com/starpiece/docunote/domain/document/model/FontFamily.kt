@@ -3,15 +3,10 @@ package com.starpiece.docunote.domain.document.model
 import kotlinx.serialization.Serializable
 
 /**
- * 폰트 패밀리 (MVP Phase 1)
+ * 폰트 패밀리.
  *
  * 텍스트의 폰트 종류를 정의합니다.
- * MVP에서는 3가지 기본 폰트만 지원하며, Android 시스템 폰트를 사용합니다.
- *
- * Phase 2+ 추가:
- * - 커스텀 폰트 지원 (.ttf, .otf 파일)
- * - 시스템 폰트 목록 자동 감지
- * - 폰트 Fallback 처리
+ * 현재 3가지 기본 폰트를 지원하며, Android 시스템 폰트를 사용합니다.
  *
  * @see TextFormat
  */

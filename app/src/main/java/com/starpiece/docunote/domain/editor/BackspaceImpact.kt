@@ -4,7 +4,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.ParagraphId
 
 /**
- * [EditorCommand.DeleteBackward] 의 영향 범위 산출 결과 — Editor v2 의 핵심 invariant 보장
+ * [EditorCommand.DeleteBackward] 의 영향 범위 산출 결과 — Editor 현재 핵심 invariant 보장
  * 메커니즘.
  *
  * **목적**:

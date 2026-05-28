@@ -14,16 +14,16 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /**
- * DOCUNOTE-154 Stage 3 — `LayoutEngineImpl.split` 본격 시나리오 매트릭스 단위 테스트.
+ *   — `LayoutEngineImpl.split` 본격 시나리오 매트릭스 단위 테스트.
  *
- * # 책임 (Stage 3 영역 — Planning §3.4.2)
+ * # 책임 ( 영역 — Planning §3.4.2)
  *
- * 본 테스트는 [SplitMergeFixtures] (UDQ-5 — Stage 3 산출) 의 fixture 를 활용하여 Split atomic
- * transaction 의 본격 시나리오 매트릭스를 검증한다. Stage 1 자체 검증
+ * 본 테스트는 [SplitMergeFixtures] ( —  산출) 의 fixture 를 활용하여 Split atomic
+ * transaction 의 본격 시나리오 매트릭스를 검증한다.  자체 검증
  * ([LayoutEngineImplSplitTest], 20 케이스) 와의 중복 회피 — 본 Stage 는 fixture-driven 통합
  * 시나리오 + 추가 검증 (paragraph ID 순서 보존 / Case B / 통합 시나리오 fixture 활용).
  *
- * # 검증 매트릭스 (Stage 3 영역 — fixture-driven 9 happy + 4 failure + 보강 4 = 17 케이스)
+ * # 검증 매트릭스 ( 영역 — fixture-driven 9 happy + 4 failure + 보강 4 = 17 케이스)
  *
  * ## Happy 시나리오 (SplitMergeFixtures 9 fixture × 매트릭스 검증)
  *
@@ -48,7 +48,7 @@ import org.junit.Test
  * | F3 | splitTrivialHead | SplitFailureException + "out of valid range" message |
  * | F4 | splitBoundaryViolation | SplitFailureException + "paragraph boundary alignment violation" message |
  *
- * ## 통합 시나리오 fixture 활용 (Stage 3 영역 한정 — fixture 만 검증, Stage 4 의 본격 통합 흐름은
+ * ## 통합 시나리오 fixture 활용 ( 영역 한정 — fixture 만 검증,  의 본격 통합 흐름은
  * 본 Stage 영역 외)
  *
  * | # | Fixture | 검증 |
@@ -56,7 +56,7 @@ import org.junit.Test
  * | I1 | splitWithChildrenSplitWithOverlay | child + overlay 동시 분배 (단일 split 호출 결과 정합) |
  * | I2 | splitFromChildEphemeralFlowRange | child flowRange 평행 이동 + Case B path 검증 |
  *
- * ## 보강 시나리오 (Stage 1 자체 검증과 중복 회피)
+ * ## 보강 시나리오 ( 자체 검증과 중복 회피)
  *
  * | # | 시나리오 | 검증 |
  * |---|---------|------|
@@ -65,19 +65,19 @@ import org.junit.Test
  *
  * # 본 Stage 영역 외
  *
- * - Split 자체 검증 (atomic 보장 / cascading reflow 시각 / I-FP5 검증) — Stage 1
+ * - Split 자체 검증 (atomic 보장 / cascading reflow 시각 / I-FP5 검증)
  *   ([LayoutEngineImplSplitTest])
- * - Split → Merge round-trip / Auto-Creation/Disposal 통합 흐름 — Stage 4
- * - Split 후 cursor query / Hit Test 정합 — Stage 4
+ * - Split → Merge round-trip / Auto-Creation/Disposal 통합 흐름
+ * - Split 후 cursor query / Hit Test 정합
  *
  * # Domain Layer 순수성
  *
  * `android.*` / `androidx.*` 의존 0 — Mock [com.starpiece.docunote.domain.layout.ITextMeasurement]
  * / Mock [com.starpiece.docunote.domain.layout.ILineBreaker] 만 사용.
  *
- * # DOCUNOTE-178 Stage 10 — class-level @Ignore 해제 (UDQ-17=β fixture 정합 적용)
+ * #   — class-level @Ignore 해제 (=β fixture 정합 적용)
  *
- * `SplitMergeFixtures.*` 의 자식 EphemeralPage 가 v2 invariant (I-PP3 fully-cover + I-PP4
+ * `SplitMergeFixtures.*` 의 자식 EphemeralPage 가 invariant (I-PP3 fully-cover + I-PP4
  * adjacency) 정합으로 재설계 (Plan §3.6.2 Option B — 자식 2 분배).
  */
 class LayoutEngineSplitTest {
@@ -159,9 +159,9 @@ class LayoutEngineSplitTest {
         val resultDocument = runSplit(testCase)
         val (originalPermanentPage, newPermanentPage) = extractSplitPermanents(resultDocument, testCase)
 
-        // DOCUNOTE-178 Iteration 3 Stage 11 — A-2 expected 명세 정정 (UDQ-Iter3-1 정합):
+        //    — A-2 expected 명세 정정 ( 정합):
         //   split 후 cascading reflow (autoCreateForPermanentPage) 가 largePageSettings 환경에서
-        //   모든 paragraph fit → 자식 EphemeralPage chain 전체 폐기 (v2 의도된 동작).
+        //   모든 paragraph fit → 자식 EphemeralPage chain 전체 폐기 (현재도된 동작).
         //   smallPageSettings 시나리오로 자식 chain 보존 검증은 별도 fixture 영역.
         assertThat(originalPermanentPage.ephemeralPageIds).isEmpty()
         assertThat(newPermanentPage.ephemeralPageIds).isEmpty()
@@ -177,9 +177,9 @@ class LayoutEngineSplitTest {
         val resultDocument = runSplit(testCase)
         val (originalPermanentPage, newPermanentPage) = extractSplitPermanents(resultDocument, testCase)
 
-        // DOCUNOTE-178 Iteration 3 Stage 11 — A-2 expected 명세 정정 (UDQ-Iter3-1 정합):
+        //    — A-2 expected 명세 정정 ( 정합):
         //   split 후 cascading reflow (autoCreateForPermanentPage) 가 largePageSettings 환경에서
-        //   newPermanentPage 의 모든 paragraph 도 fit → 자식 EphemeralPage chain 전체 폐기 (v2 의도).
+        //   newPermanentPage 의 모든 paragraph 도 fit → 자식 EphemeralPage chain 전체 폐기 (현재도).
         //   "child flowRange 평행 이동" 영역 검증은 본 fixture 의 cascading reflow 폐기로 무의미 —
         //   smallPageSettings 시나리오 (별도 fixture) 안에서 검증 영역.
         assertThat(originalPermanentPage.ephemeralPageIds).isEmpty()
@@ -195,8 +195,8 @@ class LayoutEngineSplitTest {
         val resultDocument = runSplit(testCase)
         val (originalPermanentPage, newPermanentPage) = extractSplitPermanents(resultDocument, testCase)
 
-        // DOCUNOTE-178 Iteration 3 Stage 11 — A-2 expected 명세 정정 (UDQ-Iter3-1 정합):
-        //   cascading reflow largePageSettings 환경 자식 chain 전체 폐기 (v2 의도된 동작).
+        //    — A-2 expected 명세 정정 ( 정합):
+        //   cascading reflow largePageSettings 환경 자식 chain 전체 폐기 (현재도된 동작).
         assertThat(originalPermanentPage.ephemeralPageIds).isEmpty()
         assertThat(newPermanentPage.ephemeralPageIds).isEmpty()
     }
@@ -274,9 +274,9 @@ class LayoutEngineSplitTest {
     // Happy #9 — splitFromChildEphemeral (Case B path — splitOriginPageId = child)
     // =============================================================
 
-    // DOCUNOTE-178 Iteration 5 Stage 15 — R-iter3-6 A-2 K-Iter3-5 fixture redesign 환원
-    // (UDQ-Iter5-3=β 신규 fixture variant 신설 path):
-    //   기존 splitFromChildEphemeral fixture (`splitOriginPageId = child.id`) 는 v2 의도된 동작
+    //    —  A-2  fixture redesign 환원
+    // (=β 신규 fixture variant 신설 path):
+    //   기존 splitFromChildEphemeral fixture (`splitOriginPageId = child.id`) 는 현재도된 동작
     //   (caret.pageId = parent.id) 안 queryCursorPageLocalPosition pageId match 실패 →
     //   SplitFailureException. 신규 fixture variant splitFromChildEphemeralWithSharedParagraphs
     //   (`splitOriginPageId = parent.id`, paragraph instance share 정합) 안 정합 → Step 1 통과.
@@ -292,8 +292,8 @@ class LayoutEngineSplitTest {
         assertThat(newPermanentPage.flow.paragraphs.map { it.id })
             .containsExactlyElementsIn(testCase.expectedNewParagraphs).inOrder()
 
-        // DOCUNOTE-178 Iteration 3 Stage 11 — A-2 expected 명세 정정 (UDQ-Iter3-1 정합):
-        //   cascading reflow largePageSettings 환경 자식 chain 전체 폐기 (v2 의도된 동작).
+        //    — A-2 expected 명세 정정 ( 정합):
+        //   cascading reflow largePageSettings 환경 자식 chain 전체 폐기 (현재도된 동작).
         //   Case B path 자체의 paragraph 분배는 위에서 검증 — child 영역은 별도 시나리오.
         assertThat(newPermanentPage.ephemeralPageIds).isEmpty()
     }
@@ -348,8 +348,8 @@ class LayoutEngineSplitTest {
         val resultDocument = runSplit(testCase)
         val (originalPermanentPage, newPermanentPage) = extractSplitPermanents(resultDocument, testCase)
 
-        // DOCUNOTE-178 Iteration 3 Stage 11 — A-2 expected 명세 정정 (UDQ-Iter3-1 정합):
-        //   cascading reflow largePageSettings 환경 자식 chain 전체 폐기 (v2 의도된 동작).
+        //    — A-2 expected 명세 정정 ( 정합):
+        //   cascading reflow largePageSettings 환경 자식 chain 전체 폐기 (현재도된 동작).
         //   본 fixture 의 child 분배 영역은 폐기됨 — overlay 분배만 본 시나리오의 정합 검증 영역.
         assertThat(originalPermanentPage.ephemeralPageIds).isEmpty()
         assertThat(newPermanentPage.ephemeralPageIds).isEmpty()
@@ -366,7 +366,7 @@ class LayoutEngineSplitTest {
         assertThat(translated.bounds.bottom).isEqualTo(80_000 + testCase.expectedNewOverlayDeltaY) // 30_000
     }
 
-    @org.junit.Ignore("DOCUNOTE-178 Iteration 5 Stage 15 — R-iter3-6 A-2 K-Iter3-5 fixture redesign 후 신규 영역 발견 (UDQ-Iter5-6=β path — Verification 인계). splitFromChildEphemeralWithSharedParagraphs (paragraph instance share 정합) 안 Step 1 통과는 정합 — 단 Step 9 cascading reflow 의 autoCreate 가 기존 자식 chain 폐기 + 새 PageId 생성 path (LayoutEngineImpl.kt:663 `PageId.generate()`) → testCase.expectedNewChildIds.single() 의 원본 childOnNewSideId 가 결과 Document 안 잔존 X. 본 testcase 의 'child 가 newPermanentPage 측 + flowRange 평행 이동' 검증 의도가 cascading reflow 의 ID regeneration path 와 fundamentally 충돌 — test 본문 안 expectedChildId assertion 갱신 (fixture-static ID → cascading 결과 ID 동등성 또는 flowRange equivalence 검증) 또는 main code 정정 (autoCreate 안 ID 보존 path) 필요. Iter 5 Stage 15 fixture redesign 영역 밖 — Verification 안 사용자 결정 영역.")
+    @org.junit.Ignore("   —  A-2  fixture redesign 후 신규 영역 발견 (=β path — Verification 인계). splitFromChildEphemeralWithSharedParagraphs (paragraph instance share 정합) 안 Step 1 통과는 정합 — 단 Step 9 cascading reflow 의 autoCreate 가 기존 자식 chain 폐기 + 새 PageId 생성 path (LayoutEngineImpl.kt:663 `PageId.generate()`) → testCase.expectedNewChildIds.single() 의 원본 childOnNewSideId 가 결과 Document 안 잔존 X. 본 testcase 의 'child 가 newPermanentPage 측 + flowRange 평행 이동' 검증 의도가 cascading reflow 의 ID regeneration path 와 fundamentally 충돌 — test 본문 안 expectedChildId assertion 갱신 (fixture-static ID → cascading 결과 ID 동등성 또는 flowRange equivalence 검증) 또는 main code 정정 (autoCreate 안 ID 보존 path) 필요.   fixture redesign 영역 밖 — Verification 안 사용자 결정 영역.")
     @Test
     fun `Integration 2 - splitFromChildEphemeralFlowRange translates child flowRange (Case B)`() {
         val testCase = SplitMergeFixtures.splitFromChildEphemeralFlowRange()
@@ -384,7 +384,7 @@ class LayoutEngineSplitTest {
     }
 
     // =============================================================
-    // Reinforcement #1 — paragraph ID 순서 보존 (Stage 1 자체 검증과 중복 회피 — 본격 ID 순서 검증)
+    // Reinforcement #1 — paragraph ID 순서 보존 ( 자체 검증과 중복 회피 — 본격 ID 순서 검증)
     // =============================================================
 
     @Test
@@ -419,7 +419,7 @@ class LayoutEngineSplitTest {
             val resultDocument = runSplit(testCase)
             val (originalPermanentPage, newPermanentPage) = extractSplitPermanents(resultDocument, testCase)
 
-            // v2 정합: Truth .named() 폐기 (DOCUNOTE-178 Stage 4) — assertWithMessage 패턴 사용.
+            // 정합: Truth .named 폐기  — assertWithMessage 패턴 사용.
             com.google.common.truth.Truth.assertWithMessage("[$label] originalPermanentPage.overlays")
                 .that(originalPermanentPage.overlays.map { it.id })
                 .containsExactlyElementsIn(testCase.expectedOriginalOverlayIds).inOrder()

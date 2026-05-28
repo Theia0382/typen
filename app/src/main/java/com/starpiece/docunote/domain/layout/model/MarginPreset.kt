@@ -17,12 +17,12 @@ import kotlinx.serialization.Serializable
  * 주의: NORMAL 여백은 기존 PageSettings 기본값(사방 1,440,000 EMU = 40mm)과
  * 일치하도록 설정합니다. 이는 기존 문서와의 호환성을 보장합니다.
  *
- * # 4면 필드 순서 SSoT (DOCUNOTE-162 Stage 2 / DEF-7)
+ * # 4면 필드 순서 SSoT
  *
  * 4면 필드 순서는 `left, top, right, bottom` 으로 통일됩니다. 이는 Android Framework
  * (`Rect` / `RectF`) 와 본 모듈의 [RectEMU] / [Rectangle2D] / [com.starpiece.docunote
  * .domain.document.model.PageMargins] 의 필드 순서와 일관됩니다.
- * 모든 호출 site 는 named argument 사용을 강제합니다 (UDQ-3=A).
+ * 모든 호출 site 는 named argument 사용을 강제합니다.
  *
  * @property displayName 사용자에게 표시할 이름 (한국어)
  * @property leftEMU 좌측 여백 (EMU)
@@ -59,7 +59,7 @@ enum class MarginPreset(
     /**
      * 넓게: 상하 40mm (1,440,000 EMU), 좌우 38.1mm (1.5 inch = 1,371,600 EMU)
      *
-     * 위치 인자 순서는 (leftEMU, topEMU, rightEMU, bottomEMU) — DEF-7 통일.
+     * 위치 인자 순서는 (leftEMU, topEMU, rightEMU, bottomEMU).
      * 비대칭 entry 이므로 위치 정합 단위 테스트 (R5) 로 강제 검증됩니다.
      */
     @SerialName("WIDE")
@@ -81,7 +81,7 @@ enum class MarginPreset(
         /**
          * EMU 여백 값으로 프리셋을 역추정합니다.
          *
-         * 4면 인자 순서는 `left, top, right, bottom` 으로 통일됩니다 (DEF-7).
+         * 4면 인자 순서는 `left, top, right, bottom` 으로 통일됩니다.
          *
          * @param left 좌측 여백 (EMU)
          * @param top 상단 여백 (EMU)

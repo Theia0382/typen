@@ -15,7 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * .dnote vendor MIME 통합 테스트 — 실기 검증 (DOCUNOTE-129 Stage 2, V-1/V-2/V-4/V-5).
+ * .dnote vendor MIME 통합 테스트 — 실기 검증.
  *
  * Planning Worklog §3.2 (7) 의 4 개 시나리오를 검증합니다 (V-3 은 본 이슈 외 deferred):
  *
@@ -29,7 +29,7 @@ import org.junit.runner.RunWith
  * # 환경
  * - **Instrumented test** ([AndroidJUnit4]) — 실제 [PackageManager] 와 SAF Contract 동작 검증
  * - emulator/실기 디바이스에서 실행
- * - V-3 (실기 vendor MIME 호환성) 은 본 이슈 범위 외 (DOCUNOTE-127 후속 deferred)
+ * - V-3 (실기 vendor MIME 호환성) 은 본 이슈 범위 외
  *
  * @see DnoteFormat
  * @see ActivityResultContracts.CreateDocument
@@ -107,7 +107,7 @@ class DnoteVendorMimeIntegrationTest {
     /**
      * V-4: AndroidManifest 의 vendor MIME intent-filter 가 등록되어
      * `Intent.ACTION_VIEW` + vendor MIME 으로 [PackageManager] 가 MainActivity 를 매칭함을 검증.
-     * (DOCUNOTE-132: EditorActivity → MainActivity rename)
+     * 
      */
     @Test
     fun v4_androidManifestVendorMimeIntentFilterRegistered() {
@@ -128,7 +128,7 @@ class DnoteVendorMimeIntegrationTest {
             it.activityInfo?.packageName == targetPackageName
         }
         assertThat(ourMatch).isNotNull()
-        // MainActivity 가 핸들러여야 함 (DOCUNOTE-132: EditorActivity → MainActivity rename)
+        // MainActivity 가 핸들러여야 함 
         assertThat(ourMatch!!.activityInfo.name)
             .endsWith("MainActivity")
     }
@@ -171,7 +171,7 @@ class DnoteVendorMimeIntegrationTest {
     /**
      * V-5 보강: PackageManager 의 ResolveInfo.filter 메타데이터로
      * MainActivity 가 mimeType + pathPattern 양쪽 intent-filter 를 모두 보유함을 검증합니다.
-     * (DOCUNOTE-132: EditorActivity → MainActivity rename)
+     * 
      */
     @Test
     fun v5b_editorActivityHasBothMimeAndPathPatternFilters() {

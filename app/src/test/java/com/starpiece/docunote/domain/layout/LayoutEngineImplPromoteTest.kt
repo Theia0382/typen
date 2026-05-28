@@ -32,7 +32,7 @@ import org.junit.Test
 import org.junit.Assert.assertThrows
 
 /**
- * DOCUNOTE-153 Stage 2 — `LayoutEngineImpl.promote` 6-step atomic transaction 단위 테스트.
+ *   — `LayoutEngineImpl.promote` 6-step atomic transaction 단위 테스트.
  *
  * # 검증 매트릭스
  *
@@ -54,18 +54,18 @@ import org.junit.Assert.assertThrows
  *
  * # 본 영역 외
  *
- * - paragraph split helper 자체 검증 — `LayoutEngineImplParagraphSplitTest` (Stage 1)
- * - cascading reflow 의 자식 EphemeralPage 자동 생성 — Stage 6 (`PromotionAndQueryIntegrationTest`)
- * - Hit Test / cursor query 통합 — Stage 6
+ * - paragraph split helper 자체 검증 — `LayoutEngineImplParagraphSplitTest`
+ * - cascading reflow 의 자식 EphemeralPage 자동 생성 —  (`PromotionAndQueryIntegrationTest`)
+ * - Hit Test / cursor query 통합
  *
  * # Domain Layer 순수성
  *
  * `android.*` / `androidx.*` 의존 0 — Mock [ITextMeasurement] / Mock [ILineBreaker] 만 사용.
  */
 /**
- * DOCUNOTE-178 Stage 10 — class-level @Ignore 해제 (UDQ-17=β fixture 정합 적용).
+ *   — class-level @Ignore 해제 (=β fixture 정합 적용).
  *
- * fixture entity 가 v2 Domain Invariant (I-EP4 / I-PP3 — DOCUNOTE-152 char-level FlowRange) 정합으로
+ * fixture entity 가 Domain Invariant (I-EP4 / I-PP3 —  char-level FlowRange) 정합으로
  * 재설계 — preceding + following cover stub 패턴 (Plan §3.6.2 Option B).
  */
 class LayoutEngineImplPromoteTest {
@@ -123,7 +123,7 @@ class LayoutEngineImplPromoteTest {
     /**
      * fixture: 부모 PermanentPage 1 개 + 자식 EphemeralPage 2 개 (Case A 경계 정렬).
      *
-     * # DOCUNOTE-178 Stage 10 정정 (UDQ-17=β — I-PP3/I-PP4 fully-cover)
+     * #   정정 (=β — I-PP3/I-PP4 fully-cover)
      *
      * - paragraphs: ["P0", "P1", "P2", "P3"]
      * - precedingChild flowRange: (0, 0, 2, 0) — P0, P1 cover (I-PP3 cover 보강)
@@ -207,7 +207,7 @@ class LayoutEngineImplPromoteTest {
         val engine = newEngine()
         // paragraphs: ["P0", "Hello"] — parentFitRange: P0 통째 + P1 의 처음 2 char ("He")
         // ephemeralFlowRange: (1, 2) ~ (2, 0) → "llo" 추출 (P1 의 startCharInPara = 2 부터 끝까지)
-        // DOCUNOTE-178 Stage 10 — I-PP3/I-PP4 정합: precedingChild (0,0,1,2) cover 보강
+        //   — I-PP3/I-PP4 정합: precedingChild (0,0,1,2) cover 보강
         val parentParagraphs = listOf(
             paragraphWith("P0"),
             paragraphWith("Hello")
@@ -271,7 +271,7 @@ class LayoutEngineImplPromoteTest {
     fun `Case B end side split promotion issues new ParagraphId for end paragraph only`() {
         val engine = newEngine()
         // paragraphs: ["P0", "P1", "Hello"] — ephemeralFlowRange: (1, 0) ~ (2, 3) → "P1" + "Hel"
-        // DOCUNOTE-178 Stage 10 — I-PP3/I-PP4 정합: precedingChild (0,0,1,0) + followingChild (2,3,3,0)
+        //   — I-PP3/I-PP4 정합: precedingChild (0,0,1,0) + followingChild (2,3,3,0)
         val parentParagraphs = listOf(
             paragraphWith("P0"),
             paragraphWith("P1"),
@@ -343,7 +343,7 @@ class LayoutEngineImplPromoteTest {
     fun `Case B both side split promotion issues new ParagraphIds for both ends`() {
         val engine = newEngine()
         // paragraphs: ["Hello", "P1", "World"] — ephemeralFlowRange: (0, 2) ~ (2, 3) → "llo" + "P1" + "Wor"
-        // DOCUNOTE-178 Stage 10 — I-PP3/I-PP4 정합: precedingChild (0,0,0,2) + followingChild (2,3,3,0)
+        //   — I-PP3/I-PP4 정합: precedingChild (0,0,0,2) + followingChild (2,3,3,0)
         val parentParagraphs = listOf(
             paragraphWith("Hello"),
             paragraphWith("P1"),
@@ -422,8 +422,8 @@ class LayoutEngineImplPromoteTest {
         // child1 flowRange: (3, 0) ~ (5, 0) → P3, P4 (parent 인덱스 기준)
         // child2 flowRange: (5, 0) ~ (6, 0) → P5 (parent 인덱스 기준)
         //
-        // DOCUNOTE-178 Iteration 5 Stage 16 — R-iter3-6 A-1 v2 정합 (UDQ-Iter5-2=α):
-        //   followingChildren 은 v2 도메인 I-PP3/I-PP4 안 *parent 의 잔여 paragraphs* (P3/P4/P5)
+        //    —  A-1 정합 (=α):
+        //   followingChildren 은 도메인 I-PP3/I-PP4 안 *parent 의 잔여 paragraphs* (P3/P4/P5)
         //   를 cover. 격상 후 promotedPermanent.flow.paragraphs = [P1, P2] (size 2) 안 cover 영역
         //   외 → 따라서 followingChildren 은 promoted 로 이동 X. parent 안 잔존 + 새 updatedParent
         //   인덱스 기준 flowRange 재정렬.
@@ -477,7 +477,7 @@ class LayoutEngineImplPromoteTest {
 
         val resultDocument = engine.promote(originalDocument, child0Id, newStrokeOverlay())
 
-        // promotedPermanent.ephemeralPageIds = [] (Iter 5 v2 — followingChildren 가 parent 안 잔존)
+        // promotedPermanent.ephemeralPageIds = [] ( — followingChildren 가 parent 안 잔존)
         val promotedPermanent = resultDocument.pages.first { it.id == child0Id } as PermanentPage
         assertThat(promotedPermanent.ephemeralPageIds).isEmpty()
 
@@ -526,10 +526,10 @@ class LayoutEngineImplPromoteTest {
     @Test
     fun `Parent PermanentPage ephemeralPageIds retains preceding and following children after promotion`() {
         val engine = newEngine()
-        // DOCUNOTE-178 Iteration 5 Stage 16 — R-iter3-6 A-1 v2 정합 (UDQ-Iter5-2=α):
-        //   v2 도메인 I-PP3 strict cover 정합 — followingChild 의 flowRange 가 parent.paragraphs.size
+        //    —  A-1 정합 (=α):
+        //   도메인 I-PP3 strict cover 정합 — followingChild 의 flowRange 가 parent.paragraphs.size
         //   까지 정확히 cover 해야 함. 이전 fixture 의 followingChild (2,0,3,0) 은 P3 영역 cover 안 됨
-        //   → I-PP3 위반. v2 정합 path = followingChild (2,0,4,0) — P2, P3 cover.
+        //   → I-PP3 위반. current path = followingChild (2,0,4,0) — P2, P3 cover.
         //
         //   격상 후:
         //   - promotedPermanent.flow.paragraphs = [P1] (size 1, Case A)
@@ -541,7 +541,7 @@ class LayoutEngineImplPromoteTest {
         val parentParagraphs = (0..3).map { paragraphWith("P$it") }
         val precedingChildId = PageId.generate()  // 격상 대상 직전 자식 (잔존)
         val targetChildId = PageId.generate()      // 격상 대상
-        val followingChildId = PageId.generate()   // 격상 대상 직후 자식 (잔존 — Iter 5 v2)
+        val followingChildId = PageId.generate()   // 격상 대상 직후 자식 (잔존)
 
         val parent = PermanentPage(
             id = PageId.generate(),
@@ -567,7 +567,7 @@ class LayoutEngineImplPromoteTest {
             id = followingChildId,
             pageSettings = largePageSettings(),
             overlays = emptyList(),
-            flowRange = FlowRange(2, 0, 4, 0)  // P2, P3 cover (v2 정합 — UDQ-Iter5-2=α)
+            flowRange = FlowRange(2, 0, 4, 0)  // P2, P3 cover ( — =α)
         )
         val originalDocument = Document(
             id = DocumentId.generate(),
@@ -635,12 +635,12 @@ class LayoutEngineImplPromoteTest {
     // =============================================================
 
     /**
-     * DOCUNOTE-178 Stage 5 @Ignore — `fixtureCaseABoundaryAligned()` 가 v2 Domain Invariant
-     * I-EP4 / I-PP3 (char-level FlowRange — DOCUNOTE-152 wire format 도입 이후) 와 정합 안 됨.
+     *   @Ignore — `fixtureCaseABoundaryAligned` 가 Domain Invariant
+     * I-EP4 / I-PP3 (char-level FlowRange —  wire format 도입 이후) 와 정합 안 됨.
      * fixture 가 staged validation 단계에서 invariant violation 으로 즉시 PromotionFailureException 발생 —
      * "not found in Document" 등 사후 검증 message 확인 안 됨.
      *
-     * fixture 의 v2 invariant 정합 재설계는 별도 sub-issue 영역 (DOCUNOTE-160 epic 자식).
+     * fixture 의 invariant 정합 재설계는 별도 sub-issue 영역 ( epic 자식).
      */
     @Test
     fun `Promotion throws PromotionFailureException for missing ephemeralPageId`() {
@@ -757,7 +757,7 @@ class LayoutEngineImplPromoteTest {
     }
 
     // =============================================================
-    // Test 15 — cascading reflow 호출 검증 (UDQ-3 — promotedPermanent 만)
+    // Test 15 — cascading reflow 호출 검증 ( — promotedPermanent 만)
     // =============================================================
 
     @Test
@@ -765,7 +765,7 @@ class LayoutEngineImplPromoteTest {
         val engine = newEngine()
         // 매우 작은 PageSettings — promotedPermanent 가 단일 paragraph 도 fit 못 하는 경우를
         // 시뮬레이션하기에는 MockSingleLineBreaker 의 single line 동작상 직접 검증 어려움.
-        // 본 테스트는 UDQ-3 결정 정합 — applyTextFlowChange 가 promotedPermanent 만 reflow 함을
+        // 본 테스트는  결정 정합 — applyTextFlowChange 가 promotedPermanent 만 reflow 함을
         // result Document 의 PageId set 변화로 간접 검증.
         val originalDocument = fixtureCaseABoundaryAligned()
         val ephemeralId = (originalDocument.pages.filterIsInstance<EphemeralPage>().last()).id

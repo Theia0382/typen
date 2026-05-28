@@ -5,7 +5,7 @@ import com.starpiece.docunote.BaseTest
 import org.junit.Test
 
 /**
- * ShapeStyle 및 관련 스타일 타입 단위 테스트 (DOCUNOTE-21 Stage 11)
+ * ShapeStyle 및 관련 스타일 타입 단위 테스트
  *
  * 테스트 범위:
  * - ShapeStyle: 기본값, with* 메서드, DEFAULT 상수, copy

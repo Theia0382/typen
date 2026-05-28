@@ -23,14 +23,10 @@ import org.koin.core.logger.Level
  * - 전역 의존성 객체 생성 및 관리
  * - Clean Architecture의 DI 계층 준수
  *
- * Phase 2 Stage 1: Koin 초기화
- * - Koin DI 프레임워크 설정
- *
- * Phase 2 Stage 2: DataModule 구현
+ * Koin 모듈 구성:
  * - dataModule: FileManager, Serializer, Repository
- *
- * Phase 2 Stage 3-4: 추가 모듈화 (예정)
  * - domainModule: UseCase
+ * - presentationModule: Presentation Layer 의존성
  * - viewModelModule: ViewModel
  *
  * AndroidManifest.xml 등록:
@@ -63,7 +59,7 @@ class DocunoteApplication : Application() {
      * Koin DI로 주입받습니다.
      * by inject()는 lazy injection으로, 처음 접근 시 주입됩니다.
      *
-     * 참고: Stage 4에서 EditorActivity가 직접 주입받으면 이 프로퍼티 제거 예정
+     * 참고: EditorActivity가 직접 주입받으면 이 프로퍼티 제거 예정
      */
     val documentRepository: DocumentRepository by inject()
 
@@ -88,7 +84,7 @@ class DocunoteApplication : Application() {
             modules(
                 dataModule,
                 domainModule,
-                presentationModule,  // DOCUNOTE-147 D3: PDF Export 등 Presentation Layer 의존성
+                presentationModule,  // PDF Export 등 Presentation Layer 의존성
                 viewModelModule
             )
         }

@@ -12,7 +12,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
 import org.junit.Test
 
 /**
- * [PageElement.translatedY] 자체 검증 단위 테스트 (Stage 0 산출).
+ * [PageElement.translatedY] 자체 검증 단위 테스트 (산출).
  *
  * Spec v0.3 §8.3 Step 4 (Split overlay 분배 — `translatedY(-splitLineY)`) / §9.3 Step 4
  * (Merge overlay 결합 — `translatedY(deltaY)`) 의 좌표 변환 contract 를 자식 3 종에 대해
@@ -281,13 +281,13 @@ class PageElementTranslatedYTest {
     }
 
     // ========================================================================
-    // DOCUNOTE-164 Phase 5 Stage 23 — Long deltaY (large) 회귀 검증
+    // Long deltaY (large) 회귀 검증
     // ========================================================================
 
     /**
-     * **DOCUNOTE-164 Phase 5 Stage 23 — Long deltaY (large) 회귀 검증** (D-164-8=A).
+     * Long deltaY (large) 회귀 검증** .
      *
-     * Phase 1 Stage 4 안 `StrokeElement.translatedY` 의 narrow conversion (`deltaY.toInt()`)
+     * 안 `StrokeElement.translatedY` 의 narrow conversion (`deltaY.toInt`)
      * 폐기 + `strokePoint.copy(y = strokePoint.y + deltaY)` Long 자연 산술 격상의 회귀 안전성
      * 검증.
      *
@@ -300,10 +300,10 @@ class PageElementTranslatedYTest {
      * **검증 의도**:
      * - StrokePoint y + (Int.MAX_VALUE 초과 deltaY) 안 wider Long 영역 보존 검증.
      * - `bounds.top` / `bounds.bottom` 평행 이동 정확성 (Long 자연 산술).
-     * - `points` 안 StrokePoint y 평행 이동 정확성 (D-164-8=A 정합 — Int narrow 자연 해소).
+     * - `points` 안 StrokePoint y 평행 이동 정확성 (Int narrow 자연 해소).
      *
-     * **Iteration 1 stage 21 (PageElementTranslatedYTest containsExactly Long literal) 와 분리**:
-     * Stage 21 은 기존 testcase 안 containsExactly literal Long 격상 (회귀 해소). 본 testcase 는
+     * stage 21 (PageElementTranslatedYTest containsExactly Long literal) 와 분리**:
+     * 은 기존 testcase 안 containsExactly literal Long 격상 (회귀 해소). 본 testcase 는
      * Long boundary deltaY 영역 안 신규 회귀 검증.
      */
     @Test
@@ -343,7 +343,7 @@ class PageElementTranslatedYTest {
         assertThat(translated.bounds.left).isEqualTo(100L)
         assertThat(translated.bounds.right).isEqualTo(1_000L)
 
-        // StrokePoint y 평행 이동 — D-164-8=A 정합 (Long 자연 산술 — narrow conversion 0)
+        // StrokePoint y 평행 이동 (Long 자연 산술 — narrow conversion 0)
         val expectedY1: Long = baseY + largeDeltaY  // 2_147_583_648L
         val expectedY2: Long = (baseY + 50_000L) + largeDeltaY  // 2_147_633_648L
         assertThat(translated.points.map { it.y }).containsExactly(expectedY1, expectedY2).inOrder()

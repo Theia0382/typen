@@ -45,7 +45,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [DefaultPageRenderer] 단위 테스트 (DOCUNOTE-157 Stage 4).
+ * [DefaultPageRenderer] 단위 테스트.
  *
  * # 검증 매트릭스 (DPR-1 ~ DPR-12)
  *
@@ -89,7 +89,7 @@ class DefaultPageRendererTest : BaseTest() {
     /**
      * paragraphId.raw -> ParagraphLineLayout 매핑 registry.
      *
-     * # DOCUNOTE-178 Iteration 2 Stage 8 — MockK + inline value class 우회
+     * # MockK + inline value class 우회
      *
      * MockK 5.x 가 `@JvmInline value class ParagraphId(raw: String)` 의 invocation argument
      * 를 unboxed `String` 으로 capture 함. `eq(paragraphId)` matcher 가 boxed 비교를 시도하여
@@ -131,7 +131,7 @@ class DefaultPageRendererTest : BaseTest() {
         // computeContentArea 기본 stub — A4 contentArea 반환
         every { layoutEngine.computeContentArea(any()) } returns contentArea
 
-        // DOCUNOTE-178 Iteration 2 Stage 8 — getLineLayout 의 registry-based stub.
+        // getLineLayout 의 registry-based stub.
         // MockK 의 inline value class 우회 (위 lineLayoutRegistry docstring 참조).
         lineLayoutRegistry.clear()
         every { layoutEngine.getLineLayout(any(), any(), any()) } answers {
@@ -225,7 +225,7 @@ class DefaultPageRendererTest : BaseTest() {
 
         pageRenderer.render(canvas, document, page, mediaContext)
 
-        // DOCUNOTE-178 Iteration 2 Stage 8 — capture-based 검증.
+        // capture-based 검증.
         // MockK 의 `eq(PointEMU(...))` 매칭은 `verify(exactly = 1)` per pattern 으로 cover 가능
         // 하지만 paragraphTopPageLocal 의 누적 advance 결정론을 검증하려면 호출 순서가 중요하다.
         // capture 리스트로 두 호출의 paragraphTopPageLocal 을 순서대로 받아 invariant 검증.
@@ -569,7 +569,7 @@ class DefaultPageRendererTest : BaseTest() {
             flow = TextFlow(paragraphs = listOf(makeParagraph(paragraphId, "p")))
         )
         val document = Document(DocumentId.generate(), listOf(page), null)
-        // DOCUNOTE-178 Iteration 2 Stage 8 — [stubLineLayout] 호출 안 함 → [lineLayoutRegistry]
+        // [stubLineLayout] 호출 안 함 → [lineLayoutRegistry]
         // 에 등록되지 않음 → [setUp] 의 single stub 이 `lineLayoutRegistry[paragraphIdRaw]` lookup
         // 결과 null 반환 (cache miss 시뮬레이션).
         val mediaContext = makeMediaContext()
@@ -656,7 +656,7 @@ class DefaultPageRendererTest : BaseTest() {
             lines = listOf(singleLine),
             totalHeight = totalHeight
         )
-        // DOCUNOTE-178 Iteration 2 Stage 8 — registry 등록 (stub 은 [setUp] 의 단일 stub).
+        // registry 등록 (stub 은 [setUp] 의 단일 stub).
         // MockK + inline value class 호환성 우회 (위 [lineLayoutRegistry] docstring 참조).
         lineLayoutRegistry[paragraphId.raw] = lineLayout
     }

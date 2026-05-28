@@ -1,7 +1,7 @@
 package com.starpiece.docunote.domain.library.naming
 
 /**
- * 라이브러리 항목의 기본 표시명 생성 인터페이스 (DOCUNOTE-137, D5).
+ * 라이브러리 항목의 기본 표시명 생성 인터페이스.
  *
  * # 책임 (SRP)
  *
@@ -10,15 +10,14 @@ package com.starpiece.docunote.domain.library.naming
  *
  * # 본 이슈 도입 배경
  *
- * DOCUNOTE-127 deferred #3 — 당시 EditorActivity 와 LocalFileManager 에 분산되어 있던
- * 표시명 정책을 도메인 레이어로 통합. DOCUNOTE-134 의
+ * EditorActivity 와 LocalFileManager 에 분산되어 있던 표시명 정책을 도메인 레이어로 통합.
  * [com.starpiece.docunote.data.library.LocalLibraryRepository] 의 private 헬퍼
  * `deriveDefaultDisplayName` (`"Untitled-${id.take(8)}"`) 를 본 인터페이스에 위임하여
  * 사용자 친화적 표시 (`"새 문서"`, `"새 문서 (2)"`) 로 개선.
  *
  * # YAGNI
  *
- * 다국어 / 사용자 지정 prefix 지원은 미도입. 향후 사용자 설정 (Phase 3+) 도입 시 확장.
+ * 다국어 / 사용자 지정 prefix 지원은 미도입. 향후 사용자 설정 도입 시 확장.
  *
  * # DI
  *
@@ -52,7 +51,7 @@ interface DefaultFileNameGenerator {
  * 본 구현은 stateless 이며 호출자 ([com.starpiece.docunote.data.library.LocalLibraryRepository])
  * 가 mutex 내부에서 호출하므로 race 가드 불필요 (단일 사용자 가정).
  *
- * # 테스트 시나리오 (DOCUNOTE-137, DFG-1~5)
+ * # 테스트 시나리오
  *
  * - DFG-1: 빈 컬렉션 → "새 문서"
  * - DFG-2: "새 문서" 만 존재 → "새 문서 (2)"

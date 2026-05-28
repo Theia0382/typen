@@ -41,7 +41,7 @@ import org.junit.Test
  * | LayoutCacheConfig default values (Tier 1=2,000, Tier 2=200, Tier 3=500) | spec §13.2 |
  * | LayoutCacheConfig init validation (negative capacity) | invariant |
  * | PageBoundaryMetric data class equality | spec §12.3 |
- * | LineInfo.endCharOffset 산출 정합 | DI3 / spec §3.4 |
+ * | LineInfo.endCharOffset 산출 정합 |  / spec §3.4 |
  *
  * # 본 영역 외
  *
@@ -344,7 +344,7 @@ class LayoutEngineImplCacheTest {
     }
 
     // ============================================================
-    // LineInfo.endCharOffset 산출 정합 (DI3)
+    // LineInfo.endCharOffset 산출 정합
     // ============================================================
 
     @Test

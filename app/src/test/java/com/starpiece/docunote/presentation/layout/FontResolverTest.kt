@@ -13,7 +13,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [FontResolver] 단위 테스트 (DOCUNOTE-142 Stage 4 신규).
+ * [FontResolver] 단위 테스트.
  *
  * # 검증 시나리오 (Planning §5 / §6.1)
  *
@@ -37,7 +37,7 @@ import org.robolectric.annotation.Config
  * - 본 단위 테스트는 "Typeface 빌드가 예외 없이 완료" 와 "fallback chain 이 작동하여 글리프 너비 > 0"
  *   수준으로 검증.
  *
- * @see FontResolver Stage 2 산출물
+ * @see FontResolver
  * @see FontResolverInstrumentedTest 실 디바이스 weight/isItalic 검증 위임
  */
 @RunWith(RobolectricTestRunner::class)
@@ -185,7 +185,7 @@ class FontResolverTest : BaseTest() {
     /**
      * **FR-Constants**: companion object 의 자산 경로 상수가 실제 파일 경로와 일치한다 (DRY 보장).
      *
-     * Stage 1 산출물 (assets/fonts/) 과 FontResolver companion 의 정합성 회귀 가드.
+     * assets/fonts/ 와 FontResolver companion 의 정합성 회귀 가드.
      */
     @Test
     fun `FR-Constants asset path constants match assets fonts directory`() {

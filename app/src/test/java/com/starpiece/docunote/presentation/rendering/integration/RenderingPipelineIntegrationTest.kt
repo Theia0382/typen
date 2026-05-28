@@ -20,13 +20,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [RenderingPipelineImpl] + [DefaultPageRenderer] 통합 테스트 (DOCUNOTE-157 Stage 7).
+ * [RenderingPipelineImpl] + [DefaultPageRenderer] 통합 테스트.
  *
  * # 책임
  *
- * Stage 4-5 의 단위 테스트 ([RenderingPipelineImplTest] / [DefaultPageRendererTest] /
+ * 단위 테스트 ([RenderingPipelineImplTest] / [DefaultPageRendererTest] /
  * [TextRendererImplTest] / [BackgroundRendererImplTest]) 가 각 컴포넌트의 자체 책임을
- * 검증한 반면, 본 통합 테스트는 v2 [RenderingPipeline] interface + [DefaultPageRenderer]
+ * 검증한 반면, 본 통합 테스트는 [RenderingPipeline] interface + [DefaultPageRenderer]
  * + 5 sub-renderer 가 함께 동작할 때의 합성 결과를 검증합니다.
  *
  * # 검증 매트릭스 (RPI-INTG-1 ~ RPI-INTG-9)
@@ -204,7 +204,7 @@ class RenderingPipelineIntegrationTest : BaseTest() {
      * 호출됨을 검증합니다. mock spy 의 호출 timestamp 비교 대신, 단순 호출 sequence
      * 보존 (mockk verifyOrder 패턴) 으로 검증합니다.
      *
-     * Stage 4 [DefaultPageRendererTest] 의 DPR-1 시나리오와 동등한 검증 — 통합 테스트
+     * [DefaultPageRendererTest] 의 DPR-1 시나리오와 동등한 검증 — 통합 테스트
      * 영역에서도 동일 결정론 보존 (책임 분리 / 유지보수성 정합).
      */
     @Test
@@ -271,7 +271,7 @@ class RenderingPipelineIntegrationTest : BaseTest() {
      * RPI-INTG-5: dirtyRect culling — paragraph + overlay 둘 다 미교차 시 sub-renderer 호출 0.
      *
      * mediaContext.dirtyRect 가 페이지 영역 밖에 있으면 모든 paragraph / overlay 가
-     * skip 되어야 한다. Background 는 항상 그려진다 (Stage 4 정합).
+     * skip 되어야 한다. Background 는 항상 그려진다.
      */
     @Test
     fun rpiIntg5_dirtyRectCulling_paragraphAndOverlay_skipped() {
@@ -307,7 +307,7 @@ class RenderingPipelineIntegrationTest : BaseTest() {
         pageRenderer.render(canvas, document, document.pages.first(),
             RenderingFixtures.makeMediaContext(dirtyRect = farDirtyRect))
 
-        // Background 는 항상 — culling 적용 안 됨 (Stage 4 정합).
+        // Background 는 항상 — culling 적용 안 됨.
         assertThat(mockBackgroundRenderer.callCount).isEqualTo(1)
         // paragraph + overlay 미교차 → sub-renderer 호출 0.
         assertThat(mockTextRenderer.callCount).isEqualTo(0)
@@ -456,9 +456,9 @@ class RenderingPipelineIntegrationTest : BaseTest() {
         val pipeline = RenderingPipelineImpl(pageRenderer)
         val canvas = mockk<Canvas>(relaxed = true)
 
-        // 가시 페이지 = page index 1, 3 (총 2 개) — DOCUNOTE-158 Iteration 2 Stage 1 시그니처 정합.
-        // pageLocalClip = null 단순 path (Stage 2 의 ViewportManager 가 산출하기 전 단순 path).
-        // Iteration 3 Stage 1 (D_ITER3-2 = A): pageTopContentPx 신규 필드 — 본 통합 테스트에서는
+        // 가시 페이지 = page index 1, 3 (총 2 개).
+        // pageLocalClip = null 단순 path.
+        // pageTopContentPx 신규 필드 — 본 통합 테스트에서는
         // 0f 고정 (page-by-page translate 의 본문 검증은 RenderingPipelineImplTest 가 담당).
         val visiblePages = listOf(
             PageViewport(page = document.pages[1], pageLocalClip = null, pageTopContentPx = 0f),

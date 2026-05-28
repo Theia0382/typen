@@ -11,7 +11,7 @@ import java.time.Instant
 import java.time.format.DateTimeParseException
 
 /**
- * 문서 메타데이터 (DocumentMetadata) — Page-First Domain Model v2.
+ * 문서 메타데이터 (DocumentMetadata) — Page-First Domain Model.
  *
  * [Document] 의 선택적 메타데이터를 표현합니다. v0.x 에서는 spec v0.2 §3.11 의 최소
  * 시그니처 (3 필드, 모두 nullable) 만 정의하며, 작성자 / 태그 등 향후 확장 여지는 자식
@@ -19,15 +19,13 @@ import java.time.format.DateTimeParseException
  *
  * # 결정 매트릭스 반영
  *
- * - **UDQ-5** (옵션 A — mixed): DocumentMetadata 는 invariant 가 약한 value 영역으로
+ * - DocumentMetadata 는 invariant 가 약한 value 로
  *   `data class` 정의 — 자동 `equals` / `hashCode` / `copy` 의 가치가 큼 (메타데이터
  *   변경 patch / 비교 등). data class 의 `copy()` init 우회 위험은 invariant 가 없는
  *   본 클래스 영역에서는 무관.
  * - **모든 필드 nullable**: spec v0.2 §3.11 명시 — "v0.x 에서는 위 3 개 필드만 정의
  *   합니다. 모든 필드 nullable." 메타데이터 미설정 시 [Document.metadata] 자체가 `null`
  *   이거나, 메타데이터 객체는 존재하되 개별 필드만 `null` 인 두 표현을 모두 허용.
- *
- * # Instant 타입 결정 (Stage 6)
  *
  * 본 모델은 [java.time.Instant] 를 사용합니다 (kotlinx.datetime 미사용):
  *
@@ -90,9 +88,9 @@ data class DocumentMetadata(
  *
  * # 사용 위치
  *
- * 본 serializer 는 [DocumentMetadata] 전용으로 정의됩니다 (Stage 6 영역, 산출물 2 파일 제약).
- * 향후 다른 위치에서 [java.time.Instant] 직렬화가 필요할 경우 `data/serializer/` 영역으로
- * 이전 / 일반화 검토 가능 (자식 이슈).
+ * 본 serializer 는 [DocumentMetadata] 전용으로 정의됩니다.
+ * 향후 다른 위치에서 [java.time.Instant] 직렬화가 필요할 경우 `data/serializer/` 로
+ * 이전 / 일반화 검토 가능.
  */
 internal object InstantIso8601Serializer : KSerializer<Instant> {
     override val descriptor: SerialDescriptor =

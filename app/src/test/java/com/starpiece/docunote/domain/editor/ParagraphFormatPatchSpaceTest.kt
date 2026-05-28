@@ -7,7 +7,7 @@ import com.starpiece.docunote.domain.document.model.TextAlignment
 import org.junit.Test
 
 /**
- * [ParagraphFormatPatch] 의 spaceBefore / spaceAfter 필드 단위 테스트 (DOCUNOTE-165 Stage 1).
+ * [ParagraphFormatPatch] 의 spaceBefore / spaceAfter 필드 단위 테스트 .
  *
  * 검증 항목:
  * - 기본값 null 검증

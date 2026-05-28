@@ -20,35 +20,22 @@ import org.junit.Assert.fail
 /**
  * 테스트 유틸리티 함수 모음
  *
- * # DOCUNOTE-150 Stage 9 — Page-First Domain Model v2 갱신
+ * Page-First 도메인 모델 (Document -> Page -> TextFlow -> Paragraph -> Run) 기반
+ * helper 함수를 제공합니다.
  *
- * 본 파일은 v2 도메인 모델 (Document → Page → TextFlow → Paragraph → Run, Section 폐기)
- * 시그니처에 맞추어 helper 함수가 갱신되었습니다.
+ * ## 제공 helper
  *
- * ## v1 → v2 변경 요약
+ * | helper | 설명 |
+ * |--------|------|
+ * | [createParagraph] | vararg Run 으로 immutable Paragraph 생성 |
+ * | [createPermanentPage] | 단일 Run + Paragraph 으로 PermanentPage 생성 |
+ * | [createSimpleDocument] | 단일 PermanentPage 문서 생성 |
+ * | [createDocumentWithParagraphs] | 다수 Paragraph 을 가진 단일 PermanentPage 문서 생성 |
  *
- * | helper | v1 시그니처 | v2 시그니처 |
- * |--------|-------------|-------------|
- * | `createParagraph(vararg runs)` | `Paragraph().addElement(*)` (mutable) | `Paragraph(id, ParagraphFormat(), runs.toList())` (immutable) |
- * | `createSection(text)` | Section + Paragraph + Run (Section 보유) | **폐기** — [createPermanentPage] 로 대체 (Section 자체 폐기) |
- * | `createPermanentPage(text)` | (없음) | PermanentPage + TextFlow + Paragraph + Run (v2 신설) |
- * | `createSimpleDocument(text)` | Document → Section → Paragraph → Run | Document → PermanentPage → TextFlow → Paragraph → Run |
- * | `createDocumentWithParagraphs(...)` | Document → Section (다중 paragraph 보유) | Document → PermanentPage → TextFlow (다중 paragraph 보유) |
- * | `setCursorToEnd(paragraph)` | `parentSection` 기반 | **폐기** — DocumentPosition v2 시그니처가 144-D / 144-F 에서 재정의되므로 `parentSection` 폐기 (R6) |
+ * ## 모델 비종속 helper
  *
- * ## 자동 흡수 정책 (Planning §Stage 9, R7)
- *
- * - 본 파일의 helper 호출 위주 테스트는 자동 흡수 영역 — v2 시그니처에 자연 정합.
- * - `Run("text")` 와 같은 v1 단축 생성자에 의존하는 호출처는 자식 이슈 (144-F) 가 흡수.
- * - `setCursorToEnd` 호출처는 자식 이슈 (144-D / 144-F) 가 흡수 — 본 Stage 시점 break 허용.
- *
- * ## ITextMeasurement Mock + Float Assertion (DOCUNOTE-67 Phase 0 Stage 2 인계)
- *
- * 모델 비종속 helper 는 그대로 보존 — [createMockTextMeasurement], [assertWithinTolerance],
- * [FloatAssertion], [pointToEMU], [emuToPixel].
- *
- * 작성일: 2026-05-02 (Stage 9)
- * 이슈: DOCUNOTE-150 Stage 9 (Implementation 마지막 Stage)
+ * [createMockTextMeasurement], [assertWithinTolerance], [FloatAssertion],
+ * [pointToEMU], [emuToPixel].
  */
 
 /**
@@ -93,7 +80,7 @@ fun createMockTextMeasurement(): ITextMeasurement {
             format.fontSize * 1.2f
         }
 
-        // DOCUNOTE-115: breakText 기본 동작 - 글자당 35px 가정, maxWidth 내 최대 문자 수 반환
+        // breakText 기본 동작 - 글자당 35px 가정, maxWidth 내 최대 문자 수 반환
         every { breakText(any(), any(), any(), any(), any()) } answers {
             val start = it.invocation.args[2] as Int
             val end = it.invocation.args[3] as Int
@@ -168,13 +155,13 @@ fun assertThat(actual: Float): FloatAssertion {
 }
 
 // ============================================================================
-// Domain Model v2 (Page-First) 테스트 헬퍼 — DOCUNOTE-150 Stage 9
+// Domain Model (Page-First) 테스트 헬퍼
 // ============================================================================
 
 /**
- * 단일 Run 들로 Paragraph 생성 (v2 immutable).
+ * 단일 Run 들로 Paragraph 생성 (immutable).
  *
- * v2 [Paragraph] 시그니처 `(id, format, runs)` 에 맞게 [vararg] [Run] 을 immutable list 로
+ * [Paragraph] 시그니처 `(id, format, runs)` 에 맞게 [vararg] [Run] 을 immutable list 로
  * wrap 합니다. id 는 [ParagraphId.generate], format 은 [ParagraphFormat] 기본값을 사용합니다.
  *
  * 사용 예:
@@ -186,7 +173,7 @@ fun assertThat(actual: Float): FloatAssertion {
  *
  * @param runs Paragraph 에 추가할 Run 들 (가변 인자, 순서대로 [Paragraph.runs] 에 할당).
  *             빈 vararg 도 허용 (빈 paragraph) — invariant I-PA2 자연 만족.
- * @return v2 [Paragraph] 인스턴스
+ * @return [Paragraph] 인스턴스
  */
 fun createParagraph(vararg runs: Run): Paragraph =
     Paragraph(
@@ -196,9 +183,9 @@ fun createParagraph(vararg runs: Run): Paragraph =
     )
 
 /**
- * 단일 Paragraph + 단일 Run 으로 [PermanentPage] 생성 (v2 신설).
+ * 단일 Paragraph + 단일 Run 으로 [PermanentPage] 생성.
  *
- * v1 [createSection] 의 v2 대체 helper 입니다. v2 에서는 Section 이 폐기되었고
+ * legacy [createSection] 의 대체 helper 입니다. 현재는 Section 이 폐기되었고
  * [PermanentPage] 가 자기 [TextFlow] 의 owner 로서 paragraph 시퀀스를 보유합니다.
  *
  * 결과 PermanentPage 의 구조:
@@ -214,7 +201,7 @@ fun createParagraph(vararg runs: Run): Paragraph =
  * ```
  *
  * @param text Run 의 텍스트 내용 (빈 문자열 허용 — invariant I-R1 / I-R2 자연 만족)
- * @return v2 [PermanentPage] 인스턴스
+ * @return [PermanentPage] 인스턴스
  */
 fun createPermanentPage(text: String): PermanentPage {
     val run = Run(
@@ -238,10 +225,10 @@ fun createPermanentPage(text: String): PermanentPage {
 }
 
 /**
- * 단일 PermanentPage 문서 생성 (v2 갱신).
+ * 단일 PermanentPage 문서 생성.
  *
- * v2 시그니처: [Document] → [PermanentPage] → [TextFlow] → [Paragraph] → [Run].
- * v1 의 Section 단계를 PermanentPage 로 대체합니다.
+ * 시그니처: [Document] → [PermanentPage] → [TextFlow] → [Paragraph] → [Run].
+ * legacy Section 단계를 PermanentPage 로 대체합니다.
  *
  * 사용 예:
  * ```kotlin
@@ -249,7 +236,7 @@ fun createPermanentPage(text: String): PermanentPage {
  * ```
  *
  * @param text 문서의 텍스트 내용
- * @return v2 [Document] 인스턴스 (PermanentPage 1 + Paragraph 1 + Run 1)
+ * @return [Document] 인스턴스 (PermanentPage 1 + Paragraph 1 + Run 1)
  */
 fun createSimpleDocument(text: String): Document {
     val page = createPermanentPage(text)
@@ -261,10 +248,10 @@ fun createSimpleDocument(text: String): Document {
 }
 
 /**
- * 다수의 Paragraph 를 가진 단일 PermanentPage 문서 생성 (v2 갱신).
+ * 다수의 Paragraph 를 가진 단일 PermanentPage 문서 생성.
  *
- * v2 시그니처: 단일 PermanentPage 의 [TextFlow.paragraphs] 에 여러 Paragraph 를 보유합니다.
- * v1 에서는 단일 Section 안에 여러 Paragraph 를 보유했지만, Section 이 폐기되었으므로
+ * 시그니처: 단일 PermanentPage 의 [TextFlow.paragraphs] 에 여러 Paragraph 를 보유합니다.
+ * legacy 에서는 단일 Section 안에 여러 Paragraph 를 보유했지만, Section 이 폐기되었으므로
  * 동등한 구조는 단일 PermanentPage 의 TextFlow 안 다중 Paragraph 입니다.
  *
  * 사용 예:
@@ -273,7 +260,7 @@ fun createSimpleDocument(text: String): Document {
  * ```
  *
  * @param texts 각 Paragraph 의 Run 텍스트 내용
- * @return v2 [Document] (PermanentPage 1 + Paragraph N + Run N)
+ * @return [Document] (PermanentPage 1 + Paragraph N + Run N)
  */
 fun createDocumentWithParagraphs(vararg texts: String): Document {
     val paragraphs = texts.map { text ->
@@ -304,15 +291,13 @@ fun createDocumentWithParagraphs(vararg texts: String): Document {
 }
 
 // ============================================================================
-// 폐기된 helper (v1) — 호출처 break 는 후속 이슈가 흡수
+// 폐기된 helper
 // ============================================================================
 //
-// `createSection(text: String)` (v1) — Section 자체 폐기 (Stage 8). 대체: [createPermanentPage].
+// `createSection(text: String)` — Section 폐기. 대체: [createPermanentPage].
 //
-// `TextEditorEngine.setCursorToEnd(paragraph: Paragraph)` (v1) — `parentSection` 양방향
-// 참조에 의존했으나 v2 에서는 양방향 참조가 폐기되었습니다 (D5 / Stage 4). v2 [DocumentPosition]
-// 시그니처는 자식 이슈 144-D / 144-F 가 재정의하므로, 본 Stage 시점에는 helper 자체를 폐기
-// 하고 호출처 break 를 허용합니다 (R6).
+// `TextEditorEngine.setCursorToEnd(paragraph: Paragraph)` — `parentSection` 양방향
+// 참조에 의존했으나 현재 도메인 모델에서는 양방향 참조가 폐기되었습니다.
 // ============================================================================
 
 /**
@@ -329,7 +314,7 @@ fun createDocumentWithParagraphs(vararg texts: String): Document {
  * @return EMU 값
  */
 fun pointToEMU(pt: Double): Int {
-    // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — CoordinateSystem.pointToEMU(Long) 격상 후 test util Int 시그니처 보존을 위한 .toInt() 임시 변환.
+    // CoordinateSystem.pointToEMU(Long) 반환값을 test util Int 시그니처에 맞추기 위한 .toInt() 변환.
     return com.starpiece.docunote.domain.layout.CoordinateSystem.pointToEMU(pt.toFloat()).toInt()
 }
 
@@ -348,6 +333,6 @@ fun pointToEMU(pt: Double): Int {
  * @return Pixel 값 (160 DPI 기준)
  */
 fun emuToPixel(emu: Int): Float {
-    // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — CoordinateSystem.emuToPixel(Long) 격상 후 .toLong() 임시 변환.
+    // CoordinateSystem.emuToPixel(Long) 에 맞추기 위한 .toLong() 변환.
     return com.starpiece.docunote.domain.layout.CoordinateSystem.emuToPixel(emu.toLong(), 160f)
 }

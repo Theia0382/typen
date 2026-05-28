@@ -231,7 +231,7 @@ class TransformStateTest : BaseTest() {
 
     // ========================================================================
     // Pan(deltaScreenX, deltaScreenY, scale) Overload Tests
-    // (Iteration 19 Stage 1 — DOCUNOTE-158, RC-PAN-AMOUNT fix source)
+    // (  — , RC-PAN-AMOUNT fix source)
     // ========================================================================
 
     @Test
@@ -296,7 +296,7 @@ class TransformStateTest : BaseTest() {
 
     @Test
     fun `pan screen overload preserves negative sign of deltaScreenX`() {
-        // Given - 부호 정합 검증: 부호 반전은 호출자 책임 (Pre-144 정합)
+        // Given - 부호 정합 검증: 부호 반전은 호출자 책임 ( 정합)
         val state = TransformState(scale = 2.0f, offsetX = 100f, offsetY = 100f)
 
         // When - 음의 deltaScreenX (drag 좌측)

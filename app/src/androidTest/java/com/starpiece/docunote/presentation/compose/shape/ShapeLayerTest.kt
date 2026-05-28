@@ -23,7 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * ShapeLayer Compose UI 테스트 (DOCUNOTE-21 Stage 12)
+ * ShapeLayer Compose UI 테스트
  *
  * ShapeLayer Composable이 다양한 상태에서 올바르게 렌더링되는지 검증합니다.
  * Compose Test Rule을 사용하여 ShapeLayer를 독립적으로 테스트합니다.

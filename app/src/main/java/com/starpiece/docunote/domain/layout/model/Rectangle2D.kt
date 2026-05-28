@@ -3,7 +3,7 @@ package com.starpiece.docunote.domain.layout.model
 /**
  * 2D 사각형 (Platform-independent)
  *
- * Clean Architecture 원칙 (DOCUNOTE-149 Stage 1, D7 + D9):
+ * Clean Architecture 원칙:
  * - Domain Layer 는 플랫폼 독립적이어야 함
  * - android.graphics.RectF 대체용 도메인 타입
  * - **변환 책임은 Presentation Layer** (`presentation/layout/AndroidGeometryConversions.kt`)
@@ -45,8 +45,8 @@ data class Rectangle2D(
          */
         val EMPTY = Rectangle2D(0f, 0f, 0f, 0f)
 
-        // DOCUNOTE-149 Stage 1 (D9): from(android.graphics.RectF) 제거 — Presentation extension 으로 이관
-        // DOCUNOTE-149 Stage 1 (D9): from(android.graphics.Rect) 제거 — Presentation extension 으로 이관
+        // from(android.graphics.RectF) — Presentation extension 으로 이관 완료
+        // from(android.graphics.Rect) — Presentation extension 으로 이관 완료
     }
 
     /**
@@ -86,12 +86,11 @@ data class Rectangle2D(
      */
     fun isEmpty(): Boolean = width <= 0f || height <= 0f
 
-    // DOCUNOTE-163 Phase 4 Stage 11 (UDQ-163-4 = B): contains(Float,Float) / contains(Point2D) 폐기
-    //   - 호출처 0 (dead method) — main + active test 전수 grep 결과 0 site
-    //   - Hit test SSoT 는 RectEMU.contains (EMU 도메인) — Rectangle2D 는 Pixel 표현 전용 (Renderer/Compose layer)
-    //   - 폐기로 SSoT 명료화 (RectEMU = hit test, Rectangle2D = pixel 표현)
+    // contains(Float,Float) / contains(Point2D) 폐기
+    //   - 호출처 0 (dead method)
+    //   - Hit test SSoT 는 RectEMU.contains (EMU 도메인) — Rectangle2D 는 Pixel 표현 전용
 
-    // DOCUNOTE-149 Stage 1 (D9): toAndroidRectF() 제거 — Presentation extension 으로 이관
+    // toAndroidRectF() — Presentation extension 으로 이관 완료
 
     /**
      * 사각형 이동

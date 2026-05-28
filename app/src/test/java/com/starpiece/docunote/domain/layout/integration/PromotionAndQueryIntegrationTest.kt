@@ -13,7 +13,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 import org.junit.Test
 
 /**
- * DOCUNOTE-153 Stage 6 — Promotion + Query (Hit Test / cursor / selection) 통합 테스트.
+ *   — Promotion + Query (Hit Test / cursor / selection) 통합 테스트.
  *
  * # 시나리오 (Planning §3.7.2 — Case F1 ~ F4)
  *
@@ -25,18 +25,18 @@ import org.junit.Test
  * | F1 | 격상 → cursor query → caret 위치 정확 | resolveCaretPosition 이 promotedPermanent 의 PageId 반환 (I-FP3) + 정확한 좌표 |
  * | F2 | 격상 → Hit Test → 같은 paragraphId 매핑 | hitTestText 가 격상 후 PermanentPage 의 paragraphId 반환 — Run/Paragraph 동일성 보존 |
  * | F3 | 격상 → resolveSelectionBounds → multi-page selection 정합 | 격상 전후 selection bounds 가 paragraph split 결과를 반영 |
- * | F4 | 격상 + paragraph split → cursor 위치 검증 (LayoutEngine 측 결과 한정 — DOCUNOTE-155 의 Editor 영역 제외) | resolveCaretPosition 이 split 으로 새 ParagraphId 가 발급된 paragraph 에 대해 정확한 caret 산출 |
+ * | F4 | 격상 + paragraph split → cursor 위치 검증 (LayoutEngine 측 결과 한정 —  의 Editor 영역 제외) | resolveCaretPosition 이 split 으로 새 ParagraphId 가 발급된 paragraph 에 대해 정확한 caret 산출 |
  *
  * # 본 영역 외
  *
- * - Editor 영역 cursor 재매핑 (paragraph split 후 cursor 가 어느 새 ParagraphId 를 가리킬지) — DOCUNOTE-155
- * - Split / Merge 통합 — DOCUNOTE-154
- * - cascading reflow 의 자식 EphemeralPage 자동 생성 시각 검증 — Stage 7 (Verification)
+ * - Editor 영역 cursor 재매핑 (paragraph split 후 cursor 가 어느 새 ParagraphId 를 가리킬지)
+ * - Split / Merge 통합
+ * - cascading reflow 의 자식 EphemeralPage 자동 생성 시각 검증 —  (Verification)
  *
- * # Mock 재사용 (Planning §3.7.3 + UDQ-8)
+ * # Mock 재사용 (Planning §3.7.3 + )
  *
- * - [PromotionFixtures] — 격상 시나리오 표준 fixture (UDQ-8 결정 — 별도 파일)
- * - [MockSingleLineBreaker] / [MockTextMeasurement] — DOCUNOTE-152 Iter 2 Stage 7 산출
+ * - [PromotionFixtures] — 격상 시나리오 표준 fixture ( 결정 — 별도 파일)
+ * - [MockSingleLineBreaker] / [MockTextMeasurement] —    산출
  *   (Mock 신규 정의 금지)
  *
  * # Domain Layer 순수성
@@ -45,9 +45,9 @@ import org.junit.Test
  * Mock [com.starpiece.docunote.domain.layout.ILineBreaker] 만 사용.
  */
 /**
- * DOCUNOTE-178 Stage 10 — class-level @Ignore 해제 (UDQ-17=β fixture 정합 적용).
+ *   — class-level @Ignore 해제 (=β fixture 정합 적용).
  *
- * `PromotionFixtures.*` 가 v2 Domain Invariant (I-EP4 / I-PP3 / I-PP4) 정합으로 재설계 —
+ * `PromotionFixtures.*` 가 Domain Invariant (I-EP4 / I-PP3 / I-PP4) 정합으로 재설계 —
  * preceding + following cover stub 패턴 (Plan §3.6.2 Option B).
  */
 class PromotionAndQueryIntegrationTest {
@@ -61,7 +61,7 @@ class PromotionAndQueryIntegrationTest {
      *
      * MockSingleLineBreaker 의 lineHeight = 50,000 EMU, charWidth = 1,000 EMU.
      * 모든 paragraph 가 single line 으로 layout 됨 — 본 통합 테스트는 paragraph 단위 boundary
-     * 정합 검증에 집중 (line / segment 정밀도는 Stage 3 / Stage 4 단위 테스트 영역).
+     * 정합 검증에 집중 (line / segment 정밀도는  /  단위 테스트 영역).
      */
     private fun newEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
@@ -162,7 +162,7 @@ class PromotionAndQueryIntegrationTest {
         )
 
         // selection: promotedPermanent 의 paragraph 0 ~ paragraph 1 전체 선택 ("Para2" ~ "Para3")
-        // 동일 PermanentPage 안 selection 이므로 SelectionFragment 단일 (UDQ-6 정합 — 같은 pageId).
+        // 동일 PermanentPage 안 selection 이므로 SelectionFragment 단일 ( 정합 — 같은 pageId).
         val selectionFragments = engine.resolveSelectionBounds(
             document = promotedDocument,
             startParagraphId = firstExtractedParagraphId,
@@ -219,7 +219,7 @@ class PromotionAndQueryIntegrationTest {
         // 추가 검증: split 으로 새 ParagraphId 가 발급된 start side paragraph (격상 결과 promotedPermanent
         // 의 paragraph 0 — 새 "llo") 도 LayoutEngine 측에서 정상 처리됨.
         // 본 검증은 LayoutEngine 결과 한정 — Editor 영역 cursor 재매핑 (cursor 가 어느 새 ParagraphId 를
-        // 가리킬지 결정) 은 DOCUNOTE-155 영역.
+        // 가리킬지 결정) 은  영역.
         val newStartSideParagraphId = promotedPermanent.flow.paragraphs[0].id
         val newStartSideCaret = engine.resolveCaretPosition(
             document = promotedDocument,
@@ -239,8 +239,8 @@ class PromotionAndQueryIntegrationTest {
     @Test
     fun `Promotion preserves following EphemeralPage cursor query after recalibration into parent`() {
         val engine = newEngine()
-        // DOCUNOTE-178 Iteration 5 Stage 16 — R-iter3-6 A-1 v2 정합:
-        //   followingChildren 은 v2 도메인 I-PP3/I-PP4 안 *parent 의 잔여 paragraphs* (P3/P4/P5)
+        //    —  A-1 정합:
+        //   followingChildren 은 도메인 I-PP3/I-PP4 안 *parent 의 잔여 paragraphs* (P3/P4/P5)
         //   를 cover. 격상 후 promoted 로 이동 X — parent 안 잔존 + 새 updatedParent 인덱스 기준
         //   flowRange 재정렬.
         val scenario = PromotionFixtures.followingChildrenChain()
@@ -253,7 +253,7 @@ class PromotionAndQueryIntegrationTest {
             newOverlay = PromotionFixtures.newStrokeOverlay()
         )
 
-        // 격상 후 promotedPermanent — followingChildren 이 promoted 로 이동 X (Iter 5 v2)
+        // 격상 후 promotedPermanent — followingChildren 이 promoted 로 이동 X 
         val promotedPermanent = promotedDocument.pages.first { it.id == originalEphemeralPageId } as PermanentPage
         assertThat(promotedPermanent.ephemeralPageIds).isEmpty()
 

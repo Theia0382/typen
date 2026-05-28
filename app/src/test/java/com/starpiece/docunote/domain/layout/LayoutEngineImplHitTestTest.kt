@@ -31,7 +31,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Test
 
 /**
- * DOCUNOTE-153 Stage 3 — `LayoutEngineImpl.hitTestText` + `hitTestOverlay` 단위 테스트.
+ *   — `LayoutEngineImpl.hitTestText` + `hitTestOverlay` 단위 테스트.
  *
  * # 검증 매트릭스 (Planning §5.1 Case C1 ~ C7)
  *
@@ -40,10 +40,10 @@ import org.junit.Test
  * | C1 | PermanentPage 텍스트 hit (paragraph / line / segment / charOffset 정확) | TextHitResult 5-tuple 정합 |
  * | C2 | EphemeralPage 텍스트 hit (char-level slice 안 hit) | paraIndexBase 보정 + viewport 범위 |
  * | C3 | paragraph 한 페이지 초과 (PermanentPage fit 영역 마지막 line hit) | endCharInLastPara > 0 viewport |
- * | C4 | overlay zOrder 역순 hit (UDQ-4 정합) | 큰 zOrder element 우선 반환 |
+ * | C4 | overlay zOrder 역순 hit ( 정합) | 큰 zOrder element 우선 반환 |
  * | C5 | contentArea 밖 hit (margins 안) → null | bounds 외부 단순 reject |
  * | C6 | EphemeralPage overlay 항상 null (I-EP1) | EphemeralPage 분기 즉시 null |
- * | C7 | 빈 paragraph hit (UDQ-5 정합 — charOffset = 0) | segments 0 인 단일 빈 line 처리 |
+ * | C7 | 빈 paragraph hit ( 정합 — charOffset = 0) | segments 0 인 단일 빈 line 처리 |
  *
  * # 추가 검증 (본 Stage 자체 보강)
  *
@@ -267,7 +267,7 @@ class LayoutEngineImplHitTestTest {
     }
 
     // =============================================================
-    // C4 — overlay zOrder 역순 hit (UDQ-4)
+    // C4 — overlay zOrder 역순 hit
     // =============================================================
 
     @Test
@@ -296,7 +296,7 @@ class LayoutEngineImplHitTestTest {
         val result = engine.hitTestOverlay(document, page.id, hitPoint)
 
         assertThat(result).isNotNull()
-        assertThat(result).isSameInstanceAs(overlayHigh)  // UDQ-4: zOrder 가장 큰 element
+        assertThat(result).isSameInstanceAs(overlayHigh)  // : zOrder 가장 큰 element
     }
 
     // =============================================================
@@ -375,7 +375,7 @@ class LayoutEngineImplHitTestTest {
     }
 
     // =============================================================
-    // C7 — 빈 paragraph hit (UDQ-5 정합 — charOffset = 0)
+    // C7 — 빈 paragraph hit ( 정합 — charOffset = 0)
     // =============================================================
 
     @Test
@@ -405,7 +405,7 @@ class LayoutEngineImplHitTestTest {
         assertThat(result.paragraphIndex).isEqualTo(0)
         assertThat(result.lineIndex).isEqualTo(0)
         assertThat(result.segmentIndex).isEqualTo(0)
-        assertThat(result.charOffset).isEqualTo(0)  // UDQ-5: 빈 paragraph → charOffset 0
+        assertThat(result.charOffset).isEqualTo(0)  // : 빈 paragraph → charOffset 0
     }
 
     // =============================================================
@@ -554,7 +554,7 @@ class LayoutEngineImplHitTestTest {
     }
 
     // =============================================================
-    // DOCUNOTE-163 Phase 4 Stage 12 (D8 = C, UDQ-163-6 = A) —
+    //    (D8 = C, -6 = A)
     //   hitTestOverlay 반열림 본문 경계 좌표 회귀 testcase
     //
     // C13: right / bottom 경계 좌표 → 제외 (open boundary)
@@ -563,7 +563,7 @@ class LayoutEngineImplHitTestTest {
 
     @Test
     fun `C13 hitTestOverlay returns null when point is exactly on right edge of bounds`() {
-        // Given: overlay bounds = (200, 200) ~ (400, 400) — Stage 11 반열림 정합
+        // Given: overlay bounds = (200, 200) ~ (400, 400) —  반열림 정합
         val engine = newEngine()
         val overlay = newStrokeOverlay(bounds = RectEMU(left = 200L, top = 200L, right = 400L, bottom = 400L))
         val page = PermanentPage(
@@ -614,8 +614,8 @@ class LayoutEngineImplHitTestTest {
     @Test
     fun `C14 hitTestOverlay adjacent overlays share boundary without overlap (반열림 정합)`() {
         // Given: 인접 overlay A=[200,400) × [100,300), B=[400,600) × [100,300)
-        //   - A 의 right 와 B 의 left 가 동일 (x=400) — Stage 11 반열림 정합 시 B 만 hit
-        //   - DEF-1 본문 닫힘 시점에 두 overlay 모두 hit 였으나 정정 후 중복 0
+        //   - A 의 right 와 B 의 left 가 동일 (x=400) —  반열림 정합 시 B 만 hit
+        //   -  본문 닫힘 시점에 두 overlay 모두 hit 였으나 정정 후 중복 0
         val engine = newEngine()
         val overlayA = newStrokeOverlay(
             bounds = RectEMU(left = 200L, top = 100L, right = 400L, bottom = 300L),

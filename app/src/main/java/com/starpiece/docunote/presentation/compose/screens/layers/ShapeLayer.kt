@@ -16,7 +16,7 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
 
 /**
- * ShapeLayer Composable - 도형 렌더링 레이어 (DOCUNOTE-21 Stage 7)
+ * ShapeLayer Composable - 도형 렌더링 레이어
  *
  * EditorCanvas Box 내에서 zIndex(2.5f)에 배치됩니다.
  * InkLayer(Z=2) 위, CursorLayer(Z=3) 아래.
@@ -40,8 +40,6 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  * ```
  *
  * 패턴 참조: InkPreviewLayer (presentation/compose/screens/layers/InkPreviewLayer.kt)
- *   — DOCUNOTE-158 Iteration 10 Stage X (UDQ_ITER10-13 Stage 0.5 정정) — Pre-144 InkLayer.kt 폐기
- *     (Iteration 10 Stage 0.5, commit `c55efd6`) 후 후속 InkPreviewLayer 정합 회복.
  * - Canvas.nativeCanvas 패턴으로 Android Canvas API 직접 사용
  * - TransformState 기반 Canvas Transform 적용 (Content -> Screen 변환)
  * - Box + fillMaxSize 구조
@@ -57,11 +55,11 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  *   ShapeViewModel.selectedShapeElement를 collectAsState()로 수집하여 전달합니다.
  * @param shapeRenderer 도형 렌더러 (EditorDependencies에서 주입).
  *   renderLiveShape()와 renderHandles() 메서드를 호출합니다.
- * @param transformState 줌/패닝 변환 상태 (DOCUNOTE-101 패턴).
+ * @param transformState 줌/패닝 변환 상태.
  *   Canvas Transform으로 Content -> Screen 좌표 변환에 사용합니다.
  * @param modifier Compose Modifier (zIndex 등 외부에서 설정)
  *
- * @see com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer InkPreviewLayer 패턴 참조 (DOCUNOTE-158 Iteration 10 Stage X — UDQ_ITER10-13 Stage 0.5 — Pre-144 InkLayer.kt 폐기 후 후속 정합)
+ * @see com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer InkPreviewLayer 패턴 참조
  * @see com.starpiece.docunote.application.viewmodel.ShapeViewModel 상태 관리
  * @see com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl 렌더링 위임
  * @see com.starpiece.docunote.presentation.compose.editor.EditorCanvas 레이어 배치
@@ -82,10 +80,10 @@ fun ShapeLayer(
             // 사용자가 터치/드래그로 도형을 그리고 있는 동안의 실시간 프리뷰입니다.
             // LiveShapeState의 좌표는 EMU (Content 좌표계)이므로,
             // ShapeRendererImpl 내부에서 EMU -> Pixel 변환 후 Canvas Transform으로 Content -> Screen 변환합니다.
-            // InkLayer Stage 24 패턴과 동일한 Canvas Transform 방식입니다.
+            // InkLayer 패턴과 동일한 Canvas Transform 방식입니다.
             if (liveShapeState != null) {
-                // DOCUNOTE-114 Stage 4: CanvasTransformHelper 공유 확장 함수 사용
-                // Content -> Screen 변환 (InkLayer Stage 24 패턴)
+                // CanvasTransformHelper 공유 확장 함수 사용
+                // Content -> Screen 변환
                 CanvasTransformHelper.withViewportTransform(canvas, transformState) {
                     shapeRenderer.renderLiveShape(
                         canvas = canvas,

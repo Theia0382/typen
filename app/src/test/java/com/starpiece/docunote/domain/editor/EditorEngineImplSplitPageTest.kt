@@ -13,7 +13,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * DOCUNOTE-156 Stage 2 단위 테스트 — EditorEngineImpl 의 §8.4 SplitPageAtCursor 본문.
+ * 단위 테스트 — EditorEngineImpl 의 §8.4 SplitPageAtCursor 본문.
  *
  * # 검증 영역
  *
@@ -25,14 +25,14 @@ import org.junit.Test
  * - **S-6** Trivial tail split (paraIndex == size - 1 + charOffset == length) → NoOp outcome.
  * - **S-7** LayoutEngine.split 호출 인자 검증 (5-tuple 정확성 — AC1).
  * - **S-8** SplitFailureException catch → SplitFailed outcome + Document / cursor / selection 무변동
- *   (UDQ-2 = A).
+
  * - **S-9** 분할 후 cursor → newPermanentPage 첫 paragraph charOffset 0 + selection 해제 (D2 = A).
  *
  * # 테스트 가정
  *
  * - [StubLayoutEngine] 의 split 시뮬레이션은 paragraph 분배 + 새 PermanentPage 삽입의 *형태*
  *   만 시뮬레이션. overlay 분배 / 자식 Ephemeral 분배 / cascading reflow 는 시뮬레이션 0
- *   (DOCUNOTE-154 LayoutEngine 통합 테스트 영역).
+ * (LayoutEngine 통합 테스트 영역).
  *
  * @see EditorEngineImpl
  * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.4">Editor spec v0.4 §8.4</a>
@@ -130,7 +130,7 @@ class EditorEngineImplSplitPageTest {
 
     /**
      * paragraph 중간 cursor (`0 < charOffset < paragraphLength`) 에서 SplitPageAtCursor 실행 시,
-     * paragraph 자체 split (DOCUNOTE-155 helper 재사용) 이 선행되어야 한다 — anchor 의
+     * paragraph 자체 split (helper 재사용) 이 선행되어야 한다 — anchor 의
      * flow.paragraphs 가 입력보다 1 개 증가하며 leftPart 는 원본 ParagraphId 승계, rightPart 는
      * 신규 ParagraphId. splitParaIndex 는 `cursorParaIndexInAnchor + 1` (rightPart 위치).
      */
@@ -331,13 +331,13 @@ class EditorEngineImplSplitPageTest {
     }
 
     // =================================================================================
-    // S-8 — SplitFailureException catch → SplitFailed outcome + 무변동 (UDQ-2 = A)
+    // S-8 — SplitFailureException catch → SplitFailed outcome + 무변동
     // =================================================================================
 
     /**
      * LayoutEngine.split 호출 시 SplitFailureException 이 throw 되면 EditorEngineImpl 은 이를
      * catch 하여 SplitFailed outcome 으로 반환하고 Document / cursor / selection 은 입력 그대로
-     * 보존되어야 한다 (UDQ-2 = A — atomic 보수적 보장).
+     * 보존되어야 한다 (atomic 보수적 보장).
      */
     @Test
     fun `splitPageAtCursor should yield SplitFailed outcome on SplitFailureException`() {
@@ -366,7 +366,7 @@ class EditorEngineImplSplitPageTest {
             "cause must be SplitFailureException",
             splitFailedOutcome.cause is SplitFailureException
         )
-        // Document / cursor / selection 무변동 (입력 그대로 반환 — UDQ-2 = A).
+        // Document / cursor / selection 무변동 (입력 그대로 반환).
         assertSame(builder.document, result.document)
         assertSame(cursor, result.cursor)
         assertSame(selection, result.selection)

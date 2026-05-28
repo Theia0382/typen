@@ -10,14 +10,13 @@ import kotlinx.serialization.Serializable
 /**
  * 손글씨 스트로크 element ([PageElement] 의 sealed 자식 1/3).
  *
- * Page-First Domain Model v2 에서 손글씨 스트로크는 [PageElement] 자식으로 직접 정의됩니다.
+ * Page-First Domain Model 에서 손글씨 스트로크는 [PageElement] 자식으로 직접 정의됩니다.
  *
- * **D4 결정** (Planning §결정 매트릭스): v1 의 `Stroke` 클래스 (handwriting/model/Stroke.kt) 는
- * 본 이슈 범위에서 폐기됩니다. v2 에서는 손글씨 고유 속성 ([penType] / [color] / [baseWidth] /
+ * **D4 결정** (Planning §결정 매트릭스): legacy `Stroke` 클래스 (handwriting/model/Stroke.kt) 는
+ * 본 이슈 범위에서 폐기됩니다. 현재는 손글씨 고유 속성 ([penType] / [color] / [baseWidth] /
  * [points]) 을 본 element 의 inline 필드로 직접 보유합니다.
  *
- * Stroke 클래스 자체의 폐기는 Stage 8 (v1 폐기) 에서 수행됩니다. 본 Stage 에서는
- * Stroke 클래스를 import 하지 않고, [PenType] / [StrokePoint] 만 재사용합니다.
+ * legacy Stroke 클래스를 import 하지 않고, [PenType] / [StrokePoint] 만 재사용합니다.
  *
  * 좌표계: 모든 좌표는 Page-local EMU. [bounds] 는 Page 좌상단 = `(0, 0)` 기준 절대 좌표.
  * 직렬화: `@SerialName("stroke")` 으로 [PageElement] sealed polymorphism discriminator 부여.
@@ -74,10 +73,8 @@ class StrokeElement(
      * **inline 필드 보존**: [id] / [zOrder] / [penType] / [color] / [baseWidth] 모두 보존.
      * [points] 리스트의 size / 각 [StrokePoint] 의 `pressure` / `timestamp` 도 보존.
      *
-     * **타입 변환** (DOCUNOTE-164 Phase 1 Stage 4 — D-164-1=A + D-164-8=A 정합):
      * [bounds] (RectEMU, Long) 와 [points] 안 [StrokePoint] 의 `y` (Long) 모두 Long 자연
-     * 산술로 [deltaY] (Long) 와 직접 결합. narrow conversion 0 영역 — Long 자연
-     * widening / 산술 안 overflow 안전성 보강 (dnote-format-spec v2.4 §6.6.2 정합).
+     * 산술로 [deltaY] (Long) 와 직접 결합. narrow conversion 없이 Long 자연 처리.
      *
      * @param deltaY Y 방향 평행 이동량 (EMU). 양수 = 아래로, 음수 = 위로.
      * @return 좌표가 평행 이동된 새 [StrokeElement] (id / zOrder / pen 속성 / point 부속 정보 보존).

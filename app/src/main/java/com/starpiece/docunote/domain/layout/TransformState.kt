@@ -11,7 +11,7 @@ package com.starpiece.docunote.domain.layout
  * - Validated: Scale is constrained to [MIN_SCALE, MAX_SCALE]
  * - Testable: Pure functions for transform calculations
  *
- * Coordinate System (from HLD v1.1, Iter 17 transformOrigin pivot 정합):
+ * Coordinate System (transformOrigin pivot 반영):
  * ```
  * Screen Space (screen coordinates)
  *     |
@@ -25,10 +25,10 @@ package com.starpiece.docunote.domain.layout
  * Document Space (EMU coordinates)
  * ```
  *
- * Transform Formulas (Iter 17 정합 — graphicsLayer transformOrigin pivot 반영):
+ * Transform Formulas (graphicsLayer transformOrigin pivot 반영):
  * - Content -> Screen: screenX = (contentX - offsetX) * scale
  * - Screen -> Content: contentX = (screenX - transformOriginX * (1 - scale)) / scale + offsetX
- *   (transformOriginX = 0 default → Pre-144 정합 자연 흡수)
+ *   (transformOriginX = 0 default → 기존 동작 자연 흡수)
  *
  * Usage Example:
  * ```kotlin
@@ -154,9 +154,8 @@ data class TransformState(
      * Moves the content offset by the specified delta.
      * Positive delta moves the viewport (shows content that was to the left/top).
      *
-     * **Iteration 19 정합 (LSP 보존 — R_ITER19-5)**: 본 overload는 content pixel 단위
-     * 직접 갱신용으로 보존됨. screen pixel 입력 호출자는
-     * [pan(deltaScreenX, deltaScreenY, scale)] overload 사용 권장.
+     * 본 overload는 content pixel 단위 직접 갱신용으로 보존됨. screen pixel 입력
+     * 호출자는 [pan(deltaScreenX, deltaScreenY, scale)] overload 사용 권장.
      *
      * @param deltaX X direction movement (content pixels)
      * @param deltaY Y direction movement (content pixels)
@@ -178,7 +177,7 @@ data class TransformState(
     /**
      * Apply pan transformation (screen pixel 단위 — scale 변환 SSoT)
      *
-     * **Iteration 19 Stage 1** (DOCUNOTE-158): RC-PAN-AMOUNT fix source.
+     * Screen pixel → content pixel 변환 SSoT (RC-PAN-AMOUNT fix).
      *
      * ## 책임
      * 본 overload = panning delta **단위 변환의 Single Source of Truth (SSoT)**.
@@ -196,19 +195,19 @@ data class TransformState(
      * panning 속도가 zoom level 과 정합 (사용자 손가락 추종).
      *
      * ## 부호 책임
-     * 부호 반전 (`-`) 은 **호출자 책임** (Pre-144 정합).
+     * 부호 반전 (`-`) 은 **호출자 책임**.
      * - drag delta `+` → 콘텐츠가 손가락 따라 같은 방향 이동 → offset `-` 갱신 필요
      * - 호출자는 `pan(-dragDeltaX, -dragDeltaY, scale)` 형태로 호출
      *
      * ## 호출 site
-     * - Iteration 19 Stage 2 — `EditorCanvas` 1-finger panning (X+Y 양 방향)
-     * - Iteration 19 Stage 2 — `EditorCanvas` 2-finger pinch+pan (centroid drag)
+     * - `EditorCanvas` 1-finger panning (X+Y 양 방향)
+     * - `EditorCanvas` 2-finger pinch+pan (centroid drag)
      *
      * ## scale = 0 차단
      * [TransformState] init block 의 `MIN_SCALE..MAX_SCALE` clamp 가
-     * scale = 0 입력을 자연 차단 (R_ITER19-2). 본 함수에서 별도 require 불필요.
+     * scale = 0 입력을 자연 차단. 본 함수에서 별도 require 불필요.
      *
-     * ## Domain Layer pure (R_ITER19-7)
+     * ## Domain Layer pure
      * Float 인자만 사용 (Compose `Offset` / Android Framework 의존성 0).
      *
      * @param deltaScreenX Screen X delta (screen pixels — drag 부호 그대로)
@@ -271,7 +270,7 @@ data class TransformState(
     /**
      * Reverse transform: screen coordinates -> content coordinates
      *
-     * **Iteration 17 Stage 1** (DOCUNOTE-158): transformOrigin pivot inverse 정합.
+     * transformOrigin pivot inverse 정합.
      *
      * ## Root Cause: RC-ORIGIN-PIVOT-IGNORED
      *
@@ -301,22 +300,22 @@ data class TransformState(
      *   = content  ✅
      * ```
      *
-     * ## Pre-144 정합 (Backward Compatibility)
+     * ## Backward Compatibility
      *
      * `transformOriginX = 0f`, `transformOriginY = 0f` default 값 사용 시:
      * ```
      * content = (screen - 0 * (1 - scale)) / scale + offset
-     *         = screen / scale + offset    (Pre-144 본문과 동일)
+     *         = screen / scale + offset    (기존 본문과 동일)
      * ```
      *
-     * → DOCUNOTE-144 이전 호출 site는 자연 흡수 (LSP 보장).
+     * → 기존 호출 site는 자연 흡수 (LSP 보장).
      *
      * @param screenX Screen X coordinate (pixels)
      * @param screenY Screen Y coordinate (pixels)
      * @param transformOriginX graphicsLayer transformOrigin X pivot in screen pixels
-     *                         (기본 0f — Pre-144 정합 backward compat).
+     *                         (기본 0f — backward compat).
      * @param transformOriginY graphicsLayer transformOrigin Y pivot in screen pixels
-     *                         (기본 0f — Pre-144 정합 backward compat).
+     *                         (기본 0f — backward compat).
      * @return Pair of content coordinates (contentX, contentY)
      */
     fun screenToContent(
@@ -338,7 +337,7 @@ data class TransformState(
      * Prevents panning beyond the document boundaries.
      * Padding allows extra scrollable space beyond the content area.
      *
-     * DOCUNOTE-118: 뷰포트 크기만큼의 패딩을 자동 적용하여 문서를 캔버스 끝까지 스크롤 가능.
+     * 뷰포트 크기만큼의 패딩을 자동 적용하여 문서를 캔버스 끝까지 스크롤 가능.
      * 페이지를 화면 어느 쪽 끝으로든 밀어낼 수 있도록 visibleWidth/visibleHeight를 패딩으로 사용.
      *
      * @param contentWidth Total content width (pixels)

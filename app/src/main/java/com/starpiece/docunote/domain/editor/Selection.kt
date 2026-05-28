@@ -3,7 +3,7 @@ package com.starpiece.docunote.domain.editor
 /**
  * Editor 의 현재 selection 영역.
  *
- * **표현 방식 (UDQ-2 = C)** — Editor spec v0.3 §3.2:
+ * Editor spec v0.3 §3.2:
  * selection 은 두 [Cursor] (anchor / focus) 로 표현됩니다.
  * - [anchor] 는 selection 의 시작점 — 사용자 입력으로 selection 이 시작된 위치.
  * - [focus] 는 selection 의 끝점 — drag / Shift+방향키로 이동되는 활성 끝점.

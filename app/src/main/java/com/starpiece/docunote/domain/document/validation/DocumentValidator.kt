@@ -24,12 +24,11 @@ import com.starpiece.docunote.domain.document.model.textLength
  * 3. **격상 알고리즘 invariant** (5 종, I-FP1~I-FP5): 144-D (LayoutEngine 격상 트랜잭션)
  *    의 책임 — 본 클래스 영역 외.
  *
- * # 호출 책임자 (Stage 7 외 영역)
+ * # 호출 책임자
  *
- * 본 검증기는 **시그니처 + 본문 + 단위 테스트**만 책임지며, 호출 site 강제는 후속 이슈
- * (DOCUNOTE-151~158) 의 영역입니다 (R3 위험 완화):
- * - `.dnote` Reader (DOCUNOTE-151): deserialize 직후 [validate] 호출 (자동 호출 정책)
- * - LayoutEngine (DOCUNOTE-153 / 154): 격상 / Split / Merge 트랜잭션 종료 후 [validate] 호출
+ * 본 검증기는 **시그니처 + 본문 + 단위 테스트**만 책임지며, 호출 site 강제는 각 모듈의 책임입니다:
+ * - `.dnote` Reader: deserialize 직후 [validate] 호출 (자동 호출 정책)
+ * - LayoutEngine: 격상 / Split / Merge 트랜잭션 종료 후 [validate] 호출
  *
  * # 검증 정책 (First-fail)
  *

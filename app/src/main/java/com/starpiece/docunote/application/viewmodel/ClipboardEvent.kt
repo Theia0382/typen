@@ -1,7 +1,7 @@
 package com.starpiece.docunote.application.viewmodel
 
 /**
- * Clipboard 이벤트 (DOCUNOTE-64 Stage 8-1)
+ * Clipboard 이벤트
  *
  * EditorViewModel에서 ParagraphViewModel으로 마이그레이션된 sealed class입니다.
  * Clipboard 작업을 Activity로 요청하는 이벤트입니다.

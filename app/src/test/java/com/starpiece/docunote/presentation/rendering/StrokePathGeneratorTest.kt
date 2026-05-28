@@ -23,7 +23,7 @@ import kotlin.math.sqrt
 /**
  * StrokePathGenerator 단위 테스트 및 성능 검증
  *
- * [DOCUNOTE-97] Stage 3
+ * 
  *
  * 테스트 범위:
  * - A. 경계 케이스 (빈 스트로크, 단일 포인트, 2포인트, 3포인트, 중복 포인트)
@@ -68,7 +68,7 @@ class StrokePathGeneratorTest : BaseTest() {
      * @param color 색상 (기본: 검정)
      * @return 구성된 Stroke
      */
-    // v2 정합: Stroke 클래스 폐기 — StrokeElement 가 points inline 보유 (DOCUNOTE-178 Stage 4, D4)
+    // 정합: Stroke 클래스 폐기 — StrokeElement 가 points inline 보유
     private fun createStroke(
         points: List<StrokePoint>,
         penType: PenType = PenType.PRESSURE_PEN,
@@ -807,11 +807,11 @@ class StrokePathGeneratorTest : BaseTest() {
     }
 
     // ================================================================
-    // K. Long boundary stroke 회귀 검증 (DOCUNOTE-164 Phase 5 Stage 23)
+    // K. Long boundary stroke 회귀 검증
     // ================================================================
 
     /**
-     * **DOCUNOTE-164 Phase 5 Stage 23 — Long boundary Brush hot path 회귀 검증**.
+     * Long boundary Brush hot path 회귀 검증.
      *
      * StrokePoint x/y 가 Long 격상 (D-164-1=A) 후, `StrokePathGenerator.convertToPixelPoints`
      * 안 `CoordinateSystem.emuToPixel(Long, dpi): Float` widening SSoT (UDQ-164-3=A) 안 회귀

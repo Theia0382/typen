@@ -41,10 +41,10 @@ data class Point2D(
          */
         val ORIGIN = Point2D(0f, 0f)
 
-        // DOCUNOTE-149 Stage 1 (D9): from(android.graphics.PointF) 제거 — Presentation extension 으로 이관
+        // from(android.graphics.PointF) — Presentation extension 으로 이관 완료
     }
 
-    // DOCUNOTE-149 Stage 1 (D9): toAndroidPointF() 제거 — Presentation extension 으로 이관
+    // toAndroidPointF() — Presentation extension 으로 이관 완료
 
     /**
      * 두 점 사이의 거리 계산

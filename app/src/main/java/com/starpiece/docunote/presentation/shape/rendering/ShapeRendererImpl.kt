@@ -22,8 +22,8 @@ import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 import com.starpiece.docunote.presentation.rendering.util.HandleRenderer
 import java.lang.ref.WeakReference
-// DOCUNOTE-174: legacy class 가 `ShapeRendererImpl` 로 rename 되었으므로 동명 충돌 해소 —
-//   동일 패키지 안 단순명 `ShapeRenderer` 는 v2 sub-renderer interface 만 점유한다.
+// : legacy class 가 `ShapeRendererImpl` 로 rename 되었으므로 동명 충돌 해소 —
+//   동일 패키지 안 단순명 `ShapeRenderer` 는 sub-renderer interface 만 점유한다.
 //   Kotlin convention 안 `Interface + InterfaceImpl` 패턴 정합 (TextRendererImpl / BackgroundRendererImpl).
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 
@@ -44,7 +44,7 @@ import com.starpiece.docunote.presentation.rendering.ShapeRenderer
  * - [ShapeType.ELLIPSE]: 타원 (바운딩 박스)
  * - [ShapeType.ARROW]: 화살표 (시작점 + 끝점 + 머리)
  * - [ShapeType.POLYGON]: 다각형 (N개 꼭짓점)
- * - [ShapeType.TEXT_BOX]: 텍스트 박스 (사각형 + 텍스트, 텍스트 렌더링은 Phase 4+)
+ * - [ShapeType.TEXT_BOX]: 텍스트 박스 (사각형 + 텍스트, 텍스트 렌더링은 +)
  *
  * EMU -> Pixel 변환:
  * - 모든 좌표 변환은 [CoordinateSystem.emuToPixel] 사용 (DRY 원칙)
@@ -65,23 +65,23 @@ import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
 
     /**
-     * v2 [ShapeRenderer] interface method (DOCUNOTE-157 Stage 7 wire).
+     * [ShapeRenderer] interface method (  wire).
      *
      * # 책임 (Renderer spec v0.1 §11.3)
      *
-     * Page-First Domain Model v2 의 [ShapeElement] 를 page-local 좌표계 안에서 단일 책임으로
+     * Page-First Domain Model 의 [ShapeElement] 를 page-local 좌표계 안에서 단일 책임으로
      * 렌더링한다. 호출자 ([com.starpiece.docunote.presentation.rendering.DefaultPageRenderer])
      * 는 본 메서드 호출 전 [Canvas] 좌표계를 page-local origin 으로 정렬해 둔다.
      *
      * # 알고리즘 — module-internal 캡슐화 보존 (UDQ-6 = C)
      *
      * 본 메서드는 기존 [renderShapeElement] 의 알고리즘 (Path 캐싱 + ShapeStyle 적용 +
-     * arrow head 합성) 을 그대로 위임 호출한다. v1 / v2 의 ShapeElement 는 inline 필드
+     * arrow head 합성) 을 그대로 위임 호출한다. legacy / 현재 ShapeElement 는 inline 필드
      * (shapeType / geometry / style / transform) 가 동일하므로 알고리즘 재작성 불필요.
      *
      * # mediaContext 흡수 (Renderer spec v0.1 §3.2 / §11.4)
      *
-     * Stage 7 영역에서는 본 클래스의 `dpi` 필드 (생성자 주입) 와 [RenderMediaContext.dpi] 가
+     *  영역에서는 본 클래스의 `dpi` 필드 (생성자 주입) 와 [RenderMediaContext.dpi] 가
      * 동일함을 가정한다. DI Module 에서 매체별 DPI 가 정확히 주입되도록 wire 한다.
      *
      * @param canvas 렌더링 대상 [Canvas]. 호출자가 page-local 좌표계로 정렬한 상태.
@@ -93,7 +93,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
         element: ShapeElement,
         mediaContext: RenderMediaContext
     ) {
-        // 기존 v1 알고리즘 (Path 캐싱 + ShapeStyle + arrow head) 위임 — 알고리즘 동등.
+        // 기존 legacy 알고리즘 (Path 캐싱 + ShapeStyle + arrow head) 위임 — 알고리즘 동등.
         // mediaContext.dpi 와 본 클래스의 dpi 가 동일 가정 (DI Module 책임).
         renderShapeElement(canvas, element)
     }
@@ -209,8 +209,8 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
         val path = getOrCreatePath(element)
 
         // Transform 적용 후 렌더링 (DRY: CanvasTransformHelper 공유 유틸리티 사용)
-        // DOCUNOTE-166 Stage 2 (D6=A): pivot SSoT 통일 — element.bounds 사용.
-        // Stage 1의 I-SE1 invariant (bounds == geometry.calculateBounds()) 보장으로 시각 변화 없음.
+        // pivot SSoT 통일 — element.bounds 사용.
+        // 의 I-SE1 invariant (bounds == geometry.calculateBounds()) 보장으로 시각 변화 없음.
         CanvasTransformHelper.withElementTransform(
             canvas = canvas,
             transform = element.transform,
@@ -315,15 +315,15 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * 핸들 위치는 [com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions]
      * 에서 EMU 좌표로 계산되며, [HandleRenderer] 가 EMU → Pixel 변환 후 렌더합니다.
      *
-     * # DOCUNOTE-158 Iteration 13 Stage 4 — RC-SHAPE-5 회복
+     * #   —  회복
      *
-     * Page-First Domain Model v2 의 [ShapeElement] 는 `bounds` / `transform` 필드를
+     * Page-First Domain Model 의 [ShapeElement] 는 `bounds` / `transform` 필드를
      * 직접 노출하므로, 본 메서드에서
-     * [HandleRenderer.renderHandles] 의 v2-호환 신규 오버로드 (`bounds + transform` 직접 path)
-     * 에 위임하여 Pre-144 정합 (8 ResizeHandle + 1 RotationHandle — UDQ_ITER13-6 = A) 의
+     * [HandleRenderer.renderHandles] 의 호환 신규 오버로드 (`bounds + transform` 직접 path)
+     * 에 위임하여  정합 (8 ResizeHandle + 1 RotationHandle — ) 의
      * SSoT DRY 위임 path 를 회복합니다.
      *
-     * # Shape / Image 통합 SSoT (D_ITER13-3 = α)
+     * # Shape / Image 통합 SSoT ()
      *
      * 본 위임은 [com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl.renderHandles]
      * 와 동일 path 를 통해 동일 핸들 시각 (흰색 채우기 + 파란색 테두리 원) 을 보장합니다.
@@ -332,8 +332,8 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      *
      * Linear shape (LINE / ARROW) 의 LINE_START / LINE_END 핸들은
      * [com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions]
-     * 가 다루지 않으므로 본 메서드 path 외부에서 별도 처리되어야 합니다 (Iteration 13
-     * Stage 4 영역 외).
+     * 가 다루지 않으므로 본 메서드 path 외부에서 별도 처리되어야 합니다 (
+     *  영역 외).
      *
      * @param canvas Android Canvas (nativeCanvas)
      * @param element 선택된 [ShapeElement]
@@ -342,7 +342,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * @see com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions
      */
     fun renderHandles(canvas: Canvas, element: ShapeElement) {
-        // Iter 13 Stage 4 (RC-SHAPE-5) — HandleRenderer 위임 (Pre-144 정합)
+        //  () — HandleRenderer 위임 ( 정합)
         handleRenderer.renderHandles(
             canvas = canvas,
             bounds = element.bounds,
@@ -438,9 +438,9 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * @return Android Path
      */
     private fun getOrCreatePath(element: ShapeElement): Path {
-        // DOCUNOTE-157 Stage 7: v2 ShapeElement.id 가 ElementId 타입 (Page-First Domain
-        // Model v2). pathCache 의 String key 와 정합을 위해 ElementId.raw 직접 참조.
-        // DOCUNOTE-158 영역에서 pathCache key 타입 자체를 ElementId 로 격상 시 본 변환 폐기.
+        //  : ShapeElement.id 가 ElementId 타입 (Page-First Domain
+        // Model). pathCache 의 String key 와 정합을 위해 ElementId.raw 직접 참조.
+        //  영역에서 pathCache key 타입 자체를 ElementId 로 격상 시 본 변환 폐기.
         val cached = pathCache.get(element.id.raw)?.get()
         if (cached != null) {
             cacheHits++
@@ -494,7 +494,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * @return 생성된 Path
      */
     private fun createPathForType(type: ShapeType, start: PointEMU, end: PointEMU): Path {
-        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 후 PointEMU(Long) 동형 호출 (변환 부재).
+        //   emuToPixel(Long) 시그니처와 PointEMU(Long) 동형 호출.
         val sx = CoordinateSystem.emuToPixel(start.x, dpi)
         val sy = CoordinateSystem.emuToPixel(start.y, dpi)
         val ex = CoordinateSystem.emuToPixel(end.x, dpi)
@@ -549,7 +549,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
         }
 
         return Path().apply {
-            // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 후 PointEMU(Long) 동형 호출 (변환 부재).
+            //   emuToPixel(Long) 시그니처와 PointEMU(Long) 동형 호출.
             val firstX = CoordinateSystem.emuToPixel(vertices[0].x, dpi)
             val firstY = CoordinateSystem.emuToPixel(vertices[0].y, dpi)
             moveTo(firstX, firstY)
@@ -654,7 +654,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
         end: PointEMU,
         lineStyle: LineStyle
     ) {
-        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 후 PointEMU(Long) 동형 호출 (변환 부재).
+        //   emuToPixel(Long) 시그니처와 PointEMU(Long) 동형 호출.
         val ex = CoordinateSystem.emuToPixel(end.x, dpi)
         val ey = CoordinateSystem.emuToPixel(end.y, dpi)
         val sx = CoordinateSystem.emuToPixel(start.x, dpi)

@@ -9,7 +9,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * DOCUNOTE-155 Stage 7 단위 테스트 — EditorEngineImpl 의 §11.4 RollbackToSnapshot 본문.
+ * 단위 테스트 — EditorEngineImpl 의 §11.4 RollbackToSnapshot 본문.
  *
  * # 검증 영역
  *
@@ -17,8 +17,8 @@ import org.junit.Test
  *   - 명시 [DocumentSnapshot] 의 document / cursor / selection 을 그대로 복원.
  *   - [com.starpiece.docunote.domain.layout.LayoutEngine.layoutDocument] 호출 1 회 (전체 재계산).
  *   - [ExecutionOutcome.Success] outcome 반환.
- *   - UndoStack / RedoStack 변동 0 (UDQ-7 = B) — 본 단위 테스트 영역에서는 outcome / 결과
- *     인스턴스 검증으로 한정. UndoStack 자체 변동 검증은 Stage 8 통합 테스트 영역.
+ *   - UndoStack / RedoStack 변동 0 — 본 단위 테스트에서는 outcome / 결과
+ * 인스턴스 검증으로 한정. UndoStack 자체 변동 검증은 통합 테스트 영역.
  *   - [com.starpiece.docunote.domain.layout.LayoutEngine.applyTextFlowChange] 호출 0 회
  *     (incremental cascading 이 아니라 layoutDocument 전체 재계산).
  */
@@ -192,7 +192,7 @@ class EditorEngineImplRollbackTest {
             command = EditorCommand.RollbackToSnapshot(snapshot)
         )
 
-        // composing 단순화 정책 (UDQ-8 = B) 으로 매 갱신마다 매 InsertText / DeleteBackward 가
+        // composing 단순화 정책으로 매 갱신마다 매 InsertText / DeleteBackward 가
         // dispatch 되므로 incremental cascading 만으로는 임의 시점으로의 jump rollback 결과를
         // 표현할 수 없음 — applyTextFlowChange 호출 0 회.
         assertEquals(0, stubLayoutEngine.applyTextFlowChangeCalls.size)

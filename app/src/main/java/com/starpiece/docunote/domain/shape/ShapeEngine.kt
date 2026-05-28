@@ -7,7 +7,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 
 /**
- * 도형 빌더 엔진 인터페이스 — Page-First Domain Model v2 정합 (DOCUNOTE-158 Stage 3).
+ * 도형 빌더 엔진 인터페이스 — Page-First Domain Model.
  *
  * # 책임 (builder-only)
  *
@@ -16,18 +16,18 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
  * 수행하며 — Document mutation (Page.overlays 추가) 은 호출자 ([com.starpiece.docunote.application.viewmodel.ShapeViewModel])
  * 가 [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay] 로 dispatch 합니다.
  *
- * # v1 → v2 마이그레이션 (DOCUNOTE-158 Stage 3 — Tier B-2)
+ * # 도메인 모델
  *
- * - v1 `Paragraph.addElement` 직접 호출 + `parentParagraph` 양방향 참조 설정 책임 폐기
+ * - legacy `Paragraph.addElement` 직접 호출 + `parentParagraph` 양방향 참조 설정 책임 폐기
  *   → Document mutation 은 [com.starpiece.docunote.domain.editor.EditorEngine] 의 4-step
  *   atomic transaction 으로 통합.
- * - v1 `getShape(shapeId: String)` / `getShapesInParagraph` / `getAllShapes` /
+ * - legacy `getShape(shapeId: String)` / `getShapesInParagraph` / `getAllShapes` /
  *   `updateGeometry` / `updateStyle` / `applyTransform` / `deleteShape` / `findShapeAt`
  *   직접 호출 패턴 폐기 → Page.overlays 조회 / 변경은 호출자 (ViewModel) 가
  *   [com.starpiece.docunote.domain.document.model.Document] / [com.starpiece.docunote.domain.document.model.Page]
  *   immutable copy-on-write 로 직접 수행 (HandwritingViewModel.eraseStrokeElementsAt
  *   패턴 정합).
- * - v1 `id: String` → v2 [com.starpiece.docunote.domain.document.model.ElementId] 정합 —
+ * - legacy `id: String` → [com.starpiece.docunote.domain.document.model.ElementId] 정합 —
  *   builder 가 새 ElementId 를 자동 발급.
  *
  * # 사용 예
@@ -79,18 +79,4 @@ interface ShapeEngine {
         zOrder: Int = 0
     ): ShapeElement
 
-    companion object {
-        /**
-         * bounds padding (EMU) — I-PE1 invariant 보장을 위한 epsilon.
-         *
-         * SSoT 는 [RectEMU.EPSILON] 이며, 본 상수는 하위 호환 alias 입니다.
-         *
-         * @see RectEMU.EPSILON
-         */
-        @Deprecated(
-            message = "RectEMU.EPSILON 을 직접 사용하세요 (DOCUNOTE-166 SSoT 이전).",
-            replaceWith = ReplaceWith("RectEMU.EPSILON", "com.starpiece.docunote.domain.layout.model.RectEMU")
-        )
-        const val BOUNDS_EPSILON_EMU = 1
-    }
 }

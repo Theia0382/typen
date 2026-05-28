@@ -33,21 +33,21 @@ import java.io.ByteArrayOutputStream
 
 /**
  * [ShapeElement] (PageElement sealed 자식 2/3) + [ImageElement] (PageElement sealed 자식 3/3)
- * 의 v1 → v2 마이그레이션 round-trip 단위 테스트 (DOCUNOTE-158 Stage 3 — Tier B-2 R2 위험 완화).
+ * 의 도메인 모델 round-trip 단위 테스트
  *
  * # 본 테스트의 위치
  *
- * v1 → v2 마이그레이션 후, [ShapeElement] / [ImageElement] 의 다음 정합이 wire format
+ * 도메인 모델 후, [ShapeElement] / [ImageElement] 의 다음 정합이 wire format
  * 수준에서 보장됨을 봉인합니다:
  *
  * - **5 ShapeType round-trip**: LINE / RECTANGLE / ELLIPSE / POLYGON / ARROW 직렬화 +
- *   역직렬화 후 [ShapeType] / [ShapeGeometry] / [ShapeStyle] / [ElementTransform] 보존.
+ * 역직렬화 후 [ShapeType] / [ShapeGeometry] / [ShapeStyle] / [ElementTransform] 보존.
  * - **ImageElement 필드 보존**: referenceKey / mimeType / bounds / zOrder / transform 4 필드
- *   보존 ([ImageElement] v2 필드 셋 — `imageData` / `originalWidth` 등 v1 필드 폐기 정합).
+ * 보존 ([ImageElement] 필드 셋 — `imageData` / `originalWidth` 등 legacy 필드 폐기 정합).
  * - **PageElement polymorphic discriminator**: `@SerialName("shape")` / `@SerialName("image")`
- *   직접 wire 검증.
+ * 직접 wire 검증.
  * - **Page.overlays 안 ShapeElement / ImageElement 공존**: zOrder 순서 보존.
- * - **v1 .dnote forward compat (Loose)**: v1 의 알려지지 않은 fields 가 ignored.
+ * - **legacy .dnote forward compat (Loose)**: legacy 알려지지 않은 fields 가 ignored.
  *
  * # 비중복 영역 (다른 테스트 책임)
  *
@@ -55,9 +55,9 @@ import java.io.ByteArrayOutputStream
  * - end-to-end ZIP 외피 round-trip → [DnoteV2RoundtripTest].
  * - DocumentValidator 자동 호출 → [DocumentValidatorAutoInvocationTest].
  * - [com.starpiece.docunote.domain.document.model.StrokeElement] round-trip →
- *   [StrokeElementRoundTripTest] (Stage 2 산출물).
+ * [StrokeElementRoundTripTest] (산출물).
  *
- * 본 테스트는 v1 → v2 마이그레이션 회귀 안전망 (R2: shape / image 직렬화 정합 손상) 을
+ * 본 테스트는 도메인 모델 회귀 안전망 (R2: shape / image 직렬화 정합 손상) 을
  * 봉인하기 위한 *focused* 테스트입니다.
  *
  * @see ShapeElement
@@ -66,483 +66,483 @@ import java.io.ByteArrayOutputStream
  */
 class ShapeImageElementRoundTripTest {
 
-    private val serializer = DnoteDocumentSerializer()
-    private val json: Json = DnoteDocumentSerializer.createDefaultJson()
+ private val serializer = DnoteDocumentSerializer()
+ private val json: Json = DnoteDocumentSerializer.createDefaultJson()
 
-    // ============================================================
-    // ShapeElement — 5 ShapeType round-trip (LINE / RECTANGLE / ELLIPSE / POLYGON / ARROW)
-    // ============================================================
+ // ============================================================
+ // ShapeElement — 5 ShapeType round-trip (LINE / RECTANGLE / ELLIPSE / POLYGON / ARROW)
+ // ============================================================
 
-    @Test
-    fun `LINE ShapeElement 의 ZIP round-trip 후 entity 동등성이 보장된다`() {
-        val original = makeRectShapeElement(
-            shapeType = ShapeType.LINE,
-            startEMU = PointEMU(1000, 2000),
-            endEMU = PointEMU(3000, 4000)
-        )
-        val restored = roundTripShape(original)
+ @Test
+ fun `LINE ShapeElement 의 ZIP round-trip 후 entity 동등성이 보장된다`() {
+ val original = makeRectShapeElement(
+ shapeType = ShapeType.LINE,
+ startEMU = PointEMU(1000, 2000),
+ endEMU = PointEMU(3000, 4000)
+ )
+ val restored = roundTripShape(original)
 
-        assertShapeElementEqual(restored, original)
-    }
+ assertShapeElementEqual(restored, original)
+ }
 
-    @Test
-    fun `RECTANGLE ShapeElement 의 ZIP round-trip 후 entity 동등성이 보장된다`() {
-        val original = makeRectShapeElement(
-            shapeType = ShapeType.RECTANGLE,
-            startEMU = PointEMU(0, 0),
-            endEMU = PointEMU(5000, 3000)
-        )
-        val restored = roundTripShape(original)
+ @Test
+ fun `RECTANGLE ShapeElement 의 ZIP round-trip 후 entity 동등성이 보장된다`() {
+ val original = makeRectShapeElement(
+ shapeType = ShapeType.RECTANGLE,
+ startEMU = PointEMU(0, 0),
+ endEMU = PointEMU(5000, 3000)
+ )
+ val restored = roundTripShape(original)
 
-        assertShapeElementEqual(restored, original)
-    }
+ assertShapeElementEqual(restored, original)
+ }
 
-    @Test
-    fun `ELLIPSE ShapeElement 의 ZIP round-trip 후 entity 동등성이 보장된다`() {
-        val original = makeRectShapeElement(
-            shapeType = ShapeType.ELLIPSE,
-            startEMU = PointEMU(500, 500),
-            endEMU = PointEMU(2500, 2500)
-        )
-        val restored = roundTripShape(original)
+ @Test
+ fun `ELLIPSE ShapeElement 의 ZIP round-trip 후 entity 동등성이 보장된다`() {
+ val original = makeRectShapeElement(
+ shapeType = ShapeType.ELLIPSE,
+ startEMU = PointEMU(500, 500),
+ endEMU = PointEMU(2500, 2500)
+ )
+ val restored = roundTripShape(original)
 
-        assertShapeElementEqual(restored, original)
-    }
+ assertShapeElementEqual(restored, original)
+ }
 
-    @Test
-    fun `POLYGON ShapeElement 의 ZIP round-trip 후 entity 동등성이 보장된다`() {
-        val polygonGeometry = ShapeGeometry(
-            vertices = listOf(
-                PointEMU(0, 0),
-                PointEMU(2000, 0),
-                PointEMU(2000, 2000),
-                PointEMU(1000, 3000),
-                PointEMU(0, 2000)
-            )
-        )
-        val bounds = polygonGeometry.calculateBounds()
-        val original = ShapeElement(
-            id = ElementId.generate(),
-            bounds = bounds,
-            zOrder = 5,
-            shapeType = ShapeType.POLYGON,
-            geometry = polygonGeometry,
-            style = ShapeStyle.DEFAULT,
-            transform = ElementTransform.IDENTITY
-        )
-        val restored = roundTripShape(original)
+ @Test
+ fun `POLYGON ShapeElement 의 ZIP round-trip 후 entity 동등성이 보장된다`() {
+ val polygonGeometry = ShapeGeometry(
+ vertices = listOf(
+ PointEMU(0, 0),
+ PointEMU(2000, 0),
+ PointEMU(2000, 2000),
+ PointEMU(1000, 3000),
+ PointEMU(0, 2000)
+ )
+ )
+ val bounds = polygonGeometry.calculateBounds()
+ val original = ShapeElement(
+ id = ElementId.generate(),
+ bounds = bounds,
+ zOrder = 5,
+ shapeType = ShapeType.POLYGON,
+ geometry = polygonGeometry,
+ style = ShapeStyle.DEFAULT,
+ transform = ElementTransform.IDENTITY
+ )
+ val restored = roundTripShape(original)
 
-        assertShapeElementEqual(restored, original)
-        assertThat(restored.geometry.vertices).hasSize(5)
-    }
+ assertShapeElementEqual(restored, original)
+ assertThat(restored.geometry.vertices).hasSize(5)
+ }
 
-    @Test
-    fun `ARROW ShapeElement 의 ZIP round-trip 후 entity 동등성이 보장된다`() {
-        val original = makeRectShapeElement(
-            shapeType = ShapeType.ARROW,
-            startEMU = PointEMU(100, 200),
-            endEMU = PointEMU(900, 800)
-        )
-        val restored = roundTripShape(original)
+ @Test
+ fun `ARROW ShapeElement 의 ZIP round-trip 후 entity 동등성이 보장된다`() {
+ val original = makeRectShapeElement(
+ shapeType = ShapeType.ARROW,
+ startEMU = PointEMU(100, 200),
+ endEMU = PointEMU(900, 800)
+ )
+ val restored = roundTripShape(original)
 
-        assertShapeElementEqual(restored, original)
-    }
+ assertShapeElementEqual(restored, original)
+ }
 
-    // ============================================================
-    // ShapeElement — style + transform 보존
-    // ============================================================
+ // ============================================================
+ // ShapeElement — style + transform 보존
+ // ============================================================
 
-    @Test
-    fun `ShapeElement 의 style 과 transform 이 round-trip 후 보존된다`() {
-        val customStyle = ShapeStyle.DEFAULT
-            .withLineColor(0xFFFF0000.toInt())
-            .withLineWidth(5.5f)
-            .withFillColor(0x80FFFF00.toInt())
-        val customTransform = ElementTransform(
-            offsetX = 100L,
-            offsetY = 200L,
-            scaleX = 1.5f,
-            scaleY = 1.5f,
-            rotation = 45.0f
-        )
-        val geometry = ShapeType.RECTANGLE.createGeometry(
-            start = PointEMU(0, 0),
-            end = PointEMU(2000, 1000)
-        )
-        val original = ShapeElement(
-            id = ElementId.generate(),
-            bounds = geometry.calculateBounds(),
-            zOrder = 10,
-            shapeType = ShapeType.RECTANGLE,
-            geometry = geometry,
-            style = customStyle,
-            transform = customTransform
-        )
+ @Test
+ fun `ShapeElement 의 style 과 transform 이 round-trip 후 보존된다`() {
+ val customStyle = ShapeStyle.DEFAULT
+ .withLineColor(0xFFFF0000.toInt())
+ .withLineWidth(5.5f)
+ .withFillColor(0x80FFFF00.toInt())
+ val customTransform = ElementTransform(
+ offsetX = 100L,
+ offsetY = 200L,
+ scaleX = 1.5f,
+ scaleY = 1.5f,
+ rotation = 45.0f
+ )
+ val geometry = ShapeType.RECTANGLE.createGeometry(
+ start = PointEMU(0, 0),
+ end = PointEMU(2000, 1000)
+ )
+ val original = ShapeElement(
+ id = ElementId.generate(),
+ bounds = geometry.calculateBounds(),
+ zOrder = 10,
+ shapeType = ShapeType.RECTANGLE,
+ geometry = geometry,
+ style = customStyle,
+ transform = customTransform
+ )
 
-        val restored = roundTripShape(original)
+ val restored = roundTripShape(original)
 
-        assertThat(restored.style.lineStyle.color).isEqualTo(customStyle.lineStyle.color)
-        assertThat(restored.style.lineStyle.width).isEqualTo(customStyle.lineStyle.width)
-        assertThat(restored.style.fillStyle.color).isEqualTo(customStyle.fillStyle.color)
-        assertThat(restored.transform.offsetX).isEqualTo(customTransform.offsetX)
-        assertThat(restored.transform.offsetY).isEqualTo(customTransform.offsetY)
-        assertThat(restored.transform.scaleX).isEqualTo(customTransform.scaleX)
-        assertThat(restored.transform.scaleY).isEqualTo(customTransform.scaleY)
-        assertThat(restored.transform.rotation).isEqualTo(customTransform.rotation)
-    }
+ assertThat(restored.style.lineStyle.color).isEqualTo(customStyle.lineStyle.color)
+ assertThat(restored.style.lineStyle.width).isEqualTo(customStyle.lineStyle.width)
+ assertThat(restored.style.fillStyle.color).isEqualTo(customStyle.fillStyle.color)
+ assertThat(restored.transform.offsetX).isEqualTo(customTransform.offsetX)
+ assertThat(restored.transform.offsetY).isEqualTo(customTransform.offsetY)
+ assertThat(restored.transform.scaleX).isEqualTo(customTransform.scaleX)
+ assertThat(restored.transform.scaleY).isEqualTo(customTransform.scaleY)
+ assertThat(restored.transform.rotation).isEqualTo(customTransform.rotation)
+ }
 
-    // ============================================================
-    // ShapeElement — wire format discriminator
-    // ============================================================
+ // ============================================================
+ // ShapeElement — wire format discriminator
+ // ============================================================
 
-    @Test
-    fun `ShapeElement 의 PageElement polymorphic discriminator 는 shape 으로 영속화된다`() {
-        val element: PageElement = makeRectShapeElement(
-            shapeType = ShapeType.RECTANGLE,
-            startEMU = PointEMU(0, 0),
-            endEMU = PointEMU(1000, 1000)
-        )
-        val output = json.encodeToString(PageElement.serializer(), element)
-        val tree = Json.parseToJsonElement(output).jsonObject
+ @Test
+ fun `ShapeElement 의 PageElement polymorphic discriminator 는 shape 으로 영속화된다`() {
+ val element: PageElement = makeRectShapeElement(
+ shapeType = ShapeType.RECTANGLE,
+ startEMU = PointEMU(0, 0),
+ endEMU = PointEMU(1000, 1000)
+ )
+ val output = json.encodeToString(PageElement.serializer(), element)
+ val tree = Json.parseToJsonElement(output).jsonObject
 
-        assertThat(tree.containsKey("type")).isTrue()
-        assertThat(tree["type"]?.jsonPrimitive?.content).isEqualTo("shape")
-    }
+ assertThat(tree.containsKey("type")).isTrue()
+ assertThat(tree["type"]?.jsonPrimitive?.content).isEqualTo("shape")
+ }
 
-    // ============================================================
-    // ImageElement — 4 필드 보존 (referenceKey / mimeType / bounds / transform)
-    // ============================================================
+ // ============================================================
+ // ImageElement — 4 필드 보존 (referenceKey / mimeType / bounds / transform)
+ // ============================================================
 
-    @Test
-    fun `ImageElement 의 ZIP round-trip 후 referenceKey 와 mimeType 이 보존된다`() {
-        val original = ImageElement(
-            id = ElementId.generate(),
-            bounds = RectEMU(left = 0, top = 0, right = 5000, bottom = 4000),
-            zOrder = 3,
-            referenceKey = "media/img-test-uuid-001.png",
-            mimeType = "image/png"
-        )
+ @Test
+ fun `ImageElement 의 ZIP round-trip 후 referenceKey 와 mimeType 이 보존된다`() {
+ val original = ImageElement(
+ id = ElementId.generate(),
+ bounds = RectEMU(left = 0, top = 0, right = 5000, bottom = 4000),
+ zOrder = 3,
+ referenceKey = "media/img-test-uuid-001.png",
+ mimeType = "image/png"
+ )
 
-        val restored = roundTripImage(original)
+ val restored = roundTripImage(original)
 
-        assertImageElementEqual(restored, original)
-        assertThat(restored.referenceKey).isEqualTo("media/img-test-uuid-001.png")
-        assertThat(restored.mimeType).isEqualTo("image/png")
-    }
+ assertImageElementEqual(restored, original)
+ assertThat(restored.referenceKey).isEqualTo("media/img-test-uuid-001.png")
+ assertThat(restored.mimeType).isEqualTo("image/png")
+ }
 
-    @Test
-    fun `ImageElement 의 transform 이 round-trip 후 보존된다`() {
-        val customTransform = ElementTransform(
-            offsetX = 500L,
-            offsetY = -300L,
-            scaleX = 2.0f,
-            scaleY = 0.5f,
-            rotation = 90.0f
-        )
-        val original = ImageElement(
-            id = ElementId.generate(),
-            bounds = RectEMU(left = 100, top = 200, right = 1100, bottom = 800),
-            zOrder = 7,
-            referenceKey = "media/img-rotated.jpg",
-            mimeType = "image/jpeg",
-            transform = customTransform
-        )
+ @Test
+ fun `ImageElement 의 transform 이 round-trip 후 보존된다`() {
+ val customTransform = ElementTransform(
+ offsetX = 500L,
+ offsetY = -300L,
+ scaleX = 2.0f,
+ scaleY = 0.5f,
+ rotation = 90.0f
+ )
+ val original = ImageElement(
+ id = ElementId.generate(),
+ bounds = RectEMU(left = 100, top = 200, right = 1100, bottom = 800),
+ zOrder = 7,
+ referenceKey = "media/img-rotated.jpg",
+ mimeType = "image/jpeg",
+ transform = customTransform
+ )
 
-        val restored = roundTripImage(original)
+ val restored = roundTripImage(original)
 
-        assertThat(restored.transform.offsetX).isEqualTo(customTransform.offsetX)
-        assertThat(restored.transform.offsetY).isEqualTo(customTransform.offsetY)
-        assertThat(restored.transform.scaleX).isEqualTo(customTransform.scaleX)
-        assertThat(restored.transform.scaleY).isEqualTo(customTransform.scaleY)
-        assertThat(restored.transform.rotation).isEqualTo(customTransform.rotation)
-    }
+ assertThat(restored.transform.offsetX).isEqualTo(customTransform.offsetX)
+ assertThat(restored.transform.offsetY).isEqualTo(customTransform.offsetY)
+ assertThat(restored.transform.scaleX).isEqualTo(customTransform.scaleX)
+ assertThat(restored.transform.scaleY).isEqualTo(customTransform.scaleY)
+ assertThat(restored.transform.rotation).isEqualTo(customTransform.rotation)
+ }
 
-    @Test
-    fun `ImageElement 의 PageElement polymorphic discriminator 는 image 로 영속화된다`() {
-        val element: PageElement = ImageElement(
-            id = ElementId.generate(),
-            bounds = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000),
-            zOrder = 0,
-            referenceKey = "media/img-discriminator.webp",
-            mimeType = "image/webp"
-        )
-        val output = json.encodeToString(PageElement.serializer(), element)
-        val tree = Json.parseToJsonElement(output).jsonObject
+ @Test
+ fun `ImageElement 의 PageElement polymorphic discriminator 는 image 로 영속화된다`() {
+ val element: PageElement = ImageElement(
+ id = ElementId.generate(),
+ bounds = RectEMU(left = 0, top = 0, right = 1000, bottom = 1000),
+ zOrder = 0,
+ referenceKey = "media/img-discriminator.webp",
+ mimeType = "image/webp"
+ )
+ val output = json.encodeToString(PageElement.serializer(), element)
+ val tree = Json.parseToJsonElement(output).jsonObject
 
-        assertThat(tree.containsKey("type")).isTrue()
-        assertThat(tree["type"]?.jsonPrimitive?.content).isEqualTo("image")
-    }
+ assertThat(tree.containsKey("type")).isTrue()
+ assertThat(tree["type"]?.jsonPrimitive?.content).isEqualTo("image")
+ }
 
-    // ============================================================
-    // Page.overlays 안 ShapeElement + ImageElement 공존 — zOrder 순서 보존
-    // ============================================================
+ // ============================================================
+ // Page.overlays 안 ShapeElement + ImageElement 공존 — zOrder 순서 보존
+ // ============================================================
 
-    @Test
-    fun `Page overlays 안 ShapeElement 와 ImageElement 가 zOrder 순서로 보존된다`() {
-        val shape0 = makeRectShapeElement(
-            shapeType = ShapeType.RECTANGLE,
-            startEMU = PointEMU(0, 0),
-            endEMU = PointEMU(1000, 1000),
-            zOrderOverride = 0
-        )
-        val image1 = ImageElement(
-            id = ElementId.generate(),
-            bounds = RectEMU(left = 100, top = 100, right = 600, bottom = 500),
-            zOrder = 1,
-            referenceKey = "media/img-mid.png",
-            mimeType = "image/png"
-        )
-        val shape2 = makeRectShapeElement(
-            shapeType = ShapeType.ELLIPSE,
-            startEMU = PointEMU(500, 500),
-            endEMU = PointEMU(1500, 1500),
-            zOrderOverride = 2
-        )
-        val image3 = ImageElement(
-            id = ElementId.generate(),
-            bounds = RectEMU(left = 1000, top = 1000, right = 2000, bottom = 1800),
-            zOrder = 3,
-            referenceKey = "media/img-top.jpg",
-            mimeType = "image/jpeg"
-        )
+ @Test
+ fun `Page overlays 안 ShapeElement 와 ImageElement 가 zOrder 순서로 보존된다`() {
+ val shape0 = makeRectShapeElement(
+ shapeType = ShapeType.RECTANGLE,
+ startEMU = PointEMU(0, 0),
+ endEMU = PointEMU(1000, 1000),
+ zOrderOverride = 0
+ )
+ val image1 = ImageElement(
+ id = ElementId.generate(),
+ bounds = RectEMU(left = 100, top = 100, right = 600, bottom = 500),
+ zOrder = 1,
+ referenceKey = "media/img-mid.png",
+ mimeType = "image/png"
+ )
+ val shape2 = makeRectShapeElement(
+ shapeType = ShapeType.ELLIPSE,
+ startEMU = PointEMU(500, 500),
+ endEMU = PointEMU(1500, 1500),
+ zOrderOverride = 2
+ )
+ val image3 = ImageElement(
+ id = ElementId.generate(),
+ bounds = RectEMU(left = 1000, top = 1000, right = 2000, bottom = 1800),
+ zOrder = 3,
+ referenceKey = "media/img-top.jpg",
+ mimeType = "image/jpeg"
+ )
 
-        val document = wrapInDocument(listOf(shape0, image1, shape2, image3))
+ val document = wrapInDocument(listOf(shape0, image1, shape2, image3))
 
-        // DOCUNOTE-178 Stage 7 (Iteration 2) — F helper 정정 (K-Plan-Iter2-7):
-        // ImageElement 가 포함된 시나리오는 `DnoteDocumentSerializer.restoreImages` 의 strict
-        // 검증을 통과시키기 위해 ImageByteSourceResolver 가 referenceKey 별 byte 를 공급해야
-        // 한다. 4 element 중 2 image (image1 / image3) 의 referenceKey 에 dummy bytes 등록.
-        val serializerWithImages = makeImageBackedSerializer(
-            mapOf(
-                "media/img-mid.png" to ByteArray(100) { 0xFF.toByte() },
-                "media/img-top.jpg" to ByteArray(100) { 0xFF.toByte() }
-            )
-        )
+ //
+ // ImageElement 가 포함된 시나리오는 `DnoteDocumentSerializer.restoreImages` 의 strict
+ // 검증을 통과시키기 위해 ImageByteSourceResolver 가 referenceKey 별 byte 를 공급해야
+ // 한다. 4 element 중 2 image (image1 / image3) 의 referenceKey 에 dummy bytes 등록.
+ val serializerWithImages = makeImageBackedSerializer(
+ mapOf(
+ "media/img-mid.png" to ByteArray(100) { 0xFF.toByte() },
+ "media/img-top.jpg" to ByteArray(100) { 0xFF.toByte() }
+ )
+ )
 
-        val baos = ByteArrayOutputStream()
-        serializerWithImages.serialize(document, baos)
-        val restored = serializerWithImages.deserialize(ByteArrayInputStream(baos.toByteArray()))
+ val baos = ByteArrayOutputStream()
+ serializerWithImages.serialize(document, baos)
+ val restored = serializerWithImages.deserialize(ByteArrayInputStream(baos.toByteArray()))
 
-        val restoredPage = restored.pages.first() as PermanentPage
-        assertThat(restoredPage.overlays).hasSize(4)
+ val restoredPage = restored.pages.first() as PermanentPage
+ assertThat(restoredPage.overlays).hasSize(4)
 
-        assertThat(restoredPage.overlays[0]).isInstanceOf(ShapeElement::class.java)
-        assertThat(restoredPage.overlays[1]).isInstanceOf(ImageElement::class.java)
-        assertThat(restoredPage.overlays[2]).isInstanceOf(ShapeElement::class.java)
-        assertThat(restoredPage.overlays[3]).isInstanceOf(ImageElement::class.java)
+ assertThat(restoredPage.overlays[0]).isInstanceOf(ShapeElement::class.java)
+ assertThat(restoredPage.overlays[1]).isInstanceOf(ImageElement::class.java)
+ assertThat(restoredPage.overlays[2]).isInstanceOf(ShapeElement::class.java)
+ assertThat(restoredPage.overlays[3]).isInstanceOf(ImageElement::class.java)
 
-        assertThat(restoredPage.overlays.map { it.zOrder }).containsExactly(0, 1, 2, 3).inOrder()
-    }
+ assertThat(restoredPage.overlays.map { it.zOrder }).containsExactly(0, 1, 2, 3).inOrder()
+ }
 
-    // ============================================================
-    // forward compat — v1 의 unknown 필드는 ignored (Loose, ignoreUnknownKeys)
-    // ============================================================
+ // ============================================================
+ // forward compat — legacy unknown 필드는 ignored (Loose, ignoreUnknownKeys)
+ // ============================================================
 
-    @Test
-    fun `ShapeElement JSON 에 unknown 필드가 추가되어도 deserialize 에 실패하지 않는다`() {
-        val jsonWithUnknownField = """
-            {
-                "type": "shape",
-                "id": "${ElementId.generate().raw}",
-                "bounds": {"left": 0, "top": 0, "right": 1000, "bottom": 1000},
-                "zOrder": 0,
-                "shapeType": "RECTANGLE",
-                "geometry": {
-                    "vertices": [
-                        {"x": 0, "y": 0},
-                        {"x": 1000, "y": 1000}
-                    ],
-                    "controlPoints": []
-                },
-                "style": {
-                    "lineStyle": {
-                        "color": -16777216,
-                        "width": 2.0,
-                        "dashPattern": "SOLID",
-                        "capStyle": "ROUND",
-                        "joinStyle": "ROUND"
-                    },
-                    "fillStyle": {"type": "NONE", "color": -1, "alpha": 255}
-                },
-                "transform": {
-                    "offsetX": 0, "offsetY": 0,
-                    "scaleX": 1.0, "scaleY": 1.0,
-                    "rotation": 0.0
-                },
-                "v1LegacyParentParagraph": "ignored-by-v2-reader",
-                "v1LegacyId": "ignored-by-v2-reader",
-                "futureFieldV3": 42
-            }
-        """.trimIndent()
+ @Test
+ fun `ShapeElement JSON 에 unknown 필드가 추가되어도 deserialize 에 실패하지 않는다`() {
+ val jsonWithUnknownField = """
+ {
+ "type": "shape",
+ "id": "${ElementId.generate().raw}",
+ "bounds": {"left": 0, "top": 0, "right": 1000, "bottom": 1000},
+ "zOrder": 0,
+ "shapeType": "RECTANGLE",
+ "geometry": {
+ "vertices": [
+ {"x": 0, "y": 0},
+ {"x": 1000, "y": 1000}
+ ],
+ "controlPoints": []
+ },
+ "style": {
+ "lineStyle": {
+ "color": -16777216,
+ "width": 2.0,
+ "dashPattern": "SOLID",
+ "capStyle": "ROUND",
+ "joinStyle": "ROUND"
+ },
+ "fillStyle": {"type": "NONE", "color": -1, "alpha": 255}
+ },
+ "transform": {
+ "offsetX": 0, "offsetY": 0,
+ "scaleX": 1.0, "scaleY": 1.0,
+ "rotation": 0.0
+ },
+ "v1LegacyParentParagraph": "ignored-by-v2-reader",
+ "v1LegacyId": "ignored-by-v2-reader",
+ "futureFieldV3": 42
+ }
+ """.trimIndent()
 
-        val restored: PageElement = json.decodeFromString(PageElement.serializer(), jsonWithUnknownField)
-        assertThat(restored).isInstanceOf(ShapeElement::class.java)
+ val restored: PageElement = json.decodeFromString(PageElement.serializer(), jsonWithUnknownField)
+ assertThat(restored).isInstanceOf(ShapeElement::class.java)
 
-        val shape = restored as ShapeElement
-        assertThat(shape.shapeType).isEqualTo(ShapeType.RECTANGLE)
-    }
+ val shape = restored as ShapeElement
+ assertThat(shape.shapeType).isEqualTo(ShapeType.RECTANGLE)
+ }
 
-    @Test
-    fun `ImageElement JSON 에 v1 잔존 필드가 포함되어도 deserialize 에 실패하지 않는다`() {
-        val jsonWithV1Fields = """
-            {
-                "type": "image",
-                "id": "${ElementId.generate().raw}",
-                "bounds": {"left": 0, "top": 0, "right": 1000, "bottom": 800},
-                "zOrder": 0,
-                "referenceKey": "media/img-test.png",
-                "mimeType": "image/png",
-                "transform": {
-                    "offsetX": 0, "offsetY": 0,
-                    "scaleX": 1.0, "scaleY": 1.0,
-                    "rotation": 0.0
-                },
-                "imageData": "base64-encoded-data-v1-only-ignored",
-                "originalWidth": 800,
-                "originalHeight": 600
-            }
-        """.trimIndent()
+ @Test
+ fun `ImageElement JSON 에 legacy 필드가 포함되어도 deserialize 에 실패하지 않는다`() {
+ val jsonWithV1Fields = """
+ {
+ "type": "image",
+ "id": "${ElementId.generate().raw}",
+ "bounds": {"left": 0, "top": 0, "right": 1000, "bottom": 800},
+ "zOrder": 0,
+ "referenceKey": "media/img-test.png",
+ "mimeType": "image/png",
+ "transform": {
+ "offsetX": 0, "offsetY": 0,
+ "scaleX": 1.0, "scaleY": 1.0,
+ "rotation": 0.0
+ },
+ "imageData": "base64-encoded-data-v1-only-ignored",
+ "originalWidth": 800,
+ "originalHeight": 600
+ }
+ """.trimIndent()
 
-        val restored: PageElement = json.decodeFromString(PageElement.serializer(), jsonWithV1Fields)
-        assertThat(restored).isInstanceOf(ImageElement::class.java)
+ val restored: PageElement = json.decodeFromString(PageElement.serializer(), jsonWithV1Fields)
+ assertThat(restored).isInstanceOf(ImageElement::class.java)
 
-        val image = restored as ImageElement
-        assertThat(image.referenceKey).isEqualTo("media/img-test.png")
-        assertThat(image.mimeType).isEqualTo("image/png")
-    }
+ val image = restored as ImageElement
+ assertThat(image.referenceKey).isEqualTo("media/img-test.png")
+ assertThat(image.mimeType).isEqualTo("image/png")
+ }
 
-    // ============================================================
-    // private helpers
-    // ============================================================
+ // ============================================================
+ // private helpers
+ // ============================================================
 
-    private fun makeRectShapeElement(
-        shapeType: ShapeType,
-        startEMU: PointEMU,
-        endEMU: PointEMU,
-        zOrderOverride: Int = 0
-    ): ShapeElement {
-        val geometry = shapeType.createGeometry(startEMU, endEMU)
-        val rawBounds = geometry.calculateBounds()
-        // I-PE1 invariant 보장 (단일 점 / 동일 좌표 보호). epsilon SSoT: RectEMU.EPSILON.
-        val bounds = RectEMU(
-            left = rawBounds.left,
-            top = rawBounds.top,
-            right = if (rawBounds.right > rawBounds.left) rawBounds.right else rawBounds.left + RectEMU.EPSILON,
-            bottom = if (rawBounds.bottom > rawBounds.top) rawBounds.bottom else rawBounds.top + RectEMU.EPSILON
-        )
-        return ShapeElement(
-            id = ElementId.generate(),
-            bounds = bounds,
-            zOrder = zOrderOverride,
-            shapeType = shapeType,
-            geometry = geometry,
-            style = ShapeStyle.DEFAULT,
-            transform = ElementTransform.IDENTITY
-        )
-    }
+ private fun makeRectShapeElement(
+ shapeType: ShapeType,
+ startEMU: PointEMU,
+ endEMU: PointEMU,
+ zOrderOverride: Int = 0
+ ): ShapeElement {
+ val geometry = shapeType.createGeometry(startEMU, endEMU)
+ val rawBounds = geometry.calculateBounds()
+ // I-PE1 invariant 보장 (단일 점 / 동일 좌표 보호). epsilon SSoT: RectEMU.EPSILON.
+ val bounds = RectEMU(
+ left = rawBounds.left,
+ top = rawBounds.top,
+ right = if (rawBounds.right > rawBounds.left) rawBounds.right else rawBounds.left + RectEMU.EPSILON,
+ bottom = if (rawBounds.bottom > rawBounds.top) rawBounds.bottom else rawBounds.top + RectEMU.EPSILON
+ )
+ return ShapeElement(
+ id = ElementId.generate(),
+ bounds = bounds,
+ zOrder = zOrderOverride,
+ shapeType = shapeType,
+ geometry = geometry,
+ style = ShapeStyle.DEFAULT,
+ transform = ElementTransform.IDENTITY
+ )
+ }
 
-    private fun roundTripShape(original: ShapeElement): ShapeElement {
-        val document = wrapInDocument(listOf(original))
+ private fun roundTripShape(original: ShapeElement): ShapeElement {
+ val document = wrapInDocument(listOf(original))
 
-        val baos = ByteArrayOutputStream()
-        serializer.serialize(document, baos)
-        val restored = serializer.deserialize(ByteArrayInputStream(baos.toByteArray()))
+ val baos = ByteArrayOutputStream()
+ serializer.serialize(document, baos)
+ val restored = serializer.deserialize(ByteArrayInputStream(baos.toByteArray()))
 
-        val restoredPage = restored.pages.first() as PermanentPage
-        return restoredPage.overlays.first() as ShapeElement
-    }
+ val restoredPage = restored.pages.first() as PermanentPage
+ return restoredPage.overlays.first() as ShapeElement
+ }
 
-    private fun roundTripImage(original: ImageElement): ImageElement {
-        // DOCUNOTE-178 Stage 7 (Iteration 2) — F helper 정정 (K-Plan-Iter2-7):
-        // DnoteDocumentSerializer.restoreImages 는 ZIP `media/` entry 가 부재 시
-        // CorruptedContainerException 을 throw 한다. roundTripImage 헬퍼는 original 의
-        // referenceKey 에 dummy bytes 를 등록한 ImageByteSourceResolver 를 주입하여
-        // .dnote 의 media/ entry 가 정상 영속화되도록 한다.
-        val mediaBytes = mapOf(original.referenceKey to ByteArray(100) { 0xFF.toByte() })
-        val serializerWithImages = makeImageBackedSerializer(mediaBytes)
-        val document = wrapInDocument(listOf(original))
+ private fun roundTripImage(original: ImageElement): ImageElement {
+ //
+ // DnoteDocumentSerializer.restoreImages 는 ZIP `media/` entry 가 부재 시
+ // CorruptedContainerException 을 throw 한다. roundTripImage 헬퍼는 original 의
+ // referenceKey 에 dummy bytes 를 등록한 ImageByteSourceResolver 를 주입하여
+ // .dnote 의 media/ entry 가 정상 영속화되도록 한다.
+ val mediaBytes = mapOf(original.referenceKey to ByteArray(100) { 0xFF.toByte() })
+ val serializerWithImages = makeImageBackedSerializer(mediaBytes)
+ val document = wrapInDocument(listOf(original))
 
-        val baos = ByteArrayOutputStream()
-        serializerWithImages.serialize(document, baos)
-        val restored = serializerWithImages.deserialize(ByteArrayInputStream(baos.toByteArray()))
+ val baos = ByteArrayOutputStream()
+ serializerWithImages.serialize(document, baos)
+ val restored = serializerWithImages.deserialize(ByteArrayInputStream(baos.toByteArray()))
 
-        val restoredPage = restored.pages.first() as PermanentPage
-        return restoredPage.overlays.first() as ImageElement
-    }
+ val restoredPage = restored.pages.first() as PermanentPage
+ return restoredPage.overlays.first() as ImageElement
+ }
 
-    /**
-     * Image byte 영역이 wire 된 [DnoteDocumentSerializer] 를 생성한다.
-     *
-     * DOCUNOTE-178 Stage 7 (Iteration 2) — F helper 정정 (K-Plan-Iter2-7).
-     *
-     * [DnoteDocumentSerializer] 의 `imageByteSourceResolver` 생성자 인자 (default =
-     * [ImageByteSourceResolver.EMPTY]) 를 helper 별 [mediaBytes] Map 으로 주입하여,
-     * ImageElement 를 포함한 round-trip 시나리오의 `.dnote` ZIP `media/` entry 가 정상
-     * 영속화되도록 한다. main code 의 v2 시그니처 (Iteration 13 Stage 5 RC-IMAGE-5) 정합.
-     *
-     * @param mediaBytes referenceKey → raw byte payload 매핑 (테스트 dummy bytes 면 충분).
-     */
-    private fun makeImageBackedSerializer(
-        mediaBytes: Map<String, ByteArray>
-    ): DnoteDocumentSerializer {
-        val resolver = object : ImageByteSourceResolver {
-            override fun resolveBytes(referenceKey: String): ByteArray? =
-                mediaBytes[referenceKey]
-        }
-        return DnoteDocumentSerializer(imageByteSourceResolver = resolver)
-    }
+ /**
+ * Image byte 영역이 wire 된 [DnoteDocumentSerializer] 를 생성한다.
+ *
+ * — F helper 정정 (K-Plan-Iter2-7).
+ *
+ * [DnoteDocumentSerializer] 의 `imageByteSourceResolver` 생성자 인자 (default =
+ * [ImageByteSourceResolver.EMPTY]) 를 helper 별 [mediaBytes] Map 으로 주입하여,
+ * ImageElement 를 포함한 round-trip 시나리오의 `.dnote` ZIP `media/` entry 가 정상
+ * 영속화되도록 한다. main code 의 시그니처 ( ) 정합.
+ *
+ * @param mediaBytes referenceKey → raw byte payload 매핑 (테스트 dummy bytes 면 충분).
+ */
+ private fun makeImageBackedSerializer(
+ mediaBytes: Map<String, ByteArray>
+ ): DnoteDocumentSerializer {
+ val resolver = object : ImageByteSourceResolver {
+ override fun resolveBytes(referenceKey: String): ByteArray? =
+ mediaBytes[referenceKey]
+ }
+ return DnoteDocumentSerializer(imageByteSourceResolver = resolver)
+ }
 
-    private fun wrapInDocument(overlays: List<PageElement>): Document {
-        val initialRun = Run(
-            id = RunId.generate(),
-            text = "",
-            format = TextFormat()
-        )
-        val initialParagraph = Paragraph(
-            id = ParagraphId.generate(),
-            format = ParagraphFormat(),
-            runs = listOf(initialRun)
-        )
-        val initialFlow = TextFlow(paragraphs = listOf(initialParagraph))
-        val firstPage = PermanentPage(
-            id = PageId.generate(),
-            pageSettings = PageSettings.DEFAULT,
-            overlays = overlays,
-            flow = initialFlow,
-            ephemeralPageIds = emptyList()
-        )
-        return Document(
-            id = DocumentId.generate(),
-            pages = listOf(firstPage),
-            metadata = null
-        )
-    }
+ private fun wrapInDocument(overlays: List<PageElement>): Document {
+ val initialRun = Run(
+ id = RunId.generate(),
+ text = "",
+ format = TextFormat()
+ )
+ val initialParagraph = Paragraph(
+ id = ParagraphId.generate(),
+ format = ParagraphFormat(),
+ runs = listOf(initialRun)
+ )
+ val initialFlow = TextFlow(paragraphs = listOf(initialParagraph))
+ val firstPage = PermanentPage(
+ id = PageId.generate(),
+ pageSettings = PageSettings.DEFAULT,
+ overlays = overlays,
+ flow = initialFlow,
+ ephemeralPageIds = emptyList()
+ )
+ return Document(
+ id = DocumentId.generate(),
+ pages = listOf(firstPage),
+ metadata = null
+ )
+ }
 
-    private fun assertShapeElementEqual(
-        actual: ShapeElement,
-        expected: ShapeElement
-    ) {
-        assertThat(actual.id.raw).isEqualTo(expected.id.raw)
-        assertThat(actual.bounds).isEqualTo(expected.bounds)
-        assertThat(actual.zOrder).isEqualTo(expected.zOrder)
-        assertThat(actual.shapeType).isEqualTo(expected.shapeType)
-        assertThat(actual.geometry.vertices.size).isEqualTo(expected.geometry.vertices.size)
-        for (i in expected.geometry.vertices.indices) {
-            val e = expected.geometry.vertices[i]
-            val a = actual.geometry.vertices[i]
-            assertThat(a.x).isEqualTo(e.x)
-            assertThat(a.y).isEqualTo(e.y)
-        }
-    }
+ private fun assertShapeElementEqual(
+ actual: ShapeElement,
+ expected: ShapeElement
+ ) {
+ assertThat(actual.id.raw).isEqualTo(expected.id.raw)
+ assertThat(actual.bounds).isEqualTo(expected.bounds)
+ assertThat(actual.zOrder).isEqualTo(expected.zOrder)
+ assertThat(actual.shapeType).isEqualTo(expected.shapeType)
+ assertThat(actual.geometry.vertices.size).isEqualTo(expected.geometry.vertices.size)
+ for (i in expected.geometry.vertices.indices) {
+ val e = expected.geometry.vertices[i]
+ val a = actual.geometry.vertices[i]
+ assertThat(a.x).isEqualTo(e.x)
+ assertThat(a.y).isEqualTo(e.y)
+ }
+ }
 
-    private fun assertImageElementEqual(
-        actual: ImageElement,
-        expected: ImageElement
-    ) {
-        assertThat(actual.id.raw).isEqualTo(expected.id.raw)
-        assertThat(actual.bounds).isEqualTo(expected.bounds)
-        assertThat(actual.zOrder).isEqualTo(expected.zOrder)
-        assertThat(actual.referenceKey).isEqualTo(expected.referenceKey)
-        assertThat(actual.mimeType).isEqualTo(expected.mimeType)
-    }
+ private fun assertImageElementEqual(
+ actual: ImageElement,
+ expected: ImageElement
+ ) {
+ assertThat(actual.id.raw).isEqualTo(expected.id.raw)
+ assertThat(actual.bounds).isEqualTo(expected.bounds)
+ assertThat(actual.zOrder).isEqualTo(expected.zOrder)
+ assertThat(actual.referenceKey).isEqualTo(expected.referenceKey)
+ assertThat(actual.mimeType).isEqualTo(expected.mimeType)
+ }
 }

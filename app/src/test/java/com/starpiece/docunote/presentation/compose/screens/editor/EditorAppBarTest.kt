@@ -15,7 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [EditorAppBar] Compose UI 단위 테스트 (DOCUNOTE-99 Stage 4 신규).
+ * [EditorAppBar] Compose UI 단위 테스트.
  *
  * # 검증 시나리오
  *
@@ -37,8 +37,8 @@ import org.robolectric.annotation.Config
  *
  * 본 테스트는 [EditorAppBar] 의 시그니처 + 메뉴 결선만 검증한다. SAF launcher / PdfExporter
  * 호출 흐름은 [com.starpiece.docunote.presentation.compose.screens.editor.EditorScreenHost]
- * 의 책임 (Robolectric 의 SAF mock 한계로 단위 테스트 영역 외 — DOCUNOTE-141 또는 별도 통합
- * 테스트 영역).
+ * 의 책임 (Robolectric 의 SAF mock 한계로 단위 테스트 범위 밖 — 별도 통합
+ * 테스트).
  *
  * @see EditorAppBar
  */

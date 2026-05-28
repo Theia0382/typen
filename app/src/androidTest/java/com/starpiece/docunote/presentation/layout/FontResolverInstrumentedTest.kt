@@ -14,7 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * [FontResolver] 실 디바이스/에뮬레이터 검증 (DOCUNOTE-142 Stage 4 신규, UDQ-5).
+ * [FontResolver] 실 디바이스/에뮬레이터 검증.
  *
  * # 본 테스트의 위치
  *
@@ -29,7 +29,7 @@ import org.junit.runner.RunWith
  * | FRI-2 | MONOSPACE 한글+영문 혼합 fallback | NotoSansMono → NotoSansKR chain 작동 (D11) |
  * | FRI-3 | Bold weight 매칭 | 700 weight 매칭 검증 |
  * | FRI-4 | Italic Paint.textSkewX fake italic | textSkewX = -0.25f 적용 시 paint width 변화 |
- * | FRI-5 | 모든 6 폰트 자산 로드 가능 | Stage 1 산출물 회귀 검증 |
+ * | FRI-5 | 모든 6 폰트 자산 로드 가능 | 회귀 검증 |
  *
  * # 실 디바이스 의의
  *
@@ -37,7 +37,7 @@ import org.junit.runner.RunWith
  * - `Typeface.CustomFallbackBuilder` (API 29+) 의 실제 fallback 동작 검증.
  * - Android 12 (minSdk=31) ~ Android 16 (targetSdk=36) 호환성 검증.
  *
- * @see FontResolver Stage 2 산출물
+ * @see FontResolver
  * @see FontResolverTest Robolectric 단위 테스트 (대응 시나리오)
  */
 @RunWith(AndroidJUnit4::class)
@@ -149,7 +149,7 @@ class FontResolverInstrumentedTest {
         italicBitmap.recycle()
     }
 
-    /** FRI-5: 6 폰트 자산 (Stage 1) 모두 로드 가능 — 회귀 검증. */
+    /** FRI-5: 6 폰트 자산 모두 로드 가능 — 회귀 검증. */
     @Test
     fun fri5_all_six_font_assets_loadable() {
         // 모든 family × bold 조합 호출 — 빌드 실패 시 IllegalArgumentException 발생함.

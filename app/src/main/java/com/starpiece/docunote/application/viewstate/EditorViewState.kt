@@ -10,9 +10,7 @@ import com.starpiece.docunote.domain.document.model.TextAlignment
  * 개별 StateFlow → 단일 ViewState로 통합하여
  * observeViewModel() 복잡도를 감소시킵니다.
  *
- * Phase 1: 기본 상태만 (렌더링, 서식, 커서)
- * Phase 2: Undo/Redo, 페이지, 줌, 저장 상태 추가 예정
- * Phase 3: 선택 영역, 통계 추가 예정
+ * 기본 상태 (렌더링, 서식, 커서) + 확장 상태 (Undo/Redo, 페이지, 줌, 저장)
  */
 data class EditorViewState(
     // 렌더링
@@ -28,27 +26,27 @@ data class EditorViewState(
     // 한글 조합 중인 텍스트
     val composingText: String = "",
 
-    // 스타일러스 전용 모드 (Phase 2)
+    // 스타일러스 전용 모드
     // - true: 스타일러스만 인식, 터치 무시
     // - false: 스타일러스 + 터치 모두 인식
     val stylusOnlyMode: Boolean = true,
 
-    // Undo/Redo (Phase 2)
+    // Undo/Redo
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
 
-    // 페이지 (Phase 2)
+    // 페이지
     val currentPage: Int = 1,
     val totalPages: Int = 1,
 
-    // 줌 (Phase 2)
+    // 줌
     val zoomLevel: Float = 1.0f,
 
     // 문서 상태
     val documentModified: Boolean = false,
     val savingState: SavingState = SavingState.Idle
 
-    // Phase 3에서 추가될 상태들:
+    // 향후 추가 예정:
     // val statistics: DocumentStatistics? = null
 ) {
     /**

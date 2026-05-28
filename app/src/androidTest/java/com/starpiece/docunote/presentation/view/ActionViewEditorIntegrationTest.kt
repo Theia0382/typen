@@ -27,7 +27,7 @@ import java.io.File
 
 /**
  * AV-EDITOR-1 — ACTION_VIEW + Library import + Editor 백 스택 + 라이프사이클 통합
- * (DOCUNOTE-141 Stage 9, Planning §3.2.9 / §3.8.9).
+ *.
  *
  * # 책임 (Planning §3.2.9 — 시나리오 #4 + #1 + #5 통합)
  *
@@ -52,13 +52,13 @@ import java.io.File
  * | **D7** | 메서드 단위 cleanup | `@Before clearLibraryDir() + device.pressHome()` + `@After helper.cleanupAll()` |
  * | **D8** | `@LargeTest` 분리 | 클래스 레벨 어노테이션 |
  * | **R5** | 환경 의존성 (Tier 3 ADB) | `@LargeTest` 가시화 + 사용자 1회 실행 정책 |
- * | **R7** | createAndroidComposeRule + Koin 충돌 회피 | **회피** — Stage 8 §3.3.2 옵션 C 채택: `ActivityScenario` 단독 (createAndroidComposeRule 미도입) |
+ * | **R7** | createAndroidComposeRule + Koin 충돌 회피 | **회피** — 옵션 C 채택: `ActivityScenario` 단독 (createAndroidComposeRule 미도입) |
  * | **R8** | tempFiles + tempItemIds cleanup race | `helper.cleanupAll()` (idempotent — `MainActivityTestHelper.cleanupInstalledItems` + `cleanupTempFiles` 일괄) |
  *
- * # R7 회피 패턴 채택 사유 (Stage 8 §3.3 결과 활용)
+ * # R7 회피 패턴 채택 사유
  *
- * Stage 8 (LibraryNewDocumentE2ETest) 가 `createAndroidComposeRule<MainActivity>` 첫 본격 도입을
- * 통해 R7 검증 결과를 두 단계로 정리했다 (Stage 8 Worklog §3):
+ * LibraryNewDocumentE2ETest 가 `createAndroidComposeRule<MainActivity>` 첫 본격 도입을
+ * 통해 R7 검증 결과를 두 단계로 정리했다:
  *
  * - **R7 1차** (startKoin 자체 충돌): ✅ 없음 — `createAndroidComposeRule` + `GlobalContext.get`
  *   동시 사용 가능.
@@ -72,7 +72,7 @@ import java.io.File
  *
  * 본 클래스 (AV-EDITOR-1) 는 ACTION_VIEW intent 를 트리거로 **직접** Editor 라우트로 진입한다 —
  * `composeRule` UI 클릭이 아니라 `AppNavHost` LaunchedEffect 가 자동 navigate. 이 흐름에서도
- * R7 2차 race 가 재현될 가능성이 있으므로, **Stage 8 §3.3.2 옵션 C (ActivityScenario 단독)** 를
+ * R7 2차 race 가 재현될 가능성이 있으므로, **옵션 C (ActivityScenario 단독)** 를
  * 채택한다:
  *
  * - `ActivityScenario.launch<MainActivity>(viewIntent).use { ... }` — `use` 의 `close` 가 명시적
@@ -138,7 +138,7 @@ import java.io.File
  * "백 스택 보존" 은 (b) Activity Lifecycle.State 로 간접 검증한다 (ActionViewE2ETest L37~43 동일
  * 정책).
  *
- * # Disk-level 검증을 fileSize SSoT 로 대체한 사유 (Stage 9 회귀 검증 결과)
+ * # Disk-level 검증을 fileSize SSoT 로 대체한 사유
  *
  * 초기 구현은 `File(newItem.sourceUri).length() > 0` 직접 stat 검증을 채택했으나, **단독 실행
  * 3/3 PASS** 와 **Tier 3 회귀 (82개 testcase) 에서 length=0 으로 FAIL** 가 발생했다. 원인 분석:
@@ -159,9 +159,9 @@ import java.io.File
  * @see com.starpiece.docunote.presentation.view.ActionViewE2ETest av4/av5/av6 baseline
  * @see com.starpiece.docunote.presentation.view.ActionViewLifecycleTest av7/av8/av9 lifecycle baseline
  * @see com.starpiece.docunote.presentation.view.ActionViewIntentMatchingTest av1/av2/av3/av10 manifest matching
- * @see com.starpiece.docunote.presentation.view.LibraryLifecycleTest Stage 7 — recreate 베이스라인
- * @see com.starpiece.docunote.presentation.view.LibraryNewDocumentE2ETest Stage 8 — R7 본격 검증
- * @see com.starpiece.docunote.testing.MainActivityTestHelper Stage 2 — Tier 3 helper
+ * @see com.starpiece.docunote.presentation.view.LibraryLifecycleTest recreate 베이스라인
+ * @see com.starpiece.docunote.presentation.view.LibraryNewDocumentE2ETest R7 본격 검증
+ * @see com.starpiece.docunote.testing.MainActivityTestHelper Tier 3 helper
  * @see com.starpiece.docunote.presentation.compose.navigation.AppNavHost L101~135 — ACTION_VIEW LaunchedEffect
  */
 @RunWith(AndroidJUnit4::class)
@@ -265,7 +265,7 @@ class ActionViewEditorIntegrationTest {
             // 새 itemId 가 source 와 다름 (importFromUri 가 새 UUID 발급 — Library Module 보안 정책)
             assertNotEquals(
                 "AV-EDITOR-1-A: import 결과 itemId 는 source itemId 와 달라야 함 " +
-                    "(새 UUID 발급 — DOCUNOTE-137 보안 정책)",
+                    "(새 UUID 발급)",
                 sourceItem.id,
                 newItem.id,
             )
@@ -437,7 +437,7 @@ class ActionViewEditorIntegrationTest {
             // Repository SSoT — fileSize > 0 보존 (Repository 영속성).
             // strict equality 가 아닌 delta 허용: recreate 시 LibraryScreen 의 LaunchedEffect 가
             // 재구성되며 인덱스 atomic write rewrite 가 발생하여 fileSize 가 byte 수준 변동 가능
-            // (Stage 8 NEWDOC-1-D §3.1.5 의 modifiedAt 변동과 동등 메커니즘 — 관찰값 ~1 byte).
+            // (modifiedAt 변동 메커니즘 — 관찰값 ~1 byte).
             // Library Module HLD §6.4 의 fileSize 본질은 "byte 가 정상 전달되어 측정 가능한가" 이므로
             // 본 케이스는 (a) non-null + (b) 양수 + (c) 변동이 ±1 KB 이내 인지를 검증한다.
             val reloadedFileSize = reloaded.fileSize

@@ -61,8 +61,6 @@ class InvalidDnoteFormatException(
  * - 필수 part 누락 (manifest.json, document.json)
  * - 체크섬 불일치 (manifest의 expected vs actual)
  *
- * 본 이슈(DOCUNOTE-124)에서는 클래스 정의만 제공하며,
- * 실제 throw는 DOCUNOTE-125 ([com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer])
  * 책임입니다.
  *
  * 처리 방법:
@@ -85,8 +83,6 @@ class CorruptedContainerException(
  * 호환성 정책 (Loose, [DnoteFormatVersion.isCompatibleWith]):
  *  reader.major == file.major 일 때만 호환됩니다.
  *
- * 본 이슈(DOCUNOTE-124)에서는 클래스 정의만 제공하며,
- * 실제 throw는 DOCUNOTE-125 ([com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer])
  * 책임입니다 (manifest.json 파싱 후 호환성 판정).
  *
  * 처리 방법:

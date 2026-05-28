@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.toArgb
  * PEN 및 PRESSURE_PEN 타입에서 사용하는 색상 정의.
  * ARGB 형식의 Int 값으로 저장되며, Compose Color와 상호 변환 가능합니다.
  *
- * Phase 3 Stage 8: DrawTab UI 구현
+ * 향후 DrawTab UI 구현 시 확장 예정
  *
  * 색상 선택:
  * - 검정: 기본 필기

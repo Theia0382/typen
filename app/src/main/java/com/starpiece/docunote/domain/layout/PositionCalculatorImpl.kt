@@ -10,7 +10,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
 
 /**
- * PositionCalculator 의 v2 구현 — DOCUNOTE-153 Stage 5 의 D5 옵션 A (부분 통합 + 점진적 폐기) 정합.
+ * PositionCalculator 의 구현 —   의 D5 옵션 A (부분 통합 + 점진적 폐기) 정합.
  *
  * # 책임 분배 (Investigation D5 / Planning §3.5.1)
  *
@@ -18,15 +18,15 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  *
  * 1. **좌표 변환 (보존)**: Screen ↔ Content ↔ Document EMU ↔ Page-local EMU 의 순수 좌표 변환.
  *    DPI / TransformState (zoom / pan) / DEFAULT_SCREEN_*_PX fallback 등 좌표계 변환 책임만 담당합니다.
- *    본 영역은 v1 entity 의존이 0 이며, DOCUNOTE-153 Stage 5 에서 그대로 보존됩니다.
+ *    본 영역은 legacy entity 의존이 0 이며,   에서 그대로 보존됩니다.
  *
- * 2. **Hit Test / cursor query 위임 (v2 마이그레이션)**: [hitTest] / [calculateRect] /
- *    [calculateCursorRect] 의 본문은 [LayoutEngine] v2 의 [LayoutEngine.hitTestText] /
+ * 2. **Hit Test / cursor query 위임 (마이그레이션)**: [hitTest] / [calculateRect] /
+ *    [calculateCursorRect] 의 본문은 [LayoutEngine] 현재 [LayoutEngine.hitTestText] /
  *    [LayoutEngine.resolveCaretPosition] 등에 위임 + 결과를 화면 좌표 / [HitTestResult] /
- *    [Rectangle2D] 로 변환만 수행합니다. v1 의 1,954 LOC 자체 hit test 로직 (findSectionAt /
- *    findParagraphAt / findRunAt 등 28 helper) 은 모두 v2 위임으로 단순화되었습니다.
+ *    [Rectangle2D] 로 변환만 수행합니다. legacy 1,954 LOC 자체 hit test 로직 (findSectionAt /
+ *    findParagraphAt / findRunAt 등 28 helper) 은 모두 위임으로 단순화되었습니다.
  *
- * # v1 → v2 전환 매트릭스
+ * # 전환 매트릭스
  *
  * | 메서드 | 본문 | 책임 |
  * |--------|------|------|
@@ -35,30 +35,30 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  * | [documentToScreenPixel] | 보존 (EMU → pixel 단순 변환) | 좌표 변환 |
  * | [getParagraphScreenPosition] | 보존 (RectEMU 의 left/top → screen pixel) | 좌표 변환 |
  * | [documentToScreenRect] | 보존 (4-corner pixel 변환) | 좌표 변환 |
- * | [hitTest] | v2 위임 ([LayoutEngine.hitTestText]) | hit test |
- * | [calculateRect] | v2 위임 ([LayoutEngine.resolveCaretPosition]) | cursor query |
- * | [calculateCursorRect] | v2 위임 ([LayoutEngine.resolveCaretPosition]) | cursor query |
+ * | [hitTest] | 위임 ([LayoutEngine.hitTestText]) | hit test |
+ * | [calculateRect] | 위임 ([LayoutEngine.resolveCaretPosition]) | cursor query |
+ * | [calculateCursorRect] | 위임 ([LayoutEngine.resolveCaretPosition]) | cursor query |
  * | [screenToContentWithTransform] | 보존 (Transform 역변환) | 좌표 변환 |
  * | [contentToScreenWithTransform] | 보존 (Transform 변환) | 좌표 변환 |
  * | [documentToScreenPixelWithTransform] | 보존 (EMU → screen) | 좌표 변환 |
  *
  * # 195 errors → 0 (D7 정합)
  *
- * 본 클래스의 v1 의존 (`Section` / `Paragraph` 인스턴스 / `paragraph.runs` / `paragraph.mapToRun` /
- * `findSectionAt` 등) 은 모두 폐기되었으며, v2 entity ([com.starpiece.docunote.domain.document.model.PageId] /
+ * 본 클래스의 legacy 의존 (`Section` / `Paragraph` 인스턴스 / `paragraph.runs` / `paragraph.mapToRun` /
+ * `findSectionAt` 등) 은 모두 폐기되었으며, entity ([com.starpiece.docunote.domain.document.model.PageId] /
  * [com.starpiece.docunote.domain.document.model.ParagraphId] / [com.starpiece.docunote.domain.document.model.RunId])
- * 만 사용합니다. DOCUNOTE-152 Investigation 의 195 errors → 0 회복 (Acceptance Criteria #3).
+ * 만 사용합니다.  Investigation 의 195 errors → 0 회복 (Acceptance Criteria #3).
  *
  * # PositionCalculator interface 시그니처 보존 (Acceptance Criteria #5)
  *
  * 본 마이그레이션은 [PositionCalculator] 의 메서드 시그니처는 보존하되, 반환 타입 ([HitTestResult])
- * 과 입력 타입 ([DocumentPosition]) 의 내부 식별자만 v2 entity 기반으로 갱신했습니다.
+ * 과 입력 타입 ([DocumentPosition]) 의 내부 식별자만 entity 기반으로 갱신했습니다.
  * 호출자 (CursorViewModel / TextEditorViewModel / ParagraphViewModel / SelectionManagerImpl /
- * CursorLayer 등) 의 broad 마이그레이션은 DOCUNOTE-155 (Editor 영역) 영역입니다.
+ * CursorLayer 등) 의 broad 마이그레이션은  (Editor 영역) 영역입니다.
  *
  * # Domain Layer 순수성
  *
- * `android.*` / `androidx.*` 의존 0. 본 클래스는 Page-First v2 entity ([Document] / [PermanentPage] /
+ * `android.*` / `androidx.*` 의존 0. 본 클래스는 Page-First entity ([Document] / [PermanentPage] /
  * [com.starpiece.docunote.domain.document.model.PageId] /
  * [com.starpiece.docunote.domain.document.model.ParagraphId] /
  * [com.starpiece.docunote.domain.document.model.RunId]) + Layout 영역 entity ([RectEMU] / [PointEMU] /
@@ -69,7 +69,7 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  * @property screenDensity 디바이스 화면 density (dp scale, 일반적으로 1.0 ~ 4.0 범위)
  * @property textMeasurement 텍스트 측정 인터페이스 (Platform-independent — Clean Architecture)
  * @property logger Domain 로깅 인터페이스
- * @property layoutEngine v2 [LayoutEngine] (hit test / cursor query 위임 대상). null 이면 본 메서드들이
+ * @property layoutEngine [LayoutEngine] (hit test / cursor query 위임 대상). null 이면 본 메서드들이
  *                        실패 ([HitTestResult.OutOfBounds] / [Rectangle2D.EMPTY]) 반환.
  *
  * @see PositionCalculator
@@ -103,13 +103,13 @@ class PositionCalculatorImpl(
     // ========================================================================
 
     override fun getDPI(): Float {
-        // DPI 등식 SSoT: density × 160 (DOCUNOTE-146 Stage 2)
+        // DPI 등식 SSoT: density × 160
         return DpiConstants.densityToDpi(screenDensity)
     }
 
     @Throws(IllegalArgumentException::class)
     override fun documentToScreenPixel(emuX: Long, emuY: Long): Point2D {
-        // DOCUNOTE-163 Phase 1 Stage 4 (D3 + D5=A) — 시그니처 Long 격상 후 임시 변환 자연 해소.
+        //    (D3 + D5=A) — 시그니처 Long 격상 후 임시 변환 자연 해소.
         CoordinateValidator.requireValidEMU(emuX, "emuX")
         CoordinateValidator.requireValidEMU(emuY, "emuY")
 
@@ -124,14 +124,14 @@ class PositionCalculatorImpl(
         viewportState: ViewportState
     ): Point2D {
         // RectEMU 의 좌상단 (top-left) → screen pixel 변환. viewportState.dpi 정합.
-        // DOCUNOTE-163 Phase 1 Stage 4 — RectEMU.left/top(Long) ↔ documentToScreenPixel(Long) 동형 정합 (변환 부재).
+        //    — RectEMU.left/top(Long) ↔ documentToScreenPixel(Long) 동형 정합 (변환 부재).
         val topLeft = documentToScreenPixel(paragraphBounds.left, paragraphBounds.top)
         return Point2D(topLeft.x, topLeft.y)
     }
 
     override fun documentToScreenRect(rect: RectEMU): Rectangle2D {
         // 4-corner pixel 변환 (Context Menu / Selection rect 산출 등에 사용).
-        // DOCUNOTE-163 Phase 1 Stage 4 — RectEMU 영역 Long ↔ documentToScreenPixel(Long) 동형 정합 (변환 부재).
+        //    — RectEMU 영역 Long ↔ documentToScreenPixel(Long) 동형 정합 (변환 부재).
         val topLeft = documentToScreenPixel(rect.left, rect.top)
         val bottomRight = documentToScreenPixel(rect.right, rect.bottom)
         return Rectangle2D(topLeft.x, topLeft.y, bottomRight.x, bottomRight.y)
@@ -161,7 +161,7 @@ class PositionCalculatorImpl(
         emuY: Long,
         transformState: TransformState
     ): Point2D {
-        // DOCUNOTE-163 Phase 1 Stage 4 (D3 + D5=A) — 시그니처 Long 격상 후 임시 변환 자연 해소.
+        //    (D3 + D5=A) — 시그니처 Long 격상 후 임시 변환 자연 해소.
         CoordinateValidator.requireValidEMU(emuX, "emuX")
         CoordinateValidator.requireValidEMU(emuY, "emuY")
 
@@ -174,7 +174,7 @@ class PositionCalculatorImpl(
     }
 
     // ========================================================================
-    // Hit Test / cursor query 책임 (v2 LayoutEngine 위임)
+    // Hit Test / cursor query 책임 (LayoutEngine 위임)
     // ========================================================================
 
     @Throws(IllegalArgumentException::class, IllegalStateException::class)
@@ -212,7 +212,7 @@ class PositionCalculatorImpl(
         val clampedY = contentY.coerceAtLeast(0f)
 
         // Step 3: pixel → EMU 변환 (Document 전체 좌표계)
-        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — pixelToEMU(Long) 격상 후 Long 반환.
+        //    (D5=A) — pixelToEMU(Long) 격상 후 Long 반환.
         val emuX = CoordinateSystem.pixelToEMU(clampedX, viewportState.dpi)
         val emuY = CoordinateSystem.pixelToEMU(clampedY, viewportState.dpi)
 
@@ -220,13 +220,13 @@ class PositionCalculatorImpl(
         val pageLocation = locatePageByDocumentEmuY(emuY) ?: return HitTestResult.OutOfBounds(pageId = null)
 
         // Step 5: page-local 좌표 산출 (Document 전체 좌표 → page-local)
-        // DOCUNOTE-163 Phase 1 Stage 2 정합 — pixelToEMU(Long) ↔ PointEMU(Long) 동형 정합 (변환 부재).
+        //    정합 — pixelToEMU(Long) ↔ PointEMU(Long) 동형 정합 (변환 부재).
         val pointPageLocal = PointEMU(
             x = emuX,
             y = emuY - pageLocation.pageOffsetY
         )
 
-        // Step 6: v2 LayoutEngine.hitTestText 위임
+        // Step 6: LayoutEngine.hitTestText 위임
         val engine = layoutEngine
             ?: return HitTestResult.OutOfBounds(pageId = pageLocation.pageId)
         val textHitResult = engine.hitTestText(
@@ -263,7 +263,7 @@ class PositionCalculatorImpl(
     }
 
     override fun calculateRect(position: DocumentPosition): Rectangle2D {
-        // v2 LayoutEngine.resolveCaretPosition 위임 — caret 의 page-local RectEMU 반환.
+        // LayoutEngine.resolveCaretPosition 위임 — caret 의 page-local RectEMU 반환.
         // page-local → Document 전체 EMU 변환 → screen pixel 변환.
         val engine = layoutEngine ?: return Rectangle2D.EMPTY
         val caret = engine.resolveCaretPosition(
@@ -302,7 +302,7 @@ class PositionCalculatorImpl(
      * `pageSettings.pageSize.heightEmu` 가 Long (Domain Model spec v0.4 §3.6) 이므로 누적 단위는
      * Long. PositionCalculator 의 외부 인터페이스 (Document 전체 좌표계 EMU) 는 Int — 본 컨테이너
      * 의 [pageOffsetY] 필드는 Int 로 좁혀지며, 매우 긴 문서 (수천 페이지 +) 에서는 Int.MAX_VALUE 상한
-     * (DOCUNOTE-154 영역) 으로 처리. 본 Stage 에서는 일반 multi-page 문서 (수백 페이지 이내) 가정.
+     * ( 영역) 으로 처리. 본 Stage 에서는 일반 multi-page 문서 (수백 페이지 이내) 가정.
      *
      * @property pageId Page 식별자
      * @property pageOffsetY Document 전체 좌표계의 page 시작 Y (EMU, 0-based, Int 좁힘)
@@ -320,7 +320,7 @@ class PositionCalculatorImpl(
      * Document.pages 의 평면 sequence (PermanentPage + EphemeralPage 모두 포함) 를 순회하며
      * `pageSettings.pageSize.heightEmu` 누적. emuY 가 마지막 page 의 끝을 넘어서면 마지막 page 반환.
      *
-     * **DOCUNOTE-163 Phase 1 Stage 2 (D5=A)**: emuY 인자 Int → Long 격상.
+     * **   (D5=A)**: emuY 인자 Int → Long 격상.
      * CoordinateSystem.pixelToEMU(Long) cascade 정합 — 호출처 ([calculateRect] / [calculatePosition])
      * 의 emuY 가 Long 이 되어 private helper 도 Long 으로 정합.
      *
@@ -363,7 +363,7 @@ class PositionCalculatorImpl(
     /**
      * Hit Test 결과의 (paragraphId, lineIndex, segmentIndex) → 해당 segment 의 [Run.id] 추출.
      *
-     * v2 [LayoutEngine.hitTestText] 의 [com.starpiece.docunote.domain.layout.model.TextHitResult] 는 RunId 를
+     * [LayoutEngine.hitTestText] 의 [com.starpiece.docunote.domain.layout.model.TextHitResult] 는 RunId 를
      * 직접 노출하지 않으므로, 본 helper 가 paragraph 의 [com.starpiece.docunote.domain.layout.model.ParagraphLineLayout]
      * 을 조회 + segments[segmentIndex].run.id 로 추출.
      *
@@ -381,7 +381,7 @@ class PositionCalculatorImpl(
         for (page in document.pages.filterIsInstance<PermanentPage>()) {
             val paragraph = page.flow.paragraphs.firstOrNull { it.id == paragraphId } ?: continue
             val contentArea = engine.computeContentArea(page.pageSettings)
-            // DOCUNOTE-163 Phase 2 Stage 5 정합 — LayoutEngine.getLineLayout(contentWidthEmu: Long)
+            //    정합 — LayoutEngine.getLineLayout(contentWidthEmu: Long)
             // 격상으로 contentArea.width(Long) 자연 widening, .toInt() narrow 자연 해소.
             val lineLayout = engine.getLineLayout(
                 document = document,
@@ -397,7 +397,7 @@ class PositionCalculatorImpl(
 
     companion object {
         // ─────────────────────────────────────────────────────────────────────
-        // 화면 크기 fallback SSoT (DOCUNOTE-146 Stage 8)
+        // 화면 크기 fallback SSoT
         //
         // PositionCalculatorImpl 의 [screenWidth] / [screenHeight] 는 UI Module 이
         // [setScreenSize] 로 실제 디바이스 화면 크기를 주입하기 전까지 사용되는

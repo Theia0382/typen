@@ -14,7 +14,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [DeleteConfirmDialog] Compose UI 단위 테스트 (DOCUNOTE-137 Stage 2, Planning §6.2.5).
+ * [DeleteConfirmDialog] Compose UI 단위 테스트.
  *
  * # 검증 시나리오
  *

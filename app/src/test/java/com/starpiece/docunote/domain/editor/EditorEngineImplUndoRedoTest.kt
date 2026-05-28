@@ -12,7 +12,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * DOCUNOTE-155 Stage 8 단위 테스트 — [EditorEngineImpl] 의 §10 Undo / Redo 본문.
+ * 단위 테스트 — [EditorEngineImpl] 의 §10 Undo / Redo 본문.
  *
  * # 검증 영역
  *
@@ -122,7 +122,7 @@ class EditorEngineImplUndoRedoTest {
      *  - Redo → redoStack.pop(= snapshot("XY")) + undoStack.push(currentSnapshot("X"))
      *
      * 본 test 의 reference equality (`assertSame`) 는 [StubLayoutEngine.layoutDocument] 가
-     * 입력 Document 를 그대로 반환 (identity passthrough) 하므로 v2 옵션 B path 에서도 유효.
+     * 입력 Document 를 그대로 반환 (identity passthrough) 하므로 옵션 B path 에서도 유효.
      * [EditorEngineImpl.redo] 는 `layoutEngine.layoutDocument(snapshot.document)` 호출 후
      * 결과를 [EditorResult.document] 로 반환하며, snapshot.document 는 Undo 시점에 redoStack
      * 으로 push 된 currentSnapshot 의 document (= [documentAfterInsert]) 와 동일 reference.
@@ -181,7 +181,7 @@ class EditorEngineImplUndoRedoTest {
     }
 
     // =================================================================================
-    // §10 — Undo / Redo 가 push 0 (UDQ-7 = B)
+    // §10 — Undo / Redo 가 push 0
     // =================================================================================
 
     @Test
@@ -259,7 +259,7 @@ class EditorEngineImplUndoRedoTest {
     }
 
     // =================================================================================
-    // §10 — RollbackToSnapshot 은 push 0 (UDQ-7 = B)
+    // §10 — RollbackToSnapshot 은 push 0
     // =================================================================================
 
     @Test

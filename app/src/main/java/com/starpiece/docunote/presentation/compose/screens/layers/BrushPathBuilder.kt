@@ -15,9 +15,7 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
 /**
  * 손글씨 stroke 의 Path / Paint / 임시 StrokeElement 산출 helper.
  *
- * # 영역 (DOCUNOTE-158 Iteration 12 Stage 1 신설)
- *
- * - **실시간 preview** ([InkPreviewLayer]) 와 **영구 stroke** ([com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer])
+ * **실시간 preview** ([InkPreviewLayer]) 와 **영구 stroke** ([com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer])
  *   의 Path / Paint 산출 본문 단일 SSoT.
  *
  * # 책임 (SRP)
@@ -42,7 +40,7 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  *    - ERASER → false return (caller 의 ERASER 분기 = drawCircle cursor 영역 — Paint 설정 0)
  *    - alpha = profile.alpha (DeterministicBrush SSoT)
  *
- * # 매 frame 신규 산출 (UDQ_ITER12-1 = A)
+ * # 매 frame 신규 산출
  *
  * Path / 임시 StrokeElement 는 매 frame 신규 산출되며 cache 하지 않는다 (KISS + YAGNI):
  *
@@ -53,14 +51,14 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  * 단, [Paint] 인스턴스는 caller 가 `remember { Paint() }` 로 보존하고 본 helper 의
  * [configureLivePaint] 가 in-place reset + reconfigure 하는 path 로 GC 압력 회피.
  *
- * # 영구 ↔ 실시간 시각 동등성 (D_ITER12-3 = B + UDQ_ITER12-3 = A)
+ * # 영구 ↔ 실시간 시각 동등성
  *
- * 본 helper 의 [buildPath] / [configureLivePaint] 는 Stage 1 ([InkPreviewLayer]) 과 Stage 2
- * ([com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer.render])
- * 동일 본문 활용 — 영구 ↔ 실시간 시각 동등성 보장:
+ * 본 helper 의 [buildPath] / [configureLivePaint] 는 [InkPreviewLayer] (실시간) 과
+ * [com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer.render] (영구)
+ * 에서 동일 본문 활용 — 영구 ↔ 실시간 시각 동등성 보장:
  *
- * | 측면 | Stage 1 (실시간) | Stage 2 (영구) | 동등성 |
- * |------|-----------------|----------------|--------|
+ * | 측면 | 실시간 | 영구 | 동등성 |
+ * |------|--------|------|--------|
  * | Path 산출 | [buildPath] | [buildPath] | 동등 |
  * | Paint Style | [configureLivePaint] | [configureLivePaint] | 동등 |
  * | strokeCap/Join | ROUND/ROUND | ROUND/ROUND | 동등 |
@@ -78,7 +76,7 @@ internal object BrushPathBuilder {
     /**
      * 임시 [StrokeElement] 산출 (실시간 preview 시각화 정합).
      *
-     * UDQ_ITER12-1 = A 정합 — 매 frame 신규 산출 (cache 0).
+     * 매 frame 신규 산출 (cache 0).
      *
      * [com.starpiece.docunote.application.viewmodel.HandwritingViewModel.buildStrokeElement]
      * 의 영구 stroke commit path 와 정합 (bounds 산출 + ElementId.generate + DEFAULT_Z_ORDER).
@@ -235,7 +233,7 @@ internal object BrushPathBuilder {
             paint.style = Paint.Style.FILL
             paint.alpha = profile.alpha
         } else {
-            // PEN / HIGHLIGHTER — Catmull-Rom center path → Style.STROKE + ROUND cap (UDQ_ITER12-7 = A).
+            // PEN / HIGHLIGHTER — Catmull-Rom center path → Style.STROKE + ROUND cap.
             paint.style = Paint.Style.STROKE
             val effectiveWidth = DeterministicBrush.calculateWidth(
                 profile = profile,

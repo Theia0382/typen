@@ -4,11 +4,11 @@ import android.graphics.Canvas
 import com.starpiece.docunote.domain.document.model.ImageElement
 
 /**
- * 이미지 sub-renderer interface (DOCUNOTE-157 Renderer Pipeline 재설계).
+ * 이미지 sub-renderer interface.
  *
  * # 책임 (Renderer spec v0.1 §11.3)
  *
- * Page-First Domain Model v2 의 [ImageElement] 를 page-local 좌표계 안에서 단일 책임으로
+ * Page-First Domain Model 의 [ImageElement] 를 page-local 좌표계 안에서 단일 책임으로
  * 렌더링한다. .dnote 의 `media/` 첨부 자원 (PNG / JPEG 등) 을 [Canvas] 에 그리는 책임을
  * 가진다.
  *
@@ -37,7 +37,7 @@ import com.starpiece.docunote.domain.document.model.ImageElement
  * # 패키지 분리 주의 (DRY 정책)
  *
  * 본 interface 는 `presentation.rendering` 패키지에 위치한다. 표준 구현체는 동일 명칭의
- * `presentation.image.rendering.ImageRendererImpl` (DOCUNOTE-174 안 legacy class 가
+ * `presentation.image.rendering.ImageRendererImpl` (legacy class 가
  * Kotlin convention `Interface + InterfaceImpl` 패턴 정합 안 rename) — 패키지가 다르므로
  * import 경로로 식별 가능하다.
  *

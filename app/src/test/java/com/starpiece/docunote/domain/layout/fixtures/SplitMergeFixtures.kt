@@ -23,16 +23,16 @@ import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
- * DOCUNOTE-154 Stage 3 — Split / Merge 시나리오 표준 fixture (UDQ-5 권장 A — 별도 파일).
+ *   — Split / Merge 시나리오 표준 fixture ( 권장 A — 별도 파일).
  *
- * # 책임 (UDQ-5 정합)
+ * # 책임 ( 정합)
  *
  * - Split atomic transaction (책임 F — spec §8) 통합 시나리오 fixture.
  * - Merge atomic transaction (책임 G — spec §9) 통합 시나리오 fixture.
  * - Split → Merge round-trip / Split → 격상 / Merge → Auto-Creation/Disposal 등 통합 시나리오
  *   fixture.
  *
- * DOCUNOTE-152 의 [LayoutEngineV2Fixtures] (LayoutEngine 일반 helper) + DOCUNOTE-153 의
+ *  의 [LayoutEngineV2Fixtures] (LayoutEngine 일반 helper) +  의
  * [PromotionFixtures] (격상 영역) 와 sibling — Split / Merge 영역만 본 fixture 가 담당
  * (SRP / DRY 정합).
  *
@@ -41,7 +41,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 본 fixture 는 entity 생성 helper 만 담당. Mock [com.starpiece.docunote.domain.layout.ILineBreaker]
  * / Mock [com.starpiece.docunote.domain.layout.ITextMeasurement] / [CountingLineBreaker] 는
  * `LayoutEngineV2Fixtures.kt` 의 [MockSingleLineBreaker] / [MockMultiLineBreaker] /
- * [MockTextMeasurement] / [CountingLineBreaker] 를 그대로 재사용 (DOCUNOTE-152 산출 — 본 Stage
+ * [MockTextMeasurement] / [CountingLineBreaker] 를 그대로 재사용 ( 산출 — 본 Stage
  * 영역에서 신규 mock 정의 금지).
  *
  * # 명명 정합 (cosmetic 정정 합의)
@@ -54,16 +54,16 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * # 본 fixture 영역 외
  *
- * - LayoutEngine v2 일반 fixture — [LayoutEngineV2Fixtures] (DOCUNOTE-152)
- * - 격상 (Promotion) 영역 fixture — [PromotionFixtures] (DOCUNOTE-153)
- * - Hit Test 시나리오 fixture — DOCUNOTE-153 단위 테스트 영역
- * - cursor / selection query fixture — DOCUNOTE-153 단위 테스트 영역
+ * - LayoutEngine 일반 fixture — [LayoutEngineV2Fixtures]
+ * - 격상 (Promotion) 영역 fixture — [PromotionFixtures]
+ * - Hit Test 시나리오 fixture —  단위 테스트 영역
+ * - cursor / selection query fixture —  단위 테스트 영역
  *
  * # Domain Layer 순수성
  *
  * `android.*` / `androidx.*` 의존 0 — Mock 도 동일.
  *
- * # 검증 매트릭스 (Stage 3 영역 — Planning §3.4.1)
+ * # 검증 매트릭스 ( 영역 — Planning §3.4.1)
  *
  * | 카테고리 | 시나리오 수 | 시나리오 |
  * |---------|-----------|----------|
@@ -71,10 +71,10 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * | Split failure | 4 | splitNotFound / splitNotPermanentPage / splitTrivialHead / splitBoundaryViolation |
  * | Merge happy | 6 | mergeGeneral / mergeWithChildrenChain / mergeWithOverlay / mergeWithDifferentPageSettings / mergePreservesAnchorPageId / mergeRemovesMergedInstance |
  * | Merge failure | 4 | mergeAnchorNotFound / mergeNonAdjacent / mergeSamePageId / mergeAnchorIsEphemeral |
- * | 통합 (Stage 3 영역 한정) | 5 | splitThenMergeRoundTrip / mergeAutoCreationCascading / mergeAutoDisposalCascading / splitWithChildrenSplitWithOverlay / splitFromChildEphemeralFlowRange |
+ * | 통합 ( 영역 한정) | 5 | splitThenMergeRoundTrip / mergeAutoCreationCascading / mergeAutoDisposalCascading / splitWithChildrenSplitWithOverlay / splitFromChildEphemeralFlowRange |
  *
- * **총 28 시나리오** — Stage 1 / 2 자체 검증 (Split 20 + Merge 10) 과 중복 회피 (본 fixture 는
- * SplitMergeFixtures 활용 + 통합 시나리오 위주, Stage 1 / 2 자체 검증과 분리).
+ * **총 28 시나리오** —  / 2 자체 검증 (Split 20 + Merge 10) 과 중복 회피 (본 fixture 는
+ * SplitMergeFixtures 활용 + 통합 시나리오 위주,  / 2 자체 검증과 분리).
  */
 internal object SplitMergeFixtures {
 
@@ -101,7 +101,7 @@ internal object SplitMergeFixtures {
      * 작은 PageSettings — paragraph 한 페이지 초과 시나리오 유발 (자식 EphemeralPage chain 자동
      * 생성 검증용). height = 100,000 EMU → 2 line / page (lineHeight = 50,000 EMU).
      *
-     * Stage 4 통합 시나리오 (Auto-Creation cascading) 영역에서만 사용.
+     *  통합 시나리오 (Auto-Creation cascading) 영역에서만 사용.
      */
     fun smallPageSettings(): PageSettings = PageSettings(
         pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000L),
@@ -202,19 +202,19 @@ internal object SplitMergeFixtures {
      * Split fixture #2 — 자식 EphemeralPage `targetChild` 가 originalPermanentPage 잔존
      * (endParaIndex <= splitParaIndex).
      *
-     * # DOCUNOTE-178 Stage 10 정정 (UDQ-17=β — 자식 2 분배 I-PP3 fully-cover 정합)
+     * #   정정 (=β — 자식 2 분배 I-PP3 fully-cover 정합)
      *
-     * v2 invariant I-PP3 ((0,0) ~ (parent.size, 0) fully-cover) 정합으로 자식 2 개로 변경:
+     * invariant I-PP3 ((0,0) ~ (parent.size, 0) fully-cover) 정합으로 자식 2 개로 변경:
      * - `targetChild` : 본 시나리오의 검증 대상. flowRange = (0, 0, 1, 0). split 후
      *   originalPermanentPage 잔존 검증 (endParaIndex=1 <= splitParaIndex=2).
      * - `coverChild` : I-PP3 fully-cover 보강용 stub. flowRange = (1, 0, 4, 0). split 후
-     *   `coverChild` 분배는 v2 distribute 규칙 (`startParaIndex < splitParaIndex < endParaIndex`)
+     *   `coverChild` 분배는 distribute 규칙 (`startParaIndex < splitParaIndex < endParaIndex`)
      *   에 위반 — 본 fixture 의 splitParaIndex 를 4 로 변경하여 두 자식 모두 originalPermanent
      *   잔존 영역으로 정렬 (단, splitParaIndex == parent.size 는 trivial → splitParaIndex = 3
      *   사용으로 P0~P2 + P3 분리, 자식 분포는 [targetChild end=1<3 → original, coverChild
      *   straddle 1~4 → 위반] — straddle 회피 위해 coverChild 도 end=3 으로 조정 필요).
      *
-     * 최종 디자인 (v2 정합):
+     * 최종 디자인:
      * - paragraphs : 4 개 ["P0", "P1", "P2", "P3"]
      * - splitParaIndex = 3 (P0~P2 + P3 분리)
      * - targetChild flowRange = (0, 0, 2, 0) → P0, P1 cover, end=2<3 → original 잔존
@@ -223,7 +223,7 @@ internal object SplitMergeFixtures {
      * straddle 회피 불가 — splitParaIndex=2 + coverChild end=4 도 straddle.
      *
      * 결론: 자식 2 분배 cover 시나리오는 split 시 **반드시** 자식 중 하나가 straddle 또는
-     * 양쪽으로 분배. "자식 모두 original 잔존" 시나리오는 v2 invariant 안에서 불가.
+     * 양쪽으로 분배. "자식 모두 original 잔존" 시나리오는 invariant 안에서 불가.
      *
      * # 최종 redesign (Plan §3.6.2 Option B — 시나리오 의미 변경)
      *
@@ -296,9 +296,9 @@ internal object SplitMergeFixtures {
      * Split fixture #3 — 자식 EphemeralPage `targetChild` 가 newPermanentPage 이동
      * (startParaIndex >= splitParaIndex, flowRange paragraph index 평행 이동).
      *
-     * # DOCUNOTE-178 Stage 10 정정 (UDQ-17=β — 자식 2 분배 I-PP3 fully-cover 정합)
+     * #   정정 (=β — 자식 2 분배 I-PP3 fully-cover 정합)
      *
-     * v2 invariant I-PP3 정합으로 자식 2 개 분배:
+     * invariant I-PP3 정합으로 자식 2 개 분배:
      * - `coverChild` : I-PP3 fully-cover 보강용 stub. flowRange = (0, 0, 2, 0). split 후
      *   coverChild end=2<=splitParaIndex=2 → original 잔존.
      * - `targetChild` : 본 시나리오의 검증 대상. flowRange = (2, 0, 4, 0). split 후
@@ -361,10 +361,10 @@ internal object SplitMergeFixtures {
     }
 
     /**
-     * Split fixture #3 변형 — smallPageSettings 자식 chain 보존 변형 (DOCUNOTE-178 Iteration 5
-     * Stage 15 R-iter3-6 A-3 K-Iter3-7, UDQ-Iter5-4=β).
+     * Split fixture #3 변형 — smallPageSettings 자식 chain 보존 변형 (
+     *   A-3 , =β).
      *
-     * # 신설 배경 (Iter 5 Planning §3.2.2 정합)
+     * # 신설 배경 ( Planning §3.2.2 정합)
      *
      * 기존 [splitWithChildrenAllInNew] 의 `largePageSettings()` 환경 안 split 후 cascading reflow
      * (Step 9) 의 Auto-Creation/Auto-Disposal 이 자식 chain 폐기 (모든 paragraph fit →
@@ -385,7 +385,7 @@ internal object SplitMergeFixtures {
      * - cascading reflow smallPageSettings 환경: newPermanentPage 가 2 paragraph fit (= viewport
      *   exact) → autoCreate 전체 재계산 path → 기존 자식 dispose. **단** `expectedNewChildIds` 의
      *   PageId 자체는 cascading reflow 안 새로 생성되므로 임의 — 본 fixture 의 `expectedNewChildIds`
-     *   는 testcase 본문 안 fixture 의 child 영역 검증 의도와 정합되지 않음 (UDQ-Iter5-6=β 정합
+     *   는 testcase 본문 안 fixture 의 child 영역 검증 의도와 정합되지 않음 (=β 정합
      *   Verification 인계 영역).
      *
      * # 사용 site
@@ -448,9 +448,9 @@ internal object SplitMergeFixtures {
      * Split fixture #4 — 자식 EphemeralPage 분배 (일부 originalPermanentPage 잔존 + 일부
      * newPermanentPage 이동).
      *
-     * # DOCUNOTE-178 Stage 10 정정 (UDQ-17=β — I-PP3/I-PP4 정합)
+     * #   정정 (=β — I-PP3/I-PP4 정합)
      *
-     * v2 invariant I-PP3 ((0,0)~(4,0) fully-cover) + I-PP4 (인접 자식 gap/overlap 0) 정합:
+     * invariant I-PP3 ((0,0)~(4,0) fully-cover) + I-PP4 (인접 자식 gap/overlap 0) 정합:
      * - childOriginal : flowRange = (0, 0, 2, 0) — end=2<=splitParaIndex=2 → original 잔존
      * - childNew : flowRange = (2, 0, 4, 0) — start=2>=splitParaIndex=2 → new 이동
      * - 자식 2 fully-cover: (0,0) → (4,0), I-PP4 adjacency ((2,0) == (2,0)) ✓
@@ -686,7 +686,7 @@ internal object SplitMergeFixtures {
     /**
      * Split fixture #9 — splitOriginPageId 가 자식 EphemeralPage (cursor 가 자식 viewport 안).
      *
-     * # DOCUNOTE-178 Stage 10 정정 (UDQ-17=β — 자식 2 분배 I-PP3 정합)
+     * #   정정 (=β — 자식 2 분배 I-PP3 정합)
      *
      * - originalPermanentPage : paragraphs = ["P0", "P1", "P2", "P3"]
      * - coverChild : flowRange = (0, 0, 2, 0) — originalPermanent 잔존 영역 (I-PP3 cover 보강)
@@ -746,21 +746,21 @@ internal object SplitMergeFixtures {
     }
 
     /**
-     * Split fixture #9 변형 — paragraph instance share 정합 변형 (DOCUNOTE-178 Iteration 5 Stage 15
-     * R-iter3-6 A-2 K-Iter3-5, UDQ-Iter5-3=β).
+     * Split fixture #9 변형 — paragraph instance share 정합 변형 (
+     *  A-2 , =β).
      *
-     * # 신설 배경 (Iter 5 Planning §3.2.1 정합)
+     * # 신설 배경 ( Planning §3.2.1 정합)
      *
-     * 기존 [splitFromChildEphemeral] 의 `splitOriginPageId = childOnNewSide.id` 는 v2 의도된
+     * 기존 [splitFromChildEphemeral] 의 `splitOriginPageId = childOnNewSide.id` 는 현재도된
      * 동작 (caret.pageId = parent.id) 안 [LayoutEngineImpl.queryCursorPageLocalPosition] 의
      * pageId match 실패 → Step 1 SplitFailureException. 본 변형은 paragraph 인스턴스 share 정합
      * path 안 정합 — 자식 EphemeralPage 가 parent.flow.paragraphs 의 인스턴스를 viewport share
      * 영역 안 cover 시 cursor 표시 영역은 parent PermanentPage 도 동등 cover → splitOriginPageId =
-     * parent.id 가 v2 정합 path.
+     * parent.id 가 current path.
      *
      * # 본 fixture 차이점 (vs [splitFromChildEphemeral])
      *
-     * - **splitOriginPageId = originalPermanentPage.id** (parent PermanentPage, v2 정합 path)
+     * - **splitOriginPageId = originalPermanentPage.id** (parent PermanentPage, current path)
      * - 나머지 구조 ([originalPermanentPage] + coverChild + childOnNewSide / paragraphs / flowRange)
      *   는 동일
      *
@@ -769,7 +769,7 @@ internal object SplitMergeFixtures {
      * - originalPermanentPage.flow.paragraphs = ["P0", "P1"]
      * - newPermanentPage.flow.paragraphs = ["P2", "P3"]
      * - cascading reflow largePageSettings 환경: 모든 paragraph fit → autoCreate 자식 chain 폐기
-     *   → newPermanentPage.ephemeralPageIds.isEmpty() (v2 의도된 동작 — Iter 3 Stage 11 정합)
+     *   → newPermanentPage.ephemeralPageIds.isEmpty (현재도된 동작 —   정합)
      *
      * # 사용 site
      *
@@ -868,7 +868,7 @@ internal object SplitMergeFixtures {
     /**
      * Split failure #2 — permanentPageId 가 EphemeralPage (Pre-condition 위반).
      *
-     * # DOCUNOTE-178 Stage 10 정정 (UDQ-17=β — I-PP3 fully-cover)
+     * #   정정 (=β — I-PP3 fully-cover)
      *
      * 자식 ephemeral 이 flowRange (0,0,4,0) 으로 full cover — I-PP3 정합.
      */
@@ -1053,7 +1053,7 @@ internal object SplitMergeFixtures {
     /**
      * Merge fixture #2 — 자식 EphemeralPage chain 결합 (anchor 자식 + merged 자식, 순서 보존).
      *
-     * # DOCUNOTE-178 Stage 10 정정 (UDQ-17=β — I-PP3 fully-cover)
+     * #   정정 (=β — I-PP3 fully-cover)
      *
      * - anchorPermanentPage : paragraphs = ["A0", "A1"], ephemeralPageIds = [anchorChild]
      * - anchorChild : flowRange = (0, 0, 2, 0) — anchor 의 paragraphs 전체 cover (I-PP3 정합)
@@ -1122,7 +1122,7 @@ internal object SplitMergeFixtures {
     }
 
     /**
-     * Merge fixture #3 — overlay 평행 이동 (D6 — Stage 0 산출 PageElement.translatedY 활용).
+     * Merge fixture #3 — overlay 평행 이동 (D6 —  산출 PageElement.translatedY 활용).
      *
      * # 구조
      *
@@ -1159,7 +1159,7 @@ internal object SplitMergeFixtures {
         )
         val expectedDeltaY = anchorPermanentPage.pageSettings.pageSize.heightEmu
         return MergeTestCase(
-            description = "mergeWithOverlay — overlay 평행 이동 (D6 + Stage 0)",
+            description = "mergeWithOverlay — overlay 평행 이동 (D6 + )",
             document = document,
             anchorPermanentPageId = anchorPermanentPage.id,
             mergedPermanentPageId = mergedPermanentPage.id,
@@ -1488,9 +1488,9 @@ internal object SplitMergeFixtures {
     }
 
     // =============================================================
-    // SECTION E — 통합 시나리오 fixture (Stage 3 한정 — 5 시나리오)
+    // SECTION E — 통합 시나리오 fixture ( 한정 — 5 시나리오)
     //
-    // 통합 테스트 본문 (Stage 4 영역) 의 본격 작성과 중복 회피 — 본 Stage 는 fixture 만 보유.
+    // 통합 테스트 본문 ( 영역) 의 본격 작성과 중복 회피 — 본 Stage 는 fixture 만 보유.
     // =============================================================
 
     /**
@@ -1576,7 +1576,7 @@ internal object SplitMergeFixtures {
     /**
      * 통합 #4 — Split with children + overlay 동시 시나리오 (자식 + overlay 동시 분배).
      *
-     * # DOCUNOTE-178 Stage 10 정정 (UDQ-17=β — I-PP3 fully-cover)
+     * #   정정 (=β — I-PP3 fully-cover)
      *
      * - originalPermanentPage : paragraphs = ["P0", "P1", "P2", "P3"], ephemeralPageIds =
      *   [coverChild, child]
@@ -1646,10 +1646,10 @@ internal object SplitMergeFixtures {
      *   [coverChild, child]
      * - coverChild : flowRange = (0, 0, 2, 0) — originalPermanentPage 잔존 영역
      * - child : flowRange = (2, 0, 4, 0) → newPermanentPage 측 (평행 이동 (0, 0, 2, 0))
-     * - splitOriginPageId = originalPermanentPage.id (paragraph instance share 정합 — Iter 5
-     *   Stage 15 정정 path, UDQ-Iter5-3=β 정합)
+     * - splitOriginPageId = originalPermanentPage.id (paragraph instance share 정합
+     *    정정 path, =β 정합)
      *
-     * # 본 fixture 영역 (DOCUNOTE-178 Iteration 5 Stage 15)
+     * # 본 fixture 영역
      *
      * [splitFromChildEphemeralWithSharedParagraphs] alias — Step 1
      * [LayoutEngineImpl.queryCursorPageLocalPosition] pageId match 통과 영역 + child flowRange

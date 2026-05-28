@@ -12,41 +12,34 @@ import kotlinx.coroutines.withContext
 import java.io.OutputStream
 
 /**
- * [PdfExporter] 의 Android `PdfDocument` 기반 구현 (DOCUNOTE-99 Stage 2 + DOCUNOTE-157 Stage 7 v2 마이그레이션).
+ * [PdfExporter] 의 Android `PdfDocument` 기반 구현.
  *
- * # OutputStream 추상화 (DOCUNOTE-147 D7)
+ * # OutputStream 추상화
  *
  * 본 구현체는 호출자가 제공한 [OutputStream] 을 직접 수신합니다. SAF [android.net.Uri]
  * 해석과 `ContentResolver.openOutputStream(uri)` 호출은 호출자 (Presentation Layer SAF
  * launcher) 의 책임입니다 — Domain Layer 의 Android Framework 의존을 제거하고 SRP 정합성을
  * 강화합니다.
  *
- * # DOCUNOTE-157 Stage 7 — v2 [RenderingPipeline.renderDocument] 진입점 격상
+ * # [RenderingPipeline.renderDocument] 진입점
  *
- * Stage 6 의 LegacyRenderingPipeline 폐기에 따라, 본 구현체는 Stage 7 에서 v2
+ * 본 구현체는
  * [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument] 진입점을
- * 사용하도록 마이그레이션되었습니다.
- *
- * ## 변경 요약 (v1 → v2)
- *
- * - **v1 진입점 (Stage 6 폐기)**: `pipeline.renderPage(canvas, document, pageIndex, pageInfo, getParagraphBounds)`
- *   — Layout v1 의 PageInfo 기반 multi-page 좌표 변환.
- * - **v2 진입점 (Stage 7 격상)**: `pipeline.renderDocument(document, mediaContext, onPageBegin, onPageEnd)`
- *   — 매체 무관 페이지 sequence 순회. `onPageBegin` 콜백이 매 페이지 [PdfDocument.startPage]
- *   를 호출하여 새 [Canvas] 를 반환하고, `onPageEnd` 콜백이 [PdfDocument.finishPage] 호출.
+ * 사용합니다. `onPageBegin` 콜백이 매 페이지 [PdfDocument.startPage]
+ * 를 호출하여 새 [Canvas] 를 반환하고, `onPageEnd` 콜백이 [PdfDocument.finishPage] 호출.
  *
  * ## 매체 차이 — [RenderMediaContext]
  *
  * Editor / Thumbnail / PDF 매체 차이는 [RenderMediaContext] 만으로 표현됩니다:
  * - `target = `[RenderTarget.PDF]` — PDF 매체 식별
  * - `dpi = 72f` — PDF 표준 (1 point = 1/72 inch)
- * - `colorSpaceHint = `[ColorSpaceHint.SRGB] — Stage 7 단일
+ * - `colorSpaceHint = `[ColorSpaceHint.SRGB]
  * - `dirtyRect = null` — PDF Export 는 전체 페이지 출력
  * - `clipBounds = null` — DefaultPageRenderer 가 dirtyRect culling 으로 흡수
  *
  * # 격리 보장 (D4)
  *
- * 호출 시마다 [pdfRenderingStackFactory] 가 격리된 v2 [RenderingPipeline] 그래프를
+ * 호출 시마다 [pdfRenderingStackFactory] 가 격리된 [RenderingPipeline] 그래프를
  * 생성합니다. Editor 의 활성 RenderingPipeline 인스턴스는 절대 재사용하지 않으며,
  * viewport / scale 상태 오염을 회피합니다.
  *
@@ -57,12 +50,12 @@ import java.io.OutputStream
  *
  * # 페이지 분리 (D3)
  *
- * v2 [Document.pages] 는 `PermanentPage + EphemeralPage` 의 평탄 sequence —
+ * [Document.pages] 는 `PermanentPage + EphemeralPage` 의 평탄 sequence —
  * [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument] 가 본
- * sequence 를 그대로 순회합니다. `LayoutEngine.calculateLayout(document)` 는 Layout v2 캐시
+ * sequence 를 그대로 순회합니다. `LayoutEngine.calculateLayout(document)` 는 Layout 캐시
  * (Tier 1 paragraph line layout, Tier 3 page measurement 등) 를 사전 계산합니다.
  *
- * # FontResolver (DOCUNOTE-142, R1 자연 해소)
+ * # FontResolver
  *
  * [pdfRenderingStackFactory] 가 [com.starpiece.docunote.presentation.layout.FontResolver]
  * 를 PaintPool 에 자동 주입. `Canvas.drawText` → PDF text object 변환 시 앱 내장 폰트
@@ -92,14 +85,14 @@ class PdfExporterImpl(
     }
 
     /**
-     * Document 를 PDF 로 출력합니다 (DOCUNOTE-147 D7 + DOCUNOTE-157 Stage 7 v2 진입점).
+     * Document 를 PDF 로 출력합니다.
      *
      * # 동작
      *
      * 1. 첫 Section 기준 페이지 크기 (EMU → point)
      * 2. 격리된 [PdfRenderingStack] 생성 (DPI=72f, FontResolver 자동 주입)
-     * 3. `layoutEngine.calculateLayout(document)` — Layout v2 캐시 사전 계산
-     * 4. v2 진입점 [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument]
+     * 3. `layoutEngine.calculateLayout(document)` — Layout 캐시 사전 계산
+     * 4. 진입점 [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument]
      *    — onPageBegin / onPageEnd 콜백으로 [PdfDocument.startPage] / [PdfDocument.finishPage] 위임.
      * 5. `pdfDocument.writeTo(output)` 으로 호출자 제공 [OutputStream] 에 작성
      *
@@ -129,10 +122,9 @@ class PdfExporterImpl(
             val pdfDocument = PdfDocument()
             try {
                 // 1. 첫 페이지 기준 페이지 크기 (D8: EMU → point)
-                //    DOCUNOTE-157 Stage 7 v2 마이그레이션: v2 [Document] 는 sections 가 폐기되었고
-                //    [Document.pages] 의 평탄 sequence 만 보유합니다. 첫 페이지의 [PageSettings] 를 PDF
-                //    페이지 크기 산출에 사용합니다 (UDQ-2=A 정합 — 모든 페이지가 동일 PageSettings 를
-                //    공유하는 정상 케이스를 가정. 페이지별 크기 차이는 향후 spec 확장 영역).
+                //    [Document] 는 [Document.pages] 의 평탄 sequence 만 보유합니다. 첫 페이지의
+                //    [PageSettings] 를 PDF 페이지 크기 산출에 사용합니다 (모든 페이지가 동일
+                //    PageSettings 를 공유하는 정상 케이스를 가정).
                 val firstPage = requireNotNull(document.pages.firstOrNull()) {
                     "Document has no pages"
                 }
@@ -148,10 +140,10 @@ class PdfExporterImpl(
                     pageHeightPt = pageHeightPt,
                 )
 
-                // 3. Layout v2 캐시 사전 계산 (D3 — Tier 1 paragraph line layout 등).
+                // 3. Layout 캐시 사전 계산 (D3 — Tier 1 paragraph line layout 등).
                 stack.layoutEngine.calculateLayout(document)
 
-                // 4. v2 진입점 — RenderMediaContext 로 매체 차이 표현
+                // 4. 진입점 — RenderMediaContext 로 매체 차이 표현
                 val mediaContext = RenderMediaContext(
                     target = RenderTarget.Pdf,
                     dpi = PdfRenderingStackFactory.PDF_DPI,
@@ -187,10 +179,10 @@ class PdfExporterImpl(
                     }
                 )
 
-                // 5. 호출자 제공 OutputStream 으로 작성 (DOCUNOTE-147 D7)
+                // 5. 호출자 제공 OutputStream 으로 작성
                 pdfDocument.writeTo(output)
 
-                Log.d(TAG, "PDF exported (v2 pipeline): pages=${document.pages.size}")
+                Log.d(TAG, "PDF exported: pages=${document.pages.size}")
                 Unit
             } finally {
                 pdfDocument.close()

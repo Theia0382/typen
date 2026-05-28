@@ -9,17 +9,17 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
 /**
  * Android Geometry ↔ Domain Geometry 변환 Extension Function
  *
- * Clean Architecture (DOCUNOTE-149 Stage 1, D7 + D9 + UDQ-4):
+ * Clean Architecture:
  * - Domain Layer (Rectangle2D, Point2D) 는 Platform-agnostic 순수 data class 로 유지
  * - Android Framework (RectF / Rect / PointF) 변환은 Presentation Layer 책임
- * - DOCUNOTE-149 이전에는 `Rectangle2D.toAndroidRectF()` / `Rectangle2D.from(android.graphics.RectF)`
+ * - 이전에는 `Rectangle2D.toAndroidRectF()` / `Rectangle2D.from(android.graphics.RectF)`
  *   등 변환 메서드가 Domain 클래스 내부에 위치 → Domain 의 Android Framework 의존 발생
  * - 본 Extension Function 으로 변환 책임을 Presentation Layer 로 이관하여 Domain 순수성 회복
  *
- * 사용 위치 (Stage 1 시점):
+ * 사용 위치:
  * - `presentation/rendering/RenderingPipeline.kt` (line 934, 1088): `viewportManager.getViewport().toRectangle2D()`
  * - `presentation/rendering/ViewportManager.kt` (line 290): `currentViewport.toRectangle2D()`
- * - `domain/editor/SelectionManagerImpl.kt` (line 149, 786): 임시 잔존 — Stage 3 (D5 SelectionState Domain 이관) 시 자연 해소
+ * - `domain/editor/SelectionManagerImpl.kt` (line 149, 786): 임시 잔존 — SelectionState Domain 이관 시 자연 해소
  *
  * 호환성:
  * - 기존 `Rectangle2D.from(rectF)` → `rectF.toRectangle2D()`

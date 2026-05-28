@@ -6,7 +6,7 @@ import org.junit.Test
 import kotlin.math.sqrt
 
 /**
- * PointEMU 단위 테스트 (DOCUNOTE-21 Stage 11)
+ * PointEMU 단위 테스트
  *
  * 테스트 범위:
  * - 기본 생성 및 프로퍼티

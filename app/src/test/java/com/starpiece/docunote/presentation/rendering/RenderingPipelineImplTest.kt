@@ -29,7 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [RenderingPipelineImpl] 단위 테스트 (DOCUNOTE-157 Stage 4).
+ * [RenderingPipelineImpl] 단위 테스트.
  *
  * # 검증 매트릭스 (RPI-1 ~ RPI-5)
  *
@@ -125,7 +125,7 @@ class RenderingPipelineImplTest : BaseTest() {
      * RPI-3: `renderViewport` 는 viewportPages list 의 [PageViewport.page] 만
      * [PageRenderer.render] 로 위임 호출한다 — Document 의 다른 페이지는 호출되지 않는다.
      *
-     * # DOCUNOTE-158 Iteration 2 Stage 1 (UDQ_ITER2-5 = D 사전 적용 / Renderer spec v0.2)
+     * 
      *
      * 시그니처 격상: `viewportPages: List<Page>` → `viewportPages: List<PageViewport>`.
      * 본 테스트는 `pageLocalClip = null` 단순 path 만 검증한다 — non-null clip 시
@@ -155,7 +155,7 @@ class RenderingPipelineImplTest : BaseTest() {
     /**
      * RPI-3 보강: `renderViewport` 가 viewportPages 순서를 그대로 보존하여 호출.
      *
-     * # DOCUNOTE-158 Iteration 2 Stage 1 (UDQ_ITER2-5 = D 사전 적용)
+     * 
      *
      * 시그니처 격상 정합 — [PageViewport] list 의 순서가 보존됨을 검증.
      */
@@ -181,7 +181,7 @@ class RenderingPipelineImplTest : BaseTest() {
      * RPI-3c: `renderViewport` 의 [PageViewport.pageLocalClip] non-null 시 page 별
      * `mediaContext.copy(clipBounds = pageLocalClip)` 으로 [PageRenderer.render] 위임.
      *
-     * # DOCUNOTE-158 Iteration 2 Stage 1 (UDQ_ITER2-5 = D 사전 적용)
+     * 
      *
      * page-local clip 을 통한 culling 정밀도 위임 정합 — sub-renderer 가 자기 bounds ∩
      * clipBounds 만 그리도록 [RenderMediaContext.clipBounds] 가 page 별 override 됨을 검증.
@@ -215,7 +215,7 @@ class RenderingPipelineImplTest : BaseTest() {
     }
 
     /**
-     * RPI-4: `invalidateAllCaches` 는 Stage 4 에서 no-op 이며 exception 을 발생시키지
+     * RPI-4: `invalidateAllCaches` 는 no-op 이며 exception 을 발생시키지
      * 않는다. PageRenderer 호출도 발생하지 않음.
      */
     @Test
@@ -276,7 +276,7 @@ class RenderingPipelineImplTest : BaseTest() {
      * `canvas.save() / canvas.translate(0f, pageTopContentPx) / pageRenderer.render(...) /
      * canvas.restore()` 의 순서를 결정론적으로 호출한다.
      *
-     * # DOCUNOTE-158 Iteration 3 Stage 1 (D_ITER3-2 = A — Renderer spec v0.3, UT-3)
+     * 
      *
      * R2 회귀 복구 검증 — multi-page vertical advance 의 SSoT 위임. page A 의 translate 가
      * page B 에 누적되지 않도록 save / restore 격리 + 각 page 의 pageTopContentPx 가 그대로

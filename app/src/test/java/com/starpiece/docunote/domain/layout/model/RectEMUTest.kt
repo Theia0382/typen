@@ -9,18 +9,18 @@ import org.junit.Test
 /**
  * RectEMU 단위 테스트
  *
- * Stage 2 (P1): RectEMU 유효성 검증
+ *  (P1): RectEMU 유효성 검증
  */
 class RectEMUTest : BaseTest() {
 
     // ========================================================================
-    // Stage 2 (P1): RectEMU.validate() 테스트
+    //  (P1): RectEMU.validate 테스트
     // ========================================================================
 
     @Test
     fun `validate should accept valid non-negative coordinates`() {
         // Given: 유효한 RectEMU
-        // DOCUNOTE-163 Phase 1 Stage 2 (UDQ-163-5 = A) — MAX_EMU_COORDINATE Long 격상 후 .toLong() 변환 부재.
+        //    (-5 = A) — MAX_EMU_COORDINATE Long 격상 후 .toLong 변환 부재.
         val validRects = listOf(
             RectEMU(0, 0, 100, 100),
             RectEMU(100, 100, 200, 200),
@@ -104,7 +104,7 @@ class RectEMUTest : BaseTest() {
     @Test(expected = IllegalArgumentException::class)
     fun `validate should reject left exceeding MAX_EMU_COORDINATE`() {
         // Given: left 최대값 초과
-        // DOCUNOTE-163 Phase 1 Stage 2 (UDQ-163-5 = A) — MAX_EMU_COORDINATE Long 격상 후 .toLong() 변환 부재.
+        //    (-5 = A) — MAX_EMU_COORDINATE Long 격상 후 .toLong 변환 부재.
         val rect = RectEMU(CoordinateValidator.MAX_EMU_COORDINATE + 1L, 0L, CoordinateValidator.MAX_EMU_COORDINATE + 100L, 100L)
 
         // When: 검증 시도
@@ -139,7 +139,7 @@ class RectEMUTest : BaseTest() {
     @Test
     fun `isValid should return false for invalid rect without throwing exception`() {
         // Given: 유효하지 않은 RectEMU들
-        // DOCUNOTE-163 Phase 1 Stage 2 (UDQ-163-5 = A) — MAX_EMU_COORDINATE Long 격상 후 .toLong() 변환 부재.
+        //    (-5 = A) — MAX_EMU_COORDINATE Long 격상 후 .toLong 변환 부재.
         val invalidRects = listOf(
             RectEMU(-100, 0, 100, 100),           // 음수 left
             RectEMU(200, 0, 100, 100),            // left > right
@@ -199,10 +199,10 @@ class RectEMUTest : BaseTest() {
     }
 
     // ========================================================================
-    // DOCUNOTE-163 Phase 4 Stage 12 (D8 = C, UDQ-163-6 = A):
+    //    (D8 = C, -6 = A):
     //   RectEMU.contains 반열림 본문 경계 좌표 회귀 testcase
     //
-    // 본문 (Stage 11 정정): `left ≤ x < right && top ≤ y < bottom`
+    // 본문 ( 정정): `left ≤ x < right && top ≤ y < bottom`
     //   - left / top 경계 → 포함 (true)
     //   - right / bottom 경계 → 제외 (false) — 인접 영역 hit 중복 방지
     //   - 인접 영역 (right1 == left2) 의 경계 좌표는 단 하나의 영역만 hit
@@ -268,7 +268,7 @@ class RectEMUTest : BaseTest() {
         // When & Then: x=300 (공유 경계) → A 제외 (right open), B 포함 (left closed)
         assertThat(rectA.contains(300L, 200L)).isFalse()  // A 의 right 경계 → 제외
         assertThat(rectB.contains(300L, 200L)).isTrue()   // B 의 left 경계 → 포함
-        // → 인접 영역 hit 중복 0 (DEF-1 정정 효과)
+        // → 인접 영역 hit 중복 0 ( 정정 효과)
 
         // 내부 확인 (sanity check)
         assertThat(rectA.contains(200L, 200L)).isTrue()
@@ -289,7 +289,7 @@ class RectEMUTest : BaseTest() {
     }
 
     // ========================================================================
-    // DOCUNOTE-166: RectEMU.EPSILON 상수 검증
+    // : RectEMU.EPSILON 상수 검증
     // ========================================================================
 
     @Test
@@ -312,14 +312,14 @@ class RectEMUTest : BaseTest() {
     }
 
     // ========================================================================
-    // DOCUNOTE-163 Phase 4 Stage 12 (D8 = C, UDQ-163-6 = A):
+    //    (D8 = C, -6 = A):
     //   RectEMU.contains Long range testcase
     // ========================================================================
 
     @Test
     fun `contains handles large EMU coordinates safely (Long range)`() {
         // Given: 대규모 좌표 (A0 페이지 + multi-page 누적 영역, > 2^31 가능)
-        // DOCUNOTE-163 D3=A 정합 — Long 좌표 안전.
+        //  D3=A 정합 — Long 좌표 안전.
         val rect = RectEMU(
             left = 1_000_000_000L,
             top = 2_000_000_000L,
