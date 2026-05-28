@@ -6,7 +6,7 @@ import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.document.model.Document
 
 /**
- * Editor 이벤트 시스템의 루트 인터페이스 (DOCUNOTE-73 Phase 1 Stage 1)
+ * Editor 이벤트 시스템의 루트 인터페이스
  *
  * ViewModel → Activity 이벤트 전달을 위한 sealed interface 계층 구조입니다.
  * 콜백 기반 이벤트 시스템을 StateFlow 기반으로 전환하기 위해 도입되었습니다.

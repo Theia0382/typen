@@ -34,7 +34,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * 이미지 모듈의 상태 머신 — Page-First Domain Model v2 정합 (DOCUNOTE-158 Stage 3).
+ * 이미지 모듈의 상태 머신 — Page-First Domain Model v2 정합.
  *
  * 상태 전이:
  * - IDLE -> INSERTING: insertImage()
@@ -62,7 +62,7 @@ enum class ImageMode {
 }
 
 /**
- * 이미지 상태 관리 ViewModel — Page-First Domain Model v2 정합 (DOCUNOTE-158 Stage 3).
+ * 이미지 상태 관리 ViewModel — Page-First Domain Model v2 정합.
  *
  * # 책임
  *
@@ -75,12 +75,12 @@ enum class ImageMode {
  *   패턴 정합).
  * - 히트 테스트 — Document 안 모든 [Page.overlays] 의 [ImageElement] 를 traversal.
  *
- * # v1 → v2 마이그레이션 (DOCUNOTE-158 Stage 3 — Tier B-2)
+ * # v1 → v2 마이그레이션
  *
  * - v1 `ImageElement: ParagraphElement` (Paragraph.elements 보유) → v2 [ImageElement] :
  *   [com.starpiece.docunote.domain.document.model.PageElement] (Page.overlays 보유) 정합.
  * - v1 `imageData: String` (Base64 inline) 폐기 → v2 [ImageElement.referenceKey]
- *   (`.dnote` media/ 파트 entry key) 단일화 (DOCUNOTE-120 패턴, .dnote v2.1 §6.6.4).
+ *   (`.dnote` media/ 파트 entry key) 단일화 (.dnote v2.1 §6.6.4).
  * - v1 `originalWidth` / `originalHeight` 필드 폐기 → builder 가 픽셀 크기 + DPI 를 받아
  *   EMU 변환된 bounds 만 산출.
  * - v1 `TextEditorEngine` 직접 의존 → [EditorViewModel] 만 의존 (단일 dispatch 진입점).
@@ -88,7 +88,7 @@ enum class ImageMode {
  *   dispatch (격상 atomic transaction 트리거 가능 — EphemeralPage → PermanentPage 시 PageId 승계 I-FP3).
  * - v1 `String` imageId → v2 [ElementId] 정합.
  *
- * # referenceKey 발급 정책 (DOCUNOTE-120 패턴 정합)
+ * # referenceKey 발급 정책
  *
  * 본 Stage 의 referenceKey 발급은 `media/img-{uuid}.{ext}` 명명 규칙 (`.dnote` v2.1 §6.6.4)
  * 으로 ViewModel 안에서 자동 발급합니다. 실제 media/ 파트 저장 (Bitmap byte → ZIP entry
@@ -112,7 +112,7 @@ class ImageViewModel(
     private val contentResolver: ContentResolver,
     private val dpi: Float,
     /**
-     * Image byte 등록 sink — DOCUNOTE-158 Iteration 13 Stage 5 (RC-IMAGE-5 + RC-IMAGE-7).
+     * Image byte 등록 sink.
      *
      * SAF Content URI 의 raw byte 를 [insertImage] 안에서 read 하여 본 sink 에 등록.
      * 후속 .dnote 저장 시점에 [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer]
@@ -189,10 +189,9 @@ class ImageViewModel(
 
         viewModelScope.launch {
             try {
-                // DOCUNOTE-158 Iteration 13 Stage 5 (RC-IMAGE-5 / UDQ_ITER13-7 = A):
-                //   SAF Content URI 안 byte 를 IO thread 에서 read + metadata 추출. raw byte 는
-                //   imageByteSink 로 등록하여 후속 .dnote 저장 시점에 ZIP `media/` entry 로 영속화
-                //   가능하도록 wire.
+                // SAF Content URI 안 byte 를 IO thread 에서 read + metadata 추출. raw byte 는
+                // imageByteSink 로 등록하여 후속 .dnote 저장 시점에 ZIP `media/` entry 로 영속화
+                // 가능하도록 wire.
                 val result = withContext(Dispatchers.IO) {
                     readBytesAndMetadata(contentUri)
                 }
@@ -201,9 +200,9 @@ class ImageViewModel(
                     val (mimeType, width, height, bytes) = result
                     val referenceKey = generateReferenceKey(mimeType)
 
-                    // Stage 5 (RC-IMAGE-5) — byte sink 등록. 본 등록은 EditorCommand.AddOverlay
-                    // dispatch 직전에 수행하여 후속 렌더링 시점 (Compose Canvas / ImageRenderer)
-                    // 에서 imageByteSourceResolver.resolveBytes(referenceKey) 가 즉시 hit.
+                    // byte sink 등록. 본 등록은 EditorCommand.AddOverlay dispatch 직전에 수행하여
+                    // 후속 렌더링 시점 (Compose Canvas / ImageRenderer) 에서
+                    // imageByteSourceResolver.resolveBytes(referenceKey) 가 즉시 hit.
                     imageByteSink.storeBytes(referenceKey, bytes)
 
                     val element = imageEngine.buildImage(
@@ -262,9 +261,9 @@ class ImageViewModel(
     }
 
     /**
-     * 선택된 이미지 삭제 — [EditorCommand.RemoveOverlay] dispatch (DOCUNOTE-179 Stage 4).
+     * 선택된 이미지 삭제 — [EditorCommand.RemoveOverlay] dispatch.
      *
-     * # DOCUNOTE-179 Stage 4 — RemoveOverlay dispatch 정합
+     * # RemoveOverlay dispatch 정합
      *
      * 본 메서드는 [EditorViewModel.setDocument] 직접 우회 path 를 폐기하고
      * [EditorCommand.RemoveOverlay] dispatch 로 통합 (Editor spec v0.6 §5.4 dispatch 정책).
@@ -305,9 +304,7 @@ class ImageViewModel(
     /**
      * 선택된 이미지 이동 — ElementTransform 결합 후 immutable copy-on-write.
      *
-     * **타입** (DOCUNOTE-163 Phase 1 Stage 3, D3 + D9=A 정합): [deltaX] / [deltaY] Long 격상
-     * ([ElementTransform.offsetX] / [ElementTransform.offsetY] Long 정합 +
-     * [ElementTransform.offsetX] / [ElementTransform.offsetY] Long 정합).
+     * [deltaX] / [deltaY] Long 격상 ([ElementTransform.offsetX] / [ElementTransform.offsetY] Long 정합).
      */
     fun moveSelectedImage(deltaX: Long, deltaY: Long) {
         val imageId = _selectedImageId.value ?: return
@@ -334,7 +331,7 @@ class ImageViewModel(
      * 선택된 이미지 크기 조절 — v1 ImageViewModel.resizeSelectedImage 알고리즘 (deltaXSign /
      * deltaYSign 보정 + 회전 역회전 + 종횡비 유지) 보존, ElementTransform.scaleX/scaleY 결합.
      *
-     * **타입** (DOCUNOTE-163 Phase 1 Stage 3, D3 + D9=A 정합): [deltaX] / [deltaY] Long 격상.
+     * [deltaX] / [deltaY] Long 격상.
      */
     fun resizeSelectedImage(handle: HandlePosition, deltaX: Long, deltaY: Long) {
         val imageId = _selectedImageId.value ?: return
@@ -342,7 +339,6 @@ class ImageViewModel(
         _imageMode.value = ImageMode.RESIZING
 
         // 1. 회전된 이미지의 경우, 화면 공간 delta 를 로컬 geometry 공간으로 역회전.
-        // DOCUNOTE-163 Phase 1 Stage 3 (D3 + D9=A 정합) — Long 산술 자연 처리.
         val rotation = element.transform.rotation
         val localDeltaX: Long
         val localDeltaY: Long
@@ -422,9 +418,8 @@ class ImageViewModel(
      *
      * Z-order 상위 (최신 추가) 우선.
      *
-     * **타입** (DOCUNOTE-163 Phase 2 Stage 9, D3 정합): [x] / [y] [Long] — page-local EMU
-     * 좌표는 [RectEMU.left]/[RectEMU.right]/[RectEMU.top]/[RectEMU.bottom] Long 영역과 동형
-     * (Phase 1 Stage 1 PointEMU/RectEMU Long 격상 정합).
+     * [x] / [y] [Long] — page-local EMU 좌표는
+     * [RectEMU.left]/[RectEMU.right]/[RectEMU.top]/[RectEMU.bottom] Long 영역과 동형.
      *
      * @param x X 좌표 (page-local EMU, [Long]).
      * @param y Y 좌표 (page-local EMU, [Long]).
@@ -536,17 +531,15 @@ class ImageViewModel(
     /**
      * Content URI 에서 이미지의 MIME / 픽셀 크기 + raw byte payload 를 추출 (IO thread).
      *
-     * # DOCUNOTE-158 Iteration 13 Stage 5 (RC-IMAGE-5 + UDQ_ITER13-7 = A)
-     *
-     * Pre-144 정합 회복 — SAF Content URI 의 raw byte 를 [contentResolver].`openInputStream`
+     * SAF Content URI 의 raw byte 를 [contentResolver].`openInputStream`
      * + `readBytes()` 로 한 번에 read 하여:
      *
      * 1. **byte payload**: [imageByteSink] 등록용 (저장 시 .dnote `media/` ZIP entry 영속화).
      * 2. **metadata**: [BitmapFactory.Options.inJustDecodeBounds] 로 byte 위에 inJustDecode
      *    호출하여 픽셀 크기 추출 ([ImageElement.bounds] 산출용).
      *
-     * 두 영역을 한 번의 read 로 결선 — Stage 1 의 single-pass `inJustDecodeBounds` 는 bytes
-     * 를 별도 read 하는 path 가 누락되어 있었으나, 본 Stage 에서 byte 영역 함께 회복.
+     * 두 영역을 한 번의 read 로 결선 — single-pass `inJustDecodeBounds` + byte payload 를
+     * 동시에 처리하여 중복 read 를 방지합니다.
      *
      * @return [ImageMetadataAndBytes] 또는 null (byte read 실패 / 픽셀 크기 부정합).
      */
@@ -554,7 +547,7 @@ class ImageViewModel(
         try {
             val mimeType = contentResolver.getType(uri) ?: "image/png"
 
-            // SAF Content URI → ByteArray (UDQ_ITER13-7 = A — Pre-144 정합).
+            // SAF Content URI → ByteArray.
             val bytes = contentResolver.openInputStream(uri)?.use { stream ->
                 stream.readBytes()
             } ?: run {
@@ -614,8 +607,7 @@ class ImageViewModel(
     /**
      * 종횡비 유지 스케일 계산 — v1 ImageViewModel.calculateAspectRatioScale 알고리즘 보존.
      *
-     * **타입** (DOCUNOTE-163 Phase 1 Stage 3, D3 + D9=A 정합): [effectiveDx] / [effectiveDy]
-     * Long 격상 ([resizeSelectedImage] cascade — boundsWidth/Height Float 산식에 자연 합산).
+     * [effectiveDx] / [effectiveDy] Long 격상 ([resizeSelectedImage] cascade — boundsWidth/Height Float 산식에 자연 합산).
      */
     private fun calculateAspectRatioScale(
         handle: HandlePosition,
@@ -651,9 +643,7 @@ class ImageViewModel(
 /**
  * 이미지 메타데이터 + raw byte payload (내부 전용) — Content URI 디코딩 결과.
  *
- * # DOCUNOTE-158 Iteration 13 Stage 5 (RC-IMAGE-5)
- *
- * Stage 1 의 `ImageMetadata` (mime / width / height 만) 를 격상하여 raw byte 까지 함께
+ * `ImageMetadata` (mime / width / height 만) 를 격상하여 raw byte 까지 함께
  * 반환 — [ImageViewModel.insertImage] 가 [ImageByteSink.storeBytes] 로 등록.
  *
  * @property mimeType MIME 타입.

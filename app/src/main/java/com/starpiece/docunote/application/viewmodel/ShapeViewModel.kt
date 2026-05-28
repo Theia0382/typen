@@ -28,7 +28,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * 도형 모듈의 상태 머신 — Page-First Domain Model v2 정합 (DOCUNOTE-158 Stage 3).
+ * 도형 모듈의 상태 머신 — Page-First Domain Model v2 정합.
  *
  * 상태 전이:
  * - IDLE -> DRAWING: startDrawing()
@@ -71,7 +71,7 @@ data class LiveShapeState(
 )
 
 /**
- * 도형 상태 관리 ViewModel — Page-First Domain Model v2 정합 (DOCUNOTE-158 Stage 3).
+ * 도형 상태 관리 ViewModel — Page-First Domain Model v2 정합.
  *
  * # 책임
  *
@@ -84,7 +84,7 @@ data class LiveShapeState(
  *   패턴 정합).
  * - 히트 테스트 — Document 안 모든 [Page.overlays] 의 [ShapeElement] 를 traversal.
  *
- * # v1 → v2 마이그레이션 (DOCUNOTE-158 Stage 3 — Tier B-2)
+ * # v1 → v2 마이그레이션
  *
  * - v1 `ShapeElement: ParagraphElement` (Paragraph.elements 보유) → v2 [ShapeElement] :
  *   [com.starpiece.docunote.domain.document.model.PageElement] (Page.overlays 보유) 정합.
@@ -298,9 +298,9 @@ class ShapeViewModel(
     }
 
     /**
-     * 선택된 도형 삭제 — [EditorCommand.RemoveOverlay] dispatch (DOCUNOTE-179 Stage 4).
+     * 선택된 도형 삭제 — [EditorCommand.RemoveOverlay] dispatch.
      *
-     * # DOCUNOTE-179 Stage 4 — RemoveOverlay dispatch 정합
+     * # RemoveOverlay dispatch 정합
      *
      * 본 메서드는 [EditorViewModel.setDocument] 직접 우회 path 를 폐기하고
      * [EditorCommand.RemoveOverlay] dispatch 로 통합 (Editor spec v0.6 §5.4 dispatch 정책).
@@ -362,7 +362,7 @@ class ShapeViewModel(
     /**
      * 선택된 도형 이동 — ElementTransform 결합 후 immutable copy-on-write 갱신.
      *
-     * **타입** (DOCUNOTE-163 Phase 1 Stage 3, D3 + D9=A 정합): [deltaX] / [deltaY] Long 격상
+     * [deltaX] / [deltaY] Long 격상
      * ([ElementTransform.offsetX] / [ElementTransform.offsetY] Long 정합).
      */
     fun moveSelectedShape(deltaX: Long, deltaY: Long) {
@@ -394,7 +394,7 @@ class ShapeViewModel(
      * ShapeViewModel v1 의 calculateResizedGeometry / resizePolygonGeometry 알고리즘
      * 보존.
      *
-     * **타입** (DOCUNOTE-163 Phase 1 Stage 3, D3 + D9=A 정합): [deltaX] / [deltaY] Long 격상.
+     * [deltaX] / [deltaY] Long 격상.
      */
     fun resizeSelectedShape(handle: HandlePosition, deltaX: Long, deltaY: Long) {
         val shapeId = _selectedShapeId.value ?: return
@@ -414,7 +414,7 @@ class ShapeViewModel(
             val rad = Math.toRadians(rotation.toDouble())
             val cosR = kotlin.math.cos(rad)
             val sinR = kotlin.math.sin(rad)
-            // DOCUNOTE-163 Phase 1 Stage 3 (D3 정합) — ElementTransform.offsetX/Y(Long) 정합.
+            // ElementTransform.offsetX/Y(Long) 정합.
             val compX: Long = (dcx * (cosR - 1.0) - dcy * sinR).toLong()
             val compY: Long = (dcx * sinR + dcy * (cosR - 1.0)).toLong()
             if (compX != 0L || compY != 0L) {
@@ -478,9 +478,8 @@ class ShapeViewModel(
      * [ShapeElement] 를 역순 traversal 하여 bounds 포함 여부로 hit 판단 (Z-order 상위
      * 우선).
      *
-     * **타입** (DOCUNOTE-163 Phase 2 Stage 9, D3 정합): [x] / [y] [Long] — page-local EMU
-     * 좌표는 [RectEMU.left]/[RectEMU.right]/[RectEMU.top]/[RectEMU.bottom] Long 영역과 동형
-     * (Phase 1 Stage 1 PointEMU/RectEMU Long 격상 정합).
+     * [x] / [y] [Long] — page-local EMU 좌표는
+     * [RectEMU.left]/[RectEMU.right]/[RectEMU.top]/[RectEMU.bottom] Long 영역과 동형.
      *
      * @param x X 좌표 (page-local EMU, [Long]).
      * @param y Y 좌표 (page-local EMU, [Long]).
@@ -603,7 +602,7 @@ class ShapeViewModel(
     /**
      * I-PE1 invariant 보장 — `bounds.width > 0 && bounds.height > 0` 위한 epsilon padding.
      *
-     * epsilon SSoT: [RectEMU.EPSILON] (DOCUNOTE-166).
+     * epsilon SSoT: [RectEMU.EPSILON].
      */
     private fun ensurePositiveBounds(bounds: RectEMU): RectEMU {
         val right = if (bounds.right > bounds.left) bounds.right else bounds.left + RectEMU.EPSILON
@@ -626,7 +625,7 @@ class ShapeViewModel(
         deltaX: Long,
         deltaY: Long
     ): ShapeGeometry {
-        // DOCUNOTE-163 Phase 1 Stage 3 (D3 + D9=A 정합) — deltaX/Y Long 격상.
+        // deltaX/Y Long 격상.
         val rotation = shape.transform.rotation
         val localDeltaX: Long
         val localDeltaY: Long
@@ -688,7 +687,7 @@ class ShapeViewModel(
             HandlePosition.LINE_START -> {
                 return shape.geometry.copy(
                     vertices = listOf(
-                        // DOCUNOTE-163 Phase 1 Stage 3 (D3 + D9=A 정합) — localDeltaX/Y Long, PointEMU.offset(Long, Long) 자연 호출.
+                        // localDeltaX/Y Long, PointEMU.offset(Long, Long) 자연 호출.
                         shape.geometry.vertices[0].offset(localDeltaX, localDeltaY),
                         shape.geometry.vertices[1]
                     )
@@ -719,7 +718,7 @@ class ShapeViewModel(
         deltaX: Long,
         deltaY: Long
     ): ShapeGeometry {
-        // DOCUNOTE-163 Phase 1 Stage 3 (D3 + D9=A 정합) — deltaX/Y Long 격상.
+        // deltaX/Y Long 격상.
         val oldBounds = shape.geometry.calculateBounds()
         val oldW = oldBounds.width.toDouble()
         val oldH = oldBounds.height.toDouble()

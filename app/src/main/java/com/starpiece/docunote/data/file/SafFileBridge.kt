@@ -11,7 +11,7 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /**
- * SAF Uri ↔ FileManager atomic 정책 어댑터 (DOCUNOTE-149 Stage 4, D2 = C Hybrid).
+ * SAF Uri ↔ FileManager atomic 정책 어댑터 (Hybrid 패턴).
  *
  * # 책임
  *
@@ -24,18 +24,15 @@ import java.io.OutputStream
  *   Android Framework 의존 0.
  * - [SafFileBridge] (본 클래스): SAF Uri 처리 (Android Framework 의존 — Data Layer 어댑터, 정당).
  *
- * # 사용 위치 (DOCUNOTE-149 Stage 10 시점)
+ * # 사용 위치
  *
- * - **현재 production 호출자 0**: DOCUNOTE-149 Stage 5 (D1) 에서 LocalLibraryRepository 가
- *   InputStream / OutputStream 추상화로 이관되어 SafFileBridge 미사용. Stage 9 (D2) 에서
- *   LocalLibraryRepository 의 ctor 인자도 제거됨.
- * - **DocumentManager 의존도 제거**: Stage 10 (D4 + UDQ-3) 에서 DocumentManager 의
- *   `saveDocumentToUri` / `loadDocumentFromUri` Deprecated 메서드와 MainActivity SAF
- *   launcher 흐름이 dead code 로 검증되어 일괄 제거. DocumentManager 는 더 이상
- *   SafFileBridge 를 ctor 의존으로 보유하지 않음.
+ * - **현재 production 호출자 0**: LocalLibraryRepository 가 InputStream / OutputStream
+ *   추상화로 이관되어 SafFileBridge 미사용. ctor 인자도 제거됨.
+ * - **DocumentManager 의존도 제거**: DocumentManager 의 `saveDocumentToUri` /
+ *   `loadDocumentFromUri` Deprecated 메서드와 MainActivity SAF launcher 흐름이
+ *   dead code 로 검증되어 일괄 제거.
  * - **본 클래스 보존 사유**: 단위 테스트 (`SafFileBridgeTest`) 가 atomic 정책 봉인 보존
- *   계약을 검증 중 + 향후 SAF Export / Import 메뉴 재도입 시 재활용 가능 (DOCUNOTE-138
- *   후속 이슈에서 재검토 예정).
+ *   계약을 검증 중 + 향후 SAF Export / Import 메뉴 재도입 시 재활용 가능.
  *
  * # Atomic Write 정책 (FileManager 와 동일, UDQ-2 = A)
  *
