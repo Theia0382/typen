@@ -88,7 +88,7 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * @param document 현재 [Document] (LayoutEngine 호출의 source — page 식별 / paragraph 검색).
  * @param layoutEngine [LayoutEngine] 인스턴스 ( 산출 [LayoutEngine.resolveCaretPosition]
  *   호출 —  default body fallback `null` 정책 정합).
- * @param pageViewports 현재 가시 영역 안 [PageViewport] list ([com.starpiece.docunote.presentation.rendering.ViewportManager.getPageViewports]
+ * @param pageViewports 현재 가시 영역 안 [PageViewport] list ([com.starpiece.docunote.presentation.rendering.ViewportCalculator.getPageViewports]
  *   결과). 본 Layer 는 caret 의 displayPage 가 본 list 안에 있을 때만 표시 — viewport 외 caret
  *   은 자연 culling.
  * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `LocalDensity.current.density

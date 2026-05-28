@@ -28,8 +28,10 @@ import kotlin.math.min
  * @see RenderingPipeline
  * @see PageViewport
  * @see PageLocalHit
+ * @see ViewportCalculator
+ * @see InputCoordinateResolver
  */
-class ViewportManager {
+class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
 
     // Screen DPI (MVP: fixed, future: dynamic)
     private val dpi: Float = CoordinateSystem.DEFAULT_DPI
@@ -69,7 +71,7 @@ class ViewportManager {
      * @see PageViewport
      * @see RenderingPipeline.renderViewport
      */
-    fun getPageViewports(
+    override fun getPageViewports(
         document: Document,
         scrollOffsetY: Float,
         transformState: TransformState,
@@ -143,7 +145,7 @@ class ViewportManager {
      *
      * @see PageViewport.pageTopContentPx
      */
-    fun computeCumulativeContentHeightPx(document: Document, dpi: Float): Float {
+    override fun computeCumulativeContentHeightPx(document: Document, dpi: Float): Float {
         var accumulatedY = 0f
         for (page in document.pages) {
             val pageHeightEmu = page.pageSettings.pageSize.heightEmu
@@ -166,7 +168,7 @@ class ViewportManager {
      * @see computeCumulativeContentHeightPx
      * @see contentPixelToPageLocalEMU
      */
-    fun computeCumulativeContentWidthPx(document: Document, dpi: Float): Float {
+    override fun computeCumulativeContentWidthPx(document: Document, dpi: Float): Float {
         return document.pages.maxOfOrNull { page ->
             emuLongToPixel(page.pageSettings.pageSize.widthEmu, dpi)
         } ?: 0f
@@ -187,7 +189,7 @@ class ViewportManager {
      * @param viewportSize viewport pixel 크기 — 0 이면 [transformState] 를 그대로 반환.
      * @return clamp 후의 [TransformState].
      */
-    fun constrainTransform(
+    override fun constrainTransform(
         document: Document,
         transformState: TransformState,
         viewportSize: IntSize
@@ -260,14 +262,14 @@ class ViewportManager {
      * @see CoordinateSystem.pixelToEMU
      * @see TransformState.screenToContent
      */
-    fun contentPixelToPageLocalEMU(
+    override fun contentPixelToPageLocalEMU(
         document: Document,
         contentX: Float,
         contentY: Float,
         dpi: Float,
-        transformStateProvider: () -> TransformState = { TransformState.IDENTITY },
-        transformOriginFractionXProvider: () -> Float = { 0f },
-        transformOriginFractionYProvider: () -> Float = { 0f }
+        transformStateProvider: () -> TransformState,
+        transformOriginFractionXProvider: () -> Float,
+        transformOriginFractionYProvider: () -> Float
     ): PageLocalHit? {
         if (document.pages.isEmpty()) return null
 
@@ -326,16 +328,4 @@ class ViewportManager {
     }
 }
 
-/**
- * content-pixel -> page-local EMU 변환 결과.
- *
- * [ViewportManager.contentPixelToPageLocalEMU] 가 산출하는 hit 결과 — 어느 [PageId] 의 어느
- * page-local [PointEMU] 에 hit 했는지 표현한다.
- *
- * @property pageId hit page 의 [PageId].
- * @property point page-local [PointEMU] 좌표 (page 좌상단 = `(0, 0)` 기준, 0 이상의 [Long]).
- */
-data class PageLocalHit(
-    val pageId: PageId,
-    val point: PointEMU
-)
+// PageLocalHit 는 InputCoordinateResolver.kt 에 동반 선언 (UDQ-1=A 정합).

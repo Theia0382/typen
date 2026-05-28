@@ -147,7 +147,7 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  * @param handwritingViewModel [HandwritingViewModel] 인스턴스 ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
  *   의 명시 인자 —  산출). 본 Layer 는 [HandwritingViewModel.liveStrokePoints]
  *   StateFlow 만 collect (mutation 0).
- * @param pageViewports 현재 가시 영역 안 [PageViewport] list ([com.starpiece.docunote.presentation.rendering.ViewportManager.getPageViewports]
+ * @param pageViewports 현재 가시 영역 안 [PageViewport] list ([com.starpiece.docunote.presentation.rendering.ViewportCalculator.getPageViewports]
  *   결과). [targetPageId] 와 매칭되는 [PageViewport] 의 [PageViewport.pageTopContentPx] 가
  *   page-local pixel → content space pixel 변환의 Y offset SSoT.
  * @param targetPageId stroke 가 누적되는 page 의 [PageId] (사용자 보통 cursor.pageId 와 일치).

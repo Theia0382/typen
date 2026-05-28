@@ -37,11 +37,11 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class ViewportManagerTest : BaseTest() {
 
-    private lateinit var viewportManager: ViewportManager
+    private lateinit var viewportManager: ViewportManagerImpl
 
     @Before
     fun setup() {
-        viewportManager = ViewportManager()
+        viewportManager = ViewportManagerImpl()
     }
 
     // ==============================
