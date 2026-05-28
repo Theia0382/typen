@@ -36,9 +36,9 @@ import org.junit.Test
  *
  * # 책임 영역 (R10 primary 3/3, 완료)
  *
- * (`50e8363`) 가 `editorViewModel.setDocument(...)` 직접 우회 path 를 폐기하고
+ * `editorViewModel.setDocument(...)` 직접 우회 path 가 폐기되고
  * 선택된 [ShapeElement] 에 대해 단일 [EditorCommand.RemoveOverlay] dispatch (single
- * dispatch — owner pageId 식별 + RemoveOverlay) 로 정합시킨 변경을 검증합니다.
+ * dispatch — owner pageId 식별 + RemoveOverlay) 정합을 검증합니다.
  *
  * # 검증 패턴 (동형 — ImageViewModelTest)
  *
@@ -107,9 +107,8 @@ class ShapeViewModelTest : BaseTest() {
  /**
  * **R10 primary 3/3 검증** — 선택된 shape 의 deleteSelectedShape → 단일 RemoveOverlay dispatch.
  *
- * 정정 (`50e8363`): `editorViewModel.setDocument(...)` 직접 우회 path 를 폐기하고
  * `editorViewModel.dispatch(EditorCommand.RemoveOverlay(ownerPageId, shapeId))` 단일 dispatch
- * 로 통합 — Editor spec v0.6 §5.4 dispatch 정책 + §11.1 ESC-1 undo/redo 자연 통합.
+ * — Editor spec v0.6 §5.4 dispatch 정책 + §11.1 ESC-1 undo/redo 자연 통합.
  */
  @Test
  fun `deleteSelectedShape — 선택된 shape 는 단일 RemoveOverlay dispatch`() = runTest {

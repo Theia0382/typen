@@ -32,9 +32,9 @@ import org.junit.Test
  *
  * # 책임 영역 (R10 primary 1/3)
  *
- * (`50e8363`) 가 `editorViewModel.setDocument(...)` 직접 우회 path 를 폐기하고
+ * `editorViewModel.setDocument(...)` 직접 우회 path 가 폐기되고
  * 교차 [StrokeElement] 별 [EditorCommand.RemoveOverlay] 개별 dispatch (UDQ-179-2 = multi
- * dispatch loop) 로 정합시킨 변경을 검증합니다.
+ * dispatch loop) 정합을 검증합니다.
  *
  * # 검증 패턴
  *

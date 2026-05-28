@@ -51,30 +51,15 @@ import kotlin.math.min
  * - Binary search
  * - Real-time DPI change support
  *
- * #   — page scroll SSoT 갱신 (KDoc only)
+ * # page scroll SSoT
  *
- *  의 [androidx.compose.foundation.verticalScroll] 폐기
- * (Code `aff8059`) 로 page scroll 의 SSoT 가 변경되었다:
+ * [TransformState.offsetY] 가 viewport content space top Y 의 SSoT 다.
+ * verticalScroll modifier 는 폐기되었으며 scrollable 경쟁 path 0 — Stylus event 의
+ * verticalScroll 흡수 차단.
  *
- * - **이전 ( ~ 7)**: `scrollState.value.toFloat()` —
- *   [androidx.compose.foundation.rememberScrollState] 기반 verticalScroll modifier 가
- *   viewport content space top Y 의 source.
- * - **이후 ()**: [TransformState.offsetY] — TransformState 단일 path
- *   가 viewport content space top Y 의 SSoT ( `dced842` 정합 회복).
- *
- * scrollable 경쟁 path 를 0 으로 줄여 Stylus event 의 verticalScroll 흡수 차단 (F2 + F7
- * root cause 차단 —  Investigation §4 + §5).
- *
- *  변경 영역은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
+ * 변경 영역은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
  * 에 한정되며, 본 [ViewportManager] 본문 코드는 변경 0 — [getPageViewports] 의 시그니처는
- * 보존되고 결선 source 만 갱신 (`scrollOffsetY = transformState.offsetY`).  영역
- * (본 KDoc 갱신) 은 호출자 결선 정합을 명시하는 정합 문서화에 한정된다.
- *
- * #  정합 (KDoc only)
- *
- *  (Code `5324256`) 는 InkInputLayer 의 Initial pass 결선 폐기 +
- * default Main pass 원복 — 본 [ViewportManager] 본문 코드 변경 0. 본 클래스는 stylus
- * event path 와 무관하다 (input handler 책임은 InkInputLayer).
+ * 보존되고 결선 source 만 갱신 (`scrollOffsetY = transformState.offsetY`).
  *
  * Usage Example:
  * ```kotlin
@@ -579,18 +564,13 @@ class ViewportManager {
      * 는 [constrainTransform] 가 책임진다 ( —  viewport-padding 산식
      * 회복, —  산출 폐기).
      *
-     * ## scrollOffsetY SSoT 갱신 (, Code `aff8059`)
+     * ## scrollOffsetY SSoT
      *
-     *  ~ 7 의 호출자 결선은 [scrollOffsetY] 에 [androidx.compose.foundation.rememberScrollState]
-     * 기반 `scrollState.value.toFloat()` 를 전달했으나,  의
-     * [androidx.compose.foundation.verticalScroll] 폐기 후 호출자
-     * ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas]) 는
-     * [TransformState.offsetY] 를 직접 전달한다 (page scroll = TransformState 단독 SSoT,
-     *  `dced842` 정합 회복).
+     * 호출자 ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas]) 는
+     * [TransformState.offsetY] 를 직접 전달한다 (page scroll = TransformState 단독 SSoT).
      *
      * 본 메서드의 본문 코드 / 시그니처는 변경 0 — [scrollOffsetY] 는 호출자가 어떤 source
-     * 에서 산출하든 viewport content space top Y (px) 만 표현하면 동일하게 동작한다 (기존 의미
-     * 의 의미는 보존되며, source 만 `scrollState` → `transformState.offsetY` 로 갱신).
+     * 에서 산출하든 viewport content space top Y (px) 만 표현하면 동일하게 동작한다.
      *
      * # V2-4 = A — `getVisibleParagraphs` sibling 보존
      *
@@ -599,12 +579,9 @@ class ViewportManager {
      * Stage 폐기 0 — 두 메서드가 호출처에서 공존한다.
      *
      * @param document 렌더링 대상 [Document] (페이지 cumulative 누적 흐름의 owner).
-     * @param scrollOffsetY viewport 의 content space top Y (pixel).  ~ 7 의 호출자
-     *   결선은 [androidx.compose.foundation.rememberScrollState] 기반 `scrollState.value.toFloat()`
-     *   였으며,  (Code `aff8059`) 이후 호출자는 [TransformState.offsetY] 를
-     *   직접 전달한다 — page scroll 의 SSoT 가 verticalScroll 에서 TransformState 단독으로
-     *   갱신되었다 ( `dced842` 정합 회복, F2 + F7 root cause 차단). 본 메서드는 source
-     *   에 무관하게 viewport content space top Y (px) 입력만 받는다.
+     * @param scrollOffsetY viewport 의 content space top Y (pixel). 호출자는
+     *   [TransformState.offsetY] 를 직접 전달한다 (page scroll = TransformState 단독 SSoT).
+     *   본 메서드는 source 에 무관하게 viewport content space top Y (px) 입력만 받는다.
      * @param transformState 현재 transform 상태 ([TransformState.IDENTITY] / zoom / pan).
      *   본 메서드 시그니처에 포함되지만 viewport range 는 [scrollOffsetY] 가 SSoT.
      * @param viewportSize viewport 의 pixel 크기 (Compose [IntSize]) — 0 이면 빈 list 반환.
@@ -864,7 +841,7 @@ class ViewportManager {
      *
      * ##  정합 산식 (단위: content pixel —  정합 보존)
      *
-     *  (`dced842`) [TransformState.constrainToBounds] (line 235-263 영역) 100% 정합:
+     * [TransformState.constrainToBounds] 정합:
      *
      * - `clampedScale = scale.coerceIn(MIN_SCALE, MAX_SCALE)` — scale 안전망 (V2-6 = A 보존).
      * - `visibleWidthPx = viewportSize.width / clampedScale` — viewport content range (X).
@@ -939,7 +916,7 @@ class ViewportManager {
         val visibleWidthPx = viewportSize.width.toFloat() / clampedScale
         val visibleHeightPx = viewportSize.height.toFloat() / clampedScale
 
-        //  (`dced842`) [TransformState.constrainToBounds] line 235-263 영역 100% 정합:
+        // [TransformState.constrainToBounds] 정합:
         //   minOffset = -visibleSize → 1 viewport-worth 여유 (좌측/상단)
         //   maxOffset = max(-visibleSize, contentSize) → contentSize + 1 viewport-worth 여유 (우측/하단)
         //                                                + lower-bound 안전망 (작은 문서 + 큰 viewport).
@@ -1014,21 +991,17 @@ class ViewportManager {
      *
      * # transformOriginFraction lambda cascading
      *
-     *  (Code `79fa4e0`) 에서 [TransformState.screenToContent] 시그니처에
-     * `transformOriginX` / `transformOriginY` (screen pixel pivot) 인자가 추가되었다 (default 0f
-     * —  정합 backward compat). 본  는 그 cascading path — 호출자 (EditorInputLayer
-     * 등) 가 graphicsLayer 의 [androidx.compose.ui.graphics.TransformOrigin] (0~1 fraction) 을
-     * 본 메서드까지 lambda 로 전달하면, 본 메서드 본문 안에서 fraction → pixel 환산 후
+     * [TransformState.screenToContent] 시그니처에 `transformOriginX` / `transformOriginY`
+     * (screen pixel pivot) 인자가 추가되었다 (default 0f — backward compat). 본 메서드는 그
+     * cascading path — 호출자 (EditorInputLayer 등) 가 graphicsLayer 의
+     * [androidx.compose.ui.graphics.TransformOrigin] (0~1 fraction) 을 본 메서드까지 lambda 로
+     * 전달하면, 본 메서드 본문 안에서 fraction → pixel 환산 후
      * [TransformState.screenToContent] 의 pivot 인자에 cascading 한다.
      *
-     * ##  회복
-     *
-     *  (Code `f6c7050`) 에서 EditorCanvas 가 안 Canvas Modifier.graphicsLayer 의
+     * EditorCanvas 의 Canvas Modifier.graphicsLayer 가
      * [androidx.compose.ui.graphics.TransformOrigin] 을 동적 centroid (pinch pivot 의 fraction)
-     * 으로 결선했으나, [TransformState.screenToContent] 의 inverse 는 origin = (0, 0) 가정 (
-     * 정합) 에 머물렀다 — graphicsLayer 의 visual transform 과 inverse path 의 pivot 이 mismatch
-     * 되어 zoom 후 pointer event 의 page-local hit 좌표가 부정확.  +  의 cascading
-     * 으로 본 mismatch 가 회복된다.
+     * 으로 결선하며, 이 cascading 으로 graphicsLayer 의 visual transform 과 inverse path 의
+     * pivot 이 정합된다.
      *
      * ## fraction → pixel 환산 정책
      *
@@ -1132,24 +1105,19 @@ class ViewportManager {
         val transformOriginX = transformOriginFractionXProvider() * cumulativeContentWidthPx
         val transformOriginY = transformOriginFractionYProvider() * cumulativeContentHeightPx
 
-        //   — inverse transform 첫 step 결선 (+
-        //   정합 —  의 3-단계 좌표 변환 흐름 (Screen → Content → EMU) 의
-        //   의미를 본 메서드 단일 위치에서 흡수).
+        // inverse transform — 3-단계 좌표 변환 흐름 (Screen → Content → EMU) 의 첫 step.
         //
         // [contentX] / [contentY] 인자는 outer Box (graphicsLayer 외부) 의 pointer event 좌표 =
-        // screen space (zoomed) 다 ( graphicsLayer 결선 이후). 본 메서드 본문 cumulative
-        // page hit 검색은 content space (unzoomed) 좌표를 요구하므로 [TransformState.screenToContent]
-        // inverse (`contentCoord = (screenCoord - transformOrigin * (1 - scale)) / scale + offset`)
+        // screen space (zoomed) 다. 본 메서드 본문 cumulative page hit 검색은 content space
+        // (unzoomed) 좌표를 요구하므로 [TransformState.screenToContent] inverse
+        // (`contentCoord = (screenCoord - transformOrigin * (1 - scale)) / scale + offset`)
         // 를 적용한 (unzoomedX, unzoomedY) 를 사용한다. zoom = 1 + offset = 0 + origin = 0 시점은
         // 자연 항등 — 기존 호출자 (테스트 / PDF Export sibling) 의 default 들을 통한 backward compat
         // 보존.
         //
-        // #  —  회복 (+  cascading)
-        //
-        //  (Code `79fa4e0`) 에서 [TransformState.screenToContent] 시그니처에
-        // `transformOriginX` / `transformOriginY` (screen pixel pivot) 인자가 추가됨. 본  의
-        // cascading 으로 graphicsLayer 의 visual transform 과 inverse path 의 pivot 이 정합 — zoom
-        // 후 pointer event 의 page-local hit 좌표 정확성 회복.
+        // [TransformState.screenToContent] 의 `transformOriginX` / `transformOriginY` (screen
+        // pixel pivot) 인자로 graphicsLayer 의 visual transform 과 inverse path 의 pivot 이 정합
+        // — zoom 후 pointer event 의 page-local hit 좌표 정확성 보장.
         val (unzoomedX, unzoomedY) = transformState.screenToContent(
             contentX,
             contentY,

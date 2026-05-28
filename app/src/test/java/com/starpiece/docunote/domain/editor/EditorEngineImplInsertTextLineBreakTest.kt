@@ -31,10 +31,10 @@ import org.junit.Test
  * - **`text == "Hello"` (no `'\n'`)** → 기존 path 보존 (재귀 무한 loop 회피 정합).
  * - **`text == ""`** → no-op (기존 분기 보존).
  *
- * # (`dced842`) path 정합
+ * # Domain Layer 책임 검증
  *
- * 본 테스트는 의 `TextInputViewModel.insertText` 안 `'\n'` 감지 →
- * `createNewParagraph` 자동 호출 책임의 Domain Layer 격상 (-2) 정합 검증.
+ * 본 테스트는 `TextInputViewModel.insertText` 안 `'\n'` 감지 →
+ * `createNewParagraph` 자동 호출 책임의 Domain Layer 격상 검증.
  *
  * # R3 정합 — 재귀 무한 loop 회피
  *

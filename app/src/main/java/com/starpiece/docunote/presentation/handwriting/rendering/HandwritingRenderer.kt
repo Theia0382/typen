@@ -32,37 +32,28 @@ import java.lang.ref.WeakReference
  * - 펜 타입별 렌더링 (PEN / PRESSURE_PEN / HIGHLIGHTER / ERASER)
  * - Path 캐싱 (LRU Cache, key = `ElementId.raw`)
  *
- * # v1 → v2 마이그레이션 (  — Tier B-1)
+ * # 도메인 모델
  *
- * v1 `Stroke` (`handwriting/model/Stroke.kt`) / v1 `DrawingElement`
- * (`document/model/DrawingElement.kt`) 는 폐기되었으며, 본 renderer 는 v2 [StrokeElement]
- * 만 입력으로 받습니다 (PageElement sealed polymorphism). DeterministicBrush 알고리즘
- * (Catmull-Rom + variable-width + tangent-continuous caps k=0.75 + 4 brush 종류) 은 그대로
- * 보존되며 entity 시그니처만 정합화되었습니다.
+ * 본 renderer 는 [StrokeElement] 만 입력으로 받습니다 (PageElement sealed polymorphism).
+ * DeterministicBrush 알고리즘 (Catmull-Rom + variable-width + tangent-continuous caps k=0.75
+ * + 4 brush 종류) 을 사용하며, 각 손글씨 stroke 는 독립된 [StrokeElement] 로서
+ * [Page.overlays] 안에 직접 보유됩니다 (Page-First 정합). 호출자 (RenderingPipeline /
+ * DefaultPageRenderer) 는 [Page.overlays] 의 각 [StrokeElement] 마다 [render] 또는
+ * [renderStrokeElement] 를 호출합니다.
  *
- * v1 `DrawingElement.strokes: List<Stroke>` 의 paragraph-level 컨테이너 패턴은 v2 에서
- * 폐기되었습니다 — v2 의 각 손글씨 stroke 는 독립된 [StrokeElement] 로서 [Page.overlays]
- * 안에 직접 보유됩니다 (Page-First 정합). 따라서 v1 의 `renderDrawingElement` 메서드는
- * 폐기됩니다 — 호출자 (RenderingPipeline / DefaultPageRenderer) 는 [Page.overlays] 의 각
- * [StrokeElement] 마다 [render] 또는 [renderStrokeElement] 를 호출합니다.
+ * # 렌더링 파이프라인
  *
- * #   —  정합 회복 ()
- *
- *  산출의 [render] override 본문 (단순 `path.lineTo` for-loop + uniform width
- * fallback + 신규 [Paint] 인스턴스) 은 폐기되고  (`dced842`) 정합 회복:
- *
- * 1. [BrushPathBuilder.buildPath] — PenType 분기 Path 산출 (+ ):
+ * 1. [BrushPathBuilder.buildPath] — PenType 분기 Path 산출:
  *    - PEN / HIGHLIGHTER → [StrokePathGenerator.generateCenterPath] (Catmull-Rom 보간)
  *    - PRESSURE_PEN → [StrokePathGenerator.generateOutlinePath] (variable-width outline,
- *      — DeterministicBrush variable-width outline 회복)
- *    - ERASER → null (영구 stroke 안 ERASER 자체 0 —  의 ERASER mutation 0 정합)
- * 2. [BrushPathBuilder.configureLivePaint] —  §부록 B.4 정합 (
- *    Paint 풀 활용 + HIGHLIGHTER cap/join ROUND/ROUND).
+ *      DeterministicBrush variable-width outline)
+ *    - ERASER → null (영구 stroke 안 ERASER 자체 없음)
+ * 2. [BrushPathBuilder.configureLivePaint] — Paint 풀 활용 + HIGHLIGHTER cap/join ROUND/ROUND.
  *
  * 본 path 는 [com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer]
- * 과 동일 helper 활용 — 영구 ↔ 실시간 시각 동등성 자동 보장 (정합).
+ * 과 동일 helper 활용 — 영구 ↔ 실시간 시각 동등성 자동 보장.
  *
- * # 두 진입점 (v2 정합)
+ * # 두 진입점
  *
  * 1. [render] — [StrokeRenderer] interface override (  산출 시그니처
  *    +   본문 회복). page-local 좌표계 + [RenderMediaContext.dpi]
