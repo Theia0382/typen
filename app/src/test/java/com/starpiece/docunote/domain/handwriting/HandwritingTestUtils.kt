@@ -10,7 +10,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 /**
  * 손글씨 모듈 통합 테스트 유틸리티 — v2 Page-First Domain Model 정합.
  *
- * # DOCUNOTE-178 Stage 1 — helper UPDATE 재설계 (UDQ-11 = A)
+ * # helper UPDATE 재설계
  *
  * v1 Stroke (단독 클래스) 는 v2 에서 폐기되었으며 [StrokeElement] 의 `points: List<StrokePoint>`
  * inline 으로 흡수되었습니다 (D4 결정). 본 helper 는 [StrokeElement] 와 [StrokePoint] 만으로

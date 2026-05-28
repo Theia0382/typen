@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 /**
  * 텍스트 흐름 (TextFlow) — Permanent-scoped 모델.
  *
- * Page-First Domain Model v2 (DOCUNOTE-144 / DOCUNOTE-150) 의 핵심 entity 입니다.
+ * Page-First Domain Model v2 의 핵심 entity 입니다.
  * 한 [TextFlow] 인스턴스는 정확히 한 [PermanentPage] 가 소유 (own) 하며 (I-TF1, 인스턴스
  * identity 기반), 그 PermanentPage 와 0..n 개의 자식 [EphemeralPage] 들이 동일한
  * paragraph 시퀀스를 공유합니다. EphemeralPage 는 본 텍스트 흐름의 [paragraphs] 안에서
@@ -14,7 +14,7 @@ import kotlinx.serialization.Serializable
  *
  * # 결정 매트릭스 반영
  *
- * - **UDQ-5** (data class vs class 일관 정책, 옵션 A — mixed): TextFlow 는 invariant 가
+ * - TextFlow 는 invariant 가
  *   강한 entity 영역으로 `class` 로 정의됩니다 (spec v0.2 §3.5 일치). `data class` 의
  *   `copy()` 가 init 검증을 우회할 위험을 회피합니다.
  * - **D5** (sealed 분기 없음): TextFlow 의 paragraph 트리는 sealed `ParagraphElement` 분기

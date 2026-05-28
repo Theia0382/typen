@@ -15,7 +15,7 @@ import org.junit.Test
  *
  * spec v0.2 §5.8 의 단일 인스턴스 invariant 가 init 시점에 강제됨을 검증:
  * - **I-PE1** (`bounds.width > 0 && bounds.height > 0`)
- * - **I-SE1** (DOCUNOTE-166 D2=A): `bounds ≈ geometry.calculateBounds()` (epsilon [RectEMU.EPSILON] 허용)
+ * - **I-SE1** (D2=A): `bounds ≈ geometry.calculateBounds` (epsilon [RectEMU.EPSILON] 허용)
  *
  * Domain Layer 순수성: `android.*` / `androidx.*` 의존 0.
  */
@@ -74,7 +74,7 @@ class ShapeElementInitTest {
     }
 
     // ========================================================================
-    // I-SE1 invariant 테스트 (DOCUNOTE-166 D2=A)
+    // I-SE1 invariant 테스트 (D2=A)
     // ========================================================================
 
     @Test

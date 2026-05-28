@@ -26,11 +26,11 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * DOCUNOTE-155 Stage 11 — EditorEngine + UndoStack + IInputMethodHandler 통합 시나리오 검증.
+ * EditorEngine + UndoStack + IInputMethodHandler 통합 시나리오 검증.
  *
- * # 책임 (UDQ-5 = A — PromotionFixtures sibling)
+ * # 책임 (PromotionFixtures sibling)
  *
- * 본 통합 테스트는 단위 테스트 (Stage 1~9) 가 cover 하지 못한 cross-Stage 시나리오를 검증
+ * 본 통합 테스트는 단위 테스트 (~9) 가 cover 하지 못한 cross-Stage 시나리오를 검증
  * 합니다. 단위 테스트는 한 메서드의 정확한 동작을, 본 통합 테스트는 EditorEngineImpl +
  * DefaultUndoStack + AndroidInputMethodHandler 의 협력 흐름 (round-trip / cancel path /
  * 격상 트리거 + cursor 보존 등) 을 cover 합니다.
@@ -56,7 +56,7 @@ import org.junit.Test
  *
  * # fixture 재사용
  *
- * Stage 0~9 의 [EditorEngineFixtures] + [StubLayoutEngine] 를 그대로 재사용 — 본 통합 테스트
+ * ~9 의 [EditorEngineFixtures] + [StubLayoutEngine] 를 그대로 재사용 — 본 통합 테스트
  * 는 신규 fixture 추가 없이 기존 fixture 의 cross-시나리오 조합으로 통합 동작을 검증합니다.
  *
  * @see EditorEngineImpl
@@ -142,7 +142,7 @@ class EditorEngineIntegrationTest {
             1,
             stubLayoutEngine.layoutDocumentCalls.size
         )
-        // Undo 가 stack 에 push 하지 않음 (UDQ-7 = B).
+        // Undo 가 stack 에 push 하지 않음.
         // Undo 후 RedoStack 으로 snapshot 이동 — canUndo false / canRedo true.
         assertFalse("UndoStack must be empty after Undo", undoStack.canUndo)
         assertTrue("RedoStack must have 1 entry after Undo", undoStack.canRedo)
@@ -520,7 +520,7 @@ class EditorEngineIntegrationTest {
      *
      * - cancelComposing 후 Document / cursor / selection 이 composing 시작 시점 (beginComposing
      *   호출 직전) 으로 정확히 복원.
-     * - RollbackToSnapshot 은 UndoStack push 0 (UDQ-7 = B).
+     * - RollbackToSnapshot 은 UndoStack push 0.
      */
     @Test
     fun `Scenario 5 — IME composing cancel rolls back to snapshot via RollbackToSnapshot`() {
@@ -583,7 +583,7 @@ class EditorEngineIntegrationTest {
 
         // Assert — 모델 / cursor / selection 이 composing 시작 시점으로 정확히 복원.
         assertEquals(
-            "cursor must be restored to composing start cursor (RollbackToSnapshot — UDQ-7 = B)",
+            "cursor must be restored to composing start cursor (RollbackToSnapshot)",
             composingStartCursor,
             currentCursor
         )

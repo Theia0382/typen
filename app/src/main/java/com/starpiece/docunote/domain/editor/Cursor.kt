@@ -6,7 +6,7 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
 /**
  * Editor 의 현재 cursor 위치.
  *
- * **표현 방식 (UDQ-2 = C)** — Editor spec v0.3 §3.1:
+ * Editor spec v0.3 §3.1:
  * cursor 는 `(PageId, ParagraphId, charOffset)` 의 3-tuple 식별자로 표현됩니다.
  *
  * - [paragraphId] 는 SSoT 식별자 입니다. paragraph 인스턴스 자체는 reflow / 격상에서 인스턴스

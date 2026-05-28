@@ -27,8 +27,8 @@ import kotlinx.serialization.Serializable
  *
  * - **D5** (sealed 분기 없음): Paragraph 는 [Run] 만 직접 보유합니다. ShapeElement /
  *   ImageElement / StrokeElement 는 v2 에서 [PageElement] 영역으로 격상되었습니다.
- * - **UDQ-4** (val immutable): `format` / `runs` 모두 `val` 로 immutable 입니다.
- * - **UDQ-5** (옵션 A — mixed): Paragraph 는 invariant 가 강한 entity 영역으로 `class` 로
+ * - `format` / `runs` 모두 `val` 로 immutable 입니다.
+ * - Paragraph 는 invariant 가 강한 entity 로 `class` 로
  *   정의됩니다. `data class` 의 `copy()` init 우회 위험을 회피합니다.
  *
  * # invariant

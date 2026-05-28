@@ -6,7 +6,7 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
- * [ImageEngine] 의 표준 구현 — Page-First Domain Model v2 정합 (DOCUNOTE-158 Stage 3).
+ * [ImageEngine] 의 표준 구현 — Page-First Domain Model v2 정합.
  *
  * # 책임 (builder-only)
  *
@@ -16,7 +16,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * Page.overlays 추가는 호출자 (ImageViewModel) 가
  * [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay] 로 dispatch 합니다.
  *
- * # v1 → v2 마이그레이션 (DOCUNOTE-158 Stage 3 — Tier B-2)
+ * # v1 → v2 마이그레이션
  *
  * - v1 `imageData: String` (Base64 inline) → v2 [ImageElement.referenceKey] (`.dnote` media/
  *   파트 entry key) 정합.
@@ -43,8 +43,8 @@ class ImageEngineImpl : ImageEngine {
         require(heightPixels >= 1) { "heightPixels must be >= 1 (got $heightPixels)" }
         require(dpi > 0f) { "dpi must be > 0 (got $dpi)" }
 
-        // EMU 변환: pixel / dpi * EMU_PER_INCH (CoordinateSystem.EMU_PER_INCH SSoT — DOCUNOTE-146 Stage 7).
-        // RectEMU(Long) cascade — Int → Long 격상 (DOCUNOTE-163 Phase 1 Stage 1 정합).
+        // EMU 변환: pixel / dpi * EMU_PER_INCH (CoordinateSystem.EMU_PER_INCH SSoT).
+        // RectEMU(Long) cascade — Int → Long 격상.
         val emuPerInch = CoordinateSystem.EMU_PER_INCH.toDouble()
         val widthEMU = (widthPixels.toDouble() / dpi.toDouble() * emuPerInch).toLong().coerceAtLeast(1L)
         val heightEMU = (heightPixels.toDouble() / dpi.toDouble() * emuPerInch).toLong().coerceAtLeast(1L)

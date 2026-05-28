@@ -7,7 +7,7 @@ import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
- * [StrokeEngine] 의 표준 구현 — Page-First Domain Model v2 정합 (DOCUNOTE-158 Stage 2).
+ * [StrokeEngine] 의 표준 구현 — Page-First Domain Model v2 정합.
  *
  * # 책임 (builder-only)
  *
@@ -17,7 +17,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay] 로 Page.overlays 추가
  * 를 dispatch 합니다.
  *
- * # v1 → v2 마이그레이션 (DOCUNOTE-158 Stage 2 — Tier B-1)
+ * # v1 → v2 마이그레이션
  *
  * - v1 `Stroke` (`handwriting/model/Stroke.kt`) → v2 [StrokeElement] (PageElement sealed
  *   자식 1/3) 직접 산출.

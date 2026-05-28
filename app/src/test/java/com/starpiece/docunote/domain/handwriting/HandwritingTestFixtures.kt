@@ -13,7 +13,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 /**
  * 손글씨 모듈 통합 테스트 픽스처 — v2 Page-First Domain Model 정합.
  *
- * # DOCUNOTE-178 Stage 1 — helper UPDATE 재설계 (UDQ-11 = A)
+ * # helper UPDATE 재설계
  *
  * v1 mutable 패턴 (`Section()` + `document.addSection(section)`) 은 v2 에서 폐기되었습니다.
  * 본 파일은 v2 immutable 구조 ([Document] → [PermanentPage] → TextFlow → Paragraph → Run +
@@ -244,5 +244,5 @@ object HandwritingTestFixtures {
 // 만약 Stroke (단독 클래스) 객체가 필요한 호출처가 있었다면, v2 에서는 [StrokeElement] 가
 // strokes 를 inline 보유하므로 (D4 결정), Stroke 클래스 자체를 우회합니다.
 //
-// 본 Worklog: DOCUNOTE-178 Stage 1 (UDQ-11 = A)
+// 본 Worklog:
 // ============================================================================

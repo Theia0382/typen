@@ -68,7 +68,7 @@ interface UndoStack {
      *
      * **호출 시점**: `EditorEngine.execute(command)` 의 분기에서 mutation 이 발생한 결과를
      * 산출하기 직전 — 명령 dispatch 직전의 (Document, Cursor, Selection) state 를 capture 한
-     * [DocumentSnapshot] 을 push (UDQ-7 = B 의 Undo/Redo 알고리즘). [EditorCommand.Undo] /
+     * [DocumentSnapshot] 을 push. [EditorCommand.Undo] /
      * [EditorCommand.Redo] / [EditorCommand.RollbackToSnapshot] 는 push 하지 않습니다.
      *
      * @param snapshot push 할 [DocumentSnapshot] (mutation 발생 직전의 모델 / cursor / selection).
@@ -85,7 +85,7 @@ interface UndoStack {
      * Redo semantics 가 어긋났음 — Redo 는 mutation 직후 state 로 forward 해야 하지만, 종전에는
      * Redo 가 다시 backward target 으로 되돌아가 fixed point 가 발생. ESC-1 옵션 B 정정으로
      * **호출자가 mutation 직후의 현재 state (`currentSnapshot`) 를 인자로 주입**하면 본 메서드는
-     * 그 인자를 RedoStack 에 push 하여 forward semantics 를 회복합니다 (UDQ-179-3 = non-nullable).
+     * 그 인자를 RedoStack 에 push 하여 forward semantics 를 회복합니다.
      *
      * **호출 시점**: `EditorEngine.undo(currentDocument, currentCursor, currentSelection)` 본문 —
      * 호출 직전 호출자는 `DocumentSnapshot(currentDocument, currentCursor, currentSelection)` 으로
@@ -114,7 +114,7 @@ interface UndoStack {
      * [undo] 와 대칭 — 종전 구현은 `undoStack.push(snapshot)` (즉 forward target 자체를 UndoStack
      * 에 push) 으로 Undo semantics 가 어긋났음. ESC-1 옵션 B 정정으로 **호출자가 mutation 직전의
      * 현재 state (`currentSnapshot`) 를 인자로 주입**하면 본 메서드는 그 인자를 UndoStack 에 push
-     * 하여 backward semantics 를 회복합니다 (UDQ-179-3 = non-nullable).
+     * 하여 backward semantics 를 회복합니다.
      *
      * **호출 시점**: `EditorEngine.redo(currentDocument, currentCursor, currentSelection)` 본문 —
      * 호출 직전 호출자는 `DocumentSnapshot(currentDocument, currentCursor, currentSelection)` 으로

@@ -7,7 +7,7 @@ import kotlinx.serialization.json.Json
 import org.junit.Test
 
 /**
- * [ParagraphFormat] 의 spaceBefore / spaceAfter 필드 단위 테스트 (DOCUNOTE-165 Stage 1).
+ * [ParagraphFormat] 의 spaceBefore / spaceAfter 필드 단위 테스트 .
  *
  * 검증 항목:
  * - 기본값 0L 검증

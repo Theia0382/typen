@@ -14,12 +14,12 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * DOCUNOTE-158 Iteration 7 Stage 1 단위 테스트 — EditorEngineImpl 의 §4.1 InsertText 안 `'\n'`
+ * 단위 테스트 — EditorEngineImpl 의 §4.1 InsertText 안 `'\n'`
  * 분기 (Domain Layer SSoT — F6 fix).
  *
  * # 검증 영역
  *
- * D_ITER7-1 = C-2 (Domain Layer SSoT) + UDQ_ITER7-4 = A 정합:
+ * -2 (Domain Layer SSoT) + 정합:
  *
  * - **`text == "\n"` 단독** → InsertParagraphBreak 단일 dispatch (paragraph 분할).
  * - **`text == "Hello\nWorld"`** → InsertText("Hello") + InsertParagraphBreak +
@@ -31,10 +31,10 @@ import org.junit.Test
  * - **`text == "Hello"` (no `'\n'`)** → 기존 path 보존 (재귀 무한 loop 회피 정합).
  * - **`text == ""`** → no-op (기존 분기 보존).
  *
- * # Pre-144 (`dced842`) path 정합
+ * # (`dced842`) path 정합
  *
- * 본 테스트는 Pre-144 의 `TextInputViewModel.insertText` 안 `'\n'` 감지 →
- * `createNewParagraph()` 자동 호출 책임의 Domain Layer 격상 (D_ITER7-1 = C-2) 정합 검증.
+ * 본 테스트는 의 `TextInputViewModel.insertText` 안 `'\n'` 감지 →
+ * `createNewParagraph` 자동 호출 책임의 Domain Layer 격상 (-2) 정합 검증.
  *
  * # R3 정합 — 재귀 무한 loop 회피
  *

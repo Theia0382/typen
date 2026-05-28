@@ -17,9 +17,9 @@ import kotlinx.serialization.Serializable
  * - `parentParagraph: Paragraph?` 양방향 참조 **폐기** (v2 단방향 트리)
  * - `bounds` 가 `var` (mutable) → `val` (immutable, [PageElement] 공통)
  * - `id` 타입: `String` → [ElementId] (v2 식별자 표준)
- * - `SelectableElement` 인터페이스 구현 **폐기** → **삭제** (DOCUNOTE-166 D3=A, 선택/핸들 책임은 Application/Presentation 으로 이전)
+ * - `SelectableElement` 인터페이스 구현 **폐기** → **삭제** (선택/핸들 책임은 Application/Presentation 으로 이전)
  * - `imageData: String` (Base64 inline) **폐기** → [referenceKey] 단일화
- *   (DOCUNOTE-120 패턴, .dnote v2.1 §6.6.4 — 이미지 바이너리는 `.dnote` media/ 파트로 분리)
+ *   (.dnote v2.1 §6.6.4 — 이미지 바이너리는 `.dnote` media/ 파트로 분리)
  * - `originalWidth` / `originalHeight` 필드 폐기 (실 이미지 크기는 [referenceKey] 가
  *   참조하는 media 파트에서 디코딩 단계에서 결정. 모델은 [bounds] 만 보유 — Page 좌표계 의 시각 크기)
  *
@@ -34,23 +34,13 @@ import kotlinx.serialization.Serializable
  *
  * **referenceKey 형식**: `.dnote` v2.1 §6.6.4 명명 규칙 (예: `media/img-{uuid}.png`).
  * 형식 검증은 본 element 책임이 아니며, [com.starpiece.docunote.domain.document.validation.DocumentValidator]
- * (Stage 7 추가 예정) 또는 .dnote reader 가 별도로 수행합니다.
- *
- * **v1 break 의도된 영역** (Acceptance Criteria #1 단서, Stage 8 누적 break):
- * - `Paragraph.elements: List<ParagraphElement>` 의 `ImageElement` 사용처
- * - `ImageElement.parentParagraph` 참조 코드
- * - `ImageElement.imageData` (Base64 inline) 사용 코드 — referenceKey 기반으로 전환 필요
- * - `ImageElement.originalWidth` / `originalHeight` 사용 코드 — bounds 기반 또는 media 디코딩으로 전환
- * - `SelectableElement` 다형 사용 (containsPoint / getHandlePositions 등) — DOCUNOTE-166 Stage 3 에서 인터페이스 삭제 완료
- * - `ImageElement.id: String` 사용 (이제 [ElementId])
- *
- * 위 break 는 Stage 8 (v1 폐기) / 후속 이슈 (Application / Presentation 흡수) 에서 해소됩니다.
+ * 또는 .dnote reader 가 별도로 수행합니다.
  *
  * @property id element 식별자 ([ElementId], Document 안 유일)
  * @property bounds Page-local EMU 바운딩 박스 (이미지 시각 크기)
  * @property zOrder 같은 Page overlay 안 렌더 순서 (작을수록 아래)
  * @property referenceKey `.dnote` 안 media/ 파트 entry key (예: `media/img-{uuid}.png`).
- *                        실제 이미지 바이너리는 `.dnote` media 파트에 저장됨 (DOCUNOTE-120 패턴).
+ *                        실제 이미지 바이너리는 `.dnote` media 파트에 저장됨.
  * @property mimeType MIME 타입 (`"image/png"`, `"image/jpeg"`, `"image/webp"`)
  * @property transform 변환 정보 (이동, 회전, 스케일)
  *
@@ -96,14 +86,13 @@ class ImageElement(
      *
      * **inline 필드 보존**: [id] / [zOrder] / [referenceKey] / [mimeType] / [transform] 모두 보존.
      *
-     * **타입** (DOCUNOTE-163 Phase 1 Stage 3, D9=A 정합): [bounds] (RectEMU, Long) 산술은
-     * Long 자연 처리.
+     * [bounds] (RectEMU, Long) 산술은 Long 자연 처리.
      *
      * @param deltaY Y 방향 평행 이동량 (EMU). 양수 = 아래로, 음수 = 위로.
      * @return 좌표가 평행 이동된 새 [ImageElement] (id / zOrder / image 속성 보존).
      */
     override fun translatedY(deltaY: Long): ImageElement {
-        // DOCUNOTE-163 Phase 1 Stage 3 (D9=A 정합): bounds 산술 Long 자연 처리.
+        // bounds 산술 Long 자연 처리.
         val translatedBounds = bounds.copy(
             top = bounds.top + deltaY,
             bottom = bounds.bottom + deltaY

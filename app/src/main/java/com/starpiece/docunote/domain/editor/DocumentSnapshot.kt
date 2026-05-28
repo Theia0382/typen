@@ -7,7 +7,7 @@ import com.starpiece.docunote.domain.document.model.Document
  *
  * **사용 시나리오**:
  * - **UndoStack entry**: 각 [EditorCommand] dispatch 직전의 모델 / cursor / selection state
- *   를 [DocumentSnapshot] 으로 capture 한 후 UndoStack 에 push (UDQ-7 = B 의 Undo/Redo 알고리즘).
+ *   를 [DocumentSnapshot] 으로 capture 한 후 UndoStack 에 push.
  * - **RedoStack entry**: [EditorCommand.Undo] 시 현재 state 를 RedoStack 에 push.
  * - **RollbackToSnapshot**: IME composing cancel path 에서 ViewModel 이 직전 commit 시점의
  *   [DocumentSnapshot] 을 보유하다 [EditorCommand.RollbackToSnapshot] 으로 복원 dispatch.

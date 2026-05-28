@@ -23,11 +23,9 @@ import kotlinx.serialization.Serializable
  *
  * - **D6** (TextBoxElement / MathFormulaElement 제거): Page 자식은 PermanentPage /
  *   EphemeralPage 2 종만 허용됩니다.
- * - **UDQ-5** (옵션 A — mixed): Page 는 invariant 가 강한 entity sealed 영역으로 `class`
- *   계층을 사용합니다 (자식들도 `class`).
- * - **D2** (init + 외부 validator 분리): 단일 인스턴스 invariant 는 자식의 `init` 블록
- *   에서, 관계 invariant (I-D / I-PP / I-EP2 / I-EP4 / I-TF1) 는 후속 Stage 7 의
- *   `DocumentValidator` 가 검증합니다.
+ * - Page 는 invariant 가 강한 entity sealed 로 `class` 계층을 사용합니다 (자식들도 `class`).
+ * - 단일 인스턴스 invariant 는 자식의 `init` 블록에서, 관계 invariant (I-D / I-PP /
+ *   I-EP2 / I-EP4 / I-TF1) 는 `DocumentValidator` 가 검증합니다.
  *
  * # invariant (자식 시점)
  *

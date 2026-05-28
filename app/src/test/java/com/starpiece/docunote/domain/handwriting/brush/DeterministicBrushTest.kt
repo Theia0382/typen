@@ -50,7 +50,7 @@ class DeterministicBrushTest : BaseTest() {
         // Act
         val profile = DeterministicBrush.getProfile(PenType.PRESSURE_PEN)
 
-        // Assert — DOCUNOTE-98 tune 후 PRESSURE_PEN 필압 범위 조정 (0.5/1.5 → 0.2/1.0)
+        // Assert — tune 후 PRESSURE_PEN 필압 범위 조정 (0.5/1.5 → 0.2/1.0)
         assertThat(profile).isEqualTo(
             BrushProfile(
                 minWidthFactor = 0.2f,
@@ -128,7 +128,7 @@ class DeterministicBrushTest : BaseTest() {
         // Act
         val result = DeterministicBrush.calculateWidth(profile, baseWidth, 0.0f)
 
-        // Assert — DOCUNOTE-98 tune: 2.0 * 0.2 * 1.0 = 0.4 (이전 0.5/1.5 → 0.2/1.0 조정)
+        // Assert — tune: 2.0 * 0.2 * 1.0 = 0.4 (이전 0.5/1.5 → 0.2/1.0 조정)
         assertThat(result).isWithin(0.001f).of(0.4f)
     }
 
@@ -141,7 +141,7 @@ class DeterministicBrushTest : BaseTest() {
         // Act
         val result = DeterministicBrush.calculateWidth(profile, baseWidth, 1.0f)
 
-        // Assert — DOCUNOTE-98 tune: 2.0 * 1.0 * 1.0 = 2.0
+        // Assert — tune: 2.0 * 1.0 * 1.0 = 2.0
         assertThat(result).isWithin(0.001f).of(2.0f)
     }
 
@@ -154,13 +154,13 @@ class DeterministicBrushTest : BaseTest() {
         // Act
         val result = DeterministicBrush.calculateWidth(profile, baseWidth, 0.5f)
 
-        // Assert — DOCUNOTE-98 tune: 2.0 * (0.2 + (1.0 - 0.2) * 0.5) * 1.0 = 2.0 * 0.6 = 1.2
+        // Assert — tune: 2.0 * (0.2 + (1.0 - 0.2) * 0.5) * 1.0 = 2.0 * 0.6 = 1.2
         assertThat(result).isWithin(0.001f).of(1.2f)
     }
 
     @Test
     fun `calculateWidth PRESSURE_PEN at pressure 0_7 with baseWidth 5`() {
-        // Arrange — DOCUNOTE-98 tune: baseWidth=5.0pt, pressure=0.7 → widthFactor=0.76 → 3.8pt
+        // Arrange — tune: baseWidth=5.0pt, pressure=0.7 → widthFactor=0.76 → 3.8pt
         val profile = DeterministicBrush.getProfile(PenType.PRESSURE_PEN)
         val baseWidth = 5.0f
 
@@ -295,7 +295,7 @@ class DeterministicBrushTest : BaseTest() {
         // Act
         val result = DeterministicBrush.calculateMaxWidth(profile, 2.0f)
 
-        // Assert — DOCUNOTE-98 tune (maxWidthFactor 1.5 → 1.0): 2.0 * 1.0 * 1.0 = 2.0
+        // Assert — tune (maxWidthFactor 1.5 → 1.0): 2.0 * 1.0 * 1.0 = 2.0
         assertThat(result).isWithin(0.001f).of(2.0f)
     }
 
@@ -356,7 +356,7 @@ class DeterministicBrushTest : BaseTest() {
 
     @Test
     fun `compatibility with current DeterministicBrush formula for PRESSURE_PEN`() {
-        // DOCUNOTE-98 tune 후 PRESSURE_PEN min/max: 0.2 / 1.0 (이전 0.5 / 1.5)
+        // tune 후 PRESSURE_PEN min/max: 0.2 / 1.0 (이전 0.5 / 1.5)
         // 수식: baseWidth * (minWidthFactor + (maxWidthFactor - minWidthFactor) * pressure) * widthMultiplier
         // PRESSURE_PEN: min=0.2, max=1.0, multiplier=1.0
 

@@ -4,7 +4,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import java.io.File
 
 /**
- * 썸네일 생성기 도메인 인터페이스 (DOCUNOTE-135 Stage 1 Step 3)
+ * 썸네일 생성기 도메인 인터페이스
  *
  * # 책임
  *

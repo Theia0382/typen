@@ -1,9 +1,9 @@
 package com.starpiece.docunote.domain.image
 
 /**
- * Image byte source resolver — Page-First Domain Model v2 정합 (DOCUNOTE-158 Iteration 13 Stage 5).
+ * Image byte source resolver — Page-First Domain Model v2 정합.
  *
- * # 책임 (UDQ_ITER13-8 = C — DIP 정합)
+ * # 책임 (DIP 정합)
  *
  * v2 [com.starpiece.docunote.domain.document.model.ImageElement] 의
  * `referenceKey: String` (`.dnote` v2.1 §6.6.4 의 `media/img-{uuid}.{ext}` 명명 규칙) 에
@@ -22,14 +22,14 @@ package com.starpiece.docunote.domain.image
  *
  * # `android.*` / `androidx.*` 의존 0
  *
- * Domain Layer 의 platform-agnostic 정책 (DOCUNOTE-149 §1) 을 준수한다 — 본 interface 는
+ * Domain Layer 의 platform-agnostic 정책을 준수한다 — 본 interface 는
  * `ByteArray` (kotlin/JVM 표준) 만 사용한다.
  *
  * # 호출 시점 (RC-IMAGE-7 결선)
  *
  * 1. **렌더링 시점**: [com.starpiece.docunote.presentation.image.cache.ImageBitmapCache.get]
  *    의 `byteSource` lambda 안에서 `resolveBytes(referenceKey)` 호출 — Bitmap 디코딩 byte
- *    공급. 캐시 hit 시 호출 0, miss 시 1회 호출 (Stage 5 §4.6.4).
+ *    공급. 캐시 hit 시 호출 0, miss 시 1회 호출.
  * 2. **직렬화 시점**: [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer.serialize]
  *    안 `extractAndReplaceImages` 가 [com.starpiece.docunote.domain.document.model.Document]
  *    의 [com.starpiece.docunote.domain.document.model.Page.overlays] 안
@@ -63,13 +63,13 @@ interface ImageByteSourceResolver {
         /**
          * Empty resolver — 항상 `null` 을 반환하는 no-op 구현.
          *
-         * # 사용처 (Stage 5 default)
+         * # 사용처 (default)
          *
          * - 단위 테스트 — `MediaBytesStore` 인스턴스 주입 비용 회피.
          * - DI 미정의 fallback — Image 영역 wire 가 누락된 호출자가 본 default 로 안전하게
          *   동작 (placeholder 렌더 + media/ entry skip).
          * - [com.starpiece.docunote.data.serializer.dnote.DnoteDocumentSerializer] 의 무인자
-         *   constructor — Stage 4 시점의 호출자 (테스트 / 단순 경로) 를 보존.
+         *   constructor — 기존 호출자 (테스트 / 단순 경로) 를 보존.
          */
         val EMPTY: ImageByteSourceResolver = object : ImageByteSourceResolver {
             override fun resolveBytes(referenceKey: String): ByteArray? = null
@@ -78,9 +78,9 @@ interface ImageByteSourceResolver {
 }
 
 /**
- * Image media byte sink — DOCUNOTE-158 Iteration 13 Stage 5 (RC-IMAGE-5 deserialize 결선).
+ * Image media byte sink.
  *
- * # 책임 (UDQ_ITER13-8 = C — DIP 정합)
+ * # 책임 (DIP 정합)
  *
  * `referenceKey: String` (`.dnote` v2.1 §6.6.4 의 `media/img-{uuid}.{ext}` 명명 규칙) → raw
  * byte payload (PNG / JPEG / WebP encoding) write 를 추상화한다. `.dnote` deserialize 시점

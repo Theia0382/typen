@@ -12,7 +12,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * DOCUNOTE-155 Stage 8 단위 테스트 — [EditorEngineImpl] 의 §10 Undo / Redo 본문.
+ * 단위 테스트 — [EditorEngineImpl] 의 §10 Undo / Redo 본문.
  *
  * # 검증 영역
  *
@@ -181,7 +181,7 @@ class EditorEngineImplUndoRedoTest {
     }
 
     // =================================================================================
-    // §10 — Undo / Redo 가 push 0 (UDQ-7 = B)
+    // §10 — Undo / Redo 가 push 0
     // =================================================================================
 
     @Test
@@ -259,7 +259,7 @@ class EditorEngineImplUndoRedoTest {
     }
 
     // =================================================================================
-    // §10 — RollbackToSnapshot 은 push 0 (UDQ-7 = B)
+    // §10 — RollbackToSnapshot 은 push 0
     // =================================================================================
 
     @Test

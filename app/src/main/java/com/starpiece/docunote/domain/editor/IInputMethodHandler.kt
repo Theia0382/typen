@@ -14,13 +14,13 @@ package com.starpiece.docunote.domain.editor
  * 생성하여 [EditorEngine.execute] 에 dispatch 합니다. Editor 는 Android `KeyEvent` /
  * `InputConnection` 에 직접 의존하지 않습니다.
  *
- * **composing 단순화 정책 — UDQ-8 = B (spec §9.1.2)**:
+ * **composing 단순화 정책 (spec §9.1.2)**:
  * composing 갱신마다 직전 buffer 의 char 들을 [EditorCommand.DeleteBackward] 로 폐기한 뒤
  * 새 buffer 를 [EditorCommand.InsertText] 로 삽입합니다. 이는 매 갱신마다 새 [com.starpiece.docunote.domain.document.model.RunId]
- * 가 발급되는 결과를 갖되 (UDQ-8 = B), Editor 모델의 단일성 ([EditorEngine] 만 모델 변경의
+ * 가 발급되는 결과를 갖되, Editor 모델의 단일성 ([EditorEngine] 만 모델 변경의
  * 단일 진입점) 을 보존합니다.
  *
- * **취소 path — UDQ-7 = B (spec §9.1.3 / §11.4)**:
+ * **취소 path (spec §9.1.3 / §11.4)**:
  * composing 시작 시점의 [DocumentSnapshot] 을 보존했다가 [cancelComposing] 호출 시
  * [EditorCommand.RollbackToSnapshot] 으로 복원합니다. UndoStack / RedoStack 변동 0 으로,
  * 사용자의 의도된 Undo/Redo 히스토리 안에 composing 노이즈가 누적되지 않습니다.
@@ -52,7 +52,7 @@ interface IInputMethodHandler {
      * composing 갱신 — 사용자가 자모 추가 / 변경 시 호출.
      *
      * 구현체는 직전 buffer 길이만큼 [EditorCommand.DeleteBackward] 를 dispatch 한 뒤
-     * 새 [composingText] 를 [EditorCommand.InsertText] 로 dispatch 합니다 (UDQ-8 = B 단순화).
+     * 새 [composingText] 를 [EditorCommand.InsertText] 로 dispatch 합니다.
      *
      * **invariant**: 본 메서드는 [beginComposing] 호출 후 ([isComposing] == true) 에만 유효
      * 합니다. 위반 시 구현체는 [IllegalArgumentException] 을 throw 해야 합니다.
@@ -79,7 +79,7 @@ interface IInputMethodHandler {
      * composing 취소 — composing buffer 폐기 + [EditorCommand.RollbackToSnapshot] 트리거.
      *
      * [beginComposing] 시점의 [DocumentSnapshot] 으로 모델 / cursor / selection 을 복원합니다.
-     * UndoStack / RedoStack 변동 0 (UDQ-7 = B). 호출 후 [composingText] 는 빈 문자열,
+     * UndoStack / RedoStack 변동 0. 호출 후 [composingText] 는 빈 문자열,
      * [isComposing] 은 false.
      *
      * **invariant**: 본 메서드는 [beginComposing] 호출 후 ([isComposing] == true) 에만 유효

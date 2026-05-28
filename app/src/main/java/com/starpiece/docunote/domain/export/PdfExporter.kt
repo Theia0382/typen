@@ -4,7 +4,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import java.io.OutputStream
 
 /**
- * Document → PDF 파일 출력 인터페이스 (DOCUNOTE-99 → DOCUNOTE-147 D7).
+ * Document → PDF 파일 출력 인터페이스.
  *
  * # 책임
  *
@@ -12,7 +12,7 @@ import java.io.OutputStream
  * 작성합니다. 호출자 (Repository / Editor / Library UI) 는 본 인터페이스에만 의존하며,
  * 구체 구현 (Android `PdfDocument`, 격리된 RenderingPipeline 등) 은 알지 못합니다 (DIP).
  *
- * # Domain Layer 순수성 (DOCUNOTE-147 D7)
+ * # Domain Layer 순수성
  *
  * 본 인터페이스는 `android.*` 패키지 의존이 없습니다. SAF [android.net.Uri] 해석과
  * `ContentResolver.openOutputStream(uri)` 호출은 호출자 (Repository) 의 책임으로
@@ -38,7 +38,7 @@ import java.io.OutputStream
  *
  * # 폰트 임베딩 (D9 / R1 자연 해소)
  *
- * `FontResolver` (DOCUNOTE-142) 가 PaintPool 에 주입되어, 앱 내장 NotoSansKR /
+ * `FontResolver` 가 PaintPool 에 주입되어, 앱 내장 NotoSansKR /
  * NotoSerifKR / NotoSansMono 가 디바이스 무관 동일하게 PDF 에 임베딩됩니다.
  * `Canvas.drawText` → PDF text object 변환 시 글리프가 자동 임베딩됩니다.
  *
@@ -51,7 +51,7 @@ import java.io.OutputStream
  * # 정책 미지원 요소 (D13)
  *
  * - **도형 / 이미지**: `RenderingPipeline` 자동 통합 → PDF 에 자연 출력
- * - **수식**: Phase 3+ 도입 예정 (현재 미지원, MathElement 미존재)
+ * - **수식**: 향후 도입 예정 (현재 미지원, MathElement 미존재)
  * - **선택 영역 / 커서**: `selection = null` → PDF 는 영속 콘텐츠만 출력
  *
  * # 스레드 / 예외 정책
@@ -81,7 +81,7 @@ import java.io.OutputStream
 interface PdfExporter {
 
     /**
-     * Document 를 PDF 로 출력합니다 (DOCUNOTE-147 D7 — OutputStream 추상화).
+     * Document 를 PDF 로 출력합니다 (OutputStream 추상화).
      *
      * # 동작
      *

@@ -6,12 +6,12 @@ package com.starpiece.docunote.domain.handwriting.model
  * 손글씨 입력 시 사용할 펜의 설정을 정의합니다.
  * Immutable data class로 구현되어 설정 변경 시 새 인스턴스를 생성합니다.
  *
- * MVP Phase 2:
+ * 향후 추가 예정:
  * - 기본 펜 설정 (타입, 색상, 굵기)
  * - 필압 범위 설정 (최소/최대 굵기)
  * - 투명도 설정
  *
- * Phase 3+:
+ * 추가 확장 예정:
  * - 질감 효과 설정
  * - 필압 곡선 커스터마이징
  * - 펜 프리셋 저장/불러오기
@@ -101,8 +101,7 @@ data class PenConfig(
     /**
      * ARGB alpha 를 0.0 ~ 1.0 Float 으로 변환.
      *
-     * # DOCUNOTE-158 Iteration 10 Stage 0 신설
-     * - **UDQ_ITER10-13 = D** 정합 — 도메인 메서드 캡슐화 (DRY / SSoT).
+     * 도메인 메서드 캡슐화 (DRY / SSoT).
      * - hardcoded `alpha / 255f` 폐기.
      *
      * @return alpha / [ALPHA_MAX] — 0.0 ~ 1.0 Float
@@ -113,8 +112,7 @@ data class PenConfig(
         /**
          * ARGB ALPHA_MAX (8-bit 표준).
          *
-         * # DOCUNOTE-158 Iteration 10 Stage 0 신설
-         * - **UDQ_ITER10-13 = D** 정합 — Domain Layer SSoT.
+         * Domain Layer SSoT.
          */
         const val ALPHA_MAX: Float = 255f
 

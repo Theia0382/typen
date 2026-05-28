@@ -8,7 +8,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 
 /**
- * [ShapeEngine] 의 표준 구현 — Page-First Domain Model v2 정합 (DOCUNOTE-158 Stage 3).
+ * [ShapeEngine] 의 표준 구현 — Page-First Domain Model v2 정합.
  *
  * # 책임 (builder-only)
  *
@@ -18,7 +18,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
  * (ShapeViewModel) 가 [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay] 로
  * dispatch 합니다.
  *
- * # v1 → v2 마이그레이션 (DOCUNOTE-158 Stage 3 — Tier B-2)
+ * # v1 → v2 마이그레이션
  *
  * - v1 `Document` 인자 의존 → 폐기 (Document mutation 책임 제거 — Page.overlays 추가는
  *   EditorEngine.execute 4-step atomic transaction 으로 통합).

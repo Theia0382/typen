@@ -13,14 +13,14 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * DOCUNOTE-158 Iteration 5 Stage 2 — Application chain 통합 테스트.
+ * Application chain 통합 테스트.
  *
- * # 본 테스트의 Stage 2 영역 정합 (UDQ_ITER5-22 = B + UDQ_ITER5-17 = A)
+ * # 본 테스트의 영역 정합 (+ )
  *
- * 본 테스트는 Iter 5 Stage 2 의 **R-CRIT 차단 해제** 와 **Application Layer 의 cursor placement
+ * 본 테스트는 **R-CRIT 차단 해제** 와 **Application Layer 의 cursor placement
  * chain 정합** 을 단위 검증합니다. 기존 [EditorEngineImplCursorTest] 가 cursor 이동의 다양한
  * Direction / Granularity 조합을 검증하는 반면, 본 테스트는 **`MoveCursor(CursorTarget.Coordinate)`
- * 단일 path 의 정합** 에 집중하여 Stage 3 (tap → cursor placement chain — TapToMoveCursorLayer
+ * 단일 path 의 정합** 에 집중하여 (tap → cursor placement chain — TapToMoveCursorLayer
  * + CursorLayer) 의 진입 조건의 단위 검증을 보강합니다.
  *
  * # Application chain 의 단계
@@ -34,26 +34,26 @@ import org.junit.Test
  * 5. [LayoutEngine.hitTestText] — Page-local EMU → (paragraphId, charOffset) 매핑.
  * 6. [EditorResult] — Success / NoOp 분기 + Selection.collapse.
  *
- * # 검증 매트릭스 (Stage 2 영역 한정)
+ * # 검증 매트릭스 (영역 한정)
  *
  * | # | 시나리오 | 검증 항목 |
  * |---|---------|----------|
  * | A1 | hitTestText 성공 → Cursor 매핑 + Selection collapse | EditorResult 의 Cursor 정합 + selection.isCollapsed |
- * | A2 | hitTestText null (UDQ_ITER5-13 = A 정합 — 빈 영역 hit) → NoOp + Document 보존 | NoOp outcome + Document referential identity |
+ * | A2 | hitTestText null (정합 — 빈 영역 hit) → NoOp + Document 보존 | NoOp outcome + Document referential identity |
  * | A3 | StubLayoutEngine 의 hitTestTextCalls 인자 정합 (pageId / pointPageLocal 정확 전달) | call recording 정합 |
  * | A4 | EditorResult.outcome 의 Success / NoOp 분기 정합 | ExecutionOutcome.Success vs NoOp("MoveCursor target unresolvable") |
  * | A5 | Document 무변동 + cursor 갱신 (referential identity) | result.document === input document |
  * | A6 | NotImplementedError throw 0 (R-CRIT 차단 해제 — Application 단) | StubLayoutEngine 정합 production 호출 흐름 무 throwable |
  * | A7 | active selection 도 Coordinate hit 시 collapsed 됨 | Selection.collapsed 의 anchor / focus = newCursor |
  *
- * # DOCUNOTE-153 흡수 영역 명시 (UDQ_ITER5-17 = A)
+ * # 흡수 영역 명시
  *
- * 본 테스트는 DOCUNOTE-153 의 잔여 작업 (Application chain 의 Coordinate 시나리오 단위 테스트
- * 보강) 을 본 Stage 2 안 흡수 — DOCUNOTE-153 별도 jira issue 발급 0 (UDQ_ITER5-17 = A 정합).
+ * 본 테스트는 의 잔여 작업 (Application chain 의 Coordinate 시나리오 단위 테스트
+ * 보강) 을 본 안 흡수 — 별도 jira issue 발급 0 (정합).
  *
  * # Domain Layer 순수성
  *
- * `android.*` / `androidx.*` 의존 0 — [StubLayoutEngine] 만 사용 (Robolectric 회피 — Stage 2
+ * `android.*` / `androidx.*` 의존 0 — [StubLayoutEngine] 만 사용 (Robolectric 회피
  * 의 R2 정합).
  */
 class EditorEngineImplCoordinateMoveCursorTest {
@@ -125,7 +125,7 @@ class EditorEngineImplCoordinateMoveCursorTest {
     }
 
     // =================================================================================
-    // A2 — hitTestText null (UDQ_ITER5-13 = A 정합 — 빈 영역 hit) → NoOp + Document 보존
+    // A2 — hitTestText null (정합 — 빈 영역 hit) → NoOp + Document 보존
     // =================================================================================
 
     @Test
@@ -140,7 +140,7 @@ class EditorEngineImplCoordinateMoveCursorTest {
         val targetPageId = builder.permanentPageIds.first()
         val targetPoint = PointEMU(x = 999_999, y = 999_999)  // 빈 영역 시뮬레이션.
 
-        // hitTestText 의 시뮬레이션 응답 — null (UDQ_ITER5-13 = A 정합 — 빈 영역 hit = null).
+        // hitTestText 의 시뮬레이션 응답 — null (정합 — 빈 영역 hit = null).
         stubLayoutEngine.stubTextHitResult = null
 
         val result = engine.execute(
@@ -495,7 +495,7 @@ class EditorEngineImplCoordinateMoveCursorTest {
         val originalCursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
         val originalSelection = Selection.collapsed(originalCursor)
 
-        // hitTestText null 시뮬레이션 — 빈 영역 hit (UDQ_ITER5-13 = A 정합).
+        // hitTestText null 시뮬레이션 — 빈 영역 hit (정합).
         stubLayoutEngine.stubTextHitResult = null
 
         val result = engine.execute(

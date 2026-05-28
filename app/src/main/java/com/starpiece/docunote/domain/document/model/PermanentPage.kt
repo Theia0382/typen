@@ -11,13 +11,13 @@ import kotlinx.serialization.Serializable
  * 입니다. 다음의 두 핵심 특성을 갖습니다:
  *
  * - **자기 흐름 owner**: 본 페이지가 [flow] 를 instance identity 기준으로 단독 소유합니다
- *   (I-TF1). 같은 [TextFlow] 인스턴스가 두 개 이상의 PermanentPage 에 reference 될 수 없습니다 (Stage 7 [com.starpiece.docunote.domain.document.validation.DocumentValidator] 검증).
+ *   (I-TF1). 같은 [TextFlow] 인스턴스가 두 개 이상의 PermanentPage 에 reference 될 수 없습니다 ([com.starpiece.docunote.domain.document.validation.DocumentValidator] 검증).
  * - **자동 소멸 안 됨**: LayoutEngine 의 흐름 재계산 결과로 자동 폐기되지 않습니다.
  *   사용자가 명시적으로 삭제하기 전까지 잔존합니다.
  *
  * 본 PermanentPage 의 [flow] 는 0..n 개의 자식 [EphemeralPage] 들에 의해 share 되며,
  * 자식 EphemeralPage 들의 [PageId] 는 본 클래스의 [ephemeralPageIds] 에 정렬된 순서로
- * 등록됩니다 (I-D4 — Document.pages 안 자식 EphemeralPage 의 등장 순서와 일치, Stage 7
+ * 등록됩니다 (I-D4 — Document.pages 안 자식 EphemeralPage 의 등장 순서와 일치,
  * [com.starpiece.docunote.domain.document.validation.DocumentValidator] 검증).
  *
  * # 격상 시 PageId 승계
@@ -28,10 +28,10 @@ import kotlinx.serialization.Serializable
  * # 결정 매트릭스 반영
  *
  * - **D6** (Page 자식 2 종): 본 클래스는 [Page] 의 자식 중 하나입니다.
- * - **UDQ-5** (옵션 A — mixed): invariant 가 강한 entity 영역으로 `class` 정의.
- * - **D2** (init + 외부 validator 분리): 단일 인스턴스 invariant (I-D5 / I-P3) 는 본
+ * - invariant 가 강한 entity 로 `class` 정의.
+ * - 단일 인스턴스 invariant (I-D5 / I-P3) 는 본
  *   `init` 블록에서 검증, 관계 invariant (I-D2 / I-D3 / I-D4 / I-D6 / I-PP2 / I-PP3 /
- *   I-PP4 / I-EP2 / I-EP4 / I-TF1 등) 는 [com.starpiece.docunote.domain.document.validation.DocumentValidator] (Stage 7) 책임.
+ *   I-PP4 / I-EP2 / I-EP4 / I-TF1 등) 는 [com.starpiece.docunote.domain.document.validation.DocumentValidator] 책임.
  *
  * # invariant (단일 인스턴스 — init 블록 검증)
  *
@@ -42,7 +42,7 @@ import kotlinx.serialization.Serializable
  * - **I-PP1** (`flow` 항상 존재): nullable 아닌 [TextFlow] 타입으로 컴파일 시점 보장
  *   (별도 init 검증 0).
  * - **I-P4** (`overlays` bounds 가 페이지 영역과 교차): 본 Stage 에서 *잠정 검증 미적용*
- *   (UDQ-1 default 결정 후 정밀화 / Stage 7 [com.starpiece.docunote.domain.document.validation.DocumentValidator] 책임 영역).
+ *   ([com.starpiece.docunote.domain.document.validation.DocumentValidator] 책임).
  *
  * # Domain Layer 순수성
  *

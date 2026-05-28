@@ -35,7 +35,7 @@ import kotlinx.serialization.Serializable
  * # 결정 매트릭스 반영
  *
  * - **D6** (Page 자식 2 종): 본 클래스는 [Page] 의 자식 중 하나입니다.
- * - **UDQ-5** (옵션 A — mixed): invariant 가 강한 entity 영역으로 `class` 정의.
+ * - invariant 가 강한 entity 로 `class` 정의.
  * - **D2** (init + 외부 validator 분리): 단일 인스턴스 invariant (I-EP1 / I-P3) 는 본
  *   `init` 블록에서, 관계 invariant (I-D3 / I-EP2 / I-EP4) 는
  *   [com.starpiece.docunote.domain.document.validation.DocumentValidator] 책임.

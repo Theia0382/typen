@@ -4,14 +4,13 @@ import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.model.FontSizePresets
 
-// DOCUNOTE-155 Stage 10 (D8 = B): v1 `Selection as SelectionModel` import 폐기.
+// v1 `Selection as SelectionModel` import 폐기.
 // v1 `domain/editor/model/Selection.kt` 가 폐기되었으며, 본 파일의 [EditorState.selection]
 // 필드 또한 폐기됩니다 (호환 wrapper 미도입 — D8 = B 정합).
 
 /**
- * 커서 위치 정보 (Paragraph 기반) — v1 잔존 entity (DOCUNOTE-155 Stage 10).
+ * 커서 위치 정보 (Paragraph 기반) — v1 잔존 entity.
  *
- * # Stage 10 — DOCUNOTE-155 변경 사항 (D8 = B)
  *
  * - Domain Model v0.4 (Page-First) 적용으로 v1 의 [com.starpiece.docunote.domain.document.model.Section]
  *   클래스가 폐기되었습니다. 이에 따라 본 entity 의 `section: Section` 필드 또한 폐기됩니다
@@ -20,8 +19,7 @@ import com.starpiece.docunote.domain.model.FontSizePresets
  *   `paragraph.runs.sumOf { it.text.length }` (textLength 동일 의미) 로 대체됩니다.
  * - 본 entity 는 v2 EditorEngine / EditorEngineImpl / EditorViewModel 와 무관하며,
  *   다른 Layer (Handwriting / Image / Shape / Compose) 의 v1 호출자가 마이그레이션 완료될 때까지
- *   잔존합니다. 후속 issue: DOCUNOTE-156 (Handwriting) / DOCUNOTE-157 (Image / Shape) /
- *   DOCUNOTE-158 (Rendering / Compose).
+ *   잔존합니다.
  *
  * # 기존 의미 (v1 잔존)
  *
@@ -58,9 +56,8 @@ data class CursorPosition(
 }
 
 /**
- * 편집기 상태 — v1 잔존 entity (DOCUNOTE-155 Stage 10).
+ * 편집기 상태 — v1 잔존 entity.
  *
- * # Stage 10 — DOCUNOTE-155 변경 사항 (D8 = B)
  *
  * v1 `selection: SelectionModel?` 필드가 폐기되었습니다 (v1 `domain/editor/model/Selection.kt`
  * 폐기). v2 selection 은 [com.starpiece.docunote.domain.editor.Selection] (anchor / focus
@@ -68,7 +65,7 @@ data class CursorPosition(
  * [EditorViewModel] 가 직접 관리합니다.
  *
  * 본 entity 는 v2 EditorViewModel 와 무관하며, 다른 Layer (Compose Layer / TextLayer) 의
- * v1 호출자가 마이그레이션 완료될 때까지 잔존합니다 (DOCUNOTE-158).
+ * v1 호출자가 마이그레이션 완료될 때까지 잔존합니다.
  *
  * @property cursorPosition 현재 커서 위치
  * @property currentFormat 다음 입력에 적용될 서식
@@ -79,20 +76,19 @@ data class EditorState(
 )
 
 /**
- * 간소화된 텍스트 서식 (MVP Phase 1)
+ * 간소화된 텍스트 서식
  *
  * MVP에서는 최소한의 서식만 지원합니다:
  * - Bold (굵게)
  * - Italic (기울임)
  * - Underline (밑줄)
  * - Strikethrough (취소선)
- * - Font Size (폰트 크기: Float 포인트 값, DOCUNOTE-39)
+ * - Font Size (폰트 크기: Float 포인트 값)
  * - Font Family (폰트 패밀리: Sans Serif/Serif/Monospace)
  *
- * Phase 2 추가:
+ * 향후 추가 예정:
  * - Color (색상)
  *
- * DOCUNOTE-39 변경사항:
  * - fontSize가 FontSize enum에서 Float 타입으로 변경됨
  * - FontSizePresets를 통해 표준 크기 프리셋 제공
  * - half-points 변환은 FontSizePresets.toHalfPoints() 사용
@@ -122,9 +118,9 @@ data class SimpleTextFormat(
     val isItalic: Boolean = false,
     val isUnderline: Boolean = false,
     val isStrikethrough: Boolean = false,
-    val fontSize: Float = FontSizePresets.DEFAULT,  // DOCUNOTE-39: Float 타입으로 변경
+    val fontSize: Float = FontSizePresets.DEFAULT,
     val fontFamily: com.starpiece.docunote.domain.document.model.FontFamily = com.starpiece.docunote.domain.document.model.FontFamily.SANS_SERIF,
-    val color: Int = 0xFF000000.toInt()  // ARGB: 검정색 (DOCUNOTE-36)
+    val color: Int = 0xFF000000.toInt()  // ARGB: 검정색
 ) {
     /**
      * 서식 병합
@@ -152,8 +148,8 @@ data class SimpleTextFormat(
             italic = isItalic,
             underline = isUnderline,
             strikethrough = isStrikethrough,
-            fontSize = FontSizePresets.toHalfPoints(fontSize),  // DOCUNOTE-39: FontSizePresets 사용
-            color = color  // DOCUNOTE-36: TextColor 지원
+            fontSize = FontSizePresets.toHalfPoints(fontSize),
+            color = color
         )
     }
 
@@ -171,8 +167,8 @@ data class SimpleTextFormat(
                 isItalic = textFormat.italic,
                 isUnderline = textFormat.underline,
                 isStrikethrough = textFormat.strikethrough,
-                fontSize = FontSizePresets.fromHalfPoints(textFormat.fontSize),  // DOCUNOTE-39: FontSizePresets 사용
-                color = textFormat.color  // DOCUNOTE-36: TextColor 지원
+                fontSize = FontSizePresets.fromHalfPoints(textFormat.fontSize),
+                color = textFormat.color
             )
         }
     }
@@ -222,14 +218,14 @@ enum class CursorDirection {
     /**
      * 위 (이전 줄)
      *
-     * MVP: 미지원 (Phase 2에서 구현)
+     * 현재 미지원 (향후 구현)
      */
     UP,
 
     /**
      * 아래 (다음 줄)
      *
-     * MVP: 미지원 (Phase 2에서 구현)
+     * 현재 미지원 (향후 구현)
      */
     DOWN
 }

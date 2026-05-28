@@ -4,7 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 /**
- * [DefaultFileNameGeneratorImpl] 단위 테스트 (DOCUNOTE-137).
+ * [DefaultFileNameGeneratorImpl] 단위 테스트 .
  *
  * # 시나리오 (Planning §6.1.1)
  *

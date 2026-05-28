@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
  *
  * dnote-format-spec v2.4 §6.6.2 정합 — x / y 는 Long EMU.
  *
- * Phase 3+ 확장 영역:
+ * 향후 확장 예정:
  * - 속도 정보 추가 (velocity)
  * - 터치 반경 정보 (touchRadius)
  * - 기울기 정보 (tilt)

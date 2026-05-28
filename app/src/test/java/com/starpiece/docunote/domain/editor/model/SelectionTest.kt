@@ -13,11 +13,11 @@ import org.junit.Test
 /**
  * Selection data class 단위 테스트 — v2 Page-First Domain Model 정합.
  *
- * # DOCUNOTE-178 Stage 4 — v1 → v2 mapping
+ * # v1 → v2 mapping
  *
  * v1 Selection 의 `Single` (단일 Paragraph + startOffset / endOffset) / `Multi` (paragraphs
  * list + startOffset / endOffset) sealed 구조는 v2 에서 폐기되었습니다 (Editor spec v0.3
- * §3.2, UDQ-2 = C). v2 Selection 은 단순 두 [Cursor] (anchor / focus) 쌍 immutable
+ * §3.2). v2 Selection 은 단순 두 [Cursor] (anchor / focus) 쌍 immutable
  * data class 입니다.
  *
  * v1 의 `getSelectedText()` / `contains(offset)` / `length` / `isEmpty` / `normalize()`

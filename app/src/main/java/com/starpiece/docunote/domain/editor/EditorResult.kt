@@ -8,7 +8,7 @@ import com.starpiece.docunote.domain.layout.exception.SplitFailureException
 /**
  * `EditorEngine.execute(command)` 의 결과 — 새 [Document] / [Cursor] / [Selection] + outcome.
  *
- * **UDQ-9 = A** — Editor spec v0.3 §10.4: EditorEngine 의 모든 dispatch 결과는 본 단일
+ * Editor spec v0.3 §10.4: EditorEngine 의 모든 dispatch 결과는 본 단일
  * [EditorResult] 데이터 클래스로 통일 표현됩니다. ViewModel 은 [document] / [cursor] /
  * [selection] 으로 StateFlow 를 갱신하고, [outcome] 으로 사용자 피드백 / 로깅 / 통계 처리를
  * 수행합니다.
@@ -40,7 +40,7 @@ data class EditorResult(
 /**
  * `EditorEngine.execute(command)` 의 outcome — 사용자 피드백을 위한 sealed interface.
  *
- * **UDQ-9 = A** — Editor spec v0.3 §10.4: outcome 은 ViewModel 이 사용자에게 알림 / 토스트 /
+ * Editor spec v0.3 §10.4: outcome 은 ViewModel 이 사용자에게 알림 / 토스트 /
  * UI 상태 변경 / 통계 로깅 등을 수행하는 데 사용되는 명시 결과입니다. 단순한 boolean
  * 성공 / 실패 대신, 케이스별 sealed 자식으로 표현되어 exhaustive when 처리가 강제됩니다.
  *

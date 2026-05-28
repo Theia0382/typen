@@ -26,16 +26,16 @@ import kotlinx.serialization.Serializable
  * # 결정 매트릭스 반영
  *
  * - **D5** (sealed 분기 없음): PageSettings 는 sealed 분기 영역이 아닙니다 (단일 data class).
- * - **UDQ-1** (default 보존): v1 의 SSoT default 값 (A4 = 7,560,000 × 10,692,000 EMU /
+ * - **default 보존**: v1 의 SSoT default 값 (A4 = 7,560,000 × 10,692,000 EMU /
  *   margin = 1,440,000 EMU 사방 / Portrait) 을 본 v2 에 그대로 보존합니다. 본 클래스 /
  *   [PageSize] / [PageMargins] 의 companion object 에 컴파일 타임 const + 인스턴스 default
  *   를 명시합니다.
- * - **UDQ-2** (Preset 보존): [com.starpiece.docunote.domain.layout.model.PageSizePreset] /
- *   [com.starpiece.docunote.domain.layout.model.MarginPreset] 파일은 보존됩니다 (본 Stage
- *   에서 수정 금지). 본 v2 PageSettings 는 두 enum 을 import 하지 않으며, 두 enum 의
+ * - **Preset 보존**: [com.starpiece.docunote.domain.layout.model.PageSizePreset] /
+ *   [com.starpiece.docunote.domain.layout.model.MarginPreset] 파일은 보존됩니다. 본 v2
+ *   PageSettings 는 두 enum 을 import 하지 않으며, 두 enum 의
  *   `widthEMU / heightEMU / topEMU / ...` 와 본 v2 의 default 값은 *같은 수치* 를 가지지만
  *   **서로 독립** 합니다 (Int v1 ↔ Long v2 의 데이터 타입 분리 + 본 모델 시그니처에 preset
- *   필드 미포함). 두 위치 sync 보장은 단위 테스트 (Stage 7 또는 후속 144-C) 책임.
+ *   필드 미포함). 두 위치 sync 보장은 단위 테스트 책임.
  *
  * # invariant
  *
@@ -83,7 +83,6 @@ data class PageSettings(
         /**
          * 기본 PageSettings — A4 + 40mm margin + Portrait.
          *
-         * # UDQ-1 default 보존
          *
          * v1 [com.starpiece.docunote.domain.document.model.TextFormat.kt 안 PageSettings]
          * 의 default 값과 동일:
@@ -106,10 +105,8 @@ data class PageSettings(
  * (1 inch = 914,400 EMU, 1 mm = 36,000 EMU) 이며, 본 v2 에서는 [Long] 으로 표현하여
  * 매우 큰 페이지 (Custom A0+ 등) 표현 여유를 확보합니다.
  *
- * # UDQ-2 Preset 보존
- *
- * [com.starpiece.docunote.domain.layout.model.PageSizePreset] enum 은 보존되며 (본 Stage
- * 수정 금지), UI label / preset 자동 감지 (`fromDimensions`) 영역에서 사용됩니다. 본 클래스
+ * [com.starpiece.docunote.domain.layout.model.PageSizePreset] enum 은 보존되며,
+ * UI label / preset 자동 감지 (`fromDimensions`) 에서 사용됩니다. 본 클래스
  * 의 [A4] / [A5] companion 상수는 PageSizePreset 의 동명 enum entry 와 *같은 EMU 수치* 를
  * 갖지만 **서로 독립적인 SSoT 위치** 입니다. 두 위치 sync 보장은 단위 테스트 책임.
  *
@@ -151,19 +148,15 @@ data class PageSize(
  *
  * Domain Model spec v0.2 §3.10 의 sub-data class. 4 면 여백을 EMU [Long] 으로 표현합니다.
  *
- * # UDQ-2 Preset 보존
- *
- * [com.starpiece.docunote.domain.layout.model.MarginPreset] enum 은 보존되며 (본 Stage
- * 수정 금지), UI label / preset 자동 감지 (`fromMargins`) 영역에서 사용됩니다. 본 클래스
+ * [com.starpiece.docunote.domain.layout.model.MarginPreset] enum 은 보존되며,
+ * UI label / preset 자동 감지 (`fromMargins`) 에서 사용됩니다. 본 클래스
  * 의 [DEFAULT_40MM] companion 상수는 MarginPreset.NORMAL 의 EMU 값과 *동일 수치* 를
  * 갖지만 **서로 독립적인 SSoT 위치** 입니다. 두 위치 sync 보장은 단위 테스트 책임.
  *
- * # 4면 필드 순서 SSoT (DOCUNOTE-162 Stage 2 / DEF-7)
- *
- * 4면 필드 순서는 `left, top, right, bottom` 으로 통일됩니다. 이는 Android Framework
+ * **4면 필드 순서 SSoT**: `left, top, right, bottom` 으로 통일됩니다. 이는 Android Framework
  * (`Rect` / `RectF`) 와 본 모듈의 [com.starpiece.docunote.domain.layout.model.RectEMU] /
  * [com.starpiece.docunote.domain.layout.model.Rectangle2D] 의 필드 순서와 일관됩니다.
- * 모든 호출 site 는 named argument 사용을 강제합니다 (UDQ-3=A).
+ * 모든 호출 site 는 named argument 사용을 강제합니다.
  *
  * @property left 좌측 여백 (EMU, >= 0)
  * @property top 상단 여백 (EMU, >= 0)

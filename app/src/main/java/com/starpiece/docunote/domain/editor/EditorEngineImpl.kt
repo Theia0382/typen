@@ -31,27 +31,25 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
 /**
  * Editor v0.3 spec §4 ~ §10 알고리즘의 표준 구현체.
  *
- * # 본 Stage (DOCUNOTE-155 Stage 3 + Stage 4 + Stage 5) 영역
- *
- * spec §4 (사용자 입력 → 모델 변경 명령) 본문 구체화 (Stage 3):
+ * spec §4 (사용자 입력 → 모델 변경 명령):
  *   - §4.1 [executeInsertText] — cursor 위치에 [EditorCommand.InsertText.text] 삽입.
  *   - §4.2 [executeDeleteBackward] / [executeDeleteForward] — Backspace / Delete (I-FP5 강제).
  *   - §4.4 [executeApplyTextFormat] — selection 안 Run 분할 + format 적용.
  *   - §4.5 [executeApplyParagraphFormat] — paragraph format 단일 교체.
  *
- * spec §5 (overlay 추가 + 격상 트리거) 본문 구체화 (Stage 4):
+ * spec §5 (overlay 추가 + 격상 트리거):
  *   - §5 [executeAddOverlay] — PermanentPage 단순 추가 vs EphemeralPage 격상 트리거 분기.
  *     EphemeralPage 대상 시 [LayoutEngine.promote] 호출 (atomic 6-step transaction) +
  *     [PromotionFailureException] catch.
  *
- * spec §6 + §4.6 + §3.3 / §10 / §11 본문 구체화 (Stage 5 — AC4 핵심 identifier-based lookup):
+ * spec §6 + §4.6 + §3.3 / §10 / §11 (identifier-based lookup):
  *   - §4.6 [executeMoveCursor] / [executeExtendSelection] — cursor 이동 + selection 확장.
  *   - §6.1 [relocateCursor] / [relocateSelection] — reflow 후 cursor.pageId 갱신.
  *   - §6.3 [clampFocusToAnchorOwnerPermanentPage] — cross-PermanentPage selection 차단.
  *   - §3.3 / §10 / §11 [queryCaretScreenPosition] / [querySelectionBounds] / [resolveCursorAtPoint]
  *     — LayoutEngine 위임 (paragraphId / charOffset SSoT 식별자 lookup).
  *
- * spec §8.1 + §4.1 변형 본문 구체화 (Stage 6):
+ * spec §8.1 + §4.1 변형:
  *   - §8.1 [executeInsertNewPageAfter] — anchor 페이지 직후에 빈 PermanentPage 삽입.
  *     anchorPage 가 EphemeralPage 면 부모 PermanentPage 다음 위치 (자식 chain 직후) 에
  *     배치 (I-D4 정합 — [computeInsertIndexAfter]).
@@ -60,15 +58,15 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  *     [ParagraphId] 발급 + 동일 [com.starpiece.docunote.domain.document.model.ParagraphFormat]
  *     보존 ([splitParagraphAtCharOffset]). cursor 는 rightPart 의 charOffset 0 으로 이동.
  *
- * spec §9 + §11.4 본문 구체화 (Stage 7):
+ * spec §9 + §11.4:
  *   - §11.4 [executeRollbackToSnapshot] — IME composing cancel path 의 단일 진입점.
  *     명시 [DocumentSnapshot] 으로 모델 / cursor / selection 을 복원하고 LayoutEngine 에
  *     전체 재계산을 위임 ([LayoutEngine.layoutDocument]). UndoStack / RedoStack 변동 0
- *     (UDQ-7 = B). [com.starpiece.docunote.domain.editor.IInputMethodHandler] 의 Presentation
+ *     . [com.starpiece.docunote.domain.editor.IInputMethodHandler] 의 Presentation
  *     Layer 구현체 ([com.starpiece.docunote.presentation.input.AndroidInputMethodHandler]) 가
  *     [EditorCommand.RollbackToSnapshot] 으로 dispatch.
  *
- * spec §10 본문 구체화 (Stage 8):
+ * spec §10:
  *   - §10 [undo] / [redo] — UndoStack 의 직전 / forward snapshot 으로 rollback.
  *     [LayoutEngine.layoutDocument] 전체 재계산 위임 (incremental cascading 만으로는 임의
  *     시점으로의 jump rollback 결과 표현 불가).
@@ -84,7 +82,7 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  * 로 묶는 debounce buffering ([CursorPolicy.insertBufferWindowMs] /
  * [CursorPolicy.deleteBufferWindowMs] 기반) 은 후속 보강 영역.
  *
- * # AC2 — 격상 트리거 detection (I-FP3 강제 — Stage 4 핵심)
+ * # AC2 — 격상 트리거 detection (I-FP3 강제)
  *
  * 사용자가 EphemeralPage 위에 overlay (Stroke / Shape / Image) 를 추가하면 LayoutEngine 의
  * 격상 atomic transaction 이 발동되어 EphemeralPage 가 PermanentPage 로 교체되며 PageId 가
@@ -104,7 +102,7 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  * 으로 ViewModel 에 보고. cross-PermanentPage 의 paragraph 병합은 명시 사용자 정책으로만
  * 허용 (Editor spec v0.3 §4.2.5).
  *
- * # AC4 — identifier-based lookup (Stage 5 핵심)
+ * # AC4 — identifier-based lookup
  *
  * Editor 의 query 메서드 ([queryCaretScreenPosition] / [querySelectionBounds] /
  * [resolveCursorAtPoint]) 는 모두 [Cursor.paragraphId] / [Cursor.charOffset] SSoT 식별자만으로
@@ -120,7 +118,7 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  * # immutable copy-on-write 정책
  *
  * Document / PermanentPage / TextFlow / Paragraph / Run 은 모두 `class` (data class 아님 —
- * UDQ-5 옵션 A) 이므로 자동 `.copy()` 가 없습니다. 본 클래스는 명시 생성자 호출로
+) 이므로 자동 `.copy()` 가 없습니다. 본 클래스는 명시 생성자 호출로
  * immutable copy-on-write 패턴을 구현합니다 — 변경되지 않은 element 인스턴스는 그대로
  * 보존되어 구조적 sharing 이 유지됩니다.
  *
@@ -128,7 +126,7 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  *
  * 본 클래스 + 모든 시그니처 / 구현 타입은 Domain Layer 위치 — `android.*` / `androidx.*`
  * 의존 0. IME / 하드웨어 키보드 통합은 [IInputMethodHandler] 인터페이스로 위임 (Presentation
- * Layer 가 구현, DOCUNOTE-155 Stage 7).
+ * Layer 가 구현).
  *
  * @property layoutEngine reflow / 격상 / Split / Merge / EphemeralPage 자동 생성·소멸 책임.
  * @property undoStack Undo / Redo snapshot LIFO 보관소. mutation 발생 직전의 [DocumentSnapshot]
@@ -340,7 +338,7 @@ class EditorEngineImpl(
      *
      * # 정책 — mutation 발생 여부 판정 (D7 = B 의 단순 LIFO stack)
      *
-     * - **push 0** (UDQ-7 = B 강제):
+     * - **push 0** (Undo / Redo / Rollback 은 push 하지 않음):
      *   - [EditorCommand.Undo] / [EditorCommand.Redo] / [EditorCommand.RollbackToSnapshot] —
      *     본 명령들은 stack 자체를 조작하므로 push 시 무한 loop / 부정합 발생.
      *   - [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] — cursor / selection
@@ -375,7 +373,7 @@ class EditorEngineImpl(
         command: EditorCommand,
         outcome: ExecutionOutcome
     ): Boolean {
-        // UDQ-7 = B 강제 — Undo / Redo / RollbackToSnapshot 은 push 0.
+        // Undo / Redo / RollbackToSnapshot 은 push 0.
         when (command) {
             EditorCommand.Undo,
             EditorCommand.Redo,
@@ -406,13 +404,13 @@ class EditorEngineImpl(
     /**
      * spec §11.4 — 명시 [snapshot] 으로 rollback. IME composing cancel path 의 단일 진입점.
      *
-     * **UDQ-7 = B 정합** — UndoStack 외부 동작:
+     * UndoStack 외부 동작:
      * 본 메서드는 UndoStack / RedoStack 에 새 entry 를 push 하지 않습니다. composing 시작
      * 시점에 [com.starpiece.docunote.presentation.input.AndroidInputMethodHandler] 가 보존한
      * [DocumentSnapshot] 을 그대로 모델 / cursor / selection 에 복원합니다.
      *
      * **LayoutEngine 전체 재계산**:
-     * composing 단순화 정책 (UDQ-8 = B) 으로 매 갱신마다 매 InsertText / DeleteBackward 가
+     * composing 단순화 정책으로 매 갱신마다 매 InsertText / DeleteBackward 가
      * dispatch 되므로 incremental cascading reflow 만으로는 임의 시점으로의 jump rollback
      * 결과를 표현할 수 없습니다. 따라서 본 메서드는 [LayoutEngine.layoutDocument] 로 전체
      * 재계산을 위임하여 EphemeralPage chain / lineLayout / boundary cache 를 일관 갱신합니다.
@@ -512,7 +510,7 @@ class EditorEngineImpl(
      * spec §4.1 — cursor 위치에 [text] 삽입.
      *
      * 1. 빈 [text] → no-op 반환 ([ExecutionOutcome.NoOp]).
-     * 2. **DOCUNOTE-158 Iteration 7 Stage 1 (D_ITER7-1 = C-2 + UDQ_ITER7-4 = A 정합)** —
+     * 2. Domain Layer SSoT —
      *    [text] 안 `'\n'` 포함 시 [executeInsertTextWithLineBreaks] 위임 (Domain Layer SSoT
      *    `\n` → paragraph break 분기).
      * 3. cursor.paragraphId owner PermanentPage 검색.
@@ -535,7 +533,7 @@ class EditorEngineImpl(
             )
         }
 
-        // DOCUNOTE-158 Iteration 7 Stage 1 — D_ITER7-1 = C-2 (Domain Layer SSoT) + UDQ_ITER7-4 = A.
+        // Domain Layer SSoT: newline 감지 시 paragraph split 자동 수행.
         // text 안 '\n' 포함 시 split + 순차 dispatch 위임. 미포함 시 본 path 보존 (재귀 무한 loop
         // 회피 정합 — 분기 가드 정합).
         if ('\n' in text) {
@@ -568,12 +566,12 @@ class EditorEngineImpl(
     }
 
     /**
-     * **DOCUNOTE-158 Iteration 7 Stage 1 (F6 fix)** — `\n` 포함 [text] 의 split + 순차 dispatch.
+     * `\n` 포함 [text] 의 split + 순차 dispatch.
      *
      * # 배경
      *
-     * Pre-144 (`dced842`) `TextInputViewModel.insertText` 안 `'\n'` 감지 → `createNewParagraph()`
-     * 자동 호출 책임의 Domain Layer 격상 (D_ITER7-1 = C-2 정합 + UDQ_ITER7-4 = A 정합).
+     * 기존 `TextInputViewModel.insertText` 안 `'\n'` 감지 → `createNewParagraph()`
+     * 자동 호출 책임의 Domain Layer 격상.
      * 외부 진입점 (Soft IME `commitText("\n")` / 외장 키보드 `onPreviewKeyEvent` Enter / paste /
      * 향후 LLM API) 무관 단일 진입점 정합 — SRP / SSoT / DIP / DRY.
      *
@@ -1067,7 +1065,7 @@ class EditorEngineImpl(
                 cursor = cursor,
                 selection = selection,
                 outcome = ExecutionOutcome.NoOp(
-                    "ApplyTextFormat with collapsed selection (cursor.format pending — Stage 5 영역)"
+                    "ApplyTextFormat with collapsed selection (cursor.format pending)"
                 )
             )
         }
@@ -1308,7 +1306,7 @@ class EditorEngineImpl(
     }
 
     // =================================================================================
-    // Editor v0.5 spec §11.1 / §4.x ApplyPageSettings — DOCUNOTE-158 Iteration 3 Stage 2
+    // Editor v0.5 spec §11.1 / §4.x ApplyPageSettings
     // =================================================================================
 
     /**
@@ -1320,12 +1318,12 @@ class EditorEngineImpl(
      * 1. [pageId] 의 [Page] 검색 ([com.starpiece.docunote.domain.document.findPage]) — 미발견 시
      *    [ExecutionOutcome.NoOp] + Document 무변동.
      * 2. 대상 Page 가 [com.starpiece.docunote.domain.document.model.EphemeralPage] 인 경우
-     *    [ExecutionOutcome.NoOp] + Document 무변동 (UDQ_ITER3-4 = B — Iteration 3 영역 한정
+     *    [ExecutionOutcome.NoOp] + Document 무변동 (
      *    PermanentPage 만 허용).
      * 3. 대상 [PermanentPage] 의 pageSettings 를 [pageSettings] 로 교체 (immutable
      *    copy-on-write — flow / overlays / ephemeralPageIds 보존).
      * 4. [LayoutEngine.applyTextFlowChange] 호출 — `changedPermanentPageIds = setOf(pageId)`
-     *    (UDQ_ITER3-9 = A — 변경 PermanentPage 만 reflow).
+     *    (변경 PermanentPage 만 reflow).
      * 5. cursor / selection 보존 — pageSettings 변경은 paragraph 식별자 / charOffset 자체에는
      *    영향 0.
      *
@@ -1337,7 +1335,7 @@ class EditorEngineImpl(
      * # outcome
      *
      * - [ExecutionOutcome.Success] — PermanentPage 입력 + pageSettings 적용 성공.
-     * - [ExecutionOutcome.NoOp] — pageId 미발견 또는 EphemeralPage 입력 (UDQ_ITER3-4 = B).
+     * - [ExecutionOutcome.NoOp] — pageId 미발견 또는 EphemeralPage 입력 .
      */
     private fun executeApplyPageSettings(
         document: Document,
@@ -1353,7 +1351,7 @@ class EditorEngineImpl(
             outcome = ExecutionOutcome.NoOp("page-not-found: ${pageId.raw}")
         )
 
-        // UDQ_ITER3-4 = B — PermanentPage 만 허용 (EphemeralPage 입력은 NoOp)
+        // PermanentPage 만 허용 (EphemeralPage 입력은 NoOp)
         if (page is EphemeralPage) {
             return EditorResult(
                 document = document,
@@ -1377,7 +1375,7 @@ class EditorEngineImpl(
         )
         val updatedDocument = replacePage(document, targetPermanentPage.id, updatedPermanentPage)
 
-        // UDQ_ITER3-9 = A — 변경 PermanentPage 만 reflow (다른 PermanentPage 영향 0 — I-FP5 정합).
+        // 변경 PermanentPage 만 reflow (다른 PermanentPage 영향 0 — I-FP5 정합).
         val reflowedDocument = layoutEngine.applyTextFlowChange(
             document = updatedDocument,
             changedPermanentPageIds = setOf(targetPermanentPage.id)
@@ -1878,7 +1876,7 @@ class EditorEngineImpl(
      *      rightPart 가 그 다음 위치에 삽입됨. `splitParaIndex = cursorParaIndexInAnchor + 1`
      *      (rightPart 의 위치).
      *
-     * 3. **trivial split 차단 (UDQ-7)** — `splitParaIndex <= 0` (head split — 분할 결과
+     * 3. **trivial split 차단** — `splitParaIndex <= 0` (head split — 분할 결과
      *    전반부가 빈 PermanentPage) 또는 `splitParaIndex >= anchor.flow.paragraphs.size`
      *    (tail split — 분할 결과 후반부가 빈 PermanentPage) 인 경우 [LayoutEngine.split]
      *    호출 없이 [ExecutionOutcome.NoOp] 으로 즉시 반환 (Document / cursor / selection
@@ -1887,7 +1885,7 @@ class EditorEngineImpl(
      * 4. **LayoutEngine.split 위임 (atomic transaction)** — `(document, anchorPermanentPageId,
      *    splitParaIndex, splitOriginPageId, cursorCharOffset)` 5-tuple 인자로 호출.
      *    [SplitFailureException] catch 시 [ExecutionOutcome.SplitFailed] 으로 입력 그대로
-     *    반환 (UDQ-2 = A 정합 — atomic 보수적 보장).
+     *    반환 (atomic 보수적 보장).
      *
      * 5. **cursor 이동 (D2 = A 정합)** — 새 PermanentPage `P'` 의 첫 paragraph 의 charOffset
      *    0 으로 이동. `P'` 식별은 [findSplitTargetPermanent] 가 수행 (anchor 의 자식
@@ -1950,7 +1948,7 @@ class EditorEngineImpl(
                 document
             }
             else -> {
-                // paragraph 중간 — paragraph 자체 split 선행 (DOCUNOTE-155 Stage 6 helper 재사용).
+                // paragraph 중간 — paragraph 자체 split 선행.
                 val (leftPart, rightPart) = splitParagraphAtCharOffset(paragraph, cursor.charOffset)
                 val updatedParagraphs = anchorPermanent.flow.paragraphs.toMutableList().apply {
                     set(cursorParaIndexInAnchor, leftPart)
@@ -1968,7 +1966,7 @@ class EditorEngineImpl(
             }
         }
 
-        // Step 3 — Trivial split 차단 (UDQ-7 — head / tail trivial split 무의미).
+        // Step 3 — Trivial split 차단 (head / tail trivial split 무의미).
         val anchorAfterAlignment = alignedDocument.requirePage(anchorPermanent.id) as PermanentPage
         if (splitParaIndex <= 0 || splitParaIndex >= anchorAfterAlignment.flow.paragraphs.size) {
             return EditorResult(
@@ -1992,7 +1990,7 @@ class EditorEngineImpl(
                 cursorCharOffset = cursor.charOffset
             )
         } catch (e: SplitFailureException) {
-            // UDQ-2 = A — 입력 그대로 반환 (atomic 보수적 보장).
+            // 입력 그대로 반환 (atomic 보수적 보장).
             return EditorResult(
                 document = document,
                 cursor = cursor,
@@ -2179,7 +2177,7 @@ class EditorEngineImpl(
      *
      * 3. **LayoutEngine.merge 위임 (atomic transaction)** — `(document, anchorPermanentPageId,
      *    mergedPermanentPageId)` 3 인자로 호출. [MergeFailureException] catch 시
-     *    [ExecutionOutcome.MergeFailed] 으로 입력 그대로 반환 (UDQ-2 = A 정합 — atomic 보수적
+     *    [ExecutionOutcome.MergeFailed] 으로 입력 그대로 반환 (atomic 보수적
      *    보장).
      *
      * 4. **cursor 갱신 (D3 = A)** —
@@ -2243,7 +2241,7 @@ class EditorEngineImpl(
                 mergedPermanentPageId = mergedPermanent.id
             )
         } catch (e: MergeFailureException) {
-            // UDQ-2 = A — 입력 그대로 반환 (atomic 보수적 보장).
+            // 입력 그대로 반환 (atomic 보수적 보장).
             return EditorResult(
                 document = document,
                 cursor = cursor,
@@ -2364,8 +2362,7 @@ class EditorEngineImpl(
     /**
      * [ParagraphFormat] 에 [ParagraphFormatPatch] 적용 — nullable field 만 교체.
      *
-     * DOCUNOTE-163 Phase 3 Stage 10 (D6=A): ParagraphFormat indent field Long 격상 완료.
-     * DOCUNOTE-165 Stage 1: spaceBefore / spaceAfter field 추가.
+     * ParagraphFormat indent field Long 격상 완료. spaceBefore / spaceAfter field 추가.
      */
     private fun applyParagraphFormatPatch(
         format: ParagraphFormat,
@@ -2462,7 +2459,7 @@ class EditorEngineImpl(
     }
 
     // =================================================================================
-    // §6 — cursor / selection 위치 보존 + §4.6 — MoveCursor / ExtendSelection (Stage 5 — AC4 핵심)
+    // §6 — cursor / selection 위치 보존 + §4.6 — MoveCursor / ExtendSelection
     // =================================================================================
 
     /**
@@ -2565,7 +2562,7 @@ class EditorEngineImpl(
     }
 
     /**
-     * Direction / Granularity 단위 이동 — Stage 5 의 단순화 영역.
+     * Direction / Granularity 단위 이동.
      *
      * # 본 Stage 영역 (단순 케이스)
      *
@@ -2728,7 +2725,7 @@ class EditorEngineImpl(
      * paragraph 가 모델에서 제거된 경우 (예: 빈 paragraph 가 Backspace 로 흡수) 호출자가 별도
      * 정책으로 cursor 재배치 — 본 helper 는 [IllegalStateException] throw (fail-loud).
      *
-     * 본 helper 의 호출처 (Stage 6 — InsertParagraphBreak): paragraph split 후 새 [Paragraph]
+     * 본 helper 의 호출처 (InsertParagraphBreak): paragraph split 후 새 [Paragraph]
      * (rightPart) 의 owner PermanentPage 의 [PageId] 를 [LayoutEngine] 에 query 하여 cursor
      * 의 pageId 를 갱신합니다. 분할된 paragraph 가 origin PermanentPage 의 paragraph chain
      * 안에 그대로 남는 시나리오에서는 결과 PageId 가 cursor 의 pageId 와 동일해도 spec §6.1

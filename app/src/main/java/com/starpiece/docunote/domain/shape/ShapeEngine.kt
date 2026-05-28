@@ -7,7 +7,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 
 /**
- * 도형 빌더 엔진 인터페이스 — Page-First Domain Model v2 정합 (DOCUNOTE-158 Stage 3).
+ * 도형 빌더 엔진 인터페이스 — Page-First Domain Model v2 정합.
  *
  * # 책임 (builder-only)
  *
@@ -16,7 +16,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
  * 수행하며 — Document mutation (Page.overlays 추가) 은 호출자 ([com.starpiece.docunote.application.viewmodel.ShapeViewModel])
  * 가 [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay] 로 dispatch 합니다.
  *
- * # v1 → v2 마이그레이션 (DOCUNOTE-158 Stage 3 — Tier B-2)
+ * # v1 → v2 마이그레이션
  *
  * - v1 `Paragraph.addElement` 직접 호출 + `parentParagraph` 양방향 참조 설정 책임 폐기
  *   → Document mutation 은 [com.starpiece.docunote.domain.editor.EditorEngine] 의 4-step
@@ -88,7 +88,7 @@ interface ShapeEngine {
          * @see RectEMU.EPSILON
          */
         @Deprecated(
-            message = "RectEMU.EPSILON 을 직접 사용하세요 (DOCUNOTE-166 SSoT 이전).",
+            message = "RectEMU.EPSILON 을 직접 사용하세요.",
             replaceWith = ReplaceWith("RectEMU.EPSILON", "com.starpiece.docunote.domain.layout.model.RectEMU")
         )
         const val BOUNDS_EPSILON_EMU = 1

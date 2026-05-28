@@ -53,7 +53,7 @@ data class ShapeGeometry(
             return RectEMU.empty()
         }
 
-        // RectEMU(Long) cascade — Int → Long 격상 (DOCUNOTE-163 Phase 1 Stage 1 정합).
+        // RectEMU(Long) cascade — Int → Long 격상.
         var minX = Long.MAX_VALUE
         var minY = Long.MAX_VALUE
         var maxX = Long.MIN_VALUE
@@ -81,7 +81,7 @@ data class ShapeGeometry(
      * 의 내부 helper. LayoutEngine 의 Split / Merge atomic 알고리즘 (spec v0.3 §8.3 Step 4
      * / §9.3 Step 4) 에서 overlay 좌표계 변환에 간접 사용됩니다.
      *
-     * **타입** (DOCUNOTE-163 Phase 1 Stage 3, D3 + D9=A 정합): [PointEMU] x/y 가 Long 격상되
+     * [PointEMU] x/y 가 Long 격상되
      * 면서 [deltaY] 도 Long 시그니처로 통일.
      *
      * @param deltaY Y 방향 평행 이동량 (EMU). 양수 = 아래로, 음수 = 위로.

@@ -20,14 +20,14 @@ import kotlinx.serialization.Serializable
  * - `parentParagraph: Paragraph?` 양방향 참조 **폐기** (v2 단방향 트리)
  * - `bounds` 가 `var` (mutable) → `val` (immutable, [PageElement] 공통)
  * - `id` 타입: `String` → [ElementId] (v2 식별자 표준)
- * - `SelectableElement` 인터페이스 구현 **폐기** → **삭제** (DOCUNOTE-166 D3=A, 선택/핸들 책임은 Application/Presentation 으로 이전)
+ * - `SelectableElement` 인터페이스 구현 **폐기** → **삭제** (선택/핸들 책임은 Application/Presentation 으로 이전)
  *
  * **inline 필드 보존**: [shapeType] / [geometry] / [style] / [transform] 4 필드는 v1 의
  * 의미를 그대로 유지합니다. 좌표계는 모두 Page-local EMU.
  *
  * 직렬화: `@SerialName("shape")` 으로 [PageElement] sealed polymorphism discriminator 부여.
  *
- * **SSoT 정책 (DOCUNOTE-166 D1=A)**:
+ * **SSoT 정책**:
  * - [geometry] (꼭짓점 / 제어점) 가 도형의 **단일 진실 공급원 (SSoT)**.
  * - [bounds] 는 [geometry] 에서 파생된 캐시 값 (`geometry.calculateBounds()` + epsilon padding).
  * - wire format (.dnote) 에는 두 필드 모두 저장 (역직렬화 호환).
@@ -36,24 +36,17 @@ import kotlinx.serialization.Serializable
  * **invariant**:
  * - **I-PE1** ([PageElement] 공통): `bounds.width > 0 && bounds.height > 0` —
  *   init 블록에서 검증, 위반 시 [DomainInvariantViolation] throw.
- * - **I-SE1** (DOCUNOTE-166 D2=A): `bounds ≈ geometry.calculateBounds()` —
+ * - **I-SE1**: `bounds ≈ geometry.calculateBounds()` —
  *   bounds 의 각 값 (left/top/right/bottom) 이 geometry.calculateBounds() 의
  *   대응 값과 [RectEMU.EPSILON] 이내여야 함. 위반 시 [DomainInvariantViolation] throw.
  *
- * **v1 break 의도된 영역** (Acceptance Criteria #1 단서, Stage 8 누적 break):
- * - `Paragraph.elements: List<ParagraphElement>` 의 `ShapeElement` 사용처
- * - `ShapeElement.parentParagraph` 참조 코드
- * - `SelectableElement` 다형 사용 (containsPoint / getHandlePositions 등) — DOCUNOTE-166 Stage 3 에서 인터페이스 삭제 완료
- * - `ShapeElement.id: String` 사용 (이제 [ElementId])
- *
- * 위 break 는 Stage 8 (v1 폐기) / 후속 이슈 (Application / Presentation 흡수) 에서 해소됩니다.
  *
  * @property id element 식별자 ([ElementId], Document 안 유일)
  * @property bounds Page-local EMU 바운딩 박스 — [geometry] 에서 파생된 캐시 값.
  *                  [geometry].calculateBounds() 와 정합 (I-SE1 invariant, epsilon [RectEMU.EPSILON] 허용).
  * @property zOrder 같은 Page overlay 안 렌더 순서 (작을수록 아래)
  * @property shapeType 도형 타입 (LINE / RECTANGLE / ELLIPSE / POLYGON / ARROW / TEXT_BOX)
- * @property geometry 꼭짓점 / 제어점 (EMU 좌표) — 도형의 **SSoT** (DOCUNOTE-166 D1=A).
+ * @property geometry 꼭짓점 / 제어점 (EMU 좌표) — 도형의 **SSoT**.
  *                    [bounds] 는 본 필드에서 파생.
  * @property style 선 스타일 + 채우기 스타일
  * @property transform 변환 정보 (이동, 회전, 스케일)
@@ -88,7 +81,7 @@ class ShapeElement(
             )
         }
 
-        // I-SE1 (DOCUNOTE-166 D1=A + D2=A): bounds ≈ geometry.calculateBounds() (epsilon 허용).
+        // I-SE1: bounds ≈ geometry.calculateBounds() (epsilon 허용).
         // geometry 가 도형의 SSoT 이므로, bounds 는 geometry.calculateBounds() 와
         // RectEMU.EPSILON (1 EMU) 이내로 정합해야 한다.
         val geometryBounds = geometry.calculateBounds()
@@ -139,14 +132,14 @@ class ShapeElement(
      *
      * **inline 필드 보존**: [id] / [zOrder] / [shapeType] / [style] / [transform] 모두 보존.
      *
-     * **타입** (DOCUNOTE-163 Phase 1 Stage 3, D9=A 정합): [bounds] (RectEMU, Long) 및
-     * [geometry] ([ShapeGeometry.translatedY] Long 시그니처) 모두 Long 자연 처리.
+     * [bounds] (RectEMU, Long) 및 [geometry] ([ShapeGeometry.translatedY] Long 시그니처)
+     * 모두 Long 자연 처리.
      *
      * @param deltaY Y 방향 평행 이동량 (EMU). 양수 = 아래로, 음수 = 위로.
      * @return 좌표가 평행 이동된 새 [ShapeElement] (id / zOrder / shape 속성 보존).
      */
     override fun translatedY(deltaY: Long): ShapeElement {
-        // DOCUNOTE-163 Phase 1 Stage 3 (D9=A 정합): bounds / geometry 모두 Long 자연 처리.
+        // bounds / geometry 모두 Long 자연 처리.
         val translatedBounds = bounds.copy(
             top = bounds.top + deltaY,
             bottom = bounds.bottom + deltaY

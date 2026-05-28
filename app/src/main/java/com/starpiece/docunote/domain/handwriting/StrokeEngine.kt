@@ -5,7 +5,7 @@ import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 
 /**
- * 손글씨 스트로크 엔진 인터페이스 — Page-First Domain Model v2 정합 (DOCUNOTE-158 Stage 2).
+ * 손글씨 스트로크 엔진 인터페이스 — Page-First Domain Model v2 정합.
  *
  * # 책임
  *
@@ -14,7 +14,7 @@ import com.starpiece.docunote.domain.handwriting.model.StrokePoint
  * Document mutation (Page.overlays 에 추가) 은 호출자 (HandwritingViewModel) 가
  * [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay] 로 dispatch 합니다.
  *
- * # v1 → v2 마이그레이션 (DOCUNOTE-158 Stage 2 — Tier B-1)
+ * # v1 → v2 마이그레이션
  *
  * v1 에서 본 엔진은 `targetParagraph: Paragraph` 인자를 받아 `Paragraph.addElement` 를
  * 직접 호출하는 mutation 책임을 가졌으나, v2 의 Page-First Domain Model 에서는 손글씨

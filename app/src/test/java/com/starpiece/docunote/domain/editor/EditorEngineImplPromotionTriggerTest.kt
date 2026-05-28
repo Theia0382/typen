@@ -12,7 +12,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * DOCUNOTE-155 Stage 4 단위 테스트 — EditorEngineImpl 의 §5 AddOverlay 본문 (격상 트리거).
+ * 단위 테스트 — EditorEngineImpl 의 §5 AddOverlay 본문 (격상 트리거).
  *
  * # 검증 영역 (AC2 핵심 — 격상 트리거 detection)
  *
@@ -224,7 +224,7 @@ class EditorEngineImplPromotionTriggerTest {
      * AC2 — EphemeralPage 격상 후 cursor / selection 의 ParagraphId 보존.
      *
      * 격상 후 PageId 가 승계되고 paragraph 인스턴스도 보존되므로 cursor 의 [Cursor.pageId] /
-     * [Cursor.paragraphId] / [Cursor.charOffset] 가 그대로 유효합니다 (Stage 5 의 relocate 는 다음 Stage).
+     * [Cursor.paragraphId] / [Cursor.charOffset] 가 그대로 유효합니다 (의 relocate 는 다음 Stage).
      */
     @Test
     fun `addOverlay to EphemeralPage should preserve cursor and selection`() {
@@ -247,7 +247,7 @@ class EditorEngineImplPromotionTriggerTest {
         )
 
         assertEquals(
-            "Cursor must be preserved across EphemeralPage promotion (Stage 5 relocate is separate)",
+            "Cursor must be preserved across EphemeralPage promotion (relocate is separate)",
             cursor,
             result.cursor
         )

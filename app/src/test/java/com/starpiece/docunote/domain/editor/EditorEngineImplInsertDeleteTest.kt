@@ -15,7 +15,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * DOCUNOTE-155 Stage 3 단위 테스트 — EditorEngineImpl 의 §4 Insert / Delete / Backspace / Format
+ * 단위 테스트 — EditorEngineImpl 의 §4 Insert / Delete / Backspace / Format
  * 본문.
  *
  * # 검증 영역
