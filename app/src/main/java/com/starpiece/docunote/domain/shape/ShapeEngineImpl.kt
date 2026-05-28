@@ -74,19 +74,19 @@ class ShapeEngineImpl : ShapeEngine {
      * 적용.
      *
      * 단일 점 도형 / 동일 좌표 시작점-끝점의 경우 calculateBounds 가 width / height = 0 인
-     * RectEMU 를 산출할 수 있으므로, [ShapeEngine.BOUNDS_EPSILON_EMU] padding 을 right /
+     * RectEMU 를 산출할 수 있으므로, [RectEMU.EPSILON] padding 을 right /
      * bottom 에 적용합니다 (1 EMU = 1/914400 inch, 시각적 영향 0).
      */
     private fun ensurePositiveBounds(bounds: RectEMU): RectEMU {
         val right = if (bounds.right > bounds.left) {
             bounds.right
         } else {
-            bounds.left + ShapeEngine.BOUNDS_EPSILON_EMU
+            bounds.left + RectEMU.EPSILON
         }
         val bottom = if (bounds.bottom > bounds.top) {
             bounds.bottom
         } else {
-            bounds.top + ShapeEngine.BOUNDS_EPSILON_EMU
+            bounds.top + RectEMU.EPSILON
         }
         return RectEMU(
             left = bounds.left,

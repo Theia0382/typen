@@ -172,7 +172,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * 편집 핸들 렌더러 (공유 유틸리티)
      *
      * 핸들 Paint 풀링과 렌더링 로직을 HandleRenderer에 위임합니다.
-     * ShapeRendererImpl, ImageRendererImpl 등 SelectableElement를 렌더링하는 모든 곳에서
+     * ShapeRendererImpl, ImageRendererImpl 등 선택/변환 가능한 요소를 렌더링하는 모든 곳에서
      * 동일한 핸들 스타일을 보장합니다.
      *
      * @see HandleRenderer
@@ -209,10 +209,12 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
         val path = getOrCreatePath(element)
 
         // Transform 적용 후 렌더링 (DRY: CanvasTransformHelper 공유 유틸리티 사용)
+        // DOCUNOTE-166 Stage 2 (D6=A): pivot SSoT 통일 — element.bounds 사용.
+        // Stage 1의 I-SE1 invariant (bounds == geometry.calculateBounds()) 보장으로 시각 변화 없음.
         CanvasTransformHelper.withElementTransform(
             canvas = canvas,
             transform = element.transform,
-            boundsEMU = element.geometry.calculateBounds(),
+            boundsEMU = element.bounds,
             dpi = dpi
         ) {
             // 1. 채우기 렌더링 (닫힌 도형이고 SOLID 채우기인 경우)
@@ -315,8 +317,8 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      *
      * # DOCUNOTE-158 Iteration 13 Stage 4 — RC-SHAPE-5 회복
      *
-     * Page-First Domain Model v2 의 [ShapeElement] 는 v1 [com.starpiece.docunote.domain.layout.model.SelectableElement]
-     * 인터페이스 구현을 폐기 (Stage 6 commit 04aa5b4) 하였습니다. 본 Stage 4 에서
+     * Page-First Domain Model v2 의 [ShapeElement] 는 `bounds` / `transform` 필드를
+     * 직접 노출하므로, 본 메서드에서
      * [HandleRenderer.renderHandles] 의 v2-호환 신규 오버로드 (`bounds + transform` 직접 path)
      * 에 위임하여 Pre-144 정합 (8 ResizeHandle + 1 RotationHandle — UDQ_ITER13-6 = A) 의
      * SSoT DRY 위임 path 를 회복합니다.

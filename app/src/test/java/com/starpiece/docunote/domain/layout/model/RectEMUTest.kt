@@ -288,6 +288,34 @@ class RectEMUTest : BaseTest() {
         assertThat(degenerate.contains(100L, 100L)).isFalse() // 점 → false
     }
 
+    // ========================================================================
+    // DOCUNOTE-166: RectEMU.EPSILON 상수 검증
+    // ========================================================================
+
+    @Test
+    fun `EPSILON is 1L`() {
+        assertThat(RectEMU.EPSILON).isEqualTo(1L)
+    }
+
+    @Test
+    fun `EPSILON is Long type usable with RectEMU Long coordinates`() {
+        // EPSILON이 RectEMU(Long 좌표) 산술에 직접 사용 가능함을 검증
+        val rect = RectEMU(left = 0, top = 0, right = 100, bottom = 100)
+        val expanded = RectEMU(
+            left = rect.left,
+            top = rect.top,
+            right = rect.right + RectEMU.EPSILON,
+            bottom = rect.bottom + RectEMU.EPSILON
+        )
+        assertThat(expanded.right).isEqualTo(101L)
+        assertThat(expanded.bottom).isEqualTo(101L)
+    }
+
+    // ========================================================================
+    // DOCUNOTE-163 Phase 4 Stage 12 (D8 = C, UDQ-163-6 = A):
+    //   RectEMU.contains Long range testcase
+    // ========================================================================
+
     @Test
     fun `contains handles large EMU coordinates safely (Long range)`() {
         // Given: 대규모 좌표 (A0 페이지 + multi-page 누적 영역, > 2^31 가능)

@@ -266,6 +266,23 @@ data class RectEMU(
 
     companion object {
         /**
+         * EMU 좌표 비교 시 사용하는 허용 오차 (1 EMU = 1/914400 inch, 시각적 영향 0).
+         *
+         * Domain / Application / Presentation 레이어 전체에서 bounds padding 및
+         * bounds-geometry 정합 검증 (`I-SE1`) 에 사용되는 **SSoT 상수**.
+         *
+         * **용도**:
+         * - I-PE1 invariant 보장: `bounds.width > 0 && bounds.height > 0` 를 위해
+         *   단일 점 / 정지 도형 / 수직·수평 선에 epsilon padding 적용.
+         * - I-SE1 invariant 검증: `bounds ≈ geometry.calculateBounds()` 정합 시
+         *   허용 오차로 사용.
+         *
+         * @see com.starpiece.docunote.domain.document.model.ShapeElement (I-SE1)
+         * @see com.starpiece.docunote.domain.document.model.PageElement (I-PE1)
+         */
+        const val EPSILON: Long = 1L
+
+        /**
          * 빈 영역 생성
          */
         fun empty(): RectEMU = RectEMU(0L, 0L, 0L, 0L)

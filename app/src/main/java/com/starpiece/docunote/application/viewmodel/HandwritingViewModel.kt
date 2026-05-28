@@ -301,7 +301,7 @@ class HandwritingViewModel(
      * # bounds 산출 정책 (I-PE1 invariant 보장)
      *
      * 누적된 point 의 (x, y) min/max 로부터 [RectEMU] 를 산출하며, 단일 점 / 정지 stroke
-     * 의 경우 [BOUNDS_EPSILON_EMU] 만큼의 padding 을 자동 적용합니다.
+     * 의 경우 [RectEMU.EPSILON] 만큼의 padding 을 자동 적용합니다.
      */
     private fun buildStrokeElement(
         points: List<StrokePoint>,
@@ -319,8 +319,8 @@ class HandwritingViewModel(
         val bounds = RectEMU(
             left = minX,
             top = minY,
-            right = if (maxX > minX) maxX else minX + BOUNDS_EPSILON_EMU,
-            bottom = if (maxY > minY) maxY else minY + BOUNDS_EPSILON_EMU
+            right = if (maxX > minX) maxX else minX + RectEMU.EPSILON,
+            bottom = if (maxY > minY) maxY else minY + RectEMU.EPSILON
         )
 
         return StrokeElement(
@@ -446,11 +446,6 @@ class HandwritingViewModel(
          * 최소 유효 point 개수 — Catmull-Rom 보간이 의미를 가지는 최소치.
          */
         const val MIN_VALID_POINT_COUNT = 2
-
-        /**
-         * bounds padding (EMU) — I-PE1 invariant 보장을 위한 epsilon.
-         */
-        const val BOUNDS_EPSILON_EMU = 1L
 
         /**
          * 신규 [StrokeElement] 의 default zOrder.

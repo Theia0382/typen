@@ -88,7 +88,7 @@ class ElementTransformTest : BaseTest() {
     @Test
     fun `apply IDENTITY returns same point`() {
         val point = PointEMU(100000, 200000)
-        val result = ElementTransform.IDENTITY.apply(point)
+        val result = ElementTransform.IDENTITY.apply(point, pivotX = 0L, pivotY = 0L)
 
         assertThat(result).isEqualTo(point)
     }
@@ -98,7 +98,7 @@ class ElementTransformTest : BaseTest() {
         val transform = ElementTransform(offsetX = 50000L, offsetY = 30000L)
         val point = PointEMU(100000, 200000)
 
-        val result = transform.apply(point)
+        val result = transform.apply(point, pivotX = 0L, pivotY = 0L)
 
         assertThat(result.x).isEqualTo(150000)
         assertThat(result.y).isEqualTo(230000)
@@ -109,7 +109,7 @@ class ElementTransformTest : BaseTest() {
         val transform = ElementTransform(offsetX = -50000L, offsetY = -30000L)
         val point = PointEMU(100000, 200000)
 
-        val result = transform.apply(point)
+        val result = transform.apply(point, pivotX = 0L, pivotY = 0L)
 
         assertThat(result.x).isEqualTo(50000)
         assertThat(result.y).isEqualTo(170000)
@@ -124,7 +124,7 @@ class ElementTransformTest : BaseTest() {
         val transform = ElementTransform(scaleX = 2f, scaleY = 2f)
         val point = PointEMU(100000, 200000)
 
-        val result = transform.apply(point)
+        val result = transform.apply(point, pivotX = 0L, pivotY = 0L)
 
         assertThat(result.x).isEqualTo(200000)
         assertThat(result.y).isEqualTo(400000)
@@ -135,7 +135,7 @@ class ElementTransformTest : BaseTest() {
         val transform = ElementTransform(scaleX = 0.5f, scaleY = 0.5f)
         val point = PointEMU(100000, 200000)
 
-        val result = transform.apply(point)
+        val result = transform.apply(point, pivotX = 0L, pivotY = 0L)
 
         assertThat(result.x).isEqualTo(50000)
         assertThat(result.y).isEqualTo(100000)
@@ -159,7 +159,7 @@ class ElementTransformTest : BaseTest() {
         val transform = ElementTransform(scaleX = 2f, scaleY = 3f)
         val point = PointEMU(100000, 100000)
 
-        val result = transform.apply(point)
+        val result = transform.apply(point, pivotX = 0L, pivotY = 0L)
 
         assertThat(result.x).isEqualTo(200000)
         assertThat(result.y).isEqualTo(300000)
@@ -174,7 +174,7 @@ class ElementTransformTest : BaseTest() {
         val transform = ElementTransform(rotation = 90f)
         val point = PointEMU(100000, 0)
 
-        val result = transform.apply(point)
+        val result = transform.apply(point, pivotX = 0L, pivotY = 0L)
 
         // 90도 시계 방향 회전: (100000, 0) -> (0, 100000)
         // cos(90) ~ 0, sin(90) ~ 1
@@ -189,7 +189,7 @@ class ElementTransformTest : BaseTest() {
         val transform = ElementTransform(rotation = 0f)
         val point = PointEMU(100000, 200000)
 
-        val result = transform.apply(point)
+        val result = transform.apply(point, pivotX = 0L, pivotY = 0L)
 
         assertThat(result).isEqualTo(point)
     }
@@ -199,7 +199,7 @@ class ElementTransformTest : BaseTest() {
         val transform = ElementTransform(rotation = 360f)
         val point = PointEMU(100000, 200000)
 
-        val result = transform.apply(point)
+        val result = transform.apply(point, pivotX = 0L, pivotY = 0L)
 
         // 360도 회전은 원래 위치로 복귀 (Int 변환 시 부동소수점 오차 허용)
         assertThat(result.x).isIn(point.x - 1..point.x + 1)
@@ -233,7 +233,7 @@ class ElementTransformTest : BaseTest() {
         )
         val point = PointEMU(100000, 100000)
 
-        val result = transform.apply(point)
+        val result = transform.apply(point, pivotX = 0L, pivotY = 0L)
 
         // Scale: 100000 * 2 = 200000
         // Translate: 200000 + 50000 = 250000

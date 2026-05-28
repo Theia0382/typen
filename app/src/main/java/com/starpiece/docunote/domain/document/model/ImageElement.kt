@@ -17,7 +17,7 @@ import kotlinx.serialization.Serializable
  * - `parentParagraph: Paragraph?` 양방향 참조 **폐기** (v2 단방향 트리)
  * - `bounds` 가 `var` (mutable) → `val` (immutable, [PageElement] 공통)
  * - `id` 타입: `String` → [ElementId] (v2 식별자 표준)
- * - `SelectableElement` 인터페이스 구현 **폐기** (선택/핸들 책임은 Application/Presentation 으로 이전)
+ * - `SelectableElement` 인터페이스 구현 **폐기** → **삭제** (DOCUNOTE-166 D3=A, 선택/핸들 책임은 Application/Presentation 으로 이전)
  * - `imageData: String` (Base64 inline) **폐기** → [referenceKey] 단일화
  *   (DOCUNOTE-120 패턴, .dnote v2.1 §6.6.4 — 이미지 바이너리는 `.dnote` media/ 파트로 분리)
  * - `originalWidth` / `originalHeight` 필드 폐기 (실 이미지 크기는 [referenceKey] 가
@@ -41,7 +41,7 @@ import kotlinx.serialization.Serializable
  * - `ImageElement.parentParagraph` 참조 코드
  * - `ImageElement.imageData` (Base64 inline) 사용 코드 — referenceKey 기반으로 전환 필요
  * - `ImageElement.originalWidth` / `originalHeight` 사용 코드 — bounds 기반 또는 media 디코딩으로 전환
- * - `SelectableElement` 다형 사용 (containsPoint / getHandlePositions 등)
+ * - `SelectableElement` 다형 사용 (containsPoint / getHandlePositions 등) — DOCUNOTE-166 Stage 3 에서 인터페이스 삭제 완료
  * - `ImageElement.id: String` 사용 (이제 [ElementId])
  *
  * 위 break 는 Stage 8 (v1 폐기) / 후속 이슈 (Application / Presentation 흡수) 에서 해소됩니다.

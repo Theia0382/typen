@@ -47,12 +47,19 @@ data class ElementTransform(
      * 변환 순서: Scale -> Rotate -> Translate
      * 회전과 스케일은 pivot 기준으로 적용됩니다.
      *
+     * pivot은 회전/스케일의 중심점이며, 호출자는 반드시 적절한 값을 명시적으로 전달해야 합니다.
+     * 일반적으로 element.bounds의 중심(centerX, centerY)을 사용합니다.
+     *
+     * DOCUNOTE-166 Stage 2 (D5=B): 기본값 제거 — 호출자가 pivot을 의식적으로 결정하도록 강제.
+     * 기존 `= 0L` 기본값은 원점 기준 변환을 암묵적으로 허용하여 element.bounds 중심과
+     * 불일치하는 버그를 유발할 수 있었음.
+     *
      * @param point 변환할 점
-     * @param pivotX 회전/스케일 중심 X (EMU). 기본값: 0
-     * @param pivotY 회전/스케일 중심 Y (EMU). 기본값: 0
+     * @param pivotX 회전/스케일 중심 X (EMU). element.bounds.centerX 권장
+     * @param pivotY 회전/스케일 중심 Y (EMU). element.bounds.centerY 권장
      * @return 변환된 점
      */
-    fun apply(point: PointEMU, pivotX: Long = 0L, pivotY: Long = 0L): PointEMU {
+    fun apply(point: PointEMU, pivotX: Long, pivotY: Long): PointEMU {
         // DOCUNOTE-163 Phase 1 Stage 3 (D3 + D21=A 정합):
         // offsetX/Y / pivotX/Y / point.x/y 모두 Long — 산술 결과 Long 자연 처리.
         // (scaleX/Y / rotation Float 보존 — 회전·스케일 산술은 Double 경유 후 .toLong() 환원.)
