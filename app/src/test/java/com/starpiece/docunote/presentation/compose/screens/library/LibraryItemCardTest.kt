@@ -28,9 +28,9 @@ import org.robolectric.annotation.Config
 import java.io.IOException
 
 /**
- * [LibraryItemCard] Compose UI 단위 테스트 (DOCUNOTE-137 Stage 2 확장, Planning §6.2.3).
+ * [LibraryItemCard] Compose UI 단위 테스트.
  *
- * # 검증 시나리오 (Stage 2 확장 — LIC-1/4/5 시그니처 보강 + LIC-6~13 + LIC-PDF 추가)
+ * # 검증 시나리오
  *
  * | ID | 시나리오 | 검증 |
  * |---|---|---|
@@ -44,10 +44,10 @@ import java.io.IOException
  * | **LIC-10** | "삭제" 클릭 | onDelete 1회, 다른 콜백 0회 |
  * | **LIC-11** | fileSize 표시 | item.fileSize=1024 → "1.0 KB" 노드 가시 |
  * | **LIC-12** | fileSize null | "*KB"/"*MB"/"*B" 패턴 텍스트 부재 |
- * | **LIC-PDF1** | "PDF로 내보내기" 메뉴 항목 표시 (DOCUNOTE-99) | DropdownMenu 노출 시 텍스트 가시 |
- * | **LIC-PDF2** | "PDF로 내보내기" 클릭 (DOCUNOTE-99) | onPdfExport 1회, 다른 콜백 0회 |
+ * | **LIC-PDF1** | "PDF로 내보내기" 메뉴 항목 표시 | DropdownMenu 노출 시 텍스트 가시 |
+ * | **LIC-PDF2** | "PDF로 내보내기" 클릭 | onPdfExport 1회, 다른 콜백 0회 |
  *
- * LIC-2/3 (Bitmap shadow) 기존 정책 (DOCUNOTE-141 통합 테스트 이관) 유지.
+ * LIC-2/3 (Bitmap shadow) 기존 정책 유지.
  *
  * # 테스트 환경
  *
@@ -85,7 +85,7 @@ class LibraryItemCardTest : BaseTest() {
 
     /**
      * LIC-1: 메모리 캐시 hit → 썸네일 [androidx.compose.foundation.Image] 즉시 렌더 +
-     * displayName 표시 + 5종 콜백 모두 0회 호출 (DOCUNOTE-99: onPdfExport 추가).
+     * displayName 표시 + 5종 콜백 모두 0회 호출.
      */
     @Test
     fun LIC1_memoryCacheHitDisplaysImageImmediately() {
@@ -135,7 +135,7 @@ class LibraryItemCardTest : BaseTest() {
 
     /**
      * LIC-4: 모든 단계 실패 → 썸네일 미렌더 + displayName 표시 + 5종 콜백 0회 + 예외 비전파
-     * (DOCUNOTE-99: onPdfExport 추가).
+     *.
      */
     @Test
     fun LIC4_allStepsFailKeepsPlaceholder() {
@@ -231,7 +231,7 @@ class LibraryItemCardTest : BaseTest() {
 
     /**
      * LIC-6: ⋮ IconButton 클릭 → DropdownMenu 노출 ("이름 변경" / "내보내기" /
-     * "PDF로 내보내기" / "삭제" 텍스트 가시) (DOCUNOTE-99: PDF 항목 추가 검증).
+     * "PDF로 내보내기" / "삭제" 텍스트 가시).
      */
     @Test
     fun LIC6_overflowClickShowsDropdownMenu() {
@@ -521,7 +521,7 @@ class LibraryItemCardTest : BaseTest() {
     }
 
     /**
-     * LIC-PDF1 (DOCUNOTE-99): ⋮ IconButton 클릭 → DropdownMenu 에 "PDF로 내보내기" 항목 가시.
+     * LIC-PDF1: ⋮ IconButton 클릭 → DropdownMenu 에 "PDF로 내보내기" 항목 가시.
      *
      * LIC-6 의 4개 항목 검증과 일부 중복되지만, PDF 항목이 신규 추가된 본 이슈의 회귀 보호용
      * 명시적 단위 테스트.
@@ -556,7 +556,7 @@ class LibraryItemCardTest : BaseTest() {
     }
 
     /**
-     * LIC-PDF2 (DOCUNOTE-99): DropdownMenu "PDF로 내보내기" 클릭 → onPdfExport 1회,
+     * LIC-PDF2: DropdownMenu "PDF로 내보내기" 클릭 → onPdfExport 1회,
      * 다른 콜백 0회.
      */
     @Test

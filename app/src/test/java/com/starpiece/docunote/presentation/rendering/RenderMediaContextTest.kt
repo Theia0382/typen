@@ -9,7 +9,6 @@ import org.junit.Test
  *
  * Renderer spec v0.1 §3.2 / §11.4 / §11.5 / §11.6 / §11.7 정합 검증.
  *
- * DOCUNOTE-157 Stage 1.
  */
 class RenderMediaContextTest {
 

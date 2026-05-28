@@ -7,7 +7,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * ImageRendererImpl companion const SSoT 회귀 차단 테스트 (DOCUNOTE-146 Stage 10, D10 + B8 + B9)
+ * ImageRendererImpl companion const SSoT 회귀 차단 테스트
  *
  * 테스트 범위:
  * - placeholder 시각 SSoT const 의 의도된 값 회귀 차단
@@ -28,7 +28,7 @@ import org.robolectric.RobolectricTestRunner
  *
  * 설계 보고서:
  * - 2차 Planning §3.2 (ImageRendererImpl companion 확장)
- * - 2차 Planning §6.3 (Stage 10)
+ * - 2차 Planning §6.3
  */
 @RunWith(RobolectricTestRunner::class)
 class ImageRendererCompanionTest : BaseTest() {
@@ -85,7 +85,7 @@ class ImageRendererCompanionTest : BaseTest() {
 
     @Test
     fun `IRC-Sync — PLACEHOLDER_STROKE_COLOR_HEX hex 리터럴 회귀 차단`() {
-        // v2 정합: BackgroundRenderer.SHADOW_COLOR_HEX 폐기 (DOCUNOTE-178 Stage 4).
+        // v2 정합: BackgroundRenderer.SHADOW_COLOR_HEX 폐기.
         // 의도적 우연 일치 추적 목적은 BackgroundRenderer const SSoT 일원화 결정으로
         // 자연 해소. 본 테스트는 ImageRendererImpl.PLACEHOLDER_STROKE_COLOR_HEX 자체의 hex
         // 리터럴 회귀만 감지한다 (#CCCCCC 회귀 차단).

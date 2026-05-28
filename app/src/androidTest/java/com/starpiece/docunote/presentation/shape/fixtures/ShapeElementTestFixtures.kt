@@ -10,12 +10,12 @@ import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 
 /**
- * androidTest 공유 [ShapeElement] v2 fixture (DOCUNOTE-185 D-185-3=A SSoT).
+ * androidTest 공유 [ShapeElement] v2 fixture.
  *
  * v1 `ShapeElement(shapeType, geometry, style).also { it.updateBounds() }` 패턴을
  * v2 immutable ctor 단일 호출 site로 캡슐화합니다.
  *
- * # 공유 파일 (Stage 3 / Stage 4에서 호출)
+ * # 공유 파일 (다수 테스트에서 호출)
  *
  * - `ShapeRenderingTest` (`presentation/shape/`) — 14 testcase × 14 ctor site
  * - `ShapeLayerTest` (`presentation/compose/shape/`) — 7 testcase × 3 ctor site

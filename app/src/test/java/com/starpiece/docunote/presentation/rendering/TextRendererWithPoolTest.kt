@@ -7,7 +7,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * TextRendererWithPool Unit Test — v2 Page-First Domain Model 정합 (DOCUNOTE-178 Stage 4).
+ * TextRendererWithPool Unit Test — v2 Page-First Domain Model 정합.
  *
  * # v1 → v2 mapping
  *
@@ -25,7 +25,7 @@ import org.robolectric.RobolectricTestRunner
  * 본 placeholder 는 v2 TextRenderer / PaintPool 재설계 명세 가 확정될 때까지 @Ignore.
  */
 @RunWith(RobolectricTestRunner::class)
-@Ignore("v2 TextRenderer + PaintPool 재설계 — DOCUNOTE-178 Stage 4 (별도 sub-issue 재설계 예정)")
+@Ignore("v2 TextRenderer + PaintPool 재설계 (별도 sub-issue 재설계 예정)")
 class TextRendererWithPoolTest : BaseTest() {
 
     @Test

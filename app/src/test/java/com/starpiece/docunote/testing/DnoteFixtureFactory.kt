@@ -18,18 +18,18 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 
 /**
- * .dnote ZIP 컨테이너 fixture 생성 헬퍼 (DOCUNOTE-141 Stage 2 / DOCUNOTE-150 Stage 9 v2 갱신).
+ * .dnote ZIP 컨테이너 fixture 생성 헬퍼.
  *
  * # 책임
  *
  * - 테스트 케이스가 필요로 하는 valid / corrupt .dnote 파일(또는 byte 배열)을 단일 호출로 생성한다.
  * - DnoteFormatVersion 1.1 스펙(`manifest.json` + `document.json` + `mimetype` + 선택적 `media/`)을
- *   준수하기 위해, 실제 production [DnoteDocumentSerializer] 를 재사용한다 (DRY/SSoT — Stage 2 자체에서
+ *   준수하기 위해, 실제 production [DnoteDocumentSerializer] 를 재사용한다
  *   ZIP 직렬화 경로를 새로 만들지 않는다).
  * - 직렬화 결과의 바이트는 호출자가 자유롭게 (a) tempDir 의 파일에 쓰거나, (b) [java.net.URI] 로 노출하거나,
  *   (c) `Uri.fromFile()` 로 ACTION_VIEW intent 에 첨부하는 등 사용처에 맞춰 재사용한다.
  *
- * # DOCUNOTE-150 Stage 9 v2 갱신
+ * 
  *
  * 본 helper 의 모델 구성 DSL 은 v2 [Document] / [PermanentPage] / [TextFlow] / [Paragraph] /
  * [Run] 시그니처에 맞게 재작성되었습니다:
@@ -54,11 +54,11 @@ import java.io.File
  *
  * # 재사용 정책 (Planning §3.3.3, YAGNI)
  *
- * - Stage 3~6 (Tier 1 / Tier 2) 에서 in-memory ByteArray 또는 tempDir File 두 형태 모두 사용한다.
- * - Stage 7~9 (Tier 3 instrumented) 에서 동일 helper 를 `app/src/androidTest/` 에서도 사용해야 하므로,
+ * - Tier 1 / Tier 2 에서 in-memory ByteArray 또는 tempDir File 두 형태 모두 사용한다.
+ * - Tier 3 instrumented 에서 동일 helper 를 `app/src/androidTest/` 에서도 사용해야 하므로,
  *   본 클래스는 의도적으로 `androidx.*` Android-only 의존성을 사용하지 않는다 (`File` / `ByteArrayOutputStream`
  *   만 사용). androidTest 에서는 동일 패키지 + 동일 시그니처로 호출 가능 (단, source set 은 분리됨 —
- *   현재 Stage 2 산출물은 Tier 1/2 영역만 src/test 에 작성하고, Tier 3 진입 시 동일 코드를 androidTest 에
+ *   현재 Tier 1/2 영역만 src/test 에 작성하고, Tier 3 진입 시 동일 코드를 androidTest 에
  *   필요한 경우 별도 제공).
  *
  * # 주의 — Tier 3 한정 사용 시
@@ -83,9 +83,9 @@ object DnoteFixtureFactory {
      * 최소 유효 .dnote 파일을 byte 배열로 생성한다.
      *
      * 구조: `Document.createEmpty()` 결과(PermanentPage 1 → TextFlow → Paragraph 1 → Run("")) 를
-     * ZIP 으로 직렬화. v2 [Document.createEmpty] 시그니처 (Stage 6) 사용.
+     * ZIP 으로 직렬화. v2 [Document.createEmpty] 시그니처 사용.
      *
-     * @param displayName manifest.displayName 값 (DOCUNOTE-134, 자가 복구 시 사용). 빈 문자열 허용.
+     * @param displayName manifest.displayName 값. 빈 문자열 허용.
      * @return DnoteFormatVersion 1.1 ZIP 바이트 (mimetype + manifest.json + document.json)
      */
     fun createMinimalDnote(displayName: String = "Test Document"): ByteArray {
@@ -120,7 +120,7 @@ object DnoteFixtureFactory {
     /**
      * 다수의 Paragraph 를 가진 valid .dnote 파일을 byte 배열로 생성한다.
      *
-     * Stage 5/6 의 EmptyState/Scroll-Perf 시나리오 fixture 다양화에 사용한다.
+     * EmptyState/Scroll-Perf 시나리오 fixture 다양화에 사용한다.
      *
      * v2 구조: PermanentPage 1 → TextFlow → Paragraph N → Run("Paragraph #...")
      *
@@ -190,9 +190,9 @@ object DnoteFixtureFactory {
     /**
      * [Document] 를 직렬화하여 byte 배열로 반환합니다.
      *
-     * # DOCUNOTE-151 Stage 4 (D7 — displayName SSoT 동기화)
+     * # displayName SSoT 동기화
      *
-     * 2-arg `serialize(doc, out, displayName)` 오버로드가 폐기되어 (Stage 4) ,
+     * 2-arg `serialize(doc, out, displayName)` 오버로드가 폐기되어 ,
      * displayName 은 [Document.metadata]?.[DocumentMetadata.displayName] 에 사전 반영한 뒤
      * 1-arg `serialize(doc, out)` 을 호출합니다. manifest.displayName 은 serializer 가
      * 자동으로 metadata 에서 추출하여 영속화합니다 (직렬화 사본).

@@ -8,7 +8,7 @@ import org.junit.Test
 /**
  * AndroidLineBreaker baseline ratio 정밀도 검증 단위 테스트
  *
- * DOCUNOTE-146 Phase 7 Stage 9 (D9 + UDQ-6) — AndroidLineBreaker 의 두 baseline offset
+ * AndroidLineBreaker 의 두 baseline offset
  * 산술 (`finishLine` line 303, `createEmptyParagraphLayout` line 359) 이
  * [LayoutConstants.BASELINE_OFFSET_RATIO] (Double 0.8) SSoT 를 직접 참조하도록 변경된
  * 것에 대한 회귀 격리 검증.
@@ -36,7 +36,7 @@ import org.junit.Test
  *
  * # UDQ-6 결정 (Option A — 신규 단독 테스트 클래스)
  *
- * - 1차 Stage 3 (CursorManager) 단독 격리 패턴 미러링
+ * - CursorManager 단독 격리 패턴 미러링
  * - `BaselineRatio` 명명으로 책임 명시 (Float vs Double 정밀도 검증 도메인)
  * - LayoutConstantsTest (const 정책) 와 도메인 분리 — 본 클래스는 production 산술 검증
  *

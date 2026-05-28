@@ -27,7 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [TextRendererImpl] 단위 테스트 (DOCUNOTE-157 Stage 5).
+ * [TextRendererImpl] 단위 테스트.
  *
  * # 검증 매트릭스 (TRI-1 ~ TRI-5)
  *

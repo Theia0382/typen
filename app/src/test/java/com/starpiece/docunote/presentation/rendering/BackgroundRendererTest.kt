@@ -7,7 +7,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * BackgroundRenderer Unit Test — v2 Page-First Domain Model 정합 (DOCUNOTE-178 Stage 4).
+ * BackgroundRenderer Unit Test — v2 Page-First Domain Model 정합.
  *
  * # v1 → v2 mapping
  *
@@ -25,7 +25,7 @@ import org.robolectric.RobolectricTestRunner
  * - PageRenderer 와의 통합 test (page 별 dispatch 순서 검증)
  */
 @RunWith(RobolectricTestRunner::class)
-@Ignore("v2 BackgroundRenderer interface 재설계 — DOCUNOTE-178 Stage 4 (별도 sub-issue 재설계 예정)")
+@Ignore("v2 BackgroundRenderer interface 재설계 (별도 sub-issue 재설계 예정)")
 class BackgroundRendererTest : BaseTest() {
 
     @Test

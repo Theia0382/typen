@@ -22,7 +22,7 @@ import org.koin.core.context.GlobalContext
 import java.io.File
 
 /**
- * Cold start / warm start / recreate 라이프사이클 검증 (DOCUNOTE-139 Stage 3).
+ * Cold start / warm start / recreate 라이프사이클 검증.
  *
  * MainActivity 의 `pendingViewIntent` state 가 다음 라이프사이클 시점에서 올바르게 동작하는지
  * 검증한다 (`ActivityScenario.onActivity` 로 private 필드를 reflection 없이 검증할 수는 없으나,
@@ -140,7 +140,7 @@ class ActionViewLifecycleTest {
      *
      * 검증: count + 1 (import 결과). cold start 자체는 ActivityScenario.launch(intent) 패턴으로 흉내.
      *
-     * 본 케이스는 AV-4 의 cold start 핵심 가정을 재확인하는 회귀 가드 — Stage 1 의 "savedInstanceState
+     * 본 케이스는 AV-4 의 cold start 핵심 가정을 재확인하는 회귀 가드 — "savedInstanceState
      * == null 가드" 가 정상적으로 ACTION_VIEW 를 통과시키는지를 명시.
      */
     @Test

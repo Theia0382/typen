@@ -16,7 +16,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [BackgroundRendererImpl] 단위 테스트 (DOCUNOTE-157 Stage 5).
+ * [BackgroundRendererImpl] 단위 테스트.
  *
  * # 검증 매트릭스 (BRI-1 ~ BRI-4)
  *
@@ -122,7 +122,7 @@ class BackgroundRendererImplTest : BaseTest() {
      */
     @Test
     fun bri4_companionConstants_regressionGuard() {
-        // SSoT 값 — LegacyBackgroundRenderer 와 수치 동등 (Stage 6 폐기 시 본 SSoT 잔존).
+        // SSoT 값 — LegacyBackgroundRenderer 와 수치 동등.
         assertThat(BackgroundRendererImpl.SHADOW_OFFSET_PX).isEqualTo(4f)
         assertThat(BackgroundRendererImpl.BORDER_STROKE_WIDTH_PX).isEqualTo(1f)
         assertThat(BackgroundRendererImpl.SHADOW_COLOR_HEX).isEqualTo("#CCCCCC")

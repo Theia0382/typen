@@ -15,7 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [PdfRenderingStackFactory] 단위 테스트 (DOCUNOTE-99 Stage 2 + Stage 8 SSoT 검증).
+ * [PdfRenderingStackFactory] 단위 테스트.
  *
  * # 검증 시나리오
  *
@@ -25,13 +25,13 @@ import org.robolectric.annotation.Config
  * - **PRSF-2**: FontResolver 주입 검증
  *   - `FontResolver(assets)` 가 PaintPool 에 자동 주입되어
  *   - 격리된 PdfRenderingStack 이 정상 생성됨
- * - **PRSF-DPI-1** (Stage 8): SSoT 일관성 — `PositionCalculator.getDPI()` == `PDF_DPI`
+ * - **PRSF-DPI-1**: SSoT 일관성 — `PositionCalculator.getDPI()` == `PDF_DPI`
  *   - 단일 변수 `targetDPI = PDF_DPI = 72f` 에서 PositionCalculator DPI 가 파생됨을 검증
  *   - 좌표 버그 (PositionCalculator 160f → PDF_DPI 72f 미정합) 회귀 방지
  *   - (참고: RenderingPipeline 의 v2 interface 격상 후 `actualDPI` 필드 폐기 — DPI 는
  *     [com.starpiece.docunote.presentation.rendering.RenderMediaContext.dpi] 로 동적 주입.
- *     DOCUNOTE-178 Iteration 2 Stage 8 정정)
- * - **PRSF-DPI-2** (Stage 8): virtualScreenDensity derive 정확성
+ *     정정)
+ * - **PRSF-DPI-2**: virtualScreenDensity derive 정확성
  *   - `(positionCalculator as PositionCalculatorImpl).getDPI() == PDF_DPI` 검증
  *   - `screenDensity × 160 = targetDPI` 등식 역산이 정확히 만족됨을 보장
  *
@@ -44,7 +44,7 @@ import org.robolectric.annotation.Config
  * # ThumbnailRenderingStackFactoryTest 와의 차이
  *
  * - DPI=72f (PDF 표준) 사용 — `widthPx/heightPx` 대신 `pageWidthPt/pageHeightPt`
- * - screenDensity=virtualScreenDensity (Stage 8 SSoT) — derive 값 (이전 Stage 1~7 은 1f 하드코딩)
+ * - screenDensity=virtualScreenDensity (SSoT) — derive 값
  *
  * @see PdfRenderingStackFactory
  * @see com.starpiece.docunote.presentation.library.thumbnail.CanvasThumbnailGeneratorTest
@@ -68,14 +68,14 @@ class PdfRenderingStackFactoryTest : BaseTest() {
     @Before
     fun setup() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        // DOCUNOTE-142 Stage 4 패턴 — Robolectric 환경에서 실제 FontResolver 사용
-        // (isIncludeAndroidResources = true 로 main assets 공유, Stage 1 폰트 6개 로드 가능)
+        // Robolectric 환경에서 실제 FontResolver 사용
+        // (isIncludeAndroidResources = true 로 main assets 공유, 폰트 6개 로드 가능)
         fontResolver = FontResolver(context.assets)
         factory = PdfRenderingStackFactory(
             context = context,
             logger = noopLogger,
             fontResolver = fontResolver,
-            // DOCUNOTE-174 D-174-8 = A — R-174-4 해소: byteSourceResolver 인자 명시 주입.
+            // byteSourceResolver 인자 명시 주입.
             //   테스트 영역 안 placeholder fallback 영역 안 EMPTY resolver 정합.
             byteSourceResolver = ImageByteSourceResolver.EMPTY,
         )
@@ -135,34 +135,34 @@ class PdfRenderingStackFactoryTest : BaseTest() {
     }
 
     /**
-     * PRSF-DPI-1 (DOCUNOTE-99 Stage 8 좌표 버그 fix, D2 단위 검증 — DOCUNOTE-178 Iteration 2 Stage 8 정정):
+     * PRSF-DPI-1 (좌표 버그 fix):
      * SSoT 일관성 — `PositionCalculator.getDPI()` == [PdfRenderingStackFactory.PDF_DPI].
      *
      * # 검증 항목
      *
      * 단일 변수 `targetDPI = PDF_DPI = 72f` 에서 PositionCalculator DPI 가 파생됨을 보장한다:
-     * 1. `PositionCalculatorImpl.getDPI()` == 72f (Stage 8 fix 핵심 — 이전 160f)
+     * 1. `PositionCalculatorImpl.getDPI()` == 72f (fix 핵심 — 이전 160f)
      *    - `screenDensity = PDF_DPI / 160 = 0.45f` 로 등식 역산 주입
      *    - `getDPI() = screenDensity × 160 = 72f` 자동 정합
      *
      * # 회귀 방지
      *
      * 미래에 `screenDensity = 1f` 등의 SSoT 위반 하드코딩이 재도입되면 본 테스트가 즉시 실패.
-     * Stage 8 fix 가 SSoT 위반의 구조적 차단 효과를 보장한다.
+     * SSoT 위반의 구조적 차단 효과를 보장한다.
      *
-     * # DOCUNOTE-178 Iteration 2 Stage 8 — reflection 폐기
+     * # reflection 폐기
      *
      * v2 에서 [com.starpiece.docunote.presentation.rendering.RenderingPipeline] 가 interface 로
      * 격상되면서 `actualDPI` lazy delegate 필드가 부재해졌다 (NoSuchFieldException). DPI 는
      * [com.starpiece.docunote.presentation.rendering.RenderMediaContext.dpi] 로 동적 주입되는
      * 의도된 SRP / DIP 정합 (Renderer spec v0.2 — UDQ-1). reflection 의존 검증은 폐기하고
      * `PositionCalculator.getDPI() == PDF_DPI` 단순 검증으로 SSoT 회귀 차단 효과를 보존한다.
-     * PaintPool DPI 는 Stage 2 부터 PDF_DPI 직접 주입이 보장되므로 본 testcase 의 SSoT 회귀
-     * 차단 책임은 `getDPI() == PDF_DPI` 만으로 충분하다 (Iteration 2 Plan §3.3.2 / §3.3.4).
+     * PaintPool DPI 는  PDF_DPI 직접 주입이 보장되므로 본 testcase 의 SSoT 회귀
+     * 차단 책임은 `getDPI() == PDF_DPI` 만으로 충분하다.
      */
     @Test
     fun PRSF_DPI_1_ssotConsistency_positionCalculatorDpiEqualsPdfDpi() {
-        // Given: A4 페이지 크기 (point) — Stage 8 fix 후 SSoT 검증 대상
+        // Given: A4 페이지 크기 (point) — SSoT 검증 대상
         val document = Document.createEmpty()
         val pageWidthPt = 595
         val pageHeightPt = 841
@@ -170,7 +170,7 @@ class PdfRenderingStackFactoryTest : BaseTest() {
         // When: factory.create() 호출 → PdfRenderingStack 생성
         val stack = factory.create(document, pageWidthPt, pageHeightPt)
 
-        // Then: PositionCalculator.getDPI() == PDF_DPI (Stage 8 fix — 이전 160f)
+        // Then: PositionCalculator.getDPI() == PDF_DPI (fix — 이전 160f)
         val positionCalcImpl = stack.positionCalculator as? PositionCalculatorImpl
         assertThat(positionCalcImpl).isNotNull()
         val positionCalcDpi = positionCalcImpl!!.getDPI()
@@ -180,12 +180,12 @@ class PdfRenderingStackFactoryTest : BaseTest() {
     }
 
     /**
-     * PRSF-DPI-2 (DOCUNOTE-99 Stage 8 좌표 버그 fix, D2 단위 검증):
+     * PRSF-DPI-2 (좌표 버그 fix):
      * `virtualScreenDensity = targetDPI / DEFAULT_DENSITY_DPI` derive 정확성.
      *
      * # 검증 항목
      *
-     * 1. `screenDensity` 가 `1f` (Stage 1~7 하드코딩) 가 아닌 derive 값임을 검증 (회귀 방지)
+     * 1. `screenDensity` 가 `1f` 가 아닌 derive 값임을 검증 (회귀 방지)
      * 2. `screenDensity × 160 = PDF_DPI` 등식 만족 검증 — derive 정확성
      *
      * # PRSF-DPI-1 과의 차이
@@ -206,7 +206,7 @@ class PdfRenderingStackFactoryTest : BaseTest() {
         assertThat(positionCalcImpl).isNotNull()
         val screenDensity = positionCalcImpl!!.screenDensity
 
-        // Then (1): screenDensity 가 1f (Stage 1~7 하드코딩) 가 아님 — 회귀 방지
+        // Then (1): screenDensity 가 1f 가 아님 — 회귀 방지
         assertThat(screenDensity).isNotEqualTo(1f)
 
         // Then (2): screenDensity 가 PDF_DPI 의 derive 값 — `PDF_DPI / 160f = 0.45f`

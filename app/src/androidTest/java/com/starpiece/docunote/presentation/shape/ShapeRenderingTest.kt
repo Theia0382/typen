@@ -21,7 +21,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * ShapeRendererImpl 렌더링 통합 테스트 (DOCUNOTE-21 Stage 12)
+ * ShapeRendererImpl 렌더링 통합 테스트
  *
  * 실제 Android Canvas + Bitmap에 도형을 렌더링하여 기본적인 렌더링 정확성을 검증합니다.
  *

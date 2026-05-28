@@ -34,11 +34,11 @@ import org.robolectric.annotation.Config
 
 /**
  * LIB-INT-IMPORT-1 (Tier 2 Compose UI 통합) — Import → Library Card 갱신 시나리오
- * (DOCUNOTE-141 Stage 4, Planning §3.2.1 Tier 2 부분 / §3.8.2).
+ *.
  *
  * # 진입점 (UDQ-3)
  *
- * Stage 2 [LibraryScreenTestSetup] 와 동일하게 [LibraryScreenContent] 를 직접 호출한다.
+ * [LibraryScreenTestSetup] 와 동일하게 [LibraryScreenContent] 를 직접 호출한다.
  *
  * # SAF Picker 자동화 한계 (UDQ-2 / R4)
  *
@@ -49,7 +49,7 @@ import org.robolectric.annotation.Config
  * - **Repository.importFromUri** 의 결과 emit (StateFlow update) → 카드 갱신 라운드트립 검증
  *   — 사용자가 SAF UI 결과로 새 항목이 추가되는 흐름을 fake Repository 에서 시뮬레이션
  *
- * SAF Picker UI 자체의 자동 조작은 Manual S-LIB-IMPORT-1 (Stage 10) 으로 분리.
+ * SAF Picker UI 자체의 자동 조작은 Manual S-LIB-IMPORT-1 으로 분리.
  *
  * # Test Double 전략 (D5)
  *
@@ -318,7 +318,7 @@ class LibraryImportFlowTest : BaseTest() {
 
         /**
          * (참고) production [LocalLibraryRepository.importFromUri] 의 mutex 직렬화 의미를 보존하기 위한
-         * 내부 구현 — Stage 4 테스트에서는 외부 simulate 메서드를 사용하므로 호출되지 않으나,
+         * 내부 구현 — 본 테스트에서는 외부 simulate 메서드를 사용하므로 호출되지 않으나,
          * 후속 Stage 에서 Repository 직접 호출 시나리오 시 사용 가능.
          */
         @Suppress("unused")

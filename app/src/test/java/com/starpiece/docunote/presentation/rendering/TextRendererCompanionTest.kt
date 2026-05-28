@@ -9,9 +9,9 @@ import org.robolectric.RobolectricTestRunner
 /**
  * TextRenderer companion const SSoT 회귀 차단 테스트.
  *
- * # v2 정합 — DOCUNOTE-178 Stage 4
+ * # v2 정합
  *
- * v2 Page-First Domain Model 통합 (DOCUNOTE-144) 이후 [TextRenderer] 의
+ * v2 Page-First Domain Model 통합 이후 [TextRenderer] 의
  * IME_COMPOSITION_UNDERLINE_WIDTH_PX / IME_COMPOSITION_UNDERLINE_Y_OFFSET_PX
  * companion const 가 폐기되었습니다. IME 조합 underline 시각 SSoT 책임은 v2 의
  * Composing Text 렌더 path 가 별도 design 결정 영역으로 이전될 예정 (IME
@@ -21,7 +21,7 @@ import org.robolectric.RobolectricTestRunner
  * 결정 후 별도 sub-issue 에서 재설계 예정.
  */
 @RunWith(RobolectricTestRunner::class)
-@Ignore("v2 TextRenderer IME composition const 폐기 — DOCUNOTE-178 Stage 4 (별도 sub-issue 재설계 예정)")
+@Ignore("v2 TextRenderer IME composition const 폐기 (별도 sub-issue 재설계 예정)")
 class TextRendererCompanionTest : BaseTest() {
 
     @Test

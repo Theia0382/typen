@@ -8,7 +8,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * DOCUNOTE-86 Stage 5: 성능 검증 테스트
+ * 성능 검증 테스트
  *
  * 목표:
  * - 평균 FPS >= 60Hz (현실적 목표, 120Hz 이상 선호)
@@ -31,7 +31,7 @@ class PerformanceTest {
     val composeTestRule = createComposeRule()
 
     /**
-     * Stage 5 - Task 1: 120Hz 렌더링 목표 검증
+     * 120Hz 렌더링 목표 검증
      *
      * AC1: 평균 FPS >= 60Hz (120Hz 선호)
      * AC2: P99 프레임 타임 < 16.6ms
@@ -101,7 +101,7 @@ class PerformanceTest {
     }
 
     /**
-     * Stage 5 - Task 2: PerformanceMonitor 클래스 기능 검증
+     * PerformanceMonitor 클래스 기능 검증
      *
      * AC1: recordFrame() 정상 동작
      * AC2: getFPS() 정확한 계산
@@ -147,7 +147,7 @@ class PerformanceTest {
     }
 
     /**
-     * Stage 5 - Task 3: reset() 메서드 검증
+     * reset() 메서드 검증
      *
      * AC1: reset() 후 데이터 초기화
      * AC2: reset() 후 재측정 가능

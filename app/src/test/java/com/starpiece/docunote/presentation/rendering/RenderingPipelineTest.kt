@@ -7,7 +7,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * RenderingPipeline Unit Test — v2 Page-First Domain Model 정합 (DOCUNOTE-178 Stage 4).
+ * RenderingPipeline Unit Test — v2 Page-First Domain Model 정합.
  *
  * # v1 → v2 mapping
  *
@@ -30,7 +30,7 @@ import org.robolectric.RobolectricTestRunner
  * 가 cover.
  */
 @RunWith(RobolectricTestRunner::class)
-@Ignore("v2 RenderingPipeline 재설계 — DOCUNOTE-178 Stage 4 (RenderingPipelineIntegrationTest 가 v2 cover)")
+@Ignore("v2 RenderingPipeline 재설계 (RenderingPipelineIntegrationTest 가 v2 cover)")
 class RenderingPipelineTest : BaseTest() {
 
     @Test
