@@ -494,8 +494,13 @@ fun EditorScreen(
     }
 
     // R5 — formattingState cursor-driven derive (+ )
-    val formattingState = remember(document, cursor) {
-        deriveFormattingViewState(document, cursor)
+    //   pendingFormat overlay — collapsed-selection 서식 토글 시 toolbar 즉시 반영.
+    //   pendingFormat 이 non-null 이면 cursor 위치의 Run.format 에 pending patch 를 overlay
+    //   하여 FormattingViewState 산출 — 사용자가 Bold toggle 등을 누르면 toolbar 가 즉시
+    //   활성 상태로 갱신됨 (아직 텍스트 입력 전이므로 Document 에는 변화 없음).
+    val pendingFormat by editorViewModel.pendingFormat.collectAsState()
+    val formattingState = remember(document, cursor, pendingFormat) {
+        deriveFormattingViewState(document, cursor, pendingFormat)
     }
 
     // ToolbarRenderingState —  한정 default 고정 (UDQ-1 = A 정합)
@@ -1175,24 +1180,66 @@ fun EditorScreen(
  * 2. cursor.charOffset 위치의 Run 검색 — [Paragraph.findRunAtOffset]. 미발견 시 default 반환.
  * 3. Run.format → [SimpleTextFormat] 변환 + Paragraph.format.alignment 결합.
  *
+ * # pendingFormat overlay
+ * [pendingFormat] 이 non-null 이면 cursor 위치의 Run.format (base) 에 pending patch 를
+ * overlay 하여 [SimpleTextFormat] 산출. 이는 collapsed-selection 서식 토글 시 toolbar 가
+ * 즉시 반영되도록 보장 (Document mutation 전 transient state).
+ *
+ * 빈 paragraph (Run 미존재) 에서도 pendingFormat 이 non-null 이면 default [TextFormat] 에
+ * patch 를 overlay 하여 toolbar 반영 — 사용자가 빈 paragraph 에서 Bold toggle 후 입력
+ * 시작하기 전에도 toolbar Bold 활성 상태를 볼 수 있음.
+ *
  * # 빈 paragraph 처리
  * Paragraph.runs 가 비어 있으면 default [FormattingViewState] 반환 (사용자가 첫 입력 전 상태).
  *
  * @param document 현재 [Document].
  * @param cursor 현재 [Cursor].
+ * @param pendingFormat collapsed-selection 서식 토글의 transient patch. null 이면 overlay 없음.
  * @return cursor 위치의 서식이 반영된 [FormattingViewState].
  */
 private fun deriveFormattingViewState(
     document: Document,
-    cursor: Cursor
+    cursor: Cursor,
+    pendingFormat: TextFormatPatch?
 ): FormattingViewState {
     val paragraph = document.findParagraph(cursor.paragraphId)
-        ?: return FormattingViewState()
+        ?: return if (pendingFormat != null) {
+            // Paragraph 미발견이지만 pendingFormat 존재 — default TextFormat 에 overlay
+            FormattingViewState(
+                currentFormat = SimpleTextFormat.fromTextFormat(
+                    pendingFormat.applyTo(com.starpiece.docunote.domain.document.model.TextFormat())
+                )
+            )
+        } else {
+            FormattingViewState()
+        }
+
+    val alignment = paragraph.format.alignment
     val run = paragraph.findRunAtOffset(cursor.charOffset)
-        ?: return FormattingViewState(currentAlignment = paragraph.format.alignment)
+
+    if (run == null) {
+        // Run 미발견 — 빈 paragraph 또는 offset 범위 초과
+        return if (pendingFormat != null) {
+            FormattingViewState(
+                currentFormat = SimpleTextFormat.fromTextFormat(
+                    pendingFormat.applyTo(com.starpiece.docunote.domain.document.model.TextFormat())
+                ),
+                currentAlignment = alignment
+            )
+        } else {
+            FormattingViewState(currentAlignment = alignment)
+        }
+    }
+
+    // Run 존재 — base format 에 pendingFormat overlay (있으면)
+    val effectiveFormat = if (pendingFormat != null) {
+        pendingFormat.applyTo(run.format)
+    } else {
+        run.format
+    }
     return FormattingViewState(
-        currentFormat = SimpleTextFormat.fromTextFormat(run.format),
-        currentAlignment = paragraph.format.alignment
+        currentFormat = SimpleTextFormat.fromTextFormat(effectiveFormat),
+        currentAlignment = alignment
     )
 }
 
