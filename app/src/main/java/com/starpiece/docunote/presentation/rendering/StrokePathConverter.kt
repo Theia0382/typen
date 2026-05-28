@@ -21,7 +21,7 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  *
  * # 도메인 모델 정합
  *
- * legacy `Stroke` (`handwriting/model/Stroke.kt`) 는 폐기되었으며, 본 변환기는 v2
+ * legacy `Stroke` (`handwriting/model/Stroke.kt`) 는 폐기되었으며, 본 변환기는
  * [StrokeElement] (PageElement sealed 자식 1/3) 의 `points: List<StrokePoint>` 를 직접
  * 사용합니다. [StrokePoint] 자체의 좌표 / 필압 / timestamp 시그니처는 legacy / 동일.
  *

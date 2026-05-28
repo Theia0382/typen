@@ -15,7 +15,7 @@ import kotlinx.serialization.Serializable
  * Page-First Domain Model 재작성: 기존 legacy `ShapeElement: ParagraphElement` 에서
  * `ShapeElement: PageElement` 로 sealed 분기를 변경합니다.
  *
- * **변경 요약 (legacy → v2)**:
+ * **변경 요약 **:
  * - 부모 sealed: `ParagraphElement` → [PageElement]
  * - `parentParagraph: Paragraph?` 양방향 참조 **폐기** (단방향 트리)
  * - `bounds` 가 `var` (mutable) → `val` (immutable, [PageElement] 공통)

@@ -23,7 +23,7 @@ import java.io.OutputStream
  *
  * # [RenderingPipeline.renderDocument] 진입점
  *
- * 본 구현체는 v2
+ * 본 구현체는
  * [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument] 진입점을
  * 사용합니다. `onPageBegin` 콜백이 매 페이지 [PdfDocument.startPage]
  * 를 호출하여 새 [Canvas] 를 반환하고, `onPageEnd` 콜백이 [PdfDocument.finishPage] 호출.
@@ -182,7 +182,7 @@ class PdfExporterImpl(
                 // 5. 호출자 제공 OutputStream 으로 작성
                 pdfDocument.writeTo(output)
 
-                Log.d(TAG, "PDF exported (v2 pipeline): pages=${document.pages.size}")
+                Log.d(TAG, "PDF exported: pages=${document.pages.size}")
                 Unit
             } finally {
                 pdfDocument.close()

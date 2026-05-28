@@ -252,7 +252,7 @@ class MainActivity : ComponentActivity() {
 
     // legacy ParagraphViewModel.handleCut/Copy/Paste/Delete 폐기.
     //
-    // Selection 텍스트 추출 / Clipboard 양방향 결선 본문은  ~ 6 영역에서 v2
+    // Selection 텍스트 추출 / Clipboard 양방향 결선 본문은 후속 영역에서
     // [com.starpiece.docunote.domain.editor.EditorEngine] 의 selection-aware text extraction
     // helper 와 함께 결선됩니다 (현재 [com.starpiece.docunote.domain.editor.Selection] +
     // [com.starpiece.docunote.domain.document.model.Document.text] traversal 기반).

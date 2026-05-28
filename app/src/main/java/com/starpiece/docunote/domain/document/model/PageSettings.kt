@@ -31,7 +31,7 @@ import kotlinx.serialization.Serializable
  *   [PageSize] / [PageMargins] 의 companion object 에 컴파일 타임 const + 인스턴스 default
  *   를 명시합니다.
  * - **Preset 보존**: [com.starpiece.docunote.domain.layout.model.PageSizePreset] /
- *   [com.starpiece.docunote.domain.layout.model.MarginPreset] 파일은 보존됩니다. 본 v2
+ *   [com.starpiece.docunote.domain.layout.model.MarginPreset] 파일은 보존됩니다. 본
  *   PageSettings 는 두 enum 을 import 하지 않으며, 두 enum 의
  *   `widthEMU / heightEMU / topEMU / ...` 와 본 현재 default 값은 *같은 수치* 를 가지지만
  *   **서로 독립** 합니다 (Int legacy ↔ Long 현재 데이터 타입 분리 + 본 모델 시그니처에 preset

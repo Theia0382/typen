@@ -40,7 +40,7 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  * #   — [RenderingPipeline] interface 격상
  *
  *  에서 LegacyXxx 3 클래스 (`LegacyRenderingPipeline` / `LegacyTextRenderer` /
- * `LegacyBackgroundRenderer`) 가 폐기되었으며, 본 팩토리는  에서 v2
+ * `LegacyBackgroundRenderer`) 가 폐기되었으며, 본 팩토리는  에서
  * [RenderingPipeline] interface 를 직접 생성합니다:
  *
  * - [RenderingPipelineImpl] = [RenderingPipeline] 의 표준 구현 ([renderPage] / [renderDocument]

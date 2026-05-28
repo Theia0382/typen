@@ -867,7 +867,7 @@ class ViewportManager {
      * # 기존 [constrainTransform] private 메서드와의 관계
      *
      * 기존 `private fun constrainTransform(transform: TransformState): TransformState`
-     * 는 [setContentBounds] / [currentViewport] state 를 참조하는 stateful path 다 (v1
+     * 는 [setContentBounds] / [currentViewport] state 를 참조하는 stateful path 다 (legacy
      * 호환). 본 신규 overload 는 [Document] / [TransformState] / [IntSize] 만으로 동작
      * 하는 stateless path — Compose 의 unidirectional data flow 와 정합한다 (Compose
      * 는 매 frame state 가 입력 source 다).

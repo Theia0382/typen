@@ -439,7 +439,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      */
     private fun getOrCreatePath(element: ShapeElement): Path {
         //  : ShapeElement.id 가 ElementId 타입 (Page-First Domain
-        // Model v2). pathCache 의 String key 와 정합을 위해 ElementId.raw 직접 참조.
+        // Model). pathCache 의 String key 와 정합을 위해 ElementId.raw 직접 참조.
         //  영역에서 pathCache key 타입 자체를 ElementId 로 격상 시 본 변환 폐기.
         val cached = pathCache.get(element.id.raw)?.get()
         if (cached != null) {

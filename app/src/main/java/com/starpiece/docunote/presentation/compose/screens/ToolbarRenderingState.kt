@@ -12,7 +12,7 @@ package com.starpiece.docunote.presentation.compose.toolbar
  * # 영역 분리
  *
  * 현재 [renderVersion] / [stylusOnlyMode] 만 보존합니다 — 두 필드 모두
- * Toolbar UI label / switch 영역에서 사용되며, 실제 rendering trigger 는 v2
+ * Toolbar UI label / switch 영역에서 사용되며, 실제 rendering trigger 는
  * [com.starpiece.docunote.presentation.rendering.RenderingPipeline] interface 가
  * StateFlow<Document> 구독을 통해 자동 처리합니다.
  *

@@ -12,8 +12,7 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
  *
  * # [RenderingPipeline] interface
  *
- * `pipeline` 필드 타입은 v2
- * [RenderingPipeline] interface 로 격상되었습니다. 호출자 ([PdfExporterImpl]) 는 진입점
+ * `pipeline` 필드 타입은 [RenderingPipeline] interface 입니다. 호출자 ([PdfExporterImpl]) 는 진입점
  * (`renderPage` / `renderDocument` / `renderViewport` / `invalidateAllCaches`) 만 사용합니다.
  *
  * # 격리 보장

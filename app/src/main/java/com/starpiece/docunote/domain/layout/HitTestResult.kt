@@ -7,8 +7,8 @@ import com.starpiece.docunote.domain.document.model.RunId
 /**
  * Hit Test 결과 — `PositionCalculator.hitTest` 의 반환 타입.
  *
- * 화면 터치 좌표 → 문서 위치 매핑의 결과를 sealed hierarchy 로 표현합니다. 본 타입은 v1
- * 의 동명 타입을 Page-First Domain Model 식별자 기반으로 재정의한 것입니다.
+ * 화면 터치 좌표 → 문서 위치 매핑의 결과를 sealed hierarchy 로 표현합니다. Page-First
+ * Domain Model 식별자 기반으로 정의됩니다.
  *
  * # 변경
  *
@@ -16,7 +16,7 @@ import com.starpiece.docunote.domain.document.model.RunId
  * |------|----|----|
  * | 식별자 | `Section` / `Paragraph` / `Run` 인스턴스 직접 노출 | [PageId] / [ParagraphId] / [RunId] (typed value class) |
  * | Section 보유 | `Success.section: Section` | **폐기** (Section 모델 폐기, [PageId] 가 대체) |
- * | Paragraph 인스턴스 | `Success.paragraph: Paragraph` (mutable v1) | [ParagraphId] (immutable value class) |
+ * | Paragraph 인스턴스 | `Success.paragraph: Paragraph` (mutable) | [ParagraphId] (immutable value class) |
  * | Run 인스턴스 | `Success.run: Run` | [RunId] + segment 식별 (line / segment / charOffset) |
  * | NoSection / NoParagraph 분기 | `Section?` 인스턴스 노출 | [PageId] (있으면 정합 page) 만 노출 |
  *

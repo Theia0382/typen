@@ -36,7 +36,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  *
  * #   — [RenderingPipeline] interface 격상
  *
- *  에서 LegacyXxx 3 클래스가 폐기되었으며, 본 팩토리는  에서 v2
+ *  에서 LegacyXxx 3 클래스가 폐기되었으며, 본 팩토리는  에서
  * [RenderingPipeline] interface 를 직접 생성합니다:
  *
  * - [RenderingPipelineImpl] = [RenderingPipeline] 의 표준 구현 (4 진입점).
@@ -163,7 +163,7 @@ class ThumbnailRenderingStackFactory(
  *
  * #   — [RenderingPipeline] interface 격상
  *
- * `pipeline` 필드 타입이  폐기된 `LegacyRenderingPipeline` 에서 v2
+ * `pipeline` 필드 타입이  폐기된 `LegacyRenderingPipeline` 에서
  * [RenderingPipeline] interface 로 격상되었습니다.
  *
  * @property pipeline 격리된 [RenderingPipeline] 인스턴스

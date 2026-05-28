@@ -53,7 +53,7 @@ import kotlin.math.sqrt
  * @property dpi 디스플레이 DPI (EMU -> Pixel 변환용)
  * # 도메인 모델
  *
- * 본 generator 의 입력은 [StrokeElement] (PageElement sealed 자식 1/3) 입니다 — v1
+ * 본 generator 의 입력은 [StrokeElement] (PageElement sealed 자식 1/3) 입니다 —
  * `Stroke` (`handwriting/model/Stroke.kt`) 는 폐기되었습니다. DeterministicBrush 알고리즘
  * (Catmull-Rom 보간 / variable-width outline / tangent-continuous caps k=0.75 / 4 brush
  * 종류) 는 그대로 보존됩니다 — entity 시그니처 (`points` / `penType` / `baseWidth`) 만
