@@ -40,8 +40,8 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *   `canvas.translate(0f, pageTopContentPx)` 의 SSoT.
  *
  * @see com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderViewport
- * @see com.starpiece.docunote.presentation.rendering.ViewportManager
- * @see com.starpiece.docunote.presentation.rendering.ViewportManager.computeCumulativeContentHeightPx
+ * @see com.starpiece.docunote.presentation.rendering.ViewportCalculator
+ * @see com.starpiece.docunote.presentation.rendering.ViewportCalculator.computeCumulativeContentHeightPx
  */
 data class PageViewport(
     val page: Page,

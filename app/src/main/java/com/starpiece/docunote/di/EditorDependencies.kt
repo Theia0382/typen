@@ -10,9 +10,10 @@ import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRend
 import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.PaintPool
+import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.TextRendererImpl
-import com.starpiece.docunote.presentation.rendering.ViewportManager
+import com.starpiece.docunote.presentation.rendering.ViewportCalculator
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
 
 /**
@@ -60,9 +61,10 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  * @property shapeRenderer 도형 렌더러 ([com.starpiece.docunote.presentation.rendering.ShapeRenderer])
  * @property imageRenderer 이미지 렌더러 ([com.starpiece.docunote.presentation.rendering.ImageRenderer])
  * @property renderingPipeline [RenderingPipeline] interface — 매체 무관 단일 진입점
- * @property viewportManager 가시 영역 산출 + zoom/pan transform clamp (,
- * UDQ-1 = B 결선) — Editor 의 Compose Canvas 가 [ViewportManager.getPageViewports] /
- * [ViewportManager.constrainTransform] 를 호출하여 가시 page + page-local clip 을 산출.
+ * @property viewportCalculator 가시 영역 산출 + zoom/pan transform clamp + cumulative content
+ * size 산출 책임 ([ViewportCalculator] ISP interface). EditorCanvas 가 의존.
+ * @property inputCoordinateResolver content-pixel -> page-local EMU 변환 책임
+ * ([InputCoordinateResolver] ISP interface). EditorInputLayer 가 의존.
  */
 data class EditorDependencies(
  val document: Document,
@@ -78,5 +80,6 @@ data class EditorDependencies(
  val shapeRenderer: ShapeRendererImpl,
  val imageRenderer: ImageRendererImpl,
  val renderingPipeline: RenderingPipeline,
- val viewportManager: ViewportManager
+ val viewportCalculator: ViewportCalculator,
+ val inputCoordinateResolver: InputCoordinateResolver
 )

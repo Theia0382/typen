@@ -525,14 +525,10 @@ val viewModelModule = module {
  // paintPool + imageBitmapCache 캐시 참조 주입 → invalidateAllCaches 실제 동작.
  val renderingPipeline: RenderingPipeline = get { parametersOf(pageRenderer, paintPool, imageBitmapCache) }
 
- // ViewportManager
- // Editor scope 의 SSoT — Compose Canvas (EditorCanvas) 가 매 frame
- // [ViewportManager.getPageViewports] 로 가시 page + page-local clip 을 산출하고,
- // 사용자 gesture 직후 [ViewportManager.constrainTransform] 로 transform 을 clamp 한다.
- // ViewportManager 는 stateless overload (Document / TransformState / IntSize 입력) 을
- // 새로 추가하여 Compose unidirectional data flow 와 정합한다 (V2-4 = A — sibling
- // path 보존, getVisibleParagraphs 폐기 0).
- val viewportManager = com.starpiece.docunote.presentation.rendering.ViewportManager()
+ // ViewportManagerImpl (ViewportCalculator + InputCoordinateResolver ISP 분리)
+ // 단일 인스턴스가 두 interface 를 구현. EditorCanvas 는 ViewportCalculator 에만,
+ // EditorInputLayer 는 InputCoordinateResolver 에만 의존 (ISP).
+ val viewportManagerImpl = com.starpiece.docunote.presentation.rendering.ViewportManagerImpl()
 
  // 초기 레이아웃 계산
  layoutEngine.calculateLayout(document)
@@ -557,7 +553,8 @@ val viewModelModule = module {
  shapeRenderer = shapeRendererInstance,
  imageRenderer = imageRendererInstance,
  renderingPipeline = renderingPipeline,
- viewportManager = viewportManager
+ viewportCalculator = viewportManagerImpl,
+ inputCoordinateResolver = viewportManagerImpl
  )
  }
 

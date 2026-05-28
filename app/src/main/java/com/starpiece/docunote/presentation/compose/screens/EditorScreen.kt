@@ -773,7 +773,8 @@ fun EditorScreen(
                     document = document,
                     inputMode = inputMode,
                     renderingPipeline = editorDependencies.renderingPipeline,
-                    viewportManager = editorDependencies.viewportManager,
+                    viewportCalculator = editorDependencies.viewportCalculator,
+                    inputCoordinateResolver = editorDependencies.inputCoordinateResolver,
                     //   —  분류 D 정합 — EditorCanvas 가
                     //   CursorLayer / InkPreviewLayer (ERASER 분기) 의 EMU → pixel 변환 SSoT
                     //   로 PositionCalculator 위임. editorDependencies.positionCalculator 직접

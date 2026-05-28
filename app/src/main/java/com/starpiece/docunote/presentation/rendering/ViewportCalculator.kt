@@ -1,0 +1,87 @@
+package com.starpiece.docunote.presentation.rendering
+
+import androidx.compose.ui.unit.IntSize
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.layout.TransformState
+
+/**
+ * Viewport 산출 + transform clamp + cumulative content size 산출 interface.
+ *
+ * [EditorCanvas][com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 가
+ * 의존하는 4 메서드만 분리한 ISP (Interface Segregation Principle) 정합 interface.
+ *
+ * # 책임
+ *
+ * 1. **가시 page 산출** ([getPageViewports]) -- scroll state + [TransformState] + viewport
+ *    pixel size 인자 -> 가시 [PageViewport] list 산출.
+ * 2. **transform boundary clamp** ([constrainTransform]) -- Document content 영역 +
+ *    viewport size 기반으로 [TransformState] 의 scale / offset 을 clamp.
+ * 3. **cumulative content height 산출** ([computeCumulativeContentHeightPx]) -- 모든 page
+ *    height 누적.
+ * 4. **cumulative content width 산출** ([computeCumulativeContentWidthPx]) -- 모든 page
+ *    max width 산출.
+ *
+ * # ISP 분리 근거
+ *
+ * [EditorCanvas] 는 본 4 메서드만 사용하며, content-pixel -> page-local EMU 변환
+ * ([InputCoordinateResolver.contentPixelToPageLocalEMU]) 은 [EditorInputLayer]
+ * [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] 가 사용.
+ * 단일 [ViewportManagerImpl] 이 두 interface 를 구현하되, 소비자는 자신의 책임에 해당하는
+ * interface 에만 의존한다 (ISP).
+ *
+ * @see ViewportManagerImpl
+ * @see InputCoordinateResolver
+ * @see PageViewport
+ */
+interface ViewportCalculator {
+
+    /**
+     * 가시 영역 안 Page 들을 page-local clip rect 와 함께 산출한다.
+     *
+     * @param document 렌더링 대상 [Document].
+     * @param scrollOffsetY viewport 의 content space top Y (pixel).
+     * @param transformState 현재 transform 상태.
+     * @param viewportSize viewport 의 pixel 크기 -- 0 이면 빈 list 반환.
+     * @return 가시 영역 안 [PageViewport] list.
+     *
+     * @see PageViewport
+     */
+    fun getPageViewports(
+        document: Document,
+        scrollOffsetY: Float,
+        transformState: TransformState,
+        viewportSize: IntSize
+    ): List<PageViewport>
+
+    /**
+     * [Document] / [TransformState] / [IntSize] 기반 transform clamp.
+     *
+     * @param document 렌더링 대상 [Document].
+     * @param transformState clamp 대상 [TransformState].
+     * @param viewportSize viewport pixel 크기 -- 0 이면 [transformState] 를 그대로 반환.
+     * @return clamp 후의 [TransformState].
+     */
+    fun constrainTransform(
+        document: Document,
+        transformState: TransformState,
+        viewportSize: IntSize
+    ): TransformState
+
+    /**
+     * Document 의 모든 Page 의 height 를 누적하여 cumulative content height (px) 를 산출한다.
+     *
+     * @param document 누적 산출 대상 [Document].
+     * @param dpi 매체 dpi.
+     * @return cumulative content height (px). 빈 pages 케이스는 0f.
+     */
+    fun computeCumulativeContentHeightPx(document: Document, dpi: Float): Float
+
+    /**
+     * Document 의 모든 Page 의 max width 를 산출하여 cumulative content width (px) 를 환산한다.
+     *
+     * @param document 누적 산출 대상 [Document].
+     * @param dpi 매체 dpi.
+     * @return cumulative content width (px). 빈 pages 케이스는 0f.
+     */
+    fun computeCumulativeContentWidthPx(document: Document, dpi: Float): Float
+}
