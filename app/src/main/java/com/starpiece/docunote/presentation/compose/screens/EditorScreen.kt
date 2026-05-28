@@ -48,6 +48,7 @@ import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.document.findParagraph
+import com.starpiece.docunote.domain.document.findRunAtOffset
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
@@ -1171,7 +1172,7 @@ fun EditorScreen(
  *
  * # 알고리즘
  * 1. cursor.paragraphId 의 Paragraph 검색 — 미발견 시 default [FormattingViewState] 반환.
- * 2. cursor.charOffset 위치의 Run 검색 — [findRunAtCharOffset]. 미발견 시 default 반환.
+ * 2. cursor.charOffset 위치의 Run 검색 — [Paragraph.findRunAtOffset]. 미발견 시 default 반환.
  * 3. Run.format → [SimpleTextFormat] 변환 + Paragraph.format.alignment 결합.
  *
  * # 빈 paragraph 처리
@@ -1187,36 +1188,12 @@ private fun deriveFormattingViewState(
 ): FormattingViewState {
     val paragraph = document.findParagraph(cursor.paragraphId)
         ?: return FormattingViewState()
-    val run = findRunAtCharOffset(paragraph, cursor.charOffset)
+    val run = paragraph.findRunAtOffset(cursor.charOffset)
         ?: return FormattingViewState(currentAlignment = paragraph.format.alignment)
     return FormattingViewState(
         currentFormat = SimpleTextFormat.fromTextFormat(run.format),
         currentAlignment = paragraph.format.alignment
     )
-}
-
-/**
- * Paragraph 안 [charOffset] 위치의 [Run] 검색.
- *
- * Paragraph.runs 의 누적 char offset 을 추적하여 [charOffset] 이 속한 Run 반환.
- * Run 경계 (`cumulative == charOffset`) 인 경우 직전 Run (해당 Run 끝) 반환 — 이는
- * "cursor 가 다음 입력 시 어떤 서식을 받을지" 정합 (직전 Run 의 format 자연 흡수 정책,
- * EditorEngineImpl.insertIntoParagraph 의 경계 정책과 일치).
- *
- * @return [charOffset] 위치의 [Run]. paragraph.runs 가 비어 있으면 null.
- */
-private fun findRunAtCharOffset(paragraph: Paragraph, charOffset: Int): Run? {
-    if (paragraph.runs.isEmpty()) return null
-    var cumulative = 0
-    for (run in paragraph.runs) {
-        val runEnd = cumulative + run.text.length
-        if (charOffset <= runEnd) {
-            return run
-        }
-        cumulative = runEnd
-    }
-    // charOffset 이 paragraph.length 를 초과하는 경우 마지막 Run 반환 (안전 fallback).
-    return paragraph.runs.last()
 }
 
 /**
