@@ -7,7 +7,7 @@ import org.junit.Test
 /**
  * [MarginPreset] 단위 테스트
  *
- * # DOCUNOTE-162 Stage 2 (DEF-7) — R5 신규 단위 테스트
+ * #    — R5 신규 단위 테스트
  *
  * 4면 필드 순서 통일 (`left, top, right, bottom`) 후 enum entry 의 위치 인자
  * 매핑 정합을 강제 검증합니다. 특히 [MarginPreset.WIDE] 는 좌우 (1,371,600 EMU)
@@ -25,16 +25,16 @@ import org.junit.Test
  * | `normal_allFour` | `NORMAL` 4면 모두 `1_440_000` | 대칭 회귀 방지 |
  * | `narrow_allFour` | `NARROW` 4면 모두 `457_200` | 대칭 회귀 방지 |
  * | `custom_allZero` | `CUSTOM` 4면 모두 `0` | CUSTOM 정합 |
- * | `fromMargins_normal` | `fromMargins(left, top, right, bottom)` 매칭 정합 | DEF-7 시그니처 |
- * | `fromMargins_wide` | `WIDE` 비대칭 값 fromMargins 정합 | R5 + DEF-7 결합 |
+ * | `fromMargins_normal` | `fromMargins(left, top, right, bottom)` 매칭 정합 |  시그니처 |
+ * | `fromMargins_wide` | `WIDE` 비대칭 값 fromMargins 정합 | R5 +  결합 |
  * | `fromMargins_unmatched_returnsCustom` | 매칭 없을 때 CUSTOM 반환 | fromMargins 폴백 |
  *
  * @see MarginPreset
- * @see <a href="/Worklogs/202605/19/170724-DOCUNOTE-162-design-architect-동의어좌표타입통합-Planning">Planning §2.2 / §5.2 R5</a>
+ * @see <a href="/Worklogs/202605/19/170724--design-architect-동의어좌표타입통합-Planning">Planning §2.2 / §5.2 R5</a>
  */
 class MarginPresetTest {
 
-    // ===== R5 — WIDE 비대칭 entry 위치 인자 정합 (Stage 2 핵심) =====
+    // ===== R5 — WIDE 비대칭 entry 위치 인자 정합 ( 핵심) =====
 
     @Test
     fun `WIDE leftEMU equals 1_371_600`() {

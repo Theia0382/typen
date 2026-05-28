@@ -8,7 +8,7 @@ package com.starpiece.docunote.domain.layout.cache
  * | tier | 키 | 값 | 책임 위치 |
  * |---|---|---|---|
  * | Tier 1 (Paragraph lineLayout) | `LineLayoutCacheKey(paragraphId, contentWidthEmu, lineSpacing)` | `ParagraphLineLayout` | LayoutEngine (Domain Layer) |
- * | Tier 2 (Run baseline) | `(TextFormat hash)` | `FontMetrics` | PaintPool (Presentation Layer 위임 — UDQ-3) |
+ * | Tier 2 (Run baseline) | `(TextFormat hash)` | `FontMetrics` | PaintPool (Presentation Layer 위임) |
  * | Tier 3 (Page boundary metric) | `PageId` | `PageBoundaryMetric` | LayoutEngine (Domain Layer) |
  *
  * # default 값 정책 (DI9 — spec §13.2 기준)
@@ -16,7 +16,7 @@ package com.starpiece.docunote.domain.layout.cache
  * - `maxLineLayoutEntries = 2_000` — 1,000 paragraph 문서 (각 paragraph 가 2 종 contentWidth 변형)
  *   기준 캐시 hit ~100% 보장. 평균 entry 메모리 ~1KB → ~2MB.
  * - `maxBaselineEntries = 200` — Tier 2 는 PaintPool 위임 영역 (본 config 는 명목 한도, 실제
- *   eviction 은 PaintPool 자체 정책 — UDQ-3 결정 영역). PaintPool 의 LRU 20 / 200 등의 자체
+ *   eviction 은 PaintPool 자체 정책). PaintPool 의 LRU 20 / 200 등의 자체
  *   설정과 별개로 문서 안 활성 TextFormat 다양성 한도.
  * - `maxBoundaryMetricEntries = 500` — PermanentPage + 자식 EphemeralPage 합 ~500 페이지 문서까지
  *   캐시 hit 100%. 평균 entry 메모리 ~200B → ~100KB.

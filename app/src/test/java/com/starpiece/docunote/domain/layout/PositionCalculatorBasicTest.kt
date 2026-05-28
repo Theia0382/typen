@@ -33,7 +33,7 @@ class PositionCalculatorBasicTest : BaseTest() {
 
     @Before
     fun setUp() {
-        // v2 정합: createSimpleDocument helper 사용 (DOCUNOTE-178 Stage 4)
+        // v2 정합: createSimpleDocument helper 사용
         document = createSimpleDocument("Hello World")
         val textMeasurement = createMockTextMeasurement()
         calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
@@ -47,7 +47,7 @@ class PositionCalculatorBasicTest : BaseTest() {
     @Test
     fun `documentToScreenPixel should convert EMU coordinates correctly`() {
         // Given: 문서 좌표 (EMU)
-        // DOCUNOTE-163 Phase 1 Stage 4 (D3 + D5=A) — documentToScreenPixel(Long) 격상 정합.
+        //    (D3 + D5=A) — documentToScreenPixel(Long) 격상 정합.
         val emuX = 1_000_000L
         val emuY = 2_000_000L
 
@@ -71,7 +71,7 @@ class PositionCalculatorBasicTest : BaseTest() {
 
     @Test
     fun `hitTest should identify correct paragraph`() {
-        // Given: 3개 Paragraph 문서 (v2 정합 — DOCUNOTE-178 Stage 4)
+        // Given: 3개 Paragraph 문서 (v2 정합 —  )
         document = createDocumentWithMultipleParagraphs(3)
         val textMeasurement = createMockTextMeasurement()
         calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
@@ -135,7 +135,7 @@ class PositionCalculatorBasicTest : BaseTest() {
         // When: 화면 (100, 200) 터치
         val result = calculator.hitTest(100f, 200f, viewportState)
 
-        // Then: 유효한 위치 반환 (v2 정합 — DOCUNOTE-178 Stage 4)
+        // Then: 유효한 위치 반환 (v2 정합 —  )
         if (result is HitTestResult.Success) {
             assertThat(result.paragraphId).isNotNull()
             assertThat(result.pageId).isNotNull()
@@ -143,7 +143,7 @@ class PositionCalculatorBasicTest : BaseTest() {
     }
 
     // ========================================================================
-    // Helper Methods (v2 정합 — DOCUNOTE-178 Stage 4)
+    // Helper Methods (v2 정합 —  )
     // ========================================================================
 
     /**

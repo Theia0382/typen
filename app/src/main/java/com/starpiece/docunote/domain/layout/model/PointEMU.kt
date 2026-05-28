@@ -11,9 +11,9 @@ import kotlinx.serialization.Serializable
  * Layout Module에 소속되어 RectEMU와 동일한 패키지에 배치됩니다.
  * Shape Module뿐 아니라 향후 Image, Math Formula 등 다른 모듈에서도 재사용 가능합니다.
  *
- * **좌표 타입**: `Long` (DOCUNOTE-163 D3=A 정합)
- * - multi-page 누적 좌표 + extreme zoom 영역 안전 보장
- * - StrokePoint / RectEMU / CoordinateSystem 시그니처 SSoT 정합 (Phase 1 Long 통일)
+ * **좌표 타입**: `Long`
+ * - multi-page 누적 좌표 + extreme zoom 안전 보장
+ * - StrokePoint / RectEMU / CoordinateSystem 시그니처 SSoT 정합 (Long 통일)
  *
  * @property x X좌표 (EMU)
  * @property y Y좌표 (EMU)

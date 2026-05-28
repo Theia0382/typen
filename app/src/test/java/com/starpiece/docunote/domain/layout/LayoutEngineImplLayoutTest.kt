@@ -21,7 +21,7 @@ import org.junit.Test
  * |------|----------|
  * | computeContentArea — pageSize - margins 정합 | spec §3.1 |
  * | computeContentArea — margins 0 케이스 | edge — contentArea = pageSize |
- * | computeContentArea — A4 + 40mm 표준 | UDQ-1 default |
+ * | computeContentArea — A4 + 40mm 표준 |  default |
  * | computeContentArea — A5 케이스 | PageSizePreset.A5 정합 |
  * | layoutDocument — 단일 PermanentPage / 단일 paragraph | 가장 단순 시나리오 |
  * | layoutDocument — 단일 PermanentPage / 빈 paragraph | edge — 빈 흐름 |

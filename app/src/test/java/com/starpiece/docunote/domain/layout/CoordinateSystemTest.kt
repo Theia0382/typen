@@ -112,7 +112,7 @@ class CoordinateSystemTest : BaseTest() {
         val dpi = 160f
 
         // When & Then: 0 → 0 변환
-        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — CoordinateSystem 6 함수 Long 격상 정합.
+        //    (D5=A) — CoordinateSystem 6 함수 Long 격상 정합.
         assertThat(CoordinateSystem.pixelToEMU(0f, dpi)).isEqualTo(0L)
         assertThat(CoordinateSystem.emuToPixel(0L, dpi)).isEqualTo(0f)
         assertThat(CoordinateSystem.pointToEMU(0f)).isEqualTo(0L)
@@ -191,7 +191,7 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    // Test Input Validation: pointToEMU() (Wave 1 Stage 3)
+    // Test Input Validation: pointToEMU (Wave 1 )
     // ========================================================================
 
     @Test
@@ -262,7 +262,7 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    // Test Input Validation: cmToEMU() (Wave 1 Stage 3)
+    // Test Input Validation: cmToEMU (Wave 1 )
     // ========================================================================
 
     @Test
@@ -322,13 +322,13 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    // Test Input Validation: emuToPoint() (Wave 1 Stage 3)
+    // Test Input Validation: emuToPoint (Wave 1 )
     // ========================================================================
 
     @Test
     fun `emuToPoint should accept valid non-negative EMU`() {
         // Given: 정상 범위의 EMU 값
-        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPoint(Long) 격상 정합 — Long literals.
+        //    (D5=A) — emuToPoint(Long) 격상 정합 — Long literals.
         val validEmu = listOf(0L, 100_000L, 177_800L, 1_000_000L, Long.MAX_VALUE)
 
         // When & Then: 예외 없이 변환 성공
@@ -350,13 +350,13 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    // Test Input Validation: emuToCm() (Wave 1 Stage 3)
+    // Test Input Validation: emuToCm (Wave 1 )
     // ========================================================================
 
     @Test
     fun `emuToCm should accept valid non-negative EMU`() {
         // Given: 정상 범위의 EMU 값
-        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToCm(Long) 격상 정합 — Long literals.
+        //    (D5=A) — emuToCm(Long) 격상 정합 — Long literals.
         val validEmu = listOf(0L, 360_000L, 914_400L, 10_000_000L, Long.MAX_VALUE)
 
         // When & Then: 예외 없이 변환 성공
@@ -418,7 +418,7 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    // Stage 1 (P0): pixelToEMU() NaN/Infinite 검증 테스트
+    //  (P0): pixelToEMU NaN/Infinite 검증 테스트
     // ========================================================================
 
     @Test
@@ -502,7 +502,7 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    // Stage 2 (P1): pixelToEMU() 범위 검증 테스트
+    //  (P1): pixelToEMU 범위 검증 테스트
     // ========================================================================
 
     @Test
@@ -520,7 +520,7 @@ class CoordinateSystemTest : BaseTest() {
 
     @Test
     fun `pixelToEMU should accept pixel exceeding MAX_SCREEN_DIMENSION`() {
-        // Given: 최대값 초과 픽셀 값 (DOCUNOTE-118: content-space 좌표는 screen dimension 제한 없음)
+        // Given: 최대값 초과 픽셀 값 (: content-space 좌표는 screen dimension 제한 없음)
         val largePixel = CoordinateValidator.MAX_SCREEN_DIMENSION + 1000f
         val dpi = 320f
 
@@ -571,7 +571,7 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    // DOCUNOTE-146 Stage 8: EMU_PER_MM 신규 const 검증
+    //  : EMU_PER_MM 신규 const 검증
     // ========================================================================
 
     @Test
@@ -596,7 +596,7 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // v2 정합: PageSettings.companion.EMU_PER_MM 폐기 (Page-First Domain Model v2) — SSoT 는
-    // CoordinateSystem.EMU_PER_MM 단일 위치 (DOCUNOTE-178 Stage 4). 위임 검증 자체가 무의미해진
+    // CoordinateSystem.EMU_PER_MM 단일 위치 . 위임 검증 자체가 무의미해진
     // 다음의 test 는 EMU_PER_MM SSoT 단일 위치만 직접 검증한다.
     @Test
     fun `CoordinateSystem EMU_PER_MM is SSoT for mm-to-EMU conversion`() {

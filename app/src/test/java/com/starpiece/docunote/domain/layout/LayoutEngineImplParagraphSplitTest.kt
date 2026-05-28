@@ -14,7 +14,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import org.junit.Test
 
 /**
- * DOCUNOTE-153 Stage 1 — paragraph split helper 단위 테스트.
+ *   — paragraph split helper 단위 테스트.
  *
  * # 검증 매트릭스
  *
@@ -26,18 +26,18 @@ import org.junit.Test
  * | Case B 다중 paragraph + start/end side 동시 split | [LayoutEngineImpl.extractCharRangeWithParagraphSplit] |
  * | Case B 단일 paragraph 안 분할 (3-way) | [LayoutEngineImpl.extractCharRangeWithParagraphSplit] |
  * | Run 가로지름 시 새 RunId 발급 (D2) | [LayoutEngineImpl.splitRunsAtCharOffset] |
- * | Run 경계 정렬 시 RunId 보존 (UDQ-7) | [LayoutEngineImpl.splitRunsAtCharOffset] |
+ * | Run 경계 정렬 시 RunId 보존  | [LayoutEngineImpl.splitRunsAtCharOffset] |
  * | charOffset == 0 (좌측 빈 list) | [LayoutEngineImpl.splitRunsAtCharOffset] |
  * | charOffset == totalTextLength (우측 빈 list) | [LayoutEngineImpl.splitRunsAtCharOffset] |
- * | ParagraphFormat 인스턴스 그대로 복제 (UDQ-1) | [LayoutEngineImpl.extractCharRangeWithParagraphSplit] |
- * | surrogate pair 안전 후퇴 (UDQ-2) | [LayoutEngineImpl.adjustForSurrogatePair] |
+ * | ParagraphFormat 인스턴스 그대로 복제  | [LayoutEngineImpl.extractCharRangeWithParagraphSplit] |
+ * | surrogate pair 안전 후퇴  | [LayoutEngineImpl.adjustForSurrogatePair] |
  * | surrogate pair 비대상 splitChar 그대로 | [LayoutEngineImpl.adjustForSurrogatePair] |
  * | splitChar boundary (0, length) 그대로 | [LayoutEngineImpl.adjustForSurrogatePair] |
  *
  * # 본 영역 외
  *
- * - promote 본문 통합 — Stage 6 영역 (`PromotionAndQueryIntegrationTest`)
- * - I-FP3 invariant 검증 — Stage 2 / 6 영역
+ * - promote 본문 통합 —  영역 (`PromotionAndQueryIntegrationTest`)
+ * - I-FP3 invariant 검증 —  / 6 영역
  *
  * # Domain Layer 순수성
  *
@@ -159,7 +159,7 @@ class LayoutEngineImplParagraphSplitTest {
         // text = "World" (chars 5..10)
         assertThat(extractedParagraphs[0].runs.sumOf { it.text.length }).isEqualTo(5)
         assertThat(extractedParagraphs[0].runs.joinToString("") { it.text }).isEqualTo("World")
-        // ParagraphFormat instance 보존 (UDQ-1)
+        // ParagraphFormat instance 보존
         assertThat(extractedParagraphs[0].format).isSameInstanceAs(sharedFormat)
         // 두 번째 paragraph 는 instance 그대로
         assertThat(extractedParagraphs[1]).isSameInstanceAs(paragraphs[2])
@@ -344,7 +344,7 @@ class LayoutEngineImplParagraphSplitTest {
     }
 
     // ============================================================
-    // splitRunsAtCharOffset — UDQ-7 — Run 경계 정렬 시 RunId 보존
+    // splitRunsAtCharOffset —  — Run 경계 정렬 시 RunId 보존
     // ============================================================
 
     @Test
@@ -406,7 +406,7 @@ class LayoutEngineImplParagraphSplitTest {
     }
 
     // ============================================================
-    // adjustForSurrogatePair — UDQ-2
+    // adjustForSurrogatePair
     // ============================================================
 
     @Test

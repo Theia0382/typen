@@ -33,11 +33,11 @@ import kotlinx.serialization.Serializable
  *
  * # 보정 이력
  *
- * ## DOCUNOTE-99 Stage 1 (D12 옵션 B) — A4 / A5 EMU 보정
+ * ## A4 / A5 EMU 보정
  * v0.x 까지는 A4=11,906,000/16,838,000, A5=8,391,000/11,906,000 EMU 였으나,
- * DOCUNOTE-99 (PDF Export) 와 함께 ISO 216 정확값으로 보정되었습니다.
+ * PDF Export 와 함께 ISO 216 정확값으로 보정되었습니다.
  *
- * ## DOCUNOTE-146 Stage 4 (D4) — B5 / LETTER / LEGAL ISO 216 / ANSI A 보정
+ * ## B5 / LETTER / LEGAL ISO 216 / ANSI A 보정
  *
  * 보정 전후 비교:
  * | Preset  | 보정 전 EMU                  | 보정 후 EMU                   | 보정 사유 |
@@ -96,7 +96,7 @@ enum class PageSizePreset(
      * A4 (210 × 297 mm) — ISO 216 국제 표준, 기본값
      *
      * - 산출: 210 mm × 36,000 EMU/mm = 7,560,000 EMU / 297 mm × 36,000 EMU/mm = 10,692,000 EMU
-     * - 보정 이력: DOCUNOTE-99 Stage 1 (v0.x 11,906,000 × 16,838,000 → 7,560,000 × 10,692,000)
+     * - 보정 이력: v0.x 11,906,000 × 16,838,000 → 7,560,000 × 10,692,000
      */
     @SerialName("A4")
     A4("A4 (210 x 297 mm)", 7_560_000, 10_692_000, 210f, 297f),
@@ -105,7 +105,7 @@ enum class PageSizePreset(
      * A5 (148 × 210 mm) — ISO 216, A4 의 절반 (halving rule: A5.heightEMU == A4.widthEMU)
      *
      * - 산출: 148 mm × 36,000 EMU/mm = 5,328,000 EMU / 210 mm × 36,000 EMU/mm = 7,560,000 EMU
-     * - 보정 이력: DOCUNOTE-99 Stage 1 (v0.x 8,391,000 × 11,906,000 → 5,328,000 × 7,560,000)
+     * - 보정 이력: v0.x 8,391,000 × 11,906,000 → 5,328,000 × 7,560,000
      */
     @SerialName("A5")
     A5("A5 (148 x 210 mm)", 5_328_000, 7_560_000, 148f, 210f),
@@ -114,7 +114,7 @@ enum class PageSizePreset(
      * B5 (176 × 250 mm) — ISO 216 B 시리즈
      *
      * - 산출: 176 mm × 36,000 EMU/mm = 6,336,000 EMU / 250 mm × 36,000 EMU/mm = 9,000,000 EMU
-     * - 보정 이력: DOCUNOTE-146 Stage 4 (이전 9,842,000 × 13,919,000 → 6,336,000 × 9,000,000)
+     * - 보정 이력: 이전 9,842,000 × 13,919,000 → 6,336,000 × 9,000,000
      * - 호환성: 이전 EMU 를 가진 .dnote 는 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
      */
     @SerialName("B5")
@@ -124,7 +124,7 @@ enum class PageSizePreset(
      * US Letter (8.5 × 11 inch = 215.9 × 279.4 mm) — ANSI A 북미 표준
      *
      * - 산출: 8.5 inch × 914,400 EMU/inch = 7,772,400 EMU / 11 inch × 914,400 EMU/inch = 10,058,400 EMU
-     * - 보정 이력: DOCUNOTE-146 Stage 4 (이전 10,972,800 × 14,198,400 → 7,772,400 × 10,058,400)
+     * - 보정 이력: 이전 10,972,800 × 14,198,400 → 7,772,400 × 10,058,400
      * - 호환성: 이전 EMU 를 가진 .dnote 는 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
      */
     @SerialName("LETTER")
@@ -134,7 +134,7 @@ enum class PageSizePreset(
      * US Legal (8.5 × 14 inch = 215.9 × 355.6 mm) — 북미 법률 문서 표준
      *
      * - 산출: 8.5 inch × 914,400 EMU/inch = 7,772,400 EMU / 14 inch × 914,400 EMU/inch = 12,801,600 EMU
-     * - 보정 이력: DOCUNOTE-146 Stage 4 (이전 10,972,800 × 18,288,000 → 7,772,400 × 12,801,600)
+     * - 보정 이력: 이전 10,972,800 × 18,288,000 → 7,772,400 × 12,801,600
      * - 호환성: 이전 EMU 를 가진 .dnote 는 [fromDimensions] 호출 시 [CUSTOM] 으로 fallback
      */
     @SerialName("LEGAL")
@@ -151,7 +151,7 @@ enum class PageSizePreset(
          * 기존 문서 로드 시 PageSettings의 width/height에서 프리셋을 감지합니다.
          * Orientation에 관계없이 매칭합니다 (Portrait/Landscape swap 고려).
          *
-         * # DOCUNOTE-146 Stage 4 호환성 노트
+         * # 호환성 노트
          * B5 / LETTER / LEGAL ISO 보정 후, 보정 전 EMU 값을 가진 .dnote 는 [CUSTOM] 으로 fallback.
          * - 보정 전 LETTER (10,972,800 × 14,198,400) → [CUSTOM]
          * - 보정 전 LEGAL (10,972,800 × 18,288,000) → [CUSTOM]

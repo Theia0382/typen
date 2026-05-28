@@ -20,9 +20,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * PositionCalculator Phase 3 Stateless 테스트
+ * PositionCalculator  Stateless 테스트
  *
- * Phase 3 목표:
  * - Stateless hitTest() 검증
  * - Thread-safety 보장
  * - ViewportState 파라미터 사용 검증
@@ -62,7 +61,7 @@ class PositionCalculatorStatelessTest : BaseTest() {
     }
 
     /**
-     * 테스트용 Document 생성 (v2 정합 — DOCUNOTE-178 Stage 4).
+     * 테스트용 Document 생성 (v2 정합 —  ).
      *
      * 구조 (v2 Page-First):
      * - PermanentPage 1
@@ -82,7 +81,7 @@ class PositionCalculatorStatelessTest : BaseTest() {
      * 유효한 좌표에 대해 HitTestResult.Success를 반환해야 함
      */
     /**
-     * DOCUNOTE-178 Iter 4 Stage 13 (G-2 #1 정정 — UDQ-Iter4-1 = α 정합) — Success 보존 path.
+     *    (G-2 #1 정정 —  = α 정합) — Success 보존 path.
      *
      * # 정정 배경
      *
@@ -95,7 +94,7 @@ class PositionCalculatorStatelessTest : BaseTest() {
      * 3. [LayoutEngine.getLineLayout] → non-null [ParagraphLineLayout] with line / segment
      *    (resolveRunIdFromTextHit Step 2 → segment.run.id 추출 → Success)
      *
-     * # 3 stub 시그니처 정합 (Iter 4 Investigation §2.4.1 정합)
+     * # 3 stub 시그니처 정합 ( Investigation §2.4.1 정합)
      *
      * - [TextHitResult] : `paragraphId / paragraphIndex / lineIndex / segmentIndex / charOffset`
      *   5-tuple (PageId 미포함 — v2 `Page-local` 좌표계 정합)
@@ -112,7 +111,7 @@ class PositionCalculatorStatelessTest : BaseTest() {
      */
     @Test
     fun `hitTest returns Success for valid coordinates`() {
-        // Given: 유효한 화면 좌표 + 정합 stub (UDQ-Iter4-1 = α)
+        // Given: 유효한 화면 좌표 + 정합 stub ( = α)
         val firstPage = document.pages.first() as PermanentPage
         val firstParagraph = firstPage.flow.paragraphs.first()
         val firstRun = firstParagraph.runs.first()
@@ -183,7 +182,7 @@ class PositionCalculatorStatelessTest : BaseTest() {
 
         if (result is HitTestResult.Success) {
             // v2 정합: section / paragraph / run instance → pageId / paragraphId / runId
-            // (DOCUNOTE-178 Stage 4). localOffset → charOffset.
+            // . localOffset → charOffset.
             assertNotNull("PageId should not be null", result.pageId)
             assertEquals("ParagraphId should match stub", firstParagraph.id, result.paragraphId)
             assertEquals("RunId should match first run", firstRun.id, result.runId)
@@ -282,7 +281,7 @@ class PositionCalculatorStatelessTest : BaseTest() {
      * NoParagraphFound 반환 확인
      */
     /**
-     * DOCUNOTE-178 Iter 4 Stage 13 (G-2 #2 정정) — layoutEngine 명시 + hitTestText null stub.
+     *    (G-2 #2 정정) — layoutEngine 명시 + hitTestText null stub.
      *
      * # 정정 path 정합
      *
@@ -300,7 +299,7 @@ class PositionCalculatorStatelessTest : BaseTest() {
      */
     @Test
     fun `hitTest on empty document returns NoParagraphFound`() {
-        // Given: 빈 Document (v2 정합 — DOCUNOTE-178 Stage 4, createSimpleDocument helper 사용)
+        // Given: 빈 Document (v2 정합 —  , createSimpleDocument helper 사용)
         val emptyDocument = com.starpiece.docunote.createSimpleDocument("")
         // layoutEngine 명시 + hitTestText null stub → NoParagraphFound 분기 보장.
         val emptyEngine = mockk<LayoutEngine>(relaxed = true)

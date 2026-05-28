@@ -54,7 +54,7 @@ class LayoutEngineCacheIntegrationTest {
 
     private fun contentWidthOf(page: com.starpiece.docunote.domain.document.model.PermanentPage): Long {
         // contentArea.width = pageSize.width - margins.left - margins.right
-        // DOCUNOTE-163 Phase 2 Stage 5 정합 — LayoutEngine.getLineLayout(contentWidthEmu: Long) 격상으로 반환 Long.
+        //    정합 — LayoutEngine.getLineLayout(contentWidthEmu: Long) 격상으로 반환 Long.
         return page.pageSettings.pageSize.widthEmu - page.pageSettings.margins.left - page.pageSettings.margins.right
     }
 

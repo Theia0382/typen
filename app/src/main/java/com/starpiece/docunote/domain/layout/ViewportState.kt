@@ -8,10 +8,10 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  * Introduced for stateless transformation in PositionCalculator.
  * Captures the exact viewport state at call time for consistent calculations.
  *
- * v1.1 Update (DOCUNOTE-101):
- * - Added scale, offsetX, offsetY for zoom/pan support
- * - Added getContentViewport() for calculating visible content area
- * - Added toTransformState() for integration with TransformState
+ * Zoom/Pan support:
+ * - scale, offsetX, offsetY for zoom/pan
+ * - getContentViewport() for calculating visible content area
+ * - toTransformState() for integration with TransformState
  *
  * Clean Architecture Principles:
  * - Uses Rectangle2D instead of android.graphics.Rect
@@ -155,8 +155,6 @@ data class ViewportState(
 
         /**
          * `hitTest()` 등 viewport rect 미사용 메서드 호출 시 placeholder ViewportState
-         *
-         * # 도입 배경 (DOCUNOTE-146 Stage 5, D6)
          *
          * 이전에는 `EditorCanvas.kt` 에서 `Rectangle2D(0f, 0f, 9144000f, 13716000f)` 를
          * 직접 생성하여 dummy ViewportState 를 만들었으나, 매직 넘버 (10 × 15 inch EMU)

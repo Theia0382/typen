@@ -5,7 +5,7 @@ import com.starpiece.docunote.BaseTest
 import org.junit.Test
 
 /**
- * ElementTransform 단위 테스트 (DOCUNOTE-113 Stage 1)
+ * ElementTransform 단위 테스트
  *
  * ShapeTransformTest에서 리네임.
  *
@@ -267,7 +267,7 @@ class ElementTransformTest : BaseTest() {
     @Test
     fun `inverseApply undoes scale with pivot`() {
         val transform = ElementTransform(scaleX = 2f, scaleY = 2f)
-        // DOCUNOTE-163 Phase 1 Stage 3 (D3 정합) — pivotX/Y Long.
+        //    (D3 정합) — pivotX/Y Long.
         val pivotX = 300000L
         val pivotY = 300000L
 

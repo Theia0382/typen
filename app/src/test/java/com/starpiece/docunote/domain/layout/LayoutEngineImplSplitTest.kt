@@ -30,7 +30,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /**
- * DOCUNOTE-154 Stage 1 — `LayoutEngineImpl.split` 7-step atomic transaction 단위 테스트.
+ *   — `LayoutEngineImpl.split` 7-step atomic transaction 단위 테스트.
  *
  * # 검증 매트릭스
  *
@@ -59,16 +59,16 @@ import org.junit.Test
  *
  * # 본 영역 외
  *
- * - paragraph split helper 자체 (DOCUNOTE-153 영역) — `LayoutEngineImplParagraphSplitTest`
- * - cascading reflow 의 자식 EphemeralPage 자동 생성/소멸 시각 검증 — Stage 4 통합 테스트
- * - Merge atomic — Stage 2 영역
+ * - paragraph split helper 자체 ( 영역) — `LayoutEngineImplParagraphSplitTest`
+ * - cascading reflow 의 자식 EphemeralPage 자동 생성/소멸 시각 검증 —  통합 테스트
+ * - Merge atomic —  영역
  *
  * # Domain Layer 순수성
  *
  * `android.*` / `androidx.*` 의존 0 — Mock [ITextMeasurement] / Mock [ILineBreaker] 만 사용.
  */
 /**
- * DOCUNOTE-178 Stage 10 — class-level @Ignore 해제 (UDQ-17=β fixture 정합 적용).
+ *   — class-level @Ignore 해제 (=β fixture 정합 적용).
  *
  * fixture entity 가 v2 Domain Invariant (I-PP3 — char-level FlowRange fully-cover) 정합으로
  * 재설계 — 자식 2 분배 / preceding+following cover stub 패턴 (Plan §3.6.2 Option B).
@@ -240,7 +240,7 @@ class LayoutEngineImplSplitTest {
     fun `split distributes child EphemeralPage to original side when endParaIndex less than splitParaIndex`() {
         val engine = newEngine()
         val parentParagraphs = (0..3).map { paragraphWith("P$it") }
-        // DOCUNOTE-178 Stage 10 — I-PP3 정합: 자식 2 분배 (UDQ-17=β)
+        //   — I-PP3 정합: 자식 2 분배 (=β)
         // childOriginalSide: flowRange (0,0,2,0) — end=2<=splitParaIndex=2 → original 잔존
         // coverChild: flowRange (2,0,4,0) — start=2>=splitParaIndex=2 → new 이동
         val childOriginalSideId = PageId.generate()
@@ -284,7 +284,7 @@ class LayoutEngineImplSplitTest {
             cursorCharOffset = 0
         )
 
-        // DOCUNOTE-178 Iteration 3 Stage 11 — A-2 expected 명세 정정 (UDQ-Iter3-1 정합):
+        //    — A-2 expected 명세 정정 ( 정합):
         //   cascading reflow (autoCreateForPermanentPage) 가 largePageSettings 환경에서 자식
         //   ephemeralPageIds 전체 폐기 (parent 가 모든 paragraph fit). v2 의도된 동작.
         //   smallPageSettings 시나리오 안에서 자식 chain 보존 검증은 별도 fixture 영역.
@@ -299,7 +299,7 @@ class LayoutEngineImplSplitTest {
     fun `split moves child EphemeralPage to new side and translates flowRange`() {
         val engine = newEngine()
         val parentParagraphs = (0..3).map { paragraphWith("P$it") }
-        // DOCUNOTE-178 Stage 10 — I-PP3 정합: 자식 2 분배 (UDQ-17=β)
+        //   — I-PP3 정합: 자식 2 분배 (=β)
         // coverChild: flowRange (0,0,2,0) — end=2<=splitParaIndex=2 → original 잔존
         // childNewSide: flowRange (2,0,4,0) — start=2>=splitParaIndex=2 → new 이동
         val coverChildId = PageId.generate()
@@ -343,7 +343,7 @@ class LayoutEngineImplSplitTest {
             cursorCharOffset = 0
         )
 
-        // DOCUNOTE-178 Iteration 3 Stage 11 — A-2 expected 명세 정정 (UDQ-Iter3-1 정합):
+        //    — A-2 expected 명세 정정 ( 정합):
         //   cascading reflow largePageSettings 환경 자식 chain 전체 폐기 (v2 의도된 동작).
         //   "child flowRange 평행 이동" 영역은 본 fixture 의 cascading reflow 폐기로 무의미 —
         //   smallPageSettings 시나리오 안 (별도 fixture) 검증 영역.
@@ -421,9 +421,9 @@ class LayoutEngineImplSplitTest {
     // =============================================================
 
     /**
-     * DOCUNOTE-178 Stage 5 @Ignore — `fixtureSimple` 의 child EphemeralPage 가 v2 char-level
-     * FlowRange (DOCUNOTE-152) 와 정합 안 됨. split 시 originalPermanent.overlays 가 빈 list 로
-     * 산출 (Stage 5 측정 — "expected to contain PageId... but was: []"). fixture 재설계는 별도
+     *   @Ignore — `fixtureSimple` 의 child EphemeralPage 가 v2 char-level
+     * FlowRange  와 정합 안 됨. split 시 originalPermanent.overlays 가 빈 list 로
+     * 산출 ( 측정 — "expected to contain PageId... but was: []"). fixture 재설계는 별도
      * sub-issue 영역.
      */
     @Test
@@ -652,9 +652,9 @@ class LayoutEngineImplSplitTest {
     // =============================================================
 
     /**
-     * DOCUNOTE-178 Stage 5 @Ignore — 본 시나리오의 두 PermanentPage 문서는 child EphemeralPage 가
+     *   @Ignore — 본 시나리오의 두 PermanentPage 문서는 child EphemeralPage 가
      * 없음에도, staged validation 단계 (Invariant I-PP3) 가 ephemeralPageIds=[] + flow 가 비어있지 않은
-     * 상황을 v2 char-level FlowRange (DOCUNOTE-152) 와 정합 안 됨으로 판정 — sub-issue 영역.
+     * 상황을 v2 char-level FlowRange  와 정합 안 됨으로 판정 — sub-issue 영역.
      */
     @Test
     fun `split throws when splitOriginPageId is unrelated PermanentPage`() {

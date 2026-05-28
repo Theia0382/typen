@@ -7,13 +7,13 @@ import org.junit.Test
 /**
  * LayoutConstants 단위 테스트
  *
- * DOCUNOTE-146 Stage 7 (UDQ-2) — BASELINE_OFFSET_RATIO SSoT 검증.
+ *    — BASELINE_OFFSET_RATIO SSoT 검증.
  *
  * 검증 항목:
  * 1. [LayoutConstants.FIRST_PARAGRAPH_OFFSET_PT] 값 정확성
  * 2. [LayoutConstants.DEFAULT_LINE_HEIGHT_PT] 값 정확성
  * 3. [LayoutConstants.DEFAULT_FONT_SIZE_PT] 값 정확성
- * 4. [LayoutConstants.BASELINE_OFFSET_RATIO] 값 정확성 (UDQ-2, 신규)
+ * 4. [LayoutConstants.BASELINE_OFFSET_RATIO] 값 정확성 (, 신규)
  * 5. [LayoutConstants.BASELINE_OFFSET_RATIO] 산술 적용 검증
  *
  * 허용 오차: 0 (정수/Double 정확값 비교)
@@ -48,12 +48,12 @@ class LayoutConstantsTest : BaseTest() {
     }
 
     // ========================================================================
-    // Test 4: BASELINE_OFFSET_RATIO 값 정확성 (UDQ-2)
+    // Test 4: BASELINE_OFFSET_RATIO 값 정확성
     // ========================================================================
 
     @Test
     fun `BASELINE_OFFSET_RATIO should equal 0_8 (UDQ-2)`() {
-        // Given: UDQ-2 결정 — BASELINE_OFFSET_RATIO 는 0.8 (라인 높이 대비 80% baseline)
+        // Given:  결정 — BASELINE_OFFSET_RATIO 는 0.8 (라인 높이 대비 80% baseline)
         // When & Then
         assertThat(LayoutConstants.BASELINE_OFFSET_RATIO).isEqualTo(0.8)
     }

@@ -31,7 +31,7 @@ class PositionCalculatorComplexTest : BaseTest() {
 
     @Before
     fun setUp() {
-        // v2 정합: createSimpleDocument helper 사용 (DOCUNOTE-178 Stage 4)
+        // v2 정합: createSimpleDocument helper 사용
         document = createSimpleDocument("Hello World")
         val textMeasurement = createMockTextMeasurement()
         calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
@@ -87,11 +87,11 @@ class PositionCalculatorComplexTest : BaseTest() {
 
     @Test
     fun `getParagraphScreenPosition returns correct screen coordinates`() {
-        // Arrange (v2 정합 — DOCUNOTE-178 Stage 4: Section 폐기 → PermanentPage,
+        // Arrange (v2 정합 —  : Section 폐기 → PermanentPage,
         // pageSettings.marginLeft → pageSettings.margins.left, 4면 순서 left/top/right/bottom)
         val page = document.pages.first() as com.starpiece.docunote.domain.document.model.PermanentPage
         val marginLeft = page.pageSettings.margins.left  // 914400 EMU (Long)
-        // NOTE: RectEMU(Long) cascade — Int → Long literal. PositionCalculator는 Stage 4 영역에서 Long 격상 예정.
+        // NOTE: RectEMU(Long) cascade — Int → Long literal. PositionCalculator는  영역에서 Long 격상 예정.
         val paragraphBounds = RectEMU(
             left = marginLeft,    // Long 직접 사용
             top = 1_000_000L,
@@ -111,7 +111,7 @@ class PositionCalculatorComplexTest : BaseTest() {
         )
 
         // 더 정확한 검증: documentToScreenPixel과 동일한 결과인지 확인
-        // DOCUNOTE-163 Phase 1 Stage 4 — RectEMU.top(Long) ↔ documentToScreenPixel(Long) 동형 정합 (변환 부재).
+        //    — RectEMU.top(Long) ↔ documentToScreenPixel(Long) 동형 정합 (변환 부재).
         val expected = calculator.documentToScreenPixel(
             marginLeft,
             paragraphBounds.top
@@ -139,7 +139,7 @@ class PositionCalculatorComplexTest : BaseTest() {
         // Act & Assert: 각 케이스에 대해 메서드 호출이 정상적으로 동작하는지 검증
         for (bounds in testCases) {
             val position = calculator.getParagraphScreenPosition(bounds, viewportState)
-            // DOCUNOTE-163 Phase 1 Stage 4 — RectEMU.left/top(Long) ↔ documentToScreenPixel(Long) 동형 정합 (변환 부재).
+            //    — RectEMU.left/top(Long) ↔ documentToScreenPixel(Long) 동형 정합 (변환 부재).
             val expected = calculator.documentToScreenPixel(bounds.left, bounds.top)
 
             // 메서드가 예외 없이 호출되는지 검증
@@ -195,7 +195,7 @@ class PositionCalculatorComplexTest : BaseTest() {
     @Test
     fun `documentToScreenRect should preserve aspect ratio`() {
         // Given: 정사각형 선택 영역 (1인치 x 1인치)
-        // RectEMU(Long) cascade — Int → Long literal (DOCUNOTE-163 Phase 1 Stage 1 정합).
+        // RectEMU(Long) cascade — Int → Long literal (   정합).
         val sideEMU = 914400L  // 1인치
         val rect = RectEMU(
             left = 0L,
@@ -235,5 +235,4 @@ class PositionCalculatorComplexTest : BaseTest() {
     }
 
     // v2 정합: Section / Paragraph mutation API 폐기 — global createSimpleDocument helper
-    // 사용 (DOCUNOTE-178 Stage 4).
 }

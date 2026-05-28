@@ -50,7 +50,7 @@ data class ElementTransform(
      * pivot은 회전/스케일의 중심점이며, 호출자는 반드시 적절한 값을 명시적으로 전달해야 합니다.
      * 일반적으로 element.bounds의 중심(centerX, centerY)을 사용합니다.
      *
-     * DOCUNOTE-166 Stage 2 (D5=B): 기본값 제거 — 호출자가 pivot을 의식적으로 결정하도록 강제.
+     * 기본값 제거 — 호출자가 pivot을 의식적으로 결정하도록 강제.
      * 기존 `= 0L` 기본값은 원점 기준 변환을 암묵적으로 허용하여 element.bounds 중심과
      * 불일치하는 버그를 유발할 수 있었음.
      *
@@ -60,7 +60,6 @@ data class ElementTransform(
      * @return 변환된 점
      */
     fun apply(point: PointEMU, pivotX: Long, pivotY: Long): PointEMU {
-        // DOCUNOTE-163 Phase 1 Stage 3 (D3 + D21=A 정합):
         // offsetX/Y / pivotX/Y / point.x/y 모두 Long — 산술 결과 Long 자연 처리.
         // (scaleX/Y / rotation Float 보존 — 회전·스케일 산술은 Double 경유 후 .toLong() 환원.)
         // 1. Scale (중심 기준)
@@ -103,7 +102,7 @@ data class ElementTransform(
         val cy = pivotY.toDouble()
 
         // 역순: 1. offset 역변환
-        // DOCUNOTE-163 Phase 1 Stage 3 (D3 정합): point.x/y / offsetX/Y 모두 Long — Long 산술 후 .toDouble().
+        // point.x/y / offsetX/Y 모두 Long — Long 산술 후 .toDouble().
         var invX = (point.x - offsetX).toDouble()
         var invY = (point.y - offsetY).toDouble()
 
@@ -154,7 +153,7 @@ data class ElementTransform(
      */
     fun inverseApplyWithBounds(point: PointEMU, bounds: RectEMU): PointEMU {
         if (isIdentity()) return point
-        // DOCUNOTE-163 Phase 1 Stage 3 (D3 정합): RectEMU.centerX/Y(Long) → inverseApply(pivotX/Y: Long) 동형 호출 (변환 부재).
+        // RectEMU.centerX/Y(Long) → inverseApply(pivotX/Y: Long) 동형 호출.
         return inverseApply(point, bounds.centerX, bounds.centerY)
     }
 

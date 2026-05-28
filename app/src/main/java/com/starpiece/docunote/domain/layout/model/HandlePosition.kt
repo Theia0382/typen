@@ -102,7 +102,7 @@ enum class HandlePosition(
          * ShapeElement, ImageElement 등 모든 선택/변환 가능한 요소에서 공통으로 사용합니다.
          *
          * 원래 ShapeElement.Companion, ImageElement.Companion에 각각 중복 정의되어 있던 상수를
-         * 공유 인프라로 추출했습니다 (DOCUNOTE-114).
+         * 공유 인프라로 추출했습니다.
          */
         const val ROTATION_HANDLE_OFFSET = 180000
 
@@ -113,7 +113,7 @@ enum class HandlePosition(
          * 해당 핸들이 탭된 것으로 판정합니다.
          *
          * 원래 ShapeElement.Companion, ImageElement.Companion에 각각 중복 정의되어 있던 상수를
-         * 공유 인프라로 추출했습니다 (DOCUNOTE-114).
+         * 공유 인프라로 추출했습니다.
          */
         const val DEFAULT_HANDLE_RADIUS = 91440
 
@@ -128,7 +128,7 @@ enum class HandlePosition(
          * 선형 도형(LINE, ARROW)은 이 함수 대신 LINE_START/LINE_END 핸들을 직접 계산합니다.
          *
          * 원래 ShapeElement.getHandlePositions()와 ImageElement.getHandlePositions()에
-         * 동일하게 중복되어 있던 코드를 공통 함수로 추출했습니다 (DOCUNOTE-114).
+         * 동일하게 중복되어 있던 코드를 공통 함수로 추출했습니다.
          *
          * @param bounds 요소의 바운딩 박스 (EMU 좌표)
          * @return HandlePosition -> PointEMU 매핑 (9개: 8방향 + ROTATION)
@@ -160,10 +160,7 @@ enum class HandlePosition(
          * 즉, 이 함수는 원본 geometry 공간의 좌표를 기대합니다.
          *
          * 원래 ShapeElement.getHandleAt()와 ImageElement.getHandleAt()에
-         * 동일하게 중복되어 있던 순회+거리 비교 로직을 추출했습니다 (DOCUNOTE-114).
-         *
-         * **DOCUNOTE-163 Phase 1 Stage 4 (D3 + D5=A)**: x/y 인자 Int → Long 격상.
-         * PointEMU(Long) 정합 — 임시 `.toLong()` 변환 자연 해소.
+         * 동일하게 중복되어 있던 순회+거리 비교 로직을 추출했습니다.
          *
          * @param x 검사할 X 좌표 (EMU, Long — 역변환 완료된 좌표)
          * @param y 검사할 Y 좌표 (EMU, Long — 역변환 완료된 좌표)
@@ -180,7 +177,7 @@ enum class HandlePosition(
             handles: Map<HandlePosition, PointEMU>,
             radius: Int = DEFAULT_HANDLE_RADIUS
         ): HandlePosition? {
-            // DOCUNOTE-163 Phase 1 Stage 4 — x/y(Long) ↔ PointEMU(Long) 동형 정합 (변환 부재).
+            // x/y(Long) ↔ PointEMU(Long) 동형 정합.
             val testPoint = PointEMU(x, y)
             for ((handle, point) in handles) {
                 if (point.distanceTo(testPoint) <= radius) {

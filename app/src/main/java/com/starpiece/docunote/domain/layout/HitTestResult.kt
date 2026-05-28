@@ -8,8 +8,7 @@ import com.starpiece.docunote.domain.document.model.RunId
  * Hit Test 결과 — `PositionCalculator.hitTest` 의 반환 타입.
  *
  * 화면 터치 좌표 → 문서 위치 매핑의 결과를 sealed hierarchy 로 표현합니다. 본 타입은 v1
- * (DOCUNOTE 초기) 의 동명 타입을 DOCUNOTE-153 Stage 5 에서 Page-First Domain Model (v2)
- * 식별자 기반으로 재정의한 것입니다 (Investigation D5 / Planning §3.5.1 정합).
+ * 의 동명 타입을 Page-First Domain Model (v2) 식별자 기반으로 재정의한 것입니다.
  *
  * # v1 → v2 변경
  *
@@ -21,15 +20,12 @@ import com.starpiece.docunote.domain.document.model.RunId
  * | Run 인스턴스 | `Success.run: Run` | [RunId] + segment 식별 (line / segment / charOffset) |
  * | NoSection / NoParagraph 분기 | `Section?` 인스턴스 노출 | [PageId] (있으면 정합 page) 만 노출 |
  *
- * # D7 정합 (PositionCalculator 195 errors → 0)
- *
- * v1 entity (`Section` / `Paragraph` / `Run`) 의존이 195 errors 의 핵심 원인이었으며 (DOCUNOTE-152
- * Investigation 의 분포 분석), 본 v2 재정의로 PositionCalculator 의 인터페이스 시그니처는 보존하면서
- * (호출자 broad 변경 0 — Acceptance Criteria #5) 내부 식별자만 v2 기반으로 갱신합니다.
+ * v1 entity (`Section` / `Paragraph` / `Run`) 의존을 v2 식별자 기반으로 재정의하여
+ * PositionCalculator 의 인터페이스 시그니처는 보존하면서 내부 식별자만 v2 기반으로 갱신합니다.
  *
  * 호출자 (CursorViewModel / ParagraphViewModel / TextEditorViewModel 등) 는 `Success.section` /
- * `Success.paragraph` / `Success.run` 직접 참조 코드를 갖고 있으며, 이는 DOCUNOTE-155 (Editor 영역)
- * 가 v2 entity 기반으로 일괄 마이그레이션 합니다 (D5 옵션 A 의 점진적 폐기 정합).
+ * `Success.paragraph` / `Success.run` 직접 참조 코드를 갖고 있으며, Editor 영역에서 v2 entity 기반으로
+ * 일괄 마이그레이션 합니다.
  *
  * # Domain Layer 순수성
  *

@@ -16,19 +16,19 @@ import com.starpiece.docunote.domain.layout.fixtures.SplitMergeFixtures
 import org.junit.Test
 
 /**
- * DOCUNOTE-154 Stage 4 — Split / Merge 통합 시나리오 테스트.
+ *   — Split / Merge 통합 시나리오 테스트.
  *
- * # 책임 (Stage 4 영역 — Planning §3.5)
+ * # 책임 ( 영역 — Planning §3.5)
  *
- * 본 테스트는 [SplitMergeFixtures] (Stage 3 산출, UDQ-5) 의 통합 시나리오 fixture (SECTION E)
- * 와 [PromotionFixtures] (DOCUNOTE-153) 의 격상 fixture 를 활용하여 Split / Merge atomic
+ * 본 테스트는 [SplitMergeFixtures] ( 산출, ) 의 통합 시나리오 fixture (SECTION E)
+ * 와 [PromotionFixtures]  의 격상 fixture 를 활용하여 Split / Merge atomic
  * transaction 의 **이종 책임 결합 흐름** 을 검증한다.
  *
- * Stage 1 / 2 / 3 의 단위 테스트는 단일 책임 (Split / Merge 자체) 자체 검증 영역. 본 Stage 4
+ *  / 2 / 3 의 단위 테스트는 단일 책임 (Split / Merge 자체) 자체 검증 영역. 본
  * 는 Split / Merge 가 격상 (Promotion) / cascading reflow Auto-Creation/Disposal /
  * cursor query 와 결합한 통합 흐름을 검증.
  *
- * # 검증 매트릭스 (Stage 4 영역 — Planning §3.5 의 5 + 보강 2 = 7 시나리오)
+ * # 검증 매트릭스 ( 영역 — Planning §3.5 의 5 + 보강 2 = 7 시나리오)
  *
  * ## Planning §3.5 표준 5 시나리오
  *
@@ -40,28 +40,28 @@ import org.junit.Test
  * | 4 | Merge → Auto-Disposal cascading | merge 결과가 largePageSettings fit 영역 안 → 자식 chain 자체가 안전 동작 (자식 0 케이스 안전성) |
  * | 5 | Split → cursor query | Split 후 resolveCaretPosition 이 originalPermanentPage / newPermanentPage 어느 쪽에 위치하는지 정합 산출 |
  *
- * ## 보강 2 시나리오 (Planning §3.5 + Stage 1 / 2 자체 검증과 분리)
+ * ## 보강 2 시나리오 (Planning §3.5 +  / 2 자체 검증과 분리)
  *
  * | # | 시나리오 | 검증 항목 |
  * |---|---------|----------|
  * | 6 | Split + 자식 + overlay 동시 분배 (cumulative) | splitWithChildrenSplitWithOverlay fixture — child + overlay 동시 분배 정합 + cursor query / Hit Test 정합 |
- * | 7 | Merge + 자식 pageSettings 충돌 (UDQ-2) | mergeWithChildrenChain — merged 자식의 pageSettings 가 anchor.pageSettings 사본으로 surgical fix → cascading reflow 의 Auto-Creation 이 자식 chain 재산출 |
+ * | 7 | Merge + 자식 pageSettings 충돌  | mergeWithChildrenChain — merged 자식의 pageSettings 가 anchor.pageSettings 사본으로 surgical fix → cascading reflow 의 Auto-Creation 이 자식 chain 재산출 |
  *
  * # 본 Stage 영역 외
  *
- * - Split / Merge 자체 검증 (atomic 보장 / Pre-condition / I-FP5 / I-EP2) — Stage 1 / 2
- * - SplitMergeFixtures fixture-driven 본격 시나리오 매트릭스 — Stage 3
+ * - Split / Merge 자체 검증 (atomic 보장 / Pre-condition / I-FP5 / I-EP2) —  / 2
+ * - SplitMergeFixtures fixture-driven 본격 시나리오 매트릭스
  *   ([com.starpiece.docunote.domain.layout.LayoutEngineSplitTest] /
  *    [com.starpiece.docunote.domain.layout.LayoutEngineMergeTest])
- * - 격상 (Promotion) 자체 검증 + Promotion + Query 통합 — DOCUNOTE-153 Stage 6
+ * - 격상 (Promotion) 자체 검증 + Promotion + Query 통합
  *   ([PromotionAndQueryIntegrationTest])
- * - Verification (architecture / best practice / 통합 worklog) — Stage 5
+ * - Verification (architecture / best practice / 통합 worklog)
  *
- * # Mock 재사용 (Planning §3.5 + UDQ-5 정합)
+ * # Mock 재사용 (Planning §3.5 +  정합)
  *
  * - [SplitMergeFixtures] / [PromotionFixtures] / [com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures]
- *   기존 fixture 재사용 (DRY — Stage 4 신규 fixture 0)
- * - [MockSingleLineBreaker] / [MockTextMeasurement] — DOCUNOTE-152 산출 (Mock 신규 정의 0)
+ *   기존 fixture 재사용 (DRY —  신규 fixture 0)
+ * - [MockSingleLineBreaker] / [MockTextMeasurement] —  산출 (Mock 신규 정의 0)
  *
  * # Domain Layer 순수성
  *
@@ -69,7 +69,7 @@ import org.junit.Test
  * / Mock [com.starpiece.docunote.domain.layout.ILineBreaker] 만 사용.
  */
 /**
- * DOCUNOTE-178 Stage 10 — class-level @Ignore 해제 (UDQ-17=β fixture 정합 적용).
+ *   — class-level @Ignore 해제 (=β fixture 정합 적용).
  *
  * `SplitMergeFixtures.*` 가 v2 Domain Invariant (I-PP3 / I-PP4) 정합으로 재설계 —
  * 자식 2 분배 / cover stub 패턴 (Plan §3.6.2 Option B).
@@ -118,7 +118,7 @@ class LayoutEngineSplitMergeIntegrationTest {
     // =============================================================
 
     @Test
-    @org.junit.Ignore("DOCUNOTE-178 Iteration 5 Stage 15 — R-iter3-6 A-3 K-Iter3-7 fixture redesign 후 신규 영역 발견 (UDQ-Iter5-6=β path — Verification 인계). 신규 fixture variant splitWithChildrenAllInNewSmallPage (smallPageSettings, height=100K) 안 newPermanentPage 의 2 paragraph 가 fit 영역 (2 line / page) 안 정확 fit → cascading reflow (autoCreate) 의 'all fit' path (LayoutEngineImpl.kt:615) 안 자식 chain 폐기 → newPermanentPage.ephemeralPageIds = [] 수렴. 또한 newPermanentPage 의 paragraph 가 fit 초과 시에도 autoCreate 가 새 PageId 생성 path (LayoutEngineImpl.kt:663 `PageId.generate()`) → 원본 expectedNewChildIds.single() 의 targetChildId 가 잔존 X. test 본문 안 childEphemeralPageId assertion 갱신 (fixture-static ID → cascading 결과 ID 동등성 검증) 또는 main code 정정 (autoCreate 안 ID 보존 path) 필요. Iter 5 Stage 15 fixture redesign 영역 밖 — Verification 안 사용자 결정 영역.")
+    @org.junit.Ignore("   —  A-3  fixture redesign 후 신규 영역 발견 (=β path — Verification 인계). 신규 fixture variant splitWithChildrenAllInNewSmallPage (smallPageSettings, height=100K) 안 newPermanentPage 의 2 paragraph 가 fit 영역 (2 line / page) 안 정확 fit → cascading reflow (autoCreate) 의 'all fit' path (LayoutEngineImpl.kt:615) 안 자식 chain 폐기 → newPermanentPage.ephemeralPageIds = [] 수렴. 또한 newPermanentPage 의 paragraph 가 fit 초과 시에도 autoCreate 가 새 PageId 생성 path (LayoutEngineImpl.kt:663 `PageId.generate()`) → 원본 expectedNewChildIds.single() 의 targetChildId 가 잔존 X. test 본문 안 childEphemeralPageId assertion 갱신 (fixture-static ID → cascading 결과 ID 동등성 검증) 또는 main code 정정 (autoCreate 안 ID 보존 path) 필요.   fixture redesign 영역 밖 — Verification 안 사용자 결정 영역.")
     fun `Scenario 1 - split then promote child of newPermanentPage succeeds`() {
         val engine = newEngine()
         val testCase = SplitMergeFixtures.splitWithChildrenAllInNewSmallPage()
@@ -242,7 +242,7 @@ class LayoutEngineSplitMergeIntegrationTest {
         // Auto-Creation cascading 검증 — combinedAnchor.flow.paragraphs (4) > fit (2) →
         // 자식 EphemeralPage chain 자동 생성. 본 통합 시나리오는 cascading reflow 가 정상 동작
         // (예외 없이 결과 Document 가 valid invariant 준수) 검증에 집중. 자식 chain 의 정확한
-        // 시각 / 개수 검증은 DOCUNOTE-152 / cascading reflow 단위 테스트 영역.
+        // 시각 / 개수 검증은  / cascading reflow 단위 테스트 영역.
         // (LayoutEngineImpl.merge 가 cascading reflow 통과 후 결과 Document 반환 →
         //  본 시나리오 도달 자체가 cascading reflow 정상 동작 입증.)
         //
@@ -374,7 +374,7 @@ class LayoutEngineSplitMergeIntegrationTest {
     // =============================================================
 
     @Test
-    @org.junit.Ignore("DOCUNOTE-178 Iteration 5 Stage 15 — R-iter3-6 A-3 K-Iter3-7 fixture redesign 후 신규 영역 발견 (UDQ-Iter5-6=β path — Verification 인계). 본 testcase 는 splitWithChildrenSplitWithOverlay fixture (child + overlay 동시 분배) 사용 — Planning §3.2.2 의 'splitWithChildrenAllInNew → splitWithChildrenAllInNewSmallPage' path 와 fixture 정합 불일치 (Scenario 6 는 overlay 영역도 검증, 신규 variant 안 overlay 영역 부재). 또한 cascading reflow 의 autoCreate 가 새 PageId 생성 path → testCase.expectedNewChildIds 의 원본 IDs 가 결과 Document 안 잔존 X. 정정 path: (1) splitWithChildrenSplitWithOverlay 의 smallPageSettings + overlay 보존 신규 variant 추가, AND (2) test 본문 안 expectedNewChildIds assertion 갱신 — Iter 5 Stage 15 fixture redesign 영역 밖. Verification 안 사용자 결정 영역.")
+    @org.junit.Ignore("   —  A-3  fixture redesign 후 신규 영역 발견 (=β path — Verification 인계). 본 testcase 는 splitWithChildrenSplitWithOverlay fixture (child + overlay 동시 분배) 사용 — Planning §3.2.2 의 'splitWithChildrenAllInNew → splitWithChildrenAllInNewSmallPage' path 와 fixture 정합 불일치 (Scenario 6 는 overlay 영역도 검증, 신규 variant 안 overlay 영역 부재). 또한 cascading reflow 의 autoCreate 가 새 PageId 생성 path → testCase.expectedNewChildIds 의 원본 IDs 가 결과 Document 안 잔존 X. 정정 path: (1) splitWithChildrenSplitWithOverlay 의 smallPageSettings + overlay 보존 신규 variant 추가, AND (2) test 본문 안 expectedNewChildIds assertion 갱신 —   fixture redesign 영역 밖. Verification 안 사용자 결정 영역.")
     fun `Scenario 6 - split with both children and overlays then cursor query consistent across split sides`() {
         val engine = newEngine()
         val testCase = SplitMergeFixtures.splitWithChildrenSplitWithOverlay()
@@ -428,10 +428,10 @@ class LayoutEngineSplitMergeIntegrationTest {
     }
 
     // =============================================================
-    // 시나리오 7 (보강) — Merge + 자식 chain 결합 + UDQ-2 surgical fix + cascading reflow
+    // 시나리오 7 (보강) — Merge + 자식 chain 결합 +  surgical fix + cascading reflow
     //
     // mergeWithChildrenChain — anchor 자식 1 + merged 자식 1 결합. merged 자식의 pageSettings 가
-    // Step 6 의 surgical fix 로 anchor.pageSettings 사본으로 교체 (UDQ-2 — staged validation
+    // Step 6 의 surgical fix 로 anchor.pageSettings 사본으로 교체 ( — staged validation
     // I-EP2 통과). cascading reflow 의 Auto-Creation 이 자식 chain 자체를 재산출하므로 본
     // surgical fix 는 일시적 — 최종 결과는 cascading reflow 후의 자식 chain.
     //
@@ -464,7 +464,7 @@ class LayoutEngineSplitMergeIntegrationTest {
         // merged 인스턴스 제거
         assertThat(mergeResultDocument.pages.any { it.id == mergedPermanentPageId }).isFalse()
 
-        // 결과 Document 안 EphemeralPage 들이 모두 anchor.pageSettings 사본 보유 (UDQ-2 surgical
+        // 결과 Document 안 EphemeralPage 들이 모두 anchor.pageSettings 사본 보유 ( surgical
         // fix → cascading reflow 안전 통과). EphemeralPage 가 잔존하는 경우, 그 pageSettings 가
         // anchor.pageSettings 와 일치 (pageSize / margins).
         val ephemeralPages = mergeResultDocument.pages.filterIsInstance<EphemeralPage>()

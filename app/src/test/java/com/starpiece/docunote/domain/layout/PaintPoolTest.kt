@@ -24,20 +24,20 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [PaintPool] 단위 테스트 (DOCUNOTE-142 Stage 4 갱신).
+ * [PaintPool] 단위 테스트 (  갱신).
  *
- * # Stage 4 변경 사항
+ * #  변경 사항
  *
- * - **생성자 변경 반영**: `PaintPool(dpi, fontResolver, ...)` — Stage 3 [FontResolver] 의존성 추가.
+ * - **생성자 변경 반영**: `PaintPool(dpi, fontResolver, ...)` —  [FontResolver] 의존성 추가.
  * - **mockk FontResolver 사용**: 단위 테스트는 실제 폰트 로드 비용 회피 — `Typeface.DEFAULT`/Bold 반환.
- * - **PP-NEW-1 ~ 5 추가**: Stage 3 변경 동작 (FontResolver 위임 + Italic textSkewX) 회귀 검증.
+ * - **PP-NEW-1 ~ 5 추가**:  변경 동작 (FontResolver 위임 + Italic textSkewX) 회귀 검증.
  *
  * # 회귀 보장
  *
  * 기존 7 시나리오는 시그니처 갱신만 수행 — 동작 검증 의도 무변경 (LRU 캐시 / 풀 순환 / 통계).
  *
- * @see FontResolver Stage 3 신규 의존성
- * @see PaintPool.ITALIC_SKEW_X Stage 3 신규 상수
+ * @see FontResolver  신규 의존성
+ * @see PaintPool.ITALIC_SKEW_X  신규 상수
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
@@ -75,7 +75,7 @@ class PaintPoolTest : BaseTest() {
         val paint = paintPool.acquirePaint(format)
 
         assertNotNull(paint.typeface)
-        // Stage 3: FontResolver 위임 — Typeface.DEFAULT_BOLD 반환되므로 Bold flag 검증
+        // : FontResolver 위임 — Typeface.DEFAULT_BOLD 반환되므로 Bold flag 검증
         assertNotEquals(0, paint.typeface.style and android.graphics.Typeface.BOLD)
         assertEquals(android.graphics.Color.BLACK, paint.color)
         assertTrue(paint.isAntiAlias)
@@ -174,12 +174,12 @@ class PaintPoolTest : BaseTest() {
         assertEquals(0, paintPool.getStatistics().cacheSize)
     }
 
-    // ========== Stage 4 신규 시나리오 (PP-NEW-1 ~ 5) ==========
+    // ==========  신규 시나리오 (PP-NEW-1 ~ 5) ==========
 
     /**
      * **PP-NEW-1**: `acquirePaint` cache miss 시 [FontResolver.resolve] 정확히 1회 호출.
      *
-     * Stage 3 의 핵심 변경 — `Typeface.create(...)` 시스템 호출 제거 후 FontResolver 위임 검증.
+     *  의 핵심 변경 — `Typeface.create(...)` 시스템 호출 제거 후 FontResolver 위임 검증.
      * Italic 인자는 Typeface 빌드에 미반영 (D5) → resolve(family, bold) 만 호출.
      */
     @Test
@@ -234,7 +234,7 @@ class PaintPoolTest : BaseTest() {
     /**
      * **PP-NEW-4**: 동일 (fontFamily, bold) 키로 두 번째 호출 시 [FontResolver.resolve] 미호출 (캐시 히트).
      *
-     * LRU 캐시 회귀 보장 — Stage 3 변경 후에도 Typeface 캐시가 정상 동작해야 한다.
+     * LRU 캐시 회귀 보장 —  변경 후에도 Typeface 캐시가 정상 동작해야 한다.
      * 95% 히트율 회귀 검증의 단순화 형태.
      */
     @Test

@@ -24,15 +24,15 @@ import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
- * DOCUNOTE-153 Stage 6 — 격상 (Promotion) 시나리오 표준 fixture (UDQ-8 권장 A — 별도 파일).
+ *   — 격상 (Promotion) 시나리오 표준 fixture ( 권장 A — 별도 파일).
  *
- * # 책임 (UDQ-8 정합)
+ * # 책임 ( 정합)
  *
  * - 격상 (Promotion) 통합 테스트 (`PromotionAndQueryIntegrationTest`) 전용 fixture.
  * - 다양한 PermanentPage + EphemeralPage + 자식 chain 시나리오 (Case A 경계 정렬, Case B
  *   start side split, Case B end side split, Case B 양 side split, multi-paragraph
  *   char-level slicing, FlowRange 위 paragraph split 시나리오).
- * - DOCUNOTE-152 의 [LayoutEngineV2Fixtures] 와 분리 (SRP) — `LayoutEngineV2Fixtures` 는
+ * -  의 [LayoutEngineV2Fixtures] 와 분리 (SRP) — `LayoutEngineV2Fixtures` 는
  *   Auto-Creation / Auto-Disposal / Reflow 영역, `PromotionFixtures` 는 Promotion 영역.
  *
  * # Mock 재사용 정책
@@ -40,15 +40,15 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 본 fixture 는 entity 생성 helper 만 담당. Mock [com.starpiece.docunote.domain.layout.ILineBreaker]
  * / Mock [com.starpiece.docunote.domain.layout.ITextMeasurement] / [CountingLineBreaker] 는
  * `LayoutEngineV2Fixtures.kt` 의 [MockSingleLineBreaker] / [MockMultiLineBreaker] /
- * [MockTextMeasurement] / [CountingLineBreaker] 를 그대로 재사용 (DOCUNOTE-152 산출 — 본 Stage
+ * [MockTextMeasurement] / [CountingLineBreaker] 를 그대로 재사용 ( 산출 — 본 Stage
  * 영역에서 신규 mock 정의 금지).
  *
  * # 본 fixture 영역 외
  *
- * - LayoutEngine v2 일반 fixture — [LayoutEngineV2Fixtures] (DOCUNOTE-152)
- * - Hit Test 시나리오 fixture — Stage 3 단위 테스트 (`LayoutEngineImplHitTestTest`)
- * - cursor / selection query fixture — Stage 4 단위 테스트 (`LayoutEngineImplCursorQueryTest`)
- * - Split / Merge fixture — DOCUNOTE-154 영역
+ * - LayoutEngine v2 일반 fixture — [LayoutEngineV2Fixtures]
+ * - Hit Test 시나리오 fixture —  단위 테스트 (`LayoutEngineImplHitTestTest`)
+ * - cursor / selection query fixture —  단위 테스트 (`LayoutEngineImplCursorQueryTest`)
+ * - Split / Merge fixture —  영역
  *
  * # Domain Layer 순수성
  *
@@ -140,7 +140,7 @@ internal object PromotionFixtures {
     /**
      * Promotion fixture — Case A 경계 정렬 (paragraph split 0).
      *
-     * # DOCUNOTE-178 Stage 10 정정 (UDQ-17=β — I-PP3/I-PP4 fully-cover + adjacency)
+     * #   정정 (=β — I-PP3/I-PP4 fully-cover + adjacency)
      *
      * - parent PermanentPage : paragraphs = ["Para0", "Para1", "Para2", "Para3"], ephemeralPageIds
      *   = [precedingChild, targetEphemeralPage]
@@ -204,7 +204,7 @@ internal object PromotionFixtures {
     /**
      * Promotion fixture — Case B start side split (paragraph 가운데에서 시작).
      *
-     * # DOCUNOTE-178 Stage 10 정정 (UDQ-17=β — I-PP3/I-PP4 fully-cover + adjacency)
+     * #   정정 (=β — I-PP3/I-PP4 fully-cover + adjacency)
      *
      * - parent PermanentPage : paragraphs = ["Para0", "Hello"]
      * - precedingChild : flowRange = (0, 0, 1, 2) — Para0 + Hello 의 char 0~2 ("He") cover
@@ -260,7 +260,7 @@ internal object PromotionFixtures {
     /**
      * Promotion fixture — Case B end side split (paragraph 가운데에서 종료).
      *
-     * # DOCUNOTE-178 Stage 10 정정 (UDQ-17=β — I-PP3/I-PP4 fully-cover + adjacency)
+     * #   정정 (=β — I-PP3/I-PP4 fully-cover + adjacency)
      *
      * - parent PermanentPage : paragraphs = ["Para0", "Para1", "Hello"]
      * - precedingChild : flowRange = (0, 0, 1, 0) — Para0 cover
@@ -325,7 +325,7 @@ internal object PromotionFixtures {
     /**
      * Promotion fixture — Case B 양 side split (paragraph 가운데 추출).
      *
-     * # DOCUNOTE-178 Stage 10 정정 (UDQ-17=β — I-PP3/I-PP4 fully-cover + adjacency)
+     * #   정정 (=β — I-PP3/I-PP4 fully-cover + adjacency)
      *
      * - parent PermanentPage : paragraphs = ["Hello", "Para1", "World"]
      * - precedingChild : flowRange = (0, 0, 0, 2) — "Hello" 의 char 0~2 ("He") cover
@@ -390,7 +390,7 @@ internal object PromotionFixtures {
     /**
      * Promotion fixture — multi-paragraph (10 paragraphs) char-level slicing 검증용.
      *
-     * # DOCUNOTE-178 Stage 10 정정 (UDQ-17=β — I-PP3/I-PP4 fully-cover + adjacency)
+     * #   정정 (=β — I-PP3/I-PP4 fully-cover + adjacency)
      *
      * - parent PermanentPage : 10 개 paragraph ("Para0" ~ "Para9")
      * - precedingChild : flowRange = (0, 0, 3, 2) — Para0~Para2 + Para3 의 char 0~2 ("Pa") cover
@@ -465,7 +465,7 @@ internal object PromotionFixtures {
     /**
      * Promotion fixture — 자식 chain 평행 이동 (followingChildren flowRange 보정 검증용).
      *
-     * # DOCUNOTE-178 Stage 10 정정 (UDQ-17=β — I-PP3/I-PP4 fully-cover + adjacency)
+     * #   정정 (=β — I-PP3/I-PP4 fully-cover + adjacency)
      *
      * - parent PermanentPage : paragraphs = ["P0" ~ "P5"]
      * - parent.ephemeralPageIds : [precedingChild, child0Id (격상 대상), child1Id, child2Id]
