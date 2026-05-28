@@ -92,7 +92,7 @@ class TextRendererImpl(
         val dpi = mediaContext.dpi
 
         // paragraph-local origin 산출 (page-local EMU → pixel).
-        //   Stage 2 (D5=A) — emuToPixel(Long) 격상 후 PointEMU(Long) 동형 호출 (변환 부재).
+        //   emuToPixel(Long) 시그니처와 PointEMU(Long) 동형 호출.
         val paragraphLeftPixel = CoordinateSystem.emuToPixel(paragraphTopPageLocal.x, dpi)
         val paragraphTopPixel = CoordinateSystem.emuToPixel(paragraphTopPageLocal.y, dpi)
 

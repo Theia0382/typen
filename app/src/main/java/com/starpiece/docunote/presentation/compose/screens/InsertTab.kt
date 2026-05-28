@@ -96,8 +96,6 @@ object ShapeColors {
 /**
  * INSERT 탭 컨텐츠 (도형 도구)
  *
- * DOCUNOTE-112 Stage 1: InsertTab 도형 메뉴 구현
- *
  * DrawTab의 UI 패턴(State Hoisting, Immutable Config, Material 3 컴포넌트)을 따라
  * 도형 타입 선택, 선 색상/두께/패턴, 채우기 설정을 제공합니다.
  *
@@ -123,8 +121,8 @@ object ShapeColors {
  * @param currentShapeStyle 현재 도형 스타일 (선 + 채우기)
  * @param onShapeTypeChanged 도형 타입 변경 콜백
  * @param onShapeStyleChanged 도형 스타일 변경 콜백
- * @param onImageInsertRequested 이미지 삽입 요청 콜백 (SAF 갤러리 열기, DOCUNOTE-22 Stage 6)
- * @param onPageBreakInsertRequested 페이지 나누기 삽입 요청 콜백 (DOCUNOTE-119)
+ * @param onImageInsertRequested 이미지 삽입 요청 콜백 (SAF 갤러리 열기)
+ * @param onPageBreakInsertRequested 페이지 나누기 삽입 요청 콜백
  * @param modifier Modifier
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -145,7 +143,7 @@ fun InsertTab(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ===== 페이지 나누기 섹션 (DOCUNOTE-119) =====
+        // ===== 페이지 나누기 섹션 =====
         Text(
             text = "페이지",
             style = MaterialTheme.typography.labelMedium,
@@ -167,7 +165,7 @@ fun InsertTab(
 
         HorizontalDivider()
 
-        // ===== 이미지 삽입 섹션 (DOCUNOTE-22 Stage 6) =====
+        // ===== 이미지 삽입 섹션 =====
         Text(
             text = "이미지",
             style = MaterialTheme.typography.labelMedium,

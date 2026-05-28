@@ -3,7 +3,7 @@ package com.starpiece.docunote.presentation.compose.toolbar
 import com.starpiece.docunote.domain.document.model.Orientation
 
 /**
- * 페이지 방향 — Presentation Layer enum (DOCUNOTE-158 Stage 1, UDQ-9 = B 정합).
+ * 페이지 방향 — Presentation Layer enum.
  *
  * # 책임 분리
  *

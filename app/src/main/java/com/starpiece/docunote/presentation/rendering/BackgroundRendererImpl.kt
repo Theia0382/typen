@@ -8,7 +8,7 @@ import com.starpiece.docunote.domain.document.model.PageSettings
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 
 /**
- * [BackgroundRenderer] 의 표준 구현 (DOCUNOTE-157 Stage 5).
+ * [BackgroundRenderer] 의 표준 구현.
  *
  * # 책임 (Renderer spec v0.1 §5.5 / §11.3)
  *
@@ -20,7 +20,7 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  * # Plain background fallback (UDQ-2 = A)
  *
  * 현행 [PageSettings] (Page-First Domain Model v2) 는 background 필드를 보유하지 않으므로
- * Grid / Lined / Dotted 분기는 도메인 모델 확장 후속 이슈 영역이다. 본 Stage 5 에서는
+ * Grid / Lined / Dotted 분기는 도메인 모델 확장 후속 이슈 영역이다. 현재는
  * **Plain (단색 흰색 용지 + 회색 그림자 + 회색 테두리)** 만 결정론적으로 그린다 — UDQ-2 = A
  * 정책 정합.
  *
@@ -44,13 +44,12 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  * Editor / Thumbnail / PDF 매체 모두 동일 [PageSettings] 입력에 대해 시각 동등 결과를
  * 보장한다. [RenderMediaContext.dpi] 차이는 EMU → pixel 변환에 흡수된다.
  *
- * # SSoT 정합 — 시각 상수 (DOCUNOTE-146 Stage 6 패턴 계승)
+ * # SSoT 정합 — 시각 상수
  *
  * 그림자 / 테두리 색상 / 그림자 offset / 테두리 stroke 두께 등 시각 상수는 본 클래스의
  * `companion object` 에 응집한다. 외부 사용처 (RenderingPipeline fallback 등) 는 본 const
  * 를 참조하며, 직접 hex 리터럴 / magic number 사용 금지 — 변경 시 본 1 곳만 수정.
- *
- * Stage 6 에서 `LegacyBackgroundRenderer` 폐기로 본 클래스가 시각 상수의 단일 SSoT 가 되었다.
+ * 본 클래스가 시각 상수의 단일 SSoT 다.
  *
  * # 도메인 명명 — `BackgroundRendererImpl`
  *
@@ -65,34 +64,34 @@ class BackgroundRendererImpl : BackgroundRenderer {
         /**
          * 페이지 그림자 오프셋 (px) — Material elevation 4dp 와 유사한 시각 거리.
          *
-         * Stage 6 에서 `LegacyBackgroundRenderer` 폐기 후 본 const 가 단일 SSoT 다.
+         * 본 const 가 단일 SSoT 다.
          */
         const val SHADOW_OFFSET_PX: Float = 4f
 
         /**
          * 페이지 테두리 stroke 두께 (px).
          *
-         * Stage 6 에서 `LegacyBackgroundRenderer` 폐기 후 본 const 가 단일 SSoT 다.
+         * 본 const 가 단일 SSoT 다.
          */
         const val BORDER_STROKE_WIDTH_PX: Float = 1f
 
         /**
          * 페이지 그림자 색상 (hex).
          *
-         * Stage 6 에서 `LegacyBackgroundRenderer` 폐기 후 본 const 가 단일 SSoT 다.
+         * 본 const 가 단일 SSoT 다.
          */
         const val SHADOW_COLOR_HEX: String = "#CCCCCC"
 
         /**
          * 페이지 테두리 색상 (hex).
          *
-         * Stage 6 에서 `LegacyBackgroundRenderer` 폐기 후 본 const 가 단일 SSoT 다.
+         * 본 const 가 단일 SSoT 다.
          */
         const val BORDER_COLOR_HEX: String = "#DDDDDD"
     }
 
     /**
-     * 그림자 [Paint] 캐싱 — Stage 5 SRP 정합 (생성자 외 1 회 초기화).
+     * 그림자 [Paint] 캐싱 (생성자 외 1 회 초기화).
      */
     private val shadowPaint: Paint = Paint().apply {
         color = Color.parseColor(SHADOW_COLOR_HEX)
@@ -132,7 +131,7 @@ class BackgroundRendererImpl : BackgroundRenderer {
             Orientation.Landscape -> pageSettings.pageSize.heightEmu to pageSettings.pageSize.widthEmu
         }
 
-        // EMU → pixel 변환 — DOCUNOTE-163 Phase 1 Stage 2 (D5=A) emuToPixel(Long) 격상 후 PageSize.widthEmu/heightEmu(Long) 동형 호출 (변환 부재).
+        // EMU → pixel 변환 — emuToPixel(Long) 시그니처와 PageSize.widthEmu/heightEmu(Long) 동형 호출.
         val pageWidthPx = CoordinateSystem.emuToPixel(widthEmu, dpi)
         val pageHeightPx = CoordinateSystem.emuToPixel(heightEmu, dpi)
 

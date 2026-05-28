@@ -405,7 +405,7 @@ class ViewportManager {
         }
 
         // EMU -> Content pixel conversion
-        //   Stage 2 (D5=A) — emuToPixel(Long) 격상 후 RectEMU(Long) 동형 호출 (변환 부재).
+        //   emuToPixel(Long) 시그니처와 RectEMU(Long) 동형 호출.
         val contentLeft = CoordinateSystem.emuToPixel(bounds.left, dpi)
         val contentTop = CoordinateSystem.emuToPixel(bounds.top, dpi)
         val contentRight = CoordinateSystem.emuToPixel(bounds.right, dpi)
@@ -441,7 +441,7 @@ class ViewportManager {
         }
 
         // EMU -> Pixel conversion (no transform)
-        //   Stage 2 (D5=A) — emuToPixel(Long) 격상 후 RectEMU(Long) 동형 호출 (변환 부재).
+        //   emuToPixel(Long) 시그니처와 RectEMU(Long) 동형 호출.
         val left = CoordinateSystem.emuToPixel(bounds.left, dpi)
         val top = CoordinateSystem.emuToPixel(bounds.top, dpi)
         val right = CoordinateSystem.emuToPixel(bounds.right, dpi)
@@ -483,7 +483,7 @@ class ViewportManager {
         document: Document,
         getParagraphBounds: (Paragraph) -> RectEMU
     ): List<Paragraph> {
-        //  Stage 5 (UDQ-10 = A): v2 Page-First Domain Model 정합.
+        // v2 Page-First Domain Model 정합.
         //
         // # v1 → v2 변경
         //
@@ -589,7 +589,7 @@ class ViewportManager {
      *  `dced842` 정합 회복).
      *
      * 본 메서드의 본문 코드 / 시그니처는 변경 0 — [scrollOffsetY] 는 호출자가 어떤 source
-     * 에서 산출하든 viewport content space top Y (px) 만 표현하면 동일하게 동작한다 (UDQ_ITER2-2
+     * 에서 산출하든 viewport content space top Y (px) 만 표현하면 동일하게 동작한다 (기존 의미
      * 의 의미는 보존되며, source 만 `scrollState` → `transformState.offsetY` 로 갱신).
      *
      * # V2-4 = A — `getVisibleParagraphs` sibling 보존
@@ -604,7 +604,7 @@ class ViewportManager {
      *   였으며,  (Code `aff8059`) 이후 호출자는 [TransformState.offsetY] 를
      *   직접 전달한다 — page scroll 의 SSoT 가 verticalScroll 에서 TransformState 단독으로
      *   갱신되었다 ( `dced842` 정합 회복, F2 + F7 root cause 차단). 본 메서드는 source
-     *   에 무관하게 viewport content space top Y (px) 입력만 받는다 (UDQ_ITER2-2 의미 보존).
+     *   에 무관하게 viewport content space top Y (px) 입력만 받는다.
      * @param transformState 현재 transform 상태 ([TransformState.IDENTITY] / zoom / pan).
      *   본 메서드 시그니처에 포함되지만 viewport range 는 [scrollOffsetY] 가 SSoT.
      * @param viewportSize viewport 의 pixel 크기 (Compose [IntSize]) — 0 이면 빈 list 반환.
@@ -689,7 +689,7 @@ class ViewportManager {
                 val localBottomPixel = intersectionBottomPixel - pageTop
 
                 // pixel → EMU 환산 (content DPI 기준, page-local space)
-                //   Stage 2 (D5=A) — pixelToEMU(Long) 격상 후 Long 반환.
+                //   pixelToEMU(Long) 시그니처 정합.
                 val localTopEmu = CoordinateSystem.pixelToEMU(localTopPixel, dpi)
                 val localBottomEmu = CoordinateSystem.pixelToEMU(localBottomPixel, dpi)
 
@@ -780,7 +780,7 @@ class ViewportManager {
     /**
      * Document 의 모든 [com.starpiece.docunote.domain.document.model.Page] 의 max width 를
      * 산출하여 cumulative content space 의 content width 를 환산한다 (
-     *  — UDQ_ITER17-2-1 = A 정합 SSoT).
+     * SSoT).
      *
      * # 책임 ( 회복 — transformOriginFraction → pixel 환산 source)
      *
@@ -1012,7 +1012,7 @@ class ViewportManager {
      * default `{ TransformState.IDENTITY }` 보존 (— KISS +  sibling
      * 호환). 기존 호출자 (테스트 / PDF Export sibling) 의 backward compat 보존.
      *
-     * # transformOriginFraction lambda cascading ( — + + UDQ_ITER17-2-1 = A)
+     * # transformOriginFraction lambda cascading
      *
      *  (Code `79fa4e0`) 에서 [TransformState.screenToContent] 시그니처에
      * `transformOriginX` / `transformOriginY` (screen pixel pivot) 인자가 추가되었다 (default 0f
@@ -1030,7 +1030,7 @@ class ViewportManager {
      * 되어 zoom 후 pointer event 의 page-local hit 좌표가 부정확.  +  의 cascading
      * 으로 본 mismatch 가 회복된다.
      *
-     * ## fraction → pixel 환산 정책 (UDQ_ITER17-2-1 = A 정합)
+     * ## fraction → pixel 환산 정책
      *
      * `transformOriginFractionXProvider()` * [computeCumulativeContentWidthPx] (Document max page
      * width, px) → screen pixel pivot X. Y 도 동일 — `transformOriginFractionYProvider()` *
@@ -1112,7 +1112,7 @@ class ViewportManager {
         // ( 정합 회복).
         val transformState = transformStateProvider()
 
-        //   — transformOriginFraction → pixel 환산 (UDQ_ITER17-2-1 = A 정합).
+        // transformOriginFraction → pixel 환산.
         //
         // 호출자 (EditorInputLayer 등) 가 전달하는 [transformOriginFractionXProvider] /
         // [transformOriginFractionYProvider] 는 graphicsLayer 의 [androidx.compose.ui.graphics.TransformOrigin]
@@ -1168,7 +1168,7 @@ class ViewportManager {
                 val localPixelY = unzoomedY - cumulativeTop
 
                 // pixel → EMU 환산.
-                //   Stage 2 (D5=A) — pixelToEMU(Long) 격상 후 Long 반환.
+                //   pixelToEMU(Long) 시그니처 정합.
                 val rawEmuX = CoordinateSystem.pixelToEMU(localPixelX, dpi)
                 val rawEmuY = CoordinateSystem.pixelToEMU(localPixelY, dpi)
 
@@ -1198,7 +1198,7 @@ class ViewportManager {
     /**
      * EMU [Long] → content space pixel 변환 helper (page height 산출 전용).
      *
-     * **  Stage 2 (D5=A)**: [CoordinateSystem.emuToPixel] 시그니처가 [Long]
+     * [CoordinateSystem.emuToPixel] 시그니처가 [Long]
      * 인자로 격상되어, 본 helper 는 saturation 없이 [Long] 인자를 직접 위임한다.
      * [PageSize.heightEmu] (Long) ↔ [CoordinateSystem.emuToPixel] (Long) 동형 path.
      *

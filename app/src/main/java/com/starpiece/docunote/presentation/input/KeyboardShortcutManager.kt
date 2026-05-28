@@ -98,7 +98,7 @@ class KeyboardShortcutManager(
         }
         */
 
-        return false  // Phase 1: 아직 처리 안 함
+        return false  // 미구현
     }
 
     /**
@@ -119,7 +119,7 @@ class KeyboardShortcutManager(
         }
         */
 
-        return false  // Phase 1: 아직 처리 안 함
+        return false  // 미구현
     }
 
     /**
@@ -140,6 +140,6 @@ class KeyboardShortcutManager(
         }
         */
 
-        return false  // Phase 1: 아직 처리 안 함
+        return false  // 미구현
     }
 }

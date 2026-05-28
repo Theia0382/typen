@@ -3,7 +3,7 @@ package com.starpiece.docunote.presentation.util
 import java.util.Locale
 
 /**
- * 파일 크기를 사람이 읽기 쉬운 형식으로 포맷한다 (DOCUNOTE-137 Stage 2, Planning §3.4.1).
+ * 파일 크기를 사람이 읽기 쉬운 형식으로 포맷한다.
  *
  * # 정책
  *

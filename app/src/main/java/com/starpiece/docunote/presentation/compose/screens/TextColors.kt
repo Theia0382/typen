@@ -6,8 +6,6 @@ import androidx.compose.ui.graphics.toArgb
 /**
  * 텍스트 색상 팔레트 (Material Design 3 기반)
  *
- * DOCUNOTE-36 Stage 2: UI Layer 구현
- *
  * 12개 색상을 3x4 그리드로 구성:
  * - Row 1: Grayscale (Black, DarkGray, Gray, LightGray)
  * - Row 2: Warm colors (Red, Orange, Yellow, Brown)

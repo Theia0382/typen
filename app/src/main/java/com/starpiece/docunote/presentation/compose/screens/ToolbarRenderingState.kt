@@ -1,7 +1,7 @@
 package com.starpiece.docunote.presentation.compose.toolbar
 
 /**
- * Toolbar 가 노출하는 렌더링 상태 — Presentation Layer 전용 (DOCUNOTE-158 Stage 1).
+ * Toolbar 가 노출하는 렌더링 상태 — Presentation Layer 전용.
  *
  * # 책임
  *
@@ -11,10 +11,10 @@ package com.starpiece.docunote.presentation.compose.toolbar
  *
  * # 영역 분리
  *
- * Stage 1 시점에는 [renderVersion] / [stylusOnlyMode] 만 보존합니다 — 두 필드 모두
+ * 현재 [renderVersion] / [stylusOnlyMode] 만 보존합니다 — 두 필드 모두
  * Toolbar UI label / switch 영역에서 사용되며, 실제 rendering trigger 는 v2
  * [com.starpiece.docunote.presentation.rendering.RenderingPipeline] interface 가
- * StateFlow<Document> 구독을 통해 자동 처리합니다 (DOCUNOTE-157 Stage 7 산출).
+ * StateFlow<Document> 구독을 통해 자동 처리합니다.
  *
  * @property renderVersion DRAW 탭 UI 의 차분 식별자 (실제 화면 invalidate 책임 0 — UI 표시용).
  * @property stylusOnlyMode Stylus 전용 모드 활성 여부 (DrawTab switch UI 상태).

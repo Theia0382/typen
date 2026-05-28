@@ -73,7 +73,7 @@ private const val TAG = "LibraryScreen"
  *   [LibraryRepository.exportToPdfStream] (D2)
  * - 성공 시 "PDF 내보내기 완료" / 실패 시 "PDF 내보내기 실패" Toast (Planning §12.6).
  *
- * #  Stage 5 (D1) — ContentResolver 책임 이관
+ * # ContentResolver 책임 이관
  *
  * Domain Layer 순수성 회복을 위해 [LibraryRepository] interface 가 [java.io.InputStream] /
  * [java.io.OutputStream] 만 수신하도록 정제됨에 따라, SAF Uri ↔ stream 변환
@@ -158,7 +158,7 @@ fun LibraryScreen(
     var pendingPdfExportItemId by remember { mutableStateOf<String?>(null) }
 
     // Import launcher (SAF OpenDocument, vendor MIME 필터 — A7)
-    //  Stage 5 (D1): ContentResolver.openInputStream + use 블록 책임은 호출자.
+    // ContentResolver.openInputStream + use 블록 책임은 호출자.
     // SAF 메타데이터에서 displayName 추출하여 Repository 에 전달.
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -197,7 +197,7 @@ fun LibraryScreen(
     }
 
     // Export launcher (SAF CreateDocument, vendor MIME 만 발급)
-    //  Stage 5 (D1): ContentResolver.openOutputStream + use 블록 책임은 호출자.
+    // ContentResolver.openOutputStream + use 블록 책임은 호출자.
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(DnoteFormat.MIME_TYPE),
     ) { uri: Uri? ->
@@ -231,7 +231,7 @@ fun LibraryScreen(
     //   — PDF Export launcher (SAF CreateDocument, application/pdf MIME)
     //
     // .dnote launcher 와 동일 패턴 (pending state idempotent 정리, Toast §12.6).
-    //  Stage 5 (D1): ContentResolver.openOutputStream + use 블록 책임은 호출자.
+    // ContentResolver.openOutputStream + use 블록 책임은 호출자.
     val pdfExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(PdfFormat.MIME_TYPE),
     ) { uri: Uri? ->

@@ -209,7 +209,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
         val path = getOrCreatePath(element)
 
         // Transform 적용 후 렌더링 (DRY: CanvasTransformHelper 공유 유틸리티 사용)
-        //  Stage 2 (D6=A): pivot SSoT 통일 — element.bounds 사용.
+        // pivot SSoT 통일 — element.bounds 사용.
         // 의 I-SE1 invariant (bounds == geometry.calculateBounds()) 보장으로 시각 변화 없음.
         CanvasTransformHelper.withElementTransform(
             canvas = canvas,
@@ -494,7 +494,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * @return 생성된 Path
      */
     private fun createPathForType(type: ShapeType, start: PointEMU, end: PointEMU): Path {
-        //   Stage 2 (D5=A) — emuToPixel(Long) 격상 후 PointEMU(Long) 동형 호출 (변환 부재).
+        //   emuToPixel(Long) 시그니처와 PointEMU(Long) 동형 호출.
         val sx = CoordinateSystem.emuToPixel(start.x, dpi)
         val sy = CoordinateSystem.emuToPixel(start.y, dpi)
         val ex = CoordinateSystem.emuToPixel(end.x, dpi)
@@ -549,7 +549,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
         }
 
         return Path().apply {
-            //   Stage 2 (D5=A) — emuToPixel(Long) 격상 후 PointEMU(Long) 동형 호출 (변환 부재).
+            //   emuToPixel(Long) 시그니처와 PointEMU(Long) 동형 호출.
             val firstX = CoordinateSystem.emuToPixel(vertices[0].x, dpi)
             val firstY = CoordinateSystem.emuToPixel(vertices[0].y, dpi)
             moveTo(firstX, firstY)
@@ -654,7 +654,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
         end: PointEMU,
         lineStyle: LineStyle
     ) {
-        //   Stage 2 (D5=A) — emuToPixel(Long) 격상 후 PointEMU(Long) 동형 호출 (변환 부재).
+        //   emuToPixel(Long) 시그니처와 PointEMU(Long) 동형 호출.
         val ex = CoordinateSystem.emuToPixel(end.x, dpi)
         val ey = CoordinateSystem.emuToPixel(end.y, dpi)
         val sx = CoordinateSystem.emuToPixel(start.x, dpi)

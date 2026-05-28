@@ -5,14 +5,14 @@ import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 
 /**
- * PDF Export 에 필요한 격리된 렌더링 컴포넌트 묶음 (DOCUNOTE-99 Stage 2 + DOCUNOTE-157 Stage 7 v2 격상).
+ * PDF Export 에 필요한 격리된 렌더링 컴포넌트 묶음.
  *
  * [PdfRenderingStackFactory.create] 가 반환하는 일회용 그래프입니다.
  * 호출 흐름이 끝나면 GC 가 회수하므로 별도 dispose 불필요.
  *
- * # DOCUNOTE-157 Stage 7 — v2 [RenderingPipeline] interface 격상
+ * # v2 [RenderingPipeline] interface
  *
- * `pipeline` 필드 타입이 Stage 6 폐기된 `LegacyRenderingPipeline` 에서 v2
+ * `pipeline` 필드 타입은 v2
  * [RenderingPipeline] interface 로 격상되었습니다. 호출자 ([PdfExporterImpl]) 는 v2 진입점
  * (`renderPage` / `renderDocument` / `renderViewport` / `invalidateAllCaches`) 만 사용합니다.
  *
@@ -22,7 +22,7 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
  *   생성합니다. Editor 의 활성 [RenderingPipeline] / [PositionCalculator] /
  *   [LayoutEngine] 인스턴스는 절대 재사용하지 않습니다.
  * - viewport / screenSize / scale 상태가 격리되어 동시성 / 멱등성을 보장합니다
- *   (DOCUNOTE-135 §1.2 패턴 준용).
+ *  .
  *
  * # 사용 예
  *

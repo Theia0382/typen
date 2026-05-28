@@ -56,12 +56,12 @@ import java.util.Locale
 private const val TAG = "LibraryItemCard"
 
 /**
- * Library 항목 카드 (DOCUNOTE-137 Stage 2 재설계, Planning §3.4.3 / D1 / D9 / D11 / A3 / A4).
+ * Library 항목 카드.
  *
  * # 책임
  *
  * - 단일 [LibraryItem] 을 5:7 비율 카드로 표시 (썸네일 + displayName + fileSize + modifiedAt)
- * - 썸네일 3단 폴백 흐름 수행 (메모리 LRU → 디스크 캐시 → lazy 생성, DOCUNOTE-136 보존)
+ * - 썸네일 3단 폴백 흐름 수행 (메모리 LRU → 디스크 캐시 → lazy 생성)
  * - 카드 클릭 시 [onClick] 콜백 호출 — Editor 진입은 호출자(LibraryScreen)가 라우팅
  * - 우하단 ⋮ IconButton + [DropdownMenu] 로 항목별 액션 (이름 변경 / 내보내기 / 삭제) 노출
  *
@@ -77,13 +77,13 @@ private const val TAG = "LibraryItemCard"
  *             └─ Row: Text(formatFileSize, 좌) + Spacer(weight=1f) + Text(formatModifiedAt, 우)
  * ```
  *
- * # DropdownMenu 항목 (D7, A3, DOCUNOTE-99 D2 확장)
+ * # DropdownMenu 항목
  *
  * | 위치 | 텍스트 | leadingIcon | 동작 |
  * |---|---|---|---|
  * | 1 | 이름 변경 | [Icons.Filled.Edit] | [onRename] 호출 |
  * | 2 | 내보내기 | [Icons.Filled.FileUpload] (D11) | [onExport] 호출 (.dnote) |
- * | 3 | PDF로 내보내기 | [Icons.Filled.PictureAsPdf] (DOCUNOTE-99) | [onPdfExport] 호출 |
+ * | 3 | PDF로 내보내기 | [Icons.Filled.PictureAsPdf] | [onPdfExport] 호출 |
  * | (구분선) | [HorizontalDivider] | — | 시각적 구분 (destructive 액션 격리) |
  * | 4 | 삭제 | [Icons.Filled.Delete] (error tint) | [onDelete] 호출 |
  *
@@ -100,7 +100,7 @@ private const val TAG = "LibraryItemCard"
  * Material 3 표준 48dp 사용 — 사용자 결정 A3 로 카드 displayName 영역 보존 불필요로
  * 합의되어 안전한 touch target 보장.
  *
- * # 썸네일 3단 폴백 (DOCUNOTE-136 흐름 그대로 보존)
+ * # 썸네일 3단 폴백
  *
  * 1. **메모리 LRU hit**: [produceState] `initialValue = thumbnailCache.get(item.id)` —
  *    동기 lookup, 메인 스레드 안전. hit 시 즉시 표시 + 후속 작업 skip.
@@ -109,7 +109,7 @@ private const val TAG = "LibraryItemCard"
  * 3. **lazy 생성**: [DocumentRepository.loadDocument] → [ThumbnailGenerator.generate] →
  *    [BitmapFactory.decodeFile]. 실패 시 placeholder 유지 (예외 비전파).
  *
- * # 중요 규약 (DOCUNOTE-136 P6 — SSoT 보존)
+ * # 중요 규약 (SSoT 보존)
  *
  * - lazy 생성 성공 시 [thumbnailCache] 만 갱신. [LibraryItem.thumbnailUri] 인덱스는 mutate 하지 않음.
  * - [BitmapFactory.decodeFile] 는 항상 [Dispatchers.IO] 에서 실행.
@@ -129,7 +129,7 @@ private const val TAG = "LibraryItemCard"
  *   .presentation.compose.screens.library.dialogs.RenameDialog] 표시
  * @param onExport "내보내기" 메뉴 콜백 — LibraryScreen 이 SAF CreateDocument launcher 를
  *   런칭하여 [com.starpiece.docunote.domain.library.repository.LibraryRepository.exportToStream] 호출
- * @param onPdfExport "PDF로 내보내기" 메뉴 콜백 (DOCUNOTE-99 D2) — LibraryScreen 이 SAF
+ * @param onPdfExport "PDF로 내보내기" 메뉴 콜백 — LibraryScreen 이 SAF
  *   CreateDocument(application/pdf) launcher 를 런칭하여
  *   [com.starpiece.docunote.domain.library.repository.LibraryRepository.exportToPdfStream] 호출
  * @param onDelete "삭제" 메뉴 콜백 — LibraryScreen 이 [com.starpiece.docunote
@@ -152,7 +152,7 @@ fun LibraryItemCard(
     val context = LocalContext.current
     var menuExpanded by remember { mutableStateOf(false) }
 
-    // 썸네일 3단 폴백 (DOCUNOTE-136 P6 — 변경 없음)
+    // 썸네일 3단 폴백 (메모리 LRU → 디스크 캐시 → lazy 생성)
     val bitmap: Bitmap? by produceState<Bitmap?>(
         initialValue = thumbnailCache.get(item.id),
         key1 = item.id,
@@ -285,7 +285,7 @@ fun LibraryItemCard(
                                     onExport()
                                 },
                             )
-                            // DOCUNOTE-99 D2: PDF Export 신규 항목
+                            // PDF Export 항목
                             DropdownMenuItem(
                                 text = { Text("PDF로 내보내기") },
                                 leadingIcon = {
@@ -350,7 +350,7 @@ fun LibraryItemCard(
 }
 
 /**
- * `modifiedAt` epoch millis 를 `yyyy-MM-dd` 문자열로 포맷 (DOCUNOTE-136 KISS 보존).
+ * `modifiedAt` epoch millis 를 `yyyy-MM-dd` 문자열로 포맷.
  *
  * KISS 원칙으로 [SimpleDateFormat] 채택 — 본 이슈에서 상대 시간 표기 등 부가 기능 미도입.
  */

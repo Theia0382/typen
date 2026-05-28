@@ -25,30 +25,30 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
- * Editor 화면 상단 AppBar (DOCUNOTE-138, DOCUNOTE-99 Stage 4 확장).
+ * Editor 화면 상단 AppBar.
  *
  * # 책임
  *
  * - 현재 문서 [displayName] 표시 (LibraryItem.displayName SSoT)
  * - 뒤로가기 버튼 → [onNavigateUp] (NavController.popBackStack)
  * - 저장 중 spinner 표시 ([saving])
- * - **DOCUNOTE-99 Stage 4 (D10)**: overflow ⋮ → "PDF로 내보내기" 메뉴 (D2 Editor 진입점)
+ * - overflow ⋮ → "PDF로 내보내기" 메뉴
  *
- * # 자동 저장 정책 (DOCUNOTE-138 Planning P1)
+ * # 자동 저장 정책
  *
  * 저장 버튼 / dirty asterisk 모두 부재 — 자동 저장 (debounce 2초 + 종료/onPause flush) 가
  * 사용자에게 영속성을 자연스럽게 보장한다. UI 점유 최소.
  *
- * # 디자인 결정 (DOCUNOTE-138 §2.5)
+ * # 디자인 결정
  *
  * - Material 3 [TopAppBar] (CenterAligned 미사용 — 일반 좌측 정렬)
  * - saving spinner: 24dp `CircularProgressIndicator` 우측 끝, padding-end 12dp
  * - displayName 한 줄 표시 + ellipsis (긴 이름 화면 깨짐 방지)
  *
- * # DOCUNOTE-99 Stage 4 — overflow 메뉴 (Planning §3.7.3)
+ * # overflow 메뉴
  *
  * actions 슬롯에 saving spinner 우측으로 [Icons.Filled.MoreVert] IconButton + [DropdownMenu]
- * 추가. 메뉴 항목은 1개 ("PDF로 내보내기", [Icons.Filled.PictureAsPdf]) — 향후 (Phase 3+)
+ * 추가. 메뉴 항목은 1개 ("PDF로 내보내기", [Icons.Filled.PictureAsPdf]) — 향후
  * 항목 추가 가능성에 대비한 일반화된 overflow 패턴.
  *
  * | 위치 | 텍스트 | leadingIcon | 동작 |
@@ -66,7 +66,7 @@ import androidx.compose.ui.unit.dp
  * @param displayName 현재 문서 이름 ([com.starpiece.docunote.domain.library.model.LibraryItem.displayName])
  * @param saving 저장 중 여부 — true 시 spinner 표시
  * @param onNavigateUp 뒤로가기 액션 (NavController.popBackStack)
- * @param onPdfExport "PDF로 내보내기" 메뉴 콜백 (DOCUNOTE-99 D10) — 호출자가 SAF
+ * @param onPdfExport "PDF로 내보내기" 메뉴 콜백 — 호출자가 SAF
  *   `CreateDocument(application/pdf)` launcher 를 트리거하고 [PdfExporter.export] 직접 호출
  * @param modifier Compose Modifier
  */
@@ -106,7 +106,7 @@ fun EditorAppBar(
                     strokeWidth = 2.dp,
                 )
             }
-            // DOCUNOTE-99 Stage 4 — overflow ⋮ + DropdownMenu (D10)
+            // overflow ⋮ + DropdownMenu
             Box {
                 IconButton(onClick = { menuExpanded = true }) {
                     Icon(

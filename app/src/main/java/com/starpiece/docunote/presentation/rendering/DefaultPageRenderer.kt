@@ -17,7 +17,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
- * [PageRenderer] 의 표준 구현 (DOCUNOTE-157 Stage 4) — Renderer spec v0.1 §3.3 / §11.2 정합.
+ * [PageRenderer] 의 표준 구현 — Renderer spec v0.1 §3.3 / §11.2 정합.
  *
  * # 책임
  *
@@ -53,11 +53,10 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * dirtyRect 가 null 이면 culling 없이 모든 paragraph / overlay 를 그린다.
  *
- * # clipBounds 정책 (Stage 4 영역)
+ * # clipBounds 정책
  *
- * [RenderMediaContext.clipBounds] 의 캔버스 적용 (`canvas.clipRect`) 은 본 Stage 4 에서
- * **미적용** 한다 — 매체별 RectF 변환 helper 가 Stage 7 (Cache / 매체 setup) 영역에서
- * 작성된다. 본 Stage 4 의 dirtyRect culling 은 매체 무관 EMU 단위 교차 검사로 동등 효과
+ * [RenderMediaContext.clipBounds] 의 캔버스 적용 (`canvas.clipRect`) 은 현재
+ * **미적용** 한다. dirtyRect culling 은 매체 무관 EMU 단위 교차 검사로 동등 효과
  * 를 가진다 ("clipBounds 가 dirtyRect 의 superset" 일 때 dirtyRect culling 만으로 충분).
  *
  * # orphan EphemeralPage 처리 (UDQ-3 = C selective catch)
@@ -148,10 +147,10 @@ class DefaultPageRenderer(
      * [EphemeralPage.flowRange] 가 가리키는 부모 [PermanentPage.flow] 의 paragraph 슬라이스
      * 를 추출한다.
      *
-     * # 슬라이스 정책 (Stage 4 영역)
+     * # 슬라이스 정책
      *
      * [com.starpiece.docunote.domain.document.model.FlowRange] 는 char-level 4 필드를
-     * 보유하나, 본 Stage 4 의 [TextRenderer] interface 는 paragraph 단위 진입점만 노출한다.
+     * 보유하나, 현재 [TextRenderer] interface 는 paragraph 단위 진입점만 노출한다.
      * 따라서 본 메서드는 paragraph-level 슬라이스만 추출한다:
      *
      * - **endCharInPara == 0** 케이스 (paragraph 경계 자연 정렬):
@@ -159,7 +158,7 @@ class DefaultPageRenderer(
      * - **endCharInPara > 0** 케이스 (paragraph 가 여러 EphemeralPage 에 걸침):
      *   endParaIndex 에 위치한 paragraph 도 포함하여 `[startParaIndex, endParaIndex + 1)` 반환.
      *   paragraph 안 char-level clipping 은 향후 [TextRenderer] 가 line-by-line 진입점을
-     *   추가할 때 적용된다 (본 Stage 4 영역 외).
+     *   추가할 때 적용된다.
      *
      * # 안전성
      *
@@ -215,14 +214,12 @@ class DefaultPageRenderer(
         val contentArea = layoutEngine.computeContentArea(pageSettings)
         val contentWidthEmu = contentArea.width
         val dirtyRect = mediaContext.dirtyRect
-        // DOCUNOTE-163 Phase 4.5 Stage 14 (UDQ-163-8 = C 정합): ParagraphLineLayout.totalHeight 가
-        // Long 으로 격상되어 accumulatedY 도 Long 으로 widening (paragraph 합산 누적이 Int.MAX 안전 영역
-        // 초과 가능).
+        // ParagraphLineLayout.totalHeight 가 Long 이므로 accumulatedY 도 Long 으로 widening
+        // (paragraph 합산 누적이 Int.MAX 안전 영역 초과 가능).
         var accumulatedY = 0L  // EMU, contentArea.top 기준 누적 advance
 
         for (paragraph in paragraphs) {
-            // DOCUNOTE-163 Phase 2 Stage 5 정합 — LayoutEngine.getLineLayout(contentWidthEmu: Long)
-            // 격상으로 .toInt() narrow 자연 해소.
+            // LayoutEngine.getLineLayout(contentWidthEmu: Long) 시그니처 정합.
             val lineLayout = layoutEngine.getLineLayout(
                 document = document,
                 paragraphId = paragraph.id,

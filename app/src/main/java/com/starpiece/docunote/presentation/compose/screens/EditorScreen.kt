@@ -246,7 +246,7 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
  *   InputConnection 도달 전 EditorCommand 직접 dispatch 로 흡수 (true return — descendant-first
  *   consume). Modifier 단독 / 미 처리 키만 false return 으로 BasicTextField 위임.
  *
- * #   변경 (D_ITER5-2 + UDQ_ITER5-5)
+ * # focus 자동 재요청 변경
  *
  * - **— focus 자동 재요청**: Row root 의 `.onFocusChanged` 결선 신설 +
  *   `LaunchedEffect(hasFocus)` 자동 재요청 path 추가. focus 손실 시 자동 복구.
@@ -254,7 +254,7 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
  * - **— LaunchedEffect key**: `hasFocus` boolean key 정합 (Compose
  *   semantics 의 cancel + 재실행 정합 명확). 무한 loop 회피 검증 — 1차 Planning §3.4.
  *
- * #   변경 (R3 + R4 + R5 + D_ITER3-3)
+ * # callback dispatch + Snackbar + formattingState 변경
  *
  * - **R3 — 9 callback dispatch 결선** (): ToolbarPanel 의 텍스트 서식 4 callback
  *   ([onFormatChanged] / [onFontSizeChanged] / [onAlignmentChanged] / [onColorSelected]) 와
@@ -476,7 +476,7 @@ fun EditorScreen(
                     if (BuildConfig.DEBUG) {
                         Log.d(
                             "EditorScreen",
-                            "[DOCUNOTE-158 Iter13 Stage1] Image inserted: " +
+                            "Image inserted: " +
                                 "uri=$contentUri, targetPageId=${targetPageId.raw}"
                         )
                     }
@@ -484,7 +484,7 @@ fun EditorScreen(
             } else {
                 Log.w(
                     "EditorScreen",
-                    "[DOCUNOTE-158 Iter13 Stage1] Image insert skipped — " +
+                    "Image insert skipped — " +
                         "no resolvable target PageId (cursor.pageId=${cursor.pageId.raw} " +
                         "not found in document.pages, no PermanentPage fallback). uri=$contentUri"
                 )
@@ -722,7 +722,7 @@ fun EditorScreen(
                             //   / Alt / Meta) 은 utf16CodePoint == 0 → isAsciiPrintable false → 분기 0
                             //   (R2 정합).
                             //
-                            //   한글 IME composing / commit 영역은  영역 (D_ITER4-2 =
+                            //   한글 IME composing / commit 영역은 별도 영역 (IME
                             //   D + C 보강) — 본 path 는 ASCII printable 만 처리하며 한글 IME 의
                             //   InputConnection / commitText path 는 별도 BasicTextField 또는 자체
                             //   InputConnection 결선 ( Stage 영역) 에서 다룬다.
@@ -755,7 +755,7 @@ fun EditorScreen(
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 "EditorScreen",
-                                "[DOCUNOTE-158 Stage 1] navigateToPage: Iteration 4+ 영역"
+                                "navigateToPage: 향후 구현 영역"
                             )
                         }
                     }
@@ -824,7 +824,7 @@ fun EditorScreen(
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 "EditorScreen",
-                                "[DOCUNOTE-158 Iter6 Stage3] onTapDispatched: " +
+                                "onTapDispatched: " +
                                     "imeFocusRequester.requestFocus + keyboardController.show + " +
                                     "imeTextFieldValue reset"
                             )
@@ -866,7 +866,7 @@ fun EditorScreen(
                         .fillMaxHeight()
                 )
 
-                // 우측: 툴바 패널 (R3 + D_ITER3-3 결선)
+                // 우측: 툴바 패널
                 ToolbarPanel(
                     modifier = Modifier
                         .width(240.dp)
@@ -933,7 +933,7 @@ fun EditorScreen(
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 "EditorScreen",
-                                "[DOCUNOTE-158 Iter7 Stage4] PenConfig changed: " +
+                                "PenConfig changed: " +
                                     "penType=${newConfig.penType}, color=${newConfig.color}, " +
                                     "baseWidth=${newConfig.baseWidth}"
                             )
@@ -988,7 +988,7 @@ fun EditorScreen(
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 "EditorScreen",
-                                "[DOCUNOTE-158 Iter13 Stage1] ShapeType changed: $shapeType, " +
+                                "ShapeType changed: $shapeType, " +
                                     "InputMode → ShapeDrawing"
                             )
                         }
@@ -998,7 +998,7 @@ fun EditorScreen(
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 "EditorScreen",
-                                "[DOCUNOTE-158 Iter13 Stage1] ShapeStyle changed: " +
+                                "ShapeStyle changed: " +
                                     "lineColor=${shapeStyle.lineStyle.color}, " +
                                     "lineWidth=${shapeStyle.lineStyle.width}"
                             )
@@ -1009,7 +1009,7 @@ fun EditorScreen(
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 "EditorScreen",
-                                "[DOCUNOTE-158 Iter13 Stage1] Image picker launched (image/*)"
+                                "Image picker launched (image/*)"
                             )
                         }
                     },
@@ -1041,13 +1041,13 @@ fun EditorScreen(
                             if (BuildConfig.DEBUG) {
                                 Log.d(
                                     "EditorScreen",
-                                    "[DOCUNOTE-158] ApplyPageSettings dispatched (pageId=${targetPageId.raw})"
+                                    "ApplyPageSettings dispatched (pageId=${targetPageId.raw})"
                                 )
                             }
                         } else if (BuildConfig.DEBUG) {
                             Log.w(
                                 "EditorScreen",
-                                "[DOCUNOTE-158] onPageSettingsChanged skipped: no PermanentPage in Document"
+                                "onPageSettingsChanged skipped: no PermanentPage in Document"
                             )
                         }
                     },
@@ -1062,7 +1062,7 @@ fun EditorScreen(
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 "EditorScreen",
-                                "[DOCUNOTE-158 Iter6 Stage4] fingerAsPenEnabled toggled: " +
+                                "fingerAsPenEnabled toggled: " +
                                     "old=$fingerAsPenEnabled → new=$enabled"
                             )
                         }
@@ -1322,9 +1322,9 @@ private fun resolveTargetPageIdForOverlay(
     if (firstPermanent != null) {
         Log.w(
             "EditorScreen",
-            "[DOCUNOTE-158 Iter13 Stage1] resolveTargetPageIdForOverlay fallback to first " +
-                "PermanentPage (cursor.pageId=${cursor.pageId.raw} not found in document.pages " +
-                "— UDQ_ITER4-6=A fallback). fallbackPageId=${firstPermanent.id.raw}"
+            "resolveTargetPageIdForOverlay fallback to first " +
+                "PermanentPage (cursor.pageId=${cursor.pageId.raw} not found in document.pages). " +
+                "fallbackPageId=${firstPermanent.id.raw}"
         )
         return firstPermanent.id
     }

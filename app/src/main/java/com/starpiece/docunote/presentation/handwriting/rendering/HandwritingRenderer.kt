@@ -59,7 +59,7 @@ import java.lang.ref.WeakReference
  * 2. [BrushPathBuilder.configureLivePaint] —  §부록 B.4 정합 (
  *    Paint 풀 활용 + HIGHLIGHTER cap/join ROUND/ROUND).
  *
- * 본 회복 path 는 Stage 1 ([com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer])
+ * 본 path 는 [com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer]
  * 과 동일 helper 활용 — 영구 ↔ 실시간 시각 동등성 자동 보장 (정합).
  *
  * # 두 진입점 (v2 정합)
@@ -103,7 +103,7 @@ class HandwritingRenderer(
      * #   —  정합 회복 ()
      *
      *  산출의 단순 [Path.lineTo] for-loop + uniform width fallback + 신규 [Paint]
-     * 인스턴스 path 는 폐기. Stage 1 ([com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer])
+     * [com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer]
      * 과 동일 [BrushPathBuilder] 활용 — 영구 ↔ 실시간 시각 동등성 자동 보장:
      *
      * 1. [BrushPathBuilder.buildPath] — PenType 분기 Path 산출 (+ ):
@@ -135,7 +135,7 @@ class HandwritingRenderer(
      * [mediaContext.dpi] 가 동일함을 가정한다 — DI wiring 영역에서 매체별 DPI 가 정확히 주입되도록
      * 보장한다.
      *
-     * # Path 캐시 (UDQ_ITER12-3 영역)
+     * # Path 캐시
      *
      * 본 [render] override 는 영구 stroke 진입점이므로 [reusablePath] in-place reset path 활용.
      * [BrushPathBuilder.buildPath] 의 `reusePath` 인자에 본 클래스의 [reusablePath] 를 전달하여
@@ -156,7 +156,7 @@ class HandwritingRenderer(
         //   + + ).
         //
         //    산출의 단순 lineTo for-loop + uniform width fallback + 신규 Paint 인스턴스
-        //   path 는 폐기. Stage 1 (InkPreviewLayer) 과 동일 BrushPathBuilder 활용 — 영구 ↔ 실시간
+        //   InkPreviewLayer 과 동일 BrushPathBuilder 활용 — 영구 ↔ 실시간
         //   시각 동등성 자동 보장.
 
         // Step 1 — Path 산출 (BrushPathBuilder helper — + ).
@@ -200,7 +200,7 @@ class HandwritingRenderer(
         if (Log.isLoggable(TAG, Log.DEBUG)) {
             Log.d(
                 TAG,
-                "render (Iter 12 Stage 2): element=${element.id.raw}, " +
+                "render: element=${element.id.raw}, " +
                     "penType=${element.penType}, points=${element.points.size}, " +
                     "dpi=${mediaContext.dpi}"
             )
@@ -234,7 +234,7 @@ class HandwritingRenderer(
     }
 
     /**
-     * 재사용 [Path] 인스턴스 ([render] override 진입점 전용 — UDQ_ITER12-3 정합).
+     * 재사용 [Path] 인스턴스 ([render] override 진입점 전용).
      *
      * [BrushPathBuilder.buildPath] 의 `reusePath` 인자로 전달되어 in-place reset + reconfigure
      * 활용. 매 frame 신규 [Path] 인스턴스 생성 0 — GC 압력 최소화.

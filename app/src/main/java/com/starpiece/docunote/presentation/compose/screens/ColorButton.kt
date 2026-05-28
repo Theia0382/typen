@@ -24,8 +24,6 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 /**
  * 색상 선택 버튼
  *
- * Phase 3 Stage 8: DrawTab UI 구현
- *
  * 원형 색상 버튼으로, 선택 상태에 따라 시각적 피드백을 제공합니다.
  *
  * **시각적 특성**:

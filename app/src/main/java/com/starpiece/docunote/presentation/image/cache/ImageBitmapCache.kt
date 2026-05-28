@@ -7,8 +7,8 @@ import android.util.LruCache
 import com.starpiece.docunote.BuildConfig
 
 /**
- * referenceKey → Bitmap 디코딩 + LRU 캐시 — Page-First Domain Model v2 정합 (DOCUNOTE-158
- * Stage 3).
+ * referenceKey → Bitmap 디코딩 + LRU 캐시 — Page-First Domain Model v2 정합
+
  *
  * # 책임
  *
@@ -16,7 +16,7 @@ import com.starpiece.docunote.BuildConfig
  * (`.dnote` media/ 파트 entry key) 를 키로 Bitmap 인스턴스를 LRU 캐시합니다. 동일 이미지의
  * 반복 디코딩을 방지합니다.
  *
- * # v1 → v2 마이그레이션 (DOCUNOTE-158 Stage 3 — Tier B-2)
+ * # v1 → v2 마이그레이션
  *
  * - v1 `get(imageId, base64Data)` → v2 [get] (`referenceKey`, byte source provider) 정합.
  * - v1 `ImageElement.imageData: String` (Base64 inline) 의존 폐기 → v2 byte source 는

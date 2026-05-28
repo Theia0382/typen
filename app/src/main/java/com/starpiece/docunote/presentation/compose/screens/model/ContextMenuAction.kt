@@ -9,12 +9,11 @@ package com.starpiece.docunote.presentation.compose.contextmenu.model
  * Clean Architecture의 개방-폐쇄 원칙(OCP)을 따라 새로운 액션을 추가할 때
  * 기존 코드를 수정하지 않고 확장할 수 있도록 설계되었습니다.
  *
- * @since DOCUNOTE-33 Phase 1
+ *
  */
 sealed class ContextMenuAction {
     /**
      * 선택된 텍스트를 클립보드에 복사하고 삭제합니다.
-     * (Stage 34-35: DOCUNOTE-90)
      */
     object Cut : ContextMenuAction()
 
@@ -44,7 +43,7 @@ sealed class ContextMenuAction {
 /**
  * 적용 가능한 텍스트 서식 타입
  *
- * @since DOCUNOTE-33 Phase 1
+ *
  */
 enum class FormatType {
     /**

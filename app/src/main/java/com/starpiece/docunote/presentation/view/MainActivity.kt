@@ -17,7 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.R
-//  Stage 1 (UDQ-1 = A): v1 ParagraphViewModel / RenderingViewModel 폐기에 따라
+// v1 ParagraphViewModel / RenderingViewModel 폐기에 따라
 // v2 [EditorViewModel] 단일 진입점으로 마이그레이션.
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.editor.EditorCommand
@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
     /**
      * EditorScreenHost 활성화 동안의 ViewModel 임시 보관 스코프.
      *
-     * #  Stage 1 (UDQ-1 = A) 변경
+     * # v2 변경
      *
      * v1 5 ViewModel cascading 폐기에 따라 단일 [EditorViewModel] 만 보관합니다.
      * Clipboard helper 4종 (Cut / Copy / Paste / Delete) 는 [EditorViewModel.dispatch]
@@ -250,7 +250,7 @@ class MainActivity : ComponentActivity() {
     // Cut/Copy/Paste/Delete (EditorScreenHost → MainActivity 위임)
     // ============================================
 
-    //  Stage 1 (UDQ-1 = A): v1 ParagraphViewModel.handleCut/Copy/Paste/Delete 폐기.
+    // v1 ParagraphViewModel.handleCut/Copy/Paste/Delete 폐기.
     //
     // Selection 텍스트 추출 / Clipboard 양방향 결선 본문은  ~ 6 영역에서 v2
     // [com.starpiece.docunote.domain.editor.EditorEngine] 의 selection-aware text extraction
@@ -264,7 +264,7 @@ class MainActivity : ComponentActivity() {
     internal fun handleCutFromHost(editorViewModel: EditorViewModel) {
         editorViewModel.dispatch(EditorCommand.DeleteBackward)
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "Cut dispatched — Clipboard 결선은 Stage 2 ~ 6 영역")
+            Log.d(TAG, "Cut dispatched — Clipboard 결선은 향후 영역")
         }
     }
 
@@ -273,7 +273,7 @@ class MainActivity : ComponentActivity() {
         @Suppress("UNUSED_PARAMETER")
         val vm = editorViewModel
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "Copy: Selection 추출 + Clipboard 복사 — Stage 2 ~ 6 영역")
+            Log.d(TAG, "Copy: Selection 추출 + Clipboard 복사 — 향후 영역")
         }
     }
 

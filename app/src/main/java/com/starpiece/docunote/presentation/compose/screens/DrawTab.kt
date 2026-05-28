@@ -143,7 +143,7 @@ fun DrawTab(
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 "DrawTab",
-                                "[DOCUNOTE-158 Iter6 Stage4] fingerAsPenEnabled toggled: " +
+                                "fingerAsPenEnabled toggled: " +
                                     "old=$fingerAsPenEnabled → new=$enabled"
                             )
                         }
@@ -343,7 +343,7 @@ fun DrawTab(
             }
             Switch(
                 checked = false,
-                onCheckedChange = { /* TODO: Phase 4+ 구현 */ },
+                onCheckedChange = { /* 미구현 */ },
                 enabled = false  // 현재 기능 미구현
             )
         }

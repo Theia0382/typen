@@ -25,17 +25,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * - 페이지 선택 및 네비게이션
  * - 현재 페이지 하이라이트
  *
- * Phase 2 간소화:
- * - 썸네일 이미지 생성 없음 (페이지 번호만 표시)
- * - 기본 구조만 구현
- *
- * Phase 3 확장:
- * - Bitmap 캐싱 및 썸네일 렌더링
- * - 드래그 앤 드롭 (페이지 순서 변경)
- *
- * ## Stage 5: StateFlow 통합 검증 및 최적화
- *
- * **Recomposition 최적화**:
+ * # Recomposition 최적화
  * - LazyColumn의 key 파라미터로 아이템별 recomposition 제어 (이미 적용됨)
  * - SideEffect로 recomposition 횟수 추적
  * - 페이지 선택 시에만 선택된 아이템과 이전 선택 아이템만 recomposition
@@ -54,17 +44,17 @@ fun PageThumbnailPanel(
     onPageSelected: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Stage 5: Recomposition 추적
+    // Recomposition 추적
     val recompositionCount = remember { mutableIntStateOf(0) }
     SideEffect {
         recompositionCount.intValue++
         Log.d("Compose_PageThumbnailPanel", "Recomposition count: ${recompositionCount.intValue}")
     }
 
-    // DOCUNOTE-118 Stage 4 Step 6: LazyListState로 프로그래밍적 스크롤 지원
+    // LazyListState로 프로그래밍적 스크롤 지원
     val listState = rememberLazyListState()
 
-    // DOCUNOTE-118 Stage 4 Step 6: currentPage 변경 시 해당 썸네일로 자동 스크롤
+    // currentPage 변경 시 해당 썸네일로 자동 스크롤
     LaunchedEffect(documentState.currentPage) {
         val targetIndex = documentState.currentPage - 1  // 1-based → 0-based
         if (targetIndex in 0 until documentState.totalPages) {
@@ -72,9 +62,9 @@ fun PageThumbnailPanel(
         }
     }
 
-    // Stage 5: LazyColumn with key() for optimized item recomposition
+    // LazyColumn with key() for optimized item recomposition
     LazyColumn(
-        state = listState,  // DOCUNOTE-118: listState 연결
+        state = listState,
         modifier = modifier
     ) {
         itemsIndexed(

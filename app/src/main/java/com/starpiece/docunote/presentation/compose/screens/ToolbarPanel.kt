@@ -26,8 +26,7 @@ import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.input.InputMode
-//  Stage 1 (UDQ-1 = A): v1 RenderingViewModel / RenderingViewState 폐기에 따라
-// Presentation Layer 전용 [ToolbarRenderingState] 로 대체.
+// Presentation Layer 전용 [ToolbarRenderingState] 사용.
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 
@@ -141,13 +140,13 @@ fun ToolbarPanel(
                 selected = selectedTabIndex == 2,
                 onClick = { selectedTabIndex = 2 },
                 text = { Text("INSERT") },
-                enabled = true  // DOCUNOTE-112: 도형 메뉴 활성화
+                enabled = true
             )
             Tab(
                 selected = selectedTabIndex == 3,
                 onClick = { selectedTabIndex = 3 },
                 text = { Text("LAYOUT") },
-                enabled = true  // DOCUNOTE-117: 용지 설정 활성화
+                enabled = true
             )
         }
 
@@ -208,8 +207,8 @@ fun ToolbarPanelPreview() {
         ToolbarPanel(
             formattingState = FormattingViewState(),
             renderingState = ToolbarRenderingState(),
-            currentInputMode = InputMode.TextInput,  // Stage 37: Required parameter
-            currentPenConfig = PenConfig.default(),  // Phase 3 Stage 8
+            currentInputMode = InputMode.TextInput,
+            currentPenConfig = PenConfig.default(),
             onFormatChanged = {},
             onFontSizeChanged = {},
             onAlignmentChanged = {},
@@ -232,8 +231,8 @@ fun ToolbarPanelDarkPreview() {
         ToolbarPanel(
             formattingState = FormattingViewState(),
             renderingState = ToolbarRenderingState(),
-            currentInputMode = InputMode.TextInput,  // Stage 37: Required parameter
-            currentPenConfig = PenConfig.default(),  // Phase 3 Stage 8
+            currentInputMode = InputMode.TextInput,
+            currentPenConfig = PenConfig.default(),
             onFormatChanged = {},
             onFontSizeChanged = {},
             onAlignmentChanged = {},

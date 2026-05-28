@@ -5,7 +5,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Page
 
 /**
- * [RenderingPipeline] 의 표준 구현체 (DOCUNOTE-157 Stage 4).
+ * [RenderingPipeline] 의 표준 구현체.
  *
  * # 책임 (Renderer spec v0.1 §11.1)
  *
@@ -39,10 +39,10 @@ import com.starpiece.docunote.domain.document.model.Page
  *   미리 적용한 상태. 본 메서드는 가시 페이지 list 를 순회하며 [PageRenderer.render]
  *   를 위임 호출한다.
  *
- * # invalidateAllCaches no-op 정책 (Stage 4 영역)
+ * # invalidateAllCaches no-op 정책
  *
- * 본 Stage 4 에서는 [invalidateAllCaches] 를 no-op 으로 둔다. PaintPool / TypefaceCache /
- * BitmapCache 의 실제 무효화 wire 는 Stage 7 (Cache 인프라 보존 정합 영역) 에서 추가된다.
+ * 현재 [invalidateAllCaches] 는 no-op 이다. PaintPool / TypefaceCache /
+ * BitmapCache 의 실제 무효화는 후속에서 추가된다.
  *
  * @property pageRenderer 한 [Page] 의 합성을 위임하는 [PageRenderer] 구현체.
  *
@@ -83,16 +83,13 @@ class RenderingPipelineImpl(
         viewportPages: List<PageViewport>,
         mediaContext: RenderMediaContext
     ) {
-        // DOCUNOTE-158 Iteration 2 Stage 1 (UDQ_ITER2-5 = D 사전 적용 / Renderer spec v0.2):
-        //   각 [PageViewport.pageLocalClip] 을 [RenderMediaContext.clipBounds] 로 page 별
-        //   override — sub-renderer 가 자기 bounds ∩ clipBounds 만 그리도록 위임.
-        //   pageLocalClip = null 이면 mediaContext 원본 clipBounds 가 그대로 보존된다 (단순 path).
+        // 각 PageViewport.pageLocalClip 을 RenderMediaContext.clipBounds 로 page 별
+        // override — sub-renderer 가 자기 bounds 교차만 그리도록 위임.
+        // pageLocalClip = null 이면 mediaContext 원본 clipBounds 가 그대로 보존된다.
         //
-        // DOCUNOTE-158 Iteration 3 Stage 1 (D_ITER3-2 = A — Renderer spec v0.3):
-        //   각 page 별로 [Canvas.save] / [Canvas.translate] / [Canvas.restore] 사용 — multi-page
-        //   vertical advance 의 SSoT 위임 ([PageViewport.pageTopContentPx]). page A 의 translate
-        //   가 page B 에 누적되지 않도록 save / restore 로 transform 격리한다. R2 회귀 복구 —
-        //   첫 page 위에 둘째 page overdraw 방지.
+        // 각 page 별로 Canvas.save / Canvas.translate / Canvas.restore 사용 — multi-page
+        // vertical advance 의 SSoT 위임 (PageViewport.pageTopContentPx). page A 의 translate
+        // 가 page B 에 누적되지 않도록 save / restore 로 transform 격리한다.
         viewportPages.forEach { viewport ->
             canvas.save()
             canvas.translate(0f, viewport.pageTopContentPx)
@@ -103,8 +100,7 @@ class RenderingPipelineImpl(
     }
 
     override fun invalidateAllCaches() {
-        // DOCUNOTE-157 Stage 4: PaintPool / TypefaceCache / BitmapCache 무효화 본문은
-        // Stage 7 (Cache 인프라 보존 정합 영역) 에서 wire. 본 Stage 는 stub no-op 으로
-        // [RenderingPipeline] 계약만 만족시킨다.
+        // PaintPool / TypefaceCache / BitmapCache 무효화는 현재 no-op.
+        // RenderingPipeline 계약만 만족시킨다.
     }
 }

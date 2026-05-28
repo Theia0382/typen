@@ -241,14 +241,14 @@ class ImageRendererImpl(
         //   [com.starpiece.docunote.data.image.MediaBytesStore] 는 Data Layer SSoT singleton).
 
         // EMU → Pixel 좌표 변환은 v2 RectEMU 와 호환 (필드명 변경 없음).
-        //   Stage 2 (D5=A) — emuToPixel(Long) 격상 후 RectEMU(Long) 동형 호출 (변환 부재).
+        //   emuToPixel(Long) 시그니처와 RectEMU(Long) 동형 호출.
         val left = CoordinateSystem.emuToPixel(element.bounds.left, dpi)
         val top = CoordinateSystem.emuToPixel(element.bounds.top, dpi)
         val right = CoordinateSystem.emuToPixel(element.bounds.right, dpi)
         val bottom = CoordinateSystem.emuToPixel(element.bounds.bottom, dpi)
         dstRect.set(left, top, right, bottom)
 
-        // Stage 5 () — Bitmap 캐시 조회. byteSource lambda 가 cache miss 시에만
+        // Bitmap 캐시 조회. byteSource lambda 가 cache miss 시에만
         // resolver 를 호출 (cache hit 시 0회 호출). lambda 가 null 반환 시 cache 도 null 반환
         // → placeholder fallback.
         val bitmap = imageBitmapCache.get(element.referenceKey) {

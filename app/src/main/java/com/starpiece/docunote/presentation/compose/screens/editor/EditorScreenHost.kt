@@ -48,11 +48,11 @@ import org.koin.core.qualifier.named
 private const val TAG = "EditorScreenHost"
 
 /**
- * Editor destination 어댑터 (DOCUNOTE-158 Stage 1 — 단일 [EditorViewModel] cascading 정합).
+ * Editor destination 어댑터.
  *
- * # DOCUNOTE-158 Stage 1 변경 (UDQ-1 = A + UDQ-2 흡수 + UDQ-5 = A)
+ * # v2 EditorViewModel 단일 정합 변경
  *
- * Stage 10 (DOCUNOTE-155) 의 v1 5 ViewModel 폐기에 따라, 본 호스트는 단일
+ * v1 5 ViewModel 폐기에 따라, 본 호스트는 단일
  * [EditorViewModel] 만 koinViewModel 으로 주입하고 EditorScreen 으로 cascading 합니다.
  *
  * - **UDQ-1 = A**: v1 [com.starpiece.docunote.application.viewmodel.RenderingViewModel] /
@@ -164,7 +164,7 @@ private fun EditorContent(
         editorScope.get { parametersOf(document) }
     }
 
-    // 4. v2 EditorViewModel 단일 주입 (DOCUNOTE-158 Stage 1)
+    // 4. v2 EditorViewModel 단일 주입
     val editorViewModel: EditorViewModel = koinViewModel(
         parameters = { parametersOf(editorDeps) }
     )
@@ -211,7 +211,7 @@ private fun EditorContent(
     val items by libraryRepository.observeAll().collectAsState(initial = emptyList())
     val currentDisplayName = items.firstOrNull { it.id == item.id }?.displayName ?: item.displayName
 
-    // 9. saving 상태 — Stage 1 한정 false 고정 (Stage 2~6 영역에서 v2 DocumentManager 결선)
+    // 9. saving 상태 — 현재 false 고정 (향후 v2 DocumentManager 결선)
     val saving = false
 
     // 10. PDF Export launcher

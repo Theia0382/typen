@@ -41,7 +41,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 /**
  * LAYOUT 탭 컨텐츠 (용지 크기 / 여백 / 방향 설정).
  *
- * # DOCUNOTE-158 Stage 1 — v2 PageSettings 정합 (Tier A 47 hit 회복)
+ * # v2 PageSettings 정합
  *
  * v1 PageSettings 의 helper API (`withPreset` / `withOrientation` / `withMarginPreset` /
  * `withMargins` / `marginTop` / `marginBottom` / `marginLeft` / `marginRight` / `preset` /

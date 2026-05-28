@@ -113,7 +113,7 @@ fun AppNavHost(
     // key = viewIntent: null → non-null 전이에서만 1회 트리거. finally 의 onViewIntentConsumed
     // 가 즉시 null 로 reset 하므로 동일 intent 재처리는 발생하지 않는다.
     //
-    //  Stage 5 (D1): ContentResolver.openInputStream + use 블록 책임은 본 호출 사이트.
+    // ContentResolver.openInputStream + use 블록 책임은 본 호출 사이트.
     // SAF 메타데이터 displayName 추출 → Repository 인자 전달 (manifest 폴백 가능).
     LaunchedEffect(viewIntent) {
         val intent = viewIntent ?: return@LaunchedEffect
@@ -179,7 +179,7 @@ fun AppNavHost(
         ) { backStackEntry ->
             val itemId = backStackEntry.arguments
                 ?.getString(AppRoutes.EDITOR_ARG_ITEM_ID)
-                ?: error("itemId is required for editor destination (DOCUNOTE-138)")
+                ?: error("itemId is required for editor destination")
             EditorScreenHost(
                 itemId = itemId,
                 onNavigateUp = { navController.popBackStack() }

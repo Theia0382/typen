@@ -7,14 +7,10 @@ import android.util.Log
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
-// DOCUNOTE-157 Stage 7: v2 [RenderingPipeline] 진입점 — RenderMediaContext 로 매체 차이 표현.
 //   기존 v1 의 `pipeline.renderDocumentOnly(canvas, document, getParagraphBounds)` 는
-//   Stage 6 폐기 — `pipeline.renderViewport(canvas, document, viewportPages, mediaContext)` 로 격상.
 //   썸네일은 첫 페이지만 그리므로 `viewportPages = document.pages.take(1)` (P9 정합).
-// DOCUNOTE-158 Iteration 2 Stage 1 (UDQ_ITER2-5 = D 사전 적용 / Renderer spec v0.2):
 //   `viewportPages: List<Page>` → `viewportPages: List<PageViewport>` 시그니처 격상.
 //   썸네일은 첫 페이지 전체 (clip 미적용) — pageLocalClip = null 단순 wrap.
-// DOCUNOTE-158 Iteration 3 Stage 1 (D_ITER3-2 = A / Renderer spec v0.3):
 //   PageViewport 에 pageTopContentPx: Float 신규 필드 추가 (필수 인자). 썸네일은 첫 페이지만
 //   렌더링 (P9) 이므로 pageTopContentPx = 0f (cumulative content space 의 origin = 첫 페이지 좌상단).
 import com.starpiece.docunote.presentation.rendering.ColorSpaceHint
@@ -28,7 +24,7 @@ import java.io.File
 import java.io.FileOutputStream
 
 /**
- * Android Canvas 기반 [ThumbnailGenerator] 구현 (DOCUNOTE-135 Stage 1 Step 3)
+ * Android Canvas 기반 [ThumbnailGenerator] 구현
  *
  * # 책임
  *
@@ -90,7 +86,7 @@ class CanvasThumbnailGenerator(
             bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap).apply { drawColor(Color.WHITE) }
 
-            // 4. 첫 페이지만 렌더링 (P9 정합) — DOCUNOTE-157 Stage 7 v2 진입점 마이그레이션.
+            // 4. 첫 페이지만 렌더링 (P9 정합)
             //    v2 [RenderingPipeline.renderViewport] 는 viewportPages list 를 인자로 받아
             //    각 페이지를 page-local origin 으로 그린다 (DefaultPageRenderer 가 합성 결정론).
             //    canvas 는 page-local origin (0, 0) 으로 시작 — 첫 페이지의 좌상단이 canvas 좌상단.

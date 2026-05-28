@@ -45,7 +45,7 @@ private const val TAG = "EditorInputLayer"
  * 본 Composable 은 기존 [InkInputLayer] ( +  +  +
  *  + ) + [TapToMoveCursorLayer] ( +  +
  * ) 두 Layer 의 본문을 흡수하여 단일 [pointerInput] modifier + 단일
- * [awaitEachGesture] body 안에서 [firstDown.type] when 분기로 routing 결정한다 (UDQ_ITER9-1 =
+ * [awaitEachGesture] body 안에서 [firstDown.type] when 분기로 routing 결정한다
  * A 정합 — sub-area A2-1 Z-order 충돌 회피).
  *
  * ## Product Semantics (Reworked Investigation 정합 +  ShapeDrawing 분기)
@@ -926,7 +926,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
             if (BuildConfig.DEBUG) {
                 Log.d(
                     TAG,
-                    "runEraserPath up — cancelLiveStroke (UDQ_ITER11-4 = A — mutation 0): " +
+                    "runEraserPath up — cancelLiveStroke: " +
                         "targetPageId=${targetPageId.raw}"
                 )
             }
@@ -1221,7 +1221,7 @@ private fun resolveTargetPageId(
         Log.w(
             TAG,
             "endLiveStroke fallback to first PermanentPage (cursor.pageId=${cursor.pageId.raw} " +
-                "not found in document.pages — UDQ_ITER4-6=A fallback). " +
+                "not found in document.pages — fallback). " +
                 "fallbackPageId=${firstPermanent.id.raw}"
         )
         return firstPermanent.id

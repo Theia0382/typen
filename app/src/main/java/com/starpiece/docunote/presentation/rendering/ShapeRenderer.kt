@@ -4,7 +4,7 @@ import android.graphics.Canvas
 import com.starpiece.docunote.domain.document.model.ShapeElement
 
 /**
- * 도형 sub-renderer interface (DOCUNOTE-157 Renderer Pipeline 재설계).
+ * 도형 sub-renderer interface.
  *
  * # 책임 (Renderer spec v0.1 §11.3)
  *

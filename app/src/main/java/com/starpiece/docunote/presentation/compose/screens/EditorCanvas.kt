@@ -200,7 +200,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  *   ([ViewportManager.getPageViewports] / [ViewportManager.constrainTransform] /
  *   [ViewportManager.computeCumulativeContentHeightPx] / `computeCumulativeContentWidthPx` /
  *   [ViewportManager.contentPixelToPageLocalEMU]) 사용 — Compose unidirectional data flow 정합.
- * @param positionCalculator [PositionCalculator] 인스턴스 (DOCUNOTE-162 Stage 3 — DEF-5 분류 D
+ * @param positionCalculator [PositionCalculator] 인스턴스
  *   정합 신규 인자). [CursorLayer] 의 caret EMU → content space pixel 변환 + [InkPreviewLayer]
  *   ERASER 분기의 last point EMU → content space pixel 변환 위임의 SSoT.
  *   [com.starpiece.docunote.di.EditorDependencies.positionCalculator] 가 caller (EditorScreen)
@@ -269,7 +269,7 @@ fun EditorCanvas(
     imageRenderer: ImageRendererImpl? = null,
     modifier: Modifier = Modifier
 ) {
-    // DPI SSoT — Editor 매체는 Compose LocalDensity 기반 (UDQ-3 = B + UDQ_ITER3-1 = A 정합).
+    // DPI SSoT — Editor 매체는 Compose LocalDensity 기반.
     //   ViewportManager.computeCumulativeContentHeightPx 호출 시 동일 dpi 명시 전달 — dpi SSoT 단일화.
     val density = LocalDensity.current
     val dpi = remember(density) { density.density * 160f }
@@ -579,12 +579,12 @@ fun EditorCanvas(
                             layoutEngine = layoutEngine,
                             pageViewports = viewportPages,
                             dpi = dpi,
-                            // DOCUNOTE-162 Stage 3 — DEF-5 분류 D 정합 — CursorLayer 가
+                            // CursorLayer 가
                             //   caretRect 의 EMU → content space pixel 변환을 PositionCalculator
                             //   위임 (기존 CoordinateSystem.emuToPixel 직접 호출 폐기 — SSoT
                             //   단일화 + DIP 강화). EditorCanvas (caller) 가 positionCalculator
                             //   를 cascading 받지 않음 → 본 호출 site 에 별도 인자 추가 필요 →
-                            //   본 Stage 3 시그니처 격상 후속 작업으로 EditorCanvas 시그니처에
+                            //   후속 작업으로 EditorCanvas 시그니처에
                             //   positionCalculator 인자 추가 + EditorScreen 호출 site cascading.
                             positionCalculator = positionCalculator,
                             modifier = Modifier
@@ -625,10 +625,10 @@ fun EditorCanvas(
                     targetPageId = cursor.pageId,
                     dpi = dpi,
                     penConfig = penConfig,
-                    // DOCUNOTE-162 Stage 3 — DEF-5 분류 D 정합 — InkPreviewLayer 의 ERASER 분기
+                    // InkPreviewLayer 의 ERASER 분기
                     //   last point EMU → content space pixel 변환을 PositionCalculator 위임
                     //   (기존 CoordinateSystem.emuToPixel 직접 호출 폐기). PEN / PRESSURE_PEN /
-                    //   HIGHLIGHTER 분기의 [StrokePathGenerator] 활용은 DOCUNOTE-177 영역 분류 B
+                    //   HIGHLIGHTER 분기의 [StrokePathGenerator] 활용은 별도 영역
                     //   로 보존.
                     positionCalculator = positionCalculator,
                     modifier = Modifier

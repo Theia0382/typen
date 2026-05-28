@@ -15,7 +15,7 @@ import com.starpiece.docunote.presentation.layout.AndroidLineBreaker
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
-//  Stage 7 (UDQ-7=A 회복):  에서 LegacyXxx 3 클래스 폐기 완료 →
+// v2 RenderingPipeline 으로 격상 완료.
 //   본 팩토리는 v2 [RenderingPipeline] interface + [RenderingPipelineImpl] + [DefaultPageRenderer]
 //   + 5 sub-renderer 를 직접 생성하여 격리된 Thumbnail 렌더링 스택을 구성합니다.
 import com.starpiece.docunote.presentation.rendering.BackgroundRendererImpl
