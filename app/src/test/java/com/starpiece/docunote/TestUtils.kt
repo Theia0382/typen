@@ -159,9 +159,9 @@ fun assertThat(actual: Float): FloatAssertion {
 // ============================================================================
 
 /**
- * 단일 Run 들로 Paragraph 생성 (v2 immutable).
+ * 단일 Run 들로 Paragraph 생성 (immutable).
  *
- * v2 [Paragraph] 시그니처 `(id, format, runs)` 에 맞게 [vararg] [Run] 을 immutable list 로
+ * [Paragraph] 시그니처 `(id, format, runs)` 에 맞게 [vararg] [Run] 을 immutable list 로
  * wrap 합니다. id 는 [ParagraphId.generate], format 은 [ParagraphFormat] 기본값을 사용합니다.
  *
  * 사용 예:
@@ -173,7 +173,7 @@ fun assertThat(actual: Float): FloatAssertion {
  *
  * @param runs Paragraph 에 추가할 Run 들 (가변 인자, 순서대로 [Paragraph.runs] 에 할당).
  *             빈 vararg 도 허용 (빈 paragraph) — invariant I-PA2 자연 만족.
- * @return v2 [Paragraph] 인스턴스
+ * @return [Paragraph] 인스턴스
  */
 fun createParagraph(vararg runs: Run): Paragraph =
     Paragraph(
@@ -183,9 +183,9 @@ fun createParagraph(vararg runs: Run): Paragraph =
     )
 
 /**
- * 단일 Paragraph + 단일 Run 으로 [PermanentPage] 생성 (v2 신설).
+ * 단일 Paragraph + 단일 Run 으로 [PermanentPage] 생성.
  *
- * v1 [createSection] 의 v2 대체 helper 입니다. v2 에서는 Section 이 폐기되었고
+ * legacy [createSection] 의 대체 helper 입니다. 현재는 Section 이 폐기되었고
  * [PermanentPage] 가 자기 [TextFlow] 의 owner 로서 paragraph 시퀀스를 보유합니다.
  *
  * 결과 PermanentPage 의 구조:
@@ -201,7 +201,7 @@ fun createParagraph(vararg runs: Run): Paragraph =
  * ```
  *
  * @param text Run 의 텍스트 내용 (빈 문자열 허용 — invariant I-R1 / I-R2 자연 만족)
- * @return v2 [PermanentPage] 인스턴스
+ * @return [PermanentPage] 인스턴스
  */
 fun createPermanentPage(text: String): PermanentPage {
     val run = Run(
@@ -225,10 +225,10 @@ fun createPermanentPage(text: String): PermanentPage {
 }
 
 /**
- * 단일 PermanentPage 문서 생성 (v2 갱신).
+ * 단일 PermanentPage 문서 생성.
  *
- * v2 시그니처: [Document] → [PermanentPage] → [TextFlow] → [Paragraph] → [Run].
- * v1 의 Section 단계를 PermanentPage 로 대체합니다.
+ * 시그니처: [Document] → [PermanentPage] → [TextFlow] → [Paragraph] → [Run].
+ * legacy Section 단계를 PermanentPage 로 대체합니다.
  *
  * 사용 예:
  * ```kotlin
@@ -236,7 +236,7 @@ fun createPermanentPage(text: String): PermanentPage {
  * ```
  *
  * @param text 문서의 텍스트 내용
- * @return v2 [Document] 인스턴스 (PermanentPage 1 + Paragraph 1 + Run 1)
+ * @return [Document] 인스턴스 (PermanentPage 1 + Paragraph 1 + Run 1)
  */
 fun createSimpleDocument(text: String): Document {
     val page = createPermanentPage(text)
@@ -248,10 +248,10 @@ fun createSimpleDocument(text: String): Document {
 }
 
 /**
- * 다수의 Paragraph 를 가진 단일 PermanentPage 문서 생성 (v2 갱신).
+ * 다수의 Paragraph 를 가진 단일 PermanentPage 문서 생성.
  *
- * v2 시그니처: 단일 PermanentPage 의 [TextFlow.paragraphs] 에 여러 Paragraph 를 보유합니다.
- * v1 에서는 단일 Section 안에 여러 Paragraph 를 보유했지만, Section 이 폐기되었으므로
+ * 시그니처: 단일 PermanentPage 의 [TextFlow.paragraphs] 에 여러 Paragraph 를 보유합니다.
+ * legacy 에서는 단일 Section 안에 여러 Paragraph 를 보유했지만, Section 이 폐기되었으므로
  * 동등한 구조는 단일 PermanentPage 의 TextFlow 안 다중 Paragraph 입니다.
  *
  * 사용 예:
@@ -260,7 +260,7 @@ fun createSimpleDocument(text: String): Document {
  * ```
  *
  * @param texts 각 Paragraph 의 Run 텍스트 내용
- * @return v2 [Document] (PermanentPage 1 + Paragraph N + Run N)
+ * @return [Document] (PermanentPage 1 + Paragraph N + Run N)
  */
 fun createDocumentWithParagraphs(vararg texts: String): Document {
     val paragraphs = texts.map { text ->
@@ -291,12 +291,12 @@ fun createDocumentWithParagraphs(vararg texts: String): Document {
 }
 
 // ============================================================================
-// 폐기된 helper (v1)
+// 폐기된 helper
 // ============================================================================
 //
-// `createSection(text: String)` (v1) — Section 폐기. 대체: [createPermanentPage].
+// `createSection(text: String)` — Section 폐기. 대체: [createPermanentPage].
 //
-// `TextEditorEngine.setCursorToEnd(paragraph: Paragraph)` (v1) — `parentSection` 양방향
+// `TextEditorEngine.setCursorToEnd(paragraph: Paragraph)` — `parentSection` 양방향
 // 참조에 의존했으나 현재 도메인 모델에서는 양방향 참조가 폐기되었습니다.
 // ============================================================================
 

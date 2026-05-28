@@ -25,7 +25,7 @@ class PositionCalculatorTest : BaseTest() {
 
     @Before
     fun setup() {
-        // Given: 기본 문서 및 Calculator 생성 (v2 정합 — createSimpleDocument helper,  )
+        // Given: 기본 문서 및 Calculator 생성 ( — createSimpleDocument helper,  )
         document = createSimpleDocument("")
         val textMeasurement = createMockTextMeasurement()
         //    (G-2 #3 정정) — layoutEngine 명시 + hitTestText null stub.

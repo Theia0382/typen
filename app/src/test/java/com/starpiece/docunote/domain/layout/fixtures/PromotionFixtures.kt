@@ -45,7 +45,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * # 본 fixture 영역 외
  *
- * - LayoutEngine v2 일반 fixture — [LayoutEngineV2Fixtures]
+ * - LayoutEngine 일반 fixture — [LayoutEngineV2Fixtures]
  * - Hit Test 시나리오 fixture —  단위 테스트 (`LayoutEngineImplHitTestTest`)
  * - cursor / selection query fixture —  단위 테스트 (`LayoutEngineImplCursorQueryTest`)
  * - Split / Merge fixture —  영역

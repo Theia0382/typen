@@ -28,7 +28,7 @@ import org.robolectric.annotation.Config
  * - **PRSF-DPI-1**: SSoT 일관성 — `PositionCalculator.getDPI()` == `PDF_DPI`
  *   - 단일 변수 `targetDPI = PDF_DPI = 72f` 에서 PositionCalculator DPI 가 파생됨을 검증
  *   - 좌표 버그 (PositionCalculator 160f → PDF_DPI 72f 미정합) 회귀 방지
- *   - (참고: RenderingPipeline 의 v2 interface 격상 후 `actualDPI` 필드 폐기 — DPI 는
+ *   - (참고: RenderingPipeline 의 interface 격상 후 `actualDPI` 필드 폐기 — DPI 는
  *     [com.starpiece.docunote.presentation.rendering.RenderMediaContext.dpi] 로 동적 주입.
  *     정정)
  * - **PRSF-DPI-2**: virtualScreenDensity derive 정확성
@@ -152,7 +152,7 @@ class PdfRenderingStackFactoryTest : BaseTest() {
      *
      * # reflection 폐기
      *
-     * v2 에서 [com.starpiece.docunote.presentation.rendering.RenderingPipeline] 가 interface 로
+     * 현재 [com.starpiece.docunote.presentation.rendering.RenderingPipeline] 가 interface 로
      * 격상되면서 `actualDPI` lazy delegate 필드가 부재해졌다 (NoSuchFieldException). DPI 는
      * [com.starpiece.docunote.presentation.rendering.RenderMediaContext.dpi] 로 동적 주입되는
      * 의도된 SRP / DIP 정합 (Renderer spec v0.2 — UDQ-1). reflection 의존 검증은 폐기하고

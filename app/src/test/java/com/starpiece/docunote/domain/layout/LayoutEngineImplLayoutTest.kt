@@ -229,7 +229,7 @@ class LayoutEngineImplLayoutTest {
     }
 
     // ============================================================
-    // getDocumentHeight (v1 호환 wrapper, but 책임 A 일부 검증)
+    // getDocumentHeight (legacy wrapper, but 책임 A 일부 검증)
     // ============================================================
 
     @Test
@@ -257,7 +257,7 @@ class LayoutEngineImplLayoutTest {
     }
 
     // ============================================================
-    // getParagraphBounds (v1 호환, paragraph cache hit / miss)
+    // getParagraphBounds (legacy 호환, paragraph cache hit / miss)
     // ============================================================
 
     @Test

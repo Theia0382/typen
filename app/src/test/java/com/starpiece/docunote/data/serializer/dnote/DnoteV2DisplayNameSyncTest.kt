@@ -11,7 +11,7 @@ import java.time.Instant
 import java.util.zip.ZipInputStream
 
 /**
- * v2 displayName SSoT 동기화 — *동기화 흐름* 통합 검증
+ * displayName SSoT 동기화 — *동기화 흐름* 통합 검증
  *
  *
  * # [DnoteDisplayNameSsotTest] 와 다른 측면

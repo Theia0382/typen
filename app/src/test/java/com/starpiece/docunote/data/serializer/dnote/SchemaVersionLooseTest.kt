@@ -49,7 +49,7 @@ import java.util.zip.ZipOutputStream
  *
  * # 테스트 정책
  *
- * production [DnoteDocumentSerializer] 가 valid v2 .dnote 를 직렬화한 뒤,
+ * production [DnoteDocumentSerializer] 가 valid .dnote 를 직렬화한 뒤,
  * manifest.json 의 `formatVersion` 필드만 rewrite 한 ZIP 을 deserialize 시도하여
  * 정책을 검증합니다 (다른 entry 와 체크섬은 변경하지 않음).
  *
@@ -153,7 +153,7 @@ class SchemaVersionLooseTest {
 
  @Test
  fun `v2_3 reader 가 v1_0 파일 (major=1) 로드 시 UnsupportedFormatVersionException`() {
- // Given: 정상 v2 .dnote 의 formatVersion 만 1.0 으로 rewrite
+ // Given: 정상 .dnote 의 formatVersion 만 1.0 으로 rewrite
  val original = buildSampleDnote()
  val tampered = rewriteFormatVersion(original, "1.0")
 
@@ -222,7 +222,7 @@ class SchemaVersionLooseTest {
 
  @Test
  fun `v2_3 reader 가 v3_0 파일 (major=3) 로드 시 UnsupportedFormatVersionException`() {
- // Given: 미래 v3 형식은 v2 reader 가 거부 (breaking change)
+ // Given: 미래 v3 형식은 reader 가 거부 (breaking change)
  val original = buildSampleDnote()
  val tampered = rewriteFormatVersion(original, "3.0")
 

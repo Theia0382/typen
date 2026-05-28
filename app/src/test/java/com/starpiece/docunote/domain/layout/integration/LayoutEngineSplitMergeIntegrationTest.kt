@@ -71,7 +71,7 @@ import org.junit.Test
 /**
  *   — class-level @Ignore 해제 (=β fixture 정합 적용).
  *
- * `SplitMergeFixtures.*` 가 v2 Domain Invariant (I-PP3 / I-PP4) 정합으로 재설계 —
+ * `SplitMergeFixtures.*` 가 Domain Invariant (I-PP3 / I-PP4) 정합으로 재설계 —
  * 자식 2 분배 / cover stub 패턴 (Plan §3.6.2 Option B).
  */
 class LayoutEngineSplitMergeIntegrationTest {

@@ -12,7 +12,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import org.junit.Test
 
 /**
- * LayoutEngine v2 end-to-end 통합 시나리오 #1.
+ * LayoutEngine end-to-end 통합 시나리오 #1.
  *
  * # 시나리오
  *

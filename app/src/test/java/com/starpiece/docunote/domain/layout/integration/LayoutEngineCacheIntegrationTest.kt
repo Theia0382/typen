@@ -11,7 +11,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import org.junit.Test
 
 /**
- * LayoutEngine v2 cache 통합 시나리오 #3.
+ * LayoutEngine cache 통합 시나리오 #3.
  *
  * # 시나리오
  *

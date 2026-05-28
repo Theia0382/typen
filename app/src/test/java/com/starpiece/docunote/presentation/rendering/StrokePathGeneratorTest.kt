@@ -68,7 +68,7 @@ class StrokePathGeneratorTest : BaseTest() {
      * @param color 색상 (기본: 검정)
      * @return 구성된 Stroke
      */
-    // v2 정합: Stroke 클래스 폐기 — StrokeElement 가 points inline 보유
+    // 정합: Stroke 클래스 폐기 — StrokeElement 가 points inline 보유
     private fun createStroke(
         points: List<StrokePoint>,
         penType: PenType = PenType.PRESSURE_PEN,

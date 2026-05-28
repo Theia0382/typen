@@ -61,15 +61,15 @@ class PositionCalculatorStatelessTest : BaseTest() {
     }
 
     /**
-     * 테스트용 Document 생성 (v2 정합 —  ).
+     * 테스트용 Document 생성 ( —  ).
      *
-     * 구조 (v2 Page-First):
+     * 구조 (Page-First):
      * - PermanentPage 1
      *   - TextFlow:
      *     - Paragraph 1: "Hello World"
      *     - Paragraph 2: "Second Line"
      *
-     * v1 의 Section 단계는 폐기되었고, v2 에서는 단일 PermanentPage 의 TextFlow 안 다중
+     * legacy Section 단계는 폐기되었고, 현재는 단일 PermanentPage 의 TextFlow 안 다중
      * Paragraph 가 동등 구조입니다.
      */
     private fun createTestDocument(): Document =
@@ -85,8 +85,8 @@ class PositionCalculatorStatelessTest : BaseTest() {
      *
      * # 정정 배경
      *
-     * v1 시점의 본 testcase 는 `mockk(relaxUnitFun = true)` 만으로 `hitTest` 가 Success 반환을
-     * 기대했으나, v2 [PositionCalculatorImpl.hitTest] 의 Step 6~8 흐름은 다음 3 stub 의 정합
+     * legacy 시점의 본 testcase 는 `mockk(relaxUnitFun = true)` 만으로 `hitTest` 가 Success 반환을
+     * 기대했으나, [PositionCalculatorImpl.hitTest] 의 Step 6~8 흐름은 다음 3 stub 의 정합
      * 본문을 요구한다:
      *
      * 1. [LayoutEngine.hitTestText] → non-null [TextHitResult] (Step 6 → Step 7 분기 통과)
@@ -97,7 +97,7 @@ class PositionCalculatorStatelessTest : BaseTest() {
      * # 3 stub 시그니처 정합 ( Investigation §2.4.1 정합)
      *
      * - [TextHitResult] : `paragraphId / paragraphIndex / lineIndex / segmentIndex / charOffset`
-     *   5-tuple (PageId 미포함 — v2 `Page-local` 좌표계 정합)
+     *   5-tuple (PageId 미포함 — `Page-local` 좌표계 정합)
      * - [ParagraphLineLayout] : `paragraphId(String) / lines / totalHeight` — paragraphId 는
      *   [com.starpiece.docunote.domain.document.model.ParagraphId.raw] 사용
      * - [LineInfo] : `lineIndex / segments / lineHeight / baselineOffset / width / endCharOffset`
@@ -177,11 +177,11 @@ class PositionCalculatorStatelessTest : BaseTest() {
         // When: hitTest 호출 (좌표는 viewport 안 valid)
         val result = successCalculator.hitTest(100f, 100f, viewportState)
 
-        // Then: Success 반환 + v2 식별자 정합 검증
+        // Then: Success 반환 + 식별자 정합 검증
         assertTrue("hitTest should return Success, but was $result", result is HitTestResult.Success)
 
         if (result is HitTestResult.Success) {
-            // v2 정합: section / paragraph / run instance → pageId / paragraphId / runId
+            // 정합: section / paragraph / run instance → pageId / paragraphId / runId
             // . localOffset → charOffset.
             assertNotNull("PageId should not be null", result.pageId)
             assertEquals("ParagraphId should match stub", firstParagraph.id, result.paragraphId)
@@ -299,7 +299,7 @@ class PositionCalculatorStatelessTest : BaseTest() {
      */
     @Test
     fun `hitTest on empty document returns NoParagraphFound`() {
-        // Given: 빈 Document (v2 정합 —  , createSimpleDocument helper 사용)
+        // Given: 빈 Document ( —  , createSimpleDocument helper 사용)
         val emptyDocument = com.starpiece.docunote.createSimpleDocument("")
         // layoutEngine 명시 + hitTestText null stub → NoParagraphFound 분기 보장.
         val emptyEngine = mockk<LayoutEngine>(relaxed = true)

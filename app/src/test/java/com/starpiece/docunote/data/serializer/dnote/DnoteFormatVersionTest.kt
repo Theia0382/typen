@@ -210,7 +210,7 @@ class DnoteFormatVersionTest {
  *
  * Lineage (DnoteFormatVersion.kt 의 @JvmField CURRENT KDoc 참조):
  * - 1.0 (초기) → 1.1 (displayName) → 2.0 / 2.1 / 2.3 / 2.4
- * (Page-First v2 + char-level FlowRange + RectEMU/PointEMU Long 격상).
+ * (Page-First + char-level FlowRange + RectEMU/PointEMU Long 격상).
  *
  * 현재 SSoT 는 [DnoteFormatVersion.CURRENT] = 2.4 (RectEMU/PointEMU
  * wire format Int → Long 표기 정합 + ParagraphFormat indent spec 표기 정렬).
@@ -229,7 +229,7 @@ class DnoteFormatVersionTest {
  /**
  * Major 2 안 minor 호환성 — CURRENT (2.4) ↔ 2.0 / 2.1 / 2.3 Loose 호환.
  *
- * Major 1 (1.0 / 1.1) 은 v2 reader 호환 영역 외 (Major 불일치 — isCompatibleWith=false).
+ * Major 1 (1.0 / 1.1) 은 reader 호환 영역 외 (Major 불일치 — isCompatibleWith=false).
  */
  @Test
  fun `CURRENT 2_4 should be compatible with file versions 2_0 to 2_3 (Loose Major 2)`() {

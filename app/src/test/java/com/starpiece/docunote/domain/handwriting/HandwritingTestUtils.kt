@@ -8,24 +8,24 @@ import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
- * 손글씨 모듈 통합 테스트 유틸리티 — v2 Page-First Domain Model 정합.
+ * 손글씨 모듈 통합 테스트 유틸리티 — Page-First Domain Model 정합.
  *
  * # helper UPDATE 재설계
  *
- * v1 Stroke (단독 클래스) 는 v2 에서 폐기되었으며 [StrokeElement] 의 `points: List<StrokePoint>`
+ * legacy Stroke (단독 클래스) 는 현재 폐기되었으며 [StrokeElement] 의 `points: List<StrokePoint>`
  * inline 으로 흡수되었습니다 (D4 결정). 본 helper 는 [StrokeElement] 와 [StrokePoint] 만으로
  * 손글씨 fixture 를 만듭니다.
  *
- * ## v1 → v2 매핑 (Planning §5)
+ * ## legacy → 매핑 (Planning §5)
  *
- * | v1 helper | v2 helper |
+ * | legacy helper | helper |
  * |-----------|-----------|
- * | `createTestStroke(startX, startY, pointCount, penType): Stroke` | `createTestStrokeElement(...): StrokeElement` — v2 신설 |
+ * | `createTestStroke(startX, startY, pointCount, penType): Stroke` | `createTestStrokeElement(...): StrokeElement` — 신설 |
  * | `createStrokeSequence(count, pointsPerStroke): List<Stroke>` | `createTestStrokeElementSequence(count, pointsPerStroke): List<StrokeElement>` |
  * | `strokesAreSimilar(s1, s2, tolerance)` | `strokeElementsAreSimilar(s1, s2, tolerance)` — 동등 시그니처 (D4 정합) |
  * | (없음) | `createStrokePointSequence(count, startX, startY): List<StrokePoint>` — 점 sequence 만 (Stroke 클래스 우회) |
- * | `createMotionEvent(...)` / `createMotionEventWithHistory(...)` | 유지 — Android MotionEvent 영역 (v2 무관) |
- * | `pixelsToEMU` / `emuToPixels` | 유지 — 좌표 변환 (v2 무관) |
+ * | `createMotionEvent(...)` / `createMotionEventWithHistory(...)` | 유지 — Android MotionEvent 영역 |
+ * | `pixelsToEMU` / `emuToPixels` | 유지 — 좌표 변환 |
  *
  * @see com.starpiece.docunote.domain.handwriting.HandwritingTestFixtures
  * @see StrokeElement
@@ -172,13 +172,13 @@ object HandwritingTestUtils {
     }
 
     // ========================================================================
-    // v2 신설 — StrokePoint sequence (Stroke 클래스 우회)
+    // 신설 — StrokePoint sequence (Stroke 클래스 우회)
     // ========================================================================
 
     /**
-     * 테스트용 [StrokePoint] sequence 생성 — v2 신설.
+     * 테스트용 [StrokePoint] sequence 생성 — 신설.
      *
-     * Stroke 단독 클래스는 v2 에서 폐기되었으므로 (D4 결정) [StrokePoint] 만 생성합니다.
+     * Stroke 단독 클래스는 현재 폐기되었으므로 (D4 결정) [StrokePoint] 만 생성합니다.
      * 호출 측은 본 sequence 를 [StrokeElement.points] inline 필드에 직접 주입합니다.
      *
      * 좌표는 단조 증가 (i 마다 +100,000 EMU) 로 invariant I-PE1 자연 만족 (bounds.width / height > 0).
@@ -206,9 +206,9 @@ object HandwritingTestUtils {
     }
 
     /**
-     * 테스트용 [StrokeElement] 생성 — v2 신설 (Stroke 클래스 폐기 정합, D4).
+     * 테스트용 [StrokeElement] 생성 — 신설 (Stroke 클래스 폐기 정합, D4).
      *
-     * 단일 [StrokeElement] 는 단일 점 sequence 를 inline 으로 보유합니다 (v1 Stroke 의 1:1 대응).
+     * 단일 [StrokeElement] 는 단일 점 sequence 를 inline 으로 보유합니다 (legacy Stroke 의 1:1 대응).
      * 호출 측이 다중 stroke 가 필요하면 [createTestStrokeElementSequence] 또는 [StrokeElement] 를
      * 여러 개 만들어 [com.starpiece.docunote.domain.document.model.PermanentPage.overlays] 에 추가.
      *
@@ -248,9 +248,9 @@ object HandwritingTestUtils {
     }
 
     /**
-     * 테스트용 [StrokeElement] sequence 생성 — v2 신설.
+     * 테스트용 [StrokeElement] sequence 생성 — 신설.
      *
-     * v1 의 `createStrokeSequence(count, pointsPerStroke): List<Stroke>` 의 v2 대체. 각 element
+     * legacy `createStrokeSequence(count, pointsPerStroke): List<Stroke>` 의 대체. 각 element
      * 는 독립된 시작 좌표를 가집니다 (i * 500,000 EMU stride).
      *
      * @param count 생성할 [StrokeElement] 개수
@@ -271,7 +271,7 @@ object HandwritingTestUtils {
     }
 
     /**
-     * [StrokeElement] 유사성 검증 헬퍼 — v2 정합 시그니처 (Stroke → StrokeElement rename).
+     * [StrokeElement] 유사성 검증 헬퍼 — 정합 시그니처 (Stroke → StrokeElement rename).
      *
      * 두 [StrokeElement] 가 거의 동일한지 검증합니다 (좌표 오차 허용).
      *

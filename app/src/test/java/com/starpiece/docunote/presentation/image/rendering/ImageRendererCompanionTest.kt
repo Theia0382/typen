@@ -85,7 +85,7 @@ class ImageRendererCompanionTest : BaseTest() {
 
     @Test
     fun `IRC-Sync — PLACEHOLDER_STROKE_COLOR_HEX hex 리터럴 회귀 차단`() {
-        // v2 정합: BackgroundRenderer.SHADOW_COLOR_HEX 폐기.
+        // 정합: BackgroundRenderer.SHADOW_COLOR_HEX 폐기.
         // 의도적 우연 일치 추적 목적은 BackgroundRenderer const SSoT 일원화 결정으로
         // 자연 해소. 본 테스트는 ImageRendererImpl.PLACEHOLDER_STROKE_COLOR_HEX 자체의 hex
         // 리터럴 회귀만 감지한다 (#CCCCCC 회귀 차단).

@@ -31,7 +31,7 @@ class PositionCalculatorComplexTest : BaseTest() {
 
     @Before
     fun setUp() {
-        // v2 정합: createSimpleDocument helper 사용
+        // 정합: createSimpleDocument helper 사용
         document = createSimpleDocument("Hello World")
         val textMeasurement = createMockTextMeasurement()
         calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
@@ -87,7 +87,7 @@ class PositionCalculatorComplexTest : BaseTest() {
 
     @Test
     fun `getParagraphScreenPosition returns correct screen coordinates`() {
-        // Arrange (v2 정합 —  : Section 폐기 → PermanentPage,
+        // Arrange ( —  : Section 폐기 → PermanentPage,
         // pageSettings.marginLeft → pageSettings.margins.left, 4면 순서 left/top/right/bottom)
         val page = document.pages.first() as com.starpiece.docunote.domain.document.model.PermanentPage
         val marginLeft = page.pageSettings.margins.left  // 914400 EMU (Long)
@@ -234,5 +234,5 @@ class PositionCalculatorComplexTest : BaseTest() {
         assertThat(screenRect.top).isAtLeast(0f)
     }
 
-    // v2 정합: Section / Paragraph mutation API 폐기 — global createSimpleDocument helper
+    // 정합: Section / Paragraph mutation API 폐기 — global createSimpleDocument helper
 }

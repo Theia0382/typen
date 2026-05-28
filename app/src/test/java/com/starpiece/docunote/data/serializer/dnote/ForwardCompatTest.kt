@@ -57,7 +57,7 @@ import java.util.zip.ZipOutputStream
  *
  * # 테스트 정책
  *
- * 정상 v2 .dnote 를 직렬화한 뒤 manifest 또는 document.json entry 의 raw bytes 를
+ * 정상 .dnote 를 직렬화한 뒤 manifest 또는 document.json entry 의 raw bytes 를
  * 변형 (JsonObject 트리 patch + SHA-256 재계산) 한 ZIP 으로 deserialize 시도.
  * SHA-256 재계산이 필요한 경우 (document.json 변형) 는 manifest.parts 의 checksum 도
  * 함께 갱신하여 verifyChecksums 의 통과를 보장 (본 테스트의 관심사는 ZIP 외 영역).
@@ -377,7 +377,7 @@ class ForwardCompatTest {
  // ============================================================
 
  @Test
- fun `정상 v2 dnote 는 본 테스트 helper 변형 없이 정상 round-trip (sanity)`() {
+ fun `정상 dnote 는 본 테스트 helper 변형 없이 정상 round-trip (sanity)`() {
  val original = buildSampleDnote()
  val restored = serializer.deserialize(ByteArrayInputStream(original))
  assertThat(restored.pages).hasSize(1)

@@ -563,7 +563,7 @@ class PdfExporterInstrumentedTest {
     // ========== Helper Functions ==========
 
     /**
-     * 텍스트 단락들을 가진 [Document] 빌드 (Page-First Domain Model v2 immutable).
+     * 텍스트 단락들을 가진 [Document] 빌드 (Page-First Domain Model immutable).
      *
      * 각 String → 1 [Paragraph] + 1 [Run] ([runFormat] 적용).
      * 모두 단일 [PermanentPage] 의 [TextFlow.paragraphs] 시퀀스에 배치합니다.
@@ -583,7 +583,7 @@ class PdfExporterInstrumentedTest {
      *
      * @param texts 단락별 텍스트 — 각 entry 가 1 Paragraph + 1 Run 으로 expand
      * @param runFormat 모든 [Run] 에 적용되는 [TextFormat] (기본값 = 기본 [SimpleTextFormat], 12pt)
-     * @return Page-First Domain Model v2 [Document] (1 PermanentPage + N Paragraph)
+     * @return Page-First Domain Model [Document] (1 PermanentPage + N Paragraph)
      */
     private fun buildDocumentWithParagraphs(
         texts: List<String>,

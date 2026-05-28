@@ -77,7 +77,7 @@ import org.junit.Test
  *
  * #   — class-level @Ignore 해제 (=β fixture 정합 적용)
  *
- * `SplitMergeFixtures.*` 의 자식 EphemeralPage 가 v2 invariant (I-PP3 fully-cover + I-PP4
+ * `SplitMergeFixtures.*` 의 자식 EphemeralPage 가 invariant (I-PP3 fully-cover + I-PP4
  * adjacency) 정합으로 재설계 (Plan §3.6.2 Option B — 자식 2 분배).
  */
 class LayoutEngineSplitTest {
@@ -161,7 +161,7 @@ class LayoutEngineSplitTest {
 
         //    — A-2 expected 명세 정정 ( 정합):
         //   split 후 cascading reflow (autoCreateForPermanentPage) 가 largePageSettings 환경에서
-        //   모든 paragraph fit → 자식 EphemeralPage chain 전체 폐기 (v2 의도된 동작).
+        //   모든 paragraph fit → 자식 EphemeralPage chain 전체 폐기 (현재도된 동작).
         //   smallPageSettings 시나리오로 자식 chain 보존 검증은 별도 fixture 영역.
         assertThat(originalPermanentPage.ephemeralPageIds).isEmpty()
         assertThat(newPermanentPage.ephemeralPageIds).isEmpty()
@@ -179,7 +179,7 @@ class LayoutEngineSplitTest {
 
         //    — A-2 expected 명세 정정 ( 정합):
         //   split 후 cascading reflow (autoCreateForPermanentPage) 가 largePageSettings 환경에서
-        //   newPermanentPage 의 모든 paragraph 도 fit → 자식 EphemeralPage chain 전체 폐기 (v2 의도).
+        //   newPermanentPage 의 모든 paragraph 도 fit → 자식 EphemeralPage chain 전체 폐기 (현재도).
         //   "child flowRange 평행 이동" 영역 검증은 본 fixture 의 cascading reflow 폐기로 무의미 —
         //   smallPageSettings 시나리오 (별도 fixture) 안에서 검증 영역.
         assertThat(originalPermanentPage.ephemeralPageIds).isEmpty()
@@ -196,7 +196,7 @@ class LayoutEngineSplitTest {
         val (originalPermanentPage, newPermanentPage) = extractSplitPermanents(resultDocument, testCase)
 
         //    — A-2 expected 명세 정정 ( 정합):
-        //   cascading reflow largePageSettings 환경 자식 chain 전체 폐기 (v2 의도된 동작).
+        //   cascading reflow largePageSettings 환경 자식 chain 전체 폐기 (현재도된 동작).
         assertThat(originalPermanentPage.ephemeralPageIds).isEmpty()
         assertThat(newPermanentPage.ephemeralPageIds).isEmpty()
     }
@@ -276,7 +276,7 @@ class LayoutEngineSplitTest {
 
     //    —  A-2  fixture redesign 환원
     // (=β 신규 fixture variant 신설 path):
-    //   기존 splitFromChildEphemeral fixture (`splitOriginPageId = child.id`) 는 v2 의도된 동작
+    //   기존 splitFromChildEphemeral fixture (`splitOriginPageId = child.id`) 는 현재도된 동작
     //   (caret.pageId = parent.id) 안 queryCursorPageLocalPosition pageId match 실패 →
     //   SplitFailureException. 신규 fixture variant splitFromChildEphemeralWithSharedParagraphs
     //   (`splitOriginPageId = parent.id`, paragraph instance share 정합) 안 정합 → Step 1 통과.
@@ -293,7 +293,7 @@ class LayoutEngineSplitTest {
             .containsExactlyElementsIn(testCase.expectedNewParagraphs).inOrder()
 
         //    — A-2 expected 명세 정정 ( 정합):
-        //   cascading reflow largePageSettings 환경 자식 chain 전체 폐기 (v2 의도된 동작).
+        //   cascading reflow largePageSettings 환경 자식 chain 전체 폐기 (현재도된 동작).
         //   Case B path 자체의 paragraph 분배는 위에서 검증 — child 영역은 별도 시나리오.
         assertThat(newPermanentPage.ephemeralPageIds).isEmpty()
     }
@@ -349,7 +349,7 @@ class LayoutEngineSplitTest {
         val (originalPermanentPage, newPermanentPage) = extractSplitPermanents(resultDocument, testCase)
 
         //    — A-2 expected 명세 정정 ( 정합):
-        //   cascading reflow largePageSettings 환경 자식 chain 전체 폐기 (v2 의도된 동작).
+        //   cascading reflow largePageSettings 환경 자식 chain 전체 폐기 (현재도된 동작).
         //   본 fixture 의 child 분배 영역은 폐기됨 — overlay 분배만 본 시나리오의 정합 검증 영역.
         assertThat(originalPermanentPage.ephemeralPageIds).isEmpty()
         assertThat(newPermanentPage.ephemeralPageIds).isEmpty()
@@ -419,7 +419,7 @@ class LayoutEngineSplitTest {
             val resultDocument = runSplit(testCase)
             val (originalPermanentPage, newPermanentPage) = extractSplitPermanents(resultDocument, testCase)
 
-            // v2 정합: Truth .named 폐기  — assertWithMessage 패턴 사용.
+            // 정합: Truth .named 폐기  — assertWithMessage 패턴 사용.
             com.google.common.truth.Truth.assertWithMessage("[$label] originalPermanentPage.overlays")
                 .that(originalPermanentPage.overlays.map { it.id })
                 .containsExactlyElementsIn(testCase.expectedOriginalOverlayIds).inOrder()

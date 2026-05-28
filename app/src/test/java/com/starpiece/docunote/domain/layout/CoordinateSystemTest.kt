@@ -595,7 +595,7 @@ class CoordinateSystemTest : BaseTest() {
         assertThat(diff).isAtMost(1)
     }
 
-    // v2 정합: PageSettings.companion.EMU_PER_MM 폐기 (Page-First Domain Model v2) — SSoT 는
+    // 정합: PageSettings.companion.EMU_PER_MM 폐기 (Page-First Domain Model) — SSoT 는
     // CoordinateSystem.EMU_PER_MM 단일 위치 . 위임 검증 자체가 무의미해진
     // 다음의 test 는 EMU_PER_MM SSoT 단일 위치만 직접 검증한다.
     @Test

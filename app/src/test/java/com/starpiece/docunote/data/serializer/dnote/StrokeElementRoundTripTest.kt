@@ -27,19 +27,19 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 
 /**
- * [StrokeElement] (PageElement sealed 자식 1/3) v1 → v2 마이그레이션 round-trip 단위 테스트
+ * [StrokeElement] (PageElement sealed 자식 1/3) 도메인 모델 round-trip 단위 테스트
  *
  *
  * # 본 테스트의 위치
  *
- * v1 → v2 마이그레이션 후, [StrokeElement] 의 다음 정합이 wire format 수준에서 보장됨을
+ * 도메인 모델 후, [StrokeElement] 의 다음 정합이 wire format 수준에서 보장됨을
  * 봉인합니다:
  *
  * - **4 brush 종류 round-trip**: PEN / PRESSURE_PEN / HIGHLIGHTER / ERASER 직렬화 + 역직렬화
  * 후 [PenType] / color / baseWidth 보존.
  * - **StrokePoint 필드 보존**: x / y / pressure / timestamp 보존.
  * - **PageElement polymorphic discriminator**: `@SerialName("stroke")` 직접 wire 검증.
- * - **v1 .dnote forward compat (Loose)**: v1 의 알려지지 않은 fields 가 ignored.
+ * - **legacy .dnote forward compat (Loose)**: legacy 알려지지 않은 fields 가 ignored.
  *
  * # 비중복 영역 (다른 테스트 책임)
  *
@@ -47,7 +47,7 @@ import java.io.ByteArrayOutputStream
  * - end-to-end ZIP 외피 round-trip → [DnoteV2RoundtripTest].
  * - DocumentValidator 자동 호출 → [DocumentValidatorAutoInvocationTest].
  *
- * 본 테스트는 v1 → v2 마이그레이션 회귀 안전망 (R2: stroke 직렬화 정합 손상) 을 봉인하기
+ * 본 테스트는 도메인 모델 회귀 안전망 (R2: stroke 직렬화 정합 손상) 을 봉인하기
  * 위한 *focused* 테스트입니다 — 위 테스트들이 이미 cover 하는 영역을 보강하지 않으며,
  * 각 brush 종류의 round-trip 정합만 단순 명료하게 검증합니다.
  *
@@ -215,12 +215,12 @@ class StrokeElementRoundTripTest {
  }
 
  // ============================================================
- // forward compat — v1 의 unknown 필드는 ignored (Loose, ignoreUnknownKeys)
+ // forward compat — legacy unknown 필드는 ignored (Loose, ignoreUnknownKeys)
  // ============================================================
 
  @Test
  fun `StrokeElement JSON 에 unknown 필드가 추가되어도 deserialize 에 실패하지 않는다`() {
- // v2 reader 가 미래 추가될 unknown field 를 만나도 Loose 정책에 따라 흡수해야 함.
+ // reader 가 미래 추가될 unknown field 를 만나도 Loose 정책에 따라 흡수해야 함.
  // (Json.ignoreUnknownKeys = true)
  val jsonWithUnknownField = """
  {

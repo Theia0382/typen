@@ -459,7 +459,7 @@ class LayoutEngineImplHitTestIntegrationTest {
             // no-op
         }
 
-        // ===== v1 호환 wrapper — 본 테스트 영역 외, 단순 no-op =====
+        // ===== legacy wrapper — 본 테스트 영역 외, 단순 no-op =====
         @Suppress("OVERRIDE_DEPRECATION")
         override fun calculateLayout(document: Document) {
             // no-op

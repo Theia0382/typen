@@ -26,7 +26,7 @@ import org.robolectric.annotation.Config
  *
  * 단위 테스트 ([RenderingPipelineImplTest] / [DefaultPageRendererTest] /
  * [TextRendererImplTest] / [BackgroundRendererImplTest]) 가 각 컴포넌트의 자체 책임을
- * 검증한 반면, 본 통합 테스트는 v2 [RenderingPipeline] interface + [DefaultPageRenderer]
+ * 검증한 반면, 본 통합 테스트는 [RenderingPipeline] interface + [DefaultPageRenderer]
  * + 5 sub-renderer 가 함께 동작할 때의 합성 결과를 검증합니다.
  *
  * # 검증 매트릭스 (RPI-INTG-1 ~ RPI-INTG-9)

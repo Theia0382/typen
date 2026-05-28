@@ -33,21 +33,21 @@ import java.io.ByteArrayOutputStream
 
 /**
  * [ShapeElement] (PageElement sealed 자식 2/3) + [ImageElement] (PageElement sealed 자식 3/3)
- * 의 v1 → v2 마이그레이션 round-trip 단위 테스트
+ * 의 도메인 모델 round-trip 단위 테스트
  *
  * # 본 테스트의 위치
  *
- * v1 → v2 마이그레이션 후, [ShapeElement] / [ImageElement] 의 다음 정합이 wire format
+ * 도메인 모델 후, [ShapeElement] / [ImageElement] 의 다음 정합이 wire format
  * 수준에서 보장됨을 봉인합니다:
  *
  * - **5 ShapeType round-trip**: LINE / RECTANGLE / ELLIPSE / POLYGON / ARROW 직렬화 +
  * 역직렬화 후 [ShapeType] / [ShapeGeometry] / [ShapeStyle] / [ElementTransform] 보존.
  * - **ImageElement 필드 보존**: referenceKey / mimeType / bounds / zOrder / transform 4 필드
- * 보존 ([ImageElement] v2 필드 셋 — `imageData` / `originalWidth` 등 v1 필드 폐기 정합).
+ * 보존 ([ImageElement] 필드 셋 — `imageData` / `originalWidth` 등 legacy 필드 폐기 정합).
  * - **PageElement polymorphic discriminator**: `@SerialName("shape")` / `@SerialName("image")`
  * 직접 wire 검증.
  * - **Page.overlays 안 ShapeElement / ImageElement 공존**: zOrder 순서 보존.
- * - **v1 .dnote forward compat (Loose)**: v1 의 알려지지 않은 fields 가 ignored.
+ * - **legacy .dnote forward compat (Loose)**: legacy 알려지지 않은 fields 가 ignored.
  *
  * # 비중복 영역 (다른 테스트 책임)
  *
@@ -57,7 +57,7 @@ import java.io.ByteArrayOutputStream
  * - [com.starpiece.docunote.domain.document.model.StrokeElement] round-trip →
  * [StrokeElementRoundTripTest] (산출물).
  *
- * 본 테스트는 v1 → v2 마이그레이션 회귀 안전망 (R2: shape / image 직렬화 정합 손상) 을
+ * 본 테스트는 도메인 모델 회귀 안전망 (R2: shape / image 직렬화 정합 손상) 을
  * 봉인하기 위한 *focused* 테스트입니다.
  *
  * @see ShapeElement
@@ -335,7 +335,7 @@ class ShapeImageElementRoundTripTest {
  }
 
  // ============================================================
- // forward compat — v1 의 unknown 필드는 ignored (Loose, ignoreUnknownKeys)
+ // forward compat — legacy unknown 필드는 ignored (Loose, ignoreUnknownKeys)
  // ============================================================
 
  @Test
@@ -383,7 +383,7 @@ class ShapeImageElementRoundTripTest {
  }
 
  @Test
- fun `ImageElement JSON 에 v1 잔존 필드가 포함되어도 deserialize 에 실패하지 않는다`() {
+ fun `ImageElement JSON 에 legacy 필드가 포함되어도 deserialize 에 실패하지 않는다`() {
  val jsonWithV1Fields = """
  {
  "type": "image",
@@ -478,7 +478,7 @@ class ShapeImageElementRoundTripTest {
  * [DnoteDocumentSerializer] 의 `imageByteSourceResolver` 생성자 인자 (default =
  * [ImageByteSourceResolver.EMPTY]) 를 helper 별 [mediaBytes] Map 으로 주입하여,
  * ImageElement 를 포함한 round-trip 시나리오의 `.dnote` ZIP `media/` entry 가 정상
- * 영속화되도록 한다. main code 의 v2 시그니처 ( ) 정합.
+ * 영속화되도록 한다. main code 의 시그니처 ( ) 정합.
  *
  * @param mediaBytes referenceKey → raw byte payload 매핑 (테스트 dummy bytes 면 충분).
  */

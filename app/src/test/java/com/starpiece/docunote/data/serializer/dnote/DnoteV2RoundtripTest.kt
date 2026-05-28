@@ -35,7 +35,7 @@ import java.time.Instant
 import java.util.zip.ZipInputStream
 
 /**
- * v2 .dnote round-trip 통합 시나리오 단위 테스트
+ * .dnote round-trip 통합 시나리오 단위 테스트
  *
  *
  * # 본 테스트의 위치 (~7 와 중복 회피)
@@ -98,7 +98,7 @@ import java.util.zip.ZipInputStream
  * @see DocumentMetadata
  */
 /**
- * — fixture 가 v2 Domain Invariant (I-PP3 char-level fully-cover,
+ * — fixture 가 Domain Invariant (I-PP3 char-level fully-cover,
  * I-PP4 sort/gap, I-EP4 char-level 부모 paragraphs 안 유효) 와 정합. UDQ-17 = β (자식 2 개
  * 분배 + 시나리오 의미 보존) 적용.
  *

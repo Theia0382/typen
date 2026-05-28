@@ -32,7 +32,7 @@ class PositionCalculatorTransformTest : BaseTest() {
 
     @Before
     fun setUp() {
-        // v2 정합: createSimpleDocument helper 사용
+        // 정합: createSimpleDocument helper 사용
         document = createSimpleDocument("Hello World")
         val textMeasurement = createMockTextMeasurement()
         calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
@@ -405,5 +405,5 @@ class PositionCalculatorTransformTest : BaseTest() {
         assertThat(result.y).isFinite()
     }
 
-    // v2 정합: Section / Paragraph mutation API 폐기 — global createSimpleDocument helper
+    // 정합: Section / Paragraph mutation API 폐기 — global createSimpleDocument helper
 }

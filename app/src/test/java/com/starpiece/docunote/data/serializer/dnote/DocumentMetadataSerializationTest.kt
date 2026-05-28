@@ -30,7 +30,7 @@ import java.time.Instant
  *
  * 본 테스트는 산출물 ([DocumentMetadata] 의
  * `@Serializable(with = InstantIso8601Serializer::class)` 필드 매핑) 이 본 issue
- * 의 v2 직렬화 흐름에 *자연 흡수* 됨을 단위 수준에서 봉인합니다 —
+ * 의 직렬화 흐름에 *자연 흡수* 됨을 단위 수준에서 봉인합니다 —
  * Acceptance Criteria #1 직접 검증 + 추가 wire format / null 처리 매트릭스.
  *
  * # 검증 범위 (영역)
@@ -40,7 +40,7 @@ import java.time.Instant
  * 객체 wrapper 가 *아님* (`PrimitiveKind.STRING` descriptor 검증).
  * - **AC #3** — null timestamps 정상 처리 (kotlinx.serialization 의 nullable 자동 처리).
  * - **AC #4** — `Document.metadata = null` 시 round-trip 정상 (metadata 객체 부재 ≠ 필드만 null).
- * - **추가** — `DocumentMetadata` 가 v2 [Document] 안에 embedded 시 동일하게 동작
+ * - **추가** — `DocumentMetadata` 가 [Document] 안에 embedded 시 동일하게 동작
  * ([DnoteDocumentSerializer.createDefaultJson] 인스턴스 사용으로 production wire format
  * 동등성 보장).
  *
@@ -271,7 +271,7 @@ class DocumentMetadataSerializationTest {
  }
 
  // ============================================================
- // 추가 — DocumentMetadata 가 v2 Document 안 embedded 시 자연 흡수
+ // 추가 — DocumentMetadata 가 Document 안 embedded 시 자연 흡수
  // ============================================================
 
  @Test

@@ -47,7 +47,7 @@ import org.junit.Test
 /**
  *   — class-level @Ignore 해제 (=β fixture 정합 적용).
  *
- * `PromotionFixtures.*` 가 v2 Domain Invariant (I-EP4 / I-PP3 / I-PP4) 정합으로 재설계 —
+ * `PromotionFixtures.*` 가 Domain Invariant (I-EP4 / I-PP3 / I-PP4) 정합으로 재설계 —
  * preceding + following cover stub 패턴 (Plan §3.6.2 Option B).
  */
 class PromotionAndQueryIntegrationTest {
@@ -239,8 +239,8 @@ class PromotionAndQueryIntegrationTest {
     @Test
     fun `Promotion preserves following EphemeralPage cursor query after recalibration into parent`() {
         val engine = newEngine()
-        //    —  A-1 v2 정합:
-        //   followingChildren 은 v2 도메인 I-PP3/I-PP4 안 *parent 의 잔여 paragraphs* (P3/P4/P5)
+        //    —  A-1 정합:
+        //   followingChildren 은 도메인 I-PP3/I-PP4 안 *parent 의 잔여 paragraphs* (P3/P4/P5)
         //   를 cover. 격상 후 promoted 로 이동 X — parent 안 잔존 + 새 updatedParent 인덱스 기준
         //   flowRange 재정렬.
         val scenario = PromotionFixtures.followingChildrenChain()
@@ -253,7 +253,7 @@ class PromotionAndQueryIntegrationTest {
             newOverlay = PromotionFixtures.newStrokeOverlay()
         )
 
-        // 격상 후 promotedPermanent — followingChildren 이 promoted 로 이동 X ( v2)
+        // 격상 후 promotedPermanent — followingChildren 이 promoted 로 이동 X 
         val promotedPermanent = promotedDocument.pages.first { it.id == originalEphemeralPageId } as PermanentPage
         assertThat(promotedPermanent.ephemeralPageIds).isEmpty()
 

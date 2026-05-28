@@ -293,7 +293,7 @@ object RenderingFixtures {
     )
 
     /**
-     * [ImageElement] 단순 fixture — referenceKey 기반 (v2 정합).
+     * [ImageElement] 단순 fixture — referenceKey 기반.
      *
      * @param zOrder zOrder ascending 정렬 검증용
      * @param bounds page-local EMU bounds

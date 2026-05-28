@@ -24,14 +24,14 @@ import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
 /**
- * v2 .dnote end-to-end 통합 테스트
+ * .dnote end-to-end 통합 테스트
  *
  *
- * # 본 테스트의 위치 (폐기 통합 테스트의 v2 등가물)
+ * # 본 테스트의 위치 (폐기 통합 테스트의 등가물)
  *
- * 에서 v1 통합 테스트 16 파일이 폐기되었습니다 (DnoteEndToEndTest /
+ * 에서 legacy 통합 테스트 16 파일이 폐기되었습니다 (DnoteEndToEndTest /
  * DnoteLargeDocumentTest / DnoteAtomicWriteIntegrationTest 등). 본 은 그 중
- * v0.x 시점에 *필수* 인 통합 시나리오만 v2 등가로 신규 작성합니다 (YAGNI 적용 —
+ * v0.x 시점에 *필수* 인 통합 시나리오만 등가로 신규 작성합니다 (YAGNI 적용 —
  * Performance / Large doc 은 후속 이슈 영역).
  *
  * # 검증 매트릭스
@@ -93,7 +93,7 @@ class DnoteV2EndToEndTest {
  .joinToString("") { "%02x".format(it) }
 
  /**
- * 의미 있는 v2 Document 생성 — PermanentPage 1 + 2 paragraph + DocumentMetadata.
+ * 의미 있는 Document 생성 — PermanentPage 1 + 2 paragraph + DocumentMetadata.
  */
  private fun createMeaningfulDocument(displayName: String = "EndToEnd Test"): Document {
  val perm = PermanentPage(

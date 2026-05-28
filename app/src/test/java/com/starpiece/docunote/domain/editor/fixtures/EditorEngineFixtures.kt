@@ -820,7 +820,7 @@ internal class StubLayoutEngine : LayoutEngine {
     }
 
     override fun computeContentArea(pageSettings: PageSettings): RectEMU {
-        // Editor 단위 테스트 영역 외 — 호출 시 즉시 fail (Editor v2 는 호출하지 않음).
+        // Editor 단위 테스트 영역 외 — 호출 시 즉시 fail (Editor 는 호출하지 않음).
         error("StubLayoutEngine.computeContentArea must not be called from EditorEngineImpl tests")
     }
 
@@ -1185,11 +1185,11 @@ internal class StubLayoutEngine : LayoutEngine {
         pointPageLocal: PointEMU
     ): PageElement? = null
 
-    // ==================== v1 호환 wrapper — Editor 가 호출하지 않음 ====================
+    // ==================== legacy wrapper — Editor 가 호출하지 않음 ====================
 
     @Suppress("OVERRIDE_DEPRECATION")
     override fun calculateLayout(document: Document) {
-        // no-op (Editor v2 는 호출하지 않음).
+        // no-op (Editor 는 호출하지 않음).
     }
 
     @Suppress("OVERRIDE_DEPRECATION")
