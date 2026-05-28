@@ -3,7 +3,6 @@ package com.starpiece.docunote.domain.layout
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PermanentPage
-import com.starpiece.docunote.domain.layout.model.DocumentPosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.Point2D
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -20,11 +19,10 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  *    DPI / TransformState (zoom / pan) / DEFAULT_SCREEN_*_PX fallback 등 좌표계 변환 책임만 담당합니다.
  *    본 영역은 legacy entity 의존이 0 이며,   에서 그대로 보존됩니다.
  *
- * 2. **Hit Test / cursor query 위임 (마이그레이션)**: [hitTest] / [calculateRect] /
- *    [calculateCursorRect] 의 본문은 [LayoutEngine] 현재 [LayoutEngine.hitTestText] /
- *    [LayoutEngine.resolveCaretPosition] 등에 위임 + 결과를 화면 좌표 / [HitTestResult] /
- *    [Rectangle2D] 로 변환만 수행합니다. legacy 1,954 LOC 자체 hit test 로직 (findSectionAt /
- *    findParagraphAt / findRunAt 등 28 helper) 은 모두 위임으로 단순화되었습니다.
+ * 2. **Hit Test 위임 (마이그레이션)**: [hitTest] 의 본문은 [LayoutEngine] 현재
+ *    [LayoutEngine.hitTestText] 에 위임 + 결과를 화면 좌표 / [HitTestResult] 로 변환만
+ *    수행합니다. legacy 1,954 LOC 자체 hit test 로직 (findSectionAt / findParagraphAt /
+ *    findRunAt 등 28 helper) 은 모두 위임으로 단순화되었습니다.
  *
  * # 전환 매트릭스
  *
@@ -36,8 +34,6 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  * | [getParagraphScreenPosition] | 보존 (RectEMU 의 left/top → screen pixel) | 좌표 변환 |
  * | [documentToScreenRect] | 보존 (4-corner pixel 변환) | 좌표 변환 |
  * | [hitTest] | 위임 ([LayoutEngine.hitTestText]) | hit test |
- * | [calculateRect] | 위임 ([LayoutEngine.resolveCaretPosition]) | cursor query |
- * | [calculateCursorRect] | 위임 ([LayoutEngine.resolveCaretPosition]) | cursor query |
  * | [screenToContentWithTransform] | 보존 (Transform 역변환) | 좌표 변환 |
  * | [contentToScreenWithTransform] | 보존 (Transform 변환) | 좌표 변환 |
  * | [documentToScreenPixelWithTransform] | 보존 (EMU → screen) | 좌표 변환 |
@@ -52,9 +48,8 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  * # PositionCalculator interface 시그니처 보존 (Acceptance Criteria #5)
  *
  * 본 마이그레이션은 [PositionCalculator] 의 메서드 시그니처는 보존하되, 반환 타입 ([HitTestResult])
- * 과 입력 타입 ([DocumentPosition]) 의 내부 식별자만 entity 기반으로 갱신했습니다.
- * 호출자 (CursorViewModel / TextEditorViewModel / ParagraphViewModel / SelectionManagerImpl /
- * CursorLayer 등) 의 broad 마이그레이션은  (Editor 영역) 영역입니다.
+ * 의 내부 식별자만 entity 기반으로 갱신했습니다. legacy `DocumentPosition` 입력 타입 및 해당
+ * 메서드 (`calculateRect` / `calculateCursorRect`) 는 dead code 정리로 삭제되었습니다.
  *
  * # Domain Layer 순수성
  *
@@ -262,34 +257,6 @@ class PositionCalculatorImpl(
         )
     }
 
-    override fun calculateRect(position: DocumentPosition): Rectangle2D {
-        // LayoutEngine.resolveCaretPosition 위임 — caret 의 page-local RectEMU 반환.
-        // page-local → Document 전체 EMU 변환 → screen pixel 변환.
-        val engine = layoutEngine ?: return Rectangle2D.EMPTY
-        val caret = engine.resolveCaretPosition(
-            document = document,
-            paragraphId = position.paragraphId,
-            charOffset = position.paragraphCharOffset
-        ) ?: return Rectangle2D.EMPTY
-
-        // page-local → Document 전체 EMU 변환 (page 의 Document 전체 좌표계 offset 누적)
-        val pageOffsetY = computePageOffsetY(caret.pageId) ?: return Rectangle2D.EMPTY
-        val rectInDocument = RectEMU(
-            left = caret.rect.left,
-            top = caret.rect.top + pageOffsetY,
-            right = caret.rect.right,
-            bottom = caret.rect.bottom + pageOffsetY
-        )
-
-        return documentToScreenRect(rectInDocument)
-    }
-
-    override fun calculateCursorRect(position: DocumentPosition): Rectangle2D {
-        // calculateRect 와 동일 본문 — caret 자체가 cursor (vertical line).
-        // 별도 메서드로 노출되는 것은 호출자 의미 분리 (caret = 텍스트 char 위치, cursor = 깜빡이는 입력 표시) 만.
-        return calculateRect(position)
-    }
-
     // ========================================================================
     // private helper — Document 전체 좌표계 ↔ Page 식별
     // ========================================================================
@@ -321,7 +288,7 @@ class PositionCalculatorImpl(
      * `pageSettings.pageSize.heightEmu` 누적. emuY 가 마지막 page 의 끝을 넘어서면 마지막 page 반환.
      *
      * **   (D5=A)**: emuY 인자 Int → Long 격상.
-     * CoordinateSystem.pixelToEMU(Long) cascade 정합 — 호출처 ([calculateRect] / [calculatePosition])
+     * CoordinateSystem.pixelToEMU(Long) cascade 정합 — 호출처 ([hitTest])
      * 의 emuY 가 Long 이 되어 private helper 도 Long 으로 정합.
      *
      * @return [emuY] 가 속한 [PageLocation], Document 가 비어있으면 null
