@@ -275,49 +275,6 @@ interface PositionCalculator {
     @Throws(IllegalArgumentException::class)
     fun documentToScreenRect(rect: RectEMU): Rectangle2D
 
-    /**
-     * DocumentPosition을 화면 좌표 사각형으로 변환
-     *
-     * 문서 내 위치(Paragraph, Run, offset)를 화면 픽셀 좌표 사각형으로 변환합니다.
-     * 선택 영역 하이라이트 렌더링에 사용됩니다.
-     *
-     * @param position 문서 내 위치
-     * @return 화면 좌표 사각형 (픽셀)
-     *
-     * 사용 예:
-     * ```kotlin
-     * val rect = positionCalculator.calculateRect(selectionState.start)
-     * drawRect(
-     *     color = Color.Blue.copy(alpha = 0.3f),
-     *     topLeft = Offset(rect.left, rect.top),
-     *     size = Size(rect.width, rect.height)
-     * )
-     * ```
-     */
-    fun calculateRect(position: DocumentPosition): Rectangle2D
-
-    /**
-     * DocumentPosition에서 커서 사각형 계산
-     *
-     * 문서 내 커서 위치를 화면 픽셀 좌표 사각형으로 변환합니다.
-     * 커서 렌더링에 사용됩니다 (세로선).
-     *
-     * @param position 커서 위치
-     * @return 커서 렌더링용 사각형 (픽셀) - left == right (세로선)
-     *
-     * 사용 예:
-     * ```kotlin
-     * val cursorRect = positionCalculator.calculateCursorRect(cursorPosition)
-     * drawLine(
-     *     color = Color.Black.copy(alpha = alpha),
-     *     start = Offset(cursorRect.left, cursorRect.top),
-     *     end = Offset(cursorRect.left, cursorRect.bottom),
-     *     strokeWidth = 2.dp.toPx()
-     * )
-     * ```
-     */
-    fun calculateCursorRect(position: DocumentPosition): Rectangle2D
-
     // ========================================================================
     // v1.1 Transform Support
     // ========================================================================

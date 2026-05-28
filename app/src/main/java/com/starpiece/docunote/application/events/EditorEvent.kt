@@ -1,6 +1,5 @@
 package com.starpiece.docunote.application.events
 
-import com.starpiece.docunote.domain.layout.model.DocumentPosition
 import com.starpiece.docunote.domain.document.model.TextAlignment
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.document.model.Document
@@ -33,9 +32,9 @@ import com.starpiece.docunote.domain.document.model.Document
  *     private val _events = MutableSharedFlow<EditorEvent>()
  *     val events: SharedFlow<EditorEvent> = _events.asSharedFlow()
  *
- *     fun moveCursor(position: DocumentPosition) {
+ *     fun toggleCursorVisibility() {
  *         viewModelScope.launch {
- *             _events.emit(CursorEvent.CursorPositionChanged(position))
+ *             _events.emit(CursorEvent.CursorVisibilityToggled)
  *         }
  *     }
  * }
@@ -44,7 +43,7 @@ import com.starpiece.docunote.domain.document.model.Document
  * lifecycleScope.launch {
  *     cursorViewModel.events.collect { event ->
  *         when (event) {
- *             is CursorEvent.CursorPositionChanged -> { /* 처리 */ }
+ *             is CursorEvent.CursorVisibilityToggled -> { /* 처리 */ }
  *         }
  *     }
  * }
@@ -58,17 +57,6 @@ sealed interface EditorEvent
  * 선택 영역 변경, 선택 모드 전환 등을 처리합니다.
  */
 sealed interface SelectionEvent : EditorEvent {
-    /**
-     * 선택 영역 변경
-     *
-     * @property start 선택 시작 위치
-     * @property end 선택 종료 위치
-     */
-    data class SelectionChanged(
-        val start: DocumentPosition,
-        val end: DocumentPosition
-    ) : SelectionEvent
-
     /**
      * 선택 모드 전환
      *
@@ -85,15 +73,6 @@ sealed interface SelectionEvent : EditorEvent {
  * 커서 위치 변경, 커서 깜빡임 토글 등을 처리합니다.
  */
 sealed interface CursorEvent : EditorEvent {
-    /**
-     * 커서 위치 변경
-     *
-     * @property position 새 커서 위치
-     */
-    data class CursorPositionChanged(
-        val position: DocumentPosition
-    ) : CursorEvent
-
     /**
      * 커서 가시성 토글
      *

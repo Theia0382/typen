@@ -1,6 +1,5 @@
 package com.starpiece.docunote.application.viewstate
 
-import com.starpiece.docunote.domain.layout.model.DocumentPosition
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.document.model.TextAlignment
 
@@ -19,9 +18,6 @@ data class EditorViewState(
     // 텍스트 서식
     val currentFormat: SimpleTextFormat = SimpleTextFormat(),
     val currentAlignment: TextAlignment = TextAlignment.LEFT,
-
-    // 커서
-    val cursorPosition: DocumentPosition? = null,
 
     // 한글 조합 중인 텍스트
     val composingText: String = "",
