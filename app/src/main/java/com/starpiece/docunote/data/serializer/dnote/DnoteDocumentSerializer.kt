@@ -94,9 +94,9 @@ import java.util.zip.ZipOutputStream
  * manifest.json 에 "회의록" 으로 영속화
  * ```
  *
- * # v1 → v2 변경 요약 (정합)
+ * # 변경 요약 (정합)
  *
- * | 영역 | v1 | v2 |
+ * | 영역 | legacy | |
  * |------|----|----|
  * | Document 자식 컬렉션 | `_sections: MutableList<Section>` | `pages: List<Page>` (sealed PermanentPage / EphemeralPage) |
  * | 텍스트 흐름 owner | Section (각자 paragraphs 직접 보유) | PermanentPage 가 자기 `TextFlow` owner, EphemeralPage 가 viewport |
@@ -173,7 +173,7 @@ class DnoteDocumentSerializer(
  *
  * - 이미지 없는 Document → 정상 .dnote 직렬화 (sealed `Page` / `PageElement` polymorphic
  * 직렬화 + value class Identifiers inline 자동 흡수).
- * - 이미지 포함 Document → 본 메서드는 v2 page 트리를 traversal 하여
+ * - 이미지 포함 Document → 본 메서드는 page 트리를 traversal 하여
  * [com.starpiece.docunote.domain.document.model.ImageElement] 의 `referenceKey` 를
  * [imageByteSourceResolver] 로 lookup, byte 가 등록된 element 의 raw byte 를 ZIP
  * `media/` entry 로 영속화합니다 . [imageByteSourceResolver] 가
@@ -195,8 +195,8 @@ class DnoteDocumentSerializer(
  // 호출처는 본 메서드 호출 전에 metadata 를 갱신해야 함 (외부 인자 폐기).
  val displayName = document.metadata?.displayName ?: ""
 
- // — extractAndReplaceImages 가 v2 Page 트리를 traversal 하여 ImageElement
- // 를 식별합니다. v2 ImageElement 는 referenceKey 만 보유하므로 Document mutation
+ // — extractAndReplaceImages 가 Page 트리를 traversal 하여 ImageElement
+ // 를 식별합니다. ImageElement 는 referenceKey 만 보유하므로 Document mutation
  // 은 발생하지 않습니다.
  // () — imageByteSourceResolver 가 referenceKey → bytes resolve
  // 하여 ImageData Map 산출, writeMediaEntries 로 ZIP `media/` entry 영속화.
@@ -211,14 +211,14 @@ class DnoteDocumentSerializer(
  try {
  val parts = mutableListOf<DnotePartEntry>()
 
- // mimetype entry (STORED, 첫 entry, 자체 체크섬 없음) — v1 v2 공통
+ // mimetype entry (STORED, 첫 entry, 자체 체크섬 없음) — legacy 공통
  writeMimetypeEntry(zip)
 
  // media/* entries (STORED, SHA-256 누적) — () 에서 byte 주입
  // path 활성화. images Map 의 entry 별로 ZIP STORED + DnotePartEntry 추가.
  parts += writeMediaEntries(zip, images)
 
- // document.json entry (DEFLATED, SHA-256 누적) — v2 entity 직렬화는 kotlinx.serialization 자동 (sealed Page / PageElement polymorphism 검증)
+ // document.json entry (DEFLATED, SHA-256 누적) — entity 직렬화는 kotlinx.serialization 자동 (sealed Page / PageElement polymorphism 검증)
  parts += writeDocumentEntry(zip, transformedDoc)
 
  // manifest.json entry (DEFLATED, 마지막)
@@ -262,7 +262,7 @@ class DnoteDocumentSerializer(
  * 6. media entry → ImageElement referenceKey resolution
  * 7. **Domain invariant 검증** ([DocumentValidator.validate]) — (D10 / R-NEW1)
  *
- * v2 에서는 양방향 부모 참조가 폐기되었으므로 reflection 기반 부모 참조 복원기
+ * 현재는 양방향 부모 참조가 폐기되었으므로 reflection 기반 부모 참조 복원기
  * 단계가 더 이상 존재하지 않습니다 (R4 회복).
  *
  * # — schemaVersion loose 검증 + DocumentValidator 자동 호출
@@ -368,7 +368,7 @@ class DnoteDocumentSerializer(
  *
  * # ()
  *
- * 본 Stage 에서 byte 주입 path 가 활성화되었습니다. v2 traversal 의 동작 (Document mutation
+ * 본 Stage 에서 byte 주입 path 가 활성화되었습니다. traversal 의 동작 (Document mutation
  * 0 + ImageElement 필터링) 은 그대로 보존되며, 다음 단계가 추가됩니다:
  *
  * 1. [Document.pages] 순회 (sealed [com.starpiece.docunote.domain.document.model.Page]
@@ -384,11 +384,11 @@ class DnoteDocumentSerializer(
  * 이는 default fallback 에서의 호환 동작 보존을 위함이며, 정상 wire 시점 (DI singleton
  * [com.starpiece.docunote.data.image.MediaBytesStore]) 에서는 모든 element 의 byte 가
  * 등록되어 있어야 합니다.
- * 5. [Document] 는 mutation 없이 그대로 반환됩니다 (v2 entity immutable val).
+ * 5. [Document] 는 mutation 없이 그대로 반환됩니다 (entity immutable val).
  *
  * # Domain immutability 보존 (D5 — UDQ-4)
  *
- * v2 entity 는 모두 immutable (val) 이므로 본 메서드는 Document 를 변경하지 않고 그대로
+ * entity 는 모두 immutable (val) 이므로 본 메서드는 Document 를 변경하지 않고 그대로
  * 반환합니다 — 정책 보존.
  *
  * @param document 원본 Document (반환값에 그대로 전달).
@@ -398,7 +398,7 @@ class DnoteDocumentSerializer(
  private fun extractAndReplaceImages(
  document: Document
  ): Pair<Document, Map<String, ImageData>> {
- // () — byte 주입 path 활성화. v2 Page-First traversal 정책 보존:
+ // () — byte 주입 path 활성화. Page-First traversal 정책 보존:
  // Document 는 mutation 없이 그대로 반환, ImageData Map 만 산출.
  val imageDataMap = mutableMapOf<String, ImageData>()
 
@@ -432,7 +432,7 @@ class DnoteDocumentSerializer(
  * EPUB 관례 차용 — 매직 바이트 역할 수행.
  * STORED 작성을 위해 size, compressedSize, crc 사전 설정 필수.
  *
- * 본 메서드는 v1 / v2 공통 — Domain Model 에 의존하지 않습니다.
+ * 본 메서드는 공통 — Domain Model 에 의존하지 않습니다.
  */
  private fun writeMimetypeEntry(zip: ZipOutputStream) {
  val bytes = DnoteFormat.MIME_TYPE.toByteArray(Charsets.UTF_8)
@@ -506,7 +506,7 @@ class DnoteDocumentSerializer(
  * 1-pass + DigestOutputStream tee — kotlinx.serialization 의 encodeToStream 이 byte 를
  * write 하면 동시에 SHA-256 누적.
  *
- * v2 에서는 [Document] 가 `pages: List<Page>` 를 보유하며, sealed `Page` (PermanentPage /
+ * 현재는 [Document] 가 `pages: List<Page>` 를 보유하며, sealed `Page` (PermanentPage /
  * EphemeralPage) + sealed `PageElement` (StrokeElement / ShapeElement / ImageElement) 의
  * polymorphic 직렬화는 kotlinx.serialization 의 [classDiscriminator] = "type" + 각 자식의
  * `@SerialName` 으로 자동 처리됩니다 (검증).
@@ -569,7 +569,7 @@ class DnoteDocumentSerializer(
  /**
  * 모든 ZIP entry 를 메모리 Map 으로 읽고, mimetype entry 검증을 동시 수행합니다.
  *
- * 본 메서드는 v1 / v2 공통 — Domain Model 에 의존하지 않습니다.
+ * 본 메서드는 공통 — Domain Model 에 의존하지 않습니다.
  */
  private fun readAllEntries(input: InputStream): Map<String, ByteArray> {
  val entries = LinkedHashMap<String, ByteArray>()
@@ -666,7 +666,7 @@ class DnoteDocumentSerializer(
  * kotlinx.serialization 또는 [DnoteManifest.init] / [DnoteFormatVersion.parse] 의
  * 검증 실패는 모두 [CorruptedContainerException] 으로 wrap 합니다.
  *
- * 본 메서드는 v1 / v2 공통 — Domain Model 에 의존하지 않습니다.
+ * 본 메서드는 공통 — Domain Model 에 의존하지 않습니다.
  */
  @OptIn(ExperimentalSerializationApi::class)
  private fun parseManifest(bytes: ByteArray): DnoteManifest {
@@ -708,7 +708,7 @@ class DnoteDocumentSerializer(
  /**
  * manifest.parts 의 모든 part 에 대해 존재성 + SHA-256 검증을 수행합니다.
  *
- * 본 메서드는 v1 / v2 공통 — Domain Model 에 의존하지 않습니다.
+ * 본 메서드는 공통 — Domain Model 에 의존하지 않습니다.
  *
  * @throws CorruptedContainerException 무결성 검증 실패
  */
@@ -741,12 +741,12 @@ class DnoteDocumentSerializer(
  /**
  * document.json byte → [Document] 역직렬화.
  *
- * v2 에서는 sealed `Page` (PermanentPage / EphemeralPage) + sealed `PageElement`
+ * 현재는 sealed `Page` (PermanentPage / EphemeralPage) + sealed `PageElement`
  * (StrokeElement / ShapeElement / ImageElement) 의 polymorphic decode 가
  * kotlinx.serialization 의 [classDiscriminator] = "type" + 각 자식의 `@SerialName`
  * 으로 자동 처리됩니다 (검증).
  *
- * 양방향 부모 참조 (parent reference) 가 v2 에서 폐기되었으므로 reflection 기반
+ * 양방향 부모 참조 (parent reference) 가 현재 폐기되었으므로 reflection 기반
  * 부모 참조 복원기 후처리 단계가 더 이상 존재하지 않습니다 (R4 회복).
  *
  * @throws DeserializationException 도메인 모델 역직렬화 실패 (알 수 없는 type 등)
@@ -776,7 +776,7 @@ class DnoteDocumentSerializer(
  * 의 `byteSource` lambda 안에서 lookup 가능하도록 wire 합니다 (— DIP
  * 정합).
  *
- * # v2 traversal 정책 (보존)
+ * # traversal 정책 (보존)
  *
  * [com.starpiece.docunote.domain.document.model.ImageElement] 는 `referenceKey: String`
  * 만 보유하며 바이너리는 *모델 외부* 에서 관리됩니다 (.dnote v2.2 §6.6.4). 본 메서드의
@@ -804,7 +804,7 @@ class DnoteDocumentSerializer(
  * @throws CorruptedContainerException ImageElement 가 참조한 referenceKey 가 [entries] 에 누락 시
  */
  private fun restoreImages(document: Document, entries: Map<String, ByteArray>) {
- // v2 Page-First traversal — 모든 Page (PermanentPage / EphemeralPage) 의 overlays
+ // Page-First traversal — 모든 Page (PermanentPage / EphemeralPage) 의 overlays
  // 에서 ImageElement 만 필터링하여 referenceKey 존재성 검증.
  // sealed Page 분기는 추상 property `overlays` 로 자연 흡수됨.
  // 동일 referenceKey 의 다중 ImageElement (같은 image 의 다중 placement) 시 sink 중복
@@ -892,7 +892,7 @@ class DnoteDocumentSerializer(
  /**
  * 모든 의존성을 주입하는 internal 팩토리 (테스트 전용).
  *
- * v2 에서는 reflection 기반 부모 참조 복원기 의존이 폐기되어 [Json] 만 주입합니다.
+ * 현재는 reflection 기반 부모 참조 복원기 의존이 폐기되어 [Json] 만 주입합니다.
  *
  * # ()
  *

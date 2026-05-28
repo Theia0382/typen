@@ -51,7 +51,7 @@ import kotlin.math.sqrt
  * - 객체 생성 최소화 (ArrayList 사전 할당)
  *
  * @property dpi 디스플레이 DPI (EMU -> Pixel 변환용)
- * # v1 → v2 마이그레이션
+ * # 도메인 모델
  *
  * 본 generator 의 입력은 [StrokeElement] (PageElement sealed 자식 1/3) 입니다 — v1
  * `Stroke` (`handwriting/model/Stroke.kt`) 는 폐기되었습니다. DeterministicBrush 알고리즘

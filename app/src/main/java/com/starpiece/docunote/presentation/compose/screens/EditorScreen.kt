@@ -280,7 +280,7 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
  * - splitPageAtCursor / focus / 키보드 이동 — .
  * - EditorCanvas (PageViewport / ViewportManager 결선) — .
  *
- * @param editorViewModel v2 단일 [EditorViewModel] (5 specialized VM cascading 폐기).
+ * @param editorViewModel 단일 [EditorViewModel] (5 specialized VM cascading 폐기).
  * @param editorDependencies Editor 공유 의존성.
  * @param initialInputMode 초기 입력 모드 (기본값: TextInput).
  */

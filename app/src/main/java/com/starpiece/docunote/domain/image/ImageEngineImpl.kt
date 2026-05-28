@@ -11,12 +11,12 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * # 책임 (builder-only)
  *
  * referenceKey + MIME + 픽셀 크기 + DPI 입력으로부터 immutable [ImageElement] (PageElement
- * sealed 자식 3/3) 를 산출합니다. Document mutation 책임은 보유하지 않습니다 (v1 의
+ * sealed 자식 3/3) 를 산출합니다. Document mutation 책임은 보유하지 않습니다 (legacy 의
  * `Paragraph.addElement` 직접 호출 / `parentParagraph` 양방향 참조 설정 패턴 폐기) —
  * Page.overlays 추가는 호출자 (ImageViewModel) 가
  * [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay] 로 dispatch 합니다.
  *
- * # v1 → v2 마이그레이션
+ * # 도메인 모델
  *
  * - legacy `imageData: String` (Base64 inline) → [ImageElement.referenceKey] (`.dnote` media/
  *   파트 entry key) 정합.

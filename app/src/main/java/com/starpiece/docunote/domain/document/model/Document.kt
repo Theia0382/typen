@@ -11,9 +11,9 @@ import kotlinx.serialization.Serializable
  * [pages] 는 보통 PermanentPage 1 개 + 그 자식 EphemeralPage 0..n 으로 구성되며,
  * PermanentPage 가 모든 텍스트 흐름의 owner 입니다.
  *
- * # v1 → v2 변경 요약
+ * # 변경 요약
  *
- * | 항목 | v1 | v2 |
+ * | 항목 | legacy | |
  * |------|----|----|
  * | 자식 컬렉션 | `_sections: MutableList<Section>` (Section 다형) | `pages: List<Page>` immutable, sealed class 분기 |
  * | id 타입 | `String` | [DocumentId] (typed value class) |
@@ -43,7 +43,7 @@ import kotlinx.serialization.Serializable
  * # createEmpty() 정책
  *
  * legacy [Document.Companion.createEmpty] 는 Document → Section → Paragraph → Run(빈 텍스트)
- * 4 단 trie 를 생성했습니다. v2 는 Section 이 폐기되었으므로 Document → PermanentPage
+ * 4 단 trie 를 생성했습니다. Section 이 폐기되었으므로 Document → PermanentPage
  * → TextFlow → Paragraph → Run 의 5 단 (단 PermanentPage 는 자기 흐름 owner) 으로 재정의:
  *
  * ```kotlin
@@ -63,7 +63,7 @@ import kotlinx.serialization.Serializable
  *               Run(
  *                 id = RunId.generate(),
  *                 text = "",                    // 사용자 입력 전 초기 상태
- *                 format = SimpleTextFormat().toTextFormat()  // v1 패턴 보존 (12pt)
+ *                 format = SimpleTextFormat().toTextFormat()  // legacy 패턴 보존 (12pt)
  *               )
  *             )
  *           )
@@ -81,7 +81,7 @@ import kotlinx.serialization.Serializable
  * `Run` 의 [TextFormat] 기본 생성자 ([TextFormat.fontSize] = 22 = 11pt) 와
  * [SimpleTextFormat] (`fontSize = FontSizePresets.DEFAULT = 12f → toHalfPoints(12f) = 24 = 12pt`)
  * 는 *서로 다른 default* 를 갖습니다. legacy [Document.Companion.createEmpty] 가
- * `SimpleTextFormat().toTextFormat()` 을 사용했으므로 (line 248 v1 원본), v2 도 동일 패턴을
+ * `SimpleTextFormat().toTextFormat()` 을 사용했으므로 (line 248 legacy 원본), 도 동일 패턴을
  * 보존하여 새 문서 생성 시 폰트 크기 12pt (UI / Editor SSoT) 가 자연 적용되도록 합니다.
  * `SimpleTextFormat` 은 동일 Domain Layer (`domain/editor/model/EditorState.kt`) 의 클래스
  * 이므로 Domain Layer 순수성 위반 없음.
@@ -90,7 +90,7 @@ import kotlinx.serialization.Serializable
  *
  * - `presentation/compose/screens/library/LibraryRepository.createDocument`
  * - `presentation/...EditorScreen` (새 문서 생성 시)
- * - `app/src/test/.../TestUtils.kt` (v2 단위 테스트 인프라)
+ * - `app/src/test/.../TestUtils.kt` (단위 테스트 인프라)
  *
  * # Domain Layer 순수성
  *
@@ -122,7 +122,7 @@ class Document(
 
     companion object {
         /**
-         * 빈 문서 factory — Investigation §9.5 의 v2 잠정 시그니처 구현.
+         * 빈 문서 factory — Investigation §9.5 의 잠정 시그니처 구현.
          *
          * [Document] → [PermanentPage] (자기 [TextFlow] owner) → [Paragraph] (1 개, 빈 [Run])
          * 의 최소 valid 구조를 생성합니다. 다음 invariant 가 자연 만족됩니다:
@@ -142,7 +142,7 @@ class Document(
          * @return 비어있는 새 [Document] (PermanentPage 1 + 빈 paragraph 1 + 빈 run 1)
          */
         fun createEmpty(): Document {
-            // v1 패턴 보존: SimpleTextFormat().toTextFormat() — fontSize = 12pt (24 half-points)
+            // legacy 패턴 보존: SimpleTextFormat().toTextFormat() — fontSize = 12pt (24 half-points)
             val initialTextFormat = SimpleTextFormat().toTextFormat()
 
             val initialRun = Run(

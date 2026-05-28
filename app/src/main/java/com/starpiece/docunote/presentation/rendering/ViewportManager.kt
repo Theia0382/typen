@@ -468,11 +468,11 @@ class ViewportManager {
         document: Document,
         getParagraphBounds: (Paragraph) -> RectEMU
     ): List<Paragraph> {
-        // v2 Page-First Domain Model 정합.
+        // Page-First Domain Model 정합.
         //
-        // # v1 → v2 변경
+        // # 변경
         //
-        // | 항목 | v1 | v2 |
+        // | 항목 | legacy | |
         // |------|----|----|
         // | Document 자식 | `document.sections` (Section 다형) | `document.pages` (PermanentPage / EphemeralPage sealed) |
         // | Paragraph owner | Section.paragraphs | PermanentPage.flow.paragraphs |
@@ -574,7 +574,7 @@ class ViewportManager {
      *
      * # V2-4 = A — `getVisibleParagraphs` sibling 보존
      *
-     * 본 메서드는 v1 단위 [getVisibleParagraphs] 와 sibling 으로 공존한다. 본 메서드가
+     * 본 메서드는 legacy 단위 [getVisibleParagraphs] 와 sibling 으로 공존한다. 본 메서드가
      * Page 단위 culling, [getVisibleParagraphs] 가 Paragraph 단위 culling 으로 책임 분리.
      * Stage 폐기 0 — 두 메서드가 호출처에서 공존한다.
      *

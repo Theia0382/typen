@@ -80,8 +80,8 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * # 도메인 명명 — `CursorLayer`
  *
  * 약식 식별자 (`CL`, `CursorL`) 사용 금지. 기존 placeholder ( 의 21 줄 placeholder, 폐기된
- * v1 [com.starpiece.docunote.domain.layout.model.DocumentPosition] 의존 + Compose drawBehind
- * cursor blink 의 v1 본문 폐기 —  정합) 의 본 Layer 책임을 보존하면서 v2 단일 cursor
+ * legacy [com.starpiece.docunote.domain.layout.model.DocumentPosition] 의존 + Compose drawBehind
+ * cursor blink 의 legacy 본문 폐기 —  정합) 의 본 Layer 책임을 보존하면서 단일 cursor
  * StateFlow + LayoutEngine.resolveCaretPosition 의존으로 본문 격상.
  *
  * @param cursor 현재 [Cursor] (paragraphId / charOffset SSoT 식별자).

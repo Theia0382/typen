@@ -23,7 +23,7 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 import com.starpiece.docunote.presentation.rendering.util.HandleRenderer
 import java.lang.ref.WeakReference
 // : legacy class 가 `ShapeRendererImpl` 로 rename 되었으므로 동명 충돌 해소 —
-//   동일 패키지 안 단순명 `ShapeRenderer` 는 v2 sub-renderer interface 만 점유한다.
+//   동일 패키지 안 단순명 `ShapeRenderer` 는 sub-renderer interface 만 점유한다.
 //   Kotlin convention 안 `Interface + InterfaceImpl` 패턴 정합 (TextRendererImpl / BackgroundRendererImpl).
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 
@@ -76,7 +76,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * # 알고리즘 — module-internal 캡슐화 보존 (UDQ-6 = C)
      *
      * 본 메서드는 기존 [renderShapeElement] 의 알고리즘 (Path 캐싱 + ShapeStyle 적용 +
-     * arrow head 합성) 을 그대로 위임 호출한다. v1 / v2 의 ShapeElement 는 inline 필드
+     * arrow head 합성) 을 그대로 위임 호출한다. legacy / 현재 ShapeElement 는 inline 필드
      * (shapeType / geometry / style / transform) 가 동일하므로 알고리즘 재작성 불필요.
      *
      * # mediaContext 흡수 (Renderer spec v0.1 §3.2 / §11.4)
@@ -93,7 +93,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
         element: ShapeElement,
         mediaContext: RenderMediaContext
     ) {
-        // 기존 v1 알고리즘 (Path 캐싱 + ShapeStyle + arrow head) 위임 — 알고리즘 동등.
+        // 기존 legacy 알고리즘 (Path 캐싱 + ShapeStyle + arrow head) 위임 — 알고리즘 동등.
         // mediaContext.dpi 와 본 클래스의 dpi 가 동일 가정 (DI Module 책임).
         renderShapeElement(canvas, element)
     }
@@ -319,7 +319,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      *
      * Page-First Domain Model 의 [ShapeElement] 는 `bounds` / `transform` 필드를
      * 직접 노출하므로, 본 메서드에서
-     * [HandleRenderer.renderHandles] 의 v2-호환 신규 오버로드 (`bounds + transform` 직접 path)
+     * [HandleRenderer.renderHandles] 의 호환 신규 오버로드 (`bounds + transform` 직접 path)
      * 에 위임하여  정합 (8 ResizeHandle + 1 RotationHandle — ) 의
      * SSoT DRY 위임 path 를 회복합니다.
      *
@@ -438,7 +438,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * @return Android Path
      */
     private fun getOrCreatePath(element: ShapeElement): Path {
-        //  : v2 ShapeElement.id 가 ElementId 타입 (Page-First Domain
+        //  : ShapeElement.id 가 ElementId 타입 (Page-First Domain
         // Model v2). pathCache 의 String key 와 정합을 위해 ElementId.raw 직접 참조.
         //  영역에서 pathCache key 타입 자체를 ElementId 로 격상 시 본 변환 폐기.
         val cached = pathCache.get(element.id.raw)?.get()

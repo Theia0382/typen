@@ -15,14 +15,14 @@ import kotlinx.serialization.Serializable
  * Page-First Domain Model 재작성: 기존 legacy `ShapeElement: ParagraphElement` 에서
  * `ShapeElement: PageElement` 로 sealed 분기를 변경합니다.
  *
- * **변경 요약 (v1 → v2)**:
+ * **변경 요약 (legacy → v2)**:
  * - 부모 sealed: `ParagraphElement` → [PageElement]
- * - `parentParagraph: Paragraph?` 양방향 참조 **폐기** (v2 단방향 트리)
+ * - `parentParagraph: Paragraph?` 양방향 참조 **폐기** (단방향 트리)
  * - `bounds` 가 `var` (mutable) → `val` (immutable, [PageElement] 공통)
- * - `id` 타입: `String` → [ElementId] (v2 식별자 표준)
+ * - `id` 타입: `String` → [ElementId] ([ElementId])
  * - `SelectableElement` 인터페이스 구현 **폐기** → **삭제** (선택/핸들 책임은 Application/Presentation 으로 이전)
  *
- * **inline 필드 보존**: [shapeType] / [geometry] / [style] / [transform] 4 필드는 v1 의
+ * **inline 필드 보존**: [shapeType] / [geometry] / [style] / [transform] 4 필드는 legacy 의
  * 의미를 그대로 유지합니다. 좌표계는 모두 Page-local EMU.
  *
  * 직렬화: `@SerialName("shape")` 으로 [PageElement] sealed polymorphism discriminator 부여.

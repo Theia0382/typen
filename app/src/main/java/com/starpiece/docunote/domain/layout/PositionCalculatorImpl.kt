@@ -10,7 +10,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
 
 /**
- * PositionCalculator 의 v2 구현 —   의 D5 옵션 A (부분 통합 + 점진적 폐기) 정합.
+ * PositionCalculator 의 구현 —   의 D5 옵션 A (부분 통합 + 점진적 폐기) 정합.
  *
  * # 책임 분배 (Investigation D5 / Planning §3.5.1)
  *
@@ -18,15 +18,15 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  *
  * 1. **좌표 변환 (보존)**: Screen ↔ Content ↔ Document EMU ↔ Page-local EMU 의 순수 좌표 변환.
  *    DPI / TransformState (zoom / pan) / DEFAULT_SCREEN_*_PX fallback 등 좌표계 변환 책임만 담당합니다.
- *    본 영역은 v1 entity 의존이 0 이며,   에서 그대로 보존됩니다.
+ *    본 영역은 legacy entity 의존이 0 이며,   에서 그대로 보존됩니다.
  *
- * 2. **Hit Test / cursor query 위임 (v2 마이그레이션)**: [hitTest] / [calculateRect] /
- *    [calculateCursorRect] 의 본문은 [LayoutEngine] v2 의 [LayoutEngine.hitTestText] /
+ * 2. **Hit Test / cursor query 위임 (마이그레이션)**: [hitTest] / [calculateRect] /
+ *    [calculateCursorRect] 의 본문은 [LayoutEngine] 현재 [LayoutEngine.hitTestText] /
  *    [LayoutEngine.resolveCaretPosition] 등에 위임 + 결과를 화면 좌표 / [HitTestResult] /
  *    [Rectangle2D] 로 변환만 수행합니다. legacy 1,954 LOC 자체 hit test 로직 (findSectionAt /
- *    findParagraphAt / findRunAt 등 28 helper) 은 모두 v2 위임으로 단순화되었습니다.
+ *    findParagraphAt / findRunAt 등 28 helper) 은 모두 위임으로 단순화되었습니다.
  *
- * # v1 → v2 전환 매트릭스
+ * # 전환 매트릭스
  *
  * | 메서드 | 본문 | 책임 |
  * |--------|------|------|
@@ -35,30 +35,30 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  * | [documentToScreenPixel] | 보존 (EMU → pixel 단순 변환) | 좌표 변환 |
  * | [getParagraphScreenPosition] | 보존 (RectEMU 의 left/top → screen pixel) | 좌표 변환 |
  * | [documentToScreenRect] | 보존 (4-corner pixel 변환) | 좌표 변환 |
- * | [hitTest] | v2 위임 ([LayoutEngine.hitTestText]) | hit test |
- * | [calculateRect] | v2 위임 ([LayoutEngine.resolveCaretPosition]) | cursor query |
- * | [calculateCursorRect] | v2 위임 ([LayoutEngine.resolveCaretPosition]) | cursor query |
+ * | [hitTest] | 위임 ([LayoutEngine.hitTestText]) | hit test |
+ * | [calculateRect] | 위임 ([LayoutEngine.resolveCaretPosition]) | cursor query |
+ * | [calculateCursorRect] | 위임 ([LayoutEngine.resolveCaretPosition]) | cursor query |
  * | [screenToContentWithTransform] | 보존 (Transform 역변환) | 좌표 변환 |
  * | [contentToScreenWithTransform] | 보존 (Transform 변환) | 좌표 변환 |
  * | [documentToScreenPixelWithTransform] | 보존 (EMU → screen) | 좌표 변환 |
  *
  * # 195 errors → 0 (D7 정합)
  *
- * 본 클래스의 v1 의존 (`Section` / `Paragraph` 인스턴스 / `paragraph.runs` / `paragraph.mapToRun` /
- * `findSectionAt` 등) 은 모두 폐기되었으며, v2 entity ([com.starpiece.docunote.domain.document.model.PageId] /
+ * 본 클래스의 legacy 의존 (`Section` / `Paragraph` 인스턴스 / `paragraph.runs` / `paragraph.mapToRun` /
+ * `findSectionAt` 등) 은 모두 폐기되었으며, entity ([com.starpiece.docunote.domain.document.model.PageId] /
  * [com.starpiece.docunote.domain.document.model.ParagraphId] / [com.starpiece.docunote.domain.document.model.RunId])
  * 만 사용합니다.  Investigation 의 195 errors → 0 회복 (Acceptance Criteria #3).
  *
  * # PositionCalculator interface 시그니처 보존 (Acceptance Criteria #5)
  *
  * 본 마이그레이션은 [PositionCalculator] 의 메서드 시그니처는 보존하되, 반환 타입 ([HitTestResult])
- * 과 입력 타입 ([DocumentPosition]) 의 내부 식별자만 v2 entity 기반으로 갱신했습니다.
+ * 과 입력 타입 ([DocumentPosition]) 의 내부 식별자만 entity 기반으로 갱신했습니다.
  * 호출자 (CursorViewModel / TextEditorViewModel / ParagraphViewModel / SelectionManagerImpl /
  * CursorLayer 등) 의 broad 마이그레이션은  (Editor 영역) 영역입니다.
  *
  * # Domain Layer 순수성
  *
- * `android.*` / `androidx.*` 의존 0. 본 클래스는 Page-First v2 entity ([Document] / [PermanentPage] /
+ * `android.*` / `androidx.*` 의존 0. 본 클래스는 Page-First entity ([Document] / [PermanentPage] /
  * [com.starpiece.docunote.domain.document.model.PageId] /
  * [com.starpiece.docunote.domain.document.model.ParagraphId] /
  * [com.starpiece.docunote.domain.document.model.RunId]) + Layout 영역 entity ([RectEMU] / [PointEMU] /
@@ -174,7 +174,7 @@ class PositionCalculatorImpl(
     }
 
     // ========================================================================
-    // Hit Test / cursor query 책임 (v2 LayoutEngine 위임)
+    // Hit Test / cursor query 책임 (LayoutEngine 위임)
     // ========================================================================
 
     @Throws(IllegalArgumentException::class, IllegalStateException::class)
@@ -226,7 +226,7 @@ class PositionCalculatorImpl(
             y = emuY - pageLocation.pageOffsetY
         )
 
-        // Step 6: v2 LayoutEngine.hitTestText 위임
+        // Step 6: LayoutEngine.hitTestText 위임
         val engine = layoutEngine
             ?: return HitTestResult.OutOfBounds(pageId = pageLocation.pageId)
         val textHitResult = engine.hitTestText(
@@ -263,7 +263,7 @@ class PositionCalculatorImpl(
     }
 
     override fun calculateRect(position: DocumentPosition): Rectangle2D {
-        // v2 LayoutEngine.resolveCaretPosition 위임 — caret 의 page-local RectEMU 반환.
+        // LayoutEngine.resolveCaretPosition 위임 — caret 의 page-local RectEMU 반환.
         // page-local → Document 전체 EMU 변환 → screen pixel 변환.
         val engine = layoutEngine ?: return Rectangle2D.EMPTY
         val caret = engine.resolveCaretPosition(

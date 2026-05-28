@@ -79,7 +79,7 @@ class CanvasThumbnailGenerator(
             // 1. 격리된 렌더링 스택 생성 (P6)
             val stack = stackFactory.create(document, width, height)
 
-            // 2. 레이아웃 계산 (페이지 분할 등) — Layout v2 캐시 사전 계산.
+            // 2. 레이아웃 계산 (페이지 분할 등) — Layout 캐시 사전 계산.
             stack.layoutEngine.calculateLayout(document)
 
             // 3. 비트맵 + 캔버스 준비 (배경 흰색)

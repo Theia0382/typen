@@ -10,26 +10,26 @@ import com.starpiece.docunote.domain.document.model.RunId
  * 화면 터치 좌표 → 문서 위치 매핑의 결과를 sealed hierarchy 로 표현합니다. 본 타입은 v1
  * 의 동명 타입을 Page-First Domain Model 식별자 기반으로 재정의한 것입니다.
  *
- * # v1 → v2 변경
+ * # 변경
  *
- * | 항목 | v1 | v2 (본 정의) |
+ * | 항목 | legacy | (본 정의) |
  * |------|----|----|
  * | 식별자 | `Section` / `Paragraph` / `Run` 인스턴스 직접 노출 | [PageId] / [ParagraphId] / [RunId] (typed value class) |
- * | Section 보유 | `Success.section: Section` | **폐기** (v2 Section 모델 폐기, [PageId] 가 대체) |
+ * | Section 보유 | `Success.section: Section` | **폐기** (Section 모델 폐기, [PageId] 가 대체) |
  * | Paragraph 인스턴스 | `Success.paragraph: Paragraph` (mutable v1) | [ParagraphId] (immutable value class) |
  * | Run 인스턴스 | `Success.run: Run` | [RunId] + segment 식별 (line / segment / charOffset) |
  * | NoSection / NoParagraph 분기 | `Section?` 인스턴스 노출 | [PageId] (있으면 정합 page) 만 노출 |
  *
- * v1 entity (`Section` / `Paragraph` / `Run`) 의존을 v2 식별자 기반으로 재정의하여
- * PositionCalculator 의 인터페이스 시그니처는 보존하면서 내부 식별자만 v2 기반으로 갱신합니다.
+ * legacy entity (`Section` / `Paragraph` / `Run`) 의존을 식별자 기반으로 재정의하여
+ * PositionCalculator 의 인터페이스 시그니처는 보존하면서 내부 식별자만 기반으로 갱신합니다.
  *
  * 호출자 (CursorViewModel / ParagraphViewModel / TextEditorViewModel 등) 는 `Success.section` /
- * `Success.paragraph` / `Success.run` 직접 참조 코드를 갖고 있으며, Editor 영역에서 v2 entity 기반으로
+ * `Success.paragraph` / `Success.run` 직접 참조 코드를 갖고 있으며, Editor 영역에서 entity 기반으로
  * 일괄 마이그레이션 합니다.
  *
  * # Domain Layer 순수성
  *
- * `android.*` / `androidx.*` 의존 0. Page-First v2 entity ([PageId] / [ParagraphId] / [RunId]) 만 의존.
+ * `android.*` / `androidx.*` 의존 0. Page-First entity ([PageId] / [ParagraphId] / [RunId]) 만 의존.
  *
  * @see PositionCalculator.hitTest
  * @see com.starpiece.docunote.domain.layout.LayoutEngine.hitTestText
@@ -39,7 +39,7 @@ sealed interface HitTestResult {
     /**
      * 성공 — 좌표가 텍스트 위치에 hit.
      *
-     * @property pageId hit 한 Page 의 식별자 (PermanentPage / EphemeralPage 모두 가능 — v2 displayPage)
+     * @property pageId hit 한 Page 의 식별자 (PermanentPage / EphemeralPage 모두 가능 — displayPage)
      * @property paragraphId hit 한 paragraph 의 식별자
      * @property runId hit 한 segment 가 속한 [com.starpiece.docunote.domain.document.model.Run] 의 식별자
      * @property paragraphIndex 부모 PermanentPage.flow.paragraphs 안 0-based paragraph index

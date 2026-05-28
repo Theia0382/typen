@@ -16,7 +16,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
  * 수행하며 — Document mutation (Page.overlays 추가) 은 호출자 ([com.starpiece.docunote.application.viewmodel.ShapeViewModel])
  * 가 [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay] 로 dispatch 합니다.
  *
- * # v1 → v2 마이그레이션
+ * # 도메인 모델
  *
  * - legacy `Paragraph.addElement` 직접 호출 + `parentParagraph` 양방향 참조 설정 책임 폐기
  *   → Document mutation 은 [com.starpiece.docunote.domain.editor.EditorEngine] 의 4-step

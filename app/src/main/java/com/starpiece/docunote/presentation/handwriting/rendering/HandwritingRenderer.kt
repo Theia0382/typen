@@ -364,12 +364,12 @@ class HandwritingRenderer(
     /**
      * [StrokeElement] 렌더링 — module-internal 진입점 (Path 캐시 + Paint 풀 + 가변 굵기 분기).
      *
-     * v2 page overlay 의 [StrokeElement] 를 캐시 기반으로 렌더링합니다. 외부 호출자는
+     * page overlay 의 [StrokeElement] 를 캐시 기반으로 렌더링합니다. 외부 호출자는
      * 본 메서드 또는 [render] (StrokeRenderer interface) 중 적절한 것을 사용합니다.
      *
-     * # v1 → v2 마이그레이션 ( )
+     * # 도메인 모델 ( )
      *
-     * legacy `renderDrawingElement(element: DrawingElement)` 는 폐기되었습니다 — v2 의
+     * legacy `renderDrawingElement(element: DrawingElement)` 는 폐기되었습니다 — 현재
      * 각 stroke 는 [Page.overlays] 안 독립된 [StrokeElement] 이므로, 호출자는 페이지
      * 단위로 본 메서드를 element 마다 직접 호출합니다 (Page-First 정합).
      *

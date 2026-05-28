@@ -19,11 +19,11 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
  * 생성은 [StrokePathGenerator] 가 담당합니다 (Catmull-Rom Spline 보간 + variable-width
  * outline + tangent-continuous caps).
  *
- * # v1 → v2 마이그레이션 정합
+ * # 도메인 모델 정합
  *
  * legacy `Stroke` (`handwriting/model/Stroke.kt`) 는 폐기되었으며, 본 변환기는 v2
  * [StrokeElement] (PageElement sealed 자식 1/3) 의 `points: List<StrokePoint>` 를 직접
- * 사용합니다. [StrokePoint] 자체의 좌표 / 필압 / timestamp 시그니처는 v1 / v2 동일.
+ * 사용합니다. [StrokePoint] 자체의 좌표 / 필압 / timestamp 시그니처는 legacy / 동일.
  *
  * @see StrokeElement
  * @see StrokePathGenerator
@@ -35,7 +35,7 @@ object StrokePathConverter {
      * EMU 좌표계로 저장된 `points` 를 픽셀 단위 Path 로 변환합니다. DPI 를 고려하여
      * 좌표를 변환합니다 ([CoordinateSystem.emuToPixel] SSoT).
      *
-     * @param element 변환할 [StrokeElement] (Domain v2 Page overlay element).
+     * @param element 변환할 [StrokeElement] (Domain Page overlay element).
      * @param dpi 화면 DPI (EMU → Pixel 변환 스칼라).
      * @return Android [Path] 객체 (렌더링 용도, 중심선).
      */

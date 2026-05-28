@@ -16,10 +16,10 @@ import com.starpiece.docunote.BuildConfig
  * (`.dnote` media/ 파트 entry key) 를 키로 Bitmap 인스턴스를 LRU 캐시합니다. 동일 이미지의
  * 반복 디코딩을 방지합니다.
  *
- * # v1 → v2 마이그레이션
+ * # 도메인 모델
  *
  * - legacy `get(imageId, base64Data)` → [get] (`referenceKey`, byte source provider) 정합.
- * - legacy `ImageElement.imageData: String` (Base64 inline) 의존 폐기 → v2 byte source 는
+ * - legacy `ImageElement.imageData: String` (Base64 inline) 의존 폐기 → byte source 는
  *   호출자가 lambda 로 주입 (LibraryRepository 가 `.dnote` media/ 파트에서 byte 를 읽어
  *   주입 — 후속 이슈 영역).
  * - 캐시 키: `String` referenceKey 보존 (`media/img-{uuid}.{ext}` 명명 규칙 — `.dnote`

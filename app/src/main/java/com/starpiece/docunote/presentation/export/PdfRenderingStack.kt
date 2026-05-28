@@ -13,7 +13,7 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
  * # [RenderingPipeline] interface
  *
  * `pipeline` 필드 타입은 v2
- * [RenderingPipeline] interface 로 격상되었습니다. 호출자 ([PdfExporterImpl]) 는 v2 진입점
+ * [RenderingPipeline] interface 로 격상되었습니다. 호출자 ([PdfExporterImpl]) 는 진입점
  * (`renderPage` / `renderDocument` / `renderViewport` / `invalidateAllCaches`) 만 사용합니다.
  *
  * # 격리 보장
@@ -30,7 +30,7 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
  * val factory = PdfRenderingStackFactory(context, logger, fontResolver)
  * val stack = factory.create(document, pageWidthPt = 595, pageHeightPt = 842)
  * stack.layoutEngine.calculateLayout(document)
- * // v2 진입점 — RenderMediaContext 로 매체 차이 표현.
+ * // 진입점 — RenderMediaContext 로 매체 차이 표현.
  * stack.pipeline.renderDocument(document, mediaContext, onPageBegin, onPageEnd)
  * ```
  *

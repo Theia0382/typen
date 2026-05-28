@@ -15,10 +15,10 @@ import com.starpiece.docunote.presentation.layout.AndroidLineBreaker
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
-// v2 RenderingPipeline 으로 격상 완료.
+// RenderingPipeline 으로 격상 완료.
 //   본 팩토리는 [RenderingPipeline] interface + [RenderingPipelineImpl] + [DefaultPageRenderer]
 //   + 5 sub-renderer (TextRendererImpl / BackgroundRendererImpl / HandwritingRenderer /
-//   `presentation.shape.rendering.ShapeRendererImpl` v2 wire / `presentation.image.rendering.ImageRendererImpl` v2 wire)
+//   `presentation.shape.rendering.ShapeRendererImpl` wire / `presentation.image.rendering.ImageRendererImpl` wire)
 //   를 직접 생성하여 격리된 PDF 렌더링 스택을 구성합니다.
 import com.starpiece.docunote.presentation.rendering.BackgroundRendererImpl
 import com.starpiece.docunote.presentation.rendering.DefaultPageRenderer
@@ -29,7 +29,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
 import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
 
 /**
- * PDF Export 전용 격리 렌더링 스택 팩토리 (  +   v2 마이그레이션).
+ * PDF Export 전용 격리 렌더링 스택 팩토리 (  +   마이그레이션).
  *
  * # 책임
  *
@@ -103,13 +103,13 @@ import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
  *
  * 각 호출이 끝나면 GC 가 자동 회수 → 메모리 누수 없음.
  *
- * # 사용 예 (  v2 시그니처)
+ * # 사용 예 (  시그니처)
  *
  * ```kotlin
  * val factory = PdfRenderingStackFactory(context, logger, fontResolver, byteSourceResolver)
  * val stack = factory.create(document, pageWidthPt = 595, pageHeightPt = 842)
  * stack.layoutEngine.calculateLayout(document)
- * // v2 진입점 — RenderMediaContext 로 매체 차이 표현, page-local 좌표 정렬 호출자 책임.
+ * // 진입점 — RenderMediaContext 로 매체 차이 표현, page-local 좌표 정렬 호출자 책임.
  * ```
  *
  * # SSoT 통합 이력 ( )
@@ -173,7 +173,7 @@ class PdfRenderingStackFactory(
         val textMeasurement = AndroidTextMeasurement(paintPool)
         val lineBreaker = AndroidLineBreaker(textMeasurement, paintPool)
 
-        //  /  : LayoutEngineImpl v2 시그니처 =
+        //  /  : LayoutEngineImpl 시그니처 =
         //   (textMeasurement, lineBreaker, defaultDpi, cacheConfig).
         //   ViewModelModule §LayoutEngine factory 정합.
         val layoutEngine: LayoutEngine = LayoutEngineImpl(
@@ -191,7 +191,7 @@ class PdfRenderingStackFactory(
             setScreenSize(pageWidthPt.toFloat(), pageHeightPt.toFloat())
         }
 
-        // 5 sub-renderer 인스턴스 (v2 interface 정합)
+        // 5 sub-renderer 인스턴스 (interface 정합)
         //  D-174-8 = A — R-174-4 해소: byteSourceResolver 인자 명시 주입.
         //   2-인자 호출 (EMPTY fallback) → 3-인자 호출 (DI MediaBytesStore singleton 주입)
         //   path 안 referenceKey → raw byte → Bitmap 디코딩 결선 정합.

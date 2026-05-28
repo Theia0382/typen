@@ -17,7 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.R
-// v1 ParagraphViewModel / RenderingViewModel 폐기에 따라
+// legacy ParagraphViewModel / RenderingViewModel 폐기에 따라
 // [EditorViewModel] 단일 진입점으로 마이그레이션.
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.domain.editor.EditorCommand
@@ -115,9 +115,9 @@ class MainActivity : ComponentActivity() {
     /**
      * EditorScreenHost 활성화 동안의 ViewModel 임시 보관 스코프.
      *
-     * # v2 변경
+     * # 변경
      *
-     * v1 5 ViewModel cascading 폐기에 따라 단일 [EditorViewModel] 만 보관합니다.
+     * legacy 5 ViewModel cascading 폐기에 따라 단일 [EditorViewModel] 만 보관합니다.
      * Clipboard helper 4종 (Cut / Copy / Paste / Delete) 는 [EditorViewModel.dispatch]
      * + [EditorCommand] 로 라우팅됩니다.
      */
@@ -250,7 +250,7 @@ class MainActivity : ComponentActivity() {
     // Cut/Copy/Paste/Delete (EditorScreenHost → MainActivity 위임)
     // ============================================
 
-    // v1 ParagraphViewModel.handleCut/Copy/Paste/Delete 폐기.
+    // legacy ParagraphViewModel.handleCut/Copy/Paste/Delete 폐기.
     //
     // Selection 텍스트 추출 / Clipboard 양방향 결선 본문은  ~ 6 영역에서 v2
     // [com.starpiece.docunote.domain.editor.EditorEngine] 의 selection-aware text extraction

@@ -1,7 +1,7 @@
 package com.starpiece.docunote.domain.layout.cache
 
 /**
- * LayoutEngine v2 의 3-tier LRU 캐시 entry 한도 설정 — LayoutEngine spec v0.3 §13.2 정합.
+ * LayoutEngine 현재 3-tier LRU 캐시 entry 한도 설정 — LayoutEngine spec v0.3 §13.2 정합.
  *
  * # 3-tier 캐시 (DI9 옵션 A — spec default)
  *

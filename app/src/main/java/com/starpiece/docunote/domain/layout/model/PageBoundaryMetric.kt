@@ -13,7 +13,7 @@ import com.starpiece.docunote.domain.document.model.PageId
  *
  * legacy 단일 인덱스 `lastFitParaIndex` 만으로는 paragraph 한 페이지를 초과하는 경우 (1
  * paragraph 가 N line 을 차지하여 page boundary 에서 char-level 분할이 필요한 경우) 분할 위치를 표현할 수 없다.
- * v2 는 이를 `(lastFitParaIndex, lastFitCharInPara)` tuple 로 확장하여 char-level boundary
+ * 이를 `(lastFitParaIndex, lastFitCharInPara)` tuple 로 확장하여 char-level boundary
  * 위치를 정확히 표현한다.
  *
  * # 산출 정책 (LayoutEngine spec v0.3 §3.4 — `computeFitRange(P)`)

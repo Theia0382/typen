@@ -15,7 +15,7 @@ import com.starpiece.docunote.presentation.layout.AndroidLineBreaker
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.FontResolver
 import com.starpiece.docunote.presentation.layout.PaintPool
-// v2 RenderingPipeline 으로 격상 완료.
+// RenderingPipeline 으로 격상 완료.
 //   본 팩토리는 [RenderingPipeline] interface + [RenderingPipelineImpl] + [DefaultPageRenderer]
 //   + 5 sub-renderer 를 직접 생성하여 격리된 Thumbnail 렌더링 스택을 구성합니다.
 import com.starpiece.docunote.presentation.rendering.BackgroundRendererImpl
@@ -26,7 +26,7 @@ import com.starpiece.docunote.presentation.rendering.TextRendererImpl
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
 
 /**
- * 썸네일 전용 렌더링 스택 팩토리 (  Step 2 +   v2 마이그레이션).
+ * 썸네일 전용 렌더링 스택 팩토리 (  Step 2 +   마이그레이션).
  *
  * # 책임
  *
@@ -42,7 +42,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  * - [RenderingPipelineImpl] = [RenderingPipeline] 의 표준 구현 (4 진입점).
  * - [DefaultPageRenderer] = [PageRenderer] 의 표준 구현 — 한 [Page] 의 합성 결정론.
  * - 5 sub-renderer (TextRendererImpl / BackgroundRendererImpl / HandwritingRenderer /
- *   ShapeRenderer / ImageRenderer — 모두 v2 sub-renderer interface 정합).
+ *   ShapeRenderer / ImageRenderer — 모두 sub-renderer interface 정합).
  *
  * # Koin 우회 (KISS)
  *
@@ -59,13 +59,13 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  *
  * 각 호출이 끝나면 GC 가 자동 회수 → 메모리 누수 없음.
  *
- * # 사용 예 (  v2 시그니처)
+ * # 사용 예 (  시그니처)
  *
  * ```kotlin
  * val factory = ThumbnailRenderingStackFactory(context, logger, fontResolver, byteSourceResolver)
  * val stack = factory.create(document, widthPx = 400, heightPx = 560)
  * stack.layoutEngine.calculateLayout(document)
- * // v2 진입점 — RenderMediaContext 로 매체 차이 표현.
+ * // 진입점 — RenderMediaContext 로 매체 차이 표현.
  * ```
  *
  * @property context Application [Context] (DPI / density 조회용)
@@ -107,7 +107,7 @@ class ThumbnailRenderingStackFactory(
         val textMeasurement = AndroidTextMeasurement(paintPool)
         val lineBreaker = AndroidLineBreaker(textMeasurement, paintPool)
 
-        //  /  : LayoutEngineImpl v2 시그니처 =
+        //  /  : LayoutEngineImpl 시그니처 =
         //   (textMeasurement, lineBreaker, defaultDpi, cacheConfig).
         //   ViewModelModule §LayoutEngine factory 정합.
         val layoutEngine: LayoutEngine = LayoutEngineImpl(
@@ -125,7 +125,7 @@ class ThumbnailRenderingStackFactory(
             setScreenSize(widthPx.toFloat(), heightPx.toFloat())
         }
 
-        // 5 sub-renderer 인스턴스 (v2 interface 정합)
+        // 5 sub-renderer 인스턴스 (interface 정합)
         //  D-174-8 = A — R-174-4 해소: byteSourceResolver 인자 명시 주입.
         //   2-인자 호출 (EMPTY fallback) → 3-인자 호출 (DI MediaBytesStore singleton 주입)
         //   path 안 referenceKey → raw byte → Bitmap 디코딩 결선 정합.
@@ -156,7 +156,7 @@ class ThumbnailRenderingStackFactory(
 }
 
 /**
- * 썸네일 생성에 필요한 격리된 렌더링 컴포넌트 묶음 (  Step 2 +   v2 격상).
+ * 썸네일 생성에 필요한 격리된 렌더링 컴포넌트 묶음 (  Step 2 +   격상).
  *
  * [ThumbnailRenderingStackFactory.create] 가 반환하는 일회용 그래프.
  * 호출 흐름이 끝나면 GC 가 회수하므로 별도 dispose 불필요.

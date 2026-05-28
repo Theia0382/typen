@@ -12,7 +12,7 @@ import com.starpiece.docunote.domain.document.model.ImageElement
  * Document mutation (Page.overlays 추가) 은 호출자 ([com.starpiece.docunote.application.viewmodel.ImageViewModel])
  * 가 [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay] 로 dispatch 합니다.
  *
- * # v1 → v2 마이그레이션
+ * # 도메인 모델
  *
  * - legacy `ImageElement.imageData: String` (Base64 inline) 폐기 → [ImageElement.referenceKey]
  *   (`.dnote` media/ 파트 entry key) 단일화 (.dnote v2.1 §6.6.4).

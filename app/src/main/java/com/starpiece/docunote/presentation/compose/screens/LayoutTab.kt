@@ -41,11 +41,11 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 /**
  * LAYOUT 탭 컨텐츠 (용지 크기 / 여백 / 방향 설정).
  *
- * # v2 PageSettings 정합
+ * # PageSettings 정합
  *
- * v1 PageSettings 의 helper API (`withPreset` / `withOrientation` / `withMarginPreset` /
+ * legacy PageSettings 의 helper API (`withPreset` / `withOrientation` / `withMarginPreset` /
  * `withMargins` / `marginTop` / `marginBottom` / `marginLeft` / `marginRight` / `preset` /
- * `marginPreset`) 가 [PageSettings] 에서 폐기됨에 따라, 본 컴포저블은 v2 sub-data class
+ * `marginPreset`) 가 [PageSettings] 에서 폐기됨에 따라, 본 컴포저블은 sub-data class
  * ([PageSize] / [PageMargins] / [Orientation]) + Presentation Layer enum
  * ([PageOrientation]) 직접 변환 패턴으로 재구성됩니다.
  *
@@ -165,7 +165,7 @@ fun LayoutTab(
     }
 }
 
-// ===== v2 Helper extensions (Presentation Layer 영역) =====
+// ===== Helper extensions (Presentation Layer 영역) =====
 
 /**
  * [PageSettings] 의 [PageSize] 를 [PageSizePreset] 으로 자동 감지.

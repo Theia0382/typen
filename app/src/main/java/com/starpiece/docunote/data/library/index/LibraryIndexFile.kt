@@ -9,7 +9,7 @@ import kotlinx.serialization.Serializable
  * 라이브러리 항목 메타데이터의 디스크 표현. [LibraryIndexStore] 가 직렬화/역직렬화하며,
  * 외부 노출이 필요 없으므로 `internal` 가시성으로 제한합니다.
  *
- * # 스키마 (v1)
+ * # 스키마
  *
  * ```json
  * {
@@ -41,7 +41,7 @@ import kotlinx.serialization.Serializable
  * - `ignoreUnknownKeys = true` (Json 설정) → 향후 필드 추가 시 forward compat
  * - `encodeDefaults = true` (Json 설정) → default 명시적 인코딩으로 wire format 안정성
  *
- * @property schemaVersion 인덱스 스키마 버전 (v1 기준 = [CURRENT_SCHEMA_VERSION])
+ * @property schemaVersion 인덱스 스키마 버전 (legacy 기준 = [CURRENT_SCHEMA_VERSION])
  * @property items 라이브러리 항목 목록
  * @property modifiedAt 인덱스 자체의 마지막 갱신 시각 (ISO-8601 UTC, 디버깅 용)
  *
@@ -56,7 +56,7 @@ data class LibraryIndexFile(
 ) {
  companion object {
  /**
- * 현재 스키마 버전 (v1).
+ * 현재 스키마 버전.
  *
  * 마이그레이션이 필요한 변경 (필드 제거 / 의미 변경 등) 시 증가시킵니다.
  * mismatch 시 [LibraryIndexStore.load] 는 손상으로 간주하여 null 을 반환하며,

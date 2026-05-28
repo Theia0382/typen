@@ -95,7 +95,7 @@ class HandleRenderer {
      * [com.starpiece.docunote.domain.document.model.ImageElement] 의 `bounds` /
      * `transform` 필드를 직접 인자로 받아 편집 핸들을 렌더링합니다.
      *
-     * v2 element 의 `bounds` / `transform` 필드만 사용하여
+     * element 의 `bounds` / `transform` 필드만 사용하여
      * (8 ResizeHandle + 1 RotationHandle) 의 SSoT DRY 위임 path 를 제공합니다.
      *
      * [HandlePosition.boundsHandlePositions] 가 반환하는 9 핸들 (8 ResizeHandle + 1 RotationHandle)
@@ -115,8 +115,8 @@ class HandleRenderer {
      * 후속 path 가 도입됩니다.
      *
      * @param canvas Android [Canvas] (nativeCanvas)
-     * @param bounds 요소 바운딩 박스 (EMU 좌표) — v2 element 의 `bounds` 필드 직접 전달
-     * @param transform 요소 transform — v2 element 의 `transform` 필드 직접 전달
+     * @param bounds 요소 바운딩 박스 (EMU 좌표) — element 의 `bounds` 필드 직접 전달
+     * @param transform 요소 transform — element 의 `transform` 필드 직접 전달
      * @param dpi 화면 DPI (EMU → Pixel 변환용)
      *
      * @see HandlePosition.boundsHandlePositions

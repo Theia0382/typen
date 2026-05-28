@@ -17,8 +17,8 @@ import com.starpiece.docunote.domain.model.FontSizePresets
  *   (호환 wrapper 미도입 — D8 = B 정합).
  * - legacy `Paragraph.getTextLength()` helper 가 폐기되었으므로 본 entity 의 호출도
  *   `paragraph.runs.sumOf { it.text.length }` (textLength 동일 의미) 로 대체됩니다.
- * - 본 entity 는 v2 EditorEngine / EditorEngineImpl / EditorViewModel 와 무관하며,
- *   다른 Layer (Handwriting / Image / Shape / Compose) 의 v1 호출자가 마이그레이션 완료될 때까지
+ * - 본 entity 는 EditorEngine / EditorEngineImpl / EditorViewModel 와 무관하며,
+ *   다른 Layer (Handwriting / Image / Shape / Compose) 의 legacy 호출자가 마이그레이션 완료될 때까지
  *   잔존합니다.
  *
  * # 기존 의미 (legacy)
@@ -60,12 +60,12 @@ data class CursorPosition(
  *
  *
  * legacy `selection: SelectionModel?` 필드가 폐기되었습니다 (legacy `domain/editor/model/Selection.kt`
- * 폐기). v2 selection 은 [com.starpiece.docunote.domain.editor.Selection] (anchor / focus
+ * 폐기). selection 은 [com.starpiece.docunote.domain.editor.Selection] (anchor / focus
  * 두 [com.starpiece.docunote.domain.editor.Cursor] 표현) 으로 [EditorEngine] /
  * [EditorViewModel] 가 직접 관리합니다.
  *
- * 본 entity 는 v2 EditorViewModel 와 무관하며, 다른 Layer (Compose Layer / TextLayer) 의
- * v1 호출자가 마이그레이션 완료될 때까지 잔존합니다.
+ * 본 entity 는 EditorViewModel 와 무관하며, 다른 Layer (Compose Layer / TextLayer) 의
+ * legacy 호출자가 마이그레이션 완료될 때까지 잔존합니다.
  *
  * @property cursorPosition 현재 커서 위치
  * @property currentFormat 다음 입력에 적용될 서식

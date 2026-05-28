@@ -112,8 +112,8 @@ class AndroidLineBreaker(
         val runs = paragraph.runs
 
         // 빈 Paragraph 처리: 기본 높이의 빈 줄 1개 반환
-        //  : v2 ParagraphId → String 정합 (paragraph.id.raw).
-        // [ParagraphLineLayout.paragraphId] 는 String 타입이므로 v2 typed value class 의 raw 로 위임.
+        //  : ParagraphId → String 정합 (paragraph.id.raw).
+        // [ParagraphLineLayout.paragraphId] 는 String 타입이므로 typed value class 의 raw 로 위임.
         if (runs.isEmpty() || runs.all { it.text.isEmpty() }) {
             return createEmptyParagraphLayout(paragraph.id.raw, lineSpacing, dpi)
         }
@@ -255,7 +255,7 @@ class AndroidLineBreaker(
             """.trimIndent())
         }
 
-        //  : v2 ParagraphId → String 정합 (paragraph.id.raw).
+        //  : ParagraphId → String 정합 (paragraph.id.raw).
         return ParagraphLineLayout(
             paragraphId = paragraph.id.raw,
             lines = lines.toList(),

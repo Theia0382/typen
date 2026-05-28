@@ -18,11 +18,11 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
  * (ShapeViewModel) 가 [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay] 로
  * dispatch 합니다.
  *
- * # v1 → v2 마이그레이션
+ * # 도메인 모델
  *
  * - legacy `Document` 인자 의존 → 폐기 (Document mutation 책임 제거 — Page.overlays 추가는
  *   EditorEngine.execute 4-step atomic transaction 으로 통합).
- * - legacy `Paragraph` 인자 의존 → 폐기 (도형은 v2 에서 Page.overlays 에 보유, Paragraph
+ * - legacy `Paragraph` 인자 의존 → 폐기 (도형은 현재 Page.overlays 에 보유, Paragraph
  *   계층과 분리 — Page-First 정합).
  * - legacy `ShapeElement.id: String` / `parentParagraph` / `updateBounds()` / `containsPoint()`
  *   / `data class copy()` 의존 → 폐기. [ShapeElement] 는 immutable `class` (PageElement
@@ -49,7 +49,7 @@ class ShapeEngineImpl : ShapeEngine {
         style: ShapeStyle,
         zOrder: Int
     ): ShapeElement {
-        // 1. Geometry 산출 (ShapeType.createGeometry 활용 — v1 알고리즘 보존).
+        // 1. Geometry 산출 (ShapeType.createGeometry 활용 — legacy 알고리즘 보존).
         val geometry = type.createGeometry(startEMU, endEMU)
 
         // 2. bounds 산출 (geometry.calculateBounds 결과 사용).

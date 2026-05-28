@@ -36,7 +36,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  *
  * # 책임 영역 (본  — )
  *
- * spec v0.3 §3 ~ §6 + §12 의 알고리즘을 v2 entity ( 산출물) 위에서 직접 구현:
+ * spec v0.3 §3 ~ §6 + §12 의 알고리즘을 entity ( 산출물) 위에서 직접 구현:
  *   - **A**: Layout 계산 (TextFlow → Page Layout — §3) →  영역
  *   - **B**: EphemeralPage 자동 생성 (Auto-Creation — §4) →  영역
  *   - **C**: EphemeralPage 자동 소멸 (Auto-Disposal — §5) →  영역
@@ -60,7 +60,7 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  * 본 Stage 는 LayoutEngine spec v0.3 §4 (Auto-Creation) + §5 (Auto-Disposal) 의 알고리즘을
  * char-level FlowRange 단위로 구현한다:
  *   - [layoutDocument] — Auto-Creation / Auto-Disposal 통합 + 새 Document 반환 ( 의
- *     캐시 갱신만 수행하는 패턴을 v2 immutable copy-on-write 패턴으로 격상)
+ *     캐시 갱신만 수행하는 패턴을 immutable copy-on-write 패턴으로 격상)
  *   - [autoCreateForPermanentPage] — spec §4.2 의 알고리즘 (내부 helper,  Reflow 가 재사용)
  *   - [autoDisposeForPermanentPage] — spec §5.2 의 알고리즘 (내부 helper,  Reflow 가 재사용)
  *   - [computeFitRangeForViewport] — spec §4.2 의 viewport 한정 fit 검출 (단일 EphemeralPage
@@ -237,7 +237,7 @@ class LayoutEngineImpl(
     /**
      * spec v0.3 §3 + §4 + §5 — 문서 전체 layout 계산 + Auto-Creation + Auto-Disposal.
      *
-     * 본  영역 —  의 캐시 갱신 패턴을 v2 immutable copy-on-write 패턴으로
+     * 본  영역 —  의 캐시 갱신 패턴을 immutable copy-on-write 패턴으로
      * 격상하여 자식 EphemeralPage chain 을 적극 갱신한 새 [Document] 반환.
      *
      * # 처리 ( 영역)
@@ -1686,7 +1686,7 @@ class LayoutEngineImpl(
             //    —  A-1 main code 정정 (=B,
             //   =α helper 신설):
             //   parentPermanent.ephemeralPageIds 안 ephemeralPageId 직후의 자식들 (followingChildren)
-            //   은 cover 영역이 v2 도메인 invariant (I-PP3/I-PP4) 안 *parent 의 잔여 paragraphs* 영역.
+            //   은 cover 영역이 도메인 invariant (I-PP3/I-PP4) 안 *parent 의 잔여 paragraphs* 영역.
             //   따라서 promoted 로 이동하면 parent 의 잔여 paragraphs 가 cover 안 됨 (I-PP3 위반).
             //   current path = followingChildren 가 parent 안 잔존 + 새 parent.paragraphs 인덱스
             //   기준으로 flowRange 재정렬 ([partitionFollowingChildrenForPromotion] helper 호출).
@@ -1719,7 +1719,7 @@ class LayoutEngineImpl(
                 pageSettings = ephemeralPage.pageSettings.copy(),             // D9 — deep copy
                 overlays = ephemeralPage.overlays + newOverlay,               // I-EP1 정합 (빈 list + new)
                 flow = TextFlow(extractedParagraphs),
-                ephemeralPageIds = promotedChildren.map { it.id }             // 자식들 이동 ( v2 — 일반적으로 empty)
+                ephemeralPageIds = promotedChildren.map { it.id }             // 자식들 이동 ( — 일반적으로 empty)
             )
 
             // Step 4: 부모 PermanentPage 갱신 (paragraphs 잔여 + 자식 chain 절단)
@@ -1759,7 +1759,7 @@ class LayoutEngineImpl(
             }
             //    — updatedParentPermanent.ephemeralPageIds 안
             //   precedingChild (recalibrated) + parentRetainedFollowingChild (recalibrated) 결합:
-            //   v2 도메인 I-PP3/I-PP4 정합 — followingChildren 가 parent 잔여 paragraphs 의 cover 자식.
+            //   도메인 I-PP3/I-PP4 정합 — followingChildren 가 parent 잔여 paragraphs 의 cover 자식.
             val updatedParentPermanent = PermanentPage(
                 id = parentPermanent.id,
                 pageSettings = parentPermanent.pageSettings,                  // 변경 없음 — 인스턴스 보존
@@ -1774,7 +1774,7 @@ class LayoutEngineImpl(
             //
             //    — staged 구조 변경:
             //   기존 : parent + [preceding..., promoted(at ephemeral 자리), followingChildren_translated...]
-            //   v2 :  parent + [preceding..., followingChildren_retained...] + promoted + promotedChildren
+            //   :  parent + [preceding..., followingChildren_retained...] + promoted + promotedChildren
             //
             //   이 구조는 부모 PermanentPage 의 ephemeralPageIds = [preceding..., followingChildren...]
             //   가 부모 직후 연속 배치되어야 한다는 I-D4 정합 보장. promotedPermanent 는 그 다음에
@@ -1797,7 +1797,7 @@ class LayoutEngineImpl(
                             addAll(parentRetainedFollowingChildren)
                         }
                         page.id == ephemeralPage.id -> {
-                            // promotedPermanent + 자체 자식 (promotedChildren — v2 일반적으로 empty)
+                            // promotedPermanent + 자체 자식 (promotedChildren — 일반적으로 empty)
                             // 연속 배치 (I-D4 정합)
                             add(promotedPermanent)
                             addAll(promotedChildren)
@@ -1879,7 +1879,7 @@ class LayoutEngineImpl(
      *
      * precedingChild 는 격상 대상 직전 자식 — 즉, 자식의 flowRange 는 항상
      * `parent.paragraphs[0..splitParaIndex]` 영역 안에 위치하며, end 측이 split 대상 paragraph
-     * 인덱스보다 작거나 같다 (이 invariant 는 promote 호출 시점의 v2 도메인 I-PP3 가 보장).
+     * 인덱스보다 작거나 같다 (이 invariant 는 promote 호출 시점의 도메인 I-PP3 가 보장).
      *
      * 재계산 logic:
      *
@@ -1893,7 +1893,7 @@ class LayoutEngineImpl(
      *    - `endCharInPara < updatedParagraphs[endParaIndex].textLength` →
      *      새 paragraph 안 유효 endpoint — 보존.
      *    - `endCharInPara > updatedParagraphs[endParaIndex].textLength` →
-     *      v2 도메인 I-EP4 위반 (precedingChild 가 split 대상 paragraph 의 길이를 초과).
+     *      도메인 I-EP4 위반 (precedingChild 가 split 대상 paragraph 의 길이를 초과).
      *      이 영역은 호출 시점 fixture 가 invariant 위반 — staged validation 단계에서 catch 됨.
      *      본 helper 는 endpoint 정규화 시도만 — endCharInPara 를 새 paragraph 의 textLength 로
      *      clamp 하면 정보 손실 위험. 보존하여 staged validation 에 위임.
@@ -1964,7 +1964,7 @@ class LayoutEngineImpl(
      *
      *  의 algorithm 은 `parentPermanent.ephemeralPageIds` 안 ephemeralPageId 직후의 자식들
      * (followingChildren) 을 전체 promotedPermanent 로 이동 + 단순 좌측 평행 이동 (delta =
-     * ephemeralFlowRange.startParaIndex) 했다. 그러나 v2 도메인 invariant (I-PP3/I-PP4 strict) 안
+     * ephemeralFlowRange.startParaIndex) 했다. 그러나 도메인 invariant (I-PP3/I-PP4 strict) 안
      * followingChildren 의 flowRange 는 **parent 의 잔여 paragraphs 영역** (= [endParaIndex, end)
      * + Case B endSideRightSplit) 을 cover 한다 — 즉, 격상 후에도 cover 대상이 parent 안에 잔존.
      *
@@ -1977,7 +1977,7 @@ class LayoutEngineImpl(
      *    oldEndCharInPara) 를 new updatedParent 안 (newStart, newEnd) 로 매핑
      *    ([mapFollowingPositionToNewParent]).
      * 2. 새 [EphemeralPage] 인스턴스 생성 (D9 deep copy 정합) + new flowRange 적용.
-     * 3. 본 helper 안 일반적인 v2 logic 안 모든 followingChildren 가 parent 안 잔존 → second 영역
+     * 3. 본 helper 안 일반적인 logic 안 모든 followingChildren 가 parent 안 잔존 → second 영역
      *    (promotedChildren) 은 항상 empty list.
      *
      * # 의도된 동작 ( 환원 6 testcase 정합)
@@ -2010,7 +2010,7 @@ class LayoutEngineImpl(
      *                                결과의 paragraphsForUpdatedPermanent)
      * @param splitInfo Step 1 의 [ParagraphSplitInfo] — Case A vs Case B 식별 + split 결과 메타정보
      * @return Pair(parentRetainedChildren, promotedChildren) — parent 안 잔존 (recalibrated) +
-     *         promoted 안 이동 (v2 일반적으로 empty)
+     *         promoted 안 이동 (일반적으로 empty)
      */
     private fun partitionFollowingChildrenForPromotion(
         followingChildren: List<EphemeralPage>,
@@ -2018,7 +2018,7 @@ class LayoutEngineImpl(
         updatedParentParagraphs: List<Paragraph>,
         splitInfo: ParagraphSplitInfo
     ): Pair<List<EphemeralPage>, List<EphemeralPage>> {
-        // v2 logic — 모든 followingChildren 가 parent 안 잔존, promoted 로 이동 0
+        // logic — 모든 followingChildren 가 parent 안 잔존, promoted 로 이동 0
         val parentRetained: List<EphemeralPage> = followingChildren.map { child ->
             val (newStartParaIndex, newStartCharInPara) = mapFollowingPositionToNewParent(
                 oldParaIndex = child.flowRange.startParaIndex,
@@ -5086,11 +5086,11 @@ class LayoutEngineImpl(
     /**
      * **legacy wrapper 의 mutable state** — `calculateLayout(document)` 호출 결과를 저장.
      *
-     * v2 의 [layoutDocument] 는 새 Document 를 반환하는 immutable copy-on-write 패턴이지만,
-     * v1 호출자 (RenderingPipeline / EditorScreen 등 7 파일) 는 `calculateLayout(document)`
+     * 현재 [layoutDocument] 는 새 Document 를 반환하는 immutable copy-on-write 패턴이지만,
+     * legacy 호출자 (RenderingPipeline / EditorScreen 등 7 파일) 는 `calculateLayout(document)`
      * 호출 후 `getPages()` / `getDocumentHeight()` 등을
      * 인자 없이 호출하는 패턴. 본 mutable state 에 마지막 [layoutDocument] 결과를 저장하여
-     * 인자 없는 v1 query 를 지원한다.
+     * 인자 없는 legacy query 를 지원한다.
      *
      * # 동시성 정책
      *
@@ -5099,7 +5099,7 @@ class LayoutEngineImpl(
      *
      * # 후속 이슈 ( / 154) 영역
      *
-     * 호출자 측의 v2 마이그레이션 (Document 인자 직접 전달, `Document.pages` 직접 사용 등) 후
+     * 호출자 측의 마이그레이션 (Document 인자 직접 전달, `Document.pages` 직접 사용 등) 후
      * 본 mutable state + wrapper 메서드 4 개 일괄 폐기 예정.
      */
     private var lastLayoutDocument: Document? = null
@@ -5107,15 +5107,15 @@ class LayoutEngineImpl(
     /**
      * legacy wrapper — [layoutDocument] 호출 + 결과를 [lastLayoutDocument] 에 저장.
      *
-     * v1 호출자 (RenderingPipeline / EditorScreen 등) 는 `calculateLayout(document)` 호출 후
+     * legacy 호출자 (RenderingPipeline / EditorScreen 등) 는 `calculateLayout(document)` 호출 후
      * 인자 없이 `getPages()` / `getDocumentHeight()` 등을 호출하므로, 본 wrapper
-     * 가 mutable state 에 결과를 저장하여 v1 query 패턴을 지원한다.
+     * 가 mutable state 에 결과를 저장하여 legacy query 패턴을 지원한다.
      *
-     * 호출자 v2 마이그레이션 시 ( / 154) 본 wrapper 호출처를 [layoutDocument] 호출
+     * 호출자 마이그레이션 시 ( / 154) 본 wrapper 호출처를 [layoutDocument] 호출
      * + 결과 Document 를 호출자 측 state 로 직접 보유하는 패턴으로 교체 예정.
      */
     @Deprecated(
-        message = "Use layoutDocument(document): Document. v1 compatibility wrapper.",
+        message = "Use layoutDocument(document): Document. legacy compatibility wrapper.",
         replaceWith = ReplaceWith("layoutDocument(document)")
     )
     override fun calculateLayout(document: Document) {
@@ -5125,13 +5125,13 @@ class LayoutEngineImpl(
     /**
      * legacy wrapper — [lastLayoutDocument] 의 pages 반환.
      *
-     * `calculateLayout` 미호출 상태에서는 빈 리스트 반환 (v1 동작 정합 — `LayoutEngine.kt`
+     * `calculateLayout` 미호출 상태에서는 빈 리스트 반환 (legacy 동작 정합 — `LayoutEngine.kt`
      * legacy `getPages(): List<PageInfo> = emptyList()` default 정합).
      *
-     * 호출자 v2 마이그레이션 시 ( / 154) `Document.pages` 직접 사용으로 교체 예정.
+     * 호출자 마이그레이션 시 ( / 154) `Document.pages` 직접 사용으로 교체 예정.
      */
     @Deprecated(
-        message = "Use Document.pages directly. v1 compatibility wrapper.",
+        message = "Use Document.pages directly. legacy compatibility wrapper.",
         replaceWith = ReplaceWith("document.pages")
     )
     override fun getPages(): List<Page> = lastLayoutDocument?.pages ?: emptyList()
@@ -5153,7 +5153,7 @@ class LayoutEngineImpl(
      * 계산하지 않고, `paragraphTopOffsets[i]` ~ `paragraphTopOffsets[i+1]` 의 차이로 paragraph
      * height 를 산출. 마지막 paragraph 는 Tier 3 캐시의 `lastFitParaIndex` 까지 사용.
      */
- @Deprecated("v2 paragraph bounds 산출은 PositionCalculator 영역 . v1 compatibility wrapper.")
+ @Deprecated("paragraph bounds 산출은 PositionCalculator 영역 . legacy compatibility wrapper.")
     override fun getParagraphBounds(paragraphId: ParagraphId): RectEMU? {
         val doc = lastLayoutDocument ?: return null
         var accumulatedPageY = 0L
@@ -5208,7 +5208,7 @@ class LayoutEngineImpl(
      *    정합으로 [Long] 격상 — 매우 긴 문서 (수천 페이지+) 에서 Int.MAX_VALUE
      * (2,147,483,647 EMU) 를 초과할 수 있는 누적 높이를 Long 으로 보존 (Int 캡 narrow 자연 해소).
      */
- @Deprecated("v2 document height 산출은 Document.pages 합산 영역 . v1 compatibility wrapper.")
+ @Deprecated("v2 document height 산출은 Document.pages 합산 영역 . legacy compatibility wrapper.")
     override fun getDocumentHeight(): Long {
         val doc = lastLayoutDocument ?: return 0L
         return doc.pages.sumOf { it.pageSettings.pageSize.heightEmu }
@@ -5225,10 +5225,10 @@ class LayoutEngineImpl(
      *
      * # `calculateLayout` 미호출 상태
      *
-     * `lastLayoutDocument` 가 null → null 반환 (v1 동작 정합).
+     * `lastLayoutDocument` 가 null → null 반환 (legacy 동작 정합).
      */
     @Deprecated(
-        message = "Use getLineLayout(document, paragraphId, contentWidthEmu) directly. v1 compatibility wrapper.",
+        message = "Use getLineLayout(document, paragraphId, contentWidthEmu) directly. legacy compatibility wrapper.",
         replaceWith = ReplaceWith("getLineLayout(document, paragraphId, contentWidthEmu)")
     )
     override fun getLineLayout(paragraphId: ParagraphId): ParagraphLineLayout? {

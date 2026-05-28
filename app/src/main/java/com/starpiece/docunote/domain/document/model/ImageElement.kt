@@ -12,11 +12,11 @@ import kotlinx.serialization.Serializable
  * Page-First Domain Model 재작성: 기존 legacy `ImageElement: ParagraphElement` 에서
  * `ImageElement: PageElement` 로 sealed 분기를 변경합니다.
  *
- * **변경 요약 (v1 → v2)**:
+ * **변경 요약 (legacy → v2)**:
  * - 부모 sealed: `ParagraphElement` → [PageElement]
- * - `parentParagraph: Paragraph?` 양방향 참조 **폐기** (v2 단방향 트리)
+ * - `parentParagraph: Paragraph?` 양방향 참조 **폐기** (단방향 트리)
  * - `bounds` 가 `var` (mutable) → `val` (immutable, [PageElement] 공통)
- * - `id` 타입: `String` → [ElementId] (v2 식별자 표준)
+ * - `id` 타입: `String` → [ElementId] ([ElementId])
  * - `SelectableElement` 인터페이스 구현 **폐기** → **삭제** (선택/핸들 책임은 Application/Presentation 으로 이전)
  * - `imageData: String` (Base64 inline) **폐기** → [referenceKey] 단일화
  *   (.dnote v2.1 §6.6.4 — 이미지 바이너리는 `.dnote` media/ 파트로 분리)

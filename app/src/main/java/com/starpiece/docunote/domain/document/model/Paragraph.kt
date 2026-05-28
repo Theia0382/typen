@@ -7,12 +7,12 @@ import kotlinx.serialization.Serializable
  * 단락 (Paragraph) — Page-First Domain Model entity.
  *
  * [TextFlow] 안의 paragraph 단위로, 동일 흐름을 공유하는 모든 [EphemeralPage] 들이 본
- * paragraph 시퀀스의 슬라이스를 노출합니다. v2 에서는 `runs: List<Run>` 만 직접 보유하며,
+ * paragraph 시퀀스의 슬라이스를 노출합니다. 현재는 `runs: List<Run>` 만 직접 보유하며,
  * `ParagraphElement` sealed 분기는 사용하지 않습니다 (D5 결정).
  *
- * # v1 → v2 변경 요약
+ * # 변경 요약
  *
- * | 항목 | v1 | v2 |
+ * | 항목 | legacy | |
  * |------|----|----|
  * | 자식 컬렉션 | `_elements: MutableList<ParagraphElement>` (Run + DrawingElement + ShapeElement + ImageElement 다형) | `runs: List<Run>` immutable, Run 만 |
  * | id 타입 | `String` | [ParagraphId] (typed value class) |
@@ -26,7 +26,7 @@ import kotlinx.serialization.Serializable
  * # 결정 매트릭스 반영
  *
  * - **D5** (sealed 분기 없음): Paragraph 는 [Run] 만 직접 보유합니다. ShapeElement /
- *   ImageElement / StrokeElement 는 v2 에서 [PageElement] 영역으로 격상되었습니다.
+ *   ImageElement / StrokeElement 는 현재 [PageElement] 영역으로 격상되었습니다.
  * - `format` / `runs` 모두 `val` 로 immutable 입니다.
  * - Paragraph 는 invariant 가 강한 entity 로 `class` 로
  *   정의됩니다. `data class` 의 `copy()` init 우회 위험을 회피합니다.

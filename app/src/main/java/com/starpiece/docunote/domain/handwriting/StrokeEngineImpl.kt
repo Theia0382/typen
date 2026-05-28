@@ -17,13 +17,13 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay] 로 Page.overlays 추가
  * 를 dispatch 합니다.
  *
- * # v1 → v2 마이그레이션
+ * # 도메인 모델
  *
  * - legacy `Stroke` (`handwriting/model/Stroke.kt`) → [StrokeElement] (PageElement sealed
  *   자식 1/3) 직접 산출.
  * - legacy `Document` 인자 의존 → 폐기 (Document mutation 책임 제거 — Page.overlays 추가는
  *   EditorEngine.execute 4-step atomic transaction 으로 통합).
- * - legacy `Paragraph` 인자 의존 → 폐기 (손글씨는 v2 에서 Page.overlays 에 보유, Paragraph
+ * - legacy `Paragraph` 인자 의존 → 폐기 (손글씨는 현재 Page.overlays 에 보유, Paragraph
  *   계층과 분리 — Page-First 정합).
  *
  * @property penConfigInitial 엔진 시작 시점의 [PenConfig] (이후 [setPenConfig] 로 변경 가능).

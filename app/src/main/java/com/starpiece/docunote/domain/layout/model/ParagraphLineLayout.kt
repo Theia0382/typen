@@ -73,7 +73,7 @@ data class ParagraphLineLayout(
  *
  * # endCharOffset
  *
- * Page-First Domain Model 의 LayoutEngine v2 가 char-level boundary 검출
+ * Page-First Domain Model 의 LayoutEngine 가 char-level boundary 검출
  * (LayoutEngine spec v0.3 §3.4 의 `computeFitRange(P)`) 시 사용하는 paragraph-안 char
  * offset (exclusive). spec 의 의사코드가 `paragraphLineLayout.lines[lineIdx].endCharOffset`
  * 을 직접 인용하므로 LineInfo 필드 자체로 노출.
@@ -91,7 +91,7 @@ data class ParagraphLineLayout(
  * @property baselineOffset 이 줄의 baseline 오프셋 (EMU, 줄 top 기준)
  * @property width 이 줄의 실제 텍스트 너비 (EMU)
  * @property endCharOffset 이 line 끝의 paragraph-안 char offset (exclusive, 0-based) —
- *                          v2 LayoutEngine `computeFitRange(P)` 의 char-level boundary 위치 산출에 사용.
+ *                          LayoutEngine `computeFitRange(P)` 의 char-level boundary 위치 산출에 사용.
  *                          char-level boundary 산출에 사용.
  *
  * @see LineSegment

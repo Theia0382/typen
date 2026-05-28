@@ -6,7 +6,7 @@ import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
 
 /**
- * 사용자 액션을 표현하는 sealed interface — Editor v2 의 single dispatch 진입점.
+ * 사용자 액션을 표현하는 sealed interface — Editor 현재 single dispatch 진입점.
  *
  * **단일 dispatch 정책 (D3 = A)** — Editor spec v0.3 §10.1:
  * 모든 사용자 액션은 [EditorCommand] sealed interface 의 자식으로 표현되며, ViewModel 이

@@ -145,7 +145,7 @@ private const val TAG = "EditorInputLayer"
  * frame 단위 호출 빈도는 viewportManager + HandwritingViewModel 의 immutable copy-on-write
  * 패턴이 흡수.
  *
- * **정합 — 기존 intersectsWithEraser v1 알고리즘 보존**: radius 산출 공식 =
+ * **정합 — 기존 intersectsWithEraser legacy 알고리즘 보존**: radius 산출 공식 =
  * `CoordinateSystem.pointToEMU(penConfig.baseWidth * 2f)`. [HandwritingViewModel.eraseStrokeElementsAt]
  * 본문은 변경 0 — bounding box 빠른 필터 + 선분-원 정밀 검사 ( 알고리즘 보존).
  *

@@ -52,7 +52,7 @@ import java.io.OutputStream
  *
  * [Document.pages] 는 `PermanentPage + EphemeralPage` 의 평탄 sequence —
  * [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument] 가 본
- * sequence 를 그대로 순회합니다. `LayoutEngine.calculateLayout(document)` 는 Layout v2 캐시
+ * sequence 를 그대로 순회합니다. `LayoutEngine.calculateLayout(document)` 는 Layout 캐시
  * (Tier 1 paragraph line layout, Tier 3 page measurement 등) 를 사전 계산합니다.
  *
  * # FontResolver
@@ -91,8 +91,8 @@ class PdfExporterImpl(
      *
      * 1. 첫 Section 기준 페이지 크기 (EMU → point)
      * 2. 격리된 [PdfRenderingStack] 생성 (DPI=72f, FontResolver 자동 주입)
-     * 3. `layoutEngine.calculateLayout(document)` — Layout v2 캐시 사전 계산
-     * 4. v2 진입점 [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument]
+     * 3. `layoutEngine.calculateLayout(document)` — Layout 캐시 사전 계산
+     * 4. 진입점 [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderDocument]
      *    — onPageBegin / onPageEnd 콜백으로 [PdfDocument.startPage] / [PdfDocument.finishPage] 위임.
      * 5. `pdfDocument.writeTo(output)` 으로 호출자 제공 [OutputStream] 에 작성
      *
@@ -140,10 +140,10 @@ class PdfExporterImpl(
                     pageHeightPt = pageHeightPt,
                 )
 
-                // 3. Layout v2 캐시 사전 계산 (D3 — Tier 1 paragraph line layout 등).
+                // 3. Layout 캐시 사전 계산 (D3 — Tier 1 paragraph line layout 등).
                 stack.layoutEngine.calculateLayout(document)
 
-                // 4. v2 진입점 — RenderMediaContext 로 매체 차이 표현
+                // 4. 진입점 — RenderMediaContext 로 매체 차이 표현
                 val mediaContext = RenderMediaContext(
                     target = RenderTarget.Pdf,
                     dpi = PdfRenderingStackFactory.PDF_DPI,

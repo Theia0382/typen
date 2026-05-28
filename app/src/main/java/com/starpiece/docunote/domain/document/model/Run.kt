@@ -6,13 +6,13 @@ import kotlinx.serialization.Serializable
  * Run — [Paragraph] 안의 텍스트 조각 (text + format).
  *
  * Page-First Domain Model 의 leaf entity 입니다. 동일한
- * [TextFormat] 을 공유하는 텍스트 조각을 표현합니다. v2 에서는 [Paragraph] 가 sealed
+ * [TextFormat] 을 공유하는 텍스트 조각을 표현합니다. 현재는 [Paragraph] 가 sealed
  * `ParagraphElement` 분기를 사용하지 않고 `runs: List<Run>` 을 직접 보유하므로 (D5),
  * Run 은 sealed interface 의 자식이 아닌 독립 클래스로 재정의되었습니다.
  *
- * # v1 → v2 변경 요약
+ * # 변경 요약
  *
- * | 항목 | v1 | v2 |
+ * | 항목 | legacy | |
  * |------|----|----|
  * | 부모 인터페이스 | `Run : ParagraphElement` (sealed 자식) | **분기 없음** — 독립 클래스 |
  * | id 타입 | `String` | [RunId] (typed value class) |
@@ -35,7 +35,7 @@ import kotlinx.serialization.Serializable
  * # invariant
  *
  * - **I-R1 / I-R2** (Run 시그니처 검증): 단일 인스턴스 시점 자연 만족 — 별도 init 코드
- *   불필요. 빈 [text] (`""`) 는 편집 중 임시 상태로 허용됩니다 (v1 동일 정책).
+ *   불필요. 빈 [text] (`""`) 는 편집 중 임시 상태로 허용됩니다 (legacy 동일 정책).
  * - **I-PA2** ([RunId] 유일성): [Paragraph] 의 init 블록에서 검증.
  * - **I-D8** ([RunId] Document 안 유일): 모든 [Paragraph.runs] 안 [RunId] 가 Document 차원에서
  *   유일해야 합니다 (spec v0.4 §5.1). 본 클래스 단독으로는 검증 불가 — `DocumentValidator`

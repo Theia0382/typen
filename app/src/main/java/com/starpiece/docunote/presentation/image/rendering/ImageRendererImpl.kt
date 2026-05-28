@@ -14,7 +14,7 @@ import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 import com.starpiece.docunote.presentation.rendering.util.HandleRenderer
 // : legacy class 가 `ImageRendererImpl` 로 rename 되었으므로 동명 충돌 해소 —
-//   동일 패키지 안 단순명 `ImageRenderer` 는 v2 sub-renderer interface 만 점유한다.
+//   동일 패키지 안 단순명 `ImageRenderer` 는 sub-renderer interface 만 점유한다.
 //   Kotlin convention 안 `Interface + InterfaceImpl` 패턴 정합 (TextRendererImpl / BackgroundRendererImpl).
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 
@@ -88,7 +88,7 @@ class ImageRendererImpl(
         element: ImageElement,
         mediaContext: RenderMediaContext
     ) {
-        // 기존 v1 알고리즘 (Bitmap 디코딩 + Transform + placeholder) 위임 — 알고리즘 동등.
+        // 기존 legacy 알고리즘 (Bitmap 디코딩 + Transform + placeholder) 위임 — 알고리즘 동등.
         renderImageElement(canvas, element)
     }
 
@@ -240,7 +240,7 @@ class ImageRendererImpl(
         //   DIP 정합 — Domain Layer 의 [ImageByteSourceResolver] interface 만 의존 (구현체
         //   [com.starpiece.docunote.data.image.MediaBytesStore] 는 Data Layer SSoT singleton).
 
-        // EMU → Pixel 좌표 변환은 v2 RectEMU 와 호환 (필드명 변경 없음).
+        // EMU → Pixel 좌표 변환은 RectEMU 와 호환 (필드명 변경 없음).
         //   emuToPixel(Long) 시그니처와 RectEMU(Long) 동형 호출.
         val left = CoordinateSystem.emuToPixel(element.bounds.left, dpi)
         val top = CoordinateSystem.emuToPixel(element.bounds.top, dpi)
@@ -312,7 +312,7 @@ class ImageRendererImpl(
      *
      * Page-First Domain Model 의 [ImageElement] 는 `bounds` / `transform` 필드를
      * 직접 노출하므로, 본 메서드에서
-     * [HandleRenderer.renderHandles] 의 v2-호환 신규 오버로드 (`bounds + transform` 직접 path)
+     * [HandleRenderer.renderHandles] 의 호환 신규 오버로드 (`bounds + transform` 직접 path)
      * 에 위임하여  정합 (8 ResizeHandle + 1 RotationHandle — ) 의
      * SSoT DRY 위임 path 를 회복합니다.
      *
