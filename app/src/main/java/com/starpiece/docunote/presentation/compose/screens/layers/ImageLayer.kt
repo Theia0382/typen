@@ -33,7 +33,7 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  *
  * 아키텍처:
  * ```
- * UnifiedGestureLayer (Z=5)
+ * EditorInputLayer (Z=5)
  *   +-- 입력 처리 -> EditorCanvas 콜백 -> ImageViewModel.moveSelectedImage() 등
  *
  * ImageLayer (Z=2.7, 순수 렌더링)

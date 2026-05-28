@@ -17,22 +17,8 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  *
  * # 영역 (DOCUNOTE-158 Iteration 12 Stage 1 신설)
  *
- * - **실시간 preview** ([InkPreviewLayer] — Stage 1) 와 **영구 stroke** ([com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer]
- *   — Stage 2) 의 Path / Paint 산출 본문 단일 SSoT.
- * - Pre-144 (`dced842`) [com.starpiece.docunote.presentation.compose.screens.layers] 영역의
- *   InkLayer (폐기) 의 `liveStrokeState.path` / `liveStrokeState.paint` 산출 본문 (configureLivePaint
- *   §부록 B.4 정합) 정확한 회복 경로.
- *
- * # DOCUNOTE-158 Iteration 12 Stage 1 사용자 결정 정합
- *
- * | Code | 적용 |
- * |------|------|
- * | **D_ITER12-1 = A** | RC-RT-PIPELINE — Pre-144 LiveStrokeState path 정확한 회복 |
- * | **D_ITER12-2 = A** | RC-PRESSURE — DeterministicBrush variable-width outline 정합 회복 |
- * | **D_ITER12-3 = B** | 영구 + 실시간 통합 — Stage 1 / Stage 2 동일 helper 활용 (Stage 2 영역) |
- * | **UDQ_ITER12-1 = A** | Path 매 frame 신규 산출 — KISS + Pre-144 정합 |
- * | **UDQ_ITER12-3 = A** | helper 추출 — DRY + 영구 / 실시간 단일 path |
- * | **UDQ_ITER12-7 = A** | HIGHLIGHTER cap/join — ROUND/ROUND (Pre-144 정합) |
+ * - **실시간 preview** ([InkPreviewLayer]) 와 **영구 stroke** ([com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer])
+ *   의 Path / Paint 산출 본문 단일 SSoT.
  *
  * # 책임 (SRP)
  *
@@ -40,8 +26,8 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  *
  * 1. **buildLiveStrokeElement** — `List<StrokePoint>` + [PenConfig] → 임시 [StrokeElement] 산출.
  *    [com.starpiece.docunote.application.viewmodel.HandwritingViewModel.buildStrokeElement]
- *    (영구 stroke commit 시 산출 path) 의 *시각화 전용 정합 path* — 매 frame 신규 산출
- *    (UDQ_ITER12-1 = A — KISS + Pre-144 정합). [ElementId.generate] 활용 — 영구 저장 0
+ *    (영구 stroke commit 시 산출 path) 의 *시각화 전용 path* — 매 frame 신규 산출
+ *    (KISS). [ElementId.generate] 활용 — 영구 저장 0
  *    (시각화만 활용, endLiveStroke 시 별도 [StrokeElement] 가 [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay]
  *    로 dispatch).
  * 2. **buildPath** — [StrokeElement] → [Path] 산출. PenType 분기:
@@ -49,13 +35,12 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  *    - PRESSURE_PEN → [StrokePathGenerator.generateOutlinePath] (variable-width outline — 필압 반영)
  *    - ERASER → null ([InkPreviewLayer] 의 ERASER 분기 = drawCircle cursor 영역 — Path 산출 0)
  * 3. **configureLivePaint** — [Paint] 설정 (in-place — caller 의 reusablePaint 활용 정합).
- *    Pre-144 [configureLivePaint](file://...) §부록 B.4 정합:
+ *    PenType 별 Paint 설정:
  *    - PEN / HIGHLIGHTER → STROKE + ROUND cap + ROUND join + [DeterministicBrush.calculateWidth]
  *      (uniform width — pressure=0f) → [CoordinateSystem.pointToPixel]
  *    - PRESSURE_PEN → FILL (variable-width outline path 안 self-contained width — Stroke.strokeWidth 활용 0)
  *    - ERASER → false return (caller 의 ERASER 분기 = drawCircle cursor 영역 — Paint 설정 0)
- *    - alpha = profile.alpha (DeterministicBrush SSoT 정합 — UDQ_ITER10-2 의 PenConfig.alpha
- *      활용 path 는 폐기되고 Pre-144 profile.alpha 활용 path 회복)
+ *    - alpha = profile.alpha (DeterministicBrush SSoT)
  *
  * # 매 frame 신규 산출 (UDQ_ITER12-1 = A)
  *
@@ -63,7 +48,7 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  *
  * - StrokePathGenerator 의 1000 points / 5ms 성능 목표 안 (120Hz 8.3ms budget 안)
  * - cache state 결선 추가 0 — Compose unidirectional data flow 정합 보존
- * - Pre-144 onHandwritingMove §부록 A.2 정합 (`reusablePath.reset()` + 매 frame 재빌드)
+ * - `reusablePath.reset()` + 매 frame 재빌드
  *
  * 단, [Paint] 인스턴스는 caller 가 `remember { Paint() }` 로 보존하고 본 helper 의
  * [configureLivePaint] 가 in-place reset + reconfigure 하는 path 로 GC 압력 회피.
@@ -72,7 +57,7 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  *
  * 본 helper 의 [buildPath] / [configureLivePaint] 는 Stage 1 ([InkPreviewLayer]) 과 Stage 2
  * ([com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer.render])
- * 동일 본문 활용 — Pre-144 의 영구 ↔ 실시간 동등성 자동 회복:
+ * 동일 본문 활용 — 영구 ↔ 실시간 시각 동등성 보장:
  *
  * | 측면 | Stage 1 (실시간) | Stage 2 (영구) | 동등성 |
  * |------|-----------------|----------------|--------|
@@ -156,7 +141,7 @@ internal object BrushPathBuilder {
     /**
      * [StrokeElement] → [Path] 산출 ([PenType] 분기).
      *
-     * # 분기 (Pre-144 정합)
+     * # PenType 분기
      *
      * - **PEN / HIGHLIGHTER** → [StrokePathGenerator.generateCenterPath] (Catmull-Rom 보간 —
      *   부드러운 곡선, 균일 굵기).
@@ -164,7 +149,7 @@ internal object BrushPathBuilder {
      *   — 필압 반영. path 안에 width 가 인코딩되므로 [Paint.Style.FILL] 로 렌더링해야 함).
      * - **ERASER** → null ([InkPreviewLayer] 의 ERASER 분기 = drawCircle cursor 영역 — Path 산출 0).
      *
-     * # 매 frame 신규 산출 (UDQ_ITER12-1 = A — KISS + Pre-144 정합)
+     * # 매 frame 신규 산출 (KISS)
      *
      * StrokePathGenerator 의 1000 points / 5ms 성능 목표 안 (120Hz 8.3ms budget 안). cache 결선 0.
      *
@@ -202,7 +187,7 @@ internal object BrushPathBuilder {
     }
 
     /**
-     * [Paint] in-place 설정 (Pre-144 configureLivePaint §부록 B.4 정합).
+     * [Paint] in-place 설정.
      *
      * # PenType 별 본문
      *
@@ -210,14 +195,13 @@ internal object BrushPathBuilder {
      * |---------|-------|----------|-------|-------|-------|
      * | PEN | STROKE | ROUND/ROUND | calculateWidth(pressure=0f) → pointToPixel | penConfig.color | profile.alpha (255) |
      * | PRESSURE_PEN | FILL | (불필요 — outline path FILL) | (path 안 인코딩) | penConfig.color | profile.alpha (255) |
-     * | HIGHLIGHTER | STROKE | ROUND/ROUND (UDQ_ITER12-7 = A — Pre-144 정합) | calculateWidth(pressure=0f) × 3.0x widthMultiplier → pointToPixel | penConfig.color | profile.alpha (128) |
+     * | HIGHLIGHTER | STROKE | ROUND/ROUND | calculateWidth(pressure=0f) × 3.0x widthMultiplier → pointToPixel | penConfig.color | profile.alpha (128) |
      * | ERASER | (caller 가 drawCircle cursor 처리 — false return) | — | — | — | — |
      *
-     * # alpha SSoT (Pre-144 정합)
+     * # alpha SSoT
      *
-     * alpha = `profile.alpha` (DeterministicBrush SSoT) — UDQ_ITER10-2 = A 의 [PenConfig.alphaFloat]
-     * 활용 path 는 본 Iter 12 안 폐기되고 Pre-144 [DeterministicBrush.getProfile] 의 `alpha` 필드
-     * 활용 path 회복. PenConfig.alpha 도메인 모델은 보존 (시각화 path 만 변경 — DRY 위반 차단).
+     * alpha = `profile.alpha` (DeterministicBrush SSoT) — [DeterministicBrush.getProfile] 의 `alpha`
+     * 필드 활용. PenConfig.alpha 도메인 모델은 보존 (시각화 path 만 변경 — DRY 위반 차단).
      *
      * # in-place reset
      *

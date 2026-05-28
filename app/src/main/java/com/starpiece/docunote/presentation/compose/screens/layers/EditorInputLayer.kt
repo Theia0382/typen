@@ -65,8 +65,8 @@ private const val TAG = "EditorInputLayer"
  *
  * **Iteration 13 Stage 3 — InputMode.ShapeDrawing 분기 우선 routing**: [InputMode.ShapeDrawing]
  * 진입 시점은 PointerType 무관하게 [runShapePath] 로 routing 된다. 사용자가 ShapeDrawing 모드
- * 토글 후 발생하는 모든 pointer 입력은 도형 그리기 path 로 흡수 (Pre-144 UnifiedGestureLayer
- * 정합 — ShapeDrawing 은 mode-driven path). [shapeViewModel] 인자가 null 인 경우 (Preview /
+ * 토글 후 발생하는 모든 pointer 입력은 도형 그리기 path 로 흡수
+ * (ShapeDrawing 은 mode-driven path). [shapeViewModel] 인자가 null 인 경우 (Preview /
  * 테스트 호출자) ShapeDrawing 분기 진입 0 → 기존 firstDown.type when 분기로 fallback.
  *
  * # UDQ_ITER9-1 = A — 통합 Composable 신설 (sub-area A2-1 Z-order 충돌 회피)
@@ -129,7 +129,7 @@ private const val TAG = "EditorInputLayer"
  * 분기 0 — [com.starpiece.docunote.domain.handwriting.model.PenType.ERASER] 도 일반 stroke path
  * (startLiveStroke + endLiveStroke + AddOverlay) 로 dispatch 되어 Document 에 ERASER stroke 가
  * 추가되는 의미 위반이 존재했다 (RC-ERASER — Iteration 11 Investigation 식별, 사용자 정정 —
- * "라인 지우개 — 브러시에 닿은 라인을 제거"). Pre-144 의 path 는 (1) drag 시점에 매 frame
+ * "라인 지우개 — 브러시에 닿은 라인을 제거"). 라인 지우개 path 는 (1) drag 시점에 매 frame
  * [HandwritingViewModel.eraseStrokeElementsAt] 호출 (선분-원 hit-test, radius =
  * `penConfig.baseWidth * 2` typography point) (2) up 시점에 [HandwritingViewModel.cancelLiveStroke]
  * (mutation 0 — Document 오염 회피) 였다.
@@ -141,12 +141,12 @@ private const val TAG = "EditorInputLayer"
  * 수행. PEN / PRESSURE_PEN / HIGHLIGHTER path 는 보존.
  *
  * **D_ITER11-3 = A 정합 — per-frame eraseStrokeElementsAt**: drag 시점 매 frame
- * [HandwritingViewModel.eraseStrokeElementsAt] 호출 (Pre-144 per-frame line-circle hit-test 의미
- * 정합). frame 단위 호출 빈도는 viewportManager + HandwritingViewModel 의 immutable copy-on-write
+ * [HandwritingViewModel.eraseStrokeElementsAt] 호출 (per-frame line-circle hit-test).
+ * frame 단위 호출 빈도는 viewportManager + HandwritingViewModel 의 immutable copy-on-write
  * 패턴이 흡수.
  *
  * **D_ITER11-4 = A 정합 — 기존 intersectsWithEraser v1 알고리즘 보존**: radius 산출 공식 =
- * `CoordinateSystem.pointToEMU(penConfig.baseWidth * 2f)` (Pre-144 정합). [HandwritingViewModel.eraseStrokeElementsAt]
+ * `CoordinateSystem.pointToEMU(penConfig.baseWidth * 2f)`. [HandwritingViewModel.eraseStrokeElementsAt]
  * 본문은 변경 0 — bounding box 빠른 필터 + 선분-원 정밀 검사 (DOCUNOTE-51 알고리즘 보존).
  *
  * **UDQ_ITER11-4 = A 정합 — cancelLiveStroke (mutation 0)**: ERASER up 시점에
@@ -162,7 +162,7 @@ private const val TAG = "EditorInputLayer"
  *
  * Iter 9 Stage 1 산출 시점의 awaitEachGesture body 는 [InputMode.ShapeDrawing] 진입 시점의
  * [PointerType.Touch] 입력을 단순 skip path 로 처리했다 (consume 0 → outer Box 위임). 이로 인해
- * Pre-144 UnifiedGestureLayer 의 도형 그리기 path 가 결선 0 — 사용자가 ShapeDrawing 모드
+ * 도형 그리기 path 가 결선 0 — 사용자가 ShapeDrawing 모드
  * 진입 + drag 해도 도형 산출 0 (RC-SHAPE-4 — Iteration 13 Investigation 식별).
  *
  * 본 Stage 3 영역에서 awaitEachGesture body 안 [InputMode.ShapeDrawing] 분기 우선 routing
@@ -174,9 +174,8 @@ private const val TAG = "EditorInputLayer"
  * 으로 도형 preview 활성 (UDQ_ITER13-5 = B — Shape drag preview SSoT — ShapeLayer 의
  * collectAsState 결선 정합).
  *
- * **D_ITER13-1 = A 정합 — Pre-144 정합 회복**: ShapeDrawing 분기 부재로 인한 도형 그리기 결선
- * 결손은 RC-SHAPE-4 root cause. 본 Stage 3 의 분기 결선으로 Pre-144 도형 그리기 path 가
- * 자연 회복.
+ * ShapeDrawing 분기 부재로 인한 도형 그리기 결선 결손은 RC-SHAPE-4 root cause.
+ * 본 분기 결선으로 도형 그리기 path 가 자연 회복.
  *
  * **UDQ_ITER13-4 = A 정합 — runShapePath sibling helper**: [runStrokePath] / [runEraserPath]
  * sibling 패턴 (private suspend AwaitPointerEventScope 확장 함수) 정합으로 본 helper 신설.
@@ -188,7 +187,7 @@ private const val TAG = "EditorInputLayer"
  * [com.starpiece.docunote.presentation.compose.editor.layers.ShapeLayer] 의 [collectAsState]
  * (EditorCanvas Stage 2 결선) 가 자연 시각화 — 별도 preview path 부재 (SSoT 정합).
  *
- * **R_ITER13-4 정합 — Pre-144 ShapeDrawing 결선**: [ShapeViewModel.commitShape] 본문은
+ * [ShapeViewModel.commitShape] 본문은
  * 최소 도형 크기 검증 (`MIN_SHAPE_SIZE_EMU = 91440 EMU` ≈ 1mm) + [EditorCommand.AddOverlay]
  * dispatch 를 자체 수행 — EditorInputLayer 의 [runShapePath] 는 commitShape 호출 후 별도
  * dispatch path 부재 (책임 분리 — ShapeViewModel = 도형 산출 + dispatch SSoT, EditorInputLayer
@@ -246,7 +245,7 @@ private const val TAG = "EditorInputLayer"
  * # Iteration 17 Stage 3 — transformOriginFraction lambda cascading (D_ITER17-2 = α + UDQ_ITER17-3 = A 정합)
  *
  * Iter 16 Stage 1 의 graphicsLayer 결선에서 [androidx.compose.ui.graphics.TransformOrigin]
- * fraction (0~1, X / Y 두 축) 이 pinch zoom 의 anchor pivot 으로 활성화되었다 (Pre-144 정합 회복).
+ * fraction (0~1, X / Y 두 축) 이 pinch zoom 의 anchor pivot 으로 활성화되었다.
  * 그러나 Iter 14 Stage 3 ~ Iter 16 산출 시점의 [TransformState.screenToContent] 본문은
  * `transformOriginX` / `transformOriginY` (screen pixel pivot) 인자 부재 — pivot 0 (top-left)
  * 가정으로 inverse transform 이 적용되어 zoom anchor 가 center 인 경우 hit 좌표가 mismatch 되는
@@ -310,18 +309,17 @@ private const val TAG = "EditorInputLayer"
  *   의 fresh read source — [ViewportManager.contentPixelToPageLocalEMU] 본문에서 cumulative content
  *   width pixel 곱으로 screen pixel pivot 환산 → [TransformState.screenToContent] 의 inverse
  *   transform pivot 결선. caller (EditorCanvas) 의 transformOriginFraction state 를 capture 한 lambda
- *   가 cascading. default `{ 0f }` — 호출자 인자 생략 시 pivot top-left (Pre-144 default 정합).
- *   본 인자는 [pointerInput] key 에 미포함 (R_ITER17-5 — Iter 15 Stage 2 sibling 정합 — lambda
- *   자체가 매 호출 fresh read 정합 → pointerInput key 추가 시 self-cancel 결함 회피).
+ *   가 cascading. default `{ 0f }` — 호출자 인자 생략 시 pivot top-left.
+ *   본 인자는 [pointerInput] key 에 미포함 (lambda 자체가 매 호출 fresh read →
+ *   pointerInput key 추가 시 self-cancel 결함 회피).
  * @param transformOriginFractionYProvider graphicsLayer 의
  *   [androidx.compose.ui.graphics.TransformOrigin] Y fraction (0~1) 을 제공하는 lambda (DOCUNOTE-158
- *   Iteration 17 Stage 3 — D_ITER17-2 = α + UDQ_ITER17-3 = A 정합 — Iter 15 Stage 2 sibling
- *   lambda 패턴). pinch zoom anchor 의 Y 축 pivot fraction (centroid Y / cumulativeContentHeightPx)
- *   의 fresh read source — [ViewportManager.contentPixelToPageLocalEMU] 본문에서 cumulative content
- *   height pixel 곱으로 screen pixel pivot 환산 → [TransformState.screenToContent] 의 inverse
- *   transform pivot 결선. caller (EditorCanvas) 의 transformOriginFraction state 를 capture 한 lambda
- *   가 cascading. default `{ 0f }` — 호출자 인자 생략 시 pivot top-left (Pre-144 default 정합).
- *   본 인자는 [pointerInput] key 에 미포함 (R_ITER17-5 — Iter 15 Stage 2 sibling 정합).
+ *   Iteration 17 Stage 3). pinch zoom anchor 의 Y 축 pivot fraction (centroid Y /
+ *   cumulativeContentHeightPx) 의 fresh read source — [ViewportManager.contentPixelToPageLocalEMU]
+ *   본문에서 cumulative content height pixel 곱으로 screen pixel pivot 환산 →
+ *   [TransformState.screenToContent] 의 inverse transform pivot 결선. caller (EditorCanvas) 의
+ *   transformOriginFraction state 를 capture 한 lambda 가 cascading. default `{ 0f }` — 호출자
+ *   인자 생략 시 pivot top-left. 본 인자는 [pointerInput] key 에 미포함.
  * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `LocalDensity.current.density
  *   * 160f`).
  * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback (Iter 5
@@ -387,8 +385,8 @@ fun EditorInputLayer(
                     //   (RC-SHAPE-4 + D_ITER13-1 = A + UDQ_ITER13-4 = A + UDQ_ITER13-5 = B 정합)
                     //
                     // [InputMode.ShapeDrawing] 진입 시점은 PointerType 무관하게 [runShapePath] 로
-                    // routing 한다 (Pre-144 UnifiedGestureLayer 정합 — ShapeDrawing 은 mode-driven
-                    // path). [shapeViewModel] non-null + [inputMode] is [InputMode.ShapeDrawing]
+                    // routing 한다 (ShapeDrawing 은 mode-driven path).
+                    // [shapeViewModel] non-null + [inputMode] is [InputMode.ShapeDrawing]
                     // 시점에만 진입 — Preview / 테스트 호출자 (shapeViewModel = null) 는 자연
                     // fallback (기존 firstDown.type when 분기 routing).
                     //
@@ -545,19 +543,19 @@ fun EditorInputLayer(
  * 0 정합) 다음 세 동작만 수행한다:
  *
  * 1. **first frame eraseStrokeElementsAt** — firstHit 의 page-local EMU 좌표 + radius
- *    ([CoordinateSystem.pointToEMU] 변환 — `penConfig.baseWidth * 2f` Pre-144 정합) 로
+ *    ([CoordinateSystem.pointToEMU] 변환 — `penConfig.baseWidth * 2f`) 로
  *    [HandwritingViewModel.eraseStrokeElementsAt] 호출. targetPageId 는 [resolveTargetPageId]
  *    위임 (cursor.pageId 우선 + UDQ_ITER4-6 = A 첫 [PermanentPage] fallback).
  * 2. **drag loop** — awaitPointerEvent(Main pass) 추적 + 매 frame [HandwritingViewModel.eraseStrokeElementsAt]
- *    호출 (Pre-144 정합 — per-frame line-circle hit-test). 2-finger 진입 시점은 PEN path 와 동일
+ *    호출 (per-frame line-circle hit-test). 2-finger 진입 시점은 PEN path 와 동일
  *    하게 즉시 gesture 종료 (consume 0 → outer Box pinch zoom + pan 위임).
  * 3. **up frame** — [HandwritingViewModel.cancelLiveStroke] 호출 (UDQ_ITER11-4 = A 정합 —
  *    mutation 0). [HandwritingViewModel.endLiveStroke] / [EditorCommand.AddOverlay] dispatch
  *    0 — ERASER stroke 자체가 Document 에 추가되지 않음 (라인 지우개 의미 정합).
  *
- * **Pre-144 path 정합 — radius 산출**: `eraserRadiusEmu = CoordinateSystem.pointToEMU(penConfig.baseWidth * 2f)`.
- * baseWidth 는 typography point 단위 (PenConfig 정합) — `* 2f` 는 Pre-144 의 라인 지우개 hit-test
- * radius 정의 그대로 보존.
+ * **radius 산출**: `eraserRadiusEmu = CoordinateSystem.pointToEMU(penConfig.baseWidth * 2f)`.
+ * baseWidth 는 typography point 단위 (PenConfig) — `* 2f` 는 라인 지우개 hit-test
+ * radius 정의.
  *
  * **liveStrokePoints 갱신 0**: ERASER path 는 [HandwritingViewModel.startLiveStroke] /
  * [HandwritingViewModel.continueLiveStroke] / [HandwritingViewModel.endLiveStroke] 를 호출하지
@@ -657,7 +655,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
 
     // ============================================================================
     // DOCUNOTE-158 Iteration 11 Stage 3 — PenType.ERASER 분기 (D_ITER11-3 = A +
-    //   D_ITER11-4 = A + UDQ_ITER11-3 = A + UDQ_ITER11-4 = A 정합 — Pre-144 라인 지우개
+    //   D_ITER11-4 = A + UDQ_ITER11-3 = A + UDQ_ITER11-4 = A 정합 — 라인 지우개
     //   per-frame eraseStrokeElementsAt + cancelLiveStroke 결선)
     //
     // ERASER path 는 startLiveStroke / continueLiveStroke / endLiveStroke / AddOverlay
@@ -792,7 +790,7 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *
  * # 책임
  *
- * Pre-144 의 라인 지우개 (per-frame `eraseStrokeElementsAt` 호출) 를 결선한다. ERASER path 는
+ * 라인 지우개 (per-frame `eraseStrokeElementsAt` 호출) 를 결선한다. ERASER path 는
  * [HandwritingViewModel.startLiveStroke] / [HandwritingViewModel.continueLiveStroke] /
  * [HandwritingViewModel.endLiveStroke] / [EditorCommand.AddOverlay] dispatch 를 수행하지 않는다
  * (mutation 0 정합) — Document 에 ERASER stroke 가 추가되지 않으며, [HandwritingViewModel.liveStrokePoints]
@@ -807,14 +805,14 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *    가시성 보강 후 즉시 return (Document 에 PermanentPage 가 단 하나도 없는 이론상 도달 불가
  *    path).
  * 2. **eraserRadiusEmu 산출** — `CoordinateSystem.pointToEMU(penConfig.baseWidth * 2f)`
- *    (Pre-144 정합 — radius 가 baseWidth 의 2배인 라인 지우개 의미 보존).
+ *    (radius 가 baseWidth 의 2배인 라인 지우개 의미 보존).
  * 3. **first frame eraseStrokeElementsAt** — firstHit 의 page-local EMU 좌표 + eraserRadiusEmu
  *    로 [HandwritingViewModel.eraseStrokeElementsAt] 호출.
  * 4. **drag / up loop** — awaitPointerEvent(Main pass) 추적:
  *    - **2-finger 진입** → [HandwritingViewModel.cancelLiveStroke] + gesture 종료 (consume 0,
  *      outer Box 의 multi-touch only path 위임 — Iter 8 Stage 1 산출 정합).
  *    - **drag** → contentPixelToPageLocalEMU 변환 + 매 frame [HandwritingViewModel.eraseStrokeElementsAt]
- *      호출 (Pre-144 per-frame hit-test 의미 정합). hit == null (영역 밖) 인 경우 frame skip.
+ *      호출 (per-frame hit-test). hit == null (영역 밖) 인 경우 frame skip.
  *    - **up** → [HandwritingViewModel.cancelLiveStroke] 호출 (UDQ_ITER11-4 = A 정합 —
  *      mutation 0) + change.consume() + return.
  *
@@ -877,7 +875,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
         return
     }
 
-    // 2. eraserRadiusEmu 산출 — Pre-144 정합 (radius = baseWidth * 2 typography point → EMU).
+    // 2. eraserRadiusEmu 산출 (radius = baseWidth * 2 typography point → EMU).
     //    baseWidth 는 PenConfig 의 typography point 단위 (CoordinateSystem.pointToEMU SSoT).
     val eraserRadiusEmu = CoordinateSystem.pointToEMU(penConfig.baseWidth * 2f)
 
@@ -935,7 +933,7 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
             change.consume()
             return
         } else {
-            // drag — per-frame eraseStrokeElementsAt (Pre-144 per-frame hit-test 정합).
+            // drag — per-frame eraseStrokeElementsAt.
             //   DOCUNOTE-158 Iteration 15 Stage 2 — transformStateProvider lambda cascading
             //   (D_ITER15-1 = B + UDQ_ITER15-2 = C 정합 — Iter 14 Stage 3 의 transformState
             //   snapshot 인자 폐기).
@@ -1237,7 +1235,7 @@ private fun resolveTargetPageId(
  *
  * # 책임
  *
- * Pre-144 UnifiedGestureLayer 의 도형 그리기 path 를 결선한다. ShapeDrawing path 는 PointerType
+ * 도형 그리기 path 를 결선한다. ShapeDrawing path 는 PointerType
  * 무관 (Stylus / Eraser / Touch / Mouse 모두 받음 — caller 의 ShapeDrawing 분기가 mode-driven
  * routing 결정) 으로 (1) drag start [ShapeViewModel.startDrawing] (2) drag move
  * [ShapeViewModel.updateDrawing] (3) drag up [ShapeViewModel.commitShape] path 를 수행한다.
@@ -1276,7 +1274,7 @@ private fun resolveTargetPageId(
  * # PointerType 무관 routing (UDQ_ITER13-4 = A 정합)
  *
  * 본 helper 는 firstDown.type 별 분기 0 — caller 의 ShapeDrawing 분기가 PointerType 무관 모든
- * 입력을 본 helper 로 routing. Pre-144 UnifiedGestureLayer 의 mode-driven path 정합 (도형 그리기
+ * 입력을 본 helper 로 routing (mode-driven path — 도형 그리기
  * 시점에 사용자가 손가락 / 스타일러스 / 마우스 모두 사용 가능).
  *
  * @param firstDown 첫 down [androidx.compose.ui.input.pointer.PointerInputChange] (caller 가
@@ -1363,12 +1361,12 @@ private suspend fun AwaitPointerEventScope.runShapePath(
     }
 
     // 2. targetPageId 결정 — resolveTargetPageId 위임 (D_ITER4-6 = B + UDQ_ITER4-6 = A 정합).
-    //    Pre-144 의 도형 그리기 path 는 cursor.pageId 우선 (사용자가 cursor 가 위치한 page 안에
+    //    도형 그리기 path 는 cursor.pageId 우선 (사용자가 cursor 가 위치한 page 안에
     //    도형 그릴 가능성 높음) + 첫 PermanentPage fallback (이론상 도달 불가 path).
     //
-    //    R_NEW: firstHit.pageId 사용 vs resolveTargetPageId — runStrokePath 와 sibling 정합으로
+    //    firstHit.pageId 사용 vs resolveTargetPageId — runStrokePath 와 sibling 정합으로
     //    resolveTargetPageId 위임. 사용자가 ShapeDrawing 모드 진입 + drag 시점에 cursor.pageId
-    //    와 firstHit.pageId 가 동일하면 변경 0; 불일치 시 cursor.pageId 우선 (Pre-144 정합).
+    //    와 firstHit.pageId 가 동일하면 변경 0; 불일치 시 cursor.pageId 우선.
     val targetPageId = resolveTargetPageId(document, cursor)
     if (targetPageId == null) {
         Log.w(

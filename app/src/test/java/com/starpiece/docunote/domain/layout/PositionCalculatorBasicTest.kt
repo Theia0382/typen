@@ -41,75 +41,7 @@ class PositionCalculatorBasicTest : BaseTest() {
     }
 
     // ========================================================================
-    // Test 1-2: 화면 좌표 → 문서 좌표 변환
-    // ========================================================================
-
-    @Test
-    fun `screenToDocumentEMU should convert screen coordinates correctly`() {
-        // Given: 화면 중앙 좌표
-        val screenX = 1280f
-        val screenY = 800f
-
-        // When: 화면 → 문서 변환
-        val coord = calculator.screenToDocumentEMU(screenX, screenY)
-
-        // Then: 유효한 문서 좌표 반환
-        assertThat(coord.pageId).isNotNull()
-        assertThat(coord.paragraphId).isNotNull()
-        assertThat(coord.emuX).isGreaterThan(0)
-        assertThat(coord.emuY).isGreaterThan(0)
-
-        // EMU 값 검증
-        val expectedEmuX = CoordinateSystem.pixelToEMU(screenX, dpi)
-        val expectedEmuY = CoordinateSystem.pixelToEMU(screenY, dpi)
-        assertThat(coord.emuX).isEqualTo(expectedEmuX)
-        assertThat(coord.emuY).isEqualTo(expectedEmuY)
-    }
-
-    /**
-     * screenToDocumentEMU 의 clamp 명세 (DOCUNOTE-178 Iter 4 Stage 13 — G-1 정정).
-     *
-     * # 정정 배경 (DOCUNOTE-115 commit `85cd690` 의도 정합)
-     *
-     * DOCUNOTE-115 (스크롤 후 viewport 하단 hit test 회복) 에서 [PositionCalculatorImpl.screenToDocumentEMU]
-     * 의 "상한 clamp" 가 의도적으로 폐기되었다. 사유:
-     *   - Content 좌표계 = **Document 전체 좌표계** (스크롤 후 화면 좌표 = content offset Y 누적 영역)
-     *   - 상한 clamp (`coerceAtMost(screenHeight)`) 가 적용되면 스크롤 후 viewport 하단 hit test 가 화면
-     *     상한 좌표로 clamp 되어 의도된 Document 위치 매핑 실패
-     *
-     * # 현 main code 동작 (PositionCalculatorImpl:180~207)
-     *
-     * - 음수 좌표 → `coerceAtLeast(0f)` 만 적용 (음수 영역 0 clamp 보존)
-     * - 양수 화면 영역 밖 좌표 → **pass-through** (Document 전체 좌표계 내 임의 위치 매핑 허용)
-     *
-     * # 검증 영역
-     *
-     * 1. 음수 X / Y → emuX / emuY = 0 (clamp 영역 보존)
-     * 2. 화면 영역 밖 양수 X / Y → emuX / emuY = pixelToEMU(원본 좌표) (pass-through)
-     */
-    @Test
-    fun `screenToDocumentEMU should clamp negative coordinates and pass through over-screen coordinates`() {
-        // Given: 음수 좌표 + 화면 범위를 벗어난 양수 좌표
-        val negativeX = -100f
-        val negativeY = -100f
-        val overScreenX = 3000f
-        val overScreenY = 2000f
-
-        // When: 화면 → 문서 변환
-        val coord1 = calculator.screenToDocumentEMU(negativeX, negativeY)
-        val coord2 = calculator.screenToDocumentEMU(overScreenX, overScreenY)
-
-        // Then: 음수 영역만 0 으로 clamp (coerceAtLeast(0f))
-        assertThat(coord1.emuX).isEqualTo(CoordinateSystem.pixelToEMU(0f, dpi))
-        assertThat(coord1.emuY).isEqualTo(CoordinateSystem.pixelToEMU(0f, dpi))
-
-        // Then: 양수 화면 영역 밖 좌표는 pass-through (DOCUNOTE-115 의도 — 스크롤 후 viewport 하단 hit test 회복)
-        assertThat(coord2.emuX).isEqualTo(CoordinateSystem.pixelToEMU(3000f, dpi))
-        assertThat(coord2.emuY).isEqualTo(CoordinateSystem.pixelToEMU(2000f, dpi))
-    }
-
-    // ========================================================================
-    // Test 3-4: 문서 좌표 → 화면 좌표 변환
+    // Test 1-2: 문서 좌표 → 화면 좌표 변환
     // ========================================================================
 
     @Test
@@ -133,30 +65,8 @@ class PositionCalculatorBasicTest : BaseTest() {
         assertThat(diffY).isLessThan(0.5f)
     }
 
-    @Test
-    fun `documentToScreenPixel and screenToDocumentEMU should be consistent`() {
-        // Given: 임의의 문서 좌표
-        // DOCUNOTE-163 Phase 1 Stage 4 (D3 + D5=A) — documentToScreenPixel(Long) 격상 정합.
-        val originalEmuX = 1_000_000L
-        val originalEmuY = 2_000_000L
-
-        // When: 문서 → 화면 → 문서 변환
-        val screenCoord = calculator.documentToScreenPixel(originalEmuX, originalEmuY)
-        val recovered = calculator.screenToDocumentEMU(screenCoord.x, screenCoord.y)
-
-        // Then: 원래 좌표로 복원 (허용 오차 범위 내)
-        // DOCUNOTE-163 Phase 1 Stage 4 — DocumentCoordinate.emuX/emuY(Long) 격상 정합. pixelToEMU(Long) ↔ DocumentCoordinate(Long) 동형 (변환 부재).
-        val tolerance = CoordinateSystem.pixelToEMU(0.5f, dpi) // 0.5 픽셀 오차 (Long)
-
-        val diffX = abs(recovered.emuX - originalEmuX)
-        val diffY = abs(recovered.emuY - originalEmuY)
-
-        assertThat(diffX).isLessThan(tolerance)
-        assertThat(diffY).isLessThan(tolerance)
-    }
-
     // ========================================================================
-    // Test 5: Hit Test 정확성
+    // Test 3: Hit Test 정확성
     // ========================================================================
 
     @Test
@@ -195,25 +105,8 @@ class PositionCalculatorBasicTest : BaseTest() {
     }
 
     // ========================================================================
-    // Test 6: 경계값 처리
+    // Test 4: 경계값 처리
     // ========================================================================
-
-    @Test
-    fun `screenToDocumentEMU should handle empty document gracefully`() {
-        // Given: 빈 문서 (Paragraph 없음 — v2 정합, DOCUNOTE-178 Stage 4)
-        val emptyDoc = createSimpleDocument("")
-        val textMeasurement = createMockTextMeasurement()
-        val emptyCalculator = PositionCalculatorImpl(emptyDoc, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
-
-        // When: 좌표 변환 시도
-        val coord = emptyCalculator.screenToDocumentEMU(100f, 100f)
-
-        // Then: 기본 Page / Paragraph 반환 (crash 없음). v2 시점 pageId / paragraphId 는
-        // nullable — 빈 paragraph 인 경우 nullable 분기 허용. crash 없음 자체가 검증 목표.
-        // emuX / emuY 는 항상 반환됨.
-        assertThat(coord.emuX).isAtLeast(0)
-        assertThat(coord.emuY).isAtLeast(0)
-    }
 
     @Test
     fun `hitTest should be deterministic with same ViewportState`() {

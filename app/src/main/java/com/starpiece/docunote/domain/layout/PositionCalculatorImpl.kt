@@ -1,10 +1,8 @@
 package com.starpiece.docunote.domain.layout
 
-import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PermanentPage
-import com.starpiece.docunote.domain.layout.model.DocumentCoordinate
 import com.starpiece.docunote.domain.layout.model.DocumentPosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.Point2D
@@ -34,7 +32,6 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  * |--------|------|------|
  * | [getDPI] | 보존 (DPI 등식 SSoT) | 좌표 변환 |
  * | [setScreenSize] | 보존 (UI Module 화면 크기 주입) | viewport / 좌표 변환 |
- * | [screenToDocumentEMU] | v2 위임 ([LayoutEngine.hitTestText] 호출 + DocumentCoordinate 변환) | hit test |
  * | [documentToScreenPixel] | 보존 (EMU → pixel 단순 변환) | 좌표 변환 |
  * | [getParagraphScreenPosition] | 보존 (RectEMU 의 left/top → screen pixel) | 좌표 변환 |
  * | [documentToScreenRect] | 보존 (4-corner pixel 변환) | 좌표 변환 |
@@ -44,7 +41,6 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  * | [screenToContentWithTransform] | 보존 (Transform 역변환) | 좌표 변환 |
  * | [contentToScreenWithTransform] | 보존 (Transform 변환) | 좌표 변환 |
  * | [documentToScreenPixelWithTransform] | 보존 (EMU → screen) | 좌표 변환 |
- * | [screenToDocumentEMUWithTransform] | v2 위임 (DocumentCoordinate 변환) | hit test |
  *
  * # 195 errors → 0 (D7 정합)
  *
@@ -55,8 +51,8 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
  *
  * # PositionCalculator interface 시그니처 보존 (Acceptance Criteria #5)
  *
- * 본 마이그레이션은 [PositionCalculator] 의 메서드 시그니처는 보존하되, 반환 타입 ([HitTestResult] /
- * [DocumentCoordinate]) 과 입력 타입 ([DocumentPosition]) 의 내부 식별자만 v2 entity 기반으로 갱신했습니다.
+ * 본 마이그레이션은 [PositionCalculator] 의 메서드 시그니처는 보존하되, 반환 타입 ([HitTestResult])
+ * 과 입력 타입 ([DocumentPosition]) 의 내부 식별자만 v2 entity 기반으로 갱신했습니다.
  * 호출자 (CursorViewModel / TextEditorViewModel / ParagraphViewModel / SelectionManagerImpl /
  * CursorLayer 등) 의 broad 마이그레이션은 DOCUNOTE-155 (Editor 영역) 영역입니다.
  *
@@ -180,65 +176,6 @@ class PositionCalculatorImpl(
     // ========================================================================
     // Hit Test / cursor query 책임 (v2 LayoutEngine 위임)
     // ========================================================================
-
-    override fun screenToDocumentEMU(screenX: Float, screenY: Float): DocumentCoordinate {
-        // Step 1: 좌표 검증 + 클램핑
-        val clampedX = screenX.coerceAtLeast(0f)
-        val clampedY = screenY.coerceAtLeast(0f)
-
-        // Step 2: pixel → EMU 변환 (Document 전체 좌표계)
-        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — pixelToEMU(Long) 격상 후 Long 반환.
-        val dpi = getDPI()
-        val emuX = CoordinateSystem.pixelToEMU(clampedX, dpi)
-        val emuY = CoordinateSystem.pixelToEMU(clampedY, dpi)
-
-        // Step 3: Document 전체 좌표계 emuY → 어떤 Page 에 속하는지 결정 (v2 평면 sequence 누적)
-        val documentLocation = locateDocumentEmuY(emuY)
-
-        if (BuildConfig.DEBUG) {
-            println(
-                "[PositionCalculator] screenToDocumentEMU() — screen=($screenX, $screenY) → " +
-                    "EMU=($emuX, $emuY) → page=${documentLocation?.pageId?.raw}, " +
-                    "para=${documentLocation?.paragraphId?.raw} [dpi=$dpi]"
-            )
-        }
-
-        // DOCUNOTE-163 Phase 1 Stage 4 — DocumentCoordinate.emuX/emuY(Long) 격상 정합. pixelToEMU(Long) ↔ DocumentCoordinate(Long) 동형 (변환 부재).
-        return DocumentCoordinate(
-            pageId = documentLocation?.pageId,
-            paragraphId = documentLocation?.paragraphId,
-            emuX = emuX,
-            emuY = emuY
-        )
-    }
-
-    override fun screenToDocumentEMUWithTransform(
-        screenX: Float,
-        screenY: Float,
-        transformState: TransformState
-    ): DocumentCoordinate {
-        // Step 1: Screen → Content (Transform 역변환)
-        val (contentX, contentY) = transformState.screenToContent(screenX, screenY)
-
-        // Step 2: 클램핑 + EMU 변환
-        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — pixelToEMU(Long) 격상 후 Long 반환.
-        val clampedContentX = contentX.coerceAtLeast(0f)
-        val clampedContentY = contentY.coerceAtLeast(0f)
-        val dpi = getDPI()
-        val emuX = CoordinateSystem.pixelToEMU(clampedContentX, dpi)
-        val emuY = CoordinateSystem.pixelToEMU(clampedContentY, dpi)
-
-        // Step 3: Document 전체 좌표계 emuY → page 식별
-        val documentLocation = locateDocumentEmuY(emuY)
-
-        // DOCUNOTE-163 Phase 1 Stage 4 — DocumentCoordinate.emuX/emuY(Long) 격상 정합. pixelToEMU(Long) ↔ DocumentCoordinate(Long) 동형 (변환 부재).
-        return DocumentCoordinate(
-            pageId = documentLocation?.pageId,
-            paragraphId = documentLocation?.paragraphId,
-            emuX = emuX,
-            emuY = emuY
-        )
-    }
 
     @Throws(IllegalArgumentException::class, IllegalStateException::class)
     override fun hitTest(
@@ -405,47 +342,6 @@ class PositionCalculatorImpl(
             accumulatedY += pageHeight
         }
         return lastLocation
-    }
-
-    /**
-     * Document 안의 paragraph 가 속한 PermanentPage 의 식별자 + paragraph 의 식별자 컨테이너.
-     *
-     * @property pageId paragraph 가 시각적으로 표시되는 Page 의 식별자 (PermanentPage 의 id)
-     * @property paragraphId paragraph 의 식별자
-     */
-    private data class DocumentLocation(
-        val pageId: com.starpiece.docunote.domain.document.model.PageId,
-        val paragraphId: com.starpiece.docunote.domain.document.model.ParagraphId
-    )
-
-    /**
-     * Document 전체 좌표계 [emuY] 가 속한 PermanentPage + paragraph 식별.
-     *
-     * locatePageByDocumentEmuY + page 가 PermanentPage 인 경우 첫 paragraph 식별. EphemeralPage 인 경우
-     * 부모 PermanentPage + flowRange 의 첫 paragraph 식별.
-     *
-     * **DOCUNOTE-163 Phase 1 Stage 2 (D5=A)**: emuY 인자 Int → Long 격상 (private helper 정합).
-     */
-    private fun locateDocumentEmuY(emuY: Long): DocumentLocation? {
-        val pageLocation = locatePageByDocumentEmuY(emuY) ?: return null
-        val page = document.pages.firstOrNull { it.id == pageLocation.pageId } ?: return null
-
-        return when (page) {
-            is PermanentPage -> {
-                val firstParagraphId = page.flow.paragraphs.firstOrNull()?.id ?: return null
-                DocumentLocation(pageId = page.id, paragraphId = firstParagraphId)
-            }
-            is com.starpiece.docunote.domain.document.model.EphemeralPage -> {
-                // EphemeralPage 의 부모 PermanentPage 검색 — ephemeralPageIds 매칭
-                val parentPermanent = document.pages.filterIsInstance<PermanentPage>()
-                    .firstOrNull { page.id in it.ephemeralPageIds }
-                    ?: return null
-                val firstParagraphIndex = page.flowRange.startParaIndex
-                val firstParagraph = parentPermanent.flow.paragraphs.getOrNull(firstParagraphIndex)
-                    ?: return null
-                DocumentLocation(pageId = page.id, paragraphId = firstParagraph.id)
-            }
-        }
     }
 
     /**
