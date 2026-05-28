@@ -30,7 +30,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  *
  * 아키텍처:
  * ```
- * UnifiedGestureLayer (Z=5)
+ * EditorInputLayer (Z=5)
  *   +-- 입력 처리 -> EditorCanvas 콜백 -> ShapeViewModel.updateDrawing()
  *
  * ShapeLayer (Z=2.5, 순수 렌더링)

@@ -103,10 +103,10 @@ interface PositionCalculator {
      * **사용 예**:
      * ```kotlin
      * // 렌더링 시 손글씨 스트로크의 화면 위치 계산
-     * fun renderStroke(stroke: Stroke, canvas: Canvas) {
+     * fun renderStroke(strokePoints: List<StrokePoint>, canvas: Canvas) {
      *     try {
-     *         val points = stroke.points.map { point ->
-     *             calculator.documentToScreenPixel(point.x_EMU, point.y_EMU)
+     *         val points = strokePoints.map { point ->
+     *             calculator.documentToScreenPixel(point.x, point.y)
      *         }
      *
      *         val path = Path()
@@ -120,9 +120,6 @@ interface PositionCalculator {
      *     }
      * }
      * ```
-     *
-     * **MVP 간소화**: 단순 공식 적용 (DPI 고려만), 캐싱 없음
-     * **Phase 2+**: 결과 캐싱, 줌 레벨 지원
      */
     @Throws(IllegalArgumentException::class)
     fun documentToScreenPixel(emuX: Long, emuY: Long): Point2D
