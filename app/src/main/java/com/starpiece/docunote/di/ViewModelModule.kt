@@ -393,17 +393,21 @@ val viewModelModule = module {
  * 순회 (PDF Export 등)
  * - `renderViewport(canvas, document, viewportPages, mediaContext)` — 가시 페이지만
  * (Screen / Thumbnail 등)
- * - `invalidateAllCaches()` — stub no-op (PaintPool 등 wire 는 후속)
+ * - `invalidateAllCaches()` — [PaintPool] + [ImageBitmapCache] 캐시 무효화
  *
  * # 의존성
  *
  * - [PageRenderer] — 한 [com.starpiece.docunote.domain.document.model.Page] 의 합성
  * 결정론 ([DefaultPageRenderer]).
+ * - [PaintPool] — Typeface LRU + FontMetric LRU 캐시 (nullable, 격리 스택은 null).
+ * - [ImageBitmapCache] — Bitmap LRU 캐시 (nullable, 격리 스택은 null).
  *
  * @param pageRenderer [PageRenderer] 인스턴스
+ * @param paintPool [PaintPool] 인스턴스 (nullable)
+ * @param imageBitmapCache [ImageBitmapCache] 인스턴스 (nullable)
  */
- factory<RenderingPipeline> { (pageRenderer: PageRenderer) ->
- RenderingPipelineImpl(pageRenderer)
+ factory<RenderingPipeline> { (pageRenderer: PageRenderer, paintPool: PaintPool?, imageBitmapCache: ImageBitmapCache?) ->
+ RenderingPipelineImpl(pageRenderer, paintPool, imageBitmapCache)
  }
 
  // ========================================
@@ -518,7 +522,8 @@ val viewModelModule = module {
  }
 
  // RenderingPipeline (매체 무관 단일 진입점 — 4 메서드)
- val renderingPipeline: RenderingPipeline = get { parametersOf(pageRenderer) }
+ // paintPool + imageBitmapCache 캐시 참조 주입 → invalidateAllCaches 실제 동작.
+ val renderingPipeline: RenderingPipeline = get { parametersOf(pageRenderer, paintPool, imageBitmapCache) }
 
  // ViewportManager
  // Editor scope 의 SSoT — Compose Canvas (EditorCanvas) 가 매 frame

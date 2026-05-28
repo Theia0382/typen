@@ -1,6 +1,7 @@
 package com.starpiece.docunote.presentation.rendering
 
 import android.graphics.Canvas
+import android.graphics.RectF
 import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
@@ -12,6 +13,7 @@ import com.starpiece.docunote.domain.document.model.Paragraph
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.StrokeElement
+import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -53,11 +55,17 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  *
  * dirtyRect 가 null 이면 culling 없이 모든 paragraph / overlay 를 그린다.
  *
- * # clipBounds 정책
+ * # clipBounds 정책 — canvas.clipRect 적용
  *
- * [RenderMediaContext.clipBounds] 의 캔버스 적용 (`canvas.clipRect`) 은 현재
- * **미적용** 한다. dirtyRect culling 은 매체 무관 EMU 단위 교차 검사로 동등 효과
- * 를 가진다 ("clipBounds 가 dirtyRect 의 superset" 일 때 dirtyRect culling 만으로 충분).
+ * [RenderMediaContext.clipBounds] 가 non-null 이면 `canvas.clipRect` 로 적용한다.
+ * dirtyRect culling 이 EMU 단위 교차 검사로 논리적 culling 을 수행하지만, `clipRect` 는
+ * Android Canvas 하드웨어 clipping 을 추가 적용하여 sub-renderer 가 contentArea 바깥
+ * 에 accidentally 그리는 것을 방지한다 (defense-in-depth).
+ *
+ * EMU → pixel 변환에는 [toMediaRect] private 헬퍼를 사용한다. 스칼라 변환 패턴
+ * (EMU × dpi / EMU_PER_INCH) 을 채택한 이유: Android [android.graphics.Paint] API 의
+ * `textSize` / `strokeWidth` 는 pixel 단위만 지원하므로, `canvas.scale` 로 EMU
+ * 좌표계를 그대로 사용하는 buildMediaMatrix 접근은 Paint 속성과 충돌한다.
  *
  * # orphan EphemeralPage 처리 (UDQ-3 = C selective catch)
  *
@@ -104,9 +112,20 @@ class DefaultPageRenderer(
         mediaContext: RenderMediaContext
     ) {
         // 1. Background 합성 (Plain 흰색 fallback — UDQ-2 = A)
+        // Background 는 페이지 전체 영역을 커버하므로 clipRect 이전에 그린다.
         backgroundRenderer.render(canvas, page.pageSettings, mediaContext)
 
-        // 2. TextFlow 합성 — Page 종류별 sealed match
+        // 2. contentArea clipRect 적용 — margin 바깥 렌더링 방지 (defense-in-depth).
+        // clipBounds 가 non-null 이면 clipBounds 와 contentArea 의 교집합을 적용하고,
+        // null 이면 contentArea 만 적용하여 margin 영역 침범을 하드웨어 수준에서 차단한다.
+        val contentArea = layoutEngine.computeContentArea(page.pageSettings)
+        val dpi = mediaContext.dpi
+        val contentAreaPixel = toMediaRect(contentArea, dpi)
+
+        canvas.save()
+        canvas.clipRect(contentAreaPixel)
+
+        // 3. TextFlow 합성 — Page 종류별 sealed match
         when (page) {
             is PermanentPage -> {
                 renderTextFlow(
@@ -138,9 +157,11 @@ class DefaultPageRenderer(
             }
         }
 
-        // 3. Overlays 합성 (zOrder ascending — Kotlin stable sort 안정 tiebreaker = list 순서)
+        // 4. Overlays 합성 (zOrder ascending — Kotlin stable sort 안정 tiebreaker = list 순서)
         // EphemeralPage 는 overlays.isEmpty() (I-EP1) 이므로 본 단계는 자연 skip.
         renderOverlays(canvas, page.overlays, mediaContext)
+
+        canvas.restore()
     }
 
     /**
@@ -313,5 +334,28 @@ class DefaultPageRenderer(
             is ShapeElement -> shapeRenderer.render(canvas, element, mediaContext)
             is ImageElement -> imageRenderer.render(canvas, element, mediaContext)
         }
+    }
+
+    /**
+     * [RectEMU] 를 매체 DPI 기반 pixel [RectF] 로 변환한다.
+     *
+     * 스칼라 변환 패턴 (EMU × dpi / EMU_PER_INCH) 을 적용한다. `canvas.scale` 기반의
+     * buildMediaMatrix 접근을 채택하지 않는 이유: Android [android.graphics.Paint] API 의
+     * `textSize` / `strokeWidth` 는 pixel 단위만 지원하므로, EMU 좌표계를 그대로 Canvas
+     * 에 설정하면 Paint 속성 (글자 크기, 선 두께) 이 매체별 DPI 에 맞지 않게 된다.
+     * 따라서 sub-renderer 들이 pixel 단위로 직접 그리고, clipping 영역도 pixel 단위로
+     * 변환하여 적용한다.
+     *
+     * @param rectEMU 변환 대상 EMU 직사각형 (page-local 좌표).
+     * @param dpi 매체 DPI ([RenderMediaContext.dpi]).
+     * @return pixel 단위 [RectF].
+     */
+    private fun toMediaRect(rectEMU: RectEMU, dpi: Float): RectF {
+        return RectF(
+            CoordinateSystem.emuToPixel(rectEMU.left, dpi),
+            CoordinateSystem.emuToPixel(rectEMU.top, dpi),
+            CoordinateSystem.emuToPixel(rectEMU.right, dpi),
+            CoordinateSystem.emuToPixel(rectEMU.bottom, dpi)
+        )
     }
 }

@@ -3,6 +3,8 @@ package com.starpiece.docunote.presentation.rendering
 import android.graphics.Canvas
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
+import com.starpiece.docunote.presentation.layout.PaintPool
 
 /**
  * [RenderingPipeline] 의 표준 구현체.
@@ -39,12 +41,16 @@ import com.starpiece.docunote.domain.document.model.Page
  *   미리 적용한 상태. 본 메서드는 가시 페이지 list 를 순회하며 [PageRenderer.render]
  *   를 위임 호출한다.
  *
- * # invalidateAllCaches no-op 정책
+ * # invalidateAllCaches — 캐시 참조 직접 주입
  *
- * 현재 [invalidateAllCaches] 는 no-op 이다. PaintPool / TypefaceCache /
- * BitmapCache 의 실제 무효화는 후속에서 추가된다.
+ * [invalidateAllCaches] 는 constructor injection 으로 주입된 [PaintPool] /
+ * [ImageBitmapCache] 의 캐시를 무효화한다. 캐시 참조가 null 이면 해당 캐시 clear 를
+ * skip 한다 — 격리된 일회용 스택 (ThumbnailRenderingStackFactory /
+ * PdfRenderingStackFactory) 에서는 캐시 무효화가 불필요하므로 null 전달이 자연스럽다.
  *
  * @property pageRenderer 한 [Page] 의 합성을 위임하는 [PageRenderer] 구현체.
+ * @property paintPool [PaintPool] 캐시 참조. null 이면 [invalidateAllCaches] 시 skip.
+ * @property imageBitmapCache [ImageBitmapCache] 참조. null 이면 [invalidateAllCaches] 시 skip.
  *
  * @see RenderingPipeline
  * @see PageRenderer
@@ -52,7 +58,9 @@ import com.starpiece.docunote.domain.document.model.Page
  * @see RenderMediaContext
  */
 class RenderingPipelineImpl(
-    private val pageRenderer: PageRenderer
+    private val pageRenderer: PageRenderer,
+    private val paintPool: PaintPool? = null,
+    private val imageBitmapCache: ImageBitmapCache? = null
 ) : RenderingPipeline {
 
     override fun renderPage(
@@ -100,7 +108,9 @@ class RenderingPipelineImpl(
     }
 
     override fun invalidateAllCaches() {
-        // PaintPool / TypefaceCache / BitmapCache 무효화는 현재 no-op.
-        // RenderingPipeline 계약만 만족시킨다.
+        // PaintPool.clearCache() — Typeface LRU + FontMetric LRU 전체 무효화.
+        paintPool?.clearCache()
+        // ImageBitmapCache.clear() — referenceKey → Bitmap LRU 전체 무효화.
+        imageBitmapCache?.clear()
     }
 }
