@@ -38,10 +38,6 @@ import com.starpiece.docunote.domain.layout.model.*
  *     }
  *     else -> { /* Handle failure */ }
  * }
- *
- * // 손글씨 입력 처리 (Screen Space 좌표 그대로 전달)
- * val coord = calculator.screenToDocumentEMU(touchX, touchY)
- * handwritingEngine.addStrokePoint(coord.x_EMU, coord.y_EMU)
  * ```
  */
 interface PositionCalculator {
@@ -83,41 +79,6 @@ interface PositionCalculator {
 
 
     /**
-     * 화면 픽셀 좌표를 문서 EMU 좌표로 변환
-     *
-     * 손글씨/도형 입력 시 터치 좌표를 문서 좌표로 변환하는 데 사용됩니다.
-     *
-     * Phase 3 개선:
-     * - 단순 픽셀 → EMU 변환 (viewport 변환 없음)
-     * - 손글씨 모듈은 스크롤 없이 고정 화면에서 동작한다고 가정
-     *
-     * @param screenX 화면 픽셀 X 좌표 (Screen Space)
-     * @param screenY 화면 픽셀 Y 좌표 (Screen Space)
-     * @return 문서 EMU 좌표 + 소속 Section/Paragraph
-     * @throws IllegalArgumentException screenX 또는 screenY가 NaN이거나 Infinite인 경우
-     *
-     * MVP 간소화:
-     * - zoomLevel = 1.0 (고정)
-     * - Section 단순 순차 탐색
-     * - 화면 범위 클램핑 (화면 밖 좌표를 경계로 보정)
-     * - 음수 좌표는 허용됨 (클램핑으로 처리)
-     *
-     * Phase 4+: 줌 레벨 지원, 이진 탐색, 스크롤 보정
-     *
-     * 사용 예:
-     * ```kotlin
-     * try {
-     *     val coord = calculator.screenToDocumentEMU(touchX, touchY)
-     *     handwritingEngine.addStrokePoint(coord.x_EMU, coord.y_EMU)
-     * } catch (e: IllegalArgumentException) {
-     *     Log.e(TAG, "Invalid screen coordinates: ${e.message}")
-     * }
-     * ```
-     */
-    @Throws(IllegalArgumentException::class)
-    fun screenToDocumentEMU(screenX: Float, screenY: Float): DocumentCoordinate
-
-    /**
      * 문서 EMU 좌표를 화면 픽셀 좌표로 변환
      *
      * 문서 내 요소의 EMU 좌표를 화면 렌더링을 위한 픽셀 좌표로 변환합니다.
@@ -138,7 +99,6 @@ interface PositionCalculator {
      * - emuX 또는 emuY가 MAX_EMU_COORDINATE를 초과하는 경우 (DEBUG 빌드만)
      *
      * @see CoordinateValidator.requireValidEMU
-     * @see screenToDocumentEMU
      *
      * **사용 예**:
      * ```kotlin
@@ -472,38 +432,4 @@ interface PositionCalculator {
         transformState: TransformState
     ): Point2D = documentToScreenPixel(emuX, emuY) // Default implementation
 
-    /**
-     * 화면 픽셀 좌표를 문서 EMU 좌표로 변환 (Transform 적용)
-     *
-     * 줌/패닝 상태를 고려하여 화면 터치 좌표를 문서 EMU 좌표로 변환합니다.
-     * 손글씨/도형 입력 시 터치 좌표를 문서 좌표로 변환하는 데 사용됩니다.
-     *
-     * 변환 순서:
-     * 1. Screen -> Content via TransformState.screenToContent()
-     * 2. Content (픽셀) -> EMU via CoordinateSystem.pixelToEMU()
-     *
-     * @param screenX 화면 픽셀 X 좌표 (Screen Space)
-     * @param screenY 화면 픽셀 Y 좌표 (Screen Space)
-     * @param transformState 줌/패닝 Transform 상태
-     * @return 문서 EMU 좌표 + 소속 Section/Paragraph
-     *
-     * 사용 예:
-     * ```kotlin
-     * val transformState = viewportManager.transformState
-     * val docCoord = positionCalculator.screenToDocumentEMUWithTransform(
-     *     screenX = event.x,
-     *     screenY = event.y,
-     *     transformState = transformState
-     * )
-     * handwritingEngine.addStrokePoint(docCoord.x_EMU, docCoord.y_EMU)
-     * ```
-     *
-     * @see screenToDocumentEMU
-     * @see TransformState
-     */
-    fun screenToDocumentEMUWithTransform(
-        screenX: Float,
-        screenY: Float,
-        transformState: TransformState
-    ): DocumentCoordinate = screenToDocumentEMU(screenX, screenY) // Default implementation
 }

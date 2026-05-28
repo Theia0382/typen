@@ -5,12 +5,10 @@ import com.starpiece.docunote.createMockTextMeasurement
 import com.starpiece.docunote.createSimpleDocument
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.layout.model.Point2D
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import io.mockk.mockk
 import org.junit.Before
 import org.junit.Test
-import kotlin.math.abs
 
 /**
  * PositionCalculator Transform 지원 테스트 (DOCUNOTE-101 Stage 3)
@@ -19,9 +17,9 @@ import kotlin.math.abs
  * 1. screenToContentWithTransform - 화면 -> 콘텐츠 좌표 변환
  * 2. contentToScreenWithTransform - 콘텐츠 -> 화면 좌표 변환
  * 3. documentToScreenPixelWithTransform - EMU -> 화면 좌표 변환 (Transform 적용)
- * 4. screenToDocumentEMUWithTransform - 화면 -> EMU 좌표 변환 (Transform 적용)
- * 5. 역호환성 - IDENTITY 변환 시 기존 동작과 동일
- * 6. Round-trip 변환 일관성
+ * 4. Round-trip 변환 일관성 (Screen <-> Content)
+ * 5. Edge Cases
+ * 6. Default Interface Implementation
  *
  * 허용 오차: < 0.5 픽셀
  */
@@ -323,110 +321,7 @@ class PositionCalculatorTransformTest : BaseTest() {
     }
 
     // ========================================================================
-    // Test 5: screenToDocumentEMUWithTransform
-    // ========================================================================
-
-    @Test
-    fun `screenToDocumentEMUWithTransform with IDENTITY should match screenToDocumentEMU`() {
-        // Given: IDENTITY Transform, 화면 좌표
-        val transformState = TransformState.IDENTITY
-        val screenX = 500f
-        val screenY = 300f
-
-        // When: 두 메서드 호출
-        val withTransform = calculator.screenToDocumentEMUWithTransform(screenX, screenY, transformState)
-        val original = calculator.screenToDocumentEMU(screenX, screenY)
-
-        // Then: 동일한 EMU 결과
-        assertThat(withTransform.emuX).isEqualTo(original.emuX)
-        assertThat(withTransform.emuY).isEqualTo(original.emuY)
-    }
-
-    @Test
-    fun `screenToDocumentEMUWithTransform with scale 2 should convert correctly`() {
-        // Given: scale = 2.0
-        val transformState = TransformState(scale = 2.0f, offsetX = 0f, offsetY = 0f)
-        val screenX = 640f
-        val screenY = 320f
-
-        // When: Screen -> EMU 변환
-        val docCoord = calculator.screenToDocumentEMUWithTransform(screenX, screenY, transformState)
-
-        // Then: Screen / scale -> Content -> EMU
-        val contentX = screenX / 2.0f  // 320
-        val contentY = screenY / 2.0f  // 160
-        val expectedEmuX = CoordinateSystem.pixelToEMU(contentX, dpi)
-        val expectedEmuY = CoordinateSystem.pixelToEMU(contentY, dpi)
-
-        assertThat(docCoord.emuX).isEqualTo(expectedEmuX)
-        assertThat(docCoord.emuY).isEqualTo(expectedEmuY)
-    }
-
-    @Test
-    fun `screenToDocumentEMUWithTransform with offset should adjust before conversion`() {
-        // Given: scale = 1.0, offset = (100, 50)
-        val transformState = TransformState(scale = 1.0f, offsetX = 100f, offsetY = 50f)
-        val screenX = 200f
-        val screenY = 150f
-
-        // When: Screen -> EMU 변환
-        val docCoord = calculator.screenToDocumentEMUWithTransform(screenX, screenY, transformState)
-
-        // Then: Screen + offset -> Content -> EMU
-        val contentX = screenX / 1.0f + 100f  // 300
-        val contentY = screenY / 1.0f + 50f   // 200
-        val expectedEmuX = CoordinateSystem.pixelToEMU(contentX, dpi)
-        val expectedEmuY = CoordinateSystem.pixelToEMU(contentY, dpi)
-
-        assertThat(docCoord.emuX).isEqualTo(expectedEmuX)
-        assertThat(docCoord.emuY).isEqualTo(expectedEmuY)
-    }
-
-    // ========================================================================
-    // Test 6: Round-trip 일관성 (EMU <-> Screen with Transform)
-    // ========================================================================
-
-    @Test
-    fun `documentToScreen and screenToDocument should be inverse with IDENTITY`() {
-        // Given: IDENTITY Transform
-        // DOCUNOTE-163 Phase 1 Stage 4 (D3 + D5=A) — documentToScreenPixel(Long) + DocumentCoordinate(Long) 격상 정합.
-        val transformState = TransformState.IDENTITY
-        val originalEmuX = 1_000_000L
-        val originalEmuY = 2_000_000L
-
-        // When: EMU -> Screen -> EMU
-        val screenCoord = calculator.documentToScreenPixelWithTransform(originalEmuX, originalEmuY, transformState)
-        val recovered = calculator.screenToDocumentEMUWithTransform(screenCoord.x, screenCoord.y, transformState)
-
-        // Then: 원래 좌표로 복원 (허용 오차 범위 내)
-        // DOCUNOTE-163 Phase 1 Stage 4 — pixelToEMU(Long) ↔ DocumentCoordinate(Long) 동형 정합 (변환 부재).
-        val tolerance = CoordinateSystem.pixelToEMU(0.5f, dpi) // 0.5 픽셀 오차 (Long)
-
-        assertThat(abs(recovered.emuX - originalEmuX)).isLessThan(tolerance)
-        assertThat(abs(recovered.emuY - originalEmuY)).isLessThan(tolerance)
-    }
-
-    @Test
-    fun `documentToScreen and screenToDocument should be inverse with scale 2`() {
-        // Given: scale = 2.0
-        // DOCUNOTE-163 Phase 1 Stage 4 — Long 격상.
-        val transformState = TransformState(scale = 2.0f, offsetX = 0f, offsetY = 0f)
-        val originalEmuX = 1_000_000L
-        val originalEmuY = 2_000_000L
-
-        // When: EMU -> Screen -> EMU
-        val screenCoord = calculator.documentToScreenPixelWithTransform(originalEmuX, originalEmuY, transformState)
-        val recovered = calculator.screenToDocumentEMUWithTransform(screenCoord.x, screenCoord.y, transformState)
-
-        // Then: 원래 좌표로 복원 (허용 오차 범위 내)
-        val tolerance = CoordinateSystem.pixelToEMU(1.0f, dpi) // 1 픽셀 오차 (줌으로 인한 정밀도 손실 고려, Long)
-
-        assertThat(abs(recovered.emuX - originalEmuX)).isLessThan(tolerance)
-        assertThat(abs(recovered.emuY - originalEmuY)).isLessThan(tolerance)
-    }
-
-    // ========================================================================
-    // Test 7: Edge Cases
+    // Test 5: Edge Cases
     // ========================================================================
 
     @Test
@@ -491,7 +386,7 @@ class PositionCalculatorTransformTest : BaseTest() {
     }
 
     // ========================================================================
-    // Test 8: Default Interface Implementation
+    // Test 6: Default Interface Implementation
     // ========================================================================
 
     @Test
