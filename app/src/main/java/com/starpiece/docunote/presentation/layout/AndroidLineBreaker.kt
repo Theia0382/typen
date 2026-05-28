@@ -92,7 +92,7 @@ class AndroidLineBreaker(
         dpi: Float
     ): ParagraphLineLayout {
         // 방어적 처리: contentWidthEMU 최소값 보장
-        // DOCUNOTE-163 Phase 4.5 Stage 14 (UDQ-163-8 = C 정합): ILineBreaker.calculateLineLayout
+        //  .5 4 (UDQ-163-8 = C 정합): ILineBreaker.calculateLineLayout
         // 시그니처의 contentWidthEMU 가 Long 으로 격상되어 emuToPixel(Long) 동형 호출로 narrow 자연 해소.
         val safeContentWidthEMU = max(contentWidthEMU, MIN_CONTENT_WIDTH_EMU)
         val contentWidthPixel = CoordinateSystem.emuToPixel(safeContentWidthEMU, dpi)
@@ -101,7 +101,7 @@ class AndroidLineBreaker(
         val lineSpacing = max(paragraph.format.lineSpacing, MIN_LINE_SPACING)
 
         // firstLineIndent를 Pixel로 변환
-        // DOCUNOTE-163 Phase 3 Stage 10 (D6=A): ParagraphFormat.firstLineIndent Long 격상 완료.
+        //   0 (D6=A): ParagraphFormat.firstLineIndent Long 격상 완료.
         // 이전 narrow `.toLong()` 자연 해소. 비교 literal `!= 0L` 로 Long 정합.
         val firstLineIndentPixel = if (paragraph.format.firstLineIndent != 0L) {
             CoordinateSystem.emuToPixel(paragraph.format.firstLineIndent, dpi)
@@ -112,7 +112,7 @@ class AndroidLineBreaker(
         val runs = paragraph.runs
 
         // 빈 Paragraph 처리: 기본 높이의 빈 줄 1개 반환
-        // DOCUNOTE-158 Stage 5: v2 ParagraphId → String 정합 (paragraph.id.raw).
+        //  : v2 ParagraphId → String 정합 (paragraph.id.raw).
         // [ParagraphLineLayout.paragraphId] 는 String 타입이므로 v2 typed value class 의 raw 로 위임.
         if (runs.isEmpty() || runs.all { it.text.isEmpty() }) {
             return createEmptyParagraphLayout(paragraph.id.raw, lineSpacing, dpi)
@@ -197,7 +197,7 @@ class AndroidLineBreaker(
                 val segmentEnd = runOffset + charCount
 
                 // 세그먼트 너비 측정
-                // DOCUNOTE-163 Phase 4.5 Stage 14 (UDQ-163-8 = C 정합): LineSegment.widthEMU 가 Long 으로
+                //  .5 4 (UDQ-163-8 = C 정합): LineSegment.widthEMU 가 Long 으로
                 // 격상되어 pixelToEMU(Long) 반환과 동형 정합, `.toInt()` narrow 자연 해소.
                 val segmentWidthPixel = textMeasurement.measureTextWidth(
                     run.format, run.text, segmentStart, segmentEnd
@@ -255,7 +255,7 @@ class AndroidLineBreaker(
             """.trimIndent())
         }
 
-        // DOCUNOTE-158 Stage 5: v2 ParagraphId → String 정합 (paragraph.id.raw).
+        //  : v2 ParagraphId → String 정합 (paragraph.id.raw).
         return ParagraphLineLayout(
             paragraphId = paragraph.id.raw,
             lines = lines.toList(),
@@ -291,7 +291,7 @@ class AndroidLineBreaker(
         dpi: Float
     ) {
         // lineHeight 계산 (EMU)
-        // DOCUNOTE-163 Phase 4.5 Stage 14 (UDQ-163-8 = C 정합): LineInfo.lineHeight / baselineOffset
+        //  .5 4 (UDQ-163-8 = C 정합): LineInfo.lineHeight / baselineOffset
         // 가 Long 으로 격상되어 pixelToEMU(Long) / pointToEMU(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
         val rawLineHeightPixel = maxAscent + maxDescent
 
@@ -309,7 +309,7 @@ class AndroidLineBreaker(
         // lineSpacing이 적용된 줄 높이 내에서 baseline 위치:
         // baseline은 ascent 위치에 있음 (줄 상단에서 ascent만큼 내려간 곳)
         //
-        // DOCUNOTE-146 Stage 9 (D9): magic 0.8f 을 LayoutConstants.BASELINE_OFFSET_RATIO 로 위임.
+        //  Stage 9 (D9): magic 0.8f 을 LayoutConstants.BASELINE_OFFSET_RATIO 로 위임.
         // LayoutEngineImpl 와 동일 SSoT (Double 0.8) 사용으로 baseline 비율 정책의 100% 산술 동등성 보장.
         // Float (0.8f) → Double (0.8) 정밀도 통일 — 일반 production EMU 범위 (~6.35M EMU = 500pt 이하)
         // 에서는 결과 동일, 이론적으로 EMU 범위에서 ±1 EMU sub-pixel 차이 가능.
@@ -323,7 +323,7 @@ class AndroidLineBreaker(
         // 줄 실제 너비 (EMU)
         val lineWidthEMU: Long = segments.sumOf { it.widthEMU }
 
-        // DOCUNOTE-152 Iter 2 Stage 1 (DI3): paragraph-안 누적 char offset 산출.
+        //   (DI3): paragraph-안 누적 char offset 산출.
         // 첫 line: 0 + 현재 line segments 길이 합산
         // 후속 line: 직전 line.endCharOffset + 현재 line segments 길이 합산
         // (산출 비용: O(N) 1-pass — segment.endOffset - segment.startOffset 합산만 추가)
@@ -380,17 +380,17 @@ class AndroidLineBreaker(
         lineSpacing: Float,
         @Suppress("UNUSED_PARAMETER") dpi: Float
     ): ParagraphLineLayout {
-        // DOCUNOTE-163 Phase 4.5 Stage 14 (UDQ-163-8 = C 정합): LineInfo.lineHeight / baselineOffset
+        //  .5 4 (UDQ-163-8 = C 정합): LineInfo.lineHeight / baselineOffset
         // / width 가 Long 으로 격상되어 pointToEMU(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
         val rawHeightEMU = CoordinateSystem.pointToEMU(LayoutConstants.DEFAULT_LINE_HEIGHT_PT)
         val lineHeightEMU = (rawHeightEMU * lineSpacing).toLong()
-        // DOCUNOTE-146 Stage 9 (D9): magic 0.8f 을 LayoutConstants.BASELINE_OFFSET_RATIO 로 위임.
+        //  Stage 9 (D9): magic 0.8f 을 LayoutConstants.BASELINE_OFFSET_RATIO 로 위임.
         // LayoutEngineImpl#createSingleLineLayout 와 동일 SSoT (Double 0.8) 사용 — 빈 Paragraph baseline
         // 의 100% 산술 동등성 보장. 본 위치는 가장 자주 호출되는 fallback 경로 (Run 없는 빈 단락).
         // (AndroidLineBreakerBaselineRatioTest 정밀도 회귀 격리 검증)
         val baselineOffsetEMU = (rawHeightEMU * LayoutConstants.BASELINE_OFFSET_RATIO).toLong()
 
-        // DOCUNOTE-152 Iter 2 Stage 1 (DI3): 빈 paragraph 의 단일 빈 line 은 endCharOffset = 0
+        //   (DI3): 빈 paragraph 의 단일 빈 line 은 endCharOffset = 0
         // (segments 0 → char 누적 0). spec v0.3 §3.4 정합 — empty paragraph fit 영역 boundary 자명.
         val emptyLine = LineInfo(
             lineIndex = 0,

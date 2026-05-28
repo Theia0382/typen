@@ -30,49 +30,49 @@ import kotlin.math.min
  * - Determine Paragraph visibility
  * - Query visible Paragraph list
  *
- * v1.1 Update (DOCUNOTE-101):
+ * v1.1 Update ():
  * - Added TransformState management via StateFlow
  * - Added zoom(), pan(), resetTransform() methods
  * - Added boundary constraints (MIN_SCALE ~ MAX_SCALE, content bounds)
  * - Added captureViewportState() for ViewportState snapshot
  * - Updated isVisible() to consider transform
  *
- * MVP Phase 1:
+ * MVP :
  * - Simple Rect intersection check
  * - Sequential traversal (no spatial indexing)
  * - Fixed DPI (160)
  *
- * Phase 2+:
+ * +:
  * - Zoom level consideration
  * - Margin addition (render some area outside viewport)
  *
- * Phase 3 Optimization:
+ *  Optimization:
  * - R-Tree spatial indexing
  * - Binary search
  * - Real-time DPI change support
  *
- * # DOCUNOTE-158 Iteration 8 Stage 3 — page scroll SSoT 갱신 (KDoc only)
+ * #   — page scroll SSoT 갱신 (KDoc only)
  *
- * Iteration 8 Stage 1 의 [androidx.compose.foundation.verticalScroll] 폐기
+ *  의 [androidx.compose.foundation.verticalScroll] 폐기
  * (Code `aff8059`) 로 page scroll 의 SSoT 가 변경되었다:
  *
- * - **이전 (Iteration 1 ~ 7)**: `scrollState.value.toFloat()` —
+ * - **이전 ( ~ 7)**: `scrollState.value.toFloat()` —
  *   [androidx.compose.foundation.rememberScrollState] 기반 verticalScroll modifier 가
  *   viewport content space top Y 의 source.
- * - **이후 (Iteration 8 Stage 1)**: [TransformState.offsetY] — TransformState 단일 path
- *   가 viewport content space top Y 의 SSoT (Pre-144 `dced842` 정합 회복).
+ * - **이후 ()**: [TransformState.offsetY] — TransformState 단일 path
+ *   가 viewport content space top Y 의 SSoT ( `dced842` 정합 회복).
  *
  * scrollable 경쟁 path 를 0 으로 줄여 Stylus event 의 verticalScroll 흡수 차단 (F2 + F7
- * root cause 차단 — Iteration 8 Investigation §4 + §5).
+ * root cause 차단 —  Investigation §4 + §5).
  *
- * Stage 1 변경 영역은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
+ *  변경 영역은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
  * 에 한정되며, 본 [ViewportManager] 본문 코드는 변경 0 — [getPageViewports] 의 시그니처는
- * 보존되고 결선 source 만 갱신 (`scrollOffsetY = transformState.offsetY`). Stage 3 영역
+ * 보존되고 결선 source 만 갱신 (`scrollOffsetY = transformState.offsetY`).  영역
  * (본 KDoc 갱신) 은 호출자 결선 정합을 명시하는 정합 문서화에 한정된다.
  *
- * # Stage 2 정합 (KDoc only)
+ * #  정합 (KDoc only)
  *
- * Iteration 8 Stage 2 (Code `5324256`) 는 InkInputLayer 의 Initial pass 결선 폐기 +
+ *  (Code `5324256`) 는 InkInputLayer 의 Initial pass 결선 폐기 +
  * default Main pass 원복 — 본 [ViewportManager] 본문 코드 변경 0. 본 클래스는 stylus
  * event path 와 무관하다 (input handler 책임은 InkInputLayer).
  *
@@ -103,7 +103,7 @@ class ViewportManager {
     // Current screen area (pixel coordinates)
     private var currentViewport: Rect = Rect(0, 0, 0, 0)
 
-    // Screen DPI (MVP: fixed, Phase 3: dynamic)
+    // Screen DPI (MVP: fixed, : dynamic)
     private val dpi: Float = CoordinateSystem.DEFAULT_DPI
 
     // Transform state (v1.1: zoom/pan support)
@@ -405,7 +405,7 @@ class ViewportManager {
         }
 
         // EMU -> Content pixel conversion
-        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 후 RectEMU(Long) 동형 호출 (변환 부재).
+        //   Stage 2 (D5=A) — emuToPixel(Long) 격상 후 RectEMU(Long) 동형 호출 (변환 부재).
         val contentLeft = CoordinateSystem.emuToPixel(bounds.left, dpi)
         val contentTop = CoordinateSystem.emuToPixel(bounds.top, dpi)
         val contentRight = CoordinateSystem.emuToPixel(bounds.right, dpi)
@@ -441,7 +441,7 @@ class ViewportManager {
         }
 
         // EMU -> Pixel conversion (no transform)
-        // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — emuToPixel(Long) 격상 후 RectEMU(Long) 동형 호출 (변환 부재).
+        //   Stage 2 (D5=A) — emuToPixel(Long) 격상 후 RectEMU(Long) 동형 호출 (변환 부재).
         val left = CoordinateSystem.emuToPixel(bounds.left, dpi)
         val top = CoordinateSystem.emuToPixel(bounds.top, dpi)
         val right = CoordinateSystem.emuToPixel(bounds.right, dpi)
@@ -483,7 +483,7 @@ class ViewportManager {
         document: Document,
         getParagraphBounds: (Paragraph) -> RectEMU
     ): List<Paragraph> {
-        // DOCUNOTE-158 Stage 5 (UDQ-10 = A): v2 Page-First Domain Model 정합.
+        //  Stage 5 (UDQ-10 = A): v2 Page-First Domain Model 정합.
         //
         // # v1 → v2 변경
         //
@@ -526,13 +526,13 @@ class ViewportManager {
     }
 
     // ==============================
-    // Page-First Viewport Resolution (DOCUNOTE-158 Iteration 2 Stage 2)
+    // Page-First Viewport Resolution ( )
     // ==============================
 
     /**
      * 가시 영역 안 [Page] 들을 page-local clip rect 와 함께 산출한다 (UDQ-1 = B 결선).
      *
-     * # 책임 (DOCUNOTE-158 Iteration 2 Stage 2 — UDQ-1 = B + V2-4 = A — sibling 보존)
+     * # 책임 (  — UDQ-1 = B + V2-4 = A — sibling 보존)
      *
      * 본 메서드는 [Document.pages] 를 평탄 (flat) sequence 로 순회하며 cumulative top Y
      * (페이지 간 vertical advance) 를 누적한다. 각 [Page] 의 높이는
@@ -554,39 +554,39 @@ class ViewportManager {
      * - **page-local clip (page-local space)**: intersection 을 page top 만큼 평행 이동
      * - **EMU 변환**: page-local pixel 좌표 → [CoordinateSystem.pixelToEMU] (content DPI 기준)
      *
-     * # X 축 정책 (UDQ_ITER2-1 = A 보조)
+     * # X 축 정책 (보조)
      *
      * 본 v0.x 구현에서 viewport 의 X 범위는 가용 페이지 너비 전체를 차지한다고 간주한다 —
      * page-local clip 의 left = 0, right = page width (EMU). 향후 zoom 적용 시 X 축 culling
      * 정밀화는 후속 Stage 영역.
      *
-     * # zoom / pan 정책 (V2-7 = A 정합 + Iteration 8 Stage 3 — scrollOffsetY SSoT 갱신
-     * + Iteration 20 Stage 1 — R3 + R4 zoom-aware culling fix)
+     * # zoom / pan 정책 (V2-7 = A 정합 +  — scrollOffsetY SSoT 갱신
+     * +  — R3 + R4 zoom-aware culling fix)
      *
-     * 본 메서드의 zoom 정책은 Iteration 20 Stage 1 (Code: 본 변경) 에서 갱신되었다:
+     * 본 메서드의 zoom 정책은  (Code: 본 변경) 에서 갱신되었다:
      *
-     * - **이전 (Iteration 1 ~ 19)**: viewport content range = `viewportSize.height` (scale
+     * - **이전 ( ~ 19)**: viewport content range = `viewportSize.height` (scale
      *   미반영). graphicsLayer 가 post-transform 합성 담당 위임 정책. 그러나 culling 결과
      *   list 안 page 들에 대해서만 합성을 수행하므로 scale != 1 시점에 page 누락 발생.
-     * - **이후 (Iteration 20 Stage 1)**: viewport content range = `viewportSize.height /
+     * - **이후 ()**: viewport content range = `viewportSize.height /
      *   clampedScale` (zoom-aware). scale > 1 시점에 viewport content range 작아짐 (확대된
      *   영역만 culling), scale < 1 시점에 viewport content range 커짐 (축소된 영역 모두
      *   culling). [TransformState.MIN_SCALE] ~ [TransformState.MAX_SCALE] clamp 보장
-     *   (UDQ_ITER20-5 = A — idempotent).
+     *   (— idempotent).
      *
      * pan 은 [scrollOffsetY] 가 흡수한다. [transformState] 의 invariants 는 본 메서드 안
      * idempotent clamp 로 보장된다 (init 검증과 sibling 정합). 명시적 zoom/pan 영역 boundary
-     * 는 [constrainTransform] 가 책임진다 (Iter 21 Stage 1 — Pre-144 viewport-padding 산식
-     * 회복, D_ITER21-2 = C — Iter 19 Stage 3 산출 폐기).
+     * 는 [constrainTransform] 가 책임진다 ( —  viewport-padding 산식
+     * 회복, —  산출 폐기).
      *
-     * ## scrollOffsetY SSoT 갱신 (Iteration 8 Stage 1, Code `aff8059`)
+     * ## scrollOffsetY SSoT 갱신 (, Code `aff8059`)
      *
-     * Iteration 1 ~ 7 의 호출자 결선은 [scrollOffsetY] 에 [androidx.compose.foundation.rememberScrollState]
-     * 기반 `scrollState.value.toFloat()` 를 전달했으나, Iteration 8 Stage 1 의
+     *  ~ 7 의 호출자 결선은 [scrollOffsetY] 에 [androidx.compose.foundation.rememberScrollState]
+     * 기반 `scrollState.value.toFloat()` 를 전달했으나,  의
      * [androidx.compose.foundation.verticalScroll] 폐기 후 호출자
      * ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas]) 는
      * [TransformState.offsetY] 를 직접 전달한다 (page scroll = TransformState 단독 SSoT,
-     * Pre-144 `dced842` 정합 회복).
+     *  `dced842` 정합 회복).
      *
      * 본 메서드의 본문 코드 / 시그니처는 변경 0 — [scrollOffsetY] 는 호출자가 어떤 source
      * 에서 산출하든 viewport content space top Y (px) 만 표현하면 동일하게 동작한다 (UDQ_ITER2-2
@@ -599,11 +599,11 @@ class ViewportManager {
      * Stage 폐기 0 — 두 메서드가 호출처에서 공존한다.
      *
      * @param document 렌더링 대상 [Document] (페이지 cumulative 누적 흐름의 owner).
-     * @param scrollOffsetY viewport 의 content space top Y (pixel). Iteration 1 ~ 7 의 호출자
+     * @param scrollOffsetY viewport 의 content space top Y (pixel).  ~ 7 의 호출자
      *   결선은 [androidx.compose.foundation.rememberScrollState] 기반 `scrollState.value.toFloat()`
-     *   였으며, Iteration 8 Stage 1 (Code `aff8059`) 이후 호출자는 [TransformState.offsetY] 를
+     *   였으며,  (Code `aff8059`) 이후 호출자는 [TransformState.offsetY] 를
      *   직접 전달한다 — page scroll 의 SSoT 가 verticalScroll 에서 TransformState 단독으로
-     *   갱신되었다 (Pre-144 `dced842` 정합 회복, F2 + F7 root cause 차단). 본 메서드는 source
+     *   갱신되었다 ( `dced842` 정합 회복, F2 + F7 root cause 차단). 본 메서드는 source
      *   에 무관하게 viewport content space top Y (px) 입력만 받는다 (UDQ_ITER2-2 의미 보존).
      * @param transformState 현재 transform 상태 ([TransformState.IDENTITY] / zoom / pan).
      *   본 메서드 시그니처에 포함되지만 viewport range 는 [scrollOffsetY] 가 SSoT.
@@ -625,11 +625,11 @@ class ViewportManager {
             return emptyList()
         }
 
-        // # DOCUNOTE-158 Iteration 20 Stage 1 — R3 + R4 zoom-aware culling fix
+        // #   — R3 + R4 zoom-aware culling fix
         //
         // ## R4 fix — viewport content range 에 scale 반영 (zoom-aware)
         //
-        // Iter 8 Stage 1 산출은 `viewportBottomContent = scrollOffsetY + viewportSize.height`
+        //  산출은 `viewportBottomContent = scrollOffsetY + viewportSize.height`
         // 였으며 transformState.scale 을 culling 산출에 반영하지 않았다 — graphicsLayer 의
         // post-transform 합성 위임 정책 (Modifier.graphicsLayer 가 후속 합성 담당). 그러나
         // graphicsLayer 는 culling 결과 list 안 page 들에 대해서만 합성을 수행하므로, scale
@@ -638,8 +638,8 @@ class ViewportManager {
         //     실제로 표시 (graphicsLayer scale 적용 후), 그러나 culling 은 viewportSize.height
         //     단위로 list 산출 → viewport 안에 보여야 할 page 들이 list 에서 누락 → 빈 영역
         //     발생.
-        //   - **R3 결함 (boundary)**: constrainTransform 의 viewport-padding boundary (Iter 21
-        //     Stage 1 — Pre-144 정합 회복, Iter 19 Stage 3 산출 폐기) 와 결합 시, panning 으로
+        //   - **R3 결함 (boundary)**: constrainTransform 의 viewport-padding boundary (
+        //      —  정합 회복,  산출 폐기) 와 결합 시, panning 으로
         //     page 가 viewport 위/아래로 partial visible 인 영역에서 culling 이 page 를 누락 →
         //     page 가 보이지 않는 시점이 발생.
         //
@@ -648,16 +648,16 @@ class ViewportManager {
         // graphicsLayer 가 content 를 scale 배 확대/축소하므로, scale 적용 후 viewport 안에
         // 들어오는 content range 는 `viewportSize.height / scale` 이다. clampedScale (MIN_SCALE
         // 0.25 ~ MAX_SCALE 4.0) 으로 제한된 범위 안 산출 — TransformState.init 가 이미 강제
-        // 하지만 sibling 패턴 정합으로 idempotent clamp 추가 (UDQ_ITER20-5 = A 정합).
+        // 하지만 sibling 패턴 정합으로 idempotent clamp 추가 (정합).
         //
-        // ## UDQ_ITER20-1 = B 정합 — 추가 padding 산식 0
+        // ## 정합 — 추가 padding 산식 0
         //
         // viewport content range 산출에 추가 padding 을 도입하지 않는다 — constrainTransform
-        // 의 viewport-padding boundary (Iter 21 Stage 1 — Pre-144 정합 회복) 와 zoom-aware
+        // 의 viewport-padding boundary ( —  정합 회복) 와 zoom-aware
         // culling 의 결합 효과로 R3 + R4 시각 효과가 자연 정합 수학으로 회복됨 (Planning §7.1
         // 검증 위임).
         //
-        // ## R_ITER20-2 정합 — 시그니처 보존
+        // ## 정합 — 시그니처 보존
         //
         // 시그니처 (인자 list / 반환 타입) 변경 0 — 호출 site 영향 0.
         val clampedScale = transformState.scale.coerceIn(TransformState.MIN_SCALE, TransformState.MAX_SCALE)
@@ -689,12 +689,12 @@ class ViewportManager {
                 val localBottomPixel = intersectionBottomPixel - pageTop
 
                 // pixel → EMU 환산 (content DPI 기준, page-local space)
-                // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — pixelToEMU(Long) 격상 후 Long 반환.
+                //   Stage 2 (D5=A) — pixelToEMU(Long) 격상 후 Long 반환.
                 val localTopEmu = CoordinateSystem.pixelToEMU(localTopPixel, dpi)
                 val localBottomEmu = CoordinateSystem.pixelToEMU(localBottomPixel, dpi)
 
-                // X 축 정책 (UDQ_ITER2-1 = A 보조) — full page width 사용 (pageWidthEmu Long).
-                // DOCUNOTE-163 Phase 1 Stage 2 정합 — RectEMU(Long) cascade Long 동형 정합 (변환 부재).
+                // X 축 정책 (보조) — full page width 사용 (pageWidthEmu Long).
+                //    정합 — RectEMU(Long) cascade Long 동형 정합 (변환 부재).
                 val pageLocalClip = RectEMU(
                     left = 0L,
                     top = localTopEmu,
@@ -702,7 +702,7 @@ class ViewportManager {
                     bottom = localBottomEmu
                 )
 
-                // DOCUNOTE-158 Iteration 3 Stage 1 (D_ITER3-2 = A) — pageTopContentPx 산출.
+                //   () — pageTopContentPx 산출.
                 //   본 page 의 좌상단이 cumulative content space 안에서 차지하는 top Y. 본
                 //   필드는 [RenderingPipelineImpl.renderViewport] 의 page-by-page translate
                 //   (canvas.save / translate / restore) 의 SSoT 다. R2 회귀 복구 — multi-page
@@ -724,12 +724,12 @@ class ViewportManager {
 
     /**
      * Document 의 모든 [com.starpiece.docunote.domain.document.model.Page] 의 height 를 누적하여
-     * cumulative content space 의 content height 를 산출한다 (DOCUNOTE-158 Iteration 3 Stage 1
-     * — D_ITER3-2 = A + UDQ_ITER3-1 = A).
+     * cumulative content space 의 content height 를 산출한다 (
+     * — + ).
      *
      * # 책임 (R1 회귀 복구 — Canvas height 명시)
      *
-     * Iteration 3 Stage 1 의 R1 회귀 (Canvas Spacer height 0 collapse) 복구의 핵심 SSoT 다.
+     *  의 R1 회귀 (Canvas Spacer height 0 collapse) 복구의 핵심 SSoT 다.
      * [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 Box 안 Canvas 가
      * `.height(cumulativeContentHeightPx.toDp())` 로 본 산출 결과를 명시 — Box (viewport) 와
      * Canvas (content) 의 size 가 분리되어, Modifier.verticalScroll 이 자식 (Canvas) content 가
@@ -740,11 +740,11 @@ class ViewportManager {
      * 결과는 px ([Float], [dpi] 기준). EMU → px 환산은 [emuLongToPixel] 위임 — `getPageViewports`
      * 본문 안 cumulative top 산출과 동일 누적 정책 (DRY / SSoT 정합).
      *
-     * # zoom (transform.scale) 무관 — Modifier.graphicsLayer 가 후속 합성 담당 (UDQ_ITER3-3 = C)
+     * # zoom (transform.scale) 무관 — Modifier.graphicsLayer 가 후속 합성 담당 ()
      *
      * 본 메서드는 [TransformState] 의 scale 을 입력으로 받지 않는다. zoom 적용은 후속 합성에서
      * `Modifier.graphicsLayer(scaleY = transformState.scale)` 가 담당 — 본 헬퍼 시그니처에는
-     * transformState 미포함 (Iteration 2 산출 정합).
+     * transformState 미포함 ( 산출 정합).
      *
      * # 빈 [Document.pages] 처리
      *
@@ -779,12 +779,12 @@ class ViewportManager {
 
     /**
      * Document 의 모든 [com.starpiece.docunote.domain.document.model.Page] 의 max width 를
-     * 산출하여 cumulative content space 의 content width 를 환산한다 (DOCUNOTE-158 Iteration 17
-     * Stage 2 — UDQ_ITER17-2-1 = A 정합 SSoT).
+     * 산출하여 cumulative content space 의 content width 를 환산한다 (
+     *  — UDQ_ITER17-2-1 = A 정합 SSoT).
      *
-     * # 책임 (RC-ORIGIN-PIVOT-IGNORED 회복 — transformOriginFraction → pixel 환산 source)
+     * # 책임 ( 회복 — transformOriginFraction → pixel 환산 source)
      *
-     * Iteration 17 Stage 2 의 [contentPixelToPageLocalEMU] 안 transformOriginFraction (0~1) →
+     *  의 [contentPixelToPageLocalEMU] 안 transformOriginFraction (0~1) →
      * pixel 환산 source 로 사용된다. EditorCanvas Line 481-487 의 `cumulativeContentWidthPx`
      * 산출 ([Document.pages].maxOfOrNull { widthEmu → emuToPixel }) 과 동일 누적 정책 — SSoT
      * 단일 위치 (DRY 정합). 호출자 (EditorCanvas) 의 inline 산출과 본 helper 의 산출 결과는
@@ -807,7 +807,7 @@ class ViewportManager {
      * `document.pages` 가 빈 list 일 경우 결과는 0f. 호출자 ([contentPixelToPageLocalEMU])
      * 는 빈 document 케이스에서도 본 helper 호출 안전 (NPE / IllegalState 예외 0).
      *
-     * # orientation 무시 정책 (Iteration 5 산출 정합)
+     * # orientation 무시 정책 ( 산출 정합)
      *
      * `pageSize.widthEmu` 직접 사용 (PageSettings.orientation 미적용, Portrait 가정). EditorCanvas
      * Line 468-474 의 동일 정책 — 후속 Stage 가 orientation-aware helper 도입 시 본 산출도 동일
@@ -831,40 +831,40 @@ class ViewportManager {
     }
 
     /**
-     * [Document] / [TransformState] / [IntSize] 기반 transform clamp (V2-7 = A 결선 + Iteration 8
-     * Stage 3 — UDQ_ITER8-3 = A 결선 SSoT).
+     * [Document] / [TransformState] / [IntSize] 기반 transform clamp (V2-7 = A 결선 +
+     *  — 결선 SSoT).
      *
      * # 책임 (V2-7 = A — pan boundary clamp + V2-6 = A — scale clamp)
      *
      * Document 영역 (cumulative pages content height) 와 [viewportSize] 를 토대로
      * [TransformState] 의 scale ([TransformState.MIN_SCALE] = 0.25 ~ [TransformState.MAX_SCALE]
      * = 4.0) 와 offset (pan boundary) 을 clamp 한다. 본 메서드는 사용자 gesture
-     * (`detectTransformGestures` — UDQ_ITER2-1 = A) 의 매 step 직후 호출되어 transform
+     * (`detectTransformGestures` — ) 의 매 step 직후 호출되어 transform
      * 의 invariants 를 보장한다.
      *
-     * # DOCUNOTE-158 Iteration 8 Stage 3 — boundary clamp SSoT (UDQ_ITER8-3 = A, KDoc 갱신)
+     * #   — boundary clamp SSoT (, KDoc 갱신)
      *
-     * Iteration 8 Stage 1 의 [androidx.compose.foundation.verticalScroll] 폐기 후 page scroll
+     *  의 [androidx.compose.foundation.verticalScroll] 폐기 후 page scroll
      * 의 source 가 [TransformState.offsetY] 단독으로 갱신되었고, 따라서 page scroll 의
      * boundary clamp 도 본 메서드 ([constrainTransform]) 가 단일 SSoT 로 책임진다 — 호출자
      * ([com.starpiece.docunote.presentation.compose.screens.EditorCanvas]) 의 TransformState
      * 갱신 path (gesture step + pan delta) 는 본 메서드를 매 step 통과해야 invariants 가 보장
      * 된다 (DRY — 별도의 page-top / page-bottom clamp 추가 도입 0).
      *
-     * # DOCUNOTE-158 Iteration 21 Stage 1 — Pre-144 viewport-padding 산식 회복 (D_ITER21-2 = C)
+     * #   —  viewport-padding 산식 회복 ()
      *
-     * 본 Stage 1 영역에서 사용자 결정 (D_ITER21-2 = C — Pre-144 정합 회복) 에 따라 **viewport-padding
-     * 1 viewport-worth** 정책으로 산식이 회복되었다. Iter 19 Stage 3 산출의 page-padding 정책
+     * 본  영역에서 사용자 결정 (—  정합 회복) 에 따라 **viewport-padding
+     * 1 viewport-worth** 정책으로 산식이 회복되었다.  산출의 page-padding 정책
      * (1 페이지 여유 — `firstPageHeightPx` / `lastPageHeightPx` / `pageWidthPx` 산출 path) 은
-     * 본 Stage 1 영역에서 폐기되었다 (UDQ_ITER21-2 = B — 역사적 참조 보존 X).
+     * 본  영역에서 폐기되었다 (— 역사적 참조 보존 X).
      *
-     * 사용자 의도 정정 — Iter 19 Stage 3 산출은 사용자 의도 mismatch 였음 (page-padding 의
-     * 본질은 시각 자식 Layer 좌표 정합 누락 + inner Box underdraw 잠복 → Iter 21 Stage 1
+     * 사용자 의도 정정 —  산출은 사용자 의도 mismatch 였음 (page-padding 의
+     * 본질은 시각 자식 Layer 좌표 정합 누락 + inner Box underdraw 잠복 →
      * 영역에서 inner Box size 갱신 + viewport-padding 으로 단일 통합).
      *
-     * ## Pre-144 정합 산식 (단위: content pixel — Iter 16 Stage 1 정합 보존)
+     * ##  정합 산식 (단위: content pixel —  정합 보존)
      *
-     * Pre-144 (`dced842`) [TransformState.constrainToBounds] (line 235-263 영역) 100% 정합:
+     *  (`dced842`) [TransformState.constrainToBounds] (line 235-263 영역) 100% 정합:
      *
      * - `clampedScale = scale.coerceIn(MIN_SCALE, MAX_SCALE)` — scale 안전망 (V2-6 = A 보존).
      * - `visibleWidthPx = viewportSize.width / clampedScale` — viewport content range (X).
@@ -916,7 +916,7 @@ class ViewportManager {
         }
 
         // Document 영역 — cumulative pages content height (pixel) + max page width (pixel).
-        // Iter 18 Stage 2 의 helper SSoT (max width / cumulative height) 위임 — DRY 정합.
+        //  의 helper SSoT (max width / cumulative height) 위임 — DRY 정합.
         val contentHeightPixel = computeCumulativeContentHeightPx(document, dpi)
         val contentWidthPixel = computeCumulativeContentWidthPx(document, dpi)
 
@@ -932,14 +932,14 @@ class ViewportManager {
             transformState
         }
 
-        // # DOCUNOTE-158 Iteration 21 Stage 1 — Pre-144 viewport-padding 산식 회복
-        //   (D_ITER21-2 = C 정합 — UDQ_ITER21-2 = B 정합 — Iter 19 Stage 3 산출 폐기).
+        // #   —  viewport-padding 산식 회복
+        //   (정합 — 정합 —  산출 폐기).
         //
-        // viewport visible size (content pixel — Iter 16 Stage 1 정합 보존, scale 반영).
+        // viewport visible size (content pixel —  정합 보존, scale 반영).
         val visibleWidthPx = viewportSize.width.toFloat() / clampedScale
         val visibleHeightPx = viewportSize.height.toFloat() / clampedScale
 
-        // Pre-144 (`dced842`) [TransformState.constrainToBounds] line 235-263 영역 100% 정합:
+        //  (`dced842`) [TransformState.constrainToBounds] line 235-263 영역 100% 정합:
         //   minOffset = -visibleSize → 1 viewport-worth 여유 (좌측/상단)
         //   maxOffset = max(-visibleSize, contentSize) → contentSize + 1 viewport-worth 여유 (우측/하단)
         //                                                + lower-bound 안전망 (작은 문서 + 큰 viewport).
@@ -962,21 +962,21 @@ class ViewportManager {
     }
 
     // ==============================
-    // Content-pixel ↔ Page-local EMU 변환 (DOCUNOTE-158 Iteration 4 Stage 3 — UDQ_ITER4-3 = A)
+    // Content-pixel ↔ Page-local EMU 변환 (  — )
     // ==============================
 
     /**
      * Compose Canvas content-space pixel 좌표를 [PageLocalHit] (대상 [PageId] +
-     * page-local [PointEMU]) 로 변환한다 (DOCUNOTE-158 Iteration 4 Stage 3 — UDQ_ITER4-3 = A,
+     * page-local [PointEMU]) 로 변환한다 (  — ,
      * SSoT — ViewportManager 단일 위치).
      *
-     * # 책임 (Stage 3 — InkInputLayer 의 pointer event → page-local stroke point 변환)
+     * # 책임 ( — InkInputLayer 의 pointer event → page-local stroke point 변환)
      *
      * Compose pointer event 의 `change.position` 은 InkInputLayer 의 layout-local 좌표 (px)
      * 이며, 본 v0.x 구현에서 InkInputLayer 는 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
      * 의 Box 안 (Canvas 와 sibling) 에 placement 되어 [androidx.compose.foundation.verticalScroll]
      * 의 자식 — 즉 layout-local = content space 가 정합한다 (scroll offset 은 자식 layout 좌표
-     * 에 흡수됨, transformState 는 Stage 1 에서 visual graphicsLayer 합성 미적용).
+     * 에 흡수됨, transformState 는  에서 visual graphicsLayer 합성 미적용).
      *
      * 본 메서드는 다음 단계로 [PageLocalHit] 을 산출한다:
      *
@@ -990,44 +990,44 @@ class ViewportManager {
      * 5. **clamp 정책**: page-local X 가 page width 를 초과하면 page width 안으로 clamp 하고,
      *    음수면 0 으로 clamp (사용자가 viewport 가장자리에서 stylus 를 올리는 경우 대비).
      *
-     * # transformState 인자 결선 (Iteration 14 Stage 2 — D_ITER14-2 = A + D_ITER14-5 = B 정합)
+     * # transformState 인자 결선 ( — + 정합)
      *
-     * Iter 4 Stage 3 산출의 "Stage 5+ 후속 위임" 영역이 본 Iteration 14 영역에서 이행되었다.
-     * Iter 5 Stage 1 + Iter 6 Stage 6 의 graphicsLayer 결선 후 outer Box pointer event 좌표
+     *  산출의 "+ 후속 위임" 영역이 본  영역에서 이행되었다.
+     *  +  의 graphicsLayer 결선 후 outer Box pointer event 좌표
      * 가 screen space (zoomed) 가 되었으므로 본 메서드의 첫 step 에서 [TransformState.screenToContent]
-     * inverse 를 적용하여 content space 로 환산 후 page hit + page-local 변환 수행. Pre-144 의
+     * inverse 를 적용하여 content space 로 환산 후 page hit + page-local 변환 수행.  의
      * 3-단계 좌표 변환 흐름 (Screen → Content → EMU) 의 의미를 본 메서드 단일 위치에서 흡수
-     * (UDQ_ITER4-3 = A SSoT 정합).
+     * (SSoT 정합).
      *
-     * # transformStateProvider lambda 전환 (Iteration 15 Stage 1 — D_ITER15-1 = B + UDQ_ITER15-1 = A)
+     * # transformStateProvider lambda 전환 ( — + )
      *
-     * Iter 14 Stage 2 의 `transformState: TransformState` 인자는 호출자 (Compose Layer) 가
+     *  의 `transformState: TransformState` 인자는 호출자 (Compose Layer) 가
      * `transformState` State 변경 발생 시점 (예: pinch zoom 진행 중) 의 immutable copy 를 lambda
      * closure 에 frozen 하는 closure stale capture 문제를 일으켰다 — Compose recomposition 으로
      * lambda body 가 갱신 전 IDENTITY 가 capture 되어 매 호출 IDENTITY 로 영구 stale (screenToContent
      * 항등 변환 → "화면 좌표 ↔ Document 좌표 1대1 매핑" 회귀).
      *
-     * 본 Iteration 15 Stage 1 에서 인자 타입을 `() -> TransformState` lambda 로 갱신하고 본문
-     * 첫 줄에서 `transformStateProvider()` invoke 하여 매 호출 fresh read 보장 — Pre-144 정합 회복.
-     * default `{ TransformState.IDENTITY }` 보존 (UDQ_ITER15-1 = A — KISS + Iter 14 Stage 2 sibling
+     * 본  에서 인자 타입을 `() -> TransformState` lambda 로 갱신하고 본문
+     * 첫 줄에서 `transformStateProvider()` invoke 하여 매 호출 fresh read 보장 —  정합 회복.
+     * default `{ TransformState.IDENTITY }` 보존 (— KISS +  sibling
      * 호환). 기존 호출자 (테스트 / PDF Export sibling) 의 backward compat 보존.
      *
-     * # transformOriginFraction lambda cascading (Iteration 17 Stage 2 — D_ITER17-2 = α + UDQ_ITER17-2 = A + UDQ_ITER17-2-1 = A)
+     * # transformOriginFraction lambda cascading ( — + + UDQ_ITER17-2-1 = A)
      *
-     * Iteration 17 Stage 1 (Code `79fa4e0`) 에서 [TransformState.screenToContent] 시그니처에
+     *  (Code `79fa4e0`) 에서 [TransformState.screenToContent] 시그니처에
      * `transformOriginX` / `transformOriginY` (screen pixel pivot) 인자가 추가되었다 (default 0f
-     * — Pre-144 정합 backward compat). 본 Stage 2 는 그 cascading path — 호출자 (EditorInputLayer
+     * —  정합 backward compat). 본  는 그 cascading path — 호출자 (EditorInputLayer
      * 등) 가 graphicsLayer 의 [androidx.compose.ui.graphics.TransformOrigin] (0~1 fraction) 을
      * 본 메서드까지 lambda 로 전달하면, 본 메서드 본문 안에서 fraction → pixel 환산 후
      * [TransformState.screenToContent] 의 pivot 인자에 cascading 한다.
      *
-     * ## RC-ORIGIN-PIVOT-IGNORED 회복
+     * ##  회복
      *
-     * Iter 6 Stage 5 (Code `f6c7050`) 에서 EditorCanvas 가 안 Canvas Modifier.graphicsLayer 의
+     *  (Code `f6c7050`) 에서 EditorCanvas 가 안 Canvas Modifier.graphicsLayer 의
      * [androidx.compose.ui.graphics.TransformOrigin] 을 동적 centroid (pinch pivot 의 fraction)
-     * 으로 결선했으나, [TransformState.screenToContent] 의 inverse 는 origin = (0, 0) 가정 (Pre-144
+     * 으로 결선했으나, [TransformState.screenToContent] 의 inverse 는 origin = (0, 0) 가정 (
      * 정합) 에 머물렀다 — graphicsLayer 의 visual transform 과 inverse path 의 pivot 이 mismatch
-     * 되어 zoom 후 pointer event 의 page-local hit 좌표가 부정확. Stage 1 + Stage 2 의 cascading
+     * 되어 zoom 후 pointer event 의 page-local hit 좌표가 부정확.  +  의 cascading
      * 으로 본 mismatch 가 회복된다.
      *
      * ## fraction → pixel 환산 정책 (UDQ_ITER17-2-1 = A 정합)
@@ -1039,11 +1039,11 @@ class ViewportManager {
      * cumulativeContentWidthPx / cumulativeContentHeightPx). canvas size 기반 fraction → 동일
      * canvas size 곱 → 정확한 pivot pixel.
      *
-     * ## default `{ 0f }` 보존 (UDQ_ITER17-2 = A — backward compat)
+     * ## default `{ 0f }` 보존 (— backward compat)
      *
-     * 기존 호출자 (테스트 / PDF Export sibling — Iter 14 Stage 2 ~ Iter 16 산출) 는 본 신규 인자
+     * 기존 호출자 (테스트 / PDF Export sibling —  ~  산출) 는 본 신규 인자
      * 없이 호출 가능 — default `{ 0f }` 시 fraction 0 → pixel pivot 0 → [TransformState.screenToContent]
-     * 의 default 0f path 와 동일 동작 (Pre-144 정합 회복). LSP 보존.
+     * 의 default 0f path 와 동일 동작 ( 정합 회복). LSP 보존.
      *
      * # 빈 [Document.pages] 처리
      *
@@ -1053,33 +1053,33 @@ class ViewportManager {
      *
      * 산출된 [PointEMU.x] / [PointEMU.y] 는 0 이상의 [Long] (음수 clamp 적용). page width / height
      * EMU 의 [Long] 범위는 [Long.MAX_VALUE] 이내 — A4 (7,560,000 EMU width) 등 v0.x 페이지
-     * 크기는 모두 안전 범위 (DOCUNOTE-163 Phase 1 Stage 1 — PointEMU/RectEMU Long 격상).
+     * 크기는 모두 안전 범위 (   — PointEMU/RectEMU Long 격상).
      *
      * @param document 대상 [Document] (page 누적 + page width clamp 의 source).
-     * @param contentX Compose pointer event 의 layout-local X 좌표 (px). Iter 14 Stage 2 이후
+     * @param contentX Compose pointer event 의 layout-local X 좌표 (px).  이후
      *   outer Box (graphicsLayer 외부) 의 screen space (zoomed) 좌표를 받으며 본 메서드 내부에서
      *   [transformStateProvider] invoke 결과의 inverse 로 content space 환산.
-     * @param contentY Compose pointer event 의 layout-local Y 좌표 (px). Iter 14 Stage 2 이후
+     * @param contentY Compose pointer event 의 layout-local Y 좌표 (px).  이후
      *   outer Box (graphicsLayer 외부) 의 screen space (zoomed) 좌표를 받으며 본 메서드 내부에서
      *   [transformStateProvider] invoke 결과의 inverse 로 content space 환산.
      * @param dpi 매체 dpi ([CoordinateSystem.DEFAULT_DPI] = 160f 권장 — Editor 는 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas]
      *   의 LocalDensity-derived dpi 와 정합).
      * @param transformStateProvider content space 환산을 위한 [TransformState] 를 제공하는 lambda
-     *   (Iter 15 Stage 1 — D_ITER15-1 = B). 본 메서드 본문 첫 줄에서 invoke 하여 매 호출 fresh
-     *   read 보장 — closure stale capture 차단 (Pre-144 정합 회복). default
-     *   `{ TransformState.IDENTITY }` — zoom = 1 + offset = 0 시점 자연 정합 (UDQ_ITER15-1 = A
-     *   — backward compat 보존, Iter 14 Stage 2 sibling 호환).
+     *   ( — ). 본 메서드 본문 첫 줄에서 invoke 하여 매 호출 fresh
+     *   read 보장 — closure stale capture 차단 ( 정합 회복). default
+     *   `{ TransformState.IDENTITY }` — zoom = 1 + offset = 0 시점 자연 정합 (
+     *   — backward compat 보존,  sibling 호환).
      * @param transformOriginFractionXProvider graphicsLayer 의 [androidx.compose.ui.graphics.TransformOrigin]
-     *   X (0~1 fraction) 을 제공하는 lambda (Iter 17 Stage 2 — UDQ_ITER17-2 = A). 본 메서드 본문
+     *   X (0~1 fraction) 을 제공하는 lambda ( — ). 본 메서드 본문
      *   안에서 [computeCumulativeContentWidthPx] 곱으로 screen pixel pivot 환산 후
      *   [TransformState.screenToContent] 의 `transformOriginX` 인자에 cascading. default `{ 0f }` —
-     *   Pre-144 정합 backward compat (origin = 0 시 [TransformState.screenToContent] 의 default 0f
+     *    정합 backward compat (origin = 0 시 [TransformState.screenToContent] 의 default 0f
      *   path 와 동일 동작).
      * @param transformOriginFractionYProvider graphicsLayer 의 [androidx.compose.ui.graphics.TransformOrigin]
-     *   Y (0~1 fraction) 을 제공하는 lambda (Iter 17 Stage 2 — UDQ_ITER17-2 = A). 본 메서드 본문
+     *   Y (0~1 fraction) 을 제공하는 lambda ( — ). 본 메서드 본문
      *   안에서 [computeCumulativeContentHeightPx] 곱으로 screen pixel pivot 환산 후
      *   [TransformState.screenToContent] 의 `transformOriginY` 인자에 cascading. default `{ 0f }` —
-     *   Pre-144 정합 backward compat (origin = 0 시 [TransformState.screenToContent] 의 default 0f
+     *    정합 backward compat (origin = 0 시 [TransformState.screenToContent] 의 default 0f
      *   path 와 동일 동작).
      * @return [PageLocalHit] (대상 [PageId] + page-local [PointEMU]). [contentY] 가 어느 page
      *   에도 속하지 않으면 (cumulative content 영역 밖) `null`.
@@ -1102,17 +1102,17 @@ class ViewportManager {
     ): PageLocalHit? {
         if (document.pages.isEmpty()) return null
 
-        // DOCUNOTE-158 Iteration 15 Stage 1 — lambda invoke fresh read (D_ITER15-1 = B 정합).
+        //   — lambda invoke fresh read (정합).
         //
-        // Iter 14 Stage 2 의 `transformState: TransformState` 인자는 Compose Layer 호출자 가
+        //  의 `transformState: TransformState` 인자는 Compose Layer 호출자 가
         // recomposition 진입 시점에 lambda closure 안 immutable copy 로 frozen 되어 매 호출 IDENTITY
-        // 로 영구 stale 되는 closure stale capture 문제를 일으켰다. 본 Iteration 15 Stage 1 에서
+        // 로 영구 stale 되는 closure stale capture 문제를 일으켰다. 본  에서
         // `() -> TransformState` lambda 로 갱신하고 본문 첫 줄 `transformStateProvider()` invoke
         // 시점에 호출자 의 fresh State 를 매 호출 read 함으로써 closure stale capture 를 차단한다
-        // (Pre-144 정합 회복).
+        // ( 정합 회복).
         val transformState = transformStateProvider()
 
-        // DOCUNOTE-158 Iteration 17 Stage 2 — transformOriginFraction → pixel 환산 (UDQ_ITER17-2-1 = A 정합).
+        //   — transformOriginFraction → pixel 환산 (UDQ_ITER17-2-1 = A 정합).
         //
         // 호출자 (EditorInputLayer 등) 가 전달하는 [transformOriginFractionXProvider] /
         // [transformOriginFractionYProvider] 는 graphicsLayer 의 [androidx.compose.ui.graphics.TransformOrigin]
@@ -1120,34 +1120,34 @@ class ViewportManager {
         // / [computeCumulativeContentHeightPx] (Document max page width / cumulative pages height,
         // px — EditorCanvas 의 안 Canvas Modifier.graphicsLayer 의 size 와 정합) 곱으로 screen pixel
         // pivot 환산. 매 호출 fresh read 보장 — pinch zoom 진행 중 centroid 변경 시점에도 stale
-        // capture 차단 (Iter 15 Stage 1 의 transformStateProvider lambda 와 동일 정책 sibling).
+        // capture 차단 ( 의 transformStateProvider lambda 와 동일 정책 sibling).
         //
-        // # default `{ 0f }` 시 backward compat (UDQ_ITER17-2 = A 정합)
+        // # default `{ 0f }` 시 backward compat (정합)
         //
-        // 기존 호출자 (테스트 / PDF Export sibling — Iter 14 ~ Iter 16 산출) 는 본 신규 인자 없이
+        // 기존 호출자 (테스트 / PDF Export sibling —  ~  산출) 는 본 신규 인자 없이
         // 호출 가능 — default `{ 0f }` 시 fraction 0 → pixel pivot 0 → [TransformState.screenToContent]
-        // 의 `transformOriginX` / `transformOriginY` default 0f path 와 동일 동작 (Pre-144 정합 회복).
+        // 의 `transformOriginX` / `transformOriginY` default 0f path 와 동일 동작 ( 정합 회복).
         val cumulativeContentWidthPx = computeCumulativeContentWidthPx(document, dpi)
         val cumulativeContentHeightPx = computeCumulativeContentHeightPx(document, dpi)
         val transformOriginX = transformOriginFractionXProvider() * cumulativeContentWidthPx
         val transformOriginY = transformOriginFractionYProvider() * cumulativeContentHeightPx
 
-        // DOCUNOTE-158 Iteration 14 Stage 2 — inverse transform 첫 step 결선 (D_ITER14-2 = A +
-        //   D_ITER14-5 = B 정합 — Pre-144 의 3-단계 좌표 변환 흐름 (Screen → Content → EMU) 의
+        //   — inverse transform 첫 step 결선 (+
+        //   정합 —  의 3-단계 좌표 변환 흐름 (Screen → Content → EMU) 의
         //   의미를 본 메서드 단일 위치에서 흡수).
         //
         // [contentX] / [contentY] 인자는 outer Box (graphicsLayer 외부) 의 pointer event 좌표 =
-        // screen space (zoomed) 다 (Iter 6 Stage 6 graphicsLayer 결선 이후). 본 메서드 본문 cumulative
+        // screen space (zoomed) 다 ( graphicsLayer 결선 이후). 본 메서드 본문 cumulative
         // page hit 검색은 content space (unzoomed) 좌표를 요구하므로 [TransformState.screenToContent]
         // inverse (`contentCoord = (screenCoord - transformOrigin * (1 - scale)) / scale + offset`)
         // 를 적용한 (unzoomedX, unzoomedY) 를 사용한다. zoom = 1 + offset = 0 + origin = 0 시점은
         // 자연 항등 — 기존 호출자 (테스트 / PDF Export sibling) 의 default 들을 통한 backward compat
         // 보존.
         //
-        // # Iteration 17 Stage 2 — RC-ORIGIN-PIVOT-IGNORED 회복 (D_ITER17-2 = α + Stage 1 cascading)
+        // #  —  회복 (+  cascading)
         //
-        // Iter 17 Stage 1 (Code `79fa4e0`) 에서 [TransformState.screenToContent] 시그니처에
-        // `transformOriginX` / `transformOriginY` (screen pixel pivot) 인자가 추가됨. 본 Stage 2 의
+        //  (Code `79fa4e0`) 에서 [TransformState.screenToContent] 시그니처에
+        // `transformOriginX` / `transformOriginY` (screen pixel pivot) 인자가 추가됨. 본  의
         // cascading 으로 graphicsLayer 의 visual transform 과 inverse path 의 pivot 이 정합 — zoom
         // 후 pointer event 의 page-local hit 좌표 정확성 회복.
         val (unzoomedX, unzoomedY) = transformState.screenToContent(
@@ -1168,13 +1168,13 @@ class ViewportManager {
                 val localPixelY = unzoomedY - cumulativeTop
 
                 // pixel → EMU 환산.
-                // DOCUNOTE-163 Phase 1 Stage 2 (D5=A) — pixelToEMU(Long) 격상 후 Long 반환.
+                //   Stage 2 (D5=A) — pixelToEMU(Long) 격상 후 Long 반환.
                 val rawEmuX = CoordinateSystem.pixelToEMU(localPixelX, dpi)
                 val rawEmuY = CoordinateSystem.pixelToEMU(localPixelY, dpi)
 
                 // page width / height EMU clamp — 사용자가 viewport 가장자리 (페이지 외곽) 에서
                 // stylus 를 올리는 경우 음수 / page 영역 초과 좌표 방지.
-                // DOCUNOTE-163 Phase 1 Stage 2 정합 — PageSize.widthEmu/heightEmu(Long) ↔ rawEmuX/Y(Long) 동형 비교.
+                //    정합 — PageSize.widthEmu/heightEmu(Long) ↔ rawEmuX/Y(Long) 동형 비교.
                 val pageWidthEmu = page.pageSettings.pageSize.widthEmu
                 val pageHeightEmu = page.pageSettings.pageSize.heightEmu
 
@@ -1198,7 +1198,7 @@ class ViewportManager {
     /**
      * EMU [Long] → content space pixel 변환 helper (page height 산출 전용).
      *
-     * **DOCUNOTE-163 Phase 1 Stage 2 (D5=A)**: [CoordinateSystem.emuToPixel] 시그니처가 [Long]
+     * **  Stage 2 (D5=A)**: [CoordinateSystem.emuToPixel] 시그니처가 [Long]
      * 인자로 격상되어, 본 helper 는 saturation 없이 [Long] 인자를 직접 위임한다.
      * [PageSize.heightEmu] (Long) ↔ [CoordinateSystem.emuToPixel] (Long) 동형 path.
      *
@@ -1273,7 +1273,7 @@ class ViewportManager {
 }
 
 /**
- * Viewport 확장 함수 (Phase 2+)
+ * Viewport 확장 함수 (+)
  *
  * Viewport에 마진을 추가하여 확장합니다.
  * 스크롤 시 미리 주변 영역을 렌더링하여 부드러운 UX 제공합니다.
@@ -1291,7 +1291,7 @@ fun Rect.expand(margin: Int): Rect {
 }
 
 /**
- * content-pixel → page-local EMU 변환 결과 (DOCUNOTE-158 Iteration 4 Stage 3 — UDQ_ITER4-3 = A).
+ * content-pixel → page-local EMU 변환 결과 (  — ).
  *
  * [ViewportManager.contentPixelToPageLocalEMU] 가 산출하는 hit 결과 — 어느 [PageId] 의 어느
  * page-local [PointEMU] 에 hit 했는지 표현한다. 호출자 ([com.starpiece.docunote.presentation.compose.screens.layers.InkInputLayer]
@@ -1300,7 +1300,7 @@ fun Rect.expand(margin: Int): Rect {
  *
  * @property pageId hit page 의 [PageId] (PermanentPage 또는 EphemeralPage).
  * @property point page-local [PointEMU] 좌표 (page 좌상단 = `(0, 0)` 기준, 0 이상의 [Long] —
- *   DOCUNOTE-163 Phase 1 Stage 1 PointEMU Long 격상).
+ *      PointEMU Long 격상).
  */
 data class PageLocalHit(
     val pageId: PageId,

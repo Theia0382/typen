@@ -10,12 +10,12 @@ import com.starpiece.docunote.presentation.utils.toKeyInput
  * 키보드 단축키 관리
  *
  * 하드웨어 키보드 단축키를 처리합니다.
- * Phase 1: 스켈레톤만 구현
- * Phase 2: Ctrl+B/I/U (서식), Ctrl+Z/Y (Undo/Redo), Ctrl+S (저장) 등 활성화
+ * : 스켈레톤만 구현
+ * : Ctrl+B/I/U (서식), Ctrl+Z/Y (Undo/Redo), Ctrl+S (저장) 등 활성화
  *
  * 설계 원칙:
  * - 단일 책임 원칙 (SRP): 단축키 처리만 담당
- * - 개방-폐쇄 원칙 (OCP): Phase 2에서 메서드만 활성화하면 됨
+ * - 개방-폐쇄 원칙 (OCP): 에서 메서드만 활성화하면 됨
  * - 테스트 가능성: Activity를 주입받아 테스트 가능
  *
  * 사용 예시:
@@ -27,7 +27,7 @@ import com.starpiece.docunote.presentation.utils.toKeyInput
  * }
  * ```
  *
- * Phase 2 확장:
+ *  확장:
  * - 필요한 Specialized ViewModel을 constructor에 추가
  * - FormattingViewModel, ParagraphViewModel, DocumentManager 등
  */
@@ -72,7 +72,7 @@ class KeyboardShortcutManager(
     /**
      * Ctrl+ 단축키 처리
      *
-     * Phase 2에서 활성화 예정:
+     * 에서 활성화 예정:
      * - Ctrl+B: 굵게
      * - Ctrl+I: 기울임
      * - Ctrl+U: 밑줄
@@ -87,13 +87,13 @@ class KeyboardShortcutManager(
      * - Ctrl+-: 축소
      */
     private fun handleCtrlShortcut(keyInput: KeyInput): Boolean {
-        // Phase 1: 로그만 출력
+        // : 로그만 출력
         Log.d("KeyboardShortcutManager", "Ctrl shortcut detected: keyCode=${keyInput.keyCode}")
 
-        // Phase 2에서 활성화할 코드:
+        // 에서 활성화할 코드:
         /*
         return when (keyInput.keyCode) {
-            KeyCode.UNKNOWN -> false  // Map specific keys in Phase 2
+            KeyCode.UNKNOWN -> false  // Map specific keys in
             else -> false
         }
         */
@@ -104,14 +104,14 @@ class KeyboardShortcutManager(
     /**
      * Shift+ 단축키 처리
      *
-     * Phase 2에서 활성화 예정:
+     * 에서 활성화 예정:
      * - Shift+Tab: 내어쓰기
      */
     private fun handleShiftShortcut(keyInput: KeyInput): Boolean {
-        // Phase 1: 로그만 출력
+        // : 로그만 출력
         Log.d("KeyboardShortcutManager", "Shift shortcut detected: keyCode=${keyInput.keyCode}")
 
-        // Phase 2에서 활성화할 코드:
+        // 에서 활성화할 코드:
         /*
         return when (keyInput.keyCode) {
             KeyCode.TAB -> { viewModel.outdent(); true }
@@ -125,14 +125,14 @@ class KeyboardShortcutManager(
     /**
      * 일반 키 처리
      *
-     * Phase 2에서 활성화 예정:
+     * 에서 활성화 예정:
      * - Tab: 들여쓰기
      */
     private fun handleRegularKey(keyInput: KeyInput): Boolean {
-        // Phase 1: 로그만 출력
+        // : 로그만 출력
         Log.d("KeyboardShortcutManager", "Regular key detected: keyCode=${keyInput.keyCode}")
 
-        // Phase 2에서 활성화할 코드:
+        // 에서 활성화할 코드:
         /*
         return when (keyInput.keyCode) {
             KeyCode.TAB -> { viewModel.indent(); true }

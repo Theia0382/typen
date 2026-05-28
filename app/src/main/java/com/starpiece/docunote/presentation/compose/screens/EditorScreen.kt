@@ -98,8 +98,8 @@ private val InputModeSaver = Saver<InputMode, String>(
 )
 
 /**
- * [PenConfig] 의 Compose listSaver — DOCUNOTE-158 Iteration 7 Stage 4 신설
- *   (D_ITER_ITER7-3 = A + UDQ_ITER7-1 = A 정합).
+ * [PenConfig] 의 Compose listSaver —   신설
+ *   (D_ITE= A + 정합).
  *
  * # 책임
  *
@@ -107,7 +107,7 @@ private val InputModeSaver = Saver<InputMode, String>(
  * (rotation / theme 변경 / locale 변경 등) 시 Bundle 직렬화 path 를 통해 회복되도록 6 필드 직접
  * [listSaver] 로 직렬화한다.
  *
- * # 6 필드 직접 listSaver (UDQ_ITER7-1 = A 정합 — KISS)
+ * # 6 필드 직접 listSaver (정합 — KISS)
  *
  * [PenConfig] 의 6 필드 ([PenConfig.penType] / [PenConfig.color] / [PenConfig.baseWidth] /
  * [PenConfig.minWidth] / [PenConfig.maxWidth] / [PenConfig.alpha]) 를 list 로 직접 저장한다 —
@@ -167,118 +167,118 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
 /**
  * 메인 에디터 화면 컴포넌트.
  *
- * # DOCUNOTE-158 Iteration 14 Stage 1 변경 (D_ITER14-1 = A + UDQ_ITER14-1 = A + UDQ_ITER14-2 = A +
- * UDQ_ITER14-7 = A — RC-INSERTTAB-UI fix)
+ * #   변경 (+ + +
+ * —  fix)
  *
- * - **D_ITER14-1 = A + UDQ_ITER14-1 = A — ShapeViewModel state collectAsState 결선**:
+ * - **+ — ShapeViewModel state collectAsState 결선**:
  *   [ShapeViewModel.selectedShapeType] (StateFlow<ShapeType>) + [ShapeViewModel.currentStyle]
- *   (StateFlow<ShapeStyle>) 를 EditorScreen 안에서 직접 [collectAsState] 로 collect — Iteration 7
- *   Stage 4 의 [PenConfig] hoist sibling pattern 정합 (currentPenConfig hoist + onPenConfigChanged
+ *   (StateFlow<ShapeStyle>) 를 EditorScreen 안에서 직접 [collectAsState] 로 collect —
+ *    의 [PenConfig] hoist sibling pattern 정합 (currentPenConfig hoist + onPenConfigChanged
  *   결선) — ShapeType / ShapeStyle 도 동일 UDF pattern 적용. ShapeViewModel = state owner /
  *   EditorScreen = collect site / [ToolbarPanel] = stateless presenter / [InsertTab] = selected
  *   비교 site.
  *
- * - **UDQ_ITER14-2 = A — ToolbarPanel default 보존 + 호출 site 명시 cascading**:
+ * - **— ToolbarPanel default 보존 + 호출 site 명시 cascading**:
  *   ToolbarPanel 시그니처의 default 값 (`= ShapeType.RECTANGLE` / `= ShapeStyle.DEFAULT`) 보존
  *   (KISS + backward compat). EditorScreen 호출 site 만 명시 인자 (`selectedShapeType` /
- *   `currentShapeStyle`) cascading — 기존 (Iteration 13 Stage 1 산출 직후) 본 인자 cascading 0
+ *   `currentShapeStyle`) cascading — 기존 ( 산출 직후) 본 인자 cascading 0
  *   → ToolbarPanel default 만 InsertTab 으로 전달 → ELLIPSE / LINE / ARROW 토글 시점에도 InsertTab
  *   selected 시각이 RECTANGLE 로 고정 회귀 (P0). 본 명시 cascading 으로 InsertTab selected 시각
  *   정합 회복.
  *
- * - **UDQ_ITER14-7 = A — fingerAsPenEnabled cascading 검증 (Iter 6 Stage 4 sibling)**:
- *   Iteration 6 Stage 4 산출의 fingerAsPenEnabled rememberSaveable hoist (line 297) +
- *   ToolbarPanel cascading + EditorCanvas cascading 보존 (변경 0). 본 검증으로 Iter 14 Stage 1
+ * - **— fingerAsPenEnabled cascading 검증 ( sibling)**:
+ *    산출의 fingerAsPenEnabled rememberSaveable hoist (line 297) +
+ *   ToolbarPanel cascading + EditorCanvas cascading 보존 (변경 0). 본 검증으로
  *   영역의 ShapeType / ShapeStyle cascading 과 동일 UDF pattern 정합 보장.
  *
- * - **Iteration 13 Stage 1 callback 산출 보존**:
+ * - ** callback 산출 보존**:
  *   `onShapeTypeChanged` / `onShapeStyleChanged` / `onImageInsertRequested` 의 dispatch 본문 변경
- *   0 (Iteration 13 Stage 1 산출 Immutability 보장).
+ *   0 ( 산출 Immutability 보장).
  *
- * # DOCUNOTE-158 Iteration 13 Stage 1 변경 (D_ITER13-1 = A + D_ITER13-2 = A + D_ITER13-3 = α +
- * UDQ_ITER13-1 = A + UDQ_ITER13-2 = A + UDQ_ITER13-7 = A — Pre-144 정합 회복)
+ * #   변경 (+ + +
+ * + + —  정합 회복)
  *
- * - **D_ITER13-1 = A — Shape Pre-144 정합 회복 (5 RC 중 RC-SHAPE-1/2)**:
- *   [ShapeViewModel] 인스턴스를 [koinViewModel] + [parametersOf] 로 hoist (UDQ_ITER13-1 = A +
- *   UDQ_ITER13-2 = A 정합 — 별도 ViewModel + EditorScreen 직접 hoist). DOCUNOTE-158 Iteration 4
- *   Stage 3 의 [HandwritingViewModel] sibling 패턴 정합. 기존 (Iteration 3 Stage 2 산출)
- *   `onShapeTypeChanged` / `onShapeStyleChanged` 의 stub Log lambda 가 Pre-144 본문 정합으로
+ * - **— Shape  정합 회복 (5 RC 중 /2)**:
+ *   [ShapeViewModel] 인스턴스를 [koinViewModel] + [parametersOf] 로 hoist (+
+ *   정합 — 별도 ViewModel + EditorScreen 직접 hoist).
+ *    의 [HandwritingViewModel] sibling 패턴 정합. 기존 ( 산출)
+ *   `onShapeTypeChanged` / `onShapeStyleChanged` 의 stub Log lambda 가  본문 정합으로
  *   `shapeViewModel.setShapeType` + `inputMode = InputMode.ShapeDrawing` 전환 / `shapeViewModel.setStyle`
  *   직접 dispatch 결선.
  *
- * - **D_ITER13-2 = A — Image Pre-144 정합 회복 (5 RC 중 RC-IMAGE-1/2/3)**:
+ * - **— Image  정합 회복 (5 RC 중 /2/3)**:
  *   [ImageViewModel] 인스턴스를 [koinViewModel] + [parametersOf] 로 hoist (dpi 인자 — EditorCanvas
  *   본문 산출 SSoT 정합 — `LocalDensity.current.density * 160f`). SAF launcher
  *   ([rememberLauncherForActivityResult] + [ActivityResultContracts.GetContent]) 등록 — URI
  *   결과 시점에 [resolveTargetPageIdForOverlay] 위임 + [ImageViewModel.insertImage] dispatch
- *   결선. 기존 (Iteration 3 Stage 2 산출) `onImageInsertRequested` 의 stub Log lambda 가
- *   Pre-144 본문 정합으로 [imagePickerLauncher] 의 `launch` 호출 (image MIME filter wildcard)
+ *   결선. 기존 ( 산출) `onImageInsertRequested` 의 stub Log lambda 가
+ *    본문 정합으로 [imagePickerLauncher] 의 `launch` 호출 (image MIME filter wildcard)
  *   직접 결선.
  *
- * - **D_ITER13-3 = α — Shape + Image 통합 영역 (공유 영역 활용)**:
+ * - **— Shape + Image 통합 영역 (공유 영역 활용)**:
  *   [resolveTargetPageIdForOverlay] helper 가 [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer]
- *   의 동일 정책 (cursor.pageId 우선 + 첫 PermanentPage fallback — D_ITER4-6 = B + UDQ_ITER4-6 = A
+ *   의 동일 정책 (cursor.pageId 우선 + 첫 PermanentPage fallback — +
  *   정합) 을 file-private 으로 흡수. EditorInputLayer 의 동일명 helper 는 private 정합 보존
- *   (Iteration 1~12 산출 보존 — 별도 helper 파일 신설은 Stage 2+ 영역).
+ *   (~12 산출 보존 — 별도 helper 파일 신설은 + 영역).
  *
- * - **UDQ_ITER13-7 = A — ContentResolver byte path 정합**:
+ * - **— ContentResolver byte path 정합**:
  *   [ImageViewModel.insertImage] 본문이 [android.content.ContentResolver.openInputStream] +
  *   [android.graphics.BitmapFactory.Options.inJustDecodeBounds] 로 픽셀 크기를 직접 추출 —
  *   EditorScreen 의 SAF launcher 는 URI 만 dispatch (ByteArray 변환은 ImageViewModel 안 IO
  *   thread 영역, ImageViewModel.factory 의 `androidContext().contentResolver` SSoT 정합 —
  *   ViewModelModule.kt:653).
  *
- * # DOCUNOTE-158 Iteration 6 Stage 3 변경 (D_ITER6-1 = A' + D_ITER6-11 = B + UDQ_ITER6-4 = A +
- * UDQ_ITER6-6 = A + UDQ_ITER6-12 = A)
+ * #   변경 (+ + +
+ * + )
  *
- * - **D_ITER6-1 = A' + UDQ_ITER6-4 = A — TapToMoveCursorLayer onTapDispatched 결선**:
+ * - **+ — TapToMoveCursorLayer onTapDispatched 결선**:
  *   EditorCanvas 호출 site 의 [onTapDispatched] callback 본문에서 invisible BasicTextField 의
- *   imeFocusRequester.requestFocus() + LocalSoftwareKeyboardController.show() 호출 + Stage 2
- *   산출 [imeTextFieldValue] reset (UDQ_ITER6-6 = A) 을 수행. tap → IME 활성화 path 의 단일
- *   진입점 (R2 정합 — 외장 키보드용 focusRequester 와의 분리 보존, R1 정합 — Iteration 1~5 의
+ *   imeFocusRequester.requestFocus() + LocalSoftwareKeyboardController.show() 호출 +
+ *   산출 [imeTextFieldValue] reset () 을 수행. tap → IME 활성화 path 의 단일
+ *   진입점 (R2 정합 — 외장 키보드용 focusRequester 와의 분리 보존, R1 정합 — ~5 의
  *   tap → MoveCursor dispatch 영역 변경 0).
  *
- * - **D_ITER6-11 = B + UDQ_ITER6-12 = A — onPreviewKeyEvent 보조 보존**:
+ * - **+ — onPreviewKeyEvent 보조 보존**:
  *   외장 키보드 시점의 character key / 방향키 / Enter / Backspace / Delete 처리 본문을
- *   Iteration 4 Stage 4 산출 (ASCII printable 영역) + 후속 결선 (방향키 / Enter / Backspace /
+ *    산출 (ASCII printable 영역) + 후속 결선 (방향키 / Enter / Backspace /
  *   Delete 명시 처리) 그대로 보존. descendant-first preview 정합 — onPreviewKeyEvent 가 먼저
  *   dispatch 받으므로 외장 키보드의 character / navigation 키는 invisible BasicTextField 의
  *   InputConnection 도달 전 EditorCommand 직접 dispatch 로 흡수 (true return — descendant-first
  *   consume). Modifier 단독 / 미 처리 키만 false return 으로 BasicTextField 위임.
  *
- * # DOCUNOTE-158 Iteration 5 Stage 4 변경 (D_ITER5-2 + UDQ_ITER5-5)
+ * #   변경 (D_ITER5-2 + UDQ_ITER5-5)
  *
- * - **D_ITER5-2 = A — focus 자동 재요청**: Row root 의 `.onFocusChanged` 결선 신설 +
+ * - **— focus 자동 재요청**: Row root 의 `.onFocusChanged` 결선 신설 +
  *   `LaunchedEffect(hasFocus)` 자동 재요청 path 추가. focus 손실 시 자동 복구.
- *   Iteration 4 Stage 4 의 `LaunchedEffect(Unit)` first composition focus 는 보존.
- * - **UDQ_ITER5-5 = A — LaunchedEffect key**: `hasFocus` boolean key 정합 (Compose
+ *    의 `LaunchedEffect(Unit)` first composition focus 는 보존.
+ * - **— LaunchedEffect key**: `hasFocus` boolean key 정합 (Compose
  *   semantics 의 cancel + 재실행 정합 명확). 무한 loop 회피 검증 — 1차 Planning §3.4.
  *
- * # DOCUNOTE-158 Iteration 3 Stage 2 변경 (R3 + R4 + R5 + D_ITER3-3)
+ * #   변경 (R3 + R4 + R5 + D_ITER3-3)
  *
- * - **R3 — 9 callback dispatch 결선** (D_ITER3-4 = A): ToolbarPanel 의 텍스트 서식 4 callback
+ * - **R3 — 9 callback dispatch 결선** (): ToolbarPanel 의 텍스트 서식 4 callback
  *   ([onFormatChanged] / [onFontSizeChanged] / [onAlignmentChanged] / [onColorSelected]) 와
  *   페이지 설정 1 callback ([onPageSettingsChanged]) 이 [EditorViewModel.dispatch] 로 결선.
  *   손글씨 / 도형 / 이미지 4 callback (onPenConfigChanged / onShapeTypeChanged /
- *   onShapeStyleChanged / onImageInsertRequested) 은 Iteration 4+ 영역으로 deferred 보존
- *   (Iteration 7 Stage 4 — onPenConfigChanged 결선 / Iteration 13 Stage 1 — Shape + Image 결선).
- * - **R4 — lastOutcome Snackbar 결선** (UDQ_ITER3-5 = A): [EditorViewModel.lastOutcome]
+ *   onShapeStyleChanged / onImageInsertRequested) 은 + 영역으로 deferred 보존
+ *   ( — onPenConfigChanged 결선 /  — Shape + Image 결선).
+ * - **R4 — lastOutcome Snackbar 결선** (): [EditorViewModel.lastOutcome]
  *   StateFlow 구독 + [Scaffold] / [SnackbarHost] / [LaunchedEffect] 분기. Failed outcome 만
  *   Snackbar 표시 (Success / OverlayAdded / BackspaceNoOp / SelectionClamped / NoOp 은 silent).
- * - **R5 — formattingState cursor-driven derive** (UDQ_ITER3-6 = A + UDQ_ITER3-7 = A):
+ * - **R5 — formattingState cursor-driven derive** (+ ):
  *   [Document] + [Cursor] 변경 시 [deriveFormattingViewState] 가 cursor 위치의 Run.format 을
  *   읽어 [FormattingViewState] 를 산출. EditorViewModel 에 별도 StateFlow 미신설 (Composable
  *   안 derive 정합).
- * - **D_ITER3-3 = A — EditorCommand.ApplyPageSettings**: LayoutTab 의 PageSettings 변경이
- *   [EditorCommand.ApplyPageSettings] 로 dispatch. UDQ_ITER3-4 = B 정합 — 첫 PermanentPage
- *   에 적용 (cursor.pageId 기반 영역은 Iteration 4+).
+ * - **— EditorCommand.ApplyPageSettings**: LayoutTab 의 PageSettings 변경이
+ *   [EditorCommand.ApplyPageSettings] 로 dispatch. 정합 — 첫 PermanentPage
+ *   에 적용 (cursor.pageId 기반 영역은 +).
  *
- * # 보존된 Iteration 1 / 2 / 3 Stage 1 산출
+ * # 보존된  / 2 / 3  산출
  *
- * - InputMode State Hoisting (Single Source of Truth) — Iteration 1.
- * - PageThumbnailPanel + EditorCanvas + ToolbarPanel 3-단 Row 레이아웃 — Iteration 1.
- * - splitPageAtCursor / focus / 키보드 이동 — Iteration 1.
- * - EditorCanvas (PageViewport / ViewportManager 결선) — Iteration 3 Stage 1.
+ * - InputMode State Hoisting (Single Source of Truth) — .
+ * - PageThumbnailPanel + EditorCanvas + ToolbarPanel 3-단 Row 레이아웃 — .
+ * - splitPageAtCursor / focus / 키보드 이동 — .
+ * - EditorCanvas (PageViewport / ViewportManager 결선) — .
  *
  * @param editorViewModel v2 단일 [EditorViewModel] (5 specialized VM cascading 폐기).
  * @param editorDependencies Editor 공유 의존성.
@@ -301,20 +301,20 @@ fun EditorScreen(
     }
 
     // ============================================================================
-    // DOCUNOTE-158 Iteration 6 Stage 4 — fingerAsPenEnabled state hoist
-    //   (D_ITER6-3 = A + D_ITER6-8 = A + UDQ_ITER6-7 = A + UDQ_ITER6-8 = A)
+    //   — fingerAsPenEnabled state hoist
+    //   (+ + + )
     //
     // ## 결정 적용
-    // - **D_ITER6-8 = A** — fingerAsPenEnabled state 를 EditorScreen 에 hoist (EditorScreen
+    // - **** — fingerAsPenEnabled state 를 EditorScreen 에 hoist (EditorScreen
     //   = SSoT). DrawTab Section 0 Switch toggle → onFingerAsPenEnabledChanged callback →
     //   본 state 갱신 → ToolbarPanel + EditorCanvas + InkInputLayer 로 cascading.
-    // - **UDQ_ITER6-7 = A** — InputMode 보존 + fingerAsPenEnabled 별도 state. 기존 (DOCUNOTE-87
-    //   Stage 7 ~ Iteration 5) 의 InputMode toggle path 가 DrawTab Section 0 Switch alias 였던
-    //   상황에서, Iteration 6 Stage 4 영역에서 InputMode 와 fingerAsPenEnabled 가 분리되었다.
+    // - **** — InputMode 보존 + fingerAsPenEnabled 별도 state. 기존 (
+    //    ~ ) 의 InputMode toggle path 가 DrawTab Section 0 Switch alias 였던
+    //   상황에서,  영역에서 InputMode 와 fingerAsPenEnabled 가 분리되었다.
     //   InputMode 의 의미 (TextInput / HandwritingInput / ShapeDrawing) 보존 — InsertTab 등
     //   타 영역의 InputMode 활용 path 는 변경 0.
     //
-    // ## rememberSaveable 정합 (UDQ_ITER6-7 = A 회복 정합)
+    // ## rememberSaveable 정합 (회복 정합)
     // process death / configuration change 시 fingerAsPenEnabled 도 InputMode 와 동일하게 회복
     // 정합. Boolean 은 rememberSaveable 의 default Saver 가 자동 처리 (Bundle/Parcelable 호환).
     //
@@ -325,32 +325,32 @@ fun EditorScreen(
     var fingerAsPenEnabled by rememberSaveable { mutableStateOf(false) }
 
     // ============================================================================
-    // DOCUNOTE-158 Iteration 7 Stage 4 — penConfig state hoist (D_ITER7-3 = A +
-    //   UDQ_ITER7-1 = A + UDQ_ITER7-5 = A 정합 — F8 P1 회귀 복구).
+    //   — penConfig state hoist (+
+    //   + 정합 — F8 P1 회귀 복구).
     //
     // ## 결정 적용
-    // - **D_ITER7-3 = A** — EditorScreen 이 [PenConfig] state 의 SSoT. DrawTab Section 1 ~ 4
+    // - **** — EditorScreen 이 [PenConfig] state 의 SSoT. DrawTab Section 1 ~ 4
     //   의 PenType / 색상 / baseWidth toggle → onPenConfigChanged callback → 본 state 갱신
-    //   → ToolbarPanel ([currentPenConfig] 인자) + EditorCanvas ([penConfig] 인자, Stage 4
-    //   신규) → InkInputLayer ([penConfig] 인자, UDQ_ITER7-5 = A 정합) cascading.
+    //   → ToolbarPanel ([currentPenConfig] 인자) + EditorCanvas ([penConfig] 인자,
+    //   신규) → InkInputLayer ([penConfig] 인자, 정합) cascading.
     //
-    // - **UDQ_ITER7-1 = A** — file-private [PenConfigSaver] (6 필드 직접 listSaver — penType
+    // - **** — file-private [PenConfigSaver] (6 필드 직접 listSaver — penType
     //   ordinal / color / baseWidth / minWidth / maxWidth / alpha) 로 직렬화 — process death /
     //   configuration change 시 회복 정합.
     //
-    // - **UDQ_ITER7-5 = A** — InkInputLayer 의 default 고정 path 폐기 (Iteration 4 Stage 3 의
-    //   `val penConfig = remember { PenConfig.default() }` 는 Stage 4 에서 인자 결선으로 갱신).
+    // - **** — InkInputLayer 의 default 고정 path 폐기 ( 의
+    //   `val penConfig = remember { PenConfig.default() }` 는  에서 인자 결선으로 갱신).
     //
     // ## F8 P1 root cause (Investigation 정합)
     //
     // 기존 본문 line 555 `currentPenConfig = PenConfig.default()` — 매 recomposition 마다
     // default 새 인스턴스. line 598-603 `onPenConfigChanged = { Log.d(...) }` — empty Log
     // lambda → state hoist 자체 미존재 → DrawTab UI 갱신 0 (PenType / 색상 / 두께 변경 시
-    // toggle 시각 반영 불가). 본 Stage 4 의 hoist + cascade 로 회귀 복구.
+    // toggle 시각 반영 불가). 본  의 hoist + cascade 로 회귀 복구.
     //
     // ## 초기값 = [PenConfig.default]
-    // PEN / 검정 / 2.0pt baseWidth (PenType.PEN SSoT) — 사용자 친화 첫 진입 정합. Iteration 4
-    // Stage 3 의 InkInputLayer 본문 default 와 동일 (visual / behavioral 일관성 보존).
+    // PEN / 검정 / 2.0pt baseWidth (PenType.PEN SSoT) — 사용자 친화 첫 진입 정합.
+    //  의 InkInputLayer 본문 default 와 동일 (visual / behavioral 일관성 보존).
     // ============================================================================
     var penConfig by rememberSaveable(stateSaver = PenConfigSaver) {
         mutableStateOf(PenConfig.default())
@@ -362,7 +362,7 @@ fun EditorScreen(
     val cursor by editorViewModel.cursor.collectAsState()
     val lastOutcome by editorViewModel.lastOutcome.collectAsState()
 
-    // DOCUNOTE-158 Iteration 4 Stage 3 — HandwritingViewModel 주입 (UDQ_ITER4-2 = A 정합).
+    //   — HandwritingViewModel 주입 (정합).
     //   ViewModelModule 에 등록된 viewModel { (editorViewModel) -> HandwritingViewModel(...) }
     //   factory 를 koinViewModel + parametersOf(editorViewModel) 로 호출. EditorViewModel
     //   인스턴스가 동일 NavBackStackEntry ViewModelStore 에서 cascading 되므로 dispatch 결선
@@ -372,20 +372,20 @@ fun EditorScreen(
     )
 
     // ============================================================================
-    // DOCUNOTE-158 Iteration 13 Stage 1 — Shape + Image ViewModel hoist (RC-SHAPE-1 +
-    //   RC-IMAGE-1) — Pre-144 정합 회복.
+    //   — Shape + Image ViewModel hoist ( +
+    //   ) —  정합 회복.
     //
     // ## 결정 적용
-    // - **D_ITER13-1 = A + UDQ_ITER13-1 = A + UDQ_ITER13-2 = A** — [ShapeViewModel] 을
-    //   별도 ViewModel 로 EditorScreen 안에서 직접 hoist. Iteration 4 Stage 3 의
+    // - **+ + ** — [ShapeViewModel] 을
+    //   별도 ViewModel 로 EditorScreen 안에서 직접 hoist.  의
     //   [HandwritingViewModel] sibling 패턴 정합 — `koinViewModel + parametersOf(editorViewModel)`.
     //   ViewModelModule.kt:619 의 `viewModel { (editorViewModel) -> ShapeViewModel(...) }`
     //   factory 가 단일 진입점.
     //
-    // - **D_ITER13-2 = A + UDQ_ITER13-1 = A + UDQ_ITER13-2 = A** — [ImageViewModel] 도
+    // - **+ + ** — [ImageViewModel] 도
     //   동일 패턴 — `koinViewModel + parametersOf(editorViewModel, dpi)`. dpi 산출은
     //   EditorCanvas (`LocalDensity.current.density * 160f`) 와 동일 SSoT 정합 (DPI SSoT
-    //   — UDQ-3 = B + UDQ_ITER3-1 = A 정합 보존). ViewModelModule.kt:653 의
+    //   — UDQ-3 = B + 정합 보존). ViewModelModule.kt:653 의
     //   `viewModel { (editorViewModel, dpi) -> ImageViewModel(...) }` factory 의 dpi 인자.
     //
     // ## DI scope 정합
@@ -407,27 +407,27 @@ fun EditorScreen(
     )
 
     // ============================================================================
-    // DOCUNOTE-158 Iteration 14 Stage 1 — RC-INSERTTAB-UI fix
+    //   —  fix
     //   ([ShapeViewModel.selectedShapeType] + [ShapeViewModel.currentStyle]
     //   collectAsState 결선)
     //
     // ## 결정 적용
-    // - **D_ITER14-1 = A + UDQ_ITER14-1 = A** — EditorScreen 안 직접 collectAsState.
-    //   Iteration 7 Stage 4 의 [PenConfig] hoist sibling pattern 정합 (currentPenConfig
+    // - **+ ** — EditorScreen 안 직접 collectAsState.
+    //    의 [PenConfig] hoist sibling pattern 정합 (currentPenConfig
     //   hoist + onPenConfigChanged 결선) — ShapeType / ShapeStyle 도 동일 pattern 적용.
     //   [ShapeViewModel] 이 state owner / EditorScreen 이 collect site (UDF 정합) /
     //   [ToolbarPanel] 이 stateless presenter / [InsertTab] 이 selected 비교 site.
-    // - **UDQ_ITER14-2 = A** — ToolbarPanel 시그니처의 default 값 (`= ShapeType.RECTANGLE`
+    // - **** — ToolbarPanel 시그니처의 default 값 (`= ShapeType.RECTANGLE`
     //   / `= ShapeStyle.DEFAULT`) 보존 (KISS + backward compat). 본 EditorScreen 호출
-    //   site 는 항상 명시 인자 cascading — default fallback 미사용 (Iteration 13 Stage 1
+    //   site 는 항상 명시 인자 cascading — default fallback 미사용 (
     //   이전 회귀 영역 회복).
     //
-    // ## Pre-144 의미 회복 (D_ITER14-5 = B)
-    // 기존 (Iteration 13 Stage 1 hoist 산출 직후) ToolbarPanel 호출 site 가
+    // ##  의미 회복 ()
+    // 기존 ( hoist 산출 직후) ToolbarPanel 호출 site 가
     // selectedShapeType / currentShapeStyle 인자 cascading 0 → ToolbarPanel 의 default
     // 값 (RECTANGLE / DEFAULT) 만 InsertTab 으로 전달 → 사용자가 ELLIPSE / LINE / ARROW
     // 토글 시점에도 InsertTab 의 selected 시각이 RECTANGLE 로 고정 회귀 (사용자 manual
-    // 검증 보고 — "그려보면 선택되는 걸 알 수 있긴 해"). 본 collectAsState + Stage 1
+    // 검증 보고 — "그려보면 선택되는 걸 알 수 있긴 해"). 본 collectAsState +
     // 영역 ToolbarPanel 호출 site 인자 명시 결선으로 InsertTab selected 시각 정합 회복.
     //
     // ## ShapeViewModel state flow 명명 정합 (Investigation §4.4 line 218~222)
@@ -445,16 +445,16 @@ fun EditorScreen(
     )
 
     // ============================================================================
-    // DOCUNOTE-158 Iteration 13 Stage 1 — SAF Image picker launcher (RC-IMAGE-2 +
-    //   RC-IMAGE-3) — Pre-144 정합 회복.
+    //   — SAF Image picker launcher ( +
+    //   ) —  정합 회복.
     //
     // ## 결정 적용
-    // - **D_ITER13-2 = A + UDQ_ITER13-7 = A** — [rememberLauncherForActivityResult] +
+    // - **+ ** — [rememberLauncherForActivityResult] +
     //   [ActivityResultContracts.GetContent] 으로 SAF image picker 등록. URI 결과 시점에
     //   [resolveTargetPageIdForOverlay] 위임 (cursor.pageId 우선 + 첫 PermanentPage fallback —
     //   EditorInputLayer 의 동일 정책 정합) + [ImageViewModel.insertImage] dispatch 결선.
     //
-    // ## ContentResolver byte path (UDQ_ITER13-7 = A)
+    // ## ContentResolver byte path ()
     // [ImageViewModel.insertImage] 본문이 [android.content.ContentResolver.openInputStream]
     // + [android.graphics.BitmapFactory.Options.inJustDecodeBounds] 로 픽셀 크기를 직접
     // 추출 — EditorScreen 의 SAF launcher 는 URI 만 dispatch. ByteArray 변환은 ImageViewModel
@@ -492,17 +492,17 @@ fun EditorScreen(
         }
     }
 
-    // R5 — formattingState cursor-driven derive (UDQ_ITER3-6 = A + UDQ_ITER3-7 = A)
+    // R5 — formattingState cursor-driven derive (+ )
     val formattingState = remember(document, cursor) {
         deriveFormattingViewState(document, cursor)
     }
 
-    // ToolbarRenderingState — Stage 1 한정 default 고정 (UDQ-1 = A 정합)
+    // ToolbarRenderingState —  한정 default 고정 (UDQ-1 = A 정합)
     val renderingState = remember(documentVersion) {
         ToolbarRenderingState(renderVersion = documentVersion.toInt(), stylusOnlyMode = true)
     }
 
-    // R4 — lastOutcome Snackbar host (UDQ_ITER3-5 = A)
+    // R4 — lastOutcome Snackbar host ()
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(lastOutcome) {
         when (val outcome = lastOutcome) {
@@ -521,7 +521,7 @@ fun EditorScreen(
                     "페이지 합치기 실패: ${outcome.cause.message ?: outcome.cause::class.simpleName}"
                 )
             }
-            // UDQ_ITER3-5 = A — 나머지 outcome 은 silent (Success / OverlayAdded / BackspaceNoOp
+            // — 나머지 outcome 은 silent (Success / OverlayAdded / BackspaceNoOp
             // / SelectionClamped / NoOp 은 사용자 알림 불필요).
             ExecutionOutcome.Success,
             is ExecutionOutcome.OverlayAdded,
@@ -533,14 +533,14 @@ fun EditorScreen(
 
     // FocusRequester — 키보드 입력 캡처.
     //
-    // # DOCUNOTE-158 Iteration 5 Stage 4 — focus 자동 재요청 (D_ITER5-2 = A + UDQ_ITER5-5 = A)
+    // #   — focus 자동 재요청 (+ )
     //
     // recomposition 후 focus 가 다른 Composable (e.g. ToolbarPanel 의 IconButton) 으로 이동
     // 또는 system 이벤트로 손실되는 경우 EditorScreen 의 onPreviewKeyEvent 가 동작하지 않는
-    // 회귀가 보고됨 (Iteration 5 회귀 보고서 — Wiki Worklog `Iteration5-Regression-Planning`).
+    // 회귀가 보고됨 ( 회귀 보고서 — Wiki Worklog `Iteration5-Regression-Planning`).
     //
     // ## 결선 path
-    // 1. **first composition focus**: LaunchedEffect(Unit) — 한 번만 실행 (Iteration 4 보존).
+    // 1. **first composition focus**: LaunchedEffect(Unit) — 한 번만 실행 ( 보존).
     // 2. **자동 재요청 path**: LaunchedEffect(hasFocus) — `!hasFocus` 일 때 requestFocus().
     //    Modifier.onFocusChanged 가 focusState.isFocused 를 hasFocus state 에 반영.
     //
@@ -566,84 +566,84 @@ fun EditorScreen(
     }
 
     // ================================================================================
-    // DOCUNOTE-158 Iteration 6 Stage 1 — IME 결선 state hoist
+    //   — IME 결선 state hoist
     //
     // ## 결정 적용
-    // - **D_ITER6-1 = A'** — invisible BasicTextField + focusRequester +
+    // - **** — invisible BasicTextField + focusRequester +
     //   LocalSoftwareKeyboardController.show() path 의 결선 state 를 EditorScreen 에 hoist.
-    // - **D_ITER6-12 = A** — invisible BasicTextField 의 size/alpha (Modifier.size(1.dp).alpha(0f))
+    // - **** — invisible BasicTextField 의 size/alpha (Modifier.size(1.dp).alpha(0f))
     //   를 본 결선의 BasicTextField 본문에 적용 (하단 Box wrapper 안 BasicTextField 본문 참조).
-    // - **D_ITER6-13 = A** — TextFieldValue 를 EditorScreen 안에 hoist (별도 ViewModel 미신설).
-    // - **UDQ_ITER6-1 = A** — BasicTextField 의 위치는 EditorScreen 의 Box wrapper 안 (Row 와
+    // - **** — TextFieldValue 를 EditorScreen 안에 hoist (별도 ViewModel 미신설).
+    // - **** — BasicTextField 의 위치는 EditorScreen 의 Box wrapper 안 (Row 와
     //   BasicTextField 가 sibling — Scaffold content lambda 안 Box).
-    // - **UDQ_ITER6-2 = B** — TextFieldValue holder 는 rememberSaveable + TextFieldValue.Saver
+    // - **** — TextFieldValue holder 는 rememberSaveable + TextFieldValue.Saver
     //   로 process death 회복 정합 (Saver 는 Compose 표준 제공 saver — `TextFieldValue.Saver`).
     //
     // ## focusRequester 의 분리 (R2 — Planning)
-    // - 상단의 `focusRequester` (Iteration 4 Stage 4 — 외장 키보드 onPreviewKeyEvent 용) 는
+    // - 상단의 `focusRequester` ( — 외장 키보드 onPreviewKeyEvent 용) 는
     //   Row 의 modifier 에 결선되어 보존.
     // - 본 `imeFocusRequester` 는 **별도** FocusRequester 로 invisible BasicTextField 전용 —
-    //   Stage 3 영역에서 TapToMoveCursorLayer 의 onTapDispatched 가 본 imeFocusRequester +
+    //    영역에서 TapToMoveCursorLayer 의 onTapDispatched 가 본 imeFocusRequester +
     //   keyboardController 를 호출하여 IME 를 활성화시킬 예정.
     //
-    // ## onValueChange — Stage 1 영역 한정
-    // 본 Stage 1 의 onValueChange 는 단순 state 갱신 (`imeTextFieldValue = newValue`) 만 수행.
-    // diff suffix-stripping → EditorCommand 매핑 본문은 Stage 2 영역.
+    // ## onValueChange —  영역 한정
+    // 본  의 onValueChange 는 단순 state 갱신 (`imeTextFieldValue = newValue`) 만 수행.
+    // diff suffix-stripping → EditorCommand 매핑 본문은  영역.
     //
     // ## R3 — Compose IME 활성화 정합
     // BasicTextField 의 size 1.dp + alpha 0f 가 IME 활성화에 충분한 measurable bounds 를 제공
-    // 하는지의 runtime 검증은 사용자 manual 영역 (Iteration 6 Stage 7 — Verification 영역).
+    // 하는지의 runtime 검증은 사용자 manual 영역 ( — Verification 영역).
     // ================================================================================
 
-    // IME TextFieldValue holder — D_ITER6-13 = A + UDQ_ITER6-2 = B
+    // IME TextFieldValue holder — +
     var imeTextFieldValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(""))
     }
 
-    // IME focusRequester — D_ITER6-1 = A' (외장 키보드용 focusRequester 와 분리 — R2)
+    // IME focusRequester — (외장 키보드용 focusRequester 와 분리 — R2)
     val imeFocusRequester = remember { FocusRequester() }
 
-    // IME keyboard controller — D_ITER6-1 = A'.
-    //   Stage 1 영역에서는 변수 보존 (Stage 3 의 TapToMoveCursorLayer onTapDispatched callback
+    // IME keyboard controller — .
+    //    영역에서는 변수 보존 ( 의 TapToMoveCursorLayer onTapDispatched callback
     //   에서 keyboardController?.show() 호출 cascading 예정).
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    // R4 — Scaffold 안 SnackbarHost (UDQ_ITER3-5 = A)
+    // R4 — Scaffold 안 SnackbarHost ()
     Scaffold(
         modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { paddingValues ->
         // ============================================================================
-        // DOCUNOTE-158 Iteration 6 Stage 1 — Box wrapper (UDQ_ITER6-1 = A)
+        //   — Box wrapper ()
         //
-        // 본 Box 는 Iteration 6 Stage 1 에서 신설된 wrapper 로, 기존 3단 Row 와 invisible
+        // 본 Box 는  에서 신설된 wrapper 로, 기존 3단 Row 와 invisible
         // BasicTextField 를 sibling 으로 보유. 기존 Row 의 modifier chain (`fillMaxSize +
         // padding(paddingValues) + focusRequester(focusRequester) + focusable() +
-        // onFocusChanged + onPreviewKeyEvent`) 은 Iteration 1~5 산출 보존 정합으로 변경 0.
+        // onFocusChanged + onPreviewKeyEvent`) 은 ~5 산출 보존 정합으로 변경 0.
         //
-        // BasicTextField 는 Modifier.size(1.dp).alpha(0f) (D_ITER6-12 = A) 로 화면 비표시 +
+        // BasicTextField 는 Modifier.size(1.dp).alpha(0f) () 로 화면 비표시 +
         // 1 dp 의 measurable bounds 를 확보 (Compose IME 활성화 정합) — Box 의 좌상단 (default
         // alignment) 에 배치되며, Row 의 가시 영역을 가리지 않음.
         // ============================================================================
         Box(modifier = Modifier.fillMaxSize()) {
-            // 3단 레이아웃 (Iteration 1~5 산출 보존 — Row 의 modifier chain 변경 0)
+            // 3단 레이아웃 (~5 산출 보존 — Row 의 modifier chain 변경 0)
             Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
                     .focusRequester(focusRequester)
                     .focusable()
-                    // DOCUNOTE-158 Iteration 5 Stage 4 — focus 자동 재요청 결선 (D_ITER5-2 = A).
+                    //   — focus 자동 재요청 결선 ().
                     //   focusState.isFocused → hasFocus state 갱신 → 상단 LaunchedEffect(hasFocus)
-                    //   가 자동 재요청 path 를 트리거. UDQ_ITER5-5 = A — boolean key 정합.
+                    //   가 자동 재요청 path 를 트리거. — boolean key 정합.
                     .onFocusChanged { focusState ->
                         hasFocus = focusState.isFocused
                     }
                     .onPreviewKeyEvent { keyEvent ->
-                        // DOCUNOTE-158 Iteration 6 Stage 3 — onPreviewKeyEvent 보조 보존
-                        //   (D_ITER6-11 = B + UDQ_ITER6-12 = A 정합).
+                        //   — onPreviewKeyEvent 보조 보존
+                        //   (+ 정합).
                         //
-                        //   Stage 1 산출 invisible BasicTextField 가 IME path 를 흡수하는
+                        //    산출 invisible BasicTextField 가 IME path 를 흡수하는
                         //   상황에서도, 외장 키보드 (블루투스 / 키보드 커버) 시점의 character /
                         //   navigation 키는 본 path 가 descendant-first preview 정합으로 먼저
                         //   dispatch 받는다. true return → consume → BasicTextField 의
@@ -653,7 +653,7 @@ fun EditorScreen(
                         //   Backspace / Delete / Enter (IME / NumPad) / ASCII printable.
                         //   Modifier 단독 (Shift / Ctrl / Alt / Meta) / 비-ASCII / 미 처리 Key
                         //   는 false return → BasicTextField 위임 (한글 IME composing / commit 등
-                        //   은 BasicTextField 의 onValueChange path 가 흡수 — Stage 2 산출).
+                        //   은 BasicTextField 의 onValueChange path 가 흡수 —  산출).
                         if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
 
                         when (keyEvent.key) {
@@ -713,8 +713,8 @@ fun EditorScreen(
                                 editorViewModel.dispatch(EditorCommand.InsertParagraphBreak)
                                 true
                             }
-                            // DOCUNOTE-158 Iteration 4 Stage 4 — ASCII printable character key
-                            //   (UDQ_ITER4-5 = A — codePoint 0x20 ~ 0x7E 한정).
+                            //   — ASCII printable character key
+                            //   (— codePoint 0x20 ~ 0x7E 한정).
                             //
                             //   본 분기는 명시 navigation / control Key (방향키 / Backspace / Delete /
                             //   Enter) 다음에 배치된 fallback path 다 — 명시 Key 가 매칭되지 않은
@@ -722,10 +722,10 @@ fun EditorScreen(
                             //   / Alt / Meta) 은 utf16CodePoint == 0 → isAsciiPrintable false → 분기 0
                             //   (R2 정합).
                             //
-                            //   한글 IME composing / commit 영역은 Iteration 5 영역 (D_ITER4-2 =
+                            //   한글 IME composing / commit 영역은  영역 (D_ITER4-2 =
                             //   D + C 보강) — 본 path 는 ASCII printable 만 처리하며 한글 IME 의
                             //   InputConnection / commitText path 는 별도 BasicTextField 또는 자체
-                            //   InputConnection 결선 (Iteration 5 Stage 영역) 에서 다룬다.
+                            //   InputConnection 결선 ( Stage 영역) 에서 다룬다.
                             else -> {
                                 if (isAsciiPrintable(keyEvent.utf16CodePoint)) {
                                     val char = keyEvent.utf16CodePoint.toChar()
@@ -740,7 +740,7 @@ fun EditorScreen(
                         }
                     }
             ) {
-                // 좌측: 페이지 썸네일 패널 (Stage 1 한정 — navigateToPage 결선은 Iteration 4+ 영역)
+                // 좌측: 페이지 썸네일 패널 ( 한정 — navigateToPage 결선은 + 영역)
                 PageThumbnailPanel(
                     modifier = Modifier
                         .width(120.dp)
@@ -761,20 +761,20 @@ fun EditorScreen(
                     }
                 )
 
-                // 중앙: EditorCanvas — Iteration 3 Stage 1 (PageViewport + ViewportManager 결선) +
-                //   Iteration 4 Stage 2 (D_ITER4-3 = A + D_ITER4-5 = A — inputMode + handwritingViewModel
-                //   시그니처 격상) + Iteration 4 Stage 3 (UDQ_ITER4-2 = A — HandwritingViewModel 명시
-                //   인자 결선). UDQ_ITER4-1 = A 정합 — 직접 인자 전달 (EditorDependencies 미통합).
+                // 중앙: EditorCanvas —  (PageViewport + ViewportManager 결선) +
+                //    (+ — inputMode + handwritingViewModel
+                //   시그니처 격상) +  (— HandwritingViewModel 명시
+                //   인자 결선). 정합 — 직접 인자 전달 (EditorDependencies 미통합).
                 //
-                //   Stage 3 영역: handwritingViewModel 인자 명시 결선 — koinViewModel 으로 주입된
+                //    영역: handwritingViewModel 인자 명시 결선 — koinViewModel 으로 주입된
                 //                 인스턴스가 EditorCanvas 의 HandwritingInput branch 안 InkInputLayer
-                //                 호출에 cascading 됨 (Stage 3 의 InkInputLayer 본문 결선).
+                //                 호출에 cascading 됨 ( 의 InkInputLayer 본문 결선).
                 EditorCanvas(
                     document = document,
                     inputMode = inputMode,
                     renderingPipeline = editorDependencies.renderingPipeline,
                     viewportManager = editorDependencies.viewportManager,
-                    // DOCUNOTE-162 Stage 3 — DEF-5 분류 D 정합 — EditorCanvas 가
+                    //   —  분류 D 정합 — EditorCanvas 가
                     //   CursorLayer / InkPreviewLayer (ERASER 분기) 의 EMU → pixel 변환 SSoT
                     //   로 PositionCalculator 위임. editorDependencies.positionCalculator 직접
                     //   cascading (DI 정합 — EditorDependencies 의 동일 인스턴스 활용, koinInject
@@ -783,26 +783,26 @@ fun EditorScreen(
                     handwritingViewModel = handwritingViewModel,
                     cursor = cursor,
                     editorViewModel = editorViewModel,
-                    // DOCUNOTE-158 Iteration 5 Stage 3 — TextInput branch 의 CursorLayer 가
-                    //   LayoutEngine.resolveCaretPosition 호출 (D_ITER5-7 = A + UDQ_ITER5-3 = A 정합).
-                    //   editorDependencies.layoutEngine 직접 cascading (DI 정합 — Stage 3 영역에서
+                    //   — TextInput branch 의 CursorLayer 가
+                    //   LayoutEngine.resolveCaretPosition 호출 (+ 정합).
+                    //   editorDependencies.layoutEngine 직접 cascading (DI 정합 —  영역에서
                     //   별도 koinInject 미도입, EditorDependencies 의 동일 인스턴스 활용).
                     layoutEngine = editorDependencies.layoutEngine,
                     // ====================================================================
-                    // DOCUNOTE-158 Iteration 6 Stage 3 — onTapDispatched callback 결선
-                    //   (D_ITER6-1 = A' + UDQ_ITER6-4 = A + UDQ_ITER6-6 = A).
+                    //   — onTapDispatched callback 결선
+                    //   (+ + ).
                     //
                     // ## callback 본문
-                    // 1. **imeFocusRequester.requestFocus()** (D_ITER6-1 = A') — Stage 1
+                    // 1. **imeFocusRequester.requestFocus()** () —
                     //    산출 invisible BasicTextField 에 focus 부여 → Compose IME activation
                     //    chain 진입 (BasicTextField 가 focus 시 InputConnection 생성).
-                    // 2. **keyboardController?.show()** (D_ITER6-1 = A') — soft keyboard
+                    // 2. **keyboardController?.show()** () — soft keyboard
                     //    표시 명시 호출 (focus 만으로는 일부 단말 / IME 에서 미표시되는 회귀
                     //    회피). nullable safe-call (CompositionLocal 미제공 환경 안전성).
-                    // 3. **imeTextFieldValue = TextFieldValue("")** (UDQ_ITER6-6 = A) —
+                    // 3. **imeTextFieldValue = TextFieldValue("")** () —
                     //    buffer reset. tap → MoveCursor dispatch 즉시 시점 reset 정합. 다음
                     //    onValueChange 가 oldText="" / newText="입력문자" 등으로 진입 →
-                    //    Stage 2 산출 ImeTextDiff suffix-stripping 의 정확한 diff 산출 보장
+                    //     산출 ImeTextDiff suffix-stripping 의 정확한 diff 산출 보장
                     //    (tap 전 buffer 잔존 영향 0).
                     //
                     // ## R2 정합 (Planning) — BasicTextField focus contention
@@ -813,8 +813,8 @@ fun EditorScreen(
                     // BasicTextField 가 focus 받기 전 descendant-first preview 로 이미 처리됨).
                     //
                     // ## R3 정합 (Planning) — imeTextFieldValue reset 의 buffer 영향
-                    // reset 시점은 tap → MoveCursor dispatch 즉시 (UDQ_ITER6-6 = A 정합).
-                    // 다음 onValueChange 가 oldText="" 로 시작 → diff 산출 정합 (Stage 2
+                    // reset 시점은 tap → MoveCursor dispatch 즉시 (정합).
+                    // 다음 onValueChange 가 oldText="" 로 시작 → diff 산출 정합 (
                     // 산출의 suffix-stripping 정확성 보장).
                     // ====================================================================
                     onTapDispatched = {
@@ -830,25 +830,25 @@ fun EditorScreen(
                             )
                         }
                     },
-                    // DOCUNOTE-158 Iteration 6 Stage 4 — fingerAsPenEnabled cascading
-                    //   (D_ITER6-3 = A + D_ITER6-8 = A + UDQ_ITER6-7 = A + UDQ_ITER6-8 = A 정합).
+                    //   — fingerAsPenEnabled cascading
+                    //   (+ + + 정합).
                     //   EditorCanvas 가 본 인자를 InkInputLayer.fingerAsPenEnabled 로 cascading —
                     //   Touch + fingerAsPenEnabled = false + InputMode.TextInput 시 InkInputLayer
                     //   skip → TapToMoveCursorLayer 위임 정합.
                     fingerAsPenEnabled = fingerAsPenEnabled,
-                    // DOCUNOTE-158 Iteration 7 Stage 4 — penConfig cascading (D_ITER7-3 = A +
-                    //   UDQ_ITER7-5 = A 정합). EditorCanvas 가 본 인자를 InkInputLayer.penConfig
-                    //   로 cascading — Iteration 4 Stage 3 의 default 고정 path 폐기.
+                    //   — penConfig cascading (+
+                    //   정합). EditorCanvas 가 본 인자를 InkInputLayer.penConfig
+                    //   로 cascading —  의 default 고정 path 폐기.
                     penConfig = penConfig,
                     // ====================================================================
-                    // DOCUNOTE-158 Iteration 13 Stage 2 — ShapeViewModel + ImageViewModel +
-                    //   ShapeRenderer + ImageRenderer cascading (RC-SHAPE-3 + RC-IMAGE-4 +
-                    //   D_ITER13-3 = α + UDQ_ITER13-3 = B 정합).
+                    //   — ShapeViewModel + ImageViewModel +
+                    //   ShapeRenderer + ImageRenderer cascading ( +  +
+                    //   + 정합).
                     //
-                    // ## ViewModel cascading (Stage 1 산출 hoist)
-                    // Stage 1 영역에서 hoist 된 [ShapeViewModel] / [ImageViewModel] 인스턴스
+                    // ## ViewModel cascading ( 산출 hoist)
+                    //  영역에서 hoist 된 [ShapeViewModel] / [ImageViewModel] 인스턴스
                     // (koinViewModel + parametersOf) 가 EditorCanvas 의 inner Box 안 ShapeLayer
-                    // (Z=2.5) / ImageLayer (Z=2.7) placement 의 인자로 cascading — Pre-144
+                    // (Z=2.5) / ImageLayer (Z=2.7) placement 의 인자로 cascading —
                     // zIndex ordering 정합.
                     //
                     // ## Renderer cascading (EditorDependencies SSoT)
@@ -874,13 +874,13 @@ fun EditorScreen(
                     formattingState = formattingState,
                     renderingState = renderingState,
                     currentInputMode = inputMode,
-                    // DOCUNOTE-158 Iteration 7 Stage 4 — currentPenConfig state 결선
-                    //   (D_ITER7-3 = A 정합 — F8 P1 회귀 복구). 기존 (Iteration 3 Stage 2 산출)
+                    //   — currentPenConfig state 결선
+                    //   (정합 — F8 P1 회귀 복구). 기존 ( 산출)
                     //   `PenConfig.default()` 매 recomposition 새 인스턴스 path 폐기 — penConfig
                     //   hoist state 가 SSoT.
                     currentPenConfig = penConfig,
 
-                    // R3 — 텍스트 서식 4 callback dispatch 결선 (D_ITER3-4 = A)
+                    // R3 — 텍스트 서식 4 callback dispatch 결선 ()
                     onFormatChanged = { simpleTextFormat ->
                         editorViewModel.dispatch(
                             EditorCommand.ApplyTextFormat(simpleTextFormat.toTextFormatPatch())
@@ -909,7 +909,7 @@ fun EditorScreen(
                         )
                     },
 
-                    // 입력 모드 (Stage 1 산출 보존)
+                    // 입력 모드 ( 산출 보존)
                     onInputModeChanged = { mode ->
                         if (BuildConfig.DEBUG) {
                             Log.d(
@@ -920,12 +920,12 @@ fun EditorScreen(
                         inputMode = mode
                     },
 
-                    // DOCUNOTE-158 Iteration 7 Stage 4 — onPenConfigChanged state 결선
-                    //   (D_ITER7-3 = A + UDQ_ITER7-1 = A + UDQ_ITER7-5 = A 정합 — F8 P1 회귀 복구).
+                    //   — onPenConfigChanged state 결선
+                    //   (+ + 정합 — F8 P1 회귀 복구).
                     //
-                    //   기존 (Iteration 3 Stage 2 산출) empty Log lambda → DrawTab Section 1~4
+                    //   기존 ( 산출) empty Log lambda → DrawTab Section 1~4
                     //   의 PenType / 색상 / baseWidth toggle 시 state 갱신 0 → DrawTab UI
-                    //   visual reflection 0 회귀 (F8) 의 root cause. 본 Stage 4 영역에서 state
+                    //   visual reflection 0 회귀 (F8) 의 root cause. 본  영역에서 state
                     //   갱신 결선 → DrawTab UI 즉시 반영 + InkInputLayer 의 startLiveStroke /
                     //   endLiveStroke 의 PenConfig 인자에 cascading.
                     onPenConfigChanged = { newConfig ->
@@ -940,17 +940,17 @@ fun EditorScreen(
                         }
                     },
                     // ====================================================================
-                    // DOCUNOTE-158 Iteration 14 Stage 1 — RC-INSERTTAB-UI fix
+                    //   —  fix
                     //   (selectedShapeType / currentShapeStyle 인자 명시 cascading)
                     //
                     // ## 결정 적용
-                    // - **D_ITER14-1 = A** — EditorScreen 의 collectAsState 산출 변수
+                    // - **** — EditorScreen 의 collectAsState 산출 변수
                     //   ([selectedShapeType] / [currentShapeStyle]) 를 ToolbarPanel 호출
-                    //   site 에 명시 인자로 cascading. 기존 (Iteration 13 Stage 1 산출 직후)
+                    //   site 에 명시 인자로 cascading. 기존 ( 산출 직후)
                     //   본 인자 cascading 0 → ToolbarPanel 의 default 값 (RECTANGLE /
                     //   DEFAULT) 만 InsertTab 으로 전달 → 사용자가 ELLIPSE / LINE / ARROW
                     //   토글 시점에도 InsertTab 의 selected 시각이 RECTANGLE 로 고정 회귀.
-                    // - **UDQ_ITER14-2 = A** — ToolbarPanel 시그니처의 default 값
+                    // - **** — ToolbarPanel 시그니처의 default 값
                     //   (`= ShapeType.RECTANGLE` / `= ShapeStyle.DEFAULT`) 보존 — 본 EditorScreen
                     //   호출 site 만 명시 인자 cascading. ToolbarPanel 시그니처 변경 0 (R3
                     //   정합 — backward compat 영역 보존).
@@ -959,28 +959,28 @@ fun EditorScreen(
                     currentShapeStyle = currentShapeStyle,
 
                     // ====================================================================
-                    // DOCUNOTE-158 Iteration 13 Stage 1 — Shape + Image callback dispatch
-                    //   (RC-SHAPE-2 + RC-IMAGE-3) — Pre-144 정합 회복.
+                    //   — Shape + Image callback dispatch
+                    //   ( + ) —  정합 회복.
                     //
                     // ## 결정 적용
-                    // - **D_ITER13-1 = A — onShapeTypeChanged**: stub Log lambda 폐기 →
+                    // - **— onShapeTypeChanged**: stub Log lambda 폐기 →
                     //   [ShapeViewModel.setShapeType] dispatch + `inputMode = InputMode.ShapeDrawing`
-                    //   전환 결선. Pre-144 본문은 InsertTab Section 1 의 ShapeType toggle 시 본
+                    //   전환 결선.  본문은 InsertTab Section 1 의 ShapeType toggle 시 본
                     //   callback 으로 ShapeViewModel state 갱신 + InputMode 전환 후 [EditorCanvas]
-                    //   의 ShapeDrawing branch 가 활성화 (Stage 2 영역 — Layer placement).
-                    // - **D_ITER13-1 = A — onShapeStyleChanged**: stub Log lambda 폐기 →
+                    //   의 ShapeDrawing branch 가 활성화 ( 영역 — Layer placement).
+                    // - **— onShapeStyleChanged**: stub Log lambda 폐기 →
                     //   [ShapeViewModel.setStyle] dispatch 결선. ShapeViewModel 의 method 명은
                     //   `setStyle` (`setShapeStyle` 이 아닌 — v2 정합).
-                    // - **D_ITER13-2 = A — onImageInsertRequested**: stub Log lambda 폐기 →
+                    // - **— onImageInsertRequested**: stub Log lambda 폐기 →
                     //   [imagePickerLauncher.launch]("image/*") 호출 결선. SAF GetContent 가
                     //   image/* MIME filter 로 시스템 image picker 호출 → URI 결과 → 상단의
                     //   imagePickerLauncher callback 본문 → [ImageViewModel.insertImage] dispatch.
                     //
-                    // ## InputMode 전환 (RC-SHAPE-2)
+                    // ## InputMode 전환 ()
                     // ShapeType 변경 시 자동으로 [InputMode.ShapeDrawing] 으로 전환 — 사용자가
-                    // InsertTab 에서 도형 선택 후 즉시 도형 그리기 mode 진입 정합 (Pre-144 UX
-                    // 정합). [EditorCanvas] 의 ShapeDrawing branch 는 Stage 2 영역에서 활성화 —
-                    // 본 Stage 1 에서는 inputMode state 갱신만 수행 (Layer placement 는 Stage 2).
+                    // InsertTab 에서 도형 선택 후 즉시 도형 그리기 mode 진입 정합 ( UX
+                    // 정합). [EditorCanvas] 의 ShapeDrawing branch 는  영역에서 활성화 —
+                    // 본  에서는 inputMode state 갱신만 수행 (Layer placement 는 ).
                     // ====================================================================
                     onShapeTypeChanged = { shapeType ->
                         shapeViewModel.setShapeType(shapeType)
@@ -1014,16 +1014,16 @@ fun EditorScreen(
                         }
                     },
 
-                    // 페이지 나누기 (Stage 1 산출 보존)
+                    // 페이지 나누기 ( 산출 보존)
                     onPageBreakInsertRequested = {
                         editorViewModel.splitPageAtCursor()
                         if (BuildConfig.DEBUG) {
-                            Log.d("EditorScreen", "[DOCUNOTE-158] splitPageAtCursor dispatched")
+                            Log.d("EditorScreen", "splitPageAtCursor dispatched")
                         }
                     },
 
-                    // D_ITER3-3 = A — PageSettings 변경 dispatch 결선 (UDQ_ITER3-4 = B —
-                    // PermanentPage 만 허용. 첫 PermanentPage 적용 영역 — cursor.pageId 기반은 Iteration 4+).
+                    // — PageSettings 변경 dispatch 결선 (—
+                    // PermanentPage 만 허용. 첫 PermanentPage 적용 영역 — cursor.pageId 기반은 +).
                     currentPageSettings = remember(document) {
                         document.firstPermanentPageSettings()
                     },
@@ -1052,10 +1052,10 @@ fun EditorScreen(
                         }
                     },
 
-                    // DOCUNOTE-158 Iteration 6 Stage 4 — fingerAsPenEnabled / callback cascading
-                    //   (D_ITER6-3 = A + D_ITER6-8 = A + UDQ_ITER6-7 = A 정합).
+                    //   — fingerAsPenEnabled / callback cascading
+                    //   (+ + 정합).
                     //   ToolbarPanel → DrawTab Section 0 Switch 결선 path. EditorScreen 의
-                    //   rememberSaveable state 가 SSoT (UDQ_ITER6-8 = A 정합 — process death /
+                    //   rememberSaveable state 가 SSoT (정합 — process death /
                     //   configuration change 회복 정합).
                     fingerAsPenEnabled = fingerAsPenEnabled,
                     onFingerAsPenEnabledChanged = { enabled ->
@@ -1072,42 +1072,42 @@ fun EditorScreen(
             }
 
             // ============================================================================
-            // DOCUNOTE-158 Iteration 6 Stage 1 — invisible BasicTextField 결선
+            //   — invisible BasicTextField 결선
             //
             // ## 결정 적용
-            // - **D_ITER6-1 = A'** — invisible BasicTextField + imeFocusRequester 결선.
+            // - **** — invisible BasicTextField + imeFocusRequester 결선.
             //   imeFocusRequester 는 EditorScreen state hoist 영역의 별도 FocusRequester
             //   (외장 키보드용 focusRequester 와 분리 — R2).
-            // - **D_ITER6-12 = A** — Modifier.size(1.dp).alpha(0f) 으로 화면 비표시. 1 dp 의
+            // - **** — Modifier.size(1.dp).alpha(0f) 으로 화면 비표시. 1 dp 의
             //   measurable bounds 가 Compose IME 활성화 정합 (R3 — 사용자 manual 검증 영역).
-            // - **D_ITER6-13 = A** — value/onValueChange 가 EditorScreen hoist 의 imeTextFieldValue
+            // - **** — value/onValueChange 가 EditorScreen hoist 의 imeTextFieldValue
             //   state 와 결선.
             //
-            // ## onValueChange — Stage 1 영역 한정
-            // 본 Stage 1 의 onValueChange 는 단순 state 갱신만 수행. diff suffix-stripping →
-            // EditorCommand 매핑 본문은 Stage 2 영역 — 본 Stage 의 작업 분리 정합 (Spec CRITICAL
+            // ## onValueChange —  영역 한정
+            // 본  의 onValueChange 는 단순 state 갱신만 수행. diff suffix-stripping →
+            // EditorCommand 매핑 본문은  영역 — 본 Stage 의 작업 분리 정합 (Spec CRITICAL
             // 항목 — onValueChange diff 매핑 본문 작성 금지).
             //
             // ## focus 우선순위
             // 본 BasicTextField 가 focus 를 자동으로 가져가지 않도록 별도의 LaunchedEffect /
-            // requestFocus 호출 미배치. Stage 3 영역의 TapToMoveCursorLayer onTapDispatched
+            // requestFocus 호출 미배치.  영역의 TapToMoveCursorLayer onTapDispatched
             // callback 에서 imeFocusRequester.requestFocus() + keyboardController?.show() 를
             // 명시 호출하여 사용자 tap 시 IME 활성화 (R1 — Planning 정합).
             //
-            // 기존 Iteration 4 Stage 4 의 focusRequester (외장 키보드 onPreviewKeyEvent 용) 가
+            // 기존  의 focusRequester (외장 키보드 onPreviewKeyEvent 용) 가
             // first composition 시점에 focus 를 점유하므로, 본 BasicTextField 는 idle 상태로
-            // 대기 — Stage 3 의 tap-to-IME 결선이 cascading 될 때까지 IME 미활성화.
+            // 대기 —  의 tap-to-IME 결선이 cascading 될 때까지 IME 미활성화.
             // ============================================================================
             BasicTextField(
                 value = imeTextFieldValue,
                 onValueChange = { newValue ->
                     // ====================================================================
-                    // DOCUNOTE-158 Iteration 6 Stage 2 — diff 산출 + EditorCommand dispatch
+                    //   — diff 산출 + EditorCommand dispatch
                     //
                     // ## 결정 적용
-                    // - **D_ITER6-10 = A** — suffix-stripping diff 알고리즘으로 oldText /
+                    // - **** — suffix-stripping diff 알고리즘으로 oldText /
                     //   newText 비교 → InsertText / DeleteBackward / Replace 매핑.
-                    // - **D_ITER6-2 = A + D_ITER6-7 = A** — 한글 IME composing 자동 흡수
+                    // - **+ ** — 한글 IME composing 자동 흡수
                     //   (Compose framework 가 매 composing 시점마다 onValueChange 호출 →
                     //   본 helper 가 단순 text diff 매핑).
                     //
@@ -1117,11 +1117,11 @@ fun EditorScreen(
                     // 3. forEach { editorViewModel.dispatch(cmd) } — 순차 dispatch.
                     // 4. imeTextFieldValue = newValue — state 갱신 (composition 보존).
                     //
-                    // ## 한글 IME composing 보존 (UDQ_ITER6-5 = A)
+                    // ## 한글 IME composing 보존 ()
                     // newValue 의 composition 이 non-null 인 상태에서도 imeTextFieldValue 를
                     // newValue 로 그대로 갱신 — Compose framework 가 다음 composing 시점에
-                    // 동일 composition 위치 정합 보장. UDQ_ITER6-6 = A 의 reset (tap 시 비우기)
-                    // 은 Stage 3 영역 (TapToMoveCursorLayer onTapDispatched callback).
+                    // 동일 composition 위치 정합 보장. 의 reset (tap 시 비우기)
+                    // 은  영역 (TapToMoveCursorLayer onTapDispatched callback).
                     //
                     // ## NoChange 처리 (R4)
                     // diff 가 NoChange 이면 toEditorCommands() == emptyList() — forEach 가
@@ -1141,8 +1141,8 @@ fun EditorScreen(
         }
     }
 
-    // Stage 1 한정 — onCut / onCopy / onPaste / onDelete 는 EditorScreenHost cascading 으로
-    // MainActivity 의 Clipboard helper 4종에 라우팅됩니다 (본 컴포저블 직접 호출 0 — Iteration 4+
+    //  한정 — onCut / onCopy / onPaste / onDelete 는 EditorScreenHost cascading 으로
+    // MainActivity 의 Clipboard helper 4종에 라우팅됩니다 (본 컴포저블 직접 호출 0 — +
     // 영역에서 Context Menu / Long-press gesture 결선 후 본문 연결 예정).
     @Suppress("UNUSED_EXPRESSION")
     onCutAction; @Suppress("UNUSED_EXPRESSION")
@@ -1150,23 +1150,23 @@ fun EditorScreen(
     onPasteAction; @Suppress("UNUSED_EXPRESSION")
     onDeleteAction
 
-    // DOCUNOTE-158 Iteration 6 Stage 1 — keyboardController 변수 보존 (Acceptance Criteria 4).
-    //   Stage 3 영역의 TapToMoveCursorLayer onTapDispatched callback 결선 시점에
-    //   keyboardController?.show() 호출 cascading. 본 Stage 1 영역에서는 LocalSoftwareKeyboardController
-    //   의 CompositionLocal 추출 + 변수 보존만 수행 (D_ITER6-1 = A' 정합).
+    //   — keyboardController 변수 보존 (Acceptance Criteria 4).
+    //    영역의 TapToMoveCursorLayer onTapDispatched callback 결선 시점에
+    //   keyboardController?.show() 호출 cascading. 본  영역에서는 LocalSoftwareKeyboardController
+    //   의 CompositionLocal 추출 + 변수 보존만 수행 (정합).
     @Suppress("UNUSED_EXPRESSION")
     keyboardController
 }
 
 // ====================================================================================
-// helper — formattingState cursor-driven derive (UDQ_ITER3-6 = A + UDQ_ITER3-7 = A)
+// helper — formattingState cursor-driven derive (+ )
 // ====================================================================================
 
 /**
  * cursor 위치의 Run.format 을 [FormattingViewState] 로 변환.
  *
- * UDQ_ITER3-6 = A — Run 단위 derive (cursor 위치 직전 Run 의 format).
- * UDQ_ITER3-7 = A — EditorScreen Composable 안 derive (별도 EditorViewModel StateFlow 미신설).
+ * — Run 단위 derive (cursor 위치 직전 Run 의 format).
+ * — EditorScreen Composable 안 derive (별도 EditorViewModel StateFlow 미신설).
  *
  * # 알고리즘
  * 1. cursor.paragraphId 의 Paragraph 검색 — 미발견 시 default [FormattingViewState] 반환.
@@ -1241,8 +1241,8 @@ private fun SimpleTextFormat.toTextFormatPatch(): TextFormatPatch = TextFormatPa
 /**
  * Document 안 첫 [PermanentPage] 의 [PageSettings] 반환. 없으면 [PageSettings.DEFAULT].
  *
- * UDQ_ITER3-4 = B 정합 — Iteration 3 영역 한정 첫 PermanentPage 적용. cursor.pageId 기반
- * 산출은 Iteration 4+ 영역.
+ * 정합 —  영역 한정 첫 PermanentPage 적용. cursor.pageId 기반
+ * 산출은 + 영역.
  */
 private fun Document.firstPermanentPageSettings(): PageSettings =
     pages.firstOrNull { it is PermanentPage }
@@ -1250,14 +1250,14 @@ private fun Document.firstPermanentPageSettings(): PageSettings =
         ?: PageSettings.DEFAULT
 
 // ====================================================================================
-// helper — ASCII printable character key 판정 (DOCUNOTE-158 Iteration 4 Stage 4)
+// helper — ASCII printable character key 판정 ( )
 // ====================================================================================
 
 /**
  * [codePoint] 가 ASCII printable 범위 (0x20 ~ 0x7E) 인지 판정.
  *
- * UDQ_ITER4-5 = A — Iteration 4 의 character key 분기는 ASCII printable 범위 (space ~ tilde)
- * 한정. 한글 IME (composing / commit) 영역은 Iteration 5 (D_ITER4-2 = D + C 보강) 으로 위임.
+ * —  의 character key 분기는 ASCII printable 범위 (space ~ tilde)
+ * 한정. 한글 IME (composing / commit) 영역은  (+ C 보강) 으로 위임.
  *
  * **범위 근거**:
  * - 0x20 (space) ~ 0x7E (tilde) — ASCII 의 출력 가능 문자 95 개 (제어 문자 0x00 ~ 0x1F /
@@ -1268,7 +1268,7 @@ private fun Document.firstPermanentPageSettings(): PageSettings =
  * - utf16CodePoint == 0 — Modifier 단독 (Shift / Ctrl / Alt / Meta) 또는 control 키.
  * - 0x00 ~ 0x1F — ASCII 제어 문자 (BS / TAB / LF / CR / ESC 등 — 명시 Key 분기 우선).
  * - 0x7F — DEL.
- * - 0x80+ — 비-ASCII (한글 / 일본어 / 한자 / Emoji 등 — Iteration 5+ 영역).
+ * - 0x80+ — 비-ASCII (한글 / 일본어 / 한자 / Emoji 등 — + 영역).
  *
  * @param codePoint [androidx.compose.ui.input.key.KeyEvent.utf16CodePoint] 의 Int 값.
  * @return [codePoint] 가 ASCII printable 범위 안이면 true, 아니면 false.
@@ -1276,30 +1276,30 @@ private fun Document.firstPermanentPageSettings(): PageSettings =
 private fun isAsciiPrintable(codePoint: Int): Boolean = codePoint in 0x20..0x7E
 
 // ====================================================================================
-// helper — Overlay targetPageId 해석 (DOCUNOTE-158 Iteration 13 Stage 1 — D_ITER13-3 = α)
+// helper — Overlay targetPageId 해석 (  — )
 // ====================================================================================
 
 /**
- * Image / Shape Overlay 추가 시점의 targetPageId 를 결정한다 (DOCUNOTE-158 Iteration 13
- * Stage 1 — D_ITER13-3 = α 정합).
+ * Image / Shape Overlay 추가 시점의 targetPageId 를 결정한다 (
+ *  — 정합).
  *
- * # 결정 정책 (EditorInputLayer 의 동일명 helper 정합 — D_ITER4-6 = B + UDQ_ITER4-6 = A)
+ * # 결정 정책 (EditorInputLayer 의 동일명 helper 정합 — + )
  *
- * 1. **D_ITER4-6 = B**: [Cursor.pageId] 가 [Document.pages] 안에 존재하면 그대로 사용.
- * 2. **UDQ_ITER4-6 = A fallback**: cursor.pageId 가 [Document.pages] 안에 존재하지 않는 경우
+ * 1. ****: [Cursor.pageId] 가 [Document.pages] 안에 존재하면 그대로 사용.
+ * 2. **fallback**: cursor.pageId 가 [Document.pages] 안에 존재하지 않는 경우
  *    첫 [PermanentPage] 를 fallback 으로 사용 — silent failure 가시성 정합으로 [Log.w] 보강.
  * 3. **fallback 도 실패** (document.pages 가 모두 EphemeralPage 이거나 빈 list — 이론상 도달
- *    불가) → `null` 반환. 호출자 (SAF launcher callback / Stage 2+ 의 ShapeDrawing path) 가
+ *    불가) → `null` 반환. 호출자 (SAF launcher callback / + 의 ShapeDrawing path) 가
  *    별도 [Log.w] + dispatch skip 처리.
  *
  * # EditorInputLayer 의 동일 helper 와의 관계
  *
  * [com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer] 안의
  * `resolveTargetPageId` 와 동일 정책이지만, 해당 helper 는 `private` 가시성으로 EditorInputLayer.kt
- * 안에 캡슐화되어 있다 (DOCUNOTE-158 Iteration 9 Stage 1 산출 — Iteration 1~12 산출 보존
- * 정합으로 본 Stage 1 영역에서 가시성 변경 0). 본 EditorScreen file-private helper 는
+ * 안에 캡슐화되어 있다 (  산출 — ~12 산출 보존
+ * 정합으로 본  영역에서 가시성 변경 0). 본 EditorScreen file-private helper 는
  * 동일 정책을 흡수하며, 별도 helper 파일 (예: `OverlayTargetPageResolver.kt`) 으로의 통합은
- * Stage 2+ 영역 (DRY 통합 영역).
+ * + 영역 (DRY 통합 영역).
  *
  * @param document 현재 [Document].
  * @param cursor 현재 [Cursor].
@@ -1311,13 +1311,13 @@ private fun resolveTargetPageIdForOverlay(
     document: Document,
     cursor: Cursor
 ): PageId? {
-    // 1. cursor.pageId 가 document.pages 안에 존재하면 그대로 사용 (D_ITER4-6 = B).
+    // 1. cursor.pageId 가 document.pages 안에 존재하면 그대로 사용 ().
     val cursorPage = document.pages.firstOrNull { it.id == cursor.pageId }
     if (cursorPage != null) {
         return cursorPage.id
     }
 
-    // 2. UDQ_ITER4-6 = A fallback — 첫 PermanentPage. silent failure 가시성 보강.
+    // 2. fallback — 첫 PermanentPage. silent failure 가시성 보강.
     val firstPermanent = document.pages.firstOrNull { it is PermanentPage }
     if (firstPermanent != null) {
         Log.w(
@@ -1331,8 +1331,8 @@ private fun resolveTargetPageIdForOverlay(
     return null
 }
 
-// DOCUNOTE-158 Iteration 2 Stage 1 (UDQ-2 = A 정합):
-//   Iteration 1 의 private `EditorCanvas` placeholder Box 는 폐기되었습니다 — 본 컴포저블의
+//   (UDQ-2 = A 정합):
+//    의 private `EditorCanvas` placeholder Box 는 폐기되었습니다 — 본 컴포저블의
 //   본문은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] (public) 로
 //   격상되어 [com.starpiece.docunote.presentation.rendering.RenderingPipeline.renderViewport]
 //   를 v0.2 시그니처 (`viewportPages: List<PageViewport>`) 정합으로 호출합니다.

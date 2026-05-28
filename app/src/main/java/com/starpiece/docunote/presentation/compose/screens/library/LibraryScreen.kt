@@ -48,7 +48,7 @@ import org.koin.core.context.GlobalContext
 private const val TAG = "LibraryScreen"
 
 /**
- * Library 화면 (DOCUNOTE-136 Stage 3, DOCUNOTE-137 Stage 3 결선, Planning §3.4.7).
+ * Library 화면 ( ,   결선, Planning §3.4.7).
  *
  * # 책임
  *
@@ -57,7 +57,7 @@ private const val TAG = "LibraryScreen"
  * - FAB 클릭 시 [LibraryRepository.createDocument] 후 [onOpenEditor] 콜백 (Planning P8)
  * - 카드 클릭 시 [onOpenEditor] (Editor 진입은 NavHost 가 라우팅)
  *
- * # DOCUNOTE-137 Stage 3 결선 (Planning §3.4.7 / §4.2~4.5)
+ * #   결선 (Planning §3.4.7 / §4.2~4.5)
  *
  * - **AppBar Import** ([Icons.Outlined.FileDownload]) 클릭 → SAF
  *   [ActivityResultContracts.OpenDocument] launcher → [LibraryRepository.importFromStream] (D6)
@@ -66,20 +66,20 @@ private const val TAG = "LibraryScreen"
  *   (vendor MIME) → [LibraryRepository.exportToStream] (D6, D10, D11)
  * - **카드 ⋮ → "삭제"** → [DeleteConfirmDialog] → [LibraryRepository.delete]
  *
- * # DOCUNOTE-99 Stage 4 결선 (PDF Export, Planning §3.7.2)
+ * #   결선 (PDF Export, Planning §3.7.2)
  *
  * - **카드 ⋮ → "PDF로 내보내기"** → SAF
  *   [ActivityResultContracts.CreateDocument] launcher (`application/pdf`) →
  *   [LibraryRepository.exportToPdfStream] (D2)
  * - 성공 시 "PDF 내보내기 완료" / 실패 시 "PDF 내보내기 실패" Toast (Planning §12.6).
  *
- * # DOCUNOTE-149 Stage 5 (D1) — ContentResolver 책임 이관
+ * #  Stage 5 (D1) — ContentResolver 책임 이관
  *
  * Domain Layer 순수성 회복을 위해 [LibraryRepository] interface 가 [java.io.InputStream] /
  * [java.io.OutputStream] 만 수신하도록 정제됨에 따라, SAF Uri ↔ stream 변환
  * (`context.contentResolver.openInputStream` / `openOutputStream` + `use` 블록) 책임은
  * 본 호출 사이트로 이관되었습니다. SAF 메타데이터에서 `displayName` 추출
- * ([extractDisplayNameFromUri]) 도 호출자 책임입니다 — DOCUNOTE-147 D7 PdfExporter 패턴 일관.
+ * ([extractDisplayNameFromUri]) 도 호출자 책임입니다 —  D7 PdfExporter 패턴 일관.
  *
  * # SAF launcher 2종 (Planning §3.4.7)
  *
@@ -90,7 +90,7 @@ private const val TAG = "LibraryScreen"
  *
  * # Toast 안내 (사용자 결정 A1, A2)
  *
- * 실패는 모두 Toast 로 단일 패턴 (DOCUNOTE-136 계승). Import 실패는 일반 메시지 ("Import 실패:
+ * 실패는 모두 Toast 로 단일 패턴 ( 계승). Import 실패는 일반 메시지 ("Import 실패:
  * 손상된 .dnote 파일", A2) — 상세 원인은 Logcat 으로 확인.
  *
  * # Dialog 상태 관리
@@ -147,18 +147,18 @@ fun LibraryScreen(
         items.sortedByDescending { it.modifiedAt }
     }
 
-    // Dialog 상태 (DOCUNOTE-137 Stage 3, Planning §3.4.7)
+    // Dialog 상태 ( , Planning §3.4.7)
     var renameTarget by remember { mutableStateOf<LibraryItem?>(null) }
     var deleteTarget by remember { mutableStateOf<LibraryItem?>(null) }
 
     // Export pending state — SAF launcher 콜백 시점에 어떤 항목이 export 대상인지 추적
     var pendingExportItemId by remember { mutableStateOf<String?>(null) }
 
-    // DOCUNOTE-99 Stage 4 — PDF Export pending state (.dnote pending 과 분리하여 동시 진행 안전)
+    //   — PDF Export pending state (.dnote pending 과 분리하여 동시 진행 안전)
     var pendingPdfExportItemId by remember { mutableStateOf<String?>(null) }
 
     // Import launcher (SAF OpenDocument, vendor MIME 필터 — A7)
-    // DOCUNOTE-149 Stage 5 (D1): ContentResolver.openInputStream + use 블록 책임은 호출자.
+    //  Stage 5 (D1): ContentResolver.openInputStream + use 블록 책임은 호출자.
     // SAF 메타데이터에서 displayName 추출하여 Repository 에 전달.
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -197,7 +197,7 @@ fun LibraryScreen(
     }
 
     // Export launcher (SAF CreateDocument, vendor MIME 만 발급)
-    // DOCUNOTE-149 Stage 5 (D1): ContentResolver.openOutputStream + use 블록 책임은 호출자.
+    //  Stage 5 (D1): ContentResolver.openOutputStream + use 블록 책임은 호출자.
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(DnoteFormat.MIME_TYPE),
     ) { uri: Uri? ->
@@ -228,10 +228,10 @@ fun LibraryScreen(
         }
     }
 
-    // DOCUNOTE-99 Stage 4 — PDF Export launcher (SAF CreateDocument, application/pdf MIME)
+    //   — PDF Export launcher (SAF CreateDocument, application/pdf MIME)
     //
     // .dnote launcher 와 동일 패턴 (pending state idempotent 정리, Toast §12.6).
-    // DOCUNOTE-149 Stage 5 (D1): ContentResolver.openOutputStream + use 블록 책임은 호출자.
+    //  Stage 5 (D1): ContentResolver.openOutputStream + use 블록 책임은 호출자.
     val pdfExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(PdfFormat.MIME_TYPE),
     ) { uri: Uri? ->
@@ -296,7 +296,7 @@ fun LibraryScreen(
             exportLauncher.launch("${sanitizeForFileName(item.displayName)}.dnote")
         },
         onPdfExport = { item ->
-            // DOCUNOTE-99 Stage 4 — sanitize(displayName).pdf (Planning §3.7.2)
+            //   — sanitize(displayName).pdf (Planning §3.7.2)
             pendingPdfExportItemId = item.id
             pdfExportLauncher.launch(
                 "${sanitizeForFileName(item.displayName)}${PdfFormat.EXTENSION_WITH_DOT}",
@@ -363,7 +363,7 @@ fun LibraryScreen(
 }
 
 /**
- * Library 화면의 순수 UI 부분 (DOCUNOTE-136 Stage 4, DOCUNOTE-137 Stage 3 시그니처 확장).
+ * Library 화면의 순수 UI 부분 ( ,   시그니처 확장).
  *
  * # 추출 사유 (테스트 가능성)
  *
@@ -385,10 +385,10 @@ fun LibraryScreen(
  * @param items 표시할 라이브러리 항목 (호출자가 정렬 책임)
  * @param onOpenEditor 카드 / FAB 진입 콜백 — 인자: `LibraryItem.id`
  * @param onCreateDocument FAB 클릭 콜백
- * @param onImport AppBar Import IconButton 클릭 콜백 (DOCUNOTE-137 Stage 3, D7)
+ * @param onImport AppBar Import IconButton 클릭 콜백 ( , D7)
  * @param onRename 카드 메뉴 "이름 변경" 콜백 — 인자: 대상 [LibraryItem]
  * @param onExport 카드 메뉴 "내보내기" 콜백 — 인자: 대상 [LibraryItem]
- * @param onPdfExport 카드 메뉴 "PDF로 내보내기" 콜백 — 인자: 대상 [LibraryItem] (DOCUNOTE-99 D2)
+ * @param onPdfExport 카드 메뉴 "PDF로 내보내기" 콜백 — 인자: 대상 [LibraryItem] ( D2)
  * @param onDelete 카드 메뉴 "삭제" 콜백 — 인자: 대상 [LibraryItem]
  * @param thumbnailCache [LibraryItemCard] 에 전달
  * @param thumbnailGenerator [LibraryItemCard] 에 전달
@@ -458,7 +458,7 @@ internal fun LibraryScreenContent(
 
 /**
  * SAF [Uri] 메타데이터에서 표시 이름 ([OpenableColumns.DISPLAY_NAME]) 을 추출합니다
- * (DOCUNOTE-149 Stage 5 / D1).
+ * (  / D1).
  *
  * # 책임
  *
