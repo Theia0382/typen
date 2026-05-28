@@ -1196,16 +1196,6 @@ internal class StubLayoutEngine : LayoutEngine {
     override fun getPages(): List<Page> = emptyList()
 
     @Suppress("OVERRIDE_DEPRECATION")
-    override fun getPageCount(): Int = 0
-
-    // 정합 — getPageForY(y: Int → Long) / getDocumentHeight: Int → Long 격상.
-    @Suppress("OVERRIDE_DEPRECATION")
-    override fun getPageForY(y: Long): Page? = null
-
-    @Suppress("OVERRIDE_DEPRECATION")
-    override fun getVisiblePages(viewport: RectEMU): List<Page> = emptyList()
-
-    @Suppress("OVERRIDE_DEPRECATION")
     override fun getParagraphBounds(paragraphId: ParagraphIdAlias): RectEMU? = null
 
     @Suppress("OVERRIDE_DEPRECATION")

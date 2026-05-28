@@ -79,18 +79,4 @@ interface ShapeEngine {
         zOrder: Int = 0
     ): ShapeElement
 
-    companion object {
-        /**
-         * bounds padding (EMU) — I-PE1 invariant 보장을 위한 epsilon.
-         *
-         * SSoT 는 [RectEMU.EPSILON] 이며, 본 상수는 하위 호환 alias 입니다.
-         *
-         * @see RectEMU.EPSILON
-         */
-        @Deprecated(
-            message = "RectEMU.EPSILON 을 직접 사용하세요.",
-            replaceWith = ReplaceWith("RectEMU.EPSILON", "com.starpiece.docunote.domain.layout.model.RectEMU")
-        )
-        const val BOUNDS_EPSILON_EMU = 1
-    }
 }

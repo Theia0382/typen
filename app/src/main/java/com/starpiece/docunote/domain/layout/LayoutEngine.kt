@@ -62,14 +62,11 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  *
  * # v1 호환 wrapper ( 옵션 A)
  *
- * 본 인터페이스는 v1 시그니처 호환 wrapper 메서드 7 개를 [Deprecated] 로 노출한다. v1 호출자
- * (RenderingPipeline / EditorScreen 등 7 파일) 가 v2 신규 시그니처 (Document 반환 / Document.pages
+ * 본 인터페이스는 v1 시그니처 호환 wrapper 메서드 4 개를 [Deprecated] 로 노출한다. v1 호출자
+ * (RenderingPipeline / EditorScreen 등) 가 v2 신규 시그니처 (Document 반환 / Document.pages
  * 직접 사용 / PositionCalculator query) 로 마이그레이션할 때까지 빌드 break 를 방지한다.
  *   - [calculateLayout]
  *   - [getPages]
- *   - [getPageCount]
- *   - [getPageForY]
- *   - [getVisiblePages]
  *   - [getParagraphBounds]
  *   - [getDocumentHeight]
  *
@@ -391,28 +388,6 @@ interface LayoutEngine {
         replaceWith = ReplaceWith("document.pages")
     )
     fun getPages(): List<Page>
-
-    /** v1 호환 wrapper — Document.pages.size 직접 사용 권장. */
-    @Deprecated(
-        message = "Use Document.pages.size directly. v1 compatibility wrapper.",
-        replaceWith = ReplaceWith("document.pages.size")
-    )
-    fun getPageCount(): Int
-
-    /**
-     * v1 호환 wrapper — v2 의 viewport / scroll 정책은 후속 이슈  영역.
-     *
-     * @param y document-level Y 좌표 (EMU) —    정합으로 [Long] 격상
-     *          (Document-level Y 누적 좌표 안전 영역 정합).
-     */
-    @Deprecated("Use v2 viewport/scroll API. v1 compatibility wrapper.")
-    fun getPageForY(y: Long): Page?
-
-    /**
-     * v1 호환 wrapper — v2 의 viewport culling 정책은 후속 이슈  영역.
-     */
-    @Deprecated("Use v2 viewport culling API. v1 compatibility wrapper.")
-    fun getVisiblePages(viewport: RectEMU): List<Page>
 
     /**
      * v1 호환 wrapper — v2 의 paragraph bounds 산출은 PositionCalculator 영역 .

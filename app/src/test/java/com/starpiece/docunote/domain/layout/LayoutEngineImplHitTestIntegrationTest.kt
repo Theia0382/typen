@@ -469,15 +469,6 @@ class LayoutEngineImplHitTestIntegrationTest {
         override fun getPages(): List<Page> = emptyList()
 
         @Suppress("OVERRIDE_DEPRECATION")
-        override fun getPageCount(): Int = 0
-
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun getPageForY(y: Long): Page? = null
-
-        @Suppress("OVERRIDE_DEPRECATION")
-        override fun getVisiblePages(viewport: RectEMU): List<Page> = emptyList()
-
-        @Suppress("OVERRIDE_DEPRECATION")
         override fun getParagraphBounds(paragraphId: ParagraphId): RectEMU? = null
 
         @Suppress("OVERRIDE_DEPRECATION")
