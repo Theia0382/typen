@@ -41,10 +41,12 @@ import org.junit.Assert.fail
 /**
  * ITextMeasurement Mock 생성 (기본 동작 포함)
  *
- * 기본 동작:
- * - measureTextWidth(format, text): 글자당 35px
- * - measureTextWidth(format, text, start, end): 글자 개수 * 35px
- * - getTextHeight(format): format.fontSize * 1.2f
+ * 기본 동작 (EMU 단위 반환):
+ * - measureTextWidth(format, text): 글자당 100,000 EMU
+ * - measureTextWidth(format, text, start, end): 글자 개수 * 100,000 EMU
+ * - getTextHeight(format): fontSize 기반 EMU (half-points * 1.2 * EMU_PER_PT / 2)
+ * - getBaselineOffset(format): 높이의 80%
+ * - breakText(format, text, start, end, maxWidthEmu): maxWidth / 100,000 EMU per char
  *
  * 사용 예:
  * ```kotlin
@@ -55,7 +57,7 @@ import org.junit.Assert.fail
  * 커스터마이징:
  * ```kotlin
  * val textMeasurement = createMockTextMeasurement().apply {
- *     every { measureTextWidth(any(), "Hello") } returns 200f
+ *     every { measureTextWidth(any(), "Hello") } returns 500_000L
  * }
  * ```
  */

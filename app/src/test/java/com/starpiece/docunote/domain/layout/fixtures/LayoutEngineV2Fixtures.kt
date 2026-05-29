@@ -307,9 +307,10 @@ internal class CountingLineBreaker(
  *
  * # 동작
  *
- * 모든 측정 메서드가 단순 fixed value 반환:
- * - [measureTextWidth] → text.length × 1,000f (1 char = 1,000 EMU pseudo-pixel)
- * - [getTextHeight] → 50,000f (50,000 EMU pseudo-pixel)
+ * 모든 측정 메서드가 단순 fixed value 반환 (Long/EMU 단위):
+ * - [measureTextWidth] → text.length × 1,000L (1 char = 1,000 EMU)
+ * - [getTextHeight] → 50,000L (50,000 EMU)
+ * - [getBaselineOffset] → 40,000L (40,000 EMU)
  * - [breakText] → 인자 (start..end) 의 길이만큼 그대로 반환 (줄 바꿈 없음)
  *
  * # Domain Layer 순수성
