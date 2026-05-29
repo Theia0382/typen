@@ -72,7 +72,6 @@ class LayoutEngineImplMergeTest {
     private fun newEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(),
-        defaultDpi = CoordinateSystem.DEFAULT_DPI,
         cacheConfig = LayoutCacheConfig.default()
     )
 

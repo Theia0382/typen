@@ -113,8 +113,6 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
  *
  * @property textMeasurement 텍스트 폭/높이 측정 interface (D8 정합 —  )
  * @property lineBreaker 줄 바꿈 계산 interface
- * @property defaultDpi 기본 DPI — `ILineBreaker.calculateLineLayout(paragraph, contentWidthEMU, dpi)` 위임 시 사용.
- *                      Presentation Layer DI factory 가 디바이스 dpi 또는 PDF 표준 dpi (72f) 등을 주입.
  * @property cacheConfig 3-tier LRU 캐시 entry 한도 설정 (default: spec v0.3 §13.2 — Tier 1
  *                      2,000 / Tier 2 200 (정보적 — PaintPool 위임) / Tier 3 500). 본
  *                      LRU 본격 구현 시 init 블록에서 캐시 capacity 로 적용.
@@ -130,7 +128,6 @@ import com.starpiece.docunote.domain.layout.model.TextHitResult
 class LayoutEngineImpl(
     private val textMeasurement: ITextMeasurement,
     private val lineBreaker: ILineBreaker,
-    private val defaultDpi: Float = CoordinateSystem.DEFAULT_DPI,
     private val cacheConfig: LayoutCacheConfig = LayoutCacheConfig.default()
 ) : LayoutEngine {
 
@@ -309,8 +306,7 @@ class LayoutEngineImpl(
      *
      * # ILineBreaker 위임
      *
-     * `lineBreaker.calculateLineLayout(paragraph, contentWidthEmu, defaultDpi)` 호출.
-     * dpi 는 본 클래스의 [defaultDpi] 사용 (DI factory 가 디바이스 dpi 또는 PDF 표준 dpi 등 주입).
+     * `lineBreaker.calculateLineLayout(paragraph, contentWidthEmu)` 호출.
      *
      * @param document 입력 문서 (paragraphId 검색용)
      * @param paragraphId 조회 대상 paragraph 식별자
@@ -485,7 +481,7 @@ class LayoutEngineImpl(
      * Tier 1 (lineLayout) LRU 캐시 조회 / 산출 / store.
      *
      * 1. [LineLayoutCache.Key] (paragraphId × contentWidthEmu × lineSpacing) 으로 hit 확인
-     * 2. miss 시 [lineBreaker.calculateLineLayout] 호출 ([defaultDpi] 위임).
+     * 2. miss 시 [lineBreaker.calculateLineLayout] 호출.
      *    위임 안에서 [textMeasurement] 가 호출되며, 이때의 baseline / height 측정 cache (Tier 2)
      *    는 [textMeasurement] 자체 정책 (spec §12.2 위임).
      * 3. 결과 store + 반환. capacity 초과 시 가장 오래 사용되지 않은 entry 자동 evict
@@ -505,7 +501,7 @@ class LayoutEngineImpl(
             lineSpacing = paragraph.format.lineSpacing
         )
         lineLayoutCache.get(key)?.let { return it }
-        val computed = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu, defaultDpi)
+        val computed = lineBreaker.calculateLineLayout(paragraph, contentWidthEmu)
         lineLayoutCache.put(key, computed)
         return computed
     }
@@ -3714,8 +3710,7 @@ class LayoutEngineImpl(
      * **Step 2 — segment / charOffsetInSegment 결정**: hit line 의 segments 순회 + 누적 X
      * 검사. xInContent 가 segment 의 누적 X + widthEMU 를 초과하지 않는 첫 segment 가 hit.
      * segment 안 char offset 은 [textMeasurement.breakText] 위임으로 산출 (segment 의
-     * Run.text 의 [LineSegment.startOffset] ~ [LineSegment.endOffset] 범위, 최대 폭 = xInSeg
-     * EMU → pixel 변환).
+     * Run.text 의 [LineSegment.startOffset] ~ [LineSegment.endOffset] 범위, 최대 폭 = xInSeg EMU).
      *
      * **Step 3 — paragraph-안 absolute char offset 산출**: line 시작 char offset
      * (`lineLayout.lines[lineIndex - 1].endCharOffset` 또는 lineIndex == 0 이면 0) +
@@ -3728,11 +3723,10 @@ class LayoutEngineImpl(
      * `charOffsetInSegment = 0` 반환. Step 3 의 paragraph-안 absolute char offset 도 0 자연 산출
      * (lineIndex == 0 → lineStartCharOffset = 0, segments 0 합 = 0, charOffsetInSegment = 0).
      *
-     * # EMU → Pixel 변환 (textMeasurement.breakText 위임)
+     * # EMU 직접 산술 (textMeasurement.breakText 위임)
      *
-     * [textMeasurement.breakText] 의 `maxWidthPixel` 인자는 픽셀 단위 — segment 안 X 좌표
-     * (xInSeg, EMU) 를 [CoordinateSystem.emuToPixel] 로 변환하여 전달. dpi 는 본 클래스의
-     * [defaultDpi] 사용 (DI factory 가 디바이스 dpi 또는 PDF 표준 dpi 등 주입).
+     * [textMeasurement.breakText] 의 `maxWidthEmu` 인자에 segment 안 X 좌표 (xInSeg, EMU) 를
+     * 직접 전달. 단위 변환은 ITextMeasurement 구현체 내부 책임 — Domain Layer에서는 EMU만 취급.
      *
      * # Domain Layer 순수성
      *
@@ -3783,12 +3777,9 @@ class LayoutEngineImpl(
         for ((segmentIdxCandidate, lineSegment) in hitLine.segments.withIndex()) {
             if (xInContent < segmentCumulativeX + lineSegment.widthEMU) {
                 hitSegmentIndex = segmentIdxCandidate
-                // segment 안 char offset 산출 — textMeasurement.breakText 위임 (EMU → pixel 변환)
-                //    (-8 = C 정합): LineSegment.widthEMU 가 Long 으로 격상되어
-                // xInSegmentEmu(Long) → emuToPixel(Long) 와 동형 정합, `.toLong()` narrow 자연 해소.
+                // segment 안 char offset 산출 — textMeasurement.breakText 위임 (EMU 직접 전달)
                 val xInSegmentEmu = (xInContent - segmentCumulativeX).coerceAtLeast(0L)
-                val xInSegmentPixel = CoordinateSystem.emuToPixel(xInSegmentEmu, defaultDpi)
-                // breakText 는 Run.text[start..end) 안에서 maxWidthPixel 안에 들어가는 char count 반환.
+                // breakText 는 Run.text[start..end) 안에서 maxWidthEmu 안에 들어가는 char count 반환.
                 // start = lineSegment.startOffset (LineSegment.startOffset — Run.text 안 0-based offset),
                 // end = lineSegment.endOffset.
                 val segmentRunText = lineSegment.run.text
@@ -3799,7 +3790,7 @@ class LayoutEngineImpl(
                     text = segmentRunText,
                     start = segmentStartInRun,
                     end = segmentEndInRun,
-                    maxWidthPixel = xInSegmentPixel
+                    maxWidthEmu = xInSegmentEmu
                 )
                 // breakText 반환값은 segment 안 fit char count (segment-local) — 그대로 사용.
                 // 단, segment 의 length (= segmentEndInRun - segmentStartInRun) 를 초과하면 clamp.
@@ -4022,7 +4013,7 @@ class LayoutEngineImpl(
 
         // Step 4 — line 안 segment 누적 X + segment 안 부분 폭 산출 (textMeasurement 위임)
         // segment.widthEMU 는 EMU 단위 — line 안 누적 X 산출에 직접 사용. segment 안 부분 폭은
-        // textMeasurement.measureTextWidth (Pixel 반환) → CoordinateSystem.pixelToEMU 변환.
+        // textMeasurement.measureTextWidth (EMU 반환) 로 segment 안 부분 폭 산출.
         val xOffsetEmu = computeXOffsetInLine(line, charOffsetInLine)
 
         // Step 5 — paragraphTopInDisplay 산출 (Tier 3 활용 + viewport 보정)
@@ -4903,22 +4894,22 @@ class LayoutEngineImpl(
      * # 책임
      *
      * line 의 segments 를 순회하면서 charOffsetInLine 이 속한 segment 까지의 누적 widthEMU + segment
-     * 안 부분 폭 ([textMeasurement.measureTextWidth] 위임 → [CoordinateSystem.pixelToEMU] 변환) 합산.
+     * 안 부분 폭 ([textMeasurement.measureTextWidth] 위임, EMU 반환) 합산.
      *
      * # boundary 케이스 (segment.widthEMU fast path)
      *
      * - charOffsetInLine == 0 → 0 반환 (line 시작점).
      * - charOffsetInLine 이 segment 의 끝과 정확히 일치 → 누적된 segment.widthEMU 반환 (정밀
-     *   pixelToEMU 변환 회피 — segment.widthEMU 가 line break 시점의 권위 EMU 값).
-     * - charOffsetInLine 이 segment 안 중간 → measureTextWidth + pixelToEMU 변환으로 부분 폭 산출.
+     *   재측정 회피 — segment.widthEMU 가 line break 시점의 권위 EMU 값).
+     * - charOffsetInLine 이 segment 안 중간 → measureTextWidth (EMU) 로 부분 폭 산출.
      * - charOffsetInLine == line 의 char 합 (또는 초과) → 전체 line.width 반환 (line 끝점).
      * - segments 비어있음 (빈 paragraph / line, ) → 0 반환.
      *
      * # segment.widthEMU vs measureTextWidth fast path 사유
      *
      * `LineSegment.widthEMU` 는 [ILineBreaker] 가 line break 시점에 산출하여 보유한 권위 EMU 값.
-     * `textMeasurement.measureTextWidth` 는 동일 측정의 Pixel 결과 — pixel ↔ EMU 변환은 부동
-     * 소수점 round-off 가 발생 (예: pixel 5,000f → EMU 28,575,000 vs widthEMU 5,000). segment 끝
+     * `textMeasurement.measureTextWidth` 는 내부적으로 플랫폼 측정 → EMU 변환을 수행하므로 부동
+     * 소수점 round-off 가 발생할 수 있음 (line break 시점의 segment.widthEMU 와 미세 차이). segment 끝
      * boundary 케이스 (charOffsetInLine == 누적 + segmentLength) 에서 fast path 적용으로 권위
      * widthEMU 정합 보장.
      *
@@ -4949,16 +4940,13 @@ class LayoutEngineImpl(
                         xOffsetEmu += segment.widthEMU
                     }
                     else -> {
-                        // segment 안 중간 — measureTextWidth + pixelToEMU 변환
-                        //    (-8 = C 정합): LineSegment.widthEMU /
-                        // xOffsetEmu 모두 Long 으로 격상되어 pixelToEMU(Long) 와 동형 정합, `.toInt()` narrow 자연 해소.
-                        val partialWidthPixel = textMeasurement.measureTextWidth(
+                        // segment 안 중간 — measureTextWidth 가 EMU Long 직접 반환
+                        val partialWidthEmu = textMeasurement.measureTextWidth(
                             format = segment.run.format,
                             text = segment.run.text,
                             start = segment.startOffset,
                             end = segment.startOffset + charOffsetInSegment
                         )
-                        val partialWidthEmu = CoordinateSystem.pixelToEMU(partialWidthPixel, defaultDpi)
                         xOffsetEmu += partialWidthEmu
                     }
                 }
@@ -5061,7 +5049,7 @@ class LayoutEngineImpl(
      * # 의미
      *
      * caret ([CaretPosition.rect]) 의 [RectEMU.width] = 1 EMU. EMU (English Metric Unit) 1 단위는
-     * 시각상 0 px 미만 (1 EMU = 1/914,400 inch) 으로, 사용자 화면에는 보이지 않는 단순 위치 marker.
+     * 시각상 무시할 수 있는 크기 (1 EMU = 1/914,400 inch) 로, 사용자 화면에는 보이지 않는 단순 위치 marker.
      *
      * # 사용 위치
      *

@@ -26,7 +26,7 @@ package com.starpiece.docunote.domain.layout
  * # 사용 위치
  *
  * - `domain/layout/PositionCalculatorImpl.kt#getDPI()` — `screenDensity → dpi` 변환
- * - `domain/layout/LayoutEngineImpl.kt` — `defaultDpi` 정정
+ * - `domain/layout/LayoutEngineImpl.kt` — ILineBreaker/ITextMeasurement 위임
  * - `domain/editor/CursorManager.kt` — 단위 혼용 fix
  * - `presentation/export/PdfRenderingStackFactory.kt` — `targetDPI / 160` 역산
  * - `di/ViewModelModule.kt` (2 곳) — Editor / 위젯 DPI 계산
@@ -39,7 +39,7 @@ package com.starpiece.docunote.domain.layout
  * - **하드코딩 금지**: `density * 160f` 또는 `dpi / 160f` 직접 사용 시 Code Review 차단.
  *   반드시 [densityToDpi] / [dpiToDensity] 헬퍼를 통해서만 변환.
  * - **단일 변경점**: 등식 변경 시 본 객체 1 곳만 수정 (DRY).
- * - **변경 시 영향 범위**: 9 곳 호출 사이트 + `LayoutEngineImpl.defaultDpi` +
+ * - **변경 시 영향 범위**: 9 곳 호출 사이트 +
  *   화면 렌더링 (Editor / Library 썸네일) + PDF Export 시각 결과 모두 영향.
  *
  * # 단위

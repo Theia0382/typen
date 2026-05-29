@@ -11,7 +11,8 @@ import com.starpiece.docunote.domain.document.model.TextFormat
  * - Android Framework 의존성 제거를 위한 추상화
  *
  * 책임:
- * - 텍스트 크기 측정 (폭, 높이)
+ * - 텍스트 크기 측정 (폭, 높이) — EMU (English Metric Unit) 반환
+ * - 텍스트 baseline offset 산출 (line top 기준)
  * - Platform-specific 구현은 Presentation Layer에서 제공
  *
  * 구현:
@@ -21,12 +22,13 @@ import com.starpiece.docunote.domain.document.model.TextFormat
  * 사용 예:
  * ```kotlin
  * // Presentation Layer에서 주입
- * val textMeasurement: ITextMeasurement = AndroidTextMeasurement(positionCalculator, paintPool)
+ * val textMeasurement: ITextMeasurement = AndroidTextMeasurement(paintPool, dpi)
  * val positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement)
  *
  * // Domain Layer에서 사용
- * val width = textMeasurement.measureTextWidth(run.format, run.text)
- * val height = textMeasurement.getTextHeight(run.format)
+ * val width = textMeasurement.measureTextWidth(run.format, run.text)   // EMU
+ * val height = textMeasurement.getTextHeight(run.format)               // EMU
+ * val baseline = textMeasurement.getBaselineOffset(run.format)         // EMU
  * ```
  *
  * @see com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
@@ -35,30 +37,30 @@ import com.starpiece.docunote.domain.document.model.TextFormat
 interface ITextMeasurement {
 
     /**
-     * 텍스트 너비 측정 (Pixel)
+     * 텍스트 너비 측정 (EMU)
      *
-     * 특정 텍스트 문자열의 너비를 픽셀 단위로 반환합니다.
+     * 특정 텍스트 문자열의 너비를 EMU 단위로 반환합니다.
      * TextFormat의 서식(폰트, 크기, Bold, Italic)을 반영합니다.
      *
      * @param format TextFormat
      * @param text 측정할 텍스트
-     * @return 텍스트 너비 (픽셀)
+     * @return 텍스트 너비 (EMU)
      */
-    fun measureTextWidth(format: TextFormat, text: String): Float
+    fun measureTextWidth(format: TextFormat, text: String): Long
 
     /**
-     * 텍스트 높이 측정 (Pixel)
+     * 텍스트 높이 측정 (EMU)
      *
-     * TextFormat의 텍스트 높이를 픽셀 단위로 반환합니다.
+     * TextFormat의 텍스트 높이를 EMU 단위로 반환합니다.
      * descent - ascent = 실제 문자가 차지하는 수직 공간
      *
      * @param format TextFormat
-     * @return 텍스트 높이 (픽셀)
+     * @return 텍스트 높이 (EMU)
      */
-    fun getTextHeight(format: TextFormat): Float
+    fun getTextHeight(format: TextFormat): Long
 
     /**
-     * 문자 단위 너비 측정 (Pixel)
+     * 문자 단위 너비 측정 (EMU)
      *
      * 텍스트 내 특정 범위의 너비를 측정합니다.
      * Run 내 offset 계산에 사용됩니다.
@@ -67,9 +69,20 @@ interface ITextMeasurement {
      * @param text 전체 텍스트
      * @param start 시작 인덱스 (inclusive)
      * @param end 종료 인덱스 (exclusive)
-     * @return 텍스트 너비 (픽셀)
+     * @return 텍스트 너비 (EMU)
      */
-    fun measureTextWidth(format: TextFormat, text: String, start: Int, end: Int): Float
+    fun measureTextWidth(format: TextFormat, text: String, start: Int, end: Int): Long
+
+    /**
+     * Baseline 오프셋 측정 (EMU)
+     *
+     * line top 에서 baseline 까지의 거리를 EMU 단위로 반환합니다.
+     * Android Paint.FontMetrics.ascent 의 절대값에 해당합니다.
+     *
+     * @param format TextFormat (폰트, 크기, 스타일)
+     * @return baseline 오프셋 (EMU, 양수)
+     */
+    fun getBaselineOffset(format: TextFormat): Long
 
     /**
      * 텍스트 줄 바꿈 위치 계산
@@ -83,14 +96,14 @@ interface ITextMeasurement {
      * @param text 전체 텍스트
      * @param start 시작 인덱스 (inclusive)
      * @param end 종료 인덱스 (exclusive)
-     * @param maxWidthPixel 최대 너비 (픽셀)
-     * @return maxWidthPixel 내에 들어가는 문자 수
+     * @param maxWidthEmu 최대 너비 (EMU)
+     * @return maxWidthEmu 내에 들어가는 문자 수
      */
     fun breakText(
         format: TextFormat,
         text: String,
         start: Int,
         end: Int,
-        maxWidthPixel: Float
+        maxWidthEmu: Long
     ): Int
 }

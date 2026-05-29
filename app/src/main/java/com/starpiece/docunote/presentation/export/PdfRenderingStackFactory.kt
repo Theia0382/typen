@@ -170,16 +170,12 @@ class PdfRenderingStackFactory(
         // ThumbnailRenderingStackFactory 시그니처 1:1 미러링 (의존성 순서 동일)
         val paintPool = PaintPool(targetDPI, fontResolver)
         val textRenderer = TextRendererImpl(paintPool)
-        val textMeasurement = AndroidTextMeasurement(paintPool)
-        val lineBreaker = AndroidLineBreaker(textMeasurement, paintPool)
+        val textMeasurement = AndroidTextMeasurement(paintPool, targetDPI)
+        val lineBreaker = AndroidLineBreaker(textMeasurement)
 
-        //  /  : LayoutEngineImpl 시그니처 =
-        //   (textMeasurement, lineBreaker, defaultDpi, cacheConfig).
-        //   ViewModelModule §LayoutEngine factory 정합.
         val layoutEngine: LayoutEngine = LayoutEngineImpl(
             textMeasurement = textMeasurement,
-            lineBreaker = lineBreaker,
-            defaultDpi = targetDPI
+            lineBreaker = lineBreaker
         )
         val positionCalculator: PositionCalculator = PositionCalculatorImpl(
             document = document,

@@ -2,7 +2,6 @@ package com.starpiece.docunote.domain.layout.model
 
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
-import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.CoordinateValidator
 import org.junit.Test
 

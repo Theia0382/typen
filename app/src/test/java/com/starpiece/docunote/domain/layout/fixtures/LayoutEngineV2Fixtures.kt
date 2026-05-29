@@ -180,8 +180,7 @@ internal class MockSingleLineBreaker(
 ) : ILineBreaker {
     override fun calculateLineLayout(
         paragraph: Paragraph,
-        contentWidthEMU: Long,
-        dpi: Float
+        contentWidthEmu: Long
     ): ParagraphLineLayout {
         val textLength = paragraph.runs.sumOf { it.text.length }
         val firstRun = paragraph.runs.firstOrNull()
@@ -240,8 +239,7 @@ internal class MockMultiLineBreaker(
 
     override fun calculateLineLayout(
         paragraph: Paragraph,
-        contentWidthEMU: Long,
-        dpi: Float
+        contentWidthEmu: Long
     ): ParagraphLineLayout {
         val textLength = paragraph.runs.sumOf { it.text.length }
         val charsPerLine = if (textLength > 0) {
@@ -293,11 +291,10 @@ internal class CountingLineBreaker(
 
     override fun calculateLineLayout(
         paragraph: Paragraph,
-        contentWidthEMU: Long,
-        dpi: Float
+        contentWidthEmu: Long
     ): ParagraphLineLayout {
         callCount++
-        return delegate.calculateLineLayout(paragraph, contentWidthEMU, dpi)
+        return delegate.calculateLineLayout(paragraph, contentWidthEmu)
     }
 }
 
@@ -310,9 +307,10 @@ internal class CountingLineBreaker(
  *
  * # 동작
  *
- * 모든 측정 메서드가 단순 fixed value 반환:
- * - [measureTextWidth] → text.length × 1,000f (1 char = 1,000 EMU pseudo-pixel)
- * - [getTextHeight] → 50,000f (50,000 EMU pseudo-pixel)
+ * 모든 측정 메서드가 단순 fixed value 반환 (Long/EMU 단위):
+ * - [measureTextWidth] → text.length × 1,000L (1 char = 1,000 EMU)
+ * - [getTextHeight] → 50,000L (50,000 EMU)
+ * - [getBaselineOffset] → 40,000L (40,000 EMU)
  * - [breakText] → 인자 (start..end) 의 길이만큼 그대로 반환 (줄 바꿈 없음)
  *
  * # Domain Layer 순수성
@@ -329,22 +327,24 @@ internal class MockTextMeasurement : ITextMeasurement {
     override fun measureTextWidth(
         format: TextFormat,
         text: String
-    ): Float = text.length * 1_000f
+    ): Long = text.length * 1_000L
 
     override fun measureTextWidth(
         format: TextFormat,
         text: String,
         start: Int,
         end: Int
-    ): Float = (end - start) * 1_000f
+    ): Long = (end - start) * 1_000L
 
-    override fun getTextHeight(format: TextFormat): Float = 50_000f
+    override fun getTextHeight(format: TextFormat): Long = 50_000L
+
+    override fun getBaselineOffset(format: TextFormat): Long = 40_000L
 
     override fun breakText(
         format: TextFormat,
         text: String,
         start: Int,
         end: Int,
-        maxWidthPixel: Float
+        maxWidthEmu: Long
     ): Int = end - start
 }

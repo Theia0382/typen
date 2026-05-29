@@ -178,11 +178,13 @@ val viewModelModule = module {
  * AndroidTextMeasurement Factory
  *
  * 텍스트 측정을 담당합니다.
+ * 내부에서 pixel 측정 후 EMU 변환을 수행하므로 DPI 주입이 필요합니다.
  *
  * @param paintPool PaintPool 인스턴스
+ * @param dpi DPI 값 (pixel → EMU 변환용)
  */
- factory { (paintPool: PaintPool) ->
- AndroidTextMeasurement(paintPool)
+ factory { (paintPool: PaintPool, dpi: Float) ->
+ AndroidTextMeasurement(paintPool, dpi)
  }
 
  /**
@@ -210,37 +212,31 @@ val viewModelModule = module {
  /**
  * AndroidLineBreaker Factory
  *
- * Paint.breakText() 기반 줄 바꿈 계산을 담당합니다.
+ * ITextMeasurement 기반 줄 바꿈 계산을 담당합니다.
  * ILineBreaker 인터페이스의 구현체입니다.
- *
- * : DI 등록 추가
+ * ITextMeasurement 가 EMU 반환하므로 PaintPool 의존 불필요.
  *
  * @param textMeasurement ITextMeasurement 인스턴스
- * @param paintPool PaintPool 인스턴스
  */
- factory<ILineBreaker> { (textMeasurement: AndroidTextMeasurement, paintPool: PaintPool) ->
- AndroidLineBreaker(textMeasurement, paintPool)
+ factory<ILineBreaker> { (textMeasurement: AndroidTextMeasurement) ->
+ AndroidLineBreaker(textMeasurement)
  }
 
  /**
  * LayoutEngine Factory
  *
  * 레이아웃 계산을 담당합니다.
- *
- * : lineBreaker 파라미터 추가
- * : TextRenderer → ITextMeasurement (Domain Layer DIP 강화)
+ * DPI 의존 제거 — ITextMeasurement 가 EMU 반환하므로 LayoutEngineImpl 에 DPI 불필요.
  *
  * @param textMeasurement ITextMeasurement 인스턴스 (Domain interface)
- * @param densityDpi DPI 값
  * @param lineBreaker ILineBreaker 인스턴스
  */
- factory<LayoutEngine> { (textMeasurement: ITextMeasurement, densityDpi: Float, lineBreaker: ILineBreaker) ->
- // LayoutEngineImpl 시그니처 = (textMeasurement, lineBreaker, defaultDpi, cacheConfig).
+ factory<LayoutEngine> { (textMeasurement: ITextMeasurement, lineBreaker: ILineBreaker) ->
+ // LayoutEngineImpl 시그니처 = (textMeasurement, lineBreaker, cacheConfig).
  // cacheConfig 는 spec v0.3 §13.2 default (Tier 1: 2,000 / Tier 2: 200 정보적 / Tier 3: 500).
  LayoutEngineImpl(
  textMeasurement = textMeasurement,
- lineBreaker = lineBreaker,
- defaultDpi = densityDpi
+ lineBreaker = lineBreaker
  )
  }
 
@@ -487,15 +483,12 @@ val viewModelModule = module {
  val screenDensity = context.resources.displayMetrics.density
  // DpiConstants.densityToDpi SSoT 위임
  val dpi = DpiConstants.densityToDpi(screenDensity)
- val densityDpi = context.resources.displayMetrics.densityDpi.toFloat()
-
  // 의존성 생성 (명확한 순서)
  val paintPool: PaintPool = get { parametersOf(dpi) }
- val textMeasurement: AndroidTextMeasurement = get { parametersOf(paintPool) }
+ val textMeasurement: AndroidTextMeasurement = get { parametersOf(paintPool, dpi) }
  val textRenderer: V2TextRenderer = get { parametersOf(paintPool) }
- val lineBreaker: ILineBreaker = get { parametersOf(textMeasurement, paintPool) }
- // textRenderer → textMeasurement (Domain Layer DIP 강화)
- val layoutEngine: LayoutEngine = get { parametersOf(textMeasurement, densityDpi, lineBreaker) }
+ val lineBreaker: ILineBreaker = get { parametersOf(textMeasurement) }
+ val layoutEngine: LayoutEngine = get { parametersOf(textMeasurement, lineBreaker) }
  val positionCalculator: PositionCalculator = get { parametersOf(document, screenDensity, textMeasurement, layoutEngine) }
  // [StrokeEngine] / [ShapeEngine] / [ImageEngine] — builder-only 책임
  // (Document mutation 은 EditorEngine.execute 4-step transaction 흡수).

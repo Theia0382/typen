@@ -32,7 +32,7 @@ object CoordinateSystem {
     // - PageSettings.companion (TextFormat.kt) — EMU_PER_MM 위임
     // - ImageEngineImpl.kt — EMU_PER_INCH 위임
     // - ViewportState.dummy() — EMU_PER_INCH 산출 KDoc
-    // - LayoutEngineImpl.defaultDpi — DEFAULT_DPI 위임
+    // - AndroidTextMeasurement(dpi) — pixel→EMU 변환 시 DPI 사용
     // ─────────────────────────────────────────────────────────────────────
 
     /**
@@ -122,7 +122,7 @@ object CoordinateSystem {
      * # 정책 (단일 변경점)
      *
      * - **하드코딩 금지**: `160f` 또는 `160.0f` 직접 사용 금지. 본 const 또는 [DpiConstants] 헬퍼 사용.
-     * - 변경 시 영향: 모든 EMU 변환 default + density 등식 + `LayoutEngineImpl.defaultDpi` +
+     * - 변경 시 영향: 모든 EMU 변환 default + density 등식 +
      *   화면 / 썸네일 / PDF Export 시각 결과 (단, PDF 는 `PDF_DPI = 72f` 별도).
      *
      * **단위**: dpi (dots per inch)

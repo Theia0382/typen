@@ -48,7 +48,6 @@ class LayoutEngineImplLayoutTest {
     ): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = lineBreaker,
-        defaultDpi = CoordinateSystem.DEFAULT_DPI,
         cacheConfig = cacheConfig
     )
 
