@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -9,39 +10,46 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * 단위 테스트 — [DefaultUndoStack] 의 LIFO 동작 검증.
+ * 단위 테스트 — [DefaultUndoStack] 의 LIFO 동작 + composing group + debounce buffering 검증.
  *
  * # 검증 영역
  *
- * - **push** : undoStack 에 push + redoStack 자동 비움 (분기 stack 정책 — Redo branch 0).
+ * - **push** : undoStack 에 push + redoStack 자동 비움 (분기 stack 정책).
  * - **undo** : undoStack 에서 pop + redoStack 으로 push (rollback 대상 snapshot 반환).
  * - **redo** : redoStack 에서 pop + undoStack 으로 push (forward 대상 snapshot 반환).
- * - **clear** : undoStack + redoStack 모두 비움.
+ * - **clear** : undoStack + redoStack + group + debounce 상태 모두 비움.
  * - **canUndo / canRedo** : stack 의 비어 있음 여부 직접 반영.
  * - **LIFO order** : push A → push B → undo = B → undo = A 순서 검증.
- *
- * # 검증 영역 외 (debounce buffering 후속 보강 영역)
- *
- * D7 = B 의 단순 LIFO stack 정책으로 매 push 가 별도 entry 가 됨. 연속 [EditorCommand.InsertText] /
- * [EditorCommand.DeleteBackward] 명령을 단일 Undo entry 로 묶는 debounce buffering 은 향후
- * 보강 영역 — 본 단위 테스트는 buffering window 검증 영역 0.
+ * - **group** : beginGroup / commitGroup / cancelGroup / 자동 commit / 이중 beginGroup.
+ * - **debounce** : time-based buffer window 내 연속 push skip + non-bufferable 중단.
  */
 class DefaultUndoStackTest {
+
+    /**
+     * 테스트에서 시간을 제어하기 위한 mutable time provider.
+     */
+    private var currentTimeMs: Long = 0L
+
+    /**
+     * debounce buffer window = 800ms (CursorPolicy.insertBufferWindowMs default 정합).
+     */
+    private val bufferWindowMs = 800L
 
     private lateinit var stack: DefaultUndoStack
 
     /**
-     * ESC-1 옵션 B (Editor spec v0.6 §10.3) — `stack.undo(currentSnapshot)` /
-     * `stack.redo(currentSnapshot)` 의 currentSnapshot 인자에 전달할 dummy. 호출 결과
-     * (반환 snapshot / canUndo / canRedo) 가 currentSnapshot 의 내용과 무관한 testcase 영역
-     * 에서 사용 — currentSnapshot 의 영향 자체를 검증하는 testcase (예: redo-after-undo,
-     * LIFO mirror) 는 별도 의미 있는 snapshot 을 전달.
+     * ESC-1 옵션 B — `stack.undo(currentSnapshot)` / `stack.redo(currentSnapshot)` 의
+     * currentSnapshot 인자에 전달할 dummy.
      */
     private lateinit var dummySnapshot: DocumentSnapshot
 
     @Before
     fun setUp() {
-        stack = DefaultUndoStack()
+        currentTimeMs = 0L
+        stack = DefaultUndoStack(
+            bufferWindowMs = bufferWindowMs,
+            timeProvider = { currentTimeMs }
+        )
         dummySnapshot = makeSnapshot("dummy current state")
     }
 
@@ -94,7 +102,9 @@ class DefaultUndoStackTest {
         val snapshotB = makeSnapshot("B")
 
         stack.push(snapshotA)
-        stack.undo(dummySnapshot) // A 가 redoStack 으로 이동.
+        // 시간을 충분히 진행시켜 debounce 를 피함.
+        currentTimeMs += bufferWindowMs + 100
+        stack.undo(dummySnapshot)
         assertTrue("canRedo should be true after undo", stack.canRedo)
 
         stack.push(snapshotB) // 분기 stack 정책 — RedoStack 자동 비움.
@@ -134,10 +144,6 @@ class DefaultUndoStackTest {
 
     @Test
     fun `redo after undo should pop redoStack top (= currentSnapshot from undo)`() {
-        // ESC-1 옵션 B (Editor spec v0.6 §10.3) — undo(currentSnapshot) 는 currentSnapshot 을
-        // redoStack 으로 push (종전 path: backward target 자체를 push → Redo round-trip 결함).
-        // 따라서 redo() 의 반환값은 직전 undo() 에 주입된 currentSnapshot (= mutation 직후
-        // state) — 종전 test 의 "redo 는 undone snapshot 반환" 기대와 의미 변경.
         val snapshot = makeSnapshot("A")
         val currentAtUndo = makeSnapshot("current-at-undo")
         stack.push(snapshot)
@@ -146,7 +152,7 @@ class DefaultUndoStackTest {
         val redone = stack.redo(dummySnapshot)
 
         assertSame(
-            "redo should return currentSnapshot injected at prior undo (v0.6 옵션 B)",
+            "redo should return currentSnapshot injected at prior undo (옵션 B)",
             currentAtUndo,
             redone
         )
@@ -158,7 +164,6 @@ class DefaultUndoStackTest {
     fun `redo on empty redoStack should return null`() {
         val snapshot = makeSnapshot("A")
         stack.push(snapshot)
-        // push 직후 — redoStack 은 비어 있음 (분기 stack 정책).
 
         val redone = stack.redo(dummySnapshot)
 
@@ -167,17 +172,17 @@ class DefaultUndoStackTest {
     }
 
     // =================================================================================
-    // clear — undoStack + redoStack 모두 비움
+    // clear — undoStack + redoStack + group + debounce 모두 비움
     // =================================================================================
 
     @Test
     fun `clear should empty both undoStack and redoStack`() {
-        // 시나리오: push 2 개 + undo 1 개 → undoStack 1 개 + redoStack 1 개 → clear.
         val snapshotA = makeSnapshot("A")
         val snapshotB = makeSnapshot("B")
         stack.push(snapshotA)
+        currentTimeMs += bufferWindowMs + 100
         stack.push(snapshotB)
-        stack.undo(dummySnapshot) // B 가 redoStack 으로 이동.
+        stack.undo(dummySnapshot)
         assertTrue(stack.canUndo)
         assertTrue(stack.canRedo)
 
@@ -200,7 +205,9 @@ class DefaultUndoStackTest {
         val snapshotC = makeSnapshot("C")
 
         stack.push(snapshotA)
+        currentTimeMs += bufferWindowMs + 100
         stack.push(snapshotB)
+        currentTimeMs += bufferWindowMs + 100
         stack.push(snapshotC)
 
         // LIFO order: C → B → A.
@@ -212,21 +219,13 @@ class DefaultUndoStackTest {
 
     @Test
     fun `redo should also follow LIFO order (mirror of undo)`() {
-        // ESC-1 옵션 B (Editor spec v0.6 §10.3) — undo(currentSnapshot) 는 currentSnapshot
-        // (= 호출 시점의 mutation 직후 state) 을 redoStack 으로 push. 본 test 는 옵션 B
-        // semantics 정합 후 redoStack 의 LIFO 순서를 검증.
-        //
-        // 시나리오: push A → push B → undo(C_b) → undo(C_a) → redo → redo.
-        //  - undo (B) — undoStack pop = B, redoStack push C_b.       redoStack = [C_b]
-        //  - undo (A) — undoStack pop = A, redoStack push C_a.       redoStack = [C_b, C_a(top)]
-        //  - redo     — redoStack pop = C_a (LIFO top).               redoStack = [C_b]
-        //  - redo     — redoStack pop = C_b.                          redoStack = []
         val snapshotA = makeSnapshot("A")
         val snapshotB = makeSnapshot("B")
-        val currentAtUndoB = makeSnapshot("current-when-B-undone") // undo B 시 redoStack 으로 push
-        val currentAtUndoA = makeSnapshot("current-when-A-undone") // undo A 시 redoStack 으로 push
+        val currentAtUndoB = makeSnapshot("current-when-B-undone")
+        val currentAtUndoA = makeSnapshot("current-when-A-undone")
 
         stack.push(snapshotA)
+        currentTimeMs += bufferWindowMs + 100
         stack.push(snapshotB)
         assertSame(snapshotB, stack.undo(currentAtUndoB))
         assertSame(snapshotA, stack.undo(currentAtUndoA))
@@ -243,5 +242,463 @@ class DefaultUndoStackTest {
             stack.redo(dummySnapshot)
         )
         assertNull("Third redo on empty redoStack should return null", stack.redo(dummySnapshot))
+    }
+
+    // =================================================================================
+    // 기존 push(snapshot) 호환성 — default parameter 정상 동작
+    // =================================================================================
+
+    @Test
+    fun `push with default bufferable parameter should work as before`() {
+        val snapshot = makeSnapshot("compat-test")
+
+        // 기존 호출 형태: push(snapshot) — default bufferable = true.
+        stack.push(snapshot)
+
+        assertTrue("canUndo should be true after push with default param", stack.canUndo)
+        assertSame("undo should return the pushed snapshot", snapshot, stack.undo(dummySnapshot))
+    }
+
+    // =================================================================================
+    // Group 테스트 — T1: beginGroup → push x3 → commitGroup → stack 에 1 entry
+    // =================================================================================
+
+    @Test
+    fun `T1 beginGroup then multiple pushes then commitGroup should create single entry`() {
+        val snapshotA = makeSnapshot("A-first")
+        val snapshotB = makeSnapshot("B-mid")
+        val snapshotC = makeSnapshot("C-last")
+
+        stack.beginGroup()
+        assertTrue("isGroupActive should be true after beginGroup", stack.isGroupActive)
+
+        stack.push(snapshotA) // 첫 push → group 복원 지점으로 보존.
+        stack.push(snapshotB) // group 내 → 무시.
+        stack.push(snapshotC) // group 내 → 무시.
+
+        stack.commitGroup()
+        assertFalse("isGroupActive should be false after commitGroup", stack.isGroupActive)
+
+        // undoStack 에 1 entry (snapshotA — 첫 push).
+        assertTrue("canUndo should be true after commitGroup", stack.canUndo)
+        val undone = stack.undo(dummySnapshot)
+        assertSame("undo should return first push of group (A)", snapshotA, undone)
+
+        // 더 이상 entry 없음.
+        assertFalse("canUndo should be false after single undo", stack.canUndo)
+    }
+
+    // =================================================================================
+    // Group 테스트 — T2: beginGroup → push x3 → cancelGroup → snapshot 반환 + stack 변동 0
+    // =================================================================================
+
+    @Test
+    fun `T2 beginGroup then pushes then cancelGroup should return first snapshot without stack change`() {
+        val snapshotA = makeSnapshot("A-first")
+        val snapshotB = makeSnapshot("B-mid")
+        val snapshotC = makeSnapshot("C-last")
+
+        stack.beginGroup()
+        stack.push(snapshotA)
+        stack.push(snapshotB)
+        stack.push(snapshotC)
+
+        val cancelled = stack.cancelGroup()
+
+        assertSame("cancelGroup should return first push snapshot", snapshotA, cancelled)
+        assertFalse("isGroupActive should be false after cancelGroup", stack.isGroupActive)
+        assertFalse("canUndo should be false (no stack change)", stack.canUndo)
+    }
+
+    // =================================================================================
+    // Group 테스트 — T3: group 중 undo → 자동 commitGroup 후 undo
+    // =================================================================================
+
+    @Test
+    fun `T3 undo during active group should auto-commit then undo`() {
+        val snapshotA = makeSnapshot("A")
+        val snapshotB = makeSnapshot("B")
+
+        stack.beginGroup()
+        stack.push(snapshotA) // group 복원 지점.
+        stack.push(snapshotB) // group 내 무시.
+
+        // undo 시 group 자동 commit → undoStack 에 snapshotA push → undo 로 snapshotA 반환.
+        val undone = stack.undo(dummySnapshot)
+
+        assertFalse("isGroupActive should be false after auto-commit via undo", stack.isGroupActive)
+        assertSame("undo should return auto-committed group entry (A)", snapshotA, undone)
+        assertFalse("canUndo should be false after single entry undo", stack.canUndo)
+    }
+
+    // =================================================================================
+    // Group 테스트 — T4: group 미활성 시 commitGroup/cancelGroup → 무동작
+    // =================================================================================
+
+    @Test
+    fun `T4 commitGroup when no group active should be no-op`() {
+        val snapshot = makeSnapshot("A")
+        stack.push(snapshot)
+
+        // group 미활성 시 commitGroup — no-op.
+        stack.commitGroup()
+
+        assertTrue("canUndo should remain true", stack.canUndo)
+        assertFalse("isGroupActive should remain false", stack.isGroupActive)
+    }
+
+    @Test
+    fun `T4 cancelGroup when no group active should return null`() {
+        val snapshot = makeSnapshot("A")
+        stack.push(snapshot)
+
+        val cancelled = stack.cancelGroup()
+
+        assertNull("cancelGroup without active group should return null", cancelled)
+        assertTrue("canUndo should remain true", stack.canUndo)
+    }
+
+    // =================================================================================
+    // Group 테스트 — T5: 이중 beginGroup → 암묵 commit + 새 group 시작
+    // =================================================================================
+
+    @Test
+    fun `T5 nested beginGroup should auto-commit first group then start new`() {
+        val snapshotA = makeSnapshot("A-group1")
+        val snapshotB = makeSnapshot("B-group2")
+
+        stack.beginGroup()
+        stack.push(snapshotA) // group1 복원 지점.
+
+        // 이중 beginGroup → group1 암묵 commit + group2 시작.
+        stack.beginGroup()
+
+        // group1 의 snapshotA 가 undoStack 에 push 되어야 함.
+        assertTrue("canUndo should be true after auto-commit of first group", stack.canUndo)
+        assertTrue("isGroupActive should be true for second group", stack.isGroupActive)
+
+        stack.push(snapshotB) // group2 복원 지점.
+        stack.commitGroup() // group2 commit.
+
+        // undoStack: [snapshotA(bottom), snapshotB(top)] — LIFO.
+        assertSame("undo should return group2 entry (B)", snapshotB, stack.undo(dummySnapshot))
+        assertSame("undo should return group1 entry (A)", snapshotA, stack.undo(dummySnapshot))
+        assertFalse("canUndo should be false after both undone", stack.canUndo)
+    }
+
+    // =================================================================================
+    // Group 테스트 — 빈 group (push 0 회) commitGroup → undoStack push 0
+    // =================================================================================
+
+    @Test
+    fun `empty group commitGroup should not push anything`() {
+        stack.beginGroup()
+        stack.commitGroup()
+
+        assertFalse("isGroupActive should be false", stack.isGroupActive)
+        assertFalse("canUndo should be false (empty group committed)", stack.canUndo)
+    }
+
+    // =================================================================================
+    // Group 테스트 — clear() 시 group 해제
+    // =================================================================================
+
+    @Test
+    fun `clear should deactivate group`() {
+        stack.beginGroup()
+        stack.push(makeSnapshot("A"))
+        assertTrue(stack.isGroupActive)
+
+        stack.clear()
+
+        assertFalse("isGroupActive should be false after clear", stack.isGroupActive)
+        assertFalse("canUndo should be false after clear", stack.canUndo)
+    }
+
+    // =================================================================================
+    // Group 테스트 — group 내 push 시 redoStack 도 clear
+    // =================================================================================
+
+    @Test
+    fun `push during group should clear redoStack`() {
+        // 시나리오: push A → undo → beginGroup → push B (group 내) → redoStack 비움 확인.
+        val snapshotA = makeSnapshot("A")
+        stack.push(snapshotA)
+        stack.undo(dummySnapshot)
+        assertTrue("canRedo should be true after undo", stack.canRedo)
+
+        stack.beginGroup()
+        stack.push(makeSnapshot("B-in-group"))
+
+        assertFalse("canRedo should be false after push in group (branch policy)", stack.canRedo)
+    }
+
+    // =================================================================================
+    // Debounce 테스트 — T6: 빠른 연속 push (간격 < 800ms) → 1 entry
+    // =================================================================================
+
+    @Test
+    fun `T6 rapid consecutive bufferable pushes within window should create single entry`() {
+        val snapshotA = makeSnapshot("A-first")
+        val snapshotB = makeSnapshot("B-second")
+        val snapshotC = makeSnapshot("C-third")
+
+        currentTimeMs = 1000L
+        stack.push(snapshotA, bufferable = true)
+
+        currentTimeMs = 1500L // +500ms < 800ms window.
+        stack.push(snapshotB, bufferable = true)
+
+        currentTimeMs = 1700L // +200ms < 800ms window.
+        stack.push(snapshotC, bufferable = true)
+
+        // undoStack 에 1 entry (snapshotA — 첫 push).
+        assertTrue("canUndo should be true", stack.canUndo)
+        val undone = stack.undo(dummySnapshot)
+        assertSame("undo should return first snapshot (A) due to debounce", snapshotA, undone)
+        assertFalse("canUndo should be false after single undo", stack.canUndo)
+    }
+
+    // =================================================================================
+    // Debounce 테스트 — T7: 느린 push (간격 >= 800ms) → 별도 entry
+    // =================================================================================
+
+    @Test
+    fun `T7 pushes with interval exceeding window should create separate entries`() {
+        val snapshotA = makeSnapshot("A")
+        val snapshotB = makeSnapshot("B")
+
+        currentTimeMs = 1000L
+        stack.push(snapshotA, bufferable = true)
+
+        currentTimeMs = 1900L // +900ms >= 800ms window.
+        stack.push(snapshotB, bufferable = true)
+
+        // undoStack 에 2 entry: [A(bottom), B(top)].
+        assertSame("undo should return B (last pushed)", snapshotB, stack.undo(dummySnapshot))
+        assertSame("undo should return A (first pushed)", snapshotA, stack.undo(dummySnapshot))
+        assertFalse("canUndo should be false after both undone", stack.canUndo)
+    }
+
+    // =================================================================================
+    // Debounce 테스트 — T8: bufferable=false → debounce 무시
+    // =================================================================================
+
+    @Test
+    fun `T8 non-bufferable push should bypass debounce and create separate entry`() {
+        val snapshotA = makeSnapshot("A")
+        val snapshotB = makeSnapshot("B-format")
+
+        currentTimeMs = 1000L
+        stack.push(snapshotA, bufferable = true)
+
+        currentTimeMs = 1100L // +100ms < 800ms window, but B is non-bufferable.
+        stack.push(snapshotB, bufferable = false)
+
+        // undoStack 에 2 entry: [A, B].
+        assertSame("undo should return B (non-bufferable bypassed debounce)", snapshotB, stack.undo(dummySnapshot))
+        assertSame("undo should return A", snapshotA, stack.undo(dummySnapshot))
+    }
+
+    // =================================================================================
+    // Debounce 테스트 — T9: group active 시 debounce 무시 (group 우선)
+    // =================================================================================
+
+    @Test
+    fun `T9 push during active group should ignore debounce and follow group logic`() {
+        val snapshotA = makeSnapshot("A")
+        val snapshotB = makeSnapshot("B")
+
+        stack.beginGroup()
+
+        currentTimeMs = 1000L
+        stack.push(snapshotA, bufferable = true) // group 복원 지점.
+
+        currentTimeMs = 1100L // debounce window 내이지만 group 활성 → group 로직 적용.
+        stack.push(snapshotB, bufferable = true) // group 내 무시.
+
+        stack.commitGroup()
+
+        // undoStack 에 1 entry (snapshotA — group 의 첫 push).
+        val undone = stack.undo(dummySnapshot)
+        assertSame("undo should return group first snapshot (A), debounce ignored", snapshotA, undone)
+        assertFalse("canUndo should be false", stack.canUndo)
+    }
+
+    // =================================================================================
+    // Debounce 테스트 — 이전 push 가 non-bufferable 이면 다음 bufferable push 에 debounce 미적용
+    // =================================================================================
+
+    @Test
+    fun `bufferable push after non-bufferable push should create separate entry even within window`() {
+        val snapshotA = makeSnapshot("A-format")
+        val snapshotB = makeSnapshot("B-text")
+
+        currentTimeMs = 1000L
+        stack.push(snapshotA, bufferable = false)
+
+        currentTimeMs = 1100L // +100ms < 800ms window, but previous was non-bufferable.
+        stack.push(snapshotB, bufferable = true)
+
+        // 2 entries: [A, B].
+        assertSame("undo should return B", snapshotB, stack.undo(dummySnapshot))
+        assertSame("undo should return A", snapshotA, stack.undo(dummySnapshot))
+    }
+
+    // =================================================================================
+    // Debounce 테스트 — debounce chain: 800ms window 내 연속 → skip, window 초과 → 새 entry
+    // =================================================================================
+
+    @Test
+    fun `debounce chain should split at window boundary`() {
+        val snapshotA = makeSnapshot("A")
+        val snapshotB = makeSnapshot("B")
+        val snapshotC = makeSnapshot("C")
+        val snapshotD = makeSnapshot("D")
+
+        // 연속 타이핑: A → B → C 는 window 내, D 는 window 초과.
+        currentTimeMs = 1000L
+        stack.push(snapshotA, bufferable = true)
+
+        currentTimeMs = 1300L // +300ms → skip.
+        stack.push(snapshotB, bufferable = true)
+
+        currentTimeMs = 1600L // +300ms (from B push time 1300, elapsed 300) → skip.
+        stack.push(snapshotC, bufferable = true)
+
+        currentTimeMs = 2500L // +900ms (from C push time 1600, elapsed 900) → 새 entry.
+        stack.push(snapshotD, bufferable = true)
+
+        // undoStack: [A(bottom), D(top)].
+        assertSame("undo should return D (new window)", snapshotD, stack.undo(dummySnapshot))
+        assertSame("undo should return A (debounce chain start)", snapshotA, stack.undo(dummySnapshot))
+        assertFalse("canUndo should be false", stack.canUndo)
+    }
+
+    // =================================================================================
+    // Debounce 테스트 — 시간 경과 추적: push 시점의 시간이 올바르게 갱신되는지
+    // =================================================================================
+
+    @Test
+    fun `debounce timer should update on each bufferable push even when skipped`() {
+        val snapshotA = makeSnapshot("A")
+        val snapshotB = makeSnapshot("B")
+        val snapshotC = makeSnapshot("C")
+
+        // A at 0ms → B at 700ms (skip, timer → 700ms) → C at 1400ms (+700ms from 700 → skip).
+        // 전체 경과 1400ms 이지만 각 step 간격이 700ms < 800ms 이므로 debounce chain 유지.
+        currentTimeMs = 0L
+        stack.push(snapshotA, bufferable = true)
+
+        currentTimeMs = 700L
+        stack.push(snapshotB, bufferable = true) // skip, lastPushTimeMs → 700.
+
+        currentTimeMs = 1400L
+        stack.push(snapshotC, bufferable = true) // elapsed = 1400 - 700 = 700 < 800 → skip.
+
+        // 1 entry: A.
+        assertSame("only first snapshot should remain", snapshotA, stack.undo(dummySnapshot))
+        assertFalse(stack.canUndo)
+    }
+
+    // =================================================================================
+    // Group + Debounce 통합 — beginGroup 이 debounce 상태를 초기화하지는 않지만 group 로직 우선
+    // =================================================================================
+
+    @Test
+    fun `group should take precedence over debounce state`() {
+        val snapshotA = makeSnapshot("A-before-group")
+        val snapshotB = makeSnapshot("B-group-first")
+        val snapshotC = makeSnapshot("C-after-group")
+
+        // A push (bufferable) → beginGroup → B push → commitGroup → C push (bufferable, within window).
+        currentTimeMs = 1000L
+        stack.push(snapshotA, bufferable = true)
+
+        currentTimeMs = 1100L // within window from A.
+        stack.beginGroup()
+        stack.push(snapshotB) // group 복원 지점.
+        stack.commitGroup() // B 를 undoStack 에 push.
+
+        currentTimeMs = 1200L // within window from original A push time, but debounce chain
+        // was broken by group commit's internal push. commitGroup 은 undoDeque.push 를 호출하여
+        // 새 entry 를 생성하므로 lastPushWasBufferable / lastPushTimeMs 는 commitGroup 전 상태.
+        // group commit 은 push() 를 호출하지 않으므로 debounce 상태 갱신 없음.
+        // C push: lastPushWasBufferable = A 의 true, elapsed = 1200 - 1100(lastPushTimeMs from skip in group) = ...
+        // 실제로는 group 내 push 는 return 하므로 lastPushTimeMs 는 1000 (A 의 push 시점) 유지.
+        // elapsed = 1200 - 1000 = 200 < 800 → skip 가능하지만, lastPushWasBufferable 이 A 의 true.
+        // 이건 의도된 동작 — group 후 빠른 타이핑은 debounce 될 수 있음.
+        stack.push(snapshotC, bufferable = true)
+
+        // undoStack: [A, B]. C 는 debounce 에 의해 skip.
+        val first = stack.undo(dummySnapshot)
+        assertSame("undo should return B (committed group)", snapshotB, first)
+        val second = stack.undo(dummySnapshot)
+        assertSame("undo should return A (initial push)", snapshotA, second)
+    }
+
+    // =================================================================================
+    // redo 시 group active → 자동 commit
+    // =================================================================================
+
+    @Test
+    fun `redo during active group should auto-commit then redo`() {
+        // 시나리오: push A → undo → beginGroup (push 없음 — 빈 group) → redo.
+        // group 내 push 가 없으므로 redoStack 이 유지되어 redo 가 정상 수행됩니다.
+        // (group 내 push 가 있으면 분기 stack 정책에 의해 redoStack 이 비워집니다.)
+        val snapshotA = makeSnapshot("A")
+
+        stack.push(snapshotA)
+        currentTimeMs += bufferWindowMs + 100
+        val currentAtUndo = makeSnapshot("current-at-undo")
+        stack.undo(currentAtUndo) // A → undoStack pop, currentAtUndo → redoStack.
+        assertTrue("canRedo should be true after undo", stack.canRedo)
+
+        // beginGroup 만 호출하고 push 없이 redo 호출 → 자동 commitGroup (빈 group — no-op) 후 redo.
+        stack.beginGroup()
+        assertTrue("isGroupActive should be true", stack.isGroupActive)
+
+        val redone = stack.redo(dummySnapshot)
+
+        assertFalse("isGroupActive should be false after auto-commit via redo", stack.isGroupActive)
+        assertSame(
+            "redo should return currentAtUndo from redoStack",
+            currentAtUndo,
+            redone
+        )
+    }
+
+    @Test
+    fun `group push clears redoStack so redo returns null`() {
+        // 시나리오: push A → undo → beginGroup → push B (group 내) → redo.
+        // group 내 push 가 redoStack 을 비우므로 redo 는 null.
+        val snapshotA = makeSnapshot("A")
+
+        stack.push(snapshotA)
+        currentTimeMs += bufferWindowMs + 100
+        val currentAtUndo = makeSnapshot("current-at-undo")
+        stack.undo(currentAtUndo)
+        assertTrue("canRedo should be true before group push", stack.canRedo)
+
+        stack.beginGroup()
+        stack.push(makeSnapshot("B-in-group")) // redoStack clear.
+
+        assertFalse("canRedo should be false after group push (branch policy)", stack.canRedo)
+
+        val redone = stack.redo(dummySnapshot)
+        assertNull("redo should return null since redoStack was cleared by group push", redone)
+    }
+
+    // =================================================================================
+    // cancelGroup — push 0 회 시 null 반환
+    // =================================================================================
+
+    @Test
+    fun `cancelGroup with no pushes should return null`() {
+        stack.beginGroup()
+        val cancelled = stack.cancelGroup()
+
+        assertNull("cancelGroup with no pushes should return null", cancelled)
+        assertFalse("isGroupActive should be false", stack.isGroupActive)
     }
 }

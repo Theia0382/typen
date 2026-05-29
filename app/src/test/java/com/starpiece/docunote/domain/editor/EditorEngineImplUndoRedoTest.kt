@@ -12,22 +12,20 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * 단위 테스트 — [EditorEngineImpl] 의 §10 Undo / Redo 본문.
+ * 단위 테스트 — [EditorEngineImpl] 의 Undo / Redo 본문.
  *
  * # 검증 영역
  *
- * - **§10 Undo / Redo 본문** — UndoStack 의 직전 / forward snapshot 으로 rollback.
+ * - **Undo / Redo 본문** — UndoStack 의 직전 / forward snapshot 으로 rollback.
  * - **execute 의 UndoStack push 통합** — mutation 발생 시 직전 snapshot 자동 push.
  * - **shouldRecordUndo 정책** — MoveCursor / ExtendSelection / Undo / Redo / RollbackToSnapshot
  *   는 push 0.
  * - **LayoutEngine.layoutDocument 호출** — Undo / Redo 시 전체 재계산 위임.
  * - **분기 stack 정책** — Undo 후 새 mutation 발생 시 RedoStack 자동 비움.
  *
- * # 검증 영역 외 (debounce buffering 후속 보강 영역)
- *
- * D7 = B 의 단순 LIFO stack 정책으로 매 mutation command 마다 별도 entry 가 push 됨. 본 단위
- * 테스트는 매 InsertText 가 별도 Undo entry 가 됨을 검증 — debounce buffering 본문은 향후
- * 보강 영역.
+ * debounce 를 비활성화 (bufferWindowMs = 0) 하여 매 mutation command 마다 별도 entry 가
+ * push 되는 LIFO 순서 검증에 집중합니다. debounce buffering 동작은
+ * [DefaultUndoStackTest] 에서 별도 검증합니다.
  */
 class EditorEngineImplUndoRedoTest {
 
@@ -38,7 +36,9 @@ class EditorEngineImplUndoRedoTest {
     @Before
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
-        undoStack = DefaultUndoStack()
+        // debounce 비활성화 (bufferWindowMs = 0) — 본 테스트는 LIFO 순서 및 push 정책 검증 전용.
+        // debounce buffering 자체의 동작은 DefaultUndoStackTest 에서 별도 검증.
+        undoStack = DefaultUndoStack(bufferWindowMs = 0L)
         engine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
             undoStack = undoStack

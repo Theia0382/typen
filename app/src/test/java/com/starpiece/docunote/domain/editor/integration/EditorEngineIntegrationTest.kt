@@ -68,7 +68,9 @@ class EditorEngineIntegrationTest {
     @Before
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
-        undoStack = DefaultUndoStack()
+        // debounce 비활성화 (bufferWindowMs = 0) — 본 통합 테스트는 LIFO 순서 및 round-trip
+        // 검증에 집중. debounce buffering 동작은 DefaultUndoStackTest 에서 별도 검증.
+        undoStack = DefaultUndoStack(bufferWindowMs = 0L)
         editorEngine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
             undoStack = undoStack,
