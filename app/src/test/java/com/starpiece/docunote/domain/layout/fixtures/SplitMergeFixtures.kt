@@ -361,40 +361,38 @@ internal object SplitMergeFixtures {
     }
 
     /**
-     * Split fixture #3 변형 — smallPageSettings 자식 chain 보존 변형 (
-     *   A-3 , =β).
+     * Split fixture #3 변형 — smallPageSettings 자식 chain 보존 변형.
      *
-     * # 신설 배경 ( Planning §3.2.2 정합)
+     * # 구조
      *
-     * 기존 [splitWithChildrenAllInNew] 의 `largePageSettings()` 환경 안 split 후 cascading reflow
-     * (Step 9) 의 Auto-Creation/Auto-Disposal 이 자식 chain 폐기 (모든 paragraph fit →
-     * autoCreate 전체 재계산 path → 기존 자식 chain dispose). 본 변형은 **smallPageSettings()**
-     * 정합 (heightEmu = 100,000 EMU, lineHeight = 50,000 EMU → 2 line / page) 안 newPermanentPage
-     * 의 paragraph 가 fit 영역 초과 → cascading reflow 가 자식 EphemeralPage chain 자동 재산출
-     * (autoCreate 의 boundary 초과 path) → newPermanentPage.ephemeralPageIds 가 non-empty 잔존.
+     * - **pageSettings = smallPageSettings()** (heightEmu = 100,000, lineHeight = 50,000 → 2 line / page)
+     * - paragraphs 6 개 ["P0" ~ "P5"], splitParaIndex = 2 (2 + 4 분배)
+     * - coverChild : flowRange = (0, 0, 2, 0) — originalPermanentPage 잔존 영역 (I-PP3 cover)
+     * - targetChild : flowRange = (2, 0, 6, 0) — newPermanentPage 이동 영역
+     * - I-PP3 fully-cover: (0,0)~(6,0) = parent paragraphs 전체. I-PP4 adjacency: (2,0)==(2,0).
      *
-     * # 본 fixture 차이점 (vs [splitWithChildrenAllInNew])
+     * # Split cursor 정합
      *
-     * - **pageSettings = smallPageSettings()** (largePageSettings 대신, heightEmu = 100K)
-     * - paragraphs 영역 동일 (4 paragraph, 2 child 분배 — coverChild + targetChild)
+     * - splitParaIndex = 2 → cursor paragraph = P1 (index 1) → PermanentPage fit 영역 (2 line/page,
+     *   index 0~1) 안 → queryCursorPageLocalPosition 이 parent pageId 로 정상 해석.
      *
      * # Split 결과 예상 (smallPageSettings cascading reflow)
      *
      * - originalPermanentPage.flow.paragraphs = ["P0", "P1"]
-     * - newPermanentPage.flow.paragraphs = ["P2", "P3"]
-     * - cascading reflow smallPageSettings 환경: newPermanentPage 가 2 paragraph fit (= viewport
-     *   exact) → autoCreate 전체 재계산 path → 기존 자식 dispose. **단** `expectedNewChildIds` 의
-     *   PageId 자체는 cascading reflow 안 새로 생성되므로 임의 — 본 fixture 의 `expectedNewChildIds`
-     *   는 testcase 본문 안 fixture 의 child 영역 검증 의도와 정합되지 않음 (=β 정합
-     *   Verification 인계 영역).
+     * - newPermanentPage.flow.paragraphs = ["P2", "P3", "P4", "P5"]
+     * - smallPageSettings 환경: newPermanentPage 에 4 paragraphs, 2 line/page fit → 2 paragraph
+     *   overflow → cascading reflow (autoCreate) 가 EphemeralPage chain 자동 생성 →
+     *   newPermanentPage.ephemeralPageIds.isNotEmpty()
+     * - autoCreate 가 새 PageId 를 생성하므로, 실제 child ID 는 fixture-static ID 와 다름 →
+     *   테스트 본문에서 동적으로 조회하여 검증
      *
      * # 사용 site
      *
      * - [com.starpiece.docunote.domain.layout.integration.LayoutEngineSplitMergeIntegrationTest]
-     *   Scenario 1 / Scenario 6 — split → cascading reflow 안 자식 chain 보존 검증 의도
+     *   Scenario 1 — split → cascading reflow 후 child 존재 → promote 통합 흐름 검증
      */
     fun splitWithChildrenAllInNewSmallPage(): SplitTestCase {
-        val paragraphs = (0..3).map { paragraphOf("P$it") }
+        val paragraphs = (0..5).map { paragraphOf("P$it") }
         val coverChildId = PageId.generate()
         val targetChildId = PageId.generate()
         val originalPermanentPage = PermanentPage(
@@ -419,7 +417,7 @@ internal object SplitMergeFixtures {
             overlays = emptyList(),
             flowRange = FlowRange(
                 startParaIndex = 2, startCharInPara = 0,
-                endParaIndex = 4, endCharInPara = 0
+                endParaIndex = 6, endCharInPara = 0
             )
         )
         val document = Document(
@@ -428,14 +426,14 @@ internal object SplitMergeFixtures {
             metadata = null
         )
         return SplitTestCase(
-            description = "splitWithChildrenAllInNewSmallPage — smallPageSettings (height=100K) 안 자식 chain 보존",
+            description = "splitWithChildrenAllInNewSmallPage — smallPageSettings (height=100K), 6 paragraphs, splitParaIndex=2, overflow 보장",
             document = document,
             permanentPageId = originalPermanentPage.id,
             splitParaIndex = 2,
             splitOriginPageId = originalPermanentPage.id,
             cursorCharOffset = 0,
             expectedOriginalParagraphs = paragraphs.subList(0, 2).map { it.id },
-            expectedNewParagraphs = paragraphs.subList(2, 4).map { it.id },
+            expectedNewParagraphs = paragraphs.subList(2, 6).map { it.id },
             expectedOriginalChildIds = listOf(coverChildId),
             expectedNewChildIds = listOf(targetChildId),
             expectedOriginalOverlayIds = emptyList(),
