@@ -104,16 +104,12 @@ class ThumbnailRenderingStackFactory(
         // viewModelModule §RenderingPipeline factory 시그니처 1:1 미러링 (의존성 순서 동일)
         val paintPool = PaintPool(dpi, fontResolver)
         val textRenderer = TextRendererImpl(paintPool)
-        val textMeasurement = AndroidTextMeasurement(paintPool)
-        val lineBreaker = AndroidLineBreaker(textMeasurement, paintPool)
+        val textMeasurement = AndroidTextMeasurement(paintPool, dpi)
+        val lineBreaker = AndroidLineBreaker(textMeasurement)
 
-        //  /  : LayoutEngineImpl 시그니처 =
-        //   (textMeasurement, lineBreaker, defaultDpi, cacheConfig).
-        //   ViewModelModule §LayoutEngine factory 정합.
         val layoutEngine: LayoutEngine = LayoutEngineImpl(
             textMeasurement = textMeasurement,
-            lineBreaker = lineBreaker,
-            defaultDpi = dpi
+            lineBreaker = lineBreaker
         )
         val positionCalculator: PositionCalculator = PositionCalculatorImpl(
             document = document,

@@ -371,7 +371,6 @@ class LayoutEngineImplCacheTest {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = counting,
-            defaultDpi = CoordinateSystem.DEFAULT_DPI
         )
         val para = LayoutEngineV2Fixtures.paragraph(text = "X")
         val page = LayoutEngineV2Fixtures.permanentPage(paragraphs = listOf(para))
@@ -405,7 +404,6 @@ class LayoutEngineImplCacheTest {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = counting,
-            defaultDpi = CoordinateSystem.DEFAULT_DPI
         )
         val paraA = LayoutEngineV2Fixtures.paragraph(text = "A")
         val paraB = LayoutEngineV2Fixtures.paragraph(text = "B")
@@ -442,7 +440,6 @@ class LayoutEngineImplCacheTest {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = MockSingleLineBreaker(),
-            defaultDpi = CoordinateSystem.DEFAULT_DPI
         )
         val page1 = LayoutEngineV2Fixtures.permanentPage(
             paragraphs = listOf(LayoutEngineV2Fixtures.paragraph(text = "A"))

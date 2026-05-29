@@ -61,32 +61,38 @@ import org.junit.Assert.fail
  */
 fun createMockTextMeasurement(): ITextMeasurement {
     return mockk<ITextMeasurement>().apply {
-        // 기본 동작: 글자당 35px (평균적인 영문 폰트 기준)
+        // 기본 동작: 글자당 약 100,000 EMU (35px @ 320dpi 상당)
         every { measureTextWidth(any(), any<String>()) } answers {
             val text = it.invocation.args[1] as String
-            text.length * 35.0f
+            text.length * 100_000L
         }
 
-        // 부분 텍스트 측정: 문자 개수 * 35px
+        // 부분 텍스트 측정: 문자 개수 * 100,000 EMU
         every { measureTextWidth(any(), any<String>(), any(), any()) } answers {
             val start = it.invocation.args[2] as Int
             val end = it.invocation.args[3] as Int
-            (end - start) * 35.0f
+            (end - start) * 100_000L
         }
 
-        // 텍스트 높이: fontSize * 1.2 (line height factor)
+        // 텍스트 높이: fontSize 기반 (half-points * 1.2 * EMU_PER_PT / 2)
         every { getTextHeight(any()) } answers {
             val format = it.invocation.args[0] as TextFormat
-            format.fontSize * 1.2f
+            (format.fontSize * 1.2f * com.starpiece.docunote.domain.layout.CoordinateSystem.EMU_PER_PT / 2).toLong()
         }
 
-        // breakText 기본 동작 - 글자당 35px 가정, maxWidth 내 최대 문자 수 반환
+        // baseline offset: 높이의 80%
+        every { getBaselineOffset(any()) } answers {
+            val format = it.invocation.args[0] as TextFormat
+            (format.fontSize * 1.2f * com.starpiece.docunote.domain.layout.CoordinateSystem.EMU_PER_PT / 2 * 0.8).toLong()
+        }
+
+        // breakText: EMU 기반 maxWidth / charWidthEmu
         every { breakText(any(), any(), any(), any(), any()) } answers {
             val start = it.invocation.args[2] as Int
             val end = it.invocation.args[3] as Int
-            val maxWidthPixel = it.invocation.args[4] as Float
-            val charWidth = 35.0f
-            val availableChars = (maxWidthPixel / charWidth).toInt()
+            val maxWidthEmu = it.invocation.args[4] as Long
+            val charWidthEmu = 100_000L
+            val availableChars = (maxWidthEmu / charWidthEmu).toInt()
             minOf(availableChars, end - start)
         }
     }

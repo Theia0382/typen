@@ -74,14 +74,12 @@ class LayoutEngineImplHitTestTest {
     private fun newEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(),
-        defaultDpi = CoordinateSystem.DEFAULT_DPI,
         cacheConfig = LayoutCacheConfig.default()
     )
 
     private fun newEngineWithMultiLine(linesPerParagraph: Int): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockMultiLineBreaker(linesPerParagraph = linesPerParagraph),
-        defaultDpi = CoordinateSystem.DEFAULT_DPI,
         cacheConfig = LayoutCacheConfig.default()
     )
 

@@ -180,8 +180,7 @@ internal class MockSingleLineBreaker(
 ) : ILineBreaker {
     override fun calculateLineLayout(
         paragraph: Paragraph,
-        contentWidthEMU: Long,
-        dpi: Float
+        contentWidthEmu: Long
     ): ParagraphLineLayout {
         val textLength = paragraph.runs.sumOf { it.text.length }
         val firstRun = paragraph.runs.firstOrNull()
@@ -240,8 +239,7 @@ internal class MockMultiLineBreaker(
 
     override fun calculateLineLayout(
         paragraph: Paragraph,
-        contentWidthEMU: Long,
-        dpi: Float
+        contentWidthEmu: Long
     ): ParagraphLineLayout {
         val textLength = paragraph.runs.sumOf { it.text.length }
         val charsPerLine = if (textLength > 0) {
@@ -293,11 +291,10 @@ internal class CountingLineBreaker(
 
     override fun calculateLineLayout(
         paragraph: Paragraph,
-        contentWidthEMU: Long,
-        dpi: Float
+        contentWidthEmu: Long
     ): ParagraphLineLayout {
         callCount++
-        return delegate.calculateLineLayout(paragraph, contentWidthEMU, dpi)
+        return delegate.calculateLineLayout(paragraph, contentWidthEmu)
     }
 }
 
@@ -329,22 +326,24 @@ internal class MockTextMeasurement : ITextMeasurement {
     override fun measureTextWidth(
         format: TextFormat,
         text: String
-    ): Float = text.length * 1_000f
+    ): Long = text.length * 1_000L
 
     override fun measureTextWidth(
         format: TextFormat,
         text: String,
         start: Int,
         end: Int
-    ): Float = (end - start) * 1_000f
+    ): Long = (end - start) * 1_000L
 
-    override fun getTextHeight(format: TextFormat): Float = 50_000f
+    override fun getTextHeight(format: TextFormat): Long = 50_000L
+
+    override fun getBaselineOffset(format: TextFormat): Long = 40_000L
 
     override fun breakText(
         format: TextFormat,
         text: String,
         start: Int,
         end: Int,
-        maxWidthPixel: Float
+        maxWidthEmu: Long
     ): Int = end - start
 }

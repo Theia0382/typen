@@ -36,7 +36,6 @@ class LayoutEngineImplIsolationTest {
     ): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000),
-        defaultDpi = CoordinateSystem.DEFAULT_DPI,
         cacheConfig = cacheConfig
     )
 
