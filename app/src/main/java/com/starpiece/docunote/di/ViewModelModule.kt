@@ -434,10 +434,11 @@ val viewModelModule = module {
  * @param layoutEngine [LayoutEngine] 인스턴스 (EditorDependencies 의 layoutEngine 과 공유).
  */
  factory<EditorEngine> { (layoutEngine: LayoutEngine) ->
+ val policy = CursorPolicy.default()
  EditorEngineImpl(
  layoutEngine = layoutEngine,
- undoStack = DefaultUndoStack(),
- cursorPolicy = CursorPolicy.default()
+ undoStack = DefaultUndoStack(bufferWindowMs = policy.insertBufferWindowMs),
+ cursorPolicy = policy
  )
  }
 

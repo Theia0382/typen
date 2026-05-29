@@ -926,4 +926,73 @@ class EditorViewModelTest {
  editorEngine.execute(any(), any(), any(), commandWithOverride)
  }
  }
+
+ // ========================================
+ // notifyComposingStateChanged — IME composing group 연동 (T-C1 ~ T-C4)
+ // ========================================
+
+ /**
+ * T-C1: notifyComposingStateChanged(true) → beginUndoGroup 호출.
+ *
+ * composing 진입 시 EditorEngine.beginUndoGroup 이 정확히 1 회 호출되어야 합니다.
+ */
+ @Test
+ fun `T-C1 notifyComposingStateChanged true — beginUndoGroup 호출`() = runTest {
+ every { editorEngine.isUndoGroupActive } returns false
+ every { editorEngine.beginUndoGroup() } returns Unit
+
+ viewModel.notifyComposingStateChanged(true)
+
+ verify(exactly = 1) { editorEngine.beginUndoGroup() }
+ verify(exactly = 0) { editorEngine.commitUndoGroup() }
+ }
+
+ /**
+ * T-C2: notifyComposingStateChanged(false) → commitUndoGroup 호출.
+ *
+ * composing 종료 시 (group active 상태에서) EditorEngine.commitUndoGroup 이
+ * 정확히 1 회 호출되어야 합니다.
+ */
+ @Test
+ fun `T-C2 notifyComposingStateChanged false — commitUndoGroup 호출`() = runTest {
+ every { editorEngine.isUndoGroupActive } returns true
+ every { editorEngine.commitUndoGroup() } returns Unit
+
+ viewModel.notifyComposingStateChanged(false)
+
+ verify(exactly = 1) { editorEngine.commitUndoGroup() }
+ verify(exactly = 0) { editorEngine.beginUndoGroup() }
+ }
+
+ /**
+ * T-C3: 이미 composing 중 (group active) → notifyComposingStateChanged(true) → 중복 beginGroup 무시.
+ *
+ * isUndoGroupActive 가 true 인 상태에서 isComposing = true 호출 → beginUndoGroup 0 회 호출
+ * (방어적 설계 — 중복 group 시작 방지).
+ */
+ @Test
+ fun `T-C3 이미 composing 중 — notifyComposingStateChanged true — 중복 beginGroup 무시`() = runTest {
+ every { editorEngine.isUndoGroupActive } returns true
+
+ viewModel.notifyComposingStateChanged(true)
+
+ verify(exactly = 0) { editorEngine.beginUndoGroup() }
+ verify(exactly = 0) { editorEngine.commitUndoGroup() }
+ }
+
+ /**
+ * T-C4: composing 미활성 시 notifyComposingStateChanged(false) → commitGroup 무시.
+ *
+ * isUndoGroupActive 가 false 인 상태에서 isComposing = false 호출 → commitUndoGroup 0 회 호출
+ * (방어적 설계 — 빈 group commit 방지).
+ */
+ @Test
+ fun `T-C4 composing 미활성 — notifyComposingStateChanged false — commitGroup 무시`() = runTest {
+ every { editorEngine.isUndoGroupActive } returns false
+
+ viewModel.notifyComposingStateChanged(false)
+
+ verify(exactly = 0) { editorEngine.beginUndoGroup() }
+ verify(exactly = 0) { editorEngine.commitUndoGroup() }
+ }
 }

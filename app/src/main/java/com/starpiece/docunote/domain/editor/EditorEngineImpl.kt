@@ -2968,4 +2968,28 @@ class EditorEngineImpl(
      * [orderSelectionByDocumentPosition] 의 결과 — start (앞쪽) / end (뒤쪽) cursor pair.
      */
     private data class SelectionOrdered(val start: Cursor, val end: Cursor)
+
+    // =================================================================================
+    // Composing group 위임 — UndoStack 의 group API 를 EditorEngine 표면에 노출
+    // =================================================================================
+
+    /**
+     * [UndoStack.beginGroup] 으로 위임 — IME composing group 시작.
+     */
+    override fun beginUndoGroup() = undoStack.beginGroup()
+
+    /**
+     * [UndoStack.commitGroup] 으로 위임 — IME composing group 확정.
+     */
+    override fun commitUndoGroup() = undoStack.commitGroup()
+
+    /**
+     * [UndoStack.cancelGroup] 으로 위임 — IME composing group 취소 + 첫 snapshot 반환.
+     */
+    override fun cancelUndoGroup(): DocumentSnapshot? = undoStack.cancelGroup()
+
+    /**
+     * [UndoStack.isGroupActive] 으로 위임 — composing group 활성 여부.
+     */
+    override val isUndoGroupActive: Boolean get() = undoStack.isGroupActive
 }

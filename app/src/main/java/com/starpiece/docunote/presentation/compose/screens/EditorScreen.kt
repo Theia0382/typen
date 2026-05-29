@@ -1156,6 +1156,30 @@ fun EditorScreen(
                     // diff 가 NoChange 이면 toEditorCommands() == emptyList() — forEach 가
                     // no-op 으로 동작. dispatch 0 정합.
                     // ====================================================================
+
+                    // Composing 상태 감지 — EditorViewModel 의 undo group 연동.
+                    //
+                    // TextFieldValue.composition 의 null/non-null 전이를 감지하여
+                    // EditorViewModel.notifyComposingStateChanged 를 호출합니다.
+                    //
+                    // ## 전이 정책
+                    // - oldComposition == null && newComposition != null → composing 진입
+                    //   → notifyComposingStateChanged(true) → EditorEngine.beginUndoGroup
+                    // - oldComposition != null && newComposition == null → composing 종료
+                    //   → notifyComposingStateChanged(false) → EditorEngine.commitUndoGroup
+                    // - 동일 상태 (null→null / non-null→non-null) → 호출 없음 (중복 방지)
+                    //
+                    // ## composing commit guard 연동
+                    // onPreviewKeyEvent 의 composing commit guard 가 composition = null 로
+                    // 강제 설정 → 본 onValueChange 가 트리거 → oldComposition non-null /
+                    // newComposition null 감지 → notifyComposingStateChanged(false) → group
+                    // commit 자연 발생.
+                    val wasComposing = imeTextFieldValue.composition != null
+                    val isComposing = newValue.composition != null
+                    if (wasComposing != isComposing) {
+                        editorViewModel.notifyComposingStateChanged(isComposing)
+                    }
+
                     val diff = computeImeTextDiff(imeTextFieldValue.text, newValue.text)
                     diff.toEditorCommands().forEach { cmd ->
                         editorViewModel.dispatch(cmd)
