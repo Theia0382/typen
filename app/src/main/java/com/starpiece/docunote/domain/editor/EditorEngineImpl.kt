@@ -61,9 +61,7 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  * spec §9 + §11.4:
  *   - §11.4 [executeRollbackToSnapshot] — IME composing cancel path 의 단일 진입점.
  *     명시 [DocumentSnapshot] 으로 모델 / cursor / selection 을 복원하고 LayoutEngine 에
- *     전체 재계산을 위임 ([LayoutEngine.layoutDocument]). UndoStack / RedoStack 변동 0
- *     . [com.starpiece.docunote.domain.editor.IInputMethodHandler] 의 Presentation
- *     Layer 구현체 ([com.starpiece.docunote.presentation.input.AndroidInputMethodHandler]) 가
+ *     전체 재계산을 위임 ([LayoutEngine.layoutDocument]). UndoStack / RedoStack 변동 0.
  *     [EditorCommand.RollbackToSnapshot] 으로 dispatch.
  *
  * spec §10:
@@ -125,8 +123,7 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  * # Domain Layer 순수성
  *
  * 본 클래스 + 모든 시그니처 / 구현 타입은 Domain Layer 위치 — `android.*` / `androidx.*`
- * 의존 0. IME / 하드웨어 키보드 통합은 [IInputMethodHandler] 인터페이스로 위임 (Presentation
- * Layer 가 구현).
+ * 의존 0. IME composing 은 Compose BasicTextField 의 onValueChange path 가 처리.
  *
  * @property layoutEngine reflow / 격상 / Split / Merge / EphemeralPage 자동 생성·소멸 책임.
  * @property undoStack Undo / Redo snapshot LIFO 보관소. mutation 발생 직전의 [DocumentSnapshot]
@@ -408,8 +405,7 @@ class EditorEngineImpl(
      *
      * UndoStack 외부 동작:
      * 본 메서드는 UndoStack / RedoStack 에 새 entry 를 push 하지 않습니다. composing 시작
-     * 시점에 [com.starpiece.docunote.presentation.input.AndroidInputMethodHandler] 가 보존한
-     * [DocumentSnapshot] 을 그대로 모델 / cursor / selection 에 복원합니다.
+     * 시점에 보존된 [DocumentSnapshot] 을 그대로 모델 / cursor / selection 에 복원합니다.
      *
      * **LayoutEngine 전체 재계산**:
      * composing 단순화 정책으로 매 갱신마다 매 InsertText / DeleteBackward 가

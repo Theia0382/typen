@@ -38,6 +38,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.starpiece.docunote.BuildConfig
@@ -661,6 +662,27 @@ fun EditorScreen(
                         //   는 false return → BasicTextField 위임 (한글 IME composing / commit 등
                         //   은 BasicTextField 의 onValueChange path 가 흡수 —  산출).
                         if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+
+                        // Composing commit guard —
+                        // composing 활성 상태에서 navigation / control 키 입력 시
+                        // composing 을 강제 commit 한 후 원래 키를 처리한다.
+                        //
+                        // composing 중 MoveCursor 가 EditorEngine 커서를 이동시키면,
+                        // 이후 IME 의 composing 갱신이 ImeTextDiff.Replace →
+                        // DeleteBackward 를 산출할 때 composing buffer 가 아닌 다른
+                        // char 를 삭제하여 데이터 손상이 발생할 수 있다.
+                        //
+                        // composition 을 null 로 설정하면 Compose framework 가 내부적으로
+                        // finishComposingText() 를 호출하여 composing 을 확정한다.
+                        // text 는 보존하여 이미 모델에 반영된 composing text 소실을 방지.
+                        val isNavigationOrControl = keyEvent.key in navigationOrControlKeys
+                        if (isNavigationOrControl && imeTextFieldValue.composition != null) {
+                            imeTextFieldValue = TextFieldValue(
+                                text = imeTextFieldValue.text,
+                                selection = TextRange(imeTextFieldValue.text.length),
+                                composition = null
+                            )
+                        }
 
                         when (keyEvent.key) {
                             Key.DirectionLeft -> {
@@ -1299,6 +1321,24 @@ private fun Document.firstPermanentPageSettings(): PageSettings =
  * @return [codePoint] 가 ASCII printable 범위 안이면 true, 아니면 false.
  */
 private fun isAsciiPrintable(codePoint: Int): Boolean = codePoint in 0x20..0x7E
+
+/**
+ * composing commit guard 대상 키 집합.
+ *
+ * composing 활성 상태에서 이 키들이 입력되면 composing 을 강제 commit 한 후
+ * 원래 키 처리를 수행한다. composing 중 커서 이동 / 삭제 / 문단 분리가 발생하면
+ * composing buffer 와 EditorEngine 커서 위치가 불일치하여 데이터 손상이 발생할 수 있다.
+ */
+private val navigationOrControlKeys = setOf(
+    Key.DirectionLeft,
+    Key.DirectionRight,
+    Key.DirectionUp,
+    Key.DirectionDown,
+    Key.Backspace,
+    Key.Delete,
+    Key.Enter,
+    Key.NumPadEnter,
+)
 
 // ====================================================================================
 // helper — Overlay targetPageId 해석 (  — )

@@ -15,7 +15,6 @@ import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
 import com.starpiece.docunote.domain.layout.exception.PromotionFailureException
 import com.starpiece.docunote.domain.layout.model.CaretPosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
-import com.starpiece.docunote.presentation.input.AndroidInputMethodHandler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -26,14 +25,14 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * EditorEngine + UndoStack + IInputMethodHandler 통합 시나리오 검증.
+ * EditorEngine + UndoStack 통합 시나리오 검증.
  *
  * # 책임 (PromotionFixtures sibling)
  *
- * 본 통합 테스트는 단위 테스트 (~9) 가 cover 하지 못한 cross-Stage 시나리오를 검증
- * 합니다. 단위 테스트는 한 메서드의 정확한 동작을, 본 통합 테스트는 EditorEngineImpl +
- * DefaultUndoStack + AndroidInputMethodHandler 의 협력 흐름 (round-trip / cancel path /
- * 격상 트리거 + cursor 보존 등) 을 cover 합니다.
+ * 본 통합 테스트는 단위 테스트가 cover 하지 못한 cross-시나리오를 검증합니다.
+ * 단위 테스트는 한 메서드의 정확한 동작을, 본 통합 테스트는 EditorEngineImpl +
+ * DefaultUndoStack 의 협력 흐름 (round-trip / cancel path / 격상 트리거 + cursor 보존 등)
+ * 을 cover 합니다.
  *
  * # AC1 ~ AC4 검증 매트릭스
  *
@@ -51,18 +50,14 @@ import org.junit.Test
  *
  * 본 테스트는 `android.*` / `androidx.*` import 0 — Application Layer (ViewModel) 통합은
  * 별도의 `application/viewmodel/EditorViewModelIntegrationTest` 가 cover 합니다.
- * [AndroidInputMethodHandler] 는 Presentation Layer 위치 클래스이지만 closure 기반 설계로
- * `android.*` 의존이 0 이므로 본 통합 테스트에서 직접 인스턴스화 가능합니다.
  *
  * # fixture 재사용
  *
- * ~9 의 [EditorEngineFixtures] + [StubLayoutEngine] 를 그대로 재사용 — 본 통합 테스트
- * 는 신규 fixture 추가 없이 기존 fixture 의 cross-시나리오 조합으로 통합 동작을 검증합니다.
+ * [EditorEngineFixtures] + [StubLayoutEngine] 를 그대로 재사용 — 본 통합 테스트는
+ * 신규 fixture 추가 없이 기존 fixture 의 cross-시나리오 조합으로 통합 동작을 검증합니다.
  *
  * @see EditorEngineImpl
  * @see DefaultUndoStack
- * @see AndroidInputMethodHandler
- * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.3">Editor spec v0.3 AC1~AC4</a>
  */
 class EditorEngineIntegrationTest {
 
@@ -504,39 +499,42 @@ class EditorEngineIntegrationTest {
     }
 
     // =================================================================================
-    // Scenario 5 — IME composing cancel + RollbackToSnapshot (D6=A 보강)
+    // Scenario 5 — IME composing cancel + RollbackToSnapshot
     // =================================================================================
 
     /**
-     * IME composing 통합 — beginComposing / updateComposing / cancelComposing 의 round-trip.
+     * IME composing 취소 시 RollbackToSnapshot 으로 composing 시작 시점 상태 복원 검증.
      *
      * # 시나리오
      *
-     * 1. 사용자가 beginComposing("ㄱ") 호출 → InsertText("ㄱ") dispatch.
-     * 2. updateComposing("가") 호출 → DeleteBackward + InsertText("가") dispatch.
-     * 3. cancelComposing() 호출 → RollbackToSnapshot dispatch (composing 시작 시점 snapshot).
+     * composing 시작 직전의 DocumentSnapshot 을 보존한 뒤:
+     * 1. InsertText("ㄱ") dispatch (composing 시작 — 자모 입력).
+     * 2. DeleteBackward + InsertText("가") dispatch (composing 갱신 — 자모 조합 변경).
+     * 3. RollbackToSnapshot dispatch (composing 취소 — 시작 시점 snapshot 복원).
      *
      * # 검증 영역
      *
-     * - cancelComposing 후 Document / cursor / selection 이 composing 시작 시점 (beginComposing
-     *   호출 직전) 으로 정확히 복원.
+     * - RollbackToSnapshot 후 Document / cursor / selection 이 composing 시작 시점으로
+     *   정확히 복원.
      * - RollbackToSnapshot 은 UndoStack push 0.
      */
     @Test
     fun `Scenario 5 — IME composing cancel rolls back to snapshot via RollbackToSnapshot`() {
-        // Arrange — Editor state 변수 (handler 의 closure 가 capture 하기 위한 mutable holder).
+        // Arrange
         val builder = EditorEngineFixtures.singleParagraphDocument("Hi")
         var currentDocument = builder.document
         var currentCursor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 2)
         var currentSelection: Selection = Selection.collapsed(currentCursor)
 
         // composing 시작 직전의 snapshot — cancel path 에서 복원될 기준점.
-        val composingStartDocument = currentDocument
-        val composingStartCursor = currentCursor
-        val composingStartSelection = currentSelection
+        val composingStartSnapshot = DocumentSnapshot(
+            document = currentDocument,
+            cursor = currentCursor,
+            selection = currentSelection
+        )
 
-        // commitDispatcher closure — handler 가 dispatch 하는 EditorCommand 를 EditorEngine 으로 위임.
-        val commitDispatcher: (EditorCommand) -> Unit = { command ->
+        // dispatch helper — EditorCommand 를 EditorEngine 으로 실행하고 state 갱신.
+        fun dispatch(command: EditorCommand) {
             val result = editorEngine.execute(
                 document = currentDocument,
                 cursor = currentCursor,
@@ -547,49 +545,28 @@ class EditorEngineIntegrationTest {
             currentCursor = result.cursor
             currentSelection = result.selection
         }
-        val snapshotProvider: () -> DocumentSnapshot = {
-            DocumentSnapshot(
-                document = currentDocument,
-                cursor = currentCursor,
-                selection = currentSelection
-            )
-        }
 
-        val handler = AndroidInputMethodHandler(
-            commitDispatcher = commitDispatcher,
-            snapshotProvider = snapshotProvider
-        )
+        // Act 1 — composing 시작: "ㄱ" 삽입.
+        dispatch(EditorCommand.InsertText("ㄱ"))
+        // composing 시작 후 Document 가 변경되어야 함.
+        assertNotSame(composingStartSnapshot.document, currentDocument)
 
-        // Act 1 — beginComposing — 단일 자모 "ㄱ" 진입.
-        handler.beginComposing(initialText = "ㄱ")
-        assertTrue(handler.isComposing)
-        // composing 시작 후 Document 가 변경되어야 함 (initialText 가 InsertText dispatch).
-        assertNotSame(composingStartDocument, currentDocument)
+        // Act 2 — composing 갱신: "ㄱ" → "가" (직전 buffer 삭제 + 새 buffer 삽입).
+        dispatch(EditorCommand.DeleteBackward)
+        dispatch(EditorCommand.InsertText("가"))
 
-        // Act 2 — updateComposing — "ㄱ" → "가" 변환.
-        handler.updateComposing(composingText = "가")
-
-        // Act 3 — cancelComposing — composing 시작 시점으로 rollback.
-        handler.cancelComposing()
-        assertFalse(
-            "isComposing must be false after cancelComposing",
-            handler.isComposing
-        )
-        assertEquals(
-            "composingText must be empty after cancelComposing",
-            "",
-            handler.composingText
-        )
+        // Act 3 — composing 취소: RollbackToSnapshot 으로 시작 시점 복원.
+        dispatch(EditorCommand.RollbackToSnapshot(composingStartSnapshot))
 
         // Assert — 모델 / cursor / selection 이 composing 시작 시점으로 정확히 복원.
         assertEquals(
             "cursor must be restored to composing start cursor (RollbackToSnapshot)",
-            composingStartCursor,
+            composingStartSnapshot.cursor,
             currentCursor
         )
         assertEquals(
             "selection must be restored to composing start selection",
-            composingStartSelection,
+            composingStartSnapshot.selection,
             currentSelection
         )
         // Document 의 *내용* 이 복원되어야 함 — RollbackToSnapshot 후 layoutDocument 가 호출되어
@@ -598,7 +575,7 @@ class EditorEngineIntegrationTest {
         assertSame(
             "Document instance must be restored to composing start document " +
                 "(RollbackToSnapshot via StubLayoutEngine identity)",
-            composingStartDocument,
+            composingStartSnapshot.document,
             currentDocument
         )
     }
