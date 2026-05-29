@@ -24,6 +24,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -200,6 +201,7 @@ class LocalLibraryRepositoryTest : BaseTest() {
 
  @After
  fun cleanup() {
+ applicationScope.cancel()
  try {
  val context = ApplicationProvider.getApplicationContext<android.content.Context>()
  val externalDir = context.getExternalFilesDir(null)?.parentFile
