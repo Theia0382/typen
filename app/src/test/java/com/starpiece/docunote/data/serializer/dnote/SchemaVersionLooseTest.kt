@@ -260,15 +260,11 @@ class SchemaVersionLooseTest {
  // ============================================================
 
  @Test
- fun `DnoteFormatVersion_CURRENT 가 v2_4 임을 확인 (회귀 가드)`() {
+ fun `DnoteFormatVersion_CURRENT 가 v2_5 임을 확인 (회귀 가드)`() {
  // 본 테스트의 매트릭스는 reader = v2.x 가정 위에서 설계됨 (Loose Major 정책 — minor
  // 변동은 본 매트릭스 영향 없음). 매트릭스 자체는 minor 무관 (v2.x reader 가 v1.x /
  // v3.x 거부 + v2.x loose 흡수) 이므로 minor bump 마다 매트릭스 재설계 불필요.
  // 단, 회귀 가드 값은 CURRENT 와 정합 유지.
- // (— DnoteFormatVersion 2.1 → 2.3 minor bump,
- // D9: char-level FlowRange 4 필드 wire format 도입)
- // (— DnoteFormatVersion 2.3 → 2.4 minor bump,
- // RectEMU / PointEMU wire format Int → Long 표기 정합)
- assertThat(DnoteFormatVersion.CURRENT).isEqualTo(DnoteFormatVersion(2, 4))
+ assertThat(DnoteFormatVersion.CURRENT).isEqualTo(DnoteFormatVersion(2, 5))
  }
 }

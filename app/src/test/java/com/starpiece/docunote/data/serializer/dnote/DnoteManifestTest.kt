@@ -185,14 +185,14 @@ class DnoteManifestTest {
  fun `formatVersion should serialize as String`() {
  // Given (default와 다른 값을 사용해야 kotlinx.serialization이 필드를 출력함:
  // 기본 Json은 encodeDefaults=false이므로 default와 같은 값은 생략됨)
- val manifest = DnoteManifest(formatVersion = DnoteFormatVersion(2, 5))
+ val manifest = DnoteManifest(formatVersion = DnoteFormatVersion(2, 6))
 
  // When
  val encoded = json.encodeToString(DnoteManifest.serializer(), manifest)
 
  // Then
- // String 형식이어야 함 (객체 형태가 아니라 "formatVersion":"2.5")
- assertThat(encoded).contains("\"formatVersion\":\"2.5\"")
+ // String 형식이어야 함 (객체 형태가 아니라 "formatVersion":"2.6")
+ assertThat(encoded).contains("\"formatVersion\":\"2.6\"")
  }
 
  @Test

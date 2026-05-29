@@ -209,42 +209,45 @@ class DnoteFormatVersionTest {
  * CURRENT 버전 검증.
  *
  * Lineage (DnoteFormatVersion.kt 의 @JvmField CURRENT KDoc 참조):
- * - 1.0 (초기) → 1.1 (displayName) → 2.0 / 2.1 / 2.3 / 2.4
- * (Page-First + char-level FlowRange + RectEMU/PointEMU Long 격상).
+ * - 1.0 (초기) → 1.1 (displayName) → 2.0 / 2.1 / 2.3 / 2.4 / 2.5
+ * (Page-First + char-level FlowRange + RectEMU/PointEMU Long 격상 + StrokePoint Long 격상).
  *
- * 현재 SSoT 는 [DnoteFormatVersion.CURRENT] = 2.4 (RectEMU/PointEMU
- * wire format Int → Long 표기 정합 + ParagraphFormat indent spec 표기 정렬).
+ * 현재 SSoT 는 [DnoteFormatVersion.CURRENT] = 2.5 (StrokePoint x/y/timestamp
+ * wire format Int → Long 격상 + StrokeElement.baseWidth Float 직렬화 정합 명시).
  * Loose 호환성 (Major 일치) 정책 — Major 2 안 minor 변동 모두 호환.
  */
  @Test
- fun `CURRENT should be 2 dot 4 (RectEMU PointEMU Long 격상)`() {
+ fun `CURRENT should be 2 dot 5 (StrokePoint Long 격상)`() {
  // When
  val current = DnoteFormatVersion.CURRENT
 
  // Then
- assertThat(current).isEqualTo(DnoteFormatVersion(2, 4))
- assertThat(current.toString()).isEqualTo("2.4")
+ assertThat(current).isEqualTo(DnoteFormatVersion(2, 5))
+ assertThat(current.toString()).isEqualTo("2.5")
  }
 
  /**
- * Major 2 안 minor 호환성 — CURRENT (2.4) ↔ 2.0 / 2.1 / 2.3 Loose 호환.
+ * Major 2 안 minor 호환성 — CURRENT (2.5) ↔ 2.0 / 2.1 / 2.3 / 2.4 Loose 호환.
  *
  * Major 1 (1.0 / 1.1) 은 reader 호환 영역 외 (Major 불일치 — isCompatibleWith=false).
  */
  @Test
- fun `CURRENT 2_4 should be compatible with file versions 2_0 to 2_3 (Loose Major 2)`() {
+ fun `CURRENT 2_5 should be compatible with file versions 2_0 to 2_4 (Loose Major 2)`() {
  // Given
- val current = DnoteFormatVersion.CURRENT // 2.4
+ val current = DnoteFormatVersion.CURRENT // 2.5
  val fileV20 = DnoteFormatVersion(2, 0)
  val fileV21 = DnoteFormatVersion(2, 1)
  val fileV23 = DnoteFormatVersion(2, 3)
+ val fileV24 = DnoteFormatVersion(2, 4)
 
  // When + Then
  assertThat(current.isCompatibleWith(fileV20)).isTrue()
  assertThat(fileV20.isCompatibleWith(current)).isTrue()
  assertThat(current.isCompatibleWith(fileV21)).isTrue()
- // v2.3 ↔ v2.4 양방향 forward / backward compat
  assertThat(current.isCompatibleWith(fileV23)).isTrue()
  assertThat(fileV23.isCompatibleWith(current)).isTrue()
+ // v2.4 ↔ v2.5 양방향 forward / backward compat
+ assertThat(current.isCompatibleWith(fileV24)).isTrue()
+ assertThat(fileV24.isCompatibleWith(current)).isTrue()
  }
 }
