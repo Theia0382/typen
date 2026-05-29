@@ -73,12 +73,13 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  *   - §10 [shouldRecordUndo] — [execute] 결과의 mutation 발생 여부 판정. mutation 이 발생한
  *     command 만 [UndoStack.push] (분기 stack 정책 — RedoStack 자동 비움).
  *
- * # debounce buffering 미적용 (D7 = B)
+ * # debounce buffering — command 유형별 분기
  *
- * 본 Stage 는 단순 LIFO stack 정책만 적용 — 매 mutation command 마다 별도 entry 로 push.
- * 연속 [EditorCommand.InsertText] / [EditorCommand.DeleteBackward] 명령을 단일 Undo entry
- * 로 묶는 debounce buffering ([CursorPolicy.insertBufferWindowMs] /
- * [CursorPolicy.deleteBufferWindowMs] 기반) 은 후속 보강 영역.
+ * [execute] 의 UndoStack push 경로에서 [isBufferable] 로 command 유형별 debounce 대상 여부를
+ * 판정하여 [UndoStack.push] 의 `bufferable` 파라미터로 전달합니다.
+ * - **bufferable = true**: [EditorCommand.InsertText] / [EditorCommand.DeleteBackward] /
+ *   [EditorCommand.DeleteForward] — 연속 타이핑을 단일 Undo entry 로 묶습니다.
+ * - **bufferable = false**: 서식 변경 / 구조 변경 명령 — 각각 별도 Undo entry 로 기록합니다.
  *
  * # AC2 — 격상 트리거 detection (I-FP3 강제)
  *
@@ -213,7 +214,7 @@ class EditorEngineImpl(
         }
 
         if (shouldRecordUndo(command, result.outcome)) {
-            undoStack.push(previousSnapshot)
+            undoStack.push(previousSnapshot, bufferable = isBufferable(command))
         }
 
         return result
@@ -335,7 +336,7 @@ class EditorEngineImpl(
     /**
      * [execute] 의 결과가 UndoStack 에 push 되어야 하는지 판정.
      *
-     * # 정책 — mutation 발생 여부 판정 (D7 = B 의 단순 LIFO stack)
+     * # 정책 — mutation 발생 여부 판정
      *
      * - **push 0** (Undo / Redo / Rollback 은 push 하지 않음):
      *   - [EditorCommand.Undo] / [EditorCommand.Redo] / [EditorCommand.RollbackToSnapshot] —
@@ -394,6 +395,47 @@ class EditorEngineImpl(
             is ExecutionOutcome.SplitFailed,
             is ExecutionOutcome.MergeFailed -> false
         }
+    }
+
+    /**
+     * [EditorCommand] 별 debounce buffering 대상 여부를 판정.
+     *
+     * 연속 타이핑 (텍스트 삽입 / 삭제) 은 짧은 시간 안에 여러 mutation 이 발생하므로
+     * [UndoStack.push] 의 debounce 메커니즘을 활용하여 단일 Undo entry 로 묶습니다.
+     * 서식 변경 / 구조 변경 (Enter, 페이지 분할 등) 은 각각 별도 Undo entry 로 기록하여
+     * 사용자가 개별 동작 단위로 Undo 할 수 있도록 합니다.
+     *
+     * push 대상이 아닌 command (Undo / Redo / RollbackToSnapshot / MoveCursor /
+     * ExtendSelection) 는 [shouldRecordUndo] 에서 이미 걸러지므로 본 함수에 도달하지
+     * 않습니다. 방어적으로 false 를 반환합니다 (만약 도달하더라도 별도 entry 로 push —
+     * 안전 방향).
+     *
+     * @param command 판정 대상 [EditorCommand].
+     * @return true 이면 debounce 대상 (연속 push 시 skip 가능), false 이면 별도 entry 생성.
+     */
+    private fun isBufferable(command: EditorCommand): Boolean = when (command) {
+        // 연속 입력 — debounce 대상.
+        is EditorCommand.InsertText -> true
+        EditorCommand.DeleteBackward -> true
+        EditorCommand.DeleteForward -> true
+
+        // 구조 변경 — 별도 Undo entry.
+        EditorCommand.InsertParagraphBreak -> false
+        is EditorCommand.ApplyTextFormat -> false
+        is EditorCommand.ApplyParagraphFormat -> false
+        is EditorCommand.ApplyPageSettings -> false
+        is EditorCommand.AddOverlay -> false
+        is EditorCommand.RemoveOverlay -> false
+        is EditorCommand.InsertNewPageAfter -> false
+        EditorCommand.SplitPageAtCursor -> false
+        is EditorCommand.MergeAdjacentPages -> false
+
+        // push 대상 아님 — shouldRecordUndo 에서 걸러지므로 도달하지 않음. 방어적 false.
+        EditorCommand.Undo -> false
+        EditorCommand.Redo -> false
+        is EditorCommand.RollbackToSnapshot -> false
+        is EditorCommand.MoveCursor -> false
+        is EditorCommand.ExtendSelection -> false
     }
 
     // =================================================================================
