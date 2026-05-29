@@ -1,0 +1,308 @@
+package com.starpiece.docunote.domain.editor
+
+import com.starpiece.docunote.domain.document.model.TextAlignment
+import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
+import com.starpiece.docunote.domain.editor.fixtures.StubLayoutEngine
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * 단위 테스트 — [EditorEngineImpl] 의 command 유형별 UndoStack bufferable 분기 검증.
+ *
+ * # 검증 영역
+ *
+ * - **InsertText** (bufferable=true): 연속 push 가 debounce 되어 단일 Undo entry 로 묶임.
+ * - **DeleteBackward** (bufferable=true): 연속 push 가 debounce 되어 단일 Undo entry 로 묶임.
+ * - **ApplyTextFormat** (bufferable=false): 연속 push 가 debounce 되지 않아 각각 별도 entry.
+ * - **InsertParagraphBreak** (bufferable=false): debounce chain 을 끊고 별도 entry 생성.
+ * - **혼합 시나리오**: InsertText 연속 후 ApplyTextFormat 이 debounce chain 을 끊는지 검증.
+ *
+ * [DefaultUndoStack] 에 `bufferWindowMs = 800L` + mutable [timeProvider] 를 주입하여
+ * 시간 기반 debounce 동작을 제어합니다. [StubLayoutEngine] 으로 LayoutEngine 의존성을 격리
+ * 합니다.
+ */
+class EditorEngineImplBufferableTest {
+
+    private var currentTimeMs: Long = 0L
+    private val bufferWindowMs = 800L
+
+    private lateinit var stubLayoutEngine: StubLayoutEngine
+    private lateinit var undoStack: DefaultUndoStack
+    private lateinit var engine: EditorEngineImpl
+
+    @Before
+    fun setUp() {
+        currentTimeMs = 0L
+        stubLayoutEngine = StubLayoutEngine()
+        undoStack = DefaultUndoStack(
+            bufferWindowMs = bufferWindowMs,
+            timeProvider = { currentTimeMs }
+        )
+        engine = EditorEngineImpl(
+            layoutEngine = stubLayoutEngine,
+            undoStack = undoStack
+        )
+    }
+
+    // =================================================================================
+    // InsertText 연속 (bufferable=true) — debounce 로 단일 Undo entry
+    // =================================================================================
+
+    @Test
+    fun `consecutive InsertText within buffer window should create single Undo entry`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
+        val selection0 = Selection.collapsed(cursor0)
+
+        // 1st InsertText at t=1000.
+        currentTimeMs = 1000L
+        val after1 = engine.execute(builder.document, cursor0, selection0, EditorCommand.InsertText("A"))
+        assertEquals(ExecutionOutcome.Success, after1.outcome)
+        assertTrue("UndoStack should have entry after first InsertText", undoStack.canUndo)
+
+        // 2nd InsertText at t=1500 (+500ms < 800ms window) — debounce skip.
+        currentTimeMs = 1500L
+        val after2 = engine.execute(after1.document, after1.cursor, after1.selection, EditorCommand.InsertText("B"))
+        assertEquals(ExecutionOutcome.Success, after2.outcome)
+
+        // Undo 1 회 — 첫 InsertText 직전 상태로 복원 (debounce 에 의해 단일 entry).
+        val afterUndo = engine.execute(after2.document, after2.cursor, after2.selection, EditorCommand.Undo)
+        assertSame(
+            "Single Undo should restore to initial document (debounce merged two InsertTexts)",
+            builder.document,
+            afterUndo.document
+        )
+        assertEquals(cursor0, afterUndo.cursor)
+
+        // 추가 Undo 불가 (단일 entry 였으므로).
+        assertFalse("No more Undo entries after single debounced entry", undoStack.canUndo)
+    }
+
+    // =================================================================================
+    // DeleteBackward 연속 (bufferable=true) — debounce 로 단일 Undo entry
+    // =================================================================================
+
+    @Test
+    fun `consecutive DeleteBackward within buffer window should create single Undo entry`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("ABC")
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 3)
+        val selection0 = Selection.collapsed(cursor0)
+
+        // 1st DeleteBackward at t=1000 — "ABC" → "AB".
+        currentTimeMs = 1000L
+        val after1 = engine.execute(builder.document, cursor0, selection0, EditorCommand.DeleteBackward)
+        assertEquals(ExecutionOutcome.Success, after1.outcome)
+
+        // 2nd DeleteBackward at t=1400 (+400ms < 800ms) — "AB" → "A".
+        currentTimeMs = 1400L
+        val after2 = engine.execute(after1.document, after1.cursor, after1.selection, EditorCommand.DeleteBackward)
+        assertEquals(ExecutionOutcome.Success, after2.outcome)
+
+        // Single Undo restores to "ABC" (두 DeleteBackward 가 단일 entry 로 debounce).
+        val afterUndo = engine.execute(after2.document, after2.cursor, after2.selection, EditorCommand.Undo)
+        assertSame(
+            "Single Undo should restore to initial document (debounce merged two DeleteBackwards)",
+            builder.document,
+            afterUndo.document
+        )
+
+        assertFalse("No more Undo entries", undoStack.canUndo)
+    }
+
+    // =================================================================================
+    // ApplyTextFormat 연속 (bufferable=false) — 각각 별도 Undo entry
+    // =================================================================================
+
+    @Test
+    fun `consecutive ApplyTextFormat should create separate Undo entries even within buffer window`() {
+        // 2-char selection: "Hello" 에서 [0, 2) range selection 구성.
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
+        val anchor = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 0)
+        val focus = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
+        val rangeSelection = Selection(anchor, focus)
+
+        // 1st ApplyTextFormat (Bold) at t=1000.
+        currentTimeMs = 1000L
+        val after1 = engine.execute(
+            builder.document, anchor, rangeSelection,
+            EditorCommand.ApplyTextFormat(TextFormatPatch(bold = true))
+        )
+        assertEquals(ExecutionOutcome.Success, after1.outcome)
+
+        // 2nd ApplyTextFormat (Italic) at t=1100 (+100ms < 800ms window).
+        // bufferable=false → debounce 무시, 별도 entry.
+        currentTimeMs = 1100L
+        val after2 = engine.execute(
+            after1.document, after1.cursor, after1.selection,
+            EditorCommand.ApplyTextFormat(TextFormatPatch(italic = true))
+        )
+        assertEquals(ExecutionOutcome.Success, after2.outcome)
+
+        // Undo 1 — Italic 적용 전으로 복원 (Bold 만 적용된 상태).
+        val afterUndo1 = engine.execute(
+            after2.document, after2.cursor, after2.selection, EditorCommand.Undo
+        )
+        assertSame(
+            "First Undo should restore to state before Italic (Bold only)",
+            after1.document,
+            afterUndo1.document
+        )
+
+        // Undo 2 — Bold 적용 전으로 복원 (원본).
+        val afterUndo2 = engine.execute(
+            afterUndo1.document, afterUndo1.cursor, afterUndo1.selection, EditorCommand.Undo
+        )
+        assertSame(
+            "Second Undo should restore to original document",
+            builder.document,
+            afterUndo2.document
+        )
+
+        assertFalse("No more Undo entries after two undos", undoStack.canUndo)
+    }
+
+    // =================================================================================
+    // ApplyParagraphFormat (bufferable=false) — 별도 Undo entry, debounce chain 중단
+    // =================================================================================
+
+    @Test
+    fun `ApplyParagraphFormat after InsertText should break debounce chain`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
+        val selection0 = Selection.collapsed(cursor0)
+
+        // InsertText at t=1000.
+        currentTimeMs = 1000L
+        val afterInsert = engine.execute(builder.document, cursor0, selection0, EditorCommand.InsertText("A"))
+        assertEquals(ExecutionOutcome.Success, afterInsert.outcome)
+
+        // ApplyParagraphFormat (CENTER) at t=1200 (+200ms < 800ms) — bufferable=false → debounce 끊김.
+        currentTimeMs = 1200L
+        val afterFormat = engine.execute(
+            afterInsert.document, afterInsert.cursor, afterInsert.selection,
+            EditorCommand.ApplyParagraphFormat(ParagraphFormatPatch(alignment = TextAlignment.CENTER))
+        )
+        assertEquals(ExecutionOutcome.Success, afterFormat.outcome)
+
+        // Undo 1 — ApplyParagraphFormat 전으로 복원.
+        val afterUndo1 = engine.execute(
+            afterFormat.document, afterFormat.cursor, afterFormat.selection, EditorCommand.Undo
+        )
+        assertSame(
+            "First Undo should restore to state before ApplyParagraphFormat",
+            afterInsert.document,
+            afterUndo1.document
+        )
+
+        // Undo 2 — InsertText 전으로 복원 (원본).
+        val afterUndo2 = engine.execute(
+            afterUndo1.document, afterUndo1.cursor, afterUndo1.selection, EditorCommand.Undo
+        )
+        assertSame(
+            "Second Undo should restore to original document",
+            builder.document,
+            afterUndo2.document
+        )
+
+        assertFalse("No more Undo entries", undoStack.canUndo)
+    }
+
+    // =================================================================================
+    // 혼합 시나리오: InsertText → ApplyTextFormat → debounce chain 중단 검증
+    // =================================================================================
+
+    @Test
+    fun `ApplyTextFormat after InsertText should break debounce chain and create separate entries`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
+        val selection0 = Selection.collapsed(cursor0)
+
+        // InsertText "A" at t=1000.
+        currentTimeMs = 1000L
+        val afterInsert = engine.execute(
+            builder.document, cursor0, selection0, EditorCommand.InsertText("A")
+        )
+        assertEquals(ExecutionOutcome.Success, afterInsert.outcome)
+
+        // ApplyTextFormat (Bold on full text) at t=1200 (+200ms < 800ms) — bufferable=false.
+        val boldAnchor = Cursor(
+            pageId = afterInsert.cursor.pageId,
+            paragraphId = afterInsert.cursor.paragraphId,
+            charOffset = 0
+        )
+        val boldFocus = afterInsert.cursor // charOffset = 6 ("HelloA")
+        val boldSelection = Selection(boldAnchor, boldFocus)
+
+        currentTimeMs = 1200L
+        val afterBold = engine.execute(
+            afterInsert.document, boldAnchor, boldSelection,
+            EditorCommand.ApplyTextFormat(TextFormatPatch(bold = true))
+        )
+        assertEquals(ExecutionOutcome.Success, afterBold.outcome)
+
+        // Undo 1 — Bold 전으로 복원. InsertText 와 별도 entry.
+        val afterUndo1 = engine.execute(
+            afterBold.document, afterBold.cursor, afterBold.selection, EditorCommand.Undo
+        )
+        assertSame(
+            "First Undo should restore to state before Bold (InsertText result preserved)",
+            afterInsert.document,
+            afterUndo1.document
+        )
+
+        // Undo 2 — InsertText 전으로 복원 (원본).
+        val afterUndo2 = engine.execute(
+            afterUndo1.document, afterUndo1.cursor, afterUndo1.selection, EditorCommand.Undo
+        )
+        assertSame(
+            "Second Undo should restore to original document",
+            builder.document,
+            afterUndo2.document
+        )
+
+        assertFalse("No more Undo entries", undoStack.canUndo)
+    }
+
+    // =================================================================================
+    // InsertText 연속 후 시간 경과 시 별도 entry
+    // =================================================================================
+
+    @Test
+    fun `InsertText with interval exceeding buffer window should create separate entries`() {
+        val builder = EditorEngineFixtures.singleParagraphDocument("Hello")
+        val cursor0 = EditorEngineFixtures.cursorAt(builder, paragraphIndex = 0, charOffset = 5)
+        val selection0 = Selection.collapsed(cursor0)
+
+        // 1st InsertText at t=1000.
+        currentTimeMs = 1000L
+        val after1 = engine.execute(builder.document, cursor0, selection0, EditorCommand.InsertText("A"))
+
+        // 2nd InsertText at t=1900 (+900ms > 800ms window) — 별도 entry.
+        currentTimeMs = 1900L
+        val after2 = engine.execute(after1.document, after1.cursor, after1.selection, EditorCommand.InsertText("B"))
+
+        // Undo 1 — 2nd InsertText 전으로 복원.
+        val afterUndo1 = engine.execute(after2.document, after2.cursor, after2.selection, EditorCommand.Undo)
+        assertSame(
+            "First Undo should restore to state after first InsertText",
+            after1.document,
+            afterUndo1.document
+        )
+
+        // Undo 2 — 1st InsertText 전으로 복원 (원본).
+        val afterUndo2 = engine.execute(
+            afterUndo1.document, afterUndo1.cursor, afterUndo1.selection, EditorCommand.Undo
+        )
+        assertSame(
+            "Second Undo should restore to original document",
+            builder.document,
+            afterUndo2.document
+        )
+
+        assertFalse("No more Undo entries", undoStack.canUndo)
+    }
+}
