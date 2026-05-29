@@ -114,8 +114,14 @@ data class DnoteFormatVersion(
          *   JSON number Int ↔ Long 자연 호환에 의해 v2.3 reader 도 v2.4 .dnote 의 Long
          *   좌표를 정상 디코딩. v2.4 reader 는 v2.3 .dnote 의 Int 좌표를 자연 widening.
          *   2.0 / 2.1 / 2.3 / 2.4 는 같은 Major 이므로 Loose 호환 (forward / backward).
+         * - **v2.5**: `StrokePoint.x/y` 및 `StrokePoint.timestamp` wire format 좌표/시간
+         *   타입 **Int → Long** 격상. `StrokeElement.baseWidth` Float 직렬화 정합 명시.
+         *   kotlinx-serialization JSON number Int ↔ Long 자연 호환으로 v2.4 reader 도
+         *   v2.5 .dnote 의 Long 좌표를 정상 디코딩. v2.5 reader 는 v2.4 .dnote 의 Int
+         *   좌표를 자연 widening. 2.0 / 2.1 / 2.3 / 2.4 / 2.5 는 같은 Major 이므로
+         *   Loose 호환 (forward / backward).
          */
-        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(2, 4)
+        val CURRENT: DnoteFormatVersion = DnoteFormatVersion(2, 5)
 
         /**
          * "Major.Minor" 형식 정규식.
