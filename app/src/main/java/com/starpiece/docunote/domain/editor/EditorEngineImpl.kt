@@ -157,7 +157,9 @@ class EditorEngineImpl(
             selection = selection
         )
         val result: EditorResult = when (command) {
-            is EditorCommand.InsertText -> executeInsertText(document, cursor, command.text)
+            is EditorCommand.InsertText -> executeInsertText(
+                document, cursor, command.text, command.overrideFormat
+            )
             EditorCommand.DeleteBackward -> executeDeleteBackward(document, cursor)
             EditorCommand.DeleteForward -> executeDeleteForward(document, cursor)
             is EditorCommand.ApplyTextFormat ->
@@ -518,11 +520,15 @@ class EditorEngineImpl(
      * 5. 새 PermanentPage / 새 Document 생성 (immutable copy-on-write).
      * 6. [LayoutEngine.applyTextFlowChange] 호출 — reflow / EphemeralPage 자동 생성·소멸.
      * 7. cursor 를 `text.length` 만큼 전진.
+     *
+     * @param overrideFormat non-null 이면 cursor 위치의 기존 Run.format 대신 이 format 으로
+     *        새 Run 을 생성합니다 (Pending Format 소비). null 이면 기존 동작 보존.
      */
     private fun executeInsertText(
         document: Document,
         cursor: Cursor,
-        text: String
+        text: String,
+        overrideFormat: TextFormat? = null
     ): EditorResult {
         if (text.isEmpty()) {
             return EditorResult(
@@ -537,7 +543,7 @@ class EditorEngineImpl(
         // text 안 '\n' 포함 시 split + 순차 dispatch 위임. 미포함 시 본 path 보존 (재귀 무한 loop
         // 회피 정합 — 분기 가드 정합).
         if ('\n' in text) {
-            return executeInsertTextWithLineBreaks(document, cursor, text)
+            return executeInsertTextWithLineBreaks(document, cursor, text, overrideFormat)
         }
 
         val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId)
@@ -546,7 +552,7 @@ class EditorEngineImpl(
         val paragraphIndex = ownerLookup.second
         val originalParagraph = ownerPermanentPage.flow.paragraphs[paragraphIndex]
 
-        val updatedParagraph = insertIntoParagraph(originalParagraph, cursor.charOffset, text)
+        val updatedParagraph = insertIntoParagraph(originalParagraph, cursor.charOffset, text, overrideFormat)
         val updatedPermanentPage = replaceParagraph(ownerPermanentPage, paragraphIndex, updatedParagraph)
         val updatedDocument = replacePage(document, ownerPermanentPage.id, updatedPermanentPage)
 
@@ -584,6 +590,12 @@ class EditorEngineImpl(
      *    - 마지막 segment 가 아니라면 [executeInsertParagraphBreak] 호출 (paragraph break).
      * 3. 각 단계 atomic — Document / cursor 갱신 후 다음 단계 입력으로 전달.
      *
+     * # overrideFormat 전파 정책 (UDQ-2 = A: 첫 segment 에만 적용)
+     *
+     * Pending Format 은 "다음 입력에 적용할 서식"의 transient state 이므로, line break 포함
+     * text 에서 첫 segment 에만 [overrideFormat] 을 전달하고 이후 segment 는 null 로 처리합니다.
+     * 예: "Hello\nWorld" + overrideFormat=Bold → "Hello" (Bold) + Break + "World" (기존 format).
+     *
      * # 예시
      *
      * - `text == "\n"` → split == ["", ""] → InsertParagraphBreak 단독 (segment 0 empty skip;
@@ -605,12 +617,14 @@ class EditorEngineImpl(
      * @param document 현재 [Document].
      * @param cursor 현재 [Cursor].
      * @param text 삽입 text — 호출자는 `'\n' in text` 가 true 임을 보장 (분기 가드 정합).
+     * @param overrideFormat Pending Format 소비용 명시 format. 첫 segment 에만 적용 (UDQ-2 = A).
      * @return 최종 [EditorResult] — 모든 sub-step 누적 결과.
      */
     private fun executeInsertTextWithLineBreaks(
         document: Document,
         cursor: Cursor,
-        text: String
+        text: String,
+        overrideFormat: TextFormat? = null
     ): EditorResult {
         val segments = text.split('\n')
         var currentDocument = document
@@ -621,7 +635,11 @@ class EditorEngineImpl(
         segments.forEachIndexed { index, segment ->
             // 1. segment 가 non-empty 면 InsertText 처리 (재귀 — '\n' 미포함 보장).
             if (segment.isNotEmpty()) {
-                val insertResult = executeInsertText(currentDocument, currentCursor, segment)
+                // UDQ-2 = A: overrideFormat 은 첫 segment (index == 0) 에만 적용.
+                val segmentOverrideFormat = if (index == 0) overrideFormat else null
+                val insertResult = executeInsertText(
+                    currentDocument, currentCursor, segment, segmentOverrideFormat
+                )
                 currentDocument = insertResult.document
                 currentCursor = insertResult.cursor
                 currentSelection = insertResult.selection
@@ -648,7 +666,7 @@ class EditorEngineImpl(
     /**
      * paragraph 안 [charOffset] 위치에 [text] 를 삽입한 새 [Paragraph] 반환.
      *
-     * # 알고리즘
+     * # 알고리즘 (overrideFormat == null 일 때 — 기존 동작)
      *
      * 1. paragraph 가 빈 runs (`isEmpty()`) → 새 Run 1 개로 생성된 paragraph 반환
      *    (default [TextFormat] 사용 — 첫 입력 시 기본 서식).
@@ -656,11 +674,21 @@ class EditorEngineImpl(
      * 3. 식별된 Run 안 local offset 위치에 [text] 삽입 — Run.format 보존.
      * 4. charOffset 이 정확히 Run 경계라면 직전 Run 에 append (cursor.format 정책 단순화 —
      *    경계 직전 Run 의 format 으로 자연 흡수).
+     *
+     * # 알고리즘 (overrideFormat != null 일 때 — Pending Format 소비)
+     *
+     * 1. paragraph 가 빈 runs → 새 Run(text, format=overrideFormat) 생성.
+     * 2. charOffset 위치에서 기존 Run 을 분할하고, 분할 지점에 새 Run(text, format=overrideFormat)
+     *    삽입. [mergeAdjacentSameFormatRuns] 호출로 불필요한 Run 분할 정리.
+     *
+     * @param overrideFormat non-null 이면 cursor 위치의 기존 Run.format 대신 이 format 으로
+     *        새 Run 을 생성합니다 (Pending Format 소비). null 이면 기존 동작 보존.
      */
     private fun insertIntoParagraph(
         paragraph: Paragraph,
         charOffset: Int,
-        text: String
+        text: String,
+        overrideFormat: TextFormat? = null
     ): Paragraph {
         // Case 1: paragraph 가 빈 runs — 첫 입력 시 새 Run 으로 생성.
         if (paragraph.runs.isEmpty()) {
@@ -670,7 +698,7 @@ class EditorEngineImpl(
             val newRun = Run(
                 id = RunId.generate(),
                 text = text,
-                format = TextFormat()
+                format = overrideFormat ?: TextFormat()
             )
             return Paragraph(
                 id = paragraph.id,
@@ -679,7 +707,12 @@ class EditorEngineImpl(
             )
         }
 
-        // Case 2: charOffset 이 속한 Run 검색 후 그 Run 안에 텍스트 삽입.
+        // Case 2A: overrideFormat 이 non-null 이면 Run 분할 + 새 Run 삽입.
+        if (overrideFormat != null) {
+            return insertWithOverrideFormat(paragraph, charOffset, text, overrideFormat)
+        }
+
+        // Case 2B: overrideFormat == null → 기존 동작 (charOffset 이 속한 Run 안에 텍스트 삽입).
         // Run 경계 (cumulativeOffset == charOffset) 일 때는 직전 Run 에 append (단순화 정책).
         var cumulativeOffset = 0
         val updatedRuns = mutableListOf<Run>()
@@ -724,6 +757,94 @@ class EditorEngineImpl(
             id = paragraph.id,
             format = paragraph.format,
             runs = updatedRuns.toList()
+        )
+    }
+
+    /**
+     * [overrideFormat] 이 non-null 일 때의 삽입 로직 — charOffset 위치에서 기존 Run 분할 + 새 Run 삽입.
+     *
+     * # 알고리즘
+     *
+     * charOffset 위치에서 기존 runs 를 split 하고, 분할 지점에 새 Run(text, format=overrideFormat)
+     * 을 삽입합니다. 삽입 후 [mergeAdjacentSameFormatRuns] 호출로 overrideFormat 이 인접 Run.format
+     * 과 동일한 경우 불필요한 Run 분할을 정리합니다.
+     *
+     * # 경계 케이스
+     *
+     * - charOffset == 0 (paragraph 시작): 새 Run 을 runs 앞에 삽입.
+     * - charOffset == paragraphLength (paragraph 끝): 새 Run 을 runs 뒤에 삽입.
+     * - charOffset 이 Run 경계: 해당 경계에서 새 Run 삽입 (Run 분할 불필요).
+     * - charOffset 이 Run 내부: Run 을 분할하고 그 사이에 새 Run 삽입.
+     */
+    private fun insertWithOverrideFormat(
+        paragraph: Paragraph,
+        charOffset: Int,
+        text: String,
+        overrideFormat: TextFormat
+    ): Paragraph {
+        val newRun = Run(id = RunId.generate(), text = text, format = overrideFormat)
+        val resultRuns = mutableListOf<Run>()
+        var cumulativeOffset = 0
+        var newRunInserted = false
+
+        for ((runIndex, currentRun) in paragraph.runs.withIndex()) {
+            val runStart = cumulativeOffset
+            val runEnd = cumulativeOffset + currentRun.text.length
+
+            if (!newRunInserted && charOffset in runStart..runEnd) {
+                val localOffset = charOffset - runStart
+                val isLastRun = runIndex == paragraph.runs.size - 1
+                val isAtEndBoundary = charOffset == runEnd
+
+                if (localOffset == 0) {
+                    // Run 시작 경계 — 새 Run 을 앞에 삽입.
+                    resultRuns.add(newRun)
+                    resultRuns.add(currentRun)
+                    newRunInserted = true
+                } else if (isAtEndBoundary && !isLastRun) {
+                    // Run 끝 경계 (마지막 Run 아님) — 현재 Run 뒤에 새 Run 삽입.
+                    resultRuns.add(currentRun)
+                    resultRuns.add(newRun)
+                    newRunInserted = true
+                } else {
+                    // Run 내부 또는 마지막 Run 끝 — 분할 후 새 Run 삽입.
+                    if (localOffset > 0) {
+                        resultRuns.add(
+                            Run(
+                                id = currentRun.id,
+                                text = currentRun.text.substring(0, localOffset),
+                                format = currentRun.format
+                            )
+                        )
+                    }
+                    resultRuns.add(newRun)
+                    if (localOffset < currentRun.text.length) {
+                        resultRuns.add(
+                            Run(
+                                id = RunId.generate(),
+                                text = currentRun.text.substring(localOffset),
+                                format = currentRun.format
+                            )
+                        )
+                    }
+                    newRunInserted = true
+                }
+            } else {
+                resultRuns.add(currentRun)
+            }
+            cumulativeOffset = runEnd
+        }
+
+        // charOffset == paragraphLength (모든 Run 끝 뒤) 인데 위 loop 에서 처리되지 않은 경우.
+        if (!newRunInserted) {
+            resultRuns.add(newRun)
+        }
+
+        val mergedRuns = mergeAdjacentSameFormatRuns(resultRuns)
+        return Paragraph(
+            id = paragraph.id,
+            format = paragraph.format,
+            runs = mergedRuns
         )
     }
 
@@ -1177,7 +1298,7 @@ class EditorEngineImpl(
                     Run(
                         id = currentRun.id,
                         text = currentRun.text.substring(localStart, localEnd),
-                        format = applyTextFormatPatch(currentRun.format, patch)
+                        format = patch.applyTo(currentRun.format)
                     )
                 )
                 if (localEnd < currentRun.text.length) {
@@ -2344,20 +2465,6 @@ class EditorEngineImpl(
             ephemeralPageIds = permanentPage.ephemeralPageIds
         )
     }
-
-    /**
-     * [TextFormat] 에 [TextFormatPatch] 적용 — nullable field 만 교체.
-     */
-    private fun applyTextFormatPatch(format: TextFormat, patch: TextFormatPatch): TextFormat =
-        format.copy(
-            fontFamily = patch.fontFamily ?: format.fontFamily,
-            fontSize = patch.fontSize ?: format.fontSize,
-            bold = patch.bold ?: format.bold,
-            italic = patch.italic ?: format.italic,
-            underline = patch.underline ?: format.underline,
-            strikethrough = patch.strikethrough ?: format.strikethrough,
-            color = patch.color ?: format.color
-        )
 
     /**
      * [ParagraphFormat] 에 [ParagraphFormatPatch] 적용 — nullable field 만 교체.

@@ -15,8 +15,11 @@ import com.starpiece.docunote.domain.editor.Selection
 import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.layout.exception.MergeFailureException
 import com.starpiece.docunote.domain.layout.exception.SplitFailureException
+import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.editor.DocumentSnapshot
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -26,6 +29,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Test
@@ -522,5 +527,403 @@ class EditorViewModelTest {
  val splitFailedSentinel: ExecutionOutcome = ExecutionOutcome.SplitFailed(
  cause = SplitFailureException("test only — referenced for symmetric KDoc")
  )
+ }
+
+ // ========================================
+ // pendingFormat — collapsed-selection 서식 토글 (T-V1 ~ T-V9)
+ //
+ // DOCUNOTE-171 Stage 2: Pending Format StateFlow + dispatch 로직.
+ // ========================================
+
+ /**
+ * T-V1: collapsed ApplyTextFormat dispatch → pendingFormat 설정.
+ *
+ * EditorEngine 이 collapsed selection 에 대해 NoOp 반환 → ViewModel 이
+ * pendingFormat 에 patch 저장.
+ */
+ @Test
+ fun `T-V1 collapsed ApplyTextFormat — pendingFormat 설정`() = runTest {
+ val patch = TextFormatPatch(bold = true)
+ val command = EditorCommand.ApplyTextFormat(patch)
+
+ every { editorEngine.execute(any(), any(), any(), command) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp("ApplyTextFormat with collapsed selection (cursor.format pending)")
+ )
+
+ viewModel.dispatch(command)
+
+ assertEquals(patch, viewModel.pendingFormat.value)
+ // Document 무변동
+ assertSame(initialDocument, viewModel.document.value)
+ assertEquals(0L, viewModel.documentVersion.value)
+ }
+
+ /**
+ * T-V2: collapsed ApplyTextFormat 2회 연속 (Bold → Italic) → pending 누적.
+ *
+ * mergePendingFormat 정합: 첫 Bold patch + 두 번째 Italic patch → 누적
+ * TextFormatPatch(bold=true, italic=true).
+ */
+ @Test
+ fun `T-V2 collapsed ApplyTextFormat 2회 연속 — pending 누적`() = runTest {
+ val boldPatch = TextFormatPatch(bold = true)
+ val italicPatch = TextFormatPatch(italic = true)
+
+ every { editorEngine.execute(any(), any(), any(), any()) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp("ApplyTextFormat with collapsed selection (cursor.format pending)")
+ )
+
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(boldPatch))
+ assertEquals(boldPatch, viewModel.pendingFormat.value)
+
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(italicPatch))
+ assertEquals(
+ TextFormatPatch(bold = true, italic = true),
+ viewModel.pendingFormat.value
+ )
+ }
+
+ /**
+ * T-V3: collapsed ApplyTextFormat → InsertText dispatch → pending 소비.
+ *
+ * pending (bold=true) 설정 후 InsertText("a") dispatch 시:
+ * 1. consumePendingFormat() 호출 → overrideFormat 생성
+ * 2. EditorEngine.execute 에 변환된 InsertText(text="a", overrideFormat=TextFormat(bold=true)) 전달
+ * 3. pendingFormat = null (소비 완료)
+ */
+ @Test
+ fun `T-V3 collapsed ApplyTextFormat → InsertText — pending 소비`() = runTest {
+ val patch = TextFormatPatch(bold = true)
+
+ // 1단계: collapsed ApplyTextFormat → pendingFormat 설정
+ every { editorEngine.execute(any(), any(), any(), any<EditorCommand.ApplyTextFormat>()) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp("ApplyTextFormat with collapsed selection (cursor.format pending)")
+ )
+
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(patch))
+ assertNotNull(viewModel.pendingFormat.value)
+
+ // 2단계: InsertText → pending 소비
+ val newDocument = Document.createEmpty()
+ val commandSlot = slot<EditorCommand>()
+
+ every { editorEngine.execute(any(), any(), any(), capture(commandSlot)) } returns
+ EditorResult(
+ document = newDocument,
+ cursor = initialCursor.copy(charOffset = 1),
+ selection = Selection.collapsed(initialCursor.copy(charOffset = 1)),
+ outcome = ExecutionOutcome.Success
+ )
+
+ viewModel.dispatch(EditorCommand.InsertText("a"))
+
+ // pending 소비됨
+ assertNull(viewModel.pendingFormat.value)
+
+ // EditorEngine 에 전달된 command 검증: overrideFormat 이 non-null
+ val capturedCommand = commandSlot.captured
+ assert(capturedCommand is EditorCommand.InsertText) {
+ "Expected InsertText, got $capturedCommand"
+ }
+ val insertCommand = capturedCommand as EditorCommand.InsertText
+ assertEquals("a", insertCommand.text)
+ assertNotNull(insertCommand.overrideFormat)
+ assertEquals(true, insertCommand.overrideFormat?.bold)
+ }
+
+ /**
+ * T-V4: collapsed ApplyTextFormat → MoveCursor dispatch → pending 해제.
+ *
+ * shouldClearPendingFormat(MoveCursor) = true → pendingFormat null 해제.
+ */
+ @Test
+ fun `T-V4 collapsed ApplyTextFormat → MoveCursor — pending 해제`() = runTest {
+ val patch = TextFormatPatch(bold = true)
+
+ // pendingFormat 설정
+ every { editorEngine.execute(any(), any(), any(), any<EditorCommand.ApplyTextFormat>()) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp("ApplyTextFormat with collapsed selection (cursor.format pending)")
+ )
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(patch))
+ assertNotNull(viewModel.pendingFormat.value)
+
+ // MoveCursor → pending 해제
+ val moveCommand = EditorCommand.MoveCursor(
+ CursorTarget.Direction(MoveDirection.Right, MoveGranularity.Character)
+ )
+ every { editorEngine.execute(any(), any(), any(), moveCommand) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor.copy(charOffset = 1),
+ selection = Selection.collapsed(initialCursor.copy(charOffset = 1)),
+ outcome = ExecutionOutcome.Success
+ )
+
+ viewModel.dispatch(moveCommand)
+
+ assertNull(viewModel.pendingFormat.value)
+ }
+
+ /**
+ * T-V5: collapsed ApplyTextFormat → DeleteBackward dispatch → pending 해제.
+ */
+ @Test
+ fun `T-V5 collapsed ApplyTextFormat → DeleteBackward — pending 해제`() = runTest {
+ val patch = TextFormatPatch(bold = true)
+
+ // pendingFormat 설정
+ every { editorEngine.execute(any(), any(), any(), any<EditorCommand.ApplyTextFormat>()) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp("ApplyTextFormat with collapsed selection (cursor.format pending)")
+ )
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(patch))
+ assertNotNull(viewModel.pendingFormat.value)
+
+ // DeleteBackward → pending 해제
+ every { editorEngine.execute(any(), any(), any(), EditorCommand.DeleteBackward) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.BackspaceNoOp("first-char-of-permanent-page")
+ )
+
+ viewModel.dispatch(EditorCommand.DeleteBackward)
+
+ assertNull(viewModel.pendingFormat.value)
+ }
+
+ /**
+ * T-V6: collapsed ApplyTextFormat → Undo dispatch → pending 해제.
+ */
+ @Test
+ fun `T-V6 collapsed ApplyTextFormat → Undo — pending 해제`() = runTest {
+ val patch = TextFormatPatch(bold = true)
+
+ // pendingFormat 설정
+ every { editorEngine.execute(any(), any(), any(), any<EditorCommand.ApplyTextFormat>()) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp("ApplyTextFormat with collapsed selection (cursor.format pending)")
+ )
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(patch))
+ assertNotNull(viewModel.pendingFormat.value)
+
+ // Undo → pending 해제
+ every { editorEngine.execute(any(), any(), any(), EditorCommand.Undo) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp("UndoStack empty")
+ )
+
+ viewModel.undo()
+
+ assertNull(viewModel.pendingFormat.value)
+ }
+
+ /**
+ * T-V7: collapsed ApplyTextFormat → setDocument() → pending 해제.
+ */
+ @Test
+ fun `T-V7 collapsed ApplyTextFormat → setDocument — pending 해제`() = runTest {
+ val patch = TextFormatPatch(bold = true)
+
+ // pendingFormat 설정
+ every { editorEngine.execute(any(), any(), any(), any<EditorCommand.ApplyTextFormat>()) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp("ApplyTextFormat with collapsed selection (cursor.format pending)")
+ )
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(patch))
+ assertNotNull(viewModel.pendingFormat.value)
+
+ // setDocument → pending 해제
+ val newDocument = Document.createEmpty()
+ val newCursor = run {
+ val firstPage = newDocument.pages.first() as PermanentPage
+ val firstParagraph = firstPage.flow.paragraphs.first()
+ Cursor(firstPage.id, firstParagraph.id, 0)
+ }
+ viewModel.setDocument(newDocument, newCursor, Selection.collapsed(newCursor))
+
+ assertNull(viewModel.pendingFormat.value)
+ }
+
+ /**
+ * T-V8: range ApplyTextFormat (selection 활성) → pendingFormat 미설정.
+ *
+ * selection 이 range (isCollapsed == false) 이고 EditorEngine 이 Success 반환 시
+ * pendingFormat 이 설정되지 않아야 합니다.
+ */
+ @Test
+ fun `T-V8 range ApplyTextFormat — pendingFormat 미설정`() = runTest {
+ // range selection 설정
+ val rangeSelection = Selection(
+ anchor = initialCursor,
+ focus = initialCursor.copy(charOffset = 5)
+ )
+ // selection 을 range 로 설정하기 위해 setDocument 사용
+ viewModel.setDocument(initialDocument, initialCursor, rangeSelection)
+
+ val newDocument = Document.createEmpty()
+ val patch = TextFormatPatch(bold = true)
+ val command = EditorCommand.ApplyTextFormat(patch)
+
+ every { editorEngine.execute(any(), any(), any(), command) } returns
+ EditorResult(
+ document = newDocument,
+ cursor = initialCursor,
+ selection = rangeSelection,
+ outcome = ExecutionOutcome.Success
+ )
+
+ viewModel.dispatch(command)
+
+ // range 적용 → pendingFormat 미설정
+ assertNull(viewModel.pendingFormat.value)
+ }
+
+ /**
+ * T-V9: Bold 토글 → Bold 다시 토글 → pending 갱신 (bold=false 덮어쓰기).
+ *
+ * mergePendingFormat 에서 incoming.bold = false 가 existing.bold = true 를 덮어씁니다.
+ */
+ @Test
+ fun `T-V9 Bold 토글 → Bold 다시 토글 — pending 갱신`() = runTest {
+ every { editorEngine.execute(any(), any(), any(), any()) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp("ApplyTextFormat with collapsed selection (cursor.format pending)")
+ )
+
+ // 첫 Bold 토글
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(TextFormatPatch(bold = true)))
+ assertEquals(TextFormatPatch(bold = true), viewModel.pendingFormat.value)
+
+ // Bold 다시 토글 (해제)
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(TextFormatPatch(bold = false)))
+ assertEquals(TextFormatPatch(bold = false), viewModel.pendingFormat.value)
+ }
+
+ /**
+ * T-V10: collapsed ApplyTextFormat → RollbackToSnapshot → pending 보존.
+ *
+ * IME composing 흐름에서 RollbackToSnapshot 이 dispatch 되어도 pendingFormat 이
+ * 보존되어야 합니다 (§2.5 IME composing 정합).
+ */
+ @Test
+ fun `T-V10 collapsed ApplyTextFormat → RollbackToSnapshot — pending 보존`() = runTest {
+ val patch = TextFormatPatch(bold = true)
+
+ // pendingFormat 설정
+ every { editorEngine.execute(any(), any(), any(), any<EditorCommand.ApplyTextFormat>()) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp("ApplyTextFormat with collapsed selection (cursor.format pending)")
+ )
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(patch))
+ assertNotNull(viewModel.pendingFormat.value)
+
+ // RollbackToSnapshot → pending 보존
+ val snapshot = DocumentSnapshot(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection
+ )
+ val rollbackCommand = EditorCommand.RollbackToSnapshot(snapshot)
+ every { editorEngine.execute(any(), any(), any(), rollbackCommand) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.Success
+ )
+
+ viewModel.dispatch(rollbackCommand)
+
+ // pending 보존됨
+ assertEquals(patch, viewModel.pendingFormat.value)
+ }
+
+ /**
+ * T-V11: pendingFormat 초기값은 null.
+ */
+ @Test
+ fun `T-V11 pendingFormat 초기값 — null`() = runTest {
+ assertNull(viewModel.pendingFormat.value)
+ }
+
+ /**
+ * T-V12: InsertText 에 이미 overrideFormat 이 설정된 경우 → pending 소비 건너뜀.
+ *
+ * 호출자가 직접 overrideFormat 을 설정한 InsertText 는 pendingFormat 소비를
+ * 건너뛰어야 합니다 (Phase 2 조건: command.overrideFormat == null).
+ */
+ @Test
+ fun `T-V12 InsertText 에 이미 overrideFormat 설정 — pending 소비 안 함`() = runTest {
+ val patch = TextFormatPatch(italic = true)
+
+ // pendingFormat 설정
+ every { editorEngine.execute(any(), any(), any(), any<EditorCommand.ApplyTextFormat>()) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.NoOp("ApplyTextFormat with collapsed selection (cursor.format pending)")
+ )
+ viewModel.dispatch(EditorCommand.ApplyTextFormat(patch))
+ assertNotNull(viewModel.pendingFormat.value)
+
+ // InsertText 에 이미 overrideFormat 이 설정된 경우
+ val explicitFormat = TextFormat(bold = true)
+ val commandWithOverride = EditorCommand.InsertText("a", overrideFormat = explicitFormat)
+ val newDocument = Document.createEmpty()
+
+ every { editorEngine.execute(any(), any(), any(), commandWithOverride) } returns
+ EditorResult(
+ document = newDocument,
+ cursor = initialCursor.copy(charOffset = 1),
+ selection = Selection.collapsed(initialCursor.copy(charOffset = 1)),
+ outcome = ExecutionOutcome.Success
+ )
+
+ viewModel.dispatch(commandWithOverride)
+
+ // pending 소비되지 않음 (overrideFormat 이 이미 설정되어 있으므로 Phase 2 조건 불만족).
+ // shouldClearPendingFormat(InsertText) = false 이므로 Phase 4 에서도 해제 안 됨.
+ assertNotNull(viewModel.pendingFormat.value)
+
+ verify(exactly = 1) {
+ editorEngine.execute(any(), any(), any(), commandWithOverride)
+ }
  }
 }

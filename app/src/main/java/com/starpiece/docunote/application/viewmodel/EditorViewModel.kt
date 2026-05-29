@@ -2,14 +2,18 @@ package com.starpiece.docunote.application.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.starpiece.docunote.domain.document.findParagraph
+import com.starpiece.docunote.domain.document.findRunAtOffset
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.editor.EditorEngine
 import com.starpiece.docunote.domain.editor.EditorResult
 import com.starpiece.docunote.domain.editor.ExecutionOutcome
 import com.starpiece.docunote.domain.editor.Selection
+import com.starpiece.docunote.domain.editor.TextFormatPatch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,7 +26,7 @@ import kotlinx.coroutines.launch
  *
  * 본 ViewModel 은 Presentation Layer (Compose Canvas / Toolbar / IME) 와 [EditorEngine] 사이의
  * 중개자입니다. UI 입력 이벤트를 [EditorCommand] 로 변환하여 [dispatch] 한 뒤, 결과의
- * [EditorResult] 로부터 5 개 [StateFlow] 를 갱신합니다. Compose Canvas 는 본 [StateFlow] 를
+ * [EditorResult] 로부터 6 개 [StateFlow] 를 갱신합니다. Compose Canvas 는 본 [StateFlow] 를
  * `collectAsState()` 로 구독하여 Document / Cursor / Selection 변경 시 자동 recomposition
  * 됩니다.
  *
@@ -32,13 +36,14 @@ import kotlinx.coroutines.launch
  * / `TextInputViewModel` / `LayoutViewModel`) 의 책임을 단일 [EditorCommand] dispatch 로 통합.
  * [dispatch] / [setDocument] / [undo] / [redo] / [StateFlow] 로 일원화.
  *
- * # 5 [StateFlow]
+ * # 6 [StateFlow]
  *
  * 1. [document] — 현재 [Document] (immutable copy 패턴 — 매 변경마다 새 인스턴스)
  * 2. [cursor] — 현재 [Cursor] (PageId / paragraphId / charOffset 3-tuple)
  * 3. [selection] — 현재 [Selection] (anchor / focus 2 cursor)
  * 4. [documentVersion] — Document 인스턴스 변경 카운터 (UDQ-6 = C)
  * 5. [lastOutcome] — 직전 dispatch 의 [ExecutionOutcome] (사용자 피드백 / 토스트 / 로깅)
+ * 6. [pendingFormat] — collapsed-selection 서식 토글의 transient state ([TextFormatPatch])
  *
  * # documentVersion 정책 (UDQ-6 = C — 별도 [MutableStateFlow])
  *
@@ -131,7 +136,7 @@ class EditorViewModel(
  private val initialSelection: Selection = Selection.collapsed(initialCursor)
 
  // ========================================
- // 5 StateFlow (private MutableStateFlow + public StateFlow)
+ // 6 StateFlow (private MutableStateFlow + public StateFlow)
  // ========================================
 
  private val _document = MutableStateFlow(initialDocument)
@@ -188,38 +193,124 @@ class EditorViewModel(
  */
  val lastOutcome: StateFlow<ExecutionOutcome> = _lastOutcome.asStateFlow()
 
+ private val _pendingFormat = MutableStateFlow<TextFormatPatch?>(null)
+ /**
+ * Collapsed-selection 서식 토글 시 "다음 입력에 적용할 서식" — transient state.
+ *
+ * # 생명주기
+ *
+ * - **설정**: collapsed [EditorCommand.ApplyTextFormat] dispatch 시 [EditorEngine] 이
+ *   [ExecutionOutcome.NoOp] 반환 → ViewModel 이 patch 를 본 state 에 저장 (또는 기존
+ *   pending 에 [mergePendingFormat] 로 누적).
+ * - **소비**: [EditorCommand.InsertText] dispatch 시 [consumePendingFormat] 으로
+ *   [TextFormat] 으로 변환 → [EditorCommand.InsertText.overrideFormat] 으로 전달 후
+ *   null 해제.
+ * - **해제**: [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] /
+ *   [EditorCommand.DeleteBackward] / [EditorCommand.DeleteForward] /
+ *   [EditorCommand.InsertParagraphBreak] / [EditorCommand.Undo] / [EditorCommand.Redo] /
+ *   [EditorCommand.AddOverlay] / [EditorCommand.RemoveOverlay] /
+ *   [EditorCommand.ApplyParagraphFormat] / [EditorCommand.ApplyPageSettings] /
+ *   [EditorCommand.InsertNewPageAfter] / [EditorCommand.SplitPageAtCursor] /
+ *   [EditorCommand.MergeAdjacentPages] dispatch 시 null 해제.
+ *   [setDocument] 호출 시에도 null 해제.
+ * - **보존**: [EditorCommand.RollbackToSnapshot] dispatch 시 pending 보존 (IME
+ *   composing 흐름에서 RollbackToSnapshot + InsertText 순서로 dispatch 되므로
+ *   pending 이 소비되어야 함).
+ *
+ * # Undo 비대상 (D3 = A)
+ *
+ * pendingFormat 설정은 Document mutation 이 아니므로 UndoStack 에 push 되지 않습니다.
+ * Undo 실행 시 pendingFormat 은 자동 해제됩니다.
+ *
+ * # SSoT 관계
+ *
+ * [com.starpiece.docunote.domain.document.model.Run.format] 은 영속 서식의 SSoT.
+ * pendingFormat 은 "아직 입력되지 않은 미래 서식 의도"의 transient state 입니다
+ * (cursor blink / scroll position 과 동일 성격).
+ *
+ * @see EditorCommand.ApplyTextFormat
+ * @see consumePendingFormat
+ * @see mergePendingFormat
+ * @see shouldClearPendingFormat
+ */
+ val pendingFormat: StateFlow<TextFormatPatch?> = _pendingFormat.asStateFlow()
+
  // ========================================
  // dispatch 진입점
  // ========================================
 
  /**
- * [EditorCommand] 를 [EditorEngine] 에 위임 + 5 [StateFlow] 갱신.
+ * [EditorCommand] 를 [EditorEngine] 에 위임 + 6 [StateFlow] 갱신.
  *
- * # 처리 흐름
+ * # 처리 흐름 (4-phase pending format 통합)
  *
- * 1. [viewModelScope] 안 [launch] (suspend 진입점은 없으나 viewModelScope coroutine context
- * 안에서 일관 처리).
- * 2. [EditorEngine.execute] 호출 — 4-step atomic transaction.
- * 3. [EditorResult.document] 가 [_document.value] 와 referential equality (`!==`) 비교 —
- * mutation 발생 여부 판정.
- * 4. mutation 발생 시 [_document] 갱신 + [_documentVersion] += 1 (UDQ-6 = C).
- * 5. [_cursor] / [_selection] / [_lastOutcome] 갱신 (mutation 무관 — 항상 갱신).
+ * **Phase 1**: [shouldClearPendingFormat] 으로 본 [command] 가 [pendingFormat] 해제 대상인지
+ * 사전 판정. [EditorCommand.InsertText] / [EditorCommand.ApplyTextFormat] /
+ * [EditorCommand.RollbackToSnapshot] 은 각각 소비 / 갱신 / 보존 path 이므로 해제 대상 아님.
+ *
+ * **Phase 2**: [EditorCommand.InsertText] 이고 [pendingFormat] 이 non-null 이면
+ * [consumePendingFormat] 으로 [TextFormat] 변환 + [EditorCommand.InsertText.overrideFormat]
+ * 설정. 변환 후 [_pendingFormat] 은 null 해제 (1회 소비 보장).
+ *
+ * **Phase 3**: [EditorEngine.execute] 호출 — 4-step atomic transaction.
+ *
+ * **Phase 4**: 결과 분기:
+ * - collapsed [EditorCommand.ApplyTextFormat] + [ExecutionOutcome.NoOp] → [mergePendingFormat]
+ *   으로 pending 설정/누적.
+ * - Phase 1 에서 해제 대상 판정됨 → [_pendingFormat] null 해제.
+ * - range [EditorCommand.ApplyTextFormat] + [ExecutionOutcome.Success] → [_pendingFormat]
+ *   null 해제 (range 적용은 pending 과 무관).
+ *
+ * **Phase 5**: [applyResult] 로 5 StateFlow 갱신 (document / cursor / selection /
+ * documentVersion / lastOutcome).
  *
  * # AutoSave 트리거 (D9 = A)
  *
- * [_documentVersion] 증가가 자동으로 [AutoSaveEffect] 의 `LaunchedEffect` 를 트리거합니다 —
+ * [_documentVersion] 증가가 자동으로 AutoSaveEffect 의 `LaunchedEffect` 를 트리거합니다 —
  * 본 ViewModel 안에서 별도 호출은 불필요 (Compose 의 declarative observation).
  *
  * @param command 실행할 [EditorCommand].
  */
  fun dispatch(command: EditorCommand) {
  viewModelScope.launch {
+ // Phase 1: pending format 해제 판정 (command 별 정책).
+ val shouldClearPending = shouldClearPendingFormat(command)
+
+ // Phase 2: InsertText 에서 pending format 소비.
+ val effectiveCommand = if (
+ command is EditorCommand.InsertText &&
+ command.overrideFormat == null &&
+ _pendingFormat.value != null
+ ) {
+ val consumedFormat = consumePendingFormat()
+ EditorCommand.InsertText(
+ text = command.text,
+ overrideFormat = consumedFormat
+ )
+ } else {
+ command
+ }
+
+ // Phase 3: EditorEngine 실행.
  val result: EditorResult = editorEngine.execute(
  document = _document.value,
  cursor = _cursor.value,
  selection = _selection.value,
- command = command
+ command = effectiveCommand
  )
+
+ // Phase 4: collapsed ApplyTextFormat NoOp 감지 → pending format 설정.
+ if (
+ command is EditorCommand.ApplyTextFormat &&
+ result.outcome is ExecutionOutcome.NoOp &&
+ _selection.value.isCollapsed
+ ) {
+ _pendingFormat.value = mergePendingFormat(_pendingFormat.value, command.patch)
+ } else if (shouldClearPending) {
+ _pendingFormat.value = null
+ }
+
+ // Phase 5: 5 StateFlow 갱신.
  applyResult(result)
  }
  }
@@ -241,6 +332,7 @@ class EditorViewModel(
  _selection.value = selection
  _documentVersion.value += 1L
  _lastOutcome.value = ExecutionOutcome.Success
+ _pendingFormat.value = null
  }
 
  // ========================================
@@ -335,6 +427,108 @@ class EditorViewModel(
  }
 
  // ========================================
+ // 내부 helper — pending format 관리
+ // ========================================
+
+ /**
+ * [command] 에 따른 [pendingFormat] 해제 여부 판정.
+ *
+ * # 판정 정책
+ *
+ * - [EditorCommand.InsertText]: **소비** path (Phase 2 에서 [consumePendingFormat] 호출) →
+ *   본 메서드에서 false 반환 (해제는 Phase 2 에서 직접 처리).
+ * - [EditorCommand.ApplyTextFormat]: **갱신** path (Phase 4 에서 [mergePendingFormat] 호출) →
+ *   본 메서드에서 false 반환 (설정/해제는 Phase 4 에서 직접 처리).
+ * - [EditorCommand.RollbackToSnapshot]: **보존** — IME composing 흐름에서
+ *   RollbackToSnapshot + InsertText 순서로 dispatch 되므로 pending 이 소비되어야 함
+ *   (§2.5 IME composing 정합).
+ * - **나머지 모든 command**: [_pendingFormat] 이 non-null 이면 해제 대상.
+ *
+ * @param command dispatch 될 [EditorCommand].
+ * @return true 면 Phase 4 에서 [_pendingFormat] 을 null 로 해제.
+ */
+ private fun shouldClearPendingFormat(command: EditorCommand): Boolean =
+ when (command) {
+ is EditorCommand.InsertText -> false
+ is EditorCommand.ApplyTextFormat -> false
+ is EditorCommand.RollbackToSnapshot -> false
+ else -> _pendingFormat.value != null
+ }
+
+ /**
+ * [pendingFormat] 소비 — cursor 위치의 base format 에 pending patch 를 적용하여
+ * [TextFormat] 반환.
+ *
+ * # 알고리즘
+ *
+ * 1. [_pendingFormat] 에서 현재 [TextFormatPatch] 추출 (null 이면 default [TextFormat] 반환).
+ * 2. [_pendingFormat] 을 null 해제 (1회 소비 보장).
+ * 3. cursor 위치의 Run.format 을 base format 으로 결정:
+ *    - [com.starpiece.docunote.domain.document.findParagraph] 로 paragraph 검색.
+ *    - [com.starpiece.docunote.domain.document.findRunAtOffset] 로 charOffset 위치의 Run 검색.
+ *    - paragraph 또는 Run 이 없으면 default [TextFormat].
+ * 4. [TextFormatPatch.applyTo] 로 base format 에 patch overlay → 완전한 [TextFormat] 반환.
+ *
+ * # DRY (UDQ-1 = B)
+ *
+ * [com.starpiece.docunote.domain.document.findRunAtOffset] (Domain Layer SSoT 유틸리티) 와
+ * [TextFormatPatch.applyTo] (Domain Layer SSoT 메서드) 를 재사용하여 Application Layer 에서
+ * 로직 중복을 제거합니다.
+ *
+ * @return pending patch 가 적용된 완전한 [TextFormat]. pending 이 null 이면 default [TextFormat].
+ */
+ private fun consumePendingFormat(): TextFormat {
+ val patch = _pendingFormat.value ?: return TextFormat()
+ _pendingFormat.value = null
+
+ val document = _document.value
+ val cursor = _cursor.value
+ val paragraph = document.findParagraph(cursor.paragraphId)
+ val baseFormat = if (paragraph != null) {
+ paragraph.findRunAtOffset(cursor.charOffset)?.format ?: TextFormat()
+ } else {
+ TextFormat()
+ }
+
+ return patch.applyTo(baseFormat)
+ }
+
+ /**
+ * 기존 [existing] pending 에 새 [incoming] patch 를 누적 병합.
+ *
+ * # 병합 정책
+ *
+ * [incoming] 의 non-null field 가 [existing] 의 동일 field 를 덮어씁니다.
+ * [incoming] 의 null field 는 [existing] 의 값을 보존합니다.
+ * [existing] 이 null 이면 [incoming] 이 그대로 pending 이 됩니다.
+ *
+ * # 예시
+ *
+ * - `mergePendingFormat(bold=true, italic=true)` → `TextFormatPatch(bold=true, italic=true)`
+ * - `mergePendingFormat(bold=true, bold=false)` → `TextFormatPatch(bold=false)` (토글 해제)
+ * - `mergePendingFormat(null, bold=true)` → `TextFormatPatch(bold=true)`
+ *
+ * @param existing 현재 [_pendingFormat] 값. null 이면 누적 대상 없음.
+ * @param incoming 새로 적용될 [TextFormatPatch].
+ * @return 누적 병합된 [TextFormatPatch].
+ */
+ private fun mergePendingFormat(
+ existing: TextFormatPatch?,
+ incoming: TextFormatPatch
+ ): TextFormatPatch {
+ if (existing == null) return incoming
+ return TextFormatPatch(
+ fontFamily = incoming.fontFamily ?: existing.fontFamily,
+ fontSize = incoming.fontSize ?: existing.fontSize,
+ bold = incoming.bold ?: existing.bold,
+ italic = incoming.italic ?: existing.italic,
+ underline = incoming.underline ?: existing.underline,
+ strikethrough = incoming.strikethrough ?: existing.strikethrough,
+ color = incoming.color ?: existing.color
+ )
+ }
+
+ // ========================================
  // 내부 helper — [EditorResult] 적용
  // ========================================
 
@@ -342,6 +536,9 @@ class EditorViewModel(
  * [EditorResult] 를 5 [StateFlow] 에 적용 — [dispatch] 의 결과 처리 본문.
  *
  * UDQ-6 = C 의 [_documentVersion] 증가 정책은 본 메서드에서만 결정됩니다.
+ *
+ * [pendingFormat] 은 본 메서드의 책임 밖입니다 — [dispatch] 의 Phase 2 / Phase 4 에서
+ * 직접 관리됩니다.
  */
  private fun applyResult(result: EditorResult) {
  // UDQ-6 = C: Document 인스턴스 변경 시만 documentVersion ++

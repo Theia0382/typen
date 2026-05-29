@@ -4,6 +4,7 @@ import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.TextFormat
 
 /**
  * 사용자 액션을 표현하는 sealed interface — Editor 현재 single dispatch 진입점.
@@ -45,11 +46,22 @@ sealed interface EditorCommand {
      * 삽입합니다 (Run.format 보존). charOffset 이 정확히 Run 경계라면 cursor.format 정책에
      * 따라 직전 Run append 또는 새 Run 분할로 결정됩니다.
      *
+     * [overrideFormat] 이 non-null 이면 cursor 위치의 기존 Run.format 대신 [overrideFormat] 으로
+     * 새 Run 을 생성합니다. collapsed-selection 서식 토글 (Pending Format) 소비 시 ViewModel 이
+     * 설정합니다. [overrideFormat] 이 null 이면 기존 동작 (cursor 위치 Run.format 사용) 과
+     * 동일합니다.
+     *
      * Editor spec v0.3 §4.1.
      *
      * @property text 삽입할 문자열. 빈 문자열이면 no-op.
+     * @property overrideFormat 삽입 시 사용할 명시적 [TextFormat]. null 이면 cursor 위치
+     *           Run.format 을 사용합니다 (기본 동작). Pending Format 소비 시 ViewModel 이
+     *           [TextFormatPatch.applyTo] 로 생성한 완전한 [TextFormat] 을 전달합니다.
      */
-    data class InsertText(val text: String) : EditorCommand
+    data class InsertText(
+        val text: String,
+        val overrideFormat: TextFormat? = null
+    ) : EditorCommand
 
     /**
      * Backspace — cursor 직전 char 삭제.

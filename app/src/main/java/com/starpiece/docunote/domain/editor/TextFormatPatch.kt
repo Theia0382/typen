@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.editor
 
 import com.starpiece.docunote.domain.document.model.FontFamily
+import com.starpiece.docunote.domain.document.model.TextFormat
 
 /**
  * [com.starpiece.docunote.domain.document.model.TextFormat] 의 partial diff — nullable field 만
@@ -41,4 +42,28 @@ data class TextFormatPatch(
     val underline: Boolean? = null,
     val strikethrough: Boolean? = null,
     val color: Int? = null
-)
+) {
+
+    /**
+     * [base] [TextFormat] 에 본 patch 를 적용한 새 [TextFormat] 반환.
+     *
+     * null 인 field 는 [base] 의 값을 보존하고, non-null field 만 교체합니다.
+     *
+     * **공통 유틸리티 — DRY 추출 (UDQ-1 = B)**:
+     * EditorEngineImpl, EditorViewModel, EditorScreen 등 여러 레이어에서
+     * 동일한 "patch 적용" 로직이 필요하므로 [TextFormatPatch] 의 인스턴스 메서드로
+     * 추출하여 단일 진실 공급원을 유지합니다.
+     *
+     * @param base 패치 적용 대상 [TextFormat].
+     * @return [base] 에 본 patch 의 non-null field 를 overlay 한 새 [TextFormat].
+     */
+    fun applyTo(base: TextFormat): TextFormat = base.copy(
+        fontFamily = fontFamily ?: base.fontFamily,
+        fontSize = fontSize ?: base.fontSize,
+        bold = bold ?: base.bold,
+        italic = italic ?: base.italic,
+        underline = underline ?: base.underline,
+        strikethrough = strikethrough ?: base.strikethrough,
+        color = color ?: base.color
+    )
+}
