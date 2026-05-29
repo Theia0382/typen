@@ -18,7 +18,7 @@ import kotlin.math.abs
  * 책임:
  * - android.graphics.Paint를 사용한 실제 텍스트 측정
  * - PaintPool을 통한 Paint 재사용으로 성능 최적화
- * - pixel 측정 결과를 EMU (Long) 로 변환하여 반환
+ * - 내부 Paint 측정 결과를 CoordinateSystem을 통해 EMU (Long) 로 변환하여 반환
  *
  * 순환 의존성 제거:
  * - DPI 값을 직접 주입받음 (PositionCalculator 의존성 제거)
@@ -33,7 +33,7 @@ import kotlin.math.abs
  * ```
  *
  * @property paintPool Paint 객체 풀
- * @property dpi 화면 DPI (pixel → EMU 변환용)
+ * @property dpi 화면 DPI (Paint 측정값 → EMU 변환에 사용)
  * @see ITextMeasurement
  * @see PaintPool
  */
@@ -121,8 +121,8 @@ class AndroidTextMeasurement(
     /**
      * 텍스트 줄 바꿈 위치 계산
      *
-     * 입력 maxWidthEmu (EMU) 를 pixel 로 변환 후 Android Paint.breakText() 에 전달한다.
-     * 반환값 (char count) 은 단위 무관 그대로 반환.
+     * 입력 maxWidthEmu (EMU) 를 CoordinateSystem을 통해 Paint 단위로 변환 후
+     * Android Paint.breakText() 에 전달한다. 반환값 (char count) 은 단위 무관 그대로 반환.
      *
      * @param format TextFormat (폰트, 크기, 스타일)
      * @param text 전체 텍스트
@@ -153,7 +153,7 @@ class AndroidTextMeasurement(
                 maxWidthEmu: $maxWidthEmu
                 maxWidthPixel: $maxWidthPixel
                 결과 (count): $count
-                결과 (measuredWidth): ${measuredWidth[0]}
+                결과 (measuredWidthPx): ${measuredWidth[0]}
                 ========================================
             """.trimIndent())
         }
