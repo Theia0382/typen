@@ -236,6 +236,53 @@ class EditorViewModel(
  val pendingFormat: StateFlow<TextFormatPatch?> = _pendingFormat.asStateFlow()
 
  // ========================================
+ // Composing 감지 — IME composing group 연동
+ // ========================================
+
+ /**
+ * IME composing 상태 변경 알림 — [EditorEngine] 의 undo group 을 시작/확정.
+ *
+ * # 책임
+ *
+ * Presentation Layer (EditorScreen 의 `BasicTextField.onValueChange`) 가 `TextFieldValue.composition`
+ * non-null/null 전이를 감지하여 본 메서드를 호출합니다. 본 메서드는 composing 시작/종료에 대응하여
+ * [EditorEngine.beginUndoGroup] / [EditorEngine.commitUndoGroup] 을 호출하여 IME composing 기간의
+ * 모든 mutation (RollbackToSnapshot + InsertText 반복) 을 단일 Undo entry 로 묶습니다.
+ *
+ * # 호출 시점
+ *
+ * - [isComposing] == true: composing 진입 (TextFieldValue.composition 이 null → non-null 전이).
+ *   [EditorEngine.isUndoGroupActive] 가 false 일 때만 [EditorEngine.beginUndoGroup] 호출 (중복 방지).
+ * - [isComposing] == false: composing 종료 (TextFieldValue.composition 이 non-null → null 전이,
+ *   즉 commit 또는 cancel). [EditorEngine.isUndoGroupActive] 가 true 일 때만
+ *   [EditorEngine.commitUndoGroup] 호출 (빈 호출 방지).
+ *
+ * # navigation/control 키 연동
+ *
+ * EditorScreen 의 composing commit guard (방향키/Backspace 등 입력 시 composition = null 강제) →
+ * onValueChange 트리거 → composition == null 감지 → `notifyComposingStateChanged(false)` →
+ * commitUndoGroup 자연 발생. 별도 dispatch 내 group 관리 불필요.
+ *
+ * # 방어적 설계
+ *
+ * - 이미 group active 인 상태에서 `isComposing = true` 재호출 → no-op (중복 beginGroup 방지).
+ * - group inactive 인 상태에서 `isComposing = false` 호출 → no-op (빈 commitGroup 방지).
+ *
+ * @param isComposing true = composing 진입, false = composing 종료 (commit/cancel).
+ *
+ * @see EditorEngine.beginUndoGroup
+ * @see EditorEngine.commitUndoGroup
+ * @see EditorEngine.isUndoGroupActive
+ */
+ fun notifyComposingStateChanged(isComposing: Boolean) {
+ if (isComposing && !editorEngine.isUndoGroupActive) {
+ editorEngine.beginUndoGroup()
+ } else if (!isComposing && editorEngine.isUndoGroupActive) {
+ editorEngine.commitUndoGroup()
+ }
+ }
+
+ // ========================================
  // dispatch 진입점
  // ========================================
 
