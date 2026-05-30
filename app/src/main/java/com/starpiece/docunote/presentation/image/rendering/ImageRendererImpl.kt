@@ -327,7 +327,7 @@ class ImageRendererImpl(
      * @see HandleRenderer.renderHandles
      * @see com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions
      */
-    fun renderHandles(canvas: Canvas, element: ImageElement) {
+    override fun renderHandles(canvas: Canvas, element: ImageElement) {
         //  () — HandleRenderer 위임 ( 정합)
         handleRenderer.renderHandles(
             canvas = canvas,

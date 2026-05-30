@@ -6,14 +6,14 @@ import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.shape.ShapeEngine
 import com.starpiece.docunote.presentation.handwriting.rendering.HandwritingRenderer
-import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
 import com.starpiece.docunote.presentation.layout.AndroidTextMeasurement
 import com.starpiece.docunote.presentation.layout.PaintPool
+import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
+import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.TextRendererImpl
 import com.starpiece.docunote.presentation.rendering.ViewportCalculator
-import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
 
 /**
  * Editor 모듈의 공유 의존성
@@ -41,8 +41,8 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  * ├── ShapeEngine ← (Document)
  * ├── ImageEngine ← (Document)
  * ├── HandwritingRenderer ← (dpi) // [StrokeRenderer] interface
- * ├── ShapeRendererImpl ← (dpi) // [com.starpiece.docunote.presentation.rendering.ShapeRenderer] interface
- * ├── ImageRendererImpl ← (ImageBitmapCache, dpi, byteSourceResolver) // [com.starpiece.docunote.presentation.rendering.ImageRenderer] interface
+ * ├── ShapeRenderer ← (dpi)
+ * ├── ImageRenderer ← (ImageBitmapCache, dpi, byteSourceResolver)
  * └── RenderingPipeline ← (DefaultPageRenderer ← 5 sub-renderer)
  * ```
  *
@@ -55,8 +55,8 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  * @property shapeEngine 도형 CRUD 엔진
  * @property imageEngine 이미지 CRUD 엔진
  * @property handwritingRenderer 손글씨 렌더러 ([com.starpiece.docunote.presentation.rendering.StrokeRenderer])
- * @property shapeRenderer 도형 렌더러 ([com.starpiece.docunote.presentation.rendering.ShapeRenderer])
- * @property imageRenderer 이미지 렌더러 ([com.starpiece.docunote.presentation.rendering.ImageRenderer])
+ * @property shapeRenderer 도형 렌더러 ([ShapeRenderer])
+ * @property imageRenderer 이미지 렌더러 ([ImageRenderer])
  * @property renderingPipeline [RenderingPipeline] interface — 매체 무관 단일 진입점
  * @property viewportCalculator 가시 영역 산출 + zoom/pan transform clamp + cumulative content
  * size 산출 책임 ([ViewportCalculator] ISP interface). EditorCanvas 가 의존.
@@ -73,8 +73,8 @@ data class EditorDependencies(
  val shapeEngine: ShapeEngine,
  val imageEngine: ImageEngine,
  val handwritingRenderer: HandwritingRenderer,
- val shapeRenderer: ShapeRendererImpl,
- val imageRenderer: ImageRendererImpl,
+ val shapeRenderer: ShapeRenderer,
+ val imageRenderer: ImageRenderer,
  val renderingPipeline: RenderingPipeline,
  val viewportCalculator: ViewportCalculator,
  val inputCoordinateResolver: InputCoordinateResolver

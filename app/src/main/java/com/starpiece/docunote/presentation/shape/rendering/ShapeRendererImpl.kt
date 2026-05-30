@@ -251,7 +251,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * @param end 현재 끝점 (EMU)
      * @param style 도형 스타일
      */
-    fun renderLiveShape(
+    override fun renderLiveShape(
         canvas: Canvas,
         type: ShapeType,
         start: PointEMU,
@@ -312,7 +312,7 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * @see HandleRenderer.renderHandles
      * @see com.starpiece.docunote.domain.layout.model.HandlePosition.boundsHandlePositions
      */
-    fun renderHandles(canvas: Canvas, element: ShapeElement) {
+    override fun renderHandles(canvas: Canvas, element: ShapeElement) {
         //  () — HandleRenderer 위임 ( 정합)
         handleRenderer.renderHandles(
             canvas = canvas,

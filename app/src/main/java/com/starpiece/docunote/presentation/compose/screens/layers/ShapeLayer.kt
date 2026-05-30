@@ -12,8 +12,8 @@ import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.LiveShapeState
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
-import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
 
 /**
  * ShapeLayer Composable - 도형 렌더링 레이어
@@ -46,7 +46,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  *
  * Compose 최적화:
  * - liveShapeState / selectedShapeElement가 null이면 Canvas 그리기 연산 스킵
- * - ShapeRendererImpl의 Paint 풀링으로 GC 압력 제거
+ * - ShapeRenderer의 Paint 풀링으로 GC 압력 제거
  * - 불필요한 recomposition 방지: 파라미터 변경 시에만 재렌더링
  *
  * @param liveShapeState 실시간 도형 프리뷰 상태 (null이면 그리기 중 아님).
@@ -61,14 +61,14 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  *
  * @see com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer InkPreviewLayer 패턴 참조
  * @see com.starpiece.docunote.application.viewmodel.ShapeViewModel 상태 관리
- * @see com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl 렌더링 위임
+ * @see com.starpiece.docunote.presentation.rendering.ShapeRenderer 렌더링 위임
  * @see com.starpiece.docunote.presentation.compose.editor.EditorCanvas 레이어 배치
  */
 @Composable
 fun ShapeLayer(
     liveShapeState: LiveShapeState?,
     selectedShapeElement: ShapeElement?,
-    shapeRenderer: ShapeRendererImpl,
+    shapeRenderer: ShapeRenderer,
     transformState: TransformState = TransformState.IDENTITY,
     modifier: Modifier = Modifier
 ) {
@@ -79,7 +79,7 @@ fun ShapeLayer(
             // 1. liveShape 실시간 프리뷰 렌더링 (Canvas Transform 적용)
             // 사용자가 터치/드래그로 도형을 그리고 있는 동안의 실시간 프리뷰입니다.
             // LiveShapeState의 좌표는 EMU (Content 좌표계)이므로,
-            // ShapeRendererImpl 내부에서 EMU -> Pixel 변환 후 Canvas Transform으로 Content -> Screen 변환합니다.
+            // ShapeRenderer 내부에서 EMU -> Pixel 변환 후 Canvas Transform으로 Content -> Screen 변환합니다.
             // InkLayer 패턴과 동일한 Canvas Transform 방식입니다.
             if (liveShapeState != null) {
                 // CanvasTransformHelper 공유 확장 함수 사용
@@ -108,7 +108,7 @@ fun ShapeLayer(
             // 2. 선택된 도형의 편집 핸들 렌더링 (Canvas Transform 적용)
             // 선택된 도형의 바운딩 박스 꼭짓점/중점에 리사이즈 핸들을 표시합니다.
             // 핸들 좌표는 ShapeElement.getHandlePositions()에서 EMU로 제공되므로,
-            // ShapeRendererImpl.renderHandles() 내부에서 EMU -> Pixel 변환 후
+            // ShapeRenderer.renderHandles() 내부에서 EMU -> Pixel 변환 후
             // Canvas Transform으로 Content -> Screen 변환합니다.
             if (selectedShapeElement != null) {
                 CanvasTransformHelper.withViewportTransform(canvas, transformState) {
