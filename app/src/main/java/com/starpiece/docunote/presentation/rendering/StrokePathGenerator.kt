@@ -62,7 +62,7 @@ import kotlin.math.sqrt
  * @see StrokeElement
  * @see DeterministicBrush 굵기 계산 SSoT
  * @see CoordinateSystem 좌표 변환 SSoT
- * @see StrokePathConverter 기존 균일 굵기 Path 변환기 (PEN, HIGHLIGHTER용)
+ * @see BrushPathBuilder PenType 별 Path 산출 분기 (PEN/HIGHLIGHTER → generateCenterPath, PRESSURE_PEN → generateOutlinePath)
  */
 class StrokePathGenerator(
     private val dpi: Float
@@ -169,7 +169,7 @@ class StrokePathGenerator(
      * PEN, HIGHLIGHTER 등 가변 굵기가 불필요한 PenType용.
      * `Paint.style = Paint.Style.STROKE` + `Paint.strokeWidth`로 렌더링합니다.
      * Catmull-Rom 스플라인으로 부드러운 곡선을 생성하여,
-     * [StrokePathConverter.toPath]의 lineTo 방식 대비 곡선 품질이 향상됩니다.
+     * Catmull-Rom 보간으로 단순 lineTo 방식 대비 곡선 품질이 향상됩니다.
      *
      * @param stroke 변환할 Stroke (EMU 좌표)
      * @param reusePath 재사용할 Path 객체 (null이면 새로 생성)
