@@ -1,15 +1,10 @@
 package com.starpiece.docunote.domain.handwriting.model
 
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
-
 /**
  * 일반 펜 색상 팔레트
  *
  * PEN 및 PRESSURE_PEN 타입에서 사용하는 색상 정의.
- * ARGB 형식의 Int 값으로 저장되며, Compose Color와 상호 변환 가능합니다.
- *
- * 향후 DrawTab UI 구현 시 확장 예정
+ * ARGB 형식의 Int 값으로 저장됩니다.
  *
  * 색상 선택:
  * - 검정: 기본 필기
@@ -21,30 +16,20 @@ import androidx.compose.ui.graphics.toArgb
  * @see HighlighterColors 형광펜 색상 팔레트
  */
 object PenColors {
-    /**
-     * 검정 (기본 필기)
-     */
-    val BLACK = Color.Black.toArgb()  // 0xFF000000
+    /** 검정 (기본 필기) */
+    val BLACK = 0xFF000000.toInt()
 
-    /**
-     * 진한 파랑 (강조, 주석)
-     */
-    val BLUE = Color(0xFF0066CC).toArgb()
+    /** 진한 파랑 (강조, 주석) */
+    val BLUE = 0xFF0066CC.toInt()
 
-    /**
-     * 진한 빨강 (중요 표시, 오류)
-     */
-    val RED = Color(0xFFCC0000).toArgb()
+    /** 진한 빨강 (중요 표시, 오류) */
+    val RED = 0xFFCC0000.toInt()
 
-    /**
-     * 진한 초록 (확인, 추가 정보)
-     */
-    val GREEN = Color(0xFF009900).toArgb()
+    /** 진한 초록 (확인, 추가 정보) */
+    val GREEN = 0xFF009900.toInt()
 
-    /**
-     * 보라 (참고, 메모)
-     */
-    val PURPLE = Color(0xFF6633CC).toArgb()
+    /** 보라 (참고, 메모) */
+    val PURPLE = 0xFF6633CC.toInt()
 
     /**
      * 모든 일반 펜 색상 리스트

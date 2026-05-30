@@ -1,7 +1,6 @@
 package com.starpiece.docunote.di
 
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.handwriting.StrokeEngine
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.image.ImageEngine
@@ -39,7 +38,6 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  * ├── TextRendererImpl ← (PaintPool) // [TextRenderer] interface 표준 구현
  * ├── PositionCalculator ← (Document, screenDensity, AndroidTextMeasurement)
  * ├── LayoutEngine ← (TextMeasurement, densityDpi, LineBreaker)
- * ├── StrokeEngine ← (Document)
  * ├── ShapeEngine ← (Document)
  * ├── ImageEngine ← (Document)
  * ├── HandwritingRenderer ← (dpi) // [StrokeRenderer] interface
@@ -54,7 +52,6 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  * @property textRenderer 텍스트 렌더러 ([TextRendererImpl] — 표준 구현)
  * @property positionCalculator 좌표 변환 및 HitTest
  * @property layoutEngine 레이아웃 계산기
- * @property strokeEngine 손글씨 스트로크 엔진
  * @property shapeEngine 도형 CRUD 엔진
  * @property imageEngine 이미지 CRUD 엔진
  * @property handwritingRenderer 손글씨 렌더러 ([com.starpiece.docunote.presentation.rendering.StrokeRenderer])
@@ -73,7 +70,6 @@ data class EditorDependencies(
  val textRenderer: TextRendererImpl,
  val positionCalculator: PositionCalculator,
  val layoutEngine: LayoutEngine,
- val strokeEngine: StrokeEngine,
  val shapeEngine: ShapeEngine,
  val imageEngine: ImageEngine,
  val handwritingRenderer: HandwritingRenderer,

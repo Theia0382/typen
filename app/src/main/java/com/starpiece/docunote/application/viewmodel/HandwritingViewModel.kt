@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.StrokeElement
@@ -296,41 +295,14 @@ class HandwritingViewModel(
     /**
      * 누적된 point list 로부터 immutable [StrokeElement] 를 산출합니다.
      *
-     * # bounds 산출 정책 (I-PE1 invariant 보장)
-     *
-     * 누적된 point 의 (x, y) min/max 로부터 [RectEMU] 를 산출하며, 단일 점 / 정지 stroke
-     * 의 경우 [RectEMU.EPSILON] 만큼의 padding 을 자동 적용합니다.
+     * [StrokeElement.Companion.create] factory 에 위임 (SSoT).
      */
     private fun buildStrokeElement(
         points: List<StrokePoint>,
         penType: PenType,
         color: Int,
         baseWidth: Float
-    ): StrokeElement {
-        val xs = points.map { it.x }
-        val ys = points.map { it.y }
-        val minX = xs.min()
-        val maxX = xs.max()
-        val minY = ys.min()
-        val maxY = ys.max()
-
-        val bounds = RectEMU(
-            left = minX,
-            top = minY,
-            right = if (maxX > minX) maxX else minX + RectEMU.EPSILON,
-            bottom = if (maxY > minY) maxY else minY + RectEMU.EPSILON
-        )
-
-        return StrokeElement(
-            id = ElementId.generate(),
-            bounds = bounds,
-            zOrder = DEFAULT_Z_ORDER,
-            penType = penType,
-            color = color,
-            baseWidth = baseWidth,
-            points = points
-        )
-    }
+    ): StrokeElement = StrokeElement.create(points, penType, color, baseWidth)
 
     /**
      * [StrokeElement] 가 지우개 범위와 교차하는지 확인합니다 (2-단계 교차 감지).
@@ -444,10 +416,5 @@ class HandwritingViewModel(
          * 최소 유효 point 개수 — Catmull-Rom 보간이 의미를 가지는 최소치.
          */
         const val MIN_VALID_POINT_COUNT = 2
-
-        /**
-         * 신규 [StrokeElement] 의 default zOrder.
-         */
-        const val DEFAULT_Z_ORDER = 0
     }
 }

@@ -2,14 +2,12 @@ package com.starpiece.docunote.presentation.compose.screens.layers
 
 import android.graphics.Paint
 import android.graphics.Path
-import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
-import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
 
 /**
@@ -23,11 +21,9 @@ import com.starpiece.docunote.presentation.rendering.StrokePathGenerator
  * 본 helper 는 다음 3 가지 책임을 가진다 — 모두 [PenType] 분기에 의존:
  *
  * 1. **buildLiveStrokeElement** — `List<StrokePoint>` + [PenConfig] → 임시 [StrokeElement] 산출.
- *    [com.starpiece.docunote.application.viewmodel.HandwritingViewModel.buildStrokeElement]
- *    (영구 stroke commit 시 산출 path) 의 *시각화 전용 path* — 매 frame 신규 산출
- *    (KISS). [ElementId.generate] 활용 — 영구 저장 0
- *    (시각화만 활용, endLiveStroke 시 별도 [StrokeElement] 가 [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay]
- *    로 dispatch).
+ *    [StrokeElement.Companion.create] factory 에 위임 (SSoT) — 매 frame 신규 산출
+ *    (KISS). 시각화만 활용, endLiveStroke 시 별도 [StrokeElement] 가
+ *    [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay] 로 dispatch.
  * 2. **buildPath** — [StrokeElement] → [Path] 산출. PenType 분기:
  *    - PEN / HIGHLIGHTER → [StrokePathGenerator.generateCenterPath] (Catmull-Rom 보간 — 부드러운 곡선)
  *    - PRESSURE_PEN → [StrokePathGenerator.generateOutlinePath] (variable-width outline — 필압 반영)
@@ -78,19 +74,15 @@ internal object BrushPathBuilder {
      *
      * 매 frame 신규 산출 (cache 0).
      *
-     * [com.starpiece.docunote.application.viewmodel.HandwritingViewModel.buildStrokeElement]
-     * 의 영구 stroke commit path 와 정합 (bounds 산출 + ElementId.generate + DEFAULT_Z_ORDER).
-     * 단, 본 helper 는 시각화 전용 — endLiveStroke 시 dispatch 되는 [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay]
-     * 의 [StrokeElement] 와 별개 인스턴스 (영구 저장 0).
+     * [StrokeElement.Companion.create] factory 에 위임 (SSoT). 영구 stroke commit path
+     * ([com.starpiece.docunote.application.viewmodel.HandwritingViewModel]) 와 동일한
+     * bounds 산출 + I-PE1 invariant 보장.
      *
-     * # bounds invariant (I-PE1)
+     * 본 helper 는 시각화 전용 — endLiveStroke 시 dispatch 되는
+     * [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay] 의 [StrokeElement] 와
+     * 별개 인스턴스 (영구 저장 0).
      *
-     * [StrokeElement] 는 `bounds.width > 0 && bounds.height > 0` invariant 를 가진다.
-     * 단일 point / 수평 line / 수직 line 케이스에서는 [RectEMU.EPSILON] padding 자동 적용.
-     *
-     * @param points 누적된 [StrokePoint] list (page-local EMU 좌표 + 필압).
-     *   [HandwritingViewModel.MIN_VALID_POINT_COUNT] 미만 케이스에서도 본 helper 는
-     *   visualization 정합 path 를 보장 ([RectEMU.EPSILON] padding 활용).
+     * @param points 누적된 [StrokePoint] list (page-local EMU 좌표 + 필압). 비어있으면 안 됩니다.
      * @param penType 펜 타입 ([PenType]).
      * @param color ARGB Int 색상 ([PenConfig.color]).
      * @param baseWidth 기본 선 굵기 (Points 단위 — [PenConfig.baseWidth]).
@@ -101,40 +93,7 @@ internal object BrushPathBuilder {
         penType: PenType,
         color: Int,
         baseWidth: Float
-    ): StrokeElement {
-        require(points.isNotEmpty()) {
-            "buildLiveStrokeElement: points must not be empty (caller should guard early-return)"
-        }
-
-        // bounds 산출 — HandwritingViewModel.buildStrokeElement 정합 (I-PE1 invariant 보장).
-        // StrokePoint.x/y (Long EMU) 자연 산술 — RectEMU(Long) 직접 구성, narrow conversion 0.
-        var minX = Long.MAX_VALUE
-        var maxX = Long.MIN_VALUE
-        var minY = Long.MAX_VALUE
-        var maxY = Long.MIN_VALUE
-        for (point in points) {
-            if (point.x < minX) minX = point.x
-            if (point.x > maxX) maxX = point.x
-            if (point.y < minY) minY = point.y
-            if (point.y > maxY) maxY = point.y
-        }
-        val bounds = RectEMU(
-            left = minX,
-            top = minY,
-            right = if (maxX > minX) maxX else minX + RectEMU.EPSILON,
-            bottom = if (maxY > minY) maxY else minY + RectEMU.EPSILON
-        )
-
-        return StrokeElement(
-            id = ElementId.generate(),
-            bounds = bounds,
-            zOrder = DEFAULT_Z_ORDER,
-            penType = penType,
-            color = color,
-            baseWidth = baseWidth,
-            points = points
-        )
-    }
+    ): StrokeElement = StrokeElement.create(points, penType, color, baseWidth)
 
     /**
      * [StrokeElement] → [Path] 산출 ([PenType] 분기).
@@ -249,13 +208,4 @@ internal object BrushPathBuilder {
         return true
     }
 
-    // ===== 내부 상수 =====
-
-    /**
-     * 임시 [StrokeElement] 의 default zOrder.
-     *
-     * [com.starpiece.docunote.application.viewmodel.HandwritingViewModel.DEFAULT_Z_ORDER]
-     * 와 정합 (DRY 정합 — 시각화 전용 inst 이므로 zOrder 영향 없음).
-     */
-    private const val DEFAULT_Z_ORDER = 0
 }

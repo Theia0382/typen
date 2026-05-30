@@ -4,8 +4,6 @@ import android.content.Context
 import android.view.View
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.repository.DocumentRepository
-import com.starpiece.docunote.domain.handwriting.StrokeEngine
-import com.starpiece.docunote.domain.handwriting.StrokeEngineImpl
 import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.image.ImageEngineImpl
@@ -75,7 +73,6 @@ import org.koin.dsl.module
  * ├── PositionCalculator ← (Document, screenDensity, ITextMeasurement, Logger)
  * ├── CursorManager
  * ├── DocumentRepository (from DataModule)
- * ├── StrokeEngine ← () [— builder-only, Document 의존 폐기]
  * ├── ShapeEngine ← (Document) []
  * ├── SelectionManager ← (TextEditorEngine, LayoutEngine, Logger)
  * ├── DocumentManager ← (TextEditorEngine, DocumentRepository, LayoutEngine)
@@ -83,10 +80,6 @@ import org.koin.dsl.module
  * ├── TextInputViewModel ← (TextEditorEngine, LayoutEngine)
  * ├── FormattingViewModel ← (TextEditorEngine, SelectionManager, LayoutEngine) [bugfix]
  * └── ParagraphViewModel ← (TextEditorEngine, LayoutEngine, SelectionManager)
- *
- * RenderingViewModel
- * ├── RenderingPipeline
- * └── StrokeEngine
  *
  * ShapeViewModel []
  * ├── ShapeEngine
@@ -241,18 +234,6 @@ val viewModelModule = module {
  }
 
  /**
- * StrokeEngine Factory — Page-First Domain Model
- *
- * [StrokeEngine] 은 builder-only 책임으로, `Document` 인자가 필요하지 않으며, 진행 중 stroke 의
- * point 누적 + immutable [com.starpiece.docunote.domain.document.model.StrokeElement]
- * 산출만 담당합니다 (Document mutation 은 EditorEngine.execute 의 4-step
- * atomic transaction 으로 통합).
- */
- factory<StrokeEngine> {
- StrokeEngineImpl()
- }
-
- /**
  * HandwritingRenderer Factory
  *
  * 손글씨 렌더링을 담당합니다.
@@ -268,7 +249,6 @@ val viewModelModule = module {
  *
  * 도형 CRUD 엔진입니다.
  * Document를 순회하여 ShapeElement를 관리합니다.
- * 패턴 참조: StrokeEngine Factory
  *
  * @param document Document 인스턴스
  */
@@ -490,9 +470,8 @@ val viewModelModule = module {
  val lineBreaker: ILineBreaker = get { parametersOf(textMeasurement) }
  val layoutEngine: LayoutEngine = get { parametersOf(textMeasurement, lineBreaker) }
  val positionCalculator: PositionCalculator = get { parametersOf(document, screenDensity, textMeasurement, layoutEngine) }
- // [StrokeEngine] / [ShapeEngine] / [ImageEngine] — builder-only 책임
+ // [ShapeEngine] / [ImageEngine] — builder-only 책임
  // (Document mutation 은 EditorEngine.execute 4-step transaction 흡수).
- val strokeEngine: StrokeEngine = get()
  val shapeEngine: ShapeEngine = get()
  val imageEngine: ImageEngine = get()
 
@@ -540,7 +519,6 @@ val viewModelModule = module {
  textRenderer = textRendererImpl,
  positionCalculator = positionCalculator,
  layoutEngine = layoutEngine,
- strokeEngine = strokeEngine,
  shapeEngine = shapeEngine,
  imageEngine = imageEngine,
  handwritingRenderer = handwritingRenderer,
@@ -605,7 +583,7 @@ val viewModelModule = module {
  * - [EditorViewModel] — `parametersOf(editorViewModel)` 으로 호출 site (EditorScreen) 가
  * 명시 전달. EditorScope 의 koinViewModel 로 산출된 동일 인스턴스가 cascading 된다.
  * HandwritingViewModel 은 EditorViewModel.dispatch / document StateFlow / cursor StateFlow
- * 를 단일 의존으로 사용한다 (별도 LayoutEngine / StrokeEngine 의존 없음).
+ * 를 단일 의존으로 사용한다 (별도 LayoutEngine 의존 없음).
  *
  * @param editorViewModel [EditorViewModel] 인스턴스 (호출 site 가 parametersOf 로 전달).
  */
