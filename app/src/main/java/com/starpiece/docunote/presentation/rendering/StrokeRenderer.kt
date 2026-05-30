@@ -15,7 +15,7 @@ import com.starpiece.docunote.domain.document.model.StrokeElement
  * 본 interface 는 다음을 명시적으로 책임지지 않는다 (책임 분리):
  *
  * - 좌표 변환 (EMU ↔ pixel) — `CoordinateSystem` 책임
- * - Stroke 입력 / 편집 / 자료 구조 — `StrokeEngine` 책임
+ * - Stroke 입력 / 편집 / 자료 구조 — HandwritingViewModel 책임
  * - 텍스트 / 도형 / 이미지 / 배경 — 별도 sub-renderer 책임
  *
  * # 좌표 계약
