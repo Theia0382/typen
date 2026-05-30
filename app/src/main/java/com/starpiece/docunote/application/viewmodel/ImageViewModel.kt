@@ -123,7 +123,7 @@ class ImageViewModel(
         private const val TAG = "ImageViewModel"
 
         /** 다운샘플링 최대 dimension (LRU 캐시 정합 — Bitmap 크기 상한). */
-        private const val MAX_RENDER_DIMENSION = 2048
+        internal const val MAX_RENDER_DIMENSION = 2048
     }
 
     // ==================== StateFlow ====================

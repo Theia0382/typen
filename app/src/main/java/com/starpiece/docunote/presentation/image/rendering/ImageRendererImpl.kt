@@ -230,7 +230,7 @@ class ImageRendererImpl(
      * @param canvas Android Canvas (nativeCanvas)
      * @param element 렌더링할 ImageElement
      */
-    fun renderImageElement(canvas: Canvas, element: ImageElement) {
+    private fun renderImageElement(canvas: Canvas, element: ImageElement) {
         //   (, ):
         //   [ImageElement] 의 `referenceKey` (`.dnote` v2.1 §6.6.4 의 `media/img-{uuid}.{ext}`)
         //   를 [imageBitmapCache] 에 query — cache miss 시 byteSource lambda 가
@@ -278,27 +278,6 @@ class ImageRendererImpl(
         }
     }
 
-    /**
-     * 복수 이미지 일괄 렌더링
-     *
-     * 여러 ImageElement를 순회하며 렌더링합니다.
-     * RenderingPipeline의 renderImageLayer()에서 호출됩니다.
-     *
-     * @param canvas Android Canvas (nativeCanvas)
-     * @param elements 렌더링할 ImageElement 리스트
-     */
-    fun renderAll(canvas: Canvas, elements: List<ImageElement>) {
-        if (elements.isEmpty()) return
-
-        for (element in elements) {
-            renderImageElement(canvas, element)
-        }
-
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "renderAll: rendered ${elements.size} images")
-        }
-    }
-
     // ========== 공개 API: 편집 핸들 렌더링 ==========
 
     /**
@@ -335,40 +314,6 @@ class ImageRendererImpl(
             transform = element.transform,
             dpi = dpi
         )
-    }
-
-    // ========== 캐시 위임 ==========
-
-    /**
-     * 특정 이미지의 캐시 무효화
-     *
-     * 이미지 변경 시 호출하여 다음 렌더링에서 Bitmap을 재디코딩합니다.
-     *
-     * @param imageId ImageElement의 ID
-     */
-    fun invalidateCache(imageId: String) {
-        imageBitmapCache.invalidate(imageId)
-    }
-
-    /**
-     * 전체 캐시 초기화
-     */
-    fun clearCache() {
-        imageBitmapCache.clear()
-    }
-
-    /**
-     * 리소스 정리
-     *
-     * Renderer 사용 종료 시 호출합니다.
-     * Bitmap 캐시를 해제합니다.
-     */
-    fun cleanup() {
-        imageBitmapCache.cleanup()
-        handleRenderer.cleanup()
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "cleanup: resources released")
-        }
     }
 
     // ========== Private 헬퍼 ==========
