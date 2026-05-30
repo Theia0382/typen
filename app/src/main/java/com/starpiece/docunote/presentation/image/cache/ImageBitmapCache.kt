@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.util.Log
 import android.util.LruCache
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.application.viewmodel.ImageViewModel
 
 /**
  * referenceKey → Bitmap 디코딩 + LRU 캐시 — Page-First Domain Model
@@ -28,7 +29,7 @@ import com.starpiece.docunote.BuildConfig
  * # 캐시 정책
  *
  * - 최대 크기: [MAX_CACHE_SIZE_BYTES] (50MB, Bitmap 바이트 크기 기준).
- * - 최대 렌더링 해상도: [MAX_RENDER_DIMENSION] (2048x2048).
+ * - 최대 렌더링 해상도: [ImageViewModel.MAX_RENDER_DIMENSION] (2048x2048).
  * - 다운샘플링: [BitmapFactory.Options.inSampleSize] 사용.
  * - LRU 정책으로 오래된 Bitmap 자동 제거.
  *
@@ -51,11 +52,6 @@ class ImageBitmapCache {
          * (2048 × 2048 × 4 = ~16.7MB / 장).
          */
         private const val MAX_CACHE_SIZE_BYTES = 50 * 1024 * 1024
-
-        /**
-         * 다운샘플링 최대 dimension — legacy ImageElement.MAX_RENDER_DIMENSION 정합.
-         */
-        const val MAX_RENDER_DIMENSION = 2048
     }
 
     /**
@@ -88,7 +84,7 @@ class ImageBitmapCache {
      *
      * 1. 캐시에서 조회 (referenceKey 기반).
      * 2. 캐시 미스 시 [byteSource] 호출 → byte[] → Bitmap 디코딩.
-     * 3. 다운샘플링 적용 ([MAX_RENDER_DIMENSION] 초과 시).
+     * 3. 다운샘플링 적용 ([ImageViewModel.MAX_RENDER_DIMENSION] 초과 시).
      * 4. 캐시에 저장.
      *
      * # byte source 책임
@@ -197,7 +193,7 @@ class ImageBitmapCache {
     // ========== Private 헬퍼 ==========
 
     /**
-     * 다운샘플링 비율 계산 — 이미지의 원본 크기가 [MAX_RENDER_DIMENSION] 을 초과하는 경우
+     * 다운샘플링 비율 계산 — 이미지의 원본 크기가 [ImageViewModel.MAX_RENDER_DIMENSION] 을 초과하는 경우
      * 적절한 inSampleSize 를 계산합니다 (2 의 거듭제곱).
      */
     private fun calculateInSampleSize(bytes: ByteArray): Int {
@@ -213,7 +209,7 @@ class ImageBitmapCache {
             return 1
         }
 
-        val maxDim = MAX_RENDER_DIMENSION
+        val maxDim = ImageViewModel.MAX_RENDER_DIMENSION
         var inSampleSize = 1
 
         if (width > maxDim || height > maxDim) {
