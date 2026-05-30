@@ -6,11 +6,11 @@ import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 import com.starpiece.docunote.domain.layout.model.PointEMU
 
 /**
- * 텍스트 sub-renderer interface (DOCUNOTE-157 Renderer Pipeline 재설계).
+ * 텍스트 sub-renderer interface.
  *
  * # 책임 (Renderer spec v0.1 §11.3)
  *
- * Page-First Domain Model v2 의 [Paragraph] 를 page-local 좌표계 안에서 단일 책임으로
+ * Page-First Domain Model 의 [Paragraph] 를 page-local 좌표계 안에서 단일 책임으로
  * 렌더링한다. 책임은 다음과 같이 좁게 한정된다:
  *
  * - 입력으로 받은 [paragraph] / [lineLayout] / [paragraphTopPageLocal] / [mediaContext] 만
@@ -34,11 +34,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  * - [paragraphTopPageLocal] 은 paragraph 의 좌상단 page-local EMU 좌표 (top-left corner) 다.
  * - Pixel 변환은 [mediaContext.dpi] 를 통해 구현체 내부에서 수행한다.
  *
- * # DOCUNOTE-157 Stage 6 — Legacy 폐기 완료
- *
- * 본 interface 의 표준 구현은 [TextRendererImpl] 이다. Stage 2~5 동안 임시 호환을 위해
- * 병존하던 `LegacyTextRenderer` 는 Stage 6 에서 폐기되었으며, 호출자의 v1 → v2 동작
- * 마이그레이션은 DOCUNOTE-158 후속 영역이다.
+ * 본 interface 의 표준 구현은 [TextRendererImpl] 이다.
  *
  * # 도메인 명명 — `TextRenderer`
  *

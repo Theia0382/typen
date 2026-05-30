@@ -2,11 +2,9 @@ package com.starpiece.docunote.domain.layout
 
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.createMockTextMeasurement
+import com.starpiece.docunote.createSimpleDocument
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.model.Paragraph
-import com.starpiece.docunote.domain.document.model.Run
-import com.starpiece.docunote.domain.document.model.Section
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import org.junit.Assert.assertEquals
@@ -33,7 +31,8 @@ class PositionCalculatorComplexTest : BaseTest() {
 
     @Before
     fun setUp() {
-        document = createSimpleDocument()
+        // 정합: createSimpleDocument helper 사용
+        document = createSimpleDocument("Hello World")
         val textMeasurement = createMockTextMeasurement()
         calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
         calculator.setScreenSize(2560f, 1600f)
@@ -58,8 +57,8 @@ class PositionCalculatorComplexTest : BaseTest() {
 
         // Then: 유효한 위치 반환 (crash 없음)
         if (result is HitTestResult.Success) {
-            assertThat(result.paragraph).isNotNull()
-            assertThat(result.section).isNotNull()
+            assertThat(result.paragraphId).isNotNull()
+            assertThat(result.pageId).isNotNull()
         }
     }
 
@@ -77,8 +76,8 @@ class PositionCalculatorComplexTest : BaseTest() {
 
         // Then: 유효한 위치 반환
         if (result is HitTestResult.Success) {
-            assertThat(result.paragraph).isNotNull()
-            assertThat(result.section).isNotNull()
+            assertThat(result.paragraphId).isNotNull()
+            assertThat(result.pageId).isNotNull()
         }
     }
 
@@ -88,14 +87,16 @@ class PositionCalculatorComplexTest : BaseTest() {
 
     @Test
     fun `getParagraphScreenPosition returns correct screen coordinates`() {
-        // Arrange
-        val section = document.sections.first()
-        val marginLeft = section.pageSettings.marginLeft  // 914400 EMU
+        // Arrange ( —  : Section 폐기 → PermanentPage,
+        // pageSettings.marginLeft → pageSettings.margins.left, 4면 순서 left/top/right/bottom)
+        val page = document.pages.first() as com.starpiece.docunote.domain.document.model.PermanentPage
+        val marginLeft = page.pageSettings.margins.left  // 914400 EMU (Long)
+        // NOTE: RectEMU(Long) cascade — Int → Long literal. PositionCalculator는  영역에서 Long 격상 예정.
         val paragraphBounds = RectEMU(
-            left = marginLeft,
-            top = 1_000_000,
-            right = 10_000_000,
-            bottom = 2_000_000
+            left = marginLeft,    // Long 직접 사용
+            top = 1_000_000L,
+            right = 10_000_000L,
+            bottom = 2_000_000L
         )
 
         val viewportState = ViewportState(
@@ -110,6 +111,7 @@ class PositionCalculatorComplexTest : BaseTest() {
         )
 
         // 더 정확한 검증: documentToScreenPixel과 동일한 결과인지 확인
+        //    — RectEMU.top(Long) ↔ documentToScreenPixel(Long) 동형 정합 (변환 부재).
         val expected = calculator.documentToScreenPixel(
             marginLeft,
             paragraphBounds.top
@@ -137,6 +139,7 @@ class PositionCalculatorComplexTest : BaseTest() {
         // Act & Assert: 각 케이스에 대해 메서드 호출이 정상적으로 동작하는지 검증
         for (bounds in testCases) {
             val position = calculator.getParagraphScreenPosition(bounds, viewportState)
+            //    — RectEMU.left/top(Long) ↔ documentToScreenPixel(Long) 동형 정합 (변환 부재).
             val expected = calculator.documentToScreenPixel(bounds.left, bounds.top)
 
             // 메서드가 예외 없이 호출되는지 검증
@@ -192,10 +195,11 @@ class PositionCalculatorComplexTest : BaseTest() {
     @Test
     fun `documentToScreenRect should preserve aspect ratio`() {
         // Given: 정사각형 선택 영역 (1인치 x 1인치)
-        val sideEMU = 914400  // 1인치
+        // RectEMU(Long) cascade — Int → Long literal (   정합).
+        val sideEMU = 914400L  // 1인치
         val rect = RectEMU(
-            left = 0,
-            top = 0,
+            left = 0L,
+            top = 0L,
             right = sideEMU,
             bottom = sideEMU
         )
@@ -230,23 +234,5 @@ class PositionCalculatorComplexTest : BaseTest() {
         assertThat(screenRect.top).isAtLeast(0f)
     }
 
-    // ========================================================================
-    // Helper Methods
-    // ========================================================================
-
-    /**
-     * 단순 문서 생성 (1 Section, 1 Paragraph)
-     */
-    private fun createSimpleDocument(): Document {
-        val document = Document()
-        val section = Section()
-        val paragraph = Paragraph()
-        val run = Run(text = "Hello World")
-
-        paragraph.addElement(run)
-        section.addParagraph(paragraph)
-        document.addSection(section)
-
-        return document
-    }
+    // 정합: Section / Paragraph mutation API 폐기 — global createSimpleDocument helper
 }

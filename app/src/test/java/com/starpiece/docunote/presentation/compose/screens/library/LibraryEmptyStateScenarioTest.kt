@@ -33,11 +33,11 @@ import org.robolectric.annotation.Config
 
 /**
  * LIB-COMPOSE-EMPTYSTATE-1 + LIB-COMPOSE-FAB-1 (Tier 2 Compose UI 통합 시나리오)
- * (DOCUNOTE-141 Stage 5, Planning §3.2.5 / §3.2.6 / §3.8.6).
+ *.
  *
  * # 진입점 (UDQ-3)
  *
- * Stage 4 [LibraryImportFlowTest] 와 동일 패턴 — [LibraryScreenContent] 를 직접 호출하고,
+ * [LibraryImportFlowTest] 와 동일 패턴 — [LibraryScreenContent] 를 직접 호출하고,
  * [LibraryScreen] 의 SAF launcher / Dialog 결선은 검증 영역 외.
  *
  * # 통합 사유 (Planning §3.2.6 KISS)
@@ -77,7 +77,7 @@ import org.robolectric.annotation.Config
  * - EMPTYSTATE-1-B / FAB-1-B / FAB-1-C / EMPTYSTATE-1-D — 사용자 프롬프트의 추가 케이스 (가시성 회귀 가드)
  *
  * **추가 / 변경 사유**:
- * - Planning §3.8.6 의 `empty_importIconClick_invokesOnImport` 는 Stage 4 의
+ * - Planning §3.8.6 의 `empty_importIconClick_invokesOnImport` 는 기존
  *   [LibraryImportFlowTest.LIB-INT-IMPORT-1-COMPOSE-A] 와 LibraryScreenTest.LS-7 가 이미 검증.
  *   본 Stage 에서 중복 작성 회피 (DRY).
  * - FAB-1-B / EMPTYSTATE-1-D 는 회귀 가드 — empty/populated 양쪽 모두에서 FAB 가시성과
@@ -428,7 +428,7 @@ class LibraryEmptyStateScenarioTest : BaseTest() {
     /**
      * EmptyState / FAB 시나리오 시뮬레이션을 지원하는 fake Repository (Tier 2 fake StateFlow 패턴).
      *
-     * Stage 4 [LibraryImportFlowTest.InMemoryLibraryRepositoryFake] 와 동일 사상 — 본 Stage 의
+     * [LibraryImportFlowTest.InMemoryLibraryRepositoryFake] 와 동일 사상 — 본 Stage 의
      * 책임에 맞게 `simulateCreateDocument` 메서드만 추가 (YAGNI). 공통화는 후속 Stage 또는
      * Verification 단계에서 평가.
      *
@@ -448,7 +448,7 @@ class LibraryEmptyStateScenarioTest : BaseTest() {
          * FAB 클릭 → [com.starpiece.docunote.domain.library.repository.LibraryRepository
          * .createDocument] 성공 흐름 시뮬레이션.
          *
-         * 신규 [LibraryItem] 을 emit 하여 Compose recomposition 을 트리거한다 (Stage 4 의
+         * 신규 [LibraryItem] 을 emit 하여 Compose recomposition 을 트리거한다 (기존
          * `simulateImportSuccess` 와 동일 패턴).
          */
         fun simulateCreateDocument(item: LibraryItem) {

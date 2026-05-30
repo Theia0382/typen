@@ -41,11 +41,11 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 /**
  * LAYOUT 탭 컨텐츠 (용지 크기 / 여백 / 방향 설정).
  *
- * # DOCUNOTE-158 Stage 1 — v2 PageSettings 정합 (Tier A 47 hit 회복)
+ * # PageSettings 정합
  *
- * v1 PageSettings 의 helper API (`withPreset` / `withOrientation` / `withMarginPreset` /
+ * legacy PageSettings 의 helper API (`withPreset` / `withOrientation` / `withMarginPreset` /
  * `withMargins` / `marginTop` / `marginBottom` / `marginLeft` / `marginRight` / `preset` /
- * `marginPreset`) 가 v2 [PageSettings] 에서 폐기됨에 따라, 본 컴포저블은 v2 sub-data class
+ * `marginPreset`) 가 [PageSettings] 에서 폐기됨에 따라, 본 컴포저블은 sub-data class
  * ([PageSize] / [PageMargins] / [Orientation]) + Presentation Layer enum
  * ([PageOrientation]) 직접 변환 패턴으로 재구성됩니다.
  *
@@ -56,7 +56,7 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * 을 표현합니다. 두 enum 은 [PageOrientation.toDomain] / [PageOrientation.fromDomain]
  * 으로 양방향 변환됩니다.
  *
- * @param currentPageSettings 현재 페이지 설정 (v2 [PageSettings])
+ * @param currentPageSettings 현재 페이지 설정 ([PageSettings])
  * @param onPageSettingsChanged 페이지 설정 변경 콜백
  * @param modifier Modifier
  */
@@ -148,14 +148,14 @@ fun LayoutTab(
         if (currentMarginPreset == MarginPreset.CUSTOM) {
             MarginInputFields(
                 currentPageSettings = currentPageSettings,
-                onMarginsChanged = { topEmu, bottomEmu, leftEmu, rightEmu ->
+                onMarginsChanged = { leftEmu, topEmu, rightEmu, bottomEmu ->
                     onPageSettingsChanged(
                         currentPageSettings.copy(
                             margins = PageMargins(
+                                left = leftEmu,
                                 top = topEmu,
                                 right = rightEmu,
-                                bottom = bottomEmu,
-                                left = leftEmu
+                                bottom = bottomEmu
                             )
                         )
                     )
@@ -165,10 +165,10 @@ fun LayoutTab(
     }
 }
 
-// ===== v2 Helper extensions (Presentation Layer 영역) =====
+// ===== Helper extensions (Presentation Layer 영역) =====
 
 /**
- * v2 [PageSettings] 의 [PageSize] 를 [PageSizePreset] 으로 자동 감지.
+ * [PageSettings] 의 [PageSize] 를 [PageSizePreset] 으로 자동 감지.
  *
  * 일치하지 않으면 [PageSizePreset.CUSTOM] 반환.
  */
@@ -179,21 +179,21 @@ private fun detectPageSizePreset(settings: PageSettings): PageSizePreset {
 }
 
 /**
- * v2 [PageMargins] 를 [MarginPreset] 으로 자동 감지.
+ * [PageMargins] 를 [MarginPreset] 으로 자동 감지.
  *
  * 일치하지 않으면 [MarginPreset.CUSTOM] 반환.
  */
 private fun detectMarginPreset(margins: PageMargins): MarginPreset {
     return MarginPreset.fromMargins(
-        top = margins.top.toInt(),
-        bottom = margins.bottom.toInt(),
         left = margins.left.toInt(),
-        right = margins.right.toInt()
+        top = margins.top.toInt(),
+        right = margins.right.toInt(),
+        bottom = margins.bottom.toInt()
     )
 }
 
 /**
- * v2 [PageSettings] 에 [PageSizePreset] 적용 — 새 [PageSize] 로 copy.
+ * [PageSettings] 에 [PageSizePreset] 적용 — 새 [PageSize] 로 copy.
  *
  * [PageSizePreset.CUSTOM] 은 무시 (현재 size 보존).
  */
@@ -208,7 +208,7 @@ private fun PageSettings.applyPagePreset(preset: PageSizePreset): PageSettings {
 }
 
 /**
- * v2 [PageSettings] 에 [MarginPreset] 적용 — 새 [PageMargins] 로 copy.
+ * [PageSettings] 에 [MarginPreset] 적용 — 새 [PageMargins] 로 copy.
  *
  * [MarginPreset.CUSTOM] 은 무시 (현재 margins 보존, UI 가 직접 입력 받음).
  */
@@ -216,10 +216,10 @@ private fun PageSettings.applyMarginPreset(preset: MarginPreset): PageSettings {
     if (preset == MarginPreset.CUSTOM) return this
     return copy(
         margins = PageMargins(
+            left = preset.leftEMU.toLong(),
             top = preset.topEMU.toLong(),
             right = preset.rightEMU.toLong(),
-            bottom = preset.bottomEMU.toLong(),
-            left = preset.leftEMU.toLong()
+            bottom = preset.bottomEMU.toLong()
         )
     )
 }
@@ -340,7 +340,7 @@ private fun MarginPresetDropdown(
 @Composable
 private fun MarginInputFields(
     currentPageSettings: PageSettings,
-    onMarginsChanged: (topEmu: Long, bottomEmu: Long, leftEmu: Long, rightEmu: Long) -> Unit
+    onMarginsChanged: (leftEmu: Long, topEmu: Long, rightEmu: Long, bottomEmu: Long) -> Unit
 ) {
     val margins = currentPageSettings.margins
 
@@ -370,7 +370,7 @@ private fun MarginInputFields(
                 onValueChange = { topText = it },
                 onCommit = {
                     val emu = parseMmToEmu(topText, margins.top)
-                    onMarginsChanged(emu, margins.bottom, margins.left, margins.right)
+                    onMarginsChanged(margins.left, emu, margins.right, margins.bottom)
                 },
                 modifier = Modifier.weight(1f)
             )
@@ -380,7 +380,7 @@ private fun MarginInputFields(
                 onValueChange = { bottomText = it },
                 onCommit = {
                     val emu = parseMmToEmu(bottomText, margins.bottom)
-                    onMarginsChanged(margins.top, emu, margins.left, margins.right)
+                    onMarginsChanged(margins.left, margins.top, margins.right, emu)
                 },
                 modifier = Modifier.weight(1f)
             )
@@ -395,7 +395,7 @@ private fun MarginInputFields(
                 onValueChange = { leftText = it },
                 onCommit = {
                     val emu = parseMmToEmu(leftText, margins.left)
-                    onMarginsChanged(margins.top, margins.bottom, emu, margins.right)
+                    onMarginsChanged(emu, margins.top, margins.right, margins.bottom)
                 },
                 modifier = Modifier.weight(1f)
             )
@@ -405,7 +405,7 @@ private fun MarginInputFields(
                 onValueChange = { rightText = it },
                 onCommit = {
                     val emu = parseMmToEmu(rightText, margins.right)
-                    onMarginsChanged(margins.top, margins.bottom, margins.left, emu)
+                    onMarginsChanged(margins.left, margins.top, emu, margins.bottom)
                 },
                 modifier = Modifier.weight(1f)
             )

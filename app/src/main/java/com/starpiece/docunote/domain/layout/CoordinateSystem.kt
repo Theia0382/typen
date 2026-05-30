@@ -6,19 +6,17 @@ package com.starpiece.docunote.domain.layout
  * EMU (English Metric Unit)와 다른 단위 간 변환을 담당합니다.
  * ISO/IEC 29500 (Office Open XML) 표준에서 정의한 좌표 단위 시스템을 따릅니다.
  *
- * MVP Phase 1: 기본 변환 함수만 제공
+ * 기본 변환 함수:
  * - 픽셀 ↔ EMU
  * - 포인트 ↔ EMU
  * - 센티미터 ↔ EMU
- *
- * Phase 2+: 추가 변환 및 최적화
  *
  * @see <a href="https://docs.microsoft.com/en-us/openspecs/office_standards/ms-oe376/9bb0c011-38a4-4dbb-9a00-f52e5f6c9ae0">Office Open XML EMU</a>
  */
 object CoordinateSystem {
 
     // ─────────────────────────────────────────────────────────────────────
-    // EMU 상수 정의 (SSoT — DOCUNOTE-146 Stage 8)
+    // EMU 상수 정의 (SSoT)
     //
     // ISO/IEC 29500 (Office Open XML) EMU 기준값. 본 객체가 코드베이스 전체의
     // EMU SSoT 이며, 외부 사용처는 `CoordinateSystem.EMU_PER_*` 를 통해서만
@@ -29,12 +27,12 @@ object CoordinateSystem {
     // - 단일 변경점: 표준 변경 시 본 위치 1 곳만 수정
     // - 변경 시 영향: 모든 EMU ↔ 단위 변환 + .dnote 시각 결과 + PDF Export
     //
-    // 호출처 (DOCUNOTE-146 Stage 7~8 통합 후):
+    // 호출처:
     // - PageSizePreset.kt — 표준 용지 EMU 산출 (KDoc 산출 공식)
-    // - PageSettings.companion (TextFormat.kt) — EMU_PER_MM 위임 (Stage 8)
-    // - ImageEngineImpl.kt — EMU_PER_INCH 위임 (Stage 7)
-    // - ViewportState.dummy() — EMU_PER_INCH 산출 KDoc (Stage 5)
-    // - LayoutEngineImpl.defaultDpi — DEFAULT_DPI 위임 (Stage 2)
+    // - PageSettings.companion (TextFormat.kt) — EMU_PER_MM 위임
+    // - ImageEngineImpl.kt — EMU_PER_INCH 위임
+    // - ViewportState.dummy() — EMU_PER_INCH 산출 KDoc
+    // - AndroidTextMeasurement(dpi) — pixel→EMU 변환 시 DPI 사용
     // ─────────────────────────────────────────────────────────────────────
 
     /**
@@ -59,10 +57,8 @@ object CoordinateSystem {
     /**
      * 1 mm = 36,000 EMU = [EMU_PER_CM] / 10
      *
-     * # 도입 배경 (DOCUNOTE-146 Stage 8)
-     *
-     * 본 const 는 [com.starpiece.docunote.domain.document.model.PageSettings.Companion.EMU_PER_MM]
-     * 가 자체 보유하던 magic 36_000 을 EMU SSoT 로 통합하기 위해 신규 도입되었다.
+     * [com.starpiece.docunote.domain.document.model.PageSettings.Companion.EMU_PER_MM]
+     * 가 자체 보유하던 magic 36_000 을 EMU SSoT 로 통합한 const.
      *
      * Kotlin `const val` 의 컴파일 타임 산술 평가 정책상 `EMU_PER_CM / 10` 표현이
      * 다른 `const val Int` 정의에 사용 가능하며, 본 const 는 그 산출값을 명시한다.
@@ -76,7 +72,7 @@ object CoordinateSystem {
      * # 호출처
      *
      * - [com.starpiece.docunote.domain.document.model.PageSettings.Companion.EMU_PER_MM] —
-     *   본 const 위임 (DOCUNOTE-146 Stage 8 이관 완료)
+     *   본 const 위임
      *
      * **단위**: EMU/mm
      *
@@ -115,7 +111,7 @@ object CoordinateSystem {
      * Android `DisplayMetrics.DENSITY_MEDIUM` (= 160) 을 Float 로 표현한 값. EMU 변환 함수의
      * default DPI 로 사용되며, [DpiConstants.DEFAULT_DENSITY_DPI] 와 동일한 값을 공유한다.
      *
-     * # DpiConstants 와의 관계 (DOCUNOTE-146 Stage 8)
+     * # DpiConstants 와의 관계
      *
      * - **본 const ([CoordinateSystem.DEFAULT_DPI])**: EMU 변환 함수의 default DPI 의미
      * - **[DpiConstants.DEFAULT_DENSITY_DPI]**: density × dpi 등식 (`density × 160 = dpi`) 의 분모 의미
@@ -126,7 +122,7 @@ object CoordinateSystem {
      * # 정책 (단일 변경점)
      *
      * - **하드코딩 금지**: `160f` 또는 `160.0f` 직접 사용 금지. 본 const 또는 [DpiConstants] 헬퍼 사용.
-     * - 변경 시 영향: 모든 EMU 변환 default + density 등식 + `LayoutEngineImpl.defaultDpi` +
+     * - 변경 시 영향: 모든 EMU 변환 default + density 등식 +
      *   화면 / 썸네일 / PDF Export 시각 결과 (단, PDF 는 `PDF_DPI = 72f` 별도).
      *
      * **단위**: dpi (dots per inch)
@@ -145,20 +141,20 @@ object CoordinateSystem {
      * **변환 공식**: `EMU = pixel × (EMU_PER_INCH / DPI)`
      * - EMU_PER_INCH = 914,400 (ISO/IEC 29500 표준)
      *
-     * **CoordinateValidator 통합 (Stage 3)**:
+     * **CoordinateValidator 통합**:
      * - pixel 검증: NaN, Infinite, 범위 초과 거부
-     * - DPI 검증: NaN, Infinite, 유효 범위(72~800) 검증 (DOCUNOTE-99 Stage 6: PDF 표준 72 허용)
-     * - DOCUNOTE-19 버그(DPI=0) 방지
+     * - DPI 검증: NaN, Infinite, 유효 범위(72~800) 검증 (PDF 표준 72 허용)
+     * - DPI=0 방지
      *
      * @param pixel 픽셀 값 (Float)
      * @param dpi 화면 DPI (일반적으로 160~640) 또는 PDF 표준 DPI (72)
-     * @return EMU 값 (Int)
+     * @return EMU 값 (Long)
      * @throws IllegalArgumentException 다음의 경우 예외 발생:
      * - pixel이 NaN 또는 Infinite인 경우
      * - pixel이 MAX_SCREEN_DIMENSION을 초과하는 경우 (DEBUG 빌드만)
      * - dpi가 NaN, Infinite이거나 유효 범위(72~800) 밖인 경우
      *
-     * @see CoordinateValidator.requireValidScreenCoordinate
+     * @see CoordinateValidator.requireValidPixelCoordinate
      * @see CoordinateValidator.requireValidDPI
      * @see emuToPixel
      *
@@ -172,11 +168,10 @@ object CoordinateSystem {
      * pixelToEMU(100f, 640f) // → 142,875 EMU (약 0.40cm)
      * ```
      *
-     * **MVP 간소화**: 단순 변환만 수행, 캐싱 없음
-     * **Phase 2+**: 결과 캐싱, 성능 최적화
+     * **현재**: 단순 변환만 수행, 캐싱 없음
      */
     @Throws(IllegalArgumentException::class)
-    fun pixelToEMU(pixel: Float, dpi: Float): Int {
+    fun pixelToEMU(pixel: Float, dpi: Float): Long {
         // Content-space 좌표는 screen dimension을 초과할 수 있으므로 NaN/Infinite만 검증
         require(!pixel.isNaN()) { "pixel must not be NaN" }
         require(!pixel.isInfinite()) { "pixel must not be Infinite" }
@@ -186,8 +181,8 @@ object CoordinateSystem {
         val emuPerPixel = EMU_PER_INCH.toFloat() / validDpi
         val emu = pixel * emuPerPixel
 
-        // Int로 변환 (버림)
-        return emu.toInt()
+        // Long으로 변환 (버림)
+        return emu.toLong()
     }
 
     /**
@@ -198,7 +193,7 @@ object CoordinateSystem {
      *
      * 공식: pixel = EMU × (DPI / EMU_PER_INCH)
      *
-     * @param emu EMU 값 (Int)
+     * @param emu EMU 값 (Long)
      * @param dpi 화면 DPI
      * @return 픽셀 값 (Float)
      *
@@ -206,7 +201,7 @@ object CoordinateSystem {
      * - emuToPixel(285_750, 320f) → 100.0 px
      * - emuToPixel(285_750, 160f) → 50.0 px
      */
-    fun emuToPixel(emu: Int, dpi: Float): Float {
+    fun emuToPixel(emu: Long, dpi: Float): Float {
         // DPI 유효성 검증
         val validDpi = CoordinateValidator.requireValidDPI(dpi, "dpi")
 
@@ -224,7 +219,7 @@ object CoordinateSystem {
      * 공식: EMU = point × EMU_PER_PT
      *
      * @param point 포인트 값 (예: 14.0 for 14pt 폰트)
-     * @return EMU 값 (Int)
+     * @return EMU 값 (Long)
      * @throws IllegalArgumentException point가 음수, NaN, Infinite이거나 10000보다 큰 경우
      *
      * 예시:
@@ -236,7 +231,7 @@ object CoordinateSystem {
      * - 최대값: 10000.0 (실무 범위: 6~144pt, 여유 확보)
      */
     @Throws(IllegalArgumentException::class)
-    fun pointToEMU(point: Float): Int {
+    fun pointToEMU(point: Float): Long {
         require(point >= 0f) {
             "Point must be non-negative: $point"
         }
@@ -250,7 +245,7 @@ object CoordinateSystem {
             "Point must not be Infinite"
         }
 
-        return (point * EMU_PER_PT).toInt()
+        return (point * EMU_PER_PT).toLong()
     }
 
     /**
@@ -260,7 +255,7 @@ object CoordinateSystem {
      *
      * 공식: point = EMU / EMU_PER_PT
      *
-     * @param emu EMU 값 (Int)
+     * @param emu EMU 값 (Long)
      * @return 포인트 값 (Float)
      * @throws IllegalArgumentException emu가 음수인 경우
      *
@@ -270,10 +265,10 @@ object CoordinateSystem {
      *
      * 유효 범위:
      * - 최소값: 0 (음수 EMU는 비정상)
-     * - 최대값: Int.MAX_VALUE (내부 좌표 시스템 한계)
+     * - 최대값: Long.MAX_VALUE (Long 격상 후 — 내부 좌표 시스템 한계)
      */
     @Throws(IllegalArgumentException::class)
-    fun emuToPoint(emu: Int): Float {
+    fun emuToPoint(emu: Long): Float {
         require(emu >= 0) {
             "EMU must be non-negative: $emu"
         }
@@ -290,7 +285,7 @@ object CoordinateSystem {
      * 공식: EMU = cm × EMU_PER_CM
      *
      * @param cm 센티미터 값
-     * @return EMU 값 (Int)
+     * @return EMU 값 (Long)
      * @throws IllegalArgumentException cm이 음수, NaN, Infinite이거나 1000보다 큰 경우
      *
      * 예시:
@@ -302,7 +297,7 @@ object CoordinateSystem {
      * - 최대값: 1000.0 (A0 용지: 118.9cm × 84.1cm, 여유 확보)
      */
     @Throws(IllegalArgumentException::class)
-    fun cmToEMU(cm: Float): Int {
+    fun cmToEMU(cm: Float): Long {
         require(cm >= 0f) {
             "Centimeter must be non-negative: $cm"
         }
@@ -316,7 +311,7 @@ object CoordinateSystem {
             "Centimeter must not be Infinite"
         }
 
-        return (cm * EMU_PER_CM).toInt()
+        return (cm * EMU_PER_CM).toLong()
     }
 
     /**
@@ -326,7 +321,7 @@ object CoordinateSystem {
      *
      * 공식: cm = EMU / EMU_PER_CM
      *
-     * @param emu EMU 값 (Int)
+     * @param emu EMU 값 (Long)
      * @return 센티미터 값 (Float)
      * @throws IllegalArgumentException emu가 음수인 경우
      *
@@ -336,10 +331,10 @@ object CoordinateSystem {
      *
      * 유효 범위:
      * - 최소값: 0 (음수 EMU는 비정상)
-     * - 최대값: Int.MAX_VALUE (내부 좌표 시스템 한계)
+     * - 최대값: Long.MAX_VALUE (Long 격상 후 — 내부 좌표 시스템 한계)
      */
     @Throws(IllegalArgumentException::class)
-    fun emuToCm(emu: Int): Float {
+    fun emuToCm(emu: Long): Float {
         require(emu >= 0) {
             "EMU must be non-negative: $emu"
         }

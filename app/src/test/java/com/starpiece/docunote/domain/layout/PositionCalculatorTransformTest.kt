@@ -2,28 +2,24 @@ package com.starpiece.docunote.domain.layout
 
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.createMockTextMeasurement
+import com.starpiece.docunote.createSimpleDocument
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.model.Paragraph
-import com.starpiece.docunote.domain.document.model.Run
-import com.starpiece.docunote.domain.document.model.Section
-import com.starpiece.docunote.domain.layout.model.Point2D
 import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import io.mockk.mockk
 import org.junit.Before
 import org.junit.Test
-import kotlin.math.abs
 
 /**
- * PositionCalculator Transform 지원 테스트 (DOCUNOTE-101 Stage 3)
+ * PositionCalculator Transform 지원 테스트
  *
  * 검증 항목:
  * 1. screenToContentWithTransform - 화면 -> 콘텐츠 좌표 변환
  * 2. contentToScreenWithTransform - 콘텐츠 -> 화면 좌표 변환
  * 3. documentToScreenPixelWithTransform - EMU -> 화면 좌표 변환 (Transform 적용)
- * 4. screenToDocumentEMUWithTransform - 화면 -> EMU 좌표 변환 (Transform 적용)
- * 5. 역호환성 - IDENTITY 변환 시 기존 동작과 동일
- * 6. Round-trip 변환 일관성
+ * 4. Round-trip 변환 일관성 (Screen <-> Content)
+ * 5. Edge Cases
+ * 6. Default Interface Implementation
  *
  * 허용 오차: < 0.5 픽셀
  */
@@ -36,7 +32,8 @@ class PositionCalculatorTransformTest : BaseTest() {
 
     @Before
     fun setUp() {
-        document = createSimpleDocument()
+        // 정합: createSimpleDocument helper 사용
+        document = createSimpleDocument("Hello World")
         val textMeasurement = createMockTextMeasurement()
         calculator = PositionCalculatorImpl(document, screenDensity, textMeasurement, mockk(relaxUnitFun = true))
         calculator.setScreenSize(2560f, 1600f)
@@ -267,9 +264,10 @@ class PositionCalculatorTransformTest : BaseTest() {
     @Test
     fun `documentToScreenPixelWithTransform with IDENTITY should match documentToScreenPixel`() {
         // Given: IDENTITY Transform, EMU 좌표
+        //    (D3 + D5=A) — documentToScreenPixel(Long) 격상 정합.
         val transformState = TransformState.IDENTITY
-        val emuX = 1_000_000
-        val emuY = 2_000_000
+        val emuX = 1_000_000L
+        val emuY = 2_000_000L
 
         // When: 두 메서드 호출
         val withTransform = calculator.documentToScreenPixelWithTransform(emuX, emuY, transformState)
@@ -283,9 +281,10 @@ class PositionCalculatorTransformTest : BaseTest() {
     @Test
     fun `documentToScreenPixelWithTransform with scale 2 should double screen coordinates`() {
         // Given: scale = 2.0
+        //    — Long 격상.
         val transformState = TransformState(scale = 2.0f, offsetX = 0f, offsetY = 0f)
-        val emuX = 914_400  // 1 inch
-        val emuY = 1_828_800 // 2 inches
+        val emuX = 914_400L  // 1 inch
+        val emuY = 1_828_800L // 2 inches
 
         // When: EMU -> Screen 변환
         val screenCoord = calculator.documentToScreenPixelWithTransform(emuX, emuY, transformState)
@@ -303,9 +302,10 @@ class PositionCalculatorTransformTest : BaseTest() {
     @Test
     fun `documentToScreenPixelWithTransform with offset should adjust screen position`() {
         // Given: scale = 1.0, offset = (50, 100)
+        //    — Long 격상.
         val transformState = TransformState(scale = 1.0f, offsetX = 50f, offsetY = 100f)
-        val emuX = 914_400  // 1 inch
-        val emuY = 914_400  // 1 inch
+        val emuX = 914_400L  // 1 inch
+        val emuY = 914_400L  // 1 inch
 
         // When: EMU -> Screen 변환
         val screenCoord = calculator.documentToScreenPixelWithTransform(emuX, emuY, transformState)
@@ -321,107 +321,7 @@ class PositionCalculatorTransformTest : BaseTest() {
     }
 
     // ========================================================================
-    // Test 5: screenToDocumentEMUWithTransform
-    // ========================================================================
-
-    @Test
-    fun `screenToDocumentEMUWithTransform with IDENTITY should match screenToDocumentEMU`() {
-        // Given: IDENTITY Transform, 화면 좌표
-        val transformState = TransformState.IDENTITY
-        val screenX = 500f
-        val screenY = 300f
-
-        // When: 두 메서드 호출
-        val withTransform = calculator.screenToDocumentEMUWithTransform(screenX, screenY, transformState)
-        val original = calculator.screenToDocumentEMU(screenX, screenY)
-
-        // Then: 동일한 EMU 결과
-        assertThat(withTransform.x_EMU).isEqualTo(original.x_EMU)
-        assertThat(withTransform.y_EMU).isEqualTo(original.y_EMU)
-    }
-
-    @Test
-    fun `screenToDocumentEMUWithTransform with scale 2 should convert correctly`() {
-        // Given: scale = 2.0
-        val transformState = TransformState(scale = 2.0f, offsetX = 0f, offsetY = 0f)
-        val screenX = 640f
-        val screenY = 320f
-
-        // When: Screen -> EMU 변환
-        val docCoord = calculator.screenToDocumentEMUWithTransform(screenX, screenY, transformState)
-
-        // Then: Screen / scale -> Content -> EMU
-        val contentX = screenX / 2.0f  // 320
-        val contentY = screenY / 2.0f  // 160
-        val expectedEmuX = CoordinateSystem.pixelToEMU(contentX, dpi)
-        val expectedEmuY = CoordinateSystem.pixelToEMU(contentY, dpi)
-
-        assertThat(docCoord.x_EMU).isEqualTo(expectedEmuX)
-        assertThat(docCoord.y_EMU).isEqualTo(expectedEmuY)
-    }
-
-    @Test
-    fun `screenToDocumentEMUWithTransform with offset should adjust before conversion`() {
-        // Given: scale = 1.0, offset = (100, 50)
-        val transformState = TransformState(scale = 1.0f, offsetX = 100f, offsetY = 50f)
-        val screenX = 200f
-        val screenY = 150f
-
-        // When: Screen -> EMU 변환
-        val docCoord = calculator.screenToDocumentEMUWithTransform(screenX, screenY, transformState)
-
-        // Then: Screen + offset -> Content -> EMU
-        val contentX = screenX / 1.0f + 100f  // 300
-        val contentY = screenY / 1.0f + 50f   // 200
-        val expectedEmuX = CoordinateSystem.pixelToEMU(contentX, dpi)
-        val expectedEmuY = CoordinateSystem.pixelToEMU(contentY, dpi)
-
-        assertThat(docCoord.x_EMU).isEqualTo(expectedEmuX)
-        assertThat(docCoord.y_EMU).isEqualTo(expectedEmuY)
-    }
-
-    // ========================================================================
-    // Test 6: Round-trip 일관성 (EMU <-> Screen with Transform)
-    // ========================================================================
-
-    @Test
-    fun `documentToScreen and screenToDocument should be inverse with IDENTITY`() {
-        // Given: IDENTITY Transform
-        val transformState = TransformState.IDENTITY
-        val originalEmuX = 1_000_000
-        val originalEmuY = 2_000_000
-
-        // When: EMU -> Screen -> EMU
-        val screenCoord = calculator.documentToScreenPixelWithTransform(originalEmuX, originalEmuY, transformState)
-        val recovered = calculator.screenToDocumentEMUWithTransform(screenCoord.x, screenCoord.y, transformState)
-
-        // Then: 원래 좌표로 복원 (허용 오차 범위 내)
-        val tolerance = CoordinateSystem.pixelToEMU(0.5f, dpi) // 0.5 픽셀 오차
-
-        assertThat(abs(recovered.x_EMU - originalEmuX)).isLessThan(tolerance)
-        assertThat(abs(recovered.y_EMU - originalEmuY)).isLessThan(tolerance)
-    }
-
-    @Test
-    fun `documentToScreen and screenToDocument should be inverse with scale 2`() {
-        // Given: scale = 2.0
-        val transformState = TransformState(scale = 2.0f, offsetX = 0f, offsetY = 0f)
-        val originalEmuX = 1_000_000
-        val originalEmuY = 2_000_000
-
-        // When: EMU -> Screen -> EMU
-        val screenCoord = calculator.documentToScreenPixelWithTransform(originalEmuX, originalEmuY, transformState)
-        val recovered = calculator.screenToDocumentEMUWithTransform(screenCoord.x, screenCoord.y, transformState)
-
-        // Then: 원래 좌표로 복원 (허용 오차 범위 내)
-        val tolerance = CoordinateSystem.pixelToEMU(1.0f, dpi) // 1 픽셀 오차 (줌으로 인한 정밀도 손실 고려)
-
-        assertThat(abs(recovered.x_EMU - originalEmuX)).isLessThan(tolerance)
-        assertThat(abs(recovered.y_EMU - originalEmuY)).isLessThan(tolerance)
-    }
-
-    // ========================================================================
-    // Test 7: Edge Cases
+    // Test 5: Edge Cases
     // ========================================================================
 
     @Test
@@ -486,7 +386,7 @@ class PositionCalculatorTransformTest : BaseTest() {
     }
 
     // ========================================================================
-    // Test 8: Default Interface Implementation
+    // Test 6: Default Interface Implementation
     // ========================================================================
 
     @Test
@@ -505,23 +405,5 @@ class PositionCalculatorTransformTest : BaseTest() {
         assertThat(result.y).isFinite()
     }
 
-    // ========================================================================
-    // Helper Methods
-    // ========================================================================
-
-    /**
-     * 단순 문서 생성 (1 Section, 1 Paragraph)
-     */
-    private fun createSimpleDocument(): Document {
-        val document = Document()
-        val section = Section()
-        val paragraph = Paragraph()
-        val run = Run(text = "Hello World")
-
-        paragraph.addElement(run)
-        section.addParagraph(paragraph)
-        document.addSection(section)
-
-        return document
-    }
+    // 정합: Section / Paragraph mutation API 폐기 — global createSimpleDocument helper
 }

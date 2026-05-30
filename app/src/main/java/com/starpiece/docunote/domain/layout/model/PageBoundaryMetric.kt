@@ -5,15 +5,15 @@ import com.starpiece.docunote.domain.document.model.PageId
 /**
  * Page boundary metric — LayoutEngine spec v0.3 §12.3 의 Tier 3 캐시 값.
  *
- * Page-First Domain Model (v2) 의 Auto-Creation / Reflow 알고리즘이 PermanentPage 별 fit
+ * Page-First Domain Model 의 Auto-Creation / Reflow 알고리즘이 PermanentPage 별 fit
  * 영역의 마지막 단락 / 마지막 char 위치를 캐싱하여 Reflow / Hit Test / cursor query 시
  * 재계산 비용을 제거하는 데 사용된다.
  *
  * # char-level 보강 (DI4)
  *
- * v1 의 단일 인덱스 `lastFitParaIndex` 만으로는 paragraph 한 페이지를 초과하는 경우 (1
+ * legacy 단일 인덱스 `lastFitParaIndex` 만으로는 paragraph 한 페이지를 초과하는 경우 (1
  * paragraph 가 N line 을 차지하여 page boundary 에서 char-level 분할이 필요한 경우) 분할 위치를 표현할 수 없다.
- * v2 는 이를 `(lastFitParaIndex, lastFitCharInPara)` tuple 로 확장하여 char-level boundary
+ * 이를 `(lastFitParaIndex, lastFitCharInPara)` tuple 로 확장하여 char-level boundary
  * 위치를 정확히 표현한다.
  *
  * # 산출 정책 (LayoutEngine spec v0.3 §3.4 — `computeFitRange(P)`)
@@ -51,7 +51,7 @@ data class PageBoundaryMetric(
     val contentArea: RectEMU,
     val lastFitParaIndex: Int,
     val lastFitCharInPara: Int,
-    val paragraphTopOffsets: List<Int>
+    val paragraphTopOffsets: List<Long>
 ) {
     init {
         require(lastFitParaIndex >= 0) {
@@ -60,7 +60,7 @@ data class PageBoundaryMetric(
         require(lastFitCharInPara >= 0) {
             "lastFitCharInPara must be non-negative: $lastFitCharInPara"
         }
-        require(paragraphTopOffsets.all { it >= 0 }) {
+        require(paragraphTopOffsets.all { it >= 0L }) {
             "paragraphTopOffsets must all be non-negative: $paragraphTopOffsets"
         }
     }

@@ -11,39 +11,39 @@ import org.junit.Test
 class CoordinateValidatorTest {
 
     // ========================================================================
-    // requireValidScreenCoordinate() 테스트
+    // requireValidPixelCoordinate() 테스트
     // ========================================================================
 
     @Test
-    fun `requireValidScreenCoordinate - 정상 범위 값`() {
+    fun `requireValidPixelCoordinate - 정상 범위 값`() {
         // 예외 발생하지 않아야 함
-        CoordinateValidator.requireValidScreenCoordinate(0f, "test")
-        CoordinateValidator.requireValidScreenCoordinate(100f, "test")
-        CoordinateValidator.requireValidScreenCoordinate(1920f, "test")
-        CoordinateValidator.requireValidScreenCoordinate(3840f, "test")
-        CoordinateValidator.requireValidScreenCoordinate(10000f, "test")
+        CoordinateValidator.requireValidPixelCoordinate(0f, "test")
+        CoordinateValidator.requireValidPixelCoordinate(100f, "test")
+        CoordinateValidator.requireValidPixelCoordinate(1920f, "test")
+        CoordinateValidator.requireValidPixelCoordinate(3840f, "test")
+        CoordinateValidator.requireValidPixelCoordinate(10000f, "test")
     }
 
     @Test
-    fun `requireValidScreenCoordinate - NaN 입력 시 예외 발생`() {
+    fun `requireValidPixelCoordinate - NaN 입력 시 예외 발생`() {
         val exception = assertThrows(IllegalArgumentException::class.java) {
-            CoordinateValidator.requireValidScreenCoordinate(Float.NaN, "testParam")
+            CoordinateValidator.requireValidPixelCoordinate(Float.NaN, "testParam")
         }
         assertTrue(exception.message!!.contains("testParam must not be NaN"))
     }
 
     @Test
-    fun `requireValidScreenCoordinate - 양의 무한대 입력 시 예외 발생`() {
+    fun `requireValidPixelCoordinate - 양의 무한대 입력 시 예외 발생`() {
         val exception = assertThrows(IllegalArgumentException::class.java) {
-            CoordinateValidator.requireValidScreenCoordinate(Float.POSITIVE_INFINITY, "testParam")
+            CoordinateValidator.requireValidPixelCoordinate(Float.POSITIVE_INFINITY, "testParam")
         }
         assertTrue(exception.message!!.contains("testParam must not be Infinite"))
     }
 
     @Test
-    fun `requireValidScreenCoordinate - 음의 무한대 입력 시 예외 발생`() {
+    fun `requireValidPixelCoordinate - 음의 무한대 입력 시 예외 발생`() {
         val exception = assertThrows(IllegalArgumentException::class.java) {
-            CoordinateValidator.requireValidScreenCoordinate(Float.NEGATIVE_INFINITY, "testParam")
+            CoordinateValidator.requireValidPixelCoordinate(Float.NEGATIVE_INFINITY, "testParam")
         }
         assertTrue(exception.message!!.contains("testParam must not be Infinite"))
     }

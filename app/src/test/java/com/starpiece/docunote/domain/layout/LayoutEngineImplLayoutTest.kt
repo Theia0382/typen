@@ -21,7 +21,7 @@ import org.junit.Test
  * |------|----------|
  * | computeContentArea — pageSize - margins 정합 | spec §3.1 |
  * | computeContentArea — margins 0 케이스 | edge — contentArea = pageSize |
- * | computeContentArea — A4 + 40mm 표준 | UDQ-1 default |
+ * | computeContentArea — A4 + 40mm 표준 |  default |
  * | computeContentArea — A5 케이스 | PageSizePreset.A5 정합 |
  * | layoutDocument — 단일 PermanentPage / 단일 paragraph | 가장 단순 시나리오 |
  * | layoutDocument — 단일 PermanentPage / 빈 paragraph | edge — 빈 흐름 |
@@ -48,7 +48,6 @@ class LayoutEngineImplLayoutTest {
     ): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = lineBreaker,
-        defaultDpi = CoordinateSystem.DEFAULT_DPI,
         cacheConfig = cacheConfig
     )
 
@@ -193,9 +192,9 @@ class LayoutEngineImplLayoutTest {
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
 
         // 첫 호출 — miss
-        val first = engine.getLineLayout(doc, para.id, contentWidthEmu = 1_000_000)
+        val first = engine.getLineLayout(doc, para.id, contentWidthEmu = 1_000_000L)
         // 두 번째 호출 — hit (callCount 그대로)
-        val second = engine.getLineLayout(doc, para.id, contentWidthEmu = 1_000_000)
+        val second = engine.getLineLayout(doc, para.id, contentWidthEmu = 1_000_000L)
 
         assertThat(first).isNotNull()
         assertThat(second).isNotNull()
@@ -209,7 +208,7 @@ class LayoutEngineImplLayoutTest {
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(LayoutEngineV2Fixtures.permanentPage()))
         val unknownId = ParagraphId.generate()
 
-        val result = engine.getLineLayout(doc, unknownId, contentWidthEmu = 1_000_000)
+        val result = engine.getLineLayout(doc, unknownId, contentWidthEmu = 1_000_000L)
 
         assertThat(result).isNull()
     }
@@ -222,14 +221,14 @@ class LayoutEngineImplLayoutTest {
         val page = LayoutEngineV2Fixtures.permanentPage(paragraphs = listOf(para))
         val doc = LayoutEngineV2Fixtures.document(pages = listOf(page))
 
-        engine.getLineLayout(doc, para.id, contentWidthEmu = 1_000_000)
-        engine.getLineLayout(doc, para.id, contentWidthEmu = 2_000_000)  // 다른 contentWidth
+        engine.getLineLayout(doc, para.id, contentWidthEmu = 1_000_000L)
+        engine.getLineLayout(doc, para.id, contentWidthEmu = 2_000_000L)  // 다른 contentWidth
 
         assertThat(counting.callCount).isEqualTo(2)
     }
 
     // ============================================================
-    // getDocumentHeight (v1 호환 wrapper, but 책임 A 일부 검증)
+    // getDocumentHeight (legacy wrapper, but 책임 A 일부 검증)
     // ============================================================
 
     @Test
@@ -237,7 +236,7 @@ class LayoutEngineImplLayoutTest {
     fun `getDocumentHeight before calculateLayout returns 0`() {
         val engine = newEngine()
 
-        assertThat(engine.getDocumentHeight()).isEqualTo(0)
+        assertThat(engine.getDocumentHeight()).isEqualTo(0L)
     }
 
     @Test
@@ -253,11 +252,11 @@ class LayoutEngineImplLayoutTest {
 
         engine.calculateLayout(doc)
         // 단일 페이지 200,000 EMU → 200,000
-        assertThat(engine.getDocumentHeight()).isEqualTo(200_000)
+        assertThat(engine.getDocumentHeight()).isEqualTo(200_000L)
     }
 
     // ============================================================
-    // getParagraphBounds (v1 호환, paragraph cache hit / miss)
+    // getParagraphBounds (legacy 호환, paragraph cache hit / miss)
     // ============================================================
 
     @Test

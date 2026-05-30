@@ -39,7 +39,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeType
 
 /**
- * DOCUNOTE-155 Stage 3 — EditorEngineImpl 단위 테스트 표준 fixture (UDQ-5 권장 A — 별도 파일).
+ * EditorEngineImpl 단위 테스트 표준 fixture (A — 별도 파일).
  *
  * # 책임
  *
@@ -51,7 +51,7 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
  *
  * # 책임 분리 (PromotionFixtures sibling)
  *
- * - `domain/layout/fixtures/PromotionFixtures.kt` (DOCUNOTE-153) — 격상 시나리오 영역.
+ * - `domain/layout/fixtures/PromotionFixtures.kt` — 격상 시나리오 영역.
  * - 본 fixture — Editor 의 Insert / Delete / Backspace / Format 시나리오 영역.
  *
  * # Domain Layer 순수성
@@ -285,7 +285,7 @@ internal object EditorEngineFixtures {
     }
 
     // =============================================================
-    // §5 — AddOverlay 격상 트리거 시나리오 (Stage 4 — AC2)
+    // §5 — AddOverlay 격상 트리거 시나리오 (— AC2)
     // =============================================================
 
     /**
@@ -351,11 +351,11 @@ internal object EditorEngineFixtures {
     }
 
     // =============================================================
-    // §8.1 / §4.1 변형 — InsertNewPageAfter / InsertParagraphBreak 시나리오 (Stage 6)
+    // §8.1 / §4.1 변형 — InsertNewPageAfter / InsertParagraphBreak 시나리오
     // =============================================================
 
     /**
-     * Stage 6 — InsertNewPageAfter (anchor PermanentPage + 자식 EphemeralPage N 개) 시나리오.
+     * InsertNewPageAfter (anchor PermanentPage + 자식 EphemeralPage N 개) 시나리오.
      *
      * # 시나리오
      *
@@ -430,7 +430,7 @@ internal object EditorEngineFixtures {
     }
 
     /**
-     * Stage 6 — InsertParagraphBreak 시나리오 (단일 paragraph + 다중 Run, 각 Run 의 text 명시).
+     * InsertParagraphBreak 시나리오 (단일 paragraph + 다중 Run, 각 Run 의 text 명시).
      *
      * # 시나리오
      *
@@ -440,7 +440,7 @@ internal object EditorEngineFixtures {
      * # 활용
      *
      * 본 fixture 는 [singleParagraphMultiRunDocument] 의 alias 로 동작합니다 — 가독성을 위해
-     * Stage 6 의 split 시나리오 명명을 별도 노출.
+     * 의 split 시나리오 명명을 별도 노출.
      *
      * @param runs Run 의 (text, format) pair list — 등장 순서로 paragraph 의 runs 가 됨.
      */
@@ -533,7 +533,7 @@ internal data class EphemeralPageScenario(
 )
 
 /**
- * Stage 6 — InsertNewPageAfter 검증용 시나리오 (parent PermanentPage + 자식 EphemeralPage N 개).
+ * InsertNewPageAfter 검증용 시나리오 (parent PermanentPage + 자식 EphemeralPage N 개).
  *
  * @property document 시나리오 Document (PermanentPage 1 + EphemeralPage N).
  * @property parentPermanentPageId parent PermanentPage 의 [PageId].
@@ -577,9 +577,9 @@ internal data class DocumentBuilderResult(
  *
  * # 본 영역 외
  *
- * - Auto-Creation / Auto-Disposal / Reflow 시뮬레이션 — DOCUNOTE-152 [LayoutEngineV2Fixtures]
- * - 격상 시뮬레이션 — DOCUNOTE-153 [com.starpiece.docunote.domain.layout.fixtures.PromotionFixtures]
- * - Split / Merge 시뮬레이션 — DOCUNOTE-154 [com.starpiece.docunote.domain.layout.fixtures.SplitMergeFixtures]
+ * - Auto-Creation / Auto-Disposal / Reflow 시뮬레이션 — [LayoutEngineV2Fixtures]
+ * - 격상 시뮬레이션 — [com.starpiece.docunote.domain.layout.fixtures.PromotionFixtures]
+ * - Split / Merge 시뮬레이션 — [com.starpiece.docunote.domain.layout.fixtures.SplitMergeFixtures]
  */
 internal class StubLayoutEngine : LayoutEngine {
 
@@ -589,29 +589,29 @@ internal class StubLayoutEngine : LayoutEngine {
     val applyTextFlowChangeCalls: MutableList<ApplyTextFlowChangeCall> = mutableListOf()
 
     /**
-     * `promote` 호출 기록 — 단위 테스트가 verify 시 사용 (DOCUNOTE-155 Stage 4 — AC2 검증 영역).
+     * `promote` 호출 기록 — 단위 테스트가 verify 시 사용 (AC2 검증 영역).
      */
     val promoteCalls: MutableList<PromoteCall> = mutableListOf()
 
     /**
-     * `resolveCaretPosition` 호출 기록 — 단위 테스트가 verify 시 사용 (DOCUNOTE-155 Stage 5 —
+     * `resolveCaretPosition` 호출 기록 — 단위 테스트가 verify 시 사용 (
      * AC4 검증 영역). identifier-based lookup (paragraphId / charOffset) 의 호출 인자 검증.
      */
     val resolveCaretPositionCalls: MutableList<ResolveCaretPositionCall> = mutableListOf()
 
     /**
-     * `resolveSelectionBounds` 호출 기록 — 단위 테스트가 verify 시 사용 (DOCUNOTE-155 Stage 5 —
+     * `resolveSelectionBounds` 호출 기록 — 단위 테스트가 verify 시 사용 (
      * AC4 검증 영역).
      */
     val resolveSelectionBoundsCalls: MutableList<ResolveSelectionBoundsCall> = mutableListOf()
 
     /**
-     * `hitTestText` 호출 기록 — 단위 테스트가 verify 시 사용 (DOCUNOTE-155 Stage 5 — AC4 검증 영역).
+     * `hitTestText` 호출 기록 — 단위 테스트가 verify 시 사용 (AC4 검증 영역).
      */
     val hitTestTextCalls: MutableList<HitTestTextCall> = mutableListOf()
 
     /**
-     * `layoutDocument` 호출 기록 — 단위 테스트가 verify 시 사용 (DOCUNOTE-155 Stage 7 — §11.4
+     * `layoutDocument` 호출 기록 — 단위 테스트가 verify 시 사용 (§11.4
      * RollbackToSnapshot 의 전체 재계산 위임 검증 영역).
      *
      * 호출 시점의 [Document] 인스턴스를 그대로 보존 — 테스트가 호출 인자의 referential equality
@@ -620,7 +620,7 @@ internal class StubLayoutEngine : LayoutEngine {
     val layoutDocumentCalls: MutableList<Document> = mutableListOf()
 
     /**
-     * `split` 호출 기록 — 단위 테스트가 verify 시 사용 (DOCUNOTE-156 Stage 2 — §8.4
+     * `split` 호출 기록 — 단위 테스트가 verify 시 사용 (§8.4
      * SplitPageAtCursor 의 LayoutEngine 위임 검증 영역).
      *
      * 호출 시점의 5-tuple 인자를 [SplitCall] 로 보존 — AC4 (5 인자 정확성) 검증에 사용.
@@ -628,7 +628,7 @@ internal class StubLayoutEngine : LayoutEngine {
     val splitCalls: MutableList<SplitCall> = mutableListOf()
 
     /**
-     * `merge` 호출 기록 — 단위 테스트가 verify 시 사용 (DOCUNOTE-156 Stage 3 — §8.5
+     * `merge` 호출 기록 — 단위 테스트가 verify 시 사용 (§8.5
      * MergeAdjacentPages 의 LayoutEngine 위임 검증 영역).
      *
      * 호출 시점의 3-tuple 인자를 [MergeCall] 로 보존 — AC1 (3 인자 정확성) 검증에 사용.
@@ -645,7 +645,7 @@ internal class StubLayoutEngine : LayoutEngine {
      * 본 mock 의 happy path 는 spec §7.2 의 6-step atomic transaction 의 *결과 형태* 만 시뮬
      * 레이션하며 (격상된 PermanentPage 가 ephemeralPageId 그대로 보유 + newOverlay 추가),
      * cascading reflow 는 호출하지 않습니다 (Editor 단위 테스트 영역에서는 reflow 결과 검증
-     * 책임이 아님 — DOCUNOTE-153 의 통합 테스트 영역).
+     * 책임이 아님 — 의 통합 테스트 영역).
      */
     var shouldFailPromotion: Boolean = false
 
@@ -674,7 +674,7 @@ internal class StubLayoutEngine : LayoutEngine {
 
     /**
      * `split` 호출 시 [SplitFailureException] throw 여부 — failure path 시뮬레이션
-     * (DOCUNOTE-156 Stage 2 영역).
+     * ( 영역).
      *
      * - false (default): happy path — [splitDocumentResult] 가 설정되어 있으면 그 Document
      *   를 반환, 미설정이면 단순 simulation 결과 (anchor paragraph split + 새 PermanentPage
@@ -684,7 +684,7 @@ internal class StubLayoutEngine : LayoutEngine {
     var shouldFailSplit: Boolean = false
 
     /**
-     * `split` 의 시뮬레이션된 응답 — 사용자 정의 결과 Document (DOCUNOTE-156 Stage 2 영역).
+     * `split` 의 시뮬레이션된 응답 — 사용자 정의 결과 Document ( 영역).
      *
      * - null (default): 단순 simulation (anchor 의 paragraph split + 새 PermanentPage 삽입,
      *   anchor 의 자식 EphemeralPage 들과 overlays 는 anchor 에 그대로 보존, 새 P' 의
@@ -695,7 +695,7 @@ internal class StubLayoutEngine : LayoutEngine {
 
     /**
      * `merge` 호출 시 [MergeFailureException] throw 여부 — failure path 시뮬레이션
-     * (DOCUNOTE-156 Stage 3 영역).
+     * ( 영역).
      *
      * - false (default): happy path — [mergeDocumentResult] 가 설정되어 있으면 그 Document
      *   를 반환, 미설정이면 단순 simulation 결과 (anchor 의 flow.paragraphs ++
@@ -706,7 +706,7 @@ internal class StubLayoutEngine : LayoutEngine {
     var shouldFailMerge: Boolean = false
 
     /**
-     * `merge` 의 시뮬레이션된 응답 — 사용자 정의 결과 Document (DOCUNOTE-156 Stage 3 영역).
+     * `merge` 의 시뮬레이션된 응답 — 사용자 정의 결과 Document ( 영역).
      *
      * - null (default): 단순 simulation (anchor 의 flow.paragraphs ++ merged.flow.paragraphs
      *   + ephemeralPageIds 결합 + overlays 결합 + merged 인스턴스 제거).
@@ -726,7 +726,7 @@ internal class StubLayoutEngine : LayoutEngine {
     )
 
     /**
-     * `promote` 한 번의 호출 정보 — DOCUNOTE-155 Stage 4 영역 (AC2 검증).
+     * `promote` 한 번의 호출 정보 — 영역 (AC2 검증).
      *
      * @property ephemeralPageId 호출 시점의 ephemeralPageId 인자.
      * @property newOverlay 호출 시점의 newOverlay 인자.
@@ -737,7 +737,7 @@ internal class StubLayoutEngine : LayoutEngine {
     )
 
     /**
-     * `resolveCaretPosition` 한 번의 호출 정보 — DOCUNOTE-155 Stage 5 영역 (AC4 검증).
+     * `resolveCaretPosition` 한 번의 호출 정보 — 영역 (AC4 검증).
      *
      * @property paragraphId 호출 시점의 paragraphId 인자 (identifier-based lookup SSoT).
      * @property charOffset 호출 시점의 charOffset 인자.
@@ -748,7 +748,7 @@ internal class StubLayoutEngine : LayoutEngine {
     )
 
     /**
-     * `resolveSelectionBounds` 한 번의 호출 정보 — DOCUNOTE-155 Stage 5 영역 (AC4 검증).
+     * `resolveSelectionBounds` 한 번의 호출 정보 — 영역 (AC4 검증).
      *
      * @property startParagraphId 호출 시점의 startParagraphId 인자 (정렬된 start).
      * @property startCharOffset 호출 시점의 startCharOffset 인자.
@@ -763,7 +763,7 @@ internal class StubLayoutEngine : LayoutEngine {
     )
 
     /**
-     * `hitTestText` 한 번의 호출 정보 — DOCUNOTE-155 Stage 5 영역 (AC4 검증).
+     * `hitTestText` 한 번의 호출 정보 — 영역 (AC4 검증).
      *
      * @property pageId 호출 시점의 pageId 인자 (Coordinate target 의 pageId 보존).
      * @property pointPageLocal 호출 시점의 pointPageLocal 인자.
@@ -774,7 +774,7 @@ internal class StubLayoutEngine : LayoutEngine {
     )
 
     /**
-     * `split` 한 번의 호출 정보 — DOCUNOTE-156 Stage 2 영역 (LayoutEngine.split 5-tuple 인자 검증).
+     * `split` 한 번의 호출 정보 — 영역 (LayoutEngine.split 5-tuple 인자 검증).
      *
      * @property document 호출 시점의 document 인자 (paragraph 정렬 후 정합 검증용).
      * @property permanentPageId 호출 시점의 permanentPageId 인자 (anchor PermanentPage).
@@ -791,7 +791,7 @@ internal class StubLayoutEngine : LayoutEngine {
     )
 
     /**
-     * `merge` 한 번의 호출 정보 — DOCUNOTE-156 Stage 3 영역 (LayoutEngine.merge 3-tuple 인자 검증).
+     * `merge` 한 번의 호출 정보 — 영역 (LayoutEngine.merge 3-tuple 인자 검증).
      *
      * @property document 호출 시점의 document 인자.
      * @property anchorPermanentPageId 호출 시점의 anchorPermanentPageId 인자 (결합 anchor).
@@ -820,15 +820,16 @@ internal class StubLayoutEngine : LayoutEngine {
     }
 
     override fun computeContentArea(pageSettings: PageSettings): RectEMU {
-        // Editor 단위 테스트 영역 외 — 호출 시 즉시 fail (Editor v2 는 호출하지 않음).
+        // Editor 단위 테스트 영역 외 — 호출 시 즉시 fail (Editor 는 호출하지 않음).
         error("StubLayoutEngine.computeContentArea must not be called from EditorEngineImpl tests")
     }
 
     override fun getLineLayout(
         document: Document,
         paragraphId: ParagraphIdAlias,
-        contentWidthEmu: Int
+        contentWidthEmu: Long
     ): ParagraphLineLayout? {
+        // 정합 — contentWidthEmu: Int → Long 격상.
         error("StubLayoutEngine.getLineLayout must not be called from EditorEngineImpl tests")
     }
 
@@ -839,7 +840,7 @@ internal class StubLayoutEngine : LayoutEngine {
     // ==================== 본 Stage 외 — Editor 가 호출하지 않음 (호출 시 즉시 fail) ====================
 
     /**
-     * `promote` 시뮬레이션 — DOCUNOTE-155 Stage 4 영역 (AC2 검증).
+     * `promote` 시뮬레이션 — 영역 (AC2 검증).
      *
      * # 동작
      *
@@ -854,7 +855,7 @@ internal class StubLayoutEngine : LayoutEngine {
      * 본 stub 은 격상 결과의 *형태* 만 시뮬레이션 (PageId 승계 + overlay 추가) 하며, cascading
      * reflow / paragraph split / 부모 PermanentPage 의 paragraph 승계 등 격상 atomic
      * transaction 의 6-step 본문은 시뮬레이션하지 않습니다 (Editor 단위 테스트 영역의 책임이
-     * 아님 — DOCUNOTE-153 의 통합 테스트 영역).
+     * 아님 — 의 통합 테스트 영역).
      */
     override fun promote(
         document: Document,
@@ -919,7 +920,7 @@ internal class StubLayoutEngine : LayoutEngine {
     }
 
     /**
-     * DOCUNOTE-156 Stage 2 영역 — `split` 시뮬레이션.
+     * 영역 — `split` 시뮬레이션.
      *
      * # 동작
      *
@@ -938,7 +939,7 @@ internal class StubLayoutEngine : LayoutEngine {
      *
      * 본 stub 은 분할 결과의 *형태* 만 시뮬레이션 (paragraph 분배 + 새 PermanentPage 삽입)
      * 하며, overlay 분배 / 자식 Ephemeral 분배 / cascading reflow 는 시뮬레이션하지
-     * 않습니다 (Editor 단위 테스트 영역의 책임이 아님 — DOCUNOTE-154 의 LayoutEngine
+     * 않습니다 (Editor 단위 테스트 영역의 책임이 아님 — 의 LayoutEngine
      * 통합 테스트 영역).
      */
     override fun split(
@@ -1018,7 +1019,7 @@ internal class StubLayoutEngine : LayoutEngine {
     }
 
     /**
-     * DOCUNOTE-156 Stage 3 영역 — `merge` 시뮬레이션.
+     * 영역 — `merge` 시뮬레이션.
      *
      * # 동작
      *
@@ -1038,7 +1039,7 @@ internal class StubLayoutEngine : LayoutEngine {
      *
      * 본 stub 은 결합 결과의 *형태* 만 시뮬레이션 (paragraphs / ephemeralPageIds / overlays
      * 결합 + merged 제거) 하며, paragraph Y 좌표 평행 이동 / cascading reflow 등은 시뮬레이션
-     * 하지 않습니다 (Editor 단위 테스트 영역의 책임이 아님 — DOCUNOTE-154 의 LayoutEngine
+     * 하지 않습니다 (Editor 단위 테스트 영역의 책임이 아님 — 의 LayoutEngine
      * 통합 테스트 영역).
      */
     override fun merge(
@@ -1112,7 +1113,7 @@ internal class StubLayoutEngine : LayoutEngine {
     ): PointEMU? = null
 
     /**
-     * DOCUNOTE-155 Stage 5 영역 — 호출 인자 기록 + [stubCaretPosition] 반환.
+     * 영역 — 호출 인자 기록 + [stubCaretPosition] 반환.
      *
      * # 단순화 정책
      *
@@ -1133,7 +1134,7 @@ internal class StubLayoutEngine : LayoutEngine {
     }
 
     /**
-     * DOCUNOTE-155 Stage 5 영역 — 호출 인자 기록 + [stubSelectionBounds] 반환.
+     * 영역 — 호출 인자 기록 + [stubSelectionBounds] 반환.
      *
      * # 단순화 정책
      *
@@ -1161,7 +1162,7 @@ internal class StubLayoutEngine : LayoutEngine {
     }
 
     /**
-     * DOCUNOTE-155 Stage 5 영역 — 호출 인자 기록 + [stubTextHitResult] 반환.
+     * 영역 — 호출 인자 기록 + [stubTextHitResult] 반환.
      *
      * # 단순화 정책
      *
@@ -1184,30 +1185,21 @@ internal class StubLayoutEngine : LayoutEngine {
         pointPageLocal: PointEMU
     ): PageElement? = null
 
-    // ==================== v1 호환 wrapper — Editor 가 호출하지 않음 ====================
+    // ==================== legacy wrapper — Editor 가 호출하지 않음 ====================
 
     @Suppress("OVERRIDE_DEPRECATION")
     override fun calculateLayout(document: Document) {
-        // no-op (Editor v2 는 호출하지 않음).
+        // no-op (Editor 는 호출하지 않음).
     }
 
     @Suppress("OVERRIDE_DEPRECATION")
     override fun getPages(): List<Page> = emptyList()
 
     @Suppress("OVERRIDE_DEPRECATION")
-    override fun getPageCount(): Int = 0
-
-    @Suppress("OVERRIDE_DEPRECATION")
-    override fun getPageForY(y: Int): Page? = null
-
-    @Suppress("OVERRIDE_DEPRECATION")
-    override fun getVisiblePages(viewport: RectEMU): List<Page> = emptyList()
-
-    @Suppress("OVERRIDE_DEPRECATION")
     override fun getParagraphBounds(paragraphId: ParagraphIdAlias): RectEMU? = null
 
     @Suppress("OVERRIDE_DEPRECATION")
-    override fun getDocumentHeight(): Int = 0
+    override fun getDocumentHeight(): Long = 0L
 
     @Suppress("OVERRIDE_DEPRECATION")
     override fun getLineLayout(paragraphId: ParagraphIdAlias): ParagraphLineLayout? = null

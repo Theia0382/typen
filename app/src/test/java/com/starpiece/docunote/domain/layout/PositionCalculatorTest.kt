@@ -4,16 +4,18 @@ import com.starpiece.docunote.domain.layout.model.Rectangle2D
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.createMockTextMeasurement
+import com.starpiece.docunote.createSimpleDocument
 import com.starpiece.docunote.domain.document.model.Document
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.Before
 import org.junit.Test
-import io.mockk.mockk
 
 /**
  * PositionCalculator 단위 테스트
  *
- * Stage 1 (P0): NaN/Infinite 검증
- * Stage 2 (P1): 범위 검증
+ *  (P0): NaN/Infinite 검증
+ *  (P1): 범위 검증
  */
 class PositionCalculatorTest : BaseTest() {
 
@@ -23,10 +25,30 @@ class PositionCalculatorTest : BaseTest() {
 
     @Before
     fun setup() {
-        // Given: 기본 문서 및 Calculator 생성
-        document = Document()
+        // Given: 기본 문서 및 Calculator 생성 ( — createSimpleDocument helper,  )
+        document = createSimpleDocument("")
         val textMeasurement = createMockTextMeasurement()
-        calculator = PositionCalculatorImpl(document, screenDensity = 2.0f, textMeasurement, mockk(relaxUnitFun = true))
+        //    (G-2 #3 정정) — layoutEngine 명시 + hitTestText null stub.
+        //
+        // PositionCalculatorImpl ctor 5번째 인자 `layoutEngine: LayoutEngine? = null` 가 default
+        // null 인 경우, hitTest Step 6 에서 OutOfBounds 반환 → NoParagraphFound 검증 실패.
+        //
+        // MockK relaxed nullable 동작 주의: `mockk<LayoutEngine>(relaxed = true)` 만으로는 nullable
+        // 반환 (TextHitResult?) 에 대해 빈 인스턴스 (paragraphId.raw="") 가 생성되어 NoRunFound 분기
+        // 진입. 본 정정은 `every { ... } returns null` 을 명시하여 의도된 NoParagraphFound 분기 보장.
+        //
+        // 외 PASS testcase 영역 (NaN/Infinite/EMU 검증) 은 `require()` exception 영역 — LayoutEngine
+        // 호출 영역 외 → 회귀 위험 0 ( 완화 path 정합).
+        val stubEngine = mockk<LayoutEngine>(relaxed = true)
+        every { stubEngine.hitTestText(any(), any(), any()) } returns null
+
+        calculator = PositionCalculatorImpl(
+            document = document,
+            screenDensity = 2.0f,
+            textMeasurement = textMeasurement,
+            logger = mockk(relaxed = true),
+            layoutEngine = stubEngine
+        )
         calculator.setScreenSize(1920f, 1200f)
 
         // Given: 기본 Viewport 상태
@@ -37,9 +59,16 @@ class PositionCalculatorTest : BaseTest() {
     }
 
     // ========================================================================
-    // Stage 1 (P0): hitTest() NaN/Infinite 검증 테스트
+    //  (P0): hitTest NaN/Infinite 검증 테스트
     // ========================================================================
 
+    /**
+     *    (G-2 #3 정정) — `relaxed = true` 전환으로 환원.
+     *
+     * 빈 Document (`createSimpleDocument("")` — paragraph 1 + Run 1(text="")) 에 대해
+     * `hitTestText` 가 MockK relaxed default null 반환 → `PositionCalculatorImpl.hitTest`
+     * Step 7 (line 292~294) 분기로 `HitTestResult.NoParagraphFound` 반환.
+     */
     @Test
     fun `hitTest should accept valid screen coordinates`() {
         // Given: 정상 좌표
@@ -124,17 +153,18 @@ class PositionCalculatorTest : BaseTest() {
     }
 
     // ========================================================================
-    // Stage 1 (P0): documentToScreenPixel() 음수 EMU 검증 테스트
+    //  (P0): documentToScreenPixel 음수 EMU 검증 테스트
     // ========================================================================
 
     @Test
     fun `documentToScreenPixel should accept valid non-negative EMU`() {
         // Given: 정상 EMU 좌표
+        //    (D3 + D5=A) — documentToScreenPixel(Long) 격상 정합.
         val validEMUs = listOf(
-            0 to 0,
-            100_000 to 100_000,
-            1_000_000 to 500_000,
-            10_000_000 to 10_000_000
+            0L to 0L,
+            100_000L to 100_000L,
+            1_000_000L to 500_000L,
+            10_000_000L to 10_000_000L
         )
 
         // When & Then: 예외 없이 변환 성공
@@ -148,8 +178,9 @@ class PositionCalculatorTest : BaseTest() {
     @Test(expected = IllegalArgumentException::class)
     fun `documentToScreenPixel should reject negative emuX`() {
         // Given: 음수 EMU X 좌표
-        val negativeEmuX = -100_000
-        val validEmuY = 100_000
+        //    — Long 격상.
+        val negativeEmuX = -100_000L
+        val validEmuY = 100_000L
 
         // When: 변환 시도
         calculator.documentToScreenPixel(negativeEmuX, validEmuY)
@@ -160,8 +191,8 @@ class PositionCalculatorTest : BaseTest() {
     @Test(expected = IllegalArgumentException::class)
     fun `documentToScreenPixel should reject negative emuY`() {
         // Given: 음수 EMU Y 좌표
-        val validEmuX = 100_000
-        val negativeEmuY = -100_000
+        val validEmuX = 100_000L
+        val negativeEmuY = -100_000L
 
         // When: 변환 시도
         calculator.documentToScreenPixel(validEmuX, negativeEmuY)
@@ -172,8 +203,8 @@ class PositionCalculatorTest : BaseTest() {
     @Test
     fun `documentToScreenPixel exception message should include coordinate name and value`() {
         // Given: 음수 EMU X 좌표
-        val negativeEmuX = -50_000
-        val validEmuY = 100_000
+        val negativeEmuX = -50_000L
+        val validEmuY = 100_000L
 
         // When: 변환 시도 및 예외 캡처
         try {
@@ -187,16 +218,17 @@ class PositionCalculatorTest : BaseTest() {
     }
 
     // ========================================================================
-    // Stage 2 (P1): documentToScreenPixel() 최대값 검증 테스트
+    //  (P1): documentToScreenPixel 최대값 검증 테스트
     // ========================================================================
 
     @Test
     fun `documentToScreenPixel should accept EMU within valid range`() {
         // Given: 유효 범위 내 EMU 값
-        val validEMUs = listOf(
-            0 to 0,
-            1_000_000 to 500_000,
-            10_000_000 to 10_000_000,
+        //    (D3 + D5=A) — MAX_EMU_COORDINATE Long 격상 + documentToScreenPixel(Long) 정합.
+        val validEMUs: List<Pair<Long, Long>> = listOf(
+            0L to 0L,
+            1_000_000L to 500_000L,
+            10_000_000L to 10_000_000L,
             CoordinateValidator.MAX_EMU_COORDINATE to CoordinateValidator.MAX_EMU_COORDINATE
         )
 
@@ -211,8 +243,9 @@ class PositionCalculatorTest : BaseTest() {
     @Test(expected = IllegalArgumentException::class)
     fun `documentToScreenPixel should reject emuX exceeding MAX_EMU_COORDINATE`() {
         // Given: 최대값 초과 EMU X 좌표
-        val tooLargeEmuX = CoordinateValidator.MAX_EMU_COORDINATE + 1
-        val validEmuY = 100_000
+        //    — Long 격상.
+        val tooLargeEmuX = CoordinateValidator.MAX_EMU_COORDINATE + 1L
+        val validEmuY = 100_000L
 
         // When: 변환 시도
         calculator.documentToScreenPixel(tooLargeEmuX, validEmuY)
@@ -223,8 +256,8 @@ class PositionCalculatorTest : BaseTest() {
     @Test(expected = IllegalArgumentException::class)
     fun `documentToScreenPixel should reject emuY exceeding MAX_EMU_COORDINATE`() {
         // Given: 최대값 초과 EMU Y 좌표
-        val validEmuX = 100_000
-        val tooLargeEmuY = CoordinateValidator.MAX_EMU_COORDINATE + 1
+        val validEmuX = 100_000L
+        val tooLargeEmuY = CoordinateValidator.MAX_EMU_COORDINATE + 1L
 
         // When: 변환 시도
         calculator.documentToScreenPixel(validEmuX, tooLargeEmuY)
@@ -235,6 +268,7 @@ class PositionCalculatorTest : BaseTest() {
     @Test
     fun `documentToScreenPixel should handle boundary value MAX_EMU_COORDINATE`() {
         // Given: 경계값 MAX_EMU_COORDINATE
+        //    — MAX_EMU_COORDINATE(Long) ↔ documentToScreenPixel(Long) 동형 정합.
         val maxEmu = CoordinateValidator.MAX_EMU_COORDINATE
 
         // When: 변환 실행
@@ -248,8 +282,8 @@ class PositionCalculatorTest : BaseTest() {
     @Test
     fun `documentToScreenPixel exception message should include MAX_EMU_COORDINATE`() {
         // Given: 최대값 초과 EMU X 좌표
-        val tooLargeEmuX = CoordinateValidator.MAX_EMU_COORDINATE + 1000
-        val validEmuY = 100_000
+        val tooLargeEmuX = CoordinateValidator.MAX_EMU_COORDINATE + 1000L
+        val validEmuY = 100_000L
 
         // When: 변환 시도 및 예외 캡처
         try {

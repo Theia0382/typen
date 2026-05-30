@@ -3,7 +3,7 @@ package com.starpiece.docunote.domain.layout.model
 /**
  * 2D 사각형 (Platform-independent)
  *
- * Clean Architecture 원칙 (DOCUNOTE-149 Stage 1, D7 + D9):
+ * Clean Architecture 원칙:
  * - Domain Layer 는 플랫폼 독립적이어야 함
  * - android.graphics.RectF 대체용 도메인 타입
  * - **변환 책임은 Presentation Layer** (`presentation/layout/AndroidGeometryConversions.kt`)
@@ -45,8 +45,8 @@ data class Rectangle2D(
          */
         val EMPTY = Rectangle2D(0f, 0f, 0f, 0f)
 
-        // DOCUNOTE-149 Stage 1 (D9): from(android.graphics.RectF) 제거 — Presentation extension 으로 이관
-        // DOCUNOTE-149 Stage 1 (D9): from(android.graphics.Rect) 제거 — Presentation extension 으로 이관
+        // from(android.graphics.RectF) — Presentation extension 으로 이관 완료
+        // from(android.graphics.Rect) — Presentation extension 으로 이관 완료
     }
 
     /**
@@ -86,28 +86,11 @@ data class Rectangle2D(
      */
     fun isEmpty(): Boolean = width <= 0f || height <= 0f
 
-    /**
-     * 특정 점이 사각형 내부에 있는지 확인
-     *
-     * @param x X 좌표
-     * @param y Y 좌표
-     * @return 사각형 내부이면 true
-     */
-    fun contains(x: Float, y: Float): Boolean {
-        return x >= left && x < right && y >= top && y < bottom
-    }
+    // contains(Float,Float) / contains(Point2D) 폐기
+    //   - 호출처 0 (dead method)
+    //   - Hit test SSoT 는 RectEMU.contains (EMU 도메인) — Rectangle2D 는 Pixel 표현 전용
 
-    /**
-     * 특정 점이 사각형 내부에 있는지 확인
-     *
-     * @param point 점
-     * @return 사각형 내부이면 true
-     */
-    fun contains(point: Point2D): Boolean {
-        return contains(point.x, point.y)
-    }
-
-    // DOCUNOTE-149 Stage 1 (D9): toAndroidRectF() 제거 — Presentation extension 으로 이관
+    // toAndroidRectF() — Presentation extension 으로 이관 완료
 
     /**
      * 사각형 이동

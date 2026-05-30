@@ -13,17 +13,17 @@ import com.starpiece.docunote.application.viewmodel.LiveShapeState
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
-import com.starpiece.docunote.domain.shape.model.ShapeGeometry
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.compose.editor.layers.ShapeLayer
-import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
+import com.starpiece.docunote.presentation.shape.fixtures.makeShapeElement
+import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * ShapeLayer Compose UI 테스트 (DOCUNOTE-21 Stage 12)
+ * ShapeLayer Compose UI 테스트
  *
  * ShapeLayer Composable이 다양한 상태에서 올바르게 렌더링되는지 검증합니다.
  * Compose Test Rule을 사용하여 ShapeLayer를 독립적으로 테스트합니다.
@@ -46,14 +46,14 @@ class ShapeLayerTest {
     val composeTestRule = createComposeRule()
 
     /**
-     * 테스트용 ShapeRenderer 생성
+     * 테스트용 ShapeRendererImpl 생성
      *
-     * Instrumentation 환경의 DPI를 사용하여 ShapeRenderer를 생성합니다.
+     * Instrumentation 환경의 DPI를 사용하여 ShapeRendererImpl을 생성합니다.
      */
-    private fun createTestRenderer(): ShapeRenderer {
+    private fun createTestRenderer(): ShapeRendererImpl {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val dpi = context.resources.displayMetrics.density * 160f
-        return ShapeRenderer(dpi)
+        return ShapeRendererImpl(dpi)
     }
 
     // ========================================================================
@@ -136,13 +136,11 @@ class ShapeLayerTest {
     @Test
     fun shapeLayer_withSelectedShape_rendersHandlesWithoutCrash() {
         val renderer = createTestRenderer()
-        val selectedShape = ShapeElement(
-            shapeType = ShapeType.RECTANGLE,
-            geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(200000, 200000), PointEMU(600000, 600000))
-            ),
+        val selectedShape = makeShapeElement(
+            type = ShapeType.RECTANGLE,
+            vertices = listOf(PointEMU(200000, 200000), PointEMU(600000, 600000)),
             style = ShapeStyle.DEFAULT
-        ).also { it.updateBounds() }
+        )
 
         composeTestRule.setContent {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
@@ -181,13 +179,11 @@ class ShapeLayerTest {
             style = ShapeStyle.DEFAULT
         )
 
-        val selectedShape = ShapeElement(
-            shapeType = ShapeType.RECTANGLE,
-            geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(400000, 400000), PointEMU(700000, 700000))
-            ),
+        val selectedShape = makeShapeElement(
+            type = ShapeType.RECTANGLE,
+            vertices = listOf(PointEMU(400000, 400000), PointEMU(700000, 700000)),
             style = ShapeStyle.DEFAULT
-        ).also { it.updateBounds() }
+        )
 
         composeTestRule.setContent {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {
@@ -298,13 +294,11 @@ class ShapeLayerTest {
     @Test
     fun shapeLayer_lineShapeHandles_rendersWithoutCrash() {
         val renderer = createTestRenderer()
-        val lineShape = ShapeElement(
-            shapeType = ShapeType.LINE,
-            geometry = ShapeGeometry(
-                vertices = listOf(PointEMU(100000, 300000), PointEMU(500000, 300000))
-            ),
+        val lineShape = makeShapeElement(
+            type = ShapeType.LINE,
+            vertices = listOf(PointEMU(100000, 300000), PointEMU(500000, 300000)),
             style = ShapeStyle.DEFAULT
-        ).also { it.updateBounds() }
+        )
 
         composeTestRule.setContent {
             Box(modifier = Modifier.fillMaxSize().testTag("container")) {

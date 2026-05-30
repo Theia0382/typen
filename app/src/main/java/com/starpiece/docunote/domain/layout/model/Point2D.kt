@@ -3,10 +3,12 @@ package com.starpiece.docunote.domain.layout.model
 /**
  * 2D 좌표 (Platform-independent)
  *
- * Clean Architecture 원칙 (DOCUNOTE-149 Stage 1, D9):
+ * Clean Architecture 원칙 (D9):
  * - Domain Layer 는 플랫폼 독립적이어야 함
  * - android.graphics.PointF 대체용 도메인 타입
  * - **변환 책임은 Presentation Layer** (`presentation/layout/AndroidGeometryConversions.kt`)
+ *
+ * 픽셀 좌표 SSoT — 단일 타입으로 `PositionCalculator` 의 화면 픽셀 반환 / Transform 변환 결과를 모두 표현한다.
  *
  * 용도:
  * - 화면 픽셀 좌표 표현
@@ -39,10 +41,10 @@ data class Point2D(
          */
         val ORIGIN = Point2D(0f, 0f)
 
-        // DOCUNOTE-149 Stage 1 (D9): from(android.graphics.PointF) 제거 — Presentation extension 으로 이관
+        // from(android.graphics.PointF) — Presentation extension 으로 이관 완료
     }
 
-    // DOCUNOTE-149 Stage 1 (D9): toAndroidPointF() 제거 — Presentation extension 으로 이관
+    // toAndroidPointF() — Presentation extension 으로 이관 완료
 
     /**
      * 두 점 사이의 거리 계산

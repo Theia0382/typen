@@ -5,10 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.Document
-import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.handwriting.model.PenType
@@ -24,7 +22,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.sqrt
 
 /**
- * 손글씨 입력 및 지우개 ViewModel — Page-First Domain Model v2 정합 (DOCUNOTE-158 Stage 2).
+ * 손글씨 입력 및 지우개 ViewModel — Page-First Domain Model.
  *
  * # 책임
  *
@@ -35,14 +33,13 @@ import kotlin.math.sqrt
  * - Document 의 모든 [StrokeElement] 집계 ([allStrokeElements]) — UI 렌더링 source.
  * - 지우개 처리 (선분-원 교차 감지) — Page.overlays 안 [StrokeElement] 삭제.
  *
- * # v1 → v2 마이그레이션 (DOCUNOTE-158 Stage 2 — Tier B-1)
+ * # 도메인 모델
  *
- * - v1 의 `Stroke` (`handwriting/model/Stroke.kt`) / `DrawingElement`
- *   (`document/model/DrawingElement.kt`) → v2 [StrokeElement] (PageElement sealed 자식 1/3).
- * - v1 의 `TextEditorEngine` 직접 의존 → [EditorViewModel] 만 의존 (단일 dispatch 진입점).
- * - v1 의 `Paragraph.addElement` / `Paragraph.removeElement` 직접 mutation → [EditorCommand.AddOverlay]
- *   dispatch (격상 atomic transaction 트리거 가능 — EphemeralPage → PermanentPage 시 PageId 승계 I-FP3).
- * - 지우개 영역 (paragraph-level) → page-level [Page.overlays] 안 [StrokeElement] 직접 삭제.
+ * - [StrokeElement] (PageElement sealed 자식 1/3) 를 산출하여 [Page.overlays] 에 추가.
+ * - [EditorViewModel] 만 의존 (단일 dispatch 진입점).
+ * - [EditorCommand.AddOverlay] dispatch (atomic transaction 트리거 가능 — EphemeralPage →
+ *   PermanentPage 시 PageId 승계 I-FP3).
+ * - 지우개: page-level [Page.overlays] 안 [StrokeElement] 직접 삭제.
  *
  * # UDQ-2 = A 정합 (StrokeSerializerUtil 폐기)
  *
@@ -59,9 +56,8 @@ import kotlin.math.sqrt
  *
  * # 지우개 알고리즘 보존
  *
- * 2-단계 교차 감지 (Bounding Box 빠른 필터 + 선분-원 정밀 검사) 는 v1 동작 그대로 보존.
- * 좌표는 모두 Page-local EMU. v2 차이는 *대상 데이터 구조* 만 — Paragraph.elements
- * (v1) → Page.overlays (v2).
+ * 2-단계 교차 감지 (Bounding Box 빠른 필터 + 선분-원 정밀 검사).
+ * 좌표는 모두 Page-local EMU. 대상은 Page.overlays 안 [StrokeElement].
  *
  * @property editorViewModel [EditorCommand] dispatch + [Document] / [Cursor] 상태 SSoT.
  *
@@ -203,21 +199,22 @@ class HandwritingViewModel(
     }
 
     /**
-     * 지정 위치의 지우개 범위 내 [StrokeElement] 를 삭제합니다 (DOCUNOTE-51 알고리즘 보존).
+     * 지정 위치의 지우개 범위 내 [StrokeElement] 를 삭제합니다.
      *
-     * # 알고리즘 (v1 동작 보존)
+     * # 알고리즘 (legacy 동작 보존)
      *
      * 1. **Bounding Box 빠른 필터링**: 지우개 영역과 교차하는 [StrokeElement] 사전 필터.
      * 2. **선분-원 정밀 검사**: 각 stroke 의 선분과 지우개 원 교차 확인.
      * 3. 교차하는 [StrokeElement] 삭제 (해당 [Page.overlays] 에서 제거).
      *
-     * # v2 정합 — Page.overlays 직접 mutation
+     * # RemoveOverlay dispatch 정합 (multi loop)
      *
-     * 본 메서드는 EditorEngine 을 우회하여 Document 의 [Page.overlays] 를 직접 *조회* +
-     * immutable copy 산출합니다 — 삭제용 [EditorCommand] 가 후속 issue 에서 도입되면
-     * dispatch 위임으로 정합화. 본 Stage 의 v2 마이그레이션은 *조회 / 검증 알고리즘* 의
-     * entity 정합만 보장하며, 삭제 mutation 은 [EditorViewModel.setDocument] 로 새 Document
-     * 인스턴스를 산출하여 갱신합니다 (immutable copy-on-write 패턴).
+     * 본 메서드는 [EditorViewModel.setDocument] 직접 우회 path 를 폐기하고, 교차한 각
+     * [StrokeElement] 에 대해 [EditorCommand.RemoveOverlay] 를 *개별* dispatch 합니다
+     * (multi dispatch loop). 단일 사용자 gesture 가 여러 stroke 를 동시
+     * 제거하더라도 각 stroke 가 단일 Undo entry 로 등록되어 fine-grained undo 가 가능
+     * 합니다. 모든 mutation 은 EditorEngine 의 4-step atomic transaction 을 거치며 Undo /
+     * Redo / autoSave / version 통합이 자동 보장됩니다 (Editor spec v0.6 §5.4 dispatch 정책).
      *
      * @param pageId 대상 [Page.id].
      * @param eraserCenterX 지우개 중심 X 좌표 (Page-local EMU).
@@ -227,9 +224,9 @@ class HandwritingViewModel(
      */
     fun eraseStrokeElementsAt(
         pageId: PageId,
-        eraserCenterX: Int,
-        eraserCenterY: Int,
-        eraserRadius: Int
+        eraserCenterX: Long,
+        eraserCenterY: Long,
+        eraserRadius: Long
     ) {
         require(eraserRadius >= 0) { "Eraser radius must be non-negative: $eraserRadius" }
 
@@ -255,42 +252,11 @@ class HandwritingViewModel(
                     return@launch
                 }
 
-                // 2. 새 Document 산출 (immutable copy) — 해당 Page 의 overlays 에서 삭제.
-                val toRemoveIds: Set<ElementId> = elementsToRemove.map { it.id }.toSet()
-                val newPages = document.pages.map { p ->
-                    if (p.id != pageId) {
-                        p
-                    } else {
-                        val newOverlays = p.overlays.filter { overlay ->
-                            overlay.id !in toRemoveIds
-                        }
-                        when (p) {
-                            is PermanentPage -> PermanentPage(
-                                id = p.id,
-                                pageSettings = p.pageSettings,
-                                overlays = newOverlays,
-                                flow = p.flow,
-                                ephemeralPageIds = p.ephemeralPageIds
-                            )
-                            // EphemeralPage 의 overlays 는 spec invariant I-EP1 로 항상 empty 이므로
-                            // 본 분기는 도달 불가 (defensive: 원본 page 그대로 보존).
-                            else -> p
-                        }
-                    }
+                // 2. UDQ-179-2 정합 — 각 element 별 단일 RemoveOverlay dispatch (multi loop).
+                //    각 stroke 가 단일 Undo entry 로 등록되어 fine-grained undo 보장.
+                for (element in elementsToRemove) {
+                    editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, element.id))
                 }
-                // Document 는 immutable class (data class 가 아님) — 직접 생성자 호출.
-                val newDocument = Document(
-                    id = document.id,
-                    pages = newPages,
-                    metadata = document.metadata
-                )
-
-                // 3. EditorViewModel 의 Document 갱신 — cursor / selection 은 보존.
-                editorViewModel.setDocument(
-                    document = newDocument,
-                    cursor = editorViewModel.cursor.value,
-                    selection = editorViewModel.selection.value
-                )
 
                 if (BuildConfig.DEBUG) {
                     Log.d(TAG, "Erased ${elementsToRemove.size} stroke elements")
@@ -329,50 +295,23 @@ class HandwritingViewModel(
     /**
      * 누적된 point list 로부터 immutable [StrokeElement] 를 산출합니다.
      *
-     * # bounds 산출 정책 (I-PE1 invariant 보장)
-     *
-     * 누적된 point 의 (x, y) min/max 로부터 [RectEMU] 를 산출하며, 단일 점 / 정지 stroke
-     * 의 경우 [BOUNDS_EPSILON_EMU] 만큼의 padding 을 자동 적용합니다.
+     * [StrokeElement.Companion.create] factory 에 위임 (SSoT).
      */
     private fun buildStrokeElement(
         points: List<StrokePoint>,
         penType: PenType,
         color: Int,
         baseWidth: Float
-    ): StrokeElement {
-        val xs = points.map { it.x }
-        val ys = points.map { it.y }
-        val minX = xs.min()
-        val maxX = xs.max()
-        val minY = ys.min()
-        val maxY = ys.max()
-
-        val bounds = RectEMU(
-            left = minX,
-            top = minY,
-            right = if (maxX > minX) maxX else minX + BOUNDS_EPSILON_EMU,
-            bottom = if (maxY > minY) maxY else minY + BOUNDS_EPSILON_EMU
-        )
-
-        return StrokeElement(
-            id = ElementId.generate(),
-            bounds = bounds,
-            zOrder = DEFAULT_Z_ORDER,
-            penType = penType,
-            color = color,
-            baseWidth = baseWidth,
-            points = points
-        )
-    }
+    ): StrokeElement = StrokeElement.create(points, penType, color, baseWidth)
 
     /**
      * [StrokeElement] 가 지우개 범위와 교차하는지 확인합니다 (2-단계 교차 감지).
      */
     private fun intersectsWithEraser(
         element: StrokeElement,
-        centerX: Int,
-        centerY: Int,
-        radius: Int
+        centerX: Long,
+        centerY: Long,
+        radius: Long
     ): Boolean {
         // 1. Bounding Box 빠른 필터링.
         val bounds = element.bounds
@@ -396,9 +335,9 @@ class HandwritingViewModel(
      */
     private fun strokeIntersectsCircle(
         element: StrokeElement,
-        centerX: Int,
-        centerY: Int,
-        radius: Int
+        centerX: Long,
+        centerY: Long,
+        radius: Long
     ): Boolean {
         val points = element.points
         if (points.size < 2) return false
@@ -422,38 +361,52 @@ class HandwritingViewModel(
     }
 
     /**
-     * 선분-원 교차 알고리즘 (DOCUNOTE-51 기존 알고리즘 보존).
+     * 선분-원 교차 알고리즘.
+     *
+     * # 산술 path (Double widening)
+     *
+     * EMU 좌표 영역 안 `dx, dy ≤ ~10^7` (A4 width = 7,560,000 EMU). 따라서
+     * `b = 2 * (dx * fx + dy * fy) ≤ ~10^14`, `b * b ≤ ~10^28` 영역 — Long
+     * `MAX_VALUE = 9.2 × 10^18` 초과 — Long * Long overflow 위험 영역.
+     *
+     * 본 알고리즘은 sqrt 단계 안 Float / Double widening 이 본래 필수이므로,
+     * 산술 영역 자체를 Double 로 격상하여 overflow 안전성과 정밀도를 동시 확보합니다.
+     * 기존 `sqrt(discriminant.toFloat())` 의 Float precision (~7 digits) 보다
+     * Double precision (~15 digits) 안 정확 산술 보존.
+     *
+     * 수학적 동치 보존 — discriminant / sqrt / t1 / t2 / range 비교 path 동일.
      */
     private fun segmentIntersectsCircle(
-        x1: Int, y1: Int,
-        x2: Int, y2: Int,
-        cx: Int, cy: Int,
-        radius: Int
+        x1: Long, y1: Long,
+        x2: Long, y2: Long,
+        cx: Long, cy: Long,
+        radius: Long
     ): Boolean {
-        val dx = x2 - x1
-        val dy = y2 - y1
-        val fx = x1 - cx
-        val fy = y1 - cy
+        val dx = (x2 - x1).toDouble()
+        val dy = (y2 - y1).toDouble()
+        val fx = (x1 - cx).toDouble()
+        val fy = (y1 - cy).toDouble()
+        val r = radius.toDouble()
 
-        val a = dx.toLong() * dx + dy.toLong() * dy
-        val b = 2 * (dx.toLong() * fx + dy.toLong() * fy)
-        val c = fx.toLong() * fx + fy.toLong() * fy - radius.toLong() * radius
+        val a = dx * dx + dy * dy
+        val b = 2.0 * (dx * fx + dy * fy)
+        val c = fx * fx + fy * fy - r * r
 
-        val discriminant = b * b - 4 * a * c
+        val discriminant = b * b - 4.0 * a * c
 
-        if (discriminant < 0) {
+        if (discriminant < 0.0) {
             return false
         }
 
-        if (a == 0L) {
-            return c <= 0
+        if (a == 0.0) {
+            return c <= 0.0
         }
 
-        val sqrtDiscriminant = sqrt(discriminant.toFloat()).toLong()
-        val t1 = (-b - sqrtDiscriminant) / (2 * a)
-        val t2 = (-b + sqrtDiscriminant) / (2 * a)
+        val sqrtDiscriminant = sqrt(discriminant)
+        val t1 = (-b - sqrtDiscriminant) / (2.0 * a)
+        val t2 = (-b + sqrtDiscriminant) / (2.0 * a)
 
-        return (t1 in 0..1) || (t2 in 0..1) || (t1 < 0 && t2 > 1)
+        return (t1 in 0.0..1.0) || (t2 in 0.0..1.0) || (t1 < 0.0 && t2 > 1.0)
     }
 
     private companion object {
@@ -463,15 +416,5 @@ class HandwritingViewModel(
          * 최소 유효 point 개수 — Catmull-Rom 보간이 의미를 가지는 최소치.
          */
         const val MIN_VALID_POINT_COUNT = 2
-
-        /**
-         * bounds padding (EMU) — I-PE1 invariant 보장을 위한 epsilon.
-         */
-        const val BOUNDS_EPSILON_EMU = 1
-
-        /**
-         * 신규 [StrokeElement] 의 default zOrder.
-         */
-        const val DEFAULT_Z_ORDER = 0
     }
 }

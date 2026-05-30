@@ -17,7 +17,7 @@ import io.mockk.mockk
 
 /**
  * Tier 2 (Robolectric Compose) 시나리오 — [LibraryScreenContent] 진입점 setup helper
- * (DOCUNOTE-141 Stage 2, Planning §3.3.1, UDQ-3 적용).
+ * (UDQ-3 적용).
  *
  * # 책임 / 진입점 정책 (UDQ-3 — 결정: B 안 — `LibraryScreenContent` 일관)
  *

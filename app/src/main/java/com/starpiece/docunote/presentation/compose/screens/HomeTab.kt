@@ -44,23 +44,23 @@ import androidx.compose.ui.graphics.Color
 /**
  * HOME 탭 컨텐츠 (텍스트 서식 도구)
  *
- * Phase 2 Stage 2: UI Shell 마이그레이션
+ *  : UI Shell 마이그레이션
  *
  * 책임:
  * - Bold, Italic, Underline 토글 버튼
- * - 텍스트 정렬 버튼 (Left, Center, Right, Justify) - Phase 2 기본 구조
- * - 글꼴 크기, 글꼴 선택 (Phase 2 기본 구조)
+ * - 텍스트 정렬 버튼 (Left, Center, Right, Justify) -  기본 구조
+ * - 글꼴 크기, 글꼴 선택 ( 기본 구조)
  *
- * Phase 2 간소화:
+ *  간소화:
  * - 서식 버튼만 구현, 정렬 버튼은 TODO 주석
  * - Preview로 시각적 상태 확인 가능
  *
- * Phase 3 확장:
+ *  확장:
  * - 글꼴 선택 드롭다운
  * - 글꼴 크기 슬라이더
  * - 색상 선택기
  *
- * ## Stage 5: StateFlow 통합 검증 및 최적화
+ * ## : StateFlow 통합 검증 및 최적화
  *
  * **Recomposition 최적화**:
  * - ToolbarPanel에서 derivedStateOf로 추출한 개별 boolean 속성 수신
@@ -71,12 +71,12 @@ import androidx.compose.ui.graphics.Color
  * @param isItalic Italic 상태 (derivedStateOf 추출)
  * @param isUnderline Underline 상태 (derivedStateOf 추출)
  * @param isStrikethrough Strikethrough 상태 (derivedStateOf 추출)
- * @param currentFontSize 현재 폰트 크기 (DOCUNOTE-39)
+ * @param currentFontSize 현재 폰트 크기 ()
  * @param currentFormat 현재 서식 (copy 작업용)
  * @param onFormatChanged 서식 변경 콜백
- * @param onFontSizeChanged 폰트 크기 변경 콜백 (DOCUNOTE-39)
+ * @param onFontSizeChanged 폰트 크기 변경 콜백 ()
  * @param onAlignmentChanged 정렬 변경 콜백
- * @param onColorSelected 텍스트 색상 선택 콜백 (DOCUNOTE-36)
+ * @param onColorSelected 텍스트 색상 선택 콜백 ()
  * @param modifier Modifier
  */
 @Composable
@@ -97,7 +97,7 @@ fun HomeTab(
         modifier = modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 폰트 크기 섹션 (DOCUNOTE-39)
+        // 폰트 크기 섹션 ()
         Text(
             text = "폰트 크기",
             style = MaterialTheme.typography.labelMedium,
@@ -119,7 +119,7 @@ fun HomeTab(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        // Bold, Italic, Underline 버튼 (Stage 5: 개별 속성 사용)
+        // Bold, Italic, Underline 버튼 (: 개별 속성 사용)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -195,18 +195,18 @@ fun HomeTab(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // 정렬 섹션 (Phase 2 기본 구조)
+        // 정렬 섹션 ( 기본 구조)
         Text(
             text = "정렬",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        // Phase 3에서 정렬 버튼 구현 예정 (FormatAlignLeft, FormatAlignCenter, FormatAlignRight, FormatAlignJustify 아이콘 사용)
+        // 에서 정렬 버튼 구현 예정 (FormatAlignLeft, FormatAlignCenter, FormatAlignRight, FormatAlignJustify 아이콘 사용)
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // 텍스트 색상 섹션 (DOCUNOTE-36)
+        // 텍스트 색상 섹션 ()
         Text(
             text = "텍스트 색상",
             style = MaterialTheme.typography.labelMedium,
@@ -330,7 +330,7 @@ fun HomeTabDarkPreview() {
 }
 
 /**
- * 폰트 크기 드롭다운 Composable (DOCUNOTE-39)
+ * 폰트 크기 드롭다운 Composable ()
  *
  * Material 3 ExposedDropdownMenuBox를 사용하여 폰트 크기를 선택합니다.
  * FontSizePresets.values의 15개 프리셋을 드롭다운 메뉴로 표시합니다.

@@ -27,12 +27,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [LibraryScreenContent] Compose UI 단위 테스트
- * (DOCUNOTE-136 Stage 4 + DOCUNOTE-137 Stage 3 확장, Planning §6.3.2).
+ * [LibraryScreenContent] Compose UI 단위 테스트.
  *
  * # 검증 시나리오
- *
- * ## DOCUNOTE-136 기존 시나리오 (LS-1~6)
  *
  * | ID | 시나리오 | 검증 |
  * |---|---|---|
@@ -42,42 +39,25 @@ import org.robolectric.annotation.Config
  * | LS-4 | 카드 클릭 | onOpenEditor 콜백 — 인자 = item.id |
  * | LS-5 | FAB 클릭 | onCreateDocument 콜백 호출 |
  * | LS-6 | "라이브러리" AppBar 제목 표시 | LibraryAppBar 노드 존재 |
- *
- * ## DOCUNOTE-137 Stage 3 신규 시나리오 (LS-7~10)
- *
- * Planning §6.3.2 의 LS-4~7 매핑:
- *
- * | ID | Planning ID | 시나리오 | 검증 |
- * |---|---|---|---|
- * | **LS-7** | LS-4 (NEW) | AppBar Import 클릭 | onImport 콜백 1회 |
- * | **LS-8** | LS-5 (NEW) | 카드 ⋮ → "이름 변경" 클릭 | onRename(item) 콜백 1회 |
- * | **LS-9** | LS-6 (NEW) | 카드 ⋮ → "내보내기" 클릭 | onExport(item) 콜백 1회 |
- * | **LS-10** | LS-7 (NEW) | 카드 ⋮ → "삭제" 클릭 | onDelete(item) 콜백 1회 |
- *
- * Planning 의 NEW 시나리오 ID (LS-4~7) 와 기존 (LS-1~6) 가 충돌하므로 신규는 LS-7~10 으로
- * 시프트한다 (Stage 1 의 T26~T36 시프트와 동일 자율 판단). 시나리오 의미는 Planning 보존.
- *
- * ## DOCUNOTE-99 Stage 4 신규 시나리오 (LS-PDF1)
- *
- * | ID | 시나리오 | 검증 |
- * |---|---|---|
- * | **LS-PDF1** | 카드 ⋮ → "PDF로 내보내기" 클릭 | onPdfExport(item) 콜백 1회 |
+ * | **LS-7** | AppBar Import 클릭 | onImport 콜백 1회 |
+ * | **LS-8** | 카드 ... → "이름 변경" 클릭 | onRename(item) 콜백 1회 |
+ * | **LS-9** | 카드 ... → "내보내기" 클릭 | onExport(item) 콜백 1회 |
+ * | **LS-10** | 카드 ... → "삭제" 클릭 | onDelete(item) 콜백 1회 |
+ * | **LS-PDF1** | 카드 ... → "PDF로 내보내기" 클릭 | onPdfExport(item) 콜백 1회 |
  *
  * SAF launcher / Toast 결선은 [LibraryScreen] 의 책임 (Robolectric 의 SAF 결과 콜백 mock 한계로
- * 단위 테스트 범위 외 — DOCUNOTE-141 통합 테스트 영역).
+ * 단위 테스트 범위 밖 — 통합 테스트).
  *
  * # 테스트 대상
  *
  * 본 테스트는 [LibraryScreenContent] 를 직접 호출한다 (Koin 결선 우회). [LibraryScreen] 자체의
- * SAF launcher / Dialog 결선은 통합 테스트 (`androidTest/`) 또는 DOCUNOTE-141 으로 이관.
- * Planning §6.3.2 마지막 노트: "SAF launcher / Dialog 흐름 통합 테스트는 본 이슈 단위 테스트
- * 범위 외 (Robolectric 의 SAF 결과 콜백 mock 한계)" — DOCUNOTE-141 통합 테스트로 이관.
+ * SAF launcher / Dialog 결선은 통합 테스트 (`androidTest/`)로 이관.
  *
  * # ContentDescription 정책
  *
  * - "새 문서": FAB 의 [androidx.compose.material.icons.filled.Add] (LibraryScreen.kt)
- * - "가져오기": AppBar Import IconButton (LibraryAppBar.kt, DOCUNOTE-137 Stage 3)
- * - "더보기": 카드 ⋮ IconButton (LibraryItemCard.kt)
+ * - "가져오기": AppBar Import IconButton (LibraryAppBar.kt)
+ * - "더보기": 카드 ... IconButton (LibraryItemCard.kt)
  *
  * @see LibraryScreenContent
  */
@@ -501,13 +481,11 @@ class LibraryScreenTest : BaseTest() {
     }
 
     /**
-     * LS-PDF1 (DOCUNOTE-99 Stage 4): 카드 ⋮ → DropdownMenu "PDF로 내보내기" 클릭 →
+     * LS-PDF1: 카드 ... -> DropdownMenu "PDF로 내보내기" 클릭 ->
      * [LibraryScreenContent.onPdfExport] 콜백 1회 + 인자 = 클릭 대상 [LibraryItem].
      *
-     * # 검증 범위
-     *
      * SAF launcher / `exportToPdfUri` 호출은 [LibraryScreen] 의 책임 (Robolectric 의 SAF
-     * mock 한계로 단위 테스트 영역 외 — DOCUNOTE-141 통합 테스트 영역). 본 테스트는
+     * mock 한계로 단위 테스트 범위 밖 — 통합 테스트). 본 테스트는
      * [LibraryItemCard] 의 메뉴 클릭이 [onPdfExport] 콜백으로 정확히 결선되었는지만 검증.
      */
     @Test

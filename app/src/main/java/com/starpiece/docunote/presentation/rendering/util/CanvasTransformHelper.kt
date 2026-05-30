@@ -18,10 +18,10 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
  * 항등 변환([ElementTransform.isIdentity])인 경우 [Canvas.save]/[Canvas.restore] 없이
  * [block]을 바로 실행하여 불필요한 오버헤드를 제거합니다.
  *
- * 원래 ShapeRenderer.withShapeTransform()에서 추출되었습니다.
+ * 원래 ShapeRendererImpl.withShapeTransform()에서 추출되었습니다.
  *
  * @see ElementTransform
- * @see com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
+ * @see com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
  */
 object CanvasTransformHelper {
 
@@ -36,7 +36,7 @@ object CanvasTransformHelper {
      * CanvasTransformHelper.withElementTransform(
      *     canvas = nativeCanvas,
      *     transform = element.transform,
-     *     boundsEMU = element.geometry.calculateBounds(),
+     *     boundsEMU = element.bounds,
      *     dpi = dpi
      * ) {
      *     // transform이 적용된 Canvas 위에서 렌더링
@@ -60,8 +60,10 @@ object CanvasTransformHelper {
         val hasTransform = !transform.isIdentity()
         if (hasTransform) {
             canvas.save()
+            // emuToPixel(Long) 시그니처와 RectEMU.centerX/Y(Long) 동형 호출.
             val pivotX = CoordinateSystem.emuToPixel(boundsEMU.centerX, dpi)
             val pivotY = CoordinateSystem.emuToPixel(boundsEMU.centerY, dpi)
+            // ElementTransform.offsetX/Y(Long) 동형 호출.
             val offsetX = CoordinateSystem.emuToPixel(transform.offsetX, dpi)
             val offsetY = CoordinateSystem.emuToPixel(transform.offsetY, dpi)
             canvas.translate(offsetX, offsetY)

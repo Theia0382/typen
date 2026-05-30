@@ -6,16 +6,15 @@ package com.starpiece.docunote.domain.layout
  * Android `DisplayMetrics` 정의 (`density × 160 = densityDpi`) 의 등식을
  * 코드베이스 전체에서 통합한 SSoT (Single Source of Truth) 입니다.
  *
- * # 도입 배경 (DOCUNOTE-146)
+ * # 도입 배경
  *
- * 본 이슈 이전에는 `screenDensity * 160f` 또는 `density * 160f` 등식이
- * 코드베이스 9 곳에 분산 하드코딩되어 있었습니다 (Investigation §2.2).
- * 본 객체는 그 등식을 단일 함수로 통합하여:
+ * `screenDensity * 160f` 또는 `density * 160f` 등식이 코드베이스 9 곳에 분산
+ * 하드코딩되어 있던 것을 단일 함수로 통합하여:
  * - 등식 변경 시 1 곳만 수정 (DRY)
  * - 함수 시그니처로 의도 명시 (density → dpi 변환)
- * - 단위 혼용 버그 (CursorManager Investigation §2.9) 같은 패턴 컴파일 타임 검출 가능
+ * - 단위 혼용 버그 같은 패턴 컴파일 타임 검출 가능
  *
- * # CoordinateSystem.DEFAULT_DPI 와의 관계 (D2)
+ * # CoordinateSystem.DEFAULT_DPI 와의 관계
  *
  * - [CoordinateSystem.DEFAULT_DPI] (160f) — EMU 변환 함수의 default DPI 값
  * - [DpiConstants.DEFAULT_DENSITY_DPI] (160f) — density 변환 등식의 분모
@@ -24,26 +23,23 @@ package com.starpiece.docunote.domain.layout
  * [DpiConstants.DEFAULT_DENSITY_DPI] 는 [CoordinateSystem.DEFAULT_DPI] 를 그대로
  * 재export 합니다 (한쪽 변경 시 자동 동기화).
  *
- * # 사용 위치 (DOCUNOTE-146 Stage 2~7 통합 후)
+ * # 사용 위치
  *
- * 본 Stage 1 시점에는 신규 파일만 도입하며, 호출 사이트 변경은 후속 Stage 에서 진행됩니다.
- * 후속 Stage 에서 다음 위치들이 본 객체를 참조하도록 통합될 예정:
- *
- * - `domain/layout/PositionCalculatorImpl.kt#getDPI()` — `screenDensity → dpi` 변환 (Stage 2)
- * - `domain/layout/LayoutEngineImpl.kt` — `defaultDpi` 정정 (Stage 2)
- * - `domain/editor/CursorManager.kt` — 단위 혼용 fix (Stage 3)
- * - `presentation/export/PdfRenderingStackFactory.kt` — `targetDPI / 160` 역산 (Stage 7)
- * - `di/ViewModelModule.kt` (2 곳) — Editor / 위젯 DPI 계산 (Stage 7)
- * - `presentation/compose/screens/EditorScreen.kt` (2 곳) — Compose DPI 계산 (Stage 7)
- * - `presentation/compose/screens/EditorCanvas.kt` (2 곳) — Canvas DPI / fallback (Stage 5)
- * - `presentation/compose/screens/layers/InkLayer.kt` (2 곳) — 손글씨 DPI / 반경 계산 (Stage 7)
+ * - `domain/layout/PositionCalculatorImpl.kt#getDPI()` — `screenDensity → dpi` 변환
+ * - `domain/layout/LayoutEngineImpl.kt` — ILineBreaker/ITextMeasurement 위임
+ * - `domain/editor/CursorManager.kt` — 단위 혼용 fix
+ * - `presentation/export/PdfRenderingStackFactory.kt` — `targetDPI / 160` 역산
+ * - `di/ViewModelModule.kt` (2 곳) — Editor / 위젯 DPI 계산
+ * - `presentation/compose/screens/EditorScreen.kt` (2 곳) — Compose DPI 계산
+ * - `presentation/compose/screens/EditorCanvas.kt` (2 곳) — Canvas DPI / fallback
+ * - `presentation/compose/screens/layers/InkLayer.kt` (2 곳) — 손글씨 DPI / 반경 계산
  *
  * # 정책
  *
  * - **하드코딩 금지**: `density * 160f` 또는 `dpi / 160f` 직접 사용 시 Code Review 차단.
  *   반드시 [densityToDpi] / [dpiToDensity] 헬퍼를 통해서만 변환.
  * - **단일 변경점**: 등식 변경 시 본 객체 1 곳만 수정 (DRY).
- * - **변경 시 영향 범위**: 9 곳 호출 사이트 + `LayoutEngineImpl.defaultDpi` +
+ * - **변경 시 영향 범위**: 9 곳 호출 사이트 +
  *   화면 렌더링 (Editor / Library 썸네일) + PDF Export 시각 결과 모두 영향.
  *
  * # 단위
@@ -60,10 +56,10 @@ object DpiConstants {
     /**
      * Android default density bucket (mdpi) DPI 값.
      *
-     * [CoordinateSystem.DEFAULT_DPI] 를 재export 합니다 (D2). 두 객체는 동일 값을 공유하면서
+     * [CoordinateSystem.DEFAULT_DPI] 를 재export 합니다. 두 객체는 동일 값을 공유하면서
      * 각자의 책임 영역 (EMU 변환 vs density 등식) 에서 의미를 명시합니다.
      *
-     * **사용 위치 (Stage 2~7 통합 후)**:
+     * **사용 위치**:
      * - [densityToDpi] 의 분모
      * - [dpiToDensity] 의 분자
      *

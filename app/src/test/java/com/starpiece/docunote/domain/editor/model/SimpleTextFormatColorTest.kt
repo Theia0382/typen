@@ -7,7 +7,7 @@ import org.junit.Assert.*
 /**
  * SimpleTextFormat의 color 필드 테스트
  *
- * DOCUNOTE-36 Stage 3: TextColor 단위 테스트
+ * TextColor 단위 테스트
  *
  * 테스트 범위:
  * - 기본 color 값 검증

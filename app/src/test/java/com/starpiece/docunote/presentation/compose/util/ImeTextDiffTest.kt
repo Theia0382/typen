@@ -5,8 +5,7 @@ import com.starpiece.docunote.domain.editor.EditorCommand
 import org.junit.Test
 
 /**
- * [computeImeTextDiff] / [ImeTextDiff.toEditorCommands] 단위 테스트 — DOCUNOTE-158 Iteration
- * 6 Stage 2.
+ * [computeImeTextDiff] / [ImeTextDiff.toEditorCommands] 단위 테스트.
  *
  * # 검증 영역
  * 1. suffix-stripping diff 알고리즘의 4 분기 (NoChange / InsertText / DeleteBackward / Replace).

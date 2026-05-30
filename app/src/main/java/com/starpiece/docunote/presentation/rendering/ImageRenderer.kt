@@ -4,11 +4,11 @@ import android.graphics.Canvas
 import com.starpiece.docunote.domain.document.model.ImageElement
 
 /**
- * 이미지 sub-renderer interface (DOCUNOTE-157 Renderer Pipeline 재설계).
+ * 이미지 sub-renderer interface.
  *
  * # 책임 (Renderer spec v0.1 §11.3)
  *
- * Page-First Domain Model v2 의 [ImageElement] 를 page-local 좌표계 안에서 단일 책임으로
+ * Page-First Domain Model 의 [ImageElement] 를 page-local 좌표계 안에서 단일 책임으로
  * 렌더링한다. .dnote 의 `media/` 첨부 자원 (PNG / JPEG 등) 을 [Canvas] 에 그리는 책임을
  * 가진다.
  *
@@ -36,9 +36,10 @@ import com.starpiece.docunote.domain.document.model.ImageElement
  *
  * # 패키지 분리 주의 (DRY 정책)
  *
- * 본 interface 는 `presentation.rendering` 패키지에 위치한다. 동일 명칭의 기존 클래스
- * `presentation.image.rendering.ImageRenderer` 와는 패키지가 다르므로 import 경로로 식별
- * 가능하다 — 향후 Stage 6 영역에서 둘의 책임 통합 / 흡수가 결정된다.
+ * 본 interface 는 `presentation.rendering` 패키지에 위치한다. 표준 구현체는 동일 명칭의
+ * `presentation.image.rendering.ImageRendererImpl` (legacy class 가
+ * Kotlin convention `Interface + InterfaceImpl` 패턴 정합 안 rename) — 패키지가 다르므로
+ * import 경로로 식별 가능하다.
  *
  * @see TextRenderer
  * @see StrokeRenderer
@@ -58,4 +59,15 @@ interface ImageRenderer {
      * @param mediaContext 매체 (Editor / Thumbnail / PDF) 별 DPI / 색상 공간 / target context.
      */
     fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext)
+
+    /**
+     * 선택된 이미지의 편집 핸들 (리사이즈 + 회전) 을 렌더링한다.
+     *
+     * 핸들 위치는 [ImageElement.bounds] 기반으로 산출되며, 흰색 채우기 + 파란색 테두리의
+     * 원으로 표시된다. [ShapeRenderer.renderHandles] 와 동일한 시각을 보장한다.
+     *
+     * @param canvas Android Canvas (nativeCanvas)
+     * @param element 선택된 [ImageElement]
+     */
+    fun renderHandles(canvas: Canvas, element: ImageElement)
 }

@@ -12,9 +12,15 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.FontFamily
+import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
+import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
-import com.starpiece.docunote.domain.document.model.Section
+import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.presentation.layout.FontResolver
 import kotlinx.coroutines.runBlocking
@@ -27,7 +33,7 @@ import java.io.FileOutputStream
 import kotlin.system.measureTimeMillis
 
 /**
- * [PdfExporterImpl] 실 디바이스/에뮬레이터 검증 (DOCUNOTE-99 Stage 5, Planning §7.3).
+ * [PdfExporterImpl] 실 디바이스/에뮬레이터 검증.
  *
  * # 본 테스트의 위치
  *
@@ -43,7 +49,7 @@ import kotlin.system.measureTimeMillis
  * | PEI-2 | 한글 텍스트 export | [PdfRenderer] 페이지 비트맵 픽셀 검증 (검은 픽셀 > 1%) |
  * | PEI-3 | MONOSPACE 한글 fallback | NotoSansKR fallback chain 작동 (R7) |
  * | PEI-4 | 10페이지 < 3초 | Jira 수용 기준 — `assertThat(durationMs).isLessThan(3000)` |
- * | PEI-5 | A4 페이지 크기 | Stage 1 보정 결과 ([PdfFormat.emuToPoint] 595 × 841) |
+ * | PEI-5 | A4 페이지 크기 | [PdfFormat.emuToPoint] 595 x 841 |
  * | PEI-6 | 손글씨 + 텍스트 통합 | 회귀 — 본 이슈는 텍스트 중심, 손글씨 통합 검증은 회귀 차원 |
  *
  * # PDF 검증 도구
@@ -51,13 +57,13 @@ import kotlin.system.measureTimeMillis
  * Android Framework `PdfRenderer` (API 21+) — 의존성 0, 페이지 수 + Bitmap 렌더 가능
  * (Planning §8 사용자 결정).
  *
- * # DevContainer 제약 (DOCUNOTE-142 패턴)
+ * # DevContainer 제약
  *
- * Gradle `connectedAndroidTest` 가 ADB 연결 실패 가능 → **컴파일 무결성만 보장**, 실 디바이스 실행은
- * 사용자 환경 (DOCUNOTE-141 후속) 에서 수행됩니다. CLAUDE.md 의 ADB 직접 실행 패턴 참조.
+ * Gradle `connectedAndroidTest` 가 ADB 연결 실패 가능 -> **컴파일 무결성만 보장**, 실 디바이스 실행은
+ * 사용자 환경에서 수행됩니다. CLAUDE.md 의 ADB 직접 실행 패턴 참조.
  *
  * @see PdfExporterImplTest Robolectric 단위 테스트 (대응 시나리오)
- * @see com.starpiece.docunote.presentation.layout.FontResolverInstrumentedTest DOCUNOTE-142 Stage 4 패턴
+ * @see com.starpiece.docunote.presentation.layout.FontResolverInstrumentedTest FontResolver 패턴
  */
 @RunWith(AndroidJUnit4::class)
 @LargeTest
@@ -86,8 +92,10 @@ class PdfExporterInstrumentedTest {
             context = context,
             logger = noopLogger,
             fontResolver = fontResolver,
+            // byteSourceResolver: Instrumented 테스트에서는 이미지 미사용 — EMPTY resolver 주입.
+            byteSourceResolver = ImageByteSourceResolver.EMPTY,
         )
-        // DOCUNOTE-147 UDQ-2 Option A: Context ctor 인자 제거
+        // Context ctor 인자 제거 (factory 에 위임)
         exporter = PdfExporterImpl(
             pdfRenderingStackFactory = factory,
         )
@@ -117,7 +125,7 @@ class PdfExporterInstrumentedTest {
         val document = buildDocumentWithParagraphs(listOf("Hello PDF Export Test"))
         val outputFile = File(tempDir, "pei1-basic.pdf")
 
-        // DOCUNOTE-147 D7: FileOutputStream 으로 export — close 책임은 호출자
+        // FileOutputStream 으로 export — close 책임은 호출자
         val result = FileOutputStream(outputFile).use { stream ->
             exporter.export(document, stream)
         }
@@ -156,7 +164,7 @@ class PdfExporterInstrumentedTest {
         )
         val outputFile = File(tempDir, "pei2-korean.pdf")
 
-        // DOCUNOTE-147 D7
+        // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
             exporter.export(document, stream)
         }
@@ -190,17 +198,14 @@ class PdfExporterInstrumentedTest {
      */
     @Test
     fun pei3_monospaceKorean_fallbackChainWorks() = runBlocking {
-        val format = SimpleTextFormat(fontFamily = FontFamily.MONOSPACE).toTextFormat()
-        val document = Document().apply {
-            val section = Section()
-            val paragraph = Paragraph()
-            paragraph.addElement(Run(text = "MONOSPACE 한글 가나다 ABC", format = format))
-            section.addParagraph(paragraph)
-            addSection(section)
-        }
+        // 단일 helper + runFormat 파라미터로 MONOSPACE format 주입.
+        val document = buildDocumentWithParagraphs(
+            texts = listOf("MONOSPACE 한글 가나다 ABC"),
+            runFormat = SimpleTextFormat(fontFamily = FontFamily.MONOSPACE).toTextFormat(),
+        )
         val outputFile = File(tempDir, "pei3-monospace-korean.pdf")
 
-        // DOCUNOTE-147 D7
+        // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
             exporter.export(document, stream)
         }
@@ -239,7 +244,7 @@ class PdfExporterInstrumentedTest {
         val document = buildDocumentWithParagraphs(texts)
         val outputFile = File(tempDir, "pei4-perf.pdf")
 
-        // DOCUNOTE-147 D7
+        // FileOutputStream export
         val durationMs = measureTimeMillis {
             val result = runBlocking {
                 FileOutputStream(outputFile).use { stream ->
@@ -259,7 +264,7 @@ class PdfExporterInstrumentedTest {
     }
 
     /**
-     * PEI-5: A4 페이지 크기 검증 — Stage 1 (D12 옵션 B) 보정 결과.
+     * PEI-5: A4 페이지 크기 검증.
      *
      * # 검증
      *
@@ -272,7 +277,7 @@ class PdfExporterInstrumentedTest {
         val document = Document.createEmpty() // 기본 PageSettings = A4
         val outputFile = File(tempDir, "pei5-a4.pdf")
 
-        // DOCUNOTE-147 D7
+        // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
             exporter.export(document, stream)
         }
@@ -306,7 +311,7 @@ class PdfExporterInstrumentedTest {
         val document = buildDocumentWithParagraphs(listOf("Text-only regression check"))
         val outputFile = File(tempDir, "pei6-text-only.pdf")
 
-        // DOCUNOTE-147 D7
+        // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
             exporter.export(document, stream)
         }
@@ -325,13 +330,13 @@ class PdfExporterInstrumentedTest {
     }
 
     /**
-     * PEI-PAGE-1 (DOCUNOTE-99 Stage 7, Planning §5.3 D3 옵션 A):
+     * PEI-PAGE-1:
      * 다중 페이지 문서 export → PdfRenderer 재오픈 → 페이지별 콘텐츠 차이 검증.
      *
      * # 핵심 회귀 검증
      *
-     * Stage 2~6 의 버그 — `renderDocumentOnly` 직접 호출로 모든 PDF page 가 첫 페이지 콘텐츠와
-     * 동일하게 렌더된 사례 — 가 재발하면 본 테스트가 즉시 실패한다.
+     * `renderDocumentOnly` 직접 호출로 모든 PDF page 가 첫 페이지 콘텐츠와
+     * 동일하게 렌더된 버그가 재발하면 본 테스트가 즉시 실패한다.
      *
      * # 검증 흐름
      *
@@ -352,7 +357,7 @@ class PdfExporterInstrumentedTest {
         val document = buildDocumentWithParagraphs(texts)
         val outputFile = File(tempDir, "pei-page-1-multi.pdf")
 
-        // DOCUNOTE-147 D7
+        // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
             exporter.export(document, stream)
         }
@@ -365,20 +370,19 @@ class PdfExporterInstrumentedTest {
             val hash0 = renderPageHash(renderer, pageIndex = 0)
             val hash1 = renderPageHash(renderer, pageIndex = 1)
 
-            // Stage 7 회귀 검증 — 두 페이지의 콘텐츠가 달라야 함
-            // (Stage 2~6 버그 시 hash0 == hash1 이었음)
+            // 회귀 검증 — 두 페이지의 콘텐츠가 달라야 함
             assertThat(hash1).isNotEqualTo(hash0)
         }
     }
 
     /**
-     * PEI-COORD-1 (DOCUNOTE-99 Stage 8 좌표 버그 fix, D2 Instrumented):
+     * PEI-COORD-1 (좌표 버그 fix):
      * 단일 paragraph 1 페이지 export → PdfRenderer 재오픈 → 첫 검은 픽셀 y 좌표가
      * 페이지 상단 영역 (y < 100pt) 에 위치 검증.
      *
      * # 핵심 회귀 검증
      *
-     * Stage 1~7 의 좌표 버그 (PaintPool 72f vs RenderingPipeline.actualDPI 160f 불일치) 시
+     * 좌표 버그 (PaintPool 72f vs RenderingPipeline.actualDPI 160f 불일치) 시
      * 모든 콘텐츠 위치가 `160/72 = 2.222×` 어긋나, paragraph margin-top (예: 30pt) 가
      * 약 67pt 로 잘못 표시되었거나 페이지 밖 (yPt > pageHeight) 으로 출력되었다.
      *
@@ -394,7 +398,7 @@ class PdfExporterInstrumentedTest {
         val document = buildDocumentWithParagraphs(listOf("Top paragraph for coord verification"))
         val outputFile = File(tempDir, "pei-coord-1-top.pdf")
 
-        // DOCUNOTE-147 D7
+        // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
             exporter.export(document, stream)
         }
@@ -420,7 +424,7 @@ class PdfExporterInstrumentedTest {
     }
 
     /**
-     * PEI-COORD-2 (DOCUNOTE-99 Stage 8 좌표 버그 fix, D2 Instrumented):
+     * PEI-COORD-2 (좌표 버그 fix):
      * 다중 페이지 콘텐츠의 페이지별 절대 좌표 일관성 — 페이지 1, 2 의 첫 검은 픽셀 y 가
      * 비슷한 절대 좌표 (±10pt) 에 위치.
      *
@@ -442,7 +446,7 @@ class PdfExporterInstrumentedTest {
         val document = buildDocumentWithParagraphs(texts)
         val outputFile = File(tempDir, "pei-coord-2-multi.pdf")
 
-        // DOCUNOTE-147 D7
+        // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
             exporter.export(document, stream)
         }
@@ -467,7 +471,7 @@ class PdfExporterInstrumentedTest {
     }
 
     /**
-     * PEI-COORD-3 (DOCUNOTE-99 Stage 8 좌표 버그 fix, D2 Instrumented):
+     * PEI-COORD-3 (좌표 버그 fix):
      * 다중 단락 출력 시 첫 단락이 페이지 상단부에 위치, 마지막 단락이 페이지 하단부에 위치.
      *
      * # 사용자 보고 회귀 검증
@@ -487,7 +491,7 @@ class PdfExporterInstrumentedTest {
         val document = buildDocumentWithParagraphs(texts)
         val outputFile = File(tempDir, "pei-coord-3-distribution.pdf")
 
-        // DOCUNOTE-147 D7
+        // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
             exporter.export(document, stream)
         }
@@ -516,7 +520,7 @@ class PdfExporterInstrumentedTest {
     }
 
     /**
-     * PEI-PAGE-2 (DOCUNOTE-99 Stage 7, Planning §5.3 / D5):
+     * PEI-PAGE-2:
      * 1 페이지 문서 export — fix 후 신속 검증.
      *
      * # 검증
@@ -535,7 +539,7 @@ class PdfExporterInstrumentedTest {
         val document = buildDocumentWithParagraphs(listOf("Single page content."))
         val outputFile = File(tempDir, "pei-page-2-single.pdf")
 
-        // DOCUNOTE-147 D7
+        // FileOutputStream export
         val result = FileOutputStream(outputFile).use { stream ->
             exporter.export(document, stream)
         }
@@ -559,22 +563,54 @@ class PdfExporterInstrumentedTest {
     // ========== Helper Functions ==========
 
     /**
-     * 텍스트 단락들을 가진 [Document] 빌드.
+     * 텍스트 단락들을 가진 [Document] 빌드 (Page-First Domain Model immutable).
      *
-     * 각 String → 1 Paragraph + 1 Run (기본 [SimpleTextFormat]).
-     * 모두 첫 [Section] 에 추가.
+     * 각 String → 1 [Paragraph] + 1 [Run] ([runFormat] 적용).
+     * 모두 단일 [PermanentPage] 의 [TextFlow.paragraphs] 시퀀스에 배치합니다.
+     *
+     * # 본 helper 의 위치
+     *
+     * 11 @Test 가 공유하는 단일 Document fixture 진입점입니다. v1 의 `Document().apply { ... }`
+     * mutator chain (`Document` / `Section` / `Paragraph` no-arg + `addElement` / `addParagraph` /
+     * `addSection`) 영역을 v2 immutable ctor (`PermanentPage` + `TextFlow` + `Paragraph(id, format, runs)`)
+     * 로 정정합니다. 호출 site (11 testcase) 의 호출 형태는 변경 0 — 본 helper 내부 정정만으로
+     * cluster D-cluster-6=A (호출 site 변경 최소) 정합.
+     *
+     * # PageSettings 기본값
+     *
+     * [Document.createEmpty] 의 첫 [PermanentPage] 의 [com.starpiece.docunote.domain.document.model.PageSettings]
+     * (A4 + 40mm margin + Portrait) 를 재사용하여 PEI-5 (ISO 216) 시각 동등성 보존.
+     *
+     * @param texts 단락별 텍스트 — 각 entry 가 1 Paragraph + 1 Run 으로 expand
+     * @param runFormat 모든 [Run] 에 적용되는 [TextFormat] (기본값 = 기본 [SimpleTextFormat], 12pt)
+     * @return Page-First Domain Model [Document] (1 PermanentPage + N Paragraph)
      */
-    private fun buildDocumentWithParagraphs(texts: List<String>): Document {
-        val format = SimpleTextFormat().toTextFormat()
-        val document = Document()
-        val section = Section()
-        texts.forEach { text ->
-            val paragraph = Paragraph()
-            paragraph.addElement(Run(text = text, format = format))
-            section.addParagraph(paragraph)
+    private fun buildDocumentWithParagraphs(
+        texts: List<String>,
+        runFormat: TextFormat = SimpleTextFormat().toTextFormat(),
+    ): Document {
+        val paragraphs = texts.map { text ->
+            Paragraph(
+                id = ParagraphId.generate(),
+                format = ParagraphFormat(),
+                runs = listOf(Run(id = RunId.generate(), text = text, format = runFormat)),
+            )
         }
-        document.addSection(section)
-        return document
+        // [Document.createEmpty] 의 PageSettings (A4 + 40mm + Portrait) 재사용 — PEI-5 시각 동등성 보존.
+        val base = Document.createEmpty()
+        val basePage = base.pages.first() as PermanentPage
+        val customPage = PermanentPage(
+            id = basePage.id,
+            pageSettings = basePage.pageSettings,
+            overlays = emptyList(),
+            flow = TextFlow(paragraphs = paragraphs),
+            ephemeralPageIds = emptyList(),
+        )
+        return Document(
+            id = base.id,
+            pages = listOf(customPage),
+            metadata = null,
+        )
     }
 
     /**
@@ -615,8 +651,8 @@ class PdfExporterInstrumentedTest {
      *
      * # 의도 (Planning §5.3 D3 옵션 A)
      *
-     * Stage 2~6 의 버그 시 모든 PDF page 의 콘텐츠가 동일하므로 hash 도 동일.
-     * Stage 7 fix 후 페이지별 콘텐츠가 다르면 hash 도 달라야 한다.
+     * 기존 버그 시 모든 PDF page 의 콘텐츠가 동일하므로 hash 도 동일.
+     * fix 후 페이지별 콘텐츠가 다르면 hash 도 달라야 한다.
      *
      * # 알고리즘 (단순 hash, 정확한 시각 비교는 후속 시각 회귀 자동화 이슈)
      *
@@ -645,7 +681,7 @@ class PdfExporterInstrumentedTest {
      *
      * @return 첫 비-흰색 픽셀 y 좌표 (pt). 발견 실패 시 -1.
      *
-     * Stage 8 fix 후 PDF DPI=72f 정합 → bitmap 좌표가 곧 pt 좌표 (1:1).
+     * PDF DPI=72f 정합 -> bitmap 좌표가 곧 pt 좌표 (1:1).
      */
     private fun findFirstNonWhitePixelY(bitmap: Bitmap): Int {
         for (y in 0 until bitmap.height) {

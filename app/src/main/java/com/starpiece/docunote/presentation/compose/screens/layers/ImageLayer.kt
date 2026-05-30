@@ -11,11 +11,11 @@ import androidx.compose.ui.graphics.nativeCanvas
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.layout.TransformState
-import com.starpiece.docunote.presentation.image.rendering.ImageRenderer
+import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 
 /**
- * ImageLayer Composable - 이미지 편집 핸들 렌더링 레이어 (DOCUNOTE-22 Stage 7)
+ * ImageLayer Composable - 이미지 편집 핸들 렌더링 레이어
  *
  * EditorCanvas Box 내에서 zIndex(2.7f)에 배치됩니다.
  * ShapeLayer(Z=2.5) 위, CursorLayer(Z=3) 아래.
@@ -33,7 +33,7 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  *
  * 아키텍처:
  * ```
- * UnifiedGestureLayer (Z=5)
+ * EditorInputLayer (Z=5)
  *   +-- 입력 처리 -> EditorCanvas 콜백 -> ImageViewModel.moveSelectedImage() 등
  *
  * ImageLayer (Z=2.7, 순수 렌더링)
@@ -55,7 +55,7 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  *   ImageViewModel.selectedImageElement를 collectAsState()로 수집하여 전달합니다.
  * @param imageRenderer 이미지 렌더러 (EditorDependencies에서 주입).
  *   renderHandles() 메서드를 호출합니다.
- * @param transformState 줌/패닝 변환 상태 (DOCUNOTE-101 패턴).
+ * @param transformState 줌/패닝 변환 상태.
  *   Canvas Transform으로 Content -> Screen 좌표 변환에 사용합니다.
  * @param modifier Compose Modifier (zIndex 등 외부에서 설정)
  *
@@ -80,7 +80,7 @@ fun ImageLayer(
             // ImageRenderer.renderHandles() 내부에서 EMU -> Pixel 변환 후
             // Canvas Transform으로 Content -> Screen 변환합니다.
             if (selectedImageElement != null) {
-                // DOCUNOTE-114 Stage 4: CanvasTransformHelper 공유 확장 함수 사용
+                // CanvasTransformHelper 공유 확장 함수 사용
                 CanvasTransformHelper.withViewportTransform(canvas, transformState) {
                     imageRenderer.renderHandles(canvas, selectedImageElement)
                 }

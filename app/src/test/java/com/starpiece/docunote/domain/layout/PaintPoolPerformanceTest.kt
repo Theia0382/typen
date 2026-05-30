@@ -47,7 +47,7 @@ class PaintPoolPerformanceTest : BaseTest() {
 
     @Before
     fun setup() {
-        // DOCUNOTE-142 Stage 4: FontResolver mockk 주입 — 실제 폰트 로드 회피
+        //  : FontResolver mockk 주입 — 실제 폰트 로드 회피
         val fontResolver = mockk<FontResolver>(relaxed = true).apply {
             every { resolve(any(), bold = false) } returns Typeface.DEFAULT
             every { resolve(any(), bold = true) } returns Typeface.DEFAULT_BOLD
@@ -118,7 +118,7 @@ class PaintPoolPerformanceTest : BaseTest() {
         // 통계 로깅
         paintPool.logStatistics()
 
-        // 검증: 측정만 수행 (DOCUNOTE-142 Stage 4: mockk FontResolver overhead 로 Robolectric 측정 부정확)
+        // 검증: 측정만 수행 ( : mockk FontResolver overhead 로 Robolectric 측정 부정확)
         // - 메인 코드 (운영 환경): FontResolver lazy 캐시 + LRU + Paint 풀링 → 풀링이 압도적 빠름
         // - 본 테스트 (Robolectric + mockk): mockk verify 오버헤드 + Robolectric Typeface shadow
         //   부정확성 → speedup 측정값이 운영 환경과 차이가 큼

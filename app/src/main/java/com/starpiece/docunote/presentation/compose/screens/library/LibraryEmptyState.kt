@@ -17,7 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 /**
- * Library 빈 상태 UI (DOCUNOTE-136 Stage 1, DOCUNOTE-140 흡수, Planning §3.5 / P5 / P10).
+ * Library 빈 상태 UI.
  *
  * # 책임
  *
@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.dp
  *
  * # 호출자
  *
- * [LibraryScreen] (Stage 3 도입) 의 빈 라이브러리 분기에서만 호출.
+ * [LibraryScreen] 의 빈 라이브러리 분기에서만 호출.
  *
  * @param modifier Compose Modifier — 호출자가 Scaffold padding 적용
  */

@@ -26,15 +26,14 @@ import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.input.InputMode
-// DOCUNOTE-158 Stage 1 (UDQ-1 = A): v1 RenderingViewModel / RenderingViewState 폐기에 따라
-// Presentation Layer 전용 [ToolbarRenderingState] 로 대체.
+// Presentation Layer 전용 [ToolbarRenderingState] 사용.
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
 
 /**
  * 상단 도구 모음 패널.
  *
- * ## State Hoisting (DOCUNOTE-88 Phase 5 완료)
+ * ## State Hoisting (  완료)
  *
  * **InputMode Parameter**:
  * - currentInputMode: EditorScreen에서 명시적으로 전달 (Required)
@@ -64,24 +63,24 @@ import com.starpiece.docunote.presentation.compose.theme.DocunoteTheme
  * @param currentInputMode 현재 입력 모드 (EditorScreen에서 전달, Required)
  * @param currentPenConfig 현재 펜 설정 (DRAW 탭 UI용)
  * @param onFormatChanged 서식 변경 콜백
- * @param onFontSizeChanged 폰트 크기 변경 콜백 (DOCUNOTE-39)
+ * @param onFontSizeChanged 폰트 크기 변경 콜백 ()
  * @param onAlignmentChanged 정렬 변경 콜백
- * @param onColorSelected 텍스트 색상 선택 콜백 (DOCUNOTE-36)
+ * @param onColorSelected 텍스트 색상 선택 콜백 ()
  * @param onInputModeChanged 입력 모드 변경 콜백 (DRAW/INSERT 탭)
  * @param onPenConfigChanged 펜 설정 변경 콜백 (DRAW 탭)
- * @param selectedShapeType 현재 선택된 도형 타입 (INSERT 탭용, DOCUNOTE-112)
- * @param currentShapeStyle 현재 도형 스타일 (INSERT 탭용, DOCUNOTE-112)
- * @param onShapeTypeChanged 도형 타입 변경 콜백 (INSERT 탭용, DOCUNOTE-112)
- * @param onShapeStyleChanged 도형 스타일 변경 콜백 (INSERT 탭용, DOCUNOTE-112)
- * @param onImageInsertRequested 이미지 삽입 요청 콜백 (INSERT 탭용, DOCUNOTE-22)
- * @param onPageBreakInsertRequested 페이지 나누기 삽입 요청 콜백 (INSERT 탭용, DOCUNOTE-119)
- * @param currentPageSettings 현재 페이지 설정 (LAYOUT 탭용, DOCUNOTE-117)
- * @param onPageSettingsChanged 페이지 설정 변경 콜백 (LAYOUT 탭용, DOCUNOTE-117)
+ * @param selectedShapeType 현재 선택된 도형 타입 (INSERT 탭용, )
+ * @param currentShapeStyle 현재 도형 스타일 (INSERT 탭용, )
+ * @param onShapeTypeChanged 도형 타입 변경 콜백 (INSERT 탭용, )
+ * @param onShapeStyleChanged 도형 스타일 변경 콜백 (INSERT 탭용, )
+ * @param onImageInsertRequested 이미지 삽입 요청 콜백 (INSERT 탭용, )
+ * @param onPageBreakInsertRequested 페이지 나누기 삽입 요청 콜백 (INSERT 탭용, )
+ * @param currentPageSettings 현재 페이지 설정 (LAYOUT 탭용, )
+ * @param onPageSettingsChanged 페이지 설정 변경 콜백 (LAYOUT 탭용, )
  * @param modifier Modifier
  *
  * @see com.starpiece.docunote.ui.editor.EditorScreen InputMode State 소유자
  * @see DrawTab 손글씨 모드 스위치 UI
- * @see InsertTab 도형 도구 UI (DOCUNOTE-112)
+ * @see InsertTab 도형 도구 UI ()
  */
 @Composable
 fun ToolbarPanel(
@@ -101,16 +100,16 @@ fun ToolbarPanel(
     onShapeStyleChanged: (ShapeStyle) -> Unit = {},
     onImageInsertRequested: () -> Unit = {},
     onPageBreakInsertRequested: () -> Unit = {},
-    // DOCUNOTE-117: LayoutTab 파라미터 추가
+    // : LayoutTab 파라미터 추가
     currentPageSettings: PageSettings = PageSettings(),
     onPageSettingsChanged: (PageSettings) -> Unit = {},
-    // DOCUNOTE-158 Iteration 6 Stage 4: DrawTab Section 0 Switch — fingerAsPenEnabled cascading
-    //   (D_ITER6-3 = A + D_ITER6-8 = A + UDQ_ITER6-7 = A 정합).
+    //  : DrawTab Section 0 Switch — fingerAsPenEnabled cascading
+    //   (+ + 정합).
     fingerAsPenEnabled: Boolean = false,
     onFingerAsPenEnabledChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    // Stage 5: Recomposition 추적
+    // : Recomposition 추적
     val recompositionCount = remember { mutableIntStateOf(0) }
     SideEffect {
         recompositionCount.intValue++
@@ -141,18 +140,18 @@ fun ToolbarPanel(
                 selected = selectedTabIndex == 2,
                 onClick = { selectedTabIndex = 2 },
                 text = { Text("INSERT") },
-                enabled = true  // DOCUNOTE-112: 도형 메뉴 활성화
+                enabled = true
             )
             Tab(
                 selected = selectedTabIndex == 3,
                 onClick = { selectedTabIndex = 3 },
                 text = { Text("LAYOUT") },
-                enabled = true  // DOCUNOTE-117: 용지 설정 활성화
+                enabled = true
             )
         }
 
-        // 탭 컨텐츠 (DOCUNOTE-87 Stage 10: derivedStateOf 제거, 파라미터 값 직접 전달)
-        // Stage 35: currentInputMode 파라미터 우선 전달
+        // 탭 컨텐츠 ( : derivedStateOf 제거, 파라미터 값 직접 전달)
+        // : currentInputMode 파라미터 우선 전달
         when (selectedTabIndex) {
             0 -> HomeTab(
                 isBold = formattingState.currentFormat.isBold,
@@ -208,8 +207,8 @@ fun ToolbarPanelPreview() {
         ToolbarPanel(
             formattingState = FormattingViewState(),
             renderingState = ToolbarRenderingState(),
-            currentInputMode = InputMode.TextInput,  // Stage 37: Required parameter
-            currentPenConfig = PenConfig.default(),  // Phase 3 Stage 8
+            currentInputMode = InputMode.TextInput,
+            currentPenConfig = PenConfig.default(),
             onFormatChanged = {},
             onFontSizeChanged = {},
             onAlignmentChanged = {},
@@ -232,8 +231,8 @@ fun ToolbarPanelDarkPreview() {
         ToolbarPanel(
             formattingState = FormattingViewState(),
             renderingState = ToolbarRenderingState(),
-            currentInputMode = InputMode.TextInput,  // Stage 37: Required parameter
-            currentPenConfig = PenConfig.default(),  // Phase 3 Stage 8
+            currentInputMode = InputMode.TextInput,
+            currentPenConfig = PenConfig.default(),
             onFormatChanged = {},
             onFontSizeChanged = {},
             onAlignmentChanged = {},

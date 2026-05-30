@@ -25,7 +25,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * DOCUNOTE-156 Stage 3 단위 테스트 — EditorEngineImpl 의 §8.5 MergeAdjacentPages 본문.
+ * 단위 테스트 — EditorEngineImpl 의 §8.5 MergeAdjacentPages 본문.
  *
  * # 검증 영역
  *
@@ -34,7 +34,7 @@ import org.junit.Test
  * - **M-3** cursor 가 다른 PermanentPage 안 → 그대로 (D3 = A).
  * - **M-4** LayoutEngine.merge 호출 인자 검증 (3-tuple 정확성 — AC1).
  * - **M-5** MergeFailureException catch → MergeFailed outcome + Document / cursor / selection
- *   무변동 (UDQ-2 = A).
+ *   무변동.
  * - **M-6** anchorPageId 가 EphemeralPage / 없음 → NoOp outcome.
  * - **M-7** mergedPageId 가 EphemeralPage / 없음 → NoOp outcome.
  * - **M-8** selection 해제 (Selection.collapsed(newCursor) — D3 = A).
@@ -45,7 +45,7 @@ import org.junit.Test
  *
  * - [StubLayoutEngine] 의 merge 시뮬레이션은 anchor.flow.paragraphs ++ merged.flow.paragraphs
  *   결합 + ephemeralPageIds / overlays 결합 + merged 인스턴스 제거의 *형태* 만 시뮬레이션.
- *   paragraph Y 좌표 평행 이동 / cascading reflow 는 시뮬레이션 0 (DOCUNOTE-154 LayoutEngine
+ * paragraph Y 좌표 평행 이동 / cascading reflow 는 시뮬레이션 0 (LayoutEngine
  *   통합 테스트 영역).
  *
  * @see EditorEngineImpl
@@ -284,13 +284,13 @@ class EditorEngineImplMergeAdjacentPagesTest {
     }
 
     // =================================================================================
-    // M-5 — MergeFailureException catch → MergeFailed outcome + 무변동 (UDQ-2 = A)
+    // M-5 — MergeFailureException catch → MergeFailed outcome + 무변동
     // =================================================================================
 
     /**
      * LayoutEngine.merge 호출 시 MergeFailureException 이 throw 되면 EditorEngineImpl 은 이를
      * catch 하여 MergeFailed outcome 으로 반환하고 Document / cursor / selection 은 입력 그대로
-     * 보존되어야 한다 (UDQ-2 = A — atomic 보수적 보장).
+     * 보존되어야 한다 (atomic 보수적 보장).
      */
     @Test
     fun `mergeAdjacentPages should yield MergeFailed outcome on MergeFailureException`() {
@@ -329,7 +329,7 @@ class EditorEngineImplMergeAdjacentPagesTest {
             "cause must be MergeFailureException",
             mergeFailedOutcome.cause is MergeFailureException
         )
-        // Document / cursor / selection 무변동 (입력 그대로 반환 — UDQ-2 = A).
+        // Document / cursor / selection 무변동 (입력 그대로 반환).
         assertSame(builder.document, result.document)
         assertSame(cursor, result.cursor)
         assertSame(selection, result.selection)

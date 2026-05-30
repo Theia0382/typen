@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 
 /**
- * Editor ViewModel의 Base 클래스 (DOCUNOTE-73 Phase 1 Stage 1)
+ * Editor ViewModel의 Base 클래스
  *
  * 모든 Editor ViewModel이 상속해야 할 기반 클래스입니다.
  * 공통 이벤트 발행 메커니즘을 제공합니다.

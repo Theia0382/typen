@@ -14,7 +14,7 @@ import org.junit.Test
  * [EditorCommand] sealed interface 의 자식 구성 / data class equality / exhaustive when
  * 구조 검증 단위 테스트.
  *
- * Editor v0.4 spec §11.1 / §13.1 의 정책을 검증합니다 (DOCUNOTE-156 Stage 1 — Split / Merge
+ * Editor v0.4 spec §11.1 / §13.1 의 정책을 검증합니다 (Split / Merge
  * command 자식 + outcome 변형 추가).
  */
 class EditorCommandTest {
@@ -59,7 +59,7 @@ class EditorCommandTest {
     }
 
     // ---------------------------------------------------------------------------------
-    // DOCUNOTE-156 Stage 1 — SplitPageAtCursor / MergeAdjacentPages 자식 검증
+    // SplitPageAtCursor / MergeAdjacentPages 자식 검증
     // ---------------------------------------------------------------------------------
 
     @Test
@@ -98,8 +98,9 @@ class EditorCommandTest {
     }
 
     @Test
-    fun `sealed interface exhaustive when covers all 15 commands`() {
+    fun `sealed interface exhaustive when covers all 16 commands`() {
         // Compile-time exhaustive when 검증 — 누락된 분기가 있으면 컴파일 실패.
+        // RemoveOverlay 자식 추가 (15 → 16 commands).
         val sampleCommand: EditorCommand = EditorCommand.SplitPageAtCursor
         val branchName: String = when (sampleCommand) {
             is EditorCommand.InsertText -> "InsertText"
@@ -111,18 +112,20 @@ class EditorCommandTest {
             is EditorCommand.MoveCursor -> "MoveCursor"
             is EditorCommand.ExtendSelection -> "ExtendSelection"
             is EditorCommand.AddOverlay -> "AddOverlay"
+            is EditorCommand.RemoveOverlay -> "RemoveOverlay"
             is EditorCommand.InsertNewPageAfter -> "InsertNewPageAfter"
             is EditorCommand.SplitPageAtCursor -> "SplitPageAtCursor"
             is EditorCommand.MergeAdjacentPages -> "MergeAdjacentPages"
             is EditorCommand.Undo -> "Undo"
             is EditorCommand.Redo -> "Redo"
+            is EditorCommand.ApplyPageSettings -> "ApplyPageSettings"
             is EditorCommand.RollbackToSnapshot -> "RollbackToSnapshot"
         }
         assertEquals("SplitPageAtCursor", branchName)
     }
 
     // ---------------------------------------------------------------------------------
-    // DOCUNOTE-156 Stage 1 — SplitFailed / MergeFailed outcome 변형 검증
+    // SplitFailed / MergeFailed outcome 변형 검증
     // ---------------------------------------------------------------------------------
 
     @Test

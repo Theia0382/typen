@@ -6,13 +6,13 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 /**
- * PageSizePreset 회귀 테스트 (DOCUNOTE-99 Stage 1 + DOCUNOTE-146 Stage 4)
+ * PageSizePreset 회귀 테스트 (  +  )
  *
  * 검증 범위:
- * - **PSP-1** (DOCUNOTE-99): A4 / A5 EMU 보정 (ISO 216 정확값)
- * - **PSP-2** (DOCUNOTE-146 Stage 4): B5 / LETTER / LEGAL EMU 보정 (ISO 216 / ANSI A 정확값)
+ * - **PSP-1** : A4 / A5 EMU 보정 (ISO 216 정확값)
+ * - **PSP-2** : B5 / LETTER / LEGAL EMU 보정 (ISO 216 / ANSI A 정확값)
  * - **PSP-3**: PageSizePreset.fromDimensions() 정상 동작 회귀
- * - **PSP-4** (DOCUNOTE-146 Stage 4): 보정 전 EMU 호환성 (CUSTOM fallback)
+ * - **PSP-4** : 보정 전 EMU 호환성 (CUSTOM fallback)
  *
  * 보정 근거:
  * - 1 mm = 36,000 EMU (CoordinateSystem.EMU_PER_CM / 10)
@@ -96,7 +96,7 @@ class PageSizePresetRegressionTest : BaseTest() {
     }
 
     /**
-     * **PSP-2** (DOCUNOTE-146 Stage 4): B5 EMU 가 ISO 216 정확값 (176 × 250 mm)
+     * **PSP-2** : B5 EMU 가 ISO 216 정확값 (176 × 250 mm)
      *
      * 산출: 176 mm × 36,000 EMU/mm = 6,336,000 EMU / 250 mm × 36,000 EMU/mm = 9,000,000 EMU
      */
@@ -119,7 +119,7 @@ class PageSizePresetRegressionTest : BaseTest() {
     }
 
     /**
-     * **PSP-2** (DOCUNOTE-146 Stage 4): LETTER EMU 가 ANSI A 정확값 (8.5 × 11 inch)
+     * **PSP-2** : LETTER EMU 가 ANSI A 정확값 (8.5 × 11 inch)
      *
      * 산출: 8.5 inch × 914,400 EMU/inch = 7,772,400 EMU / 11 inch × 914,400 EMU/inch = 10,058,400 EMU
      */
@@ -142,7 +142,7 @@ class PageSizePresetRegressionTest : BaseTest() {
     }
 
     /**
-     * **PSP-2** (DOCUNOTE-146 Stage 4): LEGAL EMU 가 정확값 (8.5 × 14 inch)
+     * **PSP-2** : LEGAL EMU 가 정확값 (8.5 × 14 inch)
      *
      * 산출: 8.5 inch × 914,400 EMU/inch = 7,772,400 EMU / 14 inch × 914,400 EMU/inch = 12,801,600 EMU
      */
@@ -165,7 +165,7 @@ class PageSizePresetRegressionTest : BaseTest() {
     }
 
     /**
-     * **PSP-2 보강** (DOCUNOTE-146 Stage 4): B5 / LETTER / LEGAL 이 보정 전 (legacy) EMU 와 다름을 확인
+     * **PSP-2 보강** : B5 / LETTER / LEGAL 이 보정 전 (legacy) EMU 와 다름을 확인
      */
     @Test
     fun `PSP-2 B5 LETTER LEGAL must NOT use legacy pre-correction EMU`() {
@@ -207,7 +207,7 @@ class PageSizePresetRegressionTest : BaseTest() {
     }
 
     /**
-     * **PSP-2 정합성** (DOCUNOTE-146 Stage 4): LETTER / LEGAL 의 width 가 동일 (둘 다 8.5 inch)
+     * **PSP-2 정합성** : LETTER / LEGAL 의 width 가 동일 (둘 다 8.5 inch)
      */
     @Test
     fun `PSP-2 LETTER and LEGAL share 8_5 inch width per ANSI A`() {
@@ -219,7 +219,7 @@ class PageSizePresetRegressionTest : BaseTest() {
     }
 
     /**
-     * **PSP-2 정합성** (DOCUNOTE-146 Stage 4): CUSTOM 은 0 placeholder 유지
+     * **PSP-2 정합성** : CUSTOM 은 0 placeholder 유지
      */
     @Test
     fun `PSP-2 CUSTOM remains zero placeholder`() {
@@ -254,7 +254,7 @@ class PageSizePresetRegressionTest : BaseTest() {
     }
 
     /**
-     * **PSP-3** (DOCUNOTE-146 Stage 4): fromDimensions() 가 보정된 B5 EMU 를 정상 매칭
+     * **PSP-3** : fromDimensions 가 보정된 B5 EMU 를 정상 매칭
      */
     @Test
     fun `PSP-3 fromDimensions matches corrected B5 EMU`() {
@@ -267,7 +267,7 @@ class PageSizePresetRegressionTest : BaseTest() {
     }
 
     /**
-     * **PSP-3** (DOCUNOTE-146 Stage 4): fromDimensions() 가 보정된 LETTER EMU 를 정상 매칭
+     * **PSP-3** : fromDimensions 가 보정된 LETTER EMU 를 정상 매칭
      */
     @Test
     fun `PSP-3 fromDimensions matches corrected LETTER EMU`() {
@@ -280,7 +280,7 @@ class PageSizePresetRegressionTest : BaseTest() {
     }
 
     /**
-     * **PSP-3** (DOCUNOTE-146 Stage 4): fromDimensions() 가 보정된 LEGAL EMU 를 정상 매칭
+     * **PSP-3** : fromDimensions 가 보정된 LEGAL EMU 를 정상 매칭
      */
     @Test
     fun `PSP-3 fromDimensions matches corrected LEGAL EMU`() {
@@ -324,7 +324,7 @@ class PageSizePresetRegressionTest : BaseTest() {
     }
 
     /**
-     * **PSP-3 회귀** (DOCUNOTE-146 Stage 4): LETTER Landscape (swap) 매칭 정상 동작
+     * **PSP-3 회귀** : LETTER Landscape (swap) 매칭 정상 동작
      */
     @Test
     fun `PSP-3 fromDimensions matches LETTER in landscape (swap)`() {
@@ -337,15 +337,15 @@ class PageSizePresetRegressionTest : BaseTest() {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // PSP-4: 보정 전 EMU 호환성 (DOCUNOTE-146 Stage 4)
+    // PSP-4: 보정 전 EMU 호환성
     //
-    // 시나리오: Stage 4 보정 전에 만들어진 .dnote 가 보정 후 코드에서 로딩되는 경우
+    // 시나리오:  보정 전에 만들어진 .dnote 가 보정 후 코드에서 로딩되는 경우
     // - PageSettings.pageWidth/pageHeight 는 Int 그대로 복원됨 (시각 영향 없음)
     // - fromDimensions() 호출 시 보정 전 EMU 는 CUSTOM 으로 fallback
     // ─────────────────────────────────────────────────────────────────────────
 
     /**
-     * **PSP-4** (DOCUNOTE-146 Stage 4): 보정 전 B5 EMU 는 CUSTOM 으로 fallback
+     * **PSP-4** : 보정 전 B5 EMU 는 CUSTOM 으로 fallback
      */
     @Test
     fun `PSP-4 fromDimensions returns CUSTOM for legacy B5 EMU`() {
@@ -358,7 +358,7 @@ class PageSizePresetRegressionTest : BaseTest() {
     }
 
     /**
-     * **PSP-4** (DOCUNOTE-146 Stage 4): 보정 전 LETTER EMU 는 CUSTOM 으로 fallback
+     * **PSP-4** : 보정 전 LETTER EMU 는 CUSTOM 으로 fallback
      */
     @Test
     fun `PSP-4 fromDimensions returns CUSTOM for legacy LETTER EMU`() {
@@ -371,7 +371,7 @@ class PageSizePresetRegressionTest : BaseTest() {
     }
 
     /**
-     * **PSP-4** (DOCUNOTE-146 Stage 4): 보정 전 LEGAL EMU 는 CUSTOM 으로 fallback
+     * **PSP-4** : 보정 전 LEGAL EMU 는 CUSTOM 으로 fallback
      */
     @Test
     fun `PSP-4 fromDimensions returns CUSTOM for legacy LEGAL EMU`() {

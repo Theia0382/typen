@@ -3,7 +3,6 @@ package com.starpiece.docunote.domain.layout.integration
 import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PermanentPage
-import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.LayoutEngineV2Fixtures
@@ -12,7 +11,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import org.junit.Test
 
 /**
- * LayoutEngine v2 end-to-end 통합 시나리오 #1.
+ * LayoutEngine end-to-end 통합 시나리오 #1.
  *
  * # 시나리오
  *
@@ -36,7 +35,6 @@ class LayoutEngineEndToEndTest {
     private fun newEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(),
-        defaultDpi = CoordinateSystem.DEFAULT_DPI,
         cacheConfig = LayoutCacheConfig.default()
     )
 

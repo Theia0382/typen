@@ -28,7 +28,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * 도형 모듈의 상태 머신 — Page-First Domain Model v2 정합 (DOCUNOTE-158 Stage 3).
+ * 도형 모듈의 상태 머신 — Page-First Domain Model.
  *
  * 상태 전이:
  * - IDLE -> DRAWING: startDrawing()
@@ -71,7 +71,7 @@ data class LiveShapeState(
 )
 
 /**
- * 도형 상태 관리 ViewModel — Page-First Domain Model v2 정합 (DOCUNOTE-158 Stage 3).
+ * 도형 상태 관리 ViewModel — Page-First Domain Model.
  *
  * # 책임
  *
@@ -84,19 +84,15 @@ data class LiveShapeState(
  *   패턴 정합).
  * - 히트 테스트 — Document 안 모든 [Page.overlays] 의 [ShapeElement] 를 traversal.
  *
- * # v1 → v2 마이그레이션 (DOCUNOTE-158 Stage 3 — Tier B-2)
+ * # 도메인 모델
  *
- * - v1 `ShapeElement: ParagraphElement` (Paragraph.elements 보유) → v2 [ShapeElement] :
- *   [com.starpiece.docunote.domain.document.model.PageElement] (Page.overlays 보유) 정합.
- * - v1 `TextEditorEngine` 직접 의존 → [EditorViewModel] 만 의존 (단일 dispatch 진입점).
- * - v1 `Paragraph.addElement` / `Paragraph.removeElement` 직접 mutation → [EditorCommand.AddOverlay]
- *   dispatch (격상 atomic transaction 트리거 가능 — EphemeralPage → PermanentPage 시 PageId 승계 I-FP3).
- * - v1 `ShapeEngine.createShape(targetParagraph)` 패턴 폐기 → v2 [ShapeEngine.buildShape]
- *   builder-only 패턴 (Document mutation 책임 제거).
- * - v1 `ShapeEngine.updateGeometry` / `updateStyle` / `applyTransform` / `deleteShape`
- *   / `findShapeAt` / `getShape` 패턴 폐기 → ViewModel 안 immutable copy-on-write helper
- *   로 흡수 (HandwritingViewModel.eraseStrokeElementsAt 패턴).
- * - v1 `String` shapeId → v2 [ElementId] 정합.
+ * - [ShapeElement] : [com.starpiece.docunote.domain.document.model.PageElement] (Page.overlays 보유).
+ * - [EditorViewModel] 만 의존 (단일 dispatch 진입점).
+ * - [EditorCommand.AddOverlay] dispatch (atomic transaction 트리거 가능 — EphemeralPage →
+ *   PermanentPage 시 PageId 승계 I-FP3).
+ * - [ShapeEngine.buildShape] builder-only 패턴 (Document mutation 책임 제거).
+ * - ViewModel 안 immutable copy-on-write helper 로 mutation 처리.
+ * - [ElementId] 식별자 표준.
  *
  * # 상태 머신
  *
@@ -298,22 +294,42 @@ class ShapeViewModel(
     }
 
     /**
-     * 선택된 도형 삭제 — Document immutable copy-on-write (HandwritingViewModel.eraseStrokeElementsAt
-     * 패턴).
+     * 선택된 도형 삭제 — [EditorCommand.RemoveOverlay] dispatch.
+     *
+     * # RemoveOverlay dispatch 정합
+     *
+     * 본 메서드는 [EditorViewModel.setDocument] 직접 우회 path 를 폐기하고
+     * [EditorCommand.RemoveOverlay] dispatch 로 통합 (Editor spec v0.6 §5.4 dispatch 정책).
+     * EditorEngine 의 4-step atomic transaction 을 거치며 Undo / Redo / autoSave / version
+     * 통합이 자동 보장됩니다.
+     *
+     * owner pageId 식별 path — selected shape 가 어떤 [PermanentPage] 의 [Page.overlays]
+     * 에 속하는지 [Document.pages] traversal 로 식별. EphemeralPage 는 invariant I-EP1
+     * (overlays 항상 empty) 로 매칭 불가하므로 자연 PermanentPage 만 hit.
      */
     fun deleteSelectedShape() {
         val shapeId = _selectedShapeId.value ?: return
-        val document = editorViewModel.document.value
-        val newDocument = removeOverlay(document, shapeId) ?: return
-        editorViewModel.setDocument(
-            document = newDocument,
-            cursor = editorViewModel.cursor.value,
-            selection = editorViewModel.selection.value
-        )
+        val ownerPageId = findOwnerPageId(editorViewModel.document.value, shapeId) ?: return
+        editorViewModel.dispatch(EditorCommand.RemoveOverlay(ownerPageId, shapeId))
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "deleteSelectedShape: ${shapeId.raw}")
+            Log.d(TAG, "deleteSelectedShape: dispatched RemoveOverlay(pageId=${ownerPageId.raw}, elementId=${shapeId.raw})")
         }
         deselectShape()
+    }
+
+    /**
+     * [elementId] 가 속한 [PermanentPage] 의 [PageId] 를 식별합니다 — RemoveOverlay dispatch
+     * 의 owner pageId 인자 산출용.
+     *
+     * @return 매칭 [Page.id], 없으면 null (overlay 가 더 이상 존재하지 않음).
+     */
+    private fun findOwnerPageId(document: Document, elementId: ElementId): PageId? {
+        for (page in document.pages) {
+            if (page.overlays.any { it.id == elementId }) {
+                return page.id
+            }
+        }
+        return null
     }
 
     // ==================== 도형 편집 ====================
@@ -341,8 +357,11 @@ class ShapeViewModel(
 
     /**
      * 선택된 도형 이동 — ElementTransform 결합 후 immutable copy-on-write 갱신.
+     *
+     * [deltaX] / [deltaY] Long 격상
+     * ([ElementTransform.offsetX] / [ElementTransform.offsetY] Long 정합).
      */
-    fun moveSelectedShape(deltaX: Int, deltaY: Int) {
+    fun moveSelectedShape(deltaX: Long, deltaY: Long) {
         val shapeId = _selectedShapeId.value ?: return
         val element = findShapeElement(editorViewModel.document.value, shapeId) ?: return
         _shapeMode.value = ShapeMode.MOVING
@@ -368,17 +387,18 @@ class ShapeViewModel(
     /**
      * 선택된 도형 크기 조절 — geometry 재계산 + bounds 재산출 + immutable copy-on-write.
      *
-     * ShapeViewModel v1 의 calculateResizedGeometry / resizePolygonGeometry 알고리즘
-     * 보존.
+     * calculateResizedGeometry / resizePolygonGeometry 알고리즘 보존.
+     *
+     * [deltaX] / [deltaY] Long 격상.
      */
-    fun resizeSelectedShape(handle: HandlePosition, deltaX: Int, deltaY: Int) {
+    fun resizeSelectedShape(handle: HandlePosition, deltaX: Long, deltaY: Long) {
         val shapeId = _selectedShapeId.value ?: return
         val element = findShapeElement(editorViewModel.document.value, shapeId) ?: return
         _shapeMode.value = ShapeMode.RESIZING
 
         val oldBounds = element.geometry.calculateBounds()
         val newGeometry = calculateResizedGeometry(element, handle, deltaX, deltaY)
-        val newBounds = ensurePositiveBounds(newGeometry.calculateBounds())
+        val newBounds = newGeometry.calculateBounds().ensurePositive()
 
         // 회전된 도형: geometry 중심 이동에 의한 시각적 밀림 보정.
         // compensation = dc * (R(θ) - I) → θ=0 이면 보정 없음.
@@ -389,9 +409,10 @@ class ShapeViewModel(
             val rad = Math.toRadians(rotation.toDouble())
             val cosR = kotlin.math.cos(rad)
             val sinR = kotlin.math.sin(rad)
-            val compX = (dcx * (cosR - 1.0) - dcy * sinR).toInt()
-            val compY = (dcx * sinR + dcy * (cosR - 1.0)).toInt()
-            if (compX != 0 || compY != 0) {
+            // ElementTransform.offsetX/Y(Long) 정합.
+            val compX: Long = (dcx * (cosR - 1.0) - dcy * sinR).toLong()
+            val compY: Long = (dcx * sinR + dcy * (cosR - 1.0)).toLong()
+            if (compX != 0L || compY != 0L) {
                 element.transform.combine(ElementTransform(offsetX = compX, offsetY = compY))
             } else {
                 element.transform
@@ -447,16 +468,19 @@ class ShapeViewModel(
     /**
      * 지정 좌표의 도형 검색 (탭 히트 테스트) — Document traversal + bounds 포함 검사.
      *
-     * v1 의 `containsPoint` (transform / geometry 정밀 hit) 로직은 후속 이슈에서 정합합니다.
-     * 본 Stage 의 v2 정합은 *bounds 단위 hit test* 만 보장합니다 — Page.overlays 안 모든
+     * `containsPoint` (transform / geometry 정밀 hit) 로직은 후속 이슈에서 정합합니다.
+     * 현재 *bounds 단위 hit test* 만 보장합니다 — Page.overlays 안 모든
      * [ShapeElement] 를 역순 traversal 하여 bounds 포함 여부로 hit 판단 (Z-order 상위
      * 우선).
      *
-     * @param x X 좌표 (page-local EMU).
-     * @param y Y 좌표 (page-local EMU).
+     * [x] / [y] [Long] — page-local EMU 좌표는
+     * [RectEMU.left]/[RectEMU.right]/[RectEMU.top]/[RectEMU.bottom] Long 영역과 동형.
+     *
+     * @param x X 좌표 (page-local EMU, [Long]).
+     * @param y Y 좌표 (page-local EMU, [Long]).
      * @return 해당 위치의 [ShapeElement.id], 없으면 null.
      */
-    fun hitTest(x: Int, y: Int): ElementId? {
+    fun hitTest(x: Long, y: Long): ElementId? {
         val document = editorViewModel.document.value
         // 역순 traversal — 최신 추가 (Z-order 상위) 우선.
         return document.pages
@@ -553,24 +577,6 @@ class ShapeViewModel(
     }
 
     /**
-     * Page.overlays 안 [ElementId] 매칭 element 제거 — immutable copy-on-write.
-     */
-    private fun removeOverlay(document: Document, elementId: ElementId): Document? {
-        var changed = false
-        val newPages = document.pages.map { page ->
-            if (page.overlays.any { it.id == elementId }) {
-                changed = true
-                val newOverlays = page.overlays.filter { it.id != elementId }
-                buildPageWithOverlays(page, newOverlays)
-            } else {
-                page
-            }
-        }
-        if (!changed) return null
-        return Document(id = document.id, pages = newPages, metadata = document.metadata)
-    }
-
-    /**
      * [Page] 의 새 [Page.overlays] list 로 immutable copy 산출. PermanentPage 만 overlays
      * 보유 (EphemeralPage 의 I-EP1 invariant — overlays 항상 empty, 본 ViewModel 의 mutation
      * 영역 외).
@@ -589,36 +595,22 @@ class ShapeViewModel(
     }
 
     /**
-     * I-PE1 invariant 보장 — `bounds.width > 0 && bounds.height > 0` 위한 epsilon padding.
-     */
-    private fun ensurePositiveBounds(bounds: RectEMU): RectEMU {
-        val right = if (bounds.right > bounds.left) bounds.right else bounds.left + 1
-        val bottom = if (bounds.bottom > bounds.top) bounds.bottom else bounds.top + 1
-        return RectEMU(
-            left = bounds.left,
-            top = bounds.top,
-            right = right,
-            bottom = bottom
-        )
-    }
-
-    /**
-     * 핸들 기반 크기 조절 geometry 계산 — v1 ShapeViewModel.calculateResizedGeometry 알고리즘
-     * 보존.
+     * 핸들 기반 크기 조절 geometry 계산.
      */
     private fun calculateResizedGeometry(
         shape: ShapeElement,
         handle: HandlePosition,
-        deltaX: Int,
-        deltaY: Int
+        deltaX: Long,
+        deltaY: Long
     ): ShapeGeometry {
+        // deltaX/Y Long 격상.
         val rotation = shape.transform.rotation
-        val localDeltaX: Int
-        val localDeltaY: Int
+        val localDeltaX: Long
+        val localDeltaY: Long
         if (rotation != 0f) {
             val rad = -Math.toRadians(rotation.toDouble())
-            localDeltaX = (deltaX * kotlin.math.cos(rad) - deltaY * kotlin.math.sin(rad)).toInt()
-            localDeltaY = (deltaX * kotlin.math.sin(rad) + deltaY * kotlin.math.cos(rad)).toInt()
+            localDeltaX = (deltaX * kotlin.math.cos(rad) - deltaY * kotlin.math.sin(rad)).toLong()
+            localDeltaY = (deltaX * kotlin.math.sin(rad) + deltaY * kotlin.math.cos(rad)).toLong()
         } else {
             localDeltaX = deltaX
             localDeltaY = deltaY
@@ -673,6 +665,7 @@ class ShapeViewModel(
             HandlePosition.LINE_START -> {
                 return shape.geometry.copy(
                     vertices = listOf(
+                        // localDeltaX/Y Long, PointEMU.offset(Long, Long) 자연 호출.
                         shape.geometry.vertices[0].offset(localDeltaX, localDeltaY),
                         shape.geometry.vertices[1]
                     )
@@ -695,14 +688,15 @@ class ShapeViewModel(
     }
 
     /**
-     * POLYGON 전용 리사이즈 — v1 ShapeViewModel.resizePolygonGeometry 알고리즘 보존.
+     * POLYGON 전용 리사이즈.
      */
     private fun resizePolygonGeometry(
         shape: ShapeElement,
         handle: HandlePosition,
-        deltaX: Int,
-        deltaY: Int
+        deltaX: Long,
+        deltaY: Long
     ): ShapeGeometry {
+        // deltaX/Y Long 격상.
         val oldBounds = shape.geometry.calculateBounds()
         val oldW = oldBounds.width.toDouble()
         val oldH = oldBounds.height.toDouble()
@@ -732,9 +726,10 @@ class ShapeViewModel(
         val newVertices = shape.geometry.vertices.map { v ->
             val ratioX = (v.x - oldBounds.left).toDouble() / oldW
             val ratioY = (v.y - oldBounds.top).toDouble() / oldH
+            // PointEMU(Long, Long) cascade — .toInt() → .toLong()
             PointEMU(
-                (newLeft + ratioX * newW).toInt(),
-                (newTop + ratioY * newH).toInt()
+                (newLeft + ratioX * newW).toLong(),
+                (newTop + ratioY * newH).toLong()
             )
         }
 

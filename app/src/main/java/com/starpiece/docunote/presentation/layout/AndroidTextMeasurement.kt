@@ -1,11 +1,11 @@
 package com.starpiece.docunote.presentation.layout
 
-import android.graphics.Paint
 import android.util.Log
 import com.starpiece.docunote.BuildConfig
-import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.ITextMeasurement
+import kotlin.math.abs
 
 /**
  * Android Paint 기반 텍스트 측정 구현
@@ -18,8 +18,9 @@ import com.starpiece.docunote.domain.layout.ITextMeasurement
  * 책임:
  * - android.graphics.Paint를 사용한 실제 텍스트 측정
  * - PaintPool을 통한 Paint 재사용으로 성능 최적화
+ * - 내부 Paint 측정 결과를 CoordinateSystem을 통해 EMU (Long) 로 변환하여 반환
  *
- * Phase 6 Iteration 2: 순환 의존성 제거
+ * 순환 의존성 제거:
  * - DPI 값을 직접 주입받음 (PositionCalculator 의존성 제거)
  * - 명확한 의존성 그래프: dpi → paintPool → textMeasurement → positionCalculator
  *
@@ -27,22 +28,25 @@ import com.starpiece.docunote.domain.layout.ITextMeasurement
  * ```kotlin
  * val dpi = screenDensity * 160f
  * val paintPool = PaintPool(dpi)
- * val textMeasurement: ITextMeasurement = AndroidTextMeasurement(paintPool)
+ * val textMeasurement: ITextMeasurement = AndroidTextMeasurement(paintPool, dpi)
  * val positionCalculator = PositionCalculatorImpl(document, screenDensity, textMeasurement)
  * ```
  *
  * @property paintPool Paint 객체 풀
+ * @property dpi 화면 DPI (Paint 측정값 → EMU 변환에 사용)
  * @see ITextMeasurement
  * @see PaintPool
  */
 class AndroidTextMeasurement(
-    private val paintPool: PaintPool
+    private val paintPool: PaintPool,
+    private val dpi: Float
 ) : ITextMeasurement {
 
-    override fun measureTextWidth(format: TextFormat, text: String): Float {
-        if (text.isEmpty()) return 0f
+    override fun measureTextWidth(format: TextFormat, text: String): Long {
+        if (text.isEmpty()) return 0L
         val paint = paintPool.acquirePaint(format)
-        val width = paint.measureText(text)
+        val widthPixel = paint.measureText(text)
+        val widthEmu = CoordinateSystem.pixelToEMU(widthPixel, dpi)
 
         if (BuildConfig.DEBUG) {
             Log.d("TextMeasurement", """
@@ -55,24 +59,26 @@ class AndroidTextMeasurement(
                 text.length: ${text.length}
                 paint.textSize: ${paint.textSize}
                 paint.typeface: ${paint.typeface}
-                결과 (width): $width
+                결과 (widthPixel): $widthPixel
+                결과 (widthEMU): $widthEmu
                 ========================================
             """.trimIndent())
         }
 
-        return width
+        return widthEmu
     }
 
-    override fun getTextHeight(format: TextFormat): Float {
-        // DOCUNOTE-43: FontMetricCache 사용
+    override fun getTextHeight(format: TextFormat): Long {
         val metrics = paintPool.getFontMetrics(format)
-        return metrics.descent - metrics.ascent
+        val heightPixel = metrics.descent - metrics.ascent
+        return CoordinateSystem.pixelToEMU(heightPixel, dpi)
     }
 
-    override fun measureTextWidth(format: TextFormat, text: String, start: Int, end: Int): Float {
-        if (text.isEmpty() || start >= end) return 0f
+    override fun measureTextWidth(format: TextFormat, text: String, start: Int, end: Int): Long {
+        if (text.isEmpty() || start >= end) return 0L
         val paint = paintPool.acquirePaint(format)
-        val width = paint.measureText(text, start, end)
+        val widthPixel = paint.measureText(text, start, end)
+        val widthEmu = CoordinateSystem.pixelToEMU(widthPixel, dpi)
 
         if (BuildConfig.DEBUG) {
             Log.d("TextMeasurement", """
@@ -87,36 +93,54 @@ class AndroidTextMeasurement(
                 substring.length: ${text.substring(start, end).length}
                 paint.textSize: ${paint.textSize}
                 paint.typeface: ${paint.typeface}
-                결과 (width): $width
+                결과 (widthPixel): $widthPixel
+                결과 (widthEMU): $widthEmu
                 ========================================
             """.trimIndent())
         }
 
-        return width
+        return widthEmu
     }
 
     /**
-     * 텍스트 줄 바꿈 위치 계산 (DOCUNOTE-115 Stage 1)
+     * Baseline 오프셋 측정 (EMU)
      *
-     * Android Paint.breakText()를 사용하여 주어진 최대 너비 내에
-     * 들어갈 수 있는 최대 문자 수를 반환한다.
+     * line top 에서 baseline 까지의 거리를 EMU 단위로 반환합니다.
+     * Android Paint.FontMetrics.ascent 는 baseline 위 거리를 음수로 표현하므로
+     * 절대값을 적용합니다.
+     *
+     * @param format TextFormat (폰트, 크기, 스타일)
+     * @return baseline 오프셋 (EMU, 양수)
+     */
+    override fun getBaselineOffset(format: TextFormat): Long {
+        val metrics = paintPool.getFontMetrics(format)
+        val ascentPixel = abs(metrics.ascent)
+        return CoordinateSystem.pixelToEMU(ascentPixel, dpi)
+    }
+
+    /**
+     * 텍스트 줄 바꿈 위치 계산
+     *
+     * 입력 maxWidthEmu (EMU) 를 CoordinateSystem을 통해 Paint 단위로 변환 후
+     * Android Paint.breakText() 에 전달한다. 반환값 (char count) 은 단위 무관 그대로 반환.
      *
      * @param format TextFormat (폰트, 크기, 스타일)
      * @param text 전체 텍스트
      * @param start 시작 인덱스 (inclusive)
      * @param end 종료 인덱스 (exclusive)
-     * @param maxWidthPixel 최대 너비 (픽셀)
-     * @return maxWidthPixel 내에 들어가는 문자 수
+     * @param maxWidthEmu 최대 너비 (EMU)
+     * @return maxWidthEmu 내에 들어가는 문자 수
      */
     override fun breakText(
         format: TextFormat,
         text: String,
         start: Int,
         end: Int,
-        maxWidthPixel: Float
+        maxWidthEmu: Long
     ): Int {
-        if (text.isEmpty() || start >= end || maxWidthPixel <= 0f) return 0
+        if (text.isEmpty() || start >= end || maxWidthEmu <= 0L) return 0
         val paint = paintPool.acquirePaint(format)
+        val maxWidthPixel = CoordinateSystem.emuToPixel(maxWidthEmu, dpi)
         val measuredWidth = FloatArray(1)
         val count = paint.breakText(text, start, end, true, maxWidthPixel, measuredWidth)
 
@@ -126,9 +150,10 @@ class AndroidTextMeasurement(
                 format.fontSize: ${format.fontSize}
                 text: '${text.substring(start, end)}'
                 start: $start, end: $end
+                maxWidthEmu: $maxWidthEmu
                 maxWidthPixel: $maxWidthPixel
                 결과 (count): $count
-                결과 (measuredWidth): ${measuredWidth[0]}
+                결과 (measuredWidthPx): ${measuredWidth[0]}
                 ========================================
             """.trimIndent())
         }

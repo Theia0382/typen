@@ -10,7 +10,7 @@ import com.starpiece.docunote.presentation.view.MainActivity
 import java.io.File
 
 /**
- * Tier 3 (Instrumented) 공용 유틸리티 (DOCUNOTE-141 Stage 2, Planning §3.3.3).
+ * Tier 3 (Instrumented) 공용 유틸리티.
  *
  * # 책임
  *
@@ -28,13 +28,13 @@ import java.io.File
  *
  * - 모든 instrumented 테스트는 `@androidx.test.filters.LargeTest` 를 명시한다.
  * - DevContainer Tier 1/2 환경에서는 자동 SKIP (instrumented runner 미실행).
- * - 사용자 ADB 환경에서만 실행되며, Jira 가시화 (DOCUNOTE-141 Verification) 시 SKIP 사유를
+ * - 사용자 ADB 환경에서만 실행되며, Jira 가시화 시 SKIP 사유를
  *   "Tier 3 환경 의존" 으로 기록.
  *
  * # 빌드 차단 사항
  *
- * 본 파일은 androidTest source set 에 위치하며, Stage 2 시점의 `assembleDebugAndroidTest` 는
- * 8 개 사전 무관 파일의 컴파일 에러로 빌드 불가 (Stage 1 §4.3 명단 참조). Stage 7 진입 직전 사용자
+ * 본 파일은 androidTest source set 에 위치하며,  `assembleDebugAndroidTest` 는
+ * 8 개 사전 무관 파일의 컴파일 에러로 빌드 불가. 사용자
  * 결정 (옵션 A — `.disabled` 격리) 후 컴파일 검증 수행.
  */
 object InstrumentationTestRules {
@@ -42,7 +42,7 @@ object InstrumentationTestRules {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
 
     /**
-     * 인스트루멘테이션 [UiDevice] (cold start / pressHome / pressBack 등 — Stage 7~9 공용).
+     * 인스트루멘테이션 [UiDevice] (cold start / pressHome / pressBack 등).
      */
     val device: UiDevice get() = UiDevice.getInstance(instrumentation)
 

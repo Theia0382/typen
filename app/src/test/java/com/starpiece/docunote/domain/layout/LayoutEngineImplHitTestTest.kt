@@ -31,7 +31,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Test
 
 /**
- * DOCUNOTE-153 Stage 3 — `LayoutEngineImpl.hitTestText` + `hitTestOverlay` 단위 테스트.
+ *   — `LayoutEngineImpl.hitTestText` + `hitTestOverlay` 단위 테스트.
  *
  * # 검증 매트릭스 (Planning §5.1 Case C1 ~ C7)
  *
@@ -40,10 +40,10 @@ import org.junit.Test
  * | C1 | PermanentPage 텍스트 hit (paragraph / line / segment / charOffset 정확) | TextHitResult 5-tuple 정합 |
  * | C2 | EphemeralPage 텍스트 hit (char-level slice 안 hit) | paraIndexBase 보정 + viewport 범위 |
  * | C3 | paragraph 한 페이지 초과 (PermanentPage fit 영역 마지막 line hit) | endCharInLastPara > 0 viewport |
- * | C4 | overlay zOrder 역순 hit (UDQ-4 정합) | 큰 zOrder element 우선 반환 |
+ * | C4 | overlay zOrder 역순 hit ( 정합) | 큰 zOrder element 우선 반환 |
  * | C5 | contentArea 밖 hit (margins 안) → null | bounds 외부 단순 reject |
  * | C6 | EphemeralPage overlay 항상 null (I-EP1) | EphemeralPage 분기 즉시 null |
- * | C7 | 빈 paragraph hit (UDQ-5 정합 — charOffset = 0) | segments 0 인 단일 빈 line 처리 |
+ * | C7 | 빈 paragraph hit ( 정합 — charOffset = 0) | segments 0 인 단일 빈 line 처리 |
  *
  * # 추가 검증 (본 Stage 자체 보강)
  *
@@ -74,14 +74,12 @@ class LayoutEngineImplHitTestTest {
     private fun newEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(),
-        defaultDpi = CoordinateSystem.DEFAULT_DPI,
         cacheConfig = LayoutCacheConfig.default()
     )
 
     private fun newEngineWithMultiLine(linesPerParagraph: Int): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockMultiLineBreaker(linesPerParagraph = linesPerParagraph),
-        defaultDpi = CoordinateSystem.DEFAULT_DPI,
         cacheConfig = LayoutCacheConfig.default()
     )
 
@@ -267,7 +265,7 @@ class LayoutEngineImplHitTestTest {
     }
 
     // =============================================================
-    // C4 — overlay zOrder 역순 hit (UDQ-4)
+    // C4 — overlay zOrder 역순 hit
     // =============================================================
 
     @Test
@@ -296,7 +294,7 @@ class LayoutEngineImplHitTestTest {
         val result = engine.hitTestOverlay(document, page.id, hitPoint)
 
         assertThat(result).isNotNull()
-        assertThat(result).isSameInstanceAs(overlayHigh)  // UDQ-4: zOrder 가장 큰 element
+        assertThat(result).isSameInstanceAs(overlayHigh)  // : zOrder 가장 큰 element
     }
 
     // =============================================================
@@ -375,7 +373,7 @@ class LayoutEngineImplHitTestTest {
     }
 
     // =============================================================
-    // C7 — 빈 paragraph hit (UDQ-5 정합 — charOffset = 0)
+    // C7 — 빈 paragraph hit ( 정합 — charOffset = 0)
     // =============================================================
 
     @Test
@@ -405,7 +403,7 @@ class LayoutEngineImplHitTestTest {
         assertThat(result.paragraphIndex).isEqualTo(0)
         assertThat(result.lineIndex).isEqualTo(0)
         assertThat(result.segmentIndex).isEqualTo(0)
-        assertThat(result.charOffset).isEqualTo(0)  // UDQ-5: 빈 paragraph → charOffset 0
+        assertThat(result.charOffset).isEqualTo(0)  // : 빈 paragraph → charOffset 0
     }
 
     // =============================================================
@@ -551,5 +549,106 @@ class LayoutEngineImplHitTestTest {
         val hitPoint = PointEMU(x = 150, y = 150)
         val result = engine.hitTestOverlay(document, nonExistentPageId, hitPoint)
         assertThat(result).isNull()
+    }
+
+    // =============================================================
+    //    (D8 = C, -6 = A)
+    //   hitTestOverlay 반열림 본문 경계 좌표 회귀 testcase
+    //
+    // C13: right / bottom 경계 좌표 → 제외 (open boundary)
+    // C14: 인접 overlay 의 공유 경계 좌표 → 단 하나만 hit (중복 0)
+    // =============================================================
+
+    @Test
+    fun `C13 hitTestOverlay returns null when point is exactly on right edge of bounds`() {
+        // Given: overlay bounds = (200, 200) ~ (400, 400) —  반열림 정합
+        val engine = newEngine()
+        val overlay = newStrokeOverlay(bounds = RectEMU(left = 200L, top = 200L, right = 400L, bottom = 400L))
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = largePageSettings(),
+            overlays = listOf(overlay),
+            flow = TextFlow(listOf(paragraphWith(""))),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(page),
+            metadata = null
+        )
+
+        // When: right 경계 좌표 hit
+        val rightEdgeHit = PointEMU(x = 400L, y = 300L)
+        val resultRight = engine.hitTestOverlay(document, page.id, rightEdgeHit)
+
+        // Then: 제외 (반열림 right open) — null
+        assertThat(resultRight).isNull()
+
+        // When: bottom 경계 좌표 hit
+        val bottomEdgeHit = PointEMU(x = 300L, y = 400L)
+        val resultBottom = engine.hitTestOverlay(document, page.id, bottomEdgeHit)
+
+        // Then: 제외 (반열림 bottom open) — null
+        assertThat(resultBottom).isNull()
+
+        // When: 우하단 꼭지점 (right + bottom)
+        val cornerHit = PointEMU(x = 400L, y = 400L)
+        val resultCorner = engine.hitTestOverlay(document, page.id, cornerHit)
+
+        // Then: 제외 — null
+        assertThat(resultCorner).isNull()
+
+        // Sanity check: 내부 점 → hit
+        val insideHit = PointEMU(x = 300L, y = 300L)
+        val resultInside = engine.hitTestOverlay(document, page.id, insideHit)
+        assertThat(resultInside).isSameInstanceAs(overlay)
+
+        // Sanity check: left / top 경계 (closed) → hit
+        val leftTopEdgeHit = PointEMU(x = 200L, y = 200L)
+        val resultLeftTop = engine.hitTestOverlay(document, page.id, leftTopEdgeHit)
+        assertThat(resultLeftTop).isSameInstanceAs(overlay)
+    }
+
+    @Test
+    fun `C14 hitTestOverlay adjacent overlays share boundary without overlap (반열림 정합)`() {
+        // Given: 인접 overlay A=[200,400) × [100,300), B=[400,600) × [100,300)
+        //   - A 의 right 와 B 의 left 가 동일 (x=400) —  반열림 정합 시 B 만 hit
+        //   -  본문 닫힘 시점에 두 overlay 모두 hit 였으나 정정 후 중복 0
+        val engine = newEngine()
+        val overlayA = newStrokeOverlay(
+            bounds = RectEMU(left = 200L, top = 100L, right = 400L, bottom = 300L),
+            zOrder = 1
+        )
+        val overlayB = newStrokeOverlay(
+            bounds = RectEMU(left = 400L, top = 100L, right = 600L, bottom = 300L),
+            zOrder = 1
+        )
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = largePageSettings(),
+            overlays = listOf(overlayA, overlayB),
+            flow = TextFlow(listOf(paragraphWith(""))),
+            ephemeralPageIds = emptyList()
+        )
+        val document = Document(
+            id = DocumentId.generate(),
+            pages = listOf(page),
+            metadata = null
+        )
+
+        // When: 공유 경계 좌표 (x=400) hit
+        val sharedEdgeHit = PointEMU(x = 400L, y = 200L)
+        val result = engine.hitTestOverlay(document, page.id, sharedEdgeHit)
+
+        // Then: B 만 hit (A 의 right 경계 제외 + B 의 left 경계 포함)
+        assertThat(result).isSameInstanceAs(overlayB)
+
+        // Sanity check: A 내부 (x=300) → A hit
+        val resultA = engine.hitTestOverlay(document, page.id, PointEMU(x = 300L, y = 200L))
+        assertThat(resultA).isSameInstanceAs(overlayA)
+
+        // Sanity check: B 내부 (x=500) → B hit
+        val resultB = engine.hitTestOverlay(document, page.id, PointEMU(x = 500L, y = 200L))
+        assertThat(resultB).isSameInstanceAs(overlayB)
     }
 }

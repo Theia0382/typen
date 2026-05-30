@@ -7,28 +7,23 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /**
- * 라이브러리 항목 컬렉션 추상화 (DOCUNOTE-133)
+ * 라이브러리 항목 컬렉션 추상화
  *
  * 다중 문서 패러다임의 핵심 인터페이스. [LibraryItem]의 CRUD를 제공하며,
  * 단일 Document I/O는 [com.starpiece.docunote.domain.document.repository.DocumentRepository]에 위임한다.
  *
- * # Domain Layer 순수성 (DOCUNOTE-149 D1)
  *
  * 본 interface 는 Android Framework (`android.net.Uri` 등) 에 의존하지 않는다.
  * Import / Export 는 Java 표준 [java.io.InputStream] / [java.io.OutputStream] 만 수신하며,
  * SAF Uri ↔ stream 변환 ([android.content.ContentResolver.openInputStream] /
  * [android.content.ContentResolver.openOutputStream]) 책임은 호출자
- * (Presentation Layer 의 SAF launcher) 가 부담한다 — DOCUNOTE-147 D7 PdfExporter 패턴 일관.
+ * (Presentation Layer 의 SAF launcher) 가 부담한다 — PdfExporter 패턴 일관.
  *
  * 이를 통해 Domain Layer 는 Platform-agnostic 으로 유지되며 (KMP 친화), Android Uri 의존성은
  * Data Layer 어댑터 ([com.starpiece.docunote.data.file.SafFileBridge]) 또는 호출 사이트
  * (LibraryScreen / AppNavHost) 에만 한정된다.
  *
- * # 본 이슈 (DOCUNOTE-133) 범위
- *
  * 본 이슈는 5개 메서드만 도입한다.
- * - `importFromStream`: DOCUNOTE-137 (CRUD UI 트리거)에서 추가 → DOCUNOTE-149 D1 으로 stream 화
- * - `notifyDocumentSaved`: DOCUNOTE-135 (썸네일 트리거)에서 추가
  *
  * # Threading
  *
@@ -38,7 +33,6 @@ import java.io.OutputStream
  * # 라이프사이클
  *
  * - 본 이슈: 인메모리 [kotlinx.coroutines.flow.MutableStateFlow] 기반 (앱 재시작 시 손실)
- * - DOCUNOTE-134: `library_index.json` atomic write로 영속화
  *
  * @see LibraryItem
  * @see com.starpiece.docunote.domain.document.repository.DocumentRepository
@@ -51,7 +45,6 @@ interface LibraryRepository {
      * Compose의 `collectAsState()`로 자연스럽게 구독 가능하다.
      *
      * - 본 이슈: 인메모리 `MutableStateFlow` 기반
-     * - DOCUNOTE-134: `library_index.json` 변경 감지 추가 예정
      *
      * @return 항목 목록을 emit하는 hot flow (구독 즉시 현재 값 emit)
      */
@@ -83,7 +76,6 @@ interface LibraryRepository {
      * 항목을 삭제한다.
      *
      * - 본 이슈: `.dnote` 파일 + 인덱스 항목만 제거 (P6)
-     * - DOCUNOTE-135: 썸네일 캐시/디스크 삭제 추가 예정
      *
      * 멱등성: 파일이 이미 디스크에서 사라진 경우에도 인덱스만 정리하고 `true`를 반환한다.
      * 인덱스에서도 항목을 찾지 못한 경우에만 `false`를 반환한다.
@@ -105,7 +97,7 @@ interface LibraryRepository {
     suspend fun rename(itemId: String, newName: String): Boolean
 
     /**
-     * 문서 저장 직후 호출 — 백그라운드로 썸네일을 생성하고 인덱스를 갱신한다 (DOCUNOTE-135).
+     * 문서 저장 직후 호출 — 백그라운드로 썸네일을 생성하고 인덱스를 갱신한다.
      *
      * # 동작
      *
@@ -115,7 +107,7 @@ interface LibraryRepository {
      * # 실패 처리 (Planning P4, P7)
      *
      * 생성 실패 시 로그만 남기고 [LibraryItem.thumbnailUri] 는 `null` 유지 (lazy fallback).
-     * Library UI 는 placeholder 표시 후 사용자 액션에 따라 재시도 (DOCUNOTE-136).
+     * Library UI 는 placeholder 표시 후 사용자 액션에 따라 재시도.
      *
      * # 라이프사이클 가정
      *
@@ -125,8 +117,7 @@ interface LibraryRepository {
      * # 호출자
      *
      * - [createDocument] 내부 자체 호출 (신규 항목 첫 카드 인상)
-     * - DocumentManager.save() 직후 (DOCUNOTE-138 wiring 예정)
-     *
+         *
      * @param itemId 썸네일을 생성할 항목 ID (인덱스에 존재해야 함)
      * @param document 썸네일 소스가 될 [Document] 인스턴스 (첫 페이지만 렌더링됨, P9)
      */
@@ -134,10 +125,9 @@ interface LibraryRepository {
 
     /**
      * 외부 [InputStream] 의 `.dnote` 데이터를 라이브러리에 Import 합니다
-     * (DOCUNOTE-137 → DOCUNOTE-149 D1 stream 화).
+    
      *
-     * # Domain Layer 순수성 (DOCUNOTE-149 D1)
-     *
+         *
      * 본 메서드는 [java.io.InputStream] 만 수신합니다. SAF Uri →
      * [android.content.ContentResolver.openInputStream] 변환은 호출자 (Presentation Layer
      * SAF launcher) 의 책임입니다. `displayName` 도 호출자가 SAF 메타데이터
@@ -181,10 +171,9 @@ interface LibraryRepository {
 
     /**
      * 라이브러리 항목을 외부 [OutputStream] 으로 Export 합니다
-     * (DOCUNOTE-137 → DOCUNOTE-149 D1 stream 화).
+    
      *
-     * # Domain Layer 순수성 (DOCUNOTE-149 D1)
-     *
+         *
      * 본 메서드는 [java.io.OutputStream] 만 수신합니다. SAF Uri →
      * [android.content.ContentResolver.openOutputStream] 변환은 호출자 (Presentation Layer
      * SAF launcher) 의 책임입니다.
@@ -202,7 +191,7 @@ interface LibraryRepository {
      * # Atomic Write
      *
      * 외부 OutputStream 의 atomic 의미는 SAF 레이어 (CreateDocument 결과 Uri) 가 보장합니다 —
-     * 본 메서드는 단순 byte copy 로 충분합니다 (DOCUNOTE-147 D7 PdfExporter 패턴 일관).
+     * 본 메서드는 단순 byte copy 로 충분합니다 (PdfExporter 패턴 일관).
      *
      * # 예외 정책
      *
@@ -217,13 +206,12 @@ interface LibraryRepository {
 
     /**
      * 라이브러리 항목을 PDF 로 외부 [OutputStream] 에 Export 합니다
-     * (DOCUNOTE-99 → DOCUNOTE-149 D1 stream 화).
+    
      *
-     * # Domain Layer 순수성 (DOCUNOTE-149 D1)
-     *
+         *
      * 본 메서드는 [java.io.OutputStream] 만 수신합니다. SAF Uri →
      * [android.content.ContentResolver.openOutputStream] 변환은 호출자 (Presentation Layer
-     * SAF launcher) 의 책임입니다 — DOCUNOTE-147 D7 PdfExporter 패턴 일관.
+     * SAF launcher) 의 책임입니다 — PdfExporter 패턴 일관.
      *
      * # 동작
      *

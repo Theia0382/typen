@@ -4,11 +4,13 @@ import android.graphics.PointF
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.handwriting.brush.DeterministicBrush
 import com.starpiece.docunote.domain.handwriting.model.PenType
-import com.starpiece.docunote.domain.handwriting.model.Stroke
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,7 +23,7 @@ import kotlin.math.sqrt
 /**
  * StrokePathGenerator 단위 테스트 및 성능 검증
  *
- * [DOCUNOTE-97] Stage 3
+ * 
  *
  * 테스트 범위:
  * - A. 경계 케이스 (빈 스트로크, 단일 포인트, 2포인트, 3포인트, 중복 포인트)
@@ -66,17 +68,36 @@ class StrokePathGeneratorTest : BaseTest() {
      * @param color 색상 (기본: 검정)
      * @return 구성된 Stroke
      */
+    // 정합: Stroke 클래스 폐기 — StrokeElement 가 points inline 보유
     private fun createStroke(
         points: List<StrokePoint>,
         penType: PenType = PenType.PRESSURE_PEN,
         baseWidth: Float = 2.0f,
         color: Int = 0xFF000000.toInt()
-    ): Stroke {
-        return Stroke(
-            _points = points.toMutableList(),
+    ): StrokeElement {
+        // I-PE1: bounds.width / height > 0 — 빈 / 단일 point 의 경우 RectEMU(0,0,1,1) 로 minimal
+        // 1 EMU padding (StrokePathGenerator 의 generateOutlinePath 는 bounds 가 아닌 points 기반
+        // 산출 — bounds 는 invariant 만 만족하면 됨).
+        val xs = points.map { it.x }
+        val ys = points.map { it.y }
+        val bounds = if (points.isEmpty()) {
+            RectEMU(left = 0L, top = 0L, right = 1L, bottom = 1L)
+        } else {
+            RectEMU(
+                left = xs.min(),
+                top = ys.min(),
+                right = (xs.max() + 1L).coerceAtLeast(xs.min() + 1L),
+                bottom = (ys.max() + 1L).coerceAtLeast(ys.min() + 1L)
+            )
+        }
+        return StrokeElement(
+            id = ElementId.generate(),
+            bounds = bounds,
+            zOrder = 0,
             penType = penType,
             color = color,
-            baseWidth = baseWidth
+            baseWidth = baseWidth,
+            points = points
         )
     }
 
@@ -783,6 +804,93 @@ class StrokePathGeneratorTest : BaseTest() {
             assertWithMessage("PEN width should be uniform at inner points (innerIndex=$i)")
                 .that(innerWidths[i]).isWithin(referenceWidth * 0.05f).of(referenceWidth)
         }
+    }
+
+    // ================================================================
+    // K. Long boundary stroke 회귀 검증
+    // ================================================================
+
+    /**
+     * Long boundary Brush hot path 회귀 검증.
+     *
+     * StrokePoint x/y 가 Long 격상 (D-164-1=A) 후, `StrokePathGenerator.convertToPixelPoints`
+     * 안 `CoordinateSystem.emuToPixel(Long, dpi): Float` widening SSoT (UDQ-164-3=A) 안 회귀
+     * 안전성 검증.
+     *
+     * **회귀 검증 path**:
+     * - StrokePoint x/y 가 Int 영역을 초과하는 Long boundary (`Int.MAX_VALUE` 초과 영역) 일 때,
+     *   `CoordinateSystem.emuToPixel(Long, dpi)` 안 Long → Float widening 안 산술 정합 보장.
+     * - 본 testcase 가 PASS = Brush widening SSoT 안 회귀 0. 본 testcase 가 fail (예: emuToPixel
+     *   안 Int narrow truncation 회귀) = Brush hot path 회귀 발생.
+     *
+     * **검증 의도**:
+     * - StrokePoint.x = `Int.MAX_VALUE.toLong() + 1_000_000L` (Int 영역 초과 — pre-164 narrow path
+     *   회귀 시 Int overflow 발생 영역) 안 path 생성 안전성.
+     * - `emuToPixel(Long, dpi)` 안 `emu.toFloat() * pixelPerEMU` 변환 안 Float precision 영역
+     *   (`Float.isFinite()`) 보존.
+     *
+     * **Long boundary 좌표 선정 사유**:
+     * - Int.MAX_VALUE ≈ 2.1 * 10^9 초과 — narrow path 회귀 검증 영역 정합 (pre-164 `deltaY.toInt()`
+     *   영역과 동일 boundary 영역).
+     * - 두 점 차이 ≥ 1.0 * 10^10 EMU — Float widening 안 Float precision (ulp) 영역 안 구분 가능
+     *   (Float precision 영역 안 두 점 간 거리 ≥ 1 pixel 보장 → outline 생성 안 중복 필터 영역 외).
+     */
+    @Test
+    fun `Long boundary stroke - emuToPixel widening SSoT 안 Path 생성 정합`() {
+        // Arrange: Int.MAX_VALUE 초과 영역 안 Long boundary stroke
+        //   `Int.MAX_VALUE.toLong() = 2_147_483_647L` (pre-164 narrow path 회귀 시 Int overflow 영역)
+        //   `boundaryX1 = 3_000_000_000L` (Int.MAX_VALUE 초과 영역 — narrow path 회귀 검증 본질)
+        //   두 점 간 차이 1.0e10 EMU — Float widening 안 구분 가능 (중복 필터 회피)
+        val boundaryX1: Long = 3_000_000_000L
+        val boundaryY1: Long = 3_000_000_000L
+        // 두 번째 point — Float precision 안 구분 가능한 거리 (1.0e10 EMU ≈ 1750 pixel @ DPI=160)
+        val boundaryX2: Long = boundaryX1 + 10_000_000_000L
+        val boundaryY2: Long = boundaryY1 + 10_000_000_000L
+
+        val boundaryPoints = listOf(
+            StrokePoint(x = boundaryX1, y = boundaryY1, pressure = 0.5f, timestamp = 1_000L),
+            StrokePoint(x = boundaryX2, y = boundaryY2, pressure = 0.7f, timestamp = 1_100L)
+        )
+        val stroke = createStroke(points = boundaryPoints, baseWidth = 2.0f)
+
+        // Act — Brush hot path (`convertToPixelPoints` → `emuToPixel(Long, dpi)`) 호출
+        val path = generator.generateOutlinePath(stroke)
+        val (left, right) = generator.generateOutlinePoints(stroke)
+
+        // Assert — Long boundary 영역 안 Path 생성 정합 (widening SSoT 안 회귀 0)
+        //   본 testcase 가 PASS = `emuToPixel(Long, dpi)` 안 Long → Float widening 안 회귀 0 보장.
+        assertThat(path.isEmpty).isFalse()
+        assertThat(left).hasSize(2)
+        assertThat(right).hasSize(2)
+
+        // Long boundary 영역 안 Pixel 좌표 — Float.isFinite() 보존 검증 (widening 안 산술 안전)
+        for (i in left.indices) {
+            assertWithMessage("Left outline X must be finite at boundary point %s", i)
+                .that(left[i].x.isFinite()).isTrue()
+            assertWithMessage("Left outline Y must be finite at boundary point %s", i)
+                .that(left[i].y.isFinite()).isTrue()
+            assertWithMessage("Right outline X must be finite at boundary point %s", i)
+                .that(right[i].x.isFinite()).isTrue()
+            assertWithMessage("Right outline Y must be finite at boundary point %s", i)
+                .that(right[i].y.isFinite()).isTrue()
+        }
+
+        // emuToPixel widening SSoT 직접 검증 — boundary 좌표 변환 정합
+        //   변환 공식: emu.toFloat() * (dpi / EMU_PER_INCH.toFloat())
+        //   testDpi = 160f, EMU_PER_INCH = 914400 → pixelPerEMU = 160 / 914400 ≈ 1.75e-4
+        //   boundaryX1 = 3e9 → expectedPx1 ≈ 524934 pixel (Float 영역 정합 보장)
+        val expectedPx1 = CoordinateSystem.emuToPixel(boundaryX1, testDpi)
+        val expectedPy1 = CoordinateSystem.emuToPixel(boundaryY1, testDpi)
+        assertWithMessage("emuToPixel(Long boundary, dpi) must be finite")
+            .that(expectedPx1.isFinite()).isTrue()
+        assertWithMessage("emuToPixel(Long boundary, dpi) must be finite")
+            .that(expectedPy1.isFinite()).isTrue()
+        // boundary 영역 변환 결과 — Int narrow 회귀 시 음수 wrap-around 발생 (Int.MAX_VALUE 초과 →
+        // Int overflow → 음수 결과) → positive 값 검증으로 회귀 차단
+        assertWithMessage("emuToPixel(3e9, 160f) must be positive (Int narrow 회귀 시 음수 발생)")
+            .that(expectedPx1).isGreaterThan(0f)
+        assertWithMessage("emuToPixel(3e9, 160f) must be positive (Int narrow 회귀 시 음수 발생)")
+            .that(expectedPy1).isGreaterThan(0f)
     }
 
     // ================================================================

@@ -6,6 +6,7 @@ import com.starpiece.docunote.domain.document.findParagraph
 import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.requirePage
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageElement
@@ -30,27 +31,25 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
 /**
  * Editor v0.3 spec §4 ~ §10 알고리즘의 표준 구현체.
  *
- * # 본 Stage (DOCUNOTE-155 Stage 3 + Stage 4 + Stage 5) 영역
- *
- * spec §4 (사용자 입력 → 모델 변경 명령) 본문 구체화 (Stage 3):
+ * spec §4 (사용자 입력 → 모델 변경 명령):
  *   - §4.1 [executeInsertText] — cursor 위치에 [EditorCommand.InsertText.text] 삽입.
  *   - §4.2 [executeDeleteBackward] / [executeDeleteForward] — Backspace / Delete (I-FP5 강제).
  *   - §4.4 [executeApplyTextFormat] — selection 안 Run 분할 + format 적용.
  *   - §4.5 [executeApplyParagraphFormat] — paragraph format 단일 교체.
  *
- * spec §5 (overlay 추가 + 격상 트리거) 본문 구체화 (Stage 4):
+ * spec §5 (overlay 추가 + 격상 트리거):
  *   - §5 [executeAddOverlay] — PermanentPage 단순 추가 vs EphemeralPage 격상 트리거 분기.
  *     EphemeralPage 대상 시 [LayoutEngine.promote] 호출 (atomic 6-step transaction) +
  *     [PromotionFailureException] catch.
  *
- * spec §6 + §4.6 + §3.3 / §10 / §11 본문 구체화 (Stage 5 — AC4 핵심 identifier-based lookup):
+ * spec §6 + §4.6 + §3.3 / §10 / §11 (identifier-based lookup):
  *   - §4.6 [executeMoveCursor] / [executeExtendSelection] — cursor 이동 + selection 확장.
  *   - §6.1 [relocateCursor] / [relocateSelection] — reflow 후 cursor.pageId 갱신.
  *   - §6.3 [clampFocusToAnchorOwnerPermanentPage] — cross-PermanentPage selection 차단.
  *   - §3.3 / §10 / §11 [queryCaretScreenPosition] / [querySelectionBounds] / [resolveCursorAtPoint]
  *     — LayoutEngine 위임 (paragraphId / charOffset SSoT 식별자 lookup).
  *
- * spec §8.1 + §4.1 변형 본문 구체화 (Stage 6):
+ * spec §8.1 + §4.1 변형:
  *   - §8.1 [executeInsertNewPageAfter] — anchor 페이지 직후에 빈 PermanentPage 삽입.
  *     anchorPage 가 EphemeralPage 면 부모 PermanentPage 다음 위치 (자식 chain 직후) 에
  *     배치 (I-D4 정합 — [computeInsertIndexAfter]).
@@ -59,15 +58,13 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  *     [ParagraphId] 발급 + 동일 [com.starpiece.docunote.domain.document.model.ParagraphFormat]
  *     보존 ([splitParagraphAtCharOffset]). cursor 는 rightPart 의 charOffset 0 으로 이동.
  *
- * spec §9 + §11.4 본문 구체화 (Stage 7):
+ * spec §9 + §11.4:
  *   - §11.4 [executeRollbackToSnapshot] — IME composing cancel path 의 단일 진입점.
  *     명시 [DocumentSnapshot] 으로 모델 / cursor / selection 을 복원하고 LayoutEngine 에
- *     전체 재계산을 위임 ([LayoutEngine.layoutDocument]). UndoStack / RedoStack 변동 0
- *     (UDQ-7 = B). [com.starpiece.docunote.domain.editor.IInputMethodHandler] 의 Presentation
- *     Layer 구현체 ([com.starpiece.docunote.presentation.input.AndroidInputMethodHandler]) 가
+ *     전체 재계산을 위임 ([LayoutEngine.layoutDocument]). UndoStack / RedoStack 변동 0.
  *     [EditorCommand.RollbackToSnapshot] 으로 dispatch.
  *
- * spec §10 본문 구체화 (Stage 8):
+ * spec §10:
  *   - §10 [undo] / [redo] — UndoStack 의 직전 / forward snapshot 으로 rollback.
  *     [LayoutEngine.layoutDocument] 전체 재계산 위임 (incremental cascading 만으로는 임의
  *     시점으로의 jump rollback 결과 표현 불가).
@@ -76,14 +73,15 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  *   - §10 [shouldRecordUndo] — [execute] 결과의 mutation 발생 여부 판정. mutation 이 발생한
  *     command 만 [UndoStack.push] (분기 stack 정책 — RedoStack 자동 비움).
  *
- * # debounce buffering 미적용 (D7 = B)
+ * # debounce buffering — command 유형별 분기
  *
- * 본 Stage 는 단순 LIFO stack 정책만 적용 — 매 mutation command 마다 별도 entry 로 push.
- * 연속 [EditorCommand.InsertText] / [EditorCommand.DeleteBackward] 명령을 단일 Undo entry
- * 로 묶는 debounce buffering ([CursorPolicy.insertBufferWindowMs] /
- * [CursorPolicy.deleteBufferWindowMs] 기반) 은 후속 보강 영역.
+ * [execute] 의 UndoStack push 경로에서 [isBufferable] 로 command 유형별 debounce 대상 여부를
+ * 판정하여 [UndoStack.push] 의 `bufferable` 파라미터로 전달합니다.
+ * - **bufferable = true**: [EditorCommand.InsertText] / [EditorCommand.DeleteBackward] /
+ *   [EditorCommand.DeleteForward] — 연속 타이핑을 단일 Undo entry 로 묶습니다.
+ * - **bufferable = false**: 서식 변경 / 구조 변경 명령 — 각각 별도 Undo entry 로 기록합니다.
  *
- * # AC2 — 격상 트리거 detection (I-FP3 강제 — Stage 4 핵심)
+ * # AC2 — 격상 트리거 detection (I-FP3 강제)
  *
  * 사용자가 EphemeralPage 위에 overlay (Stroke / Shape / Image) 를 추가하면 LayoutEngine 의
  * 격상 atomic transaction 이 발동되어 EphemeralPage 가 PermanentPage 로 교체되며 PageId 가
@@ -103,7 +101,7 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  * 으로 ViewModel 에 보고. cross-PermanentPage 의 paragraph 병합은 명시 사용자 정책으로만
  * 허용 (Editor spec v0.3 §4.2.5).
  *
- * # AC4 — identifier-based lookup (Stage 5 핵심)
+ * # AC4 — identifier-based lookup
  *
  * Editor 의 query 메서드 ([queryCaretScreenPosition] / [querySelectionBounds] /
  * [resolveCursorAtPoint]) 는 모두 [Cursor.paragraphId] / [Cursor.charOffset] SSoT 식별자만으로
@@ -119,15 +117,14 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
  * # immutable copy-on-write 정책
  *
  * Document / PermanentPage / TextFlow / Paragraph / Run 은 모두 `class` (data class 아님 —
- * UDQ-5 옵션 A) 이므로 자동 `.copy()` 가 없습니다. 본 클래스는 명시 생성자 호출로
+) 이므로 자동 `.copy()` 가 없습니다. 본 클래스는 명시 생성자 호출로
  * immutable copy-on-write 패턴을 구현합니다 — 변경되지 않은 element 인스턴스는 그대로
  * 보존되어 구조적 sharing 이 유지됩니다.
  *
  * # Domain Layer 순수성
  *
  * 본 클래스 + 모든 시그니처 / 구현 타입은 Domain Layer 위치 — `android.*` / `androidx.*`
- * 의존 0. IME / 하드웨어 키보드 통합은 [IInputMethodHandler] 인터페이스로 위임 (Presentation
- * Layer 가 구현, DOCUNOTE-155 Stage 7).
+ * 의존 0. IME composing 은 Compose BasicTextField 의 onValueChange path 가 처리.
  *
  * @property layoutEngine reflow / 격상 / Split / Merge / EphemeralPage 자동 생성·소멸 책임.
  * @property undoStack Undo / Redo snapshot LIFO 보관소. mutation 발생 직전의 [DocumentSnapshot]
@@ -158,7 +155,9 @@ class EditorEngineImpl(
             selection = selection
         )
         val result: EditorResult = when (command) {
-            is EditorCommand.InsertText -> executeInsertText(document, cursor, command.text)
+            is EditorCommand.InsertText -> executeInsertText(
+                document, cursor, command.text, command.overrideFormat
+            )
             EditorCommand.DeleteBackward -> executeDeleteBackward(document, cursor)
             EditorCommand.DeleteForward -> executeDeleteForward(document, cursor)
             is EditorCommand.ApplyTextFormat ->
@@ -179,6 +178,13 @@ class EditorEngineImpl(
                 selection = selection,
                 targetPageId = command.pageId,
                 newOverlay = command.element
+            )
+            is EditorCommand.RemoveOverlay -> executeRemoveOverlay(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                targetPageId = command.pageId,
+                targetElementId = command.elementId
             )
             is EditorCommand.MoveCursor -> executeMoveCursor(document, cursor, command.target)
             is EditorCommand.ExtendSelection ->
@@ -208,7 +214,7 @@ class EditorEngineImpl(
         }
 
         if (shouldRecordUndo(command, result.outcome)) {
-            undoStack.push(previousSnapshot)
+            undoStack.push(previousSnapshot, bufferable = isBufferable(command))
         }
 
         return result
@@ -244,7 +250,14 @@ class EditorEngineImpl(
         currentCursor: Cursor,
         currentSelection: Selection
     ): EditorResult {
-        val snapshot = undoStack.undo() ?: return EditorResult(
+        // ESC-1 옵션 B (Editor spec v0.6 §10) — 호출자가 mutation 직후 state 를 capture 하여 UndoStack 에 주입.
+        // 종전 구현 (인자 0) 은 backward target 자체를 RedoStack 에 push 하여 Undo↔Redo round-trip 결함.
+        val currentSnapshot = DocumentSnapshot(
+            document = currentDocument,
+            cursor = currentCursor,
+            selection = currentSelection
+        )
+        val snapshot = undoStack.undo(currentSnapshot) ?: return EditorResult(
             document = currentDocument,
             cursor = currentCursor,
             selection = currentSelection,
@@ -280,7 +293,14 @@ class EditorEngineImpl(
         currentCursor: Cursor,
         currentSelection: Selection
     ): EditorResult {
-        val snapshot = undoStack.redo() ?: return EditorResult(
+        // ESC-1 옵션 B (Editor spec v0.6 §10) — 호출자가 mutation 직전 state 를 capture 하여 RedoStack 에 주입.
+        // 종전 구현 (인자 0) 은 forward target 자체를 UndoStack 에 push 하여 Undo↔Redo round-trip 결함.
+        val currentSnapshot = DocumentSnapshot(
+            document = currentDocument,
+            cursor = currentCursor,
+            selection = currentSelection
+        )
+        val snapshot = undoStack.redo(currentSnapshot) ?: return EditorResult(
             document = currentDocument,
             cursor = currentCursor,
             selection = currentSelection,
@@ -316,9 +336,9 @@ class EditorEngineImpl(
     /**
      * [execute] 의 결과가 UndoStack 에 push 되어야 하는지 판정.
      *
-     * # 정책 — mutation 발생 여부 판정 (D7 = B 의 단순 LIFO stack)
+     * # 정책 — mutation 발생 여부 판정
      *
-     * - **push 0** (UDQ-7 = B 강제):
+     * - **push 0** (Undo / Redo / Rollback 은 push 하지 않음):
      *   - [EditorCommand.Undo] / [EditorCommand.Redo] / [EditorCommand.RollbackToSnapshot] —
      *     본 명령들은 stack 자체를 조작하므로 push 시 무한 loop / 부정합 발생.
      *   - [EditorCommand.MoveCursor] / [EditorCommand.ExtendSelection] — cursor / selection
@@ -353,7 +373,7 @@ class EditorEngineImpl(
         command: EditorCommand,
         outcome: ExecutionOutcome
     ): Boolean {
-        // UDQ-7 = B 강제 — Undo / Redo / RollbackToSnapshot 은 push 0.
+        // Undo / Redo / RollbackToSnapshot 은 push 0.
         when (command) {
             EditorCommand.Undo,
             EditorCommand.Redo,
@@ -377,6 +397,47 @@ class EditorEngineImpl(
         }
     }
 
+    /**
+     * [EditorCommand] 별 debounce buffering 대상 여부를 판정.
+     *
+     * 연속 타이핑 (텍스트 삽입 / 삭제) 은 짧은 시간 안에 여러 mutation 이 발생하므로
+     * [UndoStack.push] 의 debounce 메커니즘을 활용하여 단일 Undo entry 로 묶습니다.
+     * 서식 변경 / 구조 변경 (Enter, 페이지 분할 등) 은 각각 별도 Undo entry 로 기록하여
+     * 사용자가 개별 동작 단위로 Undo 할 수 있도록 합니다.
+     *
+     * push 대상이 아닌 command (Undo / Redo / RollbackToSnapshot / MoveCursor /
+     * ExtendSelection) 는 [shouldRecordUndo] 에서 이미 걸러지므로 본 함수에 도달하지
+     * 않습니다. 방어적으로 false 를 반환합니다 (만약 도달하더라도 별도 entry 로 push —
+     * 안전 방향).
+     *
+     * @param command 판정 대상 [EditorCommand].
+     * @return true 이면 debounce 대상 (연속 push 시 skip 가능), false 이면 별도 entry 생성.
+     */
+    private fun isBufferable(command: EditorCommand): Boolean = when (command) {
+        // 연속 입력 — debounce 대상.
+        is EditorCommand.InsertText -> true
+        EditorCommand.DeleteBackward -> true
+        EditorCommand.DeleteForward -> true
+
+        // 구조 변경 — 별도 Undo entry.
+        EditorCommand.InsertParagraphBreak -> false
+        is EditorCommand.ApplyTextFormat -> false
+        is EditorCommand.ApplyParagraphFormat -> false
+        is EditorCommand.ApplyPageSettings -> false
+        is EditorCommand.AddOverlay -> false
+        is EditorCommand.RemoveOverlay -> false
+        is EditorCommand.InsertNewPageAfter -> false
+        EditorCommand.SplitPageAtCursor -> false
+        is EditorCommand.MergeAdjacentPages -> false
+
+        // push 대상 아님 — shouldRecordUndo 에서 걸러지므로 도달하지 않음. 방어적 false.
+        EditorCommand.Undo -> false
+        EditorCommand.Redo -> false
+        is EditorCommand.RollbackToSnapshot -> false
+        is EditorCommand.MoveCursor -> false
+        is EditorCommand.ExtendSelection -> false
+    }
+
     // =================================================================================
     // §9 + §11.4 — RollbackToSnapshot (IME composing cancel path)
     // =================================================================================
@@ -384,13 +445,12 @@ class EditorEngineImpl(
     /**
      * spec §11.4 — 명시 [snapshot] 으로 rollback. IME composing cancel path 의 단일 진입점.
      *
-     * **UDQ-7 = B 정합** — UndoStack 외부 동작:
+     * UndoStack 외부 동작:
      * 본 메서드는 UndoStack / RedoStack 에 새 entry 를 push 하지 않습니다. composing 시작
-     * 시점에 [com.starpiece.docunote.presentation.input.AndroidInputMethodHandler] 가 보존한
-     * [DocumentSnapshot] 을 그대로 모델 / cursor / selection 에 복원합니다.
+     * 시점에 보존된 [DocumentSnapshot] 을 그대로 모델 / cursor / selection 에 복원합니다.
      *
      * **LayoutEngine 전체 재계산**:
-     * composing 단순화 정책 (UDQ-8 = B) 으로 매 갱신마다 매 InsertText / DeleteBackward 가
+     * composing 단순화 정책으로 매 갱신마다 매 InsertText / DeleteBackward 가
      * dispatch 되므로 incremental cascading reflow 만으로는 임의 시점으로의 jump rollback
      * 결과를 표현할 수 없습니다. 따라서 본 메서드는 [LayoutEngine.layoutDocument] 로 전체
      * 재계산을 위임하여 EphemeralPage chain / lineLayout / boundary cache 를 일관 갱신합니다.
@@ -490,7 +550,7 @@ class EditorEngineImpl(
      * spec §4.1 — cursor 위치에 [text] 삽입.
      *
      * 1. 빈 [text] → no-op 반환 ([ExecutionOutcome.NoOp]).
-     * 2. **DOCUNOTE-158 Iteration 7 Stage 1 (D_ITER7-1 = C-2 + UDQ_ITER7-4 = A 정합)** —
+     * 2. Domain Layer SSoT —
      *    [text] 안 `'\n'` 포함 시 [executeInsertTextWithLineBreaks] 위임 (Domain Layer SSoT
      *    `\n` → paragraph break 분기).
      * 3. cursor.paragraphId owner PermanentPage 검색.
@@ -498,11 +558,15 @@ class EditorEngineImpl(
      * 5. 새 PermanentPage / 새 Document 생성 (immutable copy-on-write).
      * 6. [LayoutEngine.applyTextFlowChange] 호출 — reflow / EphemeralPage 자동 생성·소멸.
      * 7. cursor 를 `text.length` 만큼 전진.
+     *
+     * @param overrideFormat non-null 이면 cursor 위치의 기존 Run.format 대신 이 format 으로
+     *        새 Run 을 생성합니다 (Pending Format 소비). null 이면 기존 동작 보존.
      */
     private fun executeInsertText(
         document: Document,
         cursor: Cursor,
-        text: String
+        text: String,
+        overrideFormat: TextFormat? = null
     ): EditorResult {
         if (text.isEmpty()) {
             return EditorResult(
@@ -513,11 +577,11 @@ class EditorEngineImpl(
             )
         }
 
-        // DOCUNOTE-158 Iteration 7 Stage 1 — D_ITER7-1 = C-2 (Domain Layer SSoT) + UDQ_ITER7-4 = A.
+        // Domain Layer SSoT: newline 감지 시 paragraph split 자동 수행.
         // text 안 '\n' 포함 시 split + 순차 dispatch 위임. 미포함 시 본 path 보존 (재귀 무한 loop
         // 회피 정합 — 분기 가드 정합).
         if ('\n' in text) {
-            return executeInsertTextWithLineBreaks(document, cursor, text)
+            return executeInsertTextWithLineBreaks(document, cursor, text, overrideFormat)
         }
 
         val ownerLookup = document.findOwningPermanentPage(cursor.paragraphId)
@@ -526,7 +590,7 @@ class EditorEngineImpl(
         val paragraphIndex = ownerLookup.second
         val originalParagraph = ownerPermanentPage.flow.paragraphs[paragraphIndex]
 
-        val updatedParagraph = insertIntoParagraph(originalParagraph, cursor.charOffset, text)
+        val updatedParagraph = insertIntoParagraph(originalParagraph, cursor.charOffset, text, overrideFormat)
         val updatedPermanentPage = replaceParagraph(ownerPermanentPage, paragraphIndex, updatedParagraph)
         val updatedDocument = replacePage(document, ownerPermanentPage.id, updatedPermanentPage)
 
@@ -546,12 +610,12 @@ class EditorEngineImpl(
     }
 
     /**
-     * **DOCUNOTE-158 Iteration 7 Stage 1 (F6 fix)** — `\n` 포함 [text] 의 split + 순차 dispatch.
+     * `\n` 포함 [text] 의 split + 순차 dispatch.
      *
      * # 배경
      *
-     * Pre-144 (`dced842`) `TextInputViewModel.insertText` 안 `'\n'` 감지 → `createNewParagraph()`
-     * 자동 호출 책임의 Domain Layer 격상 (D_ITER7-1 = C-2 정합 + UDQ_ITER7-4 = A 정합).
+     * 기존 `TextInputViewModel.insertText` 안 `'\n'` 감지 → `createNewParagraph()`
+     * 자동 호출 책임의 Domain Layer 격상.
      * 외부 진입점 (Soft IME `commitText("\n")` / 외장 키보드 `onPreviewKeyEvent` Enter / paste /
      * 향후 LLM API) 무관 단일 진입점 정합 — SRP / SSoT / DIP / DRY.
      *
@@ -563,6 +627,12 @@ class EditorEngineImpl(
      *      가드로 무한 loop 회피).
      *    - 마지막 segment 가 아니라면 [executeInsertParagraphBreak] 호출 (paragraph break).
      * 3. 각 단계 atomic — Document / cursor 갱신 후 다음 단계 입력으로 전달.
+     *
+     * # overrideFormat 전파 정책 (UDQ-2 = A: 첫 segment 에만 적용)
+     *
+     * Pending Format 은 "다음 입력에 적용할 서식"의 transient state 이므로, line break 포함
+     * text 에서 첫 segment 에만 [overrideFormat] 을 전달하고 이후 segment 는 null 로 처리합니다.
+     * 예: "Hello\nWorld" + overrideFormat=Bold → "Hello" (Bold) + Break + "World" (기존 format).
      *
      * # 예시
      *
@@ -585,12 +655,14 @@ class EditorEngineImpl(
      * @param document 현재 [Document].
      * @param cursor 현재 [Cursor].
      * @param text 삽입 text — 호출자는 `'\n' in text` 가 true 임을 보장 (분기 가드 정합).
+     * @param overrideFormat Pending Format 소비용 명시 format. 첫 segment 에만 적용 (UDQ-2 = A).
      * @return 최종 [EditorResult] — 모든 sub-step 누적 결과.
      */
     private fun executeInsertTextWithLineBreaks(
         document: Document,
         cursor: Cursor,
-        text: String
+        text: String,
+        overrideFormat: TextFormat? = null
     ): EditorResult {
         val segments = text.split('\n')
         var currentDocument = document
@@ -601,7 +673,11 @@ class EditorEngineImpl(
         segments.forEachIndexed { index, segment ->
             // 1. segment 가 non-empty 면 InsertText 처리 (재귀 — '\n' 미포함 보장).
             if (segment.isNotEmpty()) {
-                val insertResult = executeInsertText(currentDocument, currentCursor, segment)
+                // UDQ-2 = A: overrideFormat 은 첫 segment (index == 0) 에만 적용.
+                val segmentOverrideFormat = if (index == 0) overrideFormat else null
+                val insertResult = executeInsertText(
+                    currentDocument, currentCursor, segment, segmentOverrideFormat
+                )
                 currentDocument = insertResult.document
                 currentCursor = insertResult.cursor
                 currentSelection = insertResult.selection
@@ -628,7 +704,7 @@ class EditorEngineImpl(
     /**
      * paragraph 안 [charOffset] 위치에 [text] 를 삽입한 새 [Paragraph] 반환.
      *
-     * # 알고리즘
+     * # 알고리즘 (overrideFormat == null 일 때 — 기존 동작)
      *
      * 1. paragraph 가 빈 runs (`isEmpty()`) → 새 Run 1 개로 생성된 paragraph 반환
      *    (default [TextFormat] 사용 — 첫 입력 시 기본 서식).
@@ -636,11 +712,21 @@ class EditorEngineImpl(
      * 3. 식별된 Run 안 local offset 위치에 [text] 삽입 — Run.format 보존.
      * 4. charOffset 이 정확히 Run 경계라면 직전 Run 에 append (cursor.format 정책 단순화 —
      *    경계 직전 Run 의 format 으로 자연 흡수).
+     *
+     * # 알고리즘 (overrideFormat != null 일 때 — Pending Format 소비)
+     *
+     * 1. paragraph 가 빈 runs → 새 Run(text, format=overrideFormat) 생성.
+     * 2. charOffset 위치에서 기존 Run 을 분할하고, 분할 지점에 새 Run(text, format=overrideFormat)
+     *    삽입. [mergeAdjacentSameFormatRuns] 호출로 불필요한 Run 분할 정리.
+     *
+     * @param overrideFormat non-null 이면 cursor 위치의 기존 Run.format 대신 이 format 으로
+     *        새 Run 을 생성합니다 (Pending Format 소비). null 이면 기존 동작 보존.
      */
     private fun insertIntoParagraph(
         paragraph: Paragraph,
         charOffset: Int,
-        text: String
+        text: String,
+        overrideFormat: TextFormat? = null
     ): Paragraph {
         // Case 1: paragraph 가 빈 runs — 첫 입력 시 새 Run 으로 생성.
         if (paragraph.runs.isEmpty()) {
@@ -650,7 +736,7 @@ class EditorEngineImpl(
             val newRun = Run(
                 id = RunId.generate(),
                 text = text,
-                format = TextFormat()
+                format = overrideFormat ?: TextFormat()
             )
             return Paragraph(
                 id = paragraph.id,
@@ -659,7 +745,12 @@ class EditorEngineImpl(
             )
         }
 
-        // Case 2: charOffset 이 속한 Run 검색 후 그 Run 안에 텍스트 삽입.
+        // Case 2A: overrideFormat 이 non-null 이면 Run 분할 + 새 Run 삽입.
+        if (overrideFormat != null) {
+            return insertWithOverrideFormat(paragraph, charOffset, text, overrideFormat)
+        }
+
+        // Case 2B: overrideFormat == null → 기존 동작 (charOffset 이 속한 Run 안에 텍스트 삽입).
         // Run 경계 (cumulativeOffset == charOffset) 일 때는 직전 Run 에 append (단순화 정책).
         var cumulativeOffset = 0
         val updatedRuns = mutableListOf<Run>()
@@ -704,6 +795,94 @@ class EditorEngineImpl(
             id = paragraph.id,
             format = paragraph.format,
             runs = updatedRuns.toList()
+        )
+    }
+
+    /**
+     * [overrideFormat] 이 non-null 일 때의 삽입 로직 — charOffset 위치에서 기존 Run 분할 + 새 Run 삽입.
+     *
+     * # 알고리즘
+     *
+     * charOffset 위치에서 기존 runs 를 split 하고, 분할 지점에 새 Run(text, format=overrideFormat)
+     * 을 삽입합니다. 삽입 후 [mergeAdjacentSameFormatRuns] 호출로 overrideFormat 이 인접 Run.format
+     * 과 동일한 경우 불필요한 Run 분할을 정리합니다.
+     *
+     * # 경계 케이스
+     *
+     * - charOffset == 0 (paragraph 시작): 새 Run 을 runs 앞에 삽입.
+     * - charOffset == paragraphLength (paragraph 끝): 새 Run 을 runs 뒤에 삽입.
+     * - charOffset 이 Run 경계: 해당 경계에서 새 Run 삽입 (Run 분할 불필요).
+     * - charOffset 이 Run 내부: Run 을 분할하고 그 사이에 새 Run 삽입.
+     */
+    private fun insertWithOverrideFormat(
+        paragraph: Paragraph,
+        charOffset: Int,
+        text: String,
+        overrideFormat: TextFormat
+    ): Paragraph {
+        val newRun = Run(id = RunId.generate(), text = text, format = overrideFormat)
+        val resultRuns = mutableListOf<Run>()
+        var cumulativeOffset = 0
+        var newRunInserted = false
+
+        for ((runIndex, currentRun) in paragraph.runs.withIndex()) {
+            val runStart = cumulativeOffset
+            val runEnd = cumulativeOffset + currentRun.text.length
+
+            if (!newRunInserted && charOffset in runStart..runEnd) {
+                val localOffset = charOffset - runStart
+                val isLastRun = runIndex == paragraph.runs.size - 1
+                val isAtEndBoundary = charOffset == runEnd
+
+                if (localOffset == 0) {
+                    // Run 시작 경계 — 새 Run 을 앞에 삽입.
+                    resultRuns.add(newRun)
+                    resultRuns.add(currentRun)
+                    newRunInserted = true
+                } else if (isAtEndBoundary && !isLastRun) {
+                    // Run 끝 경계 (마지막 Run 아님) — 현재 Run 뒤에 새 Run 삽입.
+                    resultRuns.add(currentRun)
+                    resultRuns.add(newRun)
+                    newRunInserted = true
+                } else {
+                    // Run 내부 또는 마지막 Run 끝 — 분할 후 새 Run 삽입.
+                    if (localOffset > 0) {
+                        resultRuns.add(
+                            Run(
+                                id = currentRun.id,
+                                text = currentRun.text.substring(0, localOffset),
+                                format = currentRun.format
+                            )
+                        )
+                    }
+                    resultRuns.add(newRun)
+                    if (localOffset < currentRun.text.length) {
+                        resultRuns.add(
+                            Run(
+                                id = RunId.generate(),
+                                text = currentRun.text.substring(localOffset),
+                                format = currentRun.format
+                            )
+                        )
+                    }
+                    newRunInserted = true
+                }
+            } else {
+                resultRuns.add(currentRun)
+            }
+            cumulativeOffset = runEnd
+        }
+
+        // charOffset == paragraphLength (모든 Run 끝 뒤) 인데 위 loop 에서 처리되지 않은 경우.
+        if (!newRunInserted) {
+            resultRuns.add(newRun)
+        }
+
+        val mergedRuns = mergeAdjacentSameFormatRuns(resultRuns)
+        return Paragraph(
+            id = paragraph.id,
+            format = paragraph.format,
+            runs = mergedRuns
         )
     }
 
@@ -1045,7 +1224,7 @@ class EditorEngineImpl(
                 cursor = cursor,
                 selection = selection,
                 outcome = ExecutionOutcome.NoOp(
-                    "ApplyTextFormat with collapsed selection (cursor.format pending — Stage 5 영역)"
+                    "ApplyTextFormat with collapsed selection (cursor.format pending)"
                 )
             )
         }
@@ -1157,7 +1336,7 @@ class EditorEngineImpl(
                     Run(
                         id = currentRun.id,
                         text = currentRun.text.substring(localStart, localEnd),
-                        format = applyTextFormatPatch(currentRun.format, patch)
+                        format = patch.applyTo(currentRun.format)
                     )
                 )
                 if (localEnd < currentRun.text.length) {
@@ -1286,7 +1465,7 @@ class EditorEngineImpl(
     }
 
     // =================================================================================
-    // Editor v0.5 spec §11.1 / §4.x ApplyPageSettings — DOCUNOTE-158 Iteration 3 Stage 2
+    // Editor v0.5 spec §11.1 / §4.x ApplyPageSettings
     // =================================================================================
 
     /**
@@ -1298,12 +1477,12 @@ class EditorEngineImpl(
      * 1. [pageId] 의 [Page] 검색 ([com.starpiece.docunote.domain.document.findPage]) — 미발견 시
      *    [ExecutionOutcome.NoOp] + Document 무변동.
      * 2. 대상 Page 가 [com.starpiece.docunote.domain.document.model.EphemeralPage] 인 경우
-     *    [ExecutionOutcome.NoOp] + Document 무변동 (UDQ_ITER3-4 = B — Iteration 3 영역 한정
+     *    [ExecutionOutcome.NoOp] + Document 무변동 (
      *    PermanentPage 만 허용).
      * 3. 대상 [PermanentPage] 의 pageSettings 를 [pageSettings] 로 교체 (immutable
      *    copy-on-write — flow / overlays / ephemeralPageIds 보존).
      * 4. [LayoutEngine.applyTextFlowChange] 호출 — `changedPermanentPageIds = setOf(pageId)`
-     *    (UDQ_ITER3-9 = A — 변경 PermanentPage 만 reflow).
+     *    (변경 PermanentPage 만 reflow).
      * 5. cursor / selection 보존 — pageSettings 변경은 paragraph 식별자 / charOffset 자체에는
      *    영향 0.
      *
@@ -1315,7 +1494,7 @@ class EditorEngineImpl(
      * # outcome
      *
      * - [ExecutionOutcome.Success] — PermanentPage 입력 + pageSettings 적용 성공.
-     * - [ExecutionOutcome.NoOp] — pageId 미발견 또는 EphemeralPage 입력 (UDQ_ITER3-4 = B).
+     * - [ExecutionOutcome.NoOp] — pageId 미발견 또는 EphemeralPage 입력 .
      */
     private fun executeApplyPageSettings(
         document: Document,
@@ -1331,7 +1510,7 @@ class EditorEngineImpl(
             outcome = ExecutionOutcome.NoOp("page-not-found: ${pageId.raw}")
         )
 
-        // UDQ_ITER3-4 = B — PermanentPage 만 허용 (EphemeralPage 입력은 NoOp)
+        // PermanentPage 만 허용 (EphemeralPage 입력은 NoOp)
         if (page is EphemeralPage) {
             return EditorResult(
                 document = document,
@@ -1355,7 +1534,7 @@ class EditorEngineImpl(
         )
         val updatedDocument = replacePage(document, targetPermanentPage.id, updatedPermanentPage)
 
-        // UDQ_ITER3-9 = A — 변경 PermanentPage 만 reflow (다른 PermanentPage 영향 0 — I-FP5 정합).
+        // 변경 PermanentPage 만 reflow (다른 PermanentPage 영향 0 — I-FP5 정합).
         val reflowedDocument = layoutEngine.applyTextFlowChange(
             document = updatedDocument,
             changedPermanentPageIds = setOf(targetPermanentPage.id)
@@ -1419,6 +1598,122 @@ class EditorEngineImpl(
                 newOverlay = newOverlay
             )
         }
+    }
+
+    /**
+     * spec v0.6 §5.4 — [EditorCommand.RemoveOverlay] 본문 구체화.
+     *
+     * # 정책 — 격상 트리거 0 ([executeAddOverlay] 비대칭)
+     *
+     * [executeAddOverlay] 와 비대칭적으로 본 helper 는 EphemeralPage → PermanentPage 격상
+     * 트리거를 갖지 않습니다 (Editor spec v0.6 §5.4). 제거는 단일 effect 이며 PermanentPage
+     * 단방향 모델에서 자연 정합입니다.
+     *
+     * # 처리 path (Editor spec v0.6 §5.4 의사코드 정합)
+     *
+     * 1. [Document.findPage] 로 [targetPageId] 의 Page 검색 — 미발견 시 [ExecutionOutcome.NoOp]
+     *    + Document 무변동.
+     * 2. 대상이 [EphemeralPage] 인 경우 [ExecutionOutcome.NoOp] + Document 무변동
+     *    (overlays.isEmpty 자명 만족 — invariant I-EP1).
+     * 3. 대상 [PermanentPage] 의 overlays 안에 [targetElementId] 미존재 시
+     *    [ExecutionOutcome.NoOp] + Document 무변동.
+     * 4. overlays 안 [targetElementId] 일치 element 를 [List.filter] 로 제거한 새 overlays 로
+     *    immutable copy-on-write — [PermanentPage.id] / [PermanentPage.flow] /
+     *    [PermanentPage.pageSettings] / [PermanentPage.ephemeralPageIds] 보존.
+     * 5. [replacePage] 로 Document 갱신.
+     * 6. cursor / selection 보존 — overlays 변경은 텍스트 흐름과 무관 (LayoutEngine reflow
+     *    호출 불필요).
+     *
+     * # outcome
+     *
+     * 정상 path 는 [ExecutionOutcome.Success] (mutation 발생 — [shouldRecordUndo] 가 자연
+     * record). NoOp path 3종 (Page not found / EphemeralPage 입력 / Element not found) 은
+     * 별도 reason 문자열로 보고합니다.
+     *
+     * # invariant 자명 만족
+     *
+     * - I-EP1 (EphemeralPage.overlays.isEmpty): EphemeralPage 입력 시 NoOp, overlays 변동 0.
+     * - I-P3 (PermanentPage.overlays 안 ElementId 유일): 단일 elementId 제거 — 중복 발생 0.
+     * - I-D5 (ephemeralPageIds 중복 0): overlays 영역만 변경, 무관.
+     * - I-FP3 (격상 시 PageId 보존): 격상 트리거 0 — 무관.
+     *
+     * @see EditorCommand.RemoveOverlay
+     * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.6">Editor spec v0.6 §5.4</a>
+     */
+    private fun executeRemoveOverlay(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        targetPageId: PageId,
+        targetElementId: ElementId
+    ): EditorResult {
+        val targetPage: Page? = document.findPage(targetPageId)
+        if (targetPage == null) {
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("Page not found: ${targetPageId.raw}")
+            )
+        }
+        return when (targetPage) {
+            is EphemeralPage -> EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("EphemeralPage has no overlays — I-EP1")
+            )
+            is PermanentPage -> removeOverlayFromPermanentPage(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                targetPermanentPage = targetPage,
+                targetElementId = targetElementId
+            )
+        }
+    }
+
+    /**
+     * [PermanentPage] 의 `overlays` 에서 [targetElementId] 일치 element 제거.
+     *
+     * overlays 안에 [targetElementId] 가 존재하지 않으면 NoOp (Document 무변동). 존재 시
+     * [List.filter] 로 제거한 새 overlays 로 immutable copy-on-write. [PermanentPage.id] /
+     * [PermanentPage.flow] / [PermanentPage.pageSettings] / [PermanentPage.ephemeralPageIds] 는
+     * 모두 보존됩니다.
+     *
+     * overlays 변경은 텍스트 흐름과 무관하므로 [LayoutEngine.applyTextFlowChange] 호출 불필요
+     * (cursor / selection 보존).
+     */
+    private fun removeOverlayFromPermanentPage(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        targetPermanentPage: PermanentPage,
+        targetElementId: ElementId
+    ): EditorResult {
+        if (targetPermanentPage.overlays.none { it.id == targetElementId }) {
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("Element not found: ${targetElementId.raw}")
+            )
+        }
+        val updatedOverlays = targetPermanentPage.overlays.filter { it.id != targetElementId }
+        val updatedPermanentPage = PermanentPage(
+            id = targetPermanentPage.id,
+            pageSettings = targetPermanentPage.pageSettings,
+            overlays = updatedOverlays,
+            flow = targetPermanentPage.flow,
+            ephemeralPageIds = targetPermanentPage.ephemeralPageIds
+        )
+        val updatedDocument = replacePage(document, targetPermanentPage.id, updatedPermanentPage)
+        return EditorResult(
+            document = updatedDocument,
+            cursor = cursor,
+            selection = selection,
+            outcome = ExecutionOutcome.Success
+        )
     }
 
     /**
@@ -1740,7 +2035,7 @@ class EditorEngineImpl(
      *      rightPart 가 그 다음 위치에 삽입됨. `splitParaIndex = cursorParaIndexInAnchor + 1`
      *      (rightPart 의 위치).
      *
-     * 3. **trivial split 차단 (UDQ-7)** — `splitParaIndex <= 0` (head split — 분할 결과
+     * 3. **trivial split 차단** — `splitParaIndex <= 0` (head split — 분할 결과
      *    전반부가 빈 PermanentPage) 또는 `splitParaIndex >= anchor.flow.paragraphs.size`
      *    (tail split — 분할 결과 후반부가 빈 PermanentPage) 인 경우 [LayoutEngine.split]
      *    호출 없이 [ExecutionOutcome.NoOp] 으로 즉시 반환 (Document / cursor / selection
@@ -1749,7 +2044,7 @@ class EditorEngineImpl(
      * 4. **LayoutEngine.split 위임 (atomic transaction)** — `(document, anchorPermanentPageId,
      *    splitParaIndex, splitOriginPageId, cursorCharOffset)` 5-tuple 인자로 호출.
      *    [SplitFailureException] catch 시 [ExecutionOutcome.SplitFailed] 으로 입력 그대로
-     *    반환 (UDQ-2 = A 정합 — atomic 보수적 보장).
+     *    반환 (atomic 보수적 보장).
      *
      * 5. **cursor 이동 (D2 = A 정합)** — 새 PermanentPage `P'` 의 첫 paragraph 의 charOffset
      *    0 으로 이동. `P'` 식별은 [findSplitTargetPermanent] 가 수행 (anchor 의 자식
@@ -1812,7 +2107,7 @@ class EditorEngineImpl(
                 document
             }
             else -> {
-                // paragraph 중간 — paragraph 자체 split 선행 (DOCUNOTE-155 Stage 6 helper 재사용).
+                // paragraph 중간 — paragraph 자체 split 선행.
                 val (leftPart, rightPart) = splitParagraphAtCharOffset(paragraph, cursor.charOffset)
                 val updatedParagraphs = anchorPermanent.flow.paragraphs.toMutableList().apply {
                     set(cursorParaIndexInAnchor, leftPart)
@@ -1830,7 +2125,7 @@ class EditorEngineImpl(
             }
         }
 
-        // Step 3 — Trivial split 차단 (UDQ-7 — head / tail trivial split 무의미).
+        // Step 3 — Trivial split 차단 (head / tail trivial split 무의미).
         val anchorAfterAlignment = alignedDocument.requirePage(anchorPermanent.id) as PermanentPage
         if (splitParaIndex <= 0 || splitParaIndex >= anchorAfterAlignment.flow.paragraphs.size) {
             return EditorResult(
@@ -1854,7 +2149,7 @@ class EditorEngineImpl(
                 cursorCharOffset = cursor.charOffset
             )
         } catch (e: SplitFailureException) {
-            // UDQ-2 = A — 입력 그대로 반환 (atomic 보수적 보장).
+            // 입력 그대로 반환 (atomic 보수적 보장).
             return EditorResult(
                 document = document,
                 cursor = cursor,
@@ -2041,7 +2336,7 @@ class EditorEngineImpl(
      *
      * 3. **LayoutEngine.merge 위임 (atomic transaction)** — `(document, anchorPermanentPageId,
      *    mergedPermanentPageId)` 3 인자로 호출. [MergeFailureException] catch 시
-     *    [ExecutionOutcome.MergeFailed] 으로 입력 그대로 반환 (UDQ-2 = A 정합 — atomic 보수적
+     *    [ExecutionOutcome.MergeFailed] 으로 입력 그대로 반환 (atomic 보수적
      *    보장).
      *
      * 4. **cursor 갱신 (D3 = A)** —
@@ -2105,7 +2400,7 @@ class EditorEngineImpl(
                 mergedPermanentPageId = mergedPermanent.id
             )
         } catch (e: MergeFailureException) {
-            // UDQ-2 = A — 입력 그대로 반환 (atomic 보수적 보장).
+            // 입력 그대로 반환 (atomic 보수적 보장).
             return EditorResult(
                 document = document,
                 cursor = cursor,
@@ -2210,33 +2505,21 @@ class EditorEngineImpl(
     }
 
     /**
-     * [TextFormat] 에 [TextFormatPatch] 적용 — nullable field 만 교체.
-     */
-    private fun applyTextFormatPatch(format: TextFormat, patch: TextFormatPatch): TextFormat =
-        format.copy(
-            fontFamily = patch.fontFamily ?: format.fontFamily,
-            fontSize = patch.fontSize ?: format.fontSize,
-            bold = patch.bold ?: format.bold,
-            italic = patch.italic ?: format.italic,
-            underline = patch.underline ?: format.underline,
-            strikethrough = patch.strikethrough ?: format.strikethrough,
-            color = patch.color ?: format.color
-        )
-
-    /**
      * [ParagraphFormat] 에 [ParagraphFormatPatch] 적용 — nullable field 만 교체.
      *
-     * indent field 는 patch 가 [Long] 이지만 ParagraphFormat 은 [Int] — narrow conversion.
+     * ParagraphFormat indent field Long 격상 완료. spaceBefore / spaceAfter field 추가.
      */
     private fun applyParagraphFormatPatch(
         format: ParagraphFormat,
         patch: ParagraphFormatPatch
     ): ParagraphFormat = format.copy(
         alignment = patch.alignment ?: format.alignment,
-        leftIndent = patch.leftIndent?.toInt() ?: format.leftIndent,
-        rightIndent = patch.rightIndent?.toInt() ?: format.rightIndent,
-        firstLineIndent = patch.firstLineIndent?.toInt() ?: format.firstLineIndent,
-        lineSpacing = patch.lineSpacing ?: format.lineSpacing
+        leftIndent = patch.leftIndent ?: format.leftIndent,
+        rightIndent = patch.rightIndent ?: format.rightIndent,
+        firstLineIndent = patch.firstLineIndent ?: format.firstLineIndent,
+        lineSpacing = patch.lineSpacing ?: format.lineSpacing,
+        spaceBefore = patch.spaceBefore ?: format.spaceBefore,
+        spaceAfter = patch.spaceAfter ?: format.spaceAfter
     )
 
     /**
@@ -2321,7 +2604,7 @@ class EditorEngineImpl(
     }
 
     // =================================================================================
-    // §6 — cursor / selection 위치 보존 + §4.6 — MoveCursor / ExtendSelection (Stage 5 — AC4 핵심)
+    // §6 — cursor / selection 위치 보존 + §4.6 — MoveCursor / ExtendSelection
     // =================================================================================
 
     /**
@@ -2424,7 +2707,7 @@ class EditorEngineImpl(
     }
 
     /**
-     * Direction / Granularity 단위 이동 — Stage 5 의 단순화 영역.
+     * Direction / Granularity 단위 이동.
      *
      * # 본 Stage 영역 (단순 케이스)
      *
@@ -2587,7 +2870,7 @@ class EditorEngineImpl(
      * paragraph 가 모델에서 제거된 경우 (예: 빈 paragraph 가 Backspace 로 흡수) 호출자가 별도
      * 정책으로 cursor 재배치 — 본 helper 는 [IllegalStateException] throw (fail-loud).
      *
-     * 본 helper 의 호출처 (Stage 6 — InsertParagraphBreak): paragraph split 후 새 [Paragraph]
+     * 본 helper 의 호출처 (InsertParagraphBreak): paragraph split 후 새 [Paragraph]
      * (rightPart) 의 owner PermanentPage 의 [PageId] 를 [LayoutEngine] 에 query 하여 cursor
      * 의 pageId 를 갱신합니다. 분할된 paragraph 가 origin PermanentPage 의 paragraph chain
      * 안에 그대로 남는 시나리오에서는 결과 PageId 가 cursor 의 pageId 와 동일해도 spec §6.1
@@ -2727,4 +3010,28 @@ class EditorEngineImpl(
      * [orderSelectionByDocumentPosition] 의 결과 — start (앞쪽) / end (뒤쪽) cursor pair.
      */
     private data class SelectionOrdered(val start: Cursor, val end: Cursor)
+
+    // =================================================================================
+    // Composing group 위임 — UndoStack 의 group API 를 EditorEngine 표면에 노출
+    // =================================================================================
+
+    /**
+     * [UndoStack.beginGroup] 으로 위임 — IME composing group 시작.
+     */
+    override fun beginUndoGroup() = undoStack.beginGroup()
+
+    /**
+     * [UndoStack.commitGroup] 으로 위임 — IME composing group 확정.
+     */
+    override fun commitUndoGroup() = undoStack.commitGroup()
+
+    /**
+     * [UndoStack.cancelGroup] 으로 위임 — IME composing group 취소 + 첫 snapshot 반환.
+     */
+    override fun cancelUndoGroup(): DocumentSnapshot? = undoStack.cancelGroup()
+
+    /**
+     * [UndoStack.isGroupActive] 으로 위임 — composing group 활성 여부.
+     */
+    override val isUndoGroupActive: Boolean get() = undoStack.isGroupActive
 }

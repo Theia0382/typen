@@ -17,7 +17,7 @@ import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
  *   - `contentArea: RectEMU` — Page 의 contentArea (margins 적용 후)
  *   - `lastFitParaIndex: Int` — `computeFitRange` 결과 (boundary 검출)
  *   - `lastFitCharInPara: Int` — paragraph 안 char offset (exclusive)
- *   - `paragraphTopOffsets: List<Int>` — paragraph 별 누적 Y 오프셋 (Page-local, contentArea.top 기준)
+ *   - `paragraphTopOffsets: List<Long>` — paragraph 별 누적 Y 오프셋 (Page-local EMU, contentArea.top 기준)
  *
  * # LRU 구현 패턴
  *
@@ -36,12 +36,12 @@ import com.starpiece.docunote.domain.layout.model.PageBoundaryMetric
  *
  * # cascading reflow 트리거 적용
  *
- * Reflow 4-step (LayoutEngine.applyTextFlowChange — Stage 4 산출) 의 Step 4 (boundary metric
+ * Reflow 4-step (LayoutEngine.applyTextFlowChange) 의 Step 4 (boundary metric
  * 캐시 갱신) 가 `put(pageId, metric)` 호출로 store. 캐시 무효화는 Reflow 진입 시점이 아니라
  * Auto-Creation / Auto-Disposal 의 *전체 재계산 패턴* 으로 인해 자식 EphemeralPage 들의
  * PageId 가 새로 생성되며 (기존 자식 PageId 의 entry 는 stale 가능 — 다음 Reflow 시
- * 호출자가 명시적으로 [invalidateForPages] 전달해야 정확한 정리). 본 Stage 5 는 무효화
- * helper 만 제공 — 호출 시점은 Stage 4 의 `applyTextFlowChange` 본문 + 호출자 책임.
+ * 호출자가 명시적으로 [invalidateForPages] 전달해야 정확한 정리). 본 클래스는 무효화
+ * helper 만 제공 — 호출 시점은 `applyTextFlowChange` 본문 + 호출자 책임.
  *
  * # Domain Layer 순수성
  *

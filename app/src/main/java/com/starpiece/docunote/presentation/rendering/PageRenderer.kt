@@ -5,7 +5,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Page
 
 /**
- * Page 합성 위임 interface (DOCUNOTE-157 Renderer Pipeline 재설계).
+ * Page 합성 위임 interface.
  *
  * # 책임 (Renderer spec v0.1 §11.2)
  *

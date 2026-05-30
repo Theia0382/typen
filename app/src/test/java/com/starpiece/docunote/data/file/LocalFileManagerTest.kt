@@ -17,15 +17,15 @@ import java.io.File
 import java.io.OutputStream
 
 /**
- * LocalFileManager 단위 테스트 (DOCUNOTE-125, DOCUNOTE-149 Stage 4 갱신)
+ * LocalFileManager 단위 테스트
  *
- * # 검증 범위 (DOCUNOTE-149 Stage 4 — Path-only Platform-agnostic interface)
+ * # 검증 범위
  * 1. writeAtomic(path) — 정상 + 예외 흐름 (5)
  * 2. readStream(path) — 정상 + 예외 흐름 (4)
  * 3. 회귀 — cacheDir 디렉토리 자동 생성 (1)
  * 4. baseDir D4 정책 (1)
  *
- * # DOCUNOTE-149 Stage 4 변경 (D2 = C Hybrid)
+ * # 변경 (D2 = C Hybrid)
  *
  * Uri 오버로드 (writeAtomic / readStream) 가 [FileManager] interface 에서 제거됨.
  * 해당 흐름의 검증은 [SafFileBridgeTest] 로 마이그레이션 — atomic 정책 봉인 보존 검증을
@@ -45,287 +45,287 @@ import java.io.OutputStream
 @Config(manifest = Config.NONE, sdk = [33])
 class LocalFileManagerTest : BaseTest() {
 
-    private lateinit var realContext: Context
-    private lateinit var realFileManager: LocalFileManager
-    private lateinit var workDir: File
+ private lateinit var realContext: Context
+ private lateinit var realFileManager: LocalFileManager
+ private lateinit var workDir: File
 
-    @Before
-    fun setup() {
-        // DocunoteApplication.onCreate가 자동 startKoin을 호출 → 본 테스트는 DI 미사용이므로 즉시 정리
-        try {
-            stopKoin()
-        } catch (e: Exception) {
-            // Koin이 시작되지 않은 경우 무시
-        }
+ @Before
+ fun setup() {
+ // DocunoteApplication.onCreate가 자동 startKoin을 호출 → 본 테스트는 DI 미사용이므로 즉시 정리
+ try {
+ stopKoin()
+ } catch (e: Exception) {
+ // Koin이 시작되지 않은 경우 무시
+ }
 
-        realContext = ApplicationProvider.getApplicationContext()
-        realFileManager = LocalFileManager(realContext)
+ realContext = ApplicationProvider.getApplicationContext()
+ realFileManager = LocalFileManager(realContext)
 
-        // 매 테스트마다 격리된 작업 디렉토리
-        workDir = File(realContext.cacheDir, "test-work-${System.nanoTime()}").apply {
-            mkdirs()
-        }
+ // 매 테스트마다 격리된 작업 디렉토리
+ workDir = File(realContext.cacheDir, "test-work-${System.nanoTime()}").apply {
+ mkdirs()
+ }
 
-        // 이전 테스트의 dnote-tmp 잔존 파일 정리
-        File(realContext.cacheDir, "dnote-tmp").deleteRecursively()
-    }
+ // 이전 테스트의 dnote-tmp 잔존 파일 정리
+ File(realContext.cacheDir, "dnote-tmp").deleteRecursively()
+ }
 
-    @After
-    fun tearDown() {
-        workDir.deleteRecursively()
-        File(realContext.cacheDir, "dnote-tmp").deleteRecursively()
-    }
+ @After
+ fun tearDown() {
+ workDir.deleteRecursively()
+ File(realContext.cacheDir, "dnote-tmp").deleteRecursively()
+ }
 
-    // -----------------------------------------------------------------
-    // T1~T5: writeAtomic(path)
-    // -----------------------------------------------------------------
+ // -----------------------------------------------------------------
+ // T1~T5: writeAtomic(path)
+ // -----------------------------------------------------------------
 
-    /** T1: 정상 atomic write — 파일 내용 일치 및 tmp 삭제 */
-    @Test
-    fun writeAtomic_path_writesContentCorrectlyAndCleansTmp() = runTest {
-        val target = File(workDir, "doc.dnote")
-        val payload = "Hello, Docunote!".toByteArray(Charsets.UTF_8)
+ /** T1: 정상 atomic write — 파일 내용 일치 및 tmp 삭제 */
+ @Test
+ fun writeAtomic_path_writesContentCorrectlyAndCleansTmp() = runTest {
+ val target = File(workDir, "doc.dnote")
+ val payload = "Hello, Docunote!".toByteArray(Charsets.UTF_8)
 
-        realFileManager.writeAtomic(target.absolutePath) { os ->
-            os.write(payload)
-        }
+ realFileManager.writeAtomic(target.absolutePath) { os ->
+ os.write(payload)
+ }
 
-        assertThat(target.exists()).isTrue()
-        assertThat(target.readBytes()).isEqualTo(payload)
+ assertThat(target.exists()).isTrue()
+ assertThat(target.readBytes()).isEqualTo(payload)
 
-        val tmpDir = File(realContext.cacheDir, "dnote-tmp")
-        val remaining = tmpDir.listFiles()?.toList().orEmpty()
-        assertThat(remaining).isEmpty()
-    }
+ val tmpDir = File(realContext.cacheDir, "dnote-tmp")
+ val remaining = tmpDir.listFiles()?.toList().orEmpty()
+ assertThat(remaining).isEmpty()
+ }
 
-    /** T2: writer 콜백 예외 — target 미생성, tmp 보존 */
-    @Test
-    fun writeAtomic_path_writerThrows_preservesTmpAndDoesNotCreateTarget() = runTest {
-        val target = File(workDir, "doc.dnote")
-        val expectedMessage = "simulated writer failure"
+ /** T2: writer 콜백 예외 — target 미생성, tmp 보존 */
+ @Test
+ fun writeAtomic_path_writerThrows_preservesTmpAndDoesNotCreateTarget() = runTest {
+ val target = File(workDir, "doc.dnote")
+ val expectedMessage = "simulated writer failure"
 
-        var thrown: Throwable? = null
-        try {
-            realFileManager.writeAtomic(target.absolutePath) { os ->
-                os.write("partial".toByteArray(Charsets.UTF_8))
-                throw RuntimeException(expectedMessage)
-            }
-        } catch (e: Throwable) {
-            thrown = e
-        }
+ var thrown: Throwable? = null
+ try {
+ realFileManager.writeAtomic(target.absolutePath) { os ->
+ os.write("partial".toByteArray(Charsets.UTF_8))
+ throw RuntimeException(expectedMessage)
+ }
+ } catch (e: Throwable) {
+ thrown = e
+ }
 
-        // 코루틴이 예외를 재포장할 수 있으므로 cause chain을 따라 메시지 검증
-        assertThat(thrown).isNotNull()
-        assertThat(findRootCauseMessage(thrown!!)).isEqualTo(expectedMessage)
-        assertThat(target.exists()).isFalse()
+ // 코루틴이 예외를 재포장할 수 있으므로 cause chain을 따라 메시지 검증
+ assertThat(thrown).isNotNull()
+ assertThat(findRootCauseMessage(thrown!!)).isEqualTo(expectedMessage)
+ assertThat(target.exists()).isFalse()
 
-        val tmpDir = File(realContext.cacheDir, "dnote-tmp")
-        val remaining = tmpDir.listFiles()?.filter { it.extension == "tmp" }.orEmpty()
-        assertThat(remaining).hasSize(1)
-    }
+ val tmpDir = File(realContext.cacheDir, "dnote-tmp")
+ val remaining = tmpDir.listFiles()?.filter { it.extension == "tmp" }.orEmpty()
+ assertThat(remaining).hasSize(1)
+ }
 
-    /** T3: parent 디렉토리 자동 생성 */
-    @Test
-    fun writeAtomic_path_createsParentDirectoryAutomatically() = runTest {
-        val target = File(workDir, "nested/deep/path/doc.dnote")
-        val payload = "auto-mkdirs".toByteArray(Charsets.UTF_8)
+ /** T3: parent 디렉토리 자동 생성 */
+ @Test
+ fun writeAtomic_path_createsParentDirectoryAutomatically() = runTest {
+ val target = File(workDir, "nested/deep/path/doc.dnote")
+ val payload = "auto-mkdirs".toByteArray(Charsets.UTF_8)
 
-        // sanity check
-        assertThat(target.parentFile!!.exists()).isFalse()
+ // sanity check
+ assertThat(target.parentFile!!.exists()).isFalse()
 
-        realFileManager.writeAtomic(target.absolutePath) { os ->
-            os.write(payload)
-        }
+ realFileManager.writeAtomic(target.absolutePath) { os ->
+ os.write(payload)
+ }
 
-        assertThat(target.parentFile!!.exists()).isTrue()
-        assertThat(target.exists()).isTrue()
-        assertThat(target.readBytes()).isEqualTo(payload)
-    }
+ assertThat(target.parentFile!!.exists()).isTrue()
+ assertThat(target.exists()).isTrue()
+ assertThat(target.readBytes()).isEqualTo(payload)
+ }
 
-    /** T4: 큰 데이터 (1MB) — 정상 작성 */
-    @Test
-    fun writeAtomic_path_largeData_writesCorrectly() = runTest {
-        val target = File(workDir, "large.bin")
-        val payload = ByteArray(1024 * 1024) { (it and 0xFF).toByte() }
+ /** T4: 큰 데이터 (1MB) — 정상 작성 */
+ @Test
+ fun writeAtomic_path_largeData_writesCorrectly() = runTest {
+ val target = File(workDir, "large.bin")
+ val payload = ByteArray(1024 * 1024) { (it and 0xFF).toByte() }
 
-        realFileManager.writeAtomic(target.absolutePath) { os ->
-            os.write(payload)
-        }
+ realFileManager.writeAtomic(target.absolutePath) { os ->
+ os.write(payload)
+ }
 
-        assertThat(target.exists()).isTrue()
-        assertThat(target.length()).isEqualTo(payload.size.toLong())
-        assertThat(target.readBytes()).isEqualTo(payload)
-    }
+ assertThat(target.exists()).isTrue()
+ assertThat(target.length()).isEqualTo(payload.size.toLong())
+ assertThat(target.readBytes()).isEqualTo(payload)
+ }
 
-    /** T5: writer 정상 종료 후 OutputStream이 자동 close되었는지 — 추가 write 시도 시 실패 */
-    @Test
-    fun writeAtomic_path_outputStreamIsClosedAfterCallback() = runTest {
-        val target = File(workDir, "doc.dnote")
-        var capturedStream: OutputStream? = null
+ /** T5: writer 정상 종료 후 OutputStream이 자동 close되었는지 — 추가 write 시도 시 실패 */
+ @Test
+ fun writeAtomic_path_outputStreamIsClosedAfterCallback() = runTest {
+ val target = File(workDir, "doc.dnote")
+ var capturedStream: OutputStream? = null
 
-        realFileManager.writeAtomic(target.absolutePath) { os ->
-            capturedStream = os
-            os.write("data".toByteArray(Charsets.UTF_8))
-        }
+ realFileManager.writeAtomic(target.absolutePath) { os ->
+ capturedStream = os
+ os.write("data".toByteArray(Charsets.UTF_8))
+ }
 
-        // OutputStream이 close된 후에는 write 시도가 실패해야 함
-        // (FileOutputStream은 close 후 IOException 발생)
-        var didThrow = false
-        try {
-            capturedStream?.write(0x42)
-            // 일부 OutputStream 구현은 close 후 write가 IOException을 던지지 않을 수 있음.
-            // FileOutputStream의 표준 동작 검증 — 실제로 throw되는지 확인
-        } catch (e: java.io.IOException) {
-            didThrow = true
-        } catch (e: Throwable) {
-            didThrow = true
-        }
+ // OutputStream이 close된 후에는 write 시도가 실패해야 함
+ // (FileOutputStream은 close 후 IOException 발생)
+ var didThrow = false
+ try {
+ capturedStream?.write(0x42)
+ // 일부 OutputStream 구현은 close 후 write가 IOException을 던지지 않을 수 있음.
+ // FileOutputStream의 표준 동작 검증 — 실제로 throw되는지 확인
+ } catch (e: java.io.IOException) {
+ didThrow = true
+ } catch (e: Throwable) {
+ didThrow = true
+ }
 
-        assertThat(didThrow).isTrue()
-    }
+ assertThat(didThrow).isTrue()
+ }
 
-    // -----------------------------------------------------------------
-    // DOCUNOTE-149 Stage 4: writeAtomic(uri) / readStream(uri) 테스트는
-    // SafFileBridgeTest 로 마이그레이션됨 (D2 = C Hybrid).
-    // -----------------------------------------------------------------
+ // -----------------------------------------------------------------
+ // writeAtomic(uri) / readStream(uri) 테스트는
+ // SafFileBridgeTest 로 마이그레이션됨 (D2 = C Hybrid).
+ // -----------------------------------------------------------------
 
-    // -----------------------------------------------------------------
-    // T6~T9: readStream(path)
-    // -----------------------------------------------------------------
+ // -----------------------------------------------------------------
+ // T6~T9: readStream(path)
+ // -----------------------------------------------------------------
 
-    /** T9: 정상 read — reader 결과 일치 */
-    @Test
-    fun readStream_path_returnsReaderResult() = runTest {
-        val target = File(workDir, "read.bin")
-        val payload = "to be read".toByteArray(Charsets.UTF_8)
-        target.writeBytes(payload)
+ /** T9: 정상 read — reader 결과 일치 */
+ @Test
+ fun readStream_path_returnsReaderResult() = runTest {
+ val target = File(workDir, "read.bin")
+ val payload = "to be read".toByteArray(Charsets.UTF_8)
+ target.writeBytes(payload)
 
-        val result = realFileManager.readStream(target.absolutePath) { input ->
-            input.readBytes()
-        }
+ val result = realFileManager.readStream(target.absolutePath) { input ->
+ input.readBytes()
+ }
 
-        assertThat(result).isEqualTo(payload)
-    }
+ assertThat(result).isEqualTo(payload)
+ }
 
-    /** T10: 파일 없음 — DomainFileNotFoundException */
-    @Test
-    fun readStream_path_fileNotExists_throwsFileNotFoundException() = runTest {
-        val missing = File(workDir, "missing.bin").absolutePath
+ /** T10: 파일 없음 — DomainFileNotFoundException */
+ @Test
+ fun readStream_path_fileNotExists_throwsFileNotFoundException() = runTest {
+ val missing = File(workDir, "missing.bin").absolutePath
 
-        var thrown: Throwable? = null
-        try {
-            realFileManager.readStream<Unit>(missing) { _ -> }
-        } catch (e: Throwable) {
-            thrown = e
-        }
+ var thrown: Throwable? = null
+ try {
+ realFileManager.readStream<Unit>(missing) { _ -> }
+ } catch (e: Throwable) {
+ thrown = e
+ }
 
-        assertThat(thrown).isInstanceOf(DomainFileNotFoundException::class.java)
-    }
+ assertThat(thrown).isInstanceOf(DomainFileNotFoundException::class.java)
+ }
 
-    /** T11: reader 콜백 예외 — 그대로 전파 (close는 use 블록이 처리) */
-    @Test
-    fun readStream_path_readerThrows_propagatesException() = runTest {
-        val target = File(workDir, "read.bin")
-        target.writeBytes("data".toByteArray(Charsets.UTF_8))
+ /** T11: reader 콜백 예외 — 그대로 전파 (close는 use 블록이 처리) */
+ @Test
+ fun readStream_path_readerThrows_propagatesException() = runTest {
+ val target = File(workDir, "read.bin")
+ target.writeBytes("data".toByteArray(Charsets.UTF_8))
 
-        val expectedMessage = "simulated reader failure"
-        var thrown: Throwable? = null
-        try {
-            realFileManager.readStream<Unit>(target.absolutePath) { _ -> throw RuntimeException(expectedMessage) }
-        } catch (e: Throwable) {
-            thrown = e
-        }
+ val expectedMessage = "simulated reader failure"
+ var thrown: Throwable? = null
+ try {
+ realFileManager.readStream<Unit>(target.absolutePath) { _ -> throw RuntimeException(expectedMessage) }
+ } catch (e: Throwable) {
+ thrown = e
+ }
 
-        assertThat(thrown).isNotNull()
-        assertThat(findRootCauseMessage(thrown!!)).isEqualTo(expectedMessage)
-    }
+ assertThat(thrown).isNotNull()
+ assertThat(findRootCauseMessage(thrown!!)).isEqualTo(expectedMessage)
+ }
 
-    /** T12: 빈 파일 정상 처리 */
-    @Test
-    fun readStream_path_emptyFile_returnsEmptyResult() = runTest {
-        val target = File(workDir, "empty.bin")
-        target.createNewFile()
+ /** T12: 빈 파일 정상 처리 */
+ @Test
+ fun readStream_path_emptyFile_returnsEmptyResult() = runTest {
+ val target = File(workDir, "empty.bin")
+ target.createNewFile()
 
-        val result = realFileManager.readStream(target.absolutePath) { input ->
-            input.readBytes()
-        }
+ val result = realFileManager.readStream(target.absolutePath) { input ->
+ input.readBytes()
+ }
 
-        assertThat(result).isEqualTo(ByteArray(0))
-    }
+ assertThat(result).isEqualTo(ByteArray(0))
+ }
 
-    // -----------------------------------------------------------------
-    // DOCUNOTE-149 Stage 4: readStream(uri) 테스트는 SafFileBridgeTest 로 마이그레이션됨.
-    // -----------------------------------------------------------------
+ // -----------------------------------------------------------------
+ // readStream(uri) 테스트는 SafFileBridgeTest 로 마이그레이션됨.
+ // -----------------------------------------------------------------
 
-    // -----------------------------------------------------------------
-    // T10: 회귀 — cacheDir 자동 디렉토리 생성
-    // -----------------------------------------------------------------
+ // -----------------------------------------------------------------
+ // T10: 회귀 — cacheDir 자동 디렉토리 생성
+ // -----------------------------------------------------------------
 
-    /** T15: cacheDir에 dnote-tmp 디렉토리가 없어도 자동 생성됨 */
-    @Test
-    fun writeAtomic_path_createsDnoteTmpDirectoryWhenMissing() = runTest {
-        // 사전: dnote-tmp 디렉토리 삭제
-        val tmpRoot = File(realContext.cacheDir, "dnote-tmp")
-        tmpRoot.deleteRecursively()
-        assertThat(tmpRoot.exists()).isFalse()
+ /** T15: cacheDir에 dnote-tmp 디렉토리가 없어도 자동 생성됨 */
+ @Test
+ fun writeAtomic_path_createsDnoteTmpDirectoryWhenMissing() = runTest {
+ // 사전: dnote-tmp 디렉토리 삭제
+ val tmpRoot = File(realContext.cacheDir, "dnote-tmp")
+ tmpRoot.deleteRecursively()
+ assertThat(tmpRoot.exists()).isFalse()
 
-        val target = File(workDir, "doc.dnote")
-        realFileManager.writeAtomic(target.absolutePath) { os ->
-            os.write("hello".toByteArray(Charsets.UTF_8))
-        }
+ val target = File(workDir, "doc.dnote")
+ realFileManager.writeAtomic(target.absolutePath) { os ->
+ os.write("hello".toByteArray(Charsets.UTF_8))
+ }
 
-        // 작성 후 dnote-tmp 디렉토리가 존재해야 함 (정상 시 tmp 파일은 삭제되었어도 디렉토리는 남음)
-        assertThat(tmpRoot.exists()).isTrue()
-        assertThat(target.exists()).isTrue()
-    }
+ // 작성 후 dnote-tmp 디렉토리가 존재해야 함 (정상 시 tmp 파일은 삭제되었어도 디렉토리는 남음)
+ assertThat(tmpRoot.exists()).isTrue()
+ assertThat(target.exists()).isTrue()
+ }
 
-    // -----------------------------------------------------------------
-    // DOCUNOTE-137 LFM-1: baseDir D4 정책 검증
-    // -----------------------------------------------------------------
+ // -----------------------------------------------------------------
+ // LFM-1: baseDir D4 정책 검증
+ // -----------------------------------------------------------------
 
-    /**
-     * LFM-1: getDefaultDirectory 가 D4 정책 (`filesDir/library`) 경로를 반환한다.
-     *
-     * 이전: `getExternalFilesDir(DOCUMENTS)/Docunote`
-     * 이후: `filesDir/library` (앱 전용 내부 저장소)
-     */
-    @Test
-    fun getDefaultDirectory_returnsInternalLibraryPath_D4() {
-        val baseDirPath = realFileManager.getDefaultDirectory()
-        val expectedRoot = realContext.filesDir.absolutePath
+ /**
+ * LFM-1: getDefaultDirectory 가 D4 정책 (`filesDir/library`) 경로를 반환한다.
+ *
+ * 이전: `getExternalFilesDir(DOCUMENTS)/Docunote`
+ * 이후: `filesDir/library` (앱 전용 내부 저장소)
+ */
+ @Test
+ fun getDefaultDirectory_returnsInternalLibraryPath_D4() {
+ val baseDirPath = realFileManager.getDefaultDirectory()
+ val expectedRoot = realContext.filesDir.absolutePath
 
-        // baseDir 가 filesDir 하위에 위치 (외부 저장소 미사용)
-        assertThat(baseDirPath).startsWith(expectedRoot)
+ // baseDir 가 filesDir 하위에 위치 (외부 저장소 미사용)
+ assertThat(baseDirPath).startsWith(expectedRoot)
 
-        // baseDir 의 마지막 segment 가 "library"
-        assertThat(File(baseDirPath).name).isEqualTo("library")
+ // baseDir 의 마지막 segment 가 "library"
+ assertThat(File(baseDirPath).name).isEqualTo("library")
 
-        // 외부 저장소 경로 패턴 ("Documents/Docunote") 미포함
-        assertThat(baseDirPath).doesNotContain("Documents/Docunote")
-        assertThat(baseDirPath).doesNotContain("Android/data")
+ // 외부 저장소 경로 패턴 ("Documents/Docunote") 미포함
+ assertThat(baseDirPath).doesNotContain("Documents/Docunote")
+ assertThat(baseDirPath).doesNotContain("Android/data")
 
-        // 디렉토리 자동 생성됨 (lazy by 호출 시 mkdirs)
-        assertThat(File(baseDirPath).exists()).isTrue()
-        assertThat(File(baseDirPath).isDirectory).isTrue()
-    }
+ // 디렉토리 자동 생성됨 (lazy by 호출 시 mkdirs)
+ assertThat(File(baseDirPath).exists()).isTrue()
+ assertThat(File(baseDirPath).isDirectory).isTrue()
+ }
 
-    // -----------------------------------------------------------------
-    // 헬퍼
-    // -----------------------------------------------------------------
+ // -----------------------------------------------------------------
+ // 헬퍼
+ // -----------------------------------------------------------------
 
-    /**
-     * 코루틴이 예외를 재포장할 수 있으므로 cause chain의 가장 깊은 메시지를 추출합니다.
-     *
-     * 예: throw RuntimeException("foo")가 코루틴 머신에 의해 새 RuntimeException("foo")로 다시 던져질 때,
-     * 인스턴스는 다르지만 메시지는 동일하므로 메시지 기반 검증이 안전합니다.
-     */
-    private fun findRootCauseMessage(throwable: Throwable): String? {
-        var current: Throwable? = throwable
-        var message: String? = throwable.message
-        while (current?.cause != null && current.cause !== current) {
-            current = current.cause
-            current?.message?.let { message = it }
-        }
-        return message
-    }
+ /**
+ * 코루틴이 예외를 재포장할 수 있으므로 cause chain의 가장 깊은 메시지를 추출합니다.
+ *
+ * 예: throw RuntimeException("foo")가 코루틴 머신에 의해 새 RuntimeException("foo")로 다시 던져질 때,
+ * 인스턴스는 다르지만 메시지는 동일하므로 메시지 기반 검증이 안전합니다.
+ */
+ private fun findRootCauseMessage(throwable: Throwable): String? {
+ var current: Throwable? = throwable
+ var message: String? = throwable.message
+ while (current?.cause != null && current.cause !== current) {
+ current = current.cause
+ current?.message?.let { message = it }
+ }
+ return message
+ }
 }

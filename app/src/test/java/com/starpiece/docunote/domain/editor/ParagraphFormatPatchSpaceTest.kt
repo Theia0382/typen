@@ -1,0 +1,146 @@
+package com.starpiece.docunote.domain.editor
+
+import com.google.common.truth.Truth.assertThat
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.TextAlignment
+import org.junit.Test
+
+/**
+ * [ParagraphFormatPatch] 의 spaceBefore / spaceAfter 필드 단위 테스트 .
+ *
+ * 검증 항목:
+ * - 기본값 null 검증
+ * - spaceBefore / spaceAfter patch 적용 시 ParagraphFormat 변경 확인
+ * - null patch (no-op) 시 기존 값 보존 확인
+ * - 다른 필드와의 조합 적용 검증
+ *
+ * Domain Layer 순수성: `android.*` / `androidx.*` 의존 0.
+ */
+class ParagraphFormatPatchSpaceTest : BaseTest() {
+
+    /**
+     * ParagraphFormatPatch 적용 — EditorEngineImpl.applyParagraphFormatPatch 와 동일 로직.
+     * (private 메서드이므로 테스트용으로 재현)
+     */
+    private fun applyPatch(
+        format: ParagraphFormat,
+        patch: ParagraphFormatPatch
+    ): ParagraphFormat = format.copy(
+        alignment = patch.alignment ?: format.alignment,
+        leftIndent = patch.leftIndent ?: format.leftIndent,
+        rightIndent = patch.rightIndent ?: format.rightIndent,
+        firstLineIndent = patch.firstLineIndent ?: format.firstLineIndent,
+        lineSpacing = patch.lineSpacing ?: format.lineSpacing,
+        spaceBefore = patch.spaceBefore ?: format.spaceBefore,
+        spaceAfter = patch.spaceAfter ?: format.spaceAfter
+    )
+
+    // ========================================================================
+    // 기본값 검증
+    // ========================================================================
+
+    @Test
+    fun `spaceBefore defaults to null`() {
+        val patch = ParagraphFormatPatch()
+        assertThat(patch.spaceBefore).isNull()
+    }
+
+    @Test
+    fun `spaceAfter defaults to null`() {
+        val patch = ParagraphFormatPatch()
+        assertThat(patch.spaceAfter).isNull()
+    }
+
+    // ========================================================================
+    // patch 적용 검증
+    // ========================================================================
+
+    @Test
+    fun `apply spaceBefore patch changes format spaceBefore`() {
+        val format = ParagraphFormat(spaceBefore = 0L)
+        val patch = ParagraphFormatPatch(spaceBefore = 114_300L)
+        val result = applyPatch(format, patch)
+        assertThat(result.spaceBefore).isEqualTo(114_300L)
+        assertThat(result.spaceAfter).isEqualTo(0L) // 미변경
+    }
+
+    @Test
+    fun `apply spaceAfter patch changes format spaceAfter`() {
+        val format = ParagraphFormat(spaceAfter = 0L)
+        val patch = ParagraphFormatPatch(spaceAfter = 57_150L)
+        val result = applyPatch(format, patch)
+        assertThat(result.spaceAfter).isEqualTo(57_150L)
+        assertThat(result.spaceBefore).isEqualTo(0L) // 미변경
+    }
+
+    @Test
+    fun `apply both spaceBefore and spaceAfter patch`() {
+        val format = ParagraphFormat()
+        val patch = ParagraphFormatPatch(spaceBefore = 100_000L, spaceAfter = 200_000L)
+        val result = applyPatch(format, patch)
+        assertThat(result.spaceBefore).isEqualTo(100_000L)
+        assertThat(result.spaceAfter).isEqualTo(200_000L)
+    }
+
+    // ========================================================================
+    // null patch (no-op) 검증
+    // ========================================================================
+
+    @Test
+    fun `null spaceBefore patch preserves existing value`() {
+        val format = ParagraphFormat(spaceBefore = 114_300L)
+        val patch = ParagraphFormatPatch(alignment = TextAlignment.CENTER)
+        val result = applyPatch(format, patch)
+        assertThat(result.spaceBefore).isEqualTo(114_300L)
+        assertThat(result.alignment).isEqualTo(TextAlignment.CENTER)
+    }
+
+    @Test
+    fun `null spaceAfter patch preserves existing value`() {
+        val format = ParagraphFormat(spaceAfter = 57_150L)
+        val patch = ParagraphFormatPatch(lineSpacing = 2.0f)
+        val result = applyPatch(format, patch)
+        assertThat(result.spaceAfter).isEqualTo(57_150L)
+        assertThat(result.lineSpacing).isEqualTo(2.0f)
+    }
+
+    @Test
+    fun `completely empty patch preserves all values including spaceBefore and spaceAfter`() {
+        val format = ParagraphFormat(
+            alignment = TextAlignment.RIGHT,
+            leftIndent = 50_000L,
+            spaceBefore = 100_000L,
+            spaceAfter = 200_000L,
+            lineSpacing = 1.5f
+        )
+        val patch = ParagraphFormatPatch()
+        val result = applyPatch(format, patch)
+        assertThat(result).isEqualTo(format)
+    }
+
+    // ========================================================================
+    // 조합 적용 검증
+    // ========================================================================
+
+    @Test
+    fun `patch with spaceBefore and alignment changes both`() {
+        val format = ParagraphFormat()
+        val patch = ParagraphFormatPatch(
+            alignment = TextAlignment.JUSTIFY,
+            spaceBefore = 228_600L
+        )
+        val result = applyPatch(format, patch)
+        assertThat(result.alignment).isEqualTo(TextAlignment.JUSTIFY)
+        assertThat(result.spaceBefore).isEqualTo(228_600L)
+        assertThat(result.spaceAfter).isEqualTo(0L) // 기본값 보존
+    }
+
+    @Test
+    fun `patch can set spaceBefore to 0L from non-zero`() {
+        val format = ParagraphFormat(spaceBefore = 114_300L)
+        val patch = ParagraphFormatPatch(spaceBefore = 0L)
+        val result = applyPatch(format, patch)
+        assertThat(result.spaceBefore).isEqualTo(0L)
+    }
+}

@@ -46,7 +46,7 @@ import android.graphics.fonts.FontFamily as AndroidFontFamily
  * - Presentation Layer (`presentation/layout`)
  * - Domain (`FontFamily` enum) → Presentation (`FontResolver`) 의존성 방향 준수
  *
- * @see PaintPool Stage 3 에서 통합 예정
+ * @see PaintPool
  */
 @RequiresApi(29) // CustomFallbackBuilder, Font.Builder 모두 API 29+. minSdk=31 이므로 안전.
 class FontResolver(private val assets: AssetManager) {
@@ -69,7 +69,7 @@ class FontResolver(private val assets: AssetManager) {
     /**
      * Domain `FontFamily` × bold → Android `Typeface` 매핑 (메인 진입점).
      *
-     * Stage 3 부터 `PaintPool.getOrCreateTypeface` 가 호출.
+     * `PaintPool.getOrCreateTypeface` 가 호출.
      *
      * @param fontFamily Domain `FontFamily` (SANS_SERIF / SERIF / MONOSPACE)
      * @param bold Bold 여부 (true → weight 700, false → weight 400)
@@ -119,7 +119,7 @@ class FontResolver(private val assets: AssetManager) {
     }
 
     companion object {
-        // 폰트 자산 경로 상수 (Stage 1 산출물 — DRY: PaintPool / 테스트 코드 공통 참조)
+        // 폰트 자산 경로 상수 (DRY: PaintPool / 테스트 코드 공통 참조)
         // 상수명은 도메인 의미 (CJK 표기) 보존, 경로 문자열은 GitHub 표준 명명 (NotoSansKR 등) 사용.
 
         /** NotoSansKR Regular — SANS_SERIF 메인 (한글 + 라틴) */

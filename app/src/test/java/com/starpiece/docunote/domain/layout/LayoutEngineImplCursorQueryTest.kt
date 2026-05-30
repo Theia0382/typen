@@ -24,7 +24,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import org.junit.Test
 
 /**
- * DOCUNOTE-153 Stage 4 — `LayoutEngineImpl.resolveCaretPosition` /
+ *   — `LayoutEngineImpl.resolveCaretPosition` /
  * `queryCursorPageLocalPosition` / `resolveSelectionBounds` 단위 테스트.
  *
  * # 검증 매트릭스 (Planning §5.1 Case D1 ~ D7)
@@ -36,7 +36,7 @@ import org.junit.Test
  * | D3 | resolveSelectionBounds — 단일 paragraph 안 selection | SelectionFragment.pageId 단일, rects line 별 분할 |
  * | D4 | resolveSelectionBounds — 다중 paragraph 동일 PermanentPage | SelectionFragment.pageId 단일, rects 다중 paragraph |
  * | D5 | resolveSelectionBounds — paragraph 한 페이지 초과 (D11 — 두 displayPage 분할) | SelectionFragment 2 개 (PermanentPage + EphemeralPage), rects 분할 |
- * | D6 | resolveSelectionBounds — multi-PermanentPage selection (UDQ-6) | SelectionFragment 다중 PermanentPage 횡단 |
+ * | D6 | resolveSelectionBounds — multi-PermanentPage selection  | SelectionFragment 다중 PermanentPage 횡단 |
  * | D7 | queryCursorPageLocalPosition — pageId 일치 검증 | pageId == caret.pageId 면 PointEMU, 불일치 면 null |
  *
  * # 추가 검증 (본 Stage 자체 보강)
@@ -45,7 +45,7 @@ import org.junit.Test
  * |---|---------|----------|
  * | D8 | resolveCaretPosition — paragraph 미발견 → null | findParagraphLocation null |
  * | D9 | resolveSelectionBounds — start / end paragraph 미발견 → empty list | 안전 폐기 |
- * | D10 | resolveCaretPosition — 빈 paragraph (UDQ-5) | charOffset 0, segments 0 인 line → caret 시작점 |
+ * | D10 | resolveCaretPosition — 빈 paragraph  | charOffset 0, segments 0 인 line → caret 시작점 |
  * | D11 | resolveSelectionBounds — 빈 selection (start == end) → empty list | caret-only 케이스 무시 |
  *
  * # Domain Layer 순수성
@@ -68,14 +68,12 @@ class LayoutEngineImplCursorQueryTest {
     private fun newEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(),
-        defaultDpi = CoordinateSystem.DEFAULT_DPI,
         cacheConfig = LayoutCacheConfig.default()
     )
 
     private fun newEngineWithMultiLine(linesPerParagraph: Int): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockMultiLineBreaker(linesPerParagraph = linesPerParagraph),
-        defaultDpi = CoordinateSystem.DEFAULT_DPI,
         cacheConfig = LayoutCacheConfig.default()
     )
 
@@ -402,7 +400,7 @@ class LayoutEngineImplCursorQueryTest {
     }
 
     // =============================================================
-    // D6 — resolveSelectionBounds: multi-PermanentPage selection (UDQ-6)
+    // D6 — resolveSelectionBounds: multi-PermanentPage selection
     // =============================================================
 
     @Test
@@ -438,7 +436,7 @@ class LayoutEngineImplCursorQueryTest {
             endParagraphId = pageBParagraphs[0].id,
             endCharOffset = 5
         )
-        // 두 PermanentPage 각각 별도 SelectionFragment (UDQ-6)
+        // 두 PermanentPage 각각 별도 SelectionFragment
         assertThat(fragments).hasSize(2)
         val pageIds = fragments.map { it.pageId }
         assertThat(pageIds).contains(pageA.id)
@@ -562,7 +560,7 @@ class LayoutEngineImplCursorQueryTest {
     }
 
     // =============================================================
-    // D10 — resolveCaretPosition: 빈 paragraph (UDQ-5)
+    // D10 — resolveCaretPosition: 빈 paragraph
     // =============================================================
 
     @Test

@@ -21,7 +21,7 @@ import org.robolectric.annotation.Config
 
 /**
  * [HandwritingRenderer] 의 신규 [StrokeRenderer] interface 시그니처 정합 테스트
- * (DOCUNOTE-157 Stage 5).
+ *
  *
  * # 검증 매트릭스 (HRI-1 ~ HRI-3)
  *
@@ -48,7 +48,7 @@ class HandwritingRendererStrokeRendererTest : BaseTest() {
     /**
      * HRI-1: [HandwritingRenderer] 가 [StrokeRenderer] interface 를 구현함을 검증.
      *
-     * Stage 5 시그니처 정정 영역 — interface 채택이 정상 적용되었는지 type assignable 로 확인.
+     * interface 채택이 정상 적용되었는지 type assignable 로 확인.
      */
     @Test
     fun hri1_implementsStrokeRendererInterface() {
@@ -100,8 +100,8 @@ class HandwritingRendererStrokeRendererTest : BaseTest() {
             color = 0xFF000000.toInt(),
             baseWidth = 1f,
             points = listOf(
-                StrokePoint(x = 0, y = 0, pressure = 1.0f, timestamp = 0L),
-                StrokePoint(x = 100_000, y = 100_000, pressure = 1.0f, timestamp = 1L)
+                StrokePoint(x = 0L, y = 0L, pressure = 1.0f, timestamp = 0L),
+                StrokePoint(x = 100_000L, y = 100_000L, pressure = 1.0f, timestamp = 1L)
             )
         )
 

@@ -51,18 +51,18 @@ import kotlin.math.sqrt
  * - 객체 생성 최소화 (ArrayList 사전 할당)
  *
  * @property dpi 디스플레이 DPI (EMU -> Pixel 변환용)
- * # v1 → v2 마이그레이션 (DOCUNOTE-158 Stage 2)
+ * # 도메인 모델
  *
- * 본 generator 의 입력은 v2 [StrokeElement] (PageElement sealed 자식 1/3) 입니다 — v1
+ * 본 generator 의 입력은 [StrokeElement] (PageElement sealed 자식 1/3) 입니다 —
  * `Stroke` (`handwriting/model/Stroke.kt`) 는 폐기되었습니다. DeterministicBrush 알고리즘
  * (Catmull-Rom 보간 / variable-width outline / tangent-continuous caps k=0.75 / 4 brush
  * 종류) 는 그대로 보존됩니다 — entity 시그니처 (`points` / `penType` / `baseWidth`) 만
- * v2 정합으로 갱신.
+ * 갱신.
  *
  * @see StrokeElement
  * @see DeterministicBrush 굵기 계산 SSoT
  * @see CoordinateSystem 좌표 변환 SSoT
- * @see StrokePathConverter 기존 균일 굵기 Path 변환기 (PEN, HIGHLIGHTER용)
+ * @see BrushPathBuilder PenType 별 Path 산출 분기 (PEN/HIGHLIGHTER → generateCenterPath, PRESSURE_PEN → generateOutlinePath)
  */
 class StrokePathGenerator(
     private val dpi: Float
@@ -169,7 +169,7 @@ class StrokePathGenerator(
      * PEN, HIGHLIGHTER 등 가변 굵기가 불필요한 PenType용.
      * `Paint.style = Paint.Style.STROKE` + `Paint.strokeWidth`로 렌더링합니다.
      * Catmull-Rom 스플라인으로 부드러운 곡선을 생성하여,
-     * [StrokePathConverter.toPath]의 lineTo 방식 대비 곡선 품질이 향상됩니다.
+     * Catmull-Rom 보간으로 단순 lineTo 방식 대비 곡선 품질이 향상됩니다.
      *
      * @param stroke 변환할 Stroke (EMU 좌표)
      * @param reusePath 재사용할 Path 객체 (null이면 새로 생성)
@@ -296,7 +296,7 @@ class StrokePathGenerator(
      * StrokePoint 리스트를 Pixel 좌표 + halfWidth로 변환
      *
      * 변환 체인:
-     * - 위치: `StrokePoint.x/y` (EMU, Int) -> [CoordinateSystem.emuToPixel] -> Float (Pixel)
+     * - 위치: `StrokePoint.x/y` (EMU, Long) -> [CoordinateSystem.emuToPixel] -> Float (Pixel)
      * - 굵기: [DeterministicBrush.calculateWidth]`(profile, baseWidth, pressure)` -> Float (Points)
      *         -> [CoordinateSystem.pointToPixel]`(widthPt, dpi)` -> Float (Pixel) -> `/2` -> halfWidth
      *
@@ -312,6 +312,7 @@ class StrokePathGenerator(
         val result = ArrayList<PixelPointWithWidth>(points.size)
 
         for (point in points) {
+            // StrokePoint.x/y (Long EMU) → emuToPixel(Long, dpi): Float widening SSoT 직접 호출 (UDQ-164-3=A).
             val px = CoordinateSystem.emuToPixel(point.x, dpi)
             val py = CoordinateSystem.emuToPixel(point.y, dpi)
             val widthPt = DeterministicBrush.calculateWidth(profile, stroke.baseWidth, point.pressure)

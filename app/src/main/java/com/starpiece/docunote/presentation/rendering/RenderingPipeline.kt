@@ -5,7 +5,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.Page
 
 /**
- * Renderer Pipeline public API (DOCUNOTE-157 Renderer Pipeline 재설계).
+ * Renderer Pipeline public API.
  *
  * # 책임 (Renderer spec v0.1 §11.1)
  *
@@ -41,12 +41,7 @@ import com.starpiece.docunote.domain.document.model.Page
  * 본 interface 를 동일하게 호출하며, DPI / 색상 공간 / target context 차이는 mediaContext 가
  * 강제한다.
  *
- * # DOCUNOTE-157 Stage 6 — Legacy 폐기 완료
- *
- * 본 interface 의 표준 구현은 [RenderingPipelineImpl] 이다. Stage 3~5 동안 임시 호환을 위해
- * 병존하던 `LegacyRenderingPipeline` 은 Stage 6 에서 폐기되었으며, 호출자 (DI Module / Editor
- * 진입점 / PdfRenderingStack / ThumbnailRenderingStack) 의 v1 → v2 동작 마이그레이션은
- * DOCUNOTE-158 후속 영역이다.
+ * 본 interface 의 표준 구현은 [RenderingPipelineImpl] 이다.
  *
  * # 도메인 명명 — `RenderingPipeline`
  *
@@ -131,13 +126,8 @@ interface RenderingPipeline {
      * 로부터 산출한 가시 [PageViewport] list 다 — 본 interface 는 가시성 산출을 책임지지
      * 않는다.
      *
-     * # DOCUNOTE-158 Iteration 2 Stage 1 시그니처 격상 (UDQ_ITER2-5 = D 사전 적용)
-     *
-     * Iteration 1 까지의 v0.1 시그니처 `viewportPages: List<Page>` 는 v0.2 에서
-     * `viewportPages: List<PageViewport>` 로 격상되었다. 각 [PageViewport] 는 [Page] 와 그
-     * [Page] 의 page-local viewport clip rect 를 결합하여, sub-renderer 가 가시 element 에
-     * 한해 culling 할 수 있는 정밀도를 부여한다. Stage 2 의 ViewportManager.getPageViewports
-     * 결선 후 가시 page + page-local clip 이 산출된다.
+     * 각 [PageViewport] 는 [Page] 와 그 [Page] 의 page-local viewport clip rect 를 결합하여,
+     * sub-renderer 가 가시 element 에 한해 culling 할 수 있는 정밀도를 부여한다.
      *
      * # 좌표 계약
      *

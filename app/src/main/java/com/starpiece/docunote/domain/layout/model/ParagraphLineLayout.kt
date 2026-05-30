@@ -23,7 +23,7 @@ import com.starpiece.docunote.domain.document.model.Run
 data class ParagraphLineLayout(
     val paragraphId: String,
     val lines: List<LineInfo>,
-    val totalHeight: Int
+    val totalHeight: Long
 ) {
     /** 총 줄 수 */
     val lineCount: Int get() = lines.size
@@ -57,8 +57,8 @@ data class ParagraphLineLayout(
      * @param lineIndex 줄 인덱스 (0-based)
      * @return Y 오프셋 (EMU)
      */
-    fun getLineTopOffset(lineIndex: Int): Int {
-        var y = 0
+    fun getLineTopOffset(lineIndex: Int): Long {
+        var y = 0L
         for (i in 0 until lineIndex.coerceIn(0, lines.size)) {
             y += lines[i].lineHeight
         }
@@ -71,9 +71,9 @@ data class ParagraphLineLayout(
  *
  * Paragraph 내 한 줄의 위치, 크기, 포함된 Run 조각들을 기술한다.
  *
- * # endCharOffset (DOCUNOTE-152 Iter 2 Stage 1 — DI3)
+ * # endCharOffset
  *
- * Page-First Domain Model (v2) 의 LayoutEngine v2 가 char-level boundary 검출
+ * Page-First Domain Model 의 LayoutEngine 가 char-level boundary 검출
  * (LayoutEngine spec v0.3 §3.4 의 `computeFitRange(P)`) 시 사용하는 paragraph-안 char
  * offset (exclusive). spec 의 의사코드가 `paragraphLineLayout.lines[lineIdx].endCharOffset`
  * 을 직접 인용하므로 LineInfo 필드 자체로 노출.
@@ -91,8 +91,8 @@ data class ParagraphLineLayout(
  * @property baselineOffset 이 줄의 baseline 오프셋 (EMU, 줄 top 기준)
  * @property width 이 줄의 실제 텍스트 너비 (EMU)
  * @property endCharOffset 이 line 끝의 paragraph-안 char offset (exclusive, 0-based) —
- *                          v2 LayoutEngine `computeFitRange(P)` 의 char-level boundary 위치 산출에 사용.
- *                          DOCUNOTE-152 Iter 2 Stage 1 신규 (DI3).
+ *                          LayoutEngine `computeFitRange(P)` 의 char-level boundary 위치 산출에 사용.
+ *                          char-level boundary 산출에 사용.
  *
  * @see LineSegment
  * @see com.starpiece.docunote.domain.layout.LayoutEngine
@@ -101,9 +101,9 @@ data class ParagraphLineLayout(
 data class LineInfo(
     val lineIndex: Int,
     val segments: List<LineSegment>,
-    val lineHeight: Int,
-    val baselineOffset: Int,
-    val width: Int,
+    val lineHeight: Long,
+    val baselineOffset: Long,
+    val width: Long,
     val endCharOffset: Int
 )
 
@@ -129,7 +129,7 @@ data class LineSegment(
     val run: Run,
     val startOffset: Int,
     val endOffset: Int,
-    val widthEMU: Int
+    val widthEMU: Long
 ) {
     /** 이 세그먼트의 텍스트 */
     val text: String get() = run.text.substring(startOffset, endOffset)

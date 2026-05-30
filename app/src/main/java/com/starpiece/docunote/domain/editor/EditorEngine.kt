@@ -10,7 +10,7 @@ import com.starpiece.docunote.domain.layout.model.SelectionFragment
 /**
  * Editor 의 public API — ViewModel 이 호출하는 진입점.
  *
- * Editor v0.3 spec §13.1 정합. Page-First Domain Model (v2) 의 Editor Layer 인터페이스.
+ * Editor v0.3 spec §13.1 정합. Page-First Domain Model 의 Editor Layer 인터페이스.
  *
  * # 책임
  *
@@ -166,4 +166,62 @@ interface EditorEngine {
         pageId: PageId,
         pointPageLocal: PointEMU
     ): Cursor?
+
+    // =================================================================================
+    // Composing group 위임 API
+    // =================================================================================
+
+    /**
+     * IME composing group 시작 — 이후 mutation 을 단일 Undo entry 로 묶음.
+     *
+     * IME composing (한글 자모 조합 등) 시작 시점에 호출합니다. 이후 [execute] 를 통한
+     * mutation 들이 내부 [UndoStack] 의 group 인프라에 의해 단일 Undo entry 로 합쳐집니다.
+     *
+     * group 이 이미 활성이면 기존 group 을 암묵 확정한 후 새 group 을 시작합니다.
+     *
+     * default implementation 은 no-op — 기존 테스트 호환.
+     *
+     * @see UndoStack.beginGroup
+     */
+    fun beginUndoGroup() { /* default no-op */ }
+
+    /**
+     * IME composing group 확정 — 보존된 첫 snapshot 을 UndoStack 에 단일 entry 로 push.
+     *
+     * IME composing commit (자모 조합 완료) 시점에 호출합니다. group 이 비활성이면 no-op.
+     * group 내 push 가 한 번도 발생하지 않았으면 (빈 group) UndoStack push 없이 group 만
+     * 해제합니다.
+     *
+     * default implementation 은 no-op — 기존 테스트 호환.
+     *
+     * @see UndoStack.commitGroup
+     */
+    fun commitUndoGroup() { /* default no-op */ }
+
+    /**
+     * IME composing group 취소 — 보존된 첫 snapshot 반환, UndoStack 변동 없음.
+     *
+     * IME composing cancel (tap 등에 의한 composing 중단) 시점에 호출합니다. 호출자
+     * (ViewModel) 는 반환된 snapshot 으로 [EditorCommand.RollbackToSnapshot] 을 dispatch
+     * 하여 composing 시작 이전 상태로 복원합니다.
+     *
+     * group 이 비활성이면 null 반환.
+     *
+     * default implementation 은 null 반환 — 기존 테스트 호환.
+     *
+     * @return group 의 첫 push snapshot (composing 시작 직전 상태), group 비활성 또는 빈
+     *   group 이면 null.
+     * @see UndoStack.cancelGroup
+     */
+    fun cancelUndoGroup(): DocumentSnapshot? = null
+
+    /**
+     * Composing group 활성 여부.
+     *
+     * ViewModel 이 composing 상태를 동기화할 때 사용합니다. [beginUndoGroup] 호출 후
+     * [commitUndoGroup] / [cancelUndoGroup] 호출 전까지 true.
+     *
+     * default implementation 은 false — 기존 테스트 호환.
+     */
+    val isUndoGroupActive: Boolean get() = false
 }

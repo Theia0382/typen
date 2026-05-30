@@ -12,22 +12,20 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * DOCUNOTE-155 Stage 8 단위 테스트 — [EditorEngineImpl] 의 §10 Undo / Redo 본문.
+ * 단위 테스트 — [EditorEngineImpl] 의 Undo / Redo 본문.
  *
  * # 검증 영역
  *
- * - **§10 Undo / Redo 본문** — UndoStack 의 직전 / forward snapshot 으로 rollback.
+ * - **Undo / Redo 본문** — UndoStack 의 직전 / forward snapshot 으로 rollback.
  * - **execute 의 UndoStack push 통합** — mutation 발생 시 직전 snapshot 자동 push.
  * - **shouldRecordUndo 정책** — MoveCursor / ExtendSelection / Undo / Redo / RollbackToSnapshot
  *   는 push 0.
  * - **LayoutEngine.layoutDocument 호출** — Undo / Redo 시 전체 재계산 위임.
  * - **분기 stack 정책** — Undo 후 새 mutation 발생 시 RedoStack 자동 비움.
  *
- * # 검증 영역 외 (debounce buffering 후속 보강 영역)
- *
- * D7 = B 의 단순 LIFO stack 정책으로 매 mutation command 마다 별도 entry 가 push 됨. 본 단위
- * 테스트는 매 InsertText 가 별도 Undo entry 가 됨을 검증 — debounce buffering 본문은 향후
- * 보강 영역.
+ * debounce 를 비활성화 (bufferWindowMs = 0) 하여 매 mutation command 마다 별도 entry 가
+ * push 되는 LIFO 순서 검증에 집중합니다. debounce buffering 동작은
+ * [DefaultUndoStackTest] 에서 별도 검증합니다.
  */
 class EditorEngineImplUndoRedoTest {
 
@@ -38,7 +36,9 @@ class EditorEngineImplUndoRedoTest {
     @Before
     fun setUp() {
         stubLayoutEngine = StubLayoutEngine()
-        undoStack = DefaultUndoStack()
+        // debounce 비활성화 (bufferWindowMs = 0) — 본 테스트는 LIFO 순서 및 push 정책 검증 전용.
+        // debounce buffering 자체의 동작은 DefaultUndoStackTest 에서 별도 검증.
+        undoStack = DefaultUndoStack(bufferWindowMs = 0L)
         engine = EditorEngineImpl(
             layoutEngine = stubLayoutEngine,
             undoStack = undoStack
@@ -113,6 +113,23 @@ class EditorEngineImplUndoRedoTest {
     // §10 Redo — RedoStack 의 forward snapshot 으로 forward
     // =================================================================================
 
+    /**
+     * Editor spec v0.6 §10 — ESC-1 옵션 B 정합 후 Redo round-trip 검증.
+     *
+     * v0.6 path (옵션 B — currentSnapshot 외부 주입):
+     *  - InsertText("Y") → undoStack.push(snapshot("X")) — mutation 직전 state
+     *  - Undo → undoStack.pop(= snapshot("X")) + redoStack.push(currentSnapshot("XY")) — mutation 직후 state
+     *  - Redo → redoStack.pop(= snapshot("XY")) + undoStack.push(currentSnapshot("X"))
+     *
+     * 본 test 의 reference equality (`assertSame`) 는 [StubLayoutEngine.layoutDocument] 가
+     * 입력 Document 를 그대로 반환 (identity passthrough) 하므로 옵션 B path 에서도 유효.
+     * [EditorEngineImpl.redo] 는 `layoutEngine.layoutDocument(snapshot.document)` 호출 후
+     * 결과를 [EditorResult.document] 로 반환하며, snapshot.document 는 Undo 시점에 redoStack
+     * 으로 push 된 currentSnapshot 의 document (= [documentAfterInsert]) 와 동일 reference.
+     *
+     * Editor spec v0.6 §10.3 의 "Redo 정합 검증" 표 (a)~(d) 의 round-trip 항등성을 단위 test
+     * 차원에서 확인.
+     */
     @Test
     fun `Undo then Redo should restore forward snapshot`() {
         val builder = EditorEngineFixtures.singleParagraphDocument("X")
@@ -133,7 +150,7 @@ class EditorEngineImplUndoRedoTest {
         )
 
         assertEquals(ExecutionOutcome.Success, afterRedo.outcome)
-        // Redo 는 Undo 가 push 한 snapshot (Undo 직전 = InsertText 직후) 으로 forward.
+        // Redo 는 Undo 가 redoStack 으로 push 한 currentSnapshot (= InsertText 직후 state) 으로 forward.
         assertSame("Redo should restore document after Insert", documentAfterInsert, afterRedo.document)
         assertEquals("Redo should restore cursor after Insert", cursorAfterInsert, afterRedo.cursor)
     }
@@ -164,7 +181,7 @@ class EditorEngineImplUndoRedoTest {
     }
 
     // =================================================================================
-    // §10 — Undo / Redo 가 push 0 (UDQ-7 = B)
+    // §10 — Undo / Redo 가 push 0
     // =================================================================================
 
     @Test
@@ -242,7 +259,7 @@ class EditorEngineImplUndoRedoTest {
     }
 
     // =================================================================================
-    // §10 — RollbackToSnapshot 은 push 0 (UDQ-7 = B)
+    // §10 — RollbackToSnapshot 은 push 0
     // =================================================================================
 
     @Test

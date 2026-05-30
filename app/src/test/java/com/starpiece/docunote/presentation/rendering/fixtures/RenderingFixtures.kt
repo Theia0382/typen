@@ -43,13 +43,13 @@ import com.starpiece.docunote.presentation.rendering.StrokeRenderer
 import com.starpiece.docunote.presentation.rendering.TextRenderer
 
 /**
- * RenderingFixtures — DOCUNOTE-157 Stage 7 통합 테스트 응집 진입점.
+ * RenderingFixtures.
  *
  * # 책임 (UDQ-4 = A 정합)
  *
  * 본 파일은 [presentation/rendering/integration/] 영역의 통합 테스트가 사용할 fixture
  * (Mock sub-renderer / MockLayoutEngine / Document fixture builder) 를 단일 위치에 응집합니다.
- * DOCUNOTE-152 Iter 2 의 `LayoutEngineV2Fixtures` 패턴과 동일한 위치 정책 (presentation Layer) 을
+ * `LayoutEngineV2Fixtures` 패턴과 동일한 위치 정책 (presentation Layer) 을
  * 따릅니다 — UDQ-4 = A 결정 정합.
  *
  * # 정책
@@ -91,7 +91,7 @@ object RenderingFixtures {
     )
 
     // ============================================================
-    // ContentArea fixture (A4 default — DOCUNOTE-157 Stage 4 정합)
+    // ContentArea fixture (A4 default)
     // ============================================================
 
     /**
@@ -293,7 +293,7 @@ object RenderingFixtures {
     )
 
     /**
-     * [ImageElement] 단순 fixture — referenceKey 기반 (v2 정합).
+     * [ImageElement] 단순 fixture — referenceKey 기반.
      *
      * @param zOrder zOrder ascending 정렬 검증용
      * @param bounds page-local EMU bounds
@@ -316,7 +316,7 @@ object RenderingFixtures {
     /**
      * Spy [TextRenderer] — `renderParagraph` 호출 카운트와 마지막 인자 보존.
      */
-    class MockTextRenderer : TextRenderer {
+    open class MockTextRenderer : TextRenderer {
         var callCount: Int = 0
             private set
         var lastParagraphTopPageLocal: PointEMU? = null
@@ -345,7 +345,7 @@ object RenderingFixtures {
     /**
      * Spy [StrokeRenderer] — render 호출 카운트와 호출 순서 보존.
      */
-    class MockStrokeRenderer : StrokeRenderer {
+    open class MockStrokeRenderer : StrokeRenderer {
         var callCount: Int = 0
             private set
         val callHistory: MutableList<StrokeElement> = mutableListOf()
@@ -382,6 +382,20 @@ object RenderingFixtures {
             callHistory.add(element)
         }
 
+        override fun renderLiveShape(
+            canvas: Canvas,
+            type: ShapeType,
+            start: PointEMU,
+            end: PointEMU,
+            style: ShapeStyle
+        ) {
+            // no-op for testing
+        }
+
+        override fun renderHandles(canvas: Canvas, element: ShapeElement) {
+            // no-op for testing
+        }
+
         fun reset() {
             callCount = 0
             callHistory.clear()
@@ -405,6 +419,10 @@ object RenderingFixtures {
             callHistory.add(element)
         }
 
+        override fun renderHandles(canvas: Canvas, element: ImageElement) {
+            // no-op for testing
+        }
+
         fun reset() {
             callCount = 0
             callHistory.clear()
@@ -414,7 +432,7 @@ object RenderingFixtures {
     /**
      * Spy [BackgroundRenderer] — render 호출 카운트 보존.
      */
-    class MockBackgroundRenderer : BackgroundRenderer {
+    open class MockBackgroundRenderer : BackgroundRenderer {
         var callCount: Int = 0
             private set
         val callHistory: MutableList<PageSettings> = mutableListOf()
@@ -522,7 +540,7 @@ object RenderingFixtures {
     }
 
     // ============================================================
-    // Mock LayoutEngine — mockk relaxed helper (DOCUNOTE-157 Stage 7)
+    // Mock LayoutEngine — mockk relaxed helper
     // ============================================================
 
     /**
@@ -569,16 +587,21 @@ object RenderingFixtures {
      * 단순 [ParagraphLineLayout] fixture — 1-line, 시각 정합 검증용 최소 구조.
      */
     fun simpleLineLayout(
-        lineHeight: Int = 240_000,
-        baselineOffset: Int = 200_000,
-        width: Int = 200_000
+        lineHeight: Long = 240_000L,
+        baselineOffset: Long = 200_000L,
+        width: Long = 200_000L,
+        paragraphId: String = ParagraphId.generate().raw,
+        endCharOffset: Int = 0
     ): ParagraphLineLayout = ParagraphLineLayout(
+        paragraphId = paragraphId,
         lines = listOf(
             LineInfo(
+                lineIndex = 0,
+                segments = emptyList(),
                 lineHeight = lineHeight,
                 baselineOffset = baselineOffset,
                 width = width,
-                segments = emptyList()
+                endCharOffset = endCharOffset
             )
         ),
         totalHeight = lineHeight

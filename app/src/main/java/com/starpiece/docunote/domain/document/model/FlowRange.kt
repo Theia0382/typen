@@ -53,8 +53,8 @@ import kotlinx.serialization.Serializable
  *
  * # 결정 매트릭스 반영
  *
- * - **UDQ-5** (data class vs class 일관 정책, 옵션 A — mixed): FlowRange 는 value-typed leaf
- *   영역 (4 Int 필드) 으로 `data class` 로 정의됩니다 (spec v0.4 §3.6 일치). `equals` /
+ * - FlowRange 는 value-typed leaf
+ *   (4 Int 필드) 로 `data class` 로 정의됩니다 (spec v0.4 §3.6 일치). `equals` /
  *   `hashCode` 자동 가치 (페이지 페이지화 알고리즘 비교) 가 큽니다.
  *
  * # invariant

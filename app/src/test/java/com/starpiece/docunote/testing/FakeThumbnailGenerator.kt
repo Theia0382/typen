@@ -5,7 +5,7 @@ import com.starpiece.docunote.domain.library.thumbnail.ThumbnailGenerator
 import java.io.File
 
 /**
- * 테스트용 [ThumbnailGenerator] fake 구현 (DOCUNOTE-141 Stage 2, Planning §3.3.1 / §3.3.3).
+ * 테스트용 [ThumbnailGenerator] fake 구현.
  *
  * # 책임
  *

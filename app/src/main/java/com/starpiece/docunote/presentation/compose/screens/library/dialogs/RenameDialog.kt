@@ -13,7 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 
 /**
- * 라이브러리 항목 이름 변경 다이얼로그 (DOCUNOTE-137 Stage 2, Planning §3.4.4, D2).
+ * 라이브러리 항목 이름 변경 다이얼로그.
  *
  * # 책임
  *
@@ -36,7 +36,7 @@ import androidx.compose.ui.Modifier
  *
  * 본 Composable 은 입력 검증 + 콜백 호출까지만 담당한다. 실제 [LibraryRepository.rename]
  * 호출 / 결과 토스트 / Dialog dismiss 는 [com.starpiece.docunote.presentation.compose
- * .screens.library.LibraryScreen] 에서 결선한다 (Stage 3).
+ * .screens.library.LibraryScreen] 에서 결선한다.
  *
  * @param initialName 현재 [com.starpiece.docunote.domain.library.model.LibraryItem.displayName]
  * @param onConfirm 새 이름 확정 콜백 — 인자는 trim 된 사용자 입력

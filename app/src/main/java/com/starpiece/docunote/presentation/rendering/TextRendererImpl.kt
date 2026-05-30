@@ -9,12 +9,12 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.layout.PaintPool
 
 /**
- * [TextRenderer] 의 표준 구현 (DOCUNOTE-157 Stage 5).
+ * [TextRenderer] 의 표준 구현 ( ).
  *
  * # 책임 (Renderer spec v0.1 §5.1 / §11.3)
  *
  * 본 클래스는 paragraph 단위 진입점의 표준 구현이다. multi-line / segment 단위 알고리즘
- * (DOCUNOTE-115 Stage 5 기반) 을 [renderParagraph] 안에 응집하여, [DefaultPageRenderer]
+ * (  기반) 을 [renderParagraph] 안에 응집하여, [DefaultPageRenderer]
  * 가 paragraph 단위 sub-renderer 로 위임할 수 있게 한다.
  *
  * # 알고리즘 (Spec §5.1)
@@ -28,7 +28,7 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  *    - `LEFT`: `paragraphLeftX`
  *    - `CENTER`: `paragraphLeftX + (contentWidthPixel - lineWidthPixel) / 2f`
  *    - `RIGHT`: `paragraphLeftX + contentWidthPixel - lineWidthPixel`
- *    - `JUSTIFY`: `LEFT` 와 동일 fallback (Phase 3+ 영역)
+ *    - `JUSTIFY`: `LEFT` 와 동일 fallback (+ 영역)
  * 5. **segment 단위 렌더링** — 각 [com.starpiece.docunote.domain.layout.model.LineSegment]
  *    의 `text` / `run.format` / `widthEMU` 를 사용하여 [PaintPool.acquirePaint] 로
  *    획득한 [android.graphics.Paint] 로 [Canvas.drawText] 호출.
@@ -36,8 +36,8 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  *
  * # contentWidth 산출 (UDQ-1 정책 정합)
  *
- * 본 Stage 5 의 [renderParagraph] 시그니처는 `contentWidthEmu` 인자를 받지 않는다 — Spec
- * §11.3 의 시그니처 (Stage 2 정의) 정합. contentWidth 는 본 메서드 내부에서 `lineLayout`
+ * 본  의 [renderParagraph] 시그니처는 `contentWidthEmu` 인자를 받지 않는다 — Spec
+ * §11.3 의 시그니처 ( 정의) 정합. contentWidth 는 본 메서드 내부에서 `lineLayout`
  * 의 모든 line 들 가운데 최댓값 (`lines.maxOf { it.width }`) 으로 산출한다. 이는 Spec
  * §5.1 의 의사코드와 동등 — alignment 기준 영역 (paragraph 안 contentWidth) 의 자연 정의
  * 가 "wrap 결과 line 들이 차지할 수 있는 최대 너비" 이며, [com.starpiece.docunote.domain.layout.LayoutEngine]
@@ -45,10 +45,10 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  * contentWidthEmu 의 자연 fallback 이다. (호출자 [DefaultPageRenderer] 가 paragraph 의
  * page-local bounds 를 산출할 때 사용한 contentWidthEmu 와 의미가 일치.)
  *
- * # PaintPool 위임 (Stage 5 SRP 정합)
+ * # PaintPool 위임 ( SRP 정합)
  *
  * Paint 생성 / Typeface 캐싱 / fake italic / underline / strikethrough / color 설정은
- * 모두 [PaintPool] 가 단일 책임으로 처리한다 (DOCUNOTE-69 Stage 3 / DOCUNOTE-142 Stage 3
+ * 모두 [PaintPool] 가 단일 책임으로 처리한다 (  /
  * 정합). 본 클래스는 [PaintPool.acquirePaint] 결과를 [Canvas.drawText] 에 전달만 한다.
  *
  * # 매체 시각 동등성 (UDQ-6 정합)
@@ -58,11 +58,11 @@ import com.starpiece.docunote.presentation.layout.PaintPool
  * [RenderMediaContext.dpi] 차이는 [CoordinateSystem.emuToPixel] 의 두 번째 인자로 전달
  * 되어 좌표 변환에 흡수된다.
  *
- * # dirtyRect culling 정책 (Stage 4 / Stage 5 책임 분리)
+ * # dirtyRect culling 정책 ( /  책임 분리)
  *
- * paragraph 단위 dirtyRect culling 은 호출자 [DefaultPageRenderer] 가 수행한다 (Stage 4
+ * paragraph 단위 dirtyRect culling 은 호출자 [DefaultPageRenderer] 가 수행한다 (
  * 책임). 본 클래스는 paragraph 가 호출되었으면 line 전체를 결정론적으로 그린다 (line 단위
- * culling 은 본 Stage 5 영역 외 — Spec §5.1 의 base 알고리즘).
+ * culling 은 본  영역 외 — Spec §5.1 의 base 알고리즘).
  *
  * # 도메인 명명 — `TextRendererImpl`
  *
@@ -92,12 +92,16 @@ class TextRendererImpl(
         val dpi = mediaContext.dpi
 
         // paragraph-local origin 산출 (page-local EMU → pixel).
+        //   emuToPixel(Long) 시그니처와 PointEMU(Long) 동형 호출.
         val paragraphLeftPixel = CoordinateSystem.emuToPixel(paragraphTopPageLocal.x, dpi)
         val paragraphTopPixel = CoordinateSystem.emuToPixel(paragraphTopPageLocal.y, dpi)
 
         // contentWidth 산출 (UDQ-1 정책 정합 — line.width 최댓값을 자연 fallback 으로 사용).
         // line-break 가 contentWidthEmu 안 fit 을 보장한 결과이므로 line 들의 width 최댓값이
         // 정렬 기준 영역 너비와 의미적으로 일치한다 (LayoutEngine spec §3.4 / Renderer spec §5.1).
+        //  .5 4 (UDQ-163-8 = C 정합): ParagraphLineLayout 의 width /
+        // baselineOffset / lineHeight / widthEMU 모두 Long 으로 격상되어 emuToPixel(Long) 와 동형 정합,
+        // `.toLong()` narrow 자연 해소.
         val contentWidthEmu = lineLayout.lines.maxOf { it.width }
         val contentWidthPixel = CoordinateSystem.emuToPixel(contentWidthEmu, dpi)
 
@@ -116,7 +120,7 @@ class TextRendererImpl(
                 TextAlignment.RIGHT ->
                     paragraphLeftPixel + contentWidthPixel - lineWidthPixel
                 TextAlignment.JUSTIFY ->
-                    // JUSTIFY 는 Phase 3+ 영역 — LEFT fallback.
+                    // JUSTIFY 는 + 영역 — LEFT fallback.
                     paragraphLeftPixel
             }
 
@@ -130,7 +134,7 @@ class TextRendererImpl(
                 }
 
                 // PaintPool 이 fake italic / underline / strikethrough / color / typeface
-                // 를 모두 단일 책임으로 처리 (Stage 5 SRP 정합).
+                // 를 모두 단일 책임으로 처리 ( SRP 정합).
                 val paint = paintPool.acquirePaint(segment.run.format)
                 canvas.drawText(text, currentX, baselineY, paint)
                 currentX += CoordinateSystem.emuToPixel(segment.widthEMU, dpi)

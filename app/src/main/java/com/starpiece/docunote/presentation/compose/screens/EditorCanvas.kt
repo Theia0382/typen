@@ -42,23 +42,25 @@ import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.LayoutEngine
+import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.compose.editor.layers.ImageLayer
 import com.starpiece.docunote.presentation.compose.editor.layers.ShapeLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
-import com.starpiece.docunote.presentation.image.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
 import com.starpiece.docunote.presentation.rendering.RenderTarget
 import com.starpiece.docunote.presentation.rendering.RenderingPipeline
-import com.starpiece.docunote.presentation.rendering.ViewportManager
-import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
+import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
+import com.starpiece.docunote.presentation.rendering.ShapeRenderer
+import com.starpiece.docunote.presentation.rendering.ViewportCalculator
 
 /**
- * Editor 의 Compose Canvas — [RenderingPipeline] 단일 entry 결선 + [ViewportManager] 가시
+ * Editor 의 Compose Canvas — [RenderingPipeline] 단일 entry 결선 + [ViewportCalculator] 가시
  * 영역 산출 + 1-finger Touch drag panning + 2-finger pinch zoom + pan gesture 흡수 +
  * Box(viewport) / outer pointerInput Layer / inner Box(graphicsLayer 묶음, viewport-padding
  * cover) / Canvas(content) 분리 + content-anchored sub-Box (자식 Layer 좌표 정합) +
@@ -103,15 +105,15 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  *    space, zoomed). [EditorInputLayer] 안 awaitEachGesture body 의 firstDown.type +
  *    [InputMode] inner 분기가 routing 결정 (TextInput tap → MoveCursor / HandwritingInput
  *    stroke → AddOverlay / ShapeDrawing → Shape commit). 좌표 inverse 는
- *    [ViewportManager.contentPixelToPageLocalEMU] 의 transformState 인자 cascading 으로 처리.
+ *    [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 transformState 인자 cascading 으로 처리.
  *    `layerWidthHeightModifier = width(cumulativeW.toDp()).height(cumulativeH.toDp())` 적용 —
  *    pointer event 영역 = page 영역만 (toolbar 영역 외 consume 0).
  *
- * 4. **가시 page 산출** ([ViewportManager.getPageViewports]) — scroll state +
+ * 4. **가시 page 산출** ([ViewportCalculator.getPageViewports]) — scroll state +
  *    [TransformState] + viewport pixel size 인자 → 가시 [PageViewport] list 산출 →
  *    [RenderingPipeline.renderViewport] 위임 (page-level culling + page-local clip).
  *
- * 5. **cumulative content size 산출** ([ViewportManager.computeCumulativeContentHeightPx] +
+ * 5. **cumulative content size 산출** ([ViewportCalculator.computeCumulativeContentHeightPx] +
  *    `computeCumulativeContentWidthPx`) — 모든 page width / height 누적 → padded size + sub-Box
  *    size + outer pointer Layer modifier 의 인자 source.
  *
@@ -125,7 +127,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  *    - 2-finger pinch zoom + pan = PointerType 무관 transform 흡수. `zoomed.pan(panChange.x,
  *      panChange.y, zoomed.scale)` overload cascading — `calculatePan` 의 screen pixel delta /
  *      zoomed scale 정합 (사용자 손가락 추종).
- *    - 매 step 직후 [ViewportManager.constrainTransform] invariant: scale clamp
+ *    - 매 step 직후 [ViewportCalculator.constrainTransform] invariant: scale clamp
  *      (MIN_SCALE = 0.25 ~ MAX_SCALE = 4.0) + pan boundary clamp
  *      (`[-visibleSize, max(-visibleSize, contentSize)]` — 좌상 1 viewport 시각 여유 정합).
  *
@@ -148,14 +150,14 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * # DPI 정합
  *
  * [RenderMediaContext.dpi] 는 [LocalDensity.current] 의 `density * 160f` 로 산출 — Compose 의
- * dp ↔ px 변환 단위와 정합. [ViewportManager.computeCumulativeContentHeightPx] /
+ * dp ↔ px 변환 단위와 정합. [ViewportCalculator.computeCumulativeContentHeightPx] /
  * `computeCumulativeContentWidthPx` 호출 시 동일 dpi 명시 전달 — dpi SSoT 단일화.
  *
  * # zoom/pan invariant
  *
  * [TransformState.IDENTITY] (zoom = 1.0 / offset = 0) 가 초기값. scale invariant
  * ([TransformState.MIN_SCALE] = 0.25 ~ [TransformState.MAX_SCALE] = 4.0) 는 [TransformState.init]
- * 강제 + [ViewportManager.constrainTransform] 추가 안전망. pan boundary clamp =
+ * 강제 + [ViewportCalculator.constrainTransform] 추가 안전망. pan boundary clamp =
  * `[-visibleSize, max(-visibleSize, contentSize)]` (visibleSize = viewportSize / clampedScale).
  *
  * # Acceptance Criteria — gesture 처리 표
@@ -174,7 +176,7 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * | 영역 | 좌표 의미 |
  * |------|----------|
  * | outer Box | viewport pixel size (screen space) |
- * | outer pointerInput Layer | screen space (zoomed) — inverse 는 [ViewportManager.contentPixelToPageLocalEMU] 안 transformState 인자 cascading 으로 처리 |
+ * | outer pointerInput Layer | screen space (zoomed) — inverse 는 [InputCoordinateResolver.contentPixelToPageLocalEMU] 안 transformState 인자 cascading 으로 처리 |
  * | inner Box graphicsLayer translation | `((-offsetX - visibleW) * scale, (-offsetY - visibleH) * scale)` — content origin (= padded 안 (visibleW, visibleH)) 이 viewport (0, 0) 정합 (offsetX/Y = 0 시점) |
  * | 안 Canvas drawIntoCanvas | nativeCanvas.translate(visibleW, visibleH) 적용 후 drawing origin = content origin → [RenderingPipeline.renderViewport] 의 content-pixel 좌표 자연 정합 |
  * | content-anchored sub-Box | `offset(visibleW, visibleH).size(cumulativeW, cumulativeH)` — sub-Box origin = content origin, 자식 시각 Layer 의 fillMaxSize Layer (0, 0) = content origin |
@@ -196,9 +198,14 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  * @param renderingPipeline 매체 무관 단일 진입점 ([com.starpiece.docunote.di.EditorDependencies.renderingPipeline]).
  * @param viewportManager 가시 영역 산출 + transform clamp + cumulative content size 산출 책임
  *   ([com.starpiece.docunote.di.EditorDependencies.viewportManager]). stateless overload
- *   ([ViewportManager.getPageViewports] / [ViewportManager.constrainTransform] /
- *   [ViewportManager.computeCumulativeContentHeightPx] / `computeCumulativeContentWidthPx` /
- *   [ViewportManager.contentPixelToPageLocalEMU]) 사용 — Compose unidirectional data flow 정합.
+ *   ([ViewportCalculator.getPageViewports] / [ViewportCalculator.constrainTransform] /
+ *   [ViewportCalculator.computeCumulativeContentHeightPx] / `computeCumulativeContentWidthPx` /
+ *   [InputCoordinateResolver.contentPixelToPageLocalEMU]) 사용 — Compose unidirectional data flow 정합.
+ * @param positionCalculator [PositionCalculator] 인스턴스
+ *   정합 신규 인자). [CursorLayer] 의 caret EMU → content space pixel 변환 + [InkPreviewLayer]
+ *   ERASER 분기의 last point EMU → content space pixel 변환 위임의 SSoT.
+ *   [com.starpiece.docunote.di.EditorDependencies.positionCalculator] 가 caller (EditorScreen)
+ *   를 통해 cascading.
  * @param layoutEngine [LayoutEngine] 인스턴스. TextInput branch 의 [CursorLayer] 가
  *   [LayoutEngine.resolveCaretPosition] 호출에 사용. nullable — null 시 [CursorLayer] 진입 0
  *   (defensive guard).
@@ -229,9 +236,9 @@ import com.starpiece.docunote.presentation.shape.rendering.ShapeRenderer
  *   / [androidx.compose.foundation.layout.fillMaxHeight] 등으로 layout 결정).
  *
  * @see RenderingPipeline.renderViewport
- * @see ViewportManager.getPageViewports
- * @see ViewportManager.computeCumulativeContentHeightPx
- * @see ViewportManager.constrainTransform
+ * @see ViewportCalculator.getPageViewports
+ * @see ViewportCalculator.computeCumulativeContentHeightPx
+ * @see ViewportCalculator.constrainTransform
  * @see PageViewport
  * @see TransformState
  * @see InputMode
@@ -248,7 +255,9 @@ fun EditorCanvas(
     document: Document,
     inputMode: InputMode,
     renderingPipeline: RenderingPipeline,
-    viewportManager: ViewportManager,
+    viewportCalculator: ViewportCalculator,
+    inputCoordinateResolver: InputCoordinateResolver,
+    positionCalculator: PositionCalculator,
     handwritingViewModel: HandwritingViewModel? = null,
     cursor: Cursor? = null,
     editorViewModel: EditorViewModel? = null,
@@ -262,8 +271,8 @@ fun EditorCanvas(
     imageRenderer: ImageRenderer? = null,
     modifier: Modifier = Modifier
 ) {
-    // DPI SSoT — Editor 매체는 Compose LocalDensity 기반 (UDQ-3 = B + UDQ_ITER3-1 = A 정합).
-    //   ViewportManager.computeCumulativeContentHeightPx 호출 시 동일 dpi 명시 전달 — dpi SSoT 단일화.
+    // DPI SSoT — Editor 매체는 Compose LocalDensity 기반.
+    //   ViewportCalculator.computeCumulativeContentHeightPx 호출 시 동일 dpi 명시 전달 — dpi SSoT 단일화.
     val density = LocalDensity.current
     val dpi = remember(density) { density.density * 160f }
     val mediaContext = remember(dpi) {
@@ -275,29 +284,29 @@ fun EditorCanvas(
 
     // TransformState — zoom/pan 흡수 SSoT. [TransformState.IDENTITY] 초기. awaitEachGesture
     //   body 의 1-finger Touch panning + 2-finger pinch zoom + pan 의 매 step 직후
-    //   viewportManager.constrainTransform 로 invariant (scale clamp [MIN_SCALE, MAX_SCALE] +
+    //   viewportCalculator.constrainTransform 로 invariant (scale clamp [MIN_SCALE, MAX_SCALE] +
     //   pan boundary clamp `[-visibleSize, max(-visibleSize, contentSize)]`) 보장.
     var transformState by remember { mutableStateOf(TransformState.IDENTITY) }
 
     // viewport pixel size — onSizeChanged 로 갱신 (Compose layout 결정 후, outer Box 의 외곽 size).
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
 
-    // cumulative content size — Document 의 모든 page width / height 누적 ([ViewportManager]
+    // cumulative content size — Document 의 모든 page width / height 누적 ([ViewportCalculator]
     //   helper SSoT 위임). 본 산출은 padded inner Box size + content-anchored sub-Box size +
-    //   outer pointerInput Layer modifier 의 인자 source. [ViewportManager.getPageViewports]
+    //   outer pointerInput Layer modifier 의 인자 source. [ViewportCalculator.getPageViewports]
     //   본문 안 동일 누적과 SSoT 정합 (DRY).
     val cumulativeContentHeightPx = remember(document, dpi) {
-        viewportManager.computeCumulativeContentHeightPx(document, dpi)
+        viewportCalculator.computeCumulativeContentHeightPx(document, dpi)
     }
     val cumulativeContentWidthPx = remember(document, dpi) {
-        viewportManager.computeCumulativeContentWidthPx(document, dpi)
+        viewportCalculator.computeCumulativeContentWidthPx(document, dpi)
     }
 
     // 가시 [PageViewport] list — `transformState.offsetY` 를 scrollOffsetY 인자로 결선
     //   (page scroll = TransformState 단독 SSoT). document / transformState / viewportSize
     //   변경 시 재산출.
     val viewportPages = remember(document, transformState, viewportSize) {
-        viewportManager.getPageViewports(
+        viewportCalculator.getPageViewports(
             document = document,
             scrollOffsetY = transformState.offsetY,
             transformState = transformState,
@@ -356,7 +365,7 @@ fun EditorCanvas(
                                         deltaScreenY = -panChange.y,
                                         scale = zoomed.scale
                                     )
-                                    transformState = viewportManager.constrainTransform(
+                                    transformState = viewportCalculator.constrainTransform(
                                         document = document,
                                         transformState = panned,
                                         viewportSize = viewportSize
@@ -371,7 +380,7 @@ fun EditorCanvas(
                                 //   (사용자 손가락 추종, zoom level 무관). 호출자 부호 반전
                                 //   (`-dx` / `-dy`) = finger 이동 방향과 viewport 이동 방향 반대
                                 //   (finger 아래로 → content 위로 보임 = viewport 가 아래로 = offset
-                                //   양수 증가). 직후 [ViewportManager.constrainTransform] 으로
+                                //   양수 증가). 직후 [ViewportCalculator.constrainTransform] 으로
                                 //   pan boundary clamp 적용.
                                 val change = event.changes.first()
                                 val delta = change.positionChange()
@@ -383,7 +392,7 @@ fun EditorCanvas(
                                         deltaScreenY = -dy,
                                         scale = transformState.scale
                                     )
-                                    transformState = viewportManager.constrainTransform(
+                                    transformState = viewportCalculator.constrainTransform(
                                         document = document,
                                         transformState = panned,
                                         viewportSize = viewportSize
@@ -463,7 +472,7 @@ fun EditorCanvas(
         // sub-Box (자식 시각 Layer wrapping) 가 inner Box 자식. zoom + pan 시 모두 동일 transform
         // 영역에 합성 (Cursor / InkPreview / 도형 핸들 / 이미지 핸들 도 page 따라감).
         // outer pointerInput Layer ([EditorInputLayer]) 는 outer Box 직접 자식 보존 → unzoomed
-        // input space (좌표 inverse 는 [ViewportManager.contentPixelToPageLocalEMU] 안에서
+        // input space (좌표 inverse 는 [InputCoordinateResolver.contentPixelToPageLocalEMU] 안에서
         // transformState 인자 cascading 으로 처리).
         // ============================================================================
         Box(
@@ -572,6 +581,14 @@ fun EditorCanvas(
                             layoutEngine = layoutEngine,
                             pageViewports = viewportPages,
                             dpi = dpi,
+                            // CursorLayer 가
+                            //   caretRect 의 EMU → content space pixel 변환을 PositionCalculator
+                            //   위임 (기존 CoordinateSystem.emuToPixel 직접 호출 폐기 — SSoT
+                            //   단일화 + DIP 강화). EditorCanvas (caller) 가 positionCalculator
+                            //   를 cascading 받지 않음 → 본 호출 site 에 별도 인자 추가 필요 →
+                            //   후속 작업으로 EditorCanvas 시그니처에
+                            //   positionCalculator 인자 추가 + EditorScreen 호출 site cascading.
+                            positionCalculator = positionCalculator,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .zIndex(3f)
@@ -610,6 +627,12 @@ fun EditorCanvas(
                     targetPageId = cursor.pageId,
                     dpi = dpi,
                     penConfig = penConfig,
+                    // InkPreviewLayer 의 ERASER 분기
+                    //   last point EMU → content space pixel 변환을 PositionCalculator 위임
+                    //   (기존 CoordinateSystem.emuToPixel 직접 호출 폐기). PEN / PRESSURE_PEN /
+                    //   HIGHLIGHTER 분기의 [StrokePathGenerator] 활용은 별도 영역
+                    //   로 보존.
+                    positionCalculator = positionCalculator,
                     modifier = Modifier
                         .fillMaxSize()
                         .zIndex(2f)
@@ -681,7 +704,7 @@ fun EditorCanvas(
         //
         // 단일 [EditorInputLayer] always-on placement (outer Box 직접 자식 — graphicsLayer 외부).
         // pointer event 좌표 = screen space (zoomed) — inverse 는
-        // [ViewportManager.contentPixelToPageLocalEMU] 안 transformState 인자 cascading 으로 처리.
+        // [InputCoordinateResolver.contentPixelToPageLocalEMU] 안 transformState 인자 cascading 으로 처리.
         //
         // 책임 흡수: tap → MoveCursor / stylus stroke → AddOverlay / shape drawing →
         // shape commit. 단일 awaitEachGesture body 안 firstDown.type + inputMode inner when
@@ -709,7 +732,7 @@ fun EditorCanvas(
                 penConfig = penConfig,
                 handwritingViewModel = handwritingViewModel,
                 editorViewModel = editorViewModel,
-                viewportManager = viewportManager,
+                inputCoordinateResolver = inputCoordinateResolver,
                 transformStateProvider = { transformState },
                 dpi = dpi,
                 onTapDispatched = onTapDispatched,

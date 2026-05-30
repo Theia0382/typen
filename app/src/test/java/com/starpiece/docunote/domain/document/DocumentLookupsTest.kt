@@ -20,7 +20,7 @@ import org.junit.Test
 /**
  * [DocumentLookups] 단위 테스트.
  *
- * 검증 항목 (DOCUNOTE-155 Stage 0 Acceptance):
+ * 검증 항목 ( Acceptance):
  * - [findPage] : happy / not-found
  * - [requirePage] : happy / IllegalStateException 분기
  * - [findParentPermanentPage] : PermanentPage 자기 자신 / EphemeralPage 부모 / orphan / 없음

@@ -16,7 +16,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * DOCUNOTE-155 Stage 5 단위 테스트 — EditorEngineImpl 의 §6 cursor / selection 위치 보존
+ * 단위 테스트 — EditorEngineImpl 의 §6 cursor / selection 위치 보존
  * + §4.6 MoveCursor / ExtendSelection + §3.3 / §10 / §11 query 메서드 위임.
  *
  * # 검증 영역 (AC4 핵심 — identifier-based lookup)

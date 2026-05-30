@@ -36,7 +36,6 @@ class LayoutEngineImplIsolationTest {
     ): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(singleLineHeight = 50_000),
-        defaultDpi = CoordinateSystem.DEFAULT_DPI,
         cacheConfig = cacheConfig
     )
 
@@ -187,7 +186,7 @@ class LayoutEngineImplIsolationTest {
 
         // 1차: layoutDocument 로 lineLayout cache populate
         engine.layoutDocument(doc)
-        val p2LayoutBefore = engine.getLineLayout(doc, p2Para.id, contentWidthEmu = settings.pageSize.widthEmu.toInt())
+        val p2LayoutBefore = engine.getLineLayout(doc, p2Para.id, contentWidthEmu = settings.pageSize.widthEmu)
 
         // 2차: P1 만 reflow (P1 paragraph 만 invalidate, P2 paragraph 는 invalidate 안 함)
         engine.applyTextFlowChange(
@@ -197,7 +196,7 @@ class LayoutEngineImplIsolationTest {
         )
 
         // P2 의 paragraph lineLayout cache 그대로 (값 동일)
-        val p2LayoutAfter = engine.getLineLayout(doc, p2Para.id, contentWidthEmu = settings.pageSize.widthEmu.toInt())
+        val p2LayoutAfter = engine.getLineLayout(doc, p2Para.id, contentWidthEmu = settings.pageSize.widthEmu)
         assertThat(p2LayoutAfter).isEqualTo(p2LayoutBefore)
     }
 

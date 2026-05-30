@@ -1,7 +1,6 @@
 package com.starpiece.docunote.domain.layout.integration
 
 import com.google.common.truth.Truth.assertThat
-import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
 import com.starpiece.docunote.domain.layout.fixtures.CountingLineBreaker
@@ -11,7 +10,7 @@ import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import org.junit.Test
 
 /**
- * LayoutEngine v2 cache 통합 시나리오 #3.
+ * LayoutEngine cache 통합 시나리오 #3.
  *
  * # 시나리오
  *
@@ -46,15 +45,15 @@ class LayoutEngineCacheIntegrationTest {
         val engine = LayoutEngineImpl(
             textMeasurement = MockTextMeasurement(),
             lineBreaker = counting,
-            defaultDpi = CoordinateSystem.DEFAULT_DPI,
             cacheConfig = cacheConfig
         )
         return engine to counting
     }
 
-    private fun contentWidthOf(page: com.starpiece.docunote.domain.document.model.PermanentPage): Int {
+    private fun contentWidthOf(page: com.starpiece.docunote.domain.document.model.PermanentPage): Long {
         // contentArea.width = pageSize.width - margins.left - margins.right
-        return (page.pageSettings.pageSize.widthEmu - page.pageSettings.margins.left - page.pageSettings.margins.right).toInt()
+        //    정합 — LayoutEngine.getLineLayout(contentWidthEmu: Long) 격상으로 반환 Long.
+        return page.pageSettings.pageSize.widthEmu - page.pageSettings.margins.left - page.pageSettings.margins.right
     }
 
     @Test

@@ -27,7 +27,7 @@ import org.koin.core.context.GlobalContext
 import java.io.File
 
 /**
- * LIB-INT-LIFECYCLE-1 — 다중 문서 라이프사이클 + ActivityScenario.recreate (DOCUNOTE-141 Stage 7).
+ * LIB-INT-LIFECYCLE-1 — 다중 문서 라이프사이클 + ActivityScenario.recreate.
  *
  * # 책임 (Planning §3.2.4)
  *
@@ -66,10 +66,10 @@ import java.io.File
  * `LibraryRepository.rename()` 로 modifiedAt mutation 을 흉내내고, recreate 전후 Repository
  * 상태가 일관된지 검증한다 (정량적 onDispose flush 검증은 Manual S-LIB-AUTOSAVE-2 로 분담).
  *
- * # 빌드 차단 사항 (Stage 7 사전 작업)
+ * # 빌드 차단 사항
  *
- * Stage 1 §4.3 의 8 개 사전 무관 androidTest 파일 (`*.kt.disabled` 확장자) 격리 완료 후
- * `assembleDebugAndroidTest` 빌드 가능. 본 파일은 별도 commit ("Stage 7 사전") 이후 추가됨.
+ * 8 개 사전 무관 androidTest 파일 (`*.kt.disabled` 확장자) 격리 완료 후
+ * `assembleDebugAndroidTest` 빌드 가능. 본 파일은 사전 격리 완료 후 추가됨.
  *
  * @see com.starpiece.docunote.testing.MainActivityTestHelper
  * @see ActionViewLifecycleTest
@@ -185,7 +185,7 @@ class LibraryLifecycleTest {
      *
      * Planning §3.2.4 는 EditorScreenHost 텍스트 mutation 후 popBackStack → AutoSaveEffect
      * onDispose runBlocking flush 검증을 권고하지만, production 의 NavController/DocumentManager
-     * 접근 helper 가 부재 (Stage 2 미작성). 따라서 본 케이스는 LibraryRepository 자체의 상태
+     * 접근 helper 가 부재. 따라서 본 케이스는 LibraryRepository 자체의 상태
      * 영속성 (rename → 인덱스 atomic write) 을 통한 동등 회귀 가드로 대체한다.
      *
      * 정량적 AutoSaveEffect onDispose 검증은 Manual S-LIB-AUTOSAVE-2 (실 디바이스 + Editor 입력) 로 분담.
@@ -418,7 +418,7 @@ class LibraryLifecycleTest {
 
     /**
      * LIB-INT-LIFECYCLE-1-E: ACTION_VIEW 로 외부 .dnote 진입 → import 완료 → recreate →
-     * (i) 동일 intent 가 재처리되지 않음 (R6 — DOCUNOTE-139 회귀 가드 — ActionViewLifecycleTest
+     * (i) 동일 intent 가 재처리되지 않음 (ActionViewLifecycleTest
      * AV-9 와 직교 검증) + (ii) Library 항목 보존.
      *
      * 본 케이스는 LIB-INT-LIFECYCLE-1 와 ACTION_VIEW 흐름의 교차 영역 — Library 라이프사이클의
@@ -500,7 +500,7 @@ class LibraryLifecycleTest {
     /**
      * file:// URI 기반 ACTION_VIEW intent 생성 ([ActionViewE2ETest.createActionViewIntent] 패턴).
      *
-     * AndroidManifest 가 file scheme 을 지원하므로 (DOCUNOTE-139 D7) content:// 와 동등 매칭.
+     * AndroidManifest 가 file scheme 을 지원하므로 content:// 와 동등 매칭.
      * 인스트루멘테이션 프로세스 내부 호출이라 StrictMode 미적용.
      */
     private fun createActionViewIntent(file: File, mimeType: String): Intent {

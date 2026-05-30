@@ -1,11 +1,13 @@
 package com.starpiece.docunote.domain.editor
 
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.TextFormat
 
 /**
- * 사용자 액션을 표현하는 sealed interface — Editor v2 의 single dispatch 진입점.
+ * 사용자 액션을 표현하는 sealed interface — Editor 현재 single dispatch 진입점.
  *
  * **단일 dispatch 정책 (D3 = A)** — Editor spec v0.3 §10.1:
  * 모든 사용자 액션은 [EditorCommand] sealed interface 의 자식으로 표현되며, ViewModel 이
@@ -15,9 +17,9 @@ import com.starpiece.docunote.domain.document.model.PageSettings
  * 1. 모델 변경 (Document 갱신).
  * 2. LayoutEngine 호출 (reflow / 격상 / Split / Merge — 필요 시).
  * 3. cursor / selection state 갱신 (재매핑).
- * 4. UndoStack snapshot 추가 (Undo/Redo/RollbackToSnapshot 제외 — UDQ-7 = B).
+ * 4. UndoStack snapshot 추가 (Undo/Redo/RollbackToSnapshot 제외).
  *
- * **Undo/Redo/Rollback 분리 (UDQ-7 = B)** — Editor spec v0.3 §11:
+ * **Undo/Redo/Rollback 분리** — Editor spec v0.3 §11:
  * [Undo] / [Redo] / [RollbackToSnapshot] 는 다른 [EditorCommand] 와 동일한 sealed interface
  * 안 자식으로 표현되지만, EditorEngine 안에서 UndoStack snapshot 을 추가하지 않습니다.
  * - [Undo]: UndoStack 의 직전 snapshot 으로 rollback (RedoStack 에 현재 push).
@@ -44,11 +46,22 @@ sealed interface EditorCommand {
      * 삽입합니다 (Run.format 보존). charOffset 이 정확히 Run 경계라면 cursor.format 정책에
      * 따라 직전 Run append 또는 새 Run 분할로 결정됩니다.
      *
+     * [overrideFormat] 이 non-null 이면 cursor 위치의 기존 Run.format 대신 [overrideFormat] 으로
+     * 새 Run 을 생성합니다. collapsed-selection 서식 토글 (Pending Format) 소비 시 ViewModel 이
+     * 설정합니다. [overrideFormat] 이 null 이면 기존 동작 (cursor 위치 Run.format 사용) 과
+     * 동일합니다.
+     *
      * Editor spec v0.3 §4.1.
      *
      * @property text 삽입할 문자열. 빈 문자열이면 no-op.
+     * @property overrideFormat 삽입 시 사용할 명시적 [TextFormat]. null 이면 cursor 위치
+     *           Run.format 을 사용합니다 (기본 동작). Pending Format 소비 시 ViewModel 이
+     *           [TextFormatPatch.applyTo] 로 생성한 완전한 [TextFormat] 을 전달합니다.
      */
-    data class InsertText(val text: String) : EditorCommand
+    data class InsertText(
+        val text: String,
+        val overrideFormat: TextFormat? = null
+    ) : EditorCommand
 
     /**
      * Backspace — cursor 직전 char 삭제.
@@ -146,6 +159,39 @@ sealed interface EditorCommand {
     data class AddOverlay(val pageId: PageId, val element: PageElement) : EditorCommand
 
     /**
+     * overlay 제거 — 격상 트리거 0 ([AddOverlay] 비대칭 자식).
+     *
+     * [pageId] 의 PermanentPage 의 `overlays` 안에서 [elementId] 와 일치하는 단일 element 를
+     * 제거합니다. EphemeralPage 가 대상이거나 elementId 가 존재하지 않으면 NoOp 로 처리되며
+     * Document 는 무변동입니다.
+     *
+     * **격상 트리거 0** — Editor spec v0.6 §5.4:
+     * [AddOverlay] 와 비대칭적으로 본 command 는 EphemeralPage → PermanentPage 격상 트리거를
+     * 갖지 않습니다. 제거는 단일 effect 이며 PermanentPage 단방향 모델에서 자연 정합입니다.
+     *
+     * **outcome** — `EditorResult.outcome`:
+     * - [ExecutionOutcome.Success] — 정상 제거 path (mutation 발생).
+     * - [ExecutionOutcome.NoOp] — Page not found / EphemeralPage 입력 (I-EP1 자명 만족) /
+     *   Element not found 케이스. AddOverlay 가 [OverlayAddResult] sealed wrapper 를 사용하는
+     *   것과 비대칭 — RemoveOverlay 는 격상 무관 + 단일 effect 로 신규 sealed wrapper 신설 0
+     *   (YAGNI).
+     *
+     * **invariant**:
+     * - I-EP1 (EphemeralPage.overlays.isEmpty) — EphemeralPage 입력 시 NoOp, overlays 변동 0.
+     * - I-P3 (PermanentPage.overlays 안 ElementId 유일) — 단일 elementId 제거, 중복 발생 0.
+     * - I-D5 (ephemeralPageIds 중복 0) — overlays 영역만 변경, 무관.
+     *
+     * **dispatch 정책**: Handwriting Eraser / Image delete / Shape delete 의 3 ViewModel 모두
+     * 본 command 의 dispatch 단일 path 로 정합 — `setDocument` 직접 우회 path 는 SSoT 위반
+     * (Undo / Redo / snapshot / autoSave 통합 손실).
+     *
+     * @property pageId 제거 대상 PermanentPage 의 [PageId]. EphemeralPage 입력은 NoOp.
+     * @property elementId 제거 대상 element 의 [ElementId].
+     * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.6">Editor spec v0.6 §5.4</a>
+     */
+    data class RemoveOverlay(val pageId: PageId, val elementId: ElementId) : EditorCommand
+
+    /**
      * 새 페이지 추가 — anchor 페이지 다음 위치에 빈 PermanentPage 삽입.
      *
      * [anchorPageId] 가 가리키는 PermanentPage 의 다음 위치에 빈 PermanentPage 가 삽입됩니다.
@@ -203,7 +249,7 @@ sealed interface EditorCommand {
      * 현재 [DocumentSnapshot] 을 RedoStack 에 push 하고, UndoStack 의 직전 snapshot 으로 모델 /
      * cursor / selection 을 복원합니다. UndoStack 이 비어 있으면 no-op.
      *
-     * **UDQ-7 = B** — Editor spec v0.3 §11: 본 command 는 UndoStack 에 새 snapshot 을 추가
+     * Editor spec v0.3 §11: 본 command 는 UndoStack 에 새 snapshot 을 추가
      * 하지 않습니다.
      */
     data object Undo : EditorCommand
@@ -214,7 +260,7 @@ sealed interface EditorCommand {
      * 현재 [DocumentSnapshot] 을 UndoStack 에 push 하고, RedoStack 의 직전 snapshot 으로 모델 /
      * cursor / selection 을 복원합니다. RedoStack 이 비어 있으면 no-op.
      *
-     * **UDQ-7 = B** — Editor spec v0.3 §11: 본 command 는 UndoStack 에 새 snapshot 을 추가
+     * Editor spec v0.3 §11: 본 command 는 UndoStack 에 새 snapshot 을 추가
      * 하지 않습니다.
      */
     data object Redo : EditorCommand
@@ -223,8 +269,7 @@ sealed interface EditorCommand {
      * PageSettings 적용 — 명시 [pageId] PermanentPage 의 [PageSettings] 갱신 + 단일 PermanentPage
      * reflow.
      *
-     * Editor v0.5 spec §11.1 의 single dispatch 진입점 정합 (D_ITER3-3 = A — DOCUNOTE-158
-     * Iteration 3 Stage 2). ToolbarPanel 의 LayoutTab `onPageSettingsChanged` callback 이 본
+     * Editor v0.5 spec §11.1 의 single dispatch 진입점 정합. ToolbarPanel 의 LayoutTab `onPageSettingsChanged` callback 이 본
      * command 로 dispatch 됩니다.
      *
      * **처리 (executeApplyPageSettings)**:
@@ -232,7 +277,7 @@ sealed interface EditorCommand {
      *    ([com.starpiece.docunote.domain.document.findPage]) — 미발견 시 [ExecutionOutcome.NoOp]
      *    + Document 무변동.
      * 2. 대상 Page 가 [com.starpiece.docunote.domain.document.model.EphemeralPage] 인 경우
-     *    [ExecutionOutcome.NoOp] + Document 무변동 (UDQ_ITER3-4 = B — Iteration 3 영역 한정
+     *    [ExecutionOutcome.NoOp] + Document 무변동 (
      *    PermanentPage 만 허용. EphemeralPage 의 pageSettings 는 부모 PermanentPage 사본 — I-EP2
      *    invariant 에 의해 자식 EphemeralPage 의 pageSettings 변경은 반드시 부모 PermanentPage
      *    PageId 입력으로만 수행 가능).
@@ -240,7 +285,7 @@ sealed interface EditorCommand {
      *    [pageSettings] 로 교체 (immutable copy-on-write — flow / overlays / ephemeralPageIds
      *    보존).
      * 4. [com.starpiece.docunote.domain.layout.LayoutEngine.applyTextFlowChange] 호출 —
-     *    `changedPermanentPageIds = setOf(pageId)` (UDQ_ITER3-9 = A — 변경 PermanentPage 만
+     *    `changedPermanentPageIds = setOf(pageId)` (변경 PermanentPage 만
      *    reflow, 다른 PermanentPage 의 흐름 격리 — I-FP5 정합).
      * 5. cursor / selection 보존 — pageSettings 변경은 paragraph 식별자 / charOffset 자체에는
      *    영향 0 (LayoutEngine 의 reflow 가 caret 화면 좌표 매핑을 자동 갱신).
@@ -265,7 +310,7 @@ sealed interface EditorCommand {
      * ViewModel 이 직전 commit 시점의 [DocumentSnapshot] 을 보유하다 본 command 로 dispatch
      * 합니다.
      *
-     * **UDQ-7 = B** — Editor spec v0.3 §11.4: 본 command 는 UndoStack 에 새 snapshot 을 추가
+     * Editor spec v0.3 §11.4: 본 command 는 UndoStack 에 새 snapshot 을 추가
      * 하지 않습니다.
      *
      * @property snapshot 복원 대상 [DocumentSnapshot].

@@ -16,7 +16,7 @@ import com.starpiece.docunote.domain.layout.model.RectEMU
 import org.junit.Test
 
 /**
- * [PageViewport] 단위 테스트 (DOCUNOTE-158 Iteration 3 Stage 1 — D_ITER3-2 = A).
+ * [PageViewport] 단위 테스트.
  *
  * # 검증 매트릭스 (PV-1 ~ PV-3)
  *
@@ -24,12 +24,12 @@ import org.junit.Test
  * |:-:|---|---|
  * | **PV-1** | data class equality (3 필드 모두 일치 시 equal) | `==` 연산자의 본문 정합 |
  * | **PV-2** | data class equality (단일 필드 차이 시 not equal) | 각 필드의 hashCode / equals 반영 |
- * | **PV-3** | data class copy (필드 변경 후 신규 인스턴스 생성) | Iteration 3 신규 필드 [PageViewport.pageTopContentPx] copy 정합 |
+ * | **PV-3** | data class copy (필드 변경 후 신규 인스턴스 생성) | 신규 필드 [PageViewport.pageTopContentPx] copy 정합 |
  *
  * # 도입 배경
  *
- * Iteration 2 Stage 1 에서 `data class PageViewport(page, pageLocalClip)` 으로 신설되었고,
- * Iteration 3 Stage 1 (D_ITER3-2 = A) 에서 `pageTopContentPx: Float` primary constructor 필드
+ *  `data class PageViewport(page, pageLocalClip)` 으로 신설되었고,
+ *  `pageTopContentPx: Float` primary constructor 필드
  * 가 추가되었다. 본 테스트는 data class 시그니처 격상 후의 equality / copy 정합을 봉인한다.
  *
  * @see PageViewport
@@ -51,7 +51,7 @@ class PageViewportTest : BaseTest() {
     }
 
     /**
-     * PV-2: pageTopContentPx 만 다른 두 PageViewport 는 not equal — Iteration 3 신규 필드의
+     * PV-2: pageTopContentPx 만 다른 두 PageViewport 는 not equal — 신규 필드의
      * equality 영향 봉인.
      */
     @Test

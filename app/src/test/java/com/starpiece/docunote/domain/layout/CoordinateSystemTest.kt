@@ -112,12 +112,13 @@ class CoordinateSystemTest : BaseTest() {
         val dpi = 160f
 
         // When & Then: 0 → 0 변환
-        assertThat(CoordinateSystem.pixelToEMU(0f, dpi)).isEqualTo(0)
-        assertThat(CoordinateSystem.emuToPixel(0, dpi)).isEqualTo(0f)
-        assertThat(CoordinateSystem.pointToEMU(0f)).isEqualTo(0)
-        assertThat(CoordinateSystem.emuToPoint(0)).isEqualTo(0f)
-        assertThat(CoordinateSystem.cmToEMU(0f)).isEqualTo(0)
-        assertThat(CoordinateSystem.emuToCm(0)).isEqualTo(0f)
+        //    (D5=A) — CoordinateSystem 6 함수 Long 격상 정합.
+        assertThat(CoordinateSystem.pixelToEMU(0f, dpi)).isEqualTo(0L)
+        assertThat(CoordinateSystem.emuToPixel(0L, dpi)).isEqualTo(0f)
+        assertThat(CoordinateSystem.pointToEMU(0f)).isEqualTo(0L)
+        assertThat(CoordinateSystem.emuToPoint(0L)).isEqualTo(0f)
+        assertThat(CoordinateSystem.cmToEMU(0f)).isEqualTo(0L)
+        assertThat(CoordinateSystem.emuToCm(0L)).isEqualTo(0f)
     }
 
     @Test
@@ -190,7 +191,7 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    // Test Input Validation: pointToEMU() (Wave 1 Stage 3)
+    // Test Input Validation: pointToEMU (Wave 1 )
     // ========================================================================
 
     @Test
@@ -261,7 +262,7 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    // Test Input Validation: cmToEMU() (Wave 1 Stage 3)
+    // Test Input Validation: cmToEMU (Wave 1 )
     // ========================================================================
 
     @Test
@@ -321,13 +322,14 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    // Test Input Validation: emuToPoint() (Wave 1 Stage 3)
+    // Test Input Validation: emuToPoint (Wave 1 )
     // ========================================================================
 
     @Test
     fun `emuToPoint should accept valid non-negative EMU`() {
         // Given: 정상 범위의 EMU 값
-        val validEmu = listOf(0, 100_000, 177_800, 1_000_000, Int.MAX_VALUE)
+        //    (D5=A) — emuToPoint(Long) 격상 정합 — Long literals.
+        val validEmu = listOf(0L, 100_000L, 177_800L, 1_000_000L, Long.MAX_VALUE)
 
         // When & Then: 예외 없이 변환 성공
         validEmu.forEach { emu ->
@@ -339,7 +341,7 @@ class CoordinateSystemTest : BaseTest() {
     @Test(expected = IllegalArgumentException::class)
     fun `emuToPoint should reject negative EMU`() {
         // Given: 음수 EMU 값
-        val negativeEmu = -127000
+        val negativeEmu = -127000L
 
         // When: 변환 시도
         CoordinateSystem.emuToPoint(negativeEmu)
@@ -348,13 +350,14 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    // Test Input Validation: emuToCm() (Wave 1 Stage 3)
+    // Test Input Validation: emuToCm (Wave 1 )
     // ========================================================================
 
     @Test
     fun `emuToCm should accept valid non-negative EMU`() {
         // Given: 정상 범위의 EMU 값
-        val validEmu = listOf(0, 360_000, 914_400, 10_000_000, Int.MAX_VALUE)
+        //    (D5=A) — emuToCm(Long) 격상 정합 — Long literals.
+        val validEmu = listOf(0L, 360_000L, 914_400L, 10_000_000L, Long.MAX_VALUE)
 
         // When & Then: 예외 없이 변환 성공
         validEmu.forEach { emu ->
@@ -366,7 +369,7 @@ class CoordinateSystemTest : BaseTest() {
     @Test(expected = IllegalArgumentException::class)
     fun `emuToCm should reject negative EMU`() {
         // Given: 음수 EMU 값
-        val negativeEmu = -360000
+        val negativeEmu = -360000L
 
         // When: 변환 시도
         CoordinateSystem.emuToCm(negativeEmu)
@@ -415,7 +418,7 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    // Stage 1 (P0): pixelToEMU() NaN/Infinite 검증 테스트
+    //  (P0): pixelToEMU NaN/Infinite 검증 테스트
     // ========================================================================
 
     @Test
@@ -499,7 +502,7 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    // Stage 2 (P1): pixelToEMU() 범위 검증 테스트
+    //  (P1): pixelToEMU 범위 검증 테스트
     // ========================================================================
 
     @Test
@@ -517,7 +520,7 @@ class CoordinateSystemTest : BaseTest() {
 
     @Test
     fun `pixelToEMU should accept pixel exceeding MAX_SCREEN_DIMENSION`() {
-        // Given: 최대값 초과 픽셀 값 (DOCUNOTE-118: content-space 좌표는 screen dimension 제한 없음)
+        // Given: 최대값 초과 픽셀 값 (: content-space 좌표는 screen dimension 제한 없음)
         val largePixel = CoordinateValidator.MAX_SCREEN_DIMENSION + 1000f
         val dpi = 320f
 
@@ -568,7 +571,7 @@ class CoordinateSystemTest : BaseTest() {
     }
 
     // ========================================================================
-    // DOCUNOTE-146 Stage 8: EMU_PER_MM 신규 const 검증
+    //  : EMU_PER_MM 신규 const 검증
     // ========================================================================
 
     @Test
@@ -592,16 +595,13 @@ class CoordinateSystemTest : BaseTest() {
         assertThat(diff).isAtMost(1)
     }
 
+    // 정합: PageSettings.companion.EMU_PER_MM 폐기 (Page-First Domain Model) — SSoT 는
+    // CoordinateSystem.EMU_PER_MM 단일 위치 . 위임 검증 자체가 무의미해진
+    // 다음의 test 는 EMU_PER_MM SSoT 단일 위치만 직접 검증한다.
     @Test
-    fun `PageSettings EMU_PER_MM should delegate to CoordinateSystem EMU_PER_MM`() {
-        // DOCUNOTE-146 Stage 8: PageSettings.companion.EMU_PER_MM 위임 검증
-        // SSoT 통합으로 두 값은 항상 동일해야 함
-
-        // Given/When: 두 SSoT 위치
-        val pageSettingsValue = com.starpiece.docunote.domain.document.model.PageSettings.EMU_PER_MM
-        val coordinateSystemValue = CoordinateSystem.EMU_PER_MM
-
-        // Then: 정확히 동일
-        assertThat(pageSettingsValue).isEqualTo(coordinateSystemValue)
+    fun `CoordinateSystem EMU_PER_MM is SSoT for mm-to-EMU conversion`() {
+        // Then: 1 mm = 36,000 EMU (ISO/IEC 29500 EMU 표준 + 메트릭 cm 변환 정합)
+        assertThat(CoordinateSystem.EMU_PER_MM).isEqualTo(36_000)
+        assertThat(CoordinateSystem.EMU_PER_CM / 10).isEqualTo(CoordinateSystem.EMU_PER_MM)
     }
 }

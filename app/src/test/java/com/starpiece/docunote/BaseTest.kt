@@ -38,9 +38,9 @@ import org.koin.core.context.stopKoin
  * - @AfterClass: unmockkAll() → 클래스 완료 후 mock 객체 완전 제거
  *
  * 설계 변경 이력:
- * - v1 (2025-10-30 15:57): unmockkAll()을 @AfterClass에 배치
+ * - legacy (2025-10-30 15:57): unmockkAll()을 @AfterClass에 배치
  *   → 문제: 각 클래스 완료 후에만 실행되어 메모리 누적
- * - v2 (2025-10-30 17:00): unmockkAll()을 @After로 이동
+ * - (2025-10-30 17:00): unmockkAll()을 @After로 이동
  *   → 문제: Mock 재생성 오버헤드 증가, 테스트 실행 시간 증가
  * - v3 (2025-10-31 P0 조치): unmockkAll()을 @AfterClass로 복귀
  *   → 해결: Best Practice 준수, Mock 재생성 오버헤드 제거

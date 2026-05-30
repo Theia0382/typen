@@ -30,15 +30,15 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /**
- * DOCUNOTE-154 Stage 2 — `LayoutEngineImpl.merge` 6-step atomic transaction 자체 검증 단위 테스트.
+ *   — `LayoutEngineImpl.merge` 6-step atomic transaction 자체 검증 단위 테스트.
  *
- * # 책임 (Stage 2 영역 — 자체 검증 한정)
+ * # 책임 ( 영역 — 자체 검증 한정)
  *
- * 본 테스트는 Stage 2 산출 (LayoutEngineImpl.merge 본문 + helper) 의 **기본 정상 동작 자체 검증**
+ * 본 테스트는  산출 (LayoutEngineImpl.merge 본문 + helper) 의 **기본 정상 동작 자체 검증**
  * 만 수행한다. 본격 시나리오 매트릭스 (Merge 6 시나리오 + 통합 5 시나리오 + Pre-condition 검증
- * 등) 는 **Stage 3** 영역 (`LayoutEngineMergeTest.kt` + `SplitMergeFixtures.kt` — Planning §3.4.3).
+ * 등) 는 **** 영역 (`LayoutEngineMergeTest.kt` + `SplitMergeFixtures.kt` — Planning §3.4.3).
  *
- * # 검증 매트릭스 (Stage 2 자체 검증 — 8 케이스)
+ * # 검증 매트릭스 ( 자체 검증 — 8 케이스)
  *
  * | # | 시나리오 | 검증 항목 |
  * |---|---------|----------|
@@ -51,13 +51,13 @@ import org.junit.Test
  * | 7 | Pre-condition: 비인접 → MergeFailureException | 사이에 다른 PermanentPage 가 있으면 throw |
  * | 8 | atomic 보장 — 실패 시 외부 Document 영향 0 | catch 후 외부 Document 인스턴스 보존 |
  *
- * # 본 영역 외 (Stage 3 영역)
+ * # 본 영역 외 ( 영역)
  *
  * - 자식 EphemeralPage chain 결합 (anchor.children + merged.children) 시각 검증
- * - merged 자식의 pageSettings 교체 (R3 / UDQ-2 surgical fix) 시각 검증
+ * - merged 자식의 pageSettings 교체 (R3 /  surgical fix) 시각 검증
  * - PageSettings 충돌 (anchor != merged.pageSettings) 정밀 시각 검증
  * - Merge 후 cascading reflow 의 자식 chain 재산출 시각 검증
- * - SplitMergeFixtures (UDQ-5) 신규 객체 + 통합 시나리오
+ * - SplitMergeFixtures  신규 객체 + 통합 시나리오
  *
  * # Domain Layer 순수성
  *
@@ -72,7 +72,6 @@ class LayoutEngineImplMergeTest {
     private fun newEngine(): LayoutEngineImpl = LayoutEngineImpl(
         textMeasurement = MockTextMeasurement(),
         lineBreaker = MockSingleLineBreaker(),
-        defaultDpi = CoordinateSystem.DEFAULT_DPI,
         cacheConfig = LayoutCacheConfig.default()
     )
 

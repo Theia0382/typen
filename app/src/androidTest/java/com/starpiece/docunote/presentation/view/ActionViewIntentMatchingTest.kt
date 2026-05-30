@@ -12,7 +12,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * AndroidManifest intent-filter 매칭 검증 (DOCUNOTE-139 Stage 3, V-3 흡수).
+ * AndroidManifest intent-filter 매칭 검증.
  *
  * `PackageManager.queryIntentActivities` 로 "이 intent 가 MainActivity 로 라우팅되는가?" 를
  * 시스템 자체 매칭 로직을 통해 검증한다. AppNavHost / LibraryRepository 등 다른 컴포넌트 동작은
@@ -20,14 +20,14 @@ import org.junit.runner.RunWith
  *
  * # 케이스 매핑 (Planning §7.1.1)
  *
- * - AV-1: vendor MIME 정확 매칭 → MainActivity 매칭 (DOCUNOTE-127 vendor MIME intent-filter)
+ * - AV-1: vendor MIME 정확 매칭 → MainActivity 매칭
  * - AV-2: vendor MIME 미지정 + .dnote 확장자 → MainActivity 매칭 (pathPattern 폴백)
  * - AV-3: 무관 MIME + 무관 URI → MainActivity 미매칭 (회귀 가드)
  * - AV-10: file:// scheme + .dnote → MainActivity 매칭 (D7, file scheme 폴백)
  *
- * # DOCUNOTE-129 V-3 흡수
+ * 
  *
- * DOCUNOTE-129 의 V-3 deferred 항목 (vendor MIME manifest 매칭 자동화 검증) 을 본 테스트가
+ * V-3 deferred 항목 (vendor MIME manifest 매칭 자동화 검증) 을 본 테스트가
  * 흡수한다. AV-1 (vendor MIME 매칭) + AV-10 (file scheme) 이 핵심 검증 케이스.
  */
 @RunWith(AndroidJUnit4::class)

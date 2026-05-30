@@ -9,8 +9,7 @@ import com.starpiece.docunote.domain.document.model.PageId
  * `resolveSelectionBounds` 가 Page 별로 [SelectionFragment] 1 개씩 반환한다.
  * 한 Page 안에서도 selection 이 여러 line 에 걸친 경우 [rects] 가 line 별 사각형 list 가 된다.
  *
- * 본 타입은 본 Iteration 2 (DOCUNOTE-152) 에서 시그니처만 노출되며, 실 산출 책임은 후속
- * 이슈 (DOCUNOTE-153 cursor / Hit Test) 가 수행한다.
+ * 실 산출 책임은 LayoutEngineImpl 의 cursor / Hit Test 구현이 수행한다.
  *
  * @property pageId selection 단편이 속한 Page 의 식별자
  * @property rects selection 사각형 list (Page-local EMU 좌표, line 별 1 개). 빈 list 는

@@ -24,19 +24,19 @@ import com.starpiece.docunote.domain.layout.model.LineSegment
 import com.starpiece.docunote.domain.layout.model.ParagraphLineLayout
 
 /**
- * LayoutEngine v2 단위 + 통합 테스트용 fixture (DOCUNOTE-152 Iter 2 Stage 7).
+ * LayoutEngine 단위 + 통합 테스트용 fixture .
  *
  * # 책임
  *
- * - v2 entity (Document / PermanentPage / EphemeralPage / FlowRange / TextFlow / Paragraph / Run)
- *   생성 helper 의 Stage 7 영역 한정 fixture.
+ * - entity (Document / PermanentPage / EphemeralPage / FlowRange / TextFlow / Paragraph / Run)
+ *   생성 helper 의  영역 한정 fixture.
  * - Mock [ITextMeasurement] / Mock [ILineBreaker] (단위 테스트 격리용 — Domain Layer 순수성
  *   보존, `androidx.*` 미사용).
  *
  * # 본 fixture 영역 외
  *
- * - Stage 7 외 fixture (TestUtils / DnoteFixtureFactory) — Iter 1 산출 영역
- * - Hit Test / 격상 / Split / Merge fixture — DOCUNOTE-153 / 154 영역
+ * -  외 fixture (TestUtils / DnoteFixtureFactory) —  산출 영역
+ * - Hit Test / 격상 / Split / Merge fixture —  / 154 영역
  *
  * # Domain Layer 순수성
  *
@@ -176,12 +176,11 @@ internal object LayoutEngineV2Fixtures {
  * @property singleLineHeight 모든 line 의 height (EMU). 기본값 50,000 (~5mm).
  */
 internal class MockSingleLineBreaker(
-    private val singleLineHeight: Int = 50_000
+    private val singleLineHeight: Long = 50_000L
 ) : ILineBreaker {
     override fun calculateLineLayout(
         paragraph: Paragraph,
-        contentWidthEMU: Int,
-        dpi: Float
+        contentWidthEmu: Long
     ): ParagraphLineLayout {
         val textLength = paragraph.runs.sumOf { it.text.length }
         val firstRun = paragraph.runs.firstOrNull()
@@ -190,7 +189,7 @@ internal class MockSingleLineBreaker(
                 run = firstRun,
                 startOffset = 0,
                 endOffset = firstRun.text.length,
-                widthEMU = (firstRun.text.length * 1_000) // 1 char = 1,000 EMU
+                widthEMU = (firstRun.text.length * 1_000L) // 1 char = 1,000 EMU
             )
         } else null
 
@@ -201,8 +200,8 @@ internal class MockSingleLineBreaker(
                     lineIndex = 0,
                     segments = listOfNotNull(segment),
                     lineHeight = singleLineHeight,
-                    baselineOffset = (singleLineHeight * 0.8f).toInt(),
-                    width = textLength * 1_000,
+                    baselineOffset = (singleLineHeight * 0.8).toLong(),
+                    width = textLength * 1_000L,
                     endCharOffset = textLength
                 )
             ),
@@ -232,7 +231,7 @@ internal class MockSingleLineBreaker(
  */
 internal class MockMultiLineBreaker(
     private val linesPerParagraph: Int,
-    private val lineHeight: Int = 50_000
+    private val lineHeight: Long = 50_000L
 ) : ILineBreaker {
     init {
         require(linesPerParagraph > 0) { "linesPerParagraph must be positive: $linesPerParagraph" }
@@ -240,8 +239,7 @@ internal class MockMultiLineBreaker(
 
     override fun calculateLineLayout(
         paragraph: Paragraph,
-        contentWidthEMU: Int,
-        dpi: Float
+        contentWidthEmu: Long
     ): ParagraphLineLayout {
         val textLength = paragraph.runs.sumOf { it.text.length }
         val charsPerLine = if (textLength > 0) {
@@ -255,8 +253,8 @@ internal class MockMultiLineBreaker(
                 lineIndex = i,
                 segments = emptyList(),
                 lineHeight = lineHeight,
-                baselineOffset = (lineHeight * 0.8f).toInt(),
-                width = charsPerLine * 1_000,
+                baselineOffset = (lineHeight * 0.8).toLong(),
+                width = charsPerLine * 1_000L,
                 endCharOffset = endChar
             )
         }
@@ -293,11 +291,10 @@ internal class CountingLineBreaker(
 
     override fun calculateLineLayout(
         paragraph: Paragraph,
-        contentWidthEMU: Int,
-        dpi: Float
+        contentWidthEmu: Long
     ): ParagraphLineLayout {
         callCount++
-        return delegate.calculateLineLayout(paragraph, contentWidthEMU, dpi)
+        return delegate.calculateLineLayout(paragraph, contentWidthEmu)
     }
 }
 
@@ -310,9 +307,10 @@ internal class CountingLineBreaker(
  *
  * # 동작
  *
- * 모든 측정 메서드가 단순 fixed value 반환:
- * - [measureTextWidth] → text.length × 1,000f (1 char = 1,000 EMU pseudo-pixel)
- * - [getTextHeight] → 50,000f (50,000 EMU pseudo-pixel)
+ * 모든 측정 메서드가 단순 fixed value 반환 (Long/EMU 단위):
+ * - [measureTextWidth] → text.length × 1,000L (1 char = 1,000 EMU)
+ * - [getTextHeight] → 50,000L (50,000 EMU)
+ * - [getBaselineOffset] → 40,000L (40,000 EMU)
  * - [breakText] → 인자 (start..end) 의 길이만큼 그대로 반환 (줄 바꿈 없음)
  *
  * # Domain Layer 순수성
@@ -329,22 +327,24 @@ internal class MockTextMeasurement : ITextMeasurement {
     override fun measureTextWidth(
         format: TextFormat,
         text: String
-    ): Float = text.length * 1_000f
+    ): Long = text.length * 1_000L
 
     override fun measureTextWidth(
         format: TextFormat,
         text: String,
         start: Int,
         end: Int
-    ): Float = (end - start) * 1_000f
+    ): Long = (end - start) * 1_000L
 
-    override fun getTextHeight(format: TextFormat): Float = 50_000f
+    override fun getTextHeight(format: TextFormat): Long = 50_000L
+
+    override fun getBaselineOffset(format: TextFormat): Long = 40_000L
 
     override fun breakText(
         format: TextFormat,
         text: String,
         start: Int,
         end: Int,
-        maxWidthPixel: Float
+        maxWidthEmu: Long
     ): Int = end - start
 }

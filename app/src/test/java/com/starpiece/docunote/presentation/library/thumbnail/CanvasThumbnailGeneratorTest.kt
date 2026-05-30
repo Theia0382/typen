@@ -5,6 +5,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.common.logging.Logger
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.image.ImageByteSourceResolver
 import com.starpiece.docunote.presentation.layout.FontResolver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
@@ -17,7 +18,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * [CanvasThumbnailGenerator] 단위 테스트 (DOCUNOTE-135 Stage 1 Step 7)
+ * [CanvasThumbnailGenerator] 단위 테스트
  *
  * # 검증 시나리오 (TG-1 ~ TG-6)
  *
@@ -53,10 +54,17 @@ class CanvasThumbnailGeneratorTest : BaseTest() {
     @Before
     fun setup() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        // DOCUNOTE-142 Stage 4: Robolectric 환경에서 실제 FontResolver 사용
-        // (isIncludeAndroidResources = true 로 main assets 공유, Stage 1 폰트 6개 로드 가능)
+        // Robolectric 환경에서 실제 FontResolver 사용
+        // (isIncludeAndroidResources = true 로 main assets 공유)
         val fontResolver = FontResolver(context.assets)
-        stackFactory = ThumbnailRenderingStackFactory(context, noopLogger, fontResolver)
+        // byteSourceResolver 인자 명시 주입.
+        //   테스트 영역 안 placeholder fallback 영역 안 EMPTY resolver 정합.
+        stackFactory = ThumbnailRenderingStackFactory(
+            context = context,
+            logger = noopLogger,
+            fontResolver = fontResolver,
+            byteSourceResolver = ImageByteSourceResolver.EMPTY,
+        )
         generator = CanvasThumbnailGenerator(
             stackFactory = stackFactory,
             width = 100,    // 테스트 속도 위해 작은 사이즈

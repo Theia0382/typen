@@ -2,11 +2,12 @@ package com.starpiece.docunote.domain.shape
 
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 
 /**
- * 도형 빌더 엔진 인터페이스 — Page-First Domain Model v2 정합 (DOCUNOTE-158 Stage 3).
+ * 도형 빌더 엔진 인터페이스 — Page-First Domain Model.
  *
  * # 책임 (builder-only)
  *
@@ -15,18 +16,18 @@ import com.starpiece.docunote.domain.shape.model.ShapeType
  * 수행하며 — Document mutation (Page.overlays 추가) 은 호출자 ([com.starpiece.docunote.application.viewmodel.ShapeViewModel])
  * 가 [com.starpiece.docunote.domain.editor.EditorCommand.AddOverlay] 로 dispatch 합니다.
  *
- * # v1 → v2 마이그레이션 (DOCUNOTE-158 Stage 3 — Tier B-2)
+ * # 도메인 모델
  *
- * - v1 `Paragraph.addElement` 직접 호출 + `parentParagraph` 양방향 참조 설정 책임 폐기
+ * - legacy `Paragraph.addElement` 직접 호출 + `parentParagraph` 양방향 참조 설정 책임 폐기
  *   → Document mutation 은 [com.starpiece.docunote.domain.editor.EditorEngine] 의 4-step
  *   atomic transaction 으로 통합.
- * - v1 `getShape(shapeId: String)` / `getShapesInParagraph` / `getAllShapes` /
+ * - legacy `getShape(shapeId: String)` / `getShapesInParagraph` / `getAllShapes` /
  *   `updateGeometry` / `updateStyle` / `applyTransform` / `deleteShape` / `findShapeAt`
  *   직접 호출 패턴 폐기 → Page.overlays 조회 / 변경은 호출자 (ViewModel) 가
  *   [com.starpiece.docunote.domain.document.model.Document] / [com.starpiece.docunote.domain.document.model.Page]
  *   immutable copy-on-write 로 직접 수행 (HandwritingViewModel.eraseStrokeElementsAt
  *   패턴 정합).
- * - v1 `id: String` → v2 [com.starpiece.docunote.domain.document.model.ElementId] 정합 —
+ * - legacy `id: String` → [com.starpiece.docunote.domain.document.model.ElementId] 정합 —
  *   builder 가 새 ElementId 를 자동 발급.
  *
  * # 사용 예
@@ -60,7 +61,7 @@ interface ShapeEngine {
      * # invariant 보장
      *
      * - **I-PE1**: `bounds.width > 0 && bounds.height > 0` — 단일 점 / 정지 도형의 경우
-     *   builder 가 [BOUNDS_EPSILON_EMU] padding 을 자동 적용합니다.
+     *   builder 가 [RectEMU.EPSILON] padding 을 자동 적용합니다.
      *
      * @param type 도형 타입 (LINE / RECTANGLE / ELLIPSE / POLYGON / ARROW / TEXT_BOX).
      * @param startEMU 시작점 (page-local EMU).
@@ -78,11 +79,4 @@ interface ShapeEngine {
         zOrder: Int = 0
     ): ShapeElement
 
-    companion object {
-        /**
-         * bounds padding (EMU) — I-PE1 invariant 보장을 위한 epsilon (1 EMU = 1/914400 inch,
-         * 시각적 영향 0).
-         */
-        const val BOUNDS_EPSILON_EMU = 1
-    }
 }

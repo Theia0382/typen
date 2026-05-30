@@ -6,7 +6,7 @@ package com.starpiece.docunote.domain.exception
  * 문서 관리와 관련된 모든 예외의 최상위 클래스입니다.
  * sealed class를 사용하여 타입 안전성을 보장합니다.
  *
- * MVP Phase 1 예외 타입:
+ * 현재 예외 타입:
  * - FileNotFoundException: 파일을 찾을 수 없음
  * - IOException: 파일 I/O 오류
  * - InsufficientStorageException: 저장 공간 부족
@@ -14,7 +14,7 @@ package com.starpiece.docunote.domain.exception
  * - SerializationException: 직렬화 오류
  * - DeserializationException: 역직렬화 오류
  *
- * Phase 2 추가:
+ * 향후 추가 예정:
  * - VersionConflictException: 버전 충돌
  * - PermissionDeniedException: 권한 거부
  *

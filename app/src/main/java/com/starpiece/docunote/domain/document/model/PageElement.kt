@@ -54,7 +54,7 @@ sealed interface PageElement {
      * - **I-PE1**: bounds 평행 이동은 width / height 를 변경하지 않으므로 자동 보존.
      * - **id / zOrder / 자식 inline 필드** 모두 보존 (좌표 외 모든 필드 불변).
      *
-     * **deltaY 타입** (UDQ-4 결정):
+     * **deltaY 타입**:
      * - 시그니처는 `Long` 으로 선언 — Spec §9.3 Step 1 의 `deltaY` 산출 공식 (overlay
      *   배치 / contentArea 산출 등) 이 의미 단위로 long-safe (오버플로우 0).
      * - 자식 구현체 안에서 [RectEMU] (Int 보유) 와 [com.starpiece.docunote.domain.handwriting.model.StrokePoint]

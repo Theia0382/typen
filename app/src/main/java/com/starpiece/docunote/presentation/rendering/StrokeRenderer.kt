@@ -4,18 +4,18 @@ import android.graphics.Canvas
 import com.starpiece.docunote.domain.document.model.StrokeElement
 
 /**
- * 손글씨 sub-renderer interface (DOCUNOTE-157 Renderer Pipeline 재설계).
+ * 손글씨 sub-renderer interface.
  *
  * # 책임 (Renderer spec v0.1 §11.3)
  *
- * Page-First Domain Model v2 의 [StrokeElement] 를 page-local 좌표계 안에서 단일 책임으로
+ * Page-First Domain Model 의 [StrokeElement] 를 page-local 좌표계 안에서 단일 책임으로
  * 렌더링한다. 결정론적 Brush 정책 (Catmull-Rom Spline 보간 + variable-width outline path +
  * tangent-continuous caps) 의 시각 결과를 책임진다.
  *
  * 본 interface 는 다음을 명시적으로 책임지지 않는다 (책임 분리):
  *
  * - 좌표 변환 (EMU ↔ pixel) — `CoordinateSystem` 책임
- * - Stroke 입력 / 편집 / 자료 구조 — `StrokeEngine` 책임
+ * - Stroke 입력 / 편집 / 자료 구조 — HandwritingViewModel 책임
  * - 텍스트 / 도형 / 이미지 / 배경 — 별도 sub-renderer 책임
  *
  * # 좌표 계약

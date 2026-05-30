@@ -45,7 +45,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * [DefaultPageRenderer] 단위 테스트 (DOCUNOTE-157 Stage 4).
+ * [DefaultPageRenderer] 단위 테스트.
  *
  * # 검증 매트릭스 (DPR-1 ~ DPR-12)
  *
@@ -86,6 +86,23 @@ class DefaultPageRendererTest : BaseTest() {
     private lateinit var backgroundRenderer: BackgroundRenderer
     private lateinit var pageRenderer: DefaultPageRenderer
 
+    /**
+     * paragraphId.raw -> ParagraphLineLayout 매핑 registry.
+     *
+     * # MockK + inline value class 우회
+     *
+     * MockK 5.x 가 `@JvmInline value class ParagraphId(raw: String)` 의 invocation argument
+     * 를 unboxed `String` 으로 capture 함. `eq(paragraphId)` matcher 가 boxed 비교를 시도하여
+     * stub 매칭 실패 → mockk relaxed default 반환 (totalHeight=0) → main code 의 `accumulatedY`
+     * 누적 실패.
+     *
+     * 표준 우회 — 단일 stub (`every { getLineLayout(any(), any(), any()) }`) + `answers` block
+     * 에서 `secondArg<String>()` 으로 unboxed raw 직접 추출하여 registry lookup. `stubLineLayout`
+     * 은 registry 에 lineLayout 을 등록할 뿐 매번 새 stub 을 등록하지 않으므로 마지막 stub
+     * 우선 issue 가 없다.
+     */
+    private val lineLayoutRegistry = mutableMapOf<String, ParagraphLineLayout>()
+
     /** A4 PageSettings 기본 contentArea (margins 적용 후). */
     private val contentArea = RectEMU(
         left = 1_440_000,
@@ -113,6 +130,14 @@ class DefaultPageRendererTest : BaseTest() {
 
         // computeContentArea 기본 stub — A4 contentArea 반환
         every { layoutEngine.computeContentArea(any()) } returns contentArea
+
+        // getLineLayout 의 registry-based stub.
+        // MockK 의 inline value class 우회 (위 lineLayoutRegistry docstring 참조).
+        lineLayoutRegistry.clear()
+        every { layoutEngine.getLineLayout(any(), any(), any()) } answers {
+            val invokedParagraphIdRaw = secondArg<String>()
+            lineLayoutRegistry[invokedParagraphIdRaw]
+        }
     }
 
     /**
@@ -180,8 +205,8 @@ class DefaultPageRendererTest : BaseTest() {
         val canvas = mockk<Canvas>(relaxed = true)
         val para0Id = ParagraphId.generate()
         val para1Id = ParagraphId.generate()
-        val para0Height = 360_000
-        val para1Height = 720_000
+        val para0Height = 360_000L
+        val para1Height = 720_000L
         val page = PermanentPage(
             id = PageId.generate(),
             pageSettings = PageSettings.DEFAULT,
@@ -200,26 +225,29 @@ class DefaultPageRendererTest : BaseTest() {
 
         pageRenderer.render(canvas, document, page, mediaContext)
 
-        // 첫 paragraph: paragraphTopPageLocal = (contentArea.left, contentArea.top)
-        // 두 번째 paragraph: paragraphTopPageLocal = (contentArea.left, contentArea.top + 360_000)
-        verify(exactly = 1) {
+        // capture-based 검증.
+        // MockK 의 `eq(PointEMU(...))` 매칭은 `verify(exactly = 1)` per pattern 으로 cover 가능
+        // 하지만 paragraphTopPageLocal 의 누적 advance 결정론을 검증하려면 호출 순서가 중요하다.
+        // capture 리스트로 두 호출의 paragraphTopPageLocal 을 순서대로 받아 invariant 검증.
+        // 첫 paragraph: (contentArea.left, contentArea.top) — accumulatedY = 0
+        // 두 번째 paragraph: (contentArea.left, contentArea.top + para0Height) — accumulatedY = para0Height
+        val pointSlots = mutableListOf<PointEMU>()
+        verify(exactly = 2) {
             textRenderer.renderParagraph(
-                canvas,
-                any(),
-                any(),
-                PointEMU(contentArea.left, contentArea.top),
-                mediaContext
+                canvas = canvas,
+                paragraph = any(),
+                lineLayout = any(),
+                paragraphTopPageLocal = capture(pointSlots),
+                mediaContext = mediaContext
             )
         }
-        verify(exactly = 1) {
-            textRenderer.renderParagraph(
-                canvas,
-                any(),
-                any(),
-                PointEMU(contentArea.left, contentArea.top + para0Height),
-                mediaContext
-            )
-        }
+        assertThat(pointSlots).hasSize(2)
+        assertThat(pointSlots[0]).isEqualTo(
+            PointEMU(contentArea.left, contentArea.top)
+        )
+        assertThat(pointSlots[1]).isEqualTo(
+            PointEMU(contentArea.left, contentArea.top + para0Height)
+        )
     }
 
     /**
@@ -447,7 +475,7 @@ class DefaultPageRendererTest : BaseTest() {
             flow = TextFlow(paragraphs = paragraphs)
         )
         val document = Document(DocumentId.generate(), listOf(page), null)
-        val paraHeight = 360_000
+        val paraHeight = 360_000L
         paragraphIds.forEach { stubLineLayout(it, totalHeight = paraHeight) }
 
         // dirtyRect = 첫 paragraph 만 포함 (top = contentArea.top, height = paraHeight - 10)
@@ -541,10 +569,9 @@ class DefaultPageRendererTest : BaseTest() {
             flow = TextFlow(paragraphs = listOf(makeParagraph(paragraphId, "p")))
         )
         val document = Document(DocumentId.generate(), listOf(page), null)
-        // getLineLayout 가 null 반환 (cache miss) — stub 안 함 (default mockk relaxed = null 반환)
-        every {
-            layoutEngine.getLineLayout(any(), eq(paragraphId), any())
-        } returns null
+        // [stubLineLayout] 호출 안 함 → [lineLayoutRegistry]
+        // 에 등록되지 않음 → [setUp] 의 single stub 이 `lineLayoutRegistry[paragraphIdRaw]` lookup
+        // 결과 null 반환 (cache miss 시뮬레이션).
         val mediaContext = makeMediaContext()
 
         pageRenderer.render(canvas, document, page, mediaContext)
@@ -615,13 +642,13 @@ class DefaultPageRendererTest : BaseTest() {
      * [LayoutEngine.getLineLayout] 의 반환을 stub — paragraphId 별로 [ParagraphLineLayout]
      * 을 1 line 으로 단순 모킹.
      */
-    private fun stubLineLayout(paragraphId: ParagraphId, totalHeight: Int) {
+    private fun stubLineLayout(paragraphId: ParagraphId, totalHeight: Long) {
         val singleLine = LineInfo(
             lineIndex = 0,
             segments = emptyList(),
             lineHeight = totalHeight,
-            baselineOffset = (totalHeight * 0.8).toInt(),
-            width = 0,
+            baselineOffset = (totalHeight * 0.8).toLong(),
+            width = 0L,
             endCharOffset = 0
         )
         val lineLayout = ParagraphLineLayout(
@@ -629,9 +656,9 @@ class DefaultPageRendererTest : BaseTest() {
             lines = listOf(singleLine),
             totalHeight = totalHeight
         )
-        every {
-            layoutEngine.getLineLayout(any(), eq(paragraphId), any())
-        } returns lineLayout
+        // registry 등록 (stub 은 [setUp] 의 단일 stub).
+        // MockK + inline value class 호환성 우회 (위 [lineLayoutRegistry] docstring 참조).
+        lineLayoutRegistry[paragraphId.raw] = lineLayout
     }
 
     private fun makeStrokeElement(

@@ -7,7 +7,7 @@ import org.junit.Test
 /**
  * DpiConstants 단위 테스트
  *
- * DOCUNOTE-146 Stage 1 — DPI 등식 SSoT 검증.
+ *   — DPI 등식 SSoT 검증.
  *
  * 검증 항목:
  * 1. [DpiConstants.densityToDpi] 변환 정확성 (mdpi / xhdpi / xxhdpi)

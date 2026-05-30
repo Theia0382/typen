@@ -21,7 +21,7 @@ import org.koin.core.context.GlobalContext
 import java.io.File
 
 /**
- * ACTION_VIEW + importFromUri + navigate 통합 검증 (DOCUNOTE-139 Stage 3, E2E).
+ * ACTION_VIEW + importFromUri + navigate 통합 검증 (E2E).
  *
  * AppNavHost LaunchedEffect 가 MainActivity 의 `pendingViewIntent` 를 collect 하여
  * `LibraryRepository.importFromUri` 를 호출하고, 성공 시 editor 로 navigate 하는 흐름을
