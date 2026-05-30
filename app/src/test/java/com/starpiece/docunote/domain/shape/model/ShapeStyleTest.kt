@@ -11,7 +11,7 @@ import org.junit.Test
  * - ShapeStyle: 기본값, with* 메서드, DEFAULT 상수, copy
  * - LineStyle: 기본값, 프로퍼티
  * - FillStyle: 기본값, 프로퍼티
- * - LineDash: toDashIntervals()
+ * - LineDash: enum 값 확인
  * - LineCap, LineJoin, FillType: enum 값 확인
  */
 class ShapeStyleTest : BaseTest() {
@@ -198,47 +198,6 @@ class ShapeStyleTest : BaseTest() {
         assertThat(fill.type).isEqualTo(FillType.SOLID)
         assertThat(fill.color).isEqualTo(0xFF00FF00.toInt())
         assertThat(fill.alpha).isEqualTo(128)
-    }
-
-    // ========================================================================
-    // LineDash.toDashIntervals() 테스트
-    // ========================================================================
-
-    @Test
-    fun `SOLID toDashIntervals returns null`() {
-        assertThat(LineDash.SOLID.toDashIntervals(2.0f)).isNull()
-    }
-
-    @Test
-    fun `DASH toDashIntervals returns correct intervals`() {
-        val intervals = LineDash.DASH.toDashIntervals(2.0f)
-
-        assertThat(intervals).isNotNull()
-        assertThat(intervals!!.size).isEqualTo(2)
-        assertThat(intervals[0]).isEqualTo(8.0f)  // strokeWidth * 4
-        assertThat(intervals[1]).isEqualTo(4.0f)  // strokeWidth * 2
-    }
-
-    @Test
-    fun `DOT toDashIntervals returns correct intervals`() {
-        val intervals = LineDash.DOT.toDashIntervals(3.0f)
-
-        assertThat(intervals).isNotNull()
-        assertThat(intervals!!.size).isEqualTo(2)
-        assertThat(intervals[0]).isEqualTo(3.0f)  // strokeWidth
-        assertThat(intervals[1]).isEqualTo(6.0f)  // strokeWidth * 2
-    }
-
-    @Test
-    fun `DASH_DOT toDashIntervals returns correct 4-element intervals`() {
-        val intervals = LineDash.DASH_DOT.toDashIntervals(2.0f)
-
-        assertThat(intervals).isNotNull()
-        assertThat(intervals!!.size).isEqualTo(4)
-        assertThat(intervals[0]).isEqualTo(8.0f)   // strokeWidth * 4
-        assertThat(intervals[1]).isEqualTo(4.0f)   // strokeWidth * 2
-        assertThat(intervals[2]).isEqualTo(2.0f)   // strokeWidth
-        assertThat(intervals[3]).isEqualTo(4.0f)   // strokeWidth * 2
     }
 
     // ========================================================================

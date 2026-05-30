@@ -488,12 +488,17 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
             LineJoin.BEVEL -> Paint.Join.BEVEL
         }
 
-        // DashPathEffect 적용 (SOLID이면 null로 해제)
-        val intervals = lineStyle.dashPattern.toDashIntervals(linePaint.strokeWidth)
-        linePaint.pathEffect = if (intervals != null) {
-            DashPathEffect(intervals, 0f)
-        } else {
-            null
+        // DashPathEffect 적용 (SOLID이면 null로 해제).
+        // LineDash → DashPathEffect 변환은 Android DashPathEffect (Presentation Layer) 의존이므로
+        // Domain Layer (LineDash enum) 에서 분리하여 본 renderer 내부에서 처리.
+        val sw = linePaint.strokeWidth
+        linePaint.pathEffect = when (lineStyle.dashPattern) {
+            LineDash.SOLID -> null
+            LineDash.DASH -> DashPathEffect(floatArrayOf(sw * 4, sw * 2), 0f)
+            LineDash.DOT -> DashPathEffect(floatArrayOf(sw, sw * 2), 0f)
+            LineDash.DASH_DOT -> DashPathEffect(
+                floatArrayOf(sw * 4, sw * 2, sw, sw * 2), 0f
+            )
         }
     }
 
