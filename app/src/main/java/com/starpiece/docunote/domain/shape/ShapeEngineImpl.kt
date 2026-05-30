@@ -2,7 +2,6 @@ package com.starpiece.docunote.domain.shape
 
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ShapeElement
-import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
@@ -56,7 +55,7 @@ class ShapeEngineImpl : ShapeEngine {
         val rawBounds = geometry.calculateBounds()
 
         // 3. I-PE1 invariant 보장: width / height > 0 (단일 점 / 정지 도형 padding).
-        val bounds = ensurePositiveBounds(rawBounds)
+        val bounds = rawBounds.ensurePositive()
 
         // 4. immutable ShapeElement 산출 (ElementId 신규 발급).
         return ShapeElement(
@@ -69,30 +68,4 @@ class ShapeEngineImpl : ShapeEngine {
         )
     }
 
-    /**
-     * I-PE1 invariant 보장 — `bounds.width > 0 && bounds.height > 0` 를 위한 epsilon padding
-     * 적용.
-     *
-     * 단일 점 도형 / 동일 좌표 시작점-끝점의 경우 calculateBounds 가 width / height = 0 인
-     * RectEMU 를 산출할 수 있으므로, [RectEMU.EPSILON] padding 을 right /
-     * bottom 에 적용합니다 (1 EMU = 1/914400 inch, 시각적 영향 0).
-     */
-    private fun ensurePositiveBounds(bounds: RectEMU): RectEMU {
-        val right = if (bounds.right > bounds.left) {
-            bounds.right
-        } else {
-            bounds.left + RectEMU.EPSILON
-        }
-        val bottom = if (bounds.bottom > bounds.top) {
-            bounds.bottom
-        } else {
-            bounds.top + RectEMU.EPSILON
-        }
-        return RectEMU(
-            left = bounds.left,
-            top = bounds.top,
-            right = right,
-            bottom = bottom
-        )
-    }
 }

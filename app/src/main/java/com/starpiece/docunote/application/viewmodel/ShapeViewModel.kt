@@ -398,7 +398,7 @@ class ShapeViewModel(
 
         val oldBounds = element.geometry.calculateBounds()
         val newGeometry = calculateResizedGeometry(element, handle, deltaX, deltaY)
-        val newBounds = ensurePositiveBounds(newGeometry.calculateBounds())
+        val newBounds = newGeometry.calculateBounds().ensurePositive()
 
         // 회전된 도형: geometry 중심 이동에 의한 시각적 밀림 보정.
         // compensation = dc * (R(θ) - I) → θ=0 이면 보정 없음.
@@ -592,22 +592,6 @@ class ShapeViewModel(
             )
             else -> page
         }
-    }
-
-    /**
-     * I-PE1 invariant 보장 — `bounds.width > 0 && bounds.height > 0` 위한 epsilon padding.
-     *
-     * epsilon SSoT: [RectEMU.EPSILON].
-     */
-    private fun ensurePositiveBounds(bounds: RectEMU): RectEMU {
-        val right = if (bounds.right > bounds.left) bounds.right else bounds.left + RectEMU.EPSILON
-        val bottom = if (bounds.bottom > bounds.top) bounds.bottom else bounds.top + RectEMU.EPSILON
-        return RectEMU(
-            left = bounds.left,
-            top = bounds.top,
-            right = right,
-            bottom = bottom
-        )
     }
 
     /**
