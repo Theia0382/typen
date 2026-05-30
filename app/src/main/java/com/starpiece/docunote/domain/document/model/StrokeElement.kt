@@ -97,4 +97,71 @@ class StrokeElement(
             points = translatedPoints
         )
     }
+
+    companion object {
+
+        /**
+         * 신규 [StrokeElement] 의 default zOrder.
+         *
+         * 같은 Page 안 overlay 렌더 순서 기본값. 모든 StrokeElement 산출 site 의 SSoT.
+         */
+        const val DEFAULT_Z_ORDER = 0
+
+        /**
+         * [StrokePoint] list + 펜 속성으로부터 immutable [StrokeElement] 를 산출하는 factory.
+         *
+         * # bounds 산출 정책 (I-PE1 invariant 보장)
+         *
+         * 누적된 point 의 (x, y) min/max 로부터 [RectEMU] 를 산출하며, 단일 점 / 정지 stroke
+         * 의 경우 [RectEMU.EPSILON] 만큼의 padding 을 자동 적용하여 I-PE1 (width > 0 && height > 0)
+         * invariant 를 보장합니다.
+         *
+         * [ElementId.generate] 로 신규 ID 발급, [DEFAULT_Z_ORDER] 로 zOrder 설정.
+         *
+         * @param points 스트로크 점 sequence (page-local EMU 좌표 + 필압). 비어있으면 안 됩니다.
+         * @param penType 펜 타입 ([PenType]).
+         * @param color ARGB Int 색상.
+         * @param baseWidth 기본 선 굵기 (Points 단위).
+         * @return 산출된 [StrokeElement].
+         * @throws IllegalArgumentException [points] 가 비어있는 경우.
+         */
+        fun create(
+            points: List<StrokePoint>,
+            penType: PenType,
+            color: Int,
+            baseWidth: Float
+        ): StrokeElement {
+            require(points.isNotEmpty()) {
+                "StrokeElement.create: points must not be empty"
+            }
+
+            var minX = Long.MAX_VALUE
+            var maxX = Long.MIN_VALUE
+            var minY = Long.MAX_VALUE
+            var maxY = Long.MIN_VALUE
+            for (point in points) {
+                if (point.x < minX) minX = point.x
+                if (point.x > maxX) maxX = point.x
+                if (point.y < minY) minY = point.y
+                if (point.y > maxY) maxY = point.y
+            }
+
+            val bounds = RectEMU(
+                left = minX,
+                top = minY,
+                right = if (maxX > minX) maxX else minX + RectEMU.EPSILON,
+                bottom = if (maxY > minY) maxY else minY + RectEMU.EPSILON
+            )
+
+            return StrokeElement(
+                id = ElementId.generate(),
+                bounds = bounds,
+                zOrder = DEFAULT_Z_ORDER,
+                penType = penType,
+                color = color,
+                baseWidth = baseWidth,
+                points = points
+            )
+        }
+    }
 }

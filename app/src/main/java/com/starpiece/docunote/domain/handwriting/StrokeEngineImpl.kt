@@ -1,10 +1,8 @@
 package com.starpiece.docunote.domain.handwriting
 
-import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.StrokeElement
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
-import com.starpiece.docunote.domain.layout.model.RectEMU
 
 /**
  * [StrokeEngine] 의 표준 구현 — Page-First Domain Model.
@@ -114,41 +112,16 @@ class StrokeEngineImpl(
     /**
      * point buffer 로부터 immutable [StrokeElement] 인스턴스를 산출합니다.
      *
-     * # bounds 산출 정책 (I-PE1 invariant 보장)
-     *
-     * 누적된 point 의 (x, y) min/max 로부터 [RectEMU] 를 산출합니다. 단일 점 또는 동일
-     * 좌표 점 stroke 의 경우 width / height 가 0 이 되어 [com.starpiece.docunote.domain.document.exception.DomainInvariantViolation]
-     * (I-PE1) 이 발생할 수 있으므로, [RectEMU.EPSILON] 만큼의 padding 을 자동 적용
-     * 합니다 (1 EMU = 1/914400 inch — 시각적 영향 없음).
+     * [StrokeElement.Companion.create] factory 에 위임 (SSoT).
      */
     private fun buildStrokeElementFromBuffer(
         buffer: List<StrokePoint>
-    ): StrokeElement {
-        val xs = buffer.map { it.x }
-        val ys = buffer.map { it.y }
-        val minX = xs.min()
-        val maxX = xs.max()
-        val minY = ys.min()
-        val maxY = ys.max()
-
-        // I-PE1 보장: width / height > 0 (단일 점 / 정지 stroke padding 적용).
-        val left = minX
-        val top = minY
-        val right = if (maxX > minX) maxX else minX + RectEMU.EPSILON
-        val bottom = if (maxY > minY) maxY else minY + RectEMU.EPSILON
-
-        val bounds = RectEMU(left = left, top = top, right = right, bottom = bottom)
-
-        return StrokeElement(
-            id = ElementId.generate(),
-            bounds = bounds,
-            zOrder = DEFAULT_Z_ORDER,
-            penType = penConfig.penType,
-            color = penConfig.color,
-            baseWidth = penConfig.baseWidth,
-            points = buffer.toList()  // immutable snapshot
-        )
-    }
+    ): StrokeElement = StrokeElement.create(
+        points = buffer.toList(),
+        penType = penConfig.penType,
+        color = penConfig.color,
+        baseWidth = penConfig.baseWidth
+    )
 
     /**
      * StrokePoint 생성 — 좌표와 필압 정보로 새 [StrokePoint] 를 산출합니다.
@@ -171,14 +144,5 @@ class StrokeEngineImpl(
          * 최소 유효 point 개수 — Catmull-Rom 보간이 의미를 가지는 최소치.
          */
         const val MIN_VALID_POINT_COUNT = 2
-
-        /**
-         * 신규 [StrokeElement] 의 default zOrder — 기존 overlay 위에 그려지도록 큰 값.
-         *
-         * 정확한 zOrder 정렬은 호출자 (HandwritingViewModel / EditorViewModel) 가 Page
-         * 안 기존 overlay 들의 max(zOrder) + 1 등으로 산정하여 [StrokeElement.zOrder]
-         * 를 갱신할 수 있습니다 (immutable copy + ElementId 보존).
-         */
-        const val DEFAULT_Z_ORDER = 0
     }
 }
