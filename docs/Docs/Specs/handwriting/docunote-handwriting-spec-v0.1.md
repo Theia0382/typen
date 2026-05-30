@@ -38,76 +38,55 @@ Handwriting Module은 손글씨 입력 처리, 벡터 기반 결정론적 Brush 
 
 ### 1.2 아키텍처 개요
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│  Domain Layer                                               │
-│  domain/handwriting/                                        │
-│    ├── brush/DeterministicBrush.kt     결정론적 굵기 산출    │
-│    └── model/                                               │
-│        ├── BrushProfile.kt             펜 프로파일           │
-│        ├── PenType.kt                  펜 타입 enum          │
-│        ├── PenConfig.kt                펜 설정               │
-│        ├── PenColors.kt                일반 펜 색상 팔레트   │
-│        ├── EraserMode.kt               지우개 모드 enum      │
-│        └── StrokePoint.kt              스트로크 좌표 + 필압  │
-│  domain/document/model/                                     │
-│    ├── StrokeElement.kt                PageElement 자식      │
-│    └── PageElement.kt                  sealed super type     │
-└─────────────────────────────────────────────────────────────┘
-               ↓ (의존)
-┌─────────────────────────────────────────────────────────────┐
-│  Application Layer                                          │
-│  application/viewmodel/                                     │
-│    └── HandwritingViewModel.kt         스트로크 수집 + 지우개│
-└─────────────────────────────────────────────────────────────┘
-               ↓ (의존)
-┌─────────────────────────────────────────────────────────────┐
-│  Presentation Layer                                         │
-│  presentation/                                              │
-│    ├── handwriting/rendering/                                │
-│    │   └── HandwritingRenderer.kt      영구 stroke 렌더러   │
-│    ├── rendering/                                           │
-│    │   ├── StrokeRenderer.kt           sub-renderer 인터페이스│
-│    │   └── StrokePathGenerator.kt      Path 생성기           │
-│    └── compose/screens/layers/                              │
-│        ├── BrushPathBuilder.kt         Path/Paint 산출 SSoT │
-│        ├── InkPreviewLayer.kt          실시간 preview Layer  │
-│        └── EraserCursorDefaults.kt     ERASER 커서 상수      │
-└─────────────────────────────────────────────────────────────┘
+```mermaid
+graph TB
+    subgraph Domain["Domain Layer"]
+        DeterministicBrush["brush/DeterministicBrush.kt<br/>결정론적 굵기 산출"]
+        BrushProfile["model/BrushProfile.kt"]
+        PenType["model/PenType.kt"]
+        PenConfig["model/PenConfig.kt"]
+        PenColors["model/PenColors.kt"]
+        EraserMode["model/EraserMode.kt"]
+        StrokePoint["model/StrokePoint.kt"]
+        StrokeElement["document/model/StrokeElement.kt<br/>PageElement 자식"]
+        PageElement["document/model/PageElement.kt<br/>sealed super type"]
+    end
+
+    subgraph Application["Application Layer"]
+        HandwritingVM["viewmodel/HandwritingViewModel.kt<br/>스트로크 수집 + 지우개"]
+    end
+
+    subgraph Presentation["Presentation Layer"]
+        HandwritingRenderer["handwriting/rendering/HandwritingRenderer.kt<br/>영구 stroke 렌더러"]
+        StrokeRenderer["rendering/StrokeRenderer.kt<br/>sub-renderer interface"]
+        StrokePathGenerator["rendering/StrokePathGenerator.kt<br/>Path 생성기"]
+        BrushPathBuilder["compose/layers/BrushPathBuilder.kt<br/>Path/Paint 산출 SSoT"]
+        InkPreviewLayer["compose/layers/InkPreviewLayer.kt<br/>실시간 preview"]
+        EraserCursorDefaults["compose/layers/EraserCursorDefaults.kt<br/>ERASER 커서 상수"]
+    end
+
+    Domain --> Application
+    Application --> Presentation
+    HandwritingRenderer -.->|implements| StrokeRenderer
 ```
 
 ### 1.3 데이터 흐름 요약
 
-```
-[사용자 입력]
-    │
-    ▼
-EditorInputLayer (pointer event 추적)
-    │ startLiveStroke / continueLiveStroke / endLiveStroke
-    ▼
-HandwritingViewModel (Application Layer)
-    │
-    ├─ liveStrokePoints StateFlow → InkPreviewLayer (실시간 preview)
-    │                                    │
-    │                                    ▼
-    │                              BrushPathBuilder → StrokePathGenerator
-    │                                    │
-    │                                    ▼
-    │                              Canvas.drawPath (Compose Canvas)
-    │
-    └─ endLiveStroke → StrokeElement.create()
-                           │
-                           ▼
-                     EditorCommand.AddOverlay dispatch
-                           │
-                           ▼
-                     Page.overlays (영구 저장)
-                           │
-                           ▼
-                     HandwritingRenderer.render (영구 렌더링)
-                           │
-                           ▼
-                     BrushPathBuilder → StrokePathGenerator → Canvas.drawPath
+```mermaid
+flowchart TD
+    UserInput["사용자 입력"] --> InputLayer["EditorInputLayer<br/>pointer event 추적"]
+    InputLayer -->|startLiveStroke / continueLiveStroke / endLiveStroke| VM["HandwritingViewModel<br/>(Application Layer)"]
+
+    VM -->|liveStrokePoints StateFlow| Preview["InkPreviewLayer<br/>(실시간 preview)"]
+    Preview --> BPB1["BrushPathBuilder → StrokePathGenerator"]
+    BPB1 --> Draw1["Canvas.drawPath<br/>(Compose Canvas)"]
+
+    VM -->|endLiveStroke| Factory["StrokeElement.create()"]
+    Factory --> Dispatch["EditorCommand.AddOverlay dispatch"]
+    Dispatch --> Overlays["Page.overlays<br/>(영구 저장)"]
+    Overlays --> HR["HandwritingRenderer.render<br/>(영구 렌더링)"]
+    HR --> BPB2["BrushPathBuilder → StrokePathGenerator"]
+    BPB2 --> Draw2["Canvas.drawPath"]
 ```
 
 ---
@@ -749,20 +728,20 @@ val pageRenderer: PageRenderer = get {
 
 ### 7.3 의존성 그래프 요약
 
-```
-EditorScreen
-├── EditorViewModel (viewModel scope)
-│   └── EditorEngine (dispatch 진입점)
-│
-├── HandwritingViewModel (viewModel scope)
-│   └── EditorViewModel (parametersOf 주입)
-│
-└── EditorDependencies (Editor scope)
-    ├── HandwritingRenderer (factory, dpi 주입)
-    │   └── StrokePathGenerator (내부 생성, dpi 전달)
-    │
-    └── PageRenderer (DefaultPageRenderer)
-        └── StrokeRenderer = HandwritingRenderer (interface cast)
+```mermaid
+graph TD
+    ES["EditorScreen"] --> EVM["EditorViewModel<br/>(viewModel scope)"]
+    EVM --> EE["EditorEngine<br/>(dispatch 진입점)"]
+
+    ES --> HVM["HandwritingViewModel<br/>(viewModel scope)"]
+    HVM -->|parametersOf 주입| EVM
+
+    ES --> ED["EditorDependencies<br/>(Editor scope)"]
+    ED --> HR["HandwritingRenderer<br/>(factory, dpi 주입)"]
+    HR --> SPG["StrokePathGenerator<br/>(내부 생성, dpi 전달)"]
+
+    ED --> PR["PageRenderer<br/>(DefaultPageRenderer)"]
+    PR -->|StrokeRenderer = HandwritingRenderer<br/>interface cast| HR
 ```
 
 ---
