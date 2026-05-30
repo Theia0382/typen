@@ -137,14 +137,6 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      */
     private val pathCache = LruCache<String, WeakReference<Path>>(PATH_CACHE_SIZE)
 
-    /**
-     * 캐시 통계
-     *
-     * 디버깅 및 성능 분석용 캐시 히트/미스/제거 통계입니다.
-     */
-    private var cacheHits = 0
-    private var cacheMisses = 0
-
     // ========== Paint 풀링 ==========
 
     /**
@@ -235,27 +227,6 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
 
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "renderShapeElement: type=${element.shapeType}, id=${element.id}")
-        }
-    }
-
-    /**
-     * 복수 도형 일괄 렌더링
-     *
-     * 여러 ShapeElement를 순회하며 렌더링합니다.
-     * RenderingPipeline의 renderShapeLayer()에서 호출됩니다.
-     *
-     * @param canvas Android Canvas (nativeCanvas)
-     * @param elements 렌더링할 ShapeElement 리스트
-     */
-    fun renderAll(canvas: Canvas, elements: List<ShapeElement>) {
-        if (elements.isEmpty()) return
-
-        for (element in elements) {
-            renderShapeElement(canvas, element)
-        }
-
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "renderAll: rendered ${elements.size} shapes")
         }
     }
 
@@ -351,81 +322,6 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
         )
     }
 
-    // ========== 캐시 관리 ==========
-
-    /**
-     * 특정 도형의 캐시 무효화
-     *
-     * 도형 수정 시 호출하여 다음 렌더링에서 Path를 재생성합니다.
-     *
-     * @param shapeId ShapeElement의 ID
-     */
-    fun invalidateCache(shapeId: String) {
-        pathCache.remove(shapeId)
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "invalidateCache: removed shape $shapeId")
-        }
-    }
-
-    /**
-     * 전체 캐시 초기화
-     *
-     * Document 변경 또는 메모리 압박 시 호출합니다.
-     */
-    fun clearCache() {
-        pathCache.evictAll()
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "clearCache: all cache cleared")
-        }
-    }
-
-    /**
-     * 메모리 부족 시 캐시 정리
-     *
-     * 캐시의 모든 항목을 제거합니다.
-     * ComponentCallbacks2.onLowMemory() 또는 onTrimMemory()에서 호출합니다.
-     */
-    fun onLowMemory() {
-        val size = pathCache.size()
-        pathCache.evictAll()
-        Log.w(TAG, "onLowMemory: cleared $size cached paths")
-    }
-
-    /**
-     * 캐시 통계 조회
-     *
-     * 디버깅 및 성능 분석용입니다.
-     *
-     * @return Map with cache statistics (size, maxSize, hits, misses, hitRate)
-     */
-    fun getCacheStatistics(): Map<String, Any> {
-        val total = cacheHits + cacheMisses
-        val hitRate = if (total > 0) cacheHits.toFloat() / total else 0f
-        return mapOf(
-            "size" to pathCache.size(),
-            "maxSize" to pathCache.maxSize(),
-            "hits" to cacheHits,
-            "misses" to cacheMisses,
-            "hitRate" to hitRate
-        )
-    }
-
-    /**
-     * 리소스 정리
-     *
-     * Renderer 사용 종료 시 호출합니다.
-     * 모든 캐시를 해제합니다.
-     */
-    fun cleanup() {
-        clearCache()
-        handleRenderer.cleanup()
-        cacheHits = 0
-        cacheMisses = 0
-        if (BuildConfig.DEBUG) {
-            Log.d(TAG, "cleanup: resources released")
-        }
-    }
-
     // ========== Private: Path 생성 및 캐싱 ==========
 
     /**
@@ -443,11 +339,9 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
         //  영역에서 pathCache key 타입 자체를 ElementId 로 격상 시 본 변환 폐기.
         val cached = pathCache.get(element.id.raw)?.get()
         if (cached != null) {
-            cacheHits++
             return cached
         }
 
-        cacheMisses++
         val path = createPathForElement(element)
         pathCache.put(element.id.raw, WeakReference(path))
         return path
