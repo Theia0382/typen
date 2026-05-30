@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.layout.TransformState
-import com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl
+import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
 
 /**
@@ -48,7 +48,7 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  *
  * Compose 최적화:
  * - selectedImageElement가 null이면 Canvas 그리기 연산 스킵
- * - ImageRendererImpl의 Paint 풀링으로 GC 압력 제거
+ * - ImageRenderer의 Paint 풀링으로 GC 압력 제거
  * - 불필요한 recomposition 방지: 파라미터 변경 시에만 재렌더링
  *
  * @param selectedImageElement 선택된 이미지 요소 (null이면 렌더링 스킵).
@@ -61,13 +61,13 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  *
  * @see com.starpiece.docunote.presentation.compose.editor.layers.ShapeLayer ShapeLayer 패턴 참조
  * @see com.starpiece.docunote.application.viewmodel.ImageViewModel 상태 관리
- * @see com.starpiece.docunote.presentation.image.rendering.ImageRendererImpl 렌더링 위임
+ * @see com.starpiece.docunote.presentation.image.rendering.ImageRenderer 렌더링 위임
  * @see com.starpiece.docunote.presentation.compose.editor.EditorCanvas 레이어 배치
  */
 @Composable
 fun ImageLayer(
     selectedImageElement: ImageElement?,
-    imageRenderer: ImageRendererImpl,
+    imageRenderer: ImageRenderer,
     transformState: TransformState = TransformState.IDENTITY,
     modifier: Modifier = Modifier
 ) {
@@ -77,7 +77,7 @@ fun ImageLayer(
 
             // 선택된 이미지의 편집 핸들 렌더링 (Canvas Transform 적용)
             // 핸들 좌표는 ImageElement.getHandlePositions()에서 EMU로 제공되므로,
-            // ImageRendererImpl.renderHandles() 내부에서 EMU -> Pixel 변환 후
+            // ImageRenderer.renderHandles() 내부에서 EMU -> Pixel 변환 후
             // Canvas Transform으로 Content -> Screen 변환합니다.
             if (selectedImageElement != null) {
                 // CanvasTransformHelper 공유 확장 함수 사용

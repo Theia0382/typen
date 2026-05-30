@@ -382,6 +382,20 @@ object RenderingFixtures {
             callHistory.add(element)
         }
 
+        override fun renderLiveShape(
+            canvas: Canvas,
+            type: ShapeType,
+            start: PointEMU,
+            end: PointEMU,
+            style: ShapeStyle
+        ) {
+            // no-op for testing
+        }
+
+        override fun renderHandles(canvas: Canvas, element: ShapeElement) {
+            // no-op for testing
+        }
+
         fun reset() {
             callCount = 0
             callHistory.clear()
@@ -403,6 +417,10 @@ object RenderingFixtures {
         ) {
             callCount++
             callHistory.add(element)
+        }
+
+        override fun renderHandles(canvas: Canvas, element: ImageElement) {
+            // no-op for testing
         }
 
         fun reset() {

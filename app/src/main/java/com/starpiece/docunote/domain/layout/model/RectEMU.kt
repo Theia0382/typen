@@ -228,6 +228,30 @@ data class RectEMU(
     }
 
     /**
+     * I-PE1 invariant 보장 — `width > 0 && height > 0` 를 위한 epsilon padding 적용.
+     *
+     * 단일 점 도형 / 동일 좌표 시작점-끝점의 경우 calculateBounds 가 width / height = 0 인
+     * RectEMU 를 산출할 수 있으므로, [EPSILON] padding 을 right / bottom 에 적용합니다
+     * (1 EMU = 1/914400 inch, 시각적 영향 0).
+     *
+     * 이미 positive (width > 0 && height > 0) 인 경우 `this` 를 그대로 반환합니다
+     * (불필요한 인스턴스 생성 방지).
+     *
+     * @return width > 0 && height > 0 이 보장된 RectEMU
+     */
+    fun ensurePositive(): RectEMU {
+        val needsRightPadding = right <= left
+        val needsBottomPadding = bottom <= top
+        if (!needsRightPadding && !needsBottomPadding) return this
+        return RectEMU(
+            left = left,
+            top = top,
+            right = if (needsRightPadding) left + EPSILON else right,
+            bottom = if (needsBottomPadding) top + EPSILON else bottom
+        )
+    }
+
+    /**
      * 영역 확장
      *
      * 상하좌우로 지정된 크기만큼 영역을 확장합니다.

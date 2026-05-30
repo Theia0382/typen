@@ -59,4 +59,15 @@ interface ImageRenderer {
      * @param mediaContext 매체 (Editor / Thumbnail / PDF) 별 DPI / 색상 공간 / target context.
      */
     fun render(canvas: Canvas, element: ImageElement, mediaContext: RenderMediaContext)
+
+    /**
+     * 선택된 이미지의 편집 핸들 (리사이즈 + 회전) 을 렌더링한다.
+     *
+     * 핸들 위치는 [ImageElement.bounds] 기반으로 산출되며, 흰색 채우기 + 파란색 테두리의
+     * 원으로 표시된다. [ShapeRenderer.renderHandles] 와 동일한 시각을 보장한다.
+     *
+     * @param canvas Android Canvas (nativeCanvas)
+     * @param element 선택된 [ImageElement]
+     */
+    fun renderHandles(canvas: Canvas, element: ImageElement)
 }

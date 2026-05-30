@@ -2,11 +2,14 @@ package com.starpiece.docunote.presentation.rendering
 
 import android.graphics.Canvas
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
 
 /**
  * 도형 sub-renderer interface.
  *
- * # 책임 (Renderer spec v0.1 §11.3)
+ * # 책임
  *
  * Page-First Domain Model 의 [ShapeElement] 를 page-local 좌표계 안에서 단일 책임으로
  * 렌더링한다. 직선, 다각형, 곡선 등 도형 카테고리의 시각 결과를 책임진다.
@@ -29,10 +32,6 @@ import com.starpiece.docunote.domain.document.model.ShapeElement
  * 보장한다. PDF Export 시에는 vector path operator 로 출력되어 무한 확대에서도 시각 정합을
  * 유지한다.
  *
- * # 도메인 명명 — `ShapeRenderer`
- *
- * 약식 식별자 사용 금지. Renderer spec v0.1 §11.3 의 도메인 명명 강제.
- *
  * @see TextRenderer
  * @see StrokeRenderer
  * @see ImageRenderer
@@ -51,4 +50,35 @@ interface ShapeRenderer {
      * @param mediaContext 매체 (Editor / Thumbnail / PDF) 별 DPI / 색상 공간 / target context.
      */
     fun render(canvas: Canvas, element: ShapeElement, mediaContext: RenderMediaContext)
+
+    /**
+     * 도형 그리기 중인 실시간 프리뷰를 렌더링한다.
+     *
+     * Compose ShapeLayer 에서 호출되며, 캐시를 사용하지 않는다 (실시간 변경).
+     * 프리뷰 시 채우기 투명도가 50% 감소한다.
+     *
+     * @param canvas Android Canvas (nativeCanvas)
+     * @param type 도형 타입
+     * @param start 시작점 (EMU)
+     * @param end 현재 끝점 (EMU)
+     * @param style 도형 스타일
+     */
+    fun renderLiveShape(
+        canvas: Canvas,
+        type: ShapeType,
+        start: PointEMU,
+        end: PointEMU,
+        style: ShapeStyle
+    )
+
+    /**
+     * 선택된 도형의 편집 핸들 (리사이즈 + 회전) 을 렌더링한다.
+     *
+     * 핸들 위치는 [ShapeElement.bounds] 기반으로 산출되며, 흰색 채우기 + 파란색 테두리의
+     * 원으로 표시된다.
+     *
+     * @param canvas Android Canvas (nativeCanvas)
+     * @param element 선택된 [ShapeElement]
+     */
+    fun renderHandles(canvas: Canvas, element: ShapeElement)
 }

@@ -198,6 +198,97 @@ class RectEMUTest : BaseTest() {
     }
 
     // ========================================================================
+    // RectEMU.ensurePositive() 테스트
+    // ========================================================================
+
+    @Test
+    fun `ensurePositive returns this when already positive`() {
+        // Given: width > 0 && height > 0
+        val rect = RectEMU(100L, 200L, 500L, 600L)
+
+        // When
+        val result = rect.ensurePositive()
+
+        // Then: 동일 인스턴스 반환 (불필요한 인스턴스 생성 방지)
+        assertThat(result).isSameInstanceAs(rect)
+    }
+
+    @Test
+    fun `ensurePositive pads right when width is zero`() {
+        // Given: left == right (width = 0)
+        val rect = RectEMU(100L, 200L, 100L, 600L)
+
+        // When
+        val result = rect.ensurePositive()
+
+        // Then: right = left + EPSILON
+        assertThat(result.left).isEqualTo(100L)
+        assertThat(result.right).isEqualTo(100L + RectEMU.EPSILON)
+        assertThat(result.top).isEqualTo(200L)
+        assertThat(result.bottom).isEqualTo(600L)
+        assertThat(result.width).isGreaterThan(0L)
+    }
+
+    @Test
+    fun `ensurePositive pads bottom when height is zero`() {
+        // Given: top == bottom (height = 0)
+        val rect = RectEMU(100L, 200L, 500L, 200L)
+
+        // When
+        val result = rect.ensurePositive()
+
+        // Then: bottom = top + EPSILON
+        assertThat(result.left).isEqualTo(100L)
+        assertThat(result.right).isEqualTo(500L)
+        assertThat(result.top).isEqualTo(200L)
+        assertThat(result.bottom).isEqualTo(200L + RectEMU.EPSILON)
+        assertThat(result.height).isGreaterThan(0L)
+    }
+
+    @Test
+    fun `ensurePositive pads both when point rect`() {
+        // Given: width = 0 && height = 0 (단일 점)
+        val rect = RectEMU(300L, 400L, 300L, 400L)
+
+        // When
+        val result = rect.ensurePositive()
+
+        // Then: right + bottom 모두 padded
+        assertThat(result.left).isEqualTo(300L)
+        assertThat(result.right).isEqualTo(300L + RectEMU.EPSILON)
+        assertThat(result.top).isEqualTo(400L)
+        assertThat(result.bottom).isEqualTo(400L + RectEMU.EPSILON)
+        assertThat(result.width).isGreaterThan(0L)
+        assertThat(result.height).isGreaterThan(0L)
+    }
+
+    @Test
+    fun `ensurePositive pads when right less than left`() {
+        // Given: right < left (negative width)
+        val rect = RectEMU(500L, 200L, 100L, 600L)
+
+        // When
+        val result = rect.ensurePositive()
+
+        // Then: right = left + EPSILON
+        assertThat(result.right).isEqualTo(500L + RectEMU.EPSILON)
+        assertThat(result.bottom).isEqualTo(600L)
+    }
+
+    @Test
+    fun `ensurePositive preserves left and top unchanged`() {
+        // Given: 패딩이 필요한 경우에도 left, top 보존
+        val rect = RectEMU(1000L, 2000L, 1000L, 2000L)
+
+        // When
+        val result = rect.ensurePositive()
+
+        // Then
+        assertThat(result.left).isEqualTo(1000L)
+        assertThat(result.top).isEqualTo(2000L)
+    }
+
+    // ========================================================================
     //    (D8 = C, -6 = A):
     //   RectEMU.contains 반열림 본문 경계 좌표 회귀 testcase
     //
