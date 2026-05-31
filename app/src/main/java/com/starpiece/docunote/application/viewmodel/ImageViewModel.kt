@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.document.findOwnerPageId
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
@@ -267,27 +268,12 @@ class ImageViewModel(
      */
     fun deleteSelectedImage() {
         val imageId = _selectedImageId.value ?: return
-        val ownerPageId = findOwnerPageId(editorViewModel.document.value, imageId) ?: return
+        val ownerPageId = editorViewModel.document.value.findOwnerPageId(imageId) ?: return
         editorViewModel.dispatch(EditorCommand.RemoveOverlay(ownerPageId, imageId))
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "deleteSelectedImage: dispatched RemoveOverlay(pageId=${ownerPageId.raw}, elementId=${imageId.raw})")
         }
         deselectImage()
-    }
-
-    /**
-     * [elementId] 가 속한 [PermanentPage] 의 [PageId] 를 식별합니다 — RemoveOverlay dispatch
-     * 의 owner pageId 인자 산출용.
-     *
-     * @return 매칭 [Page.id], 없으면 null (overlay 가 더 이상 존재하지 않음).
-     */
-    private fun findOwnerPageId(document: Document, elementId: ElementId): PageId? {
-        for (page in document.pages) {
-            if (page.overlays.any { it.id == elementId }) {
-                return page.id
-            }
-        }
-        return null
     }
 
     // ==================== 이미지 변환 ====================

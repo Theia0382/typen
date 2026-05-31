@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.document.findOwnerPageId
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.Page
@@ -309,27 +310,12 @@ class ShapeViewModel(
      */
     fun deleteSelectedShape() {
         val shapeId = _selectedShapeId.value ?: return
-        val ownerPageId = findOwnerPageId(editorViewModel.document.value, shapeId) ?: return
+        val ownerPageId = editorViewModel.document.value.findOwnerPageId(shapeId) ?: return
         editorViewModel.dispatch(EditorCommand.RemoveOverlay(ownerPageId, shapeId))
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "deleteSelectedShape: dispatched RemoveOverlay(pageId=${ownerPageId.raw}, elementId=${shapeId.raw})")
         }
         deselectShape()
-    }
-
-    /**
-     * [elementId] 가 속한 [PermanentPage] 의 [PageId] 를 식별합니다 — RemoveOverlay dispatch
-     * 의 owner pageId 인자 산출용.
-     *
-     * @return 매칭 [Page.id], 없으면 null (overlay 가 더 이상 존재하지 않음).
-     */
-    private fun findOwnerPageId(document: Document, elementId: ElementId): PageId? {
-        for (page in document.pages) {
-            if (page.overlays.any { it.id == elementId }) {
-                return page.id
-            }
-        }
-        return null
     }
 
     // ==================== 도형 편집 ====================
