@@ -12,9 +12,11 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.image.ImageEngine
 import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,40 +27,56 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Test
 
 /**
- * [ImageViewModel.deleteSelectedImage] 단위 테스트
+ * [ImageViewModel] dispatch 정합 단위 테스트 — delete + transform path.
  *
- * # 책임 영역 (R10 primary 2/3)
+ * # 책임 영역
  *
- * `editorViewModel.setDocument(...)` 직접 우회 path 가 폐기되고
- * 선택된 [ImageElement] 에 대해 단일 [EditorCommand.RemoveOverlay] dispatch (single
- * dispatch — owner pageId 식별 + RemoveOverlay) 정합을 검증합니다.
+ * `editorViewModel.setDocument(...)` 직접 우회 path 가 폐기되고:
+ * - 선택된 [ImageElement] 삭제는 단일 [EditorCommand.RemoveOverlay] dispatch (owner pageId
+ *   식별 + RemoveOverlay) 로,
+ * - 선택된 [ImageElement] 의 이동 / 크기 조절 / 회전은 완성 element 산출 후 단일
+ *   [EditorCommand.ReplaceOverlay] dispatch (owner pageId 식별 + ReplaceOverlay) 로
+ *
+ * 정합됨을 검증합니다.
  *
  * # 검증 패턴 (동형 — HandwritingViewModelEraserTest)
  *
  * - [EditorViewModel] 은 mockk(relaxed = true) — `dispatch` 호출만 verify.
- * - [ContentResolver] / [ImageEngine] 도 mockk(relaxed = true) — `deleteSelectedImage`
+ * - [ContentResolver] / [ImageEngine] 도 mockk(relaxed = true) — delete / transform
  * path 는 두 의존성을 호출하지 않음 (insert path 만 사용).
  * - `editorViewModel.document` StateFlow 는 [MutableStateFlow] backed 로 stub —
  * [ImageViewModel] init 시점의 `stateIn` eager subscription 정합 (`allImageElements`).
  *
- * # 검증 시나리오 매트릭스 (4 testcase)
+ * # 검증 시나리오 매트릭스
  *
- * 1. **single dispatch 정상 path** — 선택된 image → 단일 RemoveOverlay dispatch (R10 primary).
+ * ## delete path (RemoveOverlay)
+ * 1. **single dispatch 정상 path** — 선택된 image → 단일 RemoveOverlay dispatch.
  * 2. **선택 영역 없음** — selectImage 호출 0 → deleteSelectedImage → dispatch 0 (early return).
  * 3. **owner page 식별 실패** — selectImage 후 document 안 해당 image 제거 → dispatch 0
  * (findOwnerPageId null path).
  * 4. **multi-page 안 정상 dispatch** — 여러 page 중 정확한 owner page 식별 + 단일 dispatch.
  *
+ * ## transform path (ReplaceOverlay)
+ * 5. **move** — moveSelectedImage → combine(offset) 산출 element 로 단일 ReplaceOverlay dispatch + setDocument 0.
+ * 6. **resize** — resizeSelectedImage → combine(scale) 산출 element 로 단일 ReplaceOverlay dispatch.
+ * 7. **rotate** — rotateSelectedImage → combine(rotation) 산출 element 로 단일 ReplaceOverlay dispatch.
+ * 8. **선택 영역 없음** — selectImage 호출 0 → transform → dispatch 0.
+ * 9. **owner page 식별 실패** — transform 산출 후 owner page 없음 → ReplaceOverlay dispatch 0 + 핸들 캐시 무갱신.
+ * 10. **핸들 캐시 갱신** — transform 직후 selectedImageElement 가 완성 element 로 동기 갱신.
+ *
  * # 비검증 영역 (책임 분리)
  *
- * - **`executeRemoveOverlay` outcome** (EphemeralPage NoOp / Element not found NoOp 등) —
- * `EditorEngineImpl` 의 책임 영역. 본 test 는 ViewModel dispatch 정확성만 검증.
- * - **`replaceImageElement` transform 영역** (R10-extended) — Epic 2 자연 흡수,
- * 본 Stage 영역 외.
+ * - **`executeReplaceOverlay` / `executeRemoveOverlay` outcome** (EphemeralPage NoOp /
+ * Element not found NoOp 등) — `EditorEngineImpl` 의 책임 영역. 본 test 는 ViewModel
+ * dispatch 정확성만 검증.
+ * - **transform 제스처 입력 배선 / drag 중 비동기 누적 race** — transform 메서드 직접 호출
+ * (제스처 미경유) 로 검증하며, 입력 배선 + 누적 정책은 입력 영역.
  * - **`insertImage` path** — SAF Content URI + BitmapFactory + media/ sink 등 별도 영역.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -223,6 +241,219 @@ class ImageViewModelTest : BaseTest() {
  verify(exactly = 1) {
  editorViewModel.dispatch(any<EditorCommand.RemoveOverlay>())
  }
+ }
+
+ // ========================================
+ // Test 5: move → ReplaceOverlay dispatch (setDocument 0)
+ // ========================================
+
+ /**
+ * 선택된 image 의 moveSelectedImage → combine(offset) 산출 element 로 단일 ReplaceOverlay
+ * dispatch. setDocument 직접 우회 0.
+ *
+ * combined transform = IDENTITY.combine(offset(dx, dy)) — offset 합산 (combine 결정론).
+ *
+ * [ImageElement] 는 reference equality 이므로 dispatch 인자를 slot 으로 capture 하여
+ * 필드 단위로 검증 (id / bounds / referenceKey / mimeType 보존 + transform 결합).
+ */
+ @Test
+ fun `moveSelectedImage — combine(offset) 산출 element 로 단일 ReplaceOverlay dispatch`() = runTest {
+ // Arrange — single page + single image overlay (IDENTITY transform).
+ val image = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ documentFlow.value = documentWithOverlays(listOf(image))
+ imageViewModel.selectImage(image.id)
+
+ val captured = slot<EditorCommand.ReplaceOverlay>()
+ every { editorViewModel.dispatch(capture(captured)) } returns Unit
+
+ // Act — delta (300, -200) 이동.
+ imageViewModel.moveSelectedImage(deltaX = 300, deltaY = -200)
+
+ // Assert — 단일 ReplaceOverlay dispatch + 완성 element 필드 검증.
+ verify(exactly = 1) {
+ editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
+ }
+ assertEquals(pageId, captured.captured.pageId)
+ assertImageElementEquals(
+ expectedSource = image,
+ expectedTransform = image.transform.combine(ElementTransform(offsetX = 300, offsetY = -200)),
+ actual = captured.captured.element
+ )
+ // setDocument 직접 우회 path 폐기 — 호출 0.
+ verify(exactly = 0) { editorViewModel.setDocument(any(), any(), any()) }
+ }
+
+ // ========================================
+ // Test 6: resize → ReplaceOverlay dispatch
+ // ========================================
+
+ /**
+ * 선택된 image 의 resizeSelectedImage → combine(scale) 산출 element 로 단일 ReplaceOverlay
+ * dispatch.
+ *
+ * bounds 1000x1000 + BOTTOM_RIGHT (deltaXSign=1, deltaYSign=1) + delta(100, 100) + rotation 0
+ * → scaleByX = scaleByY = (1000+100)/1000 = 1.1, uniformScale = 1.1.
+ */
+ @Test
+ fun `resizeSelectedImage — combine(scale) 산출 element 로 단일 ReplaceOverlay dispatch`() = runTest {
+ // Arrange — 정사각 bounds (종횡비 1) + IDENTITY transform.
+ val image = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ documentFlow.value = documentWithOverlays(listOf(image))
+ imageViewModel.selectImage(image.id)
+
+ val captured = slot<EditorCommand.ReplaceOverlay>()
+ every { editorViewModel.dispatch(capture(captured)) } returns Unit
+
+ // Act — BOTTOM_RIGHT corner, delta (100, 100).
+ imageViewModel.resizeSelectedImage(HandlePosition.BOTTOM_RIGHT, deltaX = 100, deltaY = 100)
+
+ // Assert — uniformScale 1.1 결합 (IDENTITY scaleX/Y 1.0 * 1.1 = 1.1).
+ verify(exactly = 1) {
+ editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
+ }
+ assertEquals(pageId, captured.captured.pageId)
+ assertImageElementEquals(
+ expectedSource = image,
+ expectedTransform = image.transform.combine(ElementTransform(scaleX = 1.1f, scaleY = 1.1f)),
+ actual = captured.captured.element
+ )
+ }
+
+ // ========================================
+ // Test 7: rotate → ReplaceOverlay dispatch
+ // ========================================
+
+ /**
+ * 선택된 image 의 rotateSelectedImage → combine(rotation) 산출 element 로 단일 ReplaceOverlay
+ * dispatch.
+ *
+ * combined transform = IDENTITY.combine(rotation(angleDelta)) — rotation 합산 (combine 결정론).
+ */
+ @Test
+ fun `rotateSelectedImage — combine(rotation) 산출 element 로 단일 ReplaceOverlay dispatch`() = runTest {
+ // Arrange
+ val image = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ documentFlow.value = documentWithOverlays(listOf(image))
+ imageViewModel.selectImage(image.id)
+
+ val captured = slot<EditorCommand.ReplaceOverlay>()
+ every { editorViewModel.dispatch(capture(captured)) } returns Unit
+
+ // Act — 45도 회전.
+ imageViewModel.rotateSelectedImage(angleDelta = 45f)
+
+ // Assert — combine(rotation) 산출 element.
+ verify(exactly = 1) {
+ editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
+ }
+ assertEquals(pageId, captured.captured.pageId)
+ assertImageElementEquals(
+ expectedSource = image,
+ expectedTransform = image.transform.combine(ElementTransform(rotation = 45f)),
+ actual = captured.captured.element
+ )
+ }
+
+ // ========================================
+ // Test 8: 선택 영역 없음 → transform dispatch 0
+ // ========================================
+
+ /**
+ * `_selectedImageId.value == null` (selectImage 호출 0) → transform early return → dispatch 0.
+ */
+ @Test
+ fun `transform — 선택 영역 없음 시 ReplaceOverlay dispatch 0`() = runTest {
+ // Arrange — image 가 document 에 존재하지만 selectImage 호출 0.
+ val image = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ documentFlow.value = documentWithOverlays(listOf(image))
+
+ // Act — 선택 없이 transform 시도.
+ imageViewModel.moveSelectedImage(deltaX = 100, deltaY = 100)
+ imageViewModel.resizeSelectedImage(HandlePosition.BOTTOM_RIGHT, deltaX = 100, deltaY = 100)
+ imageViewModel.rotateSelectedImage(angleDelta = 45f)
+
+ // Assert — ReplaceOverlay dispatch 0.
+ verify(exactly = 0) {
+ editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
+ }
+ }
+
+ // ========================================
+ // Test 9: owner page 식별 실패 → ReplaceOverlay dispatch 0
+ // ========================================
+
+ /**
+ * transform 산출 직전 document 에서 image 가 제거되면 (선택과 document 의 비동기 race 등)
+ * findImageElement null → early return → ReplaceOverlay dispatch 0 (기존 거동 보존).
+ */
+ @Test
+ fun `transform — image 미존재 시 ReplaceOverlay dispatch 0`() = runTest {
+ // Arrange — image 선택 후 document 에서 image 제거 (race 시나리오).
+ val image = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ documentFlow.value = documentWithOverlays(listOf(image))
+ imageViewModel.selectImage(image.id)
+
+ // document 에서 image 제거 — findImageElement null.
+ documentFlow.value = documentWithOverlays(emptyList())
+
+ // Act
+ imageViewModel.moveSelectedImage(deltaX = 100, deltaY = 100)
+
+ // Assert — ReplaceOverlay dispatch 0.
+ verify(exactly = 0) {
+ editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>())
+ }
+ }
+
+ // ========================================
+ // Test 10: 핸들 캐시 동기 갱신
+ // ========================================
+
+ /**
+ * transform 직후 selectedImageElement (핸들 SSoT) 가 완성 element 로 동기 갱신.
+ *
+ * dispatch 의 document StateFlow 갱신은 coroutine 으로 뒤따르나, 핸들 캐시는 dispatch
+ * 직후 동기 갱신되어 핸들 렌더링 즉시 정합.
+ */
+ @Test
+ fun `transform — 핸들 캐시(selectedImageElement) 가 완성 element 로 동기 갱신`() = runTest {
+ // Arrange
+ val image = imageElementAt(left = 0, top = 0, right = 1000, bottom = 1000)
+ documentFlow.value = documentWithOverlays(listOf(image))
+ imageViewModel.selectImage(image.id)
+
+ // Act
+ imageViewModel.moveSelectedImage(deltaX = 300, deltaY = -200)
+
+ // Assert — 핸들 캐시가 combine(offset) 산출 element 로 갱신 (필드 단위 검증).
+ val cached = imageViewModel.selectedImageElement.value
+ assertNotNull(cached)
+ assertImageElementEquals(
+ expectedSource = image,
+ expectedTransform = image.transform.combine(ElementTransform(offsetX = 300, offsetY = -200)),
+ actual = cached!!
+ )
+ }
+
+ /**
+ * 완성 [ImageElement] 의 필드 단위 검증 helper.
+ *
+ * [ImageElement] 는 data class 가 아니라 reference equality 이므로 구조 비교 불가.
+ * id / bounds / zOrder / referenceKey / mimeType 는 [expectedSource] 에서 보존되고,
+ * transform 만 [expectedTransform] (data class — 구조 동등) 으로 결합됨을 검증.
+ */
+ private fun assertImageElementEquals(
+ expectedSource: ImageElement,
+ expectedTransform: ElementTransform,
+ actual: com.starpiece.docunote.domain.document.model.PageElement
+ ) {
+ check(actual is ImageElement) { "expected ImageElement but got ${actual::class.simpleName}" }
+ assertEquals(expectedSource.id, actual.id)
+ assertEquals(expectedSource.bounds, actual.bounds)
+ assertEquals(expectedSource.zOrder, actual.zOrder)
+ assertEquals(expectedSource.referenceKey, actual.referenceKey)
+ assertEquals(expectedSource.mimeType, actual.mimeType)
+ assertEquals(expectedTransform, actual.transform)
  }
 
  // ========================================
