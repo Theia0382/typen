@@ -158,12 +158,12 @@ dispatch 5-Phase 의사코드와 `EditorResult` 구조는 [Editor v0.11 §11.2](
 |-----------|------|--------------------------|
 | `document` | 현재 Document(immutable copy) | EditorCanvas(renderViewport 입력) / CursorLayer / element Layer / `deriveFormattingViewState` |
 | `cursor` | 현재 Cursor(PageId / ParagraphId / charOffset) | CursorLayer(caret 표현) / EditorInputLayer(targetPageId) / `deriveFormattingViewState` |
-| `selection` | 현재 Selection(anchor / focus) | **현재 미소비**(EditorScreen `collectAsState` 0, selection 영역 시각화·range derive 미배선). 목표 소비처: selection 영역 시각화(renderViewport 합성 — Renderer v0.8 영역) + selection-range 서식 derive([Editor v0.11 §11.4](/Docs/Specs/editor/docunote-editor-spec-v0.11)). §11 괴리 맵 G8 |
+| `selection` | 현재 Selection(anchor / focus) | **현재 미소비**(EditorScreen `collectAsState` 0, selection 영역 시각화·range derive 미배선). 목표 소비처: selection 영역 시각화(renderViewport 합성 — 식별자→RectEMU 좌표 query 는 [Renderer v0.8 §13](/Docs/Specs/renderer/docunote-renderer-spec-v0.8) 의 LayoutEngine `resolveSelectionBounds` 위임, 영역 시각화 합성 자체는 renderer-spec 미명세·목표) + selection-range 서식 derive([Editor v0.11 §11.4](/Docs/Specs/editor/docunote-editor-spec-v0.11)). §11 괴리 맵 G8 |
 | `documentVersion` | Document 인스턴스 변경 counter | AutoSaveEffect(저장 trigger) / recomposition 강제 신호 |
 | `lastOutcome` | 직전 dispatch 의 ExecutionOutcome | EditorScreen Snackbar(`LaunchedEffect(lastOutcome)`) |
 | `pendingFormat` | collapsed-selection 서식 토글 transient | `deriveFormattingViewState`(toolbar overlay) |
 
-EditorCanvas 는 `document` / `cursor`(nullable) 를 인자로 받아 변경 시 RenderingPipeline 으로 다시 그립니다([Editor v0.11 §11.3](/Docs/Specs/editor/docunote-editor-spec-v0.11) 인용). `selection` 의 시각화·소비는 현재 미배선이며, 목표 소비처는 위 매트릭스의 selection 행(G8)과 같습니다.
+EditorCanvas 는 `document`(non-null) / `cursor`(Composable 파라미터 `cursor: Cursor? = null` — nullable) 를 인자로 받아 변경 시 RenderingPipeline 으로 다시 그립니다. EditorScreen 이 ViewModel 의 `document` / `cursor` 두 StateFlow 를 구독하여 EditorCanvas 에 전달하며([Editor v0.11 §11.3](/Docs/Specs/editor/docunote-editor-spec-v0.11) 인용 — 현재 document / cursor 2개 구독, selection 미구독), `selection` 의 구독·시각화는 현재 미배선이고 목표 소비처는 위 매트릭스의 selection 행(G8)과 같습니다. (ViewModel 의 `cursor` StateFlow 자체는 non-null `StateFlow<Cursor>`(§11.2)이며, EditorCanvas Composable 파라미터만 nullable 기본값을 가집니다.)
 
 ### 4.3 State Hoisting 의 SSoT 경계
 
@@ -417,7 +417,7 @@ UI Layer 는 단일 `MainActivity` + Compose Navigation 패턴을 채택합니�
 1. `produceState` 로 LibraryItem 조회(`LibraryRepository.get`) + `FileManager.readStream` → `DocumentSerializer.deserialize` 로 Document 본문 load(Document Management Module).
 2. `EditorScope.get { parametersOf(document) }` 로 `EditorDependencies`(positionCalculator / layoutEngine / renderingPipeline / viewportCalculator / inputCoordinateResolver 등 14 필드) 조립.
 3. `koinViewModel { parametersOf(editorDeps) }` 로 `EditorViewModel` 단일 주입.
-4. `setDocument(document, initialCursor, initialSelection)` (load-only — 전체 Document 신규 인스턴스 치환 한 곳. setDocument 도 documentVersion 을 ++ 증가시키되 UndoStack / RedoStack 은 불변) + `layoutEngine.calculateLayout(document)`.
+4. `setDocument(document, initialCursor, initialSelection)` (load-only — 전체 Document 신규 인스턴스 치환 한 곳. setDocument 도 documentVersion 을 ++ 증가시키되 UndoStack / RedoStack 은 불변) + load-time 전체 layout 계산. 전체 layout 계산의 계약 API 는 [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.4) / [Editor v0.11 §2.2](/Docs/Specs/editor/docunote-editor-spec-v0.11) 의 `layoutEngine.layoutDocument(document): Document` 입니다 (자동 EphemeralPage 생성·소멸 반영 Document 반환). 현 코드는 deprecated `layoutEngine.calculateLayout(document)`(Unit 반환, `replaceWith = layoutDocument`) wrapper 를 호출하는 잔존 상태이며, `calculateLayout` → `layoutDocument` 전환 + layout 결과 Document 의 setDocument 환류는 목표입니다.
 5. `AutoSaveEffect(editorViewModel, libraryRepository, item, applicationScope)` — `documentVersion` 구독 → Channel.CONFLATED + debounce 2초 + onPause / onDispose flush. load 시점 자동 저장은 `documentVersion` StateFlow 의 초기 emission 을 무시하는 `.drop(1)` 가 회피합니다([Editor v0.11 §12](/Docs/Specs/editor/docunote-editor-spec-v0.11) 인용).
 6. `Scaffold` + `EditorAppBar` + `EditorScreen` 조립.
 
@@ -438,7 +438,7 @@ AutoSaveEffect 의 계약(documentVersion 구독 / `.drop(1)` 초기값 무시 /
 | G5 | element 선택/조작 입력 배선 | EditorInputLayer routing 은 tap / stroke / shape / image insert 만 | tap → select / handle grab → resize·rotate / onDragEnd → ReplaceOverlay 1 dispatch(§7.4) | [Editor v0.11 §11.1](/Docs/Specs/editor/docunote-editor-spec-v0.11) + [Renderer v0.8 §11.9](/Docs/Specs/renderer/docunote-renderer-spec-v0.8) |
 | G6 | 선택 element ContextMenu | 캔버스 ContextMenu 미배선 | 선택 element 롱프레스/우클릭 ContextMenu + chrome 조작 callback(§7.5) | (UI Layer 조립 영역) |
 | G7 | 가역성 / 시각 회귀 검증 | EditorCanvas round-trip / 골든 검증 미비 | round-trip property + renderPage Bitmap 골든 + graphicsLayer 2층 검증 | [Renderer v0.8 §7.2 / §8.6.2 INV-E](/Docs/Specs/renderer/docunote-renderer-spec-v0.8) |
-| G8 | selection 소비 | `selection` StateFlow 미소비(EditorScreen `collectAsState` 0, 영역 시각화·range derive 미배선) | selection 영역 시각화(renderViewport 합성) + selection-range 서식 derive | [Editor v0.11 §11.4](/Docs/Specs/editor/docunote-editor-spec-v0.11) + [Renderer v0.8 §5](/Docs/Specs/renderer/docunote-renderer-spec-v0.8) |
+| G8 | selection 소비 | `selection` StateFlow 미소비(EditorScreen `collectAsState` 0, 영역 시각화·range derive 미배선) | selection 영역 시각화(renderViewport 합성) + selection-range 서식 derive | [Editor v0.11 §11.4](/Docs/Specs/editor/docunote-editor-spec-v0.11)(range derive) + [Renderer v0.8 §13](/Docs/Specs/renderer/docunote-renderer-spec-v0.8)(식별자→RectEMU 좌표 query 는 LayoutEngine `resolveSelectionBounds` 위임 — 영역 시각화 합성은 renderer-spec 미명세, 목표) |
 
 본 표는 현재·목표 구조의 정적 대비입니다. 두 계약의 "목표 계약" 명시(정변환 SSoT 수렴 / ReplaceOverlay 신설 / 입력 배선)와 현재 코드 상태를 정직히 대비하기 위함입니다.
 

@@ -9,7 +9,7 @@
 | Status | Draft |
 | Editor | design-architect |
 | Scope | Editor 동적 동작 (사용자 입력 → 모델 변경 / 격상 트리거 / overlay 추가·교체·제거 / 페이지 나누기·합치기 / 페이지 설정 변경 / cursor·selection 보존 / IME / Undo·Redo / 단일 명령 dispatch 진입점 / ViewModel 통합) |
-| Related Specs | [Domain Model v0.7](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.7), [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.4), [Renderer v0.7](/Docs/Specs/renderer/docunote-renderer-spec-v0.7) |
+| Related Specs | [Domain Model v0.7](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.7), [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.4), [Renderer v0.8](/Docs/Specs/renderer/docunote-renderer-spec-v0.8) |
 
 ---
 
@@ -48,7 +48,7 @@ Editor 는 Domain Model 의 정적 구조 위에서 LayoutEngine 의 알고리�
 
 - **모델 변경은 LayoutEngine 위임**: Editor 는 사용자 의도를 모델 변경으로 변환한 후 LayoutEngine 의 reflow / promote API 를 호출. line break, EphemeralPage 자동 생성·소멸, cascading reflow 등 알고리즘은 Editor 가 직접 구현하지 않음.
 - **사용자 의도 표현 = EditorCommand sealed interface**: 모든 사용자 액션은 `EditorCommand` 의 변형으로 표현. ViewModel 이 Presentation 입력을 EditorCommand 로 변환하여 Editor 에게 dispatch.
-- **단일 명령 dispatch 진입점**: 모든 모델 mutation 은 `EditorViewModel.dispatch(EditorCommand)` 단일 경로로만 발생합니다. ViewModel 은 Document 를 직접 치환하지 않으며 (`setDocument` 직접 호출 0), element 이동 / 리사이즈 / 회전 / 스타일 변경 같은 overlay 조작도 완성된 element 를 `EditorCommand.ReplaceOverlay` 로 dispatch 합니다. `setDocument` 의 정당 용처는 전체 Document 신규 인스턴스 치환 (`.dnote` 로드 / 새 문서 생성 / 다른 문서로 전환) 한 곳뿐이며, 사용자 동작 mutation 이 dispatch 를 우회하면 Undo / Redo / snapshot / Auto-save 통합이 손실됩니다 (§11.2). 이 단일 진입점이 명령 dispatch 의 Single Source of Truth 입니다.
+- **단일 명령 dispatch 진입점**: 모든 모델 mutation 은 `EditorViewModel.dispatch(EditorCommand)` 단일 경로로만 발생합니다. ViewModel 은 Document 를 직접 치환하지 않으며 (`setDocument` 직접 호출 0), element 이동 / 리사이즈 / 회전 / 스타일 변경 같은 overlay 조작도 완성된 element 를 `EditorCommand.ReplaceOverlay` (목표 — 현 미배선, §5.5 / §11.1) 로 dispatch 합니다. `setDocument` 의 정당 용처는 전체 Document 신규 인스턴스 치환 (`.dnote` 로드 / 새 문서 생성 / 다른 문서로 전환) 한 곳뿐이며, 사용자 동작 mutation 이 dispatch 를 우회하면 Undo / Redo / snapshot / Auto-save 통합이 손실됩니다 (§11.2). 이 단일 진입점이 명령 dispatch 의 Single Source of Truth 입니다.
 - **PermanentPage 사이의 흐름 격리 강제**: cross-PermanentPage 텍스트 흐름 합치기는 v0.1 미도입 (YAGNI). PermanentPage 의 첫 char 에서 Backspace 는 no-op.
 - **identifier-based reference**: 외부 컴포넌트는 Page / Paragraph 인스턴스를 직접 보유하지 않고 PageId / ParagraphId 만 보유. Document.findPage(PageId) / findParagraph(ParagraphId) 로 매번 lookup. 격상 시 인스턴스 교체에도 외부 참조 무영향.
 - **Domain Layer 순수성**: Editor 인터페이스 + 구현체 모두 Domain Layer 위치. `android.view.KeyEvent` / `android.view.inputmethod.InputMethodManager` 등 플랫폼 타입에 의존하지 않음. IME 통합은 Presentation Layer 의 invisible `BasicTextField` + `ImeTextDiff` helper 가 담당하며, Editor 는 `EditorCommand` (InsertText / DeleteBackward 등) 만 수신.
@@ -60,7 +60,7 @@ Editor 는 Domain Model 의 정적 구조 위에서 LayoutEngine 의 알고리�
 본 명세는 다음 두 spec 의 정의를 1차 참조합니다. 본 명세 안에서 두 spec 의 정의를 재명세하지 않으며, 시그니처만 사용합니다.
 
 - [Domain Model v0.7](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.7) — `Document`, `Page` (sealed: `PermanentPage` / `EphemeralPage`), `TextFlow`, `FlowRange`, `Paragraph`, `Run`, `PageElement`, 식별자 (`PageId` / `ParagraphId` / `RunId` / `ElementId`), invariant (I-D / I-P / I-PP / I-EP / I-TF / I-PA / I-R / I-PE / I-FP) 정의
-- [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.4) — `LayoutEngine` 인터페이스 (`layoutDocument`, `applyTextFlowChange`, `promote`, `resolveCaretPosition`, `resolveSelectionBounds`, `hitTestText`, `hitTestOverlay`, `getLineLayout`, `computeContentArea`, `invalidateAllCaches`), `CaretPosition`, `SelectionFragment`, `TextHitResult`, `PromotionFailureException` 정의
+- [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.4) — `LayoutEngine` 인터페이스 (`layoutDocument`, `applyTextFlowChange`, `promote`, `split`, `merge`, `resolveCaretPosition`, `resolveSelectionBounds`, `queryCursorPageLocalPosition`, `hitTestText`, `hitTestOverlay`, `getLineLayout`, `computeContentArea`, `invalidateAllCaches`), `CaretPosition`, `SelectionFragment`, `TextHitResult`, `PromotionFailureException` 정의
 
 ### 1.5 표기 규약
 
@@ -497,12 +497,12 @@ fun applyTextFormat(
         "Cross-PermanentPage selection not supported (v0.1)" }
 
     val (parentPermanent, _) =
-        document.findOwningPermanentPage(selection.start.paragraphId)!!
+        document.findOwningPermanentPage(selection.start().paragraphId)!!
 
     //  2. selection 이 걸치는 paragraph 들 식별
     val paragraphIds = collectParagraphsInRange(parentPermanent.flow,
-        selection.start.paragraphId, selection.start.charOffset,
-        selection.end.paragraphId,   selection.end.charOffset)
+        selection.start().paragraphId, selection.start().charOffset,
+        selection.end().paragraphId,   selection.end().charOffset)
 
     //  3. 각 paragraph 의 Run 컬렉션을 selection 범위에 맞춰 분할 + format 적용
     val updatedParagraphs = paragraphIds.map { paraId ->
@@ -541,7 +541,7 @@ ParagraphFormat 적용 (alignment / lineSpacing / firstLineIndent 등) 은 parag
 
 | 입력 상태 | 처리 |
 |----------|------|
-| **Selection 활성** (`selection.isCollapsed == false`) | selection 영역 안 paragraph 들의 Run 분할 + format 적용 (§4.3.1 의 본문 알고리즘). Run 분할은 selection.start.charOffset / selection.end.charOffset 위치에서 자동 수행 |
+| **Selection 활성** (`selection.isCollapsed == false`) | selection 영역 안 paragraph 들의 Run 분할 + format 적용 (§4.3.1 의 본문 알고리즘). Run 분할은 selection.start().charOffset / selection.end().charOffset 위치에서 자동 수행 |
 | **cursor 단일 위치** (`selection.isCollapsed == true`) | **Pending Format 방식** — Document 모델 변경 없음. ViewModel 레벨에서 `pendingFormat: TextFormatPatch?` 로 저장하고, 후속 `InsertText` 시 `overrideFormat` 으로 소비 (§4.3.3) |
 
 EditorEngine 은 `EditorCommand.ApplyTextFormat` dispatch 시 입력의 `selection.isCollapsed` 검사로 두 path 를 분기합니다 — 호출자 (ViewModel / UI) 는 selection 활성 여부를 EditorCommand 의 별도 변형으로 표현하지 않습니다 (단일 EditorCommand 로 통합 dispatch).
@@ -780,7 +780,9 @@ fun removeOverlay(
 
 **dispatch 정책**: Handwriting Eraser / Image delete / Shape delete 의 3 ViewModel 모두 `editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, elementId))` 단일 path 로 정합 — `setDocument` 직접 호출 path 는 SSoT 위반 (Undo/Redo/snapshot/autoSave 통합 손실).
 
-### 5.5 ReplaceOverlay — 격상 트리거 0
+### 5.5 ReplaceOverlay — 격상 트리거 0 (목표 — 현 `EditorCommand` sealed 미배선)
+
+> **현/목표 구분**: `EditorCommand.ReplaceOverlay` 는 **목표 command** 이며 현 `EditorCommand` sealed interface 에는 미배선입니다 (현 멤버는 `AddOverlay` / `RemoveOverlay` 까지 — element 조작 mutation 의 종착이 아직 dispatch 로 환류되지 않음). 본 절·§11.1 의 ReplaceOverlay 서술은 element 이동·리사이즈·회전·스타일 변경의 단일 dispatch 종착을 정의하는 목표 계약입니다 (UI Layer HLD §11 괴리 맵 G4 참조). 실재하는 `RemoveOverlay` (§5.4) 와 톤은 대칭이나 배선 상태는 다릅니다.
 
 RemoveOverlay (§5.4) 와 대칭적으로, **`EditorCommand.ReplaceOverlay` 는 PermanentPage 의 `overlays` 안 단일 element 를 완성된 새 element 로 교체**합니다. element 의 `id` 로 기존 element 를 식별하여 copy-on-write swap 하며 (id 보존), 격상 트리거 가능성은 0 입니다 (기존 overlay 의 속성 변경 — PermanentPage 단방향 모델에서 자연 정합). EphemeralPage 입력 시에는 NoOp (overlays.isEmpty 자명 만족 — invariant I-EP1).
 
@@ -1617,6 +1619,10 @@ sealed interface EditorCommand {
     /**
      * overlay 교체 (격상 트리거 0 — RemoveOverlay 대칭 자식).
      *
+     * 목표 command — 현 EditorCommand sealed 미배선 (UI Layer HLD §11 괴리 맵 G4).
+     * element 이동·리사이즈·회전·스타일 변경의 단일 dispatch 종착을 정의하는 목표 계약이며,
+     * 현 sealed interface 멤버는 AddOverlay / RemoveOverlay 까지 배선됨.
+     *
      * PermanentPage 의 overlays 안 단일 element 를 완성된 새 element 로 교체.
      * element.id 로 기존 element 를 식별하여 copy-on-write swap (id 보존).
      * EphemeralPage 입력 시 NoOp (overlays.isEmpty 자명 만족 — invariant I-EP1).
@@ -1688,12 +1694,20 @@ enum class MoveGranularity { Character, Word, Line, Paragraph, Page }
 
 ```kotlin
 class EditorViewModel(
-    private val editorEngine: EditorEngine
+    private val editorEngine: EditorEngine,
+    initialDocument: Document
 ) : ViewModel() {
 
-    private val _document        = MutableStateFlow<Document>(Document.empty())
-    private val _cursor          = MutableStateFlow<Cursor?>(null)
-    private val _selection       = MutableStateFlow<Selection?>(null)
+    // 초기 cursor / selection 은 initialDocument 의 첫 PermanentPage 첫 Paragraph 에서 도출 — non-null.
+    private val initialCursor: Cursor = run {
+        val firstPermanent = initialDocument.pages.first() as PermanentPage
+        Cursor(firstPermanent.id, firstPermanent.flow.paragraphs.first().id, charOffset = 0)
+    }
+    private val initialSelection: Selection = Selection.collapsed(initialCursor)
+
+    private val _document        = MutableStateFlow(initialDocument)
+    private val _cursor          = MutableStateFlow(initialCursor)         // non-null — StateFlow<Cursor>
+    private val _selection       = MutableStateFlow(initialSelection)      // non-null — StateFlow<Selection>
     private val _documentVersion = MutableStateFlow<Long>(0L)
     private val _lastOutcome     = MutableStateFlow<ExecutionOutcome>(ExecutionOutcome.Success)
     private val _pendingFormat   = MutableStateFlow<TextFormatPatch?>(null)
@@ -1777,7 +1791,7 @@ class EditorViewModel(
 
 `viewModelScope.launch` 는 코루틴 안에서 EditorEngine 호출을 실행합니다. EditorEngine 의 호출은 일반적으로 동기 (LayoutEngine 호출 포함) 이지만 ViewModel 이 코루틴 컨텍스트에서 dispatch 하면 향후 비동기 reflow 로의 전환 여지를 보존합니다.
 
-**dispatch 는 유일한 mutation 진입점입니다** (§1.3 단일 명령 dispatch 진입점 원칙). `dispatch` 가 EditorEngine.execute 를 통해 Document / Cursor / Selection 을 갱신하고 `documentVersion` 을 증가시키므로, 모든 Undo / Redo / snapshot / Auto-save 통합이 이 단일 path 에서 일관 발생합니다. element 조작 ViewModel (Image / Shape) 은 완성 element 를 산출한 뒤 `dispatch(EditorCommand.ReplaceOverlay(ownerPageId, updatedElement))` 로 교체하며, Document 를 직접 치환하지 않습니다. ViewModel 의 Document 직접 치환 (`setDocument`) 은 전체 Document 신규 인스턴스 치환 (`.dnote` 로드 / 새 문서 생성 / 다른 문서로 전환) 한 곳에서만 허용되고, 사용자 동작 mutation 에서는 사용하지 않습니다. `setDocument` 는 UndoStack / RedoStack 을 변동시키지 않으나 (외부 설정은 사용자 mutation 이 아님) `documentVersion` 은 dispatch 와 동일하게 ++ 증가시킵니다 (신규 Document 인스턴스 신호 — Compose recomposition 트리거). dispatch 를 우회한 직접 치환은 `documentVersion` 증가로 Auto-save 는 트리거하더라도 UndoStack push 가 발생하지 않아 Undo / Redo 통합이 손실됩니다.
+**dispatch 는 유일한 mutation 진입점입니다** (§1.3 단일 명령 dispatch 진입점 원칙). `dispatch` 가 EditorEngine.execute 를 통해 Document / Cursor / Selection 을 갱신하고 `documentVersion` 을 증가시키므로, 모든 Undo / Redo / snapshot / Auto-save 통합이 이 단일 path 에서 일관 발생합니다. element 조작 ViewModel (Image / Shape) 은 완성 element 를 산출한 뒤 `dispatch(EditorCommand.ReplaceOverlay(ownerPageId, updatedElement))` (목표 — 현 미배선, §5.5 / §11.1) 로 교체하며, Document 를 직접 치환하지 않습니다. ViewModel 의 Document 직접 치환 (`setDocument`) 은 전체 Document 신규 인스턴스 치환 (`.dnote` 로드 / 새 문서 생성 / 다른 문서로 전환) 한 곳에서만 허용되고, 사용자 동작 mutation 에서는 사용하지 않습니다. `setDocument` 는 UndoStack / RedoStack 을 변동시키지 않으나 (외부 설정은 사용자 mutation 이 아님) `documentVersion` 은 dispatch 와 동일하게 ++ 증가시킵니다 (신규 Document 인스턴스 신호 — Compose recomposition 트리거). dispatch 를 우회한 직접 치환은 `documentVersion` 증가로 Auto-save 는 트리거하더라도 UndoStack push 가 발생하지 않아 Undo / Redo 통합이 손실됩니다.
 
 `documentVersion` 은 `Document` 의 structural equality 가 Compose recomposition 을 trigger 하지 않을 수 있는 케이스 (예: 동일 parts 의 copy) 대응입니다. `AutoSaveEffect` / RenderingPipeline 등 외부 구독자는 `documentVersion` 의 단조증가를 trigger signal 로 사용할 수 있습니다.
 
@@ -1789,7 +1803,7 @@ class EditorViewModel(
 
 `StateFlow.value =` 새 인스턴스 할당이 Compose 의 `collectAsStateWithLifecycle` 또는 `collectAsState` 로 자동 recomposition 트리거.
 
-Compose Canvas (EditorCanvas) 는 `document` / `cursor` / `selection` 세 StateFlow 를 구독하며, 변경 시 RenderingPipeline 을 통해 다시 그립니다 (RenderingPipeline 의 합성 알고리즘은 본 명세 범위 외).
+Compose Canvas (EditorCanvas) 는 현재 `document` / `cursor` 두 StateFlow 를 구독하며, 변경 시 RenderingPipeline 을 통해 다시 그립니다 (RenderingPipeline 의 합성 알고리즘은 본 명세 범위 외). `selection` StateFlow 의 구독·시각화는 현 코드에서 미배선이며 (selection 영역 시각화 + selection-range 서식 derive 는 목표 — §11.4.3), 목표 구조에서 EditorCanvas 가 `selection` 을 추가 구독합니다.
 
 ### 11.4 formattingViewState derive (EditorScreen private function, Run 단위)
 
@@ -1858,9 +1872,9 @@ private fun deriveFormattingViewState(
 
 `paragraph.findRunAtOffset(charOffset)` 는 paragraph 의 runs 의 누적 길이 구간에서 charOffset 이 속한 Run 을 반환합니다. charOffset 이 정확히 Run 경계라면 직전 Run 을 반환 (cursor 가 Run 사이에 있을 때 사용자가 직전 입력 서식을 이어가려는 의도와 정합).
 
-#### 11.4.3 selection 활성 시
+#### 11.4.3 selection 활성 시 (목표 — 현 미배선)
 
-selection 이 활성 (start != end) 이라면 selection 영역의 모든 Run.format 이 동일한지 검증하여 동일하면 그 format, 다르면 mixed (FormattingViewState 의 nullable field) 로 표시합니다. 본 정합도 동일 derive function 안에서 처리하며 ViewModel 은 관여하지 않습니다.
+selection 이 활성 (start != end) 이라면 selection 영역의 모든 Run.format 이 동일한지 검증하여 동일하면 그 format, 다르면 mixed (FormattingViewState 의 nullable field) 로 표시합니다. 이 selection-range derive 는 §11.4.2 의 cursor 단독 시그니처 (`deriveFormattingViewState(document, cursor, pendingFormat)`) 에 포함되지 않은 **목표 동작**이며, selection 을 추가 인자로 받는 확장 시그니처를 필요로 합니다. 현 코드의 `deriveFormattingViewState` 는 cursor 위치 단독 derive 만 수행하고 selection-range derive 는 미배선입니다. ViewModel 은 이 derive 에 관여하지 않으며 (Composable derive 영역), 목표에서도 selection 을 인자로 받는 동일 derive function 안에서 처리합니다.
 
 #### 11.4.4 pendingFormat overlay
 
@@ -2195,7 +2209,7 @@ data class CursorPolicy(
 
 ### 16.2 관련 명세
 
-- [Domain Model Specification v0.6](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.6) — Page / PermanentPage / EphemeralPage / TextFlow / FlowRange / Paragraph / Run / PageElement / 식별자 / invariant
+- [Domain Model Specification v0.7](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.7) — Page / PermanentPage / EphemeralPage / TextFlow / FlowRange / Paragraph / Run / PageElement / 식별자 / invariant
 - [LayoutEngine Specification v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.4) — LayoutEngine 인터페이스 / Layout 계산 / 자동 EphemeralPage 생성·소멸 / Reflow / Promotion atomic transaction / Hit Test / 캐싱
 
 ---

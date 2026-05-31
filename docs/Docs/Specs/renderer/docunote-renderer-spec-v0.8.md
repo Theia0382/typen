@@ -542,7 +542,7 @@ fun render(canvas: Canvas, pageSettings: PageSettings, mediaContext: RenderMedia
 
 | 레이어 | 책임 | 좌표계 |
 |--------|------|--------|
-| **outer Box (viewport)** | viewport pixel size 측정 (`onSizeChanged`), pointer gesture 흡수 (`pointerInput` — 1-finger pan / 2-finger pinch zoom+pan). content px ↔ screen px 변환을 모르는 screen space | screen px (viewport 좌표) |
+| **outer Box (viewport)** | viewport pixel size 측정 (`onSizeChanged`), pointer gesture 흡수 (`pointerInput` modifier — body 의 `awaitEachGesture` 로 1-finger pan / 2-finger pinch zoom+pan). content px ↔ screen px 변환을 모르는 screen space | screen px (viewport 좌표) |
 | **inner Box (graphicsLayer)** | `Modifier.requiredSize(padded)` + `Modifier.graphicsLayer(scale, translation, TransformOrigin(0,0))` — content px → screen px zoom/pan 변환 GPU 합성 | content px → screen px |
 | **content Canvas** | Document content 출력 (`renderViewport`). `nativeCanvas.translate(visibleW, visibleH)` 후 content origin 정합 | content px (zoom 무관) |
 | **content-anchored sub-Box** | Cursor / InkPreview / Shape handle / Image handle Layer. `offset(visibleW, visibleH).size(cumW, cumH)` 로 content origin 정합 | content px (zoom 무관) |
@@ -561,7 +561,7 @@ val viewportPages: List<PageViewport> = viewportCalculator.getPageViewports(
 Box(
     modifier = modifier
         .onSizeChanged { viewportSize = it }
-        .pointerInput(Unit) { /* 1-finger pan / 2-finger pinch zoom+pan → TransformState 갱신 */ }
+        .pointerInput(Unit) { awaitEachGesture { /* 1-finger pan / 2-finger pinch zoom+pan → TransformState 갱신 */ } }
 ) {
     // graphicsLayer 인자는 TransformState 가 도출 (§8.6 INV-B) — EditorCanvas 가 산식 재구현하지 않음
     val gfx = transformState.graphicsLayerSpec(viewportSize, dpi)  // {scale, translationX, translationY}
@@ -1189,15 +1189,14 @@ PageViewport 의 산출 책임은 외부 (ViewportCalculator) — viewport 좌�
 
 | 소비자 | ViewportCalculator | InputCoordinateResolver |
 |--------|:------------------:|:-----------------------:|
-| EditorCanvas (렌더링 viewport 산출) | O | - |
+| EditorCanvas (렌더링 viewport 산출 + transform clamp) | O | - |
 | EditorInputLayer (터치 좌표 변환) | - | O |
-| RenderingViewModel (transform clamp) | O | - |
 
 EditorCanvas 는 viewport 산출 / content size / transform clamp 만 사용하며, 터치 좌표 변환은 사용하지 않습니다. EditorInputLayer 는 터치 좌표 변환만 사용하며, viewport 산출 / content size 는 사용하지 않습니다. 소비자가 자신의 책임에 해당하는 interface 에만 의존합니다.
 
 #### 11.9.1 ViewportCalculator (4 메서드)
 
-EditorCanvas / RenderingViewModel 이 의존하는 viewport 산출 + transform clamp + cumulative content size 산출 interface.
+EditorCanvas 가 의존하는 viewport 산출 + transform clamp (`constrainTransform`) + cumulative content size 산출 interface. transform clamp 의 호출자는 EditorCanvas Composable 이며 (zoom/pan 제스처 매 step 직후 호출), 별도 ViewModel 이 transform 을 보유하지 않습니다 (§12.1).
 
 ```kotlin
 interface ViewportCalculator {
@@ -1294,7 +1293,9 @@ interface InputCoordinateResolver {
 }
 ```
 
-`screenToContent` 는 origin=0 봉인 (§8.6 INV-D) 하에서 `content = screen / scale + offset` 로 수렴하므로, 본 역변환은 origin fraction 인자를 받지 않습니다 (origin 비-0 이 불필요 — INV-D). 입력 역변환은 §8.6 정변환과 동일 `TransformState` 인스턴스의 정/역이므로 round-trip 가역성 (INV-E) 이 성립합니다.
+`screenToContent` 는 origin=0 봉인 (§8.6 INV-D) 하에서 `content = screen / scale + offset` 로 수렴하므로, 위 시그니처의 목표 형태는 origin fraction 인자를 받지 않습니다 (origin 비-0 이 불필요 — INV-D). 입력 역변환은 §8.6 정변환과 동일 `TransformState` 인스턴스의 정/역이므로 round-trip 가역성 (INV-E) 이 성립합니다.
+
+**현 코드 잔존 (목표 — provider 폐기)**: §8.6.1 의 acknowledgment 와 동형으로, 현 `InputCoordinateResolver.contentPixelToPageLocalEMU` 의 실 시그니처는 위 5 인자에 더해 `transformOriginFractionXProvider: () -> Float = { 0f }` / `transformOriginFractionYProvider: () -> Float = { 0f }` 2 인자를 잔존 보유합니다. 두 provider 는 origin=0 봉인 (INV-D) 하에서 무효이며 (default `{ 0f }`), origin fraction provider 의 폐기는 목표입니다 (UI Layer HLD §11 괴리 맵 G3). 위 시그니처 블록은 폐기 후의 목표 형태를 제시합니다.
 
 #### 11.9.3 PageLocalHit (data class)
 
@@ -1329,21 +1330,20 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
 
 ### 12.1 ViewModel / Compose
 
-ViewModel 은 `StateFlow<Document>` 와 `StateFlow<TransformState>` (scroll / zoom / pan) 를 보유하며, Compose 의 EditorCanvas Composable 이 collect 한 후 ViewportCalculator + RenderingPipeline 을 호출합니다.
+ViewModel 은 도메인 state (`StateFlow<Document>` 등) 를 보유합니다. `TransformState` (scroll / zoom / pan) 는 ViewModel 이 보유하지 않고 **EditorCanvas Composable 이 `remember { mutableStateOf(TransformState.IDENTITY) }` 로 보유하는 UI-only state** 입니다 (State Hoisting — UI 모드 상태가 Domain 에 침투하지 않음, UI Layer HLD §4.3 정합). EditorCanvas 는 ViewModel 의 도메인 state 를 collect 하고 자신이 보유한 `TransformState` 를 결합하여 ViewportCalculator + RenderingPipeline 을 호출합니다.
 
 **호출 패턴 (의사코드)**: §6.1 의 합성 모델 (outer Box → inner Box graphicsLayer → content Canvas + sub-Box) 참조.
 
 ```kotlin
 @Composable
 fun EditorCanvas(
-    documentState: StateFlow<Document>,
-    transformState: StateFlow<TransformState>,
+    document: Document,                       // ViewModel 의 StateFlow<Document> 를 호출 측에서 collect 후 전달
     viewportCalculator: ViewportCalculator,
     renderingPipeline: RenderingPipeline,
     modifier: Modifier = Modifier,
 ) {
-    val document by documentState.collectAsState()
-    val transform by transformState.collectAsState()
+    // TransformState 는 Composable 이 보유하는 UI-only state (State Hoisting, §12.1).
+    var transform by remember { mutableStateOf(TransformState.IDENTITY) }
     val density = LocalDensity.current
     val dpi = density.density * 160f  // §8.2
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
