@@ -186,6 +186,13 @@ class EditorEngineImpl(
                 targetPageId = command.pageId,
                 targetElementId = command.elementId
             )
+            is EditorCommand.ReplaceOverlay -> executeReplaceOverlay(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                targetPageId = command.pageId,
+                newElement = command.element
+            )
             is EditorCommand.MoveCursor -> executeMoveCursor(document, cursor, command.target)
             is EditorCommand.ExtendSelection ->
                 executeExtendSelection(document, cursor, selection, command.target)
@@ -426,6 +433,7 @@ class EditorEngineImpl(
         is EditorCommand.ApplyPageSettings -> false
         is EditorCommand.AddOverlay -> false
         is EditorCommand.RemoveOverlay -> false
+        is EditorCommand.ReplaceOverlay -> false
         is EditorCommand.InsertNewPageAfter -> false
         EditorCommand.SplitPageAtCursor -> false
         is EditorCommand.MergeAdjacentPages -> false
@@ -1700,6 +1708,117 @@ class EditorEngineImpl(
             )
         }
         val updatedOverlays = targetPermanentPage.overlays.filter { it.id != targetElementId }
+        val updatedPermanentPage = PermanentPage(
+            id = targetPermanentPage.id,
+            pageSettings = targetPermanentPage.pageSettings,
+            overlays = updatedOverlays,
+            flow = targetPermanentPage.flow,
+            ephemeralPageIds = targetPermanentPage.ephemeralPageIds
+        )
+        val updatedDocument = replacePage(document, targetPermanentPage.id, updatedPermanentPage)
+        return EditorResult(
+            document = updatedDocument,
+            cursor = cursor,
+            selection = selection,
+            outcome = ExecutionOutcome.Success
+        )
+    }
+
+    /**
+     * spec v0.11 §5.5 — [EditorCommand.ReplaceOverlay] 본문 구체화.
+     *
+     * # 정책 — 격상 트리거 0 ([executeRemoveOverlay] 대칭)
+     *
+     * [executeRemoveOverlay] 와 대칭적으로 본 helper 는 EphemeralPage → PermanentPage 격상
+     * 트리거를 갖지 않습니다 (Editor spec v0.11 §5.5). 기존 overlay 의 속성 변경이며 PermanentPage
+     * 단방향 모델에서 자연 정합입니다.
+     *
+     * # 처리 path (Editor spec v0.11 §5.5 의사코드 정합)
+     *
+     * 1. [Document.findPage] 로 [targetPageId] 의 Page 검색 — 미발견 시 [ExecutionOutcome.NoOp]
+     *    + Document 무변동.
+     * 2. 대상이 [EphemeralPage] 인 경우 [ExecutionOutcome.NoOp] + Document 무변동
+     *    (overlays.isEmpty 자명 만족 — invariant I-EP1).
+     * 3. 대상 [PermanentPage] 는 [replaceOverlayInPermanentPage] 로 위임.
+     *
+     * # outcome
+     *
+     * 정상 path 는 [ExecutionOutcome.Success] (mutation 발생 — [shouldRecordUndo] 가 자연
+     * record). NoOp path 3종 (Page not found / EphemeralPage 입력 / Element not found) 은
+     * 별도 reason 문자열로 보고합니다.
+     *
+     * # invariant 자명 만족
+     *
+     * - I-EP1 (EphemeralPage.overlays.isEmpty): EphemeralPage 입력 시 NoOp, overlays 변동 0.
+     * - I-P3 (PermanentPage.overlays 안 ElementId 유일): 단일 id swap (id 보존) — 중복 발생 0.
+     * - I-D5 (ephemeralPageIds 중복 0): overlays 영역만 변경, 무관.
+     * - I-FP3 (격상 시 PageId 보존): 격상 트리거 0 — 무관.
+     *
+     * @see EditorCommand.ReplaceOverlay
+     * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.11">Editor spec v0.11 §5.5</a>
+     */
+    private fun executeReplaceOverlay(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        targetPageId: PageId,
+        newElement: PageElement
+    ): EditorResult {
+        val targetPage: Page? = document.findPage(targetPageId)
+        if (targetPage == null) {
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("Page not found: ${targetPageId.raw}")
+            )
+        }
+        return when (targetPage) {
+            is EphemeralPage -> EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("EphemeralPage has no overlays — I-EP1")
+            )
+            is PermanentPage -> replaceOverlayInPermanentPage(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                targetPermanentPage = targetPage,
+                newElement = newElement
+            )
+        }
+    }
+
+    /**
+     * [PermanentPage] 의 `overlays` 에서 [newElement] 의 `id` 일치 element 를 교체.
+     *
+     * overlays 안에 [newElement] 의 `id` 와 일치하는 element 가 존재하지 않으면 NoOp (Document
+     * 무변동). 존재 시 id 일치 element 만 [newElement] 로 교체한 새 overlays 로 immutable
+     * copy-on-write (id 보존). [PermanentPage.id] / [PermanentPage.flow] /
+     * [PermanentPage.pageSettings] / [PermanentPage.ephemeralPageIds] 는 모두 보존됩니다.
+     *
+     * overlays 변경은 텍스트 흐름과 무관하므로 [com.starpiece.docunote.domain.layout.LayoutEngine.applyTextFlowChange]
+     * 호출 불필요 (cursor / selection 보존).
+     */
+    private fun replaceOverlayInPermanentPage(
+        document: Document,
+        cursor: Cursor,
+        selection: Selection,
+        targetPermanentPage: PermanentPage,
+        newElement: PageElement
+    ): EditorResult {
+        if (targetPermanentPage.overlays.none { it.id == newElement.id }) {
+            return EditorResult(
+                document = document,
+                cursor = cursor,
+                selection = selection,
+                outcome = ExecutionOutcome.NoOp("Element not found: ${newElement.id.raw}")
+            )
+        }
+        val updatedOverlays = targetPermanentPage.overlays.map {
+            if (it.id == newElement.id) newElement else it
+        }
         val updatedPermanentPage = PermanentPage(
             id = targetPermanentPage.id,
             pageSettings = targetPermanentPage.pageSettings,
