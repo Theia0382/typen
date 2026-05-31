@@ -282,6 +282,25 @@ class EditorViewModel(
  }
  }
 
+ /**
+ * IME composing 취소 — composing 시작 직전 상태로 모델을 복원합니다.
+ *
+ * composing 도중 조합이 commit 없이 중단되어야 할 때 ([notifyComposingStateChanged] 의
+ * commit path 가 아닌 cancel path) 호출합니다. [EditorEngine.cancelUndoGroup] 이 반환하는
+ * composing 시작 직전 snapshot 으로 [EditorCommand.RollbackToSnapshot] 을 [dispatch] 하여
+ * 조합 도중 누적된 모델 변경을 되돌립니다.
+ *
+ * composing group 이 비활성이면 ([EditorEngine.cancelUndoGroup] 이 null 반환) dispatch 없이
+ * 즉시 반환합니다 (no-op).
+ *
+ * @see EditorEngine.cancelUndoGroup
+ * @see EditorCommand.RollbackToSnapshot
+ */
+ fun cancelComposing() {
+ val snapshot = editorEngine.cancelUndoGroup() ?: return
+ dispatch(EditorCommand.RollbackToSnapshot(snapshot))
+ }
+
  // ========================================
  // dispatch 진입점
  // ========================================

@@ -995,4 +995,56 @@ class EditorViewModelTest {
  verify(exactly = 0) { editorEngine.beginUndoGroup() }
  verify(exactly = 0) { editorEngine.commitUndoGroup() }
  }
+
+ // ========================================
+ // cancelComposing — IME composing 취소 (T-C5 ~ T-C6)
+ // ========================================
+
+ /**
+ * T-C5: cancelComposing() — snapshot 반환 시 RollbackToSnapshot dispatch.
+ *
+ * cancelUndoGroup() 이 composing 시작 직전 snapshot 을 반환하면, 해당 snapshot 으로
+ * RollbackToSnapshot 이 정확히 1 회 dispatch 되어 EditorEngine.execute 에 전달되어야 합니다.
+ */
+ @Test
+ fun `T-C5 cancelComposing — snapshot 반환 시 RollbackToSnapshot dispatch`() = runTest {
+ val snapshot = DocumentSnapshot(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection
+ )
+ val rollbackCommand = EditorCommand.RollbackToSnapshot(snapshot)
+
+ every { editorEngine.cancelUndoGroup() } returns snapshot
+ every { editorEngine.execute(any(), any(), any(), rollbackCommand) } returns
+ EditorResult(
+ document = initialDocument,
+ cursor = initialCursor,
+ selection = initialSelection,
+ outcome = ExecutionOutcome.Success
+ )
+
+ viewModel.cancelComposing()
+
+ verify(exactly = 1) { editorEngine.cancelUndoGroup() }
+ verify(exactly = 1) {
+ editorEngine.execute(any(), any(), any(), rollbackCommand)
+ }
+ }
+
+ /**
+ * T-C6: cancelComposing() — group 비활성 (null 반환) 시 no-op.
+ *
+ * cancelUndoGroup() 이 null 을 반환하면 (composing group 비활성) RollbackToSnapshot 이
+ * dispatch 되지 않아야 합니다 (EditorEngine.execute 호출 0 — 안전 no-op).
+ */
+ @Test
+ fun `T-C6 cancelComposing — group 비활성 null 반환 시 no-op`() = runTest {
+ every { editorEngine.cancelUndoGroup() } returns null
+
+ viewModel.cancelComposing()
+
+ verify(exactly = 1) { editorEngine.cancelUndoGroup() }
+ verify(exactly = 0) { editorEngine.execute(any(), any(), any(), any()) }
+ }
 }
