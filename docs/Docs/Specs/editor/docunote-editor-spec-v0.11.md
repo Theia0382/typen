@@ -62,6 +62,15 @@ Editor 는 Domain Model 의 정적 구조 위에서 LayoutEngine 의 알고리�
 - [Domain Model v0.7](/Docs/Specs/domain-model/docunote-domain-model-spec-v0.7) — `Document`, `Page` (sealed: `PermanentPage` / `EphemeralPage`), `TextFlow`, `FlowRange`, `Paragraph`, `Run`, `PageElement`, 식별자 (`PageId` / `ParagraphId` / `RunId` / `ElementId`), invariant (I-D / I-P / I-PP / I-EP / I-TF / I-PA / I-R / I-PE / I-FP) 정의
 - [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.4) — `LayoutEngine` 인터페이스 (`layoutDocument`, `applyTextFlowChange`, `promote`, `resolveCaretPosition`, `resolveSelectionBounds`, `hitTestText`, `hitTestOverlay`, `getLineLayout`, `computeContentArea`, `invalidateAllCaches`), `CaretPosition`, `SelectionFragment`, `TextHitResult`, `PromotionFailureException` 정의
 
+### 1.5 표기 규약
+
+본 명세의 의사코드는 알고리즘 흐름을 드러내기 위한 추상 표기입니다. 실제 도메인 타입과 1:1 대응하지 않습니다.
+
+- **immutable copy 표기**: 의사코드의 `page.copy(...)` / `paragraph.copy(...)` 등은 "해당 필드만 바뀐 새 인스턴스" 라는 의미의 추상 표기입니다. `Page` (sealed: `PermanentPage` / `EphemeralPage`) 의 실제 재구성은 명시 생성자로 모든 필드를 승계·재구성하는 방식이며 (`id` / `flow` / `pageSettings` / `ephemeralPageIds` / `overlays` 전부 명시), Kotlin `data class.copy()` 가 존재함을 전제하지 않습니다.
+- **Document mutation 표기**: 의사코드의 `document.replacePage(...)` / `document.replaceParagraphInPermanent(...)` / `document.removeParagraphFromPermanent(...)` / `document.insertParagraphAfter(...)` 등은 "변경된 부분 트리만 교체한 새 `Document` 인스턴스를 반환" 한다는 의미의 추상 표기입니다. 실제 구현에서는 `EditorEngineImpl` 의 내부 재구성 helper 가 이 역할을 담당하며, `Document` 의 public 메서드 표면을 전제하지 않습니다.
+
+위 표기는 본 명세 전역의 의사코드에 일관 적용됩니다. 개별 의사코드 블록은 가독성을 위해 추상 표기를 그대로 사용합니다.
+
 ---
 
 ## 2. 의존 인터페이스
@@ -96,7 +105,7 @@ Editor 는 [LayoutEngine v0.4](/Docs/Specs/layout-engine/docunote-layout-engine-
 | `layoutDocument(document)` | Undo / Redo 적용 후 전체 재계산 |
 | `invalidateAllCaches()` | 폰트 / DPI 변경 시 |
 
-LayoutEngine 의 알고리즘 (line break / EphemeralPage 자동 생성·소멸 / cascading reflow / 격상 6-step atomicity) 은 본 명세에서 재명세하지 않습니다. [LayoutEngine v0.3 §3 ~ §10](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.4) 참조.
+LayoutEngine 의 알고리즘 (line break / EphemeralPage 자동 생성·소멸 / cascading reflow / 격상 6-step atomicity) 은 본 명세에서 재명세하지 않습니다. [LayoutEngine v0.4 §3 ~ §10](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.4) 참조.
 
 ### 2.3 IME 통합 아키텍처 (Presentation Layer — invisible BasicTextField + ImeTextDiff)
 
@@ -693,7 +702,7 @@ sealed interface OverlayAddResult {
 }
 ```
 
-격상의 6-step atomic transaction 알고리즘은 [LayoutEngine v0.3 §7.2](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.4) 가 정의하며 본 명세에서 재명세하지 않습니다. Editor 는 호출 결과로 새 Document 인스턴스를 받거나 `PromotionFailureException` 을 처리합니다.
+격상의 6-step atomic transaction 알고리즘은 [LayoutEngine v0.4 §7.2](/Docs/Specs/layout-engine/docunote-layout-engine-spec-v0.4) 가 정의하며 본 명세에서 재명세하지 않습니다. Editor 는 호출 결과로 새 Document 인스턴스를 받거나 `PromotionFailureException` 을 처리합니다.
 
 **EditorResult 와의 결합**: `EditorEngine.execute` 가 `EditorCommand.AddOverlay` 를 처리한 결과는 `EditorResult.outcome` 의 `ExecutionOutcome.OverlayAdded(result: OverlayAddResult)` 로 ViewModel 에 보고됩니다 (§13.1). ViewModel 은 이 outcome 을 통해 격상 발생 / 실패 케이스에 대한 UI side effect (예: 격상 실패 시 toast / snackbar) 를 결정합니다.
 
@@ -730,7 +739,7 @@ fun postPromote(
 
 ### 5.4 RemoveOverlay — 격상 트리거 0
 
-[AddOverlay](§5.2) 와 비대칭적으로, **`EditorCommand.RemoveOverlay` 는 격상 트리거 가능성이 0** 입니다. PermanentPage 의 `overlays` 안 단일 element 를 식별자 (elementId) 로 제거만 수행하며, EphemeralPage 입력 시에는 NoOp (overlays.isEmpty 자명 만족 — invariant I-EP1).
+AddOverlay (§5.2) 와 비대칭적으로, **`EditorCommand.RemoveOverlay` 는 격상 트리거 가능성이 0** 입니다. PermanentPage 의 `overlays` 안 단일 element 를 식별자 (elementId) 로 제거만 수행하며, EphemeralPage 입력 시에는 NoOp (overlays.isEmpty 자명 만족 — invariant I-EP1).
 
 **의사코드**:
 
@@ -773,7 +782,7 @@ fun removeOverlay(
 
 ### 5.5 ReplaceOverlay — 격상 트리거 0
 
-[RemoveOverlay](§5.4) 와 대칭적으로, **`EditorCommand.ReplaceOverlay` 는 PermanentPage 의 `overlays` 안 단일 element 를 완성된 새 element 로 교체**합니다. element 의 `id` 로 기존 element 를 식별하여 copy-on-write swap 하며 (id 보존), 격상 트리거 가능성은 0 입니다 (기존 overlay 의 속성 변경 — PermanentPage 단방향 모델에서 자연 정합). EphemeralPage 입력 시에는 NoOp (overlays.isEmpty 자명 만족 — invariant I-EP1).
+RemoveOverlay (§5.4) 와 대칭적으로, **`EditorCommand.ReplaceOverlay` 는 PermanentPage 의 `overlays` 안 단일 element 를 완성된 새 element 로 교체**합니다. element 의 `id` 로 기존 element 를 식별하여 copy-on-write swap 하며 (id 보존), 격상 트리거 가능성은 0 입니다 (기존 overlay 의 속성 변경 — PermanentPage 단방향 모델에서 자연 정합). EphemeralPage 입력 시에는 NoOp (overlays.isEmpty 자명 만족 — invariant I-EP1).
 
 `RemoveOverlay(pageId, elementId)` 가 **식별자**로 제거하는 것과 대칭으로, `ReplaceOverlay(pageId, element)` 는 **완성 element** 로 교체합니다 (remove = 식별자, replace = 완성 element). element 좌표 산술 (이동 offset / 리사이즈 종횡비 / 회전 역보정 / Shape geometry 정점 재계산 / style 교체) 은 Presentation·Application Layer 의 책임이며, **Editor (Domain Layer) 는 element 의 좌표를 해석하지 않습니다** — 호출자가 산출한 element 를 id 매칭으로 그대로 swap 할 뿐입니다 (도메인 순수성).
 
@@ -1436,8 +1445,8 @@ snapshot 은 Document 가 immutable 이므로 reference 보유만으로 충분�
 | `InsertNewPageAfter(...)` | 단일 entry | `push(previousSnapshot)` → redoStack.clear |
 | `InsertParagraphBreak` (Enter) | 단일 entry | `push(previousSnapshot)` → redoStack.clear |
 | `ApplyPageSettings(...)` | 단일 entry | `push(previousSnapshot)` → redoStack.clear |
-| `Undo` | entry push 0 (snapshot 이동만) | `undo(currentSnapshot)` → redoStack.push(currentSnapshot) (v0.6) |
-| `Redo` | entry push 0 (snapshot 이동만) | `redo(currentSnapshot)` → undoStack.push(currentSnapshot) (v0.6) |
+| `Undo` | entry push 0 (snapshot 이동만) | `undo(currentSnapshot)` → redoStack.push(currentSnapshot) |
+| `Redo` | entry push 0 (snapshot 이동만) | `redo(currentSnapshot)` → undoStack.push(currentSnapshot) |
 
 #### 10.2.2 연속 입력 buffering (debounce)
 
