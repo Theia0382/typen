@@ -511,12 +511,6 @@ fun EditorCanvas(
                     // 시각 Layer 영역 비어있음 — ShapeLayer 는 inner `when` 블록 직후 sub-Box
                     //   sibling always-on placement (StateFlow non-null 시 자연 시각화).
                 }
-                is InputMode.ElementSelect -> {
-                    // 시각 Layer 영역 비어있음 — 선택 element 의 핸들 + bounds 테두리는 inner
-                    //   `when` 블록 직후 sub-Box sibling 의 ShapeLayer (Z=2.5) / ImageLayer
-                    //   (Z=2.7) 가 selectedXElement StateFlow non-null 시 자연 시각화. caret
-                    //   비표시 — TextInput branch 의 CursorLayer 진입 차단으로 자연 정합.
-                }
             }
 
             // ============================================================================

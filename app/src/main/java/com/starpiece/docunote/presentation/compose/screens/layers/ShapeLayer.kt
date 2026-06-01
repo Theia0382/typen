@@ -32,7 +32,7 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  * ```
  * EditorInputLayer (Z=5)
  *   +-- 도형 그리기(ShapeDrawing 모드) -> EditorCanvas 콜백 -> ShapeViewModel.updateDrawing()
- *   +-- 선택/조작(ElementSelect 모드) -> runElementPath
+ *   +-- 선택/조작(TextInput 모드 hit-first) -> 제스처 엔진 -> ElementGrab / ElementTap
  *         -> ElementControllerSet.resolve(단일 hitTestOverlay) -> ElementTransformController
  *         (선택 진입은 ShapeViewModel.selectShape 콜백 경유 — 스타일 백업 wrap)
  *

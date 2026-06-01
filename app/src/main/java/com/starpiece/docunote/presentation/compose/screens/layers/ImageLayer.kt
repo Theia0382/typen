@@ -34,7 +34,7 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  * 아키텍처:
  * ```
  * EditorInputLayer (Z=5)
- *   +-- 선택/조작(ElementSelect 모드) -> runElementPath
+ *   +-- 선택/조작(TextInput 모드 hit-first) -> 제스처 엔진 -> ElementGrab / ElementTap
  *         -> ElementControllerSet.resolve(단일 hitTestOverlay) -> ElementTransformController
  *         (선택 진입은 ImageViewModel.selectImage 콜백 경유 — Image 는 부가 hook 없는 thin forward)
  *

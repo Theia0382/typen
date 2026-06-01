@@ -88,7 +88,6 @@ private val InputModeSaver = Saver<InputMode, String>(
             InputMode.TextInput -> "TextInput"
             InputMode.HandwritingInput -> "HandwritingInput"
             InputMode.ShapeDrawing -> "ShapeDrawing"
-            InputMode.ElementSelect -> "ElementSelect"
         }
     },
     restore = { saved ->
@@ -96,7 +95,7 @@ private val InputModeSaver = Saver<InputMode, String>(
             "TextInput" -> InputMode.TextInput
             "HandwritingInput" -> InputMode.HandwritingInput
             "ShapeDrawing" -> InputMode.ShapeDrawing
-            "ElementSelect" -> InputMode.ElementSelect
+            // 인식 불가 문자열(구버전 Bundle 의 "ElementSelect" 포함)은 기본 모드로 폴백.
             else -> InputMode.TextInput
         }
     }
@@ -454,7 +453,7 @@ fun EditorScreen(
     //
     // 두 ViewModel 의 [com.starpiece.docunote.application.viewmodel.element.ElementTransformController]
     // (조작 라이프사이클) + 도메인 `hitTestOverlay` 콜백 + VM 고유 select/deselect hook 을 묶어
-    // [EditorCanvas] → [EditorInputLayer] 의 [InputMode.ElementSelect] path 에 cascading 한다.
+    // [EditorCanvas] → [EditorInputLayer] 의 hit-first element 조작 path 에 cascading 한다.
     //
     // ## hit 콜백 wiring (Koin 무변경)
     // [com.starpiece.docunote.di.EditorDependencies.layoutEngine] 의 `hitTestOverlay` 를 현재
@@ -937,7 +936,7 @@ fun EditorScreen(
                     // ====================================================================
                     shapeViewModel = shapeViewModel,
                     imageViewModel = imageViewModel,
-                    // ElementControllerSet cascading — InputMode.ElementSelect path 의 hit
+                    // ElementControllerSet cascading — hit-first element 조작 path 의 hit
                     //   resolve + 선택/조작 라이프사이클 단일 진입점 (합성 site 조립분).
                     elementControllers = elementControllers,
                     shapeRenderer = editorDependencies.shapeRenderer,
