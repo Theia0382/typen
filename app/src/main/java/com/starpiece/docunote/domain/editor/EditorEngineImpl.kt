@@ -1753,6 +1753,11 @@ class EditorEngineImpl(
      * - I-P3 (PermanentPage.overlays 안 ElementId 유일): 단일 id swap (id 보존) — 중복 발생 0.
      * - I-D5 (ephemeralPageIds 중복 0): overlays 영역만 변경, 무관.
      * - I-FP3 (격상 시 PageId 보존): 격상 트리거 0 — 무관.
+     * - I-PE1 (element bounds width / height > 0): newElement 는 이미 완성된 [PageElement]
+     *   이며 bounds 양수는 element 생성 시점 ([com.starpiece.docunote.domain.document.model.ShapeElement]
+     *   / [com.starpiece.docunote.domain.document.model.ImageElement] /
+     *   [com.starpiece.docunote.domain.document.model.StrokeElement] init) 에 강제되므로 engine
+     *   재검증이 불필요합니다.
      *
      * @see EditorCommand.ReplaceOverlay
      * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.11">Editor spec v0.11 §5.5</a>

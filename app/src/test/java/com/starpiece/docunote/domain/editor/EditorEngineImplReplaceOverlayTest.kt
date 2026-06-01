@@ -14,6 +14,7 @@ import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.model.TextFormat
 import com.starpiece.docunote.domain.editor.fixtures.EditorEngineFixtures
@@ -132,6 +133,22 @@ class EditorEngineImplReplaceOverlayTest {
             "promote must not be invoked for overlay replace (격상 트리거 0)",
             0,
             stubLayoutEngine.promoteCalls.size
+        )
+        // overlay 교체는 LayoutEngine 의 어떤 구조 변경 path 도 트리거하지 않음 (전면 봉인).
+        assertEquals(
+            "split must not be invoked for overlay replace (page 구조 변경 0)",
+            0,
+            stubLayoutEngine.splitCalls.size
+        )
+        assertEquals(
+            "merge must not be invoked for overlay replace (page 구조 변경 0)",
+            0,
+            stubLayoutEngine.mergeCalls.size
+        )
+        assertEquals(
+            "layoutDocument must not be invoked for overlay replace (전체 재계산 0)",
+            0,
+            stubLayoutEngine.layoutDocumentCalls.size
         )
     }
 
@@ -283,6 +300,110 @@ class EditorEngineImplReplaceOverlayTest {
             scenario.document,
             result.document
         )
+    }
+
+    // =================================================================================
+    // §5.5 — 도메인 순수성 (engine type-agnostic id swap)
+    // =================================================================================
+
+    /**
+     * 도메인 순수성 회귀 가드 — 다른 타입의 element 를 동일 id 로 replace 시 Success + 타입 swap.
+     *
+     * Editor (Domain Layer) 는 element 의 타입을 해석하지 않고 id 매칭으로 그대로 swap 합니다
+     * (§5.5 도메인 순수성). 기존 [StrokeElement] (id=X) 자리에 [ShapeElement] (id=X) 를
+     * replace 하면 Success + overlay 가 새 타입으로 교체되어야 합니다. 향후 engine 에 type-동등
+     * 검증이 추가되면 본 테스트가 실패하여 §5.5 도메인 순수성 계약 침해를 잡습니다.
+     */
+    @Test
+    fun `replaceOverlay swaps element with mismatched type by id (domain purity)`() {
+        val targetElementId = ElementId("element-target")
+        // 기존 overlay 는 StrokeElement.
+        val originalStroke = EditorEngineFixtures.newStrokeOverlay(elementId = targetElementId)
+        val scenario = overlayScenario(overlays = listOf(originalStroke))
+
+        // 동일 id 의 ShapeElement — 다른 타입으로 swap.
+        val replacementShape = EditorEngineFixtures.newShapeOverlay(elementId = targetElementId)
+
+        val result = engine.execute(
+            document = scenario.document,
+            cursor = scenario.cursor,
+            selection = scenario.selection,
+            command = EditorCommand.ReplaceOverlay(
+                pageId = scenario.pageId,
+                element = replacementShape
+            )
+        )
+
+        assertEquals(ExecutionOutcome.Success, result.outcome)
+
+        val updatedOverlays = result.document.pages
+            .filterIsInstance<PermanentPage>()
+            .first { it.id == scenario.pageId }
+            .overlays
+        assertEquals("overlays 개수 보존", 1, updatedOverlays.size)
+
+        val swapped = updatedOverlays.first { it.id == targetElementId }
+        assertSame("id 일치 element 가 새 타입 element 인스턴스로 교체되어야 함", replacementShape, swapped)
+        assertTrue(
+            "engine 은 타입을 해석하지 않고 ShapeElement 로 swap 해야 함 (도메인 순수성)",
+            swapped is ShapeElement
+        )
+    }
+
+    // =================================================================================
+    // §5.5 / §10 — ReplaceOverlay Undo round-trip (원본 element 원복)
+    // =================================================================================
+
+    /**
+     * ReplaceOverlay dispatch 후 Undo 시 원본 element 로 원복 — overlay family undo 통합 보증.
+     *
+     * ReplaceOverlay Success 는 mutation 이므로 [shouldRecordUndo] 가 직전 snapshot 을 UndoStack
+     * 에 push 합니다. 이어진 Undo 는 교체 직전 Document 인스턴스 (원본 overlay 보유) 로 원복해야
+     * 합니다 ([StubLayoutEngine.layoutDocument] 는 입력을 그대로 반환하므로 referential 동일성으로
+     * 검증 가능).
+     */
+    @Test
+    fun `replaceOverlay then Undo restores original element`() {
+        val targetElementId = ElementId("element-target")
+        val originalTarget = EditorEngineFixtures.newStrokeOverlay(elementId = targetElementId)
+        val scenario = overlayScenario(overlays = listOf(originalTarget))
+        val updatedTarget = EditorEngineFixtures.newStrokeOverlay(
+            elementId = targetElementId,
+            bounds = RectEMU(left = 500, top = 500, right = 700, bottom = 700)
+        )
+
+        val afterReplace = engine.execute(
+            document = scenario.document,
+            cursor = scenario.cursor,
+            selection = scenario.selection,
+            command = EditorCommand.ReplaceOverlay(
+                pageId = scenario.pageId,
+                element = updatedTarget
+            )
+        )
+        assertEquals(ExecutionOutcome.Success, afterReplace.outcome)
+
+        // Undo — 교체 직전 Document 로 원복.
+        val afterUndo = engine.execute(
+            document = afterReplace.document,
+            cursor = afterReplace.cursor,
+            selection = afterReplace.selection,
+            command = EditorCommand.Undo
+        )
+
+        assertEquals(ExecutionOutcome.Success, afterUndo.outcome)
+        assertSame(
+            "Undo should restore the document instance prior to ReplaceOverlay",
+            scenario.document,
+            afterUndo.document
+        )
+        // 원복된 overlay 가 원본 element 인스턴스인지 확인.
+        val restored = afterUndo.document.pages
+            .filterIsInstance<PermanentPage>()
+            .first { it.id == scenario.pageId }
+            .overlays
+            .first { it.id == targetElementId }
+        assertSame("Undo should restore the original overlay element instance", originalTarget, restored)
     }
 
     // =================================================================================
