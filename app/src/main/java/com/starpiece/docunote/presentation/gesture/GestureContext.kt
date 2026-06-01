@@ -1,0 +1,27 @@
+package com.starpiece.docunote.presentation.gesture
+
+import com.starpiece.docunote.domain.common.input.PointerKind
+import com.starpiece.docunote.presentation.input.InputMode
+
+/**
+ * down 시점에 1회 baking 되는 제스처 판정 컨텍스트.
+ *
+ * 엔진은 이 컨텍스트와 [GestureEvent], 직전 [GestureState] 만으로 다음 전이를 결정한다.
+ * [inputMode] 는 엔진의 **유일한** presentation 의존이며, 엔진이 presentation 계층 안에 있으므로
+ * 동위 참조다(도메인화하지 않는다).
+ *
+ * @property inputMode 현재 입력 모드 (presentation/input — 엔진과 동위)
+ * @property pointerKind 첫 포인터 종류
+ * @property fingerAsPenEnabled 손가락을 펜으로 사용하는 설정 활성 여부
+ * @property shapeAvailable 도형 그리기 가능 여부 (어댑터 shapeViewModel != null baking)
+ * @property hitTarget down 시점 hit 판정 결과 (grab base 전용 page-local 좌표 포함)
+ * @property touchSlop 이동 판정 임계 (화면 px 물리 거리)
+ */
+data class GestureContext(
+    val inputMode: InputMode,
+    val pointerKind: PointerKind,
+    val fingerAsPenEnabled: Boolean,
+    val shapeAvailable: Boolean,
+    val hitTarget: HitTarget,
+    val touchSlop: Float
+)
