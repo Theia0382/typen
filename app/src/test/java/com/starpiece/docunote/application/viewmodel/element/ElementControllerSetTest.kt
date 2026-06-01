@@ -132,6 +132,32 @@ class ElementControllerSetTest : BaseTest() {
     }
 
     // ========================================
+    // pageId-scoped (multi-page 오hit 결손 해소)
+    // ========================================
+
+    @Test
+    fun `resolve — page A element 가 page B 좌표로 오hit 안 됨 (pageId-scoped)`() = runTest {
+        // page A 에만 element 가 있고, page B 의 동일 좌표로 resolve → null.
+        // 도메인 hitTestOverlay 는 pageId 로 Page 를 먼저 선택하므로(LayoutEngineImpl), 본 콜백도
+        // pageId 를 검사한다. VM 의 구 findImageAt/hitTest 는 pageId 필터가 없어 전 page 를 순회 →
+        // 오hit 가능했으나, hitTestOverlay 위임으로 결손이 해소됨을 검증한다.
+        val pageA = PageId.generate()
+        val pageB = PageId.generate()
+        val shapeOnA = shapeAt(0, 0, 1000, 1000, zOrder = 0)
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { requestedPageId, point ->
+            // pageId-scoped: requestedPageId == pageA 일 때만 shapeOnA 후보.
+            if (requestedPageId == pageA && shapeOnA.bounds.contains(point.x, point.y)) shapeOnA else null
+        })
+
+        // page A 좌표 → hit.
+        assertSame(sc, set.resolve(pageA, PointEMU(500, 500))?.controller)
+        // page B 의 동일 좌표 → page A element 로 오hit 되지 않음.
+        assertNull(set.resolve(pageB, PointEMU(500, 500)))
+    }
+
+    // ========================================
     // miss / 미배선
     // ========================================
 

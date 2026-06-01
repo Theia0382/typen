@@ -23,7 +23,7 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  *
  * 책임 (SRP):
  * - liveShape 실시간 프리뷰 렌더링 (도형 그리기 중)
- * - 선택된 도형의 편집 핸들(바운딩 박스, 리사이즈 핸들) 렌더링
+ * - 선택된 도형의 선택 영역 테두리 + 편집 핸들(리사이즈/회전 핸들) 렌더링
  *
  * 렌더링하지 않는 것:
  * - 완성된 도형 (RenderingPipeline 경로에서 처리)
@@ -31,13 +31,21 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  * 아키텍처:
  * ```
  * EditorInputLayer (Z=5)
- *   +-- 입력 처리 -> EditorCanvas 콜백 -> ShapeViewModel.updateDrawing()
+ *   +-- 도형 그리기(ShapeDrawing 모드) -> EditorCanvas 콜백 -> ShapeViewModel.updateDrawing()
+ *   +-- 선택/조작(ElementSelect 모드) -> runElementPath
+ *         -> ElementControllerSet.resolve(단일 hitTestOverlay) -> ElementTransformController
+ *         (선택 진입은 ShapeViewModel.selectShape 콜백 경유 — 스타일 백업 wrap)
  *
  * ShapeLayer (Z=2.5, 순수 렌더링)
  *   +-- liveShapeState 프리뷰 렌더링 (ShapeViewModel.liveShapeState 관찰)
- *   +-- selectedShapeElement 핸들 렌더링 (ShapeViewModel.selectedShapeElement 관찰)
+ *   +-- selectedShapeElement 테두리 + 핸들 렌더링
+ *         (ShapeViewModel.selectedShapeElement = controller.selectedElement 관찰)
  *   +-- Canvas Transform 적용 (Content -> Screen 변환)
  * ```
+ *
+ * 선택된 도형 상태는 [com.starpiece.docunote.application.viewmodel.element.ElementTransformController]
+ * 가 SSoT 로 소유하고, [com.starpiece.docunote.application.viewmodel.ShapeViewModel] 은
+ * 이를 read-only StateFlow 로 노출합니다. 본 레이어는 그 StateFlow 를 관찰하여 렌더링만 합니다.
  *
  * 패턴 참조: InkPreviewLayer (presentation/compose/screens/layers/InkPreviewLayer.kt)
  * - Canvas.nativeCanvas 패턴으로 Android Canvas API 직접 사용
@@ -52,7 +60,8 @@ import com.starpiece.docunote.presentation.rendering.util.CanvasTransformHelper
  * @param liveShapeState 실시간 도형 프리뷰 상태 (null이면 그리기 중 아님).
  *   ShapeViewModel.liveShapeState를 collectAsState()로 수집하여 전달합니다.
  * @param selectedShapeElement 선택된 도형 요소 (null이면 선택 없음).
- *   ShapeViewModel.selectedShapeElement를 collectAsState()로 수집하여 전달합니다.
+ *   ShapeViewModel.selectedShapeElement(= ElementTransformController.selectedElement)를
+ *   collectAsState()로 수집하여 전달합니다.
  * @param shapeRenderer 도형 렌더러 (EditorDependencies에서 주입).
  *   renderLiveShape()와 renderHandles() 메서드를 호출합니다.
  * @param transformState 줌/패닝 변환 상태.
@@ -105,9 +114,9 @@ fun ShapeLayer(
                 }
             }
 
-            // 2. 선택된 도형의 편집 핸들 렌더링 (Canvas Transform 적용)
-            // 선택된 도형의 바운딩 박스 꼭짓점/중점에 리사이즈 핸들을 표시합니다.
-            // 핸들 좌표는 ShapeElement.getHandlePositions()에서 EMU로 제공되므로,
+            // 2. 선택된 도형의 선택 영역 테두리 + 편집 핸들 렌더링 (Canvas Transform 적용)
+            // 선택된 도형의 bounds 4변 테두리와 꼭짓점/중점 리사이즈 핸들 + 회전 핸들을 표시합니다.
+            // 핸들 좌표는 HandlePosition.boundsHandlePositions()에서 EMU로 제공되므로,
             // ShapeRenderer.renderHandles() 내부에서 EMU -> Pixel 변환 후
             // Canvas Transform으로 Content -> Screen 변환합니다.
             if (selectedShapeElement != null) {
