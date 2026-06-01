@@ -1,0 +1,392 @@
+package com.starpiece.docunote.application.viewmodel.element
+
+import com.starpiece.docunote.BaseTest
+import com.starpiece.docunote.application.viewmodel.EditorViewModel
+import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.Page
+import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.editor.EditorCommand
+import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.HandlePosition
+import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.domain.shape.model.ShapeGeometry
+import com.starpiece.docunote.domain.shape.model.ShapeStyle
+import com.starpiece.docunote.domain.shape.model.ShapeType
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * [ElementTransformController] 라이프사이클 단위 테스트 (Shape 인스턴스로 검증 — 제네릭 동작은
+ * type-무관, Image 도 동일).
+ *
+ * # 검증 영역
+ *
+ * - **select / deselect**: selectedId / selectedElement / mode StateFlow 전이.
+ * - **drag-중 dispatch 0**: move / resize / rotate 는 ephemeral 만 갱신, dispatch 0 (D2=B).
+ * - **drag-중 document 미조회**: drag 중 ephemeral base 만 사용 (document 변경이 ephemeral 에
+ *   영향 없음 — R5).
+ * - **finishTransform**: ephemeral element 로 단일 ReplaceOverlay dispatch + mode = SELECTED.
+ * - **cancelTransform**: grab 스냅샷 원복 + dispatch 0 (D5).
+ * - **delete**: 단일 RemoveOverlay dispatch + deselect.
+ * - **findOwnerPageId null**: finishTransform / delete no-op (dispatch 0).
+ *
+ * # 검증 패턴 (ShapeViewModelTest 정합)
+ *
+ * - [EditorViewModel] mockk(relaxed) — dispatch verify.
+ * - `editorViewModel.document` StateFlow 는 [MutableStateFlow] backed stub (controller init 의
+ *   `stateIn` eager subscription 정합).
+ * - controller `scope` = [runTest] 의 `backgroundScope` (Eagerly stateIn 구동).
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ElementTransformControllerTest : BaseTest() {
+
+    private lateinit var editorViewModel: EditorViewModel
+    private lateinit var documentFlow: MutableStateFlow<Document>
+
+    private val pageId: PageId = PageId.generate()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        editorViewModel = mockk(relaxed = true)
+        documentFlow = MutableStateFlow(documentWithOverlays(emptyList()))
+        every { editorViewModel.document } returns documentFlow.asStateFlow()
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun newController(scope: kotlinx.coroutines.CoroutineScope) =
+        ElementTransformController(
+            editorViewModel = editorViewModel,
+            rebuilder = ShapeElementRebuilder(),
+            elementType = ShapeElement::class,
+            scope = scope
+        )
+
+    // ========================================
+    // select / deselect
+    // ========================================
+
+    @Test
+    fun `select — selectedId∕selectedElement∕mode 전이`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+
+        controller.select(shape.id)
+
+        assertEquals(shape.id, controller.selectedId.value)
+        assertEquals(shape.id, controller.selectedElement.value?.id)
+        assertEquals(ElementTransformMode.SELECTED, controller.mode.value)
+    }
+
+    @Test
+    fun `select — document 에 없는 id 는 no-op`() = runTest {
+        val controller = newController(backgroundScope)
+
+        controller.select(ElementId.generate())
+
+        assertNull(controller.selectedId.value)
+        assertNull(controller.selectedElement.value)
+        assertEquals(ElementTransformMode.IDLE, controller.mode.value)
+    }
+
+    @Test
+    fun `deselect — 상태 초기화`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+
+        controller.deselect()
+
+        assertNull(controller.selectedId.value)
+        assertNull(controller.selectedElement.value)
+        assertEquals(ElementTransformMode.IDLE, controller.mode.value)
+    }
+
+    // ========================================
+    // drag-중 dispatch 0 (D2=B)
+    // ========================================
+
+    @Test
+    fun `move∕rotate (drag-중) — dispatch 0 + ephemeral 누적`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+
+        controller.move(300, -200)
+        controller.move(100, 50)
+        controller.rotate(15f)
+
+        // dispatch 0 (drag-중).
+        verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
+        // ephemeral 누적 = additive (offset 합산 + rotation 합산).
+        val ephemeral = controller.selectedElement.value
+        assertNotNull(ephemeral)
+        assertEquals(
+            ElementTransform(offsetX = 400, offsetY = -150, rotation = 15f),
+            ephemeral!!.transform
+        )
+        assertEquals(ElementTransformMode.ROTATING, controller.mode.value)
+    }
+
+    @Test
+    fun `resize (drag-중) — dispatch 0 + grab-base total-delta ephemeral`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+
+        // grab-base total: 두 프레임 누적 total = (100, 100) (증분 아님 — 매 프레임 total 재적용).
+        controller.resize(HandlePosition.BOTTOM_RIGHT, 60, 60)
+        controller.resize(HandlePosition.BOTTOM_RIGHT, 100, 100)
+
+        verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
+        // grab-base: 최종 ephemeral = grabSnapshot 에 total (100,100) 적용 = bounds (0,0,1100,1100).
+        val ephemeral = controller.selectedElement.value
+        assertNotNull(ephemeral)
+        assertEquals(RectEMU(0, 0, 1100, 1100), ephemeral!!.bounds)
+        assertEquals(ElementTransformMode.RESIZING, controller.mode.value)
+    }
+
+    @Test
+    fun `drag-중 document 변경 — ephemeral 미영향 (R5)`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+        controller.move(300, 0)
+
+        // drag-중 document 가 외부에서 변경되어도 ephemeral 은 직전 ephemeral base 로 누적.
+        documentFlow.value = documentWithOverlays(emptyList())
+        controller.move(100, 0)
+
+        val ephemeral = controller.selectedElement.value
+        assertNotNull(ephemeral)
+        // document 미조회 — 직전 ephemeral(offset 300) 위 100 누적 = 400.
+        assertEquals(400L, ephemeral!!.transform.offsetX)
+    }
+
+    // ========================================
+    // finishTransform / cancelTransform
+    // ========================================
+
+    @Test
+    fun `finishTransform — 단일 ReplaceOverlay dispatch + mode SELECTED`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+        controller.move(300, -200)
+
+        controller.finishTransform()
+
+        // 단일 ReplaceOverlay dispatch (ephemeral element 인자).
+        verify(exactly = 1) {
+            editorViewModel.dispatch(
+                EditorCommand.ReplaceOverlay(pageId, controller.selectedElement.value!!)
+            )
+        }
+        verify(exactly = 1) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
+        assertEquals(ElementTransformMode.SELECTED, controller.mode.value)
+    }
+
+    @Test
+    fun `cancelTransform — grab 스냅샷 원복 + dispatch 0`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+        controller.move(300, -200)
+
+        controller.cancelTransform()
+
+        // 원복 — grab 스냅샷(IDENTITY transform) 으로 복귀.
+        assertEquals(ElementTransform.IDENTITY, controller.selectedElement.value?.transform)
+        assertEquals(ElementTransformMode.SELECTED, controller.mode.value)
+        verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
+    }
+
+    @Test
+    fun `finishTransform — owner page 식별 실패 시 dispatch 0`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+        controller.move(300, 0)
+
+        // owner page 식별 실패 (document 에서 element 제거).
+        documentFlow.value = documentWithOverlays(emptyList())
+        controller.finishTransform()
+
+        verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
+    }
+
+    // ========================================
+    // delete
+    // ========================================
+
+    @Test
+    fun `delete — 단일 RemoveOverlay dispatch + deselect`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+
+        controller.delete()
+
+        verify(exactly = 1) { editorViewModel.dispatch(EditorCommand.RemoveOverlay(pageId, shape.id)) }
+        assertNull(controller.selectedId.value)
+        assertEquals(ElementTransformMode.IDLE, controller.mode.value)
+    }
+
+    @Test
+    fun `delete — 선택 없음 시 dispatch 0`() = runTest {
+        val controller = newController(backgroundScope)
+
+        controller.delete()
+
+        verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.RemoveOverlay>()) }
+    }
+
+    @Test
+    fun `delete — owner page 식별 실패 시 dispatch 0 + deselect`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+        documentFlow.value = documentWithOverlays(emptyList())
+
+        controller.delete()
+
+        verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.RemoveOverlay>()) }
+        assertNull(controller.selectedId.value)
+    }
+
+    // ========================================
+    // findHandleAt
+    // ========================================
+
+    @Test
+    fun `findHandleAt — corner handle grab (rotation 0)`() = runTest {
+        // 핸들 판정 반경(DEFAULT_HANDLE_RADIUS = 91440 EMU) 보다 핸들 간 간격이 충분히 큰
+        // 대형 shape — 인접 핸들 오hit 방지 (간격 500000 EMU >> 2*91440).
+        val shape = shapeElementAt(0, 0, 1_000_000, 1_000_000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+
+        // BOTTOM_RIGHT handle 좌표 (1000000, 1000000) 정확.
+        val handle = controller.findHandleAt(PointEMU(1_000_000, 1_000_000))
+
+        assertEquals(HandlePosition.BOTTOM_RIGHT, handle)
+    }
+
+    @Test
+    fun `findHandleAt — 선택 없음 시 null`() = runTest {
+        val controller = newController(backgroundScope)
+
+        assertNull(controller.findHandleAt(PointEMU(1000, 1000)))
+    }
+
+    // ========================================
+    // contextMenuRequest
+    // ========================================
+
+    @Test
+    fun `requestContextMenu — contextMenuRequest emit + dismiss`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+
+        controller.requestContextMenu(shape.id, PointEMU(500, 500))
+        assertEquals(ContextMenuRequest(shape.id, PointEMU(500, 500)), controller.contextMenuRequest.value)
+
+        controller.dismissContextMenu()
+        assertNull(controller.contextMenuRequest.value)
+    }
+
+    // ========================================
+    // allElements
+    // ========================================
+
+    @Test
+    fun `allElements — document 파생 + 자기 타입 narrowing`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+
+        assertEquals(listOf(shape.id), controller.allElements.value.map { it.id })
+    }
+
+    // ========================================
+    // Fixture helpers (ShapeViewModelTest 정합)
+    // ========================================
+
+    private fun shapeElementAt(left: Int, top: Int, right: Int, bottom: Int): ShapeElement {
+        require(right > left)
+        require(bottom > top)
+        val geometry = ShapeGeometry(
+            vertices = listOf(
+                PointEMU(left.toLong(), top.toLong()),
+                PointEMU(right.toLong(), bottom.toLong())
+            )
+        )
+        return ShapeElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            zOrder = 0,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = geometry,
+            style = ShapeStyle.DEFAULT,
+            transform = ElementTransform.IDENTITY
+        )
+    }
+
+    private fun documentWithOverlays(
+        overlays: List<ShapeElement>,
+        actualPageId: PageId = pageId
+    ): Document {
+        val base = Document.createEmpty()
+        val basePage = base.pages.first() as PermanentPage
+        val customPage = PermanentPage(
+            id = actualPageId,
+            pageSettings = PageSettings.DEFAULT,
+            overlays = overlays,
+            flow = basePage.flow,
+            ephemeralPageIds = emptyList()
+        )
+        return Document(id = base.id, pages = listOf<Page>(customPage), metadata = null)
+    }
+}
