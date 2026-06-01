@@ -76,6 +76,7 @@ import com.starpiece.docunote.presentation.compose.toolbar.ToolbarRenderingState
 import com.starpiece.docunote.presentation.compose.util.computeImeTextDiff
 import com.starpiece.docunote.presentation.compose.util.toEditorCommands
 import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.presentation.input.ModeSelectionGuard
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -492,6 +493,24 @@ fun EditorScreen(
             onDeselectShape = { shapeViewModel.deselectShape() },
             onDeselectImage = { imageViewModel.deselectImage() }
         )
+    }
+
+    // ============================================================================
+    // 모드 전환 시 stale element 선택 누수 차단.
+    //
+    // 선택된 도형/이미지의 핸들은 [EditorCanvas] 의 ShapeLayer / ImageLayer 가 selectedXElement
+    // StateFlow non-null 여부로 InputMode 무관 always-on 렌더링한다. element 선택은 TextInput
+    // 모드의 hit-first 판정에서만 일어나므로, TextInput 이 아닌 모드로 전환하면 그 선택은 조작
+    // 불가능한 stale 선택이 되고 핸들만 화면에 잔존한다.
+    //
+    // [inputMode] state 변화를 키로 단일 effect 에서 [ModeSelectionGuard] 정책을 적용해, 모드를
+    // 바꾸는 site (onInputModeChanged / onShapeTypeChanged 등)가 여럿이어도 동일 가드가 보장되도록
+    // 한다 (해제 호출 분산 방지, SSoT).
+    // ============================================================================
+    LaunchedEffect(inputMode) {
+        if (ModeSelectionGuard.shouldDeselectOnEnter(inputMode)) {
+            elementControllers.deselectAll()
+        }
     }
 
     // ============================================================================
