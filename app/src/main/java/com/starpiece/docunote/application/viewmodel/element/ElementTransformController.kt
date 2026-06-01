@@ -190,6 +190,24 @@ class ElementTransformController<E : PageElement>(
     }
 
     /**
+     * 선택 element 를 완성된 새 인스턴스로 교체 — [EditorCommand.ReplaceOverlay] 단일 dispatch +
+     * 핸들 캐시 동기 갱신.
+     *
+     * drag 라이프사이클을 거치지 않는 단발 element 교체(예: 스타일 변경) 의 진입점입니다. owner
+     * pageId 는 [Document.findOwnerPageId] 로 식별하며, null 이면 no-op (선택 ↔ document race
+     * 보존 — 핸들 캐시도 무갱신). dispatch 직후 [selectedElement] 를 [updated] 로 동기 갱신하여
+     * 핸들 SSoT 를 즉시 정합시킵니다(dispatch 의 document StateFlow 갱신은 coroutine 으로
+     * 뒤따르나 [updated] 가 완성 element 이므로 시각 일관 보존).
+     *
+     * @param updated 교체할 완성 element (id 는 기존 선택 element 와 동일).
+     */
+    fun replace(updated: E) {
+        val ownerPageId = editorViewModel.document.value.findOwnerPageId(updated.id) ?: return
+        editorViewModel.dispatch(EditorCommand.ReplaceOverlay(ownerPageId, updated))
+        _selectedElement.value = updated
+    }
+
+    /**
      * 선택 element 삭제 — [EditorCommand.RemoveOverlay] dispatch (즉시) + [deselect].
      *
      * owner pageId 는 [Document.findOwnerPageId] 로 식별하며, null 이면 no-op (선택 ↔ document
