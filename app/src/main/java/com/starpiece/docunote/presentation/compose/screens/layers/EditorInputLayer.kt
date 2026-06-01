@@ -89,15 +89,20 @@ private const val TAG = "EditorInputLayer"
  * # 엔진 펌프 (Touch & !fingerAsPenEnabled)
  *
  * `awaitFirstDown` → down 시점 1회 baking([resolveHit] 으로 [GestureContext] 구성) → `PointerDown`
- * 주입 → ([GestureState.SingleTouch] 진입 시) long-press 절대 deadline 경합 + drag 펌프 → 각 프레임
- * `awaitPointerEvent` → [GestureEvent] 생성 → [GestureEngine.process] → [executeActions] → 상태 갱신
- * → [GestureState.Idle] 도달 시 종료.
+ * 주입 → ([GestureState.SingleTouch] 진입 시) long-press 절대 deadline 경합(SingleTouch 잔류 구간 한정)
+ * → SingleTouch 이탈 시 deadline 밖 drag / pan / zoom 펌프 인계 → 각 프레임 `awaitPointerEvent` →
+ * [GestureEvent] 생성 → [GestureEngine.process] → [executeActions] → 상태 갱신 → [GestureState.Idle]
+ * 도달 시 종료.
  *
  * - [resolveHit] 은 부작용 없이(`hitTestOverlay` 만 사용, select 람다 미호출) down 시점 [HitTarget]
  *   을 산출한다 — 핸들 / body / 텍스트 / 빈영역 판정. 실제 선택(select)은 `ElementGrab` / `ElementTap`
  *   실행 시점에 한다.
  * - long-press deadline 은 gesture 시작 시 1회 건 절대 deadline([withTimeoutOrNull]) 으로, 정지 hold
- *   중 sub-slop jitter 가 타이머를 재시작시키지 않는다.
+ *   중 sub-slop jitter 가 타이머를 재시작시키지 않는다. deadline 은 [GestureState.SingleTouch] *잔류*
+ *   구간에만 적용된다 — slop 초과 이동으로 SingleTouch 를 이탈(pan / element 조작 / pinch zoom)하면
+ *   첫 펌프가 deadline 안에서 즉시 반환하고, 후속 drag / pan / zoom 펌프는 deadline 밖에서 진행한다.
+ *   따라서 deadline(Android 기본 ~400ms)을 넘기는 일상적 drag 가 강제 취소 + stale long-press 발화로
+ *   이어지지 않는다.
  * - **viewport(`ViewportTransform`) 액션을 본 레이어가 직접 실행**한다 — 1-finger Touch pan(`factor=1f`)
  *   과 2-finger pinch zoom + pan 이 모두 이 단일 펌프로 합류한다(viewport 변형 단일 합류 지점). 합성
  *   액션을 [TransformState.zoom] → [TransformState.pan] → [ViewportCalculator.constrainTransform] cascade
@@ -351,9 +356,13 @@ fun EditorInputLayer(
                     )
                     state = downTransition.newState
 
-                    // ── (5) SingleTouch — long-press 절대 deadline 경합 + drag 펌프 ──────────
+                    // ── (5) SingleTouch — long-press 절대 deadline 경합 (SingleTouch 잔류 구간 한정) ──
                     // gesture 시작 시 1회 건 절대 deadline — 정지 hold 중 sub-slop jitter 가 타이머를
-                    // 재시작시키지 않도록 단일 withTimeoutOrNull 이 펌프 전체를 감싼다.
+                    // 재시작시키지 않도록 단일 withTimeoutOrNull 이 감싼다. 단, deadline 은 SingleTouch
+                    // *잔류* 구간에만 적용한다(stopWhenLeavingSingleTouch=true) — drag → pan / element
+                    // 조작 / pinch zoom 으로 SingleTouch 를 이탈하면 첫 펌프가 즉시 반환하고, 후속 drag
+                    // 펌프(step 6)는 deadline 밖에서 진행한다. 이로써 deadline 을 넘기는 drag / pan / zoom
+                    // 이 강제 취소 + stale long-press 발화로 이어지지 않는다.
                     val current = state
                     if (current is GestureState.SingleTouch) {
                         val resolvedState = withTimeoutOrNull(longPressTimeoutMillis) {
@@ -373,11 +382,13 @@ fun EditorInputLayer(
                                 onViewportTransform = onViewportTransform,
                                 viewportCalculator = viewportCalculator,
                                 viewportSizeProvider = viewportSizeProvider,
-                                session = elementSession
+                                session = elementSession,
+                                stopWhenLeavingSingleTouch = true
                             )
                         }
                         if (resolvedState == null) {
-                            // deadline 경과 = long-press. 펌프가 SingleTouch 에 머문 채 타임아웃됐을 때만 발화.
+                            // deadline 경과 = long-press. 첫 펌프가 SingleTouch 이탈 즉시 반환하므로,
+                            // null(타임아웃)은 펌프가 SingleTouch 에 머문 채 deadline 을 넘긴 경우로만 도달한다.
                             val timeoutTransition = engine.process(
                                 current,
                                 GestureEvent.Timeout(TimeoutKind.LONG_PRESS, current.downPos),
@@ -547,9 +558,23 @@ internal fun resolveHit(
  * 변형 단일 합류). [GestureState.ZoomPan] 에서 조기 종료하지 않고, 포인터 수가 2 미만으로 줄어
  * [GestureEvent.PointerUp] 이 들어오면 엔진이 [GestureState.Idle] 로 종료한다.
  *
- * @return 종료 시점 상태. long-press 경합 안에서 SingleTouch 에 머문 채 타임아웃되면 호출자
- *   ([withTimeoutOrNull])가 null 을 받고 long-press 를 발화하며, 그 외 정상 종료는 [GestureState.Idle]
- *   이다.
+ * # long-press deadline 생명주기 — [stopWhenLeavingSingleTouch]
+ *
+ * long-press 절대 deadline([withTimeoutOrNull])은 [GestureState.SingleTouch] *잔류* 구간에만 적용되어야
+ * 한다. SingleTouch 를 떠난 뒤(drag → pan / element 조작 / pinch zoom)의 펌프는 deadline 밖에서
+ * 진행해야 하며, 그렇지 않으면 deadline(Android 기본 ~400ms)을 넘기는 일상적 drag / pan / zoom 이
+ * deadline 으로 강제 취소되고 stale long-press 가 발화한다.
+ *
+ * [stopWhenLeavingSingleTouch] 가 `true` 이면 펌프는 상태가 [GestureState.SingleTouch] 가 아니게 되는
+ * 즉시(또는 [GestureState.Idle] 도달 시) 반환한다 — 이 펌프만 deadline 으로 감싸고, 반환된 비-Idle
+ * 상태는 호출자가 deadline 밖 둘째 펌프(`false`)로 이어 종료([GestureState.Idle])시킨다. `false` 이면
+ * [GestureState.Idle] 도달 시에만 반환한다(drag / pan / zoom 전담).
+ *
+ * @param stopWhenLeavingSingleTouch `true` 면 SingleTouch 이탈 즉시 반환(deadline 으로 감쌀 첫 펌프),
+ *   `false` 면 [GestureState.Idle] 까지 진행(deadline 밖 둘째 펌프).
+ * @return 종료 시점 상태. [stopWhenLeavingSingleTouch] 가 `true` 인 첫 펌프가 SingleTouch 에 머문 채
+ *   타임아웃되면 호출자([withTimeoutOrNull])가 null 을 받고 long-press 를 발화한다. SingleTouch 이탈로
+ *   반환되면 비-Idle 상태이며, 그 외 정상 종료는 [GestureState.Idle] 이다.
  */
 private suspend fun AwaitPointerEventScope.pumpLoop(
     initial: GestureState,
@@ -567,7 +592,8 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
     onViewportTransform: (TransformState) -> Unit,
     viewportCalculator: ViewportCalculator?,
     viewportSizeProvider: () -> IntSize,
-    session: ElementManipulationSession
+    session: ElementManipulationSession,
+    stopWhenLeavingSingleTouch: Boolean = false
 ): GestureState {
     var state = initial
     while (true) {
@@ -608,6 +634,11 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
         state = transition.newState
 
         if (state is GestureState.Idle) {
+            return state
+        }
+        // 첫 펌프(deadline 으로 감싸짐)는 SingleTouch 이탈 즉시 반환 — drag / pan / zoom 은
+        // deadline 밖 둘째 펌프가 이어 처리한다(long-press deadline 이 drag 를 time-box 하지 않도록).
+        if (stopWhenLeavingSingleTouch && state !is GestureState.SingleTouch) {
             return state
         }
     }
@@ -1751,8 +1782,11 @@ internal fun viewportCascade(
  *
  * base [TransformState] 는 [transformStateProvider] 가 매 프레임 fresh read 한다(drag 진행 중 외부
  * 변경 정합). [viewportCalculator] 가 null 이면 cascade 를 적용하지 않고 consume 도 하지 않는다
- * (viewport 미배선 defensive guard). 적용 시 2-finger 프레임은 [event] 의 모든 change 를, 1-finger 는
- * [change] 를 consume 한다(단일 레이어 흡수).
+ * (viewport 미배선 defensive guard). 마찬가지로 viewport pixel 크기가 아직 측정되지 않은
+ * ([IntSize.Zero]) 첫 프레임도 cascade / consume 을 건너뛴다 — [ViewportCalculator.constrainTransform]
+ * 이 측정 전이면 pan boundary clamp 를 건너뛰고 transform 을 그대로 반환하므로, 측정 전 입력을 흡수하면
+ * unclamped pan 이 발생할 수 있다(outer Box 측정은 첫 composition 직후 완료되어 노출 창은 매우 좁다).
+ * 적용 시 2-finger 프레임은 [event] 의 모든 change 를, 1-finger 는 [change] 를 consume 한다(단일 레이어 흡수).
  */
 private fun executeViewportTransform(
     action: GestureAction.ViewportTransform,
@@ -1771,11 +1805,20 @@ private fun executeViewportTransform(
         return
     }
 
+    val viewportSize = viewportSizeProvider()
+    if (viewportSize == IntSize.Zero) {
+        // viewport 미측정 첫 프레임 — clamp 불가 → unclamped pan 차단을 위해 cascade / consume 0.
+        if (BuildConfig.DEBUG) {
+            Log.w(TAG, "ViewportTransform 미실행 — viewportSize 미측정(IntSize.Zero)")
+        }
+        return
+    }
+
     val constrained = viewportCascade(
         base = transformStateProvider(),
         action = action,
         document = document,
-        viewportSize = viewportSizeProvider(),
+        viewportSize = viewportSize,
         viewportCalculator = viewportCalculator
     )
     onViewportTransform(constrained)
