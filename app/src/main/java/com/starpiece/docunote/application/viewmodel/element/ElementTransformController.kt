@@ -47,11 +47,12 @@ import kotlin.reflect.KClass
  * 의 단일 `hitTestOverlay` 호출 + type-dispatch 입니다(zOrder 정합). controller 는
  * [ElementControllerSet] 이 type-dispatch 후 호출하는 [select] 진입점만 노출합니다.
  *
- * # drag-중 비동기 정합 (D2=B)
+ * # drag-중 비동기 정합
  *
  * drag-중에는 document 를 일절 미조회하고 직전 ephemeral([selectedElement] 의 value) 을 base 로
- * 산출합니다 — async dispatch race 와 어긋나는 stale 위험 차단. [finishTransform] 의 단일
- * dispatch 후 document StateFlow 갱신이 핸들 SSoT 를 document 파생으로 정합시킵니다.
+ * 산출합니다 — async dispatch race 와 어긋나는 stale 위험 차단. [finishTransform] 가 변환 발생 시
+ * 단일 dispatch 하며, owner 미식별(engine NoOp) 시에는 document 가 무변동이므로 ephemeral 을 grab
+ * 스냅샷으로 원복하여 핸들 SSoT 를 desync 시키지 않습니다.
  *
  * @property editorViewModel dispatch + document StateFlow SSoT.
  * @property rebuilder element-고유 변환 산술 전략 (Shape = geometry / Image = scale).
@@ -203,7 +204,7 @@ class ElementTransformController<E : PageElement>(
         deselect()
     }
 
-    // ==================== 라이프사이클 (D2=B) ====================
+    // ==================== 라이프사이클 ====================
 
     /**
      * drag 시작(onDragStart) — grab 시점 element 스냅샷 보관 (resize total-delta base + cancel
@@ -216,19 +217,38 @@ class ElementTransformController<E : PageElement>(
     }
 
     /**
-     * drag 완료(onDragEnd) — ephemeral element → [EditorCommand.ReplaceOverlay] 단일 dispatch +
-     * mode = SELECTED.
+     * drag 완료(onDragEnd) — 실제 변환(move/resize/rotate)이 발생한 경우에만 ephemeral element →
+     * [EditorCommand.ReplaceOverlay] 단일 dispatch, mode = SELECTED.
+     *
+     * # dirty-guard (변환 0 = dispatch 0)
+     *
+     * grab 후 한 번도 [move] / [resize] / [rotate] 가 호출되지 않은 경우 mode 는 SELECTED 로 남아
+     * 있습니다(이동 0 tap-select 경로). 이때 ephemeral 은 grab 시점 그대로이므로 dispatch 를
+     * 생략합니다 — 내용 동일 element 의 ReplaceOverlay 가 독립 Undo entry 를 쌓는 것을 차단
+     * (ReplaceOverlay 는 id 존재 시 내용 동일해도 Success + bufferable=false 라 매 호출 1 entry).
+     * MOVING / RESIZING / ROTATING 일 때만 변환이 있었으므로 dispatch 합니다.
+     *
+     * # owner page 식별 실패 시 핸들 무변동
      *
      * owner pageId 는 [Document.findOwnerPageId] 로 식별하며, null 이면 dispatch 0 (선택 ↔
-     * document race 보존). dispatch 후 document StateFlow 갱신이 핸들 SSoT 를 document 파생으로
-     * 정합시킵니다(D9=B — engine NoOp 시 document 무변동 = 핸들 무변동).
+     * document race 보존). 이 경우 engine 이 실행되지 않아 document 가 무변동이므로, 커밋되지 않은
+     * ephemeral 미리보기를 grab 스냅샷으로 원복하여 핸들 SSoT 를 grab 시점(= document 와 정합되는
+     * 마지막 상태) 으로 되돌립니다 — 미커밋 미리보기에 핸들이 고정되는 desync 차단.
      */
     fun finishTransform() {
-        val element = _selectedElement.value
-        if (element != null) {
-            val ownerPageId = editorViewModel.document.value.findOwnerPageId(element.id)
-            if (ownerPageId != null) {
-                editorViewModel.dispatch(EditorCommand.ReplaceOverlay(ownerPageId, element))
+        val transformed = _mode.value == ElementTransformMode.MOVING ||
+            _mode.value == ElementTransformMode.RESIZING ||
+            _mode.value == ElementTransformMode.ROTATING
+        if (transformed) {
+            val element = _selectedElement.value
+            if (element != null) {
+                val ownerPageId = editorViewModel.document.value.findOwnerPageId(element.id)
+                if (ownerPageId != null) {
+                    editorViewModel.dispatch(EditorCommand.ReplaceOverlay(ownerPageId, element))
+                } else {
+                    // owner 미식별(NoOp) — document 무변동이므로 ephemeral 을 grab 시점으로 원복.
+                    grabSnapshot?.let { _selectedElement.value = it }
+                }
             }
             _mode.value = ElementTransformMode.SELECTED
         }

@@ -238,7 +238,7 @@ class ElementTransformControllerTest : BaseTest() {
     }
 
     @Test
-    fun `finishTransform — owner page 식별 실패 시 dispatch 0`() = runTest {
+    fun `finishTransform — owner page 식별 실패 시 dispatch 0 + ephemeral grab 원복`() = runTest {
         val shape = shapeElementAt(0, 0, 1000, 1000)
         documentFlow.value = documentWithOverlays(listOf(shape))
         val controller = newController(backgroundScope)
@@ -246,11 +246,33 @@ class ElementTransformControllerTest : BaseTest() {
         controller.beginTransform()
         controller.move(300, 0)
 
-        // owner page 식별 실패 (document 에서 element 제거).
+        // owner page 식별 실패 (document 에서 element 제거 — engine NoOp 등가).
         documentFlow.value = documentWithOverlays(emptyList())
         controller.finishTransform()
 
         verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
+        // document 무변동이므로 미커밋 미리보기(offset 300)를 grab 시점(IDENTITY)으로 원복.
+        assertEquals(ElementTransform.IDENTITY, controller.selectedElement.value?.transform)
+        assertEquals(ElementTransformMode.SELECTED, controller.mode.value)
+    }
+
+    @Test
+    fun `finishTransform — 변환 0 (tap-select) 시 dispatch 0 + mode SELECTED`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+        controller.beginTransform()
+
+        // move / resize / rotate 미호출 (down → up, 이동 0) — mode 는 SELECTED 유지.
+        controller.finishTransform()
+
+        // dirty-guard — 변환 없음 = ReplaceOverlay dispatch 0 (Undo 폭증 차단).
+        verify(exactly = 0) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
+        assertEquals(ElementTransformMode.SELECTED, controller.mode.value)
+        // 선택은 보존 — ephemeral 은 select 시점 element 그대로.
+        assertEquals(shape.id, controller.selectedElement.value?.id)
+        assertEquals(ElementTransform.IDENTITY, controller.selectedElement.value?.transform)
     }
 
     // ========================================
