@@ -46,6 +46,7 @@ import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
+import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewstate.FormattingViewState
 import com.starpiece.docunote.di.EditorDependencies
 import com.starpiece.docunote.domain.document.findParagraph
@@ -87,6 +88,7 @@ private val InputModeSaver = Saver<InputMode, String>(
             InputMode.TextInput -> "TextInput"
             InputMode.HandwritingInput -> "HandwritingInput"
             InputMode.ShapeDrawing -> "ShapeDrawing"
+            InputMode.ElementSelect -> "ElementSelect"
         }
     },
     restore = { saved ->
@@ -94,6 +96,7 @@ private val InputModeSaver = Saver<InputMode, String>(
             "TextInput" -> InputMode.TextInput
             "HandwritingInput" -> InputMode.HandwritingInput
             "ShapeDrawing" -> InputMode.ShapeDrawing
+            "ElementSelect" -> InputMode.ElementSelect
             else -> InputMode.TextInput
         }
     }
@@ -445,6 +448,52 @@ fun EditorScreen(
     val imageViewModel: ImageViewModel = koinViewModel(
         parameters = { parametersOf(editorViewModel, dpi) }
     )
+
+    // ============================================================================
+    // ElementControllerSet 조립 (합성 site) — element 조작 입력 단일 진입점.
+    //
+    // 두 ViewModel 의 [com.starpiece.docunote.application.viewmodel.element.ElementTransformController]
+    // (조작 라이프사이클) + 도메인 `hitTestOverlay` 콜백 + VM 고유 select/deselect hook 을 묶어
+    // [EditorCanvas] → [EditorInputLayer] 의 [InputMode.ElementSelect] path 에 cascading 한다.
+    //
+    // ## hit 콜백 wiring (Koin 무변경)
+    // [com.starpiece.docunote.di.EditorDependencies.layoutEngine] 의 `hitTestOverlay` 를 현재
+    // document(`editorViewModel.document.value` — 콜백 내부 fresh read)와 결합하여 주입한다.
+    // EditorViewModel / Koin factory 무변경 — layoutEngine 접근을 합성 site 의 콜백 1개로 좁힘.
+    //
+    // ## select/deselect hook 경유
+    // Shape 선택은 스타일 백업, 해제는 스타일 복원이라는 type-고유 hook 을 [ShapeViewModel.selectShape]
+    // / [ShapeViewModel.deselectShape] 가 wrap 하므로, controller 의 raw select/deselect 가 아니라
+    // VM wrap 메서드를 콜백으로 주입한다 (Image 는 hook 부재 — thin forward).
+    //
+    // ## 인스턴스 안정성
+    // [remember] 키 = 두 ViewModel + layoutEngine + editorViewModel (모두 안정 인스턴스). document
+    // 는 콜백 내부 fresh read 이므로 document 변경 시 set 인스턴스가 재생성되지 않는다 —
+    // EditorInputLayer 의 `pointerInput` 키에 본 set 이 포함되어 있으므로, 안정성이 gesture
+    // coroutine 의 불필요한 restart 를 방지한다.
+    // ============================================================================
+    val elementControllers = remember(
+        shapeViewModel,
+        imageViewModel,
+        editorDependencies.layoutEngine,
+        editorViewModel
+    ) {
+        ElementControllerSet(
+            shapeController = shapeViewModel.transformController,
+            imageController = imageViewModel.transformController,
+            hitTestOverlay = { pageId, point ->
+                editorDependencies.layoutEngine.hitTestOverlay(
+                    editorViewModel.document.value,
+                    pageId,
+                    point
+                )
+            },
+            onSelectShape = { shapeViewModel.selectShape(it) },
+            onSelectImage = { imageViewModel.selectImage(it) },
+            onDeselectShape = { shapeViewModel.deselectShape() },
+            onDeselectImage = { imageViewModel.deselectImage() }
+        )
+    }
 
     // ============================================================================
     //   — SAF Image picker launcher ( +
@@ -888,6 +937,9 @@ fun EditorScreen(
                     // ====================================================================
                     shapeViewModel = shapeViewModel,
                     imageViewModel = imageViewModel,
+                    // ElementControllerSet cascading — InputMode.ElementSelect path 의 hit
+                    //   resolve + 선택/조작 라이프사이클 단일 진입점 (합성 site 조립분).
+                    elementControllers = elementControllers,
                     shapeRenderer = editorDependencies.shapeRenderer,
                     imageRenderer = editorDependencies.imageRenderer,
                     modifier = Modifier

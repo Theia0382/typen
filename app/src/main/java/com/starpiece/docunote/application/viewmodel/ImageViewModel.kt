@@ -122,6 +122,16 @@ class ImageViewModel(
         scope = viewModelScope
     )
 
+    /**
+     * 공통 조작 controller — 입력 레이어의 조작 라이프사이클(drag-loop) 직접 구동 + 합성 site
+     * 의 [com.starpiece.docunote.application.viewmodel.element.ElementControllerSet] 조립용.
+     *
+     * Image 는 선택 부가 hook 이 없어 [selectImage] 가 raw `select` 의 thin forward 이나, 합성
+     * site 의 콜백 일관성(Shape 와 동형) 을 위해 set 조립 시 [selectImage] / [deselectImage] 를
+     * 콜백으로 주입합니다.
+     */
+    val transformController: ElementTransformController<ImageElement> get() = controller
+
     // ==================== 조작 상태 (controller 소유, read-only forward) ====================
 
     /** 선택된 이미지의 [ElementId] (없으면 null) — controller 소유. */

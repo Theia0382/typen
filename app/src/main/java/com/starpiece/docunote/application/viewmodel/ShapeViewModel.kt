@@ -117,6 +117,16 @@ class ShapeViewModel(
         scope = viewModelScope
     )
 
+    /**
+     * 공통 조작 controller — 입력 레이어의 조작 라이프사이클(drag-loop) 직접 구동 + 합성 site
+     * 의 [com.starpiece.docunote.application.viewmodel.element.ElementControllerSet] 조립용.
+     *
+     * 선택 진입은 본 controller 의 raw `select` 가 아니라 [selectShape] (스타일 백업 wrap) 를
+     * 경유해야 하므로, 합성 site 가 set 조립 시 select/deselect 콜백을 VM wrap 메서드로 주입
+     * 합니다.
+     */
+    val transformController: ElementTransformController<ShapeElement> get() = controller
+
     // ==================== 조작 상태 (controller 소유, read-only forward) ====================
 
     /** 선택된 도형의 [ElementId] (없으면 null) — controller 소유. */

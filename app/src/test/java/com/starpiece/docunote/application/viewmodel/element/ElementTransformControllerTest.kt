@@ -129,6 +129,29 @@ class ElementTransformControllerTest : BaseTest() {
     }
 
     // ========================================
+    // rotationCenter (rotation handle drag 각도 산출 base)
+    // ========================================
+
+    @Test
+    fun `rotationCenter — 선택 element 의 bounds 중심`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+
+        val center = controller.rotationCenter()
+
+        assertEquals(PointEMU(500, 500), center)
+    }
+
+    @Test
+    fun `rotationCenter — 미선택 시 null`() = runTest {
+        val controller = newController(backgroundScope)
+
+        assertNull(controller.rotationCenter())
+    }
+
+    // ========================================
     // drag-중 dispatch 0 (D2=B)
     // ========================================
 

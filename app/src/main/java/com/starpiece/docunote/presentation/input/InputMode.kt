@@ -37,7 +37,7 @@ package com.starpiece.docunote.presentation.input
  *
  * ## Lifecycle
  *
- * TextInput, HandwritingInput, ShapeDrawing 순서로 구현.
+ * TextInput, HandwritingInput, ShapeDrawing, ElementSelect 순서로 구현.
  *
  * @see com.starpiece.docunote.ui.editor.EditorScreen State Hoisting 구현
  * @see com.starpiece.docunote.ui.editor.EditorCanvas inputMode 파라미터 사용
@@ -54,6 +54,15 @@ sealed class InputMode {
     object ShapeDrawing : InputMode()
 
     /**
+     * 요소(도형/이미지) 선택·조작 모드.
+     *
+     * element 의 선택, 이동, 크기 조절, 회전, longpress context menu 신호를 전담합니다. 본 모드
+     * 진입 시점은 [ShapeDrawing] 과 동형으로 PointerType 무관하게 모든 down 입력을 element 조작
+     * path 로 흡수합니다 — 손글씨가 필요하면 사용자가 [HandwritingInput] 으로 전환합니다.
+     */
+    object ElementSelect : InputMode()
+
+    /**
      * 사용자 친화적 표시 이름.
      *
      * @return 한글 모드 이름
@@ -62,5 +71,6 @@ sealed class InputMode {
         TextInput -> "텍스트 입력"
         HandwritingInput -> "손글씨"
         ShapeDrawing -> "도형 그리기"
+        ElementSelect -> "요소 선택"
     }
 }

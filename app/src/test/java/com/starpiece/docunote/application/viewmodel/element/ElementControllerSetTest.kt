@@ -176,6 +176,67 @@ class ElementControllerSetTest : BaseTest() {
     }
 
     // ========================================
+    // select / deselect hook 콜백 경유 (VM 고유 hook 보존)
+    // ========================================
+
+    @Test
+    fun `resolve select — Shape hit 시 onSelectShape 콜백 경유`() = runTest {
+        val shape = shapeAt(0, 0, 1000, 1000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(shape))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        var selectedViaHook: ElementId? = null
+        val set = ElementControllerSet(
+            sc, ic,
+            hitTestOverlay = { _, _ -> shape },
+            onSelectShape = { selectedViaHook = it }
+        )
+
+        val resolution = set.resolve(pageId, PointEMU(500, 500))
+        resolution?.select?.invoke()
+
+        // raw controller.select 가 아니라 onSelectShape 콜백이 호출됨 (Shape 스타일 백업 wrap 보존).
+        assertEquals(shape.id, selectedViaHook)
+        assertNull(sc.selectedId.value) // 콜백이 raw select 를 호출하지 않으므로 controller 미선택.
+    }
+
+    @Test
+    fun `resolve select — Image hit 시 onSelectImage 콜백 경유`() = runTest {
+        val image = imageAt(0, 0, 1000, 1000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(image))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        var selectedViaHook: ElementId? = null
+        val set = ElementControllerSet(
+            sc, ic,
+            hitTestOverlay = { _, _ -> image },
+            onSelectImage = { selectedViaHook = it }
+        )
+
+        set.resolve(pageId, PointEMU(500, 500))?.select?.invoke()
+
+        assertEquals(image.id, selectedViaHook)
+    }
+
+    @Test
+    fun `deselectAll — onDeselect 콜백 경유`() = runTest {
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        var shapeDeselected = false
+        var imageDeselected = false
+        val set = ElementControllerSet(
+            sc, ic,
+            onDeselectShape = { shapeDeselected = true },
+            onDeselectImage = { imageDeselected = true }
+        )
+
+        set.deselectAll()
+
+        assertTrue(shapeDeselected)
+        assertTrue(imageDeselected)
+    }
+
+    // ========================================
     // Fixtures
     // ========================================
 

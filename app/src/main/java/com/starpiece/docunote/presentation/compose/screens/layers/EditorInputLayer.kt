@@ -17,6 +17,8 @@ import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
+import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
+import com.starpiece.docunote.application.viewmodel.element.ElementTransformController
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.PageId
 import com.starpiece.docunote.domain.document.model.PermanentPage
@@ -28,10 +30,15 @@ import com.starpiece.docunote.domain.handwriting.model.PenType
 import com.starpiece.docunote.domain.handwriting.model.StrokePoint
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.model.HandlePosition
+import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.PageLocalHit
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 import kotlin.math.abs
+import kotlin.math.atan2
 
 private const val TAG = "EditorInputLayer"
 
@@ -333,6 +340,11 @@ private const val TAG = "EditorInputLayer"
  *   [ShapeViewModel.commitShape] / [ShapeViewModel.cancelDrawing] dispatch 진입점. nullable +
  *   default null — Preview / 테스트 호출자가 인자 생략 시 ShapeDrawing 분기 진입 0 (defensive
  *   guard, 다른 ViewModel 인자와 동일 정책 — handwritingViewModel / editorViewModel 정합).
+ * @param elementControllers [ElementControllerSet] 인스턴스 — [InputMode.ElementSelect] 진입 시점
+ *   [runElementPath] 의 hit 위임(resolve) + 선택/조작 라이프사이클 진입점. VM-당-파라미터 비대칭
+ *   (shapeViewModel / imageViewModel 따로) 대신 set 1개를 받아 한쪽 누락을 구조적으로 차단.
+ *   nullable + default null — Preview / 테스트 호출자 인자 생략 시 ElementSelect 분기 진입 0
+ *   (defensive guard).
  * @param modifier Compose [Modifier] (호출자 EditorCanvas 가 layerWidthHeightModifier 등으로
  *   layout 결정).
  *
@@ -360,12 +372,13 @@ fun EditorInputLayer(
     dpi: Float,
     onTapDispatched: () -> Unit = {},
     shapeViewModel: ShapeViewModel? = null,
+    elementControllers: ElementControllerSet? = null,
     modifier: Modifier = Modifier
 ) {
     Layout(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(fingerAsPenEnabled, inputMode, penConfig) {
+            .pointerInput(fingerAsPenEnabled, inputMode, penConfig, elementControllers) {
                 // ============================================================================
                 //   — touchSlop SSoT (정합)
                 //
@@ -410,6 +423,37 @@ fun EditorInputLayer(
                             document = document,
                             cursor = cursor,
                             shapeViewModel = shapeViewModel,
+                            inputCoordinateResolver = inputCoordinateResolver,
+                            transformStateProvider = transformStateProvider,
+                            transformOriginFractionXProvider = transformOriginFractionXProvider,
+                            transformOriginFractionYProvider = transformOriginFractionYProvider,
+                            dpi = dpi
+                        )
+                        return@awaitEachGesture
+                    }
+
+                    // ============================================================================
+                    // InputMode.ElementSelect 분기 우선 routing (ShapeDrawing sibling)
+                    //
+                    // [InputMode.ElementSelect] 진입 시점은 PointerType 무관하게 [runElementPath] 로
+                    // routing 한다 (ShapeDrawing 과 동형 — element 조작은 mode-driven path).
+                    // [elementControllers] non-null + [inputMode] is [InputMode.ElementSelect]
+                    // 시점에만 진입 — Preview / 테스트 호출자 (elementControllers = null) 는 자연
+                    // fallback (기존 firstDown.type when 분기 routing).
+                    //
+                    // 본 분기는 firstDown.type when 분기 *전* 에 위치 — ElementSelect 모드 진입
+                    // 시점은 손글씨 / cursor placement 분기 자체를 바이패스 (mode 분기 선행 우선).
+                    // firstDown.consume() 은 본 분기에서 호출하지 않는다 — [runElementPath] 가 grab/
+                    // body hit 진입 시에만 consume 하여, miss(빈영역 down + drag) 시 consume 0 으로
+                    // outer Box panning 위임을 보존한다 (runTapPath 의 consume 보류 패턴 정합).
+                    // ============================================================================
+                    if (inputMode is InputMode.ElementSelect && elementControllers != null) {
+                        runElementPath(
+                            firstDown = firstDown,
+                            elementControllers = elementControllers,
+                            document = document,
+                            touchSlop = touchSlop,
+                            longPressTimeoutMillis = viewConfiguration.longPressTimeoutMillis,
                             inputCoordinateResolver = inputCoordinateResolver,
                             transformStateProvider = transformStateProvider,
                             transformOriginFractionXProvider = transformOriginFractionXProvider,
@@ -1448,5 +1492,292 @@ private suspend fun AwaitPointerEventScope.runShapePath(
             //   자연스러운 path 재개).
             change.consume()
         }
+    }
+}
+
+/**
+ * [InputMode.ElementSelect] 입력의 element(도형/이미지) 선택·조작 stroke 본문 ([runShapePath]
+ * sibling).
+ *
+ * # 책임
+ *
+ * element 조작 path 를 결선한다. PointerType 무관(caller 의 ElementSelect 분기가 mode-driven
+ * routing 결정)으로 단일 pointer 흐름 안에서 (1) grab 판정 (2) drag 라이프사이클 (3) longpress
+ * context menu 신호를 수행한다. hit 판정은 [ElementControllerSet.resolve] (단일 `hitTestOverlay`
+ * 호출 + type-dispatch) 가 단일 권위 — per-type narrowing 없이 zOrder 최상위 1개가 정확히 hit.
+ *
+ * # grab 판정 우선순위
+ *
+ * 1. **handle grab** — 선택된 element 가 있으면 [ElementTransformController.findHandleAt] 로 핸들
+ *    grab 판정. 핸들이 잡히면 [HandlePosition.ROTATION] → 회전, 그 외 → 크기 조절 모드 진입.
+ * 2. **body hit** — [ElementControllerSet.resolve] 로 zOrder 최상위 element hit. hit 시
+ *    [ElementControllerSet.Resolution.select] (VM 고유 select hook 경유 — Shape 스타일 백업) 후
+ *    이동 모드 진입.
+ * 3. **miss** — [ElementControllerSet.deselectAll] (빈영역 deselect). firstDown 미consume —
+ *    뒤따르는 drag 가 outer Box panning 으로 위임된다.
+ *
+ * # drag 라이프사이클 (drag 종료 단일 dispatch)
+ *
+ * | 이벤트 | controller 호출 | dispatch |
+ * |---|---|---|
+ * | onDragStart (grab/body 진입) | [ElementTransformController.beginTransform] | 0 |
+ * | onDrag (frame) | move / resize / rotate (ephemeral 미리보기) | 0 |
+ * | onDragEnd (up) | [ElementTransformController.finishTransform] | ReplaceOverlay 1회 |
+ * | onDragCancel (2-finger) | [ElementTransformController.cancelTransform] | 0 (원복) |
+ *
+ * # delta 모델 (move/rotate 증분 / resize grab-base total)
+ *
+ * - **move** — frame-증분(직전 hit 대비)을 [ElementTransformController.move] 에 전달. additive
+ *   누적이 total 동치.
+ * - **rotate** — rotation handle drag 의 frame-증분 각도(중심 기준 pointer 각도 변화)를
+ *   [ElementTransformController.rotate] 에 전달. additive 누적이 total 동치.
+ * - **resize** — grab 시점(grabHit) 대비 누적 total-delta 를 [ElementTransformController.resize]
+ *   에 전달(증분 누적 아님) — Image scale 곱산의 frame-증분 누적 drift 차단.
+ *
+ * # null / page 경계 frame skip
+ *
+ * [InputCoordinateResolver.contentPixelToPageLocalEMU] 가 null(viewport 밖) 또는 직전/현재
+ * `pageId` 불일치 시 frame skip — page-local 좌표계 불일치 차분 방지([runShapePath] frame skip
+ * 패턴 정합).
+ *
+ * # longpress context menu 신호
+ *
+ * grab/body 진입 후 touchSlop 초과 이동이 없는 채 [longPressTimeoutMillis] 가 경과하면
+ * [ElementTransformController.requestContextMenu] 로 신호를 출력하고 gesture 를 종료한다 (메뉴
+ * UI / 액션 dispatch 는 E4 영역). drag-slop 초과가 먼저 발생하면 move/resize/rotate 로 분기되어
+ * longpress 는 취소된다 (동일 pointer 흐름 한 자리에서 race — consume 충돌 회피).
+ *
+ * @param firstDown 첫 down [PointerInputChange] (caller 가 awaitFirstDown 으로 획득).
+ * @param elementControllers [ElementControllerSet] — hit resolve + 선택/조작 진입점.
+ * @param document 현재 [Document].
+ * @param touchSlop drag 판정 임계 거리 (pixel) — longpress vs drag race.
+ * @param longPressTimeoutMillis longpress 검출 타이머 (ms) — 시스템 [androidx.compose.ui.platform.ViewConfiguration].
+ * @param inputCoordinateResolver content-pixel ↔ page-local EMU 변환기.
+ * @param transformStateProvider 현재 [TransformState] 의 fresh read lambda (sibling 동형 cascade).
+ * @param transformOriginFractionXProvider graphicsLayer X pivot fraction 의 fresh read lambda.
+ * @param transformOriginFractionYProvider graphicsLayer Y pivot fraction 의 fresh read lambda.
+ * @param dpi content space pixel ↔ EMU 변환의 dpi.
+ *
+ * @see ElementControllerSet.resolve
+ * @see ElementTransformController.beginTransform
+ * @see ElementTransformController.finishTransform
+ * @see ElementTransformController.cancelTransform
+ * @see InputMode.ElementSelect
+ */
+private suspend fun AwaitPointerEventScope.runElementPath(
+    firstDown: androidx.compose.ui.input.pointer.PointerInputChange,
+    elementControllers: ElementControllerSet,
+    document: Document,
+    touchSlop: Float,
+    longPressTimeoutMillis: Long,
+    inputCoordinateResolver: InputCoordinateResolver,
+    transformStateProvider: () -> TransformState,
+    transformOriginFractionXProvider: () -> Float,
+    transformOriginFractionYProvider: () -> Float,
+    dpi: Float
+) {
+    // 첫 down 시점에 이미 multi-touch 라면 즉시 종료 — outer Box 의 multi-touch only path 위임
+    //   (runShapePath sibling pattern).
+    val initialPressedCount = currentEvent.changes.count { it.pressed }
+    if (initialPressedCount >= 2) {
+        return
+    }
+
+    // 1. first hit — content-pixel → page-local EMU 변환 (sibling 동형 cascade).
+    val firstHit: PageLocalHit = inputCoordinateResolver.contentPixelToPageLocalEMU(
+        document = document,
+        contentX = firstDown.position.x,
+        contentY = firstDown.position.y,
+        dpi = dpi,
+        transformStateProvider = transformStateProvider,
+        transformOriginFractionXProvider = transformOriginFractionXProvider,
+        transformOriginFractionYProvider = transformOriginFractionYProvider
+    ) ?: run {
+        // 어느 page 에도 hit 안 함 (cumulative content 영역 밖) — 빈영역 deselect 후 종료.
+        //   firstDown 미consume → outer Box panning 위임.
+        elementControllers.deselectAll()
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "runElementPath: firstHit miss at content " +
+                    "(${firstDown.position.x}, ${firstDown.position.y}) — deselectAll + 종료"
+            )
+        }
+        return
+    }
+
+    // 2. grab 판정 우선순위 — handle → body → miss.
+    //    activeController = 조작 라이프사이클을 구동할 controller (선택된 element 의 controller).
+    //    선택된 element 의 controller 를 찾기 위해, 먼저 handle grab 을 두 controller 모두에서
+    //    시도한다 — 단, 핸들은 *선택된* element 에서만 렌더되므로 selectedElement non-null 인
+    //    controller 만 findHandleAt 이 의미를 갖는다.
+    val shapeController = elementControllers.shapeController
+    val imageController = elementControllers.imageController
+
+    // a. handle grab — 선택 element 가 있는 controller 에서 핸들 판정.
+    var activeController: ElementTransformController<*>? = null
+    var grabbedHandle: HandlePosition? = null
+    val shapeHandle = if (shapeController.selectedElement.value != null) {
+        shapeController.findHandleAt(firstHit.point)
+    } else null
+    if (shapeHandle != null) {
+        activeController = shapeController
+        grabbedHandle = shapeHandle
+    } else {
+        val imageHandle = if (imageController.selectedElement.value != null) {
+            imageController.findHandleAt(firstHit.point)
+        } else null
+        if (imageHandle != null) {
+            activeController = imageController
+            grabbedHandle = imageHandle
+        }
+    }
+
+    // b. body hit — handle miss 시 zOrder 최상위 element resolve + 선택 진입.
+    if (activeController == null) {
+        val resolution = elementControllers.resolve(firstHit.pageId, firstHit.point)
+        if (resolution != null) {
+            resolution.select()
+            activeController = resolution.controller
+        }
+    }
+
+    // c. miss — handle / body 모두 miss → 빈영역 deselect + 종료 (firstDown 미consume).
+    if (activeController == null) {
+        elementControllers.deselectAll()
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "runElementPath: handle/body miss — deselectAll + 종료")
+        }
+        return
+    }
+
+    // grab/body 진입 확정 — firstDown consume + beginTransform (grab 스냅샷 + 누적 totalΔ=0).
+    firstDown.consume()
+    activeController.beginTransform()
+
+    // 회전 중심 (rotation handle drag 의 frame-증분 각도 산출용). grab 시점 1회 산출.
+    val rotationCenter: PointEMU? = activeController.rotationCenter()
+
+    // drag loop 상태:
+    //   previousHit — move/rotate base (프레임 간 추적).
+    //   grabHit     — resize base (grab 고정).
+    var previousHit: PageLocalHit = firstHit
+    val grabHit: PageLocalHit = firstHit
+    var moved = false  // touchSlop 초과 이동 발생 여부 (longpress vs drag race).
+
+    // 3. drag / longpress loop.
+    while (true) {
+        // longpress 타이머와 다음 pointer event 를 race. 타이머 경과 + 미이동 시 context menu.
+        val event = try {
+            if (moved) {
+                // 이미 drag 진입 — longpress 무관, 즉시 다음 event 대기.
+                awaitPointerEvent(PointerEventPass.Main)
+            } else {
+                withTimeout(longPressTimeoutMillis) {
+                    awaitPointerEvent(PointerEventPass.Main)
+                }
+            }
+        } catch (e: TimeoutCancellationException) {
+            // longpress 검출 — 미이동 상태로 타이머 경과 → context menu 신호 + 종료.
+            val selectedId = activeController.selectedId.value
+            if (selectedId != null) {
+                activeController.requestContextMenu(selectedId, grabHit.point)
+                if (BuildConfig.DEBUG) {
+                    Log.d(
+                        TAG,
+                        "runElementPath: longpress → requestContextMenu(${selectedId.raw})"
+                    )
+                }
+            }
+            return
+        }
+
+        val pressedCount = event.changes.count { it.pressed }
+
+        // 2-finger 진입 → cancelTransform (원복) + 종료 (consume 0 → outer Box pinch/pan 위임).
+        if (pressedCount >= 2) {
+            activeController.cancelTransform()
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "runElementPath: 2-finger detected mid-drag — cancelTransform")
+            }
+            return
+        }
+
+        val change = event.changes.first()
+
+        if (change.changedToUp()) {
+            // up → finishTransform (변환 발생 시 ReplaceOverlay 단일 dispatch, 미변환 시 dispatch 0).
+            activeController.finishTransform()
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "runElementPath: up → finishTransform (moved=$moved)")
+            }
+            change.consume()
+            return
+        }
+
+        // drag — page-local EMU 변환.
+        val curHit = inputCoordinateResolver.contentPixelToPageLocalEMU(
+            document = document,
+            contentX = change.position.x,
+            contentY = change.position.y,
+            dpi = dpi,
+            transformStateProvider = transformStateProvider,
+            transformOriginFractionXProvider = transformOriginFractionXProvider,
+            transformOriginFractionYProvider = transformOriginFractionYProvider
+        )
+        if (curHit == null) {
+            // viewport 밖 — frame skip (previousHit 갱신 보류).
+            change.consume()
+            continue
+        }
+        if (curHit.pageId != previousHit.pageId) {
+            // page-local 좌표계 불일치 — frame skip (page 경계 넘는 차분 방지).
+            change.consume()
+            continue
+        }
+
+        // touchSlop 초과 판정 (longpress 취소 — 한 번 moved 면 유지).
+        if (!moved) {
+            val dx = (change.position.x - firstDown.position.x)
+            val dy = (change.position.y - firstDown.position.y)
+            if (abs(dx) > touchSlop || abs(dy) > touchSlop) {
+                moved = true
+            }
+        }
+
+        when {
+            grabbedHandle == HandlePosition.ROTATION -> {
+                // 회전 — 중심 기준 pointer 각도의 frame-증분.
+                if (rotationCenter != null) {
+                    val prevAngle = atan2(
+                        (previousHit.point.y - rotationCenter.y).toDouble(),
+                        (previousHit.point.x - rotationCenter.x).toDouble()
+                    )
+                    val curAngle = atan2(
+                        (curHit.point.y - rotationCenter.y).toDouble(),
+                        (curHit.point.x - rotationCenter.x).toDouble()
+                    )
+                    val deltaDeg = Math.toDegrees(curAngle - prevAngle).toFloat()
+                    activeController.rotate(deltaDeg)
+                }
+                previousHit = curHit
+            }
+            grabbedHandle != null -> {
+                // 크기 조절 — grab 시점 대비 누적 total-delta (grab-base, 증분 누적 아님).
+                val totalDeltaX = curHit.point.x - grabHit.point.x
+                val totalDeltaY = curHit.point.y - grabHit.point.y
+                activeController.resize(grabbedHandle, totalDeltaX, totalDeltaY)
+                // previousHit 갱신 불필요 (resize 는 grabHit 고정 base) 이나 page 경계 추적용 유지.
+                previousHit = curHit
+            }
+            else -> {
+                // 이동 — frame-증분 (직전 hit 대비, additive 누적).
+                val frameDeltaX = curHit.point.x - previousHit.point.x
+                val frameDeltaY = curHit.point.y - previousHit.point.y
+                activeController.move(frameDeltaX, frameDeltaY)
+                previousHit = curHit
+            }
+        }
+        change.consume()
     }
 }

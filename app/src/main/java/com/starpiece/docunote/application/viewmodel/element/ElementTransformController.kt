@@ -151,6 +151,17 @@ class ElementTransformController<E : PageElement>(
     }
 
     /**
+     * 선택 element 의 회전/리사이즈 pivot (Page-local EMU) — [rebuilder.rotationCenter] 위임.
+     *
+     * 입력 레이어가 rotation handle drag 의 frame-증분 각도(pointer 의 center 기준 각도 변화)를
+     * 산출하기 위한 중심점입니다. 선택 element 가 없으면 null.
+     */
+    fun rotationCenter(): PointEMU? {
+        val element = _selectedElement.value ?: return null
+        return rebuilder.rotationCenter(element)
+    }
+
+    /**
      * 이동 — [rebuilder.rebuildMoved] 위임, ephemeral 갱신 (dispatch 0).
      *
      * frame-증분 [deltaX] / [deltaY] 를 직전 ephemeral 에 누적합니다(additive = total 동치).
