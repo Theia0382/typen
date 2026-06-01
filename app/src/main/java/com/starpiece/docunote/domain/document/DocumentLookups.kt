@@ -1,6 +1,7 @@
 package com.starpiece.docunote.domain.document
 
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
@@ -142,3 +143,22 @@ fun Document.findOwningPermanentPage(paragraphId: ParagraphId): Pair<PermanentPa
     }
     return null
 }
+
+/**
+ * Document 안 [elementId] 를 overlay 로 보유한 [Page] 의 [PageId] 를 조회한다.
+ *
+ * # 알고리즘
+ *
+ * Document 의 [Page] 들을 순회하며 각 page 의 `overlays` 안에 [elementId] 가 존재하는지 `any`
+ * 로 검사. 첫 매칭에서 즉시 반환. EphemeralPage 는 I-EP1 (overlays 항상 empty) 로 매칭
+ * 불가하므로 PermanentPage 만 자연 hit.
+ *
+ * overlay 조작 (RemoveOverlay / ReplaceOverlay) dispatch 의 owner pageId 인자 산출용 —
+ * 외부 컴포넌트가 element 만 보유한 상태에서 그 element 가 속한 page 의 [PageId] 를 lookup
+ * 한다.
+ *
+ * @param elementId 검색 대상 [ElementId]
+ * @return overlay 를 보유한 [Page] 의 [PageId], 또는 `null` (overlay 가 Document 안에 없음)
+ */
+fun Document.findOwnerPageId(elementId: ElementId): PageId? =
+    pages.firstOrNull { page -> page.overlays.any { it.id == elementId } }?.id

@@ -8,12 +8,11 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.document.findOwnerPageId
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ImageElement
-import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageId
-import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.image.ImageByteSink
 import com.starpiece.docunote.domain.image.ImageEngine
@@ -70,9 +69,10 @@ enum class ImageMode {
  *   (Page.overlays 추가는 [EditorCommand.AddOverlay] dispatch 로 통합 — 격상 atomic
  *   transaction 트리거 가능).
  * - 이미지 모드 ([ImageMode]) 상태 머신 관리.
- * - 이미지 선택 / 이동 / 크기 조절 / 회전 / 삭제 — Document immutable copy-on-write 로 새
- *   인스턴스 산출 후 [EditorViewModel.setDocument] 갱신 (HandwritingViewModel.eraseStrokeElementsAt
- *   패턴 정합).
+ * - 이미지 선택 — Document traversal 로 조회 후 핸들 캐시 갱신 (mutation 0).
+ * - 이미지 이동 / 크기 조절 / 회전 — 완성 [ImageElement] 산출 후
+ *   [EditorCommand.ReplaceOverlay] dispatch 단일 path 로 정합 (핸들 캐시 동기 갱신 보존).
+ * - 이미지 삭제 — [EditorCommand.RemoveOverlay] dispatch.
  * - 히트 테스트 — Document 안 모든 [Page.overlays] 의 [ImageElement] 를 traversal.
  *
  * # 도메인 모델
@@ -267,27 +267,12 @@ class ImageViewModel(
      */
     fun deleteSelectedImage() {
         val imageId = _selectedImageId.value ?: return
-        val ownerPageId = findOwnerPageId(editorViewModel.document.value, imageId) ?: return
+        val ownerPageId = editorViewModel.document.value.findOwnerPageId(imageId) ?: return
         editorViewModel.dispatch(EditorCommand.RemoveOverlay(ownerPageId, imageId))
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "deleteSelectedImage: dispatched RemoveOverlay(pageId=${ownerPageId.raw}, elementId=${imageId.raw})")
         }
         deselectImage()
-    }
-
-    /**
-     * [elementId] 가 속한 [PermanentPage] 의 [PageId] 를 식별합니다 — RemoveOverlay dispatch
-     * 의 owner pageId 인자 산출용.
-     *
-     * @return 매칭 [Page.id], 없으면 null (overlay 가 더 이상 존재하지 않음).
-     */
-    private fun findOwnerPageId(document: Document, elementId: ElementId): PageId? {
-        for (page in document.pages) {
-            if (page.overlays.any { it.id == elementId }) {
-                return page.id
-            }
-        }
-        return null
     }
 
     // ==================== 이미지 변환 ====================
@@ -462,61 +447,28 @@ class ImageViewModel(
     }
 
     /**
-     * Page.overlays 안 [ImageElement] 를 새 인스턴스로 교체 — immutable copy-on-write.
+     * Page.overlays 안 [ImageElement] 를 완성된 새 인스턴스로 교체 —
+     * [EditorCommand.ReplaceOverlay] dispatch.
+     *
+     * # ReplaceOverlay dispatch 정합
+     *
+     * [EditorViewModel.setDocument] 직접 우회 path 를 폐기하고 [EditorCommand.ReplaceOverlay]
+     * dispatch 단일 path 로 통합 (Editor spec v0.11 §5.5 dispatch 정책). EditorEngine 의
+     * overlay copy-on-write id-swap 을 거치며 Undo / Redo / autoSave / version 통합이 자동
+     * 보장됩니다.
+     *
+     * owner pageId 식별 — [updated] 가 어떤 [PermanentPage] 의 [Page.overlays] 에 속하는지
+     * [Document.findOwnerPageId] 로 식별. owner page 가 식별되지 않으면 (선택과 document 의
+     * 비동기 race 등) no-op (early return) 으로 기존 거동을 보존.
+     *
+     * 핸들 캐시 ([_selectedImageElement]) 는 dispatch 직후 동기 갱신 — 핸들 SSoT
+     * (EditorCanvas 핸들 렌더링 입력) 즉시 정합. dispatch 의 document StateFlow 갱신은
+     * coroutine 으로 뒤따르나 [updated] 가 완성 element 이므로 시각 일관 보존.
      */
     private fun replaceImageElement(updated: ImageElement) {
-        val document = editorViewModel.document.value
-        val newDocument = mapOverlay(document, updated.id) { updated } ?: return
-        editorViewModel.setDocument(
-            document = newDocument,
-            cursor = editorViewModel.cursor.value,
-            selection = editorViewModel.selection.value
-        )
+        val ownerPageId = editorViewModel.document.value.findOwnerPageId(updated.id) ?: return
+        editorViewModel.dispatch(EditorCommand.ReplaceOverlay(ownerPageId, updated))
         _selectedImageElement.value = updated
-    }
-
-    private fun mapOverlay(
-        document: Document,
-        elementId: ElementId,
-        transformer: (ImageElement) -> ImageElement
-    ): Document? {
-        var changed = false
-        val newPages = document.pages.map { page ->
-            val matched = page.overlays.firstOrNull {
-                it is ImageElement && it.id == elementId
-            } as? ImageElement
-            if (matched == null) {
-                page
-            } else {
-                changed = true
-                val newOverlays = page.overlays.map { overlay ->
-                    if (overlay.id == elementId && overlay is ImageElement) {
-                        transformer(overlay)
-                    } else {
-                        overlay
-                    }
-                }
-                buildPageWithOverlays(page, newOverlays)
-            }
-        }
-        if (!changed) return null
-        return Document(id = document.id, pages = newPages, metadata = document.metadata)
-    }
-
-    private fun buildPageWithOverlays(
-        page: Page,
-        newOverlays: List<com.starpiece.docunote.domain.document.model.PageElement>
-    ): Page {
-        return when (page) {
-            is PermanentPage -> PermanentPage(
-                id = page.id,
-                pageSettings = page.pageSettings,
-                overlays = newOverlays,
-                flow = page.flow,
-                ephemeralPageIds = page.ephemeralPageIds
-            )
-            else -> page
-        }
     }
 
     /**
