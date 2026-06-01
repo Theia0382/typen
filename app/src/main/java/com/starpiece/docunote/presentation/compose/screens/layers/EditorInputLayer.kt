@@ -35,8 +35,7 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.PageLocalHit
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.atan2
 
@@ -1663,53 +1662,115 @@ private suspend fun AwaitPointerEventScope.runElementPath(
     //   grabHit     — resize base (grab 고정).
     var previousHit: PageLocalHit = firstHit
     val grabHit: PageLocalHit = firstHit
-    var moved = false  // touchSlop 초과 이동 발생 여부 (longpress vs drag race).
 
-    // 3. drag / longpress loop.
-    while (true) {
-        // longpress 타이머와 다음 pointer event 를 race. 타이머 경과 + 미이동 시 context menu.
-        val event = try {
-            if (moved) {
-                // 이미 drag 진입 — longpress 무관, 즉시 다음 event 대기.
-                awaitPointerEvent(PointerEventPass.Main)
-            } else {
-                withTimeout(longPressTimeoutMillis) {
-                    awaitPointerEvent(PointerEventPass.Main)
+    // 3. longpress vs drag race (pre-drag 단계) — touchSlop 초과 전까지 단일 절대 데드라인 타이머.
+    //
+    // longpress 타이머는 gesture 시작 시점 1회만 건 절대 deadline (Compose 의 canonical
+    // awaitLongPressOrCancellation 패턴 정합 — 단일 withTimeout 이 awaitPointerEvent loop 전체를
+    // 감싼다). 매 event 마다 타이머를 재시작하면(per-event idle timeout), 정지 hold 중에도
+    // 디지타이저가 방출하는 sub-touchSlop jitter move event 가 타이머를 끝없이 재시작시켜 longpress
+    // 가 영영 발화하지 않는 결함이 생긴다. 절대 deadline 으로 두어 jitter 와 무관하게 발화한다.
+    //
+    // slop 미초과 구간은 어떤 변환도 적용하지 않고 previousHit 도 갱신하지 않는다 — slop 초과 첫
+    // frame 의 delta 가 firstHit(=grab 시점) 기준 total 로 산출되도록 base 를 고정(첫 실효 변환의
+    // 점프/누락 방지). slop 미초과 tap-select 가 mode 를 MOVING 등으로 전이시켜 finishTransform 의
+    // dirty-guard(이동 0 = dispatch 0)를 무력화하는 것도 차단(runTapPath !hasMoved 게이트 sibling).
+    //
+    // withTimeoutOrNull 의 반환:
+    //   - non-null PointerInputChange — slop 초과 확정(drag 단계 loop 의 첫 frame).
+    //   - null — pre-drag 단계 안에서 종료(up / 2-finger 처리 후 dragTerminated=true) 또는 타이머 경과.
+    var dragTerminated = false
+    val slopExceededChange: androidx.compose.ui.input.pointer.PointerInputChange? =
+        withTimeoutOrNull(longPressTimeoutMillis) {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Main)
+                val pressedCount = event.changes.count { it.pressed }
+
+                // 2-finger 진입 → cancelTransform (원복) + 종료 (consume 0 → outer Box pinch/pan 위임).
+                if (pressedCount >= 2) {
+                    activeController.cancelTransform()
+                    if (BuildConfig.DEBUG) {
+                        Log.d(TAG, "runElementPath: 2-finger detected pre-drag — cancelTransform")
+                    }
+                    dragTerminated = true
+                    return@withTimeoutOrNull null
                 }
-            }
-        } catch (e: TimeoutCancellationException) {
-            // longpress 검출 — 미이동 상태로 타이머 경과 → context menu 신호 + 종료.
-            val selectedId = activeController.selectedId.value
-            if (selectedId != null) {
-                activeController.requestContextMenu(selectedId, grabHit.point)
-                if (BuildConfig.DEBUG) {
-                    Log.d(
-                        TAG,
-                        "runElementPath: longpress → requestContextMenu(${selectedId.raw})"
-                    )
+
+                val change = event.changes.first()
+
+                if (change.changedToUp()) {
+                    // up (미이동) → finishTransform (변환 0 = dispatch 0, dirty-guard 보존).
+                    activeController.finishTransform()
+                    if (BuildConfig.DEBUG) {
+                        Log.d(TAG, "runElementPath: up (pre-drag) → finishTransform (moved=false)")
+                    }
+                    change.consume()
+                    dragTerminated = true
+                    return@withTimeoutOrNull null
                 }
+
+                // touchSlop 초과 판정 — firstDown 기준 누적 거리.
+                val dx = (change.position.x - firstDown.position.x)
+                val dy = (change.position.y - firstDown.position.y)
+                if (abs(dx) > touchSlop || abs(dy) > touchSlop) {
+                    // slop 초과 — drag 단계 loop 로 전환 (이 change 가 첫 drag frame).
+                    return@withTimeoutOrNull change
+                }
+
+                // slop 미초과 — 변환 0 + previousHit 갱신 0 (base 고정). consume 으로 panning 회피.
+                change.consume()
             }
-            return
+            @Suppress("UNREACHABLE_CODE")
+            null
         }
 
-        val pressedCount = event.changes.count { it.pressed }
+    if (dragTerminated) {
+        // pre-drag 단계 안에서 up / 2-finger 로 이미 종료 처리됨.
+        return
+    }
 
-        // 2-finger 진입 → cancelTransform (원복) + 종료 (consume 0 → outer Box pinch/pan 위임).
-        if (pressedCount >= 2) {
-            activeController.cancelTransform()
+    if (slopExceededChange == null) {
+        // 타이머 경과 (미이동 상태로 longPressTimeoutMillis 도달) → longpress context menu 신호.
+        //   변환은 slop 게이트로 적용된 적이 없으나, 방어적으로 cancelTransform 으로 grab 시점 상태로
+        //   복귀시켜 ephemeral 미리보기 / mode / grabSnapshot 을 확실히 정리한다(SSoT desync 차단).
+        activeController.cancelTransform()
+        val selectedId = activeController.selectedId.value
+        if (selectedId != null) {
+            activeController.requestContextMenu(selectedId, grabHit.point)
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "runElementPath: 2-finger detected mid-drag — cancelTransform")
+                Log.d(TAG, "runElementPath: longpress → requestContextMenu(${selectedId.raw})")
             }
-            return
         }
+        return
+    }
 
-        val change = event.changes.first()
+    // 4. drag 단계 — drag loop (slop 초과 확정). 첫 frame = slopExceededChange.
+    var pendingChange: androidx.compose.ui.input.pointer.PointerInputChange? = slopExceededChange
+    while (true) {
+        val change: androidx.compose.ui.input.pointer.PointerInputChange
+        if (pendingChange != null) {
+            change = pendingChange
+            pendingChange = null
+        } else {
+            val event = awaitPointerEvent(PointerEventPass.Main)
+            val pressedCount = event.changes.count { it.pressed }
+
+            // 2-finger 진입 → cancelTransform (원복) + 종료.
+            if (pressedCount >= 2) {
+                activeController.cancelTransform()
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "runElementPath: 2-finger detected mid-drag — cancelTransform")
+                }
+                return
+            }
+            change = event.changes.first()
+        }
 
         if (change.changedToUp()) {
-            // up → finishTransform (변환 발생 시 ReplaceOverlay 단일 dispatch, 미변환 시 dispatch 0).
+            // up → finishTransform (변환 발생 시 ReplaceOverlay 단일 dispatch).
             activeController.finishTransform()
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "runElementPath: up → finishTransform (moved=$moved)")
+                Log.d(TAG, "runElementPath: up → finishTransform (moved=true)")
             }
             change.consume()
             return
@@ -1734,15 +1795,6 @@ private suspend fun AwaitPointerEventScope.runElementPath(
             // page-local 좌표계 불일치 — frame skip (page 경계 넘는 차분 방지).
             change.consume()
             continue
-        }
-
-        // touchSlop 초과 판정 (longpress 취소 — 한 번 moved 면 유지).
-        if (!moved) {
-            val dx = (change.position.x - firstDown.position.x)
-            val dy = (change.position.y - firstDown.position.y)
-            if (abs(dx) > touchSlop || abs(dy) > touchSlop) {
-                moved = true
-            }
         }
 
         when {

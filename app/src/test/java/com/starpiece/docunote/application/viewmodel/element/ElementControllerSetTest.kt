@@ -263,6 +263,76 @@ class ElementControllerSetTest : BaseTest() {
     }
 
     // ========================================
+    // cross-type 단일 선택 (mutual exclusion)
+    // ========================================
+
+    @Test
+    fun `resolve select — Shape hit 시 Image 선택 먼저 해제 (cross-type 단일 선택)`() = runTest {
+        // 이미지가 선택된 상태에서 도형 body hit → resolution.select() 가 onDeselectImage 를 먼저,
+        // onSelectShape 를 그 다음 호출하여 전역 단일 선택을 보장하는지 검증(두 element 동시 선택
+        // 회귀 차단).
+        val shape = shapeAt(0, 0, 1000, 1000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(shape))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        val callOrder = mutableListOf<String>()
+        val set = ElementControllerSet(
+            sc, ic,
+            hitTestOverlay = { _, _ -> shape },
+            onSelectShape = { callOrder.add("selectShape") },
+            onDeselectImage = { callOrder.add("deselectImage") }
+        )
+
+        set.resolve(pageId, PointEMU(500, 500))?.select?.invoke()
+
+        // 반대 type(Image) deselect 가 Shape select 보다 먼저 호출됨.
+        assertEquals(listOf("deselectImage", "selectShape"), callOrder)
+    }
+
+    @Test
+    fun `resolve select — Image hit 시 Shape 선택 먼저 해제 (cross-type 단일 선택)`() = runTest {
+        val image = imageAt(0, 0, 1000, 1000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(image))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        val callOrder = mutableListOf<String>()
+        val set = ElementControllerSet(
+            sc, ic,
+            hitTestOverlay = { _, _ -> image },
+            onSelectImage = { callOrder.add("selectImage") },
+            onDeselectShape = { callOrder.add("deselectShape") }
+        )
+
+        set.resolve(pageId, PointEMU(500, 500))?.select?.invoke()
+
+        assertEquals(listOf("deselectShape", "selectImage"), callOrder)
+    }
+
+    @Test
+    fun `resolve select — 실 controller 로 Shape 선택 시 Image controller 비선택 (동시 선택 부재)`() = runTest {
+        // raw controller 콜백(default)로 cross-type deselect 가 실제 controller 상태에 반영되는지
+        // end-to-end 검증. Shape·Image 가 같은 좌표에 겹쳐 있고 먼저 Image 가 선택된 상태에서 Shape
+        // 를 body hit 으로 선택하면 imageController 선택이 해제되어야 한다.
+        val shape = shapeAt(0, 0, 1000, 1000, zOrder = 0)
+        val image = imageAt(0, 0, 1000, 1000, zOrder = 1)
+        documentFlow.value = documentWith(listOf(shape, image))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        // 먼저 Image 선택.
+        ic.select(image.id)
+        assertEquals(image.id, ic.selectedId.value)
+
+        // hitTestOverlay 가 Shape 를 반환하도록 모사(zOrder 무관 — 본 검증은 cross-type deselect).
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
+
+        set.resolve(pageId, PointEMU(500, 500))?.select?.invoke()
+
+        // Shape 선택 + Image 선택 해제 (동시 선택 부재).
+        assertEquals(shape.id, sc.selectedId.value)
+        assertNull(ic.selectedId.value)
+    }
+
+    // ========================================
     // Fixtures
     // ========================================
 

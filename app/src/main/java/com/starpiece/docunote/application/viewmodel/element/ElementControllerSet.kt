@@ -33,6 +33,16 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
  * 는 hook 이 없어 raw forward — LSP/ISP 무손상). 콜백 미주입 default 는 raw controller 메서드라
  * 콜백 없는 호출자(테스트 등)도 안전합니다.
  *
+ * # 단일 선택 보장 (cross-type mutual exclusion)
+ *
+ * [resolve] 가 단일 [Resolution] 만 반환하고 [hitTestOverlay] 가 zOrder 최상위 1개만 식별하므로
+ * 본 set 의 선택 모델은 전역 단일 선택입니다. [Resolution.select] 는 대상 type 을 선택하기 직전에
+ * **반대 type 의 선택을 해제**합니다(Shape 선택 시 Image deselect, Image 선택 시 Shape deselect).
+ * 이를 누락하면 두 controller 의 선택 StateFlow 가 독립적이라 Shape·Image 가 동시 선택 상태로
+ * 남아 두 element 핸들이 동시에 렌더되고, handle grab 단계의 controller 우선순위가 마지막 선택과
+ * 무관하게 동작하는 비결정적 UX 가 발생합니다. cross-type deselect 를 본 set 1곳에 캡슐화하여
+ * 입력 레이어가 단일 선택 정합을 신경 쓰지 않도록 합니다(SRP).
+ *
  * # hit 콜백 wiring
  *
  * [hitTestOverlay] = EditorScreen 합성 site 에서 `editorDependencies.layoutEngine::hitTestOverlay`
@@ -73,7 +83,8 @@ class ElementControllerSet(
      * @property controller hit element type 에 정합하는 [ElementTransformController] (조작
      *           라이프사이클용).
      * @property element hit 된 [PageElement] (zOrder 최상위 1개).
-     * @property select 선택 진입 action — VM 고유 select hook(Shape 스타일 백업 등) 경유.
+     * @property select 선택 진입 action — 반대 type 선택 해제(cross-type 단일 선택 보장) 후 VM
+     *           고유 select hook(Shape 스타일 백업 등) 경유.
      */
     class Resolution(
         val controller: ElementTransformController<out PageElement>,
@@ -86,7 +97,8 @@ class ElementControllerSet(
      *
      * [hitTestOverlay] 가 zOrder 최상위 element 1개만 반환하므로 cross-type 겹침이 zOrder 로
      * 정확히 해소됩니다. hit element type 으로 controller 를 선택해 반환합니다(호출자는
-     * [Resolution.select] 로 VM 고유 hook 경유 선택 진입).
+     * [Resolution.select] 로 VM 고유 hook 경유 선택 진입). [Resolution.select] 는 반대 type 의
+     * 선택을 먼저 해제하여 전역 단일 선택을 보장합니다.
      *
      * @param pageId hit 대상 Page 의 [PageId].
      * @param point Page-local EMU 좌표.
@@ -95,8 +107,16 @@ class ElementControllerSet(
     fun resolve(pageId: PageId, point: PointEMU): Resolution? {
         val element = hitTestOverlay(pageId, point) ?: return null
         return when (element) {
-            is ShapeElement -> Resolution(shapeController, element) { onSelectShape(element.id) }
-            is ImageElement -> Resolution(imageController, element) { onSelectImage(element.id) }
+            is ShapeElement -> Resolution(shapeController, element) {
+                // cross-type 단일 선택 — 반대 type(Image) 선택 해제 후 Shape 선택.
+                onDeselectImage()
+                onSelectShape(element.id)
+            }
+            is ImageElement -> Resolution(imageController, element) {
+                // cross-type 단일 선택 — 반대 type(Shape) 선택 해제 후 Image 선택.
+                onDeselectShape()
+                onSelectImage(element.id)
+            }
             else -> null
         }
     }

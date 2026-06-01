@@ -269,16 +269,20 @@ class ShapeViewModel(
     // ==================== 도형 선택/해제 (controller wrap) ====================
 
     /**
-     * 도형 선택 — 도형 고유 스타일 백업 후 [ElementTransformController.select] 위임.
+     * 도형 선택 — [ElementTransformController.select] 위임 + 선택 성공 시에만 도형 고유 스타일 백업.
      *
-     * 선택 진입 전 현재 기본 스타일을 [_styleBeforeSelection] 에 백업합니다(선택 해제 시 복원).
-     * 이 백업 / 복원은 도형 고유 거동으로 controller 의 thin forward 를 wrap 합니다.
+     * [ElementTransformController.select] 는 element 가 존재하지 않으면 no-op 으로 조용히 실패
+     * 하므로, 백업은 select *이후* selectedId 가 실제로 set 된 경우에만 수행합니다(존재하지 않는
+     * id 로 선택 시도 시 백업 0 — stale 백업으로 사용자의 스타일 선택이 deselect 시점에 조용히
+     * revert 되는 것을 차단). 이 백업 / 복원은 도형 고유 거동으로 controller 의 thin forward 를
+     * wrap 합니다.
      */
     fun selectShape(shapeId: ElementId) {
-        if (_styleBeforeSelection == null) {
+        controller.select(shapeId)
+        // select 성공(selectedId non-null) 시에만 백업 — 미존재 id 의 no-op 실패 시 백업 0.
+        if (controller.selectedId.value != null && _styleBeforeSelection == null) {
             _styleBeforeSelection = _currentStyle.value
         }
-        controller.select(shapeId)
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "selectShape: ${shapeId.raw}")
         }

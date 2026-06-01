@@ -151,6 +151,30 @@ class ElementTransformControllerTest : BaseTest() {
         assertNull(controller.rotationCenter())
     }
 
+    @Test
+    fun `rotationCenter — 이동된(offset!=0) element 는 가시 중심(bounds 중심 + offset)`() = runTest {
+        // ElementTransform.apply 순서가 Scale -> Rotate(pivot=bounds 중심) -> Translate(offset) 이므로,
+        // 한 번이라도 이동된 element 의 가시(applied) 중심은 bounds 중심 + offset 이다. rotationCenter
+        // 가 offset 을 누락하면 move 후 회전 시 잘못된 pivot 으로 각도가 산출되어 회전이 어긋난다.
+        // bounds 중심 (500, 500) + offset (300, -200) = 가시 중심 (800, 300) 을 검증.
+        val moved = ShapeElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(0L, 0L, 1000L, 1000L),
+            zOrder = 0,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = ShapeGeometry(vertices = listOf(PointEMU(0L, 0L), PointEMU(1000L, 1000L))),
+            style = ShapeStyle.DEFAULT,
+            transform = ElementTransform(offsetX = 300L, offsetY = -200L)
+        )
+        documentFlow.value = documentWithOverlays(listOf(moved))
+        val controller = newController(backgroundScope)
+        controller.select(moved.id)
+
+        val center = controller.rotationCenter()
+
+        assertEquals(PointEMU(800, 300), center)
+    }
+
     // ========================================
     // drag-중 dispatch 0 (D2=B)
     // ========================================

@@ -92,8 +92,16 @@ class ShapeElementRebuilder : ElementRebuilder<ShapeElement> {
     }
 
     override fun rotationCenter(element: ShapeElement): PointEMU {
+        // 가시(applied) 중심 = geometry bounds 중심 + transform.offset.
+        // ElementTransform.apply 순서가 Scale -> Rotate(pivot=bounds 중심) -> Translate(offset) 이므로,
+        // 회전 핸들이 실제로 그려지는 가시 중심은 bounds 중심에 offset 을 더한 좌표다. scale 은
+        // 중심을 불변으로 두므로 offset 만 가산하면 충분하다. offset 을 누락하면 한 번이라도 이동된
+        // (offset != 0) element 의 회전 각도 산출 pivot 이 가시 중심과 어긋나 회전이 흔들린다.
         val bounds = element.geometry.calculateBounds()
-        return PointEMU(bounds.centerX, bounds.centerY)
+        return PointEMU(
+            bounds.centerX + element.transform.offsetX,
+            bounds.centerY + element.transform.offsetY
+        )
     }
 
     override fun inverseTransformPoint(element: ShapeElement, point: PointEMU): PointEMU =
