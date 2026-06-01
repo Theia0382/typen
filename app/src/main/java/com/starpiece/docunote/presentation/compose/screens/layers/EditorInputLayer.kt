@@ -3,11 +3,15 @@ package com.starpiece.docunote.presentation.compose.screens.layers
 import android.util.Log
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -15,6 +19,7 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.IntSize
 import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
@@ -47,6 +52,7 @@ import com.starpiece.docunote.presentation.gesture.TimeoutKind
 import com.starpiece.docunote.presentation.input.InputMode
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.PageLocalHit
+import com.starpiece.docunote.presentation.rendering.ViewportCalculator
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -92,8 +98,11 @@ private const val TAG = "EditorInputLayer"
  *   실행 시점에 한다.
  * - long-press deadline 은 gesture 시작 시 1회 건 절대 deadline([withTimeoutOrNull]) 으로, 정지 hold
  *   중 sub-slop jitter 가 타이머를 재시작시키지 않는다.
- * - **viewport(`ViewportTransform`) 액션은 미실행**(consume 0 → 부모 outer Box 의 1-finger pan /
- *   2-finger zoom path 위임). 단일 레이어 viewport 일원화는 후속 작업이다.
+ * - **viewport(`ViewportTransform`) 액션을 본 레이어가 직접 실행**한다 — 1-finger Touch pan(`factor=1f`)
+ *   과 2-finger pinch zoom + pan 이 모두 이 단일 펌프로 합류한다(viewport 변형 단일 합류 지점). 합성
+ *   액션을 [TransformState.zoom] → [TransformState.pan] → [ViewportCalculator.constrainTransform] cascade
+ *   로 적용한 뒤 [onViewportTransform] 콜백으로 호출자(EditorCanvas)의 transformState 를 갱신하고 입력을
+ *   consume 한다. 초기 동시 2-finger down 도 본 펌프가 직접 [GestureState.ZoomPan] 으로 흡수한다.
  *
  * # element 조작 라이프사이클
  *
@@ -109,7 +118,8 @@ private const val TAG = "EditorInputLayer"
  * 직접 자식으로 placement 된다 — graphicsLayer 외부 → pointer event 좌표가 screen space(zoomed).
  * 좌표 inverse transform 은 [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 transformState /
  * transformOriginFraction lambda cascading 으로 매 호출 fresh read 한다([pointerInput] key 미포함 —
- * key 에 추가하면 gesture 진행 중 awaitEachGesture coroutine 이 self-cancel 된다).
+ * key 에 추가하면 gesture 진행 중 awaitEachGesture coroutine 이 self-cancel 된다). [transformStateProvider] /
+ * [viewportSizeProvider] 도 같은 이유로 lambda fresh read 만 사용하고 key 에 포함하지 않는다.
  *
  * @param document 현재 [Document] (target page 결정 + cumulative content 좌표 변환의 source).
  * @param cursor 현재 [Cursor] (손글씨 / 도형 commit 시 targetPageId 결정 source).
@@ -129,6 +139,19 @@ private const val TAG = "EditorInputLayer"
  *   외부) 좌표가 screen space (zoomed) 이므로, [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
  *   호출 시점마다 `transformStateProvider()` 로 fresh read 해 inverse transform 을 적용한다. closure
  *   stale capture 차단을 위해 [pointerInput] key 에 미포함한다(추가 시 gesture 진행 중 self-cancel).
+ *   `ViewportTransform` 액션 실행 시 cascade 의 base [TransformState] source 로도 사용한다(매 프레임 fresh
+ *   read — drag 진행 중 외부 변경 정합).
+ * @param onViewportTransform `ViewportTransform` 액션의 cascade([TransformState.zoom] →
+ *   [TransformState.pan] → [ViewportCalculator.constrainTransform]) 결과를 호출자에게 전달하는 콜백.
+ *   호출자(EditorCanvas)가 본 콜백으로 자신의 transformState 를 갱신한다 — viewport 변형 단일 합류 지점.
+ *   1-finger Touch pan(`factor=1f`)과 2-finger pinch zoom + pan 이 모두 이 콜백으로 합류한다.
+ *   default `{}` (viewport 미배선 시 변형 적용 0).
+ * @param viewportCalculator `ViewportTransform` cascade 의 [ViewportCalculator.constrainTransform]
+ *   (scale clamp + pan boundary clamp) 적용 source. nullable + default null — null 시 `ViewportTransform`
+ *   미실행(consume 0).
+ * @param viewportSizeProvider 현재 viewport pixel [IntSize] 의 fresh read lambda —
+ *   [ViewportCalculator.constrainTransform] 의 pan boundary clamp 산출 source. closure stale capture
+ *   차단을 위해 [pointerInput] key 에 미포함한다. default `{ IntSize.Zero }`.
  * @param transformOriginFractionXProvider graphicsLayer [androidx.compose.ui.graphics.TransformOrigin]
  *   X fraction (0~1) 의 fresh read lambda — pinch zoom anchor 의 X pivot 환산 source. default `{ 0f }`
  *   (pivot top-left). [pointerInput] key 미포함.
@@ -168,6 +191,9 @@ fun EditorInputLayer(
     transformOriginFractionYProvider: () -> Float = { 0f },
     dpi: Float,
     onTapDispatched: () -> Unit = {},
+    onViewportTransform: (TransformState) -> Unit = {},
+    viewportCalculator: ViewportCalculator? = null,
+    viewportSizeProvider: () -> IntSize = { IntSize.Zero },
     shapeViewModel: ShapeViewModel? = null,
     elementControllers: ElementControllerSet? = null,
     modifier: Modifier = Modifier
@@ -237,8 +263,35 @@ fun EditorInputLayer(
                         return@awaitEachGesture
                     }
 
-                    // ── (2) 초기 동시 2-finger 가드 (stroke/element 부작용 전 → outer Box 위임) ──
+                    // ── (2) 초기 동시 2-finger 가드 (stroke/element 부작용 전 → ZoomPan 직행) ──
+                    // 첫 down 시점에 이미 2 finger 이면 down baking / SingleTouch 대기를 건너뛰고
+                    // ZoomPan 펌프로 직행한다 — viewport 변형이 본 단일 레이어로 합류한다.
                     if (currentEvent.changes.count { it.pressed } >= 2) {
+                        pumpLoop(
+                            initial = GestureState.ZoomPan(firstDown.position.toPoint2D()),
+                            engine = engine,
+                            ctx = GestureContext(
+                                inputMode = inputMode,
+                                pointerKind = pointerKind,
+                                fingerAsPenEnabled = fingerAsPenEnabled,
+                                shapeAvailable = shapeViewModel != null,
+                                hitTarget = HitTarget.Empty,
+                                touchSlop = touchSlop
+                            ),
+                            document = document,
+                            elementControllers = elementControllers,
+                            editorViewModel = editorViewModel,
+                            inputCoordinateResolver = inputCoordinateResolver,
+                            transformStateProvider = transformStateProvider,
+                            transformOriginFractionXProvider = transformOriginFractionXProvider,
+                            transformOriginFractionYProvider = transformOriginFractionYProvider,
+                            dpi = dpi,
+                            onTapDispatched = onTapDispatched,
+                            onViewportTransform = onViewportTransform,
+                            viewportCalculator = viewportCalculator,
+                            viewportSizeProvider = viewportSizeProvider,
+                            session = ElementManipulationSession()
+                        )
                         return@awaitEachGesture
                     }
 
@@ -291,6 +344,9 @@ fun EditorInputLayer(
                         transformOriginFractionYProvider = transformOriginFractionYProvider,
                         dpi = dpi,
                         onTapDispatched = onTapDispatched,
+                        onViewportTransform = onViewportTransform,
+                        viewportCalculator = viewportCalculator,
+                        viewportSizeProvider = viewportSizeProvider,
                         session = elementSession
                     )
                     state = downTransition.newState
@@ -314,6 +370,9 @@ fun EditorInputLayer(
                                 transformOriginFractionYProvider = transformOriginFractionYProvider,
                                 dpi = dpi,
                                 onTapDispatched = onTapDispatched,
+                                onViewportTransform = onViewportTransform,
+                                viewportCalculator = viewportCalculator,
+                                viewportSizeProvider = viewportSizeProvider,
                                 session = elementSession
                             )
                         }
@@ -337,6 +396,9 @@ fun EditorInputLayer(
                                 transformOriginFractionYProvider = transformOriginFractionYProvider,
                                 dpi = dpi,
                                 onTapDispatched = onTapDispatched,
+                                onViewportTransform = onViewportTransform,
+                                viewportCalculator = viewportCalculator,
+                                viewportSizeProvider = viewportSizeProvider,
                                 session = elementSession
                             )
                             return@awaitEachGesture
@@ -345,7 +407,10 @@ fun EditorInputLayer(
                     }
 
                     // ── (6) drag / 종료 펌프 (long-press 경합을 벗어난 후) ─────────────────
-                    if (state !is GestureState.Idle && state !is GestureState.ZoomPan) {
+                    // [GestureState.Idle] 이 아니면 펌프를 이어간다. [GestureState.ZoomPan] 도 본
+                    // 단일 레이어가 직접 흡수하므로(viewport 단일 합류) 펌프를 계속한다 — 종료는
+                    // 펌프 안에서 [GestureState.Idle] 도달 시.
+                    if (state !is GestureState.Idle) {
                         pumpLoop(
                             initial = state,
                             engine = engine,
@@ -359,6 +424,9 @@ fun EditorInputLayer(
                             transformOriginFractionYProvider = transformOriginFractionYProvider,
                             dpi = dpi,
                             onTapDispatched = onTapDispatched,
+                            onViewportTransform = onViewportTransform,
+                            viewportCalculator = viewportCalculator,
+                            viewportSizeProvider = viewportSizeProvider,
                             session = elementSession
                         )
                     }
@@ -469,14 +537,19 @@ internal fun resolveHit(
 
 /**
  * 단일 입력 펌프 — `awaitPointerEvent` → [GestureEvent] 생성 → [GestureEngine.process] →
- * [executeActions] → 상태 갱신. [GestureState.Idle] 또는 [GestureState.ZoomPan] 도달 시 종료.
+ * [executeActions] → 상태 갱신. [GestureState.Idle] 도달 시 종료.
  *
  * 좌표 변환(Compose `Offset` → [Point2D])과 손가락 개수 분기(`pressedCount`)는 어댑터 디테일이며,
- * 엔진은 viewport 의도만 알고 몇 손가락에서 왔는지 모른다(C2 OCP 경계).
+ * 엔진은 viewport 의도만 알고 몇 손가락에서 왔는지 모른다(C2 OCP 경계). 2-finger 프레임은
+ * [calculateZoom] / [calculatePan] / [calculateCentroid] 로 배율·이동·중심을 산출해
+ * [GestureEvent.MultiFingerMove] 로 주입한다 — 엔진의 [GestureState.ZoomPan] 전이가 합성
+ * `ViewportTransform` 을 산출하고, [executeActions] 가 cascade + 콜백 + consume 으로 실행한다(viewport
+ * 변형 단일 합류). [GestureState.ZoomPan] 에서 조기 종료하지 않고, 포인터 수가 2 미만으로 줄어
+ * [GestureEvent.PointerUp] 이 들어오면 엔진이 [GestureState.Idle] 로 종료한다.
  *
  * @return 종료 시점 상태. long-press 경합 안에서 SingleTouch 에 머문 채 타임아웃되면 호출자
  *   ([withTimeoutOrNull])가 null 을 받고 long-press 를 발화하며, 그 외 정상 종료는 [GestureState.Idle]
- *   또는 (2-finger 승격 시) [GestureState.ZoomPan] 을 반환한다.
+ *   이다.
  */
 private suspend fun AwaitPointerEventScope.pumpLoop(
     initial: GestureState,
@@ -491,6 +564,9 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
     transformOriginFractionYProvider: () -> Float,
     dpi: Float,
     onTapDispatched: () -> Unit,
+    onViewportTransform: (TransformState) -> Unit,
+    viewportCalculator: ViewportCalculator?,
+    viewportSizeProvider: () -> IntSize,
     session: ElementManipulationSession
 ): GestureState {
     var state = initial
@@ -502,9 +578,9 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
         val gestureEvent: GestureEvent = when {
             pressedCount == 0 -> GestureEvent.PointerUp(change.position.toPoint2D())
             pressedCount >= 2 -> GestureEvent.MultiFingerMove(
-                centroid = change.position.toPoint2D(),
-                zoomChange = 1f,
-                panChange = Point2D.ORIGIN
+                centroid = event.calculateCentroid(useCurrent = true).toPoint2D(),
+                zoomChange = event.calculateZoom(),
+                panChange = event.calculatePan().toPoint2D()
             )
             else -> GestureEvent.PointerMove(change.position.toPoint2D(), change.pressure)
         }
@@ -523,15 +599,14 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
             transformOriginFractionYProvider = transformOriginFractionYProvider,
             dpi = dpi,
             onTapDispatched = onTapDispatched,
-            session = session
+            onViewportTransform = onViewportTransform,
+            viewportCalculator = viewportCalculator,
+            viewportSizeProvider = viewportSizeProvider,
+            session = session,
+            event = event
         )
         state = transition.newState
 
-        // 2-finger 승격(ZoomPan) — viewport 는 미실행(consume 0 → 부모 outer Box 위임).
-        // outer Box 가 multi-touch 를 받으려면 여기서 펌프를 종료한다(change 미consume).
-        if (state is GestureState.ZoomPan) {
-            return state
-        }
         if (state is GestureState.Idle) {
             return state
         }
@@ -1479,10 +1554,14 @@ private suspend fun AwaitPointerEventScope.runShapePath(
  *
  * # consume 정책
  *
- * - element 조작(`ElementGrab` / `ElementDragTo` / `ElementRelease` / `ElementCancel`) + `TextTap`
- *   → consume(실효 입력 확정).
- * - `ViewportTransform` → **미실행 + consume 0** (1-finger pan / 2-finger zoom 은 부모 outer Box 가
- *   수신). 단일 레이어 viewport 일원화는 후속 작업이다.
+ * - element 조작(`ElementGrab` / `ElementDragTo` / `ElementRelease`) + `TextTap` + `ViewportTransform`
+ *   → consume(실효 입력 확정 — 단일 레이어가 흡수).
+ * - `ViewportTransform` → cascade([TransformState.zoom] → [TransformState.pan] →
+ *   [ViewportCalculator.constrainTransform]) 적용 + [onViewportTransform] 콜백 + consume. 1-finger pan
+ *   (`factor=1f`)과 2-finger zoom + pan 이 모두 본 액션으로 합류한다(viewport 변형 단일 합류 지점).
+ *   2-finger 프레임은 [event] 의 모든 change 를, 1-finger 는 [change] 를 consume 한다.
+ * - `ElementCancel` → cancelTransform(원복). consume 0 — 직후 같은 프레임에서 합성되는
+ *   `ViewportTransform` 이 입력을 consume 한다(2-finger 흡수).
  * - `ElementTap` / `Deselect` / `ElementContextMenu` / `TextLongPress` / `None` → consume 0
  *   (선택 신호 / 빈영역 / 종료 신호).
  *
@@ -1490,6 +1569,10 @@ private suspend fun AwaitPointerEventScope.runShapePath(
  *
  * `ElementDragTo.pos` 는 raw screen px 이며, EMU 변환은 본 함수가 실행 시점에 fresh read 한다
  * (`contentPixelToPageLocalEMU` — drag 중 외부 zoom 변경에도 정확). grab base 만 down 시점 1회 baking 한다.
+ *
+ * @param event 현재 프레임의 [PointerEvent] (2-finger `ViewportTransform` consume 시 모든 change 를
+ *   consume 하는 source). down 주입 / long-press timeout 경로처럼 단일 프레임이 없을 때는 null —
+ *   이 경우 `ViewportTransform` consume 은 [change] 단일로 처리한다. default null.
  */
 private fun executeActions(
     actions: List<GestureAction>,
@@ -1504,7 +1587,11 @@ private fun executeActions(
     transformOriginFractionYProvider: () -> Float,
     dpi: Float,
     onTapDispatched: () -> Unit,
-    session: ElementManipulationSession
+    onViewportTransform: (TransformState) -> Unit,
+    viewportCalculator: ViewportCalculator?,
+    viewportSizeProvider: () -> IntSize,
+    session: ElementManipulationSession,
+    event: PointerEvent? = null
 ) {
     for (action in actions) {
         when (action) {
@@ -1536,7 +1623,7 @@ private fun executeActions(
             }
 
             is GestureAction.ElementCancel -> {
-                // 2-finger conflict 종료 — 원복. consume 0 → outer Box 가 viewport 수신.
+                // 2-finger conflict 종료 — 원복. consume 0 — 같은 프레임 합성 ViewportTransform 이 consume.
                 session.activeController?.cancelTransform()
             }
 
@@ -1580,11 +1667,18 @@ private fun executeActions(
                 // 신호 자리 — 동작은 별도 Story (consume 0).
             }
 
-            // ── Viewport — 미실행(consume 0 → 부모 outer Box 위임) ──────────────────────
+            // ── Viewport — 단일 레이어 합류 (1-finger pan + 2-finger zoom + pan) ─────────
             is GestureAction.ViewportTransform -> {
-                if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "ViewportTransform 미실행 (consume 0 → outer Box 위임)")
-                }
+                executeViewportTransform(
+                    action = action,
+                    change = change,
+                    event = event,
+                    document = document,
+                    transformStateProvider = transformStateProvider,
+                    onViewportTransform = onViewportTransform,
+                    viewportCalculator = viewportCalculator,
+                    viewportSizeProvider = viewportSizeProvider
+                )
             }
 
             // ── Stroke / Shape — 어댑터 pre-gate 가 전담(엔진 펌프 path 미도달, defensive) ──
@@ -1607,6 +1701,90 @@ private fun executeActions(
                 // no-op.
             }
         }
+    }
+}
+
+/**
+ * `ViewportTransform` 합성 액션의 [TransformState] cascade (순수 산식, Compose scope 비의존).
+ *
+ * 1-finger pan(`factor=1f`)과 2-finger pinch zoom + pan 이 모두 이 cascade 로 합류한다(viewport 변형
+ * 단일 합류 지점):
+ *
+ * 1. [TransformState.zoom] — `factor` 배율을 `centroid` 를 pivot 으로 적용. 1-finger pan 은 `factor=1f`
+ *    이라 scale 불변(pivot 무영향) — pan 만 적용된다.
+ * 2. [TransformState.pan] — `panDelta`(화면 px 증분)를 부호 반전(`-`)해 screen→content 변환과 함께
+ *    적용. 부호 반전 = finger 이동 방향과 viewport 이동 방향 반대(finger 아래로 → content 위로).
+ *    `scale` 은 zoom 갱신 후 값(`zoomed.scale`).
+ * 3. [ViewportCalculator.constrainTransform] — scale clamp([TransformState.MIN_SCALE] ~
+ *    [TransformState.MAX_SCALE]) + pan boundary clamp.
+ *
+ * `internal` 가시성 — Compose pointer scope 비의존 순수 산식이라 모듈 내 단위 테스트로 cascade 정합을 검증한다.
+ *
+ * @return cascade + constrain 적용 후의 [TransformState].
+ */
+internal fun viewportCascade(
+    base: TransformState,
+    action: GestureAction.ViewportTransform,
+    document: Document,
+    viewportSize: IntSize,
+    viewportCalculator: ViewportCalculator
+): TransformState {
+    val zoomed = base.zoom(
+        factor = action.factor,
+        pivotX = action.centroid.x,
+        pivotY = action.centroid.y
+    )
+    val panned = zoomed.pan(
+        deltaScreenX = -action.panDelta.x,
+        deltaScreenY = -action.panDelta.y,
+        scale = zoomed.scale
+    )
+    return viewportCalculator.constrainTransform(
+        document = document,
+        transformState = panned,
+        viewportSize = viewportSize
+    )
+}
+
+/**
+ * `ViewportTransform` 실행 — [viewportCascade] 결과를 호출자에게 전달하고 입력을 consume 한다.
+ *
+ * base [TransformState] 는 [transformStateProvider] 가 매 프레임 fresh read 한다(drag 진행 중 외부
+ * 변경 정합). [viewportCalculator] 가 null 이면 cascade 를 적용하지 않고 consume 도 하지 않는다
+ * (viewport 미배선 defensive guard). 적용 시 2-finger 프레임은 [event] 의 모든 change 를, 1-finger 는
+ * [change] 를 consume 한다(단일 레이어 흡수).
+ */
+private fun executeViewportTransform(
+    action: GestureAction.ViewportTransform,
+    change: PointerInputChange,
+    event: PointerEvent?,
+    document: Document,
+    transformStateProvider: () -> TransformState,
+    onViewportTransform: (TransformState) -> Unit,
+    viewportCalculator: ViewportCalculator?,
+    viewportSizeProvider: () -> IntSize
+) {
+    if (viewportCalculator == null) {
+        if (BuildConfig.DEBUG) {
+            Log.w(TAG, "ViewportTransform 미실행 — viewportCalculator 미배선")
+        }
+        return
+    }
+
+    val constrained = viewportCascade(
+        base = transformStateProvider(),
+        action = action,
+        document = document,
+        viewportSize = viewportSizeProvider(),
+        viewportCalculator = viewportCalculator
+    )
+    onViewportTransform(constrained)
+
+    // consume — 2-finger 프레임은 모든 change 를, 1-finger 는 단일 change 를 consume(단일 레이어 흡수).
+    if (event != null && event.changes.count { it.pressed } >= 2) {
+        event.changes.forEach { it.consume() }
+    } else {
+        change.consume()
     }
 }
 

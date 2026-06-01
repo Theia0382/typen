@@ -1,11 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateCentroid
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -20,15 +15,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
@@ -62,9 +52,8 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
 
 /**
  * Editor 의 Compose Canvas — [RenderingPipeline] 단일 entry 결선 + [ViewportCalculator] 가시
- * 영역 산출 + 1-finger Touch drag panning + 2-finger pinch zoom + pan gesture 흡수 +
- * Box(viewport) / outer pointerInput Layer / inner Box(graphicsLayer 묶음, viewport-padding
- * cover) / Canvas(content) 분리 + content-anchored sub-Box (자식 Layer 좌표 정합) +
+ * 영역 산출 + Box(viewport) / outer pointerInput Layer / inner Box(graphicsLayer 묶음,
+ * viewport-padding cover) / Canvas(content) 분리 + content-anchored sub-Box (자식 Layer 좌표 정합) +
  * [InputMode] 별 시각 Layer 분기 + 단일 [EditorInputLayer] always-on mount.
  *
  * # 책임
@@ -72,9 +61,11 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  * Editor 화면의 메인 렌더링 영역으로서, 다음을 책임진다:
  *
  * 1. **outer Box (viewport) — viewport pixel size SSoT.** 외곽 [Box] 는 `.onSizeChanged` 로
- *    viewport pixel size 를 측정하고 `.pointerInput` 으로 1-finger Touch drag panning + 2-finger
- *    pinch zoom + pan gesture 를 흡수한다. page scroll 은 [TransformState] (zoom + pan) 단독
- *    SSoT — `verticalScroll` 등 경쟁 path 부재.
+ *    viewport pixel size 를 측정한다. pan / zoom gesture 흡수는 outer Box 가 보유하지 않는다 —
+ *    viewport 변형은 단일 [EditorInputLayer] 펌프가 합류 지점(1-finger Touch pan + 2-finger pinch
+ *    zoom + pan)으로 수집해 `onViewportTransform` 콜백으로 본 Composable 의 [TransformState] 를
+ *    갱신한다. page scroll 은 [TransformState] (zoom + pan) 단독 SSoT — `verticalScroll` 등 경쟁
+ *    path 부재.
  *
  * 2. **inner Box (graphicsLayer 묶음, viewport-padding cover) — 시각 Layer 영역.** outer Box 의
  *    자식으로 inner [Box] 가 placement 되며, 다음 modifier chain 적용:
@@ -101,11 +92,12 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  *      [ImageLayer]) 의 fillMaxSize Layer (0, 0) = content origin → page-local pixel +
  *      pageTopContentPx 좌표 그리기 본문 자연 정합.
  *
- * 3. **outer pointerInput Layer — unzoomed input space.** outer Box 의 직접 자식으로 단일
- *    [EditorInputLayer] 가 always-on placement (graphicsLayer 외부 → pointer event 좌표 = screen
- *    space, zoomed). [EditorInputLayer] 안 awaitEachGesture body 의 firstDown.type +
- *    [InputMode] inner 분기가 routing 결정 (TextInput tap → MoveCursor / HandwritingInput
- *    stroke → AddOverlay / ShapeDrawing → Shape commit). 좌표 inverse 는
+ * 3. **outer pointerInput Layer — unzoomed input space, viewport 변형 단일 합류.** outer Box 의
+ *    직접 자식으로 단일 [EditorInputLayer] 가 always-on placement (graphicsLayer 외부 → pointer
+ *    event 좌표 = screen space, zoomed). [EditorInputLayer] 의 단일 펌프가 순수 제스처 엔진 판정에
+ *    따라 손글씨 / 도형 / 텍스트 tap / element 조작 / viewport 변형으로 routing 한다. viewport 변형
+ *    (1-finger Touch pan + 2-finger pinch zoom + pan)은 `onViewportTransform` 콜백으로 본 Composable
+ *    의 [TransformState] 를 갱신한다. 좌표 inverse 는
  *    [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 transformState 인자 cascading 으로 처리.
  *    `layerWidthHeightModifier = width(cumulativeW.toDp()).height(cumulativeH.toDp())` 적용 —
  *    pointer event 영역 = page 영역만 (toolbar 영역 외 consume 0).
@@ -118,19 +110,13 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  *    `computeCumulativeContentWidthPx`) — 모든 page width / height 누적 → padded size + sub-Box
  *    size + outer pointer Layer modifier 의 인자 source.
  *
- * 6. **1-finger Touch drag + 2-finger pinch zoom + pan gesture 흡수** (`awaitEachGesture` body
- *    안 `awaitPointerEvent(PointerEventPass.Main)`):
- *    - 첫 down `firstDown.type == PointerType.Touch` 시 1-finger drag → X+Y 양 방향 panning 활성화.
- *      [TransformState.pan(deltaScreenX, deltaScreenY, scale)] overload (screen pixel → content
- *      pixel `/ scale` 변환 SSoT) 호출. 부호: `deltaScreenX = -dx`, `deltaScreenY = -dy`
- *      (finger 아래로 → content 위로 보임 = viewport 가 아래로 = offset 양수 증가).
- *    - 첫 down Stylus / Eraser 시 1-finger drag = consume 0 → [EditorInputLayer] 위임 (always-on).
- *    - 2-finger pinch zoom + pan = PointerType 무관 transform 흡수. `zoomed.pan(panChange.x,
- *      panChange.y, zoomed.scale)` overload cascading — `calculatePan` 의 screen pixel delta /
- *      zoomed scale 정합 (사용자 손가락 추종).
- *    - 매 step 직후 [ViewportCalculator.constrainTransform] invariant: scale clamp
- *      (MIN_SCALE = 0.25 ~ MAX_SCALE = 4.0) + pan boundary clamp
- *      (`[-visibleSize, max(-visibleSize, contentSize)]` — 좌상 1 viewport 시각 여유 정합).
+ * 6. **viewport 변형 (1-finger Touch pan + 2-finger pinch zoom + pan) — [EditorInputLayer] 합류.**
+ *    pan / zoom gesture 의 수집·판정은 단일 [EditorInputLayer] 펌프가 담당한다. 펌프가 산출한
+ *    cascade([TransformState.zoom] → [TransformState.pan] → [ViewportCalculator.constrainTransform])
+ *    결과를 `onViewportTransform = { transformState = it }` 콜백으로 받아 본 Composable 의
+ *    [TransformState] 를 갱신한다. constrainTransform invariant: scale clamp
+ *    (MIN_SCALE = 0.25 ~ MAX_SCALE = 4.0) + pan boundary clamp
+ *    (`[-visibleSize, max(-visibleSize, contentSize)]` — 좌상 1 viewport 시각 여유 정합).
  *
  * 7. **InputMode 별 시각 Layer 분기 + always-on placement.** sub-Box 안 시각 Layer:
  *
@@ -163,14 +149,17 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  *
  * # Acceptance Criteria — gesture 처리 표
  *
+ * 모든 gesture 는 단일 [EditorInputLayer] 펌프가 수집·판정한다. viewport 변형은 `onViewportTransform`
+ * 콜백으로 본 Composable 의 [TransformState] 를 갱신한다.
+ *
  * | gesture | PointerType | 처리 |
  * |---------|-------------|------|
- * | 1-finger drag | Touch | [TransformState] X+Y panning (consume yes) |
- * | 1-finger drag | Stylus / Eraser | consume 0 → [EditorInputLayer] 위임 |
- * | 2-finger pinch | 무관 | zoom + pan 흡수 (consume yes) |
- * | 2-finger drag | 무관 | pan 흡수 (consume yes) |
- * | 1-finger tap | Touch | consume 0 → [EditorInputLayer] (TextInput → MoveCursor) |
- * | 1-finger tap | Stylus / Eraser | consume 0 → [EditorInputLayer] (HandwritingInput stroke) |
+ * | 1-finger drag | Touch | [EditorInputLayer] → `ViewportTransform`(factor=1f) → onViewportTransform |
+ * | 1-finger drag | Stylus / Eraser | [EditorInputLayer] 손글씨 path (pre-gate 선차단) |
+ * | 2-finger pinch | 무관 | [EditorInputLayer] → `ViewportTransform`(zoom + pan) → onViewportTransform |
+ * | 2-finger drag | 무관 | [EditorInputLayer] → `ViewportTransform`(pan) → onViewportTransform |
+ * | 1-finger tap | Touch | [EditorInputLayer] (TextInput → MoveCursor / element hit → 선택·조작) |
+ * | 1-finger tap | Stylus / Eraser | [EditorInputLayer] 손글씨 path (HandwritingInput stroke) |
  *
  * # 좌표 정합 매트릭스
  *
@@ -316,99 +305,14 @@ fun EditorCanvas(
         )
     }
 
-    // outer Box (viewport) — viewport pixel size SSoT (.onSizeChanged + .pointerInput).
-    //   pointerInput body 안 awaitEachGesture 가 1-finger Touch panning + 2-finger pinch
-    //   zoom + pan 흡수 (PointerType.Touch 만 1-finger panning, Stylus / Eraser 1-finger drag
-    //   은 consume 0 → outer pointerInput Layer [EditorInputLayer] 위임).
+    // outer Box (viewport) — viewport pixel size SSoT (.onSizeChanged).
+    //   pan / zoom gesture 흡수는 outer Box 가 더 이상 보유하지 않는다 — viewport 변형은 단일
+    //   [EditorInputLayer] 펌프가 합류 지점(1-finger Touch pan + 2-finger pinch zoom + pan)으로
+    //   수집해 `onViewportTransform` 콜백으로 본 Composable 의 transformState 를 갱신한다.
     Box(
         modifier = modifier
             .onSizeChanged { newSize ->
                 viewportSize = newSize
-            }
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    // 1) 첫 down — consume 0 (자식 Layer 자연 dispatch).
-                    val firstDown = awaitFirstDown(requireUnconsumed = false)
-
-                    // PointerType.Touch 만 1-finger panning candidate.
-                    val isPanningCandidate = firstDown.type == PointerType.Touch
-
-                    // 2) 후속 event 추적 — pressedCount 별 분기.
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Main)
-                        val pressedCount = event.changes.count { it.pressed }
-                        if (pressedCount == 0) break
-
-                        when {
-                            pressedCount >= 2 -> {
-                                // multi-touch — pinch zoom + pan 흡수 (consume yes).
-                                //   centroid pivot 의도는 [TransformState.zoom] newOffset 산식이
-                                //   단독 적용 (pivot=(0,0) 가정 위 도출 — graphicsLayer.transformOrigin
-                                //   = (0, 0) 명시 정합 단일 SSoT).
-                                val zoomChange = event.calculateZoom()
-                                val panChange = event.calculatePan()
-                                val centroid = event.calculateCentroid(useCurrent = true)
-
-                                if (zoomChange != 1f || panChange != Offset.Zero) {
-                                    // [TransformState.zoom] (centroid pivot — newOffset 산식 적용) →
-                                    //   [TransformState.pan(deltaScreenX, deltaScreenY, scale)]
-                                    //   overload (screen pixel → content pixel `/ scale` 변환 SSoT)
-                                    //   cascading. 호출자 부호 반전 (`-panChange.x` / `-panChange.y`)
-                                    //   = centroid 이동 → viewport 이동 의도 정합 (1-finger path 와
-                                    //   동일 의미론). `scale = zoomed.scale` — zoom 갱신 후 scale
-                                    //   기준 content pixel 변환.
-                                    val zoomed = transformState.zoom(
-                                        factor = zoomChange,
-                                        pivotX = centroid.x,
-                                        pivotY = centroid.y
-                                    )
-                                    val panned = zoomed.pan(
-                                        deltaScreenX = -panChange.x,
-                                        deltaScreenY = -panChange.y,
-                                        scale = zoomed.scale
-                                    )
-                                    transformState = viewportCalculator.constrainTransform(
-                                        document = document,
-                                        transformState = panned,
-                                        viewportSize = viewportSize
-                                    )
-                                    event.changes.forEach { it.consume() }
-                                }
-                            }
-                            pressedCount == 1 && isPanningCandidate -> {
-                                // 1-finger Touch drag → X+Y 양 방향 panning (consume yes).
-                                //   [TransformState.pan(deltaScreenX, deltaScreenY, scale)]
-                                //   overload 호출 — panning amount = screen pixel delta / scale
-                                //   (사용자 손가락 추종, zoom level 무관). 호출자 부호 반전
-                                //   (`-dx` / `-dy`) = finger 이동 방향과 viewport 이동 방향 반대
-                                //   (finger 아래로 → content 위로 보임 = viewport 가 아래로 = offset
-                                //   양수 증가). 직후 [ViewportCalculator.constrainTransform] 으로
-                                //   pan boundary clamp 적용.
-                                val change = event.changes.first()
-                                val delta = change.positionChange()
-                                val dx = delta.x
-                                val dy = delta.y
-                                if (dx != 0f || dy != 0f) {
-                                    val panned = transformState.pan(
-                                        deltaScreenX = -dx,
-                                        deltaScreenY = -dy,
-                                        scale = transformState.scale
-                                    )
-                                    transformState = viewportCalculator.constrainTransform(
-                                        document = document,
-                                        transformState = panned,
-                                        viewportSize = viewportSize
-                                    )
-                                    change.consume()
-                                }
-                            }
-                            // 그 외 (pressedCount == 1 && !isPanningCandidate — Stylus / Eraser
-                            //   1-finger drag) — consume 0 → outer pointerInput Layer
-                            //   [EditorInputLayer] 위임 (always-on). tap (down + up, drag 0) 도
-                            //   consume 0 이므로 [EditorInputLayer] 자연 dispatch.
-                        }
-                    }
-                }
             }
     ) {
         // ============================================================================
@@ -744,6 +648,12 @@ fun EditorCanvas(
                 transformStateProvider = { transformState },
                 dpi = dpi,
                 onTapDispatched = onTapDispatched,
+                // viewport 변형 단일 합류 — EditorInputLayer 가 산출한 constrain 된 TransformState 로
+                //   본 Composable 의 transformState 를 갱신 (1-finger pan + 2-finger zoom + pan 공통 경로).
+                //   transformStateProvider lambda 가 매 프레임 fresh read 하므로 closure stale capture 0.
+                onViewportTransform = { transformState = it },
+                viewportCalculator = viewportCalculator,
+                viewportSizeProvider = { viewportSize },
                 shapeViewModel = shapeViewModel,
                 elementControllers = elementControllers,
                 modifier = layerWidthHeightModifier
