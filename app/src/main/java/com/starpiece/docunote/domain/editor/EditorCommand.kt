@@ -192,6 +192,47 @@ sealed interface EditorCommand {
     data class RemoveOverlay(val pageId: PageId, val elementId: ElementId) : EditorCommand
 
     /**
+     * overlay 교체 — 격상 트리거 0 ([RemoveOverlay] 대칭 자식).
+     *
+     * [pageId] 의 PermanentPage 의 `overlays` 안에서 [element] 의 `id` 와 일치하는 단일 element 를
+     * 완성된 새 [element] 로 copy-on-write swap 합니다 (id 보존). EphemeralPage 가 대상이거나
+     * 일치하는 element 가 존재하지 않으면 NoOp 로 처리되며 Document 는 무변동입니다.
+     *
+     * **격상 트리거 0**:
+     * [RemoveOverlay] 와 대칭적으로 본 command 는 EphemeralPage → PermanentPage 격상 트리거를
+     * 갖지 않습니다. 기존 overlay 의 속성 변경이며 PermanentPage 단방향 모델에서 자연 정합입니다.
+     *
+     * [RemoveOverlay] 가 **식별자** (elementId) 로 제거하는 것과 대칭으로, 본 command 는 **완성
+     * element** 로 교체합니다 (remove = 식별자, replace = 완성 element). element 좌표 산술 (이동
+     * offset / 리사이즈 종횡비 / 회전 역보정 / Shape geometry 정점 재계산 / style 교체) 은
+     * Presentation·Application Layer 의 책임이며, Editor (Domain Layer) 는 element 의 좌표를
+     * 해석하지 않습니다 — 호출자가 산출한 element 를 id 매칭으로 그대로 swap 할 뿐입니다 (도메인
+     * 순수성).
+     *
+     * **outcome** — `EditorResult.outcome`:
+     * - [ExecutionOutcome.Success] — 정상 교체 path (mutation 발생).
+     * - [ExecutionOutcome.NoOp] — Page not found / EphemeralPage 입력 (I-EP1 자명 만족) /
+     *   Element not found 케이스. RemoveOverlay 와 동형으로 신규 sealed wrapper 신설 0 (YAGNI).
+     *
+     * **reflow 0**: overlays 교체는 텍스트 흐름과 무관하므로 LayoutEngine reflow 호출이
+     * 불필요하며, cursor / selection 은 그대로 보존됩니다.
+     *
+     * **invariant**:
+     * - I-EP1 (EphemeralPage.overlays.isEmpty) — EphemeralPage 입력 시 NoOp, overlays 변동 0.
+     * - I-P3 (PermanentPage.overlays 안 ElementId 유일) — 단일 id swap (id 보존), 중복 발생 0.
+     * - I-D5 (ephemeralPageIds 중복 0) — overlays 영역만 변경, 무관.
+     *
+     * **dispatch 정책**: Image 이동 / 리사이즈 / 회전, Shape 이동 / 리사이즈 / 회전 / 스타일
+     * 변경의 ViewModel 들은 완성 element 산출 후 본 command 의 dispatch 단일 path 로 정합 —
+     * `setDocument` 직접 우회 path 는 SSoT 위반 (Undo / Redo / snapshot / autoSave 통합 손실).
+     *
+     * @property pageId 교체 대상 PermanentPage 의 [PageId]. EphemeralPage 입력은 NoOp.
+     * @property element 교체할 완성된 [PageElement]. `element.id` 로 기존 element 를 식별합니다.
+     * @see <a href="/Docs/Specs/editor/docunote-editor-spec-v0.11">Editor spec v0.11 §5.5</a>
+     */
+    data class ReplaceOverlay(val pageId: PageId, val element: PageElement) : EditorCommand
+
+    /**
      * 새 페이지 추가 — anchor 페이지 다음 위치에 빈 PermanentPage 삽입.
      *
      * [anchorPageId] 가 가리키는 PermanentPage 의 다음 위치에 빈 PermanentPage 가 삽입됩니다.
