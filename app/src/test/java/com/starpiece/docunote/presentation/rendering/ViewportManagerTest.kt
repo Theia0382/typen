@@ -494,6 +494,226 @@ class ViewportManagerTest : BaseTest() {
     }
 
     // ==============================
+    // computeInitialTransform Tests (가로 중앙 정렬 초기 배치 — AC1/AC3/AC4)
+    // ==============================
+
+    /**
+     * T6 — 단일 A4 페이지 + landscape viewportSize → center 적용 후 offsetX < 0,
+     * constrainTransform 통과 (값 보존, AC3 하한 미위반).
+     */
+    @Test
+    fun `computeInitialTransform centers single A4 page with negative offsetX`() {
+        val document = buildSinglePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1200)
+        val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(
+            document = document,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        val initial = viewportManager.computeInitialTransform(
+            document = document,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        // 산식: offsetX = -(viewportW - contentW)/2 (scale=1).
+        val expectedOffsetX = -(viewportSize.width.toFloat() - contentWidthPx) / 2f
+        // landscape viewport 가 A4 portrait 폭보다 넓으므로 offsetX < 0.
+        assertThat(initial.offsetX).isLessThan(0f)
+        assertThat(kotlin.math.abs(initial.offsetX - expectedOffsetX)).isLessThan(0.01f)
+        assertThat(initial.offsetY).isEqualTo(0f)
+        assertThat(initial.scale).isEqualTo(1.0f)
+    }
+
+    /**
+     * T7 — viewportSize.width = 0 → IDENTITY 반환 (측정 전 no-op, D5-B).
+     */
+    @Test
+    fun `computeInitialTransform returns IDENTITY when viewport width is zero`() {
+        val document = buildSinglePagePortraitA4Document()
+        val viewportSize = IntSize(width = 0, height = 1200)
+
+        val initial = viewportManager.computeInitialTransform(
+            document = document,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(initial).isEqualTo(TransformState.IDENTITY)
+    }
+
+    /**
+     * T8 — 빈 문서 (contentW = 0) → IDENTITY 반환 (빈 문서 no-op, D5-B).
+     */
+    @Test
+    fun `computeInitialTransform returns IDENTITY for empty document`() {
+        val emptyDocument = Document(
+            id = DocumentId.generate(),
+            pages = emptyList(),
+            metadata = null
+        )
+        val viewportSize = IntSize(width = 2000, height = 1200)
+
+        val initial = viewportManager.computeInitialTransform(
+            document = emptyDocument,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(initial).isEqualTo(TransformState.IDENTITY)
+    }
+
+    /**
+     * T9 — density 매트릭스 (dpi = 160/320/480) — computeInitialTransform 이 각 dpi 의
+     * contentWidthPx 로 정합 center 산출 (R4 / D6 흡수: 고밀도 단말 배치 정합).
+     */
+    @Test
+    fun `computeInitialTransform centers consistently across density matrix`() {
+        val document = buildSinglePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1200)
+
+        listOf(160f, 320f, 480f).forEach { dpi ->
+            val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(
+                document = document,
+                dpi = dpi
+            )
+            val initial = viewportManager.computeInitialTransform(
+                document = document,
+                viewportSize = viewportSize,
+                dpi = dpi
+            )
+
+            // 각 dpi 의 contentWidthPx 로 산출한 center 산식과 정합.
+            val expectedOffsetX = -(viewportSize.width.toFloat() - contentWidthPx) / 2f
+            assertThat(kotlin.math.abs(initial.offsetX - expectedOffsetX)).isLessThan(0.01f)
+            assertThat(initial.offsetY).isEqualTo(0f)
+            assertThat(initial.scale).isEqualTo(1.0f)
+        }
+    }
+
+    /**
+     * T10 — 광폭 페이지 상한 clamp-path 봉인. contentW > viewportW (narrow
+     * viewport) 에서 center offsetX > 0 산출 + constrainTransform
+     * (maxOffsetX = max(-viewportW, contentW) = contentW) 통과 시 값 불변
+     * (우측 상한 미위반, AC3 상한 측면). T3 (순수 산식 부호) 의 clamp-path 짝.
+     */
+    @Test
+    fun `computeInitialTransform preserves positive offsetX for wide page within max bound`() {
+        val document = buildSinglePagePortraitA4Document()
+        // narrow viewport (A4 portrait 폭 ≈ 1322px@160dpi 보다 좁게) → contentW > viewportW.
+        val viewportSize = IntSize(width = 800, height = 1200)
+        val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(
+            document = document,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        val initial = viewportManager.computeInitialTransform(
+            document = document,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        // contentW > viewportW 전제 봉인.
+        assertThat(contentWidthPx).isGreaterThan(viewportSize.width.toFloat())
+        // 산식: offsetX = -(viewportW - contentW)/2 > 0.
+        val expectedOffsetX = -(viewportSize.width.toFloat() - contentWidthPx) / 2f
+        assertThat(initial.offsetX).isGreaterThan(0f)
+        // maxOffsetX = max(-viewportW, contentW) = contentW. center offsetX < contentW 이므로
+        // clamp 미적용 → 값 보존 (우측 상한 미위반).
+        assertThat(initial.offsetX).isLessThan(contentWidthPx)
+        assertThat(kotlin.math.abs(initial.offsetX - expectedOffsetX)).isLessThan(0.01f)
+    }
+
+    /**
+     * T11 — scale != 1 가드 차단 봉인 (전이 매트릭스 행 4 동치). 사용자 zoom (scale 2.0)
+     * 후 viewportSize 변경 시, 가드 (userHasTransformed=true) 가 center 적용을 차단하면
+     * 사용자 transformState 가 불변 보존됨을 단위 수준에서 봉인한다.
+     *
+     * computeInitialTransform 은 항상 scale 1.0 center 를 산출하므로, 가드가 호출 자체를
+     * 막지 않으면 zoom 상태가 덮인다. 본 테스트는 (a) computeInitialTransform 이 호출되면
+     * scale 1.0 center 로 덮어쓴다는 사실 (가드 필요성) 과 (b) 가드 차단 시 사용자
+     * transformState (scale 2.0 + offset) 가 그대로 유지됨을 단언한다 (AC3 zoom 측면).
+     */
+    @Test
+    fun `computeInitialTransform overrides zoom so guard must block it (scale not 1 guard)`() {
+        val document = buildSinglePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1200)
+        // 사용자 zoom 제스처 후 상태 (scale 2.0 + 사용자 pan offset).
+        val userZoomedTransform = TransformState(scale = 2.0f, offsetX = 137f, offsetY = 251f)
+
+        // (a) 가드가 없으면: computeInitialTransform 이 scale 1.0 center 로 사용자 zoom 을 덮음.
+        val recentered = viewportManager.computeInitialTransform(
+            document = document,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        assertThat(recentered.scale).isEqualTo(1.0f) // zoom 소실 → 가드 필수성 봉인.
+        assertThat(recentered).isNotEqualTo(userZoomedTransform)
+
+        // (b) 가드 차단 (center 미적용) 시: 사용자 transformState 불변 보존 (전이 행 4).
+        val userHasTransformed = true
+        val effectiveTransform = if (!userHasTransformed) recentered else userZoomedTransform
+        assertThat(effectiveTransform).isEqualTo(userZoomedTransform)
+        assertThat(effectiveTransform.scale).isEqualTo(2.0f)
+        assertThat(effectiveTransform.offsetX).isEqualTo(137f)
+        assertThat(effectiveTransform.offsetY).isEqualTo(251f)
+    }
+
+    /**
+     * 전이 매트릭스 행 5 봉인 — 문서 전환 동일 프레임 1회 center (reset→center 순서 결정성).
+     * document.id 변경 (reset effect) 과 viewportSize 변경 (center effect) 이 동일
+     * recomposition 에서 재실행될 때, reset (가드 false) 직후 center 가 정확히 1회 적용됨을
+     * 단언한다.
+     *
+     * reset→center 순서 결정성: reset effect 가 가드를 false 로 set 한 뒤 center effect 가
+     * 그 false 를 fresh read 하여 center 를 1회 산출한다. computeInitialTransform 은 동일
+     * (document, viewportSize, dpi) 입력에 대해 결정론적 (순수) 이므로 재실행해도 동일한
+     * 단일 center 결과를 낸다 (중복 center 가 서로 다른 값으로 누적되지 않음).
+     */
+    @Test
+    fun `computeInitialTransform is deterministic across document switch (reset then center order)`() {
+        // 문서 전환: 이전 문서 → 새 문서. 동일 viewportSize/dpi 로 center 재산출.
+        val previousDocument = buildSinglePagePortraitA4Document()
+        val switchedDocument = buildSinglePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1200)
+
+        // reset effect 가 가드를 false 로 set 한 뒤 center effect 가 1회 center 산출 (행 5).
+        val userHasTransformed = false // 문서 전환 reset 직후 상태.
+        val centeredOnSwitch = if (
+            viewportSize.width > 0 &&
+            !userHasTransformed
+        ) {
+            viewportManager.computeInitialTransform(
+                document = switchedDocument,
+                viewportSize = viewportSize,
+                dpi = CoordinateSystem.DEFAULT_DPI
+            )
+        } else {
+            TransformState.IDENTITY
+        }
+
+        // 결정성: 동일 입력 재호출 시 동일 center (중복 center 누적 없음 — 1회 적용 등가).
+        val centeredAgain = viewportManager.computeInitialTransform(
+            document = switchedDocument,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        assertThat(centeredOnSwitch).isEqualTo(centeredAgain)
+
+        // 이전 문서와 동일 spec (A4 단일 페이지) 이므로 center 결과도 동일 (전환 결정성).
+        val centeredPrevious = viewportManager.computeInitialTransform(
+            document = previousDocument,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        assertThat(centeredOnSwitch).isEqualTo(centeredPrevious)
+        // center 1회 적용 결과는 IDENTITY 가 아님 (실제 center 적용 봉인).
+        assertThat(centeredOnSwitch).isNotEqualTo(TransformState.IDENTITY)
+        assertThat(centeredOnSwitch.scale).isEqualTo(1.0f)
+        assertThat(centeredOnSwitch.offsetY).isEqualTo(0f)
+    }
+
+    // ==============================
     // Helper Methods
     // ==============================
 

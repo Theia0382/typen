@@ -397,6 +397,108 @@ class TransformStateTest : BaseTest() {
     }
 
     // ========================================================================
+    // centeredHorizontally Tests (가로 중앙 정렬 초기 배치 산식 — AC4)
+    // ========================================================================
+
+    @Test
+    fun `centeredHorizontally with content narrower than viewport gives negative offsetX`() {
+        // T1 — contentW < viewportW (일반 landscape + A4 portrait)
+        // Given - viewportW = 2000, contentW = 1000, scale = 1.0
+        val state = TransformState.IDENTITY
+        val viewportWidthPx = 2000f
+        val contentWidthPx = 1000f
+
+        // When
+        val centered = state.centeredHorizontally(
+            viewportWidthPx = viewportWidthPx,
+            contentWidthPx = contentWidthPx,
+            scale = 1.0f
+        )
+
+        // Then - offsetX = -(viewportW/scale - contentW)/2 = -(2000 - 1000)/2 = -500
+        assertEquals(-500f, centered.offsetX, 0.001f)
+        assertEquals(0f, centered.offsetY, 0.001f) // 세로 상단 고정
+        assertEquals(1.0f, centered.scale, 0.001f) // scale 보존
+    }
+
+    @Test
+    fun `centeredHorizontally with content equal to viewport gives zero offsetX`() {
+        // T2 — contentW == viewportW (정확히 채움, 경계)
+        // Given - viewportW = contentW = 1500, scale = 1.0
+        val state = TransformState.IDENTITY
+
+        // When
+        val centered = state.centeredHorizontally(
+            viewportWidthPx = 1500f,
+            contentWidthPx = 1500f,
+            scale = 1.0f
+        )
+
+        // Then - offsetX = -(1500 - 1500)/2 = 0
+        assertEquals(0f, centered.offsetX, 0.001f)
+        assertEquals(0f, centered.offsetY, 0.001f)
+    }
+
+    @Test
+    fun `centeredHorizontally with content wider than viewport gives positive offsetX`() {
+        // T3 — contentW > viewportW (가로 스크롤 — 광폭 페이지). 순수 산식 부호.
+        // clamp 통과 측면은 ViewportManagerTest T10 에서 봉인.
+        // Given - viewportW = 1000, contentW = 1600, scale = 1.0
+        val state = TransformState.IDENTITY
+
+        // When
+        val centered = state.centeredHorizontally(
+            viewportWidthPx = 1000f,
+            contentWidthPx = 1600f,
+            scale = 1.0f
+        )
+
+        // Then - offsetX = -(1000 - 1600)/2 = -(-600)/2 = +300 (양수)
+        assertEquals(300f, centered.offsetX, 0.001f)
+        assertEquals(0f, centered.offsetY, 0.001f)
+    }
+
+    @Test
+    fun `centeredHorizontally offsetX is at least negative viewportW at scale 1 (minOffset invariant)`() {
+        // T4 — invariant: center offsetX >= -viewportW (= minOffsetX, scale=1).
+        // AC3 scale=1 하한 폐쇄 — 어떤 contentW (>= 0) 에서도 minOffset 위반 없음.
+        val state = TransformState.IDENTITY
+        val viewportWidthPx = 2000f
+
+        // 다양한 contentW (0 포함, viewportW 초과 포함)
+        val contentWidths = listOf(0f, 500f, 1000f, 2000f, 3500f, 6000f)
+        contentWidths.forEach { contentWidthPx ->
+            val centered = state.centeredHorizontally(
+                viewportWidthPx = viewportWidthPx,
+                contentWidthPx = contentWidthPx,
+                scale = 1.0f
+            )
+            // minOffsetX = -visibleWidth = -viewportW (scale=1)
+            assertTrue(
+                "centerOffsetX(${centered.offsetX}) must be >= -viewportW(-$viewportWidthPx) for contentW=$contentWidthPx",
+                centered.offsetX >= -viewportWidthPx
+            )
+        }
+    }
+
+    @Test
+    fun `centeredHorizontally preserves passed scale argument`() {
+        // T5 — scale 인자 보존 (default 1.0 전달 시 scale=1.0).
+        // Given - default scale 미지정 호출 → DEFAULT_SCALE(1.0)
+        val state = TransformState.IDENTITY
+
+        // When - scale 인자 생략 (default)
+        val centeredDefault = state.centeredHorizontally(
+            viewportWidthPx = 2000f,
+            contentWidthPx = 1000f
+        )
+
+        // Then - DEFAULT_SCALE = 1.0 보존
+        assertEquals(TransformState.DEFAULT_SCALE, centeredDefault.scale, 0.001f)
+        assertEquals(1.0f, centeredDefault.scale, 0.001f)
+    }
+
+    // ========================================================================
     // Reset Tests
     // ========================================================================
 
