@@ -88,4 +88,30 @@ interface ViewportCalculator {
      * @return cumulative content width (px). 빈 pages 케이스는 0f.
      */
     fun computeCumulativeContentWidthPx(document: Document, dpi: Float): Float
+
+    /**
+     * 가로 중앙 정렬 초기 배치 [TransformState] 산출 (얇은 위임).
+     *
+     * contentWidthPx = [computeCumulativeContentWidthPx] (document, dpi) 재사용 (DRY / SSoT),
+     * scale 1.0 고정으로 [TransformState.centeredHorizontally] 에 위임한 뒤
+     * [constrainTransform] 정합 (clamp) 을 적용하여 반환한다.
+     *
+     * [viewportSize.width][IntSize.width] <= 0 또는 contentWidthPx <= 0 이면
+     * [TransformState.IDENTITY] 를 반환한다 (측정 전 / 빈 문서 no-op). 본 메서드는 입력
+     * transform 을 받지 않으므로 no-op 규약을 [constrainTransform] (입력 transform 그대로 반환)
+     * 과 달리 IDENTITY 반환으로 표현한다.
+     *
+     * @param document 초기 배치 대상 [Document].
+     * @param viewportSize viewport 의 pixel 크기 — width <= 0 이면 [TransformState.IDENTITY] 반환.
+     * @param dpi 매체 dpi (contentWidthPx 환산 + clamp boundary 정합 source).
+     * @return center 적용 + clamp 통과한 [TransformState] (scale 1.0, offsetY 0).
+     *
+     * @see TransformState.centeredHorizontally
+     * @see constrainTransform
+     */
+    fun computeInitialTransform(
+        document: Document,
+        viewportSize: IntSize,
+        dpi: Float
+    ): TransformState
 }

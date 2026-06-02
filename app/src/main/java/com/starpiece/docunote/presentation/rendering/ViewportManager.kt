@@ -233,6 +233,40 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         }
     }
 
+    /**
+     * 가로 중앙 정렬 초기 배치 [TransformState] 산출 (얇은 위임).
+     *
+     * contentWidthPx = [computeCumulativeContentWidthPx] (document, dpi) 재사용 (DRY / SSoT),
+     * scale 1.0 고정으로 [TransformState.centeredHorizontally] 에 위임한 뒤
+     * [constrainTransform] 정합 (clamp) 을 적용하여 반환한다.
+     *
+     * [viewportSize.width][IntSize.width] <= 0 또는 contentWidthPx <= 0 이면
+     * [TransformState.IDENTITY] 를 반환한다 (측정 전 / 빈 문서 no-op).
+     *
+     * @param document 초기 배치 대상 [Document].
+     * @param viewportSize viewport pixel 크기 — width <= 0 이면 [TransformState.IDENTITY] 반환.
+     * @param dpi 매체 dpi (contentWidthPx 환산 + clamp boundary 정합 source).
+     * @return center 적용 + clamp 통과한 [TransformState] (scale 1.0, offsetY 0).
+     *
+     * @see TransformState.centeredHorizontally
+     * @see constrainTransform
+     */
+    override fun computeInitialTransform(
+        document: Document,
+        viewportSize: IntSize,
+        dpi: Float
+    ): TransformState {
+        if (viewportSize.width <= 0) return TransformState.IDENTITY
+        val contentWidthPx = computeCumulativeContentWidthPx(document, dpi)
+        if (contentWidthPx <= 0f) return TransformState.IDENTITY
+        val centered = TransformState.IDENTITY.centeredHorizontally(
+            viewportWidthPx = viewportSize.width.toFloat(),
+            contentWidthPx = contentWidthPx,
+            scale = TransformState.DEFAULT_SCALE
+        )
+        return constrainTransform(document, centered, viewportSize, dpi)
+    }
+
     // ==============================
     // Content-pixel -> Page-local EMU 변환
     // ==============================
