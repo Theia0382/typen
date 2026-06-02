@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.compose.screens.layers
 
 import androidx.compose.ui.unit.IntSize
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.Point2D
 import com.starpiece.docunote.presentation.gesture.GestureAction
@@ -56,7 +57,8 @@ class ViewportCascadeTest {
             action = action(factor = 1f, panX = 30f, panY = 50f),
             document = document,
             viewportSize = IntSize.Zero, // constrain no-op
-            viewportCalculator = realCalculator
+            viewportCalculator = realCalculator,
+            dpi = CoordinateSystem.DEFAULT_DPI
         )
 
         assertEquals(1f, result.scale, 1e-4f)
@@ -74,7 +76,8 @@ class ViewportCascadeTest {
             action = action(factor = 1f, panX = 40f, panY = 20f),
             document = document,
             viewportSize = IntSize.Zero,
-            viewportCalculator = realCalculator
+            viewportCalculator = realCalculator,
+            dpi = CoordinateSystem.DEFAULT_DPI
         )
 
         assertEquals(2f, result.scale, 1e-4f)
@@ -92,7 +95,8 @@ class ViewportCascadeTest {
             action = action(centroidX = 100f, centroidY = 100f, factor = 2f, panX = 0f, panY = 0f),
             document = document,
             viewportSize = IntSize.Zero,
-            viewportCalculator = realCalculator
+            viewportCalculator = realCalculator,
+            dpi = CoordinateSystem.DEFAULT_DPI
         )
 
         // scale 1 * 2 = 2.
@@ -105,7 +109,7 @@ class ViewportCascadeTest {
         val passed = slot<TransformState>()
         val sentinel = TransformState(scale = 3f, offsetX = 7f, offsetY = 9f)
         every {
-            mockCalculator.constrainTransform(any(), capture(passed), any())
+            mockCalculator.constrainTransform(any(), capture(passed), any(), any())
         } returns sentinel
 
         val base = TransformState.IDENTITY
@@ -114,7 +118,8 @@ class ViewportCascadeTest {
             action = action(centroidX = 50f, centroidY = 60f, factor = 1.5f, panX = 10f, panY = 20f),
             document = document,
             viewportSize = IntSize(800, 600),
-            viewportCalculator = mockCalculator
+            viewportCalculator = mockCalculator,
+            dpi = CoordinateSystem.DEFAULT_DPI
         )
 
         // 반환은 constrainTransform 의 반환 그대로.
@@ -130,7 +135,7 @@ class ViewportCascadeTest {
         assertEquals(expectedPanned, passed.captured)
 
         verify(exactly = 1) {
-            mockCalculator.constrainTransform(document, expectedPanned, IntSize(800, 600))
+            mockCalculator.constrainTransform(document, expectedPanned, IntSize(800, 600), CoordinateSystem.DEFAULT_DPI)
         }
     }
 
@@ -143,7 +148,8 @@ class ViewportCascadeTest {
             action = action(factor = 1f, panX = 0f, panY = 0f),
             document = document,
             viewportSize = IntSize.Zero,
-            viewportCalculator = realCalculator
+            viewportCalculator = realCalculator,
+            dpi = CoordinateSystem.DEFAULT_DPI
         )
 
         assertEquals(base.scale, result.scale, 1e-4f)

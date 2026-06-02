@@ -90,7 +90,8 @@ class ViewportManagerTest : BaseTest() {
             document = document,
             scrollOffsetY = scrollOffsetY,
             transformState = TransformState.IDENTITY,
-            viewportSize = viewportSize
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
         )
 
         assertThat(viewportPages).hasSize(1)
@@ -112,7 +113,8 @@ class ViewportManagerTest : BaseTest() {
             document = document,
             scrollOffsetY = scrollOffsetY,
             transformState = TransformState.IDENTITY,
-            viewportSize = viewportSize
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
         )
 
         assertThat(viewportPages).hasSize(2)
@@ -133,7 +135,8 @@ class ViewportManagerTest : BaseTest() {
             document = document,
             scrollOffsetY = scrollOffsetY,
             transformState = TransformState.IDENTITY,
-            viewportSize = viewportSize
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
         )
 
         assertThat(viewportPages).hasSize(1)
@@ -155,7 +158,8 @@ class ViewportManagerTest : BaseTest() {
             document = document,
             scrollOffsetY = scrollOffsetY,
             transformState = TransformState.IDENTITY,
-            viewportSize = viewportSize
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
         )
 
         assertThat(viewportPages).hasSize(1)
@@ -181,7 +185,8 @@ class ViewportManagerTest : BaseTest() {
             document = document,
             scrollOffsetY = scrollOffsetY,
             transformState = TransformState.IDENTITY,
-            viewportSize = viewportSize
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
         )
 
         assertThat(viewportPages).hasSize(2)
@@ -202,7 +207,8 @@ class ViewportManagerTest : BaseTest() {
             document = document,
             scrollOffsetY = 0f,
             transformState = TransformState.IDENTITY,
-            viewportSize = viewportSize
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
         )
 
         assertThat(viewportPages).hasSize(1)
@@ -227,7 +233,8 @@ class ViewportManagerTest : BaseTest() {
             document = document,
             scrollOffsetY = 0f,
             transformState = zoomedTransform,
-            viewportSize = viewportSize
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
         )
 
         assertThat(viewportPages).hasSize(1)
@@ -248,7 +255,8 @@ class ViewportManagerTest : BaseTest() {
             document = document,
             scrollOffsetY = 0f,
             transformState = zoomedOutTransform,
-            viewportSize = viewportSize
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
         )
 
         assertThat(viewportPages).hasSize(2)
@@ -270,7 +278,8 @@ class ViewportManagerTest : BaseTest() {
             document = document,
             scrollOffsetY = scrollOffsetY,
             transformState = TransformState.IDENTITY,
-            viewportSize = viewportSize
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
         )
 
         assertThat(viewportPages).isEmpty()
@@ -292,7 +301,8 @@ class ViewportManagerTest : BaseTest() {
         val constrained = viewportManager.constrainTransform(
             document = document,
             transformState = validTransform,
-            viewportSize = viewportSize
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
         )
 
         assertThat(constrained.scale).isEqualTo(1.5f)
@@ -314,7 +324,8 @@ class ViewportManagerTest : BaseTest() {
         val constrained = viewportManager.constrainTransform(
             document = document,
             transformState = excessiveTransform,
-            viewportSize = viewportSize
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
         )
 
         assertThat(constrained.offsetY).isLessThan(2000f)
@@ -341,7 +352,8 @@ class ViewportManagerTest : BaseTest() {
         val constrained = viewportManager.constrainTransform(
             document = document,
             transformState = excessiveNegative,
-            viewportSize = viewportSize
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
         )
 
         assertThat(constrained.offsetX).isEqualTo(-1000f)
@@ -364,7 +376,8 @@ class ViewportManagerTest : BaseTest() {
         val constrained = viewportManager.constrainTransform(
             document = document,
             transformState = zoomedOut,
-            viewportSize = viewportSize
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
         )
 
         assertThat(constrained.offsetX).isEqualTo(-2000f)
@@ -387,7 +400,8 @@ class ViewportManagerTest : BaseTest() {
         val constrained = viewportManager.constrainTransform(
             document = document,
             transformState = zoomedIn,
-            viewportSize = viewportSize
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
         )
 
         assertThat(constrained.offsetX).isEqualTo(-500f)
@@ -412,7 +426,8 @@ class ViewportManagerTest : BaseTest() {
         val constrained = viewportManager.constrainTransform(
             document = document,
             transformState = excessivePositive,
-            viewportSize = viewportSize
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
         )
 
         val offsetXDiff = kotlin.math.abs(constrained.offsetX - contentWidthPx)
