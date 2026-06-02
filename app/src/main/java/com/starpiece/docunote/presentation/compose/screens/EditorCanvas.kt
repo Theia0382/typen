@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -283,6 +284,11 @@ fun EditorCanvas(
     // viewport pixel size — onSizeChanged 로 갱신 (Compose layout 결정 후, outer Box 의 외곽 size).
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
 
+    // 사용자 pan/zoom 발생 여부 가드 — 초기 가로 중앙 정렬 1 회 center 와 사용자 조작 보존을 분리.
+    //   center write 는 false 일 때만 (미조작), gesture write (onViewportTransform) 는 항상 true 로 set.
+    //   center 적용 후 transformState 는 IDENTITY 가 아니므로 isIdentity() 자기판정 불가 → 별도 boolean 필수.
+    var userHasTransformed by remember { mutableStateOf(false) }
+
     // cumulative content size — Document 의 모든 page width / height 누적 ([ViewportCalculator]
     //   helper SSoT 위임). 본 산출은 padded inner Box size + content-anchored sub-Box size +
     //   outer pointerInput Layer modifier 의 인자 source. [ViewportCalculator.getPageViewports]
@@ -292,6 +298,32 @@ fun EditorCanvas(
     }
     val cumulativeContentWidthPx = remember(document, dpi) {
         viewportCalculator.computeCumulativeContentWidthPx(document, dpi)
+    }
+
+    // 문서 전환 reset — document.id 변경 시에만 가드 초기화 (SRP: 가드 reset 전담).
+    //   .id 키잉 — document 객체는 편집마다 StateFlow 재방출로 인스턴스 교체되므로 객체 키잉 금지
+    //   (편집마다 false reset 시 pan 후 한 글자 입력으로 재center → 조작 소실). 문서별 1 회 center 보장.
+    LaunchedEffect(document.id) {
+        userHasTransformed = false
+    }
+
+    // 측정 트리거 + 1 회 가로 중앙 정렬 center (SRP: center 적용 전담).
+    //   viewportSize 변경마다 cancel+재실행 → 첫 측정 + split-view 재측정 모두 흡수.
+    //   진입 가드: 미측정 프레임 (IntSize.Zero) + 빈 문서 (contentW=0f) + 사용자 조작 후 배제.
+    //   userHasTransformed 는 effect 키가 아닌 본문 fresh read — 키에 넣으면 가드 변경이 재center 유발.
+    LaunchedEffect(viewportSize) {
+        if (viewportSize.width > 0 &&
+            cumulativeContentWidthPx > 0f &&
+            !userHasTransformed
+        ) {
+            // center write — 콜백 (onViewportTransform) 미경유 직접 set (self-trip 차단).
+            //   콜백 경유 시 가드를 true 로 self-trip → split-view 재center 1 회로 소진. 가드는 set 안 함.
+            transformState = viewportCalculator.computeInitialTransform(
+                document = document,
+                viewportSize = viewportSize,
+                dpi = dpi
+            )
+        }
     }
 
     // 가시 [PageViewport] list — `transformState.offsetY` 를 scrollOffsetY 인자로 결선
@@ -647,7 +679,11 @@ fun EditorCanvas(
                 // viewport 변형 단일 합류 — EditorInputLayer 가 산출한 constrain 된 TransformState 로
                 //   본 Composable 의 transformState 를 갱신 (1-finger pan + 2-finger zoom + pan 공통 경로).
                 //   transformStateProvider lambda 가 매 프레임 fresh read 하므로 closure stale capture 0.
-                onViewportTransform = { transformState = it },
+                //   사용자 조작 발생 단일 합류점 — 가드를 true 로 set 하여 이후 split-view 재center 차단.
+                onViewportTransform = {
+                    transformState = it
+                    userHasTransformed = true
+                },
                 viewportCalculator = viewportCalculator,
                 viewportSizeProvider = { viewportSize },
                 shapeViewModel = shapeViewModel,
