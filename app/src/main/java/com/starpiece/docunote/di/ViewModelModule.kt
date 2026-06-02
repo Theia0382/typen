@@ -129,7 +129,7 @@ val viewModelModule = module {
  * - 모든 Typeface 로딩이 FontResolver 를 통해 일원화
  * - 앱 내장 폰트 + fallback chain 적용된 Typeface 획득
  *
- * @param dpi DPI 값 (screenDensity * 160)
+ * @param dpi DPI 값 (DpiConstants.densityToDpi(screenDensity))
  */
  factory { (dpi: Float) ->
  PaintPool(dpi, get<FontResolver>())

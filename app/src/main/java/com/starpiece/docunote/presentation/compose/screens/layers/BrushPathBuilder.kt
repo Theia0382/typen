@@ -167,7 +167,7 @@ internal object BrushPathBuilder {
      *
      * @param paint caller 의 reusable [Paint] 인스턴스 (in-place 변경).
      * @param penConfig 현재 [PenConfig] (penType / color / baseWidth 활용).
-     * @param dpi 매체 dpi (Editor: `LocalDensity.current.density × 160f`).
+     * @param dpi 매체 dpi (Editor: `DpiConstants.densityToDpi(LocalDensity.current.density)`).
      * @return true (PEN / PRESSURE_PEN / HIGHLIGHTER — drawPath 호출 정합) /
      *   false (ERASER — caller 가 drawCircle cursor 처리 영역).
      */

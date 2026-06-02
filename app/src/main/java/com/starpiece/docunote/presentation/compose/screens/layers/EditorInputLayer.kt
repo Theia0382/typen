@@ -163,7 +163,7 @@ private const val TAG = "EditorInputLayer"
  * @param transformOriginFractionYProvider graphicsLayer [androidx.compose.ui.graphics.TransformOrigin]
  *   Y fraction (0~1) 의 fresh read lambda — pinch zoom anchor 의 Y pivot 환산 source. default `{ 0f }`
  *   (pivot top-left). [pointerInput] key 미포함.
- * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `LocalDensity.current.density * 160f`).
+ * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `DpiConstants.densityToDpi(LocalDensity.current.density)`).
  * @param onTapDispatched `TextTap` 의 [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback
  *   (호출자가 invisible BasicTextField 포커스 / IME 표시 수행). default `{}` (IME 활성화 0).
  * @param shapeViewModel [ShapeViewModel] 인스턴스 — [InputMode.ShapeDrawing] pre-gate 의 [runShapePath]
