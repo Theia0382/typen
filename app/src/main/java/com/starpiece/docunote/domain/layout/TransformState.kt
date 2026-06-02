@@ -235,6 +235,32 @@ data class TransformState(
     }
 
     /**
+     * 가로 중앙 정렬 초기 배치 TransformState 산출 (순수 함수).
+     *
+     * offsetX 만 음수로 갱신하여 content 를 viewport 가로 중앙에 배치한다.
+     * offsetY = 0 (세로 상단), scale 인자 보존. TransformOrigin pivot 미도입.
+     *
+     * 산식: offsetX = -(viewportWidthPx / scale - contentWidthPx) / 2
+     *   (visibleWidth = viewportWidthPx / scale, [constrainToBounds] 와 동일 정의)
+     *
+     * Domain Layer pure — Float 인자만 수용 (Compose IntSize/Offset 의존 0).
+     *
+     * @param viewportWidthPx viewport 가로 pixel.
+     * @param contentWidthPx cumulative content 가로 pixel.
+     * @param scale 적용 scale (가로 중앙 초기 배치는 1.0 고정 전달).
+     * @return offsetX 갱신 + offsetY=0 + scale 적용한 새 TransformState.
+     */
+    fun centeredHorizontally(
+        viewportWidthPx: Float,
+        contentWidthPx: Float,
+        scale: Float = DEFAULT_SCALE
+    ): TransformState {
+        val visibleWidth = viewportWidthPx / scale
+        val centeredOffsetX = -(visibleWidth - contentWidthPx) / 2f
+        return copy(scale = scale, offsetX = centeredOffsetX, offsetY = 0f)
+    }
+
+    /**
      * Reset to identity transform
      *
      * Returns the default state (100% zoom, no offset).
