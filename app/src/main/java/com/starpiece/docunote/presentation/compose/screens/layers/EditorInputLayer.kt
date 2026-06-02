@@ -1752,6 +1752,7 @@ private fun executeActions(
  *
  * `internal` 가시성 — Compose pointer scope 비의존 순수 산식이라 모듈 내 단위 테스트로 cascade 정합을 검증한다.
  *
+ * @param dpi 매체 dpi (content↔EMU 변환 + [ViewportCalculator.constrainTransform] pan boundary clamp 정합 source).
  * @return cascade + constrain 적용 후의 [TransformState].
  */
 internal fun viewportCascade(
@@ -1790,6 +1791,8 @@ internal fun viewportCascade(
  * 이 측정 전이면 pan boundary clamp 를 건너뛰고 transform 을 그대로 반환하므로, 측정 전 입력을 흡수하면
  * unclamped pan 이 발생할 수 있다(outer Box 측정은 첫 composition 직후 완료되어 노출 창은 매우 좁다).
  * 적용 시 2-finger 프레임은 [event] 의 모든 change 를, 1-finger 는 [change] 를 consume 한다(단일 레이어 흡수).
+ *
+ * @param dpi 매체 dpi ([viewportCascade] 로 전파 — constrainTransform pan boundary clamp 정합 source).
  */
 private fun executeViewportTransform(
     action: GestureAction.ViewportTransform,

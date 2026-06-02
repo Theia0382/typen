@@ -249,6 +249,8 @@ data class TransformState(
      * @param contentWidthPx cumulative content 가로 pixel.
      * @param scale 적용 scale (가로 중앙 초기 배치는 1.0 고정 전달).
      * @return offsetX 갱신 + offsetY=0 + scale 적용한 새 TransformState.
+     * @throws IllegalArgumentException scale 이 [MIN_SCALE]..[MAX_SCALE] 범위를 벗어나면
+     *   data class init 불변식이 거부한다 (pan/zoom 선례와 동일 계약).
      */
     fun centeredHorizontally(
         viewportWidthPx: Float,

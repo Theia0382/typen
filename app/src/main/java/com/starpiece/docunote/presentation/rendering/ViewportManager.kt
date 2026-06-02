@@ -22,8 +22,9 @@ import kotlin.math.min
  * - Cumulative content dimension computation ([computeCumulativeContentHeightPx],
  *   [computeCumulativeContentWidthPx])
  *
- * All public methods are stateless — they receive [Document], [TransformState], [IntSize]
- * as parameters and return computed results without side effects.
+ * All public methods are stateless — they receive [Document], [TransformState], [IntSize], dpi
+ * as parameters and return computed results without side effects. dpi 를 인자로 전파받아
+ * 호출자 단일 dpi (SSoT) 를 따른다 (private dpi 필드 부재 — DPI SSoT 정합).
  *
  * @see RenderingPipeline
  * @see PageViewport
@@ -240,11 +241,13 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * scale 1.0 고정으로 [TransformState.centeredHorizontally] 에 위임한 뒤
      * [constrainTransform] 정합 (clamp) 을 적용하여 반환한다.
      *
-     * [viewportSize.width][IntSize.width] <= 0 또는 contentWidthPx <= 0 이면
-     * [TransformState.IDENTITY] 를 반환한다 (측정 전 / 빈 문서 no-op).
+     * [viewportSize][IntSize] 의 width <= 0 또는 height <= 0 또는 contentWidthPx <= 0 이면
+     * [TransformState.IDENTITY] 를 반환한다 (측정 전 / 퇴화 프레임 / 빈 문서 no-op). 측정 차원
+     * 가드는 [constrainTransform] 의 (width <= 0 || height <= 0) 계약과 대칭이다 — 퇴화 측정
+     * 프레임에서 비-clamp transform 누출을 차단한다.
      *
      * @param document 초기 배치 대상 [Document].
-     * @param viewportSize viewport pixel 크기 — width <= 0 이면 [TransformState.IDENTITY] 반환.
+     * @param viewportSize viewport pixel 크기 — width 또는 height <= 0 이면 [TransformState.IDENTITY] 반환.
      * @param dpi 매체 dpi (contentWidthPx 환산 + clamp boundary 정합 source).
      * @return center 적용 + clamp 통과한 [TransformState] (scale 1.0, offsetY 0).
      *
@@ -256,7 +259,7 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         viewportSize: IntSize,
         dpi: Float
     ): TransformState {
-        if (viewportSize.width <= 0) return TransformState.IDENTITY
+        if (viewportSize.width <= 0 || viewportSize.height <= 0) return TransformState.IDENTITY
         val contentWidthPx = computeCumulativeContentWidthPx(document, dpi)
         if (contentWidthPx <= 0f) return TransformState.IDENTITY
         val centered = TransformState.IDENTITY.centeredHorizontally(

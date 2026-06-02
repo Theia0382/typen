@@ -625,17 +625,18 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
-     * T11 — scale != 1 가드 차단 봉인 (전이 매트릭스 행 4 동치). 사용자 zoom (scale 2.0)
-     * 후 viewportSize 변경 시, 가드 (userHasTransformed=true) 가 center 적용을 차단하면
-     * 사용자 transformState 가 불변 보존됨을 단위 수준에서 봉인한다.
+     * T11 — computeInitialTransform 이 zoom 을 scale 1.0 center 로 덮으므로 가드가 필요함을
+     * 봉인한다 (가드 필요성 = 프로덕션 사실). 사용자 zoom (scale 2.0) 상태에서
+     * computeInitialTransform 을 호출하면 scale 1.0 center 로 덮어쓴다 — 따라서 EditorCanvas
+     * 의 가드 (userHasTransformed) 가 호출 자체를 막아야 한다.
      *
-     * computeInitialTransform 은 항상 scale 1.0 center 를 산출하므로, 가드가 호출 자체를
-     * 막지 않으면 zoom 상태가 덮인다. 본 테스트는 (a) computeInitialTransform 이 호출되면
-     * scale 1.0 center 로 덮어쓴다는 사실 (가드 필요성) 과 (b) 가드 차단 시 사용자
-     * transformState (scale 2.0 + offset) 가 그대로 유지됨을 단언한다 (AC3 zoom 측면).
+     * **범위 한정**: (a) computeInitialTransform 이 zoom 을 scale 1.0 으로 덮는다는 프로덕션
+     * 사실 (가드 필요성) 만 본 단위 테스트가 봉인한다. (b) 가드 차단 시 사용자 transformState
+     * 불변 보존은 EditorCanvas 가드 결선 통합 영역이며, 아래 inline if 는 그 기대 동작을
+     * 문서화할 뿐 프로덕션 가드를 exercise 하지 않는다.
      */
     @Test
-    fun `computeInitialTransform overrides zoom so guard must block it (scale not 1 guard)`() {
+    fun `computeInitialTransform overrides zoom so the EditorCanvas guard is required`() {
         val document = buildSinglePagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 1200)
         // 사용자 zoom 제스처 후 상태 (scale 2.0 + 사용자 pan offset).
@@ -660,27 +661,35 @@ class ViewportManagerTest : BaseTest() {
     }
 
     /**
-     * 전이 매트릭스 행 5 봉인 — 문서 전환 동일 프레임 1회 center (reset→center 순서 결정성).
-     * document.id 변경 (reset effect) 과 viewportSize 변경 (center effect) 이 동일
-     * recomposition 에서 재실행될 때, reset (가드 false) 직후 center 가 정확히 1회 적용됨을
-     * 단언한다.
+     * computeInitialTransform 결정성 봉인 — 동일 문서 전환 입력에 대한 pure 함수 결정성.
+     * 동일 (document, viewportSize, dpi) 입력에 대해 재호출해도 동일한 center 결과를 내며,
+     * 동일 spec 문서 전환 (이전 → 새 문서) 에서도 center 가 일치함을 단언한다 (중복 center 가
+     * 서로 다른 값으로 누적되지 않음 — 1회 적용 등가).
      *
-     * reset→center 순서 결정성: reset effect 가 가드를 false 로 set 한 뒤 center effect 가
-     * 그 false 를 fresh read 하여 center 를 1회 산출한다. computeInitialTransform 은 동일
-     * (document, viewportSize, dpi) 입력에 대해 결정론적 (순수) 이므로 재실행해도 동일한
-     * 단일 center 결과를 낸다 (중복 center 가 서로 다른 값으로 누적되지 않음).
+     * **범위 한정**: 본 테스트는 computeInitialTransform 의 pure 함수 결정성만 봉인한다.
+     * '동일 프레임 reset→center 순서 보장' 은 EditorCanvas
+     * LaunchedEffect(document.id)/LaunchedEffect(viewportSize) 의 Compose recomposition
+     * 의미에 귀속되며, Compose recomposition 부재인 본 ViewportManagerTest 에서는
+     * exercise 불가하다 — 실제 순서 보장은 EditorCanvas 통합 / 사용자 확인 영역이다.
+     * 아래 inline if 는 프로덕션 3중 가드 (width>0 && contentWidthPx>0f && !userHasTransformed,
+     * EditorCanvas) 의 부분 mirror 로, center 산출 진입만 재현한다.
      */
     @Test
-    fun `computeInitialTransform is deterministic across document switch (reset then center order)`() {
+    fun `computeInitialTransform is deterministic for identical document switch inputs`() {
         // 문서 전환: 이전 문서 → 새 문서. 동일 viewportSize/dpi 로 center 재산출.
         val previousDocument = buildSinglePagePortraitA4Document()
         val switchedDocument = buildSinglePagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 1200)
 
-        // reset effect 가 가드를 false 로 set 한 뒤 center effect 가 1회 center 산출 (행 5).
+        // 프로덕션 3중 가드의 부분 mirror (width>0 && contentWidthPx>0f && !userHasTransformed).
         val userHasTransformed = false // 문서 전환 reset 직후 상태.
+        val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(
+            switchedDocument,
+            CoordinateSystem.DEFAULT_DPI
+        )
         val centeredOnSwitch = if (
             viewportSize.width > 0 &&
+            contentWidthPx > 0f &&
             !userHasTransformed
         ) {
             viewportManager.computeInitialTransform(

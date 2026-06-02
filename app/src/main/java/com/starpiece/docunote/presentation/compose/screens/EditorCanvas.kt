@@ -115,8 +115,9 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  * 6. **viewport 변형 (1-finger Touch pan + 2-finger pinch zoom + pan) — [EditorInputLayer] 합류.**
  *    pan / zoom gesture 의 수집·판정은 단일 [EditorInputLayer] 펌프가 담당한다. 펌프가 산출한
  *    cascade([TransformState.zoom] → [TransformState.pan] → [ViewportCalculator.constrainTransform])
- *    결과를 `onViewportTransform = { transformState = it }` 콜백으로 받아 본 Composable 의
- *    [TransformState] 를 갱신한다. constrainTransform invariant: scale clamp
+ *    결과를 `onViewportTransform` 콜백으로 받아 본 Composable 의 [TransformState] 를 갱신하고
+ *    동시에 사용자 조작 가드(`userHasTransformed = true`)를 set 한다(gesture write 단일 합류점 —
+ *    이후 split-view 재measure 시 center 재적용 차단). constrainTransform invariant: scale clamp
  *    (MIN_SCALE = 0.25 ~ MAX_SCALE = 4.0) + pan boundary clamp
  *    (`[-visibleSize, max(-visibleSize, contentSize)]` — 좌상 1 viewport 시각 여유 정합).
  *
@@ -138,9 +139,10 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  *
  * # DPI 정합
  *
- * [RenderMediaContext.dpi] 는 [LocalDensity.current] 의 `density * 160f` 로 산출 — Compose 의
- * dp ↔ px 변환 단위와 정합. [ViewportCalculator.computeCumulativeContentHeightPx] /
- * `computeCumulativeContentWidthPx` 호출 시 동일 dpi 명시 전달 — dpi SSoT 단일화.
+ * [RenderMediaContext.dpi] 는 [DpiConstants.densityToDpi]([LocalDensity.current].density) 로
+ * 산출 — Compose 의 dp ↔ px 변환 단위와 정합 (mdpi 160 등식은 [DpiConstants] 에 귀속).
+ * [ViewportCalculator.computeCumulativeContentHeightPx] / `computeCumulativeContentWidthPx`
+ * 호출 시 동일 dpi 명시 전달 — dpi SSoT 단일화.
  *
  * # zoom/pan invariant
  *
