@@ -68,6 +68,7 @@ import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.model.FontSizePresets
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
 import com.starpiece.docunote.presentation.compose.thumbnail.PageThumbnailPanel
@@ -405,7 +406,7 @@ fun EditorScreen(
     // 정합 (Editor 매체는 Compose LocalDensity 기반).
     // ============================================================================
     val density = LocalDensity.current
-    val dpi = remember(density) { density.density * 160f }
+    val dpi = remember(density) { DpiConstants.densityToDpi(density.density) }
 
     val shapeViewModel: ShapeViewModel = koinViewModel(
         parameters = { parametersOf(editorViewModel) }

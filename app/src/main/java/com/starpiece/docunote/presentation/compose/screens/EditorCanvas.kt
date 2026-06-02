@@ -32,6 +32,7 @@ import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.layout.CoordinateSystem
+import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.LayoutEngine
 import com.starpiece.docunote.domain.layout.PositionCalculator
 import com.starpiece.docunote.domain.layout.TransformState
@@ -265,7 +266,7 @@ fun EditorCanvas(
     // DPI SSoT — Editor 매체는 Compose LocalDensity 기반.
     //   ViewportCalculator.computeCumulativeContentHeightPx 호출 시 동일 dpi 명시 전달 — dpi SSoT 단일화.
     val density = LocalDensity.current
-    val dpi = remember(density) { density.density * 160f }
+    val dpi = remember(density) { DpiConstants.densityToDpi(density.density) }
     val mediaContext = remember(dpi) {
         RenderMediaContext(
             target = RenderTarget.Screen,
