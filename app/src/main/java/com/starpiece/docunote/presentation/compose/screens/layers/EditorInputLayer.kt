@@ -1708,7 +1708,8 @@ private fun executeActions(
                     transformStateProvider = transformStateProvider,
                     onViewportTransform = onViewportTransform,
                     viewportCalculator = viewportCalculator,
-                    viewportSizeProvider = viewportSizeProvider
+                    viewportSizeProvider = viewportSizeProvider,
+                    dpi = dpi
                 )
             }
 
@@ -1758,7 +1759,8 @@ internal fun viewportCascade(
     action: GestureAction.ViewportTransform,
     document: Document,
     viewportSize: IntSize,
-    viewportCalculator: ViewportCalculator
+    viewportCalculator: ViewportCalculator,
+    dpi: Float
 ): TransformState {
     val zoomed = base.zoom(
         factor = action.factor,
@@ -1773,7 +1775,8 @@ internal fun viewportCascade(
     return viewportCalculator.constrainTransform(
         document = document,
         transformState = panned,
-        viewportSize = viewportSize
+        viewportSize = viewportSize,
+        dpi = dpi
     )
 }
 
@@ -1796,7 +1799,8 @@ private fun executeViewportTransform(
     transformStateProvider: () -> TransformState,
     onViewportTransform: (TransformState) -> Unit,
     viewportCalculator: ViewportCalculator?,
-    viewportSizeProvider: () -> IntSize
+    viewportSizeProvider: () -> IntSize,
+    dpi: Float
 ) {
     if (viewportCalculator == null) {
         if (BuildConfig.DEBUG) {
@@ -1819,7 +1823,8 @@ private fun executeViewportTransform(
         action = action,
         document = document,
         viewportSize = viewportSize,
-        viewportCalculator = viewportCalculator
+        viewportCalculator = viewportCalculator,
+        dpi = dpi
     )
     onViewportTransform(constrained)
 

@@ -42,6 +42,7 @@ interface ViewportCalculator {
      * @param scrollOffsetY viewport 의 content space top Y (pixel).
      * @param transformState 현재 transform 상태.
      * @param viewportSize viewport 의 pixel 크기 -- 0 이면 빈 list 반환.
+     * @param dpi 매체 dpi (page dimension pixel 환산 + culling 정합 source).
      * @return 가시 영역 안 [PageViewport] list.
      *
      * @see PageViewport
@@ -50,7 +51,8 @@ interface ViewportCalculator {
         document: Document,
         scrollOffsetY: Float,
         transformState: TransformState,
-        viewportSize: IntSize
+        viewportSize: IntSize,
+        dpi: Float
     ): List<PageViewport>
 
     /**
@@ -59,12 +61,14 @@ interface ViewportCalculator {
      * @param document 렌더링 대상 [Document].
      * @param transformState clamp 대상 [TransformState].
      * @param viewportSize viewport pixel 크기 -- 0 이면 [transformState] 를 그대로 반환.
+     * @param dpi 매체 dpi (cumulative content 영역 pixel 환산 + clamp boundary 정합 source).
      * @return clamp 후의 [TransformState].
      */
     fun constrainTransform(
         document: Document,
         transformState: TransformState,
-        viewportSize: IntSize
+        viewportSize: IntSize,
+        dpi: Float
     ): TransformState
 
     /**

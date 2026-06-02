@@ -33,9 +33,6 @@ import kotlin.math.min
  */
 class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
 
-    // Screen DPI (MVP: fixed, future: dynamic)
-    private val dpi: Float = CoordinateSystem.DEFAULT_DPI
-
     // ==============================
     // Page-First Viewport Resolution
     // ==============================
@@ -66,6 +63,7 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      *   [TransformState.offsetY] 를 직접 전달한다.
      * @param transformState 현재 transform 상태.
      * @param viewportSize viewport 의 pixel 크기 (Compose [IntSize]) — 0 이면 빈 list 반환.
+     * @param dpi 매체 dpi (page dimension pixel 환산 + culling 정합 source).
      * @return 가시 영역 안 [PageViewport] list.
      *
      * @see PageViewport
@@ -75,7 +73,8 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         document: Document,
         scrollOffsetY: Float,
         transformState: TransformState,
-        viewportSize: IntSize
+        viewportSize: IntSize,
+        dpi: Float
     ): List<PageViewport> {
         if (viewportSize.width <= 0 || viewportSize.height <= 0) {
             return emptyList()
@@ -187,12 +186,14 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * @param document 렌더링 대상 [Document] (cumulative content height 산출 source).
      * @param transformState clamp 대상 [TransformState].
      * @param viewportSize viewport pixel 크기 — 0 이면 [transformState] 를 그대로 반환.
+     * @param dpi 매체 dpi (cumulative content 영역 pixel 환산 + clamp boundary 정합 source).
      * @return clamp 후의 [TransformState].
      */
     override fun constrainTransform(
         document: Document,
         transformState: TransformState,
-        viewportSize: IntSize
+        viewportSize: IntSize,
+        dpi: Float
     ): TransformState {
         if (viewportSize.width <= 0 || viewportSize.height <= 0) {
             return transformState

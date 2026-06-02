@@ -296,12 +296,13 @@ fun EditorCanvas(
     // 가시 [PageViewport] list — `transformState.offsetY` 를 scrollOffsetY 인자로 결선
     //   (page scroll = TransformState 단독 SSoT). document / transformState / viewportSize
     //   변경 시 재산출.
-    val viewportPages = remember(document, transformState, viewportSize) {
+    val viewportPages = remember(document, transformState, viewportSize, dpi) {
         viewportCalculator.getPageViewports(
             document = document,
             scrollOffsetY = transformState.offsetY,
             transformState = transformState,
-            viewportSize = viewportSize
+            viewportSize = viewportSize,
+            dpi = dpi
         )
     }
 
