@@ -618,11 +618,251 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
         assertThat(diag.committedOffsetX).isLessThan(0f)
     }
 
+    /**
+     * D4 문서 swap 1회 재center 회귀 — `document.id` A→B 전환 시 `HostCenterWiring` 내
+     * `LaunchedEffect(document.id){ userHasTransformed = false }` 가 가드를 reset 하고,
+     * snapshotFlow 트리거 필드 `documentId` 변화가 재방출을 유발하여 **새 문서 center 로 1회
+     * 재center commit** 됨을 봉인한다(D4 / R5).
+     *
+     * 시나리오:
+     * 1. 문서 A(A4 portrait) 진입 → 측정 완료 후 center commit(offsetX_A < 0).
+     * 2. 사용자 조작 모사: `userHasTransformed = true` 로 강제(이후 동일 문서면 억제).
+     * 3. 문서 B(다른 `DocumentId`) 로 swap → reset effect 가 `userHasTransformed=false`,
+     *    트리거 `documentId` 변화로 재방출 → 새 문서 center 로 1회 재center commit.
+     *
+     * 단언: swap 후 `commitCount >= 2`(A 진입 1 + B swap 1), `committedOffsetX` 가 문서 B
+     * center(<0)로 갱신. 이전 transform 누출 없음(B 의 center 산식 결과와 일치).
+     */
+    @Test
+    fun document_id_swap_refires_center_once_for_new_document() {
+        // A 와 B 는 서로 다른 DocumentId(generate 기본). 동일 A4 구조이나 트리거 documentId 필드가 달라
+        //   distinctUntilChanged 가 재방출하도록 한다.
+        val documentA = buildSinglePagePortraitA4Document()
+        val documentB = buildSinglePagePortraitA4Document()
+        val viewportCalculator = ViewportManagerImpl()
+        val diag = Diagnostics()
+
+        val viewportWidth = 2000
+        val viewportHeight = 1200
+
+        // 테스트 스레드가 idle barrier 사이에서 결정론적으로 mutate 하는 호스팅 입력.
+        //   (A center 정착 → 조작 모사 → B swap 을 명시적 phase 로 분리하여 distinctUntilChanged
+        //   collapse 레이스를 제거.)
+        val documentState = mutableStateOf<Document>(documentA)
+        val userTransformedState = mutableStateOf(false)
+
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            val dpi = remember(density) { DpiConstants.densityToDpi(density.density) }
+            var transformState by remember { mutableStateOf(TransformState.IDENTITY) }
+            var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+            val document by documentState
+            val userHasTransformed by userTransformedState
+
+            val cumulativeContentWidthPx = remember(document, dpi) {
+                viewportCalculator.computeCumulativeContentWidthPx(document, dpi)
+            }
+
+            // 프로덕션 동일 — document.id reset effect(EditorCanvas.kt:308-310). id 변화 시
+            //   userHasTransformed 를 false 로 복귀시켜 swap 재center 를 가능하게 한다.
+            LaunchedEffect(document.id) {
+                userTransformedState.value = false
+            }
+
+            // center 결선 — 프로덕션과 동일 snapshotFlow 재발화 보장(documentId 필드 포함).
+            LaunchedEffect(Unit) {
+                snapshotFlow {
+                    HostTrigger(
+                        viewportWidth = viewportSize.width,
+                        viewportHeight = viewportSize.height,
+                        contentWidthPx = cumulativeContentWidthPx,
+                        userHasTransformed = userHasTransformed,
+                        documentId = document.id
+                    )
+                }
+                    .distinctUntilChanged()
+                    .collect { trigger ->
+                        diag.effectEntries.incrementAndGet()
+                        if (CenterTriggerDecision.shouldCenter(
+                                viewportWidth = trigger.viewportWidth,
+                                viewportHeight = trigger.viewportHeight,
+                                contentWidthPx = trigger.contentWidthPx,
+                                userHasTransformed = trigger.userHasTransformed
+                            )
+                        ) {
+                            diag.guardPassed = true
+                            transformState = viewportCalculator.computeInitialTransform(document, viewportSize, dpi)
+                            diag.committedOffsetX = transformState.offsetX
+                            diag.commitCount.incrementAndGet()
+                        }
+                    }
+            }
+
+            Box(
+                modifier = Modifier
+                    .requiredSize(
+                        width = with(density) { viewportWidth.toDp() },
+                        height = with(density) { viewportHeight.toDp() }
+                    )
+                    .onSizeChanged { viewportSize = it }
+            ) {}
+        }
+
+        val dpi = CoordinateSystem.DEFAULT_DPI
+        val contentWidthPxA = viewportCalculator.computeCumulativeContentWidthPx(documentA, dpi)
+        val expectedCenterOffsetXA = -(viewportWidth.toFloat() - contentWidthPxA) / 2f
+        val contentWidthPxB = viewportCalculator.computeCumulativeContentWidthPx(documentB, dpi)
+        val expectedCenterOffsetXB = -(viewportWidth.toFloat() - contentWidthPxB) / 2f
+
+        // Phase 1 — 문서 A 진입 center 정착.
+        composeTestRule.waitForIdle()
+        val commitCountAfterA = diag.commitCount.get()
+        val offsetXAfterA = diag.committedOffsetX
+
+        // Phase 2 — 사용자 조작 모사(userHasTransformed=true) → 동일 문서면 이후 억제.
+        composeTestRule.runOnIdle { userTransformedState.value = true }
+        composeTestRule.waitForIdle()
+
+        // Phase 3 — 문서 B swap. reset effect 가 userHasTransformed=false 복귀 + documentId 필드
+        //   변화로 snapshotFlow 재방출 → 새 문서 center 1회 재center commit.
+        composeTestRule.runOnIdle { documentState.value = documentB }
+        composeTestRule.waitForIdle()
+
+        val commitCountAfterSwap = diag.commitCount.get()
+        val offsetXAfterSwap = diag.committedOffsetX
+
+        println("=== document.id swap refire ===")
+        println("A center  : commitCount=$commitCountAfterA offsetX=$offsetXAfterA (A center ≈ $expectedCenterOffsetXA)")
+        println("B swap    : commitCount=$commitCountAfterSwap offsetX=$offsetXAfterSwap (B center ≈ $expectedCenterOffsetXB)")
+
+        // A 진입 시 center 1회 commit(좌상단 IDENTITY 아님, A center).
+        assertThat(diag.guardPassed).isTrue()
+        assertThat(commitCountAfterA).isEqualTo(1)
+        assertThat(offsetXAfterA).isWithin(0.5f).of(expectedCenterOffsetXA)
+
+        // B swap 후 정확히 1회 추가 재center(A center 1 + B swap 1 = 2). 이전 transform 누출 없이
+        //   최종 committedOffsetX 는 문서 B center 산식 결과와 일치(<0).
+        assertThat(commitCountAfterSwap).isEqualTo(commitCountAfterA + 1)
+        assertThat(offsetXAfterSwap).isWithin(0.5f).of(expectedCenterOffsetXB)
+        assertThat(offsetXAfterSwap).isLessThan(0f)
+    }
+
+    /**
+     * D4 보존측 회귀 — 동일 문서 편집(객체 교체, `DocumentId` 불변)에는 재center 가 발생하지
+     * 않아 사용자 조작이 보존됨을 봉인한다(R5). swap 회귀의 음성 대조군.
+     *
+     * 시나리오: 동일 `DocumentId` 를 공유하는 두 `Document` 인스턴스(편집 모사)로 교체. 측정
+     * 완료 후 `userHasTransformed=true`(조작 모사) 강제 → 동일 id 새 객체로 교체. 트리거의
+     * `documentId` 가 불변이라 재방출하더라도 가드 `!userHasTransformed` 가 차단 → center 미commit.
+     *
+     * 단언: `committedOffsetX` 가 center 로 재set 되지 않음(조작 후 시점 commitCount 미증가).
+     */
+    @Test
+    fun same_document_id_edit_preserves_transform_no_refire() {
+        val sharedId = DocumentId.generate()
+        val documentV1 = buildSinglePagePortraitA4Document(id = sharedId)
+        // 동일 id, 다른 인스턴스(편집 모사).
+        val documentV2 = buildSinglePagePortraitA4Document(id = sharedId)
+        val viewportCalculator = ViewportManagerImpl()
+        val diag = Diagnostics()
+
+        val viewportWidth = 2000
+        val viewportHeight = 1200
+
+        // swap 회귀와 동일한 결정론적 phasing 호스팅 입력.
+        val documentState = mutableStateOf<Document>(documentV1)
+        val userTransformedState = mutableStateOf(false)
+
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            val dpi = remember(density) { DpiConstants.densityToDpi(density.density) }
+            var transformState by remember { mutableStateOf(TransformState.IDENTITY) }
+            var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+            val document by documentState
+            val userHasTransformed by userTransformedState
+
+            val cumulativeContentWidthPx = remember(document, dpi) {
+                viewportCalculator.computeCumulativeContentWidthPx(document, dpi)
+            }
+
+            // 동일 id reset effect — id 불변이라 편집 교체 시 재실행되지 않음(조작 억제 보존).
+            LaunchedEffect(document.id) {
+                userTransformedState.value = false
+            }
+
+            LaunchedEffect(Unit) {
+                snapshotFlow {
+                    HostTrigger(
+                        viewportWidth = viewportSize.width,
+                        viewportHeight = viewportSize.height,
+                        contentWidthPx = cumulativeContentWidthPx,
+                        userHasTransformed = userHasTransformed,
+                        documentId = document.id
+                    )
+                }
+                    .distinctUntilChanged()
+                    .collect { trigger ->
+                        diag.effectEntries.incrementAndGet()
+                        if (CenterTriggerDecision.shouldCenter(
+                                viewportWidth = trigger.viewportWidth,
+                                viewportHeight = trigger.viewportHeight,
+                                contentWidthPx = trigger.contentWidthPx,
+                                userHasTransformed = trigger.userHasTransformed
+                            )
+                        ) {
+                            diag.guardPassed = true
+                            transformState = viewportCalculator.computeInitialTransform(document, viewportSize, dpi)
+                            diag.committedOffsetX = transformState.offsetX
+                            diag.commitCount.incrementAndGet()
+                        }
+                    }
+            }
+
+            Box(
+                modifier = Modifier
+                    .requiredSize(
+                        width = with(density) { viewportWidth.toDp() },
+                        height = with(density) { viewportHeight.toDp() }
+                    )
+                    .onSizeChanged { viewportSize = it }
+            ) {}
+        }
+
+        // Phase 1 — V1 진입 center 정착(1회 commit).
+        composeTestRule.waitForIdle()
+        val commitCountAfterEntry = diag.commitCount.get()
+        val offsetXAfterEntry = diag.committedOffsetX
+
+        // Phase 2 — 사용자 조작 모사.
+        composeTestRule.runOnIdle { userTransformedState.value = true }
+        composeTestRule.waitForIdle()
+
+        // Phase 3 — 동일 id 새 객체 교체(편집 모사). documentId 불변 → reset effect 미재실행,
+        //   userHasTransformed 보존(true) → 가드 차단 → center 미commit.
+        composeTestRule.runOnIdle { documentState.value = documentV2 }
+        composeTestRule.waitForIdle()
+
+        val commitCountAfterEdit = diag.commitCount.get()
+        val offsetXAfterEdit = diag.committedOffsetX
+
+        println("=== same document.id edit preserve ===")
+        println("entry : commitCount=$commitCountAfterEntry offsetX=$offsetXAfterEntry")
+        println("edit  : commitCount=$commitCountAfterEdit offsetX=$offsetXAfterEdit")
+
+        // V1 진입 center 1회 commit. 동일 id 편집 교체에는 가드 차단으로 재center 미발생 →
+        //   commit 미증가(조작 보존 R5). 최종 offsetX 가 진입 시점 값에서 변하지 않음.
+        assertThat(commitCountAfterEntry).isEqualTo(1)
+        assertThat(commitCountAfterEdit).isEqualTo(commitCountAfterEntry)
+        assertThat(offsetXAfterEdit).isEqualTo(offsetXAfterEntry)
+    }
+
     // ==============================
     // Fixtures (ViewportManagerTest 패턴 동일)
     // ==============================
 
-    private fun buildSinglePagePortraitA4Document(): Document {
+    private fun buildSinglePagePortraitA4Document(
+        id: DocumentId = DocumentId.generate()
+    ): Document {
         val run = Run(
             id = RunId.generate(),
             text = "",
@@ -645,7 +885,7 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
             ephemeralPageIds = emptyList()
         )
         return Document(
-            id = DocumentId.generate(),
+            id = id,
             pages = listOf(page),
             metadata = null
         )
