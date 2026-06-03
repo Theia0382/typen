@@ -45,18 +45,20 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * DOCUNOTE-205 Iteration 2 경로 B — viewport 런타임 center 미발화 Robolectric 재현·진단.
+ * DOCUNOTE-205 Iteration 2 — viewport 런타임 center 재발화 보장 결선 Robolectric 봉인.
  *
  * # 목적
  *
- * Editor 진입 시 페이지가 좌상단 `(0,0)` 에 박히는 (가로 중앙 배치 AC1 런타임 미적용) 증상이
- * 디바이스 없이 JVM(Robolectric + Compose UI Test) 에서 재현되는지, 그리고 다음 셋 중
- * 무엇인지 분별한다:
+ * Editor 진입 시 페이지가 좌상단 `(0,0)` 에 박히는 (가로 중앙 배치 AC1 런타임 미적용) 증상을
+ * `snapshotFlow` 재발화 보장 결선이 디바이스 없이 JVM(Robolectric + Compose UI Test) 에서
+ * 해소함을 봉인하고, 다음 런타임 정합을 검증한다:
  *
- * - **(a)** center `LaunchedEffect(viewportSize)` 가 아예 미발화
- * - **(b)** 발화했으나 진입 가드(viewportSize.width>0 && cumulativeContentWidthPx>0 &&
- *   !userHasTransformed) 미충족으로 set 건너뜀
- * - **(c)** transformState.offsetX 는 set 됐으나 graphicsLayer translationX(렌더) 에 미반영
+ * - **center 발화**: `LaunchedEffect(Unit){ snapshotFlow{ CenterTrigger(5-field) }
+ *   .distinctUntilChanged().collect{ ... } }` 가 측정 완료 시점에 1 회 center commit.
+ * - **가드 SSoT**: 진입 가드 [CenterTriggerDecision.shouldCenter] (viewportWidth>0 &&
+ *   viewportHeight>0 && cumulativeContentWidthPx>0 && !userHasTransformed) 가 collect 본문에서
+ *   fresh 평가되어 측정 프레임 차단 후에도 가드 충족 시점에 재발화·commit.
+ * - **렌더 반영**: transformState.offsetX 가 graphicsLayer translationX 에 반영.
  *
  * # 재현 충실성
  *
@@ -151,25 +153,25 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
         diag: Diagnostics,
         modifier: Modifier = Modifier
     ) {
-        // EditorCanvas.kt:271-272 — DPI SSoT
+        // EditorCanvas.kt DPI SSoT 와 동일.
         val density = LocalDensity.current
         val dpi = remember(density) { DpiConstants.densityToDpi(density.density) }
 
-        // EditorCanvas.kt:284 — 키 없는 remember
+        // EditorCanvas.kt transformState — 키 없는 remember.
         var transformState by remember { mutableStateOf(TransformState.IDENTITY) }
 
-        // EditorCanvas.kt:287
+        // EditorCanvas.kt viewportSize — onSizeChanged 측정 SSoT.
         var viewportSize by remember { mutableStateOf(IntSize.Zero) }
 
-        // EditorCanvas.kt:292
+        // EditorCanvas.kt userHasTransformed 가드.
         var userHasTransformed by remember { mutableStateOf(false) }
 
-        // EditorCanvas.kt:301-303 — composition 중 동기 산출
+        // EditorCanvas.kt cumulativeContentWidthPx — composition 중 동기 산출.
         val cumulativeContentWidthPx = remember(document, dpi) {
             viewportCalculator.computeCumulativeContentWidthPx(document, dpi)
         }
 
-        // EditorCanvas.kt:308-310 — document.id reset effect
+        // EditorCanvas.kt document.id reset effect 와 동일.
         LaunchedEffect(document.id) {
             userHasTransformed = false
         }
@@ -216,13 +218,13 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
                 }
         }
 
-        // EditorCanvas.kt:348-352 — 측정 단일 SSoT
+        // EditorCanvas.kt onSizeChanged 측정 단일 SSoT 와 동일.
         Box(
             modifier = modifier.onSizeChanged { newSize ->
                 viewportSize = newSize
             }
         ) {
-            // EditorCanvas.kt:383-388 — visibleSize 산출
+            // EditorCanvas.kt visibleSize 산출과 동일.
             val clampedScale = transformState.scale.coerceIn(
                 TransformState.MIN_SCALE,
                 TransformState.MAX_SCALE
@@ -230,7 +232,7 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
             val visibleWidthPx = viewportSize.width.toFloat() / clampedScale
             val visibleHeightPx = viewportSize.height.toFloat() / clampedScale
 
-            // EditorCanvas.kt:420-438 — graphicsLayer translationX 소비 (렌더 반영 관측).
+            // EditorCanvas.kt graphicsLayer translationX 소비와 동일 (렌더 반영 관측).
             Box(
                 modifier = Modifier
                     .requiredSize(
@@ -434,12 +436,18 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
     }
 
     /**
-     * AC2/AC3 조작 후 억제 회귀(§2.6 (c)) — 측정 완료 + `userHasTransformed=true` + `scale=2.0`
-     * (zoom 적용) fixture 에서 트리거 입력 1 개(viewport height-only)가 변동해 snapshotFlow 가
-     * 재방출하더라도, 가드 `!userHasTransformed` 가 차단하여:
+     * AC2/AC3 선행-commit-후-억제 회귀(§2.6 (c), R1) — `distinctUntilChanged + collect` 결선이
+     * **center 1 회 정상 commit 이후** 트리거 재방출에 추가 commit 하지 않고 사용자 조작을
+     * 보존함을 봉인한다(가드 술어 단독 단위 테스트와 구별되는 결선 억제 경로).
      *
-     * - center 가 재commit 되지 않음 → `committedOffsetX` 미commit(NaN, AC2 offset 보존).
-     * - `transformState.scale` 이 `DEFAULT_SCALE(1.0)` 으로 리셋되지 않고 zoom scale(2.0) 보존(AC3).
+     * 3-phase 결정론적 구동:
+     * 1. `userHasTransformed=false` 로 측정 시작 → center 1 회 정상 commit(offsetX<0, commitCount=1).
+     * 2. 사용자 조작 모사 — `userHasTransformed=true` + zoom `scale=2.0` 적용(onViewportTransform
+     *    합류점 모사).
+     * 3. height-only 트리거 1 회 변동 → snapshotFlow 재방출. 가드 `!userHasTransformed` 차단으로:
+     *    - center 재commit 없음 → `commitCount` 가 1 에서 불변, `committedOffsetX` 가 Phase 1 center
+     *      값으로 보존(AC2 offset 보존).
+     *    - `transformState.scale` 이 `DEFAULT_SCALE(1.0)` 으로 리셋되지 않고 zoom scale(2.0) 보존(AC3).
      *
      * 새 다입력 관찰이 신설한 과발화 위험(R1/R4)의 flow 결선 경로를 직접 봉인한다(단일 결선으로
      * AC2+AC3 동시 커버, KISS).
@@ -450,30 +458,24 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
         val viewportCalculator = ViewportManagerImpl()
         val diag = Diagnostics()
 
+        val viewportWidth = 2000
+        val viewportHeight = 1200
+
+        // 결정론적 phasing 입력 — setContent 밖 hoist (swap 회귀와 동일 패턴).
+        val userTransformedState = mutableStateOf(false)
+        val extraHeightState = mutableStateOf(0)
+        // transformState 를 Phase 2 zoom 모사로 직접 조작하기 위해 hoist.
+        val transformStateHolder = mutableStateOf(TransformState.IDENTITY)
+
         composeTestRule.setContent {
             val density = LocalDensity.current
             val dpi = remember(density) { DpiConstants.densityToDpi(density.density) }
-            // zoom 적용 상태(scale=2.0) — 사용자 조작 후 transformState fixture.
-            val zoomedTransform = TransformState(offsetX = -100f, offsetY = 0f, scale = 2.0f)
-            var transformState by remember { mutableStateOf(zoomedTransform) }
+            var transformState by transformStateHolder
             var viewportSize by remember { mutableStateOf(IntSize.Zero) }
-            // 사용자 이미 조작 → 영구 억제 가드.
-            var userHasTransformed by remember { mutableStateOf(true) }
-            // 측정 후 height-only 트리거 변동을 유도하는 토글.
-            var extraHeight by remember { mutableStateOf(0) }
+            val userHasTransformed by userTransformedState
+            val extraHeight by extraHeightState
             val cumulativeContentWidthPx = remember(document, dpi) {
                 viewportCalculator.computeCumulativeContentWidthPx(document, dpi)
-            }
-
-            // 측정 완료 후 viewportHeight 를 1 회 변동(height-only 트리거 재방출 유도).
-            LaunchedEffect(Unit) {
-                snapshotFlow { viewportSize.width > 0 }
-                    .distinctUntilChanged()
-                    .collect { measured ->
-                        if (measured && extraHeight == 0) {
-                            extraHeight = 1
-                        }
-                    }
             }
 
             LaunchedEffect(Unit) {
@@ -509,26 +511,49 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
             Box(
                 modifier = Modifier
                     .requiredSize(
-                        width = with(density) { 2000.toDp() },
-                        height = with(density) { 1200.toDp() }
+                        width = with(density) { viewportWidth.toDp() },
+                        height = with(density) { viewportHeight.toDp() }
                     )
                     .onSizeChanged { viewportSize = it }
             ) {}
         }
 
+        val dpi = CoordinateSystem.DEFAULT_DPI
+        val contentWidthPx = viewportCalculator.computeCumulativeContentWidthPx(document, dpi)
+        val expectedCenterOffsetX = -(viewportWidth.toFloat() - contentWidthPx) / 2f
+
+        // Phase 1 — 측정 → center 1 회 정상 commit.
+        composeTestRule.waitForIdle()
+        val commitCountAfterCenter = diag.commitCount.get()
+        val offsetXAfterCenter = diag.committedOffsetX
+
+        // Phase 2 — 사용자 조작 모사: 가드 true + zoom scale 2.0 직접 적용.
+        composeTestRule.runOnIdle {
+            transformStateHolder.value = transformStateHolder.value.copy(scale = 2.0f)
+            userTransformedState.value = true
+        }
         composeTestRule.waitForIdle()
 
-        println("=== suppressed after user transform ===")
-        println("effectEntries  = ${diag.effectEntries.get()}")
-        println("guardPassed    = ${diag.guardPassed}")
-        println("commitCount    = ${diag.commitCount.get()}")
+        // Phase 3 — height-only 트리거 변동 → 재방출. 가드 차단으로 center 미commit.
+        composeTestRule.runOnIdle { extraHeightState.value = 1 }
+        composeTestRule.waitForIdle()
+
+        val commitCountAfterSuppress = diag.commitCount.get()
+        val offsetXAfterSuppress = diag.committedOffsetX
+
+        println("=== suppressed after user transform (3-phase) ===")
+        println("center : commitCount=$commitCountAfterCenter offsetX=$offsetXAfterCenter (center ≈ $expectedCenterOffsetX)")
+        println("suppress: commitCount=$commitCountAfterSuppress offsetX=$offsetXAfterSuppress")
         println("committedScale = ${diag.committedScale}")
 
-        // 트리거가 재방출됐어도(effectEntries>1 가능) 가드 차단으로 center 미commit(AC2).
-        assertThat(diag.effectEntries.get()).isGreaterThan(0)
-        assertThat(diag.guardPassed).isFalse()
-        assertThat(diag.commitCount.get()).isEqualTo(0)
-        assertThat(diag.committedOffsetX).isNaN()
+        // Phase 1 — center 1 회 정상 commit(좌상단 IDENTITY 아님).
+        assertThat(commitCountAfterCenter).isEqualTo(1)
+        assertThat(offsetXAfterCenter).isWithin(0.5f).of(expectedCenterOffsetX)
+        assertThat(offsetXAfterCenter).isLessThan(0f)
+
+        // Phase 3 — 조작 후 트리거 재방출됐어도 가드 차단으로 추가 commit 없음(AC2 offset 보존).
+        assertThat(commitCountAfterSuppress).isEqualTo(commitCountAfterCenter)
+        assertThat(offsetXAfterSuppress).isEqualTo(offsetXAfterCenter)
         // zoom scale(2.0) 보존 — DEFAULT_SCALE(1.0) 리셋 부재(AC3).
         assertThat(diag.committedScale).isWithin(0.001f).of(2.0f)
     }
@@ -630,8 +655,10 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
      * 3. 문서 B(다른 `DocumentId`) 로 swap → reset effect 가 `userHasTransformed=false`,
      *    트리거 `documentId` 변화로 재방출 → 새 문서 center 로 1회 재center commit.
      *
-     * 단언: swap 후 `commitCount >= 2`(A 진입 1 + B swap 1), `committedOffsetX` 가 문서 B
-     * center(<0)로 갱신. 이전 transform 누출 없음(B 의 center 산식 결과와 일치).
+     * 단언: swap 후 `commitCount == A 진입분 + 1`(정확히 1 회 추가 재center), `committedOffsetX`
+     * 가 문서 B center(<0)로 갱신. 이전 transform 누출 없음의 봉인은 commitCount delta(정확히 +1)
+     * 가 담당한다 — 본 fixture 는 A/B 가 동일 A4 구조라 center offsetX 값이 같으므로, offsetX 값
+     * 단언은 fresh B-center 와 leaked A-center 를 구별하지 못한다(누출 가드 = commitCount delta).
      */
     @Test
     fun document_id_swap_refires_center_once_for_new_document() {
@@ -663,7 +690,7 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
                 viewportCalculator.computeCumulativeContentWidthPx(document, dpi)
             }
 
-            // 프로덕션 동일 — document.id reset effect(EditorCanvas.kt:308-310). id 변화 시
+            // 프로덕션 동일 — EditorCanvas.kt 의 document.id reset effect. id 변화 시
             //   userHasTransformed 를 false 로 복귀시켜 swap 재center 를 가능하게 한다.
             LaunchedEffect(document.id) {
                 userTransformedState.value = false
@@ -752,8 +779,12 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
      * 않아 사용자 조작이 보존됨을 봉인한다(R5). swap 회귀의 음성 대조군.
      *
      * 시나리오: 동일 `DocumentId` 를 공유하는 두 `Document` 인스턴스(편집 모사)로 교체. 측정
-     * 완료 후 `userHasTransformed=true`(조작 모사) 강제 → 동일 id 새 객체로 교체. 트리거의
-     * `documentId` 가 불변이라 재방출하더라도 가드 `!userHasTransformed` 가 차단 → center 미commit.
+     * 완료 후 `userHasTransformed=true`(조작 모사) 강제 → 동일 id 새 객체로 교체.
+     *
+     * 억제는 두 경로가 협력한다: (1) 교체 후 트리거 5-필드(documentId/contentWidth/viewport/
+     * userHasTransformed)가 직전 방출과 완전히 동일하므로 `distinctUntilChanged` 가 emission 을
+     * 상류에서 collapse 하여 collect 가 재진입하지 않고, (2) 설령 어떤 필드 변동으로 재방출되어도
+     * 가드 `!userHasTransformed` 가 fallback 으로 차단한다. 둘 중 어느 경로로도 center 미commit.
      *
      * 단언: `committedOffsetX` 가 center 로 재set 되지 않음(조작 후 시점 commitCount 미증가).
      */
