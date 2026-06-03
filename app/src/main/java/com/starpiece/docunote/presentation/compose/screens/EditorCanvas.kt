@@ -1,5 +1,6 @@
 package com.starpiece.docunote.presentation.compose.screens
 
+import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -296,6 +297,11 @@ fun EditorCanvas(
     //   center 적용 후 transformState 는 IDENTITY 가 아니므로 isIdentity() 자기판정 불가 → 별도 boolean 필수.
     var userHasTransformed by remember { mutableStateOf(false) }
 
+    // DIAG (임시): graphicsLayer 가 실제 소비하는 (offsetX, offsetY, scale) 의 직전 로깅값 —
+    //   프레임당 spam 방지 (동일 값 재로깅 차단). [androidx.compose.runtime.MutableState] 아님
+    //   (graphicsLayer lambda 의 snapshot read 유발 차단 위해 plain holder).
+    val diagLastGlLogged = remember { floatArrayOf(Float.NaN, Float.NaN, Float.NaN) }
+
     // cumulative content size — Document 의 모든 page width / height 누적 ([ViewportCalculator]
     //   helper SSoT 위임). 본 산출은 padded inner Box size + content-anchored sub-Box size +
     //   outer pointerInput Layer modifier 의 인자 source. [ViewportCalculator.getPageViewports]
@@ -351,25 +357,58 @@ fun EditorCanvas(
         }
             .distinctUntilChanged()
             .collect { trigger ->
+                // DIAG (임시): snapshotFlow distinct 통과 방출 — CenterTrigger 5필드.
+                Log.d(
+                    "DN205",
+                    "emit vpW=${trigger.viewportWidth} vpH=${trigger.viewportHeight} " +
+                        "contentW=${trigger.contentWidthPx} userTx=${trigger.userHasTransformed} " +
+                        "docId=${trigger.documentId}"
+                )
                 // 가드 4-조건 fresh read (collect 본문 — distinct 통과 후 가드 상태 평가).
                 //   차단된 트리거도 방출은 되어 distinct 상태가 정확히 진행 (filter 미사용).
-                if (CenterTriggerDecision.shouldCenter(
-                        viewportWidth = trigger.viewportWidth,
-                        viewportHeight = trigger.viewportHeight,
-                        contentWidthPx = trigger.contentWidthPx,
-                        userHasTransformed = trigger.userHasTransformed
-                    )
-                ) {
+                val shouldCenter = CenterTriggerDecision.shouldCenter(
+                    viewportWidth = trigger.viewportWidth,
+                    viewportHeight = trigger.viewportHeight,
+                    contentWidthPx = trigger.contentWidthPx,
+                    userHasTransformed = trigger.userHasTransformed
+                )
+                // DIAG (임시): 가드 입력값(각 조건) + 결과.
+                Log.d(
+                    "DN205",
+                    "guard wGT0=${trigger.viewportWidth > 0} hGT0=${trigger.viewportHeight > 0} " +
+                        "contentGT0=${trigger.contentWidthPx > 0f} " +
+                        "notUserTx=${!trigger.userHasTransformed} -> shouldCenter=$shouldCenter"
+                )
+                if (shouldCenter) {
                     // center write — 콜백 (onViewportTransform) 미경유 직접 set (self-trip 차단).
                     //   콜백 경유 시 가드를 true 로 self-trip → split-view / 문서 swap 재center 1 회로 소진.
                     //   가드는 set 안 함 → false 복귀 / 문서 swap 재center 보존.
                     //   최신 스냅샷 (currentDocument/currentDpi/currentViewportCalculator) 사용 —
                     //   swap 후에도 새 문서 기준 center 산식.
-                    transformState = currentViewportCalculator.computeInitialTransform(
+                    // DIAG (임시): compute 호출 직전 입력 (viewportSize, dpi).
+                    Log.d(
+                        "DN205",
+                        "compute IN viewport=${viewportSize.width}x${viewportSize.height} " +
+                            "dpi=$currentDpi docId=${currentDocument.id}"
+                    )
+                    val computed = currentViewportCalculator.computeInitialTransform(
                         document = currentDocument,
                         viewportSize = viewportSize,
                         dpi = currentDpi
                     )
+                    // DIAG (임시): compute 반환 TransformState.
+                    Log.d(
+                        "DN205",
+                        "compute OUT offsetX=${computed.offsetX} offsetY=${computed.offsetY} " +
+                            "scale=${computed.scale}"
+                    )
+                    // DIAG (임시): center 경로 set — old offsetX → new offsetX.
+                    Log.d(
+                        "DN205",
+                        "set[center] oldOffsetX=${transformState.offsetX} -> newOffsetX=${computed.offsetX} " +
+                            "(oldScale=${transformState.scale} -> newScale=${computed.scale})"
+                    )
+                    transformState = computed
                 }
             }
     }
@@ -394,6 +433,12 @@ fun EditorCanvas(
     Box(
         modifier = modifier
             .onSizeChanged { newSize ->
+                // DIAG (임시): viewportSize 측정 전이 (old → new). 디바이스 실제 측정 시퀀스 캡처.
+                Log.d(
+                    "DN205",
+                    "onSize old=${viewportSize.width}x${viewportSize.height} -> " +
+                        "new=${newSize.width}x${newSize.height}"
+                )
                 viewportSize = newSize
             }
     ) {
@@ -470,20 +515,38 @@ fun EditorCanvas(
                     width = with(density) { paddedInnerWidthPx.toDp() },
                     height = with(density) { paddedInnerHeightPx.toDp() }
                 )
-                .graphicsLayer(
-                    scaleX = transformState.scale,
-                    scaleY = transformState.scale,
+                .graphicsLayer {
+                    // DIAG (임시): graphicsLayer 가 실제 읽는 effective translationX / scaleX
+                    //   (transformState.offsetX / scale 의 실제 소비값). 동일 값 재로깅 차단 (프레임 spam 방지).
+                    val effTranslationX =
+                        (-transformState.offsetX - visibleWidthPx) * transformState.scale
+                    if (transformState.offsetX != diagLastGlLogged[0] ||
+                        transformState.offsetY != diagLastGlLogged[1] ||
+                        transformState.scale != diagLastGlLogged[2]
+                    ) {
+                        diagLastGlLogged[0] = transformState.offsetX
+                        diagLastGlLogged[1] = transformState.offsetY
+                        diagLastGlLogged[2] = transformState.scale
+                        Log.d(
+                            "DN205",
+                            "gl consume offsetX=${transformState.offsetX} " +
+                                "offsetY=${transformState.offsetY} scale=${transformState.scale} " +
+                                "-> effTranslationX=$effTranslationX visibleW=$visibleWidthPx"
+                        )
+                    }
+                    scaleX = transformState.scale
+                    scaleY = transformState.scale
                     // padded inner Box (0, 0) 이 viewport `(-visibleW * scale, -visibleH * scale)`
                     //   에 위치 → padded 안 (visibleW, visibleH) (= content origin) 이 viewport
                     //   `(-offsetX * scale, -offsetY * scale)` 정합. offsetX/Y = 0 시점에 content
                     //   origin = viewport (0, 0). offsetY = -visibleH 시점에 content origin =
                     //   viewport (0, visibleH) — 1 viewport 시각 여유 자연 cover.
-                    translationX = (-transformState.offsetX - visibleWidthPx) * transformState.scale,
-                    translationY = (-transformState.offsetY - visibleHeightPx) * transformState.scale,
+                    translationX = (-transformState.offsetX - visibleWidthPx) * transformState.scale
+                    translationY = (-transformState.offsetY - visibleHeightPx) * transformState.scale
                     // pinch zoom centroid 의도는 [TransformState.zoom] newOffset 산식 단독 적용
                     //   (pivot=(0,0) 가정 정합) — graphicsLayer.transformOrigin pivot 영역 무효화.
                     transformOrigin = TransformOrigin(0f, 0f)
-                )
+                }
         ) {
             // ============================================================================
             // 안 Canvas (Z=0~2) — text + handwriting + shape + image 본문 렌더링.
@@ -731,6 +794,14 @@ fun EditorCanvas(
                 //   transformStateProvider lambda 가 매 프레임 fresh read 하므로 closure stale capture 0.
                 //   사용자 조작 발생 단일 합류점 — 가드를 true 로 set 하여 이후 split-view 재center 차단.
                 onViewportTransform = {
+                    // DIAG (임시): gesture 경로 set — old offsetX → new offsetX + userHasTransformed 전이.
+                    //   center 경로 set 을 IDENTITY 로 덮는 경쟁 write 가 있는지 분별.
+                    Log.d(
+                        "DN205",
+                        "set[gesture] oldOffsetX=${transformState.offsetX} -> newOffsetX=${it.offsetX} " +
+                            "(oldScale=${transformState.scale} -> newScale=${it.scale}) " +
+                            "userTx ${userHasTransformed}->true"
+                    )
                     transformState = it
                     userHasTransformed = true
                 },
