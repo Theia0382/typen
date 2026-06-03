@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.zIndex
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
@@ -464,6 +465,7 @@ fun EditorCanvas(
         // ============================================================================
         Box(
             modifier = Modifier
+                .testTag(EditorCanvasTestTags.GRAPHICS_LAYER_BOX)
                 .requiredSize(
                     width = with(density) { paddedInnerWidthPx.toDp() },
                     height = with(density) { paddedInnerHeightPx.toDp() }
@@ -534,6 +536,7 @@ fun EditorCanvas(
             // ============================================================================
             Box(
                 modifier = Modifier
+                    .testTag(EditorCanvasTestTags.CONTENT_ANCHOR)
                     .offset(
                         x = with(density) { visibleWidthPx.toDp() },
                         y = with(density) { visibleHeightPx.toDp() }
@@ -792,4 +795,27 @@ internal object CenterTriggerDecision {
         userHasTransformed: Boolean
     ): Boolean =
         viewportWidth > 0 && viewportHeight > 0 && contentWidthPx > 0f && !userHasTransformed
+}
+
+/**
+ * [EditorCanvas] 내부 노드의 테스트 가시성 태그 — 테스트가 실제 렌더 노드 위치를 단언하기 위한
+ * 식별자다. 프로덕션 동작/레이아웃에 영향을 주지 않는다 ([androidx.compose.ui.platform.testTag]
+ * 는 semantics 메타데이터만 부여).
+ */
+object EditorCanvasTestTags {
+    /**
+     * content-anchored sub-Box 태그 — graphicsLayer 가 적용된 inner Box 의 자식으로,
+     * `offset(visibleW, visibleH)` 에 의해 origin 이 content origin (= 페이지 좌상단) 에 정합한다.
+     * 따라서 이 노드의 root 기준 left X 는 화면상 페이지 가로 위치와 동일하다 — 가로 중앙 정렬
+     * 여부(중앙 vs 좌상단)를 결정적으로 측정하는 단일 지점.
+     */
+    const val CONTENT_ANCHOR: String = "editor_canvas_content_anchor"
+
+    /**
+     * graphicsLayer 가 적용된 inner Box 태그 — `requiredSize(paddedW, paddedH)` 로 padded 강제
+     * layout 되는 노드. 이 노드의 root 기준 위치는 (inner Box layout placement + graphicsLayer
+     * translation) 의 합이다. [CONTENT_ANCHOR] 와의 차이를 통해 layout placement(Fork A) 와
+     * graphicsLayer translation(Fork B) 기여분을 분리 측정할 수 있다.
+     */
+    const val GRAPHICS_LAYER_BOX: String = "editor_canvas_graphics_layer_box"
 }
