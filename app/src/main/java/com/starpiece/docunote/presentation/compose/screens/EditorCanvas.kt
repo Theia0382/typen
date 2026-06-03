@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -30,6 +31,7 @@ import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.DocumentId
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.layout.CoordinateSystem
@@ -51,6 +53,7 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.ViewportCalculator
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * Editor 의 Compose Canvas — [RenderingPipeline] 단일 entry 결선 + [ViewportCalculator] 가시
@@ -244,6 +247,59 @@ import com.starpiece.docunote.presentation.rendering.ViewportCalculator
  * @see ShapeViewModel
  * @see ImageViewModel
  */
+/**
+ * 가로 중앙 정렬 center 발화 트리거 입력 묶음 — snapshotFlow 재방출 동치 비교
+ * ([distinctUntilChanged]) 단위.
+ *
+ * 5 필드 모두 center 발화 조건 또는 측정 생명주기에 영향을 주는 입력이다:
+ * - [viewportWidth] : 측정 완료 판정 source 이자 가로 offsetX 산식 입력.
+ * - [viewportHeight] : centering 도메인 전제 — `computeInitialTransform` 의 IDENTITY
+ *   early-return 게이트 (width>0 AND height>0) 정합. 가로 offsetX 결과를 바꾸지는 않으나,
+ *   height 미측정 프레임이 IDENTITY 를 commit·소진하는 것을 차단하기 위한 게이트 입력.
+ * - [contentWidthPx] : 빈 문서 판정 source.
+ * - [userHasTransformed] : 사용자 조작 가드. false 복귀가 재방출을 일으켜 재center 를 보장.
+ * - [documentId] : 문서 swap 1 회 재center 트리거.
+ *
+ * 동일 5 값이면 `==` 가 true → 재방출 억제. 어느 한 필드라도 변하면 `==` 가 false → 재방출.
+ */
+private data class CenterTrigger(
+    val viewportWidth: Int,
+    val viewportHeight: Int,
+    val contentWidthPx: Float,
+    val userHasTransformed: Boolean,
+    val documentId: DocumentId
+)
+
+/**
+ * 가로 중앙 정렬 center 발화 가드 술어 — Android/Compose 비의존 순수 함수.
+ *
+ * 가드 정의 SSoT (DRY) 로, center 결선의 collect 본문에서 호출되어 distinctUntilChanged
+ * 통과 후 가드 상태를 fresh 평가한다.
+ */
+internal object CenterTriggerDecision {
+    /**
+     * 측정 완료(width>0 AND height>0) + 비어있지 않은 문서 + 사용자 미조작 시에만 center 발화.
+     *
+     * viewport 게이트 (`width>0 AND height>0`)는 재사용 도메인 산식
+     * `computeInitialTransform` 의 IDENTITY early-return 게이트와 동치 — height>0 을 누락하면
+     * width>0 & height==0 측정 중간 프레임에서 IDENTITY(offsetX=0)가 commit·소진되어 좌상단
+     * 고착이 height 축에서 재현되므로, viewport 유효성 게이트를 도메인 산식과 정확히 일치시킨다.
+     *
+     * @param viewportWidth viewport pixel 가로 (측정 완료 판정).
+     * @param viewportHeight viewport pixel 세로 (centering 도메인 전제).
+     * @param contentWidthPx 누적 content 가로 pixel (빈 문서 판정).
+     * @param userHasTransformed 사용자 pan/zoom 발생 가드.
+     * @return 위 4 조건을 모두 충족하면 true.
+     */
+    fun shouldCenter(
+        viewportWidth: Int,
+        viewportHeight: Int,
+        contentWidthPx: Float,
+        userHasTransformed: Boolean
+    ): Boolean =
+        viewportWidth > 0 && viewportHeight > 0 && contentWidthPx > 0f && !userHasTransformed
+}
+
 @Composable
 fun EditorCanvas(
     document: Document,
@@ -310,22 +366,47 @@ fun EditorCanvas(
     }
 
     // 측정 트리거 + 1 회 가로 중앙 정렬 center (SRP: center 적용 전담).
-    //   viewportSize 변경마다 cancel+재실행 → 첫 측정 + split-view 재측정 모두 흡수.
-    //   진입 가드: 미측정 프레임 (IntSize.Zero) + 빈 문서 (contentW=0f) + 사용자 조작 후 배제.
-    //   userHasTransformed 는 effect 키가 아닌 본문 fresh read — 키에 넣으면 가드 변경이 재center 유발.
-    LaunchedEffect(viewportSize) {
-        if (viewportSize.width > 0 &&
-            cumulativeContentWidthPx > 0f &&
-            !userHasTransformed
-        ) {
-            // center write — 콜백 (onViewportTransform) 미경유 직접 set (self-trip 차단).
-            //   콜백 경유 시 가드를 true 로 self-trip → split-view 재center 1 회로 소진. 가드는 set 안 함.
-            transformState = viewportCalculator.computeInitialTransform(
-                document = document,
-                viewportSize = viewportSize,
-                dpi = dpi
+    //   snapshotFlow 다값 관찰 — viewportSize.width / viewportSize.height / contentWidth /
+    //   userHasTransformed / document.id 중 어느 값이 바뀌어도 cold Flow 가 재방출한다.
+    //   단일 키 (viewportSize) 전이는 측정 생명주기에서 1 회만 발생하므로, 그 프레임에서 가드가
+    //   1 회라도 차단되면 (예: 측정 프레임의 userHasTransformed=true) 영구 미발화로 좌상단 고착된다.
+    //   snapshotFlow 는 userHasTransformed false 복귀 등 비-키 입력 변화에도 재방출하므로,
+    //   가드 충족 시점에 재발화하여 center commit 을 보장한다 (재발화 보장).
+    //   viewportSize.height 도 트리거·가드에 포함 — 재사용 도메인 산식 computeInitialTransform 의
+    //   IDENTITY early-return 게이트 (width>0 AND height>0) 정합. height 가 빠지면 width>0 & height==0
+    //   측정 중간 프레임이 IDENTITY(offsetX=0)를 commit·소진하고 height 완료로 재발화하지 못해
+    //   같은 좌상단 고착이 height 축에서 재현된다. 결과 동일 재center 는 distinctUntilChanged 가 흡수.
+    LaunchedEffect(Unit) {
+        snapshotFlow {
+            CenterTrigger(
+                viewportWidth = viewportSize.width,
+                viewportHeight = viewportSize.height,
+                contentWidthPx = cumulativeContentWidthPx,
+                userHasTransformed = userHasTransformed,
+                documentId = document.id
             )
         }
+            .distinctUntilChanged()
+            .collect { trigger ->
+                // 가드 4-조건 fresh read (collect 본문 — distinct 통과 후 가드 상태 평가).
+                //   차단된 트리거도 방출은 되어 distinct 상태가 정확히 진행 (filter 미사용).
+                if (CenterTriggerDecision.shouldCenter(
+                        viewportWidth = trigger.viewportWidth,
+                        viewportHeight = trigger.viewportHeight,
+                        contentWidthPx = trigger.contentWidthPx,
+                        userHasTransformed = trigger.userHasTransformed
+                    )
+                ) {
+                    // center write — 콜백 (onViewportTransform) 미경유 직접 set (self-trip 차단).
+                    //   콜백 경유 시 가드를 true 로 self-trip → split-view / 문서 swap 재center 1 회로 소진.
+                    //   가드는 set 안 함 → false 복귀 / 문서 swap 재center 보존.
+                    transformState = viewportCalculator.computeInitialTransform(
+                        document = document,
+                        viewportSize = viewportSize,
+                        dpi = dpi
+                    )
+                }
+            }
     }
 
     // 가시 [PageViewport] list — `transformState.offsetY` 를 scrollOffsetY 인자로 결선
