@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -36,6 +37,7 @@ import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.presentation.rendering.ViewportManagerImpl
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.flow.distinctUntilChanged
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,13 +64,18 @@ import org.robolectric.annotation.Config
  * `EditorCanvas.kt` 의 **center 결선부만** 동일하게 재현한 최소 호스팅 컴포저블
  * ([HostCenterWiring])을 사용하되:
  *
- * - 동일한 `LaunchedEffect(viewportSize)` 키와 동일한 3-값 진입 가드(EditorCanvas.kt:316-329),
- * - 동일한 `Box.onSizeChanged { viewportSize = it }` 측정 SSoT(EditorCanvas.kt:348-352),
- * - 동일한 `graphicsLayer { translationX = (-offsetX - visibleW) * scale }`(EditorCanvas.kt:426-435),
+ * - 동일한 `LaunchedEffect(Unit){ snapshotFlow{ CenterTrigger(...) }.distinctUntilChanged()
+ *   .collect{ ... } }` 재발화 보장 결선(EditorCanvas.kt 의 center 결선과 1:1),
+ * - 동일한 가드 SSoT [CenterTriggerDecision.shouldCenter] (width>0 AND height>0 AND
+ *   contentWidthPx>0 AND !userHasTransformed),
+ * - 동일한 `Box.onSizeChanged { viewportSize = it }` 측정 SSoT,
+ * - 동일한 `graphicsLayer { translationX = (-offsetX - visibleW) * scale }`,
  * - **실제 프로덕션 함수** [ViewportManagerImpl.computeInitialTransform] /
  *   [TransformState.centeredHorizontally] 호출
  *
- * 을 그대로 사용한다. 프로덕션 로직은 수정하지 않으며 진단 관찰 hook 만 추가한다.
+ * 을 그대로 사용한다. 프로덕션 로직은 수정하지 않으며 진단 관찰 hook 만 추가한다. 프로덕션
+ * `CenterTrigger` 는 file-private 이므로, 동치 비교(distinctUntilChanged) 단위를 재현하는
+ * 테스트 로컬 [HostTrigger] 를 동일 5-필드로 사용한다(가드 술어는 프로덕션 SSoT 직접 호출).
  *
  * # 진단 계측 (테스트 전용 관찰)
  *
@@ -110,7 +117,26 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
         // graphicsLayer 람다가 렌더 시점 read 한 translationX (렌더에 실제 반영된 변환).
         @Volatile var lastTranslationX: Float = Float.NaN
         @Volatile var lastVisibleWidthPx: Float = Float.NaN
+
+        // center commit 1 회 발생 후 추가 commit 여부 봉인용 — center write 진입 횟수.
+        val commitCount = AtomicInteger(0)
+
+        // transformState 에 commit 된 scale (zoom 후 center scale 리셋 봉인용, AC3).
+        @Volatile var committedScale: Float = Float.NaN
     }
+
+    /**
+     * 프로덕션 [CenterTrigger] (file-private) 의 동치 비교(distinctUntilChanged) 단위를 재현하는
+     * 테스트 로컬 트리거. 동일 5-필드 — snapshotFlow 재방출 동치(`==`)가 프로덕션과 동일하게
+     * 동작하도록 한다. 가드 평가는 프로덕션 [CenterTriggerDecision.shouldCenter] 를 직접 호출한다.
+     */
+    private data class HostTrigger(
+        val viewportWidth: Int,
+        val viewportHeight: Int,
+        val contentWidthPx: Float,
+        val userHasTransformed: Boolean,
+        val documentId: DocumentId
+    )
 
     /**
      * EditorCanvas.kt 의 center 결선부 최소 재현 호스팅 컴포저블.
@@ -148,26 +174,46 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
             userHasTransformed = false
         }
 
-        // EditorCanvas.kt:316-329 — center effect (키 = viewportSize 단독)
-        LaunchedEffect(viewportSize) {
-            diag.effectEntries.incrementAndGet()
-            diag.lastGuardViewportWidth = viewportSize.width
-            diag.lastGuardContentWidthPx = cumulativeContentWidthPx
-            diag.lastGuardUserHasTransformed = userHasTransformed
-            if (viewportSize.width > 0 &&
-                cumulativeContentWidthPx > 0f &&
-                !userHasTransformed
-            ) {
-                diag.guardPassed = true
-                val computed = viewportCalculator.computeInitialTransform(
-                    document = document,
-                    viewportSize = viewportSize,
-                    dpi = dpi
+        // EditorCanvas.kt center 결선 1:1 — snapshotFlow 다값 관찰 재발화 보장 결선.
+        //   viewportSize.width/height / contentWidth / userHasTransformed / document.id 중
+        //   어느 값이 바뀌어도 cold Flow 가 재방출 → 측정 프레임 가드 차단 후에도 가드 충족
+        //   시점에 재발화하여 center commit 보장. 가드는 프로덕션 SSoT shouldCenter 직접 호출.
+        LaunchedEffect(Unit) {
+            snapshotFlow {
+                HostTrigger(
+                    viewportWidth = viewportSize.width,
+                    viewportHeight = viewportSize.height,
+                    contentWidthPx = cumulativeContentWidthPx,
+                    userHasTransformed = userHasTransformed,
+                    documentId = document.id
                 )
-                diag.lastComputedOffsetX = computed.offsetX
-                transformState = computed
-                diag.committedOffsetX = transformState.offsetX
             }
+                .distinctUntilChanged()
+                .collect { trigger ->
+                    diag.effectEntries.incrementAndGet()
+                    diag.lastGuardViewportWidth = trigger.viewportWidth
+                    diag.lastGuardContentWidthPx = trigger.contentWidthPx
+                    diag.lastGuardUserHasTransformed = trigger.userHasTransformed
+                    if (CenterTriggerDecision.shouldCenter(
+                            viewportWidth = trigger.viewportWidth,
+                            viewportHeight = trigger.viewportHeight,
+                            contentWidthPx = trigger.contentWidthPx,
+                            userHasTransformed = trigger.userHasTransformed
+                        )
+                    ) {
+                        diag.guardPassed = true
+                        val computed = viewportCalculator.computeInitialTransform(
+                            document = document,
+                            viewportSize = viewportSize,
+                            dpi = dpi
+                        )
+                        diag.lastComputedOffsetX = computed.offsetX
+                        transformState = computed
+                        diag.committedOffsetX = transformState.offsetX
+                        diag.committedScale = transformState.scale
+                        diag.commitCount.incrementAndGet()
+                    }
+                }
         }
 
         // EditorCanvas.kt:348-352 — 측정 단일 SSoT
@@ -282,54 +328,182 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
     }
 
     /**
-     * H1 타이밍 변형(§2.2) 직접 프로빙 — center effect 가 `viewportSize` 단독 키이므로,
-     * **viewportSize 가 Zero→measured 로 단 1 회만 전이**한다면 effect 는 그 전이 시점에만
-     * 재실행되고, 이후 가드의 비-키 입력(`userHasTransformed`)이 바뀌어도 재발화하지 않음을
-     * 재현한다.
+     * 봉인 방향 반전 — snapshotFlow 재발화 보장 결선이 측정 프레임 가드 차단 후에도 가드 충족
+     * 시점에 재center commit 함을 봉인한다(AC4 런타임 가드).
      *
-     * 시나리오: 측정이 일어나는 그 프레임에 `userHasTransformed = true`(=사용자가 이미 조작한
-     * 것처럼) 라면 가드가 막혀 center 가 set 되지 않으며, 그 뒤 가드가 풀려도 effect 가
-     * 비재발화하여 **영구 IDENTITY(좌상단)** 가 됨을 확인한다. 이는 표준 진입(userHasTransformed
-     * 초기 false)에서는 발생하지 않으나, 키 단독 semantics 의 구조적 취약점을 봉인 단언으로 고정한다.
+     * 시나리오: 측정 프레임에 `userHasTransformed = true`(가드 차단) 로 시작 → 측정 후
+     * `userHasTransformed = false` 복귀. 단일 키(viewportSize) 결선이라면 키 불변으로 비재발화하여
+     * 좌상단 IDENTITY 에 고착되지만, snapshotFlow 결선은 `userHasTransformed` false 복귀(비-키
+     * 입력 변화)에 재방출하여 가드 충족 시점에 center 를 commit 한다. 따라서 `guardPassed=true`,
+     * `committedOffsetX≈expectedCenterOffsetX(<0)` 로 봉인(기존 NaN 비재발화 봉인을 반전).
      */
     @Test
-    fun probe_key_single_semantics_no_refire_after_first_transition() {
+    fun refire_after_gate_release_commits_center() {
         val document = buildSinglePagePortraitA4Document()
         val viewportCalculator = ViewportManagerImpl()
         val diag = Diagnostics()
         // 측정 프레임에 가드를 막는 조건을 강제 주입하는 변형 호스팅.
         var blockGuardOnFirstMeasure = true
 
+        val viewportWidth = 2000
+        val viewportHeight = 1200
+
         composeTestRule.setContent {
             val density = LocalDensity.current
             val dpi = remember(density) { DpiConstants.densityToDpi(density.density) }
             var transformState by remember { mutableStateOf(TransformState.IDENTITY) }
             var viewportSize by remember { mutableStateOf(IntSize.Zero) }
-            // 측정 프레임에 true 로 시작(가드 차단) → effect 비재발화 확인용.
+            // 측정 프레임에 true 로 시작(가드 차단) → 재발화 보장 확인용.
             var userHasTransformed by remember { mutableStateOf(true) }
             val cumulativeContentWidthPx = remember(document, dpi) {
                 viewportCalculator.computeCumulativeContentWidthPx(document, dpi)
             }
 
-            LaunchedEffect(viewportSize) {
-                diag.effectEntries.incrementAndGet()
-                diag.lastGuardViewportWidth = viewportSize.width
-                diag.lastGuardContentWidthPx = cumulativeContentWidthPx
-                diag.lastGuardUserHasTransformed = userHasTransformed
-                if (viewportSize.width > 0 &&
-                    cumulativeContentWidthPx > 0f &&
-                    !userHasTransformed
-                ) {
-                    diag.guardPassed = true
-                    val computed = viewportCalculator.computeInitialTransform(document, viewportSize, dpi)
-                    transformState = computed
-                    diag.committedOffsetX = transformState.offsetX
+            // 측정 프레임에 가드를 풀어주는 보조 effect — viewportSize 측정 완료(width>0)를 관찰하여
+            //   userHasTransformed 를 false 로 복귀시킨다(비-키 입력 변화 유도). snapshotFlow 결선이
+            //   이 변화에 재방출하는지를 검증.
+            LaunchedEffect(Unit) {
+                snapshotFlow { viewportSize.width > 0 }
+                    .distinctUntilChanged()
+                    .collect { measured ->
+                        if (measured && blockGuardOnFirstMeasure) {
+                            blockGuardOnFirstMeasure = false
+                            userHasTransformed = false
+                        }
+                    }
+            }
+
+            // center 결선 — 프로덕션과 동일 snapshotFlow 재발화 보장.
+            LaunchedEffect(Unit) {
+                snapshotFlow {
+                    HostTrigger(
+                        viewportWidth = viewportSize.width,
+                        viewportHeight = viewportSize.height,
+                        contentWidthPx = cumulativeContentWidthPx,
+                        userHasTransformed = userHasTransformed,
+                        documentId = document.id
+                    )
                 }
-                // 측정 후 가드를 푼다 — 하지만 viewportSize 키는 불변이라 effect 재발화 안 됨.
-                if (blockGuardOnFirstMeasure && viewportSize.width > 0) {
-                    blockGuardOnFirstMeasure = false
-                    userHasTransformed = false
+                    .distinctUntilChanged()
+                    .collect { trigger ->
+                        diag.effectEntries.incrementAndGet()
+                        diag.lastGuardUserHasTransformed = trigger.userHasTransformed
+                        if (CenterTriggerDecision.shouldCenter(
+                                viewportWidth = trigger.viewportWidth,
+                                viewportHeight = trigger.viewportHeight,
+                                contentWidthPx = trigger.contentWidthPx,
+                                userHasTransformed = trigger.userHasTransformed
+                            )
+                        ) {
+                            diag.guardPassed = true
+                            val computed = viewportCalculator.computeInitialTransform(document, viewportSize, dpi)
+                            transformState = computed
+                            diag.committedOffsetX = transformState.offsetX
+                            diag.commitCount.incrementAndGet()
+                        }
+                    }
+            }
+
+            Box(
+                modifier = Modifier
+                    .requiredSize(
+                        width = with(density) { viewportWidth.toDp() },
+                        height = with(density) { viewportHeight.toDp() }
+                    )
+                    .onSizeChanged { viewportSize = it }
+            ) {}
+        }
+
+        composeTestRule.waitForIdle()
+
+        val dpi = CoordinateSystem.DEFAULT_DPI
+        val contentWidthPx = viewportCalculator.computeCumulativeContentWidthPx(document, dpi)
+        val expectedCenterOffsetX = -(viewportWidth.toFloat() - contentWidthPx) / 2f
+
+        println("=== refire after gate release ===")
+        println("effectEntries     = ${diag.effectEntries.get()}")
+        println("guardPassed       = ${diag.guardPassed}")
+        println("committedOffsetX  = ${diag.committedOffsetX} (기대 center ≈ $expectedCenterOffsetX)")
+        println("commitCount       = ${diag.commitCount.get()}")
+
+        // 측정 프레임에 가드 차단됐으나, userHasTransformed false 복귀로 snapshotFlow 재발화 →
+        //   가드 충족 시점에 center commit. 좌상단 고착 차단(AC1 런타임 해소 봉인).
+        assertThat(diag.guardPassed).isTrue()
+        assertThat(diag.committedOffsetX).isWithin(0.5f).of(expectedCenterOffsetX)
+        assertThat(diag.committedOffsetX).isLessThan(0f)
+    }
+
+    /**
+     * AC2/AC3 조작 후 억제 회귀(§2.6 (c)) — 측정 완료 + `userHasTransformed=true` + `scale=2.0`
+     * (zoom 적용) fixture 에서 트리거 입력 1 개(viewport height-only)가 변동해 snapshotFlow 가
+     * 재방출하더라도, 가드 `!userHasTransformed` 가 차단하여:
+     *
+     * - center 가 재commit 되지 않음 → `committedOffsetX` 미commit(NaN, AC2 offset 보존).
+     * - `transformState.scale` 이 `DEFAULT_SCALE(1.0)` 으로 리셋되지 않고 zoom scale(2.0) 보존(AC3).
+     *
+     * 새 다입력 관찰이 신설한 과발화 위험(R1/R4)의 flow 결선 경로를 직접 봉인한다(단일 결선으로
+     * AC2+AC3 동시 커버, KISS).
+     */
+    @Test
+    fun suppressed_after_user_transform_preserves_offset_and_scale() {
+        val document = buildSinglePagePortraitA4Document()
+        val viewportCalculator = ViewportManagerImpl()
+        val diag = Diagnostics()
+
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            val dpi = remember(density) { DpiConstants.densityToDpi(density.density) }
+            // zoom 적용 상태(scale=2.0) — 사용자 조작 후 transformState fixture.
+            val zoomedTransform = TransformState(offsetX = -100f, offsetY = 0f, scale = 2.0f)
+            var transformState by remember { mutableStateOf(zoomedTransform) }
+            var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+            // 사용자 이미 조작 → 영구 억제 가드.
+            var userHasTransformed by remember { mutableStateOf(true) }
+            // 측정 후 height-only 트리거 변동을 유도하는 토글.
+            var extraHeight by remember { mutableStateOf(0) }
+            val cumulativeContentWidthPx = remember(document, dpi) {
+                viewportCalculator.computeCumulativeContentWidthPx(document, dpi)
+            }
+
+            // 측정 완료 후 viewportHeight 를 1 회 변동(height-only 트리거 재방출 유도).
+            LaunchedEffect(Unit) {
+                snapshotFlow { viewportSize.width > 0 }
+                    .distinctUntilChanged()
+                    .collect { measured ->
+                        if (measured && extraHeight == 0) {
+                            extraHeight = 1
+                        }
+                    }
+            }
+
+            LaunchedEffect(Unit) {
+                snapshotFlow {
+                    HostTrigger(
+                        viewportWidth = viewportSize.width,
+                        viewportHeight = viewportSize.height + extraHeight,
+                        contentWidthPx = cumulativeContentWidthPx,
+                        userHasTransformed = userHasTransformed,
+                        documentId = document.id
+                    )
                 }
+                    .distinctUntilChanged()
+                    .collect { trigger ->
+                        diag.effectEntries.incrementAndGet()
+                        if (CenterTriggerDecision.shouldCenter(
+                                viewportWidth = trigger.viewportWidth,
+                                viewportHeight = trigger.viewportHeight,
+                                contentWidthPx = trigger.contentWidthPx,
+                                userHasTransformed = trigger.userHasTransformed
+                            )
+                        ) {
+                            diag.guardPassed = true
+                            transformState = viewportCalculator.computeInitialTransform(document, viewportSize, dpi)
+                            diag.committedOffsetX = transformState.offsetX
+                            diag.commitCount.incrementAndGet()
+                        }
+                        // 현재 transformState 의 scale 을 매 방출 시 기록(리셋 여부 관측).
+                        diag.committedScale = transformState.scale
+                    }
             }
 
             Box(
@@ -344,15 +518,104 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
 
         composeTestRule.waitForIdle()
 
-        println("=== H1 timing-variant probe ===")
-        println("effectEntries     = ${diag.effectEntries.get()}")
-        println("guardPassed       = ${diag.guardPassed}")
-        println("committedOffsetX  = ${diag.committedOffsetX}")
+        println("=== suppressed after user transform ===")
+        println("effectEntries  = ${diag.effectEntries.get()}")
+        println("guardPassed    = ${diag.guardPassed}")
+        println("commitCount    = ${diag.commitCount.get()}")
+        println("committedScale = ${diag.committedScale}")
 
-        // 가드가 측정 프레임에 막혔으므로 center 미적용 → committedOffsetX 미설정(NaN, IDENTITY).
-        // 그리고 가드를 풀어도 effect 재발화 안 함 → 좌상단 고착. 구조적 취약점 봉인.
+        // 트리거가 재방출됐어도(effectEntries>1 가능) 가드 차단으로 center 미commit(AC2).
+        assertThat(diag.effectEntries.get()).isGreaterThan(0)
         assertThat(diag.guardPassed).isFalse()
+        assertThat(diag.commitCount.get()).isEqualTo(0)
         assertThat(diag.committedOffsetX).isNaN()
+        // zoom scale(2.0) 보존 — DEFAULT_SCALE(1.0) 리셋 부재(AC3).
+        assertThat(diag.committedScale).isWithin(0.001f).of(2.0f)
+    }
+
+    /**
+     * height 축 재발화 회귀(§2.6 (d)) — width 선측정(`height==0`) 중간 프레임이 IDENTITY 를
+     * commit·소진하지 않고, height 지연 측정 완료 시 `viewportHeight` 트리거 필드 변화로 재방출하여
+     * center 가 1 회 commit 됨을 봉인한다(height 게이트 실증, R7).
+     *
+     * 시나리오: viewportSize 를 `width>0 & height==0`(예: 2000x0) 로 1 회 set → 이후
+     * `height>0`(1200) 로 완료. width-only 프레임에서는 `shouldCenter=false`(height==0 게이트) 로
+     * IDENTITY 미commit, height 완료 후 center commit.
+     */
+    @Test
+    fun height_completion_refires_center_no_identity_consumption() {
+        val document = buildSinglePagePortraitA4Document()
+        val viewportCalculator = ViewportManagerImpl()
+        val diag = Diagnostics()
+
+        val viewportWidth = 2000
+        val viewportHeight = 1200
+
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            val dpi = remember(density) { DpiConstants.densityToDpi(density.density) }
+            var transformState by remember { mutableStateOf(TransformState.IDENTITY) }
+            // 측정 시뮬레이션 — 직접 set 으로 width-first / height-later 단계화.
+            var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+            var userHasTransformed by remember { mutableStateOf(false) }
+            val cumulativeContentWidthPx = remember(document, dpi) {
+                viewportCalculator.computeCumulativeContentWidthPx(document, dpi)
+            }
+
+            // 단계화: Zero → (width>0, height==0) → (width>0, height>0).
+            LaunchedEffect(Unit) {
+                viewportSize = IntSize(viewportWidth, 0)
+                // height==0 프레임이 snapshotFlow 에 방출되도록 idle 양보.
+                kotlinx.coroutines.yield()
+                viewportSize = IntSize(viewportWidth, viewportHeight)
+            }
+
+            LaunchedEffect(Unit) {
+                snapshotFlow {
+                    HostTrigger(
+                        viewportWidth = viewportSize.width,
+                        viewportHeight = viewportSize.height,
+                        contentWidthPx = cumulativeContentWidthPx,
+                        userHasTransformed = userHasTransformed,
+                        documentId = document.id
+                    )
+                }
+                    .distinctUntilChanged()
+                    .collect { trigger ->
+                        diag.effectEntries.incrementAndGet()
+                        if (CenterTriggerDecision.shouldCenter(
+                                viewportWidth = trigger.viewportWidth,
+                                viewportHeight = trigger.viewportHeight,
+                                contentWidthPx = trigger.contentWidthPx,
+                                userHasTransformed = trigger.userHasTransformed
+                            )
+                        ) {
+                            diag.guardPassed = true
+                            transformState = viewportCalculator.computeInitialTransform(document, viewportSize, dpi)
+                            diag.committedOffsetX = transformState.offsetX
+                            diag.commitCount.incrementAndGet()
+                        }
+                    }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        val dpi = CoordinateSystem.DEFAULT_DPI
+        val contentWidthPx = viewportCalculator.computeCumulativeContentWidthPx(document, dpi)
+        val expectedCenterOffsetX = -(viewportWidth.toFloat() - contentWidthPx) / 2f
+
+        println("=== height completion refire ===")
+        println("effectEntries     = ${diag.effectEntries.get()}")
+        println("commitCount       = ${diag.commitCount.get()}")
+        println("committedOffsetX  = ${diag.committedOffsetX} (기대 center ≈ $expectedCenterOffsetX)")
+
+        // width-only(height==0) 프레임이 IDENTITY 를 commit·소진하지 않고, height 완료 후
+        //   center 1 회 commit. 좌상단 고착이 height 축에서 재현되지 않음(R7 봉인).
+        assertThat(diag.commitCount.get()).isEqualTo(1)
+        assertThat(diag.guardPassed).isTrue()
+        assertThat(diag.committedOffsetX).isWithin(0.5f).of(expectedCenterOffsetX)
+        assertThat(diag.committedOffsetX).isLessThan(0f)
     }
 
     // ==============================
