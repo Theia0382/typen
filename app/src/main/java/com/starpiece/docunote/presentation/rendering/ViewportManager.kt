@@ -259,23 +259,28 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
     }
 
     /**
-     * 가로 + 세로 양축 중앙 정렬 초기 배치 [TransformState] 산출 (얇은 위임).
+     * 첫 페이지 전체가 viewport 정중앙에 보이는 초기 배치 [TransformState] 산출 (얇은 위임).
      *
      * contentWidthPx = [computeCumulativeContentWidthPx] (document, dpi),
      * pageHeightPx = [computeFirstPageContentHeightPx] (document, dpi) 단일 첫 페이지 높이를
-     * 재사용 (DRY / SSoT) 하여 [TransformState.centered] 양축 중앙 배치에 위임한 뒤
-     * [constrainTransform] 정합 (clamp) 을 적용하여 반환한다.
+     * 재사용 (DRY / SSoT) 하여 (1) [TransformState.computeFitScale] 로 첫 페이지 전체가
+     * 가로·세로 모두 viewport 안에 들어오는 fit-whole scale 을 산출하고, (2) 그 scale 로
+     * [TransformState.centered] 양축 중앙 배치에 위임한 뒤 (3) [constrainTransform]
+     * 정합 (clamp) 을 적용하여 반환한다. pageHeightPx 는 fit scale 과 세로 중앙 offset
+     * 양쪽에서 동일 단일 페이지 높이를 공유한다 (SSoT).
      *
      * [viewportSize][IntSize] 의 width <= 0 또는 height <= 0 또는 contentWidthPx <= 0 이면
      * [TransformState.IDENTITY] 를 반환한다 (측정 전 / 퇴화 프레임 / 빈 문서 no-op). 측정 차원
      * 가드는 [constrainTransform] 의 (width <= 0 || height <= 0) 계약과 대칭이다 — 퇴화 측정
-     * 프레임에서 비-clamp transform 누출을 차단한다.
+     * 프레임에서 비-clamp transform 누출을 차단한다. 게이트 통과 후 pageHeightPx 는 항상 > 0
+     * (pages 비어있지 않음) 이므로 [computeFitScale] 의 나눗셈은 안전하다.
      *
      * @param document 초기 배치 대상 [Document].
      * @param viewportSize viewport pixel 크기 — width 또는 height <= 0 이면 [TransformState.IDENTITY] 반환.
-     * @param dpi 매체 dpi (contentWidthPx 환산 + clamp boundary 정합 source).
-     * @return 양축 중앙 적용 + clamp 통과한 [TransformState].
+     * @param dpi 매체 dpi (contentWidthPx / pageHeightPx 환산 + clamp boundary 정합 source).
+     * @return fit-whole scale + 양축 중앙 적용 + clamp 통과한 [TransformState].
      *
+     * @see TransformState.computeFitScale
      * @see TransformState.centered
      * @see constrainTransform
      */
@@ -287,13 +292,21 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         if (viewportSize.width <= 0 || viewportSize.height <= 0) return TransformState.IDENTITY
         val contentWidthPx = computeCumulativeContentWidthPx(document, dpi)
         if (contentWidthPx <= 0f) return TransformState.IDENTITY
+        val viewportWidthPx = viewportSize.width.toFloat()
+        val viewportHeightPx = viewportSize.height.toFloat()
         val pageHeightPx = computeFirstPageContentHeightPx(document, dpi)
+        val fitScale = TransformState.computeFitScale(
+            viewportWidthPx = viewportWidthPx,
+            viewportHeightPx = viewportHeightPx,
+            contentWidthPx = contentWidthPx,
+            pageHeightPx = pageHeightPx
+        )
         val centered = TransformState.IDENTITY.centered(
-            viewportWidthPx = viewportSize.width.toFloat(),
-            viewportHeightPx = viewportSize.height.toFloat(),
+            viewportWidthPx = viewportWidthPx,
+            viewportHeightPx = viewportHeightPx,
             contentWidthPx = contentWidthPx,
             pageHeightPx = pageHeightPx,
-            scale = TransformState.DEFAULT_SCALE
+            scale = fitScale
         )
         return constrainTransform(document, centered, viewportSize, dpi)
     }
