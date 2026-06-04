@@ -591,6 +591,127 @@ class TransformStateTest : BaseTest() {
     }
 
     // ========================================================================
+    // Center-pivot forward / round-trip Tests
+    // (T1 — 양축 scale-불변 중앙, T2 — round-trip 항등 X·Y)
+    //
+    // viewport 중앙 screen pivot forward 모델:
+    //   screen = (c − offset)·scale + P·(1 − scale)   (P = viewport / 2)
+    // 이 모델은 graphicsLayer transformOrigin = (Px/paddedW, Py/paddedH) 합성과
+    // [TransformState.screenToContent] inverse (transformOrigin = Px/Py 공급) 가 공유한다.
+    // contentToScreen (origin-pivot, 화면 forward 아님) 은 사용하지 않는다.
+    // ========================================================================
+
+    /**
+     * 테스트 로컬 center-pivot forward — 라이브 graphicsLayer 합성 모델을 산식으로 재현한다.
+     * 프로덕션은 동일 산식을 graphicsLayer (scale + translation + transformOrigin) 으로 적용하고,
+     * inverse 는 [TransformState.screenToContent] (transformOrigin = P 공급) 가 담당한다.
+     */
+    private fun forwardPivot(c: Float, p: Float, scale: Float, offset: Float): Float =
+        (c - offset) * scale + p * (1f - scale)
+
+    @Test
+    fun `forward keeps content center fixed at screen center across scale (both axes)`() {
+        // T1 — 화면 중앙에 매핑되는 content 고정점 c = offset + P 가 scale 전반 화면 P 불변.
+        // viewport 2330x1494 → Px=1165, Py=747. offsetX=-7.52, offsetY=890.01 (실기기 fit-whole).
+        val px = 1165f
+        val py = 747f
+        val offsetX = -7.52f
+        val offsetY = 890.01f
+        // content 고정점: 화면 중앙에 오는 content 좌표.
+        val fixedContentX = offsetX + px
+        val fixedContentY = offsetY + py
+
+        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f)) {
+            val screenX = forwardPivot(fixedContentX, px, scale, offsetX)
+            val screenY = forwardPivot(fixedContentY, py, scale, offsetY)
+            assertEquals("X fixed point must map to Px at scale=$scale", px, screenX, 0.01f)
+            assertEquals("Y fixed point must map to Py at scale=$scale", py, screenY, 0.01f)
+        }
+    }
+
+    @Test
+    fun `forward maps page center to viewport center under both-axis centered offset`() {
+        // T1 — centered(...) offset 하에서 page/content 중심이 화면 중앙 (Px, Py) 에 매핑됨을
+        // 직접 검증 (scale-불변 정중앙). offsetX=(contentW−viewportW)/2, offsetY=(pageH−viewportH)/2.
+        val viewportW = 2330f
+        val viewportH = 1494f
+        val contentW = 2314.96f
+        val pageH = 3274.02f
+        val px = viewportW / 2f
+        val py = viewportH / 2f
+
+        val centered = TransformState.IDENTITY.centered(
+            viewportWidthPx = viewportW,
+            viewportHeightPx = viewportH,
+            contentWidthPx = contentW,
+            pageHeightPx = pageH,
+            scale = 0.4198f
+        )
+        // content 가로 중심 = contentW/2, page 세로 중심 = pageH/2.
+        val contentCenterX = contentW / 2f
+        val pageCenterY = pageH / 2f
+
+        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f)) {
+            val screenX = forwardPivot(contentCenterX, px, scale, centered.offsetX)
+            val screenY = forwardPivot(pageCenterY, py, scale, centered.offsetY)
+            assertEquals("content center → Px at scale=$scale", px, screenX, 0.01f)
+            assertEquals("page center → Py at scale=$scale", py, screenY, 0.01f)
+        }
+    }
+
+    @Test
+    fun `screenToContent is inverse of center-pivot forward across scale (both axes)`() {
+        // T2 — round-trip 항등: screenToContent(forwardPivot(c, P, scale, offset), Px, Py) == c.
+        // contentToScreen 미사용 — 라이브 forward (center pivot) 와 정합하는 inverse 만 검증.
+        val px = 1165f
+        val py = 747f
+        val offsetX = -7.52f
+        val offsetY = 890.01f
+        val contentPoints = floatArrayOf(0f, 137.5f, 1000f, 2314.96f, 3274.02f)
+
+        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f)) {
+            val state = TransformState(scale = scale, offsetX = offsetX, offsetY = offsetY)
+            for (c in contentPoints) {
+                val screenX = forwardPivot(c, px, scale, offsetX)
+                val screenY = forwardPivot(c, py, scale, offsetY)
+                val (contentX, contentY) = state.screenToContent(screenX, screenY, px, py)
+                assertEquals(
+                    "round-trip X identity at scale=$scale c=$c",
+                    c, contentX, 0.01f
+                )
+                assertEquals(
+                    "round-trip Y identity at scale=$scale c=$c",
+                    c, contentY, 0.01f
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `screenToContent with non-zero pivot differs from zero-pivot inverse at non-unit scale`() {
+        // T2 negative oracle — pivot 항이 inverse 에 실제로 반영됨을 단정.
+        // scale ≠ 1.0 에서 transformOrigin = Px 공급 vs 0 공급은 서로 다른 content 를 산출한다
+        // (동일하면 pivot 무시 회귀). scale=1.0 에서는 pivot 항 (1−scale)=0 이라 동치여야 한다.
+        val px = 1165f
+        val py = 747f
+        val state = TransformState(scale = 0.42f, offsetX = -7.52f, offsetY = 890.01f)
+        val screenX = 800f
+        val screenY = 600f
+
+        val (withPivotX, withPivotY) = state.screenToContent(screenX, screenY, px, py)
+        val (zeroPivotX, zeroPivotY) = state.screenToContent(screenX, screenY, 0f, 0f)
+        assertNotEquals(withPivotX, zeroPivotX, 0.01f)
+        assertNotEquals(withPivotY, zeroPivotY, 0.01f)
+
+        // scale=1.0 동치 가드: pivot 항 (1 − scale) = 0 → pivot 공급 무관.
+        val unit = TransformState(scale = 1.0f, offsetX = -7.52f, offsetY = 890.01f)
+        val (u1x, u1y) = unit.screenToContent(screenX, screenY, px, py)
+        val (u0x, u0y) = unit.screenToContent(screenX, screenY, 0f, 0f)
+        assertEquals(u0x, u1x, 0.001f)
+        assertEquals(u0y, u1y, 0.001f)
+    }
+
+    // ========================================================================
     // Reset Tests
     // ========================================================================
 

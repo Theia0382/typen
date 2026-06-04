@@ -891,6 +891,124 @@ class ViewportManagerTest : BaseTest() {
     }
 
     // ==============================
+    // contentPixelToPageLocalEMU hit-test (T10 — 양축 정합, R1)
+    //
+    // viewport 중앙 screen pivot forward 모델
+    //   screenX = (contentX − offsetX)·scale + Px·(1 − scale)   (Px = viewportW/2)
+    //   screenY = (contentY − offsetY)·scale + Py·(1 − scale)   (Py = viewportH/2)
+    // 의 inverse 가 hit-test 경로 (provider Px/Py 공급 → screenToContent → page-local EMU) 와
+    // 정합함을 scale 전반에서 검증한다. page-local EMU 를 forward 로 화면 좌표화한 뒤
+    // resolver 에 입력해 동일 EMU 가 복원되는지 round-trip 단정 (R1 scale-불변).
+    // ==============================
+
+    /**
+     * page-local EMU 점을 viewport 중앙 pivot forward 모델로 화면 좌표화한다 (테스트 로컬).
+     * 첫 페이지는 content top = 0 이므로 page-local pixel = content pixel.
+     */
+    private fun forwardScreen(
+        emu: Long,
+        dpi: Float,
+        offset: Float,
+        pivot: Float,
+        scale: Float
+    ): Float {
+        val contentPixel = CoordinateSystem.emuToPixel(emu, dpi)
+        return (contentPixel - offset) * scale + pivot * (1f - scale)
+    }
+
+    @Test
+    fun `contentPixelToPageLocalEMU recovers page-local EMU across scale with center pivot supply`() {
+        // T10 — Px/Py 공급 하에 hit-test inverse 가 scale 전반 정확한 page-local EMU 산출 (R1).
+        val document = buildSinglePagePortraitA4Document()
+        val dpi = CoordinateSystem.DEFAULT_DPI // 160f
+        val firstPageId = document.pages.first().id
+
+        // viewport 2330x1494 → Px=1165, Py=747. fit-whole 진입 offset (실기기 근사).
+        val viewportW = 2330f
+        val viewportH = 1494f
+        val px = viewportW / 2f
+        val py = viewportH / 2f
+        val offsetX = -7.52f
+        val offsetY = 890.01f
+
+        // A4 첫 페이지 내부 page-local EMU 타겟 (page width=7_560_000, height=10_692_000).
+        val targetEmuX = 2_000_000L
+        val targetEmuY = 4_000_000L
+
+        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f)) {
+            val state = TransformState(scale = scale, offsetX = offsetX, offsetY = offsetY)
+            val screenX = forwardScreen(targetEmuX, dpi, offsetX, px, scale)
+            val screenY = forwardScreen(targetEmuY, dpi, offsetY, py, scale)
+
+            val hit = viewportManager.contentPixelToPageLocalEMU(
+                document = document,
+                contentX = screenX,
+                contentY = screenY,
+                dpi = dpi,
+                transformStateProvider = { state },
+                transformOriginScreenXProvider = { px },
+                transformOriginScreenYProvider = { py }
+            )
+
+            assertThat(hit).isNotNull()
+            assertThat(hit!!.pageId).isEqualTo(firstPageId)
+            // pixelToEMU 버림 + Float round-trip 허용 오차. 저배율 (1/scale 확대) 에서 오차가
+            // 가장 커지므로 scale 의존 tolerance 로 가드 (1px ≈ 5715 EMU @160dpi).
+            val tolEmu = (6000f / scale).toLong()
+            assertThat(kotlin.math.abs(hit.point.x - targetEmuX)).isAtMost(tolEmu)
+            assertThat(kotlin.math.abs(hit.point.y - targetEmuY)).isAtMost(tolEmu)
+        }
+    }
+
+    @Test
+    fun `contentPixelToPageLocalEMU zero-pivot supply mismatches forward at non-unit scale (R1 negative oracle)`() {
+        // T10 negative oracle — pivot (Px/Py) 을 공급하지 않으면 (0 공급) 동일 화면 입력이
+        // scale ≠ 1.0 에서 다른 page-local EMU 를 산출함을 단정 (pivot 항이 inverse 에 실재).
+        val document = buildSinglePagePortraitA4Document()
+        val dpi = CoordinateSystem.DEFAULT_DPI
+        val px = 1165f
+        val py = 747f
+        val offsetX = -7.52f
+        val offsetY = 890.01f
+        val scale = 0.42f
+        val state = TransformState(scale = scale, offsetX = offsetX, offsetY = offsetY)
+
+        val targetEmuX = 2_000_000L
+        val targetEmuY = 4_000_000L
+        val screenX = forwardScreen(targetEmuX, dpi, offsetX, px, scale)
+        val screenY = forwardScreen(targetEmuY, dpi, offsetY, py, scale)
+
+        // 올바른 pivot 공급: 타겟 복원.
+        val correct = viewportManager.contentPixelToPageLocalEMU(
+            document = document,
+            contentX = screenX,
+            contentY = screenY,
+            dpi = dpi,
+            transformStateProvider = { state },
+            transformOriginScreenXProvider = { px },
+            transformOriginScreenYProvider = { py }
+        )
+        // 잘못된 0 pivot 공급: 타겟에서 벗어남.
+        val wrong = viewportManager.contentPixelToPageLocalEMU(
+            document = document,
+            contentX = screenX,
+            contentY = screenY,
+            dpi = dpi,
+            transformStateProvider = { state },
+            transformOriginScreenXProvider = { 0f },
+            transformOriginScreenYProvider = { 0f }
+        )
+
+        assertThat(correct).isNotNull()
+        assertThat(wrong).isNotNull()
+        assertThat(kotlin.math.abs(correct!!.point.x - targetEmuX)).isAtMost(6000L)
+        assertThat(kotlin.math.abs(correct.point.y - targetEmuY)).isAtMost(6000L)
+        // 0-pivot 은 같은 화면점을 다른 content 로 역사상 → page-local EMU 가 타겟에서 이탈.
+        assertThat(kotlin.math.abs(wrong!!.point.x - targetEmuX)).isGreaterThan(6000L)
+        assertThat(kotlin.math.abs(wrong.point.y - targetEmuY)).isGreaterThan(6000L)
+    }
+
+    // ==============================
     // Helper Methods
     // ==============================
 
