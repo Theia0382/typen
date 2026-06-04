@@ -451,8 +451,11 @@ fun EditorCanvas(
         //   offsetX/Y = 0 시점에 padded 안 (visibleW, visibleH) 위치 (= content origin) 가
         //   viewport (0, 0) 정합. panning offsetY = -visibleH 시점에 첫 page top-left 가
         //   viewport (0, visibleH) 위치 (= visible 영역 1/2) — 1 viewport 시각 여유 자연 cover.
-        // - TransformOrigin(0, 0) — pinch zoom centroid 의도는 [TransformState.zoom] newOffset
-        //   산식이 단독 적용 (pivot=(0,0) 가정 정합).
+        // - TransformOrigin — graphicsLayer pivot 을 viewport 중앙 screen point (Px, Py) 에
+        //   고정 (fraction = (Px / paddedW, Py / paddedH), Px = viewportW/2, Py = viewportH/2).
+        //   forward 모델 `screenX = (c - offsetX) * scale + Px * (1 - scale)` 와 정합 → scale 변화
+        //   시 viewport 중앙 content 점이 화면 중앙에 불변 고정. pinch zoom centroid 중앙 보정은
+        //   [TransformState.zoom] newOffset 산식 + presentation pivot 보정 (centroid - Px/-Py) 으로 합성.
         //
         // ## 시각 Layer 묶음 (graphicsLayer transform 영역 안)
         //
@@ -480,9 +483,16 @@ fun EditorCanvas(
                     //   viewport (0, visibleH) — 1 viewport 시각 여유 자연 cover.
                     translationX = (-transformState.offsetX - visibleWidthPx) * transformState.scale,
                     translationY = (-transformState.offsetY - visibleHeightPx) * transformState.scale,
-                    // pinch zoom centroid 의도는 [TransformState.zoom] newOffset 산식 단독 적용
-                    //   (pivot=(0,0) 가정 정합) — graphicsLayer.transformOrigin pivot 영역 무효화.
-                    transformOrigin = TransformOrigin(0f, 0f)
+                    // graphicsLayer pivot 을 viewport 중앙 screen point (Px, Py) 에 고정한다.
+                    //   Px = viewportSize.width / 2, Py = viewportSize.height / 2. fraction 은 동일
+                    //   화면점을 layer-local 비율로 표현 → (Px / paddedInnerWidthPx, Py / paddedInnerHeightPx).
+                    //   forward 모델 `screenX = (c - offsetX) * scale + Px * (1 - scale)` (Y 동형) 와
+                    //   정합 — scale 변화 시 viewport 중앙 content 점이 화면 중앙에 불변 고정 (scale-불변
+                    //   중앙). translationX/Y 는 무변경 (offsetX/Y 를 그대로 소비).
+                    transformOrigin = TransformOrigin(
+                        pivotFractionX = (viewportSize.width.toFloat() / 2f) / paddedInnerWidthPx,
+                        pivotFractionY = (viewportSize.height.toFloat() / 2f) / paddedInnerHeightPx
+                    )
                 )
         ) {
             // ============================================================================
