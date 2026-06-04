@@ -179,9 +179,10 @@ class EditorCanvasFirstPageAnchorAc2MatrixTest : BaseTest() {
     // ======================================================================================
 
     @Test
-    fun multiPage_entry_first_page_centered_both_axes() {
+    fun multiPage_entry_first_page_horizontally_centered_and_visible() {
         // 긴 문서 — production 이 스크롤 경계 clamp 로 첫 페이지를 상단 고정 → 세로 정중앙 미보장.
-        //   가로 정중앙 + 첫 페이지 visible + viewport 중심점 in page 만 단언 (AC1 "보인다" 정합).
+        //   가로 정중앙 + 첫 페이지 visible(pageTop≥0) + viewport 중심점 in page 만 단언
+        //   (세로 정중앙은 스크롤 경계와 양립 불가 — production 의 올바른 거동. AC1 "보인다" 정합).
         assertEntryCentered(
             buildPortraitA4Document(pageCount = 3),
             "멀티페이지(3) — 첫 페이지",

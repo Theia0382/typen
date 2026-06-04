@@ -58,7 +58,9 @@ import org.robolectric.annotation.Config
  *
  * 이 placement 항을 합성 좌표에서 분리하기 위해 **semantics `positionInRoot`** 를 측정한다.
  * Robolectric 에서 semantics `positionInRoot` 는 graphicsLayer transform 합성을 포함하지 않는
- * **layout-only** 위치다(같은 fixture 의 PROBE 가 명시). 따라서 GRAPHICS_LAYER_BOX 노드의
+ * **layout-only** 위치다([EditorCanvasRealHostingPlacementTest] 의 PROBE(
+ * `PROBE_measure_real_content_anchor_bounds`, `[layout-only in Robolectric]` 출력)가 명시).
+ * 따라서 GRAPHICS_LAYER_BOX 노드의
  * `positionInRoot` 를 EditorCanvas host frame 기준으로 환산한 값이 곧 layout-placement 항이며,
  * fix 후 이 값이 (0, 0)(`|Δ| < ε`) 이어야 한다.
  *
