@@ -87,6 +87,62 @@ data class TransformState(
          * Default scale (100% zoom, no magnification)
          */
         const val DEFAULT_SCALE = 1.0f
+
+        /**
+         * fit-whole 초기 배치 여백 비율 (Single Source of Truth).
+         *
+         * 진입 시 첫 페이지 전체를 viewport 정중앙에 배치할 때 viewport 의
+         * 가로·세로 공통으로 적용하는 여백 계수다. 1.0 미만이면 페이지와 viewport
+         * 경계 사이에 대칭 여백을 남긴다. 가로·세로 단일 값 (KISS — 양축 대칭).
+         *
+         * @see computeFitScale
+         */
+        const val MARGIN_FACTOR = 0.92f
+
+        /**
+         * fit-whole 초기 scale 산출 (순수 함수).
+         *
+         * 첫 페이지 **전체** (가로 + 세로) 가 viewport 안에 들어오는 최대 scale 을
+         * 산출한다. 가로 fit 과 세로 fit 중 더 작은 값 (binding axis) 을 택해 두 축
+         * 모두 viewport 를 넘지 않도록 보장하고, [MIN_SCALE]..[MAX_SCALE] 범위로 clamp
+         * 하여 [init] 불변식 위반을 차단한다.
+         *
+         * 산식:
+         * ```
+         * widthFit  = (viewportWidthPx  * marginFactor) / contentWidthPx
+         * heightFit = (viewportHeightPx * marginFactor) / pageHeightPx
+         * raw       = min(widthFit, heightFit)
+         * fitScale  = min(raw, DEFAULT_SCALE).coerceIn(MIN_SCALE, MAX_SCALE)
+         * ```
+         *
+         * 소문서 (첫 페이지가 viewport 보다 작아 raw > 1.0) 는 [DEFAULT_SCALE] (1.0) 로
+         * 상한을 두어 과확대를 막는다.
+         *
+         * [pageHeightPx] 는 반드시 **단일 (첫) 페이지** 높이여야 한다. cumulative 전체
+         * 높이를 전달하면 긴 문서에서 과축소되므로 fit/center 대상은 단일 페이지로
+         * 한정한다 (pan/padding/culling 은 cumulative 높이 사용).
+         *
+         * Domain Layer pure — Float 인자만 수용 (Compose / Android Framework 의존 0).
+         *
+         * @param viewportWidthPx viewport 가로 pixel (> 0).
+         * @param viewportHeightPx viewport 세로 pixel (> 0).
+         * @param contentWidthPx cumulative content 가로 pixel (> 0).
+         * @param pageHeightPx 단일 (첫) 페이지 세로 pixel (> 0). cumulative 아님.
+         * @param marginFactor 가로·세로 공통 여백 비율 (기본 [MARGIN_FACTOR]).
+         * @return [MIN_SCALE]..[MAX_SCALE] 범위로 clamp 된 fit-whole scale.
+         */
+        fun computeFitScale(
+            viewportWidthPx: Float,
+            viewportHeightPx: Float,
+            contentWidthPx: Float,
+            pageHeightPx: Float,
+            marginFactor: Float = MARGIN_FACTOR
+        ): Float {
+            val widthFit = (viewportWidthPx * marginFactor) / contentWidthPx
+            val heightFit = (viewportHeightPx * marginFactor) / pageHeightPx
+            val raw = minOf(widthFit, heightFit)
+            return minOf(raw, DEFAULT_SCALE).coerceIn(MIN_SCALE, MAX_SCALE)
+        }
     }
 
     init {
@@ -235,31 +291,43 @@ data class TransformState(
     }
 
     /**
-     * 가로 중앙 정렬 초기 배치 TransformState 산출 (순수 함수).
+     * 가로 + 세로 양축 중앙 정렬 초기 배치 TransformState 산출 (순수 함수).
      *
-     * offsetX 만 음수로 갱신하여 content 를 viewport 가로 중앙에 배치한다.
-     * offsetY = 0 (세로 상단), scale 인자 보존. TransformOrigin pivot 미도입.
+     * content 중심이 viewport 중앙 (가로 Px, 세로 Py) 에 오도록 offsetX·offsetY 를
+     * 동시에 갱신한다. viewport 중앙 screen pivot forward 모델
+     * (`screen = (c − offset)·scale + P·(1 − scale)`) 에서 이 offset 은 scale 무관하게
+     * content 중심을 화면 중앙에 고정한다.
      *
-     * 산식: offsetX = -(viewportWidthPx / scale - contentWidthPx) / 2
-     *   (visibleWidth = viewportWidthPx / scale, [constrainToBounds] 와 동일 정의)
+     * 산식:
+     * ```
+     * offsetX = (contentWidthPx - viewportWidthPx) / 2
+     * offsetY = (pageHeightPx  - viewportHeightPx) / 2
+     * ```
+     *
+     * [pageHeightPx] 는 세로 중앙 대상인 **단일 (첫) 페이지** 높이다 (cumulative 아님).
+     * 첫 페이지가 viewport 보다 짧으면 offsetY 는 양수가 되어 페이지가 세로 중앙에 온다.
      *
      * Domain Layer pure — Float 인자만 수용 (Compose IntSize/Offset 의존 0).
      *
      * @param viewportWidthPx viewport 가로 pixel.
+     * @param viewportHeightPx viewport 세로 pixel.
      * @param contentWidthPx cumulative content 가로 pixel.
-     * @param scale 적용 scale (가로 중앙 초기 배치는 1.0 고정 전달).
-     * @return offsetX 갱신 + offsetY=0 + scale 적용한 새 TransformState.
+     * @param pageHeightPx 단일 (첫) 페이지 세로 pixel (세로 중앙 대상).
+     * @param scale 적용 scale.
+     * @return offsetX·offsetY 양축 중앙 + scale 적용한 새 TransformState.
      * @throws IllegalArgumentException scale 이 [MIN_SCALE]..[MAX_SCALE] 범위를 벗어나면
      *   data class init 불변식이 거부한다 (pan/zoom 선례와 동일 계약).
      */
-    fun centeredHorizontally(
+    fun centered(
         viewportWidthPx: Float,
+        viewportHeightPx: Float,
         contentWidthPx: Float,
+        pageHeightPx: Float,
         scale: Float = DEFAULT_SCALE
     ): TransformState {
-        val visibleWidth = viewportWidthPx / scale
-        val centeredOffsetX = -(visibleWidth - contentWidthPx) / 2f
-        return copy(scale = scale, offsetX = centeredOffsetX, offsetY = 0f)
+        val centeredOffsetX = (contentWidthPx - viewportWidthPx) / 2f
+        val centeredOffsetY = (pageHeightPx - viewportHeightPx) / 2f
+        return copy(scale = scale, offsetX = centeredOffsetX, offsetY = centeredOffsetY)
     }
 
     /**

@@ -90,10 +90,25 @@ interface ViewportCalculator {
     fun computeCumulativeContentWidthPx(document: Document, dpi: Float): Float
 
     /**
-     * 가로 중앙 정렬 초기 배치 [TransformState] 산출 (얇은 위임).
+     * Document 의 **첫 (단일) Page** height (px) 를 산출한다.
      *
-     * contentWidthPx = [computeCumulativeContentWidthPx] (document, dpi) 재사용 (DRY / SSoT),
-     * scale 1.0 고정으로 [TransformState.centeredHorizontally] 에 위임한 뒤
+     * fit-whole 초기 scale + 세로 중앙 offset 의 대상 높이다. cumulative 전체 높이
+     * ([computeCumulativeContentHeightPx]) 와 의미적으로 구분되는 1급 개념으로,
+     * fit/center 는 단일 첫 페이지 높이를, pan/padding/culling 은 cumulative 높이를
+     * 사용한다 (긴 문서 과축소 차단). 빈 pages 케이스는 0f.
+     *
+     * @param document 산출 대상 [Document].
+     * @param dpi 매체 dpi.
+     * @return 첫 페이지 height (px). 빈 pages 케이스는 0f.
+     */
+    fun computeFirstPageContentHeightPx(document: Document, dpi: Float): Float
+
+    /**
+     * 가로 + 세로 양축 중앙 정렬 초기 배치 [TransformState] 산출 (얇은 위임).
+     *
+     * contentWidthPx = [computeCumulativeContentWidthPx] (document, dpi),
+     * pageHeightPx = [computeFirstPageContentHeightPx] (document, dpi) 단일 첫 페이지 높이를
+     * 재사용 (DRY / SSoT) 하여 [TransformState.centered] 양축 중앙 배치에 위임한 뒤
      * [constrainTransform] 정합 (clamp) 을 적용하여 반환한다.
      *
      * [viewportSize][IntSize] 의 width <= 0 또는 height <= 0 또는 contentWidthPx <= 0 이면
@@ -105,9 +120,9 @@ interface ViewportCalculator {
      * @param document 초기 배치 대상 [Document].
      * @param viewportSize viewport 의 pixel 크기 — width 또는 height <= 0 이면 [TransformState.IDENTITY] 반환.
      * @param dpi 매체 dpi (contentWidthPx 환산 + clamp boundary 정합 source).
-     * @return center 적용 + clamp 통과한 [TransformState] (scale 1.0, offsetY 0).
+     * @return 양축 중앙 적용 + clamp 통과한 [TransformState].
      *
-     * @see TransformState.centeredHorizontally
+     * @see TransformState.centered
      * @see constrainTransform
      */
     fun computeInitialTransform(

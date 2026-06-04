@@ -73,7 +73,7 @@ import org.robolectric.annotation.Config
  * - 동일한 `Box.onSizeChanged { viewportSize = it }` 측정 SSoT,
  * - 동일한 `graphicsLayer { translationX = (-offsetX - visibleW) * scale }`,
  * - **실제 프로덕션 함수** [ViewportManagerImpl.computeInitialTransform] /
- *   [TransformState.centeredHorizontally] 호출
+ *   [TransformState.centered] 호출
  *
  * 을 그대로 사용한다. 프로덕션 로직은 수정하지 않으며 진단 관찰 hook 만 추가한다. 프로덕션
  * `CenterTrigger` 는 file-private 이므로, 동치 비교(distinctUntilChanged) 단위를 재현하는

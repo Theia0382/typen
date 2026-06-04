@@ -397,105 +397,197 @@ class TransformStateTest : BaseTest() {
     }
 
     // ========================================================================
-    // centeredHorizontally Tests (가로 중앙 정렬 초기 배치 산식 — AC4)
+    // computeFitScale Tests (T4 — fit-whole binding axis + coerceIn + 소문서 상한)
     // ========================================================================
 
     @Test
-    fun `centeredHorizontally with content narrower than viewport gives negative offsetX`() {
-        // T1 — contentW < viewportW (일반 landscape + A4 portrait)
-        // Given - viewportW = 2000, contentW = 1000, scale = 1.0
-        val state = TransformState.IDENTITY
-        val viewportWidthPx = 2000f
-        val contentWidthPx = 1000f
-
-        // When
-        val centered = state.centeredHorizontally(
-            viewportWidthPx = viewportWidthPx,
-            contentWidthPx = contentWidthPx,
-            scale = 1.0f
+    fun `computeFitScale picks height as binding axis for A4 portrait (real device)`() {
+        // T4 — 실기기 viewport 2330x1494, A4 first page contentW=2314.96 / pageHeight=3274.02,
+        // m=0.92. widthFit=0.926, heightFit=0.4198 → min = heightFit (세로 지배).
+        val fitScale = TransformState.computeFitScale(
+            viewportWidthPx = 2330f,
+            viewportHeightPx = 1494f,
+            contentWidthPx = 2314.96f,
+            pageHeightPx = 3274.02f,
+            marginFactor = TransformState.MARGIN_FACTOR
         )
 
-        // Then - offsetX = -(viewportW/scale - contentW)/2 = -(2000 - 1000)/2 = -500
-        assertEquals(-500f, centered.offsetX, 0.001f)
-        assertEquals(0f, centered.offsetY, 0.001f) // 세로 상단 고정
-        assertEquals(1.0f, centered.scale, 0.001f) // scale 보존
+        // heightFit = (1494 * 0.92) / 3274.02 = 0.41982...
+        assertEquals(0.4198f, fitScale, 0.001f)
     }
 
     @Test
-    fun `centeredHorizontally with content equal to viewport gives zero offsetX`() {
-        // T2 — contentW == viewportW (정확히 채움, 경계)
-        // Given - viewportW = contentW = 1500, scale = 1.0
-        val state = TransformState.IDENTITY
-
-        // When
-        val centered = state.centeredHorizontally(
-            viewportWidthPx = 1500f,
-            contentWidthPx = 1500f,
-            scale = 1.0f
-        )
-
-        // Then - offsetX = -(1500 - 1500)/2 = 0
-        assertEquals(0f, centered.offsetX, 0.001f)
-        assertEquals(0f, centered.offsetY, 0.001f)
-    }
-
-    @Test
-    fun `centeredHorizontally with content wider than viewport gives positive offsetX`() {
-        // T3 — contentW > viewportW (가로 스크롤 — 광폭 페이지). 순수 산식 부호.
-        // clamp 통과 측면은 ViewportManagerTest T10 에서 봉인.
-        // Given - viewportW = 1000, contentW = 1600, scale = 1.0
-        val state = TransformState.IDENTITY
-
-        // When
-        val centered = state.centeredHorizontally(
+    fun `computeFitScale picks width as binding axis when page is short`() {
+        // T4 — 세로가 짧아 가로가 binding axis 가 되는 경우.
+        // widthFit = (1000*0.92)/4000 = 0.23, heightFit = (2000*0.92)/1000 = 1.84
+        // → min = widthFit = 0.23, 단 MIN_SCALE(0.25) floor 적용 → 0.25.
+        val fitScale = TransformState.computeFitScale(
             viewportWidthPx = 1000f,
-            contentWidthPx = 1600f,
-            scale = 1.0f
+            viewportHeightPx = 2000f,
+            contentWidthPx = 4000f,
+            pageHeightPx = 1000f,
+            marginFactor = TransformState.MARGIN_FACTOR
         )
 
-        // Then - offsetX = -(1000 - 1600)/2 = -(-600)/2 = +300 (양수)
-        assertEquals(300f, centered.offsetX, 0.001f)
-        assertEquals(0f, centered.offsetY, 0.001f)
+        // raw = 0.23 < MIN_SCALE(0.25) → coerceIn 으로 0.25 floor.
+        assertEquals(TransformState.MIN_SCALE, fitScale, 0.001f)
     }
 
     @Test
-    fun `centeredHorizontally offsetX is at least negative viewportW at scale 1 (minOffset invariant)`() {
-        // T4 — invariant: center offsetX >= -viewportW (= minOffsetX, scale=1).
-        // AC3 scale=1 하한 폐쇄 — 어떤 contentW (>= 0) 에서도 minOffset 위반 없음.
-        val state = TransformState.IDENTITY
-        val viewportWidthPx = 2000f
+    fun `computeFitScale clamps small document to 1_0 upper bound (no over-magnify)`() {
+        // T4 — 소문서 (첫 페이지가 viewport 보다 작아 raw > 1.0). 과확대 방지 1.0 상한.
+        // widthFit = (2000*0.92)/500 = 3.68, heightFit = (1500*0.92)/600 = 2.3
+        // → raw = min = 2.3 (> 1.0) → min(raw, DEFAULT_SCALE) = 1.0.
+        val fitScale = TransformState.computeFitScale(
+            viewportWidthPx = 2000f,
+            viewportHeightPx = 1500f,
+            contentWidthPx = 500f,
+            pageHeightPx = 600f,
+            marginFactor = TransformState.MARGIN_FACTOR
+        )
 
-        // 다양한 contentW (0 포함, viewportW 초과 포함)
-        val contentWidths = listOf(0f, 500f, 1000f, 2000f, 3500f, 6000f)
-        contentWidths.forEach { contentWidthPx ->
-            val centered = state.centeredHorizontally(
-                viewportWidthPx = viewportWidthPx,
-                contentWidthPx = contentWidthPx,
-                scale = 1.0f
-            )
-            // minOffsetX = -visibleWidth = -viewportW (scale=1)
+        assertEquals(TransformState.DEFAULT_SCALE, fitScale, 0.001f)
+    }
+
+    @Test
+    fun `computeFitScale result always satisfies init invariant range`() {
+        // T4 — 어떤 입력에서도 결과는 [MIN_SCALE, MAX_SCALE] 안 (init 불변식 위반 차단).
+        val cases = listOf(
+            // viewportW, viewportH, contentW, pageHeight
+            floatArrayOf(2330f, 1494f, 2314.96f, 3274.02f), // A4 진입
+            floatArrayOf(1000f, 2000f, 4000f, 1000f),       // floor case
+            floatArrayOf(2000f, 1500f, 500f, 600f),         // 소문서 상한
+            floatArrayOf(800f, 600f, 100000f, 100000f)      // 극단 과축소 (floor)
+        )
+        cases.forEach { (vw, vh, cw, ph) ->
+            val fitScale = TransformState.computeFitScale(vw, vh, cw, ph)
             assertTrue(
-                "centerOffsetX(${centered.offsetX}) must be >= -viewportW(-$viewportWidthPx) for contentW=$contentWidthPx",
-                centered.offsetX >= -viewportWidthPx
+                "fitScale($fitScale) must be in [${TransformState.MIN_SCALE}, ${TransformState.MAX_SCALE}]",
+                fitScale in TransformState.MIN_SCALE..TransformState.MAX_SCALE
             )
         }
     }
 
     @Test
-    fun `centeredHorizontally preserves passed scale argument`() {
-        // T5 — scale 인자 보존 (default 1.0 전달 시 scale=1.0).
-        // Given - default scale 미지정 호출 → DEFAULT_SCALE(1.0)
-        val state = TransformState.IDENTITY
+    fun `computeFitScale uses MARGIN_FACTOR default`() {
+        // T4 — marginFactor 생략 시 MARGIN_FACTOR(0.92) 적용 (default 와 명시값 동치).
+        val withDefault = TransformState.computeFitScale(
+            viewportWidthPx = 2330f,
+            viewportHeightPx = 1494f,
+            contentWidthPx = 2314.96f,
+            pageHeightPx = 3274.02f
+        )
+        val withExplicit = TransformState.computeFitScale(
+            viewportWidthPx = 2330f,
+            viewportHeightPx = 1494f,
+            contentWidthPx = 2314.96f,
+            pageHeightPx = 3274.02f,
+            marginFactor = TransformState.MARGIN_FACTOR
+        )
+        assertEquals(withExplicit, withDefault, 0.0f)
+    }
 
-        // When - scale 인자 생략 (default)
-        val centeredDefault = state.centeredHorizontally(
-            viewportWidthPx = 2000f,
-            contentWidthPx = 1000f
+    // ========================================================================
+    // centered Tests (T5 — 가로 + 세로 양축 중앙 초기 배치 산식)
+    // ========================================================================
+
+    @Test
+    fun `centered places content at both-axis center (real device A4)`() {
+        // T5 — 실기기 viewport 2330x1494, A4 contentW=2314.96 / pageHeight=3274.02, fit-whole scale.
+        // offsetX = (2314.96 - 2330)/2 = -7.52, offsetY = (3274.02 - 1494)/2 = +890.01.
+        val state = TransformState.IDENTITY
+        val fitScale = 0.4198f
+
+        val centered = state.centered(
+            viewportWidthPx = 2330f,
+            viewportHeightPx = 1494f,
+            contentWidthPx = 2314.96f,
+            pageHeightPx = 3274.02f,
+            scale = fitScale
         )
 
-        // Then - DEFAULT_SCALE = 1.0 보존
+        assertEquals(-7.52f, centered.offsetX, 0.01f)
+        assertEquals(890.01f, centered.offsetY, 0.01f) // 양수 — 세로 중앙
+        assertEquals(fitScale, centered.scale, 0.001f) // scale 보존
+    }
+
+    @Test
+    fun `centered offsetX is negative when content narrower than viewport`() {
+        // T5 — contentW < viewportW → offsetX = (1000 - 2000)/2 = -500.
+        val centered = TransformState.IDENTITY.centered(
+            viewportWidthPx = 2000f,
+            viewportHeightPx = 1500f,
+            contentWidthPx = 1000f,
+            pageHeightPx = 800f,
+            scale = 1.0f
+        )
+
+        assertEquals(-500f, centered.offsetX, 0.001f)
+        // offsetY = (800 - 1500)/2 = -350.
+        assertEquals(-350f, centered.offsetY, 0.001f)
+    }
+
+    @Test
+    fun `centered offsetX is positive when content wider than viewport`() {
+        // T5 — contentW > viewportW → offsetX = (1600 - 1000)/2 = +300 (가로 스크롤).
+        val centered = TransformState.IDENTITY.centered(
+            viewportWidthPx = 1000f,
+            viewportHeightPx = 800f,
+            contentWidthPx = 1600f,
+            pageHeightPx = 600f,
+            scale = 1.0f
+        )
+
+        assertEquals(300f, centered.offsetX, 0.001f)
+        // offsetY = (600 - 800)/2 = -100.
+        assertEquals(-100f, centered.offsetY, 0.001f)
+    }
+
+    @Test
+    fun `centered offsetY is positive when first page shorter than viewport`() {
+        // T5 — pageHeight < viewportH → offsetY > 0 (페이지가 viewport 안에서 세로 중앙).
+        val centered = TransformState.IDENTITY.centered(
+            viewportWidthPx = 2000f,
+            viewportHeightPx = 1494f,
+            contentWidthPx = 1800f,
+            pageHeightPx = 3274.02f,
+            scale = 0.42f
+        )
+
+        // offsetY = (3274.02 - 1494)/2 = 890.01 (양수).
+        assertEquals(890.01f, centered.offsetY, 0.01f)
+        assertTrue("offsetY must be positive (page shorter than viewport)", centered.offsetY > 0f)
+    }
+
+    @Test
+    fun `centered offset is scale-independent`() {
+        // T5 — 산식이 scale 인자에 의존하지 않음 (offset 은 scale 무관, scale 만 갱신).
+        val a = TransformState.IDENTITY.centered(
+            viewportWidthPx = 2000f, viewportHeightPx = 1500f,
+            contentWidthPx = 1000f, pageHeightPx = 800f, scale = 0.25f
+        )
+        val b = TransformState.IDENTITY.centered(
+            viewportWidthPx = 2000f, viewportHeightPx = 1500f,
+            contentWidthPx = 1000f, pageHeightPx = 800f, scale = 4.0f
+        )
+
+        assertEquals(a.offsetX, b.offsetX, 0.0f)
+        assertEquals(a.offsetY, b.offsetY, 0.0f)
+        assertEquals(0.25f, a.scale, 0.001f)
+        assertEquals(4.0f, b.scale, 0.001f)
+    }
+
+    @Test
+    fun `centered preserves passed scale argument default`() {
+        // T5 — scale 인자 생략 시 DEFAULT_SCALE(1.0) 보존.
+        val centeredDefault = TransformState.IDENTITY.centered(
+            viewportWidthPx = 2000f,
+            viewportHeightPx = 1500f,
+            contentWidthPx = 1000f,
+            pageHeightPx = 800f
+        )
+
         assertEquals(TransformState.DEFAULT_SCALE, centeredDefault.scale, 0.001f)
-        assertEquals(1.0f, centeredDefault.scale, 0.001f)
     }
 
     // ========================================================================
