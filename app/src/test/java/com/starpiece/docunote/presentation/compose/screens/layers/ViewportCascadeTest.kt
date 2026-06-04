@@ -126,7 +126,8 @@ class ViewportCascadeTest {
         assertEquals(sentinel, result)
 
         // constrainTransform 에 전달된 것은 zoom→pan cascade 결과.
-        val expectedZoomed = base.zoom(factor = 1.5f, pivotX = 50f, pivotY = 60f)
+        // zoom pivot 은 viewport 중앙(Px=800/2=400, Py=600/2=300) 보정 후 전달: centroid(50,60) → (-350,-240).
+        val expectedZoomed = base.zoom(factor = 1.5f, pivotX = 50f - 400f, pivotY = 60f - 300f)
         val expectedPanned = expectedZoomed.pan(
             deltaScreenX = -10f,
             deltaScreenY = -20f,
@@ -137,6 +138,80 @@ class ViewportCascadeTest {
         verify(exactly = 1) {
             mockCalculator.constrainTransform(document, expectedPanned, IntSize(800, 600), CoordinateSystem.DEFAULT_DPI)
         }
+    }
+
+    /**
+     * 중앙 screen pivot forward 모델: `screenCoord = (content − offset)·scale + P·(1 − scale)`.
+     * graphicsLayer transformOrigin 이 viewport 중앙(P = viewport/2)에 놓인 라이브 합성과 동형.
+     */
+    private fun screenForward(content: Float, offset: Float, scale: Float, pivotCenter: Float): Float =
+        (content - offset) * scale + pivotCenter * (1f - scale)
+
+    /** 화면 좌표 → content 좌표 (위 forward 의 역). */
+    private fun screenToContent(screen: Float, offset: Float, scale: Float, pivotCenter: Float): Float =
+        (screen - pivotCenter * (1f - scale)) / scale + offset
+
+    @Test
+    fun `zoom pivot 중앙 보정 — 화면 centroid 가 zoom 전후 같은 screen 위치에 양축 고정`() {
+        // viewport 2330x1494 (실기기), centroid 화면(200, 1200). 중앙 Px=1165, Py=747.
+        // 중앙 보정 pivot 은 viewportSize 에서 산출되므로 실측 viewportSize 를 전달하고,
+        // constrainTransform 은 입력 그대로 통과시키는 mock 으로 두어 zoom 산식만 isolate.
+        val viewport = IntSize(2330, 1494)
+        val pivotCx = viewport.width.toFloat() / 2f
+        val pivotCy = viewport.height.toFloat() / 2f
+        val base = TransformState(scale = 1.0f, offsetX = 50f, offsetY = 80f)
+        val centroidScreenX = 200f
+        val centroidScreenY = 1200f
+
+        val passthroughCalculator: ViewportCalculator = mockk()
+        val cascaded = slot<TransformState>()
+        every {
+            passthroughCalculator.constrainTransform(any(), capture(cascaded), any(), any())
+        } answers { cascaded.captured }
+
+        // 화면 centroid 위치에 현재 보이는 content 점.
+        val contentAtCentroidX = screenToContent(centroidScreenX, base.offsetX, base.scale, pivotCx)
+        val contentAtCentroidY = screenToContent(centroidScreenY, base.offsetY, base.scale, pivotCy)
+
+        // factor=0.5 zoom-out — viewportCascade 가 중앙 보정 pivot 으로 zoom 적용 (pan/constrain 무영향).
+        val result = viewportCascade(
+            base = base,
+            action = action(centroidX = centroidScreenX, centroidY = centroidScreenY, factor = 0.5f),
+            document = document,
+            viewportSize = viewport,
+            viewportCalculator = passthroughCalculator,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        // zoom 후 같은 content 점의 화면 위치가 centroid 에 양축 고정.
+        val newScreenX = screenForward(contentAtCentroidX, result.offsetX, result.scale, pivotCx)
+        val newScreenY = screenForward(contentAtCentroidY, result.offsetY, result.scale, pivotCy)
+        assertEquals(centroidScreenX, newScreenX, 1e-2f)
+        assertEquals(centroidScreenY, newScreenY, 1e-2f)
+    }
+
+    @Test
+    fun `중앙 보정 없는 raw centroid pivot 은 화면 centroid 가 drift — negative oracle`() {
+        // 보정이 없을 때(raw centroid 를 origin-relative pivot 으로 직접 사용) 화면 centroid 가 고정되지
+        // 않고 drift 함을 단정 — 중앙 보정의 필요성 가드.
+        val pivotCx = 1165f // viewport width 2330 / 2
+        val base = TransformState(scale = 1.0f, offsetX = 0f, offsetY = 0f)
+        val centroidScreenX = 200f
+
+        val contentAtCentroidX = screenToContent(centroidScreenX, base.offsetX, base.scale, pivotCx)
+
+        // 보정 없는 raw pivot 직접 zoom (중앙 보정 미적용 동작 모사).
+        val rawZoomed = base.zoom(factor = 0.5f, pivotX = centroidScreenX, pivotY = 0f)
+        val driftedScreenX = screenForward(contentAtCentroidX, rawZoomed.offsetX, rawZoomed.scale, pivotCx)
+
+        // drift 발생 (≈ Px·(1−scale) − centroid·(1−scale) 규모). 고정되지 않음.
+        val drift = kotlin.math.abs(driftedScreenX - centroidScreenX)
+        org.junit.Assert.assertTrue(
+            "raw centroid pivot 은 화면 centroid 를 고정하지 못하고 drift 해야 함 (drift=$drift)",
+            drift > 100f
+        )
+        // 실기기 수치 정합: (1165 − 200)·(1 − 0.5) = 582.5px drift.
+        assertEquals(582.5f, drift, 1e-1f)
     }
 
     @Test

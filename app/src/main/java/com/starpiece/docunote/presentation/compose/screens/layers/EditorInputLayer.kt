@@ -1691,8 +1691,12 @@ private fun executeActions(
  * 1-finger pan(`factor=1f`)과 2-finger pinch zoom + pan 이 모두 이 cascade 로 합류한다(viewport 변형
  * 단일 합류 지점):
  *
- * 1. [TransformState.zoom] — `factor` 배율을 `centroid` 를 pivot 으로 적용. 1-finger pan 은 `factor=1f`
- *    이라 scale 불변(pivot 무영향) — pan 만 적용된다.
+ * 1. [TransformState.zoom] — `factor` 배율을 `centroid` 를 pivot 으로 적용하되, viewport 중앙 screen
+ *    pivot(`Px = viewportSize.width/2`, `Py = viewportSize.height/2`) 모델에 맞춰 화면 centroid 를
+ *    중앙 기준 상대좌표(`centroid.x − Px`, `centroid.y − Py`)로 보정해 전달한다. [TransformState.zoom]
+ *    본문은 origin-relative pivot 순수 계약(domain)이므로, 화면 centroid 가 zoom 전후 같은 screen 위치에
+ *    고정되려면 이 중앙 보정이 양축에 필요하다(보정 없으면 화면 우/하단 centroid 일수록 drift 발생).
+ *    1-finger pan 은 `factor=1f` 이라 scale 불변(pivot 무영향) — pan 만 적용된다.
  * 2. [TransformState.pan] — `panDelta`(화면 px 증분)를 부호 반전(`-`)해 screen→content 변환과 함께
  *    적용. 부호 반전 = finger 이동 방향과 viewport 이동 방향 반대(finger 아래로 → content 위로).
  *    `scale` 은 zoom 갱신 후 값(`zoomed.scale`).
@@ -1712,10 +1716,14 @@ internal fun viewportCascade(
     viewportCalculator: ViewportCalculator,
     dpi: Float
 ): TransformState {
+    // viewport 중앙 screen pivot 보정 — screen centroid 를 중앙(Px, Py) 기준 상대좌표로 변환해
+    // origin-relative zoom 계약과 정합(화면 centroid 가 zoom 전후 같은 screen 위치에 고정).
+    val pivotCenterX = viewportSize.width.toFloat() / 2f
+    val pivotCenterY = viewportSize.height.toFloat() / 2f
     val zoomed = base.zoom(
         factor = action.factor,
-        pivotX = action.centroid.x,
-        pivotY = action.centroid.y
+        pivotX = action.centroid.x - pivotCenterX,
+        pivotY = action.centroid.y - pivotCenterY
     )
     val panned = zoomed.pan(
         deltaScreenX = -action.panDelta.x,
