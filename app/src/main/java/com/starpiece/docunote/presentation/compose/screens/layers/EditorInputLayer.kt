@@ -122,7 +122,7 @@ private const val TAG = "EditorInputLayer"
  * 본 Composable 은 [com.starpiece.docunote.presentation.compose.screens.EditorCanvas] 의 outer Box
  * 직접 자식으로 placement 된다 — graphicsLayer 외부 → pointer event 좌표가 screen space(zoomed).
  * 좌표 inverse transform 은 [InputCoordinateResolver.contentPixelToPageLocalEMU] 의 transformState /
- * transformOriginFraction lambda cascading 으로 매 호출 fresh read 한다([pointerInput] key 미포함 —
+ * transformOriginScreen pivot lambda cascading 으로 매 호출 fresh read 한다([pointerInput] key 미포함 —
  * key 에 추가하면 gesture 진행 중 awaitEachGesture coroutine 이 self-cancel 된다). [transformStateProvider] /
  * [viewportSizeProvider] 도 같은 이유로 lambda fresh read 만 사용하고 key 에 포함하지 않는다.
  *
@@ -157,12 +157,12 @@ private const val TAG = "EditorInputLayer"
  * @param viewportSizeProvider 현재 viewport pixel [IntSize] 의 fresh read lambda —
  *   [ViewportCalculator.constrainTransform] 의 pan boundary clamp 산출 source. closure stale capture
  *   차단을 위해 [pointerInput] key 에 미포함한다. default `{ IntSize.Zero }`.
- * @param transformOriginFractionXProvider graphicsLayer [androidx.compose.ui.graphics.TransformOrigin]
- *   X fraction (0~1) 의 fresh read lambda — pinch zoom anchor 의 X pivot 환산 source. default `{ 0f }`
- *   (pivot top-left). [pointerInput] key 미포함.
- * @param transformOriginFractionYProvider graphicsLayer [androidx.compose.ui.graphics.TransformOrigin]
- *   Y fraction (0~1) 의 fresh read lambda — pinch zoom anchor 의 Y pivot 환산 source. default `{ 0f }`
- *   (pivot top-left). [pointerInput] key 미포함.
+ * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
+ *   (Px = viewportWidth / 2) 의 fresh read lambda — [TransformState.screenToContent] inverse 에
+ *   직접 공급. default `{ 0f }` (pivot top-left). [pointerInput] key 미포함.
+ * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
+ *   (Py = viewportHeight / 2) 의 fresh read lambda — [TransformState.screenToContent] inverse 에
+ *   직접 공급. default `{ 0f }` (pivot top-left). [pointerInput] key 미포함.
  * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `DpiConstants.densityToDpi(LocalDensity.current.density)`).
  * @param onTapDispatched `TextTap` 의 [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback
  *   (호출자가 invisible BasicTextField 포커스 / IME 표시 수행). default `{}` (IME 활성화 0).
@@ -192,8 +192,8 @@ fun EditorInputLayer(
     editorViewModel: EditorViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
-    transformOriginFractionXProvider: () -> Float = { 0f },
-    transformOriginFractionYProvider: () -> Float = { 0f },
+    transformOriginScreenXProvider: () -> Float = { 0f },
+    transformOriginScreenYProvider: () -> Float = { 0f },
     dpi: Float,
     onTapDispatched: () -> Unit = {},
     onViewportTransform: (TransformState) -> Unit = {},
@@ -231,8 +231,8 @@ fun EditorInputLayer(
                             shapeViewModel = shapeViewModel,
                             inputCoordinateResolver = inputCoordinateResolver,
                             transformStateProvider = transformStateProvider,
-                            transformOriginFractionXProvider = transformOriginFractionXProvider,
-                            transformOriginFractionYProvider = transformOriginFractionYProvider,
+                            transformOriginScreenXProvider = transformOriginScreenXProvider,
+                            transformOriginScreenYProvider = transformOriginScreenYProvider,
                             dpi = dpi
                         )
                         return@awaitEachGesture
@@ -253,8 +253,8 @@ fun EditorInputLayer(
                             handwritingViewModel = handwritingViewModel,
                             inputCoordinateResolver = inputCoordinateResolver,
                             transformStateProvider = transformStateProvider,
-                            transformOriginFractionXProvider = transformOriginFractionXProvider,
-                            transformOriginFractionYProvider = transformOriginFractionYProvider,
+                            transformOriginScreenXProvider = transformOriginScreenXProvider,
+                            transformOriginScreenYProvider = transformOriginScreenYProvider,
                             dpi = dpi
                         )
                         return@awaitEachGesture
@@ -288,8 +288,8 @@ fun EditorInputLayer(
                             editorViewModel = editorViewModel,
                             inputCoordinateResolver = inputCoordinateResolver,
                             transformStateProvider = transformStateProvider,
-                            transformOriginFractionXProvider = transformOriginFractionXProvider,
-                            transformOriginFractionYProvider = transformOriginFractionYProvider,
+                            transformOriginScreenXProvider = transformOriginScreenXProvider,
+                            transformOriginScreenYProvider = transformOriginScreenYProvider,
                             dpi = dpi,
                             onTapDispatched = onTapDispatched,
                             onViewportTransform = onViewportTransform,
@@ -308,8 +308,8 @@ fun EditorInputLayer(
                         elementControllers = elementControllers,
                         inputCoordinateResolver = inputCoordinateResolver,
                         transformStateProvider = transformStateProvider,
-                        transformOriginFractionXProvider = transformOriginFractionXProvider,
-                        transformOriginFractionYProvider = transformOriginFractionYProvider,
+                        transformOriginScreenXProvider = transformOriginScreenXProvider,
+                        transformOriginScreenYProvider = transformOriginScreenYProvider,
                         dpi = dpi
                     )
                     val ctx = GestureContext(
@@ -345,8 +345,8 @@ fun EditorInputLayer(
                         editorViewModel = editorViewModel,
                         inputCoordinateResolver = inputCoordinateResolver,
                         transformStateProvider = transformStateProvider,
-                        transformOriginFractionXProvider = transformOriginFractionXProvider,
-                        transformOriginFractionYProvider = transformOriginFractionYProvider,
+                        transformOriginScreenXProvider = transformOriginScreenXProvider,
+                        transformOriginScreenYProvider = transformOriginScreenYProvider,
                         dpi = dpi,
                         onTapDispatched = onTapDispatched,
                         onViewportTransform = onViewportTransform,
@@ -375,8 +375,8 @@ fun EditorInputLayer(
                                 editorViewModel = editorViewModel,
                                 inputCoordinateResolver = inputCoordinateResolver,
                                 transformStateProvider = transformStateProvider,
-                                transformOriginFractionXProvider = transformOriginFractionXProvider,
-                                transformOriginFractionYProvider = transformOriginFractionYProvider,
+                                transformOriginScreenXProvider = transformOriginScreenXProvider,
+                                transformOriginScreenYProvider = transformOriginScreenYProvider,
                                 dpi = dpi,
                                 onTapDispatched = onTapDispatched,
                                 onViewportTransform = onViewportTransform,
@@ -403,8 +403,8 @@ fun EditorInputLayer(
                                 editorViewModel = editorViewModel,
                                 inputCoordinateResolver = inputCoordinateResolver,
                                 transformStateProvider = transformStateProvider,
-                                transformOriginFractionXProvider = transformOriginFractionXProvider,
-                                transformOriginFractionYProvider = transformOriginFractionYProvider,
+                                transformOriginScreenXProvider = transformOriginScreenXProvider,
+                                transformOriginScreenYProvider = transformOriginScreenYProvider,
                                 dpi = dpi,
                                 onTapDispatched = onTapDispatched,
                                 onViewportTransform = onViewportTransform,
@@ -431,8 +431,8 @@ fun EditorInputLayer(
                             editorViewModel = editorViewModel,
                             inputCoordinateResolver = inputCoordinateResolver,
                             transformStateProvider = transformStateProvider,
-                            transformOriginFractionXProvider = transformOriginFractionXProvider,
-                            transformOriginFractionYProvider = transformOriginFractionYProvider,
+                            transformOriginScreenXProvider = transformOriginScreenXProvider,
+                            transformOriginScreenYProvider = transformOriginScreenYProvider,
                             dpi = dpi,
                             onTapDispatched = onTapDispatched,
                             onViewportTransform = onViewportTransform,
@@ -498,8 +498,8 @@ internal fun resolveHit(
     elementControllers: ElementControllerSet?,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
-    transformOriginFractionXProvider: () -> Float,
-    transformOriginFractionYProvider: () -> Float,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
     dpi: Float
 ): HitTarget {
     val firstHit = inputCoordinateResolver.contentPixelToPageLocalEMU(
@@ -508,8 +508,8 @@ internal fun resolveHit(
         contentY = downPosition.y,
         dpi = dpi,
         transformStateProvider = transformStateProvider,
-        transformOriginFractionXProvider = transformOriginFractionXProvider,
-        transformOriginFractionYProvider = transformOriginFractionYProvider
+        transformOriginScreenXProvider = transformOriginScreenXProvider,
+        transformOriginScreenYProvider = transformOriginScreenYProvider
     ) ?: return HitTarget.Empty
 
     if (elementControllers != null) {
@@ -585,8 +585,8 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
     editorViewModel: EditorViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
-    transformOriginFractionXProvider: () -> Float,
-    transformOriginFractionYProvider: () -> Float,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
     dpi: Float,
     onTapDispatched: () -> Unit,
     onViewportTransform: (TransformState) -> Unit,
@@ -621,8 +621,8 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
             editorViewModel = editorViewModel,
             inputCoordinateResolver = inputCoordinateResolver,
             transformStateProvider = transformStateProvider,
-            transformOriginFractionXProvider = transformOriginFractionXProvider,
-            transformOriginFractionYProvider = transformOriginFractionYProvider,
+            transformOriginScreenXProvider = transformOriginScreenXProvider,
+            transformOriginScreenYProvider = transformOriginScreenYProvider,
             dpi = dpi,
             onTapDispatched = onTapDispatched,
             onViewportTransform = onViewportTransform,
@@ -715,20 +715,14 @@ private suspend fun AwaitPointerEventScope.pumpLoop(
  *   (). 본 helper 안 firstHit + drag loop 의 두 호출 site 에 lambda
  *   자체가 cascading 되며, [InputCoordinateResolver.contentPixelToPageLocalEMU] 본문 첫 줄에서
  *   `transformStateProvider()` invoke 가 fresh TransformState 를 산출.
- * @param transformOriginFractionXProvider graphicsLayer
- *   [androidx.compose.ui.graphics.TransformOrigin] X fraction (0~1) 의 fresh read lambda
- *   (  — + 정합 —
- *   sibling lambda 패턴). 본 helper 안 firstHit + drag loop 의 두 호출 site 에 lambda 자체가
- *   cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 본문 안에서 cumulative content
- *   width pixel 곱으로 screen pixel pivot 환산 → [TransformState.screenToContent] 의 inverse
- *   transform pivot 결선 ( 회복).
- * @param transformOriginFractionYProvider graphicsLayer
- *   [androidx.compose.ui.graphics.TransformOrigin] Y fraction (0~1) 의 fresh read lambda
- *   (  — + 정합 —
- *   sibling lambda 패턴). 본 helper 안 firstHit + drag loop 의 두 호출 site 에 lambda 자체가
- *   cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 본문 안에서 cumulative content
- *   height pixel 곱으로 screen pixel pivot 환산 → [TransformState.screenToContent] 의 inverse
- *   transform pivot 결선 ( 회복).
+ * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
+ *   (Px = viewportWidth / 2) 의 fresh read lambda. 본 helper 안 firstHit + drag loop 의 두 호출
+ *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
+ *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
+ * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
+ *   (Py = viewportHeight / 2) 의 fresh read lambda. 본 helper 안 firstHit + drag loop 의 두 호출
+ *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
+ *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
  */
 private suspend fun AwaitPointerEventScope.runStrokePath(
@@ -739,8 +733,8 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     handwritingViewModel: HandwritingViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
-    transformOriginFractionXProvider: () -> Float,
-    transformOriginFractionYProvider: () -> Float,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
     dpi: Float
 ) {
     // 첫 down 시점에 이미 multi-touch 라면 (e.g., 2 finger 동시 down) 즉시 gesture 종료 —
@@ -751,22 +745,18 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
     }
 
     // first hit — content-pixel → page-local EMU 변환.
-    //     — transformStateProvider lambda cascading (
-    //   + 정합 —  의 transformState snapshot 인자 폐기).
-    //     — transformOriginFraction lambda cascading (
-    //   + 정합 —  sibling lambda 패턴 —  회복).
     //   outer Box pointerInput 좌표 = screen space (zoomed) → InputCoordinateResolver.contentPixelToPageLocalEMU
     //   의 본문 첫 줄 `transformStateProvider()` invoke 가 fresh TransformState 산출 +
-    //   `transformOriginFractionXProvider()` / `transformOriginFractionYProvider()` invoke 가 fresh
-    //   pivot fraction 산출 → screenToContent inverse 정확 적용 (closure stale capture 차단).
+    //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke 가 fresh
+    //   screen-px pivot (Px/Py) 산출 → screenToContent inverse 정확 적용 (closure stale capture 차단).
     val firstHit: PageLocalHit = inputCoordinateResolver.contentPixelToPageLocalEMU(
         document = document,
         contentX = firstDown.position.x,
         contentY = firstDown.position.y,
         dpi = dpi,
         transformStateProvider = transformStateProvider,
-        transformOriginFractionXProvider = transformOriginFractionXProvider,
-        transformOriginFractionYProvider = transformOriginFractionYProvider
+        transformOriginScreenXProvider = transformOriginScreenXProvider,
+        transformOriginScreenYProvider = transformOriginScreenYProvider
     ) ?: run {
         // 어느 page 에도 hit 안 함 (cumulative content 영역 밖) — gesture 종료.
         if (BuildConfig.DEBUG) {
@@ -798,8 +788,8 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
             handwritingViewModel = handwritingViewModel,
             inputCoordinateResolver = inputCoordinateResolver,
             transformStateProvider = transformStateProvider,
-            transformOriginFractionXProvider = transformOriginFractionXProvider,
-            transformOriginFractionYProvider = transformOriginFractionYProvider,
+            transformOriginScreenXProvider = transformOriginScreenXProvider,
+            transformOriginScreenYProvider = transformOriginScreenYProvider,
             dpi = dpi
         )
         return
@@ -873,23 +863,18 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
             return
         } else {
             // drag — continueLiveStroke (page-local EMU 변환).
-            //     — transformStateProvider lambda cascading
-            //   (+ 정합 —  의 transformState
-            //   snapshot 인자 폐기).
-            //     — transformOriginFraction lambda cascading
-            //   (+ 정합 —  sibling —
-            //   회복). drag move 좌표 = screen space (zoomed) → 본문 첫 줄 `transformStateProvider()` /
-            //   `transformOriginFractionXProvider()` / `transformOriginFractionYProvider()` invoke fresh
-            //   read → inverse transform pivot 정확 적용 (gesture 진행 중 zoom anchor 변화 시점에도
-            //   closure stale capture 차단).
+            //   drag move 좌표 = screen space (zoomed) → 본문 첫 줄 `transformStateProvider()` /
+            //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke fresh
+            //   read → screen-px pivot (Px/Py) 로 inverse transform 정확 적용 (gesture 진행 중 zoom
+            //   anchor 변화 시점에도 closure stale capture 차단).
             val hit = inputCoordinateResolver.contentPixelToPageLocalEMU(
                 document = document,
                 contentX = change.position.x,
                 contentY = change.position.y,
                 dpi = dpi,
                 transformStateProvider = transformStateProvider,
-                transformOriginFractionXProvider = transformOriginFractionXProvider,
-                transformOriginFractionYProvider = transformOriginFractionYProvider
+                transformOriginScreenXProvider = transformOriginScreenXProvider,
+                transformOriginScreenYProvider = transformOriginScreenYProvider
             )
             if (hit != null) {
                 // PointEMU.x/y (Long EMU,    정합) → StrokePoint(x: Long, y: Long, ...)
@@ -957,20 +942,14 @@ private suspend fun AwaitPointerEventScope.runStrokePath(
  *   transform 결선을 매 호출 fresh read 로 보장 — 본 helper 안 drag loop 의 호출 site 에 lambda
  *   자체가 cascading. firstHit 산출 시점은 caller ([runStrokePath]) 가 자체 cascading 적용.
  *   gesture 진행 중 zoom / pan 변화 시점에도 closure stale capture 차단 ().
- * @param transformOriginFractionXProvider graphicsLayer
- *   [androidx.compose.ui.graphics.TransformOrigin] X fraction (0~1) 의 fresh read lambda
- *   (  — + 정합 —
- *   sibling lambda 패턴). 본 helper 안 drag loop 의 호출 site 에 lambda 자체가 cascading —
- *   [InputCoordinateResolver.contentPixelToPageLocalEMU] 본문 안에서 cumulative content width pixel 곱으로
- *   screen pixel pivot 환산 → [TransformState.screenToContent] 의 inverse transform pivot 결선
- *   ( 회복).
- * @param transformOriginFractionYProvider graphicsLayer
- *   [androidx.compose.ui.graphics.TransformOrigin] Y fraction (0~1) 의 fresh read lambda
- *   (  — + 정합 —
- *   sibling lambda 패턴). 본 helper 안 drag loop 의 호출 site 에 lambda 자체가 cascading —
- *   [InputCoordinateResolver.contentPixelToPageLocalEMU] 본문 안에서 cumulative content height pixel 곱으로
- *   screen pixel pivot 환산 → [TransformState.screenToContent] 의 inverse transform pivot 결선
- *   ( 회복).
+ * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
+ *   (Px = viewportWidth / 2) 의 fresh read lambda. 본 helper 안 drag loop 의 호출 site 에 lambda
+ *   자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
+ *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
+ * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
+ *   (Py = viewportHeight / 2) 의 fresh read lambda. 본 helper 안 drag loop 의 호출 site 에 lambda
+ *   자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
+ *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
  *
  * @see HandwritingViewModel.eraseStrokeElementsAt
@@ -986,8 +965,8 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
     handwritingViewModel: HandwritingViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
-    transformOriginFractionXProvider: () -> Float,
-    transformOriginFractionYProvider: () -> Float,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
     dpi: Float
 ) {
     // 1. targetPageId 결정 — resolveTargetPageId 위임 (+ 정합).
@@ -1060,23 +1039,18 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
             return
         } else {
             // drag — per-frame eraseStrokeElementsAt.
-            //     — transformStateProvider lambda cascading
-            //   (+ 정합 —  의 transformState
-            //   snapshot 인자 폐기).
-            //     — transformOriginFraction lambda cascading
-            //   (+ 정합 —  sibling —
-            //   회복). drag move 좌표 = screen space (zoomed) → 본문 첫 줄 `transformStateProvider()` /
-            //   `transformOriginFractionXProvider()` / `transformOriginFractionYProvider()` invoke fresh
-            //   read → inverse transform pivot 정확 적용 (gesture 진행 중 zoom anchor 변화 시점에도
-            //   closure stale capture 차단).
+            //   drag move 좌표 = screen space (zoomed) → 본문 첫 줄 `transformStateProvider()` /
+            //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke fresh
+            //   read → screen-px pivot (Px/Py) 로 inverse transform 정확 적용 (gesture 진행 중 zoom
+            //   anchor 변화 시점에도 closure stale capture 차단).
             val hit = inputCoordinateResolver.contentPixelToPageLocalEMU(
                 document = document,
                 contentX = change.position.x,
                 contentY = change.position.y,
                 dpi = dpi,
                 transformStateProvider = transformStateProvider,
-                transformOriginFractionXProvider = transformOriginFractionXProvider,
-                transformOriginFractionYProvider = transformOriginFractionYProvider
+                transformOriginScreenXProvider = transformOriginScreenXProvider,
+                transformOriginScreenYProvider = transformOriginScreenYProvider
             )
             if (hit != null) {
                 // PointEMU.x/y (Long EMU,    정합) / pointToEMU (Long EMU 반환,
@@ -1135,16 +1109,12 @@ private suspend fun AwaitPointerEventScope.runEraserPath(
  *   cascading — tap 의 content pixel 좌표 (screen space, zoomed) → page-local EMU 환산 시점에
  *   `transformStateProvider()` invoke fresh read → inverse transform 적용 (closure stale capture
  *   차단).
- * @param transformOriginFractionXProvider graphicsLayer
- *   [androidx.compose.ui.graphics.TransformOrigin] X fraction (0~1) 의 fresh read lambda
- *   (  — + 정합 —
- *   sibling lambda 패턴). [dispatchTapAtContentPixel] 호출 site 로 lambda 자체가 cascading —
- *   tap up 시점의 inverse transform pivot 결선 ( 회복).
- * @param transformOriginFractionYProvider graphicsLayer
- *   [androidx.compose.ui.graphics.TransformOrigin] Y fraction (0~1) 의 fresh read lambda
- *   (  — + 정합 —
- *   sibling lambda 패턴). [dispatchTapAtContentPixel] 호출 site 로 lambda 자체가 cascading —
- *   tap up 시점의 inverse transform pivot 결선 ( 회복).
+ * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
+ *   (Px = viewportWidth / 2) 의 fresh read lambda. [dispatchTapAtContentPixel] 호출 site 로
+ *   lambda 자체가 cascading — tap up 시점 [TransformState.screenToContent] inverse pivot 에 직접 공급.
+ * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
+ *   (Py = viewportHeight / 2) 의 fresh read lambda. [dispatchTapAtContentPixel] 호출 site 로
+ *   lambda 자체가 cascading — tap up 시점 [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
  * @param onTapDispatched [EditorCommand.MoveCursor] dispatch 직후 호출되는 callback.
  */
@@ -1155,8 +1125,8 @@ private suspend fun AwaitPointerEventScope.runTapPath(
     editorViewModel: EditorViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
-    transformOriginFractionXProvider: () -> Float,
-    transformOriginFractionYProvider: () -> Float,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
     dpi: Float,
     onTapDispatched: () -> Unit
 ) {
@@ -1206,8 +1176,8 @@ private suspend fun AwaitPointerEventScope.runTapPath(
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = inputCoordinateResolver,
                     transformStateProvider = transformStateProvider,
-                    transformOriginFractionXProvider = transformOriginFractionXProvider,
-                    transformOriginFractionYProvider = transformOriginFractionYProvider,
+                    transformOriginScreenXProvider = transformOriginScreenXProvider,
+                    transformOriginScreenYProvider = transformOriginScreenYProvider,
                     dpi = dpi,
                     contentX = change.position.x,
                     contentY = change.position.y,
@@ -1235,18 +1205,12 @@ private suspend fun AwaitPointerEventScope.runTapPath(
  *   transform 결선을 매 호출 fresh read 로 보장 — tap 의 [contentX] / [contentY] (screen space,
  *   zoomed) → content space (unzoomed) 환산 시점에 `transformStateProvider()` invoke 가 fresh
  *   TransformState 산출 (closure stale capture 차단).
- * @param transformOriginFractionXProvider graphicsLayer
- *   [androidx.compose.ui.graphics.TransformOrigin] X fraction (0~1) 의 fresh read lambda
- *   (  — + 정합 —
- *   sibling lambda 패턴). [InputCoordinateResolver.contentPixelToPageLocalEMU] 안에서 cumulative content
- *   width pixel 곱으로 screen pixel pivot 환산 → [TransformState.screenToContent] 의 inverse
- *   transform pivot 결선 ( 회복).
- * @param transformOriginFractionYProvider graphicsLayer
- *   [androidx.compose.ui.graphics.TransformOrigin] Y fraction (0~1) 의 fresh read lambda
- *   (  — + 정합 —
- *   sibling lambda 패턴). [InputCoordinateResolver.contentPixelToPageLocalEMU] 안에서 cumulative content
- *   height pixel 곱으로 screen pixel pivot 환산 → [TransformState.screenToContent] 의 inverse
- *   transform pivot 결선 ( 회복).
+ * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
+ *   (Px = viewportWidth / 2) 의 fresh read lambda — [InputCoordinateResolver.contentPixelToPageLocalEMU]
+ *   가 [TransformState.screenToContent] inverse pivot 에 직접 공급.
+ * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
+ *   (Py = viewportHeight / 2) 의 fresh read lambda — [InputCoordinateResolver.contentPixelToPageLocalEMU]
+ *   가 [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
  * @param contentX tap 의 content space x (px).  이후 outer Box (graphicsLayer
  *   외부) 의 screen space (zoomed) 좌표 —  이후 본 함수가
@@ -1263,8 +1227,8 @@ private fun dispatchTapAtContentPixel(
     editorViewModel: EditorViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
-    transformOriginFractionXProvider: () -> Float,
-    transformOriginFractionYProvider: () -> Float,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
     dpi: Float,
     contentX: Float,
     contentY: Float,
@@ -1276,8 +1240,8 @@ private fun dispatchTapAtContentPixel(
         contentY = contentY,
         dpi = dpi,
         transformStateProvider = transformStateProvider,
-        transformOriginFractionXProvider = transformOriginFractionXProvider,
-        transformOriginFractionYProvider = transformOriginFractionYProvider
+        transformOriginScreenXProvider = transformOriginScreenXProvider,
+        transformOriginScreenYProvider = transformOriginScreenYProvider
     )
 
     // 정합 — 빈 영역 tap (hit == null) 은 dispatch 0.
@@ -1416,20 +1380,14 @@ private fun resolveTargetPageId(
  *   transform 결선을 매 호출 fresh read 로 보장 — 본 helper 안 firstHit + drag loop 의 두 호출
  *   site 에 lambda 자체가 cascading. gesture 진행 중 zoom / pan 변화 시점에도 closure stale
  *   capture 차단 ().
- * @param transformOriginFractionXProvider graphicsLayer
- *   [androidx.compose.ui.graphics.TransformOrigin] X fraction (0~1) 의 fresh read lambda
- *   (  — + 정합 —
- *   sibling lambda 패턴). 본 helper 안 firstHit + drag loop 의 두 호출 site 에 lambda 자체가
- *   cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 본문 안에서 cumulative content
- *   width pixel 곱으로 screen pixel pivot 환산 → [TransformState.screenToContent] 의 inverse
- *   transform pivot 결선 ( 회복).
- * @param transformOriginFractionYProvider graphicsLayer
- *   [androidx.compose.ui.graphics.TransformOrigin] Y fraction (0~1) 의 fresh read lambda
- *   (  — + 정합 —
- *   sibling lambda 패턴). 본 helper 안 firstHit + drag loop 의 두 호출 site 에 lambda 자체가
- *   cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 본문 안에서 cumulative content
- *   height pixel 곱으로 screen pixel pivot 환산 → [TransformState.screenToContent] 의 inverse
- *   transform pivot 결선 ( 회복).
+ * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen pixels
+ *   (Px = viewportWidth / 2) 의 fresh read lambda. 본 helper 안 firstHit + drag loop 의 두 호출
+ *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
+ *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
+ * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen pixels
+ *   (Py = viewportHeight / 2) 의 fresh read lambda. 본 helper 안 firstHit + drag loop 의 두 호출
+ *   site 에 lambda 자체가 cascading — [InputCoordinateResolver.contentPixelToPageLocalEMU] 가
+ *   [TransformState.screenToContent] inverse pivot 에 직접 공급.
  * @param dpi content space pixel ↔ EMU 변환의 dpi.
  *
  * @see ShapeViewModel.startDrawing
@@ -1445,8 +1403,8 @@ private suspend fun AwaitPointerEventScope.runShapePath(
     shapeViewModel: ShapeViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
-    transformOriginFractionXProvider: () -> Float,
-    transformOriginFractionYProvider: () -> Float,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
     dpi: Float
 ) {
     // 첫 down 시점에 이미 multi-touch 라면 (e.g., 2 finger 동시 down) 즉시 gesture 종료 —
@@ -1458,22 +1416,18 @@ private suspend fun AwaitPointerEventScope.runShapePath(
     }
 
     // 1. first hit — content-pixel → page-local EMU 변환.
-    //     — transformStateProvider lambda cascading (
-    //   + 정합 —  의 transformState snapshot 인자 폐기).
-    //     — transformOriginFraction lambda cascading (
-    //   + 정합 —  sibling lambda 패턴 —  회복).
     //   outer Box pointerInput 좌표 = screen space (zoomed) → InputCoordinateResolver.contentPixelToPageLocalEMU
     //   의 본문 첫 줄 `transformStateProvider()` invoke 가 fresh TransformState 산출 +
-    //   `transformOriginFractionXProvider()` / `transformOriginFractionYProvider()` invoke 가 fresh
-    //   pivot fraction 산출 → screenToContent inverse 정확 적용 (closure stale capture 차단).
+    //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke 가 fresh
+    //   screen-px pivot (Px/Py) 산출 → screenToContent inverse 정확 적용 (closure stale capture 차단).
     val firstHit: PageLocalHit = inputCoordinateResolver.contentPixelToPageLocalEMU(
         document = document,
         contentX = firstDown.position.x,
         contentY = firstDown.position.y,
         dpi = dpi,
         transformStateProvider = transformStateProvider,
-        transformOriginFractionXProvider = transformOriginFractionXProvider,
-        transformOriginFractionYProvider = transformOriginFractionYProvider
+        transformOriginScreenXProvider = transformOriginScreenXProvider,
+        transformOriginScreenYProvider = transformOriginScreenYProvider
     ) ?: run {
         // 어느 page 에도 hit 안 함 (cumulative content 영역 밖) — gesture 종료.
         if (BuildConfig.DEBUG) {
@@ -1548,23 +1502,18 @@ private suspend fun AwaitPointerEventScope.runShapePath(
         } else {
             // drag — updateDrawing (page-local PointEMU 변환 → ShapeViewModel.liveShapeState 갱신
             //   → ShapeLayer 의 collectAsState 자연 시각화 — SSoT 정합).
-            //     — transformStateProvider lambda cascading
-            //   (+ 정합 —  의 transformState
-            //   snapshot 인자 폐기).
-            //     — transformOriginFraction lambda cascading
-            //   (+ 정합 —  sibling —
-            //   회복). drag move 좌표 = screen space (zoomed) → 본문 첫 줄 `transformStateProvider()` /
-            //   `transformOriginFractionXProvider()` / `transformOriginFractionYProvider()` invoke fresh
-            //   read → inverse transform pivot 정확 적용 (gesture 진행 중 zoom anchor 변화 시점에도
-            //   closure stale capture 차단).
+            //   drag move 좌표 = screen space (zoomed) → 본문 첫 줄 `transformStateProvider()` /
+            //   `transformOriginScreenXProvider()` / `transformOriginScreenYProvider()` invoke fresh
+            //   read → screen-px pivot (Px/Py) 로 inverse transform 정확 적용 (gesture 진행 중 zoom
+            //   anchor 변화 시점에도 closure stale capture 차단).
             val hit = inputCoordinateResolver.contentPixelToPageLocalEMU(
                 document = document,
                 contentX = change.position.x,
                 contentY = change.position.y,
                 dpi = dpi,
                 transformStateProvider = transformStateProvider,
-                transformOriginFractionXProvider = transformOriginFractionXProvider,
-                transformOriginFractionYProvider = transformOriginFractionYProvider
+                transformOriginScreenXProvider = transformOriginScreenXProvider,
+                transformOriginScreenYProvider = transformOriginScreenYProvider
             )
             if (hit != null) {
                 shapeViewModel.updateDrawing(hit.point)
@@ -1614,8 +1563,8 @@ private fun executeActions(
     editorViewModel: EditorViewModel,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
-    transformOriginFractionXProvider: () -> Float,
-    transformOriginFractionYProvider: () -> Float,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
     dpi: Float,
     onTapDispatched: () -> Unit,
     onViewportTransform: (TransformState) -> Unit,
@@ -1641,8 +1590,8 @@ private fun executeActions(
                     session = session,
                     inputCoordinateResolver = inputCoordinateResolver,
                     transformStateProvider = transformStateProvider,
-                    transformOriginFractionXProvider = transformOriginFractionXProvider,
-                    transformOriginFractionYProvider = transformOriginFractionYProvider,
+                    transformOriginScreenXProvider = transformOriginScreenXProvider,
+                    transformOriginScreenYProvider = transformOriginScreenYProvider,
                     dpi = dpi
                 )
                 change.consume()
@@ -1684,8 +1633,8 @@ private fun executeActions(
                     editorViewModel = editorViewModel,
                     inputCoordinateResolver = inputCoordinateResolver,
                     transformStateProvider = transformStateProvider,
-                    transformOriginFractionXProvider = transformOriginFractionXProvider,
-                    transformOriginFractionYProvider = transformOriginFractionYProvider,
+                    transformOriginScreenXProvider = transformOriginScreenXProvider,
+                    transformOriginScreenYProvider = transformOriginScreenYProvider,
                     dpi = dpi,
                     contentX = action.pos.x,
                     contentY = action.pos.y,
@@ -1936,8 +1885,8 @@ private fun executeElementDrag(
     session: ElementManipulationSession,
     inputCoordinateResolver: InputCoordinateResolver,
     transformStateProvider: () -> TransformState,
-    transformOriginFractionXProvider: () -> Float,
-    transformOriginFractionYProvider: () -> Float,
+    transformOriginScreenXProvider: () -> Float,
+    transformOriginScreenYProvider: () -> Float,
     dpi: Float
 ) {
     val controller = session.activeController ?: return
@@ -1950,8 +1899,8 @@ private fun executeElementDrag(
         contentY = pos.y,
         dpi = dpi,
         transformStateProvider = transformStateProvider,
-        transformOriginFractionXProvider = transformOriginFractionXProvider,
-        transformOriginFractionYProvider = transformOriginFractionYProvider
+        transformOriginScreenXProvider = transformOriginScreenXProvider,
+        transformOriginScreenYProvider = transformOriginScreenYProvider
     ) ?: return
     if (curHit.pageId != previousHit.pageId) {
         // page-local 좌표계 불일치 — frame skip (page 경계 넘는 차분 방지).

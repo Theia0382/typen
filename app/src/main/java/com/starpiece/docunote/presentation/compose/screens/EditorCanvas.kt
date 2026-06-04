@@ -734,6 +734,12 @@ fun EditorCanvas(
                 editorViewModel = editorViewModel,
                 inputCoordinateResolver = inputCoordinateResolver,
                 transformStateProvider = { transformState },
+                // graphicsLayer transformOrigin pivot 을 screen pixels (Px = viewportWidth/2,
+                //   Py = viewportHeight/2) 로 직접 공급 — fraction 아님. graphicsLayer 의 fraction
+                //   pivot ((Px/paddedW, Py/paddedH)) 과 동일 화면점을 screenToContent inverse 에서
+                //   재사용한다 (closure stale capture 차단을 위해 lambda fresh read).
+                transformOriginScreenXProvider = { viewportSize.width.toFloat() / 2f },
+                transformOriginScreenYProvider = { viewportSize.height.toFloat() / 2f },
                 dpi = dpi,
                 onTapDispatched = onTapDispatched,
                 // viewport 변형 단일 합류 — EditorInputLayer 가 산출한 constrain 된 TransformState 로
