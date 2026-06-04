@@ -233,11 +233,13 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
             val visibleHeightPx = viewportSize.height.toFloat() / clampedScale
 
             // EditorCanvas.kt graphicsLayer translationX 소비와 동일 (렌더 반영 관측).
+            val paddedInnerWidthPx = cumulativeContentWidthPx + 2f * visibleWidthPx
+            val paddedInnerHeightPx = 1f + 2f * visibleHeightPx
             Box(
                 modifier = Modifier
                     .requiredSize(
-                        width = with(density) { (cumulativeContentWidthPx + 2f * visibleWidthPx).toDp() },
-                        height = with(density) { (1f + 2f * visibleHeightPx).toDp() }
+                        width = with(density) { paddedInnerWidthPx.toDp() },
+                        height = with(density) { paddedInnerHeightPx.toDp() }
                     )
                     .graphicsLayer {
                         val tx = (-transformState.offsetX - visibleWidthPx) * transformState.scale
@@ -247,7 +249,12 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
                         translationY = (-transformState.offsetY - visibleHeightPx) * transformState.scale
                         scaleX = transformState.scale
                         scaleY = transformState.scale
-                        transformOrigin = TransformOrigin(0f, 0f)
+                        // EditorCanvas.kt 와 동일 — graphicsLayer pivot 을 viewport 중앙 screen
+                        //   point (Px, Py) 에 고정 (Px/paddedW, Py/paddedH fraction). scale-불변 중앙.
+                        transformOrigin = TransformOrigin(
+                            pivotFractionX = (viewportSize.width.toFloat() / 2f) / paddedInnerWidthPx,
+                            pivotFractionY = (viewportSize.height.toFloat() / 2f) / paddedInnerHeightPx
+                        )
                     }
             ) {}
         }
@@ -292,10 +299,20 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
         // 기대값 계산 (DEFAULT_DPI = 160).
         val dpi = CoordinateSystem.DEFAULT_DPI
         val contentWidthPx = viewportCalculator.computeCumulativeContentWidthPx(document, dpi)
-        val expectedCenterOffsetX = -(viewportWidth.toFloat() - contentWidthPx) / 2f
-        // graphicsLayer translationX @ center = (-offsetX - visibleW) * scale
-        //   = (-expectedCenterOffsetX - viewportWidth) * 1.0
-        val expectedTranslationX = (-expectedCenterOffsetX - viewportWidth.toFloat())
+        val firstPageHeightPx = viewportCalculator.computeFirstPageContentHeightPx(document, dpi)
+        // 가로 중앙 (X 중앙 수렴) — scale 무관. offsetX = (contentW − viewportW)/2 < 0.
+        val expectedCenterOffsetX = (contentWidthPx - viewportWidth.toFloat()) / 2f
+        // fit-whole scale (binding axis = 세로) < 1.0.
+        val expectedScale = TransformState.computeFitScale(
+            viewportWidthPx = viewportWidth.toFloat(),
+            viewportHeightPx = viewportHeight.toFloat(),
+            contentWidthPx = contentWidthPx,
+            pageHeightPx = firstPageHeightPx
+        )
+        // graphicsLayer translationX @ fit-whole center = (-offsetX − visibleW) * scale,
+        //   visibleW = viewportWidth / scale → (-offsetX * scale − viewportWidth).
+        val visibleWidthAtFit = viewportWidth.toFloat() / expectedScale
+        val expectedTranslationX = (-expectedCenterOffsetX - visibleWidthAtFit) * expectedScale
 
         // === 진단 리포트 (테스트 로그로 캡처) ===
         println("=== DOCUNOTE-205 center wiring 진단 ===")
@@ -324,6 +341,10 @@ class EditorCanvasCenterWiringDiagnosticTest : BaseTest() {
         assertThat(diag.committedOffsetX).isWithin(0.5f).of(expectedCenterOffsetX)
         // center 는 음수 offsetX (좌상단 IDENTITY=0 과 구별)
         assertThat(diag.committedOffsetX).isLessThan(0f)
+        // fit-whole retarget → commit 된 scale 이 fit-whole scale (< 1.0) 로 적용됨 (좌상단 IDENTITY
+        //   scale 1.0 과 구별 — scale-불변 정중앙 진입 봉인).
+        assertThat(diag.committedScale).isWithin(0.0001f).of(expectedScale)
+        assertThat(diag.committedScale).isLessThan(1.0f)
 
         // (c) graphicsLayer 렌더 반영
         assertThat(diag.lastTranslationX).isWithin(0.5f).of(expectedTranslationX)

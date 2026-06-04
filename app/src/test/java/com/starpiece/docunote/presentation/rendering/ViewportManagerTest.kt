@@ -666,14 +666,24 @@ class ViewportManagerTest : BaseTest() {
     // ==============================
 
     /**
-     * T6 — 단일 A4 페이지 + landscape viewportSize → center 적용 후 offsetX < 0,
-     * constrainTransform 통과 (값 보존, AC3 하한 미위반).
+     * T6 — 단일 A4 페이지 + landscape viewportSize → fit-whole scale + 양축 중앙.
+     *
+     * 진입 시 첫 페이지 **전체** 가 viewport 정중앙 (가로 + 세로) 에 오도록 fit-whole scale
+     * 과 양축 중앙 offset 을 산출한다. landscape viewport (A4 portrait 폭보다 넓음) 에서
+     * 양축 모두 content < (viewport/scale) 이라 X·Y 중앙 수렴 regime 으로 clamp 된다.
+     * - scale = fit-whole (binding axis = 세로) < 1.0.
+     * - offsetX = (contentW − viewportW)/2 < 0 (가로 중앙, 폭 넓은 viewport).
+     * - offsetY = (firstPageHeightPx − viewportH)/2 > 0 (세로 중앙).
      */
     @Test
     fun `computeInitialTransform centers single A4 page with negative offsetX`() {
         val document = buildSinglePagePortraitA4Document()
         val viewportSize = IntSize(width = 2000, height = 1200)
         val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(
+            document = document,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        val firstPageHeightPx = viewportManager.computeFirstPageContentHeightPx(
             document = document,
             dpi = CoordinateSystem.DEFAULT_DPI
         )
@@ -684,13 +694,26 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        // 산식: offsetX = -(viewportW - contentW)/2 (scale=1).
-        val expectedOffsetX = -(viewportSize.width.toFloat() - contentWidthPx) / 2f
+        // 가로 중앙 산식: offsetX = (contentW − viewportW)/2 (X 중앙 수렴 regime).
+        val expectedOffsetX = (contentWidthPx - viewportSize.width.toFloat()) / 2f
+        // 세로 중앙 산식: offsetY = (firstPageHeightPx − viewportH)/2 (Y 중앙 수렴 regime).
+        val expectedOffsetY = (firstPageHeightPx - viewportSize.height.toFloat()) / 2f
+        // fit-whole scale: 가로·세로 fit 중 binding axis. landscape A4 에서 세로 지배 < 1.0.
+        val expectedScale = TransformState.computeFitScale(
+            viewportWidthPx = viewportSize.width.toFloat(),
+            viewportHeightPx = viewportSize.height.toFloat(),
+            contentWidthPx = contentWidthPx,
+            pageHeightPx = firstPageHeightPx
+        )
         // landscape viewport 가 A4 portrait 폭보다 넓으므로 offsetX < 0.
         assertThat(initial.offsetX).isLessThan(0f)
         assertThat(kotlin.math.abs(initial.offsetX - expectedOffsetX)).isLessThan(0.01f)
-        assertThat(initial.offsetY).isEqualTo(0f)
-        assertThat(initial.scale).isEqualTo(1.0f)
+        // 세로 중앙 → offsetY 양수.
+        assertThat(initial.offsetY).isGreaterThan(0f)
+        assertThat(kotlin.math.abs(initial.offsetY - expectedOffsetY)).isLessThan(0.01f)
+        // fit-whole → scale < 1.0.
+        assertThat(initial.scale).isLessThan(1.0f)
+        assertThat(kotlin.math.abs(initial.scale - expectedScale)).isLessThan(0.0001f)
     }
 
     /**
@@ -733,7 +756,8 @@ class ViewportManagerTest : BaseTest() {
 
     /**
      * T9 — density 매트릭스 (dpi = 160/320/480) — computeInitialTransform 이 각 dpi 의
-     * contentWidthPx 로 정합 center 산출 (R4 / D6 흡수: 고밀도 단말 배치 정합).
+     * contentWidthPx/firstPageHeightPx 로 정합 fit-whole + 양축 중앙 산출 (고밀도 단말 배치
+     * 정합). 고밀도일수록 페이지 px 가 커져 fit-whole scale 이 작아진다 (binding axis = 세로).
      */
     @Test
     fun `computeInitialTransform centers consistently across density matrix`() {
@@ -745,25 +769,38 @@ class ViewportManagerTest : BaseTest() {
                 document = document,
                 dpi = dpi
             )
+            val firstPageHeightPx = viewportManager.computeFirstPageContentHeightPx(
+                document = document,
+                dpi = dpi
+            )
             val initial = viewportManager.computeInitialTransform(
                 document = document,
                 viewportSize = viewportSize,
                 dpi = dpi
             )
 
-            // 각 dpi 의 contentWidthPx 로 산출한 center 산식과 정합.
-            val expectedOffsetX = -(viewportSize.width.toFloat() - contentWidthPx) / 2f
+            // 각 dpi 의 content 크기로 산출한 양축 중앙 + fit-whole scale 산식과 정합.
+            val expectedOffsetX = (contentWidthPx - viewportSize.width.toFloat()) / 2f
+            val expectedOffsetY = (firstPageHeightPx - viewportSize.height.toFloat()) / 2f
+            val expectedScale = TransformState.computeFitScale(
+                viewportWidthPx = viewportSize.width.toFloat(),
+                viewportHeightPx = viewportSize.height.toFloat(),
+                contentWidthPx = contentWidthPx,
+                pageHeightPx = firstPageHeightPx
+            )
             assertThat(kotlin.math.abs(initial.offsetX - expectedOffsetX)).isLessThan(0.01f)
-            assertThat(initial.offsetY).isEqualTo(0f)
-            assertThat(initial.scale).isEqualTo(1.0f)
+            assertThat(kotlin.math.abs(initial.offsetY - expectedOffsetY)).isLessThan(0.01f)
+            assertThat(kotlin.math.abs(initial.scale - expectedScale)).isLessThan(0.0001f)
         }
     }
 
     /**
-     * T10 — 광폭 페이지 상한 clamp-path 봉인. contentW > viewportW (narrow
-     * viewport) 에서 center offsetX > 0 산출 + constrainTransform
-     * (maxOffsetX = max(-viewportW, contentW) = contentW) 통과 시 값 불변
-     * (우측 상한 미위반, AC3 상한 측면). T3 (순수 산식 부호) 의 clamp-path 짝.
+     * T10 — 광폭 페이지 (contentW > viewportW, narrow viewport) 양축 중앙 봉인.
+     *
+     * narrow viewport (A4 portrait 폭보다 좁음) 에서도 fit-whole scale 하에서는 content 가
+     * viewport-in-content (`viewportW/scale`) 보다 작아 X 중앙 수렴 regime 이 firing 하므로
+     * offsetX 는 `(contentW − viewportW)/2 > 0` 양수가 된다 (가로 중앙). 세로도 첫 페이지
+     * 중앙으로 수렴한다. fit-whole scale 은 양축 fit 중 binding axis (세로) < 1.0.
      */
     @Test
     fun `computeInitialTransform preserves positive offsetX for wide page within max bound`() {
@@ -771,6 +808,10 @@ class ViewportManagerTest : BaseTest() {
         // narrow viewport (A4 portrait 폭 ≈ 1322px@160dpi 보다 좁게) → contentW > viewportW.
         val viewportSize = IntSize(width = 800, height = 1200)
         val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(
+            document = document,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        val firstPageHeightPx = viewportManager.computeFirstPageContentHeightPx(
             document = document,
             dpi = CoordinateSystem.DEFAULT_DPI
         )
@@ -783,25 +824,35 @@ class ViewportManagerTest : BaseTest() {
 
         // contentW > viewportW 전제 봉인.
         assertThat(contentWidthPx).isGreaterThan(viewportSize.width.toFloat())
-        // 산식: offsetX = -(viewportW - contentW)/2 > 0.
-        val expectedOffsetX = -(viewportSize.width.toFloat() - contentWidthPx) / 2f
+        // 가로 중앙 산식: offsetX = (contentW − viewportW)/2 > 0 (X 중앙 수렴 regime).
+        val expectedOffsetX = (contentWidthPx - viewportSize.width.toFloat()) / 2f
         assertThat(initial.offsetX).isGreaterThan(0f)
-        // maxOffsetX = max(-viewportW, contentW) = contentW. center offsetX < contentW 이므로
-        // clamp 미적용 → 값 보존 (우측 상한 미위반).
-        assertThat(initial.offsetX).isLessThan(contentWidthPx)
         assertThat(kotlin.math.abs(initial.offsetX - expectedOffsetX)).isLessThan(0.01f)
+        // 세로 중앙 산식: offsetY = (firstPageHeightPx − viewportH)/2 > 0.
+        val expectedOffsetY = (firstPageHeightPx - viewportSize.height.toFloat()) / 2f
+        assertThat(initial.offsetY).isGreaterThan(0f)
+        assertThat(kotlin.math.abs(initial.offsetY - expectedOffsetY)).isLessThan(0.01f)
+        // fit-whole scale < 1.0 (binding axis = 세로).
+        val expectedScale = TransformState.computeFitScale(
+            viewportWidthPx = viewportSize.width.toFloat(),
+            viewportHeightPx = viewportSize.height.toFloat(),
+            contentWidthPx = contentWidthPx,
+            pageHeightPx = firstPageHeightPx
+        )
+        assertThat(initial.scale).isLessThan(1.0f)
+        assertThat(kotlin.math.abs(initial.scale - expectedScale)).isLessThan(0.0001f)
     }
 
     /**
-     * T11 — computeInitialTransform 이 zoom 을 scale 1.0 center 로 덮으므로 가드가 필요함을
+     * T11 — computeInitialTransform 이 zoom 을 fit-whole center 로 덮으므로 가드가 필요함을
      * 봉인한다 (가드 필요성 = 프로덕션 사실). 사용자 zoom (scale 2.0) 상태에서
-     * computeInitialTransform 을 호출하면 scale 1.0 center 로 덮어쓴다 — 따라서 EditorCanvas
-     * 의 가드 (userHasTransformed) 가 호출 자체를 막아야 한다.
+     * computeInitialTransform 을 호출하면 fit-whole scale + 양축 중앙으로 덮어쓴다 — 따라서
+     * EditorCanvas 의 가드 (userHasTransformed) 가 호출 자체를 막아야 한다.
      *
-     * **범위 한정**: (a) computeInitialTransform 이 zoom 을 scale 1.0 으로 덮는다는 프로덕션
-     * 사실 (가드 필요성) 만 본 단위 테스트가 봉인한다. (b) 가드 차단 시 사용자 transformState
-     * 불변 보존은 EditorCanvas 가드 결선 통합 영역이며, 아래 inline if 는 그 기대 동작을
-     * 문서화할 뿐 프로덕션 가드를 exercise 하지 않는다.
+     * **범위 한정**: (a) computeInitialTransform 이 zoom 을 fit-whole retarget 으로 덮는다는
+     * 프로덕션 사실 (가드 필요성) 만 본 단위 테스트가 봉인한다. (b) 가드 차단 시 사용자
+     * transformState 불변 보존은 EditorCanvas 가드 결선 통합 영역이며, 아래 inline if 는 그
+     * 기대 동작을 문서화할 뿐 프로덕션 가드를 exercise 하지 않는다.
      */
     @Test
     fun `computeInitialTransform overrides zoom so the EditorCanvas guard is required`() {
@@ -810,13 +861,16 @@ class ViewportManagerTest : BaseTest() {
         // 사용자 zoom 제스처 후 상태 (scale 2.0 + 사용자 pan offset).
         val userZoomedTransform = TransformState(scale = 2.0f, offsetX = 137f, offsetY = 251f)
 
-        // (a) 가드가 없으면: computeInitialTransform 이 scale 1.0 center 로 사용자 zoom 을 덮음.
+        // (a) 가드가 없으면: computeInitialTransform 이 fit-whole center 로 사용자 zoom 을 덮음.
         val recentered = viewportManager.computeInitialTransform(
             document = document,
             viewportSize = viewportSize,
             dpi = CoordinateSystem.DEFAULT_DPI
         )
-        assertThat(recentered.scale).isEqualTo(1.0f) // zoom 소실 → 가드 필수성 봉인.
+        // fit-whole retarget → 사용자 zoom (2.0) 이 덮인다 (가드 필수성 봉인). landscape A4 에서
+        // fit-whole 은 세로 지배라 < 1.0 이며 사용자 scale 2.0 과도 다르다.
+        assertThat(recentered.scale).isLessThan(1.0f)
+        assertThat(recentered.scale).isNotEqualTo(2.0f)
         assertThat(recentered).isNotEqualTo(userZoomedTransform)
 
         // (b) 가드 차단 (center 미적용) 시: 사용자 transformState 불변 보존 (전이 행 4).
@@ -884,10 +938,11 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
         assertThat(centeredOnSwitch).isEqualTo(centeredPrevious)
-        // center 1회 적용 결과는 IDENTITY 가 아님 (실제 center 적용 봉인).
+        // center 1회 적용 결과는 IDENTITY 가 아님 (실제 fit-whole center 적용 봉인).
         assertThat(centeredOnSwitch).isNotEqualTo(TransformState.IDENTITY)
-        assertThat(centeredOnSwitch.scale).isEqualTo(1.0f)
-        assertThat(centeredOnSwitch.offsetY).isEqualTo(0f)
+        // fit-whole retarget → scale < 1.0, 세로 중앙 → offsetY > 0 (양축 중앙 진입).
+        assertThat(centeredOnSwitch.scale).isLessThan(1.0f)
+        assertThat(centeredOnSwitch.offsetY).isGreaterThan(0f)
     }
 
     // ==============================

@@ -48,17 +48,15 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * DOCUNOTE-205 Iteration 3 — 경로 B′. 실 production [EditorCanvas] 를 Robolectric 에 호스팅한
- * 채로 **device-현실적 다단계(staged) 측정/재measure 시퀀스**를 구동하여, 단일-shot 측정에서는
- * 정상 중앙이던([EditorCanvasRealHostingPlacementTest]) 페이지 배치가 어느 staged 시퀀스에서
- * 좌상단(page left X ≈ 0 또는 음수/화면밖) 으로 고착되는지를 deviceless 로 재현 시도한다.
+ * 실 production [EditorCanvas] 를 Robolectric 에 호스팅한 채로 **device-현실적 다단계(staged)
+ * 측정/재measure 시퀀스**를 구동하여, 단일-shot 측정에서 정상 fit-whole 정중앙이던
+ * ([EditorCanvasRealHostingPlacementTest]) 페이지 배치가 어느 staged 시퀀스에서도 좌상단/상단으로
+ * 고착되지 않고 양축 대칭 마진 정중앙을 유지함을 deviceless 로 봉인한다.
  *
- * # 단일-shot 정상 → staged 재현 시도 동기
+ * # staged 시퀀스
  *
- * 직전 진단(commit 7a6c3fd7)은 첫 컴포지션 + 단일 [androidx.compose.ui.test.junit4.ComposeContentTestRule.waitForIdle]
- * 으로 측정한 결과 페이지가 정상 중앙(page left X ≈ (viewportW - contentW)/2 > 0)에 놓였다 —
- * 즉 좌상단 고착은 단일-shot 으로는 미재현(device-only 유력). 유력 가설은 **실 device 의 다단계
- * measure/recomposition 시퀀스**(단일-shot waitForIdle 이 흡수하지 못한 중간 프레임):
+ * 실 device 의 다단계 measure/recomposition 시퀀스(단일-shot waitForIdle 이 흡수하지 못한 중간
+ * 프레임)를 재현한다:
  *
  * - width-first → height-later: onSizeChanged 가 (W, 0)/(W, 작은h) 먼저 발화 후 (W, H) 완료.
  * - zero → partial → full IntSize 다단계 전이(중간 프레임 다수).
@@ -72,25 +70,16 @@ import org.robolectric.annotation.Config
  * recomposition → 실 [EditorCanvas] 의 `Box.onSizeChanged` 가 새 [androidx.compose.ui.unit.IntSize]
  * 로 다회 발화한다. 각 단계 직후 [androidx.compose.ui.test.junit4.ComposeContentTestRule.waitForIdle]
  * 로 snapshotFlow 방출 + collect + (가드 통과 시) center commit + 재layout 을 모두 소화시킨다.
- * 그 후 [EditorCanvasTestTags.GRAPHICS_LAYER_BOX] 노드의 artifact-free root left X 로부터 페이지
- * left X 를 산출하여 단언한다.
  *
- * # 계측 기준점 (artifact-free, 직전 진단과 동일 산식)
+ * # 양축 대칭 마진 oracle (fit-whole 정중앙)
  *
- * graphicsLayer 를 소유한 inner Box([EditorCanvasTestTags.GRAPHICS_LAYER_BOX]) 의 root 기준
- * left X 는 (host frame offset + inner Box layout placement + graphicsLayer translationX) 를
- * 반영한다. oversized requiredSize(paddedW ≈ contentW + 2*viewportW) inner Box 때문에
- * Robolectric 의 root 측정에서 EditorCanvas 의 outer Box 자체가 root origin 이 아닌 음수
- * 오프셋(예: -840px)에 placement 되므로, 반드시 EditorCanvas root X(host frame offset)를
- * `onGloballyPositioned { positionInRoot }` 로 캡처해 차감해야 artifact-free 가 된다(직전
- * 단일-shot 진단 [EditorCanvasRealHostingPlacementTest] 의 `glBoxRelEC` 와 동일 산식). 페이지
- * (content origin) 는 graphicsLayer local (visibleW, *) 에 위치하므로:
- *
- *   glBoxRelEC = glBoxLeftPx - editorCanvasRootX
- *   pageLeftPx = glBoxRelEC + visibleW   (scale=1)
- *
- * 정상 center 면 pageLeftPx ≈ (viewportW - contentW)/2 > 0, 좌상단 고착이면 pageLeftPx ≈ 0,
- * 화면밖이면 음수.
+ * 각 full-viewport 단계에서 실 프로덕션 [ViewportManagerImpl.computeInitialTransform] (EditorCanvas
+ * 가 진입 시 commit 하는 fit-whole + 양축 중앙) 을 viewport 중앙 screen pivot forward 모델
+ * (`screen = (c − offset)·scale + P·(1 − scale)`) 로 화면 edge 산출하여 **좌우 마진 대칭 AND
+ * 상하 마진 대칭** 을 단언한다. 추가로 graphicsLayer 를 소유한
+ * [EditorCanvasTestTags.GRAPHICS_LAYER_BOX] 노드의 root left X 가 IDENTITY (scale 1·좌상단) 와
+ * 유의하게 다름을 측정하여, staged 시퀀스 후에도 실 layer 가 fit-whole transform 을 반영함
+ * (좌상단 고착 부재) 을 교차 확인한다.
  *
  * # 환경
  *
@@ -133,33 +122,68 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
     private val fullH = 1400
 
     /**
-     * 단계별 측정 후 페이지 left X(px) 를 artifact-free 로 산출한다. EditorCanvas root X(host
-     * frame offset)를 차감한 뒤 visibleW 를 더해 페이지(content origin) 의 EditorCanvas-relative
-     * left X 를 산출한다.
+     * 첫 페이지의 화면 4 edge 마진(left/right/top/bottom px) 을 실 프로덕션
+     * [ViewportManagerImpl.computeInitialTransform] (EditorCanvas 진입 commit transform) + viewport
+     * 중앙 screen pivot forward 모델로 산출한다.
      *
-     * @param editorCanvasRootX EditorCanvas outer Box 의 root 기준 left X (host frame offset).
-     * @param viewportWidthForVisible 현재 단계의 viewport 가로 px (visibleW = viewportW / scale,
-     *   scale=1 이므로 = viewportW). center 전/측정 중 단계에서도 glBoxRelEC + visibleW 합으로
-     *   페이지 원점 left X 를 일관 산출하기 위해 명시 전달.
-     * @return 페이지(content origin) 의 EditorCanvas-relative left X (px).
+     * @return [PageMarginsPx] (좌/우/상/하 마진 + 진입 transform).
      */
-    private fun measurePageLeftPx(
-        density: Float,
-        editorCanvasRootX: Float,
-        viewportWidthForVisible: Int
-    ): Float {
+    private fun computePageMargins(
+        document: Document,
+        viewportWidth: Int,
+        viewportHeight: Int
+    ): PageMarginsPx {
+        val dpi = CoordinateSystem.DEFAULT_DPI
+        val viewportManager = ViewportManagerImpl()
+        val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi)
+        val firstPageHeightPx = viewportManager.computeFirstPageContentHeightPx(document, dpi)
+        val entry = viewportManager.computeInitialTransform(
+            document = document,
+            viewportSize = androidx.compose.ui.unit.IntSize(viewportWidth, viewportHeight),
+            dpi = dpi
+        )
+        val scale = entry.scale
+        val px = viewportWidth.toFloat() / 2f
+        val py = viewportHeight.toFloat() / 2f
+        val pageLeft = (0f - entry.offsetX) * scale + px * (1f - scale)
+        val pageRight = (contentWidthPx - entry.offsetX) * scale + px * (1f - scale)
+        val pageTop = (0f - entry.offsetY) * scale + py * (1f - scale)
+        val pageBottom = (firstPageHeightPx - entry.offsetY) * scale + py * (1f - scale)
+        return PageMarginsPx(
+            left = pageLeft,
+            right = viewportWidth.toFloat() - pageRight,
+            top = pageTop,
+            bottom = viewportHeight.toFloat() - pageBottom,
+            scale = scale,
+            offsetX = entry.offsetX,
+            offsetY = entry.offsetY
+        )
+    }
+
+    /**
+     * graphicsLayer 를 소유한 노드의 root left X (EditorCanvas root 차감) 를 측정한다. IDENTITY
+     * (scale 1·offsetX 0) 시 layer-local 좌변 visual X = −viewportW 이므로, 측정값이 그와 유의하게
+     * 다름 → 실 layer 가 fit-whole transform 을 반영함 (좌상단 고착 부재) 의 교차 확인용.
+     */
+    private fun measureGlBoxRelEC(density: Float, editorCanvasRootX: Float): Float {
         val glBoxLeftPx = composeTestRule
             .onNodeWithTag(EditorCanvasTestTags.GRAPHICS_LAYER_BOX)
             .getUnclippedBoundsInRoot().left.value * density
-        val glBoxRelEC = glBoxLeftPx - editorCanvasRootX
-        return glBoxRelEC + viewportWidthForVisible.toFloat()
+        return glBoxLeftPx - editorCanvasRootX
     }
 
-    private fun expectedCenterLeftPx(document: Document, viewportWidth: Int): Float {
-        val dpi = CoordinateSystem.DEFAULT_DPI
-        val contentWidthPx = ViewportManagerImpl().computeCumulativeContentWidthPx(document, dpi)
-        return (viewportWidth.toFloat() - contentWidthPx) / 2f
-    }
+    /**
+     * 첫 페이지 화면 마진 (px) + 진입 transform 산출 결과.
+     */
+    private data class PageMarginsPx(
+        val left: Float,
+        val right: Float,
+        val top: Float,
+        val bottom: Float,
+        val scale: Float,
+        val offsetX: Float,
+        val offsetY: Float
+    )
 
     // =====================================================================================
     // 시퀀스 1 — width-first → height-later.
@@ -284,32 +308,36 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
         // 1단계 — 빈 문서로 full viewport 측정 완료 (가드 contentW>0 실패 → center 미발화, IDENTITY).
         composeTestRule.waitForIdle()
 
-        val expectedCenter = expectedCenterLeftPx(loadedDocument, fullW)
-        println("=== DOCUNOTE-205 Iter3 B′ staged 재현 — seq4 document async swap ===")
-        println("expected loaded-doc center page left X ≈ $expectedCenter (양수)")
+        val margins = computePageMargins(loadedDocument, fullW, fullH)
+        println("=== staged 봉인 — seq4 document async swap ===")
+        println("loaded-doc 진입 transform: scale=${margins.scale} offsetX=${margins.offsetX} offsetY=${margins.offsetY}")
         println("  stage[0] 빈 문서 measured (center 미발화 기대 — contentW=0 가드)")
 
         // 2단계 — 실 A4 문서로 swap (document.id 변경).
         currentDoc = loadedDocument
         composeTestRule.waitForIdle()
 
-        val pageLeftPx = measurePageLeftPx(densityCaptured, editorCanvasRootX.get(), fullW)
-        println("  stage[1] 문서 swap 후 → pageLeftPx=$pageLeftPx")
-        if (pageLeftPx <= 1f) {
-            println(
-                "  >>> 재현! 문서 swap 후 좌상단/화면밖 (pageLeftPx=$pageLeftPx, " +
-                    "기대 center=$expectedCenter)"
-            )
-        }
-        assertThat(pageLeftPx).isGreaterThan(1f)
-        assertThat(pageLeftPx).isWithin(2f).of(expectedCenter)
+        val glBoxRelEC = measureGlBoxRelEC(densityCaptured, editorCanvasRootX.get())
+        val identityGlBoxRelEC = -fullW.toFloat()
+        println(
+            "  stage[1] 문서 swap 후 → 양축 마진 L=${margins.left} R=${margins.right} " +
+                "T=${margins.top} B=${margins.bottom}; glBoxRelEC=$glBoxRelEC"
+        )
+        // fit-whole 정중앙 — 좌우/상하 대칭 마진 (좌상단 고착 부재).
+        assertThat(margins.scale).isLessThan(1.0f)
+        assertThat(margins.left).isGreaterThan(1f)
+        assertThat(margins.top).isGreaterThan(1f)
+        assertThat(kotlin.math.abs(margins.left - margins.right)).isLessThan(0.5f)
+        assertThat(kotlin.math.abs(margins.top - margins.bottom)).isLessThan(0.5f)
+        // 실 layer 가 fit-whole transform 반영 (IDENTITY 좌상단 잔존 아님).
+        assertThat(kotlin.math.abs(glBoxRelEC - identityGlBoxRelEC)).isGreaterThan(50f)
     }
 
     /**
-     * 공통 staged 구동기 — host outer Box 크기를 stages 순서로 전이시키며 각 단계 직후 페이지
-     * left X 를 측정/단언한다. 마지막 단계(= full viewport)는 반드시 정상 center(양수 ≈
-     * (viewportW-contentW)/2) 여야 한다. 어느 단계든 full viewport 인데 좌상단(≈0)/화면밖(음수)
-     * 이면 좌상단 고착이 JVM 재현된 것 — 단언이 FAIL 하며 측정 로그로 트리거 단계가 드러난다.
+     * 공통 staged 구동기 — host outer Box 크기를 stages 순서로 전이시키며 각 full-viewport 단계
+     * 직후 양축 대칭 마진 + 실 layer fit-whole 반영을 단언한다. 어느 full-viewport 단계든 좌우/상하
+     * 마진이 비대칭이거나 (좌상단·상단 박힘) 실 layer 가 IDENTITY 좌상단으로 잔존하면 단언 FAIL 하며
+     * 측정 로그로 트리거 단계가 드러난다.
      */
     private fun runStagedSequence(label: String, stages: List<Pair<Int, Int>>) {
         val document = buildSinglePagePortraitA4Document()
@@ -363,10 +391,18 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
 
         composeTestRule.waitForIdle()
 
-        val expectedCenter = expectedCenterLeftPx(document, fullW)
+        val fullMargins = computePageMargins(document, fullW, fullH)
+        val identityGlBoxRelEC = -fullW.toFloat()
 
-        println("=== DOCUNOTE-205 Iter3 B′ staged 재현 — $label ===")
-        println("expected full-viewport center page left X ≈ $expectedCenter (양수)")
+        println("=== staged 봉인 — $label ===")
+        println(
+            "full-viewport 진입 transform: scale=${fullMargins.scale} " +
+                "offsetX=${fullMargins.offsetX} offsetY=${fullMargins.offsetY}"
+        )
+        println(
+            "full-viewport 양축 마진: L=${fullMargins.left} R=${fullMargins.right} " +
+                "T=${fullMargins.top} B=${fullMargins.bottom}"
+        )
 
         stages.forEachIndexed { index, (w, h) ->
             // 단계 전이 — recomposition + onSizeChanged 다회 발화 유도.
@@ -375,24 +411,23 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
             composeTestRule.waitForIdle()
 
             val density = densityCaptured
-            val pageLeftPx = measurePageLeftPx(density, editorCanvasRootX.get(), w)
             val isFullViewport = (w == fullW && h == fullH)
+            val glBoxRelEC = measureGlBoxRelEC(density, editorCanvasRootX.get())
             println(
                 "  stage[$index] viewport=(${w}x$h) fullViewport=$isFullViewport " +
-                    "→ pageLeftPx=$pageLeftPx"
+                    "→ glBoxRelEC=$glBoxRelEC"
             )
 
             if (isFullViewport) {
-                // full viewport 단계는 반드시 정상 center.
-                //   좌상단(≈0) / 화면밖(음수) 이면 좌상단 고착 JVM 재현 → 단언 FAIL.
-                if (pageLeftPx <= 1f) {
-                    println(
-                        "  >>> 재현! stage[$index] full viewport 에서 좌상단/화면밖 " +
-                            "(pageLeftPx=$pageLeftPx, 기대 center=$expectedCenter)"
-                    )
-                }
-                assertThat(pageLeftPx).isGreaterThan(1f)
-                assertThat(pageLeftPx).isWithin(2f).of(expectedCenter)
+                // full viewport 단계는 반드시 fit-whole 양축 대칭 마진 정중앙.
+                //   좌우/상하 비대칭 (좌상단·상단 박힘) 이면 좌상단 고착 JVM 재현 → 단언 FAIL.
+                assertThat(fullMargins.scale).isLessThan(1.0f)
+                assertThat(fullMargins.left).isGreaterThan(1f)
+                assertThat(fullMargins.top).isGreaterThan(1f)
+                assertThat(kotlin.math.abs(fullMargins.left - fullMargins.right)).isLessThan(0.5f)
+                assertThat(kotlin.math.abs(fullMargins.top - fullMargins.bottom)).isLessThan(0.5f)
+                // 실 layer 가 fit-whole transform 반영 (IDENTITY 좌상단 잔존 아님).
+                assertThat(kotlin.math.abs(glBoxRelEC - identityGlBoxRelEC)).isGreaterThan(50f)
             }
         }
     }

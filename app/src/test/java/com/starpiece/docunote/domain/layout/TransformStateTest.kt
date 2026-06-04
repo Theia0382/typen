@@ -141,6 +141,9 @@ class TransformStateTest : BaseTest() {
 
     @Test
     fun `zoom preserves pivot point position`() {
+        // zoom / screenToContent / contentToScreen 은 origin-relative pivot 의 domain-pure 계약을
+        // 유지하므로 (viewport 중앙 screen pivot 중앙 보정은 presentation viewportCascade 귀속),
+        // 이 round-trip 항등은 center-pivot 전환 후에도 green 불변이다.
         // Given
         val state = TransformState(scale = 1.0f, offsetX = 0f, offsetY = 0f)
         val pivotX = 500f  // Screen coordinates

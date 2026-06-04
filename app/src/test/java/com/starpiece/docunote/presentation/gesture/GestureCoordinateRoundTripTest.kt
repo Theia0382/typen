@@ -12,13 +12,15 @@ import org.junit.Test
  * # 배경
  *
  * 통합 제스처 엔진은 화면 px([Point2D])와 문서 EMU([PointEMU]) 두 좌표 공간을 가른다. element
- * grab base 는 down 시점에 화면 px → page-local EMU 로 1회 baking 되고, 렌더 forward(graphicsLayer
- * `TransformOrigin(0,0)`)와 입력 inverse(`screenToContent`)가 동일 pivot=(0,0) 을 공유한다. 입력
- * 단일화 후에도 이 round-trip 이 깨지지 않아야 zoom 후 element tap 이 정확히 선택된다.
+ * grab base 는 down 시점에 화면 px → page-local EMU 로 1회 baking 된다. 렌더 forward 와 입력
+ * inverse(`screenToContent`)는 viewport 중앙 screen pivot(`screen = (c − offset)·scale +
+ * P·(1 − scale)`)을 공유하지만, 본 테스트가 고정하는 **순수 px ↔ EMU 변환 자체**
+ * ([CoordinateSystem.pixelToEMU]/`emuToPixel`)는 DPI 환산만으로 pivot/scale/pan 과 무관하다.
+ * 입력 단일화 후에도 이 변환 round-trip 이 깨지지 않아야 zoom 후 element tap 이 정확히 선택된다.
  *
- * 본 테스트는 그 좌표 변환의 **순수 스칼라/2D 정합**(pivot=(0,0), scale=1, pan=0 기준선)을
- * 단위 수준에서 고정한다. viewport 변환(zoom/pan)을 합성한 end-to-end 정합은 Instrumented
- * 검증 영역이며, 본 단위 테스트는 그 기반인 단위 변환 자체의 가역성을 보장한다.
+ * 본 테스트는 그 좌표 변환의 **순수 스칼라/2D 정합**(DPI 환산 단위 변환)을 단위 수준에서
+ * 고정한다. viewport 변환(pivot/zoom/pan)을 합성한 end-to-end 정합은 Instrumented 검증 영역이며,
+ * 본 단위 테스트는 그 기반인 단위 변환 자체의 가역성을 보장한다.
  *
  * # 검증 영역
  *
@@ -90,10 +92,12 @@ class GestureCoordinateRoundTripTest {
     }
 
     /**
-     * 원점 불변 — pivot=(0,0) 기준선에서 (0,0) px 는 (0,0) EMU, 다시 (0,0) px 로 정확 사상.
+     * 원점 불변 — (0px) 는 (0 EMU), 다시 (0px) 로 정확 사상. 순수 DPI 환산 변환의 고정점이 원점
+     * 임을 보장한다 (zoom 후 element tap 정합의 기반).
      *
-     * 렌더 forward(`TransformOrigin(0,0)`)와 입력 inverse 가 공유하는 pivot 의 고정점이 (0,0)
-     * 임을 보장한다(zoom 후 element tap 정합의 기반).
+     * viewport 중앙 screen pivot forward `screen = (c − offset)·scale + P·(1 − scale)` 의 pivot
+     * 항은 scale=1 에서 0 이 되고, 본 테스트는 그와 무관한 px ↔ EMU 환산만 검증하므로 pivot 모델
+     * 전환과 무관하게 불변이다.
      */
     @Test
     fun `origin maps to origin exactly across all DPI`() {
