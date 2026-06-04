@@ -864,8 +864,8 @@ object EditorCanvasTestTags {
     /**
      * graphicsLayer 가 적용된 inner Box 태그 — `requiredSize(paddedW, paddedH)` 로 padded 강제
      * layout 되는 노드. 이 노드의 root 기준 위치는 (inner Box layout placement + graphicsLayer
-     * translation) 의 합이다. [CONTENT_ANCHOR] 와의 차이를 통해 layout placement(Fork A) 와
-     * graphicsLayer translation(Fork B) 기여분을 분리 측정할 수 있다.
+     * translation) 의 합이다. [CONTENT_ANCHOR] 와의 차이를 통해 layout-placement 항 과
+     * graphicsLayer-translation 항 을 분리 측정할 수 있다.
      */
     const val GRAPHICS_LAYER_BOX: String = "editor_canvas_graphics_layer_box"
 }
