@@ -29,7 +29,7 @@ import org.robolectric.RobolectricTestRunner
  *
  * Test Coverage:
  * - getPageViewports (page-level culling, multi-page, zoom-aware culling)
- * - constrainTransform (scale clamp, pan boundary clamp, viewport-padding)
+ * - constrainTransform (scale clamp, 양축 중앙 수렴, 저배율 pan boundary)
  * - computeCumulativeContentHeightPx (single page, multi-page, empty pages)
  * - computeCumulativeContentWidthPx (max width policy)
  * - TransformState invariants (scale range)
@@ -333,14 +333,18 @@ class ViewportManagerTest : BaseTest() {
     }
 
     // ==============================
-    // viewport-padding Tests
+    // Pan boundary (forward 모델 역유도) Tests
     // ==============================
 
     /**
-     * viewport-padding 1 viewport-worth: 매우 큰 음수 offset 이 -visibleSize 안으로 clamp.
+     * content ≥ viewport (scale = 1.0) — top/left edge 가 화면 0 정지하는 minOffset (= 0,
+     * pivot 항 P·(1−scale) = 0). 큰 음수 offset 이 0 으로 clamp.
+     *
+     * A4 portrait (1322.83 × 1870.87 px @160dpi) vs viewport 1000×800: 양축 모두
+     * content ≥ visible (scale=1.0) 이라 (b) pan regime. minOffsetX = minOffsetY = 0.
      */
     @Test
-    fun `constrainTransform Pre144 viewport padding clamps minOffset to negative visibleSize`() {
+    fun `constrainTransform pan boundary clamps negative offset to top-left edge at scale 1`() {
         val document = buildSinglePagePortraitA4Document()
         val viewportSize = IntSize(width = 1000, height = 800)
         val excessiveNegative = TransformState(
@@ -356,15 +360,20 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        assertThat(constrained.offsetX).isEqualTo(-1000f)
-        assertThat(constrained.offsetY).isEqualTo(-800f)
+        // pivot 항 0 (scale=1.0) → minOffset = 0 (top/left edge 화면 0 정지).
+        assertThat(constrained.offsetX).isEqualTo(0f)
+        assertThat(constrained.offsetY).isEqualTo(0f)
     }
 
     /**
-     * scale 별 visibleSize 산식 검증 — zoom-out (scale = 0.5).
+     * 저배율 (scale = 0.5) — X 는 content < viewport 중앙 수렴, Y 는 content ≥ viewport
+     * pan regime 의 minOffsetY (pivot 항 반영) 으로 clamp.
+     *
+     * viewport 1000×800: visibleW = 2000 > content 1322.83 → X 중앙 수렴 161.42.
+     * visibleH = 1600 < cumulative 1870.87 → Y (b) pan, minOffsetY = Py·(1−0.5)/0.5 = 400.
      */
     @Test
-    fun `constrainTransform Pre144 scale aware visibleSize zoomedOut`() {
+    fun `constrainTransform zoomed out converges X center and clamps Y to pan boundary`() {
         val document = buildSinglePagePortraitA4Document()
         val viewportSize = IntSize(width = 1000, height = 800)
         val zoomedOut = TransformState(
@@ -380,15 +389,21 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        assertThat(constrained.offsetX).isEqualTo(-2000f)
-        assertThat(constrained.offsetY).isEqualTo(-1600f)
+        // X: content < visibleW → 중앙 수렴 (contentW − viewportW)/2.
+        assertThat(kotlin.math.abs(constrained.offsetX - 161.41733f)).isLessThan(0.01f)
+        // Y: content ≥ visibleH → minOffsetY = Py·(1−scale)/scale = 400.
+        assertThat(constrained.offsetY).isEqualTo(400f)
     }
 
     /**
-     * scale 별 visibleSize 산식 검증 — zoom-in (scale = 2.0).
+     * 고배율 (scale = 2.0) — 양축 모두 content ≥ viewport pan regime. pivot 항이 음수
+     * minOffset 을 만든다 (P·(1−2)/2 = −P/2).
+     *
+     * viewport 1000×800: visibleW = 500, visibleH = 400 둘 다 content 보다 작음 → 양축 (b).
+     * minOffsetX = 500·(−1)/2 = −250, minOffsetY = 400·(−1)/2 = −200.
      */
     @Test
-    fun `constrainTransform Pre144 scale aware visibleSize zoomedIn`() {
+    fun `constrainTransform zoomed in clamps both axes to pivot-aware min offset`() {
         val document = buildSinglePagePortraitA4Document()
         val viewportSize = IntSize(width = 1000, height = 800)
         val zoomedIn = TransformState(
@@ -404,15 +419,18 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        assertThat(constrained.offsetX).isEqualTo(-500f)
-        assertThat(constrained.offsetY).isEqualTo(-400f)
+        assertThat(constrained.offsetX).isEqualTo(-250f)
+        assertThat(constrained.offsetY).isEqualTo(-200f)
     }
 
     /**
-     * maxOffset 산식 검증 — contentSize positive 케이스.
+     * maxOffset 산식 검증 (scale = 1.0) — bottom/right edge 가 화면 viewport 정지하는
+     * 상한. 큰 양수 offset 이 `contentPixel − viewport` 로 clamp (pivot 항 0).
+     *
+     * maxOffsetX = 1322.83 − 1000 = 322.83, maxOffsetY = 1870.87 − 800 = 1070.87.
      */
     @Test
-    fun `constrainTransform Pre144 maxOffset is contentSize when contentSize positive`() {
+    fun `constrainTransform clamps positive offset to bottom-right edge at scale 1`() {
         val document = buildSinglePagePortraitA4Document()
         val viewportSize = IntSize(width = 1000, height = 800)
         val contentHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
@@ -430,10 +448,108 @@ class ViewportManagerTest : BaseTest() {
             dpi = CoordinateSystem.DEFAULT_DPI
         )
 
-        val offsetXDiff = kotlin.math.abs(constrained.offsetX - contentWidthPx)
-        assertThat(offsetXDiff).isLessThan(1f)
-        val offsetYDiff = kotlin.math.abs(constrained.offsetY - contentHeightPx)
-        assertThat(offsetYDiff).isLessThan(1f)
+        // scale=1.0 pivot 항 0 → maxOffset = contentPixel − viewport.
+        val expectedMaxOffsetX = contentWidthPx - viewportSize.width.toFloat()
+        val expectedMaxOffsetY = contentHeightPx - viewportSize.height.toFloat()
+        assertThat(kotlin.math.abs(constrained.offsetX - expectedMaxOffsetX)).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(constrained.offsetY - expectedMaxOffsetY)).isLessThan(0.01f)
+    }
+
+    /**
+     * T6 — content < viewport 양축 중앙 수렴 (scale 무관). 첫 페이지가 viewport-in-content
+     * (`viewport / scale`) 보다 가로·세로 모두 작으면 content 중심을 화면 중앙에 고정한다.
+     *
+     * viewport 2000×1000, scale = 0.5: visibleW = 4000 > content 1322.83, visibleH = 2000 >
+     * cumulative 1870.87 → 양축 중앙 수렴. offsetX = (1322.83 − 2000)/2 = −338.58,
+     * offsetY = (firstPage 1870.87 − 1000)/2 = 435.43.
+     */
+    @Test
+    fun `constrainTransform converges both axes to center when content fits viewport`() {
+        val document = buildSinglePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val offCenter = TransformState(
+            scale = 0.5f,
+            offsetX = -999_999f,
+            offsetY = 999_999f
+        )
+
+        val constrained = viewportManager.constrainTransform(
+            document = document,
+            transformState = offCenter,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(constrained.offsetX - (-338.58267f))).isLessThan(0.01f)
+        assertThat(kotlin.math.abs(constrained.offsetY - 435.43307f)).isLessThan(0.01f)
+    }
+
+    /**
+     * T6-Y — 단일 페이지 진입 fit-whole offsetY (세로 중앙) 가 중앙 수렴으로 보존된다.
+     * cumulative (= 단일 첫 페이지) < visibleHeightPx 이면 Y 는 `(firstPage − viewportH)/2`
+     * 세로 중앙으로 수렴하며, 입력 offsetY 와 무관하게 동일 결과 (scale 무관 중앙성).
+     *
+     * viewport 2000×1000, scale = 0.5: cumulative 1870.87 < visibleH 2000 → 세로 중앙
+     * 수렴 435.43. 입력 offsetY 를 임의로 바꿔도 같은 값.
+     */
+    @Test
+    fun `constrainTransform preserves vertical center for single page entry`() {
+        val document = buildSinglePagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+
+        val constrainedFromEntry = viewportManager.constrainTransform(
+            document = document,
+            transformState = TransformState(scale = 0.5f, offsetX = -338.58267f, offsetY = 435.43307f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        val constrainedFromArbitrary = viewportManager.constrainTransform(
+            document = document,
+            transformState = TransformState(scale = 0.5f, offsetX = -338.58267f, offsetY = 0f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        // 단일 페이지 세로 중앙은 입력 offsetY 와 무관하게 동일 (중앙 수렴 regime).
+        assertThat(kotlin.math.abs(constrainedFromEntry.offsetY - 435.43307f)).isLessThan(0.01f)
+        assertThat(constrainedFromArbitrary.offsetY).isEqualTo(constrainedFromEntry.offsetY)
+    }
+
+    /**
+     * T6-Y-multipage — 멀티페이지 저배율에서 Y 가 첫 페이지 중앙 으로 PIN 되지 않고 하위
+     * 페이지로 pan-down 가능함을 봉인한다. 중앙 수렴 **판정 기준** 이
+     * cumulative 전체 높이이므로, cumulative ≥ visibleHeightPx 인 멀티페이지에서는 (b) pan
+     * regime 으로 진입해 세로 스크롤이 차단되지 않는다.
+     *
+     * 2-page A4 (cumulative 3741.73 px), viewport 2000×1000, scale = 0.5: visibleH = 2000 <
+     * cumulative 3741.73 → (b) pan. 큰 양수 offsetY 가 maxOffsetY (page 2 bottom edge) 로
+     * clamp 되며, 이는 단일 페이지 중앙 (435.43) 보다 훨씬 큼 → page 2 reachable.
+     */
+    @Test
+    fun `constrainTransform allows pan-down to lower pages at low zoom multipage`() {
+        val document = buildTwoPagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val singlePageCenterY = 435.43307f // (firstPage − viewportH)/2 — PIN 되면 안 되는 값.
+
+        val pannedDown = viewportManager.constrainTransform(
+            document = document,
+            transformState = TransformState(scale = 0.5f, offsetX = -338.58267f, offsetY = 999_999f),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        // 멀티페이지 (b) pan regime — maxOffsetY = cumulative − (viewportH − Py·(1−scale))/scale.
+        val py = viewportSize.height.toFloat() / 2f
+        val scale = 0.5f
+        val cumulativeHeightPx = viewportManager.computeCumulativeContentHeightPx(
+            document,
+            CoordinateSystem.DEFAULT_DPI
+        )
+        val expectedMaxOffsetY =
+            cumulativeHeightPx - (viewportSize.height.toFloat() - py * (1f - scale)) / scale
+        assertThat(kotlin.math.abs(pannedDown.offsetY - expectedMaxOffsetY)).isLessThan(0.01f)
+        // 핵심: 단일 페이지 중앙 (435.43) 으로 PIN 되지 않고 하위 페이지로 전진 (offsetY 훨씬 큼).
+        assertThat(pannedDown.offsetY).isGreaterThan(singlePageCenterY)
     }
 
     // ==============================

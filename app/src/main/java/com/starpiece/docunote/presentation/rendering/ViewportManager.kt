@@ -199,20 +199,40 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
     }
 
     /**
-     * [Document] / [TransformState] / [IntSize] 기반 transform clamp.
+     * [Document] / [TransformState] / [IntSize] 기반 transform clamp (양축 중앙 수렴 +
+     * 저배율 pan 경계).
      *
-     * Document 영역 (cumulative pages content height) 와 [viewportSize] 를 토대로
-     * [TransformState] 의 scale 과 offset (pan boundary) 을 clamp 한다.
+     * viewport 중앙 screen pivot forward 모델
+     * (`screen = (c − offset)·scale + P·(1 − scale)`, `Px = viewportW/2`, `Py = viewportH/2`)
+     * 와 정합하도록 offset (content-px) 을 양축 각각 다음 두 regime 으로 clamp 한다.
      *
-     * Viewport-padding 1 viewport-worth 정책:
-     * - `minOffsetX = -visibleWidthPx`, `maxOffsetX = max(-visibleWidthPx, contentWidthPixel)`
-     * - `minOffsetY = -visibleHeightPx`, `maxOffsetY = max(-visibleHeightPx, contentHeightPixel)`
+     * **(a) content < viewport — 중앙 수렴 (scale 무관):**
+     * content 가 viewport-in-content-space (`viewport / scale`) 보다 작으면 content 중심을
+     * 화면 중앙 (Px, Py) 에 고정한다.
+     * - X: `contentWidthPixel < visibleWidthPx` → `offsetX = (contentWidthPixel − viewportW) / 2`
+     * - Y: `cumulativeContentHeightPx < visibleHeightPx` → `offsetY = (firstPageHeightPx − viewportH) / 2`
      *
-     * @param document 렌더링 대상 [Document] (cumulative content height 산출 source).
+     * **★Y 축 height 두 종류 분리:** 중앙 수렴 **판정 (조건) 기준** 은 cumulative 전체 높이
+     * (멀티페이지 세로 스크롤 무차단 — 누적이 viewport-in-content 보다 클 때는 항상 (b) pan
+     * regime), **수렴 (값) 대상** 은 단일 (첫) 페이지 높이 (진입 fit-whole 에서 첫 페이지를
+     * 세로 중앙에 둠) 다. X 축은 vertical-scroll 모델에서 단일 = cumulative width (max 단일값)
+     * 라 분기 불필요.
+     *
+     * **(b) content ≥ viewport — pan 경계 (forward 모델 역유도):**
+     * content 의 양 끝 edge 가 viewport 양 끝 edge 를 넘어 스크롤되지 않도록 pivot 항을 반영한
+     * pan boundary 를 산출한다 (저배율에서 content 가 화면 밖으로 collapse 하지 않음).
+     * scale = 1.0 시점에 pivot 항 (`P·(1−scale)`) 이 0 이 되어 `[0, content − viewport]`
+     * 표준 스크롤 범위로 수렴한다.
+     * - top/left edge (c = 0) 가 화면 0 정지: `offset = P·(1 − scale) / scale`
+     * - bottom/right edge (c = content) 가 화면 viewport 정지:
+     *   `offset = contentPixel − (viewport − P·(1 − scale)) / scale`
+     *   (Y 의 content-bottom 은 cumulative 전체 높이 기준)
+     *
+     * @param document 렌더링 대상 [Document] (cumulative / 첫 페이지 content height 산출 source).
      * @param transformState clamp 대상 [TransformState].
      * @param viewportSize viewport pixel 크기 — 0 이면 [transformState] 를 그대로 반환.
-     * @param dpi 매체 dpi (cumulative content 영역 pixel 환산 + clamp boundary 정합 source).
-     * @return clamp 후의 [TransformState].
+     * @param dpi 매체 dpi (content 영역 pixel 환산 + pan boundary 정합 source).
+     * @return scale clamp + 양축 중앙 수렴/pan 경계 적용한 [TransformState].
      */
     override fun constrainTransform(
         document: Document,
@@ -224,7 +244,8 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
             return transformState
         }
 
-        val contentHeightPixel = computeCumulativeContentHeightPx(document, dpi)
+        val cumulativeContentHeightPx = computeCumulativeContentHeightPx(document, dpi)
+        val firstPageContentHeightPx = computeFirstPageContentHeightPx(document, dpi)
         val contentWidthPixel = computeCumulativeContentWidthPx(document, dpi)
 
         val clampedScale = transformState.scale.coerceIn(
@@ -236,17 +257,32 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         } else {
             transformState
         }
+        val scale = rescaled.scale
 
-        val visibleWidthPx = viewportSize.width.toFloat() / clampedScale
-        val visibleHeightPx = viewportSize.height.toFloat() / clampedScale
+        val viewportWidthPx = viewportSize.width.toFloat()
+        val viewportHeightPx = viewportSize.height.toFloat()
+        val visibleWidthPx = viewportWidthPx / scale
+        val visibleHeightPx = viewportHeightPx / scale
+        val pivotX = viewportWidthPx / 2f
+        val pivotY = viewportHeightPx / 2f
 
-        val minOffsetX = -visibleWidthPx
-        val maxOffsetX = maxOf(-visibleWidthPx, contentWidthPixel)
-        val minOffsetY = -visibleHeightPx
-        val maxOffsetY = maxOf(-visibleHeightPx, contentHeightPixel)
+        // X 축: content < viewport 중앙 수렴, 아니면 forward 모델 pan 경계.
+        val constrainedOffsetX = if (contentWidthPixel < visibleWidthPx) {
+            (contentWidthPixel - viewportWidthPx) / 2f
+        } else {
+            val minOffsetX = pivotX * (1f - scale) / scale
+            val maxOffsetX = contentWidthPixel - (viewportWidthPx - pivotX * (1f - scale)) / scale
+            rescaled.offsetX.coerceIn(minOffsetX, maxOffsetX)
+        }
 
-        val constrainedOffsetX = rescaled.offsetX.coerceIn(minOffsetX, maxOffsetX)
-        val constrainedOffsetY = rescaled.offsetY.coerceIn(minOffsetY, maxOffsetY)
+        // Y 축: 판정은 cumulative (멀티페이지 스크롤 무차단), 수렴 값은 단일 첫 페이지 (세로 중앙).
+        val constrainedOffsetY = if (cumulativeContentHeightPx < visibleHeightPx) {
+            (firstPageContentHeightPx - viewportHeightPx) / 2f
+        } else {
+            val minOffsetY = pivotY * (1f - scale) / scale
+            val maxOffsetY = cumulativeContentHeightPx - (viewportHeightPx - pivotY * (1f - scale)) / scale
+            rescaled.offsetY.coerceIn(minOffsetY, maxOffsetY)
+        }
 
         return if (
             constrainedOffsetX != rescaled.offsetX ||
