@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -17,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -473,6 +475,25 @@ fun EditorCanvas(
         Box(
             modifier = Modifier
                 .testTag(EditorCanvasTestTags.GRAPHICS_LAYER_BOX)
+                // ## layout origin 을 viewport (0, 0) 에 고정 (overflow-centering override)
+                //
+                // 아래 requiredSize 의 padded 치수(paddedInnerWidthPx × paddedInnerHeightPx)는
+                // 부모 outer Box 의 incoming constraints(viewport 크기)를 초과한다. 자식이 constraints
+                // 를 어기면 layout system 은 이를 부모로부터 숨기고 부모가 할당한 공간 안에서 자식을
+                // **center 정렬**한다(문서화된 거동). 그 결과 layout origin 이 viewport(0,0)이 아니라
+                // host-frame 으로 변위하여 아래 graphicsLayer transform 산식의 명시 전제
+                // (layout origin = viewport(0,0))가 물리적으로 깨진다.
+                //
+                // wrapContentSize(TopStart) 로 이 overflow-centering 을 override 하여 oversized
+                // placeable 을 TopStart(viewport 좌상단 = (0,0))에 배치한다. modifier chain 은
+                // constraints 를 outer→inner 로 하향 전달하므로 wrapContentSize 는 자신이 다스릴
+                // requiredSize 보다 **바깥쪽(먼저 선언)** 이어야 한다(R1). graphicsLayer 는
+                // requiredSize 안쪽(나중)에 유지 — wrapContentSize 는 layout placement(origin)만
+                // 보정하고 transform 영역(scale/translation/transformOrigin)에는 개입하지 않는다.
+                //
+                // unbounded = true 의무: false 면 incoming max(viewport)가 재개입하여 padded cover
+                // 가 viewport 로 잘려 1 viewport 시각 여유(visible underdraw 차단)가 깨진다(R2).
+                .wrapContentSize(align = Alignment.TopStart, unbounded = true)
                 .requiredSize(
                     width = with(density) { paddedInnerWidthPx.toDp() },
                     height = with(density) { paddedInnerHeightPx.toDp() }
