@@ -313,6 +313,17 @@ fun EditorCanvas(
         viewportCalculator.computeCumulativeContentWidthPx(document, dpi)
     }
 
+    // 첫 페이지 content 높이 (세로축 SSoT) — [FIRST_PAGE_ANCHOR] 의 height source.
+    //   [ViewportCalculator.computeFirstPageContentHeightPx] 위임 — [TransformState.centered] 의
+    //   pageHeightPx (= 동일 helper) 와 동일 source 이므로 진입 세로 정중앙 (offsetY) cross-check 가
+    //   성립한다. cumulative remember 패턴과 동형 (추가 의존성 0 — viewportCalculator/document/dpi
+    //   이미 보유). 첫 페이지 width 는 단일 컬럼 vertical stacking 모델상 page width == cumulative
+    //   content width 이므로 [cumulativeContentWidthPx] 를 X source 로 재사용 (centered offsetX 의
+    //   contentWidth source 와 동일).
+    val firstPageContentHeightPx = remember(document, dpi) {
+        viewportCalculator.computeFirstPageContentHeightPx(document, dpi)
+    }
+
     // 문서 전환 reset — document.id 변경 시에만 가드 초기화 (SRP: 가드 reset 전담).
     //   .id 키잉 — document 객체는 편집마다 StateFlow 재방출로 인스턴스 교체되므로 객체 키잉 금지
     //   (편집마다 false reset 시 pan 후 한 글자 입력으로 재center → 조작 소실). 문서별 1 회 center 보장.
@@ -589,6 +600,29 @@ fun EditorCanvas(
                         height = with(density) { cumulativeContentHeightPx.toDp() }
                     )
             ) {
+            // ============================================================================
+            // [FIRST_PAGE_ANCHOR] — 첫 페이지 화면 rect 측정 전용 anchor (시각 무영향, 테스트 가시성).
+            //
+            // CONTENT_ANCHOR (content origin = 첫 페이지 좌상단) 안 자식이므로 origin 이 content
+            // origin 에 정합 → 이 노드의 root-space rect 가 곧 첫 페이지의 화면 rect 다 (좌표 변환 0).
+            //
+            // span (0,0)~(firstPageW, firstPageH):
+            //   width  = cumulativeContentWidthPx — 단일 컬럼 모델상 첫 페이지 폭 == cumulative 폭,
+            //            centered offsetX 의 contentWidth source 와 동일 (가로 정중앙 cross-check).
+            //   height = firstPageContentHeightPx — computeFirstPageContentHeightPx (= centered
+            //            pageHeightPx 동일 source) (세로 정중앙 cross-check).
+            //
+            // [testTag] 는 semantics 메타데이터만 부여 → 프로덕션 layout/시각 무영향.
+            // ============================================================================
+            Box(
+                modifier = Modifier
+                    .testTag(EditorCanvasTestTags.FIRST_PAGE_ANCHOR)
+                    .size(
+                        width = with(density) { cumulativeContentWidthPx.toDp() },
+                        height = with(density) { firstPageContentHeightPx.toDp() }
+                    )
+            )
+
             // InputMode 별 시각 Layer 분기.
             //   - TextInput → [CursorLayer] (Z=3, top — caret 이 도형/이미지 핸들 위에 표시 자연 정합).
             //     [LayoutEngine.resolveCaretPosition] → page-local EMU rect → content space pixel
@@ -868,4 +902,14 @@ object EditorCanvasTestTags {
      * graphicsLayer-translation 항 을 분리 측정할 수 있다.
      */
     const val GRAPHICS_LAYER_BOX: String = "editor_canvas_graphics_layer_box"
+
+    /**
+     * 첫 페이지 화면 rect 측정 전용 anchor 태그 — [CONTENT_ANCHOR] (content origin) 안 자식으로,
+     * span `(0,0)~(firstPageW, firstPageH)` 을 차지한다 (width = cumulative content width, height =
+     * 첫 페이지 content height). origin 이 content origin (= 첫 페이지 좌상단) 에 정합하므로 이
+     * 노드의 root-space rect 가 곧 첫 페이지의 화면 rect 다. cumulative span (CONTENT_ANCHOR) 으로는
+     * 멀티페이지에서 첫 페이지 세로중앙을 직접 측정할 수 없으므로, 진입 정중앙 (AC1) 및 비-소실 (AC2)
+     * 검증의 단일 측정 지점으로 분리 부착한다.
+     */
+    const val FIRST_PAGE_ANCHOR: String = "editor_canvas_first_page_anchor"
 }
