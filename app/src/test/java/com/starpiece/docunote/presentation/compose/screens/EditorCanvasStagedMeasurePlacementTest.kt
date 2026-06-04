@@ -71,15 +71,16 @@ import org.robolectric.annotation.Config
  * 로 다회 발화한다. 각 단계 직후 [androidx.compose.ui.test.junit4.ComposeContentTestRule.waitForIdle]
  * 로 snapshotFlow 방출 + collect + (가드 통과 시) center commit + 재layout 을 모두 소화시킨다.
  *
- * # 양축 대칭 마진 oracle (fit-whole 정중앙)
+ * # 양축 대칭 마진 oracle (실 노드 localToRoot, fit-whole 정중앙)
  *
- * 각 full-viewport 단계에서 실 프로덕션 [ViewportManagerImpl.computeInitialTransform] (EditorCanvas
- * 가 진입 시 commit 하는 fit-whole + 양축 중앙) 을 viewport 중앙 screen pivot forward 모델
- * (`screen = (c − offset)·scale + P·(1 − scale)`) 로 화면 edge 산출하여 **좌우 마진 대칭 AND
- * 상하 마진 대칭** 을 단언한다. 추가로 graphicsLayer 를 소유한
- * [EditorCanvasTestTags.GRAPHICS_LAYER_BOX] 노드의 root left X 가 IDENTITY (scale 1·좌상단) 와
- * 유의하게 다름을 측정하여, staged 시퀀스 후에도 실 layer 가 fit-whole transform 을 반영함
- * (좌상단 고착 부재) 을 교차 확인한다.
+ * 각 full-viewport 단계에서 첫 페이지 [EditorCanvasTestTags.CONTENT_ANCHOR] 노드의
+ * transform-합성 화면 위치(`LayoutCoordinates.localToRoot`)를 host frame (EditorCanvas root) 기준
+ * 으로 환산해 첫 페이지 4-edge 를 직접 측정한다. 이 값은 graphicsLayer 의 scale / translation /
+ * transformOrigin pivot **그리고** padded inner Box 의 layout placement 까지 모두 합성된 진짜
+ * 화면 좌표다. **4-edge 모두 viewport 안 + 좌우 마진 대칭 AND 상하 마진 대칭** 을 단언한다 —
+ * production 이 첫 페이지를 화면 밖으로 보내면 음수 마진으로 그것을 포착한다 (forward 모델
+ * 재유도가 못 잡던 결함). graphicsLayer 노드의 root left X(`getUnclippedBoundsInRoot`)는
+ * 진입 transform 반영 여부의 보조 로그로만 출력한다.
  *
  * # 환경
  *
@@ -171,6 +172,45 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
             .getUnclippedBoundsInRoot().left.value * density
         return glBoxLeftPx - editorCanvasRootX
     }
+
+    /**
+     * 첫 페이지 [EditorCanvasTestTags.CONTENT_ANCHOR] 노드의 **transform-합성 화면 위치**
+     * (`LayoutCoordinates.localToRoot`) 를 host frame (EditorCanvas root) 기준으로 환산해 첫 페이지
+     * 4-edge 화면 좌표를 반환한다.
+     *
+     * forward 모델 재유도가 아닌 실 노드 측정이므로, graphicsLayer transform + padded inner Box
+     * layout placement 가 모두 합성된 진짜 화면 사각형이다. 첫 페이지가 화면 밖으로 밀려나면 음수
+     * 좌표로 그것을 포착한다.
+     */
+    private fun measureRealPagePlacement(
+        editorCanvasRootX: Float,
+        editorCanvasRootY: Float
+    ): RealPagePlacement {
+        val caNode = composeTestRule
+            .onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)
+            .fetchSemanticsNode()
+        val caCoords = caNode.layoutInfo.coordinates
+        val topLeft = caCoords.localToRoot(Offset.Zero)
+        val bottomRight = caCoords.localToRoot(
+            Offset(caCoords.size.width.toFloat(), caCoords.size.height.toFloat())
+        )
+        return RealPagePlacement(
+            pageLeft = topLeft.x - editorCanvasRootX,
+            pageRight = bottomRight.x - editorCanvasRootX,
+            pageTop = topLeft.y - editorCanvasRootY,
+            pageBottom = bottomRight.y - editorCanvasRootY
+        )
+    }
+
+    /**
+     * 첫 페이지 화면 4-edge 의 host frame 기준 좌표 (실측, localToRoot).
+     */
+    private data class RealPagePlacement(
+        val pageLeft: Float,
+        val pageRight: Float,
+        val pageTop: Float,
+        val pageBottom: Float
+    )
 
     /**
      * 첫 페이지 화면 마진 (px) + 진입 transform 산출 결과.
@@ -270,13 +310,12 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
         val pipeline = NoOpRenderingPipeline()
         val positionCalculator = mockk<PositionCalculator>(relaxed = true)
 
-        var densityCaptured = Float.NaN
         val editorCanvasRootX = AtomicReference<Float>(Float.NaN)
+        val editorCanvasRootY = AtomicReference<Float>(Float.NaN)
         var currentDoc by mutableStateOf(emptyDocument)
 
         composeTestRule.setContent {
             val density = LocalDensity.current
-            densityCaptured = density.density
             val wDp: Dp = with(density) { fullW.toDp() }
             val hDp: Dp = with(density) { fullH.toDp() }
             Box(modifier = Modifier.requiredSize(width = wDp, height = hDp)) {
@@ -300,6 +339,7 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
                         .requiredSize(width = wDp, height = hDp)
                         .onGloballyPositioned { coords ->
                             editorCanvasRootX.set(coords.positionInRoot().x)
+                            editorCanvasRootY.set(coords.positionInRoot().y)
                         }
                 )
             }
@@ -308,29 +348,44 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
         // 1단계 — 빈 문서로 full viewport 측정 완료 (가드 contentW>0 실패 → center 미발화, IDENTITY).
         composeTestRule.waitForIdle()
 
-        val margins = computePageMargins(loadedDocument, fullW, fullH)
+        val entry = viewportManager.computeInitialTransform(
+            document = loadedDocument,
+            viewportSize = androidx.compose.ui.unit.IntSize(fullW, fullH),
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
         println("=== staged 봉인 — seq4 document async swap ===")
-        println("loaded-doc 진입 transform: scale=${margins.scale} offsetX=${margins.offsetX} offsetY=${margins.offsetY}")
+        println("loaded-doc 진입 transform: scale=${entry.scale} offsetX=${entry.offsetX} offsetY=${entry.offsetY}")
         println("  stage[0] 빈 문서 measured (center 미발화 기대 — contentW=0 가드)")
 
         // 2단계 — 실 A4 문서로 swap (document.id 변경).
         currentDoc = loadedDocument
         composeTestRule.waitForIdle()
 
-        val glBoxRelEC = measureGlBoxRelEC(densityCaptured, editorCanvasRootX.get())
-        val identityGlBoxRelEC = -fullW.toFloat()
-        println(
-            "  stage[1] 문서 swap 후 → 양축 마진 L=${margins.left} R=${margins.right} " +
-                "T=${margins.top} B=${margins.bottom}; glBoxRelEC=$glBoxRelEC"
+        // 실 노드 localToRoot 측정 — graphicsLayer transform + padded inner Box layout placement
+        //   합성한 진짜 화면 사각형. 이전(빈 문서) transform 누출·off-screen·좌상단 고착이면
+        //   음수/비대칭 마진으로 단언 FAIL.
+        val placement = measureRealPagePlacement(
+            editorCanvasRootX.get(),
+            editorCanvasRootY.get()
         )
-        // fit-whole 정중앙 — 좌우/상하 대칭 마진 (좌상단 고착 부재).
-        assertThat(margins.scale).isLessThan(1.0f)
-        assertThat(margins.left).isGreaterThan(1f)
-        assertThat(margins.top).isGreaterThan(1f)
-        assertThat(kotlin.math.abs(margins.left - margins.right)).isLessThan(0.5f)
-        assertThat(kotlin.math.abs(margins.top - margins.bottom)).isLessThan(0.5f)
-        // 실 layer 가 fit-whole transform 반영 (IDENTITY 좌상단 잔존 아님).
-        assertThat(kotlin.math.abs(glBoxRelEC - identityGlBoxRelEC)).isGreaterThan(50f)
+        val realLeft = placement.pageLeft
+        val realRight = fullW.toFloat() - placement.pageRight
+        val realTop = placement.pageTop
+        val realBottom = fullH.toFloat() - placement.pageBottom
+        println(
+            "  stage[1] 문서 swap 후 실측(localToRoot) page X=[${placement.pageLeft},${placement.pageRight}] " +
+                "Y=[${placement.pageTop},${placement.pageBottom}]; 마진 L=$realLeft R=$realRight T=$realTop B=$realBottom"
+        )
+
+        assertThat(entry.scale).isLessThan(1.0f)
+        // 첫 페이지 전체가 viewport 안 (off-screen / 안보임 차단).
+        assertThat(placement.pageLeft).isGreaterThan(0f)
+        assertThat(placement.pageRight).isLessThan(fullW.toFloat())
+        assertThat(placement.pageTop).isGreaterThan(0f)
+        assertThat(placement.pageBottom).isLessThan(fullH.toFloat())
+        // 양축 대칭 (가로 + 세로 정중앙).
+        assertThat(kotlin.math.abs(realLeft - realRight)).isLessThan(1.0f)
+        assertThat(kotlin.math.abs(realTop - realBottom)).isLessThan(1.0f)
     }
 
     /**
@@ -347,6 +402,7 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
 
         var densityCaptured = Float.NaN
         val editorCanvasRootX = AtomicReference<Float>(Float.NaN)
+        val editorCanvasRootY = AtomicReference<Float>(Float.NaN)
 
         // host outer Box 크기 — 단계 전이 mutableState (px → dp 변환은 setContent 안에서).
         var stageWidthPx by mutableStateOf(stages.first().first)
@@ -384,6 +440,7 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
                         .requiredSize(width = wDp, height = hDp)
                         .onGloballyPositioned { coords ->
                             editorCanvasRootX.set(coords.positionInRoot().x)
+                            editorCanvasRootY.set(coords.positionInRoot().y)
                         }
                 )
             }
@@ -392,7 +449,6 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
         composeTestRule.waitForIdle()
 
         val fullMargins = computePageMargins(document, fullW, fullH)
-        val identityGlBoxRelEC = -fullW.toFloat()
 
         println("=== staged 봉인 — $label ===")
         println(
@@ -420,14 +476,31 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
 
             if (isFullViewport) {
                 // full viewport 단계는 반드시 fit-whole 양축 대칭 마진 정중앙.
-                //   좌우/상하 비대칭 (좌상단·상단 박힘) 이면 좌상단 고착 JVM 재현 → 단언 FAIL.
+                //   실 노드 localToRoot 측정 — graphicsLayer transform + padded inner Box layout
+                //   placement 합성한 진짜 화면 사각형. 첫 페이지가 화면 밖으로 밀려나거나 비대칭
+                //   collapse 면 음수/비대칭 마진으로 단언 FAIL (off-screen·좌상단 고착 JVM 재현).
+                val placement = measureRealPagePlacement(
+                    editorCanvasRootX.get(),
+                    editorCanvasRootY.get()
+                )
+                val realLeft = placement.pageLeft
+                val realRight = fullW.toFloat() - placement.pageRight
+                val realTop = placement.pageTop
+                val realBottom = fullH.toFloat() - placement.pageBottom
+                println(
+                    "  stage[$index] 실측(localToRoot) page X=[${placement.pageLeft},${placement.pageRight}] " +
+                        "Y=[${placement.pageTop},${placement.pageBottom}]; 마진 L=$realLeft R=$realRight T=$realTop B=$realBottom"
+                )
+
                 assertThat(fullMargins.scale).isLessThan(1.0f)
-                assertThat(fullMargins.left).isGreaterThan(1f)
-                assertThat(fullMargins.top).isGreaterThan(1f)
-                assertThat(kotlin.math.abs(fullMargins.left - fullMargins.right)).isLessThan(0.5f)
-                assertThat(kotlin.math.abs(fullMargins.top - fullMargins.bottom)).isLessThan(0.5f)
-                // 실 layer 가 fit-whole transform 반영 (IDENTITY 좌상단 잔존 아님).
-                assertThat(kotlin.math.abs(glBoxRelEC - identityGlBoxRelEC)).isGreaterThan(50f)
+                // 첫 페이지 전체가 viewport 안 (off-screen / 안보임 차단).
+                assertThat(placement.pageLeft).isGreaterThan(0f)
+                assertThat(placement.pageRight).isLessThan(fullW.toFloat())
+                assertThat(placement.pageTop).isGreaterThan(0f)
+                assertThat(placement.pageBottom).isLessThan(fullH.toFloat())
+                // 양축 대칭 (가로 + 세로 정중앙).
+                assertThat(kotlin.math.abs(realLeft - realRight)).isLessThan(1.0f)
+                assertThat(kotlin.math.abs(realTop - realBottom)).isLessThan(1.0f)
             }
         }
     }

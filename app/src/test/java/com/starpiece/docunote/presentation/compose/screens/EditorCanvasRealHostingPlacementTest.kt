@@ -49,23 +49,32 @@ import org.robolectric.annotation.Config
 
 /**
  * 실 production [EditorCanvas] 를 Robolectric 에 호스팅하여 진입 시 첫 페이지가 viewport
- * 정중앙 (가로 + 세로) 에 fit-whole 로 배치됨을 양축 대칭 마진 oracle 로 봉인한다.
+ * 정중앙 (가로 + 세로) 에 fit-whole 로 배치됨을, **호스팅된 실 노드의 transform-합성 화면
+ * 위치** 로 직접 측정해 봉인한다.
  *
- * # 왜 실 EditorCanvas 인가 (false-green 제거)
+ * # 왜 실 노드 [androidx.compose.ui.layout.LayoutCoordinates.localToRoot] 측정인가 (false-green 제거)
  *
- * 복제본 (빈 Box) 의 graphicsLayer 람다 대입값만 캡처하면 "값이 변수에 들어간다"만 증명하고
- * "페이지가 화면 정중앙에 실제로 놓인다"는 미증명이다. 본 테스트는 **실제 EditorCanvas
- * Composable 을 호출**하여 그 안의 graphicsLayer (scale / translation / center pivot
- * transformOrigin) 가 실 프로덕션 코드로 구동되게 한다.
+ * 진입 transformState 를 test-local forward 모델
+ * (`screen = (c − offset)·scale + P·(1 − scale)`) 로 다시 계산해 마진 대칭을 단언하면,
+ * 그 forward 식이 graphicsLayer 의 **layout placement** (= 거대 padded inner Box 의 부모 Box
+ * 안 정렬 위치) 를 0 으로 가정하므로, 실제로 페이지가 화면 밖으로 밀려나도 식 위에서는 항상
+ * 대칭 정중앙(|Δ|=0)이 나온다. 즉 production 산식을 test 가 재유도해 자기 자신과 비교하는
+ * 항등식 false-green 이다.
  *
- * # 양축 대칭 마진 oracle (fit-whole 정중앙)
+ * 본 테스트는 그 대신 **호스팅된 실 [EditorCanvasTestTags.CONTENT_ANCHOR] 노드** (= 첫 페이지
+ * content origin 에 anchored 된 Box) 의 transform-aware 화면 위치를
+ * `LayoutCoordinates.localToRoot(Offset.Zero)` / `localToRoot(size)` 로 측정한다. 이 값은
+ * graphicsLayer 의 scale / translation / transformOrigin pivot **그리고** padded inner Box 의
+ * layout placement 까지 모두 합성된 진짜 화면 좌표다. 따라서 production 이 페이지를 화면 밖으로
+ * 보내면 이 측정이 음수 마진으로 그것을 포착한다 (forward 모델이 못 잡던 결함).
  *
- * 진입 transformState 는 [ViewportManagerImpl.computeInitialTransform] 의 fit-whole scale +
- * 양축 중앙이다. viewport 중앙 screen pivot forward 모델
- * (`screen = (c − offset)·scale + P·(1 − scale)`) 로 첫 페이지의 화면 left/right/top/bottom
- * edge 를 산출해 **좌우 마진 대칭 (`|leftMargin − rightMargin| < ε`) AND 상하 마진 대칭
- * (`|topMargin − bottomMargin| < ε`)** 을 단언한다 (단측 검사 아님 — 비대칭 collapse 차단).
- * scale 무관 정중앙성이 양축 모두 성립함을 봉인한다.
+ * # 양축 대칭 마진 oracle (실 노드 4-edge)
+ *
+ * CONTENT_ANCHOR 의 root top-left / bottom-right 를 EditorCanvas host frame (hostChild 의
+ * `positionInRoot`) 기준으로 환산해 첫 페이지 화면 left/right/top/bottom edge 를 얻는다.
+ * **좌우 마진 대칭 (`|leftMargin − rightMargin| < ε`) AND 상하 마진 대칭
+ * (`|topMargin − bottomMargin| < ε`)** + 4-edge 모두 viewport 안 을 단언한다 (단측 검사 아님 —
+ * 비대칭 collapse / off-screen 둘 다 차단).
  *
  * # DI 없이 실 EditorCanvas 호스팅이 가능한 이유
  *
@@ -84,11 +93,13 @@ import org.robolectric.annotation.Config
  * - relaxed mock [PositionCalculator] — cursor/layoutEngine 이 null 이라 CursorLayer /
  *   InkPreviewLayer 진입 0 → 호출되지 않음(구조 인자로만 전달).
  *
- * # 측정 (glBox 기준점 — layer-owning node)
+ * # 측정 기준점 (CONTENT_ANCHOR = 첫 페이지 content origin)
  *
- * graphicsLayer 를 소유한 [EditorCanvasTestTags.GRAPHICS_LAYER_BOX] 노드의 root left X 를
- * EditorCanvas root (hostChild) 기준으로 측정하여, 실 graphicsLayer 가 fit-whole translationX
- * 를 실제 반영함 (IDENTITY 잔존이 아님) 을 교차 확인한다.
+ * CONTENT_ANCHOR 노드는 graphicsLayer 안에서 `.offset(visibleW, visibleH)` 로 padded inner Box
+ * 의 content origin 위치에 놓이고 `.size(cumulativeW, cumulativeH)` 로 content 영역 크기를
+ * 가진다. 즉 그 노드의 root top-left = 첫 페이지 (content (0,0)) 의 화면 위치, bottom-right =
+ * (content (cumW, cumH)) 의 화면 위치다. `localToRoot` 가 graphicsLayer transform 까지 합성하므로
+ * 이 측정은 실제 화면에 칠해지는 첫 페이지 사각형과 동일하다.
  *
  * # 환경
  *
@@ -133,12 +144,15 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
     }
 
     /**
-     * 핵심 봉인 — 실 EditorCanvas 호스팅 후 fit-whole 진입 transformState 로 첫 페이지 화면
-     * edge 를 forward 모델 산출하여 양축 (가로 + 세로) 대칭 마진을 단언한다 (T7). glBox 측정으로
-     * 실 graphicsLayer 가 fit-whole translationX 를 반영함 (IDENTITY 아님) 을 교차 확인한다.
+     * 핵심 봉인 — 실 EditorCanvas 호스팅 후 첫 페이지 [EditorCanvasTestTags.CONTENT_ANCHOR] 노드의
+     * **transform-합성 화면 위치** 를 `localToRoot` 로 직접 측정하여, 첫 페이지 4-edge 가 viewport
+     * 안 양축 대칭 정중앙에 배치됨을 단언한다.
+     *
+     * forward 모델 재유도(항등식 false-green)·거친 glBox 단측 게이트는 제거했다. 측정은 실
+     * graphicsLayer transform + padded inner Box layout placement 가 모두 합성된 진짜 화면 좌표다.
      */
     @Test
-    fun real_editor_canvas_page_horizontal_placement() {
+    fun real_editor_canvas_page_centered_by_real_node_position() {
         val document = buildSinglePagePortraitA4Document()
         val viewportManager = ViewportManagerImpl()
         val pipeline = NoOpRenderingPipeline()
@@ -147,33 +161,93 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
         val viewportWidth = 2000
         val viewportHeight = 1400
 
-        // 실 EditorCanvas 를 감싼 호스트 outer Box 의 직접 자식(= EditorCanvas 의 outer Box) 의
-        //   root placement 를 관측 (host 좌표계 기준 layout placement offset).
+        val placement = hostAndMeasureContentAnchor(
+            document = document,
+            viewportManager = viewportManager,
+            pipeline = pipeline,
+            positionCalculator = positionCalculator,
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight
+        )
+
+        val entry = viewportManager.computeInitialTransform(
+            document = document,
+            viewportSize = androidx.compose.ui.unit.IntSize(viewportWidth, viewportHeight),
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        // === 실 노드 4-edge → host frame 기준 마진 ===
+        val leftMargin = placement.pageLeft
+        val rightMargin = viewportWidth.toFloat() - placement.pageRight
+        val topMargin = placement.pageTop
+        val bottomMargin = viewportHeight.toFloat() - placement.pageBottom
+
+        println("=== 실 EditorCanvas CONTENT_ANCHOR 실측 (localToRoot) 봉인 ===")
+        println("viewport             = ${viewportWidth}x$viewportHeight (landscape)")
+        println("entry transform      = scale=${entry.scale} offsetX=${entry.offsetX} offsetY=${entry.offsetY}")
+        println("--- 첫 페이지 실 화면 edge (host frame 기준, localToRoot) ---")
+        println("page screen X range  = [${placement.pageLeft}, ${placement.pageRight}]")
+        println("page screen Y range  = [${placement.pageTop}, ${placement.pageBottom}]")
+        println("--- 양축 마진 (실측) ---")
+        println("left=$leftMargin right=$rightMargin  (|Δ|=${kotlin.math.abs(leftMargin - rightMargin)})")
+        println("top=$topMargin bottom=$bottomMargin  (|Δ|=${kotlin.math.abs(topMargin - bottomMargin)})")
+
+        // === 단언 1 — fit-whole 진입 (scale < 1.0) ===
+        assertThat(entry.scale).isLessThan(1.0f)
+
+        // === 단언 2 — 첫 페이지 전체가 viewport 안 (off-screen / 안보임 차단) ===
+        assertThat(placement.pageLeft).isGreaterThan(0f)
+        assertThat(placement.pageRight).isLessThan(viewportWidth.toFloat())
+        assertThat(placement.pageTop).isGreaterThan(0f)
+        assertThat(placement.pageBottom).isLessThan(viewportHeight.toFloat())
+
+        // === 단언 3 — 좌우 마진 대칭 (가로 정중앙) ===
+        assertThat(kotlin.math.abs(leftMargin - rightMargin)).isLessThan(1.0f)
+
+        // === 단언 4 — 상하 마진 대칭 (세로 정중앙) ===
+        assertThat(kotlin.math.abs(topMargin - bottomMargin)).isLessThan(1.0f)
+    }
+
+    /**
+     * 첫 페이지 화면 4-edge 의 host frame 기준 좌표 (실측, localToRoot).
+     */
+    private data class RealPagePlacement(
+        val pageLeft: Float,
+        val pageRight: Float,
+        val pageTop: Float,
+        val pageBottom: Float
+    )
+
+    /**
+     * 실 [EditorCanvas] 를 호스팅하고 [EditorCanvasTestTags.CONTENT_ANCHOR] 노드의 transform-합성
+     * 화면 위치(`LayoutCoordinates.localToRoot`)를 측정해 첫 페이지 4-edge 를 EditorCanvas host
+     * frame (hostChild `positionInRoot`) 기준으로 환산한다.
+     */
+    private fun hostAndMeasureContentAnchor(
+        document: Document,
+        viewportManager: ViewportManagerImpl,
+        pipeline: RenderingPipeline,
+        positionCalculator: PositionCalculator,
+        viewportWidth: Int,
+        viewportHeight: Int
+    ): RealPagePlacement {
         val hostChildPosition = AtomicReference<Offset>(Offset.Unspecified)
-        // density 캡처 — dp <-> px 변환 (CONTENT_ANCHOR bounds 는 dp 로 반환됨).
-        val densityRef = AtomicReference<Float>(Float.NaN)
 
         composeTestRule.setContent {
             val density = LocalDensity.current
-            densityRef.set(density.density)
-            // 외곽을 명시 size 로 강제하여 onSizeChanged 가 비-Zero landscape 로 발화하도록 한다.
             Box(
                 modifier = Modifier.requiredSize(
                     width = with(density) { viewportWidth.toDp() },
                     height = with(density) { viewportHeight.toDp() }
                 )
             ) {
-                // 실 production EditorCanvas — 복제본 아님.
                 EditorCanvas(
                     document = document,
                     inputMode = InputMode.TextInput,
                     renderingPipeline = pipeline,
-                    // ViewportManagerImpl 단일 인스턴스가 ViewportCalculator + InputCoordinateResolver
-                    //   두 인터페이스를 모두 구현 — 두 인자에 동일 인스턴스 전달.
                     viewportCalculator = viewportManager,
                     inputCoordinateResolver = viewportManager,
                     positionCalculator = positionCalculator,
-                    // 모든 ViewModel/Renderer = null → 시각 Layer / EditorInputLayer 진입 0 (DI 불요).
                     handwritingViewModel = null,
                     cursor = null,
                     editorViewModel = null,
@@ -189,93 +263,140 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
                             height = with(density) { viewportHeight.toDp() }
                         )
                         .onGloballyPositioned { coords ->
-                            // EditorCanvas 의 outer Box root 위치 (host 좌표계 기준 관측).
                             hostChildPosition.set(coords.positionInRoot())
                         }
                 )
             }
         }
-
         composeTestRule.waitForIdle()
 
-        // === 진입 transformState (실 프로덕션 산식) ===
-        val dpi = CoordinateSystem.DEFAULT_DPI
-        val contentWidthPx = viewportManager.computeCumulativeContentWidthPx(document, dpi)
-        val firstPageHeightPx = viewportManager.computeFirstPageContentHeightPx(document, dpi)
-        // EditorCanvas 가 진입 시 commit 하는 fit-whole + 양축 중앙 transform (실 프로덕션 경로).
-        val entry = viewportManager.computeInitialTransform(
-            document = document,
-            viewportSize = androidx.compose.ui.unit.IntSize(viewportWidth, viewportHeight),
-            dpi = dpi
+        val hostX = hostChildPosition.get().x
+        val hostY = hostChildPosition.get().y
+
+        // CONTENT_ANCHOR = 첫 페이지 content origin 에 anchored 된 노드. 그 localToRoot 가
+        //   graphicsLayer transform + padded inner Box layout placement 까지 합성한 진짜 화면 위치.
+        val caNode = composeTestRule
+            .onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)
+            .fetchSemanticsNode()
+        val caCoords = caNode.layoutInfo.coordinates
+        val topLeft = caCoords.localToRoot(Offset.Zero)
+        val bottomRight = caCoords.localToRoot(
+            Offset(caCoords.size.width.toFloat(), caCoords.size.height.toFloat())
         )
-        val scale = entry.scale
-        val px = viewportWidth.toFloat() / 2f
-        val py = viewportHeight.toFloat() / 2f
 
-        // viewport 중앙 screen pivot forward 모델로 첫 페이지 화면 edge 산출:
-        //   screen = (contentEdge − offset)·scale + P·(1 − scale).
-        // 첫 페이지 content X 범위 [0, contentWidthPx], content Y 범위 [0, firstPageHeightPx].
-        fun forwardX(contentX: Float) = (contentX - entry.offsetX) * scale + px * (1f - scale)
-        fun forwardY(contentY: Float) = (contentY - entry.offsetY) * scale + py * (1f - scale)
+        return RealPagePlacement(
+            pageLeft = topLeft.x - hostX,
+            pageRight = bottomRight.x - hostX,
+            pageTop = topLeft.y - hostY,
+            pageBottom = bottomRight.y - hostY
+        )
+    }
 
-        val pageLeftScreenX = forwardX(0f)
-        val pageRightScreenX = forwardX(contentWidthPx)
-        val pageTopScreenY = forwardY(0f)
-        val pageBottomScreenY = forwardY(firstPageHeightPx)
+    @Test
+    fun PROBE_measure_real_content_anchor_bounds() {
+        val document = buildSinglePagePortraitA4Document()
+        val viewportManager = ViewportManagerImpl()
+        val pipeline = NoOpRenderingPipeline()
+        val positionCalculator = mockk<PositionCalculator>(relaxed = true)
+        val viewportWidth = 2000
+        val viewportHeight = 1400
+        val hostChildPosition = AtomicReference<Offset>(Offset.Unspecified)
+        val densityRef = AtomicReference<Float>(Float.NaN)
 
-        val leftMargin = pageLeftScreenX
-        val rightMargin = viewportWidth.toFloat() - pageRightScreenX
-        val topMargin = pageTopScreenY
-        val bottomMargin = viewportHeight.toFloat() - pageBottomScreenY
-
+        composeTestRule.setContent {
+            val density = LocalDensity.current
+            densityRef.set(density.density)
+            Box(
+                modifier = Modifier.requiredSize(
+                    width = with(density) { viewportWidth.toDp() },
+                    height = with(density) { viewportHeight.toDp() }
+                )
+            ) {
+                EditorCanvas(
+                    document = document,
+                    inputMode = InputMode.TextInput,
+                    renderingPipeline = pipeline,
+                    viewportCalculator = viewportManager,
+                    inputCoordinateResolver = viewportManager,
+                    positionCalculator = positionCalculator,
+                    handwritingViewModel = null,
+                    cursor = null,
+                    editorViewModel = null,
+                    layoutEngine = null,
+                    shapeViewModel = null,
+                    imageViewModel = null,
+                    elementControllers = null,
+                    shapeRenderer = null,
+                    imageRenderer = null,
+                    modifier = Modifier
+                        .requiredSize(
+                            width = with(density) { viewportWidth.toDp() },
+                            height = with(density) { viewportHeight.toDp() }
+                        )
+                        .onGloballyPositioned { coords ->
+                            hostChildPosition.set(coords.positionInRoot())
+                        }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
         val density = densityRef.get()
+        val hostX = hostChildPosition.get().x
+        val hostY = hostChildPosition.get().y
 
-        // === glBox 측정 (실 graphicsLayer 가 fit-whole 변환 반영함 교차 확인) ===
-        // hostChild = EditorCanvas outer Box root 위치 (EditorCanvas 좌표 원점).
-        val hostChildX = hostChildPosition.get().x
-        // glBox = graphicsLayer 를 소유한 노드. 그 boundsInRoot 가 IDENTITY (scale 1·translationX
-        //   = −viewportW) 와 유의하게 다름 → fit-whole transform 이 실제 layer 에 반영됨.
-        val glBoxLeftXPx = composeTestRule
+        val caBounds = composeTestRule
+            .onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)
+            .getUnclippedBoundsInRoot()
+        val glBounds = composeTestRule
             .onNodeWithTag(EditorCanvasTestTags.GRAPHICS_LAYER_BOX)
-            .getUnclippedBoundsInRoot().left.value * density
-        val glBoxRelEC = glBoxLeftXPx - hostChildX
-        // IDENTITY 시 glBox 의 layer-local 좌변 visual X = Px·(1−1) + (−viewportW) = −viewportW.
-        val identityGlBoxRelEC = -viewportWidth.toFloat()
+            .getUnclippedBoundsInRoot()
 
-        println("=== 실 EditorCanvas 양축 대칭 마진 봉인 ===")
-        println("contentWidthPx       = $contentWidthPx  firstPageHeightPx = $firstPageHeightPx")
-        println("viewport             = ${viewportWidth}x$viewportHeight (landscape)")
-        println("entry transform      = scale=$scale offsetX=${entry.offsetX} offsetY=${entry.offsetY}")
-        println("--- 페이지 화면 edge (forward 모델) ---")
-        println("page screen X range  = [$pageLeftScreenX, $pageRightScreenX]")
-        println("page screen Y range  = [$pageTopScreenY, $pageBottomScreenY]")
-        println("--- 양축 마진 ---")
-        println("left=$leftMargin right=$rightMargin  (|Δ|=${kotlin.math.abs(leftMargin - rightMargin)})")
-        println("top=$topMargin bottom=$bottomMargin  (|Δ|=${kotlin.math.abs(topMargin - bottomMargin)})")
-        println("--- glBox 교차 확인 ---")
-        println("glBoxRelEC=$glBoxRelEC  identityGlBoxRelEC=$identityGlBoxRelEC")
+        println("=== PROBE: real hosted node bounds (px) ===")
+        println("density=$density hostX=$hostX hostY=$hostY viewport=${viewportWidth}x$viewportHeight")
+        println("CONTENT_ANCHOR  left=${caBounds.left.value * density} top=${caBounds.top.value * density} " +
+            "right=${caBounds.right.value * density} bottom=${caBounds.bottom.value * density} " +
+            "w=${(caBounds.right.value - caBounds.left.value) * density} h=${(caBounds.bottom.value - caBounds.top.value) * density}")
+        println("GRAPHICS_LAYER  left=${glBounds.left.value * density} top=${glBounds.top.value * density} " +
+            "right=${glBounds.right.value * density} bottom=${glBounds.bottom.value * density} " +
+            "w=${(glBounds.right.value - glBounds.left.value) * density} h=${(glBounds.bottom.value - glBounds.top.value) * density}")
+        // page edge margins from real CONTENT_ANCHOR vs host frame
+        val left = caBounds.left.value * density - hostX
+        val top = caBounds.top.value * density - hostY
+        val right = caBounds.right.value * density - hostX
+        val bottom = caBounds.bottom.value * density - hostY
+        println("CONTENT_ANCHOR rel-host (semantics bounds): left=$left top=$top right=$right bottom=$bottom")
+        println("margins (semantics): L=$left R=${viewportWidth - right} T=$top B=${viewportHeight - bottom}")
 
-        // === 단언 1 — fit-whole 진입 (scale < 1.0, 양축 중앙 offset) ===
-        assertThat(scale).isLessThan(1.0f)
-        assertThat(entry.offsetX).isLessThan(0f) // 가로 중앙 (폭 넓은 viewport).
-        assertThat(entry.offsetY).isGreaterThan(0f) // 세로 중앙 (첫 페이지가 viewport 보다 큼).
+        // === transform-aware positionInRoot of the hosted CONTENT_ANCHOR (true composited screen pos) ===
+        val caNode = composeTestRule
+            .onNodeWithTag(EditorCanvasTestTags.CONTENT_ANCHOR)
+            .fetchSemanticsNode()
+        val caPirX = caNode.positionInRoot.x
+        val caPirY = caNode.positionInRoot.y
+        val glNode = composeTestRule
+            .onNodeWithTag(EditorCanvasTestTags.GRAPHICS_LAYER_BOX)
+            .fetchSemanticsNode()
+        println("CONTENT_ANCHOR semantics.positionInRoot = ($caPirX, $caPirY)  [layout-only in Robolectric]")
 
-        // === 단언 2 — 좌우 마진 대칭 (가로 정중앙, 비대칭 collapse 차단) ===
-        assertThat(leftMargin).isGreaterThan(1f) // 좌상단 박힘 (margin≈0) 차단.
-        assertThat(kotlin.math.abs(leftMargin - rightMargin)).isLessThan(0.5f)
-
-        // === 단언 3 — 상하 마진 대칭 (세로 정중앙, 비대칭 collapse 차단) ===
-        assertThat(topMargin).isGreaterThan(1f) // 상단 박힘 차단.
-        assertThat(kotlin.math.abs(topMargin - bottomMargin)).isLessThan(0.5f)
-
-        // === 단언 4 — 첫 페이지 전체가 viewport 안 (fit-whole) ===
-        assertThat(pageLeftScreenX).isGreaterThan(0f)
-        assertThat(pageRightScreenX).isLessThan(viewportWidth.toFloat())
-        assertThat(pageTopScreenY).isGreaterThan(0f)
-        assertThat(pageBottomScreenY).isLessThan(viewportHeight.toFloat())
-
-        // === 단언 5 — 실 graphicsLayer 가 fit-whole transform 을 반영 (IDENTITY 잔존 아님) ===
-        assertThat(kotlin.math.abs(glBoxRelEC - identityGlBoxRelEC)).isGreaterThan(50f)
+        // === LayoutCoordinates.localToRoot — TRUE transform-composed screen position ===
+        val caCoords = caNode.layoutInfo.coordinates
+        val caRootTopLeft = caCoords.localToRoot(androidx.compose.ui.geometry.Offset.Zero)
+        val caRootBottomRight = caCoords.localToRoot(
+            androidx.compose.ui.geometry.Offset(caCoords.size.width.toFloat(), caCoords.size.height.toFloat())
+        )
+        val glCoords = glNode.layoutInfo.coordinates
+        val glRootTopLeft = glCoords.localToRoot(androidx.compose.ui.geometry.Offset.Zero)
+        println("=== LayoutCoordinates.localToRoot (transform-aware, true composited) ===")
+        println("CONTENT_ANCHOR root top-left = (${caRootTopLeft.x}, ${caRootTopLeft.y})")
+        println("CONTENT_ANCHOR root bot-right = (${caRootBottomRight.x}, ${caRootBottomRight.y})  size=${caCoords.size}")
+        println("CONTENT_ANCHOR rel-host: left=${caRootTopLeft.x - hostX} top=${caRootTopLeft.y - hostY} " +
+            "right=${caRootBottomRight.x - hostX} bottom=${caRootBottomRight.y - hostY}")
+        val rcLeft = caRootTopLeft.x - hostX
+        val rcTop = caRootTopLeft.y - hostY
+        val rcRight = caRootBottomRight.x - hostX
+        val rcBottom = caRootBottomRight.y - hostY
+        println("margins (transform-aware): L=$rcLeft R=${viewportWidth - rcRight} T=$rcTop B=${viewportHeight - rcBottom}")
+        println("GRAPHICS_LAYER root top-left = (${glRootTopLeft.x}, ${glRootTopLeft.y}) rel-host=${glRootTopLeft.x - hostX}")
     }
 
     // ==============================
