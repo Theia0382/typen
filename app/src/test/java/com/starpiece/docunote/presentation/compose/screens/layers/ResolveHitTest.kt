@@ -94,8 +94,8 @@ class ResolveHitTest : BaseTest() {
         elementControllers = controllers,
         inputCoordinateResolver = resolver,
         transformStateProvider = { TransformState.IDENTITY },
-        transformOriginFractionXProvider = { 0f },
-        transformOriginFractionYProvider = { 0f },
+        transformOriginScreenXProvider = { 0f },
+        transformOriginScreenYProvider = { 0f },
         dpi = 160f
     )
 

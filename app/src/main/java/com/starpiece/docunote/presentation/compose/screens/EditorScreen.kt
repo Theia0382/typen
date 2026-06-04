@@ -68,6 +68,7 @@ import com.starpiece.docunote.domain.editor.TextFormatPatch
 import com.starpiece.docunote.domain.editor.model.SimpleTextFormat
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.handwriting.model.PenType
+import com.starpiece.docunote.domain.layout.DpiConstants
 import com.starpiece.docunote.domain.model.FontSizePresets
 import com.starpiece.docunote.presentation.compose.screens.EditorCanvas
 import com.starpiece.docunote.presentation.compose.thumbnail.PageThumbnailPanel
@@ -213,7 +214,7 @@ private val PenConfigSaver = listSaver<PenConfig, Any>(
  *
  * - **— Image  정합 회복 (5 RC 중 /2/3)**:
  *   [ImageViewModel] 인스턴스를 [koinViewModel] + [parametersOf] 로 hoist (dpi 인자 — EditorCanvas
- *   본문 산출 SSoT 정합 — `LocalDensity.current.density * 160f`). SAF launcher
+ *   본문 산출 SSoT 정합 — [DpiConstants.densityToDpi]([LocalDensity.current].density)). SAF launcher
  *   ([rememberLauncherForActivityResult] + [ActivityResultContracts.GetContent]) 등록 — URI
  *   결과 시점에 [resolveTargetPageIdForOverlay] 위임 + [ImageViewModel.insertImage] dispatch
  *   결선. 기존 ( 산출) `onImageInsertRequested` 의 stub Log lambda 가
@@ -389,8 +390,8 @@ fun EditorScreen(
     //
     // - **+ + ** — [ImageViewModel] 도
     //   동일 패턴 — `koinViewModel + parametersOf(editorViewModel, dpi)`. dpi 산출은
-    //   EditorCanvas (`LocalDensity.current.density * 160f`) 와 동일 SSoT 정합 (DPI SSoT
-    //   — UDQ-3 = B + 정합 보존). ViewModelModule.kt:653 의
+    //   EditorCanvas (DpiConstants.densityToDpi(LocalDensity.current.density)) 와 동일 SSoT
+    //   정합 (DPI SSoT 정본 = DpiConstants). ViewModelModule.kt:653 의
     //   `viewModel { (editorViewModel, dpi) -> ImageViewModel(...) }` factory 의 dpi 인자.
     //
     // ## DI scope 정합
@@ -400,12 +401,12 @@ fun EditorScreen(
     // 시 Koin scoped ViewModelStore 재사용으로 자동 회복 (HandwritingViewModel sibling 정합).
     //
     // ## DPI 산출 (LocalDensity SSoT)
-    // [LocalDensity.current.density] 는 단위 dp 의 px 비율 — `density * 160f` 가 DPI (dots
-    // per inch, 표준 mdpi = 160 dpi 기준) 산출. EditorCanvas 본문 `dpi` 변수와 동일 SSoT
-    // 정합 (Editor 매체는 Compose LocalDensity 기반).
+    // [LocalDensity.current.density] 는 단위 dp 의 px 비율 — [DpiConstants.densityToDpi] 가
+    // DPI (dots per inch, 표준 mdpi = 160 dpi 기준) 를 산출한다 (정본 등식은 DpiConstants 에
+    // 귀속). EditorCanvas 본문 `dpi` 변수와 동일 SSoT 정합 (Editor 매체는 Compose LocalDensity 기반).
     // ============================================================================
     val density = LocalDensity.current
-    val dpi = remember(density) { density.density * 160f }
+    val dpi = remember(density) { DpiConstants.densityToDpi(density.density) }
 
     val shapeViewModel: ShapeViewModel = koinViewModel(
         parameters = { parametersOf(editorViewModel) }

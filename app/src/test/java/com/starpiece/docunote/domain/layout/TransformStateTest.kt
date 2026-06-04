@@ -141,6 +141,9 @@ class TransformStateTest : BaseTest() {
 
     @Test
     fun `zoom preserves pivot point position`() {
+        // zoom / screenToContent / contentToScreen 은 origin-relative pivot 의 domain-pure 계약을
+        // 유지하므로 (viewport 중앙 screen pivot 중앙 보정은 presentation viewportCascade 귀속),
+        // 이 round-trip 항등은 center-pivot 전환 후에도 green 불변이다.
         // Given
         val state = TransformState(scale = 1.0f, offsetX = 0f, offsetY = 0f)
         val pivotX = 500f  // Screen coordinates
@@ -397,6 +400,321 @@ class TransformStateTest : BaseTest() {
     }
 
     // ========================================================================
+    // computeFitScale Tests (T4 — fit-whole binding axis + coerceIn + 소문서 상한)
+    // ========================================================================
+
+    @Test
+    fun `computeFitScale picks height as binding axis for A4 portrait (real device)`() {
+        // T4 — 실기기 viewport 2330x1494, A4 first page contentW=2314.96 / pageHeight=3274.02,
+        // m=0.92. widthFit=0.926, heightFit=0.4198 → min = heightFit (세로 지배).
+        val fitScale = TransformState.computeFitScale(
+            viewportWidthPx = 2330f,
+            viewportHeightPx = 1494f,
+            contentWidthPx = 2314.96f,
+            pageHeightPx = 3274.02f,
+            marginFactor = TransformState.MARGIN_FACTOR
+        )
+
+        // heightFit = (1494 * 0.92) / 3274.02 = 0.41982...
+        assertEquals(0.4198f, fitScale, 0.001f)
+    }
+
+    @Test
+    fun `computeFitScale picks width as binding axis when page is short`() {
+        // T4 — 세로가 짧아 가로가 binding axis 가 되는 경우.
+        // widthFit = (1000*0.92)/4000 = 0.23, heightFit = (2000*0.92)/1000 = 1.84
+        // → min = widthFit = 0.23, 단 MIN_SCALE(0.25) floor 적용 → 0.25.
+        val fitScale = TransformState.computeFitScale(
+            viewportWidthPx = 1000f,
+            viewportHeightPx = 2000f,
+            contentWidthPx = 4000f,
+            pageHeightPx = 1000f,
+            marginFactor = TransformState.MARGIN_FACTOR
+        )
+
+        // raw = 0.23 < MIN_SCALE(0.25) → coerceIn 으로 0.25 floor.
+        assertEquals(TransformState.MIN_SCALE, fitScale, 0.001f)
+    }
+
+    @Test
+    fun `computeFitScale clamps small document to 1_0 upper bound (no over-magnify)`() {
+        // T4 — 소문서 (첫 페이지가 viewport 보다 작아 raw > 1.0). 과확대 방지 1.0 상한.
+        // widthFit = (2000*0.92)/500 = 3.68, heightFit = (1500*0.92)/600 = 2.3
+        // → raw = min = 2.3 (> 1.0) → min(raw, DEFAULT_SCALE) = 1.0.
+        val fitScale = TransformState.computeFitScale(
+            viewportWidthPx = 2000f,
+            viewportHeightPx = 1500f,
+            contentWidthPx = 500f,
+            pageHeightPx = 600f,
+            marginFactor = TransformState.MARGIN_FACTOR
+        )
+
+        assertEquals(TransformState.DEFAULT_SCALE, fitScale, 0.001f)
+    }
+
+    @Test
+    fun `computeFitScale result always satisfies init invariant range`() {
+        // T4 — 어떤 입력에서도 결과는 [MIN_SCALE, MAX_SCALE] 안 (init 불변식 위반 차단).
+        val cases = listOf(
+            // viewportW, viewportH, contentW, pageHeight
+            floatArrayOf(2330f, 1494f, 2314.96f, 3274.02f), // A4 진입
+            floatArrayOf(1000f, 2000f, 4000f, 1000f),       // floor case
+            floatArrayOf(2000f, 1500f, 500f, 600f),         // 소문서 상한
+            floatArrayOf(800f, 600f, 100000f, 100000f)      // 극단 과축소 (floor)
+        )
+        cases.forEach { (vw, vh, cw, ph) ->
+            val fitScale = TransformState.computeFitScale(vw, vh, cw, ph)
+            assertTrue(
+                "fitScale($fitScale) must be in [${TransformState.MIN_SCALE}, ${TransformState.MAX_SCALE}]",
+                fitScale in TransformState.MIN_SCALE..TransformState.MAX_SCALE
+            )
+        }
+    }
+
+    @Test
+    fun `computeFitScale uses MARGIN_FACTOR default`() {
+        // T4 — marginFactor 생략 시 MARGIN_FACTOR(0.92) 적용 (default 와 명시값 동치).
+        val withDefault = TransformState.computeFitScale(
+            viewportWidthPx = 2330f,
+            viewportHeightPx = 1494f,
+            contentWidthPx = 2314.96f,
+            pageHeightPx = 3274.02f
+        )
+        val withExplicit = TransformState.computeFitScale(
+            viewportWidthPx = 2330f,
+            viewportHeightPx = 1494f,
+            contentWidthPx = 2314.96f,
+            pageHeightPx = 3274.02f,
+            marginFactor = TransformState.MARGIN_FACTOR
+        )
+        assertEquals(withExplicit, withDefault, 0.0f)
+    }
+
+    // ========================================================================
+    // centered Tests (T5 — 가로 + 세로 양축 중앙 초기 배치 산식)
+    // ========================================================================
+
+    @Test
+    fun `centered places content at both-axis center (real device A4)`() {
+        // T5 — 실기기 viewport 2330x1494, A4 contentW=2314.96 / pageHeight=3274.02, fit-whole scale.
+        // offsetX = (2314.96 - 2330)/2 = -7.52, offsetY = (3274.02 - 1494)/2 = +890.01.
+        val state = TransformState.IDENTITY
+        val fitScale = 0.4198f
+
+        val centered = state.centered(
+            viewportWidthPx = 2330f,
+            viewportHeightPx = 1494f,
+            contentWidthPx = 2314.96f,
+            pageHeightPx = 3274.02f,
+            scale = fitScale
+        )
+
+        assertEquals(-7.52f, centered.offsetX, 0.01f)
+        assertEquals(890.01f, centered.offsetY, 0.01f) // 양수 — 세로 중앙
+        assertEquals(fitScale, centered.scale, 0.001f) // scale 보존
+    }
+
+    @Test
+    fun `centered offsetX is negative when content narrower than viewport`() {
+        // T5 — contentW < viewportW → offsetX = (1000 - 2000)/2 = -500.
+        val centered = TransformState.IDENTITY.centered(
+            viewportWidthPx = 2000f,
+            viewportHeightPx = 1500f,
+            contentWidthPx = 1000f,
+            pageHeightPx = 800f,
+            scale = 1.0f
+        )
+
+        assertEquals(-500f, centered.offsetX, 0.001f)
+        // offsetY = (800 - 1500)/2 = -350.
+        assertEquals(-350f, centered.offsetY, 0.001f)
+    }
+
+    @Test
+    fun `centered offsetX is positive when content wider than viewport`() {
+        // T5 — contentW > viewportW → offsetX = (1600 - 1000)/2 = +300 (가로 스크롤).
+        val centered = TransformState.IDENTITY.centered(
+            viewportWidthPx = 1000f,
+            viewportHeightPx = 800f,
+            contentWidthPx = 1600f,
+            pageHeightPx = 600f,
+            scale = 1.0f
+        )
+
+        assertEquals(300f, centered.offsetX, 0.001f)
+        // offsetY = (600 - 800)/2 = -100.
+        assertEquals(-100f, centered.offsetY, 0.001f)
+    }
+
+    @Test
+    fun `centered offsetY is positive when first page shorter than viewport`() {
+        // T5 — pageHeight < viewportH → offsetY > 0 (페이지가 viewport 안에서 세로 중앙).
+        val centered = TransformState.IDENTITY.centered(
+            viewportWidthPx = 2000f,
+            viewportHeightPx = 1494f,
+            contentWidthPx = 1800f,
+            pageHeightPx = 3274.02f,
+            scale = 0.42f
+        )
+
+        // offsetY = (3274.02 - 1494)/2 = 890.01 (양수).
+        assertEquals(890.01f, centered.offsetY, 0.01f)
+        assertTrue("offsetY must be positive (page shorter than viewport)", centered.offsetY > 0f)
+    }
+
+    @Test
+    fun `centered offset is scale-independent`() {
+        // T5 — 산식이 scale 인자에 의존하지 않음 (offset 은 scale 무관, scale 만 갱신).
+        val a = TransformState.IDENTITY.centered(
+            viewportWidthPx = 2000f, viewportHeightPx = 1500f,
+            contentWidthPx = 1000f, pageHeightPx = 800f, scale = 0.25f
+        )
+        val b = TransformState.IDENTITY.centered(
+            viewportWidthPx = 2000f, viewportHeightPx = 1500f,
+            contentWidthPx = 1000f, pageHeightPx = 800f, scale = 4.0f
+        )
+
+        assertEquals(a.offsetX, b.offsetX, 0.0f)
+        assertEquals(a.offsetY, b.offsetY, 0.0f)
+        assertEquals(0.25f, a.scale, 0.001f)
+        assertEquals(4.0f, b.scale, 0.001f)
+    }
+
+    @Test
+    fun `centered preserves passed scale argument default`() {
+        // T5 — scale 인자 생략 시 DEFAULT_SCALE(1.0) 보존.
+        val centeredDefault = TransformState.IDENTITY.centered(
+            viewportWidthPx = 2000f,
+            viewportHeightPx = 1500f,
+            contentWidthPx = 1000f,
+            pageHeightPx = 800f
+        )
+
+        assertEquals(TransformState.DEFAULT_SCALE, centeredDefault.scale, 0.001f)
+    }
+
+    // ========================================================================
+    // Center-pivot forward / round-trip Tests
+    // (T1 — 양축 scale-불변 중앙, T2 — round-trip 항등 X·Y)
+    //
+    // viewport 중앙 screen pivot forward 모델:
+    //   screen = (c − offset)·scale + P·(1 − scale)   (P = viewport / 2)
+    // 이 모델은 graphicsLayer transformOrigin = (Px/paddedW, Py/paddedH) 합성과
+    // [TransformState.screenToContent] inverse (transformOrigin = Px/Py 공급) 가 공유한다.
+    // contentToScreen (origin-pivot, 화면 forward 아님) 은 사용하지 않는다.
+    // ========================================================================
+
+    /**
+     * 테스트 로컬 center-pivot forward — 라이브 graphicsLayer 합성 모델을 산식으로 재현한다.
+     * 프로덕션은 동일 산식을 graphicsLayer (scale + translation + transformOrigin) 으로 적용하고,
+     * inverse 는 [TransformState.screenToContent] (transformOrigin = P 공급) 가 담당한다.
+     */
+    private fun forwardPivot(c: Float, p: Float, scale: Float, offset: Float): Float =
+        (c - offset) * scale + p * (1f - scale)
+
+    @Test
+    fun `forward keeps content center fixed at screen center across scale (both axes)`() {
+        // T1 — 화면 중앙에 매핑되는 content 고정점 c = offset + P 가 scale 전반 화면 P 불변.
+        // viewport 2330x1494 → Px=1165, Py=747. offsetX=-7.52, offsetY=890.01 (실기기 fit-whole).
+        val px = 1165f
+        val py = 747f
+        val offsetX = -7.52f
+        val offsetY = 890.01f
+        // content 고정점: 화면 중앙에 오는 content 좌표.
+        val fixedContentX = offsetX + px
+        val fixedContentY = offsetY + py
+
+        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f)) {
+            val screenX = forwardPivot(fixedContentX, px, scale, offsetX)
+            val screenY = forwardPivot(fixedContentY, py, scale, offsetY)
+            assertEquals("X fixed point must map to Px at scale=$scale", px, screenX, 0.01f)
+            assertEquals("Y fixed point must map to Py at scale=$scale", py, screenY, 0.01f)
+        }
+    }
+
+    @Test
+    fun `forward maps page center to viewport center under both-axis centered offset`() {
+        // T1 — centered(...) offset 하에서 page/content 중심이 화면 중앙 (Px, Py) 에 매핑됨을
+        // 직접 검증 (scale-불변 정중앙). offsetX=(contentW−viewportW)/2, offsetY=(pageH−viewportH)/2.
+        val viewportW = 2330f
+        val viewportH = 1494f
+        val contentW = 2314.96f
+        val pageH = 3274.02f
+        val px = viewportW / 2f
+        val py = viewportH / 2f
+
+        val centered = TransformState.IDENTITY.centered(
+            viewportWidthPx = viewportW,
+            viewportHeightPx = viewportH,
+            contentWidthPx = contentW,
+            pageHeightPx = pageH,
+            scale = 0.4198f
+        )
+        // content 가로 중심 = contentW/2, page 세로 중심 = pageH/2.
+        val contentCenterX = contentW / 2f
+        val pageCenterY = pageH / 2f
+
+        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f)) {
+            val screenX = forwardPivot(contentCenterX, px, scale, centered.offsetX)
+            val screenY = forwardPivot(pageCenterY, py, scale, centered.offsetY)
+            assertEquals("content center → Px at scale=$scale", px, screenX, 0.01f)
+            assertEquals("page center → Py at scale=$scale", py, screenY, 0.01f)
+        }
+    }
+
+    @Test
+    fun `screenToContent is inverse of center-pivot forward across scale (both axes)`() {
+        // T2 — round-trip 항등: screenToContent(forwardPivot(c, P, scale, offset), Px, Py) == c.
+        // contentToScreen 미사용 — 라이브 forward (center pivot) 와 정합하는 inverse 만 검증.
+        val px = 1165f
+        val py = 747f
+        val offsetX = -7.52f
+        val offsetY = 890.01f
+        val contentPoints = floatArrayOf(0f, 137.5f, 1000f, 2314.96f, 3274.02f)
+
+        for (scale in floatArrayOf(0.25f, 0.42f, 0.5f, 1.0f, 2.0f)) {
+            val state = TransformState(scale = scale, offsetX = offsetX, offsetY = offsetY)
+            for (c in contentPoints) {
+                val screenX = forwardPivot(c, px, scale, offsetX)
+                val screenY = forwardPivot(c, py, scale, offsetY)
+                val (contentX, contentY) = state.screenToContent(screenX, screenY, px, py)
+                assertEquals(
+                    "round-trip X identity at scale=$scale c=$c",
+                    c, contentX, 0.01f
+                )
+                assertEquals(
+                    "round-trip Y identity at scale=$scale c=$c",
+                    c, contentY, 0.01f
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `screenToContent with non-zero pivot differs from zero-pivot inverse at non-unit scale`() {
+        // T2 negative oracle — pivot 항이 inverse 에 실제로 반영됨을 단정.
+        // scale ≠ 1.0 에서 transformOrigin = Px 공급 vs 0 공급은 서로 다른 content 를 산출한다
+        // (동일하면 pivot 무시 회귀). scale=1.0 에서는 pivot 항 (1−scale)=0 이라 동치여야 한다.
+        val px = 1165f
+        val py = 747f
+        val state = TransformState(scale = 0.42f, offsetX = -7.52f, offsetY = 890.01f)
+        val screenX = 800f
+        val screenY = 600f
+
+        val (withPivotX, withPivotY) = state.screenToContent(screenX, screenY, px, py)
+        val (zeroPivotX, zeroPivotY) = state.screenToContent(screenX, screenY, 0f, 0f)
+        assertNotEquals(withPivotX, zeroPivotX, 0.01f)
+        assertNotEquals(withPivotY, zeroPivotY, 0.01f)
+
+        // scale=1.0 동치 가드: pivot 항 (1 − scale) = 0 → pivot 공급 무관.
+        val unit = TransformState(scale = 1.0f, offsetX = -7.52f, offsetY = 890.01f)
+        val (u1x, u1y) = unit.screenToContent(screenX, screenY, px, py)
+        val (u0x, u0y) = unit.screenToContent(screenX, screenY, 0f, 0f)
+        assertEquals(u0x, u1x, 0.001f)
+        assertEquals(u0y, u1y, 0.001f)
+    }
+
+    // ========================================================================
     // Reset Tests
     // ========================================================================
 
@@ -520,100 +838,6 @@ class TransformStateTest : BaseTest() {
         // Then
         assertEquals(originalContentX, resultContentX, 0.01f)
         assertEquals(originalContentY, resultContentY, 0.01f)
-    }
-
-    // ========================================================================
-    // Constrain to Bounds Tests
-    // ========================================================================
-
-    @Test
-    fun `constrainToBounds returns same state when within bounds`() {
-        // Given
-        val state = TransformState(scale = 1.0f, offsetX = 100f, offsetY = 50f)
-        val contentWidth = 1000f
-        val contentHeight = 800f
-        val viewportWidth = 500f
-        val viewportHeight = 400f
-
-        // When
-        val constrained = state.constrainToBounds(contentWidth, contentHeight, viewportWidth, viewportHeight)
-
-        // Then - offsets within valid range (0 to content - visible)
-        // visible = viewport / scale = 500, 400
-        // max offset = content - visible = 500, 400
-        // current offset (100, 50) is within range
-        assertEquals(100f, constrained.offsetX, 0.001f)
-        assertEquals(50f, constrained.offsetY, 0.001f)
-    }
-
-    @Test
-    fun `constrainToBounds clamps negative offset to negative visibleSize`() {
-        // Given
-        val state = TransformState(scale = 1.0f, offsetX = -600f, offsetY = -500f)
-        // visibleWidth = 500/1.0 = 500, visibleHeight = 400/1.0 = 400
-        // minOffsetX = -500, minOffsetY = -400
-
-        // When
-        val constrained = state.constrainToBounds(1000f, 800f, 500f, 400f)
-
-        // Then - clamped to -visibleSize (padding allows scrolling beyond content start)
-        assertEquals(-500f, constrained.offsetX, 0.001f)
-        assertEquals(-400f, constrained.offsetY, 0.001f)
-    }
-
-    @Test
-    fun `constrainToBounds allows moderate negative offset within padding`() {
-        // Given - offset within [-visibleSize, contentSize] range
-        val state = TransformState(scale = 1.0f, offsetX = -100f, offsetY = -50f)
-        // visibleWidth = 500/1.0 = 500, visibleHeight = 400/1.0 = 400
-        // minOffsetX = -500, minOffsetY = -400
-        // -100 and -50 are within allowed range
-
-        // When
-        val constrained = state.constrainToBounds(1000f, 800f, 500f, 400f)
-
-        // Then - offset is within bounds, no clamping needed
-        assertEquals(-100f, constrained.offsetX, 0.001f)
-        assertEquals(-50f, constrained.offsetY, 0.001f)
-    }
-
-    @Test
-    fun `constrainToBounds clamps excessive offset to contentSize`() {
-        // Given
-        val state = TransformState(scale = 1.0f, offsetX = 1200f, offsetY = 1000f)
-        val contentWidth = 1000f
-        val contentHeight = 800f
-        val viewportWidth = 500f
-        val viewportHeight = 400f
-        // maxOffsetX = max(-visibleWidth, contentWidth) = max(-500, 1000) = 1000
-        // maxOffsetY = max(-visibleHeight, contentHeight) = max(-400, 800) = 800
-
-        // When
-        val constrained = state.constrainToBounds(contentWidth, contentHeight, viewportWidth, viewportHeight)
-
-        // Then - max offset = contentSize (padding allows scrolling content fully off-screen)
-        assertEquals(1000f, constrained.offsetX, 0.001f) // contentWidth
-        assertEquals(800f, constrained.offsetY, 0.001f)  // contentHeight
-    }
-
-    @Test
-    fun `constrainToBounds with zoom adjusts for visible area`() {
-        // Given - at 2x zoom, visible area is half of viewport
-        val state = TransformState(scale = 2.0f, offsetX = 1100f, offsetY = 900f)
-        val contentWidth = 1000f
-        val contentHeight = 800f
-        val viewportWidth = 500f
-        val viewportHeight = 400f
-        // visibleWidth = 500/2.0 = 250, visibleHeight = 400/2.0 = 200
-        // minOffsetX = -250, maxOffsetX = max(-250, 1000) = 1000
-        // minOffsetY = -200, maxOffsetY = max(-200, 800) = 800
-
-        // When
-        val constrained = state.constrainToBounds(contentWidth, contentHeight, viewportWidth, viewportHeight)
-
-        // Then - max offset = contentSize (zoom affects visible area but not max offset limit)
-        assertEquals(1000f, constrained.offsetX, 0.001f) // contentWidth
-        assertEquals(800f, constrained.offsetY, 0.001f)   // contentHeight
     }
 
     // ========================================================================

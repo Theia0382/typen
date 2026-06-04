@@ -91,8 +91,8 @@ import com.starpiece.docunote.presentation.rendering.PageViewport
  * @param pageViewports 현재 가시 영역 안 [PageViewport] list ([com.starpiece.docunote.presentation.rendering.ViewportCalculator.getPageViewports]
  *   결과). 본 Layer 는 caret 의 displayPage 가 본 list 안에 있을 때만 표시 — viewport 외 caret
  *   은 자연 culling.
- * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 — `LocalDensity.current.density
- *   * 160f`). EditorCanvas 가 caller 로서 동일 dpi 를 cascading 한다 (RenderMediaContext.dpi 와
+ * @param dpi content space pixel ↔ EMU 변환의 dpi (Editor 매체 —
+ *   `DpiConstants.densityToDpi(LocalDensity.current.density)`). EditorCanvas 가 caller 로서 동일 dpi 를 cascading 한다 (RenderMediaContext.dpi 와
  *   SSoT 정합).   정합 — 본 인자는 `positionCalculator` 도입 후 본 Layer 안
  *   직접 활용 0 (보존된 시그니처 — caller (EditorCanvas) hoist chain 정합 + 후속 Iteration 의
  *   diagnostic / debug 활용 가능성 보존).

@@ -38,8 +38,10 @@ interface InputCoordinateResolver {
      * @param contentY pointer event Y 좌표 (px, screen space).
      * @param dpi 매체 dpi.
      * @param transformStateProvider [TransformState] 를 제공하는 lambda.
-     * @param transformOriginFractionXProvider graphicsLayer TransformOrigin X (0~1 fraction).
-     * @param transformOriginFractionYProvider graphicsLayer TransformOrigin Y (0~1 fraction).
+     * @param transformOriginScreenXProvider graphicsLayer transformOrigin X pivot in screen
+     *   pixels (Px = viewportWidth / 2). [TransformState.screenToContent] inverse 에 직접 공급.
+     * @param transformOriginScreenYProvider graphicsLayer transformOrigin Y pivot in screen
+     *   pixels (Py = viewportHeight / 2). [TransformState.screenToContent] inverse 에 직접 공급.
      * @return [PageLocalHit] or null (cumulative content 영역 밖).
      *
      * @see PageLocalHit
@@ -50,8 +52,8 @@ interface InputCoordinateResolver {
         contentY: Float,
         dpi: Float,
         transformStateProvider: () -> TransformState = { TransformState.IDENTITY },
-        transformOriginFractionXProvider: () -> Float = { 0f },
-        transformOriginFractionYProvider: () -> Float = { 0f }
+        transformOriginScreenXProvider: () -> Float = { 0f },
+        transformOriginScreenYProvider: () -> Float = { 0f }
     ): PageLocalHit?
 }
 
