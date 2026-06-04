@@ -50,6 +50,7 @@ import com.starpiece.docunote.presentation.gesture.GestureState
 import com.starpiece.docunote.presentation.gesture.HitTarget
 import com.starpiece.docunote.presentation.gesture.TimeoutKind
 import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.presentation.layout.ViewportPivot
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.PageLocalHit
 import com.starpiece.docunote.presentation.rendering.ViewportCalculator
@@ -1719,12 +1720,12 @@ internal fun viewportCascade(
 ): TransformState {
     // viewport 중앙 screen pivot 보정 — screen centroid 를 중앙(Px, Py) 기준 상대좌표로 변환해
     // origin-relative zoom 계약과 정합(화면 centroid 가 zoom 전후 같은 screen 위치에 고정).
-    val pivotCenterX = viewportSize.width.toFloat() / 2f
-    val pivotCenterY = viewportSize.height.toFloat() / 2f
+    // (Px, Py) = ViewportPivot.center(viewportSize) (단일 SSoT).
+    val pivotCenter = ViewportPivot.center(viewportSize)
     val zoomed = base.zoom(
         factor = action.factor,
-        pivotX = action.centroid.x - pivotCenterX,
-        pivotY = action.centroid.y - pivotCenterY
+        pivotX = action.centroid.x - pivotCenter.x,
+        pivotY = action.centroid.y - pivotCenter.y
     )
     val panned = zoomed.pan(
         deltaScreenX = -action.panDelta.x,

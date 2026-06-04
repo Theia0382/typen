@@ -7,6 +7,7 @@ import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
+import com.starpiece.docunote.presentation.layout.ViewportPivot
 import kotlin.math.max
 import kotlin.math.min
 
@@ -98,7 +99,8 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         //   화면 edge 에 대응하는 content Y 를 산출한다 (pivot 항 = Py·(1 − scale)/scale).
         //   scale = 1.0 시 pivot 항 0 → `[offsetY, offsetY + viewportH]` 표준 range.
         //   X 축은 culling 대상 아님 (page-local clip left = 0, right = page width — 무해).
-        val pivotY = viewportSize.height.toFloat() / 2f
+        //   Py = ViewportPivot.center(viewportSize).y (단일 SSoT).
+        val pivotY = ViewportPivot.center(viewportSize).y
         val pivotShiftContent = pivotY * (1f - clampedScale) / clampedScale
         val viewportContentHeight = viewportSize.height.toFloat() / clampedScale
 
@@ -282,8 +284,10 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         val viewportHeightPx = viewportSize.height.toFloat()
         val visibleWidthPx = viewportWidthPx / scale
         val visibleHeightPx = viewportHeightPx / scale
-        val pivotX = viewportWidthPx / 2f
-        val pivotY = viewportHeightPx / 2f
+        // (Px, Py) = ViewportPivot.center(viewportSize) 직접 소비 (단일 SSoT) — 사전 추출 local /2f 우회 제거.
+        val pivotCenter = ViewportPivot.center(viewportSize)
+        val pivotX = pivotCenter.x
+        val pivotY = pivotCenter.y
 
         // X 축: content < viewport 중앙 수렴, 아니면 forward 모델 pan 경계.
         val constrainedOffsetX = if (contentWidthPixel < visibleWidthPx) {

@@ -47,6 +47,7 @@ import com.starpiece.docunote.presentation.compose.screens.layers.CursorLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.EditorInputLayer
 import com.starpiece.docunote.presentation.compose.screens.layers.InkPreviewLayer
 import com.starpiece.docunote.presentation.input.InputMode
+import com.starpiece.docunote.presentation.layout.ViewportPivot
 import com.starpiece.docunote.presentation.rendering.ImageRenderer
 import com.starpiece.docunote.presentation.rendering.PageViewport
 import com.starpiece.docunote.presentation.rendering.RenderMediaContext
@@ -487,14 +488,14 @@ fun EditorCanvas(
                     translationX = (-transformState.offsetX - visibleWidthPx) * transformState.scale,
                     translationY = (-transformState.offsetY - visibleHeightPx) * transformState.scale,
                     // graphicsLayer pivot 을 viewport 중앙 screen point (Px, Py) 에 고정한다.
-                    //   Px = viewportSize.width / 2, Py = viewportSize.height / 2. fraction 은 동일
+                    //   (Px, Py) = ViewportPivot.center(viewportSize) (단일 SSoT). fraction 은 동일
                     //   화면점을 layer-local 비율로 표현 → (Px / paddedInnerWidthPx, Py / paddedInnerHeightPx).
                     //   forward 모델 `screenX = (c - offsetX) * scale + Px * (1 - scale)` (Y 동형) 와
                     //   정합 — scale 변화 시 viewport 중앙 content 점이 화면 중앙에 불변 고정 (scale-불변
                     //   중앙). translationX/Y 는 무변경 (offsetX/Y 를 그대로 소비).
                     transformOrigin = TransformOrigin(
-                        pivotFractionX = (viewportSize.width.toFloat() / 2f) / paddedInnerWidthPx,
-                        pivotFractionY = (viewportSize.height.toFloat() / 2f) / paddedInnerHeightPx
+                        pivotFractionX = ViewportPivot.center(viewportSize).x / paddedInnerWidthPx,
+                        pivotFractionY = ViewportPivot.center(viewportSize).y / paddedInnerHeightPx
                     )
                 )
         ) {
@@ -745,12 +746,13 @@ fun EditorCanvas(
                 editorViewModel = editorViewModel,
                 inputCoordinateResolver = inputCoordinateResolver,
                 transformStateProvider = { transformState },
-                // graphicsLayer transformOrigin pivot 을 screen pixels (Px = viewportWidth/2,
-                //   Py = viewportHeight/2) 로 직접 공급 — fraction 아님. graphicsLayer 의 fraction
-                //   pivot ((Px/paddedW, Py/paddedH)) 과 동일 화면점을 screenToContent inverse 에서
-                //   재사용한다 (closure stale capture 차단을 위해 lambda fresh read).
-                transformOriginScreenXProvider = { viewportSize.width.toFloat() / 2f },
-                transformOriginScreenYProvider = { viewportSize.height.toFloat() / 2f },
+                // graphicsLayer transformOrigin pivot 을 screen pixels (ViewportPivot.center)
+                //   로 직접 공급 — fraction 아님. graphicsLayer 의 fraction pivot
+                //   ((Px/paddedW, Py/paddedH)) 과 동일 화면점을 screenToContent inverse 에서
+                //   재사용한다 (forward/inverse 동일 SSoT, round-trip 정합. closure stale capture
+                //   차단을 위해 lambda fresh read).
+                transformOriginScreenXProvider = { ViewportPivot.center(viewportSize).x },
+                transformOriginScreenYProvider = { ViewportPivot.center(viewportSize).y },
                 dpi = dpi,
                 onTapDispatched = onTapDispatched,
                 // viewport 변형 단일 합류 — EditorInputLayer 가 산출한 constrain 된 TransformState 로
