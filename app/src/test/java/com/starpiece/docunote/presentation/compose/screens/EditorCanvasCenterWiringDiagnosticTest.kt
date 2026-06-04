@@ -45,7 +45,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * DOCUNOTE-205 Iteration 2 — viewport 런타임 center 재발화 보장 결선 Robolectric 봉인.
+ * viewport 런타임 center 재발화 보장 결선 Robolectric 봉인.
  *
  * # 목적
  *

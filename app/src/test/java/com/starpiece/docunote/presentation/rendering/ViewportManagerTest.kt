@@ -569,13 +569,13 @@ class ViewportManagerTest : BaseTest() {
 
     /**
      * T6-Y-multipage — 멀티페이지 저배율에서 Y 가 첫 페이지 중앙 으로 PIN 되지 않고 하위
-     * 페이지로 pan-down 가능함을 봉인한다. 중앙 수렴 **판정 기준** 이
-     * cumulative 전체 높이이므로, cumulative ≥ visibleHeightPx 인 멀티페이지에서는 (b) pan
-     * regime 으로 진입해 세로 스크롤이 차단되지 않는다.
+     * 페이지로 pan-down 가능함을 봉인한다. 중앙 수렴 **판정 기준** 이 cumulative 전체 높이 vs
+     * raw viewportH (scale 무관, UDQ-6 (b)) 이므로, cumulative ≥ viewportH 인 멀티페이지는
+     * 모든 scale 에서 (b) pan regime 으로 진입해 세로 스크롤이 차단되지 않는다.
      *
-     * 2-page A4 (cumulative 3741.73 px), viewport 2000×1000, scale = 0.5: visibleH = 2000 <
-     * cumulative 3741.73 → (b) pan. 큰 양수 offsetY 가 maxOffsetY (page 2 bottom edge) 로
-     * clamp 되며, 이는 단일 페이지 중앙 (435.43) 보다 훨씬 큼 → page 2 reachable.
+     * 2-page A4 (cumulative 3741.73 px), viewport 2000×1000, scale = 0.5: cumulative 3741.73 ≥
+     * viewportH 1000 → (b) pan. 큰 양수 offsetY 가 maxOffsetY (page 2 bottom edge) 로 clamp
+     * 되며, 이는 단일 페이지 중앙 (435.43) 보다 훨씬 큼 → page 2 reachable.
      */
     @Test
     fun `constrainTransform allows pan-down to lower pages at low zoom multipage`() {
@@ -602,6 +602,43 @@ class ViewportManagerTest : BaseTest() {
         assertThat(kotlin.math.abs(pannedDown.offsetY - expectedMaxOffsetY)).isLessThan(0.01f)
         // 핵심: 단일 페이지 중앙 (435.43) 으로 PIN 되지 않고 하위 페이지로 전진 (offsetY 훨씬 큼).
         assertThat(pannedDown.offsetY).isGreaterThan(singlePageCenterY)
+    }
+
+    /**
+     * T6-Y-multipage-minscale (UDQ-6 (b) scale-독립 + degeneracy guard) — MIN_SCALE 저배율에서
+     * 중앙 수렴 판정이 raw viewportH 기준 (scale 무관) 임을 봉인하고, (b) regime 의 degenerate
+     * band (`viewportH ≤ cumulative < viewportH/scale`) 가 `coerceIn` crash 없이 세로 중앙으로
+     * 안전 수렴함을 가드한다.
+     *
+     * 2-page A4 (cumulative 3741.73 px), viewport 2000×1000, scale = MIN_SCALE (0.25):
+     * - 판정: cumulative 3741.73 ≥ viewportH 1000 → (b) pan regime (scale 무관 — 폐기된
+     *   `< visibleHeightPx` (= 4000) 였다면 중앙 regime 으로 잘못 라우팅).
+     * - (b) 산식: minOffsetY = Py·(1−scale)/scale = 1500, maxOffsetY = cumulative −
+     *   (viewportH − Py·(1−scale))/scale = 1241.73 → minOffsetY > maxOffsetY (degenerate).
+     *   가드 없으면 `coerceIn(1500, 1241.73)` IllegalArgumentException. 가드로 세로 중앙
+     *   (435.43) 안전 수렴 (scale 0.25 에서 scaled content 935.4 < viewportH → 전체 가시,
+     *   중앙이 기하학적 정답).
+     */
+    @Test
+    fun `constrainTransform converges to vertical center at min scale degenerate band multipage`() {
+        val document = buildTwoPagePortraitA4Document()
+        val viewportSize = IntSize(width = 2000, height = 1000)
+        val singlePageCenterY = 435.43307f // (firstPage − viewportH)/2.
+
+        // 가드 없으면 coerceIn(min>max) 가 던지므로, 이 호출이 예외 없이 반환되는 것 자체가 가드 봉인.
+        val constrained = viewportManager.constrainTransform(
+            document = document,
+            transformState = TransformState(
+                scale = TransformState.MIN_SCALE,
+                offsetX = -338.58267f,
+                offsetY = 999_999f
+            ),
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        // degenerate band → 세로 중앙 안전 수렴 (입력 큰 offsetY 와 무관).
+        assertThat(kotlin.math.abs(constrained.offsetY - singlePageCenterY)).isLessThan(0.01f)
     }
 
     // ==============================
@@ -654,6 +691,69 @@ class ViewportManagerTest : BaseTest() {
         )
 
         val result = viewportManager.computeCumulativeContentHeightPx(
+            document = emptyDocument,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(result).isEqualTo(0f)
+    }
+
+    // ==============================
+    // computeFirstPageContentHeightPx Tests (UDQ-1 — 단일 첫 페이지 ≠ cumulative, R3)
+    // ==============================
+
+    /**
+     * 단일 (첫) 페이지 A4 height (px) 산출 — fit-whole scale + 세로 중앙 offset 의 대상 높이.
+     * 단일 페이지 문서에서는 cumulative 와 동치이나, 의미적으로 1급 분리된 source 임을 봉인한다.
+     */
+    @Test
+    fun `computeFirstPageContentHeightPx returns first A4 page height in pixels`() {
+        val document = buildSinglePagePortraitA4Document()
+        val expectedHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
+
+        val result = viewportManager.computeFirstPageContentHeightPx(
+            document = document,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(result - expectedHeightPx)).isLessThan(1f)
+    }
+
+    /**
+     * ★UDQ-1/R3 — 멀티페이지에서 첫 페이지 높이는 cumulative 의 절반 (단일 페이지) 이며,
+     * cumulative 와 명시적으로 분리된다 (긴 문서 fit 과축소 차단의 keystone).
+     */
+    @Test
+    fun `computeFirstPageContentHeightPx is single page height not cumulative for multipage`() {
+        val document = buildTwoPagePortraitA4Document()
+        val singlePageHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
+
+        val firstPage = viewportManager.computeFirstPageContentHeightPx(
+            document = document,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+        val cumulative = viewportManager.computeCumulativeContentHeightPx(
+            document = document,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(kotlin.math.abs(firstPage - singlePageHeightPx)).isLessThan(1f)
+        // 단일 첫 페이지 ≠ cumulative (멀티페이지에서 명시적 분리).
+        assertThat(kotlin.math.abs(cumulative - firstPage * 2f)).isLessThan(1f)
+    }
+
+    /**
+     * 빈 Document.pages 에 대해 0f 반환 (firstOrNull null-safe 경로).
+     */
+    @Test
+    fun `computeFirstPageContentHeightPx returns zero for empty pages`() {
+        val emptyDocument = Document(
+            id = DocumentId.generate(),
+            pages = emptyList(),
+            metadata = null
+        )
+
+        val result = viewportManager.computeFirstPageContentHeightPx(
             document = emptyDocument,
             dpi = CoordinateSystem.DEFAULT_DPI
         )
@@ -800,7 +900,9 @@ class ViewportManagerTest : BaseTest() {
      * narrow viewport (A4 portrait 폭보다 좁음) 에서도 fit-whole scale 하에서는 content 가
      * viewport-in-content (`viewportW/scale`) 보다 작아 X 중앙 수렴 regime 이 firing 하므로
      * offsetX 는 `(contentW − viewportW)/2 > 0` 양수가 된다 (가로 중앙). 세로도 첫 페이지
-     * 중앙으로 수렴한다. fit-whole scale 은 양축 fit 중 binding axis (세로) < 1.0.
+     * 중앙으로 수렴한다. fit-whole scale 은 양축 fit 중 binding axis (= min(widthFit, heightFit))
+     * 이며, 이 narrow viewport (800×1200) 에서는 widthFit (0.556) < heightFit (0.590) 이라
+     * binding axis = 가로 < 1.0.
      */
     @Test
     fun `computeInitialTransform preserves positive offsetX for wide page within max bound`() {
@@ -832,7 +934,7 @@ class ViewportManagerTest : BaseTest() {
         val expectedOffsetY = (firstPageHeightPx - viewportSize.height.toFloat()) / 2f
         assertThat(initial.offsetY).isGreaterThan(0f)
         assertThat(kotlin.math.abs(initial.offsetY - expectedOffsetY)).isLessThan(0.01f)
-        // fit-whole scale < 1.0 (binding axis = 세로).
+        // fit-whole scale < 1.0 (binding axis = 가로: narrow viewport 라 widthFit < heightFit).
         val expectedScale = TransformState.computeFitScale(
             viewportWidthPx = viewportSize.width.toFloat(),
             viewportHeightPx = viewportSize.height.toFloat(),

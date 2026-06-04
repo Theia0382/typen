@@ -85,8 +85,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *      산식 = `((-offsetX - visibleW) * scale, (-offsetY - visibleH) * scale)` — padded inner
  *      Box (0, 0) 이 viewport `(-visibleW * scale, -visibleH * scale)` 에 위치되어, padded 안
  *      `(visibleW, visibleH)` 위치 (= content origin) 이 viewport (0, 0) 에 정합 (offsetX/Y = 0
- *      시점). [TransformOrigin](0, 0) 명시 — pinch zoom centroid 의도는 [TransformState.zoom]
- *      newOffset 산식이 단독 적용 (pivot=(0,0) 가정 정합).
+ *      시점). [TransformOrigin] 은 viewport 중앙 screen point (Px = viewportW/2, Py =
+ *      viewportH/2) 의 layer-local fraction (Px/paddedW, Py/paddedH) 으로 고정 — scale-불변
+ *      중앙 정합 (forward `screen = (c − offset)·scale + Px·(1 − scale)`, Y 동형). pinch zoom
+ *      centroid 보정은 viewportCascade 의 pivot = centroid − Px / − Py 가 담당하고,
+ *      [TransformState.zoom] 은 origin-relative pivot 순수 계약 (domain) 을 유지한다.
  *    - inner Box 의 자식으로 안 [Canvas] (modifier = fillMaxSize) — Canvas (0, 0) = padded
  *      origin. drawIntoCanvas 안에서 `nativeCanvas.translate(visibleW, visibleH)` 로 drawing
  *      origin 을 content origin 으로 이동 → [RenderingPipeline.renderViewport] 의 content-pixel

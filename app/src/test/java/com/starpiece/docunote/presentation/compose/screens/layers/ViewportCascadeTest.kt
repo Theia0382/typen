@@ -204,13 +204,14 @@ class ViewportCascadeTest {
         val rawZoomed = base.zoom(factor = 0.5f, pivotX = centroidScreenX, pivotY = 0f)
         val driftedScreenX = screenForward(contentAtCentroidX, rawZoomed.offsetX, rawZoomed.scale, pivotCx)
 
-        // drift 발생 (≈ Px·(1−scale) − centroid·(1−scale) 규모). 고정되지 않음.
+        // drift 발생 — raw centroid 를 origin-relative pivot 으로 직접 쓰면 forward 의 Px 항
+        // (P·(1−scale)) 이 보정되지 않아 화면 centroid 가 고정되지 않는다.
         val drift = kotlin.math.abs(driftedScreenX - centroidScreenX)
         org.junit.Assert.assertTrue(
             "raw centroid pivot 은 화면 centroid 를 고정하지 못하고 drift 해야 함 (drift=$drift)",
             drift > 100f
         )
-        // 실기기 수치 정합: (1165 − 200)·(1 − 0.5) = 582.5px drift.
+        // 수치 정합: drift = Px·(1 − scale) = 1165·(1 − 0.5) = 582.5px.
         assertEquals(582.5f, drift, 1e-1f)
     }
 

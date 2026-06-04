@@ -148,7 +148,7 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
         val viewportHeight = 1400
 
         // 실 EditorCanvas 를 감싼 호스트 outer Box 의 직접 자식(= EditorCanvas 의 outer Box) 의
-        //   root placement 를 관측 (Fork A — layout placement offset).
+        //   root placement 를 관측 (host 좌표계 기준 layout placement offset).
         val hostChildPosition = AtomicReference<Offset>(Offset.Unspecified)
         // density 캡처 — dp <-> px 변환 (CONTENT_ANCHOR bounds 는 dp 로 반환됨).
         val densityRef = AtomicReference<Float>(Float.NaN)
@@ -189,7 +189,7 @@ class EditorCanvasRealHostingPlacementTest : BaseTest() {
                             height = with(density) { viewportHeight.toDp() }
                         )
                         .onGloballyPositioned { coords ->
-                            // EditorCanvas 의 outer Box root 위치 (Fork A 관측 — host 좌표계 기준).
+                            // EditorCanvas 의 outer Box root 위치 (host 좌표계 기준 관측).
                             hostChildPosition.set(coords.positionInRoot())
                         }
                 )

@@ -209,7 +209,7 @@ fun EditorInputLayer(
     Layout(
         modifier = modifier
             .fillMaxSize()
-            // key 불변식 — transformState / originFraction 은 fresh read lambda 로만 접근(key 미포함).
+            // key 불변식 — transformState / transformOriginScreen pivot 은 fresh read lambda 로만 접근(key 미포함).
             // key 에 추가하면 gesture 진행 중 awaitEachGesture coroutine 이 self-cancel 된다.
             .pointerInput(fingerAsPenEnabled, inputMode, penConfig, elementControllers) {
                 // touchSlop SSoT — PointerInputScope 가 노출하는 ViewConfiguration.
@@ -1695,7 +1695,8 @@ private fun executeActions(
  *    pivot(`Px = viewportSize.width/2`, `Py = viewportSize.height/2`) 모델에 맞춰 화면 centroid 를
  *    중앙 기준 상대좌표(`centroid.x − Px`, `centroid.y − Py`)로 보정해 전달한다. [TransformState.zoom]
  *    본문은 origin-relative pivot 순수 계약(domain)이므로, 화면 centroid 가 zoom 전후 같은 screen 위치에
- *    고정되려면 이 중앙 보정이 양축에 필요하다(보정 없으면 화면 우/하단 centroid 일수록 drift 발생).
+ *    고정되려면 이 중앙 보정이 양축에 필요하다(보정 없이 raw centroid 를 직접 쓰면 forward 의 `Px·(1−scale)`
+ *    항이 보정되지 않아 모든 centroid 에서 일정 drift 발생).
  *    1-finger pan 은 `factor=1f` 이라 scale 불변(pivot 무영향) — pan 만 적용된다.
  * 2. [TransformState.pan] — `panDelta`(화면 px 증분)를 부호 반전(`-`)해 screen→content 변환과 함께
  *    적용. 부호 반전 = finger 이동 방향과 viewport 이동 방향 반대(finger 아래로 → content 위로).
