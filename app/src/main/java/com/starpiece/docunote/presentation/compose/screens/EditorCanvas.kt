@@ -504,6 +504,14 @@ fun EditorCanvas(
             // 의 content-pixel 좌표 (`canvas.translate(0f, viewport.pageTopContentPx)`) 자연 정합.
             // save/restore wrapper 로 본 frame 안 한정 — 다른 frame 호출 영향 차단.
             //
+            // # draw origin 은 X·Y 동형 layer-local 평행 이동 (변경 0)
+            //
+            // `translate(visibleW, visibleH)` 는 padded origin → content origin 의 layer-local
+            // 평행 이동으로 X·Y 가 완전히 동형이다. graphicsLayer pivot 을 viewport 중앙 screen
+            // point (Px, Py) 로 고정해도 (양축 동일) translationX/Y 및 content origin 의 layer-local
+            // 정의가 그대로 유지되므로 본 draw origin 은 변경되지 않는다. scale-불변 중앙 정합은
+            // graphicsLayer transformOrigin / translation 이 전담하며 draw origin 은 무관.
+            //
             // [RenderingPipeline.renderViewport] 시그니처 변경 0 — Compose graphicsLayer 가
             // transform 영역 전담 → renderViewport / renderPage 매체 무관 단일 진입점 보존
             // (PDF Export / Thumbnail 호환성 보존).
