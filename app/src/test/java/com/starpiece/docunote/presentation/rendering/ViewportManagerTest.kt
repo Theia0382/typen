@@ -286,6 +286,58 @@ class ViewportManagerTest : BaseTest() {
     }
 
     // ==============================
+    // center-pivot culling Tests
+    // ==============================
+
+    /**
+     * T11 (culling pivot fix) — center-pivot fit 진입 (offsetY 양수 + scale < 1) 에서
+     * 첫 페이지 상단이 culling 으로 clip 되지 않음을 봉인 (`pageLocalClip.top == 0`).
+     *
+     * 진입 시 fit-whole 은 첫 페이지를 viewport 정중앙에 배치하므로 `offsetY > 0` (첫 페이지가
+     * viewport 보다 높을 때) 이다. OLD origin-0 culling (`viewportTopContent = offsetY`) 은
+     * 첫 페이지 상단 content [0, offsetY] 를 clip 하여 화면에 보이는 영역을 렌더에서 잘라냈다
+     * (top clip 결함). center-pivot 정합 culling 은 화면 top edge 의 content Y
+     * (`offsetY − Py·(1−scale)/scale`) 를 사용하므로 진입 시 이 값이 ≤ 0 → 첫 페이지 top (= 0)
+     * 이 clip rect 에 포함된다.
+     */
+    @Test
+    fun `getPageViewports centerPivotFitEntry does not clip first page top`() {
+        val document = buildSinglePagePortraitA4Document()
+        val viewportSize = IntSize(width = 1000, height = 800)
+        val firstPageHeightPx = CoordinateSystem.emuToPixel(10_692_000, CoordinateSystem.DEFAULT_DPI)
+
+        // center-pivot fit 진입 — 첫 페이지를 viewport 정중앙에 배치 (scale < 1, offsetY 양수).
+        val marginFactor = 0.92f
+        val fitScale = (viewportSize.height.toFloat() * marginFactor) / firstPageHeightPx
+        val offsetY = (firstPageHeightPx - viewportSize.height.toFloat()) / 2f
+        val entryTransform = TransformState(scale = fitScale, offsetX = 0f, offsetY = offsetY)
+
+        // fit 진입 전제 확인 (scale < 1, offsetY 양수 — OLD 모델이 clip 하던 조건).
+        assertThat(fitScale).isLessThan(1.0f)
+        assertThat(offsetY).isGreaterThan(0f)
+
+        val viewportPages = viewportManager.getPageViewports(
+            document = document,
+            scrollOffsetY = offsetY,
+            transformState = entryTransform,
+            viewportSize = viewportSize,
+            dpi = CoordinateSystem.DEFAULT_DPI
+        )
+
+        assertThat(viewportPages).hasSize(1)
+        // FIX 검증 — 첫 페이지 상단이 clip 되지 않음 (pivot 정합 culling).
+        assertThat(viewportPages[0].pageLocalClip!!.top).isEqualTo(0)
+
+        // negative oracle — OLD origin-0 culling (top = offsetY) 이었다면 화면 top edge content Y
+        //   가 양수라 첫 페이지 상단을 잘라냈을 것 (clip.top > 0). pivot 보정이 이를 ≤ 0 으로 이동.
+        val py = viewportSize.height.toFloat() / 2f
+        val pivotShiftContent = py * (1f - fitScale) / fitScale
+        val newTopContent = offsetY - pivotShiftContent
+        assertThat(offsetY).isGreaterThan(0f)        // OLD top edge content Y (clip 발생 조건)
+        assertThat(newTopContent).isLessThan(0f)     // NEW top edge content Y (clip 해소)
+    }
+
+    // ==============================
     // constrainTransform Tests
     // ==============================
 

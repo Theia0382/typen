@@ -45,19 +45,29 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
      * 본 메서드는 [Document.pages] 를 평탄 (flat) sequence 로 순회하며 cumulative top Y
      * (페이지 간 vertical advance) 를 누적한다. 각 Page 의 높이는
      * `pageSettings.pageSize.heightEmu / EMU_PER_INCH * dpi` 로 산출한다 (content pixel
-     * 단위). [scrollOffsetY] 와 [viewportSize.height] 로 정의되는 viewport content range
-     * 와 각 페이지의 cumulative content range 의 교차를 계산하여:
+     * 단위). viewport 화면 top / bottom edge 에 대응하는 content Y range 와 각 페이지의
+     * cumulative content range 의 교차를 계산하여:
      *
      * 1. **viewport 외 page** -> 결과 list 미포함 (page-level culling).
      * 2. **viewport 안 page** -> [PageViewport] 생성 — page-local clip rect ([RectEMU]) 는
      *    viewport 교차 page 영역을 page-local origin (page 좌상단 = (0, 0)) 으로 평행 이동하여
      *    EMU 좌표계로 환산한다.
      *
-     * Zoom-aware culling: viewport content range = `viewportSize.height / clampedScale`.
-     * Scale > 1 시점에 viewport content range 작아짐 (확대된 영역만 culling),
-     * scale < 1 시점에 viewport content range 커짐 (축소된 영역 모두 culling).
+     * viewport content range (center-pivot 정합): viewport 중앙 screen pivot
+     * `Py = viewportSize.height / 2` 기준 forward `screenY = (c − offsetY)·scale + Py·(1 − scale)`
+     * 의 inverse 로 화면 top edge (screenY = 0) / bottom edge (screenY = viewportH) 의 content Y
+     * 를 산출한다:
+     * ```
+     * viewportTopContent    = offsetY − Py·(1 − scale)/scale
+     * viewportBottomContent  = offsetY + (viewportH − Py·(1 − scale))/scale
+     * ```
+     * range 폭은 `viewportSize.height / clampedScale` 로 zoom-aware (scale > 1 작아짐 — 확대 영역만
+     * culling, scale < 1 커짐 — 축소 영역 모두 culling). scale = 1.0 시 pivot 항 0 → top = offsetY
+     * 표준 range. center-pivot fit 진입 (offsetY 양수 + scale < 1) 에서도 화면에 보이는 첫 페이지
+     * 상단을 정확히 포함한다.
      *
-     * X 축 정책: 본 v0.x 구현에서 page-local clip 의 left = 0, right = page width (EMU).
+     * X 축 정책: 본 v0.x 구현에서 page-local clip 의 left = 0, right = page width (EMU). culling
+     * 은 Y 축만 적용하므로 X 축 pivot 보정은 불필요 (page-local clip 이 page 폭 전체를 cover).
      *
      * @param document 렌더링 대상 [Document].
      * @param scrollOffsetY viewport 의 content space top Y (pixel). 호출자는
@@ -82,10 +92,18 @@ class ViewportManagerImpl : ViewportCalculator, InputCoordinateResolver {
         }
 
         val clampedScale = transformState.scale.coerceIn(TransformState.MIN_SCALE, TransformState.MAX_SCALE)
+
+        // viewport 중앙 screen pivot (Py) 정합 culling — 화면 top / bottom edge 의 content Y.
+        //   forward `screenY = (c − offsetY)·scale + Py·(1 − scale)` 의 inverse 와 동일 모델로,
+        //   화면 edge 에 대응하는 content Y 를 산출한다 (pivot 항 = Py·(1 − scale)/scale).
+        //   scale = 1.0 시 pivot 항 0 → `[offsetY, offsetY + viewportH]` 표준 range.
+        //   X 축은 culling 대상 아님 (page-local clip left = 0, right = page width — 무해).
+        val pivotY = viewportSize.height.toFloat() / 2f
+        val pivotShiftContent = pivotY * (1f - clampedScale) / clampedScale
         val viewportContentHeight = viewportSize.height.toFloat() / clampedScale
 
-        val viewportTopContent = scrollOffsetY
-        val viewportBottomContent = scrollOffsetY + viewportContentHeight
+        val viewportTopContent = scrollOffsetY - pivotShiftContent
+        val viewportBottomContent = viewportTopContent + viewportContentHeight
 
         var cumulativeTop = 0f
         val result = mutableListOf<PageViewport>()
