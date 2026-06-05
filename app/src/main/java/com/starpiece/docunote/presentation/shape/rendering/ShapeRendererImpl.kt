@@ -7,6 +7,7 @@ import android.graphics.Path
 import android.util.Log
 import android.util.LruCache
 import com.starpiece.docunote.BuildConfig
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.CoordinateSystem
 import com.starpiece.docunote.domain.layout.model.PointEMU
@@ -320,6 +321,14 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
             transform = element.transform,
             dpi = dpi
         )
+    }
+
+    override fun invalidatePath(id: ElementId) {
+        // pathCache 의 String key 는 ElementId.raw (getOrCreatePath 와 동일 key 정합).
+        // LruCache.remove 는 항목 부재 시 no-op → 멱등 (반복 / stale id 호출 안전).
+        // WeakReference 기반 캐시라 명시 evict 없이는 GC 타이밍까지 stale Path 가 반환되므로,
+        // geometry 변경 commit 반영 시점에 본 메서드로 결정적 무효화한다.
+        pathCache.remove(id.raw)
     }
 
     // ========== Private: Path 생성 및 캐싱 ==========

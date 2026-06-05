@@ -373,6 +373,9 @@ object RenderingFixtures {
             private set
         val callHistory: MutableList<ShapeElement> = mutableListOf()
 
+        /** invalidatePath 호출로 무효화된 id 기록 (멱등성 검증용). */
+        val invalidatedIds: MutableList<ElementId> = mutableListOf()
+
         override fun render(
             canvas: Canvas,
             element: ShapeElement,
@@ -396,9 +399,14 @@ object RenderingFixtures {
             // no-op for testing
         }
 
+        override fun invalidatePath(id: ElementId) {
+            invalidatedIds.add(id)
+        }
+
         fun reset() {
             callCount = 0
             callHistory.clear()
+            invalidatedIds.clear()
         }
     }
 
