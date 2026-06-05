@@ -34,8 +34,12 @@ import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
+import com.starpiece.docunote.application.viewmodel.element.ElementTransformMode
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.DocumentId
+import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.ImageElement
+import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.editor.Cursor
 import com.starpiece.docunote.domain.handwriting.model.PenConfig
 import com.starpiece.docunote.domain.layout.CoordinateSystem
@@ -58,6 +62,7 @@ import com.starpiece.docunote.presentation.rendering.RenderingPipeline
 import com.starpiece.docunote.presentation.rendering.InputCoordinateResolver
 import com.starpiece.docunote.presentation.rendering.ShapeRenderer
 import com.starpiece.docunote.presentation.rendering.ViewportCalculator
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
@@ -286,6 +291,44 @@ fun EditorCanvas(
             target = RenderTarget.Screen,
             dpi = dpi
         )
+    }
+
+    // ============================================================================
+    // ephemeral-body·committed skip 게이팅 SSoT — 조작 중(및 release~commit 반영 전) 본체를
+    //   ephemeral 소스로 그리고(ShapeLayer/ImageLayer) committed renderViewport 에서 동일 id 를
+    //   skip 하여 이중 렌더/깜빡임/렌더지연을 제거한다(F1). 본체 ephemeral-body 와 skip 이 동일
+    //   isEphemeralActive 산출값을 단일 참조하도록 본 위치에서 한 번만 산출한다.
+    //
+    // 입력: shapeMode / imageMode(controller.mode) + documentVersion(commit 반영 신호) + 선택 element.
+    //   shapeViewModel / imageViewModel 부재 시 IDLE·null 기본값 → ephemeral-active 0(기존 동작 보존).
+    // ============================================================================
+    val documentVersion by (editorViewModel?.documentVersion ?: remember { MutableStateFlow(0L) })
+        .collectAsState()
+
+    val shapeMode by (shapeViewModel?.shapeMode
+        ?: remember { MutableStateFlow(ElementTransformMode.IDLE) }).collectAsState()
+    val selectedShapeElement by (shapeViewModel?.selectedShapeElement
+        ?: remember { MutableStateFlow<ShapeElement?>(null) }).collectAsState()
+    val shapeAwaitingCommit = rememberAwaitingCommit(shapeMode, documentVersion)
+    val shapeEphemeralActive = isEphemeralActive(shapeMode, shapeAwaitingCommit)
+
+    val imageMode by (imageViewModel?.imageMode
+        ?: remember { MutableStateFlow(ElementTransformMode.IDLE) }).collectAsState()
+    val selectedImageElement by (imageViewModel?.selectedImageElement
+        ?: remember { MutableStateFlow<ImageElement?>(null) }).collectAsState()
+    val imageAwaitingCommit = rememberAwaitingCommit(imageMode, documentVersion)
+    val imageEphemeralActive = isEphemeralActive(imageMode, imageAwaitingCommit)
+
+    // committed 합성에서 제외할 element id set — ephemeral-active 동안 해당 선택 element id 를
+    //   포함한다. ephemeral-body 가 본체를 인계하는 구간이므로 committed 합성에서 제외(이중 렌더 회피).
+    val skipElementIds: Set<ElementId> = remember(
+        shapeEphemeralActive, selectedShapeElement?.id,
+        imageEphemeralActive, selectedImageElement?.id
+    ) {
+        buildSet {
+            if (shapeEphemeralActive) selectedShapeElement?.id?.let { add(it) }
+            if (imageEphemeralActive) selectedImageElement?.id?.let { add(it) }
+        }
     }
 
     // TransformState — zoom/pan 흡수 SSoT. [TransformState.IDENTITY] 초기. awaitEachGesture
@@ -564,7 +607,11 @@ fun EditorCanvas(
                             canvas = nativeCanvas,
                             document = document,
                             viewportPages = viewportPages,
-                            mediaContext = mediaContext
+                            mediaContext = mediaContext,
+                            // ephemeral-active 동안 ephemeral-body 가 그리는 id 를 committed 합성에서
+                            //   제외 — ephemeral-body([ShapeLayer]/[ImageLayer])와 동일 게이팅 술어
+                            //   단일 참조(skipElementIds SSoT). 정지 시점엔 emptySet → 본체 담당.
+                            skipElementIds = skipElementIds
                         )
                     } finally {
                         nativeCanvas.restoreToCount(saveCount)
@@ -724,10 +771,14 @@ fun EditorCanvas(
             // ============================================================================
             if (shapeViewModel != null && shapeRenderer != null) {
                 val liveShapeState by shapeViewModel.liveShapeState.collectAsState()
-                val selectedShapeElement by shapeViewModel.selectedShapeElement.collectAsState()
+                // selectedShapeElement / shapeEphemeralActive / mediaContext 는 상위 스코프에서
+                //   산출(게이팅 SSoT) — 동일 ephemeralActive 값을 본체 skip([renderViewport])과
+                //   ephemeral-body(본 Layer)가 단일 참조한다.
                 ShapeLayer(
                     liveShapeState = liveShapeState,
                     selectedShapeElement = selectedShapeElement,
+                    shapeEphemeralActive = shapeEphemeralActive,
+                    mediaContext = mediaContext,
                     shapeRenderer = shapeRenderer,
                     transformState = TransformState.IDENTITY,
                     modifier = Modifier
@@ -753,9 +804,13 @@ fun EditorCanvas(
             // defensive guard — imageViewModel + imageRenderer 모두 non-null 시 진입.
             // ============================================================================
             if (imageViewModel != null && imageRenderer != null) {
-                val selectedImageElement by imageViewModel.selectedImageElement.collectAsState()
+                // selectedImageElement / imageEphemeralActive / mediaContext 는 상위 스코프에서
+                //   산출(게이팅 SSoT) — 동일 ephemeralActive 값을 본체 skip([renderViewport])과
+                //   ephemeral-body(본 Layer)가 단일 참조한다.
                 ImageLayer(
                     selectedImageElement = selectedImageElement,
+                    imageEphemeralActive = imageEphemeralActive,
+                    mediaContext = mediaContext,
                     imageRenderer = imageRenderer,
                     transformState = TransformState.IDENTITY,
                     modifier = Modifier
@@ -826,6 +881,71 @@ fun EditorCanvas(
             )
         }
     }
+}
+
+/**
+ * ephemeral-body·committed skip 게이팅 술어 (게이팅 SSoT).
+ *
+ * 단순 `mode∈TRANSFORMING` 이 아니라 "ephemeral 이 committed document 와 아직 불일치인 동안" 으로
+ * 정의한다 — 조작 중(MOVING / RESIZING / ROTATING) **또는** release 직후 ReplaceOverlay 가
+ * documentVersion 에 미반영인 1-cycle([awaitingCommit]).
+ *
+ * release 시 [ElementTransformController.finishTransform] 은 mode 를 SELECTED 로 **동기 즉시** 전이하나
+ * `dispatch(ReplaceOverlay)` 는 비동기다. mode 단독 게이팅이면 mode→SELECTED 순간 ephemeral-body 가
+ * 본체를 즉시 중단하고 skip 도 동시 해제되는데 committed document 는 아직 stale → release 직후 1프레임
+ * 동안 본체가 "ephemeral 중단 + committed stale" 사이에 빠지는 윈도우가 생긴다. [awaitingCommit] 을
+ * OR 로 포함해 commit 이 documentVersion 에 반영될 때까지 ephemeral-body·skip 을 1-cycle 더 유지한다.
+ *
+ * ephemeral-body([ShapeLayer]/[ImageLayer])와 skip([RenderingPipeline.renderViewport])이 본 동일
+ * 산출값을 단일 참조하므로 두 시점이 상시 일치한다.
+ */
+private fun isEphemeralActive(mode: ElementTransformMode, awaitingCommit: Boolean): Boolean =
+    mode == ElementTransformMode.MOVING ||
+        mode == ElementTransformMode.RESIZING ||
+        mode == ElementTransformMode.ROTATING ||
+        awaitingCommit
+
+/**
+ * release-frame documentVersion 스냅샷 기반 `awaitingCommit` 산출 (게이팅 SSoT 입력).
+ *
+ * [mode] 가 조작 중(MOVING / RESIZING / ROTATING)에서 SELECTED 로 전이하는 순간(release)에 그 프레임의
+ * [documentVersion] 을 스냅샷한다. ReplaceOverlay 커밋이 documentVersion 을 그 스냅샷 초과로 증가시키면
+ * commit 반영 완료로 보고 `awaitingCommit→false` 가 된다. 즉 반환값은 "release 했으나 commit 미반영" 인
+ * 동안 true 다. 조작 중에는 false (mode 단독으로 [isEphemeralActive] 가 이미 true).
+ *
+ * documentVersion 단일 신호원으로 ephemeral-body·skip 해제(및 pathCache 무효화)를 같은 프레임에 정렬한다.
+ *
+ * @param mode 대상 controller 의 [ElementTransformMode] (ShapeViewModel.shapeMode / ImageViewModel.imageMode).
+ * @param documentVersion [EditorViewModel.documentVersion] 현재값.
+ * @return release 후 commit 미반영 구간 동안 true.
+ */
+@Composable
+private fun rememberAwaitingCommit(mode: ElementTransformMode, documentVersion: Long): Boolean {
+    // release 시점 documentVersion 스냅샷. null = 대기 중 아님(미release 또는 commit 반영 완료).
+    var releaseVersion by remember { mutableStateOf<Long?>(null) }
+    var prevMode by remember { mutableStateOf(mode) }
+
+    // mode 전이(release 검출) + documentVersion 증가(commit 반영 검출)를 단일 effect 에서 처리해
+    // 스냅샷 set/clear 를 같은 신호원에 정렬한다. release 전이 프레임에 스냅샷을 기록하고,
+    // documentVersion 이 그 스냅샷 초과로 증가하면 clear(대기 종료).
+    LaunchedEffect(mode, documentVersion) {
+        val wasTransforming = prevMode == ElementTransformMode.MOVING ||
+            prevMode == ElementTransformMode.RESIZING ||
+            prevMode == ElementTransformMode.ROTATING
+        if (wasTransforming && mode == ElementTransformMode.SELECTED) {
+            // release 전이 — 이 프레임의 documentVersion 을 스냅샷(이후 초과 증가 = commit 반영).
+            releaseVersion = documentVersion
+        } else {
+            val snapshot = releaseVersion
+            if (snapshot != null && documentVersion > snapshot) {
+                // commit 반영 완료 — 대기 종료(다음 release 까지 false).
+                releaseVersion = null
+            }
+        }
+        prevMode = mode
+    }
+
+    return releaseVersion != null
 }
 
 /**

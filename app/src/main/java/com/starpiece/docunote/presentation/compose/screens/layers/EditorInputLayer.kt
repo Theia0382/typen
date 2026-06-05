@@ -548,9 +548,19 @@ internal fun resolveHit(
         if (resolution != null) {
             return HitTarget.Element(resolution.element.id, null, firstHit.toGrabBase())
         }
+
+        // 4. element miss — page hit 성공. 선택된 element 가 존재하면 "빈 영역 탭 = 선택 해제"
+        //    의도이므로 Empty 로 산출한다(엔진이 Empty→Deselect 전이). 부작용 0 유지 — 실제
+        //    deselect/커서이동 합성은 executeActions Deselect 분기 시점. 선택 존재 판정은
+        //    위 handle 판정과 동일 selectedElement.value 를 재사용한다(추가 의존 0, SSoT).
+        val hasSelection = shapeController.selectedElement.value != null ||
+            imageController.selectedElement.value != null
+        if (hasSelection) {
+            return HitTarget.Empty
+        }
     }
 
-    // 4. element miss — page hit 자체는 성공 → 텍스트(cursor 배치 가능) 영역.
+    // 5. element miss + 선택 없음(또는 controllers 부재) — 텍스트(cursor 배치 가능) 영역.
     return HitTarget.Text
 }
 
@@ -1550,8 +1560,10 @@ private suspend fun AwaitPointerEventScope.runShapePath(
  *   2-finger 프레임은 [event] 의 모든 change 를, 1-finger 는 [change] 를 consume 한다.
  * - `ElementCancel` → cancelTransform(원복). consume 0 — 직후 같은 프레임에서 합성되는
  *   `ViewportTransform` 이 입력을 consume 한다(2-finger 흡수).
- * - `ElementTap` / `Deselect` / `ElementContextMenu` / `TextLongPress` / `None` → consume 0
- *   (선택 신호 / 빈영역 / 종료 신호).
+ * - `Deselect` → deselectAll + `dispatchTapAtContentPixel`(해제 + 커서이동) → consume
+ *   (`TextTap` 과 동일하게 실효 커서 배치를 확정).
+ * - `ElementTap` / `ElementContextMenu` / `TextLongPress` / `None` → consume 0
+ *   (선택 신호 / 종료 신호).
  *
  * # 좌표 비대칭 (진행 좌표 = raw px / grab base = EMU)
  *
@@ -1631,7 +1643,26 @@ private fun executeActions(
             }
 
             is GestureAction.Deselect -> {
+                // 해제 + 커서이동 — 빈 영역 탭 시 선택을 해제하고 동시에 그 위치로 텍스트 커서를
+                // 이동한다. Deselect(GestureAction.kt) 는 좌표 미보유 data object 이므로 up 위치
+                // (change.position, PointerUp 의 content-pixel) 를 좌표원으로 사용한다. 이 up-position
+                // 은 엔진이 TextTap 에 baking 하는 event.pos 와 동일하므로 TextTap 경로와 좌표원 정합.
+                // dispatchTapAtContentPixel 은 page 밖(hit==null) 시 dispatch 0 가드를 보유하므로
+                // page 밖 Empty 는 자연히 커서이동 생략(해제만 수행).
                 elementControllers?.deselectAll()
+                dispatchTapAtContentPixel(
+                    document = document,
+                    editorViewModel = editorViewModel,
+                    inputCoordinateResolver = inputCoordinateResolver,
+                    transformStateProvider = transformStateProvider,
+                    transformOriginScreenXProvider = transformOriginScreenXProvider,
+                    transformOriginScreenYProvider = transformOriginScreenYProvider,
+                    dpi = dpi,
+                    contentX = change.position.x,
+                    contentY = change.position.y,
+                    onTapDispatched = onTapDispatched
+                )
+                change.consume()
             }
 
             // ── Text ────────────────────────────────────────────────────────────────

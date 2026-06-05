@@ -216,6 +216,52 @@ class ResolveHitTest : BaseTest() {
     }
 
     // ========================================
+    // D1 빈 영역 탭 라우팅 (TC-F2a / TC-F2c / R6)
+    // ========================================
+
+    @Test
+    fun `resolveHit — 선택 존재 + element miss(page hit) 시 Empty (TC-F2a)`() = runTest {
+        // 선택된 shape 가 있고 탭점이 element body 밖(hitTestOverlay null)이면 "빈 영역 탭 = 해제"
+        //   의도 → Empty(엔진 Empty→Deselect → 해제+커서이동). 변경 전엔 무조건 Text 였다.
+        val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(shape))
+        // 중심점(500000,500000) — 모든 handle(코너/변 중점)로부터 DEFAULT_HANDLE_RADIUS(91440) 밖.
+        stubResolver(PageLocalHit(pageId, PointEMU(500_000, 500_000)))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        sc.select(shape.id)
+        // body miss — hitTestOverlay null. handle 도 miss(탭점이 handle 반경 밖).
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+
+        assertEquals(HitTarget.Empty, resolve(set))
+    }
+
+    @Test
+    fun `resolveHit — 이미지 선택 존재 + element miss 시 Empty (TC-F2a, image 동형)`() = runTest {
+        // shape 선택 없이 image 만 선택돼도 OR 판정으로 Empty(D4 동형).
+        stubResolver(PageLocalHit(pageId, PointEMU(500_000, 500_000)))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(image))
+        ic.select(image.id)
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+
+        assertEquals(HitTarget.Empty, resolve(set))
+    }
+
+    @Test
+    fun `resolveHit — 선택 없음 + element miss 시 Text(기존 cursor 경로) (TC-F2c R6)`() = runTest {
+        // 선택이 전혀 없으면(둘 다 null) 빈 영역 탭은 텍스트 커서 배치 영역 → Text(회귀 0).
+        stubResolver(PageLocalHit(pageId, PointEMU(500, 500)))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+
+        assertEquals(HitTarget.Text, resolve(set))
+    }
+
+    // ========================================
     // Fixtures (ElementControllerSetTest 와 동형)
     // ========================================
 
@@ -232,6 +278,16 @@ class ResolveHitTest : BaseTest() {
                 )
             ),
             style = ShapeStyle.DEFAULT,
+            transform = ElementTransform.IDENTITY
+        )
+
+    private fun imageAt(left: Int, top: Int, right: Int, bottom: Int, zOrder: Int): ImageElement =
+        ImageElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(left.toLong(), top.toLong(), right.toLong(), bottom.toLong()),
+            zOrder = zOrder,
+            referenceKey = "media/img-${ElementId.generate().raw}.png",
+            mimeType = "image/png",
             transform = ElementTransform.IDENTITY
         )
 

@@ -16,6 +16,8 @@ import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.shape.model.ShapeStyle
 import com.starpiece.docunote.domain.shape.model.ShapeType
 import com.starpiece.docunote.presentation.compose.editor.layers.ShapeLayer
+import com.starpiece.docunote.presentation.rendering.RenderMediaContext
+import com.starpiece.docunote.presentation.rendering.RenderTarget
 import com.starpiece.docunote.presentation.shape.fixtures.makeShapeElement
 import com.starpiece.docunote.presentation.shape.rendering.ShapeRendererImpl
 import org.junit.Rule
@@ -56,6 +58,13 @@ class ShapeLayerTest {
         return ShapeRendererImpl(dpi)
     }
 
+    /** ephemeral-body render 에 전달하는 테스트용 RenderMediaContext(Screen 매체). */
+    private fun testMediaContext(): RenderMediaContext {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val dpi = context.resources.displayMetrics.density * 160f
+        return RenderMediaContext(target = RenderTarget.Screen, dpi = dpi)
+    }
+
     // ========================================================================
     // Test 1: ShapeLayer 기본 표시
     // ========================================================================
@@ -76,6 +85,8 @@ class ShapeLayerTest {
                 ShapeLayer(
                     liveShapeState = null,
                     selectedShapeElement = null,
+                    shapeEphemeralActive = false,
+                    mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
                     modifier = Modifier.testTag("shapeLayer")
@@ -112,6 +123,8 @@ class ShapeLayerTest {
                 ShapeLayer(
                     liveShapeState = liveState,
                     selectedShapeElement = null,
+                    shapeEphemeralActive = false,
+                    mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
                     modifier = Modifier.testTag("shapeLayer")
@@ -147,6 +160,8 @@ class ShapeLayerTest {
                 ShapeLayer(
                     liveShapeState = null,
                     selectedShapeElement = selectedShape,
+                    shapeEphemeralActive = false,
+                    mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
                     modifier = Modifier.testTag("shapeLayer")
@@ -190,6 +205,8 @@ class ShapeLayerTest {
                 ShapeLayer(
                     liveShapeState = liveState,
                     selectedShapeElement = selectedShape,
+                    shapeEphemeralActive = false,
+                    mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
                     modifier = Modifier.testTag("shapeLayer")
@@ -233,6 +250,8 @@ class ShapeLayerTest {
                 ShapeLayer(
                     liveShapeState = liveState,
                     selectedShapeElement = null,
+                    shapeEphemeralActive = false,
+                    mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = transformState,
                     modifier = Modifier.testTag("shapeLayer")
@@ -269,6 +288,8 @@ class ShapeLayerTest {
                             style = ShapeStyle.DEFAULT
                         ),
                         selectedShapeElement = null,
+                        shapeEphemeralActive = false,
+                        mediaContext = testMediaContext(),
                         shapeRenderer = renderer,
                         transformState = TransformState.IDENTITY,
                         modifier = Modifier.testTag("shapeLayer_${type.name}")
@@ -305,6 +326,8 @@ class ShapeLayerTest {
                 ShapeLayer(
                     liveShapeState = null,
                     selectedShapeElement = lineShape,
+                    shapeEphemeralActive = false,
+                    mediaContext = testMediaContext(),
                     shapeRenderer = renderer,
                     transformState = TransformState.IDENTITY,
                     modifier = Modifier.testTag("shapeLayer")
