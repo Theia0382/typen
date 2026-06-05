@@ -160,13 +160,14 @@ class LongPressRoutingIntegrationTest : BaseTest() {
 
     @Test
     fun `TC-F2b 선택 상태 빈 영역 long-press — resolveHit Empty → Timeout no-op (TextLongPress 누출 없음)`() = runTest {
-        // 선택된 shape 가 있고 탭점이 element body 밖(hitTestOverlay null) → resolveHit 가 Empty.
-        // 그 Empty 가 SingleTouch + Timeout 전이에서 no-op(None) 으로 흘러 TextLongPress 가 누출되지
-        // 않음을 입증한다(D1.1 — 선택-존재 시 빈 영역 long-press 는 TextLongPress 로 흐르지 않음).
+        // 선택된 shape 가 있고 탭점이 element body 밖(self-hit containsBody false + hitTestOverlay
+        // null) → resolveHit 가 Empty. 그 Empty 가 SingleTouch + Timeout 전이에서 no-op(None) 으로
+        // 흘러 TextLongPress 가 누출되지 않음을 입증한다(선택-존재 시 빈 영역 long-press 는
+        // TextLongPress 로 흐르지 않음).
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000)
         documentFlow.value = documentWith(listOf(shape))
-        // 중심점 — 모든 handle 반경 밖 + body miss.
-        stubResolver(PageLocalHit(pageId, PointEMU(500_000, 500_000)))
+        // bounds(0,0~1000000,1000000) 밖 점 — containsBody false + 모든 handle 반경 밖 + body miss.
+        stubResolver(PageLocalHit(pageId, PointEMU(1_500_000, 1_500_000)))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         sc.select(shape.id)

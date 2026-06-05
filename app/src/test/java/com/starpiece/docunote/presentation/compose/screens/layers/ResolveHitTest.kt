@@ -247,13 +247,14 @@ class ResolveHitTest : BaseTest() {
     // ========================================
 
     @Test
-    fun `resolveHit — 선택 존재 + element miss(page hit) 시 Empty (TC-F2a)`() = runTest {
-        // 선택된 shape 가 있고 탭점이 element body 밖(hitTestOverlay null)이면 "빈 영역 탭 = 해제"
-        //   의도 → Empty(엔진 Empty→Deselect → 해제+커서이동). 변경 전엔 무조건 Text 였다.
+    fun `resolveHit — 선택 존재 + element 밖 빈 영역 tap 시 Empty (TC-F2a)`() = runTest {
+        // 선택된 shape 가 있고 탭점이 element body 밖(self-hit containsBody false + hitTestOverlay
+        //   null)이면 "빈 영역 탭 = 해제" 의도 → Empty(엔진 Empty→Deselect → 해제+커서이동).
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         documentFlow.value = documentWith(listOf(shape))
-        // 중심점(500000,500000) — 모든 handle(코너/변 중점)로부터 DEFAULT_HANDLE_RADIUS(91440) 밖.
-        stubResolver(PageLocalHit(pageId, PointEMU(500_000, 500_000)))
+        // 탭점(1500000,1500000) — bounds(0,0~1000000,1000000) 밖 → containsBody false,
+        //   모든 handle 반경 밖, hitTestOverlay null → step4 Empty.
+        stubResolver(PageLocalHit(pageId, PointEMU(1_500_000, 1_500_000)))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         sc.select(shape.id)
@@ -264,9 +265,9 @@ class ResolveHitTest : BaseTest() {
     }
 
     @Test
-    fun `resolveHit — 이미지 선택 존재 + element miss 시 Empty (TC-F2a, image 동형)`() = runTest {
-        // shape 선택 없이 image 만 선택돼도 OR 판정으로 Empty(D4 동형).
-        stubResolver(PageLocalHit(pageId, PointEMU(500_000, 500_000)))
+    fun `resolveHit — 이미지 선택 존재 + element 밖 빈 영역 tap 시 Empty (TC-F2a, image 동형)`() = runTest {
+        // image 만 선택돼도 OR 판정으로 element 밖 빈 영역 탭은 Empty(shape 와 동형).
+        stubResolver(PageLocalHit(pageId, PointEMU(1_500_000, 1_500_000)))
         val sc = shapeController(backgroundScope)
         val ic = imageController(backgroundScope)
         val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
@@ -286,6 +287,138 @@ class ResolveHitTest : BaseTest() {
         val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
 
         assertEquals(HitTarget.Text, resolve(set))
+    }
+
+    // ========================================
+    // step3.5 self-hit (선택 element 재-grab page-agnostic body 판정)
+    // ========================================
+
+    @Test
+    fun `resolveHit — 선택 shape body self-hit 시 Element(grabbedHandle null, grabBase owner page)`() = runTest {
+        // 선택된 shape 본체 안 down → self-hit(page-agnostic containsBody) → Element(body grab).
+        //   hitTestOverlay 가 null 을 반환해도(page-keyed miss) self-hit 가 우선 산출하여 면역.
+        val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(shape))
+        // 중심점(500000,500000) — bounds 내부 + 모든 handle 반경 밖.
+        stubResolver(PageLocalHit(pageId, PointEMU(500_000, 500_000)))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        sc.select(shape.id)
+        // page-keyed resolve miss(hitTestOverlay null) 라도 self-hit 가 우선.
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+
+        val result = resolve(set)
+
+        assertTrue(result is HitTarget.Element)
+        val element = result as HitTarget.Element
+        assertEquals(shape.id, element.elementId)
+        assertNull(element.grabbedHandle)
+        // grabBase.pageId = owner page(findOwnerPageId) — owner=band 최빈 케이스라 pageId 와 동일.
+        assertEquals(pageId, element.grabBase.pageId)
+        assertEquals(PointEMU(500_000, 500_000), element.grabBase.point)
+    }
+
+    @Test
+    fun `resolveHit — 선택 image body self-hit 시 Element(grabbedHandle null, grabBase owner page)`() = runTest {
+        // image 동형(type-무관 단일 지점) — 선택 image 본체 self-hit → body grab.
+        val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(image))
+        stubResolver(PageLocalHit(pageId, PointEMU(500_000, 500_000)))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        ic.select(image.id)
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+
+        val result = resolve(set)
+
+        assertTrue(result is HitTarget.Element)
+        val element = result as HitTarget.Element
+        assertEquals(image.id, element.elementId)
+        assertNull(element.grabbedHandle)
+        assertEquals(pageId, element.grabBase.pageId)
+        assertEquals(PointEMU(500_000, 500_000), element.grabBase.point)
+    }
+
+    @Test
+    fun `resolveHit — 미선택 element body tap 시 self-hit 미산출 → page-keyed resolve 경로 (TC-R2)`() = runTest {
+        // selectedElement null → self-hit 미발화. 첫 body-tap 선택은 step3 page-keyed resolve 경유
+        //   (cross-type deselect + VM hook 보존). hitTestOverlay 가 shape 를 반환하면 그 element-hit.
+        val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(shape))
+        stubResolver(PageLocalHit(pageId, PointEMU(500_000, 500_000)))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        // 선택 없음 — self-hit 미진입.
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
+
+        val result = resolve(set)
+
+        assertTrue(result is HitTarget.Element)
+        val element = result as HitTarget.Element
+        assertEquals(shape.id, element.elementId)
+        assertNull(element.grabbedHandle)
+        // self-hit 미발화 → page-keyed resolve 산출 grabBase(firstHit.toGrabBase) = pageId.
+        assertEquals(pageId, element.grabBase.pageId)
+        // 부작용 0 — resolveHit 은 select 람다 미실행.
+        assertNull(sc.selectedId.value)
+    }
+
+    @Test
+    fun `resolveHit — 선택 element handle down 시 handle 우선(self-hit 미진입) (TC-R1)`() = runTest {
+        // step2 handle 이 step3.5 self-hit 보다 앞이므로, handle 잡힘 시 즉시 Element(grabbedHandle
+        //   non-null) 반환하고 self-hit 에 도달하지 않는다 → resize/rotate 비회귀.
+        val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(shape))
+        // BOTTOM_RIGHT handle(1000000,1000000) 위 점 → handle hit.
+        stubResolver(PageLocalHit(pageId, PointEMU(1_000_000, 1_000_000)))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        sc.select(shape.id)
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
+
+        val result = resolve(set)
+
+        assertTrue(result is HitTarget.Element)
+        val element = result as HitTarget.Element
+        assertEquals(shape.id, element.elementId)
+        // handle grab(non-null) — self-hit(grabbedHandle null) 미진입 입증.
+        assertEquals(HandlePosition.BOTTOM_RIGHT, element.grabbedHandle)
+    }
+
+    @Test
+    fun `resolveHit — 선택 element 밖 빈 영역 self-hit miss → step4 Empty (TC-F2a self-hit)`() = runTest {
+        // 선택 element 의 body 밖 점 → containsBody false → self-hit 미발화 + hitTestOverlay null →
+        //   step4 Empty(빈 영역 탭 = 해제).
+        val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(shape))
+        // bounds 밖 점.
+        stubResolver(PageLocalHit(pageId, PointEMU(2_000_000, 2_000_000)))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        sc.select(shape.id)
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+
+        assertEquals(HitTarget.Empty, resolve(set))
+    }
+
+    @Test
+    fun `resolveHit — owner 미식별 element self-hit 시도 시 미산출(null guard) (TC-D3-NULLOWNER)`() = runTest {
+        // resolveSelfBody 의 owner==null 가드 봉인. select(id) 는 document overlays 에서 element 를
+        //   찾아야 selectedElement 를 set 하므로, 먼저 overlay 등록 상태로 select 한 뒤 document 를
+        //   빈 overlays 로 교체한다 — controller 는 선택 element 를 캐시 보유(selectedElement !=
+        //   null, containsBody true)하나 resolveHit 에 전달되는 document.findOwnerPageId 는 null.
+        val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(shape))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        sc.select(shape.id)                       // selectedElement = shape (overlay 등록 상태)
+        documentFlow.value = documentWith(emptyList())  // 이후 document 에서 제거 → findOwnerPageId null
+        stubResolver(PageLocalHit(pageId, PointEMU(500_000, 500_000)))
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> null })
+
+        // self-hit: containsBody true 이나 owner==null → resolveSelfBody null → step3 resolve miss →
+        //   step4 Empty(self-hit 가 Element 를 산출하지 않았음을 Empty 로 입증).
+        assertEquals(HitTarget.Empty, resolve(set))
     }
 
     // ========================================
