@@ -429,6 +429,90 @@ class ElementTransformControllerTest : BaseTest() {
     }
 
     // ========================================
+    // containsBody (body grab 판정 — findHandleAt 1:1 대칭, page-agnostic)
+    // ========================================
+
+    @Test
+    fun `containsBody — identity element bounds 내부 점은 true`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+
+        // identity 변환 — inverseTransformPoint 가 point 그대로 반환, bounds.contains 직접 판정.
+        assertEquals(true, controller.containsBody(PointEMU(500, 500)))
+        // 좌상단 경계는 포함(반열림 left/top 포함).
+        assertEquals(true, controller.containsBody(PointEMU(0, 0)))
+    }
+
+    @Test
+    fun `containsBody — identity element bounds 외부 점은 false`() = runTest {
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+
+        // bounds 밖.
+        assertEquals(false, controller.containsBody(PointEMU(1500, 500)))
+        // 우/하단 경계는 제외(반열림 right/bottom 제외) — RectEMU.contains 정합.
+        assertEquals(false, controller.containsBody(PointEMU(1000, 500)))
+        assertEquals(false, controller.containsBody(PointEMU(500, 1000)))
+    }
+
+    @Test
+    fun `containsBody — 이동된(offset!=0) element 는 역변환 후 bounds 판정`() = runTest {
+        // offset (300, -200) 인 element. inverseApplyWithBounds 가 point 에서 offset 을 역으로 빼므로
+        // (applied 가시 좌표 - offset) 이 원본 bounds 안인지로 판정한다. 가시 중심 (800, 300) 은
+        // 역변환 시 (800-300, 300-(-200)) = (500, 500) 으로 bounds (0,0,1000,1000) 내부 → true.
+        val moved = ShapeElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(0L, 0L, 1000L, 1000L),
+            zOrder = 0,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = ShapeGeometry(vertices = listOf(PointEMU(0L, 0L), PointEMU(1000L, 1000L))),
+            style = ShapeStyle.DEFAULT,
+            transform = ElementTransform(offsetX = 300L, offsetY = -200L)
+        )
+        documentFlow.value = documentWithOverlays(listOf(moved))
+        val controller = newController(backgroundScope)
+        controller.select(moved.id)
+
+        // 가시 중심 (800, 300) → 역변환 (500, 500) → 내부 true.
+        assertEquals(true, controller.containsBody(PointEMU(800, 300)))
+        // 원래 bounds 중심 (500, 500) 은 이동 후 가시 영역 밖 → 역변환 (200, 700) 도 내부지만
+        // 가시 좌표계로는 element 가 (300,-200)~(1300,800) 로 이동했으므로 (500,500) 은 내부.
+        // 명확한 외부: 가시 좌표 (1500, 300) → 역변환 (1200, 500) → x=1200 >= right(1000) → false.
+        assertEquals(false, controller.containsBody(PointEMU(1500, 300)))
+    }
+
+    @Test
+    fun `containsBody — 회전된 element pivot(가시 중심)은 회전 불변 내부`() = runTest {
+        // 90도 회전 정사각형. pivot = bounds 중심 (500, 500), 회전 역변환은 중심을 불변으로 두므로
+        // 가시 중심 (500, 500) 은 역변환 후에도 (500, 500) → bounds 내부 → true (회전 불변 점).
+        val rotated = ShapeElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(0L, 0L, 1000L, 1000L),
+            zOrder = 0,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = ShapeGeometry(vertices = listOf(PointEMU(0L, 0L), PointEMU(1000L, 1000L))),
+            style = ShapeStyle.DEFAULT,
+            transform = ElementTransform(rotation = 90f)
+        )
+        documentFlow.value = documentWithOverlays(listOf(rotated))
+        val controller = newController(backgroundScope)
+        controller.select(rotated.id)
+
+        assertEquals(true, controller.containsBody(PointEMU(500, 500)))
+    }
+
+    @Test
+    fun `containsBody — 선택 없음 시 false`() = runTest {
+        val controller = newController(backgroundScope)
+
+        assertEquals(false, controller.containsBody(PointEMU(500, 500)))
+    }
+
+    // ========================================
     // contextMenuRequest
     // ========================================
 

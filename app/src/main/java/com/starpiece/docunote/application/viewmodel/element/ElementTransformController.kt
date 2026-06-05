@@ -8,6 +8,7 @@ import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.editor.EditorCommand
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.PointEMU
+import com.starpiece.docunote.domain.layout.model.RectEMU
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -157,6 +158,28 @@ class ElementTransformController<E : PageElement>(
         val localPoint = rebuilder.inverseTransformPoint(element, point)
         val handles = HandlePosition.boundsHandlePositions(element.bounds)
         return HandlePosition.findHandleAt(localPoint.x, localPoint.y, handles, radius)
+    }
+
+    /**
+     * 선택 element 기준 body(내부 면적) grab 판정.
+     *
+     * [findHandleAt] 와 동일 소스([selectedElement] 의 value 라이브 geometry) + 동일 역변환
+     * ([rebuilder.inverseTransformPoint]) 을 공유합니다 — handle 은 핸들 좌표 거리 판정,
+     * body 는 [RectEMU.contains] 내부 판정으로만 갈립니다(DRY, 단일 page-agnostic 소스).
+     * pageId 를 일절 참조하지 않으므로 page-keyed hit test 의 owner≠band miss 에 면역입니다
+     * (handle 동형).
+     *
+     * 선택 element 가 없으면 false — 미선택 element 의 첫 body-tap 선택은 본 경로 미적용
+     * (입력 레이어의 pageId-keyed resolve 경유). handle 과 달리 radius 가 불필요합니다(bounds
+     * 내부 판정).
+     *
+     * @param point 판정 좌표 (Page-local EMU, 화면 공간).
+     * @return 선택 element 의 (역변환된) bounds 내부이면 true.
+     */
+    fun containsBody(point: PointEMU): Boolean {
+        val element = _selectedElement.value ?: return false
+        val localPoint = rebuilder.inverseTransformPoint(element, point)
+        return element.bounds.contains(localPoint.x, localPoint.y)
     }
 
     /**
