@@ -5,6 +5,7 @@ import com.starpiece.docunote.domain.document.findParentPermanentPage
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.EphemeralPage
 import com.starpiece.docunote.domain.document.model.FlowRange
+import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
@@ -15,6 +16,7 @@ import com.starpiece.docunote.domain.document.model.textLength
 import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.Run
 import com.starpiece.docunote.domain.document.model.RunId
+import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.document.model.TextFlow
 import com.starpiece.docunote.domain.document.validation.DocumentValidator
 import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
@@ -3687,7 +3689,23 @@ class LayoutEngineImpl(
         return permanentPage.overlays
             .sortedByDescending { it.zOrder }
             .firstOrNull { element ->
-                element.bounds.contains(pointPageLocal.x, pointPageLocal.y)
+                // transform 보유 type (Shape/Image) 은 탭점을 element 의 변환으로 역변환한 뒤
+                // raw bounds.contains 로 검사한다. 회전·이동·스케일된 element 의 화면상 가시
+                // 위치를 정확히 hit 하기 위함 (회전 사각형 → 역회전 환원).
+                // PageElement sealed interface 는 transform 을 노출하지 않으므로 구체 type 으로
+                // narrowing 한다. 역변환 산식 (inverseApplyWithBounds) 은 handle 경로
+                // (rebuilder.inverseTransformPoint) 와 동일 하위 산식을 공유한다 (DRY).
+                // pivot 은 element.bounds 중심 — ShapeElement 의 bounds ≈ geometry.calculateBounds()
+                // (RectEMU.EPSILON 이내) 이므로 handle 경로 pivot 과 ≤1 EMU 동치.
+                // isIdentity() 변환은 point 를 그대로 반환하므로 미변환 element 는 raw contains 와 동치.
+                val testPoint = when (element) {
+                    is ShapeElement ->
+                        element.transform.inverseApplyWithBounds(pointPageLocal, element.bounds)
+                    is ImageElement ->
+                        element.transform.inverseApplyWithBounds(pointPageLocal, element.bounds)
+                    else -> pointPageLocal   // StrokeElement: transform 미보유 → raw
+                }
+                element.bounds.contains(testPoint.x, testPoint.y)
             }
     }
 
