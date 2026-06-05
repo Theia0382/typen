@@ -468,6 +468,11 @@ fun EditorInputLayer(
  * @property grabHit grab 시점 page-local 좌표 (resize total-delta base).
  * @property previousHit 직전 프레임 page-local 좌표 (move / rotate frame-증분 base + page 경계 추적).
  * @property rotationCenter 회전 중심 (handle-rotate frame-증분 각도 산출용, grab 시점 1회 캐시).
+ * @property grabOwnerPageId grab 시점 1회 baked 된 owner page (drag-loop frame-skip 비교 anchor).
+ *   매 프레임 [previousHit] 재할당으로 drift 하는 page 추적을 대체하는 불변 anchor 다 —
+ *   `previousHit.pageId` 는 첫 프레임 후 band 로 drift 하므로 안정적 비교 기준이 못 된다.
+ *   self-hit 재-grab 은 `findOwnerPageId` 산출 owner 가, first-select 는 page-keyed resolve
+ *   성공 전제상 band=owner 가 baked 되어 양 경로 모두 owner 를 가리킨다.
  */
 private class ElementManipulationSession {
     var activeController: ElementTransformController<*>? = null
@@ -475,6 +480,7 @@ private class ElementManipulationSession {
     var grabHit: PageLocalHit? = null
     var previousHit: PageLocalHit? = null
     var rotationCenter: PointEMU? = null
+    var grabOwnerPageId: PageId? = null
 }
 
 /**
@@ -1908,9 +1914,12 @@ private fun executeViewportTransform(
  *   핸들이므로(resolveHit 의 selected 전제), 핸들 위치의 body resolve 가 다른 element 를 가리킬 수
  *   있다. 따라서 resolve 를 건너뛰고 `selectedId == hit.elementId` 인 controller 를 직접 사용한다
  *   (select 재실행 0 — 이미 선택됨).
- * - **body grab** (grabbedHandle null): [ElementControllerSet.resolve] 로 controller 를 실행 시점에
- *   획득(select 람다 조기 발화 차단)하고, miss 가 아니면 [ElementControllerSet.Resolution.select] 로
- *   선택 진입(반대 type deselect + VM 고유 select hook 경유)을 선행한다.
+ * - **body self re-grab** (grabbedHandle null & baked elementId 가 이미 선택된 element): self-hit 가
+ *   page-agnostic 으로 산출한 재-grab 이므로 handle grab 과 동형으로 `selectedId == hit.elementId` 인
+ *   controller 를 직접 매핑한다(두 번째 page-keyed resolve 의 owner≠band miss 면역, select 재실행 0).
+ * - **body first-select** (grabbedHandle null & 미선택 element): [ElementControllerSet.resolve] 로
+ *   controller 를 실행 시점에 획득(select 람다 조기 발화 차단)하고, miss 가 아니면
+ *   [ElementControllerSet.Resolution.select] 로 선택 진입(반대 type deselect + VM 고유 select hook 경유).
  */
 private fun executeElementGrab(
     hit: HitTarget.Element,
@@ -1918,19 +1927,7 @@ private fun executeElementGrab(
     session: ElementManipulationSession
 ) {
     val grabBase = hit.grabBase
-    val controller: ElementTransformController<*>? = if (hit.grabbedHandle != null) {
-        // handle grab — 이미 선택된 element 의 controller 직접 사용(select 재실행 0).
-        when (hit.elementId) {
-            elementControllers.shapeController.selectedId.value -> elementControllers.shapeController
-            elementControllers.imageController.selectedId.value -> elementControllers.imageController
-            else -> null
-        }
-    } else {
-        // body grab — resolve 로 controller 획득 + select 선행(반대 type deselect + VM hook 경유).
-        val resolution = elementControllers.resolve(grabBase.pageId, grabBase.point)
-        resolution?.select()
-        resolution?.controller
-    }
+    val controller = resolveGrabController(hit, elementControllers)
 
     if (controller == null) {
         if (BuildConfig.DEBUG) {
@@ -1943,8 +1940,43 @@ private fun executeElementGrab(
     session.grabbedHandle = hit.grabbedHandle
     session.grabHit = PageLocalHit(grabBase.pageId, grabBase.point)
     session.previousHit = PageLocalHit(grabBase.pageId, grabBase.point)
+    // grab 시점 1회 owner page baking — drag-loop frame-skip 비교 anchor (drift 하는 previousHit 대체).
+    // self-hit 재-grab 은 grabBase.pageId = findOwnerPageId 산출 owner, first-select 은 page-keyed
+    // resolve 성공 전제상 band=owner — 양 경로 모두 owner 를 가리킨다.
+    session.grabOwnerPageId = grabBase.pageId
     controller.beginTransform()
     session.rotationCenter = controller.rotationCenter()
+}
+
+/**
+ * `ElementGrab` 의 controller 획득 로직 — handle grab / body self re-grab 직접 매핑,
+ * body first-select 은 [ElementControllerSet.resolve] 경유(select 선행).
+ *
+ * handle grab 과 body self re-grab(baked `elementId == selectedId`)은 이미 선택된 element 의 재-grab
+ * 이므로 page-keyed resolve 를 건너뛰고 controller 를 직접 매핑한다 — self-hit(page-agnostic)이 산출한
+ * grabBase 의 owner≠band miss 에 면역이고 select 재실행이 없다. 미선택 element 의 첫 body-tap 만
+ * resolve 로 controller 를 얻고 [ElementControllerSet.Resolution.select] 로 선택 진입(반대 type
+ * deselect + VM hook)을 선행한다. select 부작용은 first-select 분기에만 있고 직접 매핑 분기는 부작용 0.
+ */
+internal fun resolveGrabController(
+    hit: HitTarget.Element,
+    elementControllers: ElementControllerSet
+): ElementTransformController<*>? {
+    val selectedShapeId = elementControllers.shapeController.selectedId.value
+    val selectedImageId = elementControllers.imageController.selectedId.value
+    // handle grab / body self re-grab — baked elementId 가 이미 선택된 element 면 직접 매핑.
+    if (hit.grabbedHandle != null || hit.elementId == selectedShapeId || hit.elementId == selectedImageId) {
+        return when (hit.elementId) {
+            selectedShapeId -> elementControllers.shapeController
+            selectedImageId -> elementControllers.imageController
+            else -> null
+        }
+    }
+    // body first-select — 미선택 element 의 첫 body-tap: resolve 로 controller 획득 + select 선행.
+    val grabBase = hit.grabBase
+    val resolution = elementControllers.resolve(grabBase.pageId, grabBase.point)
+    resolution?.select()
+    return resolution?.controller
 }
 
 /**
@@ -1988,8 +2020,9 @@ private fun executeElementContextMenu(
  * - **resize** (corner / edge handle) — grab 시점 대비 누적 total-delta(증분 누적 drift 차단).
  * - **rotate** (rotation handle) — 회전 중심 기준 pointer 각도의 frame-증분.
  *
- * page 경계 frame skip — null(viewport 밖) 또는 직전 page 와 불일치 시 산식 미적용(page-local
- * 좌표계 불일치 차분 방지).
+ * page 경계 frame skip — null(viewport 밖) 또는 grab 시점 baked owner page 와 불일치 시 산식 미적용
+ * (page-local 좌표계 불일치 차분 방지). 비교 anchor 는 매 프레임 재할당으로 drift 하는 직전 hit 의
+ * page 가 아니라 grab 시점 1회 baked 된 [ElementManipulationSession.grabOwnerPageId] 다.
  */
 private fun executeElementDrag(
     document: Document,
@@ -2004,6 +2037,7 @@ private fun executeElementDrag(
     val controller = session.activeController ?: return
     val previousHit = session.previousHit ?: return
     val grabHit = session.grabHit ?: return
+    val grabOwnerPageId = session.grabOwnerPageId ?: return
 
     val curHit = inputCoordinateResolver.contentPixelToPageLocalEMU(
         document = document,
@@ -2014,7 +2048,7 @@ private fun executeElementDrag(
         transformOriginScreenXProvider = transformOriginScreenXProvider,
         transformOriginScreenYProvider = transformOriginScreenYProvider
     ) ?: return
-    if (curHit.pageId != previousHit.pageId) {
+    if (shouldFrameSkip(curHit.pageId, grabOwnerPageId)) {
         // page-local 좌표계 불일치 — frame skip (page 경계 넘는 차분 방지).
         return
     }
@@ -2053,4 +2087,19 @@ private fun executeElementDrag(
         }
     }
 }
+
+/**
+ * drag-loop page 경계 frame-skip 판정 — 현 프레임 page 가 grab 시점 baked owner page 와 다르면 skip.
+ *
+ * 비교 anchor 가 매 프레임 `previousHit = curHit` 재할당으로 drift 하는 직전 hit 의 page 가 아니라
+ * grab 시점 1회 baked 된 owner page([ElementManipulationSession.grabOwnerPageId]) 라는 점이 핵심이다 —
+ * owner=band 최빈 케이스에서 `curHit.pageId == grabOwnerPageId == band` 가 매 프레임 성립해 frame-skip 이
+ * 발생하지 않으므로 본체 이동이 끊김 없이 추종한다.
+ *
+ * @param curPageId 현 프레임 변환 결과 page (band page).
+ * @param grabOwnerPageId grab 시점 baked owner page.
+ * @return 두 page 가 다르면 true(산식 미적용).
+ */
+internal fun shouldFrameSkip(curPageId: PageId, grabOwnerPageId: PageId): Boolean =
+    curPageId != grabOwnerPageId
 
