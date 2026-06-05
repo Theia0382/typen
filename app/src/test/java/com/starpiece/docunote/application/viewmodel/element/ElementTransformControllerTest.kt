@@ -506,6 +506,41 @@ class ElementTransformControllerTest : BaseTest() {
     }
 
     @Test
+    fun `containsBody — 90도 회전 직사각형은 회전 의존 점에서 identity 와 다른 판정`() = runTest {
+        // 가로로 넓고 낮은 직사각형(0,0,1000,400)을 90도 회전. pivot = geometry bounds 중심 (500,200).
+        // 정사각형과 달리 회전 시 가시 영역이 세로로 길어지므로, 한 점의 containsBody 결과가
+        // rotation 을 실제로 통과하는지(=inverseTransformPoint 가 회전을 반영하는지)를 독립 입증한다.
+        //
+        // 가시 점 (500, 600): rotation==0(identity) 이면 역변환 = (500,600) → bounds(0,0,1000,400) 의
+        //   y=600 >= bottom(400) → 외부(false). 즉 회전을 무시하는 구현이라면 false 가 나온다.
+        // rotation==90 이면 inverseApply(rad=-90°: cos=0, sin=-1) 로
+        //   invX = (point.y - cy) + cx = (600-200) + 500 = 900,
+        //   invY = -(point.x - cx) + cy = -(500-500) + 200 = 200 → 역변환 (900,200)
+        //   → bounds(0,0,1000,400) 내부(x=900<1000, y=200<400) → true.
+        // identity(false) ≠ rotation(true) 이므로 이 단정은 회전 무시 구현에서 실패한다(준-항진 아님).
+        val rotatedRect = ShapeElement(
+            id = ElementId.generate(),
+            bounds = RectEMU(0L, 0L, 1000L, 400L),
+            zOrder = 0,
+            shapeType = ShapeType.RECTANGLE,
+            geometry = ShapeGeometry(vertices = listOf(PointEMU(0L, 0L), PointEMU(1000L, 400L))),
+            style = ShapeStyle.DEFAULT,
+            transform = ElementTransform(rotation = 90f)
+        )
+        documentFlow.value = documentWithOverlays(listOf(rotatedRect))
+        val controller = newController(backgroundScope)
+        controller.select(rotatedRect.id)
+
+        // 회전 반영 시 내부(true) — 회전 무시 구현이라면 false 가 나오는 점.
+        assertEquals(true, controller.containsBody(PointEMU(500, 600)))
+
+        // 대칭 음성 가드: 같은 회전에서 가시 영역 밖 점(가로로 멀리, 세로 narrow 영역 밖)은 false.
+        // 가시 점 (900, 200): invX = (200-200)+500 = 500, invY = -(900-500)+200 = -200
+        //   → 역변환 (500,-200) → y=-200 < top(0) → 외부(false).
+        assertEquals(false, controller.containsBody(PointEMU(900, 200)))
+    }
+
+    @Test
     fun `containsBody — 선택 없음 시 false`() = runTest {
         val controller = newController(backgroundScope)
 

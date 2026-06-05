@@ -452,9 +452,13 @@ class ResolveHitTest : BaseTest() {
 
     @Test
     fun `resolveHit — owner=band 실 hitTestOverlay 선택 shape body press → Element (TC-D3-SUCCEED)`() = runTest {
-        // 단일 PermanentPage(owner=band) — 실 hitTestOverlay(P1, point) 가 element FIND →
-        //   page-keyed·self-hit 양쪽 GREEN. body 중심점이 raw bounds 내부라 hitTestOverlay 가
-        //   transform-aware 역변환(IDENTITY) 후 contains true.
+        // 단일 PermanentPage(owner=band) + 선택 shape — resolveHit 은 step3.5 self-hit
+        //   (resolveSelfBody: selectedElement!=null && containsBody true)에서 먼저 산출하므로
+        //   step3(elementControllers.resolve→realHitTestOverlay)에 도달하지 않는다 → realHitTestOverlay
+        //   콜백은 본 케이스에서 미호출(short-circuit). 본 케이스가 봉인하는 것은 (1) self-hit 우선
+        //   산출 (2) owner=band grabBase.pageId 정합 (3) 실 LayoutEngineImpl 결합 시 비충돌이다.
+        //   owner=band page-keyed 실결합 FIND(realHitTestOverlay 가 element 를 반환)의 GREEN 봉인은
+        //   선택 없는 TC-R2 실결합(아래)이 담당한다.
         val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
         val (document, ownerPageId) = singlePageDocument(listOf(shape))
         documentFlow.value = document
