@@ -285,6 +285,28 @@ class ElementTransformControllerTest : BaseTest() {
     }
 
     @Test
+    fun `조작 1회(grab→drag→drag→release) — 총 ReplaceOverlay dispatch 1 (Undo 무오염, TC-F1c)`() = runTest {
+        // 조작 1회 전체 시퀀스(grab → 여러 프레임 drag → release)에서 도메인 반영(Undo entry)을
+        // 쌓는 ReplaceOverlay dispatch 가 정확히 1 번만 발생함을 검증한다. drag 중 dispatch 0 +
+        // finishTransform 단일 dispatch 가 합쳐져 "조작 1회 = Undo entry 1" 을 보장(F1 ephemeral-body
+        // 가 dispatch 추가 없이 미리보기를 제공하므로 Undo 가 오염되지 않음).
+        val shape = shapeElementAt(0, 0, 1000, 1000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+
+        controller.beginTransform()
+        controller.move(100, 50)   // drag 프레임 1
+        controller.move(80, 20)    // drag 프레임 2
+        controller.resize(HandlePosition.BOTTOM_RIGHT, 40, 40)  // drag 프레임 3
+        controller.finishTransform()  // release — 단일 커밋
+
+        // 조작 1회 전체에서 ReplaceOverlay 는 정확히 1 회 (drag 0 + release 1).
+        verify(exactly = 1) { editorViewModel.dispatch(any<EditorCommand.ReplaceOverlay>()) }
+        assertEquals(ElementTransformMode.SELECTED, controller.mode.value)
+    }
+
+    @Test
     fun `finishTransform — owner page 식별 실패 시 dispatch 0 + ephemeral grab 원복`() = runTest {
         val shape = shapeElementAt(0, 0, 1000, 1000)
         documentFlow.value = documentWithOverlays(listOf(shape))
