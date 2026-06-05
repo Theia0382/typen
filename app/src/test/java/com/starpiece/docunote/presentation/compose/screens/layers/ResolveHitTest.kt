@@ -8,14 +8,29 @@ import com.starpiece.docunote.application.viewmodel.element.ImageElementRebuilde
 import com.starpiece.docunote.application.viewmodel.element.ShapeElementRebuilder
 import com.starpiece.docunote.domain.document.model.Document
 import com.starpiece.docunote.domain.document.model.ElementId
+import com.starpiece.docunote.domain.document.model.EphemeralPage
+import com.starpiece.docunote.domain.document.model.FlowRange
 import com.starpiece.docunote.domain.document.model.ImageElement
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.domain.document.model.PageElement
 import com.starpiece.docunote.domain.document.model.PageId
+import com.starpiece.docunote.domain.document.model.PageMargins
 import com.starpiece.docunote.domain.document.model.PageSettings
+import com.starpiece.docunote.domain.document.model.PageSize
+import com.starpiece.docunote.domain.document.model.Paragraph
+import com.starpiece.docunote.domain.document.model.ParagraphFormat
+import com.starpiece.docunote.domain.document.model.ParagraphId
 import com.starpiece.docunote.domain.document.model.PermanentPage
+import com.starpiece.docunote.domain.document.model.Run
+import com.starpiece.docunote.domain.document.model.RunId
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.document.model.TextFlow
+import com.starpiece.docunote.domain.document.model.TextFormat
+import com.starpiece.docunote.domain.layout.LayoutEngineImpl
 import com.starpiece.docunote.domain.layout.TransformState
+import com.starpiece.docunote.domain.layout.cache.LayoutCacheConfig
+import com.starpiece.docunote.domain.layout.fixtures.MockSingleLineBreaker
+import com.starpiece.docunote.domain.layout.fixtures.MockTextMeasurement
 import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.Point2D
@@ -422,8 +437,217 @@ class ResolveHitTest : BaseTest() {
     }
 
     // ========================================
+    // D3 false-green 재앵커링 (실 LayoutEngineImpl.hitTestOverlay + 실 document 결합)
+    //
+    // 직전 self-hit 테스트들은 hitTestOverlay = { _, _ -> shape/null } stub 으로 pageId 를
+    // 무시한다(false-green) — owner≠band page-keyed miss 경로를 한 번도 실제로 검증하지
+    // 못한다. 아래 케이스는 stub 대신 EditorScreen 합성 site 와 동일한 배선
+    // (hitTestOverlay = { pid, point -> engine.hitTestOverlay(document, pid, point) }) 으로
+    // 실 LayoutEngineImpl 를 직접 결합해, owner≠band 에서 page-keyed resolve 가 실제로 miss
+    // 함을 입증하고 self-hit(page-agnostic) 가 그 miss 를 면역함을 GREEN 으로 봉인한다.
+    //
+    // 기대값은 독립 리터럴(HitTarget.Element / grabbedHandle null / grabBase.pageId == 선택
+    // element owner page)로 명시한다 — forward 산식 재유도(replica) 금지.
+    // ========================================
+
+    @Test
+    fun `resolveHit — owner=band 실 hitTestOverlay 선택 shape body press → Element (TC-D3-SUCCEED)`() = runTest {
+        // 단일 PermanentPage(owner=band) — 실 hitTestOverlay(P1, point) 가 element FIND →
+        //   page-keyed·self-hit 양쪽 GREEN. body 중심점이 raw bounds 내부라 hitTestOverlay 가
+        //   transform-aware 역변환(IDENTITY) 후 contains true.
+        val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        val (document, ownerPageId) = singlePageDocument(listOf(shape))
+        documentFlow.value = document
+        val bodyPoint = PointEMU(500_000, 500_000)
+        stubResolver(PageLocalHit(ownerPageId, bodyPoint))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        sc.select(shape.id)
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = realHitTestOverlay { documentFlow.value })
+
+        val result = resolve(set)
+
+        assertTrue(result is HitTarget.Element)
+        val element = result as HitTarget.Element
+        assertEquals(shape.id, element.elementId)
+        assertNull(element.grabbedHandle)
+        // owner=band 라 grabBase.pageId = owner = band = ownerPageId.
+        assertEquals(ownerPageId, element.grabBase.pageId)
+    }
+
+    @Test
+    fun `resolveHit — owner≠band(down-band=P2) 실 hitTestOverlay miss 를 self-hit 가 면역 → Element (TC-D3-GREEN)`() = runTest {
+        // owner=PermanentPage P1(선택 shape), down-band=PermanentPage P2(빈 overlays). 실
+        //   hitTestOverlay(P2, point) 는 P2.overlays(빈)에서 검색 → null(page-keyed miss).
+        //   self-hit(page-agnostic containsBody, selectedElement 라이브 geometry)가 우선 산출하여
+        //   Element(grabBase.pageId = owner=P1) → GREEN(self-hit 면역 입증).
+        //
+        //   pre-fix RED: self-hit(EditorInputLayer.resolveSelfBody) 가 없으면 실 hitTestOverlay(P2)
+        //   null → step4 Empty 가 되어 본 단정(HitTarget.Element)이 실패한다(Stage 21 직전 로컬 관측).
+        val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        val (document, ownerPageId, bandPageId) = ownerNotBandDocument(listOf(shape))
+        documentFlow.value = document
+        val bodyPoint = PointEMU(500_000, 500_000)
+        // firstHit.pageId = P2(band) — owner(P1)≠band(P2) 강제.
+        stubResolver(PageLocalHit(bandPageId, bodyPoint))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        sc.select(shape.id)
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = realHitTestOverlay { documentFlow.value })
+
+        val result = resolve(set)
+
+        // 회귀 가드: 실 page-keyed hitTestOverlay(P2, point) 는 owner≠band 라 miss(null).
+        val engine = LayoutEngineImpl(MockTextMeasurement(), MockSingleLineBreaker(), LayoutCacheConfig.default())
+        assertNull(engine.hitTestOverlay(document, bandPageId, bodyPoint))
+
+        assertTrue(result is HitTarget.Element)
+        val element = result as HitTarget.Element
+        assertEquals(shape.id, element.elementId)
+        assertNull(element.grabbedHandle)
+        // self-hit grabBase.pageId = findOwnerPageId(selectedId) = owner page(P1), band(P2) 아님.
+        assertEquals(ownerPageId, element.grabBase.pageId)
+    }
+
+    @Test
+    fun `resolveHit — owner=PermanentPage·down-band=EphemeralPage 실 hitTestOverlay null 을 self-hit 가 면역 → Element (TC-D3-GREEN ephemeral band)`() = runTest {
+        // owner 는 항상 PermanentPage(I-EP1) — 'EphemeralPage owner' fixture 는 작성 불가하므로,
+        //   EphemeralPage 정합은 'down-band 가 EphemeralPage(P2)로 해석' 케이스로 검증한다. 실
+        //   hitTestOverlay(P2=EphemeralPage, point) 는 `is EphemeralPage → null`(overlays 항상 빈,
+        //   I-EP1) → page-keyed miss. self-hit 가 owner=PermanentPage(P1) geometry 로 면역.
+        val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        val (document, ownerPageId, ephemeralBandId) = ownerNotEphemeralBandDocument(listOf(image))
+        documentFlow.value = document
+        val bodyPoint = PointEMU(500_000, 500_000)
+        stubResolver(PageLocalHit(ephemeralBandId, bodyPoint))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        ic.select(image.id)
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = realHitTestOverlay { documentFlow.value })
+
+        val result = resolve(set)
+
+        // 회귀 가드: EphemeralPage 밴드 hitTestOverlay 는 항상 null(is EphemeralPage 분기).
+        val engine = LayoutEngineImpl(MockTextMeasurement(), MockSingleLineBreaker(), LayoutCacheConfig.default())
+        assertNull(engine.hitTestOverlay(document, ephemeralBandId, bodyPoint))
+
+        assertTrue(result is HitTarget.Element)
+        val element = result as HitTarget.Element
+        assertEquals(image.id, element.elementId)
+        assertNull(element.grabbedHandle)
+        assertEquals(ownerPageId, element.grabBase.pageId)
+    }
+
+    @Test
+    fun `resolveHit — 미선택 element 본체 press 실 hitTestOverlay FIND → page-keyed Element (TC-R2 실결합)`() = runTest {
+        // 선택 없음(self-hit 미발화) + owner=band 실 hitTestOverlay(P1, point) FIND → step3
+        //   page-keyed resolve 산출 Element(grabBase.pageId = band = P1). 첫 선택 경로 실결합 비회귀.
+        val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        val (document, ownerPageId) = singlePageDocument(listOf(shape))
+        documentFlow.value = document
+        stubResolver(PageLocalHit(ownerPageId, PointEMU(500_000, 500_000)))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        // 선택 없음 — self-hit 미진입, page-keyed resolve 만.
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = realHitTestOverlay { documentFlow.value })
+
+        val result = resolve(set)
+
+        assertTrue(result is HitTarget.Element)
+        val element = result as HitTarget.Element
+        assertEquals(shape.id, element.elementId)
+        assertNull(element.grabbedHandle)
+        assertEquals(ownerPageId, element.grabBase.pageId)
+        // 부작용 0 — resolveHit 은 select 람다 미실행.
+        assertNull(sc.selectedId.value)
+    }
+
+    // ========================================
     // Fixtures (ElementControllerSetTest 와 동형)
     // ========================================
+
+    /**
+     * EditorScreen 합성 site 와 동일한 `layoutEngine::hitTestOverlay { document }` 배선 모사 —
+     * stub 이 아닌 실 [LayoutEngineImpl] 인스턴스에 위임한다([LayoutEngineImpl] 은 domain 순수라
+     * Robolectric 불요, Mock [com.starpiece.docunote.domain.layout.ITextMeasurement] /
+     * Mock [com.starpiece.docunote.domain.layout.ILineBreaker] 로 구동). document 는 콜백 호출
+     * 시점 fresh read(`documentProvider`)라 page 갱신 후에도 정합한다.
+     */
+    private fun realHitTestOverlay(
+        documentProvider: () -> Document
+    ): (PageId, PointEMU) -> PageElement? {
+        val engine = LayoutEngineImpl(
+            textMeasurement = MockTextMeasurement(),
+            lineBreaker = MockSingleLineBreaker(),
+            cacheConfig = LayoutCacheConfig.default()
+        )
+        return { pid, point -> engine.hitTestOverlay(documentProvider(), pid, point) }
+    }
+
+    /** owner=band 단일 PermanentPage(margins=0 의 큰 page — production hitTestOverlay 가 page 선택 가능). */
+    private fun singlePageDocument(overlays: List<PageElement>): Pair<Document, PageId> {
+        val page = bigPermanentPage(overlays)
+        val document = Document(id = Document.createEmpty().id, pages = listOf<Page>(page), metadata = null)
+        return document to page.id
+    }
+
+    /** owner≠band — P1(owner, element 보유)·P2(down-band, 빈 overlays) 두 PermanentPage. */
+    private fun ownerNotBandDocument(overlays: List<PageElement>): Triple<Document, PageId, PageId> {
+        val ownerPage = bigPermanentPage(overlays)
+        val bandPage = bigPermanentPage(emptyList())
+        val document = Document(
+            id = Document.createEmpty().id,
+            pages = listOf<Page>(ownerPage, bandPage),
+            metadata = null
+        )
+        return Triple(document, ownerPage.id, bandPage.id)
+    }
+
+    /** owner=PermanentPage(P1, element 보유)·down-band=EphemeralPage(P2, overlays 항상 빈, I-EP1). */
+    private fun ownerNotEphemeralBandDocument(overlays: List<PageElement>): Triple<Document, PageId, PageId> {
+        val ownerPage = bigPermanentPage(overlays)
+        val ephemeralBand = EphemeralPage(
+            id = PageId.generate(),
+            pageSettings = bigPageSettings(),
+            overlays = emptyList(),
+            flowRange = FlowRange(
+                startParaIndex = 0,
+                startCharInPara = 0,
+                endParaIndex = 0,
+                endCharInPara = 0
+            )
+        )
+        val document = Document(
+            id = Document.createEmpty().id,
+            pages = listOf<Page>(ownerPage, ephemeralBand),
+            metadata = null
+        )
+        return Triple(document, ownerPage.id, ephemeralBand.id)
+    }
+
+    /** margins=0 의 큰 page — bodyPoint(500000,500000)이 page bounds 안이라 hitTestOverlay 가 page 선택. */
+    private fun bigPermanentPage(overlays: List<PageElement>): PermanentPage = PermanentPage(
+        id = PageId.generate(),
+        pageSettings = bigPageSettings(),
+        overlays = overlays,
+        flow = TextFlow(
+            listOf(
+                Paragraph(
+                    id = ParagraphId.generate(),
+                    format = ParagraphFormat(),
+                    runs = listOf(
+                        Run(id = RunId.generate(), text = "", format = TextFormat())
+                    )
+                )
+            )
+        ),
+        ephemeralPageIds = emptyList()
+    )
+
+    private fun bigPageSettings(): PageSettings = PageSettings(
+        pageSize = PageSize(widthEmu = 10_000_000L, heightEmu = 100_000_000L),
+        margins = PageMargins(top = 0L, right = 0L, bottom = 0L, left = 0L)
+    )
 
     private fun shapeAt(left: Int, top: Int, right: Int, bottom: Int, zOrder: Int): ShapeElement =
         ShapeElement(
