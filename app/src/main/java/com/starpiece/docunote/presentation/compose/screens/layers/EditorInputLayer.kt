@@ -517,8 +517,15 @@ internal fun resolveHit(
         // 2. handle 판정 — 선택된 element 가 있는 controller 에서만(findHandleAt 의 selected 전제).
         val shapeController = elementControllers.shapeController
         val imageController = elementControllers.imageController
+        // zoom 보정 반경 — 저배율(scale<1)에서 화면상 일정 px 잡기 면적을 유지하도록 EMU 반경을
+        // 1/scale 로 확대한다. 고배율(scale>1)에서 반경이 절대값 미만으로 축소돼 잡기 어려워지는
+        // 회귀는 DEFAULT_HANDLE_RADIUS 하한으로 차단한다(저배율 확대만 적용). scale 단일 출처는
+        // transformStateProvider(SSoT) — resolveHit 이 이미 보유한다.
+        val scale = transformStateProvider().scale
+        val handleRadius = (HandlePosition.DEFAULT_HANDLE_RADIUS / scale).toInt()
+            .coerceAtLeast(HandlePosition.DEFAULT_HANDLE_RADIUS)
         val shapeHandle = if (shapeController.selectedElement.value != null) {
-            shapeController.findHandleAt(firstHit.point)
+            shapeController.findHandleAt(firstHit.point, handleRadius)
         } else null
         if (shapeHandle != null) {
             val selectedId = shapeController.selectedId.value
@@ -527,7 +534,7 @@ internal fun resolveHit(
             }
         }
         val imageHandle = if (imageController.selectedElement.value != null) {
-            imageController.findHandleAt(firstHit.point)
+            imageController.findHandleAt(firstHit.point, handleRadius)
         } else null
         if (imageHandle != null) {
             val selectedId = imageController.selectedId.value

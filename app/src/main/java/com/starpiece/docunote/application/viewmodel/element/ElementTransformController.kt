@@ -140,14 +140,23 @@ class ElementTransformController<E : PageElement>(
      * [HandlePosition.boundsHandlePositions] + [HandlePosition.findHandleAt] 로 핸들 판정합니다
      * (회전 역변환 내부 처리). 선택 element 가 없으면 null.
      *
+     * [radius] 는 핸들 잡기 판정 반경(EMU)으로, 호출 레이어가 화면 배율(scale)에 따라 보정한
+     * 값을 주입합니다 — 저배율에서 화면상 일정 px 의 잡기 면적을 유지하기 위함입니다(zoom 보정).
+     * 좌표는 EMU 공간이지만 화면 잡기 면적은 px 기준이므로, 보정 책임은 scale 을 보유한 입력
+     * 레이어에 있고 controller 는 보정된 반경을 [HandlePosition.findHandleAt] 로 그대로 전달합니다.
+     *
      * @param point grab 판정 좌표 (Page-local EMU, 화면 공간).
+     * @param radius 핸들 판정 반경 (EMU). 기본값 [HandlePosition.DEFAULT_HANDLE_RADIUS].
      * @return grab 된 [HandlePosition], 없으면 null.
      */
-    fun findHandleAt(point: PointEMU): HandlePosition? {
+    fun findHandleAt(
+        point: PointEMU,
+        radius: Int = HandlePosition.DEFAULT_HANDLE_RADIUS
+    ): HandlePosition? {
         val element = _selectedElement.value ?: return null
         val localPoint = rebuilder.inverseTransformPoint(element, point)
         val handles = HandlePosition.boundsHandlePositions(element.bounds)
-        return HandlePosition.findHandleAt(localPoint.x, localPoint.y, handles)
+        return HandlePosition.findHandleAt(localPoint.x, localPoint.y, handles, radius)
     }
 
     /**

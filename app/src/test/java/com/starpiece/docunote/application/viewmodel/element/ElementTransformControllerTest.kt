@@ -389,6 +389,23 @@ class ElementTransformControllerTest : BaseTest() {
         assertNull(controller.findHandleAt(PointEMU(1000, 1000)))
     }
 
+    @Test
+    fun `findHandleAt — 보정 radius 로 DEFAULT 반경 밖 점도 hit (zoom 보정 전달)`() = runTest {
+        val shape = shapeElementAt(0, 0, 1_000_000, 1_000_000)
+        documentFlow.value = documentWithOverlays(listOf(shape))
+        val controller = newController(backgroundScope)
+        controller.select(shape.id)
+
+        // BOTTOM_RIGHT handle 좌표 (1000000, 1000000) 으로부터 DEFAULT_HANDLE_RADIUS(91440) 보다
+        // 멀고(거리 120000), 보정 반경(150000) 보다 가까운 점.
+        val point = PointEMU(1_000_000 - 120_000, 1_000_000)
+
+        // DEFAULT 반경(기본 인자) 으로는 miss.
+        assertNull(controller.findHandleAt(point))
+        // 보정 반경(저배율 확대) 으로는 hit — controller 가 radius 를 그대로 findHandleAt 에 전달.
+        assertEquals(HandlePosition.BOTTOM_RIGHT, controller.findHandleAt(point, radius = 150_000))
+    }
+
     // ========================================
     // contextMenuRequest
     // ========================================

@@ -17,6 +17,7 @@ import com.starpiece.docunote.domain.document.model.PermanentPage
 import com.starpiece.docunote.domain.document.model.ShapeElement
 import com.starpiece.docunote.domain.layout.TransformState
 import com.starpiece.docunote.domain.layout.model.ElementTransform
+import com.starpiece.docunote.domain.layout.model.HandlePosition
 import com.starpiece.docunote.domain.layout.model.Point2D
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
@@ -88,12 +89,15 @@ class ResolveHitTest : BaseTest() {
         } returns hit
     }
 
-    private fun resolve(controllers: ElementControllerSet?): HitTarget = resolveHit(
+    private fun resolve(
+        controllers: ElementControllerSet?,
+        scale: Float = 1f
+    ): HitTarget = resolveHit(
         document = documentFlow.value,
         downPosition = Point2D(100f, 100f),
         elementControllers = controllers,
         inputCoordinateResolver = resolver,
-        transformStateProvider = { TransformState.IDENTITY },
+        transformStateProvider = { TransformState.IDENTITY.copy(scale = scale) },
         transformOriginScreenXProvider = { 0f },
         transformOriginScreenYProvider = { 0f },
         dpi = 160f
@@ -157,6 +161,58 @@ class ResolveHitTest : BaseTest() {
         stubResolver(null)
 
         assertEquals(HitTarget.Empty, resolve(null))
+    }
+
+    // ========================================
+    // D2.1 handle 반경 zoom 보정 (TC-F3b + R7)
+    // ========================================
+
+    @Test
+    fun `resolveHit — 저배율(scale 0_5) handle 보정 반경으로 DEFAULT 밖 점 hit (TC-F3b)`() = runTest {
+        // BOTTOM_RIGHT handle (1000000,1000000) 로부터 거리 120000 인 점.
+        //   > DEFAULT_HANDLE_RADIUS(91440)  → scale 1 에서는 handle miss
+        //   < 보정 반경(91440/0.5 = 182880) → scale 0.5 에서는 handle hit
+        val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(shape))
+        val handlePoint = PointEMU(1_000_000 - 120_000, 1_000_000)
+        stubResolver(PageLocalHit(pageId, handlePoint))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        sc.select(shape.id)
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
+
+        // scale 1: 보정 반경 = DEFAULT → handle miss, body 로 fallthrough(Element grabbedHandle null).
+        val atScale1 = resolve(set, scale = 1f)
+        assertTrue(atScale1 is HitTarget.Element)
+        assertNull((atScale1 as HitTarget.Element).grabbedHandle)
+
+        // scale 0.5: 보정 반경 182880 → handle hit(grabbedHandle = BOTTOM_RIGHT).
+        val atScale05 = resolve(set, scale = 0.5f)
+        assertTrue(atScale05 is HitTarget.Element)
+        val hit = atScale05 as HitTarget.Element
+        assertEquals(shape.id, hit.elementId)
+        assertEquals(HandlePosition.BOTTOM_RIGHT, hit.grabbedHandle)
+    }
+
+    @Test
+    fun `resolveHit — 고배율(scale 2_0) 보정 반경이 DEFAULT 하한 보존 (R7)`() = runTest {
+        // BOTTOM_RIGHT handle 로부터 거리 70000 인 점.
+        //   > scale 2 의 미보정 축소 반경(91440/2 = 45720) → coerceAtLeast 없으면 miss
+        //   < DEFAULT_HANDLE_RADIUS(91440)                 → 하한 보존 시 hit
+        val shape = shapeAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(shape))
+        val handlePoint = PointEMU(1_000_000 - 70_000, 1_000_000)
+        stubResolver(PageLocalHit(pageId, handlePoint))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        sc.select(shape.id)
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> shape })
+
+        // scale 2: coerceAtLeast(DEFAULT) 로 반경이 45720 이 아닌 91440 유지 → handle hit.
+        val result = resolve(set, scale = 2f)
+
+        assertTrue(result is HitTarget.Element)
+        assertEquals(HandlePosition.BOTTOM_RIGHT, (result as HitTarget.Element).grabbedHandle)
     }
 
     // ========================================
