@@ -1117,14 +1117,35 @@ fun EditorScreen(
                     // 본  에서는 inputMode state 갱신만 수행 (Layer placement 는 ).
                     // ====================================================================
                     onShapeTypeChanged = { shapeType ->
-                        shapeViewModel.setShapeType(shapeType)
-                        inputMode = InputMode.ShapeDrawing
-                        if (BuildConfig.DEBUG) {
-                            Log.d(
-                                "EditorScreen",
-                                "ShapeType changed: $shapeType, " +
-                                    "InputMode → ShapeDrawing"
-                            )
+                        // 같은 도형 도구 재선택 토글 해제.
+                        //   판정은 [ShapeViewModel.setShapeType] 호출 *전* 에 수행한다 —
+                        //   setShapeType 이 selectedShapeType 를 즉시 갱신하므로, 비교를
+                        //   먼저 하지 않으면 항상 동일 판정으로 false-toggle 된다.
+                        val isReselectSameTool =
+                            inputMode is InputMode.ShapeDrawing &&
+                                shapeViewModel.selectedShapeType.value == shapeType
+                        if (isReselectSameTool) {
+                            // 같은 도구 재선택 → 모드 해제(토글). 도구 타입은 유지하여
+                            //   다음 진입 시 동일 도구가 자연 선택되게 한다(setShapeType 미호출).
+                            //   InsertTab selected 강조는 InputMode 전이로 자동 해제된다.
+                            inputMode = InputMode.TextInput
+                            if (BuildConfig.DEBUG) {
+                                Log.d(
+                                    "EditorScreen",
+                                    "ShapeType re-selected: $shapeType, " +
+                                        "InputMode → TextInput (toggle off)"
+                                )
+                            }
+                        } else {
+                            shapeViewModel.setShapeType(shapeType)
+                            inputMode = InputMode.ShapeDrawing
+                            if (BuildConfig.DEBUG) {
+                                Log.d(
+                                    "EditorScreen",
+                                    "ShapeType changed: $shapeType, " +
+                                        "InputMode → ShapeDrawing"
+                                )
+                            }
                         }
                     },
                     onShapeStyleChanged = { shapeStyle ->
