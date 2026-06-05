@@ -45,6 +45,7 @@ import com.starpiece.docunote.BuildConfig
 import com.starpiece.docunote.application.viewmodel.EditorViewModel
 import com.starpiece.docunote.application.viewmodel.HandwritingViewModel
 import com.starpiece.docunote.application.viewmodel.ImageViewModel
+import com.starpiece.docunote.application.viewmodel.ShapeDrawingMode
 import com.starpiece.docunote.application.viewmodel.ShapeViewModel
 import com.starpiece.docunote.application.viewmodel.element.ElementControllerSet
 import com.starpiece.docunote.application.viewstate.FormattingViewState
@@ -445,6 +446,39 @@ fun EditorScreen(
     // ============================================================================
     val selectedShapeType by shapeViewModel.selectedShapeType.collectAsState()
     val currentShapeStyle by shapeViewModel.currentStyle.collectAsState()
+
+    // ============================================================================
+    // 도형 그리기 1회 종료 시 자동 모드 해제.
+    //
+    // [ShapeViewModel.drawingMode] 는 그리기 라이프사이클 SSoT 다. 그리기 제스처 1회가 끝나면
+    // (유효 도형 commit 성공 또는 too-small 폐기) 항상 DRAWING → IDLE 로 전이한다. 이 전이를
+    // 관찰해 InputMode SSoT 를 [InputMode.TextInput] 으로 되돌려, 사용자가 도형 하나를 그린 뒤
+    // 곧바로 텍스트 편집/도형 선택으로 복귀할 수 있게 한다.
+    //
+    // ## 전이 가드 (직전값 DRAWING && 현재값 IDLE)
+    // drawingMode 는 시작 시 IDLE 이므로 "현재값 == IDLE" 단순 판정은 그리기 시작 전부터 매 프레임
+    // 발화한다. 직전값을 [remember] 로 기억해 *전이* 만 트리거 — IDLE 고정 상태의 재발화를 차단한다.
+    // commit 성공·too-small 폐기 모두 DRAWING → IDLE 이므로 본 전이가 두 종료 경로를 균일 포괄한다.
+    //
+    // ## 모드 가드 (inputMode is ShapeDrawing)
+    // 전이 시점에 사용자가 이미 다른 모드로 빠져나갔다면(경쟁) InputMode 를 덮어쓰지 않는다.
+    //
+    // ## ModeSelectionGuard 와의 책임 분리
+    // 해제 후 inputMode = TextInput 이 되면 위쪽 LaunchedEffect(inputMode) 의
+    // ModeSelectionGuard.shouldDeselectOnEnter(TextInput) 는 false → 방금 그린 도형 선택이 보존된다.
+    // 본 effect 는 종료 트리거, 가드는 진입 모드 판정으로 책임이 분리되어 충돌하지 않는다.
+    // ============================================================================
+    val drawingMode by shapeViewModel.drawingMode.collectAsState()
+    val prevDrawingMode = remember { mutableStateOf(drawingMode) }
+    LaunchedEffect(drawingMode) {
+        if (prevDrawingMode.value == ShapeDrawingMode.DRAWING &&
+            drawingMode == ShapeDrawingMode.IDLE &&
+            inputMode is InputMode.ShapeDrawing
+        ) {
+            inputMode = InputMode.TextInput
+        }
+        prevDrawingMode.value = drawingMode
+    }
 
     val imageViewModel: ImageViewModel = koinViewModel(
         parameters = { parametersOf(editorViewModel, dpi) }
