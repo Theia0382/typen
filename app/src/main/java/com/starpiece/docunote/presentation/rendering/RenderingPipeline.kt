@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.rendering
 
 import android.graphics.Canvas
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.Page
 
 /**
@@ -142,12 +143,18 @@ interface RenderingPipeline {
      *   각 page-local clip rect 결합).
      * @param mediaContext 매체별 DPI / 색상 공간 / target context. [PageViewport.pageLocalClip]
      *   은 본 mediaContext 의 [RenderMediaContext.clipBounds] 로 page 별 override 된다.
+     * @param skipElementIds committed overlays 중 본 set 에 포함된 [ElementId] 는 합성에서
+     *   skip 한다. 조작 중인 element 의 본체를 Editor 가 ephemeral 소스로 직접 그리는 동안
+     *   committed document 의 동일 element 를 이중 렌더하지 않기 위한 Screen 매체 전용 인자다.
+     *   기본값 `emptySet()` 이면 모든 overlay 를 그린다 — [renderPage] / [renderDocument]
+     *   (PDF / Thumbnail) 경로는 본 인자를 미전달하여 매체 무관성을 보존한다.
      */
     fun renderViewport(
         canvas: Canvas,
         document: Document,
         viewportPages: List<PageViewport>,
-        mediaContext: RenderMediaContext
+        mediaContext: RenderMediaContext,
+        skipElementIds: Set<ElementId> = emptySet()
     )
 
     /**

@@ -532,6 +532,68 @@ class DefaultPageRendererTest : BaseTest() {
     }
 
     /**
+     * DPR-skip-1: [render] 의 `skipElementIds` 에 포함된 overlay 는 sub-renderer 분배에서
+     * 제외되고 나머지 overlay 는 정상 렌더된다.
+     *
+     * 시나리오: 3 stroke overlay (skip / a / b). skipElementIds = {skip.id} → strokeRenderer
+     * 는 a, b 만 호출하고 skip element 는 호출 0.
+     */
+    @Test
+    fun dprSkip1_skipElementIds_excludesMatchingOverlay() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val skipTarget = makeStrokeElement(id = "skip", zOrder = 0)
+        val keepA = makeStrokeElement(id = "a", zOrder = 1)
+        val keepB = makeStrokeElement(id = "b", zOrder = 2)
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = listOf(skipTarget, keepA, keepB),
+            flow = TextFlow(paragraphs = emptyList())
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+        val mediaContext = makeMediaContext()
+
+        pageRenderer.render(
+            canvas = canvas,
+            document = document,
+            page = page,
+            mediaContext = mediaContext,
+            skipElementIds = setOf(skipTarget.id)
+        )
+
+        verify(exactly = 0) { strokeRenderer.render(canvas, skipTarget, mediaContext) }
+        verify(exactly = 1) { strokeRenderer.render(canvas, keepA, mediaContext) }
+        verify(exactly = 1) { strokeRenderer.render(canvas, keepB, mediaContext) }
+    }
+
+    /**
+     * DPR-skip-2: `skipElementIds` 기본값 (`emptySet()`) 이면 모든 overlay 가 렌더된다
+     * (PDF / Thumbnail 매체 무영향 — R2 정합).
+     */
+    @Test
+    fun dprSkip2_emptySkipSet_rendersAllOverlays() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val stroke = makeStrokeElement(id = "stroke", zOrder = 0)
+        val shape = makeShapeElement(id = "shape", zOrder = 1)
+        val image = makeImageElement(id = "image", zOrder = 2)
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            overlays = listOf(stroke, shape, image),
+            flow = TextFlow(paragraphs = emptyList())
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+        val mediaContext = makeMediaContext()
+
+        // skipElementIds 미전달 → default emptySet() — renderPage / renderDocument 경로 정합.
+        pageRenderer.render(canvas, document, page, mediaContext)
+
+        verify(exactly = 1) { strokeRenderer.render(canvas, stroke, mediaContext) }
+        verify(exactly = 1) { shapeRenderer.render(canvas, shape, mediaContext) }
+        verify(exactly = 1) { imageRenderer.render(canvas, image, mediaContext) }
+    }
+
+    /**
      * DPR-11: Background fallback — [BackgroundRenderer.render] 가 page.pageSettings 와
      * 함께 호출된다 (Plain 흰색 fallback — UDQ-2 = A).
      */

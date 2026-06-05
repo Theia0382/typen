@@ -320,6 +320,48 @@ class RenderingPipelineImplTest : BaseTest() {
         verify(exactly = 2) { canvas.restore() }
     }
 
+    /**
+     * RPI-8: `renderViewport` 는 전달받은 `skipElementIds` 를 각 [PageViewport] 의
+     * [PageRenderer.render] 위임에 그대로 전파한다 (Screen 매체 ephemeral-body skip 인프라).
+     */
+    @Test
+    fun rpi8_renderViewport_propagatesSkipElementIds() {
+        val document = buildTwoPagePermanentDocument()
+        val mediaContext = makeMediaContext()
+        val canvas = mockk<Canvas>(relaxed = true)
+        val skipIds = setOf(
+            com.starpiece.docunote.domain.document.model.ElementId("ephemeral-1")
+        )
+        val viewportPages = listOf(
+            PageViewport(page = document.pages[0], pageLocalClip = null, pageTopContentPx = 0f)
+        )
+
+        pipeline.renderViewport(canvas, document, viewportPages, mediaContext, skipIds)
+
+        verify(exactly = 1) {
+            pageRenderer.render(canvas, document, document.pages[0], mediaContext, skipIds)
+        }
+    }
+
+    /**
+     * RPI-9: `renderPage` / `renderDocument` 위임은 `skipElementIds` 를 미전달하여
+     * default `emptySet()` 로 [PageRenderer.render] 를 호출한다 — PDF / Thumbnail 매체
+     * 무영향 (R2 정합).
+     */
+    @Test
+    fun rpi9_renderPage_passesEmptySkipSet() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val document = buildSinglePagePermanentDocument()
+        val page = document.pages.first()
+        val mediaContext = makeMediaContext()
+
+        pipeline.renderPage(canvas, document, page, mediaContext)
+
+        verify(exactly = 1) {
+            pageRenderer.render(canvas, document, page, mediaContext, emptySet())
+        }
+    }
+
     // ==================== Test fixtures ====================
 
     /** 기본 RenderMediaContext (Screen / 320 dpi / dirtyRect null). */

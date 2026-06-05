@@ -2,6 +2,7 @@ package com.starpiece.docunote.presentation.rendering
 
 import android.graphics.Canvas
 import com.starpiece.docunote.domain.document.model.Document
+import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.Page
 import com.starpiece.docunote.presentation.image.cache.ImageBitmapCache
 import com.starpiece.docunote.presentation.layout.PaintPool
@@ -89,7 +90,8 @@ class RenderingPipelineImpl(
         canvas: Canvas,
         document: Document,
         viewportPages: List<PageViewport>,
-        mediaContext: RenderMediaContext
+        mediaContext: RenderMediaContext,
+        skipElementIds: Set<ElementId>
     ) {
         // 각 PageViewport.pageLocalClip 을 RenderMediaContext.clipBounds 로 page 별
         // override — sub-renderer 가 자기 bounds 교차만 그리도록 위임.
@@ -98,11 +100,14 @@ class RenderingPipelineImpl(
         // 각 page 별로 Canvas.save / Canvas.translate / Canvas.restore 사용 — multi-page
         // vertical advance 의 SSoT 위임 (PageViewport.pageTopContentPx). page A 의 translate
         // 가 page B 에 누적되지 않도록 save / restore 로 transform 격리한다.
+        //
+        // skipElementIds 는 Screen 매체 전용 — renderPage / renderDocument (PDF / Thumbnail)
+        // 경로는 본 인자를 미전달하므로 매체 무관성이 보존된다 (default emptySet).
         viewportPages.forEach { viewport ->
             canvas.save()
             canvas.translate(0f, viewport.pageTopContentPx)
             val pageMediaContext = mediaContext.copy(clipBounds = viewport.pageLocalClip)
-            pageRenderer.render(canvas, document, viewport.page, pageMediaContext)
+            pageRenderer.render(canvas, document, viewport.page, pageMediaContext, skipElementIds)
             canvas.restore()
         }
     }

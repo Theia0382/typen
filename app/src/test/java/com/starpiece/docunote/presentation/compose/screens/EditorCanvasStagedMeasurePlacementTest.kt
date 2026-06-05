@@ -113,7 +113,8 @@ class EditorCanvasStagedMeasurePlacementTest : BaseTest() {
             canvas: Canvas,
             document: Document,
             viewportPages: List<PageViewport>,
-            mediaContext: RenderMediaContext
+            mediaContext: RenderMediaContext,
+            skipElementIds: Set<com.starpiece.docunote.domain.document.model.ElementId>
         ) { /* no-op */ }
 
         override fun invalidateAllCaches() { /* no-op */ }

@@ -462,7 +462,8 @@ object RenderingFixtures {
             val canvas: Canvas,
             val document: Document,
             val page: com.starpiece.docunote.domain.document.model.Page,
-            val mediaContext: RenderMediaContext
+            val mediaContext: RenderMediaContext,
+            val skipElementIds: Set<com.starpiece.docunote.domain.document.model.ElementId>
         )
         val callHistory: MutableList<Call> = mutableListOf()
 
@@ -470,10 +471,11 @@ object RenderingFixtures {
             canvas: Canvas,
             document: Document,
             page: com.starpiece.docunote.domain.document.model.Page,
-            mediaContext: RenderMediaContext
+            mediaContext: RenderMediaContext,
+            skipElementIds: Set<com.starpiece.docunote.domain.document.model.ElementId>
         ) {
             callCount++
-            callHistory.add(Call(canvas, document, page, mediaContext))
+            callHistory.add(Call(canvas, document, page, mediaContext, skipElementIds))
         }
 
         fun reset() {
@@ -522,7 +524,8 @@ object RenderingFixtures {
             canvas: Canvas,
             document: Document,
             viewportPages: List<PageViewport>,
-            mediaContext: RenderMediaContext
+            mediaContext: RenderMediaContext,
+            skipElementIds: Set<com.starpiece.docunote.domain.document.model.ElementId>
         ) {
             renderViewportCallCount++
         }
