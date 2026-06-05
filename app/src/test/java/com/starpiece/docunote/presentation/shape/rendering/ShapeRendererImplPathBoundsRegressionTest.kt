@@ -8,6 +8,7 @@ import com.google.common.truth.Truth.assertThat
 import com.starpiece.docunote.BaseTest
 import com.starpiece.docunote.domain.document.model.ElementId
 import com.starpiece.docunote.domain.document.model.ShapeElement
+import com.starpiece.docunote.domain.layout.model.ElementTransform
 import com.starpiece.docunote.domain.layout.model.PointEMU
 import com.starpiece.docunote.domain.layout.model.RectEMU
 import com.starpiece.docunote.domain.shape.model.ShapeGeometry
@@ -57,7 +58,8 @@ class ShapeRendererImplPathBoundsRegressionTest : BaseTest() {
         left: Long,
         top: Long,
         right: Long,
-        bottom: Long
+        bottom: Long,
+        transform: ElementTransform = ElementTransform.IDENTITY
     ): ShapeElement = ShapeElement(
         id = id,
         bounds = RectEMU(left = left, top = top, right = right, bottom = bottom),
@@ -69,6 +71,16 @@ class ShapeRendererImplPathBoundsRegressionTest : BaseTest() {
                 PointEMU(x = right, y = bottom)
             )
         ),
+        style = ShapeStyle.DEFAULT,
+        transform = transform
+    )
+
+    private fun polygonShape(id: ElementId, vertices: List<PointEMU>): ShapeElement = ShapeElement(
+        id = id,
+        bounds = ShapeGeometry(vertices).calculateBounds(),
+        zOrder = 0,
+        shapeType = ShapeType.POLYGON,
+        geometry = ShapeGeometry(vertices),
         style = ShapeStyle.DEFAULT
     )
 
@@ -190,5 +202,83 @@ class ShapeRendererImplPathBoundsRegressionTest : BaseTest() {
         assertThat(first).isNotNull()
         // geometry 불변 → 같은 합성 key → cache HIT → 동일 인스턴스(transform-only 경로 무변경).
         assertThat(second).isSameInstanceAs(first)
+    }
+
+    /**
+     * POLYGON same-id·다른 geometry 추종 — RECTANGLE 과 별도 분기(createPolygonPath, N 정점 전체)인
+     * POLYGON 경로도 정점 추가/이동 시 반환 Path extent 가 신 다각형을 따라가야 한다.
+     *
+     * pre-fix(id 단독 key) 에서는 두 번째 render 가 cache HIT → 옛 작은 삼각형 Path → 옛 bounds 라 신
+     * extent 단언이 실패한다(RED). 합성 key 격상 후엔 정점이 서명에 포함되어 cache miss → fresh Path(GREEN).
+     */
+    @Test
+    fun `같은 id POLYGON geometry 변경 시 반환 Path bounds 가 신 다각형 extent 를 반영한다`() {
+        val id = ElementId.generate()
+        val canvas = Canvas()
+
+        // 첫 render — 작은 삼각형(extent 1 inch = 320 px).
+        renderer.render(
+            canvas,
+            polygonShape(id, listOf(
+                PointEMU(0, 0),
+                PointEMU(914_400, 0),
+                PointEMU(457_200, 914_400)
+            )),
+            mediaContext
+        )
+
+        // 정점 추가 + 이동(0,0 ~ 1_828_800 = 2 inch = 640 px extent 의 사각형 다각형).
+        renderer.render(
+            canvas,
+            polygonShape(id, listOf(
+                PointEMU(0, 0),
+                PointEMU(1_828_800, 0),
+                PointEMU(1_828_800, 1_828_800),
+                PointEMU(0, 1_828_800)
+            )),
+            mediaContext
+        )
+
+        val bounds = boundsOf(cachedPathForId(id)!!)
+        // 독립 리터럴: 1_828_800 EMU = 2 inch = 640 px (320 dpi). production 산식 재유도 없음.
+        assertThat(bounds.width()).isWithin(0.5f).of(640f)
+        assertThat(bounds.height()).isWithin(0.5f).of(640f)
+    }
+
+    /**
+     * transform-only cache-HIT 봉인 — 같은 id·같은 geometry 이되 transform(이동/회전)만 다른 두 element 를
+     * 연속 render 하면, transform 은 합성 key 에 포함되지 않으므로 같은 key → cache HIT → 동일 Path 인스턴스다.
+     *
+     * 위 'same geometry' 테스트가 transform=IDENTITY 고정이라 'geometry 동일'만 입증하는 데 비해, 본 테스트는
+     * transform 을 실제로 변화시켜 'transform 이 달라도 cache HIT'(이동·회전 비회귀의 핵심)를 명시 봉인한다.
+     */
+    @Test
+    fun `같은 geometry 에 transform 만 달라도 합성 key 불변이라 같은 Path 인스턴스를 재사용한다`() {
+        val id = ElementId.generate()
+        val canvas = Canvas()
+
+        val base = rectShape(id, 0, 0, 914_400, 914_400, transform = ElementTransform.IDENTITY)
+        val moved = rectShape(
+            id, 0, 0, 914_400, 914_400,
+            transform = ElementTransform(offsetX = 500_000L, offsetY = 300_000L)
+        )
+        val rotated = rectShape(
+            id, 0, 0, 914_400, 914_400,
+            transform = ElementTransform(rotation = 30f)
+        )
+
+        renderer.render(canvas, base, mediaContext)
+        val first = cachedPathForId(id)
+        renderer.render(canvas, moved, mediaContext)
+        val afterMove = cachedPathForId(id)
+        renderer.render(canvas, rotated, mediaContext)
+        val afterRotate = cachedPathForId(id)
+
+        assertThat(first).isNotNull()
+        // transform 은 cacheKey 산식에서 배제 → 이동·회전 모두 cache HIT → 동일 인스턴스 재사용.
+        assertThat(afterMove).isSameInstanceAs(first)
+        assertThat(afterRotate).isSameInstanceAs(first)
+        // 도형당 1엔트리 유지(transform 변화로 중복 put 없음).
+        assertThat(pathCache().size()).isEqualTo(1)
     }
 }

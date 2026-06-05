@@ -36,8 +36,16 @@ import java.lang.ref.WeakReference
  *   적용). 리사이즈만 geometry 를 바꾸므로 transform-only 경로는 key 격상 후에도 무변경이다.
  * - **T-MEDIA**: PDF Export·Thumbnail 은 Editor 와 **별도 ShapeRendererImpl 인스턴스**(별도 dpi·별도
  *   pathCache)지만, geometrySignature 입력이 **EMU 정수**(EMU→Pixel 변환 이전)라 dpi 무관 → 같은 geometry 는
- *   매체(인스턴스)마다 같은 합성 key 를 산출한다. 즉 같은 도형을 매체별로 렌더해도 key 가 동일해 시각 동등성이
- *   보존된다(committed geometry 1회 render → 같은 key = 같은 Path).
+ *   매체(인스턴스)마다 같은 합성 key 를 산출한다. 본 oracle 이 측정하는 비회귀 불변식은 **EMU 정수 서명의
+ *   dpi 무관 cache key 안정성**(매체별 별도 인스턴스라도 같은 geometry → 같은 합성 key → 매 프레임 spurious
+ *   cache miss·Path 재생성 강제 없음) + **매체별 pathCache 도형당 1엔트리 격리**(cross-cache 오염 0)다.
+ *   매체 간 실제 Path 픽셀 좌표는 `emuToPixel(dpi)` 로 매체마다 다르게 스케일되며(의도된 동작) 인스턴스마다
+ *   자기 pathCache 를 보유하므로 Path 인스턴스 자체를 공유하지 않는다 — 픽셀 수준 매체 시각 동등성은 본 JVM
+ *   oracle 의 측정 대상이 아니라 매체 파이프라인(render-output)의 결과다.
+ *
+ * **판별 방향 분업**: geometry 변화 → 서명 변화(다른 geometry = 다른 key)의 음의 판별력은
+ * [ShapeRendererImplCacheKeyTest] 가 담당한다. 본 suite 는 그 위에서 transform-only·매체 간 key 안정(비회귀
+ * 방향)만 검증하므로 자기-완결 판별기가 아니다 — 두 suite 가 상보적이다.
  *
  * private 멤버(cacheKey / geometrySignature / pathCache / currentKeyById)는 기존 회귀 suite
  * ([ShapeRendererImplCacheKeyTest] / [ShapeRendererImplPathBoundsRegressionTest])와 동일하게 reflection 으로
@@ -135,10 +143,13 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
     /**
      * Shape 도형을 리사이즈하며 연속 render 해도, 같은 ShapeRendererImpl 인스턴스의 pathCache 는 Shape
      * 엔트리만 보유하고 도형당 1엔트리를 유지한다(이미지가 같은 인스턴스 캐시에 끼어드는 일 없음).
-     * Image 면역은 Shape 캐시와 Image 캐시가 별개 인스턴스·별개 키 공간이라는 구조에서 비롯된다.
+     * Image 면역은 Shape 캐시와 Image 캐시가 별개 인스턴스·별개 키 공간이라는 구조에서 비롯된다 —
+     * [ShapeRendererImpl] 에는 image 키 필드/경로가 0(별도 [ImageRendererImpl] 의 ImageBitmapCache 가
+     * referenceKey 로 키잉)이므로 본 테스트는 ImageRendererImpl 을 동시 render 하지 않는 비-상호작용 증명이며,
+     * Shape 측에서 관측 가능한 단정은 도형당 1엔트리 유지다.
      */
     @Test
-    fun `Shape 리사이즈가 Shape pathCache 만 갱신하며 이미지 키 공간과 격리된다`() {
+    fun `Shape 리사이즈가 Shape pathCache 도형당 1엔트리를 유지한다`() {
         val renderer = ShapeRendererImpl(dpi = screenDpi)
         val canvas = Canvas()
         val id = ElementId.generate()
@@ -159,6 +170,9 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
      * 이동(translate) — geometry 불변, [ElementTransform.offsetX]/offsetY 만 변경. 같은 geometry → 같은
      * 합성 key → cache HIT → **같은 Path 인스턴스 재사용**(매 프레임 Canvas matrix 만 적용). 리사이즈와 달리
      * transform-only 경로는 key 격상 후에도 Path 를 재생성하지 않는다.
+     *
+     * `isSameInstanceAs` 단정은 pathCache 의 WeakReference 가 두 동기 render 사이 미회수(메모리 압박 부재
+     * Robolectric/JVM)임을 가정한다 — 단위 oracle 로서 허용 가능한 GC 타이밍 전제.
      */
     @Test
     fun `이동 transform 만 바뀌면 geometry 불변이라 같은 key 같은 Path 인스턴스를 재사용한다`() {
@@ -190,6 +204,8 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
     /**
      * 회전(rotate) — geometry 불변, [ElementTransform.rotation] 만 변경. 이동과 동일하게 같은 geometry →
      * 같은 합성 key → cache HIT → 같은 Path 인스턴스. 회전은 base Path 위 Canvas matrix 로만 적용된다.
+     *
+     * `isSameInstanceAs` 단정은 WeakReference 미회수(동기 연속 render·메모리 압박 부재) 가정 하의 검증이다.
      */
     @Test
     fun `회전 transform 만 바뀌면 geometry 불변이라 같은 key 같은 Path 인스턴스를 재사용한다`() {
@@ -220,8 +236,10 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
 
     /**
      * geometrySignature 는 EMU 정수 좌표로 산출되므로 dpi 무관이다. Screen/PDF/Thumbnail 의 서로 다른 dpi
-     * ShapeRendererImpl 인스턴스라도 같은 geometry 면 같은 서명·같은 합성 key 를 산출한다 → 매체 간 시각
-     * 동등성(같은 key = 같은 Path 구조) 보장.
+     * ShapeRendererImpl 인스턴스라도 같은 geometry 면 같은 서명·같은 합성 key 를 산출한다 → 매체(인스턴스) 간
+     * **합성 cache key 안정성**(= dpi 무관 geometry 서명). 매체별 Path 픽셀 좌표는 `emuToPixel(dpi)` 로
+     * 다르게 스케일되며 인스턴스마다 별도 pathCache 라 Path 인스턴스는 공유하지 않는다 — 본 테스트는 key
+     * 안정성만 측정하며 픽셀 수준 시각 동등성은 render-output 책임이다.
      */
     @Test
     fun `geometrySignature 와 cacheKey 는 매체별 dpi 가 달라도 같은 geometry 에 대해 동일하다`() {
@@ -247,8 +265,10 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
 
     /**
      * 매체별 인스턴스가 같은 도형을 committed render(1회) 하면, 각 인스턴스 pathCache 의 현재 key 가 동일하다.
-     * 같은 geometry 가 같은 key 로 캐시되므로(인스턴스마다 첫 miss→put 후 동일 시각 유지) PDF Export·Thumbnail
-     * 이 Editor 와 같은 도형에 대해 같은 key 구조로 렌더한다(매체 비회귀).
+     * 같은 geometry 가 같은 합성 key 로 캐시되므로(인스턴스마다 첫 miss→put) PDF Export·Thumbnail 이 Editor 와
+     * 같은 도형에 대해 같은 key 구조로 캐싱한다 — **매체 간 합성 cache key 안정성 + 도형당 1엔트리 격리**
+     * (cross-cache 오염 0). 인스턴스마다 별도 pathCache 라 Path 인스턴스 자체는 공유하지 않으며, 매체 픽셀
+     * 시각 동등성은 본 key 안정성 oracle 의 측정 대상이 아니다.
      */
     @Test
     fun `같은 도형을 매체별 인스턴스로 render 하면 각 pathCache 의 현재 key 가 동일하다`() {
@@ -270,7 +290,7 @@ class ShapeRendererImplMediaRegressionTest : BaseTest() {
         val thumbnailKey = currentKeyById(thumbnailRenderer)[id.raw]
 
         assertThat(screenKey).isNotNull()
-        // 같은 geometry = 같은 key → 매체 간 key 안정(시각 동등성 구조 보존).
+        // 같은 geometry = 같은 합성 key → 매체 간 cache key 안정(dpi 무관 서명).
         assertThat(pdfKey).isEqualTo(screenKey)
         assertThat(thumbnailKey).isEqualTo(screenKey)
 

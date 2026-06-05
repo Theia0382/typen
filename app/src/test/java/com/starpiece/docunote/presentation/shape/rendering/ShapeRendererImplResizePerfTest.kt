@@ -257,6 +257,10 @@ class ShapeRendererImplResizePerfTest : BaseTest() {
      * 성능 측정 전제가 유효함을 봉인한다 — 리사이즈 매 프레임 [getOrCreatePath] 가 실제로 cache miss 하여
      * 새 Path 인스턴스를 반환해야(측정 대상이 캐시 HIT 의 O(1) 반환이 아니라 실 재생성이어야) D3 측정이
      * 의미를 갖는다. geometry 가 매 frame 다르므로 연속 두 frame 의 반환 Path 는 서로 다른 인스턴스다.
+     *
+     * 추가 전제: render-full 측정 도형은 [ShapeGeometry.validate] 를 통과해야 한다 — 통과 실패 시
+     * renderShapeElement 가 조용히 early-return 하여 측정값이 0 에 가까운 false-green 이 된다. 측정에 쓰는
+     * RECTANGLE/ELLIPSE(2 정점)·POLYGON(N≥4) 도형이 모두 validate 를 통과함을 명시 봉인한다.
      */
     @Test
     fun `리사이즈 매 프레임 getOrCreatePath 는 신 Path 인스턴스를 반환한다`() {
@@ -265,5 +269,10 @@ class ShapeRendererImplResizePerfTest : BaseTest() {
         val second = getOrCreatePath(twoVertexShape(id, ShapeType.RECTANGLE, 1))
         // 서로 다른 geometry → 다른 합성 key → 구조적 miss → 별개 인스턴스(측정 대상이 실 재생성임을 봉인).
         assertThat(second).isNotSameInstanceAs(first)
+
+        // render-full 측정 도형이 validate 통과 → renderShapeElement early-return 없음(측정값 비-0 전제 봉인).
+        assertThat(twoVertexShape(id, ShapeType.RECTANGLE, 0).geometry.validate(ShapeType.RECTANGLE)).isTrue()
+        assertThat(twoVertexShape(id, ShapeType.ELLIPSE, 0).geometry.validate(ShapeType.ELLIPSE)).isTrue()
+        assertThat(polygonShape(id, 4, 0).geometry.validate(ShapeType.POLYGON)).isTrue()
     }
 }

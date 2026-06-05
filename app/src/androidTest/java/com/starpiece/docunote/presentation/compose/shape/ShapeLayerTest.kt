@@ -407,6 +407,14 @@ class ShapeLayerTest {
      *
      * near-black 판정: R/G/B 가 모두 낮은 픽셀(파랑/흰색 핸들 제외). 안티에일리어싱 경계의
      * 회색을 흡수하기 위해 0.35 임계를 둔다.
+     *
+     * 측정 전제(모두 [fixedDpi]=320f 고정에 의존):
+     * - render(본체) 후 renderHandles(선택 테두리 파랑 1.5px·핸들)가 후행 드로우되지만, 본체 검정
+     *   strokeWidth(2pt≈8.9px @320dpi)가 파랑 테두리(고정 1.5px·비-스케일)보다 충분히 넓어 perimeter
+     *   양측에 검정이 잔존한다 → 외곽 near-black bbox 가 본체 extent 로 보존된다(dpi 가 낮아져 본체
+     *   strokeWidth 가 1.5px 이하로 좁아지면 파랑이 본체를 덮어 false-RED 가 될 수 있음 — 320dpi 에서 안전).
+     * - 캡처 surface 는 fillMaxSize container 라 측정 가능 영역이 surface 폭에 의존한다. 호출부가 기대
+     *   extent + 여유 이상의 폭을 사전 확인한 뒤 bbox 를 측정한다(타깃 10인치 landscape tablet 에서 여유).
      */
     private fun bodyPixelBounds(): Pair<Int, Int>? {
         val image = composeTestRule.onNodeWithTag("container").captureToImage()
@@ -433,6 +441,10 @@ class ShapeLayerTest {
         if (!found) return null
         return (maxX - minX) to (maxY - minY)
     }
+
+    /** 캡처된 container 비트맵 폭(px) — 큰 extent 측정 전 surface 가 충분히 넓은지 사전 확인용. */
+    private fun captureWidth(): Int =
+        composeTestRule.onNodeWithTag("container").captureToImage().toPixelMap().width
 
     /**
      * 단일 [setContent] 안에서 [MutableState] 의 selectedShapeElement 를 바꿔 ephemeral-body 를
@@ -493,12 +505,16 @@ class ShapeLayerTest {
 
         // 같은 id 로 큰 도형(2 inch = 1_828_800 EMU = 640 px)으로 리사이즈. 같은 renderer 재사용.
         setSelected(selected, squareAt(id, 1_828_800L))
-        val largeBounds = bodyPixelBounds()
-        assertThat(largeBounds).isNotNull()
 
         // 큰 extent 기대값 — 2 inch = 640 px(독립 리터럴). production 합성 key/서명 산식 재유도 없음.
         val largeExtent = emuToPixelExpected(1_828_800L) // 640.0 px
         assertThat(largeExtent).isWithin(0.01f).of(640f)
+
+        // surface 폭이 기대 extent + 여유 이상인지 사전 확인 — 우측 변 clip 으로 인한 false-RED 방지.
+        assertThat(captureWidth().toFloat()).isAtLeast(largeExtent + 16f)
+
+        val largeBounds = bodyPixelBounds()
+        assertThat(largeBounds).isNotNull()
 
         // 본체 검정 bbox 가 신 큰 extent 를 추종한다.
         // 본체 선 폭(2pt)·안티에일리어싱 여유 흡수를 위해 ±8px 허용.
@@ -537,7 +553,7 @@ class ShapeLayerTest {
         }
         composeTestRule.waitForIdle()
 
-        // 1단계: 320 px.
+        // 1단계: 320 px. 컴포지션 첫 적재 — stale 대상이 아니므로 음성 봉인(stale-guard) 불요(양성 단언만).
         run {
             val b = bodyPixelBounds()
             assertThat(b).isNotNull()
@@ -547,6 +563,8 @@ class ShapeLayerTest {
         // 2단계: 2 inch = 1_828_800 EMU = 640 px.
         setSelected(selected, squareAt(id, 1_828_800L))
         run {
+            // surface 폭이 640 + 여유 이상인지 사전 확인 — 우측 clip false-RED 방지.
+            assertThat(captureWidth().toFloat()).isAtLeast(656f)
             val b = bodyPixelBounds()
             assertThat(b).isNotNull()
             assertThat(b!!.first.toFloat()).isWithin(8f).of(640f)
