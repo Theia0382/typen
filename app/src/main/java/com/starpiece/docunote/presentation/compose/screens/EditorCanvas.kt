@@ -312,17 +312,6 @@ fun EditorCanvas(
     val shapeAwaitingCommit = rememberAwaitingCommit(shapeMode, documentVersion)
     val shapeEphemeralActive = isEphemeralActive(shapeMode, shapeAwaitingCommit)
 
-    // pathCache 무효화 훅 (Shape 전용) — release 후 ReplaceOverlay 가 documentVersion 에
-    //   반영(commit)되는 시점에 그 release id 의 stale Path 캐시를 evict 한다. awaitingCommit 종료와
-    //   동일 documentVersion 신호원을 공유하여 "신 geometry path 재생성 준비" 와 "committed 본체 인계" 가
-    //   같은 프레임에 정렬된다(release-frame stale 0). Image 는 매 프레임 dstRect 재계산이라 비적용.
-    rememberShapePathInvalidation(
-        mode = shapeMode,
-        selectedElementId = selectedShapeElement?.id,
-        documentVersion = documentVersion,
-        shapeRenderer = shapeRenderer
-    )
-
     val imageMode by (imageViewModel?.imageMode
         ?: remember { MutableStateFlow(ElementTransformMode.IDLE) }).collectAsState()
     val selectedImageElement by (imageViewModel?.selectedImageElement
@@ -968,72 +957,6 @@ private fun rememberAwaitingCommit(mode: ElementTransformMode, documentVersion: 
     }
 
     return releaseVersion != null
-}
-
-/**
- * release 후 commit 반영 시점에 도형 Path 캐시를 무효화하는 훅 (Shape 전용, F1#3).
- *
- * [ShapeRendererImpl] 의 pathCache 는 [ShapeElement] geometry 로부터 산출한 Path 를 element id
- * 기준으로 WeakReference 캐싱한다. 이동 / 리사이즈 / 회전 commit 으로 geometry 가 바뀌면 캐시된 Path 는
- * stale 이며, WeakReference 라 명시 evict 없이는 GC 타이밍까지 옛 Path 가 반환된다. 본 훅은 그 stale 을
- * 결정적으로 제거한다.
- *
- * 트리거는 [rememberAwaitingCommit] 과 **동일 documentVersion 신호원**을 공유한다(DRY) — [mode] 가
- * 조작 중(MOVING / RESIZING / ROTATING)에서 SELECTED 로 전이하는 release 프레임에 그 프레임의
- * [documentVersion] 과 release id([selectedElementId]) 를 스냅샷하고, ReplaceOverlay 커밋이
- * documentVersion 을 그 스냅샷 초과로 증가시키면([shapeRenderer].[ShapeRenderer.invalidatePath]) release id 의
- * 캐시를 evict 한다. 따라서 awaitingCommit→false(ephemeral-body·skip 해제) 와 캐시 evict 가 같은
- * documentVersion 증가에 정렬되어 같은 프레임에 발생한다(committed 가 신 geometry 본체를 인계).
- *
- * evict 는 멱등이므로([ShapeRenderer.invalidatePath] 가 항목 부재 시 no-op) 관찰 과다 호출은 무해하다(R5).
- *
- * @param mode 도형 controller 의 [ElementTransformMode] (ShapeViewModel.shapeMode).
- * @param selectedElementId release 시점 선택 도형의 [ElementId] (release id 후보). null 이면 무효화 생략.
- * @param documentVersion [EditorViewModel.documentVersion] 현재값.
- * @param shapeRenderer 무효화 대상 [ShapeRenderer]. null 이면 (도형 기능 미장착) 무효화 생략.
- */
-@Composable
-private fun rememberShapePathInvalidation(
-    mode: ElementTransformMode,
-    selectedElementId: ElementId?,
-    documentVersion: Long,
-    shapeRenderer: ShapeRenderer?
-) {
-    // release 시점 스냅샷 (id + documentVersion). null = 대기 중 아님(미release 또는 commit 반영 완료).
-    var releaseId by remember { mutableStateOf<ElementId?>(null) }
-    var releaseVersion by remember { mutableStateOf<Long?>(null) }
-    var prevMode by remember { mutableStateOf(mode) }
-
-    // [rememberAwaitingCommit] 과 동형 — mode 전이(release 검출) + documentVersion 증가(commit 반영
-    // 검출)를 단일 effect 에서 처리해 evict 를 awaitingCommit 종료와 동일 신호원에 정렬한다.
-    LaunchedEffect(mode, documentVersion) {
-        val wasTransforming = prevMode == ElementTransformMode.MOVING ||
-            prevMode == ElementTransformMode.RESIZING ||
-            prevMode == ElementTransformMode.ROTATING
-        if (wasTransforming && mode == ElementTransformMode.SELECTED) {
-            // release 전이 — 이 프레임의 release id 와 documentVersion 을 스냅샷.
-            releaseId = selectedElementId
-            releaseVersion = documentVersion
-        } else {
-            val snapshotVersion = releaseVersion
-            val snapshotId = releaseId
-            if (snapshotVersion != null && documentVersion > snapshotVersion) {
-                // commit 반영 완료 — release id 의 stale Path 캐시 evict 후 대기 종료.
-                if (snapshotId != null) {
-                    shapeRenderer?.invalidatePath(snapshotId)
-                }
-                releaseId = null
-                releaseVersion = null
-            } else if (snapshotVersion != null && mode != ElementTransformMode.SELECTED) {
-                // 회수(recovery) — mode 가 SELECTED 를 벗어남(deselect 또는 재-grab). [rememberAwaitingCommit]
-                // 과 동일 회수 조건이라 두 상태기계가 lockstep 으로 유지된다. commit(documentVersion 증가)이
-                // 없었으므로 geometry stale 도 없어 evict 는 생략하고 스냅샷만 해제한다.
-                releaseId = null
-                releaseVersion = null
-            }
-        }
-        prevMode = mode
-    }
 }
 
 /**

@@ -131,12 +131,31 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
     /**
      * 도형 Path 캐시
      *
-     * Key: ShapeElement ID
+     * Key: `"${ElementId.raw}#${geometrySignature}"` 합성 String
      * Value: WeakReference<Path> (메모리 압박 시 GC 회수 가능)
+     *
+     * key 에 geometry 서명을 포함하므로 cache HIT 의 정의가 "동일 id·동일 geometry" 다.
+     * 같은 id 도형의 geometry(vertices)가 바뀌면(예: 리사이즈) 합성 key 가 달라져 구조적으로
+     * cache miss 가 발생, 항상 신 geometry 의 Path 가 재생성된다. 이동·회전은 geometry 가
+     * 불변(transform 만 변경)이라 같은 key·같은 Path 가 유지되어 매 프레임 Canvas matrix 만 적용된다.
      *
      * 패턴 참조: HandwritingRenderer.pathCache (line 107)
      */
     private val pathCache = LruCache<String, WeakReference<Path>>(PATH_CACHE_SIZE)
+
+    /**
+     * 도형 id 당 현재 유효한 합성 cache key 추적 맵.
+     *
+     * 합성 String key 는 id prefix-scan 이 불가하므로, 같은 id 의 이전 합성 key 를 알기 위해
+     * `(ElementId.raw → 현재 합성 key)` 를 별도 유지한다. [getOrCreatePath] 의 put 직전에 같은 id 의
+     * 옛 합성 key 엔트리를 [pathCache] 에서 명시 remove 하여 **도형당 1엔트리 상한**을 보장한다 —
+     * 리사이즈 드래그 중 매 tick 생성되는 중간 geometry key 가 [pathCache] LRU([PATH_CACHE_SIZE])를
+     * 회전시켜 무관 도형 Path 를 축출하는 오염을 차단한다.
+     *
+     * id 당 1엔트리이고 문서 도형 수 상한이 통상 수십~수백이라 정리 훅 없이도 누수 규모가 무시 가능하다.
+     * [invalidatePath] 호출 시 본 맵과 [pathCache] 를 함께 동기 제거한다.
+     */
+    private val currentKeyById = HashMap<String, String>()
 
     // ========== Paint 풀링 ==========
 
@@ -324,11 +343,12 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
     }
 
     override fun invalidatePath(id: ElementId) {
-        // pathCache 의 String key 는 ElementId.raw (getOrCreatePath 와 동일 key 정합).
-        // LruCache.remove 는 항목 부재 시 no-op → 멱등 (반복 / stale id 호출 안전).
-        // WeakReference 기반 캐시라 명시 evict 없이는 GC 타이밍까지 stale Path 가 반환되므로,
-        // geometry 변경 commit 반영 시점에 본 메서드로 결정적 무효화한다.
-        pathCache.remove(id.raw)
+        // pathCache 의 String key 는 합성 key("${id.raw}#${geometrySignature}") 이므로 id 단독으로는
+        // 직접 조회할 수 없다. currentKeyById 에서 해당 id 의 현재 합성 key 를 찾아 pathCache 와
+        // 보조 맵 양쪽에서 동기 제거한다. 부재 시(미적재 / 이미 제거) no-op → 멱등 (반복 / stale id 호출 안전).
+        // WeakReference 기반 캐시라 명시 evict 없이는 GC 타이밍까지 stale Path 가 반환될 수 있으므로,
+        // 능동 무효화가 필요한 시점에 본 메서드로 결정적 무효화한다.
+        currentKeyById.remove(id.raw)?.let { key -> pathCache.remove(key) }
     }
 
     // ========== Private: Path 생성 및 캐싱 ==========
@@ -343,17 +363,64 @@ class ShapeRendererImpl(private val dpi: Float) : ShapeRenderer {
      * @return Android Path
      */
     private fun getOrCreatePath(element: ShapeElement): Path {
-        //  : ShapeElement.id 가 ElementId 타입 (Page-First Domain
-        // Model). pathCache 의 String key 와 정합을 위해 ElementId.raw 직접 참조.
-        //  영역에서 pathCache key 타입 자체를 ElementId 로 격상 시 본 변환 폐기.
-        val cached = pathCache.get(element.id.raw)?.get()
+        // key = "${id.raw}#${geometrySignature}". geometry 가 key 에 포함되므로 같은 id 라도 geometry 가
+        // 다르면(예: 리사이즈) 다른 key → 구조적 cache miss → 신 geometry Path 재생성.
+        val key = cacheKey(element)
+        val cached = pathCache.get(key)?.get()
         if (cached != null) {
             return cached
         }
 
         val path = createPathForElement(element)
-        pathCache.put(element.id.raw, WeakReference(path))
+        // 같은 id 의 옛 합성 key 엔트리를 put 직전에 명시 remove → 도형당 1엔트리 유지(LRU 오염 차단).
+        // currentKeyById 가 직전 합성 key 를 반환하면, 그 key 가 신 key 와 다를 때만 pathCache 에서 제거한다.
+        currentKeyById.put(element.id.raw, key)?.let { prevKey ->
+            if (prevKey != key) pathCache.remove(prevKey)
+        }
+        pathCache.put(key, WeakReference(path))
         return path
+    }
+
+    /**
+     * 도형의 합성 cache key 산출.
+     *
+     * `"${id.raw}#${geometrySignature(element)}"` 로 id 와 geometry 서명을 결합한다. cache HIT 정의를
+     * "동일 id" 에서 "동일 id·동일 geometry" 로 격상하여 geometry 변화 시 자동 cache miss 를 보장한다.
+     *
+     * @param element 대상 [ShapeElement]
+     * @return 합성 String cache key
+     */
+    private fun cacheKey(element: ShapeElement): String =
+        "${element.id.raw}#${geometrySignature(element)}"
+
+    /**
+     * [ShapeElement.geometry] 의 결정적 순서 보존 서명(geometry 안정 hash) 산출.
+     *
+     * cache key 가 geometry 변화를 식별하도록 vertices·controlPoints 의 EMU 정수 좌표를 31-진수
+     * polynomial rolling hash(Long, 64-bit)로 직접 산출한다. 직접 산출하는 이유:
+     * - **순서 보존**: 정점 순서가 다르면 서로 다른 서명(POLYGON 정점 순서 식별).
+     * - **Long 비트 폭 보존**: [PointEMU] x/y 가 Long 이므로 비트 손실 없이 누적.
+     * - **결정성**: data class 기본 hashCode(JVM 결정성 의존)를 쓰지 않고 명시 산출 → cross-instance(매체) 결정성.
+     *
+     * 입력 좌표는 **EMU 정수**(EMU→Pixel 변환 이전)라 dpi 무관 → Screen/PDF/Thumbnail 매체 간 서명이 동일하다.
+     * controlPoints(현재 빈 리스트, 향후 베지어 확장)도 포함하여 forward-safe 하다. 도메인 모델은 무변경이라
+     * `.dnote` 직렬화 영향이 0이다.
+     *
+     * @param element 대상 [ShapeElement]
+     * @return geometry 서명 문자열(Long hash 의 십진 표현)
+     */
+    private fun geometrySignature(element: ShapeElement): String {
+        val g = element.geometry
+        var h = 1L
+        for (p in g.vertices) {
+            h = 31L * h + p.x
+            h = 31L * h + p.y
+        }
+        for (p in g.controlPoints) {
+            h = 31L * h + p.x
+            h = 31L * h + p.y
+        }
+        return h.toString()
     }
 
     /**

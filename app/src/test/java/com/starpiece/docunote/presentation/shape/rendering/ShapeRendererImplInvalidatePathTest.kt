@@ -68,19 +68,36 @@ class ShapeRendererImplInvalidatePathTest : BaseTest() {
         return field.get(renderer) as LruCache<String, WeakReference<Path>>
     }
 
+    @Suppress("UNCHECKED_CAST")
+    private fun currentKeyById(): HashMap<String, String> {
+        val field = ShapeRendererImpl::class.java.getDeclaredField("currentKeyById")
+        field.isAccessible = true
+        return field.get(renderer) as HashMap<String, String>
+    }
+
+    /**
+     * 합성 key 정합 — pathCache key 가 "${id.raw}#${geometrySignature}" 이므로 id 단독으로는 조회 불가.
+     * 보조 맵 currentKeyById 에서 해당 id 의 현재 합성 key 를 얻어 pathCache 를 조회한다.
+     * id 가 보조 맵에 없으면(미적재 / evict 됨) null 을 반환한다.
+     */
+    private fun cachedPathForId(id: ElementId): Path? {
+        val key = currentKeyById()[id.raw] ?: return null
+        return pathCache().get(key)?.get()
+    }
+
     @Test
     fun `render 후 invalidatePath 가 해당 id 캐시 항목을 제거한다`() {
         val id = ElementId.generate()
         val canvas = Canvas()
 
         renderer.render(canvas, shape(id), mediaContext)
-        // render 가 getOrCreatePath 로 캐시 적재.
-        assertThat(pathCache().get(id.raw)?.get()).isNotNull()
+        // render 가 getOrCreatePath 로 캐시 적재 (합성 key).
+        assertThat(cachedPathForId(id)).isNotNull()
 
         renderer.invalidatePath(id)
 
-        // evict 후 항목 부재 (WeakReference GC 와 무관한 결정적 제거).
-        assertThat(pathCache().get(id.raw)).isNull()
+        // evict 후 항목 부재 (WeakReference GC 와 무관한 결정적 제거, 보조 맵도 동기 제거).
+        assertThat(cachedPathForId(id)).isNull()
     }
 
     @Test
@@ -89,12 +106,12 @@ class ShapeRendererImplInvalidatePathTest : BaseTest() {
         val canvas = Canvas()
 
         renderer.render(canvas, shape(id), mediaContext)
-        val first = pathCache().get(id.raw)?.get()
+        val first = cachedPathForId(id)
         assertThat(first).isNotNull()
 
         renderer.invalidatePath(id)
         renderer.render(canvas, shape(id), mediaContext)
-        val second = pathCache().get(id.raw)?.get()
+        val second = cachedPathForId(id)
 
         assertThat(second).isNotNull()
         // 동일 id 라도 evict 후엔 옛 인스턴스 재사용이 아니라 신규 생성.
@@ -107,7 +124,7 @@ class ShapeRendererImplInvalidatePathTest : BaseTest() {
 
         // 적재 이력 없는 id evict — 예외 없이 안전.
         renderer.invalidatePath(absent)
-        assertThat(pathCache().get(absent.raw)).isNull()
+        assertThat(cachedPathForId(absent)).isNull()
     }
 
     @Test
@@ -121,7 +138,7 @@ class ShapeRendererImplInvalidatePathTest : BaseTest() {
         renderer.invalidatePath(id)
         renderer.invalidatePath(id)
 
-        assertThat(pathCache().get(id.raw)).isNull()
+        assertThat(cachedPathForId(id)).isNull()
     }
 
     @Test
@@ -135,7 +152,7 @@ class ShapeRendererImplInvalidatePathTest : BaseTest() {
 
         renderer.invalidatePath(evict)
 
-        assertThat(pathCache().get(evict.raw)).isNull()
-        assertThat(pathCache().get(keep.raw)?.get()).isNotNull()
+        assertThat(cachedPathForId(evict)).isNull()
+        assertThat(cachedPathForId(keep)).isNotNull()
     }
 }
