@@ -924,6 +924,10 @@ private fun isEphemeralActive(mode: ElementTransformMode, awaitingCommit: Boolea
  * commit 반영 완료로 보고 `awaitingCommit→false` 가 된다. 즉 반환값은 "release 했으나 commit 미반영" 인
  * 동안 true 다. 조작 중에는 false (mode 단독으로 [isEphemeralActive] 가 이미 true).
  *
+ * 회수(recovery): finishTransform 의 owner-null no-op 경로처럼 release 가 documentVersion 을 증가시키지
+ * 않는 경우 commit 신호가 영영 오지 않으므로, mode 가 SELECTED 를 벗어나는(deselect / 재-grab) 다음 전이가
+ * 스냅샷을 결정적으로 회수해 stuck-true 를 제거한다.
+ *
  * documentVersion 단일 신호원으로 ephemeral-body·skip 해제(및 pathCache 무효화)를 같은 프레임에 정렬한다.
  *
  * @param mode 대상 controller 의 [ElementTransformMode] (ShapeViewModel.shapeMode / ImageViewModel.imageMode).
@@ -948,8 +952,15 @@ private fun rememberAwaitingCommit(mode: ElementTransformMode, documentVersion: 
             releaseVersion = documentVersion
         } else {
             val snapshot = releaseVersion
-            if (snapshot != null && documentVersion > snapshot) {
-                // commit 반영 완료 — 대기 종료(다음 release 까지 false).
+            if (snapshot != null &&
+                (documentVersion > snapshot || mode != ElementTransformMode.SELECTED)
+            ) {
+                // 대기 종료 조건 (둘 중 하나):
+                // (a) commit 반영 — documentVersion 이 스냅샷 초과로 증가(정상 release).
+                // (b) 회수(recovery) — mode 가 SELECTED 를 벗어남(deselect→IDLE 또는 재-grab→조작 중).
+                //     finishTransform 의 owner-null no-op 경로는 dispatch 0 → documentVersion 미증가라
+                //     (a) 가 영영 성립하지 않으므로, 다음 mode 전이가 게이팅을 결정적으로 회수해
+                //     stuck-true 를 제거한다(documentVersion 단일 신호원 + mode StateFlow 보조 회수).
                 releaseVersion = null
             }
         }
@@ -1011,6 +1022,12 @@ private fun rememberShapePathInvalidation(
                 if (snapshotId != null) {
                     shapeRenderer?.invalidatePath(snapshotId)
                 }
+                releaseId = null
+                releaseVersion = null
+            } else if (snapshotVersion != null && mode != ElementTransformMode.SELECTED) {
+                // 회수(recovery) — mode 가 SELECTED 를 벗어남(deselect 또는 재-grab). [rememberAwaitingCommit]
+                // 과 동일 회수 조건이라 두 상태기계가 lockstep 으로 유지된다. commit(documentVersion 증가)이
+                // 없었으므로 geometry stale 도 없어 evict 는 생략하고 스냅샷만 해제한다.
                 releaseId = null
                 releaseVersion = null
             }

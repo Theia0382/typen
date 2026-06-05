@@ -747,21 +747,31 @@ class LayoutEngineImplHitTestTest {
     @Test
     fun `TC-D2-rotate hitTestOverlay hits rotated shape at a rotated corner position`() {
         val engine = newEngine()
-        // base bounds 중심 (200000, 200000). 90° 회전.
-        val baseBounds = RectEMU(left = 100000L, top = 150000L, right = 300000L, bottom = 250000L)
+        // 세로로 긴 사각형 — 회전 후 가시점이 raw bounds 밖으로 떨어지도록 폭<높이.
+        // bounds X: 190000~210000(폭 20000), Y: 100000~300000(높이 200000), 중심 (200000, 200000).
+        val baseBounds = RectEMU(left = 190000L, top = 100000L, right = 210000L, bottom = 300000L)
         val shape = newShapeOverlay(
             bounds = baseBounds,
             transform = ElementTransform(rotation = 90f)
         )
         val (document, pageId) = documentWithOverlay(shape)
 
-        // raw bounds 안 점 (150000, 200000) 을 90° 적용한 가시 위치를 탭.
-        val rawInside = PointEMU(150000L, 200000L)
-        val visible = shape.transform.apply(rawInside, baseBounds.centerX, baseBounds.centerY)
+        // 독립 리터럴 기대값 (apply 재유도 금지):
+        // raw-inside (200000, 110000) 을 중심 (200000, 200000) 기준 90°(시계) 회전하면
+        //   x = -(110000-200000) + 200000 = 290000,  y = (200000-200000) + 200000 = 200000.
+        val visible = PointEMU(290000L, 200000L)
         val result = engine.hitTestOverlay(document, pageId, visible)
 
         // 역회전 환원 후 raw bounds 안 → hit (회전 사각형 가시 위치 정확 hit).
         assertThat(result).isSameInstanceAs(shape)
+
+        // pre-fix RED 관측: 가시점 (290000, 200000) 은 raw bounds X(190000~210000) 밖.
+        // transform-blind raw contains 로는 miss 였음(transform-aware 경로가 실제 적용돼야 hit).
+        assertThat(baseBounds.contains(290000L, 200000L)).isFalse()
+        // 동일 가시점이 IDENTITY shape(미회전)에서는 hitTestOverlay miss 임을 강하게 가드.
+        val identityShape = newShapeOverlay(bounds = baseBounds, transform = ElementTransform())
+        val (identityDoc, identityPage) = documentWithOverlay(identityShape)
+        assertThat(engine.hitTestOverlay(identityDoc, identityPage, visible)).isNull()
     }
 
     @Test

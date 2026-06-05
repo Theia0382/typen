@@ -52,7 +52,8 @@ import org.junit.Test
  * - **page miss** → [HitTarget.Empty].
  * - **body hit** → [HitTarget.Element] (grabbedHandle null) + **선택 부작용 0** (resolve 의 select
  *   람다 미실행 → controller selectedId 가 null 로 유지).
- * - **element miss (page hit)** → [HitTarget.Text] (cursor 배치 가능 영역).
+ * - **element miss (page hit)** → 선택 존재 시 [HitTarget.Empty] (빈 영역 탭 = 해제 의도) /
+ *   선택 없음 시 [HitTarget.Text] (cursor 배치 가능 영역).
  * - **elementControllers null** → page hit 여부로만 Text / Empty.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -213,6 +214,32 @@ class ResolveHitTest : BaseTest() {
 
         assertTrue(result is HitTarget.Element)
         assertEquals(HandlePosition.BOTTOM_RIGHT, (result as HitTarget.Element).grabbedHandle)
+    }
+
+    @Test
+    fun `resolveHit — 이미지 저배율(scale 0_5) handle 보정 반경 동형 적용 (TC-F3b image)`() = runTest {
+        // D4 동형: imageController.findHandleAt 경로에도 동일 handleRadius 가 주입됨을 명시 봉인.
+        // shape TC-F3b 와 동일 거리/배율 구성 — image element 만 교체.
+        val image = imageAt(0, 0, 1_000_000, 1_000_000, zOrder = 0)
+        documentFlow.value = documentWith(listOf(image))
+        val handlePoint = PointEMU(1_000_000 - 120_000, 1_000_000)
+        stubResolver(PageLocalHit(pageId, handlePoint))
+        val sc = shapeController(backgroundScope)
+        val ic = imageController(backgroundScope)
+        ic.select(image.id)
+        val set = ElementControllerSet(sc, ic, hitTestOverlay = { _, _ -> image })
+
+        // scale 1: 보정 반경 = DEFAULT → handle miss, body fallthrough(grabbedHandle null).
+        val atScale1 = resolve(set, scale = 1f)
+        assertTrue(atScale1 is HitTarget.Element)
+        assertNull((atScale1 as HitTarget.Element).grabbedHandle)
+
+        // scale 0.5: 보정 반경 182880 → image handle hit(BOTTOM_RIGHT).
+        val atScale05 = resolve(set, scale = 0.5f)
+        assertTrue(atScale05 is HitTarget.Element)
+        val hit = atScale05 as HitTarget.Element
+        assertEquals(image.id, hit.elementId)
+        assertEquals(HandlePosition.BOTTOM_RIGHT, hit.grabbedHandle)
     }
 
     // ========================================

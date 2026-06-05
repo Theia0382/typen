@@ -594,6 +594,39 @@ class DefaultPageRendererTest : BaseTest() {
     }
 
     /**
+     * DPR-skip-3: skip 대상이 정렬 후 **중간** zOrder 위치(a / skip / b)여도 정확히 제외된다
+     * — skip 술어(`element.id in skipElementIds`)가 순회 위치 무관함을 봉인.
+     */
+    @Test
+    fun dprSkip3_skipElementIds_excludesMiddleZOrderOverlay() {
+        val canvas = mockk<Canvas>(relaxed = true)
+        val keepA = makeStrokeElement(id = "a", zOrder = 0)
+        val skipMid = makeStrokeElement(id = "skip-mid", zOrder = 1)
+        val keepB = makeStrokeElement(id = "b", zOrder = 2)
+        val page = PermanentPage(
+            id = PageId.generate(),
+            pageSettings = PageSettings.DEFAULT,
+            // 입력 list 순서도 중간 배치로 둬 정렬 후 위치 무관성을 확인.
+            overlays = listOf(keepA, skipMid, keepB),
+            flow = TextFlow(paragraphs = emptyList())
+        )
+        val document = Document(DocumentId.generate(), listOf(page), null)
+        val mediaContext = makeMediaContext()
+
+        pageRenderer.render(
+            canvas = canvas,
+            document = document,
+            page = page,
+            mediaContext = mediaContext,
+            skipElementIds = setOf(skipMid.id)
+        )
+
+        verify(exactly = 0) { strokeRenderer.render(canvas, skipMid, mediaContext) }
+        verify(exactly = 1) { strokeRenderer.render(canvas, keepA, mediaContext) }
+        verify(exactly = 1) { strokeRenderer.render(canvas, keepB, mediaContext) }
+    }
+
+    /**
      * DPR-11: Background fallback — [BackgroundRenderer.render] 가 page.pageSettings 와
      * 함께 호출된다 (Plain 흰색 fallback — UDQ-2 = A).
      */

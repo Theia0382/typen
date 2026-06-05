@@ -484,7 +484,8 @@ private class ElementManipulationSession {
  *    핸들이 잡히면 [HitTarget.Element] (grabbedHandle non-null).
  * 3. body 판정 — handle miss 시 [ElementControllerSet.resolve] 의 hit (단, select 람다 미실행).
  *    body hit → [HitTarget.Element] (grabbedHandle null).
- * 4. 둘 다 miss — page hit 자체는 성공이므로 [HitTarget.Text] (cursor 배치 가능 영역).
+ * 4. 둘 다 miss — page hit 자체는 성공. 선택된 element 가 존재하면 "빈 영역 탭 = 해제 의도" 로
+ *    [HitTarget.Empty], 선택이 없으면 cursor 배치 가능 영역이므로 [HitTarget.Text].
  *
  * [elementControllers] 가 null(element 조작 미배선)이면 element 판정을 건너뛰고 page hit 여부로만
  * [HitTarget.Text] / [HitTarget.Empty] 를 산출한다.
